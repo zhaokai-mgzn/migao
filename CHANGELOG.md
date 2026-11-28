@@ -6,13 +6,12 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
-### 企微「可信域名」校验：一条通用规则服务所有商户（2026-11-28，issue #9358）
+### 回退：nginx 通用校验规则（2026-11-29，issue #9363 / #9358）
 
-- **问题（用户当场提问）**：为让测试商户的企微自建应用能配「企业可信IP」，得先过「可信域名」归属校验。第一版把企微给的 `WW_verify_mRPj5ZGvHWQrpeer.txt` 塞进 `frontend/admin-web/public/` 再部署 —— **每加一个商户 = 一次构建 + 部署**。用户问「难道未来每个客户的证书我都需要构建后部署？」：是的，那是把 O(商户数) 的人工塞进交付链，属产品级错误。
-- **实测事实**：企微校验文件的 **body 恒等于文件名里的随机串**（`WW_verify_mRPj5ZGvHWQrpeer.txt` 的 body 逐字节 = `mRPj5ZGvHWQrpeer`）⇒ 不需要任何文件：`deploy/swas/nginx.conf` 的 apex 段加一条 `location ~ ^/WW_verify_([A-Za-z0-9]{8,64})\.txt$ { default_type text/plain; return 200 $1; }`，**任意商户零操作**。边界收紧到 `WW_verify_` + 8–64 位字母数字（禁 `^/.*\.txt$`，否则劫持同段其它 `.txt` 面）。
-- **判据**：`tests/unit_ci_workflows/test_ww_verify_generic_route.py`（用例 `MC-394`）4 条 —— 通用规则在场、禁通配、不伤 `app.migaozn.com` 既有面（MC-125）、按配平摘掉该 location 的注入式红证。
-- **保留**：`public/` 里的静态件留作本机 / 直连 Next 时的兜底（生产由 nginx 正则接管）。
-- **长期正解另立单**：走**第三方应用（ISV）** —— 商户只扫码授权，可信域名/可信IP 都是套件级一次性配置。代码已留口子（`wechat.kf.receive-id` = suiteid、`WeChatKfCrypto` 双模式），但 `suite_access_token` / `permanent_code` 兑换链未实现。
+- **为什么回退**：#9359 在 apex 段加的 `location ~ ...WW_verify...\{8,64\}...` 触发了**既有判据的朴素花括号计数器**（`test_public_code_spaces_are_disjoint` 等把配置里的 `{` 一律当块起始）⇒ 报「花括号不配平 — conf 被改坏了」「`location /` 的 try_files 变了」⇒ **PR CI 红**；而**未加引号**的版本又让 `nginx -t` 在 `{8,64}` 处截断 ⇒ **部署腿整腿失败并回滚**（run 46161586321）。
+- **结论**：这条通用规则在 nginx 这一层的**成本/收益不划算** —— 两种写法都各有代价（引号 ⇒ 撞朴素解析器；不引号 ⇒ 撞 nginx 解析器），而收益只是「省掉一个商户一次文件落位」。
+- **现状**：`frontend/admin-web/public/WW_verify_mRPj5ZGvHWQrpeer.txt`（#9357）**保留**，当前这个测试商户的校验照常通过（线上实测 `200 / mRPj5ZGvHWQrpeer`）。
+- **规模化不靠这条规则**：真正的正解是**第三方应用（ISV）** —— 可信域名/可信IP 变**套件级一次性**配置，商户只扫码授权，**根本不存在「每商户一个校验文件」**（#9358 已登记）。若将来仍需自建应用模式服务多商户，通用机制应做在**应用层**（Next 层，可单测、不碰 nginx 语法），而不是 nginx 正则。
 
 ### 微信客服：部署级配置自愈（2026-11-28，issue #9355）
 
