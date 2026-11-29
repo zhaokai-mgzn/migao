@@ -6,6 +6,13 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 新增判据：PR 阶段真跑 `nginx -t`（2026-11-30，issue #9363）
+
+- **病**：`deploy/swas/nginx.conf` 是生产唯一真值源，但 **19 条 required checks 都不解析 nginx 语法** ⇒ 语法错一路绿灯合进 main，**只在 `Deploy to SWAS` 炸**（失败 → 自动回滚 → 那一轮所有合并白等）。2026-11-29 连撞两次（#9359 正则未加引号 ⇒ `{8,64}` 被当块起始；#9364 加引号后撞既有朴素花括号判据）。
+- **判据**：`tests/unit_ci_workflows/test_nginx_config_parses.py`（用例 `MC-395`）—— 用 `nginx:alpine` 容器把仓库这份 conf 挂成 `/etc/nginx/conf.d/default.conf`（**与生产同形**：线上报错路径就是 `/etc/nginx/conf.d/default.conf:350`），就地补齐两处必填依赖（临时自签 `ssl_certificate` + `--add-host` 三个 upstream 名 —— nginx 在**解析配置时**就解析 upstream 主机名），断言 `syntax is ok`。
+- **红证**：注入 2026-11-29 的真实事故形态（未加引号的 `{8,64}` 正则）⇒ `nginx -t` 必须失败且报错含 `pcre2_compile`（锁的是真事故，不是编的样本）。
+- **CI 不许静默跳过**：`GITHUB_ACTIONS=true` / `MIGAO_REQUIRE_DOCKER=1` 时 docker 不可用 ⇒ 判红；只有本机开发才允许 skip。
+
 ### 回退：nginx 通用校验规则（2026-11-29，issue #9363 / #9358）
 
 - **为什么回退**：#9359 在 apex 段加的 `location ~ ...WW_verify...\{8,64\}...` 触发了**既有判据的朴素花括号计数器**（`test_public_code_spaces_are_disjoint` 等把配置里的 `{` 一律当块起始）⇒ 报「花括号不配平 — conf 被改坏了」「`location /` 的 try_files 变了」⇒ **PR CI 红**；而**未加引号**的版本又让 `nginx -t` 在 `{8,64}` 处截断 ⇒ **部署腿整腿失败并回滚**（run 46161586321）。

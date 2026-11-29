@@ -11451,3 +11451,27 @@ cases:
         - deploy-admin-api.yml
       verifies: []
     merge_log: "2026-11-28 新增（issue #9355）。现场：用户拿到企微微信客服测试账号问「怎么接入」，查下来代码侧整条腿做完（回调 `/api/kf/callback`、`KfSyncWorker` 30s 轮询、`KfOutboxSender`、商户自助接入页 `#9230`、AI 回复闭环 `#9307`）但**部署面 0 命中**（`grep -rn WECHAT_KF deploy/ .github/workflows/`）= 对外表现为「功能不存在」：回调 **404**、接入页 Token/AESKey 全空、轮询腿因 `@ConditionalOnProperty` 未注册根本跑。修法 = 照 `AI_AGENT_SERVICE_TOKEN` 的既有范式做部署自愈（缺则生成并追加、幂等）：一次性生成 Token(32) / EncodingAESKey(43) / 主密钥(64 hex)，长度校验全过才原子追加 ENABLED + 三键 + 回调 URL。两侧坑：① 单独追加 ENABLED ⇒ admin-api 启动崩（SecretCipher fail-closed）；② 覆盖已有键 ⇒ 企微校验失败 / 商户 Secret 解不开。红证（本机现取）：生成器改短 ⇒ 段 `exit 1` 且 `.env.admin-api` 里 `WECHAT_KF_*` 一行都没有。"
+  - id: MC-395
+    legacy_id: ""
+    title: "nginx 配置语法：PR 阶段真跑 nginx -t（容器内 nginx:alpine）——语法错不许只在部署腿显形"
+    domains:
+      - misc
+      - ci
+    tier: normal
+    tags:
+      - ci
+    skip_reason: "[backend-contract] 真跑容器的确定性判据（零 LLM / 零网络依赖除镜像拉取）：不进 agent-eval 冒烟；机器判红通道 = traces.tests 的 pytest"
+    user_inputs: []
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "**判据 1·仓库这份 conf 必须过 nginx -t**：把 `deploy/swas/nginx.conf` 挂成 `/etc/nginx/conf.d/default.conf`（与生产同形），补齐两处必填依赖（临时自签 `ssl_certificate` + `--add-host <upstream 名>:127.0.0.1`），`nginx -t` 必须 `syntax is ok`。执行点 = `test_nginx_config_parses.py::test_repo_nginx_conf_passes_nginx_t`"
+      - "**判据 2·红证**：注入 2026-11-29 的真实事故形态（`location ~ ^/WW_verify_([A-Za-z0-9]{8,64})\\.txt$` 未加引号）⇒ `nginx -t` 必须失败且报错含 `pcre2_compile`。执行点 = `::test_red_proof_unquoted_brace_regex_fails_nginx_t`"
+      - "**CI 不许静默跳过**：`GITHUB_ACTIONS=true` 或 `MIGAO_REQUIRE_DOCKER=1` 时 docker 不可用 ⇒ 判红（不是 skip）；本机无 docker 才允许 skip。执行点 = `::_require_docker` 的两条分支"
+    traces:
+      tests:
+        - "tests/unit_ci_workflows/test_nginx_config_parses.py"
+      ci:
+        - pr-check.yml
+      verifies: []
+    merge_log: "2026-11-30 新增（issue #9363）。现场：2026-11-29 两次 nginx 改动（#9359 未加引号 / #9364 加引号）分别炸在「部署腿整腿回滚」与「既有朴素花括号判据」，而 **PR 的 19 条 required checks 都不跑 nginx -t** ⇒ 语法错一路绿灯。本判据在 PR 阶段用容器真跑一次 nginx -t：仓库这份 conf 必须过；注入「未引号正则」的坏形态必须红（红证锁的就是那次真实事故的形态，不是编的样本）。容器 = nginx:alpine（与线上同一解析器），依赖就地补齐：自签证书 + --add-host 三个 upstream 名。"
