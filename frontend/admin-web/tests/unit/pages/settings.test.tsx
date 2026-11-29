@@ -1163,4 +1163,27 @@ describe('判据 9：同一次读面失败只留一处失败信号（issue #6663
     expect(screen.getByTestId('calc-caliber-scalar-per_fold_single')).toHaveValue('0.37')
     expect(screen.queryByTestId('param-value-per_fold_single')).toBeNull()
   })
+
+  // ── 微信客服接入的**发现性**（2026-11-30 用户实测：只在页面右上角一行 12px 小链接，找不到）────
+  // 判的是「入口在 AI 客服域里、指对路由、按权限显隐」三件事 —— 不是皮肤。
+  it('微信客服接入入口在「AI 客服」域里可见，且指向 /settings/wechat-kf', async () => {
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=ai'))
+    render(<SettingsPage />)
+
+    const entry = await screen.findByTestId('kf-onboarding-entry')
+    expect(entry).toHaveAttribute('href', '/settings/wechat-kf')
+    // 文案必须说清「顾客在微信里发消息由 AI 接待」—— 这是商家判断「要不要点」的唯一依据
+    expect(entry).toHaveTextContent('微信客服接入')
+    expect(entry).toHaveTextContent('AI')
+  })
+
+  it('不持 `system:manage` ⇒ 微信客服接入入口不渲染（不摆一个点不动的壳）', async () => {
+    mockCanSee.mockImplementation((code?: string) => code !== 'system:manage')
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=ai'))
+    render(<SettingsPage />)
+
+    // 域面板挂载后再断言（避免「还没渲染」被当成「不存在」）
+    await waitFor(() => expect(screen.queryByTestId('config-domain-panel-ai')).toBeNull())
+    expect(screen.queryByTestId('kf-onboarding-entry')).toBeNull()
+  })
 })

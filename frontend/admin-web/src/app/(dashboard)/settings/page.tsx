@@ -62,7 +62,7 @@
  * - 算料域面板要**整份配置**（聚合端点只给 `source`）⇒ 那一个读面仍在本文（同一个码）。
  */
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { AlertCircle, Bell, Bot, Building2, Newspaper, QrCode } from 'lucide-react'
+import { AlertCircle, ArrowRight, Bell, Bot, Building2, MessageSquare, Newspaper, QrCode } from 'lucide-react'
 import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
@@ -1008,6 +1008,7 @@ function EnterpriseDomainPanel() {
 
 /** 四·企业与账号的 `ai` 域：从「AI 客服设置」tab 原样搬入的编辑面 */
 function AiDomainPanel() {
+  const { has } = usePermission()
   const defaultAiConfig: AiConfig = { botName: '智能客服', greetingTemplate: '' }
   const [aiConfig, setAiConfig] = useState<AiConfig>(defaultAiConfig)
   const [loadingAiConfig, setLoadingAiConfig] = useState(false)
@@ -1069,6 +1070,28 @@ function AiDomainPanel() {
           <p className="text-xs text-neutral-400 mt-1">修改后自动保存，无需手动提交</p>
         </div>
       </div>
+      {/* 微信客服接入入口：**就放在「AI 客服」这一域里** —— 顾客在微信里发消息由 AI 接待，
+          这就是「AI 客服」的一部分。旧版只把入口做成页面右上角一行 12px 小链接，商家实测找不到（2026-11-30）。 */}
+      {has('system:manage') ? (
+        <Link
+          href="/settings/wechat-kf"
+          data-testid="kf-onboarding-entry"
+          className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 px-4 py-3 transition-colors hover:border-primary-300 hover:bg-primary-50/40"
+        >
+          <span className="flex items-center gap-3 min-w-0">
+            <span className="w-8 h-8 rounded-lg bg-primary-50 flex items-center justify-center flex-shrink-0">
+              <MessageSquare className="w-4 h-4 text-primary-600" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-medium text-neutral-800">微信客服接入</span>
+              <span className="block text-xs text-neutral-500">
+                把企业微信客服账号接过來：顾客在微信里发消息，由 AI 直接接待
+              </span>
+            </span>
+          </span>
+          <ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0" />
+        </Link>
+      ) : null}
       {loadingAiConfig ? (
         <div className="text-sm text-neutral-500 py-8 text-center">加载中…</div>
       ) : (

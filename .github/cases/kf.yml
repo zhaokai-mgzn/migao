@@ -648,14 +648,16 @@ cases:
     expectations:
       - tool: direct_reply
     data_checks:
-      - "接入页按四步给出企微后台路径（准备企业微信 / 建自建应用 / 开权限+配回调+可信IP / 建客服账号）；回调 URL/Token/AESKey/可信 IP 可一键复制，平台配置读不到时回退本页地址并提示联系管理员"
+      - "接入页按四步给出企微后台路径（准备企业微信 / 建自建应用拿 Secret / **授权应用+配可信域名+可信IP+指定客服账号** / 建客服账号拿 kfid）；回调 URL/Token/AESKey/可信 IP 可一键复制（复制按钮按 `aria-label` 具名，不靠「第几个『复制』」），平台配置读不到时回退本页地址并提示联系管理员"
+      - "**入口可被发现**：入口在「企业基础设置 → AI 客服」域内（`kf-onboarding-entry`，指向 `/settings/wechat-kf`），按 `system:manage` 显隐；不再只靠页面右上角一行 12px 小链接（2026-11-30 用户实测找不到）。判据 = `settings.test.tsx` 的「微信客服接入入口在「AI 客服」域里可见」+「不持 system:manage ⇒ 不渲染」"
+      - "**文案与真实企微流程一致**（2026-11-29 实测走通后校正）：Secret 不是「只显示一次」，而是点「查看 → 发送」后由「企业微信团队」发到企业微信里读取；kfid 形如 `kfc…`（老账号 `wk…`）以后台为准；企微的强制顺序是 **可信域名归属校验 → 企业可信IP → 可调用接口的应用 → 指定客服账号**（顺序反了会被拦「没有配置可信IP，不能设置」）；「API 接收事件」是**可选**（平台 30s 轮询兜底）"
       - "secret 只提交一次：服务端用 SecretCipher 加密落库；列表/详情/自检/setup-info 响应都不得回传商户 secret"
       - "自检 = gettoken + 客服账号列表必须包含该 open_kfid；命中 ⇒ status=active，不命中 ⇒ unauthorized + 可执行原因（不谎报已接通）"
       - "接入成功后可生成客服链接（add_contact_way，scene_param ≤128B）；链接返回 url 供二维码/复制"
       - "停用 ⇒ status=revoked，渠道不再接收新会话；历史会话保留"
       - "端点权限 = system:manage；租户隔离 = 只查/只改当前租户的渠道；setup-info 只回部署级回调值（不含商户 secret）"
     skip_reason: "[backend-contract] 确定性契约/前端渲染判据（MockMvc + Mockito + jsdom），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-11-26 新增（issue #9230）：微信客服产品侧自助接入 MVP —— 后端渠道管理 + 官网/设置页表单 + 自检/客服链接/停用；把原先只能手工 SQL 的接入变成商户可操作流程。2026-11-26 增强（issue #9238）：接入页补四步手动配置引导 + 回调 URL/Token/AESKey/可信 IP 可复制（setup-info 端点）。"
+    merge_log: "2026-11-26 新增（issue #9230）：微信客服产品侧自助接入 MVP —— 后端渠道管理 + 官网/设置页表单 + 自检/客服链接/停用；把原先只能手工 SQL 的接入变成商户可操作流程。2026-11-26 增强（issue #9238）：接入页补四步手动配置引导 + 回调 URL/Token/AESKey/可信 IP 可复制（setup-info 端点）。**2026-11-30 返修**：① 入口搬进「AI 客服」域（原来只在页面右上角 12px 小链接，用户实测找不到）；② 按真实走通的企微流程校正文案与步骤顺序（Secret 经「企业微信团队」下发、kfid 可能是 kfc 前缀、可信域名→可信IP→可调用接口的应用→指定客服账号、回调为可选）；③ 重做视觉（步骤轨道/具名复制按钮/等宽字段/空态），复制判据改为按 aria-label 具名点击。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfChannelAdminServiceTest.java"
