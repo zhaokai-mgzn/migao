@@ -129,6 +129,14 @@ REALDB_TEST_MODULES: frozenset[str] = frozenset({
     # 「新建一行到底落哪个名字」只有在**真插入**之后才读得到（`INSERT … RETURNING bot_name`），
     # 静态文本判据看不出默认值是否真的生效；缺 PG ⇒ CI 判红（不是静默跳过）。
     "test_v220_bot_name_column_default.py",
+    # issue #9400：`tenant_ai_configs.greeting_template` 的**列默认值 + 存量行值**（V221，旧文案 → 智能客服）——
+    # 「逐字相等 vs 模糊匹配」的差别（含旧文案的**商户自定义欢迎语**必须被保护）与「新建一行到底落哪句
+    # 欢迎语」只有在**真行 / 真插入**上才看得见；缺 PG ⇒ CI 判红（不是静默跳过）。
+    "test_v221_greeting_template_default.py",
+    # issue #9406：存量 `bot_name = '词元'` 回填（V222，'词元' → '智能客服'）—— V219 只覆盖了逐字 '米宝'；
+    # 保护面 = 「词元小助手」这类含旧名子串的**商户自定义名**，只有**真行**上才分得清逐字相等与模糊匹配；
+    # 缺 PG ⇒ CI 判红（不是静默跳过）。
+    "test_v222_bot_name_cyyuan_backfill.py",
     # issue #4945（处 2）：加工单过程明细三段夹具（`production_work_logs`）—— 在**全新库**上按
     # 评测栈的建库顺序跑 schema + 两个 seed（`ON_ERROR_STOP=1`，含幂等二跑），再核 PG-057 声明的
     # 数值与真库读数逐值相等。缺 PG ⇒ CI 判红（不是静默跳过）——「本机无 docker」不构成理由：
