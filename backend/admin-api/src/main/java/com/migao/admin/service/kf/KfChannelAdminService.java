@@ -92,7 +92,9 @@ public class KfChannelAdminService {
             out.add(new AccountOption(a.path("open_kfid").asText(), a.path("name").asText("(未命名)")));
         }
         if (out.isEmpty()) {
-            throw BusinessException.validationError("该企业微信下还没有客服账号",
+            throw new BusinessException("VALIDATION_ERROR",
+                    "该企业微信下还没有客服账号",
+                    422,
                     "先到「企业微信管理后台 → 应用管理 → 微信客服 → 客服账号」添加，再回来刷新");
         }
         List<String> existing = channelMapper.selectList(new LambdaQueryWrapper<KfChannel>()
