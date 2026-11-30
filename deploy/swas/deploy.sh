@@ -1441,6 +1441,15 @@ if [ -f .env.admin-api ] && ! grep -q '^WECHAT_KF_TOKEN=' .env.admin-api; then
   echo "  ✅ 自动补齐微信客服配置（ENABLED + Token + EncodingAESKey + 主密钥）——商户接入页即可复制"
 fi
 
+# 1.5c 微信客服「企业可信 IP」自愈（2026-11-30）：`trustedIps` 是接入页要**显示给商户照抄**的值
+#     （商户把它填进企微「应用详情 → 企业可信IP」，不填则发消息报 60020）。
+#     ⚠️ 与 1.5b **分开**：1.5b 只在「还没有 TOKEN」的首次部署整组写入；本项在**存量部署**
+#     （TOKEN 已在）也必须补齐 —— 否则接入页永远显示「平台未配置」，商户无从下手（用户实测）。
+if [ -f .env.admin-api ] && ! grep -q '^WECHAT_KF_TRUSTED_IPS=' .env.admin-api; then
+  echo 'WECHAT_KF_TRUSTED_IPS=121.40.28.213' >> .env.admin-api
+  echo "  ✅ 补齐 WECHAT_KF_TRUSTED_IPS（接入页要商户照抄这个 IP 填进企微，缺失则填不了）"
+fi
+
 # 1.6 SMS 万能码 fail-closed（决策 D2 修正 + 审计 07 P0-1 + audit-2026-09 P1）：
 # sms.bypass-code 默认已改空（生产 fail-closed）。此前"自动补齐 123456"违反
 # fail-closed 原则——生产首次部署若未显式配置即自动启用万能码登录（越权入口）。
