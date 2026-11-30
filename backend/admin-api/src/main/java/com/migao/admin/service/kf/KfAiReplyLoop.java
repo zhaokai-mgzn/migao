@@ -1,5 +1,8 @@
 package com.migao.admin.service.kf;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.migao.admin.entity.AgentSession;
+import com.migao.admin.mapper.AgentSessionMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -44,6 +47,8 @@ public class KfAiReplyLoop {
 
     public static final String AI_REPLY = "AI_REPLY";
     public static final String ESCALATE_HUMAN = "ESCALATE_HUMAN";
+    /** 人工接待中：AI 主动让位，不生成、不转人工（issue #9432）。 */
+    public static final String HUMAN_HANDLING = "HUMAN_HANDLING";
 
     /**
      * AI 无权承诺的话术族（与 C 端 prompt 禁令 / {@code capability_denial} 族同口径）：
@@ -73,6 +78,7 @@ public class KfAiReplyLoop {
     private final KfReplyClient replyClient;
     private final KfSendService sendService;
     private final KfTransferService transferService;
+    private final AgentSessionMapper agentSessionMapper;
 
     /** 一跳的结果（可解释；落日志，不落库）。 */
     public record Outcome(String decision, boolean replied, String reason) {
@@ -84,6 +90,11 @@ public class KfAiReplyLoop {
      * @param state 会话当前段状态（来自 {@code kf_session_remote.state}）
      */
     public Outcome onCustomerMessage(Long tenantId, String sessionId, int state, String text) {
+        // 🔴 issue #9432：人工接待期间 AI 必须让位 —— 依据是**本地**人工会话，
+        // 不再依赖企微 service_state=2（那个状态会让 API 发消息被拒，已不再切换）。
+        if (humanHandling(sessionId)) {
+            return new Outcome(HUMAN_HANDLING, false, "人工接待中，AI 不回复");
+        }
         KfDecisionService.Decision decision = decisionService.decide(tenantId, sessionId, state, text);
         if (!AI_REPLY.equals(decision.decision())) {
             if (ESCALATE_HUMAN.equals(decision.decision())) {
@@ -113,6 +124,15 @@ public class KfAiReplyLoop {
     }
 
     /** 可投递判定：非空白、有信息量、不含中间过程 / 无权承诺话术、数值有工具支撑。 */
+    /** 是否有在接待中的人工会话（waiting / active）—— 有则 AI 不说话（issue #9432）。 */
+    private boolean humanHandling(String sessionId) {
+        AgentSession human = agentSessionMapper.selectOne(new LambdaQueryWrapper<AgentSession>()
+                .eq(AgentSession::getAiSessionId, sessionId)
+                .in(AgentSession::getStatus, java.util.List.of("waiting", "active"))
+                .last("LIMIT 1"));
+        return human != null;
+    }
+
     static boolean deliverable(KfReplyClient.Generated generated) {
         if (generated == null || generated.text() == null || generated.text().isBlank()) {
             return false;
