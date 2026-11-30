@@ -222,10 +222,10 @@ public class KfChannelAdminService {
         if (KfChannel.STATUS_ACTIVE.equals(channel.getStatus())) {
             throw BusinessException.conflict("已接通的渠道不能直接删除", "先点「停用」，再删除；停用后历史会话仍保留");
         }
-        Long sessions = sessionRemoteMapper.selectCount(new LambdaQueryWrapper<KfSessionRemote>()
-                .eq(KfSessionRemote::getTenantId, tenantId)
-                .eq(KfSessionRemote::getOpenKfid, channel.getOpenKfid()));
-        if (sessions != null && sessions > 0) {
+        // ⚠️ KfSessionRemoteMapper 是**注解式** mapper（不继承 BaseMapper）⇒ 没有 selectCount，
+        //    用它的 @Select count 方法（同文件内已有统计口径，避免另写 SQL）。
+        long sessions = sessionRemoteMapper.countByChannel(tenantId, channel.getOpenKfid());
+        if (sessions > 0) {
             throw new BusinessException("VALIDATION_ERROR",
                     "该渠道已有 " + sessions + " 个会话，不能删除",
                     422,

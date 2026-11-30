@@ -55,4 +55,8 @@ public interface KfSessionRemoteMapper {
             + "version = version + 1, updated_at = NOW() "
             + "WHERE session_id = #{sessionId} AND closed_at IS NULL")
     int closeSession(@Param("sessionId") String sessionId, @Param("reason") String reason);
+
+    /** 渠道下的会话数（删除渠道前的守卫：有会话就不许删，改用停用）。 */
+    @Select("SELECT COUNT(*) FROM kf_session_remote WHERE tenant_id = #{tenantId} AND open_kfid = #{openKfid}")
+    long countByChannel(@Param("tenantId") Long tenantId, @Param("openKfid") String openKfid);
 }
