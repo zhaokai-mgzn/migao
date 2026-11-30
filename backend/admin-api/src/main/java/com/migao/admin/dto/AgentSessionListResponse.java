@@ -54,6 +54,9 @@ public class AgentSessionListResponse {
     /** 该会话最新一条微信客服发送状态：pending / sending / accepted / failed / unknown。 */
     private String sendStatus;
 
+    /** 最新一条出站的企微错码（issue #9422）：只在 `sendStatus = failed` 时有值。 */
+    private Integer sendFailType;
+
     /** 48h 窗口内已用条数（窗口过期或无记录 ⇒ 0）。 */
     private Integer budgetUsed;
 

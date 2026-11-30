@@ -6,6 +6,14 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 微信客服「发送失败」现在会带上企微错误码（2026-11-30，issue #9422）
+
+- **病**：坐席在工作台回了一句，界面显示已发出（蓝气泡），顾客微信里没收到；会话列表只有一句「发送失败」，**没有原因**。而 `kf_outbox.fail_type` 里其实存着企微的 errcode —— 链路上没有任何一层读它（`selectLatestStatus` 只取 `status`，列表/详情 DTO 没有这个字段）⇒ 坐席不知道该改内容、该等窗口、还是该找人。
+- **改法**：`KfOutboxMapper.selectLatestFailType` 取最新一条出站的 `fail_type`，`KfSessionStatusProvider` 补给列表与详情（`sendFailType`）；前端 `kfSendStatusLabel(status, failType)` 在 `failed` 时拼上「企微错误码 N」，详情页额度行同一行也显示。
+- **不猜语义**：**不做**「45015 ⇒ 超过 48 小时」这类码表 —— 语义以企微文档为准，编一份就等于在商家屏上印刷未经验证的结论；错码本身是可行动的。
+- **判据**：`KfSessionStatusProviderTest#exposesSendFailType`（透出 45015）+ `kf-session-status.test.ts`（failed 带码 / 无码不编造 / 非 failed 不挂原因）；红证 = 删掉 provider 里那行 `setSendFailType` ⇒ 服务端用例具名失败。
+- **边界**：本单只让原因可见，**不修**「为什么发不出去」（要拿到真实错码再定位，见 issue 后续）。
+
 ### 转人工后顾客发的消息现在能看到（坐席不再面对空白会话）（2026-11-30，issue #9424）
 
 - **病**：转人工后顾客继续说话，**工作台看不到**。根因：工作台详情读 `agent_messages`，而顾客消息只写 `session_messages`（`KfSessionIngestService`），两条链路互不相通（2026-11-30 真机：顾客发了「我选择1」，坐席屏上一直停在转人工那一句）。

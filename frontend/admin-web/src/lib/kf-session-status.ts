@@ -24,6 +24,11 @@ export interface KfSessionStatus {
    * 无预算行 ⇒ `null`（**不编造**默认时间：前端显示「窗口未知」）。
    */
   budgetWindowExpiresAt?: string | null
+  /**
+   * 最新一条出站的**企微错码**（issue #9422）：只在 `sendStatus === 'failed'` 时下发。
+   * 没有它，屏上只有一句「发送失败」—— 坐席不知道该改内容、该等窗口、还是该找人。
+   */
+  sendFailType?: number | null
 }
 
 /** 服务端只在**真有镜像行**时下发；前端**不得**兜底成默认渠道（伪造渠道会让坐席等错地方）。 */
@@ -39,9 +44,24 @@ const KF_SEND_STATUS_LABEL: Record<string, string> = {
   unknown: '状态未知',
 }
 
-/** 发送状态未知时不留空白（空白会被读成「没问题」）。 */
-export function kfSendStatusLabel(status?: string | null): string {
-  return KF_SEND_STATUS_LABEL[status ?? ''] ?? '状态未知'
+/**
+ * 失败原因（issue #9422）：把企微错码原样带上，**不猜语义**。
+ *
+ * <p>为什么不做「45015 ⇒ 超过 48 小时」这类码表：错码语义以企微文档为准，我们编一份
+ * 码表就等于在商家屏上印刷未经验证的结论；错码本身是**可行动**的（拿去查文档 / 找支持），
+ * 而一句含糊的「发送失败」不可行动。</p>
+ */
+export function kfSendFailReason(failType?: number | null): string | null {
+  if (failType == null || !Number.isFinite(failType)) return null
+  return `企微错误码 ${failType}`
+}
+
+/** 发送状态未知时不留空白（空白会被读成「没问题」）；失败时把错码一并带上。 */
+export function kfSendStatusLabel(status?: string | null, failType?: number | null): string {
+  const label = KF_SEND_STATUS_LABEL[status ?? ''] ?? '状态未知'
+  if (status !== 'failed') return label
+  const reason = kfSendFailReason(failType)
+  return reason ? `${label}（${reason}）` : label
 }
 
 /** 48h 额度读数（缺失字段按 0 / 5 兜底展示，不改服务端真值）。 */

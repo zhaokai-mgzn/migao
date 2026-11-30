@@ -11,6 +11,7 @@ import {
   isKfBudgetExhausted,
   kfBudgetLabel,
   kfBudgetRemaining,
+  kfSendFailReason,
   kfSendStatusLabel,
   kfWindowCountdown,
 } from '@/lib/kf-session-status'
@@ -67,5 +68,22 @@ describe('KF-036 会话详情：剩余可发条数 + 48h 窗口倒计时（issue
     expect(kfWindowCountdown(undefined, now)).toBe('窗口未知')
     expect(kfWindowCountdown('', now)).toBe('窗口未知')
     expect(kfWindowCountdown('not-a-date', now)).toBe('窗口未知')
+  })
+})
+
+describe('发送失败要带出企微错码（issue #9422）', () => {
+  it('failed + 错码 ⇒ 状态文案里带上错码（屏上不只有「发送失败」）', () => {
+    const label = kfSendStatusLabel('failed', 45015)
+    expect(label).toContain('发送失败')
+    expect(label).toContain('45015')
+  })
+
+  it('failed 但没有错码 ⇒ 仍然只显示「发送失败」，不编造原因', () => {
+    expect(kfSendStatusLabel('failed', null)).toBe('发送失败')
+    expect(kfSendFailReason(null)).toBeNull()
+  })
+
+  it('非 failed 状态不挂原因（已接收就是已接收）', () => {
+    expect(kfSendStatusLabel('accepted', 45015)).toBe('已接收')
   })
 })

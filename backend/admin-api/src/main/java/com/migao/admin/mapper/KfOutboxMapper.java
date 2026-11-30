@@ -70,6 +70,13 @@ public interface KfOutboxMapper {
 
     /** 工作台展示用：该会话最新一条发送状态（无记录 ⇒ null）。issue #9198。 */
     @InterceptorIgnore(tenantLine = "true")
+    /**
+     * 最新一条出站的**企微错码**（issue #9422）：`failed` 时 `fail_type` 里存着 errcode，
+     * 但改前没有任何一层读它 ⇒ 工作台只有一句干巴巴的「发送失败」，坐席不知道该改什么。
+     */
+    @Select("SELECT fail_type FROM kf_outbox WHERE session_id = #{sessionId} ORDER BY id DESC LIMIT 1")
+    Integer selectLatestFailType(@Param("sessionId") String sessionId);
+
     @Select("SELECT status FROM kf_outbox WHERE session_id = #{sessionId} ORDER BY id DESC LIMIT 1")
     String selectLatestStatus(@Param("sessionId") String sessionId);
 }

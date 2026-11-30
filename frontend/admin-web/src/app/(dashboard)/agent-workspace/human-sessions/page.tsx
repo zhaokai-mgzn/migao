@@ -461,7 +461,7 @@ export default function HumanAgentSessionsPage() {
                     微信客服
                   </span>
                   <span className="text-neutral-500" data-testid={`kf-send-status-${s.id}`}>
-                    {kfSendStatusLabel(s.sendStatus)}
+                    {kfSendStatusLabel(s.sendStatus, s.sendFailType)}
                   </span>
                   <span className="text-neutral-500" data-testid={`kf-budget-${s.id}`}>
                     额度 {kfBudgetLabel(s)}
@@ -591,6 +591,13 @@ export default function HumanAgentSessionsPage() {
                 >
                   本会话剩余可发 {kfBudgetRemaining(detail)} 条 ·{' '}
                   {kfWindowCountdown(detail.budgetWindowExpiresAt, nowMs)}
+                  {/* 最近一条没投递出去时把企微错码摆到同一行（issue #9422）：
+                      否则坐席看着蓝气泡以为发到了，顾客那边其实什么都没有 */}
+                  {detail.sendStatus === 'failed' && (
+                    <span className="ml-2 text-red-600" data-testid="kf-detail-send-failed">
+                      · {kfSendStatusLabel(detail.sendStatus, detail.sendFailType)}
+                    </span>
+                  )}
                 </div>
               )}
 
