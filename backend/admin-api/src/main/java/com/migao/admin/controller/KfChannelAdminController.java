@@ -53,6 +53,13 @@ public class KfChannelAdminController {
                 new KfChannelAdminService.CreateCommand(request.corpId(), request.openKfid(), request.secret())));
     }
 
+    /** 删除渠道：仅「待自检 / 已停用」且**无历史会话**的渠道可删（有会话请改用停用）。 */
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> delete(@PathVariable String id) {
+        service.delete(TenantContext.getTenantId(), id);
+        return ApiResponse.success(null);
+    }
+
     @PostMapping("/{id}/verify")
     public ApiResponse<KfChannelAdminService.ChannelView> verify(@PathVariable String id) {
         return ApiResponse.success(service.verify(TenantContext.getTenantId(), id));

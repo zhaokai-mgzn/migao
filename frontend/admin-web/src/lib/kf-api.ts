@@ -52,6 +52,9 @@ export const kfApi = {
       secret: data.secret,
     }),
 
+  /** 删除渠道（仅待自检/已停用且无历史会话时可删；有会话请改用停用）。 */
+  deleteChannel: (id: string) =>
+    request.delete<ApiResponse<null>>(`/api/admin/kf/channels/${id}`),
   verifyChannel: (id: string) =>
     request.post<ApiResponse<KfChannelView>>(`/api/admin/kf/channels/${id}/verify`),
 

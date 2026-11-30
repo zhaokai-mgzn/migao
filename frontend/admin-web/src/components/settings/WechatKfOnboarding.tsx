@@ -158,6 +158,22 @@ export function WechatKfOnboarding() {
     }
   }
 
+  const removeChannel = async (id: string) => {
+    if (!window.confirm('删除后不可恢复（渠道从列表移除）。有历史会话的渠道不能删除，请改用「停用」。继续？')) return
+    setBusyId(id)
+    setNotice(null)
+    try {
+      await kfApi.deleteChannel(id)
+      setNotice({ kind: 'ok', text: '渠道已删除' })
+      if (link?.channelId === id) setLink(null)
+      await load()
+    } catch (error) {
+      setNotice({ kind: 'error', text: errorMessage(error) })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   const disable = async (id: string) => {
     setBusyId(id)
     setNotice(null)
@@ -454,6 +470,17 @@ export function WechatKfOnboarding() {
                         生成客服链接
                       </button>
                     )}
+                    {channel.status !== 'active' ? (
+                      <button
+                        type="button"
+                        data-testid={`kf-delete-${channel.id}`}
+                        disabled={busyId === channel.id}
+                        onClick={() => void removeChannel(channel.id)}
+                        className="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs text-neutral-500 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                      >
+                        删除
+                      </button>
+                    ) : null}
                     {channel.status !== 'revoked' ? (
                       <button
                         type="button"
