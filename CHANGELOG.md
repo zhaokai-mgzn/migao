@@ -6,6 +6,13 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 修复：接入页「平台未配置可信 IP」——商户无从填 IP（2026-11-30）
+
+- **现象**：接入页步骤 3 显示「平台未配置」（截图实测）。`wechat.kf.trusted-ips` 是**部署级**配置，要显示给商户照抄进企微「应用详情 → 企业可信IP」，缺失则这一步直接卡死。
+- **根因**：#9356 的自愈块只补了 `ENABLED / Token / EncodingAESKey / 主密钥`，**从未写过 `WECHAT_KF_TRUSTED_IPS`**；而该块只在「还没有 TOKEN」的首次部署触发，存量部署永远补不上。
+- **修法**：`deploy/swas/deploy.sh` 新增 **1.5c** 独立自愈块（幂等）—— 缺 `WECHAT_KF_TRUSTED_IPS` 就追加 `121.40.28.213`（本机 SWAS 公网出口，已验证 api/merchant/ai-api 三个域名都解析到它）。
+- **判据**：`test_kf_env_selfheal.py` 新增 `test_trusted_ips_selfheal_is_independent_of_token_block` —— 断言值在场 + **位置必须在 token 条件块之后且在自己的 if 里**（否则存量部署仍补不上）。7 passed。
+
 ### 新增判据：PR 阶段真跑 `nginx -t`（2026-11-30，issue #9363）
 
 - **病**：`deploy/swas/nginx.conf` 是生产唯一真值源，但 **19 条 required checks 都不解析 nginx 语法** ⇒ 语法错一路绿灯合进 main，**只在 `Deploy to SWAS` 炸**（失败 → 自动回滚 → 那一轮所有合并白等）。2026-11-29 连撞两次（#9359 正则未加引号 ⇒ `{8,64}` 被当块起始；#9364 加引号后撞既有朴素花括号判据）。

@@ -128,3 +128,17 @@ def test_red_proof_length_guard_blocks_a_partial_write(tmp_path):
     env = (tmp_path / ".env.admin-api").read_text(encoding="utf-8")
     assert "WECHAT_KF_TOKEN=" not in env and "WECHAT_KF_ENABLED" not in env, (
         f"长度校验失效：写了半个键 ⇒ {env!r}")
+
+def test_trusted_ips_selfheal_is_independent_of_token_block():
+    """判据：`WECHAT_KF_TRUSTED_IPS` 自愈**不能**塞进「还没有 TOKEN」的 1.5b 块里。
+
+    病因（2026-11-30 用户实测）：首次部署（#9356）只补了 ENABLED/Token/AESKey/主密钥，
+    TRUSTED_IPS 从没写过 ⇒ 接入页显示「平台未配置」，商户无从把 IP 填进企微。
+    存量部署（TOKEN 已在）也必须能补 ⇒ 必须是**独立的 if**，不是 1.5b 里的 echo。
+    """
+    script = DEPLOY.read_text(encoding="utf-8")
+    assert "WECHAT_KF_TRUSTED_IPS=121.40.28.213" in script, "部署脚本没补 TRUSTED_IPS ⇒ 接入页永远「平台未配置」"
+    # 独立性：出现位置必须在 1.5b（token 条件块）**之后**，且在自己的 `if ... ! grep` 里
+    token_if = script.index("if [ -f .env.admin-api ] && ! grep -q '^WECHAT_KF_TOKEN='")
+    ips_if = script.index("! grep -q '^WECHAT_KF_TRUSTED_IPS='")
+    assert ips_if > token_if, "TRUSTED_IPS 自愈被塞进了 token 条件块之前/之内 ⇒ 存量部署永远补不上"
