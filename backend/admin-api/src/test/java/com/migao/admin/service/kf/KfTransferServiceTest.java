@@ -109,7 +109,7 @@ class KfTransferServiceTest {
         java.util.Map<String, Object> out = service.returnToAi(1L, "s1");
 
         org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(client);
-        inOrder.verify(client).transServiceState("tok", "wk", "wm", 3);
+        inOrder.verify(client).transServiceState("tok", "wk", "wm", 3, null);
         inOrder.verify(client).transServiceState("tok", "wk", "wm", 4);
         verify(remoteMapper).closeSession("s1", "return_to_ai");
         assertThat(out.get("needNewMessage")).isEqualTo(true);

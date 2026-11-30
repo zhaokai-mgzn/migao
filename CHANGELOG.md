@@ -6,6 +6,13 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 救援接口失败不再只回 500（带回企微错码）+ trans(3) 带 servicer_userid（2026-12-01，issue #9440）
+
+- **病**：`return-to-ai` 线上连续两次只回「服务器内部错误」，企微错码被吞 ⇒ 无法定位（00:22 / 07:35 各绕一轮）。
+- **改法**：`KfSessionAdminService.returnToAi` 捕获 `KfApiException`，返回 `{ ok:false, error:"wecom kf errcode=… msg=…" }`（HTTP 200）；成功返回 `{ ok:true, steps… }`。`WechatKfClient.transServiceState` 增带 `servicer_userid` 的重载（目标 3 = 由人工接待时企微要求该参数），恢复链 `2→3` 时下传 `kf_session_remote.servicer_userid`。
+- **判据**：`KfSessionAdminServiceTest#returnToAiSurfacesFailure`（抛 95011 ⇒ 返回体含 95011）+ `KfTransferServiceTest#returnToAiFromPool`（5 参断言）。
+- **边界**：若企微仍拒 `2→3`，下一步把 `servicer_userid` 纳入渠道配置（另单）。
+
 ### 会话状态 ID 纠正（2=待接入池 / 3=人工接待）+ 恢复走合法变迁链（2026-12-01，issue #9438）
 
 - **纠正**：企微 `service_state` 的 2 是**待接入池排队中**、3 才是**由人工接待**（文档 94669）。我们此前把 2 当成人接待（`KfSessionEndListener.STATE_HUMAN = 2`）。

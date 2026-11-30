@@ -94,7 +94,8 @@ public class KfTransferService {
                 throw new IllegalStateException("渠道 secret 不可用");
             }
             if (state == STATE_POOL) {
-                client.transServiceState(token, remote.getOpenKfid(), remote.getExternalUserid(), STATE_HUMAN);
+                client.transServiceState(token, remote.getOpenKfid(), remote.getExternalUserid(),
+                        STATE_HUMAN, remote.getServicerUserid());
                 steps.add("trans:" + STATE_POOL + "->" + STATE_HUMAN);
             }
             client.transServiceState(token, remote.getOpenKfid(), remote.getExternalUserid(), STATE_ENDED);

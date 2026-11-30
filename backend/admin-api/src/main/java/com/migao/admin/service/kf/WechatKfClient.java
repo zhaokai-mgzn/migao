@@ -103,10 +103,22 @@ public class WechatKfClient {
 
     /** 变更会话状态：target 2=接待池 / 3=人工 / 4=结束（1 官方未文档化，MVP 不用）。 */
     public JsonNode transServiceState(String accessToken, String openKfId, String externalUserId, int target) {
+        return transServiceState(accessToken, openKfId, externalUserId, target, null);
+    }
+
+    /**
+     * 变更会话状态（issue #9440）：目标状态 3（由人工接待）时企微要求带 {@code servicer_userid}，
+     * 否则报「缺少接待人员」。其它目标状态忽略该参数。
+     */
+    public JsonNode transServiceState(String accessToken, String openKfId, String externalUserId,
+                                      int target, String servicerUserid) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("open_kfid", openKfId);
         body.put("external_userid", externalUserId);
         body.put("service_state", target);
+        if (servicerUserid != null && !servicerUserid.isBlank()) {
+            body.put("servicer_userid", servicerUserid);
+        }
         JsonNode node = post(accessToken, "/cgi-bin/kf/service_state/trans", body);
         check(node);
         return node;
