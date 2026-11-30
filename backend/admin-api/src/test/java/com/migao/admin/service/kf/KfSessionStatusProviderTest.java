@@ -88,6 +88,23 @@ class KfSessionStatusProviderTest {
     }
 
     @Test
+    @DisplayName("发送失败要把企微错码透出（issue #9422：屏上不能只有一句「发送失败」）")
+    void exposesSendFailType() {
+        when(remoteMapper.selectBySessionIds(List.of("s-1"))).thenReturn(List.of(
+                KfSessionRemote.builder().sessionId("s-1").tenantId(1L).build()));
+        when(outboxMapper.selectLatestStatus("s-1")).thenReturn("failed");
+        when(outboxMapper.selectLatestFailType("s-1")).thenReturn(45015);
+        AgentSessionListResponse row = new AgentSessionListResponse();
+        row.setId("as-1");
+        row.setAiSessionId("s-1");
+
+        provider.decorate(List.of(row));
+
+        assertThat(row.getSendStatus()).isEqualTo("failed");
+        assertThat(row.getSendFailType()).isEqualTo(45015);
+    }
+
+    @Test
     @DisplayName("空列表 / 全无 aiSessionId ⇒ 零查询、不抛错")
     void emptyInputsAreNoOps() {
         provider.decorate(List.of());
