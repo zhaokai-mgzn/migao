@@ -866,6 +866,32 @@ local_image_ref_of() {
   docker compose config --format json 2>/dev/null \
     | python3 -c 'import sys,json; print(json.load(sys.stdin)["services"][sys.argv[1]].get("image",""))' "$svc" 2>/dev/null || true
 }
+# >>> rds-preflight（issue #9390；测试按这两行标记抽块真跑，勿删）
+# 病（2026-11-30 实测）：RDS 公网地址被释放后，应用容器**起得来但连不上库** —— `docker compose up` 成功、
+#   `/api/version` 200，只有登录 30s 超时 500、绿容器健康检查 503 ⇒ 部署腿判红 + 回滚（回滚镜像同样 503）。
+#   代价 = 烧完一次完整构建（~10 分钟）才看见真因，而真因（DNS 只剩内网 IP）要翻远端日志才认得出。
+# 判据：构建**之前**探测 RDS_HOST:RDS_PORT（5s 上界）；不可达 ⇒ 立刻中止（旧容器照常服务，环境不受影响）。
+# 位置：必须早于 1.4 的构建 ⇒ 本块自带取值（下方 1.6c 的 jwt_env_value_of 定义在构建之后，复用不到）。
+if [ -f .env.admin-api ] && [ "${BUILD_SERVICE:-}" != "ai-agent" ]; then
+  _rds_host=$(sed -n 's/^[[:space:]]*RDS_HOST[[:space:]]*=[[:space:]]*//p' .env.admin-api | tr -d '\r' | tail -1)
+  _rds_port=$(sed -n 's/^[[:space:]]*RDS_PORT[[:space:]]*=[[:space:]]*//p' .env.admin-api | tr -d '\r' | tail -1)
+  _rds_port=${_rds_port:-5432}
+  if [ -z "$_rds_host" ]; then
+    # 没配 = 走 application.yml 的 localhost 默认值（本地/测试夹具常见）⇒ 不探测、不判绿，也不拦部署：
+    # 拦它会把「与本缺陷无关的部署路径」一起打死（Post-Merge Verify 实测 66 条既有判据因此全红）。
+    echo "  ⏭️ .env.admin-api 未配置 RDS_HOST ⇒ 跳过预检（application.yml 回落 localhost；本步不判绿）"
+  elif timeout 5 bash -c "exec 3<>/dev/tcp/${_rds_host}/${_rds_port}" 2>/dev/null; then
+    echo "  ✅ RDS 可达：${_rds_host}:${_rds_port}（issue #9390 预检）"
+  else
+    echo "  ❌ RDS 不可达：${_rds_host}:${_rds_port}（5s 内未建立 TCP 连接）⇒ **中止部署**；旧容器照常服务"
+    echo "     按概率排查：① 公网地址是否被释放（DescribeDBInstanceNetInfo 只剩 IPType=Private ⇒ 已释放）"
+    echo "                  ② 本机出口 IP 是否在 RDS 白名单（DescribeDBInstanceIPArrayList）"
+    echo "                  ③ RDS_HOST 是否指向已释放的连接串（SWAS 不在 RDS 的 VPC ⇒ 只能走公网 + 白名单）"
+    exit 1
+  fi
+fi
+# <<< rds-preflight
+
 echo "== 1. 同步 repo 内 canonical compose + nginx 配置（ref=${CONFIG_REF_RESOLVED}，与镜像 tag=${TAG} 同源）=="
 # ⚠️ 这一段是「配置与镜像同源」的**唯一**落点（issue #5083）：URL 的 ref 来自 `$CONFIG_REF_RESOLVED`，
 #    它由 `config_ref_for_tag "$TAG"` 推导 ⇒ 脚本里**不存在**「无条件取 main 配置」的路径。
