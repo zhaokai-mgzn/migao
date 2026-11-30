@@ -4,7 +4,9 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.migao.admin.entity.KfChannel;
 import com.migao.admin.exception.BusinessException;
+import com.migao.admin.entity.KfSessionRemote;
 import com.migao.admin.mapper.KfChannelMapper;
+import com.migao.admin.mapper.KfSessionRemoteMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DuplicateKeyException;
@@ -32,6 +34,7 @@ import java.util.stream.StreamSupport;
 public class KfChannelAdminService {
 
     private final KfChannelMapper channelMapper;
+    private final KfSessionRemoteMapper sessionRemoteMapper;
     private final SecretCipher secretCipher;
     private final WechatKfClient client;
     private final String callbackUrl;
@@ -201,6 +204,34 @@ public class KfChannelAdminService {
         channel.setStatus(KfChannel.STATUS_REVOKED);
         channelMapper.updateById(channel);
         return view(channel);
+    }
+
+    /**
+     * 删除渠道（2026-11-30 用户实测：列表会永久攒垃圾行 —— 拼错的 ID、测坏的一次接入）。
+     *
+     * <p><b>与「停用」分工</b>：停用 = 不再接新会话、**历史会话保留**；删除 = 从列表彻底移除、不可恢复。
+     * 所以这里有两条硬约束：</p>
+     * <ol>
+     *   <li><b>已接通的渠道不许删</b> —— 必须先停用（防误触把在用的账号删掉）；</li>
+     *   <li><b>有过会话的渠道不许删</b> —— 否则历史会话失去归属、审计断链（返回 422 说明会话数）。</li>
+     * </ol>
+     * <p>删除用**物理删除**：唯一索引是 (corp_id, open_kfid)，软删后仍占位 ⇒ 那个客服账号再也接不回来。</p>
+     */
+    public void delete(Long tenantId, String id) {
+        KfChannel channel = require(tenantId, id);
+        if (KfChannel.STATUS_ACTIVE.equals(channel.getStatus())) {
+            throw BusinessException.conflict("已接通的渠道不能直接删除", "先点「停用」，再删除；停用后历史会话仍保留");
+        }
+        Long sessions = sessionRemoteMapper.selectCount(new LambdaQueryWrapper<KfSessionRemote>()
+                .eq(KfSessionRemote::getTenantId, tenantId)
+                .eq(KfSessionRemote::getOpenKfid, channel.getOpenKfid()));
+        if (sessions != null && sessions > 0) {
+            throw new BusinessException("VALIDATION_ERROR",
+                    "该渠道已有 " + sessions + " 个会话，不能删除",
+                    422,
+                    "改用「停用」——它不再接收新会话，但历史会话与会话记录都会保留");
+        }
+        channelMapper.deleteById(channel.getId());
     }
 
     /** 生成客服链接（scene_param 用于一店一码归因；≤128B）。 */
