@@ -17,6 +17,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.atMost;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -82,12 +83,35 @@ class KfAiReplyLoopTest {
                 .thenReturn(Optional.of(new KfReplyClient.Generated(text, toolCalls)));
     }
 
-    /** 断言本次入站**没有**任何回复进入 outbox，并且走了转人工。 */
+    /**
+     * 断言本次入站**没有 AI 正文**进入 outbox、走了转人工，并且给顾客发了转人工提示（issue #9420）。
+     *
+     * <p>允许的唯一出站是 {@link KfAiReplyLoop#HANDOFF_NOTICE}：预算耗尽的场景里连它都发不出去
+     * （`enqueueReply` 会被预算护栏拒绝）⇒ 这里用 `atMost(1)`，逐条核对「发出去的只能是提示」。</p>
+     */
     private void assertEscalatedWithoutOutbox(KfAiReplyLoop.Outcome outcome) {
         assertThat(outcome.decision()).isEqualTo(KfAiReplyLoop.ESCALATE_HUMAN);
         assertThat(outcome.replied()).isFalse();
-        verify(outboxMapper, never()).enqueue(anyLong(), anyString(), anyString(), anyString());
+        ArgumentCaptor<String> parts = ArgumentCaptor.forClass(String.class);
+        verify(outboxMapper, atMost(1)).enqueue(anyLong(), anyString(), anyString(), parts.capture());
+        for (String p : parts.getAllValues()) {
+            assertThat(p).contains(KfAiReplyLoop.HANDOFF_NOTICE);
+        }
         verify(transferService).transferToHuman(eq(1L), eq("s1"), anyString());
+    }
+
+    @Test
+    @DisplayName("转人工成功后必须给顾客发一句提示（改前是纯沉默，issue #9420）")
+    void handoffNoticeIsSentToCustomer() {
+        givenSessionReady();
+        givenDecision(KfAiReplyLoop.AI_REPLY);
+        when(replyClient.generate(1L, "s1", "这款雪尼尔多少钱")).thenReturn(Optional.empty());
+
+        ArgumentCaptor<String> parts = ArgumentCaptor.forClass(String.class);
+        loop.onCustomerMessage(1L, "s1", 0, "这款雪尼尔多少钱");
+
+        verify(outboxMapper).enqueue(eq(1L), eq("s1"), anyString(), parts.capture());
+        assertThat(parts.getValue()).contains(KfAiReplyLoop.HANDOFF_NOTICE);
     }
 
     @Test
@@ -217,6 +241,7 @@ class KfAiReplyLoopTest {
 
         assertThat(loop.onCustomerMessage(1L, "s1", 0, "这款雪尼尔多少钱").decision())
                 .isEqualTo(KfAiReplyLoop.ESCALATE_HUMAN);
+        // 🔴 转人工没成 ⇒ **不许**告诉顾客「已转人工」（否则他在等一个不存在的人）
         verify(outboxMapper, never()).enqueue(anyLong(), anyString(), anyString(), anyString());
     }
 }
