@@ -1,0 +1,6 @@
+{
+  "id": "KF-037",
+  "pr": 9402,
+  "title": "KfCallbackService — 置 dirty 后异步触发一次即时同步（issue #9398）",
+  "claimed_at": "2026-11-30"
+}

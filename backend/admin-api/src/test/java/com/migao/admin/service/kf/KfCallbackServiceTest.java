@@ -1,4 +1,4 @@
-// case_ids: KF-004
+// case_ids: KF-004, KF-037
 package com.migao.admin.service.kf;
 
 import com.migao.admin.entity.KfChannel;
@@ -16,8 +16,11 @@ import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -26,8 +29,11 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -51,6 +57,9 @@ class KfCallbackServiceTest {
     private KfChannelMapper channelMapper;
     private KfInboxMapper inboxMapper;
     private KfSyncCursorMapper cursorMapper;
+    private KfSyncWorker syncWorker;
+    /** 假提交口：只把 Runnable 收起来，由测试决定何时跑（绝不让线程池参与判定）。 */
+    private List<Runnable> submitted;
     private KfCallbackService service;
 
     @BeforeEach
@@ -58,7 +67,10 @@ class KfCallbackServiceTest {
         channelMapper = mock(KfChannelMapper.class);
         inboxMapper = mock(KfInboxMapper.class);
         cursorMapper = mock(KfSyncCursorMapper.class);
-        service = new KfCallbackService(channelMapper, inboxMapper, cursorMapper, TOKEN, aesKey(), RECEIVE_ID);
+        syncWorker = mock(KfSyncWorker.class);
+        submitted = new ArrayList<>();
+        service = new KfCallbackService(channelMapper, inboxMapper, cursorMapper, syncWorker,
+                submitted::add, TOKEN, aesKey(), RECEIVE_ID);
     }
 
     @Test
@@ -78,6 +90,69 @@ class KfCallbackServiceTest {
         assertThat(service.handle(wrap(encrypt), sig, ts, nonce)).isTrue();
         verify(inboxMapper).insertIgnore(eq(sig), eq("corp-1"), eq(7L), eq("wk-1"), contains("corp-1"));
         verify(cursorMapper).markDirty(7L, "wk-1");
+    }
+
+    @Test
+    @DisplayName("合法回调 ⇒ 置 dirty 后异步触发一次即时同步（回调线程不跑 sync）")
+    void handleTriggersImmediateSync() {
+        assertThat(deliver("1700000001", "n1")).isTrue();
+
+        verify(cursorMapper).markDirty(7L, "wk-1");
+        assertThat(submitted).as("回调必须提交且只提交一轮即时同步").hasSize(1);
+        verify(syncWorker, never()).syncOnce(); // 提交 ≠ 执行：回调线程不等 sync
+
+        submitted.get(0).run();
+        verify(syncWorker).syncOnce();
+    }
+
+    @Test
+    @DisplayName("合流：first 未完成前的连续回调只触发一次")
+    void coalescesWhileInFlight() {
+        deliver("1700000002", "n2");
+        deliver("1700000003", "n3");
+        deliver("1700000004", "n4");
+
+        assertThat(submitted).as("同一时刻只跑一轮，绝不一个回调一个线程").hasSize(1);
+        verify(syncWorker, never()).syncOnce();
+
+        submitted.get(0).run();
+        verify(syncWorker).syncOnce();
+        assertThat(submitted).as("被合流的请求已由这一轮覆盖，不追加提交").hasSize(1);
+    }
+
+    @Test
+    @DisplayName("在飞期间到达的回调不被丢弃：同一后台线程补一轮（welcome_code 只有 20s）")
+    void inflightCallbackTriggersFollowUpRound() {
+        AtomicInteger rounds = new AtomicInteger();
+        doAnswer(inv -> {
+            if (rounds.incrementAndGet() == 1) {
+                deliver("1700000005", "n5"); // 模拟「claim 之后才落 inbox」的那条回调
+            }
+            return 1;
+        }).when(syncWorker).syncOnce();
+
+        assertThat(deliver("1700000006", "n6")).isTrue();
+        assertThat(submitted).as("两条回调仍只提交一轮").hasSize(1);
+
+        submitted.get(0).run();
+
+        verify(syncWorker, times(2)).syncOnce();
+        assertThat(submitted).as("补轮在同一个后台任务里完成，不新增提交").hasSize(1);
+    }
+
+    @Test
+    @DisplayName("加速器抛异常 ⇒ 回调仍返回 true，且标志释放后下一条回调照常触发")
+    void triggerFailureDoesNotBubble() {
+        // 同步假件：让即时同步的异常发生在回调线程上，验证它不冒泡到 handle()
+        service = new KfCallbackService(channelMapper, inboxMapper, cursorMapper, syncWorker,
+                Runnable::run, TOKEN, aesKey(), RECEIVE_ID);
+        doThrow(new IllegalStateException("sync 挂了")).when(syncWorker).syncOnce();
+
+        assertThat(deliver("1700000007", "n7")).isTrue();
+        verify(syncWorker).syncOnce();
+
+        assertThat(deliver("1700000008", "n8")).isTrue();
+        verify(syncWorker, times(2)).syncOnce(); // 异常后合流标志必须已释放
     }
 
     @Test
@@ -101,6 +176,7 @@ class KfCallbackServiceTest {
         assertThatThrownBy(() -> service.handle(wrap(encrypt("<xml/>")), "bad", "1", "n"))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(inboxMapper, never()).insertIgnore(anyString(), anyString(), anyLong(), anyString(), anyString());
+        assertThat(submitted).as("坏签名不得触发同步").isEmpty();
     }
 
     @Test
@@ -112,6 +188,17 @@ class KfCallbackServiceTest {
         String nonce = "n";
         assertThat(service.handle(wrap(encrypt), sign(TOKEN, ts, nonce, encrypt), ts, nonce)).isTrue();
         verify(inboxMapper, never()).insertIgnore(anyString(), anyString(), anyLong(), anyString(), anyString());
+        verify(cursorMapper, never()).markDirty(anyLong(), anyString());
+        assertThat(submitted).as("未登记渠道不得替陌生人烧同步轮次").isEmpty();
+    }
+
+    /** 一次合法回调（渠道 corp-1 / wk-1 已登记）；返回 handle 的受理结果。 */
+    private boolean deliver(String ts, String nonce) {
+        when(channelMapper.selectByCorpAndOpenKfid("corp-1", "wk-1"))
+                .thenReturn(KfChannel.builder().tenantId(7L).corpId("corp-1").openKfid("wk-1").build());
+        String xml = "<xml><ToUserName>corp-1</ToUserName><OpenKfId>wk-1</OpenKfId></xml>";
+        String encrypt = encrypt(xml);
+        return service.handle(wrap(encrypt), sign(TOKEN, ts, nonce, encrypt), ts, nonce);
     }
 
     private static String wrap(String encrypt) {
