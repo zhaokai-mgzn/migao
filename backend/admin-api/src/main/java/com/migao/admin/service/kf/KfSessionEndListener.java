@@ -23,7 +23,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  *
  * <p>三条边界：</p>
  * <ol>
- *   <li><b>只联动人工中的段</b>（{@code state == 2}）—— AI 段的 ended 不该去打扰微信侧状态；</li>
+ *   <li><b>只联动人工中的段</b>（{@code state == 3}）—— AI 段的 ended 不该去打扰微信侧状态；</li>
  *   <li><b>非微信客服会话零动作</b>（没有 {@code kf_session_remote} 行 / 没有 aiSessionId）；</li>
  *   <li><b>失败只留日志</b>：{@code AFTER_COMMIT} 时主流程的 ended 已经提交，联动失败不回滚、不抛错。</li>
  * </ol>
@@ -34,8 +34,13 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @ConditionalOnProperty(prefix = "wechat.kf", name = "enabled", havingValue = "true")
 public class KfSessionEndListener {
 
-    /** 微信客服「人工接待中」状态（trans(2)）。 */
-    private static final int STATE_HUMAN = 2;
+    /**
+     * 微信客服「由人工接待」状态（service_state=**3**）。
+     *
+     * <p>🔴 改前写的是 2 —— 2 是「**待接入池排队中**」，不是人工接待（企微文档 94669）。
+     * 读错的后果：转人工把顾客丢进待接入池，且 `send_msg` 在 2 状态下被拒（95018）。</p>
+     */
+    private static final int STATE_HUMAN = 3;
     private static final String CLOSE_REASON = "human_end";
 
     private final AgentSessionMapper agentSessionMapper;

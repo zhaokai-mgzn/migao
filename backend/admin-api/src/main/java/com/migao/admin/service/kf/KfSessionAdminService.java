@@ -108,7 +108,7 @@ public class KfSessionAdminService {
      * 这里直接把人工会话标 ended，AI 靠「有没有人工会话」自然恢复。</p>
      */
     public Map<String, Object> returnToAi(Long tenantId, String sessionId) {
-        transferService.returnToAi(tenantId, sessionId);
+        Map<String, Object> out = new java.util.HashMap<>(transferService.returnToAi(tenantId, sessionId));
         int ended = 0;
         for (AgentSession human : agentSessionMapper.selectList(new LambdaQueryWrapper<AgentSession>()
                 .eq(AgentSession::getAiSessionId, sessionId)
@@ -120,6 +120,7 @@ public class KfSessionAdminService {
             agentSessionMapper.updateById(update);
             ended++;
         }
-        return Map.of("sessionId", sessionId, "endedHumanSessions", ended);
+        out.put("endedHumanSessions", ended);
+        return out;
     }
 }

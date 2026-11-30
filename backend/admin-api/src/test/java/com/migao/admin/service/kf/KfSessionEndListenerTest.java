@@ -47,10 +47,10 @@ class KfSessionEndListenerTest {
     }
 
     @Test
-    @DisplayName("人工中（state=2）⇒ 联动一次 endHumanSession，且租户上下文不残留")
+    @DisplayName("人工中（state=3）⇒ 联动一次 endHumanSession，且租户上下文不残留（issue #9438 纠正 ID）")
     void routesToEndHumanSession() {
         when(agentSessionMapper.selectById("as-1")).thenReturn(agentSession("s-1"));
-        when(remoteMapper.selectBySessionId("s-1")).thenReturn(remote(2));
+        when(remoteMapper.selectBySessionId("s-1")).thenReturn(remote(3));
 
         listener.onSessionEnded(new SessionEndedEvent(7L, "as-1"));
 
@@ -88,7 +88,8 @@ class KfSessionEndListenerTest {
     @DisplayName("联动失败 ⇒ 不冒泡（主流程已 ended），租户上下文仍被清掉")
     void failuresAreSwallowed() {
         when(agentSessionMapper.selectById("as-1")).thenReturn(agentSession("s-1"));
-        when(remoteMapper.selectBySessionId("s-1")).thenReturn(remote(2));
+        // 必须是 state=3（人工接待）才会走到 endHumanSession；改前写 2，纠正 ID 后这条会变成空跑
+        when(remoteMapper.selectBySessionId("s-1")).thenReturn(remote(3));
         org.mockito.Mockito.doThrow(new IllegalStateException("渠道 secret 不可用"))
                 .when(transferService).endHumanSession(7L, "s-1", "human_end");
 

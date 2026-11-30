@@ -55,22 +55,35 @@ public class KfTransferService {
         }
     }
 
+    /** 企微 service_state：0 未处理 / 1 由智能助手接待 / 2 待接入池 / 3 由人工接待 / 4 已结束。 */
+    private static final int STATE_AI = 1;
+    private static final int STATE_POOL = 2;
+    private static final int STATE_HUMAN = 3;
+    private static final int STATE_ENDED = 4;
+
     /**
-     * 把会话交还「由智能助手接待」（issue #9436）。
+     * 结束当前段、把会话交还智能客服（issue #9436 / #9438）。
      *
-     * <p>为什么必须能回到 1：企微只在 service_state = 0/1 时允许 `kf/send_msg`；一旦被切到 2
-     * （人工接待），**AI 和坐席都发不出话**，会话彻底哑掉，且没有任何 API 能自愈。
-     * 幂等：已经是 1 就直接返回，不打企微。</p>
+     * <p>企微**只允许特定变迁**（文档 94669）：`2(待接入池) → 3(人工接待) → 4(已结束)`；
+     * 一旦离开 1，**没有**回 1 的路（`2→1`、`2→4` 都不合法 —— 这正是 2026-12-01 00:22
+     * 线上 `return-to-ai` 报 500 的原因）。所以恢复 = 走到 4 结束本段，
+     * 顾客**下一条消息**开新段（state=0）由 AI 接待。</p>
+     *
+     * @return 读数（stateBefore / steps / needNewMessage），便于线上核对
      */
-    public void returnToAi(Long tenantId, String sessionId) {
+    public java.util.Map<String, Object> returnToAi(Long tenantId, String sessionId) {
         TenantContext.setTenantId(tenantId);
         try {
             KfSessionRemote remote = remoteMapper.selectBySessionId(sessionId);
             if (remote == null || remote.getClosedAt() != null) {
                 throw new IllegalStateException("会话当前段已结束: " + sessionId);
             }
-            if (remote.getState() != null && remote.getState() == 1) {
-                return;
+            int state = remote.getState() == null ? 0 : remote.getState();
+            java.util.List<String> steps = new java.util.ArrayList<>();
+            if (state == 0 || state == STATE_AI) {
+                steps.add("already-ai:" + state);
+                return java.util.Map.of("sessionId", sessionId, "stateBefore", state,
+                        "steps", steps, "needNewMessage", false);
             }
             KfChannel channel = channelMapper.selectByOpenKfid(remote.getOpenKfid());
             if (channel == null) {
@@ -80,9 +93,18 @@ public class KfTransferService {
             if (token == null) {
                 throw new IllegalStateException("渠道 secret 不可用");
             }
-            client.transServiceState(token, remote.getOpenKfid(), remote.getExternalUserid(), 1);
-            remoteMapper.updateState(sessionId, 1);
-            log.info("[kf-transfer] 交还智能助手接待 session={} (was state={})", sessionId, remote.getState());
+            if (state == STATE_POOL) {
+                client.transServiceState(token, remote.getOpenKfid(), remote.getExternalUserid(), STATE_HUMAN);
+                steps.add("trans:" + STATE_POOL + "->" + STATE_HUMAN);
+            }
+            client.transServiceState(token, remote.getOpenKfid(), remote.getExternalUserid(), STATE_ENDED);
+            steps.add("trans:" + state + "->" + STATE_ENDED);
+            remoteMapper.updateState(sessionId, STATE_ENDED);
+            remoteMapper.closeSession(sessionId, "return_to_ai");
+            steps.add("closeSession");
+            log.info("[kf-transfer] 交还智能客服：结束当前段 session={} steps={}", sessionId, steps);
+            return java.util.Map.of("sessionId", sessionId, "stateBefore", state,
+                    "steps", steps, "needNewMessage", true);
         } finally {
             TenantContext.clear();
         }
