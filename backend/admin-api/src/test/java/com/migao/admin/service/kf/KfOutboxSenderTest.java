@@ -44,6 +44,22 @@ class KfOutboxSenderTest {
     }
 
     @Test
+    @DisplayName("出站前把 Markdown 收敛成纯文本（顾客侧不渲染，issue #9412）")
+    void sendsPlainText() {
+        when(outboxMapper.claimDue(any(), anyInt(), anyString())).thenReturn(List.of(
+                KfOutbox.builder().id(10L).sessionId("s1").msgid("m2")
+                        .parts("[{\"type\":\"text\",\"content\":\"**窗帘布帘**\\n\\n1. 奶油风（有货）\"}]").build()));
+        when(remoteMapper.selectBySessionId("s1"))
+                .thenReturn(KfSessionRemote.builder().sessionId("s1").openKfid("wk").externalUserid("wm").build());
+        when(channelMapper.selectByOpenKfid("wk")).thenReturn(KfChannel.builder().corpId("corp").build());
+        when(tokenService.token(any(KfChannel.class))).thenReturn("tok");
+        when(client.sendText(eq("tok"), eq("wk"), eq("wm"), anyString(), eq("m2"))).thenReturn("sent-2");
+
+        assertThat(sender.sendOnce()).isEqualTo(1);
+        verify(client).sendText("tok", "wk", "wm", "窗帘布帘\n\n1. 奶油风（有货）", "m2");
+    }
+
+    @Test
     @DisplayName("claim → sendText → accepted（sent_msgid 回写）")
     void sendOk() {
         when(outboxMapper.claimDue(any(), anyInt(), anyString())).thenReturn(List.of(

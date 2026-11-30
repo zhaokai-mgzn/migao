@@ -119,7 +119,9 @@ public class KfOutboxSender {
             JsonNode parts = objectMapper.readTree(partsJson);
             for (JsonNode p : parts) {
                 if ("text".equals(p.path("type").asText())) {
-                    return p.path("content").asText(null);
+                    // issue #9412：微信客服 text 消息**没有富文本渲染** ⇒ 出站前把 Markdown 标记
+                    // 收敛成纯文本（否则顾客看到 `**窗帘布帘**` 的字面星号）。
+                    return KfPlainText.toPlain(p.path("content").asText(null));
                 }
             }
             return null;

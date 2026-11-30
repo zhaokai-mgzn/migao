@@ -174,7 +174,9 @@ public class KfSyncWorker {
             return;
         }
         try {
-            client.sendWelcome(accessToken, openKfid, welcomeCode, greetingTemplate(tenantId));
+            // issue #9412：商户自己写的欢迎语也可能带 Markdown，同款纯文本归一
+            client.sendWelcome(accessToken, openKfid, welcomeCode,
+                    KfPlainText.toPlain(greetingTemplate(tenantId)));
         } catch (RuntimeException e) {
             log.error("[kf-sync] 欢迎语发送失败（code 一次性，不重试；游标照常前进）openKfid={}", openKfid, e);
         }
