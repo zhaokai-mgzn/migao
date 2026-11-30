@@ -78,11 +78,17 @@ def _closed_port() -> int:
     return _free_port()
 
 
-def test_block_runs_before_build_and_sync(tmp_path):
-    """位置判据：预检出现在「== 1. 同步 repo（构建/同步的入口）」之前。"""
+def test_block_runs_before_build(tmp_path):
+    """位置判据：预检块必须早于 1.4 的构建分支（否则省不下那 10 分钟）。
+
+    锚点用**ASCII 代码行**（`if [ -n "$BUILD_SERVICE" ] && [ -z "$LOCAL_IMAGE_REF" ]`），
+    不用中文 echo —— `test_cjk_position_anchor_guard.py` 会把「中文文案当结构位置」判红（issue #6802 同族）。
+    """
     text = _read_script()
-    assert text.index(START) < text.index('echo "== 1. 同步 repo 内 canonical compose')
-    assert text.index(END) < text.index('echo "== 1. 同步 repo 内 canonical compose')
+    build_anchor = 'if [ -n "$BUILD_SERVICE" ] && [ -z "$LOCAL_IMAGE_REF" ]; then'
+    assert text.count(build_anchor) == 1, "构建分支锚点不唯一（判据会失去判别力）"
+    assert text.index(START) < text.index(build_anchor)
+    assert text.index(END) < text.index(build_anchor)
 
 
 def test_reachable_database_passes(tmp_path):
