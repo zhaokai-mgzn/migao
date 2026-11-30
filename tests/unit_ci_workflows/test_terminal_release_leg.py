@@ -61,6 +61,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from unit_ci_workflows._nginx_conf import location_blocks, server_blocks, split_head
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NGINX_CONF = REPO_ROOT / "deploy" / "swas" / "nginx.conf"
 WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "terminal-publish.yml"
@@ -140,33 +142,14 @@ def _unsanctioned_destructive_lines(text: str) -> list:
 # 一、nginx：真解析 + 真模拟
 # ══════════════════════════════════════════════════════════════════════════
 
-LOCATION_HEAD_RE = re.compile(r"(?m)^[ \t]*location\s+(?P<spec>[^\n{]+?)\s*\{")
-
-
-def _brace_body(text: str, open_brace_index: int) -> str:
-    depth = 0
-    i = open_brace_index
-    while i < len(text):
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return text[open_brace_index + 1:i]
-        i += 1
-    raise AssertionError("花括号不配平 —— conf 被改坏了")
-
-
-def _server_blocks(conf: str) -> list[str]:
-    blocks = []
-    for m in re.finditer(r"\bserver\s*\{", conf):
-        i = conf.index("{", m.start())
-        blocks.append(_brace_body(conf, i))
-    return blocks
+#: 切段 / 取 location 头的实现 = `tests/unit_ci_workflows/_nginx_conf.py`（引号 + 注释感知，
+#: 全仓唯一一份）。原先这里有一份朴素实现（`LOCATION_HEAD_RE` + `_brace_body`），它把**引号里的
+#: `{8,64}`** 与**注释里提到的 `{`** 都当块起始 ⇒ 带引号的 nginx 正则会把它切错（issue #9363）。
+#: 判据强度一字未动 —— 只换了「怎么读」，没换「读出来要满足什么」。
 
 
 def _app_server_block(conf: str) -> str:
-    for body in _server_blocks(conf):
+    for body in server_blocks(conf):
         if re.search(rf"server_name[^;]*\b{re.escape(SERVER_NAME)}\b", body) and "listen 443" in body:
             return body
     pytest.fail(f"nginx.conf 里找不到 {SERVER_NAME} 的 443 server 段")
@@ -174,14 +157,9 @@ def _app_server_block(conf: str) -> str:
 
 def _locations(block: str) -> list[dict]:
     out = []
-    for m in LOCATION_HEAD_RE.finditer(block):
-        spec = m.group("spec").strip()
-        mod = ""
-        if spec.startswith("="):
-            mod, spec = "=", spec[1:].strip()
-        elif spec and spec[0] in "~^*":
-            mod, spec = spec[0], spec[1:].strip()
-        body = _brace_body(block, block.index("{", m.start()))
+    for head in location_blocks(block):
+        mod, spec = split_head(head["spec"])
+        body = head["body"]
         tf = re.search(r"(?m)^\s*try_files\s+([^;]+);", body)
         rt = re.search(r"(?m)^\s*return\s+(\d{3})\s+(\S+);", body)
         dt = re.search(r"(?m)^\s*default_type\s+(\S+);", body)
@@ -289,16 +267,16 @@ def _nginx_problems(conf: str) -> list[str]:
     block = _app_server_block(conf)
     files = _canonical_fs()
 
-    for m in LOCATION_HEAD_RE.finditer(block):
-        head = m.group("spec").strip()
-        if head[:1] not in ("~", "^", "*"):
+    for head in location_blocks(block):
+        spec = head["spec"]
+        if spec[:1] not in ("~", "^", "*"):
             continue
         # 🔴 唯一例外（issue #8196）：微信根下校验文件面（名字用户侧生成，前缀表达不了）
-        if head == "~ ^/[^/]+\\.txt$":
+        if split_head(spec) == ("~", r"^/[^/]+\.txt$"):
             continue
         problems.append(
             f"{SERVER_NAME} 段出现了非前缀 location（模拟器不覆盖该形态，需同步判据）："
-            f"{m.group(0).strip()[:60]}"
+            f"location {spec[:60]}"
         )
 
     loc = _terminal_location(block)

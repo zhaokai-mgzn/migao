@@ -71,6 +71,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from unit_ci_workflows._nginx_conf import location_blocks, server_blocks, split_head
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "bmini-h5-publish.yml"
 REMOTE_SCRIPT = REPO_ROOT / "deploy" / "swas" / "bmini-h5-publish-remote.sh"
@@ -382,29 +384,14 @@ def test_ci_script_mutations_are_all_detected():
 
 # ── nginx：真解析 + 真模拟（判据 4 / 5）──────────────────────────────────────
 
-LOCATION_RE = re.compile(r"^\s*location\s+(?P<mod>[=~^*]*)\s*(?P<prefix>\S+)\s*\{(?P<body>[^}]*)\}", re.S | re.M)
-
-
-def _server_blocks(conf: str) -> list[str]:
-    """切出 nginx.conf 里每个 `server { … }` 段（按花括号配平）。"""
-    blocks = []
-    for m in re.finditer(r"\bserver\s*\{", conf):
-        i = conf.index("{", m.start())
-        depth, j = 0, i
-        while j < len(conf):
-            if conf[j] == "{":
-                depth += 1
-            elif conf[j] == "}":
-                depth -= 1
-                if depth == 0:
-                    break
-            j += 1
-        blocks.append(conf[i + 1:j])
-    return blocks
+# 切段 / 取 location 头的实现 = `tests/unit_ci_workflows/_nginx_conf.py`（**引号 + 注释感知**，
+# 全仓唯一一份）。原先这里有一份自己的 `LOCATION_RE` + 朴素花括号计数：带引号的 nginx 正则
+# （apex 段那条 `"…{8,64}…"`）与注释里提到的 `{` 会让它把 `server { … }` 段切错 ⇒ 本文件把
+# **别的 server 段**里的 location 读成 app 段的（issue #9363 的 CI 假红）。判据强度一字未动。
 
 
 def _app_server_block(conf: str) -> str:
-    for body in _server_blocks(conf):
+    for body in server_blocks(conf):
         if re.search(rf"server_name[^;]*\b{re.escape(SERVER_NAME)}\b", body) and "listen 443" in body:
             return body
     pytest.fail(f"nginx.conf 里找不到 {SERVER_NAME} 的 443 server 段")
@@ -412,17 +399,18 @@ def _app_server_block(conf: str) -> str:
 
 def _locations(block: str) -> list[dict]:
     out = []
-    for m in LOCATION_RE.finditer(block):
-        if m.group("mod").strip():
+    for head in location_blocks(block):
+        mod, prefix = split_head(head["spec"])
+        if mod:
             continue  # 只收前缀 location（模拟器覆盖的形态；正则 location 另由判据挡下）
-        body = m.group("body")
+        body = head["body"]
         tf = re.search(r"try_files\s+([^;]+);", body)
         # 内部重写（issue #7906）：`rewrite ^<前缀>(.*)$ <目标>$1 last;` ⇒ 该前缀由 <目标> 伺候
         # （`/b/report/…` ⇒ `/w/…`：URL 在 /b 命名空间下、文件仍是 worker-h5 那一份）
         rw = re.search(r"rewrite\s+\^(?P<from>\S+?)\(\.\*\)\$\s+(?P<to>\S+?)\$1\s+last;", body)
         out.append(
             {
-                "prefix": m.group("prefix"),
+                "prefix": prefix,
                 "try_files": tf.group(1).split() if tf else None,
                 "proxy_pass": bool(re.search(r"proxy_pass\s+\S+;", body)),
                 "rewrite_to": rw.group("to") if rw else None,
@@ -545,13 +533,16 @@ ALLOWED_NON_PREFIX_LOCATIONS: set[tuple[str, str]] = {("~", r"^/[^/]+\.txt$")}
 def test_app_server_has_no_regex_location():
     """模拟器的前提：本段不出现正则 location（唯一例外见 ALLOWED_NON_PREFIX_LOCATIONS）。"""
     block = _read(NGINX_CONF) or ""
-    for m in LOCATION_RE.finditer(_app_server_block(block)):
-        mod = m.group("mod").strip()
+    for head in location_blocks(_app_server_block(block)):
+        mod, prefix = split_head(head["spec"])
         if not mod:
             continue
-        if (mod, m.group("prefix")) in ALLOWED_NON_PREFIX_LOCATIONS:
+        if (mod, prefix) in ALLOWED_NON_PREFIX_LOCATIONS:
             continue
-        pytest.fail(f"{SERVER_NAME} 段出现了非前缀 location（模拟器不覆盖该形态，需同步判据）：{m.group(0)[:60]}")
+        pytest.fail(
+            f"{SERVER_NAME} 段出现了非前缀 location（模拟器不覆盖该形态，需同步判据）："
+            f"location {head['spec'][:60]}"
+        )
 
 
 def test_bmini_subroute_is_served_by_own_fallback():
