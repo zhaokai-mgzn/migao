@@ -6,6 +6,22 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 顾客进微信客服会话时自动发送欢迎语；「AI 客服名称」改为只在商家端展示（2026-11-30，issue #9374）
+
+- **病**：`KfSyncWorker.handleEvent` 只认 `msg_send_fail`，`enter_session` 事件被 `continue` **静默丢弃** ⇒ 设置页配的欢迎语**从未发出**（不是延迟，是零调用）。
+- **改法**：`WechatKfClient` 新增 `sendWelcome`（`POST /cgi-bin/kf/send_msg_on_event`，body `{code,msgtype:text,text:{content}}`）；`KfSyncWorker` 分发 `enter_session`，取租户 `tenant_ai_configs.greeting_template`（无行/空串 ⇒「您好，我是智能客服，有什么可以帮您？」）。**`welcome_code` 一次性、20 秒有效** ⇒ 不进 outbox、不重试、失败只记日志（不打断同步轮）。
+- **用户可见变化**：顾客进会话就能看到商家配的欢迎语；设置页「AI 客服名称」明确为**只在商家端展示**（C 端统一「智能客服」），「欢迎语」注明进入会话时自动发送。
+- **判据**：`KfSyncWorkerTest` / `WechatKfClientTest`（`mvnw test -Dtest='Kf*Test'` = 109 tests / 0 failures）；红证 = 只补 API 面不补分发 ⇒ 2 条 `Wanted but not invoked: sendWelcome(...)`。
+- **未固化（照实）**：① 真机端到端（需真实顾客产生 `enter_session`）未验；② 20 秒有效 vs 30 秒轮询的时效缺口已开 issue #9398；③ `{customer_name}` 不渲染（原文里「支持变量」的说法已删）。
+
+### 工作台会话详情显示「48h 窗口剩余可发条数 + 关闭倒计时」（2026-11-30，issue #9375）
+
+- **形态**：此前 48h/5 条限制只写在接入页小字里，坐席在列表看到「额度 used/5」，**详情区没有**、也**看不到窗口什么时候关**，只会在发送失败时才知道。
+- **改法**：`KfSessionStatusProvider` 补 `budgetWindowExpiresAt = window_start + 48h`（列表与详情 DTO 都下发，非微信客服会话字段保持 null）；前端 `kf-session-status.ts` 新增 `kfBudgetRemaining()` / `kfWindowCountdown()` 纯函数，详情区出「本会话剩余可发 N 条 · 窗口还剩 X」；剩余 0 时输入框禁用并提示「让顾客先发一条消息」。
+- **用户可见变化**：坐席回复前就能看到还能发几条、窗口何时关闭。
+- **判据**：`KfSessionStatusProviderTest`（窗口截止 = `window_start + 48h`；非 KF 会话逐字不动）+ `tests/unit/lib/kf-session-status.test.ts` / `tests/unit/pages/human-sessions-kf.test.tsx`（13 passed）。
+- **未固化（照实）**：倒计时取**挂载时**的一次性读数（渲染期调 `Date.now()` 会被 `react-hooks/purity` 判红）；页面久开需刷新才更新。
+
 ### 渠道列表支持删除（与「停用」分工明确，2026-11-30，issue #9381）
 
 - **病**：只有「停用」，列表会永久攒垃圾行（拼错的 ID、测坏的一次接入、截断的 ID）——实测已出现 3 行，其中 2 行是垃圾。
