@@ -5,9 +5,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.entity.KfChannel;
 import com.migao.admin.entity.KfSyncCursor;
+import com.migao.admin.entity.TenantAiConfig;
 import com.migao.admin.mapper.KfChannelMapper;
 import com.migao.admin.mapper.KfOutboxMapper;
 import com.migao.admin.mapper.KfSyncCursorMapper;
+import com.migao.admin.mapper.TenantAiConfigMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,6 +40,7 @@ class KfSyncWorkerTest {
     private KfOutboxMapper outboxMapper;
     private KfMediaService mediaService;
     private KfAiReplyLoop replyLoop;
+    private TenantAiConfigMapper tenantAiConfigMapper;
     private KfSyncWorker worker;
 
     @BeforeEach
@@ -50,8 +53,9 @@ class KfSyncWorkerTest {
         outboxMapper = mock(KfOutboxMapper.class);
         mediaService = mock(KfMediaService.class);
         replyLoop = mock(KfAiReplyLoop.class);
+        tenantAiConfigMapper = mock(TenantAiConfigMapper.class);
         worker = new KfSyncWorker(cursorMapper, channelMapper, tokenService, client, ingestService,
-                outboxMapper, mediaService, replyLoop, 300);
+                outboxMapper, mediaService, replyLoop, tenantAiConfigMapper, 300);
     }
 
     @Test
@@ -217,6 +221,67 @@ class KfSyncWorkerTest {
 
         assertThat(worker.syncOnce()).isEqualTo(1);
         verify(outboxMapper).markFailedBySentMsgid("sent-1", 6);
+        verify(cursorMapper).clearDirty(1L, "wk", "c1");
+    }
+
+    /** 单条事件消息的公共桩：一个 dirty 游标 + 渠道 + token + 一轮 sync_msg 返回给定事件。 */
+    private void stubEventRound(String eventJson) throws Exception {
+        when(cursorMapper.claimDue(any(), anyInt(), anyString()))
+                .thenReturn(List.of(KfSyncCursor.builder().tenantId(1L).openKfid("wk").cursor("c0").build()));
+        when(channelMapper.selectByOpenKfid("wk"))
+                .thenReturn(KfChannel.builder().tenantId(1L).openKfid("wk").corpId("corp").build());
+        when(tokenService.token(any(KfChannel.class))).thenReturn("tok");
+        when(client.syncMsg("tok", "wk", "c0", null, 100)).thenReturn(mapper.readTree(
+                "{\"has_more\":0,\"next_cursor\":\"c1\",\"msg_list\":[" + eventJson + "]}"));
+    }
+
+    @Test
+    @DisplayName("enter_session 事件 ⇒ 取该租户 greetingTemplate 发一次欢迎语（issue #9374）")
+    void sendsWelcomeOnEnterSession() throws Exception {
+        stubEventRound("""
+                {"msgtype":"event","event_type":"enter_session","welcome_code":"wc-1","external_userid":"wm"}""");
+        when(tenantAiConfigMapper.selectOne(any()))
+                .thenReturn(TenantAiConfig.builder().tenantId(1L).greetingTemplate("欢迎光临，需要什么布？").build());
+
+        assertThat(worker.syncOnce()).isEqualTo(1);
+        verify(client).sendWelcome("tok", "wk", "wc-1", "欢迎光临，需要什么布？");
+        // 事件不是顾客消息：不得走 ingest / AI_REPLY 一跳
+        verify(ingestService, never()).ingest(anyLong(), anyString(), any(JsonNode.class));
+        verify(cursorMapper).clearDirty(1L, "wk", "c1");
+    }
+
+    @Test
+    @DisplayName("enter_session 事件 ⇒ 租户没配欢迎语时用默认「智能客服」文案")
+    void welcomeFallsBackToDefaultGreeting() throws Exception {
+        stubEventRound("""
+                {"msgtype":"event","event_type":"enter_session","welcome_code":"wc-1"}""");
+        when(tenantAiConfigMapper.selectOne(any())).thenReturn(null);
+
+        assertThat(worker.syncOnce()).isEqualTo(1);
+        verify(client).sendWelcome("tok", "wk", "wc-1", "您好，我是智能客服，有什么可以帮您？");
+    }
+
+    @Test
+    @DisplayName("enter_session 缺 welcome_code ⇒ 不发欢迎语，sync 轮照常推进")
+    void skipsWelcomeWhenCodeMissing() throws Exception {
+        stubEventRound("""
+                {"msgtype":"event","event_type":"enter_session","welcome_code":""}""");
+
+        assertThat(worker.syncOnce()).isEqualTo(1);
+        verify(client, never()).sendWelcome(anyString(), anyString(), anyString(), anyString());
+        verify(cursorMapper).clearDirty(1L, "wk", "c1");
+    }
+
+    @Test
+    @DisplayName("欢迎语发送失败 ⇒ 只记日志，游标照常前进（code 一次性，不重试）")
+    void welcomeFailureDoesNotBlockSync() throws Exception {
+        stubEventRound("""
+                {"msgtype":"event","event_type":"enter_session","welcome_code":"wc-1"}""");
+        when(tenantAiConfigMapper.selectOne(any())).thenReturn(null);
+        doThrow(new KfApiException(42001, "welcome_code expired"))
+                .when(client).sendWelcome(anyString(), anyString(), anyString(), anyString());
+
+        assertThat(worker.syncOnce()).isEqualTo(1);
         verify(cursorMapper).clearDirty(1L, "wk", "c1");
     }
 }

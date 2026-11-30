@@ -1064,7 +1064,7 @@ function AiDomainPanel() {
         </div>
         <div>
           <p className="text-sm text-neutral-500 mt-0.5">
-            配置顾客在对话中看到的 AI 客服名称与欢迎语
+            名称只在商家端展示；欢迎语在顾客进入微信客服会话时自动发送
           </p>
           {/* #5899：同「基本设置」—— 没有保存按钮，改动即时生效 */}
           <p className="text-xs text-neutral-400 mt-1">修改后自动保存，无需手动提交</p>
@@ -1111,7 +1111,9 @@ function AiDomainPanel() {
               onChange={(e) => setAiConfig({ ...aiConfig, botName: e.target.value })}
               onBlur={() => void commitAiConfig('botName')}
             />
-            <p className="text-xs text-neutral-500 mt-1.5">顾客在对话中看到的 AI 客服助手名称（默认：智能客服）</p>
+            <p className="text-xs text-neutral-500 mt-1.5">
+              不影响微信客服里对顾客的称谓（顾客侧统一显示「智能客服」），只在商家端展示（默认：智能客服）
+            </p>
           </div>
 
           <div>
@@ -1125,7 +1127,9 @@ function AiDomainPanel() {
               onChange={(e) => setAiConfig({ ...aiConfig, greetingTemplate: e.target.value })}
               onBlur={() => void commitAiConfig('greetingTemplate')}
             />
-            <p className="text-xs text-neutral-500 mt-1.5">顾客发起对话时看到的第一条消息，支持变量 {'{customer_name}'}</p>
+            <p className="text-xs text-neutral-500 mt-1.5">
+              顾客进入微信客服会话时自动发送；留空则用默认「您好，我是智能客服，有什么可以帮您？」
+            </p>
           </div>
         </div>
       )}
