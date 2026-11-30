@@ -3,7 +3,10 @@ package com.migao.admin.service.kf;
 
 import com.migao.admin.dto.kf.KfAiSessionRow;
 import com.migao.admin.dto.kf.KfSessionMessageView;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.migao.admin.entity.KfOutbox;
 import com.migao.admin.entity.SessionMessage;
+import com.migao.admin.mapper.KfOutboxMapper;
 import com.migao.admin.mapper.KfSessionRemoteMapper;
 import com.migao.admin.mapper.SessionMessageMapper;
 import org.apache.ibatis.annotations.Select;
@@ -32,6 +35,7 @@ class KfSessionAdminServiceTest {
 
     private KfSessionRemoteMapper remoteMapper;
     private SessionMessageMapper messageMapper;
+    private KfOutboxMapper outboxMapper;
     private KfTransferService transferService;
     private KfSessionAdminService service;
 
@@ -39,8 +43,10 @@ class KfSessionAdminServiceTest {
     void setUp() {
         remoteMapper = mock(KfSessionRemoteMapper.class);
         messageMapper = mock(SessionMessageMapper.class);
+        outboxMapper = mock(KfOutboxMapper.class);
         transferService = mock(KfTransferService.class);
-        service = new KfSessionAdminService(remoteMapper, messageMapper, transferService);
+        service = new KfSessionAdminService(remoteMapper, messageMapper, outboxMapper, transferService,
+                new ObjectMapper());
     }
 
     @Test
@@ -79,6 +85,24 @@ class KfSessionAdminServiceTest {
 
         assertThat(rows).extracting(KfSessionMessageView::role).containsExactly("user", "assistant");
         assertThat(rows).extracting(KfSessionMessageView::content).containsExactly("在吗", "在的～");
+    }
+
+    @Test
+    @DisplayName("只读对话要把 AI 那半边拼回来：顾客在 session_messages、AI 只在 kf_outbox（issue #9418）")
+    void messagesMergeAssistantReplies() {
+        when(messageMapper.selectList(any())).thenReturn(List.of(
+                SessionMessage.builder().role("user").content("有哪些商品")
+                        .createdAt(OffsetDateTime.parse("2026-11-30T09:11:00Z")).build()));
+        when(outboxMapper.selectAcceptedBySession(46L, "s1")).thenReturn(List.of(
+                KfOutbox.builder().sessionId("s1").status("accepted")
+                        .parts("[{\"type\":\"text\",\"content\":\"**窗帘布帘** 有货\"}]")
+                        .createdAt(OffsetDateTime.parse("2026-11-30T09:11:05Z")).build()));
+
+        List<KfSessionMessageView> rows = service.messages(46L, "s1", 100);
+
+        assertThat(rows).extracting(KfSessionMessageView::role).containsExactly("user", "assistant");
+        // 展示侧过纯文本归一（#9412 同款）：库里 parts 是发送前原文
+        assertThat(rows.get(1).content()).isEqualTo("窗帘布帘 有货");
     }
 
     @Test

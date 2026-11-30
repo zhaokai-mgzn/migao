@@ -23,6 +23,18 @@ public interface KfOutboxMapper {
                 @Param("msgid") String msgid,
                 @Param("parts") String parts);
 
+    /**
+     * 某会话**已发出**的出站文本（issue #9418）：坐席只读面要把 AI 那半边拼回来。
+     *
+     * <p>只取 `accepted` —— `failed` / `unknown` 不冒充「已发送」，它们该在发送状态面看。</p>
+     */
+    @InterceptorIgnore(tenantLine = "true")
+    @Select("SELECT id, tenant_id, session_id, msgid, CAST(parts AS text) AS parts, status, attempts, "
+            + "created_at FROM kf_outbox WHERE tenant_id = #{tenantId} AND session_id = #{sessionId} "
+            + "AND status = 'accepted' ORDER BY id ASC")
+    List<KfOutbox> selectAcceptedBySession(@Param("tenantId") Long tenantId,
+                                           @Param("sessionId") String sessionId);
+
     /** pending 或 sending 超时 ⇒ 领取；msgid 已由 enqueue 唯一约束保证幂等。 */
     @InterceptorIgnore(tenantLine = "true")
     @Select("WITH picked AS ("

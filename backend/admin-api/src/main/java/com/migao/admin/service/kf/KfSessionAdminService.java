@@ -1,9 +1,13 @@
 package com.migao.admin.service.kf;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.dto.kf.KfAiSessionRow;
 import com.migao.admin.dto.kf.KfSessionMessageView;
+import com.migao.admin.entity.KfOutbox;
 import com.migao.admin.entity.SessionMessage;
+import com.migao.admin.mapper.KfOutboxMapper;
 import com.migao.admin.mapper.KfSessionRemoteMapper;
 import com.migao.admin.mapper.SessionMessageMapper;
 import lombok.RequiredArgsConstructor;
@@ -11,6 +15,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -30,24 +36,57 @@ public class KfSessionAdminService {
 
     private final KfSessionRemoteMapper remoteMapper;
     private final SessionMessageMapper messageMapper;
+    private final KfOutboxMapper outboxMapper;
     private final KfTransferService transferService;
+    private final ObjectMapper objectMapper;
 
     /** AI 接待中的会话列表（新的在前）。 */
     public List<KfAiSessionRow> listAi(Long tenantId, int limit) {
         return remoteMapper.selectAiHandled(tenantId, Math.max(1, Math.min(limit, 200)));
     }
 
-    /** 只读对话：按时间正序，带租户隔离。 */
+    /**
+     * 只读对话：**两个来源合并**后按时间正序（issue #9418）。
+     *
+     * <p>KF 链路的对话是分开存的：顾客 → `session_messages`；AI → **只进 `kf_outbox`**
+     * （{@code KfAiReplyLoop} 不写 `session_messages`）。只读一边的话坐席看到的是顾客自说自话，
+     * 「判断 AI 答得对不对」这个功能目的就落空了（2026-11-30 上线后真机复探实证）。</p>
+     */
     public List<KfSessionMessageView> messages(Long tenantId, String sessionId, int limit) {
         int size = Math.max(1, Math.min(limit, 500));
+        List<KfSessionMessageView> rows = new ArrayList<>();
+
         LambdaQueryWrapper<SessionMessage> q = new LambdaQueryWrapper<SessionMessage>()
                 .eq(SessionMessage::getTenantId, tenantId)
-                .eq(SessionMessage::getSessionId, sessionId)
-                .orderByAsc(SessionMessage::getCreatedAt)
-                .last("LIMIT " + size);
-        return messageMapper.selectList(q).stream()
-                .map(m -> new KfSessionMessageView(m.getRole(), m.getContent(), m.getCreatedAt()))
-                .toList();
+                .eq(SessionMessage::getSessionId, sessionId);
+        for (SessionMessage m : messageMapper.selectList(q)) {
+            rows.add(new KfSessionMessageView(m.getRole(), m.getContent(), m.getCreatedAt()));
+        }
+        // AI 那半边：出站 accepted 的文本段（卡片等非 text 段跳过，不编造内容）
+        for (KfOutbox out : outboxMapper.selectAcceptedBySession(tenantId, sessionId)) {
+            String text = firstText(out.getParts());
+            if (text != null) {
+                // 库里的 parts 是**发送前**的原文 ⇒ 展示时过同一道纯文本归一（#9412）
+                rows.add(new KfSessionMessageView("assistant", KfPlainText.toPlain(text), out.getCreatedAt()));
+            }
+        }
+        rows.sort(Comparator.comparing(KfSessionMessageView::createdAt,
+                Comparator.nullsLast(Comparator.naturalOrder())));
+        return rows.size() > size ? new ArrayList<>(rows.subList(0, size)) : rows;
+    }
+
+    /** 取 parts 里第一段 `text` 的内容（与 `KfOutboxSender` 同一取值口径）。 */
+    private String firstText(String partsJson) {
+        try {
+            for (JsonNode p : objectMapper.readTree(partsJson)) {
+                if ("text".equals(p.path("type").asText())) {
+                    return p.path("content").asText(null);
+                }
+            }
+            return null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** 接管：走与顾客「转人工」完全相同的链路（建人工会话 + 切企微接待状态）。 */
