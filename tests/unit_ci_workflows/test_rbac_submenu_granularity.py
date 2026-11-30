@@ -152,6 +152,13 @@ FAIL_OPEN_PAGE_CAP = 1
 
 WRITE_UNDER_READ_CODE: dict[str, tuple[str, str]] = {
     # ── 真写动作（会改库 / 改状态；这四条就是 #5699 发现 ① 点名的四个端点）──────────────
+    "POST /api/admin/kf/sessions/{}/takeover": (
+        "真写",
+        "接管转人工（`KfSessionAdminController`，issue #9414）：建一条人工会话 + 把企微接待状态切到人工。"
+        "码沿用 `agent:session` 与**同一页**的同族写端点 `POST /api/admin/agent-sessions`（开会话）一致 —— "
+        "「在线接待」的可做面今天只有一个码，另造 `agent:takeover` 会让现网客服岗当场 403，"
+        "而那种失效不会有任何东西变红。owner = 智能客服面权限（`AgentSessionController` 同族）+ 本台账",
+    ),
     "POST /api/admin/agent-sessions": (
         "真写",
         "开会话（`AgentSessionController`；`session` 是身份面动作名、落在 `READ_CODE_ACTIONS` 里）"
@@ -214,7 +221,13 @@ WRITE_UNDER_READ_CODE: dict[str, tuple[str, str]] = {
 #: 它的码是产品口径的裁定结果（打印入口在订单详情页 ⇒ 沿用 `order:detail`，不新增权限码），
 #: 理由与边界见台账该条的说明；读数复算 = `python3 -m pytest
 #: tests/unit_ci_workflows/test_rbac_submenu_granularity.py -q`（现取 == 上限 == 13）。
-WRITE_UNDER_READ_CODE_CAP = 13
+#: 🔴 **13 → 14**（issue #9414 在线接待工作台的「接管转人工」，2026-11-30）：**新增**一个端点
+#: `POST /api/admin/kf/sessions/{}/takeover` 命中本形态 —— 计数 +1 是**新端点**，**不是**有人把既有
+#: 端点的码从写码改回读码（后者仍会红：现取 > 上限即红）。码沿用 `agent:session` 是**产品口径**
+#: （与同面 `POST /api/admin/agent-sessions` 一致：同一页可做面只有一个码），理由见台账该条。
+#: 读数复算 = `python3 -m pytest tests/unit_ci_workflows/test_rbac_submenu_granularity.py -q`
+#: （现取 == 上限 == 14）。
+WRITE_UNDER_READ_CODE_CAP = 14
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -759,9 +772,10 @@ def test_p4_census_only_touches_read_endpoints():
     # issue #5699 的 **I4** 之后四条**真写**已改挂写码 ⇒ 现取 12 条。
     # 写侧的第二个读数：I4 台账（端点层「写动词 + 读码」）。沿革（**只许缩短**的例外只有「新增端点」）：
     # 存量 16 ⇒ issue #5699 的 **I4** 后 12（四条真写改挂写码）⇒ 13（issue #7902 新增打印流水登记端点，
-    # 码沿 `order:detail` 是产品口径：打印入口在订单详情页、能看就能打；理由见台账该条）。
+    # 码沿 `order:detail` 是产品口径：打印入口在订单详情页、能看就能打；理由见台账该条）
+    # ⇒ 14（issue #9414 新增「接管转人工」端点，码沿 `agent:session`，与同面开会话一致；理由见台账该条）。
     live = write_under_read_code(load_parity_guard())
-    assert len(live) == WRITE_UNDER_READ_CODE_CAP == 13, (
+    assert len(live) == WRITE_UNDER_READ_CODE_CAP == 14, (
         f"写侧台账条数漂移（现取 {len(live)} / 上限 {WRITE_UNDER_READ_CODE_CAP}）⇒ "
         "要么有人改了写端点的码（本阶段射程外、须人裁），要么漏登记"
     )
