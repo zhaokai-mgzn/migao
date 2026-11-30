@@ -6,6 +6,13 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 在线接待里 AI 会话的对话补上 AI 那半边（2026-11-30，issue #9418）
+
+- **病**：#9415 上线后真机复探发现，坐席点开「AI 接待中」的会话，只看到顾客自说自话（「在吗」「有哪些商品」），**一条 AI 回复都没有** —— 因为 KF 链路两个方向分开存：顾客 → `session_messages`，**AI → 只进 `kf_outbox`**（`KfAiReplyLoop` 不写 `session_messages`），而只读面只读了一边。功能目的是「看 AI 答得对不对」，只显示一半等于没达成。
+- **改法**：`KfOutboxMapper.selectAcceptedBySession(...)` 取该会话**已发出**（`status='accepted'`）的出站行，取 `parts` 里的文本段，过 `KfPlainText.toPlain`（库里是发送前原文），与 `session_messages` 合并后按时间正序。`failed` / `unknown` 不冒充已发送；卡片等非 text 段跳过、不编造。
+- **判据**：`KfSessionAdminServiceTest#messagesMergeAssistantReplies`（一条 user + 一条 outbox ⇒ 输出必须 `user, assistant` 且 AI 文本已归一）；**红证**：删掉合并那段 ⇒ 该用例具名失败（实际只剩 user）。
+- **边界**：出站只取 `accepted`；失败/未知状态看发送状态面，不在对话流里冒充。
+
 ### 在线接待工作台显示「AI 接待中」的会话，可一键接管（2026-11-30，issue #9414）
 
 - **改前**：`/agent-workspace/human-sessions` 只列**转人工**会话（`/api/admin/agent-sessions`），AI 正在答的会话在这一页完全看不见 —— 坐席屏上只有「暂无转人工会话」，无从判断 AI 答得对不对。
