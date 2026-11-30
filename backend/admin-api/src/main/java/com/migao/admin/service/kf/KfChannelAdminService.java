@@ -49,7 +49,8 @@ public class KfChannelAdminService {
             @Value("${wechat.kf.callback-url:https://api.migaozn.com/api/kf/callback}") String callbackUrl,
             @Value("${wechat.kf.token:}") String callbackToken,
             @Value("${wechat.kf.encoding-aes-key:}") String encodingAesKey,
-            @Value("${wechat.kf.trusted-ips:}") String trustedIps) {
+            @Value("${wechat.kf.trusted-ips:}") String trustedIps,
+            KfSessionRemoteMapper sessionRemoteMapper) {
         this.channelMapper = channelMapper;
         this.secretCipher = secretCipher;
         this.client = client;
@@ -57,6 +58,7 @@ public class KfChannelAdminService {
         this.callbackToken = callbackToken;
         this.encodingAesKey = encodingAesKey;
         this.trustedIps = trustedIps;
+        this.sessionRemoteMapper = sessionRemoteMapper;
     }
 
     /** 接入页要客户粘到企微后台的值（部署级；不含任何商户 Secret）。 */
