@@ -44,6 +44,8 @@ import {
   kfStatsApi,
 } from '@/lib/kf-stats'
 import type { KfStats } from '@/lib/kf-stats'
+import { KF_AI_BADGE, kfAiSessionApi, toAiRows } from '@/lib/kf-ai-sessions'
+import type { KfAiMessage, KfAiRow } from '@/lib/kf-ai-sessions'
 
 const STATUS_LABEL: Record<string, string> = {
   waiting: '待接待',
@@ -80,6 +82,16 @@ export default function HumanAgentSessionsPage() {
   const [kfStats, setKfStats] = useState<KfStats | null>(null)
   /** 指标读失败（issue #8066 的失败面）：数字仍画 `—`，但「失败」本身必须可见 + 可重试 */
   const [kfStatsError, setKfStatsError] = useState(false)
+  /** AI 接待中的会话（issue #9414）：与人工会话**同页并列**，靠分组 + 徽标区分 */
+  const [aiRows, setAiRows] = useState<KfAiRow[]>([])
+  /** AI 列表读失败（失败 ≠ 没有 AI 会话，沿用 #6664 第 2 条口径） */
+  const [aiError, setAiError] = useState(false)
+  /** 选中的 AI 会话（与 selectedId 互斥：同一时刻只有一个详情面） */
+  const [aiSelectedId, setAiSelectedId] = useState<string | null>(null)
+  const [aiMessages, setAiMessages] = useState<KfAiMessage[]>([])
+  const [aiDetailError, setAiDetailError] = useState(false)
+  const [takingOver, setTakingOver] = useState(false)
+  const [takeoverError, setTakeoverError] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
   /** 加载指标（失败 ⇒ 回落 null ⇒ 顶部四个数字全部 `—`，不留上一次的旧读数冒充当前） */
@@ -129,10 +141,83 @@ export default function HumanAgentSessionsPage() {
     }
   }, [])
 
+  /** 加载 AI 接待中的会话（issue #9414） */
+  const loadAiSessions = useCallback(async () => {
+    try {
+      const res = await kfAiSessionApi.list()
+      if (res.data?.success) {
+        setAiRows(toAiRows(res.data.data ?? []))
+        setAiError(false)
+      } else {
+        setAiError(true)
+      }
+    } catch (e) {
+      console.error('加载 AI 接待中会话失败:', e)
+      setAiError(true)
+    }
+  }, [])
+
+  /** 只读拉取 AI 会话的对话（坐席看 AI 答得对不对） */
+  const loadAiMessages = useCallback(async (sessionId: string) => {
+    try {
+      const res = await kfAiSessionApi.messages(sessionId)
+      if (res.data?.success) {
+        setAiMessages(res.data.data ?? [])
+        setAiDetailError(false)
+      } else {
+        setAiDetailError(true)
+      }
+    } catch (e) {
+      console.error('加载 AI 会话对话失败:', e)
+      setAiDetailError(true)
+    }
+  }, [])
+
+  /** 选中 AI 会话（与人工会话详情互斥） */
+  const handleSelectAi = useCallback(
+    (id: string) => {
+      setAiSelectedId(id)
+      setSelectedId(null)
+      setDetail(null)
+      setDetailError(false)
+      setAiMessages([])
+      setTakeoverError(null)
+      loadAiMessages(id)
+    },
+    [loadAiMessages],
+  )
+
+  /** 接管转人工：走与顾客「转人工」同一条链路，成功后两边列表都刷新 */
+  const handleTakeover = useCallback(async () => {
+    if (!aiSelectedId || takingOver) return
+    setTakingOver(true)
+    setTakeoverError(null)
+    try {
+      const res = await kfAiSessionApi.takeover(aiSelectedId)
+      if (!res.data?.success) {
+        setTakeoverError('接管失败，请稍后重试')
+        return
+      }
+      setAiSelectedId(null)
+      setAiMessages([])
+      await loadSessions()
+      await loadAiSessions()
+    } catch (e) {
+      console.error('接管 AI 会话失败:', e)
+      // 服务端给的可读原因（如「会话当前段已结束」）优先上屏；拿不到才用兜底文案
+      const reason = (e as { response?: { data?: { error?: { message?: string } } } })
+        ?.response?.data?.error?.message
+      setTakeoverError(reason || '接管失败，请稍后重试')
+    } finally {
+      setTakingOver(false)
+    }
+  }, [aiSelectedId, takingOver, loadSessions, loadAiSessions])
+
   /** 选中会话 */
   const handleSelect = useCallback(
     (id: string) => {
       setSelectedId(id)
+      setAiSelectedId(null)
       setDetail(null)
       setDetailError(false)
       setFailedContent(null)
@@ -172,12 +257,15 @@ export default function HumanAgentSessionsPage() {
   // 初始加载 + 轮询刷新（POC 简单版）
   useEffect(() => {
     loadSessions()
+    loadAiSessions()
     const timer = setInterval(() => {
       loadSessions()
+      loadAiSessions()
       if (selectedId) loadDetail(selectedId)
+      if (aiSelectedId) loadAiMessages(aiSelectedId)
     }, 5000)
     return () => clearInterval(timer)
-  }, [loadSessions, loadDetail, selectedId])
+  }, [loadSessions, loadAiSessions, loadDetail, loadAiMessages, selectedId, aiSelectedId])
 
   // 指标单独一条腿、30s 刷一次（issue #9376）：它是聚合读数，跟着会话列表 5s 轮询
   // 只会把 6 条聚合 SQL × 12 次/分钟 白白压在库上，而这几个数字不会 5 秒变一次
@@ -253,6 +341,54 @@ export default function HumanAgentSessionsPage() {
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {/* 左侧：会话列表 */}
         <div className="w-72 flex-shrink-0 border-r border-neutral-200/80 overflow-y-auto">
+          {/* AI 接待中（issue #9414）：**独立分组 + 琥珀色竖条 + 徽标**，与下面「转人工」分组一眼可分。
+              AI 会话只读（下面右侧不给输入框），要接手走「接管转人工」。 */}
+          {aiRows.length > 0 && (
+            <div data-testid="kf-ai-group" className="border-b border-neutral-200/80">
+              <div className="px-4 pt-3 pb-1 text-[11px] font-medium text-amber-700 flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden />
+                {KF_AI_BADGE} · {aiRows.length}
+              </div>
+              {aiRows.map((row) => (
+                <button
+                  key={row.id}
+                  onClick={() => handleSelectAi(row.id)}
+                  data-testid={`kf-ai-item-${row.id}`}
+                  className={cn(
+                    'w-full text-left pl-3 pr-4 py-2.5 border-l-2 border-amber-400 hover:bg-amber-50/60 transition-colors',
+                    aiSelectedId === row.id && 'bg-amber-50',
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-neutral-800 truncate">{row.title}</span>
+                    <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 shrink-0">
+                      {row.badge}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-xs text-neutral-500 truncate">{row.hint}</div>
+                  <div className="mt-0.5 text-[11px] text-neutral-400">
+                    <DateTimeCell value={row.at} />
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+          {aiError && (
+            <div
+              role="status"
+              data-testid="kf-ai-load-failed"
+              className="px-4 py-2 text-[11px] text-amber-600"
+            >
+              AI 接待中的会话读取失败
+              <button
+                type="button"
+                className="ml-1 underline underline-offset-2 hover:text-amber-700"
+                onClick={() => void loadAiSessions()}
+              >
+                刷新
+              </button>
+            </div>
+          )}
           {sessionsError && (
             // 常驻失败锚点（issue #8062 补 `data-testid`）：机器核「失败态真的画出来了」靠它，
             // 而不是靠文案 —— 同时让 `read-failure-empty-state-scan` 认得出「本文件有失败面」。
@@ -338,7 +474,79 @@ export default function HumanAgentSessionsPage() {
 
         {/* 右侧：对话区 */}
         <div className="flex-1 flex flex-col min-w-0">
-          {detailError && !detail ? (
+          {aiSelectedId ? (
+            <>
+              {/* AI 会话详情：**只读**（没有输入框 —— 插话会与 AI 抢答，另单做状态机） */}
+              <div className="flex items-center justify-between flex-shrink-0 px-5 h-12 border-b border-neutral-200/80">
+                <div className="flex items-center gap-2 text-sm font-medium text-neutral-800">
+                  <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700">
+                    {KF_AI_BADGE}
+                  </span>
+                  <span>顾客 {aiSelectedId.slice(-4)}</span>
+                </div>
+                <Button
+                  size="sm"
+                  data-testid="kf-ai-takeover"
+                  disabled={takingOver}
+                  onClick={() => void handleTakeover()}
+                >
+                  {takingOver ? '接管中…' : '接管转人工'}
+                </Button>
+              </div>
+              {takeoverError && (
+                <div
+                  role="alert"
+                  data-testid="kf-ai-takeover-failed"
+                  className="flex-shrink-0 px-5 py-1.5 text-[11px] text-red-600 bg-red-50 border-b border-red-100"
+                >
+                  {takeoverError}
+                </div>
+              )}
+              {aiDetailError ? (
+                <div
+                  role="alert"
+                  data-testid="kf-ai-detail-load-failed"
+                  className="flex-1 flex flex-col items-center justify-center gap-2 text-sm text-neutral-600"
+                >
+                  对话加载失败，请稍后重试
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => aiSelectedId && void loadAiMessages(aiSelectedId)}
+                  >
+                    重试
+                  </Button>
+                </div>
+              ) : aiMessages.length === 0 ? (
+                <div className="flex-1 flex items-center justify-center text-sm text-neutral-400">
+                  这段时间还没有对话内容
+                </div>
+              ) : (
+                <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3 bg-neutral-50/50">
+                  {aiMessages.map((m, i) => (
+                    <div
+                      key={`${m.createdAt ?? ''}-${i}`}
+                      className={cn('flex', m.role === 'user' ? 'justify-start' : 'justify-end')}
+                    >
+                      <div
+                        className={cn(
+                          'max-w-[70%] rounded-xl px-3 py-2 text-sm whitespace-pre-wrap break-words',
+                          m.role === 'user'
+                            ? 'bg-white border border-neutral-200 text-neutral-800'
+                            : 'bg-primary-50 text-neutral-800',
+                        )}
+                      >
+                        {m.content}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="flex-shrink-0 px-5 py-2 text-[11px] text-neutral-400 border-t border-neutral-200/60">
+                坐席只读：需要接手时点「接管转人工」，接管后会话移到左侧转人工分组
+              </div>
+            </>
+          ) : detailError && !detail ? (
             <div
               role="alert"
               data-testid="human-session-detail-load-failed"

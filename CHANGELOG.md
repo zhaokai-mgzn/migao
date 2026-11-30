@@ -6,6 +6,14 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 在线接待工作台显示「AI 接待中」的会话，可一键接管（2026-11-30，issue #9414）
+
+- **改前**：`/agent-workspace/human-sessions` 只列**转人工**会话（`/api/admin/agent-sessions`），AI 正在答的会话在这一页完全看不见 —— 坐席屏上只有「暂无转人工会话」，无从判断 AI 答得对不对。
+- **改后**：左侧新增**独立分组**「AI 接待中 · N」（琥珀色竖条 + 徽标，与下面转人工分组的蓝绿状态标一眼可分）；只列**微信客服来源**、当前段未结束、且**没有**等待/进行中人工会话的段。点开是**只读**对话（**没有输入框** —— 插话会与 AI 抢答），右上「接管转人工」走与顾客自己点「转人工」**完全相同**的链路，接管成功后该段从 AI 分组移到转人工分组。
+- **接口**（新增，权限同 `agent:session`，租户只来自登录上下文）：`GET /api/admin/kf/sessions/ai`、`GET /api/admin/kf/sessions/{id}/messages`（只读 `session_messages`）、`POST /api/admin/kf/sessions/{id}/takeover`。
+- **判据**：后端 `KfSessionAdminServiceTest`（SQL 必须带 `NOT EXISTS … status IN ('waiting','active')` 与租户条件、只读对话映射、接管必须委托 `KfTransferService`）；前端 `kf-ai-sessions.test.ts`（每行带 `kind:'ai'` + 徽标 + 说明、按最后消息倒序、缺 id 不炸）。
+- **边界（照实）**：① 不做「坐席直接插话不转人工」（与 AI 抢答需要另一套状态机，另单）；② 不列网页/H5 来源的 AI 会话（用户口径：本页只做微信客服）；③ 不做未读计数（KF 侧无已读回执）。
+
 ### 微信客服里的回复不再露出 Markdown 星号（2026-11-30，issue #9412）
 
 - **病**：企业微信客服的 `text` 消息**不渲染富文本**，而回复内核按 Markdown 产出 ⇒ 顾客在微信里看到字面 `**窗帘布帘**`（2026-11-30 线上截图实证），分节标题全变成带星号的一行。

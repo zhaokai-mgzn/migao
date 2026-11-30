@@ -22,6 +22,24 @@ public interface KfSessionRemoteMapper {
             + "</script>")
     java.util.List<KfSessionRemote> selectBySessionIds(@Param("ids") java.util.List<String> ids);
 
+    /**
+     * 「AI 接待中」的会话（issue #9414）：本租户、当前段未结束、**且没有任何等待/进行中的人工会话**。
+     *
+     * <p>「有没有人介入」的判据在 {@code agent_sessions.ai_session_id}（转人工时落行）；一旦有
+     * waiting/active 行，这段就该由人工会话行表达，AI 列表里**不能**再出现（否则同一段会话
+     * 会同时挂在「AI 接待中」和「待接待」两处，坐席读起来就是自相矛盾）。</p>
+     */
+    @InterceptorIgnore(tenantLine = "true")
+    @Select("SELECT r.session_id AS sessionId, r.open_kfid AS openKfid, r.external_userid AS externalUserid, "
+            + "r.state AS state, r.last_msg_at AS lastMsgAt "
+            + "FROM kf_session_remote r "
+            + "WHERE r.tenant_id = #{tenantId} AND r.closed_at IS NULL "
+            + "AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.ai_session_id = r.session_id "
+            + "                AND a.status IN ('waiting','active')) "
+            + "ORDER BY r.last_msg_at DESC NULLS LAST LIMIT #{limit}")
+    java.util.List<com.migao.admin.dto.kf.KfAiSessionRow> selectAiHandled(@Param("tenantId") Long tenantId,
+                                                                          @Param("limit") int limit);
+
     @InterceptorIgnore(tenantLine = "true")
     @Select("SELECT * FROM kf_session_remote WHERE tenant_id = #{tenantId} AND open_kfid = #{openKfid} "
             + "AND external_userid = #{externalUserid} AND closed_at IS NULL LIMIT 1")

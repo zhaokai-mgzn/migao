@@ -1,0 +1,91 @@
+// case_ids: KF-016
+package com.migao.admin.service.kf;
+
+import com.migao.admin.dto.kf.KfAiSessionRow;
+import com.migao.admin.dto.kf.KfSessionMessageView;
+import com.migao.admin.entity.SessionMessage;
+import com.migao.admin.mapper.KfSessionRemoteMapper;
+import com.migao.admin.mapper.SessionMessageMapper;
+import org.apache.ibatis.annotations.Select;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * 在线接待工作台的「AI 接待中」会话（issue #9414）。
+ *
+ * <p>三个面各一条判据：① 列表口径（**已转人工的不能出现在 AI 列表里**，SQL 级）；
+ * ② 只读对话的映射；③ 接管必须走 {@link KfTransferService}（不另起一条转人工链路）。</p>
+ */
+class KfSessionAdminServiceTest {
+
+    private KfSessionRemoteMapper remoteMapper;
+    private SessionMessageMapper messageMapper;
+    private KfTransferService transferService;
+    private KfSessionAdminService service;
+
+    @BeforeEach
+    void setUp() {
+        remoteMapper = mock(KfSessionRemoteMapper.class);
+        messageMapper = mock(SessionMessageMapper.class);
+        transferService = mock(KfTransferService.class);
+        service = new KfSessionAdminService(remoteMapper, messageMapper, transferService);
+    }
+
+    @Test
+    @DisplayName("列表口径：SQL 必须排除「已有等待/进行中人工会话」的段")
+    void aiListExcludesHumanSessions() throws Exception {
+        Select select = KfSessionRemoteMapper.class
+                .getMethod("selectAiHandled", Long.class, int.class)
+                .getAnnotation(Select.class);
+        String sql = String.join(" ", select.value());
+
+        assertThat(sql).contains("NOT EXISTS");
+        assertThat(sql).contains("agent_sessions");
+        assertThat(sql).contains("status IN ('waiting','active')");
+        assertThat(sql).contains("closed_at IS NULL");
+        assertThat(sql).contains("r.tenant_id = #{tenantId}");
+    }
+
+    @Test
+    @DisplayName("列表：limit 被夹到 1..200（不吃任意大值）")
+    void listClampsLimit() {
+        when(remoteMapper.selectAiHandled(any(), any(Integer.class))).thenReturn(List.of());
+        service.listAi(46L, 10_000);
+        ArgumentCaptor<Integer> cap = ArgumentCaptor.forClass(Integer.class);
+        verify(remoteMapper).selectAiHandled(eq(46L), cap.capture());
+        assertThat(cap.getValue()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("只读对话：role / content / createdAt 原样映射")
+    void messagesMap() {
+        when(messageMapper.selectList(any())).thenReturn(List.of(
+                SessionMessage.builder().role("user").content("在吗").createdAt(OffsetDateTime.now()).build(),
+                SessionMessage.builder().role("assistant").content("在的～").createdAt(OffsetDateTime.now()).build()));
+
+        List<KfSessionMessageView> rows = service.messages(46L, "s1", 100);
+
+        assertThat(rows).extracting(KfSessionMessageView::role).containsExactly("user", "assistant");
+        assertThat(rows).extracting(KfSessionMessageView::content).containsExactly("在吗", "在的～");
+    }
+
+    @Test
+    @DisplayName("接管：走 KfTransferService（与顾客「转人工」同一条链路）")
+    void takeoverDelegates() {
+        when(transferService.transferToHuman(46L, "s1", "坐席在在线接待工作台接管")).thenReturn("as-1");
+
+        assertThat(service.takeover(46L, "s1")).isEqualTo("as-1");
+    }
+}
