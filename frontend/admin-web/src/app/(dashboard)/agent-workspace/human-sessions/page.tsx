@@ -61,6 +61,10 @@ export default function HumanAgentSessionsPage() {
   const [detailError, setDetailError] = useState(false)
   /** 发送失败的那条内容（null = 无失败）；可见 + 输入不丢 + 可重试（第 1 条） */
   const [failedContent, setFailedContent] = useState<string | null>(null)
+  // 渲染期不许调 `Date.now()`（react-hooks/purity，CI 的 eslint 会红）：窗口倒计时取**挂载时**的
+  // 一次性读数。工作台通常在同一屏只看几分钟，且切换会话会重新渲染 —— 不接受为此引入定时器
+  // （定时器会让单测需要 act 包裹、并制造不必要的重渲染）。
+  const [nowMs] = useState(() => Date.now())
   const scrollRef = useRef<HTMLDivElement>(null)
 
   /** 加载会话列表 */
@@ -301,7 +305,7 @@ export default function HumanAgentSessionsPage() {
                   className="flex-shrink-0 px-5 py-1.5 text-[11px] text-neutral-500 bg-neutral-50 border-b border-neutral-200/60"
                 >
                   本会话剩余可发 {kfBudgetRemaining(detail)} 条 ·{' '}
-                  {kfWindowCountdown(detail.budgetWindowExpiresAt, Date.now())}
+                  {kfWindowCountdown(detail.budgetWindowExpiresAt, nowMs)}
                 </div>
               )}
 
