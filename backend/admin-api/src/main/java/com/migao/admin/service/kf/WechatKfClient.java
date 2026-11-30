@@ -81,6 +81,26 @@ public class WechatKfClient {
         return node.path("msgid").asText(msgId);
     }
 
+    /**
+     * 欢迎语（issue #9374）：`enter_session` 事件带的一次性 {@code welcome_code}，必须用
+     * `/cgi-bin/kf/send_msg_on_event` 回发 —— 微信客服里「顾客进会话时主动说一句」只有这个口子。
+     *
+     * <p>🔴 <b>code 20 秒内一次性有效</b>，所以调用方直接发、<b>不进 outbox</b>：入队 / 重试 / 补偿
+     * 全是必然失败的重复动作，还会白烧「48 小时内 ≤5 条」的预算。失败由调用方记日志。</p>
+     */
+    public void sendWelcome(String accessToken, String openKfId, String welcomeCode, String content) {
+        if (welcomeCode == null || welcomeCode.isBlank()) {
+            throw new IllegalArgumentException("welcome_code 为空，无法发送欢迎语 open_kfid=" + openKfId);
+        }
+        Map<String, Object> text = new LinkedHashMap<>();
+        text.put("content", content);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("code", welcomeCode);
+        body.put("msgtype", "text");
+        body.put("text", text);
+        check(post(accessToken, "/cgi-bin/kf/send_msg_on_event", body));
+    }
+
     /** 变更会话状态：target 2=接待池 / 3=人工 / 4=结束（1 官方未文档化，MVP 不用）。 */
     public JsonNode transServiceState(String accessToken, String openKfId, String externalUserId, int target) {
         Map<String, Object> body = new LinkedHashMap<>();

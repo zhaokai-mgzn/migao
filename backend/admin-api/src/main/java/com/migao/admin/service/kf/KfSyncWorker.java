@@ -1,11 +1,14 @@
 package com.migao.admin.service.kf;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.migao.admin.entity.KfChannel;
 import com.migao.admin.entity.KfSyncCursor;
+import com.migao.admin.entity.TenantAiConfig;
 import com.migao.admin.mapper.KfChannelMapper;
 import com.migao.admin.mapper.KfOutboxMapper;
 import com.migao.admin.mapper.KfSyncCursorMapper;
+import com.migao.admin.mapper.TenantAiConfigMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -29,6 +32,11 @@ public class KfSyncWorker {
 
     private static final int PAGE_LIMIT = 100;
     private static final int MAX_PAGES = 10;
+    /**
+     * 默认欢迎语（issue #9374）：C 端统一称「智能客服」、不拟人、不自称租户配的名字
+     * ⇒ 默认文案<b>不</b>拼 {@code botName}。
+     */
+    static final String DEFAULT_GREETING = "您好，我是智能客服，有什么可以帮您？";
 
     private final KfSyncCursorMapper cursorMapper;
     private final KfChannelMapper channelMapper;
@@ -39,6 +47,8 @@ public class KfSyncWorker {
     private final KfMediaService mediaService;
     /** AI_REPLY 一跳（issue #9302）：判定 → 内核产文 → 入队 / 转人工。 */
     private final KfAiReplyLoop replyLoop;
+    /** 租户欢迎语来源（issue #9374）：复用既有 tenant_ai_configs，不新造配置体系。 */
+    private final TenantAiConfigMapper tenantAiConfigMapper;
     private final String instanceId;
     private final int claimStaleSeconds;
 
@@ -50,6 +60,7 @@ public class KfSyncWorker {
                         KfOutboxMapper outboxMapper,
                         KfMediaService mediaService,
                         KfAiReplyLoop replyLoop,
+                        TenantAiConfigMapper tenantAiConfigMapper,
                         @Value("${wechat.kf.sync.claim-stale-seconds:300}") int claimStaleSeconds) {
         this.cursorMapper = cursorMapper;
         this.channelMapper = channelMapper;
@@ -59,8 +70,18 @@ public class KfSyncWorker {
         this.outboxMapper = outboxMapper;
         this.mediaService = mediaService;
         this.replyLoop = replyLoop;
+        this.tenantAiConfigMapper = tenantAiConfigMapper;
         this.instanceId = "kf-" + UUID.randomUUID().toString().substring(0, 8);
         this.claimStaleSeconds = claimStaleSeconds;
+    }
+
+    /** 租户欢迎语：无行 / 空串 ⇒ {@link #DEFAULT_GREETING}（设置页留空即走默认）。 */
+    private String greetingTemplate(Long tenantId) {
+        TenantAiConfig config = tenantAiConfigMapper.selectOne(new LambdaQueryWrapper<TenantAiConfig>()
+                .eq(TenantAiConfig::getTenantId, tenantId)
+                .last("LIMIT 1"));
+        String template = config == null ? null : config.getGreetingTemplate();
+        return template == null || template.isBlank() ? DEFAULT_GREETING : template;
     }
 
     /**
@@ -107,14 +128,47 @@ public class KfSyncWorker {
         return ok;
     }
 
-    private void handleEvent(JsonNode msg) {
-        if ("msg_send_fail".equals(msg.path("event_type").asText())) {
+    /**
+     * 事件分发（issue #9374）：`msg_send_fail` 回写 outbox，`enter_session` 发欢迎语。
+     *
+     * <p>改前本方法只认 `msg_send_fail`，`enter_session` 被静默丢弃 ⇒ 商家在设置页配的欢迎语
+     * 从来没有发出去过（顾客进会话永远看不到）。</p>
+     */
+    private void handleEvent(Long tenantId, String openKfid, String accessToken, JsonNode msg) {
+        String eventType = msg.path("event_type").asText();
+        if ("msg_send_fail".equals(eventType)) {
             String failMsgid = msg.path("fail_msgid").asText("");
             int failType = msg.path("fail_type").asInt(0);
             int updated = outboxMapper.markFailedBySentMsgid(failMsgid, failType);
             if (updated == 0) {
                 log.warn("[kf-sync] msg_send_fail 找不到 outbox（孤儿事件） fail_msgid={}", failMsgid);
             }
+            return;
+        }
+        if ("enter_session".equals(eventType)) {
+            sendWelcomeSafely(tenantId, openKfid, accessToken, msg);
+        }
+    }
+
+    /**
+     * 欢迎语（issue #9374）：`enter_session` 带的一次性 `welcome_code` 必须当场用掉。
+     *
+     * <p><b>为什么不入 outbox</b>：code 20 秒内一次性有效 —— 入队 / 重试 / 补偿全是必然失败的
+     * 重复动作，还会白烧「48 小时内 ≤5 条」的预算。所以直发。</p>
+     *
+     * <p><b>失败只记日志</b>：与 {@link #replySafely} 同一纪律 —— 同步轮必须继续推进游标，
+     * 绝不能因为一句欢迎语把整轮 sync 打死（否则同一条事件会被反复重放）。</p>
+     */
+    private void sendWelcomeSafely(Long tenantId, String openKfid, String accessToken, JsonNode msg) {
+        String welcomeCode = msg.path("welcome_code").asText("");
+        if (welcomeCode.isBlank()) {
+            log.warn("[kf-sync] enter_session 缺 welcome_code，跳过欢迎语 openKfid={}", openKfid);
+            return;
+        }
+        try {
+            client.sendWelcome(accessToken, openKfid, welcomeCode, greetingTemplate(tenantId));
+        } catch (RuntimeException e) {
+            log.error("[kf-sync] 欢迎语发送失败（code 一次性，不重试；游标照常前进）openKfid={}", openKfid, e);
         }
     }
 
@@ -157,7 +211,7 @@ public class KfSyncWorker {
                     for (JsonNode msg : list) {
                         try {
                             if ("event".equals(msg.path("msgtype").asText())) {
-                                handleEvent(msg);
+                                handleEvent(tenantId, openKfid, accessToken, msg);
                                 continue;
                             }
                             KfSessionIngestService.Ingested ingested =

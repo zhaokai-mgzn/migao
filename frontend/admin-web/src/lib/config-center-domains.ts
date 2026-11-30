@@ -214,7 +214,7 @@ export const CONFIG_DOMAINS: readonly ConfigDomain[] = [
     key: 'ai',
     label: 'AI 客服',
     zone: 'tenant',
-    summary: '顾客在对话里看到的客服名称与开场文案',
+    summary: '客服名称只在商家端展示；欢迎语在顾客进入微信客服会话时自动发送',
     // `GET /api/admin/tenant/ai-config`
     requiredCode: 'system:manage',
     mainlineSteps: [],

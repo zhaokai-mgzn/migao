@@ -85,4 +85,37 @@ class WechatKfClientTest {
         server.verify();
     }
 
+    @Test
+    @DisplayName("send_msg_on_event — 欢迎语按 one-time code 原样发送（issue #9374）")
+    void sendsWelcomeOnEvent() {
+        RestTemplate rt = new RestTemplate();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(rt).build();
+        WechatKfClient client = new WechatKfClient(rt, new ObjectMapper(), BASE);
+
+        server.expect(requestTo(BASE + "/cgi-bin/kf/send_msg_on_event?access_token=tok"))
+                .andExpect(content().string(
+                        "{\"code\":\"wc-1\",\"msgtype\":\"text\","
+                                + "\"text\":{\"content\":\"您好，我是智能客服，有什么可以帮您？\"}}"))
+                .andRespond(withSuccess("{\"errcode\":0}", MediaType.APPLICATION_JSON));
+
+        client.sendWelcome("tok", "wk-1", "wc-1", "您好，我是智能客服，有什么可以帮您？");
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("send_msg_on_event — code 失效 ⇒ 抛 KfApiException（一次性 code，重试无意义）")
+    void welcomeCodeExpired() {
+        RestTemplate rt = new RestTemplate();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(rt).build();
+        WechatKfClient client = new WechatKfClient(rt, new ObjectMapper(), BASE);
+
+        server.expect(requestTo(BASE + "/cgi-bin/kf/send_msg_on_event?access_token=tok"))
+                .andRespond(withSuccess("{\"errcode\":42001,\"errmsg\":\"welcome_code expired\"}",
+                        MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.sendWelcome("tok", "wk-1", "wc-expired", "hi"))
+                .isInstanceOfSatisfying(KfApiException.class, e -> assertThat(e.getErrcode()).isEqualTo(42001));
+        server.verify();
+    }
+
 }

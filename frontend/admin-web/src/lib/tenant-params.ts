@@ -123,13 +123,13 @@ const CALC_ADVANCED_KEYS: readonly string[] = ['min_fullness', 'meters_rounding_
  */
 export const AI_PARAM_COPY: Record<string, ParamCopy> = {
   botName: {
-    label: 'AI 助手名称',
-    hint: '顾客在对话里看到的名字',
-    impact: '只改称呼 —— 不参与任何算料与报价口径',
+    label: 'AI 客服名称',
+    hint: '只在商家端展示；顾客侧统一显示「智能客服」',
+    impact: '不影响微信客服里对顾客的称谓 —— 也不参与任何算料与报价口径',
   },
   greetingTemplate: {
     label: '欢迎语',
-    hint: '会话开场自动发出的第一句',
+    hint: '顾客进入微信客服会话时自动发送；留空用默认文案',
     impact: '只影响开场文案 —— 不参与任何算料与报价口径',
   },
 }
@@ -177,7 +177,7 @@ export const PARAM_DOMAINS: readonly ParamDomain[] = [
   {
     key: 'ai',
     label: 'AI 客服',
-    summary: '顾客在对话里看到的称呼与开场文案',
+    summary: '客服名称只在商家端展示；欢迎语在顾客进入会话时自动发送',
     common: Object.keys(AI_PARAM_COPY).map((key) => ({ key, copy: AI_PARAM_COPY[key] })),
     requiredCode: 'system:manage',
     edit: { href: '/settings?tab=ai', label: '去 AI 客服设置' },
