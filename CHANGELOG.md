@@ -17,6 +17,10 @@
 - **改法**：新增 `POST /api/admin/kf/channels/discover`（企业ID + Secret → `kf/account/list` → `[{openKfid, name, alreadyBound}]`，**Secret 不落库**）+ `POST /api/admin/kf/channels/batch`（勾选多个 ⇒ 一次建多条渠道，单条失败逐条返回原因）。
 - **前端**：表单里加「获取客服账号」→ 勾选列表（已接入的置灰）→「保存并自检」走批量；手填 ID 仅作高级兜底。
 - **多账号**：`kf_channels` 唯一键本就是 `(corp_id, open_kfid)` ⇒ 天然支持每账号一条渠道，本次把入口打通。
+- **修复（同日，PR #9392）**：前端 `discoverAccounts` / `createChannelsBatch` 的出站体发的是 camelCase
+  （`corpId` / `openKfids`），后端 `@JsonProperty("corp_id")` / `open_kfids` 绑不到 ⇒「获取客服账号」**恒报**
+  「企业 ID 与 Secret 都要填写」。改成 `corp_id` / `secret` / `open_kfids`（**入参类型一字未动**，组件零改动）；
+  判据 = `frontend/admin-web/tests/unit/lib/kf-api.test.ts` 两条**出站体逐字**断言（改前红：`Received: {"corpId":…}`；改后 5 passed）。
 
 ### 改进：自检失败时把**真实客服账号列表**打出来（2026-11-30，用户实测）
 
