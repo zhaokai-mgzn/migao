@@ -19,6 +19,11 @@ export interface KfSessionStatus {
   budgetUsed?: number | null
   /** 48h 窗口上限（恒 5）。 */
   budgetLimit?: number | null
+  /**
+   * 48h 窗口截止时间（ISO 8601，= `window_start + 48h`，issue #9375）。
+   * 无预算行 ⇒ `null`（**不编造**默认时间：前端显示「窗口未知」）。
+   */
+  budgetWindowExpiresAt?: string | null
 }
 
 /** 服务端只在**真有镜像行**时下发；前端**不得**兜底成默认渠道（伪造渠道会让坐席等错地方）。 */
@@ -61,4 +66,34 @@ export function isKfBudgetExhausted(session?: KfSessionStatus | null): boolean {
   if (session?.channel !== KF_CHANNEL) return false
   const { used, limit } = kfBudget(session)
   return used >= limit
+}
+
+/** 本会话**剩余可发**条数 = 上限 − 已用（不足 0 按 0：超额只可能是历史数据，不显示负数）。 */
+export function kfBudgetRemaining(session?: KfSessionStatus | null): number {
+  const { used, limit } = kfBudget(session)
+  return Math.max(0, limit - used)
+}
+
+/**
+ * 48h 窗口倒计时（issue #9375）。**纯函数**：`now` 由调用方传入（页面用一次 `Date.now()`），
+ * 这样既能在渲染期算出一行读数，又不会挂定时器让页面快照随秒抖动。
+ *
+ * 无数据 / 不可解析 ⇒「窗口未知」—— 绝不返回空字符串（空白会被读成「窗口没问题」）。
+ */
+export function kfWindowCountdown(
+  expiresAt?: string | null,
+  now: number = Date.now(),
+): string {
+  if (!expiresAt) return '窗口未知'
+  const expires = Date.parse(expiresAt)
+  if (Number.isNaN(expires)) return '窗口未知'
+  const remainingMs = expires - now
+  if (remainingMs <= 0) return '窗口已过期'
+  const hours = Math.floor(remainingMs / 3_600_000)
+  const minutes = Math.floor((remainingMs % 3_600_000) / 60_000)
+  if (hours > 0) {
+    return minutes > 0 ? `窗口还剩 ${hours} 小时 ${minutes} 分` : `窗口还剩 ${hours} 小时`
+  }
+  // 不足 1 分钟也按「1 分」显示：显示「0 分」会被读成已过期
+  return `窗口还剩 ${Math.max(1, minutes)} 分`
 }

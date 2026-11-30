@@ -1,4 +1,4 @@
-// case_ids: KF-029
+// case_ids: KF-029, KF-036
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 
@@ -104,5 +104,57 @@ describe('工作台：微信客服状态渲染（issue #9202 / 母单 #9194 子�
     await waitFor(() => expect(screen.getByTestId('kf-budget-exhausted')).toBeTruthy())
     const textarea = screen.getByPlaceholderText(/48 小时|额度/)
     expect((textarea as HTMLTextAreaElement).disabled).toBe(true)
+  })
+
+  // ── issue #9375：详情区一行「剩余可发 N 条 · 窗口倒计时」（KF-036）──────────────
+  it('详情区 ⇒ 「本会话剩余可发 3 条 · 窗口还剩 …」（倒计时不是空串）', async () => {
+    const detailSession = {
+      ...kfSession,
+      budgetWindowExpiresAt: new Date(Date.now() + 3 * 3600_000).toISOString(),
+    }
+    getSessionsMock.mockReturnValue(listResolve([detailSession]))
+    getSessionMock.mockReturnValue(detailResolve(detailSession))
+    render(<HumanAgentSessionsPage />)
+
+    await waitFor(() => expect(screen.getByTestId('kf-badge-as-kf')).toBeTruthy())
+    fireEvent.click(screen.getByText('李女士'))
+
+    await waitFor(() => expect(screen.getByTestId('kf-detail-budget')).toBeTruthy())
+    const row = screen.getByTestId('kf-detail-budget').textContent ?? ''
+    expect(row).toContain('本会话剩余可发 3 条')
+    expect(row).toContain('窗口还剩')
+    expect(row).toContain('小时')
+  })
+
+  it('详情区剩余 0 条 ⇒ 显示 0 + 输入框禁用 + 「让顾客先发一条消息」', async () => {
+    const exhausted = {
+      ...kfSession,
+      budgetUsed: 5,
+      budgetWindowExpiresAt: new Date(Date.now() + 3600_000).toISOString(),
+    }
+    getSessionsMock.mockReturnValue(listResolve([exhausted]))
+    getSessionMock.mockReturnValue(detailResolve(exhausted))
+    render(<HumanAgentSessionsPage />)
+
+    await waitFor(() => expect(screen.getByTestId('kf-badge-as-kf')).toBeTruthy())
+    fireEvent.click(screen.getByText('李女士'))
+
+    await waitFor(() => expect(screen.getByTestId('kf-detail-budget')).toBeTruthy())
+    expect(screen.getByTestId('kf-detail-budget').textContent).toContain('本会话剩余可发 0 条')
+    expect(screen.getByTestId('kf-budget-exhausted').textContent).toContain('让顾客先发一条消息')
+    const textarea = screen.getByPlaceholderText(/48 小时|额度/)
+    expect((textarea as HTMLTextAreaElement).disabled).toBe(true)
+  })
+
+  it('普通人工会话详情 ⇒ 不画「剩余可发」那一行（没有 48h 窗口这回事）', async () => {
+    getSessionsMock.mockReturnValue(listResolve([plainSession]))
+    getSessionMock.mockReturnValue(detailResolve(plainSession))
+    render(<HumanAgentSessionsPage />)
+
+    await waitFor(() => expect(screen.getByText('张先生')).toBeTruthy())
+    fireEvent.click(screen.getByText('张先生'))
+
+    await waitFor(() => expect(getSessionMock).toHaveBeenCalled())
+    expect(screen.queryByTestId('kf-detail-budget')).toBeNull()
   })
 })

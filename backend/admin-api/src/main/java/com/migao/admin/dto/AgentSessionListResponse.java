@@ -59,4 +59,7 @@ public class AgentSessionListResponse {
 
     /** 48h 窗口上限（恒 5，与 kf_send_budget 的 CHECK 同源）。 */
     private Integer budgetLimit;
+
+    /** 48h 窗口截止时间（= window_start + 48h，issue #9375）；无预算行 ⇒ null（**不编造**）。 */
+    private OffsetDateTime budgetWindowExpiresAt;
 }

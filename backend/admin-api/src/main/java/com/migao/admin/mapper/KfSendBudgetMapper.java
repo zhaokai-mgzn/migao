@@ -6,6 +6,8 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
+import java.time.OffsetDateTime;
+
 @Mapper
 public interface KfSendBudgetMapper {
 
@@ -52,4 +54,13 @@ public interface KfSendBudgetMapper {
     @Select("SELECT CASE WHEN window_start > NOW() - INTERVAL '48 hours' THEN used ELSE 0 END "
             + "FROM kf_send_budget WHERE session_id = #{sessionId}")
     Integer selectUsedInWindow(@Param("sessionId") String sessionId);
+
+    /**
+     * 只读：当前窗口起点（没有预算行 ⇒ null）；窗口截止 = `window_start + 48h`（issue #9375）。
+     *
+     * <p>与 {@link #selectUsedInWindow} 同一条**按 key** 的查询路径（`session_id` 已由调用方
+     * 做过租户校验）—— 这里**不得**加不带会话条件的全表查询。</p>
+     */
+    @Select("SELECT window_start FROM kf_send_budget WHERE session_id = #{sessionId}")
+    OffsetDateTime selectWindowStart(@Param("sessionId") String sessionId);
 }

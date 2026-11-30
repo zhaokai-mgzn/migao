@@ -204,7 +204,17 @@ public class AgentSessionService extends ServiceImpl<AgentSessionMapper, AgentSe
         if (!session.getTenantId().equals(currentTenantId)) {
             throw BusinessException.notFound("客服会话");
         }
-        return buildSessionDetail(session, true, false);
+        AgentSessionDetailResponse detail = buildSessionDetail(session, true, false);
+        // 微信客服 48h 窗口（issue #9375）：坐席要看到「还剩几条 / 窗口何时关」，
+        // 而不是写完再发送失败才发现。装饰失败**不得**让详情打不开（与列表同一口径）。
+        if (kfSessionStatusProvider != null) {
+            try {
+                kfSessionStatusProvider.decorateDetail(detail);
+            } catch (Exception e) {
+                log.warn("微信客服状态装饰失败（详情照常返回）: {}", e.getMessage());
+            }
+        }
+        return detail;
     }
 
     /**
