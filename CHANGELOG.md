@@ -6,6 +6,13 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 新增「交还智能客服」：把卡在人工接待的会话救回来（2026-11-30，issue #9436）
+
+- **病**：会话一旦被切到 `service_state=2`（人工接待），**没有任何出口能切回「由智能助手接待」** —— 企微只在 state 0/1 允许 `kf/send_msg`，于是 AI 说话被拒、坐席说话被拒（95018 `send msg session status invalid`），顾客侧彻底哑掉。工作台也没有「结束接待 / 交还」按钮；`endSession` 的事件联动在真机上没把段落关掉（22:29 实测 `state=2, closed_at=null`）。
+- **改法**：`POST /api/admin/kf/sessions/{sessionId}/return-to-ai`（权限 `agent:session`）—— `trans_service_state(1)` + 本地 `state=1`（幂等：已是 1 就不打企微），并把该 AI 会话下 `waiting`/`active` 的人工会话直接标 `ended`（**不**发布 `SessionEndedEvent`，避开那条在真机上没生效的联动）。之后 AI 靠「有没有人工会话」自然恢复，会话段不关闭、历史连续。
+- **判据**：`KfTransferServiceTest#returnToAiTransitionsToState1`（state=2 ⇒ `trans(…,1)` + `updateState(1)`）+ `#returnToAiIsIdempotent`（已是 1 ⇒ 不调 trans）+ `KfSessionAdminServiceTest#returnToAiEndsHumanSessions`；**红证**：删掉 `trans(…,1)` ⇒ 第一条报 `Wanted but not invoked`。
+- **边界**：只处理当前段未关闭的会话；不做「交还给指定客服/队列」；本单先发接口（前端按钮随后）。
+
 ### 微信客服「发送失败」现在会带上企微错误码（2026-11-30，issue #9422）
 
 - **病**：坐席在工作台回了一句，界面显示已发出（蓝气泡），顾客微信里没收到；会话列表只有一句「发送失败」，**没有原因**。而 `kf_outbox.fail_type` 里其实存着企微的 errcode —— 链路上没有任何一层读它（`selectLatestStatus` 只取 `status`，列表/详情 DTO 没有这个字段）⇒ 坐席不知道该改内容、该等窗口、还是该找人。

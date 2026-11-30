@@ -55,6 +55,39 @@ public class KfTransferService {
         }
     }
 
+    /**
+     * 把会话交还「由智能助手接待」（issue #9436）。
+     *
+     * <p>为什么必须能回到 1：企微只在 service_state = 0/1 时允许 `kf/send_msg`；一旦被切到 2
+     * （人工接待），**AI 和坐席都发不出话**，会话彻底哑掉，且没有任何 API 能自愈。
+     * 幂等：已经是 1 就直接返回，不打企微。</p>
+     */
+    public void returnToAi(Long tenantId, String sessionId) {
+        TenantContext.setTenantId(tenantId);
+        try {
+            KfSessionRemote remote = remoteMapper.selectBySessionId(sessionId);
+            if (remote == null || remote.getClosedAt() != null) {
+                throw new IllegalStateException("会话当前段已结束: " + sessionId);
+            }
+            if (remote.getState() != null && remote.getState() == 1) {
+                return;
+            }
+            KfChannel channel = channelMapper.selectByOpenKfid(remote.getOpenKfid());
+            if (channel == null) {
+                throw new IllegalStateException("渠道不存在: " + remote.getOpenKfid());
+            }
+            String token = tokenService.token(channel);
+            if (token == null) {
+                throw new IllegalStateException("渠道 secret 不可用");
+            }
+            client.transServiceState(token, remote.getOpenKfid(), remote.getExternalUserid(), 1);
+            remoteMapper.updateState(sessionId, 1);
+            log.info("[kf-transfer] 交还智能助手接待 session={} (was state={})", sessionId, remote.getState());
+        } finally {
+            TenantContext.clear();
+        }
+    }
+
     public String transferToHuman(Long tenantId, String sessionId, String reason) {
         TenantContext.setTenantId(tenantId);
         try {

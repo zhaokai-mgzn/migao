@@ -38,6 +38,7 @@ class KfSessionAdminServiceTest {
     private KfOutboxMapper outboxMapper;
     private KfTransferService transferService;
     private KfSessionAdminService service;
+    private com.migao.admin.mapper.AgentSessionMapper agentSessionMapper;
 
     @BeforeEach
     void setUp() {
@@ -45,8 +46,9 @@ class KfSessionAdminServiceTest {
         messageMapper = mock(SessionMessageMapper.class);
         outboxMapper = mock(KfOutboxMapper.class);
         transferService = mock(KfTransferService.class);
+        agentSessionMapper = mock(com.migao.admin.mapper.AgentSessionMapper.class);
         service = new KfSessionAdminService(remoteMapper, messageMapper, outboxMapper, transferService,
-                new ObjectMapper());
+                new ObjectMapper(), agentSessionMapper);
     }
 
     @Test
@@ -111,5 +113,21 @@ class KfSessionAdminServiceTest {
         when(transferService.transferToHuman(46L, "s1", "坐席在在线接待工作台接管")).thenReturn("as-1");
 
         assertThat(service.takeover(46L, "s1")).isEqualTo("as-1");
+    }
+
+    @Test
+    @DisplayName("交还智能客服：切回 state=1 并把在接待中的人工会话标 ended（issue #9436）")
+    void returnToAiEndsHumanSessions() {
+        when(agentSessionMapper.selectList(any())).thenReturn(java.util.List.of(
+                com.migao.admin.entity.AgentSession.builder().id("as-1").status("active").build()));
+
+        java.util.Map<String, Object> out = service.returnToAi(1L, "s1");
+
+        verify(transferService).returnToAi(1L, "s1");
+        ArgumentCaptor<com.migao.admin.entity.AgentSession> cap =
+                ArgumentCaptor.forClass(com.migao.admin.entity.AgentSession.class);
+        verify(agentSessionMapper).updateById(cap.capture());
+        assertThat(cap.getValue().getStatus()).isEqualTo("ended");
+        assertThat(out.get("endedHumanSessions")).isEqualTo(1);
     }
 }

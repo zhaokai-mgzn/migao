@@ -42,6 +42,17 @@ public class KfSessionAdminController {
     }
 
     /** 接管转人工：与顾客自己点「转人工」同一条链路。 */
+    /**
+     * 交还智能客服（issue #9436）：把会话从「由人工接待」切回「由智能助手接待」。
+     *
+     * <p>没有这个出口，被切到 state=2 的会话就是**永久哑巴**：企微只在 state 0/1 允许
+     * `kf/send_msg`，AI 让位、坐席也发不出去。</p>
+     */
+    @PostMapping("/{sessionId}/return-to-ai")
+    public ApiResponse<Map<String, Object>> returnToAi(@PathVariable String sessionId) {
+        return ApiResponse.success(service.returnToAi(TenantContext.getTenantId(), sessionId));
+    }
+
     @PostMapping("/{sessionId}/takeover")
     public ApiResponse<Map<String, String>> takeover(@PathVariable String sessionId) {
         String agentSessionId = service.takeover(TenantContext.getTenantId(), sessionId);

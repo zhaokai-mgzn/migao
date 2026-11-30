@@ -152,6 +152,13 @@ FAIL_OPEN_PAGE_CAP = 1
 
 WRITE_UNDER_READ_CODE: dict[str, tuple[str, str]] = {
     # ── 真写动作（会改库 / 改状态；这四条就是 #5699 发现 ① 点名的四个端点）──────────────
+    "POST /api/admin/kf/sessions/{}/return-to-ai": (
+        "真写",
+        "交还智能客服（`KfSessionAdminController`，issue #9436）：把会话从「由人工接待」切回"
+        "「由智能助手接待」并结束在接待中的人工会话。码沿用 `agent:session` —— 与 takeover 同一屏、"
+        "同一岗、同一件事（接管 / 交还），另造码会让现网客服岗当场 403。"
+        "owner = 智能客服面权限 + 本台账",
+    ),
     "POST /api/admin/kf/sessions/{}/takeover": (
         "真写",
         "接管转人工（`KfSessionAdminController`，issue #9414）：建一条人工会话 + 把企微接待状态切到人工。"
@@ -227,7 +234,7 @@ WRITE_UNDER_READ_CODE: dict[str, tuple[str, str]] = {
 #: （与同面 `POST /api/admin/agent-sessions` 一致：同一页可做面只有一个码），理由见台账该条。
 #: 读数复算 = `python3 -m pytest tests/unit_ci_workflows/test_rbac_submenu_granularity.py -q`
 #: （现取 == 上限 == 14）。
-WRITE_UNDER_READ_CODE_CAP = 14
+WRITE_UNDER_READ_CODE_CAP = 15
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -775,7 +782,7 @@ def test_p4_census_only_touches_read_endpoints():
     # 码沿 `order:detail` 是产品口径：打印入口在订单详情页、能看就能打；理由见台账该条）
     # ⇒ 14（issue #9414 新增「接管转人工」端点，码沿 `agent:session`，与同面开会话一致；理由见台账该条）。
     live = write_under_read_code(load_parity_guard())
-    assert len(live) == WRITE_UNDER_READ_CODE_CAP == 14, (
+    assert len(live) == WRITE_UNDER_READ_CODE_CAP == 15, (
         f"写侧台账条数漂移（现取 {len(live)} / 上限 {WRITE_UNDER_READ_CODE_CAP}）⇒ "
         "要么有人改了写端点的码（本阶段射程外、须人裁），要么漏登记"
     )
