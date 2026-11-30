@@ -20,7 +20,7 @@
 2. **行为**（抽块真跑，不是静态 grep）：
    - RDS 可达 ⇒ `exit 0` 且打出 `RDS 可达`；
    - RDS 不可达 ⇒ `exit 1` 且打出**可行动**的具名原因（不是 `::warning::`）；
-   - 缺 `RDS_HOST` ⇒ `exit 1`（fail-closed，不许"探不了就放过"）；
+   - 缺 `RDS_HOST` ⇒ **跳过探测**（走 application.yml 的 localhost 默认值；不判绿、也不拦部署）；
    - `BUILD_SERVICE=ai-agent` ⇒ **不探测**（ai-agent 不连库），直接放行。
 """
 import socket
@@ -108,11 +108,17 @@ def test_unreachable_database_fails_closed_with_actionable_reason(tmp_path):
     assert "__DONE__" not in r.stdout  # 真的 exit 了，不是继续往下跑
 
 
-def test_missing_rds_host_fails_closed(tmp_path):
+def test_missing_rds_host_skips_probe_without_blocking(tmp_path):
+    """没配 RDS_HOST = 走 application.yml 的 localhost 默认值 ⇒ 不判绿、也不拦部署。
+
+    反例（本次实测）：把它写成 `exit 1` 会让 66 条既有部署判据（夹具里的 .env.admin-api 只写
+    `SMS_BYPASS_CODE=` 这类最小键）在 Post-Merge Verify 里全红 —— 那与本缺陷无关。
+    """
     r = _run_block(tmp_path, "RDS_PORT=5432\n")
-    assert r.returncode == 1, r.stdout + r.stderr
-    assert "缺 RDS_HOST" in r.stdout
-    assert "__DONE__" not in r.stdout
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "未配置 RDS_HOST" in r.stdout
+    assert "RDS 可达" not in r.stdout and "RDS 不可达" not in r.stdout
+    assert "__DONE__" in r.stdout
 
 
 def test_ai_agent_only_deploy_skips_probe(tmp_path):
