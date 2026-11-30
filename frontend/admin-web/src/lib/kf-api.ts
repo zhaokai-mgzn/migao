@@ -41,10 +41,17 @@ export const kfApi = {
 
   /** 用「企业ID + Secret」拉取客服账号列表（让商户勾选，不再手填 open_kfid）。 */
   discoverAccounts: (data: { corpId: string; secret: string }) =>
-    request.post<ApiResponse<KfAccountOption[]>>('/api/admin/kf/channels/discover', data),
+    request.post<ApiResponse<KfAccountOption[]>>('/api/admin/kf/channels/discover', {
+      corp_id: data.corpId,
+      secret: data.secret,
+    }),
   /** 勾选多个账号 ⇒ 批量接入。 */
   createChannelsBatch: (data: { corpId: string; secret: string; openKfids: string[] }) =>
-    request.post<ApiResponse<{ created: unknown[]; failed: string[] }>>('/api/admin/kf/channels/batch', data),
+    request.post<ApiResponse<{ created: unknown[]; failed: string[] }>>('/api/admin/kf/channels/batch', {
+      corp_id: data.corpId,
+      secret: data.secret,
+      open_kfids: data.openKfids,
+    }),
   createChannel: (data: { corpId: string; openKfid: string; secret: string }) =>
     request.post<ApiResponse<KfChannelCreateResult>>('/api/admin/kf/channels', {
       corp_id: data.corpId,
