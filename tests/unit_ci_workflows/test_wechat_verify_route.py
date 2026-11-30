@@ -1,7 +1,8 @@
 # case_ids: MC-125
-r"""微信「扫普通链接二维码打开小程序」校验文件：**nginx 显式面 + 落位拷贝语义**（issue #8196）。
+r"""根下 `.txt` **归属校验文件**的两张脸：微信小程序（`app.migaozn.com`，issue #8196）
++ 企微「可信域名」（apex `migaozn.com`，issue #9363）。
 
-## 治的形态
+## 脸一：微信「扫普通链接二维码打开小程序」校验文件
 
 微信后台要求把一个**根下随机的 `<一串字符>.txt`** 放在 `https://app.migaozn.com/<名字>.txt`。
 两种坏形态都不会有任何东西变红：
@@ -12,6 +13,22 @@ r"""微信「扫普通链接二维码打开小程序」校验文件：**nginx �
 2. **落位语义错了**：发布脚本把静态根当自己家（删别的文件 / 拷了非 `.txt` / 不幂等）
    —— 那个静态根同时是 C 端 h5 的落地面（`index.html` / `js/` / `b/` / `w/` / `terminal/`）。
 
+## 脸二：企微「可信域名」校验文件（正文 = 文件名里的随机串）
+
+企微给**每个商户的自建应用**各生成一个 `WW_verify_<随机串>.txt`，且全部要放在**平台域名根**
+（apex `migaozn.com`）。若按「把文件打进前端镜像」做，每加一个商户 = 一次构建 + 部署
+⇒ 把 O(商户数) 的人工塞进交付链。实测事实：**body 恒等于文件名里的随机串**
+（`WW_verify_mRPj5ZGvHWQrpeer.txt` 的 body 逐字节 = `mRPj5ZGvHWQrpeer`）⇒ 一条正则捕获即返回。
+
+这条规则有过一次真实事故（2026-11-29 00:00，run 46161586321），**两个方向的错都踩过**：
+
+| 写法 | 后果 |
+|---|---|
+| 正则**不加引号** | nginx 把 `{8,64}` 里的 `{` 当**块起始** ⇒ 正则在 `{` 处被截断 ⇒ `pcre2_compile()` 失败 ⇒ `nginx -t` 不通过 ⇒ **部署腿整腿回滚** |
+| 正则**加引号** | nginx 侧没问题，但仓库里三份**朴素花括号计数**的解析器把引号里的 `{8,64}`（以及注释里提到的 `{`）当块起始 ⇒ `server { … }` 段切错 ⇒ **PR CI 假红**（#9364 因此被回退 #9367） |
+
+⇒ 两张脸都要钉：**规则在 + 引号在（部署阻断类）+ 解析器认得出引号与注释**（`_nginx_conf.py`）。
+
 ## 判据（每条都能单独变红）
 
 | # | 判据 | 红证（怎么让它单独变红） |
@@ -21,13 +38,17 @@ r"""微信「扫普通链接二维码打开小程序」校验文件：**nginx �
 | 3 | **拷贝语义（真跑 deploy.sh 的那一段）**：只拷 `*.txt`；**只增/覆盖、不删**；**幂等**（连跑两次逐字节一致）；父目录 `index.html` 哈希不变 | 把 `cp -f` 换成 `rsync --delete` / 去掉 `*.txt` 过滤 ⇒ 红 |
 | 4 | **跳过必须出声且不拖垮部署**：源目录不存在 / 为空 / 静态根不存在 ⇒ 退出码 `0` + 明确提示 | 静默 `exit 1` / 静默什么都不做 ⇒ 红 |
 | 5 | **仓库不许编文件名/内容**：用户拿到的**真文件可以提交**（部署只从源码包取），但不许出现 `example/sample/…` 这类**伪造/占位**文件；README 必须写清「原样放进、别改名」 | 塞一个 `example.txt` / 内容写 TODO ⇒ 红 |
+| 6 | **企微通用规则·语义**（apex）：`/WW_verify_<8–64 位字母数字>.txt` ⇒ `200` 且 body **逐字 = 文件名里的串**；`default_type text/plain`；**别的 `.txt` / 太短的码不命中**（照旧由 `location /` 应答） | 摘掉该 location ⇒ 请求落到 `location /`（admin-web），判据 6 具名红；把正则放宽成 `^/.*\.txt$` ⇒ 边界判据红 |
+| 7 | **企微通用规则·部署阻断类**：该 location 的正则**必须被引号包住**（未引号 ⇒ nginx 在 `{8,64}` 处截断 ⇒ 部署回滚） | 去掉引号 ⇒ `quoted` 变假（且解析器同时读不出这条 location） |
+| 8 | **解析器判据**：`_nginx_conf` 的切段 / location 头必须**跳过引号与注释里的花括号**（读全 `{8,64}`、body 不是 `8,64`、注释里加一行裸 `{` 不改切段结果） | 退回朴素计数 ⇒ 判据 8 具名红 |
 
 ## 边界（照实登记，§19.1）
 
 - 判的是**配置形态 + 脚本语义**（nginx 语义模拟器只覆盖本段用到的全集：正则 location 优先 +
-  前缀最长匹配 + `try_files` + `index`），**不是**真 nginx 二进制；线上真值仍以部署后的
-  `curl` 三连为准（README 里给了命令）。
-- **不能自动化**：微信后台的规则配置 / 校验文件的真实文件名与内容（用户侧生成）、真机扫码。
+  前缀最长匹配 + `try_files` + `index` + `return <code> <target>`），**不是**真 nginx 二进制；
+  语法合法性由 `test_nginx_config_parses.py` 在 PR 阶段**真跑 `nginx -t`**（docker）判；
+  线上真值仍以部署后的 `curl` 三连为准。
+- **不能自动化**：微信 / 企微后台的规则配置、校验文件的真实文件名与内容（用户侧生成）、真机扫码。
 - 本文件**不改任何门禁的通过条件、不新增豁免**。
 """
 
@@ -41,6 +62,7 @@ from pathlib import Path
 
 import pytest
 
+from unit_ci_workflows._nginx_conf import location_blocks, server_blocks, split_head
 from unit_ci_workflows.injection import inject  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -52,11 +74,9 @@ README = VERIFY_DIR / "README.md"
 SERVER_NAME = "app.migaozn.com"
 STATIC_ROOT = "/opt/migao-deploy/h5"
 
-# `location <修饰符?> <spec> {` —— 修饰符只收本仓出现的形态（前缀为空 / `=` / `^~` / `~` / `~*`）。
-LOCATION_RE = re.compile(
-    r"^\s*location\s+(?P<mod>~\*|~|=|\^~)?\s*(?P<spec>\S+)\s*\{(?P<body>[^}]*)\}",
-    re.S | re.M,
-)
+# `location <修饰符?> <spec> {` 的切分 = `tests/unit_ci_workflows/_nginx_conf.py`（**引号 + 注释感知**，
+# 全仓唯一一份）。原先这里有一份自己的 `LOCATION_RE`（`[^}]*` + 首个 `}` 收尾）：带引号的 nginx 正则
+# （`"…{8,64}…"`）与注释里提到的 `{` 都会把它切错 ⇒ 把合法配置判成「conf 被改坏了」（issue #9363）。
 
 
 # ── 坐标自证：读盘（缺失即判据失败，不静默）──────────────────────────────────
@@ -76,21 +96,8 @@ def _file_sha(path: Path) -> str:
 # ── nginx：切 server 段 / 取 location（真解析，不扫全文）────────────────────
 
 def _server_blocks(conf: str) -> list[str]:
-    """切出每个 `server { … }` 段（花括号配平）。"""
-    blocks: list[str] = []
-    for m in re.finditer(r"\bserver\s*\{", conf):
-        i = conf.index("{", m.start())
-        depth, j = 0, i
-        while j < len(conf):
-            if conf[j] == "{":
-                depth += 1
-            elif conf[j] == "}":
-                depth -= 1
-                if depth == 0:
-                    break
-            j += 1
-        blocks.append(conf[i + 1:j])
-    return blocks
+    """切出每个 `server { … }` 段（引号 / 注释里的花括号不算块边界，见 `_nginx_conf.py`）。"""
+    return server_blocks(conf)
 
 
 def _app_block(conf: str) -> str:
@@ -102,13 +109,14 @@ def _app_block(conf: str) -> str:
 
 def _locations(block: str) -> list[dict]:
     out = []
-    for m in LOCATION_RE.finditer(block):
-        body = m.group("body")
+    for head in location_blocks(block):
+        mod, spec = split_head(head["spec"])
+        body = head["body"]
         tf = re.search(r"try_files\s+([^;]+);", body)
         out.append(
             {
-                "mod": (m.group("mod") or "").strip(),
-                "spec": m.group("spec"),
+                "mod": mod,
+                "spec": spec,
                 "try_files": tf.group(1).split() if tf else None,
                 "proxy_pass": bool(re.search(r"proxy_pass\s+\S+;", body)),
                 "rewrite": bool(re.search(r"\brewrite\s+", body)),
@@ -506,3 +514,218 @@ def test_readme_tells_user_to_drop_the_file_verbatim():
     assert text, "缺 deploy/swas/wechat-verify/README.md —— 用户不知道该放什么"
     for must in ("原样", "不要", "deploy.sh", "404", "扫普通链接二维码"):
         assert must in text, f"README 少了关键说明「{must}」"
+
+
+# ── 判据 6~8：企微「可信域名」通用规则（apex 段，issue #9363）──────────────────
+# 与脸一的差别：apex 段没有静态根，`location /` 是 proxy 到 admin-web ⇒ 语义模拟要能判
+# 「由 `return 200 $1` 应答」还是「交给前缀 location」，以及捕获组当 body 的形态。
+
+APEX_SERVER_NAME = "migaozn.com"
+
+#: 企微校验文件的**模式**（引号是 nginx 语法、不是模式的一部分 ⇒ 比较用剥引号后的形态）
+WW_VERIFY_RE = r"^/WW_verify_([A-Za-z0-9]{8,64})\.txt$"
+
+#: conf 里那条规则的**原文**（红证锚点，唯一）—— 与 `deploy/swas/nginx.conf` 逐字节一致
+WW_VERIFY_HEAD = 'location ~ "^/WW_verify_([A-Za-z0-9]{8,64})\\.txt$" {'
+WW_VERIFY_BLOCK = (
+    '    location ~ "^/WW_verify_([A-Za-z0-9]{8,64})\\.txt$" {\n'
+    "        default_type text/plain;\n"
+    "        return 200 $1;\n"
+    "    }\n"
+)
+
+
+def _apex_block(conf: str) -> str:
+    for body in _server_blocks(conf):
+        names = re.search(r"server_name\s+([^;]+);", body)
+        if not names or "listen 443" not in body:
+            continue
+        if APEX_SERVER_NAME in names.group(1).split():
+            return body
+    raise AssertionError(f"nginx.conf 里找不到 {APEX_SERVER_NAME} 的 443 server 段（企微可信域名的落地面）")
+
+
+def _default_type_of(body: str) -> str | None:
+    m = re.search(r"default_type\s+(\S+);", body)
+    return m.group(1) if m else None
+
+
+def _ww_verify_location(block: str) -> dict | None:
+    """段里那条「企微可信域名」正则 location（模式剥引号后 == `WW_VERIFY_RE`）。"""
+    hits = [loc for loc in _locations(block) if loc["mod"] in ("~", "~*") and loc["spec"] == WW_VERIFY_RE]
+    return hits[0] if len(hits) == 1 else None
+
+
+def _apex_route(block: str, uri: str) -> dict:
+    """按 nginx 语义算 apex 这条请求**由谁应答**：正则 location 按书写顺序、先匹配者胜；否则前缀最长者。
+
+    返回 `{"kind": "return", "code": …, "body": …, "content_type": …}` 或
+    `{"kind": "prefix", "spec": …, "proxy_pass": bool}`。
+    """
+    locs = _locations(block)
+    for loc in locs:
+        if loc["mod"] not in ("~", "~*"):
+            continue
+        m = re.search(loc["spec"], uri)
+        if not m:
+            continue
+        ret = re.search(r"return\s+(\d{3})\s+(\S+);", loc["body"])
+        assert ret, f"正则 location {loc['spec']} 没有 `return` —— 本判据只覆盖「直接应答」的形态"
+        code, target = int(ret.group(1)), ret.group(2)
+        return {
+            "kind": "return",
+            "code": code,
+            "body": m.group(1) if target == "$1" else target,
+            "spec": loc["spec"],
+            "content_type": _default_type_of(loc["body"]),
+        }
+    best = None
+    for loc in locs:
+        if loc["mod"]:
+            continue
+        if uri == loc["spec"] or uri.startswith(loc["spec"]):
+            if best is None or len(loc["spec"]) > len(best["spec"]):
+                best = loc
+    if best is None:
+        raise AssertionError(f"apex 段没有匹配 {uri} 的 location")
+    return {"kind": "prefix", "spec": best["spec"], "proxy_pass": best["proxy_pass"]}
+
+
+def test_ww_verify_rule_serves_any_merchant_code():
+    """判据 6：apex 段那条通用规则把**文件名里的随机串**当 body 返回（任意商户零操作、零部署）。"""
+    block = _apex_block(_read(NGINX_CONF))
+    loc = _ww_verify_location(block)
+    if loc is None:
+        raise AssertionError(
+            f"{APEX_SERVER_NAME}（企微可信域名的落地面）段缺 `location ~ \"{WW_VERIFY_RE}\"` ⇒ "
+            "每个商户的校验文件都得手工放进镜像再部署（issue #9358 的原始形态：O(商户数) 的人工进交付链）"
+        )
+    assert _default_type_of(loc["body"]) == "text/plain", (
+        f"通用规则缺 `default_type text/plain`（现取 {_default_type_of(loc['body'])!r}）—— "
+        "浏览器会把没有类型的 body 当下载"
+    )
+    # 实测的那个商户：文件名里的串逐字等于 body
+    served = _apex_route(block, "/WW_verify_mRPj5ZGvHWQrpeer.txt")
+    assert (served["kind"], served["code"], served["body"]) == ("return", 200, "mRPj5ZGvHWQrpeer"), (
+        f"/WW_verify_mRPj5ZGvHWQrpeer.txt 没被通用规则应答（现取 {served}）—— 企微校验会失败"
+    )
+    # 另一个商户（16 位、大小写混合）：同样逐字返回 ⇒ 新增商户零操作
+    served = _apex_route(block, "/WW_verify_D41d8Cd98F00b204.txt")
+    assert (served["kind"], served["code"], served["body"]) == ("return", 200, "D41d8Cd98F00b204"), (
+        f"换一个商户的码就不成立了（现取 {served}）"
+    )
+
+
+def test_ww_verify_rule_is_narrow_and_other_txt_is_untouched():
+    """判据 6（边界）：只认 `WW_verify_` + 8–64 位字母数字 + `.txt`；别的 `.txt` / 太短的码照旧走 `location /`。"""
+    block = _apex_block(_read(NGINX_CONF))
+    assert _ww_verify_location(block) is not None, "通用规则不在（判据 6 已另行具名），边界判据无处可判"
+
+    for uri in (
+        "/favicon.txt",  # 别的 .txt：不许吃掉（apex 的静态/页面面交给 admin-web）
+        "/WW_verify_abc.txt",  # 太短（3 位 < 8）
+        "/WW_verify_ABCDEFG.txt",  # 7 位，差一位
+        "/WW_verify_" + "a" * 65 + ".txt",  # 太长（65 位 > 64）
+        "/WW_verify_中文甲乙丙丁戊己庚.txt",  # 非字母数字
+        "/sub/WW_verify_mRPj5ZGvHWQrpeer.txt",  # 非根下（本规则锚 `^/`）
+    ):
+        served = _apex_route(block, uri)
+        assert served["kind"] == "prefix" and served["spec"] == "/", (
+            f"{uri} 被通用规则劫持了（应交给 apex 的 `location /`）：{served}"
+        )
+        assert served["proxy_pass"], f"{uri} 落到 `location /` 却不是 proxy 到 admin-web（现取 {served}）"
+
+    # 边界正面：恰好 8 位 / 恰好 64 位都命中
+    for code in ("abcdefgh", "a" * 64):
+        served = _apex_route(block, f"/WW_verify_{code}.txt")
+        assert (served["kind"], served["body"]) == ("return", code), f"边界值 {len(code)} 位没命中：{served}"
+
+
+def test_ww_verify_rule_does_not_leak_into_the_app_txt_face():
+    """两张脸互不干扰：`app.migaozn.com` 的 `.txt` 面仍只做 `try_files $uri =404`（企微规则不吃它）。"""
+    app = _app_block(_read(NGINX_CONF))
+    assert _ww_verify_location(app) is None, (
+        "企微通用规则出现在 app 段 —— 两张脸混了：apex 才是「可信域名」的落地面，"
+        "app 段的 `.txt` 面是微信小程序扫码校验文件（文件必须真在静态根里）"
+    )
+    assert _serve(app, _static_fs(), "/WW_verify_mRPj5ZGvHWQrpeer.txt") == (404, None), (
+        "app 段的 WW_verify 形态必须仍按 `try_files $uri =404`（文件不在 ⇒ 404）—— 动态返回会把"
+        "「小程序校验文件漏落位」变成假绿"
+    )
+
+
+def test_ww_verify_regex_is_quoted_so_nginx_can_parse():
+    """判据 7（部署阻断类）：该正则**必须**被引号包住。
+
+    未加引号 ⇒ nginx 把 `{8,64}` 里的 `{` 当块起始 ⇒ 正则在 `{` 处截断 ⇒ `pcre2_compile() failed`
+    ⇒ `nginx -t` 不通过 ⇒ `Deploy to SWAS` 整腿失败并**自动回滚**（2026-11-29 实测 run 46161586321）。
+    """
+    block = _apex_block(_read(NGINX_CONF))
+    raw = [head["spec"] for head in location_blocks(block) if "WW_verify_" in head["spec"]]
+    assert len(raw) == 1, f"apex 段应恰有一条 WW_verify 规则，现取 {raw}"
+    assert raw[0].startswith('~ "') and raw[0].endswith('"'), (
+        f"企微校验规则的正则**没有加引号**（现取 `{raw[0]}`）—— 这不是风格问题：未引号的 `{{8,64}}` "
+        "会被 nginx 当成块起始、正则在 `{` 处截断，`nginx -t` 直接失败 ⇒ 部署腿整腿回滚"
+    )
+    assert "{8,64}" in raw[0], (
+        f"location 头里读不到完整的 `{{8,64}}`（现取 `{raw[0]}`）—— 头被 `{{` 截断了，正是未加引号的形态"
+    )
+
+
+def test_conf_parser_ignores_braces_in_quotes_and_comments():
+    """判据 8（解析器）：切段 / location 头必须**跳过引号与注释里的花括号** —— 这是本单真正的工程量。
+
+    病根：三处判据各有一份朴素实现，把引号里的 `{8,64}`（和注释里提到的 `{`）当块起始
+    ⇒ `server { … }` 段切错 ⇒ 报「花括号不配平 —— conf 被改坏了」/「`location /` 没有 try_files」，
+    **症状指向配置、病灶在解析器**。统一实现 = `tests/unit_ci_workflows/_nginx_conf.py`。
+    """
+    conf = _read(NGINX_CONF)
+    heads = [head for head in location_blocks(_apex_block(conf)) if "WW_verify_" in head["spec"]]
+    assert len(heads) == 1, f"apex 段应恰有一条 WW_verify 规则，现取 {[h['spec'] for h in heads]}"
+
+    # ① 头读全了：`{8,64}` 在头里（朴素解析器会在 `{` 处把它截成 `^/WW_verify_([A-Za-z0-9]`）
+    assert "{8,64}" in heads[0]["spec"]
+    # ② 正文读对了：是真正文，不是被截断后的 `8,64`
+    assert "return 200 $1;" in heads[0]["body"], (
+        f"location 正文读错了（现取 {heads[0]['body']!r}）—— 头在 `{{` 处被截断的典型症状"
+    )
+    # ③ 注释里的一行裸花括号不动摇切段与 location 集（conf 与本文件的注释都会提到 `{8,64}`）
+    noisy = inject(
+        conf,
+        "    # ── 企微「可信域名」归属校验",
+        "    # 变异自证：`{` 与 `{8,64}` 写在注释里不是块边界\n    # ── 企微「可信域名」归属校验",
+        where="deploy/swas/nginx.conf::注释里的花括号",
+    )
+    before = [head["spec"] for head in location_blocks(_apex_block(conf))]
+    after = [head["spec"] for head in location_blocks(_apex_block(noisy))]
+    assert after == before, f"注释里出现 `{{` 就让 location 集变了 ⇒ 解析器还在把注释当代码：{after} != {before}"
+
+
+def test_red_proof_removing_the_rule_is_named():
+    """红证（判据 6）：整段摘掉该 location ⇒ 通用规则不再应答（请求落回 `location /`）。"""
+    conf = _read(NGINX_CONF)
+    assert WW_VERIFY_BLOCK in conf, "红证锚点漂了：conf 里找不到那条规则的原文（锚点见 WW_VERIFY_BLOCK）"
+    broken = inject(conf, WW_VERIFY_BLOCK, "", where="deploy/swas/nginx.conf::企微校验规则整段")
+    assert _ww_verify_location(_apex_block(broken)) is None
+    assert _apex_route(_apex_block(broken), "/WW_verify_mRPj5ZGvHWQrpeer.txt")["kind"] == "prefix", (
+        "摘掉规则后该请求竟然还被 `return` 应答 ⇒ 判据 6 咬不住"
+    )
+
+
+def test_red_proof_unquoted_regex_is_named():
+    """红证（判据 7 + 8）：去掉引号（2026-11-29 真实事故形态）⇒ 引号判据**与**解析器同时咬住。"""
+    conf = _read(NGINX_CONF)
+    unquoted = inject(
+        conf,
+        WW_VERIFY_HEAD,
+        "location ~ ^/WW_verify_([A-Za-z0-9]{8,64})\\.txt$ {",
+        where="deploy/swas/nginx.conf::正则引号",
+    )
+    raw = [head["spec"] for head in location_blocks(_apex_block(unquoted)) if "WW_verify_" in head["spec"]]
+    assert len(raw) == 1, f"去引号后应仍能定位到那条（被截断的）location，现取 {raw}"
+    assert not raw[0].startswith('~ "'), (
+        f"去掉引号后引号判据竟仍认为「已加引号」（现取 `{raw[0]}`）⇒ 判据 7 是空断言"
+    )
+    assert split_head(raw[0]) != ("~", WW_VERIFY_RE), (
+        f"去掉引号后解析器仍读出完整模式（现取 `{raw[0]}`）⇒ 判据 8 咬不住「引号缺失」这个形态"
+    )
