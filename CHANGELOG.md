@@ -6,6 +6,13 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 微信客服接入页补上页面级留白（标题与卡片不再贴边）（2026-11-30，issue #9408）
+
+- **病**：`/settings/wechat-kf` 根元素只有 `space-y-6`、没有 `p-6`，而布局外壳那层白色圆角卡片**自身没有 padding**（padding 由各页面自己给）⇒ 「返回企业设置」、标题、副标题、`接入流程` 卡片全部贴着卡片边线，与同族 `/settings`（`p-6`）不是一套视觉；用户 2026-11-30 截图反馈「整个页面的样式比较乱」。
+- **改法**：根元素补 `p-6`（与 `/settings` 同款），并把本页登记进 `tests/unit/pages/page-shell-padding.test.ts` 的页面清单（类级守卫：新页面漏留白即红）。
+- **判据**：`page-shell-padding.test.ts` ⇒ 3 passed；红证 = 去掉 `p-6` ⇒ `src/app/(dashboard)/settings/wechat-kf/page.tsx 根元素带页面级 p-6` 具名失败（实测 `expected '  return (\n    <div className="space…' to contain 'p-6'`）。
+- **未固化（照实）**：仍只钉清单内的页面 —— 「全仓都要 p-6」需要 18 条例外（对话 / 画布 / 全高布局各有留白方案），理由写在测试文件头注。
+
 ### 微信客服不配回调也能收到顾客消息（轮询兜底补上「心跳置脏」）（2026-11-30，issue #9409）
 
 - **病**：`KfSyncWorker` 只拉 `dirty_at IS NOT NULL` 的游标，而 `dirty_at` **全仓只有企微回调会写** ⇒ 回调未配置 / 回调失败时，顾客消息**一条都进不来**（线上实测：顾客发「在吗」后 `kf_session_remote` 0 行、`/api/admin/kf/stats` 会话数 0），而接入页明写「不配『API 接收事件』也能用，延迟 ≤30 秒」——承诺与实现不一致，且没有任何告警。
