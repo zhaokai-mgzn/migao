@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.entity.KfChannel;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.KfChannelMapper;
+import com.migao.admin.mapper.KfSessionRemoteMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,7 @@ class KfChannelAdminServiceTest {
     private KfChannelMapper mapper;
     private SecretCipher cipher;
     private WechatKfClient client;
+    private KfSessionRemoteMapper sessionRemoteMapper;
     private KfChannelAdminService service;
 
     @BeforeEach
@@ -30,8 +32,10 @@ class KfChannelAdminServiceTest {
         mapper = mock(KfChannelMapper.class);
         cipher = mock(SecretCipher.class);
         client = mock(WechatKfClient.class);
+        sessionRemoteMapper = mock(KfSessionRemoteMapper.class);
         service = new KfChannelAdminService(mapper, cipher, client,
-                "https://api.example/api/kf/callback", "tok", "aes", "1.1.1.1, 2.2.2.2");
+                "https://api.example/api/kf/callback", "tok", "aes", "1.1.1.1, 2.2.2.2",
+                sessionRemoteMapper);
     }
 
     @Test
@@ -137,5 +141,33 @@ class KfChannelAdminServiceTest {
         assertThat(info.callbackToken()).isEqualTo("tok");
         assertThat(info.encodingAesKey()).isEqualTo("aes");
         assertThat(info.trustedIps()).containsExactly("1.1.1.1", "2.2.2.2");
+    }
+
+    @Test
+    @DisplayName("删除：已停用且无会话 ⇒ 物理删除该渠道")
+    void deleteRevokedWithoutSessions() {
+        KfChannel ch = KfChannel.builder().id("c1").tenantId(7L).corpId("corp")
+                .openKfid("wk-1").status(KfChannel.STATUS_REVOKED).build();
+        when(mapper.selectOne(any())).thenReturn(ch);
+        when(sessionRemoteMapper.countByChannel(7L, "wk-1")).thenReturn(0L);
+
+        service.delete(7L, "c1");
+
+        verify(mapper).deleteById("c1");
+    }
+
+    @Test
+    @DisplayName("删除：有历史会话 ⇒ 拒绝（指引改用停用），且不删")
+    void deleteRejectedWhenSessionsExist() {
+        KfChannel ch = KfChannel.builder().id("c1").tenantId(7L).corpId("corp")
+                .openKfid("wk-1").status(KfChannel.STATUS_REVOKED).build();
+        when(mapper.selectOne(any())).thenReturn(ch);
+        when(sessionRemoteMapper.countByChannel(7L, "wk-1")).thenReturn(3L);
+
+        var ex = org.junit.jupiter.api.Assertions.assertThrows(
+                com.migao.admin.exception.BusinessException.class, () -> service.delete(7L, "c1"));
+        org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains("3 个会话"),
+                "报错必须带会话数，商户才知道为什么不能删：" + ex.getMessage());
+        verify(mapper, org.mockito.Mockito.never()).deleteById(org.mockito.ArgumentMatchers.anyString());
     }
 }
