@@ -59,15 +59,16 @@ describe('WechatKfOnboarding（微信客服自助接入）', () => {
 
     const guide = screen.getByTestId('kf-guide')
     expect(guide).toHaveTextContent('准备企业微信')
-    expect(guide).toHaveTextContent('创建一个自建应用')
-    expect(guide).toHaveTextContent('开通权限、配回调与可信 IP')
+    expect(guide).toHaveTextContent('创建一个自建应用（拿 Secret）')
+    expect(guide).toHaveTextContent('授权应用、配可信域名与可信 IP')
     expect(guide).toHaveTextContent('建客服账号，拿到客服账号 ID')
     expect(screen.getByTestId('kf-callback-url')).toHaveTextContent('https://api.example/api/kf/callback')
     expect(screen.getByTestId('kf-callback-token')).toHaveTextContent('tok-123')
     expect(screen.getByTestId('kf-callback-aeskey')).toHaveTextContent('aes-456')
     expect(screen.getByTestId('kf-trusted-ips')).toHaveTextContent('1.1.1.1, 2.2.2.2')
 
-    fireEvent.click(screen.getAllByText('复制')[0])
+    // 按**具名**按钮点，别按「第几个『复制』」—— 步骤 3 里还有可信 IP 的可复制行（顺序会变）
+    fireEvent.click(screen.getByLabelText('复制回调 URL'))
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith('https://api.example/api/kf/callback'))
   })
 

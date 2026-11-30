@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
-import { CheckCircle2, Copy, ExternalLink } from 'lucide-react'
+import { CheckCircle2, Copy, ExternalLink, MessageSquare } from 'lucide-react'
 import { kfApi, type KfChannelView, type KfSetupInfo } from '@/lib/kf-api'
 import { displayEnum } from '@/lib/enum-display'
 
@@ -148,52 +148,87 @@ export function WechatKfOnboarding() {
 
   return (
     <div className="space-y-6" data-testid="kf-onboarding">
-      <section className="rounded-lg border border-neutral-200" data-testid="kf-guide">
-        <div className="border-b border-neutral-100 px-4 py-3">
-          <h2 className="text-base font-semibold text-neutral-900">接入流程</h2>
-          <p className="mt-1 text-sm text-neutral-500">
-            下面四步都在企业微信后台完成；最后回到本页把三个值填上，保存后会自动自检。约 10 分钟。
-          </p>
+      {/* ── 接入流程 ───────────────────────────────────────────────────────── */}
+      <section className="overflow-hidden rounded-xl border border-neutral-200 bg-white" data-testid="kf-guide">
+        <div className="flex items-start justify-between gap-4 border-b border-neutral-100 px-5 py-4">
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-neutral-900">接入流程</h2>
+            <p className="mt-1 text-sm text-neutral-500">
+              前四步在企业微信后台完成，最后回到本页把三个值填上 —— 保存后自动自检，通过即接通。
+            </p>
+          </div>
+          <span className="shrink-0 rounded-full bg-neutral-100 px-2.5 py-1 text-xs text-neutral-600">约 10 分钟</span>
         </div>
-        <ol className="divide-y divide-neutral-100">
+
+        <ol className="px-5 py-1">
           <Step n={1} title="准备企业微信">
             <p>
-              先到
-              <a className="mx-1 text-primary-700 underline" href="https://work.weixin.qq.com" target="_blank" rel="noreferrer">
+              打开
+              <a className="mx-1 font-medium text-primary-700 hover:underline" href="https://work.weixin.qq.com" target="_blank" rel="noreferrer">
                 企业微信管理后台
               </a>
-              完成企业认证，再开通微信客服。
+              ，进入「应用管理 → 微信客服」并 <b>开通</b>（未认证企业也能开通，客户数上限 100）。
             </p>
-            <p className="text-neutral-500">
-              我的企业 → 企业信息 → 企业认证；应用管理 → 微信客服 → 开通。认证通常要 1–3 个工作日，可先继续配下面的技术步骤。
+            <p className="text-xs text-neutral-500">
+              企业认证不是开通的前置，但「可信域名 / 可信 IP」这两步会要求域名与主体可对应 —— 认证过的企业顺畅得多，
+              认证通常 1–3 个工作日，可以先把下面的技术步骤走完。
             </p>
           </Step>
-          <Step n={2} title="创建一个自建应用">
+
+          <Step n={2} title="创建一个自建应用（拿 Secret）">
             <p>
-              应用管理 → 应用 → 自建 → 创建应用（名称建议「智能客服」）。创建后到应用详情复制 <b>Secret</b>（只显示一次）。
+              应用管理 → 应用 → <b>自建</b> → 创建应用，名称建议「智能客服」。建好后进入应用详情，点 Secret 旁的「查看」→
+              <b>发送</b>。
             </p>
-            <p className="text-neutral-500">企业 ID 在「我的企业 → 企业信息」；这个 ID 和 Secret 最后一步要用。</p>
+            <p className="text-xs text-neutral-500">
+              企微不会在网页上直接显示 Secret：它由「<b>企业微信团队</b>」发到你的企业微信里 ——
+              在企微客户端的消息列表找到那个会话即可读取。企业 ID 在「我的企业 → 企业信息」，形如 <code className="font-mono">ww…</code>。
+            </p>
           </Step>
-          <Step n={3} title="开通权限、配回调与可信 IP">
-            <p>把刚建的应用加入「微信客服 → 可调用接口的应用」，并在应用详情勾选「微信客服」权限。</p>
-            <p>微信客服 → API 接收事件，填下面三个值（保存时企微会校验，平台会自动应答）：</p>
-            <div className="space-y-1.5">
-              <CopyRow label="回调 URL" value={setup.callbackUrl} testId="kf-callback-url" onCopy={copy} />
-              <CopyRow label="Token" value={setup.callbackToken ?? ''} testId="kf-callback-token" onCopy={copy} />
-              <CopyRow label="EncodingAESKey" value={setup.encodingAesKey ?? ''} testId="kf-callback-aeskey" onCopy={copy} />
-            </div>
-            <p className="mt-2">应用详情 → 企业可信IP，加入平台出口 IP：</p>
-            <CopyRow label="可信 IP" value={setup.trustedIps.join(', ')} testId="kf-trusted-ips" onCopy={copy} />
+
+          <Step n={3} title="授权应用、配可信域名与可信 IP">
+            <p className="text-xs font-medium text-neutral-600">按企微的强制顺序做，顺序反了会被拦（「没有配置可信IP，不能设置」）：</p>
+            <ol className="mt-1 space-y-1.5 text-xs text-neutral-600">
+              <li>
+                <b className="text-neutral-800">① 可信域名</b> → 应用详情「网页授权及JS-SDK」里填平台域名并完成归属校验
+                （企微给一个 <code className="font-mono">WW_verify_*.txt</code>，放到域名根下即可；平台域名已就绪，校验不通过请联系平台）。
+              </li>
+              <li>
+                <b className="text-neutral-800">② 企业可信 IP</b> → 应用详情同区块填平台出口 IP：
+                <span className="ml-1"><CopyRow label="" value={setup.trustedIps.join(', ')} testId="kf-trusted-ips" onCopy={copy} inline /></span>
+              </li>
+              <li>
+                <b className="text-neutral-800">③ 可调用接口的应用</b> → 微信客服 → 应用详情 →「可调用接口的应用 → 设置」，把刚建的自建应用加进去。
+              </li>
+              <li>
+                <b className="text-neutral-800">④ 指定客服账号</b> → 同一处「配置指定的客服账号」，勾选要接管的客服账号（不勾，收发消息会报无权限）。
+              </li>
+            </ol>
+            <details className="mt-2 rounded-lg bg-neutral-50 px-3 py-2">
+              <summary className="cursor-pointer text-xs font-medium text-neutral-700">可选：配「API 接收事件」让消息实时到达（不配也能用，延迟 ≤30 秒）</summary>
+              <div className="mt-2 space-y-1.5">
+                <CopyRow label="回调 URL" value={setup.callbackUrl} testId="kf-callback-url" onCopy={copy} />
+                <CopyRow label="Token" value={setup.callbackToken ?? ''} testId="kf-callback-token" onCopy={copy} />
+                <CopyRow label="EncodingAESKey" value={setup.encodingAesKey ?? ''} testId="kf-callback-aeskey" onCopy={copy} />
+                <p className="pt-1 text-xs text-neutral-500">
+                  平台默认每 30 秒轮询拉一次消息；配了回调就是秒级。三个值任一缺失不影响接入。
+                </p>
+              </div>
+            </details>
             {!setup.callbackToken || !setup.encodingAesKey || setup.trustedIps.length === 0 ? (
               <p className="text-xs text-amber-700" data-testid="kf-setup-missing">
                 回调 Token / EncodingAESKey / 可信 IP 还没下发，请联系平台管理员。
               </p>
             ) : null}
           </Step>
-          <Step n={4} title="建客服账号，拿到客服账号 ID">
-            <p>微信客服 → 客服账号 → 添加客服账号；在账号详情复制 <b>客服账号 ID</b>（以 wk 开头）。</p>
-            <p className="text-neutral-500">
-              给这个账号加接待人员，并确保至少一名接待人员登录过企业微信 —— 否则客户消息发不出去。
+
+          <Step n={4} title="建客服账号，拿到客服账号 ID" last>
+            <p>
+              微信客服 → 客服账号 → 添加客服账号；在账号详情复制 <b>客服账号 ID</b>（形如
+              <code className="mx-1 font-mono">kfc…</code>，老账号是 <code className="font-mono">wk…</code>，以后台显示为准）。
+            </p>
+            <p className="text-xs text-neutral-500">
+              给这个账号加<b>接待人员</b>，并确保至少一名接待人员登录过企业微信 —— 否则顾客的消息发不出去。
             </p>
           </Step>
         </ol>
@@ -202,7 +237,7 @@ export function WechatKfOnboarding() {
       {notice ? (
         <div
           data-testid="kf-notice"
-          className={`rounded-lg border px-4 py-3 text-sm ${
+          className={`rounded-xl border px-4 py-3 text-sm ${
             notice.kind === 'ok'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
               : notice.kind === 'warn'
@@ -214,78 +249,84 @@ export function WechatKfOnboarding() {
         </div>
       ) : null}
 
-      <section className="rounded-lg border border-neutral-200">
-        <div className="border-b border-neutral-100 px-4 py-3">
+      {/* ── 填回三个值 ─────────────────────────────────────────────────────── */}
+      <section className="overflow-hidden rounded-xl border border-neutral-200 bg-white">
+        <div className="border-b border-neutral-100 px-5 py-4">
           <h2 className="text-base font-semibold text-neutral-900">最后一步：把三个值填回来</h2>
-          <p className="mt-1 text-sm text-neutral-500">企业 ID、应用 Secret、客服账号 ID；保存后立即自检，通过后即为「已接通」。</p>
+          <p className="mt-1 text-sm text-neutral-500">企业 ID、应用 Secret、客服账号 ID；保存后立即自检，通过即为「已接通」。</p>
         </div>
-        <div className="grid gap-4 px-4 py-4 sm:grid-cols-2">
+        <div className="grid gap-4 px-5 py-4 sm:grid-cols-2">
           <label className="block text-sm">
-            <span className="mb-1.5 block font-medium text-neutral-700">企业 ID</span>
+            <span className="mb-1.5 block text-xs font-medium text-neutral-600">企业 ID</span>
             <input
               data-testid="kf-corp-id"
-              className="h-9 w-full rounded border border-neutral-300 px-3 text-sm"
-              placeholder="ww..."
+              className="h-10 w-full rounded-lg border border-neutral-300 px-3 font-mono text-sm outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-100"
+              placeholder="ww5003586518efc2de"
               value={form.corpId}
               onChange={(e) => setForm({ ...form, corpId: e.target.value })}
             />
           </label>
           <label className="block text-sm">
-            <span className="mb-1.5 block font-medium text-neutral-700">客服账号 ID</span>
+            <span className="mb-1.5 block text-xs font-medium text-neutral-600">客服账号 ID</span>
             <input
               data-testid="kf-open-kfid"
-              className="h-9 w-full rounded border border-neutral-300 px-3 text-sm"
-              placeholder="wk..."
+              className="h-10 w-full rounded-lg border border-neutral-300 px-3 font-mono text-sm outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-100"
+              placeholder="kfc58342d11c668c74f"
               value={form.openKfid}
               onChange={(e) => setForm({ ...form, openKfid: e.target.value })}
             />
           </label>
           <label className="block text-sm sm:col-span-2">
-            <span className="mb-1.5 block font-medium text-neutral-700">应用 Secret</span>
+            <span className="mb-1.5 block text-xs font-medium text-neutral-600">应用 Secret</span>
             <input
               data-testid="kf-secret"
               type="password"
               autoComplete="new-password"
-              className="h-9 w-full rounded border border-neutral-300 px-3 text-sm"
-              placeholder="只提交一次，保存后不会回显"
+              className="h-10 w-full rounded-lg border border-neutral-300 px-3 font-mono text-sm outline-none transition-colors focus:border-primary-400 focus:ring-2 focus:ring-primary-100"
+              placeholder="企微团队发给你的那串字符（提交后不回显）"
               value={form.secret}
               onChange={(e) => setForm({ ...form, secret: e.target.value })}
             />
           </label>
         </div>
-        <div className="flex items-center justify-between border-t border-neutral-100 px-4 py-3">
-          <p className="text-xs text-neutral-500">Secret 只在提交时使用；列表与自检都不会回传。</p>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-100 bg-neutral-50/60 px-5 py-3">
+          <p className="text-xs text-neutral-500">Secret 只提交一次，保存后不再显示，也不会被任何人读出。</p>
           <button
             type="button"
             data-testid="kf-create"
             disabled={saving}
             onClick={() => void create()}
-            className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-700 disabled:opacity-50"
           >
             {saving ? '保存并自检中…' : '保存并自检'}
           </button>
         </div>
       </section>
 
-      <section className="rounded-lg border border-neutral-200">
-        <div className="border-b border-neutral-100 px-4 py-3">
+      {/* ── 已接入渠道 ─────────────────────────────────────────────────────── */}
+      <section className="overflow-hidden rounded-xl border border-neutral-200 bg-white">
+        <div className="border-b border-neutral-100 px-5 py-4">
           <h2 className="text-base font-semibold text-neutral-900">已接入渠道</h2>
           <p className="mt-1 text-sm text-neutral-500">自检通过后生成客服链接/二维码；停用后不再接收新会话，历史会话保留。</p>
         </div>
         {loading ? (
-          <div className="px-4 py-8 text-center text-sm text-neutral-500">加载中…</div>
+          <div className="px-5 py-10 text-center text-sm text-neutral-500">加载中…</div>
         ) : channels.length === 0 ? (
-          <div className="px-4 py-8 text-center text-sm text-neutral-500" data-testid="kf-empty">
-            还没有接入微信客服。接入后，顾客在微信里发消息就会进入智能客服的接待队列。
+          <div className="flex flex-col items-center gap-2 px-5 py-10 text-center" data-testid="kf-empty">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-neutral-100">
+              <MessageSquare className="h-5 w-5 text-neutral-400" />
+            </span>
+            <p className="text-sm text-neutral-600">还没有接入微信客服</p>
+            <p className="max-w-md text-xs text-neutral-500">接入后，顾客在微信里发消息就会进入智能客服的接待队列，可在「在线接待」工作台查看。</p>
           </div>
         ) : (
           <ul className="divide-y divide-neutral-100">
             {channels.map((channel) => (
-              <li key={channel.id} className="px-4 py-4" data-testid="kf-channel-row">
+              <li key={channel.id} className="px-5 py-4" data-testid="kf-channel-row">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-medium text-neutral-900">{channel.openKfid}</span>
+                      <span className="truncate font-mono text-sm font-medium text-neutral-900">{channel.openKfid}</span>
                       <span
                         data-testid={`kf-status-${channel.id}`}
                         className={`rounded-full px-2 py-0.5 text-xs ${
@@ -308,7 +349,7 @@ export function WechatKfOnboarding() {
                         data-testid={`kf-verify-${channel.id}`}
                         disabled={busyId === channel.id}
                         onClick={() => void verify(channel.id)}
-                        className="rounded border border-primary-200 px-3 py-1.5 text-xs font-medium text-primary-700 disabled:opacity-50"
+                        className="rounded-lg border border-primary-200 px-3 py-1.5 text-xs font-medium text-primary-700 transition-colors hover:bg-primary-50 disabled:opacity-50"
                       >
                         重新自检
                       </button>
@@ -318,7 +359,7 @@ export function WechatKfOnboarding() {
                         data-testid={`kf-link-${channel.id}`}
                         disabled={busyId === channel.id}
                         onClick={() => void makeLink(channel.id)}
-                        className="rounded border border-primary-200 px-3 py-1.5 text-xs font-medium text-primary-700 disabled:opacity-50"
+                        className="rounded-lg border border-primary-200 px-3 py-1.5 text-xs font-medium text-primary-700 transition-colors hover:bg-primary-50 disabled:opacity-50"
                       >
                         生成客服链接
                       </button>
@@ -329,7 +370,7 @@ export function WechatKfOnboarding() {
                         data-testid={`kf-disable-${channel.id}`}
                         disabled={busyId === channel.id}
                         onClick={() => void disable(channel.id)}
-                        className="rounded border border-neutral-200 px-3 py-1.5 text-xs text-neutral-600 disabled:opacity-50"
+                        className="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs text-neutral-600 transition-colors hover:bg-neutral-50 disabled:opacity-50"
                       >
                         停用
                       </button>
@@ -338,18 +379,18 @@ export function WechatKfOnboarding() {
                 </div>
 
                 {link?.channelId === channel.id ? (
-                  <div className="mt-4 flex flex-col gap-4 rounded-lg bg-neutral-50 p-4 sm:flex-row sm:items-center" data-testid="kf-link-panel">
-                    <div className="rounded bg-white p-2">
+                  <div className="mt-4 flex flex-col gap-4 rounded-xl bg-neutral-50 p-4 sm:flex-row sm:items-center" data-testid="kf-link-panel">
+                    <div className="self-start rounded-lg bg-white p-2 shadow-sm">
                       <QRCodeSVG value={link.url} size={128} title="微信客服链接" />
                     </div>
                     <div className="min-w-0 flex-1 space-y-2">
                       <p className="text-sm text-neutral-700">让顾客扫码或点链接，直接在微信里发起咨询。</p>
-                      <p className="break-all rounded bg-white px-2 py-1 text-xs text-neutral-500">{link.url}</p>
+                      <p className="break-all rounded-lg bg-white px-2 py-1 font-mono text-xs text-neutral-500">{link.url}</p>
                       <div className="flex flex-wrap gap-2">
-                        <button type="button" className="inline-flex items-center gap-1 rounded border border-neutral-200 px-2.5 py-1 text-xs" onClick={() => void copy(link.url)}>
+                        <button type="button" className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-xs" onClick={() => void copy(link.url)}>
                           <Copy className="h-3 w-3" />复制链接
                         </button>
-                        <a href={link.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded border border-neutral-200 px-2.5 py-1 text-xs">
+                        <a href={link.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-xs">
                           <ExternalLink className="h-3 w-3" />打开
                         </a>
                       </div>
@@ -370,13 +411,17 @@ export function WechatKfOnboarding() {
   )
 }
 
-function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+function Step({ n, title, children, last = false }: { n: number; title: string; children: ReactNode; last?: boolean }) {
   return (
-    <li className="flex gap-3 px-4 py-4">
-      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-50 text-xs font-semibold text-primary-700">
-        {n}
+    <li className="relative flex gap-4 py-4">
+      {/* 步骤轨道：徽章 + 连接线（末步不画线） */}
+      <span className="relative flex shrink-0 flex-col items-center">
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary-50 text-xs font-semibold text-primary-700 ring-1 ring-inset ring-primary-200">
+          {n}
+        </span>
+        {last ? null : <span aria-hidden className="mt-1 w-px flex-1 bg-neutral-200" />}
       </span>
-      <div className="min-w-0 space-y-1.5 text-sm text-neutral-700">
+      <div className="min-w-0 flex-1 space-y-1.5 pb-1 text-sm text-neutral-700">
         <h3 className="font-medium text-neutral-900">{title}</h3>
         {children}
       </div>
@@ -384,18 +429,51 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   )
 }
 
-function CopyRow({ label, value, testId, onCopy }: { label: string; value: string; testId: string; onCopy: (text: string) => void }) {
+function CopyRow({
+  label,
+  value,
+  testId,
+  onCopy,
+  inline = false,
+}: {
+  label: string
+  value: string
+  testId: string
+  onCopy: (text: string) => void
+  inline?: boolean
+}) {
+  if (inline) {
+    return (
+      <span className="inline-flex items-center gap-1.5 align-middle">
+        <code data-testid={testId} className="rounded-md bg-neutral-100 px-1.5 py-0.5 font-mono text-xs text-neutral-700">
+          {value || '平台未配置'}
+        </code>
+        {value ? (
+          <button type="button" className="inline-flex items-center gap-0.5 text-primary-700 hover:underline" onClick={() => onCopy(value)}>
+            <Copy className="h-3 w-3" />复制
+          </button>
+        ) : null}
+      </span>
+    )
+  }
   return (
-    <div className="flex items-center gap-2 text-xs">
-      <span className="w-28 shrink-0 text-neutral-500">{label}</span>
-      <code data-testid={testId} className="min-w-0 flex-1 truncate rounded bg-neutral-50 px-1.5 py-0.5 text-neutral-700">
+    <div className="grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-center gap-2">
+      <span className="truncate text-xs text-neutral-500">{label}</span>
+      <code
+        data-testid={testId}
+        className="min-w-0 break-all rounded-md bg-neutral-100 px-2 py-1 font-mono text-xs leading-relaxed text-neutral-700"
+      >
         {value || '平台未配置'}
       </code>
-      {value ? (
-        <button type="button" className="inline-flex shrink-0 items-center gap-1 text-primary-700 underline" onClick={() => onCopy(value)}>
-          <Copy className="h-3 w-3" />复制
-        </button>
-      ) : null}
+      <button
+        type="button"
+        aria-label={`复制${label}`}
+        className="inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 text-xs text-primary-700 hover:bg-primary-50 disabled:text-neutral-400"
+        disabled={!value}
+        onClick={() => onCopy(value)}
+      >
+        <Copy className="h-3 w-3" />复制
+      </button>
     </div>
   )
 }
