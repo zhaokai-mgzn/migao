@@ -290,7 +290,7 @@ export function WechatKfOnboarding() {
           </label>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-100 bg-neutral-50/60 px-5 py-3">
-          <p className="text-xs text-neutral-500">Secret 只在提交时使用；服务端加密落库，列表与自检都不回传。</p>
+          <p className="text-xs text-neutral-500">Secret 只提交一次，保存后不再显示，也不会被任何人读出。</p>
           <button
             type="button"
             data-testid="kf-create"
@@ -445,7 +445,7 @@ function CopyRow({
   if (inline) {
     return (
       <span className="inline-flex items-center gap-1.5 align-middle">
-        <code data-testid={testId} className="rounded-md bg-neutral-100 px-1.5 py-0.5 font-mono text-[11px] text-neutral-700">
+        <code data-testid={testId} className="rounded-md bg-neutral-100 px-1.5 py-0.5 font-mono text-xs text-neutral-700">
           {value || '平台未配置'}
         </code>
         {value ? (
@@ -461,7 +461,7 @@ function CopyRow({
       <span className="truncate text-xs text-neutral-500">{label}</span>
       <code
         data-testid={testId}
-        className="min-w-0 break-all rounded-md bg-neutral-100 px-2 py-1 font-mono text-[11px] leading-relaxed text-neutral-700"
+        className="min-w-0 break-all rounded-md bg-neutral-100 px-2 py-1 font-mono text-xs leading-relaxed text-neutral-700"
       >
         {value || '平台未配置'}
       </code>
