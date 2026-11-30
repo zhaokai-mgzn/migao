@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
 /**
@@ -112,9 +113,19 @@ public class KfChannelAdminService {
             boolean matched = StreamSupport.stream(accounts.path("account_list").spliterator(), false)
                     .anyMatch(a -> channel.getOpenKfid().equals(a.path("open_kfid").asText()));
             if (!matched) {
+                // 2026-11-30 用户实测：商户分不清「客服链接里的 kfid」与 API 的 `open_kfid`
+                // （kfc58342d11c668c74f 是前者）⇒ 报「不在列表里」等于让人干瞪眼。
+                // 把**真实列表**（名称 + open_kfid）原样打出来，商户复制即用，零猜谜。
+                String available = StreamSupport.stream(accounts.path("account_list").spliterator(), false)
+                        .map(a -> a.path("name").asText("(未命名)") + " = " + a.path("open_kfid").asText())
+                        .collect(Collectors.joining("；"));
                 throw new BusinessException("VALIDATION_ERROR",
-                        "自检失败：这个 open_kfid 不在该企业微信的客服账号列表里", 422,
-                        "确认 corp_id / open_kfid 属于同一个企业微信；并确认应用已获「微信客服」API 权限");
+                        "自检失败：这个 open_kfid 不在该企业微信的客服账号列表里。"
+                                + (available.isEmpty()
+                                    ? "该企业微信下没有任何客服账号 —— 请先在「微信客服 → 客服账号」里添加。"
+                                    : "可用的客服账号（复制等号后面的值填进来）：" + available),
+                        422,
+                        "客服链接里的 kfid 与 API 的 open_kfid 不是同一个值；请用上面列表里的 open_kfid");
             }
             channel.setStatus(KfChannel.STATUS_ACTIVE);
             channelMapper.updateById(channel);
