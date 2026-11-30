@@ -13,6 +13,7 @@ import com.migao.admin.mapper.TenantAiConfigMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 import java.util.List;
 
@@ -23,6 +24,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -56,6 +58,29 @@ class KfSyncWorkerTest {
         tenantAiConfigMapper = mock(TenantAiConfigMapper.class);
         worker = new KfSyncWorker(cursorMapper, channelMapper, tokenService, client, ingestService,
                 outboxMapper, mediaService, replyLoop, tenantAiConfigMapper, 300);
+    }
+
+    @Test
+    @DisplayName("poll() 先给所有 active 渠道置脏再领 —— 没有回调也能拉到消息（issue #9409）")
+    void pollMarksActiveDirtyBeforeClaiming() {
+        when(cursorMapper.claimDue(any(), anyInt(), anyString())).thenReturn(List.of());
+
+        worker.poll();
+
+        InOrder inOrder = inOrder(cursorMapper);
+        inOrder.verify(cursorMapper).markAllActiveDirty();
+        inOrder.verify(cursorMapper).claimDue(any(), anyInt(), anyString());
+    }
+
+    @Test
+    @DisplayName("心跳置脏失败不打死本轮同步：claimDue 仍然被调（issue #9409）")
+    void pollSurvivesSweepFailure() {
+        when(cursorMapper.markAllActiveDirty()).thenThrow(new IllegalStateException("boom"));
+        when(cursorMapper.claimDue(any(), anyInt(), anyString())).thenReturn(List.of());
+
+        worker.poll();
+
+        verify(cursorMapper).claimDue(any(), anyInt(), anyString());
     }
 
     @Test

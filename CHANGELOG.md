@@ -6,6 +6,14 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 微信客服不配回调也能收到顾客消息（轮询兜底补上「心跳置脏」）（2026-11-30，issue #9409）
+
+- **病**：`KfSyncWorker` 只拉 `dirty_at IS NOT NULL` 的游标，而 `dirty_at` **全仓只有企微回调会写** ⇒ 回调未配置 / 回调失败时，顾客消息**一条都进不来**（线上实测：顾客发「在吗」后 `kf_session_remote` 0 行、`/api/admin/kf/stats` 会话数 0），而接入页明写「不配『API 接收事件』也能用，延迟 ≤30 秒」——承诺与实现不一致，且没有任何告警。
+- **改法**：`poll()` 每轮**先** `markAllActiveDirty()`（把所有 `status='active'` 渠道 upsert 成 `dirty_at = NOW()`），再走既有 `claimDue`；置脏放**独立 try**，失败只退化为「只拉回调置脏的渠道」，不打死整轮同步。回调加速链路（`KfCallbackService.markDirty`）一字未改。
+- **用户可见变化**：没配回调的商户，顾客消息现在也能在 ~30 秒内进系统并被智能客服接待。
+- **判据**：`KfSyncWorkerTest` 新增 `pollMarksActiveDirtyBeforeClaiming`（置脏先于领取）与 `pollSurvivesSweepFailure`（置脏抛异常仍领取）；红证 = 删掉置脏调用 ⇒ 前者具名失败。
+- **未固化（照实）**：`markAllActiveDirty` 的 SQL 没有单独的真库判据（由 CI 的 admin-api 腿 + 上线后 `/api/admin/kf/stats` 的 `sessions` 读数复探）。
+
 ### 存量商户的欢迎语与 AI 客服名称统一到「智能客服」（2026-11-30，issue #9400 / #9406）
 
 - **形态**（C 端对客称谓已裁定统一为「智能客服」，不称米宝 / 词元 / AI 客服助手 —— 见 #9301 / #9308 / #9328）：#9374 让欢迎语**真的发出去**之后，两条**存量漏网**同时有了用户可见后果 —— ① **C 端欢迎语**：`tenant_ai_configs.greeting_template` 的**列默认值**与「用旧默认值建过的行值」都还是「您好，我是 AI 客服助手，有什么可以帮您？」，而取值是**租户配置优先**（PR #9396 只改了代码兜底 `KfSyncWorker.DEFAULT_GREETING`，压不过行里的值）⇒ 顾客进会话被旧文案问候；② **商家端名称**：`tenant_ai_configs.bot_name = '词元'` 是早期种子 / 人工设置留下的**退役品牌名**（V219 只回填了逐字 `'米宝'`、V220 只改了列默认值 ⇒ 都没覆盖它）⇒ 商家端「AI 客服名称」仍显示「词元」。
