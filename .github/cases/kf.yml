@@ -826,3 +826,27 @@ cases:
         - "frontend/admin-web/tests/unit/pages/human-sessions-kf.test.tsx"
       ci: [pr-check.yml]
       verifies: []
+
+  - id: KF-037
+    legacy_id: ""
+    title: "KfCallbackService — 置 dirty 后异步触发一次即时同步（合流 / 不丢请求 / 失败不冒泡）"
+    domains: [kf]
+    tier: normal
+    tags: [kf, callback, sync, welcome-code]
+    truths_ref: [kf.callback-sync-trigger]
+    user_inputs:
+      - "构造合法回调（含在飞期间到达的回调、加速器抛异常两种输入）"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "合法回调 ⇒ markDirty 一次 + 提交一轮后台同步；回调线程内 syncOnce 零次（不阻塞 1s 响应）"
+      - "first 未完成前连续三条回调 ⇒ 只提交一轮（合流）"
+      - "在飞期间到达的回调不被丢弃 ⇒ 同一后台任务补一轮（syncOnce 两次、提交仍一次）"
+      - "加速器抛异常 ⇒ handle 仍返回 true（不冒泡）且合流标志释放（下一条回调照常触发）"
+    skip_reason: "[backend-contract] 纯单元测试，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-11-30 新增（关联 #9398）：欢迎语 welcome_code 只有 20s 而轮询 30s ⇒ 回调即刻推一轮同步；本条锁「异步 / 合流 / 不丢 / 不冒泡」四条判据；原拟号 KF-036 已被 #9397（48h 窗口）占用 ⇒ 让号到 KF-037，判据面 = backend/admin-api/src/test/java/com/migao/admin/service/kf/KfCallbackServiceTest.java"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfCallbackServiceTest.java"
+      ci: [pr-check.yml]
+      verifies: []
