@@ -6,6 +6,13 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 转人工后顾客发的消息现在能看到（坐席不再面对空白会话）（2026-11-30，issue #9424）
+
+- **病**：转人工后顾客继续说话，**工作台看不到**。根因：工作台详情读 `agent_messages`，而顾客消息只写 `session_messages`（`KfSessionIngestService`），两条链路互不相通（2026-11-30 真机：顾客发了「我选择1」，坐席屏上一直停在转人工那一句）。
+- **改法**：入库时若该 AI 会话存在 `waiting` / `active` 的人工会话，把顾客这条消息**镜像**进 `agent_messages`（`senderType=customer`）。没有人工会话时不写（副本没人读，还会让 `messageCount` 虚高）；镜像失败只记日志（消息本体已落库，不打断同步轮）。
+- **判据**：`KfSessionIngestServiceTest#mirrorsCustomerMessageIntoHumanSession`（有会话 ⇒ 写入 `as-1`、`senderType=customer`、正文一致）+ `#doesNotMirrorWithoutHumanSession`（无会话 ⇒ 不写）；**红证**：删掉镜像调用 ⇒ 前者具名失败。
+- **边界**：只镜像**入库时**已有的人工会话；转人工之前的历史仍走 AI 上下文快照（另一条腿）。
+
 ### 转人工时给顾客发一句提示（不再「静默转人工」）（2026-11-30，issue #9420）
 
 - **病**：AI 回复被判不可投递（生成失败 / 空文本 / 中间过程 / 无权承诺 / 无工具支撑的数值）时，系统会 **fail-closed 转人工** —— 但 `KfAiReplyLoop.escalate()` 只建人工会话、**不给顾客发任何一句话** ⇒ 顾客侧是**纯沉默**（2026-11-30 真机：顾客问「我要买卧室的，尺寸是3.2*4.2」后一直没收到回复，实际是 20:36:15 已转人工排队）。这比回错更糟：顾客不知道在等谁、商家以为 AI 还在接待。
