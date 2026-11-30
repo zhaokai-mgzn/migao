@@ -1,5 +1,6 @@
 package com.migao.admin.service.kf;
 
+import com.migao.admin.dto.AgentSessionDetailResponse;
 import com.migao.admin.dto.AgentSessionListResponse;
 import com.migao.admin.entity.KfSessionRemote;
 import com.migao.admin.mapper.KfOutboxMapper;
@@ -11,16 +12,18 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.time.OffsetDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * 工作台人工会话列表的微信客服状态装饰（issue #9198 / 母单 #9194 子项 2）。
+ * 工作台人工会话的微信客服状态装饰（issue #9198 / 母单 #9194 子项 2；详情面 #9375）。
  *
- * <p>补三项坐席可观察的状态：渠道标识（{@code wechat_kf}）、最新一条发送状态
- * （{@code kf_outbox.status}：pending/sending/accepted/failed/unknown）、48h/5 条预算余量。</p>
+ * <p>补四项坐席可观察的状态：渠道标识（{@code wechat_kf}）、最新一条发送状态
+ * （{@code kf_outbox.status}：pending/sending/accepted/failed/unknown）、48h/5 条预算余量、
+ * 以及 48h 窗口截止时间（{@code window_start + 48h}）—— 坐席不必等到发送失败才知道额度/窗口没了。</p>
  *
  * <p><b>只装饰真有 {@code kf_session_remote} 镜像行的会话</b> —— 给普通人工会话伪造渠道标识
  * 比缺失更糟：坐席会以为客户在微信里，于是绕过站内消息直接等回复。</p>
@@ -35,6 +38,8 @@ public class KfSessionStatusProvider {
     public static final String CHANNEL = "wechat_kf";
     /** 微信客服发送预算：48h 内最多 5 条（与 kf_send_budget 的 CHECK 约束同源）。 */
     public static final int BUDGET_LIMIT = 5;
+    /** 预算窗口长度（与 kf_send_budget 的 SQL 同源：`INTERVAL '48 hours'`）。 */
+    public static final int WINDOW_HOURS = 48;
     /** 无 outbox 记录（AI 尚未发过）时的保守状态。 */
     public static final String STATUS_UNKNOWN = "unknown";
 
@@ -70,12 +75,56 @@ public class KfSessionStatusProvider {
             if (aiSessionId == null || !kfSessionIds.contains(aiSessionId)) {
                 continue;
             }
+            KfReading reading = read(aiSessionId);
             row.setChannel(CHANNEL);
-            String status = outboxMapper.selectLatestStatus(aiSessionId);
-            row.setSendStatus(StringUtils.hasText(status) ? status : STATUS_UNKNOWN);
-            Integer used = budgetMapper.selectUsedInWindow(aiSessionId);
-            row.setBudgetUsed(used == null ? 0 : used);
+            row.setSendStatus(reading.sendStatus());
+            row.setBudgetUsed(reading.usedInWindow());
             row.setBudgetLimit(BUDGET_LIMIT);
+            row.setBudgetWindowExpiresAt(reading.windowExpiresAt());
         }
+    }
+
+    /**
+     * 就地补给**详情**响应（issue #9375）：与 {@link #decorate(List)} 同一套口径 ——
+     * 只有真有 {@code kf_session_remote} 镜像行的会话才补，普通人工会话字段保持 null。
+     *
+     * <p>窗口截止 = {@code window_start + 48h}；无预算行 ⇒ null（**不编造**默认时间：
+     * 编一个未来时间会让坐席以为还能发）。</p>
+     */
+    public void decorateDetail(AgentSessionDetailResponse detail) {
+        if (detail == null || !StringUtils.hasText(detail.getAiSessionId())) {
+            return;
+        }
+        String aiSessionId = detail.getAiSessionId();
+        List<KfSessionRemote> remotes = remoteMapper.selectBySessionIds(List.of(aiSessionId));
+        if (remotes == null || remotes.isEmpty()) {
+            return;
+        }
+        boolean mirrored = remotes.stream()
+                .anyMatch(remote -> remote != null && aiSessionId.equals(remote.getSessionId()));
+        if (!mirrored) {
+            return;
+        }
+        KfReading reading = read(aiSessionId);
+        detail.setChannel(CHANNEL);
+        detail.setSendStatus(reading.sendStatus());
+        detail.setBudgetUsed(reading.usedInWindow());
+        detail.setBudgetLimit(BUDGET_LIMIT);
+        detail.setBudgetWindowExpiresAt(reading.windowExpiresAt());
+    }
+
+    /** 一次读全坐席可观察的读数（**只在已确认是 KF 会话之后**调用，避免白查别人的会话）。 */
+    private KfReading read(String aiSessionId) {
+        String status = outboxMapper.selectLatestStatus(aiSessionId);
+        Integer used = budgetMapper.selectUsedInWindow(aiSessionId);
+        OffsetDateTime windowStart = budgetMapper.selectWindowStart(aiSessionId);
+        return new KfReading(
+                StringUtils.hasText(status) ? status : STATUS_UNKNOWN,
+                used == null ? 0 : used,
+                windowStart == null ? null : windowStart.plusHours(WINDOW_HOURS));
+    }
+
+    /** 会话级读数（{@code windowExpiresAt} 为 null = 没有预算行，不是「已过期」）。 */
+    private record KfReading(String sendStatus, int usedInWindow, OffsetDateTime windowExpiresAt) {
     }
 }

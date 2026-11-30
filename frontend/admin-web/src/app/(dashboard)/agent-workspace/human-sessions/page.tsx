@@ -32,7 +32,9 @@ import {
   KF_CHANNEL,
   isKfBudgetExhausted,
   kfBudgetLabel,
+  kfBudgetRemaining,
   kfSendStatusLabel,
+  kfWindowCountdown,
 } from '@/lib/kf-session-status'
 
 const STATUS_LABEL: Record<string, string> = {
@@ -59,6 +61,10 @@ export default function HumanAgentSessionsPage() {
   const [detailError, setDetailError] = useState(false)
   /** 发送失败的那条内容（null = 无失败）；可见 + 输入不丢 + 可重试（第 1 条） */
   const [failedContent, setFailedContent] = useState<string | null>(null)
+  // 渲染期不许调 `Date.now()`（react-hooks/purity，CI 的 eslint 会红）：窗口倒计时取**挂载时**的
+  // 一次性读数。工作台通常在同一屏只看几分钟，且切换会话会重新渲染 —— 不接受为此引入定时器
+  // （定时器会让单测需要 act 包裹、并制造不必要的重渲染）。
+  const [nowMs] = useState(() => Date.now())
   const scrollRef = useRef<HTMLDivElement>(null)
 
   /** 加载会话列表 */
@@ -289,6 +295,20 @@ export default function HumanAgentSessionsPage() {
                 <div className="text-xs text-neutral-400">{statusLabel(detail.status)}</div>
               </div>
 
+              {/* 微信客服 48h 窗口（issue #9375）：坐席要**现在**看到还剩几条、窗口何时关，
+                  而不是写完一大段才发现发不出去。倒计时用一次性 `Date.now()`（不挂定时器，
+                  免得页面快照随秒抖动；5s 轮询本身会带来新的读数）。
+                  普通人工会话没有 48h 窗口 ⇒ 这一行整个不画。 */}
+              {detail.channel === KF_CHANNEL && (
+                <div
+                  data-testid="kf-detail-budget"
+                  className="flex-shrink-0 px-5 py-1.5 text-[11px] text-neutral-500 bg-neutral-50 border-b border-neutral-200/60"
+                >
+                  本会话剩余可发 {kfBudgetRemaining(detail)} 条 ·{' '}
+                  {kfWindowCountdown(detail.budgetWindowExpiresAt, nowMs)}
+                </div>
+              )}
+
               {/* 消息区 */}
               <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-4 space-y-3 bg-neutral-50/50">
                 {/* GB-01（GB/T 47746-2026）：转人工前 AI 对话上下文——人工客服无需顾客重复复述 */}
@@ -396,7 +416,7 @@ export default function HumanAgentSessionsPage() {
                     className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700"
                   >
                     微信客服 48 小时额度已用完（{kfBudgetLabel(selectedSession)}），
-                    客户下条消息后可重新计算；如需现在回复，请改用其他方式联系客户。
+                    让顾客先发一条消息即可重新计算额度；如需马上回复，请改用其他方式联系客户。
                   </div>
                 )}
                 <div className="flex items-center gap-2">

@@ -57,4 +57,22 @@ public class AgentSessionDetailResponse {
     private String customerPhone;
 
     private String customerAvatarUrl;
+
+    // ── 微信客服 48h 窗口（issue #9375）─────────────────────────────────────────
+    // 非微信客服会话这几个字段恒为 null（**不得**给普通人工会话伪造渠道或窗口）。
+
+    /** 渠道标识：微信客服来源时为 {@code wechat_kf}，否则 null。 */
+    private String channel;
+
+    /** 该会话最新一条微信客服发送状态：pending / sending / accepted / failed / unknown。 */
+    private String sendStatus;
+
+    /** 48h 窗口内已用条数（窗口过期或无记录 ⇒ 0）。 */
+    private Integer budgetUsed;
+
+    /** 48h 窗口上限（恒 5，与 kf_send_budget 的 CHECK 同源）。 */
+    private Integer budgetLimit;
+
+    /** 48h 窗口截止时间（= window_start + 48h）；无预算行 ⇒ null。 */
+    private OffsetDateTime budgetWindowExpiresAt;
 }

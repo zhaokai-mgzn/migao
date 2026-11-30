@@ -1,6 +1,7 @@
-// case_ids: KF-026
+// case_ids: KF-026, KF-036
 package com.migao.admin.service.kf;
 
+import com.migao.admin.dto.AgentSessionDetailResponse;
 import com.migao.admin.dto.AgentSessionListResponse;
 import com.migao.admin.entity.KfSessionRemote;
 import com.migao.admin.mapper.KfOutboxMapper;
@@ -9,6 +10,7 @@ import com.migao.admin.mapper.KfSessionRemoteMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -90,6 +92,78 @@ class KfSessionStatusProviderTest {
     void emptyInputsAreNoOps() {
         provider.decorate(List.of());
         provider.decorate(List.of(row("as-3", null)));
+        verify(remoteMapper, never()).selectBySessionIds(anyList());
+    }
+
+    // ── issue #9375：详情响应补 48h 窗口截止时间（KF-036）──────────────────────────
+
+    /** 固定窗口起点（跨时区解析也要保持 +08 偏移，故用带偏移的字面量而不是 LocalDateTime）。 */
+    private static final OffsetDateTime WINDOW_START = OffsetDateTime.parse("2026-11-30T08:00:00+08:00");
+
+    private static AgentSessionDetailResponse detail(String id, String aiSessionId) {
+        return AgentSessionDetailResponse.builder().id(id).aiSessionId(aiSessionId).build();
+    }
+
+    @Test
+    @DisplayName("详情：微信客服会话 ⇒ 补渠道/发送状态/预算 + 窗口截止 = window_start + 48h")
+    void decoratesDetailForKfSession() {
+        AgentSessionDetailResponse kf = detail("as-1", "s-1");
+        when(remoteMapper.selectBySessionIds(anyList())).thenReturn(List.of(remote("s-1", 2)));
+        when(outboxMapper.selectLatestStatus("s-1")).thenReturn("failed");
+        when(budgetMapper.selectUsedInWindow("s-1")).thenReturn(4);
+        when(budgetMapper.selectWindowStart("s-1")).thenReturn(WINDOW_START);
+
+        provider.decorateDetail(kf);
+
+        assertThat(kf.getChannel()).isEqualTo("wechat_kf");
+        assertThat(kf.getSendStatus()).isEqualTo("failed");
+        assertThat(kf.getBudgetUsed()).isEqualTo(4);
+        assertThat(kf.getBudgetLimit()).isEqualTo(5);
+        assertThat(kf.getBudgetWindowExpiresAt())
+                .isEqualTo(OffsetDateTime.parse("2026-12-02T08:00:00+08:00"));
+    }
+
+    @Test
+    @DisplayName("详情：非微信客服会话 ⇒ 五个字段逐字不动，且不查它的发送状态/预算")
+    void detailOfPlainSessionIsUntouched() {
+        AgentSessionDetailResponse plain = detail("as-2", "s-2");
+        when(remoteMapper.selectBySessionIds(anyList())).thenReturn(List.of(remote("s-1", 2)));
+
+        provider.decorateDetail(plain);
+
+        assertThat(plain.getChannel()).isNull();
+        assertThat(plain.getSendStatus()).isNull();
+        assertThat(plain.getBudgetUsed()).isNull();
+        assertThat(plain.getBudgetLimit()).isNull();
+        assertThat(plain.getBudgetWindowExpiresAt()).isNull();
+        verify(outboxMapper, never()).selectLatestStatus("s-2");
+        verify(budgetMapper, never()).selectUsedInWindow("s-2");
+        verify(budgetMapper, never()).selectWindowStart("s-2");
+    }
+
+    @Test
+    @DisplayName("详情：无预算行 ⇒ 已用 0、窗口截止 null（不编造默认时间）")
+    void detailWithoutBudgetRowHasNoExpiry() {
+        AgentSessionDetailResponse kf = detail("as-1", "s-1");
+        when(remoteMapper.selectBySessionIds(anyList())).thenReturn(List.of(remote("s-1", 0)));
+        when(outboxMapper.selectLatestStatus("s-1")).thenReturn(null);
+        when(budgetMapper.selectUsedInWindow("s-1")).thenReturn(null);
+        when(budgetMapper.selectWindowStart("s-1")).thenReturn(null);
+
+        provider.decorateDetail(kf);
+
+        assertThat(kf.getChannel()).isEqualTo("wechat_kf");
+        assertThat(kf.getSendStatus()).isEqualTo("unknown");
+        assertThat(kf.getBudgetUsed()).isZero();
+        assertThat(kf.getBudgetLimit()).isEqualTo(5);
+        assertThat(kf.getBudgetWindowExpiresAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("详情：null / 无 aiSessionId ⇒ 零查询、不抛错")
+    void detailEmptyInputsAreNoOps() {
+        provider.decorateDetail(null);
+        provider.decorateDetail(detail("as-3", null));
         verify(remoteMapper, never()).selectBySessionIds(anyList());
     }
 }

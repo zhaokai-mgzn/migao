@@ -800,3 +800,29 @@ cases:
         - "tests/unit_ci_workflows/test_kf_judge_face.py"
       ci: [pr-check.yml]
       verifies: []
+
+  - id: KF-036
+    legacy_id: ""
+    title: "会话详情 — 剩余可发条数 + 48h 窗口倒计时（issue #9375）"
+    domains: [kf]
+    tier: normal
+    tags: [kf, workspace, ui, budget]
+    truths_ref: [kf.decision]
+    user_inputs:
+      - "构造微信客服会话（预算 2/5、窗口 3 小时后关闭）与普通人工会话，逐个选中看详情区与输入区"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "详情区一行「本会话剩余可发 N 条 · 窗口还剩 X 小时 Y 分」：2/5 ⇒ 剩余 3 条；倒计时无数据 ⇒「窗口未知」、已过期 ⇒「窗口已过期」（绝不返回空字符串，空白会被读成「窗口没问题」）"
+      - "剩余 0 条 ⇒ 输入框禁用 + 输入区文案含「让顾客先发一条消息」（额度只在顾客来消息时重置）"
+      - "服务端详情响应补 channel/sendStatus/budgetUsed/budgetLimit/budgetWindowExpiresAt：窗口截止 = window_start + 48h（固定 window_start 断言）；无预算行 ⇒ 截止时间 null（**不编造**默认时间）；非微信客服会话这些字段逐字不动、且不查它的发送状态/预算"
+      - "窗口起点走 selectWindowStart 的按-key 查询路径（session_id 已由详情入口按租户校验），不新增不带会话条件的全表查询"
+    skip_reason: "[frontend-contract] jsdom 渲染 + Mockito 单元判据（确定性契约），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-11-30 新增（issue #9375）：会话详情补「剩余可发条数 + 48h 窗口倒计时」——此前两条硬限制只写在接入页小字里、发送失败才知道；判据 = KfSessionStatusProviderTest / kf-session-status.test.ts / human-sessions-kf.test.tsx"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfSessionStatusProviderTest.java"
+        - "frontend/admin-web/tests/unit/lib/kf-session-status.test.ts"
+        - "frontend/admin-web/tests/unit/pages/human-sessions-kf.test.tsx"
+      ci: [pr-check.yml]
+      verifies: []
