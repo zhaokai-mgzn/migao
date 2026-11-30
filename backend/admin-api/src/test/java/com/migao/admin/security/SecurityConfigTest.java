@@ -526,6 +526,11 @@ class SecurityConfigTest {
     private com.migao.admin.mapper.KfOutboxMapper kfOutboxMapper;
     @MockBean
     private com.migao.admin.mapper.KfSendBudgetMapper kfSendBudgetMapper;
+    // 微信客服指标聚合（issue #9376）：同上一族的理由 —— @MapperScan 不看 @ConditionalOnProperty，
+    // 本上下文没有 SqlSessionFactory ⇒ 不 mock 的话 kfStatsMapper 建不起来，整棵上下文起不来
+    // （实测：本类 59 条全部 ERROR，根因 = `Property 'sqlSessionFactory' or 'sqlSessionTemplate' are required`）。
+    @MockBean
+    private com.migao.admin.mapper.KfStatsMapper kfStatsMapper;
 
     // 生产报工（issue #3995，V49）：新增的 Mapper / Service 同样没有 sqlSessionFactory，
     // 必须在此 mock，否则整个上下文起不来（安全用例连坐失败）。

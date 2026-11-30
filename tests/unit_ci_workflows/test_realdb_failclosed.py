@@ -102,6 +102,10 @@ REALDB_FILES: dict[str, str] = {
     _SVC + "CustomerPhoneUpdateRealDbTest.java": "direct",
     _SVC + "ScheduledTaskMultiInstanceClaimRealDbTest.java": "direct",
     _SVC + "ProductDoorWidthsRoundTripRealDbTest.java": "direct",
+    # issue #9376：**微信客服指标的聚合 SQL** 的真库判据 —— 租户谓词、`EXTRACT(EPOCH …)`、
+    # `GROUP BY` + 外层 `first_response_seconds >= 0` 过滤这三件事只有真 PG 能验：mapper 全 mock 时
+    # 「漏写 tenant_id」恒绿（读数只是比值，不会 404、不会报错），负样本剔除更是纯 SQL 语义。
+    _SVC + "KfStatsAggregationRealDbTest.java": "direct",
     _SVC + "ProcessingOrderNoConflictRealDbTest.java": "direct",
     # issue #5939：发货单**列表**读面（GET /api/admin/shipments）的真库判据 —— 只真 PG 能证的四条：
     # 跨租户不可见（+ 反向自证对方租户自己读得到）/ 软删明细不计进 itemCount / 客户名取自 orders 连接 /

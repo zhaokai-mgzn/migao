@@ -850,3 +850,55 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfCallbackServiceTest.java"
       ci: [pr-check.yml]
       verifies: []
+
+  - id: KF-038
+    legacy_id: ""
+    title: "微信客服指标 — 会话数 / AI 解决率 / 平均首响 / 平均轮次 / 发送失败 / 转人工原因（租户 + 时间窗）"
+    domains: [kf]
+    tier: normal
+    tags: [kf, stats, metrics, tenant-isolation]
+    truths_ref: [kf.stats]
+    user_inputs:
+      - "以租户 T 拉取近 7 天微信客服指标；库里另插了租户 U 的会话 / 人工会话 / 失败行作为干扰"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "口径唯一真值 = `docs/design/wechat-kf-ai-customer-service.md` 的「指标口径与分母」：会话数 = `kf_session_remote` 窗口内行数；人工介入数 = 上述会话中存在 `agent_sessions` 行（同租户、未软删）的去重会话数；AI 解决率 = 1 - 人工介入数/会话数；平均首响 = 每会话首条 accepted outbox - 会话创建（只取 ≥0 的样本）；平均轮次 = 窗口内 outbox 行数/会话数；发送失败 = 窗口内 failed 行数；原因分布 = 人工会话行按 reason 计数 Top5"
+      - "分母为 0 / 无样本 ⇒ 字段是 **null**（不是 0）：AI 解决率、平均轮次、平均首响三处。0 是「AI 一条都没解决」这种经营结论，`—` 才是「没有数据」；真库判据同时证明「真 0」（2 段会话 2 段进人工 ⇒ 0.0）与「无数据」（null）可区分"
+      - "「无人工介入」= 该会话没有对应的人工会话行（不是「AI 回了就算解决」——那个口径无法复算）"
+      - "租户隔离：每条聚合 SQL 都带 tenant_id（`backend/admin-api/src/main/java/com/migao/admin/mapper/KfStatsMapper.java`），B 租户的会话/失败/原因一条都不出现在 A 的读数里（真 PG 判据 `KfStatsAggregationRealDbTest::everyQueryIsTenantIsolated`）"
+      - "端点 `GET /api/admin/kf/stats?days=1|7|30`：租户只来自登录上下文（`?tenantId=999` 被忽略），其它 days 归一为 7（不 400）"
+    skip_reason: "[backend-contract] 确定性聚合/契约判据（Mockito + MockMvc + 真 PG），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-11-30 新增（关联 #9376 第 2 部分）：KF 侧首个可证明闭环的指标面 —— AI 解决率/首响/轮次/发送失败/转人工原因；口径写进设计文档第 21 节，数据面用一次性真 PG 集群判租户隔离、负样本剔除与 null 语义"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/mapper/KfStatsMapperTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfStatsServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/KfStatsControllerTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/KfStatsAggregationRealDbTest.java"
+      ci: [pr-check.yml]
+      verifies: []
+
+  - id: KF-039
+    legacy_id: ""
+    title: "工作台顶部 — 微信客服 4 个指标数字（比率/分秒格式化；加载中/失败/无会话一律「—」）"
+    domains: [kf]
+    tier: normal
+    tags: [kf, stats, workspace, ui]
+    truths_ref: [kf.stats]
+    user_inputs:
+      - "工作台顶部读取 /api/admin/kf/stats：① 有数据 ② 读失败 ③ 窗口内 0 会话"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "有数据 ⇒ 会话数 / AI 解决率 / 平均首响 / 转人工率 四个数字：比率保留 1 位小数（0.7 ⇒ 70.0%），秒数换成分秒（95 ⇒ 1 分 35 秒），转人工率 = 人工介入数/会话数（前端用同两个字段复算，不新增派生字段）"
+      - "读失败 / 加载中 / 服务端未启用 KF ⇒ 四个位置全部「—」，**不得**显示 0（0 会被当成经营事实）；空值出口只有 `—` 一个（`frontend/admin-web/src/lib/kf-stats.ts`）"
+      - "服务端说 0 会话 ⇒ 会话数是真「0」，比率与首响是「—」（分母为 0 时服务端下发 null）"
+    skip_reason: "[frontend-contract] jsdom 渲染判据，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-11-30 新增（关联 #9376 第 2 部分）：工作台顶部 4 个数字的渲染判据 —— 空值统一画 —；请求函数放新文件 `frontend/admin-web/src/lib/kf-stats.ts`（`lib/api.ts` 是 LOC 棘轮冻结文件），不新增页面"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/lib/kf-stats.test.ts"
+        - "frontend/admin-web/tests/unit/pages/human-sessions-kf-stats.test.tsx"
+      ci: [pr-check.yml]
+      verifies: []

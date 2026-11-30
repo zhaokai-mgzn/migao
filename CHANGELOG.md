@@ -15,6 +15,13 @@
 - **判据**：`tests/unit_ci_workflows/test_v221_greeting_template_default.py`（真库四行夹具 = 旧文案 / 含旧文案的自定义串 / 另一条自定义欢迎语 / NULL ⇒ 只有第一行变；迁移**前**新插入一行落旧文案、迁移**后**落新文案；两遍幂等 `UPDATE 1` → `UPDATE 0`；链尾守卫 = 迁移链里**最后**一条设置该列默认值的迁移必须是新文案；静态 = `WHERE` 逐字相等 + 恰好一条 `ALTER … SET DEFAULT` + 只写 `greeting_template`/`updated_at` + 显式事务）+ `tests/unit_ci_workflows/test_v222_bot_name_cyyuan_backfill.py`（真库四行夹具 = `'词元'` / `'词元小助手'` / `'小美'` / NULL ⇒ 只有第一行变；两遍幂等 `UPDATE 1` → `UPDATE 0`；**零 `ALTER`**；静态 = `WHERE` 逐字相等 + 只写 `bot_name`/`updated_at`）。红证：把 `WHERE` 物理改成 `LIKE '%AI 客服助手%'` / `LIKE '%词元%'` ⇒ 真库判据具名红（含旧值的**自定义行**被改）+ 静态判据同时具名红。
 - **未固化（照实登记）**：① 已被商户**自己改过**的欢迎语 / 名称不回填（本来就是商户数据，本单不做「猜哪些是系统值」）；② 回滚 SQL 只登记在迁移头注（本仓迁移无 down 机制），且回滚会覆盖「回填后又被商户改成同一句」的行；③ `channel_configs` 等 JSON 里商户自己写的「词元」不在本单射程。
 
+### 工作台顶部显示微信客服运营指标：会话数 / AI 解决率 / 平均首响 / 转人工率（2026-11-30，issue #9376）
+
+- **形态**：此前 KF 的运营读数只能翻会话列表逐条数；现在工作台人工会话页顶部直接出四个数（默认近 7 天，`days` 支持 1/7/30），数据面来自既有表（`kf_session_remote` / `agent_sessions` / `kf_outbox`），**无新表、无新迁移**。
+- **口径**（写在 `docs/design/wechat-kf-ai-customer-service.md` 的「指标口径与分母」节）：AI 解决率 = `1 - 有人工会话行的会话数 / 会话数`；平均首响 = 每个会话首条 `accepted` 出站消息时刻 − 会话建立时刻（负样本剔除）；转人工率 = 有人工会话行 / 会话数；**分母 0 一律 `null`、界面显示「—」，不伪造 0**。
+- **判据**：`KfStatsMapperTest` / `KfStatsServiceTest` / `KfStatsControllerTest` / `KfStatsAggregationRealDbTest`（真 PG：租户隔离 + 负样本剔除）/ `kf-stats.test.ts` / `human-sessions-kf-stats.test.tsx`；红证 = 删租户谓词 ⇒ 真库读数 `expected 1 but was 2`；删 `>= 0` ⇒ 首响断言 FAIL；`null→0.0` ⇒ `expected null but was 0.0`。
+- **未固化（照实）**：`(tenant_id, created_at)` 索引未加（本包不加迁移）；`days` 非白名单值归一为 7；真浏览器多模态验收未做。
+
 ### 顾客进微信客服会话时自动发送欢迎语；「AI 客服名称」改为只在商家端展示（2026-11-30，issue #9374）
 
 - **病**：`KfSyncWorker.handleEvent` 只认 `msg_send_fail`，`enter_session` 事件被 `continue` **静默丢弃** ⇒ 设置页配的欢迎语**从未发出**（不是延迟，是零调用）。

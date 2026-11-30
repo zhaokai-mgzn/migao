@@ -1203,3 +1203,65 @@ C 端内核的富交互卡片**不能原样渲染**，但不是「全废」—�
 1. **不让客户重复说**：转人工必须带上下文；转接必须带上下文；新会话不假装记得。
 2. **不浪费客户的 5 条**：能一条说完的绝不发两条；「收到」类 ack 只在必要时发。
 3. **不制造假象**：不假装人工、不承诺做不到的事、不显示假的「正在输入」。
+
+---
+
+## 21. 指标口径与分母（AI 解决率 / 首响 / 转人工率，issue #9376）
+
+> **本节是这些数字的唯一口径。** 代码只做四则运算（`backend/admin-api/src/main/java/com/migao/admin/service/kf/KfStatsService.java`），
+> 聚合在 `backend/admin-api/src/main/java/com/migao/admin/mapper/KfStatsMapper.java` 的注解 SQL 里。
+> 现实与本节不一致时：**以本节为准，同时改代码**（不要反过来改文档去迁就实现）。
+> 端点：`GET /api/admin/kf/stats?days=7`（权限 `agent:session`，与工作台同域）。
+
+### 21.1 时间窗与租户
+
+- **租户只来自登录上下文**（`TenantContext`），**没有** `tenantId` 查询参数。
+  理由：指标是聚合读数，越权读到的不是一条记录，而是整家商家的经营全景，而页面上**看不出任何异常**
+  （比值不会 404、不会报错）。
+- 时间窗 `?days=` 只接受 **1 / 7 / 30**（默认 7）。其它值（含空 / 0 / 5）**归一为 7**，不返回 400 ——
+  工作台是常驻面，URL 被手改一次不该让整块读数消失。
+- `since = now() - days 天`；下文「窗口内」一律指 `>= since`。
+
+### 21.2 指标表（分子 / 分母 / 空值语义）
+
+| # | 指标（响应字段） | 分子 | 分母 | 空值语义 |
+|---|---|---|---|---|
+| 1 | 会话数 `sessions` | `kf_session_remote` 中 `tenant_id = ? AND created_at >= since` 的行数 | — | 恒有值（无会话 ⇒ `0`） |
+| 2 | 人工介入数 `humanSessions` | 上述会话中，存在 `agent_sessions` 行（`ai_session_id = session_id`、同租户、未软删）的**去重**会话数 | — | 恒有值（`0` = 无人工介入） |
+| 3 | AI 解决率 `aiResolvedRate` | `1 - humanSessions / sessions` | 窗口内会话数 `sessions` | **`sessions = 0` ⇒ `null`**（前端画 `—`） |
+| 4 | 平均首响 `avgFirstResponseSeconds` | 每个会话 `min(kf_outbox.created_at) where status = 'accepted'` 减 `kf_session_remote.created_at`，**只取 ≥ 0 的样本**后取均值 | 有有效样本的会话数 | **无样本 ⇒ `null`** |
+| 5 | 平均轮次 `avgTurns` | 窗口内 `kf_outbox` 行数（含 `pending` / `failed` —— 口径是「尝试发出的条数」） | 窗口内会话数 `sessions` | **`sessions = 0` ⇒ `null`** |
+| 6 | 发送失败 `sendFailures` | 窗口内 `kf_outbox.status = 'failed'` 的行数 | — | 恒有值（`0`） |
+| 7 | 转人工原因 `handoffReasons` | 窗口内 KF 会话对应的 `agent_sessions` 行按 `reason` 分组计数；`NULL` / 空串归入「未记录」 | — | 恒有值（空数组） |
+
+**空值语义的统一规则：分母为 0 或没有样本 ⇒ `null`，不是 `0`。**
+`0%` 是一个**经营结论**（"AI 一条都没解决"），`—` 是"没有数据"；两者在商家眼里差别巨大，
+用 0 冒充会让人去改根本没坏的东西。前端三个格式化函数（比率 / 秒数 / 计数）都以 `null ⇒ —` 为唯一出口。
+
+### 21.3 「无人工介入」的定义（唯一）
+
+> **无人工介入 = 该会话没有对应的人工会话行**，即
+> `NOT EXISTS (SELECT 1 FROM agent_sessions WHERE ai_session_id = <session_id> AND tenant_id = ? AND deleted = 0)`。
+
+**不用**「AI 回过就算解决」这类口径 —— 它无法复算（谁来定义"回得算不算解决"？），
+也无法被商家独立验证。用「有没有人工会话行」判定的好处是：**双方看同一张表得出同一个数**。
+
+对应地：`AI 解决率 = 1 - 人工介入率`，`转人工率 = humanSessions / sessions`（前端用同两个字段复算，
+不额外下发派生字段 —— 多一个派生字段就多一处可能与分子分母不一致的"真值"）。
+
+### 21.4 已知近似与不覆盖（照实登记，不粉饰）
+
+1. **首响是「首次对外响应」，不是「纯 AI 首响」**：工作台坐席的回复也会经 `KfSendService` 入 `kf_outbox`
+   （issue #9187），且 AI 回复走同一张表 ⇒ 谁先发算谁。这是有意的：客户体感上是「多久有人/有东西回我」。
+   若要拆「AI 首响 / 坐席首响」，需要给 `kf_outbox` 加一列「发送者类型」——
+   本 PR **不加列、不加迁移**，缺口登记在此。
+2. **平均轮次的分子分母窗口不同源**：分子是「窗口内创建的 outbox 行」，分母是「窗口内创建的会话」。
+   跨窗会话（昨天建立、今天还在发消息）会让该比值偏高。作为趋势读数可接受；要精确需按会话建窗，成本不划算。
+3. **会话数按 epoch 分段**：同一客户 48h 后再来是新会话（`kf_session_remote` 一行），故"会话数"是**接待段数**，
+   不是"客户数"。
+4. **原因分布的计数单位是人工会话行**：同一 AI 会话二次转人工各计一次 ⇒ `sum(handoffReasons.count) ≥ humanSessions`。
+5. **无索引**：`kf_session_remote` 只有 `(tenant_id, open_kfid)` 索引，`(tenant_id, created_at)` 没有。
+   单租户会话量当前很小（聚合是索引外过滤），本 PR **不加迁移**；若某租户窗口聚合变慢，先按
+   `EXPLAIN ANALYZE` 定性再单独开单加索引。
+6. **不覆盖**：转人工等待时长、客户满意度、AI 回复采纳率、按渠道/坐席拆分 —— 现有表没有对应的
+   可靠时间点或字段；要做得先补数据面（单独开单），**不要**用近似口径硬凑。
