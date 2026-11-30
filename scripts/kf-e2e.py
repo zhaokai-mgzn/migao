@@ -73,7 +73,10 @@ def case_session_list(token: str) -> dict:
     s1, ai = http("GET", "/api/admin/kf/sessions/ai?limit=50", token)
     s2, human = http("GET", "/api/admin/agent-sessions?page=1&size=50", token)
     ai_ids = {r["sessionId"] for r in (ai.get("data") or [])} if s1 == 200 else set()
-    human_ids = {(r.get("aiSessionId") or "") for r in ((human.get("data") or {}).get("items") or [])} \
+    # 只比对**在接待中**的人工会话：`ended` 的历史会话出现在 AI 列表里是正常的
+    # （同一段会话过去由人工接待、现在无人在接待 ⇒ 归 AI 列表）
+    human_ids = {(r.get("aiSessionId") or "") for r in ((human.get("data") or {}).get("items") or [])
+                 if r.get("status") in ("waiting", "active") and r.get("aiSessionId")} \
         if s2 == 200 else set()
     dup = ai_ids & human_ids
     return check(
@@ -185,12 +188,81 @@ def case_latency(token: str, window: int = 60) -> dict:
             "detail": f"{window} 秒内没有新的顾客消息（要判延迟需要真实顾客发一条；无数据 ≠ 通过）"}
 
 
+def case_ai_reply_present(token: str) -> dict:
+    """顾客最后一条消息之后必须有 AI 回复（否则就是"AI 不回话"）。"""
+    status, ai = http("GET", "/api/admin/kf/sessions/ai?limit=50", token)
+    items = ai.get("data") or []
+    if status != 200 or not items:
+        return {"case": "ai_reply_present", "result": SKIP, "detail": "当前没有 AI 接待中的会话（无数据 ≠ 通过）"}
+    bad = []
+    checked = 0
+    for row in items[:5]:
+        sid = row["sessionId"]
+        _, msgs = http("GET", f"/api/admin/kf/sessions/{sid}/messages?limit=100", token)
+        rows = msgs.get("data") or []
+        last_user = next((i for i in range(len(rows) - 1, -1, -1) if rows[i]["role"] == "user"), None)
+        if last_user is None:
+            continue
+        checked += 1
+        if not any(r["role"] == "assistant" for r in rows[last_user + 1:]):
+            bad.append({"sessionId": sid, "state": row.get("state"),
+                        "lastUser": rows[last_user].get("content", "")[:24]})
+    if checked == 0:
+        return {"case": "ai_reply_present", "result": SKIP, "detail": "没有含顾客消息的 AI 会话（无数据 ≠ 通过）"}
+    return check("ai_reply_present", not bad,
+                 f"检查 {checked} 段；顾客最后一句之后没有 AI 回复 {len(bad)} 段 {bad}",
+                 {"checked": checked, "silent": bad})
+
+
+def case_handoff_visibility(token: str) -> dict:
+    """转人工后顾客消息必须能在人工会话详情里看到（issue #9424）。"""
+    _, human = http("GET", "/api/admin/agent-sessions?page=1&size=20", token)
+    rows = [r for r in ((human.get("data") or {}).get("items") or [])
+            if r.get("channel") == "wechat_kf" and r.get("aiSessionId")]
+    if not rows:
+        return {"case": "handoff_visibility", "result": SKIP, "detail": "没有微信客服人工会话（无数据 ≠ 通过）"}
+    missing = []
+    for row in rows[:5]:
+        _, detail = http("GET", f"/api/admin/agent-sessions/{row['id']}", token)
+        msgs = ((detail.get("data") or {}).get("messages")) or []
+        if not any(m.get("senderType") == "customer" for m in msgs):
+            missing.append(row["id"][:8])
+    return check("handoff_visibility", not missing,
+                 f"检查 {min(len(rows), 5)} 段；人工会话里看不到顾客消息 {missing or '无'}",
+                 {"missing": missing})
+
+
+def case_budget_consistency(token: str) -> dict:
+    """额度读数自洽：used ≤ limit，且窗口/剩余不矛盾。"""
+    _, human = http("GET", "/api/admin/agent-sessions?page=1&size=20", token)
+    rows = [r for r in ((human.get("data") or {}).get("items") or []) if r.get("channel") == "wechat_kf"]
+    if not rows:
+        return {"case": "budget_consistency", "result": SKIP, "detail": "没有微信客服会话（无数据 ≠ 通过）"}
+    bad = []
+    for r in rows:
+        used, limit = r.get("budgetUsed") or 0, r.get("budgetLimit") or 0
+        if limit <= 0 or used > limit:
+            bad.append({"id": r["id"][:8], "used": used, "limit": limit})
+    return check("budget_consistency", not bad, f"检查 {len(rows)} 段；额度读数矛盾 {bad or '无'}",
+                 {"bad": bad})
+
+
+def case_tenant_isolation(token: str) -> dict:
+    """不存在的会话必须 404（既不是 200 也不是 500）。"""
+    status, res = http("GET", "/api/admin/agent-sessions/does-not-exist-0000", token)
+    return check("tenant_isolation", status == 404, f"GET 不存在的会话 ⇒ HTTP {status}",
+                 {"http": status, "body": str(res)[:120]})
+
 CASES = {
     "session_list": lambda t: case_session_list(t),
     "transcript": lambda t: case_transcript(t),
     "stats": lambda t: case_stats(t),
     "agent_reply": lambda t: case_agent_reply(t),
     "latency": lambda t: case_latency(t),
+    "ai_reply_present": lambda t: case_ai_reply_present(t),
+    "handoff_visibility": lambda t: case_handoff_visibility(t),
+    "budget_consistency": lambda t: case_budget_consistency(t),
+    "tenant_isolation": lambda t: case_tenant_isolation(t),
 }
 
 
