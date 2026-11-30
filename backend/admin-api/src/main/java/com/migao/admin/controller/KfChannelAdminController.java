@@ -33,6 +33,20 @@ public class KfChannelAdminController {
         return ApiResponse.success(service.setupInfo());
     }
 
+    /** 用「企业ID + Secret」拉取该企业下的客服账号（让商户**勾选**，不再手填 open_kfid）。 */
+    @PostMapping("/discover")
+    public ApiResponse<List<KfChannelAdminService.AccountOption>> discover(@RequestBody DiscoverRequest request) {
+        return ApiResponse.success(service.discover(TenantContext.getTenantId(),
+                request.corpId(), request.secret()));
+    }
+
+    /** 勾选多个客服账号 ⇒ 一次建多条渠道（单条失败不整体回滚，失败原因逐条返回）。 */
+    @PostMapping("/batch")
+    public ApiResponse<KfChannelAdminService.ListResult> createMany(@RequestBody BatchRequest request) {
+        return ApiResponse.success(service.createMany(TenantContext.getTenantId(),
+                request.corpId(), request.secret(), request.openKfids()));
+    }
+
     @PostMapping
     public ApiResponse<KfChannelAdminService.CreateResult> create(@RequestBody CreateRequest request) {
         return ApiResponse.success(service.create(TenantContext.getTenantId(),
@@ -62,5 +76,12 @@ public class KfChannelAdminController {
     }
 
     public record LinkRequest(@JsonProperty("scene_param") String sceneParam) {
+    }
+
+    public record DiscoverRequest(@JsonProperty("corp_id") String corpId, String secret) {
+    }
+
+    public record BatchRequest(@JsonProperty("corp_id") String corpId, String secret,
+                               @JsonProperty("open_kfids") List<String> openKfids) {
     }
 }

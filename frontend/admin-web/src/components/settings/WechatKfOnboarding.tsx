@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { CheckCircle2, Copy, ExternalLink, MessageSquare } from 'lucide-react'
-import { kfApi, type KfChannelView, type KfSetupInfo } from '@/lib/kf-api'
+import { kfApi, type KfAccountOption, type KfChannelView, type KfSetupInfo } from '@/lib/kf-api'
 import { displayEnum } from '@/lib/enum-display'
 
 const STATUS_LABEL: Record<string, string | undefined> = {
@@ -38,6 +38,10 @@ export function WechatKfOnboarding() {
     trustedIps: [],
   })
   const [link, setLink] = useState<{ channelId: string; url: string } | null>(null)
+  // 2026-11-30：改为「拉列表 → 勾选」。open_kfid 在企微后台根本不显示，手填必然失败。
+  const [accounts, setAccounts] = useState<KfAccountOption[]>([])
+  const [picked, setPicked] = useState<string[]>([])
+  const [discovering, setDiscovering] = useState(false)
 
   useEffect(() => {
     // 回退值：老部署没有 setup-info 端点时，至少给出本页回调地址
@@ -69,7 +73,54 @@ export function WechatKfOnboarding() {
     void load()
   }, [load])
 
+  const discover = async () => {
+    if (!form.corpId.trim() || !form.secret.trim()) {
+      setNotice({ kind: 'warn', text: '先填企业 ID 和 Secret，才能拉取客服账号' })
+      return
+    }
+    setDiscovering(true)
+    setNotice(null)
+    try {
+      const res = await kfApi.discoverAccounts({ corpId: form.corpId.trim(), secret: form.secret.trim() })
+      const list: KfAccountOption[] = res.data.data || []
+      setAccounts(list)
+      setPicked(list.filter((a) => !a.alreadyBound).map((a) => a.openKfid))
+      setNotice({ kind: 'ok', text: `已获取 ${list.length} 个客服账号，勾选后保存` })
+    } catch (error) {
+      setNotice({ kind: 'error', text: errorMessage(error) })
+    } finally {
+      setDiscovering(false)
+    }
+  }
+
   const create = async () => {
+    // 已经拉到列表 ⇒ 走批量接入（勾了几个建几条）
+    if (accounts.length > 0) {
+      if (picked.length === 0) {
+        setNotice({ kind: 'warn', text: '至少勾选一个客服账号' })
+        return
+      }
+      setSaving(true)
+      setNotice(null)
+      try {
+        const res = await kfApi.createChannelsBatch({
+          corpId: form.corpId.trim(), secret: form.secret.trim(), openKfids: picked,
+        })
+        const failed = res.data.data?.failed || []
+        setForm({ corpId: '', openKfid: '', secret: '' })
+        setAccounts([])
+        setPicked([])
+        setNotice(failed.length
+          ? { kind: 'warn', text: `部分账号接入失败：${failed.join('；')}` }
+          : { kind: 'ok', text: '接入成功：客服账号已在线，可以生成客服链接了' })
+        await load()
+      } catch (error) {
+        setNotice({ kind: 'error', text: errorMessage(error) })
+      } finally {
+        setSaving(false)
+      }
+      return
+    }
     if (!form.corpId.trim() || !form.openKfid.trim() || !form.secret.trim()) {
       setNotice({ kind: 'warn', text: '企业 ID、客服账号 ID、Secret 三项都要填写' })
       return
@@ -289,6 +340,45 @@ export function WechatKfOnboarding() {
             />
           </label>
         </div>
+        <div className="border-t border-neutral-100 px-5 py-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              data-testid="kf-discover"
+              disabled={discovering}
+              onClick={() => void discover()}
+              className="rounded-lg border border-primary-200 px-3 py-1.5 text-xs font-medium text-primary-700 transition-colors hover:bg-primary-50 disabled:opacity-50"
+            >
+              {discovering ? '正在获取…' : '获取客服账号'}
+            </button>
+            <span className="text-xs text-neutral-500">
+              填好企业 ID 与 Secret 后点这里，直接从企业微信拉账号列表勾选 —— 不用再手填账号 ID
+            </span>
+          </div>
+          {accounts.length > 0 ? (
+            <ul className="mt-3 space-y-1.5" data-testid="kf-account-options">
+              {accounts.map((a) => (
+                <li key={a.openKfid}>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-neutral-50">
+                    <input
+                      type="checkbox"
+                      data-testid={`kf-account-${a.openKfid}`}
+                      checked={picked.includes(a.openKfid)}
+                      disabled={a.alreadyBound}
+                      onChange={(e) => setPicked((prev) =>
+                        e.target.checked ? [...prev, a.openKfid] : prev.filter((k) => k !== a.openKfid))}
+                      className="h-4 w-4 rounded border-neutral-300 text-primary-600"
+                    />
+                    <span className="text-sm text-neutral-800">{a.name}</span>
+                    <span className="font-mono text-xs text-neutral-400">{a.openKfid}</span>
+                    {a.alreadyBound ? <span className="text-xs text-neutral-400">（已接入）</span> : null}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-100 bg-neutral-50/60 px-5 py-3">
           <p className="text-xs text-neutral-500">Secret 只提交一次，保存后不再显示，也不会被任何人读出。</p>
           <button

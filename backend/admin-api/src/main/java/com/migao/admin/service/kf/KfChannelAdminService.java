@@ -11,6 +11,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
@@ -69,6 +70,60 @@ public class KfChannelAdminService {
     }
 
     /** 先落 unauthorized 再自检；自检失败仍保留渠道，返回 verified=false + 可执行原因。 */
+    /**
+     * 拉取该企业微信下的**客服账号列表**（名称 + open_kfid），供接入页让商户**勾选**。
+     *
+     * <p>为什么要有这个端点（2026-11-30 用户实测）：`open_kfid` 在企微后台界面**根本不显示**
+     * ——商户能看到的只有客服链接里的 `kf…`（那是另一个值），手填必然失败。所以正确的产品面是：
+     * 商户只填「企业ID + Secret」，平台拉列表、商户勾名字，ID 全程不经人手。</p>
+     *
+     * <p>Secret **不落库**：只用于本次 `gettoken`；调用方拿到的只有名字与 ID。</p>
+     */
+    public List<AccountOption> discover(Long tenantId, String corpId, String secret) {
+        String corp = trim(corpId);
+        String sec = trim(secret);
+        if (corp.isEmpty() || sec.isEmpty()) {
+            throw BusinessException.validationError("企业 ID 与 Secret 都要填写，才能拉取客服账号");
+        }
+        String token = client.getAccessToken(corp, sec);
+        JsonNode accounts = client.listAccounts(token);
+        List<AccountOption> out = new ArrayList<>();
+        for (JsonNode a : accounts.path("account_list")) {
+            out.add(new AccountOption(a.path("open_kfid").asText(), a.path("name").asText("(未命名)")));
+        }
+        if (out.isEmpty()) {
+            throw new BusinessException("VALIDATION_ERROR",
+                    "该企业微信下还没有客服账号",
+                    422,
+                    "先到「企业微信管理后台 → 应用管理 → 微信客服 → 客服账号」添加，再回来刷新");
+        }
+        List<String> existing = channelMapper.selectList(new LambdaQueryWrapper<KfChannel>()
+                        .eq(KfChannel::getTenantId, tenantId).eq(KfChannel::getCorpId, corp))
+                .stream().map(KfChannel::getOpenKfid).toList();
+        return out.stream()
+                .map(o -> new AccountOption(o.openKfid(), o.name(), existing.contains(o.openKfid())))
+                .toList();
+    }
+
+    /**
+     * 批量接入：勾了几个账号就建几条渠道。单条失败**不整体回滚**，但要把失败说清楚。
+     */
+    public ListResult createMany(Long tenantId, String corpId, String secret, List<String> openKfids) {
+        if (openKfids == null || openKfids.isEmpty()) {
+            throw BusinessException.validationError("至少选择一个客服账号");
+        }
+        List<CreateResult> created = new ArrayList<>();
+        List<String> failed = new ArrayList<>();
+        for (String kfid : openKfids) {
+            try {
+                created.add(create(tenantId, new CreateCommand(corpId, kfid, secret)));
+            } catch (BusinessException e) {
+                failed.add(kfid + "：" + e.getMessage());
+            }
+        }
+        return new ListResult(created, failed);
+    }
+
     public CreateResult create(Long tenantId, CreateCommand command) {
         String corpId = trim(command.corpId());
         String openKfid = trim(command.openKfid());
@@ -197,6 +252,15 @@ public class KfChannelAdminService {
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .toList();
+    }
+
+    public record AccountOption(String openKfid, String name, boolean alreadyBound) {
+        public AccountOption(String openKfid, String name) {
+            this(openKfid, name, false);
+        }
+    }
+
+    public record ListResult(List<CreateResult> created, List<String> failed) {
     }
 
     public record CreateCommand(String corpId, String openKfid, String secret) {
