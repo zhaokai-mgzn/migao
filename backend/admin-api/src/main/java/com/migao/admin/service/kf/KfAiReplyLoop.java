@@ -131,6 +131,9 @@ public class KfAiReplyLoop {
         return !(generated.toolCalls() == 0 && PRICE_LIKE.matcher(reply).find());
     }
 
+    /** 转人工提示（issue #9420）：固定文案，不走 LLM —— 只负责「让顾客知道现在换人了」。 */
+    static final String HANDOFF_NOTICE = "已经为您转接人工客服，请稍等片刻～";
+
     /**
      * 转人工（best-effort）：失败<b>只记日志</b> —— 客户消息已落库、同步轮必须继续推进游标，
      * 不能让企微接口异常把整轮 sync 打死（同 {@code KfSyncWorker} 的「消息优先」口径）。
@@ -140,8 +143,19 @@ public class KfAiReplyLoop {
             transferService.transferToHuman(tenantId, sessionId, reason);
             log.info("[kf-reply] 转人工 session={} reason={}", sessionId, reason);
         } catch (RuntimeException e) {
+            // 🔴 转人工没成 ⇒ **不许**发「已转人工」的提示（否则顾客在等一个不存在的人）
             log.warn("[kf-reply] 转人工失败（未发送任何回复）session={} reason={} err={}",
                     sessionId, reason, e.getMessage());
+            return;
+        }
+        // 🔴 issue #9420：转人工成功后**必须让顾客知道** —— 改前这里什么都不发，顾客侧是纯沉默
+        //（2026-11-30 真机：顾客问「我要买卧室的」后一直等到下一条追问，收不到任何回复）。
+        // 走与 AI 回复同一条出站链路 ⇒ 48h 窗口 / 条数预算 / 卡片规则照旧生效；失败只记日志。
+        try {
+            sendService.enqueueReply(tenantId, sessionId, HANDOFF_NOTICE);
+        } catch (RuntimeException e) {
+            log.warn("[kf-reply] 转人工提示入队失败（顾客侧将看到沉默）session={} err={}",
+                    sessionId, e.getMessage());
         }
     }
 }
