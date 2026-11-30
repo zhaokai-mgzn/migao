@@ -97,4 +97,30 @@ class KfTransferServiceTest {
         service.endHumanSession(1L, "s1", "human_end");
         verify(client, times(1)).transServiceState(anyString(), anyString(), anyString(), anyInt());
     }
+
+    @Test
+    @DisplayName("交还智能客服：state=2 ⇒ trans(1) + updateState(1)（issue #9436）")
+    void returnToAiTransitionsToState1() {
+        when(remoteMapper.selectBySessionId("s1")).thenReturn(KfSessionRemote.builder()
+                .sessionId("s1").openKfid("wk").externalUserid("wm").state(2).build());
+        when(channelMapper.selectByOpenKfid("wk")).thenReturn(KfChannel.builder().corpId("corp").build());
+        when(tokenService.token(any(KfChannel.class))).thenReturn("tok");
+
+        service.returnToAi(1L, "s1");
+
+        verify(client).transServiceState("tok", "wk", "wm", 1);
+        verify(remoteMapper).updateState("s1", 1);
+    }
+
+    @Test
+    @DisplayName("已在智能助手接待 ⇒ 幂等，不打企微")
+    void returnToAiIsIdempotent() {
+        when(remoteMapper.selectBySessionId("s1")).thenReturn(KfSessionRemote.builder()
+                .sessionId("s1").openKfid("wk").externalUserid("wm").state(1).build());
+
+        service.returnToAi(1L, "s1");
+
+        verify(client, never()).transServiceState(anyString(), anyString(), anyString(), anyInt());
+        verify(remoteMapper, never()).updateState(anyString(), anyInt());
+    }
 }

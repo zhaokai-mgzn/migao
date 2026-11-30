@@ -5,8 +5,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.dto.kf.KfAiSessionRow;
 import com.migao.admin.dto.kf.KfSessionMessageView;
+import com.migao.admin.entity.AgentSession;
 import com.migao.admin.entity.KfOutbox;
 import com.migao.admin.entity.SessionMessage;
+import com.migao.admin.mapper.AgentSessionMapper;
 import com.migao.admin.mapper.KfOutboxMapper;
 import com.migao.admin.mapper.KfSessionRemoteMapper;
 import com.migao.admin.mapper.SessionMessageMapper;
@@ -17,7 +19,9 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 在线接待工作台里的「AI 接待中」会话（issue #9414）。
@@ -39,6 +43,7 @@ public class KfSessionAdminService {
     private final KfOutboxMapper outboxMapper;
     private final KfTransferService transferService;
     private final ObjectMapper objectMapper;
+    private final AgentSessionMapper agentSessionMapper;
 
     /** AI 接待中的会话列表（新的在前）。 */
     public List<KfAiSessionRow> listAi(Long tenantId, int limit) {
@@ -94,5 +99,27 @@ public class KfSessionAdminService {
         String agentSessionId = transferService.transferToHuman(tenantId, sessionId, "坐席在在线接待工作台接管");
         log.info("[kf-takeover] 坐席接管 session={} agentSession={}", sessionId, agentSessionId);
         return agentSessionId;
+    }
+
+    /**
+     * 把会话交还智能客服（issue #9436）：切回 service_state=1，并结束在接待中的人工会话。
+     *
+     * <p>不发布 {@code SessionEndedEvent} —— 那条联动在真机上没把段落关掉（2026-11-30 实测），
+     * 这里直接把人工会话标 ended，AI 靠「有没有人工会话」自然恢复。</p>
+     */
+    public Map<String, Object> returnToAi(Long tenantId, String sessionId) {
+        transferService.returnToAi(tenantId, sessionId);
+        int ended = 0;
+        for (AgentSession human : agentSessionMapper.selectList(new LambdaQueryWrapper<AgentSession>()
+                .eq(AgentSession::getAiSessionId, sessionId)
+                .in(AgentSession::getStatus, List.of("waiting", "active")))) {
+            AgentSession update = new AgentSession();
+            update.setId(human.getId());
+            update.setStatus("ended");
+            update.setEndedAt(OffsetDateTime.now());
+            agentSessionMapper.updateById(update);
+            ended++;
+        }
+        return Map.of("sessionId", sessionId, "endedHumanSessions", ended);
     }
 }
