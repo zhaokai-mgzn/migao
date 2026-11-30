@@ -36,6 +36,14 @@ import {
   kfSendStatusLabel,
   kfWindowCountdown,
 } from '@/lib/kf-session-status'
+import {
+  formatCount,
+  formatRate,
+  formatSeconds,
+  handoffRate,
+  kfStatsApi,
+} from '@/lib/kf-stats'
+import type { KfStats } from '@/lib/kf-stats'
 
 const STATUS_LABEL: Record<string, string> = {
   waiting: '待接待',
@@ -65,7 +73,28 @@ export default function HumanAgentSessionsPage() {
   // 一次性读数。工作台通常在同一屏只看几分钟，且切换会话会重新渲染 —— 不接受为此引入定时器
   // （定时器会让单测需要 act 包裹、并制造不必要的重渲染）。
   const [nowMs] = useState(() => Date.now())
+  /**
+   * 微信客服指标（issue #9376）。`null` = 未知（加载中 / 读取失败 / 服务端未启用 KF）——
+   * 三种情况都画 `—`：这里**没有**「默认 0」兜底，0 会被当成经营事实。
+   */
+  const [kfStats, setKfStats] = useState<KfStats | null>(null)
+  /** 指标读失败（issue #8066 的失败面）：数字仍画 `—`，但「失败」本身必须可见 + 可重试 */
+  const [kfStatsError, setKfStatsError] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
+
+  /** 加载指标（失败 ⇒ 回落 null ⇒ 顶部四个数字全部 `—`，不留上一次的旧读数冒充当前） */
+  const loadKfStats = useCallback(async () => {
+    try {
+      const res = await kfStatsApi.getStats()
+      setKfStats(res.data?.success ? (res.data.data ?? null) : null)
+      // HTTP 200 但业务失败也不当成「没有数据」（与列表同口径）
+      setKfStatsError(!res.data?.success)
+    } catch (e) {
+      console.error('加载微信客服指标失败:', e)
+      setKfStats(null)
+      setKfStatsError(true)
+    }
+  }, [])
 
   /** 加载会话列表 */
   const loadSessions = useCallback(async () => {
@@ -150,6 +179,14 @@ export default function HumanAgentSessionsPage() {
     return () => clearInterval(timer)
   }, [loadSessions, loadDetail, selectedId])
 
+  // 指标单独一条腿、30s 刷一次（issue #9376）：它是聚合读数，跟着会话列表 5s 轮询
+  // 只会把 6 条聚合 SQL × 12 次/分钟 白白压在库上，而这几个数字不会 5 秒变一次
+  useEffect(() => {
+    void loadKfStats()
+    const timer = setInterval(() => void loadKfStats(), 30000)
+    return () => clearInterval(timer)
+  }, [loadKfStats])
+
   // 新消息自动滚动到底部
   useEffect(() => {
     if (scrollRef.current) {
@@ -170,6 +207,46 @@ export default function HumanAgentSessionsPage() {
         <div className="flex items-center gap-4 text-xs text-neutral-500">
           <span>待接待 {sessions.filter(s => s.status === 'waiting').length}</span>
           <span>接待中 {sessions.filter(s => s.status === 'active').length}</span>
+          {/* 微信客服指标（issue #9376）：口径 = 近 1/7/30 天、按「有没有人工会话行」判定人工介入。
+              加载中 / 读取失败 / 服务端未启用 KF ⇒ 全部 `—`（`kfStats` 为 null），**不显示 0 冒充** */}
+          <span className="h-3 w-px bg-neutral-200" aria-hidden />
+          <span
+            className="flex items-center gap-4"
+            title={`近 ${kfStats?.days ?? 7} 天微信客服会话`}
+          >
+            <span data-testid="kf-stats-sessions">会话数 {formatCount(kfStats?.sessions)}</span>
+            <span data-testid="kf-stats-ai-resolved">
+              AI 解决率 {formatRate(kfStats?.aiResolvedRate)}
+            </span>
+            <span data-testid="kf-stats-first-response">
+              平均首响 {formatSeconds(kfStats?.avgFirstResponseSeconds)}
+            </span>
+            <span data-testid="kf-stats-handoff">
+              转人工率 {formatRate(handoffRate(kfStats))}
+            </span>
+            {/* 读失败不能只体现在「—」上（`—` 也意味着「暂无数据」，两者在屏上长得一样）
+                ⇒ 补一句可行动的失败面 + 重试出口（issue #8066 口径，判据见 read-failure-empty-state-guard） */}
+            {kfStatsError && (
+              // `role="status"`（不是 alert）：这是次要聚合读数，不该打断读屏器正在播报的接待动作；
+              // 按钮文案也不叫「重试」——本页已有两个「重试」（列表 / 详情），同名会让
+              // `getByRole('button', { name: /重试/ })` 命中多个（实测撞掉既有判据 3 条）。
+              <span
+                role="status"
+                data-testid="kf-stats-load-failed"
+                className="flex items-center gap-1 text-amber-600"
+              >
+                指标读取失败
+                <button
+                  type="button"
+                  data-testid="kf-stats-load-failed-retry"
+                  className="underline underline-offset-2 hover:text-amber-700"
+                  onClick={() => void loadKfStats()}
+                >
+                  刷新指标
+                </button>
+              </span>
+            )}
+          </span>
         </div>
       </div>
 
