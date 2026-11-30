@@ -2,9 +2,12 @@
 package com.migao.admin.service.kf;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.migao.admin.entity.AgentSession;
 import com.migao.admin.entity.KfSessionRemote;
 import com.migao.admin.entity.Session;
 import com.migao.admin.entity.SessionMessage;
+import com.migao.admin.mapper.AgentMessageMapper;
+import com.migao.admin.mapper.AgentSessionMapper;
 import com.migao.admin.mapper.KfSendBudgetMapper;
 import com.migao.admin.mapper.KfSessionRemoteMapper;
 import com.migao.admin.mapper.SessionMapper;
@@ -31,6 +34,8 @@ class KfSessionIngestServiceTest {
     private SessionMessageMapper messageMapper;
     private KfSessionRemoteMapper remoteMapper;
     private KfSendBudgetMapper budgetMapper;
+    private AgentSessionMapper agentSessionMapper;
+    private AgentMessageMapper agentMessageMapper;
     private KfSessionIngestService service;
 
     @BeforeEach
@@ -39,7 +44,10 @@ class KfSessionIngestServiceTest {
         messageMapper = mock(SessionMessageMapper.class);
         remoteMapper = mock(KfSessionRemoteMapper.class);
         budgetMapper = mock(KfSendBudgetMapper.class);
-        service = new KfSessionIngestService(sessionMapper, messageMapper, remoteMapper, budgetMapper);
+        agentSessionMapper = mock(AgentSessionMapper.class);
+        agentMessageMapper = mock(AgentMessageMapper.class);
+        service = new KfSessionIngestService(sessionMapper, messageMapper, remoteMapper, budgetMapper,
+                agentSessionMapper, agentMessageMapper);
     }
 
     @Test
@@ -96,5 +104,39 @@ class KfSessionIngestServiceTest {
         assertThat(ok).isNull();
         verify(messageMapper, never()).insert(any(SessionMessage.class));
         verify(budgetMapper, never()).resetWindow(anyString(), anyLong());
+    }
+
+    @Test
+    @DisplayName("转人工后顾客的新消息要镜像进人工会话（issue #9424：工作台读的是 agent_messages）")
+    void mirrorsCustomerMessageIntoHumanSession() throws Exception {
+        when(remoteMapper.selectCurrent(1L, "wk", "wm"))
+                .thenReturn(KfSessionRemote.builder().sessionId("s1").build());
+        when(agentSessionMapper.selectOne(any())).thenReturn(
+                AgentSession.builder().id("as-1").tenantId(1L).aiSessionId("s1").status("active").build());
+
+        service.ingest(1L, "wk", mapper.readTree("""
+                {"origin":3,"msgid":"m2","external_userid":"wm","msgtype":"text","text":{"content":"我选择1"}}
+                """));
+
+        ArgumentCaptor<com.migao.admin.entity.AgentMessage> cap =
+                ArgumentCaptor.forClass(com.migao.admin.entity.AgentMessage.class);
+        verify(agentMessageMapper).insert(cap.capture());
+        assertThat(cap.getValue().getSessionId()).isEqualTo("as-1");
+        assertThat(cap.getValue().getSenderType()).isEqualTo("customer");
+        assertThat(cap.getValue().getContent()).isEqualTo("我选择1");
+    }
+
+    @Test
+    @DisplayName("没有在接待中的人工会话 ⇒ 不镜像（副本没人读，还会让 messageCount 虚高）")
+    void doesNotMirrorWithoutHumanSession() throws Exception {
+        when(remoteMapper.selectCurrent(1L, "wk", "wm"))
+                .thenReturn(KfSessionRemote.builder().sessionId("s1").build());
+        when(agentSessionMapper.selectOne(any())).thenReturn(null);
+
+        service.ingest(1L, "wk", mapper.readTree("""
+                {"origin":3,"msgid":"m3","external_userid":"wm","msgtype":"text","text":{"content":"在吗"}}
+                """));
+
+        verify(agentMessageMapper, never()).insert(any(com.migao.admin.entity.AgentMessage.class));
     }
 }

@@ -2,9 +2,14 @@ package com.migao.admin.service.kf;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.migao.admin.config.TenantContext;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.migao.admin.entity.AgentMessage;
+import com.migao.admin.entity.AgentSession;
 import com.migao.admin.entity.KfSessionRemote;
 import com.migao.admin.entity.Session;
 import com.migao.admin.entity.SessionMessage;
+import com.migao.admin.mapper.AgentMessageMapper;
+import com.migao.admin.mapper.AgentSessionMapper;
 import com.migao.admin.mapper.KfSendBudgetMapper;
 import com.migao.admin.mapper.KfSessionRemoteMapper;
 import com.migao.admin.mapper.SessionMapper;
@@ -36,6 +41,41 @@ public class KfSessionIngestService {
     private final SessionMessageMapper sessionMessageMapper;
     private final KfSessionRemoteMapper remoteMapper;
     private final KfSendBudgetMapper budgetMapper;
+    private final AgentSessionMapper agentSessionMapper;
+    private final AgentMessageMapper agentMessageMapper;
+
+    /**
+     * 把顾客消息镜像进**在接待中**的人工会话（issue #9424）。
+     *
+     * <p>只在存在 `waiting` / `active` 的人工会话时写 —— 没有人工会话时工作台不会展示这条，
+     * 写进去只是一个没人读的副本（还会让 `messageCount` 虚高）。</p>
+     *
+     * <p>失败只记日志：消息本身已经落在 `session_messages`，镜像失败不能把整轮同步打死
+     * （同既有的「消息优先」口径）。</p>
+     */
+    private void mirrorToHumanSession(Long tenantId, String sessionId, String externalUserid, String content) {
+        try {
+            AgentSession human = agentSessionMapper.selectOne(new LambdaQueryWrapper<AgentSession>()
+                    .eq(AgentSession::getAiSessionId, sessionId)
+                    .in(AgentSession::getStatus, java.util.List.of("waiting", "active"))
+                    .orderByDesc(AgentSession::getCreatedAt)
+                    .last("LIMIT 1"));
+            if (human == null) {
+                return;
+            }
+            agentMessageMapper.insert(AgentMessage.builder()
+                    .tenantId(tenantId)
+                    .sessionId(human.getId())
+                    .senderType("customer")
+                    .senderId(externalUserid)
+                    .contentType("text")
+                    .content(content)
+                    .isInternal(false)
+                    .build());
+        } catch (RuntimeException e) {
+            log.warn("[kf-ingest] 顾客消息镜像进人工会话失败 session={} err={}", sessionId, e.getMessage());
+        }
+    }
 
     /**
      * 已落库的客户消息 —— {@code AI_REPLY} 一跳（issue #9302）的入参。
@@ -84,6 +124,10 @@ public class KfSessionIngestService {
             } catch (DuplicateKeyException e) {
                 return null;
             }
+            // 🔴 issue #9424：**转人工之后**顾客的新消息必须同时进人工会话（`agent_messages`）——
+            // 工作台详情读的是 `agent_messages`，只写 `session_messages` 的话坐席永远看不到
+            // 顾客后来发的消息（2026-11-30 真机：顾客发了「我选择1」，工作台一片空白）。
+            mirrorToHumanSession(tenantId, sessionId, externalUserid, message.getContent());
             remoteMapper.touch(sessionId);
             resetBudgetWindow(sessionId, tenantId);
             int state = remote == null || remote.getState() == null ? 0 : remote.getState();
