@@ -118,6 +118,7 @@ class KfSessionAdminServiceTest {
     @Test
     @DisplayName("交还智能客服：切回 state=1 并把在接待中的人工会话标 ended（issue #9436）")
     void returnToAiEndsHumanSessions() {
+        when(transferService.returnToAi(1L, "s1")).thenReturn(java.util.Map.of("stateBefore", 2));
         when(agentSessionMapper.selectList(any())).thenReturn(java.util.List.of(
                 com.migao.admin.entity.AgentSession.builder().id("as-1").status("active").build()));
 

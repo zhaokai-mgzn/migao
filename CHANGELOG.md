@@ -6,6 +6,14 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 会话状态 ID 纠正（2=待接入池 / 3=人工接待）+ 恢复走合法变迁链（2026-12-01，issue #9438）
+
+- **纠正**：企微 `service_state` 的 2 是**待接入池排队中**、3 才是**由人工接待**（文档 94669）。我们此前把 2 当成人接待（`KfSessionEndListener.STATE_HUMAN = 2`）。
+- **由此解释的三件事**：① 转人工调 `trans(2)` 实际把顾客丢进**待接入池**；② 池状态下 `send_msg` 被拒 ⇒ **95018**；③ 恢复链路全断 —— `2→1`、`2→4` **都不是合法变迁**（线上 `return-to-ai` 报 500 就是这个）。
+- **改法**：`return-to-ai` 分级恢复 —— state ∈ {0,1} 幂等返回；state=3 ⇒ `trans(4)`；state=2 ⇒ **先 `trans(3)` 再 `trans(4)`**（唯一合法出路），随后 `closeSession`，顾客下一条消息开新段（state=0）由 AI 接待。返回值带 `stateBefore/steps/needNewMessage` 读数，不再只回 500。
+- **判据**：`KfTransferServiceTest#returnToAiFromPool`（InOrder 断言 3→4 + 关段）+ `#returnToAiFromHuman`（只 4）+ `#returnToAiIsIdempotent`（state=1 不打企微不关段）；**红证**：删掉池分支的 `trans(3)` ⇒ `returnToAiFromPool` 报 `Argument(s) are different`。
+- **边界**：恢复后**必须等顾客再发一条**才开新段（state 4 不接受 API 变更）；#9433 已让转人工不再改企微状态，本条只用于**存量卡死会话**救援。
+
 ### 新增「交还智能客服」：把卡在人工接待的会话救回来（2026-11-30，issue #9436）
 
 - **病**：会话一旦被切到 `service_state=2`（人工接待），**没有任何出口能切回「由智能助手接待」** —— 企微只在 state 0/1 允许 `kf/send_msg`，于是 AI 说话被拒、坐席说话被拒（95018 `send msg session status invalid`），顾客侧彻底哑掉。工作台也没有「结束接待 / 交还」按钮；`endSession` 的事件联动在真机上没把段落关掉（22:29 实测 `state=2, closed_at=null`）。
