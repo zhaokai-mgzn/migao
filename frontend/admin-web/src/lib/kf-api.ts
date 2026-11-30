@@ -12,6 +12,12 @@ export interface KfChannelView {
   updatedAt?: string
 }
 
+export interface KfAccountOption {
+  openKfid: string
+  name: string
+  alreadyBound: boolean
+}
+
 export interface KfSetupInfo {
   callbackUrl: string
   callbackToken: string | null
@@ -33,6 +39,12 @@ export const kfApi = {
   listChannels: () =>
     request.get<ApiResponse<KfChannelView[]>>('/api/admin/kf/channels'),
 
+  /** 用「企业ID + Secret」拉取客服账号列表（让商户勾选，不再手填 open_kfid）。 */
+  discoverAccounts: (data: { corpId: string; secret: string }) =>
+    request.post<ApiResponse<KfAccountOption[]>>('/api/admin/kf/channels/discover', data),
+  /** 勾选多个账号 ⇒ 批量接入。 */
+  createChannelsBatch: (data: { corpId: string; secret: string; openKfids: string[] }) =>
+    request.post<ApiResponse<{ created: unknown[]; failed: string[] }>>('/api/admin/kf/channels/batch', data),
   createChannel: (data: { corpId: string; openKfid: string; secret: string }) =>
     request.post<ApiResponse<KfChannelCreateResult>>('/api/admin/kf/channels', {
       corp_id: data.corpId,
