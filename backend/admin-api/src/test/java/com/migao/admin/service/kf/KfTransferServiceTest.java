@@ -5,7 +5,6 @@ import com.migao.admin.entity.AgentSession;
 import com.migao.admin.entity.KfChannel;
 import com.migao.admin.entity.KfSessionRemote;
 import com.migao.admin.entity.Session;
-import com.migao.admin.mapper.AgentSessionMapper;
 import com.migao.admin.mapper.KfChannelMapper;
 import com.migao.admin.mapper.KfSessionRemoteMapper;
 import com.migao.admin.mapper.SessionMapper;
@@ -35,7 +34,6 @@ class KfTransferServiceTest {
     private KfAccessTokenService tokenService;
     private WechatKfClient client;
     private AgentSessionService agentSessionService;
-    private AgentSessionMapper agentSessionMapper;
     private KfTransferService service;
 
     @BeforeEach
@@ -46,13 +44,12 @@ class KfTransferServiceTest {
         tokenService = mock(KfAccessTokenService.class);
         client = mock(WechatKfClient.class);
         agentSessionService = mock(AgentSessionService.class);
-        agentSessionMapper = mock(AgentSessionMapper.class);
         service = new KfTransferService(remoteMapper, channelMapper, sessionMapper, tokenService,
-                client, agentSessionService, agentSessionMapper);
+                client, agentSessionService);
     }
 
     @Test
-    @DisplayName("先建 waiting 会话 → trans(2) → remote.state=2")
+    @DisplayName("转人工只建本地会话，**不切企微状态**（issue #9432：state=2 会让 API 发消息被拒）")
     void transferOk() {
         when(remoteMapper.selectBySessionId("s1")).thenReturn(KfSessionRemote.builder()
                 .sessionId("s1").openKfid("wk").externalUserid("wm").build());
@@ -64,28 +61,23 @@ class KfTransferServiceTest {
                 .thenReturn(AgentSession.builder().id("a1").build());
 
         assertThat(service.transferToHuman(1L, "s1", "客户要人工")).isEqualTo("a1");
-        verify(client).transServiceState("tok", "wk", "wm", 2);
-        verify(remoteMapper).updateState("s1", 2);
+        // 🔴 改前这里会 trans(2) + updateState(2) ⇒ 之后所有出站被企微拒收
+        verify(client, never()).transServiceState(anyString(), anyString(), anyString(), eq(2));
+        verify(remoteMapper, never()).updateState(anyString(), anyInt());
     }
 
     @Test
-    @DisplayName("trans 失败 ⇒ 回滚工作台会话，不更新 remote")
-    void transferRollback() {
+    @DisplayName("建人工会话失败 ⇒ 原样抛出，不吞异常")
+    void transferSurfacesCreateFailure() {
         when(remoteMapper.selectBySessionId("s1")).thenReturn(KfSessionRemote.builder()
                 .sessionId("s1").openKfid("wk").externalUserid("wm").build());
         when(sessionMapper.selectById("s1")).thenReturn(Session.builder()
                 .id("s1").tenantId(1L).channel("wechat_kf").build());
-        when(channelMapper.selectByOpenKfid("wk")).thenReturn(KfChannel.builder().corpId("corp").build());
-        when(tokenService.token(any(KfChannel.class))).thenReturn("tok");
         when(agentSessionService.createSessionForHandoff(anyString(), any(), anyLong(), anyString()))
-                .thenReturn(AgentSession.builder().id("a1").build());
-        when(client.transServiceState(anyString(), anyString(), anyString(), anyInt()))
-                .thenThrow(new KfApiException(95014, "not activated"));
+                .thenThrow(new IllegalStateException("库挂了"));
 
         assertThatThrownBy(() -> service.transferToHuman(1L, "s1", "x"))
-                .isInstanceOf(KfApiException.class);
-        verify(agentSessionMapper).deleteById("a1");
-        verify(remoteMapper, never()).updateState(anyString(), anyInt());
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test

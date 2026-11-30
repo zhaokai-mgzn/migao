@@ -14,6 +14,14 @@
 - **判据**：`KfSessionStatusProviderTest#exposesSendFailType`（透出 45015）+ `kf-session-status.test.ts`（failed 带码 / 无码不编造 / 非 failed 不挂原因）；红证 = 删掉 provider 里那行 `setSendFailType` ⇒ 服务端用例具名失败。
 - **边界**：本单只让原因可见，**不修**「为什么发不出去」（要拿到真实错码再定位，见 issue 后续）。
 
+### 坐席回复发不出去的根因修复：转人工不再把企微会话切到「人工接待」（2026-11-30，issue #9432）
+
+- **根因（企微官方文档原文）**：「当微信客户处于『新接入待处理』或『由智能助手接待』状态下，可调用该接口给用户发送消息」⇒ `kf/send_msg` **只在 service_state = 0/1 时可用**。而我们的转人工把会话切到 `trans_service_state(2)`（由人工接待），于是转人工之后的**所有出站**（坐席回复、转人工提示）都被企微拒收 —— 真机吻合：20:35 AI 回复正常（state=1），20:36 转人工切 2，20:43 坐席发「你好」⇒ `sendStatus=failed`。
+- **改法**：转人工**不再**调 `trans(2)`、不再 `updateState(2)` —— 我们的「人工接待」发生在**自己的工作台**，对企微而言消息始终由企业应用发出，会话保持 state=1；AI 是否让位改由**本地** `agent_sessions`（存在 `waiting`/`active` ⇒ 让位）判断。
+- **连带**：人工会话结束后不再联动关闭企微段（`KfSessionEndListener` 的 `state==2` 门不再成立）⇒ 会话留在同一段、AI 自然恢复，历史连续性更好。
+- **判据**：`KfTransferServiceTest#transferOk`（`never()` 调 `trans(...,2)`、`never()` `updateState`）+ `KfAiReplyLoopTest#staysSilentWhileHumanHandles`（有人工会话 ⇒ 不生成、不转人工）；**红证**：把 `trans(2)` 加回去 ⇒ `transferOk` 报 `NeverWantedButInvoked`。
+- **边界**：若商家同时在**企微客服工作台**里接待，我们的模型与企微状态会不一致（产品定位是我们自己的工作台）；48h/5 条额度仍按「顾客发一条 ⇒ 窗口重置」（与文档一致）。
+
 ### 转人工后顾客发的消息现在能看到（坐席不再面对空白会话）（2026-11-30，issue #9424）
 
 - **病**：转人工后顾客继续说话，**工作台看不到**。根因：工作台详情读 `agent_messages`，而顾客消息只写 `session_messages`（`KfSessionIngestService`），两条链路互不相通（2026-11-30 真机：顾客发了「我选择1」，坐席屏上一直停在转人工那一句）。

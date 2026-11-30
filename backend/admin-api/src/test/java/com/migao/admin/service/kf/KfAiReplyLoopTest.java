@@ -16,6 +16,7 @@ import org.mockito.ArgumentCaptor;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.atMost;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -25,6 +26,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -50,6 +52,7 @@ class KfAiReplyLoopTest {
     private KfReplyClient replyClient;
     private KfTransferService transferService;
     private KfAiReplyLoop loop;
+    private com.migao.admin.mapper.AgentSessionMapper agentSessionMapper;
 
     @BeforeEach
     void setUp() {
@@ -62,7 +65,9 @@ class KfAiReplyLoopTest {
         transferService = mock(KfTransferService.class);
         sendService = new KfSendService(sessionMapper, remoteMapper, budgetMapper, outboxMapper,
                 new ObjectMapper());
-        loop = new KfAiReplyLoop(decisionService, replyClient, sendService, transferService);
+        agentSessionMapper = mock(com.migao.admin.mapper.AgentSessionMapper.class);
+        loop = new KfAiReplyLoop(decisionService, replyClient, sendService, transferService,
+                agentSessionMapper);
     }
 
     private void givenSessionReady() {
@@ -243,5 +248,19 @@ class KfAiReplyLoopTest {
                 .isEqualTo(KfAiReplyLoop.ESCALATE_HUMAN);
         // 🔴 转人工没成 ⇒ **不许**告诉顾客「已转人工」（否则他在等一个不存在的人）
         verify(outboxMapper, never()).enqueue(anyLong(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("人工接待中 ⇒ AI 不生成、不转人工（issue #9432：让位依据是本地人工会话）")
+    void staysSilentWhileHumanHandles() {
+        when(agentSessionMapper.selectOne(any())).thenReturn(
+                com.migao.admin.entity.AgentSession.builder().id("as-1").status("active").build());
+
+        KfAiReplyLoop.Outcome outcome = loop.onCustomerMessage(1L, "s1", 1, "在吗");
+
+        assertThat(outcome.decision()).isEqualTo(KfAiReplyLoop.HUMAN_HANDLING);
+        assertThat(outcome.replied()).isFalse();
+        verifyNoInteractions(replyClient);
+        verify(transferService, never()).transferToHuman(anyLong(), anyString(), anyString());
     }
 }

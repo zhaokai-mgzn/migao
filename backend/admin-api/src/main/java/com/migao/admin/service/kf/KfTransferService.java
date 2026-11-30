@@ -31,7 +31,6 @@ public class KfTransferService {
     private final KfAccessTokenService tokenService;
     private final WechatKfClient client;
     private final AgentSessionService agentSessionService;
-    private final AgentSessionMapper agentSessionMapper;
 
     /** 人工/接口结束：trans(4) + 关闭当前段；下条客户消息 ingest 会建新会话。 */
     public void endHumanSession(Long tenantId, String sessionId, String reason) {
@@ -67,26 +66,17 @@ public class KfTransferService {
             if (session == null || !tenantId.equals(session.getTenantId())) {
                 throw new IllegalArgumentException("不是本租户的会话: " + sessionId);
             }
-            KfChannel channel = channelMapper.selectByOpenKfid(remote.getOpenKfid());
-            if (channel == null) {
-                throw new IllegalStateException("渠道不存在: " + remote.getOpenKfid());
-            }
-            String token = tokenService.token(channel);
-            if (token == null) {
-                throw new IllegalStateException("渠道 secret 不可用");
-            }
-
             AgentSession agentSession = agentSessionService.createSessionForHandoff(
                     sessionId, session.getCustomerId(), tenantId,
                     reason == null || reason.isBlank() ? "客户请求转人工" : reason);
-            try {
-                client.transServiceState(token, remote.getOpenKfid(), remote.getExternalUserid(), 2);
-            } catch (RuntimeException e) {
-                agentSessionMapper.deleteById(agentSession.getId());
-                throw e;
-            }
-            remoteMapper.updateState(sessionId, 2);
-            log.info("[kf-transfer] 转人工成功 session={} agentSession={}", sessionId, agentSession.getId());
+            // 🔴 刻意**不**调用 trans_service_state(2)（issue #9432）：企微只允许在
+            // 「新接入待处理(0)」或「由智能助手接待(1)」状态下调 `kf/send_msg`；
+            // 一旦切到「由人工接待(2)」，坐席在本工作台回复的消息会被企微一律拒收
+            // （2026-11-30 真机：转人工后坐席发「你好」⇒ sendStatus=failed）。
+            // 我们的「人工接待」发生在**自己的工作台**，对企微而言消息仍由企业应用发出，
+            // 所以会话保持在 state=1；AI 是否让位由本地 agent_sessions 判断。
+            log.info("[kf-transfer] 转人工成功（企微状态保持智能助手接待） session={} agentSession={}",
+                    sessionId, agentSession.getId());
             return agentSession.getId();
         } finally {
             TenantContext.clear();
