@@ -108,7 +108,19 @@ public class KfSessionAdminService {
      * 这里直接把人工会话标 ended，AI 靠「有没有人工会话」自然恢复。</p>
      */
     public Map<String, Object> returnToAi(Long tenantId, String sessionId) {
-        Map<String, Object> out = new java.util.HashMap<>(transferService.returnToAi(tenantId, sessionId));
+        Map<String, Object> out = new java.util.HashMap<>();
+        try {
+            out.putAll(transferService.returnToAi(tenantId, sessionId));
+        } catch (RuntimeException e) {
+            // 救援动作失败时必须说清楚**为什么**（企微错码原样带回）；只回 500 等于黑盒，
+            // 2026-12-01 00:22 / 07:35 两次都因为看不到 errcode 多绕了一轮。
+            log.warn("[kf-transfer] 交还智能客服失败 session={} err={}", sessionId, e.getMessage());
+            out.put("ok", false);
+            out.put("sessionId", sessionId);
+            out.put("error", e.getMessage());
+            return out;
+        }
+        out.put("ok", true);
         int ended = 0;
         for (AgentSession human : agentSessionMapper.selectList(new LambdaQueryWrapper<AgentSession>()
                 .eq(AgentSession::getAiSessionId, sessionId)

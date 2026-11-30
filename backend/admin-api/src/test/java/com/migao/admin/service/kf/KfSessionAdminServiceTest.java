@@ -131,4 +131,16 @@ class KfSessionAdminServiceTest {
         assertThat(cap.getValue().getStatus()).isEqualTo("ended");
         assertThat(out.get("endedHumanSessions")).isEqualTo(1);
     }
+
+    @Test
+    @DisplayName("救援失败要把企微错码回给调用方（不许只回 500，issue #9440）")
+    void returnToAiSurfacesFailure() {
+        when(transferService.returnToAi(1L, "s1"))
+                .thenThrow(new com.migao.admin.service.kf.KfApiException(95011, "缺少接待人员"));
+
+        java.util.Map<String, Object> out = service.returnToAi(1L, "s1");
+
+        assertThat(out.get("ok")).isEqualTo(false);
+        assertThat(String.valueOf(out.get("error"))).contains("95011");
+    }
 }
