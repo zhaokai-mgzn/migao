@@ -115,7 +115,7 @@ public class KfSessionAdminService {
                 .in(AgentSession::getStatus, List.of("waiting", "active")))) {
             AgentSession update = new AgentSession();
             update.setId(human.getId());
-            update.setStatus("ended");
+            update.setStatus(AgentSession.STATUS_ENDED);
             update.setEndedAt(OffsetDateTime.now());
             agentSessionMapper.updateById(update);
             ended++;
