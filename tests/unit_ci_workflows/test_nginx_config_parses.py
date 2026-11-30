@@ -39,6 +39,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -50,8 +51,10 @@ NGINX_CONF = REPO / "deploy" / "swas" / "nginx.conf"
 IMAGE = os.environ.get("MIGAO_NGINX_TEST_IMAGE", "nginx:alpine")
 CERT_DIR_IN_CONTAINER = "/etc/letsencrypt/live/migao"
 
-# conf 里 `upstream` 段的成员名（nginx -t 会解析它们 ⇒ 必须能解析到某个地址）
-UPSTREAM_NAMES = ("migao_admin_api", "migao_ai_agent", "migao_admin_web")
+# `upstream` 段的**成员主机名**必须能解析 —— nginx 在解析配置时就解析它们，缺了会
+# `host not found in upstream "admin-api:8080"`（2026-11-30 CI 实测）。成员名**从配置里现取**，
+# 不写死：写死一份就等于把「成员改名」变成假红（这条判据的本职是判语法，不是判名字）。
+MEMBER_RE = re.compile(r"\bserver\s+([A-Za-z0-9_.-]+):\d+")
 
 # 2026-11-29 真实事故形态：正则未加引号，nginx 把 `{` 当块起始
 UNQUOTED_REGEX_BLOCK = """    location ~ ^/WW_verify_([A-Za-z0-9]{8,64})\\.txt$ {
@@ -98,14 +101,25 @@ def _workspace(tmp_path: Path, conf_text: str) -> Path:
     return tmp_path
 
 
-def _nginx_t(docker: str, ws: Path) -> subprocess.CompletedProcess:
+def _nginx_t(docker: str, ws: Path, hosts: list[str]) -> subprocess.CompletedProcess:
     cmd = [docker, "run", "--rm",
            "-v", f"{ws / 'conf.d'}:/etc/nginx/conf.d:ro",
            "-v", f"{ws / 'certs'}:{CERT_DIR_IN_CONTAINER}:ro"]
-    for name in UPSTREAM_NAMES:
+    assert hosts, "conf 里没解析出任何 upstream 成员主机名 —— 判据面本身坏了"
+    for name in hosts:
         cmd += ["--add-host", f"{name}:127.0.0.1"]
     cmd += [IMAGE, "nginx", "-t"]
     return subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+
+
+def _upstream_hosts(conf: str) -> list[str]:
+    """从配置里现取 upstream 成员主机名（去重、保序）。"""
+    hosts: list[str] = []
+    for m in MEMBER_RE.finditer(conf):
+        host = m.group(1)
+        if host not in hosts:
+            hosts.append(host)
+    return hosts
 
 
 def _conf() -> str:
@@ -116,8 +130,9 @@ def _conf() -> str:
 def test_repo_nginx_conf_passes_nginx_t(tmp_path):
     """判据 1：**仓库当前这份** conf 必须能过 `nginx -t`（PR 阶段真跑）。"""
     docker = _require_docker()
-    ws = _workspace(tmp_path, _conf())
-    r = _nginx_t(docker, ws)
+    conf = _conf()
+    ws = _workspace(tmp_path, conf)
+    r = _nginx_t(docker, ws, _upstream_hosts(conf))
     blob = f"{r.stdout}\n{r.stderr}"
     assert r.returncode == 0 and "syntax is ok" in blob, (
         "仓库的 deploy/swas/nginx.conf **过不了 nginx -t** —— 这份配置是生产唯一真值源，"
@@ -133,7 +148,7 @@ def test_red_proof_unquoted_brace_regex_fails_nginx_t(tmp_path):
     broken = conf.replace(anchor, UNQUOTED_REGEX_BLOCK + anchor, 1)
     assert broken != conf, "红证前提不成立：没能把坏形态注入进去"
     ws = _workspace(tmp_path, broken)
-    r = _nginx_t(docker, ws)
+    r = _nginx_t(docker, ws, _upstream_hosts(conf))
     blob = f"{r.stdout}\n{r.stderr}"
     assert r.returncode != 0, (
         "注入了「正则未加引号」的坏配置，nginx -t 竟然通过了 ⇒ 判据 2 是空断言"
