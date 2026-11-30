@@ -108,6 +108,14 @@ public class KfSyncWorker {
 
     @Scheduled(fixedDelayString = "${wechat.kf.sync-interval-ms:30000}", scheduler = "kfScheduler")
     public void poll() {
+        // 🔴 issue #9409：先把所有 active 渠道置脏再领 —— 否则没有企微回调时 claimDue 恒空，
+        // 顾客消息永远进不来（接入页承诺「不配回调也能用，延迟 ≤30 秒」，靠的就是这一句）。
+        // 独立 try：置脏失败只该让**本轮**退化成「只拉回调置脏的那些」，不该把整轮同步打死。
+        try {
+            cursorMapper.markAllActiveDirty();
+        } catch (Exception e) {
+            log.warn("[kf-sync] 心跳置脏失败（本轮只拉回调置脏的渠道）", e);
+        }
         try {
             syncOnce();
         } catch (Exception e) {
