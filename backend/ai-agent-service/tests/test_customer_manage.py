@@ -6,6 +6,7 @@ B 端只读化（issue #5247）：customer_manage（客户档案 / 标签库） 
 以及 destructive 工具只读 action 的确认豁免（DF-008）。
 """
 # case_ids: DF-008, CU-001, CU-002, CU-003, CU-004, CU-008, CU-011, CU-012
+from datetime import datetime, timedelta, timezone
 import ast
 import re
 from pathlib import Path
@@ -329,11 +330,15 @@ class TestCustomerValueAction:
 
     CUSTOMERS = [{"id": "C1", "name": "张三", "phone": "13800000001", "vipLevel": "vip2",
                   "sourceChannel": "wechat_mini", "tags": ["活跃"]}]
+    # 🔴 日期必须**相对今天**算：`VALUE_VIEW_WINDOW_DAYS = 90`，写死 `2026-09-01` 会随时间
+    # 静默过期（2026-12-01 实测：91 天前 ⇒ 订单落在窗口外 ⇒ order_count 断言 0 != 1，
+    # main 直接变红且与任何改动无关）。相对日期永不过期。
+    _RECENT = (datetime.now(timezone.utc) - timedelta(days=10)).isoformat()
     ORDERS = {"items": [{"orderNo": "ORD-1", "customerPhone": "13800000001",
-                         "createdAt": "2026-09-01T10:00:00+08:00",
+                         "createdAt": _RECENT,
                          "totalAmount": "100.00", "actualAmount": "90.00"}]}
     TICKETS = {"items": [{"id": "T1", "customerId": "C1", "ticketType": "return",
-                          "createdAt": "2026-09-02T10:00:00+08:00"}]}
+                          "createdAt": _RECENT}]}
 
     def _responses(self):
         return {VALUE_VIEW_CUSTOMERS_ENDPOINT: {"success": True, "data": {"items": self.CUSTOMERS}},
