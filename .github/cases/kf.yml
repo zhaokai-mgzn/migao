@@ -902,3 +902,32 @@ cases:
         - "frontend/admin-web/tests/unit/pages/human-sessions-kf-stats.test.tsx"
       ci: [pr-check.yml]
       verifies: []
+
+  # ── KF-040 日期衰减（issue #9453）────────────────────────────────────────────
+  # 为什么归 kf 域：它由微信客服这条线的一次事故带出来（2026-12-01 五个 KF PR 同时卡死），
+  # 但**判据本身是 CI 基础设施**（台账到期日 / fixture 窗口日期），所以走 backend-contract 分类
+  # （正确判定层在单测，不在 LLM 层）。
+  - id: KF-040
+    legacy_id: ""
+    title: "日期衰减看护 — 台账到期日与 fixture 窗口日期不得「到点自动炸」"
+    domains: [kf]
+    tier: normal
+    tags: [ci, guard, date-decay]
+    truths_ref: [ci.date-decay]
+    user_inputs:
+      - "扫描 .github/**/*.json 的 *_expires / review_by 到期日，以及测试文件里越过命名窗口常量的绝对日期"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "台账到期日：已过期 ⇒ 判红并点名「文件 · 字段=日期（剩 N 天）」；14 天内到期 ⇒ 打印预警但**不阻断**"
+      - "fixture 窗口日期：测试文件声明命名窗口常量（*WINDOW_DAYS*，7≤N≤730）又写绝对日期时，日期距今 > N 天 ⇒ 判红并要求改相对日期"
+      - "红证：造一颗写死日期的炸弹必红、相对日期不误伤、过期台账必红（`test_date_decay_guard.py`）"
+      - "每日看护：`drift-audit.yml` 的 `date-decay` job 跑同一份判定（`date_decay_scan.py` 单一源），写 Step Summary 并在过期时判红"
+    skip_reason: "[backend-contract] 判定层在单测（date_decay_scan.py + test_date_decay_guard.py），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-01 新增（issue #9453）：2026-12-01 一天炸两颗日期雷 —— skip 台账 pending_expires 到期把 main 上所有 PR 拖红；客户价值 fixture 写死 2026-09-01 越过 90 天窗口，伪装成业务聚合 bug"
+    traces:
+      tests:
+        - "tests/unit_ci_workflows/test_date_decay_guard.py"
+        - "tests/unit_ci_workflows/date_decay_scan.py"
+      ci: [drift-audit.yml]
+      verifies: []

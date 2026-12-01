@@ -522,6 +522,12 @@
       "guards": "C 端顾客小程序下线后的类级锁：frontend/mini-app 不许长回来；机器面（workflow/脚本/台账/依赖/根文档）不许再指向已删路径；用例 traces 不许留幽灵引用；同名 required check 必须仍上报",
       "red_proof": "mkdir -p frontend/mini-app && git add frontend/mini-app/README.md ⇒ test_directory_and_tracked_files_stay_empty 红；在任意 MACHINE_GLOBS 文件里写 frontend/mini-app ⇒ test_machine_faces_have_zero_references 红",
       "owner": "#9233"
+    },
+    {
+      "path": "tests/unit_ci_workflows/test_date_decay_guard.py",
+      "guards": "日期衰减：台账里的到期日（`*_expires` / `review_by`）已过期 ⇒ 红，14 天内到期 ⇒ 预警；测试文件声明命名窗口常量（`*WINDOW_DAYS*`）又写绝对日期时，日期距今不得大于该窗口（2026-12-01 一天炸两颗：skip 台账 pending_expires 到期把 main 上所有 PR 拖红、客户价值 fixture 写死 2026-09-01 越过 90 天窗口伪装成业务 bug）",
+      "red_proof": "把 .github/skip-exemption-baseline.json 的 pending_expires 改成昨天 ⇒ test_no_expired_ledger_dates 红并点名文件+字段；把 tests/test_customer_manage.py 的 ORDER_DATE 改回写死 2026-09-01 ⇒ test_fixture_dates_stay_inside_their_window 红并点名该文件与窗口天数",
+      "owner": "#9453"
     }
   ]
 }
