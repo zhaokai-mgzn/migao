@@ -57,6 +57,14 @@ public class AgentSessionListResponse {
     /** 最新一条出站的企微错码（issue #9422）：只在 `sendStatus = failed` 时有值。 */
     private Integer sendFailType;
 
+    /**
+     * 企微客服会话状态（issue #9457）：0 未处理 / 1 由智能助手接待 / 2 待接入池 / 3 由人工接待 / 4 已结束。
+     *
+     * <p>🔴 界面必须据此**事前**判断能不能发消息：企微只在 0/1 允许 {@code kf/send_msg}，
+     * 2/3 一律 95018。把它显示成"发送失败"是把平台限制伪装成产品 bug。</p>
+     */
+    private Integer kfState;
+
     /** 48h 窗口内已用条数（窗口过期或无记录 ⇒ 0）。 */
     private Integer budgetUsed;
 

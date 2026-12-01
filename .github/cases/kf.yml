@@ -902,3 +902,24 @@ cases:
         - "frontend/admin-web/tests/unit/pages/human-sessions-kf-stats.test.tsx"
       ci: [pr-check.yml]
       verifies: []
+  - id: KF-042
+    title: "结束本段：前端调用形状与错误透出（HTTP 200 + ok:false 的 error 必须原样带回）"
+    domains: [kf]
+    tier: normal
+    tags: [kf, handoff, ui]
+    precondition: "本用例是 [frontend-contract] 的**请求形状契约**（不进 agent-eval 冒烟）：判据 mock `@/lib/request` 后直接调 `returnKfSessionToAi`，不连服务端。前置 = `frontend/admin-web/src/lib/kf-session-recovery.ts` 在位；被删/改名 ⇒ 判据 ImportError 当场红。"
+    user_inputs:
+      - "会话被企微接管时点「结束本段」，失败了要能看到原因"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "URL 逐字为 `/api/admin/kf/sessions/{sessionId}/return-to-ai`（`lib/api.ts` 是 LOC 冻结文件，能力落在新文件里）"
+      - "服务端 `ok:false` 时必须把 `error` **原样带回**（企微错因是可行动的，吞成一句「结束失败」等于让人重试到死）"
+      - "响应体为空时仍返回带 `sessionId` 的结构（调用方不会读到 undefined）"
+    skip_reason: "[frontend-contract] 纯前端请求形状判据，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-01 新增（issue #9457 / QA Growth Gate 要求 src 新增文件必须有对应测试）：3 条判据锁 URL / 错误透出 / 空体兜底。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/lib/kf-session-recovery.test.ts"
+      ci: [pr-check.yml]
+      verifies: []
