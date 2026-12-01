@@ -240,6 +240,18 @@ def create_app() -> FastAPI:
             content={"code": exc.code, "detail": exc.detail},
         )
 
+    # issue #9447（临时诊断，定位完回退）：未处理异常原先一律回裸 `Internal Server Error`，
+    # 线上根本看不出成因（2026-12-01 建会话 500 连查两轮只能靠猜：DB 权限？RLS？约束？）。
+    # 这里把**异常类名 + 首 300 字**带回响应体 —— 一次调用就能定性，而不是再猜一轮。
+    # 放在 main.py 而不是各端点：一个出口、覆盖全部路由，且不动已冻结的大文件（loc 棘轮）。
+    @app.exception_handler(Exception)
+    async def _unhandled_exception(request, exc: Exception):
+        from fastapi.responses import JSONResponse
+        return JSONResponse(
+            status_code=500,
+            content={"detail": f"{type(exc).__name__}: {str(exc)[:300]}"},
+        )
+
     # 健康检查
     @app.get("/health")
     async def health_check():
