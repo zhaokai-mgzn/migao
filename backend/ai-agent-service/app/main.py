@@ -283,7 +283,9 @@ def create_app() -> FastAPI:
                 content={"status": "not_ready", "service": settings.APP_NAME,
                          "checks": report.as_dict()},
             )
-        return {"status": "ready", "service": settings.APP_NAME, "checks": report.as_dict()}
+        # 200 的响应体**保持原样**（`{status, service}`）：探针只需要活着/没活着，
+        # 读数放在 503 上（「为什么没准备好」才需要细节），免得监控/告警规则跟着变。
+        return {"status": "ready", "service": settings.APP_NAME}
 
     # LLM 主凭据探针（issue #8084）：**服务活着 ≠ AI 可用**。
     #
