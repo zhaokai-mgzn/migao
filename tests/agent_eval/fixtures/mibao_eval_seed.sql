@@ -895,7 +895,9 @@ WHERE p.id = 'prod_eval_2699' AND p.tenant_id = 1;
 --   这是典型的**时间炸弹夹具**（同 #9451：断言里写死 2026-09-01 ⇒ 90 天后必红）。
 -- 出口：收敛段每次把窗口挪回「现在」，用例断的才是「有空窗口能查到」这件事本身。
 UPDATE finance_transactions
-SET occurred_at = NOW() - (ord * INTERVAL '1 day'), deleted = 0
+-- ⚠️ 偏移必须**小于一天**：用「天」会把行放到上月末（月初跑 ⇒ 本月窗口内 0 行，
+--    实测：`Phase 5 核对: 本月窗口内流水=0`，真库判据 test_worklog_seed_realpg 当场红）。
+SET occurred_at = NOW() - (ord * INTERVAL '1 minute'), deleted = 0
 FROM (VALUES ('ftx_eval_7043_0001', 1), ('ftx_eval_7043_0002', 2), ('ftx_eval_7043_0003', 3))
      AS v(id, ord)
 WHERE finance_transactions.id = v.id AND finance_transactions.tenant_id = 1;
