@@ -97,7 +97,11 @@ def window_fixture_findings(today: datetime.date, root: Path = REPO_ROOT) -> lis
             if not windows:
                 continue
             window = min(windows)
-            for y, m, d in ISO_RE.findall(text):
+            # ⚠️ 只看**代码**，不看注释：注释里的示例日期不是 fixture
+            #    （2026-12-01 实测：修好 fixture 后，注释里那句"写死 2026-09-01 会过期"
+            #     反而把守卫自己判红了 —— 判据必须认语义位置，不是文本位置）。
+            code = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
+            for y, m, d in ISO_RE.findall(code):
                 day = _parse(f"{y}-{m}-{d}")
                 if day is None:
                     continue
