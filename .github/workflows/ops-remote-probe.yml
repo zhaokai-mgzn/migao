@@ -70,22 +70,54 @@ jobs:
           PROBE
 
           B64=$(base64 -w0 < /tmp/probe.sh)
-          INVOKE=$(aliyun swas-open run-command --region "$REGION" --instance-id "$INSTANCE" \
-            --name "kf-db-probe-$(date +%s)" --command-type RunShellScript \
-            --command-content "echo $B64 | base64 -d > /tmp/probe.sh; bash /tmp/probe.sh" 2>&1) || { echo "$INVOKE"; exit 1; }
+
+          # aliyun CLI 双形态兼容（新版 kebab / 旧版 Camel；新版 region 参数名是 --biz-region-id）
+          run_cmd() {
+            local k=$1 c=$2; shift 2
+            local out1 out2
+            out1=$(aliyun swas-open "$k" "$@" 2>&1) && { echo "$out1"; return 0; }
+            if echo "$out1" | grep -qE "not a valid api|unknown flag"; then
+              local camel=() a
+              for a in "$@"; do
+                case "$a" in
+                  --instance-id) camel+=(--InstanceId) ;;
+                  --biz-region-id) camel+=(--RegionId) ;;
+                  --name) camel+=(--Name) ;;
+                  --type) camel+=(--Type) ;;
+                  --timeout) camel+=(--Timeout) ;;
+                  --command-content) camel+=(--CommandContent) ;;
+                  --invoke-id) camel+=(--InvokeId) ;;
+                  *) camel+=("$a") ;;
+                esac
+              done
+              out2=$(aliyun swas-open "$c" "${camel[@]}" 2>&1) && { echo "$out2"; return 0; }
+              out1="$out1
+-- camel fallback --
+$out2"
+            fi
+            echo "$out1"; return 1
+          }
+
+          INVOKE=$(run_cmd run-command RunCommand \
+            --instance-id "$INSTANCE" --biz-region-id "$REGION" \
+            --name "kf-db-probe" --type RunShellScript --timeout 300 \
+            --command-content "echo $B64 | base64 -d > /tmp/probe.sh; bash /tmp/probe.sh") || { echo "$INVOKE" | head -c 1200; exit 1; }
           echo "$INVOKE" | head -c 400
           ID=$(echo "$INVOKE" | grep -o '"InvokeId":"[^"]*"' | head -1 | cut -d'"' -f4)
           echo "invoke id: $ID"
           [ -n "$ID" ] || { echo "::error::拿不到 InvokeId"; exit 1; }
-          for i in $(seq 1 30); do
+
+          for i in $(seq 1 40); do
             sleep 5
-            OUT=$(aliyun swas-open describe-invocation-result --region "$REGION" --instance-id "$INSTANCE" --invoke-id "$ID" 2>&1) || true
+            OUT=$(run_cmd describe-invocation-result DescribeInvocationResult \
+              --instance-id "$INSTANCE" --biz-region-id "$REGION" --invoke-id "$ID" 2>&1) || true
             STATE=$(echo "$OUT" | grep -o '"InvocationStatus":"[^"]*"' | head -1 | cut -d'"' -f4)
             echo "poll $i: ${STATE:-?}"
             case "${STATE:-}" in
               Success|Failed|Timeout|Stopped)
                 echo "===== REMOTE OUTPUT ====="
-                echo "$OUT" | grep -o '"Output":"[^"]*"' | head -1 | cut -d'"' -f4 | base64 -d 2>/dev/null || echo "$OUT" | head -c 2000
+                RAW=$(echo "$OUT" | grep -o '"Output":"[^"]*"' | head -1 | cut -d'"' -f4)
+                if [ -n "$RAW" ]; then echo "$RAW" | base64 -d 2>/dev/null || echo "$RAW"; else echo "$OUT" | head -c 3000; fi
                 echo "===== END ====="
                 exit 0 ;;
             esac
