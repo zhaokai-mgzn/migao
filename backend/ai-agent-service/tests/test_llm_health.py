@@ -289,13 +289,25 @@ class TestRecovery:
 
 # ── 判据 6：`/ready` 语义不变（不许放大成容器 unhealthy → 重启 churn）───────────
 
+def _ready_report():
+    """就绪读数替身（`/ready` 200 时只回 `{status, service}`，读数只在 503 上出现）。"""
+    from app.utils.health import DependencyReading, ReadinessReport
+
+    return ReadinessReport(
+        db=DependencyReading(name="db", up=True, detail="ok"),
+        redis=DependencyReading(name="redis", up=True, detail="ok"),
+    )
+
+
 class TestReadySemanticsUnchanged:
     def test_ready_stays_200_and_never_probes_the_llm(self, monkeypatch):
         app = _app(monkeypatch)
-        readiness = AsyncMock(return_value=True)
+        # `/ready` 自 issue #9465 起调 `check_readiness_report()`（带读数），不再是 bool 版；
+        # 判据意图不变：**探针不探 LLM**。
+        readiness = AsyncMock(return_value=_ready_report())
         probe = AsyncMock(return_value=AIMessage(content="pong"))
 
-        with patch("app.utils.health.check_readiness", readiness), \
+        with patch("app.utils.health.check_readiness_report", readiness), \
                 patch.object(ChatOpenAI, "ainvoke", probe):
             body = TestClient(app).get("/ready").json()
 
@@ -307,7 +319,7 @@ class TestReadySemanticsUnchanged:
         """选型是**独立端点**，不是「`/ready` 带 degraded 字段」——口径要在判据里钉死，防止两边都做。"""
         app = _app(monkeypatch)
 
-        with patch("app.utils.health.check_readiness", AsyncMock(return_value=True)):
+        with patch("app.utils.health.check_readiness_report", AsyncMock(return_value=_ready_report())):
             body = TestClient(app).get("/ready").json()
 
         assert set(body) == {"status", "service"}
