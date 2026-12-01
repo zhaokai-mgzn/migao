@@ -91,9 +91,7 @@ jobs:
                 esac
               done
               out2=$(aliyun swas-open "$c" "${camel[@]}" 2>&1) && { echo "$out2"; return 0; }
-              out1="$out1
--- camel fallback --
-$out2"
+              out1="$out1 | camel-fallback: $out2"
             fi
             echo "$out1"; return 1
           }
