@@ -19,6 +19,7 @@
 
 | # | 判据 | 失败意味着 |
 |---|---|---|
+| 0 | 回调端点**活着**且**只接受合法签名** | 500/超时 ⇒ 顾客消息根本到不了平台；200 放行裸请求 ⇒ 签名校验被拆 |
 | 1 | 至少 1 个客服渠道 `status=active` | 企微客服账号没接进来 ⇒ 顾客发消息也不会到平台 |
 | 2 | 会话列表带 `kfState` 字段 | #9458 未部署 ⇒ 前台无法判断「能不能发」 |
 | 3 | 所有 `kfState` ∈ 0..4 | 状态机越界（企微口径漂移或写错） |
@@ -75,6 +76,25 @@ def login():
     return token
 
 
+def callback_liveness():
+    """回调端点活着吗？（**只读**：不带合法签名，验证的是「有校验且没 5xx」）
+
+    为什么这条排第一：顾客消息**只有**通过回调才能到平台。回调挂了的表现是
+    「顾客发了消息，平台什么都没有」—— 与「客服功能坏掉」几乎无法区分。
+    期望形态：422 + 「签名不合法」（说明端点活着、且**没有**把签名校验拆掉）；
+    500/超时 ⇒ 回调本身有问题；200 + 正常报文 ⇒ 裸请求被放行，签名校验缺失。
+    """
+    status, res = http("GET", "/api/kf/callback?msg_signature=x&timestamp=1&nonce=1&echostr=abc")
+    if status == 0:
+        return False, f"回调不可达（{res.get('error')}）"
+    if status >= 500:
+        return False, f"回调 {status}（服务端异常）"
+    msg = str((res.get("error") or {}).get("message", ""))
+    if "签名" in msg:
+        return True, f"HTTP {status} · {msg}"
+    return False, f"意外形态：HTTP {status} · {msg or json.dumps(res, ensure_ascii=False)[:120]}"
+
+
 def version(base):
     status, res = http("GET", "/api/version", base=base)
     if status != 200:
@@ -92,6 +112,10 @@ def main():
     print("── 版本 ──")
     print(f"  ai-agent : {ver_api['sha']}  builtAt={ver_api['builtAt']}")
     print(f"  admin-api: {ver_admin['sha']}  builtAt={ver_admin['builtAt']}")
+
+    # ── 0. 回调端点（顾客消息的唯一入口）──────────────────────────────
+    ok_cb, reading_cb = callback_liveness()
+    findings.append((ok_cb, "回调端点活着且只接受合法签名", reading_cb))
 
     # ── 1. 客服渠道 ──────────────────────────────────────────────────
     status, res = http("GET", "/api/admin/kf/channels", token)
