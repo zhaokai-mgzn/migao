@@ -794,7 +794,7 @@ cases:
     # 永不满足的悬空声明；效果层不落空：「末轮真的把商品查出来了」仍有 success 断言）。
     must_succeed:
       - tool: product_detail
-    skip_reason: "需要多轮对话，跑一遍耗时较长"
+    skip_reason: "[backend-contract] 需要多轮对话，跑一遍耗时较长"
     merge_log: "eval L001 独有；压缩阈值按代码校准 20→12 ｜ 2026-09-21（issue #4992 的 case-trust burn-down 缴费，metric=entries ⇒ 整条销账）：补 `precondition[product_count_for_keyword: 遮光窗帘, expect: 1]`（真前置 —— 按名定位下单对象，同名副本会让 agent 合理地要求澄清而报告只表现为「agent 不干活」）+ `must_succeed[order_create]`（效果层，「调用了 ≠ 成了」）+ `namespaces[customer_phone:13800138000]`（**弱证据**，如实登记：夹具层无「删掉本用例建的那笔订单」的复位动作）；`user_inputs` / `expectations` / `data_checks` / `skip_reason` 一字未动、断言强度不放宽 ｜ 2026-09-24（issue #5247，用户裁定 2026-09-23 B 端只读化）：`order_create` 从 B 端解绑（只剩 C 端）⇒ 末轮写步改判为双端共享的 `product_detail` 只读核对（否则静态判据把本用例判成「只能跑元元却未标注 persona」，成为 CI 阻塞；不改语义：本用例证的是压缩后上下文复用，与写无关）。expectations / must_succeed 由 order_create 改判为 product_detail，末轮 user_inputs 由「给张三下遮光窗帘的订单」改为「看看遮光窗帘的详情」，data_checks 第 3 条同步改判（「复用前几轮的 UUID」→「复用前几轮解析出的商品（遮光窗帘）」）；namespaces / precondition / skip_reason / truths_ref / 其余 user_inputs 原样未动。"
     traces:
       tests:
@@ -824,7 +824,7 @@ cases:
     data_checks:
       - "admin-api 签发的 JWT alg 必须为 RS256；RSA 密钥缺失/加载失败时 JwtTokenProvider.init 必须抛 IllegalStateException（fail-fast），禁止静默回退 HS256"
       - "ai-agent 拒绝非 RS256 token（TOKEN_INVALID: The specified alg value is not allowed）只应作为对侧故障信号，正常登录链路不得触发"
-    skip_reason: "后端签名契约由 Java 单测验证（JwtTokenProviderTest），非 LLM 行为，不进入 agent-eval 冒烟"
+    skip_reason: "[backend-contract] 后端签名契约由 Java 单测验证（JwtTokenProviderTest），非 LLM 行为，不进入 agent-eval 冒烟"
     merge_log: "2026-08-15 新增：黄金策新建会话 TOKEN_INVALID 线上 bug 根因（admin-api RSA 密钥加载失败时静默降级 HS256，ai-agent 仅接受 RS256）"
     traces:
       tests:
@@ -865,7 +865,7 @@ cases:
       # 改写口径 = 如实描述**修好之后**生效的契约（不做"写一条会恒红的期待"的假断言）：
       - "权限码（而非角色白名单）是工具层的控权关口：工具声明 `required_permissions` 时，`ToolContext.permissions` 须含任一码（或 `*`）才放行，工具内再按 action 二次校验（现状仅 employee_manage 实装，#4106 铺开后为全部 B 端工具）"
       - "角色白名单 `allowed_roles` 只做**粗筛与路由**，不承担细粒度控权：它既不保证'有权限码者一定放行'（漂移即假性拒绝，#4106 F4），也不保证'无权限码者一定被拒'（order_query/product_search/dashboard_stats 含 customer 属 C 端共用，非越权）；越权拦截的最终关口是 admin-api 的 `@RequirePermission` 403（#4105）"
-    skip_reason: "认证/路由/工具权限由 ai-agent 单测验证（test_utils_auth.py 等），非 LLM 行为，不进入 agent-eval 冒烟"
+    skip_reason: "[backend-contract] 认证/路由/工具权限由 ai-agent 单测验证（test_utils_auth.py 等），非 LLM 行为，不进入 agent-eval 冒烟"
     merge_log: "2026-09-02 新增：POC 演示审查 D 项 — 角色码漂移导致商户员工（非 admin）黄金策对话全部 401（UserRole 枚举硬编码三值 vs admin-api 签发五角色码）；修复 UserRole 枚举 + mibao.allowed_roles + 工具层 allowed_roles 三方对齐。2026-09-18 修正（issue #4108 / 父 #4103 Pkg D）：删掉一条**断言了不存在行为**的 data_check —— 原文称「工具层按 admin-api 权限码放行 operator、customer 仍被拒」，实测全仓 39 个工具只有 employee_manage 声明 required_permissions（权限码控权未铺开，#4106 才铺），且 order_query/product_search/dashboard_stats 的 allowed_roles 本身就含 customer（工具层角色白名单不是防越权关口）⇒ 改为如实描述修好后的契约：权限码是工具层控权关口（#4106），越权最终由 admin-api @RequirePermission 403 拦截（#4105）。"
     traces:
       tests:
