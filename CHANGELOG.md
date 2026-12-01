@@ -40,6 +40,13 @@
 - **判据**：`test_prompt_time_anchor.py` 5 条（真日期 / 可注入时刻 / 不缓存 / 禁编造文案 / 位居最顶）；MC-099。
 - **连带**：三个 prompt 长度上限按实测上抬（order 16000 / knowledge 7800 / customer_aftersales 10000 /
   customer_general 8600），增量是等长机械注入、无可 trim —— 未放宽任何断言语义。
+### 微信客服：转人工只在本平台发生（企微状态恒保持 1）（2026-12-01，issue #9461）
+
+- **裁定**：不遵循企微的转人工规则 —— 顾客要人工时由我们建本地人工会话、AI 让位，
+  **企微会话状态保持 1**（只有 0/1 允许 `kf/send_msg`，切走就等于我们工作台发不出消息）。
+- **固化**：`KfHandoffNeverEntersWecomHumanStatesTest` 4 条静态判据（transferToHuman 不得调状态变更 /
+  全仓不得推入池 / `STATE_HUMAN` 只许出现在恢复路径 / AI 让位靠本地会话判断）。
+- **红证**：给 `transferToHuman` 加一行 `transServiceState(..., STATE_HUMAN)` ⇒ 2 条判据当场红。
 ### ai-agent 部署腿也做数据库可达性预检（2026-12-01，issue #9465）
 
 - **病**：ai-agent 的库连接来自 `.env.ai-agent` 的 `DATABASE_URL`，与 `.env.admin-api` 的 `RDS_HOST` **各自漂移**；
