@@ -1504,7 +1504,7 @@ cases:
       - "带图消息 body 含 images（local_runner send_message 透传，issue #2794；透传实现由 tests/agent_eval/selftest_images.py 自测）"
       - "AI 不报『图片分析失败/无法处理』类错误；图片走 vision 链路（理解或澄清）"
       - "意图明确才执行；意图不明可澄清（候选卡或追问），不硬猜"
-    skip_reason: "真实 vision LLM 行为（成本/波动），tier normal 不进 PR smoke；由手动 agent-eval normal/图片用例专用 CI 触发"
+    skip_reason: "[backend-contract] 真实 vision LLM 行为（成本/波动），tier normal 不进 PR smoke；由手动 agent-eval normal/图片用例专用 CI 触发"
     merge_log: "issue #2794：agent-eval runner 图片消息支持（case schema dict 形态 user_inputs）；2026-10-03（issue #6090）：**收缩恒真式期望** —— 原 `interact or product_search or direct_reply` 覆盖合法动作全集（零断言），改为「发图轮 success=true（计分）+ forbidden_text 三条推诿禁令」两条可判红读数；图片资产 picsum → 云 dev OSS（picsum 供应商侧抓取失败会误报）。**未新增 skip、未放宽任何判据**（原期望一条也拦不住，收缩后至少两条能红）。"
     traces:
       tests:

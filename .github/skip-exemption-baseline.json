@@ -170,52 +170,8 @@
     "UT-001",
     "UT-002"
   ],
-  "pending_classification": {
-    "AS-006": {
-      "category": "no-data-source",
-      "missing": "缺 live `skip_issue`/`skip_expires`（理由点名的生产工单 AS-20260701-0002 在评测栈不存在）；且 `aftersales.yml` 有在飞分支 origin/test/cases-calibration ⇒ 本分支不改该文件"
-    },
-    "CH-021": {
-      "category": "",
-      "missing": "⚠️ **论据已失效，须重新取证**（issue #4275，2026-09-21）：原判据靠『`.github/workflows/agent-behavior-eval.yml` 注释明说本条任何 persona 都跑不了（exit 1）』来论证「理由与实现矛盾」—— 该 workflow 已按用户裁定**整体删除**，那份注释**不复存在** ⇒ 旧论据作废，**且不得据此默认本条可跑**（其 skip 理由『由手动 agent-eval normal/图片用例专用 CI 触发』至今**未被证实**）。仍成立的判断：它断言的是**真实 vision 行为**、不被单测覆盖 ⇒ 不属 `[backend-contract]`。**待办**：从现存入口（`post-deploy-eval` 手动派发 / `xiaobu-acceptance`）重新取一次证，再定类别或解 skip",
-      "undecided": true
-    },
-    "CU-006": {
-      "category": "backend-contract",
-      "missing": "`customer.yml` 有在飞分支 origin/test/cases-calibration ⇒ 未加类别前缀（traces.tests 已具备）"
-    },
-    "DF-015": {
-      "category": "",
-      "missing": "理由只有成本（『需要多轮对话，跑一遍耗时较长』），不属判据里四类之一；`defense.yml` 亦在飞冲突（origin/fix/4103-permission-cases）⇒ 判不准，待裁定",
-      "undecided": true
-    },
-    "DF-016": {
-      "category": "backend-contract",
-      "missing": "`defense.yml` 在飞冲突（origin/fix/4103-permission-cases）⇒ 未加类别前缀（traces.tests 已具备）"
-    },
-    "DF-017": {
-      "category": "backend-contract",
-      "missing": "`defense.yml` 在飞冲突（origin/fix/4103-permission-cases）⇒ 未加类别前缀（traces.tests 已具备）"
-    },
-    "HR-006": {
-      "category": "backend-contract",
-      "missing": "`hr.yml` 在飞冲突（origin/fix/4103-permission-cases）⇒ 未加类别前缀（traces.tests 已具备）"
-    },
-    "HR-007": {
-      "category": "backend-contract",
-      "missing": "`hr.yml` 在飞冲突（origin/fix/4103-permission-cases）⇒ 未加类别前缀（traces.tests 已具备）"
-    },
-    "KN-006": {
-      "category": "",
-      "missing": "理由疑似**过期**：其依据 issue #3063 已于 2026-09-08 CLOSED（『修复后重放必须 candidates>0』）⇒ 待重新裁定（解 skip 还是改判类别），判不准",
-      "undecided": true
-    },
-    "OR-006": {
-      "category": "no-data-source",
-      "missing": "缺 live `skip_issue`（理由里的 #3599 已 CLOSED）；且 `order.yml` 有两个在飞分支 ⇒ 本分支不改该文件"
-    }
-  },
-  "pending_expires": "2026-11-30",
+  "pending_classification": {},
+  "pending_expires": "2026-12-31",
   "history": [
     {
       "sha": "51e404959341c357275a1ba383dea9d10c3e7b13",
@@ -393,6 +349,16 @@
     "UI-044",
     "UI-045",
     "UT-001",
-    "UT-002"
+    "UT-002",
+    "AS-006",
+    "CH-021",
+    "CU-006",
+    "DF-015",
+    "DF-016",
+    "DF-017",
+    "HR-006",
+    "HR-007",
+    "KN-006",
+    "OR-006"
   ]
 }

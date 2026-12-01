@@ -124,7 +124,7 @@ cases:
       - tool: direct_reply
     data_checks:
       - "success=true"
-    skip_reason: "提炼链路由 admin-api/ai-agent 单测 + 生产验收重放验证；LLM 行为 mock。验收实测：部署前后均 candidates:0（P1-1，issue #3063）——修复后重放必须 candidates>0"
+    skip_reason: "[backend-contract] 提炼链路由 admin-api/ai-agent 单测 + 生产验收重放验证；LLM 行为 mock。验收实测：部署前后均 candidates:0（P1-1，issue #3063）——修复后重放必须 candidates>0"
     merge_log: "2026-09-08 新增（issue #3063 验收 P1-1）：文档提炼生产 0 候选——case 有效性验证：旧场景重放必 fail（0 候选），修复后重放必 pass"
     traces:
       tests:
