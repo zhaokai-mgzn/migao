@@ -77,20 +77,15 @@ def test_unreachable_database_aborts_ai_agent_deploy(tmp_path):
 
 
 def test_reachable_database_passes(tmp_path):
+    """可达 ⇒ 放行，且**必须**打出具名读数（不是静默通过）。"""
     port = _free_port()
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as srv:
         srv.bind(("127.0.0.1", port))
         srv.listen(1)
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-            r = None
-            try:
-                probe.connect(("127.0.0.1", port))
-            except OSError:
-                pass
         r = _run(tmp_path, f"DATABASE_URL=postgresql+asyncpg://u:p@127.0.0.1:{port}/db\n",
                  {"BUILD_SERVICE": "ai-agent"})
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "ai-agent 数据库可达" in r.stdout
+    assert "ai-agent 数据库可达" in r.stdout, f"可达时必须打出具名读数，实际 stdout={r.stdout!r}"
 
 
 def test_missing_database_url_skips_without_green(tmp_path):
