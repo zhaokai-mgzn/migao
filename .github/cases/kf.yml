@@ -926,7 +926,6 @@ cases:
     domains: [kf]
     tier: normal
     tags: [kf, handoff, guard]
-    truths_ref: [kf.handoff]
     user_inputs:
       - "顾客要求人工 / 坐席接管：转人工这件事只在我们平台发生，还是也会改企微会话状态？"
     expectations:
