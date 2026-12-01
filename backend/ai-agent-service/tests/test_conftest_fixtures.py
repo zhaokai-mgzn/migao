@@ -45,7 +45,19 @@ def test_test_client_fixture_constructs_and_serves_health(test_client):
     assert resp.status_code == 200, f"/health 应 200，实际 {resp.status_code}: {resp.text}"
 
     body = resp.json()
-    assert body["status"] == "healthy", f"/health.status 应为 healthy，实际 {body!r}"
+    # issue #9465：/health **恒 200**（存活语义），但依赖读数会把它标成 degraded ——
+    # 判据是「状态与读数自洽」而不是「永远 healthy」：
+    #   healthy ⇒ 所有依赖 up；degraded ⇒ 至少一个 down，且**必须带原因原文**（否则又回到"只有绿灯"时代）。
+    assert body["status"] in ("healthy", "degraded"), f"/health.status 取值异常：{body!r}"
+    checks = body.get("checks") or {}
+    assert set(checks) == {"db", "redis"}, f"/health 必须回依赖读数（checks.db / checks.redis）：{body!r}"
+    if body["status"] == "healthy":
+        assert all(c["up"] for c in checks.values()), f"status=healthy 但存在 down 依赖：{body!r}"
+    else:
+        downs = [k for k, c in checks.items() if not c["up"]]
+        assert downs, f"status=degraded 但所有依赖都是 up：{body!r}"
+        for k in downs:
+            assert checks[k]["detail"], f"{k} down 必须带原因原文（空 detail 等于让人去翻日志）：{body!r}"
     assert body["service"] == settings.APP_NAME, f"/health.service 应为 {settings.APP_NAME}，实际 {body!r}"
     assert body["version"] == settings.APP_VERSION, f"/health.version 应为 {settings.APP_VERSION}，实际 {body!r}"
 
