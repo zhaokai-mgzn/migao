@@ -316,7 +316,9 @@ export default function HumanAgentSessionsPage() {
       await loadSessions()
       await loadDetail(selectedId)
     } catch (e) {
-      setTakeoverError(e instanceof Error ? e.message : '结束本段失败')
+      // 服务端已给出可行动原因时用它的（`returnKfSessionToAi` 把 `ok:false` 的 error 带回来了）；
+      // 传输层原文不外泄（`server-error-copy` 判据：`src/app` 里不得三元直接端 `e.message`）
+      setTakeoverError('结束本段失败，请稍后重试')
     }
   }
 
