@@ -60,11 +60,16 @@ class TestCreateApp:
                 resp = client.get("/health")
         assert resp.status_code == 200
         data = resp.json()
-        assert data == {
-            "status": "healthy",
-            "service": "ai-agent-service",
-            "version": "1.0.0",
-        }
+        # issue #9465：/health 现在**恒 200** 且带依赖读数（checks.db / checks.redis）——
+        # 存活语义与就绪语义分开：容器活着就该保留，能不能接流量看 /ready。
+        assert data["service"] == "ai-agent-service"
+        assert data["version"] == "1.0.0"
+        assert data["status"] in ("healthy", "degraded")
+        assert set(data["checks"]) == {"db", "redis"}
+        assert isinstance(data["checks"]["db"]["up"], bool)
+        if not data["checks"]["db"]["up"]:
+            # 挂了必须给原因原文（空 detail 会让下一个人只能翻日志）
+            assert data["checks"]["db"]["detail"]
 
 
 class TestLifespan:

@@ -252,26 +252,38 @@ def create_app() -> FastAPI:
             content={"detail": f"{type(exc).__name__}: {str(exc)[:300]}"},
         )
 
-    # 健康检查
+    # 健康检查（**存活 + 依赖读数**，issue #9465）
+    #
+    # ⚠️ 本端点**恒 200**（存活语义）：容器活着就该被保留，依赖挂了不等于进程该被重启。
+    #    2026-12-01 的教训不在状态码，而在**信息**：`DATABASE_URL` 主机名解析不了（gaierror）、
+    #    业务全挂，而旧版 `/health` 只回 status=healthy ⇒ 部署绿、容器绿、只有顾客发现 AI 不说话。
+    #    故这里把每个依赖的读数（up/down + **原因原文**）一并回出：`status` 为 degraded 即可报警。
+    #    判「能不能接流量」用 `/ready`（它才返回 503）；两者口径刻意分开（同 `/internal/llm-health`）。
     @app.get("/health")
     async def health_check():
+        from app.utils.health import check_readiness_report
+        report = await check_readiness_report()
         return {
-            "status": "healthy",
+            "status": "healthy" if report.ok else "degraded",
             "service": settings.APP_NAME,
             "version": settings.APP_VERSION,
+            "checks": report.as_dict(),
         }
 
     # Readiness：探活 Redis + DB（供 compose healthcheck / 编排使用，fail-closed）
     @app.get("/ready")
     async def ready_check():
         from fastapi.responses import JSONResponse
-        from app.utils.health import check_readiness
-        if not await check_readiness():
+        from app.utils.health import check_readiness_report
+        report = await check_readiness_report()
+        if not report.ok:
+            # 503 必须带上**哪一项**挂了与**为什么**（改前只有一句 not_ready ⇒ 翻日志才知道是 gaierror）
             return JSONResponse(
                 status_code=503,
-                content={"status": "not_ready", "service": settings.APP_NAME},
+                content={"status": "not_ready", "service": settings.APP_NAME,
+                         "checks": report.as_dict()},
             )
-        return {"status": "ready", "service": settings.APP_NAME}
+        return {"status": "ready", "service": settings.APP_NAME, "checks": report.as_dict()}
 
     # LLM 主凭据探针（issue #8084）：**服务活着 ≠ AI 可用**。
     #

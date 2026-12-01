@@ -24,6 +24,16 @@
 - **改法**：新增 `ai-agent-db-preflight` 块 —— 从 `.env.ai-agent` 的 `DATABASE_URL` 抽 host:port，5s 内建不了 TCP ⇒ 中止部署。
 - **判据**：`test_swas_deploy_ai_agent_db_preflight.py` 4 条（不可达即红并点名 host 与 gaierror 形态 / 可达放行 /
   缺配置跳过不判绿 / 其它服务腿不受影响）。
+### ai-agent 的 `/health` 带依赖读数（能看见「为什么挂了」）（2026-12-01，issue #9465）
+
+- **病**：`/health` 只回 `status=healthy`；2026-12-01 `DATABASE_URL` 主机名解析不了（`gaierror`）、业务全挂，
+  而容器健康检查、部署腿、`/api/version` 全绿 —— 只能靠顾客报「AI 不说话」发现。
+  且 `/ready` 只回 bool，**原因被吞掉**，翻日志才知道是 DNS。
+- **改法**：`check_readiness_report()` 并行探测，每个依赖给 `{up, detail}`（`detail` = 异常类名 + 原文）；
+  `/health` **恒 200**（存活语义）但 `status` 变 `degraded` 且回 `checks`；`/ready` 503 时带同一份 `checks`。
+  顺带修掉「DB 一挂就 return ⇒ Redis 读数取不到」。
+- **判据**：`test_health.py` 8 条（新增 4：gaierror 原文透出 / DB 挂仍探 Redis / `/health` 200+degraded / `/ready` 503+原因）、
+  `test_main.py` 1 条（契约改为带 checks）；MC-009 用例文本同步。
 
 ### 微信客服池中会话可自动还给 AI（接待人员三级解析，无需配置）（2026-12-01，issue #9455）
 
