@@ -1582,11 +1582,22 @@ async def create_session(
     """
     session_memory = SessionMemory()
 
-    session_id = await session_memory.create_session(
-        tenant_id=current_user.tenant_id,
-        customer_id=current_user.user_id,
-        title=request.title,
-    )
+    # issue #9447：建会话 500 时，异常被全局处理器吞成裸 `Internal Server Error`，
+    # 线上无法定位（2026-12-01 评测第一步就死在这里）。这里把**异常类名 + 首 300 字**
+    # 带回响应体（仅本端点、仅需登录）—— 定位完即回退成通用 500。
+    try:
+        session_id = await session_memory.create_session(
+            tenant_id=current_user.tenant_id,
+            customer_id=current_user.user_id,
+            title=request.title,
+        )
+    except Exception as e:  # noqa: BLE001
+        from fastapi import HTTPException
+        logger.error(f"[chat/sessions] create failed: {type(e).__name__}: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=500,
+            detail=f"create_session_failed: {type(e).__name__}: {str(e)[:300]}",
+        ) from e
     logger.info(f"Session created: session_id={session_id}, user_id={current_user.user_id}, tenant_id={current_user.tenant_id}")
 
     # 获取创建的会话信息
