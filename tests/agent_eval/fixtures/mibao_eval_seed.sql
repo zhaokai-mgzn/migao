@@ -876,3 +876,22 @@ END $$;
 --     **不得放宽工具护栏**）
 --   · PR-016（applicable_category_id 未传）待重放判别：真行为缺口 → 修引导；等价变体 → 校准断言
 -- ============================================================================
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- 0. 收敛段（issue #9467 配套）：**种子拥有的行必须回到种子值**
+--    （与 `xiaobu_eval_seed.sql` 同一口径，理由见那里的长注释：
+--      `ON CONFLICT DO NOTHING` 让写用例改过的行永远修不回来 ⇒ 用例恒红且归因错。
+--      本文件拥有的商品 = `prod_eval_2699`；岗位 = tenant 1 的四个内置角色。）
+-- ─────────────────────────────────────────────────────────────────────────────
+UPDATE products p
+SET stock = 1000, status = 'on_sale', deleted = 0
+WHERE p.id = 'prod_eval_2699' AND p.tenant_id = 1;
+
+INSERT INTO roles (id, tenant_id, name, code, description, status, data_scope) VALUES
+  ('role_admin', 1, '管理员', 'admin', '租户管理权限', 'active', 'tenant'),
+  ('role_operator', 1, '运营', 'operator', '商品与订单运营', 'active', 'tenant'),
+  ('role_customer_service', 1, '客服', 'customer_service', '客服工作台权限', 'active', 'tenant'),
+  ('role_super_admin', 1, '超级管理员', 'super_admin', '平台级超管权限', 'active', 'tenant')
+ON CONFLICT (id) DO UPDATE
+SET name = EXCLUDED.name, code = EXCLUDED.code, status = 'active', deleted = 0,
+    data_scope = EXCLUDED.data_scope;
