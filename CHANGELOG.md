@@ -6,6 +6,13 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 客服功能可验证：一条命令分清「产品 / 配置 / 企微规则」（2026-12-01）
+
+- `scripts/kf-verify.py`（只读）：5 条判据 —— 渠道 `active` / 会话带 `kfState` / 状态在 0..4 /
+  发送失败带错码 / 2·3 态下没有「成功发送」；退出码 0 才开验。
+- `docs/testing/kf-verification-runbook.md`：走查 5 步，每步期望读数写死
+  （AI 接待 → 转人工进 2 → 企微接管 3 → 结束本段回 AI → 失败看错码）。
+
 ### 资金流水夹具不再跨月漂移（2026-12-01，issue #9484）
 
 - **病**：`ftx_eval_7043_*` 用 `occurred_at = NOW()` 插一次（`ON CONFLICT DO NOTHING` ⇒ 永不更新），
