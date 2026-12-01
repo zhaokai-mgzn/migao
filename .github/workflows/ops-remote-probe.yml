@@ -13,6 +13,7 @@ on:
         type: choice
         options:
           - kf-db
+          - kf-db-fix
 
 jobs:
   probe:
@@ -64,7 +65,24 @@ jobs:
             docker exec "$AI" cat /etc/resolv.conf 2>&1 | head -5
             echo "--- host getent hosts $H ---"
             getent hosts "$H" 2>&1 || echo "host getent failed rc=$?"
-            echo "--- container /health ---"
+            if [ "${MODE:-kf-db}" = "kf-db-fix" ]; then
+            echo "===== FIX MODE（只改 .env.ai-agent，不碰容器）====="
+            echo "容器重建交给 deploy-ai-agent-service.yml（容器生命周期的唯一入口）"
+            OLD=pgm-bp1p7w92k81ob5to-pub.pg.rds.aliyuncs.com
+            NEW=migao-pub.pg.rds.aliyuncs.com
+            if ! getent hosts "$NEW" >/dev/null 2>&1; then
+              echo "ABORT: new host does not resolve: $NEW"; exit 3
+            fi
+            if ! grep -q "$OLD" "$D/.env.ai-agent"; then
+              echo "ABORT: old host not found (nothing to fix)"; exit 4
+            fi
+            cp -a "$D/.env.ai-agent" "$D/.env.ai-agent.bak.$(date +%s)"
+            sed -i "s#$OLD#$NEW#g" "$D/.env.ai-agent"
+            echo "--- after (masked) ---"
+            grep '^DATABASE_URL' "$D/.env.ai-agent" | sed -E 's#(://)[^@]*@#\1***:***@#'
+            echo "FIX APPLIED"
+          fi
+          echo "--- container /health ---"
             docker exec "$AI" sh -c 'curl -s -m 5 http://127.0.0.1:8000/health || echo "(no curl)"' 2>&1 | head -c 600
           fi
           PROBE
@@ -99,7 +117,7 @@ jobs:
           INVOKE=$(run_cmd run-command RunCommand \
             --instance-id "$INSTANCE" --biz-region-id "$REGION" \
             --name "kf-db-probe" --type RunShellScript --timeout 300 \
-            --command-content "echo $B64 | base64 -d > /tmp/probe.sh; bash /tmp/probe.sh") || { echo "$INVOKE" | head -c 1200; exit 1; }
+            --command-content "echo $B64 | base64 -d > /tmp/probe.sh; MODE='${{ inputs.probe }}' bash /tmp/probe.sh") || { echo "$INVOKE" | head -c 1200; exit 1; }
           echo "$INVOKE" | head -c 400
           ID=$(echo "$INVOKE" | grep -oE '"InvokeId"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
           echo "invoke id: $ID"
