@@ -11480,7 +11480,7 @@ cases:
     domains: [misc]
     tier: normal
     tags: [prompt, time, guard]
-    truths_ref: [misc.prompt]
+    precondition: "本用例是 [backend-contract] 的**组装层契约**（不进 agent-eval 冒烟）：两条 `user_inputs` 是同一件事的两个侧面（问日期 / 用日期查数），**不是两次会话**。前置 = `app/graph/skills/base_skill.py` 的 `_time_anchor()` 与 `_build_system_prompt()` 在位（判据直接调用它们）；前置不成立（函数被摘/改名）时 `test_prompt_time_anchor.py` 当场 ImportError 红，不会表现为「agent 不干活」。"
     user_inputs:
       - "今天是几月几号？直接告诉我日期"
       - "查一下最近的资金流水"
