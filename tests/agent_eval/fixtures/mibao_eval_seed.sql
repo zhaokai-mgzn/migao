@@ -887,6 +887,21 @@ UPDATE products p
 SET stock = 1000, status = 'on_sale', deleted = 0
 WHERE p.id = 'prod_eval_2699' AND p.tenant_id = 1;
 
+-- 资金流水：**occurred_at 必须复位到「现在」**（issue #9484）。
+-- 病：夹具行用 `occurred_at = NOW()` 插一次（`ON CONFLICT DO NOTHING` ⇒ 之后永不更新），
+--   于是「插入当天算本月、过了月就漂出窗口」——FN-001 断的是 `items: __nonempty__`
+--   （工具默认查本月），一跨月就红，而库里明明有流水（2026-12-01 实测：模型已换成
+--   `start_date=2026-11-01 end_date=2026-12-01` 的正确窗口，仍 `items=0`）。
+--   这是典型的**时间炸弹夹具**（同 #9451：断言里写死 2026-09-01 ⇒ 90 天后必红）。
+-- 出口：收敛段每次把窗口挪回「现在」，用例断的才是「有空窗口能查到」这件事本身。
+UPDATE finance_transactions
+-- ⚠️ 偏移必须**小于一天**：用「天」会把行放到上月末（月初跑 ⇒ 本月窗口内 0 行，
+--    实测：`Phase 5 核对: 本月窗口内流水=0`，真库判据 test_worklog_seed_realpg 当场红）。
+SET occurred_at = NOW() - (ord * INTERVAL '1 minute'), deleted = 0
+FROM (VALUES ('ftx_eval_7043_0001', 1), ('ftx_eval_7043_0002', 2), ('ftx_eval_7043_0003', 3))
+     AS v(id, ord)
+WHERE finance_transactions.id = v.id AND finance_transactions.tenant_id = 1;
+
 INSERT INTO roles (id, tenant_id, name, code, description, status, data_scope) VALUES
   ('role_admin', 1, '管理员', 'admin', '租户管理权限', 'active', 'tenant'),
   ('role_operator', 1, '运营', 'operator', '商品与订单运营', 'active', 'tenant'),
