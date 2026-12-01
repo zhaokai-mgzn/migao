@@ -6,6 +6,16 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 评测种子可收敛：被改过的行能修回种子值（2026-12-01，issue #9481）
+
+- **病**：两份种子全用 `ON CONFLICT (id) DO NOTHING`（**幂等 ≠ 收敛**）⇒ 被写用例改过的行永远修不回来，
+  「种子说 stock=1000 / 有主图 / 有岗位」与「库里 stock=0 / 无主图 / 岗位被删」长期并存。
+  三条评测用例恒红且**归因错**（看着像 agent 不干活）：
+  PR-002 缺货 total 期望 0 实际 4、PR-135 `IMAGE_SOURCE_MISSING`、HR-002 `role_manage roles=0`。
+- **改法**：两份种子加**收敛段**（`UPDATE products ... deleted = 0` + 岗位 `ON CONFLICT (id) DO UPDATE ... deleted = 0`），
+  只收敛**种子声明拥有**的 id，不动用户数据。
+- **判据**：`test_eval_seed_convergence.py` 4 条（有收敛段 / 覆盖全部自有商品 / 岗位 DO UPDATE / 位于末尾）；MC-100。
+
 ### ai-agent 部署腿也做数据库可达性预检（2026-12-01，issue #9465）
 
 - **病**：ai-agent 的库连接来自 `.env.ai-agent` 的 `DATABASE_URL`，与 `.env.admin-api` 的 `RDS_HOST` **各自漂移**；

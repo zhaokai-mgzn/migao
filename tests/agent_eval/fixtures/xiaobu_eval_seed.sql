@@ -354,3 +354,36 @@ BEGIN
   END IF;
   RAISE NOTICE '加工项目录去冲突核对: tenant1 重名=0 目录夹具=3/3';
 END $$;
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- 0. 收敛段（issue #9467 配套）：**种子拥有的行必须回到种子值**
+--
+-- 病（2026-12-01 实测）：本文件所有 INSERT 都是 `ON CONFLICT (id) DO NOTHING`
+--   ⇒ 一旦某条记录被写用例 / 历史跑批改过（扣库存、删岗位、清主图），种子**再也修不回来**，
+--   「种子说 stock=1000 / 有主图」与「库里 stock=0 / 无主图」长期并存。
+--   三条评测用例因此恒红且**归因错**（看起来像 agent 不干活）：
+--     · PR-002 缺货筛选：种子 4 件商品 stock 全 > 0，库里却有 4 件 = 0 ⇒ `total` 期望 0 实际 4
+--     · PR-135 商品图生成：种子给了主图，库里的 `prod_eval_summer.images` 是 `[]` ⇒ IMAGE_SOURCE_MISSING
+--     · HR-002 建员工：岗位被删后 `role_manage` 恒返回 0 ⇒「缺少岗位/角色」
+--
+-- 口径：只收敛**本文件声明拥有**的 id（`prod_eval_*` 与 tenant 1 的四个内置岗位），
+--   不动任何用户数据；`deleted = 0` 一并复位（软删的行对判据等价于不存在）。
+-- ─────────────────────────────────────────────────────────────────────────────
+UPDATE products p
+SET stock = v.stock, images = v.images::jsonb, status = v.status, deleted = 0
+FROM (VALUES
+  ('prod_eval_blackout', 1000, '["https://dummyimage.com/1024x1024/e8e8e8/333333.png&text=curtain"]', 'on_sale'),
+  ('prod_eval_dark_green', 800, '[]', 'on_sale'),
+  ('prod_eval_summer', 600, '["https://dummyimage.com/1024x1024/e8e8e8/333333.png&text=summer"]', 'on_sale')
+) AS v(id, stock, images, status)
+WHERE p.id = v.id AND p.tenant_id = 1;
+
+-- 岗位：基线 schema 只在 init 时插一次，被删/软删后上述三条用例同样恒红 ⇒ 一并收敛。
+INSERT INTO roles (id, tenant_id, name, code, description, status, data_scope) VALUES
+  ('role_admin', 1, '管理员', 'admin', '租户管理权限', 'active', 'tenant'),
+  ('role_operator', 1, '运营', 'operator', '商品与订单运营', 'active', 'tenant'),
+  ('role_customer_service', 1, '客服', 'customer_service', '客服工作台权限', 'active', 'tenant'),
+  ('role_super_admin', 1, '超级管理员', 'super_admin', '平台级超管权限', 'active', 'tenant')
+ON CONFLICT (id) DO UPDATE
+SET name = EXCLUDED.name, code = EXCLUDED.code, status = 'active', deleted = 0,
+    data_scope = EXCLUDED.data_scope;
