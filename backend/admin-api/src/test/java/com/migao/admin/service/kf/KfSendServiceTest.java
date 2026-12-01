@@ -1,4 +1,4 @@
-// case_ids: KF-015
+// case_ids: KF-015, KF-043
 package com.migao.admin.service.kf;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -29,6 +29,7 @@ class KfSendServiceTest {
     private KfSessionRemoteMapper remoteMapper;
     private KfSendBudgetMapper budgetMapper;
     private KfOutboxMapper outboxMapper;
+    private KfStateRefresher stateRefresher;
     private KfSendService service;
 
     @BeforeEach
@@ -37,7 +38,9 @@ class KfSendServiceTest {
         remoteMapper = mock(KfSessionRemoteMapper.class);
         budgetMapper = mock(KfSendBudgetMapper.class);
         outboxMapper = mock(KfOutboxMapper.class);
-        service = new KfSendService(sessionMapper, remoteMapper, budgetMapper, outboxMapper, new ObjectMapper());
+        stateRefresher = mock(KfStateRefresher.class);
+        service = new KfSendService(sessionMapper, remoteMapper, budgetMapper, outboxMapper,
+                new ObjectMapper(), stateRefresher);
     }
 
     @Test
@@ -67,6 +70,44 @@ class KfSendServiceTest {
         assertThatThrownBy(() -> service.enqueueReply(1L, "s1", "你好"))
                 .isInstanceOf(KfBudgetExhaustedException.class);
         verify(outboxMapper, never()).enqueue(anyLong(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("企微侧 2/3（排队等人工 / 由人工接待）⇒ **入队前**拒绝：不扣额度、不写 outbox（issue #9494）")
+    void blockedByWecomState() {
+        when(sessionMapper.selectById("s1")).thenReturn(Session.builder()
+                .id("s1").tenantId(1L).channel("wechat_kf").build());
+        KfSessionRemote remote = KfSessionRemote.builder().sessionId("s1").openKfid("wk").build();
+        when(remoteMapper.selectBySessionId("s1")).thenReturn(remote);
+
+        // 判据本体：本地想发，但企微说 3（由人工接待）⇒ 发出去必被拒（95018）
+        when(stateRefresher.refresh(remote)).thenReturn(3);
+        assertThatThrownBy(() -> service.enqueueReply(1L, "s1", "你好"))
+                .isInstanceOf(KfStateBlockedException.class)
+                .hasMessageContaining("企微那边的人工客服接待")
+                .hasMessageContaining("结束本段");
+        verify(budgetMapper, never()).tryConsume(anyString(), anyLong());
+        verify(outboxMapper, never()).enqueue(anyLong(), anyString(), anyString(), anyString());
+
+        // 2（排队等人工）同样拦，且文案说得清"在排队"
+        when(stateRefresher.refresh(remote)).thenReturn(2);
+        assertThatThrownBy(() -> service.enqueueReply(1L, "s1", "你好"))
+                .isInstanceOf(KfStateBlockedException.class)
+                .hasMessageContaining("排队等待人工接入");
+    }
+
+    @Test
+    @DisplayName("企微探测不可用 ⇒ 不拦（fail-open：不能因探测抖动把坐席挡死）")
+    void stateProbeFailureDoesNotBlock() {
+        when(sessionMapper.selectById("s1")).thenReturn(Session.builder()
+                .id("s1").tenantId(1L).channel("wechat_kf").build());
+        KfSessionRemote remote = KfSessionRemote.builder().sessionId("s1").openKfid("wk").state(1).build();
+        when(remoteMapper.selectBySessionId("s1")).thenReturn(remote);
+        when(stateRefresher.refresh(remote)).thenReturn(1);
+        when(budgetMapper.tryConsume("s1", 1L)).thenReturn(1);
+
+        assertThat(service.enqueueReply(1L, "s1", "你好")).hasSize(32);
+        verify(outboxMapper).enqueue(eq(1L), eq("s1"), anyString(), anyString());
     }
 
     @Test

@@ -44,6 +44,8 @@ public class KfSessionIngestService {
     private final AgentSessionMapper agentSessionMapper;
     private final AgentMessageMapper agentMessageMapper;
     private final KfTransferService transferService;
+    /** issue #9494：`state` 列不会自己更新，进池/被接管要问企微。 */
+    private final KfStateRefresher stateRefresher;
 
     /**
      * 「进了企微待接入池」的自动拉回节流（issue #9457）：同一段最多每 5 分钟试一次。
@@ -91,8 +93,8 @@ public class KfSessionIngestService {
     /**
      * 已落库的客户消息 —— {@code AI_REPLY} 一跳（issue #9302）的入参。
      *
-     * <p>{@code state} 取自本方法已加载的 {@code kf_session_remote.state}（新建段恒 0），
-     * 避免判定前再查一次库。</p>
+     * <p>{@code state} 是**企微真实状态**（issue #9494：探测不可用时回落到本地列；新建段恒 0）。
+     * 本地列只在建段/结束时被写，直接读它会把「企微已进池」读成 0。</p>
      */
     public record Ingested(String sessionId, String text, int state) {
     }
@@ -141,7 +143,9 @@ public class KfSessionIngestService {
             mirrorToHumanSession(tenantId, sessionId, externalUserid, message.getContent());
             remoteMapper.touch(sessionId);
             resetBudgetWindow(sessionId, tenantId);
-            int state = remote == null || remote.getState() == null ? 0 : remote.getState();
+            // 🔴 issue #9494：改前读的是本地列（只在建段/结束被写）⇒ 企微把顾客推进池子后
+            // 这里仍然读到 0，自动拉回**永远不触发**。现在先问企微要真实状态（fail-open）。
+            int state = remote == null ? 0 : stateRefresher.refresh(remote);
             if (state == 2) {
                 // issue #9457：顾客被企微推进了「待接入池」(2) ⇒ 企微不再允许第三方发消息
                 // （kf/send_msg 仅在 0/1 可用），这段会话在我们的工作台里**永远发不出去**。

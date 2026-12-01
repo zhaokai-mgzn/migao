@@ -1,4 +1,4 @@
-// case_ids: CH-008, CH-017
+// case_ids: CH-008, CH-017, KF-043
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 
@@ -29,6 +29,12 @@ vi.mock('@/lib/api', () => ({
     getSession: (...args: any[]) => getSessionMock(...args),
     sendMessage: (...args: any[]) => sendMessageMock(...args),
   },
+}))
+
+const { returnToAiMock } = vi.hoisted(() => ({ returnToAiMock: vi.fn() }))
+
+vi.mock('@/lib/kf-session-recovery', () => ({
+  returnKfSessionToAi: (...args: any[]) => returnToAiMock(...args),
 }))
 
 import HumanAgentSessionsPage from '@/app/(dashboard)/agent-workspace/human-sessions/page'
@@ -318,5 +324,62 @@ describe('在线接待工作台 - 日期走唯一真值源 DateTimeCell（issue 
     // DateTimeCell 的两行形态：`YYYY-MM-DD` + `HH:mm`（时区无关断言，不写死换算后的时刻）
     expect(screen.getAllByText(/^\d{4}-\d{2}-\d{2}$/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/^\d{2}:\d{2}$/).length).toBeGreaterThan(0)
+  })
+})
+
+/**
+ * issue #9494：「状态 2/3 发不出消息」的前半段 —— 界面**事前**拦住。
+ *
+ * 改前（缺陷形态）：`kfCanReply` / `kfBlockedReason` / `handleReturnToAi` 在 #9457 就加进了本页，
+ * 但**只有 import 与定义，没有渲染** ⇒ 输入框只被额度拦。坐席在 2/3 态写完才看到「发送失败」，
+ * 48h 额度还白扣一条（服务端也没拦）。
+ */
+describe('在线接待工作台 - 企微侧接管（2/3）事前拦截（issue #9494）', () => {
+  const blockedSession = { ...baseSession, kfState: 3 }
+
+  beforeEach(() => {
+    getSessionsMock.mockReset()
+    getSessionMock.mockReset()
+    returnToAiMock.mockReset()
+    getSessionsMock.mockResolvedValue(listResolve([blockedSession]))
+    getSessionMock.mockResolvedValue(detailResolve(detailWithoutAiContext))
+  })
+
+  async function openBlocked() {
+    render(<HumanAgentSessionsPage />)
+    fireEvent.click(await screen.findByText('张先生'))
+    return await screen.findByTestId('kf-state-blocked')
+  }
+
+  it('① kfState=3 ⇒ 输入框禁用 + 事前说明 + 给「结束本段」（不是写完才报失败）', async () => {
+    const banner = await openBlocked()
+
+    expect(banner.textContent).toMatch(/企微那边的人工客服接待/)
+    expect(await screen.findByPlaceholderText(/企微侧正在接待/)).toBeDisabled()
+    expect(screen.getByTestId('kf-return-to-ai')).toBeEnabled()
+    // 拦住就有拦截痕迹：不得把「发不出去」画成普通可发状态
+    expect(screen.queryByPlaceholderText(/输入回复内容/)).toBeNull()
+  })
+
+  it('② 点「结束本段」⇒ 调用恢复接口；服务端 ok:false 的 error 原样可见', async () => {
+    returnToAiMock.mockResolvedValue({ ok: false, error: '该客服账号在企微侧没有接待人员' })
+    await openBlocked()
+
+    fireEvent.click(screen.getByTestId('kf-return-to-ai'))
+
+    expect(returnToAiMock).toHaveBeenCalledWith('as-1')
+    expect((await screen.findByTestId('kf-return-to-ai-failed')).textContent).toMatch(/没有接待人员/)
+  })
+
+  it('③ kfState=1（智能助手接待）⇒ 不拦、无恢复按钮（别把正常会话锁死）', async () => {
+    getSessionsMock.mockResolvedValue(listResolve([{ ...baseSession, kfState: 1 }]))
+
+    render(<HumanAgentSessionsPage />)
+    fireEvent.click(await screen.findByText('张先生'))
+
+    const box = await screen.findByPlaceholderText(/输入回复内容/)
+    expect(box).toBeEnabled()
+    expect(screen.queryByTestId('kf-state-blocked')).toBeNull()
+    expect(screen.queryByTestId('kf-return-to-ai')).toBeNull()
   })
 })
