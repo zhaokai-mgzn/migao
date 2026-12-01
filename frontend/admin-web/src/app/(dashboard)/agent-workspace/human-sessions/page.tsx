@@ -254,18 +254,28 @@ export default function HumanAgentSessionsPage() {
     [input, selectedId, loading, loadDetail, loadSessions],
   )
 
-  // 初始加载 + 轮询刷新（POC 简单版）
+  // 列表：5 秒一轮（列表是聚合视图，刷太快只是白压库）
   useEffect(() => {
     loadSessions()
     loadAiSessions()
     const timer = setInterval(() => {
       loadSessions()
       loadAiSessions()
-      if (selectedId) loadDetail(selectedId)
-      if (aiSelectedId) loadAiMessages(aiSelectedId)
     }, 5000)
     return () => clearInterval(timer)
-  }, [loadSessions, loadAiSessions, loadDetail, loadAiMessages, selectedId, aiSelectedId])
+  }, [loadSessions, loadAiSessions])
+
+  // 正在看的这段对话：2 秒一轮（issue #9443）
+  // 5 秒一轮 + 入库延迟 ⇒ 坐席看到的对话比顾客那边慢十几秒，接待时像"卡住了"。
+  // 只刷**当前打开**的一段，代价是 0.5 次/秒的读，不会把列表也拖快。
+  useEffect(() => {
+    if (!selectedId && !aiSelectedId) return
+    const timer = setInterval(() => {
+      if (selectedId) loadDetail(selectedId)
+      if (aiSelectedId) loadAiMessages(aiSelectedId)
+    }, 2000)
+    return () => clearInterval(timer)
+  }, [selectedId, aiSelectedId, loadDetail, loadAiMessages])
 
   // 指标单独一条腿、30s 刷一次（issue #9376）：它是聚合读数，跟着会话列表 5s 轮询
   // 只会把 6 条聚合 SQL × 12 次/分钟 白白压在库上，而这几个数字不会 5 秒变一次
