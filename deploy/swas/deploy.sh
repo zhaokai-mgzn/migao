@@ -892,6 +892,49 @@ if [ -f .env.admin-api ] && [ "${BUILD_SERVICE:-}" != "ai-agent" ]; then
 fi
 # <<< rds-preflight
 
+# >>> ai-agent-db-preflight（issue #9465）
+# 病（2026-12-01 实测）：`BUILD_SERVICE=ai-agent` 时上面的 rds-preflight **整块被跳过**
+#   （`[ "${BUILD_SERVICE:-}" != "ai-agent" ]`），而 ai-agent 的库连接来自**另一份** `.env.ai-agent`
+#   的 `DATABASE_URL` ⇒ 两份配置可以各自漂移而无人发现。
+#   现场：Java 侧 RDS 正常（KF 全部可用），ai-agent 容器 `/health` 200、`/api/version` 200，
+#   但 `POST /api/chat/sessions` 500，异常体是 `gaierror: [Errno -2] Name or service not known`
+#   ⇒ **容器内解析不了 DATABASE_URL 的主机名**，评测第一步就死，而"健康"读数一直是绿的。
+# 判据：ai-agent 部署路径**也**预检 —— 从 `.env.ai-agent` 的 DATABASE_URL 抽 host:port，
+#       5s 内建不了 TCP ⇒ 中止部署（旧容器照常服务）。抽不出 host ⇒ 不判绿也不拦（同既有口径）。
+if [ "${BUILD_SERVICE:-}" = "ai-agent" ] && [ -f .env.ai-agent ]; then
+  _ai_db_url=$(sed -n 's/^[[:space:]]*DATABASE_URL[[:space:]]*=[[:space:]]*//p' .env.ai-agent | tr -d '\r' | tail -1)
+  if [ -z "$_ai_db_url" ]; then
+    echo "  ⏭️ .env.ai-agent 未配置 DATABASE_URL ⇒ 跳过预检（走 config 默认值；本步不判绿）"
+  else
+    # postgresql+asyncpg://user:pass@host:port/db → 只取 host 与 port（密码可能含 @，按最后一个 @ 切）
+    # ⚠️ 用 stdin 传值（`python3 -c` 的 argv[0] 是 `-c` 之后的第一项，不是管道内容 —— 本包踩过）
+    _ai_hostport=$(printf '%s' "$_ai_db_url" | python3 -c '
+import sys, urllib.parse as up
+url = sys.stdin.read().strip()
+netloc = url.split("://", 1)[-1].split("?")[0].rsplit("@", 1)[-1].split("/", 1)[0]
+parts = up.urlsplit("//" + netloc)
+print(parts.hostname or "", parts.port or 5432)
+' 2>/dev/null)
+    _ai_host=$(printf '%s' "$_ai_hostport" | awk '{print $1}')
+    _ai_port=$(printf '%s' "$_ai_hostport" | awk '{print $2}')
+    _ai_port=${_ai_port:-5432}
+    if [ -z "$_ai_host" ]; then
+      echo "  ⏭️ .env.ai-agent 的 DATABASE_URL 解析不出主机名 ⇒ 跳过预检（本步不判绿）"
+    elif timeout 5 bash -c "exec 3<>/dev/tcp/${_ai_host}/${_ai_port}" 2>/dev/null; then
+      echo "  ✅ ai-agent 数据库可达：${_ai_host}:${_ai_port}（issue #9465 预检）"
+    else
+      echo "  ❌ ai-agent 数据库不可达：${_ai_host}:${_ai_port}（5s 内未建立 TCP 连接）⇒ **中止部署**；旧容器照常服务"
+      echo "     现场形态：容器 /health 200、/api/version 200，但读库 500 或静默空 ——"
+      echo "              常见于 gaierror: Name or service not known（主机名解析不了）"
+      echo "     按概率排查：① .env.ai-agent 的 DATABASE_URL 与 .env.admin-api 的 RDS_HOST 是否同源"
+      echo "                  ② 主机名是否指向已释放的 RDS 公网地址（只剩内网 IP）"
+      echo "                  ③ 容器内 DNS：docker exec <ai 容器> getent hosts <host>"
+      exit 1
+    fi
+  fi
+fi
+# <<< ai-agent-db-preflight
+
 echo "== 1. 同步 repo 内 canonical compose + nginx 配置（ref=${CONFIG_REF_RESOLVED}，与镜像 tag=${TAG} 同源）=="
 # ⚠️ 这一段是「配置与镜像同源」的**唯一**落点（issue #5083）：URL 的 ref 来自 `$CONFIG_REF_RESOLVED`，
 #    它由 `config_ref_for_tag "$TAG"` 推导 ⇒ 脚本里**不存在**「无条件取 main 配置」的路径。

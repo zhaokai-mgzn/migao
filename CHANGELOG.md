@@ -6,6 +6,15 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### ai-agent 部署腿也做数据库可达性预检（2026-12-01，issue #9465）
+
+- **病**：ai-agent 的库连接来自 `.env.ai-agent` 的 `DATABASE_URL`，与 `.env.admin-api` 的 `RDS_HOST` **各自漂移**；
+  而既有 `rds-preflight` 在 `BUILD_SERVICE=ai-agent` 时整块跳过 ⇒ 容器 `/health` 200、`/api/version` 200，
+  实际 `POST /api/chat/sessions` 500（`gaierror: Name or service not known`），评测第一步就死而"健康"一直绿。
+- **改法**：新增 `ai-agent-db-preflight` 块 —— 从 `.env.ai-agent` 的 `DATABASE_URL` 抽 host:port，5s 内建不了 TCP ⇒ 中止部署。
+- **判据**：`test_swas_deploy_ai_agent_db_preflight.py` 4 条（不可达即红并点名 host 与 gaierror 形态 / 可达放行 /
+  缺配置跳过不判绿 / 其它服务腿不受影响）。
+
 ### 微信客服池中会话可自动还给 AI（接待人员三级解析，无需配置）（2026-12-01，issue #9455）
 
 - **病**：顾客进了「待接入池」（`service_state=2`）后，企微不允许 `2→4`，必须先 `2→3`（由人工接待）；
