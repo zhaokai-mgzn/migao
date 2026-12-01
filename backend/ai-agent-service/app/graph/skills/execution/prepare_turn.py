@@ -181,6 +181,13 @@ async def prepare_turn(
     system_prompt = _build_system_prompt(skill_name, inline_prompt=system_prompt,
                                          trimmed=read_keep is not None)
 
+    # 3b. Layer 0「时间基准」（issue #9467）：模型必须知道**今天几号**，否则「今天 / 本月 / 最近」
+    #     全落在编造的窗口上（线上实测：问今天几号答 2026-09-02，真实 2026-12-01；评测 FN-001 即此）。
+    #     **每回合现算**（`time_anchor` 内部 `datetime.now`），放在最顶层 —— 它约束后面每一层对时间的解释。
+    from app.graph.skills.time_anchor import with_time_anchor
+
+    system_prompt = with_time_anchor(system_prompt)
+
     # 4b. C 端长期记忆注入（issue #2815：仅 xiaobu；mibao 不注入）
     system_prompt = await _inject_user_memories(system_prompt, state)
 

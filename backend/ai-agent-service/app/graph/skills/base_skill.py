@@ -21,8 +21,6 @@ import re
 import time
 import traceback
 from dataclasses import dataclass, field
-from datetime import datetime
-from zoneinfo import ZoneInfo
 from typing import Callable, Awaitable, List, Any, Optional
 
 from langchain_openai import ChatOpenAI
@@ -699,39 +697,6 @@ def _read_cached(path: str, required: bool = False) -> str:
     return text
 
 
-#: 时间基准的时区（用户口径：一切时间表达用本机时区 Asia/Shanghai；issue #9467 现场）
-_TIME_ANCHOR_TZ = "Asia/Shanghai"
-_TIME_ANCHOR_WEEKDAYS = ("星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日")
-
-
-def _time_anchor(now: Optional[datetime] = None) -> str:
-    """Layer 0：**时间基准**（每回合现算，绝不缓存 —— 缓存一天就是「今天」永远是那天）。
-
-    ## 为什么必须有这一层（issue #9467，2026-12-01 现场）
-
-    线上实测：问米宝「今天是几月几号」，它答 **2026 年 9 月 2 日**（真实 2026-12-01，差 3 个月）。
-    全仓 grep：`app/` 里**没有任何地方**把当前日期放进上下文 ⇒ 模型只能**猜**。
-    后果不止「问日期答错」：所有相对时间（今天 / 本月 / 最近一周 / 上个月对账 / 近 7 天报表）
-    都会被换算到一个**编造的窗口**上 —— 评测 FN-001 就是这么红的
-    （`get_transactions(start_date=2026-09-01, end_date=2026-09-30)` ⇒ `items=0`，
-    而库里当天有 30 条流水）。
-
-    ## 口径
-
-    - 日期按**本机时区**（Asia/Shanghai）算，不用 UTC；
-    - 明说「不要编造」：模型仍可能算错区间，但不该**编造今天是几号**；
-    - 位置放 Layer 0（最顶）：它约束后面每一层对时间的解释。
-    """
-    current = now or datetime.now(ZoneInfo(_TIME_ANCHOR_TZ))
-    weekday = _TIME_ANCHOR_WEEKDAYS[current.weekday()]
-    return (
-        "## 时间基准（每次请求现算，勿推测）\n\n"
-        f"今天是 {current:%Y-%m-%d}（{weekday}），当前时间 {current:%H:%M}，时区 {_TIME_ANCHOR_TZ}。\n"
-        "用户说「今天 / 本月 / 最近 / 上个月 / 近 N 天」等相对时间时，**先按上面的日期换算成具体区间**"
-        "再查数据；换算不出就说不知道并反问，**绝不编造日期或用猜测的区间去查**。"
-    )
-
-
 def _build_system_prompt(skill_name: str, inline_prompt: str = "",
                          trimmed: bool = False) -> str:
     """分层组装 System Prompt
@@ -760,10 +725,6 @@ def _build_system_prompt(skill_name: str, inline_prompt: str = "",
         RequiredPromptMissingError: 任一基础规则层文件缺失/不可读/为空。
     """
     parts = []
-
-    # Layer 0: 时间基准（issue #9467）—— **必须最顶**：它约束后面每一层对「今天/本月」的解释。
-    # ⚠️ 每回合现算，**不得进入 `_PROMPT_CACHE`**（缓存跨天就是「今天就永远是那天」）。
-    parts.append(_time_anchor())
 
     # Layer 1+2+2.5: 公共基础（身份 + 原则 + 共享 Prompt 规则）—— **必需层**，缺失即响亮失败
     _, principles_rel, prompt_rules_rel = _REQUIRED_PROMPT_FILES
