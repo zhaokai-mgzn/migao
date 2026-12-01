@@ -10,7 +10,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -122,6 +124,36 @@ public class WechatKfClient {
         JsonNode node = post(accessToken, "/cgi-bin/kf/service_state/trans", body);
         check(node);
         return node;
+    }
+
+    /**
+     * 该客服账号下的**接待人员**列表（issue #9455）：只返回 `status=0`（接待中）的成员 userid。
+     *
+     * <p>🔴 为什么不是"配一个默认客服"：扫码绑定的是**客服账号**（`open_kfid`），不是某个成员；
+     * 该账号下绑定哪些接待人员，企微自己就有真值（本接口）。把它做成配置项 = 让人去手工镜像
+     * 一份企微已经有的数据 —— 多一个填错/过期的入口，且从"系统能自己知道"退化成"人必须记得"。</p>
+     *
+     * <p>会话级真值仍优先：会话上的 `servicer_userid`（企微在人工接待时回填）才是"这段归谁"。</p>
+     */
+    public List<String> listServicers(String accessToken, String openKfId) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("open_kfid", openKfId);
+        body.put("offset", 0);
+        body.put("limit", 100);
+        JsonNode node = post(accessToken, "/cgi-bin/kf/servicer/list", body);
+        check(node);
+        List<String> out = new ArrayList<>();
+        for (JsonNode item : node.path("servicer_list")) {
+            // status: 0 = 接待中，1 = 停止接待（后者正是 95014 的来源，不得选中）
+            if (item.path("status").asInt(1) != 0) {
+                continue;
+            }
+            String userid = item.path("userid").asText("");
+            if (!userid.isBlank()) {
+                out.add(userid);
+            }
+        }
+        return out;
     }
 
     /** 客服账号列表（接入自检：确认 open_kfid 确实属于这个 corp）。 */

@@ -21,6 +21,23 @@ class WechatKfClientTest {
     private static final String BASE = "https://qyapi.weixin.qq.com";
 
     @Test
+    @DisplayName("接待人员列表：只取 status=0（接待中），跳过停止接待的成员（issue #9455）")
+    void listServicersFiltersStoppedMembers() {
+        RestTemplate rt = new RestTemplate();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(rt).build();
+        WechatKfClient client = new WechatKfClient(rt, new ObjectMapper(), BASE);
+
+        server.expect(requestTo(BASE + "/cgi-bin/kf/servicer/list?access_token=tok"))
+                .andExpect(content().string(containsString("\"open_kfid\":\"wk-1\"")))
+                .andRespond(withSuccess("{\"errcode\":0,\"servicer_list\":["
+                        + "{\"userid\":\"zhangsan\",\"status\":0},"
+                        + "{\"userid\":\"lisi\",\"status\":1}]}",
+                        MediaType.APPLICATION_JSON));
+
+        assertThat(client.listServicers("tok", "wk-1")).containsExactly("zhangsan");
+    }
+
+    @Test
     @DisplayName("gettoken / sync_msg / send_text 正常解析")
     void happyPath() {
         RestTemplate rt = new RestTemplate();
