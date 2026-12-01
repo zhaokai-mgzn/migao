@@ -11475,3 +11475,26 @@ cases:
         - pr-check.yml
       verifies: []
     merge_log: "2026-11-30 新增（issue #9363）。现场：2026-11-29 两次 nginx 改动（#9359 未加引号 / #9364 加引号）分别炸在「部署腿整腿回滚」与「既有朴素花括号判据」，而 **PR 的 19 条 required checks 都不跑 nginx -t** ⇒ 语法错一路绿灯。本判据在 PR 阶段用容器真跑一次 nginx -t：仓库这份 conf 必须过；注入「未引号正则」的坏形态必须红（红证锁的就是那次真实事故的形态，不是编的样本）。容器 = nginx:alpine（与线上同一解析器），依赖就地补齐：自签证书 + --add-host 三个 upstream 名。"
+  - id: MC-099
+    title: "时间基准注入：agent 必须知道今天几号（相对时间查询不得编造窗口）"
+    domains: [misc]
+    tier: normal
+    tags: [prompt, time, guard]
+    precondition: "本用例是 [backend-contract] 的**组装层契约**（不进 agent-eval 冒烟）：两条 `user_inputs` 是同一件事的两个侧面（问日期 / 用日期查数），**不是两次会话**。前置 = `app/graph/skills/base_skill.py` 的 `_time_anchor()` 与 `_build_system_prompt()` 在位（判据直接调用它们）；前置不成立（函数被摘/改名）时 `test_prompt_time_anchor.py` 当场 ImportError 红，不会表现为「agent 不干活」。"
+    user_inputs:
+      - "今天是几月几号？直接告诉我日期"
+      - "查一下最近的资金流水"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "`_build_system_prompt()` 的**最顶层（Layer 0）**必须含「今天是 YYYY-MM-DD（星期X），当前时间 HH:MM，时区 Asia/Shanghai」"
+      - "日期必须**每回合现算**（注入固定时刻 ⇒ 输出随之改变；两次不同时刻调用结果不同）—— 缓存跨天等于「今天」永远是那天"
+      - "文案必须**明确禁止编造日期/用猜测区间查数**（只说「今天是X」不够，模型仍可能换算错）"
+      - "线上反例（2026-12-01 实测）：问「今天是几月几号」答 `2026 年 9 月 2 日`（真实 12-01，差 3 个月）；评测 FN-001 因此查了 `2026-09-01~2026-09-30` 的空窗口"
+    skip_reason: "[backend-contract] 纯函数 + 组装层判据，非 LLM 行为，不进入 agent-eval 冒烟（其行为面由 FN-001 复测覆盖）"
+    merge_log: "2026-12-01 新增（issue #9467）：线上实测 agent 不知道今天几号 ⇒ 全仓无日期注入（grep 零命中）。修法 = `base_skill._time_anchor()` 作 Layer 0 注入，每回合现算。判据 5 条（真日期 / 可注入 / 不缓存 / 禁编造文案 / 位居最顶）。"
+    traces:
+      tests:
+        - "backend/ai-agent-service/tests/test_prompt_time_anchor.py"
+      ci: [pr-check.yml]
+      verifies: []

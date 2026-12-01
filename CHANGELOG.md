@@ -28,6 +28,18 @@
 - **判据**：`kf-session-status.test.ts` 15 条（新增 4：未下发不拦 / 0·1·4 可发 / 2 与 3 不可发且点名原因）；
   后端 `KfSessionIngestServiceTest` 11 条（新增 3：池中自动拉回 / 拉回失败不影响收消息 / state=1 不触发）。
 - **边界**：本平台仍然**无法**在 2/3 状态下发消息 —— 这是企微规则，本改动只让它可预期、可恢复。
+### agent 现在知道今天几号（Layer 0 时间基准）（2026-12-01，issue #9467）
+
+- **病**：线上问「今天是几月几号」，米宝答 **2026 年 9 月 2 日**（真实 2026-12-01，差 3 个月）。
+  `app/` 全仓 grep：**没有任何地方**把当前日期放进上下文 ⇒ 模型只能猜。
+  后果不止问日期：所有相对时间（今天/本月/最近一周/上个月对账）都被换算到**编造的窗口** ——
+  评测 FN-001 就是这样红的（`get_transactions(2026-09-01~2026-09-30)` ⇒ `items=0`，而库里当天有 30 条流水）。
+- **改法**：`base_skill._time_anchor()` 作为 **Layer 0**（System Prompt 最顶）注入
+  「今天是 YYYY-MM-DD（星期X），当前时间 HH:MM，时区 Asia/Shanghai」+ 明令禁止编造日期/用猜测区间查数。
+  **每回合现算、不进 `_PROMPT_CACHE`**（缓存跨天 = 「今天」永远是那天）。
+- **判据**：`test_prompt_time_anchor.py` 5 条（真日期 / 可注入时刻 / 不缓存 / 禁编造文案 / 位居最顶）；MC-099。
+- **连带**：三个 prompt 长度上限按实测上抬（order 16000 / knowledge 7800 / customer_aftersales 10000 /
+  customer_general 8600），增量是等长机械注入、无可 trim —— 未放宽任何断言语义。
 ### ai-agent 部署腿也做数据库可达性预检（2026-12-01，issue #9465）
 
 - **病**：ai-agent 的库连接来自 `.env.ai-agent` 的 `DATABASE_URL`，与 `.env.admin-api` 的 `RDS_HOST` **各自漂移**；
