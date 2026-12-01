@@ -94,8 +94,10 @@ public class KfTransferService {
                 throw new IllegalStateException("渠道 secret 不可用");
             }
             if (state == STATE_POOL) {
+                // 企微不允许 2→4，必须先经 3（由人工接待）；而 →3 **必须**带接待人员 userid，
+                // 否则 95014 user is not a servicer（issue #9455：库里该字段可能从未被回填）。
                 client.transServiceState(token, remote.getOpenKfid(), remote.getExternalUserid(),
-                        STATE_HUMAN, remote.getServicerUserid());
+                        STATE_HUMAN, resolveServicer(remote, token));
                 steps.add("trans:" + STATE_POOL + "->" + STATE_HUMAN);
             }
             client.transServiceState(token, remote.getOpenKfid(), remote.getExternalUserid(), STATE_ENDED);
@@ -109,6 +111,34 @@ public class KfTransferService {
         } finally {
             TenantContext.clear();
         }
+    }
+
+    /**
+     * 解析「由人工接待」要带的 `servicer_userid`（issue #9455）。三级来源，**不需要任何配置**：
+     *
+     * <ol>
+     *   <li><b>会话自己的 {@code servicer_userid}</b> —— 企微在人工接待时回填的真值，
+     *       "这段会话归谁"只认它（客户扫码绑的是客服账号，不是某个成员）；</li>
+     *   <li><b>该客服账号的接待人员列表</b>第一个「接待中」成员（{@code kf/servicer/list}）——
+     *       小商户通常只绑一个，等价于"这个账号的默认客服"；</li>
+     *   <li>列表为空 ⇒ **明确报错**（不是静默失败）：该账号在企微侧没人可接待。</li>
+     * </ol>
+     *
+     * <p>🔴 刻意**不做**「配置页默认客服」：那是让人手工镜像企微已有的数据 ——
+     * 多一个填错/过期的入口，且把"系统能自己知道"退化成"人必须记得"。</p>
+     */
+    private String resolveServicer(KfSessionRemote remote, String token) {
+        String cached = remote.getServicerUserid();
+        if (cached != null && !cached.isBlank()) {
+            return cached;
+        }
+        java.util.List<String> servicers = client.listServicers(token, remote.getOpenKfid());
+        if (servicers.isEmpty()) {
+            throw new IllegalStateException(
+                    "该客服账号在企微侧没有「接待中」的接待人员（open_kfid=" + remote.getOpenKfid()
+                            + "）：请在 企微客服工作台 → 接待人员 里添加成员后重试");
+        }
+        return servicers.get(0);
     }
 
     public String transferToHuman(Long tenantId, String sessionId, String reason) {
