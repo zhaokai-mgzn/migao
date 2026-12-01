@@ -21,7 +21,8 @@
    - RDS 可达 ⇒ `exit 0` 且打出 `RDS 可达`；
    - RDS 不可达 ⇒ `exit 1` 且打出**可行动**的具名原因（不是 `::warning::`）；
    - 缺 `RDS_HOST` ⇒ **跳过探测**（走 application.yml 的 localhost 默认值；不判绿、也不拦部署）；
-   - `BUILD_SERVICE=ai-agent` ⇒ **不探测**（ai-agent 不连库），直接放行。
+   - `BUILD_SERVICE=ai-agent` ⇒ 本块不探测（ai-agent 的库连接是**另一份** `.env.ai-agent`，
+     由 `ai-agent-db-preflight` 块接管 —— 见 `test_swas_deploy_ai_agent_db_preflight.py`，issue #9465）。
 """
 import socket
 import subprocess
@@ -128,7 +129,11 @@ def test_missing_rds_host_skips_probe_without_blocking(tmp_path):
 
 
 def test_ai_agent_only_deploy_skips_probe(tmp_path):
-    """ai-agent 不连库 ⇒ 不因 DB 不可达挡住它的热修。"""
+    """本块对 ai-agent 腿不探测 —— 它的库可达性由 `ai-agent-db-preflight` 块判（issue #9465）。
+
+    ⚠️ 曾经的理由是「ai-agent 不连库」，2026-12-01 实测**证伪**：ai-agent 连库，且因主机名解析失败
+    静默挂了（`gaierror`）。本测试只锁「本块不越界」，不再声称 ai-agent 不连库。
+    """
     port = _closed_port()
     r = _run_block(tmp_path, f"RDS_HOST=127.0.0.1\nRDS_PORT={port}\n", {"BUILD_SERVICE": "ai-agent"})
     assert r.returncode == 0, r.stdout + r.stderr
