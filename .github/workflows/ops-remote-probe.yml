@@ -101,7 +101,7 @@ jobs:
             --name "kf-db-probe" --type RunShellScript --timeout 300 \
             --command-content "echo $B64 | base64 -d > /tmp/probe.sh; bash /tmp/probe.sh") || { echo "$INVOKE" | head -c 1200; exit 1; }
           echo "$INVOKE" | head -c 400
-          ID=$(echo "$INVOKE" | grep -o '"InvokeId":"[^"]*"' | head -1 | cut -d'"' -f4)
+          ID=$(echo "$INVOKE" | grep -oE '"InvokeId"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
           echo "invoke id: $ID"
           [ -n "$ID" ] || { echo "::error::拿不到 InvokeId"; exit 1; }
 
@@ -109,12 +109,12 @@ jobs:
             sleep 5
             OUT=$(run_cmd describe-invocation-result DescribeInvocationResult \
               --instance-id "$INSTANCE" --biz-region-id "$REGION" --invoke-id "$ID" 2>&1) || true
-            STATE=$(echo "$OUT" | grep -o '"InvocationStatus":"[^"]*"' | head -1 | cut -d'"' -f4)
+            STATE=$(echo "$OUT" | grep -oE '"InvocationStatus"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
             echo "poll $i: ${STATE:-?}"
             case "${STATE:-}" in
               Success|Failed|Timeout|Stopped)
                 echo "===== REMOTE OUTPUT ====="
-                RAW=$(echo "$OUT" | grep -o '"Output":"[^"]*"' | head -1 | cut -d'"' -f4)
+                RAW=$(echo "$OUT" | grep -oE '"Output"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed -E 's/^[^:]*:[[:space:]]*"//; s/"$//')
                 if [ -n "$RAW" ]; then echo "$RAW" | base64 -d 2>/dev/null || echo "$RAW"; else echo "$OUT" | head -c 3000; fi
                 echo "===== END ====="
                 exit 0 ;;
