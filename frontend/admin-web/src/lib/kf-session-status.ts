@@ -148,10 +148,12 @@ export function kfCanReply(session?: KfSessionStatus | null): boolean {
 export function kfBlockedReason(session?: KfSessionStatus | null): string | null {
   if (kfCanReply(session)) return null
   const state = session?.kfState
+  // ⚠️ 文案纪律（issue #5576 / R7）：**不许**出现「池」这个实现隐喻 ——
+  //    商家读不懂"待接入池/进池"；这里只说「排队等人工」「企微那边」。
   if (state === 2) {
-    return '顾客当前在企微「待接入池」排队，企微只允许在「未处理/智能助手接待」状态下发消息。'
-      + '如需在本平台回复，请先结束本段（顾客下一条消息会回到智能助手接待）。'
+    return '顾客正在企微那边排队等待人工接入，此状态下本平台发不出消息。'
+      + '如需在这里回复，请先结束本段 —— 顾客下一条消息会重新回到智能客服接待。'
   }
-  return '该会话当前由企微侧的人工客服接待，本平台无法发送消息。'
-    + '请先结束本段（顾客下一条消息会回到智能助手接待）。'
+  return '这条会话此刻由企微那边的人工客服接待，本平台发不出消息。'
+    + '如需在这里回复，请先结束本段 —— 顾客下一条消息会重新回到智能客服接待。'
 }

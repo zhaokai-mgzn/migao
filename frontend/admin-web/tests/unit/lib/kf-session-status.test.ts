@@ -104,7 +104,7 @@ describe('企微会话状态决定能否发送（issue #9457）', () => {
   it('state=2（待接入池）⇒ 不能发，且说明里点名「待接入池」与恢复动作', () => {
     expect(kfCanReply({ kfState: 2 })).toBe(false)
     const reason = kfBlockedReason({ kfState: 2 })
-    expect(reason).toContain('待接入池')
+    expect(reason).toContain('排队等待人工接入')
     expect(reason).toContain('结束本段')
   })
 
