@@ -29,6 +29,8 @@ import static org.mockito.Mockito.when;
 
 class KfSessionIngestServiceTest {
 
+    private com.migao.admin.service.kf.KfTransferService transferService;
+
     private final ObjectMapper mapper = new ObjectMapper();
     private SessionMapper sessionMapper;
     private SessionMessageMapper messageMapper;
@@ -46,8 +48,9 @@ class KfSessionIngestServiceTest {
         budgetMapper = mock(KfSendBudgetMapper.class);
         agentSessionMapper = mock(AgentSessionMapper.class);
         agentMessageMapper = mock(AgentMessageMapper.class);
+        transferService = mock(com.migao.admin.service.kf.KfTransferService.class);
         service = new KfSessionIngestService(sessionMapper, messageMapper, remoteMapper, budgetMapper,
-                agentSessionMapper, agentMessageMapper);
+                agentSessionMapper, agentMessageMapper, transferService);
     }
 
     @Test
@@ -138,5 +141,50 @@ class KfSessionIngestServiceTest {
                 """));
 
         verify(agentMessageMapper, never()).insert(any(com.migao.admin.entity.AgentMessage.class));
+    }
+
+    @Test
+    @DisplayName("顾客在企微待接入池(2) ⇒ 自动结束本段（顾客下一条消息才能回到 AI 可接的状态）")
+    void pooledSessionIsRecoveredAutomatically() throws Exception {
+        when(remoteMapper.selectCurrent(1L, "wk", "wm")).thenReturn(
+                KfSessionRemote.builder().sessionId("s1").state(2).build());
+
+        KfSessionIngestService.Ingested ok = service.ingest(1L, "wk", mapper.readTree("""
+                {"origin":3,"msgid":"m2","external_userid":"wm","msgtype":"text","text":{"content":"转人工"}}
+                """));
+
+        assertThat(ok).isNotNull();
+        assertThat(ok.state()).isEqualTo(2);
+        verify(transferService).returnToAi(1L, "s1");
+    }
+
+    @Test
+    @DisplayName("拉回失败不许打死同步：消息照收，异常只记日志（消息优先）")
+    void poolRecoveryFailureDoesNotBreakIngest() throws Exception {
+        when(remoteMapper.selectCurrent(1L, "wk", "wm")).thenReturn(
+                KfSessionRemote.builder().sessionId("s1").state(2).build());
+        when(transferService.returnToAi(1L, "s1"))
+                .thenThrow(new IllegalStateException("该客服账号在企微侧没有接待人员"));
+
+        KfSessionIngestService.Ingested ok = service.ingest(1L, "wk", mapper.readTree("""
+                {"origin":3,"msgid":"m3","external_userid":"wm","msgtype":"text","text":{"content":"在吗"}}
+                """));
+
+        assertThat(ok).isNotNull();
+        assertThat(ok.text()).isEqualTo("在吗");
+        verify(messageMapper).insert(any(SessionMessage.class));
+    }
+
+    @Test
+    @DisplayName("状态 1（智能助手接待）⇒ 不触发拉回（这是正常工作状态）")
+    void aiServingSessionIsNotRecovered() throws Exception {
+        when(remoteMapper.selectCurrent(1L, "wk", "wm")).thenReturn(
+                KfSessionRemote.builder().sessionId("s1").state(1).build());
+
+        service.ingest(1L, "wk", mapper.readTree("""
+                {"origin":3,"msgid":"m4","external_userid":"wm","msgtype":"text","text":{"content":"你好"}}
+                """));
+
+        verify(transferService, never()).returnToAi(anyLong(), anyString());
     }
 }

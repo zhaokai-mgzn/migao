@@ -43,6 +43,17 @@ public class KfSessionIngestService {
     private final KfSendBudgetMapper budgetMapper;
     private final AgentSessionMapper agentSessionMapper;
     private final AgentMessageMapper agentMessageMapper;
+    private final KfTransferService transferService;
+
+    /**
+     * 「进了企微待接入池」的自动拉回节流（issue #9457）：同一段最多每 5 分钟试一次。
+     *
+     * <p>为什么要节流：拉回要打企微 `service_state/trans`；若企微侧没有接待人员（或临时故障），
+     * 失败会随**每一条顾客消息**重试 ⇒ 噪声与配额双重浪费，还会把日志刷满。</p>
+     */
+    private final java.util.Map<String, Long> poolRecoveryAttempts = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static final long POOL_RECOVERY_COOLDOWN_MS = 5 * 60 * 1000L;
 
     /**
      * 把顾客消息镜像进**在接待中**的人工会话（issue #9424）。
@@ -131,9 +142,42 @@ public class KfSessionIngestService {
             remoteMapper.touch(sessionId);
             resetBudgetWindow(sessionId, tenantId);
             int state = remote == null || remote.getState() == null ? 0 : remote.getState();
+            if (state == 2) {
+                // issue #9457：顾客被企微推进了「待接入池」(2) ⇒ 企微不再允许第三方发消息
+                // （kf/send_msg 仅在 0/1 可用），这段会话在我们的工作台里**永远发不出去**。
+                // 自动结束本段（2→3→4，2→4 企微不允许）⇒ 顾客下一条消息开新段回到 0，
+                // AI 与工作台都能接。不这么做就只能干等 48h 自动过期。
+                recoverPooledSession(tenantId, sessionId);
+            }
             return new Ingested(sessionId, message.getContent(), state);
         } finally {
             TenantContext.clear();
+        }
+    }
+
+    /**
+     * 池中会话自动拉回（issue #9457）。**失败只记日志**：消息已经收下，拉回失败不能把同步打死。
+     *
+     * <p>⚠️ {@code returnToAi} 内部会 {@code TenantContext.clear()}（它自己 set/clear 一对），
+     * 所以返回后必须把租户上下文**重新装上** —— 否则本方法之后的 `touch` / 预算重置会跑在
+     * 没有租户的上下文里（RLS 口径下就是查不到 / 写不进）。</p>
+     */
+    private void recoverPooledSession(Long tenantId, String sessionId) {
+        long now = System.currentTimeMillis();
+        Long last = poolRecoveryAttempts.get(sessionId);
+        if (last != null && now - last < POOL_RECOVERY_COOLDOWN_MS) {
+            return;
+        }
+        poolRecoveryAttempts.put(sessionId, now);
+        try {
+            transferService.returnToAi(tenantId, sessionId);
+            poolRecoveryAttempts.remove(sessionId);
+            log.info("[kf-ingest] 顾客进入企微待接入池，已自动结束本段 session={}", sessionId);
+        } catch (RuntimeException e) {
+            log.warn("[kf-ingest] 池中会话自动拉回失败（消息已收下）session={} err={}",
+                    sessionId, e.getMessage());
+        } finally {
+            TenantContext.setTenantId(tenantId);
         }
     }
 

@@ -75,10 +75,16 @@ public class KfSessionStatusProvider {
             if (aiSessionId == null || !kfSessionIds.contains(aiSessionId)) {
                 continue;
             }
-            KfReading reading = read(aiSessionId);
+            Integer kfState = remotes.stream()
+                    .filter(r -> r != null && aiSessionId.equals(r.getSessionId()))
+                    .map(KfSessionRemote::getState)
+                    .filter(java.util.Objects::nonNull)   // findFirst 遇 null 抛 NPE（state 可空）
+                    .findFirst().orElse(null);
+            KfReading reading = read(aiSessionId, kfState);
             row.setChannel(CHANNEL);
             row.setSendStatus(reading.sendStatus());
             row.setSendFailType(reading.failType());
+            row.setKfState(reading.state());
             row.setBudgetUsed(reading.usedInWindow());
             row.setBudgetLimit(BUDGET_LIMIT);
             row.setBudgetWindowExpiresAt(reading.windowExpiresAt());
@@ -106,22 +112,29 @@ public class KfSessionStatusProvider {
         if (!mirrored) {
             return;
         }
-        KfReading reading = read(aiSessionId);
+        Integer kfState = remotes.stream()
+                .filter(r -> r != null && aiSessionId.equals(r.getSessionId()))
+                .map(KfSessionRemote::getState)
+                .filter(java.util.Objects::nonNull)
+                .findFirst().orElse(null);
+        KfReading reading = read(aiSessionId, kfState);
         detail.setChannel(CHANNEL);
         detail.setSendStatus(reading.sendStatus());
         detail.setSendFailType(reading.failType());
+        detail.setKfState(reading.state());
         detail.setBudgetUsed(reading.usedInWindow());
         detail.setBudgetLimit(BUDGET_LIMIT);
         detail.setBudgetWindowExpiresAt(reading.windowExpiresAt());
     }
 
     /** 一次读全坐席可观察的读数（**只在已确认是 KF 会话之后**调用，避免白查别人的会话）。 */
-    private KfReading read(String aiSessionId) {
+    private KfReading read(String aiSessionId, Integer state) {
         String status = outboxMapper.selectLatestStatus(aiSessionId);
         Integer failType = outboxMapper.selectLatestFailType(aiSessionId);
         Integer used = budgetMapper.selectUsedInWindow(aiSessionId);
         OffsetDateTime windowStart = budgetMapper.selectWindowStart(aiSessionId);
         return new KfReading(
+                state,
                 StringUtils.hasText(status) ? status : STATUS_UNKNOWN,
                 failType,
                 used == null ? 0 : used,
@@ -129,7 +142,7 @@ public class KfSessionStatusProvider {
     }
 
     /** 会话级读数（{@code windowExpiresAt} 为 null = 没有预算行，不是「已过期」）。 */
-    private record KfReading(String sendStatus, Integer failType, int usedInWindow,
+    private record KfReading(Integer state, String sendStatus, Integer failType, int usedInWindow,
                              OffsetDateTime windowExpiresAt) {
     }
 }

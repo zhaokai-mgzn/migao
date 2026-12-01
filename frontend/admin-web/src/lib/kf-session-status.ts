@@ -29,6 +29,14 @@ export interface KfSessionStatus {
    * 没有它，屏上只有一句「发送失败」—— 坐席不知道该改内容、该等窗口、还是该找人。
    */
   sendFailType?: number | null
+  /**
+   * 企微客服会话状态（issue #9457）：0 未处理 / 1 由智能助手接待 / 2 待接入池 / 3 由人工接待 / 4 已结束。
+   *
+   * <p>🔴 决定**能不能发消息**：企微只在 0/1 允许 `kf/send_msg`，2/3 一律 95018。
+   * 界面必须据此**事前**禁用输入框并说明原因 —— 让坐席点了发送再看「发送失败」，
+   * 等于把平台限制伪装成产品 bug。</p>
+   */
+  kfState?: number | null
 }
 
 /** 服务端只在**真有镜像行**时下发；前端**不得**兜底成默认渠道（伪造渠道会让坐席等错地方）。 */
@@ -116,4 +124,34 @@ export function kfWindowCountdown(
   }
   // 不足 1 分钟也按「1 分」显示：显示「0 分」会被读成已过期
   return `窗口还剩 ${Math.max(1, minutes)} 分`
+}
+
+/** 企微会话状态在「我们发不出消息」的那两档（2 待接入池 / 3 由企微侧人工接待）。 */
+export const KF_STATE_UNREACHABLE = [2, 3] as const
+
+/**
+ * 本平台现在能不能给这个会话发消息（issue #9457）。
+ *
+ * - `undefined/null`（非微信客服 / 未下发）⇒ `true`：不拦非 KF 会话，也不编造状态；
+ * - `2`/`3` ⇒ `false`：企微只允许在 0/1 调 `kf/send_msg`，发送必然 95018。
+ */
+export function kfCanReply(session?: KfSessionStatus | null): boolean {
+  const state = session?.kfState
+  if (state == null) return true
+  return !(KF_STATE_UNREACHABLE as readonly number[]).includes(state)
+}
+
+/**
+ * 发不出去时的**原因**（事前说明，不是失败后的解释）。
+ * 返回 `null` ⇒ 可以发，界面不该出现任何提示。
+ */
+export function kfBlockedReason(session?: KfSessionStatus | null): string | null {
+  if (kfCanReply(session)) return null
+  const state = session?.kfState
+  if (state === 2) {
+    return '顾客当前在企微「待接入池」排队，企微只允许在「未处理/智能助手接待」状态下发消息。'
+      + '如需在本平台回复，请先结束本段（顾客下一条消息会回到智能助手接待）。'
+  }
+  return '该会话当前由企微侧的人工客服接待，本平台无法发送消息。'
+    + '请先结束本段（顾客下一条消息会回到智能助手接待）。'
 }

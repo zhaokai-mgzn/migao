@@ -14,6 +14,8 @@ import {
   kfSendFailReason,
   kfSendStatusLabel,
   kfWindowCountdown,
+  kfBlockedReason,
+  kfCanReply,
 } from '@/lib/kf-session-status'
 
 describe('KF-029 微信客服展示规则', () => {
@@ -85,5 +87,29 @@ describe('发送失败要带出企微错码（issue #9422）', () => {
 
   it('非 failed 状态不挂原因（已接收就是已接收）', () => {
     expect(kfSendStatusLabel('accepted', 45015)).toBe('已接收')
+  })
+})
+
+describe('企微会话状态决定能否发送（issue #9457）', () => {
+  it('未下发状态（非微信客服）⇒ 不拦', () => {
+    expect(kfCanReply({})).toBe(true)
+    expect(kfCanReply(null)).toBe(true)
+    expect(kfBlockedReason({})).toBeNull()
+  })
+
+  it.each([0, 1, 4])('state=%i ⇒ 可以发（企微允许 0/1；4 已结束不属本判据）', state => {
+    expect(kfCanReply({ kfState: state })).toBe(true)
+  })
+
+  it('state=2（待接入池）⇒ 不能发，且说明里点名「待接入池」与恢复动作', () => {
+    expect(kfCanReply({ kfState: 2 })).toBe(false)
+    const reason = kfBlockedReason({ kfState: 2 })
+    expect(reason).toContain('待接入池')
+    expect(reason).toContain('结束本段')
+  })
+
+  it('state=3（由企微侧人工接待）⇒ 不能发，且说明里点名「人工客服」', () => {
+    expect(kfCanReply({ kfState: 3 })).toBe(false)
+    expect(kfBlockedReason({ kfState: 3 })).toContain('人工客服')
   })
 })

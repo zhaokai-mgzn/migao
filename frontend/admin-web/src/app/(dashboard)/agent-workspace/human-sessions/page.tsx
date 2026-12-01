@@ -31,11 +31,14 @@ import type { AgentMessageItem, AgentSession, AgentSessionDetail } from '@/lib/a
 import {
   KF_CHANNEL,
   isKfBudgetExhausted,
+  kfBlockedReason,
   kfBudgetLabel,
   kfBudgetRemaining,
+  kfCanReply,
   kfSendStatusLabel,
   kfWindowCountdown,
 } from '@/lib/kf-session-status'
+import { returnKfSessionToAi } from '@/lib/kf-session-recovery'
 import {
   formatCount,
   formatRate,
@@ -296,6 +299,26 @@ export default function HumanAgentSessionsPage() {
   // 不能让坐席写完一大段才看到失败
   const selectedSession = sessions.find(s => s.id === selectedId) ?? null
   const kfBudgetExhausted = isKfBudgetExhausted(selectedSession)
+
+  /**
+   * 「结束本段」：企微侧接管（2 待接入池 / 3 由企微人工接待）时本平台发不出消息（issue #9457）。
+   * 结束本段后顾客下一条消息会开新段回到 AI 可接的状态；顺带把本地人工会话关掉。
+   */
+  const handleReturnToAi = async () => {
+    if (!selectedId) return
+    try {
+      const res = await returnKfSessionToAi(selectedId)
+      if (res?.ok === false) {
+        setTakeoverError(res.error ?? '结束本段失败')
+        return
+      }
+      setTakeoverError(null)
+      await loadSessions()
+      await loadDetail(selectedId)
+    } catch (e) {
+      setTakeoverError(e instanceof Error ? e.message : '结束本段失败')
+    }
+  }
 
   return (
     <div className="h-[calc(100vh-180px)] flex flex-col">
