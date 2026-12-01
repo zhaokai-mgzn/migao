@@ -921,5 +921,24 @@ cases:
     traces:
       tests:
         - "frontend/admin-web/tests/unit/lib/kf-session-recovery.test.ts"
+  - id: KF-041
+    title: "转人工只在本平台：企微会话状态恒保持 1（AI 让位靠本地 agent_sessions）"
+    domains: [kf]
+    tier: normal
+    tags: [kf, handoff, guard]
+    user_inputs:
+      - "顾客要求人工 / 坐席接管：转人工这件事只在我们平台发生，还是也会改企微会话状态？"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "`KfTransferService.transferToHuman` **不得**调用 `transServiceState`：企微 `kf/send_msg` 只在 `service_state` 0/1 可用，切到 2/3 后工作台发不出消息（95018），且 `2→1` 企微不允许（没有回头路）"
+      - "全仓不得把会话推进「待接入池(2)」（逐行判：同一行既调 `transServiceState` 又把 2 当**目标**传）"
+      - "`STATE_HUMAN(3)` 只允许出现在 `KfTransferService#returnToAi` 的恢复路径（`2→3→4`，因为 `2→4` 非法）"
+      - "AI 让位必须依据**本地** `agent_sessions`（`humanHandling`/`waiting`/`active`），不是企微状态"
+    skip_reason: "[backend-contract] 静态结构判据（Java 源码扫描），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-01 新增（issue #9461，用户裁定「不能遵循微信客服的转人工规则，只能由我们平台上转人工」）。红证：给 `transferToHuman` 加一行 `transServiceState(..., STATE_HUMAN)` ⇒ 判据 1 与 3 当场红。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfHandoffNeverEntersWecomHumanStatesTest.java"
       ci: [pr-check.yml]
       verifies: []
