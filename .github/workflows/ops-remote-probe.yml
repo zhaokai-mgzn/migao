@@ -1,0 +1,93 @@
+name: Ops Remote Probe (read-only)
+
+# 只读远程探针（issue #9465 现场诊断）。
+# ⚠️ 刻意**只跑固定脚本、不接受任意命令输入** —— 运维通道不能变成可以执行任意代码的后门。
+# 通道与部署一致：aliyun swas-open run-command（云助手），凭据复用部署 secrets。
+on:
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: "探针名（目前只有 kf-db）"
+        required: true
+        default: kf-db
+        type: choice
+        options:
+          - kf-db
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install Aliyun CLI
+        run: |
+          curl -fsSL --retry 3 https://aliyuncli.alicdn.com/aliyun-cli-linux-latest-amd64.tgz -o /tmp/aliyun.tgz
+          tar xzf /tmp/aliyun.tgz -C /tmp && sudo mv /tmp/aliyun /usr/local/bin/
+          aliyun configure set --access-key-id "$AK" --access-key-secret "$SK" --region "$REGION"
+          aliyun plugin install --names aliyun-cli-swas-open >/dev/null 2>&1 || true
+        env:
+          AK: ${{ secrets.ALIYUN_ACCESS_KEY_ID }}
+          SK: ${{ secrets.ALIYUN_ACCESS_KEY_SECRET }}
+          REGION: cn-hangzhou
+
+      - name: Run read-only probe on instance
+        env:
+          AK: ${{ secrets.ALIYUN_ACCESS_KEY_ID }}
+          SK: ${{ secrets.ALIYUN_ACCESS_KEY_SECRET }}
+          REGION: cn-hangzhou
+          INSTANCE: b23c69e599524b1da719734f72e6a0e3
+        run: |
+          set -euo pipefail
+          aliyun configure set --access-key-id "$AK" --access-key-secret "$SK" --region "$REGION"
+
+          cat > /tmp/probe.sh <<'PROBE'
+          set -u
+          echo "===== host: $(hostname) ====="
+          D=${MIGAO_DEPLOY_DIR:-/opt/migao-deploy}
+          [ -d "$D" ] || D=$(dirname "$(find / -maxdepth 4 -name '.env.ai-agent' 2>/dev/null | head -1)")
+          echo "deploy dir: $D"
+          echo "--- .env.ai-agent DATABASE_URL (masked) ---"
+          grep '^DATABASE_URL' "$D/.env.ai-agent" 2>/dev/null | sed -E 's#(://)[^@]*@#\1***:***@#'
+          echo "--- .env.admin-api RDS ---"
+          grep -E '^RDS_(HOST|PORT|DB|USER)=' "$D/.env.admin-api" 2>/dev/null
+          echo "--- containers ---"
+          docker ps --format '{{.Names}}\t{{.Image}}' 2>/dev/null | head -20
+          AI=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -i 'ai' | head -1)
+          echo "ai container: ${AI:-<none>}"
+          if [ -n "${AI:-}" ]; then
+            echo "--- container DATABASE_URL (masked) ---"
+            docker exec "$AI" printenv DATABASE_URL 2>/dev/null | sed -E 's#(://)[^@]*@#\1***:***@#'
+            H=$(docker exec "$AI" printenv DATABASE_URL 2>/dev/null | sed -E 's#.*@##; s#[:/].*##')
+            echo "--- container getent hosts $H ---"
+            docker exec "$AI" getent hosts "$H" 2>&1 || echo "getent failed rc=$?"
+            echo "--- container /etc/resolv.conf ---"
+            docker exec "$AI" cat /etc/resolv.conf 2>&1 | head -5
+            echo "--- host getent hosts $H ---"
+            getent hosts "$H" 2>&1 || echo "host getent failed rc=$?"
+            echo "--- container /health ---"
+            docker exec "$AI" sh -c 'curl -s -m 5 http://127.0.0.1:8000/health || echo "(no curl)"' 2>&1 | head -c 600
+          fi
+          PROBE
+
+          B64=$(base64 -w0 < /tmp/probe.sh)
+          INVOKE=$(aliyun swas-open run-command --region "$REGION" --instance-id "$INSTANCE" \
+            --name "kf-db-probe-$(date +%s)" --command-type RunShellScript \
+            --command-content "echo $B64 | base64 -d > /tmp/probe.sh; bash /tmp/probe.sh" 2>&1) || { echo "$INVOKE"; exit 1; }
+          echo "$INVOKE" | head -c 400
+          ID=$(echo "$INVOKE" | grep -o '"InvokeId":"[^"]*"' | head -1 | cut -d'"' -f4)
+          echo "invoke id: $ID"
+          [ -n "$ID" ] || { echo "::error::拿不到 InvokeId"; exit 1; }
+          for i in $(seq 1 30); do
+            sleep 5
+            OUT=$(aliyun swas-open describe-invocation-result --region "$REGION" --instance-id "$INSTANCE" --invoke-id "$ID" 2>&1) || true
+            STATE=$(echo "$OUT" | grep -o '"InvocationStatus":"[^"]*"' | head -1 | cut -d'"' -f4)
+            echo "poll $i: ${STATE:-?}"
+            case "${STATE:-}" in
+              Success|Failed|Timeout|Stopped)
+                echo "===== REMOTE OUTPUT ====="
+                echo "$OUT" | grep -o '"Output":"[^"]*"' | head -1 | cut -d'"' -f4 | base64 -d 2>/dev/null || echo "$OUT" | head -c 2000
+                echo "===== END ====="
+                exit 0 ;;
+            esac
+          done
+          echo "::error::探针超时未见终态"
