@@ -204,3 +204,4 @@
 {"id":"1796179073.87430.8453","ts":"2026-12-02T02:37:53Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/assistant-fab-hide","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1796180414.5465.15081","ts":"2026-12-02T03:00:14Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/assistant-fab-hide","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1796183306.27466.2785","ts":"2026-12-02T03:48:26Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/assistant-fab-polish","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1796186701.55453.5747","ts":"2026-12-02T04:45:01Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/fab-edge-tab","why":"--allow-package-heavy（命令行显式）"}
