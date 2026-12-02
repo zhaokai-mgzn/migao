@@ -12,6 +12,7 @@ import com.migao.admin.mapper.AgentMessageMapper;
 import com.migao.admin.mapper.AgentSessionMapper;
 import com.migao.admin.mapper.CustomerProfileMapper;
 import com.migao.admin.service.kf.KfSendService;
+import com.migao.admin.service.kf.KfStateBlockedException;
 import com.migao.admin.service.kf.KfSessionStatusProvider;
 import com.migao.admin.time.BusinessClock;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -623,6 +624,10 @@ public class AgentSessionService extends ServiceImpl<AgentSessionMapper, AgentSe
             Long prevTenant = TenantContext.getTenantId();
             try {
                 kfSendService.enqueueReply(session.getTenantId(), session.getAiSessionId(), content);
+            } catch (KfStateBlockedException e) {
+                // issue #9494：2/3 是**发不出去**（不是暂时故障）⇒ 必须让坐席当场看到原因 + 下一步，
+                // 不能只留一行日志然后界面显示「已发送」。抛出即回滚本条本地消息。
+                throw BusinessException.validationError(e.getMessage());
             } catch (Exception e) {
                 log.warn("[agent-session] 微信客服回复入队失败 sessionId={} aiSessionId={}: {}",
                         sessionId, session.getAiSessionId(), e.getMessage());

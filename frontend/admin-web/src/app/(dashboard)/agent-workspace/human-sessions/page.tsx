@@ -27,6 +27,7 @@ import { AI_ROLES } from '@/config/ai-roles'
 import Button from '@/components/ui/Button'
 import EmptyState from '@/components/ui/EmptyState'
 import DateTimeCell from '@/components/common/DateTimeCell'
+import KfReplyNotices from '@/components/kf/KfReplyNotices'
 import type { AgentMessageItem, AgentSession, AgentSessionDetail } from '@/lib/api'
 import {
   KF_CHANNEL,
@@ -95,6 +96,9 @@ export default function HumanAgentSessionsPage() {
   const [aiDetailError, setAiDetailError] = useState(false)
   const [takingOver, setTakingOver] = useState(false)
   const [takeoverError, setTakeoverError] = useState<string | null>(null)
+  /** 「结束本段」自身状态（issue #9494）：与 AI 接管的 `takeoverError` 分开，否则错误会画到另一半屏 */
+  const [returning, setReturning] = useState(false)
+  const [returnError, setReturnError] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
   /** 加载指标（失败 ⇒ 回落 null ⇒ 顶部四个数字全部 `—`，不留上一次的旧读数冒充当前） */
@@ -299,26 +303,36 @@ export default function HumanAgentSessionsPage() {
   // 不能让坐席写完一大段才看到失败
   const selectedSession = sessions.find(s => s.id === selectedId) ?? null
   const kfBudgetExhausted = isKfBudgetExhausted(selectedSession)
+  /**
+   * 企微侧接管（2 待接入池 / 3 由企微人工接待）⇒ 本平台发不出去（`kf/send_msg` 只允许 0/1）。
+   * issue #9494：判据函数与「结束本段」回调 #9457 就加好了，但**从未接进界面** ——
+   * 输入框当时只被额度拦 ⇒ 坐席写完才看到 95018，额度还白扣一条。
+   */
+  const kfBlockedText = kfBlockedReason(selectedSession)
+  const inputDisabled = kfBlockedText !== null || kfBudgetExhausted
 
   /**
    * 「结束本段」：企微侧接管（2 待接入池 / 3 由企微人工接待）时本平台发不出消息（issue #9457）。
    * 结束本段后顾客下一条消息会开新段回到 AI 可接的状态；顺带把本地人工会话关掉。
    */
   const handleReturnToAi = async () => {
-    if (!selectedId) return
+    if (!selectedId || returning) return
+    setReturning(true)
     try {
       const res = await returnKfSessionToAi(selectedId)
       if (res?.ok === false) {
-        setTakeoverError(res.error ?? '结束本段失败')
+        setReturnError(res.error ?? '结束本段失败')
         return
       }
-      setTakeoverError(null)
+      setReturnError(null)
       await loadSessions()
       await loadDetail(selectedId)
     } catch (e) {
       // 服务端已给出可行动原因时用它的（`returnKfSessionToAi` 把 `ok:false` 的 error 带回来了）；
       // 传输层原文不外泄（`server-error-copy` 判据：`src/app` 里不得三元直接端 `e.message`）
-      setTakeoverError('结束本段失败，请稍后重试')
+      setReturnError('结束本段失败，请稍后重试')
+    } finally {
+      setReturning(false)
     }
   }
 
@@ -715,48 +729,31 @@ export default function HumanAgentSessionsPage() {
 
               {/* 输入区 */}
               <div className="flex-shrink-0 px-4 py-3 border-t border-neutral-200/80 bg-white">
-                {/* 发送失败：说清**哪条**没发出去 + 重试出口；输入框内容仍在（issue #6664 第 1 条） */}
-                {failedContent && (
-                  <div
-                    role="alert"
-                    className="mb-2 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-                  >
-                    <span className="min-w-0 flex-1 truncate">
-                      「{failedContent}」发送失败，内容已保留，可重试
-                    </span>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={loading}
-                      onClick={() => void handleSend(failedContent)}
-                    >
-                      重试
-                    </Button>
-                  </div>
-                )}
-                {/* 48h 额度用尽（issue #9202）：微信客服只允许 48 小时内 5 条 ⇒ 额度没了就等于
-                    发不出去，直接在输入区说明，而不是让坐席写完再失败 */}
-                {kfBudgetExhausted && (
-                  <div
-                    role="status"
-                    data-testid="kf-budget-exhausted"
-                    className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700"
-                  >
-                    微信客服 48 小时额度已用完（{kfBudgetLabel(selectedSession)}），
-                    让顾客先发一条消息即可重新计算额度；如需马上回复，请改用其他方式联系客户。
-                  </div>
-                )}
+                {/* 提示层（失败重试 / 2·3 态发不出去 / 结束本段失败 / 额度用尽）— issue #9494 起收进组件 */}
+                <KfReplyNotices
+                  failedContent={failedContent}
+                  onRetry={() => void handleSend(failedContent ?? undefined)}
+                  loading={loading}
+                  blockedReason={kfBlockedText}
+                  returning={returning}
+                  onReturnToAi={() => void handleReturnToAi()}
+                  returnError={returnError}
+                  budgetExhausted={kfBudgetExhausted}
+                  budgetLabel={kfBudgetLabel(selectedSession)}
+                />
                 <div className="flex items-center gap-2">
                   <textarea
                     className="flex-1 h-10 px-3 py-2 text-sm border border-neutral-200 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-primary-200"
                     placeholder={
-                      kfBudgetExhausted
-                        ? '微信客服 48 小时额度已用完，暂时无法发送'
-                        : '输入回复内容，Enter 发送，Shift+Enter 换行'
+                      kfBlockedText
+                        ? '企微侧正在接待这条会话，本平台暂时发不出消息'
+                        : kfBudgetExhausted
+                          ? '微信客服 48 小时额度已用完，暂时无法发送'
+                          : '输入回复内容，Enter 发送，Shift+Enter 换行'
                     }
                     value={input}
                     onChange={e => setInput(e.target.value)}
-                    disabled={kfBudgetExhausted}
+                    disabled={inputDisabled}
                     onKeyDown={e => {
                       if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault()
@@ -766,7 +763,7 @@ export default function HumanAgentSessionsPage() {
                   />
                   <button
                     onClick={() => handleSend()}
-                    disabled={!input.trim() || loading || kfBudgetExhausted}
+                    disabled={!input.trim() || loading || inputDisabled}
                     className="h-10 px-4 rounded-lg bg-primary-500 text-white text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
                   >
                     <Send className="w-4 h-4" />

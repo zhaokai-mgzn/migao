@@ -114,4 +114,5 @@
 | 进池 ⇒ 自动结束本段 | `KfSessionIngestService#recoverPooledSession`（5 分钟冷却）|
 | `→3` 需接待人员 ⇒ 三级解析 | `KfTransferService#resolveServicer`（会话真值 → 客服账号接待人员 → 明确报错）|
 | 错码透出 | `KfSendStatus`/`sendFailType` + `kfSendFailReason` |
+| 状态列不自己更新 ⇒ 发送/收消息时问企微 | `KfStateRefresher#refresh`（issue #9494，探测失败 fail-open）|
 | 规则与读数对齐 | `scripts/kf-rules-probe.py` |

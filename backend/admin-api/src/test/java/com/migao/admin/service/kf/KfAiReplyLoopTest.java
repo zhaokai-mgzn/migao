@@ -63,8 +63,9 @@ class KfAiReplyLoopTest {
         decisionService = mock(KfDecisionService.class);
         replyClient = mock(KfReplyClient.class);
         transferService = mock(KfTransferService.class);
+        // 状态探测默认返回 0（可发）；本类判的是 AI_REPLY 一跳，不判状态门禁
         sendService = new KfSendService(sessionMapper, remoteMapper, budgetMapper, outboxMapper,
-                new ObjectMapper());
+                new ObjectMapper(), mock(KfStateRefresher.class));
         agentSessionMapper = mock(com.migao.admin.mapper.AgentSessionMapper.class);
         loop = new KfAiReplyLoop(decisionService, replyClient, sendService, transferService,
                 agentSessionMapper);

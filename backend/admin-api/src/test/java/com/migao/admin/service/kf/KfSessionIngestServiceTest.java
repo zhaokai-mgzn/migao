@@ -1,4 +1,4 @@
-// case_ids: KF-009
+// case_ids: KF-009, KF-043
 package com.migao.admin.service.kf;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -38,6 +38,7 @@ class KfSessionIngestServiceTest {
     private KfSendBudgetMapper budgetMapper;
     private AgentSessionMapper agentSessionMapper;
     private AgentMessageMapper agentMessageMapper;
+    private KfStateRefresher stateRefresher;
     private KfSessionIngestService service;
 
     @BeforeEach
@@ -49,8 +50,14 @@ class KfSessionIngestServiceTest {
         agentSessionMapper = mock(AgentSessionMapper.class);
         agentMessageMapper = mock(AgentMessageMapper.class);
         transferService = mock(com.migao.admin.service.kf.KfTransferService.class);
+        stateRefresher = mock(KfStateRefresher.class);
+        // 默认：探测回落到本地列（等价于「企微不可达」），让存量用例语义不变
+        when(stateRefresher.refresh(any(KfSessionRemote.class))).thenAnswer(inv -> {
+            KfSessionRemote r = inv.getArgument(0);
+            return r.getState() == null ? 0 : r.getState();
+        });
         service = new KfSessionIngestService(sessionMapper, messageMapper, remoteMapper, budgetMapper,
-                agentSessionMapper, agentMessageMapper, transferService);
+                agentSessionMapper, agentMessageMapper, transferService, stateRefresher);
     }
 
     @Test
@@ -151,6 +158,23 @@ class KfSessionIngestServiceTest {
 
         KfSessionIngestService.Ingested ok = service.ingest(1L, "wk", mapper.readTree("""
                 {"origin":3,"msgid":"m2","external_userid":"wm","msgtype":"text","text":{"content":"转人工"}}
+                """));
+
+        assertThat(ok).isNotNull();
+        assertThat(ok.state()).isEqualTo(2);
+        verify(transferService).returnToAi(1L, "s1");
+    }
+
+    @Test
+    @DisplayName("本地列说 0、企微说 2 ⇒ 仍要触发拉回（issue #9494：状态列不会自己更新）")
+    void pooledDetectedFromWecomNotLocalColumn() throws Exception {
+        KfSessionRemote remote = KfSessionRemote.builder().sessionId("s1").state(0).build();
+        when(remoteMapper.selectCurrent(1L, "wk", "wm")).thenReturn(remote);
+        // 关键：本地列 = 0（改前读它 ⇒ 永远不拉回），企微真实状态 = 2
+        when(stateRefresher.refresh(remote)).thenReturn(2);
+
+        KfSessionIngestService.Ingested ok = service.ingest(1L, "wk", mapper.readTree("""
+                {"origin":3,"msgid":"m5","external_userid":"wm","msgtype":"text","text":{"content":"转人工"}}
                 """));
 
         assertThat(ok).isNotNull();

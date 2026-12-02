@@ -32,6 +32,8 @@ public class KfSendService {
     private final KfSendBudgetMapper budgetMapper;
     private final KfOutboxMapper outboxMapper;
     private final ObjectMapper objectMapper;
+    /** issue #9494：入队前用**企微真实状态**判定能不能发（本地列可能陈旧）。 */
+    private final KfStateRefresher stateRefresher;
 
     /** @return 32 位 msgid（幂等键） */
     public String enqueueReply(Long tenantId, String sessionId, String text) {
@@ -51,6 +53,13 @@ public class KfSendService {
             KfSessionRemote remote = remoteMapper.selectBySessionId(sessionId);
             if (remote == null || remote.getClosedAt() != null) {
                 throw new IllegalStateException("会话当前段已结束: " + sessionId);
+            }
+            // 🔴 issue #9494：企微 `kf/send_msg` 只在 0/1 可用；2/3 状态下**必被拒**（95018）。
+            // 改前是先扣额度 + 入队，再由 sender 落 failed —— 坐席白等、额度白扣、消息丢失。
+            // 这里用企微**真实状态**（不是本地旧值）事前拦住，且不动预算。
+            int state = stateRefresher.refresh(remote);
+            if (state == 2 || state == 3) {
+                throw new KfStateBlockedException(state);
             }
             if (budgetMapper.tryConsume(sessionId, tenantId) == 0) {
                 throw new KfBudgetExhaustedException(sessionId);
