@@ -446,56 +446,59 @@ export default function FloatingAssistant() {
 
       {/* ===== FAB 悬浮按钮 — 面板关闭且未被收起时显示 ===== */}
       {!isOpen && !isFabHidden && (
-        <button
-          onClick={togglePanel}
-          className={cn(
-            'fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full',
-            'flex items-center justify-center',
-            'bg-gradient-to-br from-primary-600 to-primary-500 text-white shadow-float',
-            'hover:from-primary-700 hover:to-primary-600 hover:shadow-float hover:scale-110',
-            'active:scale-95',
-            'transition-all duration-200 ease-in-out',
-          )}
-          title="打开黄金策"
-        >
-          {/* 呼吸光环 */}
-          <span className="absolute inset-0 rounded-full bg-primary-500/40 animate-ping" style={{ animationDuration: '2.4s' }} />
-          <Bot className="relative w-6 h-6" />
-        </button>
+        /* 锚点容器（不是额外的一层皮）：`fixed bottom-6 right-6` 由它承担，56×56 的球在它里面。
+           `frontend/admin-web/tests/unit/floating-assistant-safe-zone.test.ts` 钉的是这一层的定位 +
+           球的宽度（`<main>` 右侧安全区 ≥ 球宽 + 16px 的算式对象）。 */
+        <div data-testid="float-fab-anchor" className="fixed bottom-6 right-6 z-50 w-14 h-14">
+          <button
+            onClick={togglePanel}
+            className={cn(
+              'relative w-14 h-14 rounded-full',
+              'flex items-center justify-center',
+              'bg-gradient-to-br from-primary-600 to-primary-500 text-white shadow-float',
+              'hover:from-primary-700 hover:to-primary-600 hover:shadow-float hover:scale-110',
+              'active:scale-95',
+              'transition-all duration-200 ease-in-out',
+            )}
+            title="打开黄金策"
+          >
+            {/* 呼吸光环 */}
+            <span className="absolute inset-0 rounded-full bg-primary-500/40 animate-ping" style={{ animationDuration: '2.4s' }} />
+            <Bot className="relative w-6 h-6" />
+          </button>
+
+          {/* 「隐藏到右侧」角标（issue #9498）：**长在浮球上** —— 贴在右上角、压住球面 8px，
+              白底细边 + 轻阴影 ⇒ 读作「球上的一个小把手」，而不是页面里另一个孤立的圆点。
+              单独渲染不嵌进球里：按钮套按钮是无效 HTML，两个点击目标会互相吞掉。 */}
+          <button
+            type="button"
+            data-testid="float-fab-hide"
+            onClick={hideFab}
+            className="absolute -right-1.5 -top-1.5 z-10 w-[22px] h-[22px] rounded-full flex items-center justify-center bg-white text-neutral-500 border border-neutral-200/90 shadow-sm hover:text-primary-600 hover:border-primary-300 hover:scale-110 transition-all duration-200 ease-in-out"
+            title="隐藏到右侧"
+            aria-label="隐藏到右侧"
+          >
+            <ChevronRight className="w-3 h-3" strokeWidth={2.5} />
+          </button>
+        </div>
       )}
 
-      {/* 「隐藏到右侧」入口（issue #9496）：贴在 FAB 上方 8px 的小圆钮。
-          单独渲染、不嵌进 FAB —— 按钮里套按钮是无效 HTML，两个点击目标会互相吞掉。
-          只加控件、**不动 FAB 自身几何**（fixed bottom-6 right-6 w-14 h-14 是
-          frontend/admin-web/tests/unit/floating-assistant-safe-zone.test.ts 的算式对象）。 */}
-      {!isOpen && !isFabHidden && (
-        <button
-          type="button"
-          data-testid="float-fab-hide"
-          onClick={hideFab}
-          className="fixed right-6 bottom-[5.5rem] z-50 w-6 h-6 rounded-full flex items-center justify-center bg-white/95 text-neutral-500 border border-neutral-200 shadow-sm hover:text-primary-600 hover:border-primary-300 transition-colors"
-          title="隐藏到右侧"
-          aria-label="隐藏到右侧"
-        >
-          <ChevronRight className="w-3.5 h-3.5" />
-        </button>
-      )}
-
-      {/* 隐藏态：贴右边缘的唤出条（issue #9496）。隐藏**必须可逆** ——
-          FAB 是黄金策的唯一常驻入口（UI-011），不留唤出入口就等于把入口关掉。
-          宽度 36px 远小于 `<main>` 的右侧安全区 80px，不会制造新的遮挡面。 */}
+      {/* 隐藏态：**半个浮球**贴右边缘（issue #9498）—— 28×56 = 56 圆纵切的一半（`rounded-l-full`），
+          与球同一渐变 ⇒ 读作「球滑进右边、露出一半」，点击唤出。
+          28px 远小于 `<main>` 的右侧安全区 80px，不制造新的遮挡面。 */}
       {!isOpen && isFabHidden && (
         <button
           type="button"
           data-testid="float-fab-hidden-tab"
           onClick={showFab}
-          className="fixed right-0 bottom-6 z-50 h-14 w-9 rounded-l-xl flex items-center justify-center bg-gradient-to-br from-primary-600 to-primary-500 text-white shadow-float hover:w-11 active:scale-95 transition-all duration-200 ease-in-out"
+          className="fixed right-0 bottom-6 z-50 h-14 w-7 rounded-l-full flex items-center justify-center bg-gradient-to-br from-primary-600 to-primary-500 text-white shadow-float hover:w-11 active:scale-95 transition-all duration-200 ease-in-out"
           title="唤出黄金策"
           aria-label="唤出黄金策"
         >
           <Bot className="w-5 h-5" />
         </button>
       )}
+
     </>
   )
 }

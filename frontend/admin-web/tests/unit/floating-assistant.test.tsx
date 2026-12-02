@@ -341,9 +341,13 @@ describe('FloatingAssistant', () => {
 
   it('默认提供「隐藏到右侧」入口；点击后 FAB 收起、右边缘留出可点击的唤出条', () => {
     render(<FloatingAssistant />)
-    expect(screen.getByLabelText('隐藏到右侧')).toBeInTheDocument()
+    const anchor = screen.getByTestId('float-fab-anchor')
+    const hideControl = screen.getByLabelText('隐藏到右侧')
+    // 角标必须**长在浮球上**（同容器 ⇒ 几何上必然重叠），不是页面里另一个孤立控件（issue #9498）
+    expect(hideControl.parentElement).toBe(anchor)
+    expect(screen.getByTitle('打开黄金策').parentElement).toBe(anchor)
 
-    fireEvent.click(screen.getByLabelText('隐藏到右侧'))
+    fireEvent.click(hideControl)
 
     expect(screen.queryByTitle('打开黄金策')).not.toBeInTheDocument()
     const tab = screen.getByTestId('float-fab-hidden-tab')

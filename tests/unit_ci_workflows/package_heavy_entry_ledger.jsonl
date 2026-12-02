@@ -203,3 +203,4 @@
 {"id":"1796179055.87354.31284","ts":"2026-12-02T02:37:35Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/assistant-fab-hide","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1796179073.87430.8453","ts":"2026-12-02T02:37:53Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/assistant-fab-hide","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1796180414.5465.15081","ts":"2026-12-02T03:00:14Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/assistant-fab-hide","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1796183306.27466.2785","ts":"2026-12-02T03:48:26Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/assistant-fab-polish","why":"--allow-package-heavy（命令行显式）"}
