@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { X, Bot, Maximize2, Minimize2, Minus, Expand, GripHorizontal, MoveDiagonal } from 'lucide-react'
+import { X, Bot, Maximize2, Minimize2, Minus, Expand, GripHorizontal, MoveDiagonal, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { AI_ROLES } from '@/config/ai-roles'
 import { useChatStore } from '@/store/chat'
@@ -16,6 +16,8 @@ const MINIMIZED_MIN_WIDTH = 320
 const MINIMIZED_MIN_HEIGHT = 360
 const STORAGE_KEY_MINIMIZED_POS = 'mibao_minimized_pos'
 const STORAGE_KEY_MINIMIZED_SIZE = 'mibao_minimized_size'
+// FAB「已缩到右侧」偏好（issue #9496）—— 与上面两个键同族：商家自己能收起常驻浮球，刷新后不闪回
+const STORAGE_KEY_FAB_HIDDEN = 'mibao_assistant_fab_hidden'
 
 /** 读取 localStorage 中的浮窗位置 */
 function readStoredPos(): { x: number; y: number } | null {
@@ -83,6 +85,8 @@ export default function FloatingAssistant() {
   const sendMessage = useChatStore((s) => s.sendMessage)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [isMinimized, setIsMinimized] = useState(false)
+  // FAB 缩到右边缘隐藏（issue #9496）：初始 false + 挂载后再读存储 —— SSR 与首帧一致，避免 hydration 不一致
+  const [isFabHidden, setIsFabHidden] = useState(false)
   const { fetchSessions } = useChatStore()
 
   // 最小化浮窗尺寸（含存储恢复 + 视口钳制）
@@ -120,6 +124,23 @@ export default function FloatingAssistant() {
   useEffect(() => {
     if (isOpen) fetchSessions()
   }, [isOpen, fetchSessions])
+
+  // 恢复「已缩到右侧」偏好（issue #9496）
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(STORAGE_KEY_FAB_HIDDEN) === '1') setIsFabHidden(true)
+    } catch { /* ignore */ }
+  }, [])
+
+  const hideFab = () => {
+    setIsFabHidden(true)
+    try { localStorage.setItem(STORAGE_KEY_FAB_HIDDEN, '1') } catch { /* ignore */ }
+  }
+
+  const showFab = () => {
+    setIsFabHidden(false)
+    try { localStorage.removeItem(STORAGE_KEY_FAB_HIDDEN) } catch { /* ignore */ }
+  }
 
   // 最小化浮窗拖拽（移动）
   const handleFloatMouseDown = useCallback((e: React.MouseEvent) => {
@@ -423,8 +444,8 @@ export default function FloatingAssistant() {
         </div>
       )}
 
-      {/* ===== FAB 悬浮按钮 — 面板关闭时显示 ===== */}
-      {!isOpen && (
+      {/* ===== FAB 悬浮按钮 — 面板关闭且未被收起时显示 ===== */}
+      {!isOpen && !isFabHidden && (
         <button
           onClick={togglePanel}
           className={cn(
@@ -440,6 +461,39 @@ export default function FloatingAssistant() {
           {/* 呼吸光环 */}
           <span className="absolute inset-0 rounded-full bg-primary-500/40 animate-ping" style={{ animationDuration: '2.4s' }} />
           <Bot className="relative w-6 h-6" />
+        </button>
+      )}
+
+      {/* 「隐藏到右侧」入口（issue #9496）：贴在 FAB 上方 8px 的小圆钮。
+          单独渲染、不嵌进 FAB —— 按钮里套按钮是无效 HTML，两个点击目标会互相吞掉。
+          只加控件、**不动 FAB 自身几何**（fixed bottom-6 right-6 w-14 h-14 是
+          frontend/admin-web/tests/unit/floating-assistant-safe-zone.test.ts 的算式对象）。 */}
+      {!isOpen && !isFabHidden && (
+        <button
+          type="button"
+          data-testid="float-fab-hide"
+          onClick={hideFab}
+          className="fixed right-6 bottom-[5.5rem] z-50 w-6 h-6 rounded-full flex items-center justify-center bg-white/95 text-neutral-500 border border-neutral-200 shadow-sm hover:text-primary-600 hover:border-primary-300 transition-colors"
+          title="隐藏到右侧"
+          aria-label="隐藏到右侧"
+        >
+          <ChevronRight className="w-3.5 h-3.5" />
+        </button>
+      )}
+
+      {/* 隐藏态：贴右边缘的唤出条（issue #9496）。隐藏**必须可逆** ——
+          FAB 是黄金策的唯一常驻入口（UI-011），不留唤出入口就等于把入口关掉。
+          宽度 36px 远小于 `<main>` 的右侧安全区 80px，不会制造新的遮挡面。 */}
+      {!isOpen && isFabHidden && (
+        <button
+          type="button"
+          data-testid="float-fab-hidden-tab"
+          onClick={showFab}
+          className="fixed right-0 bottom-6 z-50 h-14 w-9 rounded-l-xl flex items-center justify-center bg-gradient-to-br from-primary-600 to-primary-500 text-white shadow-float hover:w-11 active:scale-95 transition-all duration-200 ease-in-out"
+          title="唤出黄金策"
+          aria-label="唤出黄金策"
+        >
+          <Bot className="w-5 h-5" />
         </button>
       )}
     </>
