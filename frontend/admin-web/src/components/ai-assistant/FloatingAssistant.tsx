@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { X, Bot, Maximize2, Minimize2, Minus, Expand, GripHorizontal, MoveDiagonal, ChevronRight } from 'lucide-react'
+import { X, Bot, Maximize2, Minimize2, Minus, Expand, GripHorizontal, MoveDiagonal, ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { AI_ROLES } from '@/config/ai-roles'
 import { useChatStore } from '@/store/chat'
@@ -449,7 +449,7 @@ export default function FloatingAssistant() {
         /* 锚点容器（不是额外的一层皮）：`fixed bottom-6 right-6` 由它承担，56×56 的球在它里面。
            `frontend/admin-web/tests/unit/floating-assistant-safe-zone.test.ts` 钉的是这一层的定位 +
            球的宽度（`<main>` 右侧安全区 ≥ 球宽 + 16px 的算式对象）。 */
-        <div data-testid="float-fab-anchor" className="fixed bottom-6 right-6 z-50 w-14 h-14">
+        <div data-testid="float-fab-anchor" className="group/fab fixed bottom-6 right-6 z-50 w-14 h-14">
           <button
             onClick={togglePanel}
             className={cn(
@@ -474,7 +474,19 @@ export default function FloatingAssistant() {
             type="button"
             data-testid="float-fab-hide"
             onClick={hideFab}
-            className="absolute -right-1.5 -top-1.5 z-10 w-[22px] h-[22px] rounded-full flex items-center justify-center bg-white text-neutral-500 border border-neutral-200/90 shadow-sm hover:text-primary-600 hover:border-primary-300 hover:scale-110 transition-all duration-200 ease-in-out"
+            className={cn(
+              'absolute -right-1.5 -top-1.5 z-10 w-[22px] h-[22px] rounded-full',
+              'flex items-center justify-center bg-white text-neutral-500 border border-neutral-200/90 shadow-sm',
+              'hover:text-primary-600 hover:border-primary-300 hover:scale-110',
+              // 平时不挂一块白角标（issue #9504：常驻硬角标显得"贴上去一块"）——
+              // 鼠标进到浮球上（或键盘聚焦）才浮现；触摸设备（pointer: coarse）无 hover ⇒ 常驻。
+              'opacity-0 pointer-events-none',
+              'group-hover/fab:opacity-100 group-hover/fab:pointer-events-auto',
+              'group-focus-within/fab:opacity-100 group-focus-within/fab:pointer-events-auto',
+              'focus-visible:opacity-100 focus-visible:pointer-events-auto',
+              '[@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:pointer-events-auto',
+              'transition-all duration-200 ease-in-out',
+            )}
             title="隐藏到右侧"
             aria-label="隐藏到右侧"
           >
@@ -483,19 +495,21 @@ export default function FloatingAssistant() {
         </div>
       )}
 
-      {/* 隐藏态：**半个浮球**贴右边缘（issue #9498）—— 28×56 = 56 圆纵切的一半（`rounded-l-full`），
-          与球同一渐变 ⇒ 读作「球滑进右边、露出一半」，点击唤出。
-          28px 远小于 `<main>` 的右侧安全区 80px，不制造新的遮挡面。 */}
+      {/* 隐藏态：贴右边缘的**折叠把手**（issue #9504；标准侧栏折叠形态）——
+          收起后不该留下「半个浮球」（视觉上像被裁掉一块），而应是一个**可拉开的窄把手**：
+          浅色底 + 细边 + 左向 chevron，垂直中心与浮球对齐（球心 24+56/2 = 52 ⇒ 把手 30+44/2 = 52），
+          hover 略变宽、图标转主色；从边缘滑入（`.animate-fab-edge-in`）而不是硬切换。
+          20px 宽 ⇒ 小于浮球宽，也落在 `<main>` 右侧安全区内。 */}
       {!isOpen && isFabHidden && (
         <button
           type="button"
           data-testid="float-fab-hidden-tab"
           onClick={showFab}
-          className="fixed right-0 bottom-6 z-50 h-14 w-7 rounded-l-full flex items-center justify-center bg-gradient-to-br from-primary-600 to-primary-500 text-white shadow-float hover:w-11 active:scale-95 transition-all duration-200 ease-in-out"
-          title="唤出黄金策"
-          aria-label="唤出黄金策"
+          className="fixed right-0 bottom-[1.875rem] z-50 h-11 w-5 rounded-l-lg flex items-center justify-center bg-white text-neutral-400 border border-r-0 border-neutral-200 shadow-[0_2px_8px_rgba(24,24,27,0.10)] hover:w-7 hover:text-primary-600 focus-visible:w-7 focus-visible:text-primary-600 active:scale-95 transition-all duration-200 ease-out animate-fab-edge-in"
+          title="展开黄金策"
+          aria-label="展开黄金策"
         >
-          <Bot className="w-5 h-5" />
+          <ChevronLeft className="w-3.5 h-3.5" />
         </button>
       )}
 
