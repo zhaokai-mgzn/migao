@@ -1,12 +1,13 @@
-// case_ids: UI-011, UI-023, UI-132
+// case_ids: UI-011, UI-023, UI-132, UI-156
 /**
  * FloatingAssistant 组件测试 — 重构后版本
  *
- * 覆盖：FAB 打开/关闭、最小化/还原、标题栏按钮、最小化浮窗拖拽移动/缩放/越界钳制
+ * 覆盖：FAB 打开/关闭、最小化/还原、标题栏按钮、最小化浮窗拖拽移动/缩放/越界钳制、
+ * FAB 缩到右侧隐藏 / 重新唤出（UI-156）
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 
 // Mock dependencies
 vi.mock('next/navigation', () => ({
@@ -283,18 +284,25 @@ describe('FloatingAssistant', () => {
     fab: boolean       // 悬浮球（只有关闭态有）
     minimized: boolean // 最小化浮窗
     handles: boolean   // 缩放手柄（最大化态不许有：否则还能被拖成小窗）
+    hiddenTab: boolean // 关闭态的「已缩到右侧」变体：悬浮球收起、贴边唤出条在场（UI-156）
   }
 
   const MODE_MATRIX: Array<{ mode: string; enter: () => void; chrome: ModeChrome }> = [
     {
       mode: 'closed',
       enter: () => {},
-      chrome: { panel: false, overlay: false, fab: true, minimized: false, handles: false },
+      chrome: { panel: false, overlay: false, fab: true, minimized: false, handles: false, hiddenTab: false },
+    },
+    {
+      // 关闭态的两个分支必须都登记：只钉「FAB 在场」会漏掉「FAB 被收起但唤不出」这种把入口关掉的形态
+      mode: 'closed+hidden',
+      enter: () => fireEvent.click(screen.getByLabelText('隐藏到右侧')),
+      chrome: { panel: false, overlay: false, fab: false, minimized: false, handles: false, hiddenTab: true },
     },
     {
       mode: 'centered',
       enter: () => fireEvent.click(screen.getByTitle('打开黄金策')),
-      chrome: { panel: true, overlay: true, fab: false, minimized: false, handles: true },
+      chrome: { panel: true, overlay: true, fab: false, minimized: false, handles: true, hiddenTab: false },
     },
     {
       mode: 'fullscreen',
@@ -302,7 +310,7 @@ describe('FloatingAssistant', () => {
         fireEvent.click(screen.getByTitle('打开黄金策'))
         fireEvent.click(screen.getByTitle('全屏'))
       },
-      chrome: { panel: true, overlay: false, fab: false, minimized: false, handles: false },
+      chrome: { panel: true, overlay: false, fab: false, minimized: false, handles: false, hiddenTab: false },
     },
     {
       mode: 'minimized',
@@ -310,7 +318,7 @@ describe('FloatingAssistant', () => {
         fireEvent.click(screen.getByTitle('打开黄金策'))
         fireEvent.click(screen.getByTitle('收起'))
       },
-      chrome: { panel: false, overlay: false, fab: false, minimized: true, handles: false },
+      chrome: { panel: false, overlay: false, fab: false, minimized: true, handles: false, hiddenTab: false },
     },
   ]
 
@@ -322,5 +330,54 @@ describe('FloatingAssistant', () => {
     expect(screen.queryByTitle('打开黄金策') !== null).toBe(chrome.fab)
     expect(screen.queryByTestId('float-minimized-window') !== null).toBe(chrome.minimized)
     expect(screen.queryByTestId('chat-panel-resize-handle') !== null).toBe(chrome.handles)
+    expect(screen.queryByTestId('float-fab-hidden-tab') !== null).toBe(chrome.hiddenTab)
+  })
+
+  // ── FAB 缩到右侧隐藏 / 重新唤出（UI-156，issue #9496）──
+  //
+  // 契约两条：① 隐藏**必须可逆** —— FAB 是黄金策的常驻唯一入口（UI-011），隐藏态不留下唤出入口
+  // 等于把入口关掉；② 偏好**要持久** —— 与 `mibao_minimized_pos/size` 同族，刷新后不该闪回。
+  const FAB_HIDDEN_KEY = 'mibao_assistant_fab_hidden'
+
+  it('默认提供「隐藏到右侧」入口；点击后 FAB 收起、右边缘留出可点击的唤出条', () => {
+    render(<FloatingAssistant />)
+    expect(screen.getByLabelText('隐藏到右侧')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByLabelText('隐藏到右侧'))
+
+    expect(screen.queryByTitle('打开黄金策')).not.toBeInTheDocument()
+    const tab = screen.getByTestId('float-fab-hidden-tab')
+    expect(tab).toHaveAccessibleName('唤出黄金策')
+    expect(localStorage.getItem(FAB_HIDDEN_KEY)).toBe('1')
+  })
+
+  it('点击右边缘唤出条 ⇒ FAB 回来、唤出条消失、偏好清除', () => {
+    render(<FloatingAssistant />)
+    fireEvent.click(screen.getByLabelText('隐藏到右侧'))
+    fireEvent.click(screen.getByTestId('float-fab-hidden-tab'))
+
+    expect(screen.getByTitle('打开黄金策')).toBeInTheDocument()
+    expect(screen.queryByTestId('float-fab-hidden-tab')).not.toBeInTheDocument()
+    expect(localStorage.getItem(FAB_HIDDEN_KEY)).toBeNull()
+  })
+
+  it('刷新（重新挂载）后保持隐藏态 —— 不闪回 FAB', () => {
+    localStorage.setItem(FAB_HIDDEN_KEY, '1')
+    render(<FloatingAssistant />)
+
+    expect(screen.getByTestId('float-fab-hidden-tab')).toBeInTheDocument()
+    expect(screen.queryByTitle('打开黄金策')).not.toBeInTheDocument()
+  })
+
+  it('隐藏态不影响外部入口：日报卡 openAssistant() 仍能打开面板，关闭后回到隐藏态', () => {
+    render(<FloatingAssistant />)
+    fireEvent.click(screen.getByLabelText('隐藏到右侧'))
+
+    act(() => { (useChatStore as any).getState().openAssistant() })
+    expect(screen.getByText('黄金策 · 企业智能生产管家')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTitle('关闭'))
+    expect(screen.getByTestId('float-fab-hidden-tab')).toBeInTheDocument()
+    expect(screen.queryByTitle('打开黄金策')).not.toBeInTheDocument()
   })
 })
