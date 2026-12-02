@@ -52,6 +52,18 @@ function readMainClassName(): string {
   return m[1]
 }
 
+/**
+ * FAB **锚点容器**（`data-testid="float-fab-anchor"`）的 className —— issue #9498 起
+ * `fixed bottom-6 right-6` 由这一层承担（球在它里面，56×56 不变）：一个容器同时放球与
+ * 「隐藏到右侧」角标，角标才可能在几何上压在球上（而不是页面里另一个孤立的固定元素）。
+ */
+function readFabAnchorClassNames(): string {
+  const src = readFileSync(FAB, 'utf-8')
+  const m = /data-testid="float-fab-anchor"\s+className="([^"]+)"/.exec(src)
+  if (!m) throw new Error('FloatingAssistant.tsx 里找不到 FAB 锚点容器（data-testid="float-fab-anchor"）的 className（判据需同步更新）')
+  return m[1]
+}
+
 function readFabClassNames(): string {
   const src = readFileSync(FAB, 'utf-8')
   const m = /<button\b[\s\S]*?className=\{cn\(([\s\S]*?)\)\}/.exec(src)
@@ -124,12 +136,25 @@ describe('常驻浮球安全区：容器让位，二者不相交（issue #6687�
     expect(minRightPxAcrossBreakpoints(main)).toBeGreaterThanOrEqual(fabWidthPx(fab) + MIN_GUTTER_PX)
   })
 
-  it('🔴 FAB 仍是右下角 fixed 56×56 实体按钮（锚点没被挪走）', () => {
-    const fab = readFabClassNames()
-    expect(fab).toContain('fixed')
-    expect(fab).toContain('bottom-6')
-    expect(fab).toContain('right-6')
-    expect(fabWidthPx(fab)).toBe(56)
+  it('🔴 FAB 锚点仍是右下角 fixed（容器 bottom-6 right-6），球仍是 56×56 实体按钮（锚点没被挪走）', () => {
+    const anchor = readFabAnchorClassNames()
+    expect(anchor).toContain('fixed')
+    expect(anchor).toContain('bottom-6')
+    expect(anchor).toContain('right-6')
+    expect(fabWidthPx(readFabClassNames())).toBe(56)
+  })
+
+  it('🔴 隐藏态唤出条 = 半个浮球（宽 28、左侧全圆角），不扩大右侧安全区需求（issue #9498）', () => {
+    const src = readFileSync(FAB, 'utf-8')
+    const m = /data-testid="float-fab-hidden-tab"[\s\S]*?className="([^"]+)"/.exec(src)
+    if (!m) throw new Error('FloatingAssistant.tsx 里找不到唤出条的 className（判据需同步更新）')
+    const tab = m[1]
+    const w = spacingPx(Number(/(?:^|\s)w-(\d+)(?:\s|$)/.exec(tab)![1]))
+    // 半个球 = 56 / 2；形状必须是左侧全圆（否则又变回「贴了一块色块」）
+    expect(w).toBe(28)
+    expect(tab).toContain('rounded-l-full')
+    // 它自己也得落在安全区里（不能比球的让位空间更大）
+    expect(minRightPxAcrossBreakpoints(readMainClassName())).toBeGreaterThanOrEqual(w + MIN_GUTTER_PX)
   })
 
   it('安全区覆盖到宽屏断点（`sm:px-6` 会覆盖基础 `pr-*` ⇒ 必须显式给 `sm:pr-*`）', () => {
