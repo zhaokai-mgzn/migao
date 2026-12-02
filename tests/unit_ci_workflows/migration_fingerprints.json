@@ -217,6 +217,6 @@
     "V220__set_tenant_bot_name_column_default_smart_service.sql": "sha256:efdc794dc4b95f233f9d356319e55e675320eecf31bdd28448fbd624615b23b5",
     "V221__set_greeting_template_default_smart_service.sql": "sha256:ad24b54c8a4f20493c16893d5465c26ab9e4ae6d8b34ff5e99a9ca05c8e42b4a",
     "V222__backfill_tenant_bot_name_cyyuan_to_smart_service.sql": "sha256:d76f55157488295018b80be98812c802dd6ee5ad6678e414442087f26b54cc23",
-    "schema.sql": "sha256:7a2c2d7a87d9aa6bbebcc2a23c997f5e53cab43bd7f6dd87012a9806c3067ffc"
+    "schema.sql": "sha256:3923d39bb5cd12c86e935d5294fbcf100e4a5dd67814735a64fd0149657d1394"
   }
 }

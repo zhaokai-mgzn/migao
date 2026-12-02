@@ -632,3 +632,67 @@ class TestKnownBenignLegacyRegistry:
             except AssertionError:
                 continue
             raise AssertionError(f"{why} 时解析器未 fail-closed（静默返回了集合）")
+
+
+# ── 基线（bootstrap）建库脚本的幂等面：`CREATE EXTENSION` 是**集群级共享对象**（issue #9499）──
+BASELINE_SCHEMA = (
+    Path(__file__).parent.parent.parent
+    / "backend" / "admin-api" / "src" / "main" / "resources" / "db" / "init" / "schema.sql"
+)
+_EXT_RE = re.compile(r"CREATE\s+EXTENSION\s+(?!IF\s+NOT\s+EXISTS)[^;]*;?", re.I)
+
+
+def unguarded_create_extensions(sql_text: str) -> list:
+    """返回未带 `IF NOT EXISTS` 的 `CREATE EXTENSION` 语句（已剥 `--` 行注释）。"""
+    no_comments = "\n".join(line.split("--", 1)[0] for line in sql_text.splitlines())
+    return [" ".join(m.group(0).split()) for m in _EXT_RE.finditer(no_comments)]
+
+
+class TestBaselineBootstrapIdempotency:
+    """基线 `db/init/schema.sql` 的幂等面 —— **实例判据与类级判据是同一条**（#9499）。
+
+    ## 为什么基线也要判幂等（而 `CREATE TABLE` 裸建不算）
+
+    `schema.sql` 按设计只在**空库**上跑（`MigrationRunner.applyBaseline`：库非空 ⇒ 只记账不执行），
+    所以裸 `CREATE TABLE` **不是**缺陷。但 `CREATE EXTENSION` 是**集群级共享对象** —— 它可能被
+    镜像、RDS 控制台勾选或别的初始化脚本**先建好**，于是「空库」里该扩展已经存在：
+
+    真库实测（2026-12-02，本机 PG 16.15）：预建 `uuid-ossp` 后起 admin-api ⇒
+    `❌ 基线失败 … PSQLException: ERROR: extension "uuid-ossp" already exists` ⇒
+    基线**一条 DDL 都没落**、`db/migration/V*` **一条都没跑**、库里只剩一张空 `schema_migrations`，
+    而 `/actuator/health` 照报 `UP`（fail-open 假绿：业务端点随机 500）。清库重来（删掉扩展）后同一条
+    启动链路一次过：基线 1 条 + 迁移 99 条 = `schema_migrations` 100、public 123 表。
+
+    射程：基线 + 全部迁移文件里的每一处 `CREATE EXTENSION`（当前仓库共 1 处，在基线里）；
+    **有意不判**「基线里其它 DDL 是否幂等」—— 那会与「基线只跑一次」的设计冲突，属假红。
+    """
+
+    def test_baseline_schema_is_present_and_parsed(self):
+        """防解析失效：文件必须存在、非空、且真的含 CREATE EXTENSION（否则下面的断言永远绿）。"""
+        assert BASELINE_SCHEMA.is_file(), f"基线脚本不存在：{BASELINE_SCHEMA}"
+        text = BASELINE_SCHEMA.read_text(encoding="utf-8")
+        assert len(text) > 50_000, f"基线脚本过小（{len(text)} 字符）—— 路径或解析疑似失效"
+        assert "CREATE EXTENSION" in text, "基线里找不到 CREATE EXTENSION —— 判据会退化成永远绿"
+
+    def test_detector_catches_unguarded_extension(self):
+        """检测器自测：负样本必报、正样本/注释必不报（防不变式被写弱成永远绿）。"""
+        assert unguarded_create_extensions('CREATE EXTENSION "uuid-ossp";\n'), "漏报裸 CREATE EXTENSION"
+        assert unguarded_create_extensions(
+            'CREATE EXTENSION IF NOT EXISTS "uuid-ossp";\n'
+        ) == [], "把已守卫的写法误报成缺陷（假红）"
+        assert unguarded_create_extensions('-- CREATE EXTENSION "uuid-ossp";\n') == [], "注释里的示例被误判"
+
+    def test_every_create_extension_is_guarded(self):
+        """每一处 CREATE EXTENSION 都必须带 IF NOT EXISTS（基线 + 全部迁移）。"""
+        targets = [BASELINE_SCHEMA, *sorted(_migration_files("*.sql"))]
+        offenders = [
+            (path.name, snippet)
+            for path in targets
+            for snippet in unguarded_create_extensions(path.read_text(encoding="utf-8"))
+        ]
+        assert offenders == [], (
+            "存在非幂等的 CREATE EXTENSION（#9499 真库实测：空库预建扩展 ⇒ 基线整段失败、"
+            "迁移一条不跑、只剩空 schema_migrations，而 health 照报 UP ⇒ fail-open 假绿）：\n"
+            + "\n".join(f"  - {name}: {snippet}" for name, snippet in offenders)
+            + "\n修法：改为 `CREATE EXTENSION IF NOT EXISTS …`"
+        )
