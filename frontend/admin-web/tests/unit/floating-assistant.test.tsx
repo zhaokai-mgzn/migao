@@ -351,7 +351,7 @@ describe('FloatingAssistant', () => {
 
     expect(screen.queryByTitle('打开黄金策')).not.toBeInTheDocument()
     const tab = screen.getByTestId('float-fab-hidden-tab')
-    expect(tab).toHaveAccessibleName('唤出黄金策')
+    expect(tab).toHaveAccessibleName('展开黄金策')
     expect(localStorage.getItem(FAB_HIDDEN_KEY)).toBe('1')
   })
 

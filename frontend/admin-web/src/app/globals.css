@@ -103,6 +103,17 @@ body {
   animation: breathe 1.6s ease-in-out infinite;
 }
 
+/* 浮球收起到右边缘时，折叠把手从边缘滑入（issue #9504）——
+   硬切换会让它看起来"突然冒出来"，滑入 + 淡入才读得懂「球收进去了」 */
+@keyframes fab-edge-in {
+  from { opacity: 0; transform: translateX(14px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.animate-fab-edge-in {
+  animation: fab-edge-in 0.18s ease-out both;
+}
+
 /* 卡片表面：白底 + 极细暖描边 + 软分层阴影（设计契约 2.2） */
 .surface-card {
   @apply bg-white rounded-xl border border-neutral-200 shadow-card;

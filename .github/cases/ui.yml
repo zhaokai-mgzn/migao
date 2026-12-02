@@ -6020,10 +6020,10 @@ cases:
     expectations:
       - tool: direct_reply
     data_checks:
-      - "判据 1·隐藏可逆 + 控件长在球上（会红）：FAB 锚点容器（data-testid=float-fab-anchor）里同时装着浮球与「隐藏到右侧」角标（aria-label=隐藏到右侧，必须是锚点容器的子节点 ⇒ 几何上压在球上，不是页面里另一个孤立控件）；点击角标 ⇒ FAB（title=打开黄金策）消失、右边缘出现唤出条（data-testid=float-fab-hidden-tab，可访问名=唤出黄金策）；再点唤出条 ⇒ FAB 回来、唤出条消失。执行点 = frontend/admin-web/tests/unit/floating-assistant.test.tsx（describe「FAB 缩到右侧隐藏」）"
+      - "判据 1·隐藏可逆 + 控件长在球上（会红）：FAB 锚点容器（data-testid=float-fab-anchor）里同时装着浮球与「隐藏到右侧」角标（aria-label=隐藏到右侧，必须是锚点容器的子节点 ⇒ 几何上压在球上，不是页面里另一个孤立控件；角标平时 `opacity-0`，**浮球 hover / 键盘聚焦才显现**，`pointer: coarse` 触摸设备常驻）；点击角标 ⇒ FAB（title=打开黄金策）消失、右边缘出现**折叠把手**（data-testid=float-fab-hidden-tab，可访问名=展开黄金策）；再点唤出条 ⇒ FAB 回来、唤出条消失。执行点 = frontend/admin-web/tests/unit/floating-assistant.test.tsx（describe「FAB 缩到右侧隐藏」）"
       - "判据 2·偏好持久化（会红）：隐藏写 localStorage `mibao_assistant_fab_hidden='1'`；唤出清除该键；以该键预置后重新挂载 ⇒ 直接是隐藏态（FAB 不渲染、唤出条在场），不闪回。执行点同上"
       - "判据 3·入口不丢（会红）：隐藏态不影响外部入口 —— 日报卡等 `openAssistant()` 仍能打开面板，关闭后回到隐藏态（唤出条仍在、FAB 不渲染）。执行点同上"
-      - "判据 4·几何锚点不漂移（会红）：FAB 锚点容器（float-fab-anchor）仍是 `fixed bottom-6 right-6`、球仍是 56×56（`<main>` 右侧安全区 ≥ 球宽 + 16px 的算式对象）；唤出条 = 半个浮球（28px 宽、`rounded-l-full`）且落在安全区内，不新增遮挡面。执行点 = frontend/admin-web/tests/unit/floating-assistant-safe-zone.test.ts"
+      - "判据 4·几何锚点不漂移（会红）：FAB 锚点容器（float-fab-anchor）仍是 `fixed bottom-6 right-6`、球仍是 56×56（`<main>` 右侧安全区 ≥ 球宽 + 16px 的算式对象）；收起把手 = 20×44 的浅色圆角把手（`rounded-l-lg`、白底细边），与浮球**垂直中心对齐**且落在安全区内，不新增遮挡面。执行点 = frontend/admin-web/tests/unit/floating-assistant-safe-zone.test.ts"
       - "判据 5·模式外观契约覆盖隐藏态（类级，未登记即红）：closed / closed+hidden / centered / fullscreen / minimized 五模式 × {面板根 / 遮罩 / 悬浮球 / 最小化浮窗 / 缩放手柄 / 唤出条} 逐格断言。执行点 = floating-assistant.test.tsx 的 describe「模式外观契约」it.each"
     skip_reason: "[backend-contract] 纯前端 React 组件交互与几何契约，由 admin-web vitest 执行（jsdom + 真机截图取证），非 LLM 行为，不进入 agent-eval 冒烟"
     merge_log: "2026-12-02 新增（issue #9496，用户逐字「这个按钮加个可以缩到右侧隐藏的功能，当然也要能重新唤出」+ 商家端截图）：FAB 原先只有「打开面板」一个动作，商家无法自行收起常驻浮球。修法 = FAB 上方加「隐藏到右侧」小圆钮；隐藏态改为贴右边缘的 36×56 唤出条（点击恢复），偏好存 localStorage（与 mibao_minimized_pos/size 同族）；FAB 自身几何与面板四模式外观零改动。"

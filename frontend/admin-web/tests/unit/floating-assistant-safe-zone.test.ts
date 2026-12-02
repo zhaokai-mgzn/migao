@@ -144,17 +144,35 @@ describe('常驻浮球安全区：容器让位，二者不相交（issue #6687�
     expect(fabWidthPx(readFabClassNames())).toBe(56)
   })
 
-  it('🔴 隐藏态唤出条 = 半个浮球（宽 28、左侧全圆角），不扩大右侧安全区需求（issue #9498）', () => {
+  it('🔴 收起态 = 标准折叠把手（20×44、rounded-l-lg、浅底细边），且与浮球垂直中心对齐（issue #9504）', () => {
     const src = readFileSync(FAB, 'utf-8')
     const m = /data-testid="float-fab-hidden-tab"[\s\S]*?className="([^"]+)"/.exec(src)
-    if (!m) throw new Error('FloatingAssistant.tsx 里找不到唤出条的 className（判据需同步更新）')
+    if (!m) throw new Error('FloatingAssistant.tsx 里找不到收起把手的 className（判据需同步更新）')
     const tab = m[1]
-    const w = spacingPx(Number(/(?:^|\s)w-(\d+)(?:\s|$)/.exec(tab)![1]))
-    // 半个球 = 56 / 2；形状必须是左侧全圆（否则又变回「贴了一块色块」）
-    expect(w).toBe(28)
-    expect(tab).toContain('rounded-l-full')
+    const px = (cls: string, prefix: 'w' | 'h') => spacingPx(Number(new RegExp(`(?:^|\\s)${prefix}-(\\d+)(?:\\s|$)`).exec(cls)![1]))
+    expect(px(tab, 'w')).toBe(20)
+    expect(px(tab, 'h')).toBe(44)
+    expect(tab).toContain('rounded-l-lg')   // 圆角矩形把手，不是"半个球"（#9504 之前的形态）
+    expect(tab).toContain('bg-white')       // 浅色把手；品牌色实心块会显得突兀
+    // 垂直中心必须与浮球对齐：球（锚点 bottom 24 + h 56 / 2 = 52）== 把手（bottom 30 + h 44 / 2 = 52）
+    const anchor = readFabAnchorClassNames()
+    const anchorBottom = spacingPx(Number(/(?:^|\s)bottom-(\d+)(?:\s|$)/.exec(anchor)![1]))
+    const ballH = px(readFabClassNames(), 'h')
+    const tabBottomRem = Number(/bottom-\[([\d.]+)rem\]/.exec(tab)![1])
+    expect(anchorBottom + ballH / 2).toBe(tabBottomRem * 16 + px(tab, 'h') / 2)
     // 它自己也得落在安全区里（不能比球的让位空间更大）
-    expect(minRightPxAcrossBreakpoints(readMainClassName())).toBeGreaterThanOrEqual(w + MIN_GUTTER_PX)
+    expect(minRightPxAcrossBreakpoints(readMainClassName())).toBeGreaterThanOrEqual(px(tab, 'w') + MIN_GUTTER_PX)
+  })
+
+  it('🔴 收起角标平时不常驻（opacity-0 + hover 才显现；触摸设备常驻）（issue #9504）', () => {
+    const src = readFileSync(FAB, 'utf-8')
+    const i = src.indexOf('data-testid="float-fab-hide"')
+    expect(i).toBeGreaterThan(-1)
+    // 取角标按钮整段（到下一个 title 属性为止）
+    const block = src.slice(i, src.indexOf('title="隐藏到右侧"', i) + 40)
+    expect(block).toContain('opacity-0')
+    expect(block).toContain('group-hover/fab:opacity-100')
+    expect(block).toContain('[@media(pointer:coarse)]:opacity-100')
   })
 
   it('安全区覆盖到宽屏断点（`sm:px-6` 会覆盖基础 `pr-*` ⇒ 必须显式给 `sm:pr-*`）', () => {
