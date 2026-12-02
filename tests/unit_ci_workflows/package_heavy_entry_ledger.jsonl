@@ -205,3 +205,12 @@
 {"id":"1796180414.5465.15081","ts":"2026-12-02T03:00:14Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/assistant-fab-hide","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1796183306.27466.2785","ts":"2026-12-02T03:48:26Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/assistant-fab-polish","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1796186701.55453.5747","ts":"2026-12-02T04:45:01Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/fab-edge-tab","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1796207512.93611.7899","ts":"2026-12-02T10:31:52Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/ctx-multiturn-bc","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1796207539.93822.17719","ts":"2026-12-02T10:32:19Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/ctx-multiturn-bc","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1796207685.7801.14466","ts":"2026-12-02T10:34:45Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/ctx-multiturn-bc","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1796207787.11111.24463","ts":"2026-12-02T10:36:28Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/ctx-multiturn-bc","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1796208446.58824.12842","ts":"2026-12-02T10:47:26Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/ctx-multiturn-bc","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1796208551.60048.10407","ts":"2026-12-02T10:49:11Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/ctx-multiturn-bc","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1796209389.62323.32022","ts":"2026-12-02T11:03:09Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/ctx-multiturn-bc","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1796210207.64049.8130","ts":"2026-12-02T11:16:47Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/ctx-multiturn-bc","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1796211629.81147.507","ts":"2026-12-02T11:40:29Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/ctx-multiturn-bc","why":"--allow-package-heavy（命令行显式）"}

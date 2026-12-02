@@ -59,6 +59,39 @@ def _extract_msg_content(msg) -> str:
     return cleaned
 
 
+def _content_text(content: Any) -> str:
+    """消息内容 → 可比较文本（str 或多模态 text 段）。"""
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        return " ".join(
+            str(part.get("text") or "")
+            for part in content
+            if isinstance(part, dict) and part.get("type") == "text"
+        ).strip()
+    return str(content or "").strip()
+
+
+def _drop_duplicate_current_turn(messages: list, message: Any) -> list:
+    """历史最后一条若就是本轮用户消息，先去掉再追加。
+
+    调用方在**读历史之前**已把本轮用户消息落库（它是后续轮次历史的锚），
+    因此 `get_history_by_tokens` 会把它带回来；`achat` / `astream_chat` 又会
+    `append(HumanMessage(message))` ⇒ 模型看到同一句话两遍（issue #9510）。
+    在**图入口**去重而不是 HTTP 层：C 端微信客服与 B 端网页共用同一入口。
+    """
+    if not messages:
+        return messages
+    last = messages[-1]
+    if not isinstance(last, HumanMessage):
+        return messages
+    last_text = _content_text(last.content)
+    current_text = _content_text(message)
+    if last_text and last_text == current_text:
+        return messages[:-1]
+    return messages
+
+
 @dataclass
 class AgentContext:
     """
@@ -272,6 +305,7 @@ class BaseAgent:
         """
         try:
             messages = self._convert_history(chat_history)
+            messages = _drop_duplicate_current_turn(messages, message)
             messages.append(HumanMessage(content=message))
             
             set_tool_context(context.to_tool_context())
@@ -316,6 +350,7 @@ class BaseAgent:
         try:
             # 1. 构建消息列表
             messages = self._convert_history(chat_history)
+            messages = _drop_duplicate_current_turn(messages, message)
             messages.append(HumanMessage(content=message))
             
             # 2. 设置 Tool 上下文（通过 contextvars 传递给各 Skill 的 Tool 执行）

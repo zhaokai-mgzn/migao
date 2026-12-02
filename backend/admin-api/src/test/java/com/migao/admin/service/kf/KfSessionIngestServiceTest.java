@@ -72,6 +72,7 @@ class KfSessionIngestServiceTest {
 
         assertThat(ok).isNotNull();
         assertThat(ok.text()).isEqualTo("你好");
+        assertThat(ok.externalUserid()).isEqualTo("wm");
         assertThat(ok.state()).isZero();
         ArgumentCaptor<Session> session = ArgumentCaptor.forClass(Session.class);
         verify(sessionMapper).insert(session.capture());

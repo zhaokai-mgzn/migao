@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import APIRouter, Depends
 from loguru import logger
@@ -46,6 +46,18 @@ MAX_TOOL_CALLS = 3
 REPLY_TIMEOUT_SECONDS = 8.0
 
 
+class KfHistoryTurn(BaseModel):
+    """一条跨轮历史（admin-api 侧从 session_messages + kf_outbox 合并后传入）。
+
+    KF 链路的历史分两处存：顾客消息进 `session_messages`，AI 回复只进 `kf_outbox`
+    （admin-api 的 `KfSessionAdminService.messages` 已合并两者）⇒ 由 admin-api
+    在请求里带上最近 N 轮，内核不直接跨服务读表。
+    """
+
+    role: str = Field(..., description="user / assistant")
+    content: str = Field(..., max_length=TEXT_MAX_CHARS, description="该轮正文")
+
+
 class KfReplyRequest(BaseModel):
     """回复生成请求（tenant_id / session_id 用于内核上下文与 trace，不参与判定）。"""
 
@@ -53,6 +65,33 @@ class KfReplyRequest(BaseModel):
     session_id: Optional[str] = Field(None, description="会话 ID（kf_session = sessions.id）")
     external_userid: Optional[str] = Field(None, description="微信 external_userid（客户身份）")
     text: str = Field(..., max_length=TEXT_MAX_CHARS, description="客户最新一条消息")
+    history: list[KfHistoryTurn] = Field(
+        default_factory=list,
+        description="最近 N 轮（user/assistant）；admin-api 从两处历史合并后传入",
+    )
+
+
+def _normalize_history(history: Any, current_text: str) -> list:
+    """历史归一：只留 user/assistant、去掉本轮重复、限最近 12 轮。
+
+    本轮用户消息在 admin-api 侧已落库（`session_messages`），历史里会包含它；
+    而 `astream_chat` 还会把当前消息再追加一次 ⇒ 这里必须只留一份（同 B 端
+    `drop_current_user_turn` 的口径）。
+    """
+    turns = []
+    for turn in history or []:
+        if isinstance(turn, dict):
+            role = str(turn.get("role") or "").strip()
+            content = str(turn.get("content") or "").strip()
+        else:
+            role = str(getattr(turn, "role", "") or "").strip()
+            content = str(getattr(turn, "content", "") or "").strip()
+        if role not in ("user", "assistant") or not content:
+            continue
+        turns.append({"role": role, "content": content[:TEXT_MAX_CHARS]})
+    if turns and turns[-1]["role"] == "user" and turns[-1]["content"].strip() == (current_text or "").strip():
+        turns = turns[:-1]
+    return turns[-12:]
 
 
 class KfReplyResult(BaseModel):
@@ -68,14 +107,15 @@ class Generated:
     tool_calls: int
 
 
-async def _stream_reply(agent, content: str, context: AgentContext) -> tuple[Optional[str], int]:
+async def _stream_reply(agent, content: str, context: AgentContext,
+                        chat_history: Any = None) -> tuple[Optional[str], int]:
     """消费内核流，只留**最后一条**文本（中间过程话术丢弃），并数工具调用。
 
     返回 (最终文本 | None, 工具调用次数)。超上限 / 内核报错 ⇒ (None, n)。
     """
     tool_calls = 0
     final_text = ""
-    stream = agent.astream_chat(content, context)
+    stream = agent.astream_chat(content, context, chat_history)
     try:
         async for resp in stream:
             kind = getattr(resp, "type", "text")
@@ -115,6 +155,7 @@ async def generate_reply(
     session_id: Optional[str],
     text: str,
     external_userid: Optional[str] = None,
+    history: Any = None,
 ) -> Optional[Generated]:
     """内核产一条客户可见正文。异常 / 超时 / 空正文 / 超工具上限 ⇒ None（调用方转人工）。"""
     content = (text or "").strip()
@@ -122,6 +163,8 @@ async def generate_reply(
         return None
     try:
         agent = get_agent(agent_type=CUSTOMER_AGENT_TYPE)
+        # 身份：优先 external_userid（同一顾客跨会话稳定）；缺失才退回 session_id。
+        # 这是 C 端长期记忆 / "我的订单" 的前提 —— 原先只传 session_id ⇒ 每段会话从零开始。
         context = AgentContext(
             user_id=external_userid or session_id or "",
             tenant_id=tenant_id or 0,
@@ -129,8 +172,9 @@ async def generate_reply(
             role="customer",
             identity_type="wechat_kf",
         )
+        chat_history = _normalize_history(history, content)
         reply, tool_calls = await asyncio.wait_for(
-            _stream_reply(agent, content, context), timeout=REPLY_TIMEOUT_SECONDS
+            _stream_reply(agent, content, context, chat_history), timeout=REPLY_TIMEOUT_SECONDS
         )
     except asyncio.TimeoutError:
         logger.warning("[kf-reply] 生成超时（>{}s）⇒ 转人工", REPLY_TIMEOUT_SECONDS)
@@ -150,7 +194,8 @@ async def kf_reply_endpoint(
 ):
     """微信客服回复生成（Service Token 认证，仅供 admin-api 调用）。"""
     generated = await generate_reply(
-        request.tenant_id, request.session_id, request.text, request.external_userid
+        request.tenant_id, request.session_id, request.text,
+        request.external_userid, request.history,
     )
     if generated is None:
         return make_response(

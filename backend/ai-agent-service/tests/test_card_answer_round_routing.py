@@ -270,3 +270,33 @@ class TestConfirmCardContractUnchanged:
         state["last_confirm_value"] = value
         assert route_by_intent(state) == "product"
         assert state["pending_interact_skill"] == "product"
+
+
+# ── 序号答复（issue #9428 / #9510）：用户回「1」= 在回答上一轮 choice 卡 ──
+SIMPLE_CHOICE_CARD = {
+    "component": "choice",
+    "title": "您想先办哪个？",
+    "options": [
+        {"label": "我帮您看看店里其他有货的纱帘", "value": "alt"},
+        {"label": "您留个大致需求（窗户宽高、想要的颜色）", "value": "leave"},
+    ],
+}
+
+
+class TestChoiceIndexAnswer:
+    """回数字/第N个必须被本 skill 发的 choice 卡接受，不得被当成新话题。"""
+
+    @pytest.mark.parametrize("msg", ["1", "第1个", "第一个", "①", "选项1"])
+    def test_numeric_index_is_accepted(self, msg):
+        assert _card_accepts_answer(SIMPLE_CHOICE_CARD, msg) is True
+
+    @pytest.mark.parametrize("msg", ["3", "第9个", "随便"])
+    def test_unmapped_text_is_not_accepted(self, msg):
+        assert _card_accepts_answer(SIMPLE_CHOICE_CARD, msg) is False
+
+    def test_answer_round_keeps_the_card_skill(self):
+        state = _state("1", pending="order", card=SIMPLE_CHOICE_CARD, card_skill="order")
+        assert _is_card_answer_round(state) is True
+        assert route_by_intent(state) == "order", (
+            "回「1」被当成新话题 ⇒ 会话锁被清、技能被换（issue #9428 的 B 端形态）"
+        )

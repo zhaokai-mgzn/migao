@@ -190,7 +190,8 @@ public class KfSyncWorker {
      */
     private void replySafely(Long tenantId, KfSessionIngestService.Ingested ingested) {
         try {
-            replyLoop.onCustomerMessage(tenantId, ingested.sessionId(), ingested.state(), ingested.text());
+            replyLoop.onCustomerMessage(tenantId, ingested.sessionId(), ingested.state(),
+                    ingested.text(), ingested.externalUserid());
         } catch (RuntimeException e) {
             log.error("[kf-sync] AI_REPLY 一跳失败（消息已落库，游标照常前进）session={}",
                     ingested.sessionId(), e);

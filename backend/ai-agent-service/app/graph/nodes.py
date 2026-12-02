@@ -206,6 +206,11 @@ def _card_accepts_answer(card: dict, msg: str) -> bool:
         value = str(card.get("confirmValue") or "").strip()
         return bool(value) and msg == value
     if component == "choice":
+        # 序号答复（「1 / 第1个 / 第一个 / ①」）必须被这张卡接受：用户回数字就是在
+        # 回答上一轮列出的选项（issue #9428）。映射不到 ⇒ 不进 accepted（照旧放行切域）。
+        from app.context.card_context import match_card_option
+        if match_card_option(card, msg) is not None:
+            return True
         accepted = set()
         for opt in (card.get("options") or []):
             if isinstance(opt, dict):

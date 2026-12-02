@@ -115,10 +115,10 @@ class KfSyncWorkerTest {
                   {"origin":3,"msgid":"m1","external_userid":"wm","msgtype":"text","text":{"content":"多少钱"}}]}
                 """));
         when(ingestService.ingest(eq(1L), eq("wk"), any(JsonNode.class)))
-                .thenReturn(new KfSessionIngestService.Ingested("s1", "多少钱", 0));
+                .thenReturn(new KfSessionIngestService.Ingested("s1", "多少钱", 0, "wm"));
 
         assertThat(worker.syncOnce()).isEqualTo(1);
-        verify(replyLoop).onCustomerMessage(1L, "s1", 0, "多少钱");
+        verify(replyLoop).onCustomerMessage(1L, "s1", 0, "多少钱", "wm");
     }
 
     @Test
@@ -136,7 +136,7 @@ class KfSyncWorkerTest {
         when(ingestService.ingest(eq(1L), eq("wk"), any(JsonNode.class))).thenReturn(null);
 
         assertThat(worker.syncOnce()).isEqualTo(1);
-        verify(replyLoop, never()).onCustomerMessage(anyLong(), anyString(), anyInt(), anyString());
+        verify(replyLoop, never()).onCustomerMessage(anyLong(), anyString(), anyInt(), anyString(), any());
     }
 
     @Test
@@ -152,9 +152,9 @@ class KfSyncWorkerTest {
                   {"origin":3,"msgid":"m1","external_userid":"wm","msgtype":"text","text":{"content":"多少钱"}}]}
                 """));
         when(ingestService.ingest(eq(1L), eq("wk"), any(JsonNode.class)))
-                .thenReturn(new KfSessionIngestService.Ingested("s1", "多少钱", 0));
+                .thenReturn(new KfSessionIngestService.Ingested("s1", "多少钱", 0, "wm"));
         doThrow(new IllegalStateException("回复一跳内部异常"))
-                .when(replyLoop).onCustomerMessage(1L, "s1", 0, "多少钱");
+                .when(replyLoop).onCustomerMessage(1L, "s1", 0, "多少钱", "wm");
 
         assertThat(worker.syncOnce()).isEqualTo(1);
         verify(cursorMapper).clearDirty(1L, "wk", "c1");
@@ -173,7 +173,7 @@ class KfSyncWorkerTest {
                   {"origin":3,"msgid":"m1","external_userid":"wm","msgtype":"image","image":{"media_id":"mid-1"}}]}
                 """));
         when(ingestService.ingest(eq(1L), eq("wk"), any(JsonNode.class)))
-                .thenReturn(new KfSessionIngestService.Ingested("s1", "hi", 0));
+                .thenReturn(new KfSessionIngestService.Ingested("s1", "hi", 0, "wm"));
 
         assertThat(worker.syncOnce()).isEqualTo(1);
         verify(mediaService).archiveInbound(1L, "wk", "mid-1", "tok");
@@ -192,7 +192,7 @@ class KfSyncWorkerTest {
                   {"origin":3,"msgid":"m1","external_userid":"wm","msgtype":"file","file":{"media_id":"mid-2"}}]}
                 """));
         when(ingestService.ingest(eq(1L), eq("wk"), any(JsonNode.class)))
-                .thenReturn(new KfSessionIngestService.Ingested("s1", "hi", 0));
+                .thenReturn(new KfSessionIngestService.Ingested("s1", "hi", 0, "wm"));
         doThrow(new KfMediaException("媒体下载失败"))
                 .when(mediaService).archiveInbound(1L, "wk", "mid-2", "tok");
 

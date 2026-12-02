@@ -17,6 +17,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -84,12 +85,27 @@ public class KfReplyClient {
     public record Generated(String text, int toolCalls) {
     }
 
+    /** 一条跨轮历史（admin-api 从 session_messages + kf_outbox 合并后传入）。 */
+    public record Turn(String role, String content) {
+    }
+
     /**
      * 生成一条客户可见回复正文。
      *
      * @return 非空正文 + 本轮工具调用次数；调用失败 / 不可解析 / 空正文 ⇒ {@link Optional#empty()}（调用方转人工）
      */
     public Optional<Generated> generate(long tenantId, String sessionId, String text) {
+        return generate(tenantId, sessionId, text, null, List.of());
+    }
+
+    /**
+     * 生成一条客户可见回复正文（带跨轮历史与客户身份）。
+     *
+     * @param externalUserid 微信 external_userid；同一顾客跨会话稳定，是 C 端长期记忆的前提
+     * @param history        最近 N 轮（user/assistant）；由 admin-api 从两处历史合并
+     */
+    public Optional<Generated> generate(long tenantId, String sessionId, String text,
+                                        String externalUserid, List<Turn> history) {
         if (!StringUtils.hasText(text)) {
             return Optional.empty();
         }
@@ -98,6 +114,14 @@ public class KfReplyClient {
             body.put("tenant_id", tenantId);
             body.put("session_id", sessionId);
             body.put("text", text);
+            if (StringUtils.hasText(externalUserid)) {
+                body.put("external_userid", externalUserid);
+            }
+            if (history != null && !history.isEmpty()) {
+                body.put("history", history.stream()
+                        .map(t -> Map.of("role", t.role(), "content", t.content()))
+                        .toList());
+            }
 
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
