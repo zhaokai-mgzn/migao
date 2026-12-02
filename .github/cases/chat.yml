@@ -3133,3 +3133,36 @@ cases:
       ci:
         - agent-eval.yml
       verifies: []
+
+  - id: CH-055
+    legacy_id: ""
+    title: "跨轮选项回填：上一轮 choice 卡列 1/2，用户回「1」⇒ 不得退化成通用引导"
+    domains:
+      - chat
+    tier: normal
+    persona: mibao
+    tags:
+      - chat
+      - context
+      - cross-turn
+    truths_ref: []
+    # 机制面用例：真实 LLM 的动态选项卡选项文本不确定，故本条登记为 backend-contract；
+    # 行为面由下面的单测全量覆盖，不冒充「已真跑」。
+    user_inputs:
+      - "上一轮 AI 已给出带编号的可选项（1/2）"
+      - "1"
+    expectations: []
+    # 多轮用例的**前置**必须可判定（Case Trust 规则）：声明层指向机制接线与序号接受两条判据；
+    # 前置不成立 ⇒ 本用例的机制面无判别力（不是「agent 不干活」）。
+    precondition: "前置 = `inject_card_context` 已接线到 `prepare_turn`，且 `_card_accepts_answer` 接受序号答复（真值 = backend/ai-agent-service/tests/test_card_context.py::test_prepare_turn_wires_the_injection + test_card_answer_round_routing.py::TestChoiceIndexAnswer）；不成立 ⇒ 本用例的机制面无判别力"
+    data_checks:
+      - "（散文、不计分）用户回「1」时，内核上下文必须携带上一轮 choice 卡的选项编号与文案，并把「1」映射为第 1 项；映射不到时要澄清，不得当作新话题（判据 = backend/ai-agent-service/tests/test_card_context.py + test_card_answer_round_routing.py）"
+    skip_reason: "[backend-contract] 跨轮卡选项映射是确定性机制（parse_card / match_card_option / render_card_context / inject_card_context + _card_accepts_answer），由 backend/ai-agent-service/tests/test_card_context.py 与 test_card_answer_round_routing.py 全量覆盖；真实 LLM 用例需要一轮动态选项卡，另行补"
+    merge_log: "2026-12-02 新增（issue #9510）：B/C 跨轮上下文永久修复——choice 卡选项进入 system prompt、纯数字/序号答复被答卡轮接受、当前用户消息去重；本条登记机制面判据，避免「修了但没人守」。"
+    traces:
+      tests:
+        - "backend/ai-agent-service/tests/test_card_context.py"
+        - "backend/ai-agent-service/tests/test_card_answer_round_routing.py"
+      ci:
+        - agent-eval.yml
+      verifies: []

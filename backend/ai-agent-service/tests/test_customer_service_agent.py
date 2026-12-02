@@ -16,6 +16,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from app.agents.customer_service_agent import (
     AgentResponse,
     AgentContext,
+    _drop_duplicate_current_turn,
     _extract_msg_content,
     get_agent,
     reset_agent,
@@ -24,6 +25,31 @@ from app.agents.customer_service_agent import (
     BaseAgent,
 )
 from app.tools import ToolContext
+
+
+class TestDropDuplicateCurrentTurn:
+    """历史里已含本轮用户消息时，图入口不得再追加一次（issue #9510）。"""
+
+    def test_drops_trailing_human_message_with_same_text(self):
+        messages = [
+            HumanMessage(content="上一句"),
+            AIMessage(content="上一答"),
+            HumanMessage(content="本轮"),
+        ]
+        got = _drop_duplicate_current_turn(messages, "本轮")
+        assert [m.content for m in got] == ["上一句", "上一答"]
+
+    def test_keeps_history_when_text_differs(self):
+        messages = [HumanMessage(content="本轮")]
+        assert _drop_duplicate_current_turn(messages, "别的话") == messages
+
+    def test_keeps_last_assistant_turn(self):
+        messages = [AIMessage(content="答")]
+        assert _drop_duplicate_current_turn(messages, "答") == messages
+
+    def test_compares_multimodal_text_segments(self):
+        messages = [HumanMessage(content=[{"type": "text", "text": "本轮"}])]
+        assert _drop_duplicate_current_turn(messages, "本轮") == []
 
 
 class TestAgentResponse:

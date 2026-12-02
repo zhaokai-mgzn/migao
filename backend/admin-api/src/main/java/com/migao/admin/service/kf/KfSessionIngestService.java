@@ -96,7 +96,7 @@ public class KfSessionIngestService {
      * <p>{@code state} 是**企微真实状态**（issue #9494：探测不可用时回落到本地列；新建段恒 0）。
      * 本地列只在建段/结束时被写，直接读它会把「企微已进池」读成 0。</p>
      */
-    public record Ingested(String sessionId, String text, int state) {
+    public record Ingested(String sessionId, String text, int state, String externalUserid) {
     }
 
     /** @return 新消息（含会话/正文/状态）；重复 / 忽略 / 非客户消息 ⇒ {@code null} */
@@ -153,7 +153,7 @@ public class KfSessionIngestService {
                 // AI 与工作台都能接。不这么做就只能干等 48h 自动过期。
                 recoverPooledSession(tenantId, sessionId);
             }
-            return new Ingested(sessionId, message.getContent(), state);
+            return new Ingested(sessionId, message.getContent(), state, externalUserid);
         } finally {
             TenantContext.clear();
         }

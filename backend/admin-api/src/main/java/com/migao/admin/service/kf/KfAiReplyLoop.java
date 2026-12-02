@@ -1,6 +1,7 @@
 package com.migao.admin.service.kf;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.migao.admin.config.TenantContext;
 import com.migao.admin.entity.AgentSession;
 import com.migao.admin.mapper.AgentSessionMapper;
 import lombok.RequiredArgsConstructor;
@@ -79,6 +80,8 @@ public class KfAiReplyLoop {
     private final KfSendService sendService;
     private final KfTransferService transferService;
     private final AgentSessionMapper agentSessionMapper;
+    /** 历史读侧（session_messages + kf_outbox 合并）；只读，不参与判定。 */
+    private final KfSessionAdminService sessionAdminService;
 
     /** 一跳的结果（可解释；落日志，不落库）。 */
     public record Outcome(String decision, boolean replied, String reason) {
@@ -89,7 +92,8 @@ public class KfAiReplyLoop {
      *
      * @param state 会话当前段状态（来自 {@code kf_session_remote.state}）
      */
-    public Outcome onCustomerMessage(Long tenantId, String sessionId, int state, String text) {
+    public Outcome onCustomerMessage(Long tenantId, String sessionId, int state, String text,
+                                     String externalUserid) {
         // 🔴 issue #9432：人工接待期间 AI 必须让位 —— 依据是**本地**人工会话，
         // 不再依赖企微 service_state=2（那个状态会让 API 发消息被拒，已不再切换）。
         if (humanHandling(sessionId)) {
@@ -103,7 +107,35 @@ public class KfAiReplyLoop {
             return new Outcome(decision.decision(), false, decision.reason());
         }
 
-        Optional<KfReplyClient.Generated> generated = replyClient.generate(tenantId, sessionId, text);
+        // 跨轮历史：KF 的顾客消息在 session_messages、AI 回复只在 kf_outbox，
+        // 由 admin-api 合并后传给内核（issue #9510）。历史读取失败不阻断回复（降级为空）。
+        List<KfReplyClient.Turn> history = List.of();
+        try {
+            // 同步 worker 里没有请求级 TenantContext；历史读侧的 mapper 需要租户上下文。
+            // 保存-恢复而不是直接 clear：调用方可能已有上下文（工作台路径）。
+            Long previousTenant = TenantContext.getTenantId();
+            TenantContext.setTenantId(tenantId);
+            try {
+                history = sessionAdminService.messages(tenantId, sessionId, 12).stream()
+                        .filter(m -> "user".equals(m.role()) || "assistant".equals(m.role()))
+                        .filter(m -> m.content() != null && !m.content().isBlank())
+                        // 与 Python 侧 KfHistoryTurn.max_length 对齐：超长历史截断，不让整轮请求 422。
+                        .map(m -> new KfReplyClient.Turn(m.role(), m.content().length() > 2000
+                                ? m.content().substring(0, 2000) : m.content()))
+                        .toList();
+            } finally {
+                if (previousTenant != null) {
+                    TenantContext.setTenantId(previousTenant);
+                } else {
+                    TenantContext.clear();
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("[kf-reply] 历史读取失败（降级为空）session={} err={}", sessionId, e.getMessage());
+        }
+
+        Optional<KfReplyClient.Generated> generated =
+                replyClient.generate(tenantId, sessionId, text, externalUserid, history);
         if (generated.isEmpty() || !deliverable(generated.get())) {
             // 生成失败 / 超时 / 空正文 / 不可投递 ⇒ 转人工；绝不发半成品
             escalate(tenantId, sessionId, "AI 回复不可投递（生成失败/空文本/中间过程/无权承诺/无工具支撑的数值）");

@@ -35,8 +35,12 @@ class _FakeAgent:
     def __init__(self, events, delay: float = 0.0):
         self._events = events
         self._delay = delay
+        self.last_history = None
+        self.last_context = None
 
-    async def astream_chat(self, message, context):
+    async def astream_chat(self, message, context, chat_history=None):
+        self.last_history = chat_history
+        self.last_context = context
         for event in self._events:
             if self._delay:
                 await asyncio.sleep(self._delay)
@@ -98,6 +102,30 @@ class TestGenerateReply:
                 assert await generate_reply(1, "s-1", "这款多少钱") is None
 
     @pytest.mark.asyncio
+    async def test_history_is_passed_and_current_turn_is_not_duplicated(self):
+        agent = _FakeAgent([_text("好的")])
+        history = [
+            {"role": "user", "content": "刚才那单到哪了"},
+            {"role": "assistant", "content": "已经发货了"},
+            {"role": "user", "content": "这款多少钱"},
+        ]
+        with patch("app.api.kf_reply.get_agent", return_value=agent):
+            await generate_reply(1, "s-1", "这款多少钱", "wm-1", history)
+
+        assert agent.last_history == [
+            {"role": "user", "content": "刚才那单到哪了"},
+            {"role": "assistant", "content": "已经发货了"},
+        ]
+
+    @pytest.mark.asyncio
+    async def test_external_userid_is_the_kernel_identity(self):
+        agent = _FakeAgent([_text("好的")])
+        with patch("app.api.kf_reply.get_agent", return_value=agent):
+            await generate_reply(1, "s-1", "这款多少钱", "wm-1")
+
+        assert agent.last_context.user_id == "wm-1"
+
+    @pytest.mark.asyncio
     async def test_empty_input_skips_kernel(self):
         with patch("app.api.kf_reply.get_agent") as factory:
             assert await generate_reply(1, "s-1", "   ") is None
@@ -106,7 +134,7 @@ class TestGenerateReply:
     @pytest.mark.asyncio
     async def test_kernel_exception_is_unavailable(self):
         broken = AsyncMock(side_effect=RuntimeError("graph boom"))
-        agent = type("A", (), {"astream_chat": lambda self, m, c: broken()})()
+        agent = type("A", (), {"astream_chat": lambda self, m, c, h=None: broken()})()
         with patch("app.api.kf_reply.get_agent", return_value=agent):
             assert await generate_reply(1, "s-1", "这款多少钱") is None
 
@@ -164,3 +192,23 @@ class TestReplyEndpoint:
 
     def test_requires_service_token(self, client):
         assert _post(client, token="wrong-token").status_code in (401, 403)
+
+
+class TestKfReplyRequestContract:
+    """跨端契约：Java `KfReplyClient` 发的 `history` / `external_userid` 必须被 Pydantic 收下。"""
+
+    def test_accepts_history_and_external_userid(self):
+        from app.api.kf_reply import KfReplyRequest
+
+        req = KfReplyRequest(
+            tenant_id=1,
+            session_id="s-1",
+            text="这款多少钱",
+            external_userid="wm-1",
+            history=[
+                {"role": "user", "content": "刚才那单到哪了"},
+                {"role": "assistant", "content": "已经发货了"},
+            ],
+        )
+        assert req.external_userid == "wm-1"
+        assert [t.role for t in req.history] == ["user", "assistant"]

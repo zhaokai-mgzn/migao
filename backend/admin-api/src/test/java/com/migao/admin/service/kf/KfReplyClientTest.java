@@ -9,9 +9,11 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestTemplate;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
@@ -55,6 +57,28 @@ class KfReplyClientTest {
         assertThat(generated).isPresent();
         assertThat(generated.get().text()).isEqualTo("这款雪尼尔 68 元一米");
         assertThat(generated.get().toolCalls()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("跨轮历史与 external_userid 一并进请求体（issue #9510）")
+    void sendsHistoryAndExternalUserid() {
+        server.expect(requestTo(URL))
+                .andExpect(content().json("""
+                        {"tenant_id":1,"session_id":"s1","text":"这款多少钱",
+                         "external_userid":"wm-1",
+                         "history":[{"role":"user","content":"刚才那单到哪了"},
+                                    {"role":"assistant","content":"已经发货了"}]}
+                        """))
+                .andRespond(withSuccess(
+                        "{\"success\":true,\"data\":{\"text\":\"已经发货了\",\"tool_calls\":1}}",
+                        MediaType.APPLICATION_JSON));
+
+        Optional<KfReplyClient.Generated> generated = client.generate(
+                1L, "s1", "这款多少钱", "wm-1",
+                List.of(new KfReplyClient.Turn("user", "刚才那单到哪了"),
+                        new KfReplyClient.Turn("assistant", "已经发货了")));
+
+        assertThat(generated).isPresent();
     }
 
     @Test
