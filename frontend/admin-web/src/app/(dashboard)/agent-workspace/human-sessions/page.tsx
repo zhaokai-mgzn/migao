@@ -27,6 +27,7 @@ import { AI_ROLES } from '@/config/ai-roles'
 import Button from '@/components/ui/Button'
 import EmptyState from '@/components/ui/EmptyState'
 import DateTimeCell from '@/components/common/DateTimeCell'
+import KfReplyNotices from '@/components/kf/KfReplyNotices'
 import type { AgentMessageItem, AgentSession, AgentSessionDetail } from '@/lib/api'
 import {
   KF_CHANNEL,
@@ -308,8 +309,7 @@ export default function HumanAgentSessionsPage() {
    * 输入框当时只被额度拦 ⇒ 坐席写完才看到 95018，额度还白扣一条。
    */
   const kfBlockedText = kfBlockedReason(selectedSession)
-  const kfBlocked = kfBlockedText !== null
-  const inputDisabled = kfBlocked || kfBudgetExhausted
+  const inputDisabled = kfBlockedText !== null || kfBudgetExhausted
 
   /**
    * 「结束本段」：企微侧接管（2 待接入池 / 3 由企微人工接待）时本平台发不出消息（issue #9457）。
@@ -729,70 +729,23 @@ export default function HumanAgentSessionsPage() {
 
               {/* 输入区 */}
               <div className="flex-shrink-0 px-4 py-3 border-t border-neutral-200/80 bg-white">
-                {/* 发送失败：说清**哪条**没发出去 + 重试出口；输入框内容仍在（issue #6664 第 1 条） */}
-                {failedContent && (
-                  <div
-                    role="alert"
-                    className="mb-2 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-                  >
-                    <span className="min-w-0 flex-1 truncate">
-                      「{failedContent}」发送失败，内容已保留，可重试
-                    </span>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={loading}
-                      onClick={() => void handleSend(failedContent)}
-                    >
-                      重试
-                    </Button>
-                  </div>
-                )}
-                {/* 企微侧接管（2/3）⇒ 事前拦住 + 一键恢复（issue #9494）：不要让坐席写完才看到 95018 */}
-                {kfBlocked && (
-                  <div
-                    role="alert"
-                    data-testid="kf-state-blocked"
-                    className="mb-2 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700"
-                  >
-                    <span className="min-w-0 flex-1">{kfBlockedText}</span>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      data-testid="kf-return-to-ai"
-                      disabled={returning}
-                      onClick={() => void handleReturnToAi()}
-                    >
-                      {returning ? '结束中…' : '结束本段'}
-                    </Button>
-                  </div>
-                )}
-                {kfBlocked && returnError && (
-                  <div
-                    role="alert"
-                    data-testid="kf-return-to-ai-failed"
-                    className="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-                  >
-                    {returnError}
-                  </div>
-                )}
-                {/* 48h 额度用尽（issue #9202）：微信客服只允许 48 小时内 5 条 ⇒ 额度没了就等于
-                    发不出去，直接在输入区说明，而不是让坐席写完再失败 */}
-                {kfBudgetExhausted && (
-                  <div
-                    role="status"
-                    data-testid="kf-budget-exhausted"
-                    className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700"
-                  >
-                    微信客服 48 小时额度已用完（{kfBudgetLabel(selectedSession)}），
-                    让顾客先发一条消息即可重新计算额度；如需马上回复，请改用其他方式联系客户。
-                  </div>
-                )}
+                {/* 提示层（失败重试 / 2·3 态发不出去 / 结束本段失败 / 额度用尽）— issue #9494 起收进组件 */}
+                <KfReplyNotices
+                  failedContent={failedContent}
+                  onRetry={() => void handleSend(failedContent ?? undefined)}
+                  loading={loading}
+                  blockedReason={kfBlockedText}
+                  returning={returning}
+                  onReturnToAi={() => void handleReturnToAi()}
+                  returnError={returnError}
+                  budgetExhausted={kfBudgetExhausted}
+                  budgetLabel={kfBudgetLabel(selectedSession)}
+                />
                 <div className="flex items-center gap-2">
                   <textarea
                     className="flex-1 h-10 px-3 py-2 text-sm border border-neutral-200 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-primary-200"
                     placeholder={
-                      kfBlocked
+                      kfBlockedText
                         ? '企微侧正在接待这条会话，本平台暂时发不出消息'
                         : kfBudgetExhausted
                           ? '微信客服 48 小时额度已用完，暂时无法发送'

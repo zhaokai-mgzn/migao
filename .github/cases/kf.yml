@@ -916,7 +916,7 @@ cases:
       - "发送前用企微 service_state/get 取真实状态（不是本地 kf_session_remote.state，它只在建段/结束时被写）；2/3 ⇒ 不扣 48h 额度、不写 outbox"
       - "状态探测失败 fail-open：按本地旧值继续，不因企微抖动把坐席挡死"
       - "收消息时刷新状态并回写；state=2 的自动拉回据此真正生效（2→3→4）"
-    skip_reason: "[frontend-contract + backend-contract] 判据是页面禁用/文案与 Java 单测，非 LLM 行为，不进入 agent-eval 冒烟"
+    skip_reason: "[frontend-contract] 判据是页面禁用/文案与 Java 单测，非 LLM 行为，不进入 agent-eval 冒烟"
     merge_log: "2026-12-02 新增（issue #9494）：#9457 承诺的界面拦截只加了 import 与回调、从未渲染 ⇒ 2/3 态下坐席写完才失败且额度被扣。红证：去掉页面 banner 与 disabled ⇒ 前端 3 条当场红；enqueueReply 不看状态 ⇒ 后端 2 条当场红。"
     traces:
       tests:
