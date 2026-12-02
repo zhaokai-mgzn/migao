@@ -61,7 +61,7 @@ describe('WechatKfOnboarding（微信客服自助接入）', () => {
     expect(guide).toHaveTextContent('准备企业微信')
     expect(guide).toHaveTextContent('创建一个自建应用（拿 Secret）')
     expect(guide).toHaveTextContent('授权应用、配可信域名与可信 IP')
-    expect(guide).toHaveTextContent('建客服账号，拿到客服账号 ID')
+    expect(guide).toHaveTextContent('建客服账号')
     expect(screen.getByTestId('kf-callback-url')).toHaveTextContent('https://api.example/api/kf/callback')
     expect(screen.getByTestId('kf-callback-token')).toHaveTextContent('tok-123')
     expect(screen.getByTestId('kf-callback-aeskey')).toHaveTextContent('aes-456')
@@ -70,6 +70,29 @@ describe('WechatKfOnboarding（微信客服自助接入）', () => {
     // 按**具名**按钮点，别按「第几个『复制』」—— 步骤 3 里还有可信 IP 的可复制行（顺序会变）
     fireEvent.click(screen.getByLabelText('复制回调 URL'))
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith('https://api.example/api/kf/callback'))
+  })
+
+  it('接待设置与使用说明：接待人员留空、人工在本平台、被接走后结束本段（issue #9507）', async () => {
+    render(<WechatKfOnboarding />)
+    await screen.findByTestId('kf-empty')
+
+    // 旧指令「给这个账号加接待人员…并确保至少一名接待人员登录过」正是「顾客被企微侧接管」的来源 ⇒ 必须消失
+    // （断言取旧句独有的尾部，避免与新文案「不要给这个账号加」撞子串）
+    expect(screen.getByTestId('kf-guide')).not.toHaveTextContent('并确保至少一名接待人员')
+
+    // ① 规避：接待人员留空（在企微后台建账号那一步就要做对）
+    expect(screen.getByTestId('kf-reception-empty')).toHaveTextContent('不要给这个账号加接待人员')
+
+    // ② 怎么用：AI 先答、人工只在本平台
+    const usage = screen.getByTestId('kf-usage')
+    expect(usage).toHaveTextContent('智能客服先答')
+    expect(usage).toHaveTextContent('在线接待')
+
+    // ③ 已经被接走后的恢复路径：按钮文案与工作台一致
+    expect(usage).toHaveTextContent('结束本段')
+
+    // 内部状态号不上消费面（migao-dev-flow §31 P3）
+    expect(screen.getByTestId('kf-guide')).not.toHaveTextContent('state=')
   })
 
   it('平台配置读不到 ⇒ 回退本页回调地址并提示联系管理员', async () => {

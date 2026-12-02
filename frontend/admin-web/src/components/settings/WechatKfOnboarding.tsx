@@ -289,13 +289,21 @@ export function WechatKfOnboarding() {
             ) : null}
           </Step>
 
-          <Step n={4} title="建客服账号，拿到客服账号 ID" last>
+          <Step n={4} title="建客服账号：接待人员留空" last>
             <p>
               微信客服 → 客服账号 → 添加客服账号；在账号详情复制 <b>客服账号 ID</b>（形如
               <code className="mx-1 font-mono">kfc…</code>，老账号是 <code className="font-mono">wk…</code>，以后台显示为准）。
             </p>
+            <div
+              className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900"
+              data-testid="kf-reception-empty"
+            >
+              <b>不要给这个账号加接待人员。</b>
+              一旦企业微信那边有人接起会话，本平台就发不出消息（智能客服和坐席都发不出），
+              只能先结束这段会话、等顾客下一条消息再回到智能客服。人工接待请在本平台「在线接待」工作台做。
+            </div>
             <p className="text-xs text-neutral-500">
-              给这个账号加<b>接待人员</b>，并确保至少一名接待人员登录过企业微信 —— 否则顾客的消息发不出去。
+              企业里至少有一名成员登录过企业微信 —— 这是企业微信对发消息的要求，与上面说的接待人员是两件事。
             </p>
           </Step>
         </ol>
@@ -407,6 +415,22 @@ export function WechatKfOnboarding() {
             {saving ? '保存并自检中…' : '保存并自检'}
           </button>
         </div>
+      </section>
+
+      {/* ── 接通后怎么用 ───────────────────────────────────────────────────── */}
+      <section className="overflow-hidden rounded-xl border border-neutral-200 bg-white" data-testid="kf-usage">
+        <div className="border-b border-neutral-100 px-5 py-4">
+          <h2 className="text-base font-semibold text-neutral-900">接通后怎么用</h2>
+          <p className="mt-1 text-sm text-neutral-500">顾客在微信里发消息，接待都在本平台完成。</p>
+        </div>
+        <ul className="space-y-1.5 px-5 py-4 text-sm text-neutral-600">
+          <li>顾客发消息后，智能客服先答；你在「在线接待」里能看到 AI 的答复，需要时一键接管。</li>
+          <li>客户要人工、或智能客服答不了，就在本平台转人工 —— 对话和收发消息都不受影响。</li>
+          <li>
+            如果顾客被企业微信那边的人工接走（例如给客服账号绑了接待人员），本平台就发不出消息：
+            工作台会在发送前提示，点「结束本段」，顾客下一条消息就回到智能客服。
+          </li>
+        </ul>
       </section>
 
       {/* ── 已接入渠道 ─────────────────────────────────────────────────────── */}
