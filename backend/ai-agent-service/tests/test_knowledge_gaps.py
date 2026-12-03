@@ -118,6 +118,20 @@ async def test_miss_records_one_gap_with_context(patch_client):
 
 
 @pytest.mark.asyncio
+async def test_b_side_miss_does_not_record_gap(patch_client):
+    """B 端员工自查不是顾客需求：未命中也不记缺口（issue #9563）。"""
+    patch_client.get.return_value = {"success": True, "data": []}
+    for role in ("admin", "operator", "customer_service"):
+        with patch("app.knowledge.gaps.record_gap_async", new=AsyncMock(return_value=True)) as rec:
+            result = await KnowledgeSearchTool().execute(
+                ToolContext(tenant_id=9, user_id="u1", role=role, permissions=["knowledge:view"], session_id="s1"),
+                query="雪尼尔 起球",
+            )
+        assert result.success is True and result.data["hit"] is False
+        rec.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_hit_does_not_record_gap(patch_client):
     patch_client.get.return_value = {
         "success": True,
