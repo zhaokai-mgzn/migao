@@ -55,19 +55,17 @@ jobs:
             AI=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -i 'ai-agent' | head -1)
             echo "admin-api container: ${ADMIN:-<none>} | ai-agent container: ${AI:-<none>}"
             if [ -n "${ADMIN:-}" ]; then
-              echo "--- admin-api：[kf-*] 业务日志（只按日志标签过滤，末 200 行）---"
+              echo "--- AI_REPLY 一跳失败：带 30 行异常栈（最近 2 次）---"
+              docker logs --since 24h "$ADMIN" 2>&1 \
+                | grep -A 30 'AI_REPLY 一跳失败' | tail -80
+              echo "--- kf-callback 落 inbox 失败：带 12 行栈（最近 1 次）---"
+              docker logs --since 24h "$ADMIN" 2>&1 \
+                | grep -A 12 '\[kf-callback\] 落 inbox 失败' | tail -26
+              echo "--- 其它 [kf-*] WARN/ERROR 一览（近 24h，去重计数）---"
               docker logs --since 24h "$ADMIN" 2>&1 \
                 | grep -E '\[kf-(sync|reply|outbox|transfer|ingest|callback)\]' \
-                | tail -200
-              echo "--- admin-api：16:00 前后 2 分钟全量（末 120 行，兜底看异常栈）---"
-              docker logs --since 24h "$ADMIN" 2>&1 \
-                | grep -E '2026-12-03 1[5-6]:0[0-5]:' | grep -vE 'DEBUG' | tail -120
-            fi
-            if [ -n "${AI:-}" ]; then
-              echo "--- ai-agent：15:55-16:06 访问日志 + kf 关键词 ---"
-              docker logs --since 24h "$AI" 2>&1 \
-                | grep -E '2026-12-03 1[5-6]:[0-5][0-9]:|internal/kf|kf-reply|kf_reply' \
-                | grep -vE 'sqlalchemy|/ready' | tail -150
+                | sed -E 's/^[0-9-]+ [0-9:.]+ //; s/\[req_[0-9a-f]+\] //; s/(session|openKfid|corpId|msgid)=[A-Za-z0-9_-]+/\1=*/g' \
+                | sort | uniq -c | sort -rn | head -30
             fi
             echo "===== END KF LOGS ====="
             exit 0
