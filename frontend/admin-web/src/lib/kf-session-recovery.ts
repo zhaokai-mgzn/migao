@@ -9,6 +9,7 @@
  * 顾客的下一条消息会开一个新段、回到「未处理/智能助手接待」⇒ AI 与工作台都能接。</p>
  */
 import request from '@/lib/request'
+import type { ApiResponse } from '@/types'
 
 export interface KfReturnToAiResult {
   sessionId: string
@@ -26,8 +27,10 @@ export interface KfReturnToAiResult {
  * 调用方必须判 `ok` 并把 `error` 原文展示 —— 那通常就是可行动的原因（如没有接待人员）。</p>
  */
 export async function returnKfSessionToAi(sessionId: string): Promise<KfReturnToAiResult> {
-  const res = await request.post<KfReturnToAiResult>(
+  const res = await request.post<ApiResponse<KfReturnToAiResult>>(
     `/api/admin/kf/sessions/${sessionId}/return-to-ai`,
   )
-  return res?.data ?? { sessionId }
+  // 后端统一信封 `{ success, data }`（`ApiResponse.success(map)`），真正的 `ok/error` 在 `data.data` 里。
+  // 读 `res.data` 会把 `ok:false` 当成成功（2026-12-04 修：旧实现 + 旧单测都按裸对象 mock，属假绿）。
+  return res?.data?.data ?? { sessionId }
 }

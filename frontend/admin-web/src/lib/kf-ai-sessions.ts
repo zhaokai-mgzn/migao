@@ -37,32 +37,76 @@ export const kfAiSessionApi = {
     request.post<ApiResponse<{ agentSessionId: string }>>(
       `/api/admin/kf/sessions/${encodeURIComponent(sessionId)}/takeover`,
     ),
+  /**
+   * 交还智能客服（issue #9436，工作台入口 issue #9567）：结束在接待中的人工会话 + 切回 AI。
+   *
+   * <p>服务端把失败**做成 200 + ok=false + error**（企微错码原样带回），所以这里必须读
+   * `ok` 而不是只看 HTTP 状态 —— 只看状态会把「没交还成功」画成成功。</p>
+   */
+  returnToAi: (sessionId: string) =>
+    request.post<ApiResponse<{ ok: boolean; error?: string; endedHumanSessions?: number }>>(
+      `/api/admin/kf/sessions/${encodeURIComponent(sessionId)}/return-to-ai`,
+    ),
 }
 
 /** 列表里的 AI 行标记（**明显区分**的文案唯一真值源：列表用它，详情头也用它）。 */
 export const KF_AI_BADGE = 'AI 接待中'
+/** 企微待接入池（state=2）：本平台发不出消息，顾客还卡着 —— 必须可见 + 有「结束本段」出口。 */
+export const KF_POOL_BADGE = '企微待接入'
+/** 企微侧人工接待（state=3）：同样发不出消息，但顾客已由企微那边的人接。 */
+export const KF_WECOM_HUMAN_BADGE = '企微人工'
 
 export interface KfAiRow {
   kind: 'ai'
   id: string
   /** 顾客显示名：KF 侧不存昵称 ⇒ 用 external_userid 尾号，避免十几行都叫「顾客」 */
   title: string
-  /** 副行说明：让人知道这行**为什么**在 AI 分组里、以及能做什么 */
+  /** 顾客标识尾号（issue #9567）：列表/详情要能对上同一个顾客，不靠会话 id */
+  ref: string | null
+  /** 企微 state（0/1 AI、2 待接入、3 企微人工）；`null` = 服务端没给（按 AI 处理） */
+  state: number | null
+  /** 副行说明：让人知道这行**为什么**在这一档、以及能做什么 */
   hint: string
   at: string | null
   badge: string
 }
 
-/** 服务端列表 → 左侧列表行（新的在前；`lastMsgAt` 缺失的排最后）。 */
+/**
+ * 企微 state → 展示分档（issue #9541）。
+ *
+ * <p>**不许把 2/3 画成「AI 接待中」**：那会让商家以为 AI 在发呆，而顾客永远收不到回复。
+ * 也不许把它们过滤掉：顾客会从工作台消失。正确形态 = 仍然可见，文案说清「发不出去」并给出口。</p>
+ */
+export function kfStateBand(state: number | null): 'ai' | 'pool' | 'wecom-human' {
+  if (state === 2) return 'pool'
+  if (state === 3) return 'wecom-human'
+  return 'ai'
+}
+
+/** 服务端列表 → 左侧列表行（按 state 分档；新的在前，`lastMsgAt` 缺失的排最后）。 */
 export function toAiRows(list: KfAiSession[]): KfAiRow[] {
   return [...list]
     .sort((a, b) => (b.lastMsgAt ?? '').localeCompare(a.lastMsgAt ?? ''))
-    .map((s) => ({
-      kind: 'ai' as const,
-      id: s.sessionId,
-      title: `顾客 ${s.externalUserid ? s.externalUserid.slice(-4) : '—'}`,
-      hint: 'AI 正在接待，可随时接管',
-      at: s.lastMsgAt,
-      badge: KF_AI_BADGE,
-    }))
+    .map((s) => {
+      const state = typeof s.state === 'number' ? s.state : null
+      const band = kfStateBand(state)
+      const badge =
+        band === 'pool' ? KF_POOL_BADGE : band === 'wecom-human' ? KF_WECOM_HUMAN_BADGE : KF_AI_BADGE
+      const hint =
+        band === 'pool'
+          ? '顾客在企微那边排队等人工接入：本平台发不出消息，需结束本段'
+          : band === 'wecom-human'
+            ? '企微侧人工接待中：本平台发不出消息'
+            : 'AI 正在接待，可随时接管'
+      return {
+        kind: 'ai' as const,
+        id: s.sessionId,
+        title: `顾客 ${s.externalUserid ? s.externalUserid.slice(-4) : '—'}`,
+        ref: s.externalUserid ? s.externalUserid.slice(-4) : null,
+        state,
+        hint,
+        at: s.lastMsgAt,
+        badge,
+      }
+    })
 }

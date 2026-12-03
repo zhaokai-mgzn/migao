@@ -75,12 +75,13 @@ public class KfSessionStatusProvider {
             if (aiSessionId == null || !kfSessionIds.contains(aiSessionId)) {
                 continue;
             }
-            Integer kfState = remotes.stream()
+            KfSessionRemote remote = remotes.stream()
                     .filter(r -> r != null && aiSessionId.equals(r.getSessionId()))
-                    .map(KfSessionRemote::getState)
-                    .filter(java.util.Objects::nonNull)   // findFirst 遇 null 抛 NPE（state 可空）
                     .findFirst().orElse(null);
-            KfReading reading = read(aiSessionId, kfState);
+            if (remote == null) {
+                continue;
+            }
+            KfReading reading = read(aiSessionId, remote.getState());
             row.setChannel(CHANNEL);
             row.setSendStatus(reading.sendStatus());
             row.setSendFailType(reading.failType());
@@ -88,6 +89,9 @@ public class KfSessionStatusProvider {
             row.setBudgetUsed(reading.usedInWindow());
             row.setBudgetLimit(BUDGET_LIMIT);
             row.setBudgetWindowExpiresAt(reading.windowExpiresAt());
+            // 顾客标识（issue #9567）：微信客服不给昵称/手机号，至少让坐席能区分是谁
+            row.setExternalUserid(remote.getExternalUserid());
+            row.setOpenKfid(remote.getOpenKfid());
         }
     }
 
@@ -112,12 +116,13 @@ public class KfSessionStatusProvider {
         if (!mirrored) {
             return;
         }
-        Integer kfState = remotes.stream()
+        KfSessionRemote remote = remotes.stream()
                 .filter(r -> r != null && aiSessionId.equals(r.getSessionId()))
-                .map(KfSessionRemote::getState)
-                .filter(java.util.Objects::nonNull)
                 .findFirst().orElse(null);
-        KfReading reading = read(aiSessionId, kfState);
+        if (remote == null) {
+            return;
+        }
+        KfReading reading = read(aiSessionId, remote.getState());
         detail.setChannel(CHANNEL);
         detail.setSendStatus(reading.sendStatus());
         detail.setSendFailType(reading.failType());
@@ -125,6 +130,8 @@ public class KfSessionStatusProvider {
         detail.setBudgetUsed(reading.usedInWindow());
         detail.setBudgetLimit(BUDGET_LIMIT);
         detail.setBudgetWindowExpiresAt(reading.windowExpiresAt());
+        detail.setExternalUserid(remote.getExternalUserid());
+        detail.setOpenKfid(remote.getOpenKfid());
     }
 
     /** 一次读全坐席可观察的读数（**只在已确认是 KF 会话之后**调用，避免白查别人的会话）。 */

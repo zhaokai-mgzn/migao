@@ -22,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -35,7 +36,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
-// case_ids: CH-008, CH-017
+// case_ids: CH-008, CH-017, KF-054
 
 /**
  * AgentSessionService 单元测试
@@ -357,6 +358,34 @@ class AgentSessionServiceTest {
     // ======================== 结束会话测试 ========================
 
     @Test
+    @DisplayName("结束会话 - 带原因 ⇒ 原因写进系统消息（issue #9567）")
+    void endSession_WithReason_WritesReasonIntoSystemMessage() {
+        when(agentSessionMapper.selectById("session-001")).thenReturn(testSession);
+        when(agentSessionMapper.updateById(any(AgentSession.class))).thenReturn(1);
+        when(agentMessageMapper.insert(any(AgentMessage.class))).thenReturn(1);
+
+        agentSessionService.endSession("session-001", "  已解决  ");
+
+        ArgumentCaptor<AgentMessage> captor = ArgumentCaptor.forClass(AgentMessage.class);
+        verify(agentMessageMapper).insert(captor.capture());
+        assertThat(captor.getValue().getContent()).isEqualTo("会话已结束（原因：已解决）");
+    }
+
+    @Test
+    @DisplayName("结束会话 - 原因为空白 ⇒ 保持旧文案，不出现空括号")
+    void endSession_BlankReason_KeepsLegacyCopy() {
+        when(agentSessionMapper.selectById("session-001")).thenReturn(testSession);
+        when(agentSessionMapper.updateById(any(AgentSession.class))).thenReturn(1);
+        when(agentMessageMapper.insert(any(AgentMessage.class))).thenReturn(1);
+
+        agentSessionService.endSession("session-001", "   ");
+
+        ArgumentCaptor<AgentMessage> captor = ArgumentCaptor.forClass(AgentMessage.class);
+        verify(agentMessageMapper).insert(captor.capture());
+        assertThat(captor.getValue().getContent()).isEqualTo("会话已结束");
+    }
+
+    @Test
     @DisplayName("结束会话 - 成功，active 状态可结束")
     void endSession_Success() {
         // given
@@ -366,7 +395,7 @@ class AgentSessionServiceTest {
         when(agentMessageMapper.insert(any(AgentMessage.class))).thenReturn(1);
 
         // when
-        agentSessionService.endSession("session-001");
+        agentSessionService.endSession("session-001", null);
 
         // then
         verify(agentSessionMapper).updateById(argThat((AgentSession s) ->
@@ -383,7 +412,7 @@ class AgentSessionServiceTest {
         when(agentSessionMapper.selectById("nonexistent")).thenReturn(null);
 
         // when & then
-        assertThatThrownBy(() -> agentSessionService.endSession("nonexistent"))
+        assertThatThrownBy(() -> agentSessionService.endSession("nonexistent", null))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> {
                     BusinessException bex = (BusinessException) ex;
@@ -403,7 +432,7 @@ class AgentSessionServiceTest {
         when(agentSessionMapper.selectById("session-002")).thenReturn(otherTenantSession);
 
         // when & then
-        assertThatThrownBy(() -> agentSessionService.endSession("session-002"))
+        assertThatThrownBy(() -> agentSessionService.endSession("session-002", null))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> {
                     BusinessException bex = (BusinessException) ex;

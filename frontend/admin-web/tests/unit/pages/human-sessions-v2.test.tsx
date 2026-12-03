@@ -1,0 +1,350 @@
+// case_ids: KF-054
+/**
+ * 在线接待工作台 v2（issue #9567）—— 分诊 / 身份 / 归属 / 闭环 / 值班状态。
+ *
+ * 判的是**行为**（分段只含对应状态、认领真的调了分配、结束真的带原因、内部备注真的不进顾客侧），
+ * 不是「有这个按钮」。既有判据（发送失败可见 / 48h 额度 / KF 历史 / 2·3 态拦截）在
+ * `human-sessions.test.tsx` / `human-sessions-kf.test.tsx` 里，本文件不重复。
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+
+vi.mock('lucide-react', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  const stub = (name: string) => (props: any) => <span data-testid={`icon-${name}`} {...props} />
+  return { ...actual, Bot: stub('bot'), MessageSquare: stub('message-square'), Send: stub('send') }
+})
+
+const {
+  getSessionsMock,
+  getSessionMock,
+  sendMessageMock,
+  assignSessionMock,
+  endSessionMock,
+  meMock,
+  updateStatusMock,
+  aiListMock,
+  takeoverMock,
+  getStatsMock,
+  returnToAiMock,
+} = vi.hoisted(() => ({
+  getSessionsMock: vi.fn(),
+  getSessionMock: vi.fn(),
+  sendMessageMock: vi.fn(),
+  assignSessionMock: vi.fn(),
+  endSessionMock: vi.fn(),
+  meMock: vi.fn(),
+  updateStatusMock: vi.fn(),
+  aiListMock: vi.fn(),
+  takeoverMock: vi.fn(),
+  getStatsMock: vi.fn(),
+  returnToAiMock: vi.fn(),
+}))
+
+vi.mock('@/lib/api', () => ({
+  agentSessionApi: {
+    getSessions: (...args: any[]) => getSessionsMock(...args),
+    getSession: (...args: any[]) => getSessionMock(...args),
+    sendMessage: (...args: any[]) => sendMessageMock(...args),
+    assignSession: (...args: any[]) => assignSessionMock(...args),
+    endSession: (...args: any[]) => endSessionMock(...args),
+  },
+}))
+
+vi.mock('@/lib/kf-seat', () => ({
+  kfSeatApi: {
+    me: (...args: any[]) => meMock(...args),
+    updateStatus: (...args: any[]) => updateStatusMock(...args),
+    list: vi.fn(),
+  },
+  SEAT_STATUS_LABEL: { online: '接单中', busy: '忙碌', offline: '离线' },
+}))
+
+vi.mock('@/lib/kf-ai-sessions', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, any>>()
+  return {
+    ...actual,
+    kfAiSessionApi: {
+      list: (...args: any[]) => aiListMock(...args),
+      messages: vi.fn().mockResolvedValue({ data: { success: true, data: [] } }),
+      takeover: (...args: any[]) => takeoverMock(...args),
+      returnToAi: vi.fn(),
+    },
+  }
+})
+
+vi.mock('@/lib/kf-session-recovery', () => ({
+  returnKfSessionToAi: (...args: any[]) => returnToAiMock(...args),
+}))
+
+vi.mock('@/lib/kf-stats', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, any>>()
+  return { ...actual, kfStatsApi: { getStats: (...args: any[]) => getStatsMock(...args) } }
+})
+
+import HumanAgentSessionsPage from '@/app/(dashboard)/agent-workspace/human-sessions/page'
+import { KF_QUICK_REPLIES } from '@/config/kf-quick-replies'
+
+const seat = { id: 'seat-1', name: '张敏', status: 'online', activeCount: 2, maxConcurrent: 5 }
+
+const waiting = {
+  id: 's-wait',
+  customerId: '',
+  customerName: null,
+  externalUserid: 'wmABC12345f2a',
+  channel: 'wechat_kf',
+  employeeId: '',
+  aiSessionId: 'ai-wait',
+  status: 'waiting',
+  priority: 1,
+  reason: '我要买窗帘',
+  queuePosition: 1,
+  createdAt: '2026-12-04T09:00:00Z',
+  startedAt: '2026-12-04T09:00:00Z',
+}
+
+const active = {
+  id: 's-active',
+  customerId: 'cust-1',
+  customerName: '张先生',
+  externalUserid: 'wmZZZ9999abcd',
+  channel: 'wechat_kf',
+  employeeId: 'seat-1',
+  employeeName: '张敏',
+  aiSessionId: 'ai-active',
+  status: 'active',
+  priority: 1,
+  reason: '窗帘色差',
+  queuePosition: 0,
+  createdAt: '2026-12-04T08:00:00Z',
+  startedAt: '2026-12-04T08:00:00Z',
+}
+
+const ended = {
+  ...active,
+  id: 's-ended',
+  customerName: '王女士',
+  status: 'ended',
+  endedAt: '2026-12-03T08:00:00Z',
+}
+
+function listResolve(items: any[]) {
+  return Promise.resolve({ data: { success: true, data: { items, total: items.length } } })
+}
+
+function detailResolve(session: any) {
+  return Promise.resolve({
+    data: { success: true, data: { ...session, messages: [] } },
+  })
+}
+
+let claimed = false
+let aiRows: any[] = []
+
+function resetWorld() {
+  claimed = false
+  aiRows = []
+  getSessionsMock.mockImplementation((params: any) => {
+    if (params?.status === 'ended') return listResolve([ended])
+    return listResolve([waiting, active])
+  })
+  getSessionMock.mockImplementation((id: string) => {
+    const base = id === 's-wait' ? waiting : id === 's-active' ? active : ended
+    return detailResolve(claimed && id === 's-wait' ? { ...base, employeeId: 'seat-1', employeeName: '张敏' } : base)
+  })
+  sendMessageMock.mockResolvedValue({ data: { success: true, data: {} } })
+  assignSessionMock.mockImplementation(async () => {
+    claimed = true
+    return { data: { success: true } }
+  })
+  endSessionMock.mockResolvedValue({ data: { success: true } })
+  meMock.mockResolvedValue({ data: { success: true, data: seat } })
+  updateStatusMock.mockImplementation(async (status: string) => ({
+    data: { success: true, data: { ...seat, status } },
+  }))
+  aiListMock.mockImplementation(() => Promise.resolve({ data: { success: true, data: aiRows } }))
+  takeoverMock.mockResolvedValue({ data: { success: true, data: { agentSessionId: 'as-new' } } })
+  getStatsMock.mockResolvedValue({ data: { success: true, data: null } })
+  returnToAiMock.mockResolvedValue({ sessionId: 'ai-2', ok: true })
+}
+
+describe('在线接待 v2：分诊与身份（issue #9567）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    resetWorld()
+  })
+
+  it('默认看「待接待」；切段只看对应状态；「已结束」按需取', async () => {
+    render(<HumanAgentSessionsPage />)
+
+    // 默认段 = 待接待：只有 waiting，没有 active
+    expect(await screen.findByText('微信顾客 · 5f2a')).toBeInTheDocument()
+    expect(screen.queryByText('张先生')).toBeNull()
+
+    fireEvent.click(screen.getByTestId('kf-lane-active'))
+    expect(await screen.findByText('张先生')).toBeInTheDocument()
+    expect(screen.queryByText('微信顾客 · 5f2a')).toBeNull()
+
+    fireEvent.click(screen.getByTestId('kf-lane-ended'))
+    expect(await screen.findByText('王女士')).toBeInTheDocument()
+    // 已结束不混进未结案请求：显式用 status=ended 取
+    await waitFor(() =>
+      expect(getSessionsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'ended' }),
+      ),
+    )
+  })
+
+  it('顾客身份：KF 只有尾号 ⇒ 「微信顾客 · 尾号」；有真名用真名；每行都有接待人', async () => {
+    render(<HumanAgentSessionsPage />)
+    expect(await screen.findByText('微信顾客 · 5f2a')).toBeInTheDocument()
+    expect(screen.getByTestId('kf-owner-s-wait').textContent).toBe('未分配')
+
+    fireEvent.click(screen.getByTestId('kf-lane-active'))
+    expect(await screen.findByText('张先生')).toBeInTheDocument()
+    expect(screen.getByTestId('kf-owner-s-active').textContent).toBe('张敏')
+  })
+
+  it('搜索：按顾客/诉求过滤当前段；无命中给「没有匹配的会话」，不谎报列表为空', async () => {
+    render(<HumanAgentSessionsPage />)
+    expect(await screen.findByText('微信顾客 · 5f2a')).toBeInTheDocument()
+
+    // 搜「色差」是接待中那段的话术 ⇒ 先切到接待中，再搜
+    fireEvent.click(screen.getByTestId('kf-lane-active'))
+    await screen.findByText('张先生')
+    fireEvent.change(screen.getByTestId('kf-search'), { target: { value: '色差' } })
+    expect(screen.getByText('张先生')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByTestId('kf-search'), { target: { value: '不存在' } })
+    expect(await screen.findByText('没有匹配的会话')).toBeInTheDocument()
+  })
+})
+
+describe('在线接待 v2：归属与闭环（issue #9567）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    resetWorld()
+  })
+
+  it('认领：把当前坐席登记为接待人，列表与详情随后显示名字', async () => {
+    render(<HumanAgentSessionsPage />)
+    fireEvent.click(await screen.findByText('微信顾客 · 5f2a'))
+
+    expect(await screen.findByTestId('kf-detail-owner')).toHaveTextContent('未分配')
+    fireEvent.click(screen.getByTestId('kf-claim'))
+
+    await waitFor(() => expect(assignSessionMock).toHaveBeenCalledWith('s-wait', 'seat-1'))
+    await waitFor(() => expect(screen.getByTestId('kf-detail-owner')).toHaveTextContent('张敏'))
+  })
+
+  it('结束会话：必须带原因（默认「已解决」可改），提交后调 /end 并清空选中', async () => {
+    render(<HumanAgentSessionsPage />)
+    fireEvent.click(await screen.findByTestId('kf-lane-active'))
+    fireEvent.click(await screen.findByText('张先生'))
+
+    fireEvent.click(await screen.findByTestId('kf-end'))
+    expect(screen.getByRole('dialog', { name: '结束会话' })).toBeInTheDocument()
+
+    // 改成「顾客放弃」再提交 —— 原因不是摆设
+    fireEvent.click(screen.getByRole('button', { name: '顾客放弃' }))
+    fireEvent.click(screen.getByTestId('kf-end-submit'))
+
+    await waitFor(() => expect(endSessionMock).toHaveBeenCalledWith('s-active', '顾客放弃'))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '结束会话' })).toBeNull())
+  })
+
+  it('内部备注：发送时带 isInternal=true（顾客侧收不到）', async () => {
+    render(<HumanAgentSessionsPage />)
+    fireEvent.click(await screen.findByTestId('kf-lane-active'))
+    fireEvent.click(await screen.findByText('张先生'))
+
+    const box = await screen.findByPlaceholderText(/输入回复内容/)
+    fireEvent.change(box, { target: { value: '先记一下：顾客要色卡' } })
+    fireEvent.click(screen.getByTestId('kf-internal-toggle'))
+    fireEvent.click(screen.getByRole('button', { name: /发送/ }))
+
+    await waitFor(() =>
+      expect(sendMessageMock).toHaveBeenCalledWith('s-active', '先记一下：顾客要色卡', true),
+    )
+  })
+
+  it('快捷话术：点一条把原文案填进输入框（不是只弹个空面板）', async () => {
+    render(<HumanAgentSessionsPage />)
+    fireEvent.click(await screen.findByTestId('kf-lane-active'))
+    fireEvent.click(await screen.findByText('张先生'))
+
+    fireEvent.click(await screen.findByTestId('kf-quick-reply'))
+    fireEvent.click(screen.getByTestId('kf-quick-reply-0'))
+
+    expect(screen.getByPlaceholderText(/输入回复内容/)).toHaveValue(KF_QUICK_REPLIES[0].content)
+  })
+})
+
+describe('在线接待 v2：值班状态与 AI 段（issue #9567）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    resetWorld()
+  })
+
+  it('值班状态可切换且回显接待量；切换失败要回滚（不画假状态）', async () => {
+    render(<HumanAgentSessionsPage />)
+
+    expect(await screen.findByTestId('kf-seat-active')).toHaveTextContent('2/5')
+    fireEvent.change(screen.getByTestId('kf-seat-status'), { target: { value: 'busy' } })
+    await waitFor(() => expect(updateStatusMock).toHaveBeenCalledWith('busy'))
+    await waitFor(() => expect(screen.getByTestId('kf-seat-status')).toHaveValue('busy'))
+  })
+
+  it('值班状态切换失败 ⇒ 回滚成原状态（不画假状态）', async () => {
+    updateStatusMock.mockRejectedValueOnce(new Error('boom'))
+    render(<HumanAgentSessionsPage />)
+
+    const select = await screen.findByTestId('kf-seat-status')
+    expect(select).toHaveValue('online')
+    fireEvent.change(select, { target: { value: 'busy' } })
+
+    await waitFor(() => expect(updateStatusMock).toHaveBeenCalledWith('busy'))
+    await waitFor(() => expect(screen.getByTestId('kf-seat-status')).toHaveValue('online'))
+  })
+
+  it('AI 段的企微待接入（state=2）⇒ 不冒充「AI 接待中」，给「结束本段」出口（issue #9541）', async () => {
+    aiRows = [
+      {
+        sessionId: 'ai-pool',
+        openKfid: 'kf-1',
+        externalUserid: 'wmPOOL0001aaaa',
+        state: 2,
+        lastMsgAt: '2026-12-04T09:40:00Z',
+      },
+    ]
+    render(<HumanAgentSessionsPage />)
+
+    fireEvent.click(await screen.findByTestId('kf-lane-ai'))
+    expect(await screen.findByTestId('kf-ai-band-pool')).toHaveTextContent('企微待接入')
+
+    fireEvent.click(screen.getByTestId('kf-ai-item-ai-pool'))
+    expect(screen.queryByTestId('kf-ai-takeover')).toBeNull()
+    fireEvent.click(screen.getByTestId('kf-ai-return-ai'))
+
+    await waitFor(() => expect(returnToAiMock).toHaveBeenCalledWith('ai-pool'))
+  })
+
+  it('AI 接待段：只读 + 接管走 takeover（人不用在列表里猜哪条是 AI）', async () => {
+    aiRows = [
+      {
+        sessionId: 'ai-1',
+        openKfid: 'kf-1',
+        externalUserid: 'wmAI0001zzzz',
+        state: 1,
+        lastMsgAt: '2026-12-04T09:30:00Z',
+      },
+    ]
+    render(<HumanAgentSessionsPage />)
+
+    fireEvent.click(await screen.findByTestId('kf-lane-ai'))
+    fireEvent.click(await screen.findByTestId('kf-ai-item-ai-1'))
+    fireEvent.click(await screen.findByTestId('kf-ai-takeover'))
+
+    await waitFor(() => expect(takeoverMock).toHaveBeenCalledWith('ai-1'))
+  })
+})

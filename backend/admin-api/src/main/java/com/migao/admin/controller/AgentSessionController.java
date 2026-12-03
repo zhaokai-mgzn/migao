@@ -4,12 +4,17 @@ import com.migao.admin.dto.*;
 import com.migao.admin.entity.AgentMessage;
 import com.migao.admin.entity.AgentSession;
 import com.migao.admin.config.TenantContext;
+import com.migao.admin.exception.BusinessException;
+import com.migao.admin.service.AgentSeatService;
 import com.migao.admin.service.AgentSessionService;
 import com.migao.admin.security.RequirePermission;
+import com.migao.admin.security.SecurityUser;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 /**
  * 客服工作台会话管理控制器
@@ -30,6 +35,7 @@ import org.springframework.web.bind.annotation.*;
 public class AgentSessionController {
 
     private final AgentSessionService agentSessionService;
+    private final AgentSeatService agentSeatService;
 
     /**
      * 分页查询客服工作台会话列表
@@ -61,6 +67,44 @@ public class AgentSessionController {
         log.info("查询监控面板数据: tenantId={}", tenantId);
         AgentMonitorResponse result = agentSessionService.getMonitorStats(tenantId);
         return ApiResponse.success(result);
+    }
+
+    /**
+     * 当前登录人的坐席（issue #9567）：首次访问按 {@code (tenant_id, user_id)} 懒开通。
+     *
+     * <p>放在 {@code /{id}} 之前（与 {@code /monitor} 同理），避免被当成会话 id。
+     * 权限沿用类级 {@code agent:session} —— 能进工作台的人就是坐席，不额外要管理码；
+     * 切自己的值班状态属于自助设置，不涉及跨人写。</p>
+     */
+    @GetMapping("/me")
+    public ApiResponse<AgentSeatView> mySeat() {
+        SecurityUser user = currentSecurityUser();
+        return ApiResponse.success(
+                agentSeatService.ensureSeat(user.getTenantId(), user.getUserId(), user.getDisplayName()));
+    }
+
+    /**
+     * 切换本人值班状态（online / busy / offline）。
+     *
+     * <p>**刻意不带 `@Valid`**：本端点没有 `{id}`（只改当前登录人），不适用
+     * `@TenantOwnedResource` 的归属前置；载荷校验在 service 内完成（非法状态 ⇒ 422 + 可读文案）。
+     * 判据 = `TenantOwnedWriteEndpointGuardTest` 的面只收「写端点 + @Valid 请求体」。</p>
+     *
+     * <p>权限 = `agent:session:manage`（写码）：RBAC 的 I4 台账「写动作挂读码」只许缩短，
+     * 新增自助端点不得走读码 —— 只读坐席本就发不出消息，不能切状态是可接受的行为。</p>
+     */
+    @PutMapping("/me/status")
+    @RequirePermission("agent:session:manage")  // 写动作挂写码（I4 台账只许缩短）
+    public ApiResponse<AgentSeatView> updateMyStatus(@RequestBody AgentSeatStatusRequest request) {
+        SecurityUser user = currentSecurityUser();
+        return ApiResponse.success(agentSeatService.updateStatus(
+                user.getTenantId(), user.getUserId(), user.getDisplayName(), request.getStatus()));
+    }
+
+    /** 本租户坐席列表（转接选人）。只读，不含手机号等敏感字段。 */
+    @GetMapping("/agents")
+    public ApiResponse<List<AgentSeatView>> seats() {
+        return ApiResponse.success(agentSeatService.listSeats(TenantContext.getTenantId()));
     }
 
     /**
@@ -101,9 +145,11 @@ public class AgentSessionController {
      */
     @PostMapping("/{id}/end")
     @RequirePermission("agent:session:manage")  // issue #5246：结束会话是写
-    public ApiResponse<Void> endSession(@PathVariable String id) {
-        log.info("结束会话: sessionId={}", id);
-        agentSessionService.endSession(id);
+    public ApiResponse<Void> endSession(@PathVariable String id,
+                                        @RequestBody(required = false) AgentSessionEndRequest request) {
+        String reason = request == null ? null : request.getReason();
+        log.info("结束会话: sessionId={}, reason={}", id, reason);
+        agentSessionService.endSession(id, reason);
         return ApiResponse.success();
     }
 
@@ -143,6 +189,16 @@ public class AgentSessionController {
         AgentMessage msg = agentSessionService.sendMessage(
                 id, "agent", employeeId, request.getContent(), request.getIsInternal());
         return ApiResponse.success(buildMessageResponse(msg));
+    }
+
+    /** 取当前登录用户（工作台坐席身份的真值来源）。 */
+    private SecurityUser currentSecurityUser() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder
+                .getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof SecurityUser securityUser) {
+            return securityUser;
+        }
+        throw BusinessException.authFailed("请先登录后再使用工作台");
     }
 
     /** 从 SecurityContext 提取当前操作人信息 */
