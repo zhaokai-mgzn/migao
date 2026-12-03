@@ -1,7 +1,7 @@
 """
 Tests for app/api/asr.py — ASR voice transcription endpoint
 """
-# case_ids: API-012
+# case_ids: API-012, KF-053
 # 映射说明：#3944 新增用例沿用 API-012 域——非 RuntimeError 兜底 503（裸 500 回归防护）+ loguru 日志断言
 import pytest
 from unittest.mock import MagicMock, AsyncMock, patch
@@ -400,3 +400,56 @@ class TestMaasEndpointAndCredential:
 
         assert "ASR_API_KEY" in str(excinfo.value)
         assert built == [], "缺 ASR_API_KEY 时不得构造 Recognition（更不得用 PRIMARY key 顶）"
+
+class TestInternalTranscribe:
+    """微信客服内部转写（issue #9558）：失败一律 success=false，绝不给同步轮 5xx。"""
+
+    def _post(self, test_client, data=b"x" * 2048):
+        return test_client.post(
+            "/api/internal/asr/transcribe",
+            files={"audio": ("voice.amr", data, "audio/amr")},
+        )
+
+    def test_requires_service_token(self, test_client):
+        r = self._post(test_client)
+        assert r.status_code in (401, 403)
+
+    def test_failure_is_soft(self, test_client):
+        from app.utils.auth import verify_service_token
+
+        test_client.app.dependency_overrides[verify_service_token] = lambda: True
+        try:
+            with patch("app.api.asr._transcribe_audio",
+                       new=AsyncMock(side_effect=RuntimeError("ASR_API_KEY 未配置"))):
+                r = self._post(test_client)
+        finally:
+            test_client.app.dependency_overrides.clear()
+        assert r.status_code == 200
+        body = r.json()
+        assert body["success"] is False
+        assert "ASR_API_KEY" in (body["error"] or "")
+
+    def test_success_returns_text(self, test_client):
+        from app.utils.auth import verify_service_token
+
+        test_client.app.dependency_overrides[verify_service_token] = lambda: True
+        try:
+            with patch("app.api.asr._transcribe_audio", new=AsyncMock(return_value="我想订一套客厅窗帘")):
+                r = self._post(test_client)
+        finally:
+            test_client.app.dependency_overrides.clear()
+        body = r.json()
+        assert body["success"] is True
+        assert body["text"] == "我想订一套客厅窗帘"
+
+    def test_tiny_audio_is_rejected_without_calling_asr(self, test_client):
+        from app.utils.auth import verify_service_token
+
+        test_client.app.dependency_overrides[verify_service_token] = lambda: True
+        try:
+            with patch("app.api.asr._transcribe_audio", new=AsyncMock()) as fake:
+                r = self._post(test_client, data=b"x" * 10)
+        finally:
+            test_client.app.dependency_overrides.clear()
+        assert r.json()["success"] is False
+        fake.assert_not_called()

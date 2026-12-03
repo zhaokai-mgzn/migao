@@ -30,7 +30,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from loguru import logger
 from pydantic import BaseModel, Field
 
-from app.utils.auth import get_current_user, UserIdentity
+from app.utils.auth import get_current_user, verify_service_token, UserIdentity
 from app.config import settings
 
 router = APIRouter(tags=["ASR"])
@@ -451,3 +451,45 @@ async def transcribe_audio(
         language=language_hints[0],
         duration_ms=round(duration_ms),
     )
+
+class InternalTranscribeResponse(BaseModel):
+    """内部（微信客服）转写结果：**永不抛 5xx** —— 调用方是同步 worker，失败必须能降级。"""
+
+    success: bool
+    text: Optional[str] = None
+    error: Optional[str] = None
+
+
+@router.post("/internal/asr/transcribe", response_model=InternalTranscribeResponse)
+async def internal_transcribe(
+    audio: UploadFile = File(..., description="音频文件（微信客服语音：silk/amr，或转码后的 wav）"),
+    language: Optional[str] = None,
+    authorized: bool = Depends(verify_service_token),
+) -> InternalTranscribeResponse:
+    """微信客服内部转写（issue #9558）。
+
+    与 `/api/chat/transcribe` 同一套识别内核（`_transcribe_audio`），差别只有两条：
+
+    1. 鉴权走 **Service Token**（admin-api 调，没有用户态）；
+    2. 失败**不抛 HTTP 错误**，一律 `success=false` + `error` —— 调用方据此降级成「请用文字」，
+       绝不允许因为 ASR 不可用把微信客服的同步轮打死。
+    """
+    data = await audio.read()
+    if len(data) < MIN_AUDIO_SIZE:
+        return InternalTranscribeResponse(success=False, error="音频过小或为空")
+    if len(data) > MAX_AUDIO_SIZE:
+        return InternalTranscribeResponse(success=False, error=f"音频过大（>{MAX_AUDIO_SIZE} 字节）")
+
+    audio_format, sample_rate = _get_audio_format(audio.filename or "", audio.content_type)
+    hints = [language] if language else [settings.ASR_LANGUAGE_HINTS]
+    try:
+        text = await _transcribe_audio(
+            data, format=audio_format, sample_rate=sample_rate, language_hints=hints
+        )
+    except Exception as e:  # noqa: BLE001 —— 内部面：失败必须可降级，不能冒泡
+        logger.warning(f"[kf-asr] 转写失败：{type(e).__name__}: {e}")
+        return InternalTranscribeResponse(success=False, error=f"{type(e).__name__}: {e}"[:200])
+    if not text or not text.strip():
+        return InternalTranscribeResponse(success=False, error="空转写结果")
+    logger.info(f"[kf-asr] 转写成功 format={audio_format} size={len(data)} text_len={len(text)}")
+    return InternalTranscribeResponse(success=True, text=text.strip())
