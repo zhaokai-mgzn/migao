@@ -3,17 +3,19 @@ name: Ops Remote Probe (read-only)
 # 只读远程探针（issue #9465 现场诊断）。
 # ⚠️ 刻意**只跑固定脚本、不接受任意命令输入** —— 运维通道不能变成可以执行任意代码的后门。
 # 通道与部署一致：aliyun swas-open run-command（云助手），凭据复用部署 secrets。
+# probe=kf-logs：只读读 docker logs（关键词过滤），用途 = 「AI 不回复」这类只能从日志归因的现场。
 on:
   workflow_dispatch:
     inputs:
       probe:
-        description: "探针名（目前只有 kf-db）"
+        description: "探针名：kf-db / kf-db-fix / kf-logs（只读日志）"
         required: true
         default: kf-db
         type: choice
         options:
           - kf-db
           - kf-db-fix
+          - kf-logs
 
 jobs:
   probe:
@@ -44,6 +46,20 @@ jobs:
           cat > /tmp/probe.sh <<'PROBE'
           set -u
           echo "===== host: $(hostname) ====="
+          if [ "${MODE:-kf-db}" = "kf-logs" ]; then
+            echo "===== KF LOGS（只读：docker logs 关键词过滤）====="
+            ADMIN=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -i 'admin' | head -1)
+            AI=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -i 'ai' | head -1)
+            echo "admin container: ${ADMIN:-<none>} | ai container: ${AI:-<none>}"
+            echo "--- admin-api 近 240 分钟的 kf 链路日志（末 250 行）---"
+            docker logs --since 240m "$ADMIN" 2>&1 \
+              | grep -E 'kf-(sync|reply|outbox|transfer|ingest)|KfSyncWorker|KfAiReplyLoop|KfReplyClient|KfOutboxSender|KfSessionIngest' \
+              | tail -250
+            echo "--- ai-agent 近 240 分钟的 kf-reply 日志（末 120 行）---"
+            docker logs --since 240m "$AI" 2>&1 | grep -Ei 'kf-reply|kf/reply' | tail -120
+            echo "===== END KF LOGS ====="
+            exit 0
+          fi
           D=${MIGAO_DEPLOY_DIR:-/opt/migao-deploy}
           [ -d "$D" ] || D=$(dirname "$(find / -maxdepth 4 -name '.env.ai-agent' 2>/dev/null | head -1)")
           echo "deploy dir: $D"
