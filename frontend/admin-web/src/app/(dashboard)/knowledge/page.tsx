@@ -12,6 +12,7 @@ import DateTimeCell from '@/components/common/DateTimeCell'
 import ListLoadError from '@/components/common/ListLoadError'
 import { cn } from '@/lib/utils'
 import { usePermission } from '@/lib/permission'
+import PlaybookPanel from './PlaybookPanel'
 
 // 知识卡片状态 → 徽标（三端一致契约：draft/pending_review/published/archived）
 const STATUS_META: Record<KnowledgeCardStatus, { label: string; variant: 'default' | 'warning' | 'success' | 'error' }> = {
@@ -86,7 +87,7 @@ export default function KnowledgePage() {
   const [viewTarget, setViewTarget] = useState<KnowledgeCard | null>(null)
 
   // ===== 待确认队列 / 行业模板 / 提炼（LLM WIKI P3/P5/P6）=====
-  const [activeTab, setActiveTab] = useState<'cards' | 'candidates' | 'templates'>('cards')
+  const [activeTab, setActiveTab] = useState<'cards' | 'candidates' | 'templates' | 'playbooks'>('cards')
   const [candidates, setCandidates] = useState<KnowledgeCandidate[]>([])
   const [candidatesTotal, setCandidatesTotal] = useState(0)
   const [pendingCount, setPendingCount] = useState(0)
@@ -478,6 +479,7 @@ export default function KnowledgePage() {
             { key: 'cards', label: '知识卡片' },
             { key: 'candidates', label: pendingCount > 0 ? `待确认 (${pendingCount})` : '待确认' },
             { key: 'templates', label: '行业模板' },
+            { key: 'playbooks', label: '口径' },
           ] as const).map((tab) => (
             <button
               key={tab.key}
@@ -659,6 +661,9 @@ export default function KnowledgePage() {
           </div>
         </div>
       )}
+
+      {/* ===== 口径（B 端「纠正即口径」，issue #9517）===== */}
+      {activeTab === 'playbooks' && <PlaybookPanel canWrite={canWrite} />}
       </div>
 
       {/* 新建/编辑模态框 */}
