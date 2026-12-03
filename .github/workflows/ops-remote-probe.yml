@@ -3,17 +3,19 @@ name: Ops Remote Probe (read-only)
 # 只读远程探针（issue #9465 现场诊断）。
 # ⚠️ 刻意**只跑固定脚本、不接受任意命令输入** —— 运维通道不能变成可以执行任意代码的后门。
 # 通道与部署一致：aliyun swas-open run-command（云助手），凭据复用部署 secrets。
+# probe=kf-logs：只读读 docker logs（关键词过滤），用途 = 「AI 不回复」这类只能从日志归因的现场。
 on:
   workflow_dispatch:
     inputs:
       probe:
-        description: "探针名（目前只有 kf-db）"
+        description: "探针名：kf-db / kf-db-fix / kf-logs（只读日志）"
         required: true
         default: kf-db
         type: choice
         options:
           - kf-db
           - kf-db-fix
+          - kf-logs
 
 jobs:
   probe:
@@ -44,6 +46,30 @@ jobs:
           cat > /tmp/probe.sh <<'PROBE'
           set -u
           echo "===== host: $(hostname) ====="
+          if [ "${MODE:-kf-db}" = "kf-logs" ]; then
+            echo "===== KF LOGS（只读：docker logs 关键词过滤）====="
+            echo "--- containers ---"
+            docker ps --format '{{.Names}}	{{.Image}}' 2>/dev/null
+            ADMIN=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -E 'admin-api|admin_api|adminapi' | head -1)
+            [ -n "${ADMIN:-}" ] || ADMIN=$(docker ps --format '{{.Names}} {{.Image}}' 2>/dev/null | grep -E 'admin-api|admin_api' | grep -vi 'admin-web' | awk '{print $1}' | head -1)
+            AI=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -i 'ai-agent' | head -1)
+            echo "admin-api container: ${ADMIN:-<none>} | ai-agent container: ${AI:-<none>}"
+            if [ -n "${ADMIN:-}" ]; then
+              echo "--- AI_REPLY 一跳失败：带 30 行异常栈（最近 2 次）---"
+              docker logs --since 24h "$ADMIN" 2>&1 \
+                | grep -A 30 'AI_REPLY 一跳失败' | tail -80
+              echo "--- kf-callback 落 inbox 失败：带 12 行栈（最近 1 次）---"
+              docker logs --since 24h "$ADMIN" 2>&1 \
+                | grep -A 12 '\[kf-callback\] 落 inbox 失败' | tail -26
+              echo "--- 其它 [kf-*] WARN/ERROR 一览（近 24h，去重计数）---"
+              docker logs --since 24h "$ADMIN" 2>&1 \
+                | grep -E '\[kf-(sync|reply|outbox|transfer|ingest|callback)\]' \
+                | sed -E 's/^[0-9-]+ [0-9:.]+ //; s/\[req_[0-9a-f]+\] //; s/(session|openKfid|corpId|msgid)=[A-Za-z0-9_-]+/\1=*/g' \
+                | sort | uniq -c | sort -rn | head -30
+            fi
+            echo "===== END KF LOGS ====="
+            exit 0
+          fi
           D=${MIGAO_DEPLOY_DIR:-/opt/migao-deploy}
           [ -d "$D" ] || D=$(dirname "$(find / -maxdepth 4 -name '.env.ai-agent' 2>/dev/null | head -1)")
           echo "deploy dir: $D"
