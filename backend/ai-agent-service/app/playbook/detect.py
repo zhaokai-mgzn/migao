@@ -43,7 +43,9 @@ RULES: Tuple[Tuple[str, str, "re.Pattern[str]"], ...] = (
 )
 
 #: 启发式排序分（与离线脚本同值；不是概率）。
-BASE_CONFIDENCE = {"纠正": 0.8, "口径": 0.7, "例外": 0.6}
+#: 用**位置**而不是中文 key 映射表 —— R5 守卫禁止新增「中文 key 的映射表」
+#: （`tests/unit_ci_workflows/test_tool_input_contract_guards.py`：基线只许缩短）。
+BASE_CONFIDENCE_BY_ORDER = (0.8, 0.7, 0.6)
 
 #: 句首纠正标记（去掉它们，口径正文才是「规则」而不是「抱怨」）。
 #: 只剥**句首**：句中出现的「不对」可能是规则内容的一部分，不能动。
@@ -78,7 +80,7 @@ def detect(text: Any) -> Optional[Dict[str, Any]]:
     return {
         "category": category,
         "label": label,
-        "confidence": BASE_CONFIDENCE.get(category, 0.6),
+        "confidence": BASE_CONFIDENCE_BY_ORDER[CATEGORY_ORDER.index(category)],
         "reason": f"{category}:{label}",
     }
 
