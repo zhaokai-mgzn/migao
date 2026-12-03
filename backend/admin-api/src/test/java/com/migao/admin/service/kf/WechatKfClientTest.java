@@ -9,6 +9,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestTemplate;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
@@ -138,4 +141,23 @@ class WechatKfClientTest {
         server.verify();
     }
 
+
+    @Test
+    @DisplayName("被拒时请求摘要必须带 open_kfid 的真实值（40058 归因靠这一条，不能只写「有字段」）")
+    void errorArgsShowOpenKfidValue() {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("open_kfid", "wk-1");
+        body.put("external_userid", "wm-1");
+        body.put("service_state", 4);
+
+        assertThat(WechatKfClient.maskArgs(body))
+                .contains("open_kfid=wk-1")
+                .contains("external_userid=wm-1")
+                .contains("service_state=4");
+
+        Map<String, Object> withNull = new LinkedHashMap<>();
+        withNull.put("open_kfid", null);
+        // null 必须**显式**打出来：空的与没带是两种原因，日志里必须能分辨
+        assertThat(WechatKfClient.maskArgs(withNull)).contains("open_kfid=<null>");
+    }
 }
