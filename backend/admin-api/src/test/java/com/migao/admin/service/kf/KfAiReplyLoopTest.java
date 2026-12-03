@@ -1,7 +1,8 @@
-// case_ids: KF-015, KF-020, KF-021
+// case_ids: KF-015, KF-020, KF-021, KF-047
 package com.migao.admin.service.kf;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.migao.admin.config.TenantContext;
 import com.migao.admin.entity.KfSessionRemote;
 import com.migao.admin.entity.Session;
 import com.migao.admin.mapper.KfOutboxMapper;
@@ -288,5 +289,34 @@ class KfAiReplyLoopTest {
         assertThat(outcome.replied()).isFalse();
         verifyNoInteractions(replyClient);
         verify(transferService, never()).transferToHuman(anyLong(), anyString(), anyString());
+    }
+
+    /**
+     * issue #9534（2026-12-03 生产现场）：这一跳跑在 **kf-scheduler 线程**里，调用方
+     * {@code KfSyncWorker#replySafely} 已经不在租户上下文里（{@code ingest} 的 finally 清掉了）。
+     *
+     * <p>改前：{@code humanHandling} 的查询被多租户拦截器 fail-closed 抛
+     * "Tenant context not initialized" ⇒ 整跳被 catch 吞成一行 ERROR ⇒ 顾客永远收不到回复。
+     * 本用例的断言落在「mapper 被调用时上下文是什么」，而不是「某个方法被调过」。</p>
+     */
+    @Test
+    @DisplayName("调度线程里没有租户上下文也要能跑通：查库时上下文已就位，出栈后不泄漏（issue #9534）")
+    void worksWithoutPreSetTenantContext() {
+        TenantContext.clear(); // 模拟 kf-scheduler 线程：进来时没有上下文
+        givenSessionReady();
+        givenDecision(KfAiReplyLoop.AI_REPLY);
+        givenGenerated("亲，这款雪尼尔有货，您把窗户尺寸发我，我帮您算用量～", 1);
+        when(agentSessionMapper.selectOne(any())).thenAnswer(invocation -> {
+            assertThat(TenantContext.getTenantId())
+                    .as("查 agent_sessions 时必须带租户上下文（否则拦截器抛错、整跳被吞）")
+                    .isEqualTo(1L);
+            return null;
+        });
+
+        KfAiReplyLoop.Outcome outcome = loop.onCustomerMessage(1L, "s1", 0, "这款雪尼尔多少钱", null);
+
+        assertThat(outcome.replied()).as("上下文缺失时这一跳被吞 ⇒ 顾客侧纯沉默").isTrue();
+        verify(outboxMapper).enqueue(eq(1L), eq("s1"), anyString(), anyString());
+        assertThat(TenantContext.getTenantId()).as("不许把上下文漏给调度线程的后续任务").isNull();
     }
 }

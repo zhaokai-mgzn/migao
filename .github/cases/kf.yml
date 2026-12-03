@@ -1037,4 +1037,49 @@ cases:
         - "frontend/admin-web/tests/unit/components/WechatKfOnboarding.test.tsx"
       ci:
         - pr-check.yml
+  - id: KF-047
+    legacy_id: ""
+    title: "AI_REPLY 一跳在 kf-scheduler 线程里自带租户上下文（无上下文 ⇒ 查库抛错、整跳被吞、顾客纯沉默）"
+    domains: [kf]
+    tier: edge
+    tags: [kf, ai-reply, tenant-context, scheduler, regression]
+    truths_ref: [kf.scheduler, kf.reply-controller]
+    user_inputs:
+      - "顾客在微信里发「这款雪尼尔多少钱」；调用线程**没有**预置 TenantContext（模拟 kf-scheduler）"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "`KfAiReplyLoop#humanHandling` 查 agent_sessions 时 `TenantContext.getTenantId()` 必须 = 入参 tenantId：改前是 null ⇒ 多租户拦截器 fail-closed 抛 `Tenant context not initialized` ⇒ `KfSyncWorker#replySafely` 把整跳吞成一行 ERROR（2026-12-03 生产现场：outbox 恒 0、顾客侧纯沉默、工作台仍显示「AI 接待中」）"
+      - "调用返回后 `TenantContext.getTenantId()` 必须是 null（保存-恢复，不把 ThreadLocal 漏给调度线程的后续任务）"
+      - "正面路径照旧：判定 AI_REPLY + 正文可投递 ⇒ `kf_outbox` 恰 1 条；判定 SILENT/ESCALATE_HUMAN 的行为不变"
+      - "`KfSyncWorker#replySafely` 的 ERROR 首行必须带 cause 摘要（`cause=<类名>: <message>`）—— 只打栈时现场 grep 不到根因"
+    skip_reason: "[backend-contract] Mockito 判据（断言落在 mapper 被调用时的租户上下文），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-03 新增（关联 #9534）：生产「AI 从不回复」的真因 —— issue #9432 引入的 humanHandling 查询跑在无租户上下文的后台线程里；用例把「上下文必须就位且不泄漏」钉成机器判据"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfAiReplyLoopTest.java"
+      ci: [pr-check.yml]
+      verifies: []
+
+  - id: KF-048
+    legacy_id: ""
+    title: "回调落 kf_inbox 的 payload 必须是 JSON（jsonb 列存裸 XML ⇒ 回调恒 500、企微重试风暴）"
+    domains: [kf]
+    tier: edge
+    tags: [kf, callback, inbox, jsonb, regression]
+    truths_ref: [kf.callback-inbox]
+    user_inputs:
+      - "一条合法加密的微信客服回调（明文是 `<xml>…</xml>`）"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "传给 `KfInboxMapper.insertIgnore` 的 payload 必须能被 Jackson 解析成 **JSON 对象**且 `raw` 字段逐字等于解密后的 XML：改前直接把 XML 塞进 `CAST(? AS jsonb)` ⇒ `invalid input syntax for type json（Token \"<\" is invalid）` ⇒ 回调 500（2026-12-03 现场每 6 秒一次）"
+      - "受理语义不变：返回 true、置 kf_sync_cursor dirty、异步触发一轮同步；坏签名/未登记渠道的分支不受影响"
+      - "`kf_inbox` 只写不读 ⇒ 归档格式改 JSON 无读侧兼容面（列类型不动、不新增迁移）"
+    skip_reason: "[backend-contract] Mockito 判据（payload 反序列化断言），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-03 新增（关联 #9535）：回调恒 500 的真因 —— 文案说是「落 inbox」，实际是 jsonb 列收到 XML；用例把「落库前必须序列化」钉成机器判据"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfCallbackServiceTest.java"
+      ci: [pr-check.yml]
       verifies: []

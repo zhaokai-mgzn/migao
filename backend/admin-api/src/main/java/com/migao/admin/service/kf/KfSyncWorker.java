@@ -193,8 +193,15 @@ public class KfSyncWorker {
             replyLoop.onCustomerMessage(tenantId, ingested.sessionId(), ingested.state(),
                     ingested.text(), ingested.externalUserid());
         } catch (RuntimeException e) {
-            log.error("[kf-sync] AI_REPLY 一跳失败（消息已落库，游标照常前进）session={}",
-                    ingested.sessionId(), e);
+            // 🔴 issue #9534：只打栈的形态**不可检索** —— 真因藏在 cause 里
+            // （"Tenant context not initialized"），现场 grep 首行什么都看不出来。
+            // 摘要给人一眼归因，栈给机器定位，两样都要有。
+            Throwable root = e;
+            while (root.getCause() != null && root.getCause() != root) {
+                root = root.getCause();
+            }
+            log.error("[kf-sync] AI_REPLY 一跳失败（消息已落库，游标照常前进）session={} cause={}: {}",
+                    ingested.sessionId(), root.getClass().getSimpleName(), root.getMessage(), e);
         }
     }
 

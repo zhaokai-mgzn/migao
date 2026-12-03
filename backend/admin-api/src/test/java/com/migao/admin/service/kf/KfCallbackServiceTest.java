@@ -1,6 +1,8 @@
-// case_ids: KF-004, KF-037
+// case_ids: KF-004, KF-037, KF-048
 package com.migao.admin.service.kf;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.entity.KfChannel;
 import com.migao.admin.mapper.KfChannelMapper;
 import com.migao.admin.mapper.KfInboxMapper;
@@ -8,6 +10,7 @@ import com.migao.admin.mapper.KfSyncCursorMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
@@ -241,5 +244,33 @@ class KfCallbackServiceTest {
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /**
+     * issue #9535：{@code kf_inbox.payload} 是 jsonb，改前把解密后的 XML 直接
+     * {@code CAST(? AS jsonb)} ⇒ 每次回调都 {@code invalid input syntax for type json}（Token "<" is invalid）
+     * ⇒ 回调恒 500、企微反复重试。判据：落库的 payload 必须能被 Jackson 解析成 JSON 对象。
+     */
+    @Test
+    @DisplayName("落 inbox 的 payload 必须是 JSON 对象（裸 XML 会让 jsonb 列 500，issue #9535）")
+    void inboxPayloadIsJson() throws Exception {
+        KfChannel channel = KfChannel.builder().tenantId(7L).corpId("corp-1").openKfid("wk-1").build();
+        when(channelMapper.selectByCorpAndOpenKfid("corp-1", "wk-1")).thenReturn(channel);
+        when(inboxMapper.insertIgnore(anyString(), anyString(), anyLong(), anyString(), anyString())).thenReturn(1);
+
+        String xml = "<xml><ToUserName><![CDATA[corp-1]]></ToUserName>"
+                + "<OpenKfId><![CDATA[wk-1]]></OpenKfId></xml>";
+        String encrypt = encrypt(xml);
+        String ts = "1700000000";
+        String nonce = "n2";
+        String sig = sign(TOKEN, ts, nonce, encrypt);
+
+        assertThat(service.handle(wrap(encrypt), sig, ts, nonce)).isTrue();
+
+        ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
+        verify(inboxMapper).insertIgnore(anyString(), eq("corp-1"), eq(7L), eq("wk-1"), payload.capture());
+        // 裸 XML 走到这里就会抛 JsonParseException（= 线上 jsonb 列的同一个错）
+        JsonNode node = new ObjectMapper().readTree(payload.getValue());
+        assertThat(node.path("raw").asText()).isEqualTo(xml);
     }
 }
