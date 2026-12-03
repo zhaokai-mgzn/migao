@@ -6108,3 +6108,40 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-159
+    legacy_id: ""
+    title: "知识页「知识缺口」Tab：按被问次数补卡清单（issue #9523）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - knowledge
+      - gap
+      - null-semantics
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "商家在知识页「知识缺口」看顾客问过但没答上的问题"
+    precondition: "本用例是 [backend-contract] 纯前端渲染契约（jsdom + mock `knowledgeGapApi`），不依赖真实服务；前置不成立时单测直接红"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·清单渲染（会红）：问题原文 / 分类提示 / 被问次数 / 最近一次按服务端顺序展示；请求默认 days=30&limit=50。执行点 = frontend/admin-web/tests/unit/components/KnowledgeGapPanel.test.tsx「按服务端顺序渲染与被问次数」"
+      - "判据 2·空态 ≠ 失败态（会红）：空数组 ⇒ `knowledge-gap-empty`；reject ⇒ `knowledge-gap-load-error` 且不出现空态。执行点 = 同文件两条"
+      - "判据 3·忽略二次确认（会红）：点「忽略」先弹窗；未确认不调用，确认后调用端点并刷新。执行点 = 同文件「忽略需二次确认」"
+      - "判据 4·无写码只读（会红）：canWrite=false 不渲染忽略按钮。执行点 = 同文件「无写码只读」"
+      - "判据 5·端点契约：GET /api/admin/knowledge/gaps（默认参数）/ POST /{id}/ignore。执行点 = frontend/admin-web/tests/unit/lib/knowledge-gap-api.test.ts"
+    skip_reason: "[backend-contract] 纯前端 React 交互与 API 客户端契约（vitest/jsdom），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-03 新增（issue #9523）：C 端知识缺口清单；空态/失败态互斥 + 忽略二次确认 + 无写码只读。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/KnowledgeGapPanel.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/knowledge-gap-api.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []

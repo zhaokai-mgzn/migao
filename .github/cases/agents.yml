@@ -512,3 +512,34 @@ cases:
       ci:
         - ai-agent-tests.yml
       verifies: []
+
+  - id: AG-016
+    legacy_id: ""
+    title: "知识缺口采集：未命中才记 / PII 整条不记 / 记录失败不影响检索（issue #9523）"
+    domains:
+      - agents
+      - chat
+    tier: normal
+    tags:
+      - agents
+      - knowledge
+      - gap
+      - pii
+      - fail-open
+    truths_ref: []
+    user_inputs:
+      - "顾客问「雪尼尔面料会起球吗」，本店知识库没有对应卡片"
+    expectations:
+      - tool: knowledge_search
+    data_checks:
+      - "未命中 ⇒ 记一次（tenant / query / category 透传）；命中 ⇒ 不记。执行点 = backend/ai-agent-service/tests/test_knowledge_gaps.py 的 `test_miss_records_one_gap_with_context` / `test_hit_does_not_record_gap`"
+      - "PII（手机号 / 邮箱 / 身份证）**整条不记**；纯数字 / 过短不记；≥100 字截断。执行点 = 同文件 normalize 三条"
+      - "旁路失败不影响检索：记录抛异常 ⇒ 仍返回 `hit=False` + 通用知识兜底提示。执行点 = 同文件 `test_record_failure_never_breaks_search` / `test_record_gap_async_swallows_db_errors`"
+    skip_reason: "[backend-contract] 确定性单测（零 LLM / 假 DB）：不进 agent-eval 冒烟；机器判红通道 = traces.tests 的 pytest"
+    merge_log: "2026-12-03 新增（issue #9523）：C 端飞轮缺的输入面 —— 未命中的问题按 (tenant, query) 累加，商家据此补卡；写面拒绝 PII、失败不阻塞答题。"
+    traces:
+      tests:
+        - "backend/ai-agent-service/tests/test_knowledge_gaps.py"
+      ci:
+        - ai-agent-tests.yml
+      verifies: []

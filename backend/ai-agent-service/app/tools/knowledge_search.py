@@ -108,6 +108,16 @@ class KnowledgeSearchTool(BaseTool):
 
             cards = response.get("data") or []
             if not cards:
+                # 知识缺口旁路（issue #9523）：未命中才记；记录失败不影响检索结果
+                try:
+                    from app.knowledge.gaps import record_gap_async
+                    await record_gap_async(
+                        tenant_id=context.tenant_id,
+                        query=query,
+                        category=category,
+                    )
+                except Exception as gap_err:  # pragma: no cover - 双保险
+                    logger.warning(f"[knowledge-search] gap capture skipped: {gap_err}")
                 return ToolResult(
                     success=True,
                     data={"cards": [], "hit": False},

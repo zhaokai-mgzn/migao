@@ -4,7 +4,7 @@
 -- 本文件是 **2026-05-30 的一次性快照**，此后未随迁移链更新，**两个方向都已失真**
 -- （2026-09-11 实测，逐表比对 backend/admin-api/src/main/resources/db/init/schema.sql）：
 --
---   本文件缺失（schema.sql 已有，共 77 张）：
+--   本文件缺失（schema.sql 已有，共 78 张）：
 --     kf_suites, kf_channels, kf_inbox, kf_sync_cursor, kf_session_remote,
 --     kf_send_budget, kf_outbox, kf_policies, kf_agents, kf_media,
 --     kf_customer_link, kf_handoff
@@ -47,6 +47,10 @@
 --      价格本三张（V179，issue #7375 段 1 —— 协议价 / 等级价 / 阶梯价）。三张必须**一起**列出：
 --      解析优先级就在它们之间判定（协议 > 等级 > 阶梯 > SKU 标准价），缺任何一张都会让
 --      「该按哪个价」失去依据；四层皆无时的「未定价」也不是 0 元。
+--     knowledge_gaps
+--       知识缺口（V223，issue #9523 —— C 端 knowledge_search 未命中的归一化 query，
+--       按 (tenant_id, query_text) 累加 hit_count；商家按被问次数补卡）。缺这张表，
+--       「顾客问了什么没答上」就只剩日志，补卡只能靠猜。
 --     knowledge_candidates,
 --     knowledge_cards, processing_fee_combination_versions, processing_fee_combinations,
 --     processing_orders, processing_order_sets, processing_position_operations,
