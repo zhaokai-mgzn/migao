@@ -543,3 +543,36 @@ cases:
       ci:
         - ai-agent-tests.yml
       verifies: []
+
+  - id: AG-017
+    legacy_id: ""
+    title: "线上学习工件 → 回归用例草稿：口径卡可执行、缺口留骨架、不可执行即具名拒绝"
+    domains:
+      - agent
+      - tooling
+      - evolution
+    tier: normal
+    tags:
+      - agent
+      - playbook
+      - knowledge
+      - regression-case
+      - tooling
+    truths_ref: []
+    user_inputs:
+      - "运营在发版前把线上已生效口径卡与高频知识缺口导出成回归用例草稿"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "active 口径卡 ⇒ 生成带 `traces.playbook`（trigger/counter 语境、has_counter）的可执行草稿；draft/retired 不生成。执行点 = backend/ai-agent-service/tests/test_export_cases.py 的 `test_active_playbook_generates_executable_draft` / `test_draft_or_retired_is_skipped_not_generated`"
+      - "不可执行 trigger ⇒ **拒绝并具名**（不许降级成空用例）；已在 `.github/cases/` 的 id ⇒ 跳过。执行点 = 同文件 `test_unexecutable_trigger_is_refused_with_reason` / `test_already_promoted_id_is_skipped`"
+      - "缺口：低于阈值不导、PII 整条不导、同 query 两次导出 id 逐字节相同。执行点 = 同文件 `test_gap_threshold_and_pii_and_stable_id`"
+      - "默认 dry-run **不碰盘**；写盘幂等（第二次 unchanged，字节不变）。执行点 = 同文件 `test_write_is_idempotent_and_dry_run_touches_nothing`"
+    skip_reason: "[backend-contract] 确定性纯函数单测（零网络 / 零 LLM / tmp 目录）：不进 agent-eval 冒烟；机器判红通道 = traces.tests 的 pytest"
+    merge_log: "2026-12-03 新增（issue #9528）：自进化闭环最后一段 —— 线上口径卡/缺口可导出成人可复核的回归用例草稿；生成器拒绝不可执行的卡，避免空断言。"
+    traces:
+      tests:
+        - "backend/ai-agent-service/tests/test_export_cases.py"
+      ci:
+        - ai-agent-tests.yml
+      verifies: []
