@@ -1152,7 +1152,7 @@
       "symbol": "verify",
       "form": "setStatus",
       "params": "Long tenantId, String id",
-      "anchor": ".setStatus(KfChannel.STATUS_ACTIVE); channelMapper.updateById(channel); return view(channel);"
+      "anchor": ".setStatus(KfChannel.STATUS_ACTIVE); channelMapper.updateById(channel); return view(channel, servicerCount(channel));"
     },
     {
       "table": "agent_sessions",

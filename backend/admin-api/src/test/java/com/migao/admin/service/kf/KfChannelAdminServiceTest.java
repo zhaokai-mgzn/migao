@@ -1,4 +1,4 @@
-// case_ids: KF-030
+// case_ids: KF-030, KF-046
 package com.migao.admin.service.kf;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -141,6 +141,68 @@ class KfChannelAdminServiceTest {
         assertThat(info.callbackToken()).isEqualTo("tok");
         assertThat(info.encodingAesKey()).isEqualTo("aes");
         assertThat(info.trustedIps()).containsExactly("1.1.1.1", "2.2.2.2");
+    }
+
+
+    // ===== 接待人员绑定检测（issue #9509） =====
+
+    private KfChannel channel(String id, String status) {
+        return KfChannel.builder().id(id).tenantId(1L).corpId("corp").openKfid("wk-1")
+                .secretEnc("enc").authMode("self_built").status(status).build();
+    }
+
+    @Test
+    @DisplayName("自检：客服账号绑了接待人员 ⇒ servicerCount 返回实际人数")
+    void verifyReportsServicerCount() {
+        KfChannel ch = channel("ch-1", KfChannel.STATUS_ACTIVE);
+        when(mapper.selectOne(any())).thenReturn(ch);
+        when(cipher.decrypt("enc")).thenReturn("sec");
+        when(client.getAccessToken("corp", "sec")).thenReturn("tok");
+        var accounts = new ObjectMapper().createObjectNode();
+        accounts.putArray("account_list").addObject().put("open_kfid", "wk-1");
+        when(client.listAccounts("tok")).thenReturn(accounts);
+        when(client.listServicers("tok", "wk-1")).thenReturn(java.util.List.of("zhangsan", "lisi"));
+
+        var view = service.verify(1L, "ch-1");
+
+        assertThat(view.status()).isEqualTo("active");
+        assertThat(view.servicerCount()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("fail-open：接待人员列表读失败 ⇒ 自检仍通过，servicerCount=null（未知≠0）")
+    void verifyFailsOpenWhenServicerListFails() {
+        KfChannel ch = channel("ch-1", KfChannel.STATUS_ACTIVE);
+        when(mapper.selectOne(any())).thenReturn(ch);
+        when(cipher.decrypt("enc")).thenReturn("sec");
+        when(client.getAccessToken("corp", "sec")).thenReturn("tok");
+        var accounts = new ObjectMapper().createObjectNode();
+        accounts.putArray("account_list").addObject().put("open_kfid", "wk-1");
+        when(client.listAccounts("tok")).thenReturn(accounts);
+        when(client.listServicers("tok", "wk-1")).thenThrow(new RuntimeException("no permission"));
+
+        var view = service.verify(1L, "ch-1");
+
+        assertThat(view.status()).isEqualTo("active");
+        assertThat(view.servicerCount()).isNull();
+    }
+
+    @Test
+    @DisplayName("列表：只对 active 渠道查接待人员；非 active ⇒ null 且不发请求")
+    void listIncludesServicerCountForActiveOnly() {
+        KfChannel active = channel("ch-1", KfChannel.STATUS_ACTIVE);
+        KfChannel revoked = channel("ch-2", KfChannel.STATUS_REVOKED);
+        when(mapper.selectList(any())).thenReturn(java.util.List.of(active, revoked));
+        when(cipher.decrypt("enc")).thenReturn("sec");
+        when(client.getAccessToken("corp", "sec")).thenReturn("tok");
+        when(client.listServicers("tok", "wk-1")).thenReturn(java.util.List.of("zhangsan"));
+
+        var views = service.list(1L);
+
+        assertThat(views).hasSize(2);
+        assertThat(views.get(0).servicerCount()).isEqualTo(1);
+        assertThat(views.get(1).servicerCount()).isNull();
+        verify(client, org.mockito.Mockito.times(1)).listServicers(anyString(), anyString());
     }
 
     @Test

@@ -1001,3 +1001,40 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: KF-046
+    legacy_id: ""
+    title: "微信客服接待人员绑定检测：>0 告警、读不到不谎报（issue #9509）"
+    domains:
+      - ui
+      - frontend
+      - backend
+      - kf
+    tier: normal
+    tags:
+      - kf
+      - onboarding
+      - servicer
+      - warning
+    truths_ref:
+      - kf.client
+      - frontend-fix.vitest
+    user_inputs:
+      - "商家打开微信客服接入页，客服账号在企微后台被绑了接待人员"
+    precondition: "Java 面 mock WechatKfClient；前端面 jsdom + mock kfApi"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1（Java，会红）：自检命中账号后调 `listServicers`，非空 ⇒ ChannelView.servicerCount = 人数。执行点 = KfChannelAdminServiceTest#verifyReportsServicerCount"
+      - "判据 2（Java，会红）：`listServicers` 抛错 ⇒ 自检仍通过且 servicerCount = null（未知 ≠ 0）。执行点 = 同文件#verifyFailsOpenWhenServicerListFails"
+      - "判据 3（Java）：list 只对 active 渠道查接待人员，非 active 不发请求。执行点 = 同文件#listIncludesServicerCountForActiveOnly"
+      - "判据 4（前端，会红）：servicerCount>0 ⇒ 渲染告警（人数 + 「发不出消息」+ 企微后台移除指引）；null/0 ⇒ 不渲染。执行点 = WechatKfOnboarding.test.tsx 两条"
+    skip_reason: "[backend-contract] 确定性单测（Java mock + jsdom），不进 agent-eval 冒烟"
+    merge_log: "2026-12-03 新增（issue #9509）：把「客服账号被绑接待人员 ⇒ 本平台发不出消息」从事后报错变成接入页可见告警；不自动解绑（不可逆动作留给商户）。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfChannelAdminServiceTest.java"
+        - "frontend/admin-web/tests/unit/components/WechatKfOnboarding.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

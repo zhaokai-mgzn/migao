@@ -10,6 +10,8 @@ export interface KfChannelView {
   status: 'active' | 'unauthorized' | 'expired' | 'revoked'
   createdAt?: string
   updatedAt?: string
+  /** 该客服账号绑了几名接待人员（issue #9509）；null/缺省 = 读不到（未知 ≠ 0） */
+  servicerCount?: number | null
 }
 
 export interface KfAccountOption {

@@ -71,7 +71,30 @@ public class KfChannelAdminService {
         return channelMapper.selectList(new LambdaQueryWrapper<KfChannel>()
                         .eq(KfChannel::getTenantId, tenantId)
                         .orderByDesc(KfChannel::getCreatedAt))
-                .stream().map(KfChannelAdminService::view).toList();
+                .stream().map(c -> view(c, servicerCount(c))).toList();
+    }
+
+    /**
+     * 该客服账号当前绑了几名接待人员（issue #9509）。
+     *
+     * <p>为什么需要：客服账号一旦绑了接待人员，顾客可能被企微侧接走 ⇒ 本平台 `kf/send_msg`
+     * 被拒（95018），AI 与坐席都发不出消息。运行态必须能看见，不能只靠接入页文案。</p>
+     *
+     * <p><b>fail-open</b>：接口失败 / 无权限 ⇒ 返回 {@code null}（未知），**不是 0** ——
+     * 读不到 ≠ 没有接待人员。非 active 渠道不查（secret 已失效，查也只会失败）。</p>
+     */
+    private Integer servicerCount(KfChannel channel) {
+        if (!KfChannel.STATUS_ACTIVE.equals(channel.getStatus())) {
+            return null;
+        }
+        try {
+            String secret = secretCipher.decrypt(channel.getSecretEnc());
+            String token = client.getAccessToken(channel.getCorpId(), secret);
+            List<String> servicers = client.listServicers(token, channel.getOpenKfid());
+            return servicers == null ? null : servicers.size();
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /** 先落 unauthorized 再自检；自检失败仍保留渠道，返回 verified=false + 可执行原因。 */
@@ -189,7 +212,7 @@ public class KfChannelAdminService {
             }
             channel.setStatus(KfChannel.STATUS_ACTIVE);
             channelMapper.updateById(channel);
-            return view(channel);
+            return view(channel, servicerCount(channel));
         } catch (BusinessException e) {
             markUnauthorized(channel);
             throw e;
@@ -263,9 +286,13 @@ public class KfChannelAdminService {
     }
 
     private static ChannelView view(KfChannel c) {
+        return view(c, null);
+    }
+
+    private static ChannelView view(KfChannel c, Integer servicerCount) {
         return new ChannelView(c.getId(), c.getCorpId(), c.getOpenKfid(), c.getAuthMode(),
                 c.getStatus(), c.getCreatedAt() == null ? null : c.getCreatedAt().toString(),
-                c.getUpdatedAt() == null ? null : c.getUpdatedAt().toString());
+                c.getUpdatedAt() == null ? null : c.getUpdatedAt().toString(), servicerCount);
     }
 
     private static String trim(String value) {
@@ -303,7 +330,8 @@ public class KfChannelAdminService {
     }
 
     public record ChannelView(String id, String corpId, String openKfid, String authMode,
-                              String status, String createdAt, String updatedAt) {
+                              String status, String createdAt, String updatedAt,
+                              Integer servicerCount) {
     }
 
     /** 接入页的部署级配置（客户复制到企微后台；不含商户 Secret）。 */
