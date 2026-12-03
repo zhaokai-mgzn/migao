@@ -11528,3 +11528,33 @@ cases:
         - pr-check.yml
       verifies: []
     merge_log: "2026-12-03 新增（issue #9521，总账 #9515 P0-3）：飞轮能转但答不出「有没有变聪明」⇒ 一条聚合 SQL + 一行摘要（学到 / 采纳率 / 生效 / 命中 / 待审积压 / 冲突）。空值语义对齐 KfStatsResponse：分母为 0 ⇒ null ⇒ 前端「—」，不得用 0 伪造经营结论。"
+
+  - id: MC-397
+    legacy_id: ""
+    title: "知识缺口读面：租户隔离 / 忽略留行 / 窗口与上限限幅（issue #9523）"
+    domains:
+      - misc
+      - data
+    tier: normal
+    tags:
+      - knowledge
+      - gap
+      - tenant-isolation
+      - metrics
+    skip_reason: "[backend-contract] 确定性读写面（JUnit + Mockito）：不进 agent-eval 冒烟；机器判红通道 = traces.tests 的 JUnit"
+    user_inputs: []
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "列表：按租户读、只返回 open，wrapper 内含 tenant_id / status / LIMIT；窗口与 limit 限幅 0/超限 ⇒ 30/50。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/KnowledgeGapServiceTest.java 的 `listReturnsTenantScopedRows` / `windowAndLimitAreClamped`"
+      - "忽略：只改状态不删除（留行可追溯）；跨租户 / 不存在 ⇒ 404，不泄露别家缺口；无租户上下文直接拒绝。执行点 = 同文件 `ignoreFlipsStatusWithoutDeleting` / `crossTenantIsNotFound` / `missingTenantIsRejected`"
+      - "权限/路由：列表 = knowledge:view + GET；忽略 = knowledge:manage + POST /{id}/ignore。执行点 = backend/admin-api/src/test/java/com/migao/admin/controller/KnowledgeGapControllerTest.java"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/KnowledgeGapServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/KnowledgeGapControllerTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/mapper/KnowledgeGapMapperTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+    merge_log: "2026-12-03 新增（issue #9523）：C 端学习面缺口清单的读写面。写面在 ai-agent（未命中旁路），本单补商家端读面 + 忽略 + 租户隔离。"

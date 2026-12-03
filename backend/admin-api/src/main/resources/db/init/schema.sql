@@ -370,6 +370,25 @@ CREATE TABLE IF NOT EXISTS knowledge_candidates (
 CREATE INDEX IF NOT EXISTS idx_knowledge_candidates_tenant ON knowledge_candidates(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_knowledge_candidates_status ON knowledge_candidates(status);
 
+-- 知识缺口（issue #9523，迁移 V223__create_knowledge_gaps.sql）
+-- C 端 knowledge_search 未命中的归一化 query，按 (tenant_id, query_text) 累加 hit_count；
+-- 商家按被问次数补知识卡片。不含会话 / 顾客标识（隐私面在写入侧拦截）。
+CREATE TABLE IF NOT EXISTS knowledge_gaps (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    query_text VARCHAR(100) NOT NULL,
+    category VARCHAR(32),
+    hit_count INTEGER NOT NULL DEFAULT 1,
+    status VARCHAR(16) NOT NULL DEFAULT 'open',
+    first_seen_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    last_seen_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_knowledge_gaps_status CHECK (status IN ('open', 'ignored')),
+    CONSTRAINT uk_knowledge_gaps_query UNIQUE (tenant_id, query_text)
+);
+
+CREATE INDEX IF NOT EXISTS idx_knowledge_gaps_open
+    ON knowledge_gaps (tenant_id, status, hit_count DESC, last_seen_at DESC);
+
 -- 口径卡（B 端可执行口径，issue #8175 一期；迁移 V210__create_playbooks.sql）
 -- 状态机 draft→active→retired；只有 active 进 prompt；trigger/counter 是结构化条件语言 JSON。
 CREATE TABLE IF NOT EXISTS playbooks (
