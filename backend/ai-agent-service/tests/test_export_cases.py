@@ -53,24 +53,21 @@ def test_active_playbook_generates_executable_draft():
 def test_draft_or_retired_is_skipped_not_generated():
     for state in ("draft", "retired"):
         draft, disposition = draft_from_playbook(row(state=state))
-        assert draft is None
-        assert disposition == "state_not_active"
+        assert (draft, disposition) == (None, "state_not_active")
 
 
 def test_unexecutable_trigger_is_refused_with_reason():
     draft, disposition = draft_from_playbook(
         row(triggerJson=__import__("json").dumps({"field": "intent", "op": "nonsense", "value": ["quote"]}))
     )
-    assert draft is None
-    assert disposition.startswith("refused:")
+    assert (draft, disposition.startswith("refused:")) == (None, True)
     # 拒绝必须**具名**（不能静默丢弃）
     assert "trigger" in disposition or "算子" in disposition or "不可执行" in disposition
 
 
 def test_already_promoted_id_is_skipped():
     draft, disposition = draft_from_playbook(row(), existing_ids={"PB-pb_1"})
-    assert draft is None
-    assert disposition == "already_promoted"
+    assert (draft, disposition) == (None, "already_promoted")
 
 
 def test_gap_threshold_and_pii_and_stable_id():
