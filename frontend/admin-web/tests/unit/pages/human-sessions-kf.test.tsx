@@ -1,4 +1,4 @@
-// case_ids: KF-029, KF-036
+// case_ids: KF-029, KF-036, KF-045
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 
@@ -9,11 +9,24 @@ vi.mock('lucide-react', async (importOriginal) => {
   return { ...actual, Bot: stub('bot'), MessageSquare: stub('message-square'), Send: stub('send') }
 })
 
-const { getSessionsMock, getSessionMock, sendMessageMock } = vi.hoisted(() => ({
+const { getSessionsMock, getSessionMock, sendMessageMock, kfMessagesMock } = vi.hoisted(() => ({
   getSessionsMock: vi.fn(),
   getSessionMock: vi.fn(),
   sendMessageMock: vi.fn(),
+  kfMessagesMock: vi.fn(),
 }))
+
+vi.mock('@/lib/kf-ai-sessions', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, any>>()
+  return {
+    ...actual,
+    kfAiSessionApi: {
+      ...actual.kfAiSessionApi,
+      list: vi.fn().mockResolvedValue({ data: { success: true, data: [] } }),
+      messages: (...args: any[]) => kfMessagesMock(...args),
+    },
+  }
+})
 
 vi.mock('@/lib/api', () => ({
   agentSessionApi: {
@@ -58,6 +71,40 @@ const kfSession = {
 }
 
 describe('工作台：微信客服状态渲染（issue #9202 / 母单 #9194 子项 2 前端面）', () => {
+  it('KF 会话详情 ⇒ 拉转人工前历史并渲染顾客/智能客服原话（issue #9429）', async () => {
+    kfMessagesMock.mockResolvedValue({
+      data: {
+        success: true,
+        data: [
+          { role: 'user', content: '窗帘什么时候发货？', createdAt: '2026-12-01T10:00:00Z' },
+          { role: 'assistant', content: '预计后天发出。', createdAt: '2026-12-01T10:00:05Z' },
+          { role: 'tool', content: '{"internal":"不该上屏"}', createdAt: null },
+        ],
+      },
+    })
+    getSessionsMock.mockResolvedValue(listResolve([kfSession]))
+    getSessionMock.mockResolvedValue(detailResolve(kfSession))
+    render(<HumanAgentSessionsPage />)
+
+    fireEvent.click(await screen.findByText('李女士'))
+
+    expect(await screen.findByText(/顾客与智能客服的对话 · 转人工前/)).toBeTruthy()
+    await waitFor(() => expect(screen.getByText('窗帘什么时候发货？')).toBeTruthy())
+    expect(screen.getByText('预计后天发出。')).toBeTruthy()
+    expect(screen.queryByText(/不该上屏/)).toBeNull()
+    expect(kfMessagesMock).toHaveBeenCalledWith('ai-1')
+  })
+
+  it('普通人工会话 ⇒ 不去拉微信客服历史（不伪造来源）', async () => {
+    getSessionsMock.mockResolvedValue(listResolve([plainSession]))
+    getSessionMock.mockResolvedValue(detailResolve(plainSession))
+    render(<HumanAgentSessionsPage />)
+
+    fireEvent.click(await screen.findByText('张先生'))
+    await waitFor(() => expect(getSessionMock).toHaveBeenCalledWith('as-plain'))
+    expect(kfMessagesMock).not.toHaveBeenCalled()
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     sendMessageMock.mockResolvedValue({ data: { success: true, data: {} } })

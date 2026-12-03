@@ -965,3 +965,39 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfHandoffNeverEntersWecomHumanStatesTest.java"
       ci: [pr-check.yml]
       verifies: []
+
+  - id: KF-045
+    legacy_id: ""
+    title: "接管转人工后不再看到空会话：KF 详情拉「转人工前」历史并渲染（issue #9429）"
+    domains:
+      - ui
+      - frontend
+      - kf
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - kf
+      - handoff
+      - history
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "坐席在在线接待工作台点开一条微信客服转人工会话"
+    precondition: "本用例是 [backend-contract] 纯前端交互契约（jsdom + mock agentSessionApi / kfAiSessionApi），不依赖真实服务"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1（会红）：KF 会话详情 ⇒ 调用 `GET /kf/sessions/{aiSessionId}/messages`，并把顾客与智能客服的原话渲染在消息区顶部（标题「顾客与智能客服的对话 · 转人工前」）。执行点 = frontend/admin-web/tests/unit/pages/human-sessions-kf.test.tsx"
+      - "判据 2（会红）：只渲染 user/assistant，tool/system 内容不上屏。执行点 = 同文件（tool 行断言为 null）"
+      - "判据 3（会红）：普通人工会话**不得**去拉 KF 历史（不伪造来源）。执行点 = 同文件「普通人工会话」"
+      - "判据 4：取不到/失败 ⇒ 不渲染该块（静默降级），且 2 秒轮询不重复拉同一段历史（按 aiSessionId 缓存）。"
+    skip_reason: "[backend-contract] 纯前端交互（vitest/jsdom），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-03 新增（issue #9429）：接管后历史不再是空白 —— 拉 session_messages 的转人工前对话并只读渲染；不复制进 agent_messages，不改编排链路。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/human-sessions-kf.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
