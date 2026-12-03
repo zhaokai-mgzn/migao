@@ -61,9 +61,11 @@ public class KnowledgeGapService {
                     .eq(KnowledgeGap::getId, id)
                     .eq(KnowledgeGap::getTenantId, tenantId)
                     .set(KnowledgeGap::getStatus, STATUS_IGNORED));
-            gap.setStatus(STATUS_IGNORED);
         }
-        return gap;
+        // 回读一次：返回体必须反映**已忽略**（不在内存里手改状态 —— 那是第二份写面，
+        // 且会被状态写面元守卫按「写点」收走；这里只读）
+        KnowledgeGap updated = knowledgeGapMapper.selectById(id);
+        return updated != null ? updated : gap;
     }
 
     private Long requireTenant() {

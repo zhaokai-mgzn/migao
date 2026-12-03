@@ -95,7 +95,9 @@ class KnowledgeGapServiceTest {
     @Test
     @DisplayName("忽略：只改状态、不删除（留行可追溯）")
     void ignoreFlipsStatusWithoutDeleting() {
-        when(mapper.selectById("10")).thenReturn(gap(10L, 7L));
+        KnowledgeGap ignored = gap(10L, 7L);
+        ignored.setStatus(KnowledgeGapService.STATUS_IGNORED);
+        when(mapper.selectById("10")).thenReturn(gap(10L, 7L), ignored);
 
         KnowledgeGap result = service.ignore("10");
 

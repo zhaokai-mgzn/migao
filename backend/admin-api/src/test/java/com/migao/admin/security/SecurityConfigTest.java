@@ -715,6 +715,13 @@ class SecurityConfigTest {
     // 本上下文 `@EnableAutoConfiguration(exclude = {MybatisPlusAutoConfiguration})` ⇒ **真 Mapper 建不出来**
     // （`Property 'sqlSessionFactory' or 'sqlSessionTemplate' are required`）⇒ 整个上下文起不来
     // ⇒ 本类 43 条判据全变 error（实测形态）。Service 留真身：它只依赖这两个 Mapper + 已 mock 的 ProductService。
+    // 知识缺口（issue #9523）：`KnowledgeGapController` 的构造依赖；本上下文排除 MyBatis 自动配置
+    // ⇒ 真 Mapper 建不出来（`sqlSessionFactory` 缺失）⇒ 不 mock 会让本类全部判据变 error。
+    @MockBean
+    private com.migao.admin.mapper.KnowledgeGapMapper knowledgeGapMapper;
+    @MockBean
+    private com.migao.admin.service.KnowledgeGapService knowledgeGapService;
+
     @MockBean
     private com.migao.admin.mapper.AgentBatchMapper agentBatchMapper;
     @MockBean
