@@ -87,10 +87,26 @@ mibao 用户消息（落库后）
 | P0 | B 端审核面（知识页「口径」Tab） | #9517 | 待做 |
 | P0 | 学习面基线度量（§1 的 B 端四项 + 空数据不可判定） | #9521 | 本 PR |
 | P1 | C 端知识缺口（`knowledge_search` 未命中清单 → 商家补卡） | #9523 | 本 PR |
-| P1 | 失败 → 回归用例（线上失败样本 → case 草稿，人工确认后入 `.github/cases/`） | 待开 | 待做 |
+| P1 | 线上学习工件 → 回归用例草稿（已生效口径卡走 `casegen`；高频缺口留骨架；人工复核后入 `.github/cases/`） | #9528 | 本 PR |
+| P1b | 失败样本 → 回归用例（eval/线上失败原文 → case 草稿） | 待开 | 待做 |
 | P1 | 口径效果度量（命中 vs 未命中的任务成功率对照；禁止只报「注入了多少条」） | 待开 | 待做 |
 | P2 | 跨租户模式提炼（脱敏聚合；需人工裁定租户隔离口径） | 待开 | 需裁定 |
 | P2 | 生命周期自动化（衰减退役 / 晋升；默认 dry-run，开启需裁定） | #8175 P2 已有 | 需裁定 |
+
+## 6.1 回归：线上学到的东西要能变成防线
+
+```bash
+# 默认 dry-run；确认清单后加 --write（token 只从环境取）
+MIGAO_ADMIN_TOKEN=... python3 scripts/export_learning_cases.py \
+  --base-url https://api.migaozn.com \
+  --out docs/quality/case-drafts
+```
+
+- **口径卡**：`state=active` 的卡交给 `app/playbook/casegen.generate_case`，产出带 `traces.playbook` 的**可执行**用例；
+  不可执行的卡（自由文本 trigger / 反例构造不出）**拒绝并具名**，不降级成空用例；
+- **知识缺口**：`hitCount >= --min-gap-hits` 的导出「补卡后必须命中」的骨架，断言留 TODO 给人；
+- **只写草稿**：`docs/quality/case-drafts/`，不自动进 `.github/cases/`；草稿必须补 truths_ref + 红证后才挪过去；
+- **幂等**：同一输入两次导出逐字节相同；已登记的 id 跳过。
 
 ## 7. 复算命令（零成本）
 
