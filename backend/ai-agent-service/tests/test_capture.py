@@ -184,27 +184,42 @@ def test_capture_writes_only_draft_state():
 
 
 def test_send_path_wires_the_capture():
-    """接线守卫（AST）：SSE 发送路径必须 import 并调用 `schedule_capture`，且传齐四个关键字。
+    """接线守卫（AST）：捕获必须挂在 SSE 路径**已调用**的轮次收口助手上。
 
-    删掉 import / 删掉调用 / 少传 agent_type ⇒ 本判据红。语义闸门由上面的单测覆盖
-    （xiaobu / 关闭 / 闲聊）—— 本判据只回答「有没有接上」，不重复回答「该不该抓」。
+    `chat.py` 是被 LOC 棘轮冻结的文件（#9516 首版把钩子直接写进去 ⇒ +14 行，CI 红）
+    ⇒ 钩子落在 `chat_profiles.py::_extract_memories_async`（每轮都会调、参数齐全）。
+    判据两段：
+    ① 助手里有 `schedule_capture` 的 import + Call + 四个关键字；
+    ② `chat.py` 真调用了这个助手（否则钩子永远不执行）。
+
+    删掉任一段 ⇒ 本判据红。语义闸门（xiaobu / 关闭 / 闲聊）由上面的单测覆盖。
     """
     import ast
 
-    tree = ast.parse((REPO_ROOT / "backend/ai-agent-service/app/api/chat.py").read_text(encoding="utf-8"))
+    profiles = ast.parse(
+        (REPO_ROOT / "backend/ai-agent-service/app/api/chat_profiles.py").read_text(encoding="utf-8")
+    )
     imported = [
         node
-        for node in ast.walk(tree)
+        for node in ast.walk(profiles)
         if isinstance(node, ast.ImportFrom)
         and node.module == "app.playbook.capture"
         and any(alias.name == "schedule_capture" for alias in node.names)
     ]
-    assert imported, "chat.py 没有 import schedule_capture（接线被删）"
+    assert imported, "chat_profiles.py 没有 import schedule_capture（接线被删）"
     calls = [
         node
-        for node in ast.walk(tree)
+        for node in ast.walk(profiles)
         if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "schedule_capture"
     ]
-    assert calls, "chat.py 没有调用 schedule_capture（接线被删）"
+    assert calls, "chat_profiles.py 没有调用 schedule_capture（接线被删）"
     keywords = {kw.arg for call in calls for kw in call.keywords}
     assert {"tenant_id", "session_id", "text", "agent_type"} <= keywords
+
+    chat = ast.parse((REPO_ROOT / "backend/ai-agent-service/app/api/chat.py").read_text(encoding="utf-8"))
+    helper_calls = [
+        node
+        for node in ast.walk(chat)
+        if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "_extract_memories_async"
+    ]
+    assert helper_calls, "chat.py 没有调用 _extract_memories_async —— 钩子永远不会执行"

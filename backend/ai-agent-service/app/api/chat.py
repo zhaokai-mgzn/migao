@@ -1470,21 +1470,7 @@ async def _send_plain_message(
                         exc=_me, op="mark_last_interactive_answered",
                         source="chat.mark_answered", session_id=session_id, tenant_id=tenant_id,
                     )
-
-            # B 端口径在线捕获（issue #9516；总账 #9515）：纠错 / 口径消息 → 待审 draft 卡。
-            # 检测是纯正则（同步、零 LLM）⇒ 未命中不建任务；落库在独立事务里 fire-and-forget，
-            # 异常只留日志（学习不得变成「这轮对话失败」）。
-            try:
-                from app.playbook.capture import schedule_capture
-                schedule_capture(
-                    tenant_id=tenant_id,
-                    session_id=session_id,
-                    text=user_text,
-                    agent_type=agent_type,
-                )
-            except Exception as _cap_err:
-                logger.warning(f"[playbook-capture] scheduling skipped: {_cap_err}")
-
+            
             # 3. 构建多模态消息内容
             if images:
                 user_message_content: Union[str, List[Dict[str, Any]]] = [
