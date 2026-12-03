@@ -4,6 +4,8 @@ import { useEffect, useState, useCallback } from 'react'
 import { Plus, Pencil, Trash2, Send, Archive, Eye, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import { knowledgeApi } from '@/lib/api'
+import { knowledgeGapApi } from '@/lib/knowledge-gap-api'
+import type { KnowledgeGap } from '@/lib/knowledge-gap-api'
 import { extractApiErrorMessage } from '@/lib/api-error'
 import { Table, Pagination, Modal, Button, Badge, SearchBar, PageHeader, SELECT_CONTROL, RowActionLink, EmptyState } from '@/components/ui'
 import type { TableColumn } from '@/components/ui'
@@ -78,6 +80,9 @@ export default function KnowledgePage() {
 
   // 编辑模态框
   const [editorOpen, setEditorOpen] = useState(false)
+  // 从「知识缺口」一键补卡：记住来源缺口 id，创建成功后移除该缺口（issue #9526）
+  const [gapSourceId, setGapSourceId] = useState<number | string | null>(null)
+  const [gapsRefreshKey, setGapsRefreshKey] = useState(0)
   const [editing, setEditing] = useState<KnowledgeCard | null>(null)
   const [form, setForm] = useState({ title: '', category: 'faq', question: '', answer: '', keywords: '' })
   const [formErrors, setFormErrors] = useState<Record<string, string>>({})
@@ -137,6 +142,7 @@ export default function KnowledgePage() {
 
   const openCreate = () => {
     setEditing(null)
+    setGapSourceId(null)
     setForm({ title: '', category: 'faq', question: '', answer: '', keywords: '' })
     setFormErrors({})
     setEditorOpen(true)
@@ -144,12 +150,28 @@ export default function KnowledgePage() {
 
   const openEdit = (entry: KnowledgeCard) => {
     setEditing(entry)
+    setGapSourceId(null)
     setForm({
       title: entry.title,
       category: entry.category ?? 'faq',
       question: entry.question ?? '',
       answer: entry.answer,
       keywords: entry.keywords ?? '',
+    })
+    setFormErrors({})
+    setEditorOpen(true)
+  }
+
+  /** 缺口 → 知识卡：预填问题原文，答案留给商家（issue #9526）。 */
+  const openCardFromGap = (gap: KnowledgeGap) => {
+    setEditing(null)
+    setGapSourceId(gap.id)
+    setForm({
+      title: gap.queryText,
+      category: gap.category || 'faq',
+      question: gap.queryText,
+      answer: '',
+      keywords: '',
     })
     setFormErrors({})
     setEditorOpen(true)
@@ -176,7 +198,19 @@ export default function KnowledgePage() {
         toast.success('知识卡片已更新')
       } else {
         await knowledgeApi.createCard(payload)
-        toast.success('知识卡片已创建（草稿）')
+        if (gapSourceId != null) {
+          // 缺口 → 卡：创建成功即移除该缺口（不删除，留行可追溯）；失败不回滚卡片，只提示手动忽略
+          try {
+            await knowledgeGapApi.ignore(gapSourceId)
+            toast.success('知识卡片已创建（草稿），该知识缺口已移除')
+          } catch {
+            toast.error('知识卡片已创建（草稿），但缺口移除失败 —— 可在清单里手动忽略')
+          }
+          setGapSourceId(null)
+          setGapsRefreshKey((key) => key + 1)
+        } else {
+          toast.success('知识卡片已创建（草稿）')
+        }
       }
       setEditorOpen(false)
       loadEntries()
@@ -668,11 +702,17 @@ export default function KnowledgePage() {
       {activeTab === 'playbooks' && <PlaybookPanel canWrite={canWrite} />}
 
       {/* ===== 知识缺口（C 端「问过但没答上」，issue #9523）===== */}
-      {activeTab === 'gaps' && <KnowledgeGapPanel canWrite={canWrite} />}
+      {activeTab === 'gaps' && (
+        <KnowledgeGapPanel
+          key={gapsRefreshKey}
+          canWrite={canWrite}
+          onCreateCard={openCardFromGap}
+        />
+      )}
       </div>
 
       {/* 新建/编辑模态框 */}
-      <Modal open={editorOpen} onClose={() => setEditorOpen(false)} title={editing ? '编辑知识卡片' : '新建知识卡片'} footer={null}>
+      <Modal open={editorOpen} onClose={() => { setEditorOpen(false); setGapSourceId(null) }} title={editing ? '编辑知识卡片' : '新建知识卡片'} footer={null}>
         <div className="space-y-3">
           <div>
             <label className="text-sm font-medium">标题 <span className="text-red-500">*</span></label>
@@ -726,7 +766,7 @@ export default function KnowledgePage() {
           </div>
         </div>
         <div className="mt-4 flex justify-end gap-2">
-          <Button variant="secondary" onClick={() => setEditorOpen(false)}>取消</Button>
+          <Button variant="secondary" onClick={() => { setEditorOpen(false); setGapSourceId(null) }}>取消</Button>
           <Button onClick={saveEntry} disabled={saving}>{saving ? '保存中…' : '保存'}</Button>
         </div>
       </Modal>

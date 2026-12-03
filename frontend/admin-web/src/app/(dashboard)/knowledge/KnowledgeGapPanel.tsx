@@ -16,7 +16,14 @@ import ListLoadError from '@/components/common/ListLoadError'
  * 顾客/同事问过、`knowledge_search` 未命中的问题按被问次数倒序；商家据此补知识卡片。
  * 三态互斥（同 #6703）：有数据 / 真空态 / 读失败，各自有明确出口。
  */
-export default function KnowledgeGapPanel({ canWrite }: { canWrite: boolean }) {
+export default function KnowledgeGapPanel({
+  canWrite,
+  onCreateCard,
+}: {
+  canWrite: boolean
+  /** 缺口 → 预填知识卡（issue #9526）；不传则不显示该动作 */
+  onCreateCard?: (gap: KnowledgeGap) => void
+}) {
   const [gaps, setGaps] = useState<KnowledgeGap[]>([])
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState(false)
@@ -87,14 +94,25 @@ export default function KnowledgeGapPanel({ canWrite }: { canWrite: boolean }) {
       width: '90px',
       render: (gap) =>
         canWrite ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setIgnoreTarget(gap)}
-            data-testid={`gap-ignore-${gap.id}`}
-          >
-            忽略
-          </Button>
+          <div className="flex items-center gap-1 whitespace-nowrap">
+            {onCreateCard && (
+              <Button
+                size="sm"
+                onClick={() => onCreateCard(gap)}
+                data-testid={`gap-create-card-${gap.id}`}
+              >
+                补知识卡
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setIgnoreTarget(gap)}
+              data-testid={`gap-ignore-${gap.id}`}
+            >
+              忽略
+            </Button>
+          </div>
         ) : (
           <span className="text-xs text-neutral-400">仅查看</span>
         ),
