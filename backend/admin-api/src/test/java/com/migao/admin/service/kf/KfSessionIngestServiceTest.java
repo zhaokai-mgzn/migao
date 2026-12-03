@@ -1,4 +1,4 @@
-// case_ids: KF-009, KF-043
+// case_ids: KF-009, KF-043, KF-053
 package com.migao.admin.service.kf;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -211,5 +211,41 @@ class KfSessionIngestServiceTest {
                 """));
 
         verify(transferService, never()).returnToAi(anyLong(), anyString());
+    }
+
+    @Test
+    @DisplayName("语音带转写文本 ⇒ 正文用转写、metadata.asr=true（issue #9558）")
+    void voiceMessageUsesAsrText() throws Exception {
+        when(remoteMapper.selectCurrent(1L, "wk", "wm")).thenReturn(null);
+        when(remoteMapper.insertIgnore(anyString(), anyLong(), anyString(), anyString())).thenReturn(1);
+
+        service.ingest(1L, "wk", mapper.readTree("""
+                {"origin":3,"msgid":"v1","external_userid":"wm","msgtype":"voice",
+                 "voice":{"media_id":"mid-1"}}
+                """), "我想订一套客厅窗帘");
+
+        ArgumentCaptor<SessionMessage> saved = ArgumentCaptor.forClass(SessionMessage.class);
+        verify(messageMapper).insert(saved.capture());
+        assertThat(saved.getValue().getContent()).isEqualTo("我想订一套客厅窗帘");
+        assertThat((java.util.Map<String, Object>) saved.getValue().getMetadata())
+                .containsEntry("asr", true);
+    }
+
+    @Test
+    @DisplayName("语音没有转写（ASR 不可用）⇒ 如实退回「[语音]」，不编造内容")
+    void voiceMessageFallsBackToPlaceholder() throws Exception {
+        when(remoteMapper.selectCurrent(1L, "wk", "wm")).thenReturn(null);
+        when(remoteMapper.insertIgnore(anyString(), anyLong(), anyString(), anyString())).thenReturn(1);
+
+        service.ingest(1L, "wk", mapper.readTree("""
+                {"origin":3,"msgid":"v2","external_userid":"wm","msgtype":"voice",
+                 "voice":{"media_id":"mid-2"}}
+                """), null);
+
+        ArgumentCaptor<SessionMessage> saved = ArgumentCaptor.forClass(SessionMessage.class);
+        verify(messageMapper).insert(saved.capture());
+        assertThat(saved.getValue().getContent()).isEqualTo("[语音]");
+        assertThat((java.util.Map<String, Object>) saved.getValue().getMetadata())
+                .doesNotContainKey("asr");
     }
 }

@@ -101,6 +101,15 @@ public class KfSessionIngestService {
 
     /** @return 新消息（含会话/正文/状态）；重复 / 忽略 / 非客户消息 ⇒ {@code null} */
     public Ingested ingest(Long tenantId, String openKfid, JsonNode msg) {
+        return ingest(tenantId, openKfid, msg, null);
+    }
+
+    /**
+     * 同上，但可带**语音转写文本**（issue #9558）。
+     *
+     * @param voiceText 语音消息的转写结果；{@code null}/空白 ⇒ 退回 {@code [语音]} 占位（如实降级）
+     */
+    public Ingested ingest(Long tenantId, String openKfid, JsonNode msg, String voiceText) {
         if (msg.path("origin").asInt(0) != 3) {
             return null;
         }
@@ -117,17 +126,22 @@ public class KfSessionIngestService {
                 return null;
             }
 
+            boolean asr = voiceText != null && !voiceText.isBlank();
             Map<String, Object> meta = new LinkedHashMap<>();
             meta.put("kf_msgid", msgid);
             meta.put("msgtype", msg.path("msgtype").asText("text"));
             meta.put("origin", 3);
+            if (asr) {
+                // 语音被转写过：原文在 kf_media（归档件），正文是转写文本（issue #9558）
+                meta.put("asr", true);
+            }
             SessionMessage message = SessionMessage.builder()
                     .id(UUID.randomUUID().toString().replace("-", ""))
                     .tenantId(tenantId)
                     .sessionId(sessionId)
                     .role(SessionMessage.ROLE_USER)
                     .contentType(contentType(msg))
-                    .content(content(msg))
+                    .content(asr ? voiceText.strip() : content(msg))
                     .externalMsgId(msgid)
                     .metadata(meta)
                     .tokenCount(0)

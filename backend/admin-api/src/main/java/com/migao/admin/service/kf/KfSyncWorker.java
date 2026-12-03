@@ -47,6 +47,8 @@ public class KfSyncWorker {
     private final KfMediaService mediaService;
     /** AI_REPLY 一跳（issue #9302）：判定 → 内核产文 → 入队 / 转人工。 */
     private final KfAiReplyLoop replyLoop;
+    /** 语音转写（issue #9558）：失败只降级，不影响消息落库。 */
+    private final KfVoiceAsrService voiceAsr;
     /** 租户欢迎语来源（issue #9374）：复用既有 tenant_ai_configs，不新造配置体系。 */
     private final TenantAiConfigMapper tenantAiConfigMapper;
     private final String instanceId;
@@ -60,6 +62,7 @@ public class KfSyncWorker {
                         KfOutboxMapper outboxMapper,
                         KfMediaService mediaService,
                         KfAiReplyLoop replyLoop,
+                        KfVoiceAsrService voiceAsr,
                         TenantAiConfigMapper tenantAiConfigMapper,
                         @Value("${wechat.kf.sync.claim-stale-seconds:300}") int claimStaleSeconds) {
         this.cursorMapper = cursorMapper;
@@ -70,6 +73,7 @@ public class KfSyncWorker {
         this.outboxMapper = outboxMapper;
         this.mediaService = mediaService;
         this.replyLoop = replyLoop;
+        this.voiceAsr = voiceAsr;
         this.tenantAiConfigMapper = tenantAiConfigMapper;
         this.instanceId = "kf-" + UUID.randomUUID().toString().substring(0, 8);
         this.claimStaleSeconds = claimStaleSeconds;
@@ -232,8 +236,12 @@ public class KfSyncWorker {
                                 handleEvent(tenantId, openKfid, accessToken, msg);
                                 continue;
                             }
+                            // 语音：先转写（失败返回 empty ⇒ ingest 退回「[语音]」占位）
+                            String voiceText = "voice".equals(msg.path("msgtype").asText())
+                                    ? voiceAsr.transcribe(accessToken, msg).orElse(null)
+                                    : null;
                             KfSessionIngestService.Ingested ingested =
-                                    ingestService.ingest(tenantId, openKfid, msg);
+                                    ingestService.ingest(tenantId, openKfid, msg, voiceText);
                             if (ingested != null) {
                                 archiveMedia(tenantId, openKfid, msg, accessToken);
                                 replySafely(tenantId, ingested);

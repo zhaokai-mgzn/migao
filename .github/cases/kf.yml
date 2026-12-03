@@ -1164,3 +1164,29 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/kf/WechatKfClientTest.java"
       ci: [pr-check.yml]
       verifies: []
+
+  - id: KF-053
+    legacy_id: ""
+    title: "微信客服语音转写链路：voice → 归档/下载 → ASR → 转写文本；不可用时如实降级"
+    domains: [kf]
+    tier: edge
+    tags: [kf, voice, asr, ingest, degradation]
+    truths_ref: [kf.ingest, kf.client]
+    user_inputs:
+      - "顾客在微信里发一条语音（msgtype=voice，带 media_id）"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "转写成功 ⇒ `session_messages.content` = 转写文本，metadata 标 `asr=true`，msgtype 仍记 `voice`（原文在 kf_media 归档件里）"
+      - "转写不可用（模型/网络/空结果）⇒ 正文退回字面量 `[语音]`（**不编造、不丢消息**），同步轮照常推进游标；此路径不增 `sendFailures`"
+      - "断路器：连续 3 次失败 ⇒ 10 分钟内不再下载/调用（避免每条语音都等满 6s），到期自动重试；开关 `wechat.kf.asr.enabled=false` ⇒ 完全不发起网络调用"
+      - "内部端点 `POST /api/internal/asr/transcribe`（Service Token）：失败一律 `success=false` + `error`，**绝不 5xx**（调用方是同步 worker）；<1KB 音频前置拒绝且不调 ASR"
+    skip_reason: "[backend-contract] 确定性判据（Mockito + FastAPI TestClient），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-03 新增（issue #9558）：把微信客服语音接上转写链路（ASR 模型暂不可用时自动降级为「请用文字」）。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfVoiceAsrServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfSessionIngestServiceTest.java"
+        - "backend/ai-agent-service/tests/test_asr.py"
+      ci: [pr-check.yml]
+      verifies: []
