@@ -55,15 +55,19 @@ jobs:
             AI=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -i 'ai-agent' | head -1)
             echo "admin-api container: ${ADMIN:-<none>} | ai-agent container: ${AI:-<none>}"
             if [ -n "${ADMIN:-}" ]; then
-              echo "--- admin-api：kf 业务日志（关键词过滤，末 300 行）---"
-              docker logs --since 240m "$ADMIN" 2>&1 \
-                | grep -E '\[kf-(sync|reply|outbox|transfer|ingest)\]|9c984b6e|2c76fb15|不可投递|转人工|AI_REPLY|SILENT|HUMAN_HANDLING|回复已入队|send_msg 失败|回复生成' \
-                | tail -300
+              echo "--- admin-api：[kf-*] 业务日志（只按日志标签过滤，末 200 行）---"
+              docker logs --since 24h "$ADMIN" 2>&1 \
+                | grep -E '\[kf-(sync|reply|outbox|transfer|ingest|callback)\]' \
+                | tail -200
+              echo "--- admin-api：16:00 前后 2 分钟全量（末 120 行，兜底看异常栈）---"
+              docker logs --since 24h "$ADMIN" 2>&1 \
+                | grep -E '2026-12-03 1[5-6]:0[0-5]:' | grep -vE 'DEBUG' | tail -120
             fi
             if [ -n "${AI:-}" ]; then
-              echo "--- ai-agent：kf/reply 相关（关键词过滤，末 120 行）---"
-              docker logs --since 240m "$AI" 2>&1 \
-                | grep -Ei 'internal/kf/reply|kf-reply|kf_reply|generate_reply' | tail -120
+              echo "--- ai-agent：15:55-16:06 访问日志 + kf 关键词 ---"
+              docker logs --since 24h "$AI" 2>&1 \
+                | grep -E '2026-12-03 1[5-6]:[0-5][0-9]:|internal/kf|kf-reply|kf_reply' \
+                | grep -vE 'sqlalchemy|/ready' | tail -150
             fi
             echo "===== END KF LOGS ====="
             exit 0
