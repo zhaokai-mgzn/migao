@@ -164,6 +164,16 @@ async def _extract_memories_async(
     - 候选按 key 去重累积于 session_states，会话关闭时由 flush_memories 批量落库
     - 失败不阻塞主流程（fire-and-forget 语义）
     """
+    # B 端口径在线捕获（issue #9516）：与记忆抽取共用「本轮已结束」这同一个时机。
+    # 三重闸门（开关 / 仅 mibao / 是否像信号）都在 schedule_capture 内；未命中不建任务。
+    # 放在最前：即使记忆抽取失败，学习信号也不该丢。
+    from app.playbook.capture import schedule_capture
+    schedule_capture(
+        tenant_id=tenant_id,
+        session_id=session_id,
+        text=user_message,
+        agent_type=agent_type,
+    )
     try:
         from app.memory.extractor import extract_and_accumulate
         count = await extract_and_accumulate(
