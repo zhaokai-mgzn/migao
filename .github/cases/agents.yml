@@ -607,3 +607,34 @@ cases:
       ci:
         - ai-agent-tests.yml
       verifies: []
+
+  - id: AG-019
+    legacy_id: ""
+    title: "纯文本编号选项：用户回「1」确定性映射到上一轮第 1 项（issue #9428）"
+    domains:
+      - agent
+      - context
+    tier: normal
+    tags:
+      - agent
+      - context
+      - numbered-options
+      - cross-turn
+    truths_ref: []
+    user_inputs:
+      - "AI 上一轮用纯文本列出「1. … 2. …」，用户只回「1」"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1（会红）：编号列表被解析成 1-based 选项（≥2 项、连续编号）。执行点 = tests/test_card_context.py#test_parse_requires_two_sequential_items"
+      - "判据 2（会红）：回「1」⇒ system prompt 注入「= 第 1 项「…」」；回「2」同理；回「3」⇒ 明确「不在编号范围内，先澄清」。执行点 = 同文件三条"
+      - "判据 3（会红）：非数字回复不注入；已有 choice 卡时不重复注入；注入幂等。执行点 = 同文件 test_non_numeric / test_inject_*"
+      - "接线：prepare_turn 在 card context 之后调用 inject_numbered_context。"
+    skip_reason: "[backend-contract] 确定性上下文注入单测（零 LLM）；模型是否遵从由 agent-eval 冒烟（人工批次）观察"
+    merge_log: "2026-12-03 新增（issue #9428）：把「纯文本编号选项」也做成跨轮系统事实，避免回「1」被当孤立输入。"
+    traces:
+      tests:
+        - "backend/ai-agent-service/tests/test_card_context.py"
+      ci:
+        - ai-agent-tests.yml
+      verifies: []

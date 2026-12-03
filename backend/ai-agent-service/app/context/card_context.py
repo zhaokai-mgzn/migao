@@ -29,6 +29,12 @@ from dataclasses import dataclass
 from typing import Any, Optional, Tuple
 
 MARKER = "【上一轮交互卡（系统事实）】"
+#: 纯文本编号选项（不是交互卡）：用户回「1」时同样要确定性所指（issue #9428 的真机形态）。
+NUMBERED_MARKER = "【上一轮编号选项（系统事实）】"
+NUMBERED_SENTINEL = "[[NUMBERED_CONTEXT_V1]]"
+#: 编号行：`1. xxx` / `1、xxx` / `1) xxx`；太长的一行不是选项（是正文）
+_NUMBERED_LINE = re.compile(r"^\s*(\d{1,2})\s*[.、)）]\s*(.+?)\s*$")
+MAX_NUMBERED_LABEL_CHARS = 80
 #: 幂等哨兵：**ASCII**，避免「中文串 in 文本」被中文措辞守卫判成不可维护的判据。
 SENTINEL = "[[CARD_CONTEXT_V1]]"
 MAX_RENDER_CHARS = 700
@@ -217,6 +223,88 @@ def render_card_context(card: Any, text: Any) -> str:
         )
     rendered = "\n".join(lines)
     return rendered[:MAX_RENDER_CHARS]
+
+
+
+
+def _message_text(message: Any) -> str:
+    content = getattr(message, "content", "")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(
+            str(part.get("text") or "") for part in content
+            if isinstance(part, Mapping) and part.get("type") == "text"
+        )
+    return str(content or "")
+
+
+def parse_numbered_options(text: Any) -> Tuple[CardOption, ...]:
+    """纯文本回复里的编号选项（要求从 1 连续、至少 2 项）；不是编号列表 ⇒ 空元组。"""
+    options = []
+    for line in str(text or "").splitlines():
+        matched = _NUMBERED_LINE.match(line)
+        if matched is None:
+            continue
+        index = int(matched.group(1))
+        label = _text(matched.group(2))
+        if index != len(options) + 1 or len(label) < 2 or len(label) > MAX_NUMBERED_LABEL_CHARS:
+            continue
+        options.append(CardOption(index=index, label=label, value=label))
+    return tuple(options) if len(options) >= 2 else ()
+
+
+def render_numbered_context(assistant_text: Any, text: Any) -> str:
+    """上一轮**纯文本**编号选项 + 用户回数字 ⇒ 系统事实块；非答编号轮 / 无列表 ⇒ 空串。"""
+    options = parse_numbered_options(assistant_text)
+    if len(options) < 2:
+        return ""
+    view = CardView(component="choice", title="上一轮编号选项", options=options)
+    matched = match_card_option(view, text)
+    if matched is None and not looks_like_card_reply(text):
+        return ""
+
+    lines = [NUMBERED_SENTINEL, NUMBERED_MARKER + "上一轮回复列出了这些编号选项："]
+    lines.extend(_option_line(option) for option in options)
+    if matched is not None:
+        lines.append(
+            "用户本轮输入「" + _mask_pii(_clip(text, _MAX_TITLE_CHARS)) + "」"
+            f"= 第 {matched.index} 项「{_mask_pii(_clip(matched.label, _MAX_LABEL_CHARS))}」。"
+            f"必须按第 {matched.index} 项继续，不得当作新话题；若无法映射，先澄清是哪一项。"
+        )
+    else:
+        lines.append(
+            "用户本轮输入「" + _mask_pii(_clip(text, _MAX_TITLE_CHARS)) + "」不在编号范围内；"
+            "先澄清问的是哪一项，不得当作新话题或给通用引导。"
+        )
+    return "\n".join(lines)[:MAX_RENDER_CHARS]
+
+
+def inject_numbered_context(system_prompt: str, state: Any, last_user_text: Any) -> str:
+    """把上一轮纯文本编号选项追加到 system prompt；不该注入时逐字节原样返回。"""
+    if not system_prompt or not isinstance(state, Mapping):
+        return system_prompt
+    if NUMBERED_SENTINEL in system_prompt:
+        return system_prompt
+    # 交互卡路径已覆盖同一条事实：有可解析的 choice 卡时不再重复注入。
+    if parse_card(state.get("last_card")) is not None:
+        return system_prompt
+    messages = list(state.get("messages") or [])
+    last_human = -1
+    for index, message in enumerate(messages):
+        if getattr(message, "type", "") == "human":
+            last_human = index
+    if last_human <= 0:
+        return system_prompt
+    assistant_text = ""
+    for message in reversed(messages[:last_human]):
+        if getattr(message, "type", "") == "ai":
+            assistant_text = _message_text(message)
+            break
+    block = render_numbered_context(assistant_text, last_user_text)
+    if not block:
+        return system_prompt
+    return system_prompt + "\n\n" + block
 
 
 def inject_card_context(system_prompt: str, state: Any, last_user_text: Any) -> str:

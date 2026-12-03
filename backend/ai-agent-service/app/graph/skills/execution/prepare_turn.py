@@ -208,8 +208,11 @@ async def prepare_turn(
     # 4d-①. 上一轮交互卡选项（issue #9428）：choice 卡的编号/文案是**跨轮事实**，
     # 不注入的话用户回「1」时模型只看到一个孤立数字，退化成通用引导。
     # 只在「本轮像在答卡 / 精确命中某选项」时注入（非答卡轮不拿旧卡污染新话题）。
-    from app.context.card_context import inject_card_context
+    from app.context.card_context import inject_card_context, inject_numbered_context
     system_prompt = inject_card_context(system_prompt, state, _confirm_msg)
+    # 4d-①b. 上一轮**纯文本**编号选项（issue #9428 真机形态）：AI 用「1. … 2. …」列选项时，
+    # 用户回「1」也必须确定性所指；交互卡路径已覆盖时不重复注入。
+    system_prompt = inject_numbered_context(system_prompt, state, _confirm_msg)
     system_prompt = await _inject_pending_validated(system_prompt, state, _confirm_msg)
     # 4d-②. 点卡轮「顾客刚点击了确认卡」事实注入（issue #6985）：不经 `validate_input` 的
     # A 档写路径（改价 / 批量改价 / 批量库存）缺的不是参数，而是**模型不认这是点卡** ——
