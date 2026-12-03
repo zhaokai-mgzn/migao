@@ -992,7 +992,7 @@ cases:
       - "判据 1（会红）：KF 会话详情 ⇒ 调用 `GET /kf/sessions/{aiSessionId}/messages`，并把顾客与智能客服的原话渲染在消息区顶部（标题「顾客与智能客服的对话 · 转人工前」）。执行点 = frontend/admin-web/tests/unit/pages/human-sessions-kf.test.tsx"
       - "判据 2（会红）：只渲染 user/assistant，tool/system 内容不上屏。执行点 = 同文件（tool 行断言为 null）"
       - "判据 3（会红）：普通人工会话**不得**去拉 KF 历史（不伪造来源）。执行点 = 同文件「普通人工会话」"
-      - "判据 4：取不到/失败 ⇒ 不渲染该块（静默降级），且 2 秒轮询不重复拉同一段历史（按 aiSessionId 缓存）。"
+      - "判据 4（会红）：读取失败 ⇒ 显示「转人工前对话加载失败」+ 重试（不画「没聊过」空壳，也不静默吞掉）；2 秒轮询不重复拉同一段历史（按 aiSessionId 缓存，失败也缓存）。"
     skip_reason: "[backend-contract] 纯前端交互（vitest/jsdom），非 LLM 行为，不进入 agent-eval 冒烟"
     merge_log: "2026-12-03 新增（issue #9429）：接管后历史不再是空白 —— 拉 session_messages 的转人工前对话并只读渲染；不复制进 agent_messages，不改编排链路。"
     traces:

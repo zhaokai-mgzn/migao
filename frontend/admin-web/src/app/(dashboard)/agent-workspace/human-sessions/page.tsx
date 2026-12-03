@@ -72,8 +72,10 @@ export default function HumanAgentSessionsPage() {
    * 不在人工会话的 `agent_messages` 里 ⇒ 接管后必须**另拉一次**，否则坐席看到的是空会话。
    */
   const [kfHistory, setKfHistory] = useState<KfAiMessage[]>([])
-  /** 缓存（按 aiSessionId）：2 秒轮询详情时不能每轮都重拉整段历史 */
-  const kfHistoryCache = useRef<Map<string, KfAiMessage[]>>(new Map())
+  /** 历史读失败（与「没有历史」互斥）：失败要可见，不能把故障画成「转人工前没聊过」 */
+  const [kfHistoryError, setKfHistoryError] = useState(false)
+  /** 缓存（按 aiSessionId）：2 秒轮询详情时不能每轮都重拉整段历史；null = 上次失败 */
+  const kfHistoryCache = useRef<Map<string, KfAiMessage[] | null>>(new Map())
   /** 当前详情对应的 aiSessionId：异步回包只允许写**当前**这一段（防快速切换串台） */
   const kfHistoryFor = useRef<string | null>(null)
   const [input, setInput] = useState('')
@@ -147,11 +149,17 @@ export default function HumanAgentSessionsPage() {
       const res = await kfAiSessionApi.messages(aiSessionId)
       const list = res.data?.success ? (res.data.data ?? []) : []
       kfHistoryCache.current.set(aiSessionId, list)
-      if (kfHistoryFor.current === aiSessionId) setKfHistory(list)
+      if (kfHistoryFor.current === aiSessionId) {
+        setKfHistory(list)
+        setKfHistoryError(false)
+      }
     } catch (e) {
       console.error('加载微信客服转人工前对话失败:', e)
-      kfHistoryCache.current.set(aiSessionId, [])
-      if (kfHistoryFor.current === aiSessionId) setKfHistory([])
+      kfHistoryCache.current.set(aiSessionId, null)
+      if (kfHistoryFor.current === aiSessionId) {
+        setKfHistory([])
+        setKfHistoryError(true)
+      }
     }
   }, [])
 
@@ -166,11 +174,16 @@ export default function HumanAgentSessionsPage() {
         if (data.channel === KF_CHANNEL && data.aiSessionId) {
           kfHistoryFor.current = data.aiSessionId
           const cached = kfHistoryCache.current.get(data.aiSessionId)
-          if (cached) setKfHistory(cached)
-          else void loadKfHistory(data.aiSessionId)
+          if (cached !== undefined) {
+            setKfHistory(cached ?? [])
+            setKfHistoryError(cached === null)
+          } else {
+            void loadKfHistory(data.aiSessionId)
+          }
         } else {
           kfHistoryFor.current = null
           setKfHistory([])
+          setKfHistoryError(false)
         }
       } else {
         setDetailError(true)
@@ -262,6 +275,7 @@ export default function HumanAgentSessionsPage() {
       setDetailError(false)
       setFailedContent(null)
       setKfHistory([])
+      setKfHistoryError(false)
       kfHistoryFor.current = null
       loadDetail(id)
     },
@@ -695,6 +709,25 @@ export default function HumanAgentSessionsPage() {
 
               {/* 消息区 */}
               <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-4 space-y-3 bg-neutral-50/50">
+                {/* 历史读失败：可见 + 可重试（不把故障画成「转人工前没聊过」，issue #6713 类级口径） */}
+                {detail.channel === KF_CHANNEL && kfHistoryError && (
+                  <div
+                    role="alert"
+                    data-testid="kf-history-error"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700"
+                  >
+                    <span>转人工前的对话加载失败（不影响人工接待）</span>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      data-testid="kf-history-retry"
+                      onClick={() => detail.aiSessionId && void loadKfHistory(detail.aiSessionId)}
+                    >
+                      重试
+                    </Button>
+                  </div>
+                )}
+
                 {/* GB-01（GB/T 47746-2026）：转人工前 AI 对话上下文——人工客服无需顾客重复复述 */}
                 {(detail.aiContextSummary || historyTurns.length > 0) && (
                   <div className="rounded-xl border border-primary-200/70 bg-primary-50/60 p-3 space-y-2">

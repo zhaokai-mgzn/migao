@@ -95,6 +95,20 @@ describe('工作台：微信客服状态渲染（issue #9202 / 母单 #9194 子�
     expect(kfMessagesMock).toHaveBeenCalledWith('ai-1')
   })
 
+
+  it('转人工前历史读取失败 ⇒ 可见失败 + 重试，不画「没聊过」空壳（issue #9429/#6713）', async () => {
+    kfMessagesMock.mockRejectedValueOnce(new Error('history down'))
+    getSessionsMock.mockResolvedValue(listResolve([kfSession]))
+    getSessionMock.mockResolvedValue(detailResolve(kfSession))
+    render(<HumanAgentSessionsPage />)
+
+    fireEvent.click(await screen.findByText('李女士'))
+
+    expect(await screen.findByTestId('kf-history-error')).toBeTruthy()
+    expect(screen.getByTestId('kf-history-retry')).toBeTruthy()
+    expect(screen.queryByText(/顾客与智能客服的对话 · 转人工前/)).toBeNull()
+  })
+
   it('普通人工会话 ⇒ 不去拉微信客服历史（不伪造来源）', async () => {
     getSessionsMock.mockResolvedValue(listResolve([plainSession]))
     getSessionMock.mockResolvedValue(detailResolve(plainSession))
