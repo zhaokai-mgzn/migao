@@ -134,6 +134,35 @@ _STOP_WORDS = (
 _QUOTED = re.compile(r"[「『“\"]([^」』”\"]{2,12})[」』”\"]")
 _CJK_RUN = re.compile(r"[\u4e00-\u9fa5]{2,}")
 
+#: 「问」后面那一段才是**主题**。答案里的短语（「回答三天内发出」）当触发词 ⇒ 永远不命中（#9544）。
+_QUESTION_CLAUSE = re.compile(r"问[：:\s]*([^，。！？；,;!?\n]{2,20})")
+#: 问句尾部的疑问尾巴（先摘，再摘前缀，避免「零裁怎么处理」整段当关键词）
+_QUESTION_SUFFIXES = ("怎么处理", "如何处理", "怎么算", "怎么办", "怎么样", "多少", "吗", "呢")
+#: 问句前缀的时间/泛问词（「多久发货」的主题是「发货」）
+_QUESTION_FILLERS = ("多长时间", "什么时候", "多久", "几时", "多少天", "几天", "一下", "什么", "怎么", "如何", "多少", "是否")
+#: 摘完只剩泛问词 ⇒ 抽不出（不产卡）
+_QUESTION_STOP = frozenset({"一下", "什么", "怎么", "如何", "多少", "是否", "多久"})
+
+
+def _keyword_from_question(text: str) -> str:
+    """从「问 <主题>」里取主题词；没有问句 / 只有泛问词 ⇒ 空串（交给调用方 fallback）。"""
+    matched = _QUESTION_CLAUSE.search(text)
+    if matched is None:
+        return ""
+    clause = matched.group(1).strip()
+    for suffix in _QUESTION_SUFFIXES:
+        if clause.endswith(suffix) and len(clause) > len(suffix):
+            clause = clause[: -len(suffix)].strip()
+            break
+    for filler in _QUESTION_FILLERS:
+        if clause.startswith(filler) and len(clause) > len(filler):
+            clause = clause[len(filler):].strip()
+            break
+    clause = clause.strip("的了呢啊吧 ")
+    if len(clause) < 2 or clause in _QUESTION_STOP:
+        return ""
+    return clause[:MAX_KEYWORD_CHARS]
+
 #: 关键词长度上限（太长就变成一句话，`contains` 永远不命中）
 MAX_KEYWORD_CHARS = 8
 #: 正解长度上限（与读面 `MAX_CORRECT_CHARS` 同口径：入库就截断，别等渲染时才发现）
@@ -206,6 +235,10 @@ def extract_keyword(text: str) -> str:
     quoted = _QUOTED.search(text)
     if quoted:
         return quoted.group(1)[:MAX_KEYWORD_CHARS]
+    # 先看「问 <主题>」：主题词来自**回答方要判断的那个问题**，不是正解里的答案短语（#9544）
+    topic = _keyword_from_question(text)
+    if topic and topic in text:
+        return topic
     runs = _CJK_RUN.findall(_strip_tokens(text))
     if not runs:
         return ""

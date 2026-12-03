@@ -576,3 +576,34 @@ cases:
       ci:
         - ai-agent-tests.yml
       verifies: []
+
+  - id: AG-018
+    legacy_id: ""
+    title: "口径卡触发词取自「问」的主题，不拿答案短语当 trigger（issue #9544）"
+    domains:
+      - agent
+      - playbook
+    tier: normal
+    tags:
+      - agent
+      - playbook
+      - trigger
+      - learning-quality
+    truths_ref: []
+    user_inputs:
+      - "商家在黄金策里说「不对，以后客户问多久发货，都回答三天内发出，不要说一周」"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1（会红）：纠正句含「问多久发货」⇒ trigger = user_text contains「发货」；**不得**含「回答三天内发出」。执行点 = backend/ai-agent-service/tests/test_ingest.py#test_question_topic_wins_over_answer_phrase"
+      - "判据 2（会红）：「问零裁怎么处理」⇒ 主题「零裁」（疑问尾巴被摘掉）。执行点 = 同文件#test_question_tail_is_trimmed"
+      - "判据 3：问句只有泛问词（「问一下」）⇒ 抽不出关键词、不产卡（不造永不命中的卡）。执行点 = 同文件#test_question_without_topic_falls_back_or_skips"
+      - "负控：既有「我们按整卷算 ⇒ 整卷」不回归。执行点 = test_one_correction_session_yields_exactly_one_draft_card"
+    skip_reason: "[backend-contract] 确定性单测（纯函数），不进 agent-eval 冒烟"
+    merge_log: "2026-12-03 新增（issue #9544）：生产验证发现 trigger 取自答案短语 ⇒ 永不命中；改为从「问」的主题派生，抽不出就不落卡。"
+    traces:
+      tests:
+        - "backend/ai-agent-service/tests/test_ingest.py"
+      ci:
+        - ai-agent-tests.yml
+      verifies: []

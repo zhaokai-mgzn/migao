@@ -1,4 +1,4 @@
-# case_ids: MC-340
+# case_ids: MC-340, AG-018
 """口径卡 P1 写面：会话候选 → `draft` 卡 → 人工审核（issue #8175）。
 
 四条判据逐条在这里落红证（都是**注入式**，删接线 / 改回覆盖都会当场红）：
@@ -386,6 +386,37 @@ def test_candidate_without_a_usable_keyword_is_not_a_card():
     plan = ingest_mod.plan_ingest([cand("不对，OK")], [], 1)
     assert plan["rows"] == []
     assert plan["skip_counts"]["no_keyword"] == 1
+
+
+
+
+# ── 触发词取自「问」的主题，不取自答案短语（issue #9544）─────────────────────
+
+
+def test_question_topic_wins_over_answer_phrase():
+    """「问多久发货」⇒ trigger=发货；不能拿「回答三天内发出」当触发词（永远不命中）。"""
+    correct = "以后客户问多久发货，都回答三天内发出，不要说一周"
+
+    assert ingest_mod.extract_keyword(correct) == "发货"
+
+    plan = ingest_mod.plan_ingest([cand(correct)], [], tenant_id=1)
+    row = plan["rows"][0]
+    assert json.loads(row["trigger_json"]) == {
+        "field": "user_text",
+        "op": "contains",
+        "value": "发货",
+    }
+    assert "回答三天内发出" not in row["trigger_json"]
+
+
+def test_question_tail_is_trimmed():
+    """「零裁怎么处理」的主题是「零裁」，不是整段问句。"""
+    assert ingest_mod.extract_keyword("客户问零裁怎么处理") == "零裁"
+
+
+def test_question_without_topic_falls_back_or_skips():
+    """问句里只有泛问词 ⇒ 不产卡（不造永不命中的触发词）。"""
+    assert ingest_mod.extract_keyword("不对，问一下") == ""
 
 
 def test_cli_dry_run_prints_the_plan_and_apply_goes_through_the_same_wiring(tmp_path):
