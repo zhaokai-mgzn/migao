@@ -96,9 +96,42 @@ public class KfTransferService {
             if (state == STATE_POOL) {
                 // 企微不允许 2→4，必须先经 3（由人工接待）；而 →3 **必须**带接待人员 userid，
                 // 否则 95014 user is not a servicer（issue #9455：库里该字段可能从未被回填）。
-                client.transServiceState(token, remote.getOpenKfid(), remote.getExternalUserid(),
-                        STATE_HUMAN, resolveServicer(remote, token));
-                steps.add("trans:" + STATE_POOL + "->" + STATE_HUMAN);
+                //
+                // 🔴 issue #9549（2026-12-03 生产现场）：客服账号**一个接待人员都没有**时（我们自己在接入页
+                // 就是这么要求的，见 runbook「接待人员留空」），2→3 走不通 ⇒ 这段池中会话**谁也结束不了**，
+                // 顾客从此永远收不到任何回复（AI 被 95018 拒、坐席也发不出）。现场实测：顾客连发 4 条、
+                // 商家在企微点了「结束会话」都没用。
+                // ⇒ 拿不到接待人员时**再试一次直连 2→4**：文档说非法，但那是唯一的出口；被拒也只是多一条错码。
+                boolean directEnd;
+                try {
+                    client.transServiceState(token, remote.getOpenKfid(), remote.getExternalUserid(),
+                            STATE_HUMAN, resolveServicer(remote, token));
+                    steps.add("trans:" + STATE_POOL + "->" + STATE_HUMAN);
+                    directEnd = false;
+                } catch (RuntimeException e) {
+                    log.warn("[kf-transfer] 2→3 走不通（{}），改试 2→4 直接结束本段 session={}",
+                            e.getMessage(), sessionId);
+                    steps.add("trans:" + STATE_POOL + "->3 FAILED: " + e.getMessage());
+                    directEnd = true;
+                }
+                if (directEnd) {
+                    try {
+                        client.transServiceState(token, remote.getOpenKfid(),
+                                remote.getExternalUserid(), STATE_ENDED);
+                        steps.add("trans:" + STATE_POOL + "->" + STATE_ENDED);
+                        remoteMapper.updateState(sessionId, STATE_ENDED);
+                        remoteMapper.closeSession(sessionId, "return_to_ai_direct");
+                        steps.add("closeSession");
+                        log.info("[kf-transfer] 无接待人员，直接结束池中会话 session={} steps={}",
+                                sessionId, steps);
+                        return java.util.Map.of("sessionId", sessionId, "stateBefore", state,
+                                "steps", steps, "needNewMessage", true);
+                    } catch (RuntimeException e) {
+                        throw new IllegalStateException("池中会话无法结束（2→3 缺接待人员，2→4 被企微拒绝）："
+                                + e.getMessage()
+                                + "。请在 企微客服工作台 → 接待人员 里添加成员后重试", e);
+                    }
+                }
             }
             client.transServiceState(token, remote.getOpenKfid(), remote.getExternalUserid(), STATE_ENDED);
             steps.add("trans:" + state + "->" + STATE_ENDED);

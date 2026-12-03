@@ -1,4 +1,4 @@
-// case_ids: KF-021
+// case_ids: KF-021, KF-050
 package com.migao.admin.service.kf;
 
 import com.migao.admin.entity.AgentSession;
@@ -12,6 +12,8 @@ import com.migao.admin.service.AgentSessionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -160,19 +162,39 @@ class KfTransferServiceTest {
     }
 
     @Test
-    @DisplayName("交还智能客服：该客服账号没有接待人员 ⇒ 明确报错（不静默失败）")
-    void returnToAiFailsWhenNoServicer() {
+    @DisplayName("池中会话且账号无接待人员 ⇒ 不再直接抛错，改试 2→4 结束本段（issue #9549）")
+    void returnToAiWithoutServicerFallsBackToDirectEnd() {
         when(remoteMapper.selectBySessionId("s1")).thenReturn(KfSessionRemote.builder()
                 .sessionId("s1").openKfid("wk").externalUserid("wm").state(2).build());
         when(channelMapper.selectByOpenKfid("wk")).thenReturn(KfChannel.builder().corpId("corp").build());
         when(tokenService.token(any(KfChannel.class))).thenReturn("tok");
         when(client.listServicers("tok", "wk")).thenReturn(java.util.List.of());
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.returnToAi(1L, "s1"))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("接待人员");
+        java.util.Map<String, Object> out = service.returnToAi(1L, "s1");
 
+        // 2→3 缺接待人员 ⇒ 不许假装切过人工（那会 95014）
         verify(client, never()).transServiceState(anyString(), anyString(), anyString(), eq(3), anyString());
+        org.assertj.core.api.Assertions.assertThat(String.valueOf(out.get("steps")))
+                .as("唯一的出口是直连 2→4；拿不到接待人员时也必须给读数")
+                .contains("trans:2->4");
+        verify(remoteMapper).closeSession(eq("s1"), eq("return_to_ai_direct"));
+    }
+
+
+    @Test
+    @DisplayName("2→4 也被企微拒绝 ⇒ 报错里点名「去企微加接待人员」（不吞成黑盒）")
+    void pooledSessionEndFailureNamesTheFix() {
+        when(remoteMapper.selectBySessionId("s1")).thenReturn(KfSessionRemote.builder()
+                .sessionId("s1").tenantId(1L).openKfid("wk").externalUserid("wm").state(2).build());
+        when(channelMapper.selectByOpenKfid("wk")).thenReturn(KfChannel.builder().corpId("corp").build());
+        when(tokenService.token(any(KfChannel.class))).thenReturn("tok");
+        when(client.listServicers("tok", "wk")).thenReturn(List.of());
+        when(client.transServiceState("tok", "wk", "wm", 4))
+                .thenThrow(new KfApiException(95018, "send msg session status invalid"));
+
+        assertThatThrownBy(() -> service.returnToAi(1L, "s1"))
+                .hasMessageContaining("接待人员")
+                .hasMessageContaining("95018");
         verify(remoteMapper, never()).closeSession(anyString(), anyString());
     }
 }
