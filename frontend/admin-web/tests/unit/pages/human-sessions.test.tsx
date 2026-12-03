@@ -1,4 +1,4 @@
-// case_ids: CH-008, CH-017, KF-043
+// case_ids: CH-008, CH-017, KF-043, KF-044
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 
@@ -31,7 +31,18 @@ vi.mock('@/lib/api', () => ({
   },
 }))
 
-const { returnToAiMock } = vi.hoisted(() => ({ returnToAiMock: vi.fn() }))
+const { returnToAiMock, kfMessagesMock } = vi.hoisted(() => ({
+  returnToAiMock: vi.fn(),
+  kfMessagesMock: vi.fn(),
+}))
+
+vi.mock('@/lib/kf-ai-sessions', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, any>>()
+  return {
+    ...actual,
+    kfAiSessionApi: { ...actual.kfAiSessionApi, messages: (...args: any[]) => kfMessagesMock(...args) },
+  }
+})
 
 vi.mock('@/lib/kf-session-recovery', () => ({
   returnKfSessionToAi: (...args: any[]) => returnToAiMock(...args),
@@ -381,5 +392,66 @@ describe('在线接待工作台 - 企微侧接管（2/3）事前拦截（issue #
     expect(box).toBeEnabled()
     expect(screen.queryByTestId('kf-state-blocked')).toBeNull()
     expect(screen.queryByTestId('kf-return-to-ai')).toBeNull()
+  })
+})
+
+/**
+ * issue #9429：接管 = **新建**一条人工会话，历史留在 KF 侧（`session_messages` + `kf_outbox`）。
+ * 不把历史读出来，坐席接手时面前就是一个空会话（2026-11-30 真机：顾客说过的话全"消失"）。
+ */
+describe('在线接待工作台 - 转人工前的对话可见（issue #9429）', () => {
+  beforeEach(() => {
+    getSessionsMock.mockReset()
+    getSessionMock.mockReset()
+    kfMessagesMock.mockReset()
+  })
+
+  it('① KF 会话详情 ⇒ 拉历史接口并渲染「转人工前的对话」', async () => {
+    getSessionsMock.mockResolvedValue(listResolve([{ ...baseSession, channel: 'wechat_kf' }]))
+    getSessionMock.mockResolvedValue(
+      detailResolve({ ...detailWithoutAiContext, channel: 'wechat_kf' }),
+    )
+    kfMessagesMock.mockResolvedValue({
+      data: {
+        success: true,
+        data: [
+          { role: 'user', content: '窗帘有色差吗？' },
+          { role: 'assistant', content: '正在为您核实，请稍候。' },
+        ],
+      },
+    })
+
+    render(<HumanAgentSessionsPage />)
+    fireEvent.click(await screen.findByText('张先生'))
+
+    expect(await screen.findByTestId('kf-history')).toBeInTheDocument()
+    expect(screen.getByText('窗帘有色差吗？')).toBeInTheDocument()
+    expect(kfMessagesMock).toHaveBeenCalledWith('ai-1')
+  })
+
+  it('② 非 KF 会话 ⇒ 不拉历史、不渲染（普通人工会话没有这块）', async () => {
+    getSessionsMock.mockResolvedValue(listResolve([baseSession]))
+    getSessionMock.mockResolvedValue(detailResolve(detailWithoutAiContext))
+
+    render(<HumanAgentSessionsPage />)
+    fireEvent.click(await screen.findByText('张先生'))
+    await screen.findByText(/您好，请问有什么可以帮您/)
+
+    expect(kfMessagesMock).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('kf-history')).toBeNull()
+  })
+
+  it('③ 历史接口失败 ⇒ 不渲染空壳（取不到就不显示，不编造）', async () => {
+    getSessionsMock.mockResolvedValue(listResolve([{ ...baseSession, channel: 'wechat_kf' }]))
+    getSessionMock.mockResolvedValue(
+      detailResolve({ ...detailWithoutAiContext, channel: 'wechat_kf' }),
+    )
+    kfMessagesMock.mockRejectedValue(new Error('boom'))
+
+    render(<HumanAgentSessionsPage />)
+    fireEvent.click(await screen.findByText('张先生'))
+    await screen.findByText(/您好，请问有什么可以帮您/)
+
+    expect(screen.queryByTestId('kf-history')).toBeNull()
   })
 })

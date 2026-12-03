@@ -28,6 +28,7 @@ import Button from '@/components/ui/Button'
 import EmptyState from '@/components/ui/EmptyState'
 import DateTimeCell from '@/components/common/DateTimeCell'
 import KfReplyNotices from '@/components/kf/KfReplyNotices'
+import KfHistoryBlock from '@/components/kf/KfHistoryBlock'
 import type { AgentMessageItem, AgentSession, AgentSessionDetail } from '@/lib/api'
 import {
   KF_CHANNEL,
@@ -99,6 +100,12 @@ export default function HumanAgentSessionsPage() {
   /** 「结束本段」自身状态（issue #9494）：与 AI 接管的 `takeoverError` 分开，否则错误会画到另一半屏 */
   const [returning, setReturning] = useState(false)
   const [returnError, setReturnError] = useState<string | null>(null)
+  /**
+   * 转人工前的对话（issue #9429）：接管是**新建**一条人工会话，历史留在 KF 侧
+   * （`session_messages` + `kf_outbox`）。不把它读出来，坐席接手时面前就是一个空会话 ——
+   * 2026-11-30 真机：点完「接管转人工」，顾客说过的话全"消失"了。
+   */
+  const [kfHistory, setKfHistory] = useState<KfAiMessage[]>([])
   const scrollRef = useRef<HTMLDivElement>(null)
 
   /** 加载指标（失败 ⇒ 回落 null ⇒ 顶部四个数字全部 `—`，不留上一次的旧读数冒充当前） */
@@ -137,8 +144,16 @@ export default function HumanAgentSessionsPage() {
     try {
       const res = await agentSessionApi.getSession(id)
       if (res.data?.success && res.data.data) {
-        setDetail(res.data.data)
+        const d = res.data.data
+        setDetail(d)
         setDetailError(false)
+        // issue #9429：KF 会话把「转人工前」的顾客+AI 历史一并读出来（只读；取不到就不渲染）
+        if (d.channel === KF_CHANNEL && d.aiSessionId) {
+          const hist = await kfAiSessionApi.messages(d.aiSessionId).catch(() => null)
+          setKfHistory(hist?.data?.success ? (hist.data.data ?? []) : [])
+        } else {
+          setKfHistory([])
+        }
       } else {
         setDetailError(true)
       }
@@ -652,6 +667,8 @@ export default function HumanAgentSessionsPage() {
 
               {/* 消息区 */}
               <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-4 space-y-3 bg-neutral-50/50">
+                {/* 转人工前的对话（issue #9429）：接管是新建人工会话，历史在 KF 侧 */}
+                <KfHistoryBlock messages={kfHistory} />
                 {/* GB-01（GB/T 47746-2026）：转人工前 AI 对话上下文——人工客服无需顾客重复复述 */}
                 {(detail.aiContextSummary || (detail.aiContext && detail.aiContext.length > 0)) && (
                   <div className="rounded-xl border border-primary-200/70 bg-primary-50/60 p-3 space-y-2">

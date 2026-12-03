@@ -925,6 +925,25 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfSendServiceTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfSessionIngestServiceTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfStateRefresherTest.java"
+  - id: KF-044
+    title: "接管转人工后可见「转人工前」的完整对话（KF 历史只读展示）"
+    domains: [kf]
+    tier: normal
+    tags: [kf, handoff, ui]
+    user_inputs:
+      - "坐席在 AI 接待中的会话上点「接管转人工」，之前顾客说过的话还在吗？"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "KF 会话（channel=wechat_kf + aiSessionId）详情额外拉 GET /api/admin/kf/sessions/{aiSessionId}/messages，渲染在消息区顶部（只读、data-testid=kf-history）"
+      - "非 KF 会话不拉历史、不渲染（普通人工会话没有这一块）"
+      - "取不到历史（接口失败/空）⇒ 不渲染空壳（不编造、不让坐席以为顾客没说话）"
+    skip_reason: "[frontend-contract] 判据是页面/组件渲染与请求形状（vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-02 重开（issue #9429，旧 PR #9430 分支陈旧冲突）：补 3 条页面判据 + 2 条组件判据。红证：删掉 KfHistoryBlock 渲染 ⇒ kf-history 断言当场红；去掉 channel 判定 ⇒ 非 KF 用例红。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/human-sessions.test.tsx"
+        - "frontend/admin-web/tests/unit/components/KfHistoryBlock.test.tsx"
   - id: KF-042
     title: "结束本段：前端调用形状与错误透出（HTTP 200 + ok:false 的 error 必须原样带回）"
     domains: [kf]
