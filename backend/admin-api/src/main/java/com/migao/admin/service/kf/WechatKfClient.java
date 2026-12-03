@@ -265,7 +265,7 @@ public class WechatKfClient {
     }
 
     /** 请求体参数摘要：只保留「有哪些键 + 值是否为空 + 值本身」，绝不带 access_token（不在 body 里）。 */
-    private static String maskArgs(Map<String, Object> body) {
+    static String maskArgs(Map<String, Object> body) {
         StringBuilder sb = new StringBuilder("{");
         for (Map.Entry<String, Object> e : body.entrySet()) {
             if (sb.length() > 1) {
