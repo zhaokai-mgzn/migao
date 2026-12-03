@@ -6067,6 +6067,7 @@ cases:
     traces:
       tests:
         - "frontend/admin-web/tests/unit/components/PlaybookPanel.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/playbook-api.test.ts"
         - "frontend/admin-web/tests/unit/pages/knowledge.test.tsx"
       ci:
         - pr-check.yml
