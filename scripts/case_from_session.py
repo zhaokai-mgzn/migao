@@ -8,7 +8,7 @@
       --session-id sess_xxx --issue 9547 --out docs/quality/case-drafts --write
 
 - 拉 `GET {ai-api}/api/chat/history/{session_id}`（真实历史，含 tool_calls/tool_results）；
-- 取**最后一条用户消息 + 其后的助手回复**，逐字生成 `FAIL-<session>-<turn>.yml`；
+- 取**指定轮次**（`--turn N`，缺省最后一轮）的用户消息 + 其后的助手回复，逐字生成 `FAIL-<session>-<turn>.yml`；
 - `user_inputs` 里的 PII 先掩码（复用 ai-agent 的 `mask_pii`，单一来源）；
 - 只产草稿：`data_checks` 里是**待补断言 + 红证要求**，不生成「不会红」的假断言；
 - 没有可复现的 user→assistant 对 ⇒ 拒绝（exit 3），不产出半截草稿。
@@ -72,27 +72,39 @@ def _tool_call_text(call: Any) -> str:
 
 
 def build_case(
-    history: Any, *, session_id: str, issue: Optional[int] = None
+    history: Any, *, session_id: str, issue: Optional[int] = None,
+    turn: Optional[int] = None,
 ) -> Tuple[Optional[Dict[str, Any]], str]:
-    """→ `(草稿, 处置)`；处置 ∈ `generated` / `no_user_message` / `no_assistant_reply`。"""
+    """→ `(草稿, 处置)`；处置 ∈ `generated` / `no_user_message` / `turn_out_of_range` / `no_assistant_reply`。
+
+    `turn` = 1-based 用户轮次（缺省 = 最后一轮）：多轮失败里首错轮往往更早（issue #9558）。
+    """
     messages = _messages(history)
-    last_user = None
-    last_user_index = -1
-    for index, message in enumerate(messages):
-        if str(message.get("role") or "") == "user" and str(message.get("content") or "").strip():
-            last_user, last_user_index = message, index
-    if last_user is None:
+    user_indexes = [
+        index for index, message in enumerate(messages)
+        if str(message.get("role") or "") == "user" and str(message.get("content") or "").strip()
+    ]
+    if not user_indexes:
         return None, "no_user_message"
 
+    if turn is None:
+        turn_number = len(user_indexes)
+    elif turn < 1 or turn > len(user_indexes):
+        return None, "turn_out_of_range"
+    else:
+        turn_number = turn
+    user_index = user_indexes[turn_number - 1]
+    user_message = messages[user_index]
+
     assistant = None
-    for message in messages[last_user_index + 1:]:
+    for message in messages[user_index + 1:]:
         if str(message.get("role") or "") == "assistant":
             assistant = message
             break
     if assistant is None:
         return None, "no_assistant_reply"
 
-    user_text = mask_pii(str(last_user.get("content") or "").strip())
+    user_text = mask_pii(str(user_message.get("content") or "").strip())
     reply_text = mask_pii(str(assistant.get("content") or "").strip())
     tool_calls = [_tool_call_text(call) for call in (assistant.get("tool_calls") or [])]
     tool_results = assistant.get("tool_results") or []
@@ -102,13 +114,8 @@ def build_case(
         if isinstance(call, dict)
     ]
 
-    turn = sum(
-        1
-        for message in messages[: last_user_index + 1]
-        if str(message.get("role") or "") == "user" and str(message.get("content") or "").strip()
-    )
     digest = hashlib.sha1(session_id.encode("utf-8")).hexdigest()[:8]
-    case_id = f"{DRAFT_PREFIX}{digest}-{turn}"
+    case_id = f"{DRAFT_PREFIX}{digest}-{turn_number}"
 
     checks = [
         f"**现场（逐字）**：用户说「{user_text}」 ⇒ 助手回复「{reply_text[:MAX_REPLY_CHARS]}」",
@@ -135,7 +142,7 @@ def build_case(
         "data_checks": checks,
         "skip_reason": "线上失败样本草稿：断言与红证待补，补全后再移入 .github/cases/",
         "merge_log": [
-            f"由线上会话 {session_id} 第 {turn} 轮导出（issue #9551"
+            f"由线上会话 {session_id} 第 {turn_number} 轮导出（issue #9551"
             + (f"，关联 #{issue}" if issue else "")
             + "）；生成物不入库 —— 断言必须人补红证"
         ],
@@ -173,6 +180,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--base-url", default="https://ai-api.migaozn.com")
     parser.add_argument("--token", default=os.environ.get("MIGAO_ADMIN_TOKEN", ""))
     parser.add_argument("--issue", type=int, help="关联的 issue 号（可选）")
+    parser.add_argument("--turn", type=int, help="1-based 用户轮次（缺省 = 最后一轮；多轮失败取首错轮）")
     parser.add_argument("--out", default="docs/quality/case-drafts")
     parser.add_argument("--write", action="store_true", help="真的写盘（默认 dry-run）")
     args = parser.parse_args(argv)
@@ -189,7 +197,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"❌ 取会话历史失败：{exc}（退出码 2）", file=sys.stderr)
             return 2
 
-    case, disposition = build_case(history, session_id=args.session_id, issue=args.issue)
+    case, disposition = build_case(
+        history, session_id=args.session_id, issue=args.issue, turn=args.turn
+    )
     if case is None:
         print(f"❌ 无法生成草稿：{disposition}（退出码 3）", file=sys.stderr)
         return 3

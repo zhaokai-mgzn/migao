@@ -11609,6 +11609,7 @@ cases:
       - "判据 2（会红）：手机号/邮箱写进仓库前先掩码（复用 pii_mask，单一来源）。执行点 = 同文件#test_masks_pii_before_writing_into_repo"
       - "判据 3（会红）：缺助手回复 / 空会话 ⇒ 拒绝并具名，不产出半截草稿。执行点 = 同文件#test_refuses_without_reproducible_pair"
       - "判据 4：dry-run 不写盘；两次 --write 字节一致。执行点 = 同文件#test_write_is_idempotent_and_dry_run_touches_nothing"
+      - "判据 5（会红）：`--turn N` 按 1-based 用户轮次选首错轮（缺省最后一轮）；越界/0 ⇒ 拒绝。执行点 = 同文件#test_turn_selects_the_first_error_round / #test_turn_out_of_range_is_refused"
     skip_reason: "[backend-contract] 确定性纯函数单测（零网络），不进 agent-eval 冒烟"
     merge_log: "2026-12-03 新增（issue #9551）：飞轮最后一段 —— 线上失败会话可一键导出为带逐字现场与工具读数的用例草稿（断言仍由人补红证）。"
     traces:
