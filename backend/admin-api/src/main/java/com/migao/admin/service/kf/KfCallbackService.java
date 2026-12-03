@@ -66,6 +66,26 @@ public class KfCallbackService {
         this.receiveId = receiveId;
     }
 
+    /** kf_inbox.payload 是 jsonb（issue #9535）：回调原文是 XML，必须包成 JSON 才能落库。 */
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON =
+            new com.fasterxml.jackson.databind.ObjectMapper();
+
+    /**
+     * 回调原文（XML）→ jsonb 可存的 JSON 对象（{@code {"raw": "<xml…>"}}）。
+     *
+     * <p>改前直接把 XML 塞进 {@code CAST(? AS jsonb)} ⇒ 每次回调都
+     * {@code invalid input syntax for type json}（Token "&lt;" is invalid）⇒ 回调恒 500、企微反复重试。
+     * 列类型不动、不新增迁移；{@code kf_inbox} 目前只写不读，改归档格式无兼容面。</p>
+     */
+    static String inboxPayload(String xml) {
+        try {
+            return JSON.writeValueAsString(java.util.Map.of("raw", xml));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            // 序列化一个字符串不该失败；真失败也绝不退回裸 XML（那必然 500 且收不到消息）
+            throw new IllegalStateException("回调原文序列化失败", e);
+        }
+    }
+
     public boolean isConfigured() {
         return token != null && !token.isBlank() && aesKey != null && aesKey.length() == 43;
     }
@@ -111,7 +131,7 @@ public class KfCallbackService {
             return true;
         }
         try {
-            inboxMapper.insertIgnore(signature, corpId, channel.getTenantId(), openKfid, xml);
+            inboxMapper.insertIgnore(signature, corpId, channel.getTenantId(), openKfid, inboxPayload(xml));
         } catch (Exception e) {
             log.error("[kf-callback] 落 inbox 失败 corpId={} openKfid={}", corpId, openKfid, e);
             throw e;

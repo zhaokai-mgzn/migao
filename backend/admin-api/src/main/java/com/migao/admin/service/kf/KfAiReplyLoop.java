@@ -94,6 +94,28 @@ public class KfAiReplyLoop {
      */
     public Outcome onCustomerMessage(Long tenantId, String sessionId, int state, String text,
                                      String externalUserid) {
+        // 🔴 issue #9534：本方法由 {@link KfSyncWorker} 在 **kf-scheduler 线程**调用，而入参来处那一轮
+        // （{@link KfSessionIngestService#ingest}）已在 finally 里清掉租户上下文 ⇒ 这里第一个查库动作
+        // （{@link #humanHandling} 查 agent_sessions）就会被多租户拦截器 fail-closed 抛
+        // 「Tenant context not initialized」，整跳被 {@link KfSyncWorker#replySafely} 吞成一行 ERROR：
+        // 顾客侧纯沉默、kf_outbox 恒 0、也不转人工，而工作台仍显示「AI 接待中」（2026-12-03 生产现场）。
+        // ⇒ 与 {@link KfSendService} / {@link KfTransferService} 同口径：自带上下文，进出**保存-恢复**，
+        // 既不依赖调用方，也不把 ThreadLocal 漏给调度线程的后续任务。
+        Long previousTenant = TenantContext.getTenantId();
+        TenantContext.setTenantId(tenantId);
+        try {
+            return replyOnce(tenantId, sessionId, state, text, externalUserid);
+        } finally {
+            if (previousTenant != null) {
+                TenantContext.setTenantId(previousTenant);
+            } else {
+                TenantContext.clear();
+            }
+        }
+    }
+
+    private Outcome replyOnce(Long tenantId, String sessionId, int state, String text,
+                              String externalUserid) {
         // 🔴 issue #9432：人工接待期间 AI 必须让位 —— 依据是**本地**人工会话，
         // 不再依赖企微 service_state=2（那个状态会让 API 发消息被拒，已不再切换）。
         if (humanHandling(sessionId)) {
@@ -109,27 +131,16 @@ public class KfAiReplyLoop {
 
         // 跨轮历史：KF 的顾客消息在 session_messages、AI 回复只在 kf_outbox，
         // 由 admin-api 合并后传给内核（issue #9510）。历史读取失败不阻断回复（降级为空）。
+        // 租户上下文由 {@link #onCustomerMessage} 的**外层**统一提供（issue #9534 起不再在这里单开一层）。
         List<KfReplyClient.Turn> history = List.of();
         try {
-            // 同步 worker 里没有请求级 TenantContext；历史读侧的 mapper 需要租户上下文。
-            // 保存-恢复而不是直接 clear：调用方可能已有上下文（工作台路径）。
-            Long previousTenant = TenantContext.getTenantId();
-            TenantContext.setTenantId(tenantId);
-            try {
-                history = sessionAdminService.messages(tenantId, sessionId, 12).stream()
-                        .filter(m -> "user".equals(m.role()) || "assistant".equals(m.role()))
-                        .filter(m -> m.content() != null && !m.content().isBlank())
-                        // 与 Python 侧 KfHistoryTurn.max_length 对齐：超长历史截断，不让整轮请求 422。
-                        .map(m -> new KfReplyClient.Turn(m.role(), m.content().length() > 2000
-                                ? m.content().substring(0, 2000) : m.content()))
-                        .toList();
-            } finally {
-                if (previousTenant != null) {
-                    TenantContext.setTenantId(previousTenant);
-                } else {
-                    TenantContext.clear();
-                }
-            }
+            history = sessionAdminService.messages(tenantId, sessionId, 12).stream()
+                    .filter(m -> "user".equals(m.role()) || "assistant".equals(m.role()))
+                    .filter(m -> m.content() != null && !m.content().isBlank())
+                    // 与 Python 侧 KfHistoryTurn.max_length 对齐：超长历史截断，不让整轮请求 422。
+                    .map(m -> new KfReplyClient.Turn(m.role(), m.content().length() > 2000
+                            ? m.content().substring(0, 2000) : m.content()))
+                    .toList();
         } catch (RuntimeException e) {
             log.warn("[kf-reply] 历史读取失败（降级为空）session={} err={}", sessionId, e.getMessage());
         }
