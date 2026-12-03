@@ -48,15 +48,26 @@ jobs:
           echo "===== host: $(hostname) ====="
           if [ "${MODE:-kf-db}" = "kf-logs" ]; then
             echo "===== KF LOGS（只读：docker logs 关键词过滤）====="
-            ADMIN=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -i 'admin' | head -1)
-            AI=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -i 'ai' | head -1)
-            echo "admin container: ${ADMIN:-<none>} | ai container: ${AI:-<none>}"
-            echo "--- admin-api 近 240 分钟的 kf 链路日志（末 250 行）---"
-            docker logs --since 240m "$ADMIN" 2>&1 \
-              | grep -E 'kf-(sync|reply|outbox|transfer|ingest)|KfSyncWorker|KfAiReplyLoop|KfReplyClient|KfOutboxSender|KfSessionIngest' \
-              | tail -250
-            echo "--- ai-agent 近 240 分钟的 kf-reply 日志（末 120 行）---"
-            docker logs --since 240m "$AI" 2>&1 | grep -Ei 'kf-reply|kf/reply' | tail -120
+            echo "--- containers ---"
+            docker ps --format '{{.Names}}	{{.Image}}' 2>/dev/null
+            ADMIN=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -E 'admin-api|admin_api|adminapi' | head -1)
+            [ -n "${ADMIN:-}" ] || ADMIN=$(docker ps --format '{{.Names}} {{.Image}}' 2>/dev/null | grep -E 'admin-api|admin_api' | grep -vi 'admin-web' | awk '{print $1}' | head -1)
+            AI=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -i 'ai-agent' | head -1)
+            echo "admin-api container: ${ADMIN:-<none>} | ai-agent container: ${AI:-<none>}"
+            if [ -n "${ADMIN:-}" ]; then
+              echo "--- admin-api 近 240 分钟的 kf 链路日志（末 250 行）---"
+              docker logs --since 240m "$ADMIN" 2>&1 \
+                | grep -E 'kf-(sync|reply|outbox|transfer|ingest)|KfSyncWorker|KfAiReplyLoop|KfReplyClient|KfOutboxSender|KfSessionIngest|kf_session' \
+                | tail -250
+              echo "--- admin-api 近 30 分钟日志尾部（未过滤，末 60 行；上面为空时看这里）---"
+              docker logs --since 30m "$ADMIN" 2>&1 | tail -60
+            fi
+            if [ -n "${AI:-}" ]; then
+              echo "--- ai-agent 近 240 分钟的 kf-reply 日志（末 120 行）---"
+              docker logs --since 240m "$AI" 2>&1 | grep -Ei 'kf-reply|kf/reply' | tail -120
+              echo "--- ai-agent 近 30 分钟日志尾部（未过滤，末 40 行）---"
+              docker logs --since 30m "$AI" 2>&1 | tail -40
+            fi
             echo "===== END KF LOGS ====="
             exit 0
           fi
