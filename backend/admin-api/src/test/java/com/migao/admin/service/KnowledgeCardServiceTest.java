@@ -1,6 +1,6 @@
 package com.migao.admin.service;
 
-// case_ids: API-015, API-016, KN-007
+// case_ids: API-015, API-016, KN-007, MC-398
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.migao.admin.config.TenantContext;
@@ -230,6 +230,37 @@ class KnowledgeCardServiceTest {
             List<KnowledgeCard> result = knowledgeCardService.search("退换货政策", null, "aftersale");
             assertThat(result).hasSize(1);
             verify(knowledgeCardMapper, times(2)).selectList(any(LambdaQueryWrapper.class));
+        }
+
+
+        @Test
+        @DisplayName("多个关键词拼成一个 query（空格/逗号）⇒ 拆词后任一命中即可（issue #9547）")
+        void search_multiTermQuery_matchesAnyTerm() {
+            knowledgeCardService.search("发货时效 多久发货", null, null);
+
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<LambdaQueryWrapper<KnowledgeCard>> captor =
+                    ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+            verify(knowledgeCardMapper).selectList(captor.capture());
+            LambdaQueryWrapper<KnowledgeCard> wrapper = captor.getValue();
+            String sql = wrapper.getSqlSegment();
+            java.util.Collection<Object> values = wrapper.getParamNameValuePairs().values();
+
+            assertThat(values).contains("%发货时效%", "%多久发货%");
+            // 4 个字段 × 2 个词 = 8 个 like，至少 7 个 OR 连接
+            assertThat(sql.split("OR", -1).length - 1).isGreaterThanOrEqualTo(7);
+        }
+
+        @Test
+        @DisplayName("拆词器：空格/中英文逗号/顿号都拆；单关键词原样；去重且上限 5")
+        void search_terms_splitter() {
+            assertThat(KnowledgeCardService.searchTerms("发货时效 多久发货"))
+                    .containsExactly("发货时效", "多久发货");
+            assertThat(KnowledgeCardService.searchTerms("起球")).containsExactly("起球");
+            assertThat(KnowledgeCardService.searchTerms("雪尼尔，起球、清洗"))
+                    .containsExactly("雪尼尔", "起球", "清洗");
+            assertThat(KnowledgeCardService.searchTerms("a a a a a a b"))
+                    .hasSizeLessThanOrEqualTo(5);
         }
 
         @Test

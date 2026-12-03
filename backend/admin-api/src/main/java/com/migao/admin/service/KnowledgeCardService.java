@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -202,16 +203,47 @@ public class KnowledgeCardService {
         return result;
     }
 
+    /**
+     * 检索词拆分（issue #9547）：空格 / 中英文逗号 / 顿号 / 分号 / 斜杠分隔，去重、上限 5 个；
+     * 拆不出 ≥2 字的词 ⇒ 退回整串（保持既有单关键词行为）。
+     */
+    static List<String> searchTerms(String query) {
+        String[] raw = query.trim().split("[\\s,，、;；/]+");
+        List<String> terms = new ArrayList<>();
+        for (String part : raw) {
+            String term = part.trim();
+            if (term.length() < 2 || terms.contains(term)) {
+                continue;
+            }
+            terms.add(term);
+            if (terms.size() >= 5) {
+                break;
+            }
+        }
+        return terms.isEmpty() ? List.of(query.trim()) : terms;
+    }
+
     private List<KnowledgeCard> doSearch(String query, String productId, String category) {
         LambdaQueryWrapper<KnowledgeCard> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(KnowledgeCard::getTenantId, TenantContext.getTenantId())
                 .eq(KnowledgeCard::getStatus, STATUS_PUBLISHED);
 
         if (StringUtils.hasText(query)) {
-            wrapper.and(w -> w.like(KnowledgeCard::getTitle, query)
-                    .or().like(KnowledgeCard::getKeywords, query)
-                    .or().like(KnowledgeCard::getQuestion, query)
-                    .or().like(KnowledgeCard::getAnswer, query));
+            // 模型常把多个关键词拼成一个 query（实测「发货时效 多久发货」，issue #9547）：
+            // 整串当 LIKE ⇒ 一条都不命中（「多久发货」单查是能中的）。拆词后**任一**命中即可。
+            List<String> terms = searchTerms(query);
+            wrapper.and(w -> {
+                for (int i = 0; i < terms.size(); i++) {
+                    String term = terms.get(i);
+                    if (i > 0) {
+                        w.or();
+                    }
+                    w.like(KnowledgeCard::getTitle, term)
+                            .or().like(KnowledgeCard::getKeywords, term)
+                            .or().like(KnowledgeCard::getQuestion, term)
+                            .or().like(KnowledgeCard::getAnswer, term);
+                }
+            });
         }
         if (StringUtils.hasText(productId)) {
             // apply_products JSONB 数组包含匹配（如 ["prod-1","prod-2"]）

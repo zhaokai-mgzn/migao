@@ -11558,3 +11558,32 @@ cases:
         - pr-check.yml
       verifies: []
     merge_log: "2026-12-03 新增（issue #9523）：C 端学习面缺口清单的读写面。写面在 ai-agent（未命中旁路），本单补商家端读面 + 忽略 + 租户隔离。"
+
+  - id: MC-398
+    legacy_id: ""
+    title: "知识检索支持多关键词 query：拆词后任一命中（issue #9547）"
+    domains:
+      - backend
+      - knowledge
+    tier: normal
+    tags:
+      - knowledge
+      - search
+      - retrieval
+    truths_ref: []
+    user_inputs:
+      - "黄金策/智能客服把多个关键词拼成一个 query：「发货时效 多久发货」"
+    expectations:
+      - tool: knowledge_search
+    data_checks:
+      - "判据 1（会红）：多关键词 query 拆词后 4 字段 × N 词 OR 匹配，参数里同时出现「%发货时效%」「%多久发货%」。执行点 = KnowledgeCardServiceTest#search_multiTermQuery_matchesAnyTerm"
+      - "判据 2：单关键词行为不变（整串 LIKE）；空格/中英文逗号/顿号都拆、去重、上限 5。执行点 = 同文件#search_terms_splitter"
+      - "线上：已发布卡 + `query=发货时效 多久发货` 此前 0 命中，修复后应命中（PR body 附复探读数）"
+    skip_reason: "[backend-contract] 确定性单测 + 线上接口复探，不进 agent-eval 冒烟"
+    merge_log: "2026-12-03 新增（issue #9547）：知识检索整串 LIKE 导致模型多词 query 漏检；拆词任一命中，保持租户/published/分类过滤。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/KnowledgeCardServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
