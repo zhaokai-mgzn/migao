@@ -1,6 +1,7 @@
 package com.migao.admin.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.migao.admin.dto.PlaybookStatsRow;
 import com.migao.admin.entity.Playbook;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -55,4 +56,24 @@ public interface PlaybookMapper extends BaseMapper<Playbook> {
             + "FROM playbooks WHERE tenant_id = #{tenantId} AND state = 'active' "
             + "ORDER BY id ASC")
     List<Playbook> selectActiveByTenant(@Param("tenantId") Long tenantId);
+    /**
+     * 学习面基线读数（issue #9521）：一条聚合 SQL，按租户。
+     *
+     * <p>为什么是「一条」而不是 8 次 count：这些读数会同屏展示，分多次查会读到**不同时刻**的库
+     * （审核恰好发生在两次查询之间 ⇒ 摘要自相矛盾）。单条语句快照语义一致，也少 7 次往返。
+     * 谓词里显式写 {@code tenant_id}（同本接口其它方法：口径越权读 = 把别家规则灌进本家 prompt）。</p>
+     */
+    @Select("SELECT "
+            + "COUNT(*) FILTER (WHERE created_at >= #{since}) AS created, "
+            + "COUNT(*) FILTER (WHERE created_at >= #{since} AND activated_at IS NOT NULL) AS activated, "
+            + "COUNT(*) FILTER (WHERE state = 'active') AS active, "
+            + "COUNT(*) FILTER (WHERE state = 'retired') AS retired, "
+            + "COUNT(*) FILTER (WHERE state = 'draft') AS draft, "
+            + "COALESCE(SUM(hits) FILTER (WHERE state = 'active'), 0) AS hits, "
+            + "COUNT(*) FILTER (WHERE conflict_key IS NOT NULL) AS conflicts, "
+            + "MIN(created_at) FILTER (WHERE state = 'draft') AS oldest_draft_at "
+            + "FROM playbooks WHERE tenant_id = #{tenantId}")
+    PlaybookStatsRow selectStats(@Param("tenantId") Long tenantId,
+                                 @Param("since") OffsetDateTime since);
+
 }

@@ -1,4 +1,4 @@
-// case_ids: UI-157
+// case_ids: UI-157, UI-158
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 import request from '@/lib/request'
@@ -33,6 +33,16 @@ describe('口径卡 API 客户端（issue #9517）', () => {
     expect(postMock).toHaveBeenCalledWith('/api/admin/playbooks/pb1/activate', undefined, {
       params: { supersedes: 'pb2' },
     })
+  })
+
+  it('学习面读数：GET /api/admin/playbooks/stats?days=30（默认）', () => {
+    playbookApi.stats()
+    expect(getMock).toHaveBeenCalledWith('/api/admin/playbooks/stats', { params: { days: 30 } })
+  })
+
+  it('学习面读数：days 透传', () => {
+    playbookApi.stats(7)
+    expect(getMock).toHaveBeenCalledWith('/api/admin/playbooks/stats', { params: { days: 7 } })
   })
 
   it('退役：POST 到 /retire，不带 body', () => {

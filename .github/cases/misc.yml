@@ -11498,3 +11498,33 @@ cases:
         - "backend/ai-agent-service/tests/test_prompt_time_anchor.py"
       ci: [pr-check.yml]
       verifies: []
+
+  - id: MC-396
+    legacy_id: ""
+    title: "B 端口径学习面读数：采纳率 cohort / 空数据不可判定 / 窗口限幅 / 租户隔离（issue #9521）"
+    domains:
+      - misc
+      - data
+    tier: normal
+    tags:
+      - playbook
+      - metrics
+      - cohort
+      - null-semantics
+      - tenant-isolation
+    skip_reason: "[backend-contract] 确定性聚合读数（JUnit 单测 + PG FILTER 聚合 SQL）：不进 agent-eval 冒烟；机器判红通道 = traces.tests 的 JUnit"
+    user_inputs: []
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "采纳率 = **窗口内创建的卡**中 `activated_at` 非空的比例（同一 cohort；窗口后激活也算）；`created=0` ⇒ `adoptionRate=null`（不可判定，不是 0%）。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/PlaybookServiceTest.java 的 `Stats.emptyCohortIsUndetermined` / `adoptionRateUsesWindowCohort`"
+      - "窗口限幅 `[1,365]`：0 / 1000 ⇒ 30，7 原样；`since = now - days` 真的传进 SQL。执行点 = 同文件 `windowIsClamped` / `passesTenantAndSince`"
+      - "租户隔离：聚合 SQL 显式 `tenant_id = #{tenantId}`（跨租户读不到）；读面权限 = `knowledge:view`、路由 = `GET /stats`。执行点 = backend/admin-api/src/test/java/com/migao/admin/controller/PlaybookControllerTest.java 的 `statsUsesReadCode`"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/PlaybookServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/PlaybookControllerTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+    merge_log: "2026-12-03 新增（issue #9521，总账 #9515 P0-3）：飞轮能转但答不出「有没有变聪明」⇒ 一条聚合 SQL + 一行摘要（学到 / 采纳率 / 生效 / 命中 / 待审积压 / 冲突）。空值语义对齐 KfStatsResponse：分母为 0 ⇒ null ⇒ 前端「—」，不得用 0 伪造经营结论。"

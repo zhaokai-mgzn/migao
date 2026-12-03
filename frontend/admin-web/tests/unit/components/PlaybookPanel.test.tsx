@@ -1,4 +1,4 @@
-// case_ids: UI-157
+// case_ids: UI-157, UI-158
 import React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
@@ -12,6 +12,7 @@ vi.mock('@/lib/playbook-api', () => ({
     list: vi.fn(),
     activate: vi.fn(),
     retire: vi.fn(),
+    stats: vi.fn(),
   },
 }))
 
@@ -22,6 +23,7 @@ vi.mock('sonner', () => ({
 const listMock = vi.mocked(playbookApi.list)
 const activateMock = vi.mocked(playbookApi.activate)
 const retireMock = vi.mocked(playbookApi.retire)
+const statsMock = vi.mocked(playbookApi.stats)
 
 function pageOf(items: unknown[], total = items.length) {
   return { data: { success: true, data: { items, total, page: 1, size: 20 } } } as never
@@ -49,6 +51,15 @@ beforeEach(() => {
   listMock.mockResolvedValue(pageOf([draft()]))
   activateMock.mockResolvedValue({ data: { success: true, data: draft({ state: 'active' }) } } as never)
   retireMock.mockResolvedValue({ data: { success: true, data: draft({ state: 'retired' }) } } as never)
+  statsMock.mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        days: 30, created: 4, activated: 1, adoptionRate: 0.25,
+        active: 3, retired: 1, draft: 2, hits: 41, conflicts: 1, oldestDraftDays: 5,
+      },
+    },
+  } as never)
 })
 
 describe('口径审核面（issue #9517）', () => {
@@ -115,6 +126,45 @@ describe('口径审核面（issue #9517）', () => {
 
     await userEvent.click(screen.getByTestId('playbook-confirm-retire'))
     await waitFor(() => expect(retireMock).toHaveBeenCalledWith('pb2'))
+  })
+
+  it('学习面读数：采纳率、命中、积压按口径渲染', async () => {
+    render(<PlaybookPanel canWrite />)
+
+    const stats = await screen.findByTestId('playbook-stats')
+    expect(stats.textContent).toContain('近 30 天：学到 4 条')
+    expect(stats.textContent).toContain('采纳 1 条（25%）')
+    expect(stats.textContent).toContain('生效中 3 条')
+    expect(stats.textContent).toContain('命中 41 次')
+    expect(stats.textContent).toContain('待审 2 条（最久 5 天）')
+    expect(stats.textContent).toContain('冲突 1 组')
+  })
+
+  it('没学到任何东西时采纳率显示「—」，不得画成 0%', async () => {
+    statsMock.mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          days: 30, created: 0, activated: 0, adoptionRate: null,
+          active: 0, retired: 0, draft: 0, hits: 0, conflicts: 0, oldestDraftDays: null,
+        },
+      },
+    } as never)
+    render(<PlaybookPanel canWrite />)
+
+    const stats = await screen.findByTestId('playbook-stats')
+    expect(stats.textContent).toContain('采纳 0 条（—）')
+    expect(stats.textContent).not.toContain('0%')
+    expect(stats.textContent).not.toContain('最久')
+  })
+
+  it('统计读失败：显式「统计没读到」，不得画成 0', async () => {
+    statsMock.mockRejectedValue(new Error('stats down'))
+    render(<PlaybookPanel canWrite />)
+
+    const stats = await screen.findByTestId('playbook-stats')
+    expect(stats.textContent).toContain('统计没读到')
+    expect(stats.textContent).not.toContain('学到 0 条')
   })
 
   it('无写权限只读：不渲染通过 / 退役按钮', async () => {

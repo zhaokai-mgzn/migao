@@ -30,6 +30,20 @@ export interface Playbook {
   retiredAt?: string | null
 }
 
+/** 学习面基线读数（issue #9521）；`adoptionRate` / `oldestDraftDays` 的 null = 不可判定。 */
+export interface PlaybookStats {
+  days: number
+  created: number
+  activated: number
+  adoptionRate: number | null
+  active: number
+  retired: number
+  draft: number
+  hits: number
+  conflicts: number
+  oldestDraftDays: number | null
+}
+
 export const playbookApi = {
   /** 审核队列 / 已生效 / 已退役（`state` 缺省由后端按 draft 处理）。 */
   list: (params: { state?: PlaybookState; page?: number; size?: number } = {}) =>
@@ -48,4 +62,8 @@ export const playbookApi = {
 
   /** 退役（active → retired，立即从所有 prompt 出口消失）。 */
   retire: (id: string) => request.post<ApiResponse<Playbook>>(`/api/admin/playbooks/${id}/retire`),
+
+  /** 学习面读数（只读；`days` 由后端限幅到 [1,365]，非法归一 30）。 */
+  stats: (days = 30) =>
+    request.get<ApiResponse<PlaybookStats>>('/api/admin/playbooks/stats', { params: { days } }),
 }

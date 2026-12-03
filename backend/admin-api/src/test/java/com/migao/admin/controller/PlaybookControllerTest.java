@@ -1,6 +1,6 @@
 package com.migao.admin.controller;
 
-// case_ids: MC-230
+// case_ids: MC-230, MC-396
 
 import com.migao.admin.security.RequirePermission;
 import org.junit.jupiter.api.DisplayName;
@@ -40,6 +40,16 @@ class PlaybookControllerTest {
         assertThat(p.value()).isEqualTo("knowledge:view");
         assertThat(PlaybookController.class.getMethod("page", String.class, long.class, long.class)
                 .getAnnotation(GetMapping.class)).isNotNull();
+    }
+
+    @Test
+    @DisplayName("学习面读数是读面 ⇒ knowledge:view，路由 = GET /stats")
+    void statsUsesReadCode() throws Exception {
+        RequirePermission p = permissionOf("stats", int.class);
+        assertThat(p).isNotNull();
+        assertThat(p.value()).isEqualTo("knowledge:view");
+        assertThat(PlaybookController.class.getMethod("stats", int.class)
+                .getAnnotation(GetMapping.class).value()).containsExactly("/stats");
     }
 
     @Test

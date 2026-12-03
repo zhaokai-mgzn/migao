@@ -1,8 +1,10 @@
 package com.migao.admin.service;
 
-// case_ids: MC-230
+// case_ids: MC-230, MC-396
 
 import com.migao.admin.config.TenantContext;
+import com.migao.admin.dto.PlaybookStatsResponse;
+import com.migao.admin.dto.PlaybookStatsRow;
 import com.migao.admin.entity.Playbook;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.PlaybookMapper;
@@ -73,6 +75,75 @@ class PlaybookServiceTest {
                 .sourceSessionId("sess-1")
                 .sourceTurn(3)
                 .build();
+    }
+
+    @Nested
+    @DisplayName("学习面基线读数（issue #9521）")
+    class Stats {
+
+        private PlaybookStatsRow row(long created, long activated, long active, long retired,
+                                     long draft, long hits, long conflicts, OffsetDateTime oldestDraftAt) {
+            return PlaybookStatsRow.builder()
+                    .created(created).activated(activated).active(active).retired(retired)
+                    .draft(draft).hits(hits).conflicts(conflicts).oldestDraftAt(oldestDraftAt)
+                    .build();
+        }
+
+        @Test
+        @DisplayName("空数据 ⇒ 采纳率 / 最久待审为 null（不可判定，不是 0%）")
+        void emptyCohortIsUndetermined() {
+            when(playbookMapper.selectStats(eq(7L), any(OffsetDateTime.class)))
+                    .thenReturn(row(0, 0, 0, 0, 0, 0, 0, null));
+
+            PlaybookStatsResponse result = playbookService.stats(30);
+
+            assertThat(result.getCreated()).isZero();
+            assertThat(result.getAdoptionRate()).isNull();
+            assertThat(result.getOldestDraftDays()).isNull();
+        }
+
+        @Test
+        @DisplayName("采纳率 = 窗口内创建 cohort 中已激活的比例；命中只算 active")
+        void adoptionRateUsesWindowCohort() {
+            when(playbookMapper.selectStats(eq(7L), any(OffsetDateTime.class)))
+                    .thenReturn(row(4, 1, 3, 1, 2, 41, 1, OffsetDateTime.now().minusDays(5)));
+
+            PlaybookStatsResponse result = playbookService.stats(30);
+
+            assertThat(result.getAdoptionRate()).isEqualTo(0.25);
+            assertThat(result.getActive()).isEqualTo(3);
+            assertThat(result.getRetired()).isEqualTo(1);
+            assertThat(result.getDraft()).isEqualTo(2);
+            assertThat(result.getHits()).isEqualTo(41);
+            assertThat(result.getConflicts()).isEqualTo(1);
+            assertThat(result.getOldestDraftDays()).isGreaterThanOrEqualTo(4);
+        }
+
+        @Test
+        @DisplayName("窗口限幅：0 / 1000 ⇒ 30，7 原样")
+        void windowIsClamped() {
+            when(playbookMapper.selectStats(eq(7L), any(OffsetDateTime.class)))
+                    .thenReturn(row(0, 0, 0, 0, 0, 0, 0, null));
+
+            assertThat(playbookService.stats(0).getDays()).isEqualTo(30);
+            assertThat(playbookService.stats(1000).getDays()).isEqualTo(30);
+            assertThat(playbookService.stats(7).getDays()).isEqualTo(7);
+        }
+
+        @Test
+        @DisplayName("租户与窗口起点真的传进 SQL（跨租户读不到）")
+        void passesTenantAndSince() {
+            when(playbookMapper.selectStats(eq(7L), any(OffsetDateTime.class)))
+                    .thenReturn(row(0, 0, 0, 0, 0, 0, 0, null));
+
+            playbookService.stats(7);
+
+            ArgumentCaptor<OffsetDateTime> since = ArgumentCaptor.forClass(OffsetDateTime.class);
+            verify(playbookMapper).selectStats(eq(7L), since.capture());
+            OffsetDateTime expected = OffsetDateTime.now().minusDays(7);
+            assertThat(since.getValue())
+                    .isBetween(expected.minusMinutes(1), expected.plusMinutes(1));
+        }
     }
 
     @Nested
