@@ -63,7 +63,7 @@ jobs:
                 | grep -A 12 '\[kf-callback\] 落 inbox 失败' | tail -26
               echo "--- 其它 [kf-*] WARN/ERROR 一览（近 24h，去重计数）---"
               docker logs --since 24h "$ADMIN" 2>&1 \
-                | grep -E '\[kf-(sync|reply|outbox|transfer|ingest|callback)\]' \
+                | grep -E '\[kf-(sync|reply|outbox|transfer|ingest|callback|client|state)\]' \
                 | sed -E 's/^[0-9-]+ [0-9:.]+ //; s/\[req_[0-9a-f]+\] //; s/(session|openKfid|corpId|msgid)=[A-Za-z0-9_-]+/\1=*/g' \
                 | sort | uniq -c | sort -rn | head -30
             fi

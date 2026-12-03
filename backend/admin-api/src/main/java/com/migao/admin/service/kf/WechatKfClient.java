@@ -2,6 +2,7 @@ package com.migao.admin.service.kf;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -21,6 +22,7 @@ import java.util.Map;
  * <p>只做「HTTP + JSON + errcode 判定」，不做 token 缓存、不做重试、不碰业务。
  * 超时：connect 2s / read 8s（与设计 §5.2 的 AI 调用预算对齐）。</p>
  */
+@Slf4j
 public class WechatKfClient {
 
     static final String DEFAULT_BASE_URL = "https://qyapi.weixin.qq.com";
@@ -237,18 +239,43 @@ public class WechatKfClient {
     }
 
     private JsonNode post(String accessToken, String path, Map<String, Object> body) {
+        String json;
         try {
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
-            String json = objectMapper.writeValueAsString(body);
+            json = objectMapper.writeValueAsString(body);
             String raw = restTemplate.postForObject(baseUrl + path + "?access_token={token}",
                     new HttpEntity<>(json, headers), String.class, accessToken);
-            return parse(raw);
+            JsonNode node = parse(raw);
+            int errcode = node.path("errcode").asInt(0);
+            if (errcode != 0) {
+                // 🔴 issue #9542：企微的错码往往只说「缺哪个字段」，不说「你发了什么」——
+                // 2026-12-03 现场 `40058 missing field open_kfid`，光看错码无法判断是「没带」
+                // 「带了空串」还是「带了别的账号的 id」。这里把**实际请求体**（不含 access_token，
+                // 只有 open_kfid / external_userid 这类标识）与 errcode 一起落日志，归因一次到位。
+                log.warn("[kf-client] {} 被拒 errcode={} args={}",
+                        path, errcode, maskArgs(body));
+            }
+            return node;
         } catch (KfApiException e) {
             throw e;
         } catch (Exception e) {
             throw new IllegalStateException("调用微信客服接口失败: " + path, e);
         }
+    }
+
+    /** 请求体参数摘要：只保留「有哪些键 + 值是否为空 + 值本身」，绝不带 access_token（不在 body 里）。 */
+    private static String maskArgs(Map<String, Object> body) {
+        StringBuilder sb = new StringBuilder("{");
+        for (Map.Entry<String, Object> e : body.entrySet()) {
+            if (sb.length() > 1) {
+                sb.append(", ");
+            }
+            Object v = e.getValue();
+            // 接待人员 userid / 客服账号 id 都是企微侧标识（不是凭据），按原值打印才可归因
+            sb.append(e.getKey()).append('=').append(v == null ? "<null>" : v);
+        }
+        return sb.append('}').toString();
     }
 
     private JsonNode parse(String raw) {
