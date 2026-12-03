@@ -64797,6 +64797,50 @@
         "tests/test_acceptance_case_checks.py::TestDebugUserPrecondition::test_real_yaml_load_yields_debug_user"
       ],
       "unknown_reason": "两次尝试都红、且落在同一个步骤，但**只有步骤级事实**（GitHub 的 jobs API 只给步骤名，不给断言文本）⇒ 不足以判断是否同一断言（同一 SHA 两跑都红也可能是宽窗口竞态），**不归因**。要归因：取证（#5088 口径）：`gh api repos/<owner>/<repo>/actions/runs/<run_id>/attempts/<n>/jobs` 取失败 job 的 id，再 `gh api repos/<owner>/<repo>/actions/jobs/<job_id>/logs` 拉**两次尝试**的日志，比对是否**同一断言同一错误**；然后回填（**字段级**，不新增/删除/重排条目）：`python3 .github/scripts/flaky_ledger.py attest --ledger .github/flaky-ledger.json --run-id <run_id> --job '<job>' --attempt1-assertion '<断言+错误>' --attempt2-assertion '<断言+错误>' --evidence '<凭据：run/attempt 与日志取法>'`；两次同一 ⇒ `deterministic`；不同 ⇒ 仍 `unknown`（**不许**凭 `kind` 归因）。"
+    },
+    {
+      "workflow": "PR Check",
+      "job": "ci workflow helper unit tests（中后段）",
+      "run_id": 47065981613,
+      "run_attempt": 2,
+      "run_url": "https://github.com/zhaokai-mgzn/migao/actions/runs/47065981613",
+      "pr": null,
+      "head_sha": "5589d4be134b09d19ce6762ef707006a8eb5a909",
+      "head_branch": "feat/kf-servicer-warning",
+      "first_failure_step": "",
+      "rerun_result": "success",
+      "kind": "infra_suspect",
+      "attempts": [
+        {
+          "attempt": 1,
+          "job": "ci workflow helper unit tests（中后段）",
+          "step": "",
+          "assertion": null,
+          "timestamp": "2026-12-03T08:31:37Z"
+        }
+      ],
+      "failed_at": "2026-12-03T08:31:37Z",
+      "rerun_at": "2026-12-03T08:43:11Z",
+      "failed_bucket": {
+        "utc": "2026-12-03T08:31:37Z",
+        "utc_date": "2026-12-03",
+        "biz_date": "2026-12-03",
+        "utc_hour": "08"
+      },
+      "rerun_bucket": {
+        "utc": "2026-12-03T08:43:11Z",
+        "utc_date": "2026-12-03",
+        "biz_date": "2026-12-03",
+        "utc_hour": "08"
+      },
+      "rerun_bucket_verdict": true,
+      "observed_at": "2026-12-03T08:43:20Z",
+      "reason": "重跑通过，但**首次失败**落在「取代码 · 装依赖 · 配环境」步骤（或那次 job 从未跑起来）⇒ 环境/基础设施问题，**不记成 flaky**（把 infra 抖动记成 flaky 会把台账本身变成噪音源）",
+      "remedy": "**先区分「环境抖动」与「确定性不可解析」**（#5088 实证：dependabot 的 `npm ERESOLVE` 两次尝试逐字同一个错误 ⇒ 是依赖冲突，不是环境抖动）：两次报错逐字相同 ⇒ 查依赖锁定 / peer 冲突；偶发一次 ⇒ runner 容量 / 依赖源 / 网络",
+      "status": "open",
+      "follow_up": null,
+      "requires_follow_up": null,
+      "failing_tests": []
     }
   ]
 }
