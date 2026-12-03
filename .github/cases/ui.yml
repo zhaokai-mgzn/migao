@@ -6145,3 +6145,39 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-160
+    legacy_id: ""
+    title: "知识缺口一键补卡：预填问题、保存后移除缺口、失败不移除（issue #9526）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - knowledge
+      - gap
+      - closed-loop
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "商家在知识缺口清单点「补知识卡」，填答案后保存"
+    precondition: "本用例是 [backend-contract] 纯前端交互契约（jsdom + mock knowledgeApi / knowledgeGapApi），不依赖真实服务"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·预填（会红）：点「补知识卡」打开编辑器，标题与常见问法都预填问题原文、分类沿用缺口提示。执行点 = frontend/admin-web/tests/unit/pages/knowledge.test.tsx「一键补卡：预填问题」"
+      - "判据 2·保存后移除缺口（会红）：createCard 成功后调用 ignore(缺口 id)；不成功后**不得**移除。执行点 = 同文件两条（成功 / 失败）"
+      - "判据 3·只读（会红）：无写码不渲染「补知识卡」与「忽略」。执行点 = frontend/admin-web/tests/unit/components/KnowledgeGapPanel.test.tsx「无写码只读」"
+      - "判据 4·回调契约：面板把整条 gap 交给父组件（含 id 与问题原文）。执行点 = 同文件「缺口 → 补知识卡」"
+    skip_reason: "[backend-contract] 纯前端交互（vitest/jsdom），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-03 新增（issue #9526）：缺口清单到知识卡的最后一跳 —— 预填 + 创建成功后移除缺口（失败保持原样）。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/knowledge.test.tsx"
+        - "frontend/admin-web/tests/unit/components/KnowledgeGapPanel.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

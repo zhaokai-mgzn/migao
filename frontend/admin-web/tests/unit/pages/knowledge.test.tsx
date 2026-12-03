@@ -1,4 +1,4 @@
-// case_ids: UI-057, UI-058
+// case_ids: UI-057, UI-058, UI-160
 // 本包（issue #6703）只复用既有用例号，不新开用例（改 .github/cases/** 归别的包）。
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -125,6 +125,18 @@ vi.mock('@/components/common/DateTimeCell', () => ({
   default: ({ value }: any) => <span data-testid="datetime">{value}</span>,
 }))
 
+vi.mock('@/lib/knowledge-gap-api', () => ({
+  knowledgeGapApi: {
+    list: vi.fn().mockResolvedValue({
+      data: {
+        success: true,
+        data: [{ id: 'g1', queryText: '雪尼尔会起球吗', category: 'faq', hitCount: 6, status: 'open' }],
+      },
+    }),
+    ignore: vi.fn().mockResolvedValue({ data: { success: true } }),
+  },
+}))
+
 import KnowledgePage from '@/app/(dashboard)/knowledge/page'
 
 describe('KnowledgePage（LLM WIKI 知识卡片管理）', () => {
@@ -178,6 +190,46 @@ describe('KnowledgePage（LLM WIKI 知识卡片管理）', () => {
     await waitFor(() => {
       expect(api.createCard).toHaveBeenCalledWith(expect.objectContaining({ title: '窗帘多久洗一次' }))
     })
+  })
+
+
+  it('知识缺口 → 一键补卡：预填问题、保存后移除缺口（issue #9526）', async () => {
+    const user = userEvent.setup()
+    render(<KnowledgePage />)
+
+    await user.click(await screen.findByRole('button', { name: '知识缺口' }))
+    await user.click(await screen.findByTestId('gap-create-card-g1'))
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect((screen.getByPlaceholderText('如：雪尼尔面料会起球吗') as HTMLInputElement).value).toBe('雪尼尔会起球吗')
+
+    await user.type(screen.getByPlaceholderText('AI 客服将基于此内容回答'), '建议每 3-6 个月清洗一次')
+    await user.click((await screen.findAllByText('保存'))[0])
+
+    const cardApi = (await import('@/lib/api')).knowledgeApi as any
+    const gapApi = (await import('@/lib/knowledge-gap-api')).knowledgeGapApi as any
+    await waitFor(() => {
+      expect(cardApi.createCard).toHaveBeenCalledWith(
+        expect.objectContaining({ title: '雪尼尔会起球吗', question: '雪尼尔会起球吗' }),
+      )
+    })
+    await waitFor(() => expect(gapApi.ignore).toHaveBeenCalledWith('g1'))
+  })
+
+  it('补卡保存失败：缺口不得被移除（issue #9526）', async () => {
+    const user = userEvent.setup()
+    const cardApi = (await import('@/lib/api')).knowledgeApi as any
+    const gapApi = (await import('@/lib/knowledge-gap-api')).knowledgeGapApi as any
+    cardApi.createCard.mockRejectedValueOnce(new Error('save failed'))
+
+    render(<KnowledgePage />)
+    await user.click(await screen.findByRole('button', { name: '知识缺口' }))
+    await user.click(await screen.findByTestId('gap-create-card-g1'))
+    await user.type(screen.getByPlaceholderText('AI 客服将基于此内容回答'), '建议每 3-6 个月清洗一次')
+    await user.click((await screen.findAllByText('保存'))[0])
+
+    await waitFor(() => expect(cardApi.createCard).toHaveBeenCalled())
+    expect(gapApi.ignore).not.toHaveBeenCalled()
   })
 
   it('should publish draft entry via publish button', async () => {

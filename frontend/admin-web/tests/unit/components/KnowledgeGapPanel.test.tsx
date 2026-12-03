@@ -1,4 +1,4 @@
-// case_ids: UI-159
+// case_ids: UI-159, UI-160
 import React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
@@ -79,11 +79,24 @@ describe('知识缺口清单（issue #9523）', () => {
     await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2))
   })
 
-  it('无写码只读：不渲染忽略按钮', async () => {
+  it('缺口 → 补知识卡：点击回调带整条 gap（issue #9526）', async () => {
+    const onCreateCard = vi.fn()
+    render(<KnowledgeGapPanel canWrite onCreateCard={onCreateCard} />)
+    await screen.findByText('雪尼尔面料会起球吗')
+
+    await userEvent.click(screen.getByTestId('gap-create-card-1'))
+
+    expect(onCreateCard).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 1, queryText: '雪尼尔面料会起球吗' }),
+    )
+  })
+
+  it('无写码只读：不渲染忽略 / 补知识卡按钮', async () => {
     render(<KnowledgeGapPanel canWrite={false} />)
     await screen.findByText('雪尼尔面料会起球吗')
 
     expect(screen.queryByTestId('gap-ignore-1')).toBeNull()
+    expect(screen.queryByTestId('gap-create-card-1')).toBeNull()
     expect(screen.getAllByText('仅查看').length).toBeGreaterThan(0)
   })
 })
