@@ -136,11 +136,11 @@ public class WechatKfClient {
      * <p>会话级真值仍优先：会话上的 `servicer_userid`（企微在人工接待时回填）才是"这段归谁"。</p>
      */
     public List<String> listServicers(String accessToken, String openKfId) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("open_kfid", openKfId);
-        body.put("offset", 0);
-        body.put("limit", 100);
-        JsonNode node = post(accessToken, "/cgi-bin/kf/servicer/list", body);
+        // 🔴 契约（企微文档 path 94645「获取接待人员列表」）：**GET**，`open_kfid` 走 **query**。
+        // 2026-12-03 线上实测：按 POST + JSON body 调 ⇒ 95000「不合法 open_kfid」⇒
+        // `servicerCount` 恒 null、手动接管取接待人员失败（#9539）。客户端测试必须钉住方法 + URL。
+        JsonNode node = get(baseUrl + "/cgi-bin/kf/servicer/list?access_token={token}&open_kfid={kfid}",
+                accessToken, openKfId);
         check(node);
         List<String> out = new ArrayList<>();
         for (JsonNode item : node.path("servicer_list")) {

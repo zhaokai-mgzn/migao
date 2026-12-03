@@ -4,6 +4,7 @@ package com.migao.admin.service.kf;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestTemplate;
@@ -13,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
@@ -27,8 +29,9 @@ class WechatKfClientTest {
         MockRestServiceServer server = MockRestServiceServer.bindTo(rt).build();
         WechatKfClient client = new WechatKfClient(rt, new ObjectMapper(), BASE);
 
-        server.expect(requestTo(BASE + "/cgi-bin/kf/servicer/list?access_token=tok"))
-                .andExpect(content().string(containsString("\"open_kfid\":\"wk-1\"")))
+        // 契约钉死：GET + open_kfid 走 query（POST + body 会被企微判 95000，issue #9539）
+        server.expect(requestTo(BASE + "/cgi-bin/kf/servicer/list?access_token=tok&open_kfid=wk-1"))
+                .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("{\"errcode\":0,\"servicer_list\":["
                         + "{\"userid\":\"zhangsan\",\"status\":0},"
                         + "{\"userid\":\"lisi\",\"status\":1}]}",

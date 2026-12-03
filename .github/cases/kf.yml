@@ -1083,3 +1083,35 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfCallbackServiceTest.java"
       ci: [pr-check.yml]
       verifies: []
+
+  - id: KF-049
+    legacy_id: ""
+    title: "接待人员列表契约：GET + open_kfid 查询参数（95000 回归，issue #9539）"
+    domains:
+      - backend
+      - kf
+    tier: normal
+    tags:
+      - kf
+      - client
+      - servicer
+      - contract
+    truths_ref:
+      - kf.client
+    user_inputs:
+      - "坐席手动接管一条没有 servicer_userid 的微信客服会话（需要读该账号的接待人员列表）"
+    precondition: "MockRestServiceServer（零真实企微调用）"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1（会红）：`kf/servicer/list` 必须 **GET**，且 `open_kfid` 在 **query**（不是 JSON body）。执行点 = WechatKfClientTest#listServicersFiltersStoppedMembers（requestTo 含 open_kfid + method GET）"
+      - "判据 2：errcode!=0 ⇒ KfApiException（不吞）；status!=0 的成员被过滤。执行点 = 同文件"
+      - "判据 3：转人工解析接待人员的既有行为不回归。执行点 = KfTransferServiceTest（8 条）"
+    skip_reason: "[backend-contract] 确定性单测（MockRestServiceServer），不进 agent-eval 冒烟"
+    merge_log: "2026-12-03 新增（issue #9539）：线上实测 POST+body ⇒ 95000 ⇒ servicerCount 恒 null、手动接管取人失败；按企微文档改 GET+query，并把契约钉进客户端测试。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/kf/WechatKfClientTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
