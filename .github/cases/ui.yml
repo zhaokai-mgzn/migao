@@ -6034,3 +6034,41 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-157
+    legacy_id: ""
+    title: "口径审核面：待审→生效→退役 + 冲突替换（issue #9517）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - playbook
+      - review-queue
+      - conflict
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "商家在知识页「口径」Tab 审核 AI 从纠正里学到的口径"
+    precondition: "本用例是 [backend-contract] 纯前端交互契约（jsdom 渲染 + mock `lib/playbook-api`），不依赖真实服务；前置不成立时单测直接红，agent-eval 栈不跑它"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·待审可读可批（会红）：draft 行把 `triggerJson` 的 user_text/contains 译成「顾客提到「X」时」，来源显示「来自会话 · 第 N 轮」，点「通过」调用 activate（不带 supersedes）。执行点 = frontend/admin-web/tests/unit/components/PlaybookPanel.test.tsx「待审草稿：触发条件译成人话、来源可见，通过后调用 activate」"
+      - "判据 2·空态 ≠ 失败态（会红）：空列表渲染「还没有学到口径 + 怎么才会有」；读面 reject 时渲染 `playbook-load-error` 且不出现空态锚点。执行点 = 同文件两条（空态 / 读面失败）"
+      - "判据 3·冲突替换（会红）：激活返回 409 且本卡带 conflictKey ⇒ 先查同组 active 卡，弹「同一口径已有生效卡」；确认后 activate 带 supersedes=旧卡 id（服务端只接受同组 active 卡）。执行点 = 同文件「同组已有生效卡：409 后弹替换确认」"
+      - "判据 4·退役二次确认（会红）：active 行点「退役」先弹确认，未确认不得调用 retire；确认后才调用。执行点 = 同文件「已生效口径可退役」"
+      - "判据 5·无写码只读（会红）：canWrite=false 时不渲染通过/退役，显示「仅查看」。执行点 = 同文件「无写权限只读」"
+    skip_reason: "[backend-contract] 纯前端 React 交互契约，由 admin-web vitest（jsdom + mock API）执行，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-03 新增（issue #9517，总账 #9515 P0-2）：B 端口径卡此前只有 API、前端零入口（现取 grep playbook = 0）⇒ 草稿进了队列也没人批。本包在知识页加第 4 个 Tab「口径」：待审/生效/退役 + 冲突替换 + 空态/失败态互斥 + 无写码只读。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/PlaybookPanel.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/playbook-api.test.ts"
+        - "frontend/admin-web/tests/unit/pages/knowledge.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
