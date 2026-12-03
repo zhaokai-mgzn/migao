@@ -1,4 +1,4 @@
-# case_ids: CH-003, CH-013, CH-014, CH-055
+# case_ids: CH-003, CH-013, CH-014, CH-055, AG-019
 """上一轮交互卡上下文（B/C 共用）：编号解析 + 渲染 + 注入。
 
 缺陷现场（issue #9428）：AI 上一轮列了 1/2 两个选项，用户回「1」，模型却退化成
@@ -16,8 +16,11 @@ from app.context.card_context import (
     CardOption,
     CardView,
     inject_card_context,
+    inject_numbered_context,
     looks_like_card_reply,
     match_card_option,
+    parse_numbered_options,
+    render_numbered_context,
     parse_card,
     render_card_context,
 )
@@ -120,3 +123,56 @@ def test_prepare_turn_wires_the_injection():
 
     source = inspect.getsource(prepare_turn)
     assert "inject_card_context(system_prompt, state, _confirm_msg)" in source
+
+# ── 纯文本编号选项（issue #9428 真机形态）────────────────────────────────────
+
+
+class _Msg:
+    def __init__(self, type_: str, content: str):
+        self.type = type_
+        self.content = content
+
+
+NUMBERED_REPLY = """这款目前暂时缺货，不过要先跟您说清楚。您看是：
+1. 我帮您看看店里其他有货的纱帘
+2. 您留个大致需求（窗户宽高、想要的颜色），我按尺寸帮您算用量
+您想先办哪个？"""
+
+
+class TestPlainNumberedOptions:
+    """AI 用纯文本「1. … 2. …」列选项时，用户回数字也必须确定性所指。"""
+
+    def test_parse_requires_two_sequential_items(self):
+        options = parse_numbered_options(NUMBERED_REPLY)
+        assert [o.index for o in options] == [1, 2]
+        assert options[0].label.startswith("我帮您看看")
+        assert parse_numbered_options("只有一句话 1. 不是列表") == ()
+
+    def test_numeric_reply_maps_to_the_listed_option(self):
+        block = render_numbered_context(NUMBERED_REPLY, "1")
+        assert "第 1 项" in block
+        assert "其他有货的纱帘" in block
+        assert "第 2 项" not in block
+
+    def test_second_option_and_out_of_range(self):
+        assert "第 2 项" in render_numbered_context(NUMBERED_REPLY, "2")
+        out = render_numbered_context(NUMBERED_REPLY, "3")
+        assert "不在编号范围内" in out
+
+    def test_non_numeric_reply_gets_no_injection(self):
+        assert render_numbered_context(NUMBERED_REPLY, "我想问别的") == ""
+
+    def test_inject_scans_last_ai_before_current_human(self):
+        state = {"messages": [_Msg("human", "有货吗"), _Msg("ai", NUMBERED_REPLY), _Msg("human", "1")]}
+        prompt = inject_numbered_context("BASE", state, "1")
+        assert "其他有货的纱帘" in prompt
+        assert prompt.startswith("BASE")
+
+    def test_inject_is_idempotent_and_skips_when_card_present(self):
+        state = {"messages": [_Msg("human", "有货吗"), _Msg("ai", NUMBERED_REPLY), _Msg("human", "1")]}
+        once = inject_numbered_context("BASE", state, "1")
+        assert inject_numbered_context(once, state, "1") == once
+
+        card_state = {"last_card": CHOICE_CARD, "messages": state["messages"]}
+        assert inject_numbered_context("BASE", card_state, "1") == "BASE"
+
