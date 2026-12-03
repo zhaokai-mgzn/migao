@@ -237,6 +237,9 @@ class Settings(BaseSettings):
     PLAYBOOK_PROMOTION_MIN_EMPLOYEES: int = 3
     # 命中计数：只在「触发条件真的命中本轮语境」时 +1（衰减 / 退役的唯一数据面）。
     PLAYBOOK_HIT_TRACKING_ENABLED: bool = True
+    # 在线捕获（issue #9516）：B 端（mibao）每轮用户消息后确定性识别「纠正 / 口径」→ 落 draft 卡。
+    # 只写 draft（审核前不进 prompt）、零 LLM、fire-and-forget；默认开 —— 它是「越用越聪明」的输入端。
+    PLAYBOOK_CAPTURE_ENABLED: bool = True
 
     model_config = {"env_file": ".env", "case_sensitive": True, "extra": "ignore"}
 

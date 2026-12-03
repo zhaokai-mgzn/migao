@@ -479,3 +479,36 @@ cases:
         - ai-agent-tests.yml
         - pr-check.yml
       verifies: []
+
+  - id: AG-015
+    legacy_id: ""
+    title: "B 端口径在线捕获：纠正一次 → 1 条 draft，未审核不进 prompt（issue #9516）"
+    domains:
+      - agents
+      - chat
+    tier: normal
+    persona: mibao
+    tags:
+      - agents
+      - playbook
+      - capture
+      - prompt-gate
+      - fail-closed
+    truths_ref: []
+    user_inputs:
+      - "不对，我们按整卷算"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "**纠正 ⇒ 恰好 1 条 draft**：`playbooks` 行 `state=draft`、`source_session_id` / `source_turn` / `trigger_json` 齐备，且正解已剥掉句首「不对，」；执行点 = backend/ai-agent-service/tests/test_capture.py::test_correction_yields_exactly_one_draft_card"
+      - "**未审核不进 prompt**：draft 渲染为空、同卡 active 才出现（复用 #8175 读面判据，执行点 = backend/ai-agent-service/tests/test_ingest.py 的正控 / 负控）"
+      - "**噪声与越权闸门**：闲聊 / PII / 报价 / C 端（xiaobu）⇒ 0 条；捕获异常不冒泡；在线规则与离线抽取器 (category,label,regex) 逐条相等（改一侧即红，执行点 = tests/test_detect.py::test_rules_are_byte_parity_with_offline_distiller）"
+    skip_reason: "[backend-contract] 确定性单测（零 LLM / 零 DB）：不进 agent-eval 冒烟；机器判红通道 = traces.tests 的 pytest"
+    merge_log: "2026-12-03 新增（issue #9516，总账 #9515）：B 端口径在线捕获 v1 —— 修 #8175 之后「线上纠正从未进入候选队列」的断点；只落 draft、不自动生效。"
+    traces:
+      tests:
+        - "backend/ai-agent-service/tests/test_detect.py"
+        - "backend/ai-agent-service/tests/test_capture.py"
+      ci:
+        - ai-agent-tests.yml
+      verifies: []
