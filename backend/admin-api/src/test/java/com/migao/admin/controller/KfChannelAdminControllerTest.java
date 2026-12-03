@@ -44,7 +44,7 @@ class KfChannelAdminControllerTest {
     @DisplayName("列表只回渠道视图（无 secret）")
     void list() throws Exception {
         when(service.list(1L)).thenReturn(List.of(new KfChannelAdminService.ChannelView(
-                "ch-1", "corp", "wk-1", "self_built", "active", "t", "t")));
+                "ch-1", "corp", "wk-1", "self_built", "active", "t", "t", 0)));
 
         mvc.perform(get("/api/admin/kf/channels"))
                 .andExpect(status().isOk())
@@ -57,7 +57,7 @@ class KfChannelAdminControllerTest {
     void create() throws Exception {
         when(service.create(eq(1L), any())).thenReturn(new KfChannelAdminService.CreateResult(
                 new KfChannelAdminService.ChannelView("ch-1", "corp", "wk-1", "self_built",
-                        "active", "t", "t"), true, "ok"));
+                        "active", "t", "t", 0), true, "ok"));
 
         mvc.perform(post("/api/admin/kf/channels")
                         .contentType(MediaType.APPLICATION_JSON)

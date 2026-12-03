@@ -471,6 +471,16 @@ export function WechatKfOnboarding() {
                       </span>
                     </div>
                     <p className="mt-1 break-all text-xs text-neutral-500">企业 ID：{channel.corpId}</p>
+                    {typeof channel.servicerCount === 'number' && channel.servicerCount > 0 && (
+                      <div
+                        role="alert"
+                        data-testid={`kf-servicer-warning-${channel.id}`}
+                        className="mt-2 max-w-xl rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+                      >
+                        该客服账号绑了 {channel.servicerCount} 名接待人员：顾客可能被企业微信侧接走，本平台将发不出消息。
+                        请到企业微信后台「微信客服 → 客服账号 → 接待人员」移除后重新自检。
+                      </div>
+                    )}
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {channel.status !== 'active' ? (

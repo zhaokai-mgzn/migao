@@ -1,4 +1,4 @@
-// case_ids: KF-030
+// case_ids: KF-030, KF-046
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
@@ -51,6 +51,28 @@ describe('WechatKfOnboarding（微信客服自助接入）', () => {
     render(<WechatKfOnboarding />)
     expect(await screen.findByTestId('kf-empty')).toBeInTheDocument()
     expect(screen.getByTestId('kf-callback-url')).toHaveTextContent('/api/kf/callback')
+  })
+
+
+  it('客服账号绑了接待人员 ⇒ 告警（含人数 + 去企微移除指引，issue #9509）', async () => {
+    listChannels.mockResolvedValue({ data: { data: [{ ...active, servicerCount: 2 }] } })
+    render(<WechatKfOnboarding />)
+
+    const warning = await screen.findByTestId('kf-servicer-warning-ch-1')
+    expect(warning).toHaveTextContent('绑了 2 名接待人员')
+    expect(warning).toHaveTextContent('发不出消息')
+    expect(warning).toHaveTextContent('移除')
+  })
+
+  it('接待人员数未知（null）/为 0 ⇒ 不告警（未知 ≠ 通过，但不谎报）', async () => {
+    listChannels.mockResolvedValue({
+      data: { data: [{ ...active, servicerCount: null }, { ...active, id: 'ch-2', servicerCount: 0 }] },
+    })
+    render(<WechatKfOnboarding />)
+
+    await screen.findAllByTestId('kf-channel-row')
+    expect(screen.queryByTestId('kf-servicer-warning-ch-1')).toBeNull()
+    expect(screen.queryByTestId('kf-servicer-warning-ch-2')).toBeNull()
   })
 
   it('接入流程四步 + 回调配置可复制', async () => {
