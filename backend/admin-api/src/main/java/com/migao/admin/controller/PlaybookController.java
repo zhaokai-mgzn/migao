@@ -2,6 +2,7 @@ package com.migao.admin.controller;
 
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.dto.PageResponse;
+import com.migao.admin.dto.PlaybookStatsResponse;
 import com.migao.admin.entity.Playbook;
 import com.migao.admin.security.RequirePermission;
 import com.migao.admin.service.PlaybookService;
@@ -48,6 +49,18 @@ public class PlaybookController {
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
         return ApiResponse.success(playbookService.page(state, page, size));
+    }
+
+    /**
+     * 学习面基线读数（issue #9521）：学到 / 采纳率 / 生效 / 命中 / 积压 / 冲突。
+     *
+     * <p>**读**面 ⇒ 复用 `knowledge:view`（与列表同码；它不改变任何口径，只回答「学得怎么样」）。</p>
+     */
+    @GetMapping("/stats")
+    @RequirePermission("knowledge:view")
+    public ApiResponse<PlaybookStatsResponse> stats(
+            @RequestParam(defaultValue = "30") int days) {
+        return ApiResponse.success(playbookService.stats(days));
     }
 
     /** 落卡（只落 draft —— 审核是另一个入口，不可通过参数绕过）。 */

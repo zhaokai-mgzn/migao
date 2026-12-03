@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { AlertTriangle } from 'lucide-react'
 import { playbookApi } from '@/lib/playbook-api'
-import type { Playbook, PlaybookState } from '@/lib/playbook-api'
+import type { Playbook, PlaybookState, PlaybookStats } from '@/lib/playbook-api'
 import { extractApiErrorMessage } from '@/lib/api-error'
 import {
   Badge,
@@ -75,6 +75,8 @@ export default function PlaybookPanel({ canWrite }: { canWrite: boolean }) {
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState(false)
   const [actingId, setActingId] = useState('')
+  const [stats, setStats] = useState<PlaybookStats | null>(null)
+  const [statsError, setStatsError] = useState(false)
   const [retireTarget, setRetireTarget] = useState<Playbook | null>(null)
   const [conflictTarget, setConflictTarget] = useState<{ card: Playbook; sibling: Playbook } | null>(null)
 
@@ -96,9 +98,29 @@ export default function PlaybookPanel({ canWrite }: { canWrite: boolean }) {
     }
   }, [stateFilter, page])
 
+  const loadStats = useCallback(async () => {
+    try {
+      const res = await playbookApi.stats(30)
+      setStats(res.data?.data ?? null)
+      setStatsError(false)
+    } catch {
+      // 统计读失败 ≠ 全部为 0（issue #9521）：清空读数并让「没读到」承担解释
+      setStats(null)
+      setStatsError(true)
+    }
+  }, [])
+
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    void loadStats()
+  }, [loadStats])
+
+  const refresh = useCallback(async () => {
+    await Promise.all([load(), loadStats()])
+  }, [load, loadStats])
 
   const findActiveSibling = async (card: Playbook): Promise<Playbook | null> => {
     try {
@@ -122,7 +144,7 @@ export default function PlaybookPanel({ canWrite }: { canWrite: boolean }) {
       await playbookApi.activate(card.id, supersedes)
       toast.success(supersedes ? '已替换旧口径，新口径立即生效' : '已通过，下一次对话即生效')
       setConflictTarget(null)
-      await load()
+      await refresh()
     } catch (err) {
       if (!supersedes && card.conflictKey && isConflictError(err)) {
         const sibling = await findActiveSibling(card)
@@ -145,7 +167,7 @@ export default function PlaybookPanel({ canWrite }: { canWrite: boolean }) {
       await playbookApi.retire(target.id)
       toast.success('已退役，这条口径立即不再进入对话')
       setRetireTarget(null)
-      await load()
+      await refresh()
     } catch (err) {
       toast.error(extractApiErrorMessage(err, '退役失败，请刷新列表后重试'))
     } finally {
@@ -270,6 +292,33 @@ export default function PlaybookPanel({ canWrite }: { canWrite: boolean }) {
           <option value="active">已生效</option>
           <option value="retired">已退役</option>
         </select>
+      </div>
+
+      {/* 学习面基线（issue #9521）：只读摘要；失败不得画成 0 / 0% */}
+      <div
+        data-testid="playbook-stats"
+        className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-700"
+      >
+        {statsError ? (
+          <span className="text-neutral-500">统计没读到 —— 下面的审核列表不受影响，可稍后重试。</span>
+        ) : stats ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>近 {stats.days} 天：学到 {stats.created} 条</span>
+            <span>
+              采纳 {stats.activated} 条（
+              {stats.adoptionRate == null ? '—' : `${Math.round(stats.adoptionRate * 100)}%`}）
+            </span>
+            <span>生效中 {stats.active} 条</span>
+            <span>命中 {stats.hits} 次</span>
+            <span>
+              待审 {stats.draft} 条
+              {stats.oldestDraftDays != null ? `（最久 ${stats.oldestDraftDays} 天）` : ''}
+            </span>
+            {stats.conflicts > 0 && <span className="text-amber-700">冲突 {stats.conflicts} 组</span>}
+          </div>
+        ) : (
+          <span className="text-neutral-400">统计加载中…</span>
+        )}
       </div>
 
       {loadError && (

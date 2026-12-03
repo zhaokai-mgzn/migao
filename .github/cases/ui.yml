@@ -6072,3 +6072,39 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-158
+    legacy_id: ""
+    title: "口径 Tab 学习面摘要：采纳率 / 命中 / 待审积压 / 冲突（issue #9521）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - playbook
+      - metrics
+      - null-semantics
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+    user_inputs:
+      - "商家在知识页「口径」Tab 看「我纠正了这么多，AI 采纳/用上了多少」"
+    precondition: "本用例是 [backend-contract] 纯前端渲染契约（jsdom + mock `playbookApi.stats`），不依赖真实服务；前置不成立时单测直接红"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·读数按口径渲染（会红）：近 N 天学到 X 条 / 采纳 Y 条（Z%）/ 生效中 / 命中 / 待审（最久 N 天）/ 冲突组数。执行点 = frontend/admin-web/tests/unit/components/PlaybookPanel.test.tsx「学习面读数：采纳率、命中、积压按口径渲染」"
+      - "判据 2·空数据不可判定（会红）：`adoptionRate=null` ⇒ 显示「—」，不得出现「0%」，无积压时不得出现「最久」。执行点 = 同文件「没学到任何东西时采纳率显示「—」」"
+      - "判据 3·统计读失败 ≠ 全 0（会红）：stats reject ⇒ 显式「统计没读到」，不出现「学到 0 条」。执行点 = 同文件「统计读失败」"
+      - "判据 4·端点契约：GET /api/admin/playbooks/stats，days 默认 30 / 透传。执行点 = frontend/admin-web/tests/unit/lib/playbook-api.test.ts 两条 stats 用例"
+    skip_reason: "[backend-contract] 纯前端渲染 + API 客户端契约（vitest/jsdom），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-03 新增（issue #9521）：口径 Tab 顶部一行学习面摘要；空数据/读失败与 0 值三态互斥（同 #6703 口径）。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/PlaybookPanel.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/playbook-api.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []

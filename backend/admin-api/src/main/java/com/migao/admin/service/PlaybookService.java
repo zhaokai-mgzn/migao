@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.PageResponse;
+import com.migao.admin.dto.PlaybookStatsResponse;
+import com.migao.admin.dto.PlaybookStatsRow;
 import com.migao.admin.entity.Playbook;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.PlaybookMapper;
@@ -18,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -65,6 +68,52 @@ public class PlaybookService {
                 .eq(Playbook::getState, effective)
                 .orderByDesc(Playbook::getCreatedAt);
         return PageResponse.of(playbookMapper.selectPage(new Page<>(page, size), wrapper));
+    }
+
+    /** 默认 / 合法窗口（天）：非法入参归一为默认，不让「0 天」造出「本周学到 0 条」的假读数。 */
+    public static final int DEFAULT_STATS_DAYS = 30;
+    public static final int MAX_STATS_DAYS = 365;
+
+    /**
+     * B 端学习面基线读数（issue #9521）。
+     *
+     * <p>口径写死在这里，不在 SQL 里做业务判断：</p>
+     * <ul>
+     *   <li>采纳率 = **窗口内创建的卡**中已激活的比例（同一 cohort；窗口后激活也算，
+     *       因为商家可能隔天才审）—— 分母为 0 ⇒ {@code null}，不显示 0%；</li>
+     *   <li>命中 = 仅 {@code active} 的 {@code SUM(hits)}（退役卡的历史命中不计入「当前效果」）；</li>
+     *   <li>最久待审天数 = 现在 - 最老 draft 的创建时间（向下取整）；没有待审 ⇒ {@code null}。</li>
+     * </ul>
+     */
+    public PlaybookStatsResponse stats(int days) {
+        Long tenantId = requireTenant();
+        int window = (days < 1 || days > MAX_STATS_DAYS) ? DEFAULT_STATS_DAYS : days;
+        OffsetDateTime now = OffsetDateTime.now();
+        PlaybookStatsRow row = playbookMapper.selectStats(tenantId, now.minusDays(window));
+
+        long created = valueOf(row == null ? null : row.getCreated());
+        long activated = valueOf(row == null ? null : row.getActivated());
+        Integer oldestDraftDays = null;
+        if (row != null && row.getOldestDraftAt() != null) {
+            oldestDraftDays = (int) Math.max(0, ChronoUnit.DAYS.between(row.getOldestDraftAt(), now));
+        }
+        return PlaybookStatsResponse.builder()
+                .days(window)
+                .created(created)
+                .activated(activated)
+                // 空数据 = 不可判定（不是 0%）：前端显示 `—`
+                .adoptionRate(created == 0 ? null : (double) activated / (double) created)
+                .active(valueOf(row == null ? null : row.getActive()))
+                .retired(valueOf(row == null ? null : row.getRetired()))
+                .draft(valueOf(row == null ? null : row.getDraft()))
+                .hits(valueOf(row == null ? null : row.getHits()))
+                .conflicts(valueOf(row == null ? null : row.getConflicts()))
+                .oldestDraftDays(oldestDraftDays)
+                .build();
+    }
+
+    private static long valueOf(Long value) {
+        return value == null ? 0L : value;
     }
 
     /**
