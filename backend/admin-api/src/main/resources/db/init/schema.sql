@@ -4897,7 +4897,8 @@ CREATE TABLE IF NOT EXISTS kf_session_remote (
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     CONSTRAINT ck_kf_session_remote_state CHECK (state BETWEEN 0 AND 4),
     CONSTRAINT ck_kf_session_remote_close_reason CHECK (
-        close_reason IS NULL OR close_reason IN ('human_end', 'api_end', 'expired_48h')
+        close_reason IS NULL OR close_reason IN ('human_end', 'api_end', 'expired_48h',
+                                                 'return_to_ai', 'return_to_ai_direct')
     )
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_kf_session_remote_epoch
