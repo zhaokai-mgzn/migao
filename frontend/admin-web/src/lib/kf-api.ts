@@ -14,6 +14,11 @@ export interface KfChannelView {
   servicerCount?: number | null
 }
 
+export interface KfServicerCandidate {
+  userid: string
+  name: string
+}
+
 export interface KfAccountOption {
   openKfid: string
   name: string
@@ -48,6 +53,19 @@ export const kfApi = {
       secret: data.secret,
     }),
   /** 勾选多个账号 ⇒ 批量接入。 */
+  /** 可绑定的成员（应用可见范围）；读不到抛错，不返回空列表冒充「没有人」。 */
+  servicerCandidates: (channelId: string) =>
+    request.get<ApiResponse<KfServicerCandidate[]>>(
+      `/api/admin/kf/channels/${channelId}/servicer-candidates`,
+    ),
+
+  /** 绑定兜底接待人（应用托管账号的唯一加人入口，issue #9555）。 */
+  bindServicer: (channelId: string, userid: string) =>
+    request.post<ApiResponse<{ bound: boolean; userid: string }>>(
+      `/api/admin/kf/channels/${channelId}/servicers`,
+      { userid },
+    ),
+
   createChannelsBatch: (data: { corpId: string; secret: string; openKfids: string[] }) =>
     request.post<ApiResponse<{ created: unknown[]; failed: string[] }>>('/api/admin/kf/channels/batch', {
       corp_id: data.corpId,
