@@ -52,6 +52,31 @@ def test_masks_pii_before_writing_into_repo():
     assert "138****8000" in yaml_text
 
 
+def multi_turn_history():
+    return {"data": {"messages": [
+        {"role": "user", "content": "第一问"},
+        {"role": "assistant", "content": "第一答", "tool_calls": [], "tool_results": []},
+        {"role": "user", "content": "第二问"},
+        {"role": "assistant", "content": "第二答", "tool_calls": [], "tool_results": []},
+    ]}}
+
+
+def test_turn_selects_the_first_error_round():
+    first, _ = MODULE.build_case(multi_turn_history(), session_id="sess_1", turn=1)
+    last, _ = MODULE.build_case(multi_turn_history(), session_id="sess_1")
+
+    assert first["user_inputs"] == ["第一问"] and first["id"].endswith("-1")
+    assert last["user_inputs"] == ["第二问"] and last["id"].endswith("-2")
+    assert "第一答" in "".join(first["data_checks"])
+
+
+def test_turn_out_of_range_is_refused():
+    for turn in (0, 9):
+        assert MODULE.build_case(multi_turn_history(), session_id="s", turn=turn) == (
+            None, "turn_out_of_range"
+        )
+
+
 def test_refuses_without_reproducible_pair():
     no_user = {"data": {"messages": [{"role": "assistant", "content": "hi"}]}}
     assert MODULE.build_case(no_user, session_id="s") == (None, "no_user_message")
