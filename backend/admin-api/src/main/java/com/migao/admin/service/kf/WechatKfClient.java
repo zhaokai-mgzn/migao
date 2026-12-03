@@ -158,6 +158,48 @@ public class WechatKfClient {
         return out;
     }
 
+    /**
+     * 添加接待人员（企微文档 94646；issue #9555）。
+     *
+     * <p>🔴 为什么必须由**应用**来加：客服账号一旦「正通过自建应用管理」，企微后台的客服账号详情页
+     * 就**禁用**接待人员编辑（弹窗：「无法在此编辑接待人员」）。而池中会话（state=2）只有
+     * `2→3→4` 一条出口，`2→3` 又必须有接待人员 ⇒ 应用不主动加人，这段会话**谁也结束不了**
+     * （2026-12-03 现场：顾客连发 4 条、商家在企微点结束都无效）。</p>
+     *
+     * @param userIds 企微通讯录 userid（必须在应用可见范围内）
+     */
+    /** 添加接待人员（企微文档 94646）。 */
+    public void addServicers(String accessToken, String openKfId, List<String> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            throw new IllegalArgumentException("userid_list 为空，无法添加接待人员");
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("open_kfid", openKfId);
+        body.put("userid_list", userIds);
+        check(post(accessToken, "/cgi-bin/kf/servicer/add", body));
+    }
+
+    /**
+     * 应用可见范围内的成员（userid + name），用于「绑定接待人员」时选人。
+     *
+     * <p>自建应用默认可读**可见范围内**的通讯录；越权/未开权限时企微返回 errcode，由 {@link #check} 抛出。</p>
+     */
+    public List<Map<String, String>> listCorpUsers(String accessToken) {
+        String url = baseUrl + "/cgi-bin/user/simplelist?access_token={token}"
+                + "&department_id=1&fetch_child=1";
+        JsonNode node = get(url, accessToken);
+        check(node);
+        List<Map<String, String>> out = new ArrayList<>();
+        for (JsonNode item : node.path("userlist")) {
+            String userid = item.path("userid").asText("");
+            if (userid.isBlank()) {
+                continue;
+            }
+            out.add(Map.of("userid", userid, "name", item.path("name").asText("")));
+        }
+        return out;
+    }
+
     /** 客服账号列表（接入自检：确认 open_kfid 确实属于这个 corp）。 */
     public JsonNode listAccounts(String accessToken) {
         Map<String, Object> body = new LinkedHashMap<>();

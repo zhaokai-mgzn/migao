@@ -10,6 +10,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -159,5 +160,37 @@ class WechatKfClientTest {
         withNull.put("open_kfid", null);
         // null 必须**显式**打出来：空的与没带是两种原因，日志里必须能分辨
         assertThat(WechatKfClient.maskArgs(withNull)).contains("open_kfid=<null>");
+    }
+
+    @Test
+    @DisplayName("添加接待人员：POST /cgi-bin/kf/servicer/add，body 带 open_kfid + userid_list（issue #9555）")
+    void addServicersPostsUseridList() {
+        RestTemplate rt = new RestTemplate();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(rt).build();
+        WechatKfClient client = new WechatKfClient(rt, new ObjectMapper(), BASE);
+
+        server.expect(requestTo(BASE + "/cgi-bin/kf/servicer/add?access_token=tok"))
+                .andExpect(content().string(containsString("\"open_kfid\":\"wk-1\"")))
+                .andExpect(content().string(containsString("\"userid_list\":[\"zhaoxp\"]")))
+                .andRespond(withSuccess("{\"errcode\":0}", MediaType.APPLICATION_JSON));
+
+        client.addServicers("tok", "wk-1", List.of("zhaoxp"));
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("通讯录成员：解析 simplelist 的 userid/name（选人用）")
+    void listCorpUsersParsesSimpleList() {
+        RestTemplate rt = new RestTemplate();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(rt).build();
+        WechatKfClient client = new WechatKfClient(rt, new ObjectMapper(), BASE);
+
+        server.expect(requestTo(startsWith(BASE + "/cgi-bin/user/simplelist")))
+                .andRespond(withSuccess("{\"errcode\":0,\"userlist\":["
+                        + "{\"userid\":\"zhaoxp\",\"name\":\"赵小佩\"}]}",
+                        MediaType.APPLICATION_JSON));
+
+        assertThat(client.listCorpUsers("tok"))
+                .containsExactly(Map.of("userid", "zhaoxp", "name", "赵小佩"));
     }
 }

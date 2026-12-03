@@ -27,6 +27,23 @@ public class KfChannelAdminController {
         return ApiResponse.success(service.list(TenantContext.getTenantId()));
     }
 
+    /** 绑定接待人员（应用托管账号的唯一入口；issue #9555）。 */
+    @PostMapping("/{id}/servicers")
+    public ApiResponse<Map<String, Object>> bindServicer(@PathVariable String id,
+                                                         @RequestBody BindServicerRequest request) {
+        service.bindServicer(TenantContext.getTenantId(), id, request.userid());
+        return ApiResponse.success(Map.of("bound", true, "userid", request.userid()));
+    }
+
+    /** 可绑定的成员（应用可见范围）；读不到抛错，不返回空列表。 */
+    @GetMapping("/{id}/servicer-candidates")
+    public ApiResponse<List<Map<String, String>>> servicerCandidates(@PathVariable String id) {
+        return ApiResponse.success(service.servicerCandidates(TenantContext.getTenantId(), id));
+    }
+
+    public record BindServicerRequest(String userid) {
+    }
+
     /** 接入页要客户复制到企微后台的部署级值（回调 URL/Token/AESKey + 可信 IP）。 */
     @GetMapping("/setup-info")
     public ApiResponse<KfChannelAdminService.SetupInfo> setupInfo() {

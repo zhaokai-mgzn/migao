@@ -1,4 +1,4 @@
-// case_ids: KF-030, KF-046
+// case_ids: KF-030, KF-046, KF-051
 package com.migao.admin.service.kf;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -231,5 +231,29 @@ class KfChannelAdminServiceTest {
         org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains("3 个会话"),
                 "报错必须带会话数，商户才知道为什么不能删：" + ex.getMessage());
         verify(mapper, org.mockito.Mockito.never()).deleteById(org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    @DisplayName("绑定接待人员：解密 secret → gettoken → kf/servicer/add（应用托管账号的唯一入口，#9555）")
+    void bindServicerAddsToCurrentChannel() {
+        when(mapper.selectOne(any())).thenReturn(KfChannel.builder()
+                .id("ch-1").tenantId(1L).corpId("corp").openKfid("wk-1")
+                .secretEnc("v1:default:enc").status(KfChannel.STATUS_ACTIVE).build());
+        when(cipher.decrypt("v1:default:enc")).thenReturn("sec");
+        when(client.getAccessToken("corp", "sec")).thenReturn("tok");
+
+        service.bindServicer(1L, "ch-1", "zhaoxp");
+
+        verify(client).addServicers("tok", "wk-1", java.util.List.of("zhaoxp"));
+    }
+
+    @Test
+    @DisplayName("绑定接待人员：渠道不存在 ⇒ NOT_FOUND（不静默成功）")
+    void bindServicerRejectsUnknownChannel() {
+        when(mapper.selectOne(any())).thenReturn(null);
+
+        assertThatThrownBy(() -> service.bindServicer(1L, "ch-x", "zhaoxp"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("渠道不存在");
     }
 }

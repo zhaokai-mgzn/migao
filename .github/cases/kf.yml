@@ -1139,3 +1139,28 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfTransferServiceTest.java"
       ci: [pr-check.yml]
       verifies: []
+
+  - id: KF-051
+    legacy_id: ""
+    title: "接入页可绑定接待人员：应用托管账号的唯一入口（kf/servicer/add）"
+    domains: [kf]
+    tier: edge
+    tags: [kf, onboarding, servicer, rescue]
+    truths_ref: [kf.client, kf.onboarding]
+    user_inputs:
+      - "客服账号「正通过自建应用管理」⇒ 企微后台禁用接待人员编辑；商户在接入页选一名成员并绑定"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "`POST /api/admin/kf/channels/{id}/servicers {userid}`：解密 secret → gettoken → `kf/servicer/add`（body `open_kfid` + `userid_list`）；成功后该账号至少有一名接待人员，池中会话 `2→3→4` 才有出口"
+      - "渠道不存在 / 未接通 ⇒ `NOT_FOUND` / `VALIDATION_ERROR`，不得静默成功"
+      - "`GET /api/admin/kf/channels/{id}/servicer-candidates` 返回应用可见范围内的成员（userid+name）；读不到抛错，**不返回空列表冒充「没有人」**"
+      - "为什么必须由应用加人（实测 2026-12-03）：账号被自建应用托管后，客服账号详情页弹「无法在此编辑接待人员」；而零接待人员时池中会话谁也结束不了（2→3 缺 servicer 95014、2→4 非法 95016）"
+    skip_reason: "[backend-contract] Mockito + MockMvc 判据（企微客户端为替身），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-03 新增（issue #9555）：把「接待人员」从只能靠企微后台（应用托管时会被禁用）变成接入页可绑定，救回池中会话。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfChannelAdminServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/kf/WechatKfClientTest.java"
+      ci: [pr-check.yml]
+      verifies: []

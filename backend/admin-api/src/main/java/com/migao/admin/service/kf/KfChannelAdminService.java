@@ -13,6 +13,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import java.util.Arrays;
+import java.util.Map;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -95,6 +96,46 @@ public class KfChannelAdminService {
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    /**
+     * 绑定接待人员（issue #9555）。**应用托管**的客服账号，企微后台禁用接待人员编辑
+     * （弹窗「正通过自建应用管理此账号，无法在此编辑接待人员」）⇒ 只有本接口能加人。
+     *
+     * <p>为什么必须有人：池中会话（state=2）只有 `2→3→4` 一条出口，`2→3` 需要
+     * `servicer_userid`；一个接待人员都没有时，这段会话谁也结束不了（实测 `2→4` 被拒 95016）。</p>
+     */
+    public void bindServicer(Long tenantId, String channelId, String userid) {
+        if (userid == null || userid.isBlank()) {
+            throw new BusinessException("VALIDATION_ERROR", "userid 不能为空");
+        }
+        KfChannel channel = channelMapper.selectOne(new LambdaQueryWrapper<KfChannel>()
+                .eq(KfChannel::getTenantId, tenantId)
+                .eq(KfChannel::getId, channelId)
+                .last("LIMIT 1"));
+        if (channel == null) {
+            throw new BusinessException("NOT_FOUND", "渠道不存在");
+        }
+        if (!KfChannel.STATUS_ACTIVE.equals(channel.getStatus())) {
+            throw new BusinessException("VALIDATION_ERROR", "渠道未接通，先完成接入自检");
+        }
+        String secret = secretCipher.decrypt(channel.getSecretEnc());
+        String token = client.getAccessToken(channel.getCorpId(), secret);
+        client.addServicers(token, channel.getOpenKfid(), List.of(userid));
+    }
+
+    /** 应用可见范围内的成员（选人用）；读不到就抛出可执行原因，不返回空列表冒充「没有人」。 */
+    public List<Map<String, String>> servicerCandidates(Long tenantId, String channelId) {
+        KfChannel channel = channelMapper.selectOne(new LambdaQueryWrapper<KfChannel>()
+                .eq(KfChannel::getTenantId, tenantId)
+                .eq(KfChannel::getId, channelId)
+                .last("LIMIT 1"));
+        if (channel == null) {
+            throw new BusinessException("NOT_FOUND", "渠道不存在");
+        }
+        String secret = secretCipher.decrypt(channel.getSecretEnc());
+        String token = client.getAccessToken(channel.getCorpId(), secret);
+        return client.listCorpUsers(token);
     }
 
     /** 先落 unauthorized 再自检；自检失败仍保留渠道，返回 verified=false + 可执行原因。 */
