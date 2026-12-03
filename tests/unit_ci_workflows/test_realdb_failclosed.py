@@ -106,6 +106,11 @@ REALDB_FILES: dict[str, str] = {
     # `GROUP BY` + 外层 `first_response_seconds >= 0` 过滤这三件事只有真 PG 能验：mapper 全 mock 时
     # 「漏写 tenant_id」恒绿（读数只是比值，不会 404、不会报错），负样本剔除更是纯 SQL 语义。
     _SVC + "KfStatsAggregationRealDbTest.java": "direct",
+    # issue #9534：**AI_REPLY 一跳在无租户上下文的后台线程里**的真库判据 —— 故障点是
+    # MyBatis-Plus 租户拦截器（缺上下文即 fail-closed 抛错），而既有 `KfAiReplyLoopTest` 全是
+    # Mockito 假 mapper ⇒ **拦截器根本不执行** ⇒ 「整跳被吞、顾客纯沉默」在 mock 面上永远是绿的。
+    # 只有真拦截器 + 真 PG 才能证明「上下文就位且不泄漏」（判据自带 `interceptorIsReallyWired` 自证装配）。
+    _SVC + "KfAiReplyLoopRealDbTest.java": "direct",
     _SVC + "ProcessingOrderNoConflictRealDbTest.java": "direct",
     # issue #5939：发货单**列表**读面（GET /api/admin/shipments）的真库判据 —— 只真 PG 能证的四条：
     # 跨租户不可见（+ 反向自证对方租户自己读得到）/ 软删明细不计进 itemCount / 客户名取自 orders 连接 /

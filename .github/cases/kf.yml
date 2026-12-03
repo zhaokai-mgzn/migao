@@ -1058,6 +1058,7 @@ cases:
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfAiReplyLoopTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/KfAiReplyLoopRealDbTest.java"
       ci: [pr-check.yml]
       verifies: []
 
