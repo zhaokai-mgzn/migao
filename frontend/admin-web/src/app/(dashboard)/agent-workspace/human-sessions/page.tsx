@@ -368,6 +368,34 @@ export default function HumanAgentSessionsPage() {
     }
   }, [aiSelectedId, takingOver, loadSessions, loadAiSessions, loadMe])
 
+  /**
+   * 切段（issue #9567 截图验收发现）：跨「人工 ↔ AI」必须清掉另一侧的选中态 ——
+   * 否则会出现「列表在 AI 段、中间还挂着上一条人工会话」的自相矛盾（选中态没有归属段）。
+   */
+  const handleLaneChange = useCallback(
+    (next: WorkbenchLane) => {
+      setLane(next)
+      if (next === 'ai') {
+        setSelectedId(null)
+        setDetail(null)
+        setDetailError(false)
+        setFailedContent(null)
+        setClaimError(null)
+        setReturnError(null)
+        setInternalMode(false)
+        setKfHistory([])
+        setKfHistoryError(false)
+        kfHistoryFor.current = null
+      } else if (aiSelectedId) {
+        setAiSelectedId(null)
+        setAiMessages([])
+        setTakeoverError(null)
+        setReturnError(null)
+      }
+    },
+    [aiSelectedId],
+  )
+
   /** 选中人工会话 */
   const handleSelect = useCallback(
     (id: string) => {
@@ -747,7 +775,7 @@ export default function HumanAgentSessionsPage() {
                 role="tab"
                 aria-selected={active}
                 data-testid={`kf-lane-${key}`}
-                onClick={() => setLane(key)}
+                onClick={() => handleLaneChange(key)}
                 className={cn(
                   'flex items-center gap-1.5 h-7 px-2.5 rounded-md text-xs transition-colors',
                   active ? 'bg-neutral-900 text-white' : 'text-neutral-600 hover:bg-neutral-100',
