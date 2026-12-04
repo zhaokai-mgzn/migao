@@ -16,6 +16,7 @@ on:
           - kf-db
           - kf-db-fix
           - kf-logs
+          - ai-env
 
 jobs:
   probe:
@@ -46,6 +47,24 @@ jobs:
           cat > /tmp/probe.sh <<'PROBE'
           set -u
           echo "===== host: $(hostname) ====="
+          if [ "${MODE:-kf-db}" = "ai-env" ]; then
+            echo "===== AI ENV APPLY（只改 .env.ai-agent 的 5 个键，先备份）====="
+            D=/opt/migao-deploy
+            F="$D/.env.ai-agent"
+            [ -f "$F" ] || { echo "ABORT: $F 不存在"; exit 3; }
+            cp -a "$F" "$F.bak.$(date +%s)"
+            upsert() { k="$1"; v="$2"; if grep -q "^$k=" "$F"; then sed -i "s|^$k=.*|$k=$v|" "$F"; else printf '%s=%s\n' "$k" "$v" >> "$F"; fi; }
+            upsert ASR_API_KEY "$MAAS_KEY"
+            upsert ASR_MODE http
+            upsert ASR_HTTP_MODEL qwen-audio-3.0-asr-flash
+            upsert IMAGE_GEN_ENABLED true
+            upsert IMAGE_GEN_MODELS qwen-image-3.0-pro
+            echo "--- 生效值（不含 key）---"
+            grep -E '^(ASR_MODE|ASR_HTTP_MODEL|IMAGE_GEN_ENABLED|IMAGE_GEN_MODELS)=' "$F"
+            if grep -q '^ASR_API_KEY=sk-sp-' "$F"; then echo "ASR_API_KEY: 已设置（sk-sp-… 格式，值不打印）"; else echo "ASR_API_KEY: 格式异常"; exit 4; fi
+            echo "===== END AI ENV APPLY ====="
+            exit 0
+          fi
           if [ "${MODE:-kf-db}" = "kf-logs" ]; then
             echo "===== KF LOGS（只读：docker logs 关键词过滤）====="
             echo "--- containers ---"
@@ -143,7 +162,7 @@ jobs:
           INVOKE=$(run_cmd run-command RunCommand \
             --instance-id "$INSTANCE" --biz-region-id "$REGION" \
             --name "kf-db-probe" --type RunShellScript --timeout 300 \
-            --command-content "echo $B64 | base64 -d > /tmp/probe.sh; MODE='${{ inputs.probe }}' bash /tmp/probe.sh") || { echo "$INVOKE" | head -c 1200; exit 1; }
+            --command-content "echo $B64 | base64 -d > /tmp/probe.sh; MODE='${{ inputs.probe }}' MAAS_KEY='${{ secrets.ASR_API_KEY }}' bash /tmp/probe.sh") || { echo "$INVOKE" | head -c 1200; exit 1; }
           echo "$INVOKE" | head -c 400
           ID=$(echo "$INVOKE" | grep -oE '"InvokeId"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
           echo "invoke id: $ID"
