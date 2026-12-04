@@ -94,6 +94,10 @@ export const CONFIG_ZONES: readonly ConfigZone[] = [
 ]
 
 /** 域的稳定键（**逐字**；页面 URL 与测试都取它，不写字面量）。 */
+/** 物流取号设置域的**临时隐藏开关**（issue #9573；后端 `WAYBILL_FEATURE_ENABLED` 默认 false）。
+ *  开放时：后端开关置 true + 本常量置 true（或删掉过滤），不需要重写页面。 */
+export const WAYBILL_DOMAIN_ENABLED = false
+
 export type ConfigDomainKey =
   | 'calc'
   | 'processing-items'

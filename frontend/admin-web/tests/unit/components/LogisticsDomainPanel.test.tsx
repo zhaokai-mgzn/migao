@@ -64,8 +64,10 @@ const sja: WaybillCarrier = {
   mode: 'manual',
 }
 
-function caps(carriers: WaybillCarrier[], configured: string | null = 'sf'): WaybillCapabilities {
+function caps(carriers: WaybillCarrier[], configured: string | null = 'sf',
+  featureEnabled = true): WaybillCapabilities {
   return {
+    featureEnabled,
     carriers: [manual, ...carriers],
     configuredCarrier: configured,
     effectiveCarrier: carriers[0] ?? manual,
@@ -76,6 +78,16 @@ function caps(carriers: WaybillCarrier[], configured: string | null = 'sf'): Way
 describe('设置页物流取号域（issue #8698 P0）', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('产品开关关闭 ⇒ 只显示「暂未开放」，不渲染配置表单', async () => {
+    mockGetCapabilities.mockResolvedValue({ data: { data: caps([sf(true)], 'sf', false) } })
+
+    render(<LogisticsDomainPanel />)
+
+    await screen.findByTestId('settings-logistics-disabled')
+    expect(screen.queryByTestId('settings-logistics-carrier-select')).toBeNull()
+    expect(screen.queryByTestId('settings-logistics-carrier-sf')).toBeNull()
   })
 
   it('判据 1：逐行渲染服务端注册表 + 每家的取号能力（不是写死的清单）', async () => {
