@@ -169,4 +169,28 @@ describe('WechatKfOnboarding（微信客服自助接入）', () => {
     await waitFor(() => expect(disableChannel).toHaveBeenCalledWith('ch-1'))
     expect(await screen.findByTestId('kf-notice')).toHaveTextContent('已停用')
   })
+
+  // ── 接入留痕（issue #9577）：渠道行显示「接入人 · 接入时间」 ──────────────────
+  it('渠道行显示「接入人 · 接入时间」（接入人是具体的人，不是「管理员」这种泛称）', async () => {
+    listChannels.mockResolvedValue({
+      data: { data: [{ ...active, createdBy: '42', createdByName: '王管理员' }] },
+    })
+
+    render(<WechatKfOnboarding />)
+
+    const row = await screen.findByTestId('kf-channel-row')
+    expect(row).toHaveTextContent('接入人：王管理员')
+    expect(row).toHaveTextContent('接入时间：2026')
+  })
+
+  it('存量为 null ⇒ 显示「—（历史接入）」，不得兜底成当前用户', async () => {
+    listChannels.mockResolvedValue({
+      data: { data: [{ ...active, createdBy: null, createdByName: null }] },
+    })
+
+    render(<WechatKfOnboarding />)
+
+    const row = await screen.findByTestId('kf-channel-row')
+    expect(row).toHaveTextContent('接入人：—（历史接入）')
+  })
 })

@@ -37,6 +37,13 @@ public class KfChannel {
     private String secretEnc;
     private String secretKeyId;
     private String status;
+
+    /** 接入操作人 = users.id（issue #9577）。NULL = 功能上线前的存量接入，未记录、不伪造。 */
+    private String createdBy;
+
+    /** 接入操作人姓名快照（建时取 users.nickname → users.username；改名后历史不失真）。 */
+    private String createdByName;
+
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
 }
