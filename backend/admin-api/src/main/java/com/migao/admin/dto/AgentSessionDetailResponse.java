@@ -86,4 +86,13 @@ public class AgentSessionDetailResponse {
 
     /** 48h 窗口截止时间（= window_start + 48h）；无预算行 ⇒ null。 */
     private OffsetDateTime budgetWindowExpiresAt;
+
+    // ── 顾客标识（issue #9567）───────────────────────────────────────────────────
+    // 与列表同一口径：只有微信客服来源才有值。
+
+    /** 微信客服外部联系人 id（界面只展示尾号）。 */
+    private String externalUserid;
+
+    /** 微信客服账号 id（open_kfid）。 */
+    private String openKfid;
 }

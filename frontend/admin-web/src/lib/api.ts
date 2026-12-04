@@ -2090,6 +2090,10 @@ export interface AgentSession extends KfSessionStatus {
   id: string
   customerId: string
   customerName?: string
+  /** 微信客服外部联系人 id（仅 KF 会话；界面只展示尾号，issue #9567）。 */
+  externalUserid?: string
+  /** 微信客服账号 id（open_kfid）。 */
+  openKfid?: string
   employeeId: string
   employeeName?: string
   aiSessionId: string
@@ -2181,9 +2185,9 @@ export const agentSessionApi = {
   /** 手动分配会话给客服员工 */
   assignSession: (id: string, employeeId: string) =>
     request.post<ApiResponse<void>>(`/api/admin/agent-sessions/${id}/assign`, { employeeId }),
-  /** 结束会话 */
-  endSession: (id: string) =>
-    request.post<ApiResponse<void>>(`/api/admin/agent-sessions/${id}/end`),
+  /** 结束会话（原因可选） */
+  endSession: (id: string, reason?: string) =>
+    request.post<ApiResponse<void>>(`/api/admin/agent-sessions/${id}/end`, { reason }),
   /** 获取监控面板数据 */
   getMonitorStats: () =>
     request.get<ApiResponse<MonitorStats>>('/api/admin/agent-sessions/monitor'),

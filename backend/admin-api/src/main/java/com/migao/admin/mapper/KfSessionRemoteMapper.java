@@ -28,12 +28,19 @@ public interface KfSessionRemoteMapper {
      * <p>「有没有人介入」的判据在 {@code agent_sessions.ai_session_id}（转人工时落行）；一旦有
      * waiting/active 行，这段就该由人工会话行表达，AI 列表里**不能**再出现（否则同一段会话
      * 会同时挂在「AI 接待中」和「待接待」两处，坐席读起来就是自相矛盾）。</p>
+     *
+     * <p>🔴 <b>state 要分档，不能一刀切</b>（issue #9541）：2 = 企微「待接入池」、3 = 企微侧人工接待、
+     * 4 = 已结束 —— 2/3 都**不是 AI 在接待**，但它们的顾客还卡在那里、坐席必须看得见并有出口
+     * （「结束本段」）；只有 4 不入列表。把 2/3 一起过滤掉 = 让顾客从界面上消失；不过滤 = 把池中会话
+     * 画成「AI 接待中」（顾客永远收不到回复、界面却像 AI 在发呆，2026-12-02 真机实测）。
+     * ⇒ 列表取 0/1/2/3，**分档文案由前端按 state 渲染**（`toAiRows`）。</p>
      */
     @InterceptorIgnore(tenantLine = "true")
     @Select("SELECT r.session_id AS sessionId, r.open_kfid AS openKfid, r.external_userid AS externalUserid, "
             + "r.state AS state, r.last_msg_at AS lastMsgAt "
             + "FROM kf_session_remote r "
             + "WHERE r.tenant_id = #{tenantId} AND r.closed_at IS NULL "
+            + "AND r.state <> 4 "
             + "AND NOT EXISTS (SELECT 1 FROM agent_sessions a WHERE a.ai_session_id = r.session_id "
             + "                AND a.status IN ('waiting','active')) "
             + "ORDER BY r.last_msg_at DESC NULLS LAST LIMIT #{limit}")

@@ -20,7 +20,9 @@ describe('returnKfSessionToAi', () => {
   })
 
   it('打到 /api/admin/kf/sessions/{id}/return-to-ai', async () => {
-    post.mockResolvedValue({ data: { sessionId: 's-1', ok: true } })
+    // 真实响应 = `{ success, data: { sessionId, ok } }`（`ApiResponse.success(map)`）——
+    // 旧单测按裸对象 mock，掩盖了「ok:false 被当成功」的缺陷（2026-12-04 修，关联 #9457/#9567）
+    post.mockResolvedValue({ data: { success: true, data: { sessionId: 's-1', ok: true } } })
     const { returnKfSessionToAi } = await import('@/lib/kf-session-recovery')
     const res = await returnKfSessionToAi('s-1')
     expect(post).toHaveBeenCalledWith('/api/admin/kf/sessions/s-1/return-to-ai')
@@ -29,7 +31,10 @@ describe('returnKfSessionToAi', () => {
 
   it('服务端 ok:false 时**原样带回** error（不吞成一句通用失败）', async () => {
     post.mockResolvedValue({
-      data: { sessionId: 's-1', ok: false, error: '该客服账号在企微侧没有「接待中」的接待人员' },
+      data: {
+        success: true,
+        data: { sessionId: 's-1', ok: false, error: '该客服账号在企微侧没有「接待中」的接待人员' },
+      },
     })
     const { returnKfSessionToAi } = await import('@/lib/kf-session-recovery')
     const res = await returnKfSessionToAi('s-1')

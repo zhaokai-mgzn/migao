@@ -1169,6 +1169,22 @@
       "form": "lambda_set",
       "params": "String id",
       "anchor": ".set(KnowledgeGap::getStatus, STATUS_IGNORED)"
+    },
+    {
+      "table": "agent_employees",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/AgentSeatService.java",
+      "symbol": "createSeat",
+      "form": "builder",
+      "params": "Long tenantId, String userId, String fallbackName",
+      "anchor": ".status(AgentEmployee.STATUS_ONLINE)"
+    },
+    {
+      "table": "agent_employees",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/AgentSeatService.java",
+      "symbol": "updateStatus",
+      "form": "setStatus",
+      "params": "Long tenantId, String userId, String fallbackName, String status",
+      "anchor": "update.setStatus(normalized);"
     }
   ],
   "bare_literal_baseline": {
@@ -1709,10 +1725,14 @@
       ]
     },
     "agent_employees": {
-      "authority": "none",
-      "file": "",
-      "symbol": "",
-      "values": []
+      "authority": "entity",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/entity/AgentEmployee.java",
+      "symbol": "STATUS_ONLINE / STATUS_BUSY / STATUS_OFFLINE",
+      "values": [
+        "online",
+        "busy",
+        "offline"
+      ]
     },
     "agent_sessions": {
       "authority": "none",

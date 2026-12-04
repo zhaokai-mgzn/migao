@@ -78,7 +78,13 @@ public class AgentSessionService extends ServiceImpl<AgentSessionMapper, AgentSe
         wrapper.eq(AgentSession::getTenantId, tenantId);
 
         if (StringUtils.hasText(status)) {
-            wrapper.eq(AgentSession::getStatus, status);
+            // `open` = 工作台「未结案」口径（issue #9567）：待接待 + 接待中一次取回，
+            // 避免前端分两次拉取后还要去重（也让「已结束」不再挤占未结案列表的 limit）。
+            if ("open".equals(status)) {
+                wrapper.in(AgentSession::getStatus, List.of("waiting", "active"));
+            } else {
+                wrapper.eq(AgentSession::getStatus, status);
+            }
         }
         if (StringUtils.hasText(employeeId)) {
             wrapper.eq(AgentSession::getEmployeeId, employeeId);
@@ -652,8 +658,14 @@ public class AgentSessionService extends ServiceImpl<AgentSessionMapper, AgentSe
         return msg;
     }
 
+    /**
+     * 结束会话（issue #9567）：原因可选，写进系统消息留痕。
+     *
+     * <p>没有原因时保持旧行为（「会话已结束」）；有原因时同一行带上「（原因：…）」，
+     * 坐席回看会话能知道**为什么**结束，而不是只有一条无信息的系统消息。</p>
+     */
     @Transactional(rollbackFor = Exception.class)
-    public void endSession(String sessionId) {
+    public void endSession(String sessionId, String reason) {
         AgentSession session = agentSessionMapper.selectById(sessionId);
         if (session == null) {
             throw BusinessException.notFound("客服会话");
@@ -674,13 +686,21 @@ public class AgentSessionService extends ServiceImpl<AgentSessionMapper, AgentSe
         session.setEndedAt(OffsetDateTime.now());
         agentSessionMapper.updateById(session);
 
-        // 记录系统消息
+        // 记录系统消息（原因截断到 200 字，避免脏输入把消息撑爆）
+        String content = "会话已结束";
+        if (StringUtils.hasText(reason)) {
+            String trimmed = reason.trim();
+            if (trimmed.length() > 200) {
+                trimmed = trimmed.substring(0, 200);
+            }
+            content = content + "（原因：" + trimmed + "）";
+        }
         AgentMessage systemMsg = AgentMessage.builder()
                 .tenantId(session.getTenantId())
                 .sessionId(sessionId)
                 .senderType("system")
                 .contentType("text")
-                .content("会话已结束")
+                .content(content)
                 .isInternal(false)
                 .build();
         agentMessageMapper.insert(systemMsg);
@@ -688,7 +708,7 @@ public class AgentSessionService extends ServiceImpl<AgentSessionMapper, AgentSe
         // 发布会话结束事件 → 事务提交后异步触发知识提炼（#3090，人工会话自动提炼）
         eventPublisher.publishEvent(new com.migao.admin.event.SessionEndedEvent(session.getTenantId(), sessionId));
 
-        log.info("会话结束: sessionId={}", sessionId);
+        log.info("会话结束: sessionId={}, reason={}", sessionId, reason);
     }
 
     /**

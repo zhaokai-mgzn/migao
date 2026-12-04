@@ -73,4 +73,14 @@ public class AgentSessionListResponse {
 
     /** 48h 窗口截止时间（= window_start + 48h，issue #9375）；无预算行 ⇒ null（**不编造**）。 */
     private OffsetDateTime budgetWindowExpiresAt;
+
+    // ── 顾客标识（issue #9567）───────────────────────────────────────────────────
+    // 微信客服不提供昵称/手机号，只有 external_userid ⇒ 工作台至少要能**区分**是哪个顾客。
+    // 非微信客服会话这两个字段恒为 null（不伪造来源）。
+
+    /** 微信客服外部联系人 id（列表/详情用来区分顾客；界面只展示尾号）。 */
+    private String externalUserid;
+
+    /** 微信客服账号 id（open_kfid，对应商户的哪个客服账号）。 */
+    private String openKfid;
 }

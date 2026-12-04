@@ -19,6 +19,11 @@ import java.time.OffsetDateTime;
 @TableName(value = "agent_employees", autoResultMap = true)
 public class AgentEmployee {
 
+    /** 值班状态（issue #9567）：状态列的**单一来源**（业务代码不得再写裸字符串）。 */
+    public static final String STATUS_ONLINE = "online";
+    public static final String STATUS_BUSY = "busy";
+    public static final String STATUS_OFFLINE = "offline";
+
     @TableId(type = IdType.ASSIGN_UUID)
     private String id;
 

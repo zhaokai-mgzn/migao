@@ -1,41 +1,52 @@
 'use client'
 
 /**
- * 在线接待工作台
+ * 在线接待工作台 v2（issue #9567）。
  *
- * 处理 C 端用户转人工后的会话：
- *   - 左侧：转人工会话列表（waiting/active）
- *   - 右侧：会话详情对话区（消息列表 + 客服回复）
- *   - 轮询刷新（POC 简单版，WebSocket 后置）
+ * 形态：**分诊列表 / 对话 / 顾客与操作** 三栏。
+ *   - 左：待接待 · 接待中 · AI 接待 · 已结束 四段，搜索、等待计时、接待人一眼可见；
+ *   - 中：顾客身份 + 接待人 + 接案动作（认领/内部备注/交还 AI/结束）+ 对话 + 快捷话术；
+ *   - 右：顾客与会话事实（窄屏隐藏；动作都在中栏头部，不因隐藏而丢）。
  *
- * 数据源：agentSessionApi（/api/admin/agent-sessions，人工客服会话）
- * 区别于「会话管理」页（AI 会话 /chat），本页是真正的人工客服接待。
+ * 设计/审计依据：`docs/design/online-reception-workbench-v2.md`。
  *
- * 🔴 三条口径（issue #6664，改前是缺陷）：
- *   ① **发送失败必须可见**：改前 catch 里只有 `console.error`，且 `res.data.success === false`
- *      时什么都不做 ⇒ 客服以为回了、其实没发出去。现在失败 ⇒ 显式提示 + **输入不丢** + 可重试。
- *   ② **失败态与空态分离**：改前列表/详情拉取失败都退化成空态（「暂无转人工会话」）
- *      ⇒ 把故障画成业务事实。现在失败 ⇒「加载失败」+ 重试出口。
- *   ③ **日期走唯一真值源** `common/DateTimeCell`（两行 YYYY-MM-DD + HH:mm）；
- *      改前只印 `HH:mm`，看不出是哪一天。
+ * 🔴 不可回退的既有口径（改前请先读对应 issue）：
+ *   ① 发送失败必须可见 + 输入不丢 + 可重试（#6664 第 1 条）；
+ *   ② 失败态与空态分离（#6664 第 2 条 / #8066）；
+ *   ③ 日期走唯一真值源 `common/DateTimeCell`（#6664 第 7 条）；
+ *   ④ 48h/5 条额度与窗口倒计时（#9202 / #9375）；
+ *   ⑤ 转人工前 AI 上下文 + KF 真实历史（GB/T 47746-2026 / #2776 / #9429）；
+ *   ⑥ 企微 2/3 态发不出去 ⇒ 事前拦截 + 结束本段（#9494 / #9457）；
+ *   ⑦ AI 会话只读，要接手走「接管转人工」（#9414）。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Bot, MessageSquare, Send } from 'lucide-react'
+import {
+  Bot,
+  CheckCheck,
+  ChevronDown,
+  Clock,
+  Headphones,
+  MessageSquare,
+  Search,
+  Send,
+  Sparkles,
+} from 'lucide-react'
 import { agentSessionApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { AI_ROLES } from '@/config/ai-roles'
+import { KF_QUICK_REPLIES } from '@/config/kf-quick-replies'
 import Button from '@/components/ui/Button'
+import { SELECT_CONTROL } from '@/components/ui/Select'
 import EmptyState from '@/components/ui/EmptyState'
 import DateTimeCell from '@/components/common/DateTimeCell'
 import KfReplyNotices from '@/components/kf/KfReplyNotices'
-import type { AgentAiTurn, AgentMessageItem, AgentSession, AgentSessionDetail } from '@/lib/api'
+import type { AgentAiTurn, AgentSession, AgentSessionDetail } from '@/lib/api'
 import {
   KF_CHANNEL,
   isKfBudgetExhausted,
   kfBlockedReason,
   kfBudgetLabel,
   kfBudgetRemaining,
-  kfCanReply,
   kfSendStatusLabel,
   kfWindowCountdown,
 } from '@/lib/kf-session-status'
@@ -48,8 +59,34 @@ import {
   kfStatsApi,
 } from '@/lib/kf-stats'
 import type { KfStats } from '@/lib/kf-stats'
-import { KF_AI_BADGE, kfAiSessionApi, toAiRows } from '@/lib/kf-ai-sessions'
+import {
+  KF_AI_BADGE,
+  KF_POOL_BADGE,
+  KF_WECOM_HUMAN_BADGE,
+  kfAiSessionApi,
+  kfStateBand,
+  toAiRows,
+} from '@/lib/kf-ai-sessions'
 import type { KfAiMessage, KfAiRow } from '@/lib/kf-ai-sessions'
+import { kfSeatApi, SEAT_STATUS_LABEL } from '@/lib/kf-seat'
+import type { AgentSeat, AgentSeatStatus } from '@/lib/kf-seat'
+import {
+  LANE_LABEL,
+  WAIT_WARN_SECONDS,
+  avatarText,
+  customerLabel,
+  defaultLane,
+  externalRef,
+  formatWait,
+  laneCounts,
+  laneOf,
+  maskPhone,
+  matchesQuery,
+  ownerLabel,
+  secondsSince,
+  sortSessions,
+} from '@/lib/kf-workbench'
+import type { WorkbenchLane } from '@/lib/kf-workbench'
 
 const STATUS_LABEL: Record<string, string> = {
   waiting: '待接待',
@@ -63,8 +100,23 @@ function statusLabel(status: string): string {
   return STATUS_LABEL[status] ?? '未知状态'
 }
 
+const END_REASONS = ['已解决', '顾客放弃', '已转售后', '误转/其他'] as const
+
+const LANE_ORDER: WorkbenchLane[] = ['waiting', 'active', 'ai', 'ended']
+
+/** AI 段的三档（issue #9541）：0/1 = AI 接待中、2 = 企微待接入（发不出）、3 = 企微人工（发不出）。 */
+const AI_BANDS: { key: 'ai' | 'pool' | 'wecom-human'; label: string; className: string; dot: string }[] = [
+  { key: 'ai', label: KF_AI_BADGE, className: 'text-amber-700', dot: 'bg-amber-500' },
+  { key: 'pool', label: `${KF_POOL_BADGE}（本平台发不出消息）`, className: 'text-red-700', dot: 'bg-red-500' },
+  { key: 'wecom-human', label: KF_WECOM_HUMAN_BADGE, className: 'text-accent-600', dot: 'bg-accent-500' },
+]
+
 export default function HumanAgentSessionsPage() {
+  /** 未结案（waiting + active，服务端 `status=open` 一次取回） */
   const [sessions, setSessions] = useState<AgentSession[]>([])
+  /** 已结束（按需加载；默认不占轮询） */
+  const [endedSessions, setEndedSessions] = useState<AgentSession[]>([])
+  const [endedLoaded, setEndedLoaded] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detail, setDetail] = useState<AgentSessionDetail | null>(null)
   /**
@@ -82,37 +134,52 @@ export default function HumanAgentSessionsPage() {
   const [loading, setLoading] = useState(false)
   /** 列表读失败（与「暂无会话」互斥，issue #6664 第 2 条） */
   const [sessionsError, setSessionsError] = useState(false)
+  const [endedError, setEndedError] = useState(false)
   /** 详情读失败（与「未选中会话」互斥） */
   const [detailError, setDetailError] = useState(false)
   /** 发送失败的那条内容（null = 无失败）；可见 + 输入不丢 + 可重试（第 1 条） */
   const [failedContent, setFailedContent] = useState<string | null>(null)
-  // 渲染期不许调 `Date.now()`（react-hooks/purity，CI 的 eslint 会红）：窗口倒计时取**挂载时**的
-  // 一次性读数。工作台通常在同一屏只看几分钟，且切换会话会重新渲染 —— 不接受为此引入定时器
-  // （定时器会让单测需要 act 包裹、并制造不必要的重渲染）。
-  const [nowMs] = useState(() => Date.now())
-  /**
-   * 微信客服指标（issue #9376）。`null` = 未知（加载中 / 读取失败 / 服务端未启用 KF）——
-   * 三种情况都画 `—`：这里**没有**「默认 0」兜底，0 会被当成经营事实。
-   */
+  /** 内部备注模式：只落库给同事看，不进微信出站 */
+  const [internalMode, setInternalMode] = useState(false)
+  /** 快捷话术面板 */
+  const [quickOpen, setQuickOpen] = useState(false)
+  /** 分诊段（null = 按数据自动选；用户点过即固定） */
+  const [lane, setLane] = useState<WorkbenchLane | null>(null)
+  const [query, setQuery] = useState('')
+  // 等待计时：30s 一跳。渲染期不许调 Date.now()（react-hooks/purity），初值取挂载时读数。
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  /** 微信客服指标（issue #9376）。null = 未知（加载中/失败/未启用）—— 不拿 0 冒充 */
   const [kfStats, setKfStats] = useState<KfStats | null>(null)
-  /** 指标读失败（issue #8066 的失败面）：数字仍画 `—`，但「失败」本身必须可见 + 可重试 */
   const [kfStatsError, setKfStatsError] = useState(false)
-  /** AI 接待中的会话（issue #9414）：与人工会话**同页并列**，靠分组 + 徽标区分 */
+  /** AI 接待中的会话（issue #9414）：与人工会话**同页不同段** */
   const [aiRows, setAiRows] = useState<KfAiRow[]>([])
-  /** AI 列表读失败（失败 ≠ 没有 AI 会话，沿用 #6664 第 2 条口径） */
   const [aiError, setAiError] = useState(false)
-  /** 选中的 AI 会话（与 selectedId 互斥：同一时刻只有一个详情面） */
   const [aiSelectedId, setAiSelectedId] = useState<string | null>(null)
   const [aiMessages, setAiMessages] = useState<KfAiMessage[]>([])
   const [aiDetailError, setAiDetailError] = useState(false)
   const [takingOver, setTakingOver] = useState(false)
   const [takeoverError, setTakeoverError] = useState<string | null>(null)
-  /** 「结束本段」自身状态（issue #9494）：与 AI 接管的 `takeoverError` 分开，否则错误会画到另一半屏 */
+  /** 「结束本段 / 交还智能客服」（issue #9457/#9494）：与 AI 接管的错误分开，否则会画到另一半屏 */
   const [returning, setReturning] = useState(false)
   const [returnError, setReturnError] = useState<string | null>(null)
+  /** 当前坐席（懒开通，issue #9567） */
+  const [me, setMe] = useState<AgentSeat | null>(null)
+  const [meError, setMeError] = useState(false)
+  const [statusSaving, setStatusSaving] = useState(false)
+  const [seatError, setSeatError] = useState<string | null>(null)
+  /** 认领 */
+  const [claiming, setClaiming] = useState(false)
+  const [claimError, setClaimError] = useState<string | null>(null)
+  /** 结束会话弹层 */
+  const [endOpen, setEndOpen] = useState(false)
+  const [endReason, setEndReason] = useState<string>(END_REASONS[0])
+  const [endNote, setEndNote] = useState('')
+  const [ending, setEnding] = useState(false)
+  const [endError, setEndError] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const atBottomRef = useRef(true)
 
-  /** 加载指标（失败 ⇒ 回落 null ⇒ 顶部四个数字全部 `—`，不留上一次的旧读数冒充当前） */
+  /** 加载指标（失败 ⇒ 回落 null ⇒ 顶部四个数字全部 `—`） */
   const loadKfStats = useCallback(async () => {
     try {
       const res = await kfStatsApi.getStats()
@@ -126,10 +193,10 @@ export default function HumanAgentSessionsPage() {
     }
   }, [])
 
-  /** 加载会话列表 */
+  /** 加载未结案会话（waiting + active，服务端口径） */
   const loadSessions = useCallback(async () => {
     try {
-      const res = await agentSessionApi.getSessions({ page: 1, size: 50 })
+      const res = await agentSessionApi.getSessions({ page: 1, size: 100, status: 'open' })
       if (res.data?.success) {
         setSessions(res.data.data?.items ?? [])
         setSessionsError(false)
@@ -143,7 +210,24 @@ export default function HumanAgentSessionsPage() {
     }
   }, [])
 
-  /** KF 会话：拉「转人工前」的顾客/智能客服对话（只读；失败静默 ⇒ 不渲染该块，不编造） */
+  /** 已结束（按需） */
+  const loadEnded = useCallback(async () => {
+    try {
+      const res = await agentSessionApi.getSessions({ page: 1, size: 50, status: 'ended' })
+      if (res.data?.success) {
+        setEndedSessions(res.data.data?.items ?? [])
+        setEndedLoaded(true)
+        setEndedError(false)
+      } else {
+        setEndedError(true)
+      }
+    } catch (e) {
+      console.error('加载已结束会话失败:', e)
+      setEndedError(true)
+    }
+  }, [])
+
+  /** KF 会话：拉「转人工前」的顾客/智能客服对话（只读；失败可见 + 可重试） */
   const loadKfHistory = useCallback(async (aiSessionId: string) => {
     try {
       const res = await kfAiSessionApi.messages(aiSessionId)
@@ -163,36 +247,39 @@ export default function HumanAgentSessionsPage() {
     }
   }, [])
 
-  /** 加载选中会话详情（含消息） */
-  const loadDetail = useCallback(async (id: string) => {
-    try {
-      const res = await agentSessionApi.getSession(id)
-      if (res.data?.success && res.data.data) {
-        const data = res.data.data
-        setDetail(data)
-        setDetailError(false)
-        if (data.channel === KF_CHANNEL && data.aiSessionId) {
-          kfHistoryFor.current = data.aiSessionId
-          const cached = kfHistoryCache.current.get(data.aiSessionId)
-          if (cached !== undefined) {
-            setKfHistory(cached ?? [])
-            setKfHistoryError(cached === null)
+  /** 加载选中会话详情（含消息 + KF 转人工前历史） */
+  const loadDetail = useCallback(
+    async (id: string) => {
+      try {
+        const res = await agentSessionApi.getSession(id)
+        if (res.data?.success && res.data.data) {
+          const data = res.data.data
+          setDetail(data)
+          setDetailError(false)
+          if (data.channel === KF_CHANNEL && data.aiSessionId) {
+            kfHistoryFor.current = data.aiSessionId
+            const cached = kfHistoryCache.current.get(data.aiSessionId)
+            if (cached !== undefined) {
+              setKfHistory(cached ?? [])
+              setKfHistoryError(cached === null)
+            } else {
+              void loadKfHistory(data.aiSessionId)
+            }
           } else {
-            void loadKfHistory(data.aiSessionId)
+            kfHistoryFor.current = null
+            setKfHistory([])
+            setKfHistoryError(false)
           }
         } else {
-          kfHistoryFor.current = null
-          setKfHistory([])
-          setKfHistoryError(false)
+          setDetailError(true)
         }
-      } else {
+      } catch (e) {
+        console.error('加载会话详情失败:', e)
         setDetailError(true)
       }
-    } catch (e) {
-      console.error('加载会话详情失败:', e)
-      setDetailError(true)
-    }
-  }, [loadKfHistory])
+    },
+    [loadKfHistory],
+  )
 
   /** 加载 AI 接待中的会话（issue #9414） */
   const loadAiSessions = useCallback(async () => {
@@ -226,6 +313,22 @@ export default function HumanAgentSessionsPage() {
     }
   }, [])
 
+  /** 当前登录人的坐席（首次进入会开通；失败可见但**不叫「重试」**，避免撞既有判据） */
+  const loadMe = useCallback(async () => {
+    try {
+      const res = await kfSeatApi.me()
+      if (res.data?.success) {
+        setMe(res.data.data ?? null)
+        setMeError(false)
+      } else {
+        setMeError(true)
+      }
+    } catch (e) {
+      console.error('加载坐席身份失败:', e)
+      setMeError(true)
+    }
+  }, [])
+
   /** 选中 AI 会话（与人工会话详情互斥） */
   const handleSelectAi = useCallback(
     (id: string) => {
@@ -253,8 +356,7 @@ export default function HumanAgentSessionsPage() {
       }
       setAiSelectedId(null)
       setAiMessages([])
-      await loadSessions()
-      await loadAiSessions()
+      await Promise.all([loadSessions(), loadAiSessions(), loadMe()])
     } catch (e) {
       console.error('接管 AI 会话失败:', e)
       // 服务端给的可读原因（如「会话当前段已结束」）优先上屏；拿不到才用兜底文案
@@ -264,9 +366,9 @@ export default function HumanAgentSessionsPage() {
     } finally {
       setTakingOver(false)
     }
-  }, [aiSelectedId, takingOver, loadSessions, loadAiSessions])
+  }, [aiSelectedId, takingOver, loadSessions, loadAiSessions, loadMe])
 
-  /** 选中会话 */
+  /** 选中人工会话 */
   const handleSelect = useCallback(
     (id: string) => {
       setSelectedId(id)
@@ -274,6 +376,9 @@ export default function HumanAgentSessionsPage() {
       setDetail(null)
       setDetailError(false)
       setFailedContent(null)
+      setClaimError(null)
+      setReturnError(null)
+      setInternalMode(false)
       setKfHistory([])
       setKfHistoryError(false)
       kfHistoryFor.current = null
@@ -289,8 +394,17 @@ export default function HumanAgentSessionsPage() {
       if (!text || !selectedId || loading) return
       setLoading(true)
       setFailedContent(null)
+      // 未分配的会话：第一条回复顺手认领（best-effort，失败不挡发送）
+      if (detail && !detail.employeeId && me) {
+        try {
+          await agentSessionApi.assignSession(selectedId, me.id)
+          void loadMe()
+        } catch (e) {
+          console.warn('首回自动认领失败（不影响发送）:', e)
+        }
+      }
       try {
-        const res = await agentSessionApi.sendMessage(selectedId, text)
+        const res = await agentSessionApi.sendMessage(selectedId, text, internalMode)
         if (res.data?.success) {
           setInput('')
           setFailedContent(null)
@@ -307,50 +421,200 @@ export default function HumanAgentSessionsPage() {
         setLoading(false)
       }
     },
-    [input, selectedId, loading, loadDetail, loadSessions],
+    [input, selectedId, loading, detail, me, internalMode, loadDetail, loadSessions, loadMe],
   )
 
-  // 列表：5 秒一轮（列表是聚合视图，刷太快只是白压库）
+  /** 认领：把自己登记为接待人（离线/忙碌/超上限由服务端拒绝） */
+  const handleClaim = useCallback(async () => {
+    if (!selectedId || !me || claiming) return
+    setClaiming(true)
+    setClaimError(null)
+    try {
+      const res = await agentSessionApi.assignSession(selectedId, me.id)
+      if (!res.data?.success) {
+        setClaimError('认领失败，请稍后重试')
+        return
+      }
+      await Promise.all([loadDetail(selectedId), loadSessions(), loadMe()])
+    } catch (e) {
+      console.error('认领会话失败:', e)
+      const reason = (e as { response?: { data?: { error?: { message?: string } } } })
+        ?.response?.data?.error?.message
+      setClaimError(reason || '认领失败，请稍后重试')
+    } finally {
+      setClaiming(false)
+    }
+  }, [selectedId, me, claiming, loadDetail, loadSessions, loadMe])
+
+  /** 结束会话（必须选原因；原因写进系统消息留痕） */
+  const handleEnd = useCallback(async () => {
+    if (!selectedId || ending) return
+    setEnding(true)
+    setEndError(null)
+    const reason = endNote.trim() ? `${endReason}：${endNote.trim()}` : endReason
+    try {
+      const res = await agentSessionApi.endSession(selectedId, reason)
+      if (!res.data?.success) {
+        setEndError('结束失败，请稍后重试')
+        return
+      }
+      setEndOpen(false)
+      setEndNote('')
+      setSelectedId(null)
+      setDetail(null)
+      setEndedLoaded(false)
+      await Promise.all([loadSessions(), loadEnded(), loadMe()])
+    } catch (e) {
+      console.error('结束会话失败:', e)
+      const reasonText = (e as { response?: { data?: { error?: { message?: string } } } })
+        ?.response?.data?.error?.message
+      setEndError(reasonText || '结束失败，请稍后重试')
+    } finally {
+      setEnding(false)
+    }
+  }, [selectedId, ending, endNote, endReason, loadSessions, loadEnded, loadMe])
+
+  /**
+   * 「交还智能客服」（人工详情）：参数是 **KF 会话 id**（`detail.aiSessionId`），不是本地人工会话 id
+   * —— 服务端 `KfSessionAdminService::returnToAi` 按 `kf_session_remote.session_id` 找会话（#9457/#9567）。
+   */
+  const handleReturnToAi = useCallback(async () => {
+    const kfSessionId = detail?.aiSessionId
+    if (!kfSessionId || returning) return
+    setReturning(true)
+    try {
+      const res = await returnKfSessionToAi(kfSessionId)
+      if (res?.ok === false) {
+        setReturnError(res.error ?? '交还失败，请稍后重试')
+        return
+      }
+      setReturnError(null)
+      setSelectedId(null)
+      setDetail(null)
+      setLane('ai')
+      setEndedLoaded(false)
+      await Promise.all([loadSessions(), loadAiSessions(), loadMe()])
+    } catch (e) {
+      // 服务端已给出可行动原因时用它的（`returnKfSessionToAi` 把 `ok:false` 的 error 带回来了）；
+      // 传输层原文不外泄（`server-error-copy` 判据：`src/app` 里不得三元直接端 `e.message`）
+      console.warn('交还智能客服失败:', e)
+      setReturnError('交还失败，请稍后重试')
+    } finally {
+      setReturning(false)
+    }
+  }, [detail, returning, loadSessions, loadAiSessions, loadMe])
+
+  /**
+   * AI 段里的「结束本段」：只给企微 2/3 态（本平台发不出消息，issue #9457/#9541）。
+   * 参数同样是 **KF 会话 id**（AI 行的 id 就是 `kf_session_remote.session_id`）。
+   */
+  const handleReturnAiSession = useCallback(async () => {
+    if (!aiSelectedId || returning) return
+    setReturning(true)
+    setReturnError(null)
+    try {
+      const res = await returnKfSessionToAi(aiSelectedId)
+      if (res?.ok === false) {
+        setReturnError(res.error ?? '结束本段失败，请稍后重试')
+        return
+      }
+      setAiSelectedId(null)
+      setAiMessages([])
+      await Promise.all([loadAiSessions(), loadSessions(), loadMe()])
+    } catch (e) {
+      console.warn('结束本段失败:', e)
+      setReturnError('结束本段失败，请稍后重试')
+    } finally {
+      setReturning(false)
+    }
+  }, [aiSelectedId, returning, loadAiSessions, loadSessions, loadMe])
+
+  /** 切换本人值班状态（失败回滚，不把"已切换"画出来） */
+  const handleSeatStatus = useCallback(
+    async (status: AgentSeatStatus) => {
+      if (!me || statusSaving) return
+      const previous = me
+      setMe({ ...me, status })
+      setStatusSaving(true)
+      setSeatError(null)
+      try {
+        const res = await kfSeatApi.updateStatus(status)
+        if (!res.data?.success) {
+          setMe(previous)
+          setSeatError('状态切换失败')
+          return
+        }
+        if (res.data.data) setMe(res.data.data)
+      } catch (e) {
+        console.error('切换值班状态失败:', e)
+        setMe(previous)
+        setSeatError('状态切换失败')
+      } finally {
+        setStatusSaving(false)
+      }
+    },
+    [me, statusSaving],
+  )
+
+  // 未结案 + AI：5 秒一轮；页面不可见时不打库（后台标签页不白压）
   useEffect(() => {
-    loadSessions()
-    loadAiSessions()
+    void loadSessions()
+    void loadAiSessions()
+    void loadMe()
     const timer = setInterval(() => {
-      loadSessions()
-      loadAiSessions()
+      if (typeof document !== 'undefined' && document.hidden) return
+      void loadSessions()
+      void loadAiSessions()
+      if (lane === 'ended') void loadEnded()
     }, 5000)
     return () => clearInterval(timer)
-  }, [loadSessions, loadAiSessions])
+  }, [loadSessions, loadAiSessions, loadMe, lane, loadEnded])
 
-  // 正在看的这段对话：2 秒一轮（issue #9443）
-  // 5 秒一轮 + 入库延迟 ⇒ 坐席看到的对话比顾客那边慢十几秒，接待时像"卡住了"。
-  // 只刷**当前打开**的一段，代价是 0.5 次/秒的读，不会把列表也拖快。
+  // 已结束：切到该段才取（默认不占轮询）
+  useEffect(() => {
+    if (lane === 'ended' && !endedLoaded) {
+      void loadEnded()
+    }
+  }, [lane, endedLoaded, loadEnded])
+
+  // 正在看的这段对话：2 秒一轮（issue #9443）；同上，不可见时停
   useEffect(() => {
     if (!selectedId && !aiSelectedId) return
     const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
       if (selectedId) loadDetail(selectedId)
       if (aiSelectedId) loadAiMessages(aiSelectedId)
     }, 2000)
     return () => clearInterval(timer)
   }, [selectedId, aiSelectedId, loadDetail, loadAiMessages])
 
-  // 指标单独一条腿、30s 刷一次（issue #9376）：它是聚合读数，跟着会话列表 5s 轮询
-  // 只会把 6 条聚合 SQL × 12 次/分钟 白白压在库上，而这几个数字不会 5 秒变一次
+  // 指标单独一条腿、30s 刷一次（issue #9376）：聚合读数不跟 5s 轮询走
   useEffect(() => {
     void loadKfStats()
     const timer = setInterval(() => void loadKfStats(), 30000)
     return () => clearInterval(timer)
   }, [loadKfStats])
 
-  // 新消息自动滚动到底部
+  // 等待计时（30s 一跳；只影响文案，不触发取数）
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight
-    }
-  }, [detail?.messages?.length])
+    const timer = setInterval(() => setNowMs(Date.now()), 30000)
+    return () => clearInterval(timer)
+  }, [])
 
-  // 选中会话的 48h 额度（issue #9202）：额度用尽 ⇒ 微信侧发不出去，必须在输入区就拦住，
-  // 不能让坐席写完一大段才看到失败
-  const selectedSession = sessions.find(s => s.id === selectedId) ?? null
+  // 新消息自动滚动到底部 —— 但**用户往回翻历史时不许抢**（只有原本在底部才跟随）
+  useEffect(() => {
+    const el = scrollRef.current
+    if (el && atBottomRef.current) {
+      el.scrollTop = el.scrollHeight
+    }
+  }, [detail?.messages?.length, aiMessages.length])
+
+  const selectedSession =
+    sessions.find(s => s.id === selectedId) ?? endedSessions.find(s => s.id === selectedId) ?? null
+  /** 选中的 AI 行（用它的顾客尾号，**不拿 KF 会话 id 冒充顾客标识**） */
+  const selectedAiRow = aiRows.find(r => r.id === aiSelectedId) ?? null
+  /** 当前 AI 行属于企微哪一档（0/1 = AI；2 = 待接入；3 = 企微人工） */
+  const aiBand = kfStateBand(selectedAiRow?.state ?? null)
   // 历史展示源：KF 会话优先用「转人工前」真实对话；非 KF / 取不到时回落到转人工快照（老路径）
   const kfHistoryTurns: AgentAiTurn[] =
     detail?.channel === KF_CHANNEL
@@ -360,54 +624,51 @@ export default function HumanAgentSessionsPage() {
       : []
   const historyTurns = kfHistoryTurns.length > 0 ? kfHistoryTurns : (detail?.aiContext ?? [])
   const kfBudgetExhausted = isKfBudgetExhausted(selectedSession)
-  /**
-   * 企微侧接管（2 待接入池 / 3 由企微人工接待）⇒ 本平台发不出去（`kf/send_msg` 只允许 0/1）。
-   * issue #9494：判据函数与「结束本段」回调 #9457 就加好了，但**从未接进界面** ——
-   * 输入框当时只被额度拦 ⇒ 坐席写完才看到 95018，额度还白扣一条。
-   */
+  /** 企微侧接管（2/3）⇒ 本平台发不出去（`kf/send_msg` 只允许 0/1），必须**事前**拦 */
   const kfBlockedText = kfBlockedReason(selectedSession)
   const inputDisabled = kfBlockedText !== null || kfBudgetExhausted
 
-  /**
-   * 「结束本段」：企微侧接管（2 待接入池 / 3 由企微人工接待）时本平台发不出消息（issue #9457）。
-   * 结束本段后顾客下一条消息会开新段回到 AI 可接的状态；顺带把本地人工会话关掉。
-   */
-  const handleReturnToAi = async () => {
-    if (!selectedId || returning) return
-    setReturning(true)
-    try {
-      const res = await returnKfSessionToAi(selectedId)
-      if (res?.ok === false) {
-        setReturnError(res.error ?? '结束本段失败')
-        return
-      }
-      setReturnError(null)
-      await loadSessions()
-      await loadDetail(selectedId)
-    } catch (e) {
-      // 服务端已给出可行动原因时用它的（`returnKfSessionToAi` 把 `ok:false` 的 error 带回来了）；
-      // 传输层原文不外泄（`server-error-copy` 判据：`src/app` 里不得三元直接端 `e.message`）
-      setReturnError('结束本段失败，请稍后重试')
-    } finally {
-      setReturning(false)
-    }
+  const counts = laneCounts(sessions)
+  const currentLane: WorkbenchLane =
+    lane ?? defaultLane({ waiting: counts.waiting, active: counts.active, ai: aiRows.length })
+  const laneCount: Record<WorkbenchLane, number> = {
+    waiting: counts.waiting,
+    active: counts.active,
+    ai: aiRows.length,
+    ended: endedSessions.length,
   }
+
+  const humanList = sortSessions(
+    currentLane === 'ended'
+      ? endedSessions
+      : sessions.filter(s => laneOf(s.status) === currentLane),
+  )
+  const filteredHuman = humanList.filter(s => matchesQuery(s, query))
+  const filteredAi = aiRows.filter(row => {
+    const q = query.trim().toLowerCase()
+    return !q || `${row.title} ${row.hint}`.toLowerCase().includes(q)
+  })
+  const listError = currentLane === 'ended' ? endedError : sessionsError
+  const waitingSeconds = detail
+    ? secondsSince(detail.status === 'waiting' ? detail.createdAt : detail.startedAt, nowMs)
+    : 0
 
   return (
     <div className="h-[calc(100vh-180px)] flex flex-col">
-      {/* 顶部 */}
-      <div className="flex items-center justify-between flex-shrink-0 px-5 h-14 border-b border-neutral-200/80">
-        <h1 className="text-base font-semibold text-neutral-900">在线接待工作台</h1>
-        <div className="flex items-center gap-4 text-xs text-neutral-500">
-          <span>待接待 {sessions.filter(s => s.status === 'waiting').length}</span>
-          <span>接待中 {sessions.filter(s => s.status === 'active').length}</span>
-          {/* 微信客服指标（issue #9376）：口径 = 近 1/7/30 天、按「有没有人工会话行」判定人工介入。
-              加载中 / 读取失败 / 服务端未启用 KF ⇒ 全部 `—`（`kfStats` 为 null），**不显示 0 冒充** */}
-          <span className="h-3 w-px bg-neutral-200" aria-hidden />
+      {/* 顶栏：标题 + 经营读数（近 7 天） + 我的值班状态 */}
+      <div className="flex items-center justify-between flex-shrink-0 px-5 h-14 border-b border-neutral-200/80 gap-4">
+        <div className="flex items-baseline gap-3 min-w-0">
+          <h1 className="text-base font-semibold text-neutral-900 whitespace-nowrap">在线接待</h1>
+          <span className="hidden lg:inline text-[11px] text-neutral-400 truncate">
+            待接待 → 接待 → 结束；AI 搞不定才转人工
+          </span>
+        </div>
+        <div className="flex items-center gap-4 text-xs text-neutral-500 shrink-0">
           <span
-            className="flex items-center gap-4"
+            className="hidden 2xl:flex items-center gap-3"
             title={`近 ${kfStats?.days ?? 7} 天微信客服会话`}
           >
+            <span className="text-neutral-400">近 7 天</span>
             <span data-testid="kf-stats-sessions">会话数 {formatCount(kfStats?.sessions)}</span>
             <span data-testid="kf-stats-ai-resolved">
               AI 解决率 {formatRate(kfStats?.aiResolvedRate)}
@@ -418,12 +679,8 @@ export default function HumanAgentSessionsPage() {
             <span data-testid="kf-stats-handoff">
               转人工率 {formatRate(handoffRate(kfStats))}
             </span>
-            {/* 读失败不能只体现在「—」上（`—` 也意味着「暂无数据」，两者在屏上长得一样）
-                ⇒ 补一句可行动的失败面 + 重试出口（issue #8066 口径，判据见 read-failure-empty-state-guard） */}
             {kfStatsError && (
-              // `role="status"`（不是 alert）：这是次要聚合读数，不该打断读屏器正在播报的接待动作；
-              // 按钮文案也不叫「重试」——本页已有两个「重试」（列表 / 详情），同名会让
-              // `getByRole('button', { name: /重试/ })` 命中多个（实测撞掉既有判据 3 条）。
+              // 按钮文案不叫「重试」——本页已有两个「重试」（列表 / 详情），同名会撞既有判据
               <span
                 role="status"
                 data-testid="kf-stats-load-failed"
@@ -441,63 +698,88 @@ export default function HumanAgentSessionsPage() {
               </span>
             )}
           </span>
+          <span className="h-3 w-px bg-neutral-200" aria-hidden />
+          {me ? (
+            <span className="flex items-center gap-1.5">
+              <Headphones className="w-3.5 h-3.5 text-neutral-400" />
+              <select
+                data-testid="kf-seat-status"
+                aria-label="我的值班状态"
+                value={me.status}
+                disabled={statusSaving}
+                onChange={e => void handleSeatStatus(e.target.value as AgentSeatStatus)}
+                // 共享下拉铬（issue #7397）：业务面 `<select>` 不许自己拼控件铬
+                className={SELECT_CONTROL}
+              >
+                <option value="online">{SEAT_STATUS_LABEL.online}</option>
+                <option value="busy">{SEAT_STATUS_LABEL.busy}</option>
+                <option value="offline">{SEAT_STATUS_LABEL.offline}</option>
+              </select>
+              <span data-testid="kf-seat-active" className="tabular-nums text-neutral-500">
+                {me.activeCount}/{me.maxConcurrent}
+              </span>
+              {seatError && (
+                <span role="status" className="text-[11px] text-amber-600">
+                  {seatError}
+                </span>
+              )}
+            </span>
+          ) : meError ? (
+            <button
+              type="button"
+              className="text-[11px] text-amber-600 underline underline-offset-2"
+              onClick={() => void loadMe()}
+            >
+              坐席身份读取失败 · 刷新身份
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {/* 分诊条：四段 + 搜索 */}
+      <div className="flex items-center gap-2 flex-shrink-0 px-4 h-11 border-b border-neutral-200/80">
+        <div role="tablist" aria-label="会话分诊" className="flex items-center gap-1">
+          {LANE_ORDER.map(key => {
+            const active = currentLane === key
+            return (
+              <button
+                key={key}
+                role="tab"
+                aria-selected={active}
+                data-testid={`kf-lane-${key}`}
+                onClick={() => setLane(key)}
+                className={cn(
+                  'flex items-center gap-1.5 h-7 px-2.5 rounded-md text-xs transition-colors',
+                  active ? 'bg-neutral-900 text-white' : 'text-neutral-600 hover:bg-neutral-100',
+                )}
+              >
+                {LANE_LABEL[key]}
+                {laneCount[key] > 0 && (
+                  <span className={cn('tabular-nums', active ? 'text-white/70' : 'text-neutral-400')}>
+                    {laneCount[key]}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+        <div className="relative ml-auto w-56">
+          <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+          <input
+            data-testid="kf-search"
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            placeholder="搜索本段：顾客 / 诉求 / 接待人"
+            className="h-7 w-full rounded-md border border-neutral-200 pl-7 pr-2 text-xs focus:outline-none focus:ring-2 focus:ring-primary-200"
+          />
         </div>
       </div>
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* 左侧：会话列表 */}
-        <div className="w-72 flex-shrink-0 border-r border-neutral-200/80 overflow-y-auto">
-          {/* AI 接待中（issue #9414）：**独立分组 + 琥珀色竖条 + 徽标**，与下面「转人工」分组一眼可分。
-              AI 会话只读（下面右侧不给输入框），要接手走「接管转人工」。 */}
-          {aiRows.length > 0 && (
-            <div data-testid="kf-ai-group" className="border-b border-neutral-200/80">
-              <div className="px-4 pt-3 pb-1 text-[11px] font-medium text-amber-700 flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden />
-                {KF_AI_BADGE} · {aiRows.length}
-              </div>
-              {aiRows.map((row) => (
-                <button
-                  key={row.id}
-                  onClick={() => handleSelectAi(row.id)}
-                  data-testid={`kf-ai-item-${row.id}`}
-                  className={cn(
-                    'w-full text-left pl-3 pr-4 py-2.5 border-l-2 border-amber-400 hover:bg-amber-50/60 transition-colors',
-                    aiSelectedId === row.id && 'bg-amber-50',
-                  )}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-neutral-800 truncate">{row.title}</span>
-                    <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 shrink-0">
-                      {row.badge}
-                    </span>
-                  </div>
-                  <div className="mt-1 text-xs text-neutral-500 truncate">{row.hint}</div>
-                  <div className="mt-0.5 text-[11px] text-neutral-400">
-                    <DateTimeCell value={row.at} />
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-          {aiError && (
-            <div
-              role="status"
-              data-testid="kf-ai-load-failed"
-              className="px-4 py-2 text-[11px] text-amber-600"
-            >
-              AI 接待中的会话读取失败
-              <button
-                type="button"
-                className="ml-1 underline underline-offset-2 hover:text-amber-700"
-                onClick={() => void loadAiSessions()}
-              >
-                刷新
-              </button>
-            </div>
-          )}
-          {sessionsError && (
-            // 常驻失败锚点（issue #8062 补 `data-testid`）：机器核「失败态真的画出来了」靠它，
-            // 而不是靠文案 —— 同时让 `read-failure-empty-state-scan` 认得出「本文件有失败面」。
+        {/* 左：分诊列表 */}
+        <div className="w-80 flex-shrink-0 border-r border-neutral-200/80 overflow-y-auto">
+          {listError && (
+            // 常驻失败锚点（issue #8062）：机器核「失败态真的画出来了」靠它，而不是靠文案
             <div
               role="alert"
               data-testid="human-sessions-load-failed"
@@ -508,96 +790,260 @@ export default function HumanAgentSessionsPage() {
                 variant="secondary"
                 size="sm"
                 data-testid="human-sessions-load-failed-retry"
-                onClick={() => void loadSessions()}
+                onClick={() => (currentLane === 'ended' ? void loadEnded() : void loadSessions())}
               >
                 重试
               </Button>
             </div>
           )}
-          {!sessionsError && sessions.length === 0 && (
-            // 空态说清「为什么空 / 从哪来」（issue #8062）：裸「暂无转人工会话」只说了「没有」，
-            // 商家不知道是不是该等着、还是要去别处点一下。
+
+          {!listError && currentLane === 'ai' && (
+            <>
+              {aiError && (
+                <div
+                  role="status"
+                  data-testid="kf-ai-load-failed"
+                  className="px-4 py-2 text-[11px] text-amber-600"
+                >
+                  AI 接待中的会话读取失败
+                  <button
+                    type="button"
+                    className="ml-1 underline underline-offset-2 hover:text-amber-700"
+                    onClick={() => void loadAiSessions()}
+                  >
+                    刷新
+                  </button>
+                </div>
+              )}
+              {filteredAi.length === 0 && (
+                <EmptyState
+                  icon="inbox"
+                  testId="kf-ai-empty"
+                  title="暂无 AI 接待中的会话"
+                  description="顾客在和智能客服对话、且没有要求人工时，会出现在这里。"
+                  className="py-6"
+                />
+              )}
+              <div data-testid="kf-ai-group">
+                {AI_BANDS.map(band => {
+                  const rows = filteredAi.filter(row => kfStateBand(row.state) === band.key)
+                  if (rows.length === 0) {
+                    return null
+                  }
+                  return (
+                    <div key={band.key} data-testid={`kf-ai-band-${band.key}`}>
+                      {/* 分档说明（issue #9541）：2/3 不是 AI 在接待，顾客还卡着 */}
+                      <div
+                        className={cn(
+                          'px-3 pt-3 pb-1 text-[11px] font-medium flex items-center gap-1.5',
+                          band.className,
+                        )}
+                      >
+                        <span className={cn('h-1.5 w-1.5 rounded-full', band.dot)} aria-hidden />
+                        {band.label} · {rows.length}
+                      </div>
+                      {rows.map(row => (
+                        <button
+                          key={row.id}
+                          onClick={() => handleSelectAi(row.id)}
+                          data-testid={`kf-ai-item-${row.id}`}
+                          className={cn(
+                            'w-full text-left px-3 py-2.5 border-b border-neutral-100 border-l-2 hover:bg-amber-50/60 transition-colors',
+                            band.key === 'ai' ? 'border-l-amber-400' : 'border-l-red-300',
+                            aiSelectedId === row.id && 'bg-amber-50',
+                          )}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-medium text-neutral-800 truncate">
+                              {row.title}
+                            </span>
+                            <span
+                              className={cn(
+                                'text-[11px] px-1.5 py-0.5 rounded shrink-0',
+                                band.key === 'ai'
+                                  ? 'bg-amber-50 text-amber-700'
+                                  : 'bg-red-50 text-red-700',
+                              )}
+                            >
+                              {row.badge}
+                            </span>
+                          </div>
+                          <div className="mt-1 text-xs text-neutral-500 truncate">{row.hint}</div>
+                          <div className="mt-0.5 text-[11px] text-neutral-400">
+                            <DateTimeCell value={row.at} />
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )
+                })}
+              </div>
+            </>
+          )}
+
+          {!listError && currentLane !== 'ai' && filteredHuman.length === 0 && (
             <EmptyState
               icon="inbox"
               testId="human-sessions-empty"
-              title="暂无转人工会话"
-              description="顾客在智能客服对话里点「转人工」后，会话会出现在这里。"
+              title={
+                currentLane === 'waiting'
+                  ? '暂无转人工会话'
+                  : query.trim()
+                    ? '没有匹配的会话'
+                    : currentLane === 'active'
+                      ? '暂无接待中的会话'
+                      : '暂无已结束会话'
+              }
+              description={
+                currentLane === 'waiting'
+                  ? '顾客在智能客服对话里点「转人工」后，会话会出现在这里。'
+                  : query.trim()
+                    ? '换个关键词，或清空搜索看看当前分诊。'
+                    : currentLane === 'active'
+                      ? '认领会话后，它会出现在这里。'
+                      : '结束的会话会移到这里，方便回看与复盘。'
+              }
               className="py-6"
             />
           )}
-          {sessions.map(s => (
-            <button
-              key={s.id}
-              onClick={() => handleSelect(s.id)}
-              className={cn(
-                'w-full text-left px-4 py-3 border-b border-neutral-100 hover:bg-neutral-50 transition-colors',
-                selectedId === s.id && 'bg-primary-50 hover:bg-primary-50',
-              )}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-neutral-800">
-                  {s.customerName || '顾客'}
-                </span>
-                <span
+
+          {!listError &&
+            currentLane !== 'ai' &&
+            filteredHuman.map(s => {
+              const active = selectedId === s.id
+              const waitingFor = secondsSince(s.createdAt, nowMs)
+              const overdue = s.status === 'waiting' && waitingFor > WAIT_WARN_SECONDS
+              return (
+                <button
+                  key={s.id}
+                  data-testid={`kf-session-${s.id}`}
+                  onClick={() => handleSelect(s.id)}
                   className={cn(
-                    'text-xs px-1.5 py-0.5 rounded',
-                    s.status === 'waiting' && 'bg-amber-50 text-amber-600',
-                    s.status === 'active' && 'bg-emerald-50 text-emerald-600',
-                    s.status === 'ended' && 'bg-neutral-100 text-neutral-400',
+                    'w-full text-left px-3 py-2.5 border-b border-neutral-100 transition-colors',
+                    active ? 'bg-primary-50' : 'hover:bg-neutral-50',
                   )}
                 >
-                  {statusLabel(s.status)}
-                </span>
-              </div>
-              <div className="mt-1 text-xs text-neutral-500 truncate">
-                {s.reason || '客户请求转人工'}
-              </div>
-              <div className="mt-0.5 flex items-center gap-1 text-[11px] text-neutral-400">
-                <DateTimeCell value={s.createdAt} />
-                {s.messageCount ? <span>· {s.messageCount}条</span> : null}
-              </div>
-              {/* 微信客服状态（issue #9202）：只在服务端给了 channel 时出现 —— 普通人工会话
-                  一个标识都不画（伪造渠道会让坐席等错地方） */}
-              {s.channel === KF_CHANNEL && (
-                <div
-                  className="mt-1 flex items-center gap-1.5 text-[11px]"
-                  data-testid={`kf-badge-${s.id}`}
-                >
-                  <span className="px-1 py-0.5 rounded bg-emerald-50 text-emerald-700">
-                    微信客服
-                  </span>
-                  <span className="text-neutral-500" data-testid={`kf-send-status-${s.id}`}>
-                    {kfSendStatusLabel(s.sendStatus, s.sendFailType)}
-                  </span>
-                  <span className="text-neutral-500" data-testid={`kf-budget-${s.id}`}>
-                    额度 {kfBudgetLabel(s)}
-                  </span>
-                </div>
-              )}
-            </button>
-          ))}
+                  <div className="flex items-start gap-2">
+                    <span
+                      className={cn(
+                        'mt-0.5 w-7 h-7 flex-shrink-0 rounded-full flex items-center justify-center text-[11px] font-medium',
+                        s.status === 'waiting'
+                          ? 'bg-amber-100 text-amber-700'
+                          : s.status === 'active'
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-neutral-100 text-neutral-500',
+                      )}
+                      aria-hidden
+                    >
+                      {avatarText(s)}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          data-testid={`kf-identity-${s.id}`}
+                          className="text-sm font-medium text-neutral-800 truncate"
+                        >
+                          {customerLabel(s)}
+                        </span>
+                        <span
+                          className={cn(
+                            'text-[11px] px-1.5 py-0.5 rounded shrink-0',
+                            s.status === 'waiting' && 'bg-amber-50 text-amber-600',
+                            s.status === 'active' && 'bg-emerald-50 text-emerald-600',
+                            (s.status === 'ended' || s.status === 'transferred') &&
+                              'bg-neutral-100 text-neutral-400',
+                          )}
+                        >
+                          {statusLabel(s.status)}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-xs text-neutral-500 truncate">
+                        {s.reason || '客户请求转人工'}
+                      </div>
+                      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-neutral-400 min-w-0">
+                        <span
+                          data-testid={`kf-owner-${s.id}`}
+                          className={cn('shrink-0', s.employeeName ? 'text-neutral-500' : 'text-amber-600')}
+                        >
+                          {ownerLabel(s.employeeName)}
+                        </span>
+                        {s.channel === KF_CHANNEL && (
+                          <span className="flex items-center gap-1 shrink-0" data-testid={`kf-badge-${s.id}`}>
+                            <span className="px-1 py-0.5 rounded bg-emerald-50 text-emerald-700">
+                              微信客服
+                            </span>
+                            <span className="text-neutral-500" data-testid={`kf-send-status-${s.id}`}>
+                              {kfSendStatusLabel(s.sendStatus, s.sendFailType)}
+                            </span>
+                            <span className="text-neutral-500" data-testid={`kf-budget-${s.id}`}>
+                              额度 {kfBudgetLabel(s)}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-1 flex items-end justify-between gap-2">
+                        <span
+                          className={cn(
+                            'text-[11px]',
+                            overdue ? 'text-red-600 font-medium' : 'text-neutral-400',
+                          )}
+                        >
+                          {s.status === 'waiting' && `已等 ${formatWait(waitingFor)}`}
+                          {s.status === 'active' &&
+                            `接待 ${formatWait(secondsSince(s.startedAt ?? s.createdAt, nowMs))}`}
+                          {(s.status === 'ended' || s.status === 'transferred') &&
+                            `结束于 ${formatWait(secondsSince(s.endedAt ?? s.createdAt, nowMs))}前`}
+                        </span>
+                        <span className="scale-90 origin-right">
+                          <DateTimeCell value={s.endedAt ?? s.createdAt} />
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </button>
+              )
+            })}
         </div>
 
-        {/* 右侧：对话区 */}
+        {/* 中：对话区 */}
         <div className="flex-1 flex flex-col min-w-0">
           {aiSelectedId ? (
             <>
-              {/* AI 会话详情：**只读**（没有输入框 —— 插话会与 AI 抢答，另单做状态机） */}
-              <div className="flex items-center justify-between flex-shrink-0 px-5 h-12 border-b border-neutral-200/80">
-                <div className="flex items-center gap-2 text-sm font-medium text-neutral-800">
-                  <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700">
-                    {KF_AI_BADGE}
+              <div className="flex items-center justify-between flex-shrink-0 px-5 h-14 border-b border-neutral-200/80 gap-3">
+                <div className="flex items-center gap-2 text-sm font-medium text-neutral-800 min-w-0">
+                  <span
+                    className={cn(
+                      'rounded px-1.5 py-0.5 text-[11px] shrink-0',
+                      aiBand === 'ai' ? 'bg-amber-50 text-amber-700' : 'bg-red-50 text-red-700',
+                    )}
+                  >
+                    {selectedAiRow?.badge ?? KF_AI_BADGE}
                   </span>
-                  <span>顾客 {aiSelectedId.slice(-4)}</span>
+                  <span className="truncate">{selectedAiRow?.title ?? '顾客'}</span>
+                  <span className="text-[11px] text-neutral-400 font-normal">
+                    {aiBand === 'ai' ? '只读；要接手点右侧' : '本平台发不出消息；需结束本段'}
+                  </span>
                 </div>
-                <Button
-                  size="sm"
-                  data-testid="kf-ai-takeover"
-                  disabled={takingOver}
-                  onClick={() => void handleTakeover()}
-                >
-                  {takingOver ? '接管中…' : '接管转人工'}
-                </Button>
+                {aiBand === 'ai' ? (
+                  <Button
+                    size="sm"
+                    data-testid="kf-ai-takeover"
+                    disabled={takingOver}
+                    onClick={() => void handleTakeover()}
+                  >
+                    {takingOver ? '接管中…' : '接管转人工'}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    data-testid="kf-ai-return-ai"
+                    disabled={returning}
+                    onClick={() => void handleReturnAiSession()}
+                  >
+                    {returning ? '结束中…' : '结束本段'}
+                  </Button>
+                )}
               </div>
               {takeoverError && (
                 <div
@@ -606,6 +1052,15 @@ export default function HumanAgentSessionsPage() {
                   className="flex-shrink-0 px-5 py-1.5 text-[11px] text-red-600 bg-red-50 border-b border-red-100"
                 >
                   {takeoverError}
+                </div>
+              )}
+              {returnError && aiBand !== 'ai' && (
+                <div
+                  role="alert"
+                  data-testid="kf-ai-return-failed"
+                  className="flex-shrink-0 px-5 py-1.5 text-[11px] text-red-600 bg-red-50 border-b border-red-100"
+                >
+                  {returnError}
                 </div>
               )}
               {aiDetailError ? (
@@ -649,7 +1104,9 @@ export default function HumanAgentSessionsPage() {
                 </div>
               )}
               <div className="flex-shrink-0 px-5 py-2 text-[11px] text-neutral-400 border-t border-neutral-200/60">
-                坐席只读：需要接手时点「接管转人工」，接管后会话移到左侧转人工分组
+                {aiBand === 'ai'
+                  ? '坐席只读：需要接手时点「接管转人工」，接管后会话移到「接待中」并归属到你名下。'
+                  : '这条会话在企微那边（待接入 / 企微人工），本平台发不出消息；「结束本段」后顾客下一条消息会回到智能客服接待。'}
               </div>
             </>
           ) : detailError && !detail ? (
@@ -669,27 +1126,117 @@ export default function HumanAgentSessionsPage() {
               </Button>
             </div>
           ) : !detail ? (
-            <div className="flex-1 flex items-center justify-center text-sm text-neutral-400">
-              <MessageSquare className="w-5 h-5 mr-2" />
-              选择左侧会话开始接待
+            <div className="flex-1 flex flex-col items-center justify-center text-sm text-neutral-400 gap-2">
+              <MessageSquare className="w-5 h-5" />
+              <span>选择左侧会话开始接待</span>
+              <span className="text-[11px] text-neutral-300">
+                待接待 → 认领 → 回复 → 结束；也可以直接接管 AI 会话
+              </span>
             </div>
           ) : (
             <>
-              {/* 会话头部 */}
-              <div className="flex items-center justify-between flex-shrink-0 px-5 h-12 border-b border-neutral-200/80">
-                <div className="text-sm font-medium text-neutral-800">
-                  {detail.customerName || '顾客'}
-                  {detail.customerPhone && (
-                    <span className="ml-2 text-xs text-neutral-400">{detail.customerPhone}</span>
-                  )}
+              {/* 会话头：身份 + 接待人 + 接案动作 */}
+              <div className="flex-shrink-0 px-5 pt-2.5 pb-2 border-b border-neutral-200/80">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-sm font-semibold text-neutral-900 truncate">
+                        {customerLabel(detail)}
+                      </span>
+                      {detail.channel === KF_CHANNEL && (
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px] shrink-0">
+                          微信客服
+                        </span>
+                      )}
+                      <span className="text-[11px] text-neutral-400 shrink-0">
+                        {statusLabel(detail.status)}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex items-center gap-3 text-[11px] text-neutral-500 flex-wrap">
+                      <span data-testid="kf-detail-owner">
+                        接待人：
+                        <span className={detail.employeeName ? 'text-neutral-700' : 'text-amber-600'}>
+                          {ownerLabel(detail.employeeName)}
+                        </span>
+                      </span>
+                      {detail.status === 'waiting' && (
+                        <span className={cn(waitingSeconds > WAIT_WARN_SECONDS && 'text-red-600')}>
+                          已等 {formatWait(waitingSeconds)}
+                        </span>
+                      )}
+                      {detail.status === 'active' && <span>已接待 {formatWait(waitingSeconds)}</span>}
+                      {externalRef(detail.externalUserid) && (
+                        <span>顾客标识 · {externalRef(detail.externalUserid)}</span>
+                      )}
+                      {detail.customerPhone && <span>{maskPhone(detail.customerPhone)}</span>}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {!detail.employeeId && me && detail.status === 'waiting' && (
+                      <Button
+                        size="sm"
+                        data-testid="kf-claim"
+                        disabled={claiming}
+                        onClick={() => void handleClaim()}
+                      >
+                        {claiming ? '认领中…' : '认领'}
+                      </Button>
+                    )}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      data-testid="kf-internal-toggle"
+                      aria-pressed={internalMode}
+                      onClick={() => setInternalMode(v => !v)}
+                      title="内部备注：只给同事看，顾客收不到"
+                    >
+                      内部备注
+                    </Button>
+                    {detail.channel === KF_CHANNEL && detail.aiSessionId && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        data-testid="kf-return-ai"
+                        disabled={returning}
+                        onClick={() => void handleReturnToAi()}
+                        title="结束人工接待，把会话交回智能客服"
+                      >
+                        {returning ? '交还中…' : '交还智能客服'}
+                      </Button>
+                    )}
+                    {(detail.status === 'waiting' || detail.status === 'active') && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        data-testid="kf-end"
+                        onClick={() => {
+                          setEndError(null)
+                          setEndOpen(true)
+                        }}
+                      >
+                        结束会话
+                      </Button>
+                    )}
+                  </div>
                 </div>
-                <div className="text-xs text-neutral-400">{statusLabel(detail.status)}</div>
+                {claimError && (
+                  <div role="alert" data-testid="kf-claim-failed" className="mt-1.5 text-[11px] text-red-600">
+                    {claimError}
+                  </div>
+                )}
+                {/* 非 2/3 态的交还错误在这里说；2/3 态由输入区的提示层统一说（不重复两遍） */}
+                {returnError && !kfBlockedText && (
+                  <div
+                    role="alert"
+                    data-testid="kf-return-ai-failed"
+                    className="mt-1.5 text-[11px] text-red-600"
+                  >
+                    {returnError}
+                  </div>
+                )}
               </div>
 
-              {/* 微信客服 48h 窗口（issue #9375）：坐席要**现在**看到还剩几条、窗口何时关，
-                  而不是写完一大段才发现发不出去。倒计时用一次性 `Date.now()`（不挂定时器，
-                  免得页面快照随秒抖动；5s 轮询本身会带来新的读数）。
-                  普通人工会话没有 48h 窗口 ⇒ 这一行整个不画。 */}
+              {/* 微信客服 48h 窗口（issue #9375）：坐席要**现在**看到还剩几条、窗口何时关 */}
               {detail.channel === KF_CHANNEL && (
                 <div
                   data-testid="kf-detail-budget"
@@ -697,8 +1244,7 @@ export default function HumanAgentSessionsPage() {
                 >
                   本会话剩余可发 {kfBudgetRemaining(detail)} 条 ·{' '}
                   {kfWindowCountdown(detail.budgetWindowExpiresAt, nowMs)}
-                  {/* 最近一条没投递出去时把企微错码摆到同一行（issue #9422）：
-                      否则坐席看着蓝气泡以为发到了，顾客那边其实什么都没有 */}
+                  {/* 最近一条没投递出去时把企微错码摆到同一行（issue #9422） */}
                   {detail.sendStatus === 'failed' && (
                     <span className="ml-2 text-red-600" data-testid="kf-detail-send-failed">
                       · {kfSendStatusLabel(detail.sendStatus, detail.sendFailType)}
@@ -708,8 +1254,15 @@ export default function HumanAgentSessionsPage() {
               )}
 
               {/* 消息区 */}
-              <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-4 space-y-3 bg-neutral-50/50">
-                {/* 历史读失败：可见 + 可重试（不把故障画成「转人工前没聊过」，issue #6713 类级口径） */}
+              <div
+                ref={scrollRef}
+                onScroll={e => {
+                  const el = e.currentTarget
+                  atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+                }}
+                className="flex-1 overflow-y-auto px-5 py-4 space-y-3 bg-neutral-50/50"
+              >
+                {/* 历史读失败：可见 + 可重试（不把故障画成「转人工前没聊过」，issue #9429/#6713） */}
                 {detail.channel === KF_CHANNEL && kfHistoryError && (
                   <div
                     role="alert"
@@ -770,17 +1323,17 @@ export default function HumanAgentSessionsPage() {
                 {detail.messages?.map(m => (
                   <div
                     key={m.id}
-                    className={cn(
-                      'flex',
-                      m.senderType === 'agent' ? 'justify-end' : 'justify-start',
-                    )}
+                    className={cn('flex', m.senderType === 'agent' ? 'justify-end' : 'justify-start')}
                   >
                     <div
                       className={cn(
                         'max-w-[70%] px-3 py-2 rounded-lg text-sm shadow-sm',
-                        m.senderType === 'agent' && 'bg-primary-500 text-white',
-                        m.senderType === 'customer' && 'bg-white text-neutral-800 border border-neutral-200',
-                        m.senderType === 'system' && 'bg-neutral-100 text-neutral-400 text-xs mx-auto',
+                        m.senderType === 'agent' && !m.isInternal && 'bg-primary-500 text-white',
+                        m.senderType === 'customer' &&
+                          'bg-white text-neutral-800 border border-neutral-200',
+                        m.senderType === 'system' &&
+                          'bg-neutral-100 text-neutral-400 text-xs mx-auto',
+                        m.isInternal && 'bg-amber-50 text-amber-900 border border-amber-200',
                       )}
                     >
                       {m.senderType === 'system' && <div className="text-center">{m.content}</div>}
@@ -790,10 +1343,18 @@ export default function HumanAgentSessionsPage() {
                           <div
                             className={cn(
                               'mt-1 flex items-center gap-1.5 text-[10px]',
-                              m.senderType === 'agent' ? 'text-white/70' : 'text-neutral-400',
+                              m.senderType === 'agent' && !m.isInternal
+                                ? 'text-white/70'
+                                : 'text-neutral-400',
                             )}
                           >
-                            <span>{m.senderType === 'agent' ? '客服' : '顾客'}</span>
+                            <span>
+                              {m.isInternal
+                                ? '内部备注 · 顾客不可见'
+                                : m.senderType === 'agent'
+                                  ? '客服'
+                                  : '顾客'}
+                            </span>
                             <DateTimeCell value={m.createdAt} />
                           </div>
                         </>
@@ -803,54 +1364,269 @@ export default function HumanAgentSessionsPage() {
                 ))}
               </div>
 
-              {/* 输入区 */}
-              <div className="flex-shrink-0 px-4 py-3 border-t border-neutral-200/80 bg-white">
-                {/* 提示层（失败重试 / 2·3 态发不出去 / 结束本段失败 / 额度用尽）— issue #9494 起收进组件 */}
-                <KfReplyNotices
-                  failedContent={failedContent}
-                  onRetry={() => void handleSend(failedContent ?? undefined)}
-                  loading={loading}
-                  blockedReason={kfBlockedText}
-                  returning={returning}
-                  onReturnToAi={() => void handleReturnToAi()}
-                  returnError={returnError}
-                  budgetExhausted={kfBudgetExhausted}
-                  budgetLabel={kfBudgetLabel(selectedSession)}
-                />
-                <div className="flex items-center gap-2">
-                  <textarea
-                    className="flex-1 h-10 px-3 py-2 text-sm border border-neutral-200 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-primary-200"
-                    placeholder={
-                      kfBlockedText
-                        ? '企微侧正在接待这条会话，本平台暂时发不出消息'
-                        : kfBudgetExhausted
-                          ? '微信客服 48 小时额度已用完，暂时无法发送'
-                          : '输入回复内容，Enter 发送，Shift+Enter 换行'
-                    }
-                    value={input}
-                    onChange={e => setInput(e.target.value)}
-                    disabled={inputDisabled}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
-                        e.preventDefault()
-                        handleSend()
-                      }
-                    }}
-                  />
-                  <button
-                    onClick={() => handleSend()}
-                    disabled={!input.trim() || loading || inputDisabled}
-                    className="h-10 px-4 rounded-lg bg-primary-500 text-white text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
-                  >
-                    <Send className="w-4 h-4" />
-                    发送
-                  </button>
+              {/* 输入区（已结束 ⇒ 只读，不留一个点了会报错的输入框） */}
+              {detail.status === 'ended' || detail.status === 'transferred' ? (
+                <div
+                  data-testid="kf-session-closed"
+                  className="flex-shrink-0 px-5 py-3 border-t border-neutral-200/80 bg-neutral-50 text-xs text-neutral-500 flex items-center gap-2"
+                >
+                  <CheckCheck className="w-4 h-4 text-neutral-400" />
+                  会话已结束
+                  {detail.endedAt ? ` · ${new Date(detail.endedAt).toLocaleString('zh-CN')}` : ''}
+                  ；顾客再发消息会重新进入待接待。
                 </div>
-              </div>
+              ) : (
+                <div className="flex-shrink-0 px-4 py-3 border-t border-neutral-200/80 bg-white">
+                  {/* 提示层（失败重试 / 2·3 态发不出去 / 交还失败 / 额度用尽）— issue #9494 起收进组件 */}
+                  <KfReplyNotices
+                    failedContent={failedContent}
+                    onRetry={() => void handleSend(failedContent ?? undefined)}
+                    loading={loading}
+                    blockedReason={kfBlockedText}
+                    returning={returning}
+                    onReturnToAi={() => void handleReturnToAi()}
+                    returnError={returnError}
+                    budgetExhausted={kfBudgetExhausted}
+                    budgetLabel={kfBudgetLabel(selectedSession)}
+                  />
+                  {internalMode && (
+                    <div className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-700">
+                      内部备注模式：只给同事看，不会发给顾客，也不占 48h 额度。
+                    </div>
+                  )}
+                  <div className="flex items-end gap-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 mb-1">
+                        <button
+                          type="button"
+                          data-testid="kf-quick-reply"
+                          aria-expanded={quickOpen}
+                          onClick={() => setQuickOpen(v => !v)}
+                          className="flex items-center gap-1 h-6 px-2 rounded border border-neutral-200 text-[11px] text-neutral-600 hover:bg-neutral-50"
+                        >
+                          <Sparkles className="w-3 h-3 text-neutral-400" />
+                          快捷话术
+                          <ChevronDown
+                            className={cn('w-3 h-3 transition-transform', quickOpen && 'rotate-180')}
+                          />
+                        </button>
+                        <span className="text-[11px] text-neutral-400">
+                          Enter 发送 · Shift+Enter 换行
+                        </span>
+                      </div>
+                      {quickOpen && (
+                        <div
+                          data-testid="kf-quick-replies"
+                          className="mb-2 max-h-56 overflow-y-auto rounded-lg border border-neutral-200 bg-white shadow-sm divide-y divide-neutral-100"
+                        >
+                          {KF_QUICK_REPLIES.map((q, index) => (
+                            <button
+                              key={`${q.group}-${q.title}`}
+                              type="button"
+                              data-testid={`kf-quick-reply-${index}`}
+                              onClick={() => {
+                                setInput(prev => (prev.trim() ? `${prev}\n${q.content}` : q.content))
+                                setQuickOpen(false)
+                              }}
+                              className="w-full text-left px-3 py-2 hover:bg-neutral-50"
+                            >
+                              <div className="flex items-center gap-2">
+                                <span className="text-[10px] px-1 py-0.5 rounded bg-neutral-100 text-neutral-500">
+                                  {q.group}
+                                </span>
+                                <span className="text-xs font-medium text-neutral-800">{q.title}</span>
+                              </div>
+                              <div className="mt-0.5 text-[11px] text-neutral-500 line-clamp-1">
+                                {q.content}
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <textarea
+                        className="w-full h-20 px-3 py-2 text-sm border border-neutral-200 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-primary-200"
+                        placeholder={
+                          kfBlockedText
+                            ? '企微侧正在接待这条会话，本平台暂时发不出消息'
+                            : kfBudgetExhausted
+                              ? '微信客服 48 小时额度已用完，暂时无法发送'
+                              : '输入回复内容，Enter 发送，Shift+Enter 换行'
+                        }
+                        value={input}
+                        onChange={e => setInput(e.target.value)}
+                        disabled={inputDisabled}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault()
+                            handleSend()
+                          }
+                        }}
+                      />
+                    </div>
+                    <button
+                      onClick={() => handleSend()}
+                      disabled={!input.trim() || loading || inputDisabled}
+                      className="h-10 px-4 rounded-lg bg-primary-500 text-white text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
+                    >
+                      <Send className="w-4 h-4" />
+                      发送
+                    </button>
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>
+
+        {/* 右：顾客与会话事实（窄屏隐藏；动作都在中栏头部，不因隐藏而丢） */}
+        {(detail || aiSelectedId) && (
+          <aside
+            data-testid="kf-right-panel"
+            className="hidden xl:flex w-72 flex-shrink-0 border-l border-neutral-200/80 flex-col overflow-y-auto bg-white"
+          >
+            <div className="px-4 py-3 border-b border-neutral-100">
+              <div className="text-[11px] font-medium text-neutral-400">顾客</div>
+              <div className="mt-2 flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-full bg-neutral-100 text-neutral-500 flex items-center justify-center text-xs">
+                  {detail ? avatarText(detail) : selectedAiRow?.ref?.slice(0, 2).toUpperCase() ?? 'AI'}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-neutral-800 truncate">
+                    {detail ? customerLabel(detail) : selectedAiRow?.title ?? '顾客'}
+                  </div>
+                  <div className="text-[11px] text-neutral-400 truncate">
+                    {detail?.channel === KF_CHANNEL ? '微信客服 · 外部联系人' : '平台内顾客'}
+                  </div>
+                </div>
+              </div>
+              <div className="mt-3 space-y-1.5 text-[11px] text-neutral-500">
+                <div className="flex justify-between gap-2">
+                  <span className="text-neutral-400">顾客标识</span>
+                  <span className="text-neutral-700">
+                    {externalRef(detail?.externalUserid) ?? selectedAiRow?.ref ?? '—'}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-neutral-400">手机号</span>
+                  <span className="text-neutral-700">{maskPhone(detail?.customerPhone) ?? '未留'}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-neutral-400">来源</span>
+                  <span className="text-neutral-700">
+                    {detail ? (detail.channel === KF_CHANNEL ? '微信客服' : '平台会话') : '微信客服'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-4 py-3 border-b border-neutral-100">
+              <div className="text-[11px] font-medium text-neutral-400">本次会话</div>
+              <div className="mt-2 space-y-1.5 text-[11px]">
+                <div className="flex justify-between gap-2">
+                  <span className="text-neutral-400">转入时间</span>
+                  <span className="text-neutral-700">
+                    {detail?.createdAt ? new Date(detail.createdAt).toLocaleString('zh-CN') : '—'}
+                  </span>
+                </div>
+                {detail?.reason && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-neutral-400 shrink-0">转人工原因</span>
+                    <span className="text-neutral-700 text-right">{detail.reason}</span>
+                  </div>
+                )}
+              </div>
+              {detail && !detail.employeeId && detail.status === 'waiting' && (
+                <div className="mt-2 rounded-md bg-amber-50 px-2 py-1.5 text-[11px] text-amber-700 leading-relaxed">
+                  还没有人认领。认领后这位顾客的接待记录会归到你名下。
+                </div>
+              )}
+            </div>
+
+            <div className="px-4 py-3">
+              <div className="text-[11px] font-medium text-neutral-400">下一步</div>
+              <ul className="mt-2 space-y-1.5 text-[11px] text-neutral-500 leading-relaxed">
+                <li className="flex items-start gap-1.5">
+                  <Clock className="w-3 h-3 mt-0.5 text-neutral-300 shrink-0" />
+                  先回复顾客，再结束会话；结束要选原因，方便复盘。
+                </li>
+                <li className="flex items-start gap-1.5">
+                  <Sparkles className="w-3 h-3 mt-0.5 text-neutral-300 shrink-0" />
+                  常用问题直接用「快捷话术」，比手打快。
+                </li>
+                <li className="flex items-start gap-1.5">
+                  <Bot className="w-3 h-3 mt-0.5 text-neutral-300 shrink-0" />
+                  AI 能接的问题点「交还智能客服」，人工只处理 AI 搞不定的。
+                </li>
+              </ul>
+            </div>
+          </aside>
+        )}
       </div>
+
+      {/* 结束会话弹层：原因必选（默认已解决），备注可选 */}
+      {endOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30"
+          role="dialog"
+          aria-modal="true"
+          aria-label="结束会话"
+        >
+          <div className="w-[440px] rounded-xl bg-white p-5 shadow-xl">
+            <h3 className="text-sm font-semibold text-neutral-900">结束会话</h3>
+            <p className="mt-1 text-xs text-neutral-500">
+              结束后会话进入「已结束」；顾客再发消息会重新进入待接待。
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2" data-testid="kf-end-reasons">
+              {END_REASONS.map(reason => (
+                <button
+                  key={reason}
+                  type="button"
+                  aria-pressed={endReason === reason}
+                  onClick={() => setEndReason(reason)}
+                  className={cn(
+                    'h-7 px-2.5 rounded-md border text-xs',
+                    endReason === reason
+                      ? 'border-primary-300 bg-primary-50 text-primary-700'
+                      : 'border-neutral-200 text-neutral-600 hover:bg-neutral-50',
+                  )}
+                >
+                  {reason}
+                </button>
+              ))}
+            </div>
+            <textarea
+              data-testid="kf-end-note"
+              value={endNote}
+              onChange={e => setEndNote(e.target.value)}
+              placeholder="补充说明（可选）"
+              className="mt-3 w-full h-16 px-3 py-2 text-sm border border-neutral-200 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-primary-200"
+            />
+            {endError && (
+              <div role="alert" data-testid="kf-end-failed" className="mt-2 text-xs text-red-600">
+                {endError}
+              </div>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                data-testid="kf-end-cancel"
+                onClick={() => setEndOpen(false)}
+              >
+                取消
+              </Button>
+              <Button
+                size="sm"
+                data-testid="kf-end-submit"
+                disabled={ending}
+                onClick={() => void handleEnd()}
+              >
+                {ending ? '结束中…' : '确认结束'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

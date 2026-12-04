@@ -940,7 +940,7 @@ cases:
       - "服务端 `ok:false` 时必须把 `error` **原样带回**（企微错因是可行动的，吞成一句「结束失败」等于让人重试到死）"
       - "响应体为空时仍返回带 `sessionId` 的结构（调用方不会读到 undefined）"
     skip_reason: "[frontend-contract] 纯前端请求形状判据，非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-12-01 新增（issue #9457 / QA Growth Gate 要求 src 新增文件必须有对应测试）：3 条判据锁 URL / 错误透出 / 空体兜底。"
+    merge_log: "2026-12-01 新增（issue #9457 / QA Growth Gate 要求 src 新增文件必须有对应测试）：3 条判据锁 URL / 错误透出 / 空体兜底。 ｜ 2026-12-04 修（issue #9567）：① `ApiResponse` 信封读错（读了 `res.data` 而不是 `res.data.data`）⇒ 服务端 `ok:false` 被当成功；旧单测按**裸对象** mock 属假绿，现按真实信封判；② 页面调用改用 **KF 会话 id**（`detail.aiSessionId`）—— 旧实现传本地人工会话 id，服务端 `selectBySessionId` 永远找不到会话。"
     traces:
       tests:
         - "frontend/admin-web/tests/unit/lib/kf-session-recovery.test.ts"
@@ -1208,5 +1208,36 @@ cases:
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfTransferServiceTest.java"
+      ci: [pr-check.yml]
+      verifies: []
+
+  - id: KF-054
+    legacy_id: ""
+    title: "在线接待工作台 v2 — 分诊 / 顾客可辨 / 接待人归属 / 值班状态 / 会话闭环（issue #9567）"
+    domains: [kf]
+    tier: normal
+    tags: [kf, workspace, ui, assignment, seat, handoff]
+    truths_ref: [kf.decision]
+    user_inputs:
+      - "工作台同时存在待接待 / 接待中 / AI 接待 / 已结束会话；坐席首次进入后认领、回复、结束或交还 AI"
+    precondition: "frontend-contract：jsdom + mock agentSessionApi / kfSeatApi / kfAiSessionApi；backend-contract：Mockito + MockMvc（企微客户端为替身）"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "分诊：默认段按「待接待 > 接待中 > AI」优先；每段只含对应状态；已结束按需以 `status=ended` 取，不混进未结案列表（`status=open` = waiting+active）"
+      - "顾客可辨：KF 会话没有昵称/手机号 ⇒ 显示「微信顾客 · external_userid 尾号」；有真名用真名；未分配明说「未分配」，不画空；手机号脱敏"
+      - "归属：首位回复或点「认领」调用 `/assign`（employeeId = 当前坐席），详情接待人回显；坐席首次访问 `/me` 按 `(tenant_id,user_id)` 懒开通（status=online、上限 5），并发首访撞唯一索引时回读已有行"
+      - "值班状态：`/me/status` 只切本人；切换失败必须回滚（不画假状态）；接待量 n/上限 用服务端 activeCount"
+      - "闭环：结束必须选原因（默认已解决），原因写进系统消息；结束后移入已结束、输入区只读；交还 AI 传 **KF 会话 id**；内部备注 isInternal=true（顾客侧收不到）；快捷话术点选填入输入框"
+      - "AI 段按企微 state 分档（issue #9541）：0/1 = AI 接待中（可接管）；2 = 企微待接入（本平台发不出消息，给「结束本段」）；3 = 企微人工（同样发不出）；4 不入列表。`selectAiHandled` 只排 4 —— 把 2/3 一起过滤 = 顾客从工作台消失，不过滤 = 冒充 AI 接待"
+    skip_reason: "[frontend-contract] 判据是 jsdom 渲染 + Java 单测，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-04 新增（issue #9567）：工作台从「混排列表 + 只读对话」改为「分诊 / 对话 / 顾客与操作」三栏；补坐席懒开通、认领、结束原因、值班状态、内部备注、快捷话术；AI 段按企微 state 分档（关联 #9541：2/3 不再冒充 AI 接待，但仍可见并给「结束本段」出口）。设计/审计：docs/design/online-reception-workbench-v2.md"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/lib/kf-workbench.test.ts"
+        - "frontend/admin-web/tests/unit/pages/human-sessions-v2.test.tsx"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/AgentSeatServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/AgentSessionControllerSeatTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/AgentSessionServiceTest.java"
       ci: [pr-check.yml]
       verifies: []

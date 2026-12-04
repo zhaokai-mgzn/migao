@@ -367,7 +367,10 @@ describe('在线接待工作台 - 企微侧接管（2/3）事前拦截（issue #
 
     fireEvent.click(screen.getByTestId('kf-return-to-ai'))
 
-    expect(returnToAiMock).toHaveBeenCalledWith('as-1')
+    // ✅ 传 **KF 会话 id**（`aiSessionId`），不是本地人工会话 id：
+    //    服务端 `KfSessionAdminService::returnToAi` 按 `kf_session_remote.session_id` 找会话，
+    //    传 `as-1` 会永远「会话当前段已结束」（2026-12-04 修，关联 #9457/#9567）
+    expect(returnToAiMock).toHaveBeenCalledWith('ai-1')
     expect((await screen.findByTestId('kf-return-to-ai-failed')).textContent).toMatch(/没有接待人员/)
   })
 
