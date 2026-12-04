@@ -52,7 +52,7 @@ class CustomerOrderQueryTool(BaseTool):
         "【参数】action 必填：list（默认，当前用户订单列表分页，支持 status/page/page_size）；"
         "recent_address（无参数，取最近一笔有收货地址的订单，返回 "
         "has_address/customer_name/customer_phone/customer_address/order_no，供 form 预填）。"
-        "【反例】顾客问物流/快递用 customer_logistics_track；"
+        "【反例】顾客问物流轨迹时告知轨迹由物流系统提供（本工具不查轨迹）；"
         "商户员工查询订单用 order_query（管理/改单等写操作**不在 Agent 能力内**，引导其到商家后台订单页处理）。"
         "【标注】READONLY — 仅查询当前登录顾客自己的订单，结果由系统强制按用户过滤，无需也无法传用户标识"
     )

@@ -96,7 +96,7 @@ class TestXiaobuMultiTurnScenarios:
         """
         Case 4：跨 Skill 复杂场景
         ========================
-        场景：商品咨询 → 查订单 → 问物流 → 问保养知识 → 售后投诉
+        场景：商品咨询 → 查订单 → 问生产进度 → 问保养知识 → 售后投诉
         测试 5 种不同意图在一个会话中的切换
         验证：Skill 切换正确，上下文不丢失
         """
@@ -134,10 +134,11 @@ class TestXiaobuMultiTurnScenarios:
                     "",
                     tool_calls=[{"name": "order_query", "args": {"order_id": "ORD20250501001"}, "id": f"tc_{call_idx}"}],
                 )
-            if "物流" in user_text or "快递" in user_text:
+            if "进度" in user_text or "做到哪" in user_text:
+                # 物流轨迹查询已于 issue #9570 整体退场 ⇒ 本轮改查**仍存活**的生产进度能力
                 return _make_llm_response(
                     "",
-                    tool_calls=[{"name": "customer_logistics_track", "args": {"order_id": "ORD20250501001"}, "id": f"tc_{call_idx}"}],
+                    tool_calls=[{"name": "production_progress_query", "args": {"order_no": "ORD20250501001"}, "id": f"tc_{call_idx}"}],
                 )
             if "保养" in user_text or "清洗" in user_text:
                 # [RAG 禁用] knowledge_search 已下线，改为直接文本回复
@@ -158,6 +159,12 @@ class TestXiaobuMultiTurnScenarios:
                     "success": True,
                     "data": {"items": [MOCK_ORDER], "total": 1},
                 }
+            elif "production/progress" in path:
+                resp.json.return_value = {
+                    "success": True,
+                    "data": {"order_no": "ORD20250501001", "progress_percent": 40,
+                             "current_operation": "韩褶", "positions": []},
+                }
             elif "orders" in path:
                 resp.json.return_value = {"success": True, "data": {**MOCK_ORDER}}
             else:
@@ -170,14 +177,11 @@ class TestXiaobuMultiTurnScenarios:
         with patch("app.graph.skills.base_skill.get_skill_llm") as mock_llm_factory, \
              patch("app.utils.http_client.AdminApiClient._get_client") as mock_client, \
              patch("app.config.settings") as mock_settings, \
-             patch("app.router.intent_classifier.IntentClassifier.classify") as mock_classify, \
-             patch("app.tools.logistics_track.settings") as mock_log_settings:
+             patch("app.router.intent_classifier.IntentClassifier.classify") as mock_classify:
 
             mock_settings.SEMANTIC_CACHE_ENABLED = False
             mock_settings.DASHSCOPE_API_KEY = ""
             mock_settings.DASHSCOPE_MODEL = "qwen-test"
-            mock_log_settings.LOGISTICS_APPCODE = ""
-            mock_log_settings.LOGISTICS_API_URL = "https://fake.api/kdi"
 
             mock_llm = MagicMock()
             mock_llm.bind_tools.return_value = mock_llm
@@ -201,8 +205,8 @@ class TestXiaobuMultiTurnScenarios:
             resp2 = await runner.send("帮我查一下订单 ORD20250501001")
             assert resp2.content, "Turn 2: 订单查询回复不应为空"
 
-            resp3 = await runner.send("这个订单的物流到哪了")
-            assert resp3.content, "Turn 3: 物流查询回复不应为空"
+            resp3 = await runner.send("这个订单的生产进度到哪了")
+            assert resp3.content, "Turn 3: 生产进度查询回复不应为空"
 
             resp4 = await runner.send("窗帘收到后怎么保养")
             assert resp4.content, "Turn 4: 知识库回复不应为空"

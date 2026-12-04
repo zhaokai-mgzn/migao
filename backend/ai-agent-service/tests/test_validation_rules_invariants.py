@@ -273,7 +273,7 @@ class TestDuplicateKeyDetectorIsNotVacuous:
         src = (
             'INTENT_TOOL_MAP = {\n'
             '    IntentType.ORDER_QUERY: ["order_query"],\n'
-            '    IntentType.LOGISTICS_TRACK: ["logistics_track"],\n'
+            '    IntentType.ORDER_CREATE: ["order_create"],\n'
             '    IntentType.ORDER_QUERY: ["order_query", "order_manage"],\n'
             '}'
         )

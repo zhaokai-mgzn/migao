@@ -87,10 +87,8 @@ const manual = {
   code: 'manual',
   displayName: '手填单号',
   logisticsType: null,
-  trackQueryCode: null,
   canCreate: false,
   canCancel: false,
-  canTrack: false,
   mode: 'manual' as const,
 }
 
@@ -99,10 +97,8 @@ function capabilitiesFor(canCreate: boolean): WaybillCapabilities {
     code: 'sf',
     displayName: '顺丰速运',
     logisticsType: 'express' as const,
-    trackQueryCode: 'SF',
     canCreate,
     canCancel: false,
-    canTrack: false,
     mode: canCreate ? ('api' as const) : ('manual' as const),
   }
   return {

@@ -251,27 +251,6 @@
    ],
    "source_sha256": "5c69ee005871ae534946a66672e3a42b7104cbbf1d251a9dc4069a7d4c2721b7"
   },
-  "customer_logistics_track": {
-   "actions": null,
-   "actions_unattributed": [
-    "list"
-   ],
-   "dynamic": false,
-   "file": "backend/ai-agent-service/app/tools/customer_logistics_track.py",
-   "keys": [
-    "all_in_transit_total",
-    "logistics",
-    "logistics_list",
-    "total"
-   ],
-   "literal_keys": [
-    "all_in_transit_total",
-    "logistics",
-    "logistics_list",
-    "total"
-   ],
-   "source_sha256": "1f6981f66ad922fd77f8a968b5551f7e23350c5bb3bc197be421fe8e33590777"
-  },
   "customer_manage": {
    "actions": {
     "detail": {
@@ -382,7 +361,7 @@
     "total",
     "total_pages"
    ],
-   "source_sha256": "a4f4441e5e9aa0e1555f77ecfd2f67fd63c08bebe448082fbd9f65bfeb065b77"
+   "source_sha256": "0cad8d53d6554a4363ff70c2de014c6fb841ca0cfae1068aa894614496f75813"
   },
   "dashboard_stats": {
    "actions": {
@@ -737,28 +716,6 @@
    ],
    "source_sha256": "89743419f9d57cf946e314dfc1a11e9dff8a04f02b88de11be4bd35eed52e838"
   },
-  "logistics_track": {
-   "actions": null,
-   "dynamic": true,
-   "file": "backend/ai-agent-service/app/tools/logistics_track.py",
-   "keys": [
-    "company",
-    "latest",
-    "order_id",
-    "status",
-    "status_text",
-    "traces",
-    "tracking_number"
-   ],
-   "literal_keys": [],
-   "shape_notes": [
-    "**cached",
-    "data ← self._transform_api_response(api_result, tracking_number, co",
-    "data=await get_logistics_trace_cache().get(context.tenant_id, tra",
-    "data=self._transform_api_response(api_result, tracking_number, co"
-   ],
-   "source_sha256": "8fd53dc6efab57c564ff717debc52131fed80fd4731b1f55d6ecb10439ec1035"
-  },
   "marketing_poster": {
    "actions": null,
    "dynamic": false,
@@ -952,7 +909,7 @@
     "data ← response.get('data', {})",
     "data=response.get('data', {})"
    ],
-   "source_sha256": "acc2dff8808c8f6a4f4d3354fa4fc812d348b865d18cb95717bb2d72000be680"
+   "source_sha256": "117f2ac9db1862ab23056f156b924939f15775741b7615762a68a5919d945e59"
   },
   "payment_qrcode_query": {
    "actions": null,
@@ -962,7 +919,7 @@
     "payment_qrcodes"
    ],
    "literal_keys": [],
-   "source_sha256": "bce8d29d63da972e9fc8347c60e199709e1ceac0fba1040c142642f7f23ea033"
+   "source_sha256": "2fea1336c41296316bc305b775ca056a60a1f177a8b1d959c8203520d36dda54"
   },
   "piecework_query": {
    "actions": null,
@@ -1304,7 +1261,7 @@
     "data ← response.get('data')",
     "data=response.get('data')"
    ],
-   "source_sha256": "146f999b67d9279e03bdf66f669209f3152db19faea6d7655c8a30074d950881"
+   "source_sha256": "ddf041c9bdf520a0be2a921b5c8a9653b869e9ed59d18d6237a1b6cc3b766007"
   },
   "production_worklog_query": {
    "actions": null,

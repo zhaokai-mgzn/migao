@@ -40,7 +40,6 @@ _NON_TOOL_MODULES = {"base.py", "registry.py", "langchain_adapter.py", "__init__
 # 未收敛到模块级 VALID_ACTIONS 的遗留 action 工具：无法机器判「enum ↔ execute 分支」一致，
 # 显式登记（集合封闭：新工具必须提供 VALID_ACTIONS 才能进本文件的白名单以外路径）。
 _NO_VALID_ACTIONS_ALLOWLIST = {
-    "customer_logistics_track",
     "order_query",
     "customer_order_query",
     "aftersale_query",

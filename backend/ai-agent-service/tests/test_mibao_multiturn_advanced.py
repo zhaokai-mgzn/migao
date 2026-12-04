@@ -144,7 +144,7 @@ class TestMibaoMultiturnAdvanced:
         """
         Case 25: 跨4个Skill的复杂指代消解链（5轮）
         验证重点：跨Skill指代消解、实体传递
-        涉及Skill: product, order, knowledge | Tools: product_search, order_query, logistics_track, knowledge_search, order_manage
+        涉及Skill: product, order, knowledge | Tools: product_search, order_query, production_progress_query, knowledge_search, order_manage
         """
         runner = MultiTurnRunner(25, "跨4个Skill的复杂指代消解链")
         mock_graph = AsyncMock()
@@ -189,16 +189,17 @@ class TestMibaoMultiturnAdvanced:
 
         await runner.run_turn(
             turn_num=3,
-            user_message="第一个订单的物流到哪了",
+            user_message="第一个订单的生产进度到哪了",
             expected_graph_result=make_graph_result(
-                final_answer="订单ORD20250501088物流：\n- 快递: 顺丰 SF20250502001\n- 状态: 已到达杭州分拣中心\n- 预计明天送达",
-                skill_used="order", intent="logistics_track", confidence=0.88,
-                tool_name="logistics_track",
-                tool_args={"order_id": "ORD20250501088"},
-                tool_result_data={"tracking_number": "SF20250502001", "status": "in_transit"},
+                final_answer="订单ORD20250501088生产进度：\n- 当前工序: 韩褶\n- 总进度: 40%\n- 预计交期: 5月8日",
+                skill_used="order", intent="production_progress_query", confidence=0.88,
+                tool_name="production_progress_query",
+                tool_args={"order_no": "ORD20250501088"},
+                tool_result_data={"order_no": "ORD20250501088", "progress_percent": 40,
+                                  "current_operation": "韩褶"},
             ),
             checks=[
-                {"fn": lambda s, r, e: "SF20250502001" in r.content or "物流" in r.content, "desc": "物流追踪（指代消解'第一个订单'→ORD20250501088）"},
+                {"fn": lambda s, r, e: "韩褶" in r.content or "40" in r.content, "desc": "生产进度（指代消解'第一个订单'→ORD20250501088）"},
             ],
         )
 
@@ -351,7 +352,7 @@ class TestMibaoMultiturnAdvanced:
         """
         Case 27: 会话中途主题切换与回溯（6轮）
         验证重点：主题切换、"回到刚才"的回溯、两个主题并行
-        涉及Skill: product, order | Tools: product_detail, logistics_track, product_manage
+        涉及Skill: product, order | Tools: product_detail, order_query, product_manage
         """
         runner = MultiTurnRunner(27, "会话中途主题切换与回溯")
         mock_graph = AsyncMock()
@@ -374,28 +375,29 @@ class TestMibaoMultiturnAdvanced:
 
         await runner.run_turn(
             turn_num=2,
-            user_message="等一下，先帮我查个物流 ORD20250501088",
+            user_message="等一下，先帮我查个订单 ORD20250501088",
             expected_graph_result=make_graph_result(
-                final_answer="订单ORD20250501088物流：\n- 快递: 韵达 YD20250502333\n- 状态: 配送中\n- 预计今天送达\n查完了，需要继续看刚才的商品吗？",
-                skill_used="order", intent="logistics_track", confidence=0.92,
-                tool_name="logistics_track",
+                final_answer="订单ORD20250501088：\n- 状态: 已发货\n- 快递: 韵达 YD20250502333\n- 下单时间: 5月1日\n查完了，需要继续看刚才的商品吗？",
+                skill_used="order", intent="order_query", confidence=0.92,
+                tool_name="order_query",
                 tool_args={"order_id": "ORD20250501088"},
-                tool_result_data={"tracking_number": "YD20250502333", "company": "韵达", "status": "delivering"},
+                tool_result_data={"order_no": "ORD20250501088", "status": "shipped",
+                                  "logistics": {"trackingNo": "YD20250502333", "company": "韵达"}},
             ),
             checks=[
-                {"fn": lambda s, r, e: "logistics_track" in e.get("intent_result", {}).get("intent", ""), "desc": "主题切换：突然问物流"},
+                {"fn": lambda s, r, e: "order_query" in e.get("intent_result", {}).get("intent", ""), "desc": "主题切换：突然查订单"},
             ],
         )
 
         await runner.run_turn(
             turn_num=3,
-            user_message="这个包裹到了联系客户确认收货",
+            user_message="这个订单发货了吗，到了提醒我联系客户确认收货",
             expected_graph_result=make_graph_result(
-                final_answer="好的，订单ORD20250501088快递已在配送中，到货后我提醒您联系客户确认收货。",
+                final_answer="订单ORD20250501088已发货（韵达 YD20250502333），到货后我提醒您联系客户确认收货。",
                 skill_used="order", intent="order_query", confidence=0.82,
             ),
             checks=[
-                {"fn": lambda s, r, e: "确认收货" in r.content or "提醒" in r.content, "desc": "物流主题继续处理"},
+                {"fn": lambda s, r, e: "确认收货" in r.content or "提醒" in r.content, "desc": "订单主题继续处理"},
             ],
         )
 
@@ -433,7 +435,7 @@ class TestMibaoMultiturnAdvanced:
             turn_num=6,
             user_message="今天处理了两件事，帮我总结一下",
             expected_graph_result=make_graph_result(
-                final_answer="今日处理总结：\n1. 物流追踪：订单ORD20250501088（韵达配送中，待确认收货）\n2. 商品管理：丝绒遮光帘(p003) 调价369→349，补货50件(库存250)\n两件事都已处理完毕。",
+                final_answer="今日处理总结：\n1. 订单查询：订单ORD20250501088（已发货，韵达 YD20250502333，待确认收货）\n2. 商品管理：丝绒遮光帘(p003) 调价369→349，补货50件(库存250)\n两件事都已处理完毕。",
                 skill_used="general_agent", intent="general", confidence=0.75,
             ),
             checks=[
@@ -626,24 +628,24 @@ class TestMibaoMultiturnAdvanced:
         )
 
         # 轮4: 嵌套think标签（边界情况）
-        thinking_content_4 = "用户问物流状态。<think>这是嵌套标签测试</think>需要调用logistics_track。"
-        clean_answer_4 = "物流状态：已到达杭州分拣中心，预计明天送达。"
+        thinking_content_4 = "用户问生产进度。\u003cthink\u003e这是嵌套标签测试\u003c/think\u003e需要调用production_progress_query。"
+        clean_answer_4 = "订单生产进度：当前工序韩褶，总进度40%，预计5月8日交期。"
 
         await runner.run_turn(
             turn_num=4,
-            user_message="物流到哪了",
+            user_message="这单生产到哪了",
             expected_graph_result=make_graph_result(
                 final_answer=clean_answer_4,
-                skill_used="order", intent="logistics_track", confidence=0.88,
-                tool_name="logistics_track",
-                tool_args={"order_id": "ORD20250501001"},
-                tool_result_data={"status": "in_transit", "location": "杭州分拣中心"},
+                skill_used="order", intent="production_progress_query", confidence=0.88,
+                tool_name="production_progress_query",
+                tool_args={"order_no": "ORD20250501001"},
+                tool_result_data={"progress_percent": 40, "current_operation": "韩褶"},
                 thinking_content=thinking_content_4,
             ),
             checks=[
-                {"fn": lambda s, r, e: "<think>" not in r.content and "</think>" not in r.content, "desc": "嵌套think标签全部清除"},
+                {"fn": lambda s, r, e: "\u003cthink\u003e" not in r.content and "\u003c/think\u003e" not in r.content, "desc": "嵌套think标签全部清除"},
                 {"fn": lambda s, r, e: "嵌套标签测试" not in r.content, "desc": "嵌套thinking内容不泄露"},
-                {"fn": lambda s, r, e: "杭州" in r.content or "明天" in r.content, "desc": "最终回答正常输出"},
+                {"fn": lambda s, r, e: "韩褶" in r.content or "40" in r.content, "desc": "最终回答正常输出"},
             ],
         )
 

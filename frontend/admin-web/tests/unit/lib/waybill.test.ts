@@ -31,10 +31,8 @@ const sf = (canCreate: boolean): WaybillCarrier => ({
   code: 'sf',
   displayName: '顺丰速运',
   logisticsType: 'express',
-  trackQueryCode: 'SF',
   canCreate,
   canCancel: false,
-  canTrack: false,
   mode: canCreate ? 'api' : 'manual',
 })
 
@@ -76,10 +74,8 @@ describe('判据 2：能力位来自注册表 —— 注册表增删 ⇒ 判定�
       code: 'zto',
       displayName: '中通快递',
       logisticsType: 'express',
-      trackQueryCode: 'ZTO',
       canCreate: true,
       canCancel: false,
-      canTrack: false,
       mode: 'api',
     }
     const after = caps([sf(false), added], null)
@@ -126,10 +122,8 @@ describe('判据 4：manual 兜底 —— 读不到 / 未登记 ⇒ 手填（不
       code: 'sja',
       displayName: '四季安物流',
       logisticsType: 'logistics',
-      trackQueryCode: 'SJA56',
       canCreate: false,
       canCancel: false,
-      canTrack: false,
       mode: 'manual',
     }
     const c = caps([sf(false), sja], null)

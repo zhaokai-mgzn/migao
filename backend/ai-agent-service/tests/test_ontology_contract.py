@@ -7,7 +7,7 @@ intent 归属契约校验测试（issue #2821 延续切片 A：全量登记 + �
   （真实可达，由 get_all_skill_names 含 fallback 构建，而非 persona 过滤——后者会
   包含被 RAG 禁用/未启用的 skill）
 - agent_route_keys: {agent: set(route_keys)} 每个 agent 真实可达的路由集合
-- schema.intent_ownership 全量登记 30 个业务 intent（双端 22 + 仅 mibao 5
+- schema.intent_ownership 全量登记业务 intent（双端 21 + 仅 mibao 5
   （finance + 加工单域 3 + 定时提醒 1）+ 仅 xiaobu 2（knowledge_manage/quote）；
   knowledge_faq 双端可达、general 兜底不属业务表）
 - 四类违规：agent 映射缺失（假声明）/ 未登记 / route_key 漂移 / 双端不可达
@@ -47,7 +47,6 @@ REAL_AGENT_INTENT_MAPS = {
         "customer_query": "customer", "dashboard": "data",
         "data_report": "data", "employee_manage": "staff",
         "finance": "data", "knowledge_faq": "knowledge",
-        "logistics_track": "order",
         "notification": "settings", "order_create": "order",
         "order_query": "order", "permission_manage": "staff",
         "processing_manage": "product", "product_inquiry": "product",
@@ -68,7 +67,7 @@ REAL_AGENT_INTENT_MAPS = {
         "customer_query": "data", "dashboard": "data",
         "data_report": "data", "employee_manage": "data",
         "knowledge_faq": "knowledge", "knowledge_manage": "data",
-        "logistics_track": "order", "notification": "data",
+        "notification": "data",
         "order_create": "order", "order_query": "order",
         "permission_manage": "data", "processing_manage": "data",
         "product_inquiry": "product",
@@ -88,14 +87,14 @@ REAL_AGENT_ROUTE_KEYS = {
 
 class TestSchemaIntentOwnership:
     def test_schema_registers_all_30_business_intents(self, ontology):
-        """schema 必须全量登记 30 个业务 intent（#3081 移除 quick_reply；#3340 新增加工单域 3 个；
-        #6486 包 2 新增定时提醒 1 个（#6514 补登记）；排除 general 兜底）"""
+        """schema 必须全量登记业务 intent（#3081 移除 quick_reply；#3340 新增加工单域 3 个；
+        #6486 包 2 新增定时提醒 1 个（#6514 补登记）；#9570 移除物流轨迹 intent；排除 general 兜底）"""
         owned = ontology.intent_ownership
         assert set(owned) == {
             # 双端 22
             "after_sales", "after_sales_create", "ai_config", "category_manage",
             "complaint", "customer_manage", "customer_query", "dashboard",
-            "data_report", "employee_manage", "logistics_track", "notification",
+            "data_report", "employee_manage", "notification",
             "order_create", "order_query", "permission_manage", "processing_manage",
             "product_inquiry", "role_manage", "session_manage",
             "staff_manage", "statistics", "system_settings",

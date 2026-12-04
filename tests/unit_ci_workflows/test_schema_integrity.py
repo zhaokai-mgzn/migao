@@ -302,16 +302,15 @@ class TestPostgresHealthcheckMatchesDatabase:
 class TestAiAgentRequiredSettingsProvided:
     """compose 必须为 ai-agent 的**必填**配置项提供值（issue #3270）。
 
-    先例：`app/config.py` 里以下 6 项声明为无默认值的必填字段
+    先例：`app/config.py` 里以下 4 项声明为无默认值的必填字段
     （`JWT_PUBLIC_KEY: str` 等），而 compose 未提供 →
-    `pydantic_core.ValidationError: 6 validation errors for Settings`
+    `pydantic_core.ValidationError: 4 validation errors for Settings`
     → aikf-ai-agent 起不来 → 整个栈失败。
 
-    实测：本地补齐这 6 项后 `from app.config import settings` 加载成功。
+    实测：本地补齐这 4 项后 `from app.config import settings` 加载成功。
     """
 
-    REQUIRED = ["JWT_PUBLIC_KEY", "LOGISTICS_API_URL", "LOGISTICS_APPCODE",
-                "SSE_TIMEOUT", "SSE_PING_INTERVAL", "CORS_ALLOWED_ORIGINS"]
+    REQUIRED = ["JWT_PUBLIC_KEY", "SSE_TIMEOUT", "SSE_PING_INTERVAL", "CORS_ALLOWED_ORIGINS"]
 
     def _ai_agent_env(self):
         import yaml

@@ -1,5 +1,11 @@
 # 物流取号（电子面单）调研与口径 —— 四季安 / 聚合平台 / 直连承运商
 
+> 🔴 **口径变更（2026-12-04，issue #9570，用户裁定原文）**：「我们要从项目整体层面移除追踪物流的功能，
+> 物流系统已经具备这个能力了，我们不需要额外提供了」。⇒ **物流轨迹查询已整体退场**（B 端 + C 端），
+> 本文**只保留取号口径**；文中一切「轨迹查询 / 查物流」相关表述都是**历史记录**（作废，不再生效），
+> 现行实现不提供该能力（工具、端点、结果模型、轨迹缓存、配置项均已删除）。**取号 ≠ 追踪**：
+> 一键取号（`WaybillProvider` / 承运商注册表 / manual 兜底）、发货记运单号、手填运单号照旧保留。
+
 > **本文的来历（重要，防止下一个人当二手资料用）**：issue **#7897** 的正文写「详见 `docs/logistics-waybill-api-research.md`」，
 > 但该文件**从未入库**（2026-11-05 现取：`git ls-tree -r --name-only origin/main | grep waybill` 为空、
 > `git log --all -- docs/logistics-waybill-api-research.md` 无历史）。
@@ -29,14 +35,16 @@
 
 ## 三、已定口径（2026-10-27 裁定，后续实现按此）
 
-1. **取号是主线**；轨迹查询是副产品 —— 取号落 `tracking_no` 后，客服侧 `logistics_track` 与
-   C 端 `customer_logistics_track` **零改动**即可用，只需补一条 carrier → 查询编码映射。
+1. **取号是主线**；~~轨迹查询是副产品~~ ⇒ **轨迹查询已整体退场（2026-12-04，issue #9570：
+   「物流系统已经具备这个能力了，我们不需要额外提供了」）**。取号落 `tracking_no` 后，本项目只负责
+   把运单号记到订单/发货面（发货流程与手填单号保留），**不再提供任何轨迹查询通道**；
+   原「客服侧工具零改动即可用」的设想随两个工具删除而作废（历史记录，不再生效）。
 2. **取号 ≠ 发货**：取号成功后订单仍「待发货」，必须人点「确认发货」；
    **现有 `ship` 端点一行不改**（避免「未交件却已发货」）。
 3. **无 API 承运商降级**：四季安走「导出/剪贴板 + 单号回填」，并同步把「申请开放接口」挂商务待办。
 4. **不做 RPA 驱动客户端**（登录态/验证码/界面改版/账号合规/审计断链；且 SaaS 浏览器够不到客户本地 exe）；
    **前端不直连承运商**（密钥不进浏览器）；**面单账号必须每租户自己的**（平台不代付，合规+对账双风险）。
-5. **抽象 `WaybillProvider` + 承运商注册表（能力位 `canCreate`/`canCancel`/`canTrack`）**：
+5. **抽象 `WaybillProvider` + 承运商注册表（能力位 `canCreate`/`canCancel`；`canTrack` 已随 2026-12-04 / issue #9570 物流轨迹追踪整体退场删除）**：
    未接入的承运商自动退回 manual（= 今天的手填能力），「支持多家」= 加配置而不是加流程。
 
 ## 四、分期（本单只记录，不实现）
@@ -57,7 +65,7 @@
 | 发货页手填单号 | `frontend/admin-web/src/app/(dashboard)/orders/[id]/ship/ShipOrder.tsx`（「快递单号」= `<input placeholder="请输入快递单号">`） |
 | 原子发货端点 | `POST /api/admin/production/orders/{orderId}/ship`（`ProductionController#ship`；权限 `production:execute`；`X-Client-Request-Id` 幂等；单事务三步写序，issue #6181 / #6983） |
 | 物流 / 发货单表 | `order_logistics`（公司+单号+状态）、`order_shipments`（发货事实） |
-| 现有第三方物流对接 | **仅轨迹查询**：`backend/ai-agent-service/app/tools/logistics_track.py`、`customer_logistics_track.py` |
+| 现有第三方物流对接 | **已整体退场**（2026-12-04，issue #9570）：原先只有轨迹查询（B 端 + C 端两个工具），现已删除；现行只保留**取号**链（`WaybillProvider` / 承运商注册表 / manual 兜底） |
 
 ## 六、三个数据前置（P0 的真实阻塞项，不是 P1 的）
 
@@ -127,7 +135,7 @@ done
 
 ```bash
 # 本文引用的代码面是否还成立
-git ls-tree -r --name-only origin/main | grep -E 'tools/(customer_)?logistics_track\.py|ship/ShipOrder\.tsx'
+git ls-tree -r --name-only origin/main | grep -E 'waybill/.*\.java|lib/waybill\.ts|ship/ShipOrder\.tsx'
 ```
 
 
@@ -141,7 +149,7 @@ for h in qiao.sf-express.com open.zto.com open.yto.net.cn open.yundaex.com open.
 done
 
 # ② 本文引用的代码面是否还成立（路径会随切片移动）
-git ls-tree -r --name-only origin/main | grep -E 'tools/(customer_)?logistics_track\.py|ship/ShipOrder\.tsx'
+git ls-tree -r --name-only origin/main | grep -E 'waybill/.*\.java|lib/waybill\.ts|ship/ShipOrder\.tsx'
 ```
 
 **本文的时效边界**：结论来自 **2026-10-27**，其中「域名可达」与「是否支持某能力」两类**必须复验**后再引用；

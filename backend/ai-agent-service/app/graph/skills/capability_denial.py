@@ -417,47 +417,6 @@ def _registry_has_tool(registry, name: str) -> bool:
         return False
 
 
-# ── 订单 → 物流链收口（issue #3799）──────────────────────────────────────────
-# 实证（run 34873715194 的 OR-013 R2，SHA 30527b73）：
-#   顾客「那用我最近一笔订单的订单号查一下物流」→ 模型 `order_query` 拿到真实订单号后
-#   **把订单信息当交付物回复**，`logistics_track` 从未被调用（`tools=['order_query']`），
-#   顾客要的轨迹一个字都没给 —— 推理链只走了一半。同 run 的 OR-005 一轮内走完同一链，
-#   证明工具可用、链本身可行 ⇒ 这是**交付标准**缺失，不是能力缺失。
-# 为什么在代码层收口：提示词/few-shot 只能提高概率（本次是「客户当场看」的场景），
-# 而"顾客要物流 ⇒ 拿到订单号必须继续查轨迹"是**确定性**的交付标准。
-# 判据**全部是事实**，不看顾客话术关键词（禁"含『物流』字样就调工具"式硬绑）：
-#   ① 本轮**意图事实** = 物流查询（路由器已算出的 `intent_result.intent`）；
-#   ② 本 skill 工具集里**真有** `logistics_track`（C 端用米宝的 customer_logistics_track，不适用）；
-#   ③ 本回合 `order_query` **成功返回过真实订单号**（`order_nos` 非空——没有订单号时
-#      正确行为是问顾客要订单号，不是硬调）；
-#   ④ 本回合**从未尝试**过 `logistics_track`（模型自己没走完这一步）。
-# 命中后只做一件事：注入一条纠正并让循环继续（**有界一次**），**不代跑工具、不放宽任何守卫**。
-_LOGISTICS_CHAIN_CORRECTIVE = (
-    "【订单→物流链未完成】顾客要的是**物流轨迹**，而你本轮只查到订单号就准备结束回复。"
-    "订单号只是查询轨迹的**入参**，不是交付物 —— 顾客要的「到哪了/什么状态」你还没给。"
-    "本轮**立即**调用 logistics_track(order_id='{order_no}') 查这笔订单的轨迹，"
-    "再把工具返回的状态/轨迹如实回复给顾客。"
-    "若工具返回「该订单尚未发货」「未找到该订单」，**那也是**这条链的有效结果，照实说明即可"
-    "（同样必须真调用工具，不要凭订单状态猜）。禁止只回复订单号或订单信息。"
-)
-
-
-def _logistics_chain_incomplete(
-    *, intent_name: str, registry, order_nos: list, executed_tools) -> bool:
-    """订单→物流链是否**只走了一半**（纯函数，判据全是事实；见上方说明）。"""
-    return bool(
-        intent_name == "logistics_track"
-        and order_nos
-        and "logistics_track" not in (executed_tools or set())
-        and _registry_has_tool(registry, "logistics_track")
-    )
-
-
-def _logistics_chain_corrective(order_nos: list) -> str:
-    """生成链收口纠正文本（用**工具刚返回的真实订单号**举例，不让模型自己猜）。"""
-    return _LOGISTICS_CHAIN_CORRECTIVE.format(
-        order_no=str(order_nos[0]) if order_nos else "")
-
 
 def _order_write_tool_here(registry=None) -> bool:
     """本 skill 的工具子集里有没有下单写工具（= 模型**当下手里就有**下单能力）。

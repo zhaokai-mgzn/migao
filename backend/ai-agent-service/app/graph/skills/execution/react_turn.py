@@ -27,7 +27,7 @@ from app.graph.skills.base_skill import (
     _extract_content, _flow_state_in_progress, _form_prefill_fidelity_block, _handoff_guard_applies,
     _has_ordering_intent, _has_processing_choice_in_turn, _is_cancel_message, _is_card_confirm_value,
     _is_customer_role, _is_explicit_confirmation, _is_processing_items_card, _is_retryable,
-    _last_product_id, _logistics_chain_corrective, _logistics_chain_incomplete, _mark_processing_items_asked,
+    _last_product_id, _mark_processing_items_asked,
     _masked_phone_write_block, _order_capability_available, _order_flow_in_progress, _order_flow_started,
     _order_write_tool_here, _pending_card_before_last_user, _plan_processing_items_rewrite,
     _processing_items_already_asked, _product_image_capability_available, _product_image_denial_hit, _quantity_choice_block,
@@ -187,11 +187,6 @@ async def react_turn(
                     f"| session={session_id} msg={last_user_msg[:24]!r}")
             # 本轮**模型自己执行过**的工具名（供 8.4 收口判重：防双单）
             _executed_tools: set = set()
-            # 本回合 `order_query` 成功返回过的**真实订单号**（订单→物流链收口的判据③，
-            # 只记事实；跨迭代累计，见 issue #3799）
-            _turn_order_nos: list = []
-            # 链收口纠正**有界**：每个回合一经注入即置位，不再二次注入（见下方判据）
-            _logistics_chain_corrected = False
             # 本次 execute_skill 调用（= 顾客的一个回合）**已下发过的卡片组件**：
             # 同一组件每轮只允许一张（issue #3445）。**整轮**生效，跨 LLM 迭代也要认
             # （模型可能在后续迭代"再补一张"）—— 故在循环**外**初始化（放循环里会被每轮重置，
@@ -344,31 +339,7 @@ async def react_turn(
                             _fix = _TEXT_DENIAL_CORRECTIVE_MIDORDER
                         new_messages.append(SystemMessage(content=_fix))
                         continue
-                    # ── 订单→物流链收口（issue #3799）──
-                    # 模型把「查到订单号」当交付物就收尾 ⇒ 顾客要的轨迹没给（链只走一半）。
-                    # 命中判据全是事实（见 `_logistics_chain_incomplete`），**有界一次**：
-                    # 注入纠正后继续循环让模型自己调 logistics_track；若注入后仍不调，
-                    # 接受本轮结束（不无限注入），但留一条可检索日志便于归因"注入了但模型没跟"。
-                    _chain_incomplete = _logistics_chain_incomplete(
-                        intent_name=intent_name,
-                        registry=skill_registry,
-                        order_nos=_turn_order_nos,
-                        executed_tools=_executed_tools,
-                    )
-                    if _chain_incomplete and not _logistics_chain_corrected:
-                        _logistics_chain_corrected = True
-                        logger.warning(
-                            f"[{skill_name}][logistics-chain] 流程链未走完：本轮 intent={intent_name}、"
-                            f"order_query 已返回 {len(_turn_order_nos)} 个真实订单号、"
-                            f"logistics_track 从未尝试 → 注入纠正并继续本轮 | session={session_id}")
-                        new_messages.append(SystemMessage(
-                            content=_logistics_chain_corrective(_turn_order_nos)))
-                        continue
-                    if _chain_incomplete and _logistics_chain_corrected:
-                        logger.warning(
-                            f"[{skill_name}][logistics-chain] 已注入纠正但模型仍未调用 "
-                            f"logistics_track → 接受本轮结束（不二次注入）| session={session_id} "
-                            f"intent={intent_name} order_nos={len(_turn_order_nos)}")
+
                     if new_text:
                         final_content = new_text
                     elif not final_content:
@@ -1454,16 +1425,6 @@ async def react_turn(
 
                 for tool_call, result_str, result_dict in tool_results:
                     tool_name = tool_call["name"]
-                    # 订单→物流链收口（issue #3799）判据③：记账本回合查到的**真实订单号**
-                    # （只读 facts；类型不对就跳过——这条路径不该因为结果形状异常而炸掉主流程）
-                    if tool_name == "order_query" and result_dict.get("success"):
-                        _oq_data = result_dict.get("data")
-                        if isinstance(_oq_data, dict):
-                            for _o in (_oq_data.get("orders") or []):
-                                _no = str((_o or {}).get("order_no") or "").strip() \
-                                    if isinstance(_o, dict) else ""
-                                if _no and _no not in _turn_order_nos:
-                                    _turn_order_nos.append(_no)
                     # 记录 tool 结果到 ContextManager，跨 skill 共享
                     if session_id and result_dict.get("success"):
                         try:

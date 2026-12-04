@@ -24,7 +24,7 @@ const EXAMPLES = [
   },
   {
     icon: Truck,
-    text: '帮我查一个物流单号',
+    text: '看看已发货的订单',
     color: 'text-primary-500',
     iconBg: 'bg-primary-50',
   },

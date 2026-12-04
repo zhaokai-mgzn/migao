@@ -1,7 +1,7 @@
 """
 订单 Skill 节点（B 端黄金策，**只读**，issue #5247）
 
-处理订单查询、物流追踪、加工单查询与生产进度/报工明细查询。
+处理订单查询、物流信息、加工单查询与生产进度/报工明细查询。
 🔴 写能力（建单 / 改状态 / 生成加工单 / 加工单状态流转）已按用户裁定 2026-09-23 从 B 端移除：
 本 skill 的 `tool_names` 里不得再出现任何 `read_only != True` 的工具（`order_create` /
 `order_manage` / `processing_order_generate` / `processing_order_update` / `validate_input`）。
@@ -22,7 +22,6 @@ ORDER_TOOLS = [
     # 商品归因（issue #8157）：读订单行按商品聚合两窗口销售额 + 涨跌 Top N。
     # 只读、单据来自订单列表读面（order:list）；按 #4125 只读工具在全 mibao 域共享。
     "sales_attribution",
-    "logistics_track",
     "product_search",
     "product_detail",
     # 生产进度（issue #3996，M4-I）：商家问「这单做到哪道工序/还要多久」→
@@ -89,7 +88,7 @@ ORDER_SKILL_CONFIG = SkillConfig(
     display_name="订单管理",
     tool_names=ORDER_TOOLS,
     route_keys=["order"],
-    intents=["order_query", "order_create", "logistics_track",
+    intents=["order_query", "order_create",
              "processing_order_generate", "processing_order_query", "processing_order_update"],
     system_prompts={"mibao": ORDER_SYSTEM_PROMPT},
     default_persona="mibao",

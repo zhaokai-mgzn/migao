@@ -1128,7 +1128,7 @@ PR-005/007/011/012）：LLM 长序列波动（单跑通过、全量偶发）+ PP
 
 **教训**：工具注册静态对照（intent→skill→工具覆盖）会产生假阳性——「缺失」
 必须结合**业务语义**（B/C 端工具分离、角色权限、域边界）判断，不能只看路由
-对照。审计 A 的两个「缺工具」（customer_logistics_track/human_handoff）均为
+对照。审计 A 的两个「缺工具」（customer_logistics_track/human_handoff；前者已于 2026-12-04 随 issue #9570 整体退场，本段为历史审计记录）均为
 **C 端工具 B 端不注册的正确设计**，非缺陷。
 
 **审计 B 有效发现**：sku_update（SKU 级调价）注册于 product_skill 但零 case

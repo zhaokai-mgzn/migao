@@ -32,8 +32,9 @@
     reachable(persona) = ⋃ { _detect_card_type(t) | t ∈ skill.tool_names, persona ∈ skill.system_prompts }
     断言：reachable(persona) ⊆ 该 persona 每个渲染端的 case 集合
 
-实测（@ 本 PR 的 origin/main）：`mibao` 可达 `{product_list, product_detail, logistics, order}`，
+实测（@ 本 PR 的 origin/main）：`mibao` 可达 `{product_list, product_detail, order}`，
 `xiaobu` 另有 `quotation` —— 与产品口径、与 `base_skill.py` 的注释三方一致。
+（2026-12-04，issue #9570：`logistics` 轨迹卡随「物流轨迹追踪」整体退场，不再是可产出卡型。）
 这样判定的是「**后端真能发到这一端**的卡型」，而不是「后端函数理论上能返回的卡型」；
 判据随注册表自动前进：**谁把 `curtain_calc` 绑给黄金策的 Skill，这里立刻红**（那正是本接缝的复发形态）。
 
@@ -131,7 +132,6 @@ RENDERERS = {
 _CARD_TOOL_ANCHORS = {
     "product_search": "product_list",
     "product_detail": "product_detail",
-    "logistics_track": "logistics",
     "order_query": "order",
     "curtain_calc": "quotation",
     # #4016 P14「补发射点」（用户 2026-09-18 裁定）：该工具返回的 data 正是卡载荷
@@ -276,7 +276,7 @@ class TestExtractorsAndTruthSources:
     def test_message_bubble_extractors_are_scoped_to_render_card(self):
         for name in ("B端移动 bmini-app MessageBubble",):
             types = _renderer_card_types(RENDERERS[name])
-            assert {"product_list", "product_detail", "logistics", "order", "quotation"} <= types, (
+            assert {"product_list", "product_detail", "order", "quotation"} <= types, (
                 f"{name} 的 renderCard 应渲染全部真实卡型，实际提取到 {sorted(types)}"
             )
             leaked = types & _INTERACTIVE_TYPES

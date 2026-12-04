@@ -236,21 +236,5 @@ describe('extractLedgerRows', () => {
     expect(rows).toHaveLength(1)
   })
 
-  it('物流卡片 → 明细行带物流状态', () => {
-    const msg = assistantMsg({
-      tool_calls: [{ name: 'logistics_track', input: { tracking_no: 'SF123' }, status: 'completed', result: { success: true } }],
-      cards: [
-        { type: 'logistics', data: { trackingNo: 'SF123', company: '顺丰', status: '运输中', tracks: [] } },
-      ],
-    })
-    const rows = extractLedgerRows([msg])
-    expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({
-      type: 'logistics',
-      label: '物流 SF123',
-      status: '运输中',
-      followUp: '查询物流 SF123',
-    })
   })
-})
 

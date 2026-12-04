@@ -303,30 +303,6 @@ class TestP0CoreScenarios:
         ), f"应触发订单查询或追问，工具: {tools}，文本: {text[:100]}"
         assert has_event_type(events, "done")
 
-    async def test_logistics_track_returns_shipping_info(self):
-        """
-        业务场景：商家查询订单物流，黄金策应调用 logistics_track 返回快递状态
-        预期行为：触发 logistics_track Tool，返回成功结果或合理的"无物流"说明
-        """
-        events = await send_chat("查一下订单 ORD-2024001 的物流状态")
-
-        assert_no_error(events)
-        tools = get_tool_calls(events)
-        assert "logistics_track" in tools, f"应触发 logistics_track Tool，实际: {tools}"
-
-        # 物流可能没有（订单不存在），但 tool 必须有结果
-        has_result = any(
-            e.event_type == "tool_result" and
-            isinstance(e.json_data, dict) and
-            (e.json_data.get("tool") == "logistics_track" or e.json_data.get("name") == "logistics_track")
-            for e in events
-        )
-        assert has_result, "logistics_track 应返回 tool_result"
-
-        text = get_full_text(events)
-        assert_no_error_text(text)
-        assert has_event_type(events, "done")
-
     async def test_knowledge_search_returns_professional_advice(self):
         """
         业务场景：商家咨询窗帘保养知识（RAG 已禁用）
@@ -475,11 +451,11 @@ class TestP2AdvancedScenarios:
 
     async def test_mixed_intent_handles_multiple_requests(self):
         """
-        业务场景：一句话包含多个意图（物流+库存），黄金策应合理处理
+        业务场景：一句话包含多个意图（生产进度+库存），黄金策应合理处理
         预期行为：至少触发一个 Tool 并返回非空文本
         """
         events = await send_chat(
-            "帮我查下订单 ORD-2024001 的物流，顺便看看这款窗帘还有库存吗"
+            "帮我查下订单 ORD-2024001 的生产进度，顺便看看这款窗帘还有库存吗"
         )
 
         assert_no_error(events)
@@ -516,7 +492,7 @@ class TestP2AdvancedScenarios:
         assert_no_error(events)
         text = get_full_text(events)
         # 至少提及 3 个核心能力
-        capabilities = ["商品", "订单", "知识", "售后", "物流", "库存"]
+        capabilities = ["商品", "订单", "知识", "售后", "库存"]
         mentioned = [c for c in capabilities if c in text]
         assert len(mentioned) >= 3, (
             f"应列出至少3个核心能力，实际提及: {mentioned}，完整回复: {text[:200]}"

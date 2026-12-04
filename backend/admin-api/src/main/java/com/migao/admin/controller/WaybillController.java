@@ -8,7 +8,6 @@ import com.migao.admin.waybill.TenantLogisticsConfigService;
 import com.migao.admin.waybill.WaybillCreateRequest;
 import com.migao.admin.waybill.WaybillCreateResult;
 import com.migao.admin.waybill.WaybillService;
-import com.migao.admin.waybill.WaybillTrackResult;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -31,7 +30,6 @@ import java.util.Map;
  *       <b>设置页与发货页共用这一个读面</b>（能力位只有一个来源，前端不复制词表）。</li>
  *   <li>{@code PUT  /api/admin/logistics/carrier-config} —— 租户级配置写面（{@code /settings?domain=logistics}）。</li>
  *   <li>{@code POST /api/admin/logistics/orders/{orderId}/waybill} —— <b>取号</b>（不是发货）。</li>
- *   <li>{@code GET  /api/admin/logistics/track/{trackingNo}} —— 轨迹查询（P0 无实现 ⇒ 422）。</li>
  * </ul>
  *
  * <p>🔴 <b>取号端点不改变订单状态</b>（口径 §3-2）：它只返回运单号，落库与状态流转仍走既有
@@ -90,13 +88,6 @@ public class WaybillController {
         return ApiResponse.success(waybillService.create(tenantId, orderId, WaybillCreateRequest.from(orderId, body)));
     }
 
-    /** 轨迹查询（P0 无实现 ⇒ 422「未接入」；不返回空轨迹冒充「查过了」）。 */
-    @RequirePermission("production:view")
-    @GetMapping("/track/{trackingNo}")
-    public ApiResponse<WaybillTrackResult> track(@PathVariable String trackingNo) {
-        return ApiResponse.success(waybillService.track(TenantContext.getTenantId(), trackingNo));
-    }
-
     /** 能力面 → 响应体（记录 → 普通 Map，避免前端吃 Java 记录名）。 */
     private Map<String, Object> capabilityPayload(Long tenantId) {
         WaybillService.WaybillCapabilities caps = waybillService.capabilities(tenantId);
@@ -114,10 +105,8 @@ public class WaybillController {
         one.put("code", carrier.code());
         one.put("displayName", carrier.displayName());
         one.put("logisticsType", carrier.logisticsType());
-        one.put("trackQueryCode", carrier.trackQueryCode());
         one.put("canCreate", carrier.canCreate());
         one.put("canCancel", carrier.canCancel());
-        one.put("canTrack", carrier.canTrack());
         one.put("mode", carrier.mode());
         return one;
     }

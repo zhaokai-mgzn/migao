@@ -1352,7 +1352,7 @@ def _injections() -> dict[str, tuple]:
         "④b 台账命中数**涨**（台账记 1、现取 2）⇒ 燃尽靶红": (
             "tool:order_query.py",
             lambda s: _point_at(
-                "tool:order_query.py", _point_at("tool:order_query.py", s, "【链条】"), "【链条】"),
+                "tool:order_query.py", _point_at("tool:order_query.py", s, "【反例】"), "【反例】"),
             "grown", "ref", "tool:order_query::order_manage",
             lambda book: _with_ref_entry(book, "tool:order_query::order_manage", hits=1),
         ),

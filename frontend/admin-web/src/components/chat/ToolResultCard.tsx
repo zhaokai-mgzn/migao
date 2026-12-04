@@ -4,7 +4,6 @@ import Link from 'next/link'
 import type { ChatCard } from '@/types'
 import DateTimeCell from '@/components/common/DateTimeCell'
 import ProductCard from './ProductCard'
-import LogisticsCard from './LogisticsCard'
 import ProductionProgressCard, { type ProductionProgressCardData } from './ProductionProgressCard'
 import BatchStockCard, { type BatchStockCardData } from './BatchStockCard'
 import MarketingPosterCard from './MarketingPosterCard'
@@ -20,8 +19,6 @@ export default function ToolResultCard({ card }: ToolResultCardProps) {
       return <ProductListCard data={card.data} />
     case 'product_detail':
       return <ProductCard data={card.data} />
-    case 'logistics':
-      return <LogisticsCard data={card.data} />
     case 'order':
       return <OrderCard data={card.data} />
     case 'production_progress':

@@ -14,7 +14,6 @@ import { formatMessageTime } from '../../utils/datetime'
 import { useTypewriter } from '../../hooks/use-typewriter'
 import ProductCard from '../cards/ProductCard'
 import ProductFormList from '../cards/ProductFormList'
-import LogisticsCard from '../cards/LogisticsCard'
 import OrderCard from '../cards/OrderCard'
 import QuotationCard from '../cards/QuotationCard'
 import ProductionProgressCard from '../cards/ProductionProgressCard'
@@ -75,11 +74,6 @@ function renderCard(card: CardData, idx: number, onInteract?: (value: string) =>
           onView={onInteract ? (name) => onInteract(`查看${name}`) : undefined}
         />
       )
-    }
-
-    case 'logistics': {
-      const logistics = data?.logistics || data
-      return <LogisticsCard key={`card-${idx}`} data={logistics} />
     }
 
     case 'order': {

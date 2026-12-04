@@ -99,7 +99,6 @@ def _persisted_cards(sm):
 
 
 ORDER = {"id": "o-1", "orderNo": "ORD-001", "status": "confirmed", "totalAmount": 128.0}
-LOGISTICS = {"tracking_number": "SF1234567890", "status": "运输中"}
 
 # 生产进度卡载荷：`production_progress_query` 成功时返回的正是这个形状
 # （progress_percent / current_operation / expected_delivery_date，见该工具第 171 行）
@@ -131,9 +130,10 @@ class TestCardTypePersisted:
         """事实驱动：落库集合与 SSE 卡型集合**逐字相等**（不多记、不漏记）。"""
         events, sm = await _collect([
             _tool_result("order_query", {"order": ORDER}),
-            _tool_result("logistics_track", LOGISTICS),
+            _tool_result("production_progress_query", PRODUCTION_PROGRESS),
         ])
-        assert _persisted_cards(sm) == _emitted_card_types(events) == ["order", "logistics"]
+        assert _persisted_cards(sm) == _emitted_card_types(events) == [
+            "order", "production_progress"]
 
     @pytest.mark.asyncio
     async def test_no_card_turn_writes_no_cards_key(self):

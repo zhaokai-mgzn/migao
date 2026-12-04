@@ -54,16 +54,9 @@ else
   check "退款字段 refundAmount 三端存在" 1 "前端=$FRONT_REFUND 后端=$BACK_REFUND"
 fi
 
-# ── 3. 物流字段：读后端响应必须用 logisticsCompany（禁 get("company")）───
-# 注意：Agent 写给前端小程序的响应字段 "company" 是合法的输出契约，不在此检查范围
-LOGISTICS_RESIDUE=$(grep -rn 'get("company")\|\.get(\x27company\x27)' backend/ai-agent-service/app/tools/logistics_track.py 2>/dev/null | head -3)
-if [ -z "$LOGISTICS_RESIDUE" ]; then
-  check "物流读后端字段 logisticsCompany 一致" 0 ""
-else
-  check "物流读后端字段 logisticsCompany 一致" 1 "$LOGISTICS_RESIDUE"
-fi
-
-# ── 4. 端点存在性 ─────────────────────────────────────────────
+# ── 3. 端点存在性 ─────────────────────────────────────────────
+# （原「物流读后端字段 logisticsCompany」一项随 2026-12-04 / issue #9570 物流轨迹追踪整体退场删除：
+#   唯一消费者 app/tools/logistics_track.py 已不存在 ⇒ 该判据无对象，留着就是空跑通过。）
 # 单 SKU 改价端点
 if grep -q "skus/{skuId}\|skus/\${skuId}\|skus/{sku" backend/admin-api/src/main/java/com/migao/admin/controller/agent/AgentProductController.java 2>/dev/null \
    || grep -q "skus/{skuId}" backend/admin-api/src/main/java/com/migao/admin/controller/agent/AgentProductController.java 2>/dev/null; then
@@ -74,14 +67,14 @@ else
   check "单 SKU 改价端点存在" 0 "${SKU_EP}（含 /skus/price）"
 fi
 
-# ── 5. 前端退款 payload 蛇形契约 ──────────────────────────────
+# ── 4. 前端退款 payload 蛇形契约 ──────────────────────────────
 if grep -q "refund_amount\|refund_reason" frontend/admin-web/src/lib/data-adapter.ts 2>/dev/null; then
   check "退款 payload 蛇形契约 (refund_amount/refund_reason)" 0 ""
 else
   check "退款 payload 蛇形契约" 1 "data-adapter.ts 无 refund_amount/refund_reason"
 fi
 
-# ── 6. intent 归属契约（schema 单一事实源 vs 双端视图，issue #2821 切片 3 + 延续切片 A）──
+# ── 5. intent 归属契约（schema 单一事实源 vs 双端视图，issue #2821 切片 3 + 延续切片 A）──
 # 把「修改 B 端 intent 必须验证 xiaobu 路由」从注释承诺变为机器校验（全量严查）。
 # 用 ai-agent 的 .venv python（仓库代码使用 3.10+ 语法）；venv 缺失时降级跳过。
 # 详情**逐字转发、不截断**（issue #4058：原实现 grep -E "^❌" 把明细行

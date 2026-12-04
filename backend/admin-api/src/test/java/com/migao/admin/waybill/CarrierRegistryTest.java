@@ -21,8 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  *       对 UI 的能力位仍是 {@code false}，且 {@code overClaimed()} 具名报出该 code
  *       （红证：把生产目录任一行的 {@code canCreate} 改 true、不接 provider ⇒ 本组红）；</li>
  *   <li><b>未实现必须抛「不支持」</b>：provider 的 default 方法抛 422，不返回 {@code null} /
- *       空字符串（红证：把 default 改成 `return null` ⇒ 判据 4 红）；</li>
- *   <li><b>轨迹查询编码映射</b>：每家承运商（manual 除外）都有非空 {@code trackQueryCode}。</li>
+ *       空字符串（红证：把 default 改成 `return null` ⇒ 判据 4 红）。</li>
  * </ol>
  */
 @DisplayName("CarrierRegistry 承运商注册表（issue #8698 P0）")
@@ -47,18 +46,8 @@ class CarrierRegistryTest {
             }
 
             @Override
-            public boolean canTrack() {
-                return true;
-            }
-
-            @Override
             public WaybillCreateResult create(WaybillCreateRequest request) {
                 return new WaybillCreateResult("SF1234567890", "sf", "顺丰速运");
-            }
-
-            @Override
-            public WaybillTrackResult track(String trackingNo) {
-                return new WaybillTrackResult(trackingNo, "sf", List.of("已揽收"));
             }
         };
     }
@@ -76,7 +65,7 @@ class CarrierRegistryTest {
     @DisplayName("判据 1b：加一行目录 ⇒ 注册表多一家（加配置而不是加流程）")
     void addingACatalogueRowAddsOneCarrier() {
         List<CarrierCatalogue.Entry> catalogue = new java.util.ArrayList<>(CarrierCatalogue.entries());
-        catalogue.add(new CarrierCatalogue.Entry("probe", "探针承运商", "express", "PROBE", false, false, false));
+        catalogue.add(new CarrierCatalogue.Entry("probe", "探针承运商", "express", false, false));
 
         CarrierRegistry registry = new CarrierRegistry(catalogue, List.of(new ManualWaybillProvider()));
 
@@ -106,7 +95,7 @@ class CarrierRegistryTest {
     @DisplayName("判据 3：声明 canCreate=true 但没 provider ⇒ 对 UI 仍是「不能」+ 具名过声明")
     void declaredButUnimplementedNeverLeaksToUi() {
         List<CarrierCatalogue.Entry> overClaiming = List.of(
-                new CarrierCatalogue.Entry("ghost", "没接的承运商", "express", "GHOST", true, false, false));
+                new CarrierCatalogue.Entry("ghost", "没接的承运商", "express", true, false));
         CarrierRegistry registry = new CarrierRegistry(overClaiming, List.of(new ManualWaybillProvider()));
 
         Carrier ghost = registry.carrierOf("ghost");
@@ -119,12 +108,11 @@ class CarrierRegistryTest {
     @DisplayName("判据 3b：声明与实现对齐 ⇒ 能力位为真（证明交集不是恒 false）")
     void declaredAndImplementedTurnsTheBitOn() {
         List<CarrierCatalogue.Entry> catalogue = List.of(
-                new CarrierCatalogue.Entry("sf", "顺丰速运", "express", "SF", true, false, true));
+                new CarrierCatalogue.Entry("sf", "顺丰速运", "express", true, false));
         CarrierRegistry registry = new CarrierRegistry(catalogue, List.of(capableProvider()));
 
         Carrier sf = registry.carrierOf("sf");
         assertThat(sf.canCreate()).isTrue();
-        assertThat(sf.canTrack()).isTrue();
         assertThat(sf.mode()).isEqualTo(Carrier.MODE_API);
         assertThat(registry.overClaimed()).isEmpty();
     }
@@ -148,24 +136,8 @@ class CarrierRegistryTest {
                 .isInstanceOf(WaybillUnsupportedException.class)
                 .hasFieldOrPropertyWithValue("httpStatus", 422)
                 .hasMessageContaining("手填单号");
-        assertThatThrownBy(() -> manual.track("SF123"))
-                .isInstanceOf(WaybillUnsupportedException.class)
-                .hasMessageContaining("轨迹查询");
         assertThatThrownBy(() -> manual.cancel("SF123"))
                 .isInstanceOf(WaybillUnsupportedException.class)
                 .hasMessageContaining("取消运单");
-    }
-
-    @Test
-    @DisplayName("判据 5：每家登记承运商都有轨迹查询编码映射（manual 除外）")
-    void everyRegisteredCarrierHasATrackQueryCode() {
-        for (CarrierCatalogue.Entry entry : CarrierCatalogue.entries()) {
-            if (CarrierCatalogue.MANUAL_CODE.equals(entry.code())) {
-                continue;
-            }
-            assertThat(entry.trackQueryCode())
-                    .as("承运商 %s 缺轨迹查询编码映射", entry.displayName())
-                    .isNotBlank();
-        }
     }
 }

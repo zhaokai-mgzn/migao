@@ -5,7 +5,8 @@
   "recorded_from": "backend/ai-agent-service/app/api/chat.py",
   "recorded_chat_lines": 3004,
   "recorded_at": "2026-11-06",
-  "recorded_note": "四面 golden 全部在**未切片**代码上录制（chat.py = 3,004 行）：先在第一版上录，补掉红证 D 抓出的覆盖缺口（choice value 缺省回落 label）后在干净 origin/main 检出（3,004 行）重录一次；切片后只读复核，不带 update 开关。"
+  "recorded_note": "四面 golden 全部在**未切片**代码上录制（chat.py = 3,004 行）：先在第一版上录，补掉红证 D 抓出的覆盖缺口（choice value 缺省回落 label）后在干净 origin/main 检出（3,004 行）重录一次；切片后只读复核，不带 update 开关。",
+  "updated_by": "CHAT_SLICE_GOLDEN_UPDATE=1"
  },
  "outbound": {
   "cards": [
@@ -243,78 +244,6 @@
      "data": "oops"
     },
     "detect": "generated_image",
-    "send": false,
-    "payload": [
-     null,
-     null
-    ]
-   },
-   {
-    "tool": "logistics_track",
-    "result": {
-     "success": true,
-     "data": {
-      "tracking_number": "SF1001"
-     }
-    },
-    "detect": "logistics",
-    "send": true,
-    "payload": [
-     "logistics",
-     {
-      "tracking_number": "SF1001"
-     }
-    ]
-   },
-   {
-    "tool": "logistics_track",
-    "result": {
-     "success": true,
-     "data": {
-      "tracking_number": null
-     }
-    },
-    "detect": "logistics",
-    "send": false,
-    "payload": [
-     null,
-     null
-    ]
-   },
-   {
-    "tool": "customer_logistics_track",
-    "result": {
-     "success": true,
-     "data": {
-      "logistics_list": [
-       {
-        "no": "SF1001"
-       }
-      ]
-     }
-    },
-    "detect": "logistics",
-    "send": true,
-    "payload": [
-     "logistics",
-     {
-      "logistics_list": [
-       {
-        "no": "SF1001"
-       }
-      ]
-     }
-    ]
-   },
-   {
-    "tool": "customer_logistics_track",
-    "result": {
-     "success": true,
-     "data": {
-      "logistics_list": []
-     }
-    },
-    "detect": "logistics",
     "send": false,
     "payload": [
      null,

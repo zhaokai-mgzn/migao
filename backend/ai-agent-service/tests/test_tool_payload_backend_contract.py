@@ -681,7 +681,7 @@ def test_unknown_payload_kwarg_names() -> None:
     `json=`（httpx 风格）在自研 `AdminApiClient` 上必然 TypeError（issue #3548 曾恒失败）。
 
     `headers=` 是**真实支持**的透传参数（`AdminApiClient._request` 的 `headers` →
-    `_get_headers(extra_headers=...)` 合并，`logistics_track.py` 已在用）；此前未列入
+    `_get_headers(extra_headers=...)` 合并，真实工具已在用）；此前未列入
     允许集 → 扫描器把合法调用判成 TypeError（#3686 首次触发）。列入允许集 =
     对齐 client 真实签名，不放松「未知 kwarg 拦截」本身。
     """
@@ -734,7 +734,7 @@ def test_payload_calls_are_attributable_to_an_endpoint() -> None:
     静态可读的路径字面量/f-string（或在 `UNATTRIBUTABLE_CALLS` 显式登记理由）。
 
     只约束 admin-api 客户端（`get_admin_api_client()` 的返回值）：工具里还有第三方
-    HTTP 客户端（如 `httpx` + `settings.LOGISTICS_API_URL`），不属跨模块契约断言面。
+    HTTP 客户端（如外部厂商 SDK / `httpx`），不属跨模块契约断言面。
     """
     unattributed = []
     for path in sorted(_TOOLS_DIR.glob("*.py")):

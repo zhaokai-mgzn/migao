@@ -116,7 +116,7 @@ public class CarrierRegistry {
         for (CarrierCatalogue.Entry entry : catalogue) {
             WaybillProvider provider = providers.get(entry.code());
             if (declared(entry) && (provider == null
-                    || !(provider.canCreate() || provider.canCancel() || provider.canTrack()))) {
+                    || !(provider.canCreate() || provider.canCancel()))) {
                 over.add(entry.code());
             }
         }
@@ -130,7 +130,7 @@ public class CarrierRegistry {
     }
 
     private boolean declared(CarrierCatalogue.Entry entry) {
-        return entry.canCreate() || entry.canCancel() || entry.canTrack();
+        return entry.canCreate() || entry.canCancel();
     }
 
     /** 声明 ∧ 实现：对 UI **只**暴露真的能做的事。 */
@@ -138,9 +138,8 @@ public class CarrierRegistry {
         WaybillProvider provider = providers.get(entry.code());
         boolean canCreate = entry.canCreate() && provider != null && provider.canCreate();
         boolean canCancel = entry.canCancel() && provider != null && provider.canCancel();
-        boolean canTrack = entry.canTrack() && provider != null && provider.canTrack();
-        return new Carrier(entry.code(), entry.displayName(), entry.logisticsType(), entry.trackQueryCode(),
-                canCreate, canCancel, canTrack,
+        return new Carrier(entry.code(), entry.displayName(), entry.logisticsType(),
+                canCreate, canCancel,
                 canCreate ? Carrier.MODE_API : Carrier.MODE_MANUAL);
     }
 

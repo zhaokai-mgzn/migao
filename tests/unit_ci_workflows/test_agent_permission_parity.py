@@ -809,7 +809,6 @@ def parse_agent_skills(sources: dict[str, str], agent: str) -> tuple[frozenset[s
 TOOL_MENU_NODE: dict[str, str] = {
     "order_query": "销售订单",
     "order_manage": "销售订单",
-    "logistics_track": "销售订单",
     "order_create": "销售订单",
     # issue #8157：商品归因只读取订单列表读面（`order:list` = 本节点码）⇒ 登记在同一节点。
     "sales_attribution": "销售订单",
@@ -3315,12 +3314,12 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
         # 详情 `GET /api/admin/orders/{id}` 与同页发货读面 `.../shipments`（改前这两条挂 `order:list`）。
         endpoints=('GET /api/admin/orders/{}', 'GET /api/admin/orders/{}/shipments'),
         menu_nodes=('controller:订单详情',),
-        # `logistics_track` 同批补本码（它调详情读面拿运单号）⇒ 工具码 ≡ 端点生效码（判据 2）。
-        tools=('logistics_track',),
+        # 无工具声明本码（原 `logistics_track` 随轨迹退场，#9570）。
+        tools=(),
         reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「订单详情」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**。'
                    '🔴 issue #7276 起本码**真正拦得住人**：两条读面的生效码就是它 ⇒ 无本码的岗位读详情/发货明细一律 403（改前挂 `order:list`，'
                    '「只勾订单列表」的岗位照样读得到详情 —— 这正是用户报的「提示没权限却仍能访问」）。'
-                   '页外消费方同批对齐：发货单页 / 发货操作页（前端读面）+ 黄金策 `logistics_track`（工具声明 `order:list` + `order:detail`）。'),
+                   '页外消费方同批对齐：发货单页 / 发货操作页（前端读面）。'),
     ),
     "order:list": AuthorizationCensusEntry(
         roles=('customer_service', 'finance', 'sales'),
@@ -3328,8 +3327,8 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
         # **移出**本码（改挂 `order:detail`）—— 本码从此只管「列表 + 统计 + 改单/建单的试算族」。
         endpoints=('GET /api/admin/agent/orders/mine', 'GET /api/admin/agent/orders/resolve', 'GET /api/admin/agent/payment-qrcodes', 'GET /api/admin/orders', 'GET /api/admin/orders/follow-status/stats', 'GET /api/admin/orders/statistics', 'GET /api/admin/orders/{}/follow-status', 'GET /api/admin/production/orders/{}/operations', 'GET /api/admin/production/orders/{}/piecework', 'GET /api/admin/production/route-signals', 'GET /api/admin/production/routing-gaps', 'GET /api/admin/production/scan', 'GET /api/admin/production/stuck-points', 'POST /api/admin/orders/auto-features', 'POST /api/admin/orders/craft-calc', 'POST /api/admin/orders/door-width-plan', 'POST /api/admin/orders/fee-preview'),
         menu_nodes=('auth:销售订单', 'controller:销售订单', 'frontend:销售订单'),
-        tools=('logistics_track', 'order_query'),
-        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「销售订单」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；17 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/agent/orders/mine；GET /api/admin/agent/orders/resolve；GET /api/admin/agent/payment-qrcodes 等）；Agent 侧 2 个工具声明本码 ⇒ 黄金策对这批账号由「权限不足」变为可达（logistics_track / order_query）。'),
+        tools=('order_query',),
+        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「销售订单」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；17 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/agent/orders/mine；GET /api/admin/agent/orders/resolve；GET /api/admin/agent/payment-qrcodes 等）；Agent 侧 1 个工具声明本码 ⇒ 黄金策对这批账号由「权限不足」变为可达（order_query）。'),
     ),
     "order:create": AuthorizationCensusEntry(
         # issue #5988（2026-10-02 人类裁定「应允许」）：销售**下单**是本职。
@@ -3770,7 +3769,7 @@ def _injections() -> dict[str, tuple[str, "callable", "callable"]]:
             # 锚点口径（issue #5247 改判）：**被改的节点码必须是「某个 B 端可达工具仍声明的码」**，
             # 否则判据 4 连这个码都不看（原锚改成的 `order:refund` 随 `after_sales_manage`
             # 收窄而退出 B 端声明面 ⇒ 注入变空断言）。现锚改成的 `order:list` 仍是 B 端声明码
-            # （`order_query`/`logistics_track`），且改完后 `after_sales:view` 在四处菜单源里
+            # （`order_query`），且改完后 `after_sales:view` 在四处菜单源里
             # **一个节点都没有** ⇒ 「Agent 查得到、页面里看不到」成立。
             # 🔴 issue #7377 起 `after_sales:view` 有**两个**节点（售后工单 + 返工单）⇒ 只改第一个
             # 留下一半，注入就变成空断言（实测：「判据没有变红 ⇒ 它是空断言」）⇒ 这里**全量替换**

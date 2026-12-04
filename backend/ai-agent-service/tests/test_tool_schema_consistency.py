@@ -25,7 +25,7 @@ TOOLS_DIR = Path(__file__).resolve().parent.parent / "app" / "tools"
 READ_ONLY = {
     "aftersale_query.py", "product_detail.py", "product_search.py",
     "processing_item_query.py", "processing_items.py", "order_query.py",
-    "logistics_track.py", "dashboard_stats.py",
+    "dashboard_stats.py",
 }
 
 # issue #3570：原先把 human_handoff.py 放进 SKIP → 该文件的写方法参数/ payload 一致性

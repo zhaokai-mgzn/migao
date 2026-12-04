@@ -8,7 +8,7 @@ import type { WaybillCapabilities, WaybillCarrier, WaybillMode } from '@/types/w
  *
  * 发货页要回答「能不能自动取号」，设置页要回答「这家店配了谁、它能做什么」。
  * 两个问题的答案**只能来自服务端注册表**（`GET /api/admin/logistics/carriers` 的
- * `carriers[].canCreate/canCancel/canTrack`）—— 前端**不复制**承运商词表、**不按承运商名
+ * `carriers[].canCreate/canCancel`）—— 前端**不复制**承运商词表、**不按承运商名
  * 写 if/else**（那正是「注册表新增一家 carrier，UI 不跟着变」的病灶）。
  *
  * ## 三条硬口径
@@ -26,10 +26,8 @@ export const MANUAL_CARRIER: WaybillCarrier = {
   code: 'manual',
   displayName: '手填单号',
   logisticsType: null,
-  trackQueryCode: null,
   canCreate: false,
   canCancel: false,
-  canTrack: false,
   mode: 'manual',
 }
 

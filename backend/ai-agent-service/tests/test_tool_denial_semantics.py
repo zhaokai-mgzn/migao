@@ -474,9 +474,8 @@ class TestDenialsCarryANonRetryableCode:
     async def test_registry_execution_path_carries_the_code(self):
         """第二个共享入口：`ToolRegistry.execute_tool` 的拒绝同样必须带码。"""
         registry = get_tool_registry()
-        # issue #5246：`logistics_track` 现持 `order:list`，而 OPERATOR **正好持有该码**
-        # ⇒ 它不再是「被拒绝的工具」。改用 operator 确实无码的工具
-        # （`role_manage` 的读码 `system:view` 归 admin 专属，issue #5291）。
+        # 取 operator 确实无码的工具（`role_manage` 的读码 `system:view` 归 admin 专属，
+        # issue #5291）。物流轨迹工具已于 issue #9570 整体退场。
         result = await registry.execute_tool(
             "role_manage", OPERATOR, action="list",
         )
@@ -523,7 +522,7 @@ class TestDenialsCarryANonRetryableCode:
         这是「盖章只覆盖真的执行过的那条出口」的显式契约：缺参要靠模型补参，
         而不是被一句「没权限」顶掉（真正无权限时下一次调用会拿到带码的拒绝）。
         """
-        tool = get_tool_registry().get_tool("logistics_track")
+        tool = get_tool_registry().get_tool("role_manage")
         llm = _FakeLLM({"order_id": _UUIDISH})
         with patch("app.graph.skills.base_skill.LLMFactory.create_suggestion_llm",
                    return_value=llm) as factory:

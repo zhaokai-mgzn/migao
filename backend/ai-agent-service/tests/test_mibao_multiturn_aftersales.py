@@ -130,7 +130,7 @@ class TestMibaoMultiturnAftersales:
         """
         Case 29: 复杂推理：售后纠纷判责（5轮）
         验证重点：thinking推理责任归属、证据链、政策适用
-        涉及Skill: aftersales, order, knowledge | Tools: order_query, logistics_track, knowledge_search, order_manage
+        涉及Skill: aftersales, order, knowledge | Tools: order_query, knowledge_search, order_manage
         """
         runner = MultiTurnRunner(29, "复杂推理：售后纠纷判责")
         mock_graph = AsyncMock()

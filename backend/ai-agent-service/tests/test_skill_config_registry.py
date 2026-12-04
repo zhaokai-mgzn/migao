@@ -205,7 +205,7 @@ class TestSkillRegistry:
         registry.register(SkillConfig(
             name="order", domain="order", display_name="订单",
             route_keys=["order"],
-            intents=["order_query", "logistics_track"],
+            intents=["order_query", "order_create"],
             system_prompts={"mibao": "p"},
         ))
         registry.register(SkillConfig(
@@ -217,7 +217,7 @@ class TestSkillRegistry:
         route_map = registry.get_intent_to_route_map()
         assert route_map == {
             "order_query": "order",
-            "logistics_track": "order",
+            "order_create": "order",
             "product_inquiry": "product",
         }
 
@@ -1087,7 +1087,7 @@ class TestPromptToolPromiseInvariant:
 
     KNOWN_TOOLS = (
         "product_search", "product_detail", "order_create", "aftersale_create",
-        "customer_order_query", "customer_logistics_track",
+        "customer_order_query",
         "aftersale_query", "validate_input", "interact", "human_handoff",
         "curtain_calc", "knowledge_search", "order_query", "product_manage",
         "order_manage", "inventory_manage", "employee_manage", "role_manage",

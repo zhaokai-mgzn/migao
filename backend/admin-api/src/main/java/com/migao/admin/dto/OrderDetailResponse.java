@@ -421,7 +421,7 @@ public class OrderDetailResponse {
         /**
          * 发货人姓名（发货单纸面「经手人」，issue #3768）。
          * ⚠️ 仅供 B 端发货单/订单详情展示；**不得**透传给 C 端顾客——
-         * C 端物流链路（customer_logistics_track）按白名单字段构造返回，不读取本字段。
+         * 本字段不在任何 C 端读面透出（原 C 端物流链路 customer_logistics_track 已随 issue #9570 整体退场）。
          */
         private String shipperName;
 

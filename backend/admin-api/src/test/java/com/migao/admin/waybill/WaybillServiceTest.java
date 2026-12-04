@@ -46,7 +46,6 @@ class WaybillServiceTest {
     /** 记录调用次数的替身 provider（用于证明「manual 兜底不产生任何外呼」）。 */
     private static final class RecordingProvider implements WaybillProvider {
         final AtomicInteger createCalls = new AtomicInteger();
-        final AtomicInteger trackCalls = new AtomicInteger();
 
         @Override
         public String carrierCode() {
@@ -64,27 +63,16 @@ class WaybillServiceTest {
         }
 
         @Override
-        public boolean canTrack() {
-            return true;
-        }
-
-        @Override
         public WaybillCreateResult create(WaybillCreateRequest request) {
             createCalls.incrementAndGet();
             return new WaybillCreateResult("SF" + request.orderId(), "sf", "顺丰速运");
-        }
-
-        @Override
-        public WaybillTrackResult track(String trackingNo) {
-            trackCalls.incrementAndGet();
-            return new WaybillTrackResult(trackingNo, "sf", List.of("已揽收"));
         }
     }
 
     /** 声明 ∧ 实现都在场的注册表（= P1 接入顺丰之后的形态）。 */
     private static CarrierRegistry registryWithCapableSf(WaybillProvider provider) {
         List<CarrierCatalogue.Entry> catalogue = List.of(
-                new CarrierCatalogue.Entry("sf", "顺丰速运", "express", "SF", true, false, true));
+                new CarrierCatalogue.Entry("sf", "顺丰速运", "express", true, false));
         return new CarrierRegistry(catalogue, List.of(provider, new ManualWaybillProvider()));
     }
 
@@ -193,16 +181,5 @@ class WaybillServiceTest {
         assertThat(caps.effectiveCarrier().canCreate()).isFalse();
         assertThat(caps.manualFallback()).isTrue();
         assertThat(caps.carriers()).extracting(Carrier::code).contains("manual", "sja", "sf");
-    }
-
-    @Test
-    @DisplayName("轨迹：未接入 ⇒ 422「未接入」，不返回空轨迹冒充「查过了没轨迹」")
-    void trackWithoutProviderThrows() {
-        when(config.configuredCarrierCode(TENANT)).thenReturn("sf");
-        service = new WaybillService(new CarrierRegistry(List.of(new ManualWaybillProvider())), config);
-
-        assertThatThrownBy(() -> service.track(TENANT, "SF123"))
-                .isInstanceOf(WaybillUnsupportedException.class)
-                .hasMessageContaining("轨迹查询");
     }
 }

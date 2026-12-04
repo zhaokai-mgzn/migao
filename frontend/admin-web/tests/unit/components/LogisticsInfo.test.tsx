@@ -3,7 +3,6 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
-import dayjs from 'dayjs'
 import LogisticsInfo from '@/components/orders/LogisticsInfo'
 
 describe('LogisticsInfo — #686 logisticsCompany 字段名修复', () => {
@@ -56,7 +55,7 @@ describe('LogisticsInfo — #686 logisticsCompany 字段名修复', () => {
     expect(screen.getByText('暂无物流信息')).toBeInTheDocument()
   })
 
-  // ===== 增强测试：物流状态、轨迹、编辑回调、className =====
+  // ===== 增强测试：物流状态、编辑回调、className =====
 
   it('shows logistics status when provided', () => {
     const logistics = {
@@ -79,71 +78,6 @@ describe('LogisticsInfo — #686 logisticsCompany 字段名修复', () => {
     render(<LogisticsInfo logistics={logistics} />)
 
     expect(screen.queryByText(/当前状态:/)).not.toBeInTheDocument()
-  })
-
-  it('renders logistics tracks when provided', () => {
-    const logistics = {
-      logisticsCompany: '顺丰速运',
-      trackingNo: 'SF1234567890',
-      tracks: [
-        { time: '2025-06-20T10:00:00Z', description: '快件已签收' },
-        { time: '2025-06-19T08:00:00Z', description: '快件在运输中' },
-      ],
-    }
-
-    render(<LogisticsInfo logistics={logistics} />)
-
-    expect(screen.getByText('物流轨迹')).toBeInTheDocument()
-    expect(screen.getByText('快件已签收')).toBeInTheDocument()
-    expect(screen.getByText('快件在运输中')).toBeInTheDocument()
-  })
-
-  it('renders track times formatted', () => {
-    const logistics = {
-      logisticsCompany: '顺丰速运',
-      trackingNo: 'SF1234567890',
-      tracks: [
-        { time: '2025-06-20T10:30:00Z', description: '已签收' },
-      ],
-    }
-
-    render(<LogisticsInfo logistics={logistics} />)
-
-    // issue #6664 第 7 条：改走唯一真值源 DateTimeCell（两行：YYYY-MM-DD + HH:mm），
-    // 断言日期行 + 时刻行（时区无关，不写死换算后的钟点）
-    const d = dayjs('2025-06-20T10:30:00Z')
-    expect(screen.getByText(d.format('YYYY-MM-DD'))).toBeInTheDocument()
-    expect(screen.getByText(d.format('HH:mm'))).toBeInTheDocument()
-  })
-
-  it('does not render tracks section when tracks is empty array', () => {
-    const logistics = {
-      logisticsCompany: '顺丰速运',
-      trackingNo: 'SF1234567890',
-      tracks: [],
-    }
-
-    render(<LogisticsInfo logistics={logistics} />)
-
-    expect(screen.queryByText('物流轨迹')).not.toBeInTheDocument()
-  })
-
-  it('highlights first track with blue dot', () => {
-    const logistics = {
-      logisticsCompany: '顺丰速运',
-      trackingNo: 'SF1234567890',
-      tracks: [
-        { time: '2025-06-20T10:00:00Z', description: '最新状态' },
-        { time: '2025-06-19T08:00:00Z', description: '历史状态' },
-      ],
-    }
-
-    const { container } = render(<LogisticsInfo logistics={logistics} />)
-
-    // First track dot should have blue-500 class
-    const dots = container.querySelectorAll('.rounded-full')
-    const firstDot = dots[0]
-    expect(firstDot.className).toContain('bg-primary-500')
   })
 
   describe('onEdit callback', () => {

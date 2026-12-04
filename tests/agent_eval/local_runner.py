@@ -3509,9 +3509,9 @@ def check_forbidden_args(results: list, forbidden_args: list) -> list:
 
     用例形态：
         forbidden_args:
-          - tool: customer_logistics_track
+          - tool: customer_order_query
             fields:
-              - tracking_number        # 快递单号不得作为查询依据
+              - customer_id            # 不得注入用户标识（系统强制按登录用户过滤）
 
     采用性与 required_args 对称，便于用例作者理解。
     """

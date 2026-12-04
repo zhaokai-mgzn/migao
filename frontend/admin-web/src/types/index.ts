@@ -790,13 +790,6 @@ export interface OrderRemark {
   operator?: string
 }
 
-// 物流轨迹
-export interface LogisticsTrack {
-  time: string
-  description: string
-  status?: string
-}
-
 // 加工单（issue #3340）
 // issue #4882：快照里的 `unitPrice` 同步退场（加工项不再有单价）—— 后端加工单
 // `ProcessingOrderResponse.ProcessingItemSnapshot` 一并删除该字段。名称 / 数量 / 单位保留。
@@ -2191,7 +2184,6 @@ export interface LogisticsInfo {  logisticsCompany?: string
   shipperName?: string
   status?: string
   shippingMethod?: 'logistics' | 'none'  // 物流发货 / 无需物流
-  tracks?: LogisticsTrack[]
 }
 
 // 订单状态变更历史
@@ -3202,7 +3194,7 @@ export type SSEEventType = 'message_start' | 'text_delta' | 'text' | 'tool_start
 // - 新增 `batch_stock`（issue #5188）：批次/省料只读工具 `batch_stock_query` 的卡载荷
 // - 移除 `knowledge`：后端从不下发该卡型（ToolResultCard 死分支已同批删除）
 // 契约守卫：backend/ai-agent-service/tests/test_card_type_cross_end_contract.py（双向）
-export type CardType = 'product_list' | 'product_detail' | 'logistics' | 'order' | 'production_progress' | 'batch_stock' | 'marketing_poster' | 'generated_image'
+export type CardType = 'product_list' | 'product_detail' | 'order' | 'production_progress' | 'batch_stock' | 'marketing_poster' | 'generated_image'
 
 // 卡片数据
 export interface ChatCard {
@@ -3219,18 +3211,6 @@ export interface ProductCardData {
   images?: string[]
   specifications?: Record<string, string>
   description?: string
-}
-
-// 物流卡片数据
-export interface LogisticsCardData {
-  trackingNo: string
-  company: string
-  status: string
-  tracks: Array<{
-    time: string
-    description: string
-    status?: string
-  }>
 }
 
 // 知识检索卡片数据

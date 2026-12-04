@@ -72,7 +72,7 @@ class TestMetadataContract:
         desc = tool.description
         assert "【触发】" in desc and "生产进度" in desc
         assert "【参数】" in desc and "order_no" in desc
-        assert "【反例】" in desc and "logistics_track" in desc
+        assert "【反例】" in desc and "order_query" in desc
         assert "READONLY" in desc
 
     def test_parameters_require_order_no(self, tool):

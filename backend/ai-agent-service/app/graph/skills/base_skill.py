@@ -399,8 +399,8 @@ def build_tool_context(state: AgentState) -> ToolContext:
 #   ② `_build_system_prompt`：静态「能力索引」（域 → 该域可执行的写工具，事实 derive）。
 #
 # 为什么按 **persona 家族**而不是"全局并只读"：`xiaobu`（C 端顾客）与 `mibao`（B 端商家）的
-# 可达集是**硬边界** —— 实测**只被 B 端绑定**的只读工具 5 个（`dashboard_stats` /
-# `logistics_track` / `order_query` / `piecework_query` / `processing_item_query`）⇒ 全局并入
+# 可达集是**硬边界** —— 实测**只被 B 端绑定**的只读工具 4 个（`dashboard_stats` /
+# `order_query` / `piecework_query` / `processing_item_query`）⇒ 全局并入
 # 等于 C 端当场看见 B 端工具（越权面）。家族由 `SkillConfig.system_prompts` 的 key **derive**
 # （不写死任何 skill 名 / persona 字面量），且**歧义即 fail-closed 不并**。
 #
@@ -1591,7 +1591,6 @@ from app.graph.skills.capability_denial import (_ORDER_ACTION_WORDS, _ORDER_UNAB
     _product_image_denial_hit, capability_denial_text_hit, _STALL_CORRECTIVE,
     _TEXT_DENIAL_CORRECTIVE_MIDORDER, _TEXT_DENIAL_CORRECTIVE, _TEXT_DENIAL_CORRECTIVE_BIZ,
     _TEXT_DENIAL_CORRECTIVE_PRODUCT_IMAGE, _stall_has_progress, _registry_has_tool,
-    _LOGISTICS_CHAIN_CORRECTIVE, _logistics_chain_incomplete, _logistics_chain_corrective,
     _order_write_tool_here, _tool_registered_globally, _order_capability_available,
     PRODUCT_IMAGE_WRITE_TOOL, _product_image_capability_available,
     _registry_has_confirm_write_tool, _handoff_guard_applies, _capability_denial_reason,)
