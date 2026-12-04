@@ -89,6 +89,10 @@ const { customerGetMock, customerCreateMock, customerBindMock, customerCandidate
   customerCandidatesMock: vi.fn(),
 }))
 
+vi.mock('@/lib/permission', () => ({
+  usePermission: () => ({ has: () => true }),
+}))
+
 vi.mock('@/lib/kf-customer-api', () => ({
   kfCustomerApi: {
     get: (...args: any[]) => customerGetMock(...args),

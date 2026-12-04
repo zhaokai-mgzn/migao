@@ -69,6 +69,7 @@ import {
 } from '@/lib/kf-ai-sessions'
 import type { KfAiMessage, KfAiRow } from '@/lib/kf-ai-sessions'
 import { kfSeatApi, SEAT_STATUS_LABEL } from '@/lib/kf-seat'
+import { usePermission } from '@/lib/permission'
 import { kfCustomerApi } from '@/lib/kf-customer-api'
 import type { AgentSessionCustomer, KfCustomerCandidate } from '@/lib/kf-customer-api'
 import type { AgentSeat, AgentSeatStatus } from '@/lib/kf-seat'
@@ -114,6 +115,9 @@ const AI_BANDS: { key: 'ai' | 'pool' | 'wecom-human'; label: string; className: 
 ]
 
 export default function HumanAgentSessionsPage() {
+  // 顾客档案的写入口随权限显隐（issue #5983）：绑定/新建是 `agent:session:manage` 写码。
+  const { has: hasPermission } = usePermission()
+  const canWriteCustomer = hasPermission('agent:session:manage')
   /** 未结案（waiting + active，服务端 `status=open` 一次取回） */
   const [sessions, setSessions] = useState<AgentSession[]>([])
   /** 已结束（按需加载；默认不占轮询） */
@@ -1711,6 +1715,7 @@ export default function HumanAgentSessionsPage() {
                         还没有客户档案。新建或关联后即为老客户，可带出订单与售后。
                       </p>
                       <div className="mt-2 flex gap-2">
+                        {canWriteCustomer && (
                         <button
                           type="button"
                           data-testid="kf-customer-create-open"
@@ -1722,6 +1727,8 @@ export default function HumanAgentSessionsPage() {
                         >
                           新建客户档案
                         </button>
+                        )}
+                        {canWriteCustomer && (
                         <button
                           type="button"
                           data-testid="kf-customer-link-open"
@@ -1735,6 +1742,7 @@ export default function HumanAgentSessionsPage() {
                         >
                           关联已有客户
                         </button>
+                        )}
                       </div>
                     </div>
                   )}
