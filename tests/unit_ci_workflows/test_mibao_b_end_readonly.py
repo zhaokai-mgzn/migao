@@ -1433,7 +1433,7 @@ def _injections() -> dict[str, tuple[str, "callable", "callable"]]:
         "④b greeting 单独注入写能力承诺 ⇒ 判据 4 红": (
             "agent:mibao",
             lambda s: s.replace(
-                "我可以帮您**查数据、做分析**：订单与物流、生产进度与报工、",
+                "我可以帮您**查数据、做分析**：订单与发货信息、生产进度与报工、",
                 "我可以帮您处理商品管理、订单处理，",
                 1,
             ),
