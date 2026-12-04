@@ -1265,6 +1265,7 @@ cases:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfCustomerProfileServiceTest.java"
         - "frontend/admin-web/tests/unit/lib/kf-ai-sessions.test.ts"
+        - "frontend/admin-web/tests/unit/lib/kf-workbench.test.ts"
       ci: [pr-check.yml]
       verifies: []
 

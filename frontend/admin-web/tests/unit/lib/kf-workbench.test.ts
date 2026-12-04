@@ -1,4 +1,4 @@
-// case_ids: KF-054
+// case_ids: KF-054, KF-055
 /**
  * 工作台分诊/身份的**产品口径**（issue #9567）。
  *
@@ -61,6 +61,8 @@ describe('顾客身份：可区分 + 不编造', () => {
   it('头像文字：KF 用尾号前 2 位，真名用首字，都没有给「客」', () => {
     expect(avatarText({ externalUserid: 'wmABC12345f2a' })).toBe('5F')
     expect(avatarText({ customerName: '张先生' })).toBe('张')
+    // 昵称回填后：昵称首字优先，不再拿尾号当头像（issue #9574）
+    expect(avatarText({ customerName: '赵小佩', externalUserid: 'wmABC12345f2a' })).toBe('赵')
     expect(avatarText({})).toBe('客')
   })
 
