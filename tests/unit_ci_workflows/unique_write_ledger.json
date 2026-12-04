@@ -251,6 +251,11 @@
       "table": "waybill_orders",
       "handling": "backend/admin-api/src/main/java/com/migao/admin/waybill/WaybillOrderStore.java",
       "note": "issue #9573 P1a：取号先查活跃运单；并发撞 (tenant_id, order_id) 活跃唯一键时 catch DuplicateKeyException 回读既有运单（重复取号 = 重复计费）。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/kf/KfCustomerBindingService.java::bindingMapper": {
+      "table": "kf_customer_bindings",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/mapper/KfCustomerBindingMapper.java",
+      "note": "issue #9574：身份绑定用 ON CONFLICT (tenant_id, open_kfid, external_userid) DO NOTHING 原子写，0 行 = 并发对手先绑，回读已有行后再判冲突。"
     }
   }
 }

@@ -4904,6 +4904,30 @@ CREATE TABLE IF NOT EXISTS kf_session_remote (
         close_reason IS NULL OR close_reason IN ('human_end', 'api_end', 'expired_48h')
     )
 );
+CREATE TABLE IF NOT EXISTS kf_customer_bindings (
+    id VARCHAR(32) PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    open_kfid VARCHAR(128) NOT NULL,
+    external_userid VARCHAR(128) NOT NULL,
+    customer_id VARCHAR(32) REFERENCES customer_profiles(id),
+    status VARCHAR(16) NOT NULL DEFAULT 'unbound',
+    source VARCHAR(16),
+    bound_by VARCHAR(32),
+    bound_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT ck_kf_customer_binding_status CHECK (status IN ('unbound', 'bound')),
+    CONSTRAINT ck_kf_customer_binding_bound CHECK (
+        (status = 'unbound' AND customer_id IS NULL)
+        OR (status = 'bound' AND customer_id IS NOT NULL)
+    )
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_kf_customer_binding_identity
+    ON kf_customer_bindings (tenant_id, open_kfid, external_userid);
+CREATE INDEX IF NOT EXISTS idx_kf_customer_binding_customer
+    ON kf_customer_bindings (customer_id)
+    WHERE customer_id IS NOT NULL;
+
 CREATE UNIQUE INDEX IF NOT EXISTS uq_kf_session_remote_epoch
     ON kf_session_remote (open_kfid, external_userid, epoch);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_kf_session_remote_current

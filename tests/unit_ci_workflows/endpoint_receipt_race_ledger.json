@@ -22,6 +22,16 @@
       "level": "endpoint",
       "case_ids": "PG-073",
       "note": "issue #5653：原子闸 = PieceworkSettlementMapper#insertActiveIfAbsent（INSERT … ON CONFLICT (tenant_id, period, worker_name) WHERE voided_at IS NULL AND deleted = 0 DO NOTHING）。回执口径 = 期间唯一性取「具名报错」：冲突（并发败者 / 重复生成）⇒ HTTP 409 + error.code=PIECEWORK_SETTLEMENT_EXISTS，**不是** 500（判据 duplicateGenerationIsAReceiptNotAServerError 驱动真 MockMvc + GlobalExceptionHandler）。红证与权限面判据同文件。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/kf/KfCustomerBindingService.java::bindingMapper": {
+      "table": "kf_customer_bindings",
+      "endpoint": "POST /api/admin/agent-sessions/{id}/customer/bind",
+      "criterion": "backend/admin-api/src/test/java/com/migao/admin/controller/AgentSessionControllerCustomerTest.java::bindEndpointReturnsIdempotentReceipt",
+      "log_criterion": "",
+      "red_proof": "backend/admin-api/src/test/java/com/migao/admin/controller/AgentSessionControllerCustomerTest.java::bindEndpointReturnsIdempotentReceipt（把 ON CONFLICT 换成朴素 insert ⇒ 第二次绑定抛 DuplicateKeyException，端点变 500，本判据红）",
+      "level": "endpoint",
+      "case_ids": "KF-057",
+      "note": "issue #9574：原子闸 = KfCustomerBindingMapper#insertIfAbsent（ON CONFLICT (tenant_id, open_kfid, external_userid) DO NOTHING）。端点级判据断言重复关联返回 200 + 同一档案（幂等回执）；冲突改绑由服务层拒绝（422）。"
     }
   },
   "deferred": {

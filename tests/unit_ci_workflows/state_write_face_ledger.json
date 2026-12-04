@@ -1241,6 +1241,30 @@
       "form": "setStatus",
       "params": "Long tenantId, String waybillOrderId, String shipmentId",
       "anchor": ".setStatus(WaybillOrder.STATUS_SHIPPED); row.setShipmentId(shipmentId); row.setUpdatedAt(OffsetDateTime."
+    },
+    {
+      "table": "kf_customer_bindings",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/kf/KfCustomerBindingService.java",
+      "symbol": "bindIdentity",
+      "form": "builder",
+      "params": "Ctx ctx, String customerId, String source",
+      "anchor": ".status(KfCustomerBinding.STATUS_BOUND)"
+    },
+    {
+      "table": "kf_customer_bindings",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/kf/KfCustomerBindingService.java",
+      "symbol": "bindIdentity",
+      "form": "setStatus",
+      "params": "Ctx ctx, String customerId, String source",
+      "anchor": ".setStatus(KfCustomerBinding.STATUS_BOUND)"
+    },
+    {
+      "table": "agent_sessions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/kf/KfCustomerBindingService.java",
+      "symbol": "routeToOwner",
+      "form": "builder",
+      "params": "Ctx ctx, String customerId",
+      "anchor": ".status(AgentSession.STATUS_ACTIVE)"
     }
   ],
   "bare_literal_baseline": {
@@ -2227,6 +2251,15 @@
         "invalid",
         "unverified",
         "verified"
+      ]
+    },
+    "kf_customer_bindings": {
+      "authority": "entity",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/entity/KfCustomerBinding.java",
+      "symbol": "STATUS_UNBOUND / STATUS_BOUND",
+      "values": [
+        "unbound",
+        "bound"
       ]
     }
   },

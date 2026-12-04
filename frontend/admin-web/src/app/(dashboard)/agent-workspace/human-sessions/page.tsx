@@ -69,6 +69,9 @@ import {
 } from '@/lib/kf-ai-sessions'
 import type { KfAiMessage, KfAiRow } from '@/lib/kf-ai-sessions'
 import { kfSeatApi, SEAT_STATUS_LABEL } from '@/lib/kf-seat'
+import { usePermission } from '@/lib/permission'
+import { kfCustomerApi } from '@/lib/kf-customer-api'
+import type { AgentSessionCustomer, KfCustomerCandidate } from '@/lib/kf-customer-api'
 import type { AgentSeat, AgentSeatStatus } from '@/lib/kf-seat'
 import {
   LANE_LABEL,
@@ -112,6 +115,9 @@ const AI_BANDS: { key: 'ai' | 'pool' | 'wecom-human'; label: string; className: 
 ]
 
 export default function HumanAgentSessionsPage() {
+  // 顾客档案的写入口随权限显隐（issue #5983）：绑定/新建是 `agent:session:manage` 写码。
+  const { has: hasPermission } = usePermission()
+  const canWriteCustomer = hasPermission('agent:session:manage')
   /** 未结案（waiting + active，服务端 `status=open` 一次取回） */
   const [sessions, setSessions] = useState<AgentSession[]>([])
   /** 已结束（按需加载；默认不占轮询） */
@@ -176,6 +182,17 @@ export default function HumanAgentSessionsPage() {
   const [endNote, setEndNote] = useState('')
   const [ending, setEnding] = useState(false)
   const [endError, setEndError] = useState<string | null>(null)
+  /** 顾客档案（issue #9574）：新客户 = 没有客户档案；绑定/新建后 stage=old */
+  const [customerView, setCustomerView] = useState<AgentSessionCustomer | null>(null)
+  const [customerLoading, setCustomerLoading] = useState(false)
+  const [customerError, setCustomerError] = useState(false)
+  const [customerModal, setCustomerModal] = useState<'create' | 'link' | null>(null)
+  const [customerName, setCustomerName] = useState('')
+  const [customerPhone, setCustomerPhone] = useState('')
+  const [customerKeyword, setCustomerKeyword] = useState('')
+  const [customerCandidates, setCustomerCandidates] = useState<KfCustomerCandidate[]>([])
+  const [customerSubmitting, setCustomerSubmitting] = useState(false)
+  const [customerActionError, setCustomerActionError] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const atBottomRef = useRef(true)
 
@@ -280,6 +297,98 @@ export default function HumanAgentSessionsPage() {
     },
     [loadKfHistory],
   )
+
+  /** 顾客档案：新客户/老客户由后端判定（客户档案是否存在） */
+  const loadCustomer = useCallback(async (id: string) => {
+    setCustomerLoading(true)
+    setCustomerError(false)
+    try {
+      const res = await kfCustomerApi.get(id)
+      if (res.data?.success) {
+        setCustomerView(res.data.data)
+      } else {
+        setCustomerError(true)
+      }
+    } catch (e) {
+      console.error('加载顾客档案失败:', e)
+      setCustomerError(true)
+    } finally {
+      setCustomerLoading(false)
+    }
+  }, [])
+
+  const submitCreateCustomer = useCallback(async () => {
+    if (!detail || customerSubmitting) return
+    if (!customerName.trim()) {
+      setCustomerActionError('请填写客户姓名')
+      return
+    }
+    setCustomerSubmitting(true)
+    setCustomerActionError(null)
+    try {
+      const res = await kfCustomerApi.create(detail.id, {
+        name: customerName.trim(),
+        phone: customerPhone.trim() || undefined,
+      })
+      if (!res.data?.success) {
+        setCustomerActionError('保存失败，请稍后重试')
+        return
+      }
+      setCustomerModal(null)
+      setCustomerName('')
+      setCustomerPhone('')
+      await loadCustomer(detail.id)
+      await loadDetail(detail.id)
+      await loadSessions()
+    } catch (e) {
+      const reason = (e as { response?: { data?: { error?: { message?: string } } } })
+        ?.response?.data?.error?.message
+      setCustomerActionError(reason || '保存失败，请稍后重试')
+    } finally {
+      setCustomerSubmitting(false)
+    }
+  }, [detail, customerSubmitting, customerName, customerPhone, loadCustomer, loadDetail, loadSessions])
+
+  const searchCustomerCandidates = useCallback(async () => {
+    if (!detail || !customerKeyword.trim()) return
+    setCustomerActionError(null)
+    try {
+      const res = await kfCustomerApi.candidates(detail.id, customerKeyword.trim())
+      if (res.data?.success) {
+        setCustomerCandidates(res.data.data ?? [])
+        if (!res.data.data?.length) {
+          setCustomerActionError('没有找到匹配的客户档案，可改用「新建客户档案」')
+        }
+      } else {
+        setCustomerActionError('搜索失败，请稍后重试')
+      }
+    } catch {
+      setCustomerActionError('搜索失败，请稍后重试')
+    }
+  }, [detail, customerKeyword])
+
+  const bindCustomer = useCallback(async (customerId: string) => {
+    if (!detail || customerSubmitting) return
+    setCustomerSubmitting(true)
+    setCustomerActionError(null)
+    try {
+      const res = await kfCustomerApi.bind(detail.id, customerId)
+      if (!res.data?.success) {
+        setCustomerActionError('关联失败，请稍后重试')
+        return
+      }
+      setCustomerModal(null)
+      await loadCustomer(detail.id)
+      await loadDetail(detail.id)
+      await loadSessions()
+    } catch (e) {
+      const reason = (e as { response?: { data?: { error?: { message?: string } } } })
+        ?.response?.data?.error?.message
+      setCustomerActionError(reason || '关联失败，请稍后重试')
+    } finally {
+      setCustomerSubmitting(false)
+    }
+  }, [detail, customerSubmitting, loadCustomer, loadDetail, loadSessions])
 
   /** 加载 AI 接待中的会话（issue #9414） */
   const loadAiSessions = useCallback(async () => {
@@ -615,6 +724,16 @@ export default function HumanAgentSessionsPage() {
     }, 2000)
     return () => clearInterval(timer)
   }, [selectedId, aiSelectedId, loadDetail, loadAiMessages])
+
+  // 顾客档案：打开某条 KF 会话就拉一次；切段/切 AI 时清掉
+  useEffect(() => {
+    if (detail?.channel === KF_CHANNEL) {
+      void loadCustomer(detail.id)
+    } else {
+      setCustomerView(null)
+      setCustomerError(false)
+    }
+  }, [detail?.id, detail?.channel, loadCustomer])
 
   // 指标单独一条腿、30s 刷一次（issue #9376）：聚合读数不跟 5s 轮询走
   useEffect(() => {
@@ -995,6 +1114,14 @@ export default function HumanAgentSessionsPage() {
                         >
                           {ownerLabel(s.employeeName)}
                         </span>
+                        {s.channel === KF_CHANNEL && (
+                          <span
+                            data-testid={`kf-customer-stage-${s.id}`}
+                            className="px-1 py-0.5 rounded bg-neutral-100 text-neutral-500 shrink-0"
+                          >
+                            {s.customerId ? '老客户' : '新客户'}
+                          </span>
+                        )}
                         {s.channel === KF_CHANNEL && (
                           <span className="flex items-center gap-1 shrink-0" data-testid={`kf-badge-${s.id}`}>
                             <span className="px-1 py-0.5 rounded bg-emerald-50 text-emerald-700">
@@ -1545,6 +1672,108 @@ export default function HumanAgentSessionsPage() {
                   </span>
                 </div>
               </div>
+
+              {detail?.channel === KF_CHANNEL && (
+                <div className="mt-3 pt-3 border-t border-neutral-100">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-neutral-400">客户档案</span>
+                    {customerLoading ? (
+                      <span className="text-[11px] text-neutral-400">读取中…</span>
+                    ) : customerView?.stage === 'old' ? (
+                      <span
+                        data-testid="kf-customer-stage"
+                        className="text-[11px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700"
+                      >
+                        老客户
+                      </span>
+                    ) : customerView?.stage === 'new' ? (
+                      <span
+                        data-testid="kf-customer-stage"
+                        className="text-[11px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700"
+                      >
+                        新客户
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-neutral-400">—</span>
+                    )}
+                  </div>
+
+                  {customerError && (
+                    <button
+                      type="button"
+                      data-testid="kf-customer-retry"
+                      onClick={() => detail && void loadCustomer(detail.id)}
+                      className="mt-2 text-[11px] text-primary-600 hover:underline"
+                    >
+                      读取失败，重试
+                    </button>
+                  )}
+
+                  {!customerLoading && !customerError && customerView?.stage === 'new' && (
+                    <div className="mt-2">
+                      <p className="text-[11px] text-neutral-500">
+                        还没有客户档案。新建或关联后即为老客户，可带出订单与售后。
+                      </p>
+                      <div className="mt-2 flex gap-2">
+                        {canWriteCustomer && (
+                        <button
+                          type="button"
+                          data-testid="kf-customer-create-open"
+                          onClick={() => {
+                            setCustomerModal('create')
+                            setCustomerActionError(null)
+                          }}
+                          className="h-7 px-2 rounded-md border border-primary-200 bg-primary-50 text-[11px] text-primary-700"
+                        >
+                          新建客户档案
+                        </button>
+                        )}
+                        {canWriteCustomer && (
+                        <button
+                          type="button"
+                          data-testid="kf-customer-link-open"
+                          onClick={() => {
+                            setCustomerModal('link')
+                            setCustomerKeyword('')
+                            setCustomerCandidates([])
+                            setCustomerActionError(null)
+                          }}
+                          className="h-7 px-2 rounded-md border border-neutral-200 text-[11px] text-neutral-600 hover:bg-neutral-50"
+                        >
+                          关联已有客户
+                        </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {!customerLoading && !customerError && customerView?.stage === 'old' && (
+                    <div className="mt-2 space-y-1.5 text-[11px]">
+                      <div className="flex justify-between gap-2">
+                        <span className="text-neutral-400">负责人</span>
+                        <span className="text-neutral-700">{customerView.ownerName || '未指派'}</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-neutral-400">累计订单</span>
+                        <span className="text-neutral-700">{customerView.totalOrders ?? 0} 单</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-neutral-400">最近下单</span>
+                        <DateTimeCell value={customerView.lastOrderAt} inline />
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-neutral-400">售后</span>
+                        <span className="text-neutral-700">{customerView.afterSalesCount ?? 0} 单</span>
+                      </div>
+                      {customerView.recentOrders[0] && (
+                        <div className="pt-1 text-neutral-500">
+                          最近订单 {customerView.recentOrders[0].orderNo} · {customerView.recentOrders[0].orderStatus}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="px-4 py-3 border-b border-neutral-100">
@@ -1651,6 +1880,101 @@ export default function HumanAgentSessionsPage() {
               >
                 {ending ? '结束中…' : '确认结束'}
               </Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {customerModal && detail && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/40 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-[440px] rounded-xl bg-white p-5 shadow-xl" data-testid="kf-customer-modal">
+            <h3 className="text-sm font-semibold text-neutral-900">
+              {customerModal === 'create' ? '新建客户档案' : '关联已有客户'}
+            </h3>
+            {customerModal === 'create' ? (
+              <div className="mt-3 space-y-2">
+                <input
+                  data-testid="kf-customer-name"
+                  value={customerName}
+                  onChange={e => setCustomerName(e.target.value)}
+                  placeholder="客户姓名（必填）"
+                  className="w-full h-9 px-3 text-sm border border-neutral-200 rounded-lg"
+                />
+                <input
+                  data-testid="kf-customer-phone"
+                  value={customerPhone}
+                  onChange={e => setCustomerPhone(e.target.value)}
+                  placeholder="手机号（可选；企微不提供，可由顾客留资）"
+                  className="w-full h-9 px-3 text-sm border border-neutral-200 rounded-lg"
+                />
+              </div>
+            ) : (
+              <div className="mt-3">
+                <div className="flex gap-2">
+                  <input
+                    data-testid="kf-customer-search"
+                    value={customerKeyword}
+                    onChange={e => setCustomerKeyword(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') void searchCustomerCandidates()
+                    }}
+                    placeholder="手机号 / 姓名"
+                    className="flex-1 h-9 px-3 text-sm border border-neutral-200 rounded-lg"
+                  />
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    data-testid="kf-customer-search-submit"
+                    onClick={() => void searchCustomerCandidates()}
+                  >
+                    搜索
+                  </Button>
+                </div>
+                <div className="mt-2 max-h-56 overflow-y-auto">
+                  {customerCandidates.map(c => (
+                    <button
+                      key={c.customerId}
+                      type="button"
+                      data-testid={`kf-customer-candidate-${c.customerId}`}
+                      onClick={() => void bindCustomer(c.customerId)}
+                      className="w-full text-left px-2 py-2 rounded-md hover:bg-neutral-50"
+                    >
+                      <div className="text-sm text-neutral-800">{c.name || '未命名客户'}</div>
+                      <div className="text-[11px] text-neutral-400">
+                        {maskPhone(c.phone) ?? '未留手机号'} · {c.totalOrders ?? 0} 单
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {customerActionError && (
+              <div role="alert" data-testid="kf-customer-action-error" className="mt-2 text-xs text-red-600">
+                {customerActionError}
+              </div>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                data-testid="kf-customer-modal-cancel"
+                onClick={() => setCustomerModal(null)}
+              >
+                取消
+              </Button>
+              {customerModal === 'create' && (
+                <Button
+                  size="sm"
+                  data-testid="kf-customer-create-submit"
+                  disabled={customerSubmitting}
+                  onClick={() => void submitCreateCustomer()}
+                >
+                  {customerSubmitting ? '保存中…' : '保存并绑定'}
+                </Button>
+              )}
             </div>
           </div>
         </div>

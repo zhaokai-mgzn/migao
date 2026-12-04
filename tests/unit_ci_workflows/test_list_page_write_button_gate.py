@@ -33,8 +33,10 @@ LEDGER_PATH = Path(__file__).resolve().parent / "list_page_write_button_ledger.j
 
 # 「整行 = 一个新增/新建标签」（可选前缀一个自闭合/开标签，如 `<Plus className="…" /> 新建知识卡片`）
 CREATE_LABEL_RE = re.compile(r"^\s*(?:<[^>]*>\s*)?(新增|新建)[^\s<>{}\"']*\s*$")
-# 文件里任何一处 `hasPermission('x:y')` / `hasPermission("x:y")`（双引号一起认，避免写法漂移漏判）
-GATE_RE = re.compile(r"hasPermission\(\s*[\"']([a-z_]+):([a-z_]+)[\"']")
+# 文件里任何一处 `hasPermission('x:y')` / `hasPermission("x:y")`（双引号一起认，避免写法漂移漏判）。
+# 2026-12-04（issue #9574）：RBAC 里存在**三段式**写码（如 `agent:session:manage`）——
+# 旧正则只认两段，会把已按写码显隐的按钮误判成「没有 hasPermission」。放宽为可选第三段（只放宽识别，不降判据）。
+GATE_RE = re.compile(r"hasPermission\(\s*[\"']([a-z_]+):([a-z_]+)(?::[a-z_]+)?[\"']")
 
 
 def create_label_hits(source: str) -> list[tuple[int, str]]:
