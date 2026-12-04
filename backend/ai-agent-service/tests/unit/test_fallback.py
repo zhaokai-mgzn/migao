@@ -1,3 +1,4 @@
+# case_ids: MC-021
 """
 测试 app.core.fallback — Tool 降级回复模板
 """
