@@ -216,3 +216,4 @@
 {"id":"1796211629.81147.507","ts":"2026-12-02T11:40:29Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/ctx-multiturn-bc","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1796254928.28429.30388","ts":"2026-12-02T23:42:08Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/da026-case-9486","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1796347448.77387.13926","ts":"2026-12-04T01:24:09Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/remove-logistics-tracking","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1796359013.12487.15433","ts":"2026-12-04T04:36:54Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/waybill-ui-hidden","why":"--allow-package-heavy（命令行显式）"}
