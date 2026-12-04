@@ -94,6 +94,7 @@ import {
   type ConfigDomainKey,
   domainOfMainlineStep,
   resolveDomainKey,
+  WAYBILL_DOMAIN_ENABLED,
 } from '@/lib/config-center-domains'
 // 🔴 主线判据的**唯一真值源**（类级守卫：tests/unit_ci_workflows/test_config_readiness_single_source.py）
 import {
@@ -189,17 +190,20 @@ export default function SettingsPage() {
   const router = useRouter()
   const { has } = usePermission()
 
-  /** 域按 `requiredCode` 显隐（不持码的域**不渲染也不发请求**，issue #6573 的既定口径） */
-  const visibleDomains = CONFIG_DOMAINS.filter((d) => has(d.requiredCode))
+  /** 域按 `requiredCode` 显隐（不持码的域**不渲染也不发请求**，issue #6573 的既定口径）；
+   *  物流取号域另受临时隐藏开关控制（issue #9573：功能已开发、暂不开放）。 */
+  const domainVisible = (d: ConfigDomain) =>
+    has(d.requiredCode) && (d.key !== 'logistics' || WAYBILL_DOMAIN_ENABLED)
+  const visibleDomains = CONFIG_DOMAINS.filter(domainVisible)
 
   /** 初始域：`?domain=` 优先，其次旧 `?tab=` 映射，都没有 ⇒ 第一个可见域 */
   const [activeKey, setActiveKey] = useState<string>(() => {
     // `?domain=` 走**兼容别名**（#6585 拆域后旧链接仍要能打开，见 LEGACY_DOMAIN_ALIASES）
     const fromUrl = findDomain(resolveDomainKey(urlDomain))
-    if (fromUrl && has(fromUrl.requiredCode)) return fromUrl.key
+    if (fromUrl && domainVisible(fromUrl)) return fromUrl.key
     const legacy = urlTab ? LEGACY_TAB_TO_DOMAIN[urlTab] : null
     if (legacy && has(findDomain(legacy)?.requiredCode)) return legacy
-    return CONFIG_DOMAINS.find((d) => has(d.requiredCode))?.key ?? CONFIG_DOMAINS[0].key
+    return CONFIG_DOMAINS.find(domainVisible)?.key ?? CONFIG_DOMAINS[0].key
   })
   const activeDomain =
     visibleDomains.find((d) => d.key === activeKey) ??
@@ -388,7 +392,7 @@ export default function SettingsPage() {
         {/* ── 左栏：四区 + 八个域（**唯一真值源** = @/lib/config-center-domains） ── */}
         <nav className="w-56 flex-shrink-0 space-y-5" aria-label="配置域">
           {CONFIG_ZONES.map((zone, zoneIndex) => {
-            const zoneDomains = domainsOfZone(zone.key).filter((d) => has(d.requiredCode))
+            const zoneDomains = domainsOfZone(zone.key).filter(domainVisible)
             // 本区一个域都看不见（不持码）⇒ 整区不渲染（不摆一个空壳区）
             if (zoneDomains.length === 0) return null
             return (

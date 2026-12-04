@@ -256,6 +256,7 @@ import {
   mainlineStepsOfDomain,
   LEGACY_DOMAIN_ALIASES,
   resolveDomainKey,
+  WAYBILL_DOMAIN_ENABLED,
 } from '@/lib/config-center-domains'
 import { MAINLINE_STEPS } from '@/lib/config-readiness'
 
@@ -331,6 +332,11 @@ function mockApiSuccess() {
     ok({ configured: false, items: [], notice: '未配置小件用料尺寸 ⇒ 不产生匹配建议' }),
   )
 }
+
+/** 左栏实际可见的域（issue #9573：物流取号域暂不开放 ⇒ 页面隐藏；开放时把常量置 true）。 */
+const VISIBLE_DOMAINS = CONFIG_DOMAINS.filter(
+  (d) => d.key !== 'logistics' || WAYBILL_DOMAIN_ENABLED,
+)
 
 /** 左栏的域按钮（用 testid 取，**不靠按钮文字** —— 域标题与导航项文案相同） */
 function domainNav(key: string) {
@@ -456,7 +462,7 @@ describe('判据 2：四区八域导航（逐字取自 config-center-domains —
       expect(screen.getByTestId(`config-zone-${z.key}`)).toBeInTheDocument()
     }
     // 八域一条不少，且**逐字**在左栏（有空区/漏域 ⇒ 红）
-    for (const d of CONFIG_DOMAINS) {
+    for (const d of VISIBLE_DOMAINS) {
       expect(domainNav(d.key)).toBeInTheDocument()
     }
   })
@@ -464,14 +470,15 @@ describe('判据 2：四区八域导航（逐字取自 config-center-domains —
   it('每个域都挂在它登记的那个区里（域 ↔ 区不是各写一份）', async () => {
     render(<SettingsPage />)
     await screen.findByTestId('config-domain-enterprise')
-    for (const d of CONFIG_DOMAINS) {
+    for (const d of VISIBLE_DOMAINS) {
       expect(
         within(screen.getByTestId(`config-zone-${d.zone}`)).getByTestId(`config-domain-${d.key}`),
       ).toBeInTheDocument()
     }
-    // 正控：区里的域数之和 = 域总数（不重复挂、不漏挂），且**四区都不为空**
-    const inZones = CONFIG_ZONES.reduce((n, z) => n + domainsOfZone(z.key).length, 0)
-    expect(inZones).toBe(CONFIG_DOMAINS.length)
+    // 正控：区里可见的域数之和 = 可见域总数（不重复挂、不漏挂），且**四区都不为空**
+    const inZones = CONFIG_ZONES.reduce(
+      (n, z) => n + domainsOfZone(z.key).filter((d) => VISIBLE_DOMAINS.includes(d)).length, 0)
+    expect(inZones).toBe(VISIBLE_DOMAINS.length)
     for (const z of CONFIG_ZONES) {
       expect(domainsOfZone(z.key).length).toBeGreaterThan(0)
     }
@@ -485,9 +492,9 @@ describe('判据 3：首屏只挂当前域（不把 8 个域的表单全渲染�
   it('默认停在第一个可见域（= CONFIG_DOMAINS 第一个）：只挂它一个面板', async () => {
     render(<SettingsPage />)
     // 默认域 = CONFIG_DOMAINS 的第一个（**单一真值源**；页面不写死默认域）
-    const first = CONFIG_DOMAINS[0].key
+    const first = VISIBLE_DOMAINS[0].key
     expect(screen.getByTestId(`config-domain-panel-${first}`)).toBeInTheDocument()
-    for (const d of CONFIG_DOMAINS.filter((x) => x.key !== first)) {
+    for (const d of VISIBLE_DOMAINS.filter((x) => x.key !== first)) {
       expect(screen.queryByTestId(`config-domain-panel-${d.key}`)).toBeNull()
     }
     // 非当前域的表单**不挂载**（不是 CSS 藏起来）
@@ -942,7 +949,7 @@ describe('判据 7：域内零 tab（两层导航并存 = 用户说的「分不�
   it('除已登记的未拆域外，**每个域的面板里都没有 `role="tablist"`**', async () => {
     render(<SettingsPage />)
     await screen.findByTestId('config-domain-enterprise')
-    for (const d of CONFIG_DOMAINS) {
+    for (const d of VISIBLE_DOMAINS) {
       if (TABS_NOT_YET_SPLIT.includes(d.key)) continue
       fireEvent.click(domainNav(d.key))
       const panel = screen.getByTestId(`config-domain-panel-${d.key}`)

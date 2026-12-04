@@ -36,7 +36,9 @@ const sf = (canCreate: boolean): WaybillCarrier => ({
   mode: canCreate ? 'api' : 'manual',
 })
 
-const caps = (carriers: WaybillCarrier[], configured: string | null = null): WaybillCapabilities => ({
+const caps = (carriers: WaybillCarrier[], configured: string | null = null,
+  featureEnabled = true): WaybillCapabilities => ({
+  featureEnabled,
   carriers: [MANUAL_CARRIER, ...carriers],
   configuredCarrier: configured,
   effectiveCarrier: carriers[0] ?? MANUAL_CARRIER,
@@ -49,6 +51,21 @@ describe('判据 2：能力位来自注册表 —— 注册表增删 ⇒ 判定�
     expect(view.canCreate).toBe(true)
     expect(view.mode).toBe('api')
     expect(view.hint).toContain('自动取号')
+  })
+
+
+  it('产品开关关闭（默认）⇒ 取号不可用、提示暂未开放（不是「未接入」）', () => {
+    const view = waybillCapabilityFor(caps([sf(true)], 'sf', false), '顺丰速运')
+    expect(view.featureEnabled).toBe(false)
+    expect(view.canCreate).toBe(false)
+    expect(view.hint).toContain('暂未开放')
+    expect(view.hint).toContain('手填单号')
+  })
+
+  it('能力面缺失 ⇒ 产品开关按关闭处理（不编「可以取号」）', () => {
+    const view = waybillCapabilityFor(null, '顺丰速运')
+    expect(view.featureEnabled).toBe(false)
+    expect(view.canCreate).toBe(false)
   })
 
   it('同一家从注册表里删掉 ⇒ 立刻退回手填（未登记即 manual）', () => {

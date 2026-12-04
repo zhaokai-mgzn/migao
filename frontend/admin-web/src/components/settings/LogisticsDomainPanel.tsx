@@ -85,6 +85,14 @@ export default function LogisticsDomainPanel() {
     return <p className="text-xs text-neutral-400">物流取号设置读取中…</p>
   }
 
+  if (caps && caps.featureEnabled !== true) {
+    return (
+      <p data-testid="settings-logistics-disabled" className="text-sm text-neutral-500">
+        物流取号功能暂未开放；发货时请手填快递单号，其他流程不受影响。
+      </p>
+    )
+  }
+
   const carriers = caps?.carriers ?? []
   const selectable = carriers.filter((c) => c.code !== 'manual')
   const current = caps?.configuredCarrier ?? ''

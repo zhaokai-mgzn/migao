@@ -92,7 +92,7 @@ const manual = {
   mode: 'manual' as const,
 }
 
-function capabilitiesFor(canCreate: boolean): WaybillCapabilities {
+function capabilitiesFor(canCreate: boolean, featureEnabled = true): WaybillCapabilities {
   const sf = {
     code: 'sf',
     displayName: '顺丰速运',
@@ -102,6 +102,7 @@ function capabilitiesFor(canCreate: boolean): WaybillCapabilities {
     mode: canCreate ? ('api' as const) : ('manual' as const),
   }
   return {
+    featureEnabled,
     carriers: [manual, sf],
     configuredCarrier: 'sf',
     effectiveCarrier: sf,
@@ -117,6 +118,15 @@ describe('发货页取号按钮（issue #8698 P0：能力位驱动）', () => {
     mockShipOrder.mockResolvedValue({ data: { data: { status: 'shipped' } } })
   })
 
+  it('判据 1b：产品开关关闭 ⇒ 整行隐藏（不是禁用），发货手填不受影响', async () => {
+    mockGetCapabilities.mockResolvedValue({ data: { data: capabilitiesFor(true, false) } })
+
+    render(<ShipOrder />)
+
+    await waitFor(() => expect(screen.queryByTestId('ship-waybill-create')).toBeNull())
+    expect(screen.queryByTestId('ship-waybill-hint')).toBeNull()
+  })
+
   it('判据 1：承运商未接入取号 ⇒ 按钮禁用 + 提示手填', async () => {
     mockGetCapabilities.mockResolvedValue({ data: { data: capabilitiesFor(false) } })
 
@@ -129,14 +139,13 @@ describe('发货页取号按钮（issue #8698 P0：能力位驱动）', () => {
     expect(screen.getByTestId('ship-waybill-hint').textContent).toContain('手填单号')
   })
 
-  it('判据 3：能力位读失败 ⇒ 仍禁用（fail-closed，不把「没读到」当「能取号」）', async () => {
+  it('判据 3：能力位读失败 ⇒ 整行隐藏（fail-closed，不把「没读到」当「能取号」）', async () => {
     mockGetCapabilities.mockRejectedValue(new Error('network down'))
 
     render(<ShipOrder />)
 
-    const button = await screen.findByTestId('ship-waybill-create')
-    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(true))
-    expect(screen.getByTestId('ship-waybill-hint').textContent).toContain('请手填单号')
+    await waitFor(() => expect(screen.queryByTestId('ship-waybill-create')).toBeNull())
+    expect(screen.queryByTestId('ship-waybill-hint')).toBeNull()
   })
 
   it('判据 2：能取号 ⇒ 可点；点完只回填运单号，**不调发货端点**（取号 ≠ 发货）', async () => {

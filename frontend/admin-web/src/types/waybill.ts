@@ -25,6 +25,8 @@ export interface WaybillCarrier {
 
 /** 本租户的取号能力面（设置页与发货页共用的**唯一读面**）。 */
 export interface WaybillCapabilities {
+  /** 产品开关：false ⇒ 取号/批量/设置入口全部隐藏（发货仍手填）。 */
+  featureEnabled?: boolean
   carriers: WaybillCarrier[]
   /** 库里存的承运商 code（`null` = 没配 ⇒ 全 hand-fill） */
   configuredCarrier: string | null

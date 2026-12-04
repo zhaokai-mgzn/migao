@@ -39,6 +39,8 @@ export const MANUAL_CARRIER: WaybillCarrier = {
  */
 export function emptyCapabilities(): WaybillCapabilities {
   return {
+    // 读不到能力面 ⇒ 产品开关也按**关闭**处理（取号入口隐藏；手填发货不受影响）
+    featureEnabled: false,
     carriers: [MANUAL_CARRIER],
     configuredCarrier: null,
     effectiveCarrier: MANUAL_CARRIER,
@@ -75,7 +77,9 @@ export function findCarrierByName(
 export interface WaybillCapabilityView {
   /** 命中的注册表行（未登记 ⇒ {@link MANUAL_CARRIER}） */
   carrier: WaybillCarrier
-  /** 按钮可不可用 —— **只**看注册表能力位 */
+  /** 产品开关：false ⇒ 发货页整行隐藏（不是「禁用」） */
+  featureEnabled: boolean
+  /** 按钮可不可用 —— 产品开关 ∧ 注册表能力位 */
   canCreate: boolean
   mode: WaybillMode
   /** 按钮禁用 / 可用时的说明（给出下一步动作，不是笼统「不可用」） */
@@ -98,16 +102,20 @@ export function waybillCapabilityFor(
 ): WaybillCapabilityView {
   const registered = findCarrierByName(capabilities, company)
   const carrier = registered ?? MANUAL_CARRIER
-  const canCreate = carrier.canCreate === true
+  const featureEnabled = capabilities?.featureEnabled === true
+  const canCreate = featureEnabled && carrier.canCreate === true
   return {
     carrier,
+    featureEnabled,
     canCreate,
     mode: canCreate ? 'api' : 'manual',
-    hint: canCreate
-      ? `由「${carrier.displayName}」自动取号（取号后订单仍待发货，需再点「确认发货」）`
-      : registered
-        ? `「${registered.displayName}」未接入取号，请手填单号`
-        : '当前承运商未接入取号，请手填单号',
+    hint: !featureEnabled
+      ? '取号功能暂未开放，请手填单号'
+      : canCreate
+        ? `由「${carrier.displayName}」自动取号（取号后订单仍待发货，需再点「确认发货」）`
+        : registered
+          ? `「${registered.displayName}」未接入取号，请手填单号`
+          : '当前承运商未接入取号，请手填单号',
   }
 }
 

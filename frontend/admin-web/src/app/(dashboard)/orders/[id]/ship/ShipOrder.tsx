@@ -610,7 +610,9 @@ export default function ShipOrder() {
               </div>
 
               {/* 取号（issue #8698）：能力位驱动 —— 未接入取号的承运商一律手填，
-                  **不按端、不按承运商名硬编码**；取号成功后订单仍待发货 */}
+                  **不按端、不按承运商名硬编码**；取号成功后订单仍待发货。
+                  issue #9573：产品开关关闭（默认）⇒ 整行隐藏，发货手填路径不变。 */}
+              {waybill.featureEnabled && (
               <div className="flex items-center gap-4 text-sm">
                 <span className="text-neutral-700 w-20 shrink-0">自动取号：</span>
                 <div className="flex items-center gap-2 min-w-0">
@@ -629,6 +631,7 @@ export default function ShipOrder() {
                   </span>
                 </div>
               </div>
+              )}
 
               {/* 快递单号 */}
               <div className="flex items-center gap-4 text-sm">
