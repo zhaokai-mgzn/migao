@@ -1283,7 +1283,7 @@ cases:
     data_checks:
       - "点开会话出现接待人（kf-detail-owner）；切 AI 段后该元素不再存在，中间回到「选择左侧会话开始接待」"
       - "AI 行显示企微昵称 externalName"
-    skip_reason: "[e2e] 非 LLM 行为，nightly fixture e2e 全量跑"
+    skip_reason: "[frontend-contract] Playwright fixture e2e（nightly 全量跑），非 LLM 行为"
     merge_log: "2026-12-04 新增（issue #9574）：把 #9575 的真实登录截图旅程固化成 fixture e2e，nightly 全量跑"
     traces:
       tests:
