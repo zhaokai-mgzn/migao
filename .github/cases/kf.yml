@@ -1028,7 +1028,7 @@ cases:
       - "判据 1（Java，会红）：自检命中账号后调 `listServicers`，非空 ⇒ ChannelView.servicerCount = 人数。执行点 = KfChannelAdminServiceTest#verifyReportsServicerCount"
       - "判据 2（Java，会红）：`listServicers` 抛错 ⇒ 自检仍通过且 servicerCount = null（未知 ≠ 0）。执行点 = 同文件#verifyFailsOpenWhenServicerListFails"
       - "判据 3（Java）：list 只对 active 渠道查接待人员，非 active 不发请求。执行点 = 同文件#listIncludesServicerCountForActiveOnly"
-      - "判据 4（前端，会红）：servicerCount>0 ⇒ 渲染告警（人数 + 「发不出消息」+ 企微后台移除指引）；null/0 ⇒ 不渲染。执行点 = WechatKfOnboarding.test.tsx 两条"
+      - "判据 4（前端，会红）：servicerCount>0 ⇒ 只显示「已绑定 N 名兜底接待人」，**不再**告警「会被接管」（口径已于 #9559 反转）；null/0 的缺失提示与绑定入口见 KF-054。执行点 = WechatKfOnboarding.test.tsx"
     skip_reason: "[backend-contract] 确定性单测（Java mock + jsdom），不进 agent-eval 冒烟"
     merge_log: "2026-12-03 新增（issue #9509）：把「客服账号被绑接待人员 ⇒ 本平台发不出消息」从事后报错变成接入页可见告警；不自动解绑（不可逆动作留给商户）。"
     traces:
@@ -1188,5 +1188,29 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfVoiceAsrServiceTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfSessionIngestServiceTest.java"
         - "backend/ai-agent-service/tests/test_asr.py"
+      ci: [pr-check.yml]
+      verifies: []
+
+  - id: KF-054
+    legacy_id: ""
+    title: "接入页：兜底接待人是标准步骤（0 人强提示「池中会话谁也结束不了」+ 选人绑定）"
+    domains: [kf, frontend]
+    tier: edge
+    tags: [kf, onboarding, servicer, rescue, ui]
+    truths_ref: [kf.onboarding]
+    user_inputs:
+      - "商家打开微信客服接入页：渠道已接通，servicerCount = 0 / null / 2"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "0 或读不到（null）⇒ 红/黄提示「还没有兜底接待人……这段会话谁也结束不了」+「选择成员」入口（不谎报已具备）"
+      - "点「选择成员」⇒ `GET /channels/{id}/servicer-candidates`；选人后「确认绑定」⇒ `POST /channels/{id}/servicers`，成功后刷新渠道列表（servicerCount 变 1+）"
+      - "servicerCount>0 ⇒ 只显示「已绑定 N 名兜底接待人」，**不再**出现「会被企微接走请移除」的旧告警（口径反转 #9559）"
+      - "引导第 4 步文案：「建客服账号 + 绑定 1 名兜底接待人」，并说明应用托管账号在企微后台改不了接待人员"
+    skip_reason: "[frontend-contract] jsdom 渲染判据（vitest + mock kfApi），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-03 新增（issue #9559）：把「兜底接待人」变成标准接入步骤的 UI 面 —— 0 人强提示、可绑定、口径反转。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/WechatKfOnboarding.test.tsx"
       ci: [pr-check.yml]
       verifies: []

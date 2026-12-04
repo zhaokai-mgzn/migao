@@ -3,8 +3,15 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { CheckCircle2, Copy, ExternalLink, MessageSquare } from 'lucide-react'
-import { kfApi, type KfAccountOption, type KfChannelView, type KfSetupInfo } from '@/lib/kf-api'
+import {
+  kfApi,
+  type KfAccountOption,
+  type KfChannelView,
+  type KfServicerCandidate,
+  type KfSetupInfo,
+} from '@/lib/kf-api'
 import { displayEnum } from '@/lib/enum-display'
+import { SELECT_CONTROL } from '@/components/ui/Select'
 
 const STATUS_LABEL: Record<string, string | undefined> = {
   active: '已接通',
@@ -41,6 +48,9 @@ export function WechatKfOnboarding() {
   // 2026-11-30：改为「拉列表 → 勾选」。open_kfid 在企微后台根本不显示，手填必然失败。
   const [accounts, setAccounts] = useState<KfAccountOption[]>([])
   const [picked, setPicked] = useState<string[]>([])
+  // 兜底接待人（issue #9555）：应用托管的账号只能在应用侧加人；0 人 ⇒ 企微池中会话无法救回
+  const [candidates, setCandidates] = useState<Record<string, KfServicerCandidate[]>>({})
+  const [servicerPick, setServicerPick] = useState<Record<string, string>>({})
   const [discovering, setDiscovering] = useState(false)
 
   useEffect(() => {
@@ -68,6 +78,46 @@ export function WechatKfOnboarding() {
       setLoading(false)
     }
   }, [])
+  const loadServicers = useCallback(async (channelId: string) => {
+    try {
+      const res = await kfApi.servicerCandidates(channelId)
+      const list = res.data.data ?? []
+      setCandidates((prev) => ({ ...prev, [channelId]: list }))
+      setServicerPick((prev) => {
+        const current = prev[channelId]
+        if (current) return prev
+        return { ...prev, [channelId]: list[0]?.userid ?? '' }
+      })
+      if (list.length === 0) {
+        setNotice({ kind: 'warn', text: '应用可见范围里没有可绑成员：请先在企微把成员加入该应用可见范围' })
+      }
+    } catch (e) {
+      setNotice({ kind: 'error', text: errorMessage(e) })
+    }
+  }, [])
+
+  const bindServicer = useCallback(
+    async (channelId: string) => {
+      const userid = servicerPick[channelId]
+      if (!userid) {
+        setNotice({ kind: 'warn', text: '请先选择一名成员' })
+        return
+      }
+      setBusyId(channelId)
+      try {
+        await kfApi.bindServicer(channelId, userid)
+        setNotice({ kind: 'ok', text: '已绑定兜底接待人：以后企微把会话推进「待接入池」时，平台能主动结束本段并让 AI 继续接' })
+        setCandidates((prev) => ({ ...prev, [channelId]: [] }))
+        await load()
+      } catch (e) {
+        setNotice({ kind: 'error', text: errorMessage(e) })
+      } finally {
+        setBusyId(null)
+      }
+    },
+    [load, servicerPick],
+  )
+
 
   useEffect(() => {
     void load()
@@ -289,21 +339,23 @@ export function WechatKfOnboarding() {
             ) : null}
           </Step>
 
-          <Step n={4} title="建客服账号：接待人员留空" last>
+          <Step n={4} title="建客服账号 + 绑定 1 名兜底接待人" last>
             <p>
               微信客服 → 客服账号 → 添加客服账号；在账号详情复制 <b>客服账号 ID</b>（形如
               <code className="mx-1 font-mono">kfc…</code>，老账号是 <code className="font-mono">wk…</code>，以后台显示为准）。
             </p>
             <div
-              className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900"
-              data-testid="kf-reception-empty"
+              className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs leading-relaxed text-sky-900"
+              data-testid="kf-reception-required"
             >
-              <b>不要给这个账号加接待人员。</b>
-              一旦企业微信那边有人接起会话，本平台就发不出消息（智能客服和坐席都发不出），
-              只能先结束这段会话、等顾客下一条消息再回到智能客服。人工接待请在本平台「在线接待」工作台做。
+              <b>保存渠道后，在本页给这个账号绑定 1 名兜底接待人。</b>
+              顾客可能被企业微信推进「待接入池」，那种状态下本平台发不出消息，只有
+              <b>绑定过接待人</b>才能主动结束本段、让顾客下一条消息回到智能客服（否则这段会话谁也救不回来）。
+              绑定后 AI 仍按原规则接待，接待人只在异常时兜底。
             </div>
             <p className="text-xs text-neutral-500">
-              企业里至少有一名成员登录过企业微信 —— 这是企业微信对发消息的要求，与上面说的接待人员是两件事。
+              应用托管的客服账号在企业微信后台<b>不能</b>编辑接待人员，只能由本页绑定。
+              企业里至少有一名成员登录过企业微信 —— 这是企业微信对发消息的要求，与接待人员是两件事。
             </p>
           </Step>
         </ol>
@@ -471,16 +523,63 @@ export function WechatKfOnboarding() {
                       </span>
                     </div>
                     <p className="mt-1 break-all text-xs text-neutral-500">企业 ID：{channel.corpId}</p>
-                    {typeof channel.servicerCount === 'number' && channel.servicerCount > 0 && (
+                    {typeof channel.servicerCount === 'number' && channel.servicerCount > 0 ? (
+                      <p
+                        className="mt-1 text-xs text-neutral-500"
+                        data-testid={`kf-servicer-ok-${channel.id}`}
+                      >
+                        已绑定 {channel.servicerCount} 名兜底接待人（企微池中会话可由本平台主动结束）
+                      </p>
+                    ) : channel.status === 'active' ? (
                       <div
                         role="alert"
-                        data-testid={`kf-servicer-warning-${channel.id}`}
-                        className="mt-2 max-w-xl rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+                        data-testid={`kf-servicer-missing-${channel.id}`}
+                        className="mt-2 max-w-xl rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900"
                       >
-                        该客服账号绑了 {channel.servicerCount} 名接待人员：顾客可能被企业微信侧接走，本平台将发不出消息。
-                        请到企业微信后台「微信客服 → 客服账号 → 接待人员」移除后重新自检。
+                        <b>还没有兜底接待人。</b>
+                        顾客一旦被企微推进「待接入池」，本平台与坐席都发不出消息，这段会话<b>谁也结束不了</b>。
+                        请绑定 1 名成员（应用托管的账号只能在这里绑）。
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          {candidates[channel.id]?.length ? (
+                            <select
+                              data-testid={`kf-servicer-select-${channel.id}`}
+                              value={servicerPick[channel.id] || ''}
+                              onChange={(e) =>
+                                setServicerPick((prev) => ({ ...prev, [channel.id]: e.target.value }))
+                              }
+                              className={`${SELECT_CONTROL} max-w-[12rem]`}
+                            >
+                              {candidates[channel.id].map((c) => (
+                                <option key={c.userid} value={c.userid} title={c.userid}>
+                                  {c.name || '未设置姓名的成员'}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <button
+                              type="button"
+                              data-testid={`kf-servicer-load-${channel.id}`}
+                              disabled={busyId === channel.id}
+                              onClick={() => void loadServicers(channel.id)}
+                              className="rounded-lg border border-amber-300 bg-white px-2 py-1 text-xs font-medium text-amber-900 disabled:opacity-50"
+                            >
+                              选择成员
+                            </button>
+                          )}
+                          {candidates[channel.id]?.length ? (
+                            <button
+                              type="button"
+                              data-testid={`kf-servicer-bind-${channel.id}`}
+                              disabled={busyId === channel.id}
+                              onClick={() => void bindServicer(channel.id)}
+                              className="rounded-lg bg-amber-600 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
+                            >
+                              确认绑定
+                            </button>
+                          ) : null}
+                        </div>
                       </div>
-                    )}
+                    ) : null}
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {channel.status !== 'active' ? (

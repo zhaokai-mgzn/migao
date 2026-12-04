@@ -1,4 +1,4 @@
-// case_ids: KF-030, KF-046
+// case_ids: KF-030, KF-046, KF-054
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
@@ -8,6 +8,8 @@ const createChannel = vi.fn()
 const verifyChannel = vi.fn()
 const disableChannel = vi.fn()
 const createLink = vi.fn()
+const servicerCandidates = vi.fn()
+const bindServicer = vi.fn()
 
 vi.mock('@/lib/kf-api', () => ({
   kfApi: {
@@ -17,6 +19,8 @@ vi.mock('@/lib/kf-api', () => ({
     verifyChannel: (...args: unknown[]) => verifyChannel(...args),
     disableChannel: (...args: unknown[]) => disableChannel(...args),
     createLink: (...args: unknown[]) => createLink(...args),
+    servicerCandidates: (...args: unknown[]) => servicerCandidates(...args),
+    bindServicer: (...args: unknown[]) => bindServicer(...args),
   },
 }))
 
@@ -54,25 +58,39 @@ describe('WechatKfOnboarding（微信客服自助接入）', () => {
   })
 
 
-  it('客服账号绑了接待人员 ⇒ 告警（含人数 + 去企微移除指引，issue #9509）', async () => {
+  it('已绑兜底接待人 ⇒ 只显示人数，不再警告「会被接管」（口径已反转，issue #9559）', async () => {
     listChannels.mockResolvedValue({ data: { data: [{ ...active, servicerCount: 2 }] } })
     render(<WechatKfOnboarding />)
 
-    const warning = await screen.findByTestId('kf-servicer-warning-ch-1')
-    expect(warning).toHaveTextContent('绑了 2 名接待人员')
-    expect(warning).toHaveTextContent('发不出消息')
-    expect(warning).toHaveTextContent('移除')
+    const ok = await screen.findByTestId('kf-servicer-ok-ch-1')
+    expect(ok).toHaveTextContent('已绑定 2 名兜底接待人')
+    expect(screen.queryByTestId('kf-servicer-missing-ch-1')).toBeNull()
   })
 
-  it('接待人员数未知（null）/为 0 ⇒ 不告警（未知 ≠ 通过，但不谎报）', async () => {
+  it('0 名 / 读不到（null）⇒ 明确提示「池中会话谁也结束不了」并给绑定入口', async () => {
     listChannels.mockResolvedValue({
       data: { data: [{ ...active, servicerCount: null }, { ...active, id: 'ch-2', servicerCount: 0 }] },
     })
     render(<WechatKfOnboarding />)
 
     await screen.findAllByTestId('kf-channel-row')
-    expect(screen.queryByTestId('kf-servicer-warning-ch-1')).toBeNull()
-    expect(screen.queryByTestId('kf-servicer-warning-ch-2')).toBeNull()
+    expect(await screen.findByTestId('kf-servicer-missing-ch-1')).toHaveTextContent('谁也结束不了')
+    expect(screen.getByTestId('kf-servicer-missing-ch-2')).toHaveTextContent('谁也结束不了')
+    expect(screen.getByTestId('kf-servicer-load-ch-1')).toBeInTheDocument()
+  })
+
+  it('选人 → 确认绑定 ⇒ 调 bindServicer 并刷新列表（应用托管账号唯一加人入口）', async () => {
+    listChannels.mockResolvedValue({ data: { data: [{ ...active, servicerCount: 0 }] } })
+    servicerCandidates.mockResolvedValue({ data: { data: [{ userid: 'ZhaoXiaoPei', name: '赵小佩' }] } })
+    bindServicer.mockResolvedValue({ data: { data: { bound: true, userid: 'ZhaoXiaoPei' } } })
+    render(<WechatKfOnboarding />)
+
+    fireEvent.click(await screen.findByTestId('kf-servicer-load-ch-1'))
+    await waitFor(() => expect(servicerCandidates).toHaveBeenCalledWith('ch-1'))
+    fireEvent.click(await screen.findByTestId('kf-servicer-bind-ch-1'))
+
+    await waitFor(() => expect(bindServicer).toHaveBeenCalledWith('ch-1', 'ZhaoXiaoPei'))
+    await waitFor(() => expect(listChannels).toHaveBeenCalledTimes(2))
   })
 
   it('接入流程四步 + 回调配置可复制', async () => {
@@ -94,7 +112,7 @@ describe('WechatKfOnboarding（微信客服自助接入）', () => {
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith('https://api.example/api/kf/callback'))
   })
 
-  it('接待设置与使用说明：接待人员留空、人工在本平台、被接走后结束本段（issue #9507）', async () => {
+  it('接待设置与使用说明：绑 1 名兜底接待人、人工在本平台、被接走后结束本段（issue #9559 反转 #9507 口径）', async () => {
     render(<WechatKfOnboarding />)
     await screen.findByTestId('kf-empty')
 
@@ -102,8 +120,9 @@ describe('WechatKfOnboarding（微信客服自助接入）', () => {
     // （断言取旧句独有的尾部，避免与新文案「不要给这个账号加」撞子串）
     expect(screen.getByTestId('kf-guide')).not.toHaveTextContent('并确保至少一名接待人员')
 
-    // ① 规避：接待人员留空（在企微后台建账号那一步就要做对）
-    expect(screen.getByTestId('kf-reception-empty')).toHaveTextContent('不要给这个账号加接待人员')
+    // ① 口径反转：必须绑 1 名兜底接待人（0 人时企微池中会话谁也结束不了）
+    expect(screen.getByTestId('kf-reception-required')).toHaveTextContent('绑定 1 名兜底接待人')
+    expect(screen.getByTestId('kf-guide')).not.toHaveTextContent('不要给这个账号加接待人员')
 
     // ② 怎么用：AI 先答、人工只在本平台
     const usage = screen.getByTestId('kf-usage')
