@@ -25,7 +25,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # 而这些用例断言的工具米宝根本没有 → 「C 端评测通过率」不可信（假绿）。
 XIAOBU_TOOLS = frozenset({
     # customer_order_skill
-    "customer_order_query", "customer_logistics_track",
+    "customer_order_query",
     # issue #8726：收货地址查询已收敛为 customer_order_query 的 recent_address action
     "order_create", "interact",
     # ⚠️ `human_handoff` 已于 2026-09-19 按用户裁定退场（模型不可达）⇒ 从本真值移除：
@@ -56,7 +56,7 @@ XIAOBU_TOOLS = frozenset({
     "knowledge_search",
     # customer_general_skill（fallback）：product_search / product_detail /
     # customer_order_query / production_progress_query / payment_qrcode_query /
-    # customer_logistics_track / interact —— 均已在上方列出
+    # interact —— 均已在上方列出
 })
 
 # 评测 runner 侧的「非真实工具」伪期望（不计入工具集校验）

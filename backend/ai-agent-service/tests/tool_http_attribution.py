@@ -35,7 +35,7 @@ PAYLOAD_KWARGS = ("json_data", "params", "data")
 
 # payload 之外的合法透传 kwarg（同一 client 形参，非 payload 载体）：
 #   tenant_id / user_id → X-Tenant-Id / X-User-Id 头；timeout → 请求超时；
-#   headers             → extra_headers（`_get_headers` 合并，logistics_track.py 已在用）
+#   headers             → extra_headers（`_get_headers` 合并，真实工具已在用）
 # 单一事实源：扫描器（_tool_calls）与「未知 kwarg」用例共用本常量，避免两处漂移。
 CLIENT_PASSTHROUGH_KWARGS = ("tenant_id", "user_id", "timeout", "headers")
 # ══════════════════════════════════════════════════════════════════════════

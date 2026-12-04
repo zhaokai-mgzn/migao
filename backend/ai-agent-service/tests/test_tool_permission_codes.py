@@ -304,9 +304,6 @@ TOOL_PERMISSION_CODES: dict[str, tuple[str, ...]] = {
     "inventory_manage": ("product:list",),
     # issue #5246：知识卡片**读**码 knowledge:view（写/发布/归档仍 knowledge:manage）。
     "knowledge_search": ("knowledge:view",),
-    # 🔴 issue #7276：`GET /api/admin/orders/{id}` 的生效码改为 `order:detail`（改前挂 `order:list`）
-    # ⇒ 本工具两个端点的生效码 = {order:list（列表解析）, order:detail（详情拿运单号）}，声明必须逐字对齐。
-    "logistics_track": ("order:list", "order:detail"),
     # 🔴 issue #5302 改判：`notification_manage` 从本表**移出**（settings 域收口）——
     # 它的两个读端点都没有生效码 ⇒ 工具不持码、回到角色层（见 `ROLE_GATED_B_SIDE_TOOLS`
     # 与文件头 `notification_manage` 段）。原码 `["system:manage", "employee:list"]`
@@ -405,7 +402,6 @@ EXPECTED_ALLOWED_ROLES: dict[str, frozenset[str]] = {
     # issue #5979（2026-10-02 人类裁定「应允许」）：知识编辑补 `knowledge:view` ⇒
     # 它**首次**满足本工具的码门禁 ⇒ 放行集必须加上它（否则「有码却被角色层拒」= 假拒绝）。
     "knowledge_search": frozenset({"customer_service", "knowledge_editor", "operator"}),
-    "logistics_track": frozenset({"customer_service", "finance", "operator", "sales"}),
     # 🔴 issue #5302 改判：`notification_manage` 从本表**移出**（无码 ⇒ 回到角色层，
     # 放行集由类体 `allowed_roles` 决定，不再由权限码目录推导）。
     "order_create": frozenset({"knowledge_editor", "operator", "product_manager", "sales"}),

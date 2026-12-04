@@ -104,16 +104,16 @@ class TestQueryTools:
             yield AgentResponse("ORD-001已发货", "text")
         await _run(AH, s, verify_tools=["order_query"], verify_text=["ORD-001"])
 
-    async def test_logistics_track(self):
+    async def test_production_progress(self):
+        """物流轨迹查询已于 issue #9570 退场 ⇒ 覆盖仍存活的 C 端生产进度查询。"""
         async def s(msg, ctx, hist):
-            yield AgentResponse("", "tool_call", tool_calls=[_tc("customer_logistics_track", {"order_id": "ORD-001"})])
+            yield AgentResponse("", "tool_call", tool_calls=[_tc("production_progress_query", {"order_no": "ORD-001"})])
             yield AgentResponse("", "tool_result",
-                tool_calls=[_tr("customer_logistics_track", {"success": True, "data": {
-                    "logistics": {"company": "中通", "tracking_number": "7512345678", "status_text": "运输中"},
-                    "logistics_list": [{"order_no": "ORD-001", "company": "中通", "tracking_number": "7512345678", "status_text": "运输中"}],
-                    "total": 1}})])
-            yield AgentResponse("中通7512345678运输中", "text")
-        await _run(AH, s, verify_tools=["customer_logistics_track"], verify_text=["中通"])
+                tool_calls=[_tr("production_progress_query", {"success": True, "data": {
+                    "order_no": "ORD-001", "progress_percent": 40,
+                    "current_operation": "韩褶", "positions": []}})])
+            yield AgentResponse("ORD-001生产中：韩褶，40%", "text")
+        await _run(AH, s, verify_tools=["production_progress_query"], verify_text=["韩褶", "40"])
 
     async def test_dashboard_stats(self):
         async def s(msg, ctx, hist):
@@ -232,11 +232,11 @@ class TestXiaobu:
             yield AgentResponse("您好呀！我是米宝，生意管家的智能客服~", "text")
         await _run(AH, s, verify_text=["米宝", "生意管家"])
 
-    async def test_logistics_with_warm_tone(self):
+    async def test_production_progress_with_warm_tone(self):
         async def s(msg, ctx, hist):
-            yield AgentResponse("", "tool_call", tool_calls=[_tc("logistics_track", {"order_id": "ORD-001"})])
+            yield AgentResponse("", "tool_call", tool_calls=[_tc("production_progress_query", {"order_no": "ORD-001"})])
             yield AgentResponse("", "tool_result",
-                tool_calls=[_tr("logistics_track", {"success": True, "data": {
-                    "company": "中通", "status_text": "运输中"}})])
-            yield AgentResponse("亲，您的包裹已经在路上了，预计明天送到哦~", "text")
-        await _run(AH, s, verify_tools=["logistics_track"], verify_text=["亲", "明天"])
+                tool_calls=[_tr("production_progress_query", {"success": True, "data": {
+                    "order_no": "ORD-001", "progress_percent": 40, "current_operation": "韩褶"}})])
+            yield AgentResponse("亲，您的订单正在做韩褶这道工序，进度40%哦~", "text")
+        await _run(AH, s, verify_tools=["production_progress_query"], verify_text=["亲", "韩褶"])

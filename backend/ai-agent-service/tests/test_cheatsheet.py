@@ -122,7 +122,7 @@ DELETED_RULES = (
 
 #: 被删掉的速查表 → 表里点名过的工具（真值不许随表一起消失）。
 DELETED_TABLES = (
-    ("order.md", "order", ("order_query", "logistics_track", "product_search", "product_detail",
+    ("order.md", "order", ("order_query", "product_search", "product_detail",
                            "processing_order_query", "processing_order_set_query",
                            "production_progress_query", "production_worklog_query",
                            "processing_item_query")),
@@ -140,7 +140,7 @@ DELETED_TABLES = (
 
 #: 逐族补全的元数据覆盖（订单 / 加工单 / 加工项 / 财务 / 商品）。
 FAMILY_TOOLS = {
-    "订单": ("order_query", "logistics_track", "sales_attribution"),
+    "订单": ("order_query", "sales_attribution"),
     "加工单": ("processing_order_query", "processing_order_set_query", "processing_order_update"),
     "加工项": ("processing_item_query", "processing_item_manage"),
     "财务": ("finance_api", "piecework_query", "briefing_query"),

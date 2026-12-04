@@ -68,7 +68,6 @@ class TestSkillToolSubsets:
     def test_order_tools(self):
         """订单 Skill 包含正确的 Tool"""
         assert "order_query" in ORDER_TOOLS
-        assert "logistics_track" in ORDER_TOOLS
         # [RETIRED #5247] `order_manage`（改订单状态/发货/退款）已从全部 B 端 skill 解绑
         # （用户裁定「创建和更新能力从 B 端移除」）⇒ 本行 premise 消失；同一批解绑见
         # `tests/unit_ci_workflows/test_mibao_b_end_readonly.py` 判据 2（写工具零绑定）。
@@ -151,7 +150,6 @@ class TestSkillToolSubsets:
         """
         expected = {
             "order_query",
-            "logistics_track",
             "product_search",
             "product_detail",
             "processing_item_query",
@@ -229,7 +227,7 @@ class TestSkillToolSubsets:
 
     def test_no_tool_overlap_between_specialized_skills(self):
         """订单/商品/知识 Skill 的核心 Tool 不重叠（售后除外）"""
-        order_core = {"logistics_track"}  # 订单特有
+        order_core = {"sales_attribution"}  # 订单特有（只绑订单 Skill，不绑商品/知识/兜底）
         product_core = {"product_search", "product_detail", "product_manage", "inventory_manage"}
         knowledge_core = {"knowledge_search"}
         # 检查核心 Tool 不重叠

@@ -8928,7 +8928,7 @@ cases:
     user_inputs:
       - "issue #8698 判据 2：注册表新增/删除一个 carrier ⇒ 设置页与发货页的能力位跟着变；硬编码 ⇒ 红"
     expectations:
-      - "后端：注册表行数 ≡ CarrierCatalogue 目录行数、code 序列逐字相等；加一行目录 ⇒ 注册表恰多一家；GET /api/admin/logistics/carriers 逐条下发 canCreate/canCancel/canTrack/mode。"
+      - "后端：注册表行数 ≡ CarrierCatalogue 目录行数、code 序列逐字相等；加一行目录 ⇒ 注册表恰多一家；GET /api/admin/logistics/carriers 逐条下发 canCreate/canCancel/mode（轨迹能力位已随 2026-12-04 / issue #9570「物流轨迹追踪整体退场」删除）。"
       - "前端纯函数（src/lib/waybill.ts）：注册表里有这家且 canCreate=true ⇒ 按钮可用；删掉该家 ⇒ 同一家公司立刻退回手填；新增一家 ⇒ 设置页候选多一条。"
       - "设置页：CONFIG_DOMAINS 登记 logistics 域 + ConfigDomainKey 加该 key + 页面挂载面板；域的 requiredCode 与写面端点的权限码逐字一致。"
       - "源码形态：取号链路（waybill.ts / api-waybill.ts / ShipOrder.tsx / LogisticsDomainPanel.tsx）不出现任何承运商名字面量。"
@@ -8938,6 +8938,7 @@ cases:
     skip_reason: "[backend-contract] 注册表 ↔ 能力位的结构判据（零 LLM / 零网络 / 零 DB）：注册表行数与 code 序列逐字等于 CarrierCatalogue、前端纯函数的 canCreate 分支、源码零承运商名字面量。真值载体 = traces.tests 的 WaybillControllerTest.java / CarrierRegistryTest.java / frontend/admin-web/tests/unit/lib/waybill.test.ts / LogisticsDomainPanel.test.tsx / tests/unit_ci_workflows/test_waybill_p0_guards.py。"
     merge_log:
       - "2026-11-05 新增（PR #8699）。域登记与面板挂载同批落地（避免「加域但页面空白」）。"
+      - "2026-12-04（issue #9570）：物流轨迹追踪整体退场 ⇒ 能力位清单由 canCreate/canCancel/canTrack/mode 改为 canCreate/canCancel/mode（`canTrack` 与 `trackQueryCode` 随轨迹能力删除）。取号（canCreate/canCancel）口径不变。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/controller/WaybillControllerTest.java"

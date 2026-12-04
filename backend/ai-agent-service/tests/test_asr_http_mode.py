@@ -278,8 +278,6 @@ class TestRealtimeRollbackPath:
             DEBUG=False,
             SERVICE_TOKEN="svc-token",
             JWT_PUBLIC_KEY="jwt-key",
-            LOGISTICS_API_URL="https://wuliu.example.com",
-            LOGISTICS_APPCODE="appcode",
             SSE_TIMEOUT=300,
             SSE_PING_INTERVAL=30,
             CORS_ALLOWED_ORIGINS="http://localhost:3000",

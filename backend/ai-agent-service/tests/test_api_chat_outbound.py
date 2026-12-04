@@ -34,7 +34,6 @@ class TestCardTypeAndGate:
     def test_tool_to_card_type_table(self):
         assert _detect_card_type("product_search", {}) == "product_list"
         assert _detect_card_type("product_detail", {}) == "product_detail"
-        assert _detect_card_type("logistics_track", {}) == "logistics"
         assert _detect_card_type("customer_order_query", {}) == "order"
         assert _detect_card_type("curtain_calc", {}) == "quotation"
         assert _detect_card_type("batch_stock_query", {}) == "batch_stock"

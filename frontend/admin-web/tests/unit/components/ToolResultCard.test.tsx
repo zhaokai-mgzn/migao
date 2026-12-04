@@ -24,7 +24,7 @@ import type { CardType } from '@/types'
  * 每个可产出卡型 → 渲染后必须能看到的锚点。
  *
  * 有的卡有 `data-testid`（order / production_progress / batch_stock），有的卡按文案断言
- * （ProductCard / LogisticsCard 无 testid）—— 两种都要求**真渲染出内容**，
+ * （ProductCard 无 testid）—— 两种都要求**真渲染出内容**，
  * 而不是「case 分支返回了某个组件」。
  */
 const CARD_CASES: Array<{ type: CardType; data: Record<string, unknown>; testId?: string; text: RegExp }> = [
@@ -37,11 +37,6 @@ const CARD_CASES: Array<{ type: CardType; data: Record<string, unknown>; testId?
     type: 'product_detail',
     data: { product: { id: 'p1', name: '雪尼尔窗帘', price: 88 } },
     text: /雪尼尔窗帘/,
-  },
-  {
-    type: 'logistics',
-    data: { tracking_info: { trackingNo: 'SF123456789', company: '顺丰', status: '运输中' } },
-    text: /SF123456789/,
   },
   {
     type: 'order',
@@ -81,7 +76,7 @@ describe('ToolResultCard 卡型分发', () => {
     const covered = new Set(CARD_CASES.map((c) => c.type))
     // 卡型联合的**真值**来自 `@/types`（与后端 `_detect_card_type` 收敛对齐，见该处注释）
     const declared: CardType[] = [
-      'product_list', 'product_detail', 'logistics', 'order', 'production_progress', 'batch_stock',
+      'product_list', 'product_detail', 'order', 'production_progress', 'batch_stock',
     ]
     expect([...covered].sort()).toEqual([...declared].sort())
   })

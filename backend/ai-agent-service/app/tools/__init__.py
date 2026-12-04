@@ -38,8 +38,6 @@ from app.tools.product_detail import ProductDetailTool
 from app.tools.marketing_poster import MarketingPosterTool
 # 商品图生成（issue #7541）：只读工具；注册集双向核对 = tests/test_tools_registry.py
 from app.tools.product_image_generate import ProductImageGenerateTool
-from app.tools.logistics_track import LogisticsTrackTool
-from app.tools.customer_logistics_track import CustomerLogisticsTrackTool
 from app.tools.knowledge_search import KnowledgeSearchTool
 from app.tools.order_query import OrderQueryTool
 from app.tools.customer_order_query import CustomerOrderQueryTool
@@ -103,8 +101,7 @@ __all__ = [
     "create_default_registry", "set_tool_context", "get_tool_context",
     # Tool 实现（= create_default_registry() 注册的全部类）
     "ProductSearchTool", "ProductDetailTool", "MarketingPosterTool",
-    "ProductImageGenerateTool", "LogisticsTrackTool",
-    "CustomerLogisticsTrackTool", "KnowledgeSearchTool", "OrderQueryTool",
+    "ProductImageGenerateTool", "KnowledgeSearchTool", "OrderQueryTool",
     "CustomerOrderQueryTool", "OrderManageTool",
     "OrderCreateTool", "ProductManageTool", "InventoryManageTool",
     "ProcessingOrderGenerateTool", "ProcessingOrderQueryTool",

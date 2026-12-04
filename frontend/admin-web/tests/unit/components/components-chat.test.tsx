@@ -2,8 +2,8 @@
 /**
  * components/chat 覆盖率补全 — Issue #567
  *
- * 覆盖 7 个聊天组件：MessageList, SessionList, InteractiveMessage,
- * MessageInput, CustomerPanel, ToolResultCard, LogisticsCard
+ * 覆盖 6 个聊天组件：MessageList, SessionList, InteractiveMessage,
+ * MessageInput, CustomerPanel, ToolResultCard
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -89,7 +89,6 @@ import InteractiveMessage from '@/components/chat/InteractiveMessage'
 import MessageInput from '@/components/chat/MessageInput'
 import CustomerPanel from '@/components/chat/CustomerPanel'
 import ToolResultCard from '@/components/chat/ToolResultCard'
-import LogisticsCard from '@/components/chat/LogisticsCard'
 
 // ─── Helpers ─────────────────────────────────────
 
@@ -1153,23 +1152,6 @@ describe('ToolResultCard', () => {
     expect(screen.getAllByTestId('product-card')).toHaveLength(2)
   })
 
-  it('renders logistics card', () => {
-    const card = {
-      type: 'logistics' as const,
-      data: {
-        tracking_no: 'SF1234567890',
-        company: '顺丰速运',
-        status: '运输中',
-        tracks: [
-          { description: '已揽件', time: '2025-01-01 10:00' },
-        ],
-      },
-    }
-    render(<ToolResultCard card={card} />)
-    expect(screen.getByText('顺丰速运')).toBeInTheDocument()
-    expect(screen.getByText(/SF1234567890/)).toBeInTheDocument()
-  })
-
   it('renders unsupported placeholder for knowledge (backend never emits it, #4016)', () => {
     // 裁剪前这里断言 knowledge-card 渲染成功 —— 后端 `_detect_card_type` 从不下发
     // knowledge 卡型 ⇒ 死 UI。现锁新真值：走可理解占位且不泄漏内部类型名。
@@ -1306,57 +1288,6 @@ describe('ToolResultCard 订单卡超链接（本端生成路由）', () => {
     }
     const { container } = render(<ToolResultCard card={card} />)
     expect(hrefs(container)).toEqual([])
-  })
-})
-
-// ═══════════════════════════════════════════════════
-// LogisticsCard
-// ═══════════════════════════════════════════════════
-
-describe('LogisticsCard', () => {
-  it('renders tracking info with timeline', () => {
-    const data = {
-      tracking_no: 'SF1234567890',
-      company: '顺丰速运',
-      status: '运输中',
-      tracks: [
-        { description: '已签收', time: '2025-01-03 14:00' },
-        { description: '派送中', time: '2025-01-03 09:00' },
-        { description: '已揽件', time: '2025-01-01 10:00' },
-      ],
-    }
-    render(<LogisticsCard data={data} />)
-
-    expect(screen.getByText('顺丰速运')).toBeInTheDocument()
-    expect(screen.getByText(/SF1234567890/)).toBeInTheDocument()
-    expect(screen.getByText('已签收')).toBeInTheDocument()
-    expect(screen.getByText('派送中')).toBeInTheDocument()
-  })
-
-  it('shows empty state when no tracks', () => {
-    const data = {
-      tracking_no: 'YT000',
-      company: '圆通速递',
-      status: '待揽件',
-      tracks: [],
-    }
-    render(<LogisticsCard data={data} />)
-
-    expect(screen.getByText('圆通速递')).toBeInTheDocument()
-    expect(screen.getByText('暂无物流轨迹')).toBeInTheDocument()
-  })
-
-  it('renders without tracking_no', () => {
-    const data = {
-      company: '京东物流',
-      status: '派送中',
-      tracks: [{ description: '快递员正在派送', time: '2025-01-01' }],
-    }
-    render(<LogisticsCard data={data} />)
-
-    expect(screen.getByText('京东物流')).toBeInTheDocument()
-    expect(screen.getByText('派送中')).toBeInTheDocument()
-    expect(screen.getByText('快递员正在派送')).toBeInTheDocument()
   })
 })
 

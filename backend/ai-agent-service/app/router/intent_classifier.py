@@ -46,7 +46,6 @@ _INTENT_DESCRIPTIONS: dict[str, str] = {
     # 订单域
     'order_query': '查询订单状态、订单信息',
     'order_create': '代客下单、创建订单',
-    'logistics_track': '查询物流、快递进度',
     # 加工单域（issue #4196 恢复接入）：描述必须让分类器分清「加工项（店铺目录）」与
     # 「加工单（订单生产履约单据）」——否则用户问加工单会被归到加工项（PG-017 的缺陷形态）。
     'processing_order_query': '查询加工单状态/进度（订单的生产履约单据；不是加工项目录）',
@@ -158,7 +157,6 @@ def _build_classifier_prompt(agent_intents: list[str] | None = None) -> str:
 {disambig_section}
 
 判断示例（边界参考）：
-- "ORD123 到哪了" → logistics_track（问物流进度，非订单记录）
 - "查我昨天的订单" → order_query（问订单记录）
 - "这个窗帘多少钱" → product_inquiry（问商品价格）
 - "把商品分类改个名" → category_manage（含"改"，管理写操作）

@@ -135,13 +135,20 @@ class TestUncoveredActionsAreReportedNotBlocking:
                    tools={"order_manage"})
         assert rep.action_uncovered == []
 
-    def test_single_action_tool_is_not_a_gap(self):
-        """单 action 工具：调工具 == 调该 action，报"未覆盖"是**假缺口**，必须排除。"""
+    def test_single_action_tool_is_not_a_gap(self, monkeypatch):
+        """单 action 工具：调工具 == 调该 action，报"未覆盖"是**假缺口**，必须排除。
+
+        #9570 起仓库已没有真实的单 action 工具（原样本 `customer_logistics_track`
+        随物流轨迹整体退场）⇒ 用 monkeypatch 把任一存活工具视为单 action，判据本身保留。
+        """
+        import case_coverage
+        monkeypatch.setattr(case_coverage, "tool_declared_actions",
+                            lambda t: {"list"} if t == "payment_qrcode_query" else set())
         rep = build_coverage_report(
             [{"id": "T-12", "tier": "normal", "persona": "xiaobu", "skip_reason": "",
-              "user_inputs": ["我的物流"], "expectations": [{"tool": "customer_logistics_track"}]}],
-            "xiaobu", tools={"customer_logistics_track"})
-        assert rep.action_tools.get("customer_logistics_track") == {"list"}
+              "user_inputs": ["怎么付款"], "expectations": [{"tool": "payment_qrcode_query"}]}],
+            "xiaobu", tools={"payment_qrcode_query"})
+        assert rep.action_tools.get("payment_qrcode_query") == {"list"}
         assert rep.action_uncovered == []
 
     def test_merged_address_action_is_a_real_second_action(self):

@@ -58,8 +58,6 @@ for _k, _v in (
     ("REDIS_URL", "redis://localhost:6379/0"),
     ("SERVICE_TOKEN", "probe-service-token"),
     ("JWT_PUBLIC_KEY", "probe-jwt-public-key"),
-    ("LOGISTICS_API_URL", "http://localhost/probe"),
-    ("LOGISTICS_APPCODE", "probe"),
     ("SSE_TIMEOUT", "300"),
     ("SSE_PING_INTERVAL", "15"),
     ("CORS_ALLOWED_ORIGINS", "http://localhost:3000"),

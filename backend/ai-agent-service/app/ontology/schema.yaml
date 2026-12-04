@@ -49,10 +49,6 @@ intent_ownership:
     route_key: order
     agents: [mibao, xiaobu]
     description: 创建订单（写工具确认闸）
-  logistics_track:
-    route_key: order
-    agents: [mibao, xiaobu]
-    description: 物流查询（C 端仅本人已发货订单）
   # ── 加工单域（issue #3340 登记；#3917 曾下线，#4196 用户裁定**恢复接入**）──
   # 按 #4196 逐条反转 #3917：registry.py 三行 import/register 取消注释、
   # order_skill.py 的 tool_names/intents 恢复、IntentType 补回此三值（#4027 曾因缺枚举移除声明）

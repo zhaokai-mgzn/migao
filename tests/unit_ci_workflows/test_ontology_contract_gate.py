@@ -129,7 +129,7 @@ REAL_AGENT_INTENT_MAPS = {
         "customer_query": "customer", "dashboard": "data",
         "data_report": "data", "employee_manage": "staff",
         "finance": "data", "knowledge_faq": "knowledge",
-        "logistics_track": "order", "notification": "settings",
+        "notification": "settings",
         "order_create": "order", "order_query": "order",
         "permission_manage": "staff", "processing_manage": "product",
         "product_inquiry": "product", "role_manage": "staff",
@@ -150,7 +150,7 @@ REAL_AGENT_INTENT_MAPS = {
         "customer_query": "data", "dashboard": "data",
         "data_report": "data", "employee_manage": "data",
         "knowledge_faq": "knowledge", "knowledge_manage": "data",
-        "logistics_track": "order", "notification": "data",
+        "notification": "data",
         "order_create": "order", "order_query": "order",
         "permission_manage": "data", "processing_manage": "data",
         "product_inquiry": "product", "quote": "quote",
@@ -351,7 +351,7 @@ class TestWrapperForwardsFullDetail:
         "backend/ai-agent-service/app/tools/order_manage.py": 'status = "producing"\n',
         "backend/ai-agent-service/app/tools/order_create.py": 'status = "producing"\n',
         "backend/ai-agent-service/app/graph/skills/references/prompts/order.md": "status producing\n",
-        "backend/ai-agent-service/app/tools/logistics_track.py": 'status = "producing"\n',
+        "backend/ai-agent-service/app/tools/payment_qrcode_query.py": 'status = "producing"\n',
         "frontend/admin-web/src/types/index.ts": "refundAmount\n",
         "frontend/admin-web/src/lib/data-adapter.ts": (
             "refundAmount refund_amount refund_reason\n"

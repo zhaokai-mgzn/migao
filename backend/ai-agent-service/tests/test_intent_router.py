@@ -37,13 +37,6 @@ class TestRuleMatcher:
         assert result.source == "rule"
         assert any("订单" in kw for kw in result.matched_keywords)
 
-    def test_keyword_match_logistics(self, matcher):
-        """关键词匹配：物流相关"""
-        result = matcher.match("我的快递到哪了")
-        assert result is not None
-        assert result.intent == IntentType.LOGISTICS_TRACK
-        assert result.confidence == 0.95
-
     def test_keyword_match_pending_shipment(self, matcher):
         """关键词匹配：'待发货' → ORDER_QUERY（而非物流）"""
         result = matcher.match("我的订单待发货")
@@ -252,8 +245,8 @@ class TestIntentClassifier:
 
     def test_parse_response_markdown_code_block(self, classifier):
         """解析 markdown 代码块包裹的 JSON"""
-        result = classifier._parse_response('```json\n{"intent": "logistics_track", "confidence": 0.85}\n```')
-        assert result.intent == IntentType.LOGISTICS_TRACK
+        result = classifier._parse_response('```json\n{"intent": "order_query", "confidence": 0.85}\n```')
+        assert result.intent == IntentType.ORDER_QUERY
         assert result.confidence == 0.85
 
     def test_parse_response_invalid_intent(self, classifier):
@@ -273,8 +266,8 @@ class TestIntentClassifier:
         from app.router.intent_classifier import _build_classifier_prompt
         prompt = _build_classifier_prompt(None)
         assert "判断示例" in prompt
-        assert "logistics_track" in prompt
         assert "order_query" in prompt
+        assert "processing_order_query" in prompt
 
     def test_parse_response_confidence_clamped(self, classifier):
         """置信度钳位 [0, 1]"""
@@ -462,8 +455,8 @@ class TestIntentConfig:
         # 30 → 33（issue #4196）：加工单域三意图（generate/query/update）恢复登记
         # ——#3917 下线时它们从未进过枚举，故本次是**新增三个取值**（真值变化，非放宽）。
         # 33 → 34（issue #6486 包 2）：定时提醒域新增 `scheduled_task_manage`
-        # —— 新增取值前先按 `test_skill_intent_legality` 的四处一起改（枚举/描述/归域/路由表）。
-        assert len(IntentType) == 34  # 含 order_create + finance + quote（算料）+ 加工单域 3 + 定时提醒
+        # 34 → 33（issue #9570）：物流轨迹整体退场 ⇒ `LOGISTICS_TRACK` 移除
+        assert len(IntentType) == 33  # 含 order_create + finance + quote（算料）+ 加工单域 3 + 定时提醒
 
     def test_finance_maps_to_finance_api(self):
         """财务意图映射到 finance_api 工具"""

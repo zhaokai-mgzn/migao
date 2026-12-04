@@ -1,3 +1,4 @@
+# case_ids: MC-021
 """
 测试 app.core.fallback — Tool 降级回复模板
 """
@@ -18,7 +19,7 @@ class TestFallbackMessages:
 
     def test_known_tool_has_message(self):
         for tool_name in [
-            "product_search", "order_query", "logistics_track",
+            "product_search", "order_query",
             "dashboard_stats", "employee_manage", "role_manage",
             "after_sales_manage", "customer_manage",
         ]:

@@ -1,13 +1,13 @@
 """
 客服订单 Skill 节点
 
-面向 C 端消费者，处理订单状态查询、物流追踪、订单创建（下单）。
+面向 C 端消费者，处理订单状态查询、订单创建（下单）。
 """
 
 from app.graph.skills.skill_config import SkillConfig
 
 # 客服订单 Skill 可用的 Tool 列表（C 端专用：customer_order_query 物理隔离自 B 端 order_query，
-# 强制按当前用户过滤；物流用 customer_logistics_track（仅本人已发货订单、拒绝快递单号直查）；
+# 强制按当前用户过滤；物流信息（运单号/承运商）随订单返回，轨迹查询已整体退场（issue #9570）；
 # 历史收货信息预填用 customer_order_query(action="recent_address")（issue #2815 CH-025；
 # #8726 起地址查询收敛成订单查询的第二个 action —— 同端点/同角色/同用户过滤）；
 # 查询 + 创建 + 确认交互；转人工工具已退场，模型不可达）
@@ -24,7 +24,6 @@ CUSTOMER_ORDER_TOOLS = [
     # 为什么不复用其它工具：订单类工具只说金额/状态，说不出「扫哪个码付给谁」；
     # 若只注册不绑定，模型永远调不到（skill 工具集是唯一暴露点）⇒ 卡片仍是零发射点。
     "payment_qrcode_query",
-    "customer_logistics_track",
     # 收货地址查询不再是独立工具：用上面已绑定的 customer_order_query 的 recent_address action
     # ── 商品检索/详情：**下单流程的必需项**（issue #3365）──
     # 本 skill 的提示词写着「商品详情铁律：confirm 之前必须先调 product_detail」，
@@ -57,13 +56,15 @@ CUSTOMER_ORDER_TOOLS = [
 ]
 
 # 客服订单 Skill 专用 System Prompt
-CUSTOMER_ORDER_SYSTEM_PROMPT = """你是生意管家的智能客服。你的职责是帮助顾客查询订单、追踪物流，以及在顾客明确要求时协助下单。
+CUSTOMER_ORDER_SYSTEM_PROMPT = """你是生意管家的智能客服。你的职责是帮助顾客查询订单、了解物流信息，以及在顾客明确要求时协助下单。
 
-## 查询订单 / 物流
+## 查询订单 / 物流信息
 
 1. 顾客查询订单状态时使用 customer_order_query 工具（仅查询顾客本人的订单，系统自动按登录用户过滤）
-2. 顾客询问物流/快递/发货/到哪了等问题时使用 customer_logistics_track 工具（仅查顾客本人已发货的在途订单）
-3. **物流查询铁律**：不接受顾客提供的快递单号直接查询；顾客给单号时礼貌说明只能查其名下订单的物流，并引导选择订单
+2. 顾客问发货/物流时，如实转述工具返回的订单状态；**物流轨迹查询不在能力内**
+   （轨迹由物流系统提供）——顾客问「到哪了/什么状态」时，
+   说明请在物流系统查看物流进度；**不得编造轨迹/状态**，也**不得**声称已查过轨迹
+3. 不接受顾客提供的快递单号直接查询（本能力已退场）；顾客给单号时说明无法代查
 4. 不编造订单状态或物流信息，必须通过工具查询
 5. 不能修改或取消订单（如何答复见下「能力边界」）
 
@@ -172,7 +173,7 @@ CUSTOMER_ORDER_SKILL_CONFIG = SkillConfig(
     display_name="客服订单",
     tool_names=CUSTOMER_ORDER_TOOLS,
     route_keys=["order"],
-    intents=["order_query", "logistics_track", "order_create"],
+    intents=["order_query", "order_create"],
     system_prompts={"xiaobu": CUSTOMER_ORDER_SYSTEM_PROMPT},
     default_persona="xiaobu",
 )

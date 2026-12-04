@@ -15,8 +15,8 @@
      true,
      true
     ],
-    "has_logistics": false,
     "has_order_create": false,
+    "has_production_progress": false,
     "img_available": false,
     "order_write_here": false
    },
@@ -31,8 +31,8 @@
      true,
      true
     ],
-    "has_logistics": false,
     "has_order_create": false,
+    "has_production_progress": false,
     "img_available": false,
     "order_write_here": false
    },
@@ -47,8 +47,8 @@
      true,
      true
     ],
-    "has_logistics": true,
     "has_order_create": true,
+    "has_production_progress": true,
     "img_available": true,
     "order_write_here": true
    },
@@ -71,22 +71,11 @@
      true,
      true
     ],
-    "has_logistics": false,
     "has_order_create": false,
+    "has_production_progress": false,
     "img_available": false,
     "order_write_here": false
    }
-  },
-  "logistics": {
-   "corrective": "【订单→物流链未完成】顾客要的是**物流轨迹**，而你本轮只查到订单号就准备结束回复。订单号只是查询轨迹的**入参**，不是交付物 —— 顾客要的「到哪了/什么状态」你还没给。本轮**立即**调用 logistics_track(order_id='SO-1') 查这笔订单的轨迹，再把工具返回的状态/轨迹如实回复给顾客。若工具返回「该订单尚未发货」「未找到该订单」，**那也是**这条链的有效结果，照实说明即可（同样必须真调用工具，不要凭订单状态猜）。禁止只回复订单号或订单信息。",
-   "corrective_empty": "【订单→物流链未完成】顾客要的是**物流轨迹**，而你本轮只查到订单号就准备结束回复。订单号只是查询轨迹的**入参**，不是交付物 —— 顾客要的「到哪了/什么状态」你还没给。本轮**立即**调用 logistics_track(order_id='') 查这笔订单的轨迹，再把工具返回的状态/轨迹如实回复给顾客。若工具返回「该订单尚未发货」「未找到该订单」，**那也是**这条链的有效结果，照实说明即可（同样必须真调用工具，不要凭订单状态猜）。禁止只回复订单号或订单信息。",
-   "incomplete": [
-    true,
-    false,
-    false,
-    false,
-    true
-   ]
   },
   "reasons": [
    "顾客需要协助下单",
@@ -933,7 +922,6 @@
     "不行",
     "无权"
    ],
-   "_LOGISTICS_CHAIN_CORRECTIVE": "【订单→物流链未完成】顾客要的是**物流轨迹**，而你本轮只查到订单号就准备结束回复。订单号只是查询轨迹的**入参**，不是交付物 —— 顾客要的「到哪了/什么状态」你还没给。本轮**立即**调用 logistics_track(order_id='{order_no}') 查这笔订单的轨迹，再把工具返回的状态/轨迹如实回复给顾客。若工具返回「该订单尚未发货」「未找到该订单」，**那也是**这条链的有效结果，照实说明即可（同样必须真调用工具，不要凭订单状态猜）。禁止只回复订单号或订单信息。",
    "_NON_SELF_SUBJECT_WORDS": [
     "顾客",
     "客户",

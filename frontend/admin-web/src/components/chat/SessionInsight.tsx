@@ -22,7 +22,6 @@ import {
   XCircle,
   ShoppingBag,
   Package,
-  Truck,
   RotateCcw,
   Users,
   Layers,
@@ -52,7 +51,6 @@ import {
 const ENTITY_ICONS: Record<EntityType, ComponentType<{ className?: string }>> = {
   order: ShoppingBag,
   product: Package,
-  logistics: Truck,
   aftersale: RotateCcw,
   customer: Users,
   processing: Layers,
@@ -61,7 +59,6 @@ const ENTITY_ICONS: Record<EntityType, ComponentType<{ className?: string }>> = 
 const ENTITY_ICON_CLASSES: Record<EntityType, string> = {
   order: 'text-primary-500',
   product: 'text-amber-500',
-  logistics: 'text-green-500',
   aftersale: 'text-red-500',
   customer: 'text-accent-500',
   processing: 'text-accent-500',
@@ -87,7 +84,7 @@ function statusBadge(type: EntityType, status?: string) {
       </span>
     )
   }
-  // 非订单域状态直接展示业务原文（如物流「运输中」）
+  // 非订单域状态直接展示业务原文
   return (
     <span className="inline-flex items-center px-1.5 py-px rounded text-[10px] font-medium border bg-neutral-50 text-neutral-600 border-neutral-200">
       {status}
@@ -351,7 +348,7 @@ export default function SessionInsight({
                 <h4 className="px-1 text-xs font-semibold text-neutral-500 uppercase tracking-wider mb-2">办理结果</h4>
                 {ledgerRows.length === 0 ? (
                   <div className="text-[11px] text-neutral-400 text-center py-4 bg-neutral-50 rounded-lg">
-                    查询订单、商品或物流后，会自动汇总到这里
+                    查询订单、商品或售后后，会自动汇总到这里
                   </div>
                 ) : (
                   <div className="space-y-1.5">

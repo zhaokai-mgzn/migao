@@ -558,7 +558,7 @@ ledger:                     # 只许缩短的登记（把今天散在三张表�
 | (4) `/production/saving-board` 端点码 → `processing:manage` | ∅ | **sales · knowledge_editor@fb** 失去 2 个端点 | ∅ | ∅ |
 | (5) `/production/processing` 两个 `order:list` GET → `production:view` | ∅ | **CS / sales / finance** 失去「加工费组合 / 缺口」可读性（2 个端点） | ∅ | ∅ |
 | (6) `/production/processing` 节点码 → `order:list` | ∅ | ∅ | 加工项管理对 **CS / sales / finance** 由不可见**变可见** | ∅ |
-| (7) `product_manager@fb` 补 `order:list`（**#5683 已判为「不在已批准范围」**） | **product_manager@fb 新增 25 个端点**（17 GET + 8 POST，含建加工单/报工/打印/发货） | ∅ | 订单列表 / 订单详情 / **加工项管理**（该节点码是 `production:view`，本来已可见） | `order_query` · `logistics_track` · 及 4 个 POST 相关工具（**工具面变化需按判据 2 重算**） |
+| (7) `product_manager@fb` 补 `order:list`（**#5683 已判为「不在已批准范围」**） | **product_manager@fb 新增 25 个端点**（17 GET + 8 POST，含建加工单/报工/打印/发货） | ∅ | 订单列表 / 订单详情 / **加工项管理**（该节点码是 `production:view`，本来已可见） | `order_query` · ~~`logistics_track`~~（已退场，2026-12-04 / issue #9570） · 及 4 个 POST 相关工具（**工具面变化需按判据 2 重算**） |
 | (8) `/settings` 简报端点 → `system:manage` | ∅ | **CS / sales / finance / operator / product_manager@fb / knowledge_editor@fb** 失去 `GET /api/admin/briefing/config`（连带 `/briefing` 页与看板简报开关） | ∅ | `briefing_query` |
 | (9) `/production/routings` 的 `processing:manage` 端点 → `production:view` | ∅ | ∅ | ∅ | ∅ |
 

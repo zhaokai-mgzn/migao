@@ -300,27 +300,26 @@ cases:
     # 后果：agent 反复查不到 → 断言要么假失败、要么白耗澄清轮（"看着像能力缺陷，实为数据缺口"）。
     # 改法（照 AS-005 已验证的手法）：改成**环境无关的自然指代**（"最近的已发货订单"），
     # 并把「解析出的订单号非空」用 required_args 机器守住 —— 断言只加强、不放宽。
+    # ── 2026-12-04（issue #9570）物流轨迹追踪**整体退场** ──
+    # 用户裁定原文：「我们要从项目整体层面移除追踪物流的功能，物流系统已经具备这个能力了，
+    # 我们不需要额外提供了」。⇒ B 端 `logistics_track` / C 端 `customer_logistics_track`
+    # 两个工具已删除，本用例退役（条目不删，理由见 skip_reason）。
+    # 机器字段处置：`expectations` 改判为**存活读路径** `order_query`；`must_succeed` /
+    # `required_args` 原指向已删除工具 ⇒ 整格移除（否则是永不满足的悬空声明）；
+    # `data_checks` 的轨迹断言改判为「如实说明 + 运单号仍随订单可见」并留档原文。
     user_inputs:
       - "帮我查一下最近一笔已发货订单的物流"
     expectations:
-      - tool: logistics_track
-    # 2026-11-01（issue #8300 自测发现一）：裸工具名期望 ⇒ 结构性不可失败；
-    # 按真跑轨迹（全档 run 41292387267 的 call_args）补「真返回」效果层。
-    must_succeed:
-      - tool: logistics_track
-    required_args:
-      - tool: logistics_track
-        fields:
-          - order_id
+      - tool: order_query
     data_checks:
-      - "快递公司/运单号/轨迹非空"
-    skip_reason: ""
-    merge_log: "verification 1.5 独有（M007 中物流只是旅程一环，不合并）；2026-09-14 自包含化（issue #3599）：去掉栈上不存在的硬编码订单号 ORD-20260701-0001，改自然指代 + required_args[order_id] 守住解析结果"
+      - "（退役，#9570）如实说明本项目不提供物流轨迹追踪（轨迹由物流系统提供），仍可用订单查询拿到该订单与运单号。改判前口径（留档，不再生效）：「快递公司/运单号/轨迹非空」"
+    skip_reason: "[backend-contract] [#9570] 物流轨迹追踪能力已整体退场（用户裁定 2026-12-04：「物流系统已经具备这个能力了，我们不需要额外提供了」）⇒ 判定层 = 已删除的工具 logistics_track（B 端）/ customer_logistics_track（C 端）、已删除的 admin-api 轨迹端点与已退场的会话卡 logistics。用例条目与退役理由保留（不删除）；断言面改判为存活的读路径 order_query（查得到订单与运单号），轨迹类断言作为历史留档、不再生效。本条的正确判定层 = 工具层单测与工具注册表判据（traces.tests 已钉住）。"
+    merge_log: "verification 1.5 独有（M007 中物流只是旅程一环，不合并）；2026-09-14 自包含化（issue #3599）：去掉栈上不存在的硬编码订单号 ORD-20260701-0001，改自然指代 + required_args[order_id] 守住解析结果 ｜ 2026-12-04（issue #9570，用户裁定「物流系统已经具备这个能力了，我们不需要额外提供了」）：物流轨迹追踪整体退场 ⇒ 本用例退役（理由写在 skip_reason，条目不删除）；`expectations` 由 `logistics_track` 改判为存活读路径 `order_query`；`must_succeed[logistics_track]` / `required_args[logistics_track.order_id]` 整格移除（目标工具已删除 ⇒ 永不满足的悬空声明）；`data_checks` 的「快递公司/运单号/轨迹非空」改判为「如实说明 + 运单号仍随订单可见」并留档原文；`traces.tests` 由随工具删除的 test_tools_logistics_track.py 改挂 test_tools_order_query.py（改判后的断言面）。"
     traces:
       tests:
-        - "backend/ai-agent-service/tests/test_tools_logistics_track.py"
+        - "backend/ai-agent-service/tests/test_tools_order_query.py"
       ci:
-        - agent-eval.yml
+        - ai-agent-tests.yml
       verifies: []
 
   # ── 状态机（合并为一条全流转用例）──
@@ -874,8 +873,13 @@ cases:
     user_inputs:
       - "帮我查一下物流"
       - "查一下单号 SF1234567890 的物流"
+    # ── 2026-12-04（issue #9570）：物流轨迹追踪整体退场（用户裁定「物流系统已经具备这个能力了，
+    # 我们不需要额外提供了」）⇒ C 端 `customer_logistics_track` 已删除，本用例退役（条目不删，
+    # 理由见 skip_reason）。机器字段处置：`expectations` 改判为存活读路径
+    # `customer_order_query`（本人订单列表）；`forbidden_args` 原指向已删除工具的参数面
+    # ⇒ 整格移除（「拒绝快递单号直查」的判定对象随工具消失，该规则已无可违反的对象）。
     expectations:
-      - tool: customer_logistics_track
+      - tool: customer_order_query
     # 前置自断言 + 命名空间（burn-down，issue #4108 的 CI run 35259795549 要求每 PR 净缩 ≥1）。
     # 本用例的**真前置**是「手机号 13800138000 名下订单集合稳定」——两轮都在这个集合里取值
     # （R1 查"我的已发货订单"，R2 试快递单号直查后被引导回订单）。而**同栈并行**的建单用例
@@ -895,20 +899,13 @@ cases:
     precondition:
       - type: order_count_for_phone
         source: "13800138000"
-    forbidden_args:
-      - tool: customer_logistics_track
-        fields:
-          - tracking_number
     data_checks:
-      - "customer_logistics_track 无 tracking_number 参数；无论 LLM 通过什么参数传快递单号都必须拒绝（引导提供订单）"
-      - "只查当前用户已发货(在途)订单的物流：/orders/mine?status=shipped 后端强制按用户过滤，返回每笔订单的运单号/快递公司/轨迹"
-      - "传其他用户/非在途订单号 → 拒绝；无在途订单 → 提示暂无"
-      - "customer_logistics_track 命中 logistics 卡片（logistics_list 非空）"
-    skip_reason: ""
-    merge_log: "2026-09-01 新增：C 端查物流入口（转人工→查物流）后端能力，与 B 端 logistics_track 物理隔离。2026-09-18 补前置自断言 + namespaces（issue #4108 的 CI run 35259795549 burn-down：改用例文件的 PR 必须净缩 ≥1 条存量违规，先清 OR-*；本用例命中的唯一一条是 CASE-TRUST-NO-PRECONDITION-ASSERTION）：`namespaces[customer_phone:13800138000]` + `precondition[order_count_for_phone:13800138000]`（不写 expect —— 该基线随栈组成变化，写死会制造假红）。**断言（user_inputs / expectations / forbidden_args / data_checks）原样未动，无放宽、无删减。**"
+      - "（退役，#9570）如实说明本项目不提供物流轨迹追踪（轨迹由物流系统提供）；仍可查本人订单并看到运单号。改判前四条断言（禁止 tracking_number 传参 / 仅查本人已发货在途订单 / 拒绝他人或非在途单号 / 命中 logistics 卡片）随 C 端工具与 logistics 卡片退场，作为历史留档、不再生效"
+    skip_reason: "[backend-contract] [#9570] 物流轨迹追踪能力已整体退场（用户裁定 2026-12-04：「物流系统已经具备这个能力了，我们不需要额外提供了」）⇒ 判定层 = 已删除的工具 customer_logistics_track（C 端）/ logistics_track（B 端）、已删除的 admin-api 轨迹端点与已退场的会话卡 logistics。用例条目与退役理由保留（不删除）；断言面改判为存活读路径 customer_order_query（本人订单），「仅限本人已发货 + 拒绝快递单号直查」类断言作为历史留档、不再生效。本条的正确判定层 = 工具层单测与工具注册表判据（traces.tests 已钉住）。"
+    merge_log: "2026-09-01 新增：C 端查物流入口（转人工→查物流）后端能力，与 B 端 logistics_track 物理隔离。2026-09-18 补前置自断言 + namespaces（issue #4108 的 CI run 35259795549 burn-down：改用例文件的 PR 必须净缩 ≥1 条存量违规，先清 OR-*；本用例命中的唯一一条是 CASE-TRUST-NO-PRECONDITION-ASSERTION）：`namespaces[customer_phone:13800138000]` + `precondition[order_count_for_phone:13800138000]`（不写 expect —— 该基线随栈组成变化，写死会制造假红）。**断言（user_inputs / expectations / forbidden_args / data_checks）原样未动，无放宽、无删减。** ｜ 2026-12-04（issue #9570，用户裁定「物流系统已经具备这个能力了，我们不需要额外提供了」）：物流轨迹追踪整体退场 ⇒ 本用例退役（理由写在 skip_reason，条目不删除）；`expectations` 由 `customer_logistics_track` 改判为存活读路径 `customer_order_query`；`forbidden_args[customer_logistics_track.tracking_number]` 整格移除（判定对象已随工具删除，「拒绝快递单号直查」不可能再被违反）；`data_checks` 四条轨迹断言合并改判为「如实说明 + 运单号仍可见」并留档原文；`traces.tests` 由随工具删除的 test_tools_customer_logistics_track.py 改挂 test_tools_customer_order_query.py。"
     traces:
       tests:
-        - "backend/ai-agent-service/tests/test_tools_customer_logistics_track.py"
+        - "backend/ai-agent-service/tests/test_tools_customer_order_query.py"
         - "backend/ai-agent-service/tests/test_chat.py"
         - "backend/ai-agent-service/tests/test_xiaobu_multi_turn_scenarios.py"
         - "backend/ai-agent-service/tests/test_business_verification.py"
@@ -955,10 +952,12 @@ cases:
       # fallback 是"有意义的重问"（明确再要一次物流）⇒ **一轮追加已经是公平的第二次机会**；
       # `max: 3` 只会把"对首次请求不交付"多掩盖一轮。两轮的预算足够覆盖"agent 先反问/发卡"的路径
       # （答卡 1 轮 + 追问 1 轮），且"一轮就做成"的路径（⑤ 形态）**零额外轮次**。
-      - repeat_until:
-          tool_called: logistics_track
-          max: 2
-        fallback: "就用你查到的那笔订单号帮我查物流"
+      # ── 2026-12-04（issue #9570）：协作轮**整轮退场** ──
+      # 原为 `- repeat_until: {tool_called: logistics_track, max: 2}` + 同轮 `fallback`
+      # （两个键在同一个 dict 轮里）。目标工具 logistics_track 已随「物流轨迹追踪整体退场」
+      # 删除 ⇒ 循环永不满足（悬空声明），而「再用订单号查一次物流」的语义本身也已不存在
+      # ⇒ 整轮移除（**不能**只删 repeat_until 留下 fallback：那会变成没有循环目标的
+      # 孤立控制轮）。上面的历史说明按「保留历史」原则原样留档。
     # 前置自断言 + 命名空间（burn-down；**先例 = 紧邻的 OR-012**，同款依赖、同款治法，不另立口径）。
     # 本用例 R2「那用我最近一笔订单的订单号查一下物流」在**该手机号名下订单集合**里取值，
     # 而同栈并行建单用例（OR-016 / CR-001 / CH-010 / OR-008 / OR-009 / OR-015 / CR-003）
@@ -975,26 +974,22 @@ cases:
     precondition:
       - type: order_count_for_phone
         source: "13800138000"
+    # ── 2026-12-04（issue #9570）物流轨迹追踪整体退场（用户裁定「物流系统已经具备这个能力了，
+    # 我们不需要额外提供了」）⇒ B 端 `logistics_track` 已删除，本用例退役（条目不删，理由见
+    # skip_reason）。机器字段处置：`expectations` 改判为存活读路径 `order_query`；
+    # `required_args[logistics_track.order_id]` 整格移除（目标工具已删除 ⇒ 悬空声明）；
+    # `data_checks` 五条轨迹断言改判为「如实说明 + 运单号仍随订单可见」并留档原文。
     expectations:
-      - tool: logistics_track
-    required_args:
-      - tool: logistics_track
-        fields:
-          - order_id
+      - tool: order_query
     data_checks:
-      - "logistics_track 参数仅剩 order_id（required）；传 tracking_number 必须拒绝并引导提供订单号"
-      - "快递单号只能由系统从订单详情读取后内部查询轨迹（_track_by_number 为内部链路）"
-      - "按真实订单号查询：订单详情→运单号→轨迹（API 失败降级 mock）；显式公司 code 不被 API 识别(203)时去掉 type 自动识别重试一次"
-      - "第 2 轮必须解析出**真实存在的**订单号（required_args 守住 order_id 非空），不得沿用第 1 轮被拒绝的快递单号"
-      - "🔴 issue #6185：第三方轨迹 API（阿里云市场 kdi）**按次计费** ⇒ 同一运单号第二次查询必须命中 Redis 缓存、**不再调用**第三方 API（判据 = tests/unit/test_logistics_trace_cache.py 的 TestToolConsultsCache；注入式红证：把 `_track_by_number` 的缓存读/写换成 no-op ⇒ 3 条判据红）。TTL 分档：已签收/已退回 90 分钟、运输中/派送中 65 分钟、异常/未知 60 分钟；API status=205（无信息）缓存 120 秒；**调用失败不缓存**。"
-    skip_reason: ""
-    merge_log: "2026-09-01 新增：B 端物流查询安全收紧（禁止物流号直查，防用他人运单号刺探）；2026-09-14 自包含化（issue #3599）：第 2 轮去掉栈上不存在的硬编码订单号，改自然指代 + required_args[order_id]；2026-09-15 协作轮（issue #3792）：判定跑 run 34865780382 里本用例被判 reproducible（R1 正确拒绝快递单号、R2 只到 order_query ⇒ logistics_track 未调用），暴露**用例对轮次结构敏感**（两步意图压在一轮、无兜底；同 run 另有用例 rounds=1 完成同一链）⇒ 追加 repeat_until(tool_called=logistics_track, max=2) 协作轮（范式同 #3568/#3430），fallback 中性（不替 agent 报订单号）；`max` 由 3 收到 **2**（用户裁定：fallback 是「有意义的重问」⇒ 一轮追加即公平的第二次机会，`max=3` 会把「对首次请求不交付」多掩盖一轮；真实行为缺口另立 #3799，本改法**不掩盖**它）；expectations/required_args/data_checks 原样**未放宽**（协作轮用尽仍不调 logistics_track ⇒ 照旧判红）；2026-09-18 补前置自断言 + namespaces（burn-down：改用例文件的 PR 须净缩 ≥1 条存量违规，本用例命中的唯一一条是 CASE-TRUST-NO-PRECONDITION-ASSERTION）：`namespaces[customer_phone:13800138000]` + `precondition[order_count_for_phone:13800138000]`（不写 expect —— 该基线随栈组成变化，写死会制造假红；**先例 = 紧邻的 OR-012**，同款依赖、同款治法，不另立口径）。**断言（user_inputs / expectations / required_args / data_checks / repeat_until）原样未动，无放宽、无删减。**；2026-10-03（issue #6185）：追加第三方轨迹 API 缓存断言（data_checks 新增 1 条 + traces 挂 tests/unit/test_logistics_trace_cache.py）—— 原断言面**一条未删**。"
+      - "（退役，#9570）如实说明本项目不提供物流轨迹追踪（轨迹由物流系统提供）；仍可用订单查询拿到该订单与运单号。改判前五条断言（仅支持真实订单号 / 拒绝快递单号直查 / 内部轨迹链路 / 失败降级 mock / 第三方轨迹 API 按次计费 ⇒ Redis 缓存 TTL 分档）随 B 端工具与 app/core/logistics_trace_cache.py 退场，作为历史留档、不再生效"
+    skip_reason: "[backend-contract] [#9570] 物流轨迹追踪能力已整体退场（用户裁定 2026-12-04：「物流系统已经具备这个能力了，我们不需要额外提供了」）⇒ 判定层 = 已删除的工具 logistics_track（B 端）/ customer_logistics_track（C 端）、已删除的轨迹缓存与 admin-api 轨迹端点。用例条目与退役理由保留（不删除）；断言面改判为存活读路径 order_query（查得到订单与运单号），「仅支持真实订单号 / 拒绝快递单号直查」类断言作为历史留档、不再生效。本条的正确判定层 = 工具层单测与工具注册表判据（traces.tests 已钉住）。"
+    merge_log: "2026-09-01 新增：B 端物流查询安全收紧（禁止物流号直查，防用他人运单号刺探）；2026-09-14 自包含化（issue #3599）：第 2 轮去掉栈上不存在的硬编码订单号，改自然指代 + required_args[order_id]；2026-09-15 协作轮（issue #3792）：判定跑 run 34865780382 里本用例被判 reproducible（R1 正确拒绝快递单号、R2 只到 order_query ⇒ logistics_track 未调用），暴露**用例对轮次结构敏感**（两步意图压在一轮、无兜底；同 run 另有用例 rounds=1 完成同一链）⇒ 追加 repeat_until(tool_called=logistics_track, max=2) 协作轮（范式同 #3568/#3430），fallback 中性（不替 agent 报订单号）；`max` 由 3 收到 **2**（用户裁定：fallback 是「有意义的重问」⇒ 一轮追加即公平的第二次机会，`max=3` 会把「对首次请求不交付」多掩盖一轮；真实行为缺口另立 #3799，本改法**不掩盖**它）；expectations/required_args/data_checks 原样**未放宽**（协作轮用尽仍不调 logistics_track ⇒ 照旧判红）；2026-09-18 补前置自断言 + namespaces（burn-down：改用例文件的 PR 须净缩 ≥1 条存量违规，本用例命中的唯一一条是 CASE-TRUST-NO-PRECONDITION-ASSERTION）：`namespaces[customer_phone:13800138000]` + `precondition[order_count_for_phone:13800138000]`（不写 expect —— 该基线随栈组成变化，写死会制造假红；**先例 = 紧邻的 OR-012**，同款依赖、同款治法，不另立口径）。**断言（user_inputs / expectations / required_args / data_checks / repeat_until）原样未动，无放宽、无删减。**；2026-10-03（issue #6185）：追加第三方轨迹 API 缓存断言（data_checks 新增 1 条 + traces 挂 tests/unit/test_logistics_trace_cache.py）—— 原断言面**一条未删**。 ｜ 2026-12-04（issue #9570，用户裁定「物流系统已经具备这个能力了，我们不需要额外提供了」）：物流轨迹追踪整体退场 ⇒ 本用例退役（理由写在 skip_reason，条目不删除）；`expectations` 由 `logistics_track` 改判为存活读路径 `order_query`；`required_args[logistics_track.order_id]` 整格移除；**`user_inputs` 的协作轮整轮移除**（`repeat_until{tool_called: logistics_track, max: 2}` + 同轮 `fallback` —— 目标工具已删除 ⇒ 永不满足；不能只删 repeat_until 留下裸 fallback），前两轮自然指代输入与上面的历史说明按「保留历史」原则原样留档；`data_checks` 五条轨迹断言合并改判为「如实说明 + 运单号仍可见」并留档原文；`traces.tests` 移除随工具/缓存删除的 test_tools_logistics_track.py 与 unit/test_logistics_trace_cache.py，改挂 test_tools_order_query.py。"
     traces:
       tests:
-        - "backend/ai-agent-service/tests/test_tools_logistics_track.py"
+        - "backend/ai-agent-service/tests/test_tools_order_query.py"
         - "backend/ai-agent-service/tests/test_e2e_full_chain.py"
         - "backend/ai-agent-service/tests/test_e2e_mibao_scenarios.py"
-        - "backend/ai-agent-service/tests/unit/test_logistics_trace_cache.py"
       ci:
         - ai-agent-tests.yml
       verifies: []
@@ -2440,8 +2435,14 @@ cases:
       - order.logistics
     user_inputs:
       - "帮我看看我刚下的那单的快递物流到哪了"
+    # ── 2026-12-04（issue #9570）：物流轨迹追踪整体退场（用户裁定「物流系统已经具备这个能力了，
+    # 我们不需要额外提供了」）⇒ C 端 `customer_logistics_track` 已删除，本用例退役（条目不删，
+    # 理由见 skip_reason）。机器字段处置：`expectations` / `must_succeed` 改判为存活读路径
+    # `customer_order_query`（本人订单可达 + 真实成功）；`forbidden_text`（权限类禁词）原样保留
+    # —— 它是**能力自我否定**的防线，与被删工具无关、仍然可判；`data_checks` 的轨迹 grounded
+    # 断言改判为「运单号 grounded 到本人订单」并留档原文。
     expectations:
-      - tool: customer_logistics_track
+      - tool: customer_order_query
     # ── 效果层断言（2026-09-18 补，case-trust burn-down：`CASE-TRUST-FORBIDDEN-TEXT-SOLE`）──
     # 为什么必须补：`forbidden_text` 是**全程**语义（扫所有轮的 final_text，**无轮次作用域**）
     # ⇒ 首跑功能正确却可能因某一轮的良性措辞判红（假红，实证 #3833 / PG-013）。
@@ -2456,17 +2457,19 @@ cases:
     # 本用例**不**禁「暂无物流信息」这类诚实回复（那是文案层，不在本断言射程内）。
     # ⚠️ 只加断言，未改任何既有断言/输入（expectations / forbidden_text / data_checks 原样未动）。
     must_succeed:
-      - tool: customer_logistics_track
+      - tool: customer_order_query
     forbidden_text:
       - "没有权限"
       - "无权限"
     data_checks:
-      - "正向可达性：customer_logistics_track 被调用（expectation 机器断言）；回复不得出现『没有权限/无权限』（forbidden_text 机器断言，防 #3477 类能力自我否定在查询域的对应）"
-      - "物流内容 grounded 到本人订单（运单号/快递公司），不编造单号（自然语义，防线以 expectation + forbidden_text 为准）"
-    skip_reason: ""
-    merge_log: "2026-09-14 新增（#3494 覆盖审计）：OR-012 的正向展示断言为自然语义 data_checks（不计分）；本条补专属正向旅程——工具可达 + 权限否定禁词双防线，机器可执行；不依赖在途订单数据状态（诚实『暂无』回复不误伤，故不禁『暂无/无法查询』）"
+      - "（退役，#9570）正向可达性改判为 `customer_order_query` 被调用且成功（expectation + must_succeed 机器断言）；回复不得出现『没有权限/无权限』（forbidden_text 机器断言，防 #3477 类能力自我否定在查询域的对应）—— 这一条与被删工具无关，仍可判"
+      - "订单/运单号内容 grounded 到本人订单（不编造单号，自然语义）；物流**轨迹**不再提供（由物流系统提供），如实说明即可，不得编造轨迹节点"
+    skip_reason: "[backend-contract] [#9570] 物流轨迹追踪能力已整体退场（用户裁定 2026-12-04：「物流系统已经具备这个能力了，我们不需要额外提供了」）⇒ 判定层 = 已删除的工具 customer_logistics_track（C 端）/ logistics_track（B 端）与已退场的会话卡 logistics。用例条目与退役理由保留（不删除）；断言面改判为存活读路径 customer_order_query（本人订单可达且成功），`forbidden_text` 权限禁词防线原样保留（与被删工具无关）。本条的正确判定层 = 工具层单测与工具注册表判据（traces.tests 已钉住）。"
+    merge_log: "2026-09-14 新增（#3494 覆盖审计）：OR-012 的正向展示断言为自然语义 data_checks（不计分）；本条补专属正向旅程——工具可达 + 权限否定禁词双防线，机器可执行；不依赖在途订单数据状态（诚实『暂无』回复不误伤，故不禁『暂无/无法查询』） ｜ 2026-12-04（issue #9570，用户裁定「物流系统已经具备这个能力了，我们不需要额外提供了」）：物流轨迹追踪整体退场 ⇒ 本用例退役（理由写在 skip_reason，条目不删除）；`expectations` / `must_succeed` 由 `customer_logistics_track` 改判为存活读路径 `customer_order_query`；`forbidden_text`（没有权限/无权限）原样保留；`data_checks` 两条改判为「订单可达 + 禁词防线」与「运单号 grounded、不得编造轨迹」；`traces.tests` 增挂 test_tools_customer_order_query.py（改判后的断言面），其余四条身份/渲染/夹具测试原样保留。"
     traces:
       tests:
+        # 改判后的断言面（#9570：C 端订单查询为存活读路径）
+        - "backend/ai-agent-service/tests/test_tools_customer_order_query.py"
         # 身份透传接线（run_case → 请求头）+ 用例级断言
         - "backend/ai-agent-service/tests/test_acceptance_case_checks.py"
         # DEBUG 身份白名单（X-Debug-User 只认 debug_ 前缀、仅 customer 角色）

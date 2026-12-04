@@ -274,7 +274,7 @@ class TestRegistrySingleton:
         names = reg.get_tool_names()
         # 全量工具注册（含 part2 分组 8 个 + 其它；#3081 quick_reply_manage 已随快捷回复下线移除）
         for expected in (
-            "logistics_track", "customer_logistics_track", "settings_manage", "order_manage", "dashboard_stats",
+            "settings_manage", "order_manage", "dashboard_stats",
             "order_create", "inventory_manage",
             "product_search", "product_detail", "order_query",
         ):

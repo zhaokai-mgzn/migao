@@ -340,8 +340,6 @@ jobs:
           ADMIN_API_BASE_URL: http://localhost:8080
           SERVICE_TOKEN: ci-dummy
           JWT_PUBLIC_KEY: ci-dummy
-          LOGISTICS_API_URL: https://ci-dummy
-          LOGISTICS_APPCODE: ci-dummy
           SSE_TIMEOUT: '300'
           SSE_PING_INTERVAL: '30'
           CORS_ALLOWED_ORIGINS: http://localhost:3000

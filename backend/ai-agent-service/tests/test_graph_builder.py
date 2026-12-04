@@ -85,7 +85,6 @@ class TestBuildGraph:
         # 验证所有已知意图都能映射
         test_cases = {
             "order_query": "order",
-            "logistics_track": "order",
             "product_inquiry": "product",
             "knowledge_faq": "knowledge",  # issue #3059：黄金策已启用知识卡片检索（原 fallback general）
             "after_sales": "aftersales",

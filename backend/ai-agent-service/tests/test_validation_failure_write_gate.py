@@ -24,8 +24,7 @@
 **适用域声明**：本闸门只对**被 `validate_input` 校验过的目标**生效（没有记录 = 不管）——
 这正是 R2 ① 之所以必须放行的机制原因，不是巧合。
 
-**范式**：scripted-LLM 驱动**真实** `execute_skill`（同 `tests/test_order_logistics_chain.py`
-/ `tests/test_capability_denial_guard.py`），`_execute_tool_safe` 换成记账假实现 ——
+**范式**：scripted-LLM 驱动**真实** `execute_skill`（同 `tests/test_capability_denial_guard.py`），`_execute_tool_safe` 换成记账假实现 ——
 断言落在"这个写到底有没有被执行"上（效果层），不是"某个函数被调用过"。
 `case_ids` 选 OR-009：本闸门拦的写调用里，`validate_input` 已注册规则且失败面最完整的
 就是**下单**流程（`order_create` 等写工具共用同一处执行路径），

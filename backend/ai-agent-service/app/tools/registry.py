@@ -625,7 +625,6 @@ def create_default_registry() -> ToolRegistry:
     注册以下 Tool：
     - product_search: 商品搜索
     - product_detail: 商品详情
-    - logistics_track: 物流查询
     - knowledge_search: 知识卡片检索（本店已发布知识，LLM WIKI）
     - order_query: 订单查询
     - order_manage: 订单管理
@@ -658,8 +657,6 @@ def create_default_registry() -> ToolRegistry:
     from app.tools.marketing_poster import MarketingPosterTool
     # 商品图生成（issue #7541）：样图（商品主图）→ 图生图 → 商品图卡载荷（纯只读，不落库）
     from app.tools.product_image_generate import ProductImageGenerateTool
-    from app.tools.logistics_track import LogisticsTrackTool
-    from app.tools.customer_logistics_track import CustomerLogisticsTrackTool
     from app.tools.knowledge_search import KnowledgeSearchTool
     from app.tools.order_query import OrderQueryTool
     from app.tools.customer_order_query import CustomerOrderQueryTool
@@ -747,8 +744,6 @@ def create_default_registry() -> ToolRegistry:
     # 商品图生成（issue #7541）：只读、仅 B 端；可达性由 persona 的 skill 工具集决定
     # （黄金策 product / general；C 端一律不绑）。
     registry.register(ProductImageGenerateTool())
-    registry.register(LogisticsTrackTool())
-    registry.register(CustomerLogisticsTrackTool())
     registry.register(KnowledgeSearchTool())
     registry.register(OrderQueryTool())
     registry.register(CustomerOrderQueryTool())

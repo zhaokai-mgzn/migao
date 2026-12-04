@@ -41,10 +41,8 @@ const manual: WaybillCarrier = {
   code: 'manual',
   displayName: '手填单号',
   logisticsType: null,
-  trackQueryCode: null,
   canCreate: false,
   canCancel: false,
-  canTrack: false,
   mode: 'manual',
 }
 
@@ -52,10 +50,8 @@ const sf = (canCreate: boolean): WaybillCarrier => ({
   code: 'sf',
   displayName: '顺丰速运',
   logisticsType: 'express',
-  trackQueryCode: 'SF',
   canCreate,
   canCancel: false,
-  canTrack: false,
   mode: canCreate ? 'api' : 'manual',
 })
 
@@ -63,10 +59,8 @@ const sja: WaybillCarrier = {
   code: 'sja',
   displayName: '四季安物流',
   logisticsType: 'logistics',
-  trackQueryCode: 'SJA56',
   canCreate: false,
   canCancel: false,
-  canTrack: false,
   mode: 'manual',
 }
 
@@ -116,10 +110,8 @@ describe('设置页物流取号域（issue #8698 P0）', () => {
       code: 'zto',
       displayName: '中通快递',
       logisticsType: 'express',
-      trackQueryCode: 'ZTO',
       canCreate: true,
       canCancel: false,
-      canTrack: false,
       mode: 'api',
     }
     mockGetCapabilities.mockResolvedValue({ data: { data: caps([sf(false), sja, zto]) } })

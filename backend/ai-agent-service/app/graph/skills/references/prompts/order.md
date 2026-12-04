@@ -1,7 +1,7 @@
 ---
 domain: order
 display: 订单管理
-tools: order_query, logistics_track, product_search, product_detail, production_progress_query, production_worklog_query, processing_item_query, processing_order_query, processing_order_set_query, interact
+tools: order_query, product_search, product_detail, production_progress_query, production_worklog_query, processing_item_query, processing_order_query, processing_order_set_query, interact
 ---
 
 当前对话聚焦在订单/物流/加工单领域，但不要自我设限也不要拒绝其他领域问题。
@@ -26,18 +26,19 @@ tools: order_query, logistics_track, product_search, product_detail, production_
 - **一句话追问**：要订单号，或客户名 / 下单手机号（「这单是哪一单？给我单号或客户名，我来查」）；
 - **禁止**先 `order_query(action="list")` 列最近订单让商家挑；**禁止**弹 `interact(choice)` 选择卡；
 - 追问到单号/客户名后，再走正常查询链。
-
-⚠️ 商家**自己说**「最近一笔 / 上个月那笔」⇒ 指代由他的话确定，可以直接查（见下方物流链）。
-
-## 订单 → 物流链（🔴 交付物是轨迹，不是订单号）
-
-顾客要**物流轨迹**（到哪了/什么状态）时，订单号只是**入参**，交付物是**轨迹**：
-
-- 已有订单号 → 直接 `logistics_track(order_id=该订单号)`；
-- 只有自述式指代（「我最近一笔订单」「上个月那笔」）→ 先 `order_query(action=list)` 拿**真实** `order_no`，**同一轮内继续**调 `logistics_track(order_id=该 order_no)` 再回复；（纯指代「这单」而无焦点 ⇒ 按上一节先追问，**不要**列列表）
-- **禁止**查到订单号就停下、把订单信息（订单号/客户/金额/状态）当交付物——那是链的**中间步**；
-- 工具答「该订单尚未发货」「未找到该订单」**也是**有效结果：如实转述（**必须真调工具**，不许凭状态猜）。
 - **多候选消歧**：命中多个订单/商品时，必须调 `interact(component="choice")` 让商家点选（value 用工具返回的真实订单号/ID），禁止只用纯文本表格让用户回复数字。
+
+⚠️ 商家**自己说**「最近一笔 / 上个月那笔」⇒ 指代由他的话确定，可以直接查（见下方「物流信息」）。
+
+## 物流信息（不是轨迹）
+
+**物流轨迹查询不在能力内**（轨迹由物流系统提供）。
+订单详情仍返回物流信息（`logistics` 的运单号 / 承运商 / 物流类型）：
+
+- 已有订单号 → `order_query(action=list, order_id=…)` 读出运单号/承运商并如实转述；
+- 只有自述式指代（「我最近一笔订单」「上个月那笔」）→ 先 `order_query(action=list)` 拿**真实** `order_no`，
+  **同一轮内继续**取详情再回复；
+- 顾客要**轨迹/到哪了** → 说明「轨迹请到物流系统查看」，**不得**编造状态，**不得**声称已查轨迹。
 
 ## 订单状态机（只读：用于解答与判断，不用于改状态）
 
@@ -82,7 +83,7 @@ tools: order_query, logistics_track, product_search, product_detail, production_
 2. **本域只读**：建单/改状态/生成加工单/流转加工单都**不在能力内**——先如实说明，再引导商家到后台「销售订单」页或「智能派单」页自行操作，禁止承诺代办
 3. **不得**发写确认卡（`interact(component=confirm)` 已不用于写操作）；`interact` 的 choice 消歧卡仍可用
 4. 工具失败时友好提示，建议稍后重试
-5. 顾客要物流轨迹时**查到订单号不算完成**：必须继续调 `logistics_track(order_id=…)` 交付轨迹/状态（见「订单 → 物流链」）
+5. 顾客要物流信息时如实转述订单里的运单号/承运商；要轨迹时说明轨迹由物流系统提供，不得编造，也不得声称查过
 
 ## 术语映射（商家说法 ↔ 内部参数）
 

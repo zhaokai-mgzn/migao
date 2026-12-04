@@ -42,7 +42,7 @@ class ProductionProgressQueryTool(BaseTool):
         "【触发】用户问'订单做到哪了''生产进度''还要多久能好''卡在哪道工序''排产了吗/什么时候发货'时调用。"
         "【参数】需要订单号 order_no；用户没给订单号时**先查订单拿号**"
         "（商户端用 order_query，顾客本人订单用 customer_order_query），不要猜号。"
-        "【反例】查物流/快递用 logistics_track（顾客本人用 customer_logistics_track）；"
+        "【反例】查发货/运单信息用 order_query（顾客本人用 customer_order_query）；"
         "查订单金额/状态/明细用 order_query（C 端 customer_order_query）；"
         "查经营汇总用 dashboard_stats。"
         "【标注】READONLY — 只读查询生产进度，不改动任何数据"

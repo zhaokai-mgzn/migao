@@ -36,7 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <ol>
  *   <li><b>能力位是端点的下发字段</b>：{@code GET /carriers} 必须逐条带
- *       {@code canCreate/canCancel/canTrack/mode} —— 前端**不复制词表**（判据 2 的前半）；</li>
+ *       {@code canCreate/canCancel/mode} —— 前端**不复制词表**（判据 2 的前半）；</li>
  *   <li><b>租户只来自 {@code TenantContext}</b>：请求体 / 参数都伪造不了租户；</li>
  *   <li><b>写面白名单</b>：{@code PUT} 把 {@code carrierCode} 原样交给服务（空 ⇒ {@code null} =
  *       全 manual），控制器不补默认值；</li>
@@ -63,16 +63,16 @@ class WaybillControllerTest extends BaseControllerTest {
         mockMvc = buildMockMvc(new WaybillController(waybillService, configService));
     }
 
-    private static Carrier carrier(String code, String name, boolean canCreate, boolean canTrack) {
-        return new Carrier(code, name, "express", "SF", canCreate, false, canTrack,
+    private static Carrier carrier(String code, String name, boolean canCreate) {
+        return new Carrier(code, name, "express", canCreate, false,
                 canCreate ? Carrier.MODE_API : Carrier.MODE_MANUAL);
     }
 
     private static WaybillService.WaybillCapabilities capabilities() {
         return new WaybillService.WaybillCapabilities(
-                List.of(Carrier.MANUAL, carrier("sf", "顺丰速运", false, false)),
+                List.of(Carrier.MANUAL, carrier("sf", "顺丰速运", false)),
                 "sf",
-                carrier("sf", "顺丰速运", false, false));
+                carrier("sf", "顺丰速运", false));
     }
 
     @Test
@@ -85,9 +85,7 @@ class WaybillControllerTest extends BaseControllerTest {
                 .andExpect(jsonPath("$.data.carriers[1].code").value("sf"))
                 .andExpect(jsonPath("$.data.carriers[1].displayName").value("顺丰速运"))
                 .andExpect(jsonPath("$.data.carriers[1].canCreate").value(false))
-                .andExpect(jsonPath("$.data.carriers[1].canTrack").value(false))
                 .andExpect(jsonPath("$.data.carriers[1].mode").value("manual"))
-                .andExpect(jsonPath("$.data.carriers[1].trackQueryCode").value("SF"))
                 .andExpect(jsonPath("$.data.configuredCarrier").value("sf"))
                 .andExpect(jsonPath("$.data.effectiveCarrier.code").value("sf"))
                 .andExpect(jsonPath("$.data.manualFallback").value(true));
@@ -163,7 +161,5 @@ class WaybillControllerTest extends BaseControllerTest {
                 .getAnnotation(RequirePermission.class).value()).isEqualTo("system:manage");
         assertThat(WaybillController.class.getMethod("create", String.class, Map.class)
                 .getAnnotation(RequirePermission.class).value()).isEqualTo("order:update");
-        assertThat(WaybillController.class.getMethod("track", String.class)
-                .getAnnotation(RequirePermission.class).value()).isEqualTo("production:view");
     }
 }

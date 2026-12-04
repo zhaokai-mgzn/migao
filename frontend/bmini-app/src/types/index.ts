@@ -94,7 +94,7 @@ export interface Message {
 }
 
 export interface CardData {
-  type: string // 'product_list' | 'product_detail' | 'logistics' | 'order'
+  type: string // 'product_list' | 'product_detail' | 'order'
   data: any
 }
 
