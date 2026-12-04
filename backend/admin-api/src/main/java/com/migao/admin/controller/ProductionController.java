@@ -135,6 +135,16 @@ public class ProductionController {
     private com.migao.admin.mapper.OrderMapper orderMapper;
 
     /**
+     * 取号运单绑定（issue #9573 P1a）：发货时可选用 {@code waybillOrderId} 把「取号时落下的运单」
+     * 与这次发货对上（{@code created} ⇒ {@code shipped} + 回填发货单 id）。
+     *
+     * <p>用字段注入而不是构造参数：同 {@link #orderMapper} 的理由（不动既有 6 参构造）。
+     * 不传 {@code waybillOrderId} ⇒ 手填路径**逐字不变**（取号始终可选）。</p>
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.migao.admin.service.WaybillBindingService waybillBindingService;
+
+    /**
      * 加工费组合定价（V68，issue #4386）：读面（列表 / 缺口）+ 写面（新建 / 改价 / 停用）。
      *
      * <p>用字段注入而不是构造参数：本类构造签名被 {@code ProductionControllerTest} 的
@@ -355,6 +365,14 @@ public class ProductionController {
                 tenantId, outcome.transitioned());
         result.put("shipment_no", shipment.getShipmentNo());
         result.put("shipment_source", shipment.getSource());
+        // ④ 取号运单绑定（issue #9573 P1a）：**只在传了** waybillOrderId 时发生 ——
+        //    不传 ⇒ 手填路径逐字不变（取号始终可选）。在 ③ 之后、同一事务内：
+        //    绑定失败会把 ②③ 一起回滚，不会留下「发货了但运单还挂在 created」。
+        String waybillOrderId = body == null ? null : body.get("waybillOrderId");
+        if (waybillOrderId != null && !waybillOrderId.isBlank()) {
+            waybillBindingService.bind(tenantId, waybillOrderId.trim(), orderId,
+                    body.get("trackingNo"), body.get("logisticsCompany"), shipment.getId());
+        }
         return result;
     }
 
@@ -370,7 +388,7 @@ public class ProductionController {
      * <h2>白名单（fail-closed，取值口径与 {@code OrderController.updateLogistics} 逐字同口径）</h2>
      * <ul>
      *   <li>已知键 = {@code trackingNo} / {@code logisticsCompany} / {@code shippingMethod} /
-     *       {@code logisticsType} / {@code shipperName}；</li>
+     *       {@code logisticsType} / {@code shipperName} / {@code waybillOrderId}（可选，issue #9573）；</li>
      *   <li>{@code shippingMethod} 非空且 ∉ {logistics, none} ⇒ 422（缺席/空串不拒绝 ——
      *       「没这句话」≠「说了个坏值」，老调用方只发前两个键）；</li>
      *   <li>「物流发货 ⇒ 运单号必填」的**收窄**（{@code shippingMethod=none} + 空运单号合法）
@@ -383,8 +401,10 @@ public class ProductionController {
         if (body == null) {
             return null;
         }
+        // waybillOrderId（issue #9573 P1a）：**可选**的取号绑定键 —— 不传则手填路径逐字不变。
         java.util.Set<String> known = java.util.Set.of(
-                "trackingNo", "logisticsCompany", "shippingMethod", "logisticsType", "shipperName");
+                "trackingNo", "logisticsCompany", "shippingMethod", "logisticsType", "shipperName",
+                "waybillOrderId");
         java.util.List<String> unknown = body.keySet().stream().filter(key -> !known.contains(key)).toList();
         if (!unknown.isEmpty()) {
             throw com.migao.admin.exception.BusinessException.validationError(String.format(

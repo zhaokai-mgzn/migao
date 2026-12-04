@@ -6,9 +6,9 @@ import java.math.BigDecimal;
 import java.util.Map;
 
 /**
- * 取号请求（issue #8698）。
+ * 取号请求（issue #8698；P1a 增加 {@code carrierCode}，issue #9573）。
  *
- * <p><b>三个数据前置**本单不修**，但取号路径必须 fail-closed</b>（口径文档 §6 / 本单「硬约束 2」）：
+ * <p><b>三个数据前置**P0 不修**，但取号路径必须 fail-closed</b>（口径文档 §6 / 本单「硬约束 2」）：
  * 收货地址今天只有 {@code orders.customer_address} 单列 TEXT（无省/市/区），
  * 所以这里**只做形态校验、不做地址解析** —— 空 / 过短 / 只有「某省」这类脏地址一律 422，
  * <b>绝不拿脏地址下单</b>（面单打歪比报错贵：一次错误取号可能已经计费，还留下一张要作废的运单）。</p>
@@ -22,6 +22,8 @@ import java.util.Map;
  * @param receiverAddress 收货地址（自由文本；fail-closed 校验见 {@link #assertCreatable()}）
  * @param packageCount    包裹件数（缺省 1）
  * @param weightKg        重量 kg（缺省 1.0）
+ * @param carrierCode     **P1a 新增**：本次取号指定承运商（空 ⇒ 用租户配置）；
+ *                        批量取号时由批任务统一透传
  */
 public record WaybillCreateRequest(
         String orderId,
@@ -29,7 +31,8 @@ public record WaybillCreateRequest(
         String receiverPhone,
         String receiverAddress,
         Integer packageCount,
-        BigDecimal weightKg) {
+        BigDecimal weightKg,
+        String carrierCode) {
 
     /** 地址最短可接受长度（低于它基本可以断定是「只填了省」或占位符）。 */
     public static final int MIN_ADDRESS_LENGTH = 6;
@@ -43,7 +46,26 @@ public record WaybillCreateRequest(
                 text(safe.get("receiverPhone")),
                 text(safe.get("receiverAddress")),
                 integer(safe.get("packageCount")),
-                decimal(safe.get("weightKg")));
+                decimal(safe.get("weightKg")),
+                text(safe.get("carrierCode")));
+    }
+
+    /**
+     * 用订单里已有的收货信息**补全缺失项**（P1a：发货页只传承运商也能取号）。
+     *
+     * <p>只补**空**的字段：请求里显式给的值优先（商家可能临时改了地址 / 电话）。
+     * 订单里的值由 {@code WaybillOrderContextService} 读出（本类不读库、不碰订单状态）。</p>
+     */
+    public WaybillCreateRequest withReceiverFallback(String fallbackName, String fallbackPhone,
+                                                     String fallbackAddress) {
+        return new WaybillCreateRequest(
+                orderId,
+                hasText(receiverName) ? receiverName : fallbackName,
+                hasText(receiverPhone) ? receiverPhone : fallbackPhone,
+                hasText(receiverAddress) ? receiverAddress : fallbackAddress,
+                packageCount,
+                weightKg,
+                carrierCode);
     }
 
     /**
@@ -66,11 +88,11 @@ public record WaybillCreateRequest(
                     422,
                     "请把地址补全到「省/市/区 + 街道门牌」后再取号；补不齐就用手填单号。");
         }
-        if (receiverName == null || receiverName.trim().isEmpty()) {
+        if (!hasText(receiverName)) {
             throw new BusinessException("WAYBILL_RECEIVER_MISSING",
                     "收货人为空，无法自动取号", 422, "请在订单里补上收货人姓名。");
         }
-        if (receiverPhone == null || receiverPhone.trim().isEmpty()) {
+        if (!hasText(receiverPhone)) {
             throw new BusinessException("WAYBILL_PHONE_MISSING",
                     "收货电话为空，无法自动取号", 422, "请在订单里补上收货电话（快递必须能联系到收件人）。");
         }
@@ -80,6 +102,10 @@ public record WaybillCreateRequest(
         if (weightKg != null && weightKg.signum() <= 0) {
             throw BusinessException.validationError("重量必须大于 0（当前：" + weightKg + " kg）");
         }
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.trim().isEmpty();
     }
 
     private static String text(Object value) {

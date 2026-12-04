@@ -1,7 +1,8 @@
-// case_ids: MC-216, MC-219
+// case_ids: MC-216, MC-219, MC-400
 package com.migao.admin.waybill;
 
 import com.migao.admin.entity.Order;
+import com.migao.admin.entity.WaybillOrder;
 import com.migao.admin.exception.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -15,35 +16,43 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 取号编排判据（issue #8698 P0；口径 §3-2「取号 ≠ 发货」、§3-3「未接入退回 manual」、§6「fail-closed」）。
+ * 取号编排判据（issue #8698 P0 + P1a 就绪门禁 / 回放，issue #9573）。
  *
- * <p>🔴 <b>判据 1 = 取号不改变订单状态</b>。本单没有真库夹具（P0 无第三方、也不落运单表），
- * 所以这条用**两条互补的判据**钉住，二者都会红：</p>
+ * <p>🔴 <b>判据 1 = 取号不改变订单状态</b>：① 结构判据（字段类型里没有订单依赖）
+ * + ② 行为判据（成功路径后订单 status 逐字不变），二者都会红。</p>
+ *
+ * <p>P1a 新增判据（MC-400）：</p>
  * <ul>
- *   <li>① <b>结构判据</b>（{@link #waybillServiceStructurallyCannotWriteOrderStatus}）：
- *       {@code WaybillService} 的字段里**不许**出现任何 {@code Order*} 类型 ——
- *       谁想「顺手」流转状态，就得先注入订单依赖，本判据当场红并具名；</li>
- *   <li>② <b>行为判据</b>（{@link #createDoesNotChangeOrderStatus}）：走一次**真的会成功**的取号路径
- *       （替身 provider），拿一张 {@code status=confirmed} 的订单做观测点，调用后状态逐字不变。</li>
+ *   <li>就绪门禁（未授权 / 未配置 / 未验证）⇒ 422 具名原因 + <b>provider 零调用</b>；</li>
+ *   <li>请求里的 {@code carrierCode} 覆盖租户配置；</li>
+ *   <li>已有活跃运单 ⇒ <b>回放</b>（provider 零调用，也不再判就绪）；</li>
+ *   <li>结果带 {@code waybillId} 且**没有** status 字段。</li>
  * </ul>
  *
- * <p>判据 3/4 的红证：<b>把 manual 兜底改成「什么都不做直接返回空结果」</b>⇒ 判据 4 的
- * 「422 + 零外呼」立刻红；把 {@code assertCreatable()} 移到 {@code provider.create()} **之后**
- * ⇒ 判据 3 的「脏地址时 provider 零调用」红。</p>
+ * <p>红证形态：把就绪门禁那一行删掉 ⇒ 「未授权 ⇒ 422 + 零外呼」红；
+ * 把回放改成「先调 provider」⇒ 回放用例的零调用断言红；把 {@code assertCreatable()} 移到
+ * {@code provider.create()} 之后 ⇒ 脏地址用例的零调用断言红。</p>
  */
-@DisplayName("WaybillService 取号编排（issue #8698 P0）")
+@DisplayName("WaybillService 取号编排（P0 取号≠发货 + P1a 就绪门禁）")
 class WaybillServiceTest {
 
     private static final Long TENANT = 9L;
 
     private TenantLogisticsConfigService config;
-    private WaybillService service;
+    private TenantWaybillReadinessService readiness;
+    private WaybillOrderStore store;
 
-    /** 记录调用次数的替身 provider（用于证明「manual 兜底不产生任何外呼」）。 */
+    /** 记录调用次数的替身 provider（用于证明「门禁拦下时不产生任何外呼」）。 */
     private static final class RecordingProvider implements WaybillProvider {
         final AtomicInteger createCalls = new AtomicInteger();
 
@@ -65,25 +74,50 @@ class WaybillServiceTest {
         @Override
         public WaybillCreateResult create(WaybillCreateRequest request) {
             createCalls.incrementAndGet();
-            return new WaybillCreateResult("SF" + request.orderId(), "sf", "顺丰速运");
+            return new WaybillCreateResult("SF" + request.orderId(), "sf", "顺丰速运", null);
         }
     }
 
-    /** 声明 ∧ 实现都在场的注册表（= P1 接入顺丰之后的形态）。 */
+    /** 声明 ∧ 实现都在场的注册表（= P1 接入顺丰之后的形态；P1a 生产目录仍全 false）。 */
     private static CarrierRegistry registryWithCapableSf(WaybillProvider provider) {
         List<CarrierCatalogue.Entry> catalogue = List.of(
                 new CarrierCatalogue.Entry("sf", "顺丰速运", "express", true, false));
         return new CarrierRegistry(catalogue, List.of(provider, new ManualWaybillProvider()));
     }
 
+    /** 生产形态注册表：只有 manual provider（P1a 的生产目录 canCreate 全 false）。 */
+    private static CarrierRegistry productionRegistry() {
+        return new CarrierRegistry(List.of(new ManualWaybillProvider()));
+    }
+
     private static WaybillCreateRequest validRequest(String orderId) {
-        return new WaybillCreateRequest(orderId, "张三", "13800000000", "杭州市西湖区文三路 1 号 3 幢", 1,
-                new BigDecimal("1.0"));
+        return new WaybillCreateRequest(orderId, "张三", "13800000000",
+                "杭州市西湖区文三路 1 号 3 幢", 1, new BigDecimal("1.0"), null);
+    }
+
+    private WaybillService serviceWith(CarrierRegistry registry) {
+        return new WaybillService(registry, config, readiness, store);
+    }
+
+    private void stubWaybillRow(String waybillId) {
+        when(store.create(anyLong(), anyString(), anyString(), anyString(), anyString(), any(), any()))
+                .thenAnswer(invocation -> WaybillOrder.builder()
+                        .id(waybillId)
+                        .tenantId(TENANT)
+                        .orderId(invocation.getArgument(1))
+                        .carrierCode(invocation.getArgument(2))
+                        .trackingNo(invocation.getArgument(4))
+                        .status(WaybillOrder.STATUS_CREATED)
+                        .build());
     }
 
     @BeforeEach
     void setUp() {
         config = mock(TenantLogisticsConfigService.class);
+        readiness = mock(TenantWaybillReadinessService.class);
+        store = mock(WaybillOrderStore.class);
+        // 默认就绪（各用例按需覆盖成「拦下」）
+        when(readiness.reasonFor(anyLong(), anyString())).thenReturn(null);
     }
 
     @Test
@@ -91,7 +125,7 @@ class WaybillServiceTest {
     void unconfiguredTenantFallsBackToManualWithoutAnyCall() {
         when(config.configuredCarrierCode(TENANT)).thenReturn(null);
         RecordingProvider provider = new RecordingProvider();
-        service = new WaybillService(new CarrierRegistry(List.of(provider, new ManualWaybillProvider())), config);
+        WaybillService service = serviceWith(productionRegistry());
 
         assertThatThrownBy(() -> service.create(TENANT, "o-1", validRequest("o-1")))
                 .isInstanceOf(WaybillUnsupportedException.class)
@@ -105,7 +139,7 @@ class WaybillServiceTest {
     void configuredButUnconnectedCarrierAlsoFallsBackWithoutAnyCall() {
         when(config.configuredCarrierCode(TENANT)).thenReturn("sja");
         RecordingProvider provider = new RecordingProvider();
-        service = new WaybillService(new CarrierRegistry(List.of(provider, new ManualWaybillProvider())), config);
+        WaybillService service = serviceWith(productionRegistry());
 
         assertThatThrownBy(() -> service.create(TENANT, "o-2", validRequest("o-2")))
                 .isInstanceOf(WaybillUnsupportedException.class)
@@ -119,18 +153,104 @@ class WaybillServiceTest {
     void dirtyAddressFailsClosedBeforeProviderIsCalled() {
         when(config.configuredCarrierCode(TENANT)).thenReturn("sf");
         RecordingProvider provider = new RecordingProvider();
-        service = new WaybillService(registryWithCapableSf(provider), config);
+        WaybillService service = serviceWith(registryWithCapableSf(provider));
 
         assertThatThrownBy(() -> service.create(TENANT, "o-3",
-                new WaybillCreateRequest("o-3", "张三", "13800000000", "   ", 1, null)))
+                new WaybillCreateRequest("o-3", "张三", "13800000000", "   ", 1, null, null)))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("code", "WAYBILL_ADDRESS_MISSING")
                 .hasFieldOrPropertyWithValue("httpStatus", 422);
         assertThatThrownBy(() -> service.create(TENANT, "o-3",
-                new WaybillCreateRequest("o-3", "张三", "13800000000", "浙江省", 1, null)))
+                new WaybillCreateRequest("o-3", "张三", "13800000000", "浙江省", 1, null, null)))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("code", "WAYBILL_ADDRESS_INCOMPLETE");
         assertThat(provider.createCalls.get()).as("脏地址不得产生任何外呼").isZero();
+        verify(store, never()).create(anyLong(), anyString(), anyString(), anyString(), anyString(), any(), any());
+    }
+
+    @Test
+    @DisplayName("MC-400 就绪门禁（未授权）⇒ 422 具名原因，provider 零调用、运单不落库")
+    void readinessGateBlocksUnAuthorizedTenantWithoutAnyCall() {
+        when(config.configuredCarrierCode(TENANT)).thenReturn("sf");
+        when(readiness.reasonFor(TENANT, "sf")).thenReturn(TenantWaybillReadinessService.NOT_AUTHORIZED);
+        RecordingProvider provider = new RecordingProvider();
+        WaybillService service = serviceWith(registryWithCapableSf(provider));
+
+        assertThatThrownBy(() -> service.create(TENANT, "o-4", validRequest("o-4")))
+                .isInstanceOf(WaybillUnsupportedException.class)
+                .hasFieldOrPropertyWithValue("code", WaybillUnsupportedException.CODE_NOT_READY)
+                .hasFieldOrPropertyWithValue("reason", TenantWaybillReadinessService.NOT_AUTHORIZED)
+                .hasFieldOrPropertyWithValue("httpStatus", 422)
+                .hasMessageContaining("尚未签署物流取号授权");
+        assertThat(provider.createCalls.get()).as("未就绪不得产生任何外呼").isZero();
+        verify(store, never()).create(anyLong(), anyString(), anyString(), anyString(), anyString(), any(), any());
+    }
+
+    @Test
+    @DisplayName("MC-400 就绪门禁（有授权、该承运商未验证）⇒ CARRIER_NOT_VERIFIED，零外呼")
+    void readinessGateBlocksUnverifiedCarrierWithoutAnyCall() {
+        when(config.configuredCarrierCode(TENANT)).thenReturn("sf");
+        when(readiness.reasonFor(TENANT, "sf")).thenReturn(TenantWaybillReadinessService.CARRIER_NOT_VERIFIED);
+        RecordingProvider provider = new RecordingProvider();
+        WaybillService service = serviceWith(registryWithCapableSf(provider));
+
+        assertThatThrownBy(() -> service.create(TENANT, "o-5", validRequest("o-5")))
+                .isInstanceOf(WaybillUnsupportedException.class)
+                .hasFieldOrPropertyWithValue("reason", TenantWaybillReadinessService.CARRIER_NOT_VERIFIED);
+        assertThat(provider.createCalls.get()).isZero();
+    }
+
+    @Test
+    @DisplayName("MC-400 请求里的 carrierCode 覆盖租户配置（本次指定优先）")
+    void requestCarrierCodeOverridesTenantConfig() {
+        when(config.configuredCarrierCode(TENANT)).thenReturn("sja");
+        RecordingProvider provider = new RecordingProvider();
+        stubWaybillRow("w-sf");
+        WaybillService service = serviceWith(registryWithCapableSf(provider));
+
+        WaybillCreateRequest request = new WaybillCreateRequest("o-6", "张三", "13800000000",
+                "杭州市西湖区文三路 1 号 3 幢", 1, new BigDecimal("1.0"), "sf");
+        WaybillCreateResult result = service.create(TENANT, "o-6", request);
+
+        assertThat(provider.createCalls.get()).isEqualTo(1);
+        assertThat(result.carrierCode()).isEqualTo("sf");
+        assertThat(result.waybillId()).isEqualTo("w-sf");
+        verify(store).create(eq(TENANT), eq("o-6"), eq("sf"), eq("sf"), eq("SFo-6"), any(), any());
+    }
+
+    @Test
+    @DisplayName("MC-400 已登记但未接入的显式承运商 ⇒ 422（不静默落到 manual）")
+    void explicitUnregisteredCarrierIsRejected() {
+        when(config.configuredCarrierCode(TENANT)).thenReturn("sf");
+        RecordingProvider provider = new RecordingProvider();
+        WaybillService service = serviceWith(registryWithCapableSf(provider));
+
+        WaybillCreateRequest request = new WaybillCreateRequest("o-7", "张三", "13800000000",
+                "杭州市西湖区文三路 1 号 3 幢", 1, null, "not-a-carrier");
+        assertThatThrownBy(() -> service.create(TENANT, "o-7", request))
+                .isInstanceOf(WaybillUnsupportedException.class)
+                .hasFieldOrPropertyWithValue("code", WaybillUnsupportedException.CODE_CARRIER_UNSUPPORTED);
+        assertThat(provider.createCalls.get()).isZero();
+    }
+
+    @Test
+    @DisplayName("MC-400 已有活跃运单 ⇒ 直接回放（provider 零调用、不再判就绪）")
+    void activeWaybillIsReplayedWithoutAnyProviderCall() {
+        when(config.configuredCarrierCode(TENANT)).thenReturn("sf");
+        when(store.findActive(TENANT, "o-8")).thenReturn(WaybillOrder.builder()
+                .id("w-8").tenantId(TENANT).orderId("o-8").carrierCode("sf")
+                .trackingNo("SF-EXISTING").status(WaybillOrder.STATUS_CREATED).build());
+        RecordingProvider provider = new RecordingProvider();
+        WaybillService service = serviceWith(registryWithCapableSf(provider));
+
+        WaybillCreateResult result = service.create(TENANT, "o-8", validRequest("o-8"));
+
+        assertThat(result.trackingNo()).isEqualTo("SF-EXISTING");
+        assertThat(result.carrierName()).isEqualTo("顺丰速运");
+        assertThat(result.waybillId()).isEqualTo("w-8");
+        assertThat(provider.createCalls.get()).as("回放不得再取一次号（重复计费）").isZero();
+        verify(readiness, never()).reasonFor(anyLong(), anyString());
+        verify(store, never()).create(anyLong(), anyString(), anyString(), anyString(), anyString(), any(), any());
     }
 
     @Test
@@ -138,20 +258,23 @@ class WaybillServiceTest {
     void createDoesNotChangeOrderStatus() {
         when(config.configuredCarrierCode(TENANT)).thenReturn("sf");
         RecordingProvider provider = new RecordingProvider();
-        service = new WaybillService(registryWithCapableSf(provider), config);
+        stubWaybillRow("w-9");
+        WaybillService service = serviceWith(registryWithCapableSf(provider));
 
         // 观测点：一张「已确认、待发货」的真实订单实体（取号前后状态必须一样）
         Order order = new Order();
-        order.setId("o-4");
+        order.setId("o-9");
         order.setStatus("confirmed");
         String before = order.getStatus();
 
         WaybillCreateResult result = service.create(TENANT, order.getId(), validRequest(order.getId()));
 
-        assertThat(result.trackingNo()).isEqualTo("SFo-4");
+        assertThat(result.trackingNo()).isEqualTo("SFo-9");
+        assertThat(result.waybillId()).isEqualTo("w-9");
         assertThat(order.getStatus()).as("取号 ≠ 发货：取号成功不得改订单状态").isEqualTo(before);
-        // 结果体里**没有**状态字段（有它就会被「顺手」当成发货依据）
+        // 结果体里**没有**状态字段（有它就会被「顺手」当成发货依据）；P1a 的 waybillId 不是状态
         assertThat(List.of(WaybillCreateResult.class.getRecordComponents()).stream().map(RecordComponent::getName))
+                .contains("waybillId")
                 .doesNotContain("status", "orderStatus", "shipped");
     }
 
@@ -164,15 +287,16 @@ class WaybillServiceTest {
                             field.getName(), field.getType().getSimpleName())
                     .doesNotStartWith("Order");
         }
-        // 包内任何类都不许引用订单生命周期 / 订单 Mapper（源码级判据的运行时对照，见 Python 侧守卫）
         assertThat(WaybillService.class.getName()).doesNotContain("Order");
     }
 
     @Test
-    @DisplayName("判据 2：能力面把「生效承运商 + 是否兜底」一起下发（UI 只读它，不自己推）")
-    void capabilitiesExposeEffectiveCarrierAndFallbackFlag() {
+    @DisplayName("判据 2 + MC-400：能力面同时下发生效承运商、兜底标记与就绪门禁")
+    void capabilitiesExposeReadinessAndFallbackFlag() {
         when(config.configuredCarrierCode(TENANT)).thenReturn("sja");
-        service = new WaybillService(new CarrierRegistry(List.of(new ManualWaybillProvider())), config);
+        when(readiness.readiness(TENANT)).thenReturn(new TenantWaybillReadinessService.Readiness(
+                false, TenantWaybillReadinessService.NOT_AUTHORIZED, List.of("sf")));
+        WaybillService service = serviceWith(productionRegistry());
 
         WaybillService.WaybillCapabilities caps = service.capabilities(TENANT);
 
@@ -181,5 +305,30 @@ class WaybillServiceTest {
         assertThat(caps.effectiveCarrier().canCreate()).isFalse();
         assertThat(caps.manualFallback()).isTrue();
         assertThat(caps.carriers()).extracting(Carrier::code).contains("manual", "sja", "sf");
+        assertThat(caps.tenantReady()).isFalse();
+        assertThat(caps.readinessReason()).isEqualTo(TenantWaybillReadinessService.NOT_AUTHORIZED);
+        assertThat(caps.verifiedCarriers()).containsExactly("sf");
+        assertThat(caps.carrierReadiness()).containsKeys("manual", "sja", "sf");
+        assertThat(caps.carrierReadiness().get("sja").ready()).isFalse();
+        assertThat(caps.carrierReadiness().get("sja").reason())
+                .isEqualTo(TenantWaybillReadinessService.NOT_AUTHORIZED);
+    }
+
+    @Test
+    @DisplayName("MC-400 租户就绪但某承运商未验证 ⇒ carrierReadiness 给 CARRIER_NOT_VERIFIED")
+    void carrierReadinessDistinguishesTenantLevelFromCarrierLevel() {
+        when(config.configuredCarrierCode(TENANT)).thenReturn("sf");
+        when(readiness.readiness(TENANT)).thenReturn(new TenantWaybillReadinessService.Readiness(
+                true, null, List.of("sf")));
+        WaybillService service = serviceWith(productionRegistry());
+
+        WaybillService.WaybillCapabilities caps = service.capabilities(TENANT);
+
+        assertThat(caps.tenantReady()).isTrue();
+        assertThat(caps.readinessReason()).isNull();
+        assertThat(caps.carrierReadiness().get("sf").ready()).isTrue();
+        assertThat(caps.carrierReadiness().get("manual").ready()).isFalse();
+        assertThat(caps.carrierReadiness().get("manual").reason())
+                .isEqualTo(TenantWaybillReadinessService.CARRIER_NOT_VERIFIED);
     }
 }

@@ -11619,3 +11619,112 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: MC-400
+    legacy_id: ""
+    title: "物流取号 P1a：就绪门禁（授权 / 开关 / 已验证账号）+ 授权与面单账号端点（含隐藏开关）"
+    domains:
+      - misc
+      - logistics
+      - order
+    tier: normal
+    tags:
+      - 类级判据
+      - 取号
+      - 就绪门禁
+      - 授权
+      - 凭据面
+    truths_ref: []
+    precondition: "前置 = backend/admin-api 可编译 + application.yml 的 migao.waybill.feature-enabled 默认 false + P1a 生产 CarrierCatalogue 的 canCreate 全 false（能力路径由测试自建 CarrierRegistry + RecordingProvider 提供）；前置不成立时配置/结构判据（WaybillFeatureGateTest::configurationDefaultStaysDisabled、test_waybill_p0_guards.py）会直接红，不会伪装成行为不符"
+    user_inputs:
+      - "issue #9573 P1a：租户未授权 / 开关关 / 没有已验证账号时取号必须 422 具名原因且 provider 零调用；面单账号读面只给掩码摘要"
+      - "用户 2026-12-04 裁定：快递取号已开发、暂不开放 —— 开关 false 时写面 404、发货手填路径不变"
+    expectations:
+      - "Java 判据：TenantWaybillReadinessServiceTest 钉住 NOT_AUTHORIZED / DISABLED / NO_VERIFIED_ACCOUNT / CARRIER_NOT_VERIFIED 四条原因与 isReady/reasonFor 的层级关系。"
+      - "WaybillServiceTest 钉住就绪不通过 ⇒ 422 具名原因 + provider 零调用；请求 carrierCode 覆盖租户配置；已有活跃运单直接回放（不再判就绪）；结果含 waybillId 且无 status 字段。"
+      - "WaybillOrderStoreTest 钉住「先查活跃 ⇒ 撞唯一键回读 ⇒ 回读仍空原样抛出」与 created ⇒ shipped 的单次绑定。"
+      - "WaybillControllerTest 钉住 authorization/accounts 端点形状：账号响应只含 carrierCode/provider/accountKind/status/verifiedAt（无密文、无凭据）；verify 对未接入承运商 ⇒ 422 WAYBILL_CARRIER_UNSUPPORTED。"
+      - "WaybillFeatureGateTest + WaybillControllerTest 钉住隐藏开关：默认 false、false 时全部写面 404 WAYBILL_FEATURE_DISABLED 且在任何依赖调用之前拦下、GET /carriers 仍可读并下发 featureEnabled。"
+    data_checks:
+      - "红证（会红）：删掉 WaybillService 的就绪门禁 ⇒ readinessGateBlocksUnAuthorizedTenantWithoutAnyCall 的 422 + 零调用断言红。"
+      - "红证（会红）：删掉 WaybillOrderStore.create 的 DuplicateKeyException 回读 ⇒ createReloadsAfterDuplicateKey 红；删掉「先查活跃」⇒ createReplaysExistingActiveWaybill 的 never(insert) 红。"
+      - "红证（会红）：把 application.yml 的 feature-enabled 默认值改成 true ⇒ WaybillFeatureGateTest::configurationDefaultStaysDisabled 红。"
+      - "红证（会红）：把账号读面改成返回 credentialCiphertext ⇒ WaybillControllerTest::accountsAreMasked 的 jsonPath doesNotExist 红。"
+    skip_reason: "[backend-contract] Java 单测（JUnit 5 + Mockito，零 LLM / 零网络 / 零真实 DB）：判的是端点与服务的结构/行为契约，真值载体 = traces.tests 里的测试文件，不进 agent-eval 冒烟"
+    merge_log: "2026-12-04 新增（关联 issue #9573，P1a 后端包）：授权 / 面单账号 / 就绪门禁 / 隐藏开关。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/waybill/TenantWaybillReadinessServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/waybill/WaybillServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/waybill/WaybillOrderStoreTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/waybill/WaybillFeatureGateTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/WaybillControllerTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: MC-401
+    legacy_id: ""
+    title: "物流取号 P1a：批量预绑定（同步、单批 ≤20、不改订单状态）"
+    domains:
+      - misc
+      - logistics
+      - order
+    tier: normal
+    tags:
+      - 类级判据
+      - 取号
+      - 批量
+      - 订单状态
+    truths_ref: []
+    user_inputs:
+      - "issue #9573 P1a：多张订单一次取号，逐单返回 created / reused / skipped / failed 与具名 reason；单批最多 20 单；不改订单状态、不建发货单"
+    expectations:
+      - "WaybillBatchServiceTest 钉住：部分成功（created + skipped（不可发货）+ reused（已有活跃运单））、超限 422 且零调用、空列表 422、缺单 failed ORDER_NOT_FOUND、地址不全 skipped、未就绪 skipped 带就绪原因。"
+      - "结构判据：WaybillBatchService 不持有 OrderMapper / OrderService / OrderLifecycleService / OrderShipmentService 等订单写入口（订单只经 WaybillOrderContextService 只读）。"
+      - "WaybillControllerTest 钉住 POST /waybills/batch 把 orderIds / carrierCode / packageCount / weightKg 原样交给批服务并回传汇总。"
+    data_checks:
+      - "红证（会红）：删掉 MAX_BATCH 判断 ⇒ rejectsMoreThanMaxBatchWithoutAnyWork 的 422 + 零调用断言红。"
+      - "红证（会红）：删掉 reused 判定（不再看 findActive）⇒ partialSuccessSkipsAndReuses 的 status 序列断言红。"
+      - "红证（会红）：给 WaybillBatchService 加一个 OrderMapper 字段 ⇒ batchServiceHoldsNoOrderWriteEntry 红并具名。"
+    skip_reason: "[backend-contract] Java 单测（JUnit 5 + Mockito，零 LLM / 零网络 / 零真实 DB）：批量是同步纯编排，真值载体 = traces.tests，不进 agent-eval 冒烟"
+    merge_log: "2026-12-04 新增（关联 issue #9573，P1a 后端包）：批量同步处理、单批 ≤20、P1b 再异步化。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/WaybillBatchServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/WaybillControllerTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: MC-402
+    legacy_id: ""
+    title: "物流取号 P1a：发货绑定（ship 传 waybillOrderId；不一致 422、一致 markShipped）"
+    domains:
+      - misc
+      - logistics
+      - order
+    tier: normal
+    tags:
+      - 类级判据
+      - 取号
+      - 发货绑定
+      - 订单状态
+    truths_ref: []
+    user_inputs:
+      - "issue #9573 P1a：发货时可选传 waybillOrderId，把取号运单与本次发货对上；不传则手填路径逐字不变"
+    expectations:
+      - "WaybillBindingServiceTest 钉住五条前置：运单存在且本租户（否则 404）、订单一致、状态 created、运单号逐字一致、承运商显示名一致（CarrierCatalogue.entryOf 映射）—— 任一不成立 422 且不写库；一致时只调 markShipped。"
+      - "ProductionController#ship 的白名单接受可选 waybillOrderId，并只在传了它时调用绑定（不传 ⇒ 手填路径不变）；绑定在 recordMerchantShipment 之后、同一事务内。"
+    data_checks:
+      - "红证（会红）：删掉运单号一致性判断 ⇒ trackingMismatchRejected 红（且 markShipped 被调用）。"
+      - "红证（会红）：把租户校验去掉（findById 换成 selectById）⇒ otherTenantWaybillLooksMissing 红。"
+      - "红证（会红）：把 waybillOrderId 从 assertShipBody 白名单删掉 ⇒ ship 端点对带该键的请求 422（字段白名单 fail-closed）。"
+    skip_reason: "[backend-contract] Java 单测（JUnit 5 + Mockito，零 LLM / 零网络 / 零真实 DB）：绑定只做本地写、零外呼；真值载体 = traces.tests，不进 agent-eval 冒烟"
+    merge_log: "2026-12-04 新增（关联 issue #9573，P1a 后端包）：发货绑定只做本地写，不外呼、不改既有生命周期语义。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/WaybillBindingServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
