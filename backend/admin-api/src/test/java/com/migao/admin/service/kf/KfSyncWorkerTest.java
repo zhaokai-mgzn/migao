@@ -311,4 +311,37 @@ class KfSyncWorkerTest {
         assertThat(worker.syncOnce()).isEqualTo(1);
         verify(cursorMapper).clearDirty(1L, "wk", "c1");
     }
+
+    @Test
+    @DisplayName("凭证类失效（40001）取 token 失败 ⇒ 渠道 expired，且不推进游标（issue #9578）")
+    void credentialFailureExpiresChannel() {
+        when(cursorMapper.claimDue(any(), anyInt(), anyString()))
+                .thenReturn(List.of(KfSyncCursor.builder().tenantId(1L).openKfid("wk").cursor("c0").build()));
+        when(channelMapper.selectByOpenKfid("wk")).thenReturn(
+                KfChannel.builder().id("ch1").tenantId(1L).openKfid("wk").corpId("corp").build());
+        when(tokenService.token(any(KfChannel.class)))
+                .thenThrow(new KfApiException(40001, "invalid credential"));
+
+        assertThat(worker.syncOnce()).isZero();
+        verify(channelMapper).markExpired("ch1", 1L);
+        // 失败游标不得当成功推进：释放 claim、保留 dirty、不调 sync_msg
+        verify(cursorMapper).releaseClaim(eq(1L), eq("wk"), anyString());
+        verify(cursorMapper, never()).clearDirty(anyLong(), anyString(), anyString());
+        verify(client, never()).syncMsg(anyString(), anyString(), anyString(), any(), anyInt());
+    }
+
+    @Test
+    @DisplayName("误伤面：取 token 返回业务错 45009 ⇒ 状态不动，游标同样保留（issue #9578）")
+    void businessErrorKeepsChannelActive() {
+        when(cursorMapper.claimDue(any(), anyInt(), anyString()))
+                .thenReturn(List.of(KfSyncCursor.builder().tenantId(1L).openKfid("wk").cursor("c0").build()));
+        when(channelMapper.selectByOpenKfid("wk")).thenReturn(
+                KfChannel.builder().id("ch1").tenantId(1L).openKfid("wk").corpId("corp").build());
+        when(tokenService.token(any(KfChannel.class)))
+                .thenThrow(new KfApiException(45009, "api freq out of limit"));
+
+        assertThat(worker.syncOnce()).isZero();
+        verify(channelMapper, never()).markExpired(anyString(), anyLong());
+        verify(cursorMapper).releaseClaim(eq(1L), eq("wk"), anyString());
+    }
 }

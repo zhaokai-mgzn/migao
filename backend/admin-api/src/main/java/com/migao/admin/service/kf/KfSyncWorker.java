@@ -219,7 +219,20 @@ public class KfSyncWorker {
                 cursorMapper.releaseClaim(tenantId, openKfid, instanceId);
                 return false;
             }
-            String accessToken = tokenService.token(channel);
+            String accessToken;
+            try {
+                accessToken = tokenService.token(channel);
+            } catch (KfApiException e) {
+                // issue #9578：拿 token 就**凭证类**失败（Secret 被重置 / 应用停用 / 客服权限被收回）
+                // ⇒ 渠道置 expired（条件更新，只从 active 起跳）。业务错（限流等）不动状态；
+                // 两种情况都不推进游标 —— 抛给外层 catch，释放 claim、保留 dirty 等下一轮。
+                if (e.isCredentialFailure()) {
+                    int updated = channelMapper.markExpired(channel.getId(), channel.getTenantId());
+                    log.warn("[kf-sync] 渠道凭证已失效 ⇒ status=expired openKfid={} errcode={} updated={}",
+                            openKfid, e.getErrcode(), updated);
+                }
+                throw e;
+            }
             if (accessToken == null) {
                 cursorMapper.releaseClaim(tenantId, openKfid, instanceId);
                 return false;

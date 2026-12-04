@@ -1155,6 +1155,14 @@
       "anchor": ".setStatus(KfChannel.STATUS_ACTIVE); channelMapper.updateById(channel); return view(channel, servicerCount(channel));"
     },
     {
+      "table": "kf_channels",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/mapper/KfChannelMapper.java",
+      "symbol": "markExpired",
+      "form": "sql",
+      "params": "",
+      "anchor": "\"UPDATE kf_channels SET status = 'expired', updated_at = NOW() \" + \"WHERE id = #{id} AND tenant_id = #{tenantId} AND status = 'active'\""
+    },
+    {
       "table": "agent_sessions",
       "file": "backend/admin-api/src/main/java/com/migao/admin/service/kf/KfSessionAdminService.java",
       "symbol": "returnToAi",

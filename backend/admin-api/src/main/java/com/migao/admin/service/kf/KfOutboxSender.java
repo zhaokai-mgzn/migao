@@ -76,13 +76,15 @@ public class KfOutboxSender {
     }
 
     private boolean sendOne(KfOutbox out) {
+        // 提到 try 外：KfApiException 的 catch 分支要靠它把渠道置 expired（issue #9578）
+        KfChannel channel = null;
         try {
             KfSessionRemote remote = remoteMapper.selectBySessionId(out.getSessionId());
             if (remote == null || remote.getClosedAt() != null) {
                 outboxMapper.markFailed(out.getId(), "failed", 5);
                 return false;
             }
-            KfChannel channel = channelMapper.selectByOpenKfid(remote.getOpenKfid());
+            channel = channelMapper.selectByOpenKfid(remote.getOpenKfid());
             if (channel == null) {
                 outboxMapper.markFailed(out.getId(), "failed", 0);
                 return false;
@@ -104,6 +106,20 @@ public class KfOutboxSender {
         } catch (KfApiException e) {
             // 5 条/48h/未认证等：落 failed + fail_type，让运营看见可执行原因
             log.warn("[kf-outbox] send_msg 失败 msgid={} errcode={}", out.getMsgid(), e.getErrcode());
+            // issue #9578：凭证类失效（Secret 被重置 / 应用停用 / 客服权限被收回）⇒ 渠道置 expired，
+            // 接入页显示「已过期」+「重新自检」。**业务错（45009 限流 / 45015 窗口外）不动状态** ——
+            // 授权没坏，把渠道标成「已过期」只会让商户去做无效的重连。
+            if (channel != null && e.isCredentialFailure()) {
+                try {
+                    int updated = channelMapper.markExpired(channel.getId(), channel.getTenantId());
+                    log.warn("[kf-outbox] 渠道凭证已失效 ⇒ status=expired channelId={} errcode={} updated={}",
+                            channel.getId(), e.getErrcode(), updated);
+                } catch (RuntimeException stateError) {
+                    // 状态写失败**不许**吃掉发送失败归因（下面还要 markFailed）
+                    log.warn("[kf-outbox] 渠道置 expired 失败（不影响 outbox 归因）channelId={}",
+                            channel.getId(), stateError);
+                }
+            }
             outboxMapper.markFailed(out.getId(), "failed", e.getErrcode());
             return false;
         } catch (Exception e) {
