@@ -186,14 +186,12 @@ public class WaybillController {
      * {@code WAYBILL_SECRET_NOT_CONFIGURED}（不是 500）。</p>
      */
     @RequirePermission("system:manage")
-    @PutMapping("/accounts/{carrierCode}")
-    public ApiResponse<Map<String, Object>> upsertAccount(
-            @PathVariable String carrierCode,
-            @RequestBody(required = false) Map<String, Object> body) {
+    @PostMapping("/accounts")
+    public ApiResponse<Map<String, Object>> upsertAccount(@RequestBody(required = false) Map<String, Object> body) {
         featureGate.requireEnabled();
         Long tenantId = TenantContext.getTenantId();
-        TenantWaybillAccountService.AccountSummary summary = accountService.upsert(tenantId, carrierCode,
-                text(body, "provider"), text(body, "accountKind"), credentials(body));
+        TenantWaybillAccountService.AccountSummary summary = accountService.upsert(tenantId,
+                text(body, "carrierCode"), text(body, "provider"), text(body, "accountKind"), credentials(body));
         return ApiResponse.success(accountPayload(summary));
     }
 
@@ -336,7 +334,9 @@ public class WaybillController {
     private static Map<String, Object> credentials(Map<String, Object> body) {
         Object raw = body == null ? null : body.get("credentials");
         if (!(raw instanceof Map<?, ?> map)) {
-            return Map.of();
+            // 空表必须是**可变** LinkedHashMap：本仓 #6219 守卫把「空不可变表」列为
+            // get(null) NPE 的同族产出方（空 Map.of() 会被判「未登记产出方」）。
+            return new LinkedHashMap<>();
         }
         Map<String, Object> out = new LinkedHashMap<>();
         map.forEach((key, value) -> out.put(String.valueOf(key), value));

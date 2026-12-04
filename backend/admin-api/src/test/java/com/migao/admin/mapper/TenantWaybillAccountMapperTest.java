@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * {@link TenantWaybillAccountMapper} / {@link TenantWaybillAccount} 契约（issue #9573 P1a）。
  *
- * <p>判据（都能红）：表名 / 主键对齐 V225；密文与状态列齐全（{@code credential_ciphertext} /
+ * <p>判据（都能红）：表名 / 主键对齐 V226；密文与状态列齐全（{@code credential_ciphertext} /
  * {@code key_version} / {@code status} / {@code last_error}）；两个查询口径都是 default 方法
  * —— 删掉各自写一遍 where，判据 3 红。</p>
  */
@@ -36,7 +36,7 @@ class TenantWaybillAccountMapperTest {
     }
 
     @Test
-    @DisplayName("判据 1：表名 / 主键逐字对齐迁移（V225）")
+    @DisplayName("判据 1：表名 / 主键逐字对齐迁移（V226）")
     void tableNameAndKeyColumn() {
         TableInfo info = TableInfoHelper.getTableInfo(TenantWaybillAccount.class);
         assertThat(info.getTableName()).isEqualTo("tenant_waybill_accounts");

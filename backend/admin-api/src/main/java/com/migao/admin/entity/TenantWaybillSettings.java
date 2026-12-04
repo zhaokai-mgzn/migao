@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 import java.time.OffsetDateTime;
 
 /**
- * 物流取号**租户级授权 / 开关**（issue #9573 P1a）。对应表：{@code tenant_waybill_settings}（V225）。
+ * 物流取号**租户级授权 / 开关**（issue #9573 P1a）。对应表：{@code tenant_waybill_settings}（V226）。
  *
  * <p><b>缺行 = 未授权</b>（不做开租播种、不编默认值）：授权是**事实**，不是配置默认值。
  * 撤销 = 写 {@code revoked_at/revoked_by} 且关 {@code enabled}，<b>不删行</b>（法务留痕）。</p>

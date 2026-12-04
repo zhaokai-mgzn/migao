@@ -235,7 +235,7 @@
     "backend/admin-api/src/main/java/com/migao/admin/service/AgentSeatService.java::agentEmployeeMapper": {
       "table": "agent_employees",
       "handling": "backend/admin-api/src/main/java/com/migao/admin/service/AgentSeatService.java",
-      "note": "issue #9567：首次访问按 (tenant,user) 懒开通坐席；insert 撞 V225 的部分唯一索引时 catch DuplicateKeyException 回读已有行（并发首访不 500）。"
+      "note": "issue #9567：首次访问按 (tenant,user) 懒开通坐席；insert 撞 V226 的部分唯一索引时 catch DuplicateKeyException 回读已有行（并发首访不 500）。"
     },
     "backend/admin-api/src/main/java/com/migao/admin/waybill/TenantWaybillAccountService.java::mapper": {
       "table": "tenant_waybill_accounts",

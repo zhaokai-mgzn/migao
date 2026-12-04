@@ -293,14 +293,14 @@ class WaybillControllerTest extends BaseControllerTest {
     }
 
     @Test
-    @DisplayName("MC-400：PUT /accounts/{carrier} 把 credentials 交给服务，响应仍只掩码")
+    @DisplayName("MC-400：POST /accounts 把 carrierCode + credentials 交给服务，响应仍只掩码")
     void upsertAccountPassesCredentialsButNeverEchoesThem() throws Exception {
         when(accountService.upsert(eq(TEST_TENANT_ID), eq("sf"), eq("kuaidi100"), eq("default"), any()))
                 .thenReturn(new TenantWaybillAccountService.AccountSummary("sf", "kuaidi100", "default",
                         "unverified", null));
 
-        mockMvc.perform(put(BASE + "/accounts/sf").contentType(APPLICATION_JSON)
-                        .content("{\"provider\":\"kuaidi100\",\"accountKind\":\"default\","
+        mockMvc.perform(post(BASE + "/accounts").contentType(APPLICATION_JSON)
+                        .content("{\"carrierCode\":\"sf\",\"provider\":\"kuaidi100\",\"accountKind\":\"default\","
                                 + "\"credentials\":{\"apiKey\":\"k-1\",\"apiSecret\":\"s-1\"}}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("unverified"))
@@ -375,7 +375,7 @@ class WaybillControllerTest extends BaseControllerTest {
                 {"PUT", "/authorization"},
                 {"DELETE", "/authorization"},
                 {"GET", "/accounts"},
-                {"PUT", "/accounts/sf"},
+                {"POST", "/accounts"},
                 {"DELETE", "/accounts/sf"},
                 {"POST", "/accounts/sf/verify"},
                 {"PUT", "/carrier-config"},
@@ -415,7 +415,7 @@ class WaybillControllerTest extends BaseControllerTest {
                 .getAnnotation(RequirePermission.class).value()).isEqualTo("system:manage");
         assertThat(WaybillController.class.getMethod("accounts")
                 .getAnnotation(RequirePermission.class).value()).isEqualTo("production:view");
-        assertThat(WaybillController.class.getMethod("upsertAccount", String.class, Map.class)
+        assertThat(WaybillController.class.getMethod("upsertAccount", Map.class)
                 .getAnnotation(RequirePermission.class).value()).isEqualTo("system:manage");
         assertThat(WaybillController.class.getMethod("deleteAccount", String.class)
                 .getAnnotation(RequirePermission.class).value()).isEqualTo("system:manage");

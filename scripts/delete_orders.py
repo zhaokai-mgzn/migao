@@ -114,7 +114,7 @@ DELETE_PLAN = (
     ("outbound_orders", (("order_id", "order"),)),
     ("inbound_order_items", (("order_id", "order"),)),
     ("finished_goods_stock", (("order_id", "order"),)),
-    # 物流取号运单（V225，issue #9573）：order_id 是真外键 ⇒ 必须早于 orders 删；
+    # 物流取号运单（V226，issue #9573）：order_id 是真外键 ⇒ 必须早于 orders 删；
     # 运单是取号的审计事实，删单时一并清掉（否则删单被外键拦下）。
     ("waybill_orders", (("order_id", "order"),)),
     ("orders", (("id", "order"),)),

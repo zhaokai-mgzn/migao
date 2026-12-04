@@ -12,7 +12,7 @@ import lombok.NoArgsConstructor;
 import java.time.OffsetDateTime;
 
 /**
- * **运单生命周期**（issue #9573 P1a）。对应表：{@code waybill_orders}（V225）。
+ * **运单生命周期**（issue #9573 P1a）。对应表：{@code waybill_orders}（V226）。
  *
  * <p>🔴 <b>取号 ≠ 发货</b>：{@link #STATUS_CREATED} 时订单仍是「待发货」，
  * 只有 {@code ProductionController#ship} 传 {@code waybillOrderId} 走发货绑定

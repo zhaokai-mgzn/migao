@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 import java.time.OffsetDateTime;
 
 /**
- * 每租户 / 每承运商的**面单账号**（issue #9573 P1a）。对应表：{@code tenant_waybill_accounts}（V225）。
+ * 每租户 / 每承运商的**面单账号**（issue #9573 P1a）。对应表：{@code tenant_waybill_accounts}（V226）。
  *
  * <p>🔴 <b>凭据面硬约束</b>：{@link #credentialCiphertext} 只存 AES-256-GCM 密文
  * （{@code SecretCipher}，格式 {@code v1:<keyId>:<base64(iv|ct|tag)>}）。

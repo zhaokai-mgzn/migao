@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * {@link TenantWaybillSettingsMapper} / {@link TenantWaybillSettings} 契约（issue #9573 P1a）。
  *
- * <p>判据（都能红）：表名 / 主键逐字对齐 V225；授权与撤销列齐全；查询口径只写一处
+ * <p>判据（都能红）：表名 / 主键逐字对齐 V226；授权与撤销列齐全；查询口径只写一处
  * （{@code selectActiveByTenant} 是 default 方法 —— 删了它、各写一遍 where ⇒ 判据 3 红）。</p>
  */
 @DisplayName("TenantWaybillSettingsMapper 租户授权表（issue #9573 P1a）")
@@ -34,7 +34,7 @@ class TenantWaybillSettingsMapperTest {
     }
 
     @Test
-    @DisplayName("判据 1：表名 / 主键逐字对齐迁移（V225）")
+    @DisplayName("判据 1：表名 / 主键逐字对齐迁移（V226）")
     void tableNameAndKeyColumn() {
         TableInfo info = TableInfoHelper.getTableInfo(TenantWaybillSettings.class);
         assertThat(info.getTableName()).isEqualTo("tenant_waybill_settings");

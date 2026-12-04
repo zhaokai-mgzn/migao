@@ -5034,8 +5034,8 @@ CREATE INDEX IF NOT EXISTS idx_kf_handoff_session ON kf_handoff (session_id, epo
 COMMENT ON TABLE kf_handoff IS '转人工幂等：handoff_key = session_id:epoch 唯一，防重复建 waiting';
 
 -- ============================================================================================
--- V225 / issue #9573（物流取号 P1a）：授权 / 面单账号 / 运单生命周期
--- 唯一真相源 = backend/admin-api/src/main/resources/db/migration/V225__create_waybill_p1a_tables.sql
+-- V226 / issue #9573（物流取号 P1a）：授权 / 面单账号 / 运单生命周期
+-- 唯一真相源 = backend/admin-api/src/main/resources/db/migration/V226__create_waybill_p1a_tables.sql
 -- 本段是「初始化基线」的镜像（全新库走 schema.sql，存量库走 V225 迁移），两处口径必须逐字一致。
 -- ============================================================================================
 CREATE TABLE IF NOT EXISTS tenant_waybill_settings (

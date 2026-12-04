@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * {@link WaybillRecordMapper} / {@link WaybillOrder} 契约（issue #9573 P1a）。
  *
- * <p>判据（都能红）：表名 / 主键对齐 V225；运单号 / 状态 / 快照列齐全；查询口径
+ * <p>判据（都能红）：表名 / 主键对齐 V226；运单号 / 状态 / 快照列齐全；查询口径
  * {@code selectActiveByOrder} 是 default 方法（删掉各自写 where ⇒ 判据 3 红）；
  * 实体确实**没有**订单状态列（取号不碰订单）。</p>
  */
@@ -35,7 +35,7 @@ class WaybillRecordMapperTest {
     }
 
     @Test
-    @DisplayName("判据 1：表名 / 主键逐字对齐迁移（V225）")
+    @DisplayName("判据 1：表名 / 主键逐字对齐迁移（V226）")
     void tableNameAndKeyColumn() {
         TableInfo info = TableInfoHelper.getTableInfo(WaybillOrder.class);
         assertThat(info.getTableName()).isEqualTo("waybill_orders");
