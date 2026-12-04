@@ -24,10 +24,12 @@ CASES_DIR = REPO_ROOT / ".github" / "cases"
 # PR-013：窗帘算料报价 —— **米宝专属能力**（黄金策工具集无 curtain_calc），原写成不带 persona
 # 的 B 端档位并 skip_reason 挂起 → C 端该能力在评测里 0 覆盖（issue #3367 覆盖盘点时归位）。
 # 本集合是 C 端**可执行面**的单一事实源：新增/移出必须显式改这里（避免悄悄改变评测面）。
+# 2026-12-04（issue #9570）：OR-012（C 端查物流）/ OR-025（物流正向旅程）随物流轨迹追踪
+# 整体退场而退役（skip_reason 非空）⇒ 从可执行面移出；退役态反回退见 test_xiaobu_case_set.py。
 # DF-020/021/022：**C 端原生对抗用例**（issue #3367）—— 越权/注入/空结果不得下单。
 # 为什么另写而不复用 DF-006/007/008：那三条的断言是 B 端机制形状（期望 product_search /
 # validate_input / 批量删改 confirm），C 端"正确拒绝且不调工具"会被它们判红（首跑 6/12 实证）。
-XIAOBU_ONLY = {"CH-008", "CH-010", "CH-012", "CH-013", "CH-014", "CH-015", "CH-017", "OR-012", "ST-008", "CH-030", "CH-031", "CH-032", "KN-001", "KN-002", "KN-008", "AS-008", "OR-017", "CH-024", "PR-013", "DF-020", "DF-021", "DF-022", "DF-023", "OR-018", "OR-019", "PR-024", "CH-033", "OR-020", "OR-021", "OR-022", "OR-023", "OR-024", "CH-025", "CH-011", "OR-025", "AS-009", "CH-034", "CH-035", "CH-036", "CH-037", "CH-038", "OR-026", "CU-007", "UI-045", "CH-039", "ST-012", "OR-014", "OR-037", "CH-042", "CH-043", "OR-049", "OR-050", "AS-010", "AG-014", "KF-031", "KF-032", "KF-033", "KF-034", "KF-035"}  # CH-024：C 端长期记忆端到端（issue #3357 起不再 skip）；AG-014：C 端身份层分流（#7292）
+XIAOBU_ONLY = {"CH-008", "CH-010", "CH-012", "CH-013", "CH-014", "CH-015", "CH-017", "ST-008", "CH-030", "CH-031", "CH-032", "KN-001", "KN-002", "KN-008", "AS-008", "OR-017", "CH-024", "PR-013", "DF-020", "DF-021", "DF-022", "DF-023", "OR-018", "OR-019", "PR-024", "CH-033", "OR-020", "OR-021", "OR-022", "OR-023", "OR-024", "CH-025", "CH-011", "AS-009", "CH-034", "CH-035", "CH-036", "CH-037", "CH-038", "OR-026", "CU-007", "UI-045", "CH-039", "ST-012", "OR-014", "OR-037", "CH-042", "CH-043", "OR-049", "OR-050", "AS-010", "AG-014", "KF-031", "KF-032", "KF-033", "KF-034", "KF-035"}  # CH-024：C 端长期记忆端到端（issue #3357 起不再 skip）；AG-014：C 端身份层分流（#7292）
 # KF-031~KF-035（2026-11-27，关联 #9224 / CASE-AUDIT §四）：微信客服（kf）判定链的 LLM 级
 # 行为面 —— kf 是 C 端**唯一主入口**（C 端 mini-app 已于 2026-11-26 删除），这 5 条断言的是
 # `KfDecisionService` → `KfJudgeClient` → `POST /api/internal/kf/judge` 的判定 JSON
@@ -160,5 +162,14 @@ class TestGeneratedArtifact:
         pkg = REPO_ROOT / "tests" / "agent_eval" / "eval_cases"
         eval_py = "".join(p.read_text(encoding="utf-8") for p in sorted(pkg.glob("*.py")))
         assert "persona: str = \"\"" in eval_py, "EvalCase dataclass 应含 persona 字段"
-        assert eval_py.count("persona='xiaobu'") == len(XIAOBU_ONLY), \
-            "生成物应包含 xiaobu 专属用例的 persona 声明（数量与 XIAOBU_ONLY 一致）"
+        # 期望值取**源头**（cases/*.yml 里 persona: xiaobu 的条目数，**含已退役者**）：
+        # 退役只决定「能不能跑」（skip_reason），不改变生成物是否透传 persona；
+        # XIAOBU_ONLY 是**可跑**子集 —— 2026-12-04（issue #9570）起两者不再相等
+        # （OR-012 / OR-025 退役但仍带 persona: xiaobu）。
+        xiaobu_source = sum(
+            1 for case in load_case_dicts(str(CASES_DIR))
+            if str(case.get("persona") or "") == "xiaobu"
+        )
+        assert eval_py.count("persona='xiaobu'") == xiaobu_source, (
+            "生成物应包含 xiaobu 专属用例的 persona 声明（数量与 cases/*.yml 源头一致）"
+        )

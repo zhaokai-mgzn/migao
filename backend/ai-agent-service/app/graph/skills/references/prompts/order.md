@@ -32,7 +32,7 @@ tools: order_query, product_search, product_detail, production_progress_query, p
 
 ## 物流信息（不是轨迹）
 
-**物流轨迹查询不在能力内**（2026-12-04 整条退场，issue #9570：轨迹由物流系统提供）。
+**物流轨迹查询不在能力内**（轨迹由物流系统提供）。
 订单详情仍返回物流信息（`logistics` 的运单号 / 承运商 / 物流类型）：
 
 - 已有订单号 → `order_query(action=list, order_id=…)` 读出运单号/承运商并如实转述；

@@ -50,7 +50,9 @@ XIAOBU_FALLBACK_SKILL = "customer_general"
 # 已声明 persona: xiaobu 的 C 端专属用例（R3.1 基线：修复后应全部被选中）
 XIAOBU_ONLY = {
     "CH-008", "CH-010", "CH-012", "CH-013", "CH-014", "CH-015", "CH-017",
-    "CH-024", "OR-012", "ST-008", "KN-001", "KN-002", "KN-008",
+    "CH-024", "ST-008", "KN-001", "KN-002", "KN-008",
+    # 2026-12-04（issue #9570）：OR-012（C 端查物流）随物流轨迹追踪整体退场而退役
+    # （skip_reason 非空 ⇒ 不进可跑集合）⇒ 从本基线移出，退役态另有反回退断言（见下方用例）。
 }
 
 # B 端专属工具样本（出现即证明 C 端用例集混入 B 端管理用例）
@@ -418,9 +420,17 @@ class TestCustomerFacingSemanticGuard:
             test_human_handoff_retired.py 的结构性判据锁定（回退即红）。
         """
         sel = self._sel_ids()
-        for cid in ["AS-008", "KN-001", "KN-002", "KN-008", "OR-012", "PR-001",
+        for cid in ["AS-008", "KN-001", "KN-002", "KN-008", "PR-001",
                     "PR-003", "CH-010", "CH-012", "CH-015"]:
             assert cid in sel, f"C 端用例 {cid} 漏选"
+        # 2026-12-04（issue #9570）：OR-012 随「物流轨迹追踪整体退场」退役（判定层 = 已删除的
+        # customer_logistics_track）⇒ 它**必须**是 unrunnable。反向自证同 CH-008：若被放回可跑集合，
+        # 会带着指向已删工具的断言每轮固定 0 分噪音，而「漏选」这条看不出这种回退。
+        dim = {c["id"]: c for c in load_case_dicts(str(CASES_DIR))}
+        assert str(dim["OR-012"].get("skip_reason") or "").strip(), (
+            "OR-012 又被放回可跑集合了 —— 它断言的能力（customer_logistics_track）"
+            "已随 issue #9570 整体退场，跑起来必然 0 分"
+        )
         # 反向自证：被移出的 CH-008 必须确实 unrunnable —— 否则它会带着"不可满足的断言"
         # 回到评测集，每轮固定 0 分噪音（而"漏选"这条断言看不出这种回退）
         dim = {c["id"]: c for c in load_case_dicts(str(CASES_DIR))}
@@ -486,7 +496,8 @@ class TestStaffProxyOrderSemantics:
 
     STAFF_PROXY = ["OR-008", "OR-009", "OR-010", "OR-011", "OR-015", "CR-001"]
     # 合法 C 端自助下单/选购用例必须在（防语义过滤误伤）
-    LEGIT_CUSTOMER = ["OR-014", "OR-017", "CH-010", "OR-012", "AS-008"]
+    # 2026-12-04（issue #9570）：OR-012（C 端查物流）已退役 ⇒ 从「合法 C 端用例」样本移出
+    LEGIT_CUSTOMER = ["OR-014", "OR-017", "CH-010", "AS-008"]
 
     def _sel(self):
         from eval_case_filter import select_cases_for_persona
