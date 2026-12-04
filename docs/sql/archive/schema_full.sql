@@ -4,10 +4,12 @@
 -- 本文件是 **2026-05-30 的一次性快照**，此后未随迁移链更新，**两个方向都已失真**
 -- （2026-09-11 实测，逐表比对 backend/admin-api/src/main/resources/db/init/schema.sql）：
 --
---   本文件缺失（schema.sql 已有，共 78 张）：
+--   本文件缺失（schema.sql 已有，共 79 张）：
 --     kf_suites, kf_channels, kf_inbox, kf_sync_cursor, kf_session_remote,
 --     kf_send_budget, kf_outbox, kf_policies, kf_agents, kf_media,
---     kf_customer_link, kf_handoff
+--     kf_customer_link, kf_handoff, kf_customer_bindings
+--      企微顾客 ↔ 客户档案绑定（V227，issue #9574 —— 新客户 = 没有客户档案；
+--      绑定后回填该身份下所有会话的 customer_id，老客户可带出订单/售后）。
 --      微信客服 AI 智能客服（V217，issue #9161 —— 通道/会话镜像/预算/发件箱；
 --      复用 sessions/agent_sessions，不另起会话真相）。
 --     playbooks
