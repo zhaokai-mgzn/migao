@@ -1185,6 +1185,54 @@
       "form": "setStatus",
       "params": "Long tenantId, String userId, String fallbackName, String status",
       "anchor": "update.setStatus(normalized);"
+    },
+    {
+      "table": "tenant_waybill_accounts",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/waybill/TenantWaybillAccountService.java",
+      "symbol": "markInvalid",
+      "form": "setStatus",
+      "params": "Long tenantId, String carrierCode, String error",
+      "anchor": ".setStatus(TenantWaybillAccount.STATUS_INVALID); existing.setVerifiedAt(null); existing.setLastError(err"
+    },
+    {
+      "table": "tenant_waybill_accounts",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/waybill/TenantWaybillAccountService.java",
+      "symbol": "markVerified",
+      "form": "setStatus",
+      "params": "Long tenantId, String carrierCode",
+      "anchor": ".setStatus(TenantWaybillAccount.STATUS_VERIFIED); existing.setVerifiedAt(OffsetDateTime.now()); existing"
+    },
+    {
+      "table": "tenant_waybill_accounts",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/waybill/TenantWaybillAccountService.java",
+      "symbol": "upsert",
+      "form": "setStatus",
+      "params": "Long tenantId, String carrierCode, String provider, String accountKind, Map<String, Object> credentials",
+      "anchor": ".setStatus(TenantWaybillAccount.STATUS_UNVERIFIED); existing.setVerifiedAt(null); existing.setLastError("
+    },
+    {
+      "table": "tenant_waybill_accounts",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/waybill/TenantWaybillAccountService.java",
+      "symbol": "upsert",
+      "form": "builder",
+      "params": "Long tenantId, String carrierCode, String provider, String accountKind, Map<String, Object> credentials",
+      "anchor": "TenantWaybillAccount.builder() .tenantId(tenantId) .carrierCode(code)"
+    },
+    {
+      "table": "waybill_orders",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/waybill/WaybillOrderStore.java",
+      "symbol": "create",
+      "form": "builder",
+      "params": "Long tenantId, String orderId, String carrierCode, String provider, String trackingNo, Object requestSnapshot, Object responseSnapshot",
+      "anchor": "WaybillOrder.builder() .tenantId(tenantId) .orderId(orderId) .carrierCod"
+    },
+    {
+      "table": "waybill_orders",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/waybill/WaybillOrderStore.java",
+      "symbol": "markShipped",
+      "form": "setStatus",
+      "params": "Long tenantId, String waybillOrderId, String shipmentId",
+      "anchor": ".setStatus(WaybillOrder.STATUS_SHIPPED); row.setShipmentId(shipmentId); row.setUpdatedAt(OffsetDateTime."
     }
   ],
   "bare_literal_baseline": {
@@ -2150,6 +2198,27 @@
       "values": [
         "ignored",
         "open"
+      ]
+    },
+    "waybill_orders": {
+      "authority": "schema_check",
+      "file": "backend/admin-api/src/main/resources/db/init/schema.sql",
+      "symbol": "CHECK (status IN (…))",
+      "values": [
+        "cancelled",
+        "cancel_failed",
+        "created",
+        "shipped"
+      ]
+    },
+    "tenant_waybill_accounts": {
+      "authority": "schema_check",
+      "file": "backend/admin-api/src/main/resources/db/init/schema.sql",
+      "symbol": "CHECK (status IN (…))",
+      "values": [
+        "invalid",
+        "unverified",
+        "verified"
       ]
     }
   },

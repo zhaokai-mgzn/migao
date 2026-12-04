@@ -219,7 +219,8 @@
     "V222__backfill_tenant_bot_name_cyyuan_to_smart_service.sql": "sha256:d76f55157488295018b80be98812c802dd6ee5ad6678e414442087f26b54cc23",
     "V223__create_knowledge_gaps.sql": "sha256:d2901c3a24a88d553d865717179c2ad3101d6395cec7cea91dce647e43308e4d",
     "V224__allow_return_to_ai_close_reason.sql": "sha256:45f95a60c2ec7812fdc82a27a33d744e990fa64aec9ae8c7e60d6fb6eded27bb",
-    "schema.sql": "sha256:ab5ab9c3e290840b61d5cfd88ab68c0c75829e66d1437d88bf80702aa1b52524",
-    "V225__agent_employee_unique_user.sql": "sha256:b7606f14ac966e2af04e2a404e645859fdad0b747f49948c85a0461049e2f7cb"
+    "schema.sql": "sha256:b9e1f77bff3ec2fef95ca2c95b145cc3bb92859e581ea56c0d728c1bf6a2a5ee",
+    "V225__agent_employee_unique_user.sql": "sha256:b7606f14ac966e2af04e2a404e645859fdad0b747f49948c85a0461049e2f7cb",
+    "V226__create_waybill_p1a_tables.sql": "sha256:484b5d0b564855a7bc01beb1618014ceab81e0b5c9dd300d8f6fd73c0fd2fe89"
   }
 }

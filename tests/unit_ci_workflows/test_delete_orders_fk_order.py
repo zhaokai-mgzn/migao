@@ -101,6 +101,8 @@ EXPECTED_DELETE_ORDER = (
     "outbound_orders",
     "inbound_order_items",
     "finished_goods_stock",
+    # V226（issue #9573）新增：取号运单 order_id 是真外键 ⇒ 必须早于 orders。
+    "waybill_orders",
     "orders",
 )
 

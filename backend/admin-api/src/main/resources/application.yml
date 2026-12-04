@@ -170,6 +170,14 @@ service:
 migao:
   inbound-label:
     landing-path: ${INBOUND_LABEL_LANDING_PATH:/b/}
+  # 物流取号（issue #9573 P1a）：**已开发、暂不开放**的产品开关（用户 2026-12-04 裁定）。
+  # 默认 false ⇒ 取号/批量/授权/账号/承运商配置端点返回 404 WAYBILL_FEATURE_DISABLED，
+  # 发货手填路径不受影响。开放时只改这一个开关（或 env）+ 前端入口，不动实现。
+  waybill:
+    feature-enabled: ${WAYBILL_FEATURE_ENABLED:false}
+    # 面单账号凭据的 AES-256-GCM 主密钥（env MIGAO_WAYBILL_SECRET_KEY）。
+    # 空 ⇒ 保存/读取凭据时 422 WAYBILL_SECRET_NOT_CONFIGURED（**不在启动期炸**）。
+    secret-key: ${MIGAO_WAYBILL_SECRET_KEY:}
 
 aliyun:
   oss:

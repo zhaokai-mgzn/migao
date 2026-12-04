@@ -235,7 +235,22 @@
     "backend/admin-api/src/main/java/com/migao/admin/service/AgentSeatService.java::agentEmployeeMapper": {
       "table": "agent_employees",
       "handling": "backend/admin-api/src/main/java/com/migao/admin/service/AgentSeatService.java",
-      "note": "issue #9567：首次访问按 (tenant,user) 懒开通坐席；insert 撞 V225 的部分唯一索引时 catch DuplicateKeyException 回读已有行（并发首访不 500）。"
+      "note": "issue #9567：首次访问按 (tenant,user) 懒开通坐席；insert 撞 V226 的部分唯一索引时 catch DuplicateKeyException 回读已有行（并发首访不 500）。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/waybill/TenantWaybillAccountService.java::mapper": {
+      "table": "tenant_waybill_accounts",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/waybill/TenantWaybillAccountService.java",
+      "note": "issue #9573 P1a：upsert 先查后插；并发撞 (tenant_id, carrier_code) 唯一键时 catch DuplicateKeyException 回读并收敛为更新。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/waybill/TenantWaybillSettingsService.java::mapper": {
+      "table": "tenant_waybill_settings",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/waybill/TenantWaybillSettingsService.java",
+      "note": "issue #9573 P1a：authorize 幂等 upsert；并发撞 tenant_id 唯一键时 catch DuplicateKeyException 回读并收敛为更新。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/waybill/WaybillOrderStore.java::mapper": {
+      "table": "waybill_orders",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/waybill/WaybillOrderStore.java",
+      "note": "issue #9573 P1a：取号先查活跃运单；并发撞 (tenant_id, order_id) 活跃唯一键时 catch DuplicateKeyException 回读既有运单（重复取号 = 重复计费）。"
     }
   }
 }

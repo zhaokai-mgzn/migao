@@ -47,7 +47,7 @@ class CarrierRegistryTest {
 
             @Override
             public WaybillCreateResult create(WaybillCreateRequest request) {
-                return new WaybillCreateResult("SF1234567890", "sf", "顺丰速运");
+                return new WaybillCreateResult("SF1234567890", "sf", "顺丰速运", "w-1");
             }
         };
     }
@@ -132,7 +132,7 @@ class CarrierRegistryTest {
     void unimplementedMethodsThrowInsteadOfReturningFakeData() {
         ManualWaybillProvider manual = new ManualWaybillProvider();
 
-        assertThatThrownBy(() -> manual.create(new WaybillCreateRequest("o-1", "张三", "13800000000", "杭州市西湖区文三路 1 号", 1, null)))
+        assertThatThrownBy(() -> manual.create(new WaybillCreateRequest("o-1", "张三", "13800000000", "杭州市西湖区文三路 1 号", 1, null, null)))
                 .isInstanceOf(WaybillUnsupportedException.class)
                 .hasFieldOrPropertyWithValue("httpStatus", 422)
                 .hasMessageContaining("手填单号");

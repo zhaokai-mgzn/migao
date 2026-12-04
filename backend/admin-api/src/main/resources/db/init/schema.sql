@@ -5032,3 +5032,79 @@ CREATE TABLE IF NOT EXISTS kf_handoff (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_kf_handoff_key ON kf_handoff (handoff_key);
 CREATE INDEX IF NOT EXISTS idx_kf_handoff_session ON kf_handoff (session_id, epoch);
 COMMENT ON TABLE kf_handoff IS '转人工幂等：handoff_key = session_id:epoch 唯一，防重复建 waiting';
+
+-- ============================================================================================
+-- V226 / issue #9573（物流取号 P1a）：授权 / 面单账号 / 运单生命周期
+-- 唯一真相源 = backend/admin-api/src/main/resources/db/migration/V226__create_waybill_p1a_tables.sql
+-- 本段是「初始化基线」的镜像（全新库走 schema.sql，存量库走 V225 迁移），两处口径必须逐字一致。
+-- ============================================================================================
+CREATE TABLE IF NOT EXISTS tenant_waybill_settings (
+    id VARCHAR(64) PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    authorized_by VARCHAR(64),
+    authorized_at TIMESTAMP WITH TIME ZONE,
+    terms_version VARCHAR(64),
+    enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    revoked_at TIMESTAMP WITH TIME ZONE,
+    revoked_by VARCHAR(64),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_tenant_waybill_settings_tenant
+    ON tenant_waybill_settings (tenant_id)
+    WHERE deleted = 0;
+COMMENT ON TABLE tenant_waybill_settings IS
+    '物流取号**租户级授权/开关**（V225，issue #9573 P1a）。单行/租户，**缺行 = 未授权**；撤销留痕不删行。';
+
+CREATE TABLE IF NOT EXISTS tenant_waybill_accounts (
+    id VARCHAR(64) PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    carrier_code VARCHAR(64) NOT NULL,
+    provider VARCHAR(64),
+    account_kind VARCHAR(64),
+    credential_ciphertext TEXT,
+    key_version VARCHAR(16),
+    status VARCHAR(16) NOT NULL DEFAULT 'unverified',
+    verified_at TIMESTAMP WITH TIME ZONE,
+    last_error TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    deleted INTEGER NOT NULL DEFAULT 0,
+    CONSTRAINT ck_tenant_waybill_accounts_status
+        CHECK (status IN ('unverified', 'verified', 'invalid'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_tenant_waybill_accounts_carrier
+    ON tenant_waybill_accounts (tenant_id, carrier_code)
+    WHERE deleted = 0;
+COMMENT ON TABLE tenant_waybill_accounts IS
+    '每租户/每承运商**面单账号**（V225，issue #9573 P1a）。凭据只存 AES-256-GCM 密文，读面只给掩码摘要。';
+
+CREATE TABLE IF NOT EXISTS waybill_orders (
+    id VARCHAR(64) PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    order_id VARCHAR(36) NOT NULL REFERENCES orders(id),
+    carrier_code VARCHAR(64) NOT NULL,
+    provider VARCHAR(64),
+    tracking_no VARCHAR(128) NOT NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'created',
+    client_request_id VARCHAR(128),
+    shipment_id VARCHAR(64),
+    request_snapshot JSONB,
+    response_snapshot JSONB,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    deleted INTEGER NOT NULL DEFAULT 0,
+    CONSTRAINT ck_waybill_orders_status
+        CHECK (status IN ('created', 'cancelled', 'cancel_failed', 'shipped'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_waybill_orders_active_order
+    ON waybill_orders (tenant_id, order_id)
+    WHERE status = 'created' AND deleted = 0;
+CREATE UNIQUE INDEX IF NOT EXISTS uk_waybill_orders_tracking
+    ON waybill_orders (tenant_id, carrier_code, tracking_no)
+    WHERE deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_waybill_orders_order
+    ON waybill_orders (tenant_id, order_id);
+COMMENT ON TABLE waybill_orders IS
+    '运单生命周期（V225，issue #9573 P1a）。取号 ≠ 发货：status=created 时订单仍「待发货」。';

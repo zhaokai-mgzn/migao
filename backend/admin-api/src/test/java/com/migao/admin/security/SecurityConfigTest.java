@@ -137,6 +137,41 @@ class SecurityConfigTest {
     @MockBean
     private com.migao.admin.mapper.TenantLogisticsConfigMapper tenantLogisticsConfigMapper;
 
+    /**
+     * 物流取号 P1a（issue #9573）三张表的 Mapper + 新增服务：同一口径 —— 本上下文关了 MyBatis
+     * 自动配置，Mapper 不 {@code @MockBean} 会因缺 {@code sqlSessionFactory} 装配失败，
+     * 服务不顶替则会把它们依赖的 Mapper 拉进全上下文。
+     */
+    @MockBean
+    private com.migao.admin.mapper.TenantWaybillSettingsMapper tenantWaybillSettingsMapper;
+
+    @MockBean
+    private com.migao.admin.mapper.TenantWaybillAccountMapper tenantWaybillAccountMapper;
+
+    @MockBean
+    private com.migao.admin.mapper.WaybillRecordMapper waybillRecordMapper;
+
+    @MockBean
+    private com.migao.admin.waybill.TenantWaybillSettingsService tenantWaybillSettingsService;
+
+    @MockBean
+    private com.migao.admin.waybill.TenantWaybillAccountService tenantWaybillAccountService;
+
+    @MockBean
+    private com.migao.admin.waybill.TenantWaybillReadinessService tenantWaybillReadinessService;
+
+    @MockBean
+    private com.migao.admin.waybill.WaybillOrderStore waybillOrderStore;
+
+    @MockBean
+    private com.migao.admin.service.WaybillOrderContextService waybillOrderContextService;
+
+    @MockBean
+    private com.migao.admin.service.WaybillBatchService waybillBatchService;
+
+    @MockBean
+    private com.migao.admin.service.WaybillBindingService waybillBindingService;
+
     @MockBean
     private com.migao.admin.waybill.TenantLogisticsConfigService tenantLogisticsConfigService;
 

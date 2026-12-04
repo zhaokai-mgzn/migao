@@ -114,6 +114,9 @@ DELETE_PLAN = (
     ("outbound_orders", (("order_id", "order"),)),
     ("inbound_order_items", (("order_id", "order"),)),
     ("finished_goods_stock", (("order_id", "order"),)),
+    # 物流取号运单（V226，issue #9573）：order_id 是真外键 ⇒ 必须早于 orders 删；
+    # 运单是取号的审计事实，删单时一并清掉（否则删单被外键拦下）。
+    ("waybill_orders", (("order_id", "order"),)),
     ("orders", (("id", "order"),)),
 )
 TABLE_LABELS = {
@@ -140,6 +143,7 @@ TABLE_LABELS = {
     "outbound_orders": "出库单",
     "inbound_order_items": "入库单明细",
     "finished_goods_stock": "成品在库",
+    "waybill_orders": "物流运单",
     "orders": "订单",
 }
 
