@@ -1,4 +1,4 @@
-// case_ids: KF-054
+// case_ids: KF-054, KF-057
 /**
  * 在线接待工作台 v2（issue #9567）—— 分诊 / 身份 / 归属 / 闭环 / 值班状态。
  *
@@ -82,10 +82,54 @@ vi.mock('@/lib/kf-stats', async (importOriginal) => {
   return { ...actual, kfStatsApi: { getStats: (...args: any[]) => getStatsMock(...args) } }
 })
 
+const { customerGetMock, customerCreateMock, customerBindMock, customerCandidatesMock } = vi.hoisted(() => ({
+  customerGetMock: vi.fn(),
+  customerCreateMock: vi.fn(),
+  customerBindMock: vi.fn(),
+  customerCandidatesMock: vi.fn(),
+}))
+
+vi.mock('@/lib/kf-customer-api', () => ({
+  kfCustomerApi: {
+    get: (...args: any[]) => customerGetMock(...args),
+    create: (...args: any[]) => customerCreateMock(...args),
+    bind: (...args: any[]) => customerBindMock(...args),
+    candidates: (...args: any[]) => customerCandidatesMock(...args),
+  },
+}))
+
 import HumanAgentSessionsPage from '@/app/(dashboard)/agent-workspace/human-sessions/page'
 import { KF_QUICK_REPLIES } from '@/config/kf-quick-replies'
 
 const seat = { id: 'seat-1', name: '张敏', status: 'online', activeCount: 2, maxConcurrent: 5 }
+
+const NEW_CUSTOMER = {
+  customerId: null,
+  name: null,
+  phone: null,
+  tags: null,
+  ownerName: null,
+  stage: 'new' as const,
+  totalOrders: null,
+  lastOrderAt: null,
+  afterSalesCount: null,
+  recentOrders: [],
+  boundAt: null,
+}
+
+const OLD_CUSTOMER = {
+  customerId: 'c-1',
+  name: '赵小佩',
+  phone: '13800000000',
+  tags: null,
+  ownerName: '小王',
+  stage: 'old' as const,
+  totalOrders: 2,
+  lastOrderAt: '2026-11-01T10:00:00Z',
+  afterSalesCount: 1,
+  recentOrders: [{ orderNo: 'ORD-1', totalAmount: 1200, status: 'completed', createdAt: '2026-11-01T10:00:00Z' }],
+  boundAt: '2026-12-04T10:00:00Z',
+}
 
 const waiting = {
   id: 's-wait',
@@ -165,6 +209,10 @@ function resetWorld() {
   aiListMock.mockImplementation(() => Promise.resolve({ data: { success: true, data: aiRows } }))
   takeoverMock.mockResolvedValue({ data: { success: true, data: { agentSessionId: 'as-new' } } })
   getStatsMock.mockResolvedValue({ data: { success: true, data: null } })
+  customerGetMock.mockResolvedValue({ data: { success: true, data: NEW_CUSTOMER } })
+  customerCreateMock.mockResolvedValue({ data: { success: true, data: OLD_CUSTOMER } })
+  customerBindMock.mockResolvedValue({ data: { success: true, data: OLD_CUSTOMER } })
+  customerCandidatesMock.mockResolvedValue({ data: { success: true, data: [] } })
   returnToAiMock.mockResolvedValue({ sessionId: 'ai-2', ok: true })
 }
 
@@ -305,6 +353,51 @@ describe('在线接待 v2：值班状态与 AI 段（issue #9567）', () => {
 
     await waitFor(() => expect(updateStatusMock).toHaveBeenCalledWith('busy'))
     await waitFor(() => expect(screen.getByTestId('kf-seat-status')).toHaveValue('online'))
+  })
+
+  it('列表标出新/老客户（issue #9574）', async () => {
+    render(<HumanAgentSessionsPage />)
+    expect(await screen.findByTestId('kf-customer-stage-s-wait')).toHaveTextContent('新客户')
+    fireEvent.click(screen.getByTestId('kf-lane-active'))
+    expect(await screen.findByTestId('kf-customer-stage-s-active')).toHaveTextContent('老客户')
+  })
+
+  it('新客户没有档案 ⇒ 显示建档/关联出口；新建后变老客户（issue #9574）', async () => {
+    render(<HumanAgentSessionsPage />)
+    fireEvent.click(await screen.findByTestId('kf-session-s-wait'))
+
+    expect(await screen.findByTestId('kf-customer-stage')).toHaveTextContent('新客户')
+    fireEvent.click(screen.getByTestId('kf-customer-create-open'))
+    fireEvent.change(screen.getByTestId('kf-customer-name'), { target: { value: '赵小佩' } })
+    fireEvent.change(screen.getByTestId('kf-customer-phone'), { target: { value: '13800000000' } })
+    customerGetMock.mockResolvedValue({ data: { success: true, data: OLD_CUSTOMER } })
+    fireEvent.click(screen.getByTestId('kf-customer-create-submit'))
+
+    await waitFor(() =>
+      expect(customerCreateMock).toHaveBeenCalledWith('s-wait', {
+        name: '赵小佩',
+        phone: '13800000000',
+      }),
+    )
+    expect(await screen.findByTestId('kf-customer-stage')).toHaveTextContent('老客户')
+  })
+
+  it('关联已有客户：搜索 → 选中 → 绑定（issue #9574）', async () => {
+    render(<HumanAgentSessionsPage />)
+    fireEvent.click(await screen.findByTestId('kf-session-s-wait'))
+    fireEvent.click(await screen.findByTestId('kf-customer-link-open'))
+
+    fireEvent.change(screen.getByTestId('kf-customer-search'), { target: { value: '赵' } })
+    customerCandidatesMock.mockResolvedValue({
+      data: {
+        success: true,
+        data: [{ customerId: 'c-1', name: '赵小佩', phone: '13800000000', totalOrders: 2, lastOrderAt: null }],
+      },
+    })
+    fireEvent.click(screen.getByTestId('kf-customer-search-submit'))
+    fireEvent.click(await screen.findByTestId('kf-customer-candidate-c-1'))
+
+    await waitFor(() => expect(customerBindMock).toHaveBeenCalledWith('s-wait', 'c-1'))
   })
 
   it('切到 AI 段必须清掉人工会话详情（截图验收发现的串台，issue #9567）', async () => {

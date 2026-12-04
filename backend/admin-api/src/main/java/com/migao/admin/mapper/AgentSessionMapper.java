@@ -81,4 +81,24 @@ public interface AgentSessionMapper extends BaseMapper<AgentSession> {
             "WHERE employee_id = #{employeeId} AND tenant_id = #{tenantId} " +
             "AND status = 'active' AND deleted = 0")
     int countActiveSessions(@Param("employeeId") String employeeId, @Param("tenantId") Long tenantId);
+
+    /**
+     * 把某个企微身份下的**所有**人工会话回填到客户档案（issue #9574）：
+     * 绑定后历史会话（含已结束）立即能带出 CRM 姓名/手机号/订单；
+     * 也避免「同一顾客先前的会话」在工作台仍显示为新客户。
+     */
+    @Update("""
+            UPDATE agent_sessions s
+               SET customer_id = #{customerId}, updated_at = NOW()
+              FROM kf_session_remote r
+             WHERE r.session_id = s.ai_session_id
+               AND r.tenant_id = #{tenantId}
+               AND r.open_kfid = #{openKfid}
+               AND r.external_userid = #{externalUserid}
+               AND s.deleted = 0
+            """)
+    int backfillCustomerIdByIdentity(@Param("tenantId") Long tenantId,
+                                     @Param("openKfid") String openKfid,
+                                     @Param("externalUserid") String externalUserid,
+                                     @Param("customerId") String customerId);
 }

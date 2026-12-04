@@ -1291,3 +1291,30 @@ cases:
         - "tests/e2e/specs/agent-workspace/human-sessions-lane.spec.ts"
       ci: [nightly-verification.yml]
       verifies: []
+
+  - id: KF-057
+    legacy_id: ""
+    title: "工作台顾客档案绑定：新客户/老客户 + 新建/关联 + 负责人路由（issue #9574）"
+    domains: [kf]
+    tier: normal
+    tags: [kf, workspace, crm, customer-profile]
+    truths_ref: [kf.decision]
+    user_inputs:
+      - "坐席在会话里看到新客户（没有客户档案）可新建或关联；绑定后显示老客户档案与订单/售后摘要"
+    precondition: "backend-contract：Mockito（KfCustomerBindingMapper / KfSessionRemoteMapper / CustomerService 等替身）；frontend-contract：jsdom mock kfCustomerApi"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "新客户 = 没有客户档案（stage=new）；新建或关联已有后 stage=old；未绑定时不伪造姓名/手机号"
+      - "绑定后回填该 (tenant_id, open_kfid, external_userid) 下所有人工会话 customer_id；转人工时带上已绑定档案"
+      - "关联候选同租户、手机号精确/姓名模糊，必须人工确认；已绑其他客户 ⇒ 拒绝改绑（P0 不做合并）"
+      - "客户负责人在线且会话待接待 ⇒ 自动分配给负责人；离线/无负责人不分配"
+      - "手机号来自客户档案；企微不提供手机号时显示「未留」"
+    skip_reason: "[frontend-contract] jsdom + Java 单测，非 LLM 行为"
+    merge_log: "2026-12-04 新增（issue #9574 P0/P1）：企微顾客 ↔ 客户档案绑定（kf_customer_bindings）；新客户=无档案；新建/关联后老客户；回填会话 customer_id；负责人路由"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfCustomerBindingServiceTest.java"
+        - "frontend/admin-web/tests/unit/pages/human-sessions-v2.test.tsx"
+      ci: [pr-check.yml]
+      verifies: []

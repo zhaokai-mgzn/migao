@@ -7,11 +7,13 @@ import com.migao.admin.config.TenantContext;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.service.AgentSeatService;
 import com.migao.admin.service.AgentSessionService;
+import com.migao.admin.service.kf.KfCustomerBindingService;
 import com.migao.admin.security.RequirePermission;
 import com.migao.admin.security.SecurityUser;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -36,6 +38,10 @@ public class AgentSessionController {
 
     private final AgentSessionService agentSessionService;
     private final AgentSeatService agentSeatService;
+
+    /** 顾客档案绑定（issue #9574）；微信客服未启用时为 null。 */
+    @Autowired(required = false)
+    private KfCustomerBindingService kfCustomerBindingService;
 
     /**
      * 分页查询客服工作台会话列表
@@ -117,6 +123,48 @@ public class AgentSessionController {
         log.info("查询会话详情: id={}", id);
         AgentSessionDetailResponse detail = agentSessionService.getSessionDetail(id);
         return ApiResponse.success(detail);
+    }
+
+    /**
+     * 工作台「顾客档案」（issue #9574）：新客户 = 没有客户档案；绑定后 stage=old。
+     *
+     * GET /api/admin/agent-sessions/{id}/customer
+     */
+    @GetMapping("/{id}/customer")
+    public ApiResponse<AgentSessionCustomerView> getCustomer(@PathVariable String id) {
+        return ApiResponse.success(requireCustomerBinding().view(id));
+    }
+
+    /** 关联已有客户的候选（手机号精确 / 姓名或手机号模糊）；必须人工确认。 */
+    @GetMapping("/{id}/customer/candidates")
+    public ApiResponse<List<KfCustomerCandidate>> customerCandidates(
+            @PathVariable String id, @RequestParam String keyword) {
+        return ApiResponse.success(requireCustomerBinding().candidates(id, keyword));
+    }
+
+    /** 关联已有客户档案（写）。 */
+    @PostMapping("/{id}/customer/bind")
+    @RequirePermission("agent:session:manage")
+    public ApiResponse<AgentSessionCustomerView> bindCustomer(
+            @PathVariable String id, @RequestBody KfCustomerBindRequest request) {
+        log.info("关联客户档案: sessionId={}, customerId={}", id, request.getCustomerId());
+        return ApiResponse.success(requireCustomerBinding().bind(id, request.getCustomerId()));
+    }
+
+    /** 新建客户档案并绑定（新客户的唯一入口，写）。 */
+    @PostMapping("/{id}/customer/create")
+    @RequirePermission("agent:session:manage")
+    public ApiResponse<AgentSessionCustomerView> createCustomer(
+            @PathVariable String id, @RequestBody KfCustomerCreateRequest request) {
+        log.info("新建客户档案并绑定: sessionId={}", id);
+        return ApiResponse.success(requireCustomerBinding().createAndBind(id, request));
+    }
+
+    private KfCustomerBindingService requireCustomerBinding() {
+        if (kfCustomerBindingService == null) {
+            throw BusinessException.notFound("微信客服");
+        }
+        return kfCustomerBindingService;
     }
 
     /**

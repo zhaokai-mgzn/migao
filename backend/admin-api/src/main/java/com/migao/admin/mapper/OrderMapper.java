@@ -20,6 +20,17 @@ import java.util.Map;
 @Mapper
 public interface OrderMapper extends BaseMapper<Order> {
 
+    /** 老客户最近订单（issue #9574）：订单表没有 customer_id，按手机号关联（与客户档案聚合口径同源）。 */
+    @Select("""
+            SELECT * FROM orders
+             WHERE tenant_id = #{tenantId} AND customer_phone = #{phone} AND deleted = 0
+             ORDER BY created_at DESC
+             LIMIT #{limit}
+            """)
+    List<Order> selectRecentByPhone(@Param("tenantId") Long tenantId,
+                                    @Param("phone") String phone,
+                                    @Param("limit") int limit);
+
     @Select("SELECT DATE(created_at) as date, COUNT(*) as orders, COALESCE(SUM(total_amount), 0) as amount " +
             "FROM orders WHERE deleted = 0 AND created_at >= #{startDate} " +
             "GROUP BY DATE(created_at) ORDER BY date")

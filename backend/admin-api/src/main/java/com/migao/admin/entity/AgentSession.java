@@ -21,6 +21,8 @@ import java.time.OffsetDateTime;
 public class AgentSession {
 
     /** 会话已结束（issue #9436：「交还智能客服」要结束在接待中的人工会话，不许写裸字符串）。 */
+    public static final String STATUS_WAITING = "waiting";
+    public static final String STATUS_ACTIVE = "active";
     public static final String STATUS_ENDED = "ended";
 
 

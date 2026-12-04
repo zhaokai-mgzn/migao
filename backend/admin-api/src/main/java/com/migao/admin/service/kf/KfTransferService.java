@@ -14,6 +14,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.util.StringUtils;
 
 /**
  * 转人工（issue #9185）：先建工作台 waiting 会话，再 trans(2)；trans 失败回滚工作台会话。
@@ -31,6 +33,10 @@ public class KfTransferService {
     private final KfAccessTokenService tokenService;
     private final WechatKfClient client;
     private final AgentSessionService agentSessionService;
+
+    /** 已绑定的客户档案（issue #9574）：转人工时把 customer_id 带上，订单/售后/新老客户直接可用。 */
+    @Autowired(required = false)
+    private KfCustomerBindingService kfCustomerBindingService;
 
     /** 人工/接口结束：trans(4) + 关闭当前段；下条客户消息 ingest 会建新会话。 */
     public void endHumanSession(Long tenantId, String sessionId, String reason) {
@@ -195,8 +201,13 @@ public class KfTransferService {
             if (session == null || !tenantId.equals(session.getTenantId())) {
                 throw new IllegalArgumentException("不是本租户的会话: " + sessionId);
             }
+            String customerId = session.getCustomerId();
+            if (!StringUtils.hasText(customerId) && kfCustomerBindingService != null) {
+                customerId = kfCustomerBindingService.findCustomerId(
+                        tenantId, remote.getOpenKfid(), remote.getExternalUserid());
+            }
             AgentSession agentSession = agentSessionService.createSessionForHandoff(
-                    sessionId, session.getCustomerId(), tenantId,
+                    sessionId, customerId, tenantId,
                     reason == null || reason.isBlank() ? "客户请求转人工" : reason);
             // 🔴 刻意**不**调用 trans_service_state(2)（issue #9432）：企微只允许在
             // 「新接入待处理(0)」或「由智能助手接待(1)」状态下调 `kf/send_msg`；
