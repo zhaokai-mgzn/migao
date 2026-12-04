@@ -2737,7 +2737,7 @@ CREATE INDEX idx_agent_employees_tenant ON agent_employees(tenant_id);
 CREATE INDEX idx_agent_employees_user ON agent_employees(user_id);
 CREATE INDEX idx_agent_employees_status ON agent_employees(status);
 CREATE INDEX idx_agent_employees_deleted ON agent_employees(deleted);
--- 坐席懒开通（issue #9567 / V224）：同一 (tenant, user) 只允许一行（user_id 为空的不算）
+-- 坐席懒开通（issue #9567 / V225）：同一 (tenant, user) 只允许一行（user_id 为空的不算）
 CREATE UNIQUE INDEX IF NOT EXISTS uq_agent_employees_tenant_user
     ON agent_employees (tenant_id, user_id)
     WHERE user_id IS NOT NULL AND deleted = 0;

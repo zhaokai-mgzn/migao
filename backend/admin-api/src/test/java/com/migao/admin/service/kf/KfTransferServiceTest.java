@@ -1,4 +1,4 @@
-// case_ids: KF-021, KF-050
+// case_ids: KF-021, KF-050, KF-052
 package com.migao.admin.service.kf;
 
 import com.migao.admin.entity.AgentSession;
@@ -196,5 +196,20 @@ class KfTransferServiceTest {
                 .hasMessageContaining("接待人员")
                 .hasMessageContaining("95018");
         verify(remoteMapper, never()).closeSession(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("企微侧已结束(4)但本地段没关 ⇒ 不再打企微，直接补关本地段（issue #9556）")
+    void returnToAiClosesLocallyWhenRemoteAlreadyEnded() {
+        when(remoteMapper.selectBySessionId("s1")).thenReturn(KfSessionRemote.builder()
+                .sessionId("s1").tenantId(1L).openKfid("wk").externalUserid("wm").state(4).build());
+
+        java.util.Map<String, Object> out = service.returnToAi(1L, "s1");
+
+        org.mockito.Mockito.verifyNoInteractions(client);
+        verify(remoteMapper).closeSession("s1", "return_to_ai");
+        org.assertj.core.api.Assertions.assertThat(out.get("needNewMessage")).isEqualTo(true);
+        org.assertj.core.api.Assertions.assertThat(String.valueOf(out.get("steps")))
+                .contains("already-ended:closeSession");
     }
 }
