@@ -11,6 +11,7 @@ import {
   type KfSetupInfo,
 } from '@/lib/kf-api'
 import { displayEnum } from '@/lib/enum-display'
+import { SELECT_CONTROL } from '@/components/ui/Select'
 
 const STATUS_LABEL: Record<string, string | undefined> = {
   active: '已接通',
@@ -82,7 +83,11 @@ export function WechatKfOnboarding() {
       const res = await kfApi.servicerCandidates(channelId)
       const list = res.data.data ?? []
       setCandidates((prev) => ({ ...prev, [channelId]: list }))
-      setServicerPick((prev) => ({ ...prev, [channelId]: prev[channelId] || list[0]?.userid || '' }))
+      setServicerPick((prev) => {
+        const current = prev[channelId]
+        if (current) return prev
+        return { ...prev, [channelId]: list[0]?.userid ?? '' }
+      })
       if (list.length === 0) {
         setNotice({ kind: 'warn', text: '应用可见范围里没有可绑成员：请先在企微把成员加入该应用可见范围' })
       }
@@ -542,11 +547,11 @@ export function WechatKfOnboarding() {
                               onChange={(e) =>
                                 setServicerPick((prev) => ({ ...prev, [channel.id]: e.target.value }))
                               }
-                              className="rounded-lg border border-amber-300 bg-white px-2 py-1 text-xs text-neutral-800"
+                              className={`${SELECT_CONTROL} max-w-[12rem]`}
                             >
                               {candidates[channel.id].map((c) => (
-                                <option key={c.userid} value={c.userid}>
-                                  {c.name || c.userid}
+                                <option key={c.userid} value={c.userid} title={c.userid}>
+                                  {c.name || '未设置姓名的成员'}
                                 </option>
                               ))}
                             </select>
