@@ -80,6 +80,16 @@ public class KfTransferService {
             }
             int state = remote.getState() == null ? 0 : remote.getState();
             java.util.List<String> steps = new java.util.ArrayList<>();
+            if (state == STATE_ENDED) {
+                // 🔴 issue #9556：企微侧已经是 4（已结束），但本地段没关掉（历史约束 bug 的反面：
+                // V217 的 ck_kf_session_remote_close_reason 不含 'return_to_ai'，关段语句必然失败）。
+                // 这时**不要再打企微**（4→4 无意义），直接把本地段补关；顾客下一条消息开新段。
+                remoteMapper.closeSession(sessionId, "return_to_ai");
+                steps.add("already-ended:closeSession");
+                log.info("[kf-transfer] 企微侧已结束，本地补关段 session={}", sessionId);
+                return java.util.Map.of("sessionId", sessionId, "stateBefore", state,
+                        "steps", steps, "needNewMessage", true);
+            }
             if (state == 0 || state == STATE_AI) {
                 steps.add("already-ai:" + state);
                 return java.util.Map.of("sessionId", sessionId, "stateBefore", state,

@@ -1188,5 +1188,25 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfVoiceAsrServiceTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfSessionIngestServiceTest.java"
         - "backend/ai-agent-service/tests/test_asr.py"
+  - id: KF-052
+    legacy_id: ""
+    title: "关段原因枚举：return_to_ai / return_to_ai_direct 必须被 CHECK 放行（否则救援路径永远关不掉段）"
+    domains: [kf]
+    tier: edge
+    tags: [kf, migration, close-reason, rescue, regression]
+    truths_ref: [kf.transfer, kf.session-remote-mapper]
+    user_inputs:
+      - "`return-to-ai` 已让企微走完 2→3→4，本地执行 closeSession(reason='return_to_ai')"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "V217 的 `ck_kf_session_remote_close_reason` 只允许 ('human_end','api_end','expired_48h')，而 #9436 起代码写 'return_to_ai'（#9549 又加 'return_to_ai_direct'）⇒ 2026-12-03 现场报 violates check constraint ck_kf_session_remote_close_reason（CHECK 约束名），企微已结束但本地段留在「当前段」（closed_at 仍 NULL）"
+      - "迁移 V224 放行这两个值（`schema.sql` 同批同步）；`close_reason` 是枚举台账：代码新增原因必须同批放行"
+      - "幂等补齐：`state=4` 且本地未关段 ⇒ `returnToAi` **不再打企微**（4→4 无意义），直接 `closeSession('return_to_ai')` 并返回 `needNewMessage=true`"
+    skip_reason: "[backend-contract] 迁移 + Mockito 判据（企微客户端为替身），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-03 新增（issue #9556）：救援路径的最后一颗螺丝 —— 企微侧结束了、本地关不掉（CHECK 枚举漏值）；顺带把「已结束但本地没关」做成幂等补齐。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfTransferServiceTest.java"
       ci: [pr-check.yml]
       verifies: []

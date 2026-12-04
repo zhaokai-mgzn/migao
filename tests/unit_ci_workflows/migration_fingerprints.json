@@ -218,6 +218,7 @@
     "V221__set_greeting_template_default_smart_service.sql": "sha256:ad24b54c8a4f20493c16893d5465c26ab9e4ae6d8b34ff5e99a9ca05c8e42b4a",
     "V222__backfill_tenant_bot_name_cyyuan_to_smart_service.sql": "sha256:d76f55157488295018b80be98812c802dd6ee5ad6678e414442087f26b54cc23",
     "V223__create_knowledge_gaps.sql": "sha256:d2901c3a24a88d553d865717179c2ad3101d6395cec7cea91dce647e43308e4d",
+    "V224__allow_return_to_ai_close_reason.sql": "sha256:45f95a60c2ec7812fdc82a27a33d744e990fa64aec9ae8c7e60d6fb6eded27bb",
     "schema.sql": "sha256:7308686b197c66eae02be41b9917bb995e041393e57e40d9f6647ab831a96601"
   }
 }
