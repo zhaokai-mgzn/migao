@@ -10,7 +10,6 @@ import type { ApiResponse } from '@/types'
 
 export interface AgentSessionCustomerOrder {
   orderNo: string
-  totalAmount: number | null
   orderStatus: string
   createdAt: string | null
 }

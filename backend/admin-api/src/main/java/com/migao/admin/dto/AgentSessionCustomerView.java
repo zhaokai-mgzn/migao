@@ -5,7 +5,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -42,7 +41,7 @@ public class AgentSessionCustomerView {
     private Integer afterSalesCount;
 
     /** 最近 3 单（老客户才有；没有就是空列表，不编造） */
-    private List<Order> recentOrders;
+    private List<RecentOrder> recentOrders;
 
     private OffsetDateTime boundAt;
 
@@ -50,9 +49,8 @@ public class AgentSessionCustomerView {
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
-    public static class Order {
+    public static class RecentOrder {
         private String orderNo;
-        private BigDecimal totalAmount;
         private String orderStatus;
         private OffsetDateTime createdAt;
     }

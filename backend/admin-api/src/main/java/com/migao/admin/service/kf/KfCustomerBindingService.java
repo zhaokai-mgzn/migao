@@ -89,12 +89,11 @@ public class KfCustomerBindingService {
             throw BusinessException.validationError("请填写客户姓名");
         }
         Ctx ctx = context(sessionId);
-        CustomerProfile seed = CustomerProfile.builder()
-                .tenantId(ctx.tenantId)
-                .wechatNickname(req.getName().trim())
-                .phone(StringUtils.hasText(req.getPhone()) ? req.getPhone().trim() : null)
-                .sourceChannel("wechat_kf")
-                .build();
+        CustomerProfile seed = new CustomerProfile();
+        seed.setTenantId(ctx.tenantId);
+        seed.setWechatNickname(req.getName().trim());
+        seed.setPhone(StringUtils.hasText(req.getPhone()) ? req.getPhone().trim() : null);
+        seed.setSourceChannel("wechat_kf");
         CustomerProfile created = customerService.createCustomer(seed);
         bindIdentity(ctx, created.getId(), "create");
         return buildView(ctx, bindingMapper.selectIdentity(
@@ -218,17 +217,13 @@ public class KfCustomerBindingService {
                     .recentOrders(List.of())
                     .build();
         }
-        List<AgentSessionCustomerView.Order> recent = new ArrayList<>();
+        List<AgentSessionCustomerView.RecentOrder> recent = new ArrayList<>();
         if (StringUtils.hasText(profile.getPhone())) {
             List<Order> orders = orderMapper.selectRecentByPhone(ctx.tenantId, profile.getPhone(), 3);
             if (orders != null) {
                 for (Order o : orders) {
-                    recent.add(AgentSessionCustomerView.Order.builder()
-                            .orderNo(o.getOrderNo())
-                            .totalAmount(o.getTotalAmount())
-                            .orderStatus(o.getStatus())
-                            .createdAt(o.getCreatedAt())
-                            .build());
+                    recent.add(new AgentSessionCustomerView.RecentOrder(
+                            o.getOrderNo(), o.getStatus(), o.getCreatedAt()));
                 }
             }
         }
