@@ -557,6 +557,9 @@ class SecurityConfigTest {
     private com.migao.admin.mapper.KfSyncCursorMapper kfSyncCursorMapper;
     @MockBean
     private com.migao.admin.mapper.KfSessionRemoteMapper kfSessionRemoteMapper;
+
+    @MockBean
+    private com.migao.admin.mapper.KfCustomerBindingMapper kfCustomerBindingMapper;
     @MockBean
     private com.migao.admin.mapper.KfOutboxMapper kfOutboxMapper;
     @MockBean

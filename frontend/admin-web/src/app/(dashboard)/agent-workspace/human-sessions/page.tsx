@@ -1751,11 +1751,7 @@ export default function HumanAgentSessionsPage() {
                       </div>
                       <div className="flex justify-between gap-2">
                         <span className="text-neutral-400">最近下单</span>
-                        <span className="text-neutral-700">
-                          {customerView.lastOrderAt
-                            ? new Date(customerView.lastOrderAt).toLocaleDateString('zh-CN')
-                            : '—'}
-                        </span>
+                        <DateTimeCell value={customerView.lastOrderAt} inline />
                       </div>
                       <div className="flex justify-between gap-2">
                         <span className="text-neutral-400">售后</span>
