@@ -10,6 +10,10 @@ export interface KfChannelView {
   status: 'active' | 'unauthorized' | 'expired' | 'revoked'
   createdAt?: string
   updatedAt?: string
+  /** 接入操作人 = users.id（issue #9577）；null/缺省 = 功能上线前的存量接入（未记录，不伪造） */
+  createdBy?: string | null
+  /** 接入操作人姓名快照（接入时的 users.nickname / username）；与 createdBy 同生共死 */
+  createdByName?: string | null
   /** 该客服账号绑了几名接待人员（issue #9509）；null/缺省 = 读不到（未知 ≠ 0） */
   servicerCount?: number | null
 }

@@ -18,6 +18,13 @@ function errorMessage(error: unknown): string {
   return e.response?.data?.error?.message || e.message || '请求失败，请稍后重试'
 }
 
+/** 接入时间的展示口径：本机约定时区 Asia/Shanghai；解析不了就显示「—」（不编时间）。 */
+function formatTime(value?: string | null): string {
+  if (!value) return '—'
+  const d = new Date(value)
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })
+}
+
 /**
  * 微信客服渠道自助接入（issue #9230）。
  *
@@ -471,6 +478,16 @@ export function WechatKfOnboarding() {
                       </span>
                     </div>
                     <p className="mt-1 break-all text-xs text-neutral-500">企业 ID：{channel.corpId}</p>
+                    {/* 接入留痕（issue #9577）：谁在何时把它接进来 —— 授权证据的唯一可核落点。
+                        存量为 NULL 时如实显示「历史接入」，**不兜底成当前登录用户**。 */}
+                    <p className="mt-1 text-xs text-neutral-500" data-testid={`kf-operator-${channel.id}`}>
+                      接入人：
+                      {channel.createdBy
+                        ? <span className="text-neutral-700">{channel.createdByName || channel.createdBy}</span>
+                        : <span className="text-neutral-400">—（历史接入）</span>}
+                      <span className="mx-1 text-neutral-300">·</span>
+                      接入时间：{formatTime(channel.createdAt)}
+                    </p>
                     {typeof channel.servicerCount === 'number' && channel.servicerCount > 0 && (
                       <div
                         role="alert"
