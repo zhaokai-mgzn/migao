@@ -4834,6 +4834,13 @@ CREATE TABLE IF NOT EXISTS kf_channels (
     secret_enc TEXT,
     secret_key_id VARCHAR(32),
     status VARCHAR(16) NOT NULL DEFAULT 'active',
+    -- 接入留痕（V226，issue #9577）：接入操作人 = users.id + 接入时姓名快照；均可空
+    -- （NULL = 功能上线前的存量接入，未记录、不伪造）。
+    -- 为什么落在建表体、而不在「bootstrap 对齐」段：kf_* 表在**本文件里晚于那段**定义，
+    -- 而 psql 带 ON_ERROR_STOP=1 ⇒ 前置的 ALTER 会因「表不存在」中止建库（同 V218 把
+    -- claimed_by/claimed_at 直接写进 kf_sync_cursor 建表体的口径）。
+    created_by VARCHAR(64),
+    created_by_name VARCHAR(64),
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     CONSTRAINT ck_kf_channels_auth_mode CHECK (auth_mode IN ('third_party', 'self_built')),

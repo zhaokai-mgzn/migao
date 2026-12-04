@@ -1149,10 +1149,10 @@
     {
       "table": "kf_channels",
       "file": "backend/admin-api/src/main/java/com/migao/admin/service/kf/KfChannelAdminService.java",
-      "symbol": "verify",
+      "symbol": "selfCheck",
       "form": "setStatus",
-      "params": "Long tenantId, String id",
-      "anchor": ".setStatus(KfChannel.STATUS_ACTIVE); channelMapper.updateById(channel); return view(channel, servicerCount(channel));"
+      "params": "KfChannel channel",
+      "anchor": ".setStatus(KfChannel.STATUS_ACTIVE); channelMapper.updateById(channel); return matched.path(\"name\").asText(channel.getOpenKfid());"
     },
     {
       "table": "agent_sessions",
