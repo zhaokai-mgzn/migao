@@ -4,8 +4,10 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.entity.TenantWaybillAccount;
 import com.migao.admin.exception.BusinessException;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.migao.admin.mapper.TenantWaybillAccountMapper;
 import com.migao.admin.service.kf.SecretCipher;
+import org.springframework.dao.DuplicateKeyException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -113,7 +115,25 @@ public class TenantWaybillAccountService {
                     .updatedAt(now)
                     .deleted(0)
                     .build();
-            mapper.insert(row);
+            try {
+                mapper.insert(row);
+            } catch (DuplicateKeyException race) {
+                // 并发对手先插入同一 (tenant_id, carrier_code) ⇒ 回读并收敛为更新（同一账号最终仍只有一行）。
+                TenantWaybillAccount raced = mapper.selectActiveByTenantAndCarrier(tenantId, code);
+                if (raced == null) {
+                    throw race;
+                }
+                raced.setProvider(blankToNull(provider));
+                raced.setAccountKind(blankToNull(accountKind));
+                raced.setCredentialCiphertext(ciphertext);
+                raced.setKeyVersion(KEY_VERSION);
+                raced.setStatus(TenantWaybillAccount.STATUS_UNVERIFIED);
+                raced.setVerifiedAt(null);
+                raced.setLastError(null);
+                raced.setUpdatedAt(now);
+                mapper.updateById(raced);
+                return summary(raced);
+            }
             log.info("面单账号已录入: tenantId={}, carrierCode={}, provider={}, status=unverified",
                     tenantId, code, row.getProvider());
             return summary(row);
@@ -145,9 +165,13 @@ public class TenantWaybillAccountService {
     /** 软删某承运商账号（可重新录入）；不存在 ⇒ 404。 */
     public void delete(Long tenantId, String carrierCode) {
         TenantWaybillAccount existing = require(tenantId, carrierCode);
-        existing.setDeleted(1);
-        existing.setUpdatedAt(OffsetDateTime.now());
-        mapper.updateById(existing);
+        // 🔴 逻辑删除必须用显式列 SET：MyBatis-Plus 的 updateById 会把逻辑删除列从 SET 里剔除
+        // （issue #4608），实体 setter 的 deleted=1 不会落库 ⇒ 删了跟没删一样。
+        mapper.update(null, new LambdaUpdateWrapper<TenantWaybillAccount>()
+                .eq(TenantWaybillAccount::getId, existing.getId())
+                .eq(TenantWaybillAccount::getTenantId, tenantId)
+                .set(TenantWaybillAccount::getDeleted, 1)
+                .set(TenantWaybillAccount::getUpdatedAt, OffsetDateTime.now()));
         log.info("面单账号已删除: tenantId={}, carrierCode={}", tenantId, existing.getCarrierCode());
     }
 

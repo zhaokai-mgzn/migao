@@ -3,6 +3,7 @@ package com.migao.admin.waybill;
 import com.migao.admin.entity.TenantWaybillSettings;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.TenantWaybillSettingsMapper;
+import org.springframework.dao.DuplicateKeyException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -61,21 +62,37 @@ public class TenantWaybillSettingsService {
                     .updatedAt(now)
                     .deleted(0)
                     .build();
-            mapper.insert(row);
+            try {
+                mapper.insert(row);
+            } catch (DuplicateKeyException race) {
+                // 并发对手先插入同一 tenant_id ⇒ 回读并收敛为更新（同一租户最终仍只有一行）。
+                TenantWaybillSettings raced = mapper.selectActiveByTenant(tenantId);
+                if (raced == null) {
+                    throw race;
+                }
+                return applyAuthorize(raced, who, version, now);
+            }
             log.info("物流取号授权已签署: tenantId={}, authorizedBy={}, termsVersion={}",
                     tenantId, who, version);
             return row;
         }
-        existing.setAuthorizedBy(who);
-        existing.setAuthorizedAt(now);
-        existing.setTermsVersion(version);
-        existing.setEnabled(true);
-        existing.setRevokedAt(null);
-        existing.setRevokedBy(null);
-        existing.setUpdatedAt(now);
-        mapper.updateById(existing);
-        log.info("物流取号授权已更新: tenantId={}, authorizedBy={}, termsVersion={}", tenantId, who, version);
-        return existing;
+        return applyAuthorize(existing, who, version, now);
+    }
+
+    /** 授权字段的唯一写面（首次插入后的更新 / 并发撞键后的收敛共用）。 */
+    private TenantWaybillSettings applyAuthorize(TenantWaybillSettings row, String who, String version,
+                                                 OffsetDateTime now) {
+        row.setAuthorizedBy(who);
+        row.setAuthorizedAt(now);
+        row.setTermsVersion(version);
+        row.setEnabled(true);
+        row.setRevokedAt(null);
+        row.setRevokedBy(null);
+        row.setUpdatedAt(now);
+        mapper.updateById(row);
+        log.info("物流取号授权已更新: tenantId={}, authorizedBy={}, termsVersion={}",
+                row.getTenantId(), who, version);
+        return row;
     }
 
     /** 撤销授权：关开关 + 留痕（**不删行** —— 撤销也是事实，要能追溯是谁撤的）。 */

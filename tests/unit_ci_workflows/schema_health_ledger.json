@@ -69,6 +69,8 @@
     "tenants.auth_config",
     "tenants.bailian_config",
     "ticket_timeline.content",
-    "users.worker_pages"
+    "users.worker_pages",
+    "waybill_orders.request_snapshot",
+    "waybill_orders.response_snapshot"
   ]
 }
