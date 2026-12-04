@@ -98,11 +98,12 @@ export function toAiRows(list: KfAiSession[]): KfAiRow[] {
           : band === 'wecom-human'
             ? '企微侧人工接待中：本平台发不出消息'
             : 'AI 正在接待，可随时接管'
+      const ref = s.externalUserid ? s.externalUserid.slice(-4) : null
       return {
         kind: 'ai' as const,
         id: s.sessionId,
-        title: `顾客 ${s.externalUserid ? s.externalUserid.slice(-4) : '—'}`,
-        ref: s.externalUserid ? s.externalUserid.slice(-4) : null,
+        title: ref ? `微信顾客 · ${ref}` : '顾客',
+        ref,
         state,
         hint,
         at: s.lastMsgAt,

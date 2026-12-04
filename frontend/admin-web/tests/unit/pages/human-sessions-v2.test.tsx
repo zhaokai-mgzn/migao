@@ -307,6 +307,27 @@ describe('在线接待 v2：值班状态与 AI 段（issue #9567）', () => {
     await waitFor(() => expect(screen.getByTestId('kf-seat-status')).toHaveValue('online'))
   })
 
+  it('切到 AI 段必须清掉人工会话详情（截图验收发现的串台，issue #9567）', async () => {
+    aiRows = [
+      {
+        sessionId: 'ai-1',
+        openKfid: 'kf-1',
+        externalUserid: 'wmAI0001zzzz',
+        state: 1,
+        lastMsgAt: '2026-12-04T09:30:00Z',
+      },
+    ]
+    render(<HumanAgentSessionsPage />)
+
+    fireEvent.click(await screen.findByTestId('kf-lane-active'))
+    fireEvent.click(await screen.findByText('张先生'))
+    expect(await screen.findByTestId('kf-detail-owner')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('kf-lane-ai'))
+    await waitFor(() => expect(screen.queryByTestId('kf-detail-owner')).toBeNull())
+    expect(screen.getByText('选择左侧会话开始接待')).toBeInTheDocument()
+  })
+
   it('AI 段的企微待接入（state=2）⇒ 不冒充「AI 接待中」，给「结束本段」出口（issue #9541）', async () => {
     aiRows = [
       {

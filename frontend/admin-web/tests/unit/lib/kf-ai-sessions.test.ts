@@ -25,7 +25,7 @@ describe('toAiRows（AI 接待中的会话 → 工作台列表行）', () => {
     expect(rows[0].badge).toBe(KF_AI_BADGE)
     expect(rows[0].hint).toContain('AI 正在接待')
     // 昵称不在 KF 侧存 ⇒ 用 external_userid 尾号，别让十几行都叫「顾客」
-    expect(rows[0].title).toBe('顾客 6789')
+    expect(rows[0].title).toBe('微信顾客 · 6789')
   })
 
   it('按最后消息时间倒序；没有时间的排最后', () => {
@@ -55,6 +55,6 @@ describe('toAiRows（AI 接待中的会话 → 工作台列表行）', () => {
     const rows = toAiRows([
       { sessionId: 's-2', openKfid: 'wk', externalUserid: '', state: null, lastMsgAt: null },
     ])
-    expect(rows[0].title).toBe('顾客 —')
+    expect(rows[0].title).toBe('顾客')
   })
 })
