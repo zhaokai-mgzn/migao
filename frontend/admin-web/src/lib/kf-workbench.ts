@@ -67,17 +67,18 @@ export function ownerLabel(employeeName?: string | null): string {
 }
 
 /**
- * 列表头像文字（两字符以内）：有外部标识用尾号前 2 位（KF 没有昵称），
- * 否则用真名首字。**不把整串 id / 姓名塞进 7px 圆圈**。
+ * 列表头像文字（两字符以内）：**有昵称用昵称首字**（issue #9574：昵称回填后
+ * 还拿尾号「1A」当头像，会和名字对不上）；没有昵称才用尾号前 2 位。
+ * **不把整串 id / 姓名塞进 7px 圆圈**。
  */
 export function avatarText(session: {
   customerName?: string | null
   externalUserid?: string | null
 }): string {
-  const ref = externalRef(session.externalUserid)
-  if (ref) return ref.slice(0, 2).toUpperCase()
   const name = (session.customerName ?? '').trim()
-  return name ? name.slice(0, 1) : '客'
+  if (name) return name.slice(0, 1)
+  const ref = externalRef(session.externalUserid)
+  return ref ? ref.slice(0, 2).toUpperCase() : '客'
 }
 
 /** 手机号脱敏（产品口径：确认卡/工作台都不展示全量）。 */
