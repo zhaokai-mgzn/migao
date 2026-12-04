@@ -51,6 +51,29 @@ describe('toAiRows（AI 接待中的会话 → 工作台列表行）', () => {
     expect(rows[1].hint).toContain('发不出消息')
   })
 
+  it('有企微昵称时用昵称，没有才回落尾号（issue #9574）', () => {
+    const rows = toAiRows([
+      {
+        sessionId: 's1',
+        openKfid: 'kf',
+        externalUserid: 'wmABC12345',
+        externalName: '张女士',
+        state: 1,
+        lastMsgAt: null,
+      },
+      {
+        sessionId: 's2',
+        openKfid: 'kf',
+        externalUserid: 'wmXYZ67890',
+        state: 1,
+        lastMsgAt: null,
+      },
+    ])
+    const byId = Object.fromEntries(rows.map((r) => [r.id, r]))
+    expect(byId.s1.title).toBe('张女士')
+    expect(byId.s2.title).toBe('微信顾客 · 7890')
+  })
+
   it('external_userid 缺失也不炸（显示占位而不是 undefined）', () => {
     const rows = toAiRows([
       { sessionId: 's-2', openKfid: 'wk', externalUserid: '', state: null, lastMsgAt: null },

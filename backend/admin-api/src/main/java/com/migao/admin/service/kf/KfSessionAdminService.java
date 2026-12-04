@@ -13,6 +13,7 @@ import com.migao.admin.mapper.KfOutboxMapper;
 import com.migao.admin.mapper.KfSessionRemoteMapper;
 import com.migao.admin.mapper.SessionMessageMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -45,9 +46,21 @@ public class KfSessionAdminService {
     private final ObjectMapper objectMapper;
     private final AgentSessionMapper agentSessionMapper;
 
+    /** 顾客昵称/头像（issue #9574）；未启用时为 null。 */
+    @Autowired(required = false)
+    private KfCustomerProfileService kfCustomerProfileService;
+
     /** AI 接待中的会话列表（新的在前）。 */
     public List<KfAiSessionRow> listAi(Long tenantId, int limit) {
-        return remoteMapper.selectAiHandled(tenantId, Math.max(1, Math.min(limit, 200)));
+        List<KfAiSessionRow> rows = remoteMapper.selectAiHandled(tenantId, Math.max(1, Math.min(limit, 200)));
+        if (kfCustomerProfileService != null) {
+            try {
+                kfCustomerProfileService.decorateAiRows(rows);
+            } catch (Exception e) {
+                log.warn("微信顾客昵称装饰失败（AI 列表照常返回）: {}", e.getMessage());
+            }
+        }
+        return rows;
     }
 
     /**

@@ -1241,3 +1241,52 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/AgentSessionServiceTest.java"
       ci: [pr-check.yml]
       verifies: []
+
+  - id: KF-055
+    legacy_id: ""
+    title: "工作台顾客昵称/头像：企微 kf/customer/batchget 回填，拿不到回落尾号（issue #9574）"
+    domains: [kf]
+    tier: normal
+    tags: [kf, workspace, customer-profile]
+    truths_ref: [kf.decision]
+    user_inputs:
+      - "工作台人工会话与 AI 段显示顾客微信昵称；企微不返回手机号时保持「未留」"
+    precondition: "backend-contract：Mockito（KfChannelMapper / KfAccessTokenService / WechatKfClient 替身）；frontend-contract：jsdom"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "只补 customerName 为空的会话；CRM 真名优先，绝不覆盖"
+      - "同一 (open_kfid, external_userid) 10 分钟内只拉一次；按 open_kfid 分组、每批 ≤100；拉取失败只记日志，列表/详情照常返回"
+      - "企微 kf/customer/batchget 不返回手机号 ⇒ 手机号仍显示「未留」，不伪造"
+      - "AI 段行用 externalName；没有昵称时回落「微信顾客 · 尾号」"
+    skip_reason: "[frontend-contract] jsdom + Java 单测，非 LLM 行为"
+    merge_log: "2026-12-04 新增（issue #9574）：工作台顾客昵称/头像从企微 kf/customer/batchget 回填（10 分钟缓存、失败回落尾号）；手机号不伪造"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfCustomerProfileServiceTest.java"
+        - "frontend/admin-web/tests/unit/lib/kf-ai-sessions.test.ts"
+      ci: [pr-check.yml]
+      verifies: []
+
+  - id: KF-056
+    legacy_id: ""
+    title: "工作台切段不串台：选中人工会话后切 AI 段，详情回到空态（Playwright 旅程，issue #9574）"
+    domains: [kf]
+    tier: normal
+    tags: [kf, workspace, ui, e2e]
+    truths_ref: [kf.decision]
+    user_inputs:
+      - "坐席点开一条人工会话后切到 AI 接待段，界面不能还挂着上一条人工会话的详情/按钮"
+    precondition: "Playwright fixture 模式（E2E_MOCK_AUTH=true），mock 坐席/人工会话/AI 会话 API"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "点开会话出现接待人（kf-detail-owner）；切 AI 段后该元素不再存在，中间回到「选择左侧会话开始接待」"
+      - "AI 行显示企微昵称 externalName"
+    skip_reason: "[frontend-contract] Playwright fixture e2e（nightly 全量跑），非 LLM 行为"
+    merge_log: "2026-12-04 新增（issue #9574）：把 #9575 的真实登录截图旅程固化成 fixture e2e，nightly 全量跑"
+    traces:
+      tests:
+        - "tests/e2e/specs/agent-workspace/human-sessions-lane.spec.ts"
+      ci: [nightly-verification.yml]
+      verifies: []

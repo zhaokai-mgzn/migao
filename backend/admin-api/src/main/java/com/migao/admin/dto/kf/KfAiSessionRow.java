@@ -15,6 +15,8 @@ public class KfAiSessionRow {
     private String sessionId;
     private String openKfid;
     private String externalUserid;
+    /** 企微昵称（issue #9574）；企微不返回时为 null，前端回落 external_userid 尾号。 */
+    private String externalName;
     private Integer state;
     private OffsetDateTime lastMsgAt;
 }
