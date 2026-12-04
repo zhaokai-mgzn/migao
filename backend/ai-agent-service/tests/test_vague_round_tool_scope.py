@@ -131,7 +131,7 @@ def test_pure_look_round_registry_has_no_business_query_tool():
     keep = ts.plan_vague_round_read_tools(_state(), CUSTOMER_GENERAL_TOOLS)
     bound = _bound(CUSTOMER_GENERAL_TOOLS, keep)
     for name in ("product_search", "product_detail", "customer_order_query",
-                 "customer_logistics_track", "processing_item_query"):
+                 "processing_item_query"):
         assert name not in bound, f"纯看轮仍绑定了业务查询工具 {name}（CH-003 的猜测就是这么发生的）"
     # 澄清所需的卡片工具必须还在，否则模型连"问"都问不了
     assert "interact" in bound, "纯看轮把 interact 也裁了 ⇒ 只能反问，退化成空白追问"

@@ -245,10 +245,10 @@ class TestIntentLegalityDetectorIsNotVacuous:
     def test_detector_reports_the_order_skill_shape(self):
         """注入 P1 实测的形态（3 个枚举外意图）⇒ **必须报出 3 条**。"""
         declared = {"order_skill.py 第 41 行": [
-            "order_query", "order_create", "logistics_track",
+            "order_query", "order_create", "after_sales",
             "processing_order_generate", "processing_order_query", "processing_order_update",
         ]}
-        assert illegal_intents(declared, {"order_query", "order_create", "logistics_track"}) == [
+        assert illegal_intents(declared, {"order_query", "order_create", "after_sales"}) == [
             "order_skill.py 第 41 行: processing_order_generate",
             "order_skill.py 第 41 行: processing_order_query",
             "order_skill.py 第 41 行: processing_order_update",
@@ -256,8 +256,8 @@ class TestIntentLegalityDetectorIsNotVacuous:
 
     def test_detector_stays_quiet_on_legal_intents(self):
         """负例：全部合法 ⇒ **必须不报**（防恒红，R2）。"""
-        declared = {"order_skill.py 第 41 行": ["order_query", "logistics_track", "order_create"]}
-        assert illegal_intents(declared, {"order_query", "logistics_track", "order_create"}) == []
+        declared = {"order_skill.py 第 41 行": ["order_query", "after_sales", "order_create"]}
+        assert illegal_intents(declared, {"order_query", "after_sales", "order_create"}) == []
 
     def test_detector_reports_a_brand_new_skill_with_an_out_of_enum_intent(self):
         """注入：新增 skill 带枚举外意图（「下次加 skill 又写错」的形态）⇒ 必报。"""

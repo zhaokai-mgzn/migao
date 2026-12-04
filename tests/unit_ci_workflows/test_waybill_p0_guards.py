@@ -182,16 +182,14 @@ def parse_catalogue_entries(src: str) -> List[Dict[str, object]]:
             break
         raw = text[start + len("new Entry("): end]
         parts = [_literal(p) for p in raw.split(",")]
-        if len(parts) == 7:
+        if len(parts) == 5:
             entries.append(
                 {
                     "code": parts[0],
                     "display_name": parts[1],
                     "logistics_type": parts[2],
-                    "track_query_code": parts[3],
-                    "can_create": parts[4],
-                    "can_cancel": parts[5],
-                    "can_track": parts[6],
+                    "can_create": parts[3],
+                    "can_cancel": parts[4],
                 }
             )
         cursor = end + 1
@@ -314,7 +312,7 @@ def _over_claimed(entries: List[Dict[str, object]]) -> List[str]:
     return [
         str(e["code"])
         for e in entries
-        if e["can_create"] or e["can_cancel"] or e["can_track"]
+        if e["can_create"] or e["can_cancel"]
     ]
 
 
@@ -333,9 +331,9 @@ def test_production_catalogue_declares_no_capability():
 def test_capability_over_claim_detector_has_teeth():
     """判别力自证：把某行 canCreate 翻成 true ⇒ 检出并具名。"""
     catalogue = CARRIER_CATALOGUE.read_text(encoding="utf-8")
-    needle = 'new Entry("sf", "顺丰速运", "express", "SF", false,'
+    needle = 'new Entry("sf", "顺丰速运", "express", false,'
     assert needle in catalogue, "红证锚点漂了（CarrierCatalogue 的 sf 行改了）"
-    injected = catalogue.replace(needle, 'new Entry("sf", "顺丰速运", "express", "SF", true,', 1)
+    injected = catalogue.replace(needle, 'new Entry("sf", "顺丰速运", "express", true,', 1)
 
     assert _over_claimed(parse_catalogue_entries(catalogue)) == []
     assert _over_claimed(parse_catalogue_entries(injected)) == ["sf"]

@@ -242,7 +242,7 @@ public class OrderController {
      * {@code roles.seed}）⇒ 现网种子岗位零 delta；只有「只勾订单列表、不勾订单详情」的
      * **自定义岗位**会开始打不开详情 —— 那正是本单要的效果，**不做存量回填**。</p>
      * <p>⚠️ 本码同时被同页发货读面 {@link #getOrderShipments} 与三条页外消费方（发货单页 /
-     * 发货操作页 / 黄金策 {@code logistics_track}）共用 ⇒ 改码必须同批对齐，判据 =
+     * 发货操作页）共用 ⇒ 改码必须同批对齐，判据 =
      * {@code test_agent_permission_parity.py} 判据 2。</p>
      */
     @RequirePermission("order:detail")

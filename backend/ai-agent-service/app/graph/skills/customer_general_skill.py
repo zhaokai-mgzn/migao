@@ -11,7 +11,7 @@ from app.graph.skills.base_skill import execute_skill
 from app.graph.skills.skill_config import SkillConfig
 
 # 客服通用 Skill 可用的 Tool 列表 — 全部客服可用工具（仅查询类；订单查询用 C 端专用 customer_order_query，
-# 物流用 C 端专用 customer_logistics_track，与 B 端物理隔离，强制按当前用户过滤 + 拒绝快递单号直查）
+# 物流信息（运单号/承运商）随订单详情返回；轨迹查询已整体退场，见 issue #9570）
 CUSTOMER_GENERAL_TOOLS = [
     "product_search",
     "product_detail",
@@ -23,7 +23,6 @@ CUSTOMER_GENERAL_TOOLS = [
     # 订单域关键词里（`rule_matcher` 只有 B 端财务的「收款」），低置信问题正是落到本兜底
     # skill 的形态；缺它则顾客在最常见的问法下拿不到收款码（能力谎报 + 卡片零发射点）。
     "payment_qrcode_query",
-    "customer_logistics_track",
     # 店铺加工项目录（issue #4371 商品↔加工项解耦）：加工项不再挂在商品上
     # （`product_detail` 不再返回 processing_items），顾客问「加工怎么收费/有哪些加工项」
     # 时的事实源就是本工具。**必须绑定**：兜底 skill 是低置信问题的最后出口，而
@@ -58,7 +57,7 @@ CUSTOMER_GENERAL_SYSTEM_PROMPT = """你是生意管家的智能客服。你是�
 - 商品详情/价格/规格 → product_detail
 - 订单状态查询 → customer_order_query（仅查询顾客本人订单）
 - 生产进度（订单做到哪道工序/还要多久）→ production_progress_query（需订单号，先用 customer_order_query 取号）
-- 物流追踪 → customer_logistics_track（仅查顾客本人已发货在途订单；顾客报快递单号时礼貌拒绝，引导选订单）
+- 物流/快递到哪了 → **物流轨迹查询不在能力内**（轨迹由物流系统提供，issue #9570）：说明请顾客在物流系统查看物流进度，不得编造轨迹或声称已查过
 - 加工项/加工收费 → processing_item_query（店铺级目录，与商品无关；可带 keyword，如实列报单价与计价方式，不要答"以商家核实为准"）
 
 图片识别（顾客上传窗帘/布料/家装图片时）：

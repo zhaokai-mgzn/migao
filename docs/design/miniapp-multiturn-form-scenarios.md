@@ -51,7 +51,8 @@ U6: （确认）
 ### S2 订单查询与物流
 ```
 U1: 我的订单到哪了 / 查一下最近订单
-    → customer_order_query → choice（最近订单列表）→ OrderCard + logistics_track → LogisticsCard
+    → customer_order_query → choice（最近订单列表）→ OrderCard
+    # 物流轨迹段已退场（2026-12-04，issue #9570）：不再有 logistics_track / LogisticsCard，运单号仍随订单展示
 ```
 通过标准：只返回**当前用户**订单（数据隔离）；无订单时 suggestion 引导（复用 CH-001 模式）。
 

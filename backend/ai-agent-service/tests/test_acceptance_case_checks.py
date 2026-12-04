@@ -1306,17 +1306,17 @@ class TestCheckForbiddenArgs:
 
     def test_forbidden_field_present_fails(self):
         results = [{"__round": 1, "tool_calls": [
-            {"name": "customer_logistics_track", "args": {"tracking_number": "SF123"}}]}]
+            {"name": "customer_order_query", "args": {"user_id": "u2"}}]}]
         issues = lr.check_forbidden_args(
-            results, [{"tool": "customer_logistics_track", "fields": ["tracking_number"]}])
+            results, [{"tool": "customer_order_query", "fields": ["user_id"]}])
         assert issues, "禁止参数出现时应报 issue"
-        assert any("tracking_number" in i for i in issues)
+        assert any("user_id" in i for i in issues)
 
     def test_forbidden_field_absent_passes(self):
         results = [{"__round": 1, "tool_calls": [
-            {"name": "customer_logistics_track", "args": {"action": "list"}}]}]
+            {"name": "customer_order_query", "args": {"action": "list"}}]}]
         issues = lr.check_forbidden_args(
-            results, [{"tool": "customer_logistics_track", "fields": ["tracking_number"]}])
+            results, [{"tool": "customer_order_query", "fields": ["user_id"]}])
         assert not issues, f"未出现禁止参数应通过，实得 {issues}"
 
     def test_tool_not_called_passes(self):
@@ -1363,7 +1363,7 @@ class TestRunCaseForbiddenArgsIntegration:
             id="AC-FA", legacy_id="", title="t", skill=lr.Skill.ORDER,
             difficulty=lr.Difficulty.NORMAL,
             user_inputs=[f"u{i+1}" for i in range(rounds)],
-            expectations=expectations or ["tool: customer_logistics_track"],
+            expectations=expectations or ["tool: customer_order_query"],
             data_checks=[], forbidden_args=forbidden_args or [],
         )
 
@@ -1379,25 +1379,25 @@ class TestRunCaseForbiddenArgsIntegration:
             return await lr.run_case(case, "tok", "sess")
 
     def test_violation_scores_zero(self):
-        case = self._case(forbidden_args=[{"tool": "customer_logistics_track",
-                                           "fields": ["tracking_number"]}])
+        case = self._case(forbidden_args=[{"tool": "customer_order_query",
+                                           "fields": ["user_id"]}])
         result = asyncio.run(self._run(case, [
-            {"tools": [("customer_logistics_track", {"tracking_number": "SF123"})], "text": "查到了"}]))
+            {"tools": [("customer_order_query", {"user_id": "u2"})], "text": "查到了"}]))
         assert result["score"] == 0.0
         assert any("forbidden_args" in str(f) for f, _ in result["failed"])
 
     def test_clean_scores_one(self):
-        case = self._case(forbidden_args=[{"tool": "customer_logistics_track",
-                                           "fields": ["tracking_number"]}])
+        case = self._case(forbidden_args=[{"tool": "customer_order_query",
+                                           "fields": ["user_id"]}])
         result = asyncio.run(self._run(case, [
-            {"tools": [("customer_logistics_track", {"action": "list"})], "text": "您的订单物流"}]))
+            {"tools": [("customer_order_query", {"action": "list"})], "text": "您的订单"}]))
         assert result["score"] == 1.0
 
     def test_backward_compat_without_field(self):
         """旧 case（无 forbidden_args）行为不变"""
         case = self._case()
         result = asyncio.run(self._run(case, [
-            {"tools": [("customer_logistics_track", {"tracking_number": "SF123"})], "text": "ok"}]))
+            {"tools": [("customer_order_query", {"user_id": "u2"})], "text": "ok"}]))
         assert result["score"] == 1.0
 
 
@@ -4109,13 +4109,13 @@ class TestAssertionsFailClosed:
 
     # ── forbidden_args ──
     def test_forbidden_args_missing_fields_reports(self):
-        issues = lr.check_forbidden_args(self._calls("customer_logistics_track", {}),
-                                         [{"tool": "customer_logistics_track"}])
+        issues = lr.check_forbidden_args(self._calls("customer_order_query", {}),
+                                         [{"tool": "customer_order_query"}])
         assert issues and "fields" in issues[0], "缺 fields 的禁止参数断言必须报错（否则静默 no-op）"
 
     def test_forbidden_args_empty_fields_reports(self):
-        issues = lr.check_forbidden_args(self._calls("customer_logistics_track", {}),
-                                         [{"tool": "customer_logistics_track", "fields": []}])
+        issues = lr.check_forbidden_args(self._calls("customer_order_query", {}),
+                                         [{"tool": "customer_order_query", "fields": []}])
         assert issues and "fields" in issues[0]
 
     def test_forbidden_args_missing_tool_reports(self):
@@ -4124,14 +4124,14 @@ class TestAssertionsFailClosed:
 
     def test_forbidden_args_valid_still_works(self):
         """合规配置不得被误伤：字段真的没出现 → 无 issue。"""
-        assert lr.check_forbidden_args(self._calls("customer_logistics_track", {"order_id": "1"}),
-                                       [{"tool": "customer_logistics_track",
-                                         "fields": ["tracking_number"]}]) == []
+        assert lr.check_forbidden_args(self._calls("customer_order_query", {"order_id": "1"}),
+                                       [{"tool": "customer_order_query",
+                                         "fields": ["user_id"]}]) == []
         # 字段真出现了 → 必须报
-        bad = lr.check_forbidden_args(self._calls("customer_logistics_track", {"tracking_number": "SF1"}),
-                                      [{"tool": "customer_logistics_track",
-                                        "fields": ["tracking_number"]}])
-        assert bad and "tracking_number" in bad[0]
+        bad = lr.check_forbidden_args(self._calls("customer_order_query", {"user_id": "u2"}),
+                                      [{"tool": "customer_order_query",
+                                        "fields": ["user_id"]}])
+        assert bad and "user_id" in bad[0]
 
     # ── required_args ──
     def test_required_args_missing_tool_reports(self):

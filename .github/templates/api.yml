@@ -9,7 +9,7 @@ business_truths:
   - [api.session-validation] chat.send_message 会话校验：不存在 404 SESSION_NOT_FOUND；tenant_id 不符 403 PERMISSION_DENIED；customer_id 不符 403 PERMISSION_DENIED；status=closed 409 SESSION_CLOSED
   - [api.image-validation] chat.send_message 图片校验：>3 张 SSE error（"单条消息最多支持 3 张图片"）；URL 非 https:// 或 /api/files 开头 SSE error；images 存在时 content_type=mixed 并逐图构造 image_url 多模态消息（_rewrite_image_url CDN→OSS）
   - [api.convert-history] chat._convert_history_to_agent_format：assistant 消息剥离 <think>...</think>；content_type!=text 透传；metadata（dict 或 JSON 字符串）含 images 时经 _validate_image_url+_rewrite_image_url 过滤重写
-  - [api.card-detection] chat._should_send_card/_detect_card_type：result.success 才评估；product_search(products 非空)→product_list、product_detail(product 非空)→product_detail、logistics_track(tracking_number 非空)→logistics、order_query(order/orders/items 非空)→order
+  - [api.card-detection] chat._should_send_card/_detect_card_type：result.success 才评估；product_search(products 非空)→product_list、product_detail(product 非空)→product_detail、order_query(order/orders/items 非空)→order（`logistics_track→logistics` 卡片判定已随 2026-12-04 / issue #9570 物流轨迹追踪整体退场删除）
   - [api.agent-stream-sse] chat._agent_stream_to_sse：loading→text/tool_call/tool_result/card/interactive→done 序列；15s 心跳；180s 整体超时→error("响应超时")；assistant 空文本降级兜底文案；done 始终发送（finally 补发防重复）；tool_result 触发 interact→interactive 组件
   - [api.session-lifecycle] chat.sessions 生命周期：create/list/close/reopen/delete 全部校验租户隔离+用户所有权（404/403）；close 幂等（已 closed 仍 success 且不删消息）；reopen 仅 closed→active，非 closed 返回"会话已是活跃状态"
   - [api.format-datetime] chat._format_datetime：datetime 带 tzinfo 转 UTC 去 tzinfo 后 isoformat()+"Z"；字符串移除 "+00:00Z"/"+00:00" 双重后缀

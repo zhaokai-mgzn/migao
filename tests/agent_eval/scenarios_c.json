@@ -154,30 +154,6 @@
     ]
   },
   {
-    "id": "C-07",
-    "title": "物流追踪",
-    "domain": "order",
-    "rounds": [
-      {
-        "text": "我的窗帘发货了没，到哪了",
-        "images": []
-      }
-    ],
-    "checks": [
-      {
-        "level": "L1",
-        "ref": "*",
-        "type": "no_error"
-      },
-      {
-        "level": "L1",
-        "ref": "*",
-        "type": "tool_called",
-        "expect": "customer_logistics_track"
-      }
-    ]
-  },
-  {
     "id": "C-08",
     "title": "售后申请（要退货）",
     "domain": "aftersales",

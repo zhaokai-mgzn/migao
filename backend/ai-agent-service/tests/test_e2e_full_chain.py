@@ -23,7 +23,6 @@ import httpx
 from app.tools.base import ToolContext, ToolResult
 from app.tools.product_search import ProductSearchTool
 from app.tools.product_detail import ProductDetailTool
-from app.tools.logistics_track import LogisticsTrackTool
 from app.tools.category_manage import CategoryManageTool
 from app.tools.registry import ToolRegistry, set_tool_context
 from app.utils.http_client import AdminApiClient, get_admin_api_client, reset_admin_api_client
@@ -99,7 +98,6 @@ def registry():
     reg = ToolRegistry()
     reg.register(ProductSearchTool())
     reg.register(ProductDetailTool())
-    reg.register(LogisticsTrackTool())
     reg.register(CategoryManageTool())
     return reg
 
@@ -130,14 +128,14 @@ class TestAdminOperationChain:
         租户 AI 配置影响 Agent 行为：
         验证 Tool 注册/注销会影响 Agent 可用的 Tool 列表
         """
-        # 初始状态：4个 Tool
-        assert len(registry) == 4
+        # 初始状态：3个 Tool（物流轨迹跟踪已于 issue #9570 整体退场）
+        assert len(registry) == 3
         assert registry.has_tool("product_search")
         assert registry.has_tool("category_manage")
 
         # 模拟管理员禁用分类管理
         registry.unregister("category_manage")
-        assert len(registry) == 3
+        assert len(registry) == 2
         assert not registry.has_tool("category_manage")
 
         # 分类管理不再可用
@@ -150,7 +148,7 @@ class TestAdminOperationChain:
         # 重新启用
         registry.register(CategoryManageTool())
         assert registry.has_tool("category_manage")
-        assert len(registry) == 4
+        assert len(registry) == 3
 
 
 # ============================================================
@@ -274,15 +272,14 @@ class TestExceptionBoundaryChain:
     async def test_admin_api_down_ai_graceful_degradation(self, registry, ctx_tenant_a):
         """
         admin-api 不可用时 AI 服务优雅降级：
-        1. ProductSearchTool: HTTP 连接失败 → 返回友好错误消息
-        2. LogisticsTrackTool: HTTP 连接失败 → 降级到 mock 数据
+        ProductSearchTool: HTTP 连接失败 → 返回友好错误消息
 
-        issue #5246：两个工具现都强调权限码（`product:list` / `order:list`）⇒ 用**持码的
-        商户员工**上下文（本文件测的是降级面，不是角色面）。
+        issue #5246：该工具强调权限码（`product:list`）⇒ 用**持码的商户员工**上下文
+        （本文件测的是降级面，不是角色面）。物流轨迹查询已于 issue #9570 整体退场。
         """
         ctx_tenant_a = ToolContext(
             tenant_id=TENANT_A_ID, user_id=USER_A, session_id=SESSION_A,
-            role="operator", permissions=["product:list", "order:list"],
+            role="operator", permissions=["product:list"],
         )
         with patch.object(AdminApiClient, '_get_client') as mock_get_client:
             mock_http = AsyncMock()
@@ -299,31 +296,6 @@ class TestExceptionBoundaryChain:
             assert result_search.success is False
             assert result_search.message is not None
             assert "出错" in result_search.message or "重试" in result_search.message
-
-            # logistics_track (by tracking_number): 安全铁律 → 拒绝直查（只能通过真实订单号）
-            with patch("app.tools.logistics_track.settings") as mock_settings:
-                mock_settings.LOGISTICS_APPCODE = ""
-                mock_settings.LOGISTICS_API_URL = "https://fake.api/kdi"
-
-                # ① 只给快递单号（缺必填 order_id）⇒ 契约层拦下，同样必须是**拒绝**而不是放行
-                #    （issue #4080 T2：`logistics_track.parameters.required = ["order_id"]`）
-                result_only_tracking = await registry.execute_tool(
-                    "logistics_track", ctx_tenant_a, tracking_number="SF0000000000"
-                )
-                assert result_only_tracking.success is False
-                assert result_only_tracking.data is None
-                assert result_only_tracking.missing_params == ["order_id"]
-
-                # ② 订单号与快递单号同时给出 ⇒ 工具自己的**安全铁律**拒绝直查
-                #    （防用他人运单号刺探物流信息；这条判据不能被契约层替代）
-                result_logistics = await registry.execute_tool(
-                    "logistics_track", ctx_tenant_a, order_id="ORD-000000",
-                    tracking_number="SF0000000000"
-                )
-                # 快递单号直查必须被拒绝
-                assert result_logistics.success is False
-                assert "快递单号" in (result_logistics.error or "")
-                assert result_logistics.data is None
 
     @pytest.mark.integration
     @pytest.mark.asyncio

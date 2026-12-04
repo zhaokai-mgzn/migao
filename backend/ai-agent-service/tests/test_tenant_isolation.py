@@ -3,7 +3,7 @@
 
 验证 AI Agent 服务的多租户隔离机制持续有效，包括：
 1. API 层：send_message / delete_session / get_history 端点的租户隔离
-2. Tools 层：product_search / product_detail / logistics_track 的响应数据 tenant_id 验证
+2. Tools 层：product_search / product_detail 的响应数据 tenant_id 验证
 3. 错误处理层：registry.py 的敏感信息隐藏
 """
 # case_ids: DF-006, DF-007, DF-009
@@ -16,7 +16,6 @@ from fastapi import HTTPException
 from app.tools.base import ToolContext, ToolResult
 from app.tools.product_search import ProductSearchTool
 from app.tools.product_detail import ProductDetailTool
-from app.tools.logistics_track import LogisticsTrackTool
 from app.tools.registry import ToolRegistry
 
 
@@ -345,77 +344,6 @@ class TestProductDetailTenantValidation:
 
         assert result.success is True
         assert result.data["name"] == "自家商品"
-
-
-class TestLogisticsTrackTenantValidation:
-    """logistics_track 的 tenant_id 验证测试"""
-
-    @pytest.fixture
-    def tool(self):
-        return LogisticsTrackTool()
-
-    # issue #5246：`logistics_track` 现持权限码 `order:list` ⇒ 本类用**持码的商户员工**
-    # 上下文（模块级 ctx_* 是 role=customer，那会被工具层拒绝；本类测的是租户隔离，不是角色）。
-    @pytest.fixture
-    def ctx_tenant_a(self):
-        return ToolContext(tenant_id=TENANT_A, user_id=USER_A, session_id="sess_a",
-                           role="operator", permissions=["order:list"])
-
-    @pytest.fixture
-    def ctx_tenant_b(self):
-        return ToolContext(tenant_id=TENANT_B, user_id=USER_B, session_id="sess_b",
-                           role="operator", permissions=["order:list"])
-
-    @patch("app.tools.logistics_track.get_admin_api_client")
-    async def test_rejects_other_tenant_order(
-        self, mock_get_client, tool, ctx_tenant_a
-    ):
-        """拒绝返回其他租户的订单物流 —— 返回 '订单不存在'"""
-        mock_client = AsyncMock()
-        mock_client.get = AsyncMock(return_value={
-            "success": True,
-            "data": {
-                "id": "order_other",
-                "tenantId": TENANT_B,  # 不属于当前租户
-                "logistics": {
-                    "trackingNo": "SF123",
-                    "company": "顺丰",
-                },
-            },
-        })
-        mock_get_client.return_value = mock_client
-
-        result = await tool.execute(context=ctx_tenant_a, order_id="order_other")
-
-        assert result.success is False
-        assert result.error == "订单不存在"
-
-    @patch("app.tools.logistics_track.get_admin_api_client")
-    async def test_accepts_own_tenant_order(
-        self, mock_get_client, tool, ctx_tenant_a
-    ):
-        """正常返回当前租户的订单物流"""
-        mock_client = AsyncMock()
-        async def mock_get(url, **kwargs):
-            if url == "/api/admin/orders" and kwargs.get("params", {}).get("keyword"):
-                # 列表搜索返回 records
-                return {"success": True, "data": {"records": [{"id": "order_own", "tenantId": TENANT_A}]}}
-            # 详情查询
-            return {
-                "success": True,
-                "data": {
-                    "id": "order_own",
-                    "tenantId": TENANT_A,
-                    "logistics": {"trackingNo": "SF456", "company": "顺丰速运"},
-                },
-            }
-        mock_client.get = mock_get
-        mock_get_client.return_value = mock_client
-
-        result = await tool.execute(context=ctx_tenant_a, order_id="order_own")
-
-        # 物流查询成功（返回 mock 数据）
-        assert result.success is True
 
 
 # ============================================================

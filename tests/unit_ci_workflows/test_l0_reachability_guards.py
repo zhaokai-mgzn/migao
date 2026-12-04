@@ -101,9 +101,9 @@ KNOWN_REGISTERED_TOOLS: frozenset[str] = frozenset({
     # issue #6486 包 2：定时提醒（用户「预约」）的 A 档可逆写工具
     "scheduled_task_manage",
     "after_sales_manage", "aftersale_create", "aftersale_query", "category_manage",
-    "curtain_calc", "customer_logistics_track", "customer_manage",
+    "curtain_calc", "customer_manage",
     "customer_order_query", "dashboard_stats", "employee_manage", "finance_api",
-    "interact", "inventory_manage", "knowledge_search", "logistics_track",
+    "interact", "inventory_manage", "knowledge_search",
     "notification_manage", "order_create", "order_manage", "order_query", "piecework_query",
     "processing_item_manage", "processing_item_query",
     # issue #8157（P1-3 后半 归因）：独立只读工具（`order:list`），按商品聚合两等长窗口的销售额

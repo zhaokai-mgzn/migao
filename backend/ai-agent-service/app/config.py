@@ -132,10 +132,6 @@ class Settings(BaseSettings):
             )
         return pem
 
-    # 物流查询 API（由 main.tf locals 管理）
-    LOGISTICS_API_URL: str
-    LOGISTICS_APPCODE: str
-
     # SSE / CORS / 图片 URL 重写（由 main.tf locals 管理）
     SSE_TIMEOUT: int
     SSE_PING_INTERVAL: int

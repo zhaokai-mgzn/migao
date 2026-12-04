@@ -234,7 +234,7 @@ def assert_violation_visible(body, payload):
 # ── 数据夹具（含 PR #5285 的真实形态）──
 
 PR5285_TOOLS = ["briefing_query", "order_lookup", "inventory_check",
-                "customer_profile", "after_sales_status", "logistics_trace"]
+                "customer_profile", "after_sales_status", "production_progress_query"]
 
 
 def _blocker(file, tests=(), reason=None, module="ai-agent-service"):

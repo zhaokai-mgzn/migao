@@ -2,7 +2,7 @@
 Test eval-case persona attribution filter (issue #2855).
 
 背景：黄金策（mibao，B 端）full 回归误报 —— 一批 C 端专属用例（转人工 human_handoff /
-customer_order_query / customer_logistics_track 等仅注册于米宝 customer_* skill）
+customer_order_query / payment_qrcode_query 等仅注册于米宝 customer_* skill）
 在 PERSONA=mibao 下必然失败，污染 B 端回归信号。
 修复：cases/*.yml 支持 persona 字段（mibao/xiaobu/""双端），render 透传 +
 local_runner 按 persona 过滤（mibao 跳过 xiaobu 专属，反之亦然）。

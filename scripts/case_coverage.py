@@ -589,7 +589,6 @@ def render_baseline_worklist(rep: CoverageReport, persona_label: str = "") -> st
 # 只覆盖能力矩阵里需要"说人话"的工具；缺标签的工具有名字也够用。
 XIAOBU_TOOL_LABELS = {
     "customer_order_query": "查本人订单",
-    "customer_logistics_track": "查物流（仅本人已发货）",
     "order_create": "下单创建",
     "product_search": "商品搜索",
     "product_detail": "商品详情",
@@ -607,7 +606,6 @@ MIBAO_TOOL_LABELS = {
     "order_query": "订单查询",
     "order_manage": "订单状态/操作（改状态、发货等）",
     "order_create": "代客下单",
-    "logistics_track": "物流跟踪",
     "product_search": "商品搜索",
     "product_detail": "商品详情",
     "product_manage": "商品 CRUD（建品/上下架）",

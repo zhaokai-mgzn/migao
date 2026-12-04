@@ -17,9 +17,8 @@ from app.graph.skills.skill_config import SkillConfig
 
 # 通用 Agent 可用工具 —— **全部 read_only=True**（用户裁定：B 端只做查询与数据分析）
 GENERAL_TOOLS = [
-    # 订单 / 物流 / 商品
+    # 订单 / 商品
     "order_query",
-    "logistics_track",
     "product_search",
     "product_detail",
     # 营销海报（issue #7351）：「做海报」没有专属意图，低置信时正落本兜底 ⇒ 不绑 = 能力谎报。

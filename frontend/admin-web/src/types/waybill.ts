@@ -18,11 +18,8 @@ export interface WaybillCarrier {
   code: string
   displayName: string
   logisticsType: WaybillLogisticsType | null
-  /** 轨迹查询编码映射（既有轨迹工具认的 code；`null` = 今天没有映射） */
-  trackQueryCode: string | null
   canCreate: boolean
   canCancel: boolean
-  canTrack: boolean
   mode: WaybillMode
 }
 

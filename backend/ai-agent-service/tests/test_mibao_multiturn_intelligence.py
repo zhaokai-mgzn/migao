@@ -3,7 +3,7 @@
 
 覆盖 10 个多轮对话场景，验证黄金策的智能程度：
 1. 商品搜索→查看详情→库存查询（跨Tool连续调用）
-2. 订单查询→物流追踪→订单状态变更（全订单流程）
+2. 订单查询→生产进度→订单状态变更（全订单流程）
 3. 模糊问题→引导澄清→精准服务（意图澄清能力）
 4. 知识查询→追问深入→关联商品推荐（跨Skill联动）
 5. 售后投诉处理全流程（复杂业务场景）
@@ -138,11 +138,11 @@ class TestMibaoMultiturnIntelligence:
         print(report)
         assert runner.all_passed, f"Case 1 存在失败检查点\n{report}"
 
-    # ---------- Case 2: 订单查询→物流追踪→订单状态变更 ----------
+    # ---------- Case 2: 订单查询→生产进度→订单状态变更 ----------
 
-    async def test_case2_order_query_logistics_status(self):
-        """Case 2: 订单查询→物流追踪→订单状态变更（全订单流程）"""
-        runner = MultiTurnRunner(2, "订单查询→物流追踪→订单状态变更")
+    async def test_case2_order_query_production_progress(self):
+        """Case 2: 订单查询→生产进度→订单状态变更（全订单流程）"""
+        runner = MultiTurnRunner(2, "订单查询→生产进度→订单状态变更")
         mock_graph = AsyncMock()
         runner.setup_agent(mock_graph)
 
@@ -169,22 +169,22 @@ class TestMibaoMultiturnIntelligence:
             ],
         )
 
-        # 轮2: 物流追踪
+        # 轮2: 生产进度查询
         await runner.run_turn(
             turn_num=2,
-            user_message="这个订单的物流到哪了",
+            user_message="这个订单生产到哪了",
             expected_graph_result=make_graph_result(
-                final_answer="订单 ORD20250301001 物流信息：\n- 快递: 顺丰速运\n- 单号: SF1234567890\n- 最新: 已到达杭州中转站",
+                final_answer="订单 ORD20250301001 生产进度：\n- 当前工序: 韩褶\n- 总进度: 40%\n- 预计交期: 5月8日",
                 skill_used="order",
-                intent="logistics_track", confidence=0.88,
-                tool_name="logistics_track",
-                tool_args={"order_id": "ORD20250301001"},
-                tool_result_data={"tracking_number": "SF1234567890", "company": "顺丰速运",
-                                  "status": "in_transit", "traces": [{"desc": "已到达杭州中转站"}]},
+                intent="production_progress_query", confidence=0.88,
+                tool_name="production_progress_query",
+                tool_args={"order_no": "ORD20250301001"},
+                tool_result_data={"order_no": "ORD20250301001", "progress_percent": 40,
+                                  "current_operation": "韩褶"},
             ),
             checks=[
-                {"fn": lambda s, r, e: "SF1234567890" in r.content or "顺丰" in r.content,
-                 "desc": "回复包含物流信息（上下文关联订单号）"},
+                {"fn": lambda s, r, e: "韩褶" in r.content or "40" in r.content,
+                 "desc": "回复包含生产进度（上下文关联订单号）"},
             ],
         )
 
@@ -457,7 +457,7 @@ class TestMibaoMultiturnIntelligence:
             turn_num=1,
             user_message="你能帮我做什么",
             expected_graph_result=make_graph_result(
-                final_answer="我是黄金策，您的智能工作助手。我可以帮您：\n1. 📦 订单管理（查询、物流追踪、状态变更）\n2. 🛍️ 商品管理（搜索、上下架、库存管理）\n3. 📚 知识查询（面料知识、安装指南、售后政策）\n4. 🔧 售后处理（投诉、退换货）\n请问需要什么帮助？",
+                final_answer="我是黄金策，您的智能工作助手。我可以帮您：\n1. 📦 订单管理（查询、生产进度、状态变更）\n2. 🛍️ 商品管理（搜索、上下架、库存管理）\n3. 📚 知识查询（面料知识、安装指南、售后政策）\n4. 🔧 售后处理（投诉、退换货）\n请问需要什么帮助？",
                 skill_used="direct_reply",
                 intent="capabilities", confidence=0.95,
             ),
@@ -662,32 +662,33 @@ class TestMibaoMultiturnIntelligence:
         mock_graph = AsyncMock()
         runner.setup_agent(mock_graph)
 
-        # 轮1: 混合意图（物流+库存）
+        # 轮1: 混合意图（生产进度+库存）
         await runner.run_turn(
             turn_num=1,
-            user_message="帮我查下 ORD20250201001 的物流，顺便看看店里遮光帘还有库存没",
+            user_message="帮我查下 ORD20250201001 的生产进度，顺便看看店里遮光帘还有库存没",
             expected_graph_result=make_graph_result(
-                final_answer="1. 订单 ORD20250201001 物流：顺丰速运 SF9876543210，已签收。\n2. 遮光帘库存：雪尼尔遮光帘 剩余 80 件，北欧遮光帘 剩余 45 件。",
+                final_answer="1. 订单 ORD20250201001 生产进度：韩褶 40%，预计5月8日交期。\n2. 遮光帘库存：雪尼尔遮光帘 剩余 80 件，北欧遮光帘 剩余 45 件。",
                 skill_used="general_agent",
                 intent="general", confidence=0.60,
-                tool_name="logistics_track,product_search",
+                tool_name="production_progress_query,product_search",
                 tool_args={"mixed": True},
-                tool_result_data={"logistics": {"status": "signed"}, "products": [{"name": "遮光帘", "stock": 80}]},
+                tool_result_data={"production_progress": {"progress_percent": 40, "current_operation": "韩褶"},
+                                  "products": [{"name": "遮光帘", "stock": 80}]},
             ),
             checks=[
                 {"fn": lambda s, r, e: "general" in e.get("intent_result", {}).get("intent", ""),
                  "desc": "混合意图走 general_agent 处理"},
-                {"fn": lambda s, r, e: "物流" in r.content or "签收" in r.content or "SF" in r.content,
-                 "desc": "回复包含物流信息"},
+                {"fn": lambda s, r, e: "韩褶" in r.content or "40" in r.content,
+                 "desc": "回复包含生产进度信息"},
                 {"fn": lambda s, r, e: "库存" in r.content or "剩余" in r.content or "件" in r.content,
                  "desc": "回复包含库存信息"},
             ],
         )
 
-        # 轮2: 基于物流结果操作
+        # 轮2: 基于订单状态操作
         await runner.run_turn(
             turn_num=2,
-            user_message="物流显示已签收，帮我把订单改成已完成",
+            user_message="订单已发货，帮我把订单改成已完成",
             expected_graph_result=make_graph_result(
                 final_answer="已将订单 ORD20250201001 状态更新为「已完成」。",
                 skill_used="order",
@@ -803,15 +804,15 @@ class TestMibaoMultiturnIntelligence:
 
         await runner.run_turn(
             turn_num=5,
-            user_message="ORD002 的物流信息",
+            user_message="ORD002 的订单状态",
             expected_graph_result=make_graph_result(
-                final_answer="ORD002 物流：圆通 YT001，在途中。",
+                final_answer="ORD002 订单：已发货，承运商圆通（运单号 YT001）。",
                 skill_used="order",
-                intent="logistics_track", confidence=0.90,
+                intent="order_query", confidence=0.90,
             ),
             checks=[
-                {"fn": lambda s, r, e: "ORD002" in r.content or "物流" in r.content,
-                 "desc": "物流查询结果正确"},
+                {"fn": lambda s, r, e: "ORD002" in r.content or "已发货" in r.content,
+                 "desc": "订单查询结果正确"},
             ],
         )
 
@@ -943,7 +944,7 @@ class TestMibaoSummaryReport:
         suite = TestMibaoMultiturnIntelligence()
         cases = [
             ("Case 1", suite.test_case1_product_search_detail_inventory),
-            ("Case 2", suite.test_case2_order_query_logistics_status),
+            ("Case 2", suite.test_case2_order_query_production_progress),
             ("Case 3", suite.test_case3_ambiguous_intent_clarification),
             ("Case 4", suite.test_case4_knowledge_followup_product_switch),
             ("Case 5", suite.test_case5_aftersales_full_flow),

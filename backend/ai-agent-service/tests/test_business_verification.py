@@ -48,7 +48,6 @@ AGENT_USER_ID = "agent_001"
 EXPECTED_DEFAULT_TOOL_NAMES = {
     "product_search",
     "product_detail",
-    "logistics_track",
     "order_query",
     "order_manage",
     "product_manage",
@@ -86,7 +85,6 @@ B_END_ONLY_TOOLS = {
 C_END_TOOLS = {
     "product_search",
     "product_detail",
-    "logistics_track",
     "order_query",
     "processing_item_query",
     "inventory_manage",  # inventory_manage 显式包含 customer
@@ -475,8 +473,26 @@ class TestApiEndpoints:
     """
 
     async def test_health_endpoint_returns_healthy(self):
-        """GET /health 返回服务健康状态"""
-        with _apply_patches(_patch_app_deps()):
+        """GET /health 返回服务健康状态（依赖可用时）。
+
+        issue #9465 起 `/health` 会**真探** DB + Redis（改前是常量 healthy）⇒ 本用例必须把两个
+        依赖 mock 成可用，否则判定取决于跑测机器上有没有 DB 角色 / Redis 池是否初始化
+        （实测 origin/main @e13c64743 在干净 worktree 里必红：`role "test" does not exist` /
+        `redis pool not initialized`）。探活逻辑本身由 `tests/test_health.py` 覆盖，本用例只锁端点形状。
+        """
+        mock_session = MagicMock()
+        mock_session.execute = AsyncMock()
+        mock_async_cm = MagicMock()
+        mock_async_cm.__aenter__.return_value = mock_session
+        mock_client = MagicMock()
+        mock_client.ping = AsyncMock(return_value=True)
+        mock_client.close = AsyncMock()
+        patches = _patch_app_deps() + [
+            patch("app.utils.health.AsyncSessionLocal", return_value=mock_async_cm),
+            patch("app.utils.health.redis_pool", new=object()),
+            patch("app.utils.health.redis.Redis", return_value=mock_client),
+        ]
+        with _apply_patches(patches):
             async with await _create_client() as client:
                 resp = await client.get("/health")
                 assert resp.status_code == 200
@@ -755,8 +771,12 @@ class TestBusinessScenarios:
                 assert "product_detail" in tool_calls
                 assert "inventory_manage" in tool_calls
 
-    async def test_customer_order_query_and_logistics_track(self):
-        """场景B：订单管理 - 客户查询订单 → 跟踪物流（C 端专用 customer_logistics_track，仅本人订单）"""
+    async def test_customer_order_query_and_production_progress(self):
+        """场景B：订单管理 - 客户查询订单 → 查生产进度（C 端专用 production_progress_query，仅本人订单）
+
+        物流轨迹查询已于 issue #9570 整体退场（轨迹由物流系统提供）⇒ 本多轮链路改查**仍存活**的
+        生产进度能力，判据（两次工具调用 + 两种卡片 + 上下文承接）强度不变。
+        """
         patches = _patch_app_deps() + [
             patch("app.api.chat.SessionMemory", new=_SessionMemoryFactory()),
             patch("app.api.chat.get_agent"),
@@ -772,27 +792,22 @@ class TestBusinessScenarios:
                 content="", type="tool_result",
                 tool_calls=[{"tool": "order_query", "result": {
                     "success": True,
-                    "data": {"order": {"id": "ord_1001", "status": "shipped", "tracking_no": "SF123"}},
+                    "data": {"order": {"id": "ord_1001", "status": "producing", "order_no": "ORD-1001"}},
                 }}],
             )
             yield AgentResponse(
                 content="", type="tool_call",
-                tool_calls=[{"tool": "customer_logistics_track", "tool_input": {"order_id": "ord_1001"}}],
+                tool_calls=[{"tool": "production_progress_query", "tool_input": {"order_no": "ORD-1001"}}],
             )
             yield AgentResponse(
                 content="", type="tool_result",
-                tool_calls=[{"tool": "customer_logistics_track", "result": {
+                tool_calls=[{"tool": "production_progress_query", "result": {
                     "success": True,
-                    "data": {
-                        "logistics": {"order_no": "ord_1001", "tracking_number": "SF123",
-                                      "status": "in_transit", "status_text": "运输中"},
-                        "logistics_list": [{"order_no": "ord_1001", "tracking_number": "SF123",
-                                            "status": "in_transit", "status_text": "运输中"}],
-                        "total": 1,
-                    },
+                    "data": {"order_no": "ORD-1001", "progress_percent": 40,
+                             "current_operation": "韩褶", "positions": []},
                 }}],
             )
-            yield AgentResponse(content="您的订单已发出，运单号 SF123。", type="text")
+            yield AgentResponse(content="您的订单生产中，当前工序：韩褶（40%）。", type="text")
 
         with _apply_patches(patches) as mocks:
             mocks[9].return_value = MagicMock(astream_chat=_stream)
@@ -800,16 +815,16 @@ class TestBusinessScenarios:
                 sid = await _store.create_session(TENANT_A, CUSTOMER_USER_ID)
                 raw = await _send_and_collect(
                     client,
-                    {"session_id": sid, "message": "我的订单 ord_1001 物流"},
+                    {"session_id": sid, "message": "我的订单 ord_1001 做到哪了"},
                     _customer_headers(),
                 )
                 events = _parse_sse_events(raw)
                 tool_names = [e["data"]["tool"] for e in events if e["event"] == "tool_call"]
-                assert tool_names == ["order_query", "customer_logistics_track"]
-                # 应该既有 order 卡片也有 logistics 卡片
+                assert tool_names == ["order_query", "production_progress_query"]
+                # 应该既有 order 卡片也有 production_progress 卡片
                 card_types = [e["data"]["type"] for e in events if e["event"] == "card"]
                 assert "order" in card_types
-                assert "logistics" in card_types
+                assert "production_progress" in card_types
 
     async def test_admin_after_sales_create_and_update(self):
         """场景C：售后服务 - 管理员创建工单 → 更新状态"""

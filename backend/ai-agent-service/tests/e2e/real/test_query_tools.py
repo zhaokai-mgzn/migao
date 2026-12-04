@@ -83,13 +83,13 @@ class TestQueryTools:
             # SSE 应该提到统计数据
             assert "单" in text or "订单" in text
 
-    # ═══ 物流 ═══
+    # ═══ 生产进度 ═══
 
-    def test_logistics_track(self, sess):
-        """物流 → 验证 tool 触发"""
-        ev = sess.send("查 ORD-20240601 物流")
-        assert "logistics_track" in sse_tools(ev), f"tools: {sse_tools(ev)}"
-        # 物流查询可能失败（订单不存在），但 tool 必须触发
+    def test_production_progress(self, sess):
+        """生产进度 → 验证 tool 触发（物流轨迹查询已于 issue #9570 退场）"""
+        ev = sess.send("查 ORD-20240601 生产进度")
+        assert "production_progress_query" in sse_tools(ev), f"tools: {sse_tools(ev)}"
+        # 进度查询可能失败（订单不存在），但 tool 必须触发
 
     # ═══ 看板 ═══
 

@@ -31,9 +31,4 @@ public class ManualWaybillProvider implements WaybillProvider {
     public boolean canCancel() {
         return false;
     }
-
-    @Override
-    public boolean canTrack() {
-        return false;
-    }
 }

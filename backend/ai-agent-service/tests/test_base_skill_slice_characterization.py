@@ -309,7 +309,7 @@ def _tools():
         _tool(_ToolAImages, "product_manage",
               parameters={"properties": {"images": {}, "detail_images": {}}}),
         _tool(_ToolAPrice, "product_manage_noimg", parameters={"properties": {"price": {}}}),
-        _tool(_ToolA, "logistics_track", parameters={"properties": {"order_id": {}}}),
+        _tool(_ToolA, "production_progress_query", parameters={"properties": {"order_no": {}}}),
         _tool(_Tool, "plain"),
     ]
 
@@ -342,7 +342,7 @@ def _denial_surface(bs):
         "_ORDER_WITHDRAWAL_ANCHORS", "_ORDER_WITHDRAWAL_NEGATIONS", "_ORDER_WITHDRAWAL_WINDOW",
         "_STALL_CORRECTIVE", "_TEXT_DENIAL_CORRECTIVE", "_TEXT_DENIAL_CORRECTIVE_MIDORDER",
         "_TEXT_DENIAL_CORRECTIVE_BIZ", "_TEXT_DENIAL_CORRECTIVE_PRODUCT_IMAGE",
-        "_LOGISTICS_CHAIN_CORRECTIVE", "ORDER_WRITE_TOOL", "PRODUCT_IMAGE_WRITE_TOOL",
+        "ORDER_WRITE_TOOL", "PRODUCT_IMAGE_WRITE_TOOL",
     ]}}
     texts = {}
     for t in DENIAL_TEXTS:
@@ -369,26 +369,13 @@ def _denial_surface(bs):
         [[], [{"name": "order_query"}], [{"name": "validate_input"}],
          [{"name": "interact"}], [{"name": "order_create"}], [None, {"name": ""}], None]
     ]
-    out["logistics"] = {
-        "corrective": bs._logistics_chain_corrective(["SO-1"]),
-        "corrective_empty": bs._logistics_chain_corrective([]),
-        "incomplete": [
-            bs._logistics_chain_incomplete(intent_name=i, registry=_Registry(_tools()),
-                                           order_nos=o, executed_tools=e)
-            for i, o, e in [("logistics_track", ["SO-1"], set()),
-                            ("logistics_track", [], set()),
-                            ("logistics_track", ["SO-1"], {"logistics_track"}),
-                            ("order_query", ["SO-1"], set()),
-                            ("logistics_track", ["SO-1"], None)]
-        ],
-    }
     regs = {"full": _Registry(_tools()), "empty": _Registry([]), "none": None,
             "boom": _BoomRegistry()}
     facts = {}
     for label, reg in regs.items():
         facts[label] = {
             "has_order_create": bs._registry_has_tool(reg, "order_create"),
-            "has_logistics": bs._registry_has_tool(reg, "logistics_track"),
+            "has_production_progress": bs._registry_has_tool(reg, "production_progress_query"),
             "order_write_here": bs._order_write_tool_here(reg),
             "cap_available": [bs._order_capability_available(reg, order_in_progress=x)
                               for x in (False, True)],

@@ -54,7 +54,7 @@ Tool 是 AI 客服系统的核心业务能力单元。系统基于 **Hermes Agen
 
 | 规则 | 要求 | 示例 |
 |------|------|------|
-| name | 蛇形命名，动词_名词 | `order_query`, `product_search`, `logistics_track` |
+| name | 蛇形命名，动词_名词 | `order_query`, `product_search`, `customer_order_query` |
 | description | 清晰描述功能 + 调用时机 | "查询订单状态...当用户询问订单时调用" |
 | parameters | JSON Schema 标准 | `{"type": "object", "properties": {...}}` |
 
@@ -66,7 +66,6 @@ Tool 是 AI 客服系统的核心业务能力单元。系统基于 **Hermes Agen
 |-----------|------|------|
 | `order_query` | 订单 | 查询订单状态、详情 |
 | `order_list` | 订单 | 查询用户的订单列表 |
-| `logistics_track` | 物流 | 查询物流轨迹信息 |
 | `product_search` | 售前 | 搜索商品（关键词、分类、价格） |
 | `product_detail` | 售前 | 查询商品详情（规格、价格、库存） |
 | `product_recommend` | 售前 | 基于需求推荐商品 |
@@ -74,6 +73,10 @@ Tool 是 AI 客服系统的核心业务能力单元。系统基于 **Hermes Agen
 | `after_sales_query` | 售后 | 查询售后进度 |
 | `knowledge_search` | 知识库 | 查询面料知识库（自托管 RAG / DashVector） |
 | `human_handoff` | 转接 | 转接人工客服 |
+
+> 🔴 2026-12-04（issue #9570）：`logistics_track`（B 端）/ `customer_logistics_track`（C 端）已随
+> 「物流轨迹追踪整体退场」删除（用户裁定「物流系统已经具备这个能力了，我们不需要额外提供了」）——
+> 本节工具清单、目录树与注册示例中的旧条目均按**已退场**处理，不再列出。
 
 #### 管理助手 Tools (ai-agent-service)
 
@@ -752,7 +755,6 @@ ai-agent-service/
 │   │   ├── __init__.py             # 自动注册所有 Tool
 │   │   ├── order_query.py
 │   │   ├── order_list.py
-│   │   ├── logistics_track.py
 │   │   ├── product_search.py
 │   │   ├── product_detail.py
 │   │   ├── product_recommend.py
@@ -792,7 +794,6 @@ packages/
 # 导入即注册（@ToolRegistry.register 装饰器）
 from .order_query import OrderQueryTool
 from .order_list import OrderListTool
-from .logistics_track import LogisticsTrackTool
 from .product_search import ProductSearchTool
 from .product_detail import ProductDetailTool
 from .product_recommend import ProductRecommendTool

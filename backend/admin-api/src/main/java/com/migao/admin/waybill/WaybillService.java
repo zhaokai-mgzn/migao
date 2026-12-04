@@ -63,18 +63,6 @@ public class WaybillService {
         return result;
     }
 
-    /** 轨迹查询（P0 无 Java 侧实现 ⇒ 恒 422「未接入」，不返回空轨迹冒充「查过了」）。 */
-    public WaybillTrackResult track(Long tenantId, String trackingNo) {
-        if (trackingNo == null || trackingNo.isBlank()) {
-            throw com.migao.admin.exception.BusinessException.validationError("运单号为空，无法查询轨迹");
-        }
-        Carrier carrier = registry.carrierOf(configService.configuredCarrierCode(tenantId));
-        if (!carrier.canTrack()) {
-            throw WaybillUnsupportedException.of(carrier.code(), "轨迹查询");
-        }
-        return registry.providerOf(carrier).track(trackingNo.trim());
-    }
-
     /**
      * 能力面（对外形状）。{@code configuredCarrier} = 库里存的原值（可能为 {@code null}）；
      * {@code effectiveCarrier} = 解析后的生效承运商（未登记 ⇒ manual）。

@@ -7,7 +7,7 @@
  * 会话洞察面板基于这条工作链重建「工作台账」：
  *   1. 处理进度 — 工具调用时间线（做了什么 / 做到哪一步 / 哪里失败）
  *   2. 待确认   — 黄金策在等待用户确认的交互卡（写操作安全闸）
- *   3. 业务对象 — 会话涉及的订单/商品/物流/售后/客户实体，点击可追问
+ *   3. 业务对象 — 会话涉及的订单/商品/售后/客户实体，点击可追问
  *
  * 历史接口只持久化 {tool, args} 形状的 tool_calls（无 status/result），
  * normalizeToolCall 统一归一化为前端形状，保证刷新页面后洞察数据依然可靠。
@@ -19,13 +19,12 @@ import type { ChatMessage, ChatCard, InteractiveComponent } from '@/types'
 // ═══════════════════════════════════════════════════
 
 export type InsightDomain =
-  | 'order' | 'product' | 'logistics' | 'aftersale' | 'customer'
+  | 'order' | 'product' | 'aftersale' | 'customer'
   | 'inventory' | 'staff' | 'settings' | 'data' | 'workflow'
 
 export const DOMAIN_LABELS: Record<InsightDomain, string> = {
   order: '订单',
   product: '商品',
-  logistics: '物流',
   aftersale: '售后',
   customer: '客户',
   inventory: '库存',
@@ -49,8 +48,6 @@ const TOOL_META: Record<string, ToolMeta> = {
   order_query: { label: '查询订单', domain: 'order', write: false },
   order_manage: { label: '订单管理', domain: 'order', write: true },
   order_create: { label: '创建订单', domain: 'order', write: true },
-  // 物流
-  logistics_track: { label: '查询物流', domain: 'logistics', write: false },
   // 售后
   aftersale_query: { label: '查询售后', domain: 'aftersale', write: false },
   aftersale_create: { label: '创建售后工单', domain: 'aftersale', write: true },
@@ -196,7 +193,7 @@ export function detectPendingInteraction(messages: ChatMessage[]): InteractiveCo
 // 业务对象实体提取
 // ═══════════════════════════════════════════════════
 
-export type EntityType = 'order' | 'product' | 'logistics' | 'aftersale' | 'customer' | 'processing'
+export type EntityType = 'order' | 'product' | 'aftersale' | 'customer' | 'processing'
 
 export interface SessionEntity {
   type: EntityType
@@ -209,7 +206,6 @@ export interface SessionEntity {
 export const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
   order: '订单',
   product: '商品',
-  logistics: '物流',
   aftersale: '售后',
   customer: '客户',
   processing: '加工项',
@@ -223,8 +219,6 @@ function makeEntity(type: EntityType, value: unknown): SessionEntity | null {
       return { type, value: v, label: `订单 ${v}`, followUp: `查看订单 ${v}` }
     case 'product':
       return { type, value: v, label: `商品 ${v}`, followUp: `查看 ${v} 详情` }
-    case 'logistics':
-      return { type, value: v, label: `物流 ${v}`, followUp: `查询物流 ${v}` }
     case 'aftersale':
       return { type, value: v, label: `售后 ${v}`, followUp: `查看售后工单 ${v}` }
     case 'customer':
@@ -251,7 +245,6 @@ function extractFromToolCall(tc: NormalizedToolCall): SessionEntity[] {
   const push = (e: SessionEntity | null) => { if (e) out.push(e) }
 
   push(makeEntity('order', firstString(input, ['order_id', 'order_no', 'orderId'])))
-  push(makeEntity('logistics', firstString(input, ['tracking_no', 'trackingNo'])))
   push(makeEntity('aftersale', firstString(input, ['ticket_no', 'ticketNo', 'aftersale_id', 'aftersaleId', 'ticket_id'])))
   push(makeEntity('customer', firstString(input, ['customer_name', 'customerName', 'customer_id', 'customerId'])))
   push(makeEntity('processing', firstString(input, ['processing_item_name', 'processingItemName', 'item_name'])))
@@ -290,14 +283,12 @@ function extractFromResult(result: unknown): SessionEntity[] {
     }
   }
 
-  // 物流 / 售后 / 客户 / 商品
-  push(makeEntity('logistics', firstString(result, ['tracking_no', 'trackingNo'])))
+  // 售后 / 客户 / 商品
   const product = isRecord(result.product) ? result.product : null
   if (product) push(makeEntity('product', firstString(product, ['name'])))
   push(makeEntity('aftersale', firstString(result, ['ticket_no', 'ticketNo'])))
   push(makeEntity('customer', firstString(result, ['customer_name', 'customerName'])))
   if (data) {
-    push(makeEntity('logistics', firstString(data, ['tracking_no', 'trackingNo'])))
     const dataProduct = isRecord(data.product) ? data.product : null
     if (dataProduct) push(makeEntity('product', firstString(dataProduct, ['name'])))
     push(makeEntity('aftersale', firstString(data, ['ticket_no', 'ticketNo'])))
@@ -340,9 +331,6 @@ function extractFromCard(card: ChatCard): SessionEntity[] {
       push(makeEntity('product', firstString(product, ['name'])))
       break
     }
-    case 'logistics':
-      push(makeEntity('logistics', firstString(data, ['tracking_no', 'trackingNo'])))
-      break
     default:
       break
   }
@@ -432,8 +420,6 @@ export interface SessionBrief {
 const QUERY_GROUP: Record<string, string> = {
   order_query: 'order',
   aftersale_query: 'aftersale',
-  logistics_track: 'logistics',
-  customer_logistics_track: 'logistics',
   product_search: 'product',
   product_detail: 'product',
   processing_item_query: 'processing',
@@ -444,7 +430,6 @@ const QUERY_GROUP: Record<string, string> = {
 const QUERY_BRIEF: Record<string, (n: number) => string> = {
   order: n => `查询了 ${n} 笔订单`,
   aftersale: n => `查询了 ${n} 个售后`,
-  logistics: n => `查询了 ${n} 条物流`,
   product: n => `查看了 ${n} 个商品`,
   processing: n => `查询了 ${n} 个加工项`,
   data: () => '查看了经营数据',
@@ -577,9 +562,9 @@ export function extractFailedActions(messages: ChatMessage[]): FailedAction[] {
 
 export interface LedgerRow {
   type: EntityType
-  /** 业务标签：订单 A001 / 商品 遮光窗帘 / 物流 SF123 */
+  /** 业务标签：订单 A001 / 商品 遮光窗帘 */
   label: string
-  /** 业务状态原文（订单状态/物流状态等，组件层转文案与配色） */
+  /** 业务状态原文（订单状态等，组件层转文案与配色） */
   status?: string
   amount?: number
   customer?: string
@@ -631,17 +616,6 @@ export function extractLedgerRows(messages: ChatMessage[]): LedgerRow[] {
           } else {
             add(rowFromOrder(data))
           }
-          break
-        }
-        case 'logistics': {
-          const no = toStr(data.trackingNo ?? data.tracking_no)
-          if (!no) break
-          add({
-            type: 'logistics',
-            label: `物流 ${no}`,
-            status: toStr(data.status) || undefined,
-            followUp: `查询物流 ${no}`,
-          })
           break
         }
         case 'product_list': {

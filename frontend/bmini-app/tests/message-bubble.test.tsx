@@ -15,11 +15,6 @@ jest.mock('../src/components/cards/ProductCard', () => {
     return <div data-testid="product-card">{data?.name || 'product'}</div>
   }
 })
-jest.mock('../src/components/cards/LogisticsCard', () => {
-  return function MockLogisticsCard() {
-    return <div data-testid="logistics-card">logistics</div>
-  }
-})
 jest.mock('../src/components/cards/ProductionProgressCard', () => {
   return function MockProductionProgressCard() {
     return <div data-testid="production-progress-card">progress</div>
@@ -132,20 +127,6 @@ describe('MessageBubble', () => {
     render(<MessageBubble message={msg} />)
 
     expect(screen.getByTestId('product-card')).toBeTruthy()
-  })
-
-  it('应渲染物流卡片', () => {
-    const msg: Message = {
-      ...baseMsg,
-      role: 'assistant',
-      content: '物流信息：',
-      cards: [
-        { type: 'logistics', data: { status: '运输中' } },
-      ],
-    }
-    render(<MessageBubble message={msg} />)
-
-    expect(screen.getByTestId('logistics-card')).toBeTruthy()
   })
 
   it('后端永不产出的卡型落可理解占位（#4016 P14 裁掉 knowledge 死分支）', () => {

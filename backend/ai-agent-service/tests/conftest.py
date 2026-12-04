@@ -42,8 +42,6 @@ os.environ.setdefault(
     "JWT_PUBLIC_KEY",
     "-----BEGIN PUBLIC KEY-----\nTESTKEY\n-----END PUBLIC KEY-----",
 )
-os.environ.setdefault("LOGISTICS_API_URL", "https://wuliu.market.alicloudapi.com/kdi")
-os.environ.setdefault("LOGISTICS_APPCODE", "test-appcode")
 os.environ.setdefault("SSE_TIMEOUT", "300")
 os.environ.setdefault("SSE_PING_INTERVAL", "30")
 os.environ.setdefault("CORS_ALLOWED_ORIGINS", "http://localhost:3000")

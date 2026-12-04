@@ -692,8 +692,6 @@ _PAGE_WHITELIST = frozenset({
     "customer_order_query",
     "product_search",
     "product_detail",
-    "logistics_track",
-    "customer_logistics_track",
     "aftersale_query",
     "knowledge_faq",
     "dashboard_stats",

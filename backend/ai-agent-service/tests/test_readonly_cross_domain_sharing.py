@@ -325,11 +325,12 @@ class TestPersonaBoundaryIsHard:
             f"persona 家族集不含 mibao/xiaobu（实测 {sorted(by_persona)}）—— 见证指错对象")
         b_only_readonly = (by_persona["mibao"] - by_persona["xiaobu"]) & _read_only_names()
         assert b_only_readonly == {
-            # ── 存量 7 把（#4125 见证起点；`batch_stock_query` 见 #5188 改判）───────────
+            # ── 存量 6 把（#4125 见证起点；`batch_stock_query` 见 #5188 改判；
+            #    issue #9570 退场 1 把：`logistics_track` 随物流轨迹追踪整体下线）───────────
             # issue #5188：批次账 / 省料度量（声明 `product:list` ⇒ C 端恒不可达；
             # 含批次成本与省料金额，属内部口径）
             "batch_stock_query",
-            "dashboard_stats", "logistics_track", "order_query", "piecework_query",
+            "dashboard_stats", "order_query", "piecework_query",
             "processing_order_query", "production_worklog_query",
             # ── #5247 ① 收窄为只读的 8 把（写 action 已删除，见各工具文件的 #5247 注释）──
             # issue #7050 **退场 1 把**：`employee_manage` 的 create/update 已接回 ⇒ `read_only`

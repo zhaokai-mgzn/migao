@@ -79,7 +79,7 @@ PY
 | `persona` 分布 | 缺省（双端）**895** / `mibao` **68** / `xiaobu` **53** |
 | `skip_reason` 非空 | **861**（不进 runner 实跑面；本包重锚前为 861 —— 已 un-skip `HR-002` / `HR-010`，见 §3） |
 | B 端（黄金策）可跑工具集 | **41** 个 |
-| C 端专属（B 端无） | **8** 个：`aftersale_create` / `aftersale_query` / `curtain_calc` / `customer_address_query` / `customer_logistics_track` / `customer_order_query` / `order_create` / `payment_qrcode_query` |
+| C 端专属（B 端无） | **8** 个：`aftersale_create` / `aftersale_query` / `curtain_calc` / `customer_address_query` / ~~`customer_logistics_track`~~（2026-12-04 随 issue #9570 退场） / `customer_order_query` / `order_create` / `payment_qrcode_query` |
 | **A**（**射程内**：B 端用例的期望/效果层要求创建商品/订单/单据） | **0**（全库原始命中 **17** 条，**全部**是 `persona: xiaobu` ⇒ 射程外） |
 | **C**（双端 + 无 skip + 全部期望分支都不在 B 端工具集） | **0** |
 | **D**（`assertion_key_violations` 判据） | **0** |
