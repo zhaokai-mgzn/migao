@@ -13,6 +13,8 @@ export interface KfAiSession {
   sessionId: string
   openKfid: string
   externalUserid: string
+  /** 企微昵称（issue #9574）；企微不返回时缺省/null ⇒ 回落 external_userid 尾号 */
+  externalName?: string | null
   state: number | null
   lastMsgAt: string | null
 }
@@ -99,10 +101,11 @@ export function toAiRows(list: KfAiSession[]): KfAiRow[] {
             ? '企微侧人工接待中：本平台发不出消息'
             : 'AI 正在接待，可随时接管'
       const ref = s.externalUserid ? s.externalUserid.slice(-4) : null
+      const name = (s.externalName ?? '').trim()
       return {
         kind: 'ai' as const,
         id: s.sessionId,
-        title: ref ? `微信顾客 · ${ref}` : '顾客',
+        title: name || (ref ? `微信顾客 · ${ref}` : '顾客'),
         ref,
         state,
         hint,

@@ -14,6 +14,7 @@ import com.migao.admin.mapper.CustomerProfileMapper;
 import com.migao.admin.service.kf.KfSendService;
 import com.migao.admin.service.kf.KfStateBlockedException;
 import com.migao.admin.service.kf.KfSessionStatusProvider;
+import com.migao.admin.service.kf.KfCustomerProfileService;
 import com.migao.admin.time.BusinessClock;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -51,6 +52,10 @@ public class AgentSessionService extends ServiceImpl<AgentSessionMapper, AgentSe
     /** 微信客服会话状态装饰（issue #9198）：渠道标识 / 发送状态 / 48h 预算；未启用时为 null。 */
     @Autowired(required = false)
     private KfSessionStatusProvider kfSessionStatusProvider;
+
+    /** 微信顾客昵称/头像（issue #9574）：企微 kf/customer/batchget；未启用时为 null。 */
+    @Autowired(required = false)
+    private KfCustomerProfileService kfCustomerProfileService;
 
     private final AgentSessionMapper agentSessionMapper;
     private final AgentMessageMapper agentMessageMapper;
@@ -166,6 +171,16 @@ public class AgentSessionService extends ServiceImpl<AgentSessionMapper, AgentSe
             }
         }
 
+        // 顾客昵称/头像（issue #9574）：必须在状态装饰之后 —— 它依赖 decorate 填好的 open_kfid / external_userid。
+        // 失败**不得**让列表打不开：昵称只是锦上添花，回落尾号仍可用。
+        if (kfCustomerProfileService != null) {
+            try {
+                kfCustomerProfileService.decorateNames(responses);
+            } catch (Exception e) {
+                log.warn("微信顾客昵称装饰失败（列表照常返回）: {}", e.getMessage());
+            }
+        }
+
         return PageResponse.of(resultPage.getTotal(), resultPage.getCurrent(), resultPage.getSize(), responses);
     }
 
@@ -219,6 +234,14 @@ public class AgentSessionService extends ServiceImpl<AgentSessionMapper, AgentSe
                 kfSessionStatusProvider.decorateDetail(detail);
             } catch (Exception e) {
                 log.warn("微信客服状态装饰失败（详情照常返回）: {}", e.getMessage());
+            }
+        }
+
+        if (kfCustomerProfileService != null) {
+            try {
+                kfCustomerProfileService.decorateDetail(detail);
+            } catch (Exception e) {
+                log.warn("微信顾客昵称装饰失败（详情照常返回）: {}", e.getMessage());
             }
         }
         return detail;

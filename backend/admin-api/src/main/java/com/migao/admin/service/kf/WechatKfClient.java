@@ -53,6 +53,33 @@ public class WechatKfClient {
         return token;
     }
 
+    /** 顾客基础信息（issue #9574）：微信客服只给昵称/头像，**不返回手机号**。 */
+    public record KfCustomer(String externalUserid, String nickname, String avatar) {
+    }
+
+    /**
+     * 批量取顾客昵称/头像（issue #9574）：{@code /cgi-bin/kf/customer/batchget}。
+     *
+     * <p>单批 ≤100 由调用方保证；只解析 {@code customer_list}，其余字段忽略。</p>
+     */
+    public Map<String, KfCustomer> batchGetCustomers(String accessToken, List<String> externalUserids) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("external_userid_list", externalUserids);
+        JsonNode node = post(accessToken, "/cgi-bin/kf/customer/batchget", body);
+        check(node);
+        Map<String, KfCustomer> out = new LinkedHashMap<>();
+        for (JsonNode item : node.path("customer_list")) {
+            String id = item.path("external_userid").asText(null);
+            if (id == null || id.isBlank()) {
+                continue;
+            }
+            out.put(id, new KfCustomer(id,
+                    item.path("nickname").asText(null),
+                    item.path("avatar").asText(null)));
+        }
+        return out;
+    }
+
     /** 增量拉取消息；has_more 的循环由调用方负责（空 msg_list 也要推进，见设计 §5）。 */
     public JsonNode syncMsg(String accessToken, String openKfId, String cursor, String token, int limit) {
         Map<String, Object> body = new LinkedHashMap<>();
