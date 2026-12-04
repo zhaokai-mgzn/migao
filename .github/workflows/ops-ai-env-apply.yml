@@ -1,0 +1,119 @@
+name: Ops AI Env Apply (ASR / Image)
+
+# 一次性运维：把 MaaS（阿里云 token plan）的 key 与模型名写进服务器的 `.env.ai-agent`。
+#
+# 🔴 为什么必须由 Actions 来做（客户端不能直连服务器）：
+#   生产 ai-agent 的 key 只在服务器 `/opt/migao-deploy/.env.ai-agent`，而本机没有 SSH/云 CLI；
+#   唯一受控通道 = 云助手（run-command），凭据复用部署 secrets。
+#
+# 🔴 安全边界：
+#   · key **只来自仓库 secret `ASR_API_KEY`**，不通过 workflow input 传入（input 会进运行历史）；
+#   · 脚本里对 key 的位置只打印「已设置（格式 sk-sp-…）」，绝不回显；
+#   · 只改 `.env.ai-agent` 的这 5 个键，先备份，幂等 upsert；
+#   · 容器重建交给 deploy-ai-agent-service（容器生命周期的唯一入口），本 workflow 不碰 docker。
+on:
+  workflow_dispatch:
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install Aliyun CLI
+        run: |
+          curl -fsSL --retry 3 https://aliyuncli.alicdn.com/aliyun-cli-linux-latest-amd64.tgz -o /tmp/aliyun.tgz
+          tar xzf /tmp/aliyun.tgz -C /tmp && sudo mv /tmp/aliyun /usr/local/bin/
+          aliyun configure set --access-key-id "$AK" --access-key-secret "$SK" --region "$REGION"
+          aliyun plugin install --names aliyun-cli-swas-open >/dev/null 2>&1 || true
+        env:
+          AK: ${{ secrets.ALIYUN_ACCESS_KEY_ID }}
+          SK: ${{ secrets.ALIYUN_ACCESS_KEY_SECRET }}
+          REGION: cn-hangzhou
+
+      - name: Apply AI env on instance
+        env:
+          AK: ${{ secrets.ALIYUN_ACCESS_KEY_ID }}
+          SK: ${{ secrets.ALIYUN_ACCESS_KEY_SECRET }}
+          REGION: cn-hangzhou
+          INSTANCE: b23c69e599524b1da719734f72e6a0e3
+          MAAS_KEY: ${{ secrets.ASR_API_KEY }}
+        run: |
+          set -euo pipefail
+          aliyun configure set --access-key-id "$AK" --access-key-secret "$SK" --region "$REGION"
+
+          python3 - "$MAAS_KEY" <<'PY' > /tmp/apply.sh
+          import shlex, sys
+          key = sys.argv[1]
+          script = f'''set -u
+          D=/opt/migao-deploy
+          F="$D/.env.ai-agent"
+          [ -f "$F" ] || {{ echo "ABORT: $F 不存在"; exit 3; }}
+          cp -a "$F" "$F.bak.$(date +%s)"
+          upsert() {{
+            k="$1"; v="$2"
+            if grep -q "^$k=" "$F"; then
+              sed -i "s|^$k=.*|$k=$v|" "$F"
+            else
+              printf '%s=%s\\n' "$k" "$v" >> "$F"
+            fi
+          }}
+          upsert ASR_API_KEY {shlex.quote(key)}
+          upsert ASR_MODE http
+          upsert ASR_HTTP_MODEL qwen-audio-3.0-asr-flash
+          upsert IMAGE_GEN_ENABLED true
+          upsert IMAGE_GEN_MODELS qwen-image-3.0-pro
+          echo "--- 生效值（不含 key）---"
+          grep -E '^(ASR_MODE|ASR_HTTP_MODEL|IMAGE_GEN_ENABLED|IMAGE_GEN_MODELS)=' "$F"
+          if grep -q '^ASR_API_KEY=sk-sp-' "$F"; then echo "ASR_API_KEY: 已设置（sk-sp-… 格式，值不打印）"; else echo "ASR_API_KEY: 格式异常"; exit 4; fi
+          '''
+          print(script)
+          PY
+
+          B64=$(base64 -w0 < /tmp/apply.sh)
+          run_cmd() {
+            local k=$1 c=$2; shift 2
+            local out1 out2
+            out1=$(aliyun swas-open "$k" "$@" 2>&1) && { echo "$out1"; return 0; }
+            if echo "$out1" | grep -qE "not a valid api|unknown flag"; then
+              local camel=() a
+              for a in "$@"; do
+                case "$a" in
+                  --instance-id) camel+=(--InstanceId) ;;
+                  --biz-region-id) camel+=(--RegionId) ;;
+                  --name) camel+=(--Name) ;;
+                  --type) camel+=(--Type) ;;
+                  --timeout) camel+=(--Timeout) ;;
+                  --command-content) camel+=(--CommandContent) ;;
+                  --invoke-id) camel+=(--InvokeId) ;;
+                  *) camel+=("$a") ;;
+                esac
+              done
+              out2=$(aliyun swas-open "$c" "${camel[@]}" 2>&1) && { echo "$out2"; return 0; }
+              out1="$out1 | camel-fallback: $out2"
+            fi
+            echo "$out1"; return 1
+          }
+
+          INVOKE=$(run_cmd run-command RunCommand \
+            --instance-id "$INSTANCE" --biz-region-id "$REGION" \
+            --name "ai-env-apply" --type RunShellScript --timeout 120 \
+            --command-content "echo $B64 | base64 -d > /tmp/apply.sh; bash /tmp/apply.sh") || { echo "$INVOKE" | head -c 1200; exit 1; }
+          ID=$(echo "$INVOKE" | grep -oE '"InvokeId"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
+          echo "invoke id: $ID"
+          [ -n "$ID" ] || { echo "::error::拿不到 InvokeId"; exit 1; }
+
+          for i in $(seq 1 24); do
+            sleep 5
+            OUT=$(run_cmd describe-invocation-result DescribeInvocationResult \
+              --instance-id "$INSTANCE" --biz-region-id "$REGION" --invoke-id "$ID" 2>&1) || true
+            STATE=$(echo "$OUT" | grep -oE '"InvocationStatus"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
+            echo "poll $i: ${STATE:-?}"
+            case "${STATE:-}" in
+              Success|Failed|Timeout|Stopped)
+                RAW=$(echo "$OUT" | grep -oE '"Output"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed -E 's/^[^:]*:[[:space:]]*"//; s/"$//')
+                if [ -n "$RAW" ]; then echo "$RAW" | base64 -d 2>/dev/null || echo "OUTPUT-UNREADABLE"; else echo "::error::无 Output"; fi
+                [ "$STATE" = "Success" ] || exit 1
+                exit 0 ;;
+            esac
+          done
+          echo "::error::超时未见终态"; exit 1
