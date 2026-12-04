@@ -1,6 +1,7 @@
 // case_ids: KF-016
 package com.migao.admin.service.kf;
 
+import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.entity.KfChannel;
 import com.migao.admin.entity.KfOutbox;
@@ -8,18 +9,23 @@ import com.migao.admin.entity.KfSessionRemote;
 import com.migao.admin.mapper.KfChannelMapper;
 import com.migao.admin.mapper.KfOutboxMapper;
 import com.migao.admin.mapper.KfSessionRemoteMapper;
+import org.apache.ibatis.annotations.Update;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Method;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -90,5 +96,93 @@ class KfOutboxSenderTest {
 
         assertThat(sender.sendOnce()).isZero();
         verify(outboxMapper).markFailed(9L, "failed", 45015);
+    }
+
+    @Test
+    @DisplayName("凭证类失效（40001 Secret 被重置）⇒ 渠道 active→expired（issue #9578）")
+    void credentialFailureExpiresChannel() {
+        stubSingleOutbox("m1");
+        when(channelMapper.selectByOpenKfid("wk")).thenReturn(activeChannel());
+        when(tokenService.token(any(KfChannel.class)))
+                .thenThrow(new KfApiException(40001, "invalid credential"));
+
+        assertThat(sender.sendOnce()).isZero();
+        verify(channelMapper).markExpired("ch1", 1L);
+        // 状态变更不替代失败归因：outbox 照旧落 failed + fail_type
+        verify(outboxMapper).markFailed(9L, "failed", 40001);
+    }
+
+    @Test
+    @DisplayName("误伤面：业务错 45009（接口频率超限）⇒ 渠道状态不动（issue #9578）")
+    void businessErrorKeepsChannelActive() {
+        stubSingleOutbox("m1");
+        when(channelMapper.selectByOpenKfid("wk")).thenReturn(activeChannel());
+        when(tokenService.token(any(KfChannel.class)))
+                .thenThrow(new KfApiException(45009, "api freq out of limit"));
+
+        assertThat(sender.sendOnce()).isZero();
+        verify(channelMapper, never()).markExpired(anyString(), anyLong());
+        verify(outboxMapper).markFailed(9L, "failed", 45009);
+    }
+
+    @Test
+    @DisplayName("幂等：同渠道两条 outbox 同时失效也只从 active 翻一次，不覆盖 revoked/unauthorized")
+    void credentialFailureIsIdempotent() throws Exception {
+        when(outboxMapper.claimDue(any(), anyInt(), anyString())).thenReturn(List.of(
+                outboxRow(9L, "m1"), outboxRow(10L, "m2")));
+        when(remoteMapper.selectBySessionId("s1")).thenReturn(
+                KfSessionRemote.builder().sessionId("s1").openKfid("wk").externalUserid("wm").build());
+        when(channelMapper.selectByOpenKfid("wk")).thenReturn(activeChannel());
+        when(tokenService.token(any(KfChannel.class)))
+                .thenThrow(new KfApiException(42001, "access_token expired"));
+        // 第一次真的翻了（1 行）；第二次条件已不满足（0 行）—— 调用方不需要、也不许再写别的状态
+        when(channelMapper.markExpired("ch1", 1L)).thenReturn(1, 0);
+
+        assertThat(sender.sendOnce()).isZero();
+
+        verify(channelMapper, times(2)).markExpired("ch1", 1L);
+        verify(outboxMapper, times(2)).markFailed(anyLong(), eq("failed"), eq(42001));
+
+        // 幂等的真正落点是 SQL 谓词（mock 掉 mapper 时断言不到它）⇒ 直接读注解
+        Method m = KfChannelMapper.class.getMethod("markExpired", String.class, Long.class);
+        String sql = String.join(" ", m.getAnnotation(Update.class).value());
+        assertThat(sql)
+                .as("只允许 active → expired；覆盖 revoked/unauthorized 会把人工结论改掉")
+                .contains("status = 'expired'")
+                .contains("status = 'active'")
+                .contains("id = #{id}")
+                .contains("tenant_id = #{tenantId}");
+        assertThat(m.getAnnotation(InterceptorIgnore.class).tenantLine())
+                .as("调度线程没有 TenantContext ⇒ 必须显式 @InterceptorIgnore")
+                .isEqualTo("true");
+    }
+
+    @Test
+    @DisplayName("expired 写失败不影响发送失败归因（outbox 照旧 failed + fail_type）")
+    void stateWriteFailureDoesNotEatOutboxAttribution() {
+        stubSingleOutbox("m1");
+        when(channelMapper.selectByOpenKfid("wk")).thenReturn(activeChannel());
+        when(tokenService.token(any(KfChannel.class)))
+                .thenThrow(new KfApiException(40001, "invalid credential"));
+        when(channelMapper.markExpired("ch1", 1L)).thenThrow(new IllegalStateException("db down"));
+
+        assertThat(sender.sendOnce()).isZero();
+        verify(outboxMapper).markFailed(9L, "failed", 40001);
+    }
+
+    private static KfChannel activeChannel() {
+        return KfChannel.builder().id("ch1").tenantId(1L).corpId("corp").openKfid("wk")
+                .status(KfChannel.STATUS_ACTIVE).build();
+    }
+
+    private static KfOutbox outboxRow(long id, String msgid) {
+        return KfOutbox.builder().id(id).sessionId("s1").msgid(msgid)
+                .parts("[{\"type\":\"text\",\"content\":\"hi\"}]").build();
+    }
+
+    private void stubSingleOutbox(String msgid) {
+        when(outboxMapper.claimDue(any(), anyInt(), anyString())).thenReturn(List.of(outboxRow(9L, msgid)));
+        when(remoteMapper.selectBySessionId("s1")).thenReturn(
+                KfSessionRemote.builder().sessionId("s1").openKfid("wk").externalUserid("wm").build());
     }
 }

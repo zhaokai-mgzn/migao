@@ -43,6 +43,17 @@ public class KfAccessTokenService {
         return token;
     }
 
+    /**
+     * 绕缓存强制取一次 token（issue #9578 低频复核用）。
+     *
+     * <p>缓存命中时 {@link #token(KfChannel)} 根本不会出站 ⇒ 发现不了「secret 已被重置」；
+     * 复核必须真打一次 gettoken（失败抛 {@link KfApiException}，凭证类由调用方判定）。</p>
+     */
+    public String refresh(KfChannel channel) {
+        cache.remove(channel.getCorpId());
+        return token(channel);
+    }
+
     private record Cached(String token, long expiresAtMillis) {
     }
 }
