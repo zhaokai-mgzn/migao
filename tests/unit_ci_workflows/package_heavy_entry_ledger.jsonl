@@ -217,3 +217,5 @@
 {"id":"1796254928.28429.30388","ts":"2026-12-02T23:42:08Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/da026-case-9486","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1796347448.77387.13926","ts":"2026-12-04T01:24:09Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/remove-logistics-tracking","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1796359013.12487.15433","ts":"2026-12-04T04:36:54Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/waybill-ui-hidden","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1796353732.44102.18816","ts":"2026-12-04T03:08:52Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/waybill-p1a","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1796353744.44206.5980","ts":"2026-12-04T03:09:04Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/waybill-p1a","why":"--allow-package-heavy（命令行显式）"}
