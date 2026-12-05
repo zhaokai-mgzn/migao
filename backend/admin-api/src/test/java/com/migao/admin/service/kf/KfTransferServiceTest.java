@@ -36,6 +36,7 @@ class KfTransferServiceTest {
     private KfAccessTokenService tokenService;
     private WechatKfClient client;
     private AgentSessionService agentSessionService;
+    private KfAutoAssignService kfAutoAssignService;
     private KfTransferService service;
 
     @BeforeEach
@@ -46,8 +47,9 @@ class KfTransferServiceTest {
         tokenService = mock(KfAccessTokenService.class);
         client = mock(WechatKfClient.class);
         agentSessionService = mock(AgentSessionService.class);
+        kfAutoAssignService = mock(KfAutoAssignService.class);
         service = new KfTransferService(remoteMapper, channelMapper, sessionMapper, tokenService,
-                client, agentSessionService);
+                client, agentSessionService, kfAutoAssignService);
     }
 
     @Test
@@ -63,6 +65,9 @@ class KfTransferServiceTest {
                 .thenReturn(AgentSession.builder().id("a1").build());
 
         assertThat(service.transferToHuman(1L, "s1", "客户要人工")).isEqualTo("a1");
+        // issue #9604：建出 waiting 会话后要跑「按负载分配在线坐席 + 站内信」（fail-soft 在那一侧）
+        verify(kfAutoAssignService).assignToOnlineSeat(
+                org.mockito.ArgumentMatchers.argThat(s -> s != null && "a1".equals(s.getId())));
         // 🔴 改前这里会 trans(2) + updateState(2) ⇒ 之后所有出站被企微拒收
         verify(client, never()).transServiceState(anyString(), anyString(), anyString(), eq(2));
         verify(remoteMapper, never()).updateState(anyString(), anyInt());

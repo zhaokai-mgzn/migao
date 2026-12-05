@@ -111,6 +111,8 @@ public class NotificationService {
                 .content(request.getContent())
                 .channel(request.getChannel())
                 .templateId(request.getTemplateId())
+                // 落地页（issue #9604）：调用方给了就存，前端铃铛/通知中心据此跳转
+                .targetPath(request.getTargetPath())
                 .dedupeKey(key)
                 .status("sent")
                 .sentAt(OffsetDateTime.now())

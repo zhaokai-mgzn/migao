@@ -1318,3 +1318,32 @@ cases:
         - "frontend/admin-web/tests/unit/pages/human-sessions-v2.test.tsx"
       ci: [pr-check.yml]
       verifies: []
+
+  - id: "KF-058"
+    legacy_id: ""
+    title: "转人工后按负载自动分配在线坐席，并给坐席发站内信（issue #9604）"
+    domains: [kf]
+    tier: normal
+    tags: [kf, workspace, assignment, notification]
+    truths_ref: [kf.decision]
+    user_inputs:
+      - "顾客转人工后，系统自动把会话分给负载最低的在线坐席，并给他发一条站内信"
+    precondition: "backend-contract：Mockito（AgentEmployeeMapper / AgentSessionMapper / AgentSessionService / NotificationService 替身）"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "客户负责人优先：会话带 customerId 且档案有 owner_user_id、负责人在线且未满额 ⇒ 直接分给负责人（老客户不被抢）"
+      - "否则在同租户 status=online 且 active < max_concurrent_sessions 的坐席里选；取进行中会话最少的（并列取 updated_at 早、再并列取 id）"
+      - "分配复用 assignSession（#6962 的会话/额度并发闸），不新开绕闸写路径"
+      - "分配成功才发站内信：recipient=坐席 user_id、channel=internal、target_path=/agent-workspace/human-sessions、幂等键 kf-auto-assign:<sessionId>"
+      - "无人在线 / 全部满额 ⇒ 不分配、不通知，会话留在待接待（不伪造接待人）"
+      - "分配失败 ⇒ 不通知；站内信失败 ⇒ 分配仍生效（fail-soft，转人工不 500）"
+      - "坐席没有 user_id ⇒ 分配仍生效，但不发一条没有收件人的站内信"
+    skip_reason: "[backend-contract] Java 单测，非 LLM 行为"
+    merge_log: "2026-12-05 新增（issue #9604）：转人工后按负载自动分配在线坐席 + 站内信通知（幂等键 + 工作台落地页）"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfAutoAssignServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfTransferServiceTest.java"
+      ci: [pr-check.yml]
+      verifies: []

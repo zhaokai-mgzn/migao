@@ -49,4 +49,13 @@ public class CreateNotificationRequest {
      * 模板变量（可选）
      */
     private Map<String, String> variables;
+
+    /**
+     * 点击通知后跳转的前端路径（可选，issue #9604）。
+     *
+     * <p>承载面 = `NotificationBell` / 通知中心：**有 targetPath 才可点、才跳转**
+     * （`frontend/admin-web/src/components/layout/NotificationBell.tsx` 按它 `router.push`）。
+     * 缺省 = null ⇒ 与改前行为逐字相同（只标已读，不假装可点）。</p>
+     */
+    private String targetPath;
 }
