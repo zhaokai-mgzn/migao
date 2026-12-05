@@ -1,5 +1,6 @@
 package com.migao.admin.controller;
 
+import com.migao.admin.audit.AuditLog;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.*;
 import com.migao.admin.exception.BusinessException;
@@ -68,6 +69,7 @@ public class ProductController {
      * 与订单 / 售后 / 发货 / 报工 / 入库同族）。缺头 ⇒ 原路径逐字不变（老客户端不受影响）。</p>
      */
     @RequirePermission("product:create")
+    @AuditLog(action = "create", resourceType = "product")
     @PostMapping
     public ApiResponse<ProductResponse> createProduct(
             @Valid @RequestBody ProductCreateRequest request,
@@ -86,6 +88,7 @@ public class ProductController {
      */
     @RequirePermission("product:create")
     @TenantOwnedResource("product")
+    @AuditLog(action = "update", resourceType = "product")
     @PutMapping("/{id}")
     public ApiResponse<ProductResponse> updateProduct(
             @PathVariable String id,
@@ -102,6 +105,7 @@ public class ProductController {
      * DELETE /api/admin/products/{id}
      */
     @RequirePermission("product:create")
+    @AuditLog(action = "delete", resourceType = "product")
     @DeleteMapping("/{id}")
     public ApiResponse<Void> deleteProduct(@PathVariable String id) {
         Long tenantId = TenantContext.getTenantId();
@@ -122,6 +126,7 @@ public class ProductController {
      */
     @RequirePermission("product:create")
     @TenantOwnedResource("product")
+    @AuditLog(action = "toggle_status", resourceType = "product")
     @PutMapping("/{id}/status")
     public ApiResponse<Void> updateProductStatus(
             @PathVariable String id,
@@ -143,6 +148,7 @@ public class ProductController {
      */
     @RequirePermission("product:create")
     @TenantOwnedResource("product")
+    @AuditLog(action = "update_recommend", resourceType = "product")
     @PutMapping("/{id}/recommend")
     public ApiResponse<Void> updateProductRecommended(
             @PathVariable String id,
@@ -179,6 +185,7 @@ public class ProductController {
      * Body: { "productIds": ["id1", "id2", ...] }
      */
     @RequirePermission("product:create")
+    @AuditLog(action = "batch_on_shelf", resourceType = "product")
     @PostMapping("/batch/on-shelf")
     public ApiResponse<BatchOperationResult> batchOnShelf(@RequestBody Map<String, List<String>> body) {
         Long tenantId = TenantContext.getTenantId();
@@ -195,6 +202,7 @@ public class ProductController {
      * Body: { "productIds": ["id1", "id2", ...] }
      */
     @RequirePermission("product:create")
+    @AuditLog(action = "batch_off_shelf", resourceType = "product")
     @PostMapping("/batch/off-shelf")
     public ApiResponse<BatchOperationResult> batchOffShelf(@RequestBody Map<String, List<String>> body) {
         Long tenantId = TenantContext.getTenantId();
@@ -211,6 +219,7 @@ public class ProductController {
      * Body: { "productIds": ["id1", "id2", ...] }
      */
     @RequirePermission("product:create")
+    @AuditLog(action = "batch_delete", resourceType = "product")
     @PostMapping("/batch/delete")
     public ApiResponse<BatchOperationResult> batchDelete(@RequestBody Map<String, List<String>> body) {
         Long tenantId = TenantContext.getTenantId();
@@ -226,6 +235,7 @@ public class ProductController {
      * GET /api/admin/products/export?keyword=xxx&categoryId=xxx&status=on_sale
      */
     @RequirePermission("product:list")
+    @AuditLog(action = "export", resourceType = "product")
     @GetMapping("/export")
     public void exportProducts(ProductQueryRequest query, HttpServletResponse response) throws IOException {
         Long tenantId = TenantContext.getTenantId();
@@ -246,6 +256,7 @@ public class ProductController {
      * POST /api/admin/products/import （multipart/form-data，字段名 file）
      */
     @RequirePermission("product:create")
+    @AuditLog(action = "import", resourceType = "product")
     @PostMapping("/import")
     public ApiResponse<ProductImportResult> importProducts(@RequestParam("file") MultipartFile file) {
         Long tenantId = TenantContext.getTenantId();
