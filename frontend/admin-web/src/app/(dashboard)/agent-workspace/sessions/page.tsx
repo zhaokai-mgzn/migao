@@ -113,7 +113,10 @@ export default function AgentSessionsPage() {
   const totalCount = untrusted ? null : sessions.length
 
   return (
-    <div className="h-[calc(100vh-180px)] flex flex-col">
+    /* 高度 = 父卡片（layout 里 `flex-1 flex flex-col`）的剩余空间（issue #9629，同 `/agent-workspace/human-sessions`）——
+       不再用 `h-[calc(100vh-180px)]` 魔法数（与 layout 的底部预留各算一套 ⇒ 底部白留一条），
+       也不要用 `h-full`（卡片高度非 definite ⇒ 百分比解不出来）。 */
+    <div data-testid="session-monitor" className="flex-1 min-h-0 flex flex-col">
       {/* 读面失败：**常驻**失败面 + 真重发的重试出口（不占主体高度，§31 P1 常驻面克制） */}
       {untrusted && (
         <div className="flex-shrink-0 px-5 pt-3">

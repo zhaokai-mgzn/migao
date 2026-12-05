@@ -4,8 +4,8 @@
  *
  * ## 病灶（命中测试实测，2026-10-10）
  *
- * `frontend/admin-web/src/components/ai-assistant/FloatingAssistant.tsx` 的 FAB 是
- * `fixed bottom-6 right-6 z-50 w-14 h-14`（56×56 实体按钮）。满宽表格页（本例 `/products`）
+ * `frontend/admin-web/src/components/ai-assistant/FloatingAssistant.tsx` 的 FAB 当时是
+ * `fixed bottom-6 right-6 z-50 w-14 h-14`（56×56 实体按钮；#9629 起缩到 **40×40**）。满宽表格页（本例 `/products`）
  * 的表格容器右边界与它**必然相交**：1440×980 视口实测 —— 浮球 rect `(1360,900) 56×56`、
  * 第 8 行「推荐」`<a>` rect `(1366,930) 28×20`（**完全落在浮球矩形内**），
  * `document.elementFromPoint` 在重叠点命中浮球的 `span.animate-ping` ⇒ **点击被浮球吃掉**：
@@ -19,8 +19,9 @@
  * | # | 判据 | 回归时会怎么红 |
  * |---|---|---|
  * | 1 | `<main>` 的右侧内边距 ≥ FAB 宽度 + 16px 行业余量 | 把 `pr-16` 改小 / 删掉 ⇒ 红 |
- * | 2 | FAB 仍是右下角 `fixed` 56×56 实体按钮（**锚点被挪走 ⇒ 红**，否则上面的算式失去对象） | 改尺寸/定位而不改安全区 ⇒ 红 |
+ * | 2 | FAB 仍是右下角 `fixed` 圆形实体按钮，宽度 ∈ [32,48]（#9629 起 40；**锚点被挪走 ⇒ 红**，否则上面的算式失去对象） | 改定位 / 球重新变大而安全区没跟着改 ⇒ 红 |
  * | 3 | 判别力自证：旧形态（无右侧安全区）算出的余量为**负** ⇒ 红；修后形态 ⇒ 绿 | 判据退化成恒绿 ⇒ 红 |
+ * | 4 | `<main>` 的 `pb-*` ≤ 24px（#9629：底部预留已冗余 —— 浮球整体落在右侧安全区内，与卡片水平不相交） | 把 `pb-24` 加回去 ⇒ 红（底部空出一条白带） |
  *
  * ## 边界（照实登记，§19.1）
  *
@@ -44,6 +45,14 @@ const PRODUCT_TABLE = join(REPO, 'src/components/products/ProductTable.tsx')
 const spacingPx = (n: number) => n * 4
 /** FAB 与内容的**最小**行业余量（px）—— 至少留出这么多，不许贴着算「不相交」 */
 const MIN_GUTTER_PX = 16
+/** 球宽的**允许区间**（px）：2026-12-05 起 40（issue #9629，用户「参考阿里云的设计，把按钮设计小点」） */
+const FAB_WIDTH_RANGE = { min: 32, max: 48 } as const
+
+/** `<main>` 上生效的**底部**内边距（px）：取所有 `pb-<n>` 里最大的那个 */
+function bottomPadPx(className: string): number {
+  const nums = [...className.matchAll(/(?:^|\s)pb-(\d+)(?:\s|$)/g)].map((m) => Number(m[1]))
+  return nums.length ? Math.max(...nums.map(spacingPx)) : 0
+}
 
 function readMainClassName(): string {
   const src = readFileSync(LAYOUT, 'utf-8')
@@ -54,7 +63,7 @@ function readMainClassName(): string {
 
 /**
  * FAB **锚点容器**（`data-testid="float-fab-anchor"`）的 className —— issue #9498 起
- * `fixed bottom-6 right-6` 由这一层承担（球在它里面，56×56 不变）：一个容器同时放球与
+ * `fixed bottom-6 right-6` 由这一层承担（球在它里面，宽度与球逐值相等；#9629 起 40×40）：一个容器同时放球与
  * 「隐藏到右侧」角标，角标才可能在几何上压在球上（而不是页面里另一个孤立的固定元素）。
  */
 function readFabAnchorClassNames(): string {
@@ -129,6 +138,13 @@ function fabWidthPx(classNames: string): number {
   return spacingPx(Number(m[1]))
 }
 
+/** 取 className 里 `w-<n>` / `h-<n>` 的像素值（Tailwind 刻度 ×4） */
+function sizePx(classNames: string, prefix: 'w' | 'h'): number {
+  const m = new RegExp(`(?:^|\\s)${prefix}-(\\d+)(?:\\s|$)`).exec(classNames)
+  if (!m) throw new Error(`className 里没有 \`${prefix}-<n>\` 刻度（判据需同步更新）：${classNames}`)
+  return spacingPx(Number(m[1]))
+}
+
 describe('常驻浮球安全区：容器让位，二者不相交（issue #6687）', () => {
   it('🔴 layout 的 <main> 在**所有断点**下右侧安全区 ≥ FAB 宽 + 16px', () => {
     const main = readMainClassName()
@@ -136,22 +152,28 @@ describe('常驻浮球安全区：容器让位，二者不相交（issue #6687�
     expect(minRightPxAcrossBreakpoints(main)).toBeGreaterThanOrEqual(fabWidthPx(fab) + MIN_GUTTER_PX)
   })
 
-  it('🔴 FAB 锚点仍是右下角 fixed（容器 bottom-6 right-6），球仍是 56×56 实体按钮（锚点没被挪走）', () => {
+  it('🔴 FAB 锚点仍是右下角 fixed（容器 bottom-6 right-6），球是 40×40 的小圆钮（锚点没被挪走）', () => {
     const anchor = readFabAnchorClassNames()
     expect(anchor).toContain('fixed')
     expect(anchor).toContain('bottom-6')
     expect(anchor).toContain('right-6')
-    expect(fabWidthPx(readFabClassNames())).toBe(56)
+    const width = fabWidthPx(readFabClassNames())
+    // 区间而不是钉死 40：钉死数字会把「再微调到 36/44」也判红，而真正的口径是「别回到 56 那种大球」
+    expect(width).toBeGreaterThanOrEqual(FAB_WIDTH_RANGE.min)
+    expect(width).toBeLessThanOrEqual(FAB_WIDTH_RANGE.max)
+    // 球宽 == 锚点宽 ==（高度）：圆形，别出现 40×56 那种椭圆/露底
+    expect(fabWidthPx(anchor)).toBe(width)
+    expect(sizePx(readFabClassNames(), 'h')).toBe(width)
   })
 
-  it('🔴 收起态 = 标准折叠把手（20×44、rounded-l-lg、浅底细边），且与浮球垂直中心对齐（issue #9504）', () => {
+  it('🔴 收起态 = 标准折叠把手（20×36、rounded-l-lg、浅底细边），且与浮球垂直中心对齐（issue #9504 / #9629）', () => {
     const src = readFileSync(FAB, 'utf-8')
     const m = /data-testid="float-fab-hidden-tab"[\s\S]*?className="([^"]+)"/.exec(src)
     if (!m) throw new Error('FloatingAssistant.tsx 里找不到收起把手的 className（判据需同步更新）')
     const tab = m[1]
     const px = (cls: string, prefix: 'w' | 'h') => spacingPx(Number(new RegExp(`(?:^|\\s)${prefix}-(\\d+)(?:\\s|$)`).exec(cls)![1]))
     expect(px(tab, 'w')).toBe(20)
-    expect(px(tab, 'h')).toBe(44)
+    expect(px(tab, 'h')).toBe(36)
     expect(tab).toContain('rounded-l-lg')   // 圆角矩形把手，不是"半个球"（#9504 之前的形态）
     expect(tab).toContain('bg-white')       // 浅色把手；品牌色实心块会显得突兀
     // 垂直中心必须与浮球对齐：球（锚点 bottom 24 + h 56 / 2 = 52）== 把手（bottom 30 + h 44 / 2 = 52）
@@ -182,6 +204,13 @@ describe('常驻浮球安全区：容器让位，二者不相交（issue #6687�
     // 负控：基础值与 sm 值都不能小于 FAB 宽
     const fab = readFabClassNames()
     expect(minRightPxAcrossBreakpoints(main)).toBeGreaterThanOrEqual(fabWidthPx(fab))
+  })
+
+  it('🔴 <main> 底部不再预留 ≥48px 空白带（#9629：右侧安全区已覆盖浮球 ⇒ 底部预留是纯浪费）', () => {
+    const main = readMainClassName()
+    expect(bottomPadPx(main)).toBeLessThanOrEqual(24)
+    // 判别力自证：旧形态（pb-24 = 96px）必判红 —— 那正是在线接待底部那条约 100px 白带的来源
+    expect(bottomPadPx('flex-1 px-4 sm:px-6 pr-20 sm:pr-20 pt-4 sm:pt-6 pb-24')).toBe(96)
   })
 
   it('🔴 宽表不再硬撑出宽于容器的宽度（ProductTable 的最小宽度 ≤ 原 1200）', () => {
@@ -223,4 +252,45 @@ describe('判别力自证（issue #6687 判据 3）', () => {
     const legacyMinWidth = 1200
     expect(legacyMinWidth).toBeGreaterThan(1120)
   })
+})
+
+/**
+ * 高度链守卫（issue #9629）——「底部不留白」的**每 PR 载体**。
+ *
+ * 浏览器级几何读数在 `tests/e2e/specs/dashboard/layout-height-geometry.spec.ts`（真实渲染：
+ * 卡片底边距视口底 ≤ 32px / 页面根与卡片同底 / 浮球 40 且与卡片不相交），但 PR CI 的 e2e 腿跑的是
+ * **显式 spec 列表** ⇒ 那条 spec 不会每 PR 跑（已登记 `tests/unit_ci_workflows/e2e_spec_inventory_ledger.json`
+ * 的 `_carrier_for_9629_spec`）。所以口径在这里再落一份**静态**载体：谁把高度链改回
+ * `calc(100vh-*px)` 或把卡片退回 `min-h` 魔法数 ⇒ 本组当场红，不需要浏览器。
+ */
+const HEIGHT_CHAIN_ROOTS = [
+  { file: 'src/app/(dashboard)/agent-workspace/human-sessions/page.tsx', testid: 'kf-workbench' },
+  { file: 'src/app/(dashboard)/agent-workspace/sessions/page.tsx', testid: 'session-monitor' },
+]
+
+describe('高度链：卡片 flex 链 + 两页不得回退到视口魔法数（issue #9629）', () => {
+  it('layout：<main> 纵向 flex + 卡片 `flex-1 flex flex-col`（页面根才能 flex-1 撑满）', () => {
+    const main = readMainClassName()
+    expect(main).toContain('flex-col')
+    const src = readFileSync(LAYOUT, 'utf-8')
+    const card = /data-testid="page-card"[\s\S]{0,200}?className="([^"]+)"/.exec(src)
+    const cardClass = card?.[1] ?? ''
+    // 取不到锚点 ⇒ 空串 ⇒ 下面立刻红（弱断言守卫：不做存在性断言）
+    expect(cardClass).toContain('flex-1')
+    expect(cardClass).toContain('flex-col')
+    // 卡片若退回 `min-h-[calc(...)]` 魔法数 ⇒ 页面自己的 flex-1 与它各算一套（#9629 的病根形态）
+    expect(cardClass).not.toContain('min-h-[calc(')
+  })
+
+  it.each(HEIGHT_CHAIN_ROOTS)(
+    '$file 根节点（$testid）用 flex-1 撑满卡片，class 里不再出现 calc()',
+    ({ file, testid }) => {
+      const src = readFileSync(join(REPO, file), 'utf-8')
+      const m = new RegExp(`data-testid="${testid}"[^>]*className="([^"]+)"`).exec(src)
+      const cls = m?.[1] ?? ''
+      expect(cls).toContain('flex-1')
+      // 回退到 `h-[calc(100vh-180px)]` 会让页面比卡片矮 ⇒ 底部白留（#9629 的原形态）
+      expect(cls).not.toContain('calc(')
+    },
+  )
 })
