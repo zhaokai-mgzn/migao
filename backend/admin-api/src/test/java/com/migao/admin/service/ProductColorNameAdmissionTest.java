@@ -130,7 +130,7 @@ class ProductColorNameAdmissionTest {
         // 那会**掩盖**根因链、把本判据变成假绿 ⇒ 显式对齐应用口径。
         ObjectMapper appJackson = new ObjectMapper()
                 .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
-        mockMvc = MockMvcBuilders.standaloneSetup(new ProductController(productService))
+        mockMvc = MockMvcBuilders.standaloneSetup(new ProductController(productService, org.mockito.Mockito.mock(com.migao.admin.security.ExportRateLimiter.class)))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(appJackson))
                 .build();

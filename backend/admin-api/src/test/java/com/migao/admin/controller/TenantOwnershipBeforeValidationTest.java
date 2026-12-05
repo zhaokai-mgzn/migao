@@ -75,6 +75,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("#6158 归属判定先于载荷校验（5 个写端点）")
 class TenantOwnershipBeforeValidationTest extends BaseControllerTest {
 
+    /** 导出频次闸（issue #9637 新增的构造参数）：本类不测它。 */
+    private final com.migao.admin.security.ExportRateLimiter exportRateLimiter =
+            org.mockito.Mockito.mock(com.migao.admin.security.ExportRateLimiter.class);
+
     private static final String PROD_ID = "11111111111111111111111111111111";
     private static final String CAT_ID = "22222222222222222222222222222222";
     private static final String ITEM_ID = "33333333333333333333333333333333";
@@ -183,7 +187,7 @@ class TenantOwnershipBeforeValidationTest extends BaseControllerTest {
     void crossTenantWithInvalidPayload_isNotFound_not422() throws Exception {
         targetVisibleToCurrentTenant(false);
         Object[][] endpoints = {
-                {new ProductController(productService), "/api/admin/products/" + PROD_ID},
+                {new ProductController(productService, exportRateLimiter), "/api/admin/products/" + PROD_ID},
                 {new CategoryController(categoryService), "/api/admin/categories/" + CAT_ID},
                 {new ProcessingItemController(processingItemService), "/api/admin/processing-items/" + ITEM_ID},
                 {new ProcessingCategoryController(processingCategoryService),
@@ -228,7 +232,7 @@ class TenantOwnershipBeforeValidationTest extends BaseControllerTest {
     @DisplayName("跨租户 + 合法载荷 ⇒ 仍 404（防回归）+ 写服务零调用")
     void crossTenantWithValidPayload_isStillNotFound() throws Exception {
         targetVisibleToCurrentTenant(false);
-        withInterceptor(new ProductController(productService))
+        withInterceptor(new ProductController(productService, exportRateLimiter))
                 .perform(put("/api/admin/products/" + PROD_ID)
                         .contentType(MediaType.APPLICATION_JSON).content(GOOD_BODY))
                 .andExpect(status().isNotFound());
@@ -244,7 +248,7 @@ class TenantOwnershipBeforeValidationTest extends BaseControllerTest {
         orderVisible(true);
         // ⚠️ details 的**顺序**不判（Hibernate Validator 不保证属性遍历序 ⇒ 判它会变成脆判据）；
         // 判的是「非空 + 逐字段可读」：每个端点都至少给出 name 字段名与中文文案。
-        withInterceptor(new ProductController(productService))
+        withInterceptor(new ProductController(productService, exportRateLimiter))
                 .perform(put("/api/admin/products/" + PROD_ID)
                         .contentType(MediaType.APPLICATION_JSON).content(BAD_BODY))
                 .andExpect(status().isUnprocessableEntity())
@@ -300,7 +304,7 @@ class TenantOwnershipBeforeValidationTest extends BaseControllerTest {
         targetVisibleToCurrentTenant(true);
         when(productService.updateProduct(eq(PROD_ID), any(), eq(TEST_TENANT_ID)))
                 .thenReturn(productResponse());
-        withInterceptor(new ProductController(productService))
+        withInterceptor(new ProductController(productService, exportRateLimiter))
                 .perform(put("/api/admin/products/" + PROD_ID)
                         .contentType(MediaType.APPLICATION_JSON).content(GOOD_BODY))
                 .andExpect(status().isOk())
@@ -383,13 +387,13 @@ class TenantOwnershipBeforeValidationTest extends BaseControllerTest {
     void withoutTheInterceptor_theSameRequestIsNot404_outOfBand() throws Exception {
         targetVisibleToCurrentTenant(false);
         // 反面对照：没有本包的接线 ⇒ 载荷校验先发生 ⇒ 422（这正是 issue #6158 的修前形态）
-        withoutInterceptor(new ProductController(productService))
+        withoutInterceptor(new ProductController(productService, exportRateLimiter))
                 .perform(put("/api/admin/products/" + PROD_ID)
                         .contentType(MediaType.APPLICATION_JSON).content(BAD_BODY))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
         // 同一份夹具、同一个 id，挂上拦截器 ⇒ 404（差值来自接线，不是夹具恒真）
-        withInterceptor(new ProductController(productService))
+        withInterceptor(new ProductController(productService, exportRateLimiter))
                 .perform(put("/api/admin/products/" + PROD_ID)
                         .contentType(MediaType.APPLICATION_JSON).content(BAD_BODY))
                 .andExpect(status().isNotFound());

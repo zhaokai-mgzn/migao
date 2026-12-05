@@ -1,6 +1,7 @@
 package com.migao.admin.controller;
 
 import com.migao.admin.audit.AuditLog;
+import com.migao.admin.security.ExportRateLimiter;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.*;
 import com.migao.admin.exception.BusinessException;
@@ -30,6 +31,8 @@ import java.util.Map;
 public class ProductController {
 
     private final ProductService productService;
+    /** 导出频次约束（issue #9637）：导出是数据离开系统的那一步，必须有闸。 */
+    private final ExportRateLimiter exportRateLimiter;
 
     /**
      * 分页查询商品列表
@@ -241,6 +244,8 @@ public class ProductController {
         Long tenantId = TenantContext.getTenantId();
         log.info("导出商品: keyword={}, categoryId={}, status={}, tenantId={}",
                 query.getKeyword(), query.getCategoryId(), query.getStatus(), tenantId);
+        // 频次闸（issue #9637）：超限 ⇒ 429 + 可行动文案；Redis 抖动 ⇒ 放行 + 读数（见 ExportRateLimiter）
+        exportRateLimiter.acquire(tenantId, "products");
         productService.exportProducts(query, tenantId, response);
     }
 

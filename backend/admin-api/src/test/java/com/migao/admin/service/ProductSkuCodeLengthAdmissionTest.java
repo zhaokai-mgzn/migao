@@ -113,7 +113,7 @@ class ProductSkuCodeLengthAdmissionTest {
             return 1;
         });
         // 端点面：真 ProductService（桩 mapper）+ 真 GlobalExceptionHandler —— 422 是**真**走出来的。
-        mockMvc = MockMvcBuilders.standaloneSetup(new ProductController(productService))
+        mockMvc = MockMvcBuilders.standaloneSetup(new ProductController(productService, org.mockito.Mockito.mock(com.migao.admin.security.ExportRateLimiter.class)))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
