@@ -671,7 +671,8 @@ public class AgentSessionService extends ServiceImpl<AgentSessionMapper, AgentSe
         if ("waiting".equals(session.getStatus())) {
             AgentSession update = new AgentSession();
             update.setId(sessionId);
-            update.setStatus("active");
+            // 单一来源：走实体常量，不写字面量（SW-100 判据 3 的裸字面量基线只许缩短）
+            update.setStatus(AgentSession.STATUS_ACTIVE);
             agentSessionMapper.updateById(update);
             log.info("[agent-session] 客服接待（图片），会话 active: sessionId={} employeeId={}", sessionId, senderId);
         }
