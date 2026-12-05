@@ -41,6 +41,12 @@
   多命中不提示、查询失败 fail-closed）、`tests/unit/components/ImageRecognizeButton.test.tsx`（订单页落点 portal）；
   characterization golden 同步（4 个场景各新增且仅新增一个空落点观测点）。
 
+### Agent 长期记忆补齐：B 端启用 + 微信客服写入（2026-12-05，issue #9675）
+
+- **B 端（黄金策）长期记忆启用**：新增 `BEND_MEMORY_KEYS` 受控词表（常用功能 / 操作习惯 / 默认仓库 / 加工 / 发货 / 报表 / 派工 / 常经营品类 / 提醒 / 工作时间），只记商家员工**稳定偏好**；客户隐私、订单/金额/库存等一次性数据、价格/报价/账期/权限等**业务口径**一律不提取（口径仍走 #8175 人工审核口径卡）。注入按 `agent_type='mibao'` 隔离，并在记忆块前加「仅作个性化参考，不得改变业务口径/权限/价格/数据」边界说明。
+- **C 端微信客服写入长期记忆**：`POST /api/internal/kf/reply` 成功产出正文后 fire-and-forget 调 `extract_and_save` 直写 `user_memories`（`user_id` = `external_userid`，稳定身份）；KF 会话结束在 admin-api、不调 ai-agent close，不再依赖会话末聚合。无 `external_userid` 跳过，抽取失败不影响已返回的回复。
+- **判据**：`backend/ai-agent-service/tests/test_memory_extractor.py`（MC-403）、`tests/test_memory_injection.py`（MC-404）、`tests/test_kf_reply.py`（KF-060）、行为用例 CH-056；`python3 scripts/generated_artifacts_freshness.py --check` 通过。
+
 ### 下单页照片建单：明细查目录先剔价格/数量词并按型号命中，识别支持一次最多 3 张图（2026-12-05，issue #9665 #9666）
 
 - **改前**：识别出的明细原文（如「雪尼尔遮光窗帘 客厅 6米」）被**整串**当关键词查商品

@@ -7,6 +7,7 @@ AI 智能客服系统 - 用户记忆自动提取
 issue #2815（C 端长期记忆系统）改造：
 - agent_type 分流：仅 xiaobu（C 端）提取落库；mibao（B 端）直接跳过
 - C 端受控词表 CEND_MEMORY_KEYS：LLM 只能产出词表内 key，消灭语义漂移/去重失效
+- B 端受控词表 BEND_MEMORY_KEYS（issue #9675）：只记商家员工稳定操作习惯，不记业务口径/PII/一次性数据
 - PII 变体拦截：key 词根匹配（40+ 变体）而非精确黑名单；值含手机号/邮箱一律不落库
 - context 去 PII：不再写原始 user_message 明文，仅存会话标识
 """
@@ -39,6 +40,22 @@ CEND_MEMORY_KEYS: frozenset[str] = frozenset({
     "repurchase_intent",  # 复购意向
     "fabric_preference",  # 面料偏好（雪尼尔/棉麻/遮光布）
     "room_type",          # 使用场景（客厅/卧室/儿童房）
+})
+
+# ── B 端受控词表（issue #9675：B 端长期记忆启用）──
+# 只收「商家员工稳定使用偏好/操作习惯」；价格、报价、账期、权限、审批规则等
+# 业务口径**不进记忆**（由系统配置 / 人工审核口径卡 #8175 管理），避免记忆被当成权威。
+BEND_MEMORY_KEYS: frozenset[str] = frozenset({
+    "frequent_function",             # 常用功能/页面
+    "preferred_workflow",            # 常用操作顺序/工作流习惯
+    "default_warehouse",             # 默认仓库/发货仓
+    "processing_preference",         # 加工/工艺默认偏好
+    "shipping_preference",           # 发货/物流偏好
+    "report_preference",             # 报表/看板偏好
+    "staff_assignment_preference",   # 派工/分配偏好
+    "product_category_focus",        # 常经营品类
+    "notification_preference",       # 提醒/消息偏好
+    "work_schedule",                 # 工作时间/排班习惯
 })
 
 # PII key 词根（LLM 自由生成 key 的变体拦截，数据实证 40+ 变体全漏过精确黑名单）
@@ -76,14 +93,18 @@ def _filter_pii(memories: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return out
 
 
-def _filter_vocabulary(memories: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """受控词表过滤：只保留 key 在 CEND_MEMORY_KEYS 内的记忆。
+def _filter_vocabulary(
+    memories: List[Dict[str, Any]],
+    allowed_keys: frozenset[str] = CEND_MEMORY_KEYS,
+) -> List[Dict[str, Any]]:
+    """受控词表过滤：只保留 key 在 allowed_keys 内的记忆。
 
     消灭「同一语义 40 个变体 key」导致的 upsert 去重失效（issue #2815 数据实证）。
+    issue #9675：B 端改用 BEND_MEMORY_KEYS，按 agent 分流。
     """
     if not memories:
         return memories
-    return [m for m in memories if str(m.get('key', '')).strip() in CEND_MEMORY_KEYS]
+    return [m for m in memories if str(m.get('key', '')).strip() in allowed_keys]
 
 
 EXTRACTION_PROMPT = """你是一个记忆提取器。从以下客服对话中提取值得记住的用户信息（仅 C 端消费者画像）。
@@ -108,6 +129,42 @@ EXTRACTION_PROMPT = """你是一个记忆提取器。从以下客服对话中提
 
 输出格式（纯 JSON 数组，不要其他内容）：
 [{{"type": "preference", "key": "curtain_style", "value": "奶油风", "importance": 0.8}}]"""
+
+
+BEND_EXTRACTION_PROMPT = """你是一个商家助手记忆提取器。从以下商家与经营助手的对话中，提取商家员工**稳定的使用偏好/操作习惯**（仅 B 端工作习惯，不提取业务数据）。
+
+只提取**明确表达**的内容，不要编造或推测。
+
+记忆类型：
+- preference: 商家员工的偏好（常用功能、操作顺序、默认仓库、加工/发货/报表/派工偏好等）
+- fact: 稳定的工作习惯（常用品类、工作时间、提醒偏好等）
+
+**key 必须从以下受控词表中选择，禁止发明新 key**：
+{allowed_keys}
+
+禁止提取的内容：
+1. 客户/员工姓名、手机号、地址、微信、邮箱等个人隐私（记忆系统不保存 PII）
+2. 一次性会话信息：订单号、订单金额/数量/状态、库存、物流、售后单号、操作意图、待办事项
+3. 价格、报价、折扣、账期、权限、审批规则等**业务口径**（这些由系统配置 / 人工审核口径卡管理，记忆不得改变）
+4. 重复已明确的信息
+
+评分要求：
+- importance 0-1：明确且长期有效的工作习惯 0.7-0.9，一般事实 0.5-0.7
+- 如果对话中没有值得记住的信息，返回空数组
+
+输出格式（纯 JSON 数组，不要其他内容）：
+[{{"type": "fact", "key": "default_warehouse", "value": "1号仓", "importance": 0.8}}]"""
+
+
+# agent_type → 词表 / prompt（未知 agent 一律不提取）
+_MEMORY_KEYS_BY_AGENT = {
+    "xiaobu": CEND_MEMORY_KEYS,
+    "mibao": BEND_MEMORY_KEYS,
+}
+_EXTRACTION_PROMPT_BY_AGENT = {
+    "xiaobu": EXTRACTION_PROMPT,
+    "mibao": BEND_EXTRACTION_PROMPT,
+}
 
 
 def _parse_extraction_result(text: str) -> List[Dict[str, Any]]:
@@ -143,20 +200,20 @@ async def extract_memories_from_turn(
 ) -> List[Dict[str, Any]]:
     """从一轮对话中提取用户记忆
 
-    issue #2815：agent_type 分流——仅 xiaobu（C 端）提取；mibao（B 端）直接返回 []，
-    不调 LLM、不落库。
+    issue #2815 / #9675：按 agent_type 分流——xiaobu（C 端）与 mibao（B 端）
+    各用各的受控词表；未知 agent 直接返回 []，不调 LLM、不落库。
 
     Args:
         user_message: 用户消息
         assistant_reply: AI 回复
         session_id: 会话 ID（用于日志与 context 溯源）
-        agent_type: Agent 类型（"xiaobu"/"mibao"）；非 xiaobu 不提取
+        agent_type: Agent 类型（"xiaobu"/"mibao"）；未知类型不提取
 
     Returns:
         记忆列表 [{type, key, value, importance, context}]
     """
-    # B 端不提取（issue #2815：黄金策暂不对接长期记忆）
-    if agent_type != "xiaobu":
+    allowed_keys = _MEMORY_KEYS_BY_AGENT.get(agent_type)
+    if allowed_keys is None:
         return []
 
     # 跳过太短的对话（问候、感谢等）
@@ -172,22 +229,24 @@ async def extract_memories_from_turn(
     try:
         from app.llm import LLMFactory
         llm = LLMFactory.create_suggestion_llm()  # 复用 suggestion 的轻量模型
-        system_content = EXTRACTION_PROMPT.format(
-            allowed_keys="、".join(sorted(CEND_MEMORY_KEYS))
+        system_content = _EXTRACTION_PROMPT_BY_AGENT[agent_type].format(
+            allowed_keys="、".join(sorted(allowed_keys))
         )
         response = await llm.ainvoke([
             SystemMessage(content=system_content),
             HumanMessage(content=prompt),
         ])
         content = response.content if isinstance(response.content, str) else ""
-        items = _filter_pii(_filter_vocabulary(_parse_extraction_result(content)))
+        items = _filter_pii(
+            _filter_vocabulary(_parse_extraction_result(content), allowed_keys)
+        )
 
         if items:
             # context 去 PII（issue #2815 数据实证：曾明文存手机号/地址）：
             # 仅存会话标识与角色意图摘要，不写原始 user_message
             for item in items:
                 if "context" not in item:
-                    item["context"] = f"session={session_id} | agent=xiaobu"
+                    item["context"] = f"session={session_id} | agent={agent_type}"
             logger.info(
                 f"[memory-extractor] Extracted {len(items)} memories | "
                 f"session={session_id} keys={[i.get('key','?') for i in items]}"
@@ -211,8 +270,8 @@ async def extract_and_save(
 ) -> int:
     """提取记忆并保存到 user_memories 表
 
-    issue #2815：agent_type 透传——mibao 不提取不落库；xiaobu 提取结果带
-    agent_type 写入（供注入时按 Agent 过滤）。
+    issue #2815 / #9675：agent_type 透传——xiaobu / mibao 各按自己的词表提取，
+    结果带 agent_type 写入（供注入时按 Agent 过滤）；未知类型不落库。
 
     Args:
         tenant_id: 租户 ID
@@ -220,12 +279,12 @@ async def extract_and_save(
         user_message: 用户消息
         assistant_reply: AI 回复
         session_id: 会话 ID
-        agent_type: Agent 类型（"xiaobu"/"mibao"）；非 xiaobu 直接返回 0
+        agent_type: Agent 类型（"xiaobu"/"mibao"）；未知类型直接返回 0
 
     Returns:
         成功保存的记忆条数
     """
-    if agent_type != "xiaobu":
+    if agent_type not in _MEMORY_KEYS_BY_AGENT:
         return 0
 
     items = await extract_memories_from_turn(
@@ -269,14 +328,14 @@ async def extract_and_accumulate(
 ) -> int:
     """提取记忆并累积到会话工作状态（不直接落库）。
 
-    - 仅 xiaobu（C 端）累积；mibao 返回 0
+    - xiaobu（C 端）/ mibao（B 端）按各自词表累积；未知 agent 返回 0
     - 候选按 key 合并：同 key 保留 importance 更高者（key 受控后不再同义堆积）
     - 累积存于 session_states.state["memory_candidates"]，由 flush_memories 在会话关闭时落库
 
     Returns:
         本轮新增/更新的候选条数（失败返回 0，不抛）
     """
-    if agent_type != "xiaobu":
+    if agent_type not in _MEMORY_KEYS_BY_AGENT:
         return 0
     items = await extract_memories_from_turn(
         user_message, assistant_reply, session_id, agent_type=agent_type

@@ -42,7 +42,7 @@ from app.tools.registry import (
 )
 from app.utils.log_sanitizer import LogSanitizer
 import app.utils.error_incident as _err_inc
-from app.memory.user_memory import UserMemoryManager
+from app.memory.user_memory import B_END_MEMORY_BOUNDARY, UserMemoryManager
 from app.core import (
     CircuitBreakerOpenError,
     LLM_FALLBACK_MESSAGE,
@@ -2372,14 +2372,14 @@ async def _self_correct_retry(
 
 
 async def _inject_user_memories(system_prompt: str, state: AgentState) -> str:
-    """C 端长期记忆注入（issue #2815：仅 xiaobu；mibao 不注入）。
+    """长期记忆注入（issue #2815 / #9675）：xiaobu 与 mibao 各读自己的 agent_type。
 
-    - 读取 user_memories 中 importance>=0.5 的 top 记忆（agent_type='xiaobu'）
-    - format_for_prompt 已做 XML 转义/截断消毒（审计 07 P1-L9：接线必须先消毒）
-    - 注入位置：identity_prefix 之后、_build_system_prompt 之前
+    - 读取 importance>=0.5 的 top 记忆，按 agent_type 隔离；B 端在记忆块前加边界说明
+    - format_for_prompt 已做 XML 转义/截断消毒（审计 07 P1-L9）
     - 任何异常不抛（fire-and-forget 语义，不破坏主流程）
     """
-    if state.get("agent_type") != "xiaobu":
+    agent_type = state.get("agent_type")
+    if agent_type not in ("xiaobu", "mibao"):
         return system_prompt
     try:
         tenant_id = int(state.get("tenant_id", 0) or 0)
@@ -2387,12 +2387,15 @@ async def _inject_user_memories(system_prompt: str, state: AgentState) -> str:
         if not tenant_id or not user_id:
             return system_prompt
         mem_text = await UserMemoryManager().format_for_prompt(
-            tenant_id, user_id, agent_type="xiaobu"
+            tenant_id, user_id, agent_type=agent_type
         )
         if mem_text:
+            if agent_type == "mibao":
+                mem_text = B_END_MEMORY_BOUNDARY + mem_text
             logger.info(
                 f"[memory-inject] Injected user memories | "
-                f"tenant={tenant_id} user={user_id} len={len(mem_text)}"
+                f"tenant={tenant_id} user={user_id} agent={agent_type} "
+                f"len={len(mem_text)}"
             )
             return mem_text + "\n" + system_prompt
     except Exception as e:

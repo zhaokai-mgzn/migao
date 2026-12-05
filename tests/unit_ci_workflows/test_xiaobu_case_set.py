@@ -222,11 +222,44 @@ class TestCrossSessionMemoryCaseContract:
                     bad.append(f"{c.get('id')} 第 {i + 1} 轮")
         assert not bad, f"new_session 轮缺 text: {bad}"
 
-    def test_post_session_only_on_customer_end_cases(self):
-        """user_memories 是 C 端专属（mibao 不抽取不落库）→ post_session 只能挂 xiaobu 用例。"""
-        bad = [c.get("id") for c in self._cases()
-               if c.get("post_session") and (c.get("persona") or "") != "xiaobu"]
-        assert not bad, f"非 C 端用例声明了 post_session（B 端不产生记忆，必假失败）: {bad}"
+    def test_post_session_agent_type_matches_persona(self):
+        """post_session 的 agent_type 必须与 persona 一致（issue #9675：B 端也产生记忆）。
+
+        改前 B 端不抽取不落库，post_session 只能挂 xiaobu；现在 B 端启用后，
+        CH-056 等 mibao 用例也可以有 post_session，但必须显式 agent_type=mibao，
+        否则查的是 xiaobu 记忆，永远 0 条（假失败/假绿）。
+        """
+        bad = []
+        for c in self._cases():
+            specs = c.get("post_session") or []
+            if not specs:
+                continue
+            persona = (c.get("persona") or "").strip()
+            if persona not in {"xiaobu", "mibao"}:
+                bad.append(f"{c.get('id')}: persona={persona!r} 不支持 post_session")
+                continue
+            for spec in specs:
+                if not isinstance(spec, dict):
+                    bad.append(f"{c.get('id')}: {spec!r}")
+                    continue
+                agent_type = (spec.get("agent_type") or "").strip()
+                # xiaobu 允许省略（默认 xiaobu，兼容存量）；mibao 必须显式声明
+                if persona == "mibao" and agent_type != "mibao":
+                    bad.append(f"{c.get('id')}: persona=mibao 但 agent_type={agent_type!r}")
+                if persona == "xiaobu" and agent_type not in ("", "xiaobu"):
+                    bad.append(f"{c.get('id')}: persona=xiaobu 但 agent_type={agent_type!r}")
+        assert not bad, f"post_session.agent_type 与 persona 不一致（会查错记忆维度）: {bad}"
+
+    def test_b_end_memory_case_has_mibao_post_session(self):
+        """CH-056 必须真声明 mibao 记忆落库断言（否则 B 端启用无行为面判据）。"""
+        ch = next(c for c in self._cases() if c.get("id") == "CH-056")
+        assert (ch.get("persona") or "") == "mibao"
+        assert ch.get("post_session"), "CH-056 缺 post_session 落库断言"
+        assert all(
+            (spec.get("agent_type") or "") == "mibao"
+            for spec in ch["post_session"]
+            if isinstance(spec, dict)
+        ), "CH-056 的 post_session 必须声明 agent_type=mibao（B 端记忆维度）"
 
     def test_post_session_fetch_supported(self):
         """fetch 值必须在 runner 支持集内（拼错 = 静默跳过断言 → 假绿）。"""

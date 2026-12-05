@@ -412,12 +412,12 @@ cases:
     expectations:
       - tool: direct_reply
     data_checks:
-      - "extract_memories_from_turn/extract_and_save 新增 agent_type 参数：agent_type != 'xiaobu' → 直接返回 0/[]（B 端不落库）"
+      - "extract_memories_from_turn/extract_and_save/extract_and_accumulate 按 agent_type 选词表：xiaobu → CEND_MEMORY_KEYS，mibao → BEND_MEMORY_KEYS（issue #9675）；未知 agent → 直接返回 0/[]"
       - "C 端受控词表 CEND_MEMORY_KEYS：LLM 返回的 key 不在词表内 → 丢弃；词表含 curtain_style/curtain_color/window_size/budget 等画像字段"
       - "_filter_pii 变体拦截：key 词根匹配（phone/mobile/address/name/contact/wechat/id_card/idcard 等 40+ 变体）而非精确黑名单；value 含手机号/邮箱 → 丢弃"
       - "context 字段去 PII：不再写原始 user_message 明文（或做脱敏），避免手机号/地址落库"
     skip_reason: "[backend-contract] 纯函数/依赖注入 mock 由 pytest 单测验证（tests/test_memory_extractor.py），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "issue #2815：C 端长期记忆系统 — extractor 质量改造"
+    merge_log: "issue #2815：C 端长期记忆系统 — extractor 质量改造；2026-12-05（#9675）B 端启用，词表按 agent 分流"
     traces:
       tests:
         - "backend/ai-agent-service/tests/test_memory_extractor.py"
@@ -11727,4 +11727,67 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/WaybillBindingServiceTest.java"
       ci:
         - pr-check.yml
+      verifies: []
+
+  - id: MC-403
+    legacy_id: ""
+    title: "B 端长期记忆提取：受控词表 + 不记业务口径/PII"
+    domains:
+      - misc
+      - chat
+    tier: normal
+    tags:
+      - memory
+      - extractor
+      - mibao
+      - long_term
+    truths_ref:
+      - misc.extract-llm-flow
+      - misc.extract-and-save
+    user_inputs:
+      - "ai-agent-service B 端记忆提取：只落操作习惯词表；价格/口径/权限/客户隐私不进记忆"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "BEND_MEMORY_KEYS 覆盖常用功能/操作习惯/默认仓库/加工/发货/报表/派工/品类/提醒/工作时间 10 类；LLM 返回词表外 key（含 C 端 curtain_style）→ 丢弃"
+      - "B 端 prompt 明确禁止：客户/员工姓名/手机号/地址/微信、订单/金额/库存/物流等一次性数据、价格/报价/账期/权限等业务口径"
+      - "PII 词根 + 手机号/邮箱过滤对 B 端同样生效；context 只存 session + agent=mibao"
+      - "extract_and_accumulate 对 mibao 累积到 session_states.memory_candidates（agent_type=mibao），会话关闭 flush 落库"
+    skip_reason: "[backend-contract] pytest 单测（tests/test_memory_extractor.py），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-05 新增（issue #9675）：B 端长期记忆启用"
+    traces:
+      tests:
+        - "backend/ai-agent-service/tests/test_memory_extractor.py"
+      ci:
+        - ai-agent-tests.yml
+      verifies: []
+
+  - id: MC-404
+    legacy_id: ""
+    title: "B 端长期记忆注入：mibao 只读自己的记忆 + 边界说明"
+    domains:
+      - misc
+      - chat
+    tier: normal
+    tags:
+      - memory
+      - injection
+      - mibao
+    truths_ref:
+      - ai-chat.context-memory
+    user_inputs:
+      - "ai-agent-service B 端注入：mibao 读 agent_type='mibao' 的记忆；不得读到顾客画像"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "_inject_user_memories 对 agent_type='mibao' 调 format_for_prompt(tenant, user, agent_type='mibao')；不读 xiaobu 记忆（查询参数断言）"
+      - "B 端记忆块前加边界说明：仅作个性化参考，不得据此改变业务口径/权限/价格/数据"
+      - "未知 agent_type 不注入；无记忆 / 异常时原样返回且不破坏主流程"
+    skip_reason: "[backend-contract] pytest 单测（tests/test_memory_injection.py），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-05 新增（issue #9675）：B 端长期记忆注入"
+    traces:
+      tests:
+        - "backend/ai-agent-service/tests/test_memory_injection.py"
+      ci:
+        - ai-agent-tests.yml
       verifies: []

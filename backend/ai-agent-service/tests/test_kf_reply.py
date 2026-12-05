@@ -1,4 +1,4 @@
-# case_ids: KF-019
+# case_ids: KF-019, KF-060
 """app/api/kf_reply.py 单元测试 — 微信客服 AI 回复生成（issue #9302）。
 
 口径（用户裁定 2026-11-28：C 端「不提供 agent 形态，只提供技术能力」）：
@@ -17,7 +17,12 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.agents.customer_service_agent import AgentResponse
-from app.api.kf_reply import ERR_REPLY_UNAVAILABLE, generate_reply
+from app.api.kf_reply import (
+    ERR_REPLY_UNAVAILABLE,
+    KfReplyRequest,
+    _schedule_memory_extraction,
+    generate_reply,
+)
 from app.config import settings
 
 
@@ -192,6 +197,80 @@ class TestReplyEndpoint:
 
     def test_requires_service_token(self, client):
         assert _post(client, token="wrong-token").status_code in (401, 403)
+
+
+class TestMemoryExtractionScheduling:
+    """KF 回复成功后写入 C 端长期记忆（issue #9675）。"""
+
+    @pytest.mark.asyncio
+    async def test_success_schedules_extract_and_save(self):
+        req = KfReplyRequest(
+            tenant_id=1, session_id="s-1", external_userid="wm-1",
+            text="我喜欢奶油风窗帘，以后都按这个风格推荐",
+        )
+        with patch(
+            "app.memory.extractor.extract_and_save",
+            new_callable=AsyncMock,
+            return_value=1,
+        ) as mock_save:
+            task = _schedule_memory_extraction(req, "好的，已记下您的偏好。")
+            result = await task
+
+        assert result == 1
+        mock_save.assert_awaited_once_with(
+            tenant_id=1,
+            user_id="wm-1",
+            user_message="我喜欢奶油风窗帘，以后都按这个风格推荐",
+            assistant_reply="好的，已记下您的偏好。",
+            session_id="s-1",
+            agent_type="xiaobu",
+        )
+
+    def test_missing_external_userid_skips(self):
+        req = KfReplyRequest(tenant_id=1, session_id="s-1", text="我喜欢奶油风")
+        with patch("app.memory.extractor.extract_and_save") as mock_save:
+            assert _schedule_memory_extraction(req, "好的") is None
+        mock_save.assert_not_called()
+
+    def test_missing_tenant_or_session_skips(self):
+        for req in (
+            KfReplyRequest(session_id="s-1", external_userid="wm-1", text="x"),
+            KfReplyRequest(tenant_id=1, external_userid="wm-1", text="x"),
+        ):
+            with patch("app.memory.extractor.extract_and_save") as mock_save:
+                assert _schedule_memory_extraction(req, "好的") is None
+            mock_save.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_endpoint_schedules_after_success(self):
+        from app.api.kf_reply import Generated, kf_reply_endpoint
+
+        req = KfReplyRequest(
+            tenant_id=1, session_id="s-1", external_userid="wm-1", text="x",
+        )
+        with patch(
+            "app.api.kf_reply.generate_reply",
+            new=AsyncMock(return_value=Generated(text="好的", tool_calls=0)),
+        ), patch("app.api.kf_reply._schedule_memory_extraction") as mock_sched:
+            resp = await kf_reply_endpoint(req, authorized=True)
+
+        assert resp["success"] is True
+        mock_sched.assert_called_once_with(req, "好的")
+
+    @pytest.mark.asyncio
+    async def test_endpoint_does_not_schedule_on_failure(self):
+        from app.api.kf_reply import kf_reply_endpoint
+
+        req = KfReplyRequest(
+            tenant_id=1, session_id="s-1", external_userid="wm-1", text="x",
+        )
+        with patch(
+            "app.api.kf_reply.generate_reply", new=AsyncMock(return_value=None)
+        ), patch("app.api.kf_reply._schedule_memory_extraction") as mock_sched:
+            resp = await kf_reply_endpoint(req, authorized=True)
+
+        assert resp["success"] is False
+        mock_sched.assert_not_called()
 
 
 class TestKfReplyRequestContract:

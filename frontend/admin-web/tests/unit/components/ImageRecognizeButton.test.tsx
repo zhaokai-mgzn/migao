@@ -454,7 +454,9 @@ describe('解读模式（issue #6367 包 P3）', () => {
       mocks.interpret.mockResolvedValue(interpretResponse())
       renderAndPickFile({ interpret: true })
       await waitFor(() =>
-        expect(slot.querySelector('[data-testid="form-interpret-card"]')).not.toBeNull(),
+        expect(
+          slot.querySelector<HTMLElement>('[data-testid="form-interpret-card"]'),
+        ).toBeInTheDocument(),
       )
     } finally {
       slot.remove()
