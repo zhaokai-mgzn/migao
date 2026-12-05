@@ -23,8 +23,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -373,6 +376,53 @@ public class SettingsController {
         PageResponse<AuditLog> result = auditLogService.getAuditLogPage(
                 page, size, AuthAuditActions.LOGIN, null, null, null, null, tenantId);
         return ApiResponse.success(result);
+    }
+
+    // ==================== 操作日志（全量审计，issue #9628）====================
+
+    /**
+     * 查询操作日志（全量审计面）
+     *
+     * <p>GET /api/admin/settings/audit-logs?page=1&size=20&amp;action=create&amp;resourceType=order
+     * &amp;userId=u-1&amp;start=2026-12-05T00:00:00%2B08:00&amp;end=...</p>
+     *
+     * <p>与 {@code login-logs} 的分工：那个是「登录」单一动作的固定视图；本端点给**全量**审计面
+     * （登录 / 登出 / 各业务写操作），并支持按动作 / 资源 / 操作人 / 时间范围筛选。</p>
+     *
+     * <p>边界：{@code size} 夹到 1~100 —— 审计表只增不减，不允许一次拉全；
+     * 时间格式错 ⇒ 422（**不静默忽略筛选**，否则用户会以为「这段时间没有记录」）。</p>
+     */
+    @RequirePermission("system:manage")
+    @GetMapping("/api/admin/settings/audit-logs")
+    public ApiResponse<PageResponse<AuditLog>> getAuditLogs(
+            @RequestParam(defaultValue = "1") long page,
+            @RequestParam(defaultValue = "20") long size,
+            @RequestParam(required = false) String action,
+            @RequestParam(required = false) String resourceType,
+            @RequestParam(required = false) String userId,
+            @RequestParam(required = false) String start,
+            @RequestParam(required = false) String end) {
+        Long tenantId = TenantContext.getTenantId();
+        long safePage = Math.max(page, 1);
+        long safeSize = Math.min(Math.max(size, 1), 100);
+        log.info("查询操作日志: tenantId={}, page={}, size={}, action={}, resourceType={}",
+                tenantId, safePage, safeSize, action, resourceType);
+        return ApiResponse.success(auditLogService.getAuditLogPage(
+                safePage, safeSize, action, resourceType, userId,
+                parseAuditTime(start), parseAuditTime(end), tenantId));
+    }
+
+    /** ISO-8601 时间（如 `2026-12-05T10:00:00+08:00`）；空 ⇒ null；格式错 ⇒ 422。 */
+    private OffsetDateTime parseAuditTime(String value) {
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+        try {
+            return OffsetDateTime.parse(value);
+        } catch (DateTimeParseException e) {
+            throw BusinessException.validationError(
+                    "时间格式不正确（需 ISO-8601，如 2026-12-05T10:00:00+08:00）");
+        }
     }
 
     // ==================== 收款二维码（issue #3990，M3-F-2）====================
