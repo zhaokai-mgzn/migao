@@ -43,6 +43,7 @@ export default function KfImageMessage({ mediaKey, className }: { mediaKey: stri
         className="inline-flex items-center gap-1 text-[11px] text-neutral-400"
       >
         <ImageOff className="h-3.5 w-3.5" aria-hidden />
+        图片已过期或不可用
       </span>
     )
   }
