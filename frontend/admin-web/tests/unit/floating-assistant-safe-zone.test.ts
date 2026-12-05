@@ -253,3 +253,44 @@ describe('判别力自证（issue #6687 判据 3）', () => {
     expect(legacyMinWidth).toBeGreaterThan(1120)
   })
 })
+
+/**
+ * 高度链守卫（issue #9629）——「底部不留白」的**每 PR 载体**。
+ *
+ * 浏览器级几何读数在 `tests/e2e/specs/dashboard/layout-height-geometry.spec.ts`（真实渲染：
+ * 卡片底边距视口底 ≤ 32px / 页面根与卡片同底 / 浮球 40 且与卡片不相交），但 PR CI 的 e2e 腿跑的是
+ * **显式 spec 列表** ⇒ 那条 spec 不会每 PR 跑（已登记 `tests/unit_ci_workflows/e2e_spec_inventory_ledger.json`
+ * 的 `_carrier_for_9629_spec`）。所以口径在这里再落一份**静态**载体：谁把高度链改回
+ * `calc(100vh-*px)` 或把卡片退回 `min-h` 魔法数 ⇒ 本组当场红，不需要浏览器。
+ */
+const HEIGHT_CHAIN_ROOTS = [
+  { file: 'src/app/(dashboard)/agent-workspace/human-sessions/page.tsx', testid: 'kf-workbench' },
+  { file: 'src/app/(dashboard)/agent-workspace/sessions/page.tsx', testid: 'session-monitor' },
+]
+
+describe('高度链：卡片 flex 链 + 两页不得回退到视口魔法数（issue #9629）', () => {
+  it('layout：<main> 纵向 flex + 卡片 `flex-1 flex flex-col`（页面根才能 flex-1 撑满）', () => {
+    const main = readMainClassName()
+    expect(main).toContain('flex-col')
+    const src = readFileSync(LAYOUT, 'utf-8')
+    const card = /data-testid="page-card"[\s\S]{0,200}?className="([^"]+)"/.exec(src)
+    const cardClass = card?.[1] ?? ''
+    // 取不到锚点 ⇒ 空串 ⇒ 下面立刻红（弱断言守卫：不做存在性断言）
+    expect(cardClass).toContain('flex-1')
+    expect(cardClass).toContain('flex-col')
+    // 卡片若退回 `min-h-[calc(...)]` 魔法数 ⇒ 页面自己的 flex-1 与它各算一套（#9629 的病根形态）
+    expect(cardClass).not.toContain('min-h-[calc(')
+  })
+
+  it.each(HEIGHT_CHAIN_ROOTS)(
+    '$file 根节点（$testid）用 flex-1 撑满卡片，class 里不再出现 calc()',
+    ({ file, testid }) => {
+      const src = readFileSync(join(REPO, file), 'utf-8')
+      const m = new RegExp(`data-testid="${testid}"[^>]*className="([^"]+)"`).exec(src)
+      const cls = m?.[1] ?? ''
+      expect(cls).toContain('flex-1')
+      // 回退到 `h-[calc(100vh-180px)]` 会让页面比卡片矮 ⇒ 底部白留（#9629 的原形态）
+      expect(cls).not.toContain('calc(')
+    },
+  )
+})

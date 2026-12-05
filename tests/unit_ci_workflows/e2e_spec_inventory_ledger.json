@@ -6,6 +6,7 @@
   "_reason": "载体缺失：PR 侧 `pr-check.yml` 的 E2E 腿跑的是**显式 6 条列表**；兜底腿停用 ⇒ 其余 spec 无 runner。重启条件 = 兜底腿恢复（`nightly-verification.yml` 的 schedule 复启且根因修完），届时本台账应**清空到 0 条**；或逐条被并进 PR 侧显式列表。",
   "_carrier_for_6717_spec": "`e2e/specs/orders/key-columns-reachability.spec.ts`（issue #6717 新增）的**每 PR**载体 = 单元几何判据 `tests/unit/orders-key-column-geometry-guard.test.tsx`（该 spec 的浏览器级运行同样等兜底腿恢复）。",
   "_carrier_for_8838_spec": "`e2e/specs/orders/order-detail-regions.spec.ts`（issue #8838 新增）的**每 PR**载体 = 页面判据 `frontend/admin-web/tests/unit/pages/order-detail.test.tsx`（三区 / 操作层级 DOM 判据）；浏览器级判据（真实几何 y 序 / 横向溢出）本机已按 fixture 模式实跑，PR CI 未逐字引用，等兜底腿恢复或并入显式列表。",
+  "_carrier_for_9629_spec": "`e2e/specs/dashboard/layout-height-geometry.spec.ts`（issue #9629 新增）的**每 PR**载体 = 静态几何判据 `frontend/admin-web/tests/unit/floating-assistant-safe-zone.test.ts`（球宽区间 / `<main>` 底部 pb ≤24 / 布局卡片 flex 链 / 两页不得回退到 `calc(100vh-*)`）；浏览器级判据（真实渲染的卡片底边距、页面根与卡片同底、浮球与卡片不相交）本机已按 fixture 模式实跑并做了三向红证，PR CI 未逐字引用，等兜底腿恢复或并入显式列表。",
   "specs": [
     "e2e/specs/admin/employees.spec.ts",
     "e2e/specs/admin/roles.spec.ts",
@@ -25,6 +26,7 @@
     "e2e/specs/chat/mibao-minimize-layout.spec.ts",
     "e2e/specs/customers/customer-detail.spec.ts",
     "e2e/specs/customers/customer-list.spec.ts",
+    "e2e/specs/dashboard/layout-height-geometry.spec.ts",
     "e2e/specs/onboarding/feature-guide.spec.ts",
     "e2e/specs/orders/key-columns-reachability.spec.ts",
     "e2e/specs/orders/order-create.spec.ts",
