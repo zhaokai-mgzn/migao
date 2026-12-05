@@ -153,6 +153,11 @@ export default function NewOrderPage() {
    */
   const [matchedCustomer, setMatchedCustomer] = useState<Customer | null>(null)
   /**
+   * 客户档案**查询失败**（issue #9670）—— 读面失败必须可见（本仓「读失败被吞」类级守卫：
+   * 不许 `catch { setMatchedCustomer(null) }` 把失败静默读成「没有匹配到」）。
+   */
+  const [customerMatchFailed, setCustomerMatchFailed] = useState(false)
+  /**
    * **安装小区**（issue #7856；用户 2026-10-26 逐字「还有客户要求我们备注窗帘未来安装给哪个小区」）
    * —— 订单级、整单一个值：这批帘子**最终装进的那一户人家所在的小区**（可带楼栋/单元/门牌）。
    *
@@ -212,6 +217,7 @@ export default function NewOrderPage() {
   const lookupCustomerByPhone = useCallback(async (phone: string) => {
     const digits = phone.replace(/\D/g, '')
     if (digits.length !== 11) return
+    setCustomerMatchFailed(false)
     try {
       const res = await customerApi.getCustomers({ keyword: digits, page: 1, size: 5 })
       const items = (res.data?.data?.items || []) as Customer[]
@@ -220,7 +226,9 @@ export default function NewOrderPage() {
       )
       setMatchedCustomer(exact.length === 1 ? exact[0] : null)
     } catch {
+      // 读失败**可见**（不是「没匹配到」）：只提示、不阻断填表，商家仍可手动「选择客户」
       setMatchedCustomer(null)
+      setCustomerMatchFailed(true)
     }
   }, [])
 
@@ -2035,6 +2043,17 @@ export default function NewOrderPage() {
                       忽略
                     </Button>
                   </div>
+                </div>
+              )}
+              {/* 档案**查询失败**（issue #9670）：失败必须可见，但**不**阻断填表 ——
+                  识别已填的字段照旧生效，商家仍可手动「选择客户」。 */}
+              {customerMatchFailed && (
+                <div
+                  data-testid="orders-new-customer-match-failed"
+                  role="status"
+                  className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+                >
+                  客户档案匹配失败（不影响填表）—— 可点右上「选择客户」手动带入常用物流与收货信息
                 </div>
               )}
               {/* 图片识别快通道（issue #5321 包 1；**2026-09-28 起入口挂在「商品信息」标题行**）——

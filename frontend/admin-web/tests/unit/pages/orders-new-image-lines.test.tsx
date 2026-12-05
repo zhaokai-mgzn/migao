@@ -345,12 +345,13 @@ describe('NewOrderPage — 明细 → 候选 → 选品 → 建订单行（#5345
     expect(screen.queryByTestId('orders-new-customer-match')).toBeNull()
   })
 
-  it('档案查询失败 ⇒ 静默不提示，识别填的字段照旧生效（fail-closed，#9670）', async () => {
+  it('档案查询失败 ⇒ **失败可见**（不冒充「没匹配到」），识别填的字段照旧生效（#9670）', async () => {
     mockGetCustomers.mockRejectedValue(new Error('boom'))
     render(<NewOrderPage />)
     await recognizePhone('13800138000')
 
-    await waitFor(() => expect(mockGetCustomers).toHaveBeenCalled())
+    // 读失败不许被吞成空态（本仓「读失败被吞」类级守卫）：有可见失败提示、且**没有**匹配卡片
+    expect(await screen.findByTestId('orders-new-customer-match-failed')).toBeInTheDocument()
     expect(screen.queryByTestId('orders-new-customer-match')).toBeNull()
     expect((screen.getByPlaceholderText('请输入 11 位手机号') as HTMLInputElement).value).toBe(
       '13800138000',
