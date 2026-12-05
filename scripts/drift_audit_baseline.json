@@ -13,7 +13,9 @@
   "cases_fingerprint": "6594da70f31e8c1b",
   "entries": {
     "generated-freshness": {},
-    "heartbeat": {},
+    "heartbeat": {
+      "fixture-record.yml|never-succeeded": 1
+    },
     "mutable-locator": {
       "component|amount_verify.product_name": 1,
       "component|db_verify.name": 1,
@@ -39,9 +41,9 @@
       "version": 1
     }
   },
-  "generated_at": "2026-12-05T08:50:00+00:00",
+  "generated_at": "2026-10-31T07:06:52.634734+00:00",
   "policy_version": 1,
-  "reason": "审计收口 A（#9368）：fixture-record.yml 已恢复心跳（2026-12-05 现取近 40 次含 success），销账该基线条目；基线只许缩短",
+  "reason": "issue #8218 P1-03：停用腿改为「台账登记且复查日期未过 ⇒ 不算漂移」，两条 |paused 基线放行随之销账（基线只许缩短）",
   "regenerate_command": "python3 scripts/drift_audit.py --regen-baseline --reason '<理由>'",
   "schema": "migao.drift-audit-baseline/1"
 }

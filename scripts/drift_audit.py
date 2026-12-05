@@ -1398,7 +1398,9 @@ def check_heartbeat(a: Audit) -> CheckResult:
                             for p in (_period_minutes(c) for c in crons)):
         r.notes.append(f"登记的分钟级 cron 节流上界 {throttle}min **本轮没用上**（判据面里没有分钟级 "
                        f"cron）⇒ 该登记可以撤掉（豁免台账只许缩短）")
-    r.evaluated = len(scheduled) + len(paused)
+    # `r.evaluated` 在下面算出 `pending` 后按**真正判定的**工作流数赋值：
+    # 自身排除 / pending-merge 不是判定面（旧实现用 len(scheduled) 会在自身排除后
+    # 让「全部未知」永远差 1 个 ⇒ gh 全不可达时把真实基线误判成「归零未删」）。
     # ── 停用腿：**登记后才能不算漂移**（issue #8197 P1-03）─────────────────────────
     # 改前（2026-10-31 审计）：两条腿 `# schedule:` 停了 55 天，drift 只报 `<wf>|paused`，
     # 而该 key 早在 `scripts/drift_audit_baseline.json` 里被**基线放行** ⇒ 报告里也看不到
@@ -1431,6 +1433,13 @@ def check_heartbeat(a: Audit) -> CheckResult:
                        f"本 PR 新增的；本次跳过 pending-merge 规则（**不等于通过**）")
     pending = ({name for name in (n for n, _ in scheduled)
                 if not a.exists_at(f".github/workflows/{name}", a.base)} if base_ok else set())
+    # 🔴 判定面分母 = **本轮真正判定的**工作流：自身排除（host-self）与 pending-merge
+    # 都没被判定，不能算进「全部未知」的分母。2026-12-05 实测：18 个调度工作流里
+    # drift-audit.yml 被自身排除、17 个 gh 不可达 ⇒ 旧判据 17 != 18 ⇒ 状态停在 ok，
+    # 于是 `fixture-record.yml|never-succeeded` 被读成「已归零未删」（假红），
+    # 而它其实从未成功过（近 4 次全 failure）。分组见 issue #9368。
+    judged = [name for name, _ in scheduled if name != host_file and name not in pending]
+    r.evaluated = len(judged) + len(paused)
     from concurrent.futures import ThreadPoolExecutor
     workers = 1 if (a.offline or a.gh_fixture) else min(8, max(1, len(scheduled)))
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -1488,11 +1497,13 @@ def check_heartbeat(a: Audit) -> CheckResult:
                 f"{name}|stale",
                 f"{name} 最近成功在 {_fmt_age(age)}前（周期 {period}min{throttle_note}，"
                 f"阈值 {_fmt_age(threshold)}）—— 调度还挂着但已经不产出"))
-    if unknown and len(unknown) == len(scheduled):
-        # 全部未知 ⇒ 心跳判定整体不可用，必须显式标注（`--fail-on-unknown` 时按未知=坏处理）
+    if judged and unknown and len(unknown) == len(judged):
+        # 全部**被判定**的调度工作流都未知 ⇒ 心跳判定整体不可用，必须显式标注
+        # （`--fail-on-unknown` 时按未知=坏处理）。分母不含自身排除 / pending-merge：
+        # 它们本来就没被判定，算进去会让「全部未知」永远不成立（2026-12-05 实测假红）。
         r.status = "unknown"
-        r.notes.append(f"**全部 {len(unknown)} 个调度工作流的心跳都是未知（gh 不可达）** —— "
-                       f"本项整体不构成结论")
+        r.notes.append(f"**全部 {len(unknown)} 个被判定**的调度工作流心跳都是未知（gh 不可达）"
+                       f" —— 本项整体不构成结论（自身排除 / pending-merge 不计，判定面 {len(judged)} 个）")
     return r
 
 
