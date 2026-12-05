@@ -84,6 +84,9 @@ class EmployeeLoginLockoutTest {
     /** 构造占位（@InjectMocks 需要）；真正的守卫在 setUp 里换成真实现。 */
     @Mock
     private LoginFailureGuard loginFailureGuard;
+    /** 认证审计（issue #9591）：本类断言「登录/失败/登出都留痕」；默认无副作用。 */
+    @Mock
+    private AuthAuditLogger authAuditLogger;
 
     /** 真计数逻辑 + Redis 内存假实现 ⇒ TTL/计数/清零都是真行为。 */
     private LoginFailureGuard realGuard;

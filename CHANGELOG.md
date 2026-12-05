@@ -6,6 +6,20 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 登录/登出开始留痕：登录日志页不再恒空（2026-12-05，issue #9591）
+
+- **改前**：`GET /api/admin/settings/login-logs` 按 `action='login'` 读 `audit_logs`，但全仓
+  **没有任何一处写入** `action=login` ⇒ 该接口恒返回空页；登录成功 / 失败（含爆破尝试）/ 锁定 /
+  登出全部没有结构化留痕，出事无法回答「谁在何时从哪个 IP 登录或被拒」。
+- **改后**：员工登录与短信登录（成功 / 失败 / 锁定）以及登出各写一条审计 ——
+  `action=login|login_failed|logout`、`resource_type=auth`、带 `ip_address` + `user_agent`；
+  失败原因落 `details.reason`（`bad_password` / `user_not_found` / `inactive` / `locked`）。
+  登录日志页现在读到的就是这批记录。
+- **安全口径**：密码 / 验证码 / token 永不进审计，手机号一律脱敏后落库；审计写失败**不阻断登录**，
+  但留 error 日志 + 指标 `migao.auth.audit_write_failed`（静默丢审计比不记更危险）。
+- **边界**：平台管理员（`tenant_id=-1`，`audit_logs.tenant_id` 有外键、无对应租户行）与工人 PIN
+  登录不在本次范围，只留 WARN + 指标 `migao.auth.audit_unattributed`。
+
 ### 微信客服授权失效不再静默：Secret 重置后渠道显示「已过期」并可重新自检（2026-12-04，issue #9578）
 
 - **改前**：企业管理员重置 Secret / 停用应用 / 收回客服权限之后，渠道仍然显示「已接通」，

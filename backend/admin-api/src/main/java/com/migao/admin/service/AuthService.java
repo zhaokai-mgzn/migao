@@ -15,6 +15,7 @@ import com.migao.admin.mapper.TenantMapper;
 import com.migao.admin.mapper.UserIdentityMapper;
 import com.migao.admin.mapper.UserMapper;
 import com.migao.admin.security.AdminGate;
+import com.migao.admin.security.AuthAuditLogger;
 import com.migao.admin.security.JwtTokenProvider;
 import com.migao.admin.security.LoginFailureGuard;
 import com.migao.admin.security.SecurityUser;
@@ -67,6 +68,7 @@ public class AuthService {
     private final CustomerService customerService;
     /** 登录失败计数（issue #5531 防在线爆破）—— 员工/工人两条凭据路共用同一实现。 */
     private final LoginFailureGuard loginFailureGuard;
+    private final AuthAuditLogger authAuditLogger;
 
     /**
      * Redis Token 黑名单 key 前缀
@@ -143,6 +145,8 @@ public class AuthService {
             // ⚠️ 此出口**刻意不计数**：标识不可解析 ⇒ 没有稳定的计数键（无法归因到任何被尝试的账号），
             //    而且它不构成"对某个账号的猜测"。计数只发生在能解析出 (企业编码, 用户名) 之后。
             log.warn("员工登录失败：标识格式不合法（同一 401 文案，不区分病因）");
+            // 标识解析不出企业编码 ⇒ 没有可写的租户行，落不了 audit_logs（见 AuthAuditLogger 边界）
+            authAuditLogger.unattributed("employee", "identifier_malformed");
             throw BusinessException.authFailed(LoginIdentifiers.AUTH_FAILED_MESSAGE);
         }
         String username = parts[0];
@@ -153,17 +157,23 @@ public class AuthService {
         String failKey = LoginFailureGuard.keyOf("employee", tenantCode, username);
         if (loginFailureGuard.isLocked(failKey)) {
             log.warn("员工登录失败：该标识处于锁定窗口（issue #5531 防爆破，不再查库）");
+            // 审计需要 tenant_id 才能落库（audit_logs.tenant_id NOT NULL REFERENCES tenants）
+            // ⇒ 仅在**已锁**分支补一次按企业编码的归属查询（不查用户、不校验密码、不碰密码哈希）。
+            Tenant lockedTenant = findActiveTenantByCode(tenantCode);
+            if (lockedTenant != null) {
+                authAuditLogger.loginFailed(lockedTenant.getId(), identifier, "employee", "locked");
+            } else {
+                authAuditLogger.unattributed("employee", "locked");
+            }
             throw BusinessException.authFailed(LoginFailureGuard.LOCKED_MESSAGE);
         }
 
         // 2. 企业编码 → tenant_id（只在 deleted=0 且 status='active' 的租户里解析）
-        Tenant tenant = tenantMapper.selectOne(new LambdaQueryWrapper<Tenant>()
-                .eq(Tenant::getCode, tenantCode)
-                .eq(Tenant::getStatus, "active")
-                .last("LIMIT 1"));
+        Tenant tenant = findActiveTenantByCode(tenantCode);
         if (tenant == null) {
             log.warn("员工登录失败：企业编码不可用 tenantCode={}", tenantCode);
             loginFailureGuard.recordFailure(failKey);
+            authAuditLogger.unattributed("employee", "tenant_unavailable");
             throw BusinessException.authFailed(LoginIdentifiers.AUTH_FAILED_MESSAGE);
         }
 
@@ -172,6 +182,7 @@ public class AuthService {
         if (user == null) {
             log.warn("员工登录失败：该企业下无此用户名 tenantId={}", tenant.getId());
             loginFailureGuard.recordFailure(failKey);
+            authAuditLogger.loginFailed(tenant.getId(), identifier, "employee", "user_not_found");
             throw BusinessException.authFailed(LoginIdentifiers.AUTH_FAILED_MESSAGE);
         }
 
@@ -179,6 +190,7 @@ public class AuthService {
         if (!passwordEncoder.matches(password, user.getPasswordHash())) {
             log.warn("员工登录失败：密码不匹配 tenantId={}", tenant.getId());
             loginFailureGuard.recordFailure(failKey);
+            authAuditLogger.loginFailed(tenant.getId(), identifier, "employee", "bad_password");
             throw BusinessException.authFailed(LoginIdentifiers.AUTH_FAILED_MESSAGE);
         }
 
@@ -186,6 +198,7 @@ public class AuthService {
         if (!"active".equals(user.getStatus())) {
             log.warn("员工登录失败：状态异常 tenantId={}", tenant.getId());
             loginFailureGuard.recordFailure(failKey);
+            authAuditLogger.loginFailed(tenant.getId(), identifier, "employee", "inactive");
             throw BusinessException.authFailed(LoginIdentifiers.AUTH_FAILED_MESSAGE);
         }
 
@@ -206,6 +219,7 @@ public class AuthService {
 
         // 成功 ⇒ 清零（否则"成功前打错几次"会累积到锁定）
         loginFailureGuard.clear(failKey);
+        authAuditLogger.loginSucceeded(user.getTenantId(), user.getId(), user.getUsername(), "employee");
         log.info("员工登录成功: userId={}, tenantId={}", user.getId(), user.getTenantId());
         return LoginResponse.builder()
                 .user(LoginResponse.UserInfo.builder()
@@ -224,6 +238,19 @@ public class AuthService {
                 .refreshToken(null)  // 审计 07 P1-5: 不下发，仅 HttpOnly cookie
                 .expiresIn(jwtTokenProvider.getAccessTokenExpiration())
                 .build();
+    }
+
+    /**
+     * 按企业编码解析**活跃**租户（登录 / 锁定审计的归属查询唯一实现点）。
+     *
+     * <p>只在 {@code status='active'} 的租户里解析：企业编码不存在 / 已停用时返回 {@code null}，
+     * 调用方据此走 {@code unattributed}（没有租户行可写进 {@code audit_logs}）。</p>
+     */
+    private Tenant findActiveTenantByCode(String tenantCode) {
+        return tenantMapper.selectOne(new LambdaQueryWrapper<Tenant>()
+                .eq(Tenant::getCode, tenantCode)
+                .eq(Tenant::getStatus, "active")
+                .last("LIMIT 1"));
     }
 
     /**
@@ -350,6 +377,7 @@ public class AuthService {
         // 1. 校验短信验证码
         boolean verified = smsService.verifyCode(phone, code);
         if (!verified) {
+            authAuditLogger.unattributed("sms", "code_invalid");
             throw BusinessException.authFailed("短信验证码错误或已过期");
         }
 
@@ -385,6 +413,9 @@ public class AuthService {
             platformAdmin.setLastLoginAt(OffsetDateTime.now());
             platformAdminMapper.updateById(platformAdmin);
 
+            // 平台管理员无租户归属（tenantId=-1），而 audit_logs.tenant_id 有 FK ⇒ 不落审计表，
+            // 只留 WARN + 指标（本单边界，见 issue #9591「明确不做」）
+            authAuditLogger.unattributed("sms", "platform_admin_no_tenant");
             log.info("平台管理员登录成功: phone={}", phone);
             return LoginResponse.builder()
                     .user(LoginResponse.UserInfo.builder()
@@ -406,6 +437,7 @@ public class AuthService {
         List<User> users = userMapper.selectActiveUsersByPhoneIgnoreTenant(phone);
         if (users.isEmpty()) {
             log.warn("短信登录失败，用户不存在或已禁用: phone={}", maskPhone(phone));
+            authAuditLogger.unattributed("sms", "user_not_found");
             throw BusinessException.authFailed("该手机号未注册");
         }
 
@@ -423,6 +455,7 @@ public class AuthService {
         } else {
             if (tenantId == null) {
                 log.warn("短信登录失败，手机号关联多个租户且未指定租户: phone={}", maskPhone(phone));
+                authAuditLogger.unattributed("sms", "ambiguous_tenant");
                 throw BusinessException.authFailed(
                         "该手机号关联多个租户账号，请通过对应租户入口登录或指定租户后重试");
             }
@@ -435,17 +468,21 @@ public class AuthService {
                 //  不可复现的病照旧，只是变得更隐蔽）。
                 log.warn("短信登录失败，同一租户内手机号命中多个账号: phone={}, tenantId={}, hits={}",
                         maskPhone(phone), tenantId, inTenant.size());
+                authAuditLogger.unattributed("sms", "same_tenant_ambiguous");
                 throw BusinessException.authFailed(
                         "该手机号在本企业内对应多个账号，无法确定登录身份，请联系企业管理员核对账号手机号");
             }
-            user = inTenant.stream()
-                    .findFirst()
-                    .orElseThrow(() -> BusinessException.authFailed("该手机号在该租户下未注册"));
+            if (inTenant.isEmpty()) {
+                authAuditLogger.unattributed("sms", "tenant_mismatch");
+                throw BusinessException.authFailed("该手机号在该租户下未注册");
+            }
+            user = inTenant.get(0);
         }
 
         // 4. 校验用户状态
         if (!"active".equals(user.getStatus())) {
             log.warn("短信登录失败，用户状态异常: phone={}, status={}", phone, user.getStatus());
+            authAuditLogger.loginFailed(user.getTenantId(), maskPhone(phone), "sms", "inactive");
             throw BusinessException.authFailed("用户状态异常");
         }
 
@@ -457,6 +494,7 @@ public class AuthService {
         boolean isAdmin = roles.stream().anyMatch(r -> "admin".equalsIgnoreCase(r));
         if (!isAdmin) {
             log.warn("短信登录拒绝：账号非管理员（I2），引导改用员工登录 tenantId={}", user.getTenantId());
+            authAuditLogger.loginFailed(user.getTenantId(), maskPhone(phone), "sms", "not_admin");
             throw BusinessException.authFailed("该账号非管理员，请使用员工登录入口（用户名@企业编码 + 密码）");
         }
 
@@ -491,6 +529,7 @@ public class AuthService {
         String tenantName = getTenantName(user.getTenantId());
 
         // 10. 构建响应
+        authAuditLogger.loginSucceeded(user.getTenantId(), user.getId(), user.getNickname(), "sms");
         return LoginResponse.builder()
                 .user(LoginResponse.UserInfo.builder()
                         .id(user.getId())
@@ -908,9 +947,16 @@ public class AuthService {
 
         // 从请求中获取 Token 并加入黑名单
         String token = extractTokenFromRequest(request);
+        Long auditTenantId = null;
+        String auditUserId = null;
         if (StringUtils.hasText(token)) {
             try {
                 Claims claims = jwtTokenProvider.getClaimsFromToken(token);
+                Object tenantClaim = claims.get(JwtTokenProvider.CLAIM_TENANT_ID);
+                if (tenantClaim instanceof Number number) {
+                    auditTenantId = number.longValue();
+                }
+                auditUserId = claims.getSubject();
                 String jti = claims.getId();
                 if (jti != null) {
                     long ttl = claims.getExpiration().getTime() - System.currentTimeMillis();
@@ -922,6 +968,14 @@ public class AuthService {
             } catch (Exception e) {
                 log.warn("Token 解析失败（可能已过期），跳过黑名单: {}", e.getMessage());
             }
+        }
+
+        // 登出留痕（issue #9591）。平台管理员 tenantId=-1 没有对应租户行 ⇒ 不落 audit_logs；
+        // 无 token（已过期/未登录）属于正常路径，不制造指标噪音。
+        if (auditTenantId != null && auditTenantId > 0) {
+            authAuditLogger.logout(auditTenantId, auditUserId, null);
+        } else if (StringUtils.hasText(token)) {
+            log.warn("登出未留痕：token 不可归因到租户（平台管理员或已过期）");
         }
 
         // 清除 Cookie

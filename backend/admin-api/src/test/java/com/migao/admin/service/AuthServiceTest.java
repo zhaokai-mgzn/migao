@@ -10,6 +10,7 @@ import com.migao.admin.mapper.TenantMapper;
 import com.migao.admin.mapper.UserIdentityMapper;
 import com.migao.admin.mapper.UserMapper;
 import com.migao.admin.exception.BusinessException;
+import com.migao.admin.security.AuthAuditLogger;
 import com.migao.admin.security.JwtTokenProvider;
 import com.migao.admin.security.LoginFailureGuard;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -93,6 +94,9 @@ class AuthServiceTest {
     /** 登录失败计数（issue #5531）：本类不测它 ⇒ 用 mock（默认未锁定 ⇒ 既有行为不变）。 */
     @Mock
     private LoginFailureGuard loginFailureGuard;
+    /** 认证审计（issue #9591）：本类断言「登录/失败/登出都留痕」；默认无副作用。 */
+    @Mock
+    private AuthAuditLogger authAuditLogger;
 
     private User testUser;
     private LoginRequest loginRequest;
@@ -836,6 +840,41 @@ class AuthServiceTest {
         when(authentication.isAuthenticated()).thenReturn(true);
         when(authentication.getPrincipal()).thenReturn(securityUser);
         org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(authentication);
+    }
+
+    // ======================== 登出审计（issue #9591） ========================
+
+    @Test
+    @DisplayName("登出 ⇒ 审计 action=logout，tenant/user 来自 token claims")
+    void logout_writesLogoutAudit() {
+        jakarta.servlet.http.HttpServletRequest request = mock(jakarta.servlet.http.HttpServletRequest.class);
+        when(request.getHeader("Authorization")).thenReturn("Bearer tok");
+
+        io.jsonwebtoken.Claims claims = mock(io.jsonwebtoken.Claims.class);
+        when(jwtTokenProvider.getClaimsFromToken("tok")).thenReturn(claims);
+        // jti 为 null ⇒ 直接跳过黑名单分支（本用例只关心审计归属）
+        when(claims.get(com.migao.admin.security.JwtTokenProvider.CLAIM_TENANT_ID)).thenReturn(1L);
+        when(claims.getSubject()).thenReturn("user-001");
+
+        authService.logout(request, mock(jakarta.servlet.http.HttpServletResponse.class));
+
+        verify(authAuditLogger).logout(1L, "user-001", null);
+    }
+
+    @Test
+    @DisplayName("登出（平台管理员 tenantId=-1）⇒ 不落审计（无租户行可写），也不伪造一条")
+    void logout_platformAdmin_isNotAudited() {
+        jakarta.servlet.http.HttpServletRequest request = mock(jakarta.servlet.http.HttpServletRequest.class);
+        when(request.getHeader("Authorization")).thenReturn("Bearer tok");
+
+        io.jsonwebtoken.Claims claims = mock(io.jsonwebtoken.Claims.class);
+        when(jwtTokenProvider.getClaimsFromToken("tok")).thenReturn(claims);
+        when(claims.get(com.migao.admin.security.JwtTokenProvider.CLAIM_TENANT_ID)).thenReturn(-1L);
+        when(claims.getSubject()).thenReturn("platform-1");
+
+        authService.logout(request, mock(jakarta.servlet.http.HttpServletResponse.class));
+
+        verify(authAuditLogger, never()).logout(any(), any(), any());
     }
 
     private void clearAuthentication() {

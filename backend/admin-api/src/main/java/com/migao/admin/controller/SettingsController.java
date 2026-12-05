@@ -2,6 +2,7 @@ package com.migao.admin.controller;
 
 import com.migao.admin.config.IndustryCodes;
 import com.migao.admin.config.TenantContext;
+import com.migao.admin.security.AuthAuditActions;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.dto.PageResponse;
 import com.migao.admin.entity.AuditLog;
@@ -367,7 +368,7 @@ public class SettingsController {
 
         // 查询 action=login 的审计日志
         PageResponse<AuditLog> result = auditLogService.getAuditLogPage(
-                page, size, "login", null, null, null, null, tenantId);
+                page, size, AuthAuditActions.LOGIN, null, null, null, null, tenantId);
         return ApiResponse.success(result);
     }
 
