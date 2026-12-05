@@ -1,5 +1,6 @@
 package com.migao.admin.controller;
 
+import com.migao.admin.audit.AuditLog;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.dto.PageResponse;
@@ -111,6 +112,7 @@ public class AdminWorkerController {
      * <p>{@code workerPosition}（issue #8337）可省 ⇒ 不设岗位（菜单沿用逐人勾选 / 全部页面）；
      * 给了 ⇒ 菜单按岗位带出默认项（{@code workerPages} 同时给了则以显式集合为准）。</p>
      */
+    @AuditLog(action = "create", resourceType = "worker")
     @PostMapping
     @RequirePermission("employee:create")
     public ApiResponse<Map<String, Object>> createWorker(@RequestBody Map<String, Object> body) {
@@ -132,6 +134,7 @@ public class AdminWorkerController {
      *
      * <p>🔴 岗位**不是权限**：只决定默认菜单取哪一组；授权判据仍是 {@code /api/worker/**} 的 403。</p>
      */
+    @AuditLog(action = "update_position", resourceType = "worker")
     @PutMapping("/{id}/position")
     @RequirePermission("employee:create")
     @TenantOwnedResource("worker")
@@ -149,6 +152,7 @@ public class AdminWorkerController {
      * 「系统推断 + 工序选择器」的旧行为）。非法工序名 ⇒ 422 + 可行动出口，零写入。
      * 权限：{@code employee:create}（与建号／页面收窄同档写权限）。</p>
      */
+    @AuditLog(action = "update_operation", resourceType = "worker")
     @PutMapping("/{id}/operation")
     @RequirePermission("employee:create")
     @TenantOwnedResource("worker")
@@ -166,6 +170,7 @@ public class AdminWorkerController {
      * 权限：{@code employee:create}（与建号／重置 PIN 同档写权限）。
      * 未知页面键 / 非数组 / 重复键 ⇒ 422 + 逐条理由（{@code error.details}），**不静默忽略**。</p>
      */
+    @AuditLog(action = "update_pages", resourceType = "worker")
     @PutMapping("/{id}/pages")
     @RequirePermission("employee:create")
     @TenantOwnedResource("worker")
@@ -181,6 +186,7 @@ public class AdminWorkerController {
      * <p>权限：{@code employee:create}（与建号同档写权限）。响应体**只含新 PIN 明文**（唯一一次下发面），
      * 库里仍是 BCrypt 哈希 —— 原 PIN 读不出来（不可逆），所以出口是「重置 + 展示新值」而不是「查看」。</p>
      */
+    @AuditLog(action = "reset_pin", resourceType = "worker")
     @PutMapping("/{id}/pin")
     @RequirePermission("employee:create")
     @TenantOwnedResource("worker")

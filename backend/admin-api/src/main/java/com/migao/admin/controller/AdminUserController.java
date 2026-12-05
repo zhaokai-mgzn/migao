@@ -1,5 +1,6 @@
 package com.migao.admin.controller;
 
+import com.migao.admin.audit.AuditLog;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.dto.PageResponse;
@@ -88,6 +89,7 @@ public class AdminUserController {
      * Body: { "phone": "xxx", "password": "xxx", "name": "xxx", "roleIds": [] }
      * 权限：employee:create（由 PermissionInterceptor 拦截校验）
      */
+    @AuditLog(action = "create", resourceType = "employee")
     @PostMapping
     @RequirePermission("employee:create")
     public ApiResponse<User> createUser(@RequestBody Map<String, Object> body) {
@@ -213,6 +215,7 @@ public class AdminUserController {
      * Body: { "name": "xxx", "phone": "xxx", "password": "xxx", "roleIds": ["xxx"] }
      * 权限：employee:create
      */
+    @AuditLog(action = "update", resourceType = "employee")
     @PutMapping("/{id}")
     @RequirePermission("employee:create")
     public ApiResponse<User> updateUser(@PathVariable String id, @RequestBody Map<String, Object> body) {
@@ -295,6 +298,7 @@ public class AdminUserController {
      * DELETE /api/admin/users/{id}
      * 权限：employee:create
      */
+    @AuditLog(action = "delete", resourceType = "employee")
     @DeleteMapping("/{id}")
     @RequirePermission("employee:create")
     public ApiResponse<Void> deleteUser(@PathVariable String id) {
@@ -310,6 +314,7 @@ public class AdminUserController {
      * Body: { "newPassword": "xxx" }
      * 权限：employee:create
      */
+    @AuditLog(action = "reset_password", resourceType = "employee")
     @PutMapping("/{id}/reset-password")
     @RequirePermission("employee:create")
     public ApiResponse<Map<String, String>> resetPassword(@PathVariable String id,
@@ -337,6 +342,7 @@ public class AdminUserController {
      * Body: { "status": "active" | "disabled" }
      * 权限：employee:create
      */
+    @AuditLog(action = "toggle_status", resourceType = "employee")
     @PutMapping("/{id}/status")
     @RequirePermission("employee:create")
     public ApiResponse<Void> toggleUserStatus(@PathVariable String id, @RequestBody Map<String, String> body) {
