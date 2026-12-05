@@ -214,9 +214,9 @@ class TestMemoryExtractionScheduling:
             return_value=1,
         ) as mock_save:
             task = _schedule_memory_extraction(req, "好的，已记下您的偏好。")
-            assert task is not None
-            await task
+            result = await task
 
+        assert result == 1
         mock_save.assert_awaited_once_with(
             tenant_id=1,
             user_id="wm-1",
