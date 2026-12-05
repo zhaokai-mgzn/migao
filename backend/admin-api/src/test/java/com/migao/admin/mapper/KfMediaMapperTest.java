@@ -32,6 +32,18 @@ class KfMediaMapperTest {
     }
 
     @Test
+    @DisplayName("媒体读接口按租户过滤，且**不**忽略租户拦截（issue #9628）")
+    void selectInboundStorageKeyByTenant() throws Exception {
+        Method m = KfMediaMapper.class.getMethod("selectInboundStorageKeyByTenant",
+                Long.class, String.class);
+        String sql = String.join(" ", m.getAnnotation(Select.class).value());
+        assertThat(sql).contains("storage_key")
+                .contains("tenant_id = #{tenantId}")
+                .contains("direction = 'in'");
+        assertThat(m.getAnnotation(InterceptorIgnore.class)).isNull();
+    }
+
+    @Test
     @DisplayName("重复投递查询只看入站方向（出站同 media_id 不得串味）")
     void selectInboundStorageKey() throws Exception {
         Method m = KfMediaMapper.class.getMethod("selectInboundStorageKey", String.class);

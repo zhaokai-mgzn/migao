@@ -1265,6 +1265,14 @@
       "form": "builder",
       "params": "Ctx ctx, String customerId",
       "anchor": ".status(AgentSession.STATUS_ACTIVE)"
+    },
+    {
+      "table": "agent_sessions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/AgentSessionService.java",
+      "symbol": "sendImageMessage",
+      "form": "setStatus",
+      "params": "String sessionId, String senderId, String key",
+      "anchor": ".setStatus(AgentSession.STATUS_ACTIVE); agentSessionMapper.updateById(update);"
     }
   ],
   "bare_literal_baseline": {

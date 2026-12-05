@@ -171,6 +171,13 @@ WRITE_UNDER_READ_CODE: dict[str, tuple[str, str]] = {
         "开会话（`AgentSessionController`；`session` 是身份面动作名、落在 `READ_CODE_ACTIONS` 里）"
         "⇒ 形态上命中本判据，需要人判「它是不是读码」；owner = 智能客服面权限 + 本台账",
     ),
+    "POST /api/admin/kf/media/images": (
+        "真写（文件面）",
+        "坐席发图（`KfMediaController`，issue #9628）：落盘 + 落库 + 入微信客服 outbox。"
+        "码沿用 `agent:session` —— 与同面写端点 `POST /api/admin/agent-sessions/{}/messages`（发文本）"
+        "**同一屏、同一岗、同一件事**（回复顾客），另造 `agent:file` 会让现网客服岗当场 403。"
+        "owner = 智能客服面权限 + 本台账",
+    ),
     "POST /api/admin/files/upload": (
         "真写（文件面）",
         "上传文件（`UploadController` 挂 `dashboard:view` —— 文件面**没有**自己的码）⇒ 形态上命中；"
@@ -234,7 +241,10 @@ WRITE_UNDER_READ_CODE: dict[str, tuple[str, str]] = {
 #: （与同面 `POST /api/admin/agent-sessions` 一致：同一页可做面只有一个码），理由见台账该条。
 #: 读数复算 = `python3 -m pytest tests/unit_ci_workflows/test_rbac_submenu_granularity.py -q`
 #: （现取 == 上限 == 14）。
-WRITE_UNDER_READ_CODE_CAP = 15
+#: 🔴 **15 → 16**（issue #9628 图片消息，2026-12-05）：**新增**一个端点
+#: `POST /api/admin/kf/media/images` 命中本形态 —— 计数 +1 是**新端点**，**不是**有人把既有端点的码
+#: 从写码改回读码（后者仍会红：现取 > 上限即红）。码沿用 `agent:session` 与同面「发文本」一致。
+WRITE_UNDER_READ_CODE_CAP = 16
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -780,9 +790,10 @@ def test_p4_census_only_touches_read_endpoints():
     # 写侧的第二个读数：I4 台账（端点层「写动词 + 读码」）。沿革（**只许缩短**的例外只有「新增端点」）：
     # 存量 16 ⇒ issue #5699 的 **I4** 后 12（四条真写改挂写码）⇒ 13（issue #7902 新增打印流水登记端点，
     # 码沿 `order:detail` 是产品口径：打印入口在订单详情页、能看就能打；理由见台账该条）
-    # ⇒ 14（issue #9414 新增「接管转人工」端点，码沿 `agent:session`，与同面开会话一致；理由见台账该条）。
+    # ⇒ 14（issue #9414 新增「接管转人工」端点，码沿 `agent:session`，与同面开会话一致；理由见台账该条）
+    # ⇒ 16（issue #9628 新增「坐席发图」端点，码沿 `agent:session`，与同面发文本一致；理由见台账该条）。
     live = write_under_read_code(load_parity_guard())
-    assert len(live) == WRITE_UNDER_READ_CODE_CAP == 15, (
+    assert len(live) == WRITE_UNDER_READ_CODE_CAP == 16, (
         f"写侧台账条数漂移（现取 {len(live)} / 上限 {WRITE_UNDER_READ_CODE_CAP}）⇒ "
         "要么有人改了写端点的码（本阶段射程外、须人裁），要么漏登记"
     )

@@ -20,6 +20,7 @@
  *   ⑦ AI 会话只读，要接手走「接管转人工」（#9414）。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ChangeEvent } from 'react'
 import {
   Bot,
   CheckCheck,
@@ -28,6 +29,7 @@ import {
   Headphones,
   MessageSquare,
   PanelRight,
+  ImageUp,
   Search,
   Send,
   Sparkles,
@@ -43,6 +45,8 @@ import { SELECT_CONTROL } from '@/components/ui/Select'
 import EmptyState from '@/components/ui/EmptyState'
 import DateTimeCell from '@/components/common/DateTimeCell'
 import KfReplyNotices from '@/components/kf/KfReplyNotices'
+import KfImageMessage from '@/components/kf/KfImageMessage'
+import { kfMediaApi } from '@/lib/kf-media-api'
 import type { AgentAiTurn, AgentSession, AgentSessionDetail } from '@/lib/api'
 import {
   KF_CHANNEL,
@@ -150,6 +154,10 @@ export default function HumanAgentSessionsPage() {
   const [failedContent, setFailedContent] = useState<string | null>(null)
   /** 内部备注模式：只落库给同事看，不进微信出站 */
   const [internalMode, setInternalMode] = useState(false)
+  /** 图片上传（issue #9628）：上传中禁用入口；失败原因就地显示，不静默 */
+  const [uploadingImage, setUploadingImage] = useState(false)
+  const [imageError, setImageError] = useState<string | null>(null)
+  const imageInputRef = useRef<HTMLInputElement>(null)
   /**
    * 「顾客信息」抽屉（issue #9606，用户口径：右侧信息默认隐藏，参考黄金策对话框那种按需展开的布局）。
    * 改前是常驻第三栏 `w-72`：1280–1500 宽下把中栏挤到 ~330px，会话头动作组只能 3+1 换行。
@@ -708,6 +716,38 @@ export default function HumanAgentSessionsPage() {
       }
     },
     [me, statusSaving],
+  )
+
+  /** 选图 → 校验 → 上传（后端落盘 + 入 outbox）→ 刷新详情。失败就地说明，不静默 */
+  const handlePickImage = useCallback(
+    async (e: ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0]
+      e.target.value = ''
+      if (!file || !selectedId || uploadingImage) return
+      setImageError(null)
+      if (!/^image\/(png|jpeg|jpg|gif|webp)$/i.test(file.type)) {
+        setImageError('只支持 png / jpg / gif / webp 图片')
+        return
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        setImageError('图片超过 10MB，微信客服发不出去')
+        return
+      }
+      setUploadingImage(true)
+      try {
+        await kfMediaApi.sendImage(selectedId, file)
+        await loadDetail(selectedId)
+        await loadSessions()
+      } catch (err) {
+        const reason =
+          (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error
+            ?.message || (err as Error)?.message || '图片发送失败，请稍后重试'
+        setImageError(reason)
+      } finally {
+        setUploadingImage(false)
+      }
+    },
+    [selectedId, uploadingImage, loadDetail, loadSessions],
   )
 
   // 未结案 + AI：5 秒一轮；页面不可见时不打库（后台标签页不白压）
@@ -1659,7 +1699,11 @@ export default function HumanAgentSessionsPage() {
                       {m.senderType === 'system' && <div className="text-center">{m.content}</div>}
                       {m.senderType !== 'system' && (
                         <>
-                          <div className="whitespace-pre-wrap break-words">{m.content}</div>
+                          {m.contentType === 'image' ? (
+                            <KfImageMessage mediaKey={m.content} />
+                          ) : (
+                            <div className="whitespace-pre-wrap break-words">{m.content}</div>
+                          )}
                           <div
                             data-testid={`kf-message-meta-${m.id}`}
                             className={cn(
@@ -1733,6 +1777,15 @@ export default function HumanAgentSessionsPage() {
                       内部备注模式：只给同事看，不会发给顾客，也不占 48h 额度。
                     </div>
                   )}
+                  {imageError && (
+                    <div
+                      role="alert"
+                      data-testid="kf-image-error"
+                      className="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+                    >
+                      {imageError}
+                    </div>
+                  )}
                   <div className="flex items-end gap-2">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 mb-1">
@@ -1749,8 +1802,27 @@ export default function HumanAgentSessionsPage() {
                             className={cn('w-3 h-3 transition-transform', quickOpen && 'rotate-180')}
                           />
                         </button>
+                        <button
+                          type="button"
+                          data-testid="kf-image-pick"
+                          disabled={inputDisabled || uploadingImage}
+                          onClick={() => imageInputRef.current?.click()}
+                          aria-label="上传图片"
+                          title="发送图片"
+                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-neutral-200 text-neutral-500 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <ImageUp className="h-3.5 w-3.5" aria-hidden />
+                        </button>
+                        <input
+                          ref={imageInputRef}
+                          data-testid="kf-image-input"
+                          type="file"
+                          accept="image/png,image/jpeg,image/gif,image/webp"
+                          className="hidden"
+                          onChange={(e) => void handlePickImage(e)}
+                        />
                         <span className="truncate text-[11px] text-neutral-400">
-                          Enter 发送 · Shift+Enter 换行
+                          {uploadingImage ? '图片发送中…' : 'Enter 发送 · Shift+Enter 换行'}
                         </span>
                       </div>
                       {quickOpen && (

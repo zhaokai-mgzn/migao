@@ -120,4 +120,22 @@ class KfSendServiceTest {
         assertThatThrownBy(() -> service.enqueueReply(1L, "s1", "x".repeat(2049)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    @DisplayName("图片入队：与文本同一条链路（扣预算 + outbox parts 是 image）（issue #9628）")
+    void enqueueImageConsumesBudgetAndWritesImagePart() throws Exception {
+        when(sessionMapper.selectById("s1")).thenReturn(Session.builder()
+                .id("s1").tenantId(1L).channel("wechat_kf").build());
+        when(remoteMapper.selectBySessionId("s1")).thenReturn(KfSessionRemote.builder()
+                .sessionId("s1").openKfid("wk").externalUserid("wm").build());
+        when(budgetMapper.tryConsume("s1", 1L)).thenReturn(1);
+
+        String msgid = service.enqueueImage(1L, "s1", "out/a.jpg");
+
+        assertThat(msgid).hasSize(32);
+        verify(budgetMapper).tryConsume("s1", 1L);
+        org.mockito.ArgumentCaptor<String> parts = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(outboxMapper).enqueue(eq(1L), eq("s1"), eq(msgid), parts.capture());
+        assertThat(parts.getValue()).contains("\"type\":\"image\"").contains("out/a.jpg");
+    }
 }

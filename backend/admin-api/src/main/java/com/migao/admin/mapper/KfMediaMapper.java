@@ -24,8 +24,19 @@ public interface KfMediaMapper {
                       @Param("sizeBytes") Long sizeBytes,
                       @Param("storageKey") String storageKey);
 
-    /** 已归档则直接返回归档路径（同一 media_id 重复投递不再下载）。 */
+    /** 已归档则直接返回归档路径（同一 media_id 重复投递不再下载）。worker 线程跨租户 ⇒ 忽略租户拦截。 */
     @InterceptorIgnore(tenantLine = "true")
     @Select("SELECT storage_key FROM kf_media WHERE direction = 'in' AND media_id = #{mediaId} LIMIT 1")
     String selectInboundStorageKey(@Param("mediaId") String mediaId);
+
+    /**
+     * 租户隔离版（issue #9628 媒体读接口）：同一个 media_id 只认本租户那一行。
+     *
+     * <p>🔴 **不得**加 {@link InterceptorIgnore}：这条是给坐席端读图用的，绕开租户线就等于
+     * 用别家的 media_id 读到别家的图片。</p>
+     */
+    @Select("SELECT storage_key FROM kf_media WHERE tenant_id = #{tenantId} AND direction = 'in' "
+            + "AND media_id = #{mediaId} LIMIT 1")
+    String selectInboundStorageKeyByTenant(@Param("tenantId") Long tenantId,
+                                           @Param("mediaId") String mediaId);
 }

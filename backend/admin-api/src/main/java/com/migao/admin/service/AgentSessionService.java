@@ -612,6 +612,73 @@ public class AgentSessionService extends ServiceImpl<AgentSessionMapper, AgentSe
      * @param isInternal 是否内部备注（仅客服可见）
      * @return 保存的消息
      */
+    /**
+     * 坐席发图片（issue #9628）：落库一条 `contentType=image` 的消息，并**与文本走同一条
+     * 微信客服出站链路**（`kfSendService.enqueueImage` → outbox → 上传临时素材 + send_msg(image)）。
+     *
+     * <p>失败口径与文本逐条一致：企微 2/3 态发不出去 ⇒ 抛 validation（回滚本地消息，界面当场看到原因）；
+     * 其它入队异常只留日志、不阻塞工作台。图片文件落盘在进这里之前完成（落盘失败不产生假成功）。</p>
+     *
+     * @param key 本平台落盘的相对 key（`out/<uuid>.<ext>`），也是前端渲染图片的依据
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public AgentMessage sendImageMessage(String sessionId, String senderId, String key) {
+        if (!StringUtils.hasText(key)) {
+            throw BusinessException.validationError("图片不能为空");
+        }
+        AgentSession session = agentSessionMapper.selectById(sessionId);
+        if (session == null) {
+            throw BusinessException.notFound("客服会话");
+        }
+        Long currentTenantId = TenantContext.getTenantId();
+        if (!session.getTenantId().equals(currentTenantId)) {
+            throw BusinessException.notFound("客服会话");
+        }
+        if ("ended".equals(session.getStatus())) {
+            throw BusinessException.validationError("会话已结束，无法发送消息");
+        }
+
+        AgentMessage msg = AgentMessage.builder()
+                .tenantId(session.getTenantId())
+                .sessionId(sessionId)
+                .senderType("agent")
+                .senderId(senderId)
+                .contentType("image")
+                .content(key)
+                .isInternal(false)
+                .build();
+        agentMessageMapper.insert(msg);
+
+        if (session.getAiSessionId() != null && kfSendService != null) {
+            Long prevTenant = TenantContext.getTenantId();
+            try {
+                kfSendService.enqueueImage(session.getTenantId(), session.getAiSessionId(), key);
+            } catch (KfStateBlockedException e) {
+                // 2/3 态（企微侧在接待/池中）本平台发不出去 ⇒ 当场告诉坐席原因，并回滚这条本地消息
+                throw BusinessException.validationError(e.getMessage());
+            } catch (Exception e) {
+                log.warn("[agent-session] 微信客服图片入队失败 sessionId={} aiSessionId={}: {}",
+                        sessionId, session.getAiSessionId(), e.getMessage());
+            } finally {
+                if (prevTenant == null) {
+                    TenantContext.clear();
+                } else {
+                    TenantContext.setTenantId(prevTenant);
+                }
+            }
+        }
+
+        if ("waiting".equals(session.getStatus())) {
+            AgentSession update = new AgentSession();
+            update.setId(sessionId);
+            // 单一来源：走实体常量，不写字面量（SW-100 判据 3 的裸字面量基线只许缩短）
+            update.setStatus(AgentSession.STATUS_ACTIVE);
+            agentSessionMapper.updateById(update);
+            log.info("[agent-session] 客服接待（图片），会话 active: sessionId={} employeeId={}", sessionId, senderId);
+        }
+        return msg;
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public AgentMessage sendMessage(String sessionId, String senderType, String senderId,
                                     String content, Boolean isInternal) {
