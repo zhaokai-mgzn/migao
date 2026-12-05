@@ -74,7 +74,7 @@ class BusinessFlowIntegrationTest {
                 .setControllerAdvice(exceptionHandler)
                 .build();
 
-        ProductController productController = new ProductController(productService);
+        ProductController productController = new ProductController(productService, org.mockito.Mockito.mock(com.migao.admin.security.ExportRateLimiter.class));
         productMockMvc = MockMvcBuilders.standaloneSetup(productController)
                 .setControllerAdvice(exceptionHandler)
                 .build();

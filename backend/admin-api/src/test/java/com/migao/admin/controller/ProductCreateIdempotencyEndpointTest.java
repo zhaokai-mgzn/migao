@@ -51,6 +51,9 @@ class ProductCreateIdempotencyEndpointTest extends BaseControllerTest {
     @Mock
     private ProductService productService;
 
+    @Mock
+    private com.migao.admin.security.ExportRateLimiter exportRateLimiter;
+
     @InjectMocks
     private ProductController productController;
 

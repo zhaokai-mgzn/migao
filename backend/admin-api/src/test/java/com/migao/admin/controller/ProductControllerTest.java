@@ -40,6 +40,10 @@ class ProductControllerTest extends BaseControllerTest {
     @Mock
     private ProductService productService;
 
+    /** 导出频次闸（issue #9637）：本类默认放行；429 用例单独 stub。 */
+    @Mock
+    private com.migao.admin.security.ExportRateLimiter exportRateLimiter;
+
     @InjectMocks
     private ProductController productController;
 
@@ -56,6 +60,21 @@ class ProductControllerTest extends BaseControllerTest {
     @org.junit.jupiter.api.AfterEach
     void baseTearDown() {
         super.baseTearDown();
+    }
+
+    // ==================== 导出频次闸（issue #9637） ====================
+
+    @Test
+    @DisplayName("导出超限 ⇒ 429（限流器的 429 原样透出，不变成 500、也不静默成功）")
+    void exportRateLimited_returns429() throws Exception {
+        org.mockito.Mockito.doThrow(new com.migao.admin.exception.BusinessException(
+                        "EXPORT_RATE_LIMITED", "导出太频繁了（每 1 小时最多 10 次）", 429, "请稍后再试"))
+                .when(exportRateLimiter)
+                .acquire(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+
+        mockMvc.perform(get(BASE + "/export"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.error.code").value("EXPORT_RATE_LIMITED"));
     }
 
     // ==================== 辅助方法 ====================
