@@ -445,4 +445,19 @@ describe('解读模式（issue #6367 包 P3）', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(onSubmit).not.toHaveBeenCalled()
   })
+
+  it('结果卡优先挂到页面专属落点（订单页 `of-interpret-slot`；#9669）', async () => {
+    const slot = document.createElement('div')
+    slot.setAttribute('data-testid', 'of-interpret-slot')
+    document.body.appendChild(slot)
+    try {
+      mocks.interpret.mockResolvedValue(interpretResponse())
+      renderAndPickFile({ interpret: true })
+      await waitFor(() =>
+        expect(slot.querySelector('[data-testid="form-interpret-card"]')).not.toBeNull(),
+      )
+    } finally {
+      slot.remove()
+    }
+  })
 })

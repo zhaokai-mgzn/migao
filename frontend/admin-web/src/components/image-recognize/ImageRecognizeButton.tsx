@@ -99,7 +99,7 @@ export default function ImageRecognizeButton({
   // 商家改了那句话，这一段会**立刻**跟着变（不必再跑一次识别）。
   const declaredFacts = useMemo(() => parseDeclaredFacts(hint), [hint])
   /**
-   * 结果卡的落点（`ProductForm` 在标题卡片里渲染 `pf-interpret-slot`）。
+   * 结果卡的落点：建品页 `ProductForm` 的 `pf-interpret-slot`、建单页的 `of-interpret-slot`。
    *
    * 🔴 为什么走 portal：改前卡片是按钮的**兄弟节点**，而按钮被页面注入在标题行的**右侧栏**
    * （`pf-title-actions`）⇒ 卡片只能缩在 ~288px 的窄条里（用户 2026-11-06 反馈「竖版窄条非常
@@ -108,7 +108,11 @@ export default function ImageRecognizeButton({
    */
   const [cardSlot, setCardSlot] = useState<HTMLElement | null>(null)
   useEffect(() => {
-    setCardSlot(document.querySelector<HTMLElement>('[data-testid="pf-interpret-slot"]'))
+    setCardSlot(
+      document.querySelector<HTMLElement>(
+        '[data-testid="pf-interpret-slot"], [data-testid="of-interpret-slot"]',
+      ),
+    )
   }, [])
 
   /**
