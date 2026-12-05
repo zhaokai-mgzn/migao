@@ -34,6 +34,9 @@ public class KfTransferService {
     private final WechatKfClient client;
     private final AgentSessionService agentSessionService;
 
+    /** 转人工后的「按负载分配在线坐席 + 站内信」（issue #9604）。fail-soft，见该类注释。 */
+    private final KfAutoAssignService kfAutoAssignService;
+
     /** 已绑定的客户档案（issue #9574）：转人工时把 customer_id 带上，订单/售后/新老客户直接可用。 */
     @Autowired(required = false)
     private KfCustomerBindingService kfCustomerBindingService;
@@ -209,6 +212,9 @@ public class KfTransferService {
             AgentSession agentSession = agentSessionService.createSessionForHandoff(
                     sessionId, customerId, tenantId,
                     reason == null || reason.isBlank() ? "客户请求转人工" : reason);
+            // 转人工后按算法分给在线坐席并给他发站内信（issue #9604）。
+            // fail-soft 在 KfAutoAssignService 内部：没人可接 / 分配失败 / 通知失败都不影响转人工本身。
+            kfAutoAssignService.assignToOnlineSeat(agentSession);
             // 🔴 刻意**不**调用 trans_service_state(2)（issue #9432）：企微只允许在
             // 「新接入待处理(0)」或「由智能助手接待(1)」状态下调 `kf/send_msg`；
             // 一旦切到「由人工接待(2)」，坐席在本工作台回复的消息会被企微一律拒收
