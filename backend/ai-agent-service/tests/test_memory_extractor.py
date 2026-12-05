@@ -343,6 +343,27 @@ class TestControlledVocabulary:
         assert len(result) == len(CEND_MEMORY_KEYS)
 
 
+class TestAgentVocabularies:
+    """类级守卫：B/C 词表必须都在、且不重叠（issue #9675）。"""
+
+    def test_b_end_and_c_end_vocabularies_are_disjoint(self):
+        from app.memory.extractor import (
+            BEND_MEMORY_KEYS,
+            CEND_MEMORY_KEYS,
+            _MEMORY_KEYS_BY_AGENT,
+        )
+
+        assert CEND_MEMORY_KEYS, "C 端词表不能为空"
+        assert BEND_MEMORY_KEYS, "B 端词表不能为空"
+        assert BEND_MEMORY_KEYS.isdisjoint(CEND_MEMORY_KEYS), (
+            "B/C 词表不得重叠：user_memories 的唯一索引仍是 (tenant,user,key)，"
+            "同 key 跨 agent 会撞唯一约束"
+        )
+        assert set(_MEMORY_KEYS_BY_AGENT) == {"xiaobu", "mibao"}, (
+            "每个 agent_type 必须映射到自己的词表；删掉 mibao 会让 B 端记忆静默退化为不提取"
+        )
+
+
 class TestAgentTypeSplit:
     """agent_type 分流：未知 agent 不提取不落库；mibao 走 B 端词表（issue #9675）"""
 
