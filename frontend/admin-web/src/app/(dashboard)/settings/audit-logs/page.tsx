@@ -1,0 +1,294 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { ArrowLeft, RefreshCw } from 'lucide-react'
+import PageHeader from '@/components/ui/PageHeader'
+import Button from '@/components/ui/Button'
+import Input from '@/components/ui/Input'
+import Select from '@/components/ui/Select'
+import Pagination from '@/components/ui/Pagination'
+import EmptyState from '@/components/ui/EmptyState'
+import TableSkeleton from '@/components/ui/TableSkeleton'
+import ListLoadError from '@/components/common/ListLoadError'
+import { settingsApi } from '@/lib/api'
+import type { AuditLogEntry } from '@/types'
+
+/**
+ * 操作日志（issue #9631 / 安全基线 P1-3）。
+ *
+ * 为什么要有这一页：审计从 #9591 起就在写 `audit_logs`，但从没有任何**给人看**的出口 ——
+ * 「谁在什么时候改了什么」只能由 DBA 跑 SQL 回答，等于没有。本页把这份表变成可查询的一屏。
+ *
+ * 口径：
+ * - 登录 / 登录失败 / 登出 / 各业务写操作**都在这里**（`action` 筛选可分别看）；
+ * - 时间范围按**自然日**选，边界取本机时区 `+08:00`（本页只服务国内商家，见 product 口径）；
+ * - 读失败**不画成空态**（`ListLoadError`），否则「读不到」会被读成「没有可疑操作」——
+ *   这在安全面上是**最危险**的一种假绿。
+ */
+const ACTION_OPTIONS = [
+  { value: '', label: '全部动作' },
+  { value: 'login', label: '登录' },
+  { value: 'login_failed', label: '登录失败' },
+  { value: 'logout', label: '登出' },
+  { value: 'create', label: '新建' },
+  { value: 'update', label: '修改' },
+  { value: 'delete', label: '删除' },
+  { value: 'confirm_payment', label: '确认收款' },
+  { value: 'refund', label: '退款' },
+  { value: 'cancel', label: '取消' },
+]
+
+const ACTION_LABELS: Record<string, string> = {
+  login: '登录',
+  login_failed: '登录失败',
+  logout: '登出',
+  create: '新建',
+  update: '修改',
+  delete: '删除',
+  confirm_payment: '确认收款',
+  refund: '退款',
+  cancel: '取消',
+}
+
+/** 资源类型 → 中文（未收录的原样展示，不隐藏）。 */
+const RESOURCE_LABELS: Record<string, string> = {
+  auth: '登录态',
+  order: '订单',
+  employee: '员工',
+  worker: '工人',
+  customer: '客户',
+  pricing: '价格',
+  finance: '财务',
+  settings: '设置',
+  file: '文件',
+  product: '商品',
+}
+
+interface DraftFilters {
+  action: string
+  resourceType: string
+  userId: string
+  start: string
+  end: string
+}
+
+const EMPTY_DRAFT: DraftFilters = { action: '', resourceType: '', userId: '', start: '', end: '' }
+
+const PAGE_SIZE = 20
+
+/** 日期（`YYYY-MM-DD`）→ 带 +08:00 的 ISO 边界；空 ⇒ undefined（不带该筛选）。 */
+function dayBoundary(value: string, endOfDay: boolean): string | undefined {
+  if (!value) return undefined
+  return endOfDay ? `${value}T23:59:59+08:00` : `${value}T00:00:00+08:00`
+}
+
+function formatTime(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleString('zh-CN', { hour12: false })
+}
+
+/** 详情摘要：只给一行，不把整份 JSON 铺在表格里（点开的完整内容不在本版范围）。 */
+function summarize(details: unknown): string {
+  if (details == null) return '—'
+  const text = typeof details === 'string' ? details : JSON.stringify(details)
+  return text.length > 80 ? `${text.slice(0, 80)}…` : text
+}
+
+export default function AuditLogsPage() {
+  const [draft, setDraft] = useState<DraftFilters>(EMPTY_DRAFT)
+  const [applied, setApplied] = useState<DraftFilters>(EMPTY_DRAFT)
+  const [page, setPage] = useState(1)
+  const [items, setItems] = useState<AuditLogEntry[]>([])
+  const [total, setTotal] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const query = useMemo(
+    () => ({
+      page,
+      size: PAGE_SIZE,
+      action: applied.action || undefined,
+      resourceType: applied.resourceType.trim() || undefined,
+      userId: applied.userId.trim() || undefined,
+      start: dayBoundary(applied.start, false),
+      end: dayBoundary(applied.end, true),
+    }),
+    [applied, page],
+  )
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const res = await settingsApi.getAuditLogs(query)
+      const data = res.data?.data
+      setItems(data?.items ?? [])
+      setTotal(data?.total ?? 0)
+    } catch {
+      // 🔴 读失败**不**清空列表、也**不**把 total 置 0：那会把「读不到」画成「没有记录」
+      setError('操作日志读取失败，请稍后重试')
+    } finally {
+      setLoading(false)
+    }
+  }, [query])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const applyFilters = () => {
+    setPage(1)
+    setApplied(draft)
+  }
+
+  const resetFilters = () => {
+    setDraft(EMPTY_DRAFT)
+    setApplied(EMPTY_DRAFT)
+    setPage(1)
+  }
+
+  return (
+    <div className="space-y-6 p-6" data-testid="audit-logs-page">
+      <Link
+        href="/settings"
+        className="inline-flex items-center gap-1 text-sm text-neutral-500 hover:text-neutral-700"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        返回企业设置
+      </Link>
+
+      <PageHeader
+        title="操作日志"
+        subtitle="谁在什么时候改了什么：登录、登出与所有写操作都会留痕，可按动作、资源、操作人与日期筛选。"
+        actions={
+          <Button
+            variant="secondary"
+            icon={<RefreshCw className="h-4 w-4" />}
+            onClick={() => void load()}
+            disabled={loading}
+          >
+            刷新
+          </Button>
+        }
+      />
+
+      <div className="rounded-xl border border-neutral-200 bg-white p-4">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
+          <Select
+            label="动作"
+            options={ACTION_OPTIONS}
+            value={draft.action}
+            onChange={(e) => setDraft({ ...draft, action: e.target.value })}
+          />
+          <Input
+            label="资源类型"
+            placeholder="如 order / employee"
+            value={draft.resourceType}
+            onChange={(e) => setDraft({ ...draft, resourceType: e.target.value })}
+          />
+          <Input
+            label="操作人 ID"
+            placeholder="用户 ID"
+            value={draft.userId}
+            onChange={(e) => setDraft({ ...draft, userId: e.target.value })}
+          />
+          <Input
+            label="开始日期"
+            type="date"
+            value={draft.start}
+            onChange={(e) => setDraft({ ...draft, start: e.target.value })}
+          />
+          <Input
+            label="结束日期"
+            type="date"
+            value={draft.end}
+            onChange={(e) => setDraft({ ...draft, end: e.target.value })}
+          />
+        </div>
+        <div className="mt-3 flex items-center gap-2">
+          <Button onClick={applyFilters}>查询</Button>
+          <Button variant="ghost" onClick={resetFilters}>
+            重置
+          </Button>
+        </div>
+      </div>
+
+      {error ? (
+        <ListLoadError
+          testId="audit-logs-load-error"
+          message={error}
+          onRetry={() => void load()}
+          retrying={loading}
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+          {loading && items.length === 0 ? (
+            <TableSkeleton rows={8} columns={7} />
+          ) : items.length === 0 ? (
+            <EmptyState
+              icon="inbox"
+              title="暂无操作记录"
+              description="当前筛选条件下没有审计记录。登录、登出与写操作都会实时留痕。"
+              testId="audit-logs-empty"
+            />
+          ) : (
+            <table className="min-w-full text-sm">
+              <thead className="bg-neutral-50 text-neutral-500">
+                <tr>
+                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">时间</th>
+                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">操作人</th>
+                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">动作</th>
+                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">资源</th>
+                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">资源 ID</th>
+                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">IP</th>
+                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">详情</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-100">
+                {items.map((item) => (
+                  <tr key={item.id} className="hover:bg-neutral-50">
+                    <td className="px-3 py-2 whitespace-nowrap text-neutral-600">
+                      {formatTime(item.createdAt)}
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      {item.userName || item.userId || '—'}
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700">
+                        {ACTION_LABELS[item.action ?? ''] ?? item.action ?? '—'}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      {RESOURCE_LABELS[item.resourceType ?? ''] ?? item.resourceType ?? '—'}
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap text-neutral-500">
+                      {item.resourceId || '—'}
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap text-neutral-500">
+                      {item.ipAddress || '—'}
+                    </td>
+                    <td className="max-w-[280px] truncate px-3 py-2 text-neutral-500" title={summarize(item.actionDetails)}>
+                      {summarize(item.actionDetails)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      {!error && (
+        <Pagination
+          current={page}
+          pageSize={PAGE_SIZE}
+          total={total}
+          onChange={setPage}
+          showTotal
+        />
+      )}
+    </div>
+  )
+}

@@ -560,6 +560,57 @@ class SettingsControllerTest {
         }
     }
 
+    @Nested
+    @DisplayName("GET /api/admin/settings/audit-logs（全量操作日志）")
+    class GetAuditLogs {
+
+        @Test
+        @DisplayName("无筛选 ⇒ 200，且按当前租户查询")
+        void returnsPageForCurrentTenant() throws Exception {
+            PageResponse<AuditLog> pageResponse = new PageResponse<>();
+            pageResponse.setItems(List.of());
+            pageResponse.setTotal(0L);
+            pageResponse.setPage(1L);
+            pageResponse.setSize(20L);
+            when(auditLogService.getAuditLogPage(anyLong(), anyLong(), any(), any(), any(), any(), any(), eq(1L)))
+                    .thenReturn(pageResponse);
+
+            mockMvc.perform(get("/api/admin/settings/audit-logs"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.data.items").isArray());
+
+            verify(auditLogService).getAuditLogPage(1L, 20L, null, null, null, null, null, 1L);
+        }
+
+        @Test
+        @DisplayName("筛选条件透传；size 超上限夹到 100（审计表只增，不许一次拉全）")
+        void passesFiltersAndClampsSize() throws Exception {
+            when(auditLogService.getAuditLogPage(anyLong(), anyLong(), any(), any(), any(), any(), any(), any()))
+                    .thenReturn(new PageResponse<>());
+
+            mockMvc.perform(get("/api/admin/settings/audit-logs")
+                            .param("size", "1000")
+                            .param("action", "create")
+                            .param("resourceType", "order")
+                            .param("userId", "u-1")
+                            .param("start", "2026-12-05T00:00:00+08:00"))
+                    .andExpect(status().isOk());
+
+            verify(auditLogService).getAuditLogPage(
+                    eq(1L), eq(100L), eq("create"), eq("order"), eq("u-1"),
+                    argThat(t -> t != null && t.getYear() == 2026), isNull(), eq(1L));
+        }
+
+        @Test
+        @DisplayName("时间格式错 ⇒ 422（不静默忽略筛选，否则会读成「这段时间没有记录」）")
+        void rejectsBadTimeFormat() throws Exception {
+            mockMvc.perform(get("/api/admin/settings/audit-logs").param("start", "2026/12/05"))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.success").value(false));
+        }
+    }
+
     private void setAuthenticatedUser() {
         SecurityUser securityUser = new SecurityUser(
                 "user-1", 1L, "13800000000",

@@ -2805,6 +2805,24 @@ export interface LoginLog {
   createdAt: string
 }
 
+// 操作日志（全量审计；`action=login` 的固定视图另见 LoginLog）
+export interface AuditLogEntry {
+  id: string
+  userId?: string
+  userName?: string
+  /** 动作动词：login / login_failed / logout / create / update / delete / confirm_payment… */
+  action?: string
+  /** 资源类型：order / employee / product / settings / auth… */
+  resourceType?: string
+  resourceId?: string
+  resourceName?: string
+  /** 结构化详情（含 success / args / reason 等，已脱敏） */
+  actionDetails?: Record<string, unknown> | null
+  ipAddress?: string
+  userAgent?: string
+  createdAt: string
+}
+
 // ========== Dashboard 类型 ==========
 
 // Dashboard 统计数据
