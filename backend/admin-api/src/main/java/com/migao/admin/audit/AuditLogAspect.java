@@ -15,8 +15,6 @@ import org.aspectj.lang.annotation.Aspect;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -43,8 +41,10 @@ import java.util.regex.Pattern;
  * <p><b>没有认证上下文就跳过</b>：`audit_logs.tenant_id` 非空且有外键 ⇒ 匿名 / 平台管理员（tenantId=-1）
  * 没有可写的行，切面直接跳过（不伪造租户，也不写 0）。这类端点应由调用方显式审计。</p>
  *
- * <p><b>为什么用 {@code REQUIRES_NEW}</b>：写端点普遍在 {@code @Transactional} 里，业务回滚时审计不能
- * 跟着消失（与 {@code AuthAuditLogger} 同因）。</p>
+ * <p><b>事务边界（别在这里加 {@code @Transactional}）</b>：切面在 Controller 方法**外层**，
+ * 业务事务（Service 上的 {@code @Transactional}）在 {@code joinPoint.proceed()} 返回 / 抛出时**已经结束**
+ * ⇒ 审计写是独立自动提交，天然不随业务回滚，也不会延长业务事务。
+ * 加注解不但没用（{@code this.write(...)} 是自调用、代理不生效），还会让人误以为有隔离。</p>
  */
 @Slf4j
 @Aspect
@@ -90,8 +90,7 @@ public class AuditLogAspect {
         }
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void write(ProceedingJoinPoint joinPoint, AuditLog auditLog, Object[] args,
+    void write(ProceedingJoinPoint joinPoint, AuditLog auditLog, Object[] args,
                       Throwable error, long startedAt) {
         SecurityUser operator = currentOperator();
         if (operator == null || operator.getTenantId() == null || operator.getTenantId() <= 0) {
