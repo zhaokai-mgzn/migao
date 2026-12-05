@@ -11,7 +11,7 @@ import Pagination from '@/components/ui/Pagination'
 import EmptyState from '@/components/ui/EmptyState'
 import TableSkeleton from '@/components/ui/TableSkeleton'
 import ListLoadError from '@/components/common/ListLoadError'
-import { settingsApi } from '@/lib/api'
+import { auditApi } from '@/lib/audit-api'
 import { displayEnum } from '@/lib/enum-display'
 import type { AuditLogEntry } from '@/types'
 
@@ -123,7 +123,7 @@ export default function AuditLogsPage() {
     setLoading(true)
     setError('')
     try {
-      const res = await settingsApi.getAuditLogs(query)
+      const res = await auditApi.getAuditLogs(query)
       const data = res.data?.data
       setItems(data?.items ?? [])
       setTotal(data?.total ?? 0)

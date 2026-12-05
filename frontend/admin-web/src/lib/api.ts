@@ -166,7 +166,6 @@ import type {
   SystemSettings,
   PaymentQrcode,
   LoginLog,
-  AuditLogEntry,
   UploadedFile,
   Employee,
   EmployeeListParams,
@@ -1899,21 +1898,6 @@ export const settingsApi = {
 
   getLoginLogs: (params?: PageParams) =>
     request.get<ApiResponse<PageResponse<LoginLog>>>('/api/admin/settings/login-logs', { params }),
-
-  /**
-   * 操作日志（全量审计，issue #9631）。
-   *
-   * 与 `getLoginLogs` 的分工：那个只查 `action=login`；这个查全部动作并支持筛选。
-   * 时间用 ISO-8601（带偏移），后端格式错会 422 —— 不静默忽略筛选。
-   */
-  getAuditLogs: (params?: PageParams & {
-    action?: string
-    resourceType?: string
-    userId?: string
-    start?: string
-    end?: string
-  }) =>
-    request.get<ApiResponse<PageResponse<AuditLogEntry>>>('/api/admin/settings/audit-logs', { params }),
 
   /**
    * 本租户收款二维码（微信/支付宝各一张；issue #4965 报价单页脚「扫码支付」用）。
