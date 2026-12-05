@@ -20,6 +20,7 @@ import {
   parseDetailEntries,
   pickerOptionsFor,
   recognizedLinePatchOf,
+  searchKeywordsOf,
   type DetailEntry,
 } from '@/lib/order-line-match'
 import { PAGE_FILL_SOURCE_RECOGNIZED, fieldsOfSource, subscribePageFill } from '@/lib/agent-page-fill'
@@ -168,6 +169,8 @@ export default function NewOrderPage() {
   /**
    * 按条目查目录（**复用既有商品搜索端点**，不另写一套匹配服务）⇒ 排序与理由由纯函数
    * `pickerOptionsFor` 给（唯一实现，判据 2）。
+   * 关键词走 `searchKeywordsOf`（issue #9665）：条目原文含房间 / 数量 / 图上价时，整串做
+   * `LIKE` 几乎必然 0 命中 ⇒ 依次按语义段查，命中即停（改前是「查不到就说目录里没有」）。
    * 查询失败 ⇒ **fail-closed**：该条目只剩「都不是」（宁可少给候选，也不猜商品）。
    */
   const loadLinePicker = useCallback(async (entries: DetailEntry[]) => {
@@ -175,8 +178,12 @@ export default function NewOrderPage() {
     const loaded = await Promise.all(
       entries.map(async (entry) => {
         try {
-          const res = await productApi.getProducts({ keyword: entry.name, page: 1, size: 10 })
-          const items = (res.data?.data?.items || []) as Product[]
+          let items: Product[] = []
+          for (const keyword of searchKeywordsOf(entry.name)) {
+            const res = await productApi.getProducts({ keyword, page: 1, size: 10 })
+            items = (res.data?.data?.items || []) as Product[]
+            if (items.length > 0) break
+          }
           return { state: { entry, options: pickerOptionsFor(entry, items), loading: false, resolved: null, failed: false }, catalog: items }
         } catch {
           // 查询**失败**（不是「目录里没有」）—— 分开记账，面板上如实分开说（issue #6529）

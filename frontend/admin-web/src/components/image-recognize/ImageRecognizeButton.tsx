@@ -8,7 +8,14 @@ import { Button } from '@/components/ui'
 import { toastRequestError } from '@/lib/api-error'
 import { imageRecognizeApi, uploadApi } from '@/lib/api'
 import type { RecognizedField } from '@/lib/api'
-import { filledFields, hasReference, RECOGNIZE_NO_REASON, RECOGNIZE_SOURCE_TAG, referenceFields } from '@/lib/image-recognize'
+import {
+  filledFields,
+  hasReference,
+  MAX_RECOGNIZE_IMAGES,
+  RECOGNIZE_NO_REASON,
+  RECOGNIZE_SOURCE_TAG,
+  referenceFields,
+} from '@/lib/image-recognize'
 import { parseDeclaredFacts } from '@/lib/declared-facts'
 import FormInterpretCard, { type FormInterpretFields } from './FormInterpretCard'
 
@@ -37,7 +44,9 @@ interface ImageRecognizeButtonProps {
    * 由商家点「一键填入」才进表单 ——
    * 一次性、不留上下文、不追加轮次。
    *
-   * 缺省 = 既有的纯识别链路（建单页仍是这条；防「必须有 LLM 才能用」那条判据）。
+   * 缺省 = **纯识别链路**（`imageRecognizeApi.recognize`，一次 vision、结果直接回传）。
+   * 现行两个页面（建品 / 建单）都显式传 `interpret`；不传的调用方仍走纯识别 ——
+   * 防「必须有 LLM 才能用」那条判据（识别内核不依赖这条推理链）。
    */
   interpret?: boolean
   className?: string
@@ -102,7 +111,20 @@ export default function ImageRecognizeButton({
     setCardSlot(document.querySelector<HTMLElement>('[data-testid="pf-interpret-slot"]'))
   }, [])
 
-  const handleFile = async (file: File) => {
+  /**
+   * 选图 → 逐张上传 → **一次**识别 / 推理（issue #9666）。
+   *
+   * 多图是契约内的能力（`images` = 1..3 张）：手写单常分页拍，逐张识别会各跑一次模型，
+   * 还会让尺寸落行错位 ⇒ 这里一次选、一次传完、一次问模型。超过上限**取前 3 张并提示**
+   * （不静默丢，也不拿第 4 张白烧一次调用）。
+   */
+  const handleFiles = async (picked: File[]) => {
+    const files = picked.slice(0, MAX_RECOGNIZE_IMAGES)
+    if (picked.length > MAX_RECOGNIZE_IMAGES) {
+      toast.info(`最多识别 ${MAX_RECOGNIZE_IMAGES} 张图，已取前 ${MAX_RECOGNIZE_IMAGES} 张`)
+    }
+    if (files.length === 0) return
+
     setLoading(true)
     if (interpret) {
       // 每一次都是**新的一次性推理**：旧结果先清掉（不留旧卡片，失败时也不留空卡片）
@@ -111,9 +133,11 @@ export default function ImageRecognizeButton({
       setFailure('')
     }
     try {
-      const uploadRes = await uploadApi.uploadImage(file)
-      const url = uploadRes.data.data?.url
-      if (!url) {
+      const uploads = await Promise.all(files.map((file) => uploadApi.uploadImage(file)))
+      const urls = uploads
+        .map((uploadRes) => uploadRes.data.data?.url)
+        .filter((url): url is string => Boolean(url))
+      if (urls.length !== files.length) {
         if (interpret) setFailure(INTERPRET_FAILURE_MESSAGE)
         toast.error('图片上传失败，请重试')
         return
@@ -122,18 +146,19 @@ export default function ImageRecognizeButton({
       if (interpret) {
         // 一次性推理：图 + 商家那句话 → 字段计划（每格的来源由服务端标注：抄的 / 推的）。
         // 空串提示由 `lib/api.ts` 统一丢掉该键（这里原样透传，不重复一份规则）。
-        const res = await imageRecognizeApi.interpret(targetType, [url], hint)
+        const res = await imageRecognizeApi.interpret(targetType, urls, hint)
         const result = res.data.data
         if (!result || !Array.isArray(result.fields) || result.fields.length === 0) {
           setFailure(INTERPRET_EMPTY_MESSAGE)
           return
         }
-        setImageUrl(url)
+        // 缩略图取**第一张**：就是这次识别用的那张（不是另拍的，也不是装饰）
+        setImageUrl(urls[0])
         setPlan(result.fields)
         return
       }
 
-      const res = await imageRecognizeApi.recognize(targetType, [url])
+      const res = await imageRecognizeApi.recognize(targetType, urls)
       const result = res.data.data
       const all = result?.fields || []
       const usable = filledFields(all)
@@ -195,13 +220,14 @@ export default function ImageRecognizeButton({
         ref={inputRef}
         type="file"
         accept="image/*"
+        multiple
         className="hidden"
         data-testid="image-recognize-input"
         onChange={(e) => {
-          const file = e.target.files?.[0]
+          const files = Array.from(e.target.files ?? [])
           // 清空 value：同一张图再选一次也要能触发 onChange
           e.target.value = ''
-          if (file) void handleFile(file)
+          if (files.length > 0) void handleFiles(files)
         }}
       />
       {failure && (

@@ -221,3 +221,4 @@
 {"id":"1796353744.44206.5980","ts":"2026-12-04T03:09:04Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/waybill-p1a","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1796355196.61369.25132","ts":"2026-12-04T03:33:16Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/waybill-p1a","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1796356698.81488.906","ts":"2026-12-04T03:58:19Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/waybill-p1a","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1796477274.75545.27438","ts":"2026-12-05T13:27:55Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/order-image-recall-and-multi","why":"子包 worktree 直跑全量（无批次标记）"}

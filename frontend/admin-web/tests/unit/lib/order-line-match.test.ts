@@ -34,6 +34,8 @@ import {
   parseDetailEntries,
   pickerOptionsFor,
   recognizedLinePatchOf,
+  searchKeywordsOf,
+  skuCodeKeyOf,
   type RecognizedLineSku,
 } from '@/lib/order-line-match'
 import { RECOGNIZE_SOURCE_TAG } from '@/lib/image-recognize'
@@ -425,6 +427,64 @@ describe('判据 7 · 用户复核：建行必须经过「人选」这一动作 
     expect(/pickerOptionsFor\s*\(/.test(PAGE_SRC)).toBe(true)
     expect(/buildableChoices\s*\(/.test(PAGE_SRC)).toBe(true)
     expect(/onPickEntry|handlePickEntry/.test(PAGE_SRC)).toBe(true)
+  })
+})
+
+// ══════════════════════════════════════════════════════════════════════════════
+// 判据 10 · 目录检索召回（issue #9665）：关键词先剔价/量词，货号是身份键
+// ══════════════════════════════════════════════════════════════════════════════
+describe('判据 10 · 目录检索召回：关键词去噪 + 货号命中 (#9665)', () => {
+  it('条目里带「房间 + 数量」⇒ 先按最长语义段查（不拿整条原文做 LIKE）', () => {
+    expect(searchKeywordsOf('雪尼尔遮光窗帘 客厅 6米')).toEqual(['雪尼尔遮光窗帘', '客厅'])
+  })
+
+  it('图上写的价不参与检索（价格只作复核提示）', () => {
+    expect(searchKeywordsOf('雪尼尔遮光窗帘（120元/米）')).toEqual(['雪尼尔遮光窗帘'])
+  })
+
+  it('干净型号原样保留（既有口径不变：整串就是一段 ⇒ 只查一次）', () => {
+    expect(searchKeywordsOf('2698-11')).toEqual(['2698-11'])
+    expect(searchKeywordsOf('C31')).toEqual(['C31'])
+  })
+
+  it('空条目 ⇒ 不给关键词（不拿空串去查全量目录）', () => {
+    expect(searchKeywordsOf('')).toEqual([])
+    expect(searchKeywordsOf('   ')).toEqual([])
+  })
+
+  it('货号归一：`2659-4` 与 `2659-04` 是同一个型号（只做无损归并）', () => {
+    expect(skuCodeKeyOf('2659-04')).toBe(skuCodeKeyOf('2659-4'))
+    expect(skuCodeKeyOf('C31')).toBe('c31')
+  })
+
+  it('名称零重合但货号命中 ⇒ 该商品**必须**进候选，且理由是「货号命中」', () => {
+    const entry = parseDetailEntries(recognized('2659-4'))[0]
+    const catalog: Product[] = [
+      { ...CATALOG[0], id: 'p-sku', name: '奶油风纯色遮光窗帘', skuCode: '2659-04' },
+    ]
+    const options = pickerOptionsFor(entry, catalog)
+    expect(options.map((o) => o.productId)).toEqual(['p-sku', NO_MATCH_CHOICE])
+    expect(options[0].reason).toContain('货号命中')
+    expect(options[0].reason).toContain('2659-04')
+  })
+
+  it('对照（红证）：同一个商品**没有**货号 ⇒ 一个候选都不给（候选确实由货号带来）', () => {
+    const entry = parseDetailEntries(recognized('2659-4'))[0]
+    const catalog: Product[] = [{ ...CATALOG[0], id: 'p-sku', name: '奶油风纯色遮光窗帘' }]
+    expect(pickerOptionsFor(entry, catalog).map((o) => o.productId)).toEqual([NO_MATCH_CHOICE])
+  })
+
+  it('太短的货号不参与命中（`28` 会把一半目录拽进来）', () => {
+    const entry = parseDetailEntries(recognized('ZZ-9000'))[0]
+    const catalog: Product[] = [
+      { ...CATALOG[0], id: 'p-short', name: '奶油风纯色遮光窗帘', skuCode: '28' },
+    ]
+    expect(pickerOptionsFor(entry, catalog).map((o) => o.productId)).toEqual([NO_MATCH_CHOICE])
+  })
+
+  it('类级（铁律 8）：页面必须经 `searchKeywordsOf` 查目录，不得把条目原文直接当 keyword', () => {
+    expect(/searchKeywordsOf\s*\(\s*entry\.name\s*\)/.test(PAGE_SRC)).toBe(true)
+    expect(/keyword:\s*entry\.name/.test(stripComments(PAGE_SRC))).toBe(false)
   })
 })
 

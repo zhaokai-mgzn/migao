@@ -20,6 +20,12 @@ import { nextTempId, normalizeDoorWidth, rebuildSkus, sameDoorWidth } from './sk
 export const RECOGNIZE_SOURCE_TAG = '[图片识别]'
 
 /**
+ * 单次识别的图片上限（issue #9666；与契约 `imageRecognizeApi` 的 **1..3 张**一致）。
+ * 唯一实现：页面按它截断并提示，组件不再各写一个 3。
+ */
+export const MAX_RECOGNIZE_IMAGES = 3
+
+/**
  * 识别结果**没给出原因**时的兜底话术（单一事实源，issue #6488 / 文案规范 P5）。
  * 两处面板（「填表」卡与识别结果列表）都从这里取，不各写一份。
  */
