@@ -1,10 +1,10 @@
-# case_ids: CH-024, MC-014
-"""用户长期记忆注入测试（issue #2815，C 端米宝专属）
+# case_ids: CH-024, MC-014, MC-404
+"""用户长期记忆注入测试（issue #2815 / #9675）
 
 覆盖 base_skill 的记忆注入接线：
-- 仅 xiaobu（C 端）注入 format_for_prompt 输出
-- mibao（B 端）不注入
-- 无记忆 / 异常时不注入且不破坏主流程
+- xiaobu（C 端）注入 xiaobu 记忆
+- mibao（B 端）注入 mibao 记忆，且只读自己的 agent_type（issue #9675）
+- 未知 agent_type / 无记忆 / 异常时不注入且不破坏主流程
 """
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -48,22 +48,39 @@ class TestInjectUserMemories:
         )
 
     @pytest.mark.asyncio
-    async def test_mibao_does_not_inject(self):
-        """mibao（B 端）不注入用户记忆（agent_type 分流）"""
+    async def test_mibao_injects_own_memories_with_boundary(self):
+        """mibao（B 端）注入 mibao 记忆，并带「仅个性化参考」边界说明（issue #9675）"""
         base_prompt = "你是黄金策，商家后台助手。"
         with patch(
             "app.graph.skills.base_skill.UserMemoryManager"
         ) as mock_cls:
             mgr = mock_cls.return_value
             mgr.format_for_prompt = AsyncMock(
-                return_value="<user_memories>...</user_memories>"
+                return_value="<user_memories>\n  <preferences>\n    默认 1 号仓\n  </preferences>\n</user_memories>"
             )
             result = await _inject_user_memories(
                 base_prompt, _make_state("mibao")
             )
 
+        assert "<user_memories>" in result
+        assert "仅作个性化参考" in result
+        assert result.endswith(base_prompt)
+        mock_cls.return_value.format_for_prompt.assert_awaited_once_with(
+            1, "u1", agent_type="mibao"
+        )
+
+    @pytest.mark.asyncio
+    async def test_unknown_agent_type_does_not_inject(self):
+        base_prompt = "通用助手。"
+        with patch(
+            "app.graph.skills.base_skill.UserMemoryManager"
+        ) as mock_cls:
+            result = await _inject_user_memories(
+                base_prompt, _make_state("unknown")
+            )
+
         assert result == base_prompt
-        mock_cls.return_value.format_for_prompt.assert_not_awaited()
+        mock_cls.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_no_memories_no_inject(self):

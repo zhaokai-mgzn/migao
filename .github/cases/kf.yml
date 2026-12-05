@@ -1374,3 +1374,27 @@ cases:
         - "frontend/admin-web/tests/unit/pages/human-sessions-v2.test.tsx"
       ci: [pr-check.yml]
       verifies: []
+
+  - id: KF-060
+    legacy_id: ""
+    title: "微信客服 AI 回复后写入 C 端长期记忆（external_userid 为稳定 user_id）"
+    domains: [kf, chat]
+    tier: normal
+    tags: [kf, memory, xiaobu, long_term]
+    truths_ref: [ai-chat.context-memory]
+    user_inputs:
+      - "顾客说「我喜欢奶油风窗帘，以后都按这个风格推荐」→ AI 回复成功"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "kf_reply_endpoint 成功后 fire-and-forget 调 extract_and_save(tenant_id, user_id=external_userid, session_id, text, reply, agent_type='xiaobu')"
+      - "extract_and_save 直写 user_memories（不等会话关闭；KF 会话结束在 admin-api 不调 ai-agent close，候选无落库时机）"
+      - "无 external_userid / tenant_id / session_id 时跳过，不产生按会话碎的垃圾记忆"
+      - "抽取失败只留 warning，不影响已返回的回复（KF 8s 预算不阻塞）"
+    skip_reason: "[backend-contract] 纯单元测试（tests/test_kf_reply.py），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-05 新增（issue #9675）：微信客服通道写 C 端长期记忆"
+    traces:
+      tests:
+        - "backend/ai-agent-service/tests/test_kf_reply.py"
+      ci: [pr-check.yml]
+      verifies: []

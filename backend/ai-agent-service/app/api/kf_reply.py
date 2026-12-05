@@ -187,6 +187,41 @@ async def generate_reply(
     return Generated(text=reply, tool_calls=tool_calls)
 
 
+def _schedule_memory_extraction(request: KfReplyRequest, assistant_reply: str):
+    """KF 回复成功后 fire-and-forget 写 C 端长期记忆（issue #9675）。
+
+    不走会话末聚合：KF 会话结束在 admin-api（`AgentSessionService.endSession` 不调
+    ai-agent close），候选没有落库时机；这里直接 `extract_and_save`（按
+    tenant+user+agent_type+key upsert，天然幂等）。
+    无稳定身份（external_userid）时跳过 —— 按 session_id 写只会产生永远读不到的碎记忆。
+    """
+    external_userid = (request.external_userid or "").strip()
+    if not request.tenant_id or not request.session_id or not external_userid:
+        logger.debug(
+            "[kf-reply] Skip memory extraction | tenant={} session={} has_external_userid={}",
+            request.tenant_id, request.session_id, bool(external_userid),
+        )
+        return None
+    try:
+        from app.memory.extractor import extract_and_save
+        from app.memory.extraction_tasks import register_extraction_task
+
+        task = asyncio.create_task(extract_and_save(
+            tenant_id=int(request.tenant_id),
+            user_id=external_userid,
+            user_message=request.text,
+            assistant_reply=assistant_reply,
+            session_id=request.session_id,
+            agent_type=CUSTOMER_AGENT_TYPE,
+        ))
+        # 登记在途任务：若该会话随后走 ai-agent close，drain 能等到它收口。
+        register_extraction_task(request.session_id, task)
+        return task
+    except Exception as e:  # noqa: BLE001 — 记忆失败不影响已产出的回复
+        logger.warning("[kf-reply] Memory extraction scheduling failed: {}", e)
+        return None
+
+
 @router.post("/reply")
 async def kf_reply_endpoint(
     request: KfReplyRequest,
@@ -203,6 +238,8 @@ async def kf_reply_endpoint(
             error_code=ERR_REPLY_UNAVAILABLE,
             error_message="回复生成不可用，请转人工",
         )
+    # 长期记忆写入（issue #9675）：回复已产出，抽取消失败不影响本次回复。
+    _schedule_memory_extraction(request, generated.text)
     logger.info(
         "[kf-reply] tenant={} session={} len={} tool_calls={}",
         request.tenant_id, request.session_id, len(generated.text), generated.tool_calls,

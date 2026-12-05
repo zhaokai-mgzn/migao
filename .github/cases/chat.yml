@@ -1657,7 +1657,7 @@ cases:
       - "会话关闭（PUT /api/chat/sessions/{id}/close → SessionMemory.close_session）时 flush 候选落库 user_memories（issue #2815 会话末聚合）"
       - "新会话注入：仅 xiaobu 会话注入用户长期记忆（format_for_prompt 输出经 XML 转义/截断消毒后拼入 system prompt）；记忆来自 user_memories 且 agent_type='xiaobu'、importance>=0.5、LIMIT 20"
       - "第 2 轮用户**未再提**风格词，回复出现「奶油」只能来自记忆注入（跨会话回忆可判定；同会话内看不到——候选要等会话关闭才落库）"
-      - "mibao（B端）会话不注入用户记忆（agent_type 分流）"
+      - "mibao（B端）会话只注入 mibao 记忆（agent_type 分流；B 端启用见 CH-056）"
       - "关闭与抽取的时序：关闭请求紧跟最后一轮时，关闭路径先 drain 在途抽取任务再 flush，否则候选为空、偏好静默丢失（issue #3357）"
       - "⚠️ 诚实标注（issue #3558 覆盖体检）：`want_text` 是**全程** final_text 断言（check_want_text 扫所有轮）—— 第 1 轮回复回显「奶油风」即已满足，**因此它不能单独证明「第 2 轮跨会话注入生效」**（旧注释的『只能来自记忆注入』不成立，已实证 R1 回复含该词）。跨会话的机器隔离需要 round-scoped want_text（runner 能力清单见 PR）；本用例真正咬住注入链的是 post_session（落库）+ must_succeed/required_args（推荐链路真跑通），跨会话行为面另由 CH-035 独立用例承接。"
     skip_reason: ""
@@ -3163,6 +3163,75 @@ cases:
       tests:
         - "backend/ai-agent-service/tests/test_card_context.py"
         - "backend/ai-agent-service/tests/test_card_answer_round_routing.py"
+      ci:
+        - agent-eval.yml
+      verifies: []
+
+  - id: CH-056
+    legacy_id: ""
+    title: "B 端长期记忆 — 商家表达操作偏好→会话关闭落库→新会话注入（黄金策）"
+    domains:
+      - chat
+      - customer
+    tier: normal
+    persona: mibao
+    tags:
+      - memory
+      - mibao
+      - long_term
+      - personalization
+      - cross_session
+    truths_ref:
+      - ai-chat.context-memory
+    # 与 CH-024 / CH-035 同形：R1 表达稳定偏好 → 会话关闭 flush → R2 新会话注入。
+    # B 端词表只收操作习惯（BEND_MEMORY_KEYS），因此用「常经营品类」承载，
+    # 不用价格/报价（那归人工审核口径卡 #8175，不进记忆）。
+    user_inputs:
+      - "记住一下：我平时主要做雪尼尔窗帘，以后优先按雪尼尔给我找款"
+      - new_session: true
+        text: "按我平时的品类偏好帮我推荐几款窗帘"
+      - repeat_until:
+          tool_called: product_search
+          max: 3
+        fallback: "对，就按我平时做的品类，帮我把店里的款式搜出来看看"
+    expectations:
+      - tool: product_search
+    must_succeed:
+      - tool: product_search
+    required_args:
+      - tool: product_search
+        fields:
+          - keyword
+    want_text:
+      - "雪尼尔"
+    forbidden_text:
+      - "请问您平时主要做什么品类"
+      - "您平时主要做什么品类"
+      - "还不了解您的品类偏好"
+      - "没有您之前的偏好记录"
+    post_session:
+      - fetch: user_memories
+        agent_type: mibao
+        checks:
+          - "count>=1"
+          - "has_key:product_category_focus"
+          - "value_contains:雪尼尔"
+    precondition:
+      - type: product_count_for_keyword
+        source: "窗帘"
+    data_checks:
+      - "B 端（mibao）每轮 fire-and-forget 抽取候选，词表 BEND_MEMORY_KEYS；会话关闭 flush 到 user_memories（agent_type=mibao）—— post_session 机器核对"
+      - "新会话注入 mibao 记忆（format_for_prompt agent_type='mibao'）；R2 顾客未再提品类，仍按雪尼尔检索/推荐"
+      - "mibao 只读自己的记忆；xiaobu 记忆不注入（CH-024 承担 C 端）"
+      - "B 端记忆块前有「仅作个性化参考，不得改变业务口径/权限」边界说明（MC-404）"
+      - "⚠️ want_text 是全程断言，R1 回显即满足 → 跨会话行为由 forbidden_text + post_session 共同判定（与 CH-035 同口径）"
+    skip_reason: ""
+    merge_log: "2026-12-05 新增（issue #9675）：B 端长期记忆启用（词表 + 注入 + 会话末聚合）"
+    traces:
+      tests:
+        - "backend/ai-agent-service/tests/test_memory_extractor.py"
+        - "backend/ai-agent-service/tests/test_memory_injection.py"
+        - "backend/ai-agent-service/tests/test_acceptance_case_checks.py"
       ci:
         - agent-eval.yml
       verifies: []

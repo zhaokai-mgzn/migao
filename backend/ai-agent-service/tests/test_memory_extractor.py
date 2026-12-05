@@ -1,9 +1,10 @@
-# case_ids: MC-001, MC-002, MC-013, MC-014
+# case_ids: MC-001, MC-002, MC-013, MC-014, MC-403
 """记忆提取器单元测试（app/memory/extractor.py）
 
 覆盖：_parse_extraction_result / extract_memories_from_turn / extract_and_save /
 C 端受控词表 / PII 变体过滤 / agent_type 分流 / context 去 PII /
-会话末聚合（extract_and_accumulate / flush_memories，issue #2815）。
+会话末聚合（extract_and_accumulate / flush_memories，issue #2815）；
+B 端（mibao）受控词表与落库（issue #9675）。
 """
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -123,6 +124,46 @@ class TestExtractMemoriesFromTurn:
         assert result == []
 
 
+    @pytest.mark.asyncio
+    async def test_mibao_uses_b_end_vocabulary(self):
+        """B 端（mibao）用 BEND_MEMORY_KEYS：词表外 key（含 C 端 key）丢弃，context 标 agent=mibao。"""
+        mock_response = MagicMock()
+        mock_response.content = (
+            '[{"type": "preference", "key": "default_warehouse", "value": "1号仓"},'
+            ' {"type": "preference", "key": "curtain_style", "value": "奶油风"}]'
+        )
+        mock_llm = MagicMock()
+        mock_llm.ainvoke = AsyncMock(return_value=mock_response)
+        with patch(
+            "app.llm.LLMFactory.create_suggestion_llm",
+            return_value=mock_llm,
+        ):
+            result = await extract_memories_from_turn(
+                user_message="我平时都从1号仓发货，以后默认用1号仓",
+                assistant_reply="好的，已记下默认仓库。",
+                session_id="sess-b1",
+                agent_type="mibao",
+            )
+
+        assert [r["key"] for r in result] == ["default_warehouse"]
+        assert result[0]["context"] == "session=sess-b1 | agent=mibao"
+        system_prompt = mock_llm.ainvoke.call_args.args[0][0].content
+        assert "default_warehouse" in system_prompt
+        assert "curtain_style" not in system_prompt
+
+    @pytest.mark.asyncio
+    async def test_unknown_agent_type_skips_without_llm(self):
+        with patch("app.llm.LLMFactory.create_suggestion_llm") as mock_factory:
+            result = await extract_memories_from_turn(
+                user_message="我喜欢奶油风窗帘",
+                assistant_reply="好的，已记录。",
+                session_id="s1",
+                agent_type="unknown",
+            )
+        assert result == []
+        mock_factory.assert_not_called()
+
+
 class TestExtractAndSave:
     """extract_and_save：无记忆 / 保存成功 / 保存异常"""
 
@@ -186,6 +227,32 @@ class TestExtractAndSave:
                 agent_type="xiaobu",
             )
         assert count == 0
+
+
+    @pytest.mark.asyncio
+    async def test_mibao_saves_with_agent_type(self):
+        items = [{"type": "preference", "key": "default_warehouse", "value": "1号仓"}]
+        mock_manager = MagicMock()
+        mock_manager.batch_upsert = AsyncMock(return_value=1)
+
+        with patch(
+            "app.memory.extractor.extract_memories_from_turn",
+            new_callable=AsyncMock,
+            return_value=items,
+        ), patch(
+            "app.memory.extractor.UserMemoryManager",
+            return_value=mock_manager,
+        ):
+            count = await extract_and_save(
+                tenant_id=1, user_id="staff-1",
+                user_message="默认1号仓发货", assistant_reply="好的，已记录。",
+                session_id="s-b1",
+                agent_type="mibao",
+            )
+        assert count == 1
+        mock_manager.batch_upsert.assert_awaited_once_with(
+            1, "staff-1", items, agent_type="mibao"
+        )
 
 
 class TestFilterPii:
@@ -277,22 +344,22 @@ class TestControlledVocabulary:
 
 
 class TestAgentTypeSplit:
-    """agent_type 分流：B 端（mibao）不提取不落库（issue #2815）"""
+    """agent_type 分流：未知 agent 不提取不落库；mibao 走 B 端词表（issue #9675）"""
 
     @pytest.mark.asyncio
-    async def test_mibao_skips_extraction_without_llm(self):
+    async def test_unknown_agent_skips_extraction_without_llm(self):
         with patch("app.llm.LLMFactory") as mock_factory:
             result = await extract_memories_from_turn(
                 user_message="帮我查一下最近的订单",
                 assistant_reply="好的，为您查询到 3 个订单",
                 session_id="s1",
-                agent_type="mibao",
+                agent_type="unknown",
             )
         assert result == []
         mock_factory.create_suggestion_llm.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_mibao_skips_save_returns_zero(self):
+    async def test_unknown_agent_skips_save_returns_zero(self):
         with patch(
             "app.memory.extractor.extract_memories_from_turn",
             new_callable=AsyncMock,
@@ -303,7 +370,7 @@ class TestAgentTypeSplit:
             count = await extract_and_save(
                 tenant_id=1, user_id="u1",
                 user_message="msg", assistant_reply="reply",
-                session_id="s1", agent_type="mibao",
+                session_id="s1", agent_type="unknown",
             )
         assert count == 0
         mock_mgr_cls.assert_not_called()
@@ -365,20 +432,38 @@ class TestSessionEndAggregation:
 
     - extract_and_accumulate：提取 → 合并进 state.memory_candidates（按 key 去重、高 importance 胜出）
     - flush_memories：从 state 读候选 → batch_upsert(user_memories) → 清空候选
-    - B 端（mibao）不累积不落库
+    - B 端（mibao）用 BEND_MEMORY_KEYS 累积/落库（issue #9675）
     """
 
     @pytest.mark.asyncio
-    async def test_mibao_accumulate_skips_without_store(self):
+    async def test_mibao_accumulates_with_agent_type(self):
+        items = [{"type": "preference", "key": "default_warehouse", "value": "1号仓", "importance": 0.8}]
+        mock_store = MagicMock()
+        mock_store.load = AsyncMock(return_value={})
+        mock_store.commit = AsyncMock(return_value=True)
+        with patch("app.memory.extractor.extract_memories_from_turn",
+                   new_callable=AsyncMock, return_value=items), \
+             patch("app.memory.extractor.SessionStateStore", return_value=mock_store):
+            count = await extract_and_accumulate(
+                tenant_id=1, user_id="staff-1", agent_type="mibao",
+                session_id="s-b1", user_message="默认1号仓", assistant_reply="好的",
+            )
+        assert count == 1
+        payload = mock_store.commit.call_args.args[1]["memory_candidates"]
+        assert payload["agent_type"] == "mibao"
+        assert payload["user_id"] == "staff-1"
+
+    @pytest.mark.asyncio
+    async def test_unknown_agent_skips_without_store(self):
         with patch("app.memory.extractor.extract_memories_from_turn") as mock_extract, \
              patch("app.memory.extractor.SessionStateStore") as mock_store_cls:
-            mock_extract.assert_not_called()
             count = await extract_and_accumulate(
-                tenant_id=1, user_id="u1", agent_type="mibao",
+                tenant_id=1, user_id="u1", agent_type="unknown",
                 session_id="s1", user_message="m", assistant_reply="r",
             )
-            assert count == 0
-            mock_store_cls.assert_not_called()
+        assert count == 0
+        mock_extract.assert_not_called()
+        mock_store_cls.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_accumulate_merges_by_key_keeps_highest_importance(self):

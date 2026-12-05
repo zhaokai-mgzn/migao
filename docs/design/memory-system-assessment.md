@@ -4,6 +4,8 @@
 > 范围：`backend/ai-agent-service` — 米宝（C 端）/ 黄金策（B 端）记忆体系现状评估
 > 方法：代码逐文件核实（证据带 文件:行号）+ 主流方案一手文档调研（LangGraph/LangMem、Mem0、Zep/Graphiti、Letta、OpenAI）
 > 结论先行：**短期记忆达标不需强化；长期记忆只写不读是最大短板，需优化完善（接线 + 安全防护 + 合规闭环）；偏好读取未接线；语义/程序记忆层空置**
+>
+> **2026-12-05 更新（issue #9675）**：B 端长期记忆已启用，C 端微信客服写入已补齐；§1.4 / §1.6 / §六 中「B 端不启用」「KF 只读」是 2026-09 时点结论，现行口径见 **§七**。
 
 ---
 
@@ -218,3 +220,28 @@ upsert 按 `(tenant,user,key)` 去重，但 key 由 LLM 自由生成 → 同一�
 - 偏好读取接线（`PreferenceTracker.get_top_intents` → 建议生成，P1-1）
 - 向量长期记忆（LangGraph MemoryStore / Mem0，P2-1）
 - B 端记忆启用（agent_type='mibao' 词表 + 分流开关打开）
+
+---
+
+## 七、2026-12 补齐：B 端启用 + 微信客服写入（issue #9675）
+
+> 用户裁定「B/C 端都要有」⇒ 在保留 #2815 安全边界（受控词表 + PII 过滤 + XML 消毒）的前提下补齐两处缺口。
+
+### 7.1 B 端（黄金策，`agent_type=mibao`）
+
+- **词表** `BEND_MEMORY_KEYS`（10 类）：`frequent_function` / `preferred_workflow` / `default_warehouse` / `processing_preference` / `shipping_preference` / `report_preference` / `staff_assignment_preference` / `product_category_focus` / `notification_preference` / `work_schedule`。
+- **不记什么**：客户/员工 PII、订单/金额/库存/物流等一次性数据、价格/报价/账期/权限等业务口径（后者归 #8175 人工审核口径卡，记忆不得改变）。
+- **注入**：`_inject_user_memories` 按 `agent_type='mibao'` 读取，记忆块前加「仅作个性化参考；不得据此改变业务口径、权限、价格或数据」边界说明。
+- **落库**：走既有会话末聚合（每轮候选 → 会话关闭 `flush_memories`），与 C 端同一条链路。
+
+### 7.2 C 端微信客服（`/api/internal/kf/reply`）
+
+- **写入时机**：AI 回复成功产出正文后 fire-and-forget 调 `extract_and_save` **直写** `user_memories`；不回退到会话末聚合（KF 会话结束在 admin-api，`AgentSessionService.endSession` 不调 ai-agent close，候选没有落库时机）。
+- **身份**：`user_id = external_userid`（与 #9511 同口径）；无 `external_userid` / `tenant_id` / `session_id` 时跳过，避免按会话碎的垃圾记忆。
+- **失败边界**：抽取失败仅 warning，不影响已返回的回复；KF 8s 预算不被阻塞。
+
+### 7.3 仍未做（如实登记）
+
+- 衰减调度 / 90 天保留期（#2815 后续项）。
+- `user_memories` 唯一索引仍是 `(tenant_id, user_id, key)`（B/C 词表不相交，暂无冲突；若未来出现跨 agent 同 key 需迁移）。
+- admin-web 记忆管理 UI 未接线（合规 API 已支持 `agent_type` 参数）。
