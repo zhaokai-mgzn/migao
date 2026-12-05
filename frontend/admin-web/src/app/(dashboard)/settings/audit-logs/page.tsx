@@ -90,6 +90,53 @@ function formatTime(value: string): string {
   return date.toLocaleString('zh-CN', { hour12: false })
 }
 
+/**
+ * 操作结果（安全基线 P1-3 补强）：**成功与失败在安全上是两回事**。
+ *
+ * - 一次 `confirm_payment` 成功 = 正常业务；
+ * - 一次它**失败** + `export` 被 429 拦下 + 十次 `login_failed` = 攻击或误操作的信号。
+ *
+ * 数据来源：切面写的 `details.success` / `details.error`（#9599）；
+ * `login_failed` 由 AuthAuditLogger 写入、不带 success 字段，按动作语义判为失败；
+ * 手写审计（入库标签 / 剧本 / 订单）没有该字段 ⇒ 显示「—」，**不猜**。
+ */
+type Outcome = 'success' | 'failed' | 'unknown'
+
+function outcomeOf(item: AuditLogEntry): Outcome {
+  if (item.action === 'login_failed') return 'failed'
+  if (item.action === 'login' || item.action === 'logout') return 'success'
+  const details = item.actionDetails
+  if (details && typeof details === 'object' && 'success' in details) {
+    return (details as { success?: unknown }).success === false ? 'failed' : 'success'
+  }
+  return 'unknown'
+}
+
+/** 失败原因（悬停可见）：`details.reason`（人工审计）或 `details.error`（切面）。 */
+function failureReason(item: AuditLogEntry): string {
+  const details = item.actionDetails
+  if (!details || typeof details !== 'object') return ''
+  const record = details as Record<string, unknown>
+  const reason = record.reason ?? record.error
+  return typeof reason === 'string' ? reason : ''
+}
+
+function OutcomeBadge({ item }: { item: AuditLogEntry }) {
+  const outcome = outcomeOf(item)
+  if (outcome === 'unknown') return <span className="text-neutral-400">—</span>
+  const failed = outcome === 'failed'
+  return (
+    <span
+      className={`rounded px-2 py-0.5 text-xs ${
+        failed ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700'
+      }`}
+      title={failed ? failureReason(item) || undefined : undefined}
+    >
+      {failed ? '失败' : '成功'}
+    </span>
+  )
+}
+
 /** 详情摘要：只给一行，不把整份 JSON 铺在表格里（点开的完整内容不在本版范围）。 */
 function summarize(details: unknown): string {
   if (details == null) return '—'
@@ -226,7 +273,7 @@ export default function AuditLogsPage() {
       ) : (
         <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
           {loading && items.length === 0 ? (
-            <TableSkeleton rows={8} columns={7} />
+            <TableSkeleton rows={8} columns={8} />
           ) : items.length === 0 ? (
             <EmptyState
               icon="inbox"
@@ -244,6 +291,7 @@ export default function AuditLogsPage() {
                   <th className="px-3 py-2 text-left font-medium whitespace-nowrap">时间</th>
                   <th className="px-3 py-2 text-left font-medium whitespace-nowrap">操作人</th>
                   <th className="px-3 py-2 text-left font-medium whitespace-nowrap">动作</th>
+                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">结果</th>
                   <th className="px-3 py-2 text-left font-medium whitespace-nowrap">资源</th>
                   <th className="px-3 py-2 text-left font-medium whitespace-nowrap">资源 ID</th>
                   <th className="px-3 py-2 text-left font-medium whitespace-nowrap">IP</th>
@@ -263,6 +311,9 @@ export default function AuditLogsPage() {
                       <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700">
                         {displayEnum(ACTION_LABELS, item.action)}
                       </span>
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <OutcomeBadge item={item} />
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
                       {displayEnum(RESOURCE_LABELS, item.resourceType)}
