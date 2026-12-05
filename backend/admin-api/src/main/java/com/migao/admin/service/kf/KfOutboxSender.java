@@ -33,6 +33,7 @@ public class KfOutboxSender {
     private final KfChannelMapper channelMapper;
     private final KfAccessTokenService tokenService;
     private final WechatKfClient client;
+    private final KfMediaStore mediaStore;
     private final ObjectMapper objectMapper;
     private final String instanceId;
     private final int staleSeconds;
@@ -42,6 +43,7 @@ public class KfOutboxSender {
                           KfChannelMapper channelMapper,
                           KfAccessTokenService tokenService,
                           WechatKfClient client,
+                          KfMediaStore mediaStore,
                           ObjectMapper objectMapper,
                           @Value("${wechat.kf.outbox.stale-seconds:120}") int staleSeconds) {
         this.outboxMapper = outboxMapper;
@@ -49,6 +51,7 @@ public class KfOutboxSender {
         this.channelMapper = channelMapper;
         this.tokenService = tokenService;
         this.client = client;
+        this.mediaStore = mediaStore;
         this.objectMapper = objectMapper;
         this.instanceId = "kf-out-" + UUID.randomUUID().toString().substring(0, 8);
         this.staleSeconds = staleSeconds;
@@ -94,13 +97,30 @@ public class KfOutboxSender {
                 outboxMapper.markFailed(out.getId(), "failed", 0);
                 return false;
             }
-            String text = firstText(out.getParts());
-            if (text == null) {
+            JsonNode part = firstPart(out.getParts());
+            if (part == null) {
                 outboxMapper.markFailed(out.getId(), "failed", 12);
                 return false;
             }
-            String sent = client.sendText(token, remote.getOpenKfid(), remote.getExternalUserid(),
-                    text, out.getMsgid());
+            String sent;
+            if ("image".equals(part.path("type").asText())) {
+                // issue #9628：先上传临时素材取 media_id，再发 msgtype=image（客服消息只认临时素材）
+                String key = part.path("content").asText("");
+                String filename = key.substring(key.lastIndexOf('/') + 1);
+                byte[] bytes = mediaStore.read(out.getTenantId(), key);
+                String mediaId = client.uploadMedia(token, "image", filename,
+                        KfMediaStore.mimeOfKey(key), bytes);
+                sent = client.sendImage(token, remote.getOpenKfid(), remote.getExternalUserid(),
+                        mediaId, out.getMsgid());
+            } else {
+                String text = KfPlainText.toPlain(part.path("content").asText(null));
+                if (text == null) {
+                    outboxMapper.markFailed(out.getId(), "failed", 12);
+                    return false;
+                }
+                sent = client.sendText(token, remote.getOpenKfid(), remote.getExternalUserid(),
+                        text, out.getMsgid());
+            }
             outboxMapper.markAccepted(out.getId(), sent);
             return true;
         } catch (KfApiException e) {
@@ -130,14 +150,19 @@ public class KfOutboxSender {
         }
     }
 
-    private String firstText(String partsJson) {
+    /**
+     * 取第一条可发送的 part（text / image）。
+     *
+     * <p>改前只认 text（issue #9628 的前置缺陷形态）：图片 part 会被判「无法发送」并落 failed。</p>
+     */
+    private JsonNode firstPart(String partsJson) {
         try {
             JsonNode parts = objectMapper.readTree(partsJson);
             for (JsonNode p : parts) {
-                if ("text".equals(p.path("type").asText())) {
-                    // issue #9412：微信客服 text 消息**没有富文本渲染** ⇒ 出站前把 Markdown 标记
-                    // 收敛成纯文本（否则顾客看到 `**窗帘布帘**` 的字面星号）。
-                    return KfPlainText.toPlain(p.path("content").asText(null));
+                String type = p.path("type").asText();
+                // issue #9412：微信客服 text 消息**没有富文本渲染** ⇒ 出站前把 Markdown 标记收敛成纯文本
+                if ("text".equals(type) || "image".equals(type)) {
+                    return p;
                 }
             }
             return null;

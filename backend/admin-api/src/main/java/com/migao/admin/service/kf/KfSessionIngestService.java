@@ -66,7 +66,12 @@ public class KfSessionIngestService {
      * <p>失败只记日志：消息本身已经落在 `session_messages`，镜像失败不能把整轮同步打死
      * （同既有的「消息优先」口径）。</p>
      */
-    private void mirrorToHumanSession(Long tenantId, String sessionId, String externalUserid, String content) {
+    /**
+     * 镜像进人工会话（issue #9424）。图片带媒体引用（issue #9628）：`contentType=image` +
+     * `content=in/<企微 media_id>`，工作台据此渲染；没有 media_id 时回落占位文本。
+     */
+    private void mirrorToHumanSession(Long tenantId, String sessionId, String externalUserid,
+                                      SessionMessage message) {
         try {
             AgentSession human = agentSessionMapper.selectOne(new LambdaQueryWrapper<AgentSession>()
                     .eq(AgentSession::getAiSessionId, sessionId)
@@ -76,13 +81,19 @@ public class KfSessionIngestService {
             if (human == null) {
                 return;
             }
+            String mediaId = null;
+            if (message.getMetadata() instanceof java.util.Map<?, ?> meta
+                    && meta.get("media_id") instanceof String mid) {
+                mediaId = mid;
+            }
+            boolean image = "image".equals(message.getContentType()) && mediaId != null && !mediaId.isBlank();
             agentMessageMapper.insert(AgentMessage.builder()
                     .tenantId(tenantId)
                     .sessionId(human.getId())
                     .senderType("customer")
                     .senderId(externalUserid)
-                    .contentType("text")
-                    .content(content)
+                    .contentType(image ? "image" : "text")
+                    .content(image ? "in/" + mediaId : message.getContent())
                     .isInternal(false)
                     .build());
         } catch (RuntimeException e) {
@@ -129,8 +140,16 @@ public class KfSessionIngestService {
             boolean asr = voiceText != null && !voiceText.isBlank();
             Map<String, Object> meta = new LinkedHashMap<>();
             meta.put("kf_msgid", msgid);
-            meta.put("msgtype", msg.path("msgtype").asText("text"));
+            String msgType = msg.path("msgtype").asText("text");
+            meta.put("msgtype", msgType);
             meta.put("origin", 3);
+            // issue #9628：图片留媒体引用，人工会话镜像才能渲染出图（归档落盘由 sync worker 后续做）
+            if ("image".equals(msgType)) {
+                String mediaId = msg.path("image").path("media_id").asText("");
+                if (!mediaId.isBlank()) {
+                    meta.put("media_id", mediaId);
+                }
+            }
             if (asr) {
                 // 语音被转写过：原文在 kf_media（归档件），正文是转写文本（issue #9558）
                 meta.put("asr", true);
@@ -154,7 +173,7 @@ public class KfSessionIngestService {
             // 🔴 issue #9424：**转人工之后**顾客的新消息必须同时进人工会话（`agent_messages`）——
             // 工作台详情读的是 `agent_messages`，只写 `session_messages` 的话坐席永远看不到
             // 顾客后来发的消息（2026-11-30 真机：顾客发了「我选择1」，工作台一片空白）。
-            mirrorToHumanSession(tenantId, sessionId, externalUserid, message.getContent());
+            mirrorToHumanSession(tenantId, sessionId, externalUserid, message);
             remoteMapper.touch(sessionId);
             resetBudgetWindow(sessionId, tenantId);
             // 🔴 issue #9494：改前读的是本地列（只在建段/结束被写）⇒ 企微把顾客推进池子后

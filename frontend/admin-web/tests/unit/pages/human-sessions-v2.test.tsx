@@ -79,6 +79,18 @@ vi.mock('@/lib/kf-session-recovery', () => ({
   returnKfSessionToAi: (...args: any[]) => returnToAiMock(...args),
 }))
 
+const { sendImageMock, fetchImageMock } = vi.hoisted(() => ({
+  sendImageMock: vi.fn(),
+  fetchImageMock: vi.fn(),
+}))
+
+vi.mock('@/lib/kf-media-api', () => ({
+  kfMediaApi: {
+    sendImage: (...args: any[]) => sendImageMock(...args),
+    fetchImage: (...args: any[]) => fetchImageMock(...args),
+  },
+}))
+
 vi.mock('@/lib/kf-stats', async (importOriginal) => {
   const actual = await importOriginal<Record<string, any>>()
   return { ...actual, kfStatsApi: { getStats: (...args: any[]) => getStatsMock(...args) } }
@@ -219,6 +231,8 @@ function resetWorld() {
   customerCreateMock.mockResolvedValue({ data: { success: true, data: OLD_CUSTOMER } })
   customerBindMock.mockResolvedValue({ data: { success: true, data: OLD_CUSTOMER } })
   customerCandidatesMock.mockResolvedValue({ data: { success: true, data: [] } })
+  sendImageMock.mockResolvedValue({ data: { success: true, data: { id: 'm-img' } } })
+  fetchImageMock.mockResolvedValue({ data: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }) })
   returnToAiMock.mockResolvedValue({ sessionId: 'ai-2', ok: true })
 }
 
@@ -560,5 +574,78 @@ describe('在线接待工作台 - 日期一律单行（issue #9602 类级守卫�
     expect(usages.length).toBeGreaterThan(0)
     const twoLine = usages.filter((u) => !/\binline\b/.test(u))
     expect(twoLine).toEqual([])
+  })
+})
+
+/**
+ * issue #9628：图片消息 —— 工作台能发图（multipart 上传），也能看到顾客发来的图（不再是 `[图片]` 文本）。
+ */
+describe('在线接待工作台 - 图片消息（issue #9628）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    resetWorld()
+    // jsdom 没有 createObjectURL（blob 转 <img src> 用）
+    Object.defineProperty(window.URL, 'createObjectURL', {
+      value: vi.fn(() => 'blob:kf-image'),
+      configurable: true,
+    })
+    Object.defineProperty(window.URL, 'revokeObjectURL', {
+      value: vi.fn(),
+      configurable: true,
+    })
+  })
+
+  it('选图后调上传接口（sessionId + File），成功后刷新详情', async () => {
+    render(<HumanAgentSessionsPage />)
+    fireEvent.click(await screen.findByTestId('kf-session-s-wait'))
+
+    const input = await screen.findByTestId('kf-image-input')
+    const file = new File([new Uint8Array([1, 2, 3])], 'a.png', { type: 'image/png' })
+    fireEvent.change(input, { target: { files: [file] } })
+
+    await waitFor(() => expect(sendImageMock).toHaveBeenCalledWith('s-wait', file))
+  })
+
+  it('非图片 / 超大文件：就地报错且不调上传接口', async () => {
+    render(<HumanAgentSessionsPage />)
+    fireEvent.click(await screen.findByTestId('kf-session-s-wait'))
+
+    const input = await screen.findByTestId('kf-image-input')
+    const pdf = new File([new Uint8Array([1])], 'a.pdf', { type: 'application/pdf' })
+    fireEvent.change(input, { target: { files: [pdf] } })
+
+    expect(await screen.findByTestId('kf-image-error')).toHaveTextContent('只支持')
+    expect(sendImageMock).not.toHaveBeenCalled()
+  })
+
+  it('顾客发来的图片渲染成 <img>（而不是 [图片] 文本）', async () => {
+    getSessionMock.mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          ...waiting,
+          messages: [
+            {
+              id: 'm-img',
+              senderType: 'customer',
+              senderId: 'wmABC12345f2a',
+              contentType: 'image',
+              content: 'in/media-1',
+              isInternal: false,
+              createdAt: '2026-12-04T09:10:00Z',
+            },
+          ],
+        },
+      },
+    })
+    render(<HumanAgentSessionsPage />)
+    fireEvent.click(await screen.findByTestId('kf-session-s-wait'))
+
+    await waitFor(() => expect(screen.queryByTestId('kf-image-message')).not.toBeNull(), {
+      timeout: 2000,
+    })
+    const img = screen.getByTestId('kf-image-message')
+    await waitFor(() => expect(img.tagName).toBe('IMG'))
+    expect(fetchImageMock).toHaveBeenCalledWith('in/media-1')
   })
 })

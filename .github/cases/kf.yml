@@ -1347,3 +1347,30 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfTransferServiceTest.java"
       ci: [pr-check.yml]
       verifies: []
+
+  - id: "KF-059"
+    legacy_id: ""
+    title: "在线接待图片消息：坐席可发图、顾客发来的图能看（issue #9628）"
+    domains: [kf]
+    tier: normal
+    tags: [kf, workspace, media]
+    truths_ref: [kf.decision]
+    user_inputs:
+      - "坐席在工作台选一张图发给顾客；顾客发来的图片在工作台能直接看到，而不是只显示「[图片]」"
+    precondition: "backend-contract：Mockito（KfMediaStore / KfOutboxSender / KfSendService / AgentSessionService 替身）；frontend-contract：jsdom mock kfMediaApi"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "发图：multipart（png/jpg/gif/webp，≤10MB）→ 落盘到本租户目录 out/<uuid>.<ext> → 与文本同一条 outbox 链路（扣 48h/5 条预算）→ sender 先 media/upload 取 media_id 再 send_msg(msgtype=image)"
+      - "非图片 / 超限 ⇒ 明确报错且不落盘、不入队（不产生「看着发了其实没发」）"
+      - "读图：只接受 out/ 与 in/ 两种 key；in 按 (tenant_id, media_id) 查归档行；越界/未知前缀/归档缺失一律 404"
+      - "顾客图片镜像进人工会话时带 contentType=image + content=in/<media_id>；归档未落盘时前端回落占位（不画空白）"
+    skip_reason: "[backend-contract] Java 单测 + jsdom，非 LLM 行为"
+    merge_log: "2026-12-05 新增（issue #9628）：坐席发图（微信临时素材 + 发件箱）+ 入站图片在工作台渲染"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/KfMediaControllerTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/kf/KfOutboxSenderTest.java"
+        - "frontend/admin-web/tests/unit/pages/human-sessions-v2.test.tsx"
+      ci: [pr-check.yml]
+      verifies: []
