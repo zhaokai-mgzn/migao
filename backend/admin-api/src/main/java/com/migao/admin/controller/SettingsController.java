@@ -401,7 +401,8 @@ public class SettingsController {
             @RequestParam(required = false) String resourceType,
             @RequestParam(required = false) String userId,
             @RequestParam(required = false) String start,
-            @RequestParam(required = false) String end) {
+            @RequestParam(required = false) String end,
+            @RequestParam(defaultValue = "false") boolean failedOnly) {
         Long tenantId = TenantContext.getTenantId();
         long safePage = Math.max(page, 1);
         long safeSize = Math.min(Math.max(size, 1), 100);
@@ -409,7 +410,7 @@ public class SettingsController {
                 tenantId, safePage, safeSize, action, resourceType);
         return ApiResponse.success(auditLogService.getAuditLogPage(
                 safePage, safeSize, action, resourceType, userId,
-                parseAuditTime(start), parseAuditTime(end), tenantId));
+                parseAuditTime(start), parseAuditTime(end), tenantId, failedOnly));
     }
 
     /** ISO-8601 时间（如 `2026-12-05T10:00:00+08:00`）；空 ⇒ null；格式错 ⇒ 422。 */

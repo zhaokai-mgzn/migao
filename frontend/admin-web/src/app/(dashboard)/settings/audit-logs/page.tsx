@@ -72,9 +72,18 @@ interface DraftFilters {
   userId: string
   start: string
   end: string
+  /** 只看失败（issue #9639）：把「越权尝试 / 被拦下的导出 / 爆破」从成功记录里挑出来 */
+  failedOnly: boolean
 }
 
-const EMPTY_DRAFT: DraftFilters = { action: '', resourceType: '', userId: '', start: '', end: '' }
+const EMPTY_DRAFT: DraftFilters = {
+  action: '',
+  resourceType: '',
+  userId: '',
+  start: '',
+  end: '',
+  failedOnly: false,
+}
 
 const PAGE_SIZE = 20
 
@@ -162,6 +171,7 @@ export default function AuditLogsPage() {
       userId: applied.userId.trim() || undefined,
       start: dayBoundary(applied.start, false),
       end: dayBoundary(applied.end, true),
+      failedOnly: applied.failedOnly || undefined,
     }),
     [applied, page],
   )
@@ -255,7 +265,16 @@ export default function AuditLogsPage() {
             onChange={(e) => setDraft({ ...draft, end: e.target.value })}
           />
         </div>
-        <div className="mt-3 flex items-center gap-2">
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-neutral-700">
+            <input
+              type="checkbox"
+              className="h-4 w-4 rounded border-neutral-300"
+              checked={draft.failedOnly}
+              onChange={(e) => setDraft({ ...draft, failedOnly: e.target.checked })}
+            />
+            只看失败
+          </label>
           <Button onClick={applyFilters}>查询</Button>
           <Button variant="ghost" onClick={resetFilters}>
             重置
