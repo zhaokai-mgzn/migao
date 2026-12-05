@@ -371,6 +371,9 @@ describe('在线接待 v2：值班状态与 AI 段（issue #9567）', () => {
   it('新客户没有档案 ⇒ 显示建档/关联出口；新建后变老客户（issue #9574）', async () => {
     render(<HumanAgentSessionsPage />)
     fireEvent.click(await screen.findByTestId('kf-session-s-wait'))
+    // issue #9606：顾客信息默认收起，先点「顾客信息」再断言
+    fireEvent.click(await screen.findByTestId('kf-info-toggle'))
+    await screen.findByTestId('kf-right-panel')
 
     expect(await screen.findByTestId('kf-customer-stage')).toHaveTextContent('新客户')
     fireEvent.click(screen.getByTestId('kf-customer-create-open'))
@@ -391,6 +394,9 @@ describe('在线接待 v2：值班状态与 AI 段（issue #9567）', () => {
   it('关联已有客户：搜索 → 选中 → 绑定（issue #9574）', async () => {
     render(<HumanAgentSessionsPage />)
     fireEvent.click(await screen.findByTestId('kf-session-s-wait'))
+    // issue #9606：顾客信息默认收起，先点「顾客信息」再断言
+    fireEvent.click(await screen.findByTestId('kf-info-toggle'))
+    await screen.findByTestId('kf-right-panel')
     fireEvent.click(await screen.findByTestId('kf-customer-link-open'))
 
     fireEvent.change(screen.getByTestId('kf-customer-search'), { target: { value: '赵' } })
@@ -466,6 +472,51 @@ describe('在线接待 v2：值班状态与 AI 段（issue #9567）', () => {
     fireEvent.click(await screen.findByTestId('kf-ai-takeover'))
 
     await waitFor(() => expect(takeoverMock).toHaveBeenCalledWith('ai-1'))
+  })
+})
+
+/**
+ * issue #9606：右侧顾客信息**默认隐藏**（用户口径 = 参考黄金策对话框那种按需展开的布局）。
+ *
+ * 改前是常驻第三栏 `hidden xl:flex w-72`：1280–1500 宽下把中栏挤到 ~330px，会话头 4 个动作按钮
+ * 只能 3+1 换行、顾客名被压没（#9602 的现场形态）。现在默认不占位，点「顾客信息」浮层展开、
+ * ✕ / Esc 收起。
+ */
+describe('在线接待工作台 - 顾客信息默认收起（issue #9606）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    resetWorld()
+  })
+
+  it('新顾客没有档案 ⇒ 对话区顶部给强引导；「稍后再说」可收起（issue #9606）', async () => {
+    render(<HumanAgentSessionsPage />)
+    fireEvent.click(await screen.findByTestId('kf-session-s-wait'))
+
+    const prompt = await screen.findByTestId('kf-customer-prompt')
+    expect(prompt).toHaveTextContent('这位顾客还没有客户档案')
+    expect(screen.getByTestId('kf-customer-prompt-create')).toBeInTheDocument()
+    expect(screen.getByTestId('kf-customer-prompt-link')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('kf-customer-prompt-dismiss'))
+    await waitFor(() => expect(screen.queryByTestId('kf-customer-prompt')).toBeNull())
+  })
+
+  it('引导里的「新建客户档案」直接打开建档弹窗（不是只给一句说明）', async () => {
+    render(<HumanAgentSessionsPage />)
+    fireEvent.click(await screen.findByTestId('kf-session-s-wait'))
+    fireEvent.click(await screen.findByTestId('kf-customer-prompt-create'))
+
+    expect(await screen.findByTestId('kf-customer-name')).toBeInTheDocument()
+  })
+
+  it('默认不渲染右栏；点「顾客信息」展开；点 ✕ 收起', async () => {
+    render(<HumanAgentSessionsPage />)
+    fireEvent.click(await screen.findByTestId('kf-session-s-wait'))
+    fireEvent.click(await screen.findByTestId('kf-info-toggle'))
+    expect(await screen.findByTestId('kf-right-panel')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('kf-info-close'))
+    await waitFor(() => expect(screen.queryByTestId('kf-right-panel')).toBeNull())
   })
 })
 

@@ -27,9 +27,12 @@ import {
   Clock,
   Headphones,
   MessageSquare,
+  PanelRight,
   Search,
   Send,
   Sparkles,
+  UserPlus,
+  X,
 } from 'lucide-react'
 import { agentSessionApi } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -147,6 +150,14 @@ export default function HumanAgentSessionsPage() {
   const [failedContent, setFailedContent] = useState<string | null>(null)
   /** 内部备注模式：只落库给同事看，不进微信出站 */
   const [internalMode, setInternalMode] = useState(false)
+  /**
+   * 「顾客信息」抽屉（issue #9606，用户口径：右侧信息默认隐藏，参考黄金策对话框那种按需展开的布局）。
+   * 改前是常驻第三栏 `w-72`：1280–1500 宽下把中栏挤到 ~330px，会话头动作组只能 3+1 换行。
+   * 现在默认不占位，点「顾客信息」以浮层展开（不挤压对话区），Esc / ✕ 关闭。
+   */
+  const [infoOpen, setInfoOpen] = useState(false)
+  /** 建档强引导条被「稍后再说」收起的会话（换会话要重新出现，见 handleSelect） */
+  const [customerPromptDismissed, setCustomerPromptDismissed] = useState(false)
   /** 快捷话术面板 */
   const [quickOpen, setQuickOpen] = useState(false)
   /** 分诊段（null = 按数据自动选；用户点过即固定） */
@@ -516,6 +527,7 @@ export default function HumanAgentSessionsPage() {
       setClaimError(null)
       setReturnError(null)
       setInternalMode(false)
+      setCustomerPromptDismissed(false)
       setKfHistory([])
       setKfHistoryError(false)
       kfHistoryFor.current = null
@@ -748,6 +760,16 @@ export default function HumanAgentSessionsPage() {
     return () => clearInterval(timer)
   }, [])
 
+  // 顾客信息抽屉：Esc 关闭（浮层不挡操作，但不能没有键盘出口）
+  useEffect(() => {
+    if (!infoOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setInfoOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [infoOpen])
+
   // 新消息自动滚动到底部 —— 但**用户往回翻历史时不许抢**（只有原本在底部才跟随）
   useEffect(() => {
     const el = scrollRef.current
@@ -922,7 +944,7 @@ export default function HumanAgentSessionsPage() {
         </div>
       </div>
 
-      <div className="flex-1 flex min-h-0 overflow-hidden">
+      <div className="relative flex-1 flex min-h-0 overflow-hidden">
         {/* 左：分诊列表 */}
         <div className="w-80 flex-shrink-0 border-r border-neutral-200/80 overflow-y-auto">
           {listError && (
@@ -1185,26 +1207,40 @@ export default function HumanAgentSessionsPage() {
                     {aiBand === 'ai' ? '只读；要接手点右侧' : '本平台发不出消息；需结束本段'}
                   </span>
                 </div>
-                {aiBand === 'ai' ? (
-                  <Button
-                    size="sm"
-                    data-testid="kf-ai-takeover"
-                    disabled={takingOver}
-                    onClick={() => void handleTakeover()}
-                  >
-                    {takingOver ? '接管中…' : '接管转人工'}
-                  </Button>
-                ) : (
+                <div className="flex shrink-0 items-center gap-1.5">
                   <Button
                     variant="secondary"
                     size="sm"
-                    data-testid="kf-ai-return-ai"
-                    disabled={returning}
-                    onClick={() => void handleReturnAiSession()}
+                    data-testid="kf-info-toggle"
+                    aria-expanded={infoOpen}
+                    aria-controls="kf-info-panel"
+                    onClick={() => setInfoOpen(v => !v)}
+                    title="顾客与本次会话信息"
                   >
-                    {returning ? '结束中…' : '结束本段'}
+                    <PanelRight className="w-3.5 h-3.5" />
+                    顾客信息
                   </Button>
-                )}
+                  {aiBand === 'ai' ? (
+                    <Button
+                      size="sm"
+                      data-testid="kf-ai-takeover"
+                      disabled={takingOver}
+                      onClick={() => void handleTakeover()}
+                    >
+                      {takingOver ? '接管中…' : '接管转人工'}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      data-testid="kf-ai-return-ai"
+                      disabled={returning}
+                      onClick={() => void handleReturnAiSession()}
+                    >
+                      {returning ? '结束中…' : '结束本段'}
+                    </Button>
+                  )}
+                </div>
               </div>
               {takeoverError && (
                 <div
@@ -1396,6 +1432,18 @@ export default function HumanAgentSessionsPage() {
                         结束会话
                       </Button>
                     )}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      data-testid="kf-info-toggle"
+                      aria-expanded={infoOpen}
+                      aria-controls="kf-info-panel"
+                      onClick={() => setInfoOpen(v => !v)}
+                      title="顾客与本次会话信息"
+                    >
+                      <PanelRight className="w-3.5 h-3.5" />
+                      顾客信息
+                    </Button>
                   </div>
                 </div>
                 {claimError && (
@@ -1414,6 +1462,69 @@ export default function HumanAgentSessionsPage() {
                   </div>
                 )}
               </div>
+
+              {/* 建档强引导（issue #9606，用户口径：需要给客户建档案时要给强引导的按钮/提示）：
+                  右栏默认收起以后，「新建 / 关联客户档案」沉在抽屉里就没人点了 ⇒ 新顾客在对话区
+                  顶部给一条**可操作**的引导（两个按钮 + 稍后再说），建完自动消失（stage 变 old）。
+                  只对微信客服 + 有写权限 + 确实没有档案时出现；读失败不伪装成「没有档案」。 */}
+              {detail.channel === KF_CHANNEL
+                && canWriteCustomer
+                && !customerLoading
+                && !customerError
+                && customerView?.stage === 'new'
+                && !customerPromptDismissed && (
+                  <div
+                    data-testid="kf-customer-prompt"
+                    className="flex-shrink-0 border-b border-primary-100 bg-primary-50/70 px-5 py-2"
+                  >
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <UserPlus className="h-4 w-4 shrink-0 text-primary-600" aria-hidden />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-medium text-neutral-800">
+                          这位顾客还没有客户档案
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-neutral-500">
+                          建档后可直接带出历史订单与售后，下次来会认成老客户；不建档也能正常接待。
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <Button
+                          size="sm"
+                          data-testid="kf-customer-prompt-create"
+                          onClick={() => {
+                            setCustomerModal('create')
+                            setCustomerActionError(null)
+                          }}
+                        >
+                          新建客户档案
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          data-testid="kf-customer-prompt-link"
+                          onClick={() => {
+                            setCustomerModal('link')
+                            setCustomerKeyword('')
+                            setCustomerCandidates([])
+                            setCustomerActionError(null)
+                          }}
+                        >
+                          关联已有客户
+                        </Button>
+                        <button
+                          type="button"
+                          data-testid="kf-customer-prompt-dismiss"
+                          aria-label="稍后再说"
+                          title="稍后再说"
+                          onClick={() => setCustomerPromptDismissed(true)}
+                          className="rounded p-1 text-neutral-400 transition-colors hover:bg-white hover:text-neutral-600"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
               {/* 微信客服 48h 窗口（issue #9375）：坐席要**现在**看到还剩几条、窗口何时关 */}
               {detail.channel === KF_CHANNEL && (
@@ -1676,12 +1787,30 @@ export default function HumanAgentSessionsPage() {
           )}
         </div>
 
-        {/* 右：顾客与会话事实（窄屏隐藏；动作都在中栏头部，不因隐藏而丢） */}
-        {(detail || aiSelectedId) && (
+        {/* 顾客与会话事实：**默认隐藏的浮层抽屉**（issue #9606；用户口径 = 参考黄金策对话框，
+            按需展开、不常驻占位）。改前是 `hidden xl:flex w-72` 常驻第三栏，1280–1500 宽把中栏挤坏。 */}
+        {(detail || aiSelectedId) && infoOpen && (
+          <div className="flex w-80 shrink-0 flex-col py-2 pl-0 pr-2">
           <aside
+            id="kf-info-panel"
             data-testid="kf-right-panel"
-            className="hidden xl:flex w-72 flex-shrink-0 border-l border-neutral-200/80 flex-col overflow-y-auto bg-white"
+            role="region"
+            aria-label="顾客信息"
+            className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-neutral-200/80 bg-white shadow-card"
           >
+            <div className="flex items-center justify-between px-4 py-2 border-b border-neutral-100">
+              <span className="text-xs font-medium text-neutral-500">顾客信息</span>
+              <button
+                type="button"
+                data-testid="kf-info-close"
+                aria-label="关闭顾客信息"
+                onClick={() => setInfoOpen(false)}
+                className="rounded-md p-1 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-600"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto">
             <div className="px-4 py-3 border-b border-neutral-100">
               <div className="text-[11px] font-medium text-neutral-400">顾客</div>
               <div className="mt-2 flex items-center gap-2.5">
@@ -1755,7 +1884,7 @@ export default function HumanAgentSessionsPage() {
                   {!customerLoading && !customerError && customerView?.stage === 'new' && (
                     <div className="mt-2">
                       <p className="text-[11px] text-neutral-500">
-                        还没有客户档案。新建或关联后即为老客户，可带出订单与售后。
+                        还没有客户档案。新建或关联后即为老客户。
                       </p>
                       <div className="mt-2 flex gap-2">
                         {canWriteCustomer && (
@@ -1867,7 +1996,9 @@ export default function HumanAgentSessionsPage() {
                 </li>
               </ul>
             </div>
+            </div>
           </aside>
+          </div>
         )}
       </div>
 
