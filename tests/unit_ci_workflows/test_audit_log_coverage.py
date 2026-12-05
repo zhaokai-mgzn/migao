@@ -129,3 +129,13 @@ def test_first_batch_is_annotated() -> None:
     _, uncovered, _ = _snapshot()
     missing = sorted(FIRST_BATCH & uncovered)
     assert not missing, f"首批端点丢了 @AuditLog：{missing}"
+
+
+def test_scanner_recognizes_fully_qualified_annotation() -> None:
+    """注解可能写全限定名（`SettingsController` 里与实体 `AuditLog` 同名，只能写全限定）。
+
+    红证：把扫描正则退回只认 `@AuditLog(` ⇒ 该文件 4 个端点被判「未标注」，
+    `test_new_write_endpoint_must_be_annotated` 与 `test_first_batch_is_annotated` 同时红（PR #9624 实测）。
+    """
+    assert acb.ANNOTATION_RE.search('@AuditLog(action = "x")')
+    assert acb.ANNOTATION_RE.search('@com.migao.admin.audit.AuditLog(action = "x")')
