@@ -563,6 +563,19 @@ class SettingsControllerTest {
     @Nested
     @DisplayName("GET /api/admin/settings/audit-logs（全量操作日志）")
     class GetAuditLogs {
+        @Test
+        @DisplayName("failedOnly=true ⇒ 透传给服务层（只看失败的读侧开关）")
+        void passesFailedOnlyFlag() throws Exception {
+            when(auditLogService.getAuditLogPage(anyLong(), anyLong(), any(), any(), any(), any(), any(),
+                    any(), anyBoolean())).thenReturn(new PageResponse<>());
+
+            mockMvc.perform(get("/api/admin/settings/audit-logs").param("failedOnly", "true"))
+                    .andExpect(status().isOk());
+
+            verify(auditLogService).getAuditLogPage(anyLong(), anyLong(), any(), any(), any(), any(), any(),
+                    any(), eq(true));
+        }
+
 
         @Test
         @DisplayName("无筛选 ⇒ 200，且按当前租户查询")
@@ -572,7 +585,7 @@ class SettingsControllerTest {
             pageResponse.setTotal(0L);
             pageResponse.setPage(1L);
             pageResponse.setSize(20L);
-            when(auditLogService.getAuditLogPage(anyLong(), anyLong(), any(), any(), any(), any(), any(), eq(1L)))
+            when(auditLogService.getAuditLogPage(anyLong(), anyLong(), any(), any(), any(), any(), any(), eq(1L), anyBoolean()))
                     .thenReturn(pageResponse);
 
             mockMvc.perform(get("/api/admin/settings/audit-logs"))
@@ -580,13 +593,13 @@ class SettingsControllerTest {
                     .andExpect(jsonPath("$.success").value(true))
                     .andExpect(jsonPath("$.data.items").isArray());
 
-            verify(auditLogService).getAuditLogPage(1L, 20L, null, null, null, null, null, 1L);
+            verify(auditLogService).getAuditLogPage(1L, 20L, null, null, null, null, null, 1L, false);
         }
 
         @Test
         @DisplayName("筛选条件透传；size 超上限夹到 100（审计表只增，不许一次拉全）")
         void passesFiltersAndClampsSize() throws Exception {
-            when(auditLogService.getAuditLogPage(anyLong(), anyLong(), any(), any(), any(), any(), any(), any()))
+            when(auditLogService.getAuditLogPage(anyLong(), anyLong(), any(), any(), any(), any(), any(), any(), anyBoolean()))
                     .thenReturn(new PageResponse<>());
 
             mockMvc.perform(get("/api/admin/settings/audit-logs")
@@ -599,7 +612,7 @@ class SettingsControllerTest {
 
             verify(auditLogService).getAuditLogPage(
                     eq(1L), eq(100L), eq("create"), eq("order"), eq("u-1"),
-                    argThat(t -> t != null && t.getYear() == 2026), isNull(), eq(1L));
+                    argThat(t -> t != null && t.getYear() == 2026), isNull(), eq(1L), eq(false));
         }
 
         @Test
