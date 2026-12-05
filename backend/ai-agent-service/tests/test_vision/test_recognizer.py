@@ -24,6 +24,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from langchain_core.messages import AIMessage
 
+from app.vision.hint import HINT_DELIMITER_CLOSE, HINT_DELIMITER_OPEN
 from app.vision.recognizer import (
     FIELD_MARKER,
     build_messages,
@@ -469,6 +470,56 @@ class TestBuildMessages:
         # 订单侧字段 schema 与商品侧**不同**（不得做成「一套字段两个页面填」）
         assert "customer_phone" in prompt
         assert "door_width" not in prompt
+
+
+class TestMerchantHintInVisionPrompt:
+    """「补充一句」必须真进**识别**提示词（issue #9673），且只作消歧上下文。"""
+
+    HINT = "客厅用，韩褶，遮光"
+
+    def test_hint_is_fenced_into_the_vision_prompt(self):
+        msgs = build_messages("order", ["https://oss.example.com/a.jpg"], hint=self.HINT)
+        prompt = msgs[0].content[0]["text"]
+        assert f"{HINT_DELIMITER_OPEN}{self.HINT}{HINT_DELIMITER_CLOSE}" in prompt
+        # 只当消歧上下文：不许据此补图上没有的内容 / 不许提置信度（「不得」在提示词里加粗，故按语义段断言）
+        assert "据此补图上没有的内容" in prompt
+        assert "据此提高置信度" in prompt
+        # 原有铁律不许被 hint 顶掉（hint 是上下文，不是第二个指令源）
+        assert "只抄图上**确实写明**的内容" in prompt
+        assert "宁可不填，不要猜" in prompt
+
+    def test_no_hint_keeps_the_prompt_free_of_the_merchant_block(self):
+        msgs = build_messages("order", ["https://oss.example.com/a.jpg"])
+        prompt = msgs[0].content[0]["text"]
+        assert HINT_DELIMITER_OPEN not in prompt
+        assert "商家自己写的补充要求" not in prompt
+
+    def test_hint_over_the_limit_is_rejected_not_truncated(self):
+        with pytest.raises(ValueError) as err:
+            build_messages("order", ["https://oss.example.com/a.jpg"], hint="遮" * 201)
+        assert "200" in str(err.value) or "长" in str(err.value)
+
+    def test_non_string_hint_is_rejected(self):
+        with pytest.raises(ValueError):
+            build_messages("order", ["https://oss.example.com/a.jpg"], hint=123)
+
+    @pytest.mark.asyncio
+    async def test_recognize_threads_the_hint_to_the_vision_prompt(self):
+        stub = VisionStub('{"fields": {}}')
+        with stub.install():
+            await recognize("order", ["https://oss.example.com/a.jpg"], hint=self.HINT)
+        prompt = stub.sent_content()[0]["text"]
+        assert f"{HINT_DELIMITER_OPEN}{self.HINT}{HINT_DELIMITER_CLOSE}" in prompt
+
+    def test_fence_delimiters_have_exactly_one_definition(self):
+        """类级元守卫（铁律 8）：围栏串只许定义一处 —— 两处各写一份必然漂移。"""
+        hits = sorted(
+            p.name
+            for p in VISION_DIR.glob("*.py")
+            if "HINT_DELIMITER_OPEN =" in p.read_text(encoding="utf-8")
+        )
+        assert hits == ["hint.py"]
+
 
 # ══════════════════════════════════════════════════════════════════════════════════
 # 发货侧 target（issue #5648）：识别「订单行 / 商品标签上的文字」

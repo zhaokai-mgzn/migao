@@ -6,6 +6,17 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 识图入口的「补充一句」现在真的影响识别（此前只进解读提示词）（2026-12-05，issue #9673）
+
+- **改前**：`interpret_page_fill` 把 hint 只喂给解读提示词；调 `recognize()` 时不带 hint ⇒ vision 提示词里
+  没有那句话。订单侧解读又不落值 ⇒「客厅用 / 韩褶」这类补充对订单几乎零效果，却仍要多跑一次主模型。
+- **改后**：hint 按**同一份围栏口径**（`app/vision/hint.py`：`<<<商家补充<<<` + 上限 200 字）同时进
+  识别提示词，且**只当消歧上下文** —— 不得据此补图上没有的内容、不得提高置信度、不得改变输出格式与
+  1~4 条铁律；空 hint 时提示词与改前逐字一致（不新增任何段落）。
+- **判据**：`backend/ai-agent-service/tests/test_vision/test_recognizer.py::TestMerchantHintInVisionPrompt`
+  （围栏 / 无 hint 无段落 / 超长拒绝 / 非字符串拒绝 / `recognize` 透传 / **围栏串全仓只有一处定义**）+
+  `tests/test_vision/test_interpret.py` 两条（hint 进 vision 提示词 / 无 hint 不进）。
+
 ### 订单识图：结果卡铺到标题行下方整行宽，识别到手机号可一键带入客户档案（2026-12-05，issue #9669 #9670）
 
 - **结果卡落点**：订单页新增 `of-interpret-slot`（与建品页 `pf-interpret-slot` 同一条 portal 约定），

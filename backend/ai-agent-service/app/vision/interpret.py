@@ -43,18 +43,16 @@ from app.vision.deep_channel import (
     SOURCE_INTERPRETED,
     build_page_fill,
 )
+#: 商家的那「一句话要求」的上限 / 分隔标记 / 清理口径 —— **唯一实现在 `app.vision.hint`**
+#: （识别与解读两条提示词共用；issue #9673）。这里只是**再导出**，既有 import 面不变。
+from app.vision.hint import (
+    HINT_DELIMITER_CLOSE,
+    HINT_DELIMITER_OPEN,
+    HINT_MAX_CHARS,
+    clean_hint,
+)
 from app.vision.recognizer import recognize
 from app.vision.targets import TARGET_FIELDS
-
-#: 商家的那「一句话要求」的上限（issue #6367 冻结契约：≤200 字，可选）。
-#: 🔴 超限**显式拒绝**（`ValueError` ⇒ 端点 400），**不静默截断**：截断会把商家要求
-#: 悄悄吃掉一半（他以为写进去了），而拒绝是可见的调用方 bug —— 与
-#: `recognize()` 对「未知 target / 无可用图片」的 fail-closed 口径一致。
-HINT_MAX_CHARS = 200
-
-#: 商家补充的**分隔标记**（提示注入的第一道防线：内容被围栏 + 声明「只当上下文」）。
-HINT_DELIMITER_OPEN = "<<<商家补充<<<"
-HINT_DELIMITER_CLOSE = ">>>商家补充>>>"
 
 #: 单次文本推理上限（与 `recognizer.VISION_CALL_TIMEOUT_S` 同量级；页面入口是同步等待）
 INTERPRET_CALL_TIMEOUT_S = 60.0
@@ -81,8 +79,10 @@ async def interpret_page_fill(
     正常路径不多这两个键，保持与深通道逐键一致）。
     """
     # 未知 target / 无可用图片 —— 内核 fail-closed 抛 ValueError（端点转 400，不降级掩盖）
-    hint = _clean_hint(hint)
-    result = await recognize(target_type, images, tenant_id=tenant_id)
+    hint = clean_hint(hint)
+    # 🔴 hint 同时进**识别**提示词（issue #9673）：改前它只进解读提示词 ⇒ 商家写的
+    # 「客厅用 / 韩褶」对识别结果零影响（订单侧解读又不落值，那句话几乎白写）。
+    result = await recognize(target_type, images, tenant_id=tenant_id, hint=hint)
     fields = result.get("fields") or []
     # ⚠️ 这里**保持**「识别失败 / 一格都没认出来 ⇒ 降级不推理」的原口径（issue #6367 判据 4）：
     # 在**零命中**的空基底上让黄金策开写，等于凭空生成「商品名 + 描述」（没有任何图上锚点）。
@@ -233,23 +233,6 @@ def _degraded(target_type: str) -> Dict[str, Any]:
         "degraded": True,
         "interpretations": {},
     }
-
-
-def _clean_hint(hint: Any) -> Optional[str]:
-    """商家那句话的边界（**空 = 没写**）。"""
-    if hint is None:
-        return None
-    if not isinstance(hint, str):
-        raise ValueError("hint 必须是字符串（商家自己写的一句话要求）")
-    text = hint.strip()
-    if not text:
-        return None
-    if len(text) > HINT_MAX_CHARS:
-        raise ValueError(
-            f"hint 过长（{len(text)} 字 > {HINT_MAX_CHARS} 字）⇒ 请商家精简成一句话"
-            "（本端点不静默截断：截断会把他写的要求悄悄吃掉）"
-        )
-    return text
 
 
 def _load_json(raw_text: str) -> Optional[dict]:

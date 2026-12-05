@@ -210,6 +210,24 @@ class TestInterpretHappyPath:
         assert HINT_DELIMITER_OPEN in text and HINT_DELIMITER_CLOSE in text
         assert _cells(plan)["craft"]["source"] == SOURCE_INTERPRETED
 
+    async def test_hint_reaches_the_vision_prompt_too(self):
+        """商家那句话不只进解读提示词，也进**识别**提示词（issue #9673）。"""
+        hint = "客厅用，韩褶，遮光"
+        vision, llm = _FakeVision(VISION_PRODUCT), _FakeInterpretLLM(INTERPRET_PAYLOAD)
+        with vision.install(), llm.install():
+            await interpret_page_fill(
+                "product", ["https://oss.example.com/a.jpg"], hint=hint
+            )
+        vision_prompt = vision.calls[0][0].content[0]["text"]
+        assert f"{HINT_DELIMITER_OPEN}{hint}{HINT_DELIMITER_CLOSE}" in vision_prompt
+
+    async def test_vision_prompt_stays_free_of_merchant_block_without_hint(self):
+        vision, llm = _FakeVision(VISION_PRODUCT), _FakeInterpretLLM(INTERPRET_PAYLOAD)
+        with vision.install(), llm.install():
+            await interpret_page_fill("product", ["https://oss.example.com/a.jpg"])
+        vision_prompt = vision.calls[0][0].content[0]["text"]
+        assert HINT_DELIMITER_OPEN not in vision_prompt
+
     async def test_llm_output_is_parsed_as_plain_json_only(self):
         """模型输出是**纯 JSON**（`{"interpretations": {…}}`）—— 解析失败 ⇒ 不编造。"""
         vision = _FakeVision(VISION_PRODUCT)
