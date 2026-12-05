@@ -49,6 +49,12 @@
     "react-dom": "^18.2.0",
     "zustand": "^5.0.15"
   },
+  "overrides": {
+    "cross-spawn": "7.1.1",
+    "brace-expansion": "1.1.21",
+    "joi": "17.13.9",
+    "source-map-js": "1.2.2"
+  },
   "devDependencies": {
     "@babel/core": "^7.8.0",
     "@babel/preset-react": "^7.29.7",
