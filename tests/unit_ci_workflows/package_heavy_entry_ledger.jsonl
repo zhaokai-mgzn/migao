@@ -226,3 +226,4 @@
 {"id":"1796480758.85235.15926","ts":"2026-12-05T14:25:58Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/agent-memory-bkf","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1796480783.85635.28782","ts":"2026-12-05T14:26:23Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/agent-memory-bkf","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1796481451.61319.481","ts":"2026-12-05T14:37:31Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/agent-memory-bkf","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1796482840.80821.5059","ts":"2026-12-05T15:00:40Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/agent-memory-bkf","why":"--allow-package-heavy（命令行显式）"}
