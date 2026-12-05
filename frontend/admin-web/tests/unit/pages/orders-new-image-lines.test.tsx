@@ -190,6 +190,24 @@ async function recognizeReference(reference: string) {
   })
 }
 
+/** 识别计划（可指定明细原文）—— 用于「脏条目」检索召回的**页面接线**判据（issue #9665） */
+async function recognizeItems(items: string) {
+  await act(async () => {
+    window.dispatchEvent(
+      new CustomEvent(PAGE_FILL_EVENT, {
+        detail: {
+          component: PAGE_FILL_COMPONENT,
+          target_type: 'order',
+          fields: [
+            { key: 'items', label: '商品明细', value: items, source: PAGE_FILL_SOURCE_RECOGNIZED, reason: null, candidates: [], note: null, note_source: null },
+            { key: 'quantity', label: '数量', value: '6米', source: PAGE_FILL_SOURCE_RECOGNIZED, reason: null, candidates: [], note: null, note_source: null },
+          ],
+        },
+      }),
+    )
+  })
+}
+
 const priceInputs = () => screen.queryAllByLabelText('单价 (¥/米)') as HTMLInputElement[]
 
 describe('NewOrderPage — 明细 → 候选 → 选品 → 建订单行（#5345）', () => {
@@ -222,6 +240,22 @@ describe('NewOrderPage — 明细 → 候选 → 选品 → 建订单行（#5345
     // 判据 4：全程不落库
     expect(mockCreateOrder).not.toHaveBeenCalled()
     expect(panel).toBeInTheDocument()
+  })
+
+  it('判据 10（#9665）：条目带房间/数量 ⇒ 按语义段查目录（命中即不补查），候选照常出', async () => {
+    mockGetProducts.mockImplementation((params: { keyword: string }) =>
+      Promise.resolve({
+        data: { data: { items: params.keyword === '雪尼尔遮光窗帘' ? CATALOG : [], total: 1 } },
+      }),
+    )
+    render(<NewOrderPage />)
+    await recognizeItems('雪尼尔遮光窗帘 客厅 6米')
+
+    await waitFor(() => expect(mockGetProducts).toHaveBeenCalled())
+    // 整条原文不做 LIKE（改前 keyword = '雪尼尔遮光窗帘 客厅 6米' ⇒ 0 命中 ⇒ 面板只剩「都不是」）
+    expect(mockGetProducts.mock.calls.map((c) => c[0].keyword)).toEqual(['雪尼尔遮光窗帘'])
+    expect(await screen.findByTestId('order-line-picker-option-0-p1')).toBeInTheDocument()
+    expect(screen.queryByTestId('order-line-picker-no-candidate-0')).toBeNull()
   })
 
   it('判据 3/6/7：选品 ⇒ 建行（带 [图片识别] 徽标 + 单价取 SKU 价）且可就地改', async () => {

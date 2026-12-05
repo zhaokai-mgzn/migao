@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   updateProduct: vi.fn(),
   createOrder: vi.fn(),
   toastError: vi.fn(),
+  toastInfo: vi.fn(),
 }))
 
 vi.mock('@/lib/api', () => ({
@@ -33,7 +34,7 @@ vi.mock('@/lib/api', () => ({
 }))
 
 vi.mock('sonner', () => ({
-  toast: { error: mocks.toastError, success: vi.fn(), info: vi.fn(), dismiss: vi.fn() },
+  toast: { error: mocks.toastError, info: mocks.toastInfo, success: vi.fn(), dismiss: vi.fn() },
 }))
 
 const UPLOADED_URL = 'https://oss.example.com/a.jpg'
@@ -73,6 +74,19 @@ function renderAndPickFile(props: Partial<Parameters<typeof ImageRecognizeButton
   fireEvent.change(screen.getByTestId('image-recognize-input'), {
     target: { files: [IMAGE_FILE] },
   })
+  return { onRecognized }
+}
+
+/** 同 {@link renderAndPickFile}，但一次选**多张**（多图识别判据用） */
+function renderAndPickFiles(
+  files: File[],
+  props: Partial<Parameters<typeof ImageRecognizeButton>[0]> = {},
+) {
+  const onRecognized = vi.fn()
+  render(
+    <ImageRecognizeButton targetType="product" onRecognized={onRecognized} {...props} />,
+  )
+  fireEvent.change(screen.getByTestId('image-recognize-input'), { target: { files } })
   return { onRecognized }
 }
 
@@ -203,6 +217,67 @@ describe('ImageRecognizeButton (#5321)', () => {
     expect(mocks.createOrder).not.toHaveBeenCalled()
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(onSubmit).not.toHaveBeenCalled()
+  })
+})
+
+// ══════════════════════════════════════════════════════════════════════════════
+// 多图识别（issue #9666）：契约 1..3 张 —— 一次上传、**一次**识别调用
+// ══════════════════════════════════════════════════════════════════════════════
+describe('多图识别（issue #9666）', () => {
+  const FILE_B = new File(['fake-bytes-b'], 'b.jpg', { type: 'image/jpeg' })
+  const FILE_C = new File(['fake-bytes-c'], 'c.jpg', { type: 'image/jpeg' })
+  const FILE_D = new File(['fake-bytes-d'], 'd.jpg', { type: 'image/jpeg' })
+  const URLS = [
+    'https://oss.example.com/a.jpg',
+    'https://oss.example.com/b.jpg',
+    'https://oss.example.com/c.jpg',
+  ]
+
+  /** 依次返回给定 URL（`mockResolvedValueOnce` 链 —— 每张图各上传一次） */
+  function uploadReturns(urls: string[]) {
+    mocks.uploadImage.mockReset()
+    for (const url of urls) {
+      mocks.uploadImage.mockResolvedValueOnce({ data: { success: true, data: { url } } })
+    }
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.recognize.mockResolvedValue(recognizeResponse())
+  })
+
+  it('文件框支持多选（契约 1..3 张）', () => {
+    render(<ImageRecognizeButton targetType="product" onRecognized={vi.fn()} />)
+    expect(screen.getByTestId('image-recognize-input').hasAttribute('multiple')).toBe(true)
+  })
+
+  it('选 2 张 ⇒ 各上传一次，**一次**识别调用收到两个 URL', async () => {
+    uploadReturns(URLS.slice(0, 2))
+    renderAndPickFiles([IMAGE_FILE, FILE_B])
+
+    await waitFor(() => expect(mocks.recognize).toHaveBeenCalledTimes(1))
+    expect(mocks.uploadImage).toHaveBeenCalledTimes(2)
+    expect(mocks.recognize.mock.calls[0][1]).toEqual(URLS.slice(0, 2))
+  })
+
+  it('超过上限（4 张）⇒ 只取前 3 张、只上传 3 次，并**明确提示**（不静默丢）', async () => {
+    uploadReturns(URLS)
+    renderAndPickFiles([IMAGE_FILE, FILE_B, FILE_C, FILE_D])
+
+    await waitFor(() => expect(mocks.recognize).toHaveBeenCalledTimes(1))
+    expect(mocks.uploadImage).toHaveBeenCalledTimes(3)
+    expect(mocks.recognize.mock.calls[0][1]).toEqual(URLS)
+    expect(mocks.toastInfo).toHaveBeenCalledWith(expect.stringContaining('最多识别 3 张'))
+  })
+
+  it('解读模式：多图同样只推理一次（图一起送，不逐张跑）', async () => {
+    uploadReturns(URLS.slice(0, 2))
+    mocks.interpret.mockResolvedValue(interpretResponse())
+    renderAndPickFiles([IMAGE_FILE, FILE_B], { interpret: true })
+
+    await waitFor(() => expect(mocks.interpret).toHaveBeenCalledTimes(1))
+    expect(mocks.interpret.mock.calls[0][1]).toEqual(URLS.slice(0, 2))
+    expect(mocks.recognize).not.toHaveBeenCalled()
   })
 })
 
