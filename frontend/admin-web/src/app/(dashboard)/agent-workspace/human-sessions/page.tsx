@@ -846,8 +846,13 @@ export default function HumanAgentSessionsPage() {
     : 0
 
   return (
-    <div className="h-[calc(100vh-180px)] flex flex-col">
-      {/* 顶栏：标题 + 经营读数（近 7 天） + 我的值班状态 */}
+    /* 高度 = 父卡片（layout 里 `flex-1 flex flex-col`）的剩余空间（issue #9629），**不是**
+       `calc(100vh-*px)` 魔法数：改前页面按「头部 + 上内边距 + 底部预留」扣了 180px，而那段底部预留
+       是画在卡片**外面**的 ⇒ 扣两次 ⇒ 底部白留约 100px。
+       ⚠️ 这里必须用 `flex-1`（不是 `h-full`）：卡片的高度由 flex 分配而来、**不是** definite height
+       ⇒ 百分比高在卡片里解不出来（实测 `h-full` 退化成内容高 314px，卡片 616px ⇒ 又留一条空白）。
+       内部靠 `flex-1 min-h-0` 分区（列表 / 对话 / 输入区），所以根节点必须是 flex item。 */
+    <div data-testid="kf-workbench" className="flex-1 min-h-0 flex flex-col">
       <div className="flex items-center justify-between flex-shrink-0 px-5 h-14 border-b border-neutral-200/80 gap-4">
         <div className="flex items-baseline gap-3 min-w-0">
           <h1 className="text-base font-semibold text-neutral-900 whitespace-nowrap">在线接待</h1>

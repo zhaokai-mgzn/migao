@@ -223,19 +223,32 @@ export default function DashboardLayout({
         {/* 顶部 Header */}
         <Header onOpenMobileNav={() => setMobileOpen(true)} />
 
-        {/* 页面内容 — pb-24 底部预留空间，卡片 min-h 联动：内容不足一屏时
-            底部锚定内容（如分页）不被右下角黄金策浮动按钮（FAB）遮挡（#3070）。
-            ⚠️ 勿改回 p-4 sm:p-6：Tailwind 中 padding 简写会覆盖 padding-bottom，pb-24 失效
+        {/* 页面内容 —— 高度链是**真 flex 链**（issue #9629）：
+            `main`（纵向 flex）→ 卡片（`flex-1 flex flex-col`）→ 页面根（`flex-1`）
+            ⇒ 内容不足一屏时卡片自己撑到视口底部；不再用 `min-h-[calc(100vh-184px)]` 这类魔法数
+            （曾与页面自己的 `h-[calc(100vh-180px)]` 各算一套 ⇒ 扣两次 ⇒ 底部白留约 100px）。
+            ⚠️ 卡片必须是 `flex flex-col`：它的高度由 flex 分配而来（**不是** definite height）
+            ⇒ 页面根只能用 `flex-1`，`h-full`（百分比高）在卡片里解不出来。
 
-            🔴 issue #6687：**右侧**同理 —— FAB 是 `fixed bottom-6 right-6 w-14 h-14`（56×56，
+            ⚠️ **底部不再预留 FAB 空间**（原 `pb-24`，issue #3070 的形态）：#6687 之后右侧有 `pr-20`
+            （80px）安全区，浮球 `fixed right-6` 宽 40 ⇒ 浮球矩形**完全落在右侧安全区内、与卡片水平不相交**
+            ⇒ 底部那 96px 预留是纯空白（#9629 实测：1419×566 视口下卡片底边距视口底约 98px）。
+            几何判据 = `tests/e2e/specs/dashboard/layout-height-geometry.spec.ts`（底部留白 / 不相交 / 球宽）。
+
+            ⚠️ 勿改回 `p-4 sm:p-6`：Tailwind 中 padding 简写会覆盖 `padding-bottom`。
+
+            🔴 issue #6687：**右侧**安全区 —— FAB 现在是 `fixed bottom-6 right-6 w-10 h-10`（40×40，
             见 frontend/admin-web/src/components/ai-assistant/FloatingAssistant.tsx），
             而满宽表格的「操作」列正好落在它那个矩形里（命中测试实测：点「推荐」被浮球吃掉）。
-            `pr-20`（= 80px ≥ 56px FAB 宽 + 16px 余量）把内容右边界推到 FAB 左侧之外。
+            `pr-20`（= 80px ≥ 40px FAB 宽 + 16px 余量）把内容右边界推到 FAB 左侧之外。
             ⚠️ **`sm:pr-20` 不能省**：`sm:px-6` 在媒体查询里、**排在 `pr-*` 之后** ⇒ 宽屏下会把
             `pr-20` 覆盖回 24px（实测：只写 `pr-20` 时滚动容器 clientWidth 仍是 1100 = 未生效）。
             判据钉的是「**所有断点下**右侧安全区 ≥ FAB 宽度 + 16px」（见同页测试），别随手改小。 */}
-        <main className="flex-1 px-4 sm:px-6 pr-20 sm:pr-20 pt-4 sm:pt-6 pb-24">
-          <div className="min-h-[calc(100vh-184px)] rounded-2xl border border-neutral-200/80 bg-white shadow-card">
+        <main className="flex-1 flex flex-col px-4 sm:px-6 pr-20 sm:pr-20 pt-4 sm:pt-6 pb-4 sm:pb-6">
+          <div
+            data-testid="page-card"
+            className="flex-1 flex flex-col rounded-2xl border border-neutral-200/80 bg-white shadow-card"
+          >
             {/* 🔴 issue #6758：403 **只替换主内容区**，不再吞掉整个外壳。
                 修前这里是 `if (permissionDenied) return <AccessDenied />`（早于 Sidebar 渲染）⇒
                 缺 `dashboard:view` 的账号（客服岗位 / 员工个人权限没勾「经营看板」）登录后落
