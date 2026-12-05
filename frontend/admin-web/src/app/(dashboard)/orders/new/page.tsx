@@ -24,6 +24,7 @@ import {
   type DetailEntry,
 } from '@/lib/order-line-match'
 import { PAGE_FILL_SOURCE_RECOGNIZED, fieldsOfSource, subscribePageFill } from '@/lib/agent-page-fill'
+import { applyLineUndo, selectedSignatureOf, type LineUndoSnapshot } from '@/lib/recognize-undo'
 import {
   autoFeaturesApi,
   craftCalcApi,
@@ -122,6 +123,21 @@ import { ProductGroupBlock } from '@/components/orders/order-create/ProductGroup
 import { LineItemBlock } from '@/components/orders/order-create/LineItemBlock'
 import { CostRow, Row, SectionTitle } from '@/components/orders/order-create/primitives'
 
+/**
+ * 「撤销本次识别」的记录（issue #9678）—— 只记**这次写了什么 + 写之前的值**，
+ * 不记整份表单（撤销只回滚仍等于识别写入值的部分，手改过的一律不动）。
+ */
+interface RecognizeUndo {
+  /** 识别写入的页面字段（只在原本为空时才写 ⇒ 撤销 = 清回空串） */
+  page: Array<{ key: 'customerName' | 'customerPhone' | 'customerAddress'; value: string }>
+  /** 这次识别新增到页面级 `recognizedFields` 的键（撤销时按「是否真回滚」决定去留） */
+  pageKeys: string[]
+  /** 备注：识别追加的那一行（仍与 `after` 相等才回滚到 `before`） */
+  remark: { before: string; after: string } | null
+  /** 行状态快照（尺寸 / 工艺面） */
+  line: LineUndoSnapshot | null
+}
+
 export default function NewOrderPage() {
   const router = useRouter()
   const [submitting, setSubmitting] = useState(false)
@@ -169,6 +185,9 @@ export default function NewOrderPage() {
   const [remark, setRemark] = useState('')
   // 图片识别预填过的字段（issue #5321 包 1）：只驱动 `[图片识别]` 徽标，提醒商家复核
   const [recognizedFields, setRecognizedFields] = useState<string[]>([])
+  /** 有没有可撤销的最近一次识别（issue #9678）—— 只驱动按钮显隐，真正的快照在 ref 里 */
+  const [canUndo, setCanUndo] = useState(false)
+  const recognizeUndoRef = useRef<RecognizeUndo | null>(null)
 
   // ===== 识别到的明细 ⇒ **选品**面板（issue #5345）=====
   // 🔴 识别**不建行**：先给候选（名称/规格相似度 + 可读理由），商家选了才建行；「都不是」⇒ 不建行。
@@ -253,6 +272,22 @@ export default function NewOrderPage() {
         customerAddress,
         remark,
       })
+      // 撤销记录（issue #9678）：新的识别覆盖旧窗口 —— 只记「这次写了什么 + 写之前的值」
+      recognizeUndoRef.current = null
+      setCanUndo(false)
+      const undoPage: RecognizeUndo['page'] = []
+      if (prefill.customerName !== undefined) {
+        undoPage.push({ key: 'customerName', value: prefill.customerName })
+      }
+      if (prefill.customerPhone !== undefined) {
+        undoPage.push({ key: 'customerPhone', value: prefill.customerPhone })
+      }
+      if (prefill.customerAddress !== undefined) {
+        undoPage.push({ key: 'customerAddress', value: prefill.customerAddress })
+      }
+      const undoRemark =
+        prefill.remark !== undefined ? { before: remark, after: prefill.remark } : null
+
       if (prefill.customerName !== undefined) setCustomerName(prefill.customerName)
       if (prefill.customerPhone !== undefined) {
         setCustomerPhone(prefill.customerPhone)
@@ -277,8 +312,18 @@ export default function NewOrderPage() {
       const craftSpecRecognized = prefill.openCount !== undefined || prefill.style !== undefined
       const itemNames = prefill.processingItemNames ?? []
       const hasItemRequest = itemNames.length > 0
+      // ⚠️ 尺寸键**不进**页面级 `recognizedFields`（那是一屏多行共用清单 ⇒ 会给每一行都打上徽标，
+      //    而识别只落在**一行**）：尺寸徽标走行状态 `recognizedSizeKeys`。
+      const pageKeys = prefill.recognizedFields.filter((key) => !sizeKeys.includes(key))
+      const lineIntent = sizeKeys.length > 0 || craftSpecRecognized || hasItemRequest
+      const undo: RecognizeUndo = { page: undoPage, pageKeys, remark: undoRemark, line: null }
+      if (undoPage.length > 0 || pageKeys.length > 0 || undoRemark || lineIntent) {
+        // 先落 ref 再排 state：`setLineItems` 的 updater 会把行快照补进同一个对象
+        recognizeUndoRef.current = undo
+        setCanUndo(true)
+      }
 
-      if (sizeKeys.length > 0 || craftSpecRecognized || hasItemRequest) {
+      if (lineIntent) {
         // 先取成局部常量：`setLineItems` 的回调是**延迟执行**的，TS 对属性访问的收窄跨不过它
         const curtainWidth = prefill.curtainWidth
         const curtainHeight = prefill.curtainHeight
@@ -357,14 +402,42 @@ export default function NewOrderPage() {
               patched.shapedItemTouched = true
             }
           }
+          // 撤销快照（issue #9678）：只记这一行写了什么 + 写之前的尺寸 / 工艺面原值。
+          // ⚠️ 在 updater 里写入是**幂等**的（同一个 `prev` 重放两次结果相同），不会抖动。
+          undo.line = {
+            lineId: line.id,
+            width:
+              sizeKeys.length > 0 && emptySizeIndex >= 0 && curtainWidth !== undefined
+                ? curtainWidth
+                : undefined,
+            height:
+              sizeKeys.length > 0 && emptySizeIndex >= 0 && curtainHeight !== undefined
+                ? curtainHeight
+                : undefined,
+            beforeWidth: line.width,
+            beforeHeight: line.height,
+            beforeRecognizedSizeKeys: line.recognizedSizeKeys,
+            craft:
+              craftSpecRecognized || hasItemRequest
+                ? {
+                    before: {
+                      craft: line.craft,
+                      selectedProcessing: line.selectedProcessing,
+                      recognizedCraftText: line.recognizedCraftText,
+                      openCountTouched: line.openCountTouched,
+                      craftItemTouched: line.craftItemTouched,
+                      shapedItemTouched: line.shapedItemTouched,
+                    },
+                    afterSignature: selectedSignatureOf(patched.selectedProcessing),
+                    afterText: patched.recognizedCraftText,
+                  }
+                : undefined,
+          }
           next[target] = patched
           return next
         })
       }
 
-      // ⚠️ 尺寸键**不进**页面级 `recognizedFields`（那是一屏多行共用清单 ⇒ 会给每一行都打上徽标，
-      //    而识别只落在**一行**）：尺寸徽标走行状态 `recognizedSizeKeys`。
-      const pageKeys = prefill.recognizedFields.filter((key) => !sizeKeys.includes(key))
       setRecognizedFields((prev) => Array.from(new Set([...prev, ...pageKeys])))
 
       // 明细 → 匹配候选 → **人选** → 建订单行（issue #5345）：识别到的明细**不自动建行**，
@@ -374,6 +447,56 @@ export default function NewOrderPage() {
     },
     [customerName, customerPhone, customerAddress, remark, loadLinePicker, lookupCustomerByPhone]
   )
+
+  /**
+   * 撤销**最近一次**识别（issue #9678）—— 只回滚**仍等于识别写入值**的字段 / 行。
+   *
+   * 为什么逐值比较（而不是整份表单回滚）：商家识别后可能已经手改了手机号 / 尺寸 / 勾选；
+   * 撤销若整片覆盖，就是拿"撤销"去吃掉人的输入（与「不覆盖已输入内容」同一条纪律）。
+   * 行状态的工艺面另有一道原样校验（见 `lib/recognize-undo.ts`）。
+   */
+  const handleUndoRecognize = useCallback(() => {
+    const undo = recognizeUndoRef.current
+    if (!undo) return
+
+    const kept = new Set<string>()
+    for (const item of undo.page) {
+      const current =
+        item.key === 'customerName'
+          ? customerName
+          : item.key === 'customerPhone'
+            ? customerPhone
+            : customerAddress
+      if (current !== item.value) {
+        // 商家改过 ⇒ 不动它，徽标也保留（这个值确实来自识别，仍需复核）
+        kept.add(item.key)
+        continue
+      }
+      if (item.key === 'customerName') setCustomerName('')
+      else if (item.key === 'customerPhone') setCustomerPhone('')
+      else setCustomerAddress('')
+    }
+
+    if (undo.remark && remark === undo.remark.after) {
+      setRemark(undo.remark.before)
+    } else if (undo.remark) {
+      kept.add('remark')
+    }
+
+    if (undo.line) {
+      const snapshot = undo.line
+      setLineItems((prev) =>
+        prev.map((line) => (line.id === snapshot.lineId ? applyLineUndo(line, snapshot) : line)),
+      )
+    }
+
+    // 徽标：本次识别新增的键里，**真正回滚了的**才撤掉；商家改过的保留
+    setRecognizedFields((prev) =>
+      prev.filter((key) => !undo.pageKeys.includes(key) || kept.has(key)),
+    )
+    recognizeUndoRef.current = null
+    setCanUndo(false)
+  }, [customerName, customerPhone, customerAddress, remark])
 
   // 深通道（issue #5368 包 2）：黄金策识别结果经 **SSE → store → 浏览器内存事件**推到本页
   // （浮动面板在建单页上就在表单上方，不需要跳转；走内存通道 ⇒ 收货信息不进 URL / 日志 / 历史）。
@@ -1871,6 +1994,19 @@ export default function NewOrderPage() {
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <SectionTitle icon={<Package className="w-4 h-4" />} title="商品信息" />
                 <div className="flex items-center gap-3">
+                  {/* 撤销最近一次识别（issue #9678）：误识别不用再逐格手删；
+                      只回滚仍等于识别写入值的字段 / 行（手改过的保留）。 */}
+                  {canUndo && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      data-testid="order-recognize-undo"
+                      onClick={handleUndoRecognize}
+                    >
+                      撤销本次识别
+                    </Button>
+                  )}
                   {/* issue #6530：与建品页**同一个入口形态** —— 「拍照 / 上传识别」+「补充一句（可选）」，
                       走同一条一次性推理链（不经过黄金策对话窗口）。订单侧的解读仍然**一格都不填**
                       （客户信息错 ⇒ 货发错人）：那句话只用来消歧与给依据，值一律由 `[图片识别]` 来。 */}

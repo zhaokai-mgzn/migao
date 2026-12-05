@@ -227,6 +227,42 @@ async function recognizePhone(phone: string) {
   })
 }
 
+/** 识别计划（**全字段**）—— 用于「撤销本次识别」判据（#9678） */
+async function recognizeFull(overrides: Record<string, string> = {}) {
+  const values: Record<string, string> = {
+    customer_name: '张三',
+    customer_phone: '13800138000',
+    customer_address: '杭州市西湖区文三路 1 号',
+    items: '雪尼尔遮光窗帘',
+    quantity: '2套',
+    curtain_width: '2.8',
+    curtain_height: '2.6',
+    open_count: '双开',
+    style: '拼色',
+    ...overrides,
+  }
+  await act(async () => {
+    window.dispatchEvent(
+      new CustomEvent(PAGE_FILL_EVENT, {
+        detail: {
+          component: PAGE_FILL_COMPONENT,
+          target_type: 'order',
+          fields: Object.entries(values).map(([key, value]) => ({
+            key,
+            label: key,
+            value,
+            source: PAGE_FILL_SOURCE_RECOGNIZED,
+            reason: null,
+            candidates: [],
+            note: null,
+            note_source: null,
+          })),
+        },
+      }),
+    )
+  })
+}
+
 /** 客户档案（字段口径 = `handlePickCustomer` 读的那几个；#9670） */
 const MATCHED_CUSTOMER = {
   id: 'c1',
@@ -240,6 +276,13 @@ const MATCHED_CUSTOMER = {
 }
 
 const priceInputs = () => screen.queryAllByLabelText('单价 (¥/米)') as HTMLInputElement[]
+
+/** 组级「净尺寸」输入框（与 `orders-new-number-parity.test.tsx::inputOf` 同一套取法：
+ *  标签是独立 `Label`、输入框靠 `closest('div')` 找，`getByLabelText` 关联不上） */
+const sizeInput = (label: string, idx = 0) =>
+  screen.getAllByText(label).map(
+    (el) => el.closest('div')!.querySelector('input') as HTMLInputElement,
+  )[idx]
 
 describe('NewOrderPage — 明细 → 候选 → 选品 → 建订单行（#5345）', () => {
   beforeEach(() => {
@@ -356,6 +399,56 @@ describe('NewOrderPage — 明细 → 候选 → 选品 → 建订单行（#5345
     expect((screen.getByPlaceholderText('请输入 11 位手机号') as HTMLInputElement).value).toBe(
       '13800138000',
     )
+  })
+
+  it('撤销本次识别：清回空字段 / 撤回备注行 / 清尺寸 / 撤工艺留痕 / 去徽标（#9678）', async () => {
+    render(<NewOrderPage />)
+    // 识别前没有撤销入口
+    expect(screen.queryByTestId('order-recognize-undo')).toBeNull()
+
+    // 先选商品：尺寸行与行内工艺留痕**只在选了商品后渲染**（没有商品时组里只有「选择商品」入口）
+    fireEvent.click(await screen.findByText('点击搜索并选择商品'))
+    fireEvent.click(await screen.findByText('雪尼尔遮光窗帘'))
+    await screen.findByText('窗宽 (米)')
+
+    await recognizeFull()
+
+    expect((screen.getByPlaceholderText('请输入收货人姓名') as HTMLInputElement).value).toBe('张三')
+    expect(screen.getByTestId('recognized-marker-customerPhone')).toBeInTheDocument()
+    expect(screen.getByTestId('recognized-craft-note').textContent).toContain('打开方式')
+    expect(Number(sizeInput('窗宽 (米)').value)).toBe(2.8)
+    expect((screen.getByPlaceholderText(/可填写发货要求/) as HTMLTextAreaElement).value).toContain(
+      '[图片识别]',
+    )
+
+    fireEvent.click(screen.getByTestId('order-recognize-undo'))
+
+    expect((screen.getByPlaceholderText('请输入收货人姓名') as HTMLInputElement).value).toBe('')
+    expect((screen.getByPlaceholderText('请输入 11 位手机号') as HTMLInputElement).value).toBe('')
+    expect((screen.getByPlaceholderText('请输入详细收货地址') as HTMLInputElement).value).toBe('')
+    expect(screen.queryByTestId('recognized-marker-customerPhone')).toBeNull()
+    expect(screen.queryByTestId('recognized-craft-note')).toBeNull()
+    expect(sizeInput('窗宽 (米)').value).toBe('')
+    expect((screen.getByPlaceholderText(/可填写发货要求/) as HTMLTextAreaElement).value).toBe('')
+    // 撤销后入口退场（没有可撤销的东西）
+    expect(screen.queryByTestId('order-recognize-undo')).toBeNull()
+  })
+
+  it('撤销只回滚仍等于识别值的字段：手改过的手机号不动、徽标保留（#9678）', async () => {
+    render(<NewOrderPage />)
+    await recognizeFull()
+    fireEvent.change(screen.getByPlaceholderText('请输入 11 位手机号'), {
+      target: { value: '13900000000' },
+    })
+
+    fireEvent.click(screen.getByTestId('order-recognize-undo'))
+
+    // 手改过的值**不覆盖**（撤销不是「清空表单」），其余识别值照常回滚
+    expect((screen.getByPlaceholderText('请输入 11 位手机号') as HTMLInputElement).value).toBe(
+      '13900000000',
+    )
+    expect(screen.getByTestId('recognized-marker-customerPhone')).toBeInTheDocument()
+    expect((screen.getByPlaceholderText('请输入收货人姓名') as HTMLInputElement).value).toBe('')
   })
 
   it('判据 3/6/7：选品 ⇒ 建行（带 [图片识别] 徽标 + 单价取 SKU 价）且可就地改', async () => {
