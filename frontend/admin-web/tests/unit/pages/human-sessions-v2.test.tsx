@@ -8,6 +8,8 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 vi.mock('lucide-react', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
@@ -464,5 +466,30 @@ describe('在线接待 v2：值班状态与 AI 段（issue #9567）', () => {
     fireEvent.click(await screen.findByTestId('kf-ai-takeover'))
 
     await waitFor(() => expect(takeoverMock).toHaveBeenCalledWith('ai-1'))
+  })
+})
+
+/**
+ * issue #9602 类级守卫：本页所有日期都在**紧凑行**里（列表 11px / 气泡 10px / 右栏 11px）。
+ *
+ * 改前把默认**两行** `DateTimeCell` 塞进 `items-center` 行 ⇒「顾客」被垂直居中到日期与时刻之间、
+ * 列表里「已等 1 天 12 小时」悬在 `20:51` 左侧半行处（用户截图实症）。
+ * 修法不是逐处 `inline`，而是让**新增**的日期也只能落单行 ⇒ 本判据扫源码，未带 `inline` 即红。
+ */
+describe('在线接待工作台 - 日期一律单行（issue #9602 类级守卫）', () => {
+  it('页面里每一处 <DateTimeCell> 都必须带 inline', () => {
+    // jsdom 下 `import.meta.url` 是 http scheme（`readFileSync` 不收）⇒ 与既有源码扫描判据同款：
+    // `process.cwd()` = `frontend/admin-web`（vitest 的 root）
+    const src = readFileSync(
+      join(
+        process.cwd(),
+        'src/app/(dashboard)/agent-workspace/human-sessions/page.tsx',
+      ),
+      'utf8',
+    )
+    const usages = src.match(/<DateTimeCell[\s\S]*?\/>/g) ?? []
+    expect(usages.length).toBeGreaterThan(0)
+    const twoLine = usages.filter((u) => !/\binline\b/.test(u))
+    expect(twoLine).toEqual([])
   })
 })

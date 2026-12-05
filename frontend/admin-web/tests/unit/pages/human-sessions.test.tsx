@@ -309,8 +309,12 @@ describe('在线接待工作台 - 失败态 ≠ 空态（issue #6664 第 2 条�
 })
 
 /**
- * 修复包 #6664 第 7 条：日期口径收敛到唯一真值源 `common/DateTimeCell`
- * （两行：`YYYY-MM-DD` + `HH:mm`）。改前本页只印 `HH:mm`，看不出是哪一天。
+ * 修复包 #6664 第 7 条：日期口径收敛到唯一真值源 `common/DateTimeCell`。
+ * 改前本页只印 `HH:mm`，看不出是哪一天。
+ *
+ * 🔴 issue #9602 改版：本页是**紧凑行**（列表 11px / 气泡 10px），日期一律走 `inline`
+ * **单行** `YYYY-MM-DD HH:mm` —— 改前把默认两行版式塞进 `items-center` 行 ⇒「顾客」被垂直居中
+ * 到日期与时刻之间，读起来像悬空的一行字。判据从「两行」改判为「单行」。
  */
 describe('在线接待工作台 - 日期走唯一真值源 DateTimeCell（issue #6664 第 7 条）', () => {
   it('会话卡片与消息时间都渲染 日期 + 时刻（不止 HH:mm）', async () => {
@@ -321,9 +325,8 @@ describe('在线接待工作台 - 日期走唯一真值源 DateTimeCell（issue 
     fireEvent.click(await screen.findByText('张先生'))
 
     await screen.findByText(/您好，请问有什么可以帮您/)
-    // DateTimeCell 的两行形态：`YYYY-MM-DD` + `HH:mm`（时区无关断言，不写死换算后的时刻）
-    expect(screen.getAllByText(/^\d{4}-\d{2}-\d{2}$/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/^\d{2}:\d{2}$/).length).toBeGreaterThan(0)
+    // 单行形态：`YYYY-MM-DD HH:mm` 在同一个行内元素里（时区无关断言，不写死换算后的时刻）
+    expect(screen.getAllByText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/).length).toBeGreaterThan(0)
   })
 })
 

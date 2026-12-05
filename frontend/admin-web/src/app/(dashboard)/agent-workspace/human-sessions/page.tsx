@@ -1017,7 +1017,11 @@ export default function HumanAgentSessionsPage() {
                           </div>
                           <div className="mt-1 text-xs text-neutral-500 truncate">{row.hint}</div>
                           <div className="mt-0.5 text-[11px] text-neutral-400">
-                            <DateTimeCell value={row.at} />
+                            <DateTimeCell
+                              value={row.at}
+                              inline
+                              className="text-[11px] text-neutral-400"
+                            />
                           </div>
                         </button>
                       ))}
@@ -1107,7 +1111,7 @@ export default function HumanAgentSessionsPage() {
                       <div className="mt-0.5 text-xs text-neutral-500 truncate">
                         {s.reason || '客户请求转人工'}
                       </div>
-                      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-neutral-400 min-w-0">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-neutral-400 min-w-0">
                         <span
                           data-testid={`kf-owner-${s.id}`}
                           className={cn('shrink-0', s.employeeName ? 'text-neutral-500' : 'text-amber-600')}
@@ -1136,10 +1140,10 @@ export default function HumanAgentSessionsPage() {
                           </span>
                         )}
                       </div>
-                      <div className="mt-1 flex items-end justify-between gap-2">
+                      <div className="mt-1 flex items-center justify-between gap-2">
                         <span
                           className={cn(
-                            'text-[11px]',
+                            'whitespace-nowrap text-[11px]',
                             overdue ? 'text-red-600 font-medium' : 'text-neutral-400',
                           )}
                         >
@@ -1149,9 +1153,11 @@ export default function HumanAgentSessionsPage() {
                           {(s.status === 'ended' || s.status === 'transferred') &&
                             `结束于 ${formatWait(secondsSince(s.endedAt ?? s.createdAt, nowMs))}前`}
                         </span>
-                        <span className="scale-90 origin-right">
-                          <DateTimeCell value={s.endedAt ?? s.createdAt} />
-                        </span>
+                        <DateTimeCell
+                          value={s.endedAt ?? s.createdAt}
+                          inline
+                          className="text-[11px] text-neutral-400"
+                        />
                       </div>
                     </div>
                   </div>
@@ -1292,8 +1298,10 @@ export default function HumanAgentSessionsPage() {
             <>
               {/* 会话头：身份 + 接待人 + 接案动作 */}
               <div className="flex-shrink-0 px-5 pt-2.5 pb-2 border-b border-neutral-200/80">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
+                {/* issue #9602：动作组**可换行**（`min-w-[13rem]` 保底身份区宽），
+                    改前 1411 宽下 4 个按钮把身份区挤成 0 ⇒ 顾客名整块消失、元信息逐字折行 */}
+                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+                  <div className="min-w-[13rem] flex-1">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="text-sm font-semibold text-neutral-900 truncate">
                         {customerLabel(detail)}
@@ -1307,26 +1315,42 @@ export default function HumanAgentSessionsPage() {
                         {statusLabel(detail.status)}
                       </span>
                     </div>
-                    <div className="mt-1 flex items-center gap-3 text-[11px] text-neutral-500 flex-wrap">
-                      <span data-testid="kf-detail-owner">
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-neutral-500">
+                      <span className="whitespace-nowrap" data-testid="kf-detail-owner">
                         接待人：
                         <span className={detail.employeeName ? 'text-neutral-700' : 'text-amber-600'}>
                           {ownerLabel(detail.employeeName)}
                         </span>
                       </span>
                       {detail.status === 'waiting' && (
-                        <span className={cn(waitingSeconds > WAIT_WARN_SECONDS && 'text-red-600')}>
+                        <span
+                          className={cn(
+                            'whitespace-nowrap',
+                            waitingSeconds > WAIT_WARN_SECONDS && 'text-red-600',
+                          )}
+                        >
                           已等 {formatWait(waitingSeconds)}
                         </span>
                       )}
-                      {detail.status === 'active' && <span>已接待 {formatWait(waitingSeconds)}</span>}
-                      {externalRef(detail.externalUserid) && (
-                        <span>顾客标识 · {externalRef(detail.externalUserid)}</span>
+                      {detail.status === 'active' && (
+                        <span className="whitespace-nowrap">
+                          已接待 {formatWait(waitingSeconds)}
+                        </span>
                       )}
-                      {detail.customerPhone && <span>{maskPhone(detail.customerPhone)}</span>}
+                      {externalRef(detail.externalUserid) && (
+                        <span className="whitespace-nowrap">
+                          顾客标识 · {externalRef(detail.externalUserid)}
+                        </span>
+                      )}
+                      {detail.customerPhone && (
+                        <span className="whitespace-nowrap">{maskPhone(detail.customerPhone)}</span>
+                      )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div
+                    data-testid="kf-detail-actions"
+                    className="ml-auto flex flex-wrap items-center justify-end gap-1.5"
+                  >
                     {!detail.employeeId && me && detail.status === 'waiting' && (
                       <Button
                         size="sm"
@@ -1496,8 +1520,9 @@ export default function HumanAgentSessionsPage() {
                         <>
                           <div className="whitespace-pre-wrap break-words">{m.content}</div>
                           <div
+                            data-testid={`kf-message-meta-${m.id}`}
                             className={cn(
-                              'mt-1 flex items-center gap-1.5 text-[10px]',
+                              'mt-1 flex items-center gap-1.5 whitespace-nowrap text-[10px]',
                               m.senderType === 'agent' && !m.isInternal
                                 ? 'text-white/70'
                                 : 'text-neutral-400',
@@ -1510,7 +1535,16 @@ export default function HumanAgentSessionsPage() {
                                   ? '客服'
                                   : '顾客'}
                             </span>
-                            <DateTimeCell value={m.createdAt} />
+                            <DateTimeCell
+                              value={m.createdAt}
+                              inline
+                              className={cn(
+                                'text-[10px]',
+                                m.senderType === 'agent' && !m.isInternal
+                                  ? 'text-white/70'
+                                  : 'text-neutral-400',
+                              )}
+                            />
                           </div>
                         </>
                       )}
@@ -1527,7 +1561,16 @@ export default function HumanAgentSessionsPage() {
                 >
                   <CheckCheck className="w-4 h-4 text-neutral-400" />
                   会话已结束
-                  {detail.endedAt ? ` · ${new Date(detail.endedAt).toLocaleString('zh-CN')}` : ''}
+                  {detail.endedAt ? (
+                    <>
+                      {' · '}
+                      <DateTimeCell
+                        value={detail.endedAt}
+                        inline
+                        className="text-xs text-neutral-500"
+                      />
+                    </>
+                  ) : null}
                   ；顾客再发消息会重新进入待接待。
                 </div>
               ) : (
@@ -1557,7 +1600,7 @@ export default function HumanAgentSessionsPage() {
                           data-testid="kf-quick-reply"
                           aria-expanded={quickOpen}
                           onClick={() => setQuickOpen(v => !v)}
-                          className="flex items-center gap-1 h-6 px-2 rounded border border-neutral-200 text-[11px] text-neutral-600 hover:bg-neutral-50"
+                          className="flex shrink-0 items-center gap-1 h-6 px-2 rounded border border-neutral-200 text-[11px] whitespace-nowrap text-neutral-600 hover:bg-neutral-50"
                         >
                           <Sparkles className="w-3 h-3 text-neutral-400" />
                           快捷话术
@@ -1565,7 +1608,7 @@ export default function HumanAgentSessionsPage() {
                             className={cn('w-3 h-3 transition-transform', quickOpen && 'rotate-180')}
                           />
                         </button>
-                        <span className="text-[11px] text-neutral-400">
+                        <span className="truncate text-[11px] text-neutral-400">
                           Enter 发送 · Shift+Enter 换行
                         </span>
                       </div>
@@ -1781,14 +1824,22 @@ export default function HumanAgentSessionsPage() {
               <div className="mt-2 space-y-1.5 text-[11px]">
                 <div className="flex justify-between gap-2">
                   <span className="text-neutral-400">转入时间</span>
-                  <span className="text-neutral-700">
-                    {detail?.createdAt ? new Date(detail.createdAt).toLocaleString('zh-CN') : '—'}
-                  </span>
+                  {detail?.createdAt ? (
+                    <DateTimeCell
+                      value={detail.createdAt}
+                      inline
+                      className="text-[11px] text-neutral-700"
+                    />
+                  ) : (
+                    <span className="text-neutral-700">—</span>
+                  )}
                 </div>
                 {detail?.reason && (
-                  <div className="flex justify-between gap-2">
-                    <span className="text-neutral-400 shrink-0">转人工原因</span>
-                    <span className="text-neutral-700 text-right">{detail.reason}</span>
+                  <div data-testid="kf-handoff-reason">
+                    <div className="text-neutral-400">转人工原因</div>
+                    <div className="mt-0.5 break-words leading-relaxed text-neutral-700">
+                      {detail.reason}
+                    </div>
                   </div>
                 )}
               </div>
