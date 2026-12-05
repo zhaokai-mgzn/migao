@@ -50,7 +50,7 @@ import java.util.regex.Pattern;
 @Aspect
 @Component
 @RequiredArgsConstructor
-public class AuditLogAspect {
+public class AuditLogAdvice {
 
     /** 审计写失败读数（静默丢审计 = 缺陷，必须可告警）。 */
     public static final String WRITE_FAILED_METRIC = "migao.audit.aspect_write_failed";

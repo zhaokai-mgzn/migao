@@ -14,7 +14,7 @@ import java.lang.annotation.Target;
  * {@code tests/unit_ci_workflows/test_audit_log_coverage.py} 判红。</p>
  *
  * <p><b>用法</b>：标在 Controller 的写端点方法上（{@code @PostMapping} / {@code @PutMapping} /
- * {@code @DeleteMapping} / {@code @PatchMapping}）。切面 {@link AuditLogAspect} 负责落库，业务代码零侵入。</p>
+ * {@code @DeleteMapping} / {@code @PatchMapping}）。切面 {@link AuditLogAdvice} 负责落库，业务代码零侵入。</p>
  *
  * <p><b>会被记录什么</b>：操作人 / 租户（来自 {@code SecurityContext}）、动作、资源类型、脱敏后的入参、
  * 成功与否、耗时、失败原因、IP / UA。**不会**记录密码 / 验证码 / token / secret / pin（按参数名打码）。</p>

@@ -46,13 +46,13 @@ import static org.mockito.Mockito.when;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("@AuditLog 切面：成功/失败都留痕，且不阻断业务")
-class AuditLogAspectTest {
+class AuditLogAdviceTest {
 
     @Mock
     private AuditLogService auditLogService;
 
     private SimpleMeterRegistry meterRegistry;
-    private AuditLogAspect aspect;
+    private AuditLogAdvice aspect;
     private AuditLog annotation;
 
     /** 注解样机：只为拿到一个真实的 {@link AuditLog} 实例。 */
@@ -66,7 +66,7 @@ class AuditLogAspectTest {
     @BeforeEach
     void setUp() throws Exception {
         meterRegistry = new SimpleMeterRegistry();
-        aspect = new AuditLogAspect(auditLogService, meterRegistry);
+        aspect = new AuditLogAdvice(auditLogService, meterRegistry);
         annotation = Sample.class.getMethod("create", Map.class).getAnnotation(AuditLog.class);
         authenticateAs(1L);
     }
@@ -167,7 +167,7 @@ class AuditLogAspectTest {
 
         assertThatCode(() -> assertThat(aspect.around(joinPoint, annotation)).isEqualTo("ok"))
                 .doesNotThrowAnyException();
-        assertThat(meterRegistry.counter(AuditLogAspect.WRITE_FAILED_METRIC, "action", "create").count())
+        assertThat(meterRegistry.counter(AuditLogAdvice.WRITE_FAILED_METRIC, "action", "create").count())
                 .isEqualTo(1.0);
     }
 }
