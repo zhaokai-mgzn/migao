@@ -1,5 +1,6 @@
 package com.migao.admin.controller;
 
+import com.migao.admin.audit.AuditLog;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.entity.AgentMessage;
@@ -51,6 +52,7 @@ public class KfMediaController {
      *
      * <p>顺序 = 校验 → 落盘 → 落库 + 入 outbox；任一步失败都明确报错（不产生「看着发了、其实没排队」）。</p>
      */
+    @AuditLog(action = "send_image", resourceType = "agent_session")
     @PostMapping(value = "/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<Map<String, String>> sendImage(@RequestParam("sessionId") String sessionId,
                                                       @RequestParam("file") MultipartFile file) {
