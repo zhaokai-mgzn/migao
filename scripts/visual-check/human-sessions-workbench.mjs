@@ -160,6 +160,14 @@ await page.waitForTimeout(600)
 
 const out = `/tmp/kf-workbench-${W}x${H}.png`
 await page.screenshot({ path: out, fullPage: false })
-console.log('shot:', out)
+
+// issue #9606：顾客信息**默认收起**，点「顾客信息」以浮层展开（不挤压对话区）——两张图都要有，
+// 否则「默认收起」这件事在证据里是看不见的。
+await page.getByTestId('kf-info-toggle').click()
+await page.getByTestId('kf-right-panel').waitFor({ timeout: 5000 })
+await page.waitForTimeout(300)
+const outInfo = `/tmp/kf-workbench-${W}x${H}-info.png`
+await page.screenshot({ path: outInfo, fullPage: false })
+console.log('shot:', out, outInfo)
 
 await browser.close()
