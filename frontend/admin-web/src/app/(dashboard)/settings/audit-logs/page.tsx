@@ -12,6 +12,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import TableSkeleton from '@/components/ui/TableSkeleton'
 import ListLoadError from '@/components/common/ListLoadError'
 import { settingsApi } from '@/lib/api'
+import { displayEnum } from '@/lib/enum-display'
 import type { AuditLogEntry } from '@/types'
 
 /**
@@ -234,6 +235,9 @@ export default function AuditLogsPage() {
               testId="audit-logs-empty"
             />
           ) : (
+            // 表格自己再套一层 overflow-x-auto：与本仓 `list-table-nowrap-guard` 的
+            // 「逃逸口必须紧邻 <table>」口径一致（守卫只在 table 前 300 字符内找逃逸口）
+            <div className="overflow-x-auto">
             <table className="min-w-full text-sm">
               <thead className="bg-neutral-50 text-neutral-500">
                 <tr>
@@ -257,11 +261,11 @@ export default function AuditLogsPage() {
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
                       <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700">
-                        {ACTION_LABELS[item.action ?? ''] ?? item.action ?? '—'}
+                        {displayEnum(ACTION_LABELS, item.action)}
                       </span>
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
-                      {RESOURCE_LABELS[item.resourceType ?? ''] ?? item.resourceType ?? '—'}
+                      {displayEnum(RESOURCE_LABELS, item.resourceType)}
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap text-neutral-500">
                       {item.resourceId || '—'}
@@ -276,6 +280,7 @@ export default function AuditLogsPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </div>
       )}
