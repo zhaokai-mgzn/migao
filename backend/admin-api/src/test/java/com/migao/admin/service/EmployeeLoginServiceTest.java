@@ -11,6 +11,7 @@ import com.migao.admin.mapper.TenantAiConfigMapper;
 import com.migao.admin.mapper.TenantMapper;
 import com.migao.admin.mapper.UserIdentityMapper;
 import com.migao.admin.mapper.UserMapper;
+import com.migao.admin.security.AuthAuditLogger;
 import com.migao.admin.security.JwtTokenProvider;
 import com.migao.admin.security.LoginFailureGuard;
 import com.migao.admin.support.LoginIdentifiers;
@@ -98,6 +99,9 @@ class EmployeeLoginServiceTest {
     /** 登录失败计数（issue #5531）：本类不测它 ⇒ 用 mock（默认未锁定 ⇒ 既有行为不变）。 */
     @Mock
     private LoginFailureGuard loginFailureGuard;
+    /** 认证审计（issue #9591）：本类断言「登录/失败/登出都留痕」；默认无副作用。 */
+    @Mock
+    private AuthAuditLogger authAuditLogger;
 
     /** 两企业同名员工（I3 的构造）：A = acme(1)，B = globex(2)，两边用户名都叫 zhangsan。 */
     private final Tenant tenantA = Tenant.builder().id(1L).code("acme").name("甲公司").status("active").build();
@@ -312,5 +316,54 @@ class EmployeeLoginServiceTest {
         // 定位仍然只在 A 企业内发生（没有「全平台按用户名找人」的兜底路径）
         verify(userMapper).selectActiveByTenantAndUsername(1L, "laowang");
         verify(userMapper, never()).selectActiveByTenantAndUsername(isNull(), anyString());
+    }
+
+    // ======================== 登录审计（issue #9591 / 安全基线 P1-1） ========================
+
+    @Test
+    @DisplayName("AU-001 登录成功 ⇒ 审计 action=login（method=employee），且不阻断签发")
+    void employeeLogin_success_writesLoginAudit() {
+        tenantLookup.add(tenantA);
+        userLookup.add(zhangsanOfA);
+        when(passwordEncoder.matches("secret123", "$2a$10$hashA")).thenReturn(true);
+        when(userService.getUserRoles(zhangsanOfA)).thenReturn(List.of("operator"));
+        when(roleService.getUserPermissions("user-A")).thenReturn(List.of());
+        stubTokenIssuing();
+
+        authService.loginByEmployee("zhangsan@acme", "secret123", mock(HttpServletResponse.class));
+
+        verify(authAuditLogger).loginSucceeded(1L, "user-A", "zhangsan", "employee");
+    }
+
+    @Test
+    @DisplayName("AU-003 登录失败 ⇒ 审计 action=login_failed 且带真实病因（用户不存在 / 密码错）")
+    void employeeLogin_failures_writeAuditWithReason() {
+        HttpServletResponse response = mock(HttpServletResponse.class);
+
+        // ① 用户不存在
+        tenantLookup.add(tenantA);
+        userLookup.clear();
+        catchBusiness(() -> authService.loginByEmployee("zhangsan@acme", "pw", response));
+
+        // ② 密码错误
+        userLookup.add(zhangsanOfA);
+        when(passwordEncoder.matches("wrong-pw", "$2a$10$hashA")).thenReturn(false);
+        catchBusiness(() -> authService.loginByEmployee("zhangsan@acme", "wrong-pw", response));
+
+        verify(authAuditLogger).loginFailed(1L, "zhangsan@acme", "employee", "user_not_found");
+        verify(authAuditLogger).loginFailed(1L, "zhangsan@acme", "employee", "bad_password");
+    }
+
+    @Test
+    @DisplayName("AU-011 锁定分支 ⇒ 审计 reason=locked（按企业编码归属），且不再查用户")
+    void lockedLogin_writesLockedReasonWithoutUserLookup() {
+        tenantLookup.add(tenantA);
+        when(loginFailureGuard.isLocked(anyString())).thenReturn(true);
+
+        catchBusiness(() -> authService.loginByEmployee(
+                "zhangsan@acme", "any", mock(HttpServletResponse.class)));
+
+        verify(authAuditLogger).loginFailed(1L, "zhangsan@acme", "employee", "locked");
+        verify(userMapper, never()).selectActiveByTenantAndUsername(any(), anyString());
     }
 }
