@@ -641,11 +641,9 @@ describe('在线接待工作台 - 图片消息（issue #9628）', () => {
     render(<HumanAgentSessionsPage />)
     fireEvent.click(await screen.findByTestId('kf-session-s-wait'))
 
-    await waitFor(() => expect(screen.queryByTestId('kf-image-message')).not.toBeNull(), {
-      timeout: 2000,
+    await waitFor(() => {
+      expect(screen.getByTestId('kf-image-message').tagName).toBe('IMG')
     })
-    const img = screen.getByTestId('kf-image-message')
-    await waitFor(() => expect(img.tagName).toBe('IMG'))
     expect(fetchImageMock).toHaveBeenCalledWith('in/media-1')
   })
 })
