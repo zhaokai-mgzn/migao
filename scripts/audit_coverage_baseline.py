@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""审计覆盖台账生成器 / 校验器（安全基线 P1-2，issue #9598）。
+"""审计覆盖报告生成器 + **核心链路**校验器（安全基线，issue #9598 / #9660）。
 
 扫描 `controller/**/*.java` 里的写端点（`@PostMapping` / `@PutMapping` / `@DeleteMapping` /
-`@PatchMapping`），判断方法上是否有 `@AuditLog`，输出「当前未标注」的端点清单。
+`@PatchMapping`），判断方法上是否有 `@AuditLog`。
+
+口径（2026-12-05 用户裁定后）：**不要求全量覆盖** —— 只要求 `audit_core_chain.json` 里声明的
+核心链路端点全部带注解；`uncovered` 清单降级为**覆盖报告**（供跟踪，不再是「只许缩短」的台账）。
 
 用法：
     python3 scripts/audit_coverage_baseline.py --write   # 重生成台账（补注解后必须跑）
@@ -21,6 +24,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CONTROLLER_ROOT = REPO_ROOT / "backend/admin-api/src/main/java/com/migao/admin/controller"
 BASELINE_PATH = REPO_ROOT / "tests/unit_ci_workflows/audit_coverage_baseline.json"
+CORE_CHAIN_PATH = REPO_ROOT / "tests/unit_ci_workflows/audit_core_chain.json"
 
 MAPPING_RE = re.compile(r"@(Post|Put|Delete|Patch)Mapping\b")
 SIGNATURE_RE = re.compile(r"public\s+[A-Za-z0-9_<>,.\[\]\s?]+\s+(\w+)\s*\(")
@@ -57,6 +61,26 @@ def scan_endpoints() -> dict[str, bool]:
     return endpoints
 
 
+def load_core_chain() -> dict[str, list[str]]:
+    data = json.loads(CORE_CHAIN_PATH.read_text(encoding="utf-8"))
+    return dict(data["flows"])
+
+
+def core_chain_violations(endpoints: dict[str, bool] | None = None) -> list[str]:
+    """核心链路校验：缺失注解 / 端点已不存在 ⇒ 违反项（空 = 通过）。"""
+    endpoints = scan_endpoints() if endpoints is None else endpoints
+    violations: list[str] = []
+    for flow, keys in load_core_chain().items():
+        if not keys:
+            violations.append(f"流程「{flow}」没有声明任何端点")
+        for key in keys:
+            if key not in endpoints:
+                violations.append(f"「{flow}」{key} 在源码里已不存在")
+            elif not endpoints[key]:
+                violations.append(f"「{flow}」{key} 没有 @AuditLog")
+    return violations
+
+
 def load_baseline() -> list[str]:
     data = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
     return list(data["uncovered"])
@@ -88,24 +112,17 @@ def main() -> int:
         print(f"✅ 台账已重生成：写端点 {len(endpoints)} 个，已标注 {covered} 个，未标注 {len(uncovered)} 个")
         return 0
 
-    baseline = set(load_baseline())
-    current = set(uncovered)
-    new_offenders = sorted(current - baseline)
-    stale = sorted(baseline - current)
-
-    if new_offenders:
-        print("❌ 新增写端点未标注 @AuditLog（也不许偷偷塞进台账）：", file=sys.stderr)
-        for key in new_offenders:
-            print(f"   + {key}", file=sys.stderr)
-    if stale:
-        print("❌ 台账未缩短：这些端点已补 @AuditLog，但还在台账里：", file=sys.stderr)
-        for key in stale:
-            print(f"   - {key}", file=sys.stderr)
-    if new_offenders or stale:
-        print("\n出口：补注解后跑 `python3 scripts/audit_coverage_baseline.py --write`", file=sys.stderr)
+    violations = core_chain_violations(endpoints)
+    if violations:
+        print("❌ 核心链路审计判红（非核心端点不受本判据约束）：", file=sys.stderr)
+        for item in violations:
+            print(f"   - {item}", file=sys.stderr)
+        print("\n出口：给核心链路端点补 @AuditLog；确要调整范围请改 audit_core_chain.json", file=sys.stderr)
         return 1
 
-    print(f"✅ 审计覆盖无漂移：未标注 {len(current)} / 写端点 {len(endpoints)}")
+    total_core = sum(len(keys) for keys in load_core_chain().values())
+    print(f"✅ 核心链路全覆盖：{total_core} 个端点 / {len(load_core_chain())} 条流程；"
+          f"整体已标注 {len(endpoints) - len(uncovered)} / {len(endpoints)}")
     return 0
 
 

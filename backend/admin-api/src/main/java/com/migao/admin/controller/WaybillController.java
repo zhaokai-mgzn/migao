@@ -1,5 +1,6 @@
 package com.migao.admin.controller;
 
+import com.migao.admin.audit.AuditLog;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.entity.TenantWaybillSettings;
@@ -89,6 +90,7 @@ public class WaybillController {
 
     /** 写本租户承运商（{@code carrierCode} 空 / 缺键 ⇒ 清空 = 全 manual）。 */
     @RequirePermission("system:manage")
+    @AuditLog(action = "update_carrier_config", resourceType = "waybill")
     @PutMapping("/carrier-config")
     public ApiResponse<Map<String, Object>> updateCarrierConfig(@RequestBody(required = false) Map<String, Object> body) {
         featureGate.requireEnabled();
@@ -104,6 +106,7 @@ public class WaybillController {
      * <p>承运商未接入 / 未就绪 / 地址不全 ⇒ 422 + 可行动文案，**不发生任何外呼**。</p>
      */
     @RequirePermission("order:update")
+    @AuditLog(action = "create", resourceType = "waybill")
     @PostMapping("/orders/{orderId}/waybill")
     public ApiResponse<WaybillCreateResult> create(
             @PathVariable String orderId,
@@ -123,6 +126,7 @@ public class WaybillController {
      * <p>body：{@code {orderIds:[...], carrierCode?, packageCount?, weightKg?}}。</p>
      */
     @RequirePermission("order:update")
+    @AuditLog(action = "batch_create", resourceType = "waybill")
     @PostMapping("/waybills/batch")
     public ApiResponse<WaybillBatchService.BatchResult> batchCreate(
             @RequestBody(required = false) Map<String, Object> body) {
@@ -146,6 +150,7 @@ public class WaybillController {
 
     /** 签授权（body：{@code {termsVersion}}）：记录签署人 / 时间 / 条款版本，并打开开关。 */
     @RequirePermission("system:manage")
+    @AuditLog(action = "authorize", resourceType = "waybill")
     @PutMapping("/authorization")
     public ApiResponse<Map<String, Object>> authorize(@RequestBody(required = false) Map<String, Object> body) {
         featureGate.requireEnabled();
@@ -156,6 +161,7 @@ public class WaybillController {
 
     /** 撤销授权（留痕不删行；面单账号与历史运单不受影响）。 */
     @RequirePermission("system:manage")
+    @AuditLog(action = "revoke_authorization", resourceType = "waybill")
     @DeleteMapping("/authorization")
     public ApiResponse<Map<String, Object>> revokeAuthorization() {
         featureGate.requireEnabled();
@@ -186,6 +192,7 @@ public class WaybillController {
      * {@code WAYBILL_SECRET_NOT_CONFIGURED}（不是 500）。</p>
      */
     @RequirePermission("system:manage")
+    @AuditLog(action = "upsert_account", resourceType = "waybill")
     @PostMapping("/accounts")
     public ApiResponse<Map<String, Object>> upsertAccount(@RequestBody(required = false) Map<String, Object> body) {
         featureGate.requireEnabled();
@@ -197,6 +204,7 @@ public class WaybillController {
 
     /** 软删某承运商账号（可重新录入）。 */
     @RequirePermission("system:manage")
+    @AuditLog(action = "delete_account", resourceType = "waybill")
     @DeleteMapping("/accounts/{carrierCode}")
     public ApiResponse<Map<String, Object>> deleteAccount(@PathVariable String carrierCode) {
         featureGate.requireEnabled();
@@ -215,6 +223,7 @@ public class WaybillController {
      * —— 不许把「还没接入」标成「验证通过」（那是声称能做而实际不能）。</p>
      */
     @RequirePermission("system:manage")
+    @AuditLog(action = "verify_account", resourceType = "waybill")
     @PostMapping("/accounts/{carrierCode}/verify")
     public ApiResponse<Map<String, Object>> verifyAccount(@PathVariable String carrierCode) {
         featureGate.requireEnabled();

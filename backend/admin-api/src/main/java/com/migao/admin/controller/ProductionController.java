@@ -1,5 +1,6 @@
 package com.migao.admin.controller;
 
+import com.migao.admin.audit.AuditLog;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.security.RequirePermission;
@@ -234,6 +235,7 @@ public class ProductionController {
      * 存量单（生成于「生成即实例化」之前，工序实例与 qr_token 双空）由此获得恢复路径；
      * 对已有实例的单仍是**幂等空操作**（不重插行、不清零 done_qty、token 复用）。</p>
      */
+    @AuditLog(action = "instantiate", resourceType = "production")
     @PostMapping("/orders/{orderId}/instantiate")
     @RequirePermission("production:execute")
     public ApiResponse<Map<String, Object>> instantiate(@PathVariable String orderId,
@@ -314,6 +316,7 @@ public class ProductionController {
      * {@code com.migao.admin.shipment.ShipmentInvariantGuardTest} 的「事务边界 ⇄ 三步写序」组）。</p>
      */
     @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
+    @AuditLog(action = "ship", resourceType = "production")
     @PostMapping("/orders/{orderId}/ship")
     @RequirePermission("production:execute")
     public ApiResponse<Map<String, Object>> ship(
@@ -471,6 +474,7 @@ public class ProductionController {
      *
      * <p>撤销后 qr_token 置空 ⇒ 已打印的码立即失效；再次 instantiate 时重新生成。</p>
      */
+    @AuditLog(action = "revoke_qr_token", resourceType = "production")
     @PostMapping("/orders/{orderId}/qr-token/revoke")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> revokeQrToken(@PathVariable String orderId) {
@@ -493,6 +497,7 @@ public class ProductionController {
      * 工序库改价后一点「重新生成」就会软删旧实例、把 {@code done_qty} 清零 ⇒ 静默清掉该单的计件工资
      * （计件 = Σ 合格数 × 单价 × 系数）⇒ **不得**复用它实现本入口。</p>
      */
+    @AuditLog(action = "regenerate_qr_token", resourceType = "production")
     @PostMapping("/orders/{orderId}/qr-token/regenerate")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> regenerateQrToken(@PathVariable String orderId) {
@@ -508,6 +513,7 @@ public class ProductionController {
      * （{@code print_count} 落库）⇒ 由写码把守。⚠️ 与「方法级覆盖」同批补的是**岗位授权** ——
      * 打印按钮今天对客服/销售/财务可见 ⇒ 该写码已授予这四个岗位（有效权限集合逐值不变）。</p>
      */
+    @AuditLog(action = "print", resourceType = "production")
     @PostMapping("/orders/{orderId}/print")
     @RequirePermission("production:execute")
     public ApiResponse<Map<String, Object>> printOrder(@PathVariable String orderId) {
@@ -607,6 +613,7 @@ public class ProductionController {
      * （响应多一个 {@code replayed:true}）。无键 ⇒ 原路径逐字不变（向后兼容未升级的调用方）。
      * 与下单/建工单复用**同一套** {@link ClientRequestIdService}（同一张表、同一种占位语义）。</p>
      */
+    @AuditLog(action = "report", resourceType = "production")
     @PostMapping("/orders/{orderId}/operations/{operationId}/report")
     @RequirePermission("production:execute")
     public ApiResponse<Map<String, Object>> report(
@@ -699,6 +706,7 @@ public class ProductionController {
      * （{@code filled=0} 时为 {@code null}），可交给回滚端点撤销。**幂等**：重复调用第二次
      * {@code filled=0}，不产生新账行。</p>
      */
+    @AuditLog(action = "reprice", resourceType = "production")
     @PostMapping("/orders/{orderId}/repricing")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> repriceUnpricedInstances(@PathVariable String orderId) {
@@ -715,6 +723,7 @@ public class ProductionController {
      * 之后被改过或已重新实例化的行**永远**不被回滚。**幂等**：重复回滚 ⇒ {@code reverted=0}。
      * 响应 {@code {batch_id, reverted, skipped, hint}}。</p>
      */
+    @AuditLog(action = "rollback_repricing", resourceType = "production")
     @PostMapping("/repricing/{batchId}/rollback")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> rollbackRepricing(@PathVariable String batchId) {

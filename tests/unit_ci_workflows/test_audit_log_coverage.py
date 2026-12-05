@@ -1,30 +1,33 @@
-# case_ids: API-001, CU-006
-"""写端点必须显式声明审计：新增未标注即红，台账只许缩短（安全基线 P1-2，issue #9598）。
+# case_ids: API-001
+"""核心链路必须带 @AuditLog（安全基线，issue #9660）。
 
-## 病灶
+## 口径变更（2026-12-05，用户裁定）
 
-审计此前靠 Service 手写 `recordLog`：248+ 个写端点只有 5 处调用，而**新加一个写接口时没有任何东西
-会提醒你漏了审计**。本文件把「要不要留痕」变成机械可查：`@AuditLog` 是声明，这里是判据。
+此前是「**全部**写端点都要标注、未标注进台账且只许缩短」——推进到 84/258 时用户明确：
 
-## 本文件锁什么（每条都有反向红证）
+> 不需要审计全部写端点，优先把**核心链路**的写纳入审计。
 
-| # | 判据 | 坏形态（⇒ 必红） |
-|---|---|---|
-| ① | 新增未标注写端点 ⇒ 红（**不许**塞进台账了事） | 加一个 `@PostMapping` 不标 `@AuditLog` |
-| ② | 台账必须**同步缩短**：已标 `@AuditLog` 却仍在台账里 ⇒ 红 | 补了注解但忘了 `--write` |
-| ③ | 台账条数上限**写死**（现取 247） | 把上限往上调 = 在 diff 里看得见 |
-| ④ | 首批 10 个端点确实已标注 | 删任一 `@AuditLog` |
+⇒ 判据从「全量覆盖」改为「**核心链路全覆盖**」：
 
-⚠️ 台账是**生成物**：`python3 scripts/audit_coverage_baseline.py --write`。
-校验入口同脚本的 `--check`（本文件复用它的扫描器，**不复制第二份解析逻辑**）。
+| 判据 | 坏形态（⇒ 必红） |
+|---|---|
+| ① 核心链路清单里的端点**必须**带 `@AuditLog` | 删任一注解（例如给 `OrderController#createOrder` 去掉） |
+| ② 清单里的端点必须**仍然存在**（改名 / 删方法 / 挪文件） | 把 `ship` 改名成 `shipOrder` 却不同步清单 |
+| ③ 每条流程都必须**非空** + 关键流程不许整条消失 | 把「生产执行」整条从清单里去掉 |
+| ④ 覆盖报告必须**与现取一致**（数字不许漂） | 补了注解却没跑 `--write`；或报告被手改 |
+
+非核心端点（报表 / 通知 / agent 内部 / 导入导出辅助）**不**受约束 —— 这是**有意**的范围收窄，
+不是遗漏；需要时把它们加进 `audit_core_chain.json` 即可，判据会自动要求补齐。
 
 ## 边界（照实登记）
 
-- 判据只判「有没有声明」，不判 action / resourceType 取得对不对（那是评审口径）；
-- 判据不覆盖 ai-agent 侧的写工具审计（那是另一条链路）。
+- 判据只判「有没有声明」，不判 action / resourceType 取得对不对（评审口径）；
+- 不覆盖 ai-agent 侧的写工具审计（另一条链路）；
+- 覆盖报告是**生成物**（`python3 scripts/audit_coverage_baseline.py --write`）。
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -33,123 +36,60 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import audit_coverage_baseline as acb  # noqa: E402
 
-# 🔴 只许缩短：补了 @AuditLog 就把这个数改小（改大 = 在 diff 里看得见）
-BASELINE_LIMIT = 193
+CORE_CHAIN_PATH = REPO_ROOT / "tests/unit_ci_workflows/audit_core_chain.json"
 
-# 首批打标的端点（本 PR 证明机制在真实端点上通）
-FIRST_BATCH = {
-    "AdminUserController#createUser",
-    "AdminUserController#updateUser",
-    "AdminUserController#deleteUser",
-    "AdminUserController#resetPassword",
-    "AdminUserController#toggleUserStatus",
-    "AdminWorkerController#createWorker",
-    "AdminWorkerController#updateWorkerPosition",
-    "AdminWorkerController#updateWorkerOperation",
-    "AdminWorkerController#updateWorkerPages",
-    "AdminWorkerController#resetPin",
-    "OrderController#createOrder",
-    "OrderController#updateOrderContent",
-    "OrderController#updateOrderStatus",
-    "OrderController#confirmPayment",
-    "OrderController#cancelOrder",
-    "OrderController#addRemark",
-    "OrderController#refundOrder",
-    "OrderController#updateFollowStatus",
-    "OrderController#updateUrgency",
-    "OrderController#deleteOrder",
-    "OrderController#updateLogistics",
-    "PricingController#upsertProtocol",
-    "PricingController#upsertVipLevel",
-    "PricingController#upsertTier",
-    "PricingController#removeBook",
-    "FinanceController#createTransaction",
-    "FinanceController#allocateReceipt",
-    "PieceworkSettlementController#generate",
-    "PieceworkSettlementController#voidSettlement",
-    "SupplierPaymentController#create",
-    "SupplierPaymentController#voidPayment",
-    "CustomerController#assignOwner",
-    "CustomerController#updateCustomer",
-    "CustomerController#updateCredit",
-    "CustomerController#deleteCustomer",
-    "CustomerController#addTagToCustomer",
-    "CustomerController#removeTagFromCustomer",
-    "CustomerController#createCustomerTag",
-    "CustomerController#updateCustomerTag",
-    "CustomerController#deleteCustomerTag",
-    "UploadController#uploadFile",
-    "UploadController#uploadFiles",
-    "UploadController#deleteFile",
-    "UploadController#uploadImage",
-    "UploadController#uploadImages",
-    "UploadController#deleteImage",
-    "SettingsController#updateSettings",
-    "SettingsController#updateAiConfig",
-    "SettingsController#changePassword",
-    "SettingsController#upsertPaymentQrcode",
-    "ProductController#createProduct",
-    "ProductController#updateProduct",
-    "ProductController#deleteProduct",
-    "ProductController#updateProductStatus",
-    "ProductController#updateProductRecommended",
-    "ProductController#batchOnShelf",
-    "ProductController#batchOffShelf",
-    "ProductController#batchDelete",
-    "ProductController#importProducts",
-    "KnowledgeCardController#create",
-    "KnowledgeCardController#update",
-    "KnowledgeCardController#delete",
-    "KnowledgeCardController#publish",
-    "KnowledgeCardController#archive",
+# 核心链路的最小流程集合（少一条 = 有人把整条流程删了，必须显式评审）
+REQUIRED_FLOWS = {
+    "订单履约",
+    "商品与价格",
+    "客户与授信",
+    "员工与权限",
+    "财务",
+    "生产执行",
+    "发货与取号",
 }
 
 
-def _snapshot() -> tuple[dict[str, bool], set[str], set[str]]:
+def _core_flows() -> dict[str, list[str]]:
+    data = json.loads(CORE_CHAIN_PATH.read_text(encoding="utf-8"))
+    return dict(data["flows"])
+
+
+def test_core_chain_endpoints_are_annotated() -> None:
     endpoints = acb.scan_endpoints()
-    uncovered = {key for key, covered in endpoints.items() if not covered}
-    baseline = set(acb.load_baseline())
-    return endpoints, uncovered, baseline
+    missing, gone = [], []
+    for flow, keys in _core_flows().items():
+        for key in keys:
+            if key not in endpoints:
+                gone.append(f"{flow}: {key}")
+            elif not endpoints[key]:
+                missing.append(f"{flow}: {key}")
 
-
-def test_new_write_endpoint_must_be_annotated() -> None:
-    _, uncovered, baseline = _snapshot()
-    new_offenders = sorted(uncovered - baseline)
-    assert not new_offenders, (
-        "新增写端点必须标 @AuditLog（不要把它们塞进台账）：\n  "
-        + "\n  ".join(new_offenders)
+    assert not missing, (
+        "核心链路端点必须带 @AuditLog（非核心端点不在本判据约束内）：\n  " + "\n  ".join(sorted(missing))
+    )
+    assert not gone, (
+        "核心链路清单里的端点已不存在（改名 / 删方法 / 挪文件 ⇒ 清单要同步）：\n  " + "\n  ".join(sorted(gone))
     )
 
 
-def test_baseline_must_shrink_when_annotated() -> None:
-    _, uncovered, baseline = _snapshot()
-    stale = sorted(baseline - uncovered)
-    assert not stale, (
-        "这些端点已补 @AuditLog，台账必须同步缩短"
-        "（python3 scripts/audit_coverage_baseline.py --write）：\n  "
-        + "\n  ".join(stale)
+def test_every_flow_is_non_empty() -> None:
+    empty = [flow for flow, keys in _core_flows().items() if not keys]
+    assert not empty, f"这些流程在清单里是空的（整条被删？）：{empty}"
+
+
+def test_required_flows_are_declared() -> None:
+    declared = set(_core_flows())
+    missing = sorted(REQUIRED_FLOWS - declared)
+    assert not missing, f"核心流程被整条移除：{missing}（确要收窄请显式评审并改本判据）"
+
+
+def test_coverage_report_matches_current_scan() -> None:
+    """报告是生成物：数字漂了说明有人补了注解/加了端点却没重生成。"""
+    endpoints = acb.scan_endpoints()
+    current = sorted(key for key, covered in endpoints.items() if not covered)
+    reported = sorted(acb.load_baseline())
+    assert current == reported, (
+        "覆盖报告与现取不一致 —— 跑 `python3 scripts/audit_coverage_baseline.py --write` 重生成"
+        f"（现取 {len(current)} / 报告 {len(reported)}）"
     )
-
-
-def test_baseline_count_must_not_grow() -> None:
-    _, _, baseline = _snapshot()
-    assert len(baseline) <= BASELINE_LIMIT, (
-        f"未标注台账从 {BASELINE_LIMIT} 涨到 {len(baseline)} —— 只许缩短；"
-        "确实是新端点就先标 @AuditLog"
-    )
-
-
-def test_first_batch_is_annotated() -> None:
-    _, uncovered, _ = _snapshot()
-    missing = sorted(FIRST_BATCH & uncovered)
-    assert not missing, f"首批端点丢了 @AuditLog：{missing}"
-
-
-def test_scanner_recognizes_fully_qualified_annotation() -> None:
-    """注解可能写全限定名（`SettingsController` 里与实体 `AuditLog` 同名，只能写全限定）。
-
-    红证：把扫描正则退回只认 `@AuditLog(` ⇒ 该文件 4 个端点被判「未标注」，
-    `test_new_write_endpoint_must_be_annotated` 与 `test_first_batch_is_annotated` 同时红（PR #9624 实测）。
-    """
-    assert acb.ANNOTATION_RE.search('@AuditLog(action = "x")')
-    assert acb.ANNOTATION_RE.search('@com.migao.admin.audit.AuditLog(action = "x")')

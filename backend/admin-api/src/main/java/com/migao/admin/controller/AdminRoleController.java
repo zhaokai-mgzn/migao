@@ -1,5 +1,6 @@
 package com.migao.admin.controller;
 
+import com.migao.admin.audit.AuditLog;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.dto.PageResponse;
@@ -98,6 +99,7 @@ public class AdminRoleController {
      * Body: { "name": "xxx", "code": "xxx", "description": "xxx", "permissionIds": [] }
      * 权限：system:manage
      */
+    @AuditLog(action = "create", resourceType = "role")
     @PostMapping
     @RequirePermission("system:manage")
     public ApiResponse<Role> createRole(@RequestBody Map<String, Object> body) {
@@ -120,6 +122,7 @@ public class AdminRoleController {
      * Body: { "name": "xxx", "description": "xxx", "permissionIds": [] }
      * 权限：system:manage
      */
+    @AuditLog(action = "update", resourceType = "role")
     @PutMapping("/{id}")
     @RequirePermission("system:manage")
     public ApiResponse<Role> updateRole(@PathVariable String id, @RequestBody Map<String, Object> body) {
@@ -138,6 +141,7 @@ public class AdminRoleController {
      *
      * DELETE /api/admin/roles/{id}
      */
+    @AuditLog(action = "delete", resourceType = "role")
     @DeleteMapping("/{id}")
     @RequirePermission("system:manage")  // 审计 07 P1-4: 角色删除属系统管理操作
     public ApiResponse<Void> deleteRole(@PathVariable String id) {
