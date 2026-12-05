@@ -97,8 +97,13 @@ describe('企微会话状态决定能否发送（issue #9457）', () => {
     expect(kfBlockedReason({})).toBeNull()
   })
 
-  it.each([0, 1, 4])('state=%i ⇒ 可以发（企微允许 0/1；4 已结束不属本判据）', state => {
+  it.each([0, 1])('state=%i ⇒ 可以发（企微只允许 0/1）', state => {
     expect(kfCanReply({ kfState: state })).toBe(true)
+  })
+
+  it('state=4（已结束）⇒ 不能发，且说明里点名「已结束」', () => {
+    expect(kfCanReply({ kfState: 4 })).toBe(false)
+    expect(kfBlockedReason({ kfState: 4 })).toContain('已结束')
   })
 
   it('state=2（待接入池）⇒ 不能发，且说明里点名「待接入池」与恢复动作', () => {
