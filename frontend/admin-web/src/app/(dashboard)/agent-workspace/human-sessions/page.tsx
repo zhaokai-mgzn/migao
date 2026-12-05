@@ -156,6 +156,11 @@ export default function HumanAgentSessionsPage() {
    * 现在默认不占位，点「顾客信息」以浮层展开（不挤压对话区），Esc / ✕ 关闭。
    */
   const [infoOpen, setInfoOpen] = useState(false)
+  /**
+   * 顾客信息侧栏的**展开状态记忆**（主流客服工作台的通用行为：侧栏状态跟人走，别每次进页面都重开）。
+   * 首屏一律先画「收起」——`localStorage` 只在 effect 里读，避免 SSR 水合不一致。
+   */
+  const infoPrefLoaded = useRef(false)
   /** 建档强引导条被「稍后再说」收起的会话（换会话要重新出现，见 handleSelect） */
   const [customerPromptDismissed, setCustomerPromptDismissed] = useState(false)
   /** 快捷话术面板 */
@@ -759,6 +764,24 @@ export default function HumanAgentSessionsPage() {
     const timer = setInterval(() => setNowMs(Date.now()), 30000)
     return () => clearInterval(timer)
   }, [])
+
+  // 侧栏状态记忆：进页面按上次的选择恢复，之后每次切换都落盘
+  useEffect(() => {
+    if (!infoPrefLoaded.current) {
+      infoPrefLoaded.current = true
+      try {
+        if (window.localStorage.getItem('kf_info_panel_open') === '1') setInfoOpen(true)
+      } catch {
+        /* 隐私模式 / 存储被禁：按默认收起，不影响接待 */
+      }
+      return
+    }
+    try {
+      window.localStorage.setItem('kf_info_panel_open', infoOpen ? '1' : '0')
+    } catch {
+      /* 同上：存不下就算了，不打断接待 */
+    }
+  }, [infoOpen])
 
   // 顾客信息抽屉：Esc 关闭（浮层不挡操作，但不能没有键盘出口）
   useEffect(() => {
@@ -1472,7 +1495,9 @@ export default function HumanAgentSessionsPage() {
                 && !customerLoading
                 && !customerError
                 && customerView?.stage === 'new'
-                && !customerPromptDismissed && (
+                && !customerPromptDismissed
+                // 侧栏开着时不再重复引导：建档动作就在侧栏里（提示 → 打开 → 操作，不叠两层 CTA）
+                && !infoOpen && (
                   <div
                     data-testid="kf-customer-prompt"
                     className="flex-shrink-0 border-b border-primary-100 bg-primary-50/70 px-5 py-2"
@@ -1794,12 +1819,24 @@ export default function HumanAgentSessionsPage() {
           <aside
             id="kf-info-panel"
             data-testid="kf-right-panel"
-            role="region"
+            role="complementary"
             aria-label="顾客信息"
             className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-neutral-200/80 bg-white shadow-card"
           >
-            <div className="flex items-center justify-between px-4 py-2 border-b border-neutral-100">
-              <span className="text-xs font-medium text-neutral-500">顾客信息</span>
+            <div className="flex items-start justify-between gap-2 border-b border-neutral-100 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-xs text-neutral-500">
+                  {detail ? avatarText(detail) : selectedAiRow?.ref?.slice(0, 2).toUpperCase() ?? 'AI'}
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-medium text-neutral-800">
+                    {detail ? customerLabel(detail) : selectedAiRow?.title ?? '顾客'}
+                  </div>
+                  <div className="truncate text-[11px] text-neutral-400">
+                    {detail?.channel === KF_CHANNEL ? '微信客服 · 外部联系人' : '平台内顾客'}
+                  </div>
+                </div>
+              </div>
               <button
                 type="button"
                 data-testid="kf-info-close"
@@ -1812,21 +1849,7 @@ export default function HumanAgentSessionsPage() {
             </div>
             <div className="flex-1 overflow-y-auto">
             <div className="px-4 py-3 border-b border-neutral-100">
-              <div className="text-[11px] font-medium text-neutral-400">顾客</div>
-              <div className="mt-2 flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-full bg-neutral-100 text-neutral-500 flex items-center justify-center text-xs">
-                  {detail ? avatarText(detail) : selectedAiRow?.ref?.slice(0, 2).toUpperCase() ?? 'AI'}
-                </span>
-                <div className="min-w-0">
-                  <div className="text-sm font-medium text-neutral-800 truncate">
-                    {detail ? customerLabel(detail) : selectedAiRow?.title ?? '顾客'}
-                  </div>
-                  <div className="text-[11px] text-neutral-400 truncate">
-                    {detail?.channel === KF_CHANNEL ? '微信客服 · 外部联系人' : '平台内顾客'}
-                  </div>
-                </div>
-              </div>
-              <div className="mt-3 space-y-1.5 text-[11px] text-neutral-500">
+              <div className="space-y-1.5 text-[11px] text-neutral-500">
                 <div className="flex justify-between gap-2">
                   <span className="text-neutral-400">顾客标识</span>
                   <span className="text-neutral-700">

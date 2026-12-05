@@ -222,6 +222,12 @@ function resetWorld() {
   returnToAiMock.mockResolvedValue({ sessionId: 'ai-2', ok: true })
 }
 
+// 侧栏展开状态会落 localStorage（issue #9620）：测试之间必须清掉，否则上一条用例留下的
+// `kf_info_panel_open=1` 会让「默认收起」判据在下一条里变成「默认展开」。
+beforeEach(() => {
+  window.localStorage.clear()
+})
+
 describe('在线接待 v2：分诊与身份（issue #9567）', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -499,6 +505,18 @@ describe('在线接待工作台 - 顾客信息默认收起（issue #9606）', ()
 
     fireEvent.click(screen.getByTestId('kf-customer-prompt-dismiss'))
     await waitFor(() => expect(screen.queryByTestId('kf-customer-prompt')).toBeNull())
+  })
+
+  it('展开状态会记住：下次进页面按上次的选择恢复（issue #9620）', async () => {
+    const first = render(<HumanAgentSessionsPage />)
+    fireEvent.click(await screen.findByTestId('kf-session-s-wait'))
+    fireEvent.click(await screen.findByTestId('kf-info-toggle'))
+    await screen.findByTestId('kf-right-panel')
+    first.unmount()
+
+    render(<HumanAgentSessionsPage />)
+    fireEvent.click(await screen.findByTestId('kf-session-s-wait'))
+    expect(await screen.findByTestId('kf-right-panel')).toBeInTheDocument()
   })
 
   it('引导里的「新建客户档案」直接打开建档弹窗（不是只给一句说明）', async () => {
