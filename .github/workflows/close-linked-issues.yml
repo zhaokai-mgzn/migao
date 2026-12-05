@@ -100,6 +100,9 @@ name: Close Linked Issues on Merge
 #       只对**已合并** PR 关闭其 body 声明的 issue。幂等：issue 已关 → no-op；无关键词 → 跳过。
 
 on:
+  # 🔴 2026-12-02 起 GitHub 对公开仓库默认拦截 pull_request_target（startup_failure / 零 job）。
+  # 本仓以仓库级 Actions 事件策略放行本文件（policy id 23937）；策略被删/改名 ⇒ 本触发面再次全黑。
+  # 证据、重建命令与安全边界：docs/deployment/github-actions-event-policy.md
   pull_request_target:
     # opened/reopened 是 auto-merge 合并后的**唯一可靠对账时机**（bot 合并不触发 closed，issue #3585）
     types: [opened, reopened, closed]

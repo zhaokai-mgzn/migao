@@ -97,6 +97,9 @@ name: Auto Merge
 #   ③ 该令牌无 `read:user` ⇒ actor 读数会打成 `actor=<查询失败>` ⇒ 「PAT 被误配成内置等价物」那条自检
 #      **退化为不可用**（≠「没被误配」）。自检判据仍在，换细粒度 PAT 后自动生效。
 on:
+  # 🔴 2026-12-02 起 GitHub 对公开仓库默认拦截 pull_request_target（startup_failure / 零 job）。
+  # 本仓以仓库级 Actions 事件策略放行本文件（policy id 23937）；策略被删/改名 ⇒ 本触发面再次全黑。
+  # 证据、重建命令与安全边界：docs/deployment/github-actions-event-policy.md
   pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
   schedule:
