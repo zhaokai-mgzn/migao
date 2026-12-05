@@ -31,6 +31,9 @@ name: Contribution Gate (authorship + sensitive paths)
 #   重试后仍限流 ⇒ **不判红**（`::warning::` 具名「本次未判定」，重跑该腿即可）；
 #   **真实命中仍 exit 1**；**非限流读不到仍按原口径判红**（fail-closed 不变）。
 on:
+  # 🔴 2026-12-02 起 GitHub 对公开仓库默认拦截 pull_request_target（startup_failure / 零 job）。
+  # 本仓以仓库级 Actions 事件策略放行本文件（policy id 23937）；策略被删/改名 ⇒ 本触发面再次全黑。
+  # 证据、重建命令与安全边界：docs/deployment/github-actions-event-policy.md
   pull_request_target:
     types: [opened, synchronize, reopened, labeled, unlabeled]
     branches: [main]
