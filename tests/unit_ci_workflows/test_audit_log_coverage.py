@@ -34,7 +34,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import audit_coverage_baseline as acb  # noqa: E402
 
 # 🔴 只许缩短：补了 @AuditLog 就把这个数改小（改大 = 在 diff 里看得见）
-BASELINE_LIMIT = 247
+BASELINE_LIMIT = 226
 
 # 首批打标的端点（本 PR 证明机制在真实端点上通）
 FIRST_BATCH = {
@@ -48,6 +48,27 @@ FIRST_BATCH = {
     "AdminWorkerController#updateWorkerOperation",
     "AdminWorkerController#updateWorkerPages",
     "AdminWorkerController#resetPin",
+    "OrderController#createOrder",
+    "OrderController#updateOrderContent",
+    "OrderController#updateOrderStatus",
+    "OrderController#confirmPayment",
+    "OrderController#cancelOrder",
+    "OrderController#addRemark",
+    "OrderController#refundOrder",
+    "OrderController#updateFollowStatus",
+    "OrderController#updateUrgency",
+    "OrderController#deleteOrder",
+    "OrderController#updateLogistics",
+    "PricingController#upsertProtocol",
+    "PricingController#upsertVipLevel",
+    "PricingController#upsertTier",
+    "PricingController#removeBook",
+    "FinanceController#createTransaction",
+    "FinanceController#allocateReceipt",
+    "PieceworkSettlementController#generate",
+    "PieceworkSettlementController#voidSettlement",
+    "SupplierPaymentController#create",
+    "SupplierPaymentController#voidPayment",
 }
 
 

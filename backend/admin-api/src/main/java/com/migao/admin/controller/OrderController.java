@@ -1,6 +1,7 @@
 package com.migao.admin.controller;
 
 import com.migao.admin.dto.*;
+import com.migao.admin.audit.AuditLog;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.entity.OrderLogistics;
 import com.migao.admin.exception.BusinessException;
@@ -122,6 +123,7 @@ public class OrderController {
      * POST /api/admin/orders
      */
     @RequirePermission("order:create")  // issue #5246 追加单：建单与改单是两种授权粒度
+    @AuditLog(action = "create", resourceType = "order")
     @PostMapping
     public ApiResponse<OrderDetailResponse> createOrder(@Valid @RequestBody OrderCreateRequest request) {
         requireFormOnlyFields(request);
@@ -185,6 +187,7 @@ public class OrderController {
      */
     @RequirePermission("order:update")
     @TenantOwnedResource("order")
+    @AuditLog(action = "update_content", resourceType = "order")
     @PutMapping("/{id:[0-9a-fA-F-]+}/content")
     public ApiResponse<OrderDetailResponse> updateOrderContent(
             @PathVariable String id,
@@ -306,6 +309,7 @@ public class OrderController {
      */
     @RequirePermission("order:update")
     @TenantOwnedResource("order")
+    @AuditLog(action = "update_status", resourceType = "order")
     @PutMapping("/{id:[0-9a-fA-F-]+}/status")
     public ApiResponse<Void> updateOrderStatus(
             @PathVariable String id,
@@ -321,6 +325,7 @@ public class OrderController {
      * PUT /api/admin/orders/{id}/payment
      */
     @RequirePermission("order:update")
+    @AuditLog(action = "confirm_payment", resourceType = "order")
     @PutMapping("/{id:[0-9a-fA-F-]+}/payment")
     public ApiResponse<Void> confirmPayment(@PathVariable String id) {
         log.info("确认支付: orderId={}", id);
@@ -335,6 +340,7 @@ public class OrderController {
      * Body: { "closeReason": "缺货" } (可选)
      */
     @RequirePermission("order:update")  // issue #5246：取消是写（同 status/payment）
+    @AuditLog(action = "cancel", resourceType = "order")
     @PutMapping("/{id:[0-9a-fA-F-]+}/cancel")
     public ApiResponse<Void> cancelOrder(
             @PathVariable String id,
@@ -352,6 +358,7 @@ public class OrderController {
      * Body: { "content": "备注内容" }
      */
     @RequirePermission("order:update")  // issue #5246：写备注是写
+    @AuditLog(action = "add_remark", resourceType = "order")
     @PostMapping("/{id:[0-9a-fA-F-]+}/remark")
     public ApiResponse<Void> addRemark(
             @PathVariable String id,
@@ -369,6 +376,7 @@ public class OrderController {
      * body 可选字段：refund_reason（退款原因）、refund_amount（退款金额，缺省=全额）
      */
     @RequirePermission("order:refund")
+    @AuditLog(action = "refund", resourceType = "order")
     @PutMapping("/{id:[0-9a-fA-F-]+}/refund")
     public ApiResponse<Void> refundOrder(@PathVariable String id,
                                          @RequestBody(required = false) Map<String, Object> body) {
@@ -417,6 +425,7 @@ public class OrderController {
      */
     @RequirePermission("order:update")  // issue #5246：改跟进状态是写（其 GET 仍是 order:list）
     @TenantOwnedResource("order")
+    @AuditLog(action = "update_follow_status", resourceType = "order")
     @PutMapping("/{id:[0-9a-fA-F-]+}/follow-status")
     public ApiResponse<Void> updateFollowStatus(
             @PathVariable String id,
@@ -440,6 +449,7 @@ public class OrderController {
     // issue #5246 追加单：第 8 个写动作（加急 + 到货日，V120）此前也挂在读码 `order:list` 上
     // —— 与 status/logistics/cancel 同类，一并收口到写码 `order:update`。
     @RequirePermission("order:update")
+    @AuditLog(action = "update_urgency", resourceType = "order")
     @PutMapping("/{id:[0-9a-fA-F-]+}/urgency")
     public ApiResponse<Void> updateUrgency(
             @PathVariable String id,
@@ -457,6 +467,7 @@ public class OrderController {
      * DELETE /api/admin/orders/{id}
      */
     @RequirePermission("order:update")  // issue #5246：删除订单是写
+    @AuditLog(action = "delete", resourceType = "order")
     @DeleteMapping("/{id:[0-9a-fA-F-]+}")
     public ApiResponse<Void> deleteOrder(@PathVariable String id) {
         log.info("删除订单: id={}", id);
@@ -470,6 +481,7 @@ public class OrderController {
      * PUT /api/admin/orders/{id}/logistics
      */
     @RequirePermission("order:update")  // issue #5246：改物流是写
+    @AuditLog(action = "update_logistics", resourceType = "order")
     @PutMapping("/{id:[0-9a-fA-F-]+}/logistics")
     public ApiResponse<Void> updateLogistics(
             @PathVariable String id,

@@ -1,5 +1,6 @@
 package com.migao.admin.controller;
 
+import com.migao.admin.audit.AuditLog;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.*;
 import com.migao.admin.security.SecurityUser;
@@ -85,6 +86,7 @@ public class FinanceController {
      *
      * issue #5246 追加单：登记流水是**写** ⇒ finance:create（覆盖类级读码 finance:view）。
      */
+    @AuditLog(action = "create", resourceType = "finance")
     @PostMapping("/transactions")
     @RequirePermission("finance:create")
     public ApiResponse<FinanceTransactionListResponse> createTransaction(
@@ -102,6 +104,7 @@ public class FinanceController {
      * <p>两条硬约束都在服务层（纯函数 `ReceiptAllocationPolicy` 判定）：
      * 同一流水 Σ核销 ≤ 流水金额（差额 = 预收 / 待勾对）、同一订单 Σ核销 ≤ 货值 − 退款。</p>
      */
+    @AuditLog(action = "allocate_receipt", resourceType = "finance")
     @PostMapping("/receipts/{transactionId}/allocations")
     @RequirePermission("finance:create")
     @com.migao.admin.security.TenantOwnedResource("receiptTransaction")
