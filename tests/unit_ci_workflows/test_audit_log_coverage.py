@@ -34,7 +34,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import audit_coverage_baseline as acb  # noqa: E402
 
 # 🔴 只许缩短：补了 @AuditLog 就把这个数改小（改大 = 在 diff 里看得见）
-BASELINE_LIMIT = 226
+BASELINE_LIMIT = 207
 
 # 首批打标的端点（本 PR 证明机制在真实端点上通）
 FIRST_BATCH = {
@@ -69,6 +69,25 @@ FIRST_BATCH = {
     "PieceworkSettlementController#voidSettlement",
     "SupplierPaymentController#create",
     "SupplierPaymentController#voidPayment",
+    "CustomerController#assignOwner",
+    "CustomerController#updateCustomer",
+    "CustomerController#updateCredit",
+    "CustomerController#deleteCustomer",
+    "CustomerController#addTagToCustomer",
+    "CustomerController#removeTagFromCustomer",
+    "CustomerController#createCustomerTag",
+    "CustomerController#updateCustomerTag",
+    "CustomerController#deleteCustomerTag",
+    "UploadController#uploadFile",
+    "UploadController#uploadFiles",
+    "UploadController#deleteFile",
+    "UploadController#uploadImage",
+    "UploadController#uploadImages",
+    "UploadController#deleteImage",
+    "SettingsController#updateSettings",
+    "SettingsController#updateAiConfig",
+    "SettingsController#changePassword",
+    "SettingsController#upsertPaymentQrcode",
 }
 
 
@@ -110,3 +129,13 @@ def test_first_batch_is_annotated() -> None:
     _, uncovered, _ = _snapshot()
     missing = sorted(FIRST_BATCH & uncovered)
     assert not missing, f"首批端点丢了 @AuditLog：{missing}"
+
+
+def test_scanner_recognizes_fully_qualified_annotation() -> None:
+    """注解可能写全限定名（`SettingsController` 里与实体 `AuditLog` 同名，只能写全限定）。
+
+    红证：把扫描正则退回只认 `@AuditLog(` ⇒ 该文件 4 个端点被判「未标注」，
+    `test_new_write_endpoint_must_be_annotated` 与 `test_first_batch_is_annotated` 同时红（PR #9624 实测）。
+    """
+    assert acb.ANNOTATION_RE.search('@AuditLog(action = "x")')
+    assert acb.ANNOTATION_RE.search('@com.migao.admin.audit.AuditLog(action = "x")')

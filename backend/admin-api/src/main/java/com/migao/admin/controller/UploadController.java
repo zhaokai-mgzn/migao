@@ -1,5 +1,6 @@
 package com.migao.admin.controller;
 
+import com.migao.admin.audit.AuditLog;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.dto.UploadedFileInfo;
 import com.migao.admin.exception.BusinessException;
@@ -31,6 +32,7 @@ public class UploadController {
      *
      * POST /api/admin/files/upload
      */
+    @AuditLog(action = "upload", resourceType = "file")
     @PostMapping("/api/admin/files/upload")
     @RequirePermission("dashboard:view")  // 审计 07 P1-4: 通用文件操作需基础员工权限
     public ApiResponse<UploadedFileInfo> uploadFile(
@@ -47,6 +49,7 @@ public class UploadController {
      *
      * POST /api/admin/files/upload-batch
      */
+    @AuditLog(action = "upload_batch", resourceType = "file")
     @PostMapping("/api/admin/files/upload-batch")
     @RequirePermission("dashboard:view")  // 审计 07 P1-4: 通用文件操作需基础员工权限
     public ApiResponse<List<UploadedFileInfo>> uploadFiles(
@@ -71,6 +74,7 @@ public class UploadController {
      *
      * DELETE /api/admin/files/{fileId}
      */
+    @AuditLog(action = "delete", resourceType = "file")
     @DeleteMapping("/api/admin/files/{fileId}")
     @RequirePermission("dashboard:view")  // 审计 07 P1-4: 通用文件操作需基础员工权限
     public ApiResponse<Void> deleteFile(
@@ -91,6 +95,7 @@ public class UploadController {
      *
      * POST /api/admin/upload/image
      */
+    @AuditLog(action = "upload_image", resourceType = "file")
     @PostMapping("/api/admin/upload/image")
     @RequirePermission("dashboard:view")  // 审计 07 P1-4: 通用文件操作需基础员工权限
     public ApiResponse<Map<String, String>> uploadImage(
@@ -107,6 +112,7 @@ public class UploadController {
      *
      * POST /api/admin/upload/images
      */
+    @AuditLog(action = "upload_images", resourceType = "file")
     @PostMapping("/api/admin/upload/images")
     @RequirePermission("dashboard:view")  // 审计 07 P1-4: 通用文件操作需基础员工权限
     public ApiResponse<Map<String, List<String>>> uploadImages(
@@ -126,6 +132,7 @@ public class UploadController {
      *
      * DELETE /api/admin/upload/image
      */
+    @AuditLog(action = "delete_image", resourceType = "file")
     @DeleteMapping("/api/admin/upload/image")
     @RequirePermission("dashboard:view")  // 审计 07 P1-4: 通用文件操作需基础员工权限
     public ApiResponse<Void> deleteImage(@RequestBody Map<String, String> body) {

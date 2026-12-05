@@ -24,7 +24,8 @@ BASELINE_PATH = REPO_ROOT / "tests/unit_ci_workflows/audit_coverage_baseline.jso
 
 MAPPING_RE = re.compile(r"@(Post|Put|Delete|Patch)Mapping\b")
 SIGNATURE_RE = re.compile(r"public\s+[A-Za-z0-9_<>,.\[\]\s?]+\s+(\w+)\s*\(")
-ANNOTATION_MARKER = "@AuditLog("
+# 注解可能写成 `@AuditLog(` 也可能写全限定 `@com.migao.admin.audit.AuditLog(`
+ANNOTATION_RE = re.compile(r"@(?:[\w.]+\.)?AuditLog\s*\(")
 LOOKBACK_LINES = 14
 LOOKAHEAD_LINES = 12
 
@@ -52,7 +53,7 @@ def scan_endpoints() -> dict[str, bool]:
             if name is None:
                 continue
             window = "\n".join(lines[max(0, index - LOOKBACK_LINES): signature_line + 1])
-            endpoints[f"{path.stem}#{name}"] = ANNOTATION_MARKER in window
+            endpoints[f"{path.stem}#{name}"] = bool(ANNOTATION_RE.search(window))
     return endpoints
 
 

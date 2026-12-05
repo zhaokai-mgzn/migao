@@ -55,6 +55,25 @@ class AuditLogAdviceTest {
     private AuditLogAdvice aspect;
     private AuditLog annotation;
 
+    /** DTO 样机（非 Map 入参）：Jackson 会按 getter 序列化出 oldPassword / newPassword。 */
+    public static class Credentials {
+        private final String oldPassword;
+        private final String newPassword;
+
+        public Credentials(String oldPassword, String newPassword) {
+            this.oldPassword = oldPassword;
+            this.newPassword = newPassword;
+        }
+
+        public String getOldPassword() {
+            return oldPassword;
+        }
+
+        public String getNewPassword() {
+            return newPassword;
+        }
+    }
+
     /** 注解样机：只为拿到一个真实的 {@link AuditLog} 实例。 */
     static class Sample {
         @AuditLog(action = "create", resourceType = "employee")
@@ -129,6 +148,24 @@ class AuditLogAdviceTest {
                 any(), any(), any(), eq("create"), eq("employee"),
                 any(), any(), any(), details.capture(), any(), any());
         assertThat(String.valueOf(details.getValue())).contains("success=false").contains("IllegalStateException");
+    }
+
+    @Test
+    @DisplayName("DTO 入参（非 Map）同样按键名打码：改密请求的新旧密码不进审计")
+    void dtoArguments_areMaskedByJsonKey() throws Throwable {
+        ProceedingJoinPoint joinPoint = joinPoint(new Object[]{new Credentials("old-pass-1", "new-pass-1")});
+        doReturn("ok").when(joinPoint).proceed();
+
+        aspect.around(joinPoint, annotation);
+
+        ArgumentCaptor<Object> details = ArgumentCaptor.forClass(Object.class);
+        verify(auditLogService).recordLog(
+                any(), any(), any(), any(), any(), any(), any(), any(), details.capture(), any(), any());
+        String payload = String.valueOf(details.getValue());
+        assertThat(payload)
+                .doesNotContain("old-pass-1")
+                .doesNotContain("new-pass-1")
+                .contains("***");
     }
 
     @Test

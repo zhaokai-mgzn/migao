@@ -97,6 +97,7 @@ public class SettingsController {
      * 「编码可由管理员设置」必然带来的，属预期行为（不是缺陷），但不该让人意外。</p>
      */
     @RequirePermission("system:manage")
+    @com.migao.admin.audit.AuditLog(action = "update", resourceType = "settings")
     @PutMapping("/api/admin/settings")
     public ApiResponse<Map<String, Object>> updateSettings(@RequestBody Map<String, Object> data) {
         Long tenantId = TenantContext.getTenantId();
@@ -247,6 +248,7 @@ public class SettingsController {
      *
      * PUT /api/admin/tenant/ai-config
      */
+    @com.migao.admin.audit.AuditLog(action = "update_ai_config", resourceType = "settings")
     @PutMapping("/api/admin/tenant/ai-config")
     @RequirePermission("system:manage")  // 审计 07 P1-4: AI 配置属系统设置，补权限门槛
     public ApiResponse<TenantAiConfig> updateAiConfig(@RequestBody TenantAiConfig config) {
@@ -324,6 +326,7 @@ public class SettingsController {
      * **调用方自己**（userId 取自 SecurityContext，无 userId 入参），任何「有 system:manage
      * 才能改自己密码」的口径都会让普通员工永远改不了密码。
      */
+    @com.migao.admin.audit.AuditLog(action = "change_password", resourceType = "settings")
     @PutMapping("/api/admin/settings/password")
     public ApiResponse<Void> changePassword(@RequestBody ChangePasswordRequest request) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -402,6 +405,7 @@ public class SettingsController {
      * PUT /api/admin/settings/payment-qrcodes/{type}  body: {imageUrl, payeeName, remark}
      */
     @RequirePermission("system:manage")
+    @com.migao.admin.audit.AuditLog(action = "upsert_payment_qrcode", resourceType = "settings")
     @PutMapping("/api/admin/settings/payment-qrcodes/{type}")
     public ApiResponse<com.migao.admin.entity.TenantPaymentQrcode> upsertPaymentQrcode(
             @PathVariable String type,
