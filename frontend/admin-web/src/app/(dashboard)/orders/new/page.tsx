@@ -148,6 +148,11 @@ export default function NewOrderPage() {
   const [customerPhone, setCustomerPhone] = useState('')
   const [customerAddress, setCustomerAddress] = useState('')
   /**
+   * 识别到手机号后**唯一命中**的客户档案（issue #9670）—— 只用于给一行「带入」提示，
+   * **不自动改任何字段**（带入必须由商家点按钮）。零命中 / 多命中 / 查询失败 ⇒ `null`。
+   */
+  const [matchedCustomer, setMatchedCustomer] = useState<Customer | null>(null)
+  /**
    * **安装小区**（issue #7856；用户 2026-10-26 逐字「还有客户要求我们备注窗帘未来安装给哪个小区」）
    * —— 订单级、整单一个值：这批帘子**最终装进的那一户人家所在的小区**（可带楼栋/单元/门牌）。
    *
@@ -199,6 +204,36 @@ export default function NewOrderPage() {
     setLineCatalog(loaded.flatMap((l) => l.catalog))
   }, [])
 
+  /**
+   * 识别填了手机号 ⇒ 用手机号查一次客户档案（issue #9670）。
+   * 🔴 **只提示、不自动带入**：唯一**精确命中**才记下候选；零命中 / 多命中 / 查询失败 ⇒
+   * 一律 `null`（不猜客户；查询失败静默 fail-closed，不打断识别填表）。
+   */
+  const lookupCustomerByPhone = useCallback(async (phone: string) => {
+    const digits = phone.replace(/\D/g, '')
+    if (digits.length !== 11) return
+    try {
+      const res = await customerApi.getCustomers({ keyword: digits, page: 1, size: 5 })
+      const items = (res.data?.data?.items || []) as Customer[]
+      const exact = items.filter(
+        (c) => String(c.defaultReceiverPhone || c.phone || '').replace(/\D/g, '') === digits,
+      )
+      setMatchedCustomer(exact.length === 1 ? exact[0] : null)
+    } catch {
+      setMatchedCustomer(null)
+    }
+  }, [])
+
+  // 商家改了手机号 ⇒ 旧的「带入」提示立刻失效（提示里的档案与当前手机号不再对应）
+  useEffect(() => {
+    if (!matchedCustomer) return
+    const current = customerPhone.replace(/\D/g, '')
+    const archive = String(
+      matchedCustomer.defaultReceiverPhone || matchedCustomer.phone || '',
+    ).replace(/\D/g, '')
+    if (current !== archive) setMatchedCustomer(null)
+  }, [customerPhone, matchedCustomer])
+
   // 图片识别预填（issue #5321 包 1）——**只在字段为空时才填**（不覆盖用户已输入的内容：
   // 收货信息填错 = 货发错人）；明细/数量/规格不进 lineItems，拼一行进备注。
   // 徽标只增不减：同一字段被识别填过就一直提醒复核。
@@ -211,7 +246,11 @@ export default function NewOrderPage() {
         remark,
       })
       if (prefill.customerName !== undefined) setCustomerName(prefill.customerName)
-      if (prefill.customerPhone !== undefined) setCustomerPhone(prefill.customerPhone)
+      if (prefill.customerPhone !== undefined) {
+        setCustomerPhone(prefill.customerPhone)
+        // 识别填了手机号 ⇒ 查一次档案，唯一命中时给「带入」提示（#9670；只提示、不自动改字段）
+        void lookupCustomerByPhone(prefill.customerPhone)
+      }
       if (prefill.customerAddress !== undefined) setCustomerAddress(prefill.customerAddress)
       if (prefill.remark !== undefined) setRemark(prefill.remark)
 
@@ -325,7 +364,7 @@ export default function NewOrderPage() {
       const entries = parseDetailEntries(fields)
       if (entries.length > 0) void loadLinePicker(entries)
     },
-    [customerName, customerPhone, customerAddress, remark, loadLinePicker]
+    [customerName, customerPhone, customerAddress, remark, loadLinePicker, lookupCustomerByPhone]
   )
 
   // 深通道（issue #5368 包 2）：黄金策识别结果经 **SSE → store → 浏览器内存事件**推到本页
@@ -895,12 +934,19 @@ export default function NewOrderPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customerModalOpen])
 
+  /**
+   * 客户档案的**展示名**（唯一实现）：档案默认收货人 → 昵称 → 姓名。
+   * 「选择客户」与识别命中提示（#9670）共用，不各写一份取值顺序。
+   */
+  const customerNameOf = (c: Customer) =>
+    c.defaultReceiverName || c.wechatNickname || c.name || c.nickname || ''
+
   // 选中客户 → 自动回填收货信息（仍可手动修改）
   // 取值优先级（issue #4419）：客户档案的**默认收货地址**优先（客户管理「收货信息」卡片维护的
   // defaultReceiverName/Phone/Address）；档案没录收货信息时才回退到 #3102 的旧口径
   // （姓名=昵称 / 手机号=phone / 地址=省市区前缀）。
   const handlePickCustomer = (c: Customer) => {
-    const name = c.defaultReceiverName || c.wechatNickname || c.name || c.nickname || ''
+    const name = customerNameOf(c)
     const phone = c.defaultReceiverPhone || c.phone || ''
     const region = [c.regionProvince, c.regionCity, c.regionDistrict].filter(Boolean).join(' ')
     const address = c.defaultReceiverAddress || region
@@ -914,6 +960,8 @@ export default function NewOrderPage() {
     setCustomerModalOpen(false)
     setCustomerKeyword('')
     setCustomerResults([])
+    // 档案已经带入 ⇒ 识别命中提示退场（不留已处理的常驻面）
+    setMatchedCustomer(null)
   }
 
   // ===== 选中商品后加载详情 =====
@@ -1825,6 +1873,10 @@ export default function NewOrderPage() {
                 </div>
               </div>
 
+              {/* 识别结果卡落点（issue #9669）：与建品页 `pf-interpret-slot` 同一条 portal 约定，
+                  订单页用 `of-` 前缀。放在标题行下方 ⇒ 卡片铺成整行宽，不再挤进标题行的 flex。 */}
+              <div data-testid="of-interpret-slot" className="[&:not(:empty)]:mb-4" />
+
               <div className="space-y-4">
                 {productGroups.map((group, gi) => (
                   <ProductGroupBlock
@@ -1954,6 +2006,37 @@ export default function NewOrderPage() {
                   </Button>
                 </div>
               </div>
+              {/* 识别到手机号且**唯一命中**客户档案（issue #9670）：只提示，不带入 ——
+                  带入是商家点按钮的动作，复用「选择客户」同一条映射（不另写第二份档案取值）。 */}
+              {matchedCustomer && (
+                <div
+                  data-testid="orders-new-customer-match"
+                  className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary-200 bg-primary-50 px-3 py-2 text-xs text-primary-700"
+                >
+                  <span>
+                    识别到客户档案「{customerNameOf(matchedCustomer)}」，可带入常用物流与收货信息
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      data-testid="orders-new-customer-match-apply"
+                      onClick={() => handlePickCustomer(matchedCustomer)}
+                    >
+                      带入
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      data-testid="orders-new-customer-match-dismiss"
+                      onClick={() => setMatchedCustomer(null)}
+                    >
+                      忽略
+                    </Button>
+                  </div>
+                </div>
+              )}
               {/* 图片识别快通道（issue #5321 包 1；**2026-09-28 起入口挂在「商品信息」标题行**）——
                   本卡不再放入口：识别一次产出的是「明细 + 收货信息 + 备注」，
                   商家在商品信息那里点一次即预填本卡（识别到的收货字段仍带 `RecognizedBadge`）。 */}

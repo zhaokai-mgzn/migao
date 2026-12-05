@@ -18,7 +18,7 @@
  * 快通道的字段来源口径由 `image-recognize.test.ts` / `agent-page-fill.test.ts` 各自钉住。
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, fireEvent, act } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, act, within } from '@testing-library/react'
 
 // Mock API —— 与 `orders-new-decoupled.test.tsx` 同一套替身（本文件再补选品要用的两个端点）
 const mockCreateOrder = vi.fn()
@@ -28,6 +28,8 @@ const mockGetProcessingItems = vi.fn()
 // 图片识别入口（#6531）：建单页与建品页同一条「识别 + 一次性推理」链路
 const mockInterpret = vi.fn()
 const mockRecognize = vi.fn()
+// 客户档案按手机号联动（#9670）
+const mockGetCustomers = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   orderApi: { createOrder: (...args: any[]) => mockCreateOrder(...args) },
@@ -36,7 +38,7 @@ vi.mock('@/lib/api', () => ({
     getProduct: (...args: any[]) => mockGetProduct(...args),
   },
   processingItemApi: { getProcessingItems: (...args: any[]) => mockGetProcessingItems(...args) },
-  customerApi: { getCustomers: () => Promise.resolve({ data: { data: { items: [], total: 0 } } }) },
+  customerApi: { getCustomers: (...args: any[]) => mockGetCustomers(...args) },
   productionApi: {
     getCraftCalcConfig: () =>
       Promise.resolve({
@@ -208,6 +210,35 @@ async function recognizeItems(items: string) {
   })
 }
 
+/** 识别计划：只带一个识别到的客户手机号（#9670 客户档案联动判据） */
+async function recognizePhone(phone: string) {
+  await act(async () => {
+    window.dispatchEvent(
+      new CustomEvent(PAGE_FILL_EVENT, {
+        detail: {
+          component: PAGE_FILL_COMPONENT,
+          target_type: 'order',
+          fields: [
+            { key: 'customer_phone', label: '电话', value: phone, source: PAGE_FILL_SOURCE_RECOGNIZED, reason: null, candidates: [], note: null, note_source: null },
+          ],
+        },
+      }),
+    )
+  })
+}
+
+/** 客户档案（字段口径 = `handlePickCustomer` 读的那几个；#9670） */
+const MATCHED_CUSTOMER = {
+  id: 'c1',
+  wechatNickname: '张女士',
+  phone: '13800138000',
+  defaultReceiverName: '张女士',
+  defaultReceiverPhone: '13800138000',
+  defaultReceiverAddress: '杭州市西湖区文三路 1 号',
+  defaultLogisticsType: 'express',
+  defaultLogisticsCompany: '顺丰速运',
+}
+
 const priceInputs = () => screen.queryAllByLabelText('单价 (¥/米)') as HTMLInputElement[]
 
 describe('NewOrderPage — 明细 → 候选 → 选品 → 建订单行（#5345）', () => {
@@ -215,6 +246,7 @@ describe('NewOrderPage — 明细 → 候选 → 选品 → 建订单行（#5345
     vi.clearAllMocks()
     mockGetProducts.mockResolvedValue({ data: { data: { items: CATALOG, total: 1 } } })
     mockGetProduct.mockResolvedValue({ data: { data: PRODUCT_DETAIL } })
+    mockGetCustomers.mockResolvedValue({ data: { data: { items: [], total: 0 } } })
     mockGetProcessingItems.mockResolvedValue({ data: { data: { items: [] } } })
     mockInterpret.mockResolvedValue({ data: { data: { degraded: true, fields: [] } } })
     mockRecognize.mockResolvedValue({ data: { data: { degraded: true, fields: [] } } })
@@ -256,6 +288,73 @@ describe('NewOrderPage — 明细 → 候选 → 选品 → 建订单行（#5345
     expect(mockGetProducts.mock.calls.map((c) => c[0].keyword)).toEqual(['雪尼尔遮光窗帘'])
     expect(await screen.findByTestId('order-line-picker-option-0-p1')).toBeInTheDocument()
     expect(screen.queryByTestId('order-line-picker-no-candidate-0')).toBeNull()
+  })
+
+  it('识别结果卡挂到订单页专属落点 `of-interpret-slot`（#9669）', async () => {
+    mockInterpret.mockResolvedValue({
+      data: {
+        data: {
+          component: 'page_fill',
+          target_type: 'order',
+          fields: [
+            { key: 'customer_name', label: '客户名', value: '张三', source: PAGE_FILL_SOURCE_RECOGNIZED, reason: null, candidates: [], note: null, note_source: null },
+          ],
+        },
+      },
+    })
+    render(<NewOrderPage />)
+    fireEvent.change(screen.getByTestId('image-recognize-input'), {
+      target: { files: [new File(['x'], 'order.png', { type: 'image/png' })] },
+    })
+
+    const card = await screen.findByTestId('form-interpret-card')
+    // 卡片必须落在订单页落点**内部**（改前没有落点 ⇒ 退回内嵌在标题行里）
+    expect(within(screen.getByTestId('of-interpret-slot')).getByTestId('form-interpret-card')).toBe(card)
+  })
+
+  it('识别到手机号且唯一命中客户档案 ⇒ 出「带入」提示；带入后收货信息与常用物流生效（#9670）', async () => {
+    mockGetCustomers.mockResolvedValue({ data: { data: { items: [MATCHED_CUSTOMER], total: 1 } } })
+    render(<NewOrderPage />)
+    await recognizePhone('13800138000')
+
+    const hint = await screen.findByTestId('orders-new-customer-match')
+    expect(hint.textContent).toContain('张女士')
+    // 按手机号查、只取前 5 条（页面口径；客户档案查询复用既有端点）
+    expect(mockGetCustomers.mock.calls[0][0]).toMatchObject({ keyword: '13800138000', page: 1, size: 5 })
+
+    fireEvent.click(screen.getByTestId('orders-new-customer-match-apply'))
+
+    expect((screen.getByPlaceholderText('请输入收货人姓名') as HTMLInputElement).value).toBe('张女士')
+    expect((screen.getByPlaceholderText('请输入详细收货地址') as HTMLInputElement).value).toBe(
+      '杭州市西湖区文三路 1 号',
+    )
+    expect((screen.getByTestId('order-logistics-type') as HTMLSelectElement).value).toBe('express')
+    expect((screen.getByTestId('order-logistics-company') as HTMLInputElement).value).toBe('顺丰速运')
+    // 带入后提示退场（不留一条已处理的常驻面）
+    expect(screen.queryByTestId('orders-new-customer-match')).toBeNull()
+  })
+
+  it('多命中 ⇒ 不提示、不猜客户（#9670）', async () => {
+    mockGetCustomers.mockResolvedValue({
+      data: { data: { items: [MATCHED_CUSTOMER, { ...MATCHED_CUSTOMER, id: 'c2' }], total: 2 } },
+    })
+    render(<NewOrderPage />)
+    await recognizePhone('13800138000')
+
+    await waitFor(() => expect(mockGetCustomers).toHaveBeenCalled())
+    expect(screen.queryByTestId('orders-new-customer-match')).toBeNull()
+  })
+
+  it('档案查询失败 ⇒ 静默不提示，识别填的字段照旧生效（fail-closed，#9670）', async () => {
+    mockGetCustomers.mockRejectedValue(new Error('boom'))
+    render(<NewOrderPage />)
+    await recognizePhone('13800138000')
+
+    await waitFor(() => expect(mockGetCustomers).toHaveBeenCalled())
+    expect(screen.queryByTestId('orders-new-customer-match')).toBeNull()
+    expect((screen.getByPlaceholderText('请输入 11 位手机号') as HTMLInputElement).value).toBe(
+      '13800138000',
+    )
   })
 
   it('判据 3/6/7：选品 ⇒ 建行（带 [图片识别] 徽标 + 单价取 SKU 价）且可就地改', async () => {
