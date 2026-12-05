@@ -1332,7 +1332,8 @@ cases:
     expectations:
       - tool: direct_reply
     data_checks:
-      - "只在同租户 status=online 且 active < max_concurrent_sessions 的坐席里选；取进行中会话最少的（并列取 updated_at 早、再并列取 id）"
+      - "客户负责人优先：会话带 customerId 且档案有 owner_user_id、负责人在线且未满额 ⇒ 直接分给负责人（老客户不被抢）"
+      - "否则在同租户 status=online 且 active < max_concurrent_sessions 的坐席里选；取进行中会话最少的（并列取 updated_at 早、再并列取 id）"
       - "分配复用 assignSession（#6962 的会话/额度并发闸），不新开绕闸写路径"
       - "分配成功才发站内信：recipient=坐席 user_id、channel=internal、target_path=/agent-workspace/human-sessions、幂等键 kf-auto-assign:<sessionId>"
       - "无人在线 / 全部满额 ⇒ 不分配、不通知，会话留在待接待（不伪造接待人）"

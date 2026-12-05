@@ -4,8 +4,10 @@ package com.migao.admin.service.kf;
 import com.migao.admin.dto.CreateNotificationRequest;
 import com.migao.admin.entity.AgentEmployee;
 import com.migao.admin.entity.AgentSession;
+import com.migao.admin.entity.CustomerProfile;
 import com.migao.admin.mapper.AgentEmployeeMapper;
 import com.migao.admin.mapper.AgentSessionMapper;
+import com.migao.admin.mapper.CustomerProfileMapper;
 import com.migao.admin.service.AgentSessionService;
 import com.migao.admin.service.NotificationService;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,6 +41,7 @@ class KfAutoAssignServiceTest {
 
     private AgentEmployeeMapper agentEmployeeMapper;
     private AgentSessionMapper agentSessionMapper;
+    private CustomerProfileMapper customerProfileMapper;
     private AgentSessionService agentSessionService;
     private NotificationService notificationService;
     private KfAutoAssignService service;
@@ -49,10 +52,11 @@ class KfAutoAssignServiceTest {
     void setUp() {
         agentEmployeeMapper = mock(AgentEmployeeMapper.class);
         agentSessionMapper = mock(AgentSessionMapper.class);
+        customerProfileMapper = mock(CustomerProfileMapper.class);
         agentSessionService = mock(AgentSessionService.class);
         notificationService = mock(NotificationService.class);
-        service = new KfAutoAssignService(
-                agentEmployeeMapper, agentSessionMapper, agentSessionService, notificationService);
+        service = new KfAutoAssignService(agentEmployeeMapper, agentSessionMapper,
+                customerProfileMapper, agentSessionService, notificationService);
     }
 
     private static AgentEmployee employee(String id, String userId, String status, Integer max) {
@@ -176,5 +180,66 @@ class KfAutoAssignServiceTest {
         assertThat(chosen).isNotNull();
         verify(agentSessionService).assignSession("s-1", "emp-a");
         verifyNoInteractions(notificationService);
+    }
+
+    @Test
+    @DisplayName("客户负责人优先：负责人在线且未满额 ⇒ 分给负责人（老客户不被别人抢走）")
+    void prefersCustomerOwner() {
+        AgentSession session = AgentSession.builder()
+                .id("s-1").tenantId(TENANT).status("waiting").customerId("c-1").reason("客户要人工").build();
+        when(customerProfileMapper.selectById("c-1")).thenReturn(CustomerProfile.builder()
+                .id("c-1").tenantId(TENANT).ownerUserId("user-owner").build());
+        when(agentEmployeeMapper.selectOne(any())).thenReturn(
+                employee("emp-owner", "user-owner", AgentEmployee.STATUS_ONLINE, 5));
+        when(agentSessionMapper.countActiveSessions("emp-owner", TENANT)).thenReturn(3);
+
+        AgentEmployee chosen = service.assignToOnlineSeat(session);
+
+        assertThat(chosen).isNotNull();
+        assertThat(chosen.getId()).isEqualTo("emp-owner");
+        verify(agentSessionService).assignSession("s-1", "emp-owner");
+        // 走了负责人路由就**不再**扫负载列表（避免"别人负载更低"把老客户抢走）
+        verify(agentEmployeeMapper, never()).selectList(any());
+    }
+
+    @Test
+    @DisplayName("负责人离线 ⇒ 回落负载分配（顾客仍要有人接）")
+    void fallsBackWhenOwnerOffline() {
+        AgentSession session = AgentSession.builder()
+                .id("s-1").tenantId(TENANT).status("waiting").customerId("c-1").reason("客户要人工").build();
+        when(customerProfileMapper.selectById("c-1")).thenReturn(CustomerProfile.builder()
+                .id("c-1").tenantId(TENANT).ownerUserId("user-owner").build());
+        when(agentEmployeeMapper.selectOne(any())).thenReturn(
+                employee("emp-owner", "user-owner", AgentEmployee.STATUS_OFFLINE, 5));
+        when(agentEmployeeMapper.selectList(any())).thenReturn(List.of(
+                employee("emp-b", "user-b", AgentEmployee.STATUS_ONLINE, 5)));
+        when(agentSessionMapper.countActiveSessions("emp-b", TENANT)).thenReturn(0);
+
+        AgentEmployee chosen = service.assignToOnlineSeat(session);
+
+        assertThat(chosen).isNotNull();
+        assertThat(chosen.getId()).isEqualTo("emp-b");
+        verify(agentSessionService).assignSession("s-1", "emp-b");
+    }
+
+    @Test
+    @DisplayName("负责人满额 ⇒ 回落负载分配")
+    void fallsBackWhenOwnerFull() {
+        AgentSession session = AgentSession.builder()
+                .id("s-1").tenantId(TENANT).status("waiting").customerId("c-1").reason("客户要人工").build();
+        when(customerProfileMapper.selectById("c-1")).thenReturn(CustomerProfile.builder()
+                .id("c-1").tenantId(TENANT).ownerUserId("user-owner").build());
+        when(agentEmployeeMapper.selectOne(any())).thenReturn(
+                employee("emp-owner", "user-owner", AgentEmployee.STATUS_ONLINE, 1));
+        when(agentSessionMapper.countActiveSessions("emp-owner", TENANT)).thenReturn(1);
+        when(agentEmployeeMapper.selectList(any())).thenReturn(List.of(
+                employee("emp-b", "user-b", AgentEmployee.STATUS_ONLINE, 5)));
+        when(agentSessionMapper.countActiveSessions("emp-b", TENANT)).thenReturn(2);
+
+        AgentEmployee chosen = service.assignToOnlineSeat(session);
+
+        assertThat(chosen).isNotNull();
+        assertThat(chosen.getId()).isEqualTo("emp-b");
+        verify(agentSessionService).assignSession("s-1", "emp-b");
     }
 }

@@ -4,8 +4,10 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.migao.admin.dto.CreateNotificationRequest;
 import com.migao.admin.entity.AgentEmployee;
 import com.migao.admin.entity.AgentSession;
+import com.migao.admin.entity.CustomerProfile;
 import com.migao.admin.mapper.AgentEmployeeMapper;
 import com.migao.admin.mapper.AgentSessionMapper;
+import com.migao.admin.mapper.CustomerProfileMapper;
 import com.migao.admin.service.AgentSessionService;
 import com.migao.admin.service.NotificationService;
 import lombok.RequiredArgsConstructor;
@@ -26,9 +28,12 @@ import java.util.List;
  *
  * <h2>口径（可复算）</h2>
  * <ol>
- *   <li><b>选人</b>：同租户、{@code status='online'}、且「进行中会话数 &lt; max_concurrent_sessions」的坐席中，
- *       取**进行中会话最少**的一个；并列取 {@code updated_at} 最早、再并列取 {@code id}
- *       （查询已按此排序，扫描时用严格小于 ⇒ 先到者胜）⇒ 同一输入必得同一结果。</li>
+ *   <li><b>选人（两段）</b>：
+ *       ① **客户负责人优先**（issue #9574 的既有口径）：会话带 {@code customerId} 且该客户档案有
+ *         {@code owner_user_id}、负责人在线且未满额 ⇒ 直接分给负责人（老客户不该被抢）；
+ *       ② 否则在同租户、{@code status='online'}、且「进行中会话数 &lt; max_concurrent_sessions」的坐席中，
+ *         取**进行中会话最少**的一个；并列取 {@code updated_at} 最早、再并列取 {@code id}
+ *         （查询已按此排序，扫描时用严格小于 ⇒ 先到者胜）⇒ 同一输入必得同一结果。</li>
  *   <li><b>写入</b>：复用 {@link AgentSessionService#assignSession}（#6962 的「条件更新抢会话 +
  *       {@code FOR UPDATE} 锁员工行抢额度」两道闸），**不新开**一条绕开闸的写路径。</li>
  *   <li><b>无人可接</b>（无人在线 / 全部满额）⇒ **不分配**，会话留在「待接待」——
@@ -59,6 +64,7 @@ public class KfAutoAssignService {
 
     private final AgentEmployeeMapper agentEmployeeMapper;
     private final AgentSessionMapper agentSessionMapper;
+    private final CustomerProfileMapper customerProfileMapper;
     private final AgentSessionService agentSessionService;
     private final NotificationService notificationService;
 
@@ -75,7 +81,10 @@ public class KfAutoAssignService {
             return null;
         }
         Long tenantId = session.getTenantId();
-        AgentEmployee seat = pickSeat(tenantId);
+        AgentEmployee seat = pickOwner(session, tenantId);
+        if (seat == null) {
+            seat = pickSeat(tenantId);
+        }
         if (seat == null) {
             log.info("[kf-auto-assign] 没有可接的在线坐席，会话保持待接待 session={}", session.getId());
             return null;
@@ -92,6 +101,39 @@ public class KfAutoAssignService {
         log.info("[kf-auto-assign] 转人工已自动分配 session={} seat={} seatName={}",
                 session.getId(), seat.getId(), seat.getName());
         return seat;
+    }
+
+    /**
+     * 客户负责人优先（既有口径见 {@code KfCustomerBindingService#routeToOwner} / 用例 KF-057）：
+     * 负责人**在线且未满额**才接手 —— 离线/满额/没有负责人 ⇒ 返回 null，回落负载分配。
+     */
+    AgentEmployee pickOwner(AgentSession session, Long tenantId) {
+        if (!StringUtils.hasText(session.getCustomerId())) {
+            return null;
+        }
+        CustomerProfile profile = customerProfileMapper.selectById(session.getCustomerId());
+        if (profile == null || !tenantId.equals(profile.getTenantId())
+                || !StringUtils.hasText(profile.getOwnerUserId())) {
+            return null;
+        }
+        AgentEmployee owner = agentEmployeeMapper.selectOne(new LambdaQueryWrapper<AgentEmployee>()
+                .eq(AgentEmployee::getTenantId, tenantId)
+                .eq(AgentEmployee::getUserId, profile.getOwnerUserId())
+                .last("LIMIT 1"));
+        if (owner == null || !AgentEmployee.STATUS_ONLINE.equals(owner.getStatus())) {
+            return null;
+        }
+        return hasCapacity(owner, tenantId) ? owner : null;
+    }
+
+    /** 该坐席还能不能再接一条（进行中会话数 &lt; 上限）。 */
+    boolean hasCapacity(AgentEmployee employee, Long tenantId) {
+        if (employee == null || !StringUtils.hasText(employee.getId())) {
+            return false;
+        }
+        int max = employee.getMaxConcurrentSessions() == null
+                ? DEFAULT_MAX_CONCURRENT : employee.getMaxConcurrentSessions();
+        return agentSessionMapper.countActiveSessions(employee.getId(), tenantId) < max;
     }
 
     /** 负载最低的在线坐席（满额跳过）；没有可接的 ⇒ {@code null}。 */
@@ -113,9 +155,9 @@ public class KfAutoAssignService {
             if (employee == null || !StringUtils.hasText(employee.getId())) {
                 continue;
             }
+            int active = agentSessionMapper.countActiveSessions(employee.getId(), tenantId);
             int max = employee.getMaxConcurrentSessions() == null
                     ? DEFAULT_MAX_CONCURRENT : employee.getMaxConcurrentSessions();
-            int active = agentSessionMapper.countActiveSessions(employee.getId(), tenantId);
             if (active >= max) {
                 continue;
             }
