@@ -6,6 +6,19 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 在线接待工作台按企微状态拦截发送：补 state=4，收紧结束/接管守卫（2026-12-05，issue #9643）
+
+- **改前**：发送侧 `KfSendService` 只拦 2/3；state=4 在 `closed_at` 尚未补填时（#9556）可入队并白扣额度，
+  `kfCanReply` 也把 4 当可发。`endHumanSession` 没有 state 守卫，内部面 `/api/internal/kf/end` 可绕过
+  监听器的 state==3 直接发 `2→4`（文档非法；#9553 实测 95016）。`transferToHuman` 对 2/3/4 也会建本地
+  人工会话 ⇒ 坐席拿到一个能打字但发不出去的会话。
+- **改后**：`0/1 可发` 真值表三层承载 —— 入队前（2/3/4 拒绝，不扣预算）、出站回执（95018 落 failed）、
+  界面（2/3/4 禁用并说明）。直接结束只接受 state=3；接管只接受 0/1，2/3/4 明确报错并给下一步。
+  `2→4` 仍只在「2→3 缺接待人员」时作为最后出口尝试（#9549，失败明确报错）。
+- **判据**：`KfSendServiceTest#blockedByWecomState`（2/3/4）、`KfTransferServiceTest#endHumanRejectsPool`、
+  `KfTransferServiceTest#transferRejectsNonAiState`、`frontend/admin-web/tests/unit/lib/kf-session-status.test.ts`
+  （state=4）；文档 `docs/wechat-kf-runtime-rules.md` 与审计报告 `docs/design/wechat-kf-state-machine-audit-2026-12-05.md`。
+
 ### 在线接待底部约 100px 空白带回填给内容、黄金策浮球从 56×56 缩到 40×40（2026-12-05，issue #9629）
 
 - **改前**（1419×566 实拍，用户报「底部这么多空白怎么白白浪费了空间」+「这个按钮可以参考阿里云的

@@ -56,7 +56,7 @@ class KfTransferServiceTest {
     @DisplayName("转人工只建本地会话，**不切企微状态**（issue #9432：state=2 会让 API 发消息被拒）")
     void transferOk() {
         when(remoteMapper.selectBySessionId("s1")).thenReturn(KfSessionRemote.builder()
-                .sessionId("s1").openKfid("wk").externalUserid("wm").build());
+                .sessionId("s1").openKfid("wk").externalUserid("wm").state(1).build());
         when(sessionMapper.selectById("s1")).thenReturn(Session.builder()
                 .id("s1").tenantId(1L).customerId("c1").channel("wechat_kf").build());
         when(channelMapper.selectByOpenKfid("wk")).thenReturn(KfChannel.builder().corpId("corp").build());
@@ -88,10 +88,24 @@ class KfTransferServiceTest {
     }
 
     @Test
+    @DisplayName("接管只允许 0/1；state=2/3/4 ⇒ 拒绝，不建一个发不出消息的人工会话")
+    void transferRejectsNonAiState() {
+        for (int state : new int[]{2, 3, 4}) {
+            when(remoteMapper.selectBySessionId("s1")).thenReturn(KfSessionRemote.builder()
+                    .sessionId("s1").openKfid("wk").externalUserid("wm").state(state).build());
+            assertThatThrownBy(() -> service.transferToHuman(1L, "s1", "x"))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("state=" + state);
+        }
+        verify(agentSessionService, never())
+                .createSessionForHandoff(anyString(), any(), anyLong(), anyString());
+    }
+
+    @Test
     @DisplayName("结束人工：trans(4) + closeSession；已关闭则幂等返回")
     void endHuman() {
         when(remoteMapper.selectBySessionId("s1")).thenReturn(KfSessionRemote.builder()
-                .sessionId("s1").openKfid("wk").externalUserid("wm").build());
+                .sessionId("s1").openKfid("wk").externalUserid("wm").state(3).build());
         when(channelMapper.selectByOpenKfid("wk")).thenReturn(KfChannel.builder().corpId("corp").build());
         when(tokenService.token(any(KfChannel.class))).thenReturn("tok");
 
@@ -103,6 +117,19 @@ class KfTransferServiceTest {
                 .sessionId("s1").closedAt(java.time.OffsetDateTime.now()).build());
         service.endHumanSession(1L, "s1", "human_end");
         verify(client, times(1)).transServiceState(anyString(), anyString(), anyString(), anyInt());
+    }
+
+    @Test
+    @DisplayName("直接结束只允许 state=3；state=2 不得发 2→4（#9553：95016）")
+    void endHumanRejectsPool() {
+        when(remoteMapper.selectBySessionId("s1")).thenReturn(KfSessionRemote.builder()
+                .sessionId("s1").openKfid("wk").externalUserid("wm").state(2).build());
+
+        assertThatThrownBy(() -> service.endHumanSession(1L, "s1", "human_end"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("state=2");
+        verify(client, never()).transServiceState(anyString(), anyString(), anyString(), anyInt());
+        verify(remoteMapper, never()).closeSession(anyString(), anyString());
     }
 
     @Test

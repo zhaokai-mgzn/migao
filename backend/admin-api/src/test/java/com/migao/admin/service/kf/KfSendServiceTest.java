@@ -73,7 +73,7 @@ class KfSendServiceTest {
     }
 
     @Test
-    @DisplayName("企微侧 2/3（排队等人工 / 由人工接待）⇒ **入队前**拒绝：不扣额度、不写 outbox（issue #9494）")
+    @DisplayName("企微侧 2/3/4（排队等人工 / 由人工接待 / 已结束）⇒ **入队前**拒绝：不扣额度、不写 outbox（issue #9494）")
     void blockedByWecomState() {
         when(sessionMapper.selectById("s1")).thenReturn(Session.builder()
                 .id("s1").tenantId(1L).channel("wechat_kf").build());
@@ -94,6 +94,13 @@ class KfSendServiceTest {
         assertThatThrownBy(() -> service.enqueueReply(1L, "s1", "你好"))
                 .isInstanceOf(KfStateBlockedException.class)
                 .hasMessageContaining("排队等待人工接入");
+
+        // 4（已结束）同样拦：本地 closed_at 可能还没补上（#9556），不能靠它兜底
+        when(stateRefresher.refresh(remote)).thenReturn(4);
+        assertThatThrownBy(() -> service.enqueueReply(1L, "s1", "你好"))
+                .isInstanceOf(KfStateBlockedException.class)
+                .hasMessageContaining("已结束");
+        verify(budgetMapper, never()).tryConsume(anyString(), anyLong());
     }
 
     @Test
