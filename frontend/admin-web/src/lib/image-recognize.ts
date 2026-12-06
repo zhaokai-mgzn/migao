@@ -20,6 +20,19 @@ import { nextTempId, normalizeDoorWidth, rebuildSkus, sameDoorWidth } from './sk
 export const RECOGNIZE_SOURCE_TAG = '[图片识别]'
 
 /**
+ * 多行单的一行（issue #9677；与 ai-agent `recognizer.extract_line_items` 同形）。
+ *
+ * 🔴 定义放在**快通道模块**：快通道不许 import 深通道（判据 = 深通道测试文件的
+ * 「快通道文件零引用深通道」）；深通道的计划形状从**这里**引用（依赖方向仍是单向的）。
+ */
+export interface PageFillLineItem {
+  name: string
+  quantity?: string | null
+  width?: string | null
+  height?: string | null
+}
+
+/**
  * 单次识别的图片上限（issue #9666；与契约 `imageRecognizeApi` 的 **1..3 张**一致）。
  * 唯一实现：页面按它截断并提示，组件不再各写一个 3。
  */

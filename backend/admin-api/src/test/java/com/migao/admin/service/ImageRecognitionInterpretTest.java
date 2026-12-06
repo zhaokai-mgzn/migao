@@ -229,11 +229,13 @@ class ImageRecognitionInterpretTest {
     void pageFillPlanSerializesWithFrozenKeys() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         JsonNode node = mapper.readTree(mapper.writeValueAsString(
-                new com.migao.admin.dto.PageFillPlan("page_fill", "product", List.of())));
+                new com.migao.admin.dto.PageFillPlan("page_fill", "product", List.of(), List.of())));
 
         assertThat(node.has("component")).isTrue();
         assertThat(node.has("target_type")).isTrue();
         assertThat(node.has("targetType")).isFalse();
         assertThat(node.get("fields").isArray()).isTrue();
+        assertThat(node.get("line_items").isArray()).isTrue();
+        assertThat(node.has("lineItems")).isFalse();
     }
 }

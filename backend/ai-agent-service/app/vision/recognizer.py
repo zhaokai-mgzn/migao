@@ -35,7 +35,7 @@ import asyncio
 import json
 import re
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from langchain_core.messages import HumanMessage
 from loguru import logger
@@ -56,6 +56,13 @@ FIELD_MARKER = "[图片识别]"
 
 #: 单次 vision 调用上限（与对话路径的 LLM_CALL_TIMEOUT_S 同量级；页面入口是同步等待）
 VISION_CALL_TIMEOUT_S = 60.0
+
+#: 多行单的**行级字段**（issue #9677）—— **不是** `TARGET_FIELDS` 里那些「逐格填表」的字段，
+#: 而是「一张图里的 N 套帘」的结构化行；每行四格，值仍是字符串 / null。
+LINE_ITEM_KEYS: Tuple[str, ...] = ("name", "quantity", "width", "height")
+
+#: 行数上限（真实手写单不会超过这个量级；防模型把整页表格抄成几百行白烧 token）
+MAX_LINE_ITEMS = 20
 
 _THINK_RE = re.compile(r"<think(?:ing)?>[\s\S]*?</think(?:ing)?>")
 _MOBILE_RE = re.compile(r"^1[3-9]\d{9}$")
@@ -156,6 +163,19 @@ def build_messages(
         "潦草/模糊的低于 0.6。",
         "4. 不要输出任何解释文字，只要那一个 JSON 对象。",
     ]
+    if target_type == "order":
+        lines += [
+            "",
+            "多行单（**可选**：只有图上真的按行写了多套帘时才输出）：",
+            '在上述 JSON 里**另加**一个键 "line_items": [{"name": "<这一行的商品/部位>", '
+            '"quantity": "<数量或 null>", "width": "<帘宽或 null>", "height": "<帘高或 null>"}]',
+            "1. 只有**名称读得清**的行才产出；名称读不清 ⇒ **整行不产出**"
+            "（不要猜这一行在说哪套帘）。",
+            "2. 数量 / 帘宽 / 帘高看不清 ⇒ 该格 null；**不得**从别的行借用、"
+            "**不得**按出现顺序推断。",
+            "3. 帘宽 / 帘高必须**写明方向**；`2.8×2.4` 这种没标方向的写法 ⇒ 两格都 null。",
+            '4. 图上只有一套帘 / 没有多行信息 ⇒ "line_items": []（不要编）。',
+        ]
     if hint:
         lines += [
             "",
@@ -200,12 +220,58 @@ def extract_fields(target_type: str, raw_text: str) -> List[dict]:
     return fields
 
 
+def extract_line_items(target_type: str, raw_text: str) -> List[dict]:
+    """多行单 → **行级清单**（issue #9677）；只产出看得清的行，看不清的格留 `None`。
+
+    四条（每条都能单独变红，判据 = `tests/test_vision/test_recognizer.py::TestLineItems`）：
+
+    1. 只对 `order` 生效（商品 / 入库 / 发货 / 批次没有「一张图多套」的语义）；
+    2. `name` 读不清 ⇒ **整行丢掉**：不知道这一行在说哪套帘，猜行 = 猜商品；
+    3. 数量 / 帘宽 / 帘高复用既有硬闸（`_normalise_quantity` / `_normalise_size`），
+       不合法 ⇒ 该格 `None`（**不猜**；`2.8×2.4` 没写方向也走同一条闸，两格都留空）；
+    4. 行数封顶 `MAX_LINE_ITEMS`（防整页表格把 token 烧穿）。
+    """
+    if target_type != "order":
+        return []
+    parsed = _parse_json(raw_text) or {}
+    rows = parsed.get("line_items")
+    if not isinstance(rows, list):
+        return []
+    out: List[dict] = []
+    for row in rows[:MAX_LINE_ITEMS]:
+        if not isinstance(row, dict):
+            continue
+        name = _as_text(row.get("name"))
+        if not name:
+            continue
+        out.append({
+            "name": name,
+            "quantity": _optional_normalised(row.get("quantity"), _normalise_quantity),
+            "width": _optional_normalised(row.get("width"), _normalise_size),
+            "height": _optional_normalised(row.get("height"), _normalise_size),
+        })
+    return out
+
+
+def _optional_normalised(
+    value: Any,
+    normalise: Callable[[str], Tuple[Optional[str], Optional[str]]],
+) -> Optional[str]:
+    """一格可选的规范值：空 / 缺 ⇒ `None`；有值 ⇒ 过该格的硬闸（不合法 ⇒ `None`，不猜）。"""
+    text = _as_text(value)
+    if not text:
+        return None
+    normalised, _reason = normalise(text)
+    return normalised
+
+
 async def recognize(
     target_type: str,
     images: Any,
     *,
     tenant_id: Optional[int] = None,
     hint: Optional[str] = None,
+    include_line_items: bool = False,
 ) -> dict:
     """页面路径的**唯一**入口：图 → 结构化字段。
 
@@ -222,6 +288,14 @@ async def recognize(
         raise ValueError("没有可用的图片：URL 必须是 https:// 或 /api/files 开头")
 
     messages = build_messages(target_type, urls, hint=hint)
+
+    def _degraded() -> dict:
+        # 默认**不带** `line_items`：`/vision/recognize` 的返回体恰好三键（既有判据）
+        result = {"target_type": target_type, "fields": [], "degraded": True}
+        if include_line_items:
+            result["line_items"] = []
+        return result
+
     try:
         llm = LLMFactory.create_vision_llm()
         response = await asyncio.wait_for(llm.ainvoke(messages), timeout=VISION_CALL_TIMEOUT_S)
@@ -231,7 +305,7 @@ async def recognize(
             f"[vision] 识别调用失败，降级为空字段 | target={target_type} "
             f"tenant={tenant_id} error={e.__class__.__name__}: {e}"
         )
-        return {"target_type": target_type, "fields": [], "degraded": True}
+        return _degraded()
 
     fields = extract_fields(target_type, raw_text)
     if not any(f["value"] for f in fields):
@@ -239,8 +313,11 @@ async def recognize(
             f"[vision] 未识别到可用字段 | target={target_type} tenant={tenant_id} "
             f"text_len={len(raw_text)}"
         )
-        return {"target_type": target_type, "fields": [], "degraded": True}
-    return {"target_type": target_type, "fields": fields, "degraded": False}
+        return _degraded()
+    result = {"target_type": target_type, "fields": fields, "degraded": False}
+    if include_line_items:
+        result["line_items"] = extract_line_items(target_type, raw_text)
+    return result
 
 
 # ── 内部：纯函数分解（便于逐个写死断言）─────────────────────────────────────

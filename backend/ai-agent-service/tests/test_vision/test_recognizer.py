@@ -29,6 +29,7 @@ from app.vision.recognizer import (
     FIELD_MARKER,
     build_messages,
     extract_fields,
+    extract_line_items,
     recognize,
 )
 from app.vision.targets import REFERENCE_KEYS, TARGET_FIELDS
@@ -519,6 +520,49 @@ class TestMerchantHintInVisionPrompt:
             if "HINT_DELIMITER_OPEN =" in p.read_text(encoding="utf-8")
         )
         assert hits == ["hint.py"]
+
+
+class TestLineItems:
+    """多行手写单的**行级结构**（issue #9677）—— 只产出看得清的行，看不清的格留 null。"""
+
+    PAYLOAD = """{"fields": {"customer_name": {"value": "张三", "confidence": 0.95}},
+      "line_items": [
+        {"name": "客厅", "quantity": "1套", "width": "2.8米", "height": "2.6米"},
+        {"name": "卧室", "quantity": null, "width": "2.8×2.4", "height": null},
+        {"quantity": "2套", "width": "3.0", "height": "2.7"}
+      ]}"""
+
+    def test_prompt_asks_for_line_items_only_on_the_order_target(self):
+        order_prompt = build_messages("order", ["https://oss.example.com/a.jpg"])[0].content[0]["text"]
+        product_prompt = build_messages("product", ["https://oss.example.com/a.jpg"])[0].content[0]["text"]
+        assert '"line_items"' in order_prompt
+        assert "整行不产出" in order_prompt
+        assert "line_items" not in product_prompt
+
+    def test_rows_without_a_name_are_dropped_and_unclear_cells_stay_null(self):
+        rows = extract_line_items("order", self.PAYLOAD)
+        # 第三行没有 name（不知道在说哪套帘）⇒ 整行丢掉；第二行「2.8×2.4」方向不明 ⇒ 两格都不猜
+        assert [r["name"] for r in rows] == ["客厅", "卧室"]
+        assert rows[0] == {"name": "客厅", "quantity": "1", "width": "2.8", "height": "2.6"}
+        assert rows[1] == {"name": "卧室", "quantity": None, "width": None, "height": None}
+
+    def test_non_order_targets_have_no_line_items(self):
+        assert extract_line_items("product", self.PAYLOAD) == []
+
+    @pytest.mark.asyncio
+    async def test_recognize_can_include_line_items_and_defaults_to_three_keys(self):
+        stub = VisionStub(self.PAYLOAD)
+        with stub.install():
+            with_items = await recognize(
+                "order", ["https://oss.example.com/a.jpg"], include_line_items=True
+            )
+        assert [r["name"] for r in with_items["line_items"]] == ["客厅", "卧室"]
+
+        stub = VisionStub(self.PAYLOAD)
+        with stub.install():
+            default = await recognize("order", ["https://oss.example.com/a.jpg"])
+        # 默认**不加键**：`/vision/recognize` 的返回体恰好三键（既有判据）
+        assert "line_items" not in default
 
 
 # ══════════════════════════════════════════════════════════════════════════════════

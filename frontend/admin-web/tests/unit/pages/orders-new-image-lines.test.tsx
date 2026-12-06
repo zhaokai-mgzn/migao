@@ -263,6 +263,35 @@ async function recognizeFull(overrides: Record<string, string> = {}) {
   })
 }
 
+/** 识别计划：多行单（issue #9677）—— 行级名称 / 数量 / 帘宽 / 帘高 */
+async function recognizeRows(
+  rows: Array<{ name: string; quantity?: string; width?: string; height?: string }>,
+) {
+  await act(async () => {
+    window.dispatchEvent(
+      new CustomEvent(PAGE_FILL_EVENT, {
+        detail: {
+          component: PAGE_FILL_COMPONENT,
+          target_type: 'order',
+          fields: [
+            {
+              key: 'customer_name',
+              label: '客户名',
+              value: '张三',
+              source: PAGE_FILL_SOURCE_RECOGNIZED,
+              reason: null,
+              candidates: [],
+              note: null,
+              note_source: null,
+            },
+          ],
+          line_items: rows,
+        },
+      }),
+    )
+  })
+}
+
 /** 客户档案（字段口径 = `handlePickCustomer` 读的那几个；#9670） */
 const MATCHED_CUSTOMER = {
   id: 'c1',
@@ -449,6 +478,33 @@ describe('NewOrderPage — 明细 → 候选 → 选品 → 建订单行（#5345
     )
     expect(screen.getByTestId('recognized-marker-customerPhone')).toBeInTheDocument()
     expect((screen.getByPlaceholderText('请输入收货人姓名') as HTMLInputElement).value).toBe('')
+  })
+
+  it('多行单按行落值（#9677）：尺寸不预填到第一行空行，选中该行商品建行后才落值', async () => {
+    render(<NewOrderPage />)
+    // 先给第一组选商品，让尺寸行渲染（没有商品时组里只有「选择商品」入口）
+    fireEvent.click(await screen.findByText('点击搜索并选择商品'))
+    fireEvent.click(await screen.findByText('雪尼尔遮光窗帘'))
+    await screen.findByText('窗宽 (米)')
+
+    await recognizeRows([
+      { name: '雪尼尔遮光窗帘', quantity: '2', width: '2.8', height: '2.6' },
+    ])
+
+    // 行级尺寸属于**该行**：不再预填到第一行空尺寸行（改前会填成 2.8）
+    expect(sizeInput('窗宽 (米)').value).toBe('')
+
+    fireEvent.click(await screen.findByTestId('order-line-picker-option-0-p1'))
+
+    // 建出来的那一行带走行级尺寸 + 尺寸徽标
+    await waitFor(() =>
+      expect(screen.getAllByTestId('recognized-marker-curtain_width').length).toBeGreaterThan(0),
+    )
+    const widthInputs = screen
+      .getAllByText('窗宽 (米)')
+      .map((el) => el.closest('div')!.querySelector('input') as HTMLInputElement)
+    expect(widthInputs.length).toBe(2)
+    expect(Number(widthInputs[1].value)).toBe(2.8)
   })
 
   it('判据 3/6/7：选品 ⇒ 建行（带 [图片识别] 徽标 + 单价取 SKU 价）且可就地改', async () => {
