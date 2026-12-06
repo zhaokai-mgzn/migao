@@ -321,7 +321,7 @@ export default function OrderFunnelCard() {
               ))}
             </div>
             <p className="mt-2 text-xs leading-relaxed text-neutral-400">
-              门槛由企业设置（`system:manage`）；三条全满足才显示「达到开闸条件」，本卡只展示进度，不自动开启 AI 自主下单。
+              门槛由企业管理员设置；三条全满足才显示「达到开闸条件」，本卡只展示进度，不自动开启 AI 自主下单。
             </p>
           </div>
         </>
