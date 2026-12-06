@@ -6,6 +6,17 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### C 端 AI 下单移除短信验证码：确认后直接建单（2026-12-06，issue #9682）
+
+- **改前**：C 端 `order_create` 强制 `sms_code`，顾客确认订单后还要再发一轮验证码；下单链路天然 ≥4 轮，
+  且验证码是主要流失点。
+- **改后**：移除 C 端短信验证码二次确认（`_needs_sms_verification` 恒 False；`sms_code` 字段保留兼容但被忽略）。
+  确认由「复述 + 确认卡 + 支付即确认 + 可撤单」承担；提示词新增 2–3 轮预算：首轮一次抽全、缺失槽位合并成
+  一条消息问全，顾客说「不需要加工项」不再发加工卡。
+- **判据**：`backend/ai-agent-service/tests/test_tools_order_create.py::TestOrderCreateNeedsSms` +
+  `tests/unit/test_tool_input_contract.py::test_customer_no_longer_needs_sms_code`（恒 False）+
+  用例 `CH-057`（3 条 `user_inputs` + `must_succeed: order_create` + `forbidden_text` 验证码）。
+
 ### 订单识图可「撤销本次识别」：只回滚仍等于识别值的字段/行（2026-12-05，issue #9678）
 
 - **改前**：识图预填一旦生效只能逐格手删；`[图片识别]` 徽标只增不减，尺寸 / 工艺要求写进行状态后
