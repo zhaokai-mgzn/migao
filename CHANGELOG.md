@@ -17,6 +17,22 @@
   `tests/unit/test_tool_input_contract.py::test_customer_no_longer_needs_sms_code`（恒 False）+
   用例 `CH-057`（3 条 `user_inputs` + `must_succeed: order_create` + `forbidden_text` 验证码）。
 
+### 订单识图支持多行手写单：按行带名称 / 数量 / 帘宽 / 帘高，写不清就留空（2026-12-06，issue #9677）
+
+- **改前**：订单侧只有**一组**帘宽 / 帘高与一个全局数量 —— 一张图写了两套帘时，尺寸只能落第一行、
+  数量按 1，第二套全要手填。
+- **改后**：识别内核新增**行级清单** `line_items`（`{name, quantity, width, height}`，**恒在**数组）：
+  - 只产出**名称读得清**的行（名称读不清 ⇒ **整行不产出**）；数量 / 帘宽 / 帘高看不清 ⇒ 该格 `null`
+    （不借用别的行、不按出现顺序推断；`2.8×2.4` 没写方向 ⇒ 两格都 `null`，沿用既有尺寸硬闸）；
+  - 页面：多行单的尺寸**不再**预填到第一行空行，而是随「商家选中该行商品」建行时落到**那一行**
+    （仍不自动建行、仍不猜商品；建出来的行带 `[图片识别]` 尺寸徽标）；
+  - 行级清单贯通 `/vision/interpret`（ai-agent）→ admin-api `PageFillPlan.line_items` → 页面计划
+    （深通道 `page_fill` 同样带，前端两个入口共用一份形状）；`/vision/recognize` 仍是三键（不膨胀既有返回体）。
+- **判据**：`tests/test_vision/test_recognizer.py::TestLineItems`、`test_interpret.py`（行级清单进计划）、
+  `test_deep_channel.py`（第四键恒在 + 形状守卫）、admin-api `ImageRecognitionInterpretControllerTest`
+  （`line_items` 透传 + 四键契约）、前端 `order-line-match.test.ts`（行级数量 / 尺寸 / 徽标）、
+  `orders-new-image-lines.test.tsx`（不预填第一行、建行后落值）。
+
 ### 订单识图可「撤销本次识别」：只回滚仍等于识别值的字段/行（2026-12-05，issue #9678）
 
 - **改前**：识图预填一旦生效只能逐格手删；`[图片识别]` 徽标只增不减，尺寸 / 工艺要求写进行状态后

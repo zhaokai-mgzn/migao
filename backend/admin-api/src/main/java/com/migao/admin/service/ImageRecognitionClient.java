@@ -239,7 +239,18 @@ public class ImageRecognitionClient {
                 Map<String, Object> mapped = objectMapper.convertValue(field, Map.class);
                 passthrough.add(mapped);
             }
-            return new PageFillResult(component, data.path("target_type").asText(targetType), passthrough);
+            // 多行单的行级清单（issue #9677）：缺键 / 非数组 ⇒ **空清单**（向后兼容旧 ai-agent；
+            // 它只是「没有多行信息」，不是「端点没说」—— 与 fields 的 fail-closed 判定不同）。
+            List<Map<String, Object>> lineItems = new ArrayList<>();
+            JsonNode rows = data.path("line_items");
+            if (rows.isArray()) {
+                for (JsonNode row : rows) {
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> mapped = objectMapper.convertValue(row, Map.class);
+                    lineItems.add(mapped);
+                }
+            }
+            return new PageFillResult(component, data.path("target_type").asText(targetType), passthrough, lineItems);
         } catch (BusinessException e) {
             throw e; // fail-closed 原样上抛（不吞、不降级）
         } catch (Exception e) {
@@ -298,6 +309,7 @@ public class ImageRecognitionClient {
      */
     public record PageFillResult(String component,
                                  String targetType,
-                                 List<Map<String, Object>> fields) {
+                                 List<Map<String, Object>> fields,
+                                 List<Map<String, Object>> lineItems) {
     }
 }

@@ -446,6 +446,26 @@ describe('解读模式（issue #6367 包 P3）', () => {
     expect(onSubmit).not.toHaveBeenCalled()
   })
 
+  it('「一键填入」把计划的 `line_items` 一并回传（#9677）', async () => {
+    const rows = [{ name: '客厅', quantity: '2', width: '2.8', height: '2.6' }]
+    mocks.interpret.mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          component: 'page_fill',
+          target_type: 'order',
+          fields: [PLAN_FIELDS[0]],
+          line_items: rows,
+        },
+      },
+    })
+    const { onRecognized } = renderAndPickFile({ interpret: true, targetType: 'order' })
+    await waitFor(() => expect(screen.getByTestId('form-interpret-card')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('form-interpret-fill'))
+    expect(onRecognized).toHaveBeenCalledTimes(1)
+    expect(onRecognized.mock.calls[0][1]).toEqual({ lineItems: rows })
+  })
+
   it('结果卡优先挂到页面专属落点（订单页 `of-interpret-slot`；#9669）', async () => {
     const slot = document.createElement('div')
     slot.setAttribute('data-testid', 'of-interpret-slot')

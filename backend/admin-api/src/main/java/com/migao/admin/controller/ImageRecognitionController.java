@@ -142,7 +142,8 @@ public class ImageRecognitionController {
 
         ImageRecognitionClient.PageFillResult result =
                 imageRecognitionClient.interpret(targetType, images, hint);
-        return ApiResponse.success(new PageFillPlan(result.component(), result.targetType(), result.fields()));
+        return ApiResponse.success(new PageFillPlan(
+                result.component(), result.targetType(), result.fields(), result.lineItems()));
     }
 
     /**

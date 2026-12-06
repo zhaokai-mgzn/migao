@@ -14,7 +14,8 @@ import java.util.Map;
  *
  * <pre>{@code
  * {"component":"page_fill","target_type":"product",
- *  "fields":[{"key","label","value","source","reason","candidates","note","note_source"}]}
+ *  "fields":[{"key","label","value","source","reason","candidates","note","note_source"}],
+ *  "line_items":[{"name","quantity","width","height"}]}
  * }</pre>
  *
  * <p>🔴 <b>键名是 snake_case</b>（{@code target_type} / {@code note_source}）—— 全局 ObjectMapper
@@ -40,5 +41,15 @@ public record PageFillPlan(
          * <p>{@code value} 非空 ⇒ {@code source ∈ {"[图片识别]", "[黄金策解读]"}}（来源可区分）；
          * {@code value == null} ⇒ 该格**故意留空**、{@code reason} 说明原因；歧义格带 {@code candidates}。</p>
          */
-        @JsonInclude(JsonInclude.Include.ALWAYS) List<Map<String, Object>> fields) {
+        @JsonInclude(JsonInclude.Include.ALWAYS) List<Map<String, Object>> fields,
+
+        /**
+         * 多行单的**行级清单**（issue #9677）：{@code [{name, quantity, width, height}]}。
+         *
+         * <p>与 {@code fields} 同为**恒在**（空数组 = 没有多行信息，不是「端点没说」）；
+         * 每行四格由 ai-agent 内核的硬闸校验过（名称必填；尺寸 / 数量非法 ⇒ null），
+         * 本侧只做**原样搬运**，不重算、不改键名。</p>
+         */
+        @JsonProperty("line_items") @JsonInclude(JsonInclude.Include.ALWAYS)
+        List<Map<String, Object>> lineItems) {
 }
