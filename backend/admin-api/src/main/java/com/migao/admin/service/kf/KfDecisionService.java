@@ -1,5 +1,6 @@
 package com.migao.admin.service.kf;
 
+import com.migao.admin.mapper.TenantAiConfigMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
@@ -20,6 +21,10 @@ import java.util.regex.Pattern;
  *   <li><b>判定不可用</b>（超时 / 异常 / 空结果）⇒ 回退规则结论 {@code AI_REPLY}，
  *       {@code /decide} 永不因判定服务故障而抛错。</li>
  * </ol>
+ *
+ * <p>issue #9704（用户裁定「开闸后 AI 先处理，超时才转」）：{@code ai_ordering_enabled=true} 时，
+ * <b>语义升级不再转人工</b>；<b>明确要人工 / 风险词仍然转</b>（安全侧不放松），
+ * 生成超时 / 失败 / 空正文 / 假承诺仍由 {@code KfAiReplyLoop} fail-closed 转人工。</p>
  */
 @Service
 @ConditionalOnProperty(prefix = "wechat.kf", name = "enabled", havingValue = "true")
@@ -46,9 +51,11 @@ public class KfDecisionService {
     static final List<String> RISK_WORDS = List.of("投诉", "退款", "赔偿", "起诉", "律师", "曝光", "差评");
 
     private final KfJudgeClient judgeClient;
+    private final TenantAiConfigMapper tenantAiConfigMapper;
 
-    public KfDecisionService(KfJudgeClient judgeClient) {
+    public KfDecisionService(KfJudgeClient judgeClient, TenantAiConfigMapper tenantAiConfigMapper) {
         this.judgeClient = judgeClient;
+        this.tenantAiConfigMapper = tenantAiConfigMapper;
     }
 
     public record Decision(String decision, String reason) {
@@ -64,6 +71,11 @@ public class KfDecisionService {
         }
         if (RISK_WORDS.stream().anyMatch(content::contains)) {
             return new Decision("ESCALATE_HUMAN", "高风险词命中");
+        }
+        // issue #9704（用户裁定「开闸后 AI 先处理，超时才转」）：开闸 ⇒ 语义升级不再转人工；
+        // 明确要人工 / 风险词已在上方先判（永不漏），生成超时/失败/空正文仍由 KfAiReplyLoop fail-closed 转人工。
+        if (Boolean.TRUE.equals(tenantAiConfigMapper.selectAiOrderingEnabled(tenantId))) {
+            return new Decision("AI_REPLY", "开闸：AI 先处理（语义升级不转人工；超时/失败才转）");
         }
         try {
             Optional<KfJudgeClient.Verdict> verdict = judgeClient.judge(tenantId, sessionId, content);

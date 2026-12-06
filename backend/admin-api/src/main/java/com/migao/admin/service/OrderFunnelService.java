@@ -119,8 +119,9 @@ public class OrderFunnelService {
      * <p>开启：**当场重算**近 7 天漏斗，三条门槛全达标才写 `ai_ordering_enabled=true`；
      * 未达标 ⇒ 422 并逐条说出差在哪（不靠前端自觉）。关闭：随时可，不需要达标。</p>
      *
-     * <p>⚠️ 本轮只落「决策/审计状态」：`order_create` 行为**未变**；开启后具体放开什么
-     * 需要产品定义（另单）。</p>
+     * <p>issue #9704（用户裁定「开闸后 AI 先处理，超时才转」）：开启后 KF 判定**不再因
+     * 「语义升级」转人工**；明确要人工 / 高风险词仍转，生成超时 / 失败 / 空正文仍由
+     * {@code KfAiReplyLoop} fail-closed 转人工。`order_create` 下单行为不变。</p>
      */
     @Transactional
     public OrderFunnelThresholds updateEnabled(Long tenantId, OrderFunnelEnabledRequest request) {

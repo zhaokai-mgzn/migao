@@ -77,7 +77,7 @@ public class TenantAiConfig {
 
     private java.math.BigDecimal orderingGateAiPaidRate;
 
-    /** AI 自主下单开关（本轮仅落库/展示，未接自动开闸）。 */
+    /** AI 自主下单开关（#9700/#9704）：开启后 KF 语义升级不转人工（AI 先处理）；下单行为不变。 */
     private Boolean aiOrderingEnabled;
 
     @TableField(fill = FieldFill.INSERT)

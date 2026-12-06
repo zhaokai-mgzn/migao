@@ -27,9 +27,9 @@ function gateValueText(gate: FunnelGate): string {
 /**
  * AI 下单漏斗 + 开闸进度条（issue #9697，父单 #9682）。
  *
- * 数据源 = `GET /api/admin/agent/orders/funnel`（#9694）。本卡**只展示**：
- * 三条门槛全满足 ⇒ 标「达到开闸条件」；门槛由企业「调整门槛」改（`system:manage`，issue #9700），
- * 但**不改后端开关**（`ai_ordering_enabled` 仅落库/展示，开闸动作另单）。
+ * 数据源 = `GET /api/admin/agent/orders/funnel`（#9694）。门槛由企业「调整门槛」改（`system:manage`）；
+ * 达标后可「开启 AI 自主下单」（#9702）：开启后 KF **语义升级不再转人工**（AI 先处理），
+ * 超时/失败/空正文仍转，明确要人工 / 高风险词仍转（#9704）；`order_create` 下单行为不变。
  *
  * 四态（与工作台其它读数同纪律，issue #6701）：
  * ① 加载中 ⇒ 骨架；② 失败且无数据 ⇒ 「加载失败」+ 重试；
@@ -381,7 +381,7 @@ export default function OrderFunnelCard() {
               ))}
             </div>
             <p className="mt-2 text-xs leading-relaxed text-neutral-400">
-              门槛由企业管理员设置；三条全满足才显示「达到开闸条件」，达标后可在此开启。开启只记录决策，不自动改变下单行为。
+              门槛由企业管理员设置；三条全满足才显示「达到开闸条件」，达标后可在此开启。开启后：语义升级不再转人工（AI 先处理），超时/失败仍转；明确要人工/高风险词仍转。下单行为不变。
             </p>
           </div>
         </>
