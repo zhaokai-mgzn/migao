@@ -28,6 +28,7 @@ class AgentState(TypedDict):
     tenant_name: Optional[str]       # 企业名称（注入到 System Prompt，对应「企业基础信息」设置）
     session_id: str
     role: str
+    identity_type: str               # 调用通道（wechat_kf / wechat_mini；issue #9706 写工具准入闸）
     permissions: list[str]           # 细粒度权限码列表（与后端 @RequirePermission 同源）
 
     # 意图识别

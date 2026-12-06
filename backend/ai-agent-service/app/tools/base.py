@@ -243,6 +243,10 @@ class ToolContext(BaseModel):
     user_id: str = Field(..., description="用户 ID")
     session_id: Optional[str] = Field(None, description="会话 ID")
     role: str = Field("customer", description="用户角色: customer/admin/agent")
+    identity_type: str = Field(
+        "wechat_mini",
+        description="调用通道身份类型（issue #9706）：wechat_kf=微信客服；旧小程序/网页=wechat_mini",
+    )
     permissions: list[str] = Field(default_factory=list, description="细粒度权限码列表")
 
     @property
@@ -271,6 +275,11 @@ class ToolContext(BaseModel):
 # 统一折叠为 customer，禁止访问管理类工具；与 admin-api SecurityConfig 门禁口径一致：
 # customer/agent 不属于商户员工。
 CUSTOMER_ONLY_ROLES = frozenset({"customer", "agent"})
+
+#: KF（微信客服）通道允许的**写工具**白名单（issue #9706）：C 端 skill 只绑这三个写工具，
+#: 通道层再加一道闸 —— 其余写工具即使被误绑进 C 端 skill 也执行不了（纵深防御）。
+#: 只读工具不受限（查订单/商品/知识库照常）。
+KF_WRITE_ALLOWLIST = frozenset({"order_create", "customer_order_cancel", "aftersale_create"})
 
 
 class ToolResult(BaseModel):
@@ -602,6 +611,13 @@ class BaseTool(ABC):
         """
         if not self.require_auth:
             return True
+
+        # KF 通道写工具准入闸（issue #9706）：误绑/旁路的写工具在通道层直接拒绝。
+        # 只读工具、白名单写工具照常；非 KF 通道不受影响。
+        if (getattr(context, "identity_type", "wechat_mini") == "wechat_kf"
+                and not self.read_only
+                and self.name not in KF_WRITE_ALLOWLIST):
+            return False
 
         # 细粒度层（权威）：权限码说了算，角色白名单不参与
         if self.required_permissions:
