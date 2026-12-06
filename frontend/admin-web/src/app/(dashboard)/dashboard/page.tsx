@@ -11,6 +11,7 @@ import { useAuthStore } from '@/store/auth'
 import { cn, formatFullDateTime } from '@/lib/utils'
 import type { DashboardStats, OrderTrendPoint, Order, ProductRanking, OrderStatusDistribution } from '@/types'
 import DailyBusinessCard from '@/components/dashboard/DailyBusinessCard'
+import OrderFunnelCard from '@/components/dashboard/OrderFunnelCard'
 import TrendChart from '@/components/dashboard/TrendChart'
 import RecentOrders from '@/components/dashboard/RecentOrders'
 // issue #5792 第二阶段：订单状态分布（端点与组件此前都已写好，但**从未接线** —— 本次接上）
@@ -769,6 +770,13 @@ export default function DashboardPage() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* AI 下单漏斗 + 开闸进度（issue #9697）：依赖 aiService 能力位（未购买 ⇒ 不渲染） */}
+      {capabilities?.aiService === true && (
+        <div className="mb-6" data-testid="dashboard-order-funnel-section">
+          <OrderFunnelCard />
         </div>
       )}
 
