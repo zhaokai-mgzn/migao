@@ -128,6 +128,7 @@ class AgentContext:
             user_id=self.user_id,
             session_id=self.session_id,
             role=self.role,
+            identity_type=self.identity_type,
             permissions=self.permissions,
         )
 
