@@ -151,3 +151,74 @@ export function funnelGates(funnel?: OrderFunnel | null, thresholds?: FunnelThre
 export function funnelReady(funnel?: OrderFunnel | null, thresholds?: FunnelThresholds): boolean {
   return funnelGates(funnel, thresholds).every((gate) => gate.met)
 }
+
+/**
+ * 每会话阶段（issue #9708 的读面 + V230 显式事件，父单 #9682）。
+ *
+ * 口径的唯一真值在服务端（`OrderFunnelService.sessions`）：`stage` 取**最远到达**，
+ * 优先级 `paid > cancelled > created > human > ai_replied > arrived`；`latestEventStage/At`
+ * 是该会话**最新一条显式事件**（`created` / `cancelled`），无事件 ⇒ `null`。
+ * 端侧只做展示，**不重算阶段**。
+ */
+export type OrderSessionStageName =
+  | 'paid'
+  | 'cancelled'
+  | 'created'
+  | 'human'
+  | 'ai_replied'
+  | 'arrived'
+
+export interface OrderSessionStage {
+  sessionId: string
+  stage: OrderSessionStageName
+  orderNo: string | null
+  orderStatus: string | null
+  paidAt: string | null
+  lastUserAt: string | null
+  lastAiAt: string | null
+  createdAt: string | null
+  humanHandoff: boolean
+  /** V230 显式事件：created / cancelled（无事件 ⇒ null）。 */
+  latestEventStage: 'created' | 'cancelled' | null
+  latestEventAt: string | null
+}
+
+const SESSION_STAGE_LABELS: Record<OrderSessionStageName, string> = {
+  paid: '已支付',
+  cancelled: '已取消',
+  created: '已建单',
+  human: '转人工',
+  ai_replied: 'AI 已回复',
+  arrived: '已进线',
+}
+
+const SESSION_EVENT_LABELS: Record<string, string> = {
+  created: '建单',
+  cancelled: '取消',
+}
+
+/** 阶段 ⇒ 中文；未登记的取值给「其他」（不把机器值摆到界面上，issue #6668 出口安全）。 */
+export function sessionStageLabel(stage?: string | null): string {
+  if (!stage) return FUNNEL_EMPTY
+  return SESSION_STAGE_LABELS[stage as OrderSessionStageName] ?? '其他'
+}
+
+/** 最新事件 ⇒ 中文；无事件画 `—`。 */
+export function sessionEventLabel(event?: string | null): string {
+  if (!event) return FUNNEL_EMPTY
+  return SESSION_EVENT_LABELS[event] ?? '其他'
+}
+
+/** 会话 id 是内部标识：界面上只露末 6 位，全量放 `title`（排查用）。 */
+export function shortSessionId(sessionId?: string | null): string {
+  if (!sessionId) return FUNNEL_EMPTY
+  return sessionId.length <= 6 ? sessionId : `…${sessionId.slice(-6)}`
+}
+
+export const orderSessionApi = {
+  /** `days` 只传 1/7/30；`limit` 服务端收敛到 1..200（默认 50）。 */
+  list: (days = 7, limit = 8) =>
+    request.get<ApiResponse<OrderSessionStage[]>>('/api/admin/agent/orders/funnel/sessions', {
+      params: { days, limit },
+    }),
+}

@@ -23,6 +23,7 @@ import com.migao.admin.service.OrderFunnelService;
 import com.migao.admin.service.OrderSessionEventService;
 import com.migao.admin.service.OrderQueryService;
 import com.migao.admin.service.OrderSharedParts;
+import com.migao.admin.service.OrderStatusTransitions;
 import com.migao.admin.security.RequirePermission;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -166,12 +167,28 @@ public class AgentOrderController {
         Long tenantId = TenantContext.getTenantId();
         log.info("[Agent] 更新订单: id={}, action={}, tenantId={}", id, request.getAction(), tenantId);
         try {
-            Object result = orderAgentFacade.updateOrderForAgent(id, request, tenantId);
-            return ApiResponse.success((OrderDetailResponse) result);
+            OrderDetailResponse result = (OrderDetailResponse)
+                    orderAgentFacade.updateOrderForAgent(id, request, tenantId);
+            // 取消链路落 cancelled 事件（V230，issue #9712 第二写点）：这里在**门面事务返回之后**，
+            // 订单已提交 ⇒ 事件不会先于事实落库。归因与「无会话不记」由事件服务单点负责。
+            if (isCancellation(request)) {
+                orderSessionEventService.recordCancellation(tenantId, result.getId(), result.getOrderNo());
+            }
+            return ApiResponse.success(result);
         } catch (Exception e) {
             log.warn("[Agent] 更新订单失败: id={}, error={}", id, e.getMessage());
             throw e;
         }
+    }
+
+    /**
+     * 是否**取消链路**：显式 {@code cancel}，或 {@code update_status} 的目标状态是 cancelled
+     * —— 后者在 {@code OrderLifecycleService.updateOrderStatus} 里同样路由到取消实现点。
+     */
+    private static boolean isCancellation(AgentOrderUpdateRequest request) {
+        return "cancel".equals(request.getAction())
+                || ("update_status".equals(request.getAction())
+                    && OrderStatusTransitions.CANCELLED.equals(request.getStatus()));
     }
 
     /**

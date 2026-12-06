@@ -8,6 +8,7 @@ import com.migao.admin.dto.OrderFunnelResponse;
 import com.migao.admin.dto.OrderFunnelThresholds;
 import com.migao.admin.dto.OrderSessionStageResponse;
 import com.migao.admin.dto.agent.AgentOrderCreateRequest;
+import com.migao.admin.dto.agent.AgentOrderUpdateRequest;
 import com.migao.admin.mapper.UserMapper;
 import com.migao.admin.service.OrderAgentFacade;
 import com.migao.admin.service.OrderCreationService;
@@ -32,9 +33,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -223,6 +226,68 @@ class AgentOrderControllerTest extends BaseControllerTest {
                         .content("{\"enabled\":true}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.enabled").value(true));
+    }
+
+    /*
+     * 取消链路落 cancelled 事件（V230，issue #9710 的第二个写点）。
+     *
+     * 判据形状：**事实发生之后**才写（controller 在门面事务返回后调用），且归因只认订单的
+     * `orders.source_session_id`（V228）—— 事件表不接收客户端自报的会话 id，空会话由
+     * `OrderSessionEventService.record` 内部跳过（不阻断取消）。
+     */
+
+    @Test
+    @DisplayName("cancel action ⇒ 落 cancelled 事件（归因由事件服务按订单行解析）")
+    void cancelRecordsCancelledEvent() throws Exception {
+        when(orderAgentFacade.updateOrderForAgent(eq("ORD-1"), any(AgentOrderUpdateRequest.class), eq(TEST_TENANT_ID)))
+                .thenReturn(cancelledDetail());
+
+        mockMvc.perform(patch(URL + "/ORD-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"cancel\",\"cancelReason\":\"客户改主意\"}"))
+                .andExpect(status().isOk());
+
+        verify(orderSessionEventService).recordCancellation(TEST_TENANT_ID, "order-1", "ORD-1");
+    }
+
+    @Test
+    @DisplayName("update_status → cancelled 也是取消链路 ⇒ 同样落 cancelled 事件")
+    void updateStatusToCancelledRecordsEvent() throws Exception {
+        when(orderAgentFacade.updateOrderForAgent(eq("ORD-1"), any(AgentOrderUpdateRequest.class), eq(TEST_TENANT_ID)))
+                .thenReturn(cancelledDetail());
+
+        mockMvc.perform(patch(URL + "/ORD-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"update_status\",\"status\":\"cancelled\"}"))
+                .andExpect(status().isOk());
+
+        verify(orderSessionEventService).recordCancellation(TEST_TENANT_ID, "order-1", "ORD-1");
+    }
+
+    @Test
+    @DisplayName("非取消 action（确认收款）不写 cancelled 事件")
+    void nonCancelActionDoesNotRecordEvent() throws Exception {
+        OrderDetailResponse detail = new OrderDetailResponse();
+        detail.setId("order-1");
+        detail.setOrderNo("ORD-1");
+        detail.setStatus("confirmed");
+        when(orderAgentFacade.updateOrderForAgent(eq("ORD-1"), any(AgentOrderUpdateRequest.class), eq(TEST_TENANT_ID)))
+                .thenReturn(detail);
+
+        mockMvc.perform(patch(URL + "/ORD-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"confirm_payment\"}"))
+                .andExpect(status().isOk());
+
+        verify(orderSessionEventService, never()).recordCancellation(any(), any(), any());
+    }
+
+    private static OrderDetailResponse cancelledDetail() {
+        OrderDetailResponse detail = new OrderDetailResponse();
+        detail.setId("order-1");
+        detail.setOrderNo("ORD-1");
+        detail.setStatus("cancelled");
+        return detail;
     }
 
     /**
