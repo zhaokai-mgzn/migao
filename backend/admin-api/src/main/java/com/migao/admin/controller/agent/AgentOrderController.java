@@ -1,5 +1,6 @@
 package com.migao.admin.controller.agent;
 
+import com.migao.admin.audit.AuditLog;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.dto.OrderDetailResponse;
@@ -244,6 +245,7 @@ public class AgentOrderController {
      * {@link OrderFunnelService#updateThresholds} 里手工做（非法值仍 422），
      * 由 {@code TenantOwnedWriteEndpointGuardTest} 的面（只收 {@code @Valid}）不会误伤。</p>
      */
+    @AuditLog(action = "update_ordering_gates", resourceType = "settings")
     @PutMapping("/funnel/gates")
     @RequirePermission("system:manage")
     public ApiResponse<OrderFunnelThresholds> updateFunnelGates(
