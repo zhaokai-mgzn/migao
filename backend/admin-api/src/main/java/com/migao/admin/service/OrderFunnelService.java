@@ -3,12 +3,15 @@ package com.migao.admin.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.migao.admin.dto.OrderFunnelResponse;
 import com.migao.admin.dto.OrderFunnelThresholds;
+import com.migao.admin.dto.OrderSessionStageResponse;
+import com.migao.admin.dto.OrderSessionStageRow;
 import com.migao.admin.dto.agent.OrderFunnelEnabledRequest;
 import com.migao.admin.dto.agent.OrderFunnelGatesRequest;
 import com.migao.admin.entity.TenantAiConfig;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.KfStatsMapper;
 import com.migao.admin.mapper.OrderFunnelMapper;
+import com.migao.admin.mapper.OrderSessionStageMapper;
 import com.migao.admin.mapper.TenantAiConfigMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -49,6 +52,11 @@ public class OrderFunnelService {
     private final OrderFunnelMapper orderFunnelMapper;
     private final KfStatsMapper kfStatsMapper;
     private final TenantAiConfigMapper tenantAiConfigMapper;
+    private final OrderSessionStageMapper orderSessionStageMapper;
+
+    /** 会话阶段列表默认/上限条数（防止一次拉全量）。 */
+    public static final int DEFAULT_SESSION_LIMIT = 50;
+    public static final int MAX_SESSION_LIMIT = 200;
 
     public OrderFunnelResponse funnel(Long tenantId, Integer days) {
         int window = normalizeDays(days);
@@ -205,6 +213,54 @@ public class OrderFunnelService {
         config.setOrderingGateSessions(request.getSessions());
         config.setOrderingGateAiOrderRate(request.getAiOrderRate());
         config.setOrderingGateAiPaidRate(request.getAiPaidRate());
+    }
+
+    /**
+     * 每会话阶段只读推导（issue #9708，父单 #9682）。
+     *
+     * <p>数据全部来自现有表（KF 会话 / AI 消息 / 订单归因 / 人工会话），**不新增表**。
+     * `stage` 取**最远到达**：{@code paid} &gt; {@code created} &gt; {@code human} &gt;
+     * {@code ai_replied} &gt; {@code arrived}；人工介入另给布尔位，不折叠。</p>
+     */
+    public List<OrderSessionStageResponse> sessions(Long tenantId, Integer days, Integer limit) {
+        int window = normalizeDays(days);
+        int size = limit == null
+                ? DEFAULT_SESSION_LIMIT
+                : Math.max(1, Math.min(MAX_SESSION_LIMIT, limit));
+        OffsetDateTime since = OffsetDateTime.now().minusDays(window);
+        return orderSessionStageMapper.selectSessionStages(tenantId, since, size).stream()
+                .map(OrderFunnelService::toSessionStage)
+                .toList();
+    }
+
+    static OrderSessionStageResponse toSessionStage(OrderSessionStageRow row) {
+        return OrderSessionStageResponse.builder()
+                .sessionId(row.getSessionId())
+                .stage(stageOf(row))
+                .orderNo(row.getOrderNo())
+                .orderStatus(row.getOrderStatus())
+                .paidAt(row.getPaidAt())
+                .lastUserAt(row.getLastUserAt())
+                .lastAiAt(row.getLastAiAt())
+                .createdAt(row.getCreatedAt())
+                .humanHandoff(Boolean.TRUE.equals(row.getHumanHandoff()))
+                .build();
+    }
+
+    static String stageOf(OrderSessionStageRow row) {
+        if (row.getPaidAt() != null) {
+            return "paid";
+        }
+        if (row.getOrderNo() != null) {
+            return "created";
+        }
+        if (Boolean.TRUE.equals(row.getHumanHandoff())) {
+            return "human";
+        }
+        if (row.getLastAiAt() != null) {
+            return "ai_replied";
+        }
+        return "arrived";
     }
 
     private static int gateSessions(TenantAiConfig config) {

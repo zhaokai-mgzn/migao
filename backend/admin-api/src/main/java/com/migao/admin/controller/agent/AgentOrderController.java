@@ -6,6 +6,7 @@ import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.dto.OrderDetailResponse;
 import com.migao.admin.dto.OrderFunnelResponse;
 import com.migao.admin.dto.OrderFunnelThresholds;
+import com.migao.admin.dto.OrderSessionStageResponse;
 import com.migao.admin.dto.OrderListResponse;
 import com.migao.admin.dto.PageResponse;
 import com.migao.admin.dto.agent.AgentOrderCreateRequest;
@@ -28,6 +29,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 /**
  * Agent 专用订单管理控制器。
@@ -233,6 +236,20 @@ public class AgentOrderController {
     public ApiResponse<OrderFunnelResponse> funnel(
             @RequestParam(value = "days", required = false) Integer days) {
         return ApiResponse.success(orderFunnelService.funnel(TenantContext.getTenantId(), days));
+    }
+
+    /**
+     * 每会话阶段（issue #9708，父单 #9682）：只读推导。
+     *
+     * <p>GET /api/admin/agent/orders/funnel/sessions?days=7&amp;limit=50 —— 类级 {@code order:list}。
+     * `stage` = paid / created / human / ai_replied / arrived（取最远到达；人工介入另给布尔位）。</p>
+     */
+    @GetMapping("/funnel/sessions")
+    public ApiResponse<List<OrderSessionStageResponse>> funnelSessions(
+            @RequestParam(value = "days", required = false) Integer days,
+            @RequestParam(value = "limit", required = false) Integer limit) {
+        return ApiResponse.success(
+                orderFunnelService.sessions(TenantContext.getTenantId(), days, limit));
     }
 
     /**

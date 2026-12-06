@@ -6,6 +6,7 @@ import com.migao.admin.controller.BaseControllerTest;
 import com.migao.admin.dto.OrderDetailResponse;
 import com.migao.admin.dto.OrderFunnelResponse;
 import com.migao.admin.dto.OrderFunnelThresholds;
+import com.migao.admin.dto.OrderSessionStageResponse;
 import com.migao.admin.dto.agent.AgentOrderCreateRequest;
 import com.migao.admin.mapper.UserMapper;
 import com.migao.admin.service.OrderAgentFacade;
@@ -23,6 +24,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -162,6 +165,19 @@ class AgentOrderControllerTest extends BaseControllerTest {
                 .andExpect(jsonPath("$.data.days").value(30))
                 .andExpect(jsonPath("$.data.aiOrders").value(20))
                 .andExpect(jsonPath("$.data.aiOrderRate").value(0.2));
+    }
+
+    @Test
+    @DisplayName("GET /funnel/sessions?days=7 返回每会话阶段（issue #9708）")
+    void funnelSessionsReturnsStages() throws Exception {
+        when(orderFunnelService.sessions(eq(TEST_TENANT_ID), eq(7), isNull()))
+                .thenReturn(List.of(OrderSessionStageResponse.builder()
+                        .sessionId("s-1").stage("paid").orderNo("PO-1").humanHandoff(false).build()));
+
+        mockMvc.perform(get(URL + "/funnel/sessions").param("days", "7"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].sessionId").value("s-1"))
+                .andExpect(jsonPath("$.data[0].stage").value("paid"));
     }
 
     @Test
