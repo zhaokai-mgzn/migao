@@ -50,6 +50,8 @@ from app.vision.interpret import (
     HINT_DELIMITER_CLOSE,
     HINT_DELIMITER_OPEN,
     HINT_MAX_CHARS,
+    _MULTILINE_SIZE_NOTE,
+    _MULTILINE_SIZE_REASON,
     interpret_page_fill,
 )
 from app.vision.recognizer import FIELD_MARKER, extract_fields, recognize
@@ -231,6 +233,24 @@ class TestInterpretHappyPath:
         assert plan["line_items"] == [
             {"name": "客厅", "quantity": "1", "width": "2.8", "height": "2.6"}
         ]
+        # 多行单：单值尺寸格留空是设计，理由必须是**确定性**的那句（不随模型措辞漂）
+        for key in ("curtain_width", "curtain_height"):
+            field = next(f for f in plan["fields"] if f["key"] == key)
+            assert field["value"] is None
+            assert field["reason"] == _MULTILINE_SIZE_REASON
+            # 依据也不得再说「图上未识别到帘宽/帘高」（文本 LLM 看不到 line_items）
+            assert field["note"] == _MULTILINE_SIZE_NOTE
+            assert field["note_source"] is None
+
+    async def test_single_size_order_keeps_the_model_reason(self):
+        """没有 line_items（单值/单套）⇒ 不覆盖模型给的 reason。"""
+        payload = """{"fields": {"customer_name": {"value": "张三", "confidence": 0.95}}}"""
+        vision, llm = _FakeVision(payload), _FakeInterpretLLM(INTERPRET_PAYLOAD)
+        with vision.install(), llm.install():
+            plan = await interpret_page_fill("order", ["https://oss.example.com/a.jpg"])
+        for key in ("curtain_width", "curtain_height"):
+            field = next(f for f in plan["fields"] if f["key"] == key)
+            assert field["reason"] != _MULTILINE_SIZE_REASON
 
     async def test_vision_prompt_stays_free_of_merchant_block_without_hint(self):
         vision, llm = _FakeVision(VISION_PRODUCT), _FakeInterpretLLM(INTERPRET_PAYLOAD)
