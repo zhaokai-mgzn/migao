@@ -3310,3 +3310,60 @@ cases:
       ci:
         - agent-eval.yml
       verifies: []
+
+  - id: CH-058
+    legacy_id: ""
+    title: "C 端未付款取消订单（可撤单；不设金额上限）"
+    domains:
+      - chat
+      - order
+    tier: normal
+    persona: xiaobu
+    tags:
+      - multi_turn
+      - order
+      - cancel
+      - no_amount_cap
+    truths_ref:
+      - "ai-chat.confirm-required"
+      - "order.flow"
+    user_inputs:
+      - "我要下单：北欧风窗帘，白色，2.8 米门幅，按米卖，要 2 米，不需要加工项；收货人张三，手机 13800138000，地址浙江省杭州市西湖区文三路1号1幢101室"
+      - auto_respond:
+          fallback: "确认下单"
+      - "算了，帮我取消这单"
+    auto_fill:
+      customer_name: "张三"
+      customer_phone: "13800138000"
+      customer_address: "浙江省杭州市西湖区文三路1号1幢101室"
+      color: "白色"
+      colorName: "白色"
+    expectations:
+      - tool: order_create
+      - tool: customer_order_cancel
+    must_succeed:
+      - tool: order_create
+      - tool: customer_order_cancel
+    order_before:
+      - "interact[confirm] before order_create"
+    forbidden_text:
+      - "无法取消"
+      - "不支持取消"
+      - "已付款不能取消"
+    namespaces:
+      - "customer_phone:13800138000"
+    precondition:
+      - type: product_count_for_keyword
+        source: "北欧风窗帘"
+        expect: 1
+    data_checks:
+      - "付款前取消必须调 customer_order_cancel 且成功（must_succeed 机器断言）"
+      - "未付款取消不得被拒（forbidden_text 机器断言），且不得再要求付款"
+      - "不设金额上限：取消路径不出现任何金额门槛话术"
+    skip_reason: ""
+    merge_log: "2026-12-06 新增（issue #9693）：去 OTP 替代确认协议的「可撤单」面。R1–R2 建单落 pending，R3 取消；未派发真实评测（按 #4262 用户裁定，手动集中跑）。"
+    traces:
+      tests: []
+      ci:
+        - agent-eval.yml
+      verifies: []

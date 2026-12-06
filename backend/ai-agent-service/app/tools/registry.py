@@ -660,6 +660,8 @@ def create_default_registry() -> ToolRegistry:
     from app.tools.knowledge_search import KnowledgeSearchTool
     from app.tools.order_query import OrderQueryTool
     from app.tools.customer_order_query import CustomerOrderQueryTool
+    # C 端取消未付款订单（issue #9693）：写工具，仅 pending + 仅本人；确认卡后执行。
+    from app.tools.customer_order_cancel import CustomerOrderCancelTool
     # 收货地址查询已收敛为 CustomerOrderQueryTool 的 recent_address action（issue #8726）：
     # 同一端点 /agent/orders/mine + 同角色 + 同强制用户过滤 ⇒ 不保留第二个工具名。
     from app.tools.order_manage import OrderManageTool
@@ -747,6 +749,7 @@ def create_default_registry() -> ToolRegistry:
     registry.register(KnowledgeSearchTool())
     registry.register(OrderQueryTool())
     registry.register(CustomerOrderQueryTool())
+    registry.register(CustomerOrderCancelTool())
     registry.register(OrderManageTool())
     registry.register(OrderCreateTool())
     # 加工单工具恢复注册（issue #4196，见上方 import 注释）

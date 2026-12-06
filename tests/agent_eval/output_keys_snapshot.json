@@ -327,6 +327,22 @@
    ],
    "source_sha256": "73769352a6365bbb921798d8740936723911c8bb2d6993601abf2b8bffd33443"
   },
+  "customer_order_cancel": {
+   "actions": null,
+   "dynamic": false,
+   "file": "backend/ai-agent-service/app/tools/customer_order_cancel.py",
+   "keys": [
+    "already_cancelled",
+    "order_no",
+    "status"
+   ],
+   "literal_keys": [
+    "already_cancelled",
+    "order_no",
+    "status"
+   ],
+   "source_sha256": "d959e81b5bda282e836a53a229b0ff86e183cacbd1f4beca5fbc5ac9f7274083"
+  },
   "customer_order_query": {
    "actions": null,
    "actions_unattributed": [
