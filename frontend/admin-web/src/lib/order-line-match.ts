@@ -72,6 +72,12 @@ function positiveNumber(raw: string): number | null {
 export interface DetailEntry {
   /** 条目原文（一字不差，展示给商家核对） */
   name: string
+  /**
+   * 这一行图上写明的**帘宽 / 帘高**（米；issue #9677）—— 只有多行单（`line_items`）才有；
+   * `null` = 没写 / 看不清（**不猜**：方向不明时内核已把两格都留空）。
+   */
+  width: number | null
+  height: number | null
   /** 数量：**只有整张图只有一条明细时**才敢认（多条明细 + 一个数量 = 无从对应 ⇒ `null`，不猜） */
   quantity: number | null
   /** 图上写的价（如 `120元`）—— **复核提示**，绝不进单价（判据 6） */
@@ -90,7 +96,33 @@ export interface DetailEntry {
  * ⚠️ 数量**不逐条猜**：多条明细时 `quantity` 一律为 `null`（⇒ 建行按 1，由商家在行上核对）。
  * 逐条从名称里抠数字看似聪明，但 `2.8米` 可能是宽、`8米` 可能是量、`120元` 是价 —— 认错就是钱错。
  */
-export function parseDetailEntries(fields: RecognizedField[]): DetailEntry[] {
+/** 多行单的一行（与 ai-agent `line_items` / 前端 `PageFillLineItem` 同形；只在结构上依赖） */
+export interface RecognizedLineItem {
+  name: string
+  quantity?: string | null
+  width?: string | null
+  height?: string | null
+}
+
+export function parseDetailEntries(
+  fields: RecognizedField[],
+  lineItems?: ReadonlyArray<RecognizedLineItem> | null,
+): DetailEntry[] {
+  // 多行单（issue #9677）：行级结构**优先于**扁平 `items` 串 —— 它带每行自己的数量 / 尺寸。
+  // 没名字的行直接丢掉（内核已丢一次；这里是消费侧的第二道形状守卫）。
+  const rows = (lineItems ?? []).filter(
+    (row) => row && typeof row.name === 'string' && row.name.trim() !== '',
+  )
+  if (rows.length > 0) {
+    return rows.map((row) => ({
+      name: row.name.trim(),
+      quantity: positiveNumber(String(row.quantity ?? '')),
+      priceHint: priceHintOf(row.name),
+      width: positiveNumber(String(row.width ?? '')),
+      height: positiveNumber(String(row.height ?? '')),
+    }))
+  }
+
   const raw = valueOf(fields, 'items')
   // 未采纳的「参考」原文（issue #6529）：值**不采纳**（不填表、不进备注），但**照旧查目录** ——
   // 否则商家听不到「图上写的型号在目录里查不到」（同图黄金策会话说得出、页面却沉默）。
@@ -109,6 +141,8 @@ export function parseDetailEntries(fields: RecognizedField[]): DetailEntry[] {
     name,
     quantity,
     priceHint: priceHintOf(name),
+    width: null,
+    height: null,
     ...(referenceOnly ? { referenceOnly: true } : {}),
   }))
 }
@@ -363,6 +397,11 @@ export interface RecognizedLineSku {
 export interface RecognizedLinePatch {
   quantity: number
   unitPrice: number
+  /** 这一行图上写明的帘宽 / 帘高（米）；`null` = 没写（不猜）—— 建行时直接落进行状态 */
+  width: number | null
+  height: number | null
+  /** 尺寸徽标键（只有图上真的写了的维度才登记）—— 与手工填的尺寸区分开 */
+  recognizedSizeKeys: string[]
   selectedColorId: string | null
   selectedSku: RecognizedLineSku | null
   /** 来源标记（判据 3）：识别建的行 ≠ 手填的行 —— 徽标口径 = `[图片识别]` */
@@ -389,6 +428,13 @@ export function recognizedLinePatchOf(
   return {
     // 数量：识别只提供输入，**不猜**（多条明细时 `entry.quantity` 为 null ⇒ 1）
     quantity: entry.quantity ?? 1,
+    // 尺寸（issue #9677）：只有该行图上写明了才落值；徽标与值同源（没值就不标）
+    width: entry.width,
+    height: entry.height,
+    recognizedSizeKeys: [
+      entry.width !== null ? 'curtain_width' : null,
+      entry.height !== null ? 'curtain_height' : null,
+    ].filter((key): key is string => key !== null),
     // 单价：**只来自所选 SKU**（判据 6）
     unitPrice: sku ? Number(sku.price) || 0 : 0,
     selectedColorId: sku ? sku.colorId : null,

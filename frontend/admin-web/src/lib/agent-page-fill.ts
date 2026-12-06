@@ -28,7 +28,10 @@
  * （判据 5：防止后人把纯技术能力变成「必须有 Agent 才能用」）。
  */
 import type { RecognizedField } from './api'
+import type { PageFillLineItem } from './image-recognize'
 import { RECOGNIZE_SOURCE_TAG } from './image-recognize'
+
+export type { PageFillLineItem }
 
 /** SSE 事件名 / 计划组件名（与后端 `app/api/sse.py::SSEEvent.page_fill` 同源） */
 export const PAGE_FILL_COMPONENT = 'page_fill'
@@ -76,6 +79,8 @@ export interface PageFillPlan {
   component: typeof PAGE_FILL_COMPONENT
   target_type: PageFillTarget
   fields: PageFillField[]
+  /** 多行单的行级清单（恒在数组；空数组 = 没有多行信息） */
+  line_items?: PageFillLineItem[]
 }
 
 function isTarget(value: unknown): value is PageFillTarget {

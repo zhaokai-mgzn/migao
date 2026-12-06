@@ -15,6 +15,7 @@ import {
   RECOGNIZE_NO_REASON,
   RECOGNIZE_SOURCE_TAG,
   referenceFields,
+  type PageFillLineItem,
 } from '@/lib/image-recognize'
 import { parseDeclaredFacts } from '@/lib/declared-facts'
 import FormInterpretCard, { type FormInterpretFields } from './FormInterpretCard'
@@ -34,7 +35,14 @@ interface ImageRecognizeButtonProps {
    * **另带**「参考字段」（`reference`，issue #6529）：它们 `value` 为空、**不进表单**，
    * 调用方只用来「按名称查目录 / 展示」（订单侧明细就是这样拿到「目录里没有这个商品」的）。
    */
-  onRecognized: (fields: RecognizedField[]) => void
+  onRecognized: (
+    fields: RecognizedField[],
+    /**
+     * 计划的**行级结构**（issue #9677；只有订单侧 `interpret` 路径会给）——
+     * 每行名称 / 数量 / 帘宽 / 帘高，供调用方按行落值（不猜、不自动建行）。
+     */
+    meta?: { lineItems?: PageFillLineItem[] },
+  ) => void
   /**
    * 「识别 + **一次性**推理」模式（issue #6367 包 P3；建品页用）。
    *
@@ -92,6 +100,8 @@ export default function ImageRecognizeButton({
   // 解读模式的状态：那句可选要求 / 结果计划 / 缩略图 / 可行动的失败文案
   const [hint, setHint] = useState('')
   const [plan, setPlan] = useState<FormInterpretFields | null>(null)
+  // 计划的**行级结构**（issue #9677）：与逐格 fields 分开存 —— 它驱动的不是某一格，而是「按行落值」
+  const [lineItemsOfPlan, setLineItemsOfPlan] = useState<PageFillLineItem[]>([])
   const [imageUrl, setImageUrl] = useState('')
   const [failure, setFailure] = useState('')
   // 商家那句话里的**字面事实**（货号 / 门幅 / 颜色命名规则 / 规格属性，issue #7528）：
@@ -133,6 +143,7 @@ export default function ImageRecognizeButton({
     if (interpret) {
       // 每一次都是**新的一次性推理**：旧结果先清掉（不留旧卡片，失败时也不留空卡片）
       setPlan(null)
+      setLineItemsOfPlan([])
       setImageUrl('')
       setFailure('')
     }
@@ -159,6 +170,7 @@ export default function ImageRecognizeButton({
         // 缩略图取**第一张**：就是这次识别用的那张（不是另拍的，也不是装饰）
         setImageUrl(urls[0])
         setPlan(result.fields)
+        setLineItemsOfPlan(result.line_items ?? [])
         return
       }
 
@@ -189,7 +201,7 @@ export default function ImageRecognizeButton({
         imageUrl={imageUrl}
         fields={plan}
         facts={declaredFacts}
-        onFill={onRecognized}
+        onFill={(picked) => onRecognized(picked, { lineItems: lineItemsOfPlan })}
       />
     ) : null
 
