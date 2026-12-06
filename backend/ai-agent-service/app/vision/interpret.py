@@ -59,6 +59,12 @@ INTERPRET_CALL_TIMEOUT_S = 60.0
 
 _THINK_RE = re.compile(r"<think(?:ing)?>[\s\S]*?</think(?:ing)?>")
 
+#: 多行单里单值尺寸格的确定性理由（不依赖模型措辞）
+_MULTILINE_SIZE_REASON = "多行单据，宽高按行记录（见 line_items），本格不填"
+#: 同一场景的**依据**文案：文本 LLM 看不到 line_items，会写「图上未识别到帘宽」——
+#: 与行级已拆好的宽高直接矛盾；多行单里由内核给确定性依据（不冒充黄金策解读）。
+_MULTILINE_SIZE_NOTE = "多行单据：每行宽高已按行记录，本格不填（建行时各自落值）。"
+
 
 async def interpret_page_fill(
     target_type: str,
@@ -102,12 +108,21 @@ async def interpret_page_fill(
         )
         return _degraded(target_type)
 
-    return build_page_fill(
+    plan = build_page_fill(
         target_type,
         fields,
         interpretations=interpretations,
         line_items=result.get("line_items"),
     )
+    # 多行单：单值尺寸格留空是**设计**（宽高按行记在 line_items）—— 用确定性的理由覆盖
+    # 模型给的 reason（它会漂成「不猜顺序」，与行级已拆好的宽高看起来自相矛盾）。
+    if plan.get("line_items"):
+        for field in plan.get("fields") or []:
+            if field.get("key") in ("curtain_width", "curtain_height") and not field.get("value"):
+                field["reason"] = _MULTILINE_SIZE_REASON
+                field["note"] = _MULTILINE_SIZE_NOTE
+                field["note_source"] = None
+    return plan
 
 
 #: **生成类**字段（issue #6386）：图上是文案、不是事实 ⇒ 必须由解读**给出值**。

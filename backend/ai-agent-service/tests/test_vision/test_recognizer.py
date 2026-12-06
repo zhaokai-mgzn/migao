@@ -192,8 +192,8 @@ class TestExtractFieldsOrderSize:
 
     判据（issue #5349 判据 3 + 「不确定的宁可不填」）：
 
-    1. 🔴 手写单常见的 `2.8×2.4` **没写明哪个是宽哪个是高**，而约定**不统一**
-       ⇒ **两个尺寸格都留空 + 给理由**，**不猜顺序**（猜错 = 成品尺寸反了 ⇒ 米数错 ⇒ 钱错）；
+    1. 🔴 手写单常见的 `2.8×2.4` **没写明哪个是宽哪个是高**：用户裁定 2026-12-06
+       ⇒ **订单侧按「宽 × 高」默认顺序**（先宽后高）拆到两格；只有**一个数 / 越界**才留空；
     2. 值必须是**规范十进制串**（`2.80 米` → `2.8`）—— 前端数字框吃的是 `Number(value)`，
        原文带中文单位 ⇒ `NaN` ⇒ 推导链 fail-closed（页面看着"填了"、实际不推）；
     3. 读不出唯一一个数 / 超出合理量程 ⇒ 留空。
@@ -210,17 +210,41 @@ class TestExtractFieldsOrderSize:
         )
         return next(f for f in extract_fields("order", payload) if f["key"] == key)
 
-    @pytest.mark.parametrize("raw", ["2.8×2.4", "2.8*2.4", "2.8 x 2.4", "宽高 2.8/2.4"])
-    def test_undirected_pair_is_never_guessed_into_one_axis(self, raw):
-        """`2.8×2.4` ⇒ 两个尺寸格都留空（**不猜顺序**），理由必须说清是方向问题。"""
-        for key in ("curtain_width", "curtain_height"):
-            field = self._field(key, raw)
-            assert field["value"] is None
-            assert field["source"] is None
-            assert field["reason"] == (
-                f"「{raw}」没写明哪一个是宽、哪一个是高（手写单的宽高顺序约定不统一）"
-                "⇒ 宁可不填，请手工填「帘宽」「帘高」"
-            )
+    @pytest.mark.parametrize(
+        "raw,expected_width,expected_height",
+        [
+            ("2.8×2.4", "2.8", "2.4"),
+            ("2.8*2.4", "2.8", "2.4"),
+            ("2.8 x 2.4", "2.8", "2.4"),
+            ("宽高 2.8/2.4", "2.8", "2.4"),
+            ("2.3×2.5", "2.3", "2.5"),
+        ],
+    )
+    def test_undirected_pair_defaults_to_first_width_second_height(
+        self, raw, expected_width, expected_height
+    ):
+        """没写方向的成对写法 ⇒ 按「**宽 × 高**」默认顺序拆两格（用户裁定 2026-12-06）。"""
+        # 从哪一格喂进成对写法都一样：两格都按默认顺序拆开
+        width = self._field("curtain_width", raw)
+        height = self._field("curtain_height", raw)
+        assert (width["value"], height["value"]) == (expected_width, expected_height)
+        assert width["source"] == height["source"] == FIELD_MARKER
+
+    def test_pair_with_an_out_of_range_dimension_leaves_both_empty(self):
+        """成对里任一数越界 ⇒ 不套默认顺序（`28` 米不是窗帘）⇒ 两格都留空。"""
+        width = self._field("curtain_width", "28×2.4")
+        height = self._field("curtain_height", "28×2.4")
+        assert width["value"] is None
+        assert height["value"] is None
+
+    def test_explicit_single_value_wins_over_a_pair_in_the_other_cell(self):
+        payload = json.dumps({"fields": {
+            "curtain_width": {"value": "2.8×2.4", "confidence": 0.95},
+            "curtain_height": {"value": "2.5", "confidence": 0.95},
+        }}, ensure_ascii=False)
+        fields = {f["key"]: f["value"] for f in extract_fields("order", payload)}
+        assert fields["curtain_width"] == "2.8"
+        assert fields["curtain_height"] == "2.5"
 
     @pytest.mark.parametrize(
         "raw,expected",
@@ -253,14 +277,12 @@ class TestExtractFieldsOrderSize:
         assert field["value"] is None
         assert field["reason"] == f"「{raw}」不在帘宽 / 帘高的合理量程（0.2~20.0 米）内 ⇒ 宁可不填"
 
-    def test_size_shape_gate_runs_before_the_confidence_gate(self):
-        """**很自信地**抄成对写法也要拦（与手机号闸同一个位置：置信度闸之前）。
-
-        理由：形状错 ⇒ 下游一定错（尺寸错 ⇒ 米数错 ⇒ 钱错），置信度高只说明"抄得清楚"。
-        """
-        field = self._field("curtain_width", "2.8×2.4", confidence=0.99)
-        assert field["value"] is None
-        assert "置信度" not in field["reason"]
+    def test_undirected_pair_is_split_even_at_high_confidence(self):
+        """置信度再高也不影响「宽 × 高」默认拆分（拆出来是单值，不再有方向不明）。"""
+        width = self._field("curtain_width", "2.8×2.4", confidence=0.99)
+        height = self._field("curtain_height", "2.8×2.4", confidence=0.99)
+        assert (width["value"], height["value"]) == ("2.8", "2.4")
+        assert "置信度" not in (width["reason"] or "")
 
     def test_product_side_is_untouched_by_the_order_side_size_guard(self):
         """商品侧的 `door_width` 不套这条闸（它的门幅是**商品属性**，不是窗帘成品尺寸）。"""
@@ -305,11 +327,11 @@ class TestCustomerCraftRequestsPassThrough:
         assert field["value"] == raw
         assert field["source"] == FIELD_MARKER
 
-    def test_size_shape_gate_is_untouched(self):
-        """反向自证：新增三格**没有**动到尺寸闸（同一段解析代码里）。"""
+    def test_size_pair_default_is_untouched(self):
+        """反向自证：新增三格**没有**动到尺寸的「宽 × 高」默认（同一段解析代码里）。"""
         field = self._field("curtain_width", "2.8×2.4")
-        assert field["value"] is None
-        assert "宽" in field["reason"]
+        assert field["value"] == "2.8"
+        assert field["source"] == FIELD_MARKER
 
 
 class TestMarker:
@@ -538,13 +560,17 @@ class TestLineItems:
         assert '"line_items"' in order_prompt
         assert "整行不产出" in order_prompt
         assert "line_items" not in product_prompt
+        # 单值字段也给「宽 × 高」默认（与行级同一口径）；商品侧没有这个语义
+        assert "宽 × 高" in order_prompt
+        assert "宽 × 高" not in product_prompt
 
-    def test_rows_without_a_name_are_dropped_and_unclear_cells_stay_null(self):
+    def test_rows_without_a_name_are_dropped_and_pairs_default_to_width_times_height(self):
         rows = extract_line_items("order", self.PAYLOAD)
-        # 第三行没有 name（不知道在说哪套帘）⇒ 整行丢掉；第二行「2.8×2.4」方向不明 ⇒ 两格都不猜
+        # 第三行没有 name（不知道在说哪套帘）⇒ 整行丢掉；
+        # 第二行「2.8×2.4」没标方向 ⇒ 按「宽 × 高」默认顺序（用户裁定 2026-12-06）
         assert [r["name"] for r in rows] == ["客厅", "卧室"]
         assert rows[0] == {"name": "客厅", "quantity": "1", "width": "2.8", "height": "2.6"}
-        assert rows[1] == {"name": "卧室", "quantity": None, "width": None, "height": None}
+        assert rows[1] == {"name": "卧室", "quantity": None, "width": "2.8", "height": "2.4"}
 
     def test_non_order_targets_have_no_line_items(self):
         assert extract_line_items("product", self.PAYLOAD) == []
@@ -636,8 +662,8 @@ class TestExtractFieldsShipment:
             quantity={"value": "10 或 12", "confidence": 1.0, "reason": None}))
         assert cell["value"] is None
 
-    def test_shipment_size_reuses_the_direction_disambiguation(self):
-        """`2.8×2.4` 这种没写明方向的写法在发货侧同样**不猜顺序**（同一份 `_normalise_size`）。"""
+    def test_shipment_size_does_not_take_the_order_default(self):
+        """发货侧**不套**订单的「宽 × 高」默认（尺寸语义不同）：`2.8×2.4` 仍不猜顺序。"""
         cell = _cell("shipment", "width", _shipment_vision_json(
             width={"value": "2.8×2.4", "confidence": 0.99, "reason": None}))
         assert cell["value"] is None

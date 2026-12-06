@@ -23,7 +23,8 @@
 2. **不确定的宁可不填**：空值 / 置信度低于该 target 的阈值 ⇒ 留空**并给理由**，绝不猜。
    订单侧另有两道**形状硬闸**（放在置信度闸之前 —— 形状错时置信度高只说明"抄得清楚"）：
    手机号必须是 11 位有效号码；**尺寸**（帘宽 / 帘高，issue #5349）必须是**能直接进推导链的数**
-   （`2.8×2.4` 这种没写明宽高方向的写法**不猜顺序**，一格都不填）。
+   （`2.8×2.4` 这种没写明宽高方向的写法**按「宽 × 高」默认顺序**拆成两格；
+   只有一个数 / 越界时才留空 —— 用户裁定 2026-12-06）。
 3. 🔴 **不落库、不提交**：本模块不 import 任何写入缝（会话记忆 / DB / admin-api），
    `recognize()` 的返回体只有「填哪几格」——**提交永远是人的动作**。
    机械判据：`backend/ai-agent-service/tests/test_vision/test_recognizer.py::TestNoWriteBoundary`
@@ -73,7 +74,7 @@ _NON_DIGIT_RE = re.compile(r"\D")
 _SIZE_FIELDS = frozenset({"curtain_width", "curtain_height"})
 
 #: 发货侧的尺寸字段（issue #5648）—— 键名逐字取自 `order_items.width` / `order_items.height`。
-#: 走**同一份** `_normalise_size`（消歧口径一致：方向不明就不猜顺序）。
+#: 走**同一份** `_normalise_size`（**发货侧不套订单的「宽 × 高」默认**：方向不明仍留空）。
 _SHIPMENT_SIZE_FIELDS = frozenset({"width", "height"})
 
 #: target → 需要过尺寸硬闸的字段（**唯一登记表**；新增 target 要过闸就登记在这里）。
@@ -166,6 +167,9 @@ def build_messages(
     if target_type == "order":
         lines += [
             "",
+            "订单的帘宽 / 帘高两格（单值字段）：成对写法没写方向时按**宽 × 高**默认顺序填"
+            "（`2.8×2.4` ⇒ 帘宽 2.8、帘高 2.4）；只有一个数（分不清宽高）⇒ 两格都 null。",
+            "",
             "多行单（**可选**：只有图上真的按行写了多套帘时才输出）：",
             '在上述 JSON 里**另加**一个键 "line_items": [{"name": "<这一行的商品/部位>", '
             '"quantity": "<数量或 null>", "width": "<帘宽或 null>", "height": "<帘高或 null>"}]',
@@ -173,7 +177,8 @@ def build_messages(
             "（不要猜这一行在说哪套帘）。",
             "2. 数量 / 帘宽 / 帘高看不清 ⇒ 该格 null；**不得**从别的行借用、"
             "**不得**按出现顺序推断。",
-            "3. 帘宽 / 帘高必须**写明方向**；`2.8×2.4` 这种没标方向的写法 ⇒ 两格都 null。",
+            "3. 没写明方向时按**宽 × 高**的默认顺序落值（`2.8×2.4` ⇒ 帘宽 2.8、帘高 2.4）；"
+            "只有一个数（分不清是宽还是高）⇒ 两格都 null。",
             '4. 图上只有一套帘 / 没有多行信息 ⇒ "line_items": []（不要编）。',
         ]
     if hint:
@@ -202,6 +207,9 @@ def extract_fields(target_type: str, raw_text: str) -> List[dict]:
     raw_fields = (parsed or {}).get("fields")
     if not isinstance(raw_fields, dict):
         raw_fields = {}
+    # 订单侧的成对尺寸先按「宽 × 高」默认顺序拆到两格（用户裁定 2026-12-06）——
+    # 不拆的话 `_resolve` 会把整对当「方向不明」两格都留空。
+    raw_fields = _apply_default_size_order(target_type, raw_fields)
 
     fields: List[dict] = []
     for f in schema:
@@ -228,7 +236,8 @@ def extract_line_items(target_type: str, raw_text: str) -> List[dict]:
     1. 只对 `order` 生效（商品 / 入库 / 发货 / 批次没有「一张图多套」的语义）；
     2. `name` 读不清 ⇒ **整行丢掉**：不知道这一行在说哪套帘，猜行 = 猜商品；
     3. 数量 / 帘宽 / 帘高复用既有硬闸（`_normalise_quantity` / `_normalise_size`），
-       不合法 ⇒ 该格 `None`（**不猜**；`2.8×2.4` 没写方向也走同一条闸，两格都留空）；
+       不合法 ⇒ 该格 `None`（**不猜**）；成对写法没标方向 ⇒ 按「宽 × 高」默认顺序拆到两格
+       （用户裁定 2026-12-06），显式单值优先；
     4. 行数封顶 `MAX_LINE_ITEMS`（防整页表格把 token 烧穿）。
     """
     if target_type != "order":
@@ -244,11 +253,21 @@ def extract_line_items(target_type: str, raw_text: str) -> List[dict]:
         name = _as_text(row.get("name"))
         if not name:
             continue
+        width_text = _as_text(row.get("width"))
+        height_text = _as_text(row.get("height"))
+        # 成对写法没标方向 ⇒ 按「宽 × 高」默认顺序拆到两格（用户裁定 2026-12-06）；
+        # 显式单值优先（该格本来就是单个合法数时不动它）。
+        pair = _split_size_pair(width_text) or _split_size_pair(height_text)
+        width = _normalise_size(width_text)[0] if width_text else None
+        height = _normalise_size(height_text)[0] if height_text else None
+        if pair is not None:
+            width = pair[0] if width is None else width
+            height = pair[1] if height is None else height
         out.append({
             "name": name,
             "quantity": _optional_normalised(row.get("quantity"), _normalise_quantity),
-            "width": _optional_normalised(row.get("width"), _normalise_size),
-            "height": _optional_normalised(row.get("height"), _normalise_size),
+            "width": width,
+            "height": height,
         })
     return out
 
@@ -379,8 +398,9 @@ def _resolve(
         value = digits
 
     # 订单侧的第二道硬闸（issue #5349）：**尺寸**必须是能直接进推导链的数。
-    # 同样放在置信度闸**之前**：一个「很自信地抄成 `2.8×2.4`」的尺寸，置信度再高也不能填
-    # —— 形状错 ⇒ 下游一定错（成品尺寸 ⇒ 米数 ⇒ 钱）。
+    # 同样放在置信度闸**之前**：读成非数 / 越界的尺寸，置信度再高也不能填
+    # —— 形状错 ⇒ 下游一定错（成品尺寸 ⇒ 米数 ⇒ 钱）。订单侧的成对写法在上游已按
+    # 「宽 × 高」默认顺序拆成两个单值（`_apply_default_size_order`）。
     if field.key in _SIZE_FIELDS_BY_TARGET.get(target_type, frozenset()):
         size, size_reason = _normalise_size(value)
         if size is None:
@@ -455,9 +475,9 @@ def _normalise_size(value: str) -> Tuple[Optional[str], Optional[str]]:
 
     三条（issue #5349；每条都有会红的夹具，见 `tests/test_vision/test_recognizer.py`）：
 
-    1. 🔴 **没写明方向的成对写法**（`2.8×2.4` / `2.8*2.4`）⇒ 留空：手写单上「哪个是宽、哪个是高」
-       的**约定不统一** ⇒ 猜顺序 = 把宽当高用（成品尺寸反了 ⇒ 米数错 ⇒ 钱错）
-       ⇒ 按「不确定的宁可不填」**不猜**，请商家手工填；
+    1. 🔴 **没写明方向的成对写法**（`2.8×2.4` / `2.8*2.4`）⇒ 本函数留空：它只处理**单值**；
+       **订单侧**的成对写法已由 `_apply_default_size_order` 按「宽 × 高」默认顺序拆开
+       （用户裁定 2026-12-06）；**发货侧**不套这个默认（尺寸语义不同）⇒ 仍请商家手工填；
     2. 读不出**唯一一个**数（没有数字 / 两个以上）⇒ 留空；
     3. 超出合理量程 ⇒ 留空（`28` 米不是窗帘，是漏了小数点）。
 
@@ -480,6 +500,65 @@ def _normalise_size(value: str) -> Tuple[Optional[str], Optional[str]]:
     if not low <= metres <= high:
         return None, f"「{value}」不在帘宽 / 帘高的合理量程（{low}~{high} 米）内 ⇒ 宁可不填"
     return f"{metres:g}", None
+
+
+def _split_size_pair(value: str) -> Optional[Tuple[str, str]]:
+    """成对尺寸（`2.3×2.5`）→ `(宽, 高)`；**默认顺序 = 宽 × 高**（用户裁定 2026-12-06）。
+
+    只给**订单侧**用（`_apply_default_size_order` / `extract_line_items`）：发货侧的
+    `width` / `height` 另有语义，仍走 `_normalise_size` 的「方向不明 ⇒ 留空」。
+    不是两个数 / 任一数越界 / 负数 ⇒ `None`（= 不按这条默认规则落值）。
+    """
+    if not value or _NEGATIVE_RE.search(value):
+        return None
+    numbers = _SIZE_NUMBER_RE.findall(value)
+    if len(numbers) != 2:
+        return None
+    low, high = _SIZE_RANGE_M
+    try:
+        width, height = float(numbers[0]), float(numbers[1])
+    except ValueError:  # pragma: no cover —— 正则只吐数字串，防御性兜底
+        return None
+    if not (low <= width <= high and low <= height <= high):
+        return None
+    return f"{width:g}", f"{height:g}"
+
+
+def _entry_with_value(entry: Any, value: str) -> dict:
+    """复制模型的格子条目、换掉 value（保留 confidence / reason —— 同一处读出来的数）。"""
+    base = dict(entry) if isinstance(entry, dict) else {}
+    base["value"] = value
+    return base
+
+
+def _apply_default_size_order(target_type: str, raw_fields: Dict[str, Any]) -> Dict[str, Any]:
+    """订单侧的成对尺寸按「宽 × 高」默认顺序拆进两格（用户裁定 2026-12-06）。
+
+    模型常把整行尺寸抄进一格（`2.8×2.4`）。用户确认行业默认顺序是**先宽后高** ⇒ 订单侧
+    不再按 issue #5349 的「方向不明 ⇒ 两格都留空」处理；**发货侧不受影响**（语义不同）。
+    显式单值优先（例：width 格是成对、height 格写了 `2.5` ⇒ width 取成对的第一个、
+    height 保留显式值）。成对里任一数越界 ⇒ 不拆，交给 `_normalise_size` 留空。
+    """
+    if target_type != "order" or not isinstance(raw_fields, dict):
+        return raw_fields
+    width_entry = raw_fields.get("curtain_width")
+    height_entry = raw_fields.get("curtain_height")
+    width_text = _as_text(width_entry.get("value")) if isinstance(width_entry, dict) else ""
+    height_text = _as_text(height_entry.get("value")) if isinstance(height_entry, dict) else ""
+    pair = _split_size_pair(width_text) or _split_size_pair(height_text)
+    if pair is None:
+        return raw_fields
+    width, height = pair
+    width_single = _normalise_size(width_text)[0] if width_text else None
+    height_single = _normalise_size(height_text)[0] if height_text else None
+    # 拆分值的来源条目（保留 confidence / reason —— 同一处读出来的两个数）
+    pair_entry = width_entry if _split_size_pair(width_text) else height_entry
+    merged = dict(raw_fields)
+    if width_single is None:
+        merged["curtain_width"] = _entry_with_value(pair_entry, width)
+    if height_single is None:
+        merged["curtain_height"] = _entry_with_value(pair_entry, height)
+    return merged
 
 
 def _normalise_quantity(value: str) -> Tuple[Optional[str], Optional[str]]:
