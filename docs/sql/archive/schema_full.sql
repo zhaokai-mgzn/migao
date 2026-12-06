@@ -4,7 +4,7 @@
 -- 本文件是 **2026-05-30 的一次性快照**，此后未随迁移链更新，**两个方向都已失真**
 -- （2026-09-11 实测，逐表比对 backend/admin-api/src/main/resources/db/init/schema.sql）：
 --
---   本文件缺失（schema.sql 已有，共 79 张）：
+--   本文件缺失（schema.sql 已有，共 80 张）：
 --     kf_suites, kf_channels, kf_inbox, kf_sync_cursor, kf_session_remote,
 --     kf_send_budget, kf_outbox, kf_policies, kf_agents, kf_media,
 --     kf_customer_link, kf_handoff, kf_customer_bindings
@@ -145,6 +145,9 @@
 --       scheduled_tasks = V149，issue #6486 —— 定时任务（用户口中的「预约」）：
 --       一行 = 一条在未来某时刻要投递的提醒；三件套 criterion / action_label / action_url
 --       全 NOT NULL ⇒ 没有处置入口的待办**建不出来**；到点只投站内通知、**不执行业务写**；
+--     order_session_events
+--      订单会话事件（V230，issue #9710 —— 建单成功落 created / 取消落 cancelled；
+--      与 orders.source_session_id 是「事件流 vs 当前归因」，缺它只能靠推导会话阶段）；
 --   本文件仍会创建，但**早已被迁移 DROP**（共 4 张）：
 --     knowledge_documents, knowledge_sync_history, rag_chunks,   ← V36 迁移 DROP
 --     quick_reply_templates

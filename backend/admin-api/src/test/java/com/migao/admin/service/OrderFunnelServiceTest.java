@@ -301,6 +301,29 @@ class OrderFunnelServiceTest {
         verify(orderSessionStageMapper).selectSessionStages(eq(TENANT), any(), eq(1));
     }
 
+    @Test
+    @DisplayName("取消事件 ⇒ stage=cancelled（已支付仍取 paid）")
+    void cancelledEventWins() {
+        OffsetDateTime now = OffsetDateTime.now();
+        OrderSessionStageRow cancelled = row("s-cancel");
+        cancelled.setOrderNo("PO-9");
+        cancelled.setLatestEventStage("cancelled");
+        cancelled.setLatestEventAt(now);
+        OrderSessionStageRow paidCancelled = row("s-paid-cancel");
+        paidCancelled.setOrderNo("PO-8");
+        paidCancelled.setPaidAt(now);
+        paidCancelled.setLatestEventStage("cancelled");
+
+        when(orderSessionStageMapper.selectSessionStages(eq(TENANT), any(), eq(50)))
+                .thenReturn(List.of(cancelled, paidCancelled));
+
+        List<OrderSessionStageResponse> stages = service.sessions(TENANT, 7, null);
+        assertThat(stages).extracting(OrderSessionStageResponse::getStage)
+                .containsExactly("cancelled", "paid");
+        assertThat(stages.get(0).getLatestEventStage()).isEqualTo("cancelled");
+        assertThat(stages.get(0).getLatestEventAt()).isEqualTo(now);
+    }
+
     private static OrderSessionStageRow row(String sessionId) {
         OrderSessionStageRow row = new OrderSessionStageRow();
         row.setSessionId(sessionId);

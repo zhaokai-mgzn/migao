@@ -21,4 +21,7 @@ public class OrderSessionStageRow {
     private String orderStatus;
     private OffsetDateTime paidAt;
     private Boolean humanHandoff;
+    /** 最新一条显式事件（V230，issue #9710）：created / cancelled。 */
+    private String latestEventStage;
+    private OffsetDateTime latestEventAt;
 }

@@ -20,6 +20,7 @@ import com.migao.admin.service.ClientRequestIdService;
 import com.migao.admin.service.OrderAgentFacade;
 import com.migao.admin.service.OrderCreationService;
 import com.migao.admin.service.OrderFunnelService;
+import com.migao.admin.service.OrderSessionEventService;
 import com.migao.admin.service.OrderQueryService;
 import com.migao.admin.service.OrderSharedParts;
 import com.migao.admin.security.RequirePermission;
@@ -98,6 +99,8 @@ public class AgentOrderController {
     private final PermissionInterceptor permissionInterceptor;
     /** 下单漏斗只读聚合（issue #9692，父单 #9682）：GET /funnel。 */
     private final OrderFunnelService orderFunnelService;
+    /** 订单会话事件（V230，issue #9710）：建单成功落 created 事件（best-effort）。 */
+    private final OrderSessionEventService orderSessionEventService;
 
     /**
      * Agent 专用创建订单。
@@ -132,6 +135,8 @@ public class AgentOrderController {
         try {
             OrderDetailResponse result = orderCreationService.createOrderForAgent(request, tenantId, orderSharedParts,
                     sourceSessionId);
+            // 会话事件（V230，issue #9710）：无会话头（B 端/后台）不记，有会话才落 created。
+            orderSessionEventService.record(tenantId, sourceSessionId, "created", result.getOrderNo());
             return ApiResponse.success(result);
         } catch (Exception e) {
             log.warn("[Agent] 创建订单失败: {}", e.getMessage());

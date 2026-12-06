@@ -2828,6 +2828,20 @@ CREATE INDEX idx_orders_deleted ON orders(deleted);
 CREATE INDEX IF NOT EXISTS idx_orders_source_session
     ON orders(tenant_id, source_session_id) WHERE source_session_id IS NOT NULL;
 
+-- 订单会话事件（issue #9710，父单 #9682，来自 V230__create_order_session_events.sql）
+CREATE TABLE IF NOT EXISTS order_session_events (
+    id VARCHAR(64) PRIMARY KEY,
+    tenant_id BIGINT NOT NULL,
+    session_id VARCHAR(64) NOT NULL,
+    stage VARCHAR(32) NOT NULL,
+    order_no VARCHAR(64),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_order_session_events_session
+    ON order_session_events (tenant_id, session_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_order_session_events_stage
+    ON order_session_events (tenant_id, stage, created_at DESC);
+
 -- 制单人模糊筛选（issue #5835，来自 V142__add_order_created_by.sql）
 CREATE INDEX IF NOT EXISTS idx_orders_tenant_created_by_name
     ON orders(tenant_id, created_by_name) WHERE created_by_name IS NOT NULL AND deleted = 0;
