@@ -124,6 +124,10 @@ class SecurityConfigTest {
     @MockBean
     private com.migao.admin.mapper.CuttingHeightConfigMapper cuttingHeightConfigMapper;
 
+    /** 订单会话阶段只读推导的 mapper（issue #9708；元守卫要求每个 mapper 都被 mock）。 */
+    @MockBean
+    private com.migao.admin.mapper.OrderSessionStageMapper orderSessionStageMapper;
+
     /**
      * 物流取号（issue #8698）：{@code WaybillController} 依赖这两个服务。
      * 本类的既有口径是「全上下文测试里，服务一律 {@code @MockBean}」⇒ 新增控制器必须同批登记，

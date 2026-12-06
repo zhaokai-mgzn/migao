@@ -4,12 +4,15 @@ package com.migao.admin.service;
 
 import com.migao.admin.dto.OrderFunnelResponse;
 import com.migao.admin.dto.OrderFunnelThresholds;
+import com.migao.admin.dto.OrderSessionStageResponse;
+import com.migao.admin.dto.OrderSessionStageRow;
 import com.migao.admin.dto.agent.OrderFunnelEnabledRequest;
 import com.migao.admin.dto.agent.OrderFunnelGatesRequest;
 import com.migao.admin.entity.TenantAiConfig;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.KfStatsMapper;
 import com.migao.admin.mapper.OrderFunnelMapper;
+import com.migao.admin.mapper.OrderSessionStageMapper;
 import com.migao.admin.mapper.TenantAiConfigMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,6 +22,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -51,6 +56,8 @@ class OrderFunnelServiceTest {
     private KfStatsMapper kfStatsMapper;
     @Mock
     private TenantAiConfigMapper tenantAiConfigMapper;
+    @Mock
+    private OrderSessionStageMapper orderSessionStageMapper;
 
     @InjectMocks
     private OrderFunnelService service;
@@ -248,5 +255,55 @@ class OrderFunnelServiceTest {
 
         assertThat(config.getAiOrderingEnabled()).isFalse();
         verify(tenantAiConfigMapper).updateById(config);
+    }
+
+    @Test
+    @DisplayName("会话阶段取最远到达：paid > created > human > ai_replied > arrived；人工介入正交")
+    void derivesSessionStages() {
+        OffsetDateTime now = OffsetDateTime.now();
+        OrderSessionStageRow paid = row("s-paid");
+        paid.setOrderNo("PO-1");
+        paid.setPaidAt(now);
+        OrderSessionStageRow created = row("s-created");
+        created.setOrderNo("PO-2");
+        created.setHumanHandoff(true);
+        OrderSessionStageRow human = row("s-human");
+        human.setHumanHandoff(true);
+        OrderSessionStageRow aiReplied = row("s-ai");
+        aiReplied.setLastAiAt(now);
+        OrderSessionStageRow arrived = row("s-arrived");
+
+        when(orderSessionStageMapper.selectSessionStages(eq(TENANT), any(), eq(50)))
+                .thenReturn(List.of(paid, created, human, aiReplied, arrived));
+
+        List<OrderSessionStageResponse> stages = service.sessions(TENANT, 7, null);
+
+        assertThat(stages).extracting(OrderSessionStageResponse::getStage)
+                .containsExactly("paid", "created", "human", "ai_replied", "arrived");
+        assertThat(stages.get(0).getOrderNo()).isEqualTo("PO-1");
+        assertThat(stages.get(0).getPaidAt()).isEqualTo(now);
+        // 建单后转人工：stage 取最远的 created，但 humanHandoff 不折叠
+        assertThat(stages.get(1).isHumanHandoff()).isTrue();
+    }
+
+    @Test
+    @DisplayName("会话列表 limit 收敛到 1..200（默认 50），窗口沿用 1/7/30 口径")
+    void clampsSessionLimit() {
+        when(orderSessionStageMapper.selectSessionStages(eq(TENANT), any(), eq(200)))
+                .thenReturn(List.of());
+        when(orderSessionStageMapper.selectSessionStages(eq(TENANT), any(), eq(1)))
+                .thenReturn(List.of());
+
+        service.sessions(TENANT, 7, 999);
+        verify(orderSessionStageMapper).selectSessionStages(eq(TENANT), any(), eq(200));
+
+        service.sessions(TENANT, 7, 0);
+        verify(orderSessionStageMapper).selectSessionStages(eq(TENANT), any(), eq(1));
+    }
+
+    private static OrderSessionStageRow row(String sessionId) {
+        OrderSessionStageRow row = new OrderSessionStageRow();
+        row.setSessionId(sessionId);
+        return row;
     }
 }
