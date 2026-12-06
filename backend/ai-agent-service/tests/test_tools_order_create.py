@@ -324,6 +324,8 @@ class TestOrderCreateSuccess:
 
         assert result.success is True
         assert "order-123" in result.message
+        # 来源归因（V228，issue #9690）：请求头带会话 id，服务端据此写 source=ai
+        assert mock_client.post.call_args.kwargs["headers"]["X-Source-Session-Id"] == "s"
 
     @patch("app.tools.order_create.get_admin_api_client")
     async def test_agent_success_without_sms(self, mock_get_client, tool, agent_ctx, valid_items):

@@ -50,6 +50,13 @@ import org.springframework.web.bind.annotation.*;
 public class AgentOrderController {
 
     /**
+     * 来源会话请求头（V228，issue #9690，父单 #9682）：ai-agent 的 {@code order_create} 工具注入
+     * {@code context.session_id}，服务端据此写 {@code orders.source='ai'} + {@code source_session_id}。
+     * 缺省（老客户端 / 人工调用）⇒ 不归因（NULL = 未采集）。
+     */
+    public static final String SOURCE_SESSION_HEADER = "X-Source-Session-Id";
+
+    /**
      * 建单 / 改单共用的<b>共享部件</b>（明细装配 / 取价 / 总额 / 库存前置 / 批次台账访问器）的唯一实现点。
      *
      * <p>issue #8681（P2-1e 第八批）：门面的 {@code createOrderForAgent} / {@code updateOrderForAgent}
@@ -100,7 +107,8 @@ public class AgentOrderController {
     @RequirePermission("order:create")  // issue #5246：建单写码（覆盖类级读码）
     public ApiResponse<OrderDetailResponse> createOrder(
             @Valid @RequestBody AgentOrderCreateRequest request,
-            @RequestHeader(value = ClientRequestIdService.HEADER, required = false) String clientRequestId) {
+            @RequestHeader(value = ClientRequestIdService.HEADER, required = false) String clientRequestId,
+            @RequestHeader(value = SOURCE_SESSION_HEADER, required = false) String sourceSessionId) {
         Long tenantId = TenantContext.getTenantId();
         // C 端数据隔离：绑定当前真实用户（ServiceTokenFilter 从 X-User-Id 透传）
         request.setUserId(currentUserId());
@@ -111,7 +119,8 @@ public class AgentOrderController {
                 request.getItems() != null ? request.getItems().size() : 0, tenantId,
                 request.getUserId(), clientRequestId);
         try {
-            OrderDetailResponse result = orderCreationService.createOrderForAgent(request, tenantId, orderSharedParts);
+            OrderDetailResponse result = orderCreationService.createOrderForAgent(request, tenantId, orderSharedParts,
+                    sourceSessionId);
             return ApiResponse.success(result);
         } catch (Exception e) {
             log.warn("[Agent] 创建订单失败: {}", e.getMessage());

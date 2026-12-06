@@ -165,7 +165,7 @@ def _idempotency_window_seconds() -> float:
 
 
 _IDEMPOTENCY_WINDOW_SECONDS = _idempotency_window_seconds()
-CLIENT_REQUEST_ID_HEADER = "X-Client-Request-Id"
+CLIENT_REQUEST_ID_HEADER, SOURCE_SESSION_HEADER = "X-Client-Request-Id", "X-Source-Session-Id"
 
 #: 业务意图 token 的长度（24 hex = 96 bit）：抗碰撞余量足够，又让键长稳定落在服务端
 #: `client_request_keys.client_request_id VARCHAR(128)` 之内（`ClientRequestIdService.normalize()`
@@ -2124,7 +2124,7 @@ class OrderCreateTool(BaseTool):
                 headers={CLIENT_REQUEST_ID_HEADER: _request_window_id(
                     context, op=ORDER_CREATE_OP,
                     intent=order_facts_of({"customer_phone": customer_phone, "items": items}),
-                )},
+                ), **({SOURCE_SESSION_HEADER: context.session_id} if context.session_id else {})},
             )
 
             if not response.get("success"):

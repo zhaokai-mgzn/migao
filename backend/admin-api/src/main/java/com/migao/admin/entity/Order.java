@@ -115,6 +115,18 @@ public class Order {
      */
     private String createdByName;
 
+    /**
+     * 订单来源（V228，issue #9690）：{@code ai} = AI 客服建单 / {@code admin} = 后台 /
+     * {@code human} = 工作台。NULL = **未采集**（存量单 / 表单路径未接线，不猜、不回填）。
+     */
+    private String source;
+
+    /**
+     * 来源会话 ID（{@code sessions.id}，V228）：AI 建单时由 {@code order_create} 透传
+     * {@code context.session_id}。NULL = **未采集**。不建 FK —— 会话可能归档/删除，归因是弱引用。
+     */
+    private String sourceSessionId;
+
     private BigDecimal totalAmount;
 
     /**

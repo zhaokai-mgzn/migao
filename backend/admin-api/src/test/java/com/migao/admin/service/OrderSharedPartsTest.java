@@ -316,11 +316,17 @@ class OrderSharedPartsTest {
             for (String name : SHARED_PARTS_ENTRIES.get(owner)) {
                 Method[] methods = Class.forName("com.migao.admin.service." + owner).getMethods();
                 String expected = owner;
+                boolean hit = false;
                 for (Method m : methods) {
                     if (m.getName().equals(name)) {
-                        found++;
+                        hit = true;
                         assertThat(m.getDeclaringClass().getSimpleName()).isEqualTo(expected);
                     }
+                }
+                // 按**登记名**计数（不按方法数）：重载是合法形态（V228 的 4 参入口），
+                // 判据只要求「登记的名字真的存在」；名字写错 ⇒ found 少一条 ⇒ 仍然红。
+                if (hit) {
+                    found++;
                 }
             }
         }

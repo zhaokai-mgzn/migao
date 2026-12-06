@@ -211,7 +211,7 @@ class AgentOrderCreateValidationTest extends BaseControllerTest {
         @Test
         @DisplayName("正整数数量 + 正单价 → 200 且 service 真的被调用一次")
         void validOrderPassesValidation() throws Exception {
-            when(orderCreationService.createOrderForAgent(any(), anyLong(), any()))
+            when(orderCreationService.createOrderForAgent(any(), anyLong(), any(), any()))
                     .thenReturn(stubOrder("o-1"));
 
             mockMvc.perform(post(CREATE).contentType(MediaType.APPLICATION_JSON)
@@ -219,33 +219,33 @@ class AgentOrderCreateValidationTest extends BaseControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success").value(true));
 
-            verify(orderCreationService, times(1)).createOrderForAgent(any(), eq(TEST_TENANT_ID), eq(orderSharedParts));
+            verify(orderCreationService, times(1)).createOrderForAgent(any(), eq(TEST_TENANT_ID), eq(orderSharedParts), any());
         }
 
         @Test
         @DisplayName("quantity=1 → 200（下限值本身必须放行，防「闸门把正常订单挡在门外」）")
         void minimumQuantityOnePasses() throws Exception {
-            when(orderCreationService.createOrderForAgent(any(), anyLong(), any()))
+            when(orderCreationService.createOrderForAgent(any(), anyLong(), any(), any()))
                     .thenReturn(stubOrder("o-min"));
 
             mockMvc.perform(post(CREATE).contentType(MediaType.APPLICATION_JSON)
                             .content(createBody("1", "168")))
                     .andExpect(status().isOk());
 
-            verify(orderCreationService, times(1)).createOrderForAgent(any(), eq(TEST_TENANT_ID), eq(orderSharedParts));
+            verify(orderCreationService, times(1)).createOrderForAgent(any(), eq(TEST_TENANT_ID), eq(orderSharedParts), any());
         }
 
         @Test
         @DisplayName("quantity=8.4 → 200（issue #3682：≥1 的小数（per_area 面积）不误伤）")
         void decimalQuantityPasses() throws Exception {
-            when(orderCreationService.createOrderForAgent(any(), anyLong(), any()))
+            when(orderCreationService.createOrderForAgent(any(), anyLong(), any(), any()))
                     .thenReturn(stubOrder("o-dec"));
 
             mockMvc.perform(post(CREATE).contentType(MediaType.APPLICATION_JSON)
                             .content(createBody("8.4", "168")))
                     .andExpect(status().isOk());
 
-            verify(orderCreationService, times(1)).createOrderForAgent(any(), eq(TEST_TENANT_ID), eq(orderSharedParts));
+            verify(orderCreationService, times(1)).createOrderForAgent(any(), eq(TEST_TENANT_ID), eq(orderSharedParts), any());
         }
 
         @Test
@@ -256,14 +256,14 @@ class AgentOrderCreateValidationTest extends BaseControllerTest {
                     .andExpect(status().isUnprocessableEntity());
             verifyNoInteractions(orderCreationService, orderAgentFacade, orderSharedParts);
 
-            when(orderCreationService.createOrderForAgent(any(), anyLong(), any()))
+            when(orderCreationService.createOrderForAgent(any(), anyLong(), any(), any()))
                     .thenReturn(stubOrder("o-3"));
 
             mockMvc.perform(post(CREATE).contentType(MediaType.APPLICATION_JSON)
                             .content(createBody("3", "168")))
                     .andExpect(status().isOk());
 
-            verify(orderCreationService, times(1)).createOrderForAgent(any(), eq(TEST_TENANT_ID), eq(orderSharedParts));
+            verify(orderCreationService, times(1)).createOrderForAgent(any(), eq(TEST_TENANT_ID), eq(orderSharedParts), any());
         }
     }
 }

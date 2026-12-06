@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -78,7 +79,7 @@ class AgentOrderControllerTest extends BaseControllerTest {
         OrderDetailResponse detail = new OrderDetailResponse();
         detail.setId("order-1");
         detail.setOrderNo("ORD-1");
-        when(orderCreationService.createOrderForAgent(any(AgentOrderCreateRequest.class), eq(TEST_TENANT_ID), eq(orderSharedParts)))
+        when(orderCreationService.createOrderForAgent(any(AgentOrderCreateRequest.class), eq(TEST_TENANT_ID), eq(orderSharedParts), any()))
                 .thenReturn(detail);
     }
 
@@ -93,7 +94,7 @@ class AgentOrderControllerTest extends BaseControllerTest {
 
         ArgumentCaptor<AgentOrderCreateRequest> captor =
                 ArgumentCaptor.forClass(AgentOrderCreateRequest.class);
-        verify(orderCreationService).createOrderForAgent(captor.capture(), eq(TEST_TENANT_ID), eq(orderSharedParts));
+        verify(orderCreationService).createOrderForAgent(captor.capture(), eq(TEST_TENANT_ID), eq(orderSharedParts), isNull());
         assertThat(captor.getValue().getClientRequestId()).isEqualTo("req-key-1");
     }
 
@@ -107,7 +108,7 @@ class AgentOrderControllerTest extends BaseControllerTest {
 
         ArgumentCaptor<AgentOrderCreateRequest> captor =
                 ArgumentCaptor.forClass(AgentOrderCreateRequest.class);
-        verify(orderCreationService).createOrderForAgent(captor.capture(), eq(TEST_TENANT_ID), eq(orderSharedParts));
+        verify(orderCreationService).createOrderForAgent(captor.capture(), eq(TEST_TENANT_ID), eq(orderSharedParts), isNull());
         assertThat(captor.getValue().getClientRequestId()).isNull();
     }
 
@@ -121,8 +122,21 @@ class AgentOrderControllerTest extends BaseControllerTest {
 
         ArgumentCaptor<AgentOrderCreateRequest> captor =
                 ArgumentCaptor.forClass(AgentOrderCreateRequest.class);
-        verify(orderCreationService).createOrderForAgent(captor.capture(), eq(TEST_TENANT_ID), eq(orderSharedParts));
+        verify(orderCreationService).createOrderForAgent(captor.capture(), eq(TEST_TENANT_ID), eq(orderSharedParts), isNull());
         assertThat(captor.getValue().getClientRequestId()).isNull();
+    }
+
+    @Test
+    @DisplayName("请求头 X-Source-Session-Id 透传到服务层（订单↔会话归因，V228）")
+    void sourceSessionHeaderIsPassedIntoService() throws Exception {
+        mockMvc.perform(post(URL)
+                        .header(AgentOrderController.SOURCE_SESSION_HEADER, "sess-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(false)))
+                .andExpect(status().isOk());
+
+        verify(orderCreationService).createOrderForAgent(any(AgentOrderCreateRequest.class), eq(TEST_TENANT_ID),
+                eq(orderSharedParts), eq("sess-1"));
     }
 
     /**
