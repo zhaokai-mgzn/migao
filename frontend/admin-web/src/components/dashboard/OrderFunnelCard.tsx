@@ -163,7 +163,7 @@ export default function OrderFunnelCard() {
               <span
                 data-testid="funnel-ready"
                 className={cn(
-                  'rounded-full px-2 py-0.5 text-[11px] font-medium',
+                  'rounded-full px-2 py-0.5 text-xs font-medium',
                   ready ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700',
                 )}
               >
@@ -173,7 +173,7 @@ export default function OrderFunnelCard() {
             <div className="space-y-2">
               {gates.map((gate) => (
                 <div key={gate.key} data-testid={`funnel-gate-${gate.key}`}>
-                  <div className="mb-1 flex items-baseline justify-between text-[11px]">
+                  <div className="mb-1 flex items-baseline justify-between text-xs">
                     <span className="text-neutral-500">{gate.label}</span>
                     <span className={gate.met ? 'text-emerald-600' : 'text-amber-600'}>
                       {gateValueText(gate)}
@@ -191,7 +191,7 @@ export default function OrderFunnelCard() {
                 </div>
               ))}
             </div>
-            <p className="mt-2 text-[11px] leading-relaxed text-neutral-400">
+            <p className="mt-2 text-xs leading-relaxed text-neutral-400">
               三条全满足才显示「达到开闸条件」；本卡只展示进度，不自动开启 AI 自主下单。
             </p>
           </div>
