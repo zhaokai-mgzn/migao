@@ -91,6 +91,9 @@ WRITE_TOOLS: frozenset[str] = frozenset({
     #    （`order_create` / `aftersale_create`）。
     "aftersale_create",            # WRITE|NON_IDEMPOTENT
     "order_create",                # WRITE
+    # issue #9693：C 端未付款取消（`read_only=False`；确认卡后执行）⇒ 整工具写，
+    # 含它期望的用例必须被分类为写用例（否则效果层断言/自清理对它静默失效）。
+    "customer_order_cancel",       # WRITE
     # issue #5314（批量更新能力，Agent 侧）：`product_batch_update` 是**整工具写**
     # （`read_only=False`；`preview` 虽免确认门禁但仍是"创建批次"这一写调用的一部分，
     #  `execute`/`revert` 直接改商品）⇒ 必须进本表，否则含它期望的用例**不被分类为写用例**
