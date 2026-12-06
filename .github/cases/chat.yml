@@ -3235,3 +3235,74 @@ cases:
       ci:
         - agent-eval.yml
       verifies: []
+
+  - id: CH-057
+    legacy_id: ""
+    title: "C 端下单 2–3 轮闭环（去短信码：一次给全→确认→落单）"
+    domains:
+      - chat
+      - order
+    tier: normal
+    persona: xiaobu
+    tags:
+      - multi_turn
+      - order
+      - turn_budget
+      - no_sms
+    truths_ref:
+      - ai-chat.confirm-required
+      - order.flow
+    # 轮次预算 = 3：runner 按 `user_inputs` 条数发轮，发完即停 ⇒
+    # `must_succeed: order_create` 只有在 R1–R3 内建单成功才算过。
+    # 这条用例是「2–3 轮完成下单」的可执行判据，不是自然语言口径。
+    user_inputs:
+      - "我要下单：北欧风窗帘，白色，2.8 米门幅，按米卖，要 3 米，不需要加工项；收货人张三，手机 13800138000，地址浙江省杭州市西湖区文三路1号1幢101室"
+      - auto_respond:
+          fallback: "确认下单"
+          form_values:
+            customer_name: "张三"
+            customer_phone: "13800138000"
+            customer_address: "浙江省杭州市西湖区文三路1号1幢101室"
+            color: "白色"
+            colorName: "白色"
+      - auto_respond:
+          fallback: "确认"
+    expectations:
+      - tool: product_detail
+      - tool: order_create
+    must_succeed:
+      - tool: order_create
+    amount_verify:
+      - tool: order_create
+        product_name: "北欧风窗帘"
+        checks: [unit_price, subtotal, total]
+    required_args:
+      - tool: order_create
+        fields:
+          - customer_phone
+          - items
+    db_verify:
+      - fetch: order_phone
+        source: order_create
+        expect_phone: "13800138000"
+    forbidden_text:
+      - "短信验证码"
+      - "请提供验证码"
+      - "验证码发我"
+    namespaces:
+      - "customer_phone:13800138000"
+    precondition:
+      - type: product_count_for_keyword
+        source: "北欧风窗帘"
+        expect: 1
+    data_checks:
+      - "轮次预算 = 3：R1 一次给全商品/规格/数量/收货信息，R2/R3 只做卡片确认；order_create 必须在 R1–R3 内成功（must_succeed 机器断言）"
+      - "全流程不得索取短信验证码（forbidden_text 机器断言）；确认由复述 + 确认卡 + 支付承担"
+      - "订单落库手机号 = 13800138000（db_verify），金额接地（amount_verify）"
+    skip_reason: ""
+    merge_log: "2026-12-06 新增（issue #9682）：用户裁定「下单 2–3 轮内完成」+「移除 C 端短信验证码」。本用例用 3 条 user_inputs 硬约束轮次预算；当前实现仍要求 sms_code ⇒ 预期先红，修复后转绿。"
+    traces:
+      tests: []
+      ci:
+        - agent-eval.yml
+      verifies: []
