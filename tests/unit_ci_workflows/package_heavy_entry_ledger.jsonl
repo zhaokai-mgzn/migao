@@ -227,3 +227,4 @@
 {"id":"1796480783.85635.28782","ts":"2026-12-05T14:26:23Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/agent-memory-bkf","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1796481451.61319.481","ts":"2026-12-05T14:37:31Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/agent-memory-bkf","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1796482840.80821.5059","ts":"2026-12-05T15:00:40Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/agent-memory-bkf","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1796517151.25663.20471","ts":"2026-12-06T00:32:32Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/c-end-order-no-sms","why":"子包 worktree 直跑全量（无批次标记）"}

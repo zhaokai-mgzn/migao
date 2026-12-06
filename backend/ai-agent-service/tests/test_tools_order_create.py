@@ -1,5 +1,5 @@
 """OrderCreateTool 单元测试 — 创建订单（SMS 安全 + 参数校验 + camelCase 透传）"""
-# case_ids: OR-008, OR-009, OR-010, OR-022
+# case_ids: OR-008, OR-009, OR-010, OR-022, CH-057
 import pytest
 from unittest.mock import AsyncMock, patch
 
@@ -182,10 +182,11 @@ class TestOrderCreateStoreSms:
 
 
 class TestOrderCreateNeedsSms:
-    """_needs_sms_verification — 仅 customer 需要"""
+    """_needs_sms_verification — 2026-12-06 起**恒 False**（用户裁定移除 C 端 OTP，issue #9682）"""
 
-    def test_customer_needs_sms(self, tool, customer_ctx):
-        assert tool._needs_sms_verification(customer_ctx) is True
+    def test_customer_no_sms(self, tool, customer_ctx):
+        """C 端顾客不再要求验证码；这是 CH-057「2–3 轮下单」的前置。"""
+        assert tool._needs_sms_verification(customer_ctx) is False
 
     def test_admin_skips_sms(self, tool, admin_tool_context):
         assert tool._needs_sms_verification(admin_tool_context) is False
@@ -294,44 +295,23 @@ class TestOrderCreateDuplicateLines:
 
 
 class TestOrderCreateSmsFlow:
-    """customer 角色 SMS 验证流程（#518 安全）"""
+    """C 端 SMS 验证已于 2026-12-06 移除（issue #9682）—— 不再有「缺码/错码」失败面。
 
-    async def test_customer_missing_sms_code(self, tool, customer_ctx, valid_items):
-        result = await tool.execute(context=customer_ctx, customer_name="张三", customer_phone="13800138000", items=valid_items)
-        assert result.success is False
-        assert "缺少短信验证码" in result.error
+    原 `test_customer_missing_sms_code` / `test_customer_invalid_sms_format` /
+    `test_customer_wrong_sms_code` 三条断言的是**已被产品裁定删除的闸门**；
+    正面的「无码可下单」由 `TestOrderCreateSuccess.test_customer_success_without_sms` 覆盖，
+    `_needs_sms_verification` 恒 False 由 `TestOrderCreateNeedsSms` 覆盖。
+    """
 
-    async def test_customer_invalid_sms_format(self, tool, customer_ctx, valid_items):
-        result = await tool.execute(context=customer_ctx, customer_name="张三", customer_phone="13800138000", items=valid_items, sms_code="12ab")
-        assert result.success is False
-        assert "验证码格式无效" in result.error
-
-    @patch("app.tools.order_create.RedisClient")
-    async def test_customer_wrong_sms_code(self, mock_redis_cls, tool, customer_ctx, valid_items):
-        mock_redis = AsyncMock()
-        mock_redis.get = AsyncMock(return_value="999999")
-        mock_redis_cls.return_value = mock_redis
-
-        result = await tool.execute(
-            context=customer_ctx, customer_name="张三", customer_phone="13800138000",
-            items=valid_items, sms_code="123456",
-        )
-
-        assert result.success is False
-        assert "验证码错误或已过期" in result.error
+    def test_no_sms_gate_on_customer(self, tool, customer_ctx):
+        assert tool._needs_sms_verification(customer_ctx) is False
 
 
 class TestOrderCreateSuccess:
     """创建订单成功路径"""
 
     @patch("app.tools.order_create.get_admin_api_client")
-    @patch("app.tools.order_create.RedisClient")
-    async def test_customer_success_with_sms(self, mock_redis_cls, mock_get_client, tool, customer_ctx, valid_items):
-        mock_redis = AsyncMock()
-        mock_redis.get = AsyncMock(return_value="123456")
-        mock_redis.delete = AsyncMock(return_value=True)
-        mock_redis_cls.return_value = mock_redis
-
+    async def test_customer_success_without_sms(self, mock_get_client, tool, customer_ctx, valid_items):
         mock_client = AsyncMock()
         mock_client.post = AsyncMock(return_value={"success": True, "data": {"id": "order-123"}})
         _with_library(mock_client, 99.5)
@@ -339,12 +319,11 @@ class TestOrderCreateSuccess:
 
         result = await tool.execute(
             context=customer_ctx, customer_name="张三", customer_phone="13800138000",
-            items=valid_items, sms_code="123456",
+            items=valid_items,
         )
 
         assert result.success is True
         assert "order-123" in result.message
-        mock_redis.delete.assert_awaited_once()
 
     @patch("app.tools.order_create.get_admin_api_client")
     async def test_agent_success_without_sms(self, mock_get_client, tool, agent_ctx, valid_items):
