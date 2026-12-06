@@ -3259,14 +3259,15 @@ cases:
       - "我要下单：北欧风窗帘，白色，2.8 米门幅，按米卖，要 3 米，不需要加工项；收货人张三，手机 13800138000，地址浙江省杭州市西湖区文三路1号1幢101室"
       - auto_respond:
           fallback: "确认下单"
-          form_values:
-            customer_name: "张三"
-            customer_phone: "13800138000"
-            customer_address: "浙江省杭州市西湖区文三路1号1幢101室"
-            color: "白色"
-            colorName: "白色"
       - auto_respond:
           fallback: "确认"
+    # 表单载荷放**用例级**（issue #3804）：窗口守卫要求「最后一个可作答轮次」仍能交付载荷。
+    auto_fill:
+      customer_name: "张三"
+      customer_phone: "13800138000"
+      customer_address: "浙江省杭州市西湖区文三路1号1幢101室"
+      color: "白色"
+      colorName: "白色"
     expectations:
       - tool: product_detail
       - tool: order_create
