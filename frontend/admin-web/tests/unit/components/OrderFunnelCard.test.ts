@@ -13,7 +13,7 @@ vi.mock('@/lib/order-funnel', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/order-funnel')>()
   return {
     ...actual,
-    orderFunnelApi: { get: vi.fn(), updateGates: vi.fn() },
+    orderFunnelApi: { get: vi.fn(), updateGates: vi.fn(), updateEnabled: vi.fn() },
   }
 })
 
@@ -21,10 +21,13 @@ import { orderFunnelApi } from '@/lib/order-funnel'
 
 const getMock = orderFunnelApi.get as unknown as ReturnType<typeof vi.fn>
 const updateMock = orderFunnelApi.updateGates as unknown as ReturnType<typeof vi.fn>
+const enableMock = orderFunnelApi.updateEnabled as unknown as ReturnType<typeof vi.fn>
 
 function payload(data: Record<string, unknown>) {
   return { data: { success: true, data } }
 }
+
+const THRESHOLDS = { sessions: 100, aiOrderRate: 0.2, aiPaidRate: 0.4, enabled: false }
 
 const READY = {
   days: 7,
@@ -35,12 +38,14 @@ const READY = {
   unattributedOrders: 40,
   aiOrderRate: 0.25,
   aiPaidRate: 0.5,
+  thresholds: THRESHOLDS,
 }
 
 describe('OrderFunnelCard', () => {
   beforeEach(() => {
     getMock.mockReset()
     updateMock.mockReset()
+    enableMock.mockReset()
   })
 
   it('读数为正且三条门槛满足 ⇒ 显示漏斗 + 「达到开闸条件」', async () => {
@@ -106,5 +111,43 @@ describe('OrderFunnelCard', () => {
     await waitFor(() =>
       expect(screen.getByTestId('funnel-gate-sessions').textContent).toContain('120 / 150'),
     )
+  })
+
+  it('达标且未开启 ⇒ 显示开启按钮；开启后显示「已开启」+ 关闭', async () => {
+    getMock.mockResolvedValue(payload(READY))
+    enableMock.mockResolvedValue(payload({ ...THRESHOLDS, enabled: true }))
+    render(createElement(OrderFunnelCard))
+
+    await waitFor(() => expect(screen.getByTestId('funnel-enable')).toBeTruthy())
+    fireEvent.click(screen.getByTestId('funnel-enable'))
+
+    await waitFor(() => expect(enableMock).toHaveBeenCalledWith(true))
+    await waitFor(() => expect(screen.getByTestId('funnel-enabled').textContent).toBe('已开启'))
+    expect(screen.getByTestId('funnel-disable')).toBeTruthy()
+  })
+
+  it('未达标 ⇒ 不显示开启按钮', async () => {
+    getMock.mockResolvedValue(
+      payload({ ...READY, sessions: 50, aiOrderRate: 0.1, aiPaidRate: 0.2 }),
+    )
+    render(createElement(OrderFunnelCard))
+
+    await waitFor(() => expect(screen.getByTestId('funnel-ready')).toBeTruthy())
+    expect(screen.getByTestId('funnel-ready').textContent).toBe('未达标')
+    expect(screen.queryByTestId('funnel-enable')).toBeNull()
+  })
+
+  it('已开启 ⇒ 显示「已开启」+ 关闭；关闭调 updateEnabled(false)', async () => {
+    getMock.mockResolvedValue(
+      payload({ ...READY, thresholds: { ...THRESHOLDS, enabled: true } }),
+    )
+    enableMock.mockResolvedValue(payload({ ...THRESHOLDS, enabled: false }))
+    render(createElement(OrderFunnelCard))
+
+    await waitFor(() => expect(screen.getByTestId('funnel-enabled')).toBeTruthy())
+    fireEvent.click(screen.getByTestId('funnel-disable'))
+
+    await waitFor(() => expect(enableMock).toHaveBeenCalledWith(false))
+    await waitFor(() => expect(screen.getByTestId('funnel-ready')).toBeTruthy())
   })
 })

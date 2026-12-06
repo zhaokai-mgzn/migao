@@ -3,6 +3,7 @@ package com.migao.admin.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.migao.admin.dto.OrderFunnelResponse;
 import com.migao.admin.dto.OrderFunnelThresholds;
+import com.migao.admin.dto.agent.OrderFunnelEnabledRequest;
 import com.migao.admin.dto.agent.OrderFunnelGatesRequest;
 import com.migao.admin.entity.TenantAiConfig;
 import com.migao.admin.exception.BusinessException;
@@ -15,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -87,8 +90,8 @@ public class OrderFunnelService {
     /**
      * 保存开闸门槛（企业级，`system:manage`）。
      *
-     * <p>缺行 ⇒ 新建；已有 ⇒ 只改三个门槛（+ 显式传入的开关）。范围校验在请求 DTO 的
-     * Bean Validation 上（`@Valid`），本方法不重复写第二份。</p>
+     * <p>缺行 ⇒ 新建；已有 ⇒ 只改三个门槛（+ 显式传入的开关）。范围校验在
+     * {@link #validateThresholds} 里手工做（端点无 {@code {id}} ⇒ 不用 {@code @Valid}）。</p>
      */
     @Transactional
     public OrderFunnelThresholds updateThresholds(Long tenantId, OrderFunnelGatesRequest request) {
@@ -108,6 +111,58 @@ public class OrderFunnelService {
             tenantAiConfigMapper.updateById(config);
         }
         return thresholds(tenantId);
+    }
+
+    /**
+     * 开闸 / 关闸（issue #9702，父单 #9682）。
+     *
+     * <p>开启：**当场重算**近 7 天漏斗，三条门槛全达标才写 `ai_ordering_enabled=true`；
+     * 未达标 ⇒ 422 并逐条说出差在哪（不靠前端自觉）。关闭：随时可，不需要达标。</p>
+     *
+     * <p>⚠️ 本轮只落「决策/审计状态」：`order_create` 行为**未变**；开启后具体放开什么
+     * 需要产品定义（另单）。</p>
+     */
+    @Transactional
+    public OrderFunnelThresholds updateEnabled(Long tenantId, OrderFunnelEnabledRequest request) {
+        if (request == null || request.getEnabled() == null) {
+            throw BusinessException.validationError("缺少 enabled 参数");
+        }
+        boolean enabled = Boolean.TRUE.equals(request.getEnabled());
+        if (enabled) {
+            List<String> unmet = unmetGates(funnel(tenantId, DEFAULT_DAYS));
+            if (!unmet.isEmpty()) {
+                throw BusinessException.validationError("开闸条件未满足：" + String.join("；", unmet));
+            }
+        }
+        TenantAiConfig config = findConfig(tenantId);
+        if (config == null) {
+            config = TenantAiConfig.builder().tenantId(tenantId).aiOrderingEnabled(enabled).build();
+            tenantAiConfigMapper.insert(config);
+        } else {
+            config.setAiOrderingEnabled(enabled);
+            tenantAiConfigMapper.updateById(config);
+        }
+        return thresholds(tenantId);
+    }
+
+    /** 逐条列出未达标项（文案给企业看：差多少 / 门槛多少）。 */
+    private static List<String> unmetGates(OrderFunnelResponse current) {
+        OrderFunnelThresholds t = current.getThresholds();
+        List<String> unmet = new ArrayList<>();
+        if (current.getSessions() < t.getSessions()) {
+            unmet.add("样本量 " + current.getSessions() + "/" + t.getSessions());
+        }
+        if (current.getAiOrderRate() == null || current.getAiOrderRate() < t.getAiOrderRate()) {
+            unmet.add("AI 建单率 " + formatRate(current.getAiOrderRate()) + "/" + formatRate(t.getAiOrderRate()));
+        }
+        if (current.getAiPaidRate() == null || current.getAiPaidRate() < t.getAiPaidRate()) {
+            unmet.add("AI 支付率 " + formatRate(current.getAiPaidRate()) + "/" + formatRate(t.getAiPaidRate()));
+        }
+        return unmet;
+    }
+
+    private static String formatRate(Double value) {
+        return value == null ? "—" : String.format("%.1f%%", value * 100);
     }
 
     /** 只接受 1 / 7 / 30；其它值（含 null / 0 / 5）按默认 7 天（与 KfStatsService 同口径）。 */

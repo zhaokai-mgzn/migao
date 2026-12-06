@@ -4,6 +4,7 @@ package com.migao.admin.service;
 
 import com.migao.admin.dto.OrderFunnelResponse;
 import com.migao.admin.dto.OrderFunnelThresholds;
+import com.migao.admin.dto.agent.OrderFunnelEnabledRequest;
 import com.migao.admin.dto.agent.OrderFunnelGatesRequest;
 import com.migao.admin.entity.TenantAiConfig;
 import com.migao.admin.exception.BusinessException;
@@ -23,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -176,5 +178,75 @@ class OrderFunnelServiceTest {
         assertThatThrownBy(() -> service.updateThresholds(TENANT, request))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("AI 建单率门槛");
+    }
+
+    @Test
+    @DisplayName("开闸：三条全达标才允许（写 enabled=true）")
+    void enablesOnlyWhenGatesMet() {
+        TenantAiConfig config = TenantAiConfig.builder()
+                .tenantId(TENANT)
+                .orderingGateSessions(100)
+                .orderingGateAiOrderRate(new BigDecimal("0.2"))
+                .orderingGateAiPaidRate(new BigDecimal("0.4"))
+                .aiOrderingEnabled(false)
+                .build();
+        when(tenantAiConfigMapper.selectOne(any())).thenReturn(config);
+        when(kfStatsMapper.countSessions(eq(TENANT), any())).thenReturn(120L);
+        when(kfStatsMapper.countHumanSessions(eq(TENANT), any())).thenReturn(0L);
+        when(orderFunnelMapper.countAiOrders(eq(TENANT), any())).thenReturn(30L);
+        when(orderFunnelMapper.countAiPaidOrders(eq(TENANT), any())).thenReturn(15L);
+        when(orderFunnelMapper.countUnattributedOrders(eq(TENANT), any())).thenReturn(0L);
+
+        OrderFunnelEnabledRequest request = new OrderFunnelEnabledRequest();
+        request.setEnabled(true);
+        service.updateEnabled(TENANT, request);
+
+        assertThat(config.getAiOrderingEnabled()).isTrue();
+        verify(tenantAiConfigMapper).updateById(config);
+    }
+
+    @Test
+    @DisplayName("开闸：门槛未达标 ⇒ 422（逐条说明，不写 enabled）")
+    void rejectsEnableWhenGatesUnmet() {
+        TenantAiConfig config = TenantAiConfig.builder()
+                .tenantId(TENANT)
+                .orderingGateSessions(100)
+                .orderingGateAiOrderRate(new BigDecimal("0.2"))
+                .orderingGateAiPaidRate(new BigDecimal("0.4"))
+                .aiOrderingEnabled(false)
+                .build();
+        when(tenantAiConfigMapper.selectOne(any())).thenReturn(config);
+        when(kfStatsMapper.countSessions(eq(TENANT), any())).thenReturn(50L);
+        when(kfStatsMapper.countHumanSessions(eq(TENANT), any())).thenReturn(0L);
+        when(orderFunnelMapper.countAiOrders(eq(TENANT), any())).thenReturn(0L);
+        when(orderFunnelMapper.countAiPaidOrders(eq(TENANT), any())).thenReturn(0L);
+        when(orderFunnelMapper.countUnattributedOrders(eq(TENANT), any())).thenReturn(0L);
+
+        OrderFunnelEnabledRequest request = new OrderFunnelEnabledRequest();
+        request.setEnabled(true);
+
+        assertThatThrownBy(() -> service.updateEnabled(TENANT, request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("开闸条件未满足")
+                .hasMessageContaining("样本量 50/100");
+        assertThat(config.getAiOrderingEnabled()).isFalse();
+        verify(tenantAiConfigMapper, never()).updateById(any(TenantAiConfig.class));
+    }
+
+    @Test
+    @DisplayName("关闸：随时可（不需要门槛达标）")
+    void canDisableAnytime() {
+        TenantAiConfig config = TenantAiConfig.builder()
+                .tenantId(TENANT)
+                .aiOrderingEnabled(true)
+                .build();
+        when(tenantAiConfigMapper.selectOne(any())).thenReturn(config);
+
+        OrderFunnelEnabledRequest request = new OrderFunnelEnabledRequest();
+        request.setEnabled(false);
+        service.updateEnabled(TENANT, request);
+
+        assertThat(config.getAiOrderingEnabled()).isFalse();
+        verify(tenantAiConfigMapper).updateById(config);
     }
 }

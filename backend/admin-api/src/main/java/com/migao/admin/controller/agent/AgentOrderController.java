@@ -11,6 +11,7 @@ import com.migao.admin.dto.PageResponse;
 import com.migao.admin.dto.agent.AgentOrderCreateRequest;
 import com.migao.admin.dto.agent.AgentOrderResolveResponse;
 import com.migao.admin.dto.agent.AgentOrderUpdateRequest;
+import com.migao.admin.dto.agent.OrderFunnelEnabledRequest;
 import com.migao.admin.dto.agent.OrderFunnelGatesRequest;
 import com.migao.admin.security.SecurityUser;
 import com.migao.admin.security.PermissionInterceptor;
@@ -252,6 +253,22 @@ public class AgentOrderController {
             @RequestBody OrderFunnelGatesRequest request) {
         return ApiResponse.success(
                 orderFunnelService.updateThresholds(TenantContext.getTenantId(), request));
+    }
+
+    /**
+     * 开闸 / 关闸（issue #9702，父单 #9682）。
+     *
+     * <p>PUT /api/admin/agent/orders/funnel/enabled —— `{enabled:true}` 需三条门槛全达标
+     * （服务端当场重算，未达标 422 并逐条说明）；`{enabled:false}` 随时可。
+     * 本轮只落决策/审计状态，`order_create` 行为不变。</p>
+     */
+    @AuditLog(action = "update_ai_ordering_enabled", resourceType = "settings")
+    @PutMapping("/funnel/enabled")
+    @RequirePermission("system:manage")
+    public ApiResponse<OrderFunnelThresholds> updateFunnelEnabled(
+            @RequestBody OrderFunnelEnabledRequest request) {
+        return ApiResponse.success(
+                orderFunnelService.updateEnabled(TenantContext.getTenantId(), request));
     }
 
     /** 从 SecurityContext 提取当前真实用户 ID（ServiceTokenFilter 已透传 X-User-Id） */

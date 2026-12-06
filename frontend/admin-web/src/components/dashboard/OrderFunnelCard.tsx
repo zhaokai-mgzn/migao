@@ -42,6 +42,8 @@ export default function OrderFunnelCard() {
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
+  const [toggling, setToggling] = useState(false)
+  const [gateError, setGateError] = useState<string | null>(null)
   const [form, setForm] = useState({ sessions: '', aiOrderRate: '', aiPaidRate: '' })
 
   const load = useCallback(async () => {
@@ -121,6 +123,28 @@ export default function OrderFunnelCard() {
       setSaving(false)
     }
   }
+
+  /** 开闸 / 关闸（issue #9702）：未达标时服务端 422，文案带差在哪，原样显示。 */
+  const toggleEnabled = async (next: boolean) => {
+    setToggling(true)
+    setGateError(null)
+    try {
+      const response = await orderFunnelApi.updateEnabled(next)
+      const payload = response.data
+      if (payload?.success && payload.data) {
+        setData((prev) => (prev ? { ...prev, thresholds: payload.data } : prev))
+      } else {
+        setGateError(payload?.error?.message ?? '操作失败')
+      }
+    } catch (error) {
+      const message = (error as { response?: { data?: { error?: { message?: string } } } })
+        ?.response?.data?.error?.message
+      setGateError(typeof message === 'string' && message ? message : '操作失败，请稍后重试')
+    } finally {
+      setToggling(false)
+    }
+  }
+
   const funnelRows = [
     { key: 'sessions', label: '进线会话', count: sessions, rate: null as number | null },
     { key: 'aiOrders', label: 'AI 建单', count: data?.aiOrders ?? null, rate: data?.aiOrderRate ?? null },
@@ -228,17 +252,53 @@ export default function OrderFunnelCard() {
                 >
                   调整门槛
                 </button>
-                <span
-                  data-testid="funnel-ready"
-                  className={cn(
-                    'rounded-full px-2 py-0.5 text-xs font-medium',
-                    ready ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700',
-                  )}
-                >
-                  {ready ? '达到开闸条件' : '未达标'}
-                </span>
+                {thresholds.enabled ? (
+                  <span
+                    data-testid="funnel-enabled"
+                    className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700"
+                  >
+                    已开启
+                  </span>
+                ) : (
+                  <span
+                    data-testid="funnel-ready"
+                    className={cn(
+                      'rounded-full px-2 py-0.5 text-xs font-medium',
+                      ready ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700',
+                    )}
+                  >
+                    {ready ? '达到开闸条件' : '未达标'}
+                  </span>
+                )}
+                {thresholds.enabled ? (
+                  <button
+                    type="button"
+                    onClick={() => void toggleEnabled(false)}
+                    disabled={toggling}
+                    data-testid="funnel-disable"
+                    className="text-xs font-medium text-neutral-500 hover:text-neutral-700 disabled:opacity-60"
+                  >
+                    关闭
+                  </button>
+                ) : ready ? (
+                  <button
+                    type="button"
+                    onClick={() => void toggleEnabled(true)}
+                    disabled={toggling}
+                    data-testid="funnel-enable"
+                    className="rounded bg-primary-600 px-2 py-0.5 text-xs font-medium text-white disabled:opacity-60"
+                  >
+                    开启 AI 自主下单
+                  </button>
+                ) : null}
               </div>
             </div>
+
+            {gateError && (
+              <p data-testid="funnel-gate-error" className="mb-2 text-xs text-red-600">
+                {gateError}
+              </p>
+            )}
 
             {editing && (
               <div data-testid="funnel-gates-form" className="mb-3 rounded-lg bg-neutral-50 p-3">
@@ -321,7 +381,7 @@ export default function OrderFunnelCard() {
               ))}
             </div>
             <p className="mt-2 text-xs leading-relaxed text-neutral-400">
-              门槛由企业管理员设置；三条全满足才显示「达到开闸条件」，本卡只展示进度，不自动开启 AI 自主下单。
+              门槛由企业管理员设置；三条全满足才显示「达到开闸条件」，达标后可在此开启。开启只记录决策，不自动改变下单行为。
             </p>
           </div>
         </>
