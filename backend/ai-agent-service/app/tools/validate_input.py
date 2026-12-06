@@ -52,6 +52,14 @@ _VALIDATION_RULES: Dict[str, Dict[str, Any]] = {
             "remark": {"type": str, "label": "备注"},
         },
     },
+    # C 端未付款取消（issue #9693）：单动作写工具，确认卡后执行；order_no 必填。
+    "customer_order_cancel": {
+        "cancel": {
+            "required": ["order_no"],
+            "order_no": {"type": str, "min_len": 1, "label": "订单号"},
+            "cancel_reason": {"type": str, "label": "取消原因"},
+        },
+    },
     "order_manage": {
         # 三个此前无规则的 action（issue #3566 核查）：闸门走「该操作无预定义规则」分支，
 # 改前**直接放行**（连 order_id 都不校验——其中 confirm_payment 是**资金动作**）；

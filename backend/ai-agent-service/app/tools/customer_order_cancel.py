@@ -40,7 +40,8 @@ class CustomerOrderCancelTool(BaseTool):
 
     # 取消是写操作：与 order_create 同款，必须经确认卡后执行。
     requires_confirmation = True
-    read_only = False
+    # 重试安全：重复取消会命中「已 cancelled ⇒ 幂等成功」分支，不会二次写。
+    idempotent = True
     allowed_roles = ["customer"]
     # C 端 JWT 没有 permissions claim（与 customer_order_query 同款）：不声明权限码。
     required_permissions: list[str] = []
@@ -59,6 +60,11 @@ class CustomerOrderCancelTool(BaseTool):
         },
         "required": ["order_no"],
     }
+
+    # 写工具（非只读）：放在 parameters 之后是有意的 —— 写工具扫描按「parameters 到下一个
+    # 顶层属性赋值」截块；parameters 若在类体末尾，块会延伸到 execute 里的 PATCH body 的
+    # action 字段 ⇒ 被误判成「自带 action 参数」。
+    read_only = False
 
     async def execute(
         self,

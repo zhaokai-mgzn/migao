@@ -95,6 +95,8 @@ _WRITE_AUDIT_TIMEOUT_S = 3.0
 _NO_ACTION_PARAM_TOOL_ACTION: Dict[str, str] = {
     # 单一动作工具（自身即「做什么」）
     "order_create": "create",
+    # C 端未付款取消（issue #9693）：单一动作 = 取消，无 `action` 参数。
+    "customer_order_cancel": "cancel",
     "aftersale_create": "create",
     "product_update": "update",
     "sku_update": "update",
