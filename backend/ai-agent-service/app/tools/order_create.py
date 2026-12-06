@@ -2,10 +2,9 @@
 AI 智能客服系统 - 订单创建 Tool
 
 创建新订单，调用 admin-api 的 POST /api/admin/orders 接口。
-
-安全（#518）:
-- 客户创建订单前必须通过手机号 SMS 验证码验证身份
-- 管理员/客服帮客户下单无需 SMS 验证
+安全（#518，2026-12-06 调整）:
+- 客户创建订单不再要求 SMS 验证码（OTP 已移除；确认由复述+确认卡+支付+可撤单承担）
+- 管理员/客服帮客户下单同样无需 SMS 验证；`sms_code` 保留兼容但被忽略
 """
 from __future__ import annotations
 
@@ -643,7 +642,7 @@ class OrderCreateTool(BaseTool):
             },
             "sms_code": {
                 "type": "string",
-                "description": "短信验证码，4-6位数字。customer角色必填，admin/agent不需要",
+                "description": "短信验证码（已废弃：2026-12-06 起 C 端不再要求；保留字段仅为兼容旧客户端，服务端忽略）",
             },
             "customer_address": {
                 "type": "string",
@@ -1619,12 +1618,13 @@ class OrderCreateTool(BaseTool):
     # 为什么不比对地址/备注/尺寸等非金额字段：确认后补收货地址/验证码/门幅是**正常流程**，
     # 让它们参与比对 = 把合法输入拦掉（R2 反例，OR-014 单价闸门踩过的坑）。
     def _needs_sms_verification(self, context: ToolContext) -> bool:
-        """判断是否需要 SMS 验证
+        """是否需要 SMS 验证。
 
-        只有 customer 角色需要短信验证。
-        admin/agent/tenant_admin 帮客户下单时跳过。
+        2026-12-06 用户裁定移除 C 端 OTP（issue #9682）：恒 False；
+        确认由「复述 + 确认卡 + 支付即确认 + 可撤单」承担。
+        ⚠️ 保留签名仅为兼容，下一版删；改回 role 判断 = 回退（CH-057 会红）。
         """
-        return context.role == "customer"
+        return False
 
     # ── 下单单价「接地」校验：工具级 fail-closed（issue OR-014，判定跑 34923425338）──
     # 红证：mibao 腿 agent 报「米白 ¥150/米」，order_create(遮光窗帘×3@150) 成功落单，
@@ -1857,7 +1857,7 @@ class OrderCreateTool(BaseTool):
             customer_name: 客户姓名
             customer_phone: 客户电话
             items: 商品明细列表
-            sms_code: 短信验证码（customer角色必填）
+            sms_code: 短信验证码（已废弃：2026-12-06 起不再要求，传了也会被忽略）
             customer_address: 客户收货地址（可选）
             remark: 订单备注（可选）
             install_community: 安装小区（可选，订单级；允许先空 —— 不追问、不编造）

@@ -1,4 +1,4 @@
-# case_ids: OR-016, OR-017
+# case_ids: OR-016, OR-017, CH-057
 """工具入参契约：`parameters` 声明的 schema 必须**真的被两层消费**（issue #4080，母单 #4043 的 T-B 包）。
 
 ## 病灶（T2：声明存在、零消费）
@@ -227,13 +227,13 @@ class TestArgsSchemaIsGeneratedFromParameters:
         assert "sms_code" in json_schema["properties"]
 
     def test_role_conditional_field_is_not_treated_as_required(self):
-        """`sms_code` 的 description 写着「customer 角色必填，admin/agent 不需要」。"""
+        """`sms_code` 已于 2026-12-06 废弃（C 端 OTP 移除，issue #9682）—— 不可是必填。"""
         json_schema = OrderCreateTool()._get_args_schema().model_json_schema()
 
         assert "sms_code" not in json_schema.get("required", []), (
-            "角色条件必填被一刀切当必填 ⇒ B 端（admin/agent）流程会被全拦死"
+            "废弃字段被当必填 ⇒ 所有下单流程被拦死"
         )
-        assert "customer角色必填" in json_schema["properties"]["sms_code"]["description"]
+        assert "已废弃" in json_schema["properties"]["sms_code"]["description"]
 
     def test_langchain_binding_receives_the_generated_schema(self):
         """消费点 ①：LangChain 绑定（改前 `args_schema=None` ⇒ 由 `**kwargs` 反推出空 schema）。"""
@@ -378,9 +378,6 @@ class TestMissingParamsAreStructured:
         # `items` 形参无默认值 ⇒ 走「缺少商品明细」失败面必须显式传 `None`
         ("customer", {"customer_name": "张三", "customer_phone": "13800138000",
                       "items": None}, "缺少商品明细"),
-        ("customer", {"customer_name": "张三", "customer_phone": "13800138000",
-                      "items": [{"product_name": "x", "quantity": 1,
-                                 "unit_price": 1, "subtotal": 1}]}, "缺少短信验证码"),
     ])
     def test_order_create_failure_sites_carry_the_param(self, role, kwargs, expected_error):
         """`order_create` 的失败点**直接带上**结构化缺参（生产者侧，issue #4080 T3）。"""
@@ -390,34 +387,17 @@ class TestMissingParamsAreStructured:
         result = asyncio.run(tool.execute(ctx, **kwargs))
 
         assert result.error == expected_error
-        assert result.missing_params == (["items"] if expected_error == "缺少商品明细" else ["sms_code"])
+        assert result.missing_params == ["items"]
 
-    def test_order_create_bad_code_format_carries_the_param(self):
+    def test_customer_no_longer_needs_sms_code(self):
+        """2026-12-06 用户裁定：C 端移除 OTP ⇒ 无 sms_code 不再产生「缺少短信验证码」失败面。
+
+        判据 = `_needs_sms_verification` 恒 False（用例 CH-057：下单 2–3 轮内完成）。
+        """
         tool = OrderCreateTool()
         ctx = ToolContext(tenant_id=1, user_id="u-test", role="customer", session_id="s-test")
 
-        result = asyncio.run(tool.execute(
-            ctx, customer_name="张三", customer_phone="13800138000",
-            items=[{"product_name": "x", "quantity": 1, "unit_price": 1, "subtotal": 1}],
-            sms_code="abc"))
-
-        assert result.error == "验证码格式无效"
-        assert result.missing_params == ["sms_code"]
-
-    def test_order_create_expired_code_carries_the_param(self):
-        """验证码错误/过期同样必须结构化（此前靠「验证码错误或已过期」这条中文串反推）。"""
-        tool = OrderCreateTool()
-        ctx = ToolContext(tenant_id=1, user_id="u-test", role="customer", session_id="s-test")
-
-        with patch.object(OrderCreateTool, "_verify_sms_code",
-                          new=AsyncMock(return_value=False)):
-            result = asyncio.run(tool.execute(
-                ctx, customer_name="张三", customer_phone="13800138000",
-                items=[{"product_name": "x", "quantity": 1, "unit_price": 1, "subtotal": 1}],
-                sms_code="123456"))
-
-        assert result.error == "验证码错误或已过期"
-        assert result.missing_params == ["sms_code"]
+        assert tool._needs_sms_verification(ctx) is False
 
     def test_backend_role_failure_has_no_missing_sms_code(self):
         """R2：B 端（admin）不需要 sms_code —— 失败面不得凭空报「缺 sms_code」。"""

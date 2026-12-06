@@ -1,3 +1,4 @@
+# case_ids: CH-057
 """
 Test C 端（米宝）用例集契约（issue #3266）。
 
@@ -629,7 +630,10 @@ class TestCaseInputsAreUtterances:
 class TestWriteCaseInputsAreComplete:
     """断言了「需验证码写工具」的用例，必须给出验证码那一轮（否则流程走不完）
 
-    先例（run 34622425044，OR-014 / OR-017 / CH-010）：三条用例都断言 `order_create`，
+    ⚠️ 2026-12-06 起 C 端 OTP 已移除（issue #9682），`OTP_TOOLS` 为空 ⇒ 本守卫暂时无对象；
+    保留代码是为了将来新增 OTP 门槛时能复用，**不要**因为空集就删掉判据。
+
+    历史（run 34622425044，OR-014 / OR-017 / CH-010）：三条用例都断言 `order_create`，
     但 `user_inputs` 只到「确认」为止。而 C 端下单在代码里是**两步**：
 
         order_create 的 `sms_code` 对 customer 角色**必填**（tools/order_create.py：
@@ -642,8 +646,9 @@ class TestWriteCaseInputsAreComplete:
     本测试把「断言了写工具 → 输入必须喂到该工具真的能被调用」变成可执行约束。
     """
 
-    # 需要用户提供验证码的写工具（参数表里带 sms_code）
-    OTP_TOOLS = {"order_create"}
+    # 2026-12-06 用户裁定移除 C 端 OTP（issue #9682）：`order_create` 的 `sms_code` 不再必填
+    # ⇒ 本集合为空；若将来新增「需验证码」的 C 端写工具，必须加回并同步更新本判据。
+    OTP_TOOLS: set = set()
     CODE_RE = re.compile(r"^\d{4,6}$")
 
     def _xiaobu_cases(self) -> list:
@@ -693,28 +698,16 @@ class TestWriteCaseInputsAreComplete:
                 out.append(v)
         return out
 
-    def test_cases_asserting_otp_tools_supply_a_code(self):
-        offenders = []
-        checked = 0
-        for case in self._xiaobu_cases():
-            expectations = case.get("expectations") or []
-            used = {e.get("tool") for e in expectations if isinstance(e, dict)}
-            if not (used & self.OTP_TOOLS):
-                continue
-            checked += 1
-            provided = any(
-                self.CODE_RE.match(t)
-                for u in (case.get("user_inputs") or [])
-                for t in self._texts_carried_by(u)
-            )
-            if not provided:
-                offenders.append(case.get("id"))
-        assert checked >= 3, f"仅 {checked} 条用例断言了需验证码的写工具 —— 解析疑似失效"
-        assert not offenders, (
-            "以下 C 端用例断言了需验证码的写工具（order_create），但 user_inputs 没有"
-            "验证码那一轮 —— AI 会正确停在「请输入验证码」，该断言永远不可能满足：\n  "
-            + "\n  ".join(offenders)
-            + "\n修复：在 user_inputs 末尾补一轮验证码（dev/CI 栈 SMS_BYPASS_CODE=123456）。"
+    def test_no_c_end_write_tool_requires_otp(self):
+        """2026-12-06 起 C 端写工具不再要求验证码（issue #9682）。
+
+        原判据（断言 `order_create` 的用例必须喂验证码）已随 OTP 退场而失效；
+        保留一个**可红**的钉子：若有人把 `OTP_TOOLS` 重新填上，说明产品口径变了，
+        必须同时更新用例与 `order_create` 校验链，否则这里红。
+        """
+        assert self.OTP_TOOLS == set(), (
+            f"OTP_TOOLS 非空 {self.OTP_TOOLS} —— C 端 OTP 已移除（issue #9682）；"
+            "若产品重新引入，请连同用例与 order_create 校验一起改"
         )
 
     def test_sms_bypass_is_wired_in_dev_stack(self):
