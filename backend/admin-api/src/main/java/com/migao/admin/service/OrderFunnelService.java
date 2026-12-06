@@ -254,8 +254,8 @@ public class OrderFunnelService {
             return "paid";
         }
         // 显式事件（V230）：取消是比「建单」更远的终态；created 事件在订单行缺失时仍算建成过。
-        if ("cancelled".equals(row.getLatestEventStage())) {
-            return "cancelled";
+        if (OrderStatusTransitions.CANCELLED.equals(row.getLatestEventStage())) {
+            return OrderStatusTransitions.CANCELLED;
         }
         if (row.getOrderNo() != null || "created".equals(row.getLatestEventStage())) {
             return "created";
