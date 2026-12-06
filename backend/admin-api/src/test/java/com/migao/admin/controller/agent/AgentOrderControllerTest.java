@@ -1,13 +1,15 @@
 package com.migao.admin.controller.agent;
 
-// case_ids: OR-016
+// case_ids: OR-001, OR-016
 
 import com.migao.admin.controller.BaseControllerTest;
 import com.migao.admin.dto.OrderDetailResponse;
+import com.migao.admin.dto.OrderFunnelResponse;
 import com.migao.admin.dto.agent.AgentOrderCreateRequest;
 import com.migao.admin.mapper.UserMapper;
 import com.migao.admin.service.OrderAgentFacade;
 import com.migao.admin.service.OrderCreationService;
+import com.migao.admin.service.OrderFunnelService;
 import com.migao.admin.service.OrderQueryService;
 import com.migao.admin.service.OrderSharedParts;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,7 +29,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -65,6 +69,9 @@ class AgentOrderControllerTest extends BaseControllerTest {
     private OrderQueryService orderQueryService;
     @Mock
     private UserMapper userMapper;
+    /** 下单漏斗只读聚合（issue #9692）：GET /funnel */
+    @Mock
+    private OrderFunnelService orderFunnelService;
 
     @InjectMocks
     private AgentOrderController controller;
@@ -137,6 +144,22 @@ class AgentOrderControllerTest extends BaseControllerTest {
 
         verify(orderCreationService).createOrderForAgent(any(AgentOrderCreateRequest.class), eq(TEST_TENANT_ID),
                 eq(orderSharedParts), eq("sess-1"));
+    }
+
+    @Test
+    @DisplayName("GET /funnel?days=30 返回漏斗读数（issue #9692）")
+    void funnelReturnsStats() throws Exception {
+        when(orderFunnelService.funnel(eq(TEST_TENANT_ID), eq(30)))
+                .thenReturn(OrderFunnelResponse.builder()
+                        .days(30).sessions(100).aiOrders(20).aiPaidOrders(5)
+                        .humanSessions(10).unattributedOrders(70)
+                        .aiOrderRate(0.2).aiPaidRate(0.25).build());
+
+        mockMvc.perform(get(URL + "/funnel").param("days", "30"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.days").value(30))
+                .andExpect(jsonPath("$.data.aiOrders").value(20))
+                .andExpect(jsonPath("$.data.aiOrderRate").value(0.2));
     }
 
     /**

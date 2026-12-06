@@ -570,6 +570,13 @@ class SecurityConfigTest {
     @MockBean
     private com.migao.admin.mapper.KfStatsMapper kfStatsMapper;
 
+    // 下单漏斗（issue #9692）：@MapperScan 照扫新 mapper，本上下文没有 SqlSessionFactory ⇒ 必须 mock；
+    // AgentOrderController 的构造依赖 OrderFunnelService ⇒ 服务也 mock（本类对全部服务一律 @MockBean）。
+    @MockBean
+    private com.migao.admin.mapper.OrderFunnelMapper orderFunnelMapper;
+    @MockBean
+    private com.migao.admin.service.OrderFunnelService orderFunnelService;
+
     // 生产报工（issue #3995，V49）：新增的 Mapper / Service 同样没有 sqlSessionFactory，
     // 必须在此 mock，否则整个上下文起不来（安全用例连坐失败）。
     @MockBean

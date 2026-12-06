@@ -3,6 +3,7 @@ package com.migao.admin.controller.agent;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.dto.OrderDetailResponse;
+import com.migao.admin.dto.OrderFunnelResponse;
 import com.migao.admin.dto.OrderListResponse;
 import com.migao.admin.dto.PageResponse;
 import com.migao.admin.dto.agent.AgentOrderCreateRequest;
@@ -13,6 +14,7 @@ import com.migao.admin.security.PermissionInterceptor;
 import com.migao.admin.service.ClientRequestIdService;
 import com.migao.admin.service.OrderAgentFacade;
 import com.migao.admin.service.OrderCreationService;
+import com.migao.admin.service.OrderFunnelService;
 import com.migao.admin.service.OrderQueryService;
 import com.migao.admin.service.OrderSharedParts;
 import com.migao.admin.security.RequirePermission;
@@ -87,6 +89,8 @@ public class AgentOrderController {
      * 不在此类另写授权逻辑 —— 见 {@link PermissionInterceptor#requirePermission(String)}。
      */
     private final PermissionInterceptor permissionInterceptor;
+    /** 下单漏斗只读聚合（issue #9692，父单 #9682）：GET /funnel。 */
+    private final OrderFunnelService orderFunnelService;
 
     /**
      * Agent 专用创建订单。
@@ -212,6 +216,19 @@ public class AgentOrderController {
         PageResponse<OrderListResponse> result = orderQueryService.getMyOrderPage(
                 page, size, status, tenantId, userId, userPhone);
         return ApiResponse.success(result);
+    }
+
+    /**
+     * 下单漏斗读数（issue #9692，父单 #9682）。
+     *
+     * <p>GET /api/admin/agent/orders/funnel?days=7 —— 只读；类级 {@code order:list} 覆盖。
+     * 只覆盖已有数据的段（会话 → AI 建单 → 支付 + 人工介入 + 未归因）；意图/槽位/选品段
+     * 需要先埋点，不在本端点里假装有。</p>
+     */
+    @GetMapping("/funnel")
+    public ApiResponse<OrderFunnelResponse> funnel(
+            @RequestParam(value = "days", required = false) Integer days) {
+        return ApiResponse.success(orderFunnelService.funnel(TenantContext.getTenantId(), days));
     }
 
     /** 从 SecurityContext 提取当前真实用户 ID（ServiceTokenFilter 已透传 X-User-Id） */
