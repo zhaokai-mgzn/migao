@@ -12,6 +12,7 @@ import { cn, formatFullDateTime } from '@/lib/utils'
 import type { DashboardStats, OrderTrendPoint, Order, ProductRanking, OrderStatusDistribution } from '@/types'
 import DailyBusinessCard from '@/components/dashboard/DailyBusinessCard'
 import OrderFunnelCard from '@/components/dashboard/OrderFunnelCard'
+import OrderSessionStageTable from '@/components/dashboard/OrderSessionStageTable'
 import TrendChart from '@/components/dashboard/TrendChart'
 import RecentOrders from '@/components/dashboard/RecentOrders'
 // issue #5792 第二阶段：订单状态分布（端点与组件此前都已写好，但**从未接线** —— 本次接上）
@@ -777,6 +778,8 @@ export default function DashboardPage() {
       {capabilities?.aiService === true && (
         <div className="mb-6" data-testid="dashboard-order-funnel-section">
           <OrderFunnelCard />
+          {/* 最近会话阶段（issue #9712）：折叠态只有一行摘要，展开才渲染逐条 */}
+          <OrderSessionStageTable />
         </div>
       )}
 

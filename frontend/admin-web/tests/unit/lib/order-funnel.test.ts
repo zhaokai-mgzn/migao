@@ -15,6 +15,9 @@ import {
   funnelReady,
   gateProgress,
   resolveThresholds,
+  sessionEventLabel,
+  sessionStageLabel,
+  shortSessionId,
   type OrderFunnel,
 } from '@/lib/order-funnel'
 
@@ -119,5 +122,31 @@ describe('resolveThresholds（服务端下发优先，issue #9700）', () => {
   it('显式 thresholds 参数优先于 funnel.thresholds（保存后即时重算用）', () => {
     const explicit = { sessions: 200, aiOrderRate: 0.5, aiPaidRate: 0.6, enabled: false }
     expect(funnelGates(funnel(), explicit).find((g) => g.key === 'sessions')?.target).toBe(200)
+  })
+})
+
+describe('会话阶段展示口径（issue #9712 / V230）', () => {
+  it('阶段 ⇒ 中文；未登记取值 ⇒ 「其他」，不把机器值摆到界面上', () => {
+    expect(sessionStageLabel('paid')).toBe('已支付')
+    expect(sessionStageLabel('cancelled')).toBe('已取消')
+    expect(sessionStageLabel('created')).toBe('已建单')
+    expect(sessionStageLabel('human')).toBe('转人工')
+    expect(sessionStageLabel('ai_replied')).toBe('AI 已回复')
+    expect(sessionStageLabel('arrived')).toBe('已进线')
+    expect(sessionStageLabel('some_new_stage')).toBe('其他')
+    expect(sessionStageLabel(null)).toBe(FUNNEL_EMPTY)
+  })
+
+  it('最新事件 ⇒ 中文；无事件画 —', () => {
+    expect(sessionEventLabel('created')).toBe('建单')
+    expect(sessionEventLabel('cancelled')).toBe('取消')
+    expect(sessionEventLabel(null)).toBe(FUNNEL_EMPTY)
+    expect(sessionEventLabel('unknown')).toBe('其他')
+  })
+
+  it('会话 id 只露末 6 位；短 id 原样；空 ⇒ —', () => {
+    expect(shortSessionId('kf-session-abcdef123456')).toBe('…123456')
+    expect(shortSessionId('abc')).toBe('abc')
+    expect(shortSessionId(null)).toBe(FUNNEL_EMPTY)
   })
 })

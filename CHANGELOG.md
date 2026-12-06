@@ -6,6 +6,22 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 订单会话事件补上「取消」写点：`/funnel/sessions` 的已取消阶段不再是死路径（2026-12-06，issue #9712）
+
+- AI 订单在 Agent 侧被取消（`action=cancel`，或 `update_status → cancelled`）且该单有来源会话时，
+  落一条 `order_session_events(stage=cancelled)`；事件在订单事务**提交之后**写，失败只记 warn，不阻断取消。
+- 归因只认订单行的 `source_session_id`（V228），不新增请求头；无会话（B 端 / 表单建单）不记。
+- 读面与阶段优先级不变（`paid > cancelled > created > human > ai_replied > arrived`），
+  `GET /api/admin/agent/orders/funnel/sessions` 里的「已取消」自此可真实出现。
+- 边界：表单路径取消本轮不写事件（另行登记）。
+
+### 工作台新增「最近会话阶段」：一眼看到已取消与最新事件（2026-12-06，issue #9713）
+
+- 工作台「AI 下单漏斗」区新增一张卡，展示近 7 天最近 8 个会话的阶段（已支付 / 已取消 / 已建单 /
+  转人工 / AI 已回复 / 已进线）与最新事件（建单 / 取消）。
+- 默认折叠，只占一行摘要（含已取消数），点「查看明细」才渲染逐条表格（不随条数长高）。
+- 读取失败显示具名错误 + 重试（不画成空态）；数据源 = `GET /api/admin/agent/orders/funnel/sessions`。
+
 ### 开闸后降低转人工：语义升级不转，超时 / 失败才转（2026-12-06，issue #9704）
 
 - `ai_ordering_enabled=true` 时，KF 判定**不再因「语义判定要升级」转人工**（AI 先处理，省一轮人工）；
