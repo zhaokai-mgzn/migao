@@ -137,15 +137,18 @@ export default function OrderSessionStageTable() {
 
       {/* 折叠态**不渲染**表行：不是 CSS 隐藏（常驻面克制 P1 的机器读数） */}
       {expanded && canExpand && (
-        <div data-testid="order-session-stage-list" className="mt-3 max-h-64 overflow-y-auto">
+        <div
+          data-testid="order-session-stage-list"
+          className="mt-3 max-h-64 overflow-y-auto overflow-x-auto"
+        >
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-neutral-100 text-neutral-400">
-                <th className="py-1.5 pr-3 font-normal">会话</th>
-                <th className="py-1.5 pr-3 font-normal">阶段</th>
-                <th className="py-1.5 pr-3 font-normal">最新事件</th>
-                <th className="py-1.5 pr-3 font-normal">订单号</th>
-                <th className="py-1.5 font-normal">最近时间</th>
+                <th className="whitespace-nowrap py-1.5 pr-3 font-normal">会话</th>
+                <th className="whitespace-nowrap py-1.5 pr-3 font-normal">阶段</th>
+                <th className="whitespace-nowrap py-1.5 pr-3 font-normal">最新事件</th>
+                <th className="whitespace-nowrap py-1.5 pr-3 font-normal">订单号</th>
+                <th className="whitespace-nowrap py-1.5 font-normal">最近时间</th>
               </tr>
             </thead>
             <tbody>
