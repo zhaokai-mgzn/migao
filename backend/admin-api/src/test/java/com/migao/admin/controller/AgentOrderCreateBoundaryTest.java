@@ -5,6 +5,7 @@ import com.migao.admin.controller.agent.AgentOrderController;
 import com.migao.admin.mapper.UserMapper;
 import com.migao.admin.service.OrderCreationService;
 import com.migao.admin.service.OrderService;
+import com.migao.admin.service.OrderSessionEventService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -52,6 +53,8 @@ class AgentOrderCreateBoundaryTest extends BaseControllerTest {
     /** 建单实现点（issue #8681，P2-1e 第八批）：门面转发已退休，控制器直连它 ⇒「零调用」必须盯它 */
     @Mock private OrderCreationService orderCreationService;
     @Mock private UserMapper userMapper;
+    /** 订单会话事件（V230，issue #9710）：建单成功落 created。 */
+    @Mock private OrderSessionEventService orderSessionEventService;
 
     @InjectMocks private AgentOrderController agentOrderController;
 

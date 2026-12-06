@@ -8,6 +8,7 @@ import com.migao.admin.mapper.UserMapper;
 import com.migao.admin.service.OrderAgentFacade;
 import com.migao.admin.service.OrderCreationService;
 import com.migao.admin.service.OrderSharedParts;
+import com.migao.admin.service.OrderSessionEventService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -70,6 +71,8 @@ class AgentOrderCreateValidationTest extends BaseControllerTest {
     /** 改单实现点（issue #8681，P2-1e 第八批） */
     @Mock private OrderAgentFacade orderAgentFacade;
     @Mock private UserMapper userMapper;
+    /** 订单会话事件（V230，issue #9710）：建单成功落 created。 */
+    @Mock private OrderSessionEventService orderSessionEventService;
 
     @InjectMocks private AgentOrderController agentOrderController;
 
