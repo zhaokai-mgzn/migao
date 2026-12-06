@@ -12,7 +12,8 @@ import java.math.BigDecimal;
 /**
  * 更新 AI 自主下单开闸门槛（issue #9700，父单 #9682）。
  *
- * <p>范围校验放在请求 DTO（`@Valid` 由全局异常处理成 422），服务层不重复写一份；
+ * <p>范围注解是**契约文档**；端点没有 `{id}` ⇒ 不用 `@Valid`（不适用 `@TenantOwnedResource`），
+ * 实际校验在 `OrderFunnelService.updateThresholds` 里手工做（非法值仍 422，不落库）。
  * 比率用 0..1 的小数（不是百分数），与 `orders`/`funnel` 的比率口径一致。</p>
  */
 @Data

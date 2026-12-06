@@ -6,6 +6,7 @@ import com.migao.admin.dto.OrderFunnelResponse;
 import com.migao.admin.dto.OrderFunnelThresholds;
 import com.migao.admin.dto.agent.OrderFunnelGatesRequest;
 import com.migao.admin.entity.TenantAiConfig;
+import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.KfStatsMapper;
 import com.migao.admin.mapper.OrderFunnelMapper;
 import com.migao.admin.mapper.TenantAiConfigMapper;
@@ -19,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -155,5 +157,24 @@ class OrderFunnelServiceTest {
         assertThat(existing.getOrderingGateAiPaidRate()).isEqualByComparingTo("0.45");
         assertThat(existing.getAiOrderingEnabled()).isTrue();
         verify(tenantAiConfigMapper).updateById(existing);
+    }
+
+    @Test
+    @DisplayName("保存校验：会话数 < 1 / 比率越界 ⇒ BusinessException（422，不落库）")
+    void rejectsInvalidThresholds() {
+        OrderFunnelGatesRequest request = new OrderFunnelGatesRequest();
+        request.setSessions(0);
+        request.setAiOrderRate(new BigDecimal("0.2"));
+        request.setAiPaidRate(new BigDecimal("0.4"));
+
+        assertThatThrownBy(() -> service.updateThresholds(TENANT, request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("样本量门槛");
+
+        request.setSessions(100);
+        request.setAiOrderRate(new BigDecimal("1.2"));
+        assertThatThrownBy(() -> service.updateThresholds(TENANT, request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("AI 建单率门槛");
     }
 }

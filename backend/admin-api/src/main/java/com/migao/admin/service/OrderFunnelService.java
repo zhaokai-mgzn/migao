@@ -5,6 +5,7 @@ import com.migao.admin.dto.OrderFunnelResponse;
 import com.migao.admin.dto.OrderFunnelThresholds;
 import com.migao.admin.dto.agent.OrderFunnelGatesRequest;
 import com.migao.admin.entity.TenantAiConfig;
+import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.KfStatsMapper;
 import com.migao.admin.mapper.OrderFunnelMapper;
 import com.migao.admin.mapper.TenantAiConfigMapper;
@@ -91,6 +92,7 @@ public class OrderFunnelService {
      */
     @Transactional
     public OrderFunnelThresholds updateThresholds(Long tenantId, OrderFunnelGatesRequest request) {
+        validateThresholds(request);
         TenantAiConfig config = findConfig(tenantId);
         if (config == null) {
             config = TenantAiConfig.builder().tenantId(tenantId).build();
@@ -117,6 +119,30 @@ public class OrderFunnelService {
         return tenantAiConfigMapper.selectOne(new LambdaQueryWrapper<TenantAiConfig>()
                 .eq(TenantAiConfig::getTenantId, tenantId)
                 .last("LIMIT 1"));
+    }
+
+    /**
+     * 手工范围校验（端点无 {@code {id}} ⇒ 不用 {@code @Valid} / `@TenantOwnedResource`；
+     * 但非法值仍必须是 **422**，不能落库）。
+     */
+    private static void validateThresholds(OrderFunnelGatesRequest request) {
+        if (request == null || request.getSessions() == null) {
+            throw BusinessException.validationError("样本量门槛不能为空");
+        }
+        if (request.getSessions() < 1 || request.getSessions() > 1_000_000) {
+            throw BusinessException.validationError("样本量门槛必须在 1..1000000 之间");
+        }
+        assertRate(request.getAiOrderRate(), "AI 建单率门槛");
+        assertRate(request.getAiPaidRate(), "AI 支付率门槛");
+    }
+
+    private static void assertRate(BigDecimal value, String label) {
+        if (value == null) {
+            throw BusinessException.validationError(label + "不能为空");
+        }
+        if (value.compareTo(BigDecimal.ZERO) < 0 || value.compareTo(BigDecimal.ONE) > 0) {
+            throw BusinessException.validationError(label + "必须在 0..1 之间");
+        }
     }
 
     private static void applyGates(TenantAiConfig config, OrderFunnelGatesRequest request) {

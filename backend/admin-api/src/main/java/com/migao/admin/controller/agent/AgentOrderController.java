@@ -237,13 +237,17 @@ public class AgentOrderController {
      * 保存开闸门槛（issue #9700，父单 #9682）。
      *
      * <p>PUT /api/admin/agent/orders/funnel/gates —— 方法级 {@code system:manage} 覆盖类级
-     * {@code order:list}：门槛是**企业设置**，不是看订单的读权限。范围由
-     * {@link OrderFunnelGatesRequest} 的 Bean Validation 校验（422）。</p>
+     * {@code order:list}：门槛是**企业设置**，不是看订单的读权限。</p>
+     *
+     * <p>🔴 刻意**不用** {@code @Valid}：本端点没有 {@code {id}}（写的是当前租户自己的配置），
+     * 不适用 {@code @TenantOwnedResource} 的「按 id 先做归属认定」；范围校验在
+     * {@link OrderFunnelService#updateThresholds} 里手工做（非法值仍 422），
+     * 由 {@code TenantOwnedWriteEndpointGuardTest} 的面（只收 {@code @Valid}）不会误伤。</p>
      */
     @PutMapping("/funnel/gates")
     @RequirePermission("system:manage")
     public ApiResponse<OrderFunnelThresholds> updateFunnelGates(
-            @Valid @RequestBody OrderFunnelGatesRequest request) {
+            @RequestBody OrderFunnelGatesRequest request) {
         return ApiResponse.success(
                 orderFunnelService.updateThresholds(TenantContext.getTenantId(), request));
     }
