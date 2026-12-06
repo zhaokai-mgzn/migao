@@ -489,6 +489,54 @@ describe('判据 10 · 目录检索召回：关键词去噪 + 货号命中 (#966
 })
 
 // ══════════════════════════════════════════════════════════════════════════════
+// 判据 11 · 多行单行级结构（issue #9677）
+// ══════════════════════════════════════════════════════════════════════════════
+describe('判据 11 · 多行单：行级数量 / 尺寸（#9677）', () => {
+  const ROWS = [
+    { name: '客厅', quantity: '2', width: '2.8', height: '2.6' },
+    { name: '卧室', quantity: null, width: null, height: null },
+  ]
+
+  it('`line_items` 优先于扁平 `items`：每行带自己的数量 / 尺寸', () => {
+    const entries = parseDetailEntries(recognized('雪尼尔遮光窗帘、棉麻窗帘'), ROWS)
+    expect(entries.map((e) => e.name)).toEqual(['客厅', '卧室'])
+    expect(entries[0]).toMatchObject({ quantity: 2, width: 2.8, height: 2.6 })
+    // 第二行三格都看不清 ⇒ 全 null（不借用别的行）
+    expect(entries[1]).toMatchObject({ quantity: null, width: null, height: null })
+  })
+
+  it('没名字的行直接丢掉（消费侧第二道形状守卫）', () => {
+    const entries = parseDetailEntries(recognized('x'), [
+      { name: '  ' },
+      { name: '客厅', width: '2.8' },
+    ])
+    expect(entries.map((e) => e.name)).toEqual(['客厅'])
+  })
+
+  it('行级尺寸读不出数 ⇒ 该格 null（不猜）', () => {
+    const [entry] = parseDetailEntries(recognized('x'), [{ name: '客厅', width: '两米八' }])
+    expect(entry.width).toBeNull()
+  })
+
+  it('建行补丁带行级数量 / 尺寸 + 尺寸徽标键；没写的维度不登记', () => {
+    const [entry] = parseDetailEntries(recognized('x'), [
+      { name: '客厅', quantity: '2', width: '2.8' },
+    ])
+    const patch = recognizedLinePatchOf(entry, [])
+    expect(patch.quantity).toBe(2)
+    expect(patch.width).toBe(2.8)
+    expect(patch.height).toBeNull()
+    expect(patch.recognizedSizeKeys).toEqual(['curtain_width'])
+  })
+
+  it('扁平 `items` 路径的条目尺寸为 null（旧行为不变）', () => {
+    const [entry] = parseDetailEntries(recognized('雪尼尔遮光窗帘', '8米'))
+    expect(entry.width).toBeNull()
+    expect(entry.height).toBeNull()
+  })
+})
+
+// ══════════════════════════════════════════════════════════════════════════════
 // 类级固化（`AGENTS.md` 铁律 8 / `migao-dev-flow` §23 G1~G2）
 // ══════════════════════════════════════════════════════════════════════════════
 /** 建行面**实际消费**的识别字段键 —— 从源码里**现取**（`valueOf(fields, 'key')` 的位置证据） */

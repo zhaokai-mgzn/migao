@@ -221,6 +221,17 @@ class TestInterpretHappyPath:
         vision_prompt = vision.calls[0][0].content[0]["text"]
         assert f"{HINT_DELIMITER_OPEN}{hint}{HINT_DELIMITER_CLOSE}" in vision_prompt
 
+    async def test_vision_line_items_are_carried_into_the_plan(self):
+        """多行单的行级结构（issue #9677）：vision 给的 `line_items` 原样进计划。"""
+        payload = """{"fields": {"customer_name": {"value": "张三", "confidence": 0.95}},
+          "line_items": [{"name": "客厅", "quantity": "1", "width": "2.8", "height": "2.6"}]}"""
+        vision, llm = _FakeVision(payload), _FakeInterpretLLM(INTERPRET_PAYLOAD)
+        with vision.install(), llm.install():
+            plan = await interpret_page_fill("order", ["https://oss.example.com/a.jpg"])
+        assert plan["line_items"] == [
+            {"name": "客厅", "quantity": "1", "width": "2.8", "height": "2.6"}
+        ]
+
     async def test_vision_prompt_stays_free_of_merchant_block_without_hint(self):
         vision, llm = _FakeVision(VISION_PRODUCT), _FakeInterpretLLM(INTERPRET_PAYLOAD)
         with vision.install(), llm.install():
@@ -439,7 +450,7 @@ class TestResponseShapeMatchesDeepChannel:
             plan = await interpret_page_fill(
                 "product", ["https://oss.example.com/a.jpg"]
             )
-        assert set(plan) == {"component", "target_type", "fields"}
+        assert set(plan) == {"component", "target_type", "fields", "line_items"}
         assert plan["component"] == "page_fill"
         assert plan["target_type"] == "product"
         assert [f["key"] for f in plan["fields"]] == [
@@ -533,7 +544,7 @@ class TestInterpretEndpoint:
             )
         )
         assert resp["success"] is True
-        assert set(resp["data"]) == {"component", "target_type", "fields"}
+        assert set(resp["data"]) == {"component", "target_type", "fields", "line_items"}
         assert resp["data"]["component"] == "page_fill"
         assert len(vision.calls) == 1 and len(llm.calls) == 1
 

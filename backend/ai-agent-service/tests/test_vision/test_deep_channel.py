@@ -440,12 +440,27 @@ class TestInterpretableScopeIsWidened:
 # 同页填充计划的形状契约（前端按它逐格填、逐格标注）
 # ══════════════════════════════════════════════════════════════════════════════
 class TestPageFillPlanContract:
-    def test_plan_has_exactly_the_three_contracted_keys(self):
-        """没有 id / saved / created 之类的落库痕迹（同包 1 端点返回体的口径）。"""
+    def test_plan_has_exactly_the_four_contracted_keys(self):
+        """没有 id / saved / created 之类的落库痕迹（同包 1 端点返回体的口径）。
+
+        issue #9677：多行单的行级结构 `line_items` 是**恒在**的第四个键（空数组 = 没有多行信息）。
+        """
         plan = build_page_fill("product", product_fields())
-        assert set(plan.keys()) == {"component", "target_type", "fields"}
+        assert set(plan.keys()) == {"component", "target_type", "fields", "line_items"}
         assert plan["component"] == PAGE_FILL_COMPONENT == "page_fill"
         assert plan["target_type"] == "product"
+        assert plan["line_items"] == []
+
+    def test_line_items_are_passed_through_with_shape_guard(self):
+        """行级清单原样透传；无名字的行**丢掉**（形状守卫，不把坏行喂给前端）。"""
+        rows = [
+            {"name": "客厅", "quantity": "1", "width": "2.8", "height": "2.6"},
+            {"name": "", "quantity": "2", "width": None, "height": None},
+        ]
+        plan = build_page_fill("order", order_fields(), line_items=rows)
+        assert plan["line_items"] == [
+            {"name": "客厅", "quantity": "1", "width": "2.8", "height": "2.6"}
+        ]
 
     def test_every_field_has_the_uniform_nine_keys(self):
         """逐字段键集**统一**（issue #6529 起九键）：新增的那个 `reference` = 图上读到但没采纳的原文。"""

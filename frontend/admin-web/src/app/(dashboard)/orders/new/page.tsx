@@ -23,7 +23,7 @@ import {
   searchKeywordsOf,
   type DetailEntry,
 } from '@/lib/order-line-match'
-import { PAGE_FILL_SOURCE_RECOGNIZED, fieldsOfSource, subscribePageFill } from '@/lib/agent-page-fill'
+import { PAGE_FILL_SOURCE_RECOGNIZED, fieldsOfSource, subscribePageFill, type PageFillLineItem } from '@/lib/agent-page-fill'
 import { applyLineUndo, selectedSignatureOf, type LineUndoSnapshot } from '@/lib/recognize-undo'
 import {
   autoFeaturesApi,
@@ -265,7 +265,11 @@ export default function NewOrderPage() {
   // 收货信息填错 = 货发错人）；明细/数量/规格不进 lineItems，拼一行进备注。
   // 徽标只增不减：同一字段被识别填过就一直提醒复核。
   const handleRecognized = useCallback(
-    (fields: RecognizedField[]) => {
+    (fields: RecognizedField[], meta?: { lineItems?: PageFillLineItem[] }) => {
+      // 多行单（issue #9677）：行级尺寸属于**各自那一行**，不再往「第一行空尺寸行」预填 ——
+      // 逐行落值发生在商家选中该行商品、建行的那一刻（`recognizedLinePatchOf` 带着它走）。
+      const lineItems = meta?.lineItems ?? []
+      const applyRowSizes = lineItems.length === 0
       const prefill = buildOrderPrefill(fields, {
         customerName,
         customerPhone,
@@ -339,7 +343,7 @@ export default function NewOrderPage() {
           const line = prev[target]
           const next = [...prev]
           const patched: OrderLineItem = { ...line }
-          if (sizeKeys.length > 0 && emptySizeIndex >= 0) {
+          if (applyRowSizes && sizeKeys.length > 0 && emptySizeIndex >= 0) {
             patched.recognizedSizeKeys = sizeKeys
             if (curtainWidth !== undefined) patched.width = curtainWidth
             if (curtainHeight !== undefined) patched.height = curtainHeight
@@ -407,11 +411,11 @@ export default function NewOrderPage() {
           undo.line = {
             lineId: line.id,
             width:
-              sizeKeys.length > 0 && emptySizeIndex >= 0 && curtainWidth !== undefined
+              applyRowSizes && sizeKeys.length > 0 && emptySizeIndex >= 0 && curtainWidth !== undefined
                 ? curtainWidth
                 : undefined,
             height:
-              sizeKeys.length > 0 && emptySizeIndex >= 0 && curtainHeight !== undefined
+              applyRowSizes && sizeKeys.length > 0 && emptySizeIndex >= 0 && curtainHeight !== undefined
                 ? curtainHeight
                 : undefined,
             beforeWidth: line.width,
@@ -442,10 +446,17 @@ export default function NewOrderPage() {
 
       // 明细 → 匹配候选 → **人选** → 建订单行（issue #5345）：识别到的明细**不自动建行**，
       // 先按名称/规格给候选，等商家在面板上选（判据 1/7）；匹配不到 ⇒ 只剩「都不是」。
-      const entries = parseDetailEntries(fields)
+      const entries = parseDetailEntries(fields, lineItems)
       if (entries.length > 0) void loadLinePicker(entries)
     },
-    [customerName, customerPhone, customerAddress, remark, loadLinePicker, lookupCustomerByPhone]
+    [
+      customerName,
+      customerPhone,
+      customerAddress,
+      remark,
+      loadLinePicker,
+      lookupCustomerByPhone,
+    ]
   )
 
   /**
@@ -508,10 +519,13 @@ export default function NewOrderPage() {
       subscribePageFill('order', (plan) => {
         // 有值的识别格进表单；「参考格」（图上读到、没采纳，issue #6529）**只随行带去查目录**
         // —— 它的 `value` 为空，任何映射函数都写不进表单。
-        handleRecognized([
-          ...fieldsOfSource(plan, PAGE_FILL_SOURCE_RECOGNIZED),
-          ...referenceFields(plan.fields),
-        ])
+        handleRecognized(
+          [
+            ...fieldsOfSource(plan, PAGE_FILL_SOURCE_RECOGNIZED),
+            ...referenceFields(plan.fields),
+          ],
+          { lineItems: plan.line_items ?? [] },
+        )
       }),
     [handleRecognized]
   )

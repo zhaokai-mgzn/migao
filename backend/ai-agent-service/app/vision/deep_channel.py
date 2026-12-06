@@ -120,6 +120,7 @@ def build_page_fill(
     *,
     catalog: Optional[Dict[str, Sequence[str]]] = None,
     interpretations: Optional[Dict[str, Any]] = None,
+    line_items: Optional[Sequence[dict]] = None,
 ) -> Dict[str, Any]:
     """内核字段表 → **同页填充计划**（纯函数）。
 
@@ -170,7 +171,28 @@ def build_page_fill(
         "component": PAGE_FILL_COMPONENT,
         "target_type": target_type,
         "fields": plan_fields,
+        # 多行单（issue #9677）：**恒在**的第四个键（空数组 = 没有多行信息）—— 与 fields 同一套
+        # 「缺键 = 端点没说 / 空数组 = 合法的空」口径。行内四格已由内核硬闸校验，这里只做形状守卫。
+        "line_items": _line_items_or_empty(line_items),
     }
+
+
+def _line_items_or_empty(line_items: Optional[Sequence[dict]]) -> List[Dict[str, Any]]:
+    """行级清单的**形状守卫**：无名字的行丢掉（不把坏行喂给前端），值统一成字符串 / null。"""
+    rows: List[Dict[str, Any]] = []
+    for row in line_items or ():
+        if not isinstance(row, dict):
+            continue
+        name = _text(row.get("name"))
+        if not name:
+            continue
+        rows.append({
+            "name": name,
+            "quantity": _text(row.get("quantity")) or None,
+            "width": _text(row.get("width")) or None,
+            "height": _text(row.get("height")) or None,
+        })
+    return rows
 
 
 def log_summary(plan: Dict[str, Any]) -> str:

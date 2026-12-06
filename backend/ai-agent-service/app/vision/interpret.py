@@ -82,7 +82,9 @@ async def interpret_page_fill(
     hint = clean_hint(hint)
     # 🔴 hint 同时进**识别**提示词（issue #9673）：改前它只进解读提示词 ⇒ 商家写的
     # 「客厅用 / 韩褶」对识别结果零影响（订单侧解读又不落值，那句话几乎白写）。
-    result = await recognize(target_type, images, tenant_id=tenant_id, hint=hint)
+    result = await recognize(
+        target_type, images, tenant_id=tenant_id, hint=hint, include_line_items=True
+    )
     fields = result.get("fields") or []
     # ⚠️ 这里**保持**「识别失败 / 一格都没认出来 ⇒ 降级不推理」的原口径（issue #6367 判据 4）：
     # 在**零命中**的空基底上让黄金策开写，等于凭空生成「商品名 + 描述」（没有任何图上锚点）。
@@ -100,7 +102,12 @@ async def interpret_page_fill(
         )
         return _degraded(target_type)
 
-    return build_page_fill(target_type, fields, interpretations=interpretations)
+    return build_page_fill(
+        target_type,
+        fields,
+        interpretations=interpretations,
+        line_items=result.get("line_items"),
+    )
 
 
 #: **生成类**字段（issue #6386）：图上是文案、不是事实 ⇒ 必须由解读**给出值**。
@@ -230,6 +237,8 @@ def _degraded(target_type: str) -> Dict[str, Any]:
         "component": PAGE_FILL_COMPONENT,
         "target_type": target_type,
         "fields": [],
+        # 形状与正常路径一致（issue #9677）：降级 = 没有多行信息，不是「端点没说」
+        "line_items": [],
         "degraded": True,
         "interpretations": {},
     }

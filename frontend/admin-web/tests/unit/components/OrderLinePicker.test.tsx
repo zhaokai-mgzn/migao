@@ -18,7 +18,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import OrderLinePicker, { type PickerEntryState } from '@/components/image-recognize/OrderLinePicker'
 import { NO_MATCH_CHOICE, NO_MATCH_LABEL, type DetailEntry, type LineCandidate } from '@/lib/order-line-match'
 
-const ENTRY: DetailEntry = { name: '雪尼尔遮光窗帘', quantity: 2, priceHint: '120元/米' }
+const ENTRY: DetailEntry = { name: '雪尼尔遮光窗帘', quantity: 2, priceHint: '120元/米', width: null, height: null }
 
 const CANDIDATES: LineCandidate[] = [
   {

@@ -147,6 +147,7 @@ class ImageRecognizeTool(BaseTool):
             result.get("fields") or [],
             catalog=_ensure_dict(catalog),
             interpretations=_ensure_dict(interpretations),
+            line_items=result.get("line_items"),
         )
         # 只打安全摘要（target/计数/键名）——**值一律不进日志**（订单侧含客户信息）
         return ToolResult(
