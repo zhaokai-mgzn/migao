@@ -30,7 +30,8 @@ public interface OrderSessionStageMapper {
             + "  WHERE m.tenant_id = r.tenant_id AND m.session_id = r.session_id "
             + "    AND m.role = 'assistant' AND COALESCE(m.deleted, 0) = 0) AS \"lastAiAt\", "
             + "o.order_no AS \"orderNo\", o.status AS \"orderStatus\", o.paid_at AS \"paidAt\", "
-            + "(a.ai_session_id IS NOT NULL) AS \"humanHandoff\" "
+            + "(a.ai_session_id IS NOT NULL) AS \"humanHandoff\", "
+            + "e.stage AS \"latestEventStage\", e.created_at AS \"latestEventAt\" "
             + "FROM kf_session_remote r "
             + "LEFT JOIN LATERAL ("
             + "  SELECT o.order_no, o.status, o.paid_at FROM orders o "
@@ -43,6 +44,11 @@ public interface OrderSessionStageMapper {
             + "  WHERE a.tenant_id = r.tenant_id AND a.ai_session_id = r.session_id "
             + "    AND COALESCE(a.deleted, 0) = 0 LIMIT 1"
             + ") a ON TRUE "
+            + "LEFT JOIN LATERAL ("
+            + "  SELECT e.stage, e.created_at FROM order_session_events e "
+            + "  WHERE e.tenant_id = r.tenant_id AND e.session_id = r.session_id "
+            + "  ORDER BY e.created_at DESC LIMIT 1"
+            + ") e ON TRUE "
             + "WHERE r.tenant_id = #{tenantId} AND r.created_at >= #{since} "
             + "ORDER BY r.created_at DESC LIMIT #{limit}")
     List<OrderSessionStageRow> selectSessionStages(@Param("tenantId") Long tenantId,

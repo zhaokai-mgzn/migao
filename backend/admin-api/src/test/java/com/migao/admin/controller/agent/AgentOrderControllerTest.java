@@ -12,6 +12,7 @@ import com.migao.admin.mapper.UserMapper;
 import com.migao.admin.service.OrderAgentFacade;
 import com.migao.admin.service.OrderCreationService;
 import com.migao.admin.service.OrderFunnelService;
+import com.migao.admin.service.OrderSessionEventService;
 import com.migao.admin.service.OrderQueryService;
 import com.migao.admin.service.OrderSharedParts;
 import org.junit.jupiter.api.BeforeEach;
@@ -77,6 +78,9 @@ class AgentOrderControllerTest extends BaseControllerTest {
     /** 下单漏斗只读聚合（issue #9692）：GET /funnel */
     @Mock
     private OrderFunnelService orderFunnelService;
+    /** 订单会话事件（V230，issue #9710）：建单成功落 created。 */
+    @Mock
+    private OrderSessionEventService orderSessionEventService;
 
     @InjectMocks
     private AgentOrderController controller;
@@ -108,6 +112,18 @@ class AgentOrderControllerTest extends BaseControllerTest {
                 ArgumentCaptor.forClass(AgentOrderCreateRequest.class);
         verify(orderCreationService).createOrderForAgent(captor.capture(), eq(TEST_TENANT_ID), eq(orderSharedParts), isNull());
         assertThat(captor.getValue().getClientRequestId()).isEqualTo("req-key-1");
+    }
+
+    @Test
+    @DisplayName("带 X-Source-Session-Id 的建单落 created 事件（V230，issue #9710）")
+    void sourceSessionRecordsCreatedEvent() throws Exception {
+        mockMvc.perform(post(URL)
+                        .header("X-Source-Session-Id", "sess-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(false)))
+                .andExpect(status().isOk());
+
+        verify(orderSessionEventService).record(TEST_TENANT_ID, "sess-1", "created", "ORD-1");
     }
 
     @Test

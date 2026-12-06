@@ -219,8 +219,8 @@ public class OrderFunnelService {
      * 每会话阶段只读推导（issue #9708，父单 #9682）。
      *
      * <p>数据全部来自现有表（KF 会话 / AI 消息 / 订单归因 / 人工会话），**不新增表**。
-     * `stage` 取**最远到达**：{@code paid} &gt; {@code created} &gt; {@code human} &gt;
-     * {@code ai_replied} &gt; {@code arrived}；人工介入另给布尔位，不折叠。</p>
+     * `stage` 取**最远到达**：{@code paid} &gt; {@code cancelled} &gt; {@code created} &gt;
+     * {@code human} &gt; {@code ai_replied} &gt; {@code arrived}；人工介入另给布尔位，不折叠。</p>
      */
     public List<OrderSessionStageResponse> sessions(Long tenantId, Integer days, Integer limit) {
         int window = normalizeDays(days);
@@ -244,6 +244,8 @@ public class OrderFunnelService {
                 .lastAiAt(row.getLastAiAt())
                 .createdAt(row.getCreatedAt())
                 .humanHandoff(Boolean.TRUE.equals(row.getHumanHandoff()))
+                .latestEventStage(row.getLatestEventStage())
+                .latestEventAt(row.getLatestEventAt())
                 .build();
     }
 
@@ -251,7 +253,11 @@ public class OrderFunnelService {
         if (row.getPaidAt() != null) {
             return "paid";
         }
-        if (row.getOrderNo() != null) {
+        // 显式事件（V230）：取消是比「建单」更远的终态；created 事件在订单行缺失时仍算建成过。
+        if ("cancelled".equals(row.getLatestEventStage())) {
+            return "cancelled";
+        }
+        if (row.getOrderNo() != null || "created".equals(row.getLatestEventStage())) {
             return "created";
         }
         if (Boolean.TRUE.equals(row.getHumanHandoff())) {
