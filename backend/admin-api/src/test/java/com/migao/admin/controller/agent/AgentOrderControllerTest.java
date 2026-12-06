@@ -179,6 +179,20 @@ class AgentOrderControllerTest extends BaseControllerTest {
                 .andExpect(jsonPath("$.data.aiOrderRate").value(0.3));
     }
 
+    @Test
+    @DisplayName("PUT /funnel/enabled 开闸/关闸（issue #9702）")
+    void updateFunnelEnabled() throws Exception {
+        when(orderFunnelService.updateEnabled(eq(TEST_TENANT_ID), any()))
+                .thenReturn(OrderFunnelThresholds.builder()
+                        .sessions(100).aiOrderRate(0.2).aiPaidRate(0.4).enabled(true).build());
+
+        mockMvc.perform(put(URL + "/funnel/enabled")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.enabled").value(true));
+    }
+
     /**
      * 合法下单请求体；{@code withBodyKey} 时额外塞一个 body 里的 clientRequestId（应被忽略）。
      *

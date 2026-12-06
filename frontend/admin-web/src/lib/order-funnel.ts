@@ -76,6 +76,12 @@ export const orderFunnelApi = {
   /** 保存企业门槛（`system:manage`）；比率是 0..1 小数，不是百分数。 */
   updateGates: (payload: { sessions: number; aiOrderRate: number; aiPaidRate: number; enabled?: boolean }) =>
     request.put<ApiResponse<FunnelThresholds>>('/api/admin/agent/orders/funnel/gates', payload),
+  /**
+   * 开闸 / 关闸（issue #9702）：开启需服务端重算门槛，未达标会 422（message 带差在哪）；
+   * 关闭随时可。本轮只记录决策状态，不改变 `order_create` 行为。
+   */
+  updateEnabled: (enabled: boolean) =>
+    request.put<ApiResponse<FunnelThresholds>>('/api/admin/agent/orders/funnel/enabled', { enabled }),
 }
 
 /** 比率 ⇒ `20.0%`；null/NaN ⇒ `—`（无数据不得显示 0%）。 */
