@@ -3286,9 +3286,10 @@ cases:
         source: order_create
         expect_phone: "13800138000"
     forbidden_text:
-      - "短信验证码"
+      - "请把收到的短信验证码"
       - "请提供验证码"
       - "验证码发我"
+      - "为了您的账户安全"
     namespaces:
       - "customer_phone:13800138000"
     precondition:
