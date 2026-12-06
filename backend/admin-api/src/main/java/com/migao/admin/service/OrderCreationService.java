@@ -98,6 +98,18 @@ public class OrderCreationService {
     }
 
     /**
+     * 订单来源归因（V228，issue #9690）：只有 Agent 路径且带了来源会话时才写。
+     * 表单 / 程序化路径 / 老客户端 ⇒ 两列都不写（NULL = 未采集，不猜）。
+     */
+    static void applySourceAttribution(Order order, String sourceSessionId) {
+        if (!StringUtils.hasText(sourceSessionId)) {
+            return;
+        }
+        order.setSource("ai");
+        order.setSourceSessionId(sourceSessionId.trim());
+    }
+
+    /**
      * 创建订单（issue #8191，P2-1b：实现点已从 OrderService 搬到本服务，方法体逐字未改）。
      *
      * @param request      创建请求
@@ -108,6 +120,16 @@ public class OrderCreationService {
      */
     @Transactional(rollbackFor = Exception.class)
     public OrderDetailResponse createOrder(OrderCreateRequest request, Long tenantId, OrderSharedParts orderSharedParts) {
+        return createOrder(request, tenantId, orderSharedParts, null);
+    }
+
+    /**
+     * 带来源会话的重载（V228，issue #9690）：来源会话由 {@code AgentOrderController}
+     * 从请求头 {@code X-Source-Session-Id} 读取后传入；表单路径传 null。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public OrderDetailResponse createOrder(OrderCreateRequest request, Long tenantId, OrderSharedParts orderSharedParts,
+                                           String sourceSessionId) {
         // ── 资金/库存完整性闸门（issue #3622 / #3682）：数量 ≥ 1，单价 > 0 ──
         // issue #3666：数量已放宽为 BigDecimal（DECIMAL(10,2)），per_area 的合法数量就是小数
         // （门幅 2.8m × 3m = 8.4 ㎡）——但不能因此放行 <1。
@@ -196,6 +218,8 @@ public class OrderCreationService {
 
         // 创建订单实体
         Order order = new Order();
+        // 来源归因（V228，issue #9690）：Agent 路径带会话 ⇒ ai + session；其余 NULL
+        applySourceAttribution(order, sourceSessionId);
         order.setTenantId(tenantId);
         order.setOrderNo(orderSharedParts.generateOrderNo());
         order.setCustomerName(request.getCustomerName());
@@ -319,6 +343,16 @@ public class OrderCreationService {
      */
     @Transactional(rollbackFor = Exception.class)
     public OrderDetailResponse createOrderForAgent(AgentOrderCreateRequest request, Long tenantId, OrderSharedParts orderSharedParts) {
+        return createOrderForAgent(request, tenantId, orderSharedParts, null);
+    }
+
+    /**
+     * 带来源会话的 Agent 建单重载（V228，issue #9690）：来源会话由
+     * {@code AgentOrderController} 从请求头 {@code X-Source-Session-Id} 读取后传入。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public OrderDetailResponse createOrderForAgent(AgentOrderCreateRequest request, Long tenantId, OrderSharedParts orderSharedParts,
+                                                   String sourceSessionId) {
 
         if (!StringUtils.hasText(request.getCustomerName())) {
             throw BusinessException.validationError("客户姓名不能为空");
@@ -358,7 +392,7 @@ public class OrderCreationService {
         String clientRequestId = request.getClientRequestId();
         // 无幂等键（老 ai-agent / 表单类调用方）⇒ 原路径逐字不变：零 DB 往返、不因服务端升级而报错
         if (!StringUtils.hasText(clientRequestId)) {
-            return createOrder(request, tenantId, orderSharedParts);
+            return createOrder(request, tenantId, orderSharedParts, sourceSessionId);
         }
         // ① 原子占位（INSERT ... ON CONFLICT DO NOTHING，按影响行数判首次）——
         //    不用「捕获唯一约束异常」探测冲突：PG 里冲突会让当前事务进入 aborted 状态，后续查询全失败
@@ -372,7 +406,7 @@ public class OrderCreationService {
         }
         OrderDetailResponse created;
         try {
-            created = createOrder(request, tenantId, orderSharedParts);
+            created = createOrder(request, tenantId, orderSharedParts, sourceSessionId);
         } catch (RuntimeException e) {
             // ④ 执行失败 ⇒ 释放占位：否则一次失败就把该键永久占死，之后的重试全被误判为「重复」
             clientRequestIdService.discard(tenantId, clientRequestId);

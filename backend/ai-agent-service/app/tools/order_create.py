@@ -166,6 +166,9 @@ def _idempotency_window_seconds() -> float:
 
 _IDEMPOTENCY_WINDOW_SECONDS = _idempotency_window_seconds()
 CLIENT_REQUEST_ID_HEADER = "X-Client-Request-Id"
+#: 来源会话请求头（V228，issue #9690）：服务端据此写 orders.source='ai' +
+#: source_session_id；缺 session_id 时不发（服务端 NULL = 未采集，不猜）。
+SOURCE_SESSION_HEADER = "X-Source-Session-Id"
 
 #: 业务意图 token 的长度（24 hex = 96 bit）：抗碰撞余量足够，又让键长稳定落在服务端
 #: `client_request_keys.client_request_id VARCHAR(128)` 之内（`ClientRequestIdService.normalize()`
@@ -2106,6 +2109,17 @@ class OrderCreateTool(BaseTool):
                 f"items_count={len(items)} | tenant={context.tenant_id}"
             )
 
+            _headers = {
+                CLIENT_REQUEST_ID_HEADER: _request_window_id(
+                    context, op=ORDER_CREATE_OP,
+                    intent=order_facts_of({"customer_phone": customer_phone, "items": items}),
+                ),
+            }
+            # 来源归因（V228，issue #9690）：会话 id 走**请求头**（服务端 DTO 只认幂等键，
+            # 加业务字段会触发 DTO 契约守卫）；缺 session ⇒ 不发（服务端 NULL = 未采集）。
+            if context.session_id:
+                _headers[SOURCE_SESSION_HEADER] = context.session_id
+
             client = get_admin_api_client()
             response = await client.post(
                 "/api/admin/agent/orders",
@@ -2121,10 +2135,7 @@ class OrderCreateTool(BaseTool):
                 # 业务事实（`intent`）= `order_facts_of` 的同一口径：手机号 + 每行 名称/数量/
                 # 单价/加工费 + 合计；**刻意不纳入**地址/备注/安装小区（确认后补、重试可能改写
                 # ⇒ 纳入会把合法重试判成新单）与 subtotal/totalAmount（服务端按 q×p 重算）。
-                headers={CLIENT_REQUEST_ID_HEADER: _request_window_id(
-                    context, op=ORDER_CREATE_OP,
-                    intent=order_facts_of({"customer_phone": customer_phone, "items": items}),
-                )},
+                headers=_headers,
             )
 
             if not response.get("success"):
