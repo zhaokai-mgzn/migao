@@ -32,4 +32,6 @@ public class OrderFunnelResponse {
     private Double aiOrderRate;
     /** AI 订单支付率 = aiPaidOrders / aiOrders；分母 0 ⇒ null。 */
     private Double aiPaidRate;
+    /** 开闸门槛（issue #9700）：企业可配；服务端单一真值，前端据此换算进度。 */
+    private OrderFunnelThresholds thresholds;
 }

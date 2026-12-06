@@ -28,6 +28,16 @@ export interface OrderFunnel {
   aiOrderRate: number | null
   /** AI 订单支付率 = aiPaidOrders / aiOrders；无 AI 单时 null。 */
   aiPaidRate: number | null
+  /** 开闸门槛（服务端下发，issue #9700）：企业可配；缺省时用 DEFAULT_FUNNEL_THRESHOLDS。 */
+  thresholds?: FunnelThresholds
+}
+
+/** 开闸门槛（与服务端 `OrderFunnelThresholds` 逐字段同构）。 */
+export interface FunnelThresholds {
+  sessions: number
+  aiOrderRate: number
+  aiPaidRate: number
+  enabled: boolean
 }
 
 /** 无数据：加载中 / 失败 / 分母为 0 共用同一个出口（`—`）。 */
@@ -48,10 +58,24 @@ export const FUNNEL_GATE_THRESHOLDS = {
   aiPaidRate: 0.4,
 } as const
 
+/** 缺省门槛（服务端未下发时的兜底；与服务端 `OrderFunnelService` 默认值同源）。 */
+export const DEFAULT_FUNNEL_THRESHOLDS: FunnelThresholds = {
+  ...FUNNEL_GATE_THRESHOLDS,
+  enabled: false,
+}
+
+/** 服务端下发优先；没有就用默认（绝不在端侧另写第三份数值）。 */
+export function resolveThresholds(funnel?: OrderFunnel | null): FunnelThresholds {
+  return funnel?.thresholds ?? DEFAULT_FUNNEL_THRESHOLDS
+}
+
 export const orderFunnelApi = {
   /** `?days=` 只传 1/7/30；不传 = 服务端默认 7 天。 */
   get: (days = 7) =>
     request.get<ApiResponse<OrderFunnel>>('/api/admin/agent/orders/funnel', { params: { days } }),
+  /** 保存企业门槛（`system:manage`）；比率是 0..1 小数，不是百分数。 */
+  updateGates: (payload: { sessions: number; aiOrderRate: number; aiPaidRate: number; enabled?: boolean }) =>
+    request.put<ApiResponse<FunnelThresholds>>('/api/admin/agent/orders/funnel/gates', payload),
 }
 
 /** 比率 ⇒ `20.0%`；null/NaN ⇒ `—`（无数据不得显示 0%）。 */
@@ -84,7 +108,8 @@ export function gateProgress(current: number | null, target: number): number | n
 }
 
 /** 三条开闸门槛的当前状态（纯函数，调用方不重复算）。 */
-export function funnelGates(funnel?: OrderFunnel | null): FunnelGate[] {
+export function funnelGates(funnel?: OrderFunnel | null, thresholds?: FunnelThresholds): FunnelGate[] {
+  const t = thresholds ?? resolveThresholds(funnel)
   const sessions = funnel?.sessions ?? null
   const orderRate = funnel?.aiOrderRate ?? null
   const paidRate = funnel?.aiPaidRate ?? null
@@ -93,30 +118,30 @@ export function funnelGates(funnel?: OrderFunnel | null): FunnelGate[] {
       key: 'sessions',
       label: '样本量（会话）',
       current: sessions,
-      target: FUNNEL_GATE_THRESHOLDS.sessions,
-      progress: gateProgress(sessions, FUNNEL_GATE_THRESHOLDS.sessions),
-      met: sessions != null && sessions >= FUNNEL_GATE_THRESHOLDS.sessions,
+      target: t.sessions,
+      progress: gateProgress(sessions, t.sessions),
+      met: sessions != null && sessions >= t.sessions,
     },
     {
       key: 'aiOrderRate',
       label: 'AI 建单率',
       current: orderRate,
-      target: FUNNEL_GATE_THRESHOLDS.aiOrderRate,
-      progress: gateProgress(orderRate, FUNNEL_GATE_THRESHOLDS.aiOrderRate),
-      met: orderRate != null && orderRate >= FUNNEL_GATE_THRESHOLDS.aiOrderRate,
+      target: t.aiOrderRate,
+      progress: gateProgress(orderRate, t.aiOrderRate),
+      met: orderRate != null && orderRate >= t.aiOrderRate,
     },
     {
       key: 'aiPaidRate',
       label: 'AI 支付率',
       current: paidRate,
-      target: FUNNEL_GATE_THRESHOLDS.aiPaidRate,
-      progress: gateProgress(paidRate, FUNNEL_GATE_THRESHOLDS.aiPaidRate),
-      met: paidRate != null && paidRate >= FUNNEL_GATE_THRESHOLDS.aiPaidRate,
+      target: t.aiPaidRate,
+      progress: gateProgress(paidRate, t.aiPaidRate),
+      met: paidRate != null && paidRate >= t.aiPaidRate,
     },
   ]
 }
 
 /** 三条全满足 ⇒ 达到开闸条件（读不到 = 未达标，不猜）。 */
-export function funnelReady(funnel?: OrderFunnel | null): boolean {
-  return funnelGates(funnel).every((gate) => gate.met)
+export function funnelReady(funnel?: OrderFunnel | null, thresholds?: FunnelThresholds): boolean {
+  return funnelGates(funnel, thresholds).every((gate) => gate.met)
 }

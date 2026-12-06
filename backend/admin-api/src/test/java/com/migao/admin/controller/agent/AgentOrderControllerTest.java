@@ -5,6 +5,7 @@ package com.migao.admin.controller.agent;
 import com.migao.admin.controller.BaseControllerTest;
 import com.migao.admin.dto.OrderDetailResponse;
 import com.migao.admin.dto.OrderFunnelResponse;
+import com.migao.admin.dto.OrderFunnelThresholds;
 import com.migao.admin.dto.agent.AgentOrderCreateRequest;
 import com.migao.admin.mapper.UserMapper;
 import com.migao.admin.service.OrderAgentFacade;
@@ -31,6 +32,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -160,6 +162,21 @@ class AgentOrderControllerTest extends BaseControllerTest {
                 .andExpect(jsonPath("$.data.days").value(30))
                 .andExpect(jsonPath("$.data.aiOrders").value(20))
                 .andExpect(jsonPath("$.data.aiOrderRate").value(0.2));
+    }
+
+    @Test
+    @DisplayName("PUT /funnel/gates 保存企业门槛（issue #9700）")
+    void updateFunnelGates() throws Exception {
+        when(orderFunnelService.updateThresholds(eq(TEST_TENANT_ID), any()))
+                .thenReturn(OrderFunnelThresholds.builder()
+                        .sessions(150).aiOrderRate(0.3).aiPaidRate(0.5).enabled(false).build());
+
+        mockMvc.perform(put(URL + "/funnel/gates")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessions\":150,\"aiOrderRate\":0.3,\"aiPaidRate\":0.5}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sessions").value(150))
+                .andExpect(jsonPath("$.data.aiOrderRate").value(0.3));
     }
 
     /**

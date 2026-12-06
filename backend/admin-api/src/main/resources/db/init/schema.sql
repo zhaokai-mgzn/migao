@@ -486,6 +486,11 @@ CREATE TABLE tenant_ai_configs (
     recommend_count INTEGER DEFAULT 3,
     recommend_trigger VARCHAR(32) DEFAULT 'on_query',  -- on_query / on_conversation_end
     quick_replies JSONB DEFAULT '[{"id": "q1", "label": "查订单", "prompt": "我想查订单"}]',
+    -- 开闸门槛企业可配（issue #9700，V229）；缺省 = 现默认，行为不变
+    ordering_gate_sessions INTEGER NOT NULL DEFAULT 100,
+    ordering_gate_ai_order_rate NUMERIC(6,4) NOT NULL DEFAULT 0.2000,
+    ordering_gate_ai_paid_rate NUMERIC(6,4) NOT NULL DEFAULT 0.4000,
+    ai_ordering_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     deleted INTEGER DEFAULT 0

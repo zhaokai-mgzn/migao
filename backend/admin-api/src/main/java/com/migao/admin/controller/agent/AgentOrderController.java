@@ -4,11 +4,13 @@ import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.dto.OrderDetailResponse;
 import com.migao.admin.dto.OrderFunnelResponse;
+import com.migao.admin.dto.OrderFunnelThresholds;
 import com.migao.admin.dto.OrderListResponse;
 import com.migao.admin.dto.PageResponse;
 import com.migao.admin.dto.agent.AgentOrderCreateRequest;
 import com.migao.admin.dto.agent.AgentOrderResolveResponse;
 import com.migao.admin.dto.agent.AgentOrderUpdateRequest;
+import com.migao.admin.dto.agent.OrderFunnelGatesRequest;
 import com.migao.admin.security.SecurityUser;
 import com.migao.admin.security.PermissionInterceptor;
 import com.migao.admin.service.ClientRequestIdService;
@@ -229,6 +231,21 @@ public class AgentOrderController {
     public ApiResponse<OrderFunnelResponse> funnel(
             @RequestParam(value = "days", required = false) Integer days) {
         return ApiResponse.success(orderFunnelService.funnel(TenantContext.getTenantId(), days));
+    }
+
+    /**
+     * 保存开闸门槛（issue #9700，父单 #9682）。
+     *
+     * <p>PUT /api/admin/agent/orders/funnel/gates —— 方法级 {@code system:manage} 覆盖类级
+     * {@code order:list}：门槛是**企业设置**，不是看订单的读权限。范围由
+     * {@link OrderFunnelGatesRequest} 的 Bean Validation 校验（422）。</p>
+     */
+    @PutMapping("/funnel/gates")
+    @RequirePermission("system:manage")
+    public ApiResponse<OrderFunnelThresholds> updateFunnelGates(
+            @Valid @RequestBody OrderFunnelGatesRequest request) {
+        return ApiResponse.success(
+                orderFunnelService.updateThresholds(TenantContext.getTenantId(), request));
     }
 
     /** 从 SecurityContext 提取当前真实用户 ID（ServiceTokenFilter 已透传 X-User-Id） */
