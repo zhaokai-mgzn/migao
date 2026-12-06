@@ -223,6 +223,7 @@
     "V226__create_waybill_p1a_tables.sql": "sha256:484b5d0b564855a7bc01beb1618014ceab81e0b5c9dd300d8f6fd73c0fd2fe89",
     "V227__create_kf_customer_bindings.sql": "sha256:04509d77224a44dd53175cd3e371395891bd5d4c32e1c83ce2a08bc3f49fd08b",
     "V228__add_order_source_attribution.sql": "sha256:b7b18389a33b69e30efab26b52d57105a85c644b507ae8efbc9ed189026731ba",
-    "schema.sql": "sha256:2c385b7df0b32205a447e765d2ca497bf596fae98e18a7daa2e9494b02cc73e4"
+    "V229__add_ordering_gate_thresholds.sql": "sha256:8c19686e6b185f4bd085477145b46f6556d8c5ff347fe34545a4e7cd8a6bc933",
+    "schema.sql": "sha256:c1cc961c8e908bde21df30794ef01a51b68f251fb0b3c1b52f9d834336139fc9"
   }
 }

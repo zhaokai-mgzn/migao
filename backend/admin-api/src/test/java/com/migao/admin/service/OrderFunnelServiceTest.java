@@ -3,8 +3,13 @@ package com.migao.admin.service;
 // case_ids: OR-001
 
 import com.migao.admin.dto.OrderFunnelResponse;
+import com.migao.admin.dto.OrderFunnelThresholds;
+import com.migao.admin.dto.agent.OrderFunnelGatesRequest;
+import com.migao.admin.entity.TenantAiConfig;
+import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.KfStatsMapper;
 import com.migao.admin.mapper.OrderFunnelMapper;
+import com.migao.admin.mapper.TenantAiConfigMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -12,9 +17,13 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -38,6 +47,8 @@ class OrderFunnelServiceTest {
     private OrderFunnelMapper orderFunnelMapper;
     @Mock
     private KfStatsMapper kfStatsMapper;
+    @Mock
+    private TenantAiConfigMapper tenantAiConfigMapper;
 
     @InjectMocks
     private OrderFunnelService service;
@@ -84,5 +95,86 @@ class OrderFunnelServiceTest {
         assertThat(OrderFunnelService.normalizeDays(5)).isEqualTo(7);
         assertThat(OrderFunnelService.normalizeDays(null)).isEqualTo(7);
         assertThat(OrderFunnelService.normalizeDays(30)).isEqualTo(30);
+    }
+
+    @Test
+    @DisplayName("缺配置 ⇒ 默认门槛（100 / 0.2 / 0.4 / 关），行为与 #9698 的写死默认一致")
+    void defaultThresholdsWhenNoConfig() {
+        when(tenantAiConfigMapper.selectOne(any())).thenReturn(null);
+
+        OrderFunnelThresholds thresholds = service.thresholds(TENANT);
+
+        assertThat(thresholds.getSessions()).isEqualTo(100);
+        assertThat(thresholds.getAiOrderRate()).isEqualTo(0.2);
+        assertThat(thresholds.getAiPaidRate()).isEqualTo(0.4);
+        assertThat(thresholds.isEnabled()).isFalse();
+    }
+
+    @Test
+    @DisplayName("有配置 ⇒ 读租户值（不是默认）")
+    void configuredThresholds() {
+        TenantAiConfig config = TenantAiConfig.builder()
+                .orderingGateSessions(150)
+                .orderingGateAiOrderRate(new BigDecimal("0.3"))
+                .orderingGateAiPaidRate(new BigDecimal("0.5"))
+                .aiOrderingEnabled(true)
+                .build();
+        when(tenantAiConfigMapper.selectOne(any())).thenReturn(config);
+
+        OrderFunnelThresholds thresholds = service.thresholds(TENANT);
+
+        assertThat(thresholds.getSessions()).isEqualTo(150);
+        assertThat(thresholds.getAiOrderRate()).isEqualTo(0.3);
+        assertThat(thresholds.getAiPaidRate()).isEqualTo(0.5);
+        assertThat(thresholds.isEnabled()).isTrue();
+    }
+
+    @Test
+    @DisplayName("保存：无配置 ⇒ insert；有配置 ⇒ updateById，且不传 enabled 时保持原开关")
+    void updatesThresholds() {
+        OrderFunnelGatesRequest request = new OrderFunnelGatesRequest();
+        request.setSessions(200);
+        request.setAiOrderRate(new BigDecimal("0.25"));
+        request.setAiPaidRate(new BigDecimal("0.45"));
+
+        when(tenantAiConfigMapper.selectOne(any())).thenReturn(null);
+        service.updateThresholds(TENANT, request);
+        verify(tenantAiConfigMapper).insert(any(TenantAiConfig.class));
+
+        TenantAiConfig existing = TenantAiConfig.builder()
+                .tenantId(TENANT)
+                .orderingGateSessions(100)
+                .orderingGateAiOrderRate(new BigDecimal("0.2"))
+                .orderingGateAiPaidRate(new BigDecimal("0.4"))
+                .aiOrderingEnabled(true)
+                .build();
+        when(tenantAiConfigMapper.selectOne(any())).thenReturn(existing);
+
+        service.updateThresholds(TENANT, request);
+
+        assertThat(existing.getOrderingGateSessions()).isEqualTo(200);
+        assertThat(existing.getOrderingGateAiOrderRate()).isEqualByComparingTo("0.25");
+        assertThat(existing.getOrderingGateAiPaidRate()).isEqualByComparingTo("0.45");
+        assertThat(existing.getAiOrderingEnabled()).isTrue();
+        verify(tenantAiConfigMapper).updateById(existing);
+    }
+
+    @Test
+    @DisplayName("保存校验：会话数 < 1 / 比率越界 ⇒ BusinessException（422，不落库）")
+    void rejectsInvalidThresholds() {
+        OrderFunnelGatesRequest request = new OrderFunnelGatesRequest();
+        request.setSessions(0);
+        request.setAiOrderRate(new BigDecimal("0.2"));
+        request.setAiPaidRate(new BigDecimal("0.4"));
+
+        assertThatThrownBy(() -> service.updateThresholds(TENANT, request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("样本量门槛");
+
+        request.setSessions(100);
+        request.setAiOrderRate(new BigDecimal("1.2"));
+        assertThatThrownBy(() -> service.updateThresholds(TENANT, request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("AI 建单率门槛");
     }
 }

@@ -67,6 +67,19 @@ public class TenantAiConfig {
     @TableField(typeHandler = com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler.class)
     private Object channelConfigs;
 
+    /**
+     * AI 自主下单开闸门槛（issue #9700，V229）：近 7 天最少会话数 / 最低建单率 / 最低支付率。
+     * 缺省 = 100 / 0.2 / 0.4（与前端默认值同源）；企业可配。
+     */
+    private Integer orderingGateSessions;
+
+    private java.math.BigDecimal orderingGateAiOrderRate;
+
+    private java.math.BigDecimal orderingGateAiPaidRate;
+
+    /** AI 自主下单开关（本轮仅落库/展示，未接自动开闸）。 */
+    private Boolean aiOrderingEnabled;
+
     @TableField(fill = FieldFill.INSERT)
     private OffsetDateTime createdAt;
 

@@ -6,6 +6,7 @@
 // ③ 三条全满足才 ready；空数据不许 ready。
 import { describe, expect, it } from 'vitest'
 import {
+  DEFAULT_FUNNEL_THRESHOLDS,
   FUNNEL_EMPTY,
   FUNNEL_GATE_THRESHOLDS,
   formatFunnelCount,
@@ -13,6 +14,7 @@ import {
   funnelGates,
   funnelReady,
   gateProgress,
+  resolveThresholds,
   type OrderFunnel,
 } from '@/lib/order-funnel'
 
@@ -89,5 +91,33 @@ describe('funnelGates / funnelReady', () => {
 
   it('默认门槛与产品口径一致（以后改门槛必须同改此断言）', () => {
     expect(FUNNEL_GATE_THRESHOLDS).toEqual({ sessions: 100, aiOrderRate: 0.2, aiPaidRate: 0.4 })
+  })
+})
+
+describe('resolveThresholds（服务端下发优先，issue #9700）', () => {
+  it('无 thresholds ⇒ 默认（enabled=false）', () => {
+    expect(resolveThresholds(null)).toEqual({
+      sessions: 100,
+      aiOrderRate: 0.2,
+      aiPaidRate: 0.4,
+      enabled: false,
+    })
+    expect(DEFAULT_FUNNEL_THRESHOLDS).toEqual(resolveThresholds(null))
+  })
+
+  it('有 thresholds ⇒ 进度条按服务端值（不写死前端默认）', () => {
+    const custom = { sessions: 150, aiOrderRate: 0.3, aiPaidRate: 0.5, enabled: true }
+    const gates = funnelGates(funnel({ thresholds: custom }))
+    expect(gates.find((g) => g.key === 'sessions')?.target).toBe(150)
+    expect(gates.find((g) => g.key === 'aiOrderRate')?.target).toBe(0.3)
+    expect(gates.find((g) => g.key === 'aiPaidRate')?.target).toBe(0.5)
+    expect(
+      funnelReady(funnel({ sessions: 150, aiOrderRate: 0.3, aiPaidRate: 0.5, thresholds: custom })),
+    ).toBe(true)
+  })
+
+  it('显式 thresholds 参数优先于 funnel.thresholds（保存后即时重算用）', () => {
+    const explicit = { sessions: 200, aiOrderRate: 0.5, aiPaidRate: 0.6, enabled: false }
+    expect(funnelGates(funnel(), explicit).find((g) => g.key === 'sessions')?.target).toBe(200)
   })
 })

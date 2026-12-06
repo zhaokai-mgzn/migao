@@ -6,20 +6,21 @@
 // ③ 取数失败 ⇒ 「加载失败」+ 重试按钮，不渲染假的 0。
 import React, { createElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import OrderFunnelCard from '@/components/dashboard/OrderFunnelCard'
 
 vi.mock('@/lib/order-funnel', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/order-funnel')>()
   return {
     ...actual,
-    orderFunnelApi: { get: vi.fn() },
+    orderFunnelApi: { get: vi.fn(), updateGates: vi.fn() },
   }
 })
 
 import { orderFunnelApi } from '@/lib/order-funnel'
 
 const getMock = orderFunnelApi.get as unknown as ReturnType<typeof vi.fn>
+const updateMock = orderFunnelApi.updateGates as unknown as ReturnType<typeof vi.fn>
 
 function payload(data: Record<string, unknown>) {
   return { data: { success: true, data } }
@@ -39,6 +40,7 @@ const READY = {
 describe('OrderFunnelCard', () => {
   beforeEach(() => {
     getMock.mockReset()
+    updateMock.mockReset()
   })
 
   it('读数为正且三条门槛满足 ⇒ 显示漏斗 + 「达到开闸条件」', async () => {
@@ -78,5 +80,31 @@ describe('OrderFunnelCard', () => {
     await waitFor(() => expect(screen.getByTestId('order-funnel-error')).toBeTruthy())
     expect(screen.getByTestId('order-funnel-error').textContent).toContain('加载失败')
     expect(screen.queryByTestId('funnel-ready')).toBeNull()
+  })
+
+  it('调整门槛：百分数 → 0..1 保存，并用服务端返回的 thresholds 即时重算', async () => {
+    getMock.mockResolvedValue(payload(READY))
+    updateMock.mockResolvedValue(
+      payload({ sessions: 150, aiOrderRate: 0.3, aiPaidRate: 0.5, enabled: false }),
+    )
+    render(createElement(OrderFunnelCard))
+    await waitFor(() => expect(screen.getByTestId('funnel-edit-gates')).toBeTruthy())
+
+    fireEvent.click(screen.getByTestId('funnel-edit-gates'))
+    fireEvent.change(screen.getByTestId('gate-input-sessions'), { target: { value: '150' } })
+    fireEvent.change(screen.getByTestId('gate-input-aiOrderRate'), { target: { value: '30' } })
+    fireEvent.change(screen.getByTestId('gate-input-aiPaidRate'), { target: { value: '50' } })
+    fireEvent.click(screen.getByTestId('funnel-gates-save'))
+
+    await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1))
+    expect(updateMock.mock.calls[0][0]).toEqual({
+      sessions: 150,
+      aiOrderRate: 0.3,
+      aiPaidRate: 0.5,
+    })
+    // 进度条按新门槛重算：120 会话 / 150 门槛
+    await waitFor(() =>
+      expect(screen.getByTestId('funnel-gate-sessions').textContent).toContain('120 / 150'),
+    )
   })
 })

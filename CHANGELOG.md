@@ -6,6 +6,14 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 工作台 AI 下单漏斗门槛改为企业可配（2026-12-06，issue #9700）
+
+- 漏斗卡「调整门槛」可直接改：样本量（会话数）、AI 建单率、AI 支付率（需 `system:manage`）。
+- 门槛存 `tenant_ai_configs`（V229：`ordering_gate_sessions` / `ordering_gate_ai_order_rate` /
+  `ordering_gate_ai_paid_rate` / `ai_ordering_enabled`），`GET /funnel` 随读数下发 `thresholds`；
+  存量租户缺省值不变（100 / 20% / 40%），进度条按最新门槛即时重算。
+- `ai_ordering_enabled` 仅落库/展示，本轮**不接自动开闸**（开闸动作另单）。
+
 ### 工作台新增「AI 下单漏斗 + 开闸进度」卡（2026-12-06，issue #9697）
 
 - 工作台新增一张 AI 下单漏斗卡：近 7 天 进线会话 → AI 建单 → AI 支付，附人工介入 / 未归因；
