@@ -14,7 +14,7 @@ import {
   funnelReady,
   gateProgress,
   type OrderFunnel,
-} from './order-funnel'
+} from '@/lib/order-funnel'
 
 function funnel(overrides: Partial<OrderFunnel> = {}): OrderFunnel {
   return {

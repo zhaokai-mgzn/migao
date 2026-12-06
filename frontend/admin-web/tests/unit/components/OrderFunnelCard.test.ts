@@ -4,10 +4,10 @@
 // ① 正常读数 ⇒ 三段漏斗 + 比率，三条门槛全满足时标「达到开闸条件」；
 // ② 比率 null ⇒ 画 `—`（不画 0%），未达标；
 // ③ 取数失败 ⇒ 「加载失败」+ 重试按钮，不渲染假的 0。
-import React from 'react'
+import React, { createElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
-import OrderFunnelCard from './OrderFunnelCard'
+import OrderFunnelCard from '@/components/dashboard/OrderFunnelCard'
 
 vi.mock('@/lib/order-funnel', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/order-funnel')>()
@@ -43,7 +43,7 @@ describe('OrderFunnelCard', () => {
 
   it('读数为正且三条门槛满足 ⇒ 显示漏斗 + 「达到开闸条件」', async () => {
     getMock.mockResolvedValue(payload(READY))
-    render(<OrderFunnelCard />)
+    render(createElement(OrderFunnelCard))
 
     await waitFor(() => expect(screen.getByTestId('funnel-ready')).toBeTruthy())
     expect(screen.getByTestId('funnel-ready').textContent).toBe('达到开闸条件')
@@ -63,7 +63,7 @@ describe('OrderFunnelCard', () => {
         aiPaidRate: null,
       }),
     )
-    render(<OrderFunnelCard />)
+    render(createElement(OrderFunnelCard))
 
     await waitFor(() => expect(screen.getByTestId('funnel-ready')).toBeTruthy())
     expect(screen.getByTestId('funnel-ready').textContent).toBe('未达标')
@@ -73,7 +73,7 @@ describe('OrderFunnelCard', () => {
 
   it('取数失败 ⇒ 加载失败 + 重试（不渲染假 0）', async () => {
     getMock.mockRejectedValue(new Error('network down'))
-    render(<OrderFunnelCard />)
+    render(createElement(OrderFunnelCard))
 
     await waitFor(() => expect(screen.getByTestId('order-funnel-error')).toBeTruthy())
     expect(screen.getByTestId('order-funnel-error').textContent).toContain('加载失败')
