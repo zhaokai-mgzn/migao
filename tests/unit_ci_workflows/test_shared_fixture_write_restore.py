@@ -241,6 +241,9 @@ PRODUCT_ATTR_WRITERS: dict = {
     ("order_create", ""): "",
     # 建售后工单：写的是**工单实体**，不触达商品属性。
     ("aftersale_create", ""): "",
+    # issue #9693：C 端未付款取消 —— 改的是**订单状态**（pending→cancelled），
+    # 不触达商品属性（不引用/不改商品或 SKU）⇒ 属性键 = `""`，与 order_create 同档。
+    ("customer_order_cancel", ""): "",
     # ── #5303 回绑的两个 A 档可逆写工具：**都是商品属性写方**（本次改判的核心）──────
     # 商品级统一定价（`products.base_price`；PATCH `/api/admin/agent/products/{id}`）。
     # 属性键是独立的 `base_price`：它与 `sku_price` **正交**（商品级 vs 单规格），

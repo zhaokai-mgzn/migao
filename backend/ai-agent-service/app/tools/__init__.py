@@ -41,6 +41,7 @@ from app.tools.product_image_generate import ProductImageGenerateTool
 from app.tools.knowledge_search import KnowledgeSearchTool
 from app.tools.order_query import OrderQueryTool
 from app.tools.customer_order_query import CustomerOrderQueryTool
+from app.tools.customer_order_cancel import CustomerOrderCancelTool
 # 收货地址查询已收敛为 customer_order_query 的 recent_address（issue #8726，等价变换）
 from app.tools.order_manage import OrderManageTool
 from app.tools.order_create import OrderCreateTool
@@ -102,7 +103,7 @@ __all__ = [
     # Tool 实现（= create_default_registry() 注册的全部类）
     "ProductSearchTool", "ProductDetailTool", "MarketingPosterTool",
     "ProductImageGenerateTool", "KnowledgeSearchTool", "OrderQueryTool",
-    "CustomerOrderQueryTool", "OrderManageTool",
+    "CustomerOrderQueryTool", "CustomerOrderCancelTool", "OrderManageTool",
     "OrderCreateTool", "ProductManageTool", "InventoryManageTool",
     "ProcessingOrderGenerateTool", "ProcessingOrderQueryTool",
     "ProcessingOrderUpdateTool",

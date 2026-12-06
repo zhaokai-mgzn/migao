@@ -26,6 +26,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 XIAOBU_TOOLS = frozenset({
     # customer_order_skill
     "customer_order_query",
+    # customer_order_skill（issue #9693）：未付款取消（写工具，确认卡后执行；仅 pending + 本人）
+    "customer_order_cancel",
     # issue #8726：收货地址查询已收敛为 customer_order_query 的 recent_address action
     "order_create", "interact",
     # ⚠️ `human_handoff` 已于 2026-09-19 按用户裁定退场（模型不可达）⇒ 从本真值移除：

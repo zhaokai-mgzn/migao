@@ -102,7 +102,7 @@ KNOWN_REGISTERED_TOOLS: frozenset[str] = frozenset({
     "scheduled_task_manage",
     "after_sales_manage", "aftersale_create", "aftersale_query", "category_manage",
     "curtain_calc", "customer_manage",
-    "customer_order_query", "dashboard_stats", "employee_manage", "finance_api",
+    "customer_order_query", "customer_order_cancel", "dashboard_stats", "employee_manage", "finance_api",
     "interact", "inventory_manage", "knowledge_search",
     "notification_manage", "order_create", "order_manage", "order_query", "piecework_query",
     "processing_item_manage", "processing_item_query",
