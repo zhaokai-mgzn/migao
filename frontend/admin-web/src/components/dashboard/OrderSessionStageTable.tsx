@@ -143,7 +143,7 @@ export default function OrderSessionStageTable() {
         >
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-neutral-100 text-neutral-400">
+              <tr className="border-b border-neutral-100 text-neutral-500">
                 <th className="whitespace-nowrap py-1.5 pr-3 font-normal">会话</th>
                 <th className="whitespace-nowrap py-1.5 pr-3 font-normal">阶段</th>
                 <th className="whitespace-nowrap py-1.5 pr-3 font-normal">最新事件</th>
