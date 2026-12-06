@@ -341,7 +341,7 @@
     "order_no",
     "status"
    ],
-   "source_sha256": "d959e81b5bda282e836a53a229b0ff86e183cacbd1f4beca5fbc5ac9f7274083"
+   "source_sha256": "659d5a2c1ff2c4b5a2f8ce10dc8ecdec334827f6bf4a93c827a0b8ed4eb78c68"
   },
   "customer_order_query": {
    "actions": null,

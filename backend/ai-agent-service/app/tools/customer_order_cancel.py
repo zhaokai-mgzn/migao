@@ -11,7 +11,7 @@
 import logging
 from typing import Any, Dict, Optional
 
-from app.tools.base import BaseTool, ToolContext, ToolResult
+from app.tools.base import admin_api_failure, BaseTool, ToolContext, ToolResult
 from app.utils.http_client import get_admin_api_client
 from app.utils.log_sanitizer import LogSanitizer
 
@@ -34,11 +34,13 @@ class CustomerOrderCancelTool(BaseTool):
         "cancel_reason 可选（顾客说的原因，原样记录）。"
         "【硬约束】仅本人（系统强制按登录用户过滤）且仅 pending（未付款）；"
         "已付款/生产中/已完成 ⇒ 拒绝并引导售后（不得谎称已取消）。"
+        "【反例】已付款/生产中不要调本工具（走售后）；不要拿非本人订单号试探（/mine 已隔离）。"
         "【标注】WRITE — 取消前必须经顾客明确确认（确认卡），确认后一次调用完成。"
     )
 
     # 取消是写操作：与 order_create 同款，必须经确认卡后执行。
     requires_confirmation = True
+    read_only = False
     allowed_roles = ["customer"]
     # C 端 JWT 没有 permissions claim（与 customer_order_query 同款）：不声明权限码。
     required_permissions: list[str] = []
@@ -162,8 +164,8 @@ class CustomerOrderCancelTool(BaseTool):
                 f"[customer-order-cancel] rejected | tenant={context.tenant_id} order={order_no} "
                 f"error={error_msg}"
             )
-            return ToolResult(
-                success=False,
+            return admin_api_failure(
+                response,
                 error=error_msg,
                 message=f"订单 {order_no} 取消失败：{error_msg}",
                 suggestion="如订单已付款，请走售后处理",
