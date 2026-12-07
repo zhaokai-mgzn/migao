@@ -10,7 +10,7 @@ import Select from '@/components/ui/Select'
 import EmptyState from '@/components/ui/EmptyState'
 import TableSkeleton from '@/components/ui/TableSkeleton'
 import ListLoadError from '@/components/common/ListLoadError'
-import { memoryApi, type MemoryRow } from '@/lib/memory-api'
+import { memoryApi, type MemoryRow, type MemoryStats } from '@/lib/memory-api'
 import { settingsApi } from '@/lib/api'
 import { usePermission } from '@/lib/permission'
 
@@ -87,6 +87,16 @@ export default function MemoriesPage() {
   const [memoryEnabled, setMemoryEnabled] = useState(true)
   const [savingSwitch, setSavingSwitch] = useState(false)
   const [switchError, setSwitchError] = useState('')
+  // F4 读数（issue #9725）：租户级聚合；读不到时显式说「暂不可用」，不画 0
+  const [stats, setStats] = useState<MemoryStats | { unavailable: true } | null>(null)
+
+  useEffect(() => {
+    if (!canManage) return
+    memoryApi
+      .stats()
+      .then((res) => setStats(res.data?.data ?? null))
+      .catch(() => setStats({ unavailable: true }))
+  }, [canManage])
 
   useEffect(() => {
     if (!canManage) return
@@ -172,6 +182,32 @@ export default function MemoriesPage() {
         title="AI 记忆"
         subtitle="AI 记住的顾客/员工偏好。按用户精确查询，确认记错或不该记的可删除；删除会写操作日志。"
       />
+
+      {stats && 'unavailable' in stats && (
+        <div
+          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+          data-testid="memories-readout-unavailable"
+        >
+          AI 记忆读数暂不可用（不影响下方查询与删除）
+        </div>
+      )}
+
+      {stats && !('unavailable' in stats) && (
+        <div
+          className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-600"
+          data-testid="memories-readout"
+        >
+          <span>
+            本企业累计记忆 <strong className="text-neutral-900">{stats.total}</strong> 条
+          </span>
+          {stats.byAgentType.map((row) => (
+            <span key={row.agentType}>
+              {row.agentType === 'mibao' ? '黄金策' : '智能客服'} <strong className="text-neutral-900">{row.count}</strong> 条
+            </span>
+          ))}
+          <span className="text-xs text-neutral-500">只统计本企业；不含个人记忆内容</span>
+        </div>
+      )}
 
       <div className="rounded-xl border border-neutral-200 bg-white p-4">
         <label className="flex items-start gap-3 text-sm text-neutral-700">

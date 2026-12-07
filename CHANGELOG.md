@@ -6,6 +6,14 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### AI 记忆页新增租户级读数（2026-12-07，issue #9725）
+
+- 新增 `GET /api/admin/settings/memories/stats`（`system:manage`）：只回**聚合**（总量 / 按 Agent 维度分布 /
+  高频键 Top10），**不含任何记忆值** —— 读数是要长期挂在页面上的，带 value 等于把个人画像铺在仪表盘上。
+- `/settings/memories` 页顶部展示「本企业累计记忆 N 条 + 智能客服/黄金策分布」；读不到时显式「读数暂不可用」，不画 0。
+- 判据：`MemoryAdminServiceTest#stats_aggregatesTotalByAgentAndTopKeys`、`MemoryAdminControllerTest#stats_usesTenantContext`、
+  `memory-api.test.ts` stats 一条、`settings-memories.test.tsx` 读数两条。
+
 ### 操作日志页顶部新增审计读数（2026-12-07，issue #9723）
 
 - 读数条：**累计审计记录数 / 失败条数 / 失败率**，只统计本企业、不带筛选条件（与下方列表的筛选无关）。

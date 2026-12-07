@@ -71,6 +71,42 @@ public class MemoryAdminService {
         }, args);
     }
 
+    /**
+     * 租户级读数（issue #9725 F4）：总量 + 按 Agent 维度分布 + 高频键 Top10。
+     *
+     * <p>为什么读数只做聚合、不返回任何记忆值：读数要能放进页面/看板长期展示，
+     * 一旦带上 value 就等于把个人画像铺在仪表盘上；聚合口径与「删除写审计」同一条隐私线。</p>
+     */
+    public Map<String, Object> stats(long tenantId) {
+        List<Map<String, Object>> byAgent = jdbc().query(
+                "SELECT agent_type, COUNT(*) AS n FROM user_memories "
+                        + "WHERE tenant_id = ? GROUP BY agent_type ORDER BY n DESC",
+                (rs, rowNum) -> {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("agentType", rs.getString("agent_type"));
+                    row.put("count", rs.getLong("n"));
+                    return row;
+                }, tenantId);
+        long total = byAgent.stream()
+                .mapToLong(row -> ((Number) row.get("count")).longValue())
+                .sum();
+        List<Map<String, Object>> topKeys = jdbc().query(
+                "SELECT agent_type, key, COUNT(*) AS n FROM user_memories "
+                        + "WHERE tenant_id = ? GROUP BY agent_type, key ORDER BY n DESC, key LIMIT 10",
+                (rs, rowNum) -> {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("agentType", rs.getString("agent_type"));
+                    row.put("key", rs.getString("key"));
+                    row.put("count", rs.getLong("n"));
+                    return row;
+                }, tenantId);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("total", total);
+        result.put("byAgentType", byAgent);
+        result.put("topKeys", topKeys);
+        return result;
+    }
+
     /** 删除单条；返回 false = 不存在或不属于本租户（不泄露跨租户存在性）。 */
     public boolean delete(long tenantId, String id) {
         Integer affected = jdbc().update(
