@@ -6,6 +6,16 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 修复：chat / 评测路径的 C 端下单不再被默认关闸误伤（2026-12-07，issue #9755）
+
+- **改前**：`build_tool_context` 把「state 里没有 `ai_ordering_enabled`」读成 **False**（fail-closed）——
+  但只有 KF 通道会显式写这个键（未开闸 = False）；chat / 评测走 `AgentContext` 默认 True 并写进 state。
+  结果非 KF 的构造路径（评测栈实测）被静默关闸：OR-021 / CH-058 两条 C 端下单用例红，
+  且模型在工具被拒后仍向顾客宣称「订单创建成功」。
+- **改后**：键缺席 ⇒ **放行**（恢复 #9727 之前的语义）；**显式 False 仍然关闸**（KF 未开闸不受影响）。
+  判据：`test_graph_skills.py::TestBuildToolContext` 两条（缺席放行 / 显式 False 关闸）。
+- 关联：#9755（部署后回归失败单）；下单域 F3 验收**不因此升级**，待修复后重跑判定档。
+
 ### AI 记忆页新增租户级读数（2026-12-07，issue #9725）
 
 - 新增 `GET /api/admin/settings/memories/stats`（`system:manage`）：只回**聚合**（总量 / 按 Agent 维度分布 /

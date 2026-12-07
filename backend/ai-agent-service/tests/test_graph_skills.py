@@ -258,6 +258,27 @@ class TestBuildToolContext:
         ctx = build_tool_context(state)
         assert ctx.role == "customer"
 
+    def test_ordering_gate_defaults_to_open_when_key_absent(self):
+        """issue #9755：state 无该键 ⇒ 放行（非 KF 通道的既有语义）。
+
+        为什么默认是 True 而不是 False：闸门的真值只有两个生产者 —— KF 通道显式传
+        `ai_ordering_enabled`（请求默认 False）、chat/评测走 `AgentContext`（默认 True 并写进 state）。
+        因此「键缺席」只可能来自非 KF 的构造路径；把它读成 False 会让 chat/评测的 C 端下单
+        被静默关闸（2026-12-07 部署后回归实测：OR-021 / CH-058 两条下单用例红，且模型在
+        工具被拒后仍向顾客宣称「订单创建成功」）。
+        """
+        state = _make_state()  # 构造器本就不写这个键 = 非 KF 路径的真实形态
+        assert "ai_ordering_enabled" not in state
+        ctx = build_tool_context(state)
+        assert ctx.ai_ordering_enabled is True
+
+    def test_ordering_gate_respects_explicit_false(self):
+        """显式 False（KF 未开闸）必须仍然关闸 —— 默认放行不许吃掉闸门本身。"""
+        state = _make_state()
+        state["ai_ordering_enabled"] = False
+        ctx = build_tool_context(state)
+        assert ctx.ai_ordering_enabled is False
+
     def test_missing_session_id(self):
         """state 中无 session_id 时使用空字符串"""
         state = _make_state()
