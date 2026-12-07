@@ -114,6 +114,11 @@ NOT_RENDERED: dict[str, str] = {
     "debug_permissions": "夹具层身份注入旗标（服务端 DEBUG-only 的 `X-Debug-Permissions`）；"
                          "行为语义由该用例的 `merge_log` 与 `你:` 轮说明",
     "debug_user": "同 `debug_permissions`（夹具层多身份注入）",
+    "claim_on_failure": "诚实层断言（issue #9755）：**工具没成却宣称成功**的机器判据（先判该工具是否真有成功调用，"
+                        "没有才禁成功话术）。人读账本关心的是「这条用例要测什么」（`你:` / `数据:` / `必须成功:`），"
+                        "把「成功话术词表」逐条铺进账本与 `禁词` 行极易混淆；机器面在生成物 "
+                        "`eval_cases/*.py` 里逐字可见（`claim_on_failure=[...]`），行为语义见该用例 `merge_log` 与 #9755。"
+                        "缺口（照实）：casebook 读者看不到「哪条用例禁止了报喜话术」，需查 yml 或生成物。",
     "requires_env": "环境前置声明（issue #9280）：**机器面已逐条渲染** —— `.github/render_cases.py` 的 "
                     "`_case_literal_lines` 会把它写进生成物 `eval_cases/*.py` 的字面量（不渲染 = 在 yml 里声明了"
                     "却在生成物里静默丢掉，正是 #3836/#3391 的假绿形态）；但人读 casebook **不占行** —— 它是"
