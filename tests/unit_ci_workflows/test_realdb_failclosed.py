@@ -111,6 +111,10 @@ REALDB_FILES: dict[str, str] = {
     # Mockito 假 mapper ⇒ **拦截器根本不执行** ⇒ 「整跳被吞、顾客纯沉默」在 mock 面上永远是绿的。
     # 只有真拦截器 + 真 PG 才能证明「上下文就位且不泄漏」（判据自带 `interceptorIsReallyWired` 自证装配）。
     _SVC + "KfAiReplyLoopRealDbTest.java": "direct",
+    # issue #9730：**在线接待分诊「一段会话只出现在一段」**的真库判据 —— 主张整体落在
+    # `selectAiHandled` 的 `NOT EXISTS … ended_at >= last_msg_at` 谓词上：mock 掉 mapper 就什么也判不到，
+    # 只断言 SQL 文本又证不出「谓词在真行上求值正确」（写错列名 / 反了大小于号，文本断言照样绿）。
+    _SVC + "KfAiLaneRealDbTest.java": "direct",
     _SVC + "ProcessingOrderNoConflictRealDbTest.java": "direct",
     # issue #5939：发货单**列表**读面（GET /api/admin/shipments）的真库判据 —— 只真 PG 能证的四条：
     # 跨租户不可见（+ 反向自证对方租户自己读得到）/ 软删明细不计进 itemCount / 客户名取自 orders 连接 /
