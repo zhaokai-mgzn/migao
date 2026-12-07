@@ -40,7 +40,7 @@ TEXT_SUFFIXES = {
     ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs",
     ".json", ".md", ".mdx", ".css", ".scss", ".html", ".yml", ".yaml",
 }
-SKIP_DIRS = {"node_modules", ".next", "dist", "out", "coverage", "build", "target", ".turbo"}
+SKIP_DIRS = {"node_modules", ".next", ".next-dev", "dist", "out", "coverage", "build", "target", ".turbo"}
 #: 扫描面下限：低于它说明路径写错 / 扫描空转（现取 1405 个文件；只许变多，取整到千位留余量）
 MIN_SCANNED_FILES = 1000
 
@@ -147,6 +147,19 @@ def test_scan_face_is_not_empty():
         "frontend/bmini-app/tests/chat-empty-state.test.tsx",
     ):
         assert must in rels, f"扫描面漏了 `{must}` —— 判据扫的不是它声称的那个对象"
+
+
+def test_build_output_dirs_are_excluded_from_scan():
+    """Next 的构建产物目录（`.next` / `.next-dev`）都不得进入扫描面。
+
+    2026-12-07 实测（issue #9740）：本机跑过 `next dev` 后，`.next-dev` 的 SSR chunk 里带着
+    合规小字的「米宝」，被判成 live 面残余 ⇒ 与 `.next` 同一类构建产物必须一起跳过。
+    """
+    for build_dir in (".next", ".next-dev"):
+        assert build_dir in SKIP_DIRS, (
+            f"构建产物目录 `{build_dir}` 未登记进 SKIP_DIRS —— 本机 dev 缓存会被当成 live 面，"
+            "扫描结论会被构建产物污染"
+        )
 
 
 # ── 判据 4：红证（注入式，先自证注入生效）─────────────────────────────────────
