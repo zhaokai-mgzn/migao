@@ -3,6 +3,7 @@ import {
   Banknote,
   Bell,
   BookOpen,
+  Brain,
   ClipboardCheck,
   Wrench,
   ClipboardList,
@@ -81,6 +82,12 @@ export const capabilityDomains: CapabilityDomain[] = [
         name: '知识库',
         detail: '知识卡片有草稿 / 待审核 / 已发布 / 已归档四态，只有已发布的卡片会被 AI 检索到。',
         icon: BookOpen,
+      },
+      {
+        name: 'AI 记忆',
+        detail:
+          'AI 会记住顾客的稳定偏好（风格 / 颜色 / 遮光 / 尺寸等）以便下次直接对上。默认开启，企业可在「AI 记忆」页整体关闭；管理员可按顾客查看并逐条删除，删除会写入操作日志；记忆只在本企业内使用，不跨租户。',
+        icon: Brain,
       },
     ],
   },
