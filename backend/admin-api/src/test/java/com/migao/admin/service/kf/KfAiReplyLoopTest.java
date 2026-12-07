@@ -88,7 +88,7 @@ class KfAiReplyLoopTest {
     }
 
     private void givenGenerated(String text, int toolCalls) {
-        when(replyClient.generate(1L, "s1", "这款雪尼尔多少钱", null, java.util.List.of(), false))
+        when(replyClient.generate(1L, "s1", "这款雪尼尔多少钱", null, java.util.List.of(), false, null))
                 .thenReturn(Optional.of(new KfReplyClient.Generated(text, toolCalls)));
     }
 
@@ -98,13 +98,13 @@ class KfAiReplyLoopTest {
         givenSessionReady();
         givenDecision(KfAiReplyLoop.AI_REPLY);
         when(decisionService.isOrderingEnabled(1L)).thenReturn(true);
-        when(replyClient.generate(1L, "s1", "这款雪尼尔多少钱", null, java.util.List.of(), true))
+        when(replyClient.generate(1L, "s1", "这款雪尼尔多少钱", null, java.util.List.of(), true, null))
                 .thenReturn(Optional.of(new KfReplyClient.Generated("好的", 1)));
 
         KfAiReplyLoop.Outcome outcome = loop.onCustomerMessage(1L, "s1", 0, "这款雪尼尔多少钱", null);
 
         assertThat(outcome.replied()).isTrue();
-        verify(replyClient).generate(1L, "s1", "这款雪尼尔多少钱", null, java.util.List.of(), true);
+        verify(replyClient).generate(1L, "s1", "这款雪尼尔多少钱", null, java.util.List.of(), true, null);
     }
 
     /**
@@ -135,14 +135,14 @@ class KfAiReplyLoopTest {
                 new com.migao.admin.dto.kf.KfSessionMessageView(
                         "assistant", "已经发货了", java.time.OffsetDateTime.now())));
         when(replyClient.generate(eq(1L), eq("s1"), eq("这款雪尼尔多少钱"), eq("wm"),
-                any(), eq(false))).thenReturn(Optional.of(new KfReplyClient.Generated("已经发货了", 1)));
+                any(), eq(false), any())).thenReturn(Optional.of(new KfReplyClient.Generated("已经发货了", 1)));
 
         ArgumentCaptor<java.util.List<KfReplyClient.Turn>> captor =
                 ArgumentCaptor.forClass(java.util.List.class);
         loop.onCustomerMessage(1L, "s1", 0, "这款雪尼尔多少钱", "wm");
 
         verify(replyClient).generate(eq(1L), eq("s1"), eq("这款雪尼尔多少钱"), eq("wm"),
-                captor.capture(), eq(false));
+                captor.capture(), eq(false), any());
         assertThat(captor.getValue()).extracting(KfReplyClient.Turn::role)
                 .containsExactly("user", "assistant");
     }
@@ -152,7 +152,7 @@ class KfAiReplyLoopTest {
     void handoffNoticeIsSentToCustomer() {
         givenSessionReady();
         givenDecision(KfAiReplyLoop.AI_REPLY);
-        when(replyClient.generate(1L, "s1", "这款雪尼尔多少钱", null, java.util.List.of(), false)).thenReturn(Optional.empty());
+        when(replyClient.generate(1L, "s1", "这款雪尼尔多少钱", null, java.util.List.of(), false, null)).thenReturn(Optional.empty());
 
         ArgumentCaptor<String> parts = ArgumentCaptor.forClass(String.class);
         loop.onCustomerMessage(1L, "s1", 0, "这款雪尼尔多少钱", null);
@@ -184,7 +184,7 @@ class KfAiReplyLoopTest {
     void generationFailureEscalatesWithoutOutbox() {
         givenSessionReady();
         givenDecision(KfAiReplyLoop.AI_REPLY);
-        when(replyClient.generate(1L, "s1", "这款雪尼尔多少钱", null, java.util.List.of(), false)).thenReturn(Optional.empty());
+        when(replyClient.generate(1L, "s1", "这款雪尼尔多少钱", null, java.util.List.of(), false, null)).thenReturn(Optional.empty());
 
         assertEscalatedWithoutOutbox(loop.onCustomerMessage(1L, "s1", 0, "这款雪尼尔多少钱", null));
     }
@@ -282,7 +282,7 @@ class KfAiReplyLoopTest {
     void transferFailureDoesNotBubble() {
         givenSessionReady();
         givenDecision(KfAiReplyLoop.AI_REPLY);
-        when(replyClient.generate(1L, "s1", "这款雪尼尔多少钱", null, java.util.List.of(), false)).thenReturn(Optional.empty());
+        when(replyClient.generate(1L, "s1", "这款雪尼尔多少钱", null, java.util.List.of(), false, null)).thenReturn(Optional.empty());
         doThrow(new IllegalStateException("渠道 secret 不可用"))
                 .when(transferService).transferToHuman(eq(1L), eq("s1"), anyString());
 

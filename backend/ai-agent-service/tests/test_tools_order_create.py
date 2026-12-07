@@ -652,3 +652,31 @@ class TestOrderCreateFailure:
 
         assert result.success is False
         assert result.error == "tool_execution_failed"
+
+
+class TestOrderingAmountCap:
+    """C 端单笔金额红线（issue #9734）。"""
+
+    def _customer(self, tool, max_amount):
+        from app.tools.base import ToolContext
+        return ToolContext(
+            tenant_id=1, user_id="c", session_id="s", role="customer",
+            ai_ordering_enabled=True, ai_ordering_max_amount=max_amount,
+        )
+
+    def test_customer_over_limit_blocked(self, tool):
+        blocked = tool.customer_ordering_over_amount(self._customer(tool, 100), [{"subtotal": 500}])
+        assert blocked is not None and blocked.error == "over_amount_limit"
+        assert "人工" in blocked.suggestion
+
+    def test_customer_under_limit_allowed(self, tool):
+        items = [{"unit_price": 20, "quantity": 4}]  # 80 ≤ 100（subtotal 缺省时按单价×数量）
+        assert tool.customer_ordering_over_amount(self._customer(tool, 100), items) is None
+
+    def test_b_end_not_limited(self, tool):
+        from app.tools.base import ToolContext
+        ctx = ToolContext(tenant_id=1, user_id="a", role="agent", ai_ordering_max_amount=100)
+        assert tool.customer_ordering_over_amount(ctx, [{"subtotal": 500}]) is None
+
+    def test_zero_limit_disabled(self, tool):
+        assert tool.customer_ordering_over_amount(self._customer(tool, 0), [{"subtotal": 10**9}]) is None
