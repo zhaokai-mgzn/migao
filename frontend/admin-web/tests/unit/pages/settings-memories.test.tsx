@@ -10,6 +10,7 @@ const { mockList, mockRemove, mockCanSee, mockGetAiConfig, mockUpdateAiConfig, m
   mockCanSee: vi.fn(),
   mockGetAiConfig: vi.fn(),
   mockUpdateAiConfig: vi.fn(),
+  mockStats: vi.fn(),
 }))
 
 vi.mock('@/lib/memory-api', () => ({
