@@ -41,10 +41,11 @@
 
 ### 4.1 开闸
 
-- **默认关**：`kf_ai_ordering_enabled = false`（企业级配置，落 `tenant_ai_configs` 结构化列，
-  不新造 key/value 表 —— 见 `docs/design/tenant-params-center.md` 与 issue #5131 的裁定）。
+- **默认关**：`tenant_ai_configs.ai_ordering_enabled`（**既有列**，issue #9704；缺行 / 缺值 = 关）。
+  入口 = `PUT /api/admin/agent/orders/funnel/enabled`（`system:manage`、审计留痕、开闸时当场重算 7 天漏斗，
+  未达标 422，issue #9700/#9704）；**不新造 key/value 表**（issue #5131 的裁定）。
 - 企业管理员可开；**一键关立即生效**（下一次入站即按关处理，不等会话结束）。
-- 开闸范围（企业可配）：品类白名单 / 单笔金额上限 / 新老客（是否允许新客首单）。
+- 开闸范围（品类 / 金额 / 新老客）与平台红线见 §4.2；本期只落**总开关的透传与拦截**（PR #9727）。
 
 ### 4.2 平台硬红线（企业不得放宽）
 
@@ -146,7 +147,13 @@ R3 复述 + 请顾客回「确认」
 
 - `docs/design/wechat-kf-ai-customer-service.md`：原文「不碰交易 / 写工具一律不带」**已被本文件取代**；
   该文件保留为通道设计，并在 §1 指向本文件；
-- `backend/ai-agent-service/app/api/kf_reply.py` 的 docstring：写动作边界改为「改单/退款/发券/改价不带；
+- issue #9704 / #9705：`tenant_ai_configs.ai_ordering_enabled` 是**企业开闸开关**；
+  开闸后语义升级不转人工（AI 先处理，超时 / 失败才转）；
+- issue #9706 / #9707：KF 通道**写工具准入白名单**（`order_create` / `customer_order_cancel` /
+  `aftersale_create`），其余写工具在 `BaseTool.check_permission` 通道层被拒 —— 本设计**不新增第二套白名单**；
+- 本设计补的是：把 `ai_ordering_enabled` **透传到内核** + `order_create` **按它拦截**
+  （未开闸 ⇒ `ordering_disabled`），见 PR #9727；
+- `backend/ai-agent-service/app/api/kf_reply.py` 的 docstring：写动作边界改为「改单 / 退款 / 发券 / 改价不带；
   建单是企业开闸后的唯一例外」；
 - `backend/ai-agent-service/app/graph/skills/customer_order_skill.py`：`order_create` 保留；
   #9682 已移除 C 端 OTP（`sms_code` 保留兼容但被忽略）。
@@ -157,13 +164,15 @@ R3 复述 + 请顾客回「确认」
 |---|---|---|
 | 内核绑定 `order_create` | ✅ 已绑定（C 端 customer_order skill） | — |
 | C 端 OTP | ✅ 已移除（#9682） | — |
-| 企业开闸闸门 | ❌ **未落地**：`KfReplyRequest` 无开闸字段，判定侧不区分开闸 | F2：配置列 + 请求透传 + 工具层闸门 |
-| 平台硬红线 | ❌ 未落地 | F2：金额上限 / 首单 / 重复单 / 一键关 |
+| KF 写工具白名单 | ✅ 已落地（#9706 / #9707：`order_create` / `customer_order_cancel` / `aftersale_create`） | — |
+| 企业开闸开关 | ✅ 已落地（#9704 / #9705：`ai_ordering_enabled` + `PUT /funnel/enabled`） | — |
+| 开闸透传 + 内核拦截 | ⚠️ **本单 PR #9727**：`KfReplyRequest.ai_ordering_enabled` → 上下文 → `order_create` 拦截 | 合并后 ✅ |
+| 平台硬红线（金额 / 首单 / 重复单） | ❌ 未落地 | F2 后续：金额上限 / 首单 / 重复单 |
 | 状态机（pending/确认/取消） | ⚠️ 部分（订单既有状态 + 支付链路） | F3：用例与验收 |
 | 审计 | ⚠️ 订单写操作已有审计，AI 建单来源未标注 | F2/F3 |
 
-> **在本表「企业开闸闸门」落地前，生产口径按默认关处理**：不得把 C 端下单当成已开放能力对外承诺。
-> 本文件只改设计与注释，不改运行时行为。
+> PR #9727 起：**未开闸 ⇒ 内核 `order_create` 返回 `ordering_disabled` 并转人工；开闸 ⇒ 放行**。
+> 平台红线 / 状态机验收仍是后续（#9682）；生产默认关不变。
 
 ## 14. 维护
 
