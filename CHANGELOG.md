@@ -6,6 +6,13 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 学习闭环有了第一份可复算的使用读数（2026-12-07，issue #9515）
+
+- 新增 `scripts/learning_usage_report.py`：解析 ai-agent 的 `[playbook-capture]` / `[playbook]` 日志行，
+  给出捕获次数与类目分布、跳过原因分布、捕获失败、活跃卡加载次数与累计卡数、不可执行 trigger/反例、命中计数失败。
+- **空数据 = 不可判定（exit 3）**，不显示 0 假装健康；比率类指标（纠正率 / 采纳率 / 口径命中率）仍需分母数据面。
+- 判据：`tests/unit_ci_workflows/test_learning_usage_report.py`（4 条：计数 / 渲染 / exit 3 / CLI）。
+
 ### 管理员可按顾客查看/删除 AI 记忆（2026-12-07，issue #9725）
 
 - 新增 `GET /api/admin/settings/memories?userId=&agentType=` 与 `DELETE /api/admin/settings/memories/{id}`；
