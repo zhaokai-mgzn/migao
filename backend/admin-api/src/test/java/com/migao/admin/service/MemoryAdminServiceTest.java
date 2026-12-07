@@ -3,6 +3,7 @@ package com.migao.admin.service;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 
@@ -23,7 +24,15 @@ import static org.mockito.Mockito.when;
 class MemoryAdminServiceTest {
 
     private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
-    private final MemoryAdminService service = new MemoryAdminService(jdbcTemplate);
+    private final MemoryAdminService service = newService();
+
+    /** `ObjectProvider` 用 Mockito 替身（自己实现会撞 `Element access not supported`，需实现 stream()）。 */
+    @SuppressWarnings("unchecked")
+    private MemoryAdminService newService() {
+        ObjectProvider<JdbcTemplate> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(jdbcTemplate);
+        return new MemoryAdminService(provider);
+    }
 
     @Test
     void list_filtersByTenantAndUser() {

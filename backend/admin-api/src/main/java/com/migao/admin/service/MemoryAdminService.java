@@ -1,6 +1,7 @@
 package com.migao.admin.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -25,7 +26,17 @@ public class MemoryAdminService {
     /** 单次最多返回 200 条：管理端是抽查/清删，不做全量导出。 */
     static final int MAX_ROWS = 200;
 
-    private final JdbcTemplate jdbcTemplate;
+    /**
+     * 用 {@link ObjectProvider} 而不是直接注入 {@code JdbcTemplate}：
+     * 仓内有多处 `@SpringBootTest` 切片**排除** `DataSourceAutoConfiguration`（如 `SecurityConfigTest`），
+     * 那里没有 JdbcTemplate bean —— 直接构造注入会让整个应用上下文起不来（59 个 error 的实测形态）。
+     * 本类的方法只在该切片里被 mock 掉、从不真正执行 ⇒ 延迟取用即可。
+     */
+    private final ObjectProvider<JdbcTemplate> jdbcTemplateProvider;
+
+    private JdbcTemplate jdbc() {
+        return jdbcTemplateProvider.getObject();
+    }
 
     /**
      * 按租户 + 用户列出记忆（可按 agent 维度过滤）。
@@ -45,7 +56,7 @@ public class MemoryAdminService {
         Object[] args = filterAgent
                 ? new Object[]{tenantId, userId, agentType}
                 : new Object[]{tenantId, userId};
-        return jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
+        return jdbc().query(sql.toString(), (rs, rowNum) -> {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", rs.getString("id"));
             row.put("userId", rs.getString("user_id"));
@@ -62,7 +73,7 @@ public class MemoryAdminService {
 
     /** 删除单条；返回 false = 不存在或不属于本租户（不泄露跨租户存在性）。 */
     public boolean delete(long tenantId, String id) {
-        Integer affected = jdbcTemplate.update(
+        Integer affected = jdbc().update(
                 "DELETE FROM user_memories WHERE id = ? AND tenant_id = ?", id, tenantId);
         return affected != null && affected > 0;
     }
