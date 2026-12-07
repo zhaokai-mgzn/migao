@@ -1424,3 +1424,27 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/KfAiLaneRealDbTest.java"
       ci: [pr-check.yml]
       verifies: []
+
+  - id: KF-062
+    legacy_id: ""
+    title: "在线接待「已结束」段下发真实 endedAt：显示/排序不再拿 createdAt 冒充结束时刻（issue #9731）"
+    domains: [kf]
+    tier: normal
+    tags: [kf, workspace, contract, ended]
+    truths_ref: [kf.decision]
+    user_inputs:
+      - "坐席打开在线接待工作台的「已结束」段，读一条会话的「结束于 … 前」"
+    precondition: "backend-contract：Mockito（AgentSessionMapper / AgentMessageMapper 等替身），非真库"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "ended 会话：列表行 endedAt == 实体上的 endedAt（= 坐席真正结束的时刻），且 != createdAt"
+      - "waiting / active 会话：列表行 endedAt 为 null（不拿 createdAt / now 冒充；transferred 无写入路径 ⇒ 同样允许 null）"
+      - "列表 DTO 是唯一组装面：前端 sortSessions 与「结束于」的既有 `endedAt ?? createdAt` 兜底不改"
+    skip_reason: "[backend-contract] Java 单测（java-test.sh，XML 读数），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-07 新增（issue #9731）：列表 DTO 补 endedAt 并映射；修前「结束于 … 前」显示的是创建时间"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/AgentSessionServiceTest.java"
+      ci: [pr-check.yml]
+      verifies: []
