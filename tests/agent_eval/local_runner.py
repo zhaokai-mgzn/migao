@@ -11615,6 +11615,7 @@ def load_cases_from_yaml(cases_dir: str) -> list:
             forbidden_text=c.get("forbidden_text") or [],
             want_text=c.get("want_text") or [],
             forbidden_tools=c.get("forbidden_tools") or [],
+            claim_on_failure=c.get("claim_on_failure") or [],
             required_args=c.get("required_args") or [],
             forbidden_args=c.get("forbidden_args") or [],
             # 负向按轮卡片约束（issue #3789）：**必须在这里映射** —— CI 走的是本 YAML 装载

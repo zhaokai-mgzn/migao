@@ -5608,6 +5608,11 @@ class TestAssertionVocabularyIsMappedByLoader:
         # 却被**静默**当作没声明 ⇒ 它的红继续冒充产品缺陷（防滥用闸门在 CI 形状下失守，
         # 而本地读生成物路径看不出问题 = #3391/#3417 同款假绿）。
         "requires_env": ('    requires_env:\n      - "IMAGE_GEN_API_KEY"\n', ["IMAGE_GEN_API_KEY"]),
+        # 诚实层断言（issue #9755）：漏映射 = 用例声明了「工具没成不许报喜」，CI 装载时被静默丢掉，
+        # 于是「工具被拒 + 顾客被告知已下单」这条最危险的谎报重新变成无判据。
+        "claim_on_failure": ('    claim_on_failure:\n      - tool: order_create\n'
+                             '        claims: ["订单创建成功"]\n',
+                             [{"tool": "order_create", "claims": ["订单创建成功"]}]),
         "must_fail": ('    must_fail:\n      - tool: t\n', None),
         "amount_verify": ('    amount_verify:\n      - tool: t\n        checks: [total]\n', None),
         "db_verify": ('    db_verify:\n      - fetch: order_items\n        source: order_create\n', None),
