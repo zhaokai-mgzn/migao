@@ -277,6 +277,7 @@ class BaseAgent:
             "user_name": getattr(context, "user_name", None),
             "session_id": context.session_id,
             "role": context.role,
+            "ai_ordering_enabled": getattr(context, "ai_ordering_enabled", True),
             "permissions": getattr(context, "permissions", None) or [],
             "tenant_name": getattr(context, "tenant_name", None),
             "intent_result": None,

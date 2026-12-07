@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.agents.customer_service_agent import AgentResponse
+from app.graph.skills.base_skill import build_tool_context
 from app.api.kf_reply import (
     ERR_REPLY_UNAVAILABLE,
     KfReplyRequest,
@@ -309,3 +310,17 @@ class TestKfReplyRequestContract:
         )
         assert req.external_userid == "wm-1"
         assert [t.role for t in req.history] == ["user", "assistant"]
+
+
+def test_tool_context_propagates_ordering_gate():
+    """issue #9682：AgentState → ToolContext 必须带上开闸位（否则工具层永远默认 True）。"""
+    ctx = build_tool_context({
+        "tenant_id": 1,
+        "user_id": 1,
+        "session_id": "s",
+        "role": "customer",
+        "identity_type": "wechat_kf",
+        "ai_ordering_enabled": False,
+        "permissions": [],
+    })
+    assert ctx.ai_ordering_enabled is False
