@@ -82,6 +82,15 @@ class TestGenerateReply:
         assert agent.last_context.ai_ordering_enabled is False
 
     @pytest.mark.asyncio
+    async def test_context_enables_customer_ordering_when_tenant_opened(self):
+        """issue #9682：企业开闸（tenant_ai_configs.ai_ordering_enabled=true）⇒ 上下文放行建单。"""
+        agent = _FakeAgent([_text("好的")])
+        with patch("app.api.kf_reply.get_agent", return_value=agent):
+            await generate_reply(1, "s-1", "我想下单", "wm-1", ai_ordering_enabled=True)
+        assert agent.last_context is not None
+        assert agent.last_context.ai_ordering_enabled is True
+
+    @pytest.mark.asyncio
     async def test_three_tool_calls_allowed(self):
         events = [_tool_call("a"), _tool_call("b"), _tool_call("c"), _text("这款雪尼尔 68 元一米")]
         with _patch_agent(events):

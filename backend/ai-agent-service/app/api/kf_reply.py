@@ -69,6 +69,10 @@ class KfReplyRequest(BaseModel):
         default_factory=list,
         description="最近 N 轮（user/assistant）；admin-api 从两处历史合并后传入",
     )
+    ai_ordering_enabled: bool = Field(
+        False,
+        description="企业是否开闸 AI 下单（tenant_ai_configs.ai_ordering_enabled；默认关）",
+    )
 
 
 def _normalize_history(history: Any, current_text: str) -> list:
@@ -156,6 +160,7 @@ async def generate_reply(
     text: str,
     external_userid: Optional[str] = None,
     history: Any = None,
+    ai_ordering_enabled: bool = False,
 ) -> Optional[Generated]:
     """内核产一条客户可见正文。异常 / 超时 / 空正文 / 超工具上限 ⇒ None（调用方转人工）。"""
     content = (text or "").strip()
@@ -171,9 +176,9 @@ async def generate_reply(
             session_id=session_id or "",
             role="customer",
             identity_type="wechat_kf",
-            # 企业开闸前不建单（issue #9682，2026-12-07 用户拍板 A）：
-            # 微信客服是唯一 C 端入口 ⇒ 这里显式关闭；开闸由 F2 配置+透传后置为 True。
-            ai_ordering_enabled=False,
+            # issue #9682：企业开闸（tenant_ai_configs.ai_ordering_enabled）才允许 C 端建单；
+            # 真值由 admin-api 读取后透传，缺省 False（默认关）。
+            ai_ordering_enabled=ai_ordering_enabled,
         )
         chat_history = _normalize_history(history, content)
         reply, tool_calls = await asyncio.wait_for(
@@ -233,7 +238,7 @@ async def kf_reply_endpoint(
     """微信客服回复生成（Service Token 认证，仅供 admin-api 调用）。"""
     generated = await generate_reply(
         request.tenant_id, request.session_id, request.text,
-        request.external_userid, request.history,
+        request.external_userid, request.history, request.ai_ordering_enabled,
     )
     if generated is None:
         return make_response(
