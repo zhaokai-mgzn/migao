@@ -4,16 +4,25 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import MemoriesPage from '@/app/(dashboard)/settings/memories/page'
 
-const { mockList, mockRemove, mockCanSee } = vi.hoisted(() => ({
+const { mockList, mockRemove, mockCanSee, mockGetAiConfig, mockUpdateAiConfig } = vi.hoisted(() => ({
   mockList: vi.fn(),
   mockRemove: vi.fn(),
   mockCanSee: vi.fn(),
+  mockGetAiConfig: vi.fn(),
+  mockUpdateAiConfig: vi.fn(),
 }))
 
 vi.mock('@/lib/memory-api', () => ({
   memoryApi: {
     list: (...args: unknown[]) => mockList(...args),
     remove: (...args: unknown[]) => mockRemove(...args),
+  },
+}))
+
+vi.mock('@/lib/api', () => ({
+  settingsApi: {
+    getAiConfig: (...args: unknown[]) => mockGetAiConfig(...args),
+    updateAiConfig: (...args: unknown[]) => mockUpdateAiConfig(...args),
   },
 }))
 
@@ -44,6 +53,10 @@ beforeEach(() => {
   mockRemove.mockReset()
   mockCanSee.mockReset()
   mockCanSee.mockImplementation(() => true)
+  mockGetAiConfig.mockReset()
+  mockGetAiConfig.mockResolvedValue({ data: { data: { memoryEnabled: true } } })
+  mockUpdateAiConfig.mockReset()
+  mockUpdateAiConfig.mockResolvedValue({ data: { data: { memoryEnabled: false } } })
   vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
 
@@ -53,6 +66,30 @@ describe('AI 记忆管理页（issue #9725）', () => {
     render(<MemoriesPage />)
     expect(screen.getByTestId('memories-forbidden')).toBeInTheDocument()
     expect(mockList).not.toHaveBeenCalled()
+    expect(mockGetAiConfig).not.toHaveBeenCalled()
+  })
+
+  it('企业开关：按配置展示，关闭状态为未勾选', async () => {
+    mockGetAiConfig.mockResolvedValue({ data: { data: { memoryEnabled: false } } })
+    render(<MemoriesPage />)
+    await waitFor(() => expect(screen.getByTestId('memory-switch')).not.toBeChecked())
+  })
+
+  it('企业开关：切换后调用配置接口并更新状态', async () => {
+    render(<MemoriesPage />)
+    await waitFor(() => expect(screen.getByTestId('memory-switch')).toBeChecked())
+    fireEvent.click(screen.getByTestId('memory-switch'))
+    await waitFor(() => expect(mockUpdateAiConfig).toHaveBeenCalledWith({ memoryEnabled: false }))
+    await waitFor(() => expect(screen.getByTestId('memory-switch')).not.toBeChecked())
+  })
+
+  it('企业开关：保存失败保持原状态并报错', async () => {
+    mockUpdateAiConfig.mockRejectedValue(new Error('boom'))
+    render(<MemoriesPage />)
+    await waitFor(() => expect(screen.getByTestId('memory-switch')).toBeChecked())
+    fireEvent.click(screen.getByTestId('memory-switch'))
+    expect(await screen.findByTestId('memory-switch-error')).toBeInTheDocument()
+    expect(screen.getByTestId('memory-switch')).toBeChecked()
   })
 
   it('查询：按用户 + 维度调接口并展示行', async () => {

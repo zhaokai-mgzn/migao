@@ -324,6 +324,9 @@ public class SettingsController {
         if (config.getAiOrderingMaxAmount() != null) {
             existing.setAiOrderingMaxAmount(config.getAiOrderingMaxAmount());
         }
+        if (config.getMemoryEnabled() != null) {
+            existing.setMemoryEnabled(config.getMemoryEnabled());
+        }
 
         tenantAiConfigMapper.updateById(existing);
         return ApiResponse.success(existing);

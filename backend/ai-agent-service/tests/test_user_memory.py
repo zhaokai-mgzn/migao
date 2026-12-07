@@ -7,6 +7,8 @@
 - batch_upsert / decay_importance / delete / delete_by_key
 """
 # case_ids: CH-005, CH-024, MC-014
+from unittest.mock import AsyncMock
+
 import pytest
 
 from app.memory.user_memory import UserMemoryManager
@@ -338,3 +340,41 @@ class TestComplianceMethods:
 
         assert await mgr.delete_all(1, "user_1") == 0
         assert session.rolled_back == 1
+
+
+class TestMemorySwitch:
+    """企业记忆开关（issue #9725 F2）：关后不注入、不写入；读不到配置按默认开。"""
+
+    @pytest.mark.asyncio
+    async def test_disabled_skips_injection(self):
+        session = FakeSession(results=[FakeResult(rows=[_memory_row("m1", "fact", "city", "杭州")])])
+        mgr = UserMemoryManager(db_session=session)
+        mgr._memory_enabled = AsyncMock(return_value=False)
+
+        assert await mgr.get_important_memories(1, "user_1") == []
+        assert session.executed == []
+
+    @pytest.mark.asyncio
+    async def test_disabled_skips_upsert(self):
+        session = FakeSession(results=[FakeResult(rowcount=1)])
+        mgr = UserMemoryManager(db_session=session)
+        mgr._memory_enabled = AsyncMock(return_value=False)
+
+        assert await mgr.upsert(1, "user_1", "fact", "city", "杭州") is None
+        assert session.executed == []
+
+    @pytest.mark.asyncio
+    async def test_disabled_skips_batch_upsert(self):
+        session = FakeSession(results=[FakeResult(rowcount=1)])
+        mgr = UserMemoryManager(db_session=session)
+        mgr._memory_enabled = AsyncMock(return_value=False)
+
+        count = await mgr.batch_upsert(1, "user_1", [{"type": "fact", "key": "city", "value": "杭州"}])
+        assert count == 0
+        assert session.executed == []
+
+    @pytest.mark.asyncio
+    async def test_enabled_by_default_when_config_unreadable(self):
+        """读不到配置（异常）⇒ 默认开，不因治理面故障改变产品行为。"""
+        mgr = UserMemoryManager(db_session=object())
+        assert await mgr._memory_enabled(1) is True

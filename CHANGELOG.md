@@ -12,9 +12,12 @@
   权限 `system:manage`，强制 `tenant_id` 租户隔离，删除写 `audit_logs`（`resource_type=user_memory`）。
 - 设置页新增「AI 记忆」入口（同样只对 `system:manage` 可见），页面支持按用户/维度查询、逐条删除；
   读失败不画空态、删除失败保留行并报错。
-- 企业开关（`memory_enabled`）仍在后续切片。
+- 新增企业开关 `tenant_ai_configs.memory_enabled`（默认开；关后不写入、不注入，存量仍可查看/删除），
+  开关在 AI 记忆页；读不到配置按默认开（fail-open，治理面故障不改变产品行为）。
 - 判据：`MemoryAdminServiceTest`（租户/用户/agent 谓词 + 删不到返回 false）、
   `MemoryAdminControllerTest`（租户上下文 / 删除标记 / 不存在 ⇒ NOT_FOUND）、
+  `test_user_memory.py::TestMemorySwitch`（关后不注入/不写入/不批量写 + 读不到默认开）、
+  `settings-memories.test.tsx`（无权限 / 开关展示与切换/失败 / 查询 / 删除 / 读失败 / 空态）。
   `settings-memories.test.tsx`（无权限 / 查询 / 删除成功 / 删除失败 / 读失败 / 空态）。
   `MemoryAdminControllerTest`（租户上下文 / 删除标记 / 不存在 ⇒ NOT_FOUND）。
 ### C 端 AI 下单加单笔金额上限：超限拒绝并转人工（默认 ¥5,000，平台上限 ¥20,000，2026-12-07，issue #9734）
