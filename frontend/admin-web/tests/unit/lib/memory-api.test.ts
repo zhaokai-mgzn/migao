@@ -55,3 +55,14 @@ describe('memoryApi（issue #9725）', () => {
     expect(mockDelete).toHaveBeenCalledWith('/api/admin/settings/memories/m1')
   })
 })
+
+describe('memoryApi.stats（F4 读数）', () => {
+  it('④ stats：端点 = /api/admin/settings/memories/stats', async () => {
+    mockGet.mockResolvedValue({ data: { success: true, data: { total: 0, byAgentType: [], topKeys: [] } } })
+    const { memoryApi } = await import('@/lib/memory-api')
+
+    await memoryApi.stats()
+
+    expect(mockGet).toHaveBeenCalledWith('/api/admin/settings/memories/stats')
+  })
+})

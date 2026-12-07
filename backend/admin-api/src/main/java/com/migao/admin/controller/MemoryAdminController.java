@@ -47,6 +47,18 @@ public class MemoryAdminController {
                 memoryAdminService.list(TenantContext.getTenantId(), userId, agentType));
     }
 
+    /**
+     * GET /api/admin/settings/memories/stats —— 租户级读数（F4）。
+     *
+     * <p>只回聚合（总量 / 维度分布 / 高频键 Top10），**不含任何记忆值**：读数是页面长期展示面，
+     * 带 value 等于把个人画像铺在仪表盘上。</p>
+     */
+    @GetMapping("/stats")
+    @RequirePermission("system:manage")
+    public ApiResponse<Map<String, Object>> stats() {
+        return ApiResponse.success(memoryAdminService.stats(TenantContext.getTenantId()));
+    }
+
     /** DELETE /api/admin/settings/memories/{id} —— 删除单条并写审计。 */
     @DeleteMapping("/{id}")
     @RequirePermission("system:manage")

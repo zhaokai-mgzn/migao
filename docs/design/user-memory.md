@@ -119,6 +119,11 @@
 | 删除数 | 顾客 / 管理员删除次数 | 审计 |
 | 提取失败率 | 抽取失败 ÷ 抽取尝试 | 日志 |
 
+**已落地（页面读数，issue #9725 F4）**：`GET /api/admin/settings/memories/stats`（`system:manage`）返回
+**只含聚合**的读数（总量 / 按 Agent 维度分布 / 高频键 Top10，**不含任何记忆值**）；
+`/settings/memories` 页顶部展示「本企业累计记忆 N 条 + 按维度分布」；读不到时显式显示「读数暂不可用」，
+不画 0（0 会被读成「没有记忆」）。判据 = `MemoryAdminServiceTest#stats_*` + `settings-memories.test.tsx` 读数两条。
+
 **已落地（脚本口径，issue #9725）**：`scripts/memory_usage_report.py` 解析 ai-agent 的
 `[user-memory]` / `[memory-extractor]` 日志行，输出注入次数与条数、关闭后跳过（注入/写入/批量）、
 配置读取失败、抽取/落库/会话末落库的尝试与成功数、三类失败计数。

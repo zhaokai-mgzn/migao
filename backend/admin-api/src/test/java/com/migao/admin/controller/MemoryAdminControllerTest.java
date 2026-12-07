@@ -43,6 +43,17 @@ class MemoryAdminControllerTest {
     }
 
     @Test
+    void stats_usesTenantContext() {
+        TenantContext.setTenantId(7L);
+        when(service.stats(7L)).thenReturn(Map.of("total", 3L));
+
+        ApiResponse<Map<String, Object>> response = controller.stats();
+
+        assertThat(response.getData()).containsEntry("total", 3L);
+        verify(service).stats(7L);
+    }
+
+    @Test
     void delete_returnsDeletedFlag() {
         TenantContext.setTenantId(7L);
         when(service.delete(7L, "m1")).thenReturn(true);

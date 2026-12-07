@@ -63,6 +63,25 @@ class MemoryAdminServiceTest {
     }
 
     @Test
+    void stats_aggregatesTotalByAgentAndTopKeys() {
+        when(jdbcTemplate.query(anyString(), any(RowMapper.class), eq(7L)))
+                .thenReturn(List.of(Map.of("agentType", "xiaobu", "count", 5L),
+                        Map.of("agentType", "mibao", "count", 2L)))
+                .thenReturn(List.of(Map.of("agentType", "xiaobu", "key", "curtain_style", "count", 3L)));
+
+        Map<String, Object> stats = service.stats(7L);
+
+        assertThat(stats.get("total")).isEqualTo(7L);
+        assertThat((List<?>) stats.get("byAgentType")).hasSize(2);
+        assertThat((List<?>) stats.get("topKeys")).hasSize(1);
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate, org.mockito.Mockito.times(2)).query(sql.capture(), any(RowMapper.class), eq(7L));
+        assertThat(sql.getAllValues()).allMatch(q -> q.contains("tenant_id = ?"));
+        assertThat(sql.getAllValues().get(0)).contains("GROUP BY agent_type");
+        assertThat(sql.getAllValues().get(1)).contains("LIMIT 10");
+    }
+
+    @Test
     void delete_isTenantScoped() {
         when(jdbcTemplate.update(anyString(), eq("m1"), eq(7L))).thenReturn(1);
 

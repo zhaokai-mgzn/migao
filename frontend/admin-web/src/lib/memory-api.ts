@@ -19,11 +19,20 @@ export interface MemoryRow {
   updatedAt: string | null
 }
 
+export interface MemoryStats {
+  total: number
+  byAgentType: { agentType: string; count: number }[]
+  topKeys: { agentType: string; key: string; count: number }[]
+}
+
 export const memoryApi = {
   list: (userId: string, agentType?: string) =>
     request.get<ApiResponse<MemoryRow[]>>('/api/admin/settings/memories', {
       params: { userId, ...(agentType ? { agentType } : {}) },
     }),
+
+  /** F4 读数（issue #9725）：只回聚合，不含任何记忆值。 */
+  stats: () => request.get<ApiResponse<MemoryStats>>('/api/admin/settings/memories/stats'),
 
   remove: (id: string) =>
     request.delete<ApiResponse<{ deleted: boolean }>>(`/api/admin/settings/memories/${id}`),

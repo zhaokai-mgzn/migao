@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import MemoriesPage from '@/app/(dashboard)/settings/memories/page'
 
-const { mockList, mockRemove, mockCanSee, mockGetAiConfig, mockUpdateAiConfig } = vi.hoisted(() => ({
+const { mockList, mockRemove, mockCanSee, mockGetAiConfig, mockUpdateAiConfig, mockStats } = vi.hoisted(() => ({
   mockList: vi.fn(),
   mockRemove: vi.fn(),
   mockCanSee: vi.fn(),
@@ -16,6 +16,7 @@ vi.mock('@/lib/memory-api', () => ({
   memoryApi: {
     list: (...args: unknown[]) => mockList(...args),
     remove: (...args: unknown[]) => mockRemove(...args),
+    stats: (...args: unknown[]) => mockStats(...args),
   },
 }))
 
@@ -53,6 +54,10 @@ beforeEach(() => {
   mockRemove.mockReset()
   mockCanSee.mockReset()
   mockCanSee.mockImplementation(() => true)
+  mockStats.mockReset()
+  mockStats.mockResolvedValue({
+    data: { data: { total: 7, byAgentType: [{ agentType: 'xiaobu', count: 5 }, { agentType: 'mibao', count: 2 }], topKeys: [] } },
+  })
   mockGetAiConfig.mockReset()
   mockGetAiConfig.mockResolvedValue({ data: { data: { memoryEnabled: true } } })
   mockUpdateAiConfig.mockReset()
@@ -141,5 +146,24 @@ describe('AI 记忆管理页（issue #9725）', () => {
     fireEvent.change(screen.getByTestId('memories-user-id'), { target: { value: 'u1' } })
     fireEvent.click(screen.getByTestId('memories-search'))
     expect(await screen.findByTestId('memories-empty')).toBeInTheDocument()
+  })
+})
+
+describe('AI 记忆页 F4 读数（issue #9725）', () => {
+  it('展示总量与按维度分布', async () => {
+    mockCanSee.mockImplementation(() => true)
+    render(<MemoriesPage />)
+    const card = await screen.findByTestId('memories-readout')
+    expect(card.textContent).toContain('7')
+    expect(card.textContent).toContain('5')
+    expect(card.textContent).toContain('2')
+  })
+
+  it('读数失败 ⇒ 显式「暂不可用」，不画 0', async () => {
+    mockCanSee.mockImplementation(() => true)
+    mockStats.mockRejectedValue(new Error('boom'))
+    render(<MemoriesPage />)
+    expect(await screen.findByTestId('memories-readout-unavailable')).toBeInTheDocument()
+    expect(screen.queryByTestId('memories-readout')).toBeNull()
   })
 })
