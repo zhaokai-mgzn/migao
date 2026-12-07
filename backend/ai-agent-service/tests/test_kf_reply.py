@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.agents.customer_service_agent import AgentResponse
+from app.graph.skills.base_skill import build_tool_context
 from app.api.kf_reply import (
     ERR_REPLY_UNAVAILABLE,
     KfReplyRequest,
@@ -71,6 +72,24 @@ class TestGenerateReply:
         assert (generated.text if generated else "") == "这款雪尼尔 68 元一米"
         assert "正在查询" not in (generated.text if generated else "")
         assert (generated.tool_calls if generated else -1) == 1
+
+    @pytest.mark.asyncio
+    async def test_context_disables_customer_ordering(self):
+        """issue #9682：微信客服通道默认关闸 ⇒ 内核上下文 ai_ordering_enabled=False。"""
+        agent = _FakeAgent([_text("好的")])
+        with patch("app.api.kf_reply.get_agent", return_value=agent):
+            await generate_reply(1, "s-1", "我想下单", "wm-1")
+        assert agent.last_context is not None
+        assert agent.last_context.ai_ordering_enabled is False
+
+    @pytest.mark.asyncio
+    async def test_context_enables_customer_ordering_when_tenant_opened(self):
+        """issue #9682：企业开闸（tenant_ai_configs.ai_ordering_enabled=true）⇒ 上下文放行建单。"""
+        agent = _FakeAgent([_text("好的")])
+        with patch("app.api.kf_reply.get_agent", return_value=agent):
+            await generate_reply(1, "s-1", "我想下单", "wm-1", ai_ordering_enabled=True)
+        assert agent.last_context is not None
+        assert agent.last_context.ai_ordering_enabled is True
 
     @pytest.mark.asyncio
     async def test_three_tool_calls_allowed(self):
@@ -291,3 +310,17 @@ class TestKfReplyRequestContract:
         )
         assert req.external_userid == "wm-1"
         assert [t.role for t in req.history] == ["user", "assistant"]
+
+
+def test_tool_context_propagates_ordering_gate():
+    """issue #9682：AgentState → ToolContext 必须带上开闸位（否则工具层永远默认 True）。"""
+    ctx = build_tool_context({
+        "tenant_id": 1,
+        "user_id": 1,
+        "session_id": "s",
+        "role": "customer",
+        "identity_type": "wechat_kf",
+        "ai_ordering_enabled": False,
+        "permissions": [],
+    })
+    assert ctx.ai_ordering_enabled is False

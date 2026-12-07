@@ -61,6 +61,11 @@ public class KfDecisionService {
     public record Decision(String decision, String reason) {
     }
 
+    /** 企业开闸开关（issue #9704 / #9682）：KF 回复据此决定 C 端能否建单（默认关）。 */
+    public boolean isOrderingEnabled(long tenantId) {
+        return Boolean.TRUE.equals(tenantAiConfigMapper.selectAiOrderingEnabled(tenantId));
+    }
+
     public Decision decide(long tenantId, String sessionId, int state, String text) {
         if (state != 0 && state != 1) {
             return new Decision("SILENT", "state=" + state + " 非 AI 可回复态");
