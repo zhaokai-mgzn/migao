@@ -666,8 +666,7 @@ class TestOrderingAmountCap:
 
     def test_customer_over_limit_blocked(self, tool):
         blocked = tool.customer_ordering_over_amount(self._customer(tool, 100), [{"subtotal": 500}])
-        assert blocked is not None
-        assert blocked.error == "over_amount_limit"
+        assert blocked is not None and blocked.error == "over_amount_limit"
         assert "人工" in blocked.suggestion
 
     def test_customer_under_limit_allowed(self, tool):
