@@ -254,6 +254,11 @@ class ToolContext(BaseModel):
         True,
         description="C 端是否允许 AI 自助下单（企业开闸前为 False；B 端不受此限）",
     )
+    # 单笔金额上限（issue #9734）：0 / null = 不启用；开闸后由 admin-api 透传企业配置。
+    ai_ordering_max_amount: float = Field(
+        0.0,
+        description="C 端 AI 下单的单笔金额上限（0 = 不启用；B 端不受此限）",
+    )
 
     @property
     def ticket_source(self) -> str:
@@ -598,6 +603,35 @@ class BaseTool(ABC):
                 error="ordering_disabled",
                 message="当前企业未开启 AI 下单，这笔需求需要人工坐席协助",
                 suggestion="请转人工处理；不要向顾客承诺已下单",
+            )
+        return None
+
+    def customer_ordering_over_amount(self, context: ToolContext, items: Any) -> Optional[ToolResult]:
+        """C 端单笔金额红线（issue #9734）：开闸后超过企业上限 ⇒ 拒绝并转人工。
+
+        金额只从**工具入参**求和（`subtotal` 缺省时用 `unit_price × quantity`）；B 端不受限；
+        上限为 0 / null 表示不启用。
+        """
+        if context.role != "customer":
+            return None
+        limit = float(getattr(context, "ai_ordering_max_amount", 0.0) or 0.0)
+        if limit <= 0:
+            return None
+        total = 0.0
+        for item in items or []:
+            try:
+                subtotal = item.get("subtotal")
+                if subtotal is None:
+                    subtotal = float(item.get("unit_price") or 0) * float(item.get("quantity") or 0)
+                total += float(subtotal)
+            except (TypeError, ValueError, AttributeError):
+                continue
+        if total > limit:
+            return ToolResult(
+                success=False,
+                error="over_amount_limit",
+                message=f"订单金额 ¥{total:.2f} 超过企业单笔上限 ¥{limit:.2f}，需要人工坐席协助",
+                suggestion="请转人工处理；不要向顾客承诺已下单，也不要自行拆分订单",
             )
         return None
 

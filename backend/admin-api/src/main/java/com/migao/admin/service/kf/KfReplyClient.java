@@ -117,6 +117,18 @@ public class KfReplyClient {
     public Optional<Generated> generate(long tenantId, String sessionId, String text,
                                         String externalUserid, List<Turn> history,
                                         boolean aiOrderingEnabled) {
+        return generate(tenantId, sessionId, text, externalUserid, history, aiOrderingEnabled, null);
+    }
+
+    /**
+     * 生成一条客户可见回复正文（带跨轮历史、客户身份、开闸开关与单笔金额上限）。
+     *
+     * @param aiOrderingMaxAmount 单笔金额上限（issue #9734）：null / 0 = 不启用上限
+     */
+    public Optional<Generated> generate(long tenantId, String sessionId, String text,
+                                        String externalUserid, List<Turn> history,
+                                        boolean aiOrderingEnabled,
+                                        java.math.BigDecimal aiOrderingMaxAmount) {
         if (!StringUtils.hasText(text)) {
             return Optional.empty();
         }
@@ -126,6 +138,9 @@ public class KfReplyClient {
             body.put("session_id", sessionId);
             body.put("text", text);
             body.put("ai_ordering_enabled", aiOrderingEnabled);
+            if (aiOrderingMaxAmount != null) {
+                body.put("ai_ordering_max_amount", aiOrderingMaxAmount);
+            }
             if (StringUtils.hasText(externalUserid)) {
                 body.put("external_userid", externalUserid);
             }
