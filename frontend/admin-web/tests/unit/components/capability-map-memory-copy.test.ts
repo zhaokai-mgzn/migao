@@ -1,6 +1,6 @@
 // case_ids: MC-015
 import { describe, expect, it } from 'vitest'
-import { capabilityDomains } from '@/components/corporate/capability-map'
+import { capabilityDomains, standaloneEntries } from '@/components/corporate/capability-map'
 
 /**
  * F5 对客说明（issue #9725 / 产品化标准 §2.3）：能力地图里的「AI 记忆」必须与真实形态对上号。
@@ -11,8 +11,7 @@ import { capabilityDomains } from '@/components/corporate/capability-map'
  *
  * 钉住四件事：① 能力地图可见；② 默认值写明（默认开启）；③ 企业可整体关闭；④ 管理员可看可删且删除留痕、不跨租户。
  */
-const settingsItem = capabilityDomains
-  .flatMap((domain) => domain.items)
+const settingsItem = [...standaloneEntries, ...capabilityDomains.flatMap((d) => d.items)]
   .find((item) => item.name === '企业基础设置')
 
 const detail = settingsItem?.detail ?? ''
