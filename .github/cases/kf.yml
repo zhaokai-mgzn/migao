@@ -1398,3 +1398,29 @@ cases:
         - "backend/ai-agent-service/tests/test_kf_reply.py"
       ci: [pr-check.yml]
       verifies: []
+
+  - id: KF-061
+    legacy_id: ""
+    title: "在线接待分诊：人工接待结束后顾客没再说话 ⇒ 同一段会话不再同时挂在「已结束」和「AI 接待中」（issue #9730）"
+    domains: [kf]
+    tier: normal
+    tags: [kf, workspace, triage, lane]
+    truths_ref: [kf.decision]
+    user_inputs:
+      - "坐席在工作台结束一条企业微信会话；顾客此时还没有再发消息"
+    precondition: "backend-contract：真 PG（一次性 initdb + pg_ctl，PgCluster；CI 注入 MIGAO_REQUIRE_REALDB=1 ⇒ 缺 PG 判红不 skip）"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "人工接待结束后顾客没再说话（ended_at 晚于 last_msg_at）⇒ 该段不出现在 /api/admin/kf/sessions/ai（「AI 接待中」）"
+      - "结束后顾客又发消息（last_msg_at 晚于 ended_at）⇒ 该段仍在 AI 段（AI 真接了话，坐席要能只读看）"
+      - "待接待/接待中的人工会话、state=4、段已关（closed_at 非空）⇒ 仍不在 AI 段（#9414/#9541 既有口径不回归）"
+      - "多轮人工接待按「最后一次结束 vs 最后一次顾客消息」比较；租户隔离不变"
+      - "last_msg_at 为空（拿不到真值）⇒ 不隐藏（宁可多显示，不许静默吞掉会话）"
+    skip_reason: "[backend-contract] 真 PG 单测（java-test.sh），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-07 新增（issue #9730）：AI 段补「人工接待结束后无新顾客消息」排除；用户现场报告同一会话同时挂在两段"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/KfAiLaneRealDbTest.java"
+      ci: [pr-check.yml]
+      verifies: []
