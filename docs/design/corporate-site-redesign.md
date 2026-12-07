@@ -86,7 +86,10 @@
    与 `frontend/admin-web/src/components/corporate/CorporateFooter.tsx` 里**没有任何**电话 / 邮箱 / 地址的
    渲染位（旧版的 `400-888-8888` / `contact@migao-ai.com` / 假地址已随 #6291 清除）⇒ 补真实值不是「填个空」，
    而是**要新增挂点**（新开单）。
-3. **ICP 备案号 / 统一社会信用代码缺失**：仓内查不到，故官网不展示；补备案号需用户提供。
+3. ~~**ICP 备案号 / 统一社会信用代码缺失**：仓内查不到，故官网不展示；补备案号需用户提供。~~
+   ⇒ **2026-12-07 回写（现取事实）**：ICP 备案号「浙ICP备2026096585号-2」已随 issue #8932
+   在页脚展示并链接工信部；公安联网备案号「浙公网安备33019202003422号」已随 issue #9740
+   在同一区域展示并链接公安部备案查询。统一社会信用代码是否对外展示属披露口径，另行裁定。
 4. ~~`(corporate)/layout.tsx` 的 OG 图仍指 `https://www.migaozn.com/og-image.png`（未验证该资源是否存在）~~ ⇒
    **2026-10-10 回写（现取事实）**：`frontend/admin-web/src/app/(corporate)/layout.tsx` 现在写的是**相对路径**
    `/og-image.png`（由 `metadataBase` 解析，不再硬编码域名 —— 那是第二个真值源），且

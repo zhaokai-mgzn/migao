@@ -101,7 +101,7 @@ export default function CorporateFooter() {
             © 2026 杭州词元通达科技有限公司 · 生意管家 版权所有
           </p>
           {/* 备案号（合规展示）：工信部要求首页底部展示 ICP 备案号并链接到 beian.miit.gov.cn；
-              公安联网备案通过后，在同一区域追加「浙公网安备 xxxxxxxxxxxx 号」及链接。 */}
+              公安联网备案号同区域展示，并链接到 beian.mps.gov.cn 的公众查询（issue #9740）。 */}
           <p>
             <a
               href="https://beian.miit.gov.cn/"
@@ -110,6 +110,17 @@ export default function CorporateFooter() {
               className="transition-colors hover:text-neutral-400"
             >
               浙ICP备2026096585号-2
+            </a>
+            <span className="mx-1.5" aria-hidden="true">
+              ·
+            </span>
+            <a
+              href="https://beian.mps.gov.cn/#/query/webSearch?code=33019202003422"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="transition-colors hover:text-neutral-400"
+            >
+              浙公网安备33019202003422号
             </a>
           </p>
         </div>
