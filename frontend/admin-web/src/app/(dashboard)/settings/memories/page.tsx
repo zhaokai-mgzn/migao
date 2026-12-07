@@ -38,6 +38,36 @@ const TYPE_LABELS: Record<string, string> = {
   reference: '参考',
 }
 
+/** 记忆键 → 中文标签（R4/R11：代码标识符不得直接上屏；未收录一律显示「偏好项」）。 */
+const KEY_LABELS: Record<string, string> = {
+  curtain_style: '窗帘风格',
+  curtain_color: '颜色偏好',
+  shade_requirement: '遮光需求',
+  window_size: '常用尺寸',
+  curtain_length: '窗帘长度',
+  budget_range: '预算区间',
+  install_method: '安装方式',
+  processing_style: '加工偏好',
+  purchase_unit: '购买单位',
+  repurchase_intent: '复购意向',
+  fabric_preference: '面料偏好',
+  room_type: '房间类型',
+  frequent_function: '常用功能',
+  preferred_workflow: '操作顺序',
+  default_warehouse: '默认仓库',
+  processing_preference: '加工偏好',
+  shipping_preference: '发货偏好',
+  report_preference: '报表偏好',
+  staff_assignment_preference: '派工偏好',
+  product_category_focus: '经营品类',
+  notification_preference: '提醒偏好',
+  work_schedule: '工作时间',
+}
+
+function keyLabel(key: string): string {
+  return KEY_LABELS[key] ?? '偏好项'
+}
+
 function formatTime(value: string | null): string {
   if (!value) return '—'
   return value.replace('T', ' ').slice(0, 19)
@@ -120,7 +150,7 @@ export default function MemoriesPage() {
       <div className="space-y-6 p-6" data-testid="memories-page">
         <EmptyState
           title="仅管理员可用"
-          description="AI 记忆是顾客/员工的个人画像，只有持 system:manage 的管理员能查看与删除。"
+          description="AI 记忆是顾客或员工的个人画像，只有管理员可以查看与删除。"
           icon="inbox"
           testId="memories-forbidden"
         />
@@ -224,16 +254,16 @@ export default function MemoriesPage() {
       )}
 
       {!loading && rows.length > 0 && (
-        <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white">
+        <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white">
           <table className="w-full text-sm">
             <thead className="bg-neutral-50 text-left text-xs text-neutral-500">
               <tr>
-                <th className="px-4 py-3">维度</th>
-                <th className="px-4 py-3">类型</th>
-                <th className="px-4 py-3">记忆</th>
-                <th className="px-4 py-3">重要度</th>
-                <th className="px-4 py-3">更新时间</th>
-                <th className="px-4 py-3 text-right">操作</th>
+                <th className="whitespace-nowrap px-4 py-3">维度</th>
+                <th className="whitespace-nowrap px-4 py-3">类型</th>
+                <th className="whitespace-nowrap px-4 py-3">记忆</th>
+                <th className="whitespace-nowrap px-4 py-3">重要度</th>
+                <th className="whitespace-nowrap px-4 py-3">更新时间</th>
+                <th className="whitespace-nowrap px-4 py-3 text-right">操作</th>
               </tr>
             </thead>
             <tbody>
@@ -244,7 +274,7 @@ export default function MemoriesPage() {
                   </td>
                   <td className="px-4 py-3 text-neutral-600">{TYPE_LABELS[row.type] ?? row.type}</td>
                   <td className="px-4 py-3">
-                    <div className="font-medium text-neutral-800">{row.key}</div>
+                    <div className="font-medium text-neutral-800">{keyLabel(row.key)}</div>
                     <div className="text-neutral-600">{row.value}</div>
                   </td>
                   <td className="px-4 py-3 text-neutral-600">{row.importance ?? '—'}</td>
