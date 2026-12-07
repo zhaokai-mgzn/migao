@@ -61,4 +61,14 @@ describe('CorporateFooter（官网页脚 v4：主体事实 + 能力入口，issu
     expect(link).toHaveAttribute('href', 'https://beian.miit.gov.cn/')
     expect(link).toHaveAttribute('target', '_blank')
   })
+
+  it('备案合规：首页底部展示公安联网备案号并链接到公安部备案查询', () => {
+    render(<CorporateFooter />)
+    const link = screen.getByText('浙公网安备33019202003422号').closest('a')
+    expect(link).toHaveAttribute(
+      'href',
+      'https://beian.mps.gov.cn/#/query/webSearch?code=33019202003422'
+    )
+    expect(link).toHaveAttribute('target', '_blank')
+  })
 })
