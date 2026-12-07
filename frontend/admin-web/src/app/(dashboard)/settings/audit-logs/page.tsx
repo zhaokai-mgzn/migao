@@ -161,6 +161,8 @@ export default function AuditLogsPage() {
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  // F4 读数（issue #9723）：租户级累计 / 失败数 —— 只做两个 size=1 的聚合查询，不新增后端端点
+  const [summary, setSummary] = useState<{ total: number; failed: number } | null>(null)
 
   const query = useMemo(
     () => ({
@@ -195,6 +197,31 @@ export default function AuditLogsPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    let cancelled = false
+    const loadSummary = async () => {
+      try {
+        const [all, failed] = await Promise.all([
+          auditApi.getAuditLogs({ page: 1, size: 1 }),
+          auditApi.getAuditLogs({ page: 1, size: 1, failedOnly: true }),
+        ])
+        if (!cancelled) {
+          setSummary({
+            total: all.data?.data?.total ?? 0,
+            failed: failed.data?.data?.total ?? 0,
+          })
+        }
+      } catch {
+        // 读数失败不改主列表：宁可没有读数，也不把「读不到」画成 0
+        if (!cancelled) setSummary(null)
+      }
+    }
+    void loadSummary()
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const applyFilters = () => {
     setPage(1)
@@ -231,6 +258,28 @@ export default function AuditLogsPage() {
           </Button>
         }
       />
+
+      {summary && (
+        <div
+          className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-600"
+          data-testid="audit-readout"
+        >
+          <span>
+            累计审计记录 <strong className="text-neutral-900">{summary.total}</strong> 条
+          </span>
+          <span>
+            其中失败 <strong className="text-neutral-900">{summary.failed}</strong> 条
+          </span>
+          <span>
+            失败率{' '}
+            <strong className="text-neutral-900">
+              {summary.total === 0 ? '—' : `${((summary.failed / summary.total) * 100).toFixed(1)}%`}
+            </strong>
+            {summary.total === 0 && <span className="ml-1 text-xs text-neutral-500">（暂无记录）</span>}
+          </span>
+          <span className="text-xs text-neutral-500">只统计本企业；不含筛选条件</span>
+        </div>
+      )}
 
       <div className="rounded-xl border border-neutral-200 bg-white p-4">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
