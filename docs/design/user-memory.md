@@ -119,6 +119,12 @@
 | 删除数 | 顾客 / 管理员删除次数 | 审计 |
 | 提取失败率 | 抽取失败 ÷ 抽取尝试 | 日志 |
 
+**已落地（脚本口径，issue #9725）**：`scripts/memory_usage_report.py` 解析 ai-agent 的
+`[user-memory]` / `[memory-extractor]` 日志行，输出注入次数与条数、关闭后跳过（注入/写入/批量）、
+配置读取失败、抽取/落库/会话末落库的尝试与成功数、三类失败计数。
+**空数据 = 不可判定（exit 3）**，不得显示 0 假装健康；页面读数仍待补。
+判据 = `tests/unit_ci_workflows/test_memory_usage_report.py`。
+
 空数据 = 不可判定，不显示 0 假装健康。
 
 ## 11. 验收判据（F3）
