@@ -438,6 +438,39 @@ class SettingsControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success").value(true));
         }
+
+        @Test
+        @DisplayName("单笔金额上限合法：写入 existing -> 200（issue #9734）")
+        void maxAmountAccepted() throws Exception {
+            TenantAiConfig existing = TenantAiConfig.builder().id("cfg-3").tenantId(1L).build();
+            when(tenantAiConfigMapper.selectOne(any())).thenReturn(existing);
+            when(tenantAiConfigMapper.updateById(any(TenantAiConfig.class))).thenReturn(1);
+
+            TenantAiConfig body = TenantAiConfig.builder()
+                    .aiOrderingMaxAmount(new java.math.BigDecimal("8000"))
+                    .build();
+
+            mockMvc.perform(put("/api/admin/tenant/ai-config")
+                            .contentType("application/json")
+                            .content(objectMapper.writeValueAsString(body)))
+                    .andExpect(status().isOk());
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    0, existing.getAiOrderingMaxAmount().compareTo(new java.math.BigDecimal("8000")));
+        }
+
+        @Test
+        @DisplayName("单笔金额上限越界 -> 422（issue #9734）")
+        void maxAmountOutOfRange() throws Exception {
+            TenantAiConfig body = TenantAiConfig.builder()
+                    .aiOrderingMaxAmount(new java.math.BigDecimal("20001"))
+                    .build();
+
+            mockMvc.perform(put("/api/admin/tenant/ai-config")
+                            .contentType("application/json")
+                            .content(objectMapper.writeValueAsString(body)))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.success").value(false));
+        }
     }
 
     @Nested

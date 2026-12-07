@@ -76,6 +76,10 @@ class KfReplyRequest(BaseModel):
         False,
         description="企业是否开闸 AI 下单（tenant_ai_configs.ai_ordering_enabled；默认关）",
     )
+    ai_ordering_max_amount: float = Field(
+        0,
+        description="单笔金额上限（tenant_ai_configs.ai_ordering_max_amount；0 = 不启用）",
+    )
 
 
 def _normalize_history(history: Any, current_text: str) -> list:
@@ -164,6 +168,7 @@ async def generate_reply(
     external_userid: Optional[str] = None,
     history: Any = None,
     ai_ordering_enabled: bool = False,
+    ai_ordering_max_amount: float = 0,
 ) -> Optional[Generated]:
     """内核产一条客户可见正文。异常 / 超时 / 空正文 / 超工具上限 ⇒ None（调用方转人工）。"""
     content = (text or "").strip()
@@ -182,6 +187,7 @@ async def generate_reply(
             # issue #9682：企业开闸（tenant_ai_configs.ai_ordering_enabled）才允许 C 端建单；
             # 真值由 admin-api 读取后透传，缺省 False（默认关）。
             ai_ordering_enabled=ai_ordering_enabled,
+            ai_ordering_max_amount=ai_ordering_max_amount,
         )
         chat_history = _normalize_history(history, content)
         reply, tool_calls = await asyncio.wait_for(
@@ -242,6 +248,7 @@ async def kf_reply_endpoint(
     generated = await generate_reply(
         request.tenant_id, request.session_id, request.text,
         request.external_userid, request.history, request.ai_ordering_enabled,
+        request.ai_ordering_max_amount,
     )
     if generated is None:
         return make_response(

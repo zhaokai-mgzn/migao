@@ -6,6 +6,14 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### C 端 AI 下单加单笔金额上限：超限拒绝并转人工（默认 ¥5,000，平台上限 ¥20,000，2026-12-07，issue #9734）
+
+- **改前**：开闸后 C 端 AI 建单没有金额上限（#9727 只拦「未开闸」）。
+- **改后**：`tenant_ai_configs.ai_ordering_max_amount`（默认 5000；平台上限 20000；0 = 不启用）经 KF 回复透传到内核；
+  C 端建单金额（`items[].subtotal` 求和，缺省 `unit_price × quantity`）超限 ⇒ `over_amount_limit` + 转人工，**不落单**；
+  B 端不受限；配置入口 = `PUT /api/admin/tenant/ai-config`（设置页控件另单）。
+- 判据：`tests/test_tools_order_create.py::TestOrderingAmountCap`、`tests/test_kf_reply.py`（透传）、
+  `KfAiReplyLoopTest`（开关 + 上限一起透传）。
 ### 在线接待：人工接待结束后的企微会话不再同时挂在「已结束」和「AI 接待中」（2026-12-07，issue #9730）
 
 - 「AI 接待中」的取数补一条排除：**最后一条顾客消息早于最后一次人工接待结束**的段不入 AI 段 ——

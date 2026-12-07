@@ -66,6 +66,11 @@ public class KfDecisionService {
         return Boolean.TRUE.equals(tenantAiConfigMapper.selectAiOrderingEnabled(tenantId));
     }
 
+    /** 单笔金额上限（issue #9734）：null / 0 = 不启用上限。 */
+    public java.math.BigDecimal orderingMaxAmount(long tenantId) {
+        return tenantAiConfigMapper.selectAiOrderingMaxAmount(tenantId);
+    }
+
     public Decision decide(long tenantId, String sessionId, int state, String text) {
         if (state != 0 && state != 1) {
             return new Decision("SILENT", "state=" + state + " 非 AI 可回复态");

@@ -386,6 +386,7 @@ def build_tool_context(state: AgentState) -> ToolContext:
         role=state.get("role", "customer"),
         identity_type=state.get("identity_type", "wechat_mini"),
         ai_ordering_enabled=bool(state.get("ai_ordering_enabled", False)),
+        ai_ordering_max_amount=float(state.get("ai_ordering_max_amount", 0.0) or 0.0),
         permissions=state.get("permissions") or [],
     )
 
