@@ -480,9 +480,7 @@ class OrderCreateTool(BaseTool):
     - 客服帮客户下单
     - 客户通过聊天直接创建订单
 
-    安全规则（#518）:
-    - customer 角色：必须提供 sms_code，且通过手机号验证
-    - admin/agent/tenant_admin 角色：无需 SMS 验证（帮客户下单）
+    安全规则：C 端顾客受企业开闸闸门约束（issue #9682）；B 端员工不受限。
     """
 
     name = "order_create"
@@ -1874,6 +1872,8 @@ class OrderCreateTool(BaseTool):
                 suggestion="请联系管理员获取订单创建权限",
             )
 
+        # C 端下单闸门（#9682）：企业未开闸 ⇒ 拒绝；B 端员工不受限。
+        if (blocked := self.customer_ordering_blocked(context)) is not None: return blocked
         # 参数校验
         if not customer_name:
             return ToolResult(

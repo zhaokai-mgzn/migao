@@ -9,14 +9,17 @@
 口径（用户裁定 2026-11-28：「不提供 agent 形态，只提供技术能力」）：
 
 - **内核不是 agent 形态**：走 `agent_type="xiaobu"` 的 C 端对话内核，工具集原样保留
-  （只读：商品/价格/库存/订单/物流/算料）；本端点不出 persona 开场白、不发卡片、不发起转人工。
+  （只读：商品/价格/库存/订单/物流/算料；建单 `order_create` 是**企业开闸后的唯一写例外**，
+  见 `docs/design/c-end-ai-ordering.md`）；本端点不出 persona 开场白、不发卡片、不发起转人工。
 - **通道稀缺资源**（微信客服 48h 内最多 5 条、单条 ≤2048 字节）⇒ **一次入站至多 1 条回复**：
   本端点只返回**一条最终正文**，中间过程（「正在查询…」「稍等」）一律丢弃；
 - **单轮工具调用 ≤3 次**（母单裁定 2026-11-28）：超出 ⇒ 判不可用（admin-api 转人工）；
 - **总超时 ≤8s**：内核跑超时就判不可用，绝不把过期答案发给客户；
 - **fail-closed**：内核异常 / 空正文 / 只有中间过程 ⇒ `success=false`（`KF_REPLY_UNAVAILABLE`），
   admin-api 据此**转人工** —— 宁可转人工，也不发半句话、空话或假承诺。
-- **写动作一律不在本端点**（建单/改单/退款/发券/改价）：需要写动作的诉求由判定侧转人工；
+- **写动作默认不在本端点**（改单/退款/发券/改价）：需要写动作的诉求由判定侧转人工；
+  **建单是唯一例外**（企业开闸 + 复述确认后才调 `order_create`，落 `pending`，支付即确认、可撤单）；
+  **开闸闸门（F2）落地前，生产口径按默认关处理**；
   本端点只产文本，`kf_outbox` 也只收 `parts=[{type:text}]`。
 """
 
@@ -68,6 +71,10 @@ class KfReplyRequest(BaseModel):
     history: list[KfHistoryTurn] = Field(
         default_factory=list,
         description="最近 N 轮（user/assistant）；admin-api 从两处历史合并后传入",
+    )
+    ai_ordering_enabled: bool = Field(
+        False,
+        description="企业是否开闸 AI 下单（tenant_ai_configs.ai_ordering_enabled；默认关）",
     )
 
 
@@ -156,6 +163,7 @@ async def generate_reply(
     text: str,
     external_userid: Optional[str] = None,
     history: Any = None,
+    ai_ordering_enabled: bool = False,
 ) -> Optional[Generated]:
     """内核产一条客户可见正文。异常 / 超时 / 空正文 / 超工具上限 ⇒ None（调用方转人工）。"""
     content = (text or "").strip()
@@ -171,6 +179,9 @@ async def generate_reply(
             session_id=session_id or "",
             role="customer",
             identity_type="wechat_kf",
+            # issue #9682：企业开闸（tenant_ai_configs.ai_ordering_enabled）才允许 C 端建单；
+            # 真值由 admin-api 读取后透传，缺省 False（默认关）。
+            ai_ordering_enabled=ai_ordering_enabled,
         )
         chat_history = _normalize_history(history, content)
         reply, tool_calls = await asyncio.wait_for(
@@ -230,7 +241,7 @@ async def kf_reply_endpoint(
     """微信客服回复生成（Service Token 认证，仅供 admin-api 调用）。"""
     generated = await generate_reply(
         request.tenant_id, request.session_id, request.text,
-        request.external_userid, request.history,
+        request.external_userid, request.history, request.ai_ordering_enabled,
     )
     if generated is None:
         return make_response(

@@ -14,6 +14,19 @@
 - 取不到最后消息时间（`last_msg_at` 为空）时**不隐藏**（宁可多显示，不许静默吞掉会话）；
   企微侧状态不动（`1→4` 本来就非法，不做本地关段冒充企微已结束）。
 
+### 微信客服的 AI 下单改按企业开闸开关（默认关）：未开闸 C 端不建单（2026-12-07，issue #9682）
+
+- **改前**：`tenant_ai_configs.ai_ordering_enabled` 只影响 KF 语义升级（issue #9704），`order_create` 仍可执行
+  （issue #9706 的写工具白名单放行）—— 企业没开闸，AI 也能建单。
+- **改后**：admin-api 读 `ai_ordering_enabled` 并透传 `KfReplyRequest.ai_ordering_enabled` → 内核上下文；
+  C 端顾客未开闸 ⇒ `order_create` 返回 `ordering_disabled` 并提示转人工；开闸（true）⇒ 放行。
+  B 端员工不受影响；chat / 评测路径默认值不变（`True`）。
+- 判据：`tests/test_tools_order_create.py::test_customer_ordering_disabled_blocks_create` +
+  `tests/test_kf_reply.py::test_context_disables_customer_ordering` /
+  `test_context_enables_customer_ordering_when_tenant_opened` +
+  `KfAiReplyLoopTest#passesOrderingGateWhenTenantEnablesIt`。
+- 企业开闸入口 = 既有 `PUT /api/admin/agent/orders/funnel/enabled`（issue #9704）；平台金额红线仍是后续（#9682）。
+
 ### 订单会话事件补上「取消」写点：`/funnel/sessions` 的已取消阶段不再是死路径（2026-12-06，issue #9712）
 
 - AI 订单在 Agent 侧被取消（`action=cancel`，或 `update_status → cancelled`）且该单有来源会话时，
