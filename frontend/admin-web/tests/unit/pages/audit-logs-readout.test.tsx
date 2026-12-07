@@ -45,11 +45,12 @@ describe('审计读数条（issue #9723 F4）', () => {
     expect(calls.filter((c) => c.size === 1 && c.failedOnly === true)).toHaveLength(1)
   })
 
-  it('② 读不到时不画 0：读数条整体不渲染', async () => {
+  it('② 读不到时说「暂不可用」而不是画 0', async () => {
     mockGetAuditLogs.mockRejectedValue(new Error('boom'))
     render(<AuditLogsPage />)
 
-    await waitFor(() => expect(screen.queryByTestId('audit-readout')).toBeNull())
+    expect(await screen.findByTestId('audit-readout-unavailable')).toBeInTheDocument()
+    expect(screen.queryByTestId('audit-readout')).toBeNull()
   })
 
   it('③ total=0 ⇒ 失败率显示「—」而不是 0.0%', async () => {
