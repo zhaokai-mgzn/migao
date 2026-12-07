@@ -45,6 +45,14 @@ public class AgentSessionListResponse {
 
     private OffsetDateTime createdAt;
 
+    /**
+     * 会话结束时刻（issue #9731）：工作台「已结束」段的「结束于 …」与「最近结束优先」排序都读它。
+     *
+     * <p>{@code waiting} / {@code active} 恒为 null（**不得**拿 createdAt 或 now 冒充结束时刻）；
+     * {@code transferred} 当前没有写入路径 ⇒ 也可能为 null（**不编造**，前端按 createdAt 兜底展示）。</p>
+     */
+    private OffsetDateTime endedAt;
+
     // ── 微信客服状态（issue #9198 / 母单 #9194 子项 2）──────────────────────────
     // 非微信客服会话这三个字段恒为 null（**不得**给普通人工会话伪造渠道标识）。
 
