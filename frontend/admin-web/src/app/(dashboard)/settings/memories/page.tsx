@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Search, Trash2 } from 'lucide-react'
 import PageHeader from '@/components/ui/PageHeader'
@@ -11,6 +11,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import TableSkeleton from '@/components/ui/TableSkeleton'
 import ListLoadError from '@/components/common/ListLoadError'
 import { memoryApi, type MemoryRow } from '@/lib/memory-api'
+import { settingsApi } from '@/lib/api'
 import { usePermission } from '@/lib/permission'
 
 /**
@@ -53,6 +54,35 @@ export default function MemoriesPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [deletingId, setDeletingId] = useState('')
+  const [memoryEnabled, setMemoryEnabled] = useState(true)
+  const [savingSwitch, setSavingSwitch] = useState(false)
+  const [switchError, setSwitchError] = useState('')
+
+  useEffect(() => {
+    if (!canManage) return
+    settingsApi
+      .getAiConfig()
+      .then((res) => {
+        const value = res.data?.data?.memoryEnabled
+        if (typeof value === 'boolean') setMemoryEnabled(value)
+      })
+      .catch(() => {
+        // 读不到开关就按默认开展示：开关是治理面附加项，不阻塞本页主功能
+      })
+  }, [canManage])
+
+  const toggleMemory = async (next: boolean) => {
+    setSavingSwitch(true)
+    setSwitchError('')
+    try {
+      await settingsApi.updateAiConfig({ memoryEnabled: next })
+      setMemoryEnabled(next)
+    } catch {
+      setSwitchError('记忆开关保存失败，请稍后重试')
+    } finally {
+      setSavingSwitch(false)
+    }
+  }
 
   const load = useCallback(async () => {
     const target = userId.trim()
@@ -112,6 +142,30 @@ export default function MemoriesPage() {
         title="AI 记忆"
         subtitle="AI 记住的顾客/员工偏好。按用户精确查询，确认记错或不该记的可删除；删除会写操作日志。"
       />
+
+      <div className="rounded-xl border border-neutral-200 bg-white p-4">
+        <label className="flex items-start gap-3 text-sm text-neutral-700">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 rounded border-neutral-300"
+            checked={memoryEnabled}
+            disabled={savingSwitch}
+            onChange={(e) => void toggleMemory(e.target.checked)}
+            data-testid="memory-switch"
+          />
+          <span>
+            <span className="font-medium text-neutral-800">启用 AI 长期记忆</span>
+            <span className="mt-1 block text-xs text-neutral-500">
+              关闭后 AI 不再写入新记忆、也不注入已有记忆；已有记忆仍可在这里查看和删除。
+            </span>
+          </span>
+        </label>
+        {switchError && (
+          <p className="mt-2 text-xs text-red-600" data-testid="memory-switch-error">
+            {switchError}
+          </p>
+        )}
+      </div>
 
       <div className="rounded-xl border border-neutral-200 bg-white p-4">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-4">

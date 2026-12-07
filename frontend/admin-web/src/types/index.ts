@@ -2739,6 +2739,8 @@ export interface CustomerSession {
 export interface AiConfig {
   botName: string
   greetingTemplate: string
+  /** AI 长期记忆开关（issue #9725 F2）：默认开；关后不写入、不注入（存量仍可查看/删除） */
+  memoryEnabled?: boolean
 }
 
 // 系统设置
