@@ -808,7 +808,7 @@ CREATE TABLE orders (
     created_by VARCHAR(64),                         -- 建单操作者的员工 users.id；NULL = 未采集（存量单 / 内部服务占位 internal-service / 匿名 / C 端自助下单）⇒ 列表显示「—」且不参与按人筛选。不填 FK（同 agent_batches.created_by）
     created_by_name VARCHAR(64),                    -- 制单人姓名**快照**（昵称优先，缺失回落 username）—— 列表展示与模糊筛选都用它（快照避免改名 / 删号后历史失真）
     -- 来自 V228__add_order_source_attribution.sql（issue #9690，父单 #9682）
-    source VARCHAR(16),                             -- 订单来源：ai=AI 客服建单 / admin=后台 / human=工作台；NULL=未采集（存量单，不猜）
+    source VARCHAR(16),                             -- 订单来源：ai=AI 客服建单 / admin=后台 / human=工作台 / migration=迁移导入（V233，issue #9761）；NULL=未采集（存量单，不猜）
     source_session_id VARCHAR(64),                  -- 来源会话 ID（sessions.id）；NULL=未采集。不建 FK：会话可能归档/删除，归因是弱引用
     -- 来自 V100__add_order_logistics_columns.sql（issue #4872）
     logistics_type VARCHAR(16),                     -- 收货物流类型：express 快递 / logistics 物流专线（与 order_logistics.logistics_type 同词表）；NULL = 建单未传（不猜，与下单页「未指定」同口径）
@@ -826,7 +826,9 @@ CREATE TABLE orders (
     received_at TIMESTAMP WITH TIME ZONE,            -- **完成（收货）时刻** = 该单进入 completed 的时刻；两条完成路各写一次（商家「确认收货」= OrderService.transitionStatusAtomic；发货后 N 天自动完成 = OrderMapper.autoCompleteShippedOrders 的条件 UPDATE）⇒ 自动完成的单本列 = 自动完成时刻。NULL = 未采集（存量 completed 单不回填，无 durable 事实）
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted INTEGER DEFAULT 0
+    deleted INTEGER DEFAULT 0,
+    -- 来自 V233__add_order_external_no.sql（issue #9761）：追加在末位，与 ALTER 的追加位一致
+    external_order_no VARCHAR(64)                   -- 旧系统订单号（迁移导入幂等键）；NULL=非迁移单（存量/正常建单，不回填、不猜）
 );
 
 -- 订单明细表
@@ -2831,6 +2833,12 @@ CREATE INDEX idx_orders_deleted ON orders(deleted);
 -- 来源会话归因（issue #9690，父单 #9682，来自 V228__add_order_source_attribution.sql）
 CREATE INDEX IF NOT EXISTS idx_orders_source_session
     ON orders(tenant_id, source_session_id) WHERE source_session_id IS NOT NULL;
+
+-- 旧系统订单号（迁移导入幂等键，issue #9761，来自 V233__add_order_external_no.sql）
+-- 部分唯一：NULL = 非迁移单（存量/正常建单）不参与唯一性；软删后可重新导入。
+CREATE UNIQUE INDEX IF NOT EXISTS uk_orders_tenant_external_order_no
+    ON orders (tenant_id, external_order_no)
+    WHERE external_order_no IS NOT NULL AND deleted = 0;
 
 -- 订单会话事件（issue #9710，父单 #9682，来自 V230__create_order_session_events.sql）
 CREATE TABLE IF NOT EXISTS order_session_events (

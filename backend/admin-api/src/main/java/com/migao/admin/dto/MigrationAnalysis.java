@@ -14,7 +14,7 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class CustomerImportAnalysis {
+public class MigrationAnalysis {
 
     private List<String> headers;
 
@@ -23,7 +23,7 @@ public class CustomerImportAnalysis {
 
     private int totalRows;
 
-    private List<CustomerImportField> fields;
+    private List<MigrationField> fields;
 
     private List<MappingSuggestion> suggestions;
 

@@ -14,7 +14,7 @@ import java.util.List;
  * @param type      string / enum
  * @param aliases   旧 ERP 表头常见同义词（确定性兜底 + AI prompt 上下文）
  */
-public record CustomerImportField(
+public record MigrationField(
         String key,
         String label,
         boolean required,

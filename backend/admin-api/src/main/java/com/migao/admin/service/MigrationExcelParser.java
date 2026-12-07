@@ -22,26 +22,34 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * 客户主数据 Excel 解析器（issue #8295）。
+ * 迁移助手的 Excel 解析器（issue #8295 客户，issue #9761 库存/订单）。
  *
  * <p><b>只做确定性解析</b>：读第一个 sheet、第一张非空行当表头、逐行转字符串。
  * 不猜列义、不写库；列义由 AI/人工映射决定。公式取缓存值，日期走单元格格式，
  * 大整数（手机号被旧 ERP 存成数字时）用 BigDecimal 转 plain string，避免科学计数法。</p>
  *
- * <p>边界：单文件 ≤5MB、≤2000 数据行、≤64 列；超限直接 422，不静默截断。</p>
+ * <p>边界：单文件 ≤5MB、≤64 列、行数上限由调用方给（客户/库存 2000、订单 5000）；
+ * 超限直接 422，不静默截断。</p>
  */
 @Slf4j
 @Component
-public class CustomerImportParser {
+public class MigrationExcelParser {
 
     private static final long MAX_FILE_BYTES = 5L * 1024 * 1024;
-    private static final int MAX_ROWS = 2000;
+    private static final int DEFAULT_MAX_ROWS = 2000;
     private static final int MAX_COLUMNS = 64;
     private static final int SAMPLE_MAX = 5;
 
-    public ParsedCustomerSheet parse(MultipartFile file) {
+    public ParsedMigrationSheet parse(MultipartFile file) {
+        return parse(file, DEFAULT_MAX_ROWS);
+    }
+
+    public ParsedMigrationSheet parse(MultipartFile file, int maxRows) {
         if (file == null || file.isEmpty()) {
-            throw BusinessException.validationError("请上传客户 Excel 文件");
+            throw BusinessException.validationError("请上传 Excel 文件");
+        }
+        if (maxRows <= 0) {
+            throw BusinessException.validationError("行数上限必须是正数");
         }
         if (file.getSize() > MAX_FILE_BYTES) {
             throw BusinessException.validationError("文件超过 5MB，请拆分后再导入");
@@ -102,20 +110,20 @@ public class CustomerImportParser {
                     continue;
                 }
                 rows.add(values);
-                if (rows.size() > MAX_ROWS) {
-                    throw BusinessException.validationError("最多 " + MAX_ROWS + " 行数据，请分批导入");
+                if (rows.size() > maxRows) {
+                    throw BusinessException.validationError("最多 " + maxRows + " 行数据，请分批导入");
                 }
             }
             if (rows.isEmpty()) {
                 throw BusinessException.validationError("Excel 只有表头，没有数据行");
             }
-            log.info("[customer-import] parsed: tenant={}, headers={}, rows={}",
+            log.info("[migration] parsed: tenant={}, headers={}, rows={}",
                     com.migao.admin.config.TenantContext.getTenantId(), headers.size(), rows.size());
-            return new ParsedCustomerSheet(headers, rows);
+            return new ParsedMigrationSheet(headers, rows);
         } catch (BusinessException e) {
             throw e;
         } catch (Exception e) {
-            log.warn("[customer-import] Excel 解析失败: {}", e.getMessage());
+            log.warn("[migration] Excel 解析失败: {}", e.getMessage());
             throw BusinessException.validationError("Excel 解析失败，请确认文件未损坏/未加密");
         }
     }

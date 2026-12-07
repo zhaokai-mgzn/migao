@@ -549,6 +549,9 @@ export default function OrderDetailPage() {
             <SubSectionTitle>基础信息</SubSectionTitle>
             <div className="grid grid-cols-3 gap-y-4 gap-x-8 text-sm">
               <InfoRow label="订单编号" value={order.orderNo} />
+              {order.externalOrderNo && (
+                <InfoRow label="旧系统单号" value={order.externalOrderNo} />
+              )}
               <InfoRow label="下单时间" value={<DateTimeCell value={order.createdAt} inline />} />
               <InfoRow label="支付时间" value={<DateTimeCell value={order.paidAt} inline />} />
               {/* issue #7078：原「支付交易号」行已**撤下** —— 系统不走在线支付渠道，没有交易号的真值源，

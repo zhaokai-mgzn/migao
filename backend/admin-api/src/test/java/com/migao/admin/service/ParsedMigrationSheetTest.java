@@ -11,11 +11,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * 解析结果 DTO（issue #8295）：行数只由数据行决定，不把表头算进去。
  */
-class ParsedCustomerSheetTest {
+class ParsedMigrationSheetTest {
 
     @Test
     void totalRowsCountsDataRowsOnly() {
-        ParsedCustomerSheet sheet = new ParsedCustomerSheet(
+        ParsedMigrationSheet sheet = new ParsedMigrationSheet(
                 List.of("客户编号", "客户名称"),
                 List.of(List.of("C001", "张三"), List.of("C002", "李四")));
 
@@ -26,7 +26,7 @@ class ParsedCustomerSheetTest {
 
     @Test
     void emptyDataRowsIsZero() {
-        ParsedCustomerSheet sheet = new ParsedCustomerSheet(List.of("客户名称"), List.of());
+        ParsedMigrationSheet sheet = new ParsedMigrationSheet(List.of("客户名称"), List.of());
 
         assertThat(sheet.totalRows()).isZero();
         assertThat(sheet.rows()).isEmpty();

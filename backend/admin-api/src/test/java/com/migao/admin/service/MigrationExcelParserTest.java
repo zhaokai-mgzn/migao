@@ -22,9 +22,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * <p>只验确定性解析：任意表头、空表头补位、数字手机号不转科学计数法、样本最多 5 行、
  * 行数/空表/非 Excel 显式拒绝。AI 不参与本层。</p>
  */
-class CustomerImportParserTest {
+class MigrationExcelParserTest {
 
-    private final CustomerImportParser parser = new CustomerImportParser();
+    private final MigrationExcelParser parser = new MigrationExcelParser();
 
     @Test
     void parsesArbitraryHeadersAndSamples() throws Exception {
@@ -35,13 +35,13 @@ class CustomerImportParserTest {
         );
         MockMultipartFile file = xlsx("customers.xlsx", headers, rows);
 
-        ParsedCustomerSheet sheet = parser.parse(file);
+        ParsedMigrationSheet sheet = parser.parse(file);
 
         assertThat(sheet.headers()).containsExactly("购货单位", "联系方式", "送货地点", "备注");
         assertThat(sheet.totalRows()).isEqualTo(2);
         assertThat(sheet.rows().get(0)).containsExactly("张三布行", "13800138000", "绍兴市柯桥区", "老客户");
         assertThat(sheet.rows().get(1).get(3)).isEmpty();
-        assertThat(CustomerImportParser.samples(sheet.rows())).hasSize(2);
+        assertThat(MigrationExcelParser.samples(sheet.rows())).hasSize(2);
     }
 
     @Test
@@ -58,7 +58,7 @@ class CustomerImportParserTest {
             data.createCell(2).setCellValue(13800138000D);
             workbook.write(out);
 
-            ParsedCustomerSheet parsed = parser.parse(new MockMultipartFile(
+            ParsedMigrationSheet parsed = parser.parse(new MockMultipartFile(
                     "file", "customers.xlsx",
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", out.toByteArray()));
 
@@ -73,11 +73,11 @@ class CustomerImportParserTest {
         for (int i = 0; i < 8; i++) {
             rows.add(List.of("客户" + i, "1380013800" + i));
         }
-        ParsedCustomerSheet sheet = parser.parse(xlsx("customers.xlsx",
+        ParsedMigrationSheet sheet = parser.parse(xlsx("customers.xlsx",
                 List.of("客户名称", "手机号"), rows));
 
         assertThat(sheet.totalRows()).isEqualTo(8);
-        assertThat(CustomerImportParser.samples(sheet.rows())).hasSize(5);
+        assertThat(MigrationExcelParser.samples(sheet.rows())).hasSize(5);
     }
 
     @Test

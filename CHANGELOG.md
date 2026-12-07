@@ -25,6 +25,20 @@
 - 判据：`frontend/bmini-app/tests/seat-kf-integration.test.tsx`（15 条，含 3 处注入式红证）。
 - 关联 #9760：手机端对齐在线接待工作台 v2 的其余能力面（AI 接待三档 / 交还 AI / 快捷回复 / 顾客档案）。
 
+### 迁移助手支持期初库存与历史订单导入（2026-12-08，issue #9761）
+
+- 新增 `/inbound-orders/import`（期初库存）与 `/orders/import`（历史订单）两个迁移工作台入口，
+  与客户导入共用同一套动线：上传任意表头 Excel → AI/别名映射建议 → 试运行（只读）→ 正式导入；
+  商品导入本期**明确不做**（用户 2026-12-08 裁定），库存/订单按「货号」挂到已存在 SKU，货号不存在逐行报错。
+- 库存 = **期初库存**：全或无（任一行不通过就一行都不写、库存一分未动），建一张 `source=opening` 的期初入库单并过账；
+  同一份文件重跑命中同一个 `import_run_id`，不建第二张单、不重复加库存。
+- 订单 = **历史归档**：`status=completed`、`source=migration`、`external_order_no` 登记旧单号；
+  **不扣库存、不进生产、不生成待收款**；按 `(tenant_id, external_order_no)` 幂等，重跑全部跳过；
+  同一旧订单号的多行明细必须订单级字段一致，任一明细不通过则整单不写。
+- `orders` 新增 `external_order_no` 列 + 部分唯一索引（V233）；订单详情「基础信息」在迁移单上多一行「旧系统单号」。
+- 判据：`InventoryImportServiceTest` / `OrderImportServiceTest` / `MigrationControllerTest` /
+  `tests/test_customer_mapping.py` / 两个页面 `page.test.tsx`（MIG-011..018）。
+
 ### 修复：chat / 评测路径的 C 端下单不再被默认关闸误伤（2026-12-07，issue #9755）
 
 - **改前**：`build_tool_context` 把「state 里没有 `ai_ordering_enabled`」读成 **False**（fail-closed）——

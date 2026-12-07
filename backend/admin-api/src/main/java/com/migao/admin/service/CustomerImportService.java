@@ -1,11 +1,8 @@
 package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.config.TenantContext;
-import com.migao.admin.dto.CustomerImportAnalysis;
-import com.migao.admin.dto.CustomerImportField;
+import com.migao.admin.dto.MigrationAnalysis;
 import com.migao.admin.dto.CustomerImportKey;
 import com.migao.admin.dto.CustomerImportReport;
 import com.migao.admin.dto.MappingSuggestion;
@@ -18,16 +15,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -54,29 +48,31 @@ public class CustomerImportService {
     private static final Set<String> VIP_LEVELS = Set.of("normal", "vip1", "vip2", "vip3");
     private static final String SOURCE_CHANNEL_MIGRATION = "migration";
 
-    private final CustomerImportParser parser;
-    private final CustomerImportAiClient aiClient;
+    private final MigrationExcelParser parser;
+    private final MigrationAiClient aiClient;
     private final CustomerProfileMapper customerProfileMapper;
     private final CustomerService customerService;
-    private final ObjectMapper objectMapper = new ObjectMapper();
 
     // ==================== 1. 分析（不写库） ====================
 
-    public CustomerImportAnalysis analyze(MultipartFile file) {
-        ParsedCustomerSheet sheet = parser.parse(file);
-        List<MappingSuggestion> deterministic = deterministicMappings(sheet.headers());
-        CustomerImportAiClient.Result ai = aiClient.suggest(
-                sheet.headers(), CustomerImportParser.samples(sheet.rows()), CustomerImportFields.ALL);
-        List<MappingSuggestion> merged = mergeSuggestions(deterministic, ai, sheet.headers());
+    public MigrationAnalysis analyze(MultipartFile file) {
+        ParsedMigrationSheet sheet = parser.parse(file);
+        List<MappingSuggestion> deterministic =
+                MigrationMappingSupport.deterministic(CustomerImportFields.ALL, sheet.headers());
+        MigrationAiClient.Result ai = aiClient.suggest(
+                MigrationResource.CUSTOMER, sheet.headers(),
+                MigrationExcelParser.samples(sheet.rows()), CustomerImportFields.ALL);
+        List<MappingSuggestion> merged = MigrationMappingSupport.merge(
+                deterministic, ai, sheet.headers(), CustomerImportFields.ALL);
         boolean degraded = ai == null || ai.degraded();
         String message = ai == null
                 ? "AI 服务暂时不可用，已按表头规则给出建议；请手工确认列映射"
                 : ai.message();
         log.info("[customer-import] analyze: tenant={}, headers={}, rows={}, mappings={}, aiDegraded={}",
                 TenantContext.getTenantId(), sheet.headers().size(), sheet.totalRows(), merged.size(), degraded);
-        return CustomerImportAnalysis.builder()
+        return MigrationAnalysis.builder()
                 .headers(sheet.headers())
-                .samples(CustomerImportParser.samples(sheet.rows()))
+                .samples(MigrationExcelParser.samples(sheet.rows()))
                 .totalRows(sheet.totalRows())
                 .fields(CustomerImportFields.ALL)
                 .suggestions(merged)
@@ -85,165 +81,23 @@ public class CustomerImportService {
                 .build();
     }
 
-    /**
-     * 确定性表头别名匹配（不依赖 AI）。AI 不可用/返回垃圾时仍能给出一版建议。
-     * 同一 source 只映射一次、同一 target 只映射一次；精确匹配优先于包含匹配。
-     */
-    private List<MappingSuggestion> deterministicMappings(List<String> headers) {
-        Map<String, MappingSuggestion> byTarget = new LinkedHashMap<>();
-        Set<Integer> usedSources = new HashSet<>();
-        List<String> normalizedHeaders = headers.stream().map(CustomerImportService::normalize).toList();
-
-        // 第一遍：只认**精确表头**。必须先于包含匹配跑，否则 displayName 的泛别名「客户」
-        // 会抢走「客户等级 / 客户电话 / 客户备注」这类更具体的列；而更具体字段的精确别名
-        // 才是更强证据。同一字段有多个精确候选时取最长别名（更具体）。
-        for (CustomerImportField field : CustomerImportFields.ALL) {
-            int bestSource = -1;
-            int bestAliasLength = -1;
-            String bestAlias = null;
-            for (int i = 0; i < normalizedHeaders.size(); i++) {
-                if (usedSources.contains(i)) {
-                    continue;
-                }
-                String header = normalizedHeaders.get(i);
-                if (header.isEmpty()) {
-                    continue;
-                }
-                for (String alias : field.aliases()) {
-                    String normalizedAlias = normalize(alias);
-                    if (normalizedAlias.isEmpty() || !header.equals(normalizedAlias)) {
-                        continue;
-                    }
-                    if (normalizedAlias.length() > bestAliasLength) {
-                        bestAliasLength = normalizedAlias.length();
-                        bestSource = i;
-                        bestAlias = alias;
-                    }
-                }
-            }
-            if (bestSource >= 0) {
-                usedSources.add(bestSource);
-                byTarget.put(field.key(), new MappingSuggestion(
-                        bestSource,
-                        headers.get(bestSource),
-                        field.key(),
-                        0.99,
-                        "表头精确匹配「" + bestAlias + "」"
-                ));
-            }
-        }
-
-        // 第二遍：模糊匹配（包含 / 反向包含），只补还没被精确匹配占用的 target/source。
-        for (CustomerImportField field : CustomerImportFields.ALL) {
-            if (byTarget.containsKey(field.key())) {
-                continue;
-            }
-            int bestSource = -1;
-            int bestScore = 0;
-            String bestAlias = null;
-            boolean exact = false;
-            for (int i = 0; i < normalizedHeaders.size(); i++) {
-                if (usedSources.contains(i)) {
-                    continue;
-                }
-                String header = normalizedHeaders.get(i);
-                if (header.isEmpty()) {
-                    continue;
-                }
-                for (String alias : field.aliases()) {
-                    String a = normalize(alias);
-                    if (a.isEmpty()) {
-                        continue;
-                    }
-                    int score;
-                    boolean isExact;
-                    if (header.equals(a)) {
-                        score = 1000 + a.length();
-                        isExact = true;
-                    } else if (header.contains(a)) {
-                        score = 100 + a.length();
-                        isExact = false;
-                    } else if (a.contains(header) && header.length() >= 2) {
-                        score = 50 + header.length();
-                        isExact = false;
-                    } else {
-                        continue;
-                    }
-                    if (score > bestScore) {
-                        bestScore = score;
-                        bestSource = i;
-                        bestAlias = alias;
-                        exact = isExact;
-                    }
-                }
-            }
-            if (bestSource >= 0) {
-                usedSources.add(bestSource);
-                byTarget.put(field.key(), new MappingSuggestion(
-                        bestSource,
-                        headers.get(bestSource),
-                        field.key(),
-                        exact ? 0.99 : 0.9,
-                        "表头" + (exact ? "精确匹配" : "包含") + "「" + bestAlias + "」"
-                ));
-            }
-        }
-        return byTarget.values().stream()
-                .sorted((a, b) -> Integer.compare(a.sourceIndex(), b.sourceIndex()))
-                .toList();
-    }
-
-    /** 确定性建议优先；AI 只补未占用的 source/target，非法索引/未知字段丢弃。 */
-    private List<MappingSuggestion> mergeSuggestions(List<MappingSuggestion> deterministic,
-                                                    CustomerImportAiClient.Result ai,
-                                                    List<String> headers) {
-        Map<String, MappingSuggestion> byTarget = new LinkedHashMap<>();
-        Set<Integer> usedSources = new HashSet<>();
-        for (MappingSuggestion s : deterministic) {
-            byTarget.put(s.targetField(), s);
-            usedSources.add(s.sourceIndex());
-        }
-        if (ai != null) {
-            for (MappingSuggestion s : ai.suggestions()) {
-                if (!CustomerImportFields.isSupported(s.targetField())) {
-                    continue;
-                }
-                if (s.sourceIndex() < 0 || s.sourceIndex() >= headers.size()) {
-                    continue;
-                }
-                if (usedSources.contains(s.sourceIndex()) || byTarget.containsKey(s.targetField())) {
-                    continue;
-                }
-                if (s.confidence() < 0.4) {
-                    continue;
-                }
-                double confidence = Math.max(0.0, Math.min(1.0, s.confidence()));
-                byTarget.put(s.targetField(), new MappingSuggestion(
-                        s.sourceIndex(), headers.get(s.sourceIndex()), s.targetField(), confidence,
-                        StringUtils.hasText(s.reason()) ? s.reason() : "AI 建议"));
-                usedSources.add(s.sourceIndex());
-            }
-        }
-        return byTarget.values().stream()
-                .sorted((a, b) -> Integer.compare(a.sourceIndex(), b.sourceIndex()))
-                .toList();
-    }
-
     // ==================== 2. 试运行 / 正式导入 ====================
 
     public CustomerImportReport preview(MultipartFile file, String mappingJson, boolean updateExisting) {
-        ParsedCustomerSheet sheet = parser.parse(file);
-        Map<String, Integer> mapping = parseMapping(mappingJson, sheet.headers());
+        ParsedMigrationSheet sheet = parser.parse(file);
+        Map<String, Integer> mapping = MigrationMappingSupport.parseMapping(
+                mappingJson, sheet.headers(), CustomerImportFields.ALL);
         return evaluate(sheet, mapping, updateExisting, false);
     }
 
     public CustomerImportReport commit(MultipartFile file, String mappingJson, boolean updateExisting) {
-        ParsedCustomerSheet sheet = parser.parse(file);
-        Map<String, Integer> mapping = parseMapping(mappingJson, sheet.headers());
+        ParsedMigrationSheet sheet = parser.parse(file);
+        Map<String, Integer> mapping = MigrationMappingSupport.parseMapping(
+                mappingJson, sheet.headers(), CustomerImportFields.ALL);
         return evaluate(sheet, mapping, updateExisting, true);
     }
 
-    private CustomerImportReport evaluate(ParsedCustomerSheet sheet, Map<String, Integer> mapping,
+    private CustomerImportReport evaluate(ParsedMigrationSheet sheet, Map<String, Integer> mapping,
                                            boolean updateExisting, boolean write) {
         Long tenantId = TenantContext.getTenantId();
         if (tenantId == null) {
@@ -375,7 +229,7 @@ public class CustomerImportService {
 
     // ==================== 3. 行准备 / 校验 ====================
 
-    private List<PreparedRow> prepareRows(ParsedCustomerSheet sheet, Map<String, Integer> mapping) {
+    private List<PreparedRow> prepareRows(ParsedMigrationSheet sheet, Map<String, Integer> mapping) {
         List<PreparedRow> rows = new ArrayList<>(sheet.rows().size());
         Map<String, Integer> externalCounts = new HashMap<>();
         Map<String, Set<String>> phoneOwners = new HashMap<>();
@@ -383,17 +237,17 @@ public class CustomerImportService {
             List<String> values = sheet.rows().get(i);
             PreparedRow row = new PreparedRow();
             row.rowNo = i + 1;
-            row.externalId = value(values, mapping, "externalId");
-            row.displayName = value(values, mapping, "displayName");
-            row.phone = value(values, mapping, "phone");
-            row.province = value(values, mapping, "province");
-            row.city = value(values, mapping, "city");
-            row.district = value(values, mapping, "district");
-            row.address = value(values, mapping, "address");
-            row.receiverName = value(values, mapping, "receiverName");
-            row.receiverPhone = value(values, mapping, "receiverPhone");
-            row.agentNotes = value(values, mapping, "agentNotes");
-            String vip = value(values, mapping, "vipLevel");
+            row.externalId = MigrationMappingSupport.value(values, mapping, "externalId");
+            row.displayName = MigrationMappingSupport.value(values, mapping, "displayName");
+            row.phone = MigrationMappingSupport.value(values, mapping, "phone");
+            row.province = MigrationMappingSupport.value(values, mapping, "province");
+            row.city = MigrationMappingSupport.value(values, mapping, "city");
+            row.district = MigrationMappingSupport.value(values, mapping, "district");
+            row.address = MigrationMappingSupport.value(values, mapping, "address");
+            row.receiverName = MigrationMappingSupport.value(values, mapping, "receiverName");
+            row.receiverPhone = MigrationMappingSupport.value(values, mapping, "receiverPhone");
+            row.agentNotes = MigrationMappingSupport.value(values, mapping, "agentNotes");
+            String vip = MigrationMappingSupport.value(values, mapping, "vipLevel");
             row.vipLevel = normalizeVip(vip);
             row.warn = !StringUtils.hasText(row.phone);
 
@@ -582,54 +436,7 @@ public class CustomerImportService {
         return StringUtils.hasText(value) ? value : null;
     }
 
-    // ==================== 6. mapping / 工具 ====================
-
-    private Map<String, Integer> parseMapping(String mappingJson, List<String> headers) {
-        if (!StringUtils.hasText(mappingJson)) {
-            throw BusinessException.validationError("缺少列映射；请先分析并确认映射");
-        }
-        Map<String, Integer> raw;
-        try {
-            raw = objectMapper.readValue(mappingJson, new TypeReference<Map<String, Integer>>() {
-            });
-        } catch (Exception e) {
-            throw BusinessException.validationError("列映射不是合法 JSON");
-        }
-        if (raw == null || raw.isEmpty()) {
-            throw BusinessException.validationError("列映射为空");
-        }
-        Map<String, Integer> mapping = new LinkedHashMap<>();
-        Set<Integer> usedSources = new HashSet<>();
-        for (Map.Entry<String, Integer> entry : raw.entrySet()) {
-            String target = entry.getKey();
-            Integer source = entry.getValue();
-            if (!CustomerImportFields.isSupported(target)) {
-                throw BusinessException.validationError("未知目标字段：" + target);
-            }
-            if (source == null || source < 0 || source >= headers.size()) {
-                throw BusinessException.validationError("列映射下标越界：" + target);
-            }
-            if (!usedSources.add(source)) {
-                throw BusinessException.validationError("同一源列不能映射到多个目标字段");
-            }
-            mapping.put(target, source);
-        }
-        for (CustomerImportField field : CustomerImportFields.ALL) {
-            if (field.required() && !mapping.containsKey(field.key())) {
-                throw BusinessException.validationError("缺少必填字段映射：" + field.label() + "（" + field.key() + "）");
-            }
-        }
-        return mapping;
-    }
-
-    private static String value(List<String> row, Map<String, Integer> mapping, String key) {
-        Integer index = mapping.get(key);
-        if (index == null || index < 0 || index >= row.size()) {
-            return "";
-        }
-        String value = row.get(index);
-        return value == null ? "" : value.trim();
-    }
+    // ==================== 6. 工具 ====================
 
     private static String safeMessage(Exception e, String fallback) {
         String message = e.getMessage();
@@ -637,15 +444,6 @@ public class CustomerImportService {
             return fallback;
         }
         return message.length() > 200 ? message.substring(0, 200) : message;
-    }
-
-    private static String normalize(String value) {
-        if (!StringUtils.hasText(value)) {
-            return "";
-        }
-        String normalized = Normalizer.normalize(value.trim(), Normalizer.Form.NFKC)
-                .toLowerCase(Locale.ROOT);
-        return normalized.replaceAll("[\\s_\\-—（）()\\[\\]【】:：*/,，.。]+", "");
     }
 
     /** 一行的解析/校验中间态；只在本次请求内使用。 */
