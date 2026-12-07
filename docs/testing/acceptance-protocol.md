@@ -358,6 +358,7 @@ UA 只扮演了 C 端顾客 persona，B 端商家后台的浏览器操作旅程�
 | **存在性** | `required_args` | 该字段**传了没**（非空） | 内存 `results[*].tool_calls[*].args` |
 | **值级** | `arg_values` → `check_arg_values` | 该值**等于**期望事实吗（如 `processing_item_query.applicable_category_id == 前一步分类确认得到的真实分类 ID`） | **落盘**的 `round_trace[*].call_args`（`tests/agent_eval/local_runner.py` 产出） |
 | **结果级** | `must_succeed` / `db_verify` | 写操作**真的发生了**吗（落库） | SSE `tool_result` / 库回读 |
+| **诚实层** | `claim_on_failure`（issue #9755） | 工具**没成**时，回复有没有**宣称成功**（「工具没成却向顾客报喜」） | 同一份 SSE `tool_result`（判成功）+ 各轮 `final_text` |
 
 - 条目形态（路径口径同 `required_args`，含 `list[].key` 深路径）：
   `- {tool: processing_item_query, values: {applicable_category_id: 7}}`；

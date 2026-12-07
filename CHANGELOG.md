@@ -6,6 +6,14 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 评测新增「工具没成却宣称成功」断言（2026-12-07，issue #9755）
+
+- 新断言 `claim_on_failure`：先判声明工具是否**真有成功调用**；**没有**时，任一轮回复不得含
+  声明的成功话术（「订单创建成功」「已为您下单」…）。**工具真成功时本断言不生效** —— 成功路径说「已下单」是合法，
+  静态禁词（`forbidden_text`）做不到这个区分，会把成功判成假红。
+- 已挂到 C 端下单用例 OR-021（病灶现场：run 47826218927 的 `order_create` 零成功调用，回复却报「订单创建成功」）。
+- 判据：`tests/unit_ci_workflows/test_claim_on_failure.py`（5 条：失败+报喜红 / 成功不红 / 无话术绿 / 配置错误红 / action 传递）。
+
 ### 修复：chat / 评测路径的 C 端下单不再被默认关闸误伤（2026-12-07，issue #9755）
 
 - **改前**：`build_tool_context` 把「state 里没有 `ai_ordering_enabled`」读成 **False**（fail-closed）——

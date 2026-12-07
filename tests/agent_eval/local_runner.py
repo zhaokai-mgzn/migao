@@ -36,6 +36,7 @@ subprocess.run(
     check=True, cwd=str(_REPO_ROOT),
 )
 from eval_cases import ALL_CASES, EvalCase, Skill, Difficulty
+from claim_guard import check_claim_on_failure
 
 # Config
 ADMIN_API = os.environ.get("ADMIN_API_URL", "http://localhost:8080")
@@ -9659,6 +9660,13 @@ async def run_case(case, token: str, session_id: str) -> dict:
     case_issues += check_must_succeed(results, _ms_specs,
                                       metadata_rounds=_meta_rounds,
                                       metadata_error=_meta_err)
+    # 工具没成却宣称成功（issue #9755）：条件断言，成功路径不生效
+    case_issues += check_claim_on_failure(
+        results,
+        getattr(case, "claim_on_failure", []) or [],
+        lambda tool, action: not check_must_succeed(
+            results, [{**{"tool": tool}, **({"action": action} if action else {})}]),
+    )
     # 必须失败（issue #3544 收口批）：must_succeed 的镜像 —— 「业务不得发生」也要机器可判，
     # 最坏形态是"调了且成了"（脏数据落库），而"调了但失败"/"压根没调"都算合格拒绝。
     case_issues += check_must_fail(results, getattr(case, "must_fail", []) or [])
@@ -11607,6 +11615,7 @@ def load_cases_from_yaml(cases_dir: str) -> list:
             forbidden_text=c.get("forbidden_text") or [],
             want_text=c.get("want_text") or [],
             forbidden_tools=c.get("forbidden_tools") or [],
+            claim_on_failure=c.get("claim_on_failure") or [],
             required_args=c.get("required_args") or [],
             forbidden_args=c.get("forbidden_args") or [],
             # 负向按轮卡片约束（issue #3789）：**必须在这里映射** —— CI 走的是本 YAML 装载
