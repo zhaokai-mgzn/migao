@@ -68,21 +68,38 @@
   ⇒ 现状 = **不衰减**（缺口）；
 - **保留期**：无自动保留 / 清理策略；`scripts/cleanup_user_memories.py` 是一次性存量清理脚本（issue #2815），
   不是周期任务；
-- **删除**：Python 侧有 `delete` / `delete_by_key` / `delete_all`，但**没有管理端 / 顾客端产品面**（缺口）；
-- 结论：**当前「记得住、看不见、删不掉、不会老」**——这是本单 F2 要补的硬缺口。
+- **删除**：Python 侧有 `delete` / `delete_by_key` / `delete_all`；**顾客自助 API 已有**
+  （ai-agent `GET/DELETE /memories`，issue #2815）；**管理端 API 本单新增**
+  （`GET/DELETE /api/admin/settings/memories`，`system:manage`，删除写审计）。
+  **UI 面仍缺**（顾客侧无 Web 入口、管理端暂无页面控件）——这是 F2 剩余缺口。
+- 结论：**「记得住、看不见（无 UI）、删不掉（无 UI）、不会老」**——F2 正在补，接口层已通，UI 与开关待补。
 
 ## 8. 默认开闭与治理（F2）
 
-现状：**平台级固定开启**，没有企业开关、没有可见面、没有删除入口。
+现状：**平台级固定开启**，没有企业开关；管理端接口已落地（issue #9725）但暂无页面控件。
 
 目标形态（本单 F2）：
 
 | 面 | 口径 |
 |---|---|
-| 企业开关 | 默认开；企业可关（关后不写入、不注入；存量可清） |
-| 顾客可见 / 删除 | 顾客能看到「记住了什么」并删除（按 `user_id` 过滤，租户内） |
-| 管理员可见 / 删除 | 管理员可按租户 / 用户查看、删除；删除写审计 |
-| 保留期 | 与法务确认后定（建议 180 天 + 衰减）；清理动作本身留痕 |
+| 企业开关 | ✅ 已落地：`tenant_ai_configs.memory_enabled`（默认开）；关后不写入、不注入；开关在 `/settings/memories` 页 |
+| 顾客可见 / 删除 | 🟡 自助 API 已有（`GET/DELETE /memories`）；C 端无 Web 入口（微信客服通道），页面入口待设计 |
+| 管理员可见 / 删除 | ✅ 已落地：`/settings/memories` 页 + `GET/DELETE /api/admin/settings/memories`；`system:manage`，删除写审计 |
+| 保留期 | ❌ 与法务确认后定（建议 180 天 + 衰减）；清理动作本身留痕 |
+
+### 8.1 管理端接口（已落地，issue #9725）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/admin/settings/memories?userId=&agentType=` | 租户内按用户列出记忆（≤200 条，按 `updated_at` 倒序；`agentType` 可选 `xiaobu` / `mibao`） |
+| DELETE | `/api/admin/settings/memories/{id}` | 删除单条；`tenant_id` 强隔离；删不到 ⇒ `NOT_FOUND` |
+
+- 权限：`system:manage`；删除写 `audit_logs`（`action=delete` / `resource_type=user_memory`）；
+- GET 响应：`{success, data: [{id,userId,agentType,type,key,value,importance,createdAt,updatedAt}]}`；
+- 状态码：`200` 成功 / `401` 未登录 / `403` 非管理员 / `404` 不存在或非本租户 / `422` 参数缺失；
+- **管理页**：`/settings/memories`（入口在 `/settings` 右上「AI 记忆」，同样只对 `system:manage` 可见）——
+  按用户 + 维度查询、逐条删除（二次确认）；读失败常驻错误态、不画空态；删除失败保留行并报错；
+- **仍缺**：企业开关（`memory_enabled`）与顾客侧 UI 入口。
 
 ## 9. 失败形态
 
@@ -101,6 +118,12 @@
 | 注入命中 | 有记忆注入的会话 ÷ 总会话 | 注入日志 |
 | 删除数 | 顾客 / 管理员删除次数 | 审计 |
 | 提取失败率 | 抽取失败 ÷ 抽取尝试 | 日志 |
+
+**已落地（脚本口径，issue #9725）**：`scripts/memory_usage_report.py` 解析 ai-agent 的
+`[user-memory]` / `[memory-extractor]` 日志行，输出注入次数与条数、关闭后跳过（注入/写入/批量）、
+配置读取失败、抽取/落库/会话末落库的尝试与成功数、三类失败计数。
+**空数据 = 不可判定（exit 3）**，不得显示 0 假装健康；页面读数仍待补。
+判据 = `tests/unit_ci_workflows/test_memory_usage_report.py`。
 
 空数据 = 不可判定，不显示 0 假装健康。
 
@@ -124,9 +147,9 @@
 
 | 项 | 现状 | 下一步 |
 |---|---|---|
-| 企业开关 | ❌ 无 | F2：配置列 + 读写两侧闸门 |
-| 顾客可见 / 删除 | ❌ 无 | F2：顾客侧列表 + 删除 |
-| 管理员查看 / 删除 | ❌ 无 | F2：设置页或客户详情页 |
+| 企业开关 | ✅ 已落地（`memory_enabled` 默认开 + AI 记忆页开关） | 存量清理入口（可选） |
+| 顾客可见 / 删除 | 🟡 自助 API 已有（`GET/DELETE /memories`） | F2：顾客侧入口（微信通道，无 Web UI） |
+| 管理员查看 / 删除 | ✅ 已落地（`/settings/memories` + API，#9725） | — |
 | 衰减 | ❌ 未接线 | F2：会话关闭或定时任务接线（非破坏性） |
 | 保留期 | ❌ 无 | 与法务确认后定 |
 | 产品级验收 | ❌ 无 | 按 §11 |

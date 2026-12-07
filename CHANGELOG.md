@@ -6,6 +6,21 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 管理员可按顾客查看/删除 AI 记忆（2026-12-07，issue #9725）
+
+- 新增 `GET /api/admin/settings/memories?userId=&agentType=` 与 `DELETE /api/admin/settings/memories/{id}`；
+  权限 `system:manage`，强制 `tenant_id` 租户隔离，删除写 `audit_logs`（`resource_type=user_memory`）。
+- 设置页新增「AI 记忆」入口（同样只对 `system:manage` 可见），页面支持按用户/维度查询、逐条删除；
+  读失败不画空态、删除失败保留行并报错。
+- 新增企业开关 `tenant_ai_configs.memory_enabled`（默认开；关后不写入、不注入，存量仍可查看/删除），
+  开关在 AI 记忆页；读不到配置按默认开（fail-open，治理面故障不改变产品行为）。
+- 新增 `scripts/memory_usage_report.py`（F4 读数，日志口径；空数据 exit 3）。
+- 判据：`MemoryAdminServiceTest`（租户/用户/agent 谓词 + 删不到返回 false）、
+  `MemoryAdminControllerTest`（租户上下文 / 删除标记 / 不存在 ⇒ NOT_FOUND）、
+  `test_user_memory.py::TestMemorySwitch`（关后不注入/不写入/不批量写 + 读不到默认开）、
+  `settings-memories.test.tsx`（无权限 / 开关展示与切换/失败 / 查询 / 删除 / 读失败 / 空态）。
+  `settings-memories.test.tsx`（无权限 / 查询 / 删除成功 / 删除失败 / 读失败 / 空态）。
+  `MemoryAdminControllerTest`（租户上下文 / 删除标记 / 不存在 ⇒ NOT_FOUND）。
 ### 操作日志入口按管理员权限显隐（2026-12-07，issue #9723）
 
 - **改前**：企业基础设置页的「操作日志」按钮对所有人可见，非管理员点进去接口 403（死入口）。

@@ -1196,19 +1196,21 @@ describe('判据 9：同一次读面失败只留一处失败信号（issue #6663
 })
 
 // ══════════════════════════════════════════════════════════════════════════════
-// issue #9723：操作日志入口按 `system:manage` 显隐（接口只有管理员能调）
+// issue #9725 / #9723：设置页管理员入口（AI 记忆 / 操作日志）按 system:manage 显隐
 // ══════════════════════════════════════════════════════════════════════════════
-describe('issue #9723：操作日志入口按 system:manage 显隐', () => {
-  it('持码 ⇒ 显示入口', async () => {
+describe('issue #9725：设置页管理员入口显隐', () => {
+  it('持 system:manage ⇒ AI 记忆与操作日志都在', async () => {
     render(<SettingsPage />)
     await screen.findByTestId('config-domain-enterprise')
+    expect(screen.getByRole('link', { name: 'AI 记忆' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '操作日志' })).toBeInTheDocument()
   })
 
-  it('不持码 ⇒ 不渲染入口（不让人点进去撞 403）', async () => {
+  it('不持 system:manage ⇒ 两个入口都不渲染', async () => {
     mockCanSee.mockImplementation((code?: string) => code !== 'system:manage')
     render(<SettingsPage />)
     await screen.findByTestId('config-domain-panel-calc')
+    expect(screen.queryByRole('link', { name: 'AI 记忆' })).toBeNull()
     expect(screen.queryByRole('link', { name: '操作日志' })).toBeNull()
   })
 })
