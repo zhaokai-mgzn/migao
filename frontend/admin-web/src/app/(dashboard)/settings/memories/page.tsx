@@ -201,7 +201,7 @@ export default function MemoriesPage() {
         <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
           <Input
             label="用户 ID"
-            placeholder="C 端填 external_userid；B 端填员工用户 ID"
+            placeholder="C 端填顾客微信标识；B 端填员工账号"
             value={userId}
             onChange={(e) => setUserId(e.target.value)}
             data-testid="memories-user-id"
@@ -263,7 +263,7 @@ export default function MemoriesPage() {
                 <th className="whitespace-nowrap px-4 py-3">记忆</th>
                 <th className="whitespace-nowrap px-4 py-3">重要度</th>
                 <th className="whitespace-nowrap px-4 py-3">更新时间</th>
-                <th className="whitespace-nowrap px-4 py-3 text-right">操作</th>
+                <th className="sticky right-0 whitespace-nowrap bg-neutral-50 px-4 py-3 text-right">操作</th>
               </tr>
             </thead>
             <tbody>
@@ -272,14 +272,14 @@ export default function MemoriesPage() {
                   <td className="px-4 py-3 text-neutral-600">
                     {row.agentType === 'mibao' ? '黄金策' : '智能客服'}
                   </td>
-                  <td className="px-4 py-3 text-neutral-600">{TYPE_LABELS[row.type] ?? row.type}</td>
+                  <td className="px-4 py-3 text-neutral-600">{TYPE_LABELS[row.type] ?? '其他'}</td>
                   <td className="px-4 py-3">
                     <div className="font-medium text-neutral-800">{keyLabel(row.key)}</div>
                     <div className="text-neutral-600">{row.value}</div>
                   </td>
                   <td className="px-4 py-3 text-neutral-600">{row.importance ?? '—'}</td>
                   <td className="px-4 py-3 text-neutral-500">{formatTime(row.updatedAt)}</td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="sticky right-0 bg-white px-4 py-3 text-right">
                     <Button
                       variant="secondary"
                       size="sm"
