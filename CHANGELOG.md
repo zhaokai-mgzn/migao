@@ -6,6 +6,12 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 能力地图补上「AI 记忆」的对客说明（2026-12-07，issue #9725）
+
+- 「客户服务」能力地图新增「AI 记忆」：写明**默认开启**、企业可在「AI 记忆」页整体关闭、
+  管理员可按顾客查看并逐条删除、**删除写入操作日志**、记忆只在本企业内使用不跨租户。
+- 判据：`tests/unit/components/capability-map-memory-copy.test.ts`（4 条：存在 / 默认值与可关 / 可看可删且留痕 / 不跨租户）。
+
 ### 学习闭环有了第一份可复算的使用读数（2026-12-07，issue #9515）
 
 - 新增 `scripts/learning_usage_report.py`：解析 ai-agent 的 `[playbook-capture]` / `[playbook]` 日志行，
