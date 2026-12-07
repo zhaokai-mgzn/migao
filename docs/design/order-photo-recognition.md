@@ -144,12 +144,20 @@
 
 ## 9. 验收判据（F3）
 
-产品级验收按 `docs/testing/acceptance-protocol.md`，留痕到 `acceptance/2026-12-07-order-vision/`：
+产品级验收按 `docs/testing/acceptance-protocol.md`；证据产物落**私有证据仓** `migao-internal` 的
+`acceptance/2026-12-07-order-vision/`（issue #8424：`acceptance/**` 已迁出公开仓）：
 
 1. **真实环境**：真实登录 + 真实租户 + 真实商家照片（手写多行单 / 微信截图 / 旧单据各 ≥1 张）+ 真实模型；
 2. **每条断言有证据引用**（截图 / 对话记录 / `result.json` / DB 读数）；
 3. **红证**：每条关键断言至少一次「它真的会红」的证明（注入错误值或删除保护）；
 4. 覆盖：字段一致性 / 留空理由 / 行级落行 / 撤销只回滚 / 不自动提交 / 失败提示。
+
+**已执行（2026-12-07）**：`migao-internal/acceptance/2026-12-07-order-vision/`（私有仓 `fc3f1d3`）——
+真实登录 + 真实模型 + **合成手写单**，`assert_result.py` **15/15 通过**
+（字段 / `line_items` 两行 / 留空理由 / 来源标记）；原始响应见 `result.json`，
+复算 `MIGAO_PHONE=... MIGAO_CODE=... ./run.sh`。
+限制：**不是真实商家照片**；已填格 `reason` 仍可能带「图片未给出该字段」（#9688 已知缺口）。
+真实照片验收仍待补（拿到照片后直接跑 `run.sh` 即可）。
 
 ## 10. 对客说明（F5）
 
