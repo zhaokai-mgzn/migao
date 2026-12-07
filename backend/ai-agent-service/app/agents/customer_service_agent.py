@@ -108,6 +108,9 @@ class AgentContext:
     tenant_name: Optional[str] = None
     # 细粒度权限码列表（来自 admin-api JWT claims.permissions，与后端 @RequirePermission 同源）
     permissions: List[str] = field(default_factory=list)
+    # C 端自助下单闸门（issue #9682，2026-12-07 用户拍板 A）：
+    # 默认 True 保持既有 chat / 评测路径行为；**微信客服通道显式置 False** —— 企业开闸前不建单。
+    ai_ordering_enabled: bool = True
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -119,6 +122,7 @@ class AgentContext:
             "user_name": self.user_name,
             "tenant_name": self.tenant_name,
             "permissions": self.permissions,
+            "ai_ordering_enabled": self.ai_ordering_enabled,
         }
     
     def to_tool_context(self) -> ToolContext:
@@ -130,6 +134,7 @@ class AgentContext:
             role=self.role,
             identity_type=self.identity_type,
             permissions=self.permissions,
+            ai_ordering_enabled=self.ai_ordering_enabled,
         )
 
 

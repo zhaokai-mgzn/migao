@@ -1874,6 +1874,17 @@ class OrderCreateTool(BaseTool):
                 suggestion="请联系管理员获取订单创建权限",
             )
 
+        # C 端下单闸门（issue #9682，2026-12-07 用户拍板 A）：
+        # 企业未开闸时 C 端顾客不能建单；B 端员工（agent/admin/…）不受此限。
+        # 默认值 True 保持既有 chat / 评测路径行为；微信客服通道显式传 False。
+        if context.role == "customer" and not context.ai_ordering_enabled:
+            return ToolResult(
+                success=False,
+                error="ordering_disabled",
+                message="当前企业未开启 AI 下单，这笔需求需要人工坐席协助",
+                suggestion="请转人工处理；不要向顾客承诺已下单",
+            )
+
         # 参数校验
         if not customer_name:
             return ToolResult(

@@ -6,6 +6,15 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 微信客服通道的 AI 下单默认关闸：企业开闸前 C 端不建单（2026-12-07，issue #9682）
+
+- **改前**：C 端内核绑定 `order_create`，微信客服的判定/回复链路没有开闸闸门 —— 文档写「不碰交易 / 写工具一律不带」，运行时不拦。
+- **改后**：`AgentContext` / `ToolContext` 增加 `ai_ordering_enabled`（默认 `True`，保持既有 chat / 评测路径行为）；
+  **微信客服回复**显著置 `False`；C 端顾客调 `order_create` 且未开闸 ⇒ 返回 `ordering_disabled` + 提示转人工，B 端员工不受影响。
+- 判据：`tests/test_tools_order_create.py::test_customer_ordering_disabled_blocks_create` +
+  `tests/test_kf_reply.py::test_context_disables_customer_ordering`。
+- 企业开闸（配置 + 透传 + 平台红线）仍是 F2（#9682 后续）。
+
 ### 订单会话事件补上「取消」写点：`/funnel/sessions` 的已取消阶段不再是死路径（2026-12-06，issue #9712）
 
 - AI 订单在 Agent 侧被取消（`action=cancel`，或 `update_status → cancelled`）且该单有来源会话时，

@@ -201,6 +201,23 @@ class TestOrderCreateValidation:
         assert result.success is False
         assert "权限" in result.error
 
+    async def test_customer_ordering_disabled_blocks_create(self, tool, valid_items):
+        """issue #9682：企业未开闸 ⇒ C 端 order_create 拒绝执行（微信客服默认关）。"""
+        ctx = ToolContext(
+            tenant_id=1, user_id="c", session_id="s", role="customer",
+            ai_ordering_enabled=False,
+        )
+        result = await tool.execute(
+            context=ctx, customer_name="张三", customer_phone="13800138000", items=valid_items,
+        )
+        assert result.success is False
+        assert result.error == "ordering_disabled"
+        assert "人工" in result.suggestion
+
+    def test_customer_ordering_default_is_enabled(self):
+        """既有 chat / 评测路径不受影响：ToolContext 默认开。"""
+        assert ToolContext(tenant_id=1, user_id="c", role="customer").ai_ordering_enabled is True
+
     async def test_missing_customer_name(self, tool, agent_ctx, valid_items):
         result = await tool.execute(context=agent_ctx, customer_name="", customer_phone="13800138000", items=valid_items)
         assert result.success is False

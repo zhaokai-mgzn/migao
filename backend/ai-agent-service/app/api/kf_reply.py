@@ -171,6 +171,9 @@ async def generate_reply(
             session_id=session_id or "",
             role="customer",
             identity_type="wechat_kf",
+            # 企业开闸前不建单（issue #9682，2026-12-07 用户拍板 A）：
+            # 微信客服是唯一 C 端入口 ⇒ 这里显式关闭；开闸由 F2 配置+透传后置为 True。
+            ai_ordering_enabled=False,
         )
         chat_history = _normalize_history(history, content)
         reply, tool_calls = await asyncio.wait_for(

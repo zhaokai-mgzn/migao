@@ -248,6 +248,12 @@ class ToolContext(BaseModel):
         description="调用通道身份类型（issue #9706）：wechat_kf=微信客服；旧小程序/网页=wechat_mini",
     )
     permissions: list[str] = Field(default_factory=list, description="细粒度权限码列表")
+    # C 端自助下单闸门（issue #9682，2026-12-07 用户拍板 A）：
+    # 默认 True 保持既有调用的行为；微信客服通道显式置 False ⇒ C 端 `order_create` 拒绝执行。
+    ai_ordering_enabled: bool = Field(
+        True,
+        description="C 端是否允许 AI 自助下单（企业开闸前为 False；B 端不受此限）",
+    )
 
     @property
     def ticket_source(self) -> str:

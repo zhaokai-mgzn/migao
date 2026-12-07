@@ -73,6 +73,15 @@ class TestGenerateReply:
         assert (generated.tool_calls if generated else -1) == 1
 
     @pytest.mark.asyncio
+    async def test_context_disables_customer_ordering(self):
+        """issue #9682：微信客服通道默认关闸 ⇒ 内核上下文 ai_ordering_enabled=False。"""
+        agent = _FakeAgent([_text("好的")])
+        with patch("app.api.kf_reply.get_agent", return_value=agent):
+            await generate_reply(1, "s-1", "我想下单", "wm-1")
+        assert agent.last_context is not None
+        assert agent.last_context.ai_ordering_enabled is False
+
+    @pytest.mark.asyncio
     async def test_three_tool_calls_allowed(self):
         events = [_tool_call("a"), _tool_call("b"), _tool_call("c"), _text("这款雪尼尔 68 元一米")]
         with _patch_agent(events):
