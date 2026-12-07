@@ -360,12 +360,16 @@ export default function SettingsPage() {
           title="企业基础设置"
           subtitle="配置本企业的口径与生产设置：先定怎么算钱，再定车间怎么干活，最后定料怎么省。"
           actions={
-            <Link
-              href="/settings/audit-logs"
-              className="inline-flex items-center rounded-lg border border-neutral-200 px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-50"
-            >
-              操作日志
-            </Link>
+            // issue #9723：操作日志接口是 `system:manage`（仅管理员）⇒ 入口按同一把码显隐，
+            // 不再渲染一个「点进去必 403」的死按钮。
+            has('system:manage') ? (
+              <Link
+                href="/settings/audit-logs"
+                className="inline-flex items-center rounded-lg border border-neutral-200 px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-50"
+              >
+                操作日志
+              </Link>
+            ) : undefined
           }
         />
       </div>

@@ -1194,3 +1194,21 @@ describe('判据 9：同一次读面失败只留一处失败信号（issue #6663
     expect(screen.queryByTestId('kf-onboarding-entry')).toBeNull()
   })
 })
+
+// ══════════════════════════════════════════════════════════════════════════════
+// issue #9723：操作日志入口按 `system:manage` 显隐（接口只有管理员能调）
+// ══════════════════════════════════════════════════════════════════════════════
+describe('issue #9723：操作日志入口按 system:manage 显隐', () => {
+  it('持码 ⇒ 显示入口', async () => {
+    render(<SettingsPage />)
+    await screen.findByTestId('config-domain-enterprise')
+    expect(screen.getByRole('link', { name: '操作日志' })).toBeInTheDocument()
+  })
+
+  it('不持码 ⇒ 不渲染入口（不让人点进去撞 403）', async () => {
+    mockCanSee.mockImplementation((code?: string) => code !== 'system:manage')
+    render(<SettingsPage />)
+    await screen.findByTestId('config-domain-panel-calc')
+    expect(screen.queryByRole('link', { name: '操作日志' })).toBeNull()
+  })
+})
