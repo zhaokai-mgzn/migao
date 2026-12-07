@@ -586,6 +586,21 @@ class BaseTool(ABC):
         """
         pass
     
+    def customer_ordering_blocked(self, context: ToolContext) -> Optional[ToolResult]:
+        """C 端自助下单闸门（issue #9682，2026-12-07 用户拍板 A）。
+
+        企业开闸前 C 端顾客不能建单；B 端员工（agent/admin/…）不受影响。
+        真值来源 = `ToolContext.ai_ordering_enabled`（微信客服显式 False；chat/评测默认 True）。
+        """
+        if context.role == "customer" and not context.ai_ordering_enabled:
+            return ToolResult(
+                success=False,
+                error="ordering_disabled",
+                message="当前企业未开启 AI 下单，这笔需求需要人工坐席协助",
+                suggestion="请转人工处理；不要向顾客承诺已下单",
+            )
+        return None
+
     def check_permission(self, context: ToolContext) -> bool:
         """检查权限 —— 与 `[ai-chat.permission-layers]` 契约一致的两层检查。
 

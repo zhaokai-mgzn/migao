@@ -480,9 +480,7 @@ class OrderCreateTool(BaseTool):
     - 客服帮客户下单
     - 客户通过聊天直接创建订单
 
-    安全规则（#518）:
-    - customer 角色：必须提供 sms_code，且通过手机号验证
-    - admin/agent/tenant_admin 角色：无需 SMS 验证（帮客户下单）
+    安全规则：C 端顾客受企业开闸闸门约束（issue #9682）；B 端员工不受限。
     """
 
     name = "order_create"
@@ -1874,17 +1872,8 @@ class OrderCreateTool(BaseTool):
                 suggestion="请联系管理员获取订单创建权限",
             )
 
-        # C 端下单闸门（issue #9682，2026-12-07 用户拍板 A）：
-        # 企业未开闸时 C 端顾客不能建单；B 端员工（agent/admin/…）不受此限。
-        # 默认值 True 保持既有 chat / 评测路径行为；微信客服通道显式传 False。
-        if context.role == "customer" and not context.ai_ordering_enabled:
-            return ToolResult(
-                success=False,
-                error="ordering_disabled",
-                message="当前企业未开启 AI 下单，这笔需求需要人工坐席协助",
-                suggestion="请转人工处理；不要向顾客承诺已下单",
-            )
-
+        # C 端下单闸门（#9682）：企业未开闸 ⇒ 拒绝；B 端员工不受限。
+        if (blocked := self.customer_ordering_blocked(context)) is not None: return blocked
         # 参数校验
         if not customer_name:
             return ToolResult(
