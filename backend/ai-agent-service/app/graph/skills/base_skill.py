@@ -1346,7 +1346,6 @@ def _find_last_query_processing_items(messages) -> List[dict]:
     return []
 
 
-
 def _pending_card_before_last_user(messages) -> bool:
     """「上一轮 agent 下发了交互卡、顾客正在回应它」= 真正有在办流程。
 
