@@ -14,6 +14,7 @@
   读失败不画空态、删除失败保留行并报错。
 - 新增企业开关 `tenant_ai_configs.memory_enabled`（默认开；关后不写入、不注入，存量仍可查看/删除），
   开关在 AI 记忆页；读不到配置按默认开（fail-open，治理面故障不改变产品行为）。
+- 新增 `scripts/memory_usage_report.py`（F4 读数，日志口径；空数据 exit 3）。
 - 判据：`MemoryAdminServiceTest`（租户/用户/agent 谓词 + 删不到返回 false）、
   `MemoryAdminControllerTest`（租户上下文 / 删除标记 / 不存在 ⇒ NOT_FOUND）、
   `test_user_memory.py::TestMemorySwitch`（关后不注入/不写入/不批量写 + 读不到默认开）、
