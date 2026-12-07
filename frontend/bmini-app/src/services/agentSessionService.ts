@@ -1,21 +1,46 @@
 /**
  * B 端移动坐席服务（黄金策商家端，issue #2977）
  *
- * 复用 admin-api AgentSessionController 现成端点：
- * - GET /api/admin/agent-sessions?status=&page=&size= — 人工会话列表（waiting/active…）
- * - GET /api/admin/agent-sessions/monitor — 队列统计
- * - GET /api/admin/agent-sessions/{id} — 会话详情（含消息）
- * - POST /api/admin/agent-sessions/{id}/assign — 接管会话
+ * 复用 admin-api AgentSessionController 现成端点（与 PC 在线接待工作台**同一批数据**）：
+ * - GET  /api/admin/agent-sessions/me — 当前登录人的坐席（首次访问懒开通，issue #9567）
+ * - GET  /api/admin/agent-sessions?status=&page=&size= — 人工会话列表（waiting/active…）
+ * - GET  /api/admin/agent-sessions/monitor — 队列统计
+ * - GET  /api/admin/agent-sessions/{id} — 会话详情（含消息）
+ * - POST /api/admin/agent-sessions/{id}/assign — 接管会话（body 必须带 employeeId）
  * - POST /api/admin/agent-sessions/{id}/messages — 发送回复
  * - POST /api/admin/agent-sessions/{id}/end — 结束会话
+ * - GET  /api/admin/kf/media?key= — 图片消息二进制（KF 启用时才有）
+ *
+ * 🔴 issue #9759：接管此前发的是**空对象**，而后端 `AgentSessionAssignRequest.employeeId`
+ * 是 `@NotBlank` ⇒ 一定被参数校验拒绝（注释写着「assign 给自己」，实际从没成功过）。
+ * 现在先取 `/me` 拿坐席 id 再分配；失败原因一路带到页面（服务端文案优先）。
  */
-
+import Taro from '@tarojs/taro'
 import { get, post } from '../utils/request'
-import { API_BASE_URL } from '../utils/constants'
+import { API_BASE_URL, STORAGE_KEYS } from '../utils/constants'
+import type { KfSessionStatus } from '../utils/kfSessionStatus'
 import type { ApiResponse, PageResponse } from '../types'
 
-/** /api/admin/agent-sessions 列表项 */
-export interface AgentSessionItem {
+/** 坐席身份（首次 GET /me 时按 `(tenant_id, user_id)` 懒开通，status 默认 online）。 */
+export interface AgentSeat {
+  id: string
+  name?: string | null
+  status?: string | null
+}
+
+/**
+ * 操作结果。
+ *
+ * **失败必须带可读原因**（服务端 `ApiResponse.error.message` 优先）——手机端没有开发者控制台，
+ * 一句「操作失败」坐席就不知道该等窗口、该找管理员，还是该结束本段。
+ */
+export interface SeatActionResult {
+  ok: boolean
+  message?: string
+}
+
+/** `/api/admin/agent-sessions` 列表项 */
+export interface AgentSessionItem extends KfSessionStatus {
   id: string
   customerId: string
   customerName: string | null
@@ -36,12 +61,16 @@ export interface AgentSessionMessage {
   id: string
   senderType: 'customer' | 'agent' | 'system'
   senderName?: string
+  /** `text` / `image`（图片时 content 是媒体 key，issue #9628） */
+  contentType?: string | null
   content: string
+  /** 内部备注：只给同事看，不发顾客 */
+  isInternal?: boolean | null
   createdAt: string
 }
 
-/** /api/admin/agent-sessions/{id} 详情 */
-export interface AgentSessionDetail {
+/** `/api/admin/agent-sessions/{id}` 详情 */
+export interface AgentSessionDetail extends KfSessionStatus {
   id: string
   customerId: string
   customerName: string | null
@@ -53,13 +82,23 @@ export interface AgentSessionDetail {
   messages: AgentSessionMessage[]
   customerPhone?: string | null
   aiContextSummary?: string | null
+  budgetWindowExpiresAt?: string | null
 }
 
-/** /api/admin/agent-sessions/monitor 队列统计 */
+/** `/api/admin/agent-sessions/monitor` 队列统计 */
 export interface AgentMonitor {
   waiting: number
   active: number
   todayHandled?: number
+}
+
+/** 服务端 `ApiResponse` 信封里的人类可读原因（`utils/request` 把响应体挂在 `error.data`）。 */
+export function serverMessageOf(error: unknown, fallback: string): string {
+  const data = (error as { data?: unknown } | null)?.data as
+    | { error?: { message?: unknown }; message?: unknown }
+    | undefined
+  const message = data?.error?.message ?? data?.message
+  return typeof message === 'string' && message.trim() ? message.trim() : fallback
 }
 
 /**
@@ -107,53 +146,81 @@ export async function getAgentSessionDetail(id: string): Promise<AgentSessionDet
 }
 
 /**
- * 接管会话（assign 给自己）
+ * 当前登录人的坐席（issue #9567 懒开通）。
+ *
+ * 手机端此前**从不调**它 ⇒ 纯手机坐席在 `agent_employees` 里根本没有行，
+ * #9604 的「按负载自动分配在线坐席」永远轮不到他们。
  */
-export async function assignAgentSession(id: string): Promise<boolean> {
+export async function getMySeat(): Promise<AgentSeat | null> {
+  const res = await get<ApiResponse<AgentSeat>>('/api/admin/agent-sessions/me', {
+    baseURL: API_BASE_URL,
+  })
+  if (!res.success || !res.data) return null
+  return res.data
+}
+
+/**
+ * 接管会话（assign 给**自己**）：先取坐席身份，再把 `employeeId` 带进分配请求。
+ *
+ * 空对象请求会 400（后端 `@NotBlank`）——这正是 #9759 的断点，**不要再退回去**。
+ */
+export async function assignAgentSession(id: string): Promise<SeatActionResult> {
+  const fallback = '接管失败，可能已被其他客服接管'
   try {
+    const seat = await getMySeat()
+    if (!seat?.id) {
+      return { ok: false, message: '尚未开通坐席身份，请联系管理员在「员工管理」中为你开通「移动坐席」' }
+    }
     const res = await post<ApiResponse<void>>(
       `/api/admin/agent-sessions/${id}/assign`,
-      {},
+      { employeeId: seat.id },
       { baseURL: API_BASE_URL },
     )
-    return res.success
+    if (!res?.success) {
+      return { ok: false, message: res?.error?.message || fallback }
+    }
+    return { ok: true }
   } catch (e) {
     console.error('接管会话失败:', e)
-    return false
+    return { ok: false, message: serverMessageOf(e, fallback) }
   }
 }
 
 /**
- * 向会话发送回复消息
+ * 向会话发送回复消息（失败原因上屏：KF 2/3 态、48h 额度、权限）。
  */
-export async function sendAgentReply(id: string, content: string): Promise<boolean> {
+export async function sendAgentReply(id: string, content: string): Promise<SeatActionResult> {
+  const fallback = '发送失败，请重试'
   try {
     const res = await post<ApiResponse<void>>(
       `/api/admin/agent-sessions/${id}/messages`,
       { content },
       { baseURL: API_BASE_URL },
     )
-    return res.success
+    if (!res?.success) return { ok: false, message: res?.error?.message || fallback }
+    return { ok: true }
   } catch (e) {
     console.error('发送回复失败:', e)
-    return false
+    return { ok: false, message: serverMessageOf(e, fallback) }
   }
 }
 
 /**
  * 结束会话
  */
-export async function endAgentSession(id: string): Promise<boolean> {
+export async function endAgentSession(id: string): Promise<SeatActionResult> {
+  const fallback = '操作失败，请重试'
   try {
     const res = await post<ApiResponse<void>>(
       `/api/admin/agent-sessions/${id}/end`,
       {},
       { baseURL: API_BASE_URL },
     )
-    return res.success
+    if (!res?.success) return { ok: false, message: res?.error?.message || fallback }
+    return { ok: true }
   } catch (e) {
     console.error('结束会话失败:', e)
-    return false
+    return { ok: false, message: serverMessageOf(e, fallback) }
   }
 }
 
@@ -173,11 +240,87 @@ export async function getAgentMonitor(): Promise<AgentMonitor | null> {
   }
 }
 
+// ── 图片消息（issue #9628 / 手机端回读 issue #9759）────────────────────────────
+//
+// 🔴 媒体接口按登录态鉴权（JWT 在 header），`<Image src>` 带不上 token
+// ⇒ 先 `responseType: 'arraybuffer'` 取回二进制，再转 data URL。
+// 微信小程序没有 `btoa`、H5 的 `Taro.request` 也不保证给 Buffer ⇒ 自带 base64 编码。
+const IMAGE_TIMEOUT_MS = 15000
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+
+function toBytes(input: unknown): Uint8Array | null {
+  if (input instanceof ArrayBuffer) return new Uint8Array(input)
+  if (ArrayBuffer.isView(input)) {
+    const view = input as ArrayBufferView
+    return new Uint8Array(view.buffer, view.byteOffset, view.byteLength)
+  }
+  return null
+}
+
+/** 按魔数猜 MIME（企微原图常见 png/jpg；猜错只影响浏览器解码提示，不改内容）。 */
+function sniffMime(bytes: Uint8Array): string {
+  const at = (i: number) => bytes[i] ?? 0
+  if (at(0) === 0x89 && at(1) === 0x50 && at(2) === 0x4e && at(3) === 0x47) return 'image/png'
+  if (at(0) === 0xff && at(1) === 0xd8 && at(2) === 0xff) return 'image/jpeg'
+  if (at(0) === 0x47 && at(1) === 0x49 && at(2) === 0x46 && at(3) === 0x38) return 'image/gif'
+  if (at(0) === 0x52 && at(1) === 0x49 && at(2) === 0x46 && at(3) === 0x46
+    && at(8) === 0x57 && at(9) === 0x45 && at(10) === 0x42 && at(11) === 0x50) return 'image/webp'
+  return 'image/jpeg'
+}
+
+export function base64Of(bytes: Uint8Array): string {
+  let out = ''
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i] ?? 0
+    const b1 = bytes[i + 1] ?? 0
+    const b2 = bytes[i + 2] ?? 0
+    out += B64.charAt(b0 >> 2)
+    out += B64.charAt(((b0 & 3) << 4) | (b1 >> 4))
+    out += i + 1 < bytes.length ? B64.charAt(((b1 & 15) << 2) | (b2 >> 6)) : '='
+    out += i + 2 < bytes.length ? B64.charAt(b2 & 63) : '='
+  }
+  return out
+}
+
+/** ArrayBuffer / TypedArray → data URL（取不到字节 ⇒ null，不编造空图）。 */
+export function arrayBufferToDataUrl(input: unknown): string | null {
+  const bytes = toBytes(input)
+  if (!bytes || bytes.length === 0) return null
+  return `data:${sniffMime(bytes)};base64,${base64Of(bytes)}`
+}
+
+/**
+ * 取一张会话图片（key = `in/<企微 media_id>` 或 `out/<文件名>`）。
+ *
+ * 失败一律 `null`（页面回落「［图片］」）—— 图片不是主链路，不能把整页打挂。
+ */
+export async function fetchKfImageDataUrl(key: string): Promise<string | null> {
+  const trimmed = (key || '').trim()
+  if (!trimmed) return null
+  try {
+    const token = Taro.getStorageSync(STORAGE_KEYS.TOKEN)
+    const res: any = await Taro.request({
+      url: `${API_BASE_URL}/api/admin/kf/media?key=${encodeURIComponent(trimmed)}`,
+      method: 'GET',
+      header: token ? { Authorization: `Bearer ${token}` } : {},
+      responseType: 'arraybuffer',
+      timeout: IMAGE_TIMEOUT_MS,
+    })
+    if (!res || res.statusCode !== 200) return null
+    return arrayBufferToDataUrl(res.data)
+  } catch (e) {
+    console.error('加载会话图片失败:', e)
+    return null
+  }
+}
+
 export default {
   getAgentSessions,
   getAgentSessionDetail,
+  getMySeat,
   assignAgentSession,
   sendAgentReply,
   endAgentSession,
   getAgentMonitor,
+  fetchKfImageDataUrl,
 }

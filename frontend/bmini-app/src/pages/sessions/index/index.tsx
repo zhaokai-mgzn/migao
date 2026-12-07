@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { View, Text, ScrollView, Input, Button } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import {
   getAgentSessions,
   getAgentMonitor,
+  getMySeat,
   type AgentSessionItem,
   type AgentMonitor,
 } from '../../../services/agentSessionService'
@@ -16,6 +17,8 @@ import AdminGrantGate, { surfaceGrantGuide } from '../../../components/admin/Sur
 import { useMobileMenu } from '../../../components/admin/useMobileMenu'
 // 时间口径单一真值（issue #6666 判据 8）
 import { formatMessageTime } from '../../../utils/datetime'
+// 顾客标识（issue #9759）：微信客服没有昵称时用 external_userid 尾号，与 PC 同口径
+import { customerDisplayName } from '../../../utils/kfSessionStatus'
 import './index.scss'
 
 /**
@@ -38,6 +41,12 @@ export default function SessionsPage() {
    * （= 把没权限说成没数据）。这里显式分开：`forbidden` / `error` 各自有话说。
    */
   const [status, setStatus] = useState<'loading' | 'ok' | 'forbidden' | 'error'>('loading')
+  /**
+   * 坐席懒开通只做一次（issue #9759）：手机端此前从不调 `/me` ⇒ 纯手机坐席在
+   * `agent_employees` 里没有行，#9604 的「按负载自动分配在线坐席」永远轮不到他们。
+   * 失败时复位（下一轮 30s 轮询重试），**不打断**本页既有三态。
+   */
+  const seatEnsured = useRef(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -51,6 +60,12 @@ export default function SessionsPage() {
       setActive(a.items || [])
       setMonitor(m)
       setStatus('ok')
+      if (!seatEnsured.current) {
+        seatEnsured.current = true
+        getMySeat().catch(() => {
+          seatEnsured.current = false
+        })
+      }
     } catch (e: any) {
       // 403 = 本岗位没有「移动坐席」权限（数据面仍由服务端拦）：显式说，不画成空态
       setStatus(e?.statusCode === 403 ? 'forbidden' : 'error')
@@ -77,12 +92,12 @@ export default function SessionsPage() {
     <View className='session-item' onClick={() => openSession(item.id)}>
       <View className={`session-item__avatar ${item.priority === 1 ? 'session-item__avatar--urgent' : ''}`}>
         <Text className='session-item__avatar-text'>
-          {(item.customerName || '客')[0]}
+          {customerDisplayName(item)[0]}
         </Text>
       </View>
       <View className='session-item__body'>
         <Text className='session-item__name'>
-          {item.customerName || '匿名客户'}
+          {customerDisplayName(item)}
           {item.priority === 1 && <Text className='session-item__badge'>紧急</Text>}
         </Text>
         <Text className='session-item__reason' numberOfLines={1}>

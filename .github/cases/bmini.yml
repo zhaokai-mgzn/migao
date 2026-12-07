@@ -2412,3 +2412,33 @@ cases:
       ci:
         - bmini-app.yml
       verifies: []
+
+  - id: BM-071
+    legacy_id: ""
+    title: "移动坐席接上微信客服通道：接管带 employeeId、发不出时事前说明、失败原因上屏、图片不露 media_id"
+    domains:
+      - bmini
+      - kf
+    tier: normal
+    tags: [bmini, kf, seat, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "客服在商家小程序里接管一条微信客服会话并回复；顾客发来一张图片，但客服手机端此前只看到 in/<media_id>。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·接管 = 先 GET /api/admin/agent-sessions/me 再 POST /api/admin/agent-sessions/{id}/assign，请求体逐字 {employeeId: <坐席 id>}；空对象形态（issue #9759 的原缺陷，后端 @NotBlank 必拒）必须判红。执行点 = frontend/bmini-app/tests/seat-kf-integration.test.tsx::接管请求体逐字"
+      - "判据 2·发不出去事前说明：channel=wechat_kf 且 kfState∈{2,3,4} ⇒ 不渲染输入区 + 横幅逐字含「本平台发不出消息」；对照读数 kfState=1 ⇒ 输入区在。48h 额度用尽同理（且只对 wechat_kf 生效，普通会话不得被锁死）"
+      - "判据 3·失败原因上屏：发送/接管失败时服务端 ApiResponse.error.message 逐字进横幅，不再只有「发送失败，请重试」"
+      - "判据 4·图片：contentType=image 且 content 为 in/ 或 out/ 媒体 key ⇒ 带登录态取二进制渲染 data URL <Image>；取不到 ⇒「［图片］（加载失败）」，页面上任何位置都不得出现 media_id"
+      - "判据 5·顾客标识：微信客服无昵称时标题「微信顾客 · 尾号（external_userid 后 4 位）」，不再「匿名客户」"
+      - "类级元守卫·两端口径同源：PC `kf-session-status.ts` 与手机 `kfSessionStatus.ts` 的三句原因文案 / 不可发状态集合 [2,3,4] / 48h 上限 5 必须逐字一致（只改一端 ⇒ 红）。执行点 = frontend/bmini-app/tests/kf-seat-parity.test.ts"
+    skip_reason: "[frontend-contract] jest 组件/纯函数契约（Taro mock + request stub）；真机体感与企微侧状态推送属发布面读数"
+    merge_log: "2026-12-08 新增（issue #9759）。此前手机坐席与 PC 在线接待只共享会话数据、不共享操作面：接管必失败（空请求体）、从不签注坐席（/me 无调用点）、KF 2/3 态与额度无拦截、图片显示媒体 key。本单一次收口，并按 #9760 另单跟踪其余能力面（AI 接待三档 / 交还 AI / 快捷回复 / 顾客档案）。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/seat-kf-integration.test.tsx"
+        - "frontend/bmini-app/tests/kf-seat-parity.test.ts"
+      ci:
+        - bmini-app.yml
+      verifies: []
