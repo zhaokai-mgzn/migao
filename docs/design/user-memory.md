@@ -76,7 +76,7 @@
 
 ## 8. 默认开闭与治理（F2）
 
-现状：**平台级固定开启**，没有企业开关、没有可见面、没有删除入口。
+现状：**平台级固定开启**，没有企业开关；管理端接口已落地（issue #9725）但暂无页面控件。
 
 目标形态（本单 F2）：
 
@@ -86,6 +86,18 @@
 | 顾客可见 / 删除 | 顾客能看到「记住了什么」并删除（按 `user_id` 过滤，租户内） |
 | 管理员可见 / 删除 | 管理员可按租户 / 用户查看、删除；删除写审计 |
 | 保留期 | 与法务确认后定（建议 180 天 + 衰减）；清理动作本身留痕 |
+
+### 8.1 管理端接口（已落地，issue #9725）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/admin/settings/memories?userId=&agentType=` | 租户内按用户列出记忆（≤200 条，按 `updated_at` 倒序；`agentType` 可选 `xiaobu` / `mibao`） |
+| DELETE | `/api/admin/settings/memories/{id}` | 删除单条；`tenant_id` 强隔离；删不到 ⇒ `NOT_FOUND` |
+
+- 权限：`system:manage`；删除写 `audit_logs`（`action=delete` / `resource_type=user_memory`）；
+- GET 响应：`{success, data: [{id,userId,agentType,type,key,value,importance,createdAt,updatedAt}]}`；
+- 状态码：`200` 成功 / `401` 未登录 / `403` 非管理员 / `404` 不存在或非本租户 / `422` 参数缺失；
+- **UI 控件仍缺**（下一步）：企业开关与企业侧页面控件。
 
 ## 9. 失败形态
 
