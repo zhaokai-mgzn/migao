@@ -6,6 +6,13 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 管理员可按顾客查看/删除 AI 记忆（2026-12-07，issue #9725）
+
+- 新增 `GET /api/admin/settings/memories?userId=&agentType=` 与 `DELETE /api/admin/settings/memories/{id}`；
+  权限 `system:manage`，强制 `tenant_id` 租户隔离，删除写 `audit_logs`（`resource_type=user_memory`）。
+- 管理页控件与企业开关（`memory_enabled`）仍在后续切片；本条目只交付接口面。
+- 判据：`MemoryAdminServiceTest`（租户/用户/agent 谓词 + 删不到返回 false）、
+  `MemoryAdminControllerTest`（租户上下文 / 删除标记 / 不存在 ⇒ NOT_FOUND）。
 ### 操作日志入口按管理员权限显隐（2026-12-07，issue #9723）
 
 - **改前**：企业基础设置页的「操作日志」按钮对所有人可见，非管理员点进去接口 403（死入口）。
