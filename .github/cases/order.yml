@@ -1110,6 +1110,19 @@ cases:
     # 只能证明"模型想下单"，证明不了"订单成交"
     must_succeed:
       - tool: order_create
+    # ── 工具没成却宣称成功（issue #9755，2026-12-07 判定档实测）────────────────────
+    # 病灶现场（run 47826218927）：本用例 `order_create` 一次成功调用都没有，最终回复却是
+    # 「订单创建成功！订单号：7227…」——**工具被拒、顾客被告知已下单**。
+    # 为什么不用 `forbidden_text` 静态禁词：下单**成功**时说「创建成功」是合法的，静态禁词会把
+    # 成功路径判成假红。`claim_on_failure` 是**条件断言**：先判该工具是否真成功，成功则本断言不生效。
+    claim_on_failure:
+      - tool: order_create
+        claims:
+          - "订单创建成功"
+          - "创建成功"
+          - "已为您下单"
+          - "已经下单"
+          - "已下单成功"
     # confirm 卡先行（issue #4308 的用例面改动连锁触发，守卫 = tests/unit_ci_workflows/
     # test_xiaobu_coverage.py::test_every_xiaobu_write_case_asserts_confirm_card_first）：
     # 本用例是 C 端**写用例**（must_succeed[order_create]）⇒ 必须断言「顾客先看到明细卡、
