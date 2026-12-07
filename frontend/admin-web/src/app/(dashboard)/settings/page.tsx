@@ -360,12 +360,23 @@ export default function SettingsPage() {
           title="企业基础设置"
           subtitle="配置本企业的口径与生产设置：先定怎么算钱，再定车间怎么干活，最后定料怎么省。"
           actions={
-            <Link
-              href="/settings/audit-logs"
-              className="inline-flex items-center rounded-lg border border-neutral-200 px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-50"
-            >
-              操作日志
-            </Link>
+            // issue #9723 / #9725：两个入口都只对 `system:manage` 可见（接口同权限）
+            has('system:manage') ? (
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/settings/memories"
+                  className="inline-flex items-center rounded-lg border border-neutral-200 px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-50"
+                >
+                  AI 记忆
+                </Link>
+                <Link
+                  href="/settings/audit-logs"
+                  className="inline-flex items-center rounded-lg border border-neutral-200 px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-50"
+                >
+                  操作日志
+                </Link>
+              </div>
+            ) : undefined
           }
         />
       </div>

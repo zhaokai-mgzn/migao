@@ -10,8 +10,12 @@
 
 - 新增 `GET /api/admin/settings/memories?userId=&agentType=` 与 `DELETE /api/admin/settings/memories/{id}`；
   权限 `system:manage`，强制 `tenant_id` 租户隔离，删除写 `audit_logs`（`resource_type=user_memory`）。
-- 管理页控件与企业开关（`memory_enabled`）仍在后续切片；本条目只交付接口面。
+- 设置页新增「AI 记忆」入口（同样只对 `system:manage` 可见），页面支持按用户/维度查询、逐条删除；
+  读失败不画空态、删除失败保留行并报错。
+- 企业开关（`memory_enabled`）仍在后续切片。
 - 判据：`MemoryAdminServiceTest`（租户/用户/agent 谓词 + 删不到返回 false）、
+  `MemoryAdminControllerTest`（租户上下文 / 删除标记 / 不存在 ⇒ NOT_FOUND）、
+  `settings-memories.test.tsx`（无权限 / 查询 / 删除成功 / 删除失败 / 读失败 / 空态）。
   `MemoryAdminControllerTest`（租户上下文 / 删除标记 / 不存在 ⇒ NOT_FOUND）。
 ### C 端 AI 下单加单笔金额上限：超限拒绝并转人工（默认 ¥5,000，平台上限 ¥20,000，2026-12-07，issue #9734）
 
