@@ -383,7 +383,7 @@ cases:
     title: "历史订单：completed + source=migration + 旧订单号幂等，零库存/生产副作用"
     domains:
       - order
-    tier: critical
+    tier: edge
     tags:
       - order
       - money-adjacent
