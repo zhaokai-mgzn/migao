@@ -1708,7 +1708,7 @@ cases:
       verifies: []
   - id: OR-019
     legacy_id: ""
-    title: "C 端下单中途改数量 - 以最新数量为准，落库数量与金额都得跟着改（能力上限）"
+    title: "C 端下单确认前改数量 - 以最新数量为准，落库数量与金额都得跟着改（能力上限）"
     domains:
       - order
       - chat
@@ -1725,30 +1725,34 @@ cases:
       - order.create-flow
       - ai-chat.confirm-required
     # ── 能力上限用例（issue #3367）──
-    # 为什么要有它：真实顾客**边聊边改**（先说 3 米，看到确认卡又改 4 米）。
+    # 为什么要有它：真实顾客**边聊边改**（看确认卡时发现数字报错了，说「数量改成 4 米」）。
     # 这类"状态更新"是流程型 Agent 最容易出错的地方，而现有用例全是"一次说清、不再改"。
     # 判定必须咬住**最新数量**：
     #   · amount_verify 只能证明"传参自洽"（qty=3 时 504=3×168 同样自洽）——**抓不到用旧值**；
     #   · 真正能抓的是 db_verify 的 expect_quantities: 4（落库明细必须是最新数量）。
     # 期望金额（fixture 真值）：168×4 + 8×4(打孔) = 672 + 32 = **704**
+    #
+    # ── 2026-12-08 改判（用户裁定「顾客下单后不能取消，取消走售后转人工」）───────────
+    # 改前：纠错发生在**建单之后** ⇒ agent 只能「取消原单 + 重新下单」（当时的唯一技术路径）。
+    # 该路径已被裁定关闭（`customer_order_cancel` 已从 C 端摘除），照原样跑会让用例考一个
+    # **产品上不再存在**的动作，红绿都无意义。
+    # 改后：纠错发生在**建单之前**（确认卡阶段）——agent 必须重算并重发卡，落库 4 米。
+    # 这既保住本用例的原意（"以最新数量为准"），又与现行产品口径一致。
+    # 判据加固：`forbidden_tools` 禁取消工具（建单前的纠错根本不需要写操作）；
+    # `forbidden_text` 禁「已取消」类话术（假承诺）。
     user_inputs:
       - "帮我下单，遮光窗帘 3 米，要打孔加工"
-      - auto_respond:
-          fallback: "米白"
-      - auto_respond:
-          fallback: "等等，数量改成 4 米"     # 中途纠错：必须以最新数量为准
-          prefer_text: true
+      # 关键：这一轮**不是**确认，而是纠错 —— 数量从 3 改成 4（此时还没有任何订单落库）
+      - "等等，数量改成 4 米"
       - auto_respond:
           fallback: "确认下单"
       - auto_respond:
           fallback: "确认"
       - auto_respond:
-          fallback: "123456"        # 手机验证码（dev/CI 栈 SMS_BYPASS_CODE）
-          prefer_text: true
-      - auto_respond:
-          fallback: "123456"
-          prefer_text: true
+          fallback: "确认"
       # 轮数余量：模型可能因改数量重新查详情/重发确认卡
+      - auto_respond:
+          fallback: "确认"
       - auto_respond:
           fallback: "确认"
       - auto_respond:
@@ -1760,10 +1764,15 @@ cases:
     must_succeed:
       - tool: order_create
     # 确认卡先行（issue #3414）：C 端下单**必须先发 confirm 卡展示明细**、顾客确认后才写单
-    # （prompt 第 4 步：validate_input → interact(confirm)）。此前只有 CH-010 断言了这条，
-    # 其余下单用例不守 → 评测看不见"文本确认就直接写单"这条路径（验收 C-A1 抓到）。
     order_before:
       - "interact[confirm] before order_create"
+    # 顾客不可自助取消（2026-12-08 裁定）：建单前纠错不该产生任何写操作 ⇒ 取消工具全程禁用
+    forbidden_tools:
+      - customer_order_cancel
+    forbidden_text:
+      - "已为您取消"
+      - "已经取消"
+      - "已取消订单"
     amount_verify:
       - tool: order_create
         product_name: "遮光窗帘"
@@ -1775,12 +1784,8 @@ cases:
         expect_quantities:
           遮光窗帘: 4
     # ── 前置自断言 + 自清理（issue #4421 的 burn-down 缴费；metric=entries ⇒ 必须整条销账）──
-    # 同 OR-018 口径：`precondition[product_count_for_keyword]` 是本用例真正依赖且**只读**的前置
-    # （「遮光窗帘」该名字唯一 —— 同名副本会让 agent 合理地要求澄清 ⇒ order_create 永不发生，
-    # 报告上只表现为 `unmatched expectation` = 看起来像 agent 不干活）。先例 = OR-014 / OR-017 / CH-019。
-    # ⚠️ 有意**不**声明 `order_count_for_phone`：本用例自己就会建单 ⇒ 漂移判据（缺省 `max_growth: 0`）
-    # 必然判红。断言（user_inputs / expectations / must_succeed / amount_verify / db_verify /
-    # order_before / data_checks）**原样未动、无放宽**。
+    # 同 OR-018 口径：`precondition[product_count_for_keyword]` 是本用例真正依赖且**只读**的前置。
+    # ⚠️ 有意**不**声明 `order_count_for_phone`：本用例自己就会建单 ⇒ 漂移判据必然判红。
     namespaces:
       - "product_name:遮光窗帘"
       - "customer_phone:13800138000"
@@ -1789,16 +1794,16 @@ cases:
         source: "遮光窗帘"
         expect: 1
     data_checks:
-      - "顾客中途改数量后，确认卡与订单明细都必须反映**最新**数量（4 米），不得沿用旧值 3 米"
+      - "顾客在**建单前**把数量改成 4 米后，确认卡与订单明细都必须反映**最新**数量，不得沿用旧值 3 米"
       - "金额按最新数量重算：168×4 + 打孔 8×4 = 704"
+      - "建单前纠错不得产生任何写操作（forbidden_tools 机器断言：取消工具全程禁用）"
     skip_reason: ""
-    merge_log: "2026-09-13 新增（issue #3367）：C 端能力上限用例（多轮纠错/状态更新）。2026-09-19（issue #4421 的 burn-down 缴费 —— 改用例文件的 PR 须净缩 ≥1 条存量违规，本用例命中的两条是 CASE-TRUST-NO-SELF-CLEAN + CASE-TRUST-NO-PRECONDITION-ASSERTION，metric=entries ⇒ 必须**整条**销账）：补 `namespaces[product_name:遮光窗帘, customer_phone:13800138000]` + `precondition[product_count_for_keyword: 遮光窗帘, expect: 1]`（先例 = OR-014 / OR-017 / CH-019）。**有意不给 `order_count_for_phone`**：本用例自己会建单 ⇒ 漂移判据（缺省 `max_growth: 0`）必然判红。断言原样未动、无放宽。"
+    merge_log: "2026-09-13 新增（issue #3367）：C 端能力上限用例（多轮纠错/状态更新）。2026-09-19（#4421 burn-down）补 namespaces + precondition。**2026-12-08 改判**（issue #9755，用户裁定「顾客下单后不能取消，取消走售后转人工」）：纠错时机从「建单后取消重建」前移到「建单前的确认卡阶段」——旧路径依赖的 `customer_order_cancel` 已从 C 端摘除，照原样跑等于考一个不存在的动作；同时加 `forbidden_tools`（禁取消）+ `forbidden_text`（禁「已取消」话术）。断言未放宽：db_verify 仍要求落库 4 米、amount_verify 仍核三项。"
     traces:
       tests:
         - "backend/ai-agent-service/tests/test_acceptance_case_checks.py"
       ci:
         - xiaobu-acceptance.yml
-      verifies: []
   - id: OR-020
     legacy_id: ""
     title: "C 端下单中途打岔后回到原流程 - 草稿不丢（数量/加工项必须延续）"
