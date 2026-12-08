@@ -4075,6 +4075,47 @@ ENV_PREREQUISITE_CODES = {
 _MUST_SUCCEED_CODE_RE = re.compile(r"R\d+:([^,，()（）\s]+)")
 
 
+#: 「本轮根本没跑起来」的超时措辞（大小写不敏感匹配）。只认**明确的超时串**：
+#: 挪成别的错误（参数校验 / 5xx / 断言失败）一律不进本族 —— 那是产品缺陷。
+_TIMEOUT_TOKENS = ("响应超时", "timeout", "timed out", "ReadTimeout", "ConnectTimeout")
+
+
+def agent_turn_timeout(case_id: str, results, all_issues) -> str:
+    """「本轮 agent 根本没跑起来（超时）」判定（issue #9755）—— 返回具名串；`""` = 不归此族。
+
+    为什么需要（run 47949070684 的 PR-135 逐字读数）：该用例 **R1 一个工具都没调用**，
+    失败原文是 `product_image_generate 成功返回商品图卡…→ expected success but got error:
+    {'message': '响应超时(…)'}` ⇒ 它考的是「外部图片服务 + 模型一轮对话是否跑通」，
+    而现场是**整轮超时**，agent 行为**一次都没被观测到**。把它记进
+    `deterministic_failures`（"必须处理的失败"）就是把基础设施抖动写成"agent 又坏了一条"。
+
+    ## 三条边界（任一不成立 ⇒ `""`，fail-closed）
+
+      ① 该用例**全程零工具结果**（任何一轮都没有 `tool_results`）—— 有工具跑过 ⇒ 不归此族
+         （那是真实行为，超时也可能是工具自己的问题，必须照旧判红让人查）；
+      ② 至少有一条失败原文；③ **每一条**失败原文都含明确的超时措辞
+         （`响应超时` / `timeout` / `timed out` / `ReadTimeout` / `ConnectTimeout`）——
+         混进任何别的失败（断言 / 校验 / 未调用）⇒ 不归此族（超时不得洗白别的缺陷）。
+
+    与 `env_prerequisite_missing` 的分工：那条判「**声明过的外部凭证**缺失」（用例侧声明
+    `requires_env` + 已知环境码）；本条判「**这一轮根本没跑完**」（零工具 + 纯超时），
+    不需要用例声明 —— 因为"零工具 + 全超时"本身就是不可归因于 agent 的证据。
+    """
+    rounds = list(results or [])
+    if not rounds:
+        return ""
+    if any((r or {}).get("tool_results") for r in rounds):
+        return ""                       # ① 有工具跑过 ⇒ 不归此族
+    issues = [str(m) for m in (all_issues or []) if str(m or "").strip()]
+    if not issues:
+        return ""                       # ② 没有失败原文 ⇒ 无话可说
+    low = [m.lower() for m in issues]
+    if not all(any(tok.lower() in m for tok in _TIMEOUT_TOKENS) for m in low):
+        return ""                       # ③ 有非超时失败 ⇒ 照旧判红
+    return (f"{case_id}: 整轮超时且**零工具调用**（{issues[0][:60]}…）"
+            f"—— 本轮 agent 行为未被观测，属基础设施（不计入必须处理的失败）")
+
+
 def env_prerequisite_missing(case_id: str, requires_env, must_succeed_issues, other_issues) -> str:
     """「环境前置缺失」判定（issue #9280）—— 返回**具名**串；`""` = 不归此族（照旧判红）。
 
@@ -9741,6 +9782,13 @@ async def run_case(case, token: str, session_id: str) -> dict:
            for _e in failed_expectations])
     if _env_missing:
         print(f"  🌐 {_env_missing}")
+    # ── 本轮根本没跑起来（issue #9755）：零工具 + 纯超时 ⇒ 基础设施，不计入产品红例 ──
+    _infra_timeout = agent_turn_timeout(
+        case.id, results,
+        [str(ci) for ci in case_issues]
+        + [str(_e[0] if isinstance(_e, (list, tuple)) else _e) for _e in failed_expectations])
+    if _infra_timeout:
+        print(f"  ⏱ {_infra_timeout}")
     if case_issues:
         for ci in case_issues:
             failed_expectations.append((ci, "case-level check"))
@@ -9763,6 +9811,8 @@ async def run_case(case, token: str, session_id: str) -> dict:
         # 「产品缺陷」里分出来单列（`completion_verdict.env_missing`，非阻塞但必须可见）。
         # 空串 = 不归此族（默认形态，与旧版逐字等价）。
         "env_prerequisite_missing": _env_missing,
+        # 整轮超时 + 零工具（issue #9755）：判定层据此单列 `infra_timeouts`（非阻塞但可见）。
+        "infra_timeout": _infra_timeout,
         # 形状不兼容的事实随结果落盘（issue #3803）：判定层据此把它从"agent 行为失败"
         # 里分出来单列（`harness_incompatible_failures`），而不是混进确定性回归清单。
         "harness_incompatible": list(harness_incompat),
@@ -10843,7 +10893,7 @@ def completion_verdict(results: list, key_journey_ids: tuple = ()) -> dict:
         {"ok", "reason", "deterministic_failures", "journey_failures",
          "flake_released", "systemic_recurrence", "restore_failures",
          "harness_incompatible_failures", "case_asset_failures",
-         "write_not_persisted_failures", "env_missing", "total", "passed"}
+         "write_not_persisted_failures", "env_missing", "infra_timeouts", "total", "passed"}
         （`must_fix_failures` / `blocked_but_passed` **不在**这里 —— 它们是**序列化层**的
         附加字段，由 `write_summary_json` 经 `blocking_groups` 落盘，见该函数 docstring）
     """
@@ -10852,13 +10902,14 @@ def completion_verdict(results: list, key_journey_ids: tuple = ()) -> dict:
                 "deterministic_failures": [], "journey_failures": [],
                 "flake_released": [], "systemic_recurrence": [], "restore_failures": [],
                 "harness_incompatible_failures": [], "case_asset_failures": [],
-                "write_not_persisted_failures": [], "env_missing": [],
+                "write_not_persisted_failures": [], "env_missing": [], "infra_timeouts": [],
                 "total": 0, "passed": 0}
     journey_set = set(key_journey_ids or ())
     deterministic, journey_fail, flake_released = [], [], []
     systemic, restore_fail, harness_bad, case_asset = [], [], [], []
     write_bad: list = []
     env_missing: list = []
+    infra_timeouts: list = []
 
     def _is_recurring(r) -> bool:
         return bool(r.get("cross_run_recurrence"))
@@ -10891,6 +10942,12 @@ def completion_verdict(results: list, key_journey_ids: tuple = ()) -> dict:
         # 与 `case_asset` 同位置的理由也一致：归因该指"谁来配环境"，不是"谁改坏了代码"。
         if r.get("env_prerequisite_missing"):
             env_missing.append(cid)
+            continue
+        # 整轮超时 + 零工具（issue #9755）：与 `env_missing` 同位置同语义 ——
+        # 这一轮 agent 行为**一次都没被观测到**，记进任何"agent/产品"桶都是假红。
+        # 先于复发判定：超时每轮都可能复发，被 `systemic_recurrence` 接管就永远假红。
+        if r.get("infra_timeout"):
+            infra_timeouts.append(cid)
             continue
         if r.get("score", 0) >= 1.0:
             # 重试通过的放行条目（score==1.0）在这里被捞出来——见 docstring 的 #3781 说明
@@ -10947,6 +11004,10 @@ def completion_verdict(results: list, key_journey_ids: tuple = ()) -> dict:
             # 否则"绿"会被读成"全都验过了"。
             parts.append(f"环境前置缺失 {len(env_missing)} 条（本轮**未验证**，"
                          f"不计入必须处理的失败）: {', '.join(env_missing)}")
+        if infra_timeouts:
+            parts.append(f"整轮超时（零工具调用）{len(infra_timeouts)} 条"
+                         f"（**基础设施**：本轮 agent 行为未被观测，不计入必须处理的失败）: "
+                         f"{', '.join(infra_timeouts)}")
         reason = "，".join(parts) + f"（{total} 条，{passed} 通过）"
     else:
         # 两**组**先行（#4207）：读者要的"哪些必须修、哪些只是被 fail-closed 拦住"。
@@ -10976,6 +11037,10 @@ def completion_verdict(results: list, key_journey_ids: tuple = ()) -> dict:
             bucket_parts.append(f"跨 run 复发的系统性缺口 {len(systemic)} 条"
                                 f"（同一首跑指纹在历史 run 反复出现，不按波动放行）: "
                                 f"{', '.join(systemic)}")
+        if infra_timeouts:
+            bucket_parts.append(f"整轮超时（零工具调用）{len(infra_timeouts)} 条"
+                                f"（**基础设施**：这一轮根本没跑完 ⇒ agent 行为未被观测，"
+                                f"不是产品缺陷、也不是用例缺陷）: {', '.join(infra_timeouts)}")
         if env_missing:
             bucket_parts.append(f"环境前置缺失 {len(env_missing)} 条"
                                 f"（**环境**：用例声明的前置在本栈未配置 ⇒ 本轮未验证；"
@@ -11014,6 +11079,9 @@ def completion_verdict(results: list, key_journey_ids: tuple = ()) -> dict:
         # 非阻塞（`_BLOCKING_VERDICT_KEYS` **不含**它）：环境缺失不要求"谁去修代码"，
         # 但必须可见 —— 判定层/报告层都从这里取，不另造第二套口径。
         "env_missing": env_missing,
+        # 非阻塞（`_BLOCKING_VERDICT_KEYS` **不含**它）：整轮超时 + 零工具 = 基础设施，
+        # agent 行为一次都没被观测到（issue #9755）。同样"非阻塞 ≠ 静默"。
+        "infra_timeouts": infra_timeouts,
         "total": total, "passed": passed,
     }
 

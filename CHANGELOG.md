@@ -15,6 +15,15 @@
 - 判据：`frontend/admin-web/tests/unit/components/ProductCard.test.tsx`、`frontend/bmini-app/tests/product-card.test.tsx`；
   类级元守卫 `tests/unit_ci_workflows/test_card_description_rich_text_guard.py`（任何卡面把 `description` 裸插进 JSX ⇒ 红）。
 
+### 评测判定新增「整轮超时（零工具调用）」基础设施桶（2026-12-08，issue #9755）
+
+- 现场（run 47949070684 的 PR-135）：R1 **一个工具都没调用**，失败原文是「响应超时」——
+  这一轮 agent 行为**一次都没被观测到**，却被记进「必须处理的失败」⇒ 基础设施抖动被写成产品回归。
+- 修法：新增 `agent_turn_timeout()` 判定（**零工具结果** + **每条失败都含超时措辞**，任一不成立即不归此族）
+  → `completion_verdict.infra_timeouts`（**非阻塞**，与 `env_missing` 同位置：先于复发/旅程判定）；
+  `ok` 表达式未动；`reason` 在 `ok=true` 时也必须写出「整轮超时 N 条」。
+- 判据：`tests/unit_ci_workflows/test_eval_infra_timeout.py` 4 条（归桶 / 有工具不归 / 混失败不归 / 非阻塞但可见）。
+
 ### 用例改判：OR-019 的「改数量」前移到建单前（2026-12-08，关联 #9755）
 
 - 背景：用户裁定「顾客下单后不能取消，取消走售后转人工」⇒ `customer_order_cancel` 已从 C 端摘除。
