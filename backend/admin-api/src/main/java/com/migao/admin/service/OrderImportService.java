@@ -16,7 +16,6 @@ import com.migao.admin.mapper.ProductSkuMapper;
 import com.migao.admin.time.BusinessClock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
@@ -487,12 +486,14 @@ public class OrderImportService {
                 skippedCount++;
             } else {
                 try {
-                    orderImportWriter.write(buildOrder(group, tenantId), buildItems(group, tenantId));
-                    action = "CREATED";
-                    message = "已导入为历史订单（已完成；未扣库存、未进生产）";
-                    createdCount++;
-                } catch (DuplicateKeyException e) {
-                    if (existsNow(tenantId, group.externalOrderNo)) {
+                    boolean created = orderImportWriter.write(
+                            buildOrder(group, tenantId), buildItems(group, tenantId));
+                    if (created) {
+                        action = "CREATED";
+                        message = "已导入为历史订单（已完成；未扣库存、未进生产）";
+                        createdCount++;
+                    } else if (existsNow(tenantId, group.externalOrderNo)) {
+                        // 冲突处理在写入点里（同文件可归因）；这里只把「撞键」翻译成业务语义
                         action = "SKIPPED";
                         message = "已存在（按旧订单号），未重复导入";
                         skippedCount++;

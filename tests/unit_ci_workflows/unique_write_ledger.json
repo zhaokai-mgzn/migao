@@ -256,6 +256,16 @@
       "table": "kf_customer_bindings",
       "handling": "backend/admin-api/src/main/java/com/migao/admin/mapper/KfCustomerBindingMapper.java",
       "note": "issue #9574：身份绑定用 ON CONFLICT (tenant_id, open_kfid, external_userid) DO NOTHING 原子写，0 行 = 并发对手先绑，回读已有行后再判冲突。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/OrderImportWriter.java::orderMapper": {
+      "table": "orders",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/OrderImportWriter.java",
+      "note": "迁移历史订单（issue #9761）：写点在单张事务壳 OrderImportWriter 里（@Transactional 代理边界），冲突处理与 insert **同文件** —— catch DuplicateKeyException 后返回 false，由 OrderImportService 回读 (tenant_id, external_order_no) 判「并发下已有人导入」⇒ 该单按 SKIPPED 收敛，不冒泡 5xx；重跑同一份文件走先查后写 + 部分唯一索引兜底。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/OrderCreationService.java::orderMapper": {
+      "table": "orders",
+      "handling": "none",
+      "note": "存量写入点，因 issue #9761（V233）给 orders 加了部分唯一索引 uk_orders_tenant_external_order_no 才进入扫描面（此前 orders 的唯一性只有列级 UNIQUE(order_no)，本判据的解析面只认 CREATE UNIQUE INDEX）。**如实登记为缺口**：正常建单路径不写 external_order_no（NULL ⇒ 部分索引不参与），因此这根索引对本写入点不构成冲突面；真实残余 = order_no 生成器（随机 5 位 + 原子序列）撞号时无冲突映射，会冒泡 5xx。补法另开包（不在 #9761 射程内）。"
     }
   }
 }

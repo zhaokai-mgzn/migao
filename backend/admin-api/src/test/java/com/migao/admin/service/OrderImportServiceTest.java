@@ -30,7 +30,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.io.ByteArrayOutputStream;
@@ -44,7 +43,6 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -240,6 +238,7 @@ class OrderImportServiceTest {
 
     @Test
     void commitWritesHistoricalCompletedOrderWithItems() {
+        when(orderImportWriter.write(any(), any())).thenReturn(true);
         MigrationReport report = service.commit(twoLineOrder(), MAPPING);
 
         assertThat(report.getCreatedCount()).isEqualTo(1);
@@ -292,7 +291,8 @@ class OrderImportServiceTest {
         Order existing = new Order();
         existing.setExternalOrderNo("SO-1");
         when(orderMapper.selectOne(any())).thenReturn(existing);
-        doThrow(new DuplicateKeyException("dup")).when(orderImportWriter).write(any(), any());
+        // 写入点自己收掉 DuplicateKeyException ⇒ 返回 false；调用方回读到既有的那张 ⇒ SKIPPED
+        when(orderImportWriter.write(any(), any())).thenReturn(false);
 
         MigrationReport report = service.commit(twoLineOrder(), MAPPING);
 
@@ -301,9 +301,23 @@ class OrderImportServiceTest {
     }
 
     @Test
+    void conflictWithoutExistingOrderIsReportedAsFailure() {
+        // 撞的是别的唯一键（订单号生成器）⇒ 回读不到旧单号 ⇒ 不能谎报「已导入」
+        when(orderMapper.selectOne(any())).thenReturn(null);
+        when(orderImportWriter.write(any(), any())).thenReturn(false);
+
+        MigrationReport report = service.commit(twoLineOrder(), MAPPING);
+
+        assertThat(report.getFailedCount()).isEqualTo(1);
+        assertThat(report.getCreatedCount()).isZero();
+        assertThat(report.getRows().get(0).getMessage()).contains("订单号冲突");
+    }
+
+    @Test
     void commitNeverCallsOrderCreationOrStockServices() {
         // 结构性判据：本服务的构造参数里没有 OrderCreationService / OrderStockService / FinanceService
         // —— 编译期即阻止「顺手调用确认收款/扣库存」这类加进来。运行期再核一次写入面只有 writer。
+        when(orderImportWriter.write(any(), any())).thenReturn(true);
         service.commit(twoLineOrder(), MAPPING);
         verify(orderImportWriter).write(any(), any());
         verify(orderMapper, never()).insert(any(com.migao.admin.entity.Order.class));
