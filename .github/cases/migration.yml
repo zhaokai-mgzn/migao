@@ -101,14 +101,14 @@ cases:
     expectations: []
     data_checks:
       - "任意表头（购货单位/联系方式/送货地点）能解析出 headers + 样本 + 确定性映射建议；不写库"
-      - "空表头补「列N」；超过 2000 行 / 5MB 显式 422，不静默截断（承载体 = CustomerImportParserTest）"
+      - "空表头补「列N」；超过 2000 行 / 5MB 显式 422，不静默截断（承载体 = MigrationExcelParserTest）"
     skip_reason: "[backend-contract] Excel 解析/边界由 admin-api 单测验证，非 Agent 行为，不进入 agent-eval 冒烟"
     merge_log: "2026-10-31 新增（issue #8295）：客户导入第一步（只读分析）"
     traces:
       tests:
-        - "backend/admin-api/src/test/java/com/migao/admin/service/CustomerImportParserTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/MigrationExcelParserTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/CustomerImportFieldsTest.java"
-        - "backend/admin-api/src/test/java/com/migao/admin/service/ParsedCustomerSheetTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ParsedMigrationSheetTest.java"
       ci:
         - pr-check.yml
       verifies: []
@@ -205,13 +205,13 @@ cases:
       - "ai-agent-service 不可达或返回 success=false 时调用 analyze"
     expectations: []
     data_checks:
-      - "CustomerImportAiClient.suggest 返回 null，不抛异常；analyze 的 aiDegraded=true 且仍有确定性建议（承载体 = CustomerImportAiClientTest）"
+      - "CustomerImportAiClient.suggest 返回 null，不抛异常；analyze 的 aiDegraded=true 且仍有确定性建议（承载体 = MigrationAiClientTest）"
       - "只有 data.mappings 的合法结构才映射为内部 DTO；source_index/target_field 逐字段取，不按位置猜"
     skip_reason: "[backend-contract] 客户端失败语义由 admin-api 单测验证，非 Agent 行为，不进入 agent-eval 冒烟"
     merge_log: "2026-10-31 新增（issue #8295）：AI 服务的失败不得阻断迁移"
     traces:
       tests:
-        - "backend/admin-api/src/test/java/com/migao/admin/service/CustomerImportAiClientTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/MigrationAiClientTest.java"
       ci:
         - pr-check.yml
       verifies: []
@@ -262,6 +262,223 @@ cases:
     traces:
       tests:
         - "frontend/admin-web/src/app/(dashboard)/customers/import/__tests__/page.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: MIG-011
+    legacy_id: ""
+    title: "期初库存：任意表头 → AI/别名映射建议（商品不导入，按货号挂 SKU）"
+    domains:
+      - inventory
+    tier: normal
+    tags:
+      - ai-mapping
+      - backend-contract
+    precondition: "前置 = 请求方持有 Service Token（内部端点），admin-api 侧租户上下文已建立；映射契约不依赖真实 AI Key（LLM 不可用 ⇒ 确定性表头别名兜底），也不依赖数据库 seed。前置不成立时表现为 401 / 「租户上下文缺失」422，**不会**伪装成「映射为空」。"
+    truths_ref: []
+    user_inputs:
+      - "POST /api/internal/migration/inventory-mapping {headers:['货品编码','库存数量','缸号'], ...}"
+      - "admin-api 上传任意表头库存 Excel 调 /api/admin/migration/inventory/analyze"
+    expectations: []
+    data_checks:
+      - "AI 返回映射 target_field ∈ 请求 fields[].key；未知 target / 越界下标 / 重复 target 被过滤（承载体 = tests/test_customer_mapping.py::TestInventoryAndOrderMapping）"
+      - "AI 不可用 ⇒ degraded=true + 确定性表头别名兜底，skuCode/quantity 仍能映射（承载体 = InventoryImportServiceTest）"
+    skip_reason: "[backend-contract] 映射建议的 JSON 契约与确定性兜底由 pytest / Java 单测验证，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-08 新增（issue #9761）：迁移助手扩展到期初库存；商品本期不导入"
+    traces:
+      tests:
+        - "backend/ai-agent-service/tests/test_customer_mapping.py"
+        - "backend/ai-agent-service/tests/test_migration.py"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/InventoryImportServiceTest.java"
+      ci:
+        - ai-agent-tests.yml
+        - pr-check.yml
+      verifies: []
+
+  - id: MIG-012
+    legacy_id: ""
+    title: "期初库存：试运行零写 + 全或无 + 同文件重跑幂等"
+    domains:
+      - inventory
+    tier: edge
+    tags:
+      - inventory
+      - idempotency
+    truths_ref: []
+    user_inputs:
+      - "同一份库存 Excel 先 preview 再 commit，然后原样重跑一次"
+    expectations: []
+    data_checks:
+      - "preview 后 create/post 一次都没被调用（零写）；report.mode=preview 且 runId 以 mig-inv- 开头（承载体 = InventoryImportServiceTest）"
+      - "任一行不通过 ⇒ failedCount=total 且 create/post 一次都没被调用（库存一分未动）"
+      - "重跑同一份文件 ⇒ 同一个 importRunId 命中既有已过账单据，只 SKIP 不再 post（承载体 = InventoryImportServiceTest.replaySameFileHitsIdempotencyAndDoesNotPostAgain）"
+    skip_reason: "[backend-contract] 资金级全或无与幂等由 Java 单测 + 真库索引承重，非 LLM 行为"
+    merge_log: "2026-12-08 新增（issue #9761）：库存是资金级数据，复用期初建账的全或无口径"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/InventoryImportServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OpeningRegisterImportServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: MIG-013
+    legacy_id: ""
+    title: "历史订单：任意表头 → AI/别名映射建议（一行一明细）"
+    domains:
+      - order
+    tier: normal
+    tags:
+      - ai-mapping
+      - order
+    precondition: "前置 = 请求方持有 Service Token，admin-api 侧租户上下文已建立；订单样例的 SKU 命中关系由该用例自己的 Java 单测替身构造（不读真库），LLM 不可用 ⇒ 确定性表头别名兜底。前置不成立时表现为 401 / 422，**不会**伪装成「映射为空」或「订单字段都对不上」。"
+    truths_ref: []
+    user_inputs:
+      - "POST /api/internal/migration/order-mapping {headers:['单据编号','购货单位','米数','成交价'], ...}"
+      - "admin-api 上传任意表头订单 Excel 调 /api/admin/migration/orders/analyze"
+    expectations: []
+    data_checks:
+      - "订单样本手机号进提示词前打码（13800138000 → 138******00），日志不记样本（承载体 = tests/test_customer_mapping.py::test_order_mapping_masks_phone_before_prompt）"
+      - "AI 不可用 ⇒ 确定性别名映射 externalOrderNo/customerName/orderDate/skuCode/quantity/unitPrice（承载体 = OrderImportServiceTest.analyzeFallsBackToAliasesWhenAiUnavailable）"
+    skip_reason: "[backend-contract] 映射建议契约由 pytest / Java 单测验证，非 LLM 行为"
+    merge_log: "2026-12-08 新增（issue #9761）：历史订单迁移的 AI 映射"
+    traces:
+      tests:
+        - "backend/ai-agent-service/tests/test_customer_mapping.py"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderImportServiceTest.java"
+      ci:
+        - ai-agent-tests.yml
+        - pr-check.yml
+      verifies: []
+
+  - id: MIG-014
+    legacy_id: ""
+    title: "历史订单：按旧订单号分组、试运行零写、任一行错则整单不写"
+    domains:
+      - order
+    tier: edge
+    tags:
+      - order
+      - preview
+    truths_ref: []
+    user_inputs:
+      - "同一旧订单号两行明细 + 一行数量 2.755 的坏数据"
+    expectations: []
+    data_checks:
+      - "preview 后 orderImportWriter.write 一次都没被调用（零写）；详情列 = 行数 + 金额（承载体 = OrderImportServiceTest）"
+      - "同单订单级字段（客户名称/日期）不一致 ⇒ error，整单不写"
+      - "货号不存在 ⇒ 逐单 error 并提示「商品本期不支持导入，请先建 SKU」，不自动建商品"
+    skip_reason: "[backend-contract] 分组/整单原子由 Java 单测验证，非 LLM 行为"
+    merge_log: "2026-12-08 新增（issue #9761）：商品不导入 ⇒ 货号必须命中既有 SKU"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderImportServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: MIG-015
+    legacy_id: ""
+    title: "历史订单：completed + source=migration + 旧订单号幂等，零库存/生产副作用"
+    domains:
+      - order
+    tier: edge
+    tags:
+      - order
+      - money-adjacent
+      - idempotency
+    truths_ref: []
+    user_inputs:
+      - "commit 一份两行明细的历史订单，原样重跑一次"
+    expectations: []
+    data_checks:
+      - "订单 status=completed / followStatus=completed / source=migration / externalOrderNo 落库；actualAmount=totalAmount；createdAt 取文件下单日（承载体 = OrderImportServiceTest.commitWritesHistoricalCompletedOrderWithItems）"
+      - "明细 2 行：skuId/skuCode/productId/productName/quantity/unitPrice/subtotal/priceSource=client 正确"
+      - "不调用 confirmPayment / 库存扣减 / 加工单生成：写入面只有 orderImportWriter.write（承载体 = OrderImportServiceTest.commitNeverCallsOrderCreationOrStockServices）"
+      - "重跑 ⇒ skippedCount=1、createdCount=0；并发 DuplicateKeyException 也按 SKIPPED 收敛"
+    skip_reason: "[backend-contract] 历史归档口径由 Java 单测验证；真库唯一索引由迁移 V233 承重"
+    merge_log: "2026-12-08 新增（issue #9761）：AI 裁定的安全默认（历史归档，不扣库存/不进生产/不计待收款）"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderImportServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: MIG-016
+    legacy_id: ""
+    title: "迁移助手 HTTP 契约：库存/订单各三端点，权限按资源分开"
+    domains:
+      - order
+    tier: normal
+    tags:
+      - backend-contract
+      - permission
+    truths_ref: []
+    user_inputs:
+      - "POST /api/admin/migration/{inventory|orders}/{analyze|preview|commit}"
+    expectations: []
+    data_checks:
+      - "库存端点要求 inbound:create；订单端点要求 order:create（承载体 = MigrationControllerTest.permissionsAreSplitByResource）"
+      - "preview/commit 透传 mapping；库存 commit 带当前操作人；响应 ApiResponse.success 包裹（承载体 = MigrationControllerTest）"
+    skip_reason: "[backend-contract] HTTP 契约由 MockMvc 单测验证"
+    merge_log: "2026-12-08 新增（issue #9761）：迁移助手对外入口"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/MigrationControllerTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: MIG-017
+    legacy_id: ""
+    title: "期初库存导入页：映射预选 → 试运行 → 正式导入"
+    domains:
+      - inventory
+      - ui
+    tier: normal
+    tags:
+      - ui
+      - preview
+    truths_ref: []
+    user_inputs:
+      - "打开 /inbound-orders/import，上传任意表头库存 Excel"
+    expectations: []
+    data_checks:
+      - "上传后预选 skuCode/quantity，渲染必填标记与「全或无」提示（承载体 = inbound-orders/import/page.test.tsx）"
+      - "未试运行前正式导入不可用；试运行展示逐行结果与批次口径；确认后只传 file+mapping，并展示导入标识"
+    skip_reason: "[frontend-contract] 页面行为由 admin-web Vitest/RTL 验证；真实登录/截图的 Playwright 多模态验收在集成阶段单独跑"
+    merge_log: "2026-12-08 新增（issue #9761）：迁移工作台库存页"
+    traces:
+      tests:
+        - "frontend/admin-web/src/app/(dashboard)/inbound-orders/import/__tests__/page.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: MIG-018
+    legacy_id: ""
+    title: "历史订单导入页：映射预选 → 试运行分组 → 正式导入按张数展示"
+    domains:
+      - order
+      - ui
+    tier: normal
+    tags:
+      - ui
+      - preview
+    truths_ref: []
+    user_inputs:
+      - "打开 /orders/import，上传任意表头订单 Excel"
+    expectations: []
+    data_checks:
+      - "上传后预选订单级 + 明细级字段，明示「不扣库存、不进生产、不生成待收款」与「商品本期不支持导入」（承载体 = orders/import/page.test.tsx）"
+      - "试运行按旧订单号分组展示「N 行 · ¥金额」；确认后展示新建张数与逐单结果"
+    skip_reason: "[frontend-contract] 页面行为由 admin-web Vitest/RTL 验证；真实登录/截图的 Playwright 多模态验收在集成阶段单独跑"
+    merge_log: "2026-12-08 新增（issue #9761）：迁移工作台订单页"
+    traces:
+      tests:
+        - "frontend/admin-web/src/app/(dashboard)/orders/import/__tests__/page.test.tsx"
       ci:
         - pr-check.yml
       verifies: []

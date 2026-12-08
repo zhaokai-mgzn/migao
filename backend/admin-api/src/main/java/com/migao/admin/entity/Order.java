@@ -28,6 +28,13 @@ public class Order {
 
     private String orderNo;
 
+    /**
+     * **旧系统订单号**（迁移导入幂等键，V233 / issue #9761）：{@code NULL} = 非迁移单
+     * （存量 / 正常建单，**不回填、不猜**）。系统订单号 {@link #orderNo} 仍由服务端生成；
+     * 本列只登记外部事实，供「按旧单号查回 MIGAO 单」与重跑去重。
+     */
+    private String externalOrderNo;
+
     private String customerName;
 
     private String customerPhone;

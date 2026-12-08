@@ -572,17 +572,20 @@ export default function OrdersPage() {
         title="销售订单"
         actions={
           canWrite && (
-            <button
-              type="button"
-              onClick={() => router.push('/orders/new')}
-              className="h-9 px-4 rounded bg-primary-600 text-white text-sm font-medium hover:bg-primary-700 active:bg-primary-800 transition-colors inline-flex items-center gap-1.5 shadow-sm"
-            >
-              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19" />
-                <line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
-              新增订单
-            </button>
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={() => router.push('/orders/import')}>导入历史订单</Button>
+              <button
+                type="button"
+                onClick={() => router.push('/orders/new')}
+                className="h-9 px-4 rounded bg-primary-600 text-white text-sm font-medium hover:bg-primary-700 active:bg-primary-800 transition-colors inline-flex items-center gap-1.5 shadow-sm"
+              >
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+                新增订单
+              </button>
+            </div>
           )
         }
       />

@@ -304,6 +304,9 @@ export default function InboundOrdersPage() {
                 <Upload className="w-4 h-4 mr-1.5" />
                 期初建账导入
               </Button>
+              <Button variant="secondary" onClick={() => router.push('/inbound-orders/import')}>
+                AI 迁移导入
+              </Button>
               {canWrite && (
                 <Button onClick={() => router.push('/inbound-orders/new')}>
                   <Plus className="w-4 h-4 mr-1.5" />

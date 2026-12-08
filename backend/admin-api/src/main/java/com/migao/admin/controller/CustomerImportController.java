@@ -1,7 +1,7 @@
 package com.migao.admin.controller;
 
 import com.migao.admin.dto.ApiResponse;
-import com.migao.admin.dto.CustomerImportAnalysis;
+import com.migao.admin.dto.MigrationAnalysis;
 import com.migao.admin.dto.CustomerImportReport;
 import com.migao.admin.security.RequirePermission;
 import com.migao.admin.service.CustomerImportService;
@@ -31,8 +31,8 @@ public class CustomerImportController {
     /** 上传任意表头 Excel，返回表头/样本/AI + 确定性映射建议；不写库。 */
     @PostMapping("/analyze")
     @RequirePermission("customer:create")
-    public ApiResponse<CustomerImportAnalysis> analyze(@RequestParam("file") MultipartFile file) {
-        CustomerImportAnalysis analysis = customerImportService.analyze(file);
+    public ApiResponse<MigrationAnalysis> analyze(@RequestParam("file") MultipartFile file) {
+        MigrationAnalysis analysis = customerImportService.analyze(file);
         log.info("客户导入分析: headers={}, rows={}, suggestions={}, aiDegraded={}",
                 analysis.getHeaders().size(), analysis.getTotalRows(),
                 analysis.getSuggestions().size(), analysis.isAiDegraded());

@@ -206,7 +206,8 @@
         "shippedAt": "shippedAt",
         "receivedAt": "receivedAt",
         "updatedAt": "updatedAt",
-        "installCommunity": "installCommunity"
+        "installCommunity": "installCommunity",
+        "externalOrderNo": "externalOrderNo"
       },
       "frozen_keys": [
         "needs_work",

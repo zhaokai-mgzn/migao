@@ -1,0 +1,57 @@
+'use client'
+
+import { MigrationWizard } from '@/components/migration/MigrationWizard'
+import { migrationApi } from '@/lib/migration-api'
+
+/**
+ * 历史订单导入（issue #9761）—— 迁移工作台的订单页。
+ *
+ * 历史归档口径：状态=已完成、来源=迁移；不扣库存、不进生产、不生成待收款。
+ * 一行 = 一个订单明细（订单级字段在每行重复），由服务端按旧订单号分组并校验一致。
+ * 商品本期不导入：货号必须命中已存在的 SKU。
+ */
+export default function OrderImportPage() {
+  return (
+    <MigrationWizard
+      config={{
+        title: '历史订单导入',
+        subtitle: '把旧系统订单批量迁进来：先确认列对应关系、试运行看清结果，再正式导入（重复导入同一份文件不会重复创建）',
+        backHref: '/orders',
+        backLabel: '返回销售订单',
+        fileInputLabel: '选择历史订单 Excel',
+        uploadHint: '支持 .xlsx / .xls。上传后只读取表头与少量示例，不会写入订单。',
+        targetLabel: '订单信息',
+        idNote: (
+          <>
+            <strong className="text-neutral-800">旧订单号是唯一识别号</strong>
+            ：同一份文件重跑不会重复导入。历史订单按「已完成」归档，<strong>不扣库存、不进生产、不生成待收款</strong>；
+            商品本期不支持导入，货号需先在「商品」里建好。
+          </>
+        ),
+        previewHint: '试运行只检查文件与货号，不会写订单；确认结果无误后再正式导入。',
+        commitConfirmTitle: '确认正式导入历史订单？',
+        commitConfirmBody: (report) => (
+          <>
+            <p>
+              将处理 <strong>{report.total}</strong> 张订单：新建 {report.newCount} 张、已存在跳过{' '}
+              {report.skipCount} 张。
+            </p>
+            <p className="text-neutral-500">
+              历史订单会按「已完成」归档：不扣库存、不进生产、不生成待收款。请确认文件和列映射无误。
+            </p>
+          </>
+        ),
+        unit: '张',
+        failureUnit: '张',
+        totalUnit: '张订单',
+        rowHeaders: ['旧订单号', '客户', '金额 / 行数'],
+        renderRowCells: (row) => [String(row.key ?? '-'), String(row.label ?? '-'), String(row.detail ?? '-')],
+        api: {
+          analyze: migrationApi.orderAnalyze,
+          preview: (file, mapping) => migrationApi.orderPreview(file, mapping),
+          commit: (file, mapping) => migrationApi.orderCommit(file, mapping),
+        },
+      }}
+    />
+  )
+}

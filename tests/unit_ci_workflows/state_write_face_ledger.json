@@ -1273,6 +1273,14 @@
       "form": "setStatus",
       "params": "String sessionId, String senderId, String key",
       "anchor": ".setStatus(AgentSession.STATUS_ACTIVE); agentSessionMapper.updateById(update);"
+    },
+    {
+      "table": "orders",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/OrderImportService.java",
+      "symbol": "buildOrder",
+      "form": "setStatus",
+      "params": "OrderGroup group, Long tenantId",
+      "anchor": "order.setStatus(OrderStatusTransitions.COMPLETED); order.setFollowStatus(\"completed\");"
     }
   ],
   "bare_literal_baseline": {

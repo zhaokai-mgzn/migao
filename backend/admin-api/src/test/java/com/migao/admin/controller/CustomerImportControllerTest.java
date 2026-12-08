@@ -2,7 +2,7 @@
 
 package com.migao.admin.controller;
 
-import com.migao.admin.dto.CustomerImportAnalysis;
+import com.migao.admin.dto.MigrationAnalysis;
 import com.migao.admin.dto.CustomerImportReport;
 import com.migao.admin.security.RequirePermission;
 import com.migao.admin.service.CustomerImportService;
@@ -48,7 +48,7 @@ class CustomerImportControllerTest {
 
     @Test
     void analyzeReturnsHeadersAndSuggestions() throws Exception {
-        when(customerImportService.analyze(any())).thenReturn(CustomerImportAnalysis.builder()
+        when(customerImportService.analyze(any())).thenReturn(MigrationAnalysis.builder()
                 .headers(List.of("客户编号", "客户名称"))
                 .samples(List.of(List.of("C001", "张三布行")))
                 .totalRows(1)

@@ -144,10 +144,23 @@ public class OpeningRegisterImportService {
             throw BusinessException.validationError("请选择要导入的 Excel 文件（.xlsx，可用「下载模板」得到）");
         }
         List<OpeningImportReport.Row> rows = parseRows(file, tenantId);
-        OpeningImportReport report = new OpeningImportReport(runId, rows);
+        return importValidated(rows, runId, tenantId, operator);
+    }
 
-        if (rows.isEmpty()) {
-            report.setMessage("文件里没有数据行（第 1 行是表头）—— 请用「下载模板」得到的模板填写后重试");
+    /**
+     * **已校验行** → 全或无建单 → 过账（issue #9761：迁移助手的库存导入复用同一实现）。
+     *
+     * <p>资金级口径只有这一处：行由 {@link #validateRow} 产出（或由固定模板解析器产出），
+     * 这里只做「空/失败检查 → 建一张 {@code source=opening} 的单 → 过账」，不复制任何数值判据。</p>
+     */
+    public OpeningImportReport importValidated(List<OpeningImportReport.Row> rows, String importRunId,
+                                               Long tenantId, String operator) {
+        String runId = requireRunId(importRunId);
+        List<OpeningImportReport.Row> safeRows = rows == null ? List.of() : rows;
+        OpeningImportReport report = new OpeningImportReport(runId, safeRows);
+
+        if (safeRows.isEmpty()) {
+            report.setMessage("文件里没有数据行（第 1 行是表头）—— 请补齐数据后用**同一次导入标识**重试");
             return report;
         }
         if (report.getFailCount() > 0) {
@@ -164,7 +177,7 @@ public class OpeningRegisterImportService {
         req.setSource(InboundOrder.SOURCE_OPENING);
         req.setImportRunId(runId);
         req.setRemark("期初建账（批次初始化导入）");
-        req.setItems(rows.stream().map(OpeningRegisterImportService::toItem).toList());
+        req.setItems(safeRows.stream().map(OpeningRegisterImportService::toItem).toList());
 
         InboundOrderResponse order = inboundOrderService.create(req, tenantId, operator);
         report.setOrderId(order.getId());
@@ -265,14 +278,23 @@ public class OpeningRegisterImportService {
     }
 
     private OpeningImportReport.Row parseRow(Row row, int rowNo, Long tenantId) {
+        return validateRow(rowNo, cellText(row, COL_SKU_CODE), cellText(row, COL_DYE_LOT),
+                cellText(row, COL_LEGACY_NO), cellText(row, COL_QUANTITY),
+                cellText(row, COL_UNIT_COST), cellText(row, COL_REMARK), tenantId);
+    }
+
+    /**
+     * 单行校验（issue #9761 起公开给迁移助手复用）：**只校验、不写库**。
+     *
+     * <p>数值判据仍只有一处（{@link InboundOrderService#requireItemNumbers}）；迁移服务把
+     * AI/人工映射后的单元格值原样交进来，得到与固定模板导入逐字相同的报告行。
+     * {@code rowNo} 用 Excel 口径（表头是第 1 行），用户能按行号直接回原文件改。</p>
+     */
+    public OpeningImportReport.Row validateRow(int rowNo, String skuCode, String dyeLot, String legacyNo,
+                                               String quantityText, String unitCostText, String remark,
+                                               Long tenantId) {
         OpeningImportReport.Row out = new OpeningImportReport.Row();
         out.setRowNo(rowNo);
-        String skuCode = cellText(row, COL_SKU_CODE);
-        String dyeLot = cellText(row, COL_DYE_LOT);
-        String legacyNo = cellText(row, COL_LEGACY_NO);
-        String quantityText = cellText(row, COL_QUANTITY);
-        String unitCostText = cellText(row, COL_UNIT_COST);
-        String remark = cellText(row, COL_REMARK);
         out.setSkuCode(skuCode);
         out.setDyeLot(dyeLot);
         out.setLegacyBatchNo(legacyNo);

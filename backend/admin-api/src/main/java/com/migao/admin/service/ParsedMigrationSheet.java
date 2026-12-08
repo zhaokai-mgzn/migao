@@ -8,7 +8,7 @@ import java.util.List;
  * @param headers 表头（空表头已补成「列N」）
  * @param rows    数据行；每行长度 = headers.size()
  */
-public record ParsedCustomerSheet(List<String> headers, List<List<String>> rows) {
+public record ParsedMigrationSheet(List<String> headers, List<List<String>> rows) {
 
     public int totalRows() {
         return rows.size();

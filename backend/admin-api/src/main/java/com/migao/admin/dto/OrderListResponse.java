@@ -26,6 +26,12 @@ public class OrderListResponse {
     private String orderNo;
 
     /**
+     * 旧系统订单号（迁移导入幂等键，V233 / issue #9761）；{@code null} = 非迁移单。
+     * 由 {@code BeanUtils.copyProperties(order, response)} 从实体同名字段带出。
+     */
+    private String externalOrderNo;
+
+    /**
      * 客户姓名
      */
     private String customerName;
