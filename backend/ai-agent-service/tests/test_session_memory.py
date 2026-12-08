@@ -375,6 +375,33 @@ class TestSessionExists:
         assert exists is False
 
 
+def test_child_table_ledger_covers_schema_fks():
+    """issue #9788 类级守卫：schema 里每个 `REFERENCES sessions(id)` 的表都必须在清理清单里。"""
+    import re
+    from pathlib import Path
+
+    from app.memory.session_memory import SESSION_CHILD_TABLES
+
+    schema = Path(__file__).resolve().parents[2] / "admin-api/src/main/resources/db/init/schema.sql"
+    assert schema.is_file(), f"schema.sql 不在预期路径：{schema}"
+
+    referencing: set[str] = set()
+    current = None
+    for line in schema.read_text(encoding="utf-8").splitlines():
+        m = re.search(r"CREATE TABLE IF NOT EXISTS (\w+)", line)
+        if m:
+            current = m.group(1)
+        if "REFERENCES sessions(id)" in line and current:
+            referencing.add(current)
+    referencing.discard("session_messages")  # 由 delete_session 单独先删
+
+    covered = {table for table, _ in SESSION_CHILD_TABLES}
+    assert referencing <= covered, (
+        "这些表引用 sessions(id)，但 delete_session 的 SESSION_CHILD_TABLES 没登记 ⇒ 删会话会撞外键 500："
+        f"{sorted(referencing - covered)}"
+    )
+
+
 class TestDeleteSession:
     """删除会话"""
 
