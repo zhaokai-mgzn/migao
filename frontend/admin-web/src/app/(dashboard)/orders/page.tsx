@@ -573,9 +573,7 @@ export default function OrdersPage() {
         actions={
           canWrite && (
             <div className="flex gap-2">
-              <Button variant="secondary" onClick={() => router.push('/orders/import')}>
-                导入历史订单
-              </Button>
+              <Button variant="secondary" onClick={() => router.push('/orders/import')}>导入历史订单</Button>
               <button
                 type="button"
                 onClick={() => router.push('/orders/new')}

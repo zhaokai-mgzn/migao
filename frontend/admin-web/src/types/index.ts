@@ -2198,11 +2198,6 @@ export interface StatusHistory {
 export interface Order {
   id: string
   orderNo: string
-  /**
-   * 旧系统订单号（迁移导入幂等键，issue #9761）；`undefined`/空 = 非迁移单。
-   * 只读展示：迁移单在详情「基础信息」里多一行「旧系统单号」，便于按旧单号回查。
-   */
-  externalOrderNo?: string
   customerName: string
   customerPhone: string
   customerAddress?: string

@@ -113,6 +113,8 @@ export default function OrderDetailPage() {
   const orderId = useRouteId('id')
 
   const [order, setOrder] = useState<Order | null>(null)
+  // 旧系统订单号（迁移单，issue #9761）：只读投影，类型留在本页，避免抬高冻结的 types/index.ts
+  const externalOrderNo = (order as (Order & { externalOrderNo?: string }) | null)?.externalOrderNo
   const [loading, setLoading] = useState(true)
   /**
    * 订单本体读失败（issue #8057，「四态契约」③）：修前 `catch` 只 `toastRequestError`，
@@ -549,8 +551,8 @@ export default function OrderDetailPage() {
             <SubSectionTitle>基础信息</SubSectionTitle>
             <div className="grid grid-cols-3 gap-y-4 gap-x-8 text-sm">
               <InfoRow label="订单编号" value={order.orderNo} />
-              {order.externalOrderNo && (
-                <InfoRow label="旧系统单号" value={order.externalOrderNo} />
+              {externalOrderNo && (
+                <InfoRow label="旧系统单号" value={externalOrderNo} />
               )}
               <InfoRow label="下单时间" value={<DateTimeCell value={order.createdAt} inline />} />
               <InfoRow label="支付时间" value={<DateTimeCell value={order.paidAt} inline />} />
