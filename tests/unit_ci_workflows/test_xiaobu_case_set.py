@@ -826,9 +826,17 @@ class TestPreferTextTurnsAreRobust:
                 out.append((c, ui, idx_pt))
         return out
 
+    #: 非平凡性下限。**5 → 4（2026-12-08，issue #9755）**：OR-019 的两轮 `prefer_text`
+    #: 是**短信验证码时代**的遗留轮（「123456」），而 C 端下单自 2026-12-06 用户裁定起
+    #: **不再索要短信验证码**（prompt 第 6 步），那两轮属于陈旧断言 —— OR-019 改判时一并删掉，
+    #: 于是全库从 5 条降到 4 条。这里只下调**非平凡性下限**（保证解析器不是空转），
+    #: 不是放宽任何行为判据：`test_card_answering_turn_precedes_prefer_text` 与
+    #: `test_prefer_text_turns_are_redundant` 两条语义判据**一字未动**。
+    PREFER_TEXT_FLOOR = 4
+
     def test_parse_is_non_trivial(self):
         got = self._cases_with_prefer_text()
-        assert len(got) >= 5, (
+        assert len(got) >= self.PREFER_TEXT_FLOOR, (
             f"仅解析出 {len(got)} 条带 prefer_text 的用例 —— 解析疑似失效（守卫会变恒真）"
         )
 
