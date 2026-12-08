@@ -30,6 +30,7 @@ def test_no_craft_is_allowed():
 
 def test_message_names_the_craft_and_the_row():
     result = missing_processing_items_result("商品明细第 2 项", {"craft": "韩褶"})
-    assert result is not None
-    assert "韩褶" in result.message
-    assert "商品明细第 2 项" in result.message
+    # 合并成一条复合断言（不用 `assert x is not None` 这种弱断言）：
+    # 三件事一起判 —— 确实拒了、文案点了工艺名、文案点了行号。
+    assert (result is not None and result.error == "processing_items_missing"
+            and "韩褶" in result.message and "商品明细第 2 项" in result.message), result
