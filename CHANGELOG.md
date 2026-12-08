@@ -6,6 +6,15 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 会话商品卡的富文本描述不再裸显示 `<p>` 标签（2026-12-08，issue #9780）
+
+- **改前**：黄金策会话里的商品卡把商品描述的 HTML 原样上屏（`<p>奶油风纯色遮光窗帘…` 逐字可见），桌面端与商家小程序同形态。
+  商品描述落值本来就是 HTML（建品页富文本区），只是卡片没做「富文本 → 可读纯文本」这一步。
+- **改后**：两端商品卡都经同口径转换（块级标签 ⇒ 分段、实体解码、其余标签剥掉）后再摆给商家看；
+  **落值未变** —— 商品档案 / 建品表单预填拿到的仍是原始 HTML。
+- 判据：`frontend/admin-web/tests/unit/components/ProductCard.test.tsx`、`frontend/bmini-app/tests/product-card.test.tsx`；
+  类级元守卫 `tests/unit_ci_workflows/test_card_description_rich_text_guard.py`（任何卡面把 `description` 裸插进 JSX ⇒ 红）。
+
 ### 用例改判：OR-019 的「改数量」前移到建单前（2026-12-08，关联 #9755）
 
 - 背景：用户裁定「顾客下单后不能取消，取消走售后转人工」⇒ `customer_order_cancel` 已从 C 端摘除。
