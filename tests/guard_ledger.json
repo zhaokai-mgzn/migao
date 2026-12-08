@@ -152,6 +152,12 @@
       "owner": "#8125"
     },
     {
+      "path": "tests/unit_ci_workflows/test_card_description_rich_text_guard.py",
+      "guards": "会话卡片里的富文本商品描述不得被当纯文本上屏（issue #9780 / #6403 缺陷 2 的类级缺口）：`frontend/admin-web/src/components/chat/*.tsx` 与 `frontend/bmini-app/src/components/cards/*.tsx` 下每张卡面，去注释后的 JSX 子节点里凡插值 description 必须经 htmlToPlainText(...) 转换（商品档案的 description 落值是 HTML）；新增卡面由 glob 自动进射程，无需登记；选项说明（opt.description）与注释不算违规。",
+      "red_proof": "把 `frontend/admin-web/src/components/chat/ProductCard.tsx` 里的 `{htmlToPlainText(descriptionHtml)}` 改回裸 `{descriptionHtml}` ⇒ tests/unit_ci_workflows/test_card_description_rich_text_guard.py::test_c1_both_product_cards_convert_description_to_plain_text 与 ::test_c2_every_card_component_renders_description_as_plain_text 判红并具名该文件与行号；注入式自证 ::test_c3_injected_raw_interpolation_turns_red 往内存副本追加 `<p>{product.description}</p>` ⇒ 具名红，只写进注释则不红",
+      "owner": "#9780"
+    },
+    {
       "path": "tests/unit_ci_workflows/test_chat_richtext_surface_guard.py",
       "guards": "聊天气泡的富文本渲染接线普查：每个气泡包必须真接 markdown（remark-breaks 等），气泡面清单冻结只许缩短，行为判据本身不得被删",
       "red_proof": "把 frontend/admin-web/src/components/chat/MessageList.tsx 的 markdown 渲染换成纯文本 ⇒ test_bubble_packages_wire_rich_text 红；从冻结面清单删一个气泡包 ⇒ test_bubble_surface_census_is_frozen 红",
