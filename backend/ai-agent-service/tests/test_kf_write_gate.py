@@ -5,7 +5,7 @@ C 端 skill 只绑三个写工具，但工具层原来没有「通道」维度�
 ⇒ 任何被误绑进 C 端 skill 的写工具都能执行。本判据锁四件事：
 
 1. KF + 非白名单写工具 ⇒ 拒绝（纵深防御，不靠 skill 自觉）；
-2. KF + 白名单写工具（order_create / customer_order_cancel / aftersale_create）⇒ 放行；
+2. KF + 白名单写工具（order_create / aftersale_create）⇒ 放行；
 3. KF + 只读工具 ⇒ 放行（查询不受限）；
 4. 非 KF 通道 ⇒ 行为不变；`identity_type` 从 AgentContext / AgentState 透传到 ToolContext。
 """
@@ -68,9 +68,9 @@ def test_non_kf_write_unaffected():
 
 
 def test_allowlist_is_exactly_the_c_end_writes():
+    # 2026-12-08 用户裁定「顾客下单后不能取消，取消走售后转人工」⇒ 取消工具退出 KF 白名单。
     assert KF_WRITE_ALLOWLIST == {
         "order_create",
-        "customer_order_cancel",
         "aftersale_create",
     }
 

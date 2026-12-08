@@ -434,13 +434,13 @@ CARD_DB_CONSISTENCY_LEDGER: dict = {
     },
     "customer_order_cancel": {
         "stance": UNDECIDABLE,
-        "anchor": "#9693",
-        "issue": "#9693",
-        "owner": "C 端订单取消写路径 owner（customer_order_cancel）",
-        "reason": "参数面只有 `order_no` / `cancel_reason`（无金额、无数量、无价格字段）⇒ 没有卡值比对载体；"
-                  "落库的是**订单状态置位**（pending→cancelled，状态机由 admin-api 校验），"
-                  "业务账在该域不存在 —— 是「结构上无从比对」，不是「没登记」。"
-                  "写前门禁 = 确认卡（`base_skill._requires_confirmation`）。",
+        "anchor": "#9755",
+        "issue": "#9755",
+        "owner": "C 端订单取消（已按 2026-12-08 用户裁定退场）",
+        "reason": "工具已退场：不再绑定 C 端 skill、退出 KF 白名单、不再注册进默认注册表 ⇒ 模型不可达；"
+                  "本条目仅作**台账登记**（F22 元守卫要求每条落库写路径表态），"
+                  "无卡值↔落库比对载体；工具类文件保留（直测类单测仍跑）。"
+                  "反回退判据：backend/ai-agent-service/tests/test_c_end_no_self_cancel.py",
     },
     "order_manage": {
         "stance": UNDECIDABLE,

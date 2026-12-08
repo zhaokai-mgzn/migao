@@ -102,7 +102,9 @@ KNOWN_REGISTERED_TOOLS: frozenset[str] = frozenset({
     "scheduled_task_manage",
     "after_sales_manage", "aftersale_create", "aftersale_query", "category_manage",
     "curtain_calc", "customer_manage",
-    "customer_order_query", "customer_order_cancel", "dashboard_stats", "employee_manage", "finance_api",
+    # 2026-12-08 用户裁定「顾客下单后不能取消，取消走售后转人工」⇒ 取消工具不再注册
+    # （注册行已注释，见 app/tools/registry.py 的退场块）。
+    "customer_order_query", "dashboard_stats", "employee_manage", "finance_api",
     "interact", "inventory_manage", "knowledge_search",
     "notification_manage", "order_create", "order_manage", "order_query", "piecework_query",
     "processing_item_manage", "processing_item_query",
