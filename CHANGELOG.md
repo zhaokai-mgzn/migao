@@ -24,6 +24,17 @@
   `ok` 表达式未动；`reason` 在 `ok=true` 时也必须写出「整轮超时 N 条」。
 - 判据：`tests/unit_ci_workflows/test_eval_infra_timeout.py` 4 条（归桶 / 有工具不归 / 混失败不归 / 非阻塞但可见）。
 
+### 下单写面新增「填了工艺却漏传加工项」拦截（2026-12-08，issue #9755）
+
+- 病灶现场（判定档 OR-014）：模型查了加工项目录、把 `craft=打孔` 写进 `processing_info`，
+  **却没传 `processingItems`** ⇒ 顾客在确认卡上看到的加工费与实际落库/收款金额可能不一致（漏收加工费）。
+  工具描述里早已写明「把所选写入 processingItems」，但**只靠描述**已被实测证明可漏。
+- 修法：`order_create` 写面 fail-fast —— 填了 `craft` 而 `processingItems` 整段缺失 ⇒
+  拒绝并点名 `processing_items_missing` + 可执行建议（先查目录逐项写入，或明确不要加工项就别填 craft）。
+  模型下一轮补齐即可自愈；**无 craft 的普通商品不受影响**（不变成全局硬门槛）。
+- 判据：`TestProcessingItemsFailFast` 两条（有 craft 漏传 ⇒ 拒绝 / 无 craft ⇒ 放行）
+  + `test_tools_order_create.py` 全量 49 条 + ai-agent 全量 8514 passed。
+
 ### 用例改判：OR-019 的「改数量」前移到建单前（2026-12-08，关联 #9755）
 
 - 背景：用户裁定「顾客下单后不能取消，取消走售后转人工」⇒ `customer_order_cancel` 已从 C 端摘除。

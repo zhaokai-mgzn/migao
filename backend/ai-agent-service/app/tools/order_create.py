@@ -20,6 +20,7 @@ from loguru import logger
 
 from app.clarification.curtain_checklist import to_craft_spec
 from app.tools.base import admin_api_failure, BaseTool, ToolContext, ToolResult
+from app.tools.processing_items_guard import missing_processing_items_result
 from app.utils.http_client import get_admin_api_client
 from app.utils.redis_client import RedisClient
 
@@ -77,8 +78,7 @@ _CUTTING_MODES = ("定高买宽", "定宽买高")
 # 算料输出的取值来源（真值源 `docs/curtain-fabric-quote-rules.md` §8 原文口径：
 # 「褶数/用料必须带来源（公式计算 / 人工指定 / 客户自报），防止多渠道不一致」）。
 _SOURCES = ("公式计算", "人工指定", "客户自报")
-# 算料输出键 → 字段标签（负值闸门的报错要**点名**是哪个字段）。
-# 键名一律 snake_case，与 `curtain_calc` 输出**逐字一致**（设计文档 §4.5：改它 = 改契约）。
+# 算料输出键 → 字段标签（负值闸门的报错要**点名**是哪个字段）。；键名一律 snake_case，与 `curtain_calc` 输出**逐字一致**（设计文档 §4.5：改它 = 改契约）。
 _CALC_OUTPUT_LABELS = (
     ("fabric_meters", "面料米数"),
     ("pleat_count", "褶数"),
@@ -1328,7 +1328,7 @@ class OrderCreateTool(BaseTool):
                 return rejected
         raw_items = pinfo.get("processingItems")
         if raw_items is None:
-            return None
+            return missing_processing_items_result(where, pinfo)
         if not isinstance(raw_items, list):
             return ToolResult(
                 success=False,
