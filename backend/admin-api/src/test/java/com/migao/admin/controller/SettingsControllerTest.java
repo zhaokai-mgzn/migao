@@ -439,38 +439,6 @@ class SettingsControllerTest {
                     .andExpect(jsonPath("$.success").value(true));
         }
 
-        @Test
-        @DisplayName("单笔金额上限合法：写入 existing -> 200（issue #9734）")
-        void maxAmountAccepted() throws Exception {
-            TenantAiConfig existing = TenantAiConfig.builder().id("cfg-3").tenantId(1L).build();
-            when(tenantAiConfigMapper.selectOne(any())).thenReturn(existing);
-            when(tenantAiConfigMapper.updateById(any(TenantAiConfig.class))).thenReturn(1);
-
-            TenantAiConfig body = TenantAiConfig.builder()
-                    .aiOrderingMaxAmount(new java.math.BigDecimal("8000"))
-                    .build();
-
-            mockMvc.perform(put("/api/admin/tenant/ai-config")
-                            .contentType("application/json")
-                            .content(objectMapper.writeValueAsString(body)))
-                    .andExpect(status().isOk());
-            org.junit.jupiter.api.Assertions.assertEquals(
-                    0, existing.getAiOrderingMaxAmount().compareTo(new java.math.BigDecimal("8000")));
-        }
-
-        @Test
-        @DisplayName("单笔金额上限越界 -> 422（issue #9734）")
-        void maxAmountOutOfRange() throws Exception {
-            TenantAiConfig body = TenantAiConfig.builder()
-                    .aiOrderingMaxAmount(new java.math.BigDecimal("20001"))
-                    .build();
-
-            mockMvc.perform(put("/api/admin/tenant/ai-config")
-                            .contentType("application/json")
-                            .content(objectMapper.writeValueAsString(body)))
-                    .andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.success").value(false));
-        }
     }
 
     @Nested
@@ -739,20 +707,18 @@ class SettingsControllerTest {
         }
 
         @Test
-        @DisplayName("C 端下单开关与金额上限落库（issue #9784）")
-        void persistsAiOrderingFields() throws Exception {
+        @DisplayName("C 端下单开闸开关落库（issue #9784 / #9786）")
+        void persistsAiOrderingEnabled() throws Exception {
             TenantAiConfig existing = TenantAiConfig.builder()
                     .id("cfg-3")
                     .tenantId(1L)
                     .aiOrderingEnabled(false)
-                    .aiOrderingMaxAmount(new java.math.BigDecimal("5000"))
                     .build();
             when(tenantAiConfigMapper.selectOne(any())).thenReturn(existing);
             when(tenantAiConfigMapper.updateById(any(TenantAiConfig.class))).thenReturn(1);
 
             TenantAiConfig body = TenantAiConfig.builder()
                     .aiOrderingEnabled(true)
-                    .aiOrderingMaxAmount(new java.math.BigDecimal("8000"))
                     .build();
 
             mockMvc.perform(put("/api/admin/tenant/ai-config")
@@ -760,8 +726,7 @@ class SettingsControllerTest {
                             .content(objectMapper.writeValueAsString(body)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success").value(true))
-                    .andExpect(jsonPath("$.data.aiOrderingEnabled").value(true))
-                    .andExpect(jsonPath("$.data.aiOrderingMaxAmount").value(8000));
+                    .andExpect(jsonPath("$.data.aiOrderingEnabled").value(true));
         }
 
         /**

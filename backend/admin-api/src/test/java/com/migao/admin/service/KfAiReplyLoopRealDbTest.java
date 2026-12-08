@@ -168,7 +168,7 @@ class KfAiReplyLoopRealDbTest {
                 .thenReturn(new KfDecisionService.Decision("AI_REPLY", "stub"));
 
         KfReplyClient replyClient = mock(KfReplyClient.class);
-        when(replyClient.generate(eq(TENANT), eq(SESSION), eq(CUSTOMER_TEXT), any(), any(), eq(false), any()))
+        when(replyClient.generate(eq(TENANT), eq(SESSION), eq(CUSTOMER_TEXT), any(), any(), eq(false)))
                 .thenReturn(Optional.of(new KfReplyClient.Generated("亲，这款雪尼尔有货，您把窗户尺寸发我～", 1)));
 
         KfSessionAdminService sessionAdminService = mock(KfSessionAdminService.class);

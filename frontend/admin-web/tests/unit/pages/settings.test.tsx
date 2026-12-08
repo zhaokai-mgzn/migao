@@ -1228,9 +1228,10 @@ describe('issue #9784：AI 客服域的 AI 能力入口与 C 端下单', () => {
     expect(memory).toHaveAttribute('href', '/settings/memories')
     const learning = screen.getByTestId('ai-learning-entry')
     expect(learning).toHaveAttribute('href', '/knowledge?tab=playbooks')
-    // C 端下单控件同域可见（与「AI 客服」同一心智，不再另找页面）
+    // C 端下单开闸同域可见（与「AI 客服」同一心智，不再另找页面）
     expect(screen.getByTestId('settings-ai-ordering')).toBeInTheDocument()
-    expect(screen.getByTestId('settings-ai-ordering-max-amount')).toBeInTheDocument()
+    // issue #9786：金额上限设置已按用户裁定移除（不再有该控件）
+    expect(screen.queryByTestId('settings-ai-ordering-max-amount')).toBeNull()
   })
 
   it('不持 system:manage ⇒ AI 客服域整体不可见（入口随域一起不渲染）', async () => {
@@ -1258,23 +1259,4 @@ describe('issue #9784：AI 客服域的 AI 能力入口与 C 端下单', () => {
     )
   })
 
-  it('金额上限：失焦保存；越界（>20000）提示且不发保存请求', async () => {
-    mockUpdateAiConfig.mockResolvedValue({ data: {} })
-    mockSearchParams.mockReturnValue(new URLSearchParams('domain=ai'))
-    render(<SettingsPage />)
-    const input = await screen.findByTestId('settings-ai-ordering-max-amount')
-    fireEvent.change(input, { target: { value: '8000' } })
-    fireEvent.blur(input)
-    await waitFor(() =>
-      expect(mockUpdateAiConfig).toHaveBeenCalledWith(
-        expect.objectContaining({ aiOrderingMaxAmount: 8000 }),
-      ),
-    )
-    mockUpdateAiConfig.mockClear()
-    // 越界（> 平台上限 20000）⇒ `DecimalInput` 不出声回调非法值 + 框下具名报错；不落库
-    fireEvent.change(input, { target: { value: '30000' } })
-    fireEvent.blur(input)
-    expect(await screen.findByTestId('settings-ai-ordering-max-amount-error')).toBeInTheDocument()
-    expect(mockUpdateAiConfig).not.toHaveBeenCalled()
-  })
 })

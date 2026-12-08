@@ -224,10 +224,11 @@
     "V227__create_kf_customer_bindings.sql": "sha256:04509d77224a44dd53175cd3e371395891bd5d4c32e1c83ce2a08bc3f49fd08b",
     "V228__add_order_source_attribution.sql": "sha256:b7b18389a33b69e30efab26b52d57105a85c644b507ae8efbc9ed189026731ba",
     "V229__add_ordering_gate_thresholds.sql": "sha256:8c19686e6b185f4bd085477145b46f6556d8c5ff347fe34545a4e7cd8a6bc933",
-    "schema.sql": "sha256:1a6072da5c9dee0e7fee9f9944882ce0ba400a10f21dfe27b586640c9a190f48",
+    "schema.sql": "sha256:621dbf3e93da1742ed6cbfc91e9b40181b38cd038177f49d4cb8e4092d89c228",
     "V230__create_order_session_events.sql": "sha256:814f73f261d6b1938ae905fdc5ab78b979567f2e3acc81a6987def10ff261a38",
     "V231__add_ai_ordering_max_amount.sql": "sha256:64123d196be540288100ed9234e40b81084d04808a1da5450c9b2460ead4b435",
     "V232__add_memory_enabled.sql": "sha256:57c2927c2785a0d7fa66c2b3eb760a5ed35c547b18b8be7c62295ad438d2f9db",
-    "V233__add_order_external_no.sql": "sha256:fbc1034f1b164ae223940ff289a6acc2495dd20641c783e301f6890b8e8aa6ca"
+    "V233__add_order_external_no.sql": "sha256:fbc1034f1b164ae223940ff289a6acc2495dd20641c783e301f6890b8e8aa6ca",
+    "V234__drop_ai_ordering_max_amount.sql": "sha256:62a43bcf363dd523e4d5eb35739d85e354f7c9108d9701006952177fe92828b6"
   }
 }

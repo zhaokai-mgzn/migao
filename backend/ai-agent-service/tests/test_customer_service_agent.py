@@ -367,8 +367,8 @@ class TestBuildInitialState:
         assert state["pending_interact_skill"] == ""
 
     @pytest.mark.asyncio
-    async def test_returns_22_keys(self):
-        """_build_initial_state 返回 22 个键（20 + issue #9682 的 ai_ordering_enabled + issue #9734 的 ai_ordering_max_amount）：
+    async def test_returns_21_keys(self):
+        """_build_initial_state 返回 21 个键（20 + issue #9682 的 ai_ordering_enabled；金额上限已按 #9786 移除）：
 
         `last_confirm_value` / `last_confirm_skill` —— confirm 卡答卡轮判据（#3557）；
         `last_card` / `last_card_skill` —— **任意卡型**答卡轮判据（choice / form）。
@@ -389,9 +389,8 @@ class TestBuildInitialState:
             state = await agent._build_initial_state(
                 [HumanMessage(content="hi")], self._ctx()
             )
-        assert len(state) == 22
+        assert len(state) == 21
         assert state["ai_ordering_enabled"] is True  # issue #9682：chat / 评测默认放行
-        assert state["ai_ordering_max_amount"] == 0.0  # issue #9734：未开闸/未配置 = 不启用上限
         assert state["focus"] == {}
         assert state["last_confirm_value"] == ""
         assert state["last_confirm_skill"] == ""

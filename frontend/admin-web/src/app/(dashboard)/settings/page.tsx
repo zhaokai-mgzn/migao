@@ -67,7 +67,7 @@ import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import Link from 'next/link'
-import { Button, DecimalInput, PageHeader } from '@/components/ui'
+import { Button, PageHeader } from '@/components/ui'
 import { settingsApi, uploadApi, briefingApi, productionApi } from '@/lib/api'
 import { CalcCaliberPanel } from '@/components/settings/CalcCaliberPanel'
 import { RemnantItemSizesPanel } from '@/components/settings/RemnantItemSizesPanel'
@@ -1062,12 +1062,9 @@ function AiDomainPanel() {
     botName: '智能客服',
     greetingTemplate: '',
     aiOrderingEnabled: false,
-    aiOrderingMaxAmount: 5000,
   }
   const [aiConfig, setAiConfig] = useState<AiConfig>(defaultAiConfig)
   const [loadingAiConfig, setLoadingAiConfig] = useState(false)
-  // 金额输入框的草稿（字符串）：失焦才校验并落库（与名称/欢迎语同一「即时保存」口径）
-  const [orderingAmountDraft, setOrderingAmountDraft] = useState('5000')
   const [savingOrdering, setSavingOrdering] = useState(false)
   const savedAiSnapshot = useRef({ botName: '', greetingTemplate: '' })
 
@@ -1078,7 +1075,6 @@ function AiDomainPanel() {
       const res = await settingsApi.getAiConfig()
       if (res.data.data) {
         setAiConfig({ ...defaultAiConfig, ...res.data.data })
-        setOrderingAmountDraft(String(res.data.data.aiOrderingMaxAmount ?? 5000))
         // #5899：同上的已落库基线（AI 客服名称 / 欢迎语）
         savedAiSnapshot.current.botName = res.data.data.botName || ''
         savedAiSnapshot.current.greetingTemplate = res.data.data.greetingTemplate || ''
@@ -1115,18 +1111,17 @@ function AiDomainPanel() {
   }
 
   /**
-   * C 端 AI 自动下单（issue #9784）：开闸开关 + 单笔金额上限。
+   * C 端 AI 自动下单开闸（issue #9784 / #9786）。
    *
-   * 为什么入口必须在这里：这两项是**AI 客服能力的一部分**（顾客在微信里说清需求 → AI 建单），
-   * 改前只在 `PUT /api/admin/tenant/ai-config` 有字段、页面上**没有任何控件** ——
-   * 商家既看不到「是不是开了」，也改不了上限。默认关 / 默认 5000 由后端与 `defaultAiConfig` 同源表达。
+   * 为什么入口必须在这里：这是**AI 客服能力的一部分**（顾客在微信里说清需求 → AI 建单），
+   * 改前只在 `PUT /api/admin/tenant/ai-config` 有字段、页面上**没有任何控件**。
+   * 2026-12-08 用户裁定「金额上限没必要」⇒ 只留开闸开关（默认关），开闸后**不设金额条件**。
    */
-  const saveOrdering = async (patch: { aiOrderingEnabled?: boolean; aiOrderingMaxAmount?: number }) => {
+  const saveOrdering = async (patch: { aiOrderingEnabled?: boolean }) => {
     setSavingOrdering(true)
     try {
       await settingsApi.updateAiConfig({ ...aiConfig, ...patch })
       setAiConfig((prev) => ({ ...prev, ...patch }))
-      if (patch.aiOrderingMaxAmount != null) setOrderingAmountDraft(String(patch.aiOrderingMaxAmount))
       toast.success('已保存')
     } catch {
       toast.error('保存失败')
@@ -1134,19 +1129,6 @@ function AiDomainPanel() {
     } finally {
       setSavingOrdering(false)
     }
-  }
-
-  const commitOrderingAmount = async () => {
-    const raw = orderingAmountDraft.trim()
-    const value = Number(raw)
-    // 服务端是 [0, 20000]（越界 422）；前端先拦一次：越界不把非法值留在框里、也不发请求
-    if (raw === '' || !Number.isFinite(value) || value < 0 || value > 20000) {
-      toast.error('单笔金额上限需在 0 ~ 20000 元之间（0 = 不启用上限）')
-      setOrderingAmountDraft(String(aiConfig.aiOrderingMaxAmount ?? 5000))
-      return
-    }
-    if (value === (aiConfig.aiOrderingMaxAmount ?? 5000)) return
-    await saveOrdering({ aiOrderingMaxAmount: value })
   }
 
   return (
@@ -1232,7 +1214,7 @@ function AiDomainPanel() {
                 <p className="text-sm font-medium text-neutral-800">C 端 AI 自动下单</p>
                 <p className="text-xs text-neutral-500 mt-1">
                   顾客在微信里说清需求、AI 能确定商品与数量时，可直接建单（默认关闭，需先开闸）。
-                  只影响 C 端；B 端下单不受影响。
+                  开闸后不设金额上限；只影响 C 端，B 端下单不受影响。
                 </p>
               </div>
               <button
@@ -1253,27 +1235,6 @@ function AiDomainPanel() {
                   }`}
                 />
               </button>
-            </div>
-            <div>
-              <label htmlFor="ai-ordering-max-amount" className="block text-sm font-medium text-neutral-700 mb-1.5">
-                单笔金额上限（元）
-              </label>
-              {/* 涉钱面必须走共享原语（issue #8004）：`type="number"` 会吞 `5000.` 中间态与千分位 */}
-              <DecimalInput
-                id="ai-ordering-max-amount"
-                data-testid="settings-ai-ordering-max-amount"
-                field="单笔金额上限"
-                min={0}
-                max={20000}
-                allowEmpty={false}
-                value={orderingAmountDraft}
-                onChange={setOrderingAmountDraft}
-                onBlur={() => void commitOrderingAmount()}
-                className="w-40"
-              />
-              <p className="text-xs text-neutral-500 mt-1.5">
-                超过上限一律转人工、不建单（默认 5000；平台上限 20000；0 = 不启用上限）。
-              </p>
             </div>
           </div>
 

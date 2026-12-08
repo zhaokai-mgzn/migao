@@ -1872,9 +1872,8 @@ class OrderCreateTool(BaseTool):
                 suggestion="请联系管理员获取订单创建权限",
             )
 
-        # C 端闸门（#9682）与金额红线（#9734）：不满足 ⇒ 转人工；B 端员工不受限。
+        # C 端闸门（#9682）：未开闸 ⇒ 转人工；B 端员工不受限。
         if (blocked := self.customer_ordering_blocked(context)) is not None: return blocked
-        if (over := self.customer_ordering_over_amount(context, items)) is not None: return over
         if not customer_name:
             return ToolResult(
                 success=False,

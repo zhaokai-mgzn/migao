@@ -492,7 +492,6 @@ CREATE TABLE tenant_ai_configs (
     ordering_gate_ai_paid_rate NUMERIC(6,4) NOT NULL DEFAULT 0.4000,
     ai_ordering_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     -- 单笔金额上限（issue #9734，V231）：开闸后 C 端建单不得超过；默认 5000，平台上限 20000
-    ai_ordering_max_amount DECIMAL(12, 2) DEFAULT 5000,
     -- AI 长期记忆开关（issue #9725，V232）：默认开；关后不写入、不注入
     memory_enabled BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),

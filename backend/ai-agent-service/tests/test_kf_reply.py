@@ -92,16 +92,6 @@ class TestGenerateReply:
         assert agent.last_context.ai_ordering_enabled is True
 
     @pytest.mark.asyncio
-    async def test_context_carries_ordering_max_amount(self):
-        """issue #9734：单笔金额上限随请求透传到内核上下文。"""
-        agent = _FakeAgent([_text("好的")])
-        with patch("app.api.kf_reply.get_agent", return_value=agent):
-            await generate_reply(1, "s-1", "我想下单", "wm-1",
-                                 ai_ordering_enabled=True, ai_ordering_max_amount=5000)
-        assert agent.last_context is not None
-        assert agent.last_context.ai_ordering_max_amount == 5000
-
-    @pytest.mark.asyncio
     async def test_three_tool_calls_allowed(self):
         events = [_tool_call("a"), _tool_call("b"), _tool_call("c"), _text("这款雪尼尔 68 元一米")]
         with _patch_agent(events):
@@ -331,8 +321,6 @@ def test_tool_context_propagates_ordering_gate():
         "role": "customer",
         "identity_type": "wechat_kf",
         "ai_ordering_enabled": False,
-        "ai_ordering_max_amount": 5000,
         "permissions": [],
     })
     assert ctx.ai_ordering_enabled is False
-    assert ctx.ai_ordering_max_amount == 5000
