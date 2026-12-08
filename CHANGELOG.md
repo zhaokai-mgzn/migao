@@ -6,6 +6,14 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 商家小程序坐席：顾客图片气泡下方不再空出一大块白（2026-12-08，issue #9768）
+
+- **改前**：`<Image mode="widthFix">` 在 Taro H5 下是 `<taro-image-core>`（默认 `height: 240px` 固定盒），
+  只覆盖宽度 ⇒ 图片只有 117px 高、外层仍占 240px，气泡 286px 里 **123px 是纯空白**，时间戳被推到空白底部。
+- **改后**：`.msg__image` 显式 `display: block; height: auto`，内层 `taro-image-core` / `img` 同步钉成块级 +
+  100% 宽；气泡高度回到内容决定（实测 286 → 156.7）。
+- 判据：`frontend/bmini-app/tests/session-detail-image-geometry.test.ts`（4 条；删掉 `height: auto` 即红）。
+
 ### 评测新增「工具没成却宣称成功」断言（2026-12-07，issue #9755）
 
 - 新断言 `claim_on_failure`：先判声明工具是否**真有成功调用**；**没有**时，任一轮回复不得含
