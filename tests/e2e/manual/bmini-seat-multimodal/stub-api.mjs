@@ -42,6 +42,9 @@ const user = {
   id: 'u-1', nickname: '客服小美', avatar: null, tenantName: '观星台布艺', botName: '黄金策',
   phone: '13800138000', role: 'admin', roles: ['admin'], mustChangePassword: false,
   tenantId: 1, channel: 'sms',
+  // 🔴 身份 mock 必须**忠实于真响应**（守卫：tests/unit_ci_workflows/test_mibao_chat_gate.py 判据 ⑧）：
+  // 管理员身份不带 `capabilities.mibaoChat` ⇒ 端侧读 `undefined` ⇒ 授权门落「需要管理员授权」（页面无面板）。
+  capabilities: { mibaoChat: true },
 }
 const tabs = ['chat', 'dashboard', 'sessions', 'profile'].map((key) => ({
   key, title: { chat: '问黄金策', dashboard: '数据', sessions: '坐席', profile: '我的' }[key],
