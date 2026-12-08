@@ -20,6 +20,24 @@ from app.memory.session_state_store import SessionStateStore
 AUTO_CLOSE_SCAN_LIMIT = 25
 
 
+#: 引用 `sessions(id)` 的子表（issue #9788）：**删会话时必须先按此顺序清空**。
+#:
+#: 为什么要有这张表：`sessions` 是父表，工具调用会往 `playbook_reproductions` /
+#: `session_states` 写行 ⇒ 只删 messages + sessions 会撞外键（生产 500 实测）。
+#: 顺序 = 子 → 父（先删最子层，再删会话）。
+#: 🔴 新增引用 `sessions(id)` 的表**必须**登记在这里 —— 判据 =
+#: `tests/test_session_memory.py::test_child_table_ledger_covers_schema_fks`（读 schema.sql 反查）。
+SESSION_CHILD_TABLES: tuple[tuple[str, str], ...] = (
+    ("playbook_reproductions", "session_id"),
+    ("playbook_reproductions", "ai_session_id"),
+    ("session_states", "session_id"),
+    ("kf_outbox", "session_id"),
+    ("kf_handoff", "session_id"),
+    ("kf_send_budget", "session_id"),
+    ("kf_session_remote", "session_id"),
+)
+
+
 class SessionMemory:
     """会话消息管理（短期记忆）"""
     
@@ -999,12 +1017,26 @@ class SessionMemory:
                     await self._flush_pending_memories(session_id)
                 except Exception:
                     pass  # flush 失败不影响主流程
-                # 先删除消息
+                # 先删消息
                 delete_messages_sql = text("""
                     DELETE FROM session_messages WHERE session_id = :session_id
                 """)
                 await db.execute(delete_messages_sql, {"session_id": session_id})
-                
+
+                # 🔴 issue #9788（生产实测）：`sessions(id)` 被多张子表外键引用 —— 只删
+                # messages + sessions 时，**发过工具调用**的会话（会写 playbook_reproductions /
+                # session_states）删除会撞外键 ⇒ 500。按 FK 子 → 父顺序清干净；对没有这些行的
+                # 会话是幂等空删（普通会话行为不变）。
+                # 清单的单一真值 = 模块常量 `SESSION_CHILD_TABLES`（类级守卫：
+                # `tests/test_session_memory.py::test_child_table_ledger_covers_schema_fks`
+                # 读 schema.sql 的 `REFERENCES sessions(id)` 反向核对 —— 新增子表漏登记即红）。
+                for child_table, child_key in SESSION_CHILD_TABLES:
+                    # 表名/列名是本函数内的**常量**，不接受外部输入（无注入面）
+                    await db.execute(
+                        text(f"DELETE FROM {child_table} WHERE {child_key} = :session_id"),
+                        {"session_id": session_id},
+                    )
+
                 # 再删除会话
                 delete_session_sql = text("""
                     DELETE FROM sessions WHERE id = :session_id
