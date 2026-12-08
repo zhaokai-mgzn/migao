@@ -80,8 +80,6 @@ public class TenantAiConfig {
     /** AI 自主下单开关（#9700/#9704）：开启后 KF 语义升级不转人工（AI 先处理）；下单行为不变。 */
     private Boolean aiOrderingEnabled;
 
-    /** 单笔金额上限（issue #9734）：开闸后 C 端建单不得超过；默认 5000，平台上限 20000。 */
-    private java.math.BigDecimal aiOrderingMaxAmount;
     /** AI 长期记忆开关（issue #9725 F2）：默认开；关后不写入、不注入（存量仍可查看/删除）。 */
     private Boolean memoryEnabled;
 

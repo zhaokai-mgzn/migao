@@ -7,7 +7,7 @@ import { capabilityDomains } from '@/components/corporate/capability-map'
  *
  * 为什么要有这条判据：F5 的常见假绿是「官网写了但产品没做 / 产品做了但文档没提」。
  * 这两处文案最容易说过头 —— 学习闭环**不能**说自己改口径，C 端下单**不能**说无限额。
- * 因此把「边界」也钉进断言：审核后才生效、需企业开闸、有金额上限、超限转人工。
+ * 因此把「边界」也钉进断言：审核后才生效、需企业开闸、未开闸转人工（#9786 起不设金额上限）。
  */
 const items = capabilityDomains.flatMap((d) => d.items)
 const byName = (name: string) => items.find((i) => i.name === name)?.detail ?? ''
@@ -37,9 +37,9 @@ describe('F5：C 端 AI 下单（挂在「销售订单」条目）', () => {
     expect(detail).toMatch(/默认关闭/)
   })
 
-  it('② 写明单笔金额上限与默认值', () => {
-    expect(detail).toMatch(/单笔金额有上限/)
-    expect(detail).toMatch(/5000/)
+  it('② 写明未开闸不建单、开闸后不设金额上限（#9786）', () => {
+    expect(detail).toMatch(/未开闸一律转人工/)
+    expect(detail).toMatch(/不设金额上限/)
   })
 
   it('③ 写明超限或未开闸一律转人工、不建单', () => {

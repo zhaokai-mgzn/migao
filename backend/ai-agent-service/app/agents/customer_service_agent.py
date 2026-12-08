@@ -111,8 +111,6 @@ class AgentContext:
     # C 端自助下单闸门（issue #9682，2026-12-07 用户拍板 A）：
     # 默认 True 保持既有 chat / 评测路径行为；**微信客服通道显式置 False** —— 企业开闸前不建单。
     ai_ordering_enabled: bool = True
-    # 单笔金额上限（issue #9734）：0 = 不启用；开闸后由 admin-api 按企业配置透传。
-    ai_ordering_max_amount: float = 0.0
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -125,7 +123,6 @@ class AgentContext:
             "tenant_name": self.tenant_name,
             "permissions": self.permissions,
             "ai_ordering_enabled": self.ai_ordering_enabled,
-            "ai_ordering_max_amount": self.ai_ordering_max_amount,
         }
     
     def to_tool_context(self) -> ToolContext:
@@ -138,7 +135,6 @@ class AgentContext:
             identity_type=self.identity_type,
             permissions=self.permissions,
             ai_ordering_enabled=self.ai_ordering_enabled,
-            ai_ordering_max_amount=self.ai_ordering_max_amount,
         )
 
 
@@ -282,7 +278,6 @@ class BaseAgent:
             "session_id": context.session_id,
             "role": context.role,
             "ai_ordering_enabled": getattr(context, "ai_ordering_enabled", True),
-            "ai_ordering_max_amount": getattr(context, "ai_ordering_max_amount", 0.0),
             "permissions": getattr(context, "permissions", None) or [],
             "tenant_name": getattr(context, "tenant_name", None),
             "intent_result": None,

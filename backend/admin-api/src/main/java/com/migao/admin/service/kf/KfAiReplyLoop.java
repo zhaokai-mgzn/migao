@@ -147,8 +147,7 @@ public class KfAiReplyLoop {
 
         Optional<KfReplyClient.Generated> generated =
                 replyClient.generate(tenantId, sessionId, text, externalUserid, history,
-                        decisionService.isOrderingEnabled(tenantId),
-                        decisionService.orderingMaxAmount(tenantId));
+                        decisionService.isOrderingEnabled(tenantId));
         if (generated.isEmpty() || !deliverable(generated.get())) {
             // 生成失败 / 超时 / 空正文 / 不可投递 ⇒ 转人工；绝不发半成品
             escalate(tenantId, sessionId, "AI 回复不可投递（生成失败/空文本/中间过程/无权承诺/无工具支撑的数值）");

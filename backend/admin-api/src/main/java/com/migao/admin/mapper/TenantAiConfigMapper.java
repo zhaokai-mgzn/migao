@@ -23,9 +23,4 @@ public interface TenantAiConfigMapper extends BaseMapper<TenantAiConfig> {
             + "WHERE tenant_id = #{tenantId} AND COALESCE(deleted, 0) = 0 LIMIT 1")
     Boolean selectAiOrderingEnabled(@Param("tenantId") Long tenantId);
 
-    /** 单笔金额上限（issue #9734）：与开关同一口径 —— 显式 tenant、只读、不吃租户拦截器。 */
-    @InterceptorIgnore(tenantLine = "true")
-    @Select("SELECT ai_ordering_max_amount FROM tenant_ai_configs "
-            + "WHERE tenant_id = #{tenantId} AND COALESCE(deleted, 0) = 0 LIMIT 1")
-    java.math.BigDecimal selectAiOrderingMaxAmount(@Param("tenantId") Long tenantId);
 }

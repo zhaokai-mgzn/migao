@@ -114,21 +114,14 @@ public class KfReplyClient {
      *
      * @param aiOrderingEnabled 企业开闸开关（issue #9682）：true 才允许 C 端内核建单；缺省 false
      */
-    public Optional<Generated> generate(long tenantId, String sessionId, String text,
-                                        String externalUserid, List<Turn> history,
-                                        boolean aiOrderingEnabled) {
-        return generate(tenantId, sessionId, text, externalUserid, history, aiOrderingEnabled, null);
-    }
-
     /**
-     * 生成一条客户可见回复正文（带跨轮历史、客户身份、开闸开关与单笔金额上限）。
+     * 生成一条客户可见回复正文（带跨轮历史、客户身份与开闸开关）。
      *
-     * @param aiOrderingMaxAmount 单笔金额上限（issue #9734）：null / 0 = 不启用上限
+     * 单笔金额上限已按 2026-12-08 用户裁定移除（issue #9786）：开闸后不设金额条件。
      */
     public Optional<Generated> generate(long tenantId, String sessionId, String text,
                                         String externalUserid, List<Turn> history,
-                                        boolean aiOrderingEnabled,
-                                        java.math.BigDecimal aiOrderingMaxAmount) {
+                                        boolean aiOrderingEnabled) {
         if (!StringUtils.hasText(text)) {
             return Optional.empty();
         }
@@ -138,9 +131,6 @@ public class KfReplyClient {
             body.put("session_id", sessionId);
             body.put("text", text);
             body.put("ai_ordering_enabled", aiOrderingEnabled);
-            if (aiOrderingMaxAmount != null) {
-                body.put("ai_ordering_max_amount", aiOrderingMaxAmount);
-            }
             if (StringUtils.hasText(externalUserid)) {
                 body.put("external_userid", externalUserid);
             }

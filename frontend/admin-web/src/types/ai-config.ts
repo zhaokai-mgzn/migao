@@ -15,9 +15,4 @@ export interface AiConfig {
    * 只影响 C 端（微信客服）；B 端下单不受影响。
    */
   aiOrderingEnabled?: boolean
-  /**
-   * C 端自动下单的单笔金额上限（元，issue #9734 / #9784）：默认 5000，平台上限 20000；
-   * `0` = 不启用上限检查。超限 ⇒ 转人工、不落单（后端拦截，接口越界 422）。
-   */
-  aiOrderingMaxAmount?: number
 }

@@ -258,14 +258,6 @@ public class SettingsController {
         Long tenantId = TenantContext.getTenantId();
         log.info("更新AI配置: tenantId={}", tenantId);
 
-        // 单笔金额上限（issue #9734）：[0, 20000]；0 = 不启用。越界 422（不静默截断）。
-        if (config.getAiOrderingMaxAmount() != null) {
-            java.math.BigDecimal max = config.getAiOrderingMaxAmount();
-            if (max.signum() < 0 || max.compareTo(new java.math.BigDecimal("20000")) > 0) {
-                throw BusinessException.validationError("单笔金额上限需在 0 ~ 20000 之间（0 = 不启用）");
-            }
-        }
-
         LambdaQueryWrapper<TenantAiConfig> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(TenantAiConfig::getTenantId, tenantId).last("LIMIT 1");
         TenantAiConfig existing = tenantAiConfigMapper.selectOne(wrapper);
@@ -320,9 +312,6 @@ public class SettingsController {
         }
         if (config.getQuickReplies() != null) {
             existing.setQuickReplies(config.getQuickReplies());
-        }
-        if (config.getAiOrderingMaxAmount() != null) {
-            existing.setAiOrderingMaxAmount(config.getAiOrderingMaxAmount());
         }
         // issue #9784：C 端开闸开关此前**没有落库分支**（前端/接口传了也不保存）——
         // 与金额上限同批补；漏这条时页面上关掉再打开会回弹成默认值。
