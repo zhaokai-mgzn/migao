@@ -315,7 +315,6 @@ A5_GAP_BASELINE: dict[str, frozenset[str]] = {
         "customer_manage", "category_manage",
         # issue #9693：C 端未付款取消（新写工具，被 customer_order 绑定）⇒ 同 #5314 形态：
         # F6 要求 `_VALIDATION_RULES` 规则 ⇒ 域无关的校验目标表新增一项 ⇒ 未绑它的 skill 各 +1 死角。
-        "customer_order_cancel",
     }),
     # customer_order：自己工具集 11 个（含 validate_input）→ 死角 10 个（#5247 复算）
     "customer_order": frozenset({
@@ -388,8 +387,6 @@ A5_GAP_BASELINE: dict[str, frozenset[str]] = {
         # ① 已注册 ② 写工具（`read_only=False`）③ 被 `customer` / `product` skill 绑定。
         # 计数对账：账本与增量**同批** +6 ⇒ 差值不变（`A5_BASELINE_COUNT_PRE_5247` 仍 29）。
         "customer_manage", "category_manage",
-        # issue #9693：C 端未付款取消（新写工具，被 customer_order 绑定）⇒ 同 #5314 形态。
-        "customer_order_cancel",
     }),
 }
 
@@ -434,8 +431,6 @@ A5_REANCHOR_ADDITIONS: dict[str, frozenset[str]] = {
         # ① 已注册 ② 写工具（`read_only=False`）③ 被 `customer` / `product` skill 绑定。
         # 计数对账：账本与增量**同批** +6 ⇒ 差值不变（`A5_BASELINE_COUNT_PRE_5247` 仍 29）。
         "customer_manage", "category_manage",
-        # issue #9693：C 端未付款取消（新写工具，被 customer_order 绑定）⇒ 同 #5314 形态。
-        "customer_order_cancel",
     }),
     "customer_order": frozenset({
         "product_batch_update", "scheduled_task_manage",
@@ -485,8 +480,6 @@ A5_REANCHOR_ADDITIONS: dict[str, frozenset[str]] = {
         # ① 已注册 ② 写工具（`read_only=False`）③ 被 `customer` / `product` skill 绑定。
         # 计数对账：账本与增量**同批** +6 ⇒ 差值不变（`A5_BASELINE_COUNT_PRE_5247` 仍 29）。
         "customer_manage", "category_manage",
-        # issue #9693：C 端未付款取消（新写工具，被 customer_order 绑定）⇒ 同 #5314 形态。
-        "customer_order_cancel",
     }),
 }
 

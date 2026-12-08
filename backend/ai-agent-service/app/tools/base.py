@@ -290,7 +290,8 @@ CUSTOMER_ONLY_ROLES = frozenset({"customer", "agent"})
 #: KF（微信客服）通道允许的**写工具**白名单（issue #9706）：C 端 skill 只绑这三个写工具，
 #: 通道层再加一道闸 —— 其余写工具即使被误绑进 C 端 skill 也执行不了（纵深防御）。
 #: 只读工具不受限（查订单/商品/知识库照常）。
-KF_WRITE_ALLOWLIST = frozenset({"order_create", "customer_order_cancel", "aftersale_create"})
+# 2026-12-08 用户裁定「顾客下单后不能取消，取消走售后转人工」⇒ 取消工具不再对 KF 开放。
+KF_WRITE_ALLOWLIST = frozenset({"order_create", "aftersale_create"})
 
 
 class ToolResult(BaseModel):

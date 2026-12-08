@@ -432,16 +432,6 @@ CARD_DB_CONSISTENCY_LEDGER: dict = {
                   "（`before` ↔ GET 当前真值逐键比对，不符即零写入），不在本台账的比对载体射程内 ——"
                   " 是「结构上无从比对」，不是「没登记」。",
     },
-    "customer_order_cancel": {
-        "stance": UNDECIDABLE,
-        "anchor": "#9693",
-        "issue": "#9693",
-        "owner": "C 端订单取消写路径 owner（customer_order_cancel）",
-        "reason": "参数面只有 `order_no` / `cancel_reason`（无金额、无数量、无价格字段）⇒ 没有卡值比对载体；"
-                  "落库的是**订单状态置位**（pending→cancelled，状态机由 admin-api 校验），"
-                  "业务账在该域不存在 —— 是「结构上无从比对」，不是「没登记」。"
-                  "写前门禁 = 确认卡（`base_skill._requires_confirmation`）。",
-    },
     "order_manage": {
         "stance": UNDECIDABLE,
         "anchor": "#4025",
