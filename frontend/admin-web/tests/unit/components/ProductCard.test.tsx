@@ -96,3 +96,31 @@ describe('B 端会话商品卡超链接（路由本端生成 + href 事实驱动
     expect(anchor.textContent || '').not.toContain('p-internal-42')
   })
 })
+
+describe('商品描述是富文本（HTML 落值）⇒ 展示层转可读纯文本（issue #9780）', () => {
+  const DESCRIPTION_HTML =
+    '<p>奶油风纯色遮光窗帘，16 款低饱和配色可选</p><p>桂月白露 / 半糖蛋奶</p>'
+
+  it('卡片只摆可读纯文本：不裸出 <p> 标签，两段内容都在', () => {
+    const { container } = render(
+      <ProductCard
+        data={{ id: 'p-html', name: '奶油风纯色遮光窗帘', price: 30.8, description: DESCRIPTION_HTML }}
+      />,
+    )
+
+    const text = container.textContent || ''
+    expect(text).not.toMatch(/[<>]/)
+    expect(text).toContain('奶油风纯色遮光窗帘，16 款低饱和配色可选')
+    expect(text).toContain('桂月白露 / 半糖蛋奶')
+  })
+
+  it('纯文本描述**原样**显示（没有标签可剥，不许多出换行 / 丢字）', () => {
+    render(
+      <ProductCard
+        data={{ id: 'p-plain', name: '遮光窗帘', price: 100, description: '常青藤系列 18 款' }}
+      />,
+    )
+
+    expect(screen.getByText('常青藤系列 18 款')).toBeInTheDocument()
+  })
+})
