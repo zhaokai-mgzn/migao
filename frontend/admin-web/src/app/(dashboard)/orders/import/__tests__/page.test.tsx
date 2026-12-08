@@ -119,7 +119,8 @@ describe('历史订单导入', () => {
     expect((screen.getByTestId('import-map-4') as HTMLSelectElement).value).toBe('quantity')
     expect((screen.getByTestId('import-map-5') as HTMLSelectElement).value).toBe('unitPrice')
     expect(screen.getByText(/不扣库存、不进生产、不生成待收款/)).toBeInTheDocument()
-    expect(screen.getByText(/商品本期不支持导入/)).toBeInTheDocument()
+    // 改成「不含商品主数据」口径：原句会被读成「商品不能导入」（issue #9772）
+    expect(screen.getByText(/本批只导入历史订单，不含商品主数据/)).toBeInTheDocument()
   })
 
   it('试运行按旧订单号分组展示，且不写订单', async () => {

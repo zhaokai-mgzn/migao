@@ -1,4 +1,4 @@
-// case_ids: MIG-011
+// case_ids: MIG-011, MIG-018
 
 package com.migao.admin.service;
 
@@ -48,6 +48,20 @@ class InventoryImportFieldsTest {
         assertThat(new HashSet<>(InventoryImportFields.ALL.stream().map(f -> f.key()).toList()))
                 .isEqualTo(new HashSet<>(List.of("skuCode", "quantity", "dyeLot", "legacyBatchNo",
                         "unitCost", "remark")));
+    }
+
+    /**
+     * 红证（issue #9772）：真机验收时 AI 以 99% 置信度把「色号」映射到「缸号」——
+     * 因为 dyeLot 的别名里有「色号」。色号 = 颜色编号，缸号 = 染色批次，不是一回事；
+     * 库存是资金级数据，这种别名撞车会让错映射被静默写进去。
+     */
+    @Test
+    void colorCodeIsNotAnAliasOfDyeLot() {
+        assertThat(InventoryImportFields.byKey("dyeLot").orElseThrow().aliases())
+                .doesNotContain("色号", "颜色", "颜色编号", "色名");
+        // 也不能被别的字段「捡走」：清单里没有色号这个口径（SKU 已编码颜色）
+        assertThat(InventoryImportFields.ALL)
+                .noneSatisfy(field -> assertThat(field.aliases()).contains("色号"));
     }
 
     @Test

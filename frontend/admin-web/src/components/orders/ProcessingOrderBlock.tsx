@@ -57,6 +57,14 @@ interface Props {
    * 缺省/空 ⇒ 屏幕明细块与「复制全部」文本都**不出现**工序行（不印空标题）。
    */
   operations?: ProductionPosition[] | null
+  /**
+   * 这张单是不是**历史迁移单**（`orders.external_order_no` 非空 —— 只有迁移助手会写这一列）。
+   *
+   * 🔴 issue #9772 真机现场：迁移进来的历史单没有加工项、也不是卖布单 ⇒ 本块照旧打印
+   * 「请作废后重新下单，并在下单页把「售卖形态」选成「布料」」——对一张旧系统导出、
+   * 早在旧系统里履约完毕的单子，这句指引是错的（商家会真去作废）。
+   */
+  isImportedHistory?: boolean
   /** 加工单状态上报（issue #3889）：详情页据此守卫「含加工项且加工单未完成」的发货入口 */
   onStatusChange?: (po: ProcessingOrder | null) => void
   /**
@@ -182,6 +190,7 @@ export default function ProcessingOrderBlock({
   orderId,
   orderStatus,
   workOrderKind,
+  isImportedHistory,
   operations,
   onStatusChange,
   onReloadReady,
@@ -287,7 +296,13 @@ export default function ProcessingOrderBlock({
         </div>
       )}
 
-      {!loading && notFound && neededKind === null && (
+      {!loading && notFound && neededKind === null && isImportedHistory && (
+        <p className="mt-2 text-sm text-neutral-400" data-testid="processing-order-imported-history">
+          该订单无需作业单 —— 它是从旧系统导入的历史订单（已完成归档），不需要在 MIGAO 里再派单/裁剪。
+        </p>
+      )}
+
+      {!loading && notFound && neededKind === null && !isImportedHistory && (
         <>
           <p className="mt-2 text-sm text-neutral-400">该订单无需作业单（没有加工项，也不是卖布单）。</p>
           {/* 可行动出口（issue #7222）：只宣判不给出路 ⇒ 商家不知道去哪儿安排裁剪。

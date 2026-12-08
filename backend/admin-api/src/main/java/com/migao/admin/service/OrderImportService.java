@@ -22,6 +22,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -545,7 +546,12 @@ public class OrderImportService {
         order.setIsOutsourced(false);
         if (group.orderDate != null) {
             // 历史单按原下单日归属：列表/报表的时间口径才不是「全部导入到同一天」
-            order.setCreatedAt(businessClock.startOfDay(group.orderDate));
+            OffsetDateTime createdAt = businessClock.startOfDay(group.orderDate);
+            order.setCreatedAt(createdAt);
+            // 已完成 + 实收款=订单金额 ⇒ 支付时间不能空着（issue #9772 真机现场：
+            // 详情页「实收款 ¥1,470.00」与「支付时间 -」并存，看起来像收错了钱）。
+            // 历史单的支付发生在旧系统里、拿不到真实时点 ⇒ 以旧单日期归档，并在文档里写明口径。
+            order.setPaidAt(createdAt);
         }
         return order;
     }
@@ -573,7 +579,8 @@ public class OrderImportService {
                 ? group.customerName
                 : (group.customerPhone != null ? group.customerPhone : "");
         String detail = group.lines.size() + " 行"
-                + (group.total == null ? "" : " · ¥" + group.total.toPlainString());
+                + (group.total == null ? "" : " · ¥"
+                        + group.total.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
         return MigrationReport.Row.builder()
                 .rowNo(group.firstRowNo)
                 .key(group.externalOrderNo == null ? "" : group.externalOrderNo)

@@ -181,6 +181,9 @@ class OrderImportServiceTest {
         assertThat(report.getRows().get(0).getKey()).isEqualTo("SO-1");
         assertThat(report.getRows().get(0).getLabel()).isEqualTo("张三");
         assertThat(report.getRows().get(0).getDetail()).contains("2 行").contains("225");
+        // 金额一律两位小数（issue #9772：真机验收里同一列出现 ¥1764 与 ¥918.0 混排）
+        assertThat(report.getRows().get(0).getDetail()).contains("¥225.00");
+        assertThat(report.getRows().get(0).getDetail()).doesNotContain("¥225 ");
         verify(orderImportWriter, never()).write(any(), any());
         verify(orderMapper, never()).insert(any(com.migao.admin.entity.Order.class));
     }
@@ -259,6 +262,11 @@ class OrderImportServiceTest {
         assertThat(order.getActualAmount()).isEqualByComparingTo("225");
         assertThat(order.getCreatedAt())
                 .isEqualTo(OffsetDateTime.parse("2026-01-02T00:00:00+08:00"));
+        // 已完成 + 实收款=订单金额 ⇒ 支付时间必须一起落地（issue #9772：详情页「实收款 ¥1,470.00」
+        // 与「支付时间 -」并存，看起来像收错了钱）；历史支付时点拿不到 ⇒ 以旧单日期归档。
+        assertThat(order.getPaidAt()).isEqualTo(order.getCreatedAt());
+        assertThat(order.getShippedAt()).isNull();
+        assertThat(order.getReceivedAt()).isNull();
 
         List<OrderItem> items = itemsCap.getValue();
         assertThat(items).hasSize(2);

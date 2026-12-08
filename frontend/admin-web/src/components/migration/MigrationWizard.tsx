@@ -25,6 +25,12 @@ import type {
  */
 
 const STEPS = ['上传', '确认列映射', '试运行', '正式导入'] as const
+
+/**
+ * 置信度低于这个值的 AI 建议**不预选**（只在「AI 建议」列里展示，由用户自己选）。
+ * 依据：issue #9772 真机现场 —— 「色号」被以 60% 建议成「缸号」，默认选中等于替商家决定资金级数据。
+ */
+const CONFIDENT_PRESELECT = 0.7
 const ACCEPTED_EXTENSIONS = ['.xlsx', '.xls']
 const EMPTY_FIELDS: MigrationAnalyzeResult['fields'] = []
 
@@ -213,6 +219,11 @@ export function MigrationWizard({ config }: { config: MigrationWizardConfig }) {
     return byIndex
   }, [analyzeResult])
   const mappingPayload = useMemo(() => buildMappingPayload(mapping), [mapping])
+  // 试运行已给出结论：有错误行 ⇒ 后端会整批拒绝（全或无），页面就不该给「可以点」的假信号；
+  // 没有要写的行（全部已存在）⇒ 点了也是一个空提交，同样不给点（issue #9772）。
+  const commitBlocked = (preview?.errorCount ?? 0) > 0
+  const nothingToWrite =
+    preview != null && (preview.newCount ?? 0) === 0 && (preview.updateCount ?? 0) === 0
 
   const currentStep = commitResult ? 4 : preview ? 3 : analyzeResult ? 2 : 1
   const failureUnit = config.failureUnit ?? '行'
@@ -236,8 +247,12 @@ export function MigrationWizard({ config }: { config: MigrationWizardConfig }) {
       const fields = data.fields ?? []
       const suggestions = data.suggestions ?? []
 
-      // 预选 AI 建议：只接受「字段存在 / 下标在表头范围内 / 同一目标字段只认第一条」的建议。
+      // 预选 AI 建议：只接受「字段存在 / 下标在表头范围内 / 同一目标字段只认第一条 / 置信度够高」的建议。
       // 后端降级时 suggestions 可能为空 ⇒ 这里自然落到全部「不导入」，由用户手动选。
+      //
+      // 🔴 低置信度**不预选**（issue #9772 真机现场）：AI 把「色号」以 60% 置信度建议成「缸号」，
+      // 理由自己也写着「语义不完全一致」——但默认选中就等于替商家做了资金级数据的决定。
+      // 语义可疑的列改成「留空 + 右侧照样显示 AI 建议与理由」，让用户显式挑一次。
       const knownFields = new Set(fields.map((field) => field.key))
       const suggested: Record<number, string> = {}
       const used = new Set<string>()
@@ -246,6 +261,7 @@ export function MigrationWizard({ config }: { config: MigrationWizardConfig }) {
         if (suggestion.sourceIndex < 0 || suggestion.sourceIndex >= headers.length) continue
         if (!knownFields.has(suggestion.targetField) || used.has(suggestion.targetField)) continue
         if (suggested[suggestion.sourceIndex]) continue
+        if ((suggestion.confidence ?? 0) < CONFIDENT_PRESELECT) continue
         suggested[suggestion.sourceIndex] = suggestion.targetField
         used.add(suggestion.targetField)
       }
@@ -575,12 +591,20 @@ export function MigrationWizard({ config }: { config: MigrationWizardConfig }) {
                 setCommitError('')
                 setConfirmOpen(true)
               }}
-              disabled={!preview || previewing || committing}
+              disabled={!preview || previewing || committing || commitBlocked || nothingToWrite}
               icon={<Upload className="w-4 h-4" />}
             >
               正式导入
             </Button>
-            {preview && <span className="text-xs text-neutral-500">已试运行，可正式导入</span>}
+            {preview && (
+              <span className="text-xs text-neutral-500">
+                {commitBlocked
+                  ? `有 ${preview.errorCount} 行未通过校验，按逐行原因修正后再导入`
+                  : nothingToWrite
+                    ? '这批数据没有要新建的行（已全部导入过），无需再次导入'
+                    : '已试运行，可正式导入'}
+              </span>
+            )}
           </div>
 
           {previewError && (
