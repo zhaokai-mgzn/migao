@@ -161,3 +161,59 @@
     flex-shrink: 0;
   }
 }
+// 事前说明层（issue #9759）：企微 2/3/4 态 / 48h 额度 / 操作失败原因。
+// 三条配色与语义一一对应（红=发不出去、琥珀=额度、浅红=操作失败），不做「一条通用提示条」：
+// 坐席需要一眼分清「平台限制」「额度」「刚刚那步失败了」。
+.detail-notice {
+  padding: 16px 24px;
+  border-bottom: 1px solid #f2ede5;
+
+  &__text {
+    font-size: 24px;
+    line-height: 1.5;
+  }
+
+  &--blocked {
+    background: #fef2f2;
+
+    .detail-notice__text {
+      color: #b91c1c;
+    }
+  }
+
+  &--budget {
+    background: #fffbeb;
+
+    .detail-notice__text {
+      color: #b45309;
+    }
+  }
+
+  &--error {
+    background: #fee2e2;
+
+    .detail-notice__text {
+      color: #dc2626;
+    }
+  }
+}
+
+// 图片消息（issue #9759）：数据 URL 渲染，读不到图片时回落文字，**不展示媒体 key**
+.msg__image-wrap {
+  max-width: 420px;
+}
+
+.msg__image {
+  width: 360px;
+  max-width: 100%;
+  border-radius: 12px;
+}
+
+.msg__image-fallback {
+  font-size: 24px;
+  color: #b8aa94;
+
+  .msg--agent & {
+    color: rgba(255, 255, 255, 0.8);
+  }
+}
