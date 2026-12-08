@@ -120,6 +120,25 @@ describe('MigrationWizard', () => {
     expect(screen.queryByTestId('import-preview-summary')).not.toBeInTheDocument()
   })
 
+  it('置信度低于 0.7 的 AI 建议不预选（语义可疑的列交给用户显式选）', async () => {
+    const config = makeConfig()
+    config.api.analyze = vi.fn().mockResolvedValue({
+      data: {
+        data: {
+          ...analysis,
+          suggestions: [
+            { sourceIndex: 0, sourceHeader: '色号', targetField: 'dyeLot', confidence: 0.6, reason: '语义不完全一致' },
+          ],
+        },
+      },
+    })
+    await upload(config)
+
+    expect((screen.getByTestId('import-map-0') as HTMLSelectElement).value).toBe('')
+    // 建议仍然可见（含置信度与理由），只是不替用户选
+    expect(screen.getByText(/置信度 60%/)).toBeInTheDocument()
+  })
+
   it('试运行有错误行 ⇒ 正式导入不可点且说明原因（不再给「可正式导入」的假信号）', async () => {
     const config = makeConfig()
     config.api.preview = vi.fn().mockResolvedValue({
