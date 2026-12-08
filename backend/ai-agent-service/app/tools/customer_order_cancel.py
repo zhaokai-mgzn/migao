@@ -26,7 +26,17 @@ LOOKUP_PAGE_SIZE = 50
 
 
 class CustomerOrderCancelTool(BaseTool):
+    """取消未付款订单（**已按 2026-12-08 用户裁定退场**）。
+
+    裁定原文：「顾客下单后不能取消，如果需要取消就走售后转人工取消」。
+    退场形态照 `human_handoff`（文件留、注册去、名单同步 + 类上 `deprecated = True`）：
+    静态守卫据此把它排除在「已注册 / 未注册死工具」闭环之外，模型侧不可达
+    （不在任何 CUSTOMER_*_TOOLS、不在 KF 写工具白名单、不进默认注册表）。
+    不要移除 `deprecated` —— 那会让守卫改判成「死工具」并把本类拉回注册闭环。
+    """
+
     name = "customer_order_cancel"
+    deprecated = True
 
     description = (
         "【触发】顾客要取消**未付款**订单（'取消订单''不要了''退掉'）时调用。"
