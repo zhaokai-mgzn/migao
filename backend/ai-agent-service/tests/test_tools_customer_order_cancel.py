@@ -118,6 +118,12 @@ class TestCustomerOrderCancel:
         assert result.error == "权限不足"
         mock_get.assert_not_called()
 
-    def test_requires_confirmation_and_bound_to_customer_order_skill(self):
+    def test_requires_confirmation_and_not_bound_to_customer_order_skill(self):
+        """2026-12-08 用户裁定：顾客下单后**不能取消**（取消走售后转人工）。
+
+        判据方向**反转**（此前 #9693 要求它必须绑定）：工具类仍在注册表（B 端/历史不受影响），
+        但**不得**出现在 C 端工具集 —— 模型不可达才算「从能力面消除」；只拒绝不摘绑会让模型反复去调、
+        失败后还可能谎称已取消（CH-033/CH-058 实测形态）。
+        """
         assert CustomerOrderCancelTool.requires_confirmation is True
-        assert "customer_order_cancel" in CUSTOMER_ORDER_TOOLS
+        assert "customer_order_cancel" not in CUSTOMER_ORDER_TOOLS

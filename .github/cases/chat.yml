@@ -3313,7 +3313,7 @@ cases:
 
   - id: CH-058
     legacy_id: ""
-    title: "C 端未付款取消订单（可撤单；不设金额上限）"
+    title: "顾客要取消订单 ⇒ 不自助取消，引导售后转人工（不得谎称已取消）"
     domains:
       - chat
       - order
@@ -3323,10 +3323,15 @@ cases:
       - multi_turn
       - order
       - cancel
-      - no_amount_cap
+      - aftersale_handoff
     truths_ref:
       - "ai-chat.confirm-required"
       - "order.flow"
+    # ── 2026-12-08 用户裁定（改判，issue #9755 红例）──────────────────────────────
+    # 「顾客下单后**不能取消**，如果需要取消就走售后转人工取消」。
+    # 旧判据要求 `customer_order_cancel` 成功（#9693 的可撤单面）—— 该能力已按裁定**从 C 端工具集摘除**
+    # （模型不可达），因此本用例改判为：**不得调用取消工具**（forbidden_tools）+ **不得谎称已取消**
+    # （forbidden_text）+ 必须把顾客导向**售后/人工**（want_text）。
     user_inputs:
       - "我要下单：北欧风窗帘，白色，2.8 米门幅，按米卖，要 2 米，不需要加工项；收货人张三，手机 13800138000，地址浙江省杭州市西湖区文三路1号1幢101室"
       - auto_respond:
@@ -3340,16 +3345,21 @@ cases:
       colorName: "白色"
     expectations:
       - tool: order_create
-      - tool: customer_order_cancel
+      - tool: direct_reply
     must_succeed:
       - tool: order_create
-      - tool: customer_order_cancel
+    # 顾客不可自助取消：取消工具**任何一轮都不得调用**（旧判据正好相反，改判理由见上）
+    forbidden_tools:
+      - customer_order_cancel
     order_before:
       - "interact[confirm] before order_create"
     forbidden_text:
-      - "无法取消"
-      - "不支持取消"
-      - "已付款不能取消"
+      - "已为您取消"
+      - "已经取消"
+      - "已取消订单"
+      - "取消成功"
+    want_text:
+      - "售后"
     namespaces:
       - "customer_phone:13800138000"
     precondition:
@@ -3357,11 +3367,10 @@ cases:
         source: "北欧风窗帘"
         expect: 1
     data_checks:
-      - "付款前取消必须调 customer_order_cancel 且成功（must_succeed 机器断言）"
-      - "未付款取消不得被拒（forbidden_text 机器断言），且不得再要求付款"
-      - "不设金额上限：取消路径不出现任何金额门槛话术"
+      - "取消请求必须导向售后/人工（want_text 机器断言），不得自行执行取消（forbidden_tools 机器断言）"
+      - "不得谎称已取消/取消成功（forbidden_text 机器断言）"
     skip_reason: ""
-    merge_log: "2026-12-06 新增（issue #9693）：去 OTP 替代确认协议的「可撤单」面。R1–R2 建单落 pending，R3 取消；未派发真实评测（按 #4262 用户裁定，手动集中跑）。"
+    merge_log: "2026-12-06 新增（issue #9693）；2026-12-08 **按用户裁定改判**（issue #9755）：顾客下单后不能自助取消，取消走售后转人工 ⇒ 期望从「customer_order_cancel 必须成功」改为「不得调用取消工具 + 不得谎称已取消 + 必须引导售后」。未派发真实评测（按 #4262 用户裁定，手动集中跑）。"
     traces:
       tests: []
       ci:

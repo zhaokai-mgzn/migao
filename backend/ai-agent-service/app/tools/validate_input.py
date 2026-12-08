@@ -52,14 +52,10 @@ _VALIDATION_RULES: Dict[str, Dict[str, Any]] = {
             "remark": {"type": str, "label": "备注"},
         },
     },
-    # C 端未付款取消（issue #9693）：单动作写工具，确认卡后执行；order_no 必填。
-    "customer_order_cancel": {
-        "cancel": {
-            "required": ["order_no"],
-            "order_no": {"type": str, "min_len": 1, "label": "订单号"},
-            "cancel_reason": {"type": str, "label": "取消原因"},
-        },
-    },
+    # ⚠️ 2026-12-08 用户裁定「顾客下单后不能取消，取消走售后转人工」⇒ `customer_order_cancel`
+    # 不再绑任何 C 端 skill（模型不可达）⇒ 同步移除它的校验规则：
+    # 留着会形成「validate_input 能校验一个本 skill 执行不了的写工具」的死角（A5 判据红）。
+    # 工具类与注册表条目保留（B 端/历史不受影响），但**没有 skill 绑定** ⇒ 不需要预校验面。
     "order_manage": {
         # 三个此前无规则的 action（issue #3566 核查）：闸门走「该操作无预定义规则」分支，
 # 改前**直接放行**（连 order_id 都不校验——其中 confirm_payment 是**资金动作**）；

@@ -26,8 +26,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 XIAOBU_TOOLS = frozenset({
     # customer_order_skill
     "customer_order_query",
-    # customer_order_skill（issue #9693）：未付款取消（写工具，确认卡后执行；仅 pending + 本人）
-    "customer_order_cancel",
+    # ⚠️ 2026-12-08 用户裁定「顾客下单后不能取消，取消走售后转人工」⇒ `customer_order_cancel`
+    # 已从 C 端 skill 工具集**摘除**（模型不可达）⇒ 本真值集合同步移除。
+    # 留着的后果：覆盖门禁会把「不再可调用的工具」当成 C 端能力，用例断言它 = 永不成立的假绿。
     # issue #8726：收货地址查询已收敛为 customer_order_query 的 recent_address action
     "order_create", "interact",
     # ⚠️ `human_handoff` 已于 2026-09-19 按用户裁定退场（模型不可达）⇒ 从本真值移除：
