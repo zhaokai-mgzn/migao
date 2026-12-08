@@ -190,6 +190,7 @@ export default function ProcessingOrderBlock({
   orderId,
   orderStatus,
   workOrderKind,
+  isImportedHistory,
   operations,
   onStatusChange,
   onReloadReady,
