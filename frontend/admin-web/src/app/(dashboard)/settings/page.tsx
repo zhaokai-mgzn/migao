@@ -67,7 +67,7 @@ import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import Link from 'next/link'
-import { Button, PageHeader } from '@/components/ui'
+import { Button, DecimalInput, PageHeader } from '@/components/ui'
 import { settingsApi, uploadApi, briefingApi, productionApi } from '@/lib/api'
 import { CalcCaliberPanel } from '@/components/settings/CalcCaliberPanel'
 import { RemnantItemSizesPanel } from '@/components/settings/RemnantItemSizesPanel'
@@ -1258,18 +1258,18 @@ function AiDomainPanel() {
               <label htmlFor="ai-ordering-max-amount" className="block text-sm font-medium text-neutral-700 mb-1.5">
                 单笔金额上限（元）
               </label>
-              <input
+              {/* 涉钱面必须走共享原语（issue #8004）：`type="number"` 会吞 `5000.` 中间态与千分位 */}
+              <DecimalInput
                 id="ai-ordering-max-amount"
-                type="number"
+                data-testid="settings-ai-ordering-max-amount"
+                field="单笔金额上限"
                 min={0}
                 max={20000}
-                step="1"
-                inputMode="numeric"
-                data-testid="settings-ai-ordering-max-amount"
-                className="w-40 h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                allowEmpty={false}
                 value={orderingAmountDraft}
-                onChange={(e) => setOrderingAmountDraft(e.target.value)}
+                onChange={setOrderingAmountDraft}
                 onBlur={() => void commitOrderingAmount()}
+                className="w-40"
               />
               <p className="text-xs text-neutral-500 mt-1.5">
                 超过上限一律转人工、不建单（默认 5000；平台上限 20000；0 = 不启用上限）。

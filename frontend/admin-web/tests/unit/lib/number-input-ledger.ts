@@ -58,6 +58,8 @@ export const MIGRATED_FIELDS: readonly MigratedField[] = [
   { file: 'frontend/admin-web/src/app/(dashboard)/products/[id]/ProductDetail.tsx', anchor: 'id="sku-price-editor"', field: 'SKU 行内改价', kind: 'money' },
   { file: 'frontend/admin-web/src/components/approvals/RequestApprovalModal.tsx', anchor: 'data-testid="approval-request-amount"', field: '审批金额', kind: 'money' },
   { file: 'frontend/admin-web/src/components/products/SkuMatrix.tsx', anchor: 'data-testid="sku-batch-price"', field: 'SKU 批量单价', kind: 'money' },
+  // issue #9784：C 端下单单笔金额上限（AI 客服域）
+  { file: 'frontend/admin-web/src/app/(dashboard)/settings/page.tsx', anchor: 'data-testid="settings-ai-ordering-max-amount"', field: 'C 端下单单笔金额上限', kind: 'money' },
   // ── 涉数量面（**text 形态**：去掉 `type="number"`，口径与话术仍由各页既有校验承担）
   { file: 'frontend/admin-web/src/app/(dashboard)/purchase-orders/page.tsx', anchor: 'purchase-form-qty-', field: '采购数量（米）', kind: 'quantity' },
   { file: 'frontend/admin-web/src/app/(dashboard)/inbound-orders/new/page.tsx', anchor: '卷长`}', field: '入库卷长（米）', kind: 'quantity' },

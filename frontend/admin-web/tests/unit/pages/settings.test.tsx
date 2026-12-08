@@ -1271,9 +1271,10 @@ describe('issue #9784：AI 客服域的 AI 能力入口与 C 端下单', () => {
       ),
     )
     mockUpdateAiConfig.mockClear()
+    // 越界（> 平台上限 20000）⇒ `DecimalInput` 不出声回调非法值 + 框下具名报错；不落库
     fireEvent.change(input, { target: { value: '30000' } })
     fireEvent.blur(input)
-    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(await screen.findByTestId('settings-ai-ordering-max-amount-error')).toBeInTheDocument()
     expect(mockUpdateAiConfig).not.toHaveBeenCalled()
   })
 })
