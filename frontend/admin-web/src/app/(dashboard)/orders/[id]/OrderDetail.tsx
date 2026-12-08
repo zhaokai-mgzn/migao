@@ -646,6 +646,8 @@ export default function OrderDetailPage() {
             // issue #7079 第 5 包：要不要作业 / 要哪一型，一律取服务端读面（`work_order_kind`）——
             // 旧写法 `processingItems.length > 0` 只覆盖「含加工项」那一半，卖布单被漏掉 ⇒ 没有生成出口。
             workOrderKind={workOrderKindOf(order)}
+            // issue #9772：历史迁移单（有旧系统单号）不渲染「作废后重新下单」那条指引
+            isImportedHistory={Boolean((order as { externalOrderNo?: string | null }).externalOrderNo)}
             operations={orderOperations}
             onStatusChange={setProcessingOrder}
           />

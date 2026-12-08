@@ -262,6 +262,11 @@ class OrderImportServiceTest {
         assertThat(order.getActualAmount()).isEqualByComparingTo("225");
         assertThat(order.getCreatedAt())
                 .isEqualTo(OffsetDateTime.parse("2026-01-02T00:00:00+08:00"));
+        // 已完成 + 实收款=订单金额 ⇒ 支付时间必须一起落地（issue #9772：详情页「实收款 ¥1,470.00」
+        // 与「支付时间 -」并存，看起来像收错了钱）；历史支付时点拿不到 ⇒ 以旧单日期归档。
+        assertThat(order.getPaidAt()).isEqualTo(order.getCreatedAt());
+        assertThat(order.getShippedAt()).isNull();
+        assertThat(order.getReceivedAt()).isNull();
 
         List<OrderItem> items = itemsCap.getValue();
         assertThat(items).hasSize(2);
