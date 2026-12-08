@@ -999,12 +999,31 @@ class SessionMemory:
                     await self._flush_pending_memories(session_id)
                 except Exception:
                     pass  # flush 失败不影响主流程
-                # 先删除消息
+                # 先删消息
                 delete_messages_sql = text("""
                     DELETE FROM session_messages WHERE session_id = :session_id
                 """)
                 await db.execute(delete_messages_sql, {"session_id": session_id})
-                
+
+                # 🔴 issue #9788（生产实测）：`sessions(id)` 被 6 张子表外键引用 —— 只删
+                # messages + sessions 时，**发过工具调用**的会话（会写 playbook_reproductions /
+                # session_states）删除会撞外键 ⇒ 500。按 FK 子 → 父顺序清干净；对没有这些行的
+                # 会话是幂等空删（普通会话行为不变）。
+                for child_table, child_key in (
+                    ("playbook_reproductions", "session_id"),
+                    ("playbook_reproductions", "ai_session_id"),
+                    ("session_states", "session_id"),
+                    ("kf_outbox", "session_id"),
+                    ("kf_handoff", "session_id"),
+                    ("kf_send_budget", "session_id"),
+                    ("kf_session_remote", "session_id"),
+                ):
+                    # 表名/列名是本函数内的**常量**，不接受外部输入（无注入面）
+                    await db.execute(
+                        text(f"DELETE FROM {child_table} WHERE {child_key} = :session_id"),
+                        {"session_id": session_id},
+                    )
+
                 # 再删除会话
                 delete_session_sql = text("""
                     DELETE FROM sessions WHERE id = :session_id

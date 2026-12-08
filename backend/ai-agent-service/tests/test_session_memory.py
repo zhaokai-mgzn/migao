@@ -385,11 +385,27 @@ class TestDeleteSession:
             result = await memory.delete_session(session_id="sess_001")
 
         assert result is True
-        # 两次 execute：DELETE messages + DELETE sessions
-        assert mock_db.execute.call_count == 2
+        # issue #9788：子表清理（7 条）+ DELETE messages + DELETE sessions = 9 条 execute
+        assert mock_db.execute.call_count == 9
         mock_db.commit.assert_called_once()
         # 会话末聚合（issue #2815）：删除前先 flush 候选记忆，避免丢失
         mock_flush.assert_awaited_once_with("sess_001")
+
+    async def test_delete_session_clears_referencing_tables_before_parent(self, memory, mock_db):
+        """issue #9788：带工具调用的会话删除必 500（外键）⇒ 子表必须先于 sessions 删除。"""
+        with patch("app.memory.session_memory.SessionMemory._flush_pending_memories",
+                   new_callable=AsyncMock):
+            assert await memory.delete_session(session_id="sess_tool") is True
+
+        sqls = [str(call.args[0]) for call in mock_db.execute.call_args_list]
+        parent_idx = next(i for i, sql in enumerate(sqls) if "DELETE FROM sessions WHERE id" in sql)
+        for child in ("playbook_reproductions", "session_states",
+                      "kf_outbox", "kf_handoff", "kf_send_budget", "kf_session_remote"):
+            child_idx = next(i for i, sql in enumerate(sqls) if child in sql)
+            assert child_idx < parent_idx, f"{child} 必须在 sessions 之前删除（否则撞外键 500）"
+        # messages 也要在 sessions 之前
+        msg_idx = next(i for i, sql in enumerate(sqls) if "session_messages" in sql)
+        assert msg_idx < parent_idx
 
     async def test_delete_session_db_error(self, memory, mock_db):
         """删除会话 - 数据库错误"""
