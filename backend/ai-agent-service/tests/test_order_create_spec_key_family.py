@@ -375,7 +375,11 @@ class TestCraftSpecEnumGate:
         )
 
     def test_valid_craft_spec_passes(self):
-        """合法值（与工序库枚举逐字一致）⇒ 放行。"""
+        """合法值（与工序库枚举逐字一致）⇒ 放行。
+
+        issue #9755 起：填了 `craft` 就必须逐项写 `processingItems`（漏传 ⇒ 漏收加工费），
+        故本用例补一条最小合法加工项；工艺规格本身的枚举判定未变。
+        """
         assert OrderCreateTool._validate_processing_info(0, {
             "curtainType": "纱帘",
             "craft": "打孔",
@@ -384,6 +388,7 @@ class TestCraftSpecEnumGate:
             "isShaped": False,
             "metersSource": "跟随主布",
             "specialOptions": ["拼2次", "加铅块"],
+            "processingItems": [{"id": "pi-1", "name": "打孔", "unit": "米", "quantity": 3}],
         }) is None
 
     def test_absent_craft_spec_keys_pass(self):

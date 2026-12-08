@@ -443,6 +443,10 @@ class TestOrderCreatePayload:
                 "formula": "pleat", "craftTier": "economy",
                 "hasPattern": False, "corner": "转角",
                 "pleat_count": 48, "fullness": 2.0, "fullness_actual": 1.86,
+                # issue #9755：填了 craft 就必须逐项写加工项（`processing_items_missing` 闸门）；
+                # 本判据只关心「11 个要素原样上行」，故补一条最小合法加工项。
+                "processingItems": [
+                    {"id": "pi-1", "name": "打孔", "unit": "米", "quantity": 3}],
             },
         }]
 
@@ -680,3 +684,44 @@ class TestOrderingAmountCap:
 
     def test_zero_limit_disabled(self, tool):
         assert tool.customer_ordering_over_amount(self._customer(tool, 0), [{"subtotal": 10**9}]) is None
+
+
+class TestProcessingItemsFailFast:
+    """「填了工艺却漏传加工项」必须被写面拦下（issue #9755，判定档 OR-014 实证）。
+
+    病灶现场（run 47949070684）：模型查了 `processing_item_query`、把 `craft=打孔` 写进
+    `processing_info`，**却没传 `processingItems`** ⇒ 顾客在确认卡上看到的加工费与实际
+    落库/收款金额可能不一致（漏收加工费）。工具描述里早已写明「把所选写入 processingItems」，
+    但只靠描述已被实测证明可漏 ⇒ 在写面 fail-fast，模型下一轮补齐即可自愈。
+
+    两条：① 有 craft + 无加工项 ⇒ 拒绝并点名 `processing_items_missing`；
+    ② 无 craft（普通商品）⇒ 不传加工项**合法**（不得把闸门变成全局硬门槛）。
+    """
+
+    @pytest.mark.asyncio
+    async def test_craft_without_processing_items_is_rejected(self, tool, agent_ctx):
+        result = await tool.execute(
+            context=agent_ctx, customer_name="张三", customer_phone="13800138000",
+            items=[{
+                "product_name": "遮光窗帘", "quantity": 3, "unit_price": 168, "subtotal": 504,
+                "processing_info": {"curtainType": "布帘", "craft": "打孔"},
+            }],
+        )
+        assert result.success is False
+        assert result.error == "processing_items_missing"
+        assert "processingItems" in (result.suggestion or "")
+
+    @pytest.mark.asyncio
+    async def test_no_craft_without_processing_items_is_allowed(self, tool, agent_ctx):
+        with patch.object(tool, "_needs_sms_verification", return_value=False), \
+             patch("app.tools.order_create.get_admin_api_client") as gc:
+            gc.return_value.post = AsyncMock(return_value={"success": True, "data": {"id": "o1"}})
+            _with_library(gc.return_value, 168.0, name="遮光窗帘")
+            result = await tool.execute(
+                context=agent_ctx, customer_name="张三", customer_phone="13800138000",
+                items=[{
+                    "product_name": "遮光窗帘", "quantity": 3, "unit_price": 168, "subtotal": 504,
+                    "processing_info": {"curtainType": "布帘"},
+                }],
+            )
+        assert result.success is True

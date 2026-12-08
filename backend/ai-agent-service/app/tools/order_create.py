@@ -1326,8 +1326,32 @@ class OrderCreateTool(BaseTool):
                 "负加工费会把订单总额拉低（顾客少付钱、财务对账对不上）")
             if rejected is not None:
                 return rejected
+        # 工艺已填但加工项整段缺席（issue #9755，2026-12-08 判定档 OR-014 实证）：
+        # 模型查了目录、把 craft=打孔 写进 processing_info，**却没传 processingItems**
+        # ⇒ 顾客在确认卡上看到的加工费与实际落库/收款金额可能不一致（漏收风险）。
+        # 工具描述早写了「把所选写入 processingItems」与「未询问就直接建单 = 漏收加工费 = 禁止行为」，
+        # 但**只靠描述**已被实测证明可漏 ⇒ 在写面 fail-fast（模型下一轮补齐即可自愈）。
+        # 只在**有 craft** 时拦：普通商品（无工艺规格）不传加工项是合法的，
+        # 这里不能变成全局硬门槛（否则所有散剪单都被挡）。
         raw_items = pinfo.get("processingItems")
         if raw_items is None:
+            if str(pinfo.get("craft") or "").strip():
+                return ToolResult(
+                    success=False,
+                    error="processing_items_missing",
+                    message=(
+                        f"{where}填了加工工艺「{pinfo.get('craft')}」，但 "
+                        f"processing_info.processingItems 整段缺失 —— 顾客选的加工项必须逐项写进"
+                        f" processingItems（quantity = 该行面料米数），否则加工费漏收、"
+                        f"确认卡金额与实际收款对不上。"
+                    ),
+                    suggestion=(
+                        "先调 processing_item_query 拿加工项目录，把顾客选中的项逐条写入 "
+                        "processingItems: [{id, name, unit, quantity}]（quantity = items[i].quantity），"
+                        "再把加工费合计写进 processingFee 并计入总额；若顾客明确不要任何加工项，"
+                        "请不要填 craft（只用 curtainType 表达帘种），并在回复里说明加工费为 0。"
+                    ),
+                )
             return None
         if not isinstance(raw_items, list):
             return ToolResult(
