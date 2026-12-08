@@ -24,7 +24,7 @@ public final class InventoryImportFields {
                     List.of("剩余米数", "剩余数量", "库存数量", "当前库存", "剩余库存", "结存数量",
                             "可用库存", "库存", "数量", "米数")),
             new MigrationField("dyeLot", "缸号", false, "string",
-                    List.of("缸号", "缸次", "染色缸号", "色号")),
+                    List.of("缸号", "缸次", "染色缸号")),
             new MigrationField("legacyBatchNo", "旧系统批次号", false, "string",
                     List.of("旧系统批次号", "批次号", "批号", "入库批次")),
             new MigrationField("unitCost", "入库单价", false, "decimal",

@@ -181,6 +181,9 @@ class OrderImportServiceTest {
         assertThat(report.getRows().get(0).getKey()).isEqualTo("SO-1");
         assertThat(report.getRows().get(0).getLabel()).isEqualTo("张三");
         assertThat(report.getRows().get(0).getDetail()).contains("2 行").contains("225");
+        // 金额一律两位小数（issue #9772：真机验收里同一列出现 ¥1764 与 ¥918.0 混排）
+        assertThat(report.getRows().get(0).getDetail()).contains("¥225.00");
+        assertThat(report.getRows().get(0).getDetail()).doesNotContain("¥225 ");
         verify(orderImportWriter, never()).write(any(), any());
         verify(orderMapper, never()).insert(any(com.migao.admin.entity.Order.class));
     }

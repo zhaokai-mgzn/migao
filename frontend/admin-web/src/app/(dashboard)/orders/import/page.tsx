@@ -25,7 +25,7 @@ export default function OrderImportPage() {
           <>
             <strong className="text-neutral-800">旧订单号是唯一识别号</strong>
             ：同一份文件重跑不会重复导入。历史订单按「已完成」归档，<strong>不扣库存、不进生产、不生成待收款</strong>；
-            商品本期不支持导入，货号需先在「商品」里建好。
+            本批只导入历史订单，不含商品主数据 —— 这些货号要先在「商品」里建好。
           </>
         ),
         previewHint: '试运行只检查文件与货号，不会写订单；确认结果无误后再正式导入。',
@@ -37,7 +37,7 @@ export default function OrderImportPage() {
               {report.skipCount} 张。
             </p>
             <p className="text-neutral-500">
-              历史订单会按「已完成」归档：不扣库存、不进生产、不生成待收款。请确认文件和列映射无误。
+              历史订单会按「已完成」归档：不扣库存、不进生产、不生成待收款。
             </p>
           </>
         ),

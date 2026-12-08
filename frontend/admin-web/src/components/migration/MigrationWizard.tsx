@@ -213,6 +213,11 @@ export function MigrationWizard({ config }: { config: MigrationWizardConfig }) {
     return byIndex
   }, [analyzeResult])
   const mappingPayload = useMemo(() => buildMappingPayload(mapping), [mapping])
+  // 试运行已给出结论：有错误行 ⇒ 后端会整批拒绝（全或无），页面就不该给「可以点」的假信号；
+  // 没有要写的行（全部已存在）⇒ 点了也是一个空提交，同样不给点（issue #9772）。
+  const commitBlocked = (preview?.errorCount ?? 0) > 0
+  const nothingToWrite =
+    preview != null && (preview.newCount ?? 0) === 0 && (preview.updateCount ?? 0) === 0
 
   const currentStep = commitResult ? 4 : preview ? 3 : analyzeResult ? 2 : 1
   const failureUnit = config.failureUnit ?? '行'
@@ -575,12 +580,20 @@ export function MigrationWizard({ config }: { config: MigrationWizardConfig }) {
                 setCommitError('')
                 setConfirmOpen(true)
               }}
-              disabled={!preview || previewing || committing}
+              disabled={!preview || previewing || committing || commitBlocked || nothingToWrite}
               icon={<Upload className="w-4 h-4" />}
             >
               正式导入
             </Button>
-            {preview && <span className="text-xs text-neutral-500">已试运行，可正式导入</span>}
+            {preview && (
+              <span className="text-xs text-neutral-500">
+                {commitBlocked
+                  ? `有 ${preview.errorCount} 行未通过校验，按逐行原因修正后再导入`
+                  : nothingToWrite
+                    ? '这批数据没有要新建的行（已全部导入过），无需再次导入'
+                    : '已试运行，可正式导入'}
+              </span>
+            )}
           </div>
 
           {previewError && (

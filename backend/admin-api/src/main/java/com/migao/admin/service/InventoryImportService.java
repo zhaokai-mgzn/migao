@@ -135,7 +135,7 @@ public class InventoryImportService {
         }
         String message = failCount > 0
                 ? "共 " + validated.size() + " 行，" + failCount + " 行未通过校验 ⇒ "
-                + "正式导入将**一行都不写**（库存是资金级数据，全或无）—— 请先按逐行原因修正文件"
+                + "正式导入将一行都不写（库存是资金级数据，全或无）—— 请先按逐行原因修正文件"
                 : "全部 " + okCount + " 行通过校验：正式导入将建一张期初入库单并过账（全或无）";
         return MigrationReport.builder()
                 .mode("preview")
@@ -174,7 +174,7 @@ public class InventoryImportService {
                     .failedCount(validated.size())
                     .runId(runId)
                     .message("共 " + validated.size() + " 行，" + failCount + " 行未通过校验 ⇒ "
-                            + "**未建账**（一行都没写、库存一分未动）—— 按逐行原因修正后再导入")
+                            + "未建账（一行都没写、库存一分未动）—— 按逐行原因修正后再导入")
                     .rows(reportRows)
                     .build();
         }

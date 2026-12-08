@@ -1,4 +1,4 @@
-// case_ids: MIG-017
+// case_ids: MIG-017, MIG-018
 //
 // 迁移助手共用四步动线（issue #9761）的组件级判据：
 // - 上传后预选 AI 建议、必填列门禁；
@@ -118,6 +118,43 @@ describe('MigrationWizard', () => {
     fireEvent.change(screen.getByTestId('import-map-0'), { target: { value: '' } })
     expect(screen.getByRole('button', { name: '正式导入' })).toBeDisabled()
     expect(screen.queryByTestId('import-preview-summary')).not.toBeInTheDocument()
+  })
+
+  it('试运行有错误行 ⇒ 正式导入不可点且说明原因（不再给「可正式导入」的假信号）', async () => {
+    const config = makeConfig()
+    config.api.preview = vi.fn().mockResolvedValue({
+      data: {
+        data: {
+          ...previewReport,
+          newCount: 2,
+          errorCount: 1,
+          failedCount: 0,
+          message: '共 3 行，1 行未通过校验 ⇒ 正式导入将一行都不写',
+        },
+      },
+    })
+    await upload(config)
+
+    fireEvent.click(screen.getByRole('button', { name: '试运行' }))
+    await screen.findByTestId('import-preview-summary')
+
+    expect(screen.getByRole('button', { name: '正式导入' })).toBeDisabled()
+    expect(screen.getByText(/有 1 行未通过校验，按逐行原因修正后再导入/)).toBeInTheDocument()
+    expect(screen.queryByText('已试运行，可正式导入')).not.toBeInTheDocument()
+  })
+
+  it('全部已存在（新建 0 / 跳过 N）⇒ 正式导入不可点，提示无需再次导入', async () => {
+    const config = makeConfig()
+    config.api.preview = vi.fn().mockResolvedValue({
+      data: { data: { ...previewReport, newCount: 0, skipCount: 2, errorCount: 0 } },
+    })
+    await upload(config)
+
+    fireEvent.click(screen.getByRole('button', { name: '试运行' }))
+    await screen.findByTestId('import-preview-summary')
+
+    expect(screen.getByRole('button', { name: '正式导入' })).toBeDisabled()
+    expect(screen.getByText(/没有要新建的行（已全部导入过），无需再次导入/)).toBeInTheDocument()
   })
 
   it('试运行后确认才调用 commit，并展示逐行结果', async () => {

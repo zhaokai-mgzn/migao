@@ -192,6 +192,9 @@ class InventoryImportServiceTest {
         assertThat(report.getNewCount()).isZero();
         assertThat(report.getErrorCount()).isEqualTo(2);
         assertThat(report.getMessage()).contains("一行都不写");
+        // 商家页面不吃 Markdown（issue #9772：星号会原样显示成 **一行都不写**）
+        assertThat(report.getMessage()).doesNotContain("**");
+        assertThat(report.getRows()).allSatisfy(row -> assertThat(row.getMessage()).doesNotContain("**"));
         assertThat(report.getRows().get(0).getMessage()).contains("1 位小数");
         assertThat(report.getRows().get(1).getMessage()).contains("NOPE").contains("不存在");
     }
@@ -241,6 +244,8 @@ class InventoryImportServiceTest {
         assertThat(report.getFailedCount()).isEqualTo(2);
         assertThat(report.getCreatedCount()).isZero();
         assertThat(report.getMessage()).contains("未建账").contains("库存一分未动");
+        assertThat(report.getMessage()).doesNotContain("**");
+        assertThat(report.getRows()).allSatisfy(row -> assertThat(row.getMessage()).doesNotContain("**"));
         verify(inboundOrderService, never()).create(any(), any(), anyString());
         verify(inboundOrderService, never()).post(anyString(), any(), anyString());
     }

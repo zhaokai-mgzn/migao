@@ -573,7 +573,8 @@ public class OrderImportService {
                 ? group.customerName
                 : (group.customerPhone != null ? group.customerPhone : "");
         String detail = group.lines.size() + " 行"
-                + (group.total == null ? "" : " · ¥" + group.total.toPlainString());
+                + (group.total == null ? "" : " · ¥"
+                        + group.total.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
         return MigrationReport.Row.builder()
                 .rowNo(group.firstRowNo)
                 .key(group.externalOrderNo == null ? "" : group.externalOrderNo)
