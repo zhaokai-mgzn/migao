@@ -336,7 +336,22 @@ class MoneyEntryPrecisionMetaGuardTest {
                         "批次消耗台账的 unitCost 取自批次库列回读值"),
                 site("com/migao/admin/support/fieldtruth/CustomerProfileTruthMask.java", "setTotalRefundAmount",
                         Admission.NO_NEW_INPUT_SOURCE,
-                        "PII 脱敏：把金额置 null，不产生任何金额值")
+                        "PII 脱敏：把金额置 null，不产生任何金额值"),
+                // ── 迁移助手（issue #9761）：历史订单金额来自外部 Excel，落库前逐项准入 ──
+                site("com/migao/admin/service/OrderImportService.java", "setUnitPrice", Admission.GATED,
+                        "历史订单明细单价（外部 Excel 输入）：parseUnitPrice 落库前过 "
+                                + "MoneyScale.requireTwoDecimalsOrNull（超 2 位小数直接拒绝，不静默四舍五入）"),
+                site("com/migao/admin/service/OrderImportService.java", "setTotalAmount", Admission.GATED,
+                        "历史订单总额 = Σ 已准入小计，在 resolveGroups 里再过 "
+                                + "MoneyScale.requireTwoDecimalsOrNull（\"积\" 也可能超精度）"),
+                site("com/migao/admin/service/OrderImportService.java", "setActualAmount", Admission.GATED,
+                        "历史订单实收 = 总额（同一已准入值，不引入新精度）"),
+                site("com/migao/admin/service/OrderImportService.java", "setDiscountAmount",
+                        Admission.NO_NEW_INPUT_SOURCE,
+                        "历史订单恒写 BigDecimal.ZERO（代码常量；本期不迁移优惠）"),
+                site("com/migao/admin/service/OrderImportService.java", "setRefundAmount",
+                        Admission.NO_NEW_INPUT_SOURCE,
+                        "历史订单恒写 BigDecimal.ZERO（代码常量；本期不迁移退款）")
         );
     }
 

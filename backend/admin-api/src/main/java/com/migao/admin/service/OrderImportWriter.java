@@ -2,7 +2,6 @@ package com.migao.admin.service;
 
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.OrderItem;
-import com.migao.admin.mapper.OrderItemMapper;
 import com.migao.admin.mapper.OrderMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -17,20 +16,20 @@ import java.util.List;
  * {@link OrderImportService} 里自调用（this.write）代理不生效 ⇒ 「明细写失败但订单已插入」的半张单
  * 会留在库里，而报告还说失败 —— 这正是订单迁移最不可接受的形态。分批提交（逐单事务）而不是
  * 整批一个事务，是因为订单是**非资金级、逐单可重跑**的（与库存的全或无相反）。</p>
+ *
+ * <p>明细插入走 {@link OrderSharedParts#insertImportedItems} —— `orderItemMapper.insert` 的
+ * **唯一实现点**仍在共享部件里，本类只负责事务边界。</p>
  */
 @Service
 @RequiredArgsConstructor
 public class OrderImportWriter {
 
     private final OrderMapper orderMapper;
-    private final OrderItemMapper orderItemMapper;
+    private final OrderSharedParts orderSharedParts;
 
     @Transactional(rollbackFor = Exception.class)
     public void write(Order order, List<OrderItem> items) {
         orderMapper.insert(order);
-        for (OrderItem item : items) {
-            item.setOrderId(order.getId());
-            orderItemMapper.insert(item);
-        }
+        orderSharedParts.insertImportedItems(order.getId(), items);
     }
 }

@@ -4,7 +4,6 @@ package com.migao.admin.service;
 
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.OrderItem;
-import com.migao.admin.mapper.OrderItemMapper;
 import com.migao.admin.mapper.OrderMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,32 +22,31 @@ import static org.mockito.Mockito.verify;
  *
  * <p>为什么它是独立类：`@Transactional` 走 Spring 代理，放在导入服务里自调用不会生效 ⇒
  * 「明细写失败但订单已插入」会留下半张单，而报告还说失败。本判据同时钉住
- * ① item 的 `orderId` 由写入点统一回填；② 方法带 `@Transactional`（防后人把事务注解删掉）。</p>
+ * ① 明细写入委托给共享部件（`orderItemMapper.insert` 的唯一实现点仍在 `OrderSharedParts`）；
+ * ② 方法带 `@Transactional`（防后人把事务注解删掉）。</p>
  */
 @ExtendWith(MockitoExtension.class)
 class OrderImportWriterTest {
 
     @Mock private OrderMapper orderMapper;
-    @Mock private OrderItemMapper orderItemMapper;
+    @Mock private OrderSharedParts orderSharedParts;
 
     @InjectMocks private OrderImportWriter writer;
 
     @Test
-    void insertsOrderThenItemsWithOrderId() {
+    void insertsOrderThenDelegatesItemsToSharedParts() {
         Order order = new Order();
         order.setId("order-1");
         OrderItem first = new OrderItem();
         first.setSkuCode("SKU-1");
         OrderItem second = new OrderItem();
         second.setSkuCode("SKU-2");
+        List<OrderItem> items = List.of(first, second);
 
-        writer.write(order, List.of(first, second));
+        writer.write(order, items);
 
         verify(orderMapper).insert(order);
-        verify(orderItemMapper).insert(first);
-        verify(orderItemMapper).insert(second);
-        assertThat(first.getOrderId()).isEqualTo("order-1");
-        assertThat(second.getOrderId()).isEqualTo("order-1");
+        verify(orderSharedParts).insertImportedItems("order-1", items);
     }
 
     @Test

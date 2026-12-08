@@ -303,6 +303,25 @@ public class OrderSharedParts {
     }
 
     /**
+     * 迁移历史订单的明细写入（issue #9761）：只写 `order_items` 快照字段，不走建单定价 / 加工费 /
+     * 整卷分配。
+     *
+     * <p><b>为什么放在本类</b>：`orderItemMapper.insert` 的**唯一实现点**是本类
+     * （{@code OrderSharedPartsTest} 的元守卫按片段扫描现取命中集）。迁移若在
+     * {@link OrderImportWriter} 里自写一遍，守卫会判「共享部件出现第二份」—— 而它防的正是
+     * 「改一处、漏一处」。本方法只回填 orderId 并逐行插入，不做任何金额计算。</p>
+     */
+    public void insertImportedItems(String orderId, List<OrderItem> items) {
+        if (items == null) {
+            return;
+        }
+        for (OrderItem item : items) {
+            item.setOrderId(orderId);
+            orderItemMapper.insert(item);
+        }
+    }
+
+    /**
      * 定价改写审计（issue #7375 段 2）：`action = price_server_override`，details 带逐行
      * 「客户端价 → 服务端价 / 命中层级」。
      *
