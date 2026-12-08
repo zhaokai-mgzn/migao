@@ -432,6 +432,16 @@ CARD_DB_CONSISTENCY_LEDGER: dict = {
                   "（`before` ↔ GET 当前真值逐键比对，不符即零写入），不在本台账的比对载体射程内 ——"
                   " 是「结构上无从比对」，不是「没登记」。",
     },
+    "customer_order_cancel": {
+        "stance": UNDECIDABLE,
+        "anchor": "#9755",
+        "issue": "#9755",
+        "owner": "C 端订单取消（已按 2026-12-08 用户裁定退场）",
+        "reason": "工具已退场：不再绑定 C 端 skill、退出 KF 白名单、不再注册进默认注册表 ⇒ 模型不可达；"
+                  "本条目仅作**台账登记**（F22 元守卫要求每条落库写路径表态），"
+                  "无卡值↔落库比对载体；工具类文件保留（直测类单测仍跑）。"
+                  "反回退判据：backend/ai-agent-service/tests/test_c_end_no_self_cancel.py",
+    },
     "order_manage": {
         "stance": UNDECIDABLE,
         "anchor": "#4025",
