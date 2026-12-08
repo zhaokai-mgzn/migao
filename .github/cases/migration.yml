@@ -482,3 +482,28 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: MIG-019
+    legacy_id: ""
+    title: "历史订单导入成功后给出「查看已导入订单」入口（放宽时间范围）"
+    domains:
+      - order
+      - ui
+    tier: normal
+    tags:
+      - ui
+      - preview
+    truths_ref: []
+    user_inputs:
+      - "打开 /orders/import，上传订单 Excel 并正式导入成功"
+    expectations: []
+    data_checks:
+      - "导入成功面板出现「查看已导入订单」链接，href 带 startDate=2000-01-01 与 endDate=当天 —— 订单列表默认只显示近一个月，历史单 created_at 是旧日期，不放宽就看不见（issue #9774，主流做法：导入结果页给结果入口，而不是把全站默认筛选改成不限）"
+    skip_reason: "[frontend-contract] 页面行为由 admin-web Vitest/RTL 验证；真实登录截图见 issue #9774 的验收记录"
+    merge_log: "2026-12-08 新增（issue #9774）：迁移导入可见性裁定"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/MigrationWizard.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
