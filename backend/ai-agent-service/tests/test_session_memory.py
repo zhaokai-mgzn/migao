@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.exc import IntegrityError
 
-from app.memory.session_memory import SessionMemory
+from app.memory.session_memory import SESSION_CHILD_TABLES, SessionMemory
 
 
 class MockDBResult:
@@ -407,19 +407,21 @@ class TestDeleteSession:
 
     async def test_delete_session_success(self, memory, mock_db):
         """成功删除会话"""
+        mock_db.execute.return_value = MockDBResult(rows=list(SESSION_CHILD_TABLES))
         with patch("app.memory.session_memory.SessionMemory._flush_pending_memories",
                    new_callable=AsyncMock) as mock_flush:
             result = await memory.delete_session(session_id="sess_001")
 
         assert result is True
-        # issue #9788：子表清理（7 条）+ DELETE messages + DELETE sessions = 9 条 execute
-        assert mock_db.execute.call_count == 9
+        # issue #9788：1 条结构探测（information_schema）+ 7 条子表清理 + DELETE messages + sessions = 10 条
+        assert mock_db.execute.call_count == 10
         mock_db.commit.assert_called_once()
         # 会话末聚合（issue #2815）：删除前先 flush 候选记忆，避免丢失
         mock_flush.assert_awaited_once_with("sess_001")
 
     async def test_delete_session_clears_referencing_tables_before_parent(self, memory, mock_db):
         """issue #9788：带工具调用的会话删除必 500（外键）⇒ 子表必须先于 sessions 删除。"""
+        mock_db.execute.return_value = MockDBResult(rows=list(SESSION_CHILD_TABLES))
         with patch("app.memory.session_memory.SessionMemory._flush_pending_memories",
                    new_callable=AsyncMock):
             assert await memory.delete_session(session_id="sess_tool") is True

@@ -1030,8 +1030,20 @@ class SessionMemory:
                 # 清单的单一真值 = 模块常量 `SESSION_CHILD_TABLES`（类级守卫：
                 # `tests/test_session_memory.py::test_child_table_ledger_covers_schema_fks`
                 # 读 schema.sql 的 `REFERENCES sessions(id)` 反向核对 —— 新增子表漏登记即红）。
+                # 清单要按**实际库结构**过滤（issue #9788 现场：测试库的 playbook_reproductions
+                # 还没有 ai_session_id 列 ⇒ 无脑 DELETE 报 ProgrammingError，整事务回滚仍 500）。
+                # 表名是模块常量，拼进 IN 列表无注入面。
+                child_tables = sorted({table for table, _ in SESSION_CHILD_TABLES})
+                in_list = ", ".join(f"'{t}'" for t in child_tables)
+                existing = await db.execute(text(
+                    "SELECT table_name, column_name FROM information_schema.columns "
+                    "WHERE table_schema = current_schema() "
+                    f"AND table_name IN ({in_list})"
+                ))
+                present = {(row[0], row[1]) for row in existing.fetchall()}
                 for child_table, child_key in SESSION_CHILD_TABLES:
-                    # 表名/列名是本函数内的**常量**，不接受外部输入（无注入面）
+                    if (child_table, child_key) not in present:
+                        continue
                     await db.execute(
                         text(f"DELETE FROM {child_table} WHERE {child_key} = :session_id"),
                         {"session_id": session_id},
