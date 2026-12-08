@@ -62,7 +62,7 @@
  * - 算料域面板要**整份配置**（聚合端点只给 `source`）⇒ 那一个读面仍在本文（同一个码）。
  */
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { AlertCircle, ArrowRight, Bell, Bot, Building2, MessageSquare, Newspaper, QrCode } from 'lucide-react'
+import { AlertCircle, ArrowRight, Bell, BookOpen, Bot, Brain, Building2, MessageSquare, Newspaper, QrCode } from 'lucide-react'
 import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
@@ -1023,6 +1023,31 @@ function EnterpriseDomainPanel() {
               </div>
             )}
           </div>
+
+          {/* 操作日志（issue #9784）：治理面入口放在「企业信息」域 —— 与「谁能改企业设置」同一心智；
+              改前它只是设置页右上角按钮（用户实测找不到）。接口同码 `system:manage`，非管理员不渲染。 */}
+          {has('system:manage') ? (
+            <div className="border-t border-neutral-100 pt-6">
+              <Link
+                href="/settings/audit-logs"
+                data-testid="audit-logs-entry"
+                className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 px-4 py-3 transition-colors hover:border-primary-300 hover:bg-primary-50/40"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-lg bg-primary-50 flex items-center justify-center flex-shrink-0">
+                    <Newspaper className="w-4 h-4 text-primary-600" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-neutral-800">操作日志</span>
+                    <span className="block text-xs text-neutral-500">
+                      查「谁在什么时候改了什么、成功没有」；含登录与 AI 工具调用留痕
+                    </span>
+                  </span>
+                </span>
+                <ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0" />
+              </Link>
+            </div>
+          ) : null}
         </div>
       )}
     </div>
@@ -1032,9 +1057,18 @@ function EnterpriseDomainPanel() {
 /** 四·企业与账号的 `ai` 域：从「AI 客服设置」tab 原样搬入的编辑面 */
 function AiDomainPanel() {
   const { has } = usePermission()
-  const defaultAiConfig: AiConfig = { botName: '智能客服', greetingTemplate: '' }
+  // issue #9784：C 端下单开关 / 金额上限与 `TenantAiConfig` 的默认值同源（后端默认关 / 5000）
+  const defaultAiConfig: AiConfig = {
+    botName: '智能客服',
+    greetingTemplate: '',
+    aiOrderingEnabled: false,
+    aiOrderingMaxAmount: 5000,
+  }
   const [aiConfig, setAiConfig] = useState<AiConfig>(defaultAiConfig)
   const [loadingAiConfig, setLoadingAiConfig] = useState(false)
+  // 金额输入框的草稿（字符串）：失焦才校验并落库（与名称/欢迎语同一「即时保存」口径）
+  const [orderingAmountDraft, setOrderingAmountDraft] = useState('5000')
+  const [savingOrdering, setSavingOrdering] = useState(false)
   const savedAiSnapshot = useRef({ botName: '', greetingTemplate: '' })
 
   // 加载 AI 客服设置
@@ -1044,6 +1078,7 @@ function AiDomainPanel() {
       const res = await settingsApi.getAiConfig()
       if (res.data.data) {
         setAiConfig({ ...defaultAiConfig, ...res.data.data })
+        setOrderingAmountDraft(String(res.data.data.aiOrderingMaxAmount ?? 5000))
         // #5899：同上的已落库基线（AI 客服名称 / 欢迎语）
         savedAiSnapshot.current.botName = res.data.data.botName || ''
         savedAiSnapshot.current.greetingTemplate = res.data.data.greetingTemplate || ''
@@ -1077,6 +1112,41 @@ function AiDomainPanel() {
       toast.error('保存失败')
       await loadAiConfig()
     }
+  }
+
+  /**
+   * C 端 AI 自动下单（issue #9784）：开闸开关 + 单笔金额上限。
+   *
+   * 为什么入口必须在这里：这两项是**AI 客服能力的一部分**（顾客在微信里说清需求 → AI 建单），
+   * 改前只在 `PUT /api/admin/tenant/ai-config` 有字段、页面上**没有任何控件** ——
+   * 商家既看不到「是不是开了」，也改不了上限。默认关 / 默认 5000 由后端与 `defaultAiConfig` 同源表达。
+   */
+  const saveOrdering = async (patch: { aiOrderingEnabled?: boolean; aiOrderingMaxAmount?: number }) => {
+    setSavingOrdering(true)
+    try {
+      await settingsApi.updateAiConfig({ ...aiConfig, ...patch })
+      setAiConfig((prev) => ({ ...prev, ...patch }))
+      if (patch.aiOrderingMaxAmount != null) setOrderingAmountDraft(String(patch.aiOrderingMaxAmount))
+      toast.success('已保存')
+    } catch {
+      toast.error('保存失败')
+      await loadAiConfig()
+    } finally {
+      setSavingOrdering(false)
+    }
+  }
+
+  const commitOrderingAmount = async () => {
+    const raw = orderingAmountDraft.trim()
+    const value = Number(raw)
+    // 服务端是 [0, 20000]（越界 422）；前端先拦一次：越界不把非法值留在框里、也不发请求
+    if (raw === '' || !Number.isFinite(value) || value < 0 || value > 20000) {
+      toast.error('单笔金额上限需在 0 ~ 20000 元之间（0 = 不启用上限）')
+      setOrderingAmountDraft(String(aiConfig.aiOrderingMaxAmount ?? 5000))
+      return
+    }
+    if (value === (aiConfig.aiOrderingMaxAmount ?? 5000)) return
+    await saveOrdering({ aiOrderingMaxAmount: value })
   }
 
   return (
@@ -1154,6 +1224,102 @@ function AiDomainPanel() {
               顾客进入微信客服会话时自动发送；留空则用默认「您好，我是智能客服，有什么可以帮您？」
             </p>
           </div>
+
+          {/* C 端 AI 自动下单（issue #9784）：默认关闭；开闸后金额上限仍然生效 */}
+          <div className="rounded-lg border border-neutral-200 p-4 space-y-4" data-testid="settings-ai-ordering">
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-neutral-800">C 端 AI 自动下单</p>
+                <p className="text-xs text-neutral-500 mt-1">
+                  顾客在微信里说清需求、AI 能确定商品与数量时，可直接建单（默认关闭，需先开闸）。
+                  只影响 C 端；B 端下单不受影响。
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={!!aiConfig.aiOrderingEnabled}
+                aria-label="C 端 AI 自动下单开关"
+                data-testid="settings-ai-ordering-toggle"
+                disabled={savingOrdering}
+                onClick={() => void saveOrdering({ aiOrderingEnabled: !aiConfig.aiOrderingEnabled })}
+                className={`relative w-11 h-6 shrink-0 rounded-full transition-colors ${
+                  aiConfig.aiOrderingEnabled ? 'bg-primary-600' : 'bg-neutral-300'
+                } disabled:opacity-60`}
+              >
+                <span
+                  className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition-transform shadow ${
+                    aiConfig.aiOrderingEnabled ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+            <div>
+              <label htmlFor="ai-ordering-max-amount" className="block text-sm font-medium text-neutral-700 mb-1.5">
+                单笔金额上限（元）
+              </label>
+              <input
+                id="ai-ordering-max-amount"
+                type="number"
+                min={0}
+                max={20000}
+                step="1"
+                inputMode="numeric"
+                data-testid="settings-ai-ordering-max-amount"
+                className="w-40 h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                value={orderingAmountDraft}
+                onChange={(e) => setOrderingAmountDraft(e.target.value)}
+                onBlur={() => void commitOrderingAmount()}
+              />
+              <p className="text-xs text-neutral-500 mt-1.5">
+                超过上限一律转人工、不建单（默认 5000；平台上限 20000；0 = 不启用上限）。
+              </p>
+            </div>
+          </div>
+
+          {/* AI 能力入口（issue #9784）：把「记忆」与「口径学习读数」放在 AI 客服域里 ——
+              与「AI 客服」同一心智，不再散落在设置页角落的按钮上（用户实测找不到）。
+              只对 `system:manage` 可见：两页接口同码，不摆一个点进去 403 的壳。 */}
+          {has('system:manage') ? (
+            <div className="space-y-3">
+              <Link
+                href="/settings/memories"
+                data-testid="ai-memory-entry"
+                className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 px-4 py-3 transition-colors hover:border-primary-300 hover:bg-primary-50/40"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-lg bg-primary-50 flex items-center justify-center flex-shrink-0">
+                    <Brain className="w-4 h-4 text-primary-600" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-neutral-800">AI 记忆</span>
+                    <span className="block text-xs text-neutral-500">
+                      看 AI 记住了顾客什么、逐条删除；也可整体关闭（默认开启，删除会写操作日志）
+                    </span>
+                  </span>
+                </span>
+                <ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0" />
+              </Link>
+              <Link
+                href="/knowledge?tab=playbooks"
+                data-testid="ai-learning-entry"
+                className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 px-4 py-3 transition-colors hover:border-primary-300 hover:bg-primary-50/40"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-lg bg-primary-50 flex items-center justify-center flex-shrink-0">
+                    <BookOpen className="w-4 h-4 text-primary-600" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-neutral-800">口径学习读数</span>
+                    <span className="block text-xs text-neutral-500">
+                      AI 从商家纠正里学到了多少条、采纳率、生效与命中次数（近 30 天）
+                    </span>
+                  </span>
+                </span>
+                <ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0" />
+              </Link>
+            </div>
+          ) : null}
         </div>
       )}
     </div>

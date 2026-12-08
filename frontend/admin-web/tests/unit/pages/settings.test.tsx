@@ -1214,3 +1214,66 @@ describe('issue #9725：设置页管理员入口显隐', () => {
     expect(screen.queryByRole('link', { name: '操作日志' })).toBeNull()
   })
 })
+
+// ══════════════════════════════════════════════════════════════════════════════
+// issue #9784：AI 客服域 = AI 能力的配置中心（入口在域内，不在角落按钮）
+// 用户实测：「产品化的功能在页面上没看到入口」⇒ 记忆 / 口径学习读数进 AI 客服域，
+// C 端下单开关 + 金额上限补上控件（此前只有 PUT 接口、页面上没有任何控件）。
+// ══════════════════════════════════════════════════════════════════════════════
+describe('issue #9784：AI 客服域的 AI 能力入口与 C 端下单', () => {
+  it('AI 记忆 / 口径学习读数入口在 AI 客服域里，且指向正确路由', async () => {
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=ai'))
+    render(<SettingsPage />)
+    const memory = await screen.findByTestId('ai-memory-entry')
+    expect(memory).toHaveAttribute('href', '/settings/memories')
+    const learning = screen.getByTestId('ai-learning-entry')
+    expect(learning).toHaveAttribute('href', '/knowledge?tab=playbooks')
+    // C 端下单控件同域可见（与「AI 客服」同一心智，不再另找页面）
+    expect(screen.getByTestId('settings-ai-ordering')).toBeInTheDocument()
+    expect(screen.getByTestId('settings-ai-ordering-max-amount')).toBeInTheDocument()
+  })
+
+  it('不持 system:manage ⇒ AI 客服域整体不可见（入口随域一起不渲染）', async () => {
+    mockCanSee.mockImplementation((code?: string) => code !== 'system:manage')
+    // `?domain=ai` 不存在（域不持码 ⇒ 不渲染）⇒ 落到第一个可见域（算料口径）
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=ai'))
+    render(<SettingsPage />)
+    await screen.findByTestId('config-domain-panel-calc')
+    expect(screen.queryByTestId('settings-ai-ordering')).toBeNull()
+    expect(screen.queryByTestId('ai-memory-entry')).toBeNull()
+    expect(screen.queryByTestId('ai-learning-entry')).toBeNull()
+  })
+
+  it('C 端下单开关：默认关，点击即保存 aiOrderingEnabled=true', async () => {
+    mockUpdateAiConfig.mockResolvedValue({ data: {} })
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=ai'))
+    render(<SettingsPage />)
+    const toggle = await screen.findByTestId('settings-ai-ordering-toggle')
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(mockUpdateAiConfig).toHaveBeenCalledWith(
+        expect.objectContaining({ aiOrderingEnabled: true }),
+      ),
+    )
+  })
+
+  it('金额上限：失焦保存；越界（>20000）提示且不发保存请求', async () => {
+    mockUpdateAiConfig.mockResolvedValue({ data: {} })
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=ai'))
+    render(<SettingsPage />)
+    const input = await screen.findByTestId('settings-ai-ordering-max-amount')
+    fireEvent.change(input, { target: { value: '8000' } })
+    fireEvent.blur(input)
+    await waitFor(() =>
+      expect(mockUpdateAiConfig).toHaveBeenCalledWith(
+        expect.objectContaining({ aiOrderingMaxAmount: 8000 }),
+      ),
+    )
+    mockUpdateAiConfig.mockClear()
+    fireEvent.change(input, { target: { value: '30000' } })
+    fireEvent.blur(input)
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(mockUpdateAiConfig).not.toHaveBeenCalled()
+  })
+})

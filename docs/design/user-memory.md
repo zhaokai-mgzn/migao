@@ -97,7 +97,7 @@
 - 权限：`system:manage`；删除写 `audit_logs`（`action=delete` / `resource_type=user_memory`）；
 - GET 响应：`{success, data: [{id,userId,agentType,type,key,value,importance,createdAt,updatedAt}]}`；
 - 状态码：`200` 成功 / `401` 未登录 / `403` 非管理员 / `404` 不存在或非本租户 / `422` 参数缺失；
-- **管理页**：`/settings/memories`（入口在 `/settings` 右上「AI 记忆」，同样只对 `system:manage` 可见）——
+- **管理页**：`/settings/memories`（入口在 `/settings` 的「AI 客服」域内「AI 记忆」卡片，页头快捷按钮保留；只对 `system:manage` 可见；issue #9784）——
   按用户 + 维度查询、逐条删除（二次确认）；读失败常驻错误态、不画空态；删除失败保留行并报错；
 - **仍缺**：企业开关（`memory_enabled`）与顾客侧 UI 入口。
 

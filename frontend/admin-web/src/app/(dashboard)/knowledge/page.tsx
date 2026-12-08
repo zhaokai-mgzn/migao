@@ -94,6 +94,13 @@ export default function KnowledgePage() {
 
   // ===== 待确认队列 / 行业模板 / 提炼（LLM WIKI P3/P5/P6）=====
   const [activeTab, setActiveTab] = useState<'cards' | 'candidates' | 'templates' | 'playbooks' | 'gaps'>('cards')
+  // issue #9784：支持 `/knowledge?tab=playbooks` 直达「口径」—— 设置页「AI 客服」域的
+  // 「口径学习读数」入口指向这里（读数面板 = PlaybookPanel 的 stats 条）。
+  // 不用 `useSearchParams`（静态预渲染要求 Suspense 包裹，代价大）⇒ 客户端首帧读一次 URL 即可。
+  useEffect(() => {
+    const tab = new URLSearchParams(window.location.search).get('tab')
+    if (tab === 'playbooks') setActiveTab('playbooks')
+  }, [])
   const [candidates, setCandidates] = useState<KnowledgeCandidate[]>([])
   const [candidatesTotal, setCandidatesTotal] = useState(0)
   const [pendingCount, setPendingCount] = useState(0)

@@ -739,6 +739,32 @@ class SettingsControllerTest {
         }
 
         @Test
+        @DisplayName("C 端下单开关与金额上限落库（issue #9784）")
+        void persistsAiOrderingFields() throws Exception {
+            TenantAiConfig existing = TenantAiConfig.builder()
+                    .id("cfg-3")
+                    .tenantId(1L)
+                    .aiOrderingEnabled(false)
+                    .aiOrderingMaxAmount(new java.math.BigDecimal("5000"))
+                    .build();
+            when(tenantAiConfigMapper.selectOne(any())).thenReturn(existing);
+            when(tenantAiConfigMapper.updateById(any(TenantAiConfig.class))).thenReturn(1);
+
+            TenantAiConfig body = TenantAiConfig.builder()
+                    .aiOrderingEnabled(true)
+                    .aiOrderingMaxAmount(new java.math.BigDecimal("8000"))
+                    .build();
+
+            mockMvc.perform(put("/api/admin/tenant/ai-config")
+                            .contentType("application/json")
+                            .content(objectMapper.writeValueAsString(body)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.data.aiOrderingEnabled").value(true))
+                    .andExpect(jsonPath("$.data.aiOrderingMaxAmount").value(8000));
+        }
+
+        @Test
         @DisplayName("PUT 非法类型 -> 400")
         void upsertRejectsInvalidType() throws Exception {
             mockMvc.perform(put("/api/admin/settings/payment-qrcodes/unionpay")
