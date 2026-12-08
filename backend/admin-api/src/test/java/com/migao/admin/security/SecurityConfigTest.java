@@ -791,6 +791,15 @@ class SecurityConfigTest {
     @MockBean
     private com.migao.admin.mapper.PieceworkSettlementMapper pieceworkSettlementMapper;
 
+    // 迁移助手（issue #9761）：`MigrationController` 的构造依赖两个迁移服务。
+    // 本上下文排除 MyBatis 自动配置 ⇒ 服务若留真身会把 OrderMapper/ProductMapper/ProductSkuMapper
+    // 以及 `OrderSharedParts` 的依赖链拉进来 ⇒ `sqlSessionFactory` 缺失、整棵上下文起不来。
+    // 两个服务都是控制器的**直接依赖** ⇒ 在此 mock 即可切断依赖链（同 PieceworkSettlement 口径）。
+    @MockBean
+    private com.migao.admin.service.InventoryImportService inventoryImportService;
+    @MockBean
+    private com.migao.admin.service.OrderImportService orderImportService;
+
     // ======================== 公开端点测试 ========================
 
     @Test
