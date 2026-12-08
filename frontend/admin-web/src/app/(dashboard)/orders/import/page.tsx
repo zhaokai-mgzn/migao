@@ -15,7 +15,7 @@ export default function OrderImportPage() {
     <MigrationWizard
       config={{
         title: '历史订单导入',
-        subtitle: '把旧系统订单批量迁进来：先确认列对应关系、试运行看清结果，再逐单幂等写入',
+        subtitle: '把旧系统订单批量迁进来：先确认列对应关系、试运行看清结果，再正式导入（重复导入同一份文件不会重复创建）',
         backHref: '/orders',
         backLabel: '返回销售订单',
         fileInputLabel: '选择历史订单 Excel',
