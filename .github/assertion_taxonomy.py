@@ -91,9 +91,10 @@ WRITE_TOOLS: frozenset[str] = frozenset({
     #    （`order_create` / `aftersale_create`）。
     "aftersale_create",            # WRITE|NON_IDEMPOTENT
     "order_create",                # WRITE
-    # issue #9693：C 端未付款取消（`read_only=False`；确认卡后执行）⇒ 整工具写，
-    # 含它期望的用例必须被分类为写用例（否则效果层断言/自清理对它静默失效）。
-    "customer_order_cancel",       # WRITE
+    # ⚠️ 2026-12-08 用户裁定「顾客下单后不能取消，取消走售后转人工」⇒ `customer_order_cancel`
+    # 已从 C 端 skill 解绑（两侧都不可达）⇒ 按本表「只列当前可达」的口径**移出**。
+    # 留着的后果 = 幽灵写工具：判据从「真实可达」退化成「曾经可达」，
+    # `test_write_tool_sets_only_name_reachable_tools` 会直接红（本 PR 已实测）。
     # issue #5314（批量更新能力，Agent 侧）：`product_batch_update` 是**整工具写**
     # （`read_only=False`；`preview` 虽免确认门禁但仍是"创建批次"这一写调用的一部分，
     #  `execute`/`revert` 直接改商品）⇒ 必须进本表，否则含它期望的用例**不被分类为写用例**
