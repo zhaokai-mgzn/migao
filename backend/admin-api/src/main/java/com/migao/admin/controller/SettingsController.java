@@ -324,6 +324,11 @@ public class SettingsController {
         if (config.getAiOrderingMaxAmount() != null) {
             existing.setAiOrderingMaxAmount(config.getAiOrderingMaxAmount());
         }
+        // issue #9784：C 端开闸开关此前**没有落库分支**（前端/接口传了也不保存）——
+        // 与金额上限同批补；漏这条时页面上关掉再打开会回弹成默认值。
+        if (config.getAiOrderingEnabled() != null) {
+            existing.setAiOrderingEnabled(config.getAiOrderingEnabled());
+        }
         if (config.getMemoryEnabled() != null) {
             existing.setMemoryEnabled(config.getMemoryEnabled());
         }

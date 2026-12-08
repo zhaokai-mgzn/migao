@@ -182,7 +182,7 @@ R3 复述 + 请顾客回「确认」
 | KF 写工具白名单 | ✅ 已落地（#9706 / #9707：`order_create` / `customer_order_cancel` / `aftersale_create`） | — |
 | 企业开闸开关 | ✅ 已落地（#9704 / #9705：`ai_ordering_enabled` + `PUT /funnel/enabled`） | — |
 | 开闸透传 + 内核拦截 | ✅ 已落地（#9727：`KfReplyRequest.ai_ordering_enabled` → 上下文 → `order_create` 拦截）；**键缺席 = 放行**（#9755：只有 KF 通道显式传 False；chat/评测走 `AgentContext` 默认 True，把「键缺席」读成 False 会把非 KF 路径静默关闸） | — |
-| 金额红线 | ✅ 已落地（#9734：`ai_ordering_max_amount`，默认 5000 / 平台 20000，超限 `over_amount_limit`） | 设置页控件待补 |
+| 金额红线 | ✅ 已落地（#9734：`ai_ordering_max_amount`，默认 5000 / 平台 20000，超限 `over_amount_limit`） | 设置页控件已落（#9784：AI 客服域） |
 | 首单必须支付 / 重复单复核 | ⚠️ 首单未落；重复单已有幂等键机制待复核覆盖 | R2 / R3 |
 | 状态机（pending/确认/取消） | ⚠️ 部分（订单既有状态 + 支付链路） | F3：用例与验收 |
 | 审计 | ⚠️ 订单写操作已有审计，AI 建单来源未标注 | F2/F3 |

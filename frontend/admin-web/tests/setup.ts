@@ -210,6 +210,8 @@ vi.mock('lucide-react', async (importOriginal) => {
   BarChart3: iconStub('bar-chart3'),
   FileSpreadsheet: iconStub('table2'),
   BookOpen: iconStub('book-open'),
+  // AI 记忆入口（issue #9784）
+  Brain: iconStub('brain'),
   Scissors: iconStub('scissors'),
   Bot: iconStub('bot'),
   Headphones: iconStub('headphones'),

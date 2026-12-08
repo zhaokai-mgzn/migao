@@ -2735,13 +2735,8 @@ export interface CustomerSession {
 
 // ========== 系统设置类型 ==========
 
-// AI 配置
-export interface AiConfig {
-  botName: string
-  greetingTemplate: string
-  /** AI 长期记忆开关（issue #9725 F2）：默认开；关后不写入、不注入（存量仍可查看/删除） */
-  memoryEnabled?: boolean
-}
+// AI 配置（issue #9784：定义拆到 `./ai-config`，本文件只 re-export —— 冻结行数只许下降）
+export type { AiConfig } from './ai-config'
 
 // 系统设置
 // #3103: notificationEmail 为僵尸字段（站内信无需邮箱，后端无邮件消费逻辑），已从类型移除

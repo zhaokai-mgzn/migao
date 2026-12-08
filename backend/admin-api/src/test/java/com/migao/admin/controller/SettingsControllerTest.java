@@ -739,6 +739,66 @@ class SettingsControllerTest {
         }
 
         @Test
+        @DisplayName("C 端下单开关与金额上限落库（issue #9784）")
+        void persistsAiOrderingFields() throws Exception {
+            TenantAiConfig existing = TenantAiConfig.builder()
+                    .id("cfg-3")
+                    .tenantId(1L)
+                    .aiOrderingEnabled(false)
+                    .aiOrderingMaxAmount(new java.math.BigDecimal("5000"))
+                    .build();
+            when(tenantAiConfigMapper.selectOne(any())).thenReturn(existing);
+            when(tenantAiConfigMapper.updateById(any(TenantAiConfig.class))).thenReturn(1);
+
+            TenantAiConfig body = TenantAiConfig.builder()
+                    .aiOrderingEnabled(true)
+                    .aiOrderingMaxAmount(new java.math.BigDecimal("8000"))
+                    .build();
+
+            mockMvc.perform(put("/api/admin/tenant/ai-config")
+                            .contentType("application/json")
+                            .content(objectMapper.writeValueAsString(body)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.data.aiOrderingEnabled").value(true))
+                    .andExpect(jsonPath("$.data.aiOrderingMaxAmount").value(8000));
+        }
+
+        /**
+         * 类级元守卫（issue #9784）：`TenantAiConfig` 每加一个字段，`updateAiConfig` 就必须有对应落库分支。
+         *
+         * 为什么必须有它：`aiOrderingEnabled` 就是这样漏掉的 —— 实体有字段、接口能收，改前**没有**
+         * `existing.setAiOrderingEnabled(...)` ⇒ 前端传了也不保存、关掉再打开会回弹，而**没有任何测试会红**
+         * （实例判据只测当时关心的那两个字段）。本守卫按**实体反射**穷举，新增字段未接线即红。
+         * 白名单只收「有意不在本端点落库」的字段，每项都带理由；不是放宽判据的出口。
+         */
+        @Test
+        @DisplayName("类级守卫：TenantAiConfig 的每个字段在 updateAiConfig 里要么有落库分支、要么显式登记为不落库")
+        void everyAiConfigFieldIsPersistedOrRegistered() throws Exception {
+            java.util.Set<String> intentionallyNotPersisted = java.util.Set.of(
+                    // 主键 / 租户 / 审计时间 / 软删：由框架与 mapping 维护，不由请求体覆盖
+                    "id", "tenantId", "createdAt", "updatedAt", "deleted",
+                    // 聚合字段：由别的写面维护（渠道接入 / 开闸试运行读数），本端点整份覆盖会抹掉历史
+                    "channelConfigs", "orderingGateSessions", "orderingGateAiOrderRate", "orderingGateAiPaidRate");
+            String source = java.nio.file.Files.readString(java.nio.file.Path.of(
+                    "src/main/java/com/migao/admin/controller/SettingsController.java"));
+            for (java.lang.reflect.Field field : TenantAiConfig.class.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                    continue;
+                }
+                String name = field.getName();
+                if (intentionallyNotPersisted.contains(name)) {
+                    continue;
+                }
+                String setter = "set" + Character.toUpperCase(name.charAt(0)) + name.substring(1);
+                assertThat(source)
+                        .as("字段 %s 在 updateAiConfig 里没有 existing.%s(...) 落库分支 ⇒ 前端传了也不会保存",
+                                name, setter)
+                        .contains("existing." + setter);
+            }
+        }
+
+        @Test
         @DisplayName("PUT 非法类型 -> 400")
         void upsertRejectsInvalidType() throws Exception {
             mockMvc.perform(put("/api/admin/settings/payment-qrcodes/unionpay")
