@@ -1,4 +1,4 @@
-// case_ids: MIG-017, MIG-018
+// case_ids: MIG-017, MIG-018, MIG-019
 //
 // 迁移助手共用四步动线（issue #9761）的组件级判据：
 // - 上传后预选 AI 建议、必填列门禁；
@@ -174,6 +174,24 @@ describe('MigrationWizard', () => {
 
     expect(screen.getByRole('button', { name: '正式导入' })).toBeDisabled()
     expect(screen.getByText(/没有要新建的行（已全部导入过），无需再次导入/)).toBeInTheDocument()
+  })
+
+  it('配置了 commitLink ⇒ 导入成功后给出结果入口（带放宽时间范围）', async () => {
+    const config = makeConfig({
+      commitLink: { href: '/orders?startDate=2000-01-01&endDate=2026-12-08', label: '查看已导入订单' },
+    })
+    await upload(config)
+
+    fireEvent.click(screen.getByRole('button', { name: '试运行' }))
+    await screen.findByTestId('import-preview-summary')
+    fireEvent.click(screen.getByRole('button', { name: '正式导入' }))
+    const dialog = await screen.findByRole('dialog', { name: '确认正式导入测试？' })
+    fireEvent.click(within(dialog).getByTestId('import-confirm-commit'))
+    await screen.findByTestId('import-commit-summary')
+
+    const link = screen.getByTestId('import-commit-link')
+    expect(link.querySelector('a')).toHaveAttribute('href', '/orders?startDate=2000-01-01&endDate=2026-12-08')
+    expect(link).toHaveTextContent('查看已导入订单')
   })
 
   it('试运行后确认才调用 commit，并展示逐行结果', async () => {

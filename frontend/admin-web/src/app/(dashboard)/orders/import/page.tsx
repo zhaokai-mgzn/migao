@@ -10,6 +10,12 @@ import { migrationApi } from '@/lib/migration-api'
  * 一行 = 一个订单明细（订单级字段在每行重复），由服务端按旧订单号分组并校验一致。
  * 商品本期不导入：货号必须命中已存在的 SKU。
  */
+function todayYmd(): string {
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
 export default function OrderImportPage() {
   return (
     <MigrationWizard
@@ -46,6 +52,13 @@ export default function OrderImportPage() {
         totalUnit: '张订单',
         rowHeaders: ['旧订单号', '客户', '金额 / 行数'],
         renderRowCells: (row) => [String(row.key ?? '-'), String(row.label ?? '-'), String(row.detail ?? '-')],
+        // 导入成功后给结果入口（issue #9774，主流做法）：订单列表默认筛「近一个月」，
+        // 而历史单 created_at 是旧日期 ⇒ 不放宽时间范围，商家点进去看不见会以为没导成功。
+        commitLink: {
+          href: `/orders?startDate=2000-01-01&endDate=${todayYmd()}`,
+          label: '查看已导入订单',
+          hint: '订单列表默认只显示近一个月，这里已把时间范围放宽到「全部历史」',
+        },
         api: {
           analyze: migrationApi.orderAnalyze,
           preview: (file, mapping) => migrationApi.orderPreview(file, mapping),

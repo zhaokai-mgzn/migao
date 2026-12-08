@@ -78,6 +78,15 @@ export interface MigrationWizardConfig {
   rowHeaders: string[]
   renderRowCells: (row: MigrationRow) => ReactNode[]
   api: MigrationWizardApi
+  /**
+   * 导入成功后的「去看结果」入口（issue #9774）。
+   *
+   * 为什么需要它：单据列表默认筛「近一个月」是主流形态（Shopify / 有赞 / 旺店通同理），
+   * 而迁进来的历史单 `created_at` 是**旧日期** ⇒ 商家导入成功、点开订单列表却看不见，
+   * 会以为没导进去。解法不是把全站默认筛选改成「不限」，而是**导入结果页给出结果入口**
+   * （主流做法：Shopify import summary → view products / NetSuite import job → view records）。
+   */
+  commitLink?: { href: string; label: string; hint?: string }
 }
 
 const ACTION_META: Record<string, { label: string; variant: 'success' | 'info' | 'default' | 'error' | 'warning' }> = {
@@ -678,6 +687,22 @@ export function MigrationWizard({ config }: { config: MigrationWizardConfig }) {
                   </div>
                 )}
               </div>
+              {config.commitLink && commitResult.failedCount === 0 && (
+                <div data-testid="import-commit-link" className="flex flex-wrap items-center gap-2">
+                  {/* Button 原语只有 button 语义（无 asChild）⇒ 这里用 Link + 同一套 secondary 视觉，
+                      不为了一个入口给原语加新 API（最少代码）。
+                      testid 挂容器：`next/link` 在某些测试替身下只透传 href/children，属性会丢。 */}
+                  <Link
+                    href={config.commitLink.href}
+                    className="inline-flex h-8 items-center justify-center whitespace-nowrap rounded-lg border border-neutral-300 bg-white px-3 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2"
+                  >
+                    {config.commitLink.label}
+                  </Link>
+                  {config.commitLink.hint && (
+                    <span className="text-xs text-neutral-500">{config.commitLink.hint}</span>
+                  )}
+                </div>
+              )}
               <ImportRowsTable rows={commitResult.rows} mode="commit" config={config} />
               <p className="text-xs text-neutral-500">
                 失败的行可以修正后重新导入；已成功的数据不会重复创建。
