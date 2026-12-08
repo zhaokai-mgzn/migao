@@ -203,10 +203,26 @@
   max-width: 420px;
 }
 
+// 🔴 `height: auto` **不是**保险行（issue #9768，2026-12-08 多模态验收实测）：
+// Taro H5 把 `<Image>` 渲染成 `<taro-image-core>`，其默认样式是 `width:320px; height:240px`
+// （行为等价于「固定盒」）。只给宽度 ⇒ 图片只有 **117px 高**、外层仍占 **240px**
+// ⇒ 气泡里图片下方空出一大块白（实测气泡 286px / 图 117px，123px 是纯空白）。
+// 判据：`tests/session-detail-image-geometry.test.ts`（删掉 `height: auto` 即红）。
 .msg__image {
+  display: block;
   width: 360px;
   max-width: 100%;
+  height: auto;
   border-radius: 12px;
+}
+
+// widthFix 模式里 inner `<img>` 由 Taro 自己按 100% 宽撑开；这里只保证它是**块级**，
+// 否则行内元素会在图片底部留一段基线空隙（同族的「下方多一条缝」）。
+.msg__image taro-image-core,
+.msg__image img {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 .msg__image-fallback {
