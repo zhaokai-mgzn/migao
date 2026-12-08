@@ -11,8 +11,10 @@
 - **改前**：`DELETE /api/chat/sessions/{id}` 只删 `session_messages` + `sessions`；而工具调用会写
   `playbook_reproductions` / `session_states` 等 **6 张引用 `sessions(id)` 的子表** ⇒ 删父行撞外键，
   稳定返回 500（生产冒烟实测：普通会话 200、工具调用会话 500）。
-- **改后**：按「子 → 父」顺序清理子表（幂等；对没有这些行的普通会话行为不变），再删会话。
-- 判据：`test_session_memory.py`（子表 DELETE 必须全部排在 `sessions` 之前；execute 计数 9）。
+- **改后**：按「子 → 父」顺序清理子表（幂等；对没有这些行的普通会话行为不变），再删会话；
+  清理清单先按**实际库结构**（`information_schema.columns`）过滤 —— 旧库缺列（如
+  `playbook_reproductions.ai_session_id`）时跳过而不是让整个事务回滚。
+- 判据：`test_session_memory.py`（子表 DELETE 必须全部排在 `sessions` 之前；execute 计数 10）。
 
 ### 撤回 C 端 AI 下单的「单笔金额上限」（2026-12-08，issue #9786）
 
