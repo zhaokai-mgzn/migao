@@ -233,3 +233,5 @@
 {"id":"1796618353.69296.5403","ts":"2026-12-07T04:39:14Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-superagent-wt/footer-beian-codes-7a5002706e37","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1796687743.90450.16277","ts":"2026-12-07T23:55:43Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/migration-inventory-orders-9761","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1796687752.91153.12063","ts":"2026-12-07T23:55:52Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/migration-inventory-orders-9761","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1796711293.60153.14880","ts":"2026-12-08T06:28:13Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/product-card-richtext-9780","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1796711316.60302.27485","ts":"2026-12-08T06:28:36Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/product-card-richtext-9780","why":"--allow-package-heavy（命令行显式）"}
