@@ -54,11 +54,24 @@ function bottomPadPx(className: string): number {
   return nums.length ? Math.max(...nums.map(spacingPx)) : 0
 }
 
+/**
+ * 把 JSX 的 `className` 取值归一成**类名文本**：字面量 `className="…"` 与
+ * `className={cn('…', cond && '…')}` 两种形态都要能读（issue #9793 起 `<main>` / 卡片改 cn）。
+ * 只取 cn(...) 里的字符串字面量 —— 条件分支里的类名也算「生效面」（宁严勿松）。
+ */
+function classNameFromJsx(source: string, marker: string, window = 600): string {
+  const at = source.indexOf(marker)
+  if (at < 0) throw new Error(`layout.tsx 里找不到 ${marker}（判据需同步更新）`)
+  const slice = source.slice(at, at + window)
+  const literal = /className="([^"]+)"/.exec(slice)
+  if (literal) return literal[1]
+  const cn = /className=\{cn\(([\s\S]*?)\)\}/.exec(slice)
+  if (!cn) throw new Error(`layout.tsx 的 ${marker} 上找不到 className（判据需同步更新）`)
+  return [...cn[1].matchAll(/'([^']*)'/g)].map((m) => m[1]).join(' ')
+}
+
 function readMainClassName(): string {
-  const src = readFileSync(LAYOUT, 'utf-8')
-  const m = /<main\s+className="([^"]+)"/.exec(src)
-  if (!m) throw new Error('layout.tsx 里找不到 <main className="…">（判据需同步更新）')
-  return m[1]
+  return classNameFromJsx(readFileSync(LAYOUT, 'utf-8'), '<main')
 }
 
 /**
@@ -273,8 +286,9 @@ describe('高度链：卡片 flex 链 + 两页不得回退到视口魔法数（i
     const main = readMainClassName()
     expect(main).toContain('flex-col')
     const src = readFileSync(LAYOUT, 'utf-8')
-    const card = /data-testid="page-card"[\s\S]{0,200}?className="([^"]+)"/.exec(src)
-    const cardClass = card?.[1] ?? ''
+    // issue #9793：卡片 className 改 `cn(...)`（本路由加 min-h-0）⇒ 与 `<main>` 同一读法
+    const card = /data-testid="page-card"[\s\S]{0,600}?className="([^"]+)"/.exec(src)
+    const cardClass = card?.[1] ?? classNameFromJsx(src, 'data-testid="page-card"')
     // 取不到锚点 ⇒ 空串 ⇒ 下面立刻红（弱断言守卫：不做存在性断言）
     expect(cardClass).toContain('flex-1')
     expect(cardClass).toContain('flex-col')

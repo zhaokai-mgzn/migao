@@ -193,6 +193,17 @@ export default function DashboardLayout({
     setCollapsed(prev => !prev)
   }
 
+  /**
+   * **整屏应用型**页面（issue #9793）：在线接待是「左列表 + 右对话 + 固定输入框」的工作台，
+   * 它的高度必须**夹在视口内**（消息区内部滚动），不能像列表页那样让窗口跟着内容长高。
+   *
+   * 为什么不能只改页面自己：布局外壳是 `min-h-screen`（**最小值**，不是定高）⇒ 内容比一屏高时
+   * 外壳跟着长，页面根再怎么 `flex-1 min-h-0` 也解不出高度（实测 30 条消息时 `html` 高 2962px，
+   * 输入框被顶到视口外 —— 正是用户报的「会话框没有固定高度」）。
+   * 因此只对这一条路由把外壳改成 `h-dvh + overflow-hidden`：其它页的窗口滚动行为一字不动。
+   */
+  const isFullHeightPage = pathname.startsWith('/agent-workspace/human-sessions')
+
   return (
     <div className="min-h-screen bg-neutral-50">
       {/* 侧边栏（issue #5271：桌面端常驻栏 / 移动端抽屉） */}
@@ -216,7 +227,10 @@ export default function DashboardLayout({
       {/* 主内容区 —— ⚠️ 边距只在 lg+ 生效：小屏侧边栏是浮层，不占内容宽度（issue #5271） */}
       <div
         className={cn(
-          'transition-all duration-300 min-h-screen flex flex-col',
+          'transition-all duration-300 flex flex-col',
+          // issue #9793：整屏工作台（在线接待）用 `h-dvh` 定高 + 隐藏窗口滚动；
+          // 其它页保持 `min-h-screen`（窗口随内容滚动，行为不变）。
+          isFullHeightPage ? 'h-dvh overflow-hidden' : 'min-h-screen',
           collapsed ? 'lg:ml-16' : 'lg:ml-60'
         )}
       >
@@ -244,10 +258,18 @@ export default function DashboardLayout({
             ⚠️ **`sm:pr-20` 不能省**：`sm:px-6` 在媒体查询里、**排在 `pr-*` 之后** ⇒ 宽屏下会把
             `pr-20` 覆盖回 24px（实测：只写 `pr-20` 时滚动容器 clientWidth 仍是 1100 = 未生效）。
             判据钉的是「**所有断点下**右侧安全区 ≥ FAB 宽度 + 16px」（见同页测试），别随手改小。 */}
-        <main className="flex-1 flex flex-col px-4 sm:px-6 pr-20 sm:pr-20 pt-4 sm:pt-6 pb-4 sm:pb-6">
+        <main
+          className={cn(
+            'flex-1 flex flex-col px-4 sm:px-6 pr-20 sm:pr-20 pt-4 sm:pt-6 pb-4 sm:pb-6',
+            isFullHeightPage && 'min-h-0',
+          )}
+        >
           <div
             data-testid="page-card"
-            className="flex-1 flex flex-col rounded-2xl border border-neutral-200/80 bg-white shadow-card"
+            className={cn(
+              'flex-1 flex flex-col rounded-2xl border border-neutral-200/80 bg-white shadow-card',
+              isFullHeightPage && 'min-h-0',
+            )}
           >
             {/* 🔴 issue #6758：403 **只替换主内容区**，不再吞掉整个外壳。
                 修前这里是 `if (permissionDenied) return <AccessDenied />`（早于 Sidebar 渲染）⇒

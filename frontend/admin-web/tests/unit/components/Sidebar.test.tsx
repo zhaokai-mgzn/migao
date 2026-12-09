@@ -1,4 +1,4 @@
-// case_ids: HR-001, DF-007, UI-005, UI-011, UI-028, PR-038, PR-106, UI-067
+// case_ids: HR-001, DF-007, UI-005, UI-011, UI-028, PR-038, PR-106, UI-067, KF-063
 /**
  * 侧边栏（`Sidebar.tsx`）——**既有能力不许退化**的判据（issue #5271 按新 IA 重写期望文案）。
  *
@@ -23,7 +23,7 @@
  * （有 `expect(links).toHaveLength(27)` 这类**更强**的新钉子作反向证明）。
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within, cleanup, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { gold } from '@/lib/brand-palette'
 
@@ -57,11 +57,15 @@ vi.mock('@/components/ui/Logo', () => ({
 // 一起撤掉；企业开关从此只驱动经营看板上的结论卡）。这里保留 `@/lib/api` 的替身并**计数** ——
 // 「一次都没调用」本身就是新形态的判据（旧接线回潮 ⇒ 当场红），比直接删掉替身更有判别力。
 const mockBriefingGetConfig = vi.hoisted(() => vi.fn(() => Promise.resolve({ data: { data: { enabled: true } } })))
+// issue #9793：「待接待」角标的数据源（侧栏不在工作台页面时的兜底轮询）
+const mockGetWaitingSessions = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/api', () => ({
   briefingApi: { getConfig: mockBriefingGetConfig },
+  agentSessionApi: { getSessions: mockGetWaitingSessions },
 }))
 
 import Sidebar from '@/components/layout/Sidebar'
+import { markWaitingSeen, publishWaiting } from '@/lib/kf-waiting-badge'
 // #5877：一级项的插入位（席位常量 = 三源同批表达的同一件事）
 // 2026-11-07：图标层级类级守卫从 `menu.ts` 现取全量名单（新增菜单项自动进面）
 import {
@@ -220,6 +224,8 @@ describe('Sidebar', () => {
     mockUseAuthStore.mockReturnValue({
       user: { id: '1', username: 'admin', name: '管理员', permissions: ['*'], roles: ['admin'] },
     })
+    // 默认没有待接待（既有用例不受角标影响；角标本身见文件末尾的 KF-063 用例）
+    mockGetWaitingSessions.mockResolvedValue({ data: { success: true, data: { items: [], total: 0 } } })
   })
 
   // ── 基础结构 ──
@@ -1428,5 +1434,97 @@ describe('Sidebar', () => {
       expect(JSON.parse(window.localStorage.getItem('migao.sidebar.pinned.v1')!)).toEqual(six)
       expect(screen.getByTestId('sidebar-pin-inbound-orders').getAttribute('data-pinned')).toBe('false')
     })
+  })
+})
+
+/**
+ * 「待接待」红色数字（issue #9793）—— 左侧菜单「客户服务」「在线接待」右侧的未读角标。
+ *
+ * 判据（会红）：
+ *   ① 有 waiting 会话 ⇒ 两处各一枚红色数字，数字 = **未查看**条数（不是组内项数，也不是裸条数）；
+ *   ② 看过（markWaitingSeen）⇒ 两处同时消失；
+ *   ③ 之后又来新的 waiting 会话 ⇒ 只对新会话重新点亮（老会话不重复计数）；
+ *   ④ 在工作台页面内**不重复轮询**（由页面 5s 轮询发布）；
+ *   ⑤ 没有「在线接待」菜单权限 ⇒ 不轮询、不画角标。
+ */
+describe('「待接待」红色数字角标（issue #9793）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    window.localStorage.clear()
+    publishWaiting([]) // 清模块内存态（不上一条用例的等待集）
+    mockUsePathname.mockReturnValue('/dashboard')
+    mockUseAuthStore.mockReturnValue({
+      user: { id: '1', username: 'admin', name: '管理员', permissions: ['*'], roles: ['admin'] },
+    })
+    mockGetWaitingSessions.mockResolvedValue({
+      data: { success: true, data: { items: [{ id: 'w-1' }, { id: 'w-2' }], total: 2 } },
+    })
+  })
+
+  it('不在工作台页面也轮询 waiting：组标题与叶子项各一枚「2」，同一份未读数', async () => {
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />)
+    expandGroups('customer-service')
+
+    expect(await screen.findByTestId('sidebar-waiting-badge-group')).toHaveTextContent('2')
+    expect(screen.getByTestId('sidebar-waiting-badge-item')).toHaveTextContent('2')
+    // 判据是「未查看条数」：组内项数（3）仍在右侧，两枚徽标不是同一件事
+    expect(screen.getByTestId('sidebar-waiting-badge-group').className).toContain('bg-red-500')
+    expect(screen.getByTestId('sidebar-waiting-badge-group').getAttribute('aria-label')).toBe(
+      '待接待 2 条未读',
+    )
+    expect(mockGetWaitingSessions).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'waiting' }),
+    )
+  })
+
+  it('查看后两处同时消失；再来一条新会话只对新会话重新点亮（1，而不是 3）', async () => {
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />)
+    expandGroups('customer-service')
+    await screen.findByTestId('sidebar-waiting-badge-group')
+
+    act(() => markWaitingSeen(['w-1', 'w-2']))
+    expect(screen.queryByTestId('sidebar-waiting-badge-group')).toBeNull()
+    expect(screen.queryByTestId('sidebar-waiting-badge-item')).toBeNull()
+
+    // 下一次轮询：老两条仍在待接待 + 来了一条新的 ⇒ 提醒只针对新的那条
+    act(() => publishWaiting(['w-1', 'w-2', 'w-3']))
+    expect(screen.getByTestId('sidebar-waiting-badge-group')).toHaveTextContent('1')
+    expect(screen.getByTestId('sidebar-waiting-badge-item')).toHaveTextContent('1')
+  })
+
+  it('在工作台页面内不重复轮询：由页面发布，角标照样跟着内存态走', async () => {
+    mockUsePathname.mockReturnValue('/agent-workspace/human-sessions')
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />)
+    expandGroups('customer-service')
+
+    expect(mockGetWaitingSessions).not.toHaveBeenCalled()
+    act(() => publishWaiting(['w-9']))
+    expect(screen.getByTestId('sidebar-waiting-badge-group')).toHaveTextContent('1')
+    expect(screen.getByTestId('sidebar-waiting-badge-item')).toHaveTextContent('1')
+  })
+
+  it('没有「在线接待」权限：不轮询、不画角标（不向无关岗位暴露接待量）', async () => {
+    mockUseAuthStore.mockReturnValue({
+      user: { id: '2', username: 'operator', name: '运营', permissions: ['dashboard:view'], roles: [] },
+    })
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(mockGetWaitingSessions).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('sidebar-waiting-badge-group')).toBeNull()
+    expect(screen.queryByTestId('sidebar-waiting-badge-item')).toBeNull()
+  })
+
+  it('折叠态也可见：角标叠在「在线接待」图标右上角（组锚点同样带一枚）', async () => {
+    render(<Sidebar collapsed onToggle={vi.fn()} />)
+    expect(await screen.findByTestId('sidebar-waiting-badge-item')).toHaveTextContent('2')
+    // 折叠态组锚点与叶子项都在（组信息不丢）
+    expect(
+      within(screen.getByTestId('sidebar-group-anchor-customer-service')).getByTestId(
+        'sidebar-waiting-badge-group',
+      ),
+    ).toHaveTextContent('2')
+    const leaf = document.querySelector('[data-menu-key="human-sessions"]') as HTMLElement
+    const badge = within(leaf).getByTestId('sidebar-waiting-badge-item')
+    expect(badge.className).toContain('absolute')
   })
 })

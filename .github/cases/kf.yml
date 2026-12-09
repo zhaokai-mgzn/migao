@@ -1448,3 +1448,33 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/AgentSessionServiceTest.java"
       ci: [pr-check.yml]
       verifies: []
+
+  - id: KF-063
+    legacy_id: ""
+    title: "在线接待：左栏可拖动拉伸、会话区定高滚动且输入框固定、待接待菜单红色数字提醒（issue #9793）"
+    domains: [kf]
+    tier: normal
+    tags: [kf, workspace, ui, layout, badge]
+    truths_ref: [kf.decision]
+    user_inputs:
+      - "用户 2026-12-09：左侧会话列表支持左右拉伸；右侧会话框固定高度、框内上下滚动、底部输入框固定（参考钉钉会话页）；有「待接待」时左侧菜单「客户服务」「在线接待」右侧加红色数字，点击待接待列表查看后消失"
+    precondition: "frontend-contract：jsdom + mock agentSessionApi / kfSeatApi / kfAiSessionApi；真实登录截图另跑本地栈（不进入 CI）"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "左栏宽度可拖动（指针）/ 键盘 ←→ / 双击恢复默认；夹在 240–560px；宽度落 localStorage，重新进页面恢复"
+      - "会话区高度夹在视口内：布局外壳对本路由用 h-dvh + overflow-hidden（其它页 min-h-screen 不变），中心列与消息区 min-h-0；页面本身不出现纵向滚动，消息区 overflow-y-auto 内部滚动，底部输入框固定（1440×900 / 1280×720 各量一次）"
+      - "角标真值 = 未查看过的 waiting 会话 id 集合（不是裸条数）：已看过的会话不再计数，新来的才点亮；已见集合落 localStorage（上限 500）"
+      - "「客户服务」组标题与「在线接待」叶子项共用同一份未读数；0 不渲染、>99 显示 99+；折叠态叠在图标右上角"
+      - "用户处于「待接待」段即标记已查看（数字消失）；切到接待中 / AI / 已结束段不标记（新 waiting 会重新点亮）"
+      - "工作台页内由页面 5s 列表轮询发布，侧栏不重复轮询；不在工作台页时侧栏按 status=waiting 15s 兜底；无 agent:session 权限不轮询不画"
+    skip_reason: "[frontend-contract] jsdom 渲染判据 + 本地真栈截图，非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-09 新增（issue #9793）：左栏拉伸（240–560px、键盘出口、记忆）；待接待红色数字（未查看 id 集合、查看即清零、新会话重新点亮）；会话区定高滚动以真实数据复核（高度链沿用 #9629，失败态/空态口径不变）"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/lib/kf-waiting-badge.test.ts"
+        - "frontend/admin-web/tests/unit/pages/human-sessions-v2.test.tsx"
+        - "frontend/admin-web/tests/unit/components/Sidebar.test.tsx"
+        - "tests/e2e/specs/agent-workspace/human-sessions-fixed-height.spec.ts"
+      ci: [pr-check.yml]
+      verifies: []

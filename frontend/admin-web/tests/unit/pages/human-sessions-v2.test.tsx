@@ -1,4 +1,4 @@
-// case_ids: KF-054, KF-057
+// case_ids: KF-054, KF-057, KF-063
 /**
  * 在线接待工作台 v2（issue #9567）—— 分诊 / 身份 / 归属 / 闭环 / 值班状态。
  *
@@ -7,7 +7,7 @@
  * `human-sessions.test.tsx` / `human-sessions-kf.test.tsx` 里，本文件不重复。
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -118,6 +118,11 @@ vi.mock('@/lib/kf-customer-api', () => ({
 
 import HumanAgentSessionsPage from '@/app/(dashboard)/agent-workspace/human-sessions/page'
 import { KF_QUICK_REPLIES } from '@/config/kf-quick-replies'
+import {
+  currentWaitingUnread,
+  publishWaiting,
+  subscribeWaitingBadge,
+} from '@/lib/kf-waiting-badge'
 
 const seat = { id: 'seat-1', name: '张敏', status: 'online', activeCount: 2, maxConcurrent: 5 }
 
@@ -645,5 +650,95 @@ describe('在线接待工作台 - 图片消息（issue #9628）', () => {
       expect(screen.getByTestId('kf-image-message').tagName).toBe('IMG')
     })
     expect(fetchImageMock).toHaveBeenCalledWith('in/media-1')
+  })
+})
+
+/**
+ * 左栏可拉伸 + 会话区定高滚动 + 「待接待」角标（issue #9793）。
+ *
+ * 判据（会红）：
+ *   ① 左栏宽度可拖动 / 键盘调整 / 双击恢复，**夹在 240–560px**，并落 localStorage（刷新后恢复）；
+ *   ② 会话区高度 = 父卡片剩余高度（不出现页面级滚动），消息在会话区内滚动、输入框固定在底部；
+ *   ③ 进页看到「待接待」段 ⇒ 发布 waiting 未读数（侧栏闪一下）后立即标记已查看（数字消失）；
+ *      切到别的段后新的 waiting **不被清掉**（角标重新亮）。
+ */
+describe('在线接待 v2：左栏拉伸与待接待角标（issue #9793）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    window.localStorage.clear()
+    publishWaiting([])
+    resetWorld()
+  })
+
+  it('左栏宽度：拖动 / 键盘 / 双击，夹在 240–560px 并记住（重新进页面恢复）', async () => {
+    const first = render(<HumanAgentSessionsPage />)
+    const list = await screen.findByTestId('kf-session-list')
+    expect(list.style.width).toBe('320px')
+    const resizer = screen.getByTestId('kf-left-resizer')
+    expect(resizer.getAttribute('role')).toBe('separator')
+    expect(resizer.getAttribute('aria-orientation')).toBe('vertical')
+    expect(resizer.getAttribute('aria-valuenow')).toBe('320')
+
+    // 拖动：指针从 400 滑到 480 ⇒ +80px
+    fireEvent.pointerDown(resizer, { button: 0, clientX: 400 })
+    fireEvent.pointerMove(window, { clientX: 480 })
+    fireEvent.pointerUp(window)
+    expect(list.style.width).toBe('400px')
+    await waitFor(() => expect(window.localStorage.getItem('kf_left_panel_width')).toBe('400'))
+
+    // 键盘：→ 每次 16px；Home 恢复默认
+    fireEvent.keyDown(resizer, { key: 'ArrowRight' })
+    expect(list.style.width).toBe('416px')
+    expect(resizer.getAttribute('aria-valuenow')).toBe('416')
+    fireEvent.keyDown(resizer, { key: 'Home' })
+    expect(list.style.width).toBe('320px')
+
+    // 双击恢复默认（键盘 Home 的鼠标等价物）
+    fireEvent.pointerDown(resizer, { button: 0, clientX: 300 })
+    fireEvent.pointerMove(window, { clientX: 500 })
+    fireEvent.pointerUp(window)
+    expect(list.style.width).toBe('520px')
+    fireEvent.doubleClick(resizer)
+    expect(list.style.width).toBe('320px')
+
+    // 夹紧：左侧不小于 240、右侧不大于 560
+    fireEvent.pointerDown(resizer, { button: 0, clientX: 400 })
+    fireEvent.pointerMove(window, { clientX: 100 })
+    fireEvent.pointerUp(window)
+    expect(list.style.width).toBe('240px')
+    fireEvent.pointerDown(resizer, { button: 0, clientX: 400 })
+    fireEvent.pointerMove(window, { clientX: 1200 })
+    fireEvent.pointerUp(window)
+    expect(list.style.width).toBe('560px')
+
+    // 重新进页面（刷新）：从 localStorage 恢复上次宽度
+    first.unmount()
+    render(<HumanAgentSessionsPage />)
+    await waitFor(() => expect(screen.getByTestId('kf-session-list').style.width).toBe('560px'))
+  })
+
+  it('进页看到「待接待」段：先发布未读数（侧栏会亮），随即标记已查看（数字消失）', async () => {
+    const seen: number[] = []
+    const unsubscribe = subscribeWaitingBadge((unread) => seen.push(unread))
+    render(<HumanAgentSessionsPage />)
+
+    expect(await screen.findByText('微信顾客 · 5f2a')).toBeInTheDocument()
+    await waitFor(() => expect(currentWaitingUnread()).toBe(0))
+    // 发布过 waiting（1 条未读）→ 查看后归 0：侧栏在这一刻才会「闪一下随即消失」
+    expect(seen).toContain(1)
+    expect(seen[seen.length - 1]).toBe(0)
+    expect(JSON.parse(window.localStorage.getItem('kf_waiting_seen_ids') ?? '[]')).toContain('s-wait')
+    unsubscribe()
+  })
+
+  it('切到「接待中」不在待接待段：新的 waiting 不会被清掉（角标重新亮）', async () => {
+    render(<HumanAgentSessionsPage />)
+    await screen.findByText('微信顾客 · 5f2a')
+    await waitFor(() => expect(currentWaitingUnread()).toBe(0))
+
+    fireEvent.click(screen.getByTestId('kf-lane-active'))
+    await screen.findByText('张先生')
+    act(() => publishWaiting(['s-wait', 's-fresh']))
+    expect(currentWaitingUnread()).toBe(1)
   })
 })
