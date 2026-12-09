@@ -20,7 +20,7 @@
  *   ⑦ AI 会话只读，要接手走「接管转人工」（#9414）。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ChangeEvent } from 'react'
+import type { ChangeEvent, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
 import {
   Bot,
   CheckCheck,
@@ -97,6 +97,7 @@ import {
   sortSessions,
 } from '@/lib/kf-workbench'
 import type { WorkbenchLane } from '@/lib/kf-workbench'
+import { markWaitingSeen, publishWaiting } from '@/lib/kf-waiting-badge'
 
 const STATUS_LABEL: Record<string, string> = {
   waiting: '待接待',
@@ -111,6 +112,22 @@ function statusLabel(status: string): string {
 }
 
 const END_REASONS = ['已解决', '顾客放弃', '已转售后', '误转/其他'] as const
+
+/**
+ * 左栏（分诊列表）宽度（issue #9793 用户 2026-12-09 要求「支持左右拉伸」）：
+ * 拖动中间分隔条 / 聚焦后按 ←→ 调整，双击恢复默认；范围 240–560px，落 localStorage
+ * （与「顾客信息抽屉」的展开状态同口径：跟人走，刷新后保持）。
+ */
+const LEFT_PANEL_WIDTH_KEY = 'kf_left_panel_width'
+const LEFT_PANEL_MIN = 240
+const LEFT_PANEL_MAX = 560
+const LEFT_PANEL_DEFAULT = 320
+const LEFT_PANEL_KEYBOARD_STEP = 16
+
+/** 左栏宽度夹到合法范围（拖动 / 键盘 / 存储恢复共用这一份口径） */
+function clampLeftPanelWidth(width: number): number {
+  return Math.min(LEFT_PANEL_MAX, Math.max(LEFT_PANEL_MIN, Math.round(width)))
+}
 
 const LANE_ORDER: WorkbenchLane[] = ['waiting', 'active', 'ai', 'ended']
 
@@ -219,6 +236,16 @@ export default function HumanAgentSessionsPage() {
   const [customerActionError, setCustomerActionError] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const atBottomRef = useRef(true)
+  /**
+   * 左栏宽度（issue #9793）：默认 320（与改前 `w-80` 等值，首屏不变），拖动 / 键盘 / 双击恢复；
+   * 首帧一律先画默认值 —— `localStorage` 只在 effect 里读，避免 SSR 水合不一致。
+   */
+  const [leftPanelWidth, setLeftPanelWidth] = useState(LEFT_PANEL_DEFAULT)
+  const leftPanelPrefLoaded = useRef(false)
+  /** 拖动中的清理函数（卸载时也要摘 window 监听 + 恢复 body.user-select） */
+  const leftPanelDragCleanup = useRef<(() => void) | null>(null)
+  /** 拖动中：盖一层全屏 cursor，避免指针掠过其它元素时闪成普通箭头 */
+  const [resizingLeftPanel, setResizingLeftPanel] = useState(false)
 
   /** 加载指标（失败 ⇒ 回落 null ⇒ 顶部四个数字全部 `—`） */
   const loadKfStats = useCallback(async () => {
@@ -239,7 +266,11 @@ export default function HumanAgentSessionsPage() {
     try {
       const res = await agentSessionApi.getSessions({ page: 1, size: 100, status: 'open' })
       if (res.data?.success) {
-        setSessions(res.data.data?.items ?? [])
+        const items = res.data.data?.items ?? []
+        setSessions(items)
+        // 侧栏「客户服务 / 在线接待」红色数字的唯一数据源（issue #9793）：
+        // 本页已经每 5 秒拉一次 open 列表 ⇒ 顺手发布 waiting id，侧边栏不必再单独轮询一次
+        publishWaiting(items.filter(s => s.status === 'waiting').map(s => s.id))
         setSessionsError(false)
       } else {
         // HTTP 200 但业务失败：不能当成「没有会话」—— 保留上次成功值，标失败
@@ -750,6 +781,85 @@ export default function HumanAgentSessionsPage() {
     [selectedId, uploadingImage, loadDetail, loadSessions],
   )
 
+  /**
+   * 左栏拉伸（issue #9793）：拖动过程只更新本地宽度（React 状态驱动重渲染），
+   * 「宽度变化」effect 负责落 localStorage —— 键盘 / 双击恢复走同一条持久化路径。
+   * 监听挂在 `window` 上：指针滑出 6px 的分隔条也照样跟随。
+   */
+  const handleLeftPanelResizeStart = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return
+      // ⚠️ 不能 `e.preventDefault()`：取消 pointerdown 会连带吞掉后续 click / dblclick
+      //（Chrome 实测）⇒ 「双击恢复默认」永远不触发。拖动时的文本选择交给全屏遮罩 + select-none。
+      const startX = e.clientX
+      const startWidth = leftPanelWidth
+      let moved = false
+      // 拖拽期间禁止选中文本（否则一路扫过去把消息时间戳涂蓝）。只改 body 的 user-select，
+      // **不**能靠 pointerdown 的 preventDefault（会吞掉双击）。
+      const previousUserSelect = document.body.style.userSelect
+      document.body.style.userSelect = 'none'
+      const onMove = (ev: PointerEvent) => {
+        // 全屏遮罩**只在真的移动后**才挂：pointerdown 就挂会盖住双击的第二下（Chrome 实测 420px 不复位）
+        if (!moved) {
+          moved = true
+          setResizingLeftPanel(true)
+        }
+        setLeftPanelWidth(clampLeftPanelWidth(startWidth + ev.clientX - startX))
+      }
+      const finish = () => {
+        document.body.style.userSelect = previousUserSelect
+        if (moved) setResizingLeftPanel(false)
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', finish)
+        window.removeEventListener('pointercancel', finish)
+        leftPanelDragCleanup.current = null
+      }
+      leftPanelDragCleanup.current = finish
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', finish)
+      window.addEventListener('pointercancel', finish)
+    },
+    [leftPanelWidth],
+  )
+
+  /** 键盘出口（分隔条可聚焦）：←→ 每次 16px，Home 恢复默认（双击的键盘等价物） */
+  const handleLeftPanelResizeKey = useCallback((e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault()
+      setLeftPanelWidth(prev => clampLeftPanelWidth(prev - LEFT_PANEL_KEYBOARD_STEP))
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault()
+      setLeftPanelWidth(prev => clampLeftPanelWidth(prev + LEFT_PANEL_KEYBOARD_STEP))
+    } else if (e.key === 'Home') {
+      e.preventDefault()
+      setLeftPanelWidth(LEFT_PANEL_DEFAULT)
+    }
+  }, [])
+
+  // 拖动到一半切走 / 卸载：摘掉 window 监听并恢复 body.user-select（否则光标与选择行为会粘住）
+  useEffect(() => () => leftPanelDragCleanup.current?.(), [])
+
+  // 左栏宽度记忆（与顾客信息抽屉同口径：跟人走，刷新后保持）
+  useEffect(() => {
+    if (!leftPanelPrefLoaded.current) {
+      leftPanelPrefLoaded.current = true
+      try {
+        const stored = Number(window.localStorage.getItem(LEFT_PANEL_WIDTH_KEY))
+        if (Number.isFinite(stored) && stored >= LEFT_PANEL_MIN && stored <= LEFT_PANEL_MAX) {
+          setLeftPanelWidth(clampLeftPanelWidth(stored))
+        }
+      } catch {
+        /* 隐私模式 / 存储被禁：用默认宽度，不影响接待 */
+      }
+      return
+    }
+    try {
+      window.localStorage.setItem(LEFT_PANEL_WIDTH_KEY, String(leftPanelWidth))
+    } catch {
+      /* 存不下就算了 */
+    }
+  }, [leftPanelWidth])
+
   // 未结案 + AI：5 秒一轮；页面不可见时不打库（后台标签页不白压）
   useEffect(() => {
     void loadSessions()
@@ -869,6 +979,16 @@ export default function HumanAgentSessionsPage() {
     ai: aiRows.length,
     ended: endedSessions.length,
   }
+
+  /**
+   * 用户正在看「待接待」段 ⇒ 这些会话已可见，清掉侧栏红色数字（issue #9793 第③条「点击待接待列表
+   * 查看后数字消失」）。**只标记当前还挂着的 waiting id**：之后新来的会话不在已见集合里，
+   * 角标会重新点亮。切到别的段（接待中 / AI / 已结束）不算查看，因此不标记。
+   */
+  useEffect(() => {
+    if (currentLane !== 'waiting') return
+    markWaitingSeen(sessions.filter(s => s.status === 'waiting').map(s => s.id))
+  }, [currentLane, sessions])
 
   const humanList = sortSessions(
     currentLane === 'ended'
@@ -1013,8 +1133,12 @@ export default function HumanAgentSessionsPage() {
       </div>
 
       <div className="relative flex-1 flex min-h-0 overflow-hidden">
-        {/* 左：分诊列表 */}
-        <div className="w-80 flex-shrink-0 border-r border-neutral-200/80 overflow-y-auto">
+        {/* 左：分诊列表（宽度可拖动拉伸，issue #9793） */}
+        <div
+          data-testid="kf-session-list"
+          style={{ width: leftPanelWidth }}
+          className="flex-shrink-0 overflow-y-auto"
+        >
           {listError && (
             // 常驻失败锚点（issue #8062）：机器核「失败态真的画出来了」靠它，而不是靠文案
             <div
@@ -1256,8 +1380,41 @@ export default function HumanAgentSessionsPage() {
             })}
         </div>
 
+        {/* 左右拉伸分隔条（issue #9793）：拖动 / 键盘 ←→ / 双击恢复默认。
+            6px 可见条 + 两侧各 4px 的命中区（`before:` 伪元素），比 1px 边框好点中。 */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="调整会话列表宽度（左右拖动，双击恢复默认）"
+          aria-valuemin={LEFT_PANEL_MIN}
+          aria-valuemax={LEFT_PANEL_MAX}
+          aria-valuenow={leftPanelWidth}
+          tabIndex={0}
+          data-testid="kf-left-resizer"
+          title="左右拖动调整会话列表宽度，双击恢复默认"
+          onPointerDown={handleLeftPanelResizeStart}
+          onKeyDown={handleLeftPanelResizeKey}
+          onDoubleClick={() => setLeftPanelWidth(LEFT_PANEL_DEFAULT)}
+          className={cn(
+            'group relative w-1.5 flex-shrink-0 cursor-col-resize border-r border-neutral-200/80',
+            'before:absolute before:inset-y-0 before:-inset-x-1 before:content-[""]',
+            'hover:bg-primary-200/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-300',
+            resizingLeftPanel && 'bg-primary-300',
+          )}
+        >
+          <span
+            aria-hidden
+            className={cn(
+              'pointer-events-none absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 rounded-full transition-colors',
+              resizingLeftPanel ? 'bg-primary-500' : 'bg-transparent group-hover:bg-primary-400',
+            )}
+          />
+        </div>
+
         {/* 中：对话区 */}
-        <div className="flex-1 flex flex-col min-w-0">
+        {/* 🔴 issue #9793：`min-h-0` 不能省 —— 消息一多，`flex-1 + overflow-y-auto` 的默认
+            `min-height:auto` 会让消息区按内容撑高，把底部输入框顶出视口（用户报的「会话框没有固定高度」）。 */}
+        <div className="flex-1 flex flex-col min-w-0 min-h-0">
           {aiSelectedId ? (
             <>
               <div className="flex items-center justify-between flex-shrink-0 px-5 h-14 border-b border-neutral-200/80 gap-3">
@@ -1348,7 +1505,10 @@ export default function HumanAgentSessionsPage() {
                   这段时间还没有对话内容
                 </div>
               ) : (
-                <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3 bg-neutral-50/50">
+                <div
+                  data-testid="kf-ai-message-scroll"
+                  className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-3 bg-neutral-50/50"
+                >
                   {aiMessages.map((m, i) => (
                     <div
                       key={`${m.createdAt ?? ''}-${i}`}
@@ -1616,11 +1776,12 @@ export default function HumanAgentSessionsPage() {
               {/* 消息区 */}
               <div
                 ref={scrollRef}
+                data-testid="kf-message-scroll"
                 onScroll={e => {
                   const el = e.currentTarget
                   atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
                 }}
-                className="flex-1 overflow-y-auto px-5 py-4 space-y-3 bg-neutral-50/50"
+                className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-3 bg-neutral-50/50"
               >
                 {/* 历史读失败：可见 + 可重试（不把故障画成「转人工前没聊过」，issue #9429/#6713） */}
                 {detail.channel === KF_CHANNEL && kfHistoryError && (
@@ -2260,6 +2421,15 @@ export default function HumanAgentSessionsPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* 拖动左栏时分隔条只有 6px：盖一层全屏命中面 + `cursor-col-resize`，指针掠过任何元素都不闪 */}
+      {resizingLeftPanel && (
+        <div
+          data-testid="kf-left-resizing-overlay"
+          aria-hidden
+          className="fixed inset-0 z-[60] cursor-col-resize select-none"
+        />
       )}
     </div>
   )

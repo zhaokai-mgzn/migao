@@ -51,6 +51,8 @@ import {
   promoteSingleItemGroups,
   type MenuRenderBlock,
 } from '@/lib/menu-nav'
+import { agentSessionApi } from '@/lib/api'
+import { publishWaiting, subscribeWaitingBadge } from '@/lib/kf-waiting-badge'
 
 // ══════════════════════════════════════════════════════════════════════════════
 // 三级视觉层次（2026-10-28 用户裁定：「左侧菜单…我感觉不太协调，大菜单字小，叶子菜单字大」）
@@ -95,6 +97,15 @@ const TOP_LABEL = 'flex-1 truncate text-sm font-semibold'
  */
 const LEAF_ROW =
   'group/item relative flex h-8 items-center gap-2 rounded-md pl-[2.375rem] pr-2.5 transition-colors'
+
+/**
+ * 「待接待」未读角标（issue #9793）：侧栏里**唯一**的告警色红 —— 只给「有会话在等你」用。
+ * 展开态是行内红色数字（「客户服务」组标题 + 「在线接待」叶子项各一枚），折叠态叠在图标右上角。
+ */
+const WAITING_BADGE =
+  'inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-semibold leading-none text-white tabular-nums'
+/** 不在工作台页面时侧栏兜底轮询 waiting 列表的周期（在页内由页面 5s 轮询发布，不重复打库） */
+const WAITING_BADGE_POLL_MS = 15_000
 
 interface SidebarProps {
   collapsed: boolean
@@ -169,6 +180,46 @@ export default function Sidebar({
 
   const activeGroupKey = resolveActiveGroupKey(groups, pathname)
 
+  // ── 「待接待」未读角标（issue #9793）──
+  // 真值/已见集合在 `@/lib/kf-waiting-badge`（工作台页也写同一份）。这里只做两件事：
+  //   ① 订阅未读数（角标数字）；
+  //   ② 不在工作台页面时兜底轮询 `status=waiting` —— 用户在别的页面也能被提醒。
+  // 权限：没有任何可见的「在线接待」菜单项 ⇒ 不轮询、不画角标（不向无权限账号暴露接待量）。
+  const humanSessionsVisible = groups.some((group) =>
+    group.children.some((item) => item.key === 'human-sessions'),
+  )
+  const onHumanSessionsPage = pathname.startsWith('/agent-workspace/human-sessions')
+  const [waitingUnread, setWaitingUnread] = useState(0)
+
+  useEffect(() => {
+    if (!humanSessionsVisible) {
+      setWaitingUnread(0)
+      return
+    }
+    const unsubscribe = subscribeWaitingBadge(setWaitingUnread)
+    if (onHumanSessionsPage) return unsubscribe
+    let cancelled = false
+    const refresh = async () => {
+      try {
+        const res = await agentSessionApi.getSessions({ page: 1, size: 100, status: 'waiting' })
+        if (cancelled || !res.data?.success) return
+        publishWaiting((res.data.data?.items ?? []).map((session) => session.id))
+      } catch {
+        // 角标是辅助提醒：读失败保持原值（不把已有提醒清零），也不打断当前页
+      }
+    }
+    void refresh()
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
+      void refresh()
+    }, WAITING_BADGE_POLL_MS)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+      unsubscribe()
+    }
+  }, [humanSessionsVisible, onHumanSessionsPage])
+
   // ── 「常用（收藏）」──
   // 初值恒为空表：**首帧与 SSR 一致**，读 localStorage 放到 useEffect（避免 hydration 不一致）。
   const [pinned, setPinned] = useState<string[]>([])
@@ -229,6 +280,19 @@ export default function Sidebar({
     )
   }
 
+  // ── 「待接待」红色数字（issue #9793）── 0 不渲染；>99 显示 99+（不把侧栏撑开）
+  const renderWaitingBadge = (count: number, testId: string, overlay: boolean) =>
+    count > 0 ? (
+      <span
+        data-testid={testId}
+        title={`待接待 ${count} 条`}
+        aria-label={`待接待 ${count} 条未读`}
+        className={cn(WAITING_BADGE, overlay && 'absolute -right-2 -top-2 shadow')}
+      >
+        {count > 99 ? '99+' : count}
+      </span>
+    ) : null
+
   // ── 叶子项（组内项 / 「常用」区）── 32px 行、展开态**无图标**、名称与一级菜单名称同一左边界
   //    （`pl-[2.375rem]` = 38px）；折叠态保留 16px 图标（没有文字时图标是该行唯一标识）。
   const renderItem = (item: MenuItem, opts: { alwaysShowPin: boolean }) => {
@@ -260,11 +324,18 @@ export default function Sidebar({
           {/* 2026-11-07 用户裁定「二级菜单前面的图标统一去掉」：展开态不挂领域图标；
               折叠态没有文字 ⇒ 图标是唯一可见标识，必须保留。 */}
           {collapsed && (
-            <Icon
-              className={cn('h-4 w-4 flex-shrink-0', active ? 'text-white' : 'text-neutral-500')}
-            />
+            <span className="relative flex-shrink-0">
+              <Icon
+                className={cn('h-4 w-4', active ? 'text-white' : 'text-neutral-500')}
+              />
+              {item.key === 'human-sessions' &&
+                renderWaitingBadge(waitingUnread, 'sidebar-waiting-badge-item', true)}
+            </span>
           )}
           {!collapsed && <span className="flex-1 truncate text-sm">{item.name}</span>}
+          {!collapsed &&
+            item.key === 'human-sessions' &&
+            renderWaitingBadge(waitingUnread, 'sidebar-waiting-badge-item', false)}
         </Link>
         {!collapsed && renderPinButton(item, { alwaysShow: opts.alwaysShowPin, active })}
       </div>
@@ -320,10 +391,14 @@ export default function Sidebar({
           <div
             data-testid={`sidebar-group-anchor-${group.key}`}
             title={group.name}
-            className="mb-1 flex flex-col items-center gap-1 pt-2"
+            className="relative mb-1 flex flex-col items-center gap-1 pt-2"
           >
             <span className="h-px w-6 bg-white/10" />
-            <GroupIcon className="h-3.5 w-3.5 text-neutral-500" />
+            <span className="relative flex-shrink-0">
+              <GroupIcon className="h-3.5 w-3.5 text-neutral-500" />
+              {group.children.some((item) => item.key === 'human-sessions') &&
+                renderWaitingBadge(waitingUnread, 'sidebar-waiting-badge-group', true)}
+            </span>
           </div>
         ) : (
           <button
@@ -351,6 +426,9 @@ export default function Sidebar({
             >
               {group.name}
             </span>
+            {/* 待接待红色数字（issue #9793）：与叶子项「在线接待」同一份未读数 */}
+            {group.children.some((item) => item.key === 'human-sessions') &&
+              renderWaitingBadge(waitingUnread, 'sidebar-waiting-badge-group', false)}
             {/* 项数徽标：收起时也知道组里有几项（「东西没丢」） */}
             <span className={SECTION_COUNT}>{group.children.length}</span>
             <ChevronRight
