@@ -48,6 +48,27 @@ describe('OrderFunnelCard', () => {
     enableMock.mockReset()
   })
 
+  it('传入 AI 摘要 ⇒ 头部紧凑显示接待占比 / 活跃会话；读不到画 —', async () => {
+    getMock.mockResolvedValue(payload(READY))
+    const { rerender } = render(
+      createElement(OrderFunnelCard, {
+        aiSummary: { title: 'AI 接待占比', rate: 66.7, activeSessions: 9 },
+      }),
+    )
+    await waitFor(() => expect(screen.getByTestId('dashboard-card-ai-service-rate')).toBeTruthy())
+    const chip = screen.getByTestId('dashboard-card-ai-service-rate')
+    expect(chip.textContent).toContain('AI 接待占比')
+    expect(chip.textContent).toContain('66.7%')
+    expect(chip.textContent).toContain('9')
+
+    rerender(
+      createElement(OrderFunnelCard, {
+        aiSummary: { title: 'AI 接待占比', rate: null, activeSessions: null },
+      }),
+    )
+    expect(screen.getByTestId('dashboard-card-ai-service-rate').textContent).toContain('—')
+  })
+
   it('读数为正且三条门槛满足 ⇒ 显示漏斗 + 「达到开闸条件」', async () => {
     getMock.mockResolvedValue(payload(READY))
     render(createElement(OrderFunnelCard))
