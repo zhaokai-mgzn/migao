@@ -18,6 +18,15 @@ import { cn } from '@/lib/utils'
 /** 固定 7 天：与工作台「近一周」口径一致；1/30 天切换等企业设置出来再加。 */
 const FUNNEL_DAYS = 7
 
+export interface OrderFunnelAiSummary {
+  /** 「AI 接待占比」卡的标题（来自 `@/lib/dashboard-cards` 注册表）。 */
+  title: string
+  /** `aiSessionRate`；`null` = 读不到 ⇒ `—`，不是 0%。 */
+  rate: number | null
+  /** 活跃会话数；`null` = 读不到 ⇒ `—`。 */
+  activeSessions: number | null
+}
+
 function gateValueText(gate: FunnelGate): string {
   const fmt = (v: number | null) =>
     v == null ? FUNNEL_EMPTY : gate.key === 'sessions' ? String(v) : formatFunnelRate(v)
@@ -35,7 +44,7 @@ function gateValueText(gate: FunnelGate): string {
  * ① 加载中 ⇒ 骨架；② 失败且无数据 ⇒ 「加载失败」+ 重试；
  * ③ 读到 0 ⇒ 显示 0（真 0 不是失败）；④ 比率/计数读不到（null）⇒ `—`，**绝不画 0**。
  */
-export default function OrderFunnelCard() {
+export default function OrderFunnelCard({ aiSummary }: { aiSummary?: OrderFunnelAiSummary }) {
   const [data, setData] = useState<OrderFunnel | null>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
@@ -154,11 +163,27 @@ export default function OrderFunnelCard() {
   return (
     <section
       data-testid="order-funnel-card"
-      className="rounded-xl border border-primary-200/70 bg-white p-5 shadow-card"
+      className="h-full rounded-xl border border-primary-200/70 bg-white p-4 shadow-card"
     >
-      <div className="mb-4 flex items-start justify-between gap-3">
+      <div className="mb-3 flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-neutral-800">AI 下单漏斗</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-semibold text-neutral-800">AI 接待与转化</h3>
+            {aiSummary && (
+              <span
+                data-testid="dashboard-card-ai-service-rate"
+                className="inline-flex flex-wrap items-center gap-x-1.5 rounded-full bg-accent-50 px-2.5 py-1 text-xs leading-none text-accent-700"
+              >
+                <span>{aiSummary.title}</span>
+                <b className="text-xs font-semibold text-accent-700">
+                  {aiSummary.rate == null ? FUNNEL_EMPTY : `${aiSummary.rate}%`}
+                </b>
+                <span className="text-accent-600/70">
+                  活跃会话 {aiSummary.activeSessions == null ? FUNNEL_EMPTY : aiSummary.activeSessions}
+                </span>
+              </span>
+            )}
+          </div>
           <p className="mt-0.5 text-xs text-neutral-500">
             近 {FUNNEL_DAYS} 天 · 会话 → 建单 → 支付；开闸门槛：{thresholds.sessions} 会话 /{' '}
             {formatFunnelRate(thresholds.aiOrderRate)} 建单 / {formatFunnelRate(thresholds.aiPaidRate)} 支付
@@ -194,7 +219,7 @@ export default function OrderFunnelCard() {
       ) : (
         <>
           {/* 漏斗三段：条宽 = 该段 / 会话数（会话段 = 100%） */}
-          <div className="space-y-3">
+          <div className="space-y-2">
             {funnelRows.map((row) => {
               const width =
                 sessions != null && sessions > 0 && row.count != null
@@ -213,7 +238,7 @@ export default function OrderFunnelCard() {
                       )}
                     </span>
                   </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-neutral-100">
+                  <div className="h-1 overflow-hidden rounded-full bg-neutral-100">
                     <div
                       className="h-full rounded-full bg-primary-500"
                       style={{ width: `${width}%` }}
@@ -224,25 +249,21 @@ export default function OrderFunnelCard() {
             })}
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-lg bg-neutral-50 px-3 py-2">
-              <div className="text-neutral-500">人工介入</div>
-              <div className="mt-0.5 font-medium text-neutral-800">
-                {formatFunnelCount(data.humanSessions)}
-              </div>
-            </div>
-            <div className="rounded-lg bg-neutral-50 px-3 py-2">
-              <div className="text-neutral-500">未归因订单</div>
-              <div className="mt-0.5 font-medium text-neutral-800">
-                {formatFunnelCount(data.unattributedOrders)}
-              </div>
-            </div>
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-500">
+            <span>
+              人工介入{' '}
+              <span className="font-medium text-neutral-800">{formatFunnelCount(data.humanSessions)}</span>
+            </span>
+            <span>
+              未归因订单{' '}
+              <span className="font-medium text-neutral-800">{formatFunnelCount(data.unattributedOrders)}</span>
+            </span>
           </div>
 
           {/* 开闸进度：三条默认门槛 */}
-          <div className="mt-4 border-t border-neutral-100 pt-3">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-medium text-neutral-700">开闸条件（企业可配）</span>
+          <div className="mt-3 border-t border-neutral-100 pt-2">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-neutral-700" title="三条全满足才可开启；门槛由企业管理员设置">开闸条件（企业可配）</span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -359,7 +380,7 @@ export default function OrderFunnelCard() {
                 </div>
               </div>
             )}
-            <div className="space-y-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               {gates.map((gate) => (
                 <div key={gate.key} data-testid={`funnel-gate-${gate.key}`}>
                   <div className="mb-1 flex items-baseline justify-between text-xs">
@@ -380,9 +401,6 @@ export default function OrderFunnelCard() {
                 </div>
               ))}
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-neutral-400">
-              门槛由企业管理员设置；三条全满足才显示「达到开闸条件」，达标后可在此开启。开启后：语义升级不再转人工（AI 先处理），超时/失败仍转；明确要人工/高风险词仍转。下单行为不变。
-            </p>
           </div>
         </>
       )}

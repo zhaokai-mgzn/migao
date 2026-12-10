@@ -739,45 +739,27 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* ③′ 可插拔指标区（issue #5792）：**只在企业启用对应能力时出现**
-          —— 未购买/未下发 ⇒ 整块**不渲染**（不是渲染成 0、不是空白占位）。
-          当前只有「AI 接待占比」一张；新增卡片只改 `@/lib/dashboard-cards` 的注册表。 */}
-      {pluggableCards.length > 0 && (
-        <div className="mb-6">
+      {/* ③′ 客户服务（issue #5792 / 用户 2026-12-10 钉钉）：
+          目的 = 用最少的版面讲清「AI 接待占比 → 进线 → AI 建单 → AI 支付 → 人工介入」这条价值链。
+          AI 接待占比不再单独占一张大卡（会留下四列空网格）；作为漏斗卡头部的摘要读数，
+          与漏斗共用近 7 天口径。会话明细仍默认折叠成一行，不占常驻版面。
+          能力位未启用 ⇒ 整块不渲染（不是渲染成 0、也不是空白占位）。 */}
+      {capabilities?.aiService === true && (
+        <div className="mb-6" data-testid="dashboard-customer-service-section">
           <SectionHeading icon={<Headphones className="h-3.5 w-3.5 text-accent-600" />} colorClass="bg-accent-50">
             客户服务
           </SectionHeading>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {pluggableCards.map((card) => (
-              <div
-                key={card.key}
-                data-testid={`dashboard-card-${card.key}`}
-                className="rounded-xl border border-neutral-200 bg-white p-5 shadow-card"
-              >
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="text-xs text-neutral-400">{card.title}</p>
-                    <p className="mt-1 text-2xl font-semibold text-neutral-900">
-                      {stats ? `${stats.aiSessionRate ?? 0}%` : DASHBOARD_EMPTY_VALUE}
-                    </p>
-                  </div>
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-50">
-                    <Headphones className="h-4 w-4 text-accent-600" />
-                  </div>
-                </div>
-                <p className="mt-2 text-xs text-neutral-400">
-                  AI 自动接待占活跃会话的比例（活跃会话 {(stats?.activeSessions ?? 0)} 个）
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* AI 下单漏斗 + 开闸进度（issue #9697）：依赖 aiService 能力位（未购买 ⇒ 不渲染） */}
-      {capabilities?.aiService === true && (
-        <div className="mb-6" data-testid="dashboard-order-funnel-section">
-          <OrderFunnelCard />
+          <OrderFunnelCard
+            aiSummary={
+              pluggableCards.length > 0
+                ? {
+                    title: pluggableCards[0].title,
+                    rate: stats?.aiSessionRate ?? null,
+                    activeSessions: stats?.activeSessions ?? null,
+                  }
+                : undefined
+            }
+          />
           {/* 最近会话阶段（issue #9712）：折叠态只有一行摘要，展开才渲染逐条 */}
           <OrderSessionStageTable />
         </div>
