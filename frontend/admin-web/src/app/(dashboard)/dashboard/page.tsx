@@ -871,9 +871,6 @@ export default function DashboardPage() {
 
       </div>
 
-      {/* 经营报表（原 /reports「报表中心」五张卡）：同一页的「分析」段 —— 区间筛选、导出、
-          空数据 ≠ 0、未知不填 0 等口径一字未改（判据在 BusinessReportsSection.test.tsx / BusinessReportsSection）。 */}
-      <BusinessReportsSection refreshSeq={refreshSeq} />
       </PageSection>
 
       <PageSection
@@ -957,6 +954,13 @@ export default function DashboardPage() {
         </div>
       </div>
       </PageSection>
+
+      {/* 经营报表（原 /reports「报表中心」五张卡）：同一页的「分析」段 —— 区间筛选、导出、
+          空数据 ≠ 0、未知不填 0 等口径一字未改（判据在 BusinessReportsSection.test.tsx / BusinessReportsSection）。 */}
+      <div className="mb-6">
+        <BusinessReportsSection refreshSeq={refreshSeq} />
+      </div>
+
     </div>
   )
 }
