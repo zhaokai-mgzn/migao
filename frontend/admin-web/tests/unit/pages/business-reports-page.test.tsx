@@ -9,7 +9,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
  *   ① 页面标题逐字 =「经营报表」，且**只有一处**（不出现第二个旧页头）；
  *   ② 三个分区按 DOM 顺序排列：今日经营（查看）→ 经营分析（分析）→ 经营明细（管理）；
  *   ③ 「今日经营」段 = 黄金策卡 + 待处理 5 卡 + 经营数据 3 卡（客单价已按用户 2026-11-09 要求去掉）；
- *   ④ 「经营分析」段 = 趋势/状态 + **原报表中心五张卡**（含区间筛选与说明），不是另开一页；
+ *   ④ 「经营分析」段 = 趋势/状态；**原报表中心五张卡**（含区间筛选与说明）仍在本页，但按用户
+ *      2026-12-11 要求移到「经营明细」之后；
  *   ⑤ 「经营明细」段 = 近期订单 + 商品销量排行（下钻面）；
  *   ⑥ 页面级「刷新」同时重取看板与报表段（合并后只有一个刷新按钮）；
  *   ⑦ 旧 `/reports` 入口 = 重定向薄壳 → `/dashboard`（旧深链不 404）。
@@ -178,7 +179,7 @@ describe('经营报表页（issue #8852 合并后的信息架构）', () => {
     expect(within(overview).queryByTestId('stats-card-avg-order-value')).toBeNull()
   })
 
-  it('④ 经营分析段：趋势/状态 + 原报表中心五张卡（含区间筛选）都挂在这一段里', async () => {
+  it('④ 经营分析段：趋势/状态；报表五卡按 2026-12-11 要求移到经营明细之后', async () => {
     render(<DashboardPage />)
     const analysis = await screen.findByTestId('business-reports-section-analysis')
 
@@ -186,8 +187,14 @@ describe('经营报表页（issue #8852 合并后的信息架构）', () => {
     expect(within(analysis).getByText('订单趋势')).toBeInTheDocument()
     expect(within(analysis).getByText('销售额数据')).toBeInTheDocument()
     expect(within(analysis).getByText('订单状态分布')).toBeInTheDocument()
-    // 原报表中心整段（组件自带区间筛选、五张卡、导出与空态口径）
-    const reports = within(analysis).getByTestId('business-reports-section')
+    // 原报表中心整段（组件自带区间筛选、五张卡、导出与空态口径）已移出「分析」段
+    expect(within(analysis).queryByTestId('business-reports-section')).toBeNull()
+    const reports = screen.getByTestId('business-reports-section')
+    const records = screen.getByTestId('business-reports-section-records')
+    // 用户 2026-12-11：「把经营明细模块的数据移到经营报表模块上面」
+    expect(
+      records.compareDocumentPosition(reports) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     expect(reports).toBeInTheDocument()
     expect(within(reports).getByTestId('reports-filter')).toBeInTheDocument()
     await waitFor(() => expect(within(reports).getByTestId('reports-margin-body')).toBeInTheDocument())

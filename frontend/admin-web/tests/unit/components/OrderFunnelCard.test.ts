@@ -69,15 +69,29 @@ describe('OrderFunnelCard', () => {
     expect(screen.getByTestId('dashboard-card-ai-service-rate').textContent).toContain('—')
   })
 
-  it('读数为正且三条门槛满足 ⇒ 显示漏斗 + 「达到开闸条件」', async () => {
+  it('读数为正且三条门槛满足 ⇒ 显示漏斗 + 「条件已满足」', async () => {
     getMock.mockResolvedValue(payload(READY))
     render(createElement(OrderFunnelCard))
 
     await waitFor(() => expect(screen.getByTestId('funnel-ready')).toBeTruthy())
-    expect(screen.getByTestId('funnel-ready').textContent).toBe('达到开闸条件')
+    expect(screen.getByTestId('funnel-ready').textContent).toBe('条件已满足')
     expect(screen.getByTestId('funnel-row-aiOrders').textContent).toContain('30')
     expect(screen.getByTestId('funnel-row-aiOrders').textContent).toContain('25.0%')
     expect(screen.getByTestId('funnel-gate-aiPaidRate').textContent).toContain('50.0% / 40.0%')
+  })
+
+  it('「AI 自动下单条件」旁的 ? 可点开/收起白话说明', async () => {
+    getMock.mockResolvedValue(payload(READY))
+    render(createElement(OrderFunnelCard))
+
+    await waitFor(() => expect(screen.getByTestId('funnel-help-toggle')).toBeTruthy())
+    expect(screen.getByText('AI 自动下单条件')).toBeInTheDocument()
+    expect(screen.queryByTestId('funnel-help')).toBeNull()
+    fireEvent.click(screen.getByTestId('funnel-help-toggle'))
+    expect(screen.getByTestId('funnel-help').textContent).toContain('开启后，AI 可以先接待客户')
+    expect(screen.getByTestId('funnel-help').textContent).toContain('建单率 ≥ 20.0%')
+    fireEvent.click(screen.getByTestId('funnel-help-toggle'))
+    expect(screen.queryByTestId('funnel-help')).toBeNull()
   })
 
   it('比率读不到（null）⇒ 画 —，且未达标（不显示 0%）', async () => {

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { HelpCircle, RefreshCw } from 'lucide-react'
 import {
   FUNNEL_EMPTY,
   formatFunnelCount,
@@ -53,6 +53,7 @@ export default function OrderFunnelCard({ aiSummary }: { aiSummary?: OrderFunnel
   const [editError, setEditError] = useState<string | null>(null)
   const [toggling, setToggling] = useState(false)
   const [gateError, setGateError] = useState<string | null>(null)
+  const [helpOpen, setHelpOpen] = useState(false)
   const [form, setForm] = useState({ sessions: '', aiOrderRate: '', aiPaidRate: '' })
 
   const load = useCallback(async () => {
@@ -263,7 +264,20 @@ export default function OrderFunnelCard({ aiSummary }: { aiSummary?: OrderFunnel
           {/* 开闸进度：三条默认门槛 */}
           <div className="mt-3 border-t border-neutral-100 pt-2">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-neutral-700" title="三条全满足才可开启；门槛由企业管理员设置">开闸条件（企业可配）</span>
+              <div className="flex items-center gap-1">
+                <span className="text-xs font-medium text-neutral-700">AI 自动下单条件</span>
+                <button
+                  type="button"
+                  onClick={() => setHelpOpen((v) => !v)}
+                  aria-expanded={helpOpen}
+                  aria-controls="funnel-help"
+                  aria-label="查看 AI 自动下单条件说明"
+                  data-testid="funnel-help-toggle"
+                  className="rounded-full p-0.5 text-neutral-400 transition hover:bg-neutral-100 hover:text-neutral-600"
+                >
+                  <HelpCircle className="h-3.5 w-3.5" />
+                </button>
+              </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -288,7 +302,7 @@ export default function OrderFunnelCard({ aiSummary }: { aiSummary?: OrderFunnel
                       ready ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700',
                     )}
                   >
-                    {ready ? '达到开闸条件' : '未达标'}
+                    {ready ? '条件已满足' : '未达标'}
                   </span>
                 )}
                 {thresholds.enabled ? (
@@ -314,6 +328,24 @@ export default function OrderFunnelCard({ aiSummary }: { aiSummary?: OrderFunnel
                 ) : null}
               </div>
             </div>
+
+            {helpOpen && (
+              <div
+                id="funnel-help"
+                data-testid="funnel-help"
+                className="mb-2 rounded-lg bg-neutral-50 px-3 py-2 text-xs leading-relaxed text-neutral-600"
+              >
+                <p className="font-medium text-neutral-700">开启后，AI 可以先接待客户，并直接帮客户下单。</p>
+                <p className="mt-1">
+                  三项都满足才建议开启：① 近 7 天有足够多的客户来咨询（当前门槛 {thresholds.sessions} 个会话）；
+                  ② AI 能把咨询转成订单（建单率 ≥ {formatFunnelRate(thresholds.aiOrderRate)}）；
+                  ③ 这些订单能收到钱（支付率 ≥ {formatFunnelRate(thresholds.aiPaidRate)}）。
+                </p>
+                <p className="mt-1">
+                  没满足时先别开，避免 AI 接了单却成不了；开启后遇到明确要人工、高风险、超时或失败，仍会转人工，下单规则不变。
+                </p>
+              </div>
+            )}
 
             {gateError && (
               <p data-testid="funnel-gate-error" className="mb-2 text-xs text-red-600">
