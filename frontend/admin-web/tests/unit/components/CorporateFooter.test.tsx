@@ -1,4 +1,6 @@
 // case_ids: OB-004, UI-082, OB-008
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
@@ -70,5 +72,35 @@ describe('CorporateFooter（官网页脚 v4：主体事实 + 能力入口，issu
       'https://beian.mps.gov.cn/#/query/webSearch?code=33019202003422'
     )
     expect(link).toHaveAttribute('target', '_blank')
+  })
+
+  it('备案合规：公安联网备案号前展示官方「公网安备」标识（issue #9802）', () => {
+    render(<CorporateFooter />)
+    const link = screen.getByText('浙公网安备33019202003422号').closest('a')
+    const badge = link?.querySelector('img')
+    expect(badge?.getAttribute('src')).toBe('/beian/ghs.png')
+    expect(badge?.getAttribute('width')).toBe('20')
+    expect(badge?.getAttribute('height')).toBe('20')
+  })
+
+  it('备案标识资产：引用与 public/beian 双向一致（死链 / 加了文件没接线都判红，issue #9802）', () => {
+    const source = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/corporate/CorporateFooter.tsx'),
+      'utf8'
+    )
+    const referenced = [...source.matchAll(/\/beian\/([\w.-]+)/g)].map((m) => m[1])
+    expect(referenced.length).toBeGreaterThan(0)
+    // ① 页脚引用的资产必须真实存在（死链即红）
+    for (const file of referenced) {
+      expect(fs.existsSync(path.resolve(process.cwd(), 'public/beian', file))).toBe(true)
+    }
+    // ② public/beian 下的资产必须都被引用（加了文件没接线即红）
+    const shipped = fs
+      .readdirSync(path.resolve(process.cwd(), 'public/beian'))
+      .filter((file) => !file.startsWith('.'))
+    expect(shipped.length).toBeGreaterThan(0)
+    for (const file of shipped) {
+      expect(referenced).toContain(file)
+    }
   })
 })
