@@ -28,7 +28,7 @@
         <jjwt.version>0.13.0</jjwt.version>
         <bouncy-castle.version>1.87</bouncy-castle.version>
         <aliyun-oss.version>3.18.5</aliyun-oss.version>
-        <aliyun-dysmsapi.version>4.6.0</aliyun-dysmsapi.version>
+        <aliyun-dysmsapi.version>5.1.0</aliyun-dysmsapi.version>
         <springdoc.version>2.10.1</springdoc.version>
         <mapstruct.version>1.6.3</mapstruct.version>
         <lombok.version>1.18.48</lombok.version>
