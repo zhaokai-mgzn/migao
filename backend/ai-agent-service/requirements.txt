@@ -33,7 +33,7 @@ redis==7.4.1
 # 工具库
 python-dotenv==1.2.4
 pyjwt[crypto]==2.15.1
-cryptography==50.0.2
+cryptography==51.0.0
 python-multipart==0.0.34
 
 # 日志
