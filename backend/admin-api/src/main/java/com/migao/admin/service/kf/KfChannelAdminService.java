@@ -5,8 +5,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.migao.admin.entity.KfChannel;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.entity.KfSessionRemote;
+import com.migao.admin.entity.User;
 import com.migao.admin.mapper.KfChannelMapper;
 import com.migao.admin.mapper.KfSessionRemoteMapper;
+import com.migao.admin.mapper.UserMapper;
+import com.migao.admin.service.AuditLogService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DuplicateKeyException;
@@ -36,6 +39,8 @@ public class KfChannelAdminService {
 
     private final KfChannelMapper channelMapper;
     private final KfSessionRemoteMapper sessionRemoteMapper;
+    private final UserMapper userMapper;
+    private final AuditLogService auditLogService;
     private final SecretCipher secretCipher;
     private final WechatKfClient client;
     private final String callbackUrl;
@@ -51,7 +56,9 @@ public class KfChannelAdminService {
             @Value("${wechat.kf.token:}") String callbackToken,
             @Value("${wechat.kf.encoding-aes-key:}") String encodingAesKey,
             @Value("${wechat.kf.trusted-ips:}") String trustedIps,
-            KfSessionRemoteMapper sessionRemoteMapper) {
+            KfSessionRemoteMapper sessionRemoteMapper,
+            UserMapper userMapper,
+            AuditLogService auditLogService) {
         this.channelMapper = channelMapper;
         this.secretCipher = secretCipher;
         this.client = client;
@@ -60,6 +67,8 @@ public class KfChannelAdminService {
         this.encodingAesKey = encodingAesKey;
         this.trustedIps = trustedIps;
         this.sessionRemoteMapper = sessionRemoteMapper;
+        this.userMapper = userMapper;
+        this.auditLogService = auditLogService;
     }
 
     /** 接入页要客户粘到企微后台的值（部署级；不含任何商户 Secret）。 */
@@ -177,7 +186,8 @@ public class KfChannelAdminService {
     /**
      * 批量接入：勾了几个账号就建几条渠道。单条失败**不整体回滚**，但要把失败说清楚。
      */
-    public ListResult createMany(Long tenantId, String corpId, String secret, List<String> openKfids) {
+    public ListResult createMany(Long tenantId, String corpId, String secret, List<String> openKfids,
+                                 Operator operator) {
         if (openKfids == null || openKfids.isEmpty()) {
             throw BusinessException.validationError("至少选择一个客服账号");
         }
@@ -185,7 +195,7 @@ public class KfChannelAdminService {
         List<String> failed = new ArrayList<>();
         for (String kfid : openKfids) {
             try {
-                created.add(create(tenantId, new CreateCommand(corpId, kfid, secret)));
+                created.add(create(tenantId, new CreateCommand(corpId, kfid, secret, operator)));
             } catch (BusinessException e) {
                 failed.add(kfid + "：" + e.getMessage());
             }
@@ -205,6 +215,8 @@ public class KfChannelAdminService {
         if (existing != null) {
             throw BusinessException.conflict("该企业微信客服账号已接入", "换一个 open_kfid，或先在列表里停用旧渠道");
         }
+        Operator operator = command.operator() == null ? Operator.EMPTY : command.operator();
+        String operatorName = operatorName(operator);
         KfChannel channel = KfChannel.builder()
                 .tenantId(tenantId)
                 .corpId(corpId)
@@ -213,6 +225,8 @@ public class KfChannelAdminService {
                 .secretEnc(secretCipher.encrypt(secret))
                 .secretKeyId("default")
                 .status(KfChannel.STATUS_UNAUTHORIZED)
+                .createdBy(operator.userId())
+                .createdByName(operatorName)
                 .build();
         try {
             channelMapper.insert(channel);
@@ -220,23 +234,81 @@ public class KfChannelAdminService {
             throw BusinessException.conflict("该企业微信客服账号已接入",
                     "同一 corp_id + open_kfid 只能有一条渠道；刷新列表确认");
         }
+        // 自检失败也保留渠道（旧行为）；接入留痕先落好 —— 渠道行已经建出来了，#9577 的证据不能丢
+        boolean verified;
+        String message;
+        String accountName = openKfid;
         try {
-            return new CreateResult(verify(tenantId, channel.getId()), true, "接入成功，客服账号已在线");
+            accountName = selfCheck(channel);
+            verified = true;
+            message = "接入成功，客服账号已在线";
         } catch (BusinessException e) {
-            KfChannel saved = require(tenantId, channel.getId());
-            return new CreateResult(view(saved), false, e.getMessage());
+            verified = false;
+            message = e.getMessage();
         }
+        recordBind(tenantId, channel, operator, operatorName, accountName);
+        if (!verified) {
+            KfChannel saved = require(tenantId, channel.getId());
+            return new CreateResult(view(saved), false, message);
+        }
+        return new CreateResult(view(channel, servicerCount(channel)), true, message);
+    }
+
+    /**
+     * 接入留痕（issue #9577）：自建应用模式下，「这条接入记录」是企业授权过的**唯一**可核证据
+     * （企微侧没有「授权给某外部系统」的台账）。审计写失败**不吞** —— 留不下证据就等于没接入。
+     */
+    private void recordBind(Long tenantId, KfChannel channel, Operator operator, String operatorName,
+                            String accountName) {
+        auditLogService.recordLog(tenantId, operator.userId(), operatorName, "bind", "kf_channel", null,
+                channel.getId(), accountName,
+                Map.of("corp_id", channel.getCorpId(),
+                        "open_kfid", channel.getOpenKfid(),
+                        "auth_mode", channel.getAuthMode()),
+                operator.ipAddress(), operator.userAgent());
+    }
+
+    /**
+     * 操作人姓名快照（建时取一次，改名后历史不失真；口径同 V142 的 `orders.created_by_name`）：
+     * `users.nickname` → `users.username` → null。取不到就留 null（前端显示「—」），**不猜、不拼当前登录态**。
+     */
+    private String operatorName(Operator operator) {
+        if (operator.userId() == null || operator.userId().isBlank()) {
+            return null;
+        }
+        User user = userMapper.selectById(operator.userId());
+        if (user == null) {
+            return null;
+        }
+        if (user.getNickname() != null && !user.getNickname().isBlank()) {
+            return user.getNickname().trim();
+        }
+        return user.getUsername() == null || user.getUsername().isBlank() ? null : user.getUsername().trim();
     }
 
     public ChannelView verify(Long tenantId, String id) {
         KfChannel channel = require(tenantId, id);
+        selfCheck(channel);
+        return view(channel, servicerCount(channel));
+    }
+
+    /**
+     * 自检：gettoken + 客服账号列表必须包含该 open_kfid；命中 ⇒ active，返回企微侧客服账号名
+     * （接入留痕的 resourceName 用它，#9577）。失败 ⇒ 置 unauthorized 并抛可执行原因。
+     */
+    private String selfCheck(KfChannel channel) {
         try {
             String secret = secretCipher.decrypt(channel.getSecretEnc());
             String token = client.getAccessToken(channel.getCorpId(), secret);
             JsonNode accounts = client.listAccounts(token);
-            boolean matched = StreamSupport.stream(accounts.path("account_list").spliterator(), false)
-                    .anyMatch(a -> channel.getOpenKfid().equals(a.path("open_kfid").asText()));
-            if (!matched) {
+            JsonNode matched = null;
+            for (JsonNode a : accounts.path("account_list")) {
+                if (channel.getOpenKfid().equals(a.path("open_kfid").asText())) {
+                    matched = a;
+                    break;
+                }
+            }
+            if (matched == null) {
                 // 2026-11-30 用户实测：商户分不清「客服链接里的 kfid」与 API 的 `open_kfid`
                 // （kfc58342d11c668c74f 是前者）⇒ 报「不在列表里」等于让人干瞪眼。
                 // 把**真实列表**（名称 + open_kfid）原样打出来，商户复制即用，零猜谜。
@@ -253,7 +325,7 @@ public class KfChannelAdminService {
             }
             channel.setStatus(KfChannel.STATUS_ACTIVE);
             channelMapper.updateById(channel);
-            return view(channel, servicerCount(channel));
+            return matched.path("name").asText(channel.getOpenKfid());
         } catch (BusinessException e) {
             markUnauthorized(channel);
             throw e;
@@ -333,7 +405,8 @@ public class KfChannelAdminService {
     private static ChannelView view(KfChannel c, Integer servicerCount) {
         return new ChannelView(c.getId(), c.getCorpId(), c.getOpenKfid(), c.getAuthMode(),
                 c.getStatus(), c.getCreatedAt() == null ? null : c.getCreatedAt().toString(),
-                c.getUpdatedAt() == null ? null : c.getUpdatedAt().toString(), servicerCount);
+                c.getUpdatedAt() == null ? null : c.getUpdatedAt().toString(), servicerCount,
+                c.getCreatedBy(), c.getCreatedByName());
     }
 
     private static String trim(String value) {
@@ -364,7 +437,19 @@ public class KfChannelAdminService {
     public record ListResult(List<CreateResult> created, List<String> failed) {
     }
 
-    public record CreateCommand(String corpId, String openKfid, String secret) {
+    /**
+     * 接入请求。{@code operator} = controller 从 SecurityContext 取的操作人（service **不**直接读
+     * SecurityContext，便于单测）；null = 存量/内部调用语义 ⇒ 留痕全 NULL，**不兜底成任何人**。
+     */
+    public record CreateCommand(String corpId, String openKfid, String secret, Operator operator) {
+        public CreateCommand(String corpId, String openKfid, String secret) {
+            this(corpId, openKfid, secret, null);
+        }
+    }
+
+    /** 操作人（audit_log 的 userId + ip/ua 同源）；姓名由 service 从 users 表取快照。 */
+    public record Operator(String userId, String ipAddress, String userAgent) {
+        public static final Operator EMPTY = new Operator(null, null, null);
     }
 
     public record CreateResult(ChannelView channel, boolean verified, String message) {
@@ -372,7 +457,7 @@ public class KfChannelAdminService {
 
     public record ChannelView(String id, String corpId, String openKfid, String authMode,
                               String status, String createdAt, String updatedAt,
-                              Integer servicerCount) {
+                              Integer servicerCount, String createdBy, String createdByName) {
     }
 
     /** 接入页的部署级配置（客户复制到企微后台；不含商户 Secret）。 */
