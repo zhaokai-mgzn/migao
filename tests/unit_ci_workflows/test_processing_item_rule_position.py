@@ -40,7 +40,7 @@ SEED_TEMPLATE_SERVICE = (REPO / "backend/admin-api/src/main/java/com/migao/admin
 #: 加工项触发分支的 `addRule(...)` 调用形态（③ 段；见 `planRouteRules`）。
 _PLAN_RULE_PROCESSING_ITEM_CALL_RE = re.compile(
     r"""addRule\([^;]*?"processing_item"\s*,\s*rule\[0\]\s*,\s*(?P<pos>[^,]+),"""
-    r"""\s*rule\[1\]\s*,\s*rule\[2\]\s*,\s*rule\[3\]""",
+    r"""\s*rule\[1\]\s*,\s*rule\[2\]\s*,\s*null""",
     re.S)
 #: 同文件里的 `private static final String <名字> = "<值>";` 声明。
 _POSITION_CONST_RE = re.compile(
@@ -58,7 +58,7 @@ def processing_item_position_guard(java_src: str, constant="布帘") -> list:
     match = _PLAN_RULE_PROCESSING_ITEM_CALL_RE.search(java_src)
     if not match:
         return ["`planRouteRules` 的加工项触发分支里找不到 "
-                "`addRule(..., \"processing_item\", rule[0], <position>, rule[1], rule[2], rule[3], ...)` "
+                "`addRule(..., \"processing_item\", rule[0], <position>, rule[1], rule[2], null)` "
                 "形态 ⇒ 要么播种不再显式给 `position`（= issue #6123 回归），要么本解析器与生产代码脱节"]
     raw = match.group("pos").strip()
     if raw == "null":
@@ -82,7 +82,7 @@ def test_processing_item_rule_position_guard_detects_regression():
     """注入式自证（判别力）：摘回 `null` / 换字面量 / 改值 / 删声明 / 形态消失 ⇒ 判据必非空。"""
     good = ('    private static final String PROCESSING_ITEM_POSITION = "布帘";\n'
             '        addRule(plan, existing, available, tenantId, "processing_item", rule[0],\n'
-            '                PROCESSING_ITEM_POSITION, rule[1], rule[2], rule[3], priority, null);\n')
+            '                PROCESSING_ITEM_POSITION, rule[1], rule[2], null);\n')
     assert processing_item_position_guard(good) == [], \
         "合规输入被误判 ⇒ 判据不可信（下面的红证也就是空断言）"
 
@@ -114,7 +114,7 @@ def test_processing_item_rule_carries_cloth_position():
     # 自证（防「判据空跑」）：确实有 3 条加工项规则，且它们的工序名都在本判据射程内
     block = re.search(r"PROCESSING_ITEM_RULES\s*=\s*\{(.*?)\n    \};", source, re.S)
     assert block, "`PROCESSING_ITEM_RULES` 读不到 —— 上面的判据会空跑"
-    rows = re.findall(r'\{"([^"]+)",\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)"\}', block.group(1))
+    rows = re.findall(r'\{"([^"]+)",\s*"([^"]+)",\s*"([^"]+)"\}', block.group(1))
     assert rows, "`PROCESSING_ITEM_RULES` 一行都没解析出来 —— 上面的判据会空跑"
 
 

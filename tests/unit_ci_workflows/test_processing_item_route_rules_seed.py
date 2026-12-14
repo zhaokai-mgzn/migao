@@ -105,13 +105,17 @@ def test_bootstrap_schema_sql_carries_the_same_three_rows():
 
 
 def test_java_seed_service_seeds_the_same_three_rows():
-    """判据 1（开租套用半边）：`ProductionSeedTemplateService.PROCESSING_ITEM_RULES` 逐值同款。"""
+    """判据 1（开租套用半边）：`ProductionSeedTemplateService.PROCESSING_ITEM_RULES` 与 V84 的触发/动作/目标一致。
+
+    issue #9851 起开租种子不再写历史列 `after_operation` / `priority`；V84 归档迁移保持不变，
+    因此这里按**语义三键**比对（触发值 / 动作 / 目标工序），不要求把旧列抄回 Java 种子。
+    """
     source = SEED_SERVICE.read_text(encoding="utf-8")
     block = re.search(r"PROCESSING_ITEM_RULES\s*=\s*\{(.*?)\n    \};", source, re.S)
     assert block, "`PROCESSING_ITEM_RULES` 读不到 —— 开租不会种加工项规则（新租户行为分叉）"
-    rows = re.findall(r'\{"([^"]+)",\s*"([^"]+)",\s*"([^"]+)",\s*"([^"]+)"\}', block.group(1))
-    assert rows == [(t, a, o, af) for _, t, a, o, af, _ in EXPECTED], (
-        f"开租种子与 V84 不一致：{rows}")
+    rows = re.findall(r'\{"([^"]+)",\s*"([^"]+)",\s*"([^"]+)"\}', block.group(1))
+    assert rows == [(t, a, o) for _, t, a, o, _af, _prio in EXPECTED], (
+        f"开租种子与 V84（忽略历史 after_operation/priority）不一致：{rows}")
 
 
 def test_v84_is_per_tenant_guarded_and_idempotent():
