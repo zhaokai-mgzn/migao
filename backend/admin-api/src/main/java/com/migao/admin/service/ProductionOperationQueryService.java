@@ -293,7 +293,24 @@ public class ProductionOperationQueryService {
      *         **web 界面不得渲染**（见 {@link #operationView}）
      */
     public Map<String, Object> catalog(Long tenantId) {
-        List<ProductionOperation> rows = activeOperations(tenantId);
+        return catalog(tenantId, false);
+    }
+
+    /**
+     * 工序库目录（可选包含停用行）。
+     *
+     * <p><b>为什么有 {@code includeDisabled}</b>（issue #9825）：工序停用后，价目行
+     * （{@code production_operation_positions}）仍留在读面里 ⇒ 商家表格上仍看得见这一行，
+     * 但目录只回活跃行 ⇒ 界面拿不到它的 {@code status}，看起来与停用前一模一样，抽屉还会
+     * 误报「工序库里查不到」。商家面需要显式标出「已停用」并继续能启用 / 删除 ⇒ 该页的读面
+     * 显式请求 {@code include_disabled=true}；**默认仍是只读活跃行**，其余消费者（工人端 /
+     * Agent / 路线存在性判据）行为一字不变。</p>
+     *
+     * @param includeDisabled {@code true} ⇒ 同时返回 {@code status=disabled} 的行（每项带
+     *                        {@code status} 键）；{@code false} ⇒ 既有口径（只读活跃行）
+     */
+    public Map<String, Object> catalog(Long tenantId, boolean includeDisabled) {
+        List<ProductionOperation> rows = catalogOperations(tenantId, includeDisabled);
 
         Map<String, List<Map<String, Object>>> grouped = new LinkedHashMap<>();
         for (ProductionOperation op : rows) {
@@ -1080,6 +1097,28 @@ public class ProductionOperationQueryService {
     }
 
     /**
+     * 工序目录的行来源：默认只读活跃；{@code includeDisabled} 时把停用行一并读出
+     * （issue #9825，供商家面显式展示「已停用」）。
+     *
+     * <p>仍按 tenant + deleted=0 过滤，且只取 {@code active/disabled} 两个合法词表值 ——
+     * 不停用/软删/租户隔离三条判据不因为「多看一态」而放宽。</p>
+     */
+    private List<ProductionOperation> catalogOperations(Long tenantId, boolean includeDisabled) {
+        LambdaQueryWrapper<ProductionOperation> query = new LambdaQueryWrapper<ProductionOperation>()
+                .eq(ProductionOperation::getTenantId, tenantId)
+                .eq(ProductionOperation::getDeleted, 0);
+        if (includeDisabled) {
+            query.in(ProductionOperation::getStatus, "active", "disabled");
+        } else {
+            query.eq(ProductionOperation::getStatus, "active");
+        }
+        query.orderByAsc(ProductionOperation::getSortOrder)
+                .orderByAsc(ProductionOperation::getName);
+        List<ProductionOperation> rows = productionOperationMapper.selectList(query);
+        return rows == null ? List.of() : rows;
+    }
+
+    /**
      * 活跃工序（tenant + deleted=0 + status=active，按分组/排序位稳定返回）。
      */
     private List<ProductionOperation> activeOperations(Long tenantId) {
@@ -1149,6 +1188,9 @@ public class ProductionOperationQueryService {
         // provenance（V62，issue #4361）：单价是占位值/行业推算值这件事必须**在界面上可见**
         // （用户裁定：「照铺，但 provenance 必须可见，不许静默」）。NULL = 来源未知，不冒充已知。
         view.put("source", op.getSource());
+        // 停用标识（issue #9825）：目录默认只回活跃行；`include_disabled=true` 时停用行也回来，
+        // 前端据此在表格 / 抽屉里显式标出「已停用」—— 没有这个键，停用行与活跃行在界面上无法区分。
+        view.put("status", op.getStatus());
         // 🔴 数量口径缺口的**读面标记**（issue #6117）：该工序不在算料目录内 ⇒ 派工应做数量走
         // **兜底 1**（`qty_source=fallback`，额度按 1 计量 ⇒ 计件工资按 1 算）。改前这件事**完全静默**
         // （商家侧看不到任何提示）。口径本身**一字不改**（保留兜底 1）；本键只让它可见。

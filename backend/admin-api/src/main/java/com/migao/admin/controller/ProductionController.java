@@ -736,14 +736,18 @@ public class ProductionController {
     /**
      * 工序库（按分组/排序的工序目录，含计件单价与开始标记；{@code is_must_finish} 键**保留但恒 false**，#4961）
      * GET /api/admin/production/operations-catalog
+     *
+     * <p>{@code include_disabled=true}（issue #9825）⇒ 停用工序也返回（每项带 {@code status}），
+     * 供商家管理面显式标出「已停用」；默认 false = 只回活跃工序，既有消费者行为不变。</p>
      */
     // issue #5291：这两个**读**端点改挂生产域读码 `production:view`
     //（Agent 侧 operation_catalog_query 同码；写面端点一律不变）。
     @GetMapping("/operations-catalog")
     @RequirePermission("production:view")
-    public ApiResponse<Map<String, Object>> operationsCatalog() {
+    public ApiResponse<Map<String, Object>> operationsCatalog(
+            @RequestParam(name = "include_disabled", defaultValue = "false") boolean includeDisabled) {
         return ApiResponse.success(
-                productionOperationQueryService.catalog(TenantContext.getTenantId()));
+                productionOperationQueryService.catalog(TenantContext.getTenantId(), includeDisabled));
     }
 
     /**

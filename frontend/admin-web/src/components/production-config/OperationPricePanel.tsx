@@ -195,8 +195,8 @@ export function OperationPricePanel({
     manageConditions, deleteRuleTarget, opDeleteBlockerCells, deleteOpByNameTarget, deleteOpByNameCells,
     openCreateOperation, createOperation, createOptionRule, createCondition, openConditionForm,
     switchConditionKind, closeManage, openManageFor, cellKeyOf, saveCellPrice, cancelCellEdit,
-    submitVariant, openDeleteOpByName, removeOpByName, disableOpByName, removeRule, saveRulePrice,
-    cancelRulePrice, metaValues,
+    submitVariant, openDeleteOpByName, removeOpByName, disableOpByName, enableOpByName, isDisabled,
+    removeRule, saveRulePrice, cancelRulePrice, metaValues,
   } = op
 
   const workshopTitle = (group: string, count: number) =>
@@ -367,12 +367,29 @@ export function OperationPricePanel({
                           return (
                             <tr
                               key={row.operation}
-                              className="border-b border-neutral-100 last:border-0"
+                              className={cn(
+                                'border-b border-neutral-100 last:border-0',
+                                isDisabled(row.operation) && 'bg-neutral-50/50',
+                              )}
                               data-testid={`matrix-row-${row.operation}`}
                               data-operation={row.operation}
+                              data-status={isDisabled(row.operation) ? 'disabled' : undefined}
                             >
                               <td className="py-2.5 pr-4 align-top">
-                                <div className="text-neutral-900">{row.operation}</div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className={cn(isDisabled(row.operation) ? 'text-neutral-500' : 'text-neutral-900')}>
+                                    {row.operation}
+                                  </span>
+                                  {isDisabled(row.operation) && (
+                                    <span
+                                      data-testid={`matrix-disabled-${row.operation}`}
+                                      className="rounded bg-neutral-200 px-1.5 py-0.5 text-[11px] text-neutral-600"
+                                      title="这道工序已停用：不再参与新加工单，历史上已生成的工序与报工不受影响"
+                                    >
+                                      已停用
+                                    </span>
+                                  )}
+                                </div>
                                 {qtyRuleMissingOf(row.operation) && (
                                   <QtyFallbackBadge testId={`matrix-qty-fallback-${row.operation}`} />
                                 )}
@@ -412,7 +429,11 @@ export function OperationPricePanel({
                                     type="button"
                                     data-testid={`matrix-manage-${row.operation}`}
                                     onClick={() => openManageFor(row.operation)}
-                                    title="管理这道工序的设置：分组 / 单位 / 停用 / 删除"
+                                    title={
+                                      isDisabled(row.operation)
+                                        ? '管理这道工序的设置：分组 / 单位 / 启用 / 删除'
+                                        : '管理这道工序的设置：分组 / 单位 / 停用 / 删除'
+                                    }
                                     className="rounded px-1.5 py-0.5 text-xs text-primary-700 hover:bg-neutral-100"
                                   >
                                     管理▸
@@ -439,15 +460,27 @@ export function OperationPricePanel({
         width={760}
         footer={
           <div className="flex w-full flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant="secondary"
-              data-testid="operations-manage-disable"
-              disabled={variantBusy || !manageTargetOp}
-              onClick={() => manageTargetOp && void disableOpByName(manageTargetOp)}
-            >
-              停用
-            </Button>
+            {manageTargetOp?.status === 'disabled' ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                data-testid="operations-manage-enable"
+                disabled={variantBusy || !manageTargetOp}
+                onClick={() => manageTargetOp && void enableOpByName(manageTargetOp)}
+              >
+                启用
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="secondary"
+                data-testid="operations-manage-disable"
+                disabled={variantBusy || !manageTargetOp}
+                onClick={() => manageTargetOp && void disableOpByName(manageTargetOp)}
+              >
+                停用
+              </Button>
+            )}
             <Button
               size="sm"
               variant="secondary"
@@ -469,6 +502,15 @@ export function OperationPricePanel({
             这道工序的设置。<strong>分组</strong>与<strong>单位</strong>决定报工口径；
             下方「适用条件」决定它<strong>什么情况下做</strong>。
           </p>
+          {manageTargetOp?.status === 'disabled' && (
+            <p
+              className="rounded border border-neutral-300 bg-neutral-50 px-3 py-2 text-neutral-700"
+              data-testid="operations-manage-status"
+            >
+              <strong>已停用</strong>：新加工单不再生成这道工序；历史工序与报工不受影响。
+              需要继续使用就点下面的「启用」。
+            </p>
+          )}
           {manageOp && qtyRuleMissingOf(manageOp) && (
             <p
               className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"

@@ -26,6 +26,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -171,6 +172,41 @@ class ProductionOperationQueryServiceTest {
 
         assertThat(result.get("total")).isEqualTo(0);
         assertThat((List<?>) result.get("groups")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("工序目录 include_disabled=true ⇒ 停用行也返回并带 status（商家能分辨「已停用」）")
+    void catalogCanIncludeDisabledOperationsWithStatus() {
+        ProductionOperation active = op("op-v54-01", "精裁-布", "裁剪", "布帘", "米", "0.40", false, true, 1);
+        ProductionOperation disabled = ProductionOperation.builder()
+                .id("op-v54-02").tenantId(TENANT).name("韩褶-布").groupName("车位").position("布帘")
+                .unit("折").unitPrice(new BigDecimal("0.40")).isMustFinish(false).isStartMarker(false)
+                .sortOrder(2).status("disabled").deleted(0).build();
+        when(productionOperationMapper.selectList(any())).thenReturn(List.of(active, disabled));
+
+        Map<String, Object> result = service().catalog(TENANT, true);
+
+        assertThat(result.get("total")).isEqualTo(2);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> groups = (List<Map<String, Object>>) result.get("groups");
+        List<Object> statuses = new ArrayList<>();
+        for (Map<String, Object> group : groups) {
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> operations = (List<Map<String, Object>>) group.get("operations");
+            for (Map<String, Object> operation : operations) {
+                statuses.add(operation.get("status"));
+            }
+        }
+        assertThat(statuses).containsExactly("active", "disabled");
+
+        // 默认（单参重载）仍只读活跃 —— 查询条件里必须钉住 status=active；
+        // include_disabled 形态则把 disabled 放进 IN 条件（否则停用行永远读不回来）。
+        ArgumentCaptor<LambdaQueryWrapper<ProductionOperation>> captor =
+                ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(productionOperationMapper).selectList(captor.capture());
+        assertThat(captor.getValue().getSqlSegment().toUpperCase())
+                .as("include_disabled=true 的查询必须按 status IN (active, disabled) 取行")
+                .contains("STATUS IN");
     }
 
     // ══════════════════ 数量口径缺口的读面标记（issue #6117）══════════════════

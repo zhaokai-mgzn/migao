@@ -24,6 +24,18 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 工序停用后显式标「已停用」，抽屉能认出它并支持启用/删除（2026-12-14，issue #9825）
+
+- 用户 2026-12-14 钉钉：停用一道工序后「分不清是否已经停用」；随后指出抽屉里的提示不对、「不应该限制」。
+- **根因**：工序目录读面只返回活跃工序，响应也没有 `status`；而价目行不随停用消失 ⇒ 表格里那一行照旧，
+  抽屉却找不到目标行，点删除会误报「在工序库里查不到对应的工序行」，停用/删除按钮也一起被禁。
+- **改后**：商家管理面用 `GET /operations-catalog?include_disabled=true` 取回停用行（每项带 `status`）；
+  表格该行显式标「已停用」（并整行淡化），抽屉显示停用状态、提供「启用」，删除可用且不再误报「查不到」；
+  没有价目行的停用工序也会留在表里，不会停用后就消失。**默认读面仍是只读活跃行**，工人端/Agent/路线判据不变。
+- 判据：`ProductionOperationQueryServiceTest#catalogCanIncludeDisabledOperationsWithStatus`、
+  `ProductionControllerTest#operationsCatalogCanIncludeDisabled`、
+  `frontend/admin-web/tests/unit/components/OperationPricePanel.test.tsx` 的「停用工序…」与「include_disabled=true」。
+
 ### 新增员工：手机号改为选填，登录仍靠「用户名 + 初始密码」（2026-12-14，issue #9820）
 
 - 用户 2026-12-14 逐字：「新增员工时手机号要改成选填，不能必填」。员工管理弹窗标签「手机号 *」改「手机号（选填）」，
