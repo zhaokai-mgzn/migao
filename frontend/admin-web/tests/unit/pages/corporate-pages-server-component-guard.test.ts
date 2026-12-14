@@ -109,3 +109,43 @@ describe('公开营销页必须留在初始 HTML 里（(corporate) 页面不得�
     )
   })
 })
+
+// ── 类级守卫（issue #9805）：下载页的面板不得退回客户端渲染 ─────────────────────────
+//
+// 形态：`TerminalDownloadPanel` 曾是 `'use client'` + `useEffect` 里 fetch 清单 ⇒ 下载按钮
+// **只存在于客户端渲染结果里**。2026-12-14 真机（商米 Qbao_h2 / Android 11 / Chrome 56）：
+// Next 16 按 `chrome 111` 编译的产物整包 `SyntaxError` ⇒ 不水合 ⇒ 按钮永不出现，
+// 而初始 HTML 里只有「正在读取发布信息…」——线上实测该页初始 HTML 中「下载 Android 安装包」**0 次命中**。
+//
+// 为什么钉「这一类」而不是只钉那一次 commit：把 fetch 挪回 `useEffect`（或给面板加
+// `'use client'`）在**现代浏览器里完全正常**，没有任何用户可见异常会提醒你 ——
+// 与 #6307 的形态同族（「客户端渲染 ⇒ 内容退出初始 HTML，而浏览器里看着一切正常」）。
+describe("(corporate)/download 下的组件不得退回客户端渲染（issue #9805）", () => {
+  /** 目录下全部 `.tsx`（递归；新增子组件自动进面）。 */
+  function tsxFiles(dir: string): string[] {
+    const found: string[] = []
+    for (const name of readdirSync(dir)) {
+      const full = join(dir, name)
+      if (statSync(full).isDirectory()) found.push(...tsxFiles(full))
+      else if (name.endsWith('.tsx')) found.push(relative(process.cwd(), full))
+    }
+    return found.sort()
+  }
+
+  it("下载页的面板与服务端页面都不许声明 'use client'", () => {
+    const files = tsxFiles(join(CORPORATE_DIR, 'download'))
+
+    // 前提自证：面不能是空的（面板被改名/搬走时"零命中"会伪装成绿）
+    expect(files.length, `前提失效：下载页目录下一个 .tsx 都没找到（现取 ${files.length} 个）`).toBeGreaterThan(0)
+
+    const offenders = files.filter((rel) => declaresUseClient(readFileSync(join(process.cwd(), rel), 'utf-8')))
+
+    expect(
+      offenders,
+      `下载按钮必须进**初始 HTML**：面板一旦声明 'use client'，清单只能等水合后 fetch，` +
+        `而老浏览器（Chrome 56 / 无 JS 环境）永远不会水合 ⇒ 按钮永不出现（issue #9805 真机现场）。` +
+        `清单读取走 src/lib/terminal-manifest.ts 的 loadTerminalRelease（服务端），页面把结果作为 props 传下来。` +
+        `命中文件：${offenders.join(', ')}（本面共 ${files.length} 个 .tsx）`,
+    ).toEqual([])
+  })
+})

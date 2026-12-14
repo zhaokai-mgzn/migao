@@ -1,31 +1,18 @@
-'use client'
+import { formatBytes, type TerminalRelease } from '@/lib/terminal-manifest'
 
-import { useEffect, useState } from 'react'
-import {
-  ANDROID_MANIFEST_URL,
-  WINDOWS_MANIFEST_URL,
-  formatBytes,
-  parseAndroidManifest,
-  parseWindowsManifest,
-  type TerminalRelease,
-} from '@/lib/terminal-manifest'
-
-// 终端下载页的**数据面**（issue #8195）。
+// 终端下载页的**数据面**（issue #8195；服务端直出 issue #9805）。
 //
-// 为什么是客户端组件：清单是**发布后才知道**的事实（版本 / 校验值 / 发布时间），
-// 而营销页本身要留在服务端组件里（正文进初始 HTML，SEO 与无 JS 环境都能读，见
-// `frontend/admin-web/tests/unit/pages/corporate-pages-server-component-guard.test.ts`）。
-// ⇒ 页面（服务端）写静态说明，本组件只负责「把清单读出来」。
+// 为什么是**服务端组件**（改前是客户端组件 + `useEffect` 里 fetch，已废弃）：
+// 手持机（商米 Qbao_h2 / Android 11）上装的是 Chrome 56，而 Next 16 按 `chrome 111` 编译，
+// 线上 8 个 chunk 全 `Uncaught SyntaxError`（`?.` / `static{}` / 展开）⇒ 整包不执行 ⇒ 不水合
+// ⇒ `useEffect` 永不运行 ⇒ **下载按钮永不出现**（真机现场：卡片永远停在「正在读取发布信息…」）。
+// 而这类设备恰恰是最需要装终端的那一类。⇒ 把清单读取挪到服务端，按钮直接进初始 HTML：
+// 无 JS、JS 报错、浏览器再老，只要能渲染 HTML 就看得见并点得动。
+// 实例判据 = frontend/admin-web/tests/unit/pages/corporate-download.test.tsx 的
+// 「🔴 无 JS 也看得见下载按钮（服务端直出，issue #9805）」。
 //
 // 读不到 / 格式坏 / 网络失败 ⇒ 显示「暂未发布」，**不编造版本号**。
 // 这一条是本页最容易犯的假绿：页面看着正常、下载按钮点下去 404，或者看到一个不存在的版本。
-
-type LoadState =
-  | { status: 'loading' }
-  | { status: 'missing' }
-  | { status: 'ready'; release: TerminalRelease }
-
-const INITIAL: LoadState = { status: 'loading' }
 
 // 版本说明的**用户向**口径（issue #8868）。
 //
@@ -34,30 +21,16 @@ const INITIAL: LoadState = { status: 'loading' }
 // ⇒ 卡片常驻面只写**商家真正需要知道的那一句**：怎么更新、更新后配置丢不丢。
 const RELEASE_NOTE = '正式发布版。终端内「检查更新」可获取新版本，更新后企业号与工号保持不变。'
 
-async function loadRelease(
-  url: string,
-  parse: (raw: unknown) => TerminalRelease | null,
-): Promise<TerminalRelease | null> {
-  try {
-    const response = await fetch(url, { headers: { accept: 'application/json' } })
-    if (!response.ok) return null
-    return parse(await response.json())
-  } catch {
-    // 网络失败与坏 JSON 同口径：清单没拿到就等于没发布，不猜。
-    return null
-  }
-}
-
 function ReleaseCard({
   title,
   subtitle,
-  state,
+  release,
   linkLabel,
   versionText,
 }: {
   title: string
   subtitle: string
-  state: LoadState
+  release: TerminalRelease | null
   linkLabel: string
   versionText: (release: TerminalRelease) => string
 }) {
@@ -66,11 +39,7 @@ function ReleaseCard({
       <h2 className="text-xl font-bold tracking-tight text-neutral-900">{title}</h2>
       <p className="mt-2 text-sm leading-relaxed text-neutral-500">{subtitle}</p>
 
-      {state.status === 'loading' && (
-        <p className="mt-6 text-sm text-neutral-500">正在读取发布信息…</p>
-      )}
-
-      {state.status === 'missing' && (
+      {!release && (
         <div className="mt-6 space-y-2">
           <p className="text-sm font-semibold text-neutral-800">暂未发布</p>
           <p className="text-sm leading-relaxed text-neutral-500">
@@ -79,20 +48,20 @@ function ReleaseCard({
         </div>
       )}
 
-      {state.status === 'ready' && (
+      {release && (
         <>
           <dl className="mt-6 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
             <div>
               <dt className="text-neutral-500">版本</dt>
-              <dd className="mt-1 font-medium text-neutral-900">{versionText(state.release)}</dd>
+              <dd className="mt-1 font-medium text-neutral-900">{versionText(release)}</dd>
             </div>
             <div>
               <dt className="text-neutral-500">发布时间</dt>
-              <dd className="mt-1 font-medium text-neutral-900">{state.release.publishedAt}</dd>
+              <dd className="mt-1 font-medium text-neutral-900">{release.publishedAt}</dd>
             </div>
             <div>
               <dt className="text-neutral-500">安装包大小</dt>
-              <dd className="mt-1 font-medium text-neutral-900">{formatBytes(state.release.size)}</dd>
+              <dd className="mt-1 font-medium text-neutral-900">{formatBytes(release.size)}</dd>
             </div>
           </dl>
 
@@ -103,12 +72,12 @@ function ReleaseCard({
               查看 SHA-256 校验值
             </summary>
             <code className="mt-2 block break-all rounded-lg bg-neutral-50 px-3 py-2 font-mono text-xs text-neutral-600">
-              {state.release.sha256}
+              {release.sha256}
             </code>
           </details>
 
           <a
-            href={state.release.downloadUrl}
+            href={release.downloadUrl}
             className="mt-6 inline-flex w-full items-center justify-center rounded-lg bg-primary-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-700 sm:w-auto"
           >
             {linkLabel}
@@ -119,39 +88,27 @@ function ReleaseCard({
   )
 }
 
-export default function TerminalDownloadPanel() {
-  const [windows, setWindows] = useState<LoadState>(INITIAL)
-  const [android, setAndroid] = useState<LoadState>(INITIAL)
-
-  useEffect(() => {
-    let alive = true
-    void (async () => {
-      const [win, apk] = await Promise.all([
-        loadRelease(WINDOWS_MANIFEST_URL, parseWindowsManifest),
-        loadRelease(ANDROID_MANIFEST_URL, parseAndroidManifest),
-      ])
-      if (!alive) return
-      setWindows(win ? { status: 'ready', release: win } : { status: 'missing' })
-      setAndroid(apk ? { status: 'ready', release: apk } : { status: 'missing' })
-    })()
-    return () => {
-      alive = false
-    }
-  }, [])
-
+export default function TerminalDownloadPanel({
+  windows,
+  android,
+}: {
+  /** 服务端读到的发布清单；`null` = 没发布 / 读不到 / 格式坏（三种同口径） */
+  windows: TerminalRelease | null
+  android: TerminalRelease | null
+}) {
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
       <ReleaseCard
         title="Windows 一体机"
         subtitle="Windows 10 / 11 一体机（裁高终端）。下载后双击安装，无需管理员权限。"
-        state={windows}
+        release={windows}
         linkLabel="下载 Windows 安装包"
         versionText={(release) => release.version}
       />
       <ReleaseCard
         title="Android 手持机"
         subtitle="车间工人手持终端。下载后用系统安装器安装，不上架应用市场。"
-        state={android}
+        release={android}
         linkLabel="下载 Android 安装包"
         versionText={(release) =>
           release.versionCode ? `${release.version}（versionCode ${release.versionCode}）` : release.version
