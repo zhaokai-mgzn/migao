@@ -267,3 +267,54 @@ jobs:
           else
             echo "::warning::机制存活读数**本轮无声**（mech=drift-audit）：发射器不在检出里（检出固定 ref / 浅检出）⇒ 本轮读数缺失（**不是**「零动作」）"
           fi
+
+  # ── 日期衰减看护（issue #9452）──────────────────────────────────────────────
+  # 病根（2026-12-01 一天炸两颗，都与代码无关）：
+  #   ① `.github/skip-exemption-baseline.json` 的 `pending_expires` 到期 ⇒ main 上**所有 PR** 一起红；
+  #   ② `tests/test_customer_manage.py` 的 fixture 写死日期，越过 `VALUE_VIEW_WINDOW_DAYS=90` ⇒
+  #      断言失败，**看起来像业务 bug**。
+  # 两次在到期前都**没有信号**。本 job 就是那个信号：每日跑一次，
+  #   · **已过期 / fixture 越窗 ⇒ 红**（fail-closed：这条真的会让 main 变红）；
+  #   · **14 天内到期 ⇒ 只预警**（写进 Step Summary，不阻断）。
+  # 判定逻辑在 `tests/unit_ci_workflows/date_decay_scan.py`（与 PR 守卫 `test_date_decay_guard.py`
+  # **同一份**，不另写一套 —— 两份判据迟早漂移，届时"日报绿/PR 红"会变成新的谜题）。
+  # 边界（照实）：本 job 只覆盖**日期类**衰减；其它"到点自动变"的守卫不在内。
+  date-decay:
+    name: 日期衰减看护（台账到期 / fixture 越窗）
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: 扫描（过期即红，14 天内到期只预警）
+        id: scan
+        run: |
+          set +e
+          python3 tests/unit_ci_workflows/date_decay_scan.py --summary > /tmp/date-decay.md 2>&1
+          RC=$?
+          set -e
+          cat /tmp/date-decay.md
+          cat /tmp/date-decay.md >> "$GITHUB_STEP_SUMMARY"
+          if [ "$RC" -ne 0 ]; then
+            # 已过期/越窗：**具名** annotation，别让人只剩一个红叉
+            grep -E '已到期|越过窗口' /tmp/date-decay.md | head -10 | while read -r line; do
+              echo "::error::${line}"
+            done
+          fi
+          echo "rc=$RC" >> "$GITHUB_OUTPUT"
+
+      - name: 存活读数（本轮看了多少 / 到期多少）
+        if: always()
+        env:
+          OUTCOME: ${{ job.status }}
+          RC: ${{ steps.scan.outputs.rc }}
+        run: |
+          if [ -f .github/scripts/mechanism_liveness.sh ]; then
+            bash .github/scripts/mechanism_liveness.sh emit date-decay --outcome "$OUTCOME"
+          else
+            echo "::warning::机制存活读数**本轮无声**（mech=date-decay）：发射器不在检出里"
+          fi
