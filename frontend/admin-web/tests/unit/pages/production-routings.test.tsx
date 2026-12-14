@@ -1894,7 +1894,7 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     await waitFor(() => expect(mockGetOperationPositions).toHaveBeenCalledTimes(2))
   })
 
-  it('㉙-④ 反向护栏**不放宽**：仍挂在主线/规则 ⇒ 删除被拦，理由**逐条**就地展示', async () => {
+  it('㉙-④ 反向护栏**不放宽**：仍挂在主线 ⇒ 删除被拦，理由**逐条**就地展示', async () => {
     mockGetOperationsCatalog.mockReset().mockResolvedValue(ok(CATALOG_WITH_TEST22))
     mockGetOperationPositions.setDefault(POSITIONS_WITH_TEST22)
     mockDeleteOperation
@@ -1902,7 +1902,6 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
       .mockRejectedValueOnce(
         guardError([
           '被活跃路线「窗帘工序路线（默认）」引用，请先改主线',
-          '被活跃规则「工艺 韩褶」引用，请先删改那条规则',
         ]),
       )
     await openManage('测试22')
@@ -1912,11 +1911,43 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
 
     const reasons = await screen.findByTestId('operations-manage-delete-reasons')
     expect(reasons).toHaveTextContent('请先改主线')
-    expect(reasons).toHaveTextContent('请先删改那条规则')
+    expect(reasons).not.toHaveTextContent('请先删改那条规则')
     // 被拦 ⇒ 弹框**不收摊**（理由要看得见）
     expect(screen.getByTestId('operations-manage-delete-modal')).toBeInTheDocument()
     // 且**没有**任何「摘格」发生（前端不自己去动矩阵 —— 一格都没写）
     expect(mockUpdateOperationPosition).not.toHaveBeenCalled()
+  })
+
+  it('#9847 删除被活跃适用条件引用的工序：弹框列出将一并删掉的条件；确认后走一键端点并刷新', async () => {
+    mockGetOperationsCatalog.mockReset().mockResolvedValue(ok(CATALOG_WITH_TEST22))
+    mockGetOperationPositions.setDefault(POSITIONS_WITH_TEST22)
+    mockGetRouteRules.mockReset().mockResolvedValue(
+      ok([
+        { id: 91, trigger_kind: 'craft', trigger_value: '韩褶', position: '布帘', action: 'insert', operation: '测试22', status: 'active' },
+        // issue #9851：规则只按目标工序引用；两条目标命中都会被一并删除
+        { id: 92, trigger_kind: 'craft', trigger_value: '打孔', position: null, action: 'insert', operation: '测试22', status: 'active' },
+        { id: 93, trigger_kind: 'craft', trigger_value: '免熨', position: null, action: 'insert', operation: '别的工序', status: 'active' },
+      ]),
+    )
+    mockDeleteOperation.mockReset().mockResolvedValue(
+      ok({ id: 'op-test22', deleted: true, detached_positions: 1, deleted_positions: 1, deleted_rules: 2 }),
+    )
+    await openManage('测试22')
+
+    await userEvent.click(screen.getByTestId('operations-manage-delete'))
+    const modal = await screen.findByTestId('operations-manage-delete-modal')
+    const rulesBox = screen.getByTestId('operations-manage-delete-rules')
+    expect(rulesBox).toHaveTextContent('2')
+    expect(rulesBox).toHaveTextContent('韩褶')
+    expect(rulesBox).toHaveTextContent('打孔')
+    expect(modal).not.toHaveTextContent('免熨')
+
+    await userEvent.click(screen.getByTestId('operations-manage-delete-confirm'))
+    await waitFor(() =>
+      expect(mockDeleteOperation).toHaveBeenCalledWith('op-test22', { detachPositions: true }),
+    )
+    await waitFor(() => expect(screen.queryByTestId('operations-manage-delete-modal')).toBeNull())
+    await waitFor(() => expect(mockGetOperationPositions).toHaveBeenCalledTimes(2))
   })
 
   it('㉙-⑤ 口径对齐：`variant_operation_id` 关联不上 ⇒ 抽屉**显式提示**「未关联到本工序」（**红证**：改前静默空）', async () => {
@@ -2113,14 +2144,16 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     expect(entry).not.toBeDisabled()
     await userEvent.click(entry)
     expect(await screen.findByTestId('operations-manage-delete-modal')).toBeInTheDocument()
-    // 一格都没有 ⇒ **不**走 detach（护栏③天然满足）；这正是 spec A 的第 2 款
+    // 一格都没有 ⇒ 仍统一走一键端点（护栏③天然满足；前端不按自己的尺选路，避免前后端两把尺）
     expect(screen.getByTestId('operations-manage-delete-nocells')).toBeInTheDocument()
     await userEvent.click(screen.getByTestId('operations-manage-delete-confirm'))
-    await waitFor(() => expect(mockDeleteOperation).toHaveBeenCalledWith('op-test22'))
+    await waitFor(() =>
+      expect(mockDeleteOperation).toHaveBeenCalledWith('op-test22', { detachPositions: true }),
+    )
     await waitFor(() => expect(mockGetOperationPositions).toHaveBeenCalledTimes(3))
   })
 
-  it('#4692-E 护栏**不放宽**：仍挂在主线/规则 ⇒ 新路径（detach）**照样被拦**，理由逐条就地展示、矩阵一格不动', async () => {
+  it('#4692-E 主线硬护栏**不放宽**：仍挂在活跃路线主线 ⇒ 一键删除照样被拦，理由就地展示、矩阵一格不动', async () => {
     mockGetOperationsCatalog.mockReset().mockResolvedValue(ok(CATALOG_WITH_TEST22))
     mockGetOperationPositions.setDefault(POSITIONS_WITH_TEST22)
     mockDeleteOperation
@@ -2128,7 +2161,6 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
       .mockRejectedValueOnce(
         guardError([
           '工序「测试22」还在活跃路线「窗帘工序路线（默认）」的主线里 —— 先改主线（把它从该路线去掉），再删它',
-          '工序「测试22」被活跃规则「工艺 韩褶 → 测试22」引用（目标工序或锚点）—— 先删或改那条规则，再删它',
         ]),
       )
     await openManage('测试22')
@@ -2136,13 +2168,12 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     await userEvent.click(screen.getByTestId('operations-manage-delete'))
     await userEvent.click(await screen.findByTestId('operations-manage-delete-confirm'))
 
-    // 走的仍是 detach 那条路（路径判据变了），但**护栏①/②一字未放宽** ⇒ 一样 422
+    // 规则引用由一键路径自动删；主线涉及车间顺序 ⇒ 仍是硬护栏（一样 422）
     await waitFor(() =>
       expect(mockDeleteOperation).toHaveBeenCalledWith('op-test22', { detachPositions: true }),
     )
     const reasons = await screen.findByTestId('operations-manage-delete-reasons')
     expect(reasons).toHaveTextContent('先改主线')
-    expect(reasons).toHaveTextContent('先删或改那条规则')
     // 被拦 ⇒ 弹框**不收摊**（理由要看得见），且**没有**任何「摘格」发生（前端不自己去动矩阵）
     expect(screen.getByTestId('operations-manage-delete-modal')).toBeInTheDocument()
     expect(mockUpdateOperationPosition).not.toHaveBeenCalled()

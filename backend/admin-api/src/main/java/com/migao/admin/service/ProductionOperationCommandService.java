@@ -12,6 +12,7 @@ import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.ProductionOperationMapper;
 import com.migao.admin.mapper.ProductionOperationPositionMapper;
 import com.migao.admin.mapper.ProductionOperationPriceVersionMapper;
+import com.migao.admin.mapper.ProductionRouteRuleMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -68,6 +69,8 @@ public class ProductionOperationCommandService {
     private final ProductionOperationPriceVersionMapper priceVersionMapper;
     /** 部位价目 + 适用性矩阵（issue #4614：新增工序要同时建矩阵行，否则新工序在界面上无处可见）。 */
     private final ProductionOperationPositionMapper productionOperationPositionMapper;
+    /** 适用条件规则（issue #9847：一键删除工序时同一事务软删引用它的规则）。 */
+    private final ProductionRouteRuleMapper productionRouteRuleMapper;
     private final ProductionOperationQueryService productionOperationQueryService;
 
     /**
@@ -503,7 +506,7 @@ public class ProductionOperationCommandService {
      * <ol>
      *   <li>{@code routing} —— 被**活跃路线主线**引用（按逻辑名**或**变体名命中；主线存的是逻辑名，
      *       但写面两种写法都收）⇒ 报出路线名，让商家知道「先改哪条主线」；</li>
-     *   <li>{@code route_rule} —— 被**活跃规则**的 {@code operation} 或 {@code after_operation} 命中
+     *   <li>{@code route_rule} —— 被**活跃规则**的 {@code operation} 命中（issue #9851：规则无锚点）
      *       ⇒ 报出触发名（工艺/选项），让商家知道「先删/改哪条规则」；</li>
      *   <li>{@code operation_position} —— 被**矩阵行**引用（该变体对应的 {@code (逻辑名, 部位)} 行里
      *       任一 {@code applicable=true}）⇒ 报出部位，让商家知道「先在哪个部位设为不做」。</li>
@@ -588,13 +591,14 @@ public class ProductionOperationCommandService {
     /**
      * 一键「**设为不做并删除**」（issue #4665 A；用户实测「无法删除，而且没有地方设置做于不做」）。
      *
-     * <p><b>与 {@link #delete(String, Long)} 的唯一差别</b>：护栏③「矩阵格是『做』」**可一键满足** ——
-     * 同一事务里先把命中的格设为 {@code applicable=false}（价强制清空，与 V71 列口径一致），
-     * 再软删工序 + **级联软删矩阵行**（#4665 C：删干净）。前端**只发一次**请求 ⇒ **没有**
+     * <p><b>与 {@link #delete(String, Long)} 的差别</b>：护栏③「矩阵格是『做』」与护栏②「被活跃规则引用」
+     * **可一键满足** —— 同一事务里先把命中的格设为 {@code applicable=false}（价强制清空，与 V71 列口径一致）、
+     * 软删引用它的活跃规则，再软删工序 + **级联软删矩阵行**（#4665 C：删干净）。前端**只发一次**请求 ⇒ **没有**
      * 「第一步成功、第二步失败」的中间态。</p>
      *
-     * <p><b>护栏不放宽</b>（本单硬要求）：护栏①<b>活跃路线主线</b>与②<b>活跃规则</b>**照样拦**
-     * （主线涉及车间顺序，必须人工确认）；且**先判护栏、后摘格** ⇒ 被拦时**一格都不摘**。</p>
+     * <p><b>护栏不放宽</b>：护栏①<b>活跃路线主线</b>**照样拦**（主线是加工单的工序来源，必须人工确认）；且
+     * **先判护栏、后摘格/删规则** ⇒ 被拦时**一格都不摘、一条规则都不删**。规则引用改为自动清理
+     * （issue #9847：用户删除「上车布」被「韩褶 → 上车布」拦住，界面里没有就地改规则的入口）。</p>
      *
      * <p><b>并发闸 = 条件更新（CAS）+ 影响行数判定</b>（issue #6936，与 #6928 / {@code InboundOrderService#cancel}
      * 同族）：{@code active → deleted} 这条迁移走 {@code WHERE id=? AND tenant_id=? AND deleted=0}，
@@ -616,19 +620,22 @@ public class ProductionOperationCommandService {
         result.put("id", op.getId());
         result.put("deleted", true);
         result.put("detached_positions", 0);
+        result.put("deleted_rules", 0);
         if (Integer.valueOf(1).equals(op.getDeleted())) {
             return result;
         }
         String variantName = op.getName();
         String logicalName = productionOperationQueryService.normalizeOperationName(variantName);
-        // ⚠️ 护栏①/② **与两参版本同一份判据**（`operationReferenceGuards`）—— 不许在这里少判一条；
-        // 护栏③（矩阵格是「做」）**不判** = 本按钮要一键满足的那一条。
-        List<ApiResponse.ErrorDetail> details = operationReferenceGuards(tenantId, logicalName, variantName);
+        // ⚠️ 护栏①（主线）与两参版本同一份判据 —— 不许在这里少判；
+        // 护栏②（活跃规则）与护栏③（矩阵格是「做」）不构成拦截：本按钮在同一事务里自动删规则/摘格（#9847）。
+        List<ApiResponse.ErrorDetail> details = mainlineGuards(tenantId, logicalName, variantName);
         if (!details.isEmpty()) {
             throw BusinessException.validationError(
                     "删除工序未通过校验（" + details.size() + " 条问题）", details,
-                    "按每条理由处理：先改主线 / 先删改那条规则 / 先在对应部位设为不做");
+                    "按每条理由处理：先改主线（把它从该路线去掉），再删它");
         }
+        // 引用它的活跃规则（operation 命中，issue #9851 规则无锚点）—— 与两参版本同一份判据；CAS 之后软删
+        List<ProductionRouteRule> rulesToDelete = referencingRules(tenantId, logicalName, variantName);
         // 🔴 **命中格必须在抢删除权之前取**：`matchingCells` 靠 `operationsByName`（只取 `deleted=0`）
         // 把 `(逻辑名, 部位)` 解析回变体名 —— CAS 一落库，本行立刻从该目录里消失 ⇒ 解析全落空 ⇒
         // 摘格与级联软删都删 0 行，矩阵行留在读面里（商家看到「删了之后还在」）。这就是 issue #6936
@@ -650,6 +657,17 @@ public class ProductionOperationCommandService {
             throw BusinessException.conflict(
                     "工序已被其他请求删除（并发操作）",
                     "刷新页面后重试；该工序已由另一个请求删除");
+        }
+        // 一键满足护栏②：引用它的活跃规则一并软删（同一事务；失败整体回滚）。规则已在读面校验时取好，
+        // 谓词带 id + tenant_id + deleted=0 并由 Mapper 判影响行数；0 行 = 并发下已被删过，目标态已满足。
+        int deletedRules = 0;
+        for (ProductionRouteRule rule : rulesToDelete) {
+            deletedRules += productionRouteRuleMapper.markDeletedByIdAndTenant(rule.getId(), tenantId);
+        }
+        result.put("deleted_rules", deletedRules);
+        if (deletedRules > 0) {
+            log.info("删除工序一并软删适用条件: tenantId={}, operationId={}, rules={}",
+                    tenantId, id, deletedRules);
         }
         // 一键摘格：**先判护栏、后摘格** ⇒ 被拦时一格都不摘。写形态复用矩阵写面同一份
         // （`updatePriceAndApplicable`：不做 ⇒ 价强制清空，与「明确不做 ⇒ 不报价」同口径）。
@@ -702,16 +720,26 @@ public class ProductionOperationCommandService {
     }
 
     /**
-     * 删除工序的护栏①（活跃路线主线）/②（活跃规则）—— 两参版本与一键版本**共用同一份判据**
-     * （不许在某一处少判一条）。
+     * 删除工序的护栏①（活跃路线主线）/②（活跃规则）—— 两参版本使用；一键版本只用
+     * {@link #mainlineGuards}（护栏②由 {@link #deleteDetaching} 在同一事务里自动清理）。
      *
      * <p>文案一律用**逻辑名**（issue #4642）：它是 web 面唯一显示口径，库口径变体名不得上屏
      * （前端 {@code variant-delete-reasons} 逐条渲染这些 message）。</p>
      */
     private List<ApiResponse.ErrorDetail> operationReferenceGuards(Long tenantId, String logicalName,
                                                                    String variantName) {
+        List<ApiResponse.ErrorDetail> details = new ArrayList<>(mainlineGuards(tenantId, logicalName, variantName));
+        for (ProductionRouteRule rule : referencingRules(tenantId, logicalName, variantName)) {
+            details.add(BusinessException.detail("route_rule", String.format(
+                    "工序「%s」被活跃规则「%s → %s」引用（目标工序）—— 先删或改那条规则，再删它",
+                    logicalName, rule.getTriggerValue(), rule.getOperation())));
+        }
+        return details;
+    }
+
+    /** 护栏①：活跃路线主线（逻辑名或变体名命中；每条路线只报一次）。两参版本与一键版本共用。 */
+    private List<ApiResponse.ErrorDetail> mainlineGuards(Long tenantId, String logicalName, String variantName) {
         List<ApiResponse.ErrorDetail> details = new ArrayList<>();
-        // ① 活跃路线主线（逻辑名或变体名命中；每条路线只报一次）
         for (ProductionRouteTemplate template : productionOperationQueryService.routeTemplates(tenantId)) {
             List<String> mainline = productionOperationQueryService.mainlineOf(template);
             if (!mainline.contains(logicalName) && !mainline.contains(variantName)) {
@@ -721,16 +749,19 @@ public class ProductionOperationCommandService {
                     "工序「%s」还在活跃路线「%s」的主线里 —— 先改主线（把它从该路线去掉），再删它",
                     logicalName, template.getName())));
         }
-        // ② 活跃规则（operation 命中；规则无锚点，issue #9851）
+        return details;
+    }
+
+    /** 护栏②的被删规则集：活跃规则里 {@code operation} 命中即算（issue #9851：规则无锚点）。 */
+    private List<ProductionRouteRule> referencingRules(Long tenantId, String logicalName, String variantName) {
+        List<ProductionRouteRule> rules = new ArrayList<>();
         for (ProductionRouteRule rule : productionOperationQueryService.routeRules(tenantId)) {
             if (!hitsOperation(rule.getOperation(), logicalName, variantName)) {
                 continue;
             }
-            details.add(BusinessException.detail("route_rule", String.format(
-                    "工序「%s」被活跃规则「%s → %s」引用（目标工序）—— 先删或改那条规则，再删它",
-                    logicalName, rule.getTriggerValue(), rule.getOperation())));
+            rules.add(rule);
         }
-        return details;
+        return rules;
     }
 
     /** 规则里的工序名是否指向被删工序（逻辑名或变体名任一命中；主线/规则两处同一判据）。 */

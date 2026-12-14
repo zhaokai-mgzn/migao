@@ -71,6 +71,7 @@ class ProductionOperationCommandServiceTest {
         // 用 mock 会让「返回更新后的工序」退化成断言桩
         return new ProductionOperationCommandService(
                 productionOperationMapper, priceVersionMapper, productionOperationPositionMapper,
+                productionRouteRuleMapper,
                 new ProductionOperationQueryService(productionOperationMapper, productionRouteTemplateMapper,
                         productionRouteRuleMapper, productionOperationPositionMapper,
                         productionCraftMapper, productionRouteSignalMapper));

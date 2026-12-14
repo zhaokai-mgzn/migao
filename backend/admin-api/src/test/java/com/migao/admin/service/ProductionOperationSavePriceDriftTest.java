@@ -101,6 +101,7 @@ class ProductionOperationSavePriceDriftTest {
         // mock 掉它等于把被测对象换成断言桩。
         return new ProductionOperationCommandService(
                 productionOperationMapper, priceVersionMapper, productionOperationPositionMapper,
+                productionRouteRuleMapper,
                 new ProductionOperationQueryService(productionOperationMapper, productionRouteTemplateMapper,
                         productionRouteRuleMapper, productionOperationPositionMapper,
                         productionCraftMapper, productionRouteSignalMapper));
