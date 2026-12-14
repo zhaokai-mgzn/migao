@@ -440,9 +440,10 @@ class ProductionServiceDerivedKeyNpeTest {
                                         + "⇒ 派生键为 null；`setByGroup` ← `ensureSetsFor` 的早返回分支 = 不可变空表 "
                                         + "`Map.of()` ⇒ `Map.of().get(null)` 抛 NPE。改前那句是直接把派生式内联在参数里"
                                         + "（只判了里层部位 id、外层无人守）。")),
-                Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java|setByGroup|421",
+                Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java|setByGroup|420",
                         new LedgerRow("setByGroup", "itemGroupKey.get(itemId)", "itemId",
-                                "站点 B（ensurePartTokens；issue #6878；外层取值在第 421 行，派生键第 420 行先落局部变量）。"
+                                "站点 B（ensurePartTokens；issue #6878；外层取值在第 420 行，派生键第 419 行先落局部变量）。"
+                                        + "（issue #9851 去 seq 后两行各 −1，判定未变 ⇒ 只更行号）"
                                         + "改前是 `setByGroup.get(itemGroupKey.get(itemId))` —— **完全没有判空**的单键读法；"
                                         + "旧变量级判据（#6219）每个变量只取首个命中 / 窗口 200 行 ⇒ 站点 B 整条扫不到"
                                         + "（它的盲区）。")));
