@@ -7,7 +7,8 @@
 --
 -- ## 编号
 -- 开单时写 `V223`；实现时 `V223`~`V225` 已被占用（knowledge_gaps / close_reason / agent_employee）
--- ⇒ 顺延到 **V226**（Flyway 版本号只看大小，不要求连续）。
+-- ⇒ 原顺延到 V226；同步 main 时 V226 已被运单迁移 `V226__create_waybill_p1a_tables.sql` 占用
+-- ⇒ 按「后合入者让号」顺延到 **V236**（Flyway 版本号只看大小，不要求连续）。
 --
 -- ## 为什么是 VARCHAR(64) 而不是 BIGINT（开单时写错，已订正）
 -- 本仓 `users.id` = `VARCHAR(64)`（`backend/admin-api/src/main/resources/db/init/schema.sql` 的
