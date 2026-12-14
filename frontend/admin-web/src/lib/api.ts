@@ -1274,8 +1274,8 @@ export const productionApi = {
     ),
 
   // 工艺库 + 工艺路线（只读；工序库页数据源）
-  getOperationsCatalog: () =>
-    request.get<ApiResponse<OperationsCatalog>>('/api/admin/production/operations-catalog'),
+  getOperationsCatalog: (includeDisabled = false) =>
+    request.get<ApiResponse<OperationsCatalog>>(`/api/admin/production/operations-catalog${includeDisabled ? '?include_disabled=true' : ''}`),
 
   getRoutings: () =>
     request.get<ApiResponse<RoutingsResponse>>('/api/admin/production/routings'),

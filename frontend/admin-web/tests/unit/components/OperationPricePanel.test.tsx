@@ -10,7 +10,8 @@
  * 兜不住会让组件在「一切报错」的状态下渲染，那种断言是弱断言。
  */
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 
 const ok = (data: unknown) => Promise.resolve({ data: { success: true, data } })
 
@@ -86,5 +87,94 @@ describe('OperationPricePanel（工序与部位单价域，issue #6585）', () =
     const btn = await screen.findByTestId('routings-new-operation')
     expect(btn.className).toContain('bg-primary-600')
     expect(btn.className).not.toContain('bg-white')
+  })
+
+  it('④ 停用工序：表格显式标「已停用」，抽屉不再说「查不到」且可启用/删除（issue #9825）', async () => {
+    // 读面带回停用行（`include_disabled=true` 的目录）—— 没有这行数据，界面就无法分辨停用
+    vi.mocked(productionApi.getOperationsCatalog).mockResolvedValue(
+      ok({
+        total: 1,
+        groups: [
+          {
+            group: '裁剪',
+            operations: [
+              { id: 'op-1', name: '精裁', group: '裁剪', unit: '米', status: 'disabled', qty_rule_missing: false },
+            ],
+          },
+        ],
+      }) as never,
+    )
+    vi.mocked(productionApi.getOperationPositions).mockResolvedValue(
+      ok([
+        {
+          id: 'cell-1',
+          operation: '精裁',
+          position: '通用',
+          unit_price: 2.5,
+          variant_operation_id: 'op-1',
+          group: '裁剪',
+          unit: '米',
+        },
+      ]) as never,
+    )
+
+    render(<OperationPricePanel />)
+
+    // ① 表格行上必须显式标出「已停用」（改前：与活跃工序长得一模一样）
+    const row = await screen.findByTestId('matrix-row-精裁')
+    expect(within(row).getByTestId('matrix-disabled-精裁')).toHaveTextContent('已停用')
+
+    await userEvent.click(screen.getByTestId('matrix-manage-精裁'))
+
+    // ② 抽屉认出这道工序已停用：状态可见、动作是「启用」而不是再次「停用」
+    expect(await screen.findByTestId('operations-manage-status')).toHaveTextContent('已停用')
+    expect(screen.getByTestId('operations-manage-enable')).toBeInTheDocument()
+    expect(screen.queryByTestId('operations-manage-disable')).toBeNull()
+
+    // ③ 不再出现「在工序库里查不到对应的工序行，无法删除」这个错误提示；删除入口可用
+    expect(screen.queryByTestId('operations-manage-op-reasons')).toBeNull()
+    const del = screen.getByTestId('operations-manage-delete')
+    expect(del).not.toBeDisabled()
+    await userEvent.click(del)
+    expect(await screen.findByTestId('operations-manage-delete-modal')).toBeInTheDocument()
+    // 删除确认里也不得出现「查不到」等红字拦阻（停用行的目标行已能正确解析）
+    expect(screen.queryByTestId('operations-manage-delete-reasons')).toBeNull()
+
+    // ④ 启用走既有写面 `PUT /operations/{id}` 的 status=active
+    await userEvent.click(screen.getByTestId('operations-manage-delete-cancel'))
+    await userEvent.click(screen.getByTestId('operations-manage-enable'))
+    await waitFor(() => expect(productionApi.updateOperation).toHaveBeenCalledWith('op-1', { status: 'active' }))
+  })
+
+  it('⑥ 停用且没有价目行的工序仍在表里（不会停用后就从页面消失，issue #9825）', async () => {
+    vi.mocked(productionApi.getOperationsCatalog).mockResolvedValue(
+      ok({
+        total: 1,
+        groups: [
+          {
+            group: '车位',
+            operations: [
+              { id: 'op-2', name: '验收停用9825', group: '车位', unit: '件', status: 'disabled' },
+            ],
+          },
+        ],
+      }) as never,
+    )
+    vi.mocked(productionApi.getOperationPositions).mockResolvedValue(ok([]) as never)
+
+    render(<OperationPricePanel />)
+
+    const row = await screen.findByTestId('matrix-row-验收停用9825')
+    expect(within(row).getByTestId('matrix-disabled-验收停用9825')).toHaveTextContent('已停用')
+    expect(within(row).getByTestId('operation-price-验收停用9825')).toHaveTextContent('无价目行')
+
+    await userEvent.click(screen.getByTestId('matrix-manage-验收停用9825'))
+    expect(await screen.findByTestId('operations-manage-status')).toHaveTextContent('已停用')
+    expect(screen.getByTestId('operations-manage-delete')).not.toBeDisabled()
+  })
+
+  it('⑤ 目录读面必须显式请求停用行（include_disabled=true，issue #9825）', async () => {
+    render(<OperationPricePanel />)
+    await waitFor(() => expect(productionApi.getOperationsCatalog).toHaveBeenCalledWith(true))
   })
 })

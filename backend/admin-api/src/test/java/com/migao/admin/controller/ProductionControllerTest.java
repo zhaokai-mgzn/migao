@@ -902,6 +902,25 @@ class ProductionControllerTest {
     }
 
     @Test
+    @DisplayName("#9825 工序目录 include_disabled=1 ⇒ 停用工序也返回，并带 status=disabled（商家能分辨已停用）")
+    void operationsCatalogCanIncludeDisabled() throws Exception {
+        ProductionOperation disabled = ProductionOperation.builder()
+                .id("op-v54-07").tenantId(TENANT).name("韩褶-布").groupName("车位").position("布帘")
+                .unit("折").unitPrice(new BigDecimal("0.40"))
+                .isMustFinish(false).isStartMarker(false).sortOrder(7).status("disabled").deleted(0)
+                .build();
+        when(productionOperationMapper.selectList(any())).thenReturn(List.of(
+                operationRow("op-v54-01", "精裁-布", "裁剪", "米", "0.40", 1), disabled));
+
+        mockMvc.perform(get("/api/admin/production/operations-catalog").param("include_disabled", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.groups[1].group").value("车位"))
+                .andExpect(jsonPath("$.data.groups[1].operations[0].name").value("韩褶"))
+                .andExpect(jsonPath("$.data.groups[1].operations[0].status").value("disabled"));
+    }
+
+    @Test
     @DisplayName("#4642 catalog 读时归一：存量旧名行（精裁-布）⇒ name 返回**逻辑名**（精裁）；"
             + "合法自定义名（测试22）归一后等于自身；逻辑名再归一不变（幂等）")
     void operationsCatalogNormalizesLegacyVariantNamesOnRead() throws Exception {
