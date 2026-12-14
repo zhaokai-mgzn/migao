@@ -347,34 +347,50 @@ DIRECT_QTY_KEYS = ("fabric_meters", "pleat_count", "roll_count")
 HOLE_ESTIMATE_SUFFIX = f"_x{HOLE_PER_METER}"
 
 
-def _qty_for(operation: str, calc_info: Dict[str, Any]) -> float:
+def _qty_unit(operation: str, unit: Optional[str] = None) -> Optional[str]:
+    """数量口径的有效单位（issue #9849）：库内传入优先，缺省回落引擎目录。
+
+    目录外工序返回 None —— 即使调用方传了单位，也保留 #6117 裁定的兜底 1
+    （写面/读面告警不变）。目录内工序传了不受支持的单位则原样返回，
+    由 `_qty_for` / `qty_and_source` 走「未知单位 ⇒ 1 + fallback」。
+    """
+    meta = OPERATION_CATALOG.get(operation)
+    if meta is None:
+        return None
+    return meta.get("unit") if unit is None else unit
+
+
+def _qty_for(operation: str, calc_info: Dict[str, Any], unit: Optional[str] = None) -> float:
     """应做数量 = 算料引擎输出（褶数/用料/孔数/幅数/套数），报工只确认不心算。
 
     键口径见模块常量（{@link METER_KEYS} 等）；缺键 / **非正数**（显式 0 与负数）
     **一律兜底 1**，绝不落 0（应做 0 会让 `done_qty ≥ qty` 恒真 ⇒ 工序一开始就算完成
     ⇒ 假完工，同族缺陷）—— 非正数这半条判据的**唯一实现**在 `_pick`。
 
+    `unit`（issue #9849）：调用方传入的**库内工序单位**（数量口径真源）；缺省时回落
+    `OPERATION_CATALOG[operation]["unit"]`（旧调用方兼容）。
+
     ⚠️ **单位维只有两个出口**（issue #4228 ①）：`KNOWN_QTY_UNITS`（引擎有口径 ⇒ 读对应键）
     与 `FIXED_ONE_UNITS` / 未登记单位（引擎不产出 ⇒ **兜底 1**）。**没有「按米折算」这条兜底路**。
     """
-    unit = OPERATION_CATALOG.get(operation, {}).get("unit", "米")
-    if unit == "折":
+    effective = unit if unit is not None else OPERATION_CATALOG.get(operation, {}).get("unit", "米")
+    if effective == "折":
         return float(_pick(calc_info, FOLD_KEYS, 1))
-    if unit == "孔":
+    if effective == "孔":
         holes = _pick(calc_info, HOLE_KEYS, None)
         if holes is not None:
             return float(holes)
         meters = _pick(calc_info, METER_KEYS, 0)
         # 引擎真产出没有 holes（见 HOLE_KEYS 注释）：按每米 6 孔估算；米数也读不到才兜底 1
         return float(meters) * HOLE_PER_METER if meters else 1.0
-    if unit == "幅":
+    if effective == "幅":
         return float(_pick(calc_info, PANEL_KEYS, 1))
-    if unit == "套":
+    if effective == "套":
         return float(_pick(calc_info, SET_KEYS, 1))
-    if unit == "卷":
+    if effective == "卷":
         # 整卷出库：应做数量 = 订单行卷数（issue #7523）；缺键兜底 1（一次出库作业）
         return float(_pick(calc_info, ROLL_KEYS, 1))
-    if unit == "米":
+    if effective == "米":
         return float(_pick(calc_info, METER_KEYS, 1))
     # 引擎不产出该量的单位（FIXED_ONE_UNITS 的「个 / 件」类）**与未登记单位**：兜底 1 ——
     # **不再静默落到「米」分支**（issue #4228 ①；未登记单位也走这里 ⇒ 判据不依赖登记，登记只为可区分）
@@ -398,26 +414,31 @@ def _pick(calc_info: Dict[str, Any], keys: tuple, default: Any) -> Any:
     return default
 
 
-def qty_and_source(operation: str, calc_info: Dict[str, Any]) -> tuple:
+def qty_and_source(operation: str, calc_info: Dict[str, Any], unit: Optional[str] = None) -> tuple:
     """应做数量 + 口径来源标签（issue #4208）：`(qty, qty_source)`。
 
     数量：命中算料键 ⇒ 一律取 `_qty_for`（**唯一算料真相源**，严禁第二份逻辑）；
     无口径（缺键 / **非正数**（显式 0 与负数）/ 引擎不认识的工序 / 引擎不认识的单位）
     ⇒ **兜底 1，绝不落 0**（应做 0 ⇒ `done_qty ≥ qty` 恒真 ⇒ 假完工）。
 
+    `unit`（issue #9849）：库内工序单位（数量口径真源）；None ⇒ 回落引擎目录单位
+    （旧调用方兼容）。目录外工序即使传了单位也仍兜底 1（#6117 裁定不变）。
+
     来源标签三态见模块常量注释（{@link DIRECT_QTY_KEYS} / {@link HOLE_ESTIMATE_SUFFIX}）：
     键名 = 直接供数；`<键名>_x6` = 每米 6 孔的行业估算；"fallback" = 真兜底。
     调用方据此区分「算料输出 / 有依据的估算 / 兜底占位」，**不据此报错**（判据 3：HTTP 仍 200）。
     """
-    unit = OPERATION_CATALOG.get(operation, {}).get("unit")
-    for key in _qty_keys_for_unit(unit):
+    effective = _qty_unit(operation, unit)
+    if effective is None:
+        return 1.0, "fallback"
+    for key in _qty_keys_for_unit(effective):
         # 「该键是否真供数」= `_pick` 的**同一判据**（非 None 且 > 0）：显式 0 / 负数视同缺键
         # ⇒ 值走兜底 1、标签如实报 fallback。改前这里只看 `is None`，`{fabric_meters: 0}`
         # 会返回 `(0.0, "fabric_meters")` —— 把「无效值」冒称成「该键直接供数」（issue #4228 ②）
         if _pick(calc_info, (key,), None) is None:
             continue
-        qty = _qty_for(operation, calc_info)
-        if unit == "孔":
+        qty = _qty_for(operation, calc_info, effective)
+        if effective == "孔":
             # 分支① holes 直采；分支② 无 holes 有米数 ⇒ 每米 HOLE_PER_METER 孔的行业估算
             # （分支②的值 ≠ 真兜底 1.0 ⇒ 必须可与分支③区分，否则「有依据的估算」被说成占位值）
             return (qty, key) if key in HOLE_KEYS else (qty, f"{key}{HOLE_ESTIMATE_SUFFIX}")

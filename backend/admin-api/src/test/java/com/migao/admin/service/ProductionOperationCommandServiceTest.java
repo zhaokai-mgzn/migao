@@ -253,6 +253,35 @@ class ProductionOperationCommandServiceTest {
     }
 
     @Test
+    @DisplayName("issue #9849：单位白名单 —— 保存引擎不支持的单位 ⇒ 422 且不落库（新增/更新两路）")
+    void unsupportedUnitRejectedBeforeAnyWrite() {
+        when(productionOperationMapper.selectById("op-v54-07")).thenReturn(operation("0.40", "active"));
+
+        assertThatThrownBy(() -> service().update("op-v54-07", Map.of("unit", "打"), TENANT))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("unit");
+        assertThatThrownBy(() -> service().create(Map.of(
+                "name", "罗马帘穿杆", "unit_price", 0.4, "unit", "打"), TENANT))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("unit");
+
+        verify(productionOperationMapper, never()).updateById(any(ProductionOperation.class));
+        verify(productionOperationMapper, never()).insert(any(ProductionOperation.class));
+    }
+
+    @Test
+    @DisplayName("issue #9849：单位白名单 —— 米/折/幅/孔/套/卷/个/件 八种口径全部可保存")
+    void supportedUnitsAreAccepted() {
+        when(productionOperationMapper.selectById("op-v54-07")).thenReturn(operation("0.40", "active"));
+        when(productionOperationMapper.updateById(any(ProductionOperation.class))).thenReturn(1);
+
+        for (String unit : List.of("米", "折", "幅", "孔", "套", "卷", "个", "件")) {
+            Map<String, Object> view = service().update("op-v54-07", Map.of("unit", unit), TENANT);
+            assertThat(view.get("unit")).isEqualTo(unit);
+        }
+    }
+
+    @Test
     @DisplayName("工序不存在 / 跨租户 / 已软删 ⇒ 404 且不落库")
     void unknownOrForeignOperationNotFound() {
         when(productionOperationMapper.selectById("op-x")).thenReturn(null);

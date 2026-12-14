@@ -121,10 +121,15 @@ class OperationQtyPosition(BaseModel):
     """待算应做数量的单个部位（issue #4208）
 
     请求可带 `curtain_type` / `craft`（契约形状，同 admin-api 侧），但**本端点不需要**：
-    工序清单由调用方给出（真相源 = DB 工序库 #4193），数量只取决于 `operations` + `calc_info`。
+    工序清单由调用方给出（真相源 = DB 工序库 #4193），数量取决于 `operations` + `unit_by_operation`
+    + `calc_info`。
     """
     position_name: str = Field(..., description="部位名（原样回传，不参与计算）")
     operations: List[str] = Field(default_factory=list, description="该部位的工序名列表")
+    unit_by_operation: Dict[str, Optional[str]] = Field(
+        default_factory=dict,
+        description="工序名 → 库内单位（issue #9849，数量口径真源；缺省/None 回落引擎目录）",
+    )
     calc_info: Dict[str, Any] = Field(default_factory=dict, description="算料引擎输出（fabric_meters/pleat_count 等）")
 
 
@@ -548,6 +553,8 @@ async def operation_qty(
 
     本端点**只答数量**：路线 / 单价 / 开始标记的真相源是 DB 工序库（#4193），不在此返回。
     （`is_must_finish` / 必完标记自 #4961 起已退场，更不在本端点返回。）
+    `unit_by_operation`（issue #9849）逐工序带**库内单位**（数量口径真源）；缺省 / null 回落
+    引擎目录单位（旧调用方兼容）。目录外工序（#6117 裁定）仍兜底 1。
     兜底口径（不把加工单生成打成硬失败）：缺键 / **非正数**（显式 0 与负数，issue #4228）/
     引擎不认识的工序或单位 ⇒ qty=1（**绝不落 0**，应做 0 会让 `done_qty ≥ qty` 恒真 ⇒ 假完工）
     + `qty_source="fallback"`，HTTP 仍 200。
@@ -563,7 +570,9 @@ async def operation_qty(
         qty_by_operation: Dict[str, float] = {}
         qty_source_by_operation: Dict[str, str] = {}
         for operation in position.operations:
-            qty, source = qty_and_source(operation, position.calc_info)
+            qty, source = qty_and_source(
+                operation, position.calc_info, position.unit_by_operation.get(operation)
+            )
             qty_by_operation[operation] = qty
             qty_source_by_operation[operation] = source
         positions.append({
