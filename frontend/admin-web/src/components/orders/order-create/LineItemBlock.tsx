@@ -1666,7 +1666,9 @@ export function LineItemBlock({
                               feeReadPrice == null ? 'text-amber-600' : 'text-neutral-700',
                             )}
                           >
-                            {feeReadPrice == null ? '未定价' : `¥${formatAmount(feeReadPrice)}/米`}
+                            {/* `formatAmount` 已带币符（`¥8.89`）—— 这里再补一个就成了
+                                「¥¥8.89/米」（用户 2026-12-14 截图报障「加工费组合单价多个人民币符号」）。 */}
+                            {feeReadPrice == null ? '未定价' : `${formatAmount(feeReadPrice)}/米`}
                           </span>
                           {canOverrideFee && (
                             <button

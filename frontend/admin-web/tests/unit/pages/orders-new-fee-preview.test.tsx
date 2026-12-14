@@ -233,6 +233,25 @@ describe('下单页加工费计价预览接线（#4450）', () => {
     expect(screen.getByText('13.3 米 × ¥10.00/米')).toBeInTheDocument()
   })
 
+  /**
+   * 用户 2026-12-14 截图报障：「加工费组合单价多个人民币符号」。
+   *
+   * 病根：`formatAmount()`（`lib/order-create/display.ts`）**已经带币符**（`¥10.00`），
+   * 读态又手写了一个 `¥${…}` ⇒ 屏上 `¥¥10.00/米`。
+   * 为什么既有断言没拦住：`toHaveTextContent('¥10.00/米')` 是**子串**匹配，
+   * `¥¥10.00/米` 里正好包含它 ⇒ 全绿。这里改成**逐字**判据。
+   */
+  it('加工费组合单价只有一个人民币符号（不是「¥¥10.00/米」）', async () => {
+    await setupLine()
+    const block = await screen.findByTestId('processing-fee-combinations')
+    await waitFor(() =>
+      expect(within(block).getByTestId('fee-unit-price')).toHaveTextContent('¥10.00/米'),
+    )
+    expect(within(block).getByTestId('fee-unit-price').textContent).toBe('¥10.00/米')
+    // 整块都不许出现叠字币符（改价输入态 / 组合价目参考价同属这块）
+    expect(block.textContent ?? '').not.toContain('¥¥')
+  })
+
   it('判据 2（红证）：processingInfo 带加工费米数（缺它服务端判「缺米数」⇒ 加工费按 0）', async () => {
     await setupLine()
     await submit()
