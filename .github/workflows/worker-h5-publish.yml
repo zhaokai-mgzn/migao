@@ -38,6 +38,14 @@ on:
       - '.github/workflows/worker-h5-publish.yml'
   # 人工补发/排障入口（合并后 main 上的版本才可 dispatch）
   workflow_dispatch:
+    inputs:
+      target:
+        description: '发布目标：test（app.migaozn.com）/ prod（app.cytda.com）'
+        default: 'test'
+        type: choice
+        options:
+          - test
+          - prod
   # ── 兜底触发面（issue #5707 的 FM-E17 收口；用户裁定 = 方案 A）────────────────
   # 为什么必须补：本仓的 `push` **是被吞的** —— auto-merge 用 `GITHUB_TOKEN` 合并 ⇒ push run
   # 不再触发 workflow（现取 2026-09-27：`gh run list --branch main --event push --limit 200`
@@ -93,14 +101,28 @@ jobs:
           aliyun plugin install --names aliyun-cli-swas-open >/dev/null 2>&1 || true
           aliyun version
 
+      # 目标解析（2026-12-14 补）：改前这条腿**只发测试域** app.migaozn.com，
+      # 而生产（cytda.com）的 /w/ 自域名迁移起就没有任何腿在发 ⇒ 现场机（APK 基址 =
+      # app.cytda.com）一直拿的是旧页面，Chrome 78 降级那单发布后**它看不到**。
+      # 现在 test / prod 走同一条脚本，只有实例与**校验域名**不同；默认仍是 test（schedule 触发不带输入）。
+      - name: Resolve target (test / prod)
+        run: |
+          if [ "${{ inputs.target }}" = "prod" ]; then
+            echo "TARGET_INSTANCE=${{ vars.PROD_SWAS_INSTANCE_ID }}" >> "$GITHUB_ENV"
+            echo "TARGET_URL=https://app.cytda.com" >> "$GITHUB_ENV"
+          else
+            echo "TARGET_INSTANCE=${{ env.SWAS_INSTANCE_ID }}" >> "$GITHUB_ENV"
+            echo "TARGET_URL=https://app.migaozn.com" >> "$GITHUB_ENV"
+          fi
+
       - name: Publish worker-h5 to SWAS (静态根下的 w/ 子树)
         env:
-          AK: ${{ secrets.ALIYUN_ACCESS_KEY_ID }}
-          SK: ${{ secrets.ALIYUN_ACCESS_KEY_SECRET }}
+          AK: ${{ inputs.target == 'prod' && secrets.PROD_ALIYUN_ACCESS_KEY_ID || secrets.ALIYUN_ACCESS_KEY_ID }}
+          SK: ${{ inputs.target == 'prod' && secrets.PROD_ALIYUN_ACCESS_KEY_SECRET || secrets.ALIYUN_ACCESS_KEY_SECRET }}
         run: |
           bash deploy/scripts/swas-h5-publish-ci.sh \
-            "${{ env.SWAS_INSTANCE_ID }}" "${{ env.SWAS_REGION }}" "$AK" "$SK" "$GITHUB_SHA"
+            "$TARGET_INSTANCE" "${{ env.SWAS_REGION }}" "$AK" "$SK" "$GITHUB_SHA"
 
       # 发布后身份断言（**不是**「200 就算过」—— 修复前 /w/ 就是 200 的 C 端页面）
       - name: Assert served page identity (线上确实是工人端 H5)
-        run: bash deploy/scripts/worker-h5-verify-served.sh https://app.migaozn.com
+        run: bash deploy/scripts/worker-h5-verify-served.sh "$TARGET_URL"
