@@ -814,6 +814,19 @@ export function buildLineProcessingInfo(
     info.processingFeeOverride = override
   }
 
+  // **本单手工加工费组合行**（issue #9835 第 2 项）：名称非空 + 单价为非负有限数才落键；
+  // 无效行不落（入口校验会拦住提交，不放一个半成品进预览 / 提交载荷）。
+  // 键名与后端 `ProcessingFeeCalculator.MANUAL_ROWS_KEY` 逐字一致；同一份构造点 ⇒ 预览 == 提交。
+  const manualRows: Array<{ name: string; unitPrice: number }> = []
+  for (const row of line.processingFeeManualRows ?? []) {
+    const name = typeof row.name === 'string' ? row.name.trim() : ''
+    const price = row.unitPrice == null ? null : Number(row.unitPrice)
+    if (name !== '' && price != null && Number.isFinite(price) && price >= 0) {
+      manualRows.push({ name, unitPrice: price })
+    }
+  }
+  if (manualRows.length > 0) info.processingFeeManualRows = manualRows
+
   return info
 }
 
@@ -993,6 +1006,7 @@ export function createEmptyLineItem(groupId: string = genId()): OrderLineItem {
     edgeMeters: null,
     edgeUnitPrice: null,
     processingFeeOverride: null,
+    processingFeeManualRows: [],
     openCountTouched: false,
     shapedItemTouched: false,
     craftItemTouched: false,

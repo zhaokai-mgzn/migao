@@ -989,6 +989,8 @@ export default function NewOrderPage() {
         // ⚠️ issue #4874：`布帘+纱帘` 档已删除 ⇒ 不再需要清「纱帘米数 / 纱帘单价」
         curtainBody: CURTAIN_BODY_CLOTH,
         processingFeeOverride: null,
+        // 布料单无加工 ⇒ 本单手工加工费组合行一并清掉（issue #9835 第 2 项）
+        processingFeeManualRows: [],
       }
       const next = prev.filter((l) => l.groupId !== groupId)
       next.splice(at, 0, kept)
@@ -1782,6 +1784,20 @@ export default function NewOrderPage() {
       if (line.unitPrice == null || line.unitPrice <= 0) {
         e[`${prefix}_unitPrice`] = '单价须大于 0'
       }
+      // **本单手工加工费组合行**（issue #9835 第 2 项）：名称必填、单价须为不小于 0 的数字。
+      // 错误键按行 id + 行内 row.id 定位（`LineItemBlock` 就地渲染同键），可行动文案直说缺什么。
+      for (const row of line.processingFeeManualRows ?? []) {
+        if (row.name.trim() === '') {
+          e[`${prefix}_manualFee_${row.id}_name`] = '请输入加工费组合名称'
+        }
+        if (
+          row.unitPrice == null ||
+          !Number.isFinite(row.unitPrice) ||
+          row.unitPrice < 0
+        ) {
+          e[`${prefix}_manualFee_${row.id}_price`] = '加工费单价须为不小于 0 的数字'
+        }
+      }
       // 整卷售卖（issue #5846）：这里**只**做边界校验 —— 用户 2026-10-01 二次裁定
       // **取消「成对」契约** ⇒「只给卷数」「只给每卷米数」都是合法输入（缺的那半由服务端回落）。
       // 两条与 `OrderService.parseExplicitRollCount` / `assertExplicitRollLengthUsable` 逐字同源：
@@ -2120,6 +2136,9 @@ export default function NewOrderPage() {
                         }
                         onProcessingFeeOverrideChange={(p) =>
                           updateLineItem(line.id, { processingFeeOverride: p })
+                        }
+                        onChangeProcessingFeeManualRows={(rows) =>
+                          updateLineItem(line.id, { processingFeeManualRows: rows })
                         }
                         // 推荐组合的采纳 / 全不采纳（2026-09-28）：一次写整份勾选态
                         onRecommendedDecision={(decision) =>
@@ -2656,6 +2675,26 @@ export default function NewOrderPage() {
                                     }
                                   />
                                 )
+                              })}
+                            {/* **本单手工加工费组合行**（issue #9835 第 2 项）：按行列出名称 + 算式
+                                （`米数 × 单价/米 = 金额`）—— 与「加工」行（组合那半）**分开**，
+                                逐行之和仍 === 订单金额（组合那半已在 `baseAmount` 里扣掉手工行）。 */}
+                            {!isFabric &&
+                              group.lines.flatMap((line) => {
+                                const i = feeIndexByLineId.get(line.id)
+                                const feeRow = i === undefined ? undefined : feePreview?.items[i]
+                                const display = buildFeeDetailDisplay({
+                                  processingFee: feeRow?.processingFee,
+                                  processingFeeDetail: feeRow?.processingFeeDetail ?? null,
+                                })
+                                return display.manualFeeRows.map((row) => (
+                                  <CostRow
+                                    key={`mf_${line.id}_${row.key}`}
+                                    label={row.name}
+                                    expr={row.expr}
+                                    amount={row.amount}
+                                  />
+                                ))
                               })}
                             {/* 特殊选项逐项（issue #4526 · 设计 §4.3 / 判据 5）：按**套**收费，
                                 与加工费是**两半** —— 逐行 `名称 单价/套 × 套数`，合计进订单金额。

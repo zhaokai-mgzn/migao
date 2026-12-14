@@ -41,7 +41,12 @@ import { STYLE_MIXED, curtainTypeOfBody, type CraftSpecInput } from '@/lib/order
 import { craftSpecRows } from '@/lib/craft-display'
 import { AUTO_FEATURE_NAMES, CUTTING_MODE_FIXED_HEIGHT, CUTTING_MODE_FIXED_WIDTH, parseDoorWidth } from '@/lib/craft-auto-features'
 import { type CraftCalcConfig, type ProcessingItem } from '@/types'
-import { SALE_FORM_FABRIC, type AutoFeatureDecision, type OrderLineItem } from '@/lib/order-create/types'
+import {
+  SALE_FORM_FABRIC,
+  type AutoFeatureDecision,
+  type OrderLineItem,
+  type ProcessingFeeManualRow,
+} from '@/lib/order-create/types'
 import {
   CRAFT_PLAN_ITEM_TESTIDS,
   CRAFT_PLAN_MANUAL_SOURCE_BY_LABEL,
@@ -61,6 +66,7 @@ import {
   cuttingModeOf,
   derivedCraftSpec,
   derivedOptionInputOf,
+  genId,
   handPickableProcessingItems,
   nonNegativeOrNull,
   processingDetailsOf,
@@ -113,6 +119,11 @@ export interface LineItemBlockProps {
   /** 「改单价」（元/米，issue #4874）：`null` = 清空（回到未改过） */
   onProcessingFeeOverrideChange: (price: number | null) => void
   /**
+   * **本单手工加工费组合行**（issue #9835 第 2 项）：整份数组回写 —— 增 / 改 / 删都是同一条通路
+   * （与 `processingFeeOverride` 同一种「只存进行状态，落库由 `buildLineProcessingInfo` 单点完成」范式）。
+   */
+  onChangeProcessingFeeManualRows: (rows: ProcessingFeeManualRow[]) => void
+  /**
    * **推荐组合的裁决**（2026-09-28）：`adopt` 采纳（把推荐项勾上）· `reject` 全不采纳（取消）。
    *
    * ⚠️ 必须是**一次整份写**的回调：逐项调 `onToggleProcessing` 会各写一次全量
@@ -156,6 +167,7 @@ export function LineItemBlock({
   onChangePlanOverrides,
   onDerivedOptionDecision,
   onProcessingFeeOverrideChange,
+  onChangeProcessingFeeManualRows,
   onRecommendedDecision,
   onChangeRemark,
   onChangeInstallRoom,
@@ -171,7 +183,14 @@ export function LineItemBlock({
    * 本行的**错误计数**（issue #5840）—— 挂在①步骤标题的 `badges` 上 ⇒ **该步收起时也看得见**
    * 「这儿缺 N 项」。行级报错当前全部住在①（商品 / 颜色 / 规格 / 宽高 / 数量 / 单价 / 自动识别）。
    */
-  const lineErrorCount = Object.keys(errors).filter((k) => k.startsWith(`line_${line.id}_`)).length
+  const lineErrorKeys = Object.keys(errors).filter((k) => k.startsWith(`line_${line.id}_`))
+  const lineErrorCount = lineErrorKeys.length
+  /**
+   * 加工费组合块住在 **②加工项**（issue #9835 第 2 项）—— 手工加工费行的校验错也只在那里渲染。
+   * 提交失败时若本行**只有**这类错，自动展开 ②（否则扇到 ① ⇒ 商家看不到「缺什么」）；
+   * 有 ① 的错时仍按既有口径先展开 ①。
+   */
+  const manualFeeErrorCount = lineErrorKeys.filter((k) => k.includes('_manualFee_')).length
   /**
    * 提交失败 / 点了汇总里某一条 ⇒ **①自动展开**（issue #5840）。
    * 手风琴一次只开一步：若商家正开在②，①里的报错原本是看不见的。
@@ -179,7 +198,9 @@ export function LineItemBlock({
    */
   useEffect(() => {
     if (errorFocus.tick === 0 || lineErrorCount === 0) return
-    setOpenStep(1)
+    setOpenStep(
+      manualFeeErrorCount > 0 && manualFeeErrorCount === lineErrorCount ? 2 : 1
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [errorFocus.tick])
   // ⚠️ 2026-09-29（用户裁定「移除这种设计，当前编辑态就是允许用户直接更改的」）：
@@ -629,6 +650,8 @@ export function LineItemBlock({
    * 「加工费组合」块整块不渲染（无组合可展示、也无价可改），与「缺选配信息」是两回事。
    */
   const hasAnyProcessingSelection = processingDetailsOf(line).length > 0
+  /** 本单手工加工费组合行（issue #9835 第 2 项）—— 只活在行状态，按行 id 增删改 */
+  const manualFeeRows = line.processingFeeManualRows ?? []
 
   /**
    * ① 尺寸行旁的**就地徽标** —— 2026-09-28 随「净尺寸」一起搬到**组级**：
@@ -1604,7 +1627,9 @@ export function LineItemBlock({
                   计件单价的样式」，issue #7658）+ 组合价目参考价 + 来源。
                   ⚠️ 改完立刻以该价**重发 `feePreview`**（同一份 `buildLineProcessingInfo` ⇒ 页面金额
                   与提交口径一致），并以 `processingInfo.processingFeeOverride` 随建单提交（后端 #4872）。 */}
-              {hasAnyProcessingSelection && (
+              {/* issue #9835 第 2 项：没有匹配组合 / 未定价 / 没勾加工项的行**也要能加**本单手工行
+                  ⇒ 块从「有选配才渲染」放宽为「非布料行就渲染」（布料单无加工，不渲染）。 */}
+              {!isFabricLine && (
                 <div
                   data-testid="processing-fee-combinations"
                   className="mt-3 rounded border border-neutral-200 bg-neutral-50/60 px-3 py-2"
@@ -1732,6 +1757,104 @@ export function LineItemBlock({
                       </Link>
                     )}
                   </div>
+                  {/* **本单手工加工费组合行**（issue #9835 第 2 项）—— 名称用户自填 + 单价（元/米），
+                      **叠加**在既有组合费之上、作用域只在当前订单（不写全局「加工费组合」配置）。
+                      读态即输入态：增 / 改 / 删都直接落进行状态，随之重发 `feePreview`（同一份
+                      `buildLineProcessingInfo` ⇒ 页面金额与提交口径一致）；校验由页面提交闸门拦。 */}
+                  {manualFeeRows.length > 0 && (
+                    <div className="mt-2 space-y-1.5" data-testid="manual-fee-rows">
+                      {manualFeeRows.map((row) => {
+                        const nameErr =
+                          errors[`line_${line.id}_manualFee_${row.id}_name`] ?? ''
+                        const priceErr =
+                          errors[`line_${line.id}_manualFee_${row.id}_price`] ?? ''
+                        return (
+                          <div
+                            key={row.id}
+                            data-testid="manual-fee-row"
+                            className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"
+                          >
+                            <input
+                              data-testid="manual-fee-name"
+                              aria-label="加工费组合名称"
+                              placeholder="组合名称"
+                              maxLength={40}
+                              value={row.name}
+                              onChange={(e) =>
+                                onChangeProcessingFeeManualRows(
+                                  manualFeeRows.map((r) =>
+                                    r.id === row.id ? { ...r, name: e.target.value } : r
+                                  )
+                                )
+                              }
+                              className="h-8 w-32 rounded border border-neutral-300 px-2 text-xs focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                            />
+                            <NumberInput
+                              data-testid="manual-fee-price"
+                              aria-label="加工费单价（元/米）"
+                              placeholder="元/米"
+                              value={row.unitPrice}
+                              onChange={(next) =>
+                                onChangeProcessingFeeManualRows(
+                                  manualFeeRows.map((r) =>
+                                    r.id === row.id
+                                      ? { ...r, unitPrice: nonNegativeOrNull(next) }
+                                      : r
+                                  )
+                                )
+                              }
+                              decimals={3}
+                              className="w-24 h-8 px-2 rounded border border-neutral-300 text-xs focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                            />
+                            <span className="text-neutral-500">元/米</span>
+                            <button
+                              type="button"
+                              aria-label="删除加工费组合"
+                              data-testid="manual-fee-remove"
+                              title="删除这一条加工费组合"
+                              onClick={() =>
+                                onChangeProcessingFeeManualRows(
+                                  manualFeeRows.filter((r) => r.id !== row.id)
+                                )
+                              }
+                              className="rounded p-1 text-neutral-500 hover:bg-neutral-100 hover:text-red-600"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                            {nameErr !== '' && (
+                              <span
+                                data-testid="manual-fee-name-error"
+                                className="w-full text-amber-600"
+                              >
+                                {nameErr}
+                              </span>
+                            )}
+                            {priceErr !== '' && (
+                              <span
+                                data-testid="manual-fee-price-error"
+                                className="w-full text-amber-600"
+                              >
+                                {priceErr}
+                              </span>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="manual-fee-add"
+                    onClick={() =>
+                      onChangeProcessingFeeManualRows([
+                        ...manualFeeRows,
+                        { id: genId(), name: '', unitPrice: null },
+                      ])
+                    }
+                    className="mt-2 inline-flex items-center rounded border border-dashed border-neutral-300 px-2 py-1 text-xs text-neutral-600 hover:border-primary-500 hover:text-primary-600"
+                  >
+                    添加工费组合
+                  </button>
                 </div>
               )}
 
