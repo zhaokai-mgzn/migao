@@ -6,6 +6,18 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 官网在老浏览器（手持机 Chrome 56）上的样式兜底：导航栏不再透明、卡片不再粘连（2026-12-14，issue #9810）
+
+- 现场（真机 Qbao_h2 / Android 11 / Chrome 56）：下载按钮已能看见（#9805），但**样式是花的** ——
+  导航栏全透明（正文透出来、logo 压着正文）、卡片没有间距、导航项挤在一起。
+- 根因（线上样式表现数）：`rgb(… / 0.8)` 斜杠透明度 **210 处**（Chrome 65+）、`display: grid` 1 处（57+）、
+  flex `gap` 38 处（84+）—— 老引擎在解析阶段整条丢弃。
+- **改后**：`globals.css` 加三组 `@supports not (…)` **能力探测**兜底（实底色导航栏 / 卡片改块级补纵向间距 /
+  导航项与 chips 用 margin 补间距），作用域限官网 `.corporate`；现代浏览器与后台页面一行都不受影响。
+  口径 = **只保「看得清、点得着」**，不做像素级还原（终端机型千奇百怪，不能要求客户升级浏览器）。
+- 判据：`frontend/admin-web/tests/unit/pages/corporate-legacy-css-fallback.test.ts`（三组兜底在位 + 全部挂在
+  `.corporate` 下 + 根节点 `corporate` 类在位，改名即红）。
+
 ### 官网下载页：下载按钮改为服务端直出，老浏览器也能看见并下载（2026-12-14，issue #9805）
 
 - 现场（商米 Qbao_h2 / Android 11 / Chrome 56.0.2924.87）：`https://cytda.com/download` 两个下载按钮**都不渲染**，

@@ -74,7 +74,10 @@ export default function CorporateLayout({
   children: React.ReactNode
 }) {
   return (
-    <div className="flex min-h-screen flex-col bg-neutral-50">
+    // `corporate` 是**老浏览器降级的作用域锚点**（issue #9810）：globals.css 里那几段
+    // `@supports not (…)` 兜底全部挂在 `.corporate` 下 —— 改名/删掉 ⇒ 兜底整段静默失效，
+    // 而现代浏览器上页面看起来完全正常（判据：corporate-legacy-css-fallback.test.ts）。
+    <div className="corporate flex min-h-screen flex-col bg-neutral-50">
       <CorporateNav />
       <main className="flex-1">{children}</main>
       <CorporateFooter />
