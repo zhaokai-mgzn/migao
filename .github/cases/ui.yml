@@ -4669,16 +4669,19 @@ cases:
       - tool: direct_reply
     data_checks:
       - "判据 1·**质检不在默认菜单里**：新建弹窗的默认页勾选栏（`worker-page-option-*`）不含 `inspect`；它出现在「单独开放」一栏（`worker-page-optional-inspect`），默认未勾。红证：把 inspect 加进默认集合 ⇒ 判据当场红。证据：frontend/admin-web/tests/unit/components/WorkerProfilesPanel.test.tsx（⑨）"
-      - "判据 2·**勾上 ⇒ 建号请求带它**：默认四页 + 单独勾质检 ⇒ `workerPages = [report, order, cut_calc, shipment, inspect]`（收窄列表，不是 null）。证据：同文件（⑨）"
-      - "判据 3·**已有工人可开/关**：列表行「开质检」⇒ `PUT /api/admin/workers/{id}/pages` 带默认页 + inspect；「关质检」⇒ 去掉 inspect（回到收窄集）。证据：同文件（⑨ 第二条）"
+      - "判据 2·**勾上 ⇒ 建号请求带它，且基础页先收到上限内**（issue #9823 改判）：默认页全勾（未收窄）时勾质检 ⇒ 基础页按目录页序收到 `max_pages_per_worker - 1` 项，请求 = `[report, piecework, inspect]` 共 3 项（改前是 9 + 1 = 10 项 ⇒ 线上必 422）。证据：同文件（⑭⑮⑯）+ frontend/admin-web/tests/unit/lib/worker-pages.test.ts"
+      - "判据 3·**已有工人可开/关**：列表行「开质检」⇒ `PUT /api/admin/workers/{id}/pages` 带收敛后的集合（未收窄工人 = 默认页收 2 项 + inspect）；「关质检」⇒ 去掉 inspect（其余不动）。证据：同文件（⑨ 第二条 / ⑰）"
       - "判据 4·**口径显示**：未收窄（null / 空数组）⇒「默认页面」（不再是「全部页面」—— 全部能力还包含逐人开的质检）。证据：同文件（⑧）"
-      - "**上游形状**：`GET /api/admin/worker-pages` 回 `{pages, default_pages, optional_pages, labels}`（服务端唯一真值）；`inspect` 在 pages、不在 default_pages、在 optional_pages。证据：backend/admin-api/src/test/java/com/migao/admin/controller/WorkerPageCatalogControllerTest.java"
+      - "判据 5·**三条写路径同一份收敛**（issue #9823）：建号弹窗 / 改菜单弹窗 / 行内开·关能力页都走 `lib/worker-pages` 的 `toggleOptionalPage`/`pagesPayloadOf` —— 勾能力页的基础页收敛在**勾选那一刻发生且屏上可见**（勾选框真的少掉 + `worker-pages-limit-notice` 说明取消了哪几项），「默认页面」在能力页占名额时只回填剩余名额（`worker-pages-count` 显示已选/上限）。类级元守卫 = `worker-pages.test.ts` 穷举「未收窄默认集 × 任意能力页组合」与「任何合法显式基础集 × 任意能力页勾选」都不产出超限集合；兜底常量与后端 `MAX_PAGES_PER_WORKER` 同值（直接读 Java 常量，漂了即红）。证据：同文件（⑭~⑱ / ⑳ / ㉑）+ tests/unit/lib/worker-pages.test.ts"
+      - "判据 6·**422 明细上屏**（issue #9823）：服务端拒绝时 `error.details[].message` **逐条常驻弹窗**（`worker-create-error-details` / `worker-pages-error-details`），页面键翻成服务端 `labels` 的人话名、`field` 不上屏；弹窗不关、已填内容与勾选不丢。证据：同文件（⑲ / ㉒）"
+      - "**上游形状**：`GET /api/admin/worker-pages` 回 `{pages, default_pages, optional_pages, labels, max_pages_per_worker}`（服务端唯一真值）；`inspect` 在 pages、不在 default_pages、在 optional_pages；上限只取 `max_pages_per_worker`（读面缺字段才用与后端同值的兜底）。证据：backend/admin-api/src/test/java/com/migao/admin/controller/WorkerPageCatalogControllerTest.java"
       - "**边界（照实登记）**：本页只决定「开不开放」；真正的写准入在 `/api/worker/quality/**`（服务端 403），不是前端隐藏按钮。"
     skip_reason: "[backend-contract] 纯前端配置面（vitest 单测覆盖），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-10-17 新增（issue #7162）。落码：`WorkerProfilesPanel`（catalog 的 default_pages / optional_pages 消费 + 行内开/关 + 新建弹窗「单独开放」）+ `WorkerPageCatalogController`（追加两键）+ `WorkerPages.optionalPages()`。取号：见文首注释。"
+    merge_log: "2026-10-17 新增（issue #7162）。落码：`WorkerProfilesPanel`（catalog 的 default_pages / optional_pages 消费 + 行内开/关 + 新建弹窗「单独开放」）+ `WorkerPageCatalogController`（追加两键）+ `WorkerPages.optionalPages()`。取号：见文首注释。🔴 **2026-12-14 改判（issue #9823，线上）**：判据 2/3 原先登记的期望值（「默认四页 + inspect」）本身就是 422 的成因 —— 默认集是「未收窄 = 全开」的默认，不是显式选择，能力页又占上限（`MAX_PAGES_PER_WORKER = 3`），两者一并提交必然越限。修法 = 前端在**勾能力页那一刻**把基础页收到 `上限 - 已勾能力页数`（建号 / 改菜单 / 行内开·关三条路径共用 `lib/worker-pages`），并给已选计数与「取消了哪几项」的说明；被拒时把 `error.details` 逐条常驻弹窗（页面键翻人话）。后端规则**零改动**（未收窄 9 项 / 显式集上限 3 的口径不变），不做数据回填。"
     traces:
       tests:
         - "frontend/admin-web/tests/unit/components/WorkerProfilesPanel.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/worker-pages.test.ts"
         - "backend/admin-api/src/test/java/com/migao/admin/controller/WorkerPageCatalogControllerTest.java"
       ci:
         - pr-check.yml
