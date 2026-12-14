@@ -26,7 +26,11 @@ from __future__ import annotations
 
 import datetime
 import json
+import os
+import subprocess
 from pathlib import Path
+
+import yaml
 
 from tests.unit_ci_workflows.date_decay_scan import (
     expiry_findings,
@@ -96,3 +100,42 @@ def test_summary_renders_both_sections(tmp_path: Path) -> None:
     """CI 汇总面：markdown 必须同时列出"阻断"与"预警"两类，不能只剩一个绿字。"""
     md = to_markdown(report(datetime.date(2026, 12, 1), root=tmp_path))
     assert "日期衰减看护" in md and "14 天内到期" in md
+
+
+def _date_decay_scan_step_script() -> str:
+    root = Path(__file__).resolve().parents[2]
+    workflow = yaml.safe_load(
+        (root / ".github" / "workflows" / "drift-audit.yml").read_text(encoding="utf-8")
+    )
+    steps = workflow["jobs"]["date-decay"]["steps"]
+    return next(step["run"] for step in steps if step.get("id") == "scan")
+
+
+def test_workflow_scan_step_propagates_nonzero_exit_code(tmp_path: Path) -> None:
+    """红证：扫描器 rc=1 时 workflow step 也必须非零（只写 GITHUB_OUTPUT 会假绿，issue #9453）。"""
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    fake_python = fake_bin / "python3"
+    fake_python.write_text(
+        "#!/bin/sh\necho '已到期：fixture 越过窗口'\nexit 1\n", encoding="utf-8"
+    )
+    fake_python.chmod(0o755)
+    summary = tmp_path / "summary.md"
+    output = tmp_path / "github-output.txt"
+    summary.write_text("", encoding="utf-8")
+    output.write_text("", encoding="utf-8")
+    env = os.environ.copy()
+    env["PATH"] = f"{fake_bin}{os.pathsep}{env['PATH']}"
+    env["GITHUB_OUTPUT"] = str(output)
+    env["GITHUB_STEP_SUMMARY"] = str(summary)
+    script = _date_decay_scan_step_script().replace(
+        "/tmp/date-decay.md", str(tmp_path / "date-decay.md")
+    )
+    proc = subprocess.run(
+        ["bash", "-c", script], cwd=tmp_path, env=env, text=True, capture_output=True
+    )
+    assert proc.returncode != 0, (
+        "扫描器已返回 1，workflow step 仍以 0 结束 ⇒ date-decay job 会假绿：\n"
+        f"{proc.stdout}"
+    )
+    assert "rc=1" in output.read_text(encoding="utf-8"), "rc 必须仍写入 GITHUB_OUTPUT 供读数"
