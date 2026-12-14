@@ -47,7 +47,7 @@
     {
       "file": "src/components/employees/WorkerProfilesPanel.tsx",
       "site": "工人档案面板「工人端菜单」行的「默认页面」",
-      "marker": "pages: null",
+      "marker": "worker-pages-select-all",
       "requires": [
         "size=\"xs\""
       ],
@@ -57,7 +57,7 @@
         "hover:text-primary-700",
         "hover:underline"
       ],
-      "note": "改前 = `<button className=\"text-xs text-primary-600 hover:text-primary-700 hover:underline\">`；`size=\"xs\"` = 原 text-xs；`data-testid` 原样保留。唯一增量 = `transition-colors`。"
+      "note": "改前 = `<button className=\"text-xs text-primary-600 hover:text-primary-700 hover:underline\">`；`size=\"xs\"` = 原 text-xs；`data-testid` 原样保留。唯一增量 = `transition-colors`。marker 由 `pages: null` 改为 `worker-pages-select-all`（issue #9823 把行内箭头提取成 `restoreDefaults`：能力页占名额时只回填剩余名额，`pages: null` 不再出现在开标签里）。"
     },
     {
       "file": "src/components/production-config/ProcessingItemsPanel.tsx",
