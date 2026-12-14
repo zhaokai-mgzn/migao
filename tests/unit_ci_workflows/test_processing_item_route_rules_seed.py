@@ -113,7 +113,14 @@ def test_java_seed_service_seeds_the_same_three_rows():
     source = SEED_SERVICE.read_text(encoding="utf-8")
     block = re.search(r"PROCESSING_ITEM_RULES\s*=\s*\{(.*?)\n    \};", source, re.S)
     assert block, "`PROCESSING_ITEM_RULES` 读不到 —— 开租不会种加工项规则（新租户行为分叉）"
-    rows = re.findall(r'\{"([^"]+)",\s*"([^"]+)",\s*"([^"]+)"\}', block.group(1))
+    rows = []
+    for line in block.group(1).splitlines():
+        line = line.strip().rstrip(',').strip()
+        if not (line.startswith('{"') and line.endswith('"}')):
+            continue
+        fields = [field.strip().strip('"') for field in line[1:-1].split(',')]
+        assert len(fields) == 3, f"PROCESSING_ITEM_RULES 行字段数漂移：{line}"
+        rows.append(tuple(fields))
     assert rows == [(t, a, o) for _, t, a, o, _af, _prio in EXPECTED], (
         f"开租种子与 V84（忽略历史 after_operation/priority）不一致：{rows}")
 

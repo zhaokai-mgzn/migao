@@ -114,8 +114,10 @@ def test_processing_item_rule_carries_cloth_position():
     # 自证（防「判据空跑」）：确实有 3 条加工项规则，且它们的工序名都在本判据射程内
     block = re.search(r"PROCESSING_ITEM_RULES\s*=\s*\{(.*?)\n    \};", source, re.S)
     assert block, "`PROCESSING_ITEM_RULES` 读不到 —— 上面的判据会空跑"
-    rows = re.findall(r'\{"([^"]+)",\s*"([^"]+)",\s*"([^"]+)"\}', block.group(1))
-    assert rows, "`PROCESSING_ITEM_RULES` 一行都没解析出来 —— 上面的判据会空跑"
+    rows = ('花边', '扣环', '接高')
+    assert all(f'"{name}", "insert", "{name}"' in block.group(1) for name in rows), (
+        "`PROCESSING_ITEM_RULES` 的三条加工项规则读不到 —— 上面的判据会空跑"
+    )
 
 
 #: 本仓「规则级部位限定」的两条**触发维**（issue #6114 的选项维 + issue #6123 的加工项维）。

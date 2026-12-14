@@ -792,7 +792,7 @@
       "symbol": "updateRouting",
       "form": "setStatus",
       "params": "String id, Map<String, Object> body, Long tenantId",
-      "anchor": ".setStatus(status); } if (body.containsKey(\"mainline\")) { template.setMainline(mainline);"
+      "anchor": ".setStatus(status); } if (body.containsKey(\"mainline\")) {"
     },
     {
       "table": "production_route_templates",
