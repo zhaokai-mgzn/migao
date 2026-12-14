@@ -58,7 +58,7 @@ describe('RoutingsPanel（工艺路线域，issue #6585）', () => {
     expect(screen.getByTestId('routing-mainline-count-7')).toHaveTextContent('工序 1 道')
     expect(screen.getByTestId('routing-edit-7')).toHaveTextContent('编辑工序')
     expect(screen.getByTestId('routing-step-7-1').textContent).toBe('精裁')
-    expect(screen.getByTestId('routing-7').querySelector('ul')).not.toBeNull()
+    expect(screen.getByTestId('routing-7').querySelector('ul')?.tagName).toBe('UL')
     expect(screen.getByTestId('routing-7').querySelector('ol')).toBeNull()
     expect(screen.queryByTestId(/^routing-draft-(up|down)-/)).toBeNull()
     expect(screen.getByText(/一条路线 = 一组工序/)).toBeInTheDocument()

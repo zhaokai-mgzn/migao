@@ -2772,7 +2772,7 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     expect(logical.textContent ?? '').not.toMatch(/^\d+\./)
     // 路线 chip 的容器是 `<ul>`（顺序语义退场）
     const routeBox = screen.getByTestId('routing-11')
-    expect(routeBox.querySelector('ul')).not.toBeNull()
+    expect(routeBox.querySelector('ul')?.tagName).toBe('UL')
     expect(routeBox.querySelector('ol')).toBeNull()
     expect(logical).not.toHaveTextContent('¥')
     // ⚠️ issue #4961 改判：原「精裁」chip 上那枚按矩阵聚合出来的「必完」标记**已退场**
