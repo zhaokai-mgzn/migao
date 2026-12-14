@@ -4,6 +4,13 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 下单页「加工费组合」单价只显示一个「¥」（2026-12-14，issue #9835）
+
+- 用户 2026-12-14 截图报障「加工费组合单价多个人民币符号」：`formatAmount()` 已带币符，读态又补了一个 `¥`
+  ⇒ 屏上「¥¥8.89/米」。现在直接使用格式化结果，显示「¥8.89/米」。
+- 判据：`orders-new-fee-preview.test.tsx` 由**子串**断言改成**逐字**断言（`¥¥10.00/米` 也包含 `¥10.00/米`，
+  旧断言拦不住），下单页 characterization golden 同批重录（diff 只有 `¥¥` → `¥`）。
+
 ### 工人档案可绑定多道工序：扫一次码只在自己的工序里选（2026-12-14，issue #9822）
 
 - 反向 #7749 的「一个工人对应一个工序」（产品口径变更）：`users.worker_operations`（JSONB 数组，迁移 V235）
