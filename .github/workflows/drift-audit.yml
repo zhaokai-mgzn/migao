@@ -306,6 +306,8 @@ jobs:
             done
           fi
           echo "rc=$RC" >> "$GITHUB_OUTPUT"
+          # 扫描器非零必须让本 step 也非零 —— 只写 GITHUB_OUTPUT 不会改变 step 结论（issue #9453）
+          exit "$RC"
 
       - name: 存活读数（本轮看了多少 / 到期多少）
         if: always()
