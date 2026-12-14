@@ -6,6 +6,17 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 官网下载页：下载按钮改为服务端直出，老浏览器也能看见并下载（2026-12-14，issue #9805）
+
+- 现场（商米 Qbao_h2 / Android 11 / Chrome 56.0.2924.87）：`https://cytda.com/download` 两个下载按钮**都不渲染**，
+  卡片永远停在「正在读取发布信息…」。根因 = 按钮只存在于客户端渲染结果里，而 Next 16 按 `chrome 111` 编译的产物
+  在该机整包 `SyntaxError`（`?.` / `static{}` / 展开，线上 8 个 chunk 全中）⇒ 不水合 ⇒ 清单 fetch 永不发起。
+- **改后**：清单改由**服务端读取**（`loadTerminalRelease`，`revalidate 300s`），版本 / 校验值 / 下载按钮随初始 HTML
+  一起下发 ⇒ 无 JS、JS 报错、浏览器再老，只要能渲染 HTML 就看得见并点得动；清单读不到仍显示「暂未发布」，不编造版本号。
+- 安装说明补第 4 条：旧浏览器没有存储权限时点下载静默无反应（Chrome 56 实测弹「需要具备存储空间使用权限」）。
+- 判据：`frontend/admin-web/tests/unit/pages/corporate-download.test.tsx` 的「无 JS 也看得见下载按钮（服务端直出）」
+  + 类级守卫 `corporate-pages-server-component-guard.test.ts` 的「`(corporate)/download` 下的组件不得退回客户端渲染」。
+
 ### 官网页脚备案号前加官方「公网安备」标识图标（2026-12-12，issue #9802）
 
 - 用户 2026-12-12 截图对比阿里云页脚：「阿里云都有这种标，我们的网站怎么缺失了」「我们的也要加上」。

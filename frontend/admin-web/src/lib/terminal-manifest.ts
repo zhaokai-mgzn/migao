@@ -14,6 +14,8 @@
  * 或者看到一个不存在的版本）。所以宁可显示「暂未发布」。
  */
 
+import { siteDomain, siteOrigin } from './site-domain'
+
 export type TerminalPlatform = 'windows' | 'android'
 
 export interface TerminalRelease {
@@ -34,6 +36,62 @@ export interface TerminalRelease {
 /** 清单地址（**同源**：由 `next.config.mjs` 的 rewrites 转发到 `app.migaozn.com/terminal/`）。 */
 export const WINDOWS_MANIFEST_URL = '/terminal/latest.json'
 export const ANDROID_MANIFEST_URL = '/terminal/android/latest.json'
+
+/**
+ * 清单的**服务端 origin** —— 与 `next.config.mjs` 的 rewrite 目标同址（`app.<站点域>`）。
+ *
+ * 它是**兜底**落点（站点域读不到时才用）：浏览器侧那条同源转发是给浏览器用的，
+ * 而服务端（Node）的 `fetch` **不认相对 URL**（`/terminal/latest.json` 直接抛 `Failed to parse URL`），
+ * 所以服务端得有一个绝对地址 —— 这就是它。
+ *
+ * ⚠️ 不写字面量域名：站点域名只许从 `src/lib/site-domain.ts` 派生（issue #8941 的类级元守卫
+ * `frontend/admin-web/tests/unit/pages/site-domain.test.ts` 会判红）。
+ */
+export function terminalManifestOrigin(): string {
+  const raw = (process.env.TERMINAL_MANIFEST_ORIGIN || '').trim().replace(/\/+$/, '')
+  return raw || `https://app.${siteDomain()}`
+}
+
+/**
+ * 服务端读一份发布清单（issue #9805）：下载按钮必须在**初始 HTML** 里，不能等浏览器执行 JS 才出现。
+ *
+ * `null` = 没发布 / 读不到 / 格式坏 —— 三种**同口径**，页面显示「暂未发布」，绝不编造版本号。
+ * `revalidate: 300`：清单是发布后才知道的事实，5 分钟内复用，避免每次页面请求都打一次发布面；
+ * `AbortSignal.timeout`：发布面挂掉时不许把整页请求拖住（正文与安装说明还得发出去）。
+ *
+ * ⚠️ 读**哪个 host** 不是细节：nginx 在站点域上直接发 `/terminal/` 子树，清单里的 `download_url`
+ * 因此指向**该站**的发布面。先按本站读（生产 ⇒ `app.cytda.com`，测试 ⇒ `app.migaozn.com`），
+ * 才不会把生产商家送去测试域下载（同族缺陷：issue #8941）。站点域不可达时退回 rewrite 目标 ——
+ * 宁可跨域，也不要「明明发布了却显示暂未发布」。
+ */
+export async function loadTerminalRelease(platform: TerminalPlatform): Promise<TerminalRelease | null> {
+  const path = platform === 'android' ? ANDROID_MANIFEST_URL : WINDOWS_MANIFEST_URL
+  const parse = platform === 'android' ? parseAndroidManifest : parseWindowsManifest
+  for (const origin of [siteOrigin(), terminalManifestOrigin()]) {
+    const release = await fetchRelease(`${origin}${path}`, parse)
+    if (release) return release
+  }
+  return null
+}
+
+async function fetchRelease(
+  url: string,
+  parse: (raw: unknown) => TerminalRelease | null,
+): Promise<TerminalRelease | null> {
+  try {
+    const init: RequestInit & { next?: { revalidate: number } } = {
+      headers: { accept: 'application/json' },
+      next: { revalidate: 300 },
+      signal: AbortSignal.timeout(4000),
+    }
+    const response = await fetch(url, init)
+    if (!response.ok) return null
+    return parse(await response.json())
+  } catch {
+    // 网络失败、超时与坏 JSON 同口径：清单没拿到就等于没发布，不猜。
+    return null
+  }
+}
 
 const SHA256_RE = /^[0-9a-f]{64}$/i
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/

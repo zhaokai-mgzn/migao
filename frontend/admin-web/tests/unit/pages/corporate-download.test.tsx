@@ -2,31 +2,38 @@
 //
 // 官网下载页（`/download`）—— 观星台终端正式发布链路的前台（issue #8195）。
 //
-// ## 病（开工前现取）
+// ## 2026-12-14 现场（issue #9805）：按钮只在**客户端渲染后**出现 ⇒ 老浏览器永远看不到
 //
 // | 件 | 读数 |
 // |---|---|
-// | `https://migaozn.com/download` | **404**（`(corporate)` 下没有该路由，nav / footer 也没有入口） |
-// | 终端更新清单 | 只存在于终端程序的硬编码地址（`app.migaozn.com/terminal/latest.json`）⇒ 商家没有任何可见入口 |
-// | 下载页要展示的身份 | 版本 / SHA-256 / 大小 / 发布时间 / 两个下载按钮 / 安装说明（安卓未知来源、Windows SmartScreen、检查更新） |
+// | 真机 | 商米 Qbao_h2 / Android 11；Chrome **56.0.2924.87**；系统 WebView 83 |
+// | 线上初始 HTML | `下载 Android 安装包` **0 次命中**，只有「正在读取发布信息」骨架 |
+// | logcat | 8 个 chunk 全 `Uncaught SyntaxError`（`?.` / `static{}` / 展开）+ `globalThis is not defined` |
+// | 产物目标 | Next 16 默认 `chrome 111`（`next.config.mjs` 未降级） |
+//
+// ⇒ JS 整包不执行 ⇒ 水合不发生 ⇒ `useEffect` 里的 fetch 永不发起 ⇒ **按钮永不出现**。
+// 而这类设备（手持标签机）恰恰是**最需要装终端**的那一类。
+// 修法：面板改成**服务端组件**，清单在服务端读，按钮进初始 HTML。
 //
 // ## 本文件锁什么
 //
-// 1. **清单缺失 / 格式坏 / 网络失败 ⇒ 明确「暂未发布」**，**不编造版本号**（这是本页最容易犯的假绿：
-//    页面看起来正常、商家长按下载却拿到 404，或者更糟——看到一个不存在的新版本）。
-// 2. **清单存在 ⇒ 逐项展示 + 两个下载按钮**（href 来自清单的 `download_url`，只接受 http(s)）。
+// 1. **无 JS 也看得见按钮**：`renderToStaticMarkup`（不跑 effect）里必须有两个 `href`
+//    —— 这条是 issue #9805 的实例判据，改回客户端组件立刻变红。
+// 2. **清单缺失 / 格式坏 / 网络失败 ⇒ 明确「暂未发布」**，**不编造版本号**（原有口径不变）。
 // 3. **安全**：清单里的 `javascript:` / `data:` 伪协议一律不渲染成链接（清单是外部输入）。
-// 4. **结构**：页面是服务端组件（`(corporate)` 类级判据另有守卫，这里再钉本页自己的 `h1` 在初始 HTML 里）；
-//    Next 侧的 `/terminal/*` 同源转发存在（否则浏览器直连 `app.migaozn.com` 会被 CORS 挡）；
-//    `proxy.ts` 的官网白名单含 `/download`（否则裸域访问会被改写 404）；
-//    nav / footer 都有入口（否则没人找得到这页）。
+// 4. **结构**：Next 侧 `/terminal/*` 同源转发、`proxy.ts` 白名单、nav / footer 入口。
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
 vi.mock('next/link', () => ({
-  default: ({ children, href, ...props }: any) => <a href={href} {...props}>{children}</a>,
+  default: ({ children, href, ...props }: any) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
 }))
 
 import DownloadPage, { metadata } from '@/app/(corporate)/download/page'
@@ -80,14 +87,15 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 
 describe('官网下载页：清单正常时逐项展示（issue #8195）', () => {
   it('Windows：版本 / SHA-256 / 大小 / 发布时间 / 下载按钮', async () => {
     bothManifests()
-    render(<DownloadPage />)
+    render(await DownloadPage())
 
-    expect(await screen.findByText('1.0.1.0')).toBeInTheDocument()
+    expect(screen.getByText('1.0.1.0')).toBeInTheDocument()
     expect(screen.getByText('a'.repeat(64))).toBeInTheDocument()
     expect(screen.getByText(/321\.0 KB/)).toBeInTheDocument()
     expect(screen.getAllByText('2026-10-31').length).toBeGreaterThan(0)
@@ -101,9 +109,9 @@ describe('官网下载页：清单正常时逐项展示（issue #8195）', () =>
 
   it('Android：versionName/versionCode 与 APK 下载按钮', async () => {
     bothManifests()
-    render(<DownloadPage />)
+    render(await DownloadPage())
 
-    expect(await screen.findByText(/1\.0\.1（versionCode 7）/)).toBeInTheDocument()
+    expect(screen.getByText(/1\.0\.1（versionCode 7）/)).toBeInTheDocument()
     expect(screen.getByText('b'.repeat(64))).toBeInTheDocument()
     const link = screen.getByRole('link', { name: /下载 Android 安装包/ })
     expect(link).toHaveAttribute('href', ANDROID_MANIFEST.download_url)
@@ -111,12 +119,72 @@ describe('官网下载页：清单正常时逐项展示（issue #8195）', () =>
 
   it('两个清单各自取各自地址（Windows 走 /terminal/latest.json，Android 走 /terminal/android/latest.json）', async () => {
     const fetchMock = bothManifests()
-    render(<DownloadPage />)
-    await screen.findByText('1.0.1.0')
+    render(await DownloadPage())
+    expect(screen.getByText('1.0.1.0')).toBeInTheDocument()
 
     const urls = fetchMock.mock.calls.map((call) => String(call[0]))
-    expect(urls.some((u) => u === '/terminal/latest.json')).toBe(true)
-    expect(urls.some((u) => u === '/terminal/android/latest.json')).toBe(true)
+    // 服务端 fetch 必须给**绝对地址**（Node 侧相对 URL 直接抛错），且落在同一条转发目标上
+    expect(urls.some((u) => u.endsWith('/terminal/latest.json'))).toBe(true)
+    expect(urls.some((u) => u.endsWith('/terminal/android/latest.json'))).toBe(true)
+    expect(urls.every((u) => u.startsWith('https://'))).toBe(true)
+  })
+
+  it('先按**本站**读清单（否则生产清单里的下载地址会被写成测试域，同族 #8941）', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_DOMAIN', 'cytda.com')
+    const fetchMock = bothManifests()
+    render(await DownloadPage())
+
+    const first = String(fetchMock.mock.calls[0][0])
+    expect(first).toBe('https://cytda.com/terminal/latest.json')
+  })
+
+  it('本站读不到时退回 rewrite 目标（宁可跨域，也不要「发布了却显示暂未发布」）', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_DOMAIN', 'cytda.com')
+    const fetchMock = stubFetch((url) =>
+      url.startsWith('https://cytda.com/')
+        ? Promise.reject(new TypeError('Failed to fetch')) as unknown as Response
+        : url.includes('android')
+          ? jsonResponse(url, ANDROID_MANIFEST)
+          : jsonResponse(url, WINDOWS_MANIFEST),
+    )
+    render(await DownloadPage())
+
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]))
+    expect(urls).toContain('https://app.cytda.com/terminal/latest.json')
+    expect(screen.getByRole('link', { name: /下载 Android 安装包/ })).toBeInTheDocument()
+  })
+})
+
+// ── issue #9805：这条是**实例判据** ──────────────────────────────────────────────
+//
+// 判红形态：把面板改回 `'use client'`（或把 fetch 挪回 `useEffect`）⇒ 静态标记里只剩
+// 「正在读取发布信息…」，「下载 Android 安装包」与两个 `href` 全部消失 ⇒ 本 describe 立刻红。
+// 与真机上 Chrome 56 看到的形态**逐字相同**（现场截图：卡片停在骨架态、按钮不存在）。
+describe('🔴 无 JS 也看得见下载按钮（服务端直出，issue #9805）', () => {
+  it('服务端静态标记（不跑 effect）里含两个下载按钮及 href', async () => {
+    bothManifests()
+    // renderToStaticMarkup 不执行 effect ⇒ 只有真正进初始 HTML 的东西才会出现
+    const html = renderToStaticMarkup(await DownloadPage())
+
+    expect(
+      html,
+      '下载按钮没进初始 HTML：老浏览器（Chrome 56 解析不了 Next 16 产物）与无 JS 环境会永远看不到按钮',
+    ).toContain('下载 Windows 安装包')
+    expect(html).toContain('下载 Android 安装包')
+    expect(html).toContain(WINDOWS_MANIFEST.download_url)
+    expect(html).toContain(ANDROID_MANIFEST.download_url)
+
+    // 且不许再留「读完清单才有内容」的骨架：服务端已把结论定死
+    expect(html).not.toContain('正在读取发布信息')
+  })
+
+  it('清单读不到时，静态标记里同样没有「正在读取」骨架（直接是「暂未发布」）', async () => {
+    stubFetch(() => Promise.reject(new TypeError('Failed to fetch')))
+    const html = renderToStaticMarkup(await DownloadPage())
+
+    expect(html).toContain('暂未发布')
+    expect(html).not.toContain('正在读取发布信息')
+    expect(html).not.toContain('下载 Android 安装包')
   })
 })
 
@@ -136,8 +204,8 @@ describe('对外面口径：不摆内部标识、不带品牌名（issue #8868�
         ? jsonResponse(url, { ...ANDROID_MANIFEST, notes: ENGINEERING_NOTES })
         : jsonResponse(url, { ...WINDOWS_MANIFEST, notes: ENGINEERING_NOTES }),
     )
-    render(<DownloadPage />)
-    expect(await screen.findByText('1.0.1.0')).toBeInTheDocument()
+    render(await DownloadPage())
+    expect(screen.getByText('1.0.1.0')).toBeInTheDocument()
 
     for (const token of ['__CFG__', 'printerMode', 'issue #53', '挂到 window 上']) {
       expect(
@@ -147,9 +215,9 @@ describe('对外面口径：不摆内部标识、不带品牌名（issue #8868�
     }
   })
 
-  it('🔴 品牌名不上屏：Android 副标题与页头 chips 都不含厂商名', () => {
+  it('🔴 品牌名不上屏：Android 副标题与页头 chips 都不含厂商名', async () => {
     bothManifests()
-    render(<DownloadPage />)
+    render(await DownloadPage())
 
     expect(screen.queryByText(/商米/)).toBeNull()
     // 去的是**品牌**，不是端名：两处「Android 手持机」（页头 chip + 卡片标题）都还在
@@ -160,11 +228,9 @@ describe('对外面口径：不摆内部标识、不带品牌名（issue #8868�
 describe('清单缺失 / 坏 / 网络失败 ⇒ 明确「暂未发布」，不编造版本号', () => {
   it('两个清单都 404 ⇒ 两处「暂未发布」，且没有任何下载按钮与版本号', async () => {
     stubFetch((url) => jsonResponse(url, { detail: 'Not Found' }, false, 404))
-    render(<DownloadPage />)
+    render(await DownloadPage())
 
-    await waitFor(() => {
-      expect(screen.getAllByText(/暂未发布/).length).toBe(2)
-    })
+    expect(screen.getAllByText(/暂未发布/).length).toBe(2)
     expect(screen.queryByRole('link', { name: /下载 Windows 安装包/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /下载 Android 安装包/ })).not.toBeInTheDocument()
     expect(screen.queryByText(/\d+\.\d+\.\d+/)).not.toBeInTheDocument()
@@ -178,10 +244,8 @@ describe('清单缺失 / 坏 / 网络失败 ⇒ 明确「暂未发布」，不�
       }
       return res
     })
-    render(<DownloadPage />)
-    await waitFor(() => {
-      expect(screen.getAllByText(/暂未发布/).length).toBe(2)
-    })
+    render(await DownloadPage())
+    expect(screen.getAllByText(/暂未发布/).length).toBe(2)
   })
 
   it('清单字段缺失 / 类型不对 ⇒ 「暂未发布」（不渲染半份数据）', async () => {
@@ -190,29 +254,23 @@ describe('清单缺失 / 坏 / 网络失败 ⇒ 明确「暂未发布」，不�
         ? jsonResponse(url, { ...ANDROID_MANIFEST, versionCode: 'seven' })
         : jsonResponse(url, { ...WINDOWS_MANIFEST, sha256: 'not-a-hash' }),
     )
-    render(<DownloadPage />)
-    await waitFor(() => {
-      expect(screen.getAllByText(/暂未发布/).length).toBe(2)
-    })
+    render(await DownloadPage())
+    expect(screen.getAllByText(/暂未发布/).length).toBe(2)
   })
 
   it('网络失败（fetch reject）⇒ 「暂未发布」而不是抛错', async () => {
     stubFetch(() => Promise.reject(new TypeError('Failed to fetch')))
-    render(<DownloadPage />)
-    await waitFor(() => {
-      expect(screen.getAllByText(/暂未发布/).length).toBe(2)
-    })
+    render(await DownloadPage())
+    expect(screen.getAllByText(/暂未发布/).length).toBe(2)
   })
 
   it('只有 Android 已发布 ⇒ Windows 暂未发布、Android 正常（互不牵连）', async () => {
     stubFetch((url) =>
-      url.includes('android')
-        ? jsonResponse(url, ANDROID_MANIFEST)
-        : jsonResponse(url, {}, false, 404),
+      url.includes('android') ? jsonResponse(url, ANDROID_MANIFEST) : jsonResponse(url, {}, false, 404),
     )
-    render(<DownloadPage />)
+    render(await DownloadPage())
 
-    expect(await screen.findByRole('link', { name: /下载 Android 安装包/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /下载 Android 安装包/ })).toBeInTheDocument()
     expect(screen.getAllByText(/暂未发布/).length).toBe(1)
     expect(screen.queryByRole('link', { name: /下载 Windows 安装包/ })).not.toBeInTheDocument()
   })
@@ -225,25 +283,26 @@ describe('安全：清单是外部输入，伪协议不许变成链接', () => {
         ? jsonResponse(url, { ...ANDROID_MANIFEST, download_url: 'javascript:alert(1)' })
         : jsonResponse(url, WINDOWS_MANIFEST),
     )
-    render(<DownloadPage />)
+    render(await DownloadPage())
 
-    expect(await screen.findByRole('link', { name: /下载 Windows 安装包/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /下载 Windows 安装包/ })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /下载 Android 安装包/ })).not.toBeInTheDocument()
     expect(screen.getAllByText(/暂未发布/).length).toBe(1)
   })
 })
 
 describe('首屏（服务端渲染）：标题与安装说明在初始 HTML 里', () => {
-  it('渲染出 h1 与三段安装说明，且不含「加载中...」骨架', () => {
+  it('渲染出 h1 与三段安装说明，且不含「加载中...」骨架', async () => {
     bothManifests()
-    const { container } = render(<DownloadPage />)
-    const html = container.innerHTML
+    const html = renderToStaticMarkup(await DownloadPage())
 
-    expect(container.querySelector('h1')?.textContent).toContain('下载生意管家终端')
+    expect(html).toContain('下载生意管家终端')
     expect(html).not.toContain('加载中...')
     expect(html).toContain('未知来源')
     expect(html).toContain('SmartScreen')
     expect(html).toContain('检查更新')
+    // 现场坑（issue #9805）：Chrome 56 没有存储权限时点下载会静默无反应
+    expect(html).toContain('存储')
     expect(metadata.title).toBeTruthy()
     expect(String(metadata.description)).toMatch(/终端|下载/)
   })
@@ -256,6 +315,14 @@ describe('结构：同源转发与入口（否则这页在线上打不到）', (
     const src = readFileSync(join(pkg, 'next.config.mjs'), 'utf-8')
     expect(src).toMatch(/source:\s*'\/terminal\/:path\*'/)
     expect(src).toMatch(/app\.migaozn\.com/)
+  })
+
+  it('服务端读清单的 origin 从站点域派生（不写死域名，否则 site-domain 的类级元守卫判红）', () => {
+    const lib = readFileSync(join(pkg, 'src', 'lib', 'terminal-manifest.ts'), 'utf-8')
+    const nextConfig = readFileSync(join(pkg, 'next.config.mjs'), 'utf-8')
+    expect(lib).toMatch(/app\.\$\{siteDomain\(\)\}/)
+    expect(lib).toContain("from './site-domain'")
+    expect(nextConfig).toMatch(/app\.migaozn\.com/)
   })
 
   it('proxy.ts 的官网白名单含 /download（否则裸域访问会被改写 404）', () => {
