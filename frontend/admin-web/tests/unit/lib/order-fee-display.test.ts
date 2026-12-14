@@ -439,3 +439,42 @@ describe('费用构成 · 布料单不涉及加工费（issue #7320）', () => {
     expect(composition.visible).toBe(true)
   })
 })
+
+
+describe('本单手工加工费组合行（issue #9835 第 2 项）', () => {
+  it('手工行单列成行，组合那半扣掉手工合计 ⇒ 四段之和 === 行金额（不双算）', () => {
+    const display = buildFeeDetailDisplay({
+      processingFee: 199.5,
+      processingFeeDetail: {
+        composition: '韩褶+定型',
+        unit_price: 10,
+        meters: 13.3,
+        fee_source: 'matched',
+        amount: 199.5,
+        special_options: [],
+        special_options_total: 0,
+        manual_fee_rows: [
+          { name: '窗帘头', unit_price: 5, meters: 13.3, amount: 66.5 },
+        ],
+        manual_fee_total: 66.5,
+      },
+    })
+
+    expect(display.baseAmount).toBe(133)
+    expect(display.manualFeeTotal).toBe(66.5)
+    expect(display.manualFeeRows).toEqual([
+      {
+        key: 'manual-0-窗帘头',
+        name: '窗帘头',
+        expr: '13.3 米 × ¥5.00/米 = ¥66.50',
+        amount: 66.5,
+      },
+    ])
+    expect(
+      display.baseAmount +
+        display.manualFeeTotal +
+        display.specialOptionsTotal +
+        display.mixedColorSurcharge
+    ).toBe(199.5)
+  })
+})

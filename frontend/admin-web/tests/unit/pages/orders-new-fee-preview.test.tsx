@@ -463,7 +463,10 @@ describe('下单页加工费计价预览接线（#4450）', () => {
     expect(mockCreateOrder.mock.calls[0][0].items[0].processingInfo.processingFeeOverride).toBe(12.5)
   })
 
-  it('#4874 没有选配任何加工项（也未触发自动识别）⇒ 整块不渲染（无组合可展示、也无价可改）', async () => {
+  it('#4874/#9835 没有选配任何加工项（也未触发自动识别）⇒ 组合块仍渲染「添加工艺费组合」入口，但不给改单价入口', async () => {
+    // issue #9835 第 2 项：本单手工加工费组合行的入口必须对「没有匹配组合」的行也可见
+    // ⇒ 块从「有选配才渲染」放宽为「非布料行就渲染」；改单价入口仍只在组合键非空时给。
+    mockFeePreview.mockResolvedValue(feeUnpriced([{ composition: '', items: [] }]))
     render(<NewOrderPage />)
     expandFee()
     fireEvent.click(await screen.findByText('点击搜索并选择商品'))
@@ -472,7 +475,9 @@ describe('下单页加工费计价预览接线（#4450）', () => {
     // 刻意**不填宽高**（自动识别特征以宽高为输入）也**不勾**加工项 ⇒ 组合键为空
     expandProcessing()
     await waitFor(() => expect(mockFeePreview).toHaveBeenCalled())
-    expect(screen.queryByTestId('processing-fee-combinations')).toBeNull()
+    const block = await screen.findByTestId('processing-fee-combinations')
+    expect(within(block).getByTestId('manual-fee-add')).toBeInTheDocument()
+    expect(within(block).queryByTestId('fee-price-edit')).toBeNull()
   })
 
   // ── 独立复核（issue #4878）补的两条资金路径回归 ──────────────────────────────
@@ -963,5 +968,217 @@ describe('#4594 组合未定价时已定价的特殊选项照常计入', () => {
     expect(row.textContent).toContain('组合未定价（组合那半按 0 计）')
     expect(row.textContent).toContain('布帘 + 韩褶')
     expect(row.textContent).toContain('特殊选项照计 ¥3.00')
+  })
+})
+
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// issue #9835 第 2 项：新增订单页给本单手工加一条（或多条）加工费组合（名称用户自填）
+//
+// 口径（用户 2026-12-14 20:34 +08 确认）：
+// - 作用域**只在当前订单**（随建单落进 processing_info，不写租户全局「加工费组合」配置）；
+// - 金额 = 单价 × 本行加工费米数（米数取既有 processingMeters 真源）；
+// - 叠加在既有组合费之上（不是替换）；没有匹配组合 / 未定价的行也必须能加。
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+
+/** 服务端替身：按载荷里的 processingFeeManualRows 算出手工行明细与合计（与真实后端同口径） */
+const feePreviewWithManualRows = (payload: any) => {
+  const info = payload?.items?.[0]?.processingInfo ?? {}
+  const meters = Number(info.processingMeters) || 0
+  const rawRows = Array.isArray(info.processingFeeManualRows) ? info.processingFeeManualRows : []
+  const manualRows = rawRows.map((r: any) => ({
+    name: r.name,
+    unit_price: r.unitPrice,
+    meters,
+    amount: Math.round(r.unitPrice * meters * 100) / 100,
+  }))
+  const manualTotal = Math.round(manualRows.reduce((s: number, r: any) => s + r.amount, 0) * 100) / 100
+  const base = 10 * meters
+  const total = Math.round((base + manualTotal) * 100) / 100
+  return Promise.resolve({
+    data: {
+      data: {
+        items: [
+          {
+            processingFee: total,
+            processingFeeDetail: {
+              composition: '韩式褶',
+              items: ['韩式褶'],
+              unit_price: 10,
+              meters,
+              fee_source: 'matched',
+              amount: total,
+              special_options: [],
+              special_options_total: 0,
+              manual_fee_rows: manualRows,
+              manual_fee_total: manualTotal,
+            },
+          },
+        ],
+        processingFeeTotal: total,
+      },
+    },
+  })
+}
+
+/** 服务端替身：未定价（无匹配组合 / 组合键为空）但带本单手工行 */
+const feePreviewUnpricedWithManualRows = (payload: any) => {
+  const info = payload?.items?.[0]?.processingInfo ?? {}
+  const meters = Number(info.processingMeters) || 0
+  const rawRows = Array.isArray(info.processingFeeManualRows) ? info.processingFeeManualRows : []
+  const manualRows = rawRows.map((r: any) => ({
+    name: r.name,
+    unit_price: r.unitPrice,
+    meters,
+    amount: Math.round(r.unitPrice * meters * 100) / 100,
+  }))
+  const manualTotal = Math.round(manualRows.reduce((s: number, r: any) => s + r.amount, 0) * 100) / 100
+  return Promise.resolve({
+    data: {
+      data: {
+        items: [
+          {
+            processingFee: manualTotal,
+            processingFeeDetail: {
+              composition: '',
+              items: [],
+              unit_price: null,
+              meters,
+              fee_source: 'unpriced',
+              amount: manualTotal,
+              special_options: [],
+              special_options_total: 0,
+              manual_fee_rows: manualRows,
+              manual_fee_total: manualTotal,
+              hint: '本行没有选配任何加工项',
+            },
+          },
+        ],
+        processingFeeTotal: manualTotal,
+      },
+    },
+  })
+}
+
+/** 读出加工费组合块里唯一的手工行输入（名称 / 单价） */
+const manualRowInputs = (block: HTMLElement) => ({
+  name: within(block).getByTestId('manual-fee-name') as HTMLInputElement,
+  price: within(block).getByTestId('manual-fee-price') as HTMLInputElement,
+})
+
+describe('#9835 第 2 项：本单手工加工费组合行', () => {
+  beforeEach(() => {
+    stubApis()
+    mockFeePreview.mockImplementation(feePreviewWithManualRows)
+  })
+
+  it('加行 → 名称/单价输入 ⇒ feePreview 载荷含手工行、金额与合计含它（逐字）→ 删行恢复', async () => {
+    await setupLine()
+    const block = await screen.findByTestId('processing-fee-combinations')
+    fireEvent.click(within(block).getByTestId('manual-fee-add'))
+    const inputs = manualRowInputs(block)
+    fireEvent.change(inputs.name, { target: { value: '窗帘头' } })
+    fireEvent.change(inputs.price, { target: { value: '5' } })
+
+    await waitFor(() => {
+      const last = mockFeePreview.mock.calls.at(-1)![0]
+      expect(last.items[0].processingInfo.processingFeeManualRows).toEqual([
+        { name: '窗帘头', unitPrice: 5 },
+      ])
+    })
+    // 合计 = 商品 1330 + 组合 133 + 手工 5 × 13.3 = 66.50 ⇒ 1529.50（逐字）
+    await waitFor(() =>
+      expect(screen.getByTestId('fee-summary-total').textContent).toBe('¥1,529.50')
+    )
+    // 费用明细里单列名称 + 算式（金额逐字）
+    expect(
+      within(feeCard()).getByText('13.3 米 × ¥5.00/米 = ¥66.50')
+    ).toBeInTheDocument()
+    expect(within(feeCard()).getByText('窗帘头')).toBeInTheDocument()
+
+    // 随建单提交的是同一份 processingInfo（预览 == 提交）
+    await submit()
+    await waitFor(() => expect(mockCreateOrder).toHaveBeenCalled())
+    const submitInfo = mockCreateOrder.mock.calls[0][0].items[0].processingInfo
+    expect(submitInfo.processingFeeManualRows).toEqual([{ name: '窗帘头', unitPrice: 5 }])
+    expect(mockCreateOrder.mock.calls[0][0].items[0].subtotal).toBe(1529.5)
+
+    // 删行 ⇒ 载荷不再带手工行、合计回到 商品 1330 + 组合 133 = 1463.00
+    fireEvent.click(within(block).getByTestId('manual-fee-remove'))
+    await waitFor(() => {
+      const last = mockFeePreview.mock.calls.at(-1)![0]
+      expect(last.items[0].processingInfo.processingFeeManualRows).toBeUndefined()
+    })
+    await waitFor(() =>
+      expect(screen.getByTestId('fee-summary-total').textContent).toBe('¥1,463.00')
+    )
+    expect(within(feeCard()).queryByText('窗帘头')).toBeNull()
+  })
+
+  it('校验文案：名称空 / 单价负（非数）⇒ 逐字可行动提示并拦住提交；补全后可提交', async () => {
+    await setupLine()
+    const block = await screen.findByTestId('processing-fee-combinations')
+    fireEvent.click(within(block).getByTestId('manual-fee-add'))
+    const inputs = manualRowInputs(block)
+    fireEvent.change(inputs.name, { target: { value: '   ' } })
+    fireEvent.change(inputs.price, { target: { value: '-5' } })
+
+    await submit()
+    await waitFor(() =>
+      expect(screen.getByTestId('manual-fee-name-error').textContent).toBe(
+        '请输入加工费组合名称'
+      )
+    )
+    expect(screen.getByTestId('manual-fee-price-error').textContent).toBe(
+      '加工费单价须为不小于 0 的数字'
+    )
+    expect(mockCreateOrder).not.toHaveBeenCalled()
+
+    // 补全 ⇒ 载荷带手工行、错误消失、可提交
+    fireEvent.change(manualRowInputs(block).name, { target: { value: '窗帘头' } })
+    fireEvent.change(manualRowInputs(block).price, { target: { value: '5' } })
+    await waitFor(() => {
+      const last = mockFeePreview.mock.calls.at(-1)![0]
+      expect(last.items[0].processingInfo.processingFeeManualRows).toEqual([
+        { name: '窗帘头', unitPrice: 5 },
+      ])
+    })
+    await submit()
+    await waitFor(() => expect(mockCreateOrder).toHaveBeenCalled())
+    const submitInfo = mockCreateOrder.mock.calls[0][0].items[0].processingInfo
+    expect(submitInfo.processingFeeManualRows).toEqual([{ name: '窗帘头', unitPrice: 5 }])
+  })
+
+  it('没有匹配组合（组合键为空 / 未定价）的行也能加：载荷含手工行、合计含它', async () => {
+    mockFeePreview.mockImplementation(feePreviewUnpricedWithManualRows)
+    render(<NewOrderPage />)
+    expandFee()
+    fireEvent.click(await screen.findByText('点击搜索并选择商品'))
+    fireEvent.click(await screen.findByText('遮光窗帘'))
+    await screen.findByText('窗宽 (米)')
+    fireEvent.change(inputOf('窗宽 (米)'), { target: { value: '6.6' } })
+    fireEvent.change(inputOf('窗高 (米)'), { target: { value: '2.6' } })
+    await waitFor(() => expect(inputOf('用料米数')).toHaveValue('13.3'))
+    expandProcessing() // 刻意**不勾**任何加工项 ⇒ 组合键为空
+
+    const block = await screen.findByTestId('processing-fee-combinations')
+    fireEvent.click(within(block).getByTestId('manual-fee-add'))
+    const inputs = manualRowInputs(block)
+    fireEvent.change(inputs.name, { target: { value: '特殊拼接' } })
+    fireEvent.change(inputs.price, { target: { value: '3.5' } })
+
+    await waitFor(() => {
+      const last = mockFeePreview.mock.calls.at(-1)![0]
+      expect(last.items[0].processingInfo.processingFeeManualRows).toEqual([
+        { name: '特殊拼接', unitPrice: 3.5 },
+      ])
+    })
+    // 合计 = 商品 1330 + 手工 3.5 × 13.3 = 46.55 ⇒ 1376.55（未定价组合按 0）
+    await waitFor(() =>
+      expect(screen.getByTestId('fee-summary-total').textContent).toBe('¥1,376.55')
+    )
+    expect(
+      within(feeCard()).getByText('13.3 米 × ¥3.50/米 = ¥46.55')
+    ).toBeInTheDocument()
   })
 })
