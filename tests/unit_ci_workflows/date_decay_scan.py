@@ -16,6 +16,11 @@ import re
 import sys
 from pathlib import Path
 
+try:
+    from ._source_parsing import code_without_comments
+except ImportError:  # 直接以脚本方式运行（tests/unit_ci_workflows 在 sys.path[0]）
+    from _source_parsing import code_without_comments
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 #: 到期日字段名（台账里出现过的形态）
@@ -100,7 +105,7 @@ def window_fixture_findings(today: datetime.date, root: Path = REPO_ROOT) -> lis
             # ⚠️ 只看**代码**，不看注释：注释里的示例日期不是 fixture
             #    （2026-12-01 实测：修好 fixture 后，注释里那句"写死 2026-09-01 会过期"
             #     反而把守卫自己判红了 —— 判据必须认语义位置，不是文本位置）。
-            code = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
+            code = code_without_comments(text, str(path))
             for y, m, d in ISO_RE.findall(code):
                 day = _parse(f"{y}-{m}-{d}")
                 if day is None:

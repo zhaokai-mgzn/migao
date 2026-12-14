@@ -1513,7 +1513,7 @@ cases:
     domains: [kf]
     tier: normal
     tags: [ci, guard, date-decay]
-    truths_ref: [ci.date-decay]
+    truths_ref: [kf.date-decay]
     user_inputs:
       - "扫描 .github/**/*.json 的 *_expires / review_by 到期日，以及测试文件里越过命名窗口常量的绝对日期"
     expectations:
