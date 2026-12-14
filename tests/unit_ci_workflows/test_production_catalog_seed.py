@@ -2618,3 +2618,61 @@ def test_java_engine_qty_catalog_parser_self_check():
         except AssertionError:
             continue
         raise AssertionError(f"坏形态未被 fail-closed 抛错 ⇒ 判据会空跑：{bad}")
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 工序「单位」= 数量口径真源（issue #9849）：库内单位必须进算料请求 + 白名单同源
+#
+# 病：工序设置里能改「单位」，但 Java 算料请求只发工序名、ai-agent 按静态目录单位算数量
+# ⇒ 显示「应做 12.3 套」「元/套」时数量仍从米数来，计件工资直接算错。
+# 本段钉两条跨端不变量（防同类漂移）：
+#   ① Java 保存白名单 == ai-agent 数量口径单位集（KNOWN_QTY_UNITS ∪ FIXED_ONE_UNITS）；
+#   ② 单位从「库 → 请求 → 端点 → 引擎」的接线锚点都在（摘掉任一处即红）。
+# ══════════════════════════════════════════════════════════════════════════════
+
+UNIT_COMMAND_SERVICE_JAVA = (
+    REPO / "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationCommandService.java")
+UNIT_PAYLOAD_BUILDER_JAVA = (
+    REPO / "backend/admin-api/src/main/java/com/migao/admin/service/ProcessingPositionPayloadBuilder.java")
+UNIT_QTY_ENDPOINT_PY = REPO / "backend/ai-agent-service/app/api/internal.py"
+UNIT_QTY_ROUTING_PY = REPO / "backend/ai-agent-service/app/production/routing.py"
+
+
+def test_java_supported_units_match_engine_qty_units():
+    """Java 保存白名单必须逐字等于引擎数量口径单位集（少一个 ⇒ 合法单位被拒；多一个 ⇒ 错单位落库）。"""
+    sys.path.insert(0, str(ROUTING_PY_DIR))
+    try:
+        from app.production.routing import FIXED_ONE_UNITS, KNOWN_QTY_UNITS
+    finally:
+        sys.path.pop(0)
+    source = UNIT_COMMAND_SERVICE_JAVA.read_text(encoding="utf-8")
+    java_units = _java_string_list(source, "SUPPORTED_UNITS")
+    engine_units = set(KNOWN_QTY_UNITS) | set(FIXED_ONE_UNITS)
+    assert java_units == engine_units, (
+        "Java 单位白名单 ≠ ai-agent 数量口径单位集："
+        f"Java 多出 {sorted(java_units - engine_units)}；Java 缺 {sorted(engine_units - java_units)}")
+
+
+def test_unit_wiring_is_consumed_from_db_to_engine():
+    """单位接线锚点：库 → 算料请求 → 端点模型 → 引擎有效单位（任一处摘掉即红）。"""
+    builder = UNIT_PAYLOAD_BUILDER_JAVA.read_text(encoding="utf-8")
+    for anchor in (
+            'position.put("unit_by_operation", unitByOperation);',
+            'Object unit = operation.get("unit");',
+    ):
+        assert anchor in builder, f"算料请求未把库内单位带出去：缺 `{anchor}`"
+    endpoint = UNIT_QTY_ENDPOINT_PY.read_text(encoding="utf-8")
+    for anchor in (
+            "unit_by_operation: Dict[str, Optional[str]]",
+            "position.unit_by_operation.get(operation)",
+    ):
+        assert anchor in endpoint, f"算料端点未消费库内单位：缺 `{anchor}`"
+    routing = UNIT_QTY_ROUTING_PY.read_text(encoding="utf-8")
+    for anchor in (
+            "def _qty_unit(operation: str, unit: Optional[str] = None) -> Optional[str]:",
+            "effective = _qty_unit(operation, unit)",
+    ):
+        assert anchor in routing, f"数量引擎未按传入单位选口径：缺 `{anchor}`"
+    command = UNIT_COMMAND_SERVICE_JAVA.read_text(encoding="utf-8")
+    assert "if (!SUPPORTED_UNITS.contains(text))" in command, (
+        "工序保存未校验单位白名单 ⇒ 未知单位会落库并造成显示口径与数量口径脱节")
