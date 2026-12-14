@@ -210,7 +210,7 @@ export default function FormInterpretCard({
           className="h-14 w-14 shrink-0 rounded border border-neutral-200 object-cover"
         />
         <p className="min-w-0 flex-1 text-xs leading-5 text-neutral-600">
-          识别 + 黄金策解读（一次性，不留上下文）。勾选要填的格子，再点「一键填入」；不勾的一律不动。
+          识别 + 黄金策解读（按当前图片与补充说明生成）。勾选要填的格子，再点「一键填入」；不勾的一律不动。
         </p>
         {/* `type="button"`：本卡片就渲染在**表单里**，缺省 type 会提交表单 */}
         <Button
