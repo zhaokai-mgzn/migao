@@ -571,7 +571,10 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
 
     const file = new File(['x'], 'order.png', { type: 'image/png' })
     fireEvent.change(screen.getByTestId('image-recognize-input'), { target: { files: [file] } })
-    // 结果**不自动填表**（与建品页同一条判据）：本页也不该例外 ⇒ 必须点「一键填入」
+    // #9856：选图只上传，点「生成」才推理；结果**不自动填表** ⇒ 再点「一键填入」
+    const generate = screen.getByTestId('image-recognize-generate') as HTMLButtonElement
+    await waitFor(() => expect(generate.disabled).toBe(false))
+    fireEvent.click(generate)
     fireEvent.click(await screen.findByTestId('form-interpret-fill'))
 
     // ① 留痕可见（①用料与规格 里逐字说出「按图选了什么」）

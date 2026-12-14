@@ -3137,6 +3137,18 @@ worker-h5 纯函数、承运商 4 条 × 两处入口 + 类级单一真值守卫
 - **生成口径**：路线按工序集合展开；规则 `remove` 去掉、`insert` 加上，同一工序同时命中时 `insert` 生效，与规则次序 / 路线数组顺序无关。工序实例不再生成/展示 `seq`，也不再按 `seq` 推断「下一道」。
 - **报工**：未绑定工人遇到多道待做工序时必须显式选一道（`only` 仅用于唯一待做）；报工回执携带 `next_alternatives` 供工人选；绑定工人语义不变。卡点等待时长改从工序实例创建时刻起算，不再引用「上道」。
 - 判据：`ProcessingOrderServiceTest`（规则顺序无关 / insert 胜 remove / 缺工序仍 fail-closed）、`ProductionScanServiceTest`、`ProductionScanCompleteServiceTest`、`ProductionStuckPointServiceTest`、`production-routings.test.tsx`、`worker-h5-scan-complete.test.mjs`、`worker-report-page.test.tsx`。
+### 建品 / 建单图片识别改为「先选图、点生成再识别」，改补充说明无需重传图片（2026-12-15，issue #9856）
+
+- 用户 2026-12-15 反馈：建品页「新增商品」与建单页「商品信息」标题行的图片入口选图即自动识别 / 解读，
+  改「补充一句」后要重新选图上传。
+- 现在「拍照 / 上传图片」只上传并保留草稿缩略图；新增「生成」按钮（建品页在「重置」左侧）才带着
+  草稿图 + 补充文字调 `interpret`。改补充说明后再点「生成」复用已上传图片（**0 次重新上传**）；
+  换图会作废旧结果卡，上传失败保留可重试提示。识别结果仍只出候选卡，点「一键填入」才进表单，全程不落库。
+- 判据：`ImageRecognizeButton.test.tsx`（选图不自动生成 / 点生成才识别 / 改字复用不重传 / 换图作废旧卡 /
+  无图禁用 / 上传失败）、`products-new-recognize-entry.test.tsx`（生成在重置左侧 + 两段式流程）、
+  `orders-new-image-lines.test.tsx` 与 `orders-new-layout.test.tsx`（订单侧同形态）、
+  下单页 characterization golden 同批重录（diff 只有按钮文案与新增「生成」按钮）。
+
 ### 工序设置的「单位」真正决定应做数量口径（2026-12-14，issue #9849）
 
 - 用户反馈「计件工资涉及钱，不能算错」：工序设置抽屉里的「单位」此前只落库/显示（工人端「应做 N 米」「元/米」），
