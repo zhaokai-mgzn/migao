@@ -9,7 +9,7 @@
 import { useEffect, useState } from 'react'
 import { FONT_PX_10, FONT_PX_11 } from '@/lib/design-tokens'
 import Link from 'next/link'
-import { Check, Pencil, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Pencil, X } from 'lucide-react'
 import { RECOGNIZE_SOURCE_TAG } from '@/lib/image-recognize'
 import { type FeePreviewRow } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -1060,15 +1060,32 @@ export function LineItemBlock({
                     type="button"
                     data-testid="craft-plan-edit"
                     aria-expanded={craftEditOpen}
+                    aria-controls={craftEditOpen ? 'craft-plan-fields' : undefined}
                     onClick={() => setCraftEditTouched(!craftEditOpen)}
-                    className="h-8 px-3 rounded border border-neutral-300 bg-white text-xs text-neutral-600 hover:border-neutral-400 transition-colors"
+                    className="inline-flex items-center gap-1 h-8 px-3 rounded border border-neutral-300 bg-white text-xs text-neutral-600 hover:border-neutral-400 transition-colors"
                   >
+                    {/* **展开引导**（issue #9842，2026-12-14 用户逐字「强化一下可以折叠/打开，
+                        不然用户不知道可以点击」）：与 `WizardStep` 的折叠头同一套 lucide chevron
+                        —— 同页只有一种折叠语言。 */}
+                    {craftEditOpen ? (
+                      <ChevronDown className="w-3.5 h-3.5 shrink-0" aria-hidden />
+                    ) : (
+                      <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden />
+                    )}
                     {craftEditOpen ? '收起工艺参数' : '改工艺参数（加工类型 / 打开方式 / 款式 / 用料公式）'}
                   </button>
                   {!craftEditOpen && craftPlanCurrentRows.length > 0 && (
-                    <div
+                    /* **摘要块本身也是展开入口**（issue #9842）—— 它是商家视线落点、命中面积更大；
+                       改前是静态 `div`，看起来像只读标签。`button` 语义 + `aria-expanded`
+                       + hover 反馈，**不新增第二套折叠组件**。 */
+                    <button
+                      type="button"
                       data-testid="craft-plan-current"
-                      className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-primary-200 bg-primary-50 px-2 py-1"
+                      aria-expanded={craftEditOpen}
+                      aria-controls="craft-plan-fields"
+                      title="点击展开，可修改加工类型 / 打开方式 / 款式 / 用料公式"
+                      onClick={() => setCraftEditTouched(true)}
+                      className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-primary-200 bg-primary-50 px-2 py-1 text-left cursor-pointer hover:border-primary-300 hover:bg-primary-100/60 transition-colors"
                     >
                       <span className={`${FONT_PX_11} text-neutral-500`}>当前</span>
                       {craftPlanCurrentRows.map((row) => (
@@ -1077,11 +1094,11 @@ export function LineItemBlock({
                           <span className="ml-1 font-medium text-primary-700">{row.value}</span>
                         </span>
                       ))}
-                    </div>
+                    </button>
                   )}
                 </div>
                 {craftEditOpen && (
-                  <div className="mt-3">
+                  <div id="craft-plan-fields" className="mt-3">
                 <OrderCraftFields
                   value={craftSpec}
                   onChange={onChangeCraft}

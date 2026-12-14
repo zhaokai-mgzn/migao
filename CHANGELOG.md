@@ -4,6 +4,16 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 下单页「改工艺参数」收起态补上展开引导（chevron + 摘要可点）（2026-12-14，issue #9842）
+
+- 用户 2026-12-14 截图反馈：「这里要不要有个折叠/打开的引导之类，强化一下可以折叠/打开，不然用户不知道可以点击」。
+  改前收起态只有描边按钮 + 高亮摘要块，没有任何折叠/展开暗示，摘要块看起来像只读标签。
+- 现在按钮**前置 chevron**（收起 `›` / 展开 `⌄`，与向导步骤 / 商品卡组头同一套 `lucide` 图标）；
+  高亮摘要块改成**同义的展开按钮**（hover 有反馈、点击即展开、带「点击展开，可修改…」提示），
+  展开后仍是同一块表单、不重复渲染摘要。
+- 判据：`frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx` 判据 30（删 chevron /
+  摘要退回 `div` ⇒ 红）；characterization golden 同批重录（diff 只有新增 chevron 与该块 HTML）。
+
 ### 新增订单页可给本单手工添加加工费组合（2026-12-14，issue #9835）
 
 - 新增订单页「加工费组合」块新增「添加工费组合」：填**组合名称**（用户自填、必填）+ **单价**（元/米，≥0），
