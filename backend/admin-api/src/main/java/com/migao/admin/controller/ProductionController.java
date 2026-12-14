@@ -820,12 +820,14 @@ public class ProductionController {
      * **一键「设为不做并删除」**（issue #4665 A；用户实测「无法删除，而且没有地方设置做于不做」）
      * DELETE /api/admin/production/operations/{id}/detach-and-delete
      *
-     * <p>删除的前置（把受影响的矩阵格设为不做）**系统自己做**：同一事务里先摘格
-     * （{@code applicable=false} + 价清空）再软删工序 + **级联软删矩阵行**（#4665 C：删干净），
-     * 响应多两个键 {@code detached_positions} / {@code deleted_positions}（各摘/删了几个格，如实报数）。</p>
+     * <p>删除的前置（把受影响的矩阵格设为不做、引用它的适用条件规则）**系统自己做**：同一事务里先摘格
+     * （{@code applicable=false} + 价清空）、软删目标/锚点指向它的活跃规则，再软删工序 +
+     * **级联软删矩阵行**（#4665 C：删干净），响应多三个键 {@code detached_positions} /
+     * {@code deleted_positions} / {@code deleted_rules}（各摘/删了几个格、几条规则，如实报数）。</p>
      *
-     * <p><b>护栏不放宽</b>：护栏①主线 / ②规则<b>照样拦</b>（主线涉及车间顺序，必须人工确认），
-     * 且<b>先判护栏、后摘格</b> ⇒ 被拦时一格都不摘、一行都不删；只有护栏③变成可一键满足。</p>
+     * <p><b>护栏不放宽</b>：护栏①主线<b>照样拦</b>（主线涉及车间顺序，必须人工确认），
+     * 且<b>先判护栏、后摘格/删规则</b> ⇒ 被拦时一格都不摘、一条规则都不删；护栏②（活跃规则）与
+     * 护栏③（矩阵格是「做」）变成可一键满足（issue #9847）。</p>
      *
      * <p><b>为什么是独立端点而不是给 {@code DELETE /{id}} 加查询参数</b>：`DELETE /{id}` 那条路径下
      * 另有一个既有软删写面（{@code tests/unit_ci_workflows/test_logic_delete_write_shape.py} 的锚点

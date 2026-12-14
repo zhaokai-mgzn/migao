@@ -193,7 +193,7 @@ export function OperationPricePanel({
     logicalOps, optionNames, operationsRows, visibleWorkshopGroups,
     allLibraryByName, removeOrphanCell,
     qtyRuleMissingOf, manageOpEntry, manageOpCells, manageVariants, manageUnlinked, manageTargetOp,
-    manageConditions, deleteRuleTarget, opDeleteBlockerCells, deleteOpByNameTarget, deleteOpByNameCells,
+    manageConditions, deleteRuleTarget, opDeleteBlockerCells, opDeleteBlockerRules, deleteOpByNameTarget, deleteOpByNameCells,
     openCreateOperation, createOperation, createOptionRule, createCondition, openConditionForm,
     switchConditionKind, closeManage, openManageFor, cellKeyOf, saveCellPrice, cancelCellEdit,
     submitVariant, openDeleteOpByName, removeOpByName, disableOpByName, enableOpByName, isDisabled,
@@ -1249,6 +1249,26 @@ export function OperationPricePanel({
                 它在价目表里共 {deleteOpByNameCells.length} 行，且都已经是「不做」⇒ 删除时这些行会一起清掉；
                 <strong>历史报工不受影响</strong>。
               </p>
+            )}
+            {opDeleteBlockerRules.length > 0 && (
+              <div
+                className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800"
+                data-testid="operations-manage-delete-rules"
+              >
+                <p>
+                  它还被
+                  <strong className="mx-1">{opDeleteBlockerRules.length}</strong>
+                  条适用条件引用 —— 点「确认删除」：系统会把这些条件一起删掉，然后删除这道工序
+                  （一次完成，不留半成品）：
+                </p>
+                <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs">
+                  {opDeleteBlockerRules.map((rule) => (
+                    <li key={rule.id} data-testid={`operations-manage-delete-rule-${rule.id}`}>
+                      {op.conditionTextOf(rule)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
             {opLevelReasons && (
               <ul className="space-y-0.5 text-xs text-red-600" data-testid="operations-manage-delete-reasons">
