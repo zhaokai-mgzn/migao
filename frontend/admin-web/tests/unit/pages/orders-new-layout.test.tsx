@@ -796,6 +796,35 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     await waitFor(() => expect(screen.getByTestId('craft-plan-current')).toHaveTextContent('拼色'))
   })
 
+  it('判据 30（2026-12-14，issue #9842）：「改工艺参数」收起态有明确展开引导（chevron + 摘要可点）', async () => {
+    // 用户逐字（截图红箭头指向该按钮）：「这里要不要有个折叠/打开的引导之类，强化一下可以折叠/打开，
+    // 不然用户不知道可以点击」。改前：按钮无 chevron、右侧高亮摘要块是静态 `div`（看起来像只读标签）。
+    // 同页的折叠形态（向导步骤 / 商品卡组头 / 推导细节）都有 chevron ⇒ 这里是**唯一**没有引导的折叠入口。
+    await setupLine()
+    const toggle = screen.getAllByTestId('craft-plan-edit')[0]
+    if (toggle.getAttribute('aria-expanded') === 'true') fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+
+    // ① 收起态：前置 chevron-right（与 `WizardStep` / `CollapsibleHeader` 同一套折叠语言）
+    expect(within(toggle).getByTestId('icon-chevron-right')).toBeInTheDocument()
+    expect(within(toggle).queryByTestId('icon-chevron-down')).toBeNull()
+
+    // ② 高亮摘要块本身也是展开入口（button 语义 + aria-expanded），点它即展开
+    //    红证方向：删掉 chevron / 把摘要块改回 `div` ⇒ ① 与 ② 的红
+    const current = screen.getByTestId('craft-plan-current')
+    expect(current.tagName).toBe('BUTTON')
+    expect(current.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(current)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(within(toggle).getByTestId('icon-chevron-down')).toBeInTheDocument()
+    expect(screen.queryByTestId('craft-plan-current')).toBeNull()
+
+    // ③ 引导是**双向**的：展开态点「收起工艺参数」⇒ 回到 chevron-right，不是一次性装饰
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(within(toggle).getByTestId('icon-chevron-right')).toBeInTheDocument()
+  })
+
   it('判据 29（2026-10-26，issue #7849）：②特殊选项的**勾选态 = 生效集**（系统推导的项也在选中态）', async () => {
     // 用户逐字（两张截图：系统识别写「拼1次 已并入特殊选项」，而②特殊选项里「拼1次」没有选中）：
     // 「推导出拼一次，但是在特殊选项中没有选中」。
