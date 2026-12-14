@@ -3137,6 +3137,17 @@ worker-h5 纯函数、承运商 4 条 × 两处入口 + 类级单一真值守卫
 - **生成口径**：路线按工序集合展开；规则 `remove` 去掉、`insert` 加上，同一工序同时命中时 `insert` 生效，与规则次序 / 路线数组顺序无关。工序实例不再生成/展示 `seq`，也不再按 `seq` 推断「下一道」。
 - **报工**：未绑定工人遇到多道待做工序时必须显式选一道（`only` 仅用于唯一待做）；报工回执携带 `next_alternatives` 供工人选；绑定工人语义不变。卡点等待时长改从工序实例创建时刻起算，不再引用「上道」。
 - 判据：`ProcessingOrderServiceTest`（规则顺序无关 / insert 胜 remove / 缺工序仍 fail-closed）、`ProductionScanServiceTest`、`ProductionScanCompleteServiceTest`、`ProductionStuckPointServiceTest`、`production-routings.test.tsx`、`worker-h5-scan-complete.test.mjs`、`worker-report-page.test.tsx`。
+### 工序设置的「单位」真正决定应做数量口径（2026-12-14，issue #9849）
+
+- 用户反馈「计件工资涉及钱，不能算错」：工序设置抽屉里的「单位」此前只落库/显示（工人端「应做 N 米」「元/米」），
+  算料请求只带工序名，ai-agent 按代码里的静态目录单位算数量 ⇒ 把「车被」从米改成套后，界面按套显示、数量仍按米数算，工资直接算错。
+- 现在算料请求按工序带**库内单位**（`unit_by_operation`，旧调用方缺省仍回落目录保持兼容）；ai-agent 对引擎目录内工序
+  按传入单位选数量口径（米→用料米数、折→褶数、孔→孔数、幅→幅数、套→套数、卷→卷数），目录外工序仍保留 #6117 的兜底 1 告警口径。
+- 新增/修改工序时校验单位白名单（米/折/幅/孔/套/卷/个/件，与引擎数量口径同集），其它值 422 拒绝、不落库；
+  新单 / 重新实例化生效，已生成单的实例快照与历史报工不变。
+- 判据：`backend/ai-agent-service/tests/test_production/test_operation_qty.py`（单位覆盖 / 未知单位 / 目录外工序）、
+  `backend/admin-api/.../ProcessingPositionPayloadBuilderTest` 与 `ProcessingOrderServiceTest`（请求携带库内单位）、
+  `ProductionOperationCommandServiceTest`（单位白名单）、`tests/unit_ci_workflows/test_production_catalog_seed.py`（跨端同源守卫）。
 
 ### 删除工序后它的价目行列一并清掉，不再残留在「未分组」里（2026-12-14，issue #9826）
 

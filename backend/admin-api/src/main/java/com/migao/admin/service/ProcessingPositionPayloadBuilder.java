@@ -330,17 +330,28 @@ class ProcessingPositionPayloadBuilder {
      * <p>{@code order_item_id}（V69，issue #4388）是**额外**键：端点模型（pydantic 默认 `extra` 忽略）
      * 不会因它报错，但**也不会回显** ⇒ 今天只用于「请求自描述 + 排查」（谁的数量是谁的），
      * 以及将来引擎回显后可改成按行匹配。**本单不改 ai-agent**（边界：Agent 层另单）。</p>
+     *
+     * <p>{@code unit_by_operation}（issue #9849）逐工序带**库内单位**：数量口径的真源是工序设置
+     * 里的单位（不是 ai-agent 的静态目录）⇒ 改单位后应做数量与「元/单位」同步变更。
+     * 缺省时 ai-agent 回落目录单位（旧调用方兼容）。</p>
      */
     Map<String, Object> qtyRequest(Map<String, Object> entry, String positionName,
                                            List<Map<String, Object>> operations) {
         List<String> names = new ArrayList<>(operations.size());
+        Map<String, Object> unitByOperation = new LinkedHashMap<>();
         for (Map<String, Object> operation : operations) {
-            names.add(String.valueOf(operation.get("operation")));
+            String name = String.valueOf(operation.get("operation"));
+            names.add(name);
+            Object unit = operation.get("unit");
+            if (unit != null) {
+                unitByOperation.put(name, String.valueOf(unit));
+            }
         }
         Map<String, Object> position = new LinkedHashMap<>();
         position.put("position_name", positionName);
         position.put("order_item_id", str(entry.get("itemId")));
         position.put("operations", names);
+        position.put("unit_by_operation", unitByOperation);
         position.put("calc_info", calcInfo(entry));
         return position;
     }

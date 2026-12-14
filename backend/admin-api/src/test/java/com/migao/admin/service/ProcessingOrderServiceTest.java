@@ -1766,6 +1766,15 @@ class ProcessingOrderServiceTest {
         Map<String, Object> sent = reqCaptor.getValue().get(0);
         assertThat(sent.get("position_name")).isEqualTo("布艺遮光帘A 米白");
         assertThat((List<?>) sent.get("operations")).hasSize(V54_BULIAN_HANZHE.length);
+        Map<String, Object> expectedUnits = new LinkedHashMap<>();
+        for (String[] row : V54_BULIAN_HANZHE) {
+            expectedUnits.put(row[0], row[2]);
+        }
+        @SuppressWarnings("unchecked")
+        Map<String, Object> sentUnits = (Map<String, Object>) sent.get("unit_by_operation");
+        assertThat(sentUnits)
+                .as("issue #9849：库内单位必须进算料请求（单位是数量口径真源）")
+                .containsExactlyInAnyOrderEntriesOf(expectedUnits);
         @SuppressWarnings("unchecked")
         Map<String, Object> calcInfo = (Map<String, Object>) sent.get("calc_info");
         assertThat(fabricMetersOf(calcInfo))

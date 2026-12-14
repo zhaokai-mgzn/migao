@@ -62,6 +62,16 @@ public class ProductionOperationCommandService {
      */
     private static final Set<String> SCOPES = Set.of("position", "set");
 
+    /**
+     * 计件单位白名单（issue #9849）：必须与算料引擎的数量口径单位同集
+     * （ai-agent `routing.py` 的 `KNOWN_QTY_UNITS` ∪ `FIXED_ONE_UNITS`）。
+     *
+     * <p>为什么必须闭校验而不是「存什么算什么」：单位是应做数量的分支判据（米/折/幅/孔/套/卷/个/件），
+     * 任意文本落库后界面/工人端按它显示「应做 N 单位」「元/单位」，而算料端不认这个单位 ⇒
+     * 应做数量兜底 1，与显示口径脱节、直接算错计件工资。</p>
+     */
+    private static final List<String> SUPPORTED_UNITS = List.of("米", "折", "幅", "孔", "套", "卷", "个", "件");
+
     /** 缺省作用域 = 部位级（与 V67 的列默认值同口径；默认 set 会把新建工序静默去重）。 */
     private static final String DEFAULT_SCOPE = "position";
 
@@ -134,7 +144,7 @@ public class ProductionOperationCommandService {
                 op.setUnitPrice(newPrice);
             }
             if (body.containsKey("unit")) {
-                String unit = requiredText(body.get("unit"), "unit");
+                String unit = requireUnit(body.get("unit"));
                 partial.setUnit(unit);
                 op.setUnit(unit);
             }
@@ -302,7 +312,7 @@ public class ProductionOperationCommandService {
                         ? requiredText(body.get("group_name"), "group_name") : "其他")
                 .position(optionalText(body.get("position")))
                 .scope(body.containsKey("scope") ? scope(body.get("scope")) : DEFAULT_SCOPE)
-                .unit(body.containsKey("unit") ? requiredText(body.get("unit"), "unit") : "米")
+                .unit(body.containsKey("unit") ? requireUnit(body.get("unit")) : "米")
                 .unitPrice(unitPrice)
                 // 🔴 `is_must_finish` **已退场**（issue #4961）：列保留（历史载体），新工序恒 false，
                 // 写面收到该字段一律 422（见 rejectMustFinishField）—— 不静默落库。
@@ -949,6 +959,19 @@ public class ProductionOperationCommandService {
         String text = requiredText(value, "scope");
         if (!SCOPES.contains(text)) {
             throw BusinessException.validationError("scope 仅支持 position/set（position=部位级，set=套级）");
+        }
+        return text;
+    }
+
+    /**
+     * 计件单位校验（issue #9849）：只允许引擎有数量口径的单位（见 {@link #SUPPORTED_UNITS}），
+     * 非法值拒绝并给可读理由（与 status / scope 同口径）。
+     */
+    private static String requireUnit(Object value) {
+        String text = requiredText(value, "unit");
+        if (!SUPPORTED_UNITS.contains(text)) {
+            throw BusinessException.validationError(
+                    "unit 仅支持 " + String.join("/", SUPPORTED_UNITS) + "（与算料引擎的数量口径一致）");
         }
         return text;
     }

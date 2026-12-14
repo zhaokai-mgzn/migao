@@ -241,6 +241,57 @@ class TestCriterion3UnknownOperation:
         assert pos["qty_by_operation"] == {"帘头制作": 1.0}
         assert pos["qty_source_by_operation"] == {"帘头制作": "fallback"}
 
+    # ══════════════════════════════════════════════════════════════════════════
+    # issue #9849：库内「单位」是数量口径真源（unit_by_operation 覆盖目录单位）
+    # ══════════════════════════════════════════════════════════════════════════
+
+    def test_unit_by_operation_overrides_catalog_unit(self, client):
+        """传入单位必须真正决定数量口径（判别性：不传时精裁-布=米 12.3、韩褶-布=折 24）。"""
+        pos = _first_position(_post(client, [{
+            **POSITION,
+            "operations": ["精裁-布", "韩褶-布"],
+            "unit_by_operation": {"精裁-布": "折", "韩褶-布": "米"},
+        }]))
+        assert pos["qty_by_operation"] == {"精裁-布": 24.0, "韩褶-布": 12.3}
+        assert pos["qty_source_by_operation"] == {
+            "精裁-布": "pleat_count", "韩褶-布": "fabric_meters",
+        }
+
+    def test_unit_by_operation_car_cover_set_uses_set_count(self, client):
+        """「车被」从米改成套 ⇒ 数量取套数（set_count 待补键 ⇒ 标签仍如实 fallback）。"""
+        pos = _first_position(_post(client, [{
+            **POSITION,
+            "operations": ["布帘车被"],
+            "unit_by_operation": {"布帘车被": "套"},
+            "calc_info": {"fabric_meters": 12.3, "set_count": 2},
+        }]))
+        assert pos["qty_by_operation"] == {"布帘车被": 2.0}
+        assert pos["qty_source_by_operation"] == {"布帘车被": "fallback"}
+
+    def test_unit_override_unknown_unit_falls_back_to_one(self, client):
+        """库内单位是不受支持的取值（存量脏数据）⇒ 兜底 1 + fallback，不按米凑数。"""
+        pos = _first_position(_post(client, [{
+            **POSITION,
+            "operations": ["精裁-布"],
+            "unit_by_operation": {"精裁-布": "打"},
+        }]))
+        assert pos["qty_by_operation"] == {"精裁-布": 1.0}
+        assert pos["qty_source_by_operation"] == {"精裁-布": "fallback"}
+
+    def test_unknown_operation_keeps_fallback_despite_known_unit(self, client):
+        """#6117 口径保留：目录外工序（商家自建）即使带单位也仍兜底 1（写面/读面告警不变）。"""
+        pos = _first_position(_post(client, [{
+            **POSITION,
+            "operations": ["烫金-布"],
+            "unit_by_operation": {"烫金-布": "米"},
+        }]))
+        assert pos["qty_by_operation"] == {"烫金-布": 1.0}
+        assert pos["qty_source_by_operation"] == {"烫金-布": "fallback"}
+
+    def test_qty_and_source_accepts_unit_override_and_keeps_default(self):
+        assert qty_and_source("精裁-布", CALC_INFO, "折") == (24.0, "pleat_count")
+        assert qty_and_source("精裁-布", CALC_INFO) == (12.3, "fabric_meters")
+
     def test_empty_operations_list_is_accepted(self, client):
         """部位无工序（空列表）⇒ 空映射，不是 500。"""
         resp = _post(client, [{**POSITION, "operations": []}])

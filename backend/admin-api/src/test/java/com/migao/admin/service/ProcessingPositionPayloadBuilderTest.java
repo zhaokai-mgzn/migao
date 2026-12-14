@@ -5,6 +5,7 @@ import com.migao.admin.service.ProductionOperationQtyClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -18,6 +19,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * {@link ProcessingPositionPayloadBuilder}（issue #8725 第二档切出来的「部位 payload」单元）的定点判据。
@@ -160,6 +163,52 @@ class ProcessingPositionPayloadBuilderTest {
         });
         // issue #9851：派生 payload 不再下放 seq（路线是无序工序集合）
         assertThat(operations).allSatisfy(op -> assertThat(op).doesNotContainKey("seq"));
+    }
+
+    @Test
+    @DisplayName("issue #9849：算料请求逐工序带库内单位 unit_by_operation（不是只发工序名）")
+    void qtyRequestCarriesDbUnitPerOperation() {
+        List<Map<String, Object>> snapshot = List.of(row("item-1", "遮光帘A", "布帘", null, null));
+
+        ProcessingPositionPayloadBuilder.PositionPayload payload =
+                builder.buildPositionPayload(snapshot, TENANT);
+
+        ArgumentCaptor<List<Map<String, Object>>> reqCaptor = ArgumentCaptor.forClass(List.class);
+        verify(qtyClient).resolve(reqCaptor.capture());
+        Map<String, Object> sent = reqCaptor.getValue().get(0);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> operations =
+                (List<Map<String, Object>>) payload.positions().get(0).get("operations");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> units = (Map<String, Object>) sent.get("unit_by_operation");
+        assertThat(units).as("算料请求必须带工序单位（数量口径真源）").isNotNull();
+        assertThat(operations).isNotEmpty();
+        assertThat(units).hasSameSizeAs(operations);
+        for (Map<String, Object> op : operations) {
+            assertThat(units.get(String.valueOf(op.get("operation"))))
+                    .as("工序 %s 的请求单位必须等于发给实例化的库内单位", op.get("operation"))
+                    .isEqualTo(op.get("unit"));
+        }
+    }
+
+    @Test
+    @DisplayName("issue #9849：库里的单位改了 ⇒ 算料请求单位跟着改（取库值，不是目录常量）")
+    void qtyRequestUsesUpdatedDbUnit() {
+        Map<String, Map<String, Object>> catalog = new LinkedHashMap<>(RoutingModelFixture.catalog());
+        Map<String, Object> carCover = new LinkedHashMap<>(catalog.get("布帘车被"));
+        carCover.put("unit", "套");
+        catalog.put("布帘车被", carCover);
+        when(query.operationsByName(TENANT)).thenReturn(catalog);
+
+        List<Map<String, Object>> snapshot = List.of(row("item-1", "遮光帘A", "布帘", null, null));
+        builder.buildPositionPayload(snapshot, TENANT);
+
+        ArgumentCaptor<List<Map<String, Object>>> reqCaptor = ArgumentCaptor.forClass(List.class);
+        verify(qtyClient).resolve(reqCaptor.capture());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> units =
+                (Map<String, Object>) reqCaptor.getValue().get(0).get("unit_by_operation");
+        assertThat(units).containsEntry("布帘车被", "套");
     }
 
     @Test
