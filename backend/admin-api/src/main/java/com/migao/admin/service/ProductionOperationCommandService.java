@@ -629,6 +629,11 @@ public class ProductionOperationCommandService {
                     "删除工序未通过校验（" + details.size() + " 条问题）", details,
                     "按每条理由处理：先改主线 / 先删改那条规则 / 先在对应部位设为不做");
         }
+        // 🔴 **命中格必须在抢删除权之前取**：`matchingCells` 靠 `operationsByName`（只取 `deleted=0`）
+        // 把 `(逻辑名, 部位)` 解析回变体名 —— CAS 一落库，本行立刻从该目录里消失 ⇒ 解析全落空 ⇒
+        // 摘格与级联软删都删 0 行，矩阵行留在读面里（商家看到「删了之后还在」）。这就是 issue #6936
+        // 引入 CAS 时把本行挪到 CAS 之后留下的回归；读一次不是副作用，放回闸前不影响「落败方零副作用」。
+        List<ProductionOperationPosition> matchingCells = matchingCells(tenantId, variantName);
         // ⓪ 抢删除权：条件更新（CAS）—— 判断与写入同一条语句 + PG 行锁 ⇒ 并发下至多一个赢家（issue #6936）。
         // 与同族的另一条路径 **同一形态**（同族写面必须**都**带闸：只有一个带闸 = 两个写面不互斥，
         // 正是 #6928 的教训）—— 闸 = 本方法的**条件更新**（`WHERE id=? AND tenant_id=? AND deleted=0`，0 行 ⇒ fail-closed 409；
@@ -646,7 +651,6 @@ public class ProductionOperationCommandService {
                     "工序已被其他请求删除（并发操作）",
                     "刷新页面后重试；该工序已由另一个请求删除");
         }
-        List<ProductionOperationPosition> matchingCells = matchingCells(tenantId, variantName);
         // 一键摘格：**先判护栏、后摘格** ⇒ 被拦时一格都不摘。写形态复用矩阵写面同一份
         // （`updatePriceAndApplicable`：不做 ⇒ 价强制清空，与「明确不做 ⇒ 不报价」同口径）。
         int detached = 0;
@@ -753,8 +757,10 @@ public class ProductionOperationCommandService {
         Map<String, Map<String, Object>> catalog = productionOperationQueryService.operationsByName(tenantId);
         List<ProductionOperationPosition> cells = new ArrayList<>();
         for (ProductionOperationPosition row : productionOperationQueryService.operationPositions(tenantId)) {
-            if (!variantName.equals(productionOperationQueryService.variantNameOf(
-                    row.getLogicalName(), row.getPosition(), catalog))) {
+            // 🔴 走**共享**的「矩阵行 → 变体名」解析（issue #5008 的塌缩中性值「通用」⇒ 回落取价同一行）：
+            // 直接传 row.getPosition() 会让 V102 之后的每一格都解析成 null ⇒ 删工序摘不掉、也级联删不掉
+            // ⇒ 工序没了、价目行还在，读面按无分组的格渲染成「未分组」。
+            if (!variantName.equals(productionOperationQueryService.variantNameForCell(row, catalog))) {
                 continue;
             }
             cells.add(row);

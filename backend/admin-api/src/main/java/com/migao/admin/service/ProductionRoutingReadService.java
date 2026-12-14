@@ -80,7 +80,7 @@ public class ProductionRoutingReadService {
     /**
      * 工序库读面 —— **逻辑名 ↔ 变体名映射的唯一来源**（issue #4587 ①）。
      *
-     * <p>为什么不在此另写一份推导：{@code variantNameOf} 已封装「帘头回落布帘变体」
+     * <p>为什么不在此另写一份推导：{@code variantNameForCell} / {@code variantNameOf} 已封装「帘头回落布帘变体」
      * （V54 的 {@code 帘头×平幔} 逐字引用 {@code 精裁-布}/{@code 布三边}）与「部位无关工序裸名兜底」
      * 两套口径；另写一份 ⇒ 前端看到的变体名与实例化算的工序**可能不是同一道**
      * （显示的单位/单价/必完全错，且没有任何东西会变红）。</p>
@@ -349,18 +349,13 @@ public class ProductionRoutingReadService {
      * —— 借布帘列的元数据顶替就是「猜」，既有判据
      * {@code ProductionRoutingReadServiceTest#operationPositionsLeavesVariantKeysNullWhenNoVariant}
      * 钉住这条。</p>
+     *
+     * <p>🔴 <b>解析只有一份实现</b>：{@link ProductionOperationQueryService#variantNameForCell}
+     * —— 写面删工序的「命中格 / 摘格 / 级联软删」用同一份（否则读面回落、写面不回落 ⇒ 删不干净）。</p>
      */
     private String variantName(ProductionOperationPosition row,
                                Map<String, Map<String, Object>> catalog) {
-        String variant = productionOperationQueryService.variantNameOf(
-                row.getLogicalName(), row.getPosition(), catalog);
-        if (variant != null
-                || !ProductionOperationQueryService.COLLAPSE_NEUTRAL_POSITION.equals(row.getPosition())) {
-            return variant;
-        }
-        return productionOperationQueryService.variantNameOf(
-                row.getLogicalName(),
-                ProductionOperationQueryService.COLLAPSE_PRICE_SOURCE_POSITION, catalog);
+        return productionOperationQueryService.variantNameForCell(row, catalog);
     }
 
     /**

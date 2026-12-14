@@ -748,6 +748,33 @@ public class ProductionOperationQueryService {
     }
 
     /**
+     * **矩阵行 → 变体名**（读面 / 删工序的命中格判据共用这一份，issue #5008 / #4672）。
+     *
+     * <p>🔴 V102 把矩阵按 {@code (租户, 逻辑工序)} 塌缩成一行，幸存行的 {@code position}
+     * 是中性值 {@link #COLLAPSE_NEUTRAL_POSITION 通用}（不是部位）⇒ 直接按它查变体**必然落空**。
+     * 此时回落到**取价同一行**（{@link #COLLAPSE_PRICE_SOURCE_POSITION 布帘} 列）——
+     * 与 {@link #collapseToLogical} 的选行同一把尺。</p>
+     *
+     * <p>为什么必须是共享方法：读面（{@code ProductionRoutingReadService}）与写面
+     * （{@code ProductionOperationCommandService#matchingCells}）如果各写一份回落，
+     * 漂移的那一份不会变红 —— 而删工序的「摘格 / 级联软删」正是靠它命中格。</p>
+     *
+     * <p>⚠️ 回落**只**认中性值：真实部位（如 {@code 纱帘}）查不到变体仍返回 {@code null}
+     * （不猜；见 {@code ProductionRoutingReadServiceTest#operationPositionsNeutralFallbackDoesNotLeakIntoRealPositions}）。</p>
+     */
+    public String variantNameForCell(ProductionOperationPosition row,
+                                     Map<String, Map<String, Object>> catalogByName) {
+        if (row == null) {
+            return null;
+        }
+        String variant = variantNameOf(row.getLogicalName(), row.getPosition(), catalogByName);
+        if (variant != null || !COLLAPSE_NEUTRAL_POSITION.equals(row.getPosition())) {
+            return variant;
+        }
+        return variantNameOf(row.getLogicalName(), COLLAPSE_PRICE_SOURCE_POSITION, catalogByName);
+    }
+
+    /**
      * 工序元数据按名索引（**条件工序**与主线工序共用同一份读取口径）。
      *
      * <p>返回的是**旧名**索引（{@code production_operations.name} 仍是旧名）——
