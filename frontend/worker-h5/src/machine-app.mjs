@@ -23,7 +23,7 @@ import { PENDING_REQUEST_KEY } from './app.mjs'
 
 /** 造一个「本机唯一」的幂等键（与 app.mjs 同口径：补传必须复用同一个键，绝不能重发时重新生成）。 */
 function newRequestId() {
-  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
+  if ((globalThis.crypto == null ? void 0 : globalThis.crypto.randomUUID)) return globalThis.crypto.randomUUID()
   return `req-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
@@ -43,21 +43,21 @@ export function createMachineApp({ doc, api, location = globalThis.location, sto
   //    存不下就当没有，绝不因为存储不可用而挡住报工（那会把「钱记不上」变成「活报不上」）。
   const readPending = () => {
     try {
-      return JSON.parse(storage?.getItem(PENDING_REQUEST_KEY) ?? 'null')
+      return JSON.parse((_v1 => _v1 != null ? _v1 : 'null')((storage == null ? void 0 : storage.getItem(PENDING_REQUEST_KEY))))
     } catch {
       return null
     }
   }
   const writePending = (pending) => {
     try {
-      storage?.setItem(PENDING_REQUEST_KEY, JSON.stringify(pending))
+      (storage == null ? void 0 : storage.setItem(PENDING_REQUEST_KEY, JSON.stringify(pending)))
     } catch {
       /* 存不下 ⇒ 退化为「跨刷新不做去重」 */
     }
   }
   const clearPending = () => {
     try {
-      storage?.removeItem(PENDING_REQUEST_KEY)
+      (storage == null ? void 0 : storage.removeItem(PENDING_REQUEST_KEY))
     } catch {
       /* 同上 */
     }
@@ -87,11 +87,11 @@ export function createMachineApp({ doc, api, location = globalThis.location, sto
       // token 一并进状态：报工（【完成】）要用**这次扫到的那张码**去定位（前端不重解析）
       dispatch({ type: 'scanned', data, token })
     } catch (e) {
-      if (e?.code === SESSION_EXPIRED) {
+      if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
         dispatch({ type: 'failed', error: '登录已失效：请先用工号 + PIN 登录本台设备，再扫码' })
         return
       }
-      dispatch({ type: 'failed', error: e?.message ?? String(e) })
+      dispatch({ type: 'failed', error: (_v2 => _v2 != null ? _v2 : String(e))((e == null ? void 0 : e.message)) })
     }
   }
 
@@ -123,7 +123,7 @@ export function createMachineApp({ doc, api, location = globalThis.location, sto
     const reworkCancel = doc.querySelector('[data-machine-rework-cancel]')
     if (reworkCancel) reworkCancel.addEventListener('click', () => dispatch({ type: 'reworkClose' }))
     for (const el of doc.querySelectorAll('[data-machine-rework-reason]')) {
-      el.addEventListener('click', () => { void reportRework(el.dataset?.machineReworkReason) })
+      el.addEventListener('click', () => { void reportRework((el.dataset == null ? void 0 : el.dataset.machineReworkReason)) })
     }
     const login = doc.querySelector('#wh5-machine-login')
     if (login) login.addEventListener('click', () => { replaceToLogin() }) // 真链接：这行只是兜底（鼠标中键 / 键盘）
@@ -155,7 +155,7 @@ export function createMachineApp({ doc, api, location = globalThis.location, sto
   /** 换到登录页（`/w/` 是唯一有登录面的那一页）。`location.replace` 缺省做不了就只更新屏面。 */
   function replaceToLogin() {
     try {
-      location?.replace?.(MACHINE_LOGIN_HREF)
+      (location == null ? void 0 : (location.replace == null ? void 0 : location.replace(MACHINE_LOGIN_HREF)))
     } catch {
       /* 换页失败 ⇒ 屏上已经有登录入口（`renderScan` 的未登录态），人仍能走 */
     }
@@ -185,8 +185,8 @@ export function createMachineApp({ doc, api, location = globalThis.location, sto
     //    也**不**再 dispatch 一条错误：那句话已经在屏上，重复渲染只会让同一件事出现两次。
     if (machineBatchBlocked(state.data)) return
     const batchNo = machineBatchRequired(state.data) ? machineBatchNo(state.data) : undefined
-    const workerId = api.worker()?.workerId ?? null
-    const clientRequestId = resumePending(readPending(), { token, workerId }) ?? newRequestId()
+    const workerId = (_v3 => _v3 != null ? _v3 : null)((_v1 => _v1 == null ? void 0 : _v1.workerId)(api.worker()))
+    const clientRequestId = (_v2 => _v2 != null ? _v2 : newRequestId())(resumePending(readPending(), { token, workerId }))
     dispatch({ type: 'reportStart' })
     // 发出**之前**落盘：否则「已发出、答复丢了」这段窗口在刷新后无据可查
     writePending({ token, workerId, requestId: clientRequestId })
@@ -196,12 +196,12 @@ export function createMachineApp({ doc, api, location = globalThis.location, sto
       dispatch({ type: 'reported', receipt })
     } catch (e) {
       // 只有「服务端答复过」才算有结论（`err.status` 缺失 = 无 HTTP 响应：断网/超时）
-      if (e?.status !== undefined) clearPending()
-      if (e?.code === SESSION_EXPIRED) {
+      if ((e == null ? void 0 : e.status) !== undefined) clearPending()
+      if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
         dispatch({ type: 'failed', error: '登录已失效：请先用工号 + PIN 登录本台设备，再扫码报工' })
         return
       }
-      dispatch({ type: 'reportFailed', error: e?.message ?? String(e) })
+      dispatch({ type: 'reportFailed', error: (_v4 => _v4 != null ? _v4 : String(e))((e == null ? void 0 : e.message)) })
     }
   }
 
@@ -226,11 +226,11 @@ export function createMachineApp({ doc, api, location = globalThis.location, sto
       const receipt = await api.reportRework({ token, reason })
       dispatch({ type: 'reworkDone', receipt })
     } catch (e) {
-      if (e?.code === SESSION_EXPIRED) {
+      if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
         dispatch({ type: 'failed', error: '登录已失效：请先用工号 + PIN 登录本台设备，再扫码报返工' })
         return
       }
-      dispatch({ type: 'reworkFailed', error: e?.message ?? String(e) })
+      dispatch({ type: 'reworkFailed', error: (_v5 => _v5 != null ? _v5 : String(e))((e == null ? void 0 : e.message)) })
     }
   }
 
@@ -269,6 +269,6 @@ export async function boot() {
   return app
 }
 
-if (globalThis.document?.getElementById?.('machine-root')) {
+if ((globalThis.document == null ? void 0 : (globalThis.document.getElementById == null ? void 0 : globalThis.document.getElementById('machine-root')))) {
   boot()
 }

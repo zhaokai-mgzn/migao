@@ -47,9 +47,9 @@ test('打印走独立文档：@page 50mm × 70mm，只含标签行（成品入�
 
 test('数据来自报工回执 finished_inbound；工人页**不再有**出库按钮 / 出库请求', () => {
   // ① 回执 → 状态（api 映射 + 装配层两个入口）
-  assert.match(api, /finishedInbound: data\.finished_inbound \?\? null/)
-  assert.match(app, /finishedInbound: r\.finishedInbound/)
-  assert.match(app, /finishedInbound: view\.finished_inbound \?\? null/)
+  assert.match(api, /finishedInbound: \(data\.finished_inbound != null \? data\.finished_inbound : null\)/)
+  assert.match(app, /finishedInbound:[\s\S]{0,160}r\.finishedInbound/)
+  assert.match(app, /finishedInbound: \(view\.finished_inbound != null \? view\.finished_inbound : null\)/)
   // ② 出库按钮 / 出库调用已撤（用户 2026-10-26 裁定：打包 = 入库）
   assert.doesNotMatch(render, /wh5-fl-out/)
   assert.doesNotMatch(api, /request\('\/api\/worker\/stock\/finished-outbound'/, '页面不再发这条出库请求（注释里保留端点说明不算）')

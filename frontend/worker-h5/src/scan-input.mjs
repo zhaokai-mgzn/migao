@@ -25,7 +25,7 @@ const TENANT_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{1,31}$/
  * @returns {string} 码值；无法取出（空 / 纯空白 / URL 里没有码键）⇒ `''`（调用方据此**不发请求**）
  */
 export function parseScanInput(raw) {
-  const text = (raw ?? '').toString().trim()
+  const text = ((raw != null ? raw : '')).toString().trim()
   if (!text) return ''
 
   // 只有看起来像 URL（含协议）或站点内绝对路径时才走 URL 解析；否则**原样**当码值
@@ -90,7 +90,7 @@ export function deviceHomeFromLocation(href) {
   const page = url.searchParams.get('page')
   return {
     page: DEVICE_HOME_PAGES.includes(page) ? page : null,
-    once: ONCE_VALUES.includes((url.searchParams.get('keep') ?? '').toLowerCase()),
+    once: ONCE_VALUES.includes(((_v1 => _v1 != null ? _v1 : '')(url.searchParams.get('keep'))).toLowerCase()),
   }
 }
 
@@ -121,5 +121,5 @@ export function enterpriseCodeFromLocation(href) {
  * @returns {string} 归一小写后的编码；空 / 空白 / 非字符串 ⇒ `''`（照旧原样提交，由服务端判）
  */
 export function normalizeEnterpriseCode(value) {
-  return String(value ?? '').trim().toLowerCase()
+  return String((value != null ? value : '')).trim().toLowerCase()
 }

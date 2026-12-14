@@ -41,7 +41,7 @@ export const LOGISTICS_TYPES = [
  * @returns {string} 词表内的取值（词表外的值不猜测 ⇒ 回落到 `express`，与列默认一致）
  */
 export function defaultLogisticsType(order) {
-  const value = order?.logistics_type
+  const value = (order == null ? void 0 : order.logistics_type)
   return LOGISTICS_TYPES.some((type) => type.value === value) ? value : 'express'
 }
 
@@ -56,13 +56,13 @@ export function defaultLogisticsType(order) {
  */
 export function prefillFromRecognition(fields) {
   const valueOf = (key) => {
-    const cell = (fields ?? []).find((f) => f?.key === key)
+    const cell = ((fields != null ? fields : [])).find((f) => (f == null ? void 0 : f.key) === key)
     // 🔴 `value` 为 null / 空串 ⇒ 空串（**不是** 0、不是 "0"、不是任何默认值）
     return cell && typeof cell.value === 'string' && cell.value.trim() !== '' ? cell.value.trim() : ''
   }
-  const uncertain = (fields ?? [])
+  const uncertain = ((fields != null ? fields : []))
     .filter((f) => f && (!f.value || String(f.value).trim() === ''))
-    .map((f) => ({ key: f.key, label: f.label ?? f.key, reason: f.reason ?? '识别不确定，请手工填写' }))
+    .map((f) => ({ key: f.key, label: (f.label != null ? f.label : f.key), reason: (f.reason != null ? f.reason : '识别不确定，请手工填写') }))
   return {
     orderNo: valueOf('order_no'),
     productName: valueOf('product_name'),
@@ -90,14 +90,14 @@ export function prefillFromRecognition(fields) {
  */
 export function buildShipBody({ trackingNo, logisticsCompany, logisticsType, photoRefs, recognition, items } = {}) {
   const body = {
-    trackingNo: trackingNo ?? '',
-    items: (items ?? []).map((it) => ({
-      order_item_id: it.order_item_id ?? null,
-      product_name: it.product_name ?? null,
+    trackingNo: (trackingNo != null ? trackingNo : ''),
+    items: ((items != null ? items : [])).map((it) => ({
+      order_item_id: (it.order_item_id != null ? it.order_item_id : null),
+      product_name: (it.product_name != null ? it.product_name : null),
       shipped_quantity: it.shipped_quantity,
       unit: it.unit,
-      set_count: it.set_count ?? null,
-      roll_count: it.roll_count ?? null,
+      set_count: (it.set_count != null ? it.set_count : null),
+      roll_count: (it.roll_count != null ? it.roll_count : null),
     })),
   }
   if (logisticsCompany) body.logisticsCompany = logisticsCompany
@@ -119,10 +119,10 @@ export function buildShipBody({ trackingNo, logisticsCompany, logisticsType, pho
  */
 export function formatShippedTotals(totals) {
   if (!totals) return '—'
-  const byUnit = totals.by_unit ?? {}
+  const byUnit = (totals.by_unit != null ? totals.by_unit : {})
   const parts = Object.entries(byUnit).map(([unit, qty]) => `${qty}${unit}`)
-  const sets = Number(totals.set_count ?? 0)
-  const rolls = Number(totals.roll_count ?? 0)
+  const sets = Number((totals.set_count != null ? totals.set_count : 0))
+  const rolls = Number((totals.roll_count != null ? totals.roll_count : 0))
   if (sets > 0) parts.push(`${sets}套`)
   if (rolls > 0) parts.push(`${rolls}卷`)
   return parts.length > 0 ? parts.join(' / ') : '—'
@@ -130,7 +130,7 @@ export function formatShippedTotals(totals) {
 
 /** 极简 HTML 转义（与 `render.mjs` 同一取舍：文本一律转义，避免把识别原文当标记渲染）。 */
 function esc(v) {
-  return String(v ?? '').replace(/[&<>"']/g, (c) => (
+  return String((v != null ? v : '')).replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 }
 
@@ -144,19 +144,19 @@ export function renderShipmentSummary(view) {
   // 没有任何发货单 ⇒ **不渲染空壳**（页面上出现一块「实发：—」的空面板只会让工人以为出错了）
   if (!Array.isArray(view.shipments) || view.shipments.length === 0) return ''
   const rows = view.shipments.map((s) => {
-    const items = (s.items ?? []).map((it) =>
-      `<li>${esc(it.product_name ?? '—')}：<b>${esc(it.shipped_quantity)}${esc(it.unit)}</b>`
+    const items = ((s.items != null ? s.items : [])).map((it) =>
+      `<li>${esc((it.product_name != null ? it.product_name : '—'))}：<b>${esc(it.shipped_quantity)}${esc(it.unit)}</b>`
       + `${it.roll_count ? `（${esc(it.roll_count)} 卷）` : ''}`
       + `${it.set_count ? `（${esc(it.set_count)} 套）` : ''}</li>`).join('')
-    const photos = (s.photo_refs ?? []).length
+    const photos = ((s.photo_refs != null ? s.photo_refs : [])).length
     const unpack = s.unpacked_at
       ? `<p class="wh5-unpack">已撤销打包：${esc(s.unpack_reason)}（${esc(s.unpacked_by)}）</p>`
       : ''
     return `<section class="wh5-shipment">
       <h3>发货单 ${esc(s.shipment_no)}</h3>
       <ul>${items}</ul>
-      <p>单号：${esc(s.tracking_no ?? '—')}　承运商：${esc(s.logistics_company ?? '—')}</p>
-      <p>经手：${esc(s.shipped_by ?? s.packed_by ?? '—')}　照片：${photos} 张</p>
+      <p>单号：${esc((s.tracking_no != null ? s.tracking_no : '—'))}　承运商：${esc((s.logistics_company != null ? s.logistics_company : '—'))}</p>
+      <p>经手：${esc((_v1 => _v1 != null ? _v1 : '—')((s.shipped_by != null ? s.shipped_by : s.packed_by)))}　照片：${photos} 张</p>
       ${unpack}
     </section>`
   }).join('')
@@ -254,7 +254,7 @@ export function shipLabelDateText(value) {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: SHIP_LABEL_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
   }).formatToParts(at)
-  const pick = (type) => parts.find((part) => part.type === type)?.value ?? ''
+  const pick = (type) => (_v2 => _v2 != null ? _v2 : '')((_v1 => _v1 == null ? void 0 : _v1.value)(parts.find((part) => part.type === type)))
   const year = pick('year')
   const month = pick('month')
   const day = pick('day')
@@ -263,14 +263,14 @@ export function shipLabelDateText(value) {
 
 /** 物流类型：服务端已给展示名就照用；没给（未采集 / 未知取值）⇒ `—`，**绝不回退「快递」**。 */
 function logisticsText(order) {
-  const label = order?.logistics_type_label
+  const label = (order == null ? void 0 : order.logistics_type_label)
   return labelText(label)
 }
 
 /** 套数：只读服务端给的 `total_sets` / `completed_sets`，不自己数（第二份完工口径）。 */
 function setsText(order) {
-  const total = Number(order?.total_sets)
-  const completed = Number(order?.completed_sets)
+  const total = Number((order == null ? void 0 : order.total_sets))
+  const completed = Number((order == null ? void 0 : order.completed_sets))
   if (!Number.isFinite(total) || total <= 0) return SHIP_LABEL_MISSING
   if (completed === total) return `${total} 套（全完工）`
   return `${completed}/${total} 套`
@@ -292,10 +292,10 @@ export function buildShipLabelRows(order) {
   const rows = [
     // 订单号**必须可折行**（2026-11-01 商米 V2s 真机：17 位单号被 nowrap+ellipsis 截成
     // `20261101275210…` —— 纸上的单号是要拿去对单/查件的，截断等于没印）。
-    { key: 'order_no', label: '订单号', value: labelText(order?.order_no), multiline: true },
-    { key: 'consignee', label: '收货人', value: labelText(order?.customer_name) },
-    { key: 'customer_phone', label: '电话', value: labelText(order?.customer_phone) },
-    { key: 'customer_address', label: '地址', value: labelText(order?.customer_address), multiline: true },
+    { key: 'order_no', label: '订单号', value: labelText((order == null ? void 0 : order.order_no)), multiline: true },
+    { key: 'consignee', label: '收货人', value: labelText((order == null ? void 0 : order.customer_name)) },
+    { key: 'customer_phone', label: '电话', value: labelText((order == null ? void 0 : order.customer_phone)) },
+    { key: 'customer_address', label: '地址', value: labelText((order == null ? void 0 : order.customer_address)), multiline: true },
   ]
   /**
    * 随货标识（issue #7856，用户 2026-10-26「成品出库单标签都要加上帘种，和安装信息」）。
@@ -306,9 +306,9 @@ export function buildShipLabelRows(order) {
    */
   const optionalText = (value) => (value == null ? '' : String(value).trim())
   for (const [key, label, value, multiline] of [
-    ['curtain_types', '帘种', optionalText(order?.curtain_types)],
-    ['install_community', '安装小区', optionalText(order?.install_community)],
-    ['install_rooms', '安装位置', optionalText(order?.install_rooms), true],
+    ['curtain_types', '帘种', optionalText((order == null ? void 0 : order.curtain_types))],
+    ['install_community', '安装小区', optionalText((order == null ? void 0 : order.install_community))],
+    ['install_rooms', '安装位置', optionalText((order == null ? void 0 : order.install_rooms)), true],
   ]) {
     if (value !== '') rows.push({ key, label, value, ...(multiline ? { multiline: true } : {}) })
   }
@@ -317,11 +317,11 @@ export function buildShipLabelRows(order) {
     // 商家后台的「物流方式」= `shippingMethod`（物流发货 / 无需物流），同一个词两端口径不同
     // 会让工人与商家对不上话。逐字对齐商家发货页 / 行内快捷发货的「物流类型」。
     { key: 'logistics_type', label: '物流类型', value: logisticsText(order) },
-    { key: 'logistics_company', label: '物流公司', value: labelText(order?.logistics_company) },
-    { key: 'order_date', label: '下单日期', value: shipLabelDateText(order?.created_at) },
+    { key: 'logistics_company', label: '物流公司', value: labelText((order == null ? void 0 : order.logistics_company)) },
+    { key: 'order_date', label: '下单日期', value: shipLabelDateText((order == null ? void 0 : order.created_at)) },
     { key: 'sets', label: '套数', value: setsText(order) },
   )
-  const remark = order?.remark == null ? '' : String(order.remark).trim()
+  const remark = (order == null ? void 0 : order.remark) == null ? '' : String(order.remark).trim()
   if (remark !== '') {
     rows.push({ key: 'remark', label: '备注', value: remark, multiline: true })
   }
@@ -349,14 +349,14 @@ export function renderShipLabel(order) {
  * 不催促、不责备（§31 P4）。
  */
 export function renderReadyOrders(payload) {
-  const items = Array.isArray(payload?.items) ? payload.items : []
+  const items = Array.isArray((payload == null ? void 0 : payload.items)) ? payload.items : []
   const count = items.length
   // 🔴 0 单时那句「（全部套已完工）」没有指代对象（真机读数 2026-11-01：「待出库 0 单（全部套已完工）」
   // 自相矛盾）—— 括号是**结论**，只在有单时说。
   const countLine = count === 0
     ? '<p class="wh5-ready-count" id="wh5-ready-count">待出库 0 单</p>'
     : `<p class="wh5-ready-count" id="wh5-ready-count">待出库 ${count} 单（全部套已完工）</p>`
-  const truncated = payload?.scan?.truncated
+  const truncated = (payload == null ? void 0 : (payload.scan == null ? void 0 : payload.scan.truncated))
     ? `<p class="wh5-ready-more" id="wh5-ready-truncated">还有更多单未列出（本次最多 ${esc(payload.scan.limit)} 单），发完再来刷新</p>`
     : ''
   if (count === 0) {
@@ -367,16 +367,16 @@ export function renderReadyOrders(payload) {
     </section>`
   }
   const rows = items.map((order, index) => {
-    const no = labelText(order?.order_no)
+    const no = labelText((order == null ? void 0 : order.order_no))
     const sets = setsText(order)
-    const logistics = [logisticsText(order), labelText(order?.logistics_company)]
+    const logistics = [logisticsText(order), labelText((order == null ? void 0 : order.logistics_company))]
       .filter((part) => part !== SHIP_LABEL_MISSING).join(' · ') || SHIP_LABEL_MISSING
     return `<li class="wh5-ready-row" id="wh5-ready-${index}">
       <p class="wh5-ready-no" id="wh5-ready-no-${index}">${esc(no)}</p>
-      <p class="wh5-ready-sub">收货人：${esc(labelText(order?.customer_name))}　电话：${esc(labelText(order?.customer_phone))}</p>
-      <p class="wh5-ready-sub wh5-ready-addr">地址：${esc(labelText(order?.customer_address))}</p>
+      <p class="wh5-ready-sub">收货人：${esc(labelText((order == null ? void 0 : order.customer_name)))}　电话：${esc(labelText((order == null ? void 0 : order.customer_phone)))}</p>
+      <p class="wh5-ready-sub wh5-ready-addr">地址：${esc(labelText((order == null ? void 0 : order.customer_address)))}</p>
       <p class="wh5-ready-sub">${esc(logistics)}　${esc(sets)}</p>
-      <button type="button" class="wh5-entry" id="wh5-label-${index}" data-label-order="${esc(order?.order_id ?? '')}">出库单</button>
+      <button type="button" class="wh5-entry" id="wh5-label-${index}" data-label-order="${esc((_v3 => _v3 != null ? _v3 : '')((order == null ? void 0 : order.order_id)))}">出库单</button>
     </li>`
   }).join('')
   return `<section class="wh5-ready" id="wh5-ready-orders">

@@ -27,7 +27,7 @@ export const DEFAULT_DIGITS = 3
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 
 /** HTML 转义（本模块自用；`render.mjs` / `machine.mjs` 各自的 `esc` 语义逐字相同）。 */
-export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c])
+export const esc = (v) => String((v != null ? v : '')).replace(/[&<>"']/g, (c) => ESCAPES[c])
 
 /** 数值 → 固定位数文本；`null` / 非数 ⇒ {@link EMPTY}（不显示 0）。 */
 export function fmtNumber(value, digits = DEFAULT_DIGITS) {
@@ -147,7 +147,7 @@ export function formatSpecValue(value, format) {
   if (format === 'formula') return formulaName(dataOr(value))
   if (format === 'selling_method') {
     const raw = dataOr(value)
-    return SELLING_METHOD_LABELS[raw] ?? raw
+    return (SELLING_METHOD_LABELS[raw] != null ? SELLING_METHOD_LABELS[raw] : raw)
   }
   // 🔴 判数**前**先 trim（issue #7002）：只 trim **字符串** ⇒ 非字符串的既有读数（含真 0）逐字不变。
   //    突变 / 判据 = tests/worker-h5-position-spec-whitespace.test.mjs（MC-141）。
@@ -278,12 +278,12 @@ export function specRows(position) {
     // 帘种：`curtain_type`（订单行快照）与 `position_kind`（工序实例）是**同一件事实的两处发源**，
     // 任一在场就够（issue #7739）；别的位置键照旧只读自己的键。
     const raw = spec.key === 'curtain_type'
-      ? (position?.curtain_type ?? position?.position_kind)
-      : position?.[spec.key]
+      ? ((_v1 => _v1 != null ? _v1 : (position == null ? void 0 : position.position_kind))((position == null ? void 0 : position.curtain_type)))
+      : (position == null ? void 0 : position[spec.key])
     // 报工屏数值**去尾零**（issue #7636）：`3.000米` → `3米`；机台屏仍走 `formatSpecValue` 原样
     const shown = trimTrailingZeros(formatSpecValue(raw, spec.format))
     if (shown === EMPTY) continue
-    rows.push({ key: spec.key, label: spec.label, text: `${shown}${spec.unit ?? ''}` })
+    rows.push({ key: spec.key, label: spec.label, text: `${shown}${(spec.unit != null ? spec.unit : '')}` })
   }
   // ⚠️ **未知键不上屏、也不静默消失**：服务端将来给 `positions[]` 追加新规格键时，两屏都**不会**显示它，
   // 但**判据会红**（键集覆盖在后端：`backend/admin-api/src/test/java/com/migao/admin/service/PositionDetailFieldsTest.java`
@@ -301,6 +301,6 @@ export function specRows(position) {
  * 放这里只为让两屏共用同一份 `DEFAULT_DIGITS`（不新增第二份默认值）。</p>
  */
 export function digitsOf(position) {
-  const digits = Number(position?.rounding?.digits)
+  const digits = Number((position == null ? void 0 : (position.rounding == null ? void 0 : position.rounding.digits)))
   return Number.isInteger(digits) && digits >= 0 && digits <= 3 ? digits : DEFAULT_DIGITS
 }

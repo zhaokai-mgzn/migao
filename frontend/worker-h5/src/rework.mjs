@@ -49,7 +49,7 @@ export const REWORK_FORBIDDEN = '本机未开「返工记录」页：请让管�
 
 /** 极简 HTML 转义（与 `render.mjs` / `shipment.mjs` 同口径）。 */
 function esc(value) {
-  return String(value ?? '').replace(/[&<>"']/g, (c) => (
+  return String((value != null ? value : '')).replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 }
 
@@ -98,7 +98,7 @@ export function formatReworkAt(value) {
  */
 export function buildReworkOperations(operations) {
   return (Array.isArray(operations) ? operations : [])
-    .map((op) => ({ name: text(op?.operation_name), qty: formatQty(op?.qty) }))
+    .map((op) => ({ name: text((op == null ? void 0 : op.operation_name)), qty: formatQty((op == null ? void 0 : op.qty)) }))
     .filter((op) => op.name !== '')
     .map((op) => (op.qty === '' ? op.name : `${op.name} ×${op.qty}`))
 }
@@ -114,19 +114,19 @@ export function buildReworkOperations(operations) {
  */
 export function buildReworkRow(order) {
   const cells = []
-  const orderNo = text(order?.order_no)
+  const orderNo = text((order == null ? void 0 : order.order_no))
   if (orderNo !== '') cells.push({ key: 'order_no', label: '订单号', text: orderNo })
-  const count = formatReworkCount(order?.rework_count)
+  const count = formatReworkCount((order == null ? void 0 : order.rework_count))
   if (count !== '') cells.push({ key: 'rework_count', label: '返工', text: count })
-  const at = formatReworkAt(order?.latest_rework_at)
+  const at = formatReworkAt((order == null ? void 0 : order.latest_rework_at))
   if (at !== '') cells.push({ key: 'latest_rework_at', label: '最近返工', text: at })
-  const reason = text(order?.latest_reason)
+  const reason = text((order == null ? void 0 : order.latest_reason))
   if (reason !== '') cells.push({ key: 'latest_reason', label: '原因', text: reason })
-  const operations = buildReworkOperations(order?.operations)
+  const operations = buildReworkOperations((order == null ? void 0 : order.operations))
   if (operations.length > 0) {
     cells.push({ key: 'operations', label: '涉及工序', text: operations.join('、') })
   }
-  return { key: text(order?.processing_order_id), heading: text(order?.processing_order_no), cells }
+  return { key: text((order == null ? void 0 : order.processing_order_id)), heading: text((order == null ? void 0 : order.processing_order_no)), cells }
 }
 
 /** 一张加工单的卡片（`index` 只用来造稳定 id：判据按 id 取，不按文案）。 */
@@ -153,7 +153,7 @@ export function renderReworkRow(order, index) {
  * 空态只说**事实**（读了、真没有），不催促、不责备（`migao-dev-flow` §31 P4）。
  */
 export function renderReworkList(payload) {
-  const orders = Array.isArray(payload?.orders) ? payload.orders : []
+  const orders = Array.isArray((payload == null ? void 0 : payload.orders)) ? payload.orders : []
   const countLine = `<p class="wh5-ready-count" id="wh5-rework-count">共 ${orders.length} 张加工单有返工报工</p>`
   if (orders.length === 0) {
     return `<section class="wh5-ready" id="wh5-rework-orders">
@@ -174,9 +174,9 @@ export function renderReworkList(payload) {
  * @returns {string} 读不到工人 ⇒ `''`（页头整块不出现；列表仍然可用）
  */
 export function renderPageHeader(worker) {
-  const name = text(worker?.workerName ?? worker?.worker_name)
+  const name = text((_v1 => _v1 != null ? _v1 : (worker == null ? void 0 : worker.worker_name))((worker == null ? void 0 : worker.workerName)))
   if (name === '') return ''
-  const no = text(worker?.workerNo ?? worker?.worker_no)
+  const no = text((_v2 => _v2 != null ? _v2 : (worker == null ? void 0 : worker.worker_no))((worker == null ? void 0 : worker.workerNo)))
   return `<header class="wh5-header">
     <span class="wh5-worker" id="wh5-current-worker">当前工人：${esc(name)}${no === '' ? '' : `（工号 ${esc(no)}）`}</span>
     <a class="wh5-ghost" id="wh5-rework-back" href="${REWORK_LOGIN_HREF}">返回报工</a>
@@ -213,7 +213,7 @@ export function renderReworkForbidden() {
  * @returns {string} 非空人话（兜底 {@link REWORK_UNREADABLE}）
  */
 export function unreadableReason(err) {
-  const message = typeof err?.message === 'string' ? err.message.trim() : ''
+  const message = typeof (err == null ? void 0 : err.message) === 'string' ? err.message.trim() : ''
   return message === '' ? REWORK_UNREADABLE : message
 }
 

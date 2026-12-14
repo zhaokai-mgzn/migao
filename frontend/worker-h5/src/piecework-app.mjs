@@ -18,7 +18,7 @@ export const PIECEWORK_LOGIN_HREF = './'
 /** 从 URL 读 `?month=YYYY-MM`（深链用；缺省 = 服务端按当前自然月）。 */
 export function monthFromLocation(location) {
   try {
-    const search = typeof location === 'string' ? location.split('?')[1] ?? '' : location?.search ?? ''
+    const search = typeof location === 'string' ? (_v1 => _v1 != null ? _v1 : '')(location.split('?')[1]) : (_v1 => _v1 != null ? _v1 : '')((location == null ? void 0 : location.search))
     const month = new URLSearchParams(search).get('month')
     return month && /^\d{4}-\d{2}$/.test(month) ? month : ''
   } catch {
@@ -28,7 +28,7 @@ export function monthFromLocation(location) {
 
 /** HTML 转义（与 render.mjs 同口径）。 */
 function esc(value) {
-  return String(value ?? '')
+  return String((value != null ? value : ''))
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -43,8 +43,8 @@ function esc(value) {
  * 否则上一班没登出时下一个人看到的是别人的工资。
  */
 function pageHeader(worker) {
-  const name = esc(worker?.workerName ?? '')
-  const no = esc(worker?.workerNo ?? '')
+  const name = esc((_v2 => _v2 != null ? _v2 : '')((worker == null ? void 0 : worker.workerName)))
+  const no = esc((_v3 => _v3 != null ? _v3 : '')((worker == null ? void 0 : worker.workerNo)))
   if (!name) return ''
   return `<header class="wh5-header">
     <span class="wh5-worker" id="wh5-current-worker">当前工人：${name}${no ? `（工号 ${no}）` : ''}</span>
@@ -94,14 +94,14 @@ export function createPieceworkApp({ doc, api, location = globalThis.location, r
       html = renderPiecework(data)
       draw()
     } catch (e) {
-      if (e?.code === SESSION_EXPIRED) {
+      if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
         goLogin()
         return
       }
       // 读数形状 / 网络失败：**显式**上屏（涉钱面不静默当 0）
       html = `<section class="wh5-card">
         <h1 class="wh5-title">我的计件</h1>
-        <p class="wh5-error" id="wh5-piecework-error">${e?.message ?? PIECEWORK_UNREADABLE}</p>
+        <p class="wh5-error" id="wh5-piecework-error">${(_v4 => _v4 != null ? _v4 : PIECEWORK_UNREADABLE)((e == null ? void 0 : e.message))}</p>
       </section>`
       draw()
     }
@@ -138,7 +138,7 @@ export function createPieceworkApp({ doc, api, location = globalThis.location, r
       try {
         worker = await api.currentWorker()
       } catch (e) {
-        if (e?.code === SESSION_EXPIRED) {
+        if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
           goLogin()
           return
         }
@@ -160,6 +160,6 @@ export async function boot() {
   return app
 }
 
-if (globalThis.document?.getElementById?.('piecework-root')) {
+if ((globalThis.document == null ? void 0 : (globalThis.document.getElementById == null ? void 0 : globalThis.document.getElementById('piecework-root')))) {
   boot()
 }

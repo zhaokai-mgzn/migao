@@ -46,7 +46,7 @@
  * @returns {string}
  */
 export function operationDisplayName(op) {
-  const logical = (op?.logical_name ?? '').trim() || (op?.operation ?? '').trim() || (op?.operation_name ?? '').trim()
-  const position = (op?.position ?? '').trim()
+  const logical = ((_v1 => _v1 != null ? _v1 : '')((op == null ? void 0 : op.logical_name))).trim() || ((_v2 => _v2 != null ? _v2 : '')((op == null ? void 0 : op.operation))).trim() || ((_v3 => _v3 != null ? _v3 : '')((op == null ? void 0 : op.operation_name))).trim()
+  const position = ((_v4 => _v4 != null ? _v4 : '')((op == null ? void 0 : op.position))).trim()
   return logical && position ? `${logical} · ${position}` : logical
 }

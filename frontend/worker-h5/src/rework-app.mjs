@@ -52,16 +52,16 @@ export function createReworkApp({ doc, api, replace = null }) {
   async function load() {
     try {
       const data = await api.listReworkOrders()
-      orders = Array.isArray(data?.orders) ? data.orders : []
+      orders = Array.isArray((data == null ? void 0 : data.orders)) ? data.orders : []
       html = renderReworkList({ orders })
       draw()
     } catch (e) {
-      if (e?.code === SESSION_EXPIRED) {
+      if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
         goLogin()
         return
       }
       // 页面没开（403）与「读不到」（网络 / 5xx）是**两个事实**，工人该做的事也不同
-      html = e?.status === HTTP_FORBIDDEN ? renderReworkForbidden() : renderReworkUnreadable(e)
+      html = (e == null ? void 0 : e.status) === HTTP_FORBIDDEN ? renderReworkForbidden() : renderReworkUnreadable(e)
       draw()
     }
   }
@@ -98,7 +98,7 @@ export function createReworkApp({ doc, api, replace = null }) {
       try {
         worker = await api.currentWorker()
       } catch (e) {
-        if (e?.code === SESSION_EXPIRED) {
+        if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
           goLogin()
           return
         }
@@ -119,6 +119,6 @@ export async function boot() {
   return app
 }
 
-if (globalThis.document?.getElementById?.('rework-root')) {
+if ((globalThis.document == null ? void 0 : (globalThis.document.getElementById == null ? void 0 : globalThis.document.getElementById('rework-root')))) {
   boot()
 }
