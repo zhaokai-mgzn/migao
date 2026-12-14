@@ -250,8 +250,7 @@ describe('OperationPricePanel（工序与部位单价域，issue #6585）', () =
     expect(screen.getByTestId('matrix-row-三边')).toBeInTheDocument()
   })
 
-  it('⑨ 工序已删、只剩单价行：行上标「工序已删除」，抽屉说实话且给得出清理出口（issue #9830）', async () => {
-    vi.mocked(productionApi.getOperationsCatalog).mockResolvedValue(
+  it('⑨ 工序已删、只剩单价行：行上标「工序已删除」，抽屉说实话且给得出清理出口（issue #9830）', async () => {    vi.mocked(productionApi.getOperationsCatalog).mockResolvedValue(
       ok({
         total: 1,
         groups: [{ group: '车位', operations: [{ id: 'op-1', name: '三边', group: '车位', unit: '米' }] }],
@@ -277,5 +276,53 @@ describe('OperationPricePanel（工序与部位单价域，issue #6585）', () =
     // ② 有出口：清理这条残留单价行（后端自带护栏，仍在库里的工序一律 422）
     await userEvent.click(screen.getByTestId('operations-manage-clean-orphan'))
     await waitFor(() => expect(productionApi.deleteOperationPosition).toHaveBeenCalledWith('cell-old'))
+  })
+
+  /**
+   * **类级判据**（issue #9837）：「内部模型词当界面语言」这一类缺陷的元守卫。
+   *
+   * 今天的三张线上单（#9825 停用看不出 / #9826 删了还留着 / #9830 残留行没出口）各自只落在一种行状态上，
+   * 所以这里**四种状态同时上屏**（已定价 / 未定价 / 已停用 / 工序已删）—— 只测一态等于没测。
+   * 禁词表 = 这一屏改前真实泄漏过的词（价目行 / 变体 / 关联 / 矩阵）：文案再回退成内部语言 ⇒ 本用例红。
+   */
+  it('⑩ 类级：上屏文案不出现内部模型词（价目行 / 变体 / 关联 / 矩阵），四种行状态同时覆盖', async () => {
+    vi.mocked(productionApi.getOperationsCatalog).mockResolvedValue(
+      ok({
+        total: 3,
+        groups: [
+          {
+            group: '车位',
+            operations: [
+              { id: 'op-1', name: '三边', group: '车位', unit: '米' },
+              { id: 'op-2', name: '打孔', group: '车位', unit: '孔' },
+              { id: 'op-3', name: '停用工序', group: '车位', unit: '件', status: 'disabled' },
+            ],
+          },
+        ],
+      }) as never,
+    )
+    vi.mocked(productionApi.getOperationPositions).mockResolvedValue(
+      ok([
+        { id: 'c1', operation: '三边', position: '通用', unit_price: 0.4, variant_operation_id: 'op-1', group: '车位', unit: '米' },
+        { id: 'c2', operation: '打孔', position: '通用', unit_price: null, variant_operation_id: 'op-2', group: '车位', unit: '孔' },
+        { id: 'c3', operation: '停用工序', position: '通用', unit_price: 0.2, variant_operation_id: 'op-3', group: '车位', unit: '件' },
+        { id: 'c4', operation: '已删工序', position: '通用', unit_price: 0.5, variant_operation_id: null, group: '车位', unit: '件' },
+      ]) as never,
+    )
+
+    render(<OperationPricePanel />)
+    await screen.findByTestId('matrix-row-已删工序')
+
+    // 抽屉里也扫（改前那些词主要在抽屉：价目行 / 变体 / 关联）—— 两态各开一次
+    await userEvent.click(screen.getByTestId('matrix-manage-三边'))
+    await screen.findByTestId('operations-manage-drawer')
+    await userEvent.click(screen.getByTestId('operations-manage-close'))
+    await userEvent.click(screen.getByTestId('matrix-manage-已删工序'))
+    await screen.findByTestId('operations-manage-residual')
+
+    const text = document.body.textContent ?? ''
+    for (const word of ['价目行', '变体', '关联', '矩阵']) {
+      expect(text).not.toContain(word)
+    }
   })
 })

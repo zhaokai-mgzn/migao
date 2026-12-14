@@ -100,8 +100,14 @@ vi.mock('@/lib/api', () => ({
   },
   uploadApi: { uploadImage: () => Promise.resolve(ok({ url: '' })) },
   productionApi: {
+    // 真读面每一格都能解析到工序（`variant_operation_id` 非 null）；缺了它就是「无对应工序」态，
+    // 那一态**不可定价**（写面护栏见 issue #9830 / #9837）—— 本判据要证明的是「可交互写面」，
+    // 所以夹具必须是可用的那一态
     getOperationPositions: () =>
-      Promise.resolve(ok([{ id: 'pos-精裁', operation: '精裁', position: '布帘', unit_price: 12 }])),
+      Promise.resolve(ok([{
+        id: 'pos-精裁', operation: '精裁', position: '通用', unit_price: 12,
+        variant_operation_id: 'op-精裁', group: '裁剪', unit: '套',
+      }])),
     getRoutings: () =>
       Promise.resolve(
         ok({
@@ -132,7 +138,11 @@ vi.mock('@/lib/api', () => ({
         }),
       ),
     updateCraftCalcConfig: () => Promise.resolve(ok({ source: 'stored', config: {} })),
-    getOperationsCatalog: () => Promise.resolve(ok({ total: 0, groups: [] })),
+    getOperationsCatalog: () =>
+      Promise.resolve(ok({
+        total: 1,
+        groups: [{ group: '裁剪', operations: [{ id: 'op-精裁', name: '精裁', group: '裁剪', unit: '套' }] }],
+      })),
     getRouteRules: () => Promise.resolve(ok([])),
     getRouteRuleOptions: () => Promise.resolve(ok({})),
   },

@@ -1252,13 +1252,13 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     const row = screen.getByTestId('matrix-row-裁剪')
     const cell = within(row).getByTestId('operation-price-裁剪')
     expect(cell).toHaveAttribute('data-state', 'no_row')
-    expect(cell).toHaveTextContent('无价目行')
+    expect(cell).toHaveTextContent('不可用')
     // **不得**与「未定价」混用（同仓纪律：未定价 ≠ ¥0.00；这里是**连价目行都没有**）
     expect(cell).not.toHaveTextContent('未定价')
     // 行尾照旧有「管理▸」⇒ 抽屉里可停用 / 删除（入口不再依赖价目行）
     expect(within(row).getByTestId('matrix-manage-裁剪')).toBeInTheDocument()
     // 分组 / 单位 从**工序库那一行**取（不是空）
-    expect(screen.getByTestId('matrix-meta-裁剪')).toHaveTextContent('裁剪 · 套')
+    expect(screen.getByTestId('matrix-meta-裁剪')).toHaveTextContent('套')
     // 就绪度第 ① 步如实报同一个缺口（与表**同一份可见计数**）
     expect(screen.getByTestId('readiness-step-operations')).toHaveTextContent('有 1 道工序没有价目行')
   })
@@ -1526,10 +1526,9 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     // 夹具里 `精裁` 必完（改前 ⇒ `matrix-must-finish-精裁` 那枚琥珀色标记在场）
     expect(document.body.querySelector('[data-testid^="matrix-must-finish-"]')).toBeNull()
     expect(screen.getByTestId('matrix-meta-精裁')).not.toHaveTextContent('必完')
-    // 列头 = `分组 · 单位 · 操作`（改前是 `分组 · 单位 · 必完 · 操作`）
+    // 列头 = `工序 · 单价 · 单位 · 操作`（issue #9837 起分组不再逐列；改前是 `分组 · 单位 · 必完 · 操作`）
     expect(screen.getByTestId('operation-workshop-table')).not.toHaveTextContent('必完')
-    // 移除的是「必完」，**不是**行尾元数据本身（`分组 · 单位` 逐字仍在）
-    expect(screen.getByTestId('matrix-meta-精裁')).toHaveTextContent('裁剪')
+    // 移除的是「必完」，**不是**量纲本身（单位逐字仍在；分组由**段标题**承担，不在行里重复）
     expect(screen.getByTestId('matrix-meta-精裁')).toHaveTextContent('套')
   })
 
@@ -1592,8 +1591,10 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
 
   it('⑰-④ 两态可区分：`¥0.00` 是真价（≠「未定价」）、`未定价`；第三态「不做」已随 #4951 退场（反向护栏）', async () => {
   mockGetOperationPositions.setDefault([
-  { id: 'p1', operation: '车被', position: '通用', unit_price: 0, ...NO_VARIANT },
-  { id: 'p2', operation: '韩褶', position: '通用', unit_price: null, ...NO_VARIANT },
+  // ⚠️ 这里判的是**价态**，行必须能解析到工序（`variant_operation_id` 非 null）；
+  //    6 键全 null 是「无对应工序」态，另有专项判据（issue #9830）
+  { id: 'p1', operation: '车被', position: '通用', unit_price: 0, variant_operation_id: 'op-车被' },
+  { id: 'p2', operation: '韩褶', position: '通用', unit_price: null, variant_operation_id: 'op-韩褶' },
   ])
   await renderOperations()
 
@@ -1619,7 +1620,7 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     // 三态**互斥且可区分**：`no_row` 必须写「无价目行」且**不带 ¥**（它既不是价 0 元、也不是未定价）
     expect(['priced', 'unpriced', 'no_row']).toContain(el.getAttribute('data-state'))
     if (el.getAttribute('data-state') === 'no_row') {
-      expect(el).toHaveTextContent('无价目行')
+      expect(el).toHaveTextContent('不可用')
       expect(el).not.toHaveTextContent('¥')
     }
     expect(el).not.toHaveTextContent('不做')
@@ -1806,12 +1807,13 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     await openManage('韩褶')
     expect(screen.queryByTestId(/^variant-row-/)).toBeNull()
     const empty = screen.getByTestId('operations-manage-empty')
-    // issue #4674 B：空态不再是一句死路文案 —— 说清**为什么**空 + 给**两个可点动作**
-    expect(empty).toHaveTextContent('都没有关联到它')
+    // issue #4674 B / #9830：空态不再是一句死路文案 —— 说清**为什么**空 + 给**可点动作**
+    // （目录里查不到这道工序 ⇒ 这一格是「无对应工序」的残留行，出口 = 清理这条单价行）
+    expect(empty).toHaveTextContent('已不在工序库里')
     expect(empty).not.toHaveTextContent('请核对各部位的适用性配置')
-    // issue #4886：「接入部位…」已随部位退场 ⇒ **不得**再摆这条死路按钮，删除入口才是出路
+    // issue #4886：「接入部位…」已随部位退场 ⇒ **不得**再摆这条死路按钮；出口 = 清理残留单价行
     expect(screen.queryByTestId('operations-manage-attach')).toBeNull()
-    expect(screen.getByTestId('operations-manage-delete-empty')).toBeInTheDocument()
+    expect(screen.getByTestId('operations-manage-clean-orphan')).toBeInTheDocument()
     // issue #4622：提示也用商家语言（不得再写「变体 / 工人端」这类内部术语）
     expect(empty).not.toHaveTextContent('变体')
     expect(empty).not.toHaveTextContent('工人端')
@@ -1854,7 +1856,7 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     // 说清**为什么**空（不再是「请核对各部位的适用性配置」这种死路指引）
     expect(empty).toHaveTextContent('测试22')
     expect(empty).toHaveTextContent('工序库')
-    expect(empty).toHaveTextContent('还没有任何价目行')
+    expect(empty).toHaveTextContent('没有可定价的单价行')
     expect(empty).not.toHaveTextContent('请核对适用性配置')
     // 出路 = 删除这道工序（**可点** —— 库里那一行在，就有事可做）
     expect(screen.getByTestId('operations-manage-delete-empty')).not.toBeDisabled()
@@ -2627,12 +2629,12 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     expect(text).toContain('计件单价（给工人）')
     expect(text).toContain('报工工资 = 数量 × 计件单价')
     expect(text).toContain('收顾客')
-    expect(text).toContain('加工项组合费用')
+    expect(text).toContain('加工费组合')
     // issue #4650 阶段 1：对客的那笔钱指到**工序的「适用条件」**（独立规则表已从界面移除）
     expect(text).toContain('适用条件')
     expect(text).not.toContain('条件工序规则')
-    // 用户裁定 A：这一屏的价是**给工人**的计件单价 —— 不得叫成「加工费 / 对客价」
-    expect(text).not.toContain('加工费')
+    // 用户裁定 A：这一屏的价是**给工人**的计件单价 —— 不得叫成「对客价」
+    // （「加工费组合」是**另一个域的名字**，指路文案必须能写出它，故不再把「加工费」整体列为禁词）
     expect(text).not.toContain('对客价')
   })
 
@@ -3254,6 +3256,8 @@ const MATRIX_120 = Array.from({ length: 30 }, (_, i) => `工序${i + 1}`).flatMa
     operation,
     position,
     unit_price: pi === 3 ? null : oi + pi,
+    // 真读面每一格都能解析到变体工序（`variant_operation_id` 非 null）；缺了它就是「无对应工序」态
+    variant_operation_id: `op-${operation}`,
   })),
 )
 
@@ -3278,10 +3282,10 @@ describe('工序单价表：一道工序一行（issue #4886 去部位化）', (
     expect(screen.queryByTestId(/^matrix-cell-/)).toBeNull()
     expect(screen.queryByTestId(/^matrix-applicable-/)).toBeNull()
     expect(screen.queryByTestId(/^drawer-applicable-/)).toBeNull()
-    // ④ 列头 = 工序 / 单价 / 分组 · 单位 · 操作（⚠️ #4961 起「必完」从列头退场）
+    // ④ 列头 = 工序 / 单价 / 单位 / 操作（⚠️ #4961 起「必完」退场；#9837 起分组由段标题承担、不再逐列）
     const table = screen.getByTestId('operation-workshop-table')
     const heads = within(table).getAllByRole('columnheader').map((th) => th.textContent)
-    expect(heads).toEqual(['工序', '单价', '分组 · 单位 · 操作'])
+    expect(heads).toEqual(['工序', '单价', '单位', '操作'])
   })
 
   it('收敛规则：按 `position` 字典序 → `id` 升序（与后端 `collapseToLogical` 同口径）⇒ 保留其 id 作改价寻址', async () => {
@@ -3665,12 +3669,13 @@ describe('#4677 工艺项两层改造（【工序】按车间分组 + 【打包�
     await renderOperations()
     const delivery = screen.getByTestId('operation-price-matrix')
 
-    // 列头**恰三列**（工序 / 单价 / 分组·单位·操作）—— 不是「工序 + 4 个部位」；
-    // ⚠️ #4961：第三列文案里的「必完」已退场
+    // 列头**恰四列**（工序 / 单价 / 单位 / 操作）—— 不是「工序 + 4 个部位」；
+    // ⚠️ #4961 起「必完」退场；#9837 起分组由段标题承担、不再逐列
     expect(within(delivery).getAllByRole('columnheader').map((c) => c.textContent)).toEqual([
       '工序',
       '单价',
-      '分组 · 单位 · 操作',
+      '单位',
+      '操作',
     ])
     // 一道工序**恰好一个**价节点（改前是「一个部位一个格」）
     expect(within(delivery).getAllByTestId(/^matrix-row-/).length)
@@ -3683,7 +3688,8 @@ describe('#4677 工艺项两层改造（【工序】按车间分组 + 【打包�
     expect(within(delivery).getByTestId('matrix-row-打包')).not.toHaveTextContent('必完')
     // 单位（套）在**行尾元数据**列（改前那一列独立区块把 `/套` 拼进价格里；合并后归位到行尾）
     expect(within(delivery).getByTestId('matrix-row-打包')).toHaveTextContent('套')
-    expect(within(delivery).getByTestId('matrix-row-打包')).toHaveTextContent('后道')
+    // 分组由**段标题**承担（#9837 起不在行里重复）——段标题用的是车间口径的展示名
+    expect(delivery).toHaveTextContent('后整')
     expect(within(delivery).getByTestId('matrix-row-打包')).toHaveTextContent('套')
   })
 
@@ -3713,7 +3719,7 @@ describe('#4677 工艺项两层改造（【工序】按车间分组 + 【打包�
       // issue #5875：状态域加第三态 `no_row`（无价目行）—— 它**不与**「未定价」混用
       expect(['priced', 'unpriced', 'no_row']).toContain(el.getAttribute('data-state'))
       if (el.getAttribute('data-state') === 'no_row') {
-        expect(el).toHaveTextContent('无价目行')
+        expect(el).toHaveTextContent('不可用')
       }
     }
   })
@@ -3735,12 +3741,12 @@ describe('#4677 工艺项两层改造（【工序】按车间分组 + 【打包�
     const row = screen.getByTestId('matrix-row-外帘装袋')
     const cell = within(row).getByTestId('operation-price-外帘装袋')
     expect(cell).toHaveAttribute('data-state', 'no_row')
-    expect(cell).toHaveTextContent('无价目行')
+    expect(cell).toHaveTextContent('不可用')
     expect(cell).not.toHaveTextContent('未定价')
     // ② 行尾照旧有「管理▸」⇒ 抽屉里可停用 / 删除
     expect(within(row).getByTestId('matrix-manage-外帘装袋')).toBeInTheDocument()
     // ③ 分组 · 单位 从**工序库那一行**取（库口径：后道 · 件）
-    expect(screen.getByTestId('matrix-meta-外帘装袋')).toHaveTextContent('后道 · 件')
+    expect(screen.getByTestId('matrix-meta-外帘装袋')).toHaveTextContent('件')
     // ④ **表头计数包含它**（就绪度第 ① 步与表头同一份 `operationsRows`）——
     //    本夹具另有未定价行，就绪度那一步的文案会优先报「未定价」（那一支由 ⑨c-② 覆盖）
     expect(screen.getByTestId('operation-price-matrix-total')).not.toHaveTextContent('9')

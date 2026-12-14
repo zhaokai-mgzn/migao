@@ -212,8 +212,15 @@ export function OperationPricePanel({
   // ── 行状态：一处判、一处渲染（行徽标 / 筛选 / 抽屉同源）──
   /** 这一行对应的工序库行（价目行优先，没有就看目录） */
   const entryOf = (row: MatrixRow) => row.library ?? allLibraryByName.get(row.operation) ?? null
-  /** 工序已从工序库删除、只剩这张单价行（清理出口在「设置」里，issue #9830） */
-  const isResidual = (row: MatrixRow) => row.cell != null && entryOf(row) == null
+  /**
+   * 工序已从工序库删除、只剩这张单价行（清理出口在「设置」里，issue #9830）。
+   *
+   * 🔴 判据 = **读面自己说解析不到**（`variant_operation_id == null`，后端 `positionRowView`
+   * 同一把尺）**且**目录里也没有这个名字 —— 只看「目录里没找到」会误判：
+   * 库口径变体名（`布三边`）× 逻辑名（`三边`）本来就对不上名（#5008 的教训），那不是孤儿。
+   */
+  const isResidual = (row: MatrixRow) =>
+    row.cell != null && row.cell.variant_operation_id == null && entryOf(row) == null
   const isUnpriced = (row: MatrixRow) =>
     row.cell != null && row.cell.unit_price == null && !isDisabled(row.operation)
   const counts = {
@@ -304,7 +311,7 @@ export function OperationPricePanel({
           <section className="rounded-lg border border-neutral-200 bg-white p-5" data-testid="operation-price-matrix">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-baseline gap-2">
-                <h2 className="text-base font-medium text-neutral-900">工序单价（给工人）</h2>
+                <h2 className="text-base font-medium text-neutral-900">计件单价（给工人）</h2>
                 <span className="text-sm text-neutral-500">
                   <span data-testid="operation-price-matrix-total">{operationsRows.length}</span> 道工序 ·
                   一道工序一个价
@@ -352,8 +359,8 @@ export function OperationPricePanel({
               </div>
             </div>
             <p className="mb-3 text-xs text-neutral-500">
-              工人报工工资 = 数量 × 这里的价；<span className="text-amber-700">未定价</span> = 还没定（
-              <strong>不是 0 元</strong>，真 0 元会显示 ¥0.00）。顾客那边的收费不在这里 ——
+              报工工资 = 数量 × 计件单价；<span className="text-amber-700">未定价</span> = 还没定（
+              <strong>不是 0 元</strong>，真 0 元会显示 ¥0.00）。收顾客的钱不在这里 ——
               在「加工费组合」和每道工序的「适用条件」里。
             </p>
 
