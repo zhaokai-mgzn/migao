@@ -14,7 +14,7 @@
  * 或者看到一个不存在的版本）。所以宁可显示「暂未发布」。
  */
 
-import { siteOrigin } from './site-domain'
+import { siteDomain, siteOrigin } from './site-domain'
 
 export type TerminalPlatform = 'windows' | 'android'
 
@@ -38,19 +38,18 @@ export const WINDOWS_MANIFEST_URL = '/terminal/latest.json'
 export const ANDROID_MANIFEST_URL = '/terminal/android/latest.json'
 
 /**
- * 清单的**服务端 origin** —— 与 `next.config.mjs` 的 rewrite 目标（`TERMINAL_MANIFEST_ORIGIN`）**同值**，
- * 两处缺省字面量由单测钉住（`corporate-download.test.tsx` 的「服务端读清单的 origin 与 rewrite 目标同值」）。
+ * 清单的**服务端 origin** —— 与 `next.config.mjs` 的 rewrite 目标同址（`app.<站点域>`）。
  *
  * 它是**兜底**落点（站点域读不到时才用）：浏览器侧那条同源转发是给浏览器用的，
  * 而服务端（Node）的 `fetch` **不认相对 URL**（`/terminal/latest.json` 直接抛 `Failed to parse URL`），
  * 所以服务端得有一个绝对地址 —— 这就是它。
+ *
+ * ⚠️ 不写字面量域名：站点域名只许从 `src/lib/site-domain.ts` 派生（issue #8941 的类级元守卫
+ * `frontend/admin-web/tests/unit/pages/site-domain.test.ts` 会判红）。
  */
-export const TERMINAL_MANIFEST_ORIGIN_DEFAULT = 'https://app.migaozn.com'
-
-/** 归一化后的清单 origin（容忍环境变量带末尾斜杠；空值回落缺省）。 */
 export function terminalManifestOrigin(): string {
   const raw = (process.env.TERMINAL_MANIFEST_ORIGIN || '').trim().replace(/\/+$/, '')
-  return raw || TERMINAL_MANIFEST_ORIGIN_DEFAULT
+  return raw || `https://app.${siteDomain()}`
 }
 
 /**

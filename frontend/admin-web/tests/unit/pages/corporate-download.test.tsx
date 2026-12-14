@@ -150,7 +150,7 @@ describe('官网下载页：清单正常时逐项展示（issue #8195）', () =>
     render(await DownloadPage())
 
     const urls = fetchMock.mock.calls.map((call) => String(call[0]))
-    expect(urls).toContain('https://app.migaozn.com/terminal/latest.json')
+    expect(urls).toContain('https://app.cytda.com/terminal/latest.json')
     expect(screen.getByRole('link', { name: /下载 Android 安装包/ })).toBeInTheDocument()
   })
 })
@@ -317,10 +317,11 @@ describe('结构：同源转发与入口（否则这页在线上打不到）', (
     expect(src).toMatch(/app\.migaozn\.com/)
   })
 
-  it('服务端读清单的 origin 与 rewrite 目标同值（两处都指向 app.migaozn.com，不各写各的）', () => {
+  it('服务端读清单的 origin 从站点域派生（不写死域名，否则 site-domain 的类级元守卫判红）', () => {
     const lib = readFileSync(join(pkg, 'src', 'lib', 'terminal-manifest.ts'), 'utf-8')
     const nextConfig = readFileSync(join(pkg, 'next.config.mjs'), 'utf-8')
-    expect(lib).toMatch(/app\.migaozn\.com/)
+    expect(lib).toMatch(/app\.\$\{siteDomain\(\)\}/)
+    expect(lib).toContain("from './site-domain'")
     expect(nextConfig).toMatch(/app\.migaozn\.com/)
   })
 
