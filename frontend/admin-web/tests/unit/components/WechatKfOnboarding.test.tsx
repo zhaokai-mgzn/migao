@@ -63,7 +63,7 @@ describe('WechatKfOnboarding（微信客服自助接入）', () => {
     render(<WechatKfOnboarding />)
 
     const ok = await screen.findByTestId('kf-servicer-ok-ch-1')
-    expect(ok).toHaveTextContent('已绑定 2 名兜底接待人')
+    expect(ok).toHaveTextContent('已绑定 2 名接待人员')
     expect(screen.queryByTestId('kf-servicer-missing-ch-1')).toBeNull()
   })
 
@@ -121,7 +121,7 @@ describe('WechatKfOnboarding（微信客服自助接入）', () => {
     expect(screen.getByTestId('kf-guide')).not.toHaveTextContent('并确保至少一名接待人员')
 
     // ① 口径反转：必须绑 1 名兜底接待人（0 人时企微池中会话谁也结束不了）
-    expect(screen.getByTestId('kf-reception-required')).toHaveTextContent('绑定 1 名兜底接待人')
+    expect(screen.getByTestId('kf-reception-required')).toHaveTextContent('绑定 1 名接待人员')
     expect(screen.getByTestId('kf-guide')).not.toHaveTextContent('不要给这个账号加接待人员')
 
     // ② 怎么用：AI 先答、人工只在本平台

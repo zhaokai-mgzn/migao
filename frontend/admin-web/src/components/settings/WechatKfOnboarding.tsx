@@ -106,7 +106,7 @@ export function WechatKfOnboarding() {
       setBusyId(channelId)
       try {
         await kfApi.bindServicer(channelId, userid)
-        setNotice({ kind: 'ok', text: '已绑定兜底接待人：以后企微把会话推进「待接入池」时，平台能主动结束本段并让 AI 继续接' })
+        setNotice({ kind: 'ok', text: '已绑定接待人员：以后企业微信把会话转为「待接入」时，平台能主动结束本段并让 AI 继续接待' })
         setCandidates((prev) => ({ ...prev, [channelId]: [] }))
         await load()
       } catch (e) {
@@ -339,19 +339,19 @@ export function WechatKfOnboarding() {
             ) : null}
           </Step>
 
-          <Step n={4} title="建客服账号 + 绑定 1 名兜底接待人" last>
+          <Step n={4} title="建客服账号 + 绑定 1 名接待人员" last>
             <p>
               微信客服 → 客服账号 → 添加客服账号；在账号详情复制 <b>客服账号 ID</b>（形如
               <code className="mx-1 font-mono">kfc…</code>，老账号是 <code className="font-mono">wk…</code>，以后台显示为准）。
             </p>
             <div
-              className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs leading-relaxed text-sky-900"
+              className="rounded-lg border border-primary-200 bg-primary-50 px-3 py-2 text-xs leading-relaxed text-primary-900"
               data-testid="kf-reception-required"
             >
-              <b>保存渠道后，在本页给这个账号绑定 1 名兜底接待人。</b>
-              顾客可能被企业微信推进「待接入池」，那种状态下本平台发不出消息，只有
-              <b>绑定过接待人</b>才能主动结束本段、让顾客下一条消息回到智能客服（否则这段会话谁也救不回来）。
-              绑定后 AI 仍按原规则接待，接待人只在异常时兜底。
+              <b>保存渠道后，在本页给这个账号绑定 1 名接待人员。</b>
+              顾客可能被企业微信转为「待接入」状态，那种状态下本平台发不出消息，只有
+              <b>绑定过接待人员</b>才能主动结束本段、让顾客下一条消息回到智能客服（否则这段会话谁也救不回来）。
+              绑定后 AI 仍按原规则接待，接待人员只在异常时接管。
             </div>
             <p className="text-xs text-neutral-500">
               应用托管的客服账号在企业微信后台<b>不能</b>编辑接待人员，只能由本页绑定。
@@ -528,7 +528,7 @@ export function WechatKfOnboarding() {
                         className="mt-1 text-xs text-neutral-500"
                         data-testid={`kf-servicer-ok-${channel.id}`}
                       >
-                        已绑定 {channel.servicerCount} 名兜底接待人（企微池中会话可由本平台主动结束）
+                        已绑定 {channel.servicerCount} 名接待人员（企业微信待接入的会话可由本平台主动结束）
                       </p>
                     ) : channel.status === 'active' ? (
                       <div
@@ -536,8 +536,8 @@ export function WechatKfOnboarding() {
                         data-testid={`kf-servicer-missing-${channel.id}`}
                         className="mt-2 max-w-xl rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900"
                       >
-                        <b>还没有兜底接待人。</b>
-                        顾客一旦被企微推进「待接入池」，本平台与坐席都发不出消息，这段会话<b>谁也结束不了</b>。
+                        <b>还没有接待人员。</b>
+                        顾客一旦被企业微信转为「待接入」状态，本平台与坐席都发不出消息，这段会话<b>谁也结束不了</b>。
                         请绑定 1 名成员（应用托管的账号只能在这里绑）。
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           {candidates[channel.id]?.length ? (
