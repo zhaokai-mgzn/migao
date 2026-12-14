@@ -1328,6 +1328,13 @@ export const productionApi = {
   // 响应与 ① 的单行同构。
   updateOperationPosition: (id: string, data: OperationPositionUpdateParams) =>
     request.put<ApiResponse<OperationPosition>>(`/api/admin/production/operation-positions/${id}`, data),
+  // ①-c 残留价目行清理（issue #9830 / #9837；权限 processing:manage）：
+  // 只允许删「工序已从工序库删除、只剩这张单价行」的行（后端按读面同一把尺判：解析得到工序
+  // ——含已停用的——一律 422 + 可行动 hint）。软删（deleted=1），不物理删。
+  deleteOperationPosition: (id: string) =>
+    request.delete<ApiResponse<{ id: string; deleted: boolean }>>(
+      `/api/admin/production/operation-positions/${id}`,
+    ),
   // ② 统一规则区：26 条（工艺 10 + 选项 16）—— 只含路线编排档（insert/remove），不含计件系数档
   getRouteRules: () =>
     request.get<ApiResponse<RouteRule[]>>('/api/admin/production/route-rules'),

@@ -41,6 +41,7 @@ vi.mock('@/lib/api', () => {
       getRouteRules: f(),
       getRouteRuleOptions: vi.fn(() => ok({ crafts: [], processing_items: [], positions: [] })),
       updateOperationPosition: f(),
+      deleteOperationPosition: f(),
       updateOperation: f(),
       deleteOperation: f(),
       createOperation: f(),
@@ -166,7 +167,7 @@ describe('OperationPricePanel（工序与部位单价域，issue #6585）', () =
 
     const row = await screen.findByTestId('matrix-row-验收停用9825')
     expect(within(row).getByTestId('matrix-disabled-验收停用9825')).toHaveTextContent('已停用')
-    expect(within(row).getByTestId('operation-price-验收停用9825')).toHaveTextContent('无价目行')
+    expect(within(row).getByTestId('operation-price-验收停用9825')).toHaveTextContent('不可用')
 
     await userEvent.click(screen.getByTestId('matrix-manage-验收停用9825'))
     expect(await screen.findByTestId('operations-manage-status')).toHaveTextContent('已停用')
@@ -176,5 +177,105 @@ describe('OperationPricePanel（工序与部位单价域，issue #6585）', () =
   it('⑤ 目录读面必须显式请求停用行（include_disabled=true，issue #9825）', async () => {
     render(<OperationPricePanel />)
     await waitFor(() => expect(productionApi.getOperationsCatalog).toHaveBeenCalledWith(true))
+  })
+
+  /**
+   * issue #9837（用户 2026-12-14：「极其难用…逻辑混乱」，要求「保留有用的，移除无用的」）：
+   * 一屏只讲一件事 —— **一道工序一个价**。下面是这次重构的四条形态判据。
+   */
+  it('⑦ 四列可扫读：工序 / 单价 / 单位 / 操作（不再把「分组 · 单位 · 操作」挤成一列）', async () => {
+    vi.mocked(productionApi.getOperationsCatalog).mockResolvedValue(
+      ok({
+        total: 1,
+        groups: [
+          { group: '车位', operations: [{ id: 'op-1', name: '三边', group: '车位', unit: '米', qty_rule_missing: false }] },
+        ],
+      }) as never,
+    )
+    vi.mocked(productionApi.getOperationPositions).mockResolvedValue(
+      ok([
+        {
+          id: 'cell-1',
+          operation: '三边',
+          position: '通用',
+          unit_price: 0.4,
+          variant_operation_id: 'op-1',
+          group: '车位',
+          unit: '米',
+        },
+      ]) as never,
+    )
+
+    render(<OperationPricePanel />)
+
+    const row = await screen.findByTestId('matrix-row-三边')
+    const heads = [...screen.getByTestId('operation-workshop-table').querySelectorAll('th')].map((th) => th.textContent)
+    expect(heads).toEqual(['工序', '单价', '单位', '操作'])
+    // 单位是单价的量纲，必须**行内可见**（改前要进抽屉才看得到）
+    expect(within(row).getByTestId('matrix-meta-三边')).toHaveTextContent('米')
+  })
+
+  it('⑧ 「未定价」从死数字变成可点筛选：点它只留没定价的那几道（issue #9837）', async () => {
+    vi.mocked(productionApi.getOperationsCatalog).mockResolvedValue(
+      ok({
+        total: 2,
+        groups: [
+          {
+            group: '车位',
+            operations: [
+              { id: 'op-1', name: '三边', group: '车位', unit: '米', qty_rule_missing: false },
+              { id: 'op-2', name: '打孔', group: '车位', unit: '孔', qty_rule_missing: false },
+            ],
+          },
+        ],
+      }) as never,
+    )
+    vi.mocked(productionApi.getOperationPositions).mockResolvedValue(
+      ok([
+        { id: 'cell-1', operation: '三边', position: '通用', unit_price: 0.4, variant_operation_id: 'op-1' },
+        { id: 'cell-2', operation: '打孔', position: '通用', unit_price: null, variant_operation_id: 'op-2' },
+      ]) as never,
+    )
+
+    render(<OperationPricePanel />)
+
+    await screen.findByTestId('matrix-row-三边')
+    expect(screen.getByTestId('matrix-unpriced-count')).toHaveTextContent('未定价 1')
+
+    await userEvent.click(screen.getByTestId('matrix-unpriced-count'))
+    expect(screen.getByTestId('matrix-row-打孔')).toBeInTheDocument()
+    expect(screen.queryByTestId('matrix-row-三边')).toBeNull()
+
+    await userEvent.click(screen.getByTestId('matrix-filter-all'))
+    expect(screen.getByTestId('matrix-row-三边')).toBeInTheDocument()
+  })
+
+  it('⑨ 工序已删、只剩单价行：行上标「工序已删除」，抽屉说实话且给得出清理出口（issue #9830）', async () => {
+    vi.mocked(productionApi.getOperationsCatalog).mockResolvedValue(
+      ok({
+        total: 1,
+        groups: [{ group: '车位', operations: [{ id: 'op-1', name: '三边', group: '车位', unit: '米' }] }],
+      }) as never,
+    )
+    // 价目行还在，但它挂的工序已经不在目录里（`variant_operation_id` 解析不到）
+    vi.mocked(productionApi.getOperationPositions).mockResolvedValue(
+      ok([{ id: 'cell-old', operation: '已删工序', position: '通用', unit_price: 0.5, variant_operation_id: null }]) as never,
+    )
+
+    render(<OperationPricePanel />)
+
+    const row = await screen.findByTestId('matrix-row-已删工序')
+    expect(within(row).getByTestId('matrix-residual-已删工序')).toHaveTextContent('工序已删除')
+
+    await userEvent.click(screen.getByTestId('matrix-manage-已删工序'))
+
+    // ① 不说假话（改前原文：「在工序库里有这一行」—— 而它已被删除）
+    const residual = await screen.findByTestId('operations-manage-residual')
+    expect(residual).toHaveTextContent('已不在工序库里')
+    expect(screen.queryByText(/在工序库里有这一行/)).toBeNull()
+
+    // ② 有出口：清理这条残留单价行（后端自带护栏，仍在库里的工序一律 422）
+    await userEvent.click(screen.getByTestId('operations-manage-clean-orphan'))
+    await waitFor(() => expect(productionApi.deleteOperationPosition).toHaveBeenCalledWith('cell-old'))
   })
 })

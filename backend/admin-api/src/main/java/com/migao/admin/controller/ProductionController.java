@@ -1150,6 +1150,23 @@ public class ProductionController {
     }
 
     /**
+     * DELETE /api/admin/production/operation-positions/{id}
+     *
+     * <p><b>残留价目行的清理出口</b>（issue #9830 / #9837）：只有「它挂的那道工序已经不在工序库里」
+     * 的行才允许删（判据 = 读面 {@code positionRowView} 解析不到 {@code variant_operation_id}，
+     * 含已停用的工序同样解析得到 ⇒ 一律不许从这里删）。仍在库里的工序 ⇒ <b>422 + 可行动 hint</b>，
+     * 一行都不落库；行不存在 / 跨租户 / 已软删 ⇒ 404。</p>
+     *
+     * <p>软删（{@code deleted=1} + {@code updated_at}），不物理删 —— 与删工序同口径，可回溯。</p>
+     */
+    @DeleteMapping("/operation-positions/{id}")
+    @RequirePermission("processing:manage")
+    public ApiResponse<Map<String, Object>> deleteOperationPosition(@PathVariable String id) {
+        return ApiResponse.success(productionOperationPositionCommandService.deleteOrphan(
+                id, TenantContext.getTenantId()));
+    }
+
+    /**
      * 规则区（工艺变体 ∪ 特殊选项 = **26 条**）
      * GET /api/admin/production/route-rules
      *
