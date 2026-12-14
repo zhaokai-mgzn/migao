@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -95,8 +96,8 @@ public class ProductionScanCompleteService {
     private final ProductionService productionService;
     private final ClientRequestIdService clientRequestIdService;
     /**
-     * 工人档案（issue #7749）：只读「这位工人绑定的工序」，与扫码读面**同一份**来源
-     * （{@code users.worker_operation}）—— 写路径如果另算一套，就会出现「屏上是 A、记的是 B」。
+     * 工人档案（issue #7749 / #9822）：只读「这位工人绑定的工序集合」，与扫码读面**同一份**来源
+     * （{@code users.worker_operations}）—— 写路径如果另算一套，就会出现「屏上是 A、记的是 B」。
      */
     private final WorkerAdminService workerAdminService;
 
@@ -158,12 +159,12 @@ public class ProductionScanCompleteService {
         // ⚠️ **新码路径不读**这两个键（码已给出套 × 部位）⇒ 对已有新码零影响。
         String setId = ProductionService.str(body == null ? null : body.get("set_id"));
         String orderItemId = ProductionService.str(body == null ? null : body.get("order_item_id"));
-        // 工人档案上绑定的工序（issue #7749）：读面与写面**同一个**判据，屏上选中的是它、记的也是它。
-        String workerOperation = boundOperationOf(identity);
+        // 工人档案上绑定的工序集合（issue #9822）：读面与写面**同一个**判据，屏上选中的是它、记的也是它。
+        List<String> workerOperations = boundOperationsOf(identity);
 
         // 解析 + 推断 = 切片 ① 的**同一份**实现（新码优先，未命中回落既有四形态）
         Map<String, Object> scan = scanService.resolve(token, pickedOperationId, setId, orderItemId, tenantId,
-                workerOperation);
+                workerOperations);
 
         // 🔴 旧码降级形态（设计 §2.6）：只到加工单级 ⇒ 必须由工人选套 + 选部位。
         // **绝不默认取第 1 套** —— 默认 = 把进度/计件静默记到错的套上（正是要治的病）。
@@ -182,12 +183,23 @@ public class ProductionScanCompleteService {
         @SuppressWarnings("unchecked")
         Map<String, Object> operationView = (Map<String, Object>) scan.get("operation");
         if (operationView == null) {
-            // 🔴 绑定工人（issue #7749）：他们的工序在本件没有 / 已做完 ⇒ 给**说人话**的拒绝。
+            // 🔴 绑定工人（issue #7749 / #9822）：他们的工序在本件没有 / 已做完 / 多道待选 ⇒ 给**说人话**的拒绝。
             // 走下面那条「推断不出待做工序」会把责任说成「系统推断不出来」，而真相是「这不是你的活」。
-            if (StringUtils.hasText(workerOperation)) {
-                boolean done = "done".equals(scan.get("worker_operation_state"));
+            if (!workerOperations.isEmpty()) {
+                String names = com.migao.admin.worker.WorkerOperations.describe(workerOperations);
+                String state = String.valueOf(scan.get("worker_operation_state"));
+                if ("select".equals(state)) {
+                    // ≥2 道都有活（issue #9822）：服务端**不猜**，必须由工人在屏上显式选一道。
+                    throw new BusinessException("WORKER_OPERATION_AMBIGUOUS",
+                            "你绑定了多道工序（" + names + "），本件有不止一道活 ⇒ 请先在屏上选一道再报工"
+                                    + "（本次未记账）",
+                            422,
+                            "点屏上「选工序」里的任意一道（只列你绑定的工序）后重试；"
+                                    + "不选就报工会把计件记到猜的那道，所以在选之前系统不记账");
+                }
+                boolean done = "done".equals(state);
                 throw new BusinessException("WORKER_OPERATION_NOT_PENDING",
-                        "你的工序是「" + workerOperation + "」——本件"
+                        "你的工序是「" + names + "」——本件"
                                 + (done ? "的这道工序已经做完了" : "没有这道工序")
                                 + "，本次没有可报的活（未记账）",
                         409,
@@ -272,7 +284,7 @@ public class ProductionScanCompleteService {
         // 且与扫码那一次看到的是**同一份**口径（不在回执里另算一遍 = 不造第二份聚合）。
         result.put("set_overview", scan.get("set_overview"));
         result.put("rerouted", Boolean.TRUE.equals(operationView.get("rerouted")));
-        enrichNextOperation(result, token, setId, orderItemId, tenantId, workerOperation);
+        enrichNextOperation(result, token, setId, orderItemId, tenantId, workerOperations);
         // ④ 打包工序 ⇒ 成品入库（issue #7845）：用户 2026-10-26 逐字「只有打包工序绑定了成品帘入库…
         //    扫码后除了自动报工，还需要生成成品入库单」「打包扫码报工时就需要确认质检结果和成品入库&打入库标签」。
         attachFinishedInbound(result, order, op, scan, token, identity, tenantId, workType);
@@ -333,10 +345,10 @@ public class ProductionScanCompleteService {
      * （三个键都在，值是 null = 未知，不是「没有下一道」）。</p>
      */
     private void enrichNextOperation(Map<String, Object> result, String token, String setId,
-                                     String orderItemId, Long tenantId, String workerOperation) {
+                                     String orderItemId, Long tenantId, List<String> workerOperations) {
         try {
             Map<String, Object> next = scanService.resolve(token, null, setId, orderItemId, tenantId,
-                    workerOperation);
+                    workerOperations);
             result.put("set_progress", next.get("set_progress"));
             result.put("set_completed", next.get("completed"));
             result.put("next_operation", next.get("operation"));
@@ -376,13 +388,18 @@ public class ProductionScanCompleteService {
         return total instanceof Number number ? number.intValue() : -1;
     }
 
-    /** 这位工人档案上绑定的逻辑工序（issue #7749）；未绑定 / 档案读不到 ⇒ {@code null}。 */
-    private String boundOperationOf(WorkerIdentity identity) {
+    /**
+     * 这位工人档案上绑定的逻辑工序集合（issue #9822）；未绑定 / 档案读不到 ⇒ 空列表
+     * （= 保持改前的「系统推断 + 工序选择器」）。
+     */
+    private List<String> boundOperationsOf(WorkerIdentity identity) {
         if (identity == null) {
-            return null;
+            return List.of();
         }
         var worker = workerAdminService.findOwnedWorker(identity.workerId());
-        return worker == null ? null : worker.getWorkerOperation();
+        return worker == null
+                ? List.of()
+                : com.migao.admin.worker.WorkerOperations.storedList(worker.getWorkerOperations());
     }
 
     /** 剩余应做数量 = 应做 − 已报（下限 0；`qty`/`done_qty` 为 NULL 按 0 读，与 isDone 同口径）。 */

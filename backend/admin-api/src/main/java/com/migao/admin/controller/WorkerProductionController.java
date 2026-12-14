@@ -70,10 +70,10 @@ public class WorkerProductionController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     ProductionReworkService productionReworkService;
     /**
-     * 工人档案（issue #7749）：只读一处 —— 这位工人**绑定的工序**。
+     * 工人档案（issue #7749 / #9822）：只读一处 —— 这位工人**绑定的工序集合**。
      *
-     * <p>绑定读的是 {@code users.worker_operation}（工人档案），不是请求体：工人端不能自称
-     * 「我这次做的是别的工序」（计件归属是工资凭证，与身份同一条纪律）。</p>
+     * <p>绑定读的是 {@code users.worker_operations}（工人档案，V235 / issue #9822），不是请求体：
+     * 工人端不能自称「我这次做的是别的工序」（计件归属是工资凭证，与身份同一条纪律）。</p>
      */
     private final WorkerAdminService workerAdminService;
 
@@ -156,15 +156,15 @@ public class WorkerProductionController {
             @RequestHeader(value = WorkerSessionService.SESSION_HEADER, required = false) String sessionId) {
         WorkerIdentity identity = requireWorker(sessionId);
         Long tenantId = TenantContext.getTenantId();
-        // 工人档案上绑定的工序（issue #7749）：非空 ⇒ 扫描面按它**自动选工序**（工人屏不出选择器）。
-        String workerOperation = boundOperationOf(identity);
+        // 工人档案上绑定的工序集合（issue #9822）：恰 1 道 ⇒ 自动选中；≥2 道 ⇒ 候选只含这几道。
+        java.util.List<String> workerOperations = boundOperationsOf(identity);
         // 旧码收口（issue #4794）：选了（套 + 部位）才走扩展重载；否则走同一份实现的空选择形态
         // （既有调用方/既有响应一字不动 —— 无选择时行为完全相同，只是多了一个「绑定工序」入参）。
         Map<String, Object> view = StringUtils.hasText(setId) || StringUtils.hasText(orderItemId)
                 ? productionScanService.resolve(token, operationId, setId, orderItemId, tenantId,
-                        workerOperation, identity.workerId())
+                        workerOperations, identity.workerId())
                 : productionScanService.resolve(token, operationId, null, null, tenantId,
-                        workerOperation, identity.workerId());
+                        workerOperations, identity.workerId());
         attachPieceReworkRecords(view, tenantId);
         return ApiResponse.success(view);
     }
@@ -294,15 +294,17 @@ public class WorkerProductionController {
     }
 
     /**
-     * 这位工人档案上绑定的逻辑工序（issue #7749）；未绑定 / 档案读不到 ⇒ {@code null}
+     * 这位工人档案上绑定的逻辑工序集合（issue #9822）；未绑定 / 档案读不到 ⇒ 空列表
      * （= 保持改前的「系统推断 + 工序选择器」行为）。
      */
-    private String boundOperationOf(WorkerIdentity identity) {
+    private java.util.List<String> boundOperationsOf(WorkerIdentity identity) {
         if (identity == null) {
-            return null;
+            return java.util.List.of();
         }
         var worker = workerAdminService.findOwnedWorker(identity.workerId());
-        return worker == null ? null : worker.getWorkerOperation();
+        return worker == null
+                ? java.util.List.of()
+                : com.migao.admin.worker.WorkerOperations.storedList(worker.getWorkerOperations());
     }
 
     /** 报返工服务未接线 ⇒ fail-closed（**不**静默返回「没有返工」—— 那会被读成「没人报过」）。 */

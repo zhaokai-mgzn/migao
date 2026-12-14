@@ -4,6 +4,24 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 工人档案可绑定多道工序：扫一次码只在自己的工序里选（2026-12-14，issue #9822）
+
+- 反向 #7749 的「一个工人对应一个工序」（产品口径变更）：`users.worker_operations`（JSONB 数组，迁移 V235）
+  取代单值 `worker_operation`，存量值回填成单元素数组后**删除旧列**（避免双源漂移）。
+- 扫码三态：**不设工序** = 与改前逐字相同（系统推断 + 工序选择器）；**恰好一道** = 自动选中、直接报工
+  （不出选择器）；**多道** = 系统不猜，候选只含他绑定的那几道、由工人在屏上选；显式选到集合外的工序
+  ⇒ 422 明确拒绝（不静默改报 —— 计件会记错人），多道都有活而没选就报工 ⇒ 422（选之前不记账）。
+- 商家端「工人档案」：新建 / 改绑改为**多选**（选项仍来自服务端工序目录），列表按勾选顺序显示
+  「韩褶 / 打孔」，不设工序显示「-」；写面逐项 trim + 去重、每项必须在本租户活跃工序库里、
+  最多 10 道（超出 422 + 逐条理由，不静默截断）。旧单值 `workerOperation` 请求仍兼容（归一成单元素数组）。
+- 工人端（小程序报工页 + 兼容期 `/w/`）：绑多道时显示「你的工序：A / B」与**限定在自己工序集合内**的
+  选择器；恰好一道 / 不设工序保持改前行为（选项来源与服务端同一份判据，前端不切字符串做授权判断）。
+- 判据：`WorkerAdminServiceTest` / `AdminWorkerControllerTest` / `ProductionScanServiceTest` /
+  `ProductionScanCompleteServiceTest` / `ProductionReworkServiceTest` / `WorkerProfileControllerTest` /
+  `WorkerOperationsTest`（后端）、`WorkerProfilesPanel.test.tsx`、`worker-h5-worker-operation.test.mjs`、
+  `worker-report-page.test.tsx`；行为用例 `PG-096` 按新口径追加判据（既有单值断言全保留 = 「恰好 1 道」）。
+- 接受缺口：V235 回滚只能取数组首项 ⇒ **多值会丢**；重启条件写在迁移注释里。
+
 > **后续条目继续在本文件 `## [Unreleased]
 
 ### 新增员工：手机号改为选填，登录仍靠「用户名 + 初始密码」（2026-12-14，issue #9820）

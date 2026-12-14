@@ -84,6 +84,10 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProcessingOrderServiceTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/OrderServiceTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanCompleteServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionReworkServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/WorkerProfileControllerTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/worker/WorkerOperationsTest.java"
       ci:
         - pr-check.yml
       verifies: []
@@ -849,6 +853,10 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/controller/ProductionControllerTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/controller/agent/AgentProductionControllerTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanCompleteServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionReworkServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/WorkerProfileControllerTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/worker/WorkerOperationsTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanCompleteServiceTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanClaimRealDbTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/worker/ProductionWorkerIdentityTest.java"
@@ -2312,6 +2320,10 @@ cases:
         - "backend/ai-agent-service/tests/test_production_worklog_query.py"
         - "backend/admin-api/src/test/java/com/migao/admin/controller/agent/AgentProductionControllerTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanCompleteServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionReworkServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/WorkerProfileControllerTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/worker/WorkerOperationsTest.java"
         - "tests/unit_ci_workflows/test_worklog_seed_realpg.py"
       ci:
         - pr-check.yml
@@ -3153,6 +3165,7 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/controller/WorkerQualityControllerTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/QualityCheckServiceTest.java"
         - "frontend/worker-h5/tests/worker-h5-quality.test.mjs"
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
         - "frontend/worker-h5/tests/worker-h5-pages.test.mjs"
       ci:
         - pr-check.yml
@@ -3283,6 +3296,7 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionReportQualityGuardTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanCompleteServiceTest.java"
         - "frontend/worker-h5/tests/worker-h5-quality.test.mjs"
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
       ci:
         - pr-check.yml
       verifies: []
@@ -3589,15 +3603,19 @@ cases:
         - pr-check.yml
       verifies: []
 
-  # PG-096（issue #7749，2026-10-25）—— 工人档案绑定一道**逻辑工序**：扫码按工人自动选工序、
+  # PG-096（issue #7749，2026-10-25）—— 工人档案绑定**逻辑工序**：扫码按工人自动选工序、
   # 直接报工（不出选择器）；质检默认合格、只记返工、不阻塞完工。
+  #
+  # 🔴 2026-12-14 口径变更（issue #9822，用户逐字「工人档案中允许设置多个工序，这个现在落地」）：
+  # **一个工人可绑定多道逻辑工序**（`users.worker_operations` 数组，V235）—— 本用例按新口径
+  # **追加** 0/1/多 三态判据与「越界工序拒绝」，既有单值断言一条不删（单值 = 「恰好 1 道」那一格）。
   #
   # 用户逐字见 user_inputs。粒度裁定 =「按逻辑工序（如「韩褶」，布帘/纱帘通用）」；
   # 「默认合格」落法 = 不点即合格（不落合格记录），质检工序在加工单完工时默认置完成、不计件。
   # ══════════════════════════════════════════════════════════════════════════
   - id: PG-096
     legacy_id: ""
-    title: "工人档案绑定工序 ⇒ 扫码自动选中该道直接报工（不出选择器）、工人屏只摆他那道（精裁输出只给绑「裁剪」）；质检默认合格、只记返工、不阻塞完工"
+    title: "工人档案绑定工序（可多道，V235/#9822）⇒ 空=系统推断、恰 1 道=自动选中直接报工（不出选择器）、≥2 道=只在自己的集合里选（越界 422）；工人屏只摆他那几道（精裁输出只给含「裁剪」）；质检默认合格、只记返工、不阻塞完工"
     domains:
       - processing-order
       - production
@@ -3617,28 +3635,38 @@ cases:
       - "用户 2026-10-25 补充裁定：「只要所有工序全部完成就算结束了，这样也不需要质检按钮，尽量少一些动作，如果工序没有完成随时可以进入质检判定就好」"
       - "用户 2026-10-28 逐字：「如果工人绑定了工序，则扫码报工页面只需要展示绑定的工序，现在是全部列出来了」"
       - "用户 2026-10-28 逐字：「只有绑定了裁剪工序的工人扫码报工后才能看到裁剪输出区块」"
+      - "用户 2026-12-14 逐字：「工人档案中允许设置多个工序，这个现在落地」（反向 #7749 的单值口径 = 产品口径变更，不是缺陷）"
     expectations: []
-    precondition: "前置 = ① 工人档案（`users.worker_no` 非空）且 `users.worker_operation` 绑定了本租户活跃工序库里的一道**逻辑工序**（如「韩褶」）；② 一张带该工序实例的活跃加工单；③ 工人端「质检」页（`inspect`）逐人开（只影响质检区块，不影响绑定与报工）。后端夹具 = Mockito 单测；H5 / admin-web = 纯渲染与组件夹具（零 DOM 网络 / mock API）。"
+    precondition: "前置 = ① 工人档案（`users.worker_no` 非空）且 `users.worker_operations`（V235 起的 JSONB 数组）绑定了本租户活跃工序库里的 0/1/多道**逻辑工序**（如「韩褶」；单值列 `worker_operation` 已于 V235 删除）；② 一张带该工序实例的活跃加工单；③ 工人端「质检」页（`inspect`）逐人开（只影响质检区块，不影响绑定与报工）。后端夹具 = Mockito 单测；H5 / admin-web = 纯渲染与组件夹具（零 DOM 网络 / mock API）。"
     data_checks:
-      - "**判据 1·绑定写面（含校验）**：建号 `POST /api/admin/workers` 带 `workerOperation`、改绑 `PUT /api/admin/workers/{id}/operation` ⇒ 落 `users.worker_operation`；不在本租户活跃工序库 ⇒ **422 具名拒绝 + 零写入**；空白 ⇒ 清空绑定（显式写 NULL，不被 MyBatis-Plus NOT_NULL 策略静默漏掉）；跨租户 / 非工人档案 ⇒ 404。证据：backend/admin-api/src/test/java/com/migao/admin/service/WorkerAdminServiceTest.java（createWorkerStoresTheBoundOperation / unknownOperationIsRejectedWithoutWriting / updateWorkerOperationRebindsOrClears）+ backend/admin-api/src/test/java/com/migao/admin/controller/AdminWorkerControllerTest.java（workerOperationCatalogIsServed / updateWorkerOperationReturnsTheBinding）"
-      - "**判据 2·扫码自动选工序**：同一张码，不设工序 ⇒ 推断 `determined_by=inferred`（改前形态）；绑定「复烫」⇒ 选中 `op-3` 且 `determined_by=worker`、`alternatives=[]`、`worker_operation=\"复烫\"`。证据：backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java（boundWorkerOperationIsAutoSelected）"
+      - "**判据 1·绑定写面（含校验）**：建号 `POST /api/admin/workers` 带 `workerOperations`（数组）、改绑 `PUT /api/admin/workers/{id}/operation` ⇒ 逐项 trim + 去重后落 `users.worker_operations`（JSONB 数组）；**兼容旧单值** `workerOperation`（归一成单元素数组，**校验只有一套**）；不在本租户活跃工序库 ⇒ **422 具名拒绝 + `error.details` 逐条 + 零写入**；超过 10 道 ⇒ 422（不静默截断）；空白 / 空数组 ⇒ 清空绑定（显式写 NULL，不被 MyBatis-Plus NOT_NULL 策略静默漏掉）；跨租户 / 非工人档案 ⇒ 404。证据：backend/admin-api/src/test/java/com/migao/admin/service/WorkerAdminServiceTest.java（createWorkerStoresTheBoundOperationAsSingleElementArray / createWorkerStoresMultipleOperationsTrimmedAndDeduped / emptyOperationSetIsStoredAsNull / unknownOperationInSetIsRejectedWithoutWriting / tooManyOperationsIsRejectedWithoutWriting / updateWorkerOperationRebindsMultiOrClears / updateWorkerOperationAcceptsLegacySingleString）+ backend/admin-api/src/test/java/com/migao/admin/controller/AdminWorkerControllerTest.java（workerOperationCatalogIsServed / updateWorkerOperationReturnsTheBinding / updateWorkerOperationsReturnsTheWholeSet / createWorkerPassesTheOperationSetThrough）"
+      - "**判据 2·扫码自动选工序（恰好 1 道）**：同一张码，不设工序 ⇒ 推断 `determined_by=inferred`（改前形态）；绑定「复烫」⇒ 选中 `op-3` 且 `determined_by=worker`、`alternatives=[]`、`worker_operation=\"复烫\"`、`worker_operations=[\"复烫\"]`。证据：backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java（boundWorkerOperationIsAutoSelected）"
       - "**判据 3·不回落 / 不谎报完成**：绑定工人在本件没有该工序 ⇒ `operation=null` + `worker_operation_state=absent` + `completed=false`；这道已做完 ⇒ `state=done`；扫码完成入口对这种情形回 409 `WORKER_OPERATION_NOT_PENDING`（说人话，不再落到「推断不出待做工序」）。证据：ProductionScanServiceTest（boundWorkerOperationAbsentOnThisItem / boundWorkerOperationAlreadyDone）"
-      - "**判据 4·工人屏不出选择器**：`worker_operation` 在场 ⇒ 出「你的工序：X」、不渲染 `wh5-op-picker`（即使服务端误带 alternatives）；absent / done 两种状态各自说清「不用报工」；不设工序 ⇒ 选择器与改前逐字一致。证据：frontend/worker-h5/tests/worker-h5-worker-operation.test.mjs（①②③④）"
+      - "**判据 4·工人屏不出选择器（恰 1 道）**：绑定集合恰好 1 道 ⇒ 出「你的工序：X」、不渲染 `wh5-op-picker`（即使服务端误带 alternatives；新响应只给单元素 `worker_operations` 时同样不出）；absent / done 两种状态各自说清「不用报工」；不设工序 ⇒ 选择器与改前逐字一致。证据：frontend/worker-h5/tests/worker-h5-worker-operation.test.mjs（①②③④⑧）、frontend/bmini-app/tests/worker-report-page.test.tsx（②″）"
       - "**判据 5·质检默认合格、只记返工**：工人屏质检区块**不出** `data-quality-result`（无合格/报废选项），只有【返工】+ 问题说明必填；无记录显示「正常」且整块不出现「合格」二字。证据：frontend/worker-h5/tests/worker-h5-quality.test.mjs（②③④）"
       - "**判据 6·质检不阻塞完工 + 默认完成**：只剩「质检」未完成 ⇒ 报完最后一道其它工序即 `order_completed=true`，质检行被 CAS 推到 `done_qty=qty` 并落 `done_at`，且**不写报工**（不计件）。证据：backend/admin-api/src/test/java/com/migao/admin/service/ProductionServiceTest.java（pendingQualityOperationDoesNotBlockCompletionAndIsAutoCompleted）"
-      - "**判据 7·工人档案面板（商家面）**：新增「工序」列 + 新建/改绑入口，选项来自服务端工序目录（`employee:list`，前端不维护第二份清单）；不设工序显示「不设工序」（出入库/仓库岗位本来就无工序，#7766）。证据：frontend/admin-web/tests/unit/components/WorkerProfilesPanel.test.tsx（⑥⑦）"
-      - "**判据 8·工人屏只摆他那一块（issue #7965，会红）**：绑定工人扫码 ⇒ `set_overview.positions[].operations[]` **只留** `logical_name == worker_operation` 的行、没有这道工序的部位**整行不出**；`set_overview.cut_plan` 只在该工人**绑的就是裁剪**（`ProductionService.OPERATION_CUTTING`，与批次三键同一个常量）时下发、否则为 `[]`（页面按「有行才渲染」⇒ 「精裁输出（裁多长 × 几片）」区块不出现）。**不设工序 ⇒ 两块与改前逐字一致（零回归）**。**红证（实测）**：`./mvnw -q -Dtest=ProductionScanServiceTest test` 在实现前跑 ⇒ 37 条中 2 failed（`boundWorkerOverviewListsOnlyHisOperation` 的 positions 期望 1 实得 2、`boundCuttingWorkerStillSeesCutPlan` 同形）。证据：backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java（boundWorkerOverviewListsOnlyHisOperation / boundCuttingWorkerStillSeesCutPlan / unboundWorkerKeepsFullOverviewAndCutPlan）"
-      - "**边界（照实登记）**：① 绑定粒度 = 逻辑工序（布/纱通用），不是工序库行 id；② 绑定**不是**权限码（只决定「这次报哪道」，不参与授权判定）；②′ 工序**不是必填**（#7766，用户逐字「也有工人不需要绑定工序，比如管理原材料出入库的工人」）—— 出入库/仓库岗位选「不设工序」即可，档案显示「不设工序」而不是「未配置」；③ 质检工序默认完成**不计件**（原按合格判定 1.5 元/套）；④ 观星台商家侧三态质检录入零回归，这些件的质检统计仍显示「未检」；⑤ 不动 `inspect` 页的写准入；⑥ 判据 8 只改**扫码读面**的 `set_overview` 组装（商家 / agent 套件读面走 `ProcessingSetReadService#setOverview` 原样，形状与内容不变）；⑦ 未绑定工人（含尚未绑定的存量裁床）**不再**看到精裁输出 —— 按用户逐字「只有绑定了裁剪工序的工人…才能看到」，恢复办法 = 档案上绑一道「裁剪」；重启条件：现场反馈未绑定裁床缺该数据面 ⇒ 改判成「本次要报的那道是裁剪即可见」。"
+      - "**判据 7·工人档案面板（商家面）**：新增「工序」列 + 新建/改绑入口，选项来自服务端工序目录（`employee:list`，前端不维护第二份清单）；**多选**提交 `workerOperations` 数组；列表按勾选顺序显示多道（如「韩褶 / 打孔」）、不设工序显示「-」（出入库/仓库岗位本来就无工序，#7766）。证据：frontend/admin-web/tests/unit/components/WorkerProfilesPanel.test.tsx（⑥⑦⑧）"
+      - "**判据 8·工人屏只摆他那一块（issue #7965，会红）**：绑定工人扫码 ⇒ `set_overview.positions[].operations[]` **只留** `logical_name ∈ worker_operations` 的行、没有这道工序的部位**整行不出**；`set_overview.cut_plan` 只在该工人**绑的就是裁剪**（`ProductionService.OPERATION_CUTTING`，与批次三键同一个常量）时下发、否则为 `[]`（页面按「有行才渲染」⇒ 「精裁输出（裁多长 × 几片）」区块不出现）。**不设工序 ⇒ 两块与改前逐字一致（零回归）**。**红证（实测）**：`./mvnw -q -Dtest=ProductionScanServiceTest test` 在实现前跑 ⇒ 37 条中 2 failed（`boundWorkerOverviewListsOnlyHisOperation` 的 positions 期望 1 实得 2、`boundCuttingWorkerStillSeesCutPlan` 同形）。证据：backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java（boundWorkerOverviewListsOnlyHisOperation / boundCuttingWorkerStillSeesCutPlan / unboundWorkerKeepsFullOverviewAndCutPlan）"
+      - "**判据 9·多道三态 + 越界拒绝（issue #9822，会红）**：① **空集合** ⇒ 与改前逐字相同（`determined_by=inferred` + 全量 `alternatives`）；② **恰好 1 道** ⇒ 自动选中（`determined_by=worker`，见判据 2）；③ **≥2 道且多道都有活** ⇒ `operation=null` + `worker_operation_state=select`，`alternatives` **只含他绑定的那几道**（别人的活一条不列），`completed=false`；④ **≥2 道但只有一道有活** ⇒ 自动选中那道（仍 `determined_by=worker`）；⑤ **显式 `operation_id` 不在集合内** ⇒ 422 `OPERATION_NOT_BOUND_TO_WORKER`（点名那道 + 列出他的工序，**不静默改报**）；⑥ **在集合内** ⇒ 选中它（`determined_by=picked`），候选只列集合内其余项；⑦ **多道都有活而工人没选就报工** ⇒ 422 `WORKER_OPERATION_AMBIGUOUS`、零写入；⑧ **从集合里改记返工**（回退路径）⇒ 集合内任一道可改记，集合外的工序 422（不改工资账）。证据：backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java（multiBoundWorkerWithTwoPendingMustChoose / multiBoundWorkerWithSinglePendingIsAutoSelected / explicitOperationOutsideBoundSetIsRejected / explicitOperationInsideBoundSetIsAccepted / multiBoundOverviewOnlyListsHisOperations / emptyBoundSetKeepsLegacyInference）+ backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanCompleteServiceTest.java（multiBoundWithSeveralPendingRefusesToGuess / multiBoundWithExplicitPickInsideTheSetIsBooked）+ backend/admin-api/src/test/java/com/migao/admin/service/ProductionReworkServiceTest.java（multiBoundWorkerCanAmendAnyOfHisOperations / reworkOutsideTheBoundSetIsRejected）"
+      - "**判据 10·读侧真相源 + 坏值兜底（issue #9822）**：`GET /api/worker/me` 与扫码响应下发 `worker_operations`（数组，恒在）为**真相源**；`worker_operation` **仅在恰好 1 道时**有值（旧客户端兼容；多道缺省 ⇒ 旧端退回「自己选」，服务端仍拒越界）；库里的坏值（不是数组 / 截断）⇒ 读成**空集**（= 不设工序，绝不把工人挡在活外面、也绝不据此拒绝报工）。证据：backend/admin-api/src/test/java/com/migao/admin/controller/WorkerProfileControllerTest.java（multiBoundOperationsAreServedAsArray / singleBoundOperationKeepsLegacyField / unboundArchiveServesEmptyArray）+ backend/admin-api/src/test/java/com/migao/admin/worker/WorkerOperationsTest.java（brokenStoredValueFallsBackToEmptySet）"
+      - "**判据 11·工人屏多道（issue #9822）**：绑多道且都有活 ⇒ 显示「你的工序：A / B」+ **限定在自己集合内**的选择器（服务端只下发他绑定的候选）、不显示报工按钮（选之前不记账）；absent ⇒ 如实列出「A / B」并说明；**恰 1 道 / 空集合 ⇒ 与改前逐字一致**。证据：frontend/worker-h5/tests/worker-h5-worker-operation.test.mjs（⑤⑥⑦⑧）+ frontend/bmini-app/tests/worker-report-page.test.tsx（②′）"
+      - "**边界（照实登记）**：① 绑定粒度 = 逻辑工序（布/纱通用），不是工序库行 id；② 绑定**不是**权限码（只决定「这次报哪道」，不参与授权判定）；②′ 工序**不是必填**（#7766，用户逐字「也有工人不需要绑定工序，比如管理原材料出入库的工人」）—— 出入库/仓库岗位选「不设工序」即可，档案显示「-」而不是「未配置」；③ 质检工序默认完成**不计件**（原按合格判定 1.5 元/套）；④ 观星台商家侧三态质检录入零回归，这些件的质检统计仍显示「未检」；⑤ 不动 `inspect` 页的写准入；⑥ 判据 8 只改**扫码读面**的 `set_overview` 组装（商家 / agent 套件读面走 `ProcessingSetReadService#setOverview` 原样，形状与内容不变）；⑦ 未绑定工人（含尚未绑定的存量裁床）**不再**看到精裁输出 —— 按用户逐字「只有绑定了裁剪工序的工人…才能看到」，恢复办法 = 档案上绑一道「裁剪」；重启条件：现场反馈未绑定裁床缺该数据面 ⇒ 改判成「本次要报的那道是裁剪即可见」；⑧ **接受的缺口（#9822）**：V235 回滚只能取数组首项 ⇒ **多值会丢**；重启条件 = 需要无损回滚时先把 `worker_operation` 加回来并按 `size <= 1` 的行回填（只有那些行可逆）。"
     skip_reason: "[backend-contract] 服务端写面/读面 + 前端渲染与组件判据（零 LLM 行为），不进 agent-eval 冒烟"
-    merge_log: "2026-10-25 新增（issue #7749；用户原话见 user_inputs）。落码：迁移 V195 `users.worker_operation` + `WorkerAdminService`（写面校验 / 改绑 / 清空）+ `AdminWorkerController`（目录 `GET /operations` + `PUT /{id}/operation`）+ `ProductionScanService`（`resolve` 追加 `workerOperation` 入参、`determined_by=worker`、`worker_operation_state`）+ `ProductionScanCompleteService`（读面/写面同一判据 + 409 `WORKER_OPERATION_NOT_PENDING`）+ `ProductionService`（质检不阻塞完工 + 默认完成不计件）+ worker-h5（「你的工序」一行 / 隐藏选择器 / 质检只记返工）+ admin-web（工序列 / 新建选工序 / 改绑弹窗）。取号 = 现取全仓 PG 已占号最大 PG-095 ⇒ 本单取 PG-096。\n  2026-10-28 追加判据 8（issue #7965；用户两条逐字见 user_inputs）：`ProductionScanService#workerSetOverview` —— 绑定工人的 `set_overview.positions[].operations[]` 只留他那道、无该道的部位整行不出；`cut_plan` 只在绑定「裁剪」时下发（常量复用 `ProductionService.OPERATION_CUTTING`，不在前端切字符串）。不设工序 ⇒ 逐字节零回归。"
+    merge_log: "2026-10-25 新增（issue #7749；用户原话见 user_inputs）。落码：迁移 V195 `users.worker_operation` + `WorkerAdminService`（写面校验 / 改绑 / 清空）+ `AdminWorkerController`（目录 `GET /operations` + `PUT /{id}/operation`）+ `ProductionScanService`（`resolve` 追加 `workerOperation` 入参、`determined_by=worker`、`worker_operation_state`）+ `ProductionScanCompleteService`（读面/写面同一判据 + 409 `WORKER_OPERATION_NOT_PENDING`）+ `ProductionService`（质检不阻塞完工 + 默认完成不计件）+ worker-h5（「你的工序」一行 / 隐藏选择器 / 质检只记返工）+ admin-web（工序列 / 新建选工序 / 改绑弹窗）。取号 = 现取全仓 PG 已占号最大 PG-095 ⇒ 本单取 PG-096。\n  2026-12-14 追加判据 9~11（issue #9822；用户逐字见 user_inputs）：迁移 V235 `users.worker_operations`（JSONB，回填旧单值后 DROP `worker_operation`）+ `WorkerOperations`（唯一的编码/读侧宽容）+ `WorkerAdminService`/`AdminWorkerController`（多值写面 + 旧单值兼容 + 10 道上限）+ `ProductionScanService#setPositionView`（0/1/多 三态：≥2 道 `state=select`、候选只含本人集合、越界 422 `OPERATION_NOT_BOUND_TO_WORKER`）+ `ProductionScanCompleteService`（多道未选 ⇒ 422 `WORKER_OPERATION_AMBIGUOUS`）+ `ProductionReworkService`（集合内任一道可改记）+ `WorkerProfileController`（`worker_operations` 真相源 + 单值时保留 `worker_operation`）+ admin-web（多选 + 表格「A / B」/「-」）+ worker-h5 / bmini（集合内选择器）。既有单值断言全部保留 = 「恰好 1 道」那一格。
+  2026-10-28 追加判据 8（issue #7965；用户两条逐字见 user_inputs）：`ProductionScanService#workerSetOverview` —— 绑定工人的 `set_overview.positions[].operations[]` 只留他那道、无该道的部位整行不出；`cut_plan` 只在绑定「裁剪」时下发（常量复用 `ProductionService.OPERATION_CUTTING`，不在前端切字符串）。不设工序 ⇒ 逐字节零回归。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/WorkerAdminServiceTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/controller/AdminWorkerControllerTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanCompleteServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionReworkServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/WorkerProfileControllerTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/worker/WorkerOperationsTest.java"
         - "frontend/worker-h5/tests/worker-h5-worker-operation.test.mjs"
         - "frontend/worker-h5/tests/worker-h5-quality.test.mjs"
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
         - "frontend/admin-web/tests/unit/components/WorkerProfilesPanel.test.tsx"
       ci:
         - pr-check.yml
@@ -3793,6 +3821,7 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionReworkServiceTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/QualityCheckServiceTest.java"
         - "frontend/worker-h5/tests/worker-h5-quality.test.mjs"
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
         - "frontend/worker-h5/tests/worker-h5-api.test.mjs"
         - "frontend/admin-web/tests/unit/pages/quality-inspections.test.tsx"
       ci:

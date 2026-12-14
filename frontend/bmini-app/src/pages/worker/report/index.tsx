@@ -141,6 +141,22 @@ export function newRequestId(): string {
   return `wr-${Date.now().toString(36)}-${requestSeq}`
 }
 
+/**
+ * 工人档案绑定的工序集合（V235 / issue #9822；单值口径 #7749 的扩展）。
+ *
+ * <p>真相源 = `worker_operations`（数组，按管理员勾选顺序）；兼容期旧响应只有单值
+ * `worker_operation`（恰好 1 道时服务端仍会下发）⇒ 读成单元素集合。空集合 = 不设工序。</p>
+ */
+function boundOperationNames(view: ReportView | null): string[] {
+  const list = Array.isArray(view?.worker_operations)
+    ? (view!.worker_operations as string[]).filter(
+      (name) => typeof name === 'string' && name.trim() !== '',
+    )
+    : []
+  if (list.length > 0) return list
+  return view?.worker_operation ? [view.worker_operation] : []
+}
+
 export default function WorkerReportPage() {
   const workerReady = hasWorkerSession()
   const [state, setState] = useState<ReportState>(() =>
@@ -438,7 +454,14 @@ export default function WorkerReportPage() {
     return list as NonNullable<ReportView['operation']>[]
   }, [state.view])
 
-  const showPicker = !state.view?.worker_operation && !state.view?.completed && candidates.length > 1
+  /**
+   * 工序选择器（issue #9822）：
+   *  · 单道绑定 ⇒ **永不**出选择器（与改前逐字相同：自动选中、不让工人改报别人的活）；
+   *  · 多道绑定 ⇒ 候选只含他自己那几道（服务端下发），多道都有活时由他选；
+   *  · 未绑定 ⇒ 改前行为（本套/本部位的全部待领工序）。
+   */
+  const boundNames = boundOperationNames(state.view)
+  const showPicker = boundNames.length !== 1 && !state.view?.completed && candidates.length > 1
   const legacy = state.mode === 'select'
   const currentSet = legacySets(state.view).find((s) => s.set_id === state.selection.setId)
 
@@ -567,6 +590,12 @@ export default function WorkerReportPage() {
             {progressText(state.view)}
           </Text>
 
+          {boundNames.length > 1 ? (
+            <Text className='worker-report__line' data-testid='worker-report-worker-operation'>
+              你的工序：{boundNames.join(' / ')}
+            </Text>
+          ) : null}
+
           {state.view.operation ? (
             <>
               <Text className='worker-report__op' data-testid='worker-report-operation'>
@@ -577,13 +606,18 @@ export default function WorkerReportPage() {
               </Text>
             </>
           ) : (
-            <Text className='worker-report__notice' data-testid='worker-report-no-operation'>
-              {state.view.completed
-                ? '本套工序都已报工'
-                : state.view.worker_operation
-                  ? `你的工序是「${state.view.worker_operation}」：本件没有可报的这道工序`
-                  : '本部位推断不出待报工序（工序未确定 ⇒ 不得记账）'}
-            </Text>
+            // 多道都有活（select）⇒ 下面就是选择器，不再另印「没有可报工序」（那是假陈述）
+            showPicker ? null : (
+              <Text className='worker-report__notice' data-testid='worker-report-no-operation'>
+                {state.view.completed
+                  ? '本套工序都已报工'
+                  : boundNames.length > 0
+                    ? `你的工序是「${boundNames.join(' / ')}」：本件没有可报的${
+                      boundNames.length > 1 ? '这几道' : '这道'
+                    }工序`
+                    : '本部位推断不出待报工序（工序未确定 ⇒ 不得记账）'}
+              </Text>
+            )
           )}
 
           {state.receipt ? (

@@ -192,6 +192,47 @@ describe('扫码报工页（issue #7812）', () => {
     expect(screen.queryByTestId('worker-report-submit')).toBeNull()
   })
 
+  it('②′ #9822 绑多道且都有活 ⇒ 显示「你的工序：A / B」+ **只列他绑定的**选择器，无报工按钮', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: {
+        ...MAIN_VIEW,
+        operation: null,
+        worker_operations: ['韩褶', '打孔'],
+        worker_operation_state: 'select',
+        alternatives: [
+          { operation_id: 'op-2', logical_name: '韩褶' },
+          { operation_id: 'op-3', logical_name: '打孔' },
+        ],
+      },
+    })
+    await scanByManual('ab12cd34')
+
+    expect((await screen.findByTestId('worker-report-worker-operation')).textContent)
+      .toContain('你的工序：韩褶 / 打孔')
+    const picker = screen.getByTestId('worker-report-picker')
+    expect(picker).toBeTruthy()
+    expect(screen.getByTestId('worker-report-choice-0').textContent).toContain('韩褶')
+    expect(screen.getByTestId('worker-report-choice-1').textContent).toContain('打孔')
+    // 工序未定 ⇒ 不给报工按钮，也不谎报「没有可报的工序」
+    expect(screen.queryByTestId('worker-report-submit')).toBeNull()
+    expect(screen.queryByTestId('worker-report-no-operation')).toBeNull()
+  })
+
+  it('②″ #9822 恰好 1 道 ⇒ 与改前逐字一致：自动选中、不出选择器 / 不出「你的工序」一行', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: { ...MAIN_VIEW, worker_operations: ['车被'] },
+    })
+    await scanByManual('ab12cd34')
+
+    expect((await screen.findByTestId('worker-report-operation')).textContent).toContain('车被')
+    expect(screen.queryByTestId('worker-report-picker')).toBeNull()
+    expect(screen.queryByTestId('worker-report-worker-operation')).toBeNull()
+  })
+
   it('③ 旧码 ⇒ 先出套号清单；点第 2 套才出部位，全程没有报工按钮', async () => {
     await bootLoggedIn()
     mockResolve.mockResolvedValue({ success: true, data: LEGACY_VIEW })

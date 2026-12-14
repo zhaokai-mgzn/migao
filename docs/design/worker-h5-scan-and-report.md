@@ -1038,7 +1038,7 @@ grep -rn "deleted = 1" backend/admin-api/src/main/java/com/migao/admin/service/P
 
 ---
 
-## 12. 工人档案绑定一道工序（issue #7749，2026-10-25 用户裁定）
+## 12. 工人档案绑定工序（issue #7749 单值口径；**2026-12-14 起为多值** —— 见 §12.6 / issue #9822）
 
 ### 12.1 用户逐字与选定口径
 
@@ -1050,9 +1050,9 @@ grep -rn "deleted = 1" backend/admin-api/src/main/java/com/migao/admin/service/P
 
 | 问题 | 裁定 | 落点 |
 |---|---|---|
-| 绑定粒度 | **逻辑工序**（`韩褶`，布帘/纱帘通用），不是工序库行 id | `users.worker_operation` 存逻辑名；归并复用 `ProductionOperationQueryService.logicalOperationName`（不新增映射表） |
-| 不设工序的工人（出入库/仓库岗位，#7766） | 保持改前行为（系统推断 + 工序选择器）；这类岗位本来就没有工序 | `worker_operation IS NULL` ⇒ `resolve` 走原分支，响应逐字不变；档案里显示「不设工序」 |
-| 绑定工人扫到「没有这道 / 已做完」 | **如实告知，不回落** | `operation=null` + `worker_operation_state ∈ {done, absent}`；写入口 409 `WORKER_OPERATION_NOT_PENDING` |
+| 绑定粒度 | **逻辑工序**（`韩褶`，布帘/纱帘通用），不是工序库行 id | `users.worker_operations`（JSONB 数组，V235 / issue #9822 起；#7749 的单值列 `worker_operation` 已在本轮**反向并删除**）存逻辑名；归并复用 `ProductionOperationQueryService.logicalOperationName`（不新增映射表） |
+| 不设工序的工人（出入库/仓库岗位，#7766） | 保持改前行为（系统推断 + 工序选择器）；这类岗位本来就没有工序 | `worker_operations` 为空 / NULL ⇒ `resolve` 走原分支，响应逐字不变；档案里显示「-」 |
+| 绑定工人扫到「没有这几道 / 已做完」 | **如实告知，不回落** | `operation=null` + `worker_operation_state ∈ {done, absent}`；写入口 409 `WORKER_OPERATION_NOT_PENDING`（多道都有活另见 §12.6 的 `select` / 422） |
 | 质检「默认都合格」 | 不点即合格（**不落合格记录**），屏上不出现「合格」这个动作 | 质检区块只有【返工】+ 问题说明；无记录显示「正常」 |
 | 「不需要质检按钮」 | 质检工序**不阻塞完工** | `allInstancesDone` 跳过质检；完工时把质检行 CAS 推到做满（不写报工、不计件） |
 
@@ -1060,15 +1060,18 @@ grep -rn "deleted = 1" backend/admin-api/src/main/java/com/migao/admin/service/P
 
 绑定只回答「这次报哪道」：它由服务端从工人档案读（不读请求体），但它**不**参与授权判定
 （工人可达面仍恒为 `/api/worker/**`、`permissions` 恒为 `[]`）。换工序 = 管理员在档案上改，
-不是工人屏上能改的事 —— 工人屏的「选工序」入口对绑定工人是**不渲染**（双保险：即使服务端
-误带 `alternatives` 也不出选择器）。
+不是工人屏上能改的事 —— 工人屏的「选工序」入口对**恰好 1 道**的绑定工人是**不渲染**（双保险：
+即使服务端误带 `alternatives` 也不出选择器）；**多道**绑定（issue #9822）则只渲染
+**他自己那几道**的候选，越界工序由服务端 422 拒绝（见 §12.6）。
 
 ### 12.3 读面键（只加不改）
 
-`GET /api/worker/production/scan` 与 `POST …/scan/complete` 的响应追加两键（键恒在）：
+`GET /api/worker/production/scan` 与 `POST …/scan/complete` 的响应追加键（键恒在）：
 
-- `worker_operation`：该工人绑定的逻辑工序（不设工序 ⇒ `null`）；
-- `worker_operation_state`：`done`（本件这道已做完）/ `absent`（本件没有这道）/ `null`（已选中或未绑定）。
+- `worker_operations`：该工人绑定的逻辑工序**数组**（真相源；不设工序 ⇒ `[]`）；
+- `worker_operation`：**仅在恰好 1 道时**给值（旧客户端兼容字段；多道 / 未绑定 ⇒ 缺省）；
+- `worker_operation_state`：`done`（本件这几道都做完了）/ `absent`（本件没有他的工序）/
+  `select`（≥2 道都有活 ⇒ 服务端不猜，候选由工人屏上选；仅多值口径）/ `null`（已选中或未绑定）。
 
 `operation.determined_by` 新增取值 `worker`（另两个既有取值 `inferred` / `picked` 不变）。
 
@@ -1077,10 +1080,10 @@ grep -rn "deleted = 1" backend/admin-api/src/main/java/com/migao/admin/service/P
 用户逐字两条：「如果工人绑定了工序，则扫码报工页面只需要展示绑定的工序，现在是全部列出来了」
 +「只有绑定了裁剪工序的工人扫码报工后才能看到裁剪输出区块」。
 
-| 面 | 绑定工人（`worker_operation` 非空） | 不设工序 |
+| 面 | 绑定工人（`worker_operations` 非空） | 不设工序 |
 |---|---|---|
-| `set_overview.positions[].operations[]` | 只留 `logical_name == worker_operation` 的行；没有这道的部位**整行不出** | 与改前逐字相同（全量） |
-| `set_overview.cut_plan`（「精裁输出（裁多长 × 几片）」） | **只在绑的就是「裁剪」**（`ProductionService.OPERATION_CUTTING`）时下发，其它绑定 = `[]` | 与改前逐字相同（恒下发） |
+| `set_overview.positions[].operations[]` | 只留 `logical_name ∈ 绑定集合` 的行；没有他任何一道的部位**整行不出** | 与改前逐字相同（全量） |
+| `set_overview.cut_plan`（「精裁输出（裁多长 × 几片）」） | **只在绑定集合含「裁剪」**（`ProductionService.OPERATION_CUTTING`）时下发，其它绑定 = `[]` | 与改前逐字相同（恒下发） |
 
 实现落点 = `ProductionScanService#workerSetOverview`（扫码读面这一层，同 `scanDetailOverview`
 的分层理由）：商家 / agent 套件读面走 `ProcessingSetReadService#setOverview` 的原样输出，
@@ -1090,6 +1093,34 @@ grep -rn "deleted = 1" backend/admin-api/src/main/java/com/migao/admin/service/P
 ⚠️ **接受的缺口（照实登记）**：未绑定工人（含尚未绑定的存量裁床）**不再**看到精裁输出 ——
 按用户逐字「只有绑定了裁剪工序的工人…才能看到」。恢复办法 = 工人档案上绑一道「裁剪」；
 **重启条件** = 现场反馈未绑定的裁床缺该数据面 ⇒ 改判成「本次要报的那道是裁剪即可见」。
+
+### 12.6 多道工序（issue #9822，2026-12-14 用户逐字「工人档案中允许设置多个工序，这个现在落地」）
+
+🔴 **本节反向 §12 的「一个工人对应一个工序」单值口径**（#7749 是 2026-10-25 的当时裁定，
+本轮是**产品口径变更**，不是缺陷）。存储/读面/写面的三态如下（唯一判据 =
+`ProductionScanService#setPositionView`，所有过滤共用同一份集合 `worker_operations`）：
+
+| 绑定集合 | 扫码报工行为 |
+|---|---|
+| 空（NULL / `[]`） | 与改前**逐字相同**：系统推断下一道 + 工序选择器（`determined_by=inferred`） |
+| 恰好 1 道 | 与改前单值行为**逐字相同**：自动选中（`determined_by=worker`）、`worker_operation_state ∈ {done, absent}`、本件没有 / 已做完**不回落** |
+| ≥2 道 | **不自动猜**：只在这位工人自己的集合里选；多道都有活 ⇒ `operation=null` + `worker_operation_state=select`，候选（`alternatives`）只含他绑定的那几道，由工人在屏上选 |
+
+两种拒绝**必须分清**（文案与码都不同，别合并）：
+
+- **本件没有 / 已做完**（`worker_operation_state ∈ {done, absent}`）⇒ 409 `WORKER_OPERATION_NOT_PENDING`
+  —— 真相是「这不是你的活」，**不**回落成别人的工序（回落 = 计件记错人）；
+- **显式 `operation_id` 不在绑定集合内** ⇒ 422 `OPERATION_NOT_BOUND_TO_WORKER`
+  —— 真相是「你选了不属于你的工序」，同样**不静默改报**；多道都有活而工人没选就报工
+  ⇒ 422 `WORKER_OPERATION_AMBIGUOUS`（选之前不记账）。
+
+写面（`POST /api/admin/workers` / `PUT /api/admin/workers/{id}/operation`）接受
+`workerOperations`（字符串数组），并兼容旧单值 `workerOperation`（归一成单元素数组，
+**校验只有一套**）：逐项 trim + 去重、每项必须是本租户活跃工序库里的逻辑名、最多 10 项
+（422 + `error.details` 逐条，**不静默截断**）。
+
+⚠️ **接受的缺口**：迁移 V235 的**回滚**只能取数组首项 ⇒ **多值会丢**；重启条件 = 需要无损回滚时
+先把 `worker_operation` 加回来并按 `size <= 1` 的行回填（只有那些行可逆）。
 
 ### 12.5 边界（照实登记）
 

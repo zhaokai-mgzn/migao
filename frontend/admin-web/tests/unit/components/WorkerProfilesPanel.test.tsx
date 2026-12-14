@@ -141,7 +141,7 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
       expect(mockCreateWorker).toHaveBeenCalledWith({
         workerNo: 'W-1002', name: '李四', pin: '135791', workerPages: null,
         // 没选工序 = 不绑定（扫码后自己选工序的旧行为）
-        workerOperation: null,
+        workerOperations: [],
         // issue #8337：岗位（默认未设 ⇒ null；选了 ⇒ 服务端按岗位带出默认菜单）
         workerPosition: null,
       })
@@ -271,7 +271,7 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     await waitFor(() => {
       expect(mockCreateWorker).toHaveBeenCalledWith({
         workerNo: 'W-1003', name: '赵六', pin: '246810', workerPages: ['cut_calc'],
-        workerOperation: null,
+        workerOperations: [],
         // issue #8337：岗位（默认未设 ⇒ null；选了 ⇒ 服务端按岗位带出默认菜单）
         workerPosition: null,
       })
@@ -293,7 +293,7 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     await waitFor(() => {
       expect(mockCreateWorker).toHaveBeenCalledWith({
         workerNo: 'W-1004', name: '钱七', pin: '246810', workerPages: null,
-        workerOperation: null,
+        workerOperations: [],
         // issue #8337：岗位（默认未设 ⇒ null；选了 ⇒ 服务端按岗位带出默认菜单）
         workerPosition: null,
       })
@@ -371,7 +371,7 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
         pin: '246810',
         // 默认四页（目录给的 default_pages）+ 单独开的质检 = 收窄列表（不是 null）
         workerPages: ['report', 'order', 'cut_calc', 'shipment', 'inspect'],
-        workerOperation: null,
+        workerOperations: [],
         // issue #8337：岗位（默认未设 ⇒ null；选了 ⇒ 服务端按岗位带出默认菜单）
         workerPosition: null,
       })
@@ -514,7 +514,7 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     await waitFor(() => {
       expect(mockCreateWorker).toHaveBeenCalledWith({
         workerNo: 'W-1005', name: '孙八', pin: '246810', workerPages: null,
-        workerOperation: null,
+        workerOperations: [],
         // issue #8337：岗位（默认未设 ⇒ null；选了 ⇒ 服务端按岗位带出默认菜单）
         workerPosition: null,
       })
@@ -558,30 +558,36 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     await waitFor(() => {
       expect(mockCreateWorker).toHaveBeenCalledWith({
         workerNo: 'W-1007', name: '吴十', pin: '246810', workerPages: null,
-        workerOperation: null,
+        workerOperations: [],
         // issue #8337：岗位（默认未设 ⇒ null；选了 ⇒ 服务端按岗位带出默认菜单）
         workerPosition: null,
       })
     })
   })
 
-  // ── issue #7749：工人档案绑定一道逻辑工序（一个工人对应一个工序） ──────────────
+  // ── issue #9822：工人档案可绑定**多道**逻辑工序（反向 #7749 的单值口径）──────────
   //
-  // 用户 2026-10-25 逐字：「工人要允许绑定一个工序，一个工人对应一个工序，对工人档案进行重新设计，
-  // 工人扫码后直接报工，通过工人自动选择工序」。
+  // 用户 2026-12-14 逐字：「工人档案中允许设置多个工序，这个现在落地」。
+  // 三态：空 = 不设工序（合法终态）· 恰 1 道 = 与单值口径逐字相同 · ≥2 道 = 只在这几道里选。
 
-  it('⑥ 列表新增「工序」列：不设工序 ⇒ 不设工序（出入库岗位）；已绑定 ⇒ 服务端回来的那道', async () => {
+  it('⑥ 列表「工序」列：未绑定 ⇒ 「-」；绑多道 ⇒ 「韩褶 / 打孔」（按勾选顺序）', async () => {
     mockListWorkers.mockResolvedValue(okPage([
       worker({ id: 'w-1' }),
-      worker({ id: 'w-2', workerNo: 'W-1002', name: '李四', workerOperation: '韩褶' }),
+      worker({ id: 'w-2', workerNo: 'W-1002', name: '李四', workerOperations: ['韩褶', '打孔'] }),
     ]))
     render(<WorkerProfilesPanel canWrite />)
 
-    expect(await screen.findByTestId('worker-operation-w-1')).toHaveTextContent('不设工序')
-    expect(screen.getByTestId('worker-operation-w-2')).toHaveTextContent('韩褶')
+    expect(await screen.findByTestId('worker-operation-w-1')).toHaveTextContent('-')
+    expect(screen.getByTestId('worker-operation-w-2')).toHaveTextContent('韩褶 / 打孔')
   })
 
-  it('⑥ 建号时选工序 ⇒ 请求带 workerOperation（选项来自服务端工序目录）', async () => {
+  it('⑥ 建号时多选工序 ⇒ 请求带 workerOperations 数组（选项来自服务端工序目录）', async () => {
+    mockListWorkerOperations.mockResolvedValue({
+      data: { data: { total: 2, operations: [
+        { name: '韩褶', group: '车位', variants: 2 },
+        { name: '打孔', group: '后道', variants: 1 },
+      ] } },
+    })
     mockCreateWorker.mockResolvedValue({ data: { data: worker({ id: 'w-3' }) } })
     render(<WorkerProfilesPanel canWrite />)
 
@@ -590,26 +596,43 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     fireEvent.change(screen.getByPlaceholderText(/W-1002/), { target: { value: 'W-1003' } })
     fireEvent.change(screen.getByPlaceholderText(/李四/), { target: { value: '赵六' } })
     fireEvent.change(screen.getByPlaceholderText(/位数字/), { target: { value: '135791' } })
-    fireEvent.change(within(picker).getByRole('combobox'), { target: { value: '韩褶' } })
+    fireEvent.click(within(picker).getByTestId('worker-operation-option-韩褶'))
+    fireEvent.click(within(picker).getByTestId('worker-operation-option-打孔'))
+    // 多道时提示必须说清「系统不猜，由工人选」（口径变更的唯一用户可见说明）
+    expect(within(picker).getByText(/绑了 2 道.*由工人在屏上选/)).toBeInTheDocument()
     fireEvent.click(screen.getByText('创建'))
 
     await waitFor(() => expect(mockCreateWorker).toHaveBeenCalledWith(
-      expect.objectContaining({ workerNo: 'W-1003', workerOperation: '韩褶' })))
+      expect.objectContaining({ workerNo: 'W-1003', workerOperations: ['韩褶', '打孔'] })))
   })
 
-  it('⑦ 改工序：存量工人也能改绑；选「不设工序」⇒ 发 null（合法的「这类岗位本来就没有工序」）', async () => {
+  it('⑥ 建号不选工序 ⇒ 发空数组（= 不设工序，合法的旧行为）', async () => {
+    mockCreateWorker.mockResolvedValue({ data: { data: worker({ id: 'w-4' }) } })
+    render(<WorkerProfilesPanel canWrite />)
+
+    fireEvent.click(await screen.findByText('新建工人档案'))
+    fireEvent.change(screen.getByPlaceholderText(/W-1002/), { target: { value: 'W-1004' } })
+    fireEvent.change(screen.getByPlaceholderText(/李四/), { target: { value: '钱七' } })
+    fireEvent.change(screen.getByPlaceholderText(/位数字/), { target: { value: '135791' } })
+    fireEvent.click(screen.getByText('创建'))
+
+    await waitFor(() => expect(mockCreateWorker).toHaveBeenCalledWith(
+      expect.objectContaining({ workerNo: 'W-1004', workerOperations: [] })))
+  })
+
+  it('⑦ 改工序：存量工人可改绑多道；「不设工序」⇒ 发 null（合法的「这类岗位本来就没有工序」）', async () => {
     mockUpdateWorkerOperation.mockResolvedValue({ data: { data: worker() } })
     render(<WorkerProfilesPanel canWrite />)
 
     fireEvent.click(await screen.findByTestId('worker-set-operation-w-1'))
     const modal = await screen.findByTestId('worker-operation-modal')
-    fireEvent.change(within(modal).getByRole('combobox'), { target: { value: '韩褶' } })
+    fireEvent.click(within(modal).getByTestId('worker-operation-option-韩褶'))
     fireEvent.click(screen.getByText('保存'))
-    await waitFor(() => expect(mockUpdateWorkerOperation).toHaveBeenCalledWith('w-1', '韩褶'))
+    await waitFor(() => expect(mockUpdateWorkerOperation).toHaveBeenCalledWith('w-1', ['韩褶']))
 
-    fireEvent.click(screen.getByTestId('worker-set-operation-w-1'))
+    fireEvent.click(await screen.findByTestId('worker-set-operation-w-1'))
     const modal2 = await screen.findByTestId('worker-operation-modal')
-    fireEvent.change(within(modal2).getByRole('combobox'), { target: { value: '' } })
+    fireEvent.click(within(modal2).getByTestId('worker-operations-clear'))
     fireEvent.click(screen.getByText('保存'))
     await waitFor(() => expect(mockUpdateWorkerOperation).toHaveBeenLastCalledWith('w-1', null))
   })
@@ -620,14 +643,16 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
   })
 
 
-  it('⑧ 工序是**可选**的：下拉第一项 =「不设工序（出入库/仓库等岗位）」，并写明这类岗位不参与报工（#7766）', async () => {
+  it('⑧ 工序是**可选**的（且可多选）：「不设工序」是合法终态，并写明这类岗位不参与报工（#7766/#9822）', async () => {
     render(<WorkerProfilesPanel canWrite />)
 
     fireEvent.click(await screen.findByText('新建工人档案'))
     const picker = await screen.findByTestId('worker-operation-picker')
-    const select = within(picker).getByRole('combobox')
-    expect(within(select).getByRole('option', { name: '不设工序（出入库/仓库等岗位）' })).toBeInTheDocument()
-    expect(within(picker).getByText(/出入库\/仓库等岗位：不设工序即可/)).toBeInTheDocument()
+    expect(within(picker).getByTestId('worker-operations-clear')).toHaveTextContent('不设工序')
+    expect(within(picker).getByText(/出入库\/仓库等岗位/)).toBeInTheDocument()
+    // 选项是**多选**（复选框），不再是单选下拉
+    expect(within(picker).getByTestId('worker-operation-option-韩褶')).toBeInTheDocument()
+    expect(within(picker).queryByRole('combobox')).not.toBeInTheDocument()
   })
 
   // ── issue #8063：读面失败不得伪装成空态（与 /employees 主列表同一条尺子） ─────────

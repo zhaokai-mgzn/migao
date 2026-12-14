@@ -834,12 +834,14 @@ export function afterComplete(view, receipt) {
 
 /** 回执后的「绑定工序状态」：只在本笔报的正是他那道（或已经是 done）时给 `done`。 */
 function workerOperationStateAfterComplete(view, receipt) {
-  const bound = typeof (view == null ? void 0 : view.worker_operation) === 'string' && view.worker_operation.trim() !== ''
-  if (!bound) return (_v13 => _v13 != null ? _v13 : null)((view == null ? void 0 : view.worker_operation_state))
+  const names = workerOperationNames(view)
+  if (names.length === 0) return (_v13 => _v13 != null ? _v13 : null)((view == null ? void 0 : view.worker_operation_state))
   // 回执给了下一道 ⇒ 屏上走工序卡，不需要这句话（保持中性，不谎报 done / absent）
   if ((receipt == null ? void 0 : receipt.nextOperation)) return null
   if ((view == null ? void 0 : view.worker_operation_state) === 'done') return 'done'
-  return (view == null ? void 0 : (view.operation == null ? void 0 : view.operation.logical_name)) === view.worker_operation ? 'done' : ((_v14 => _v14 != null ? _v14 : null)((view == null ? void 0 : view.worker_operation_state)))
+  const reported = (view == null ? void 0 : (view.operation == null ? void 0 : view.operation.logical_name))
+  // 多道：这一笔报的只要是**他自己集合里**的一道 ⇒ 说「已经做完」（不谎报「本件没有这道」）
+  return reported && names.includes(reported) ? 'done' : ((_v14 => _v14 != null ? _v14 : null)((view == null ? void 0 : view.worker_operation_state)))
 }
 
 /**
@@ -1088,14 +1090,32 @@ function qualityOnlyNote(state, view) {
 }
 
 /**
- * 「你的工序」一行（issue #7749）：工人档案上绑定的那道工序 —— 扫完码直接告诉他
- * 「这次系统替你选的是哪道」，不用他去比对工序名（绑定时就已经定下来了）。
+ * 工人档案绑定的工序集合（V235 / issue #9822；单值口径 #7749 的扩展）。
  *
- * <p>未绑定（`worker_operation` 为 null / 缺键）⇒ 整行**一个字节都不出现**（保持改前的屏）。</p>
+ * <p>真相源 = `worker_operations`（数组，按管理员勾选顺序）；兼容期旧响应只有单值
+ * `worker_operation`（恰好 1 道时服务端仍会下发）⇒ 读成单元素集合。空集合 = 不设工序。</p>
+ */
+function workerOperationNames(v) {
+  const list = Array.isArray(v == null ? void 0 : v.worker_operations)
+    ? v.worker_operations.filter((name) => typeof name === 'string' && name.trim() !== '')
+    : []
+  if (list.length > 0) return list
+  const single = typeof (v == null ? void 0 : v.worker_operation) === 'string' ? v.worker_operation.trim() : ''
+  return single ? [single] : []
+}
+
+/**
+ * 「你的工序」一行（issue #7749 / #9822）：工人档案上绑定的工序 —— 扫完码直接告诉他
+ * 「这次系统替你选的是哪道」，不用他去比对工序名（绑定时就已经定下来了）。
+ * 多道时如实列出「A / B」。
+ *
+ * <p>未绑定（集合为空 / 缺键）⇒ 整行**一个字节都不出现**（保持改前的屏）。</p>
  */
 function workerOperationLine(v) {
-  const name = typeof (v == null ? void 0 : v.worker_operation) === 'string' ? v.worker_operation.trim() : ''
-  return name ? `<p class="wh5-sub" id="wh5-worker-operation">你的工序：${esc(name)}</p>` : ''
+  const names = workerOperationNames(v)
+  return names.length > 0
+    ? `<p class="wh5-sub" id="wh5-worker-operation">你的工序：${esc(names.join(' / '))}</p>`
+    : ''
 }
 
 /**
@@ -1380,16 +1400,33 @@ function mainView(state) {
   // 改前这里直接读 `op.unit_price` ⇒ TypeError（页面白屏）；而「回执驱动的一屏」正好会走到这个形态
   // （`set_completed:true` / `next_operation:null`）⇒ 必须显式分支（防呆⑤ 的记账侧那一半）。
   if (!op) {
+    // 多道工序（issue #9822）：**多道都有活**时服务端只下发他自己那几道候选、不给结论
+    // （`worker_operation_state=select`）⇒ 屏上就地给选择器，由工人选一道再去报工。
+    // 单道 / 未绑定 ⇒ 与改前逐字一致（不出这个选择器）。
+    const boundNames = workerOperationNames(v)
+    const boundCandidates = boundNames.length > 1
+      ? ((v.alternatives != null ? v.alternatives : [])).filter((c) => c && c.operation_id)
+      : []
+    const boundPicker = boundCandidates.length > 0
+      ? `<div class="wh5-pick" id="wh5-op-picker" role="group" aria-label="选工序">
+        <span class="wh5-pick-label">你的工序有好几道都能报：点哪道就领哪道（只列你绑定的）</span>
+        ${boundCandidates.map((c) => `<button data-operation-id="${esc(c.operation_id)}" class="wh5-op-choice" aria-pressed="false" type="button">${esc(c.logical_name)}</button>`).join('')}
+      </div>`
+      : ''
     return `${header(state)}
     ${finishedInboundCard(state)}
   <section class="wh5-card">
     <div class="wh5-set" id="wh5-set">第 ${esc(v.set_no)} 套 · ${esc((_v24 => _v24 != null ? _v24 : '')((v.position == null ? void 0 : v.position.position_name)))}</div>
     ${ternLine(v)}
+    ${boundPicker}
     ${v.completed === true
       ? '<p class="wh5-done" id="wh5-completed">本套工序都已报工</p>'
-      : v.worker_operation
-        ? `<p class="wh5-sub" id="wh5-no-operation">你的工序是「${esc(v.worker_operation)}」：本件${v.worker_operation_state === 'done' ? '的这道已经做完' : '没有这道工序'}，不用报工。</p>`
-        : '<p class="wh5-sub" id="wh5-no-operation">本部位推断不出待报工序（工序未确定 ⇒ 不得记账）</p>'}
+      : boundPicker
+        ? ''
+        : boundNames.length > 0
+          ? `<p class="wh5-sub" id="wh5-no-operation">你的工序是「${esc(boundNames.join(' / '))}」：本件${v.worker_operation_state === 'done' ? '的这道已经做完' : '没有这道工序'}，不用报工。</p>`
+          : '<p class="wh5-sub" id="wh5-no-operation">本部位推断不出待报工序（工序未确定 ⇒ 不得记账）</p>'}
+    ${workerOperationLine(v)}
     ${qualityBlock(state, v)}
     ${reworkBlock(state, v)}
     ${overviewView(v)}
@@ -1412,7 +1449,8 @@ function mainView(state) {
   // 🔴 issue #7749：工人**绑定了工序**时服务端已自动选中 ⇒ 不出选择器（alternatives 也恒为空）。
   //    显式判 `!v.worker_operation` 是刻意的双保险：绑定工人不该看到「改报别的工序」的入口。
   const candidates = [op, ...((v.alternatives != null ? v.alternatives : []))].filter((c) => c && c.operation_id)
-  const picker = !v.worker_operation && candidates.length > 1
+  // 单道绑定 ⇒ 不出选择器（双保险：不让绑定工人改报别人的活）；多道 / 未绑定 ⇒ 照旧出
+  const picker = workerOperationNames(v).length !== 1 && candidates.length > 1
     ? `<div class="wh5-pick" id="wh5-op-picker" role="group" aria-label="选工序">
         <span class="wh5-pick-label">选工序（点哪道就领哪道）</span>
         ${candidates.map((c) => {

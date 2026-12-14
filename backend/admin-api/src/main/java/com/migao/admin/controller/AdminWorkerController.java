@@ -9,6 +9,7 @@ import com.migao.admin.security.RequirePermission;
 import com.migao.admin.security.TenantOwnedResource;
 import com.migao.admin.service.ProductionOperationQueryService;
 import com.migao.admin.service.WorkerAdminService;
+import com.migao.admin.worker.WorkerOperations;
 import com.migao.admin.worker.WorkerPages;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -102,12 +103,13 @@ public class AdminWorkerController {
 
     /**
      * 建工人档案：Body {@code {"workerNo":"W-1001","name":"张三","pin":"246810",
-     * "workerOperation":"韩褶","workerPosition":"车位"}}。
+     * "workerOperations":["韩褶","打孔"],"workerPosition":"车位"}}。
      *
      * <p>权限：{@code employee:create}。工号租户内唯一，冲突 ⇒ 409 + 明确文案（不是 500）；
      * PIN 由服务端 BCrypt 编码后落 {@code users.password_hash}，与工人登录侧同一套比对。
-     * {@code workerOperation} 可省 ⇒ 不绑定（= 扫码后自己选工序的旧行为）；填了但不在本租户工序库
-     * ⇒ 422 + 可行动出口。</p>
+     * {@code workerOperations}（字符串数组）可省 ⇒ 不绑定（= 扫码后自己选工序的旧行为）；给了但任一项
+     * 不在本租户工序库 / 超过 10 项 ⇒ 422 + {@code error.details} 逐条。为兼容旧调用方仍接受单值
+     * {@code workerOperation}（归一成单元素数组，**校验只有一套**）。</p>
      *
      * <p>{@code workerPosition}（issue #8337）可省 ⇒ 不设岗位（菜单沿用逐人勾选 / 全部页面）；
      * 给了 ⇒ 菜单按岗位带出默认项（{@code workerPages} 同时给了则以显式集合为准）。</p>
@@ -119,7 +121,7 @@ public class AdminWorkerController {
         User worker = workerAdminService.createWorker(
                 text(body, "workerNo"), text(body, "name"), text(body, "pin"),
                 body == null ? null : body.get("workerPages"),
-                text(body, "workerOperation"),
+                workerOperationsPayload(body),
                 text(body, "workerPosition"));
         return ApiResponse.success(toWorkerView(worker));
     }
@@ -146,10 +148,13 @@ public class AdminWorkerController {
     }
 
     /**
-     * 设/清这位工人**绑定的工序**（issue #7749）：Body {@code {"workerOperation":"韩褶"}}。
+     * 设/清这位工人**绑定的工序集合**（issue #9822；单值口径 #7749 的扩展）：
+     * Body {@code {"workerOperations":["韩褶","打孔"]}}。
      *
-     * <p>{@code workerOperation} 可省 / 为 {@code null} / 空白 ⇒ <b>清空绑定</b>（= 回到
-     * 「系统推断 + 工序选择器」的旧行为）。非法工序名 ⇒ 422 + 可行动出口，零写入。
+     * <p>{@code workerOperations} 可省 / 为 {@code null} / 空白 / 空数组 ⇒ <b>清空绑定</b>（= 回到
+     * 「系统推断 + 工序选择器」的旧行为）。逐项 trim + 去重；任一项不在本租户工序库 / 超过 10 项
+     * ⇒ 422 + {@code error.details} 逐条，零写入。仍接受旧单值 {@code workerOperation}
+     * （归一成单元素数组，校验只有一套）。
      * 权限：{@code employee:create}（与建号／页面收窄同档写权限）。</p>
      */
     @AuditLog(action = "update_operation", resourceType = "worker")
@@ -159,7 +164,7 @@ public class AdminWorkerController {
     public ApiResponse<Map<String, Object>> updateWorkerOperation(@PathVariable String id,
                                                                   @RequestBody(required = false) Map<String, Object> body) {
         User worker = workerAdminService.updateWorkerOperation(
-                id, body == null ? null : text(body, "workerOperation"));
+                id, body == null ? null : workerOperationsPayload(body));
         return ApiResponse.success(toWorkerView(worker));
     }
 
@@ -199,6 +204,19 @@ public class AdminWorkerController {
     }
 
     /**
+     * 绑定的工序集合（issue #9822）：新形态 {@code workerOperations}（字符串数组）优先；
+     * 旧调用方只给单值 {@code workerOperation} ⇒ 原样交给服务层归一（**校验只有一套**，
+     * 不在这里把单值包成数组再校验一次）。
+     */
+    private static Object workerOperationsPayload(Map<String, Object> body) {
+        if (body == null) {
+            return null;
+        }
+        Object operations = body.get("workerOperations");
+        return operations != null ? operations : body.get("workerOperation");
+    }
+
+    /**
      * 读一个字符串字段：非字符串（如把工号写成数字）当**缺失**处理
      * ⇒ 由服务端给 422 的明确文案，而不是把 {@code ClassCastException} 抛成 500。
      */
@@ -220,8 +238,12 @@ public class AdminWorkerController {
         // 归一后按数组下发（脏值 ⇒ null = 未收窄，与读侧 fail-open 同口径）。
         Set<String> restricted = WorkerPages.normalizeStored(worker.getWorkerPages());
         view.put("workerPages", restricted == null ? null : List.copyOf(restricted));
-        // 绑定的逻辑工序（issue #7749 / #7766）：null = 不设工序（出入库/仓库等岗位）⇒ 前端显示「不设工序」。
-        view.put("workerOperation", worker.getWorkerOperation());
+        // 绑定的逻辑工序集合（issue #9822 / #7766）：空 = 不设工序（出入库/仓库等岗位）⇒ 前端显示「-」。
+        // `workerOperations` 恒在（数组，可为空）；`workerOperation` 仅在**恰好 1 道**时给值 —— 旧客户端
+        // 读它，多道时给 null（它们会退回「扫码后自己选」，服务端仍拒越界工序）。
+        List<String> operations = WorkerOperations.storedList(worker.getWorkerOperations());
+        view.put("workerOperations", operations);
+        view.put("workerOperation", operations.size() == 1 ? operations.get(0) : null);
         // 岗位（issue #8337）：null = 未设岗位（菜单沿用逐人勾选）。岗位不是权限码 ——
         // 它只承载「默认菜单取哪一组」，工人可达面仍恒为 /api/worker/**。
         view.put("workerPosition", worker.getPosition());
