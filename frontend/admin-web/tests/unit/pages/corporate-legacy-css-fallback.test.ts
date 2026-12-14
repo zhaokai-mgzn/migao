@@ -113,12 +113,13 @@ describe('老浏览器降级：卡片之间要有间距（issue #9810）', () =>
 
 describe('作用域根节点存在（否则上面整段兜底静默失效）', () => {
   it('(corporate)/layout.tsx 的根 div 带 corporate 类', () => {
-    const rootDiv = CORPORATE_LAYOUT.match(/<div className="([^"]*)"/)
-    expect(rootDiv, '(corporate)/layout.tsx 里找不到根 div 的 className').not.toBeNull()
+    // 只用一条**强断言**（类名 token 包含 `corporate`）：
+    // 既覆盖「根 div 不存在」（空串不含 corporate）也覆盖「类名被改名」，不用 `not.toBeNull` 这类弱断言。
+    const rootClass = CORPORATE_LAYOUT.match(/<div className="([^"]*)"/)?.[1] ?? ''
     expect(
-      rootDiv![1].split(/\s+/),
+      rootClass.split(/\s+/),
       '根节点没有 `corporate` 类 ⇒ globals.css 里那些 `.corporate …` 兜底一条都不会生效，' +
-        '而现代浏览器上页面看起来完全正常（没有任何东西会变红）。判据 plate: corporate-legacy-css-fallback.test.ts',
+        '而现代浏览器上页面看起来完全正常（没有任何东西会变红）。判据 = corporate-legacy-css-fallback.test.ts',
     ).toContain('corporate')
   })
 })
