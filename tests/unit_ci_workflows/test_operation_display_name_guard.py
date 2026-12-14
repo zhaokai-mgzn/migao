@@ -765,8 +765,15 @@ def _name_key_mismatches(src: str) -> list[str]:
 
 
 def _accepted_keys(src: str) -> set[str]:
-    """一份实现**实际读的键**（结构化：`op?.<键>`）—— 不是对实现文本做子串匹配。"""
-    return set(re.findall(r"op\?\s*\.\s*(\w+)", _extract_function(src, "operationDisplayName")))
+    """一份实现**实际读的键**（结构化：`op?.<键>` / 降级形态 `op == null ? void 0 : op.<键>`）。
+
+    为什么两种都收：2026-12-14 把 `frontend/worker-h5/src` 降级到 Chrome 78 能执行的语法
+    （Android 6 一体机 WebView 78 现场黑屏，主仓 PR #9804）⇒ worker-h5 那份实现里
+    `op?.logical_name` 变成了 `(op == null ? void 0 : op.logical_name)`。
+    判据本意是「这份实现认哪几个键」，不是「用哪种写法」。
+    """
+    body = _extract_function(src, "operationDisplayName")
+    return set(re.findall(r"op\?\s*\.\s*(\w+)", body)) | set(re.findall(r"\bop\s*\.\s*(\w+)", body))
 
 
 def test_c8_read_face_name_keys_are_all_registered():

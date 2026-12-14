@@ -59,7 +59,7 @@ export const DEVICE_HOME_KEY = 'migao:worker-h5:home'
 /** 读本机默认页（storage 不可用 ⇒ 当没钉过；绝不因为存储而挡住报工）。 */
 function readDeviceHome(storage) {
   try {
-    return storage?.getItem(DEVICE_HOME_KEY) ?? null
+    return (_v1 => _v1 != null ? _v1 : null)((storage == null ? void 0 : storage.getItem(DEVICE_HOME_KEY)))
   } catch {
     return null
   }
@@ -68,8 +68,8 @@ function readDeviceHome(storage) {
 /** 写/清本机默认页；**返回是否写成**（写不成 ⇒ 不认这次预设，宁可留在报工页）。 */
 function writeDeviceHome(storage, value) {
   try {
-    if (value) storage?.setItem(DEVICE_HOME_KEY, value)
-    else storage?.removeItem(DEVICE_HOME_KEY)
+    if (value) (storage == null ? void 0 : storage.setItem(DEVICE_HOME_KEY, value))
+    else (storage == null ? void 0 : storage.removeItem(DEVICE_HOME_KEY))
     return true
   } catch {
     return false
@@ -92,13 +92,13 @@ function writeDeviceHome(storage, value) {
  * 返回值**照旧**是 `cut_calc`（调用方据此在登录后补跳）—— 把「该落哪页」与「现在跳不跳」拆成两件事。
  */
 export function applyDeviceHome({ location, storage = null, replace, navigate = false } = {}) {
-  const href = typeof location === 'string' ? location : location?.href ?? ''
+  const href = typeof location === 'string' ? location : (_v2 => _v2 != null ? _v2 : '')((location == null ? void 0 : location.href))
   // 🔴 缺省换页动作 = 传进来的 `location.replace` 本身（真浏览器里 `globalThis.location` 就是它）
   // —— 缺了这一步，`boot()` 那处只拿到 `'cut_calc'` 却**什么也没跳**（真浏览器验收实测：重开 `/w/`
   // 停在报工页，而单测因为自己注入了 `replace` 察觉不到）。判据 = worker-h5-pages.test.mjs 的 ⑥。
-  const go = replace ?? ((url) => {
-    if (typeof location !== 'string') location?.replace?.(url)
-  })
+  const go = (replace != null ? replace : ((url) => {
+    if (typeof location !== 'string') (location == null ? void 0 : (location.replace == null ? void 0 : location.replace(url)))
+  }))
   const { page, once } = deviceHomeFromLocation(href)
   let pinned
   if (page === 'cut_calc') {
@@ -115,7 +115,7 @@ export function applyDeviceHome({ location, storage = null, replace, navigate = 
 
 /** 造一个「本机唯一」的幂等键（补传必须复用同一个键 ⇒ 绝不能在重发时重新生成）。 */
 function newRequestId() {
-  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
+  if ((globalThis.crypto == null ? void 0 : globalThis.crypto.randomUUID)) return globalThis.crypto.randomUUID()
   return `req-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
@@ -179,18 +179,19 @@ export function idleSlices(minutes) {
 }
 
 export function createApp({ doc, api, location = globalThis.location, storage = null, terminal = undefined }) {
-  const href = typeof location === 'string' ? location : location?.href ?? ''
+  const href = typeof location === 'string' ? location : (_v3 => _v3 != null ? _v3 : '')((location == null ? void 0 : location.href))
   // 企业编码（issue #6564）：短链 302 的 `?tenant_code=` 只是**初值**（预填进输入框，可编辑）
   const urlEnterpriseCode = enterpriseCodeFromLocation(href)
   const root = doc.getElementById('worker-h5-root')
   // 打印窗口的宿主（`createApp` 只拿到 doc；`defaultView` 是同一份 window，jsdom 也有）
-  const win = doc.defaultView ?? globalThis
+  const win = (doc.defaultView != null ? doc.defaultView : globalThis)
   // 壳注入的本机桥（**第三轴**，issue #8609）：`window.migaoTerminal`，**全仓只在这里读一次**。
   // 🔴 读不到 / 晚到 ⇒ `null` ⇒ `terminalCapabilities` 一律当「没有该能力」（fail-closed，
   // 见 render.mjs 的「第三轴」节）；晚到的桥要等**重开页面**才生效 —— 壳必须在页面脚本之前注入。
   // `terminal` 入参只为测试注入（`undefined` = 没传，去读全局；`null` = 显式"没有桥"）。
-  const injected = terminal === undefined ? (win?.migaoTerminal ?? null) : terminal
-  let state = { ...initialState(), enterpriseCode: urlEnterpriseCode ?? '', terminal: injected }
+  const bridge = win != null ? win.migaoTerminal : null
+  const injected = terminal === undefined ? (bridge != null ? bridge : null) : terminal
+  let state = { ...initialState(), enterpriseCode: (urlEnterpriseCode != null ? urlEnterpriseCode : ''), terminal: injected }
   let idleTimer = null
   let aliveInFlight = false // 单飞：同一时刻最多一个对账在飞
   let lastAliveAt = 0 // 节流：两次对账的最小间隔（毫秒）
@@ -199,21 +200,21 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
   //    绝不因为存储不可用而挡住报工（那会把「钱记不上」变成「活报不上」）。
   const readPending = () => {
     try {
-      return JSON.parse(storage?.getItem(PENDING_REQUEST_KEY) ?? 'null')
+      return JSON.parse((_v5 => _v5 != null ? _v5 : 'null')((storage == null ? void 0 : storage.getItem(PENDING_REQUEST_KEY))))
     } catch {
       return null
     }
   }
   const writePending = (p) => {
     try {
-      storage?.setItem(PENDING_REQUEST_KEY, JSON.stringify(p))
+      (storage == null ? void 0 : storage.setItem(PENDING_REQUEST_KEY, JSON.stringify(p)))
     } catch {
       /* 存不下 ⇒ 退化为改前行为（跨刷新不做去重） */
     }
   }
   const clearPending = () => {
     try {
-      storage?.removeItem(PENDING_REQUEST_KEY)
+      (storage == null ? void 0 : storage.removeItem(PENDING_REQUEST_KEY))
     } catch {
       /* 同上 */
     }
@@ -227,7 +228,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
    * 任一条件不成立（含 workerId 取不到）⇒ null（fail-closed，退回新键）。
    */
   const resumedRequestId = (token) => {
-    const me = api.worker()?.workerId ?? null
+    const me = (_v6 => _v6 != null ? _v6 : null)((_v1 => _v1 == null ? void 0 : _v1.workerId)(api.worker()))
     const p = readPending()
     return me && p && p.token === token && p.workerId === me ? p.requestId : null
   }
@@ -252,7 +253,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
 
   const dispatch = (action) => {
     state = reduce(state, action)
-    if (action.type === 'resolved') armIdle(state.view?.idle_minutes)
+    if (action.type === 'resolved') armIdle((state.view == null ? void 0 : state.view.idle_minutes))
     draw()
   }
 
@@ -262,18 +263,18 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
    * 替身 doc（node --test）没有 `scrollIntoView` ⇒ 可选调用 + try/catch，一律静默跳过。
    */
   const revealForm = (id) => {
-    try { doc.getElementById(id)?.scrollIntoView?.({ block: 'center' }) } catch { /* 忽略 */ }
+    try { (_v3 => _v3 == null ? void 0 : (_v3.scrollIntoView == null ? void 0 : _v3.scrollIntoView({ block: 'center' })))(doc.getElementById(id)) } catch { /* 忽略 */ }
   }
 
   /** 报错统一出口：session 过期 ⇒ 回落未登录（清本地已由 api 完成）。 */
   const fail = (e) => {
-    if (e?.code === SESSION_EXPIRED) {
+    if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
       dispatch({ type: 'logout' })
       dispatch({ type: 'notice', notice: null })
       state = { ...state, error: e.message }
       draw()
     } else {
-      dispatch({ type: 'error', error: e?.message ?? String(e) })
+      dispatch({ type: 'error', error: (_v7 => _v7 != null ? _v7 : String(e))((e == null ? void 0 : e.message)) })
     }
   }
 
@@ -283,9 +284,9 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
   // 🔴 只在 `inspect` ∈ 页面集时读 —— 但**真正**的准入在服务端 `/api/worker/quality/**`
   //    （工人档案里没开这一页 ⇒ 403）。这里少渲染一块，不等于挡住了接口。
   // ══════════════════════════════════════════════════════════════════════════════
-  const qualityItemId = () => state.view?.position?.order_item_id ?? null
+  const qualityItemId = () => (_v8 => _v8 != null ? _v8 : null)((state.view == null ? void 0 : (state.view.position == null ? void 0 : state.view.position.order_item_id)))
   /** 件键（issue #7973）：套号 × 部位 —— 读面返回时必须仍是**这一件**，否则丢弃（多套同部位会串）。 */
-  const qualityPieceKey = () => `${qualityItemId() ?? ''}|${state.view?.set_no ?? ''}`
+  const qualityPieceKey = () => `${(_v4 => _v4 != null ? _v4 : '')(qualityItemId())}|${(_v9 => _v9 != null ? _v9 : '')((state.view == null ? void 0 : state.view.set_no))}`
 
   async function loadQuality() {
     const itemId = qualityItemId()
@@ -295,12 +296,12 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     dispatch({ type: 'qualityLoading' })
     try {
       // 件键随读面带上（issue #7945 / #7973）：只按部位行取最新会把 A 樘的判定画到 B 樘上
-      const d = await api.qualityLatest(itemId, state.view?.set_no ?? null)
+      const d = await api.qualityLatest(itemId, (_v10 => _v10 != null ? _v10 : null)((state.view == null ? void 0 : state.view.set_no)))
       // 读回来时屏已经换了一件 / 一套 ⇒ 丢弃（避免把上一件的判定画到这一件上）
       if (qualityItemId() !== itemId || qualityPieceKey() !== pieceKey) return
       dispatch({ type: 'qualityLoaded', latest: d.latest, records: d.records, reasons: d.reasons })
     } catch (e) {
-      dispatch({ type: 'qualityFailed', error: e?.message ?? String(e) })
+      dispatch({ type: 'qualityFailed', error: (_v11 => _v11 != null ? _v11 : String(e))((e == null ? void 0 : e.message)) })
     }
   }
 
@@ -309,7 +310,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     const itemId = qualityItemId()
     if (!form || !itemId) return
     // 补充说明由**提交那一刻**从 DOM 读（不在 input 事件里重绘，否则每敲一个字就丢焦点）
-    const reason = (doc.getElementById('wh5-quality-reason')?.value ?? '').trim()
+    const reason = ((_v12 => _v12 != null ? _v12 : '')((_v5 => _v5 == null ? void 0 : _v5.value)(doc.getElementById('wh5-quality-reason')))).trim()
     // 🔴 工人端只有一个判定 = 返工（issue #7749：合格是默认态，屏上不给这个动作）
     //    ⇒ 问题类型**必选**（issue #7197 ①：字典项才是可统计的原因键，自由文本顶替不了）；
     //    这里先拦一次只为不白跑网络，服务端 422 具名报错才是真判据。
@@ -325,7 +326,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
         reasonCode: form.reasonCode,
         reason,
         // 件键（issue #7945）：套号 × 部位；本屏扫码已定位到这一件，套号随判定一起提交
-        setNo: state.view?.set_no ?? null,
+        setNo: (_v13 => _v13 != null ? _v13 : null)((state.view == null ? void 0 : state.view.set_no)),
         // 复检回路（issue #7973）：从「待复检」点的【复检仍有问题】= 新的一轮判定（服务端放行）
         recheck: form.recheck === true,
       })
@@ -334,7 +335,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       void loadQuality()
     } catch (e) {
       // 服务端下发的业务文案原样显示（不把 HTTP 状态码当工人文案）
-      dispatch({ type: 'qualityFormError', error: e?.message ?? String(e) })
+      dispatch({ type: 'qualityFormError', error: (_v14 => _v14 != null ? _v14 : String(e))((e == null ? void 0 : e.message)) })
     }
   }
 
@@ -346,18 +347,18 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
    */
   async function recheckQualityPass() {
     const itemId = qualityItemId()
-    if (!itemId || state.quality?.rechecking) return
+    if (!itemId || (state.quality == null ? void 0 : state.quality.rechecking)) return
     dispatch({ type: 'qualityRecheckStart' })
     try {
       const latest = await api.createQuality({
         orderItemId: itemId,
         result: 'pass',
-        setNo: state.view?.set_no ?? null,
+        setNo: (_v15 => _v15 != null ? _v15 : null)((state.view == null ? void 0 : state.view.set_no)),
       })
       dispatch({ type: 'qualitySubmitted', latest, notice: '复检通过：本件回到「正常」' })
       void loadQuality()
     } catch (e) {
-      dispatch({ type: 'qualityRecheckFailed', error: e?.message ?? String(e) })
+      dispatch({ type: 'qualityRecheckFailed', error: (_v16 => _v16 != null ? _v16 : String(e))((e == null ? void 0 : e.message)) })
     }
   }
 
@@ -369,10 +370,10 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
   // ══════════════════════════════════════════════════════════════════════════════
   async function submitRework() {
     const form = state.reworkForm
-    const token = state.view?.__token
+    const token = (state.view == null ? void 0 : state.view.__token)
     if (!form || !token) return
     // 说明在**提交那一刻**从 DOM 读（不在 input 事件里重绘，否则每敲一个字就丢焦点）
-    const reason = (doc.getElementById('wh5-rework-reason')?.value ?? '').trim()
+    const reason = ((_v17 => _v17 != null ? _v17 : '')((_v6 => _v6 == null ? void 0 : _v6.value)(doc.getElementById('wh5-rework-reason')))).trim()
     if (!reason) {
       dispatch({ type: 'reworkFormError', error: '报返工要写明问题（例如：布面污渍 / 尺寸偏差 / 缝线开裂）。' })
       return
@@ -393,7 +394,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       dispatch({ type: 'reworkSubmitted', view, notice: '返工已登记' })
     } catch (e) {
       // 服务端下发的业务文案原样显示（不把 HTTP 状态码当工人文案）
-      dispatch({ type: 'reworkFormError', error: e?.message ?? String(e) })
+      dispatch({ type: 'reworkFormError', error: (_v18 => _v18 != null ? _v18 : String(e))((e == null ? void 0 : e.message)) })
     }
   }
 
@@ -407,7 +408,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
    */
   function armIdle(minutesArg) {
     if (idleTimer) clearTimeout(idleTimer)
-    const minutes = minutesArg ?? state.worker?.idleMinutes ?? DEFAULT_WORKER_IDLE_MINUTES
+    const minutes = (_v1 => _v1 != null ? _v1 : DEFAULT_WORKER_IDLE_MINUTES)((minutesArg != null ? minutesArg : (state.worker == null ? void 0 : state.worker.idleMinutes)))
     // 🔴 分片排队（issue #7251）：旧实现是**单次** `setTimeout(30 天)`，而 2,592,000,000 ms
     //    超过 2^31-1 ⇒ 平台把延时钳成 ~1ms **立即触发** ⇒ 30 天排期从未生效、且每次装配多打一轮对账。
     //    现在只有**最后一片**到期才 `checkAlive()`；前几片只续排（首片到期 ≠ 闲置到期）。
@@ -441,7 +442,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       dispatch({ type: 'pages', pages: me.pages })
       return Array.isArray(me.pages) && me.pages.length > 0
     } catch (e) {
-      if (e?.code === PAGES_UNREAD) {
+      if ((e == null ? void 0 : e.code) === PAGES_UNREAD) {
         dispatch({ type: 'pages', pages: null, pagesUnread: true })
         return false
       }
@@ -476,7 +477,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       // 上一轮失败留下的提示：这一轮通了 ⇒ 撤掉（不留常驻噪音）
       if (state.notice === ALIVE_UNREACHABLE_NOTICE) dispatch({ type: 'notice', notice: null })
     } catch (e) {
-      if (e?.code === SESSION_EXPIRED) {
+      if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
         fail(e)
         return
       }
@@ -496,12 +497,12 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     on('wh5-fi-print', printWashLabel)
 
     on('wh5-login', async () => {
-      const workerNo = doc.getElementById('wh5-worker-no')?.value?.trim()
-      const pin = doc.getElementById('wh5-pin')?.value ?? ''
+      const workerNo = (_v8 => _v8 == null ? void 0 : (_v8.value == null ? void 0 : _v8.value.trim()))(doc.getElementById('wh5-worker-no'))
+      const pin = (_v19 => _v19 != null ? _v19 : '')((_v9 => _v9 == null ? void 0 : _v9.value)(doc.getElementById('wh5-pin')))
       // 企业编码：以输入框为准（URL 值已在首屏预填进去，可编辑）—— 租户只由服务端解析
       // 🔴 提交前**归一为小写**（issue #6738 要求 1）：用户照屏把编码抄成大写是常见手误；
       //    只归一（小写 + 去空白），**不**重定义格式（字符集仍由服务端裁定）。
-      const enterpriseCode = normalizeEnterpriseCode(doc.getElementById('wh5-enterprise-code')?.value)
+      const enterpriseCode = normalizeEnterpriseCode((_v10 => _v10 == null ? void 0 : _v10.value)(doc.getElementById('wh5-enterprise-code')))
       try {
         const s = await api.login({ workerNo, pin, enterpriseCode })
         // idleMinutes 一并进 state：前端定时器与服务端 `idle_expires_at` 用**同一个**数值
@@ -554,14 +555,14 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       dispatch({ type: 'qualityFormOpen' })
       revealForm('wh5-quality-form')
       // 判定与**原因字典**都来自同一个读面（issue #7197 ①）⇒ 任一缺失就补读
-      if (!state.quality?.latest || !(state.quality?.reasons?.length > 0)) void loadQuality()
+      if (!(state.quality == null ? void 0 : state.quality.latest) || !((state.quality == null ? void 0 : (state.quality.reasons == null ? void 0 : state.quality.reasons.length)) > 0)) void loadQuality()
     })
     // 待复检（issue #7973）：通过 = 关闭；仍有问题 = 新的一轮判定（表单带 recheck）
     on('wh5-quality-recheck-pass', () => { void recheckQualityPass() })
     on('wh5-quality-recheck-open', () => {
       dispatch({ type: 'qualityFormOpen', recheck: true })
       revealForm('wh5-quality-form')
-      if (!(state.quality?.reasons?.length > 0)) void loadQuality()
+      if (!((state.quality == null ? void 0 : (state.quality.reasons == null ? void 0 : state.quality.reasons.length)) > 0)) void loadQuality()
     })
     on('wh5-quality-cancel', () => dispatch({ type: 'qualityFormClose' }))
     on('wh5-quality-submit', () => { void submitQuality() })
@@ -576,7 +577,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     // 🔴 放在 in-flight 闸**之前**：正在提交时也能改选 —— 那一笔的 `workType` 在点【报工】那一刻
     //    就已取值（下面的条件）⇒ 改选只影响**下一笔**，不会把这一笔改掉。
     const dispatchWorkType = (raw) => {
-      if (normalizeWorkType(raw) === normalizeWorkType(state.view?.work_type)) return // 已选中 ⇒ no-op（不无谓重绘）
+      if (normalizeWorkType(raw) === normalizeWorkType((state.view == null ? void 0 : state.view.work_type))) return // 已选中 ⇒ no-op（不无谓重绘）
       dispatch({ type: 'workType', workType: raw })
     }
 
@@ -595,7 +596,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     for (const el of doc.querySelectorAll('.wh5-op-choice[data-operation-id]')) {
       el.addEventListener('click', () => {
         if (el.classList.contains('is-on')) return
-        void doScan(state.view?.__token ?? '', el.dataset.operationId, state.view?.__selection)
+        void doScan((_v20 => _v20 != null ? _v20 : '')((state.view == null ? void 0 : state.view.__token)), el.dataset.operationId, (state.view == null ? void 0 : state.view.__selection))
       })
     }
     // 报工三态选择器（issue #5652 第二刀）：点一下就换选（纯状态、不发任何请求）。
@@ -618,14 +619,14 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     const batchInput = doc.getElementById('wh5-batch-input')
     if (batchInput) {
       batchInput.addEventListener('input', () => {
-        state = reduce(state, { type: 'batch', batchNo: String(batchInput.value ?? '') })
+        state = reduce(state, { type: 'batch', batchNo: String((batchInput.value != null ? batchInput.value : '')) })
         syncBatchGate()
       })
     }
     // 候选批次（服务端下发的本次可用批次 + 本批余量）：点一下就填入，同样不重绘。
     for (const el of doc.querySelectorAll('[data-batch-no]')) {
       el.addEventListener('click', () => {
-        const no = el.dataset.batchNo ?? ''
+        const no = (el.dataset.batchNo != null ? el.dataset.batchNo : '')
         state = reduce(state, { type: 'batch', batchNo: no })
         const input = doc.getElementById('wh5-batch-input')
         if (input) input.value = no
@@ -643,7 +644,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
    */
   async function pickPosition(orderItemId) {
     const setId = state.selection.setId
-    const token = state.view?.__token
+    const token = (state.view == null ? void 0 : state.view.__token)
     dispatch({ type: 'pickPosition', orderItemId })
     const selection = legacySelection(state.view, { setId, orderItemId })
     if (!token || !selection) return
@@ -669,7 +670,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
    */
   async function submitReport(auto = false) {
     const v = state.view
-    if (!v?.operation?.operation_id) return
+    if (!(v == null ? void 0 : (v.operation == null ? void 0 : v.operation.operation_id))) return
     // 🔴 报工三态（issue #5652 第二刀）**在这一点取值**：闭词表归一（缺省/非法 = 正常）。
     //    取值早于 await / 重绘 ⇒ 这一笔送出的就是工人**按下时**看到的那个选择。
     const workType = normalizeWorkType(v.work_type)
@@ -690,11 +691,11 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     // 刻意**不**每次点击都新造一个：那样「第一次其实成功了、响应丢了，工人再点一次」= 第二笔报工。
     // 🔴 跨刷新（#4814）：屏上的键随刷新消失 ⇒ 补第二条通道 —— 上次**没收到服务端答复**的那一次
     //    提交已落盘，同一工人 + 同一张码 ⇒ 复用同一个键（服务端回放，不会二次记账）。
-    const clientRequestId = v.__requestId ?? resumedRequestId(v.__token) ?? newRequestId()
+    const clientRequestId = (_v21 => _v21 != null ? _v21 : newRequestId())((v.__requestId != null ? v.__requestId : resumedRequestId(v.__token)))
     state = { ...state, view: { ...v, __requestId: clientRequestId } }
     dispatch({ type: 'reportStart' }) // 置 in-flight 闸 + 重绘（按钮变 `disabled` + 「提交中…」）
     // 发出**之前**落盘：否则「已发出、答复丢了」这段窗口在刷新后无据可查
-    writePending({ token: v.__token, workerId: api.worker()?.workerId ?? null, requestId: clientRequestId })
+    writePending({ token: v.__token, workerId: (_v22 => _v22 != null ? _v22 : null)((_v11 => _v11 == null ? void 0 : _v11.workerId)(api.worker())), requestId: clientRequestId })
     try {
       const r = await api.completeByScan({
         token: v.__token,
@@ -722,12 +723,12 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
         view: afterComplete(state.view, r),
         notice: doneNotice(r, { auto }),
         // 打包工序的成品入库块（issue #7845）：服务端随回执下发 ⇒ 这一屏立刻有「入库单/仓位/标签」
-        finishedInbound: r.finishedInbound ?? state.finishedInbound ?? null,
+        finishedInbound: (_v23 => _v23 != null ? _v23 : null)((r.finishedInbound != null ? r.finishedInbound : state.finishedInbound)),
       })
     } catch (e) {
       // 只有「服务端答复过」才算有结论（`err.status` 缺失 = 无 HTTP 响应：断网/超时）
       // ⇒ 传输层失败时**保留**这把键，刷新后重扫仍然回放同一次提交
-      if (e?.status !== undefined) clearPending()
+      if ((e == null ? void 0 : e.status) !== undefined) clearPending()
       fail(e)
     }
   }
@@ -745,7 +746,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
         view: { ...view, __token: token, ...(selection ? { __selection: selection } : {}) },
         // issue #7845：这一件**已入库** ⇒ 服务端随视图下发 `finished_inbound`（入库单/仓位/标签/质检）
         // —— 刷新、回退、重复扫同一张码都不丢卡片；没入库 ⇒ null（不沿用上一件）。
-        finishedInbound: view.finished_inbound ?? null,
+        finishedInbound: (view.finished_inbound != null ? view.finished_inbound : null),
       }
       dispatch({ type: 'resolved', view: state.view, notice: resumedNotice(token) })
       void loadQuality()
@@ -842,6 +843,6 @@ export async function boot() {
   return app
 }
 
-if (globalThis.document?.getElementById?.('worker-h5-root')) {
+if ((globalThis.document == null ? void 0 : (globalThis.document.getElementById == null ? void 0 : globalThis.document.getElementById('worker-h5-root')))) {
   boot()
 }

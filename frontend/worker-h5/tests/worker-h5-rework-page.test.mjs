@@ -283,7 +283,7 @@ test('⑨ 页头：有名字才出现「当前工人」，且带回 `/w/` 的返
 test('⑩ 装配层：读面 = `api.listReworkOrders()`，401 判 `SESSION_EXPIRED`，403 单独一支', () => {
   const app = readFileSync(new URL('../src/rework-app.mjs', import.meta.url), 'utf8')
   assert.match(app, /await api\.listReworkOrders\(\)/, '列表只来自这一个读面（别处再拼一份 = 第二份口径）')
-  assert.match(app, /e\?\.code === SESSION_EXPIRED/, '401 必须判 SESSION_EXPIRED（否则会被当成普通错误）')
+  assert.match(app, /\(e == null \? void 0 : e\.code\) === SESSION_EXPIRED/, '401 必须判 SESSION_EXPIRED（否则会被当成普通错误）')
   assert.match(app, /HTTP_FORBIDDEN/, '403 必须单独一支（页面键未开 ≠ 读不到）')
   assert.match(app, /api\.currentWorker\(\)/, '页头「当前工人」取服务端（PAD 共用时前端 state 不可信）')
   assert.equal(app.includes('fetch('), false, '装配层不许自己发请求（统一走 api.mjs）')

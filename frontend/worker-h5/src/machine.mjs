@@ -74,16 +74,16 @@ export const MACHINE_LOGIN_HREF = './'
  * 算成 3.0274999999999994 而显示成 3.027（服务端 BigDecimal 给的是 3.028）。
  */
 export function machineTotal(position, unchecked = []) {
-  const base = position?.base
+  const base = (position == null ? void 0 : position.base)
   if (base === null || base === undefined) return null
   const unit = 10 ** digitsOf(position)
   const scale = (v) => Math.round(Number(v) * unit)
   let scaled = scale(base)
-  for (const hit of position?.hits ?? []) {
-    if (unchecked.includes(hit?.key)) continue
-    const value = Number(hit?.value)
+  for (const hit of (_v1 => _v1 != null ? _v1 : [])((position == null ? void 0 : position.hits))) {
+    if (unchecked.includes((hit == null ? void 0 : hit.key))) continue
+    const value = Number((hit == null ? void 0 : hit.value))
     if (!Number.isFinite(value)) continue
-    scaled += (hit?.direction === 'subtract' ? -1 : 1) * scale(value)
+    scaled += ((hit == null ? void 0 : hit.direction) === 'subtract' ? -1 : 1) * scale(value)
   }
   return scaled / unit
 }
@@ -95,29 +95,29 @@ export function isEdited(position, unchecked = []) {
 
 /** 命中项行（服务端预勾 = 全部命中项；`unchecked` = 工人本次取消的）。 */
 export function hitRows(position, unchecked = []) {
-  return (position?.hits ?? []).map((hit) => ({
-    key: hit?.key,
-    name: dataOr(hit?.name),
-    value: hit?.value,
-    direction: hit?.direction === 'subtract' ? 'subtract' : 'add',
-    heightJoin: hit?.height_join === true,
-    checked: !unchecked.includes(hit?.key),
+  return ((_v2 => _v2 != null ? _v2 : [])((position == null ? void 0 : position.hits))).map((hit) => ({
+    key: (hit == null ? void 0 : hit.key),
+    name: dataOr((hit == null ? void 0 : hit.name)),
+    value: (hit == null ? void 0 : hit.value),
+    direction: (hit == null ? void 0 : hit.direction) === 'subtract' ? 'subtract' : 'add',
+    heightJoin: (hit == null ? void 0 : hit.height_join) === true,
+    checked: !unchecked.includes((hit == null ? void 0 : hit.key)),
   }))
 }
 
 /** 未配置取值的项（服务端 `misses[].reason='unresolved'`）—— **标黄、不计入**（不按 0 算）。 */
 export function unresolvedRows(position) {
-  return (position?.misses ?? []).filter((miss) => miss?.reason === 'unresolved')
+  return ((_v3 => _v3 != null ? _v3 : [])((position == null ? void 0 : position.misses))).filter((miss) => (miss == null ? void 0 : miss.reason) === 'unresolved')
 }
 
 export function positionsOf(data) {
-  return Array.isArray(data?.positions) ? data.positions : []
+  return Array.isArray((data == null ? void 0 : data.positions)) ? data.positions : []
 }
 
 export function selectedPosition(state) {
-  const positions = positionsOf(state?.data)
+  const positions = positionsOf((state == null ? void 0 : state.data))
   if (!positions.length) return null
-  const index = Number.isInteger(state?.positionIndex) ? state.positionIndex : 0
+  const index = Number.isInteger((state == null ? void 0 : state.positionIndex)) ? state.positionIndex : 0
   return positions[Math.min(Math.max(index, 0), positions.length - 1)]
 }
 
@@ -167,7 +167,7 @@ export function createScanBuffer({ onCode, idleMs = 120, schedule = (fn, ms) => 
   const emit = () => {
     const code = buffer
     clear()
-    if (code) onCode?.(code)
+    if (code) (onCode == null ? void 0 : onCode(code))
   }
 
   const armIdle = () => {
@@ -190,7 +190,7 @@ export function createScanBuffer({ onCode, idleMs = 120, schedule = (fn, ms) => 
         // 机台页没有表单 ⇒ 吃掉默认行为既安全、又**必须**：
         // 枪的后缀是 CR+LF（两下 Enter），而工人刚点过的按钮/勾选框仍带着焦点
         // ⇒ 留下默认行为时第二下会「再点一次」它（屏自己跳走）。
-        event.preventDefault?.()
+        (event.preventDefault == null ? void 0 : event.preventDefault())
         // 空缓冲时的 Enter 直接忽略（双 Enter / CR+LF 的第二下）；非空 ⇒ 一次完成的扫码
         if (!buffer) return
         emit()
@@ -247,19 +247,19 @@ export function initialMachineState() {
  * `calc`（屏二 裁高计算器）· `error`。
  */
 export function reduceMachine(state, action) {
-  switch (action?.type) {
+  switch ((action == null ? void 0 : action.type)) {
     case 'worker':
-      return { ...state, worker: action.worker ?? null }
+      return { ...state, worker: (action.worker != null ? action.worker : null) }
     case 'scanned':
       // 扫一次 ⇒ **直接**进屏一；默认选中「扫到的那个部位」（水洗唛就在手上那件帘上）
       return {
         ...state,
         mode: 'detail',
-        token: action.token ?? null,
-        data: action.data ?? null,
+        token: (action.token != null ? action.token : null),
+        data: (action.data != null ? action.data : null),
         positionIndex: scannedIndex(action.data),
         unchecked: [],
-        notice: action.notice ?? null,
+        notice: (action.notice != null ? action.notice : null),
         error: null,
         // 新的一张码 = 新的一次报工：回执/报错不能跨码携带（返工同理 —— 返的是**这一件**）
         reporting: false,
@@ -278,7 +278,7 @@ export function reduceMachine(state, action) {
       const index = Number(action.index)
       if (!Number.isInteger(index)) return state
       // 换部位 ⇒ 手改重置（手改是「这一个部位的本次显示」，跨部位带着走会把上一件帘的取舍算进来）
-      return { ...state, positionIndex: index, unchecked: [], notice: action.notice ?? null }
+      return { ...state, positionIndex: index, unchecked: [], notice: (action.notice != null ? action.notice : null) }
     }
     case 'toggleHit': {
       const key = action.key
@@ -294,13 +294,13 @@ export function reduceMachine(state, action) {
       return {
         ...state,
         reporting: false,
-        receipt: action.receipt ?? null,
+        receipt: (action.receipt != null ? action.receipt : null),
         reportError: null,
         notice: reportNotice(action.receipt),
       }
     case 'reportFailed':
       // 🔴 失败**显式**：屏上大字报错，并且**绝不**留下一个看起来像成功的回执
-      return { ...state, reporting: false, receipt: null, reportError: action.error ?? '报工失败' }
+      return { ...state, reporting: false, receipt: null, reportError: (action.error != null ? action.error : '报工失败') }
     // ── 报返工（issue #7992）─────────────────────────────────────────────────
     case 'reworkOpen':
       return { ...state, reworkOpen: true, reworkError: null }
@@ -314,16 +314,16 @@ export function reduceMachine(state, action) {
         ...state,
         reworkOpen: false,
         reworkSubmitting: false,
-        reworkReceipt: action.receipt ?? {},
+        reworkReceipt: (action.receipt != null ? action.receipt : {}),
         reworkError: null,
       }
     case 'reworkFailed':
       // 🔴 与报工同口径：失败**大字显式**，原因条保持展开（人可以换一个原因重试）
-      return { ...state, reworkSubmitting: false, reworkError: action.error ?? '报返工失败' }
+      return { ...state, reworkSubmitting: false, reworkError: (action.error != null ? action.error : '报返工失败') }
     case 'failed':
-      return { ...state, mode: 'error', error: action.error ?? '未知错误', data: null, unchecked: [] }
+      return { ...state, mode: 'error', error: (action.error != null ? action.error : '未知错误'), data: null, unchecked: [] }
     case 'notice':
-      return { ...state, notice: action.notice ?? null }
+      return { ...state, notice: (action.notice != null ? action.notice : null) }
     default:
       return state
   }
@@ -353,7 +353,7 @@ export function resumePending(pending, { token, workerId } = {}) {
 
 function scannedIndex(data) {
   const positions = positionsOf(data)
-  const index = positions.findIndex((p) => p?.scanned === true)
+  const index = positions.findIndex((p) => (p == null ? void 0 : p.scanned) === true)
   return index >= 0 ? index : 0
 }
 
@@ -367,36 +367,36 @@ function scannedIndex(data) {
  * 而一屏要放下 15 格 —— 让位给真正要读的东西）。</p> */
 export function detailRows(data, position) {
   return [
-    ['收货人', data?.order?.customer_name, ''],
+    ['收货人', (data == null ? void 0 : (data.order == null ? void 0 : data.order.customer_name)), ''],
     // 商品行名（issue #7000 裁定，2026-11-02）：本行原标签是「款式」、装的是 `product_name` ——
     // 与共享表 `style`（工艺款式）的标签**逐字重名** ⇒ 同一屏两行「款式」装两件不同的事。
     // 裁定 = `style` **保留**「款式」（工艺款式），商品名这一行改标签「商品」。
-    ['商品', dataOr(position?.product_name) === EMPTY ? position?.curtain_type : position?.product_name, ''],
+    ['商品', dataOr((position == null ? void 0 : position.product_name)) === EMPTY ? (position == null ? void 0 : position.curtain_type) : (position == null ? void 0 : position.product_name), ''],
     // 第 4 位 = 显示口径：'m' 三位小数（机器精度）· 'int' 整数 · 缺省原样（不替人四舍五入）
-    ['套数', data?.order?.set_count, '套', 'int'],
-    ['宽', position?.width, '米', 'm'],
-    ['高', position?.height, '米', 'm'],
-    ['加工类型', position?.cutting_mode, ''],
-    ['开数', position?.open_count, '', 'int'],
-    ['安装工艺', position?.craft, ''],
-    ['褶倍', position?.fullness, '倍'],
-    ['用料', position?.fabric_meters, '米', 'm'],
+    ['套数', (data == null ? void 0 : (data.order == null ? void 0 : data.order.set_count)), '套', 'int'],
+    ['宽', (position == null ? void 0 : position.width), '米', 'm'],
+    ['高', (position == null ? void 0 : position.height), '米', 'm'],
+    ['加工类型', (position == null ? void 0 : position.cutting_mode), ''],
+    ['开数', (position == null ? void 0 : position.open_count), '', 'int'],
+    ['安装工艺', (position == null ? void 0 : position.craft), ''],
+    ['褶倍', (position == null ? void 0 : position.fullness), '倍'],
+    ['用料', (position == null ? void 0 : position.fabric_meters), '米', 'm'],
     // 部位备注（issue #6667 第 9 条）：备注是**商家挂在某个商品行上**的自由文本，多部位单里
     // 只印备注 ⇒ 工人不知道说的是哪一幅帘 ⇒ 印成「商品行名 · 备注」。缺商品行名 ⇒ 只印备注（不塞占位）。
     ['部位备注', remarkText(position), ''],
     // ── 商品身份（母单 #6901 组 1）──────────────────────────────────────────────
     // 货号 = **商品货号**（`products.sku_code`，issue #7636）—— 此前读 `sku`（= SKU 码
     // `{货号}-{色序}-{门幅}`），屏上印成了 2659-01-28；用户 2026-10-24 逐字「货号实际是2659」。
-    ['货号', position?.product_code, ''],
-    ['颜色', position?.color_name, ''],
-    ['门幅', position?.door_width, ''],
+    ['货号', (position == null ? void 0 : position.product_code), ''],
+    ['颜色', (position == null ? void 0 : position.color_name), ''],
+    ['门幅', (position == null ? void 0 : position.door_width), ''],
     // ── 加工信息 / 派工（母单 #6901 组 3 / 组 5）────────────────────────────────
     // 🔴 标签 / 单位 / 格式化**逐字来自共享表** `position-spec.mjs::POSITION_SPEC_KEYS`
     //    （与报工屏同一份；本文件**不**再写第二份标签）。数值形态 = 机台屏既有口径（`m` 三位小数 /
     //    `int` 整数 / 缺值 `—`）⇒ 既有断言（`定高买宽` / `韩褶` / `8.100` / `—`…）逐字不变。
     ...POSITION_SPEC_KEYS
       .filter((spec) => !MACHINE_DETAIL_COVERED.has(spec.key))
-      .map((spec) => [spec.label, position?.[spec.key], spec.unit ?? '', spec.format ?? '']),
+      .map((spec) => [spec.label, (position == null ? void 0 : position[spec.key]), (spec.unit != null ? spec.unit : ''), (spec.format != null ? spec.format : '')]),
   ]
 }
 
@@ -426,8 +426,8 @@ const MACHINE_DETAIL_COVERED = new Set([
 
 /** 「商品行名 · 部位备注」；两者都缺 ⇒ `null`（由 `dataOr` 兜成「—」）。 */
 function remarkText(position) {
-  const remark = dataOr(position?.position_remark)
-  const product = dataOr(position?.product_name)
+  const remark = dataOr((position == null ? void 0 : position.position_remark))
+  const product = dataOr((position == null ? void 0 : position.product_name))
   if (remark === EMPTY) return product === EMPTY ? null : product
   return product === EMPTY ? remark : `${product} · ${remark}`
 }
@@ -463,18 +463,18 @@ function kvRows(rows) {
       // 放大标记放 `<dd>` 上（不是 `<div>`）：既有判据按 `<div class="wh5-machine__kv">` 精确切行，
       // 往外层加类名会把它们全部打断（worker-h5-position-spec 的负控当场红）。
       const ddClass = MACHINE_KEY_ROWS.has(label) ? ' class="is-key"' : ''
-      return `<div class="wh5-machine__kv"><dt>${esc(label)}</dt><dd${ddClass}>${esc(shown)}${shown === EMPTY ? '' : esc(unit ?? '')}</dd></div>`
+      return `<div class="wh5-machine__kv"><dt>${esc(label)}</dt><dd${ddClass}>${esc(shown)}${shown === EMPTY ? '' : esc((unit != null ? unit : ''))}</dd></div>`
     })
     .join('')
 }
 
 function positionTabs(state) {
-  const selected = Number.isInteger(state?.positionIndex) ? state.positionIndex : 0
+  const selected = Number.isInteger((state == null ? void 0 : state.positionIndex)) ? state.positionIndex : 0
   return positionsOf(state.data)
     .map((position, index) => {
       // 不再给扫到的那一叶加「（扫到的）」后缀（2026-11-04 用户：「把（扫到的）文字移除，不要这样口语化的文案」）。
       // 哪一叶是扫到的，靠 tab 的选中态（is-active）表达，不靠括号里的口语标注。
-      const label = dataOr(position?.position_name ?? position?.position_kind)
+      const label = dataOr((_v4 => _v4 != null ? _v4 : (position == null ? void 0 : position.position_kind))((position == null ? void 0 : position.position_name)))
       return `<button type="button" class="wh5-machine__tab${index === selected ? ' is-active' : ''}" data-machine-pick="${index}">${esc(label)}</button>`
     })
     .join('')
@@ -495,12 +495,12 @@ function missingText(missing) {
  * （机台页不许按工序名猜：哪一行要不要批次是业务判定，例外见 issue 的「边界」）。
  */
 export function machineBatchRequired(data) {
-  return data?.batch_required === true
+  return (data == null ? void 0 : data.batch_required) === true
 }
 
 /** 派工指定的批次（机台页的**唯一**来源）：缺键 / 非字符串 / 空串 ⇒ `''`（绝不把 undefined 印上屏）。 */
 export function machineBatchNo(data) {
-  const raw = data?.batch_no
+  const raw = (data == null ? void 0 : data.batch_no)
   return typeof raw === 'string' ? raw.trim() : ''
 }
 
@@ -532,9 +532,9 @@ export const MACHINE_REWORK_REASONS = ['布面污渍', '布料破洞', '色差']
  */
 export function reworkTargetLine(state) {
   const position = selectedPosition(state)
-  const order = state?.data?.order ?? {}
+  const order = (_v5 => _v5 != null ? _v5 : {})((state == null ? void 0 : (state.data == null ? void 0 : state.data.order)))
   const no = dataOr(order.processing_order_no) === EMPTY ? order.order_no : order.processing_order_no
-  const what = dataOr(position?.position_name ?? position?.position_kind)
+  const what = dataOr((_v6 => _v6 != null ? _v6 : (position == null ? void 0 : position.position_kind))((position == null ? void 0 : position.position_name)))
   const parts = [no, what].map((x) => dataOr(x)).filter((x) => x !== EMPTY)
   return parts.length ? `返工对象：${parts.join(' · ')}` : null
 }
@@ -605,9 +605,9 @@ export function renderCalc(state) {
 
   const digits = digitsOf(position)
   const total = machineTotal(position, state.unchecked)
-  const serverValue = position?.cutting_height
+  const serverValue = (position == null ? void 0 : position.cutting_height)
   const edited = isEdited(position, state.unchecked)
-  const missing = Array.isArray(position?.missing) ? position.missing : []
+  const missing = Array.isArray((position == null ? void 0 : position.missing)) ? position.missing : []
 
   const hitList = hitRows(position, state.unchecked)
     .map((hit) => `<label class="wh5-machine__hit${hit.checked ? '' : ' is-off'}">
@@ -618,7 +618,7 @@ export function renderCalc(state) {
     .join('')
 
   const unresolved = unresolvedRows(position)
-    .map((miss) => `<li class="wh5-machine__warn">${esc(dataOr(miss?.name))}：<b>未配置取值</b> ⇒ 不计入、也不按 0 算（请商家在「裁高配置」里补值）</li>`)
+    .map((miss) => `<li class="wh5-machine__warn">${esc(dataOr((miss == null ? void 0 : miss.name)))}：<b>未配置取值</b> ⇒ 不计入、也不按 0 算（请商家在「裁高配置」里补值）</li>`)
     .join('')
 
   return `
@@ -626,7 +626,7 @@ export function renderCalc(state) {
       <header class="wh5-machine__head">
         <button type="button" class="wh5-machine__back" data-machine-back>◀ 订单详情</button>
         <h1>裁高计算器</h1>
-        <span class="wh5-machine__worker">${esc(dataOr(state.worker?.workerName))}</span>
+        <span class="wh5-machine__worker">${esc(dataOr((state.worker == null ? void 0 : state.worker.workerName)))}</span>
       </header>
       <nav class="wh5-machine__tabs">${positionTabs(state)}</nav>
       <div class="wh5-machine__body">
@@ -637,10 +637,10 @@ export function renderCalc(state) {
         </div>
         <div class="wh5-machine__col">
           <dl class="wh5-machine__sum">
-            <div><dt>成品高</dt><dd>${esc(fmtNumber(position?.base, digits))}</dd></div>
+            <div><dt>成品高</dt><dd>${esc(fmtNumber((position == null ? void 0 : position.base), digits))}</dd></div>
             <div><dt>本次合计${edited ? '（手改）' : ''}</dt><dd>${esc(fmtNumber(total, digits))}</dd></div>
             <div><dt>规则值（系统）</dt><dd>${esc(fmtNumber(serverValue, digits))}</dd></div>
-            <div><dt>取整</dt><dd>${esc(dataOr(position?.rounding?.mode))} · ${esc(dataOr(digits))} 位</dd></div>
+            <div><dt>取整</dt><dd>${esc(dataOr((position == null ? void 0 : (position.rounding == null ? void 0 : position.rounding.mode))))} · ${esc(dataOr(digits))} 位</dd></div>
           </dl>
           ${edited ? '<p class="wh5-machine__edited">本次手改只影响本屏显示：不会写进订单，刷新即回到规则值</p>' : ''}
           ${reportBlock(state, { value: total, digits, missingNote: missingText(missing) })}
@@ -674,14 +674,14 @@ function detailChips(state, position) {
 export function renderDetail(state) {
   const position = selectedPosition(state)
   if (!position) return renderError('这次扫码没有解析出任何部位：请重新扫码')
-  const missing = Array.isArray(position?.missing) && position.missing.length
+  const missing = Array.isArray((position == null ? void 0 : position.missing)) && position.missing.length
     ? `<p class="wh5-machine__missing">⚠ 本部位缺 ${esc(position.missing.join(' / '))}：${esc(dataOr(position.missing_reason))}</p>`
     : ''
   return `
     <section class="wh5-machine__panel" data-machine-screen="detail">
       <header class="wh5-machine__head">
         <h1>订单详情</h1>
-        <span class="wh5-machine__worker">${esc(dataOr(state.worker?.workerName))}</span>
+        <span class="wh5-machine__worker">${esc(dataOr((state.worker == null ? void 0 : state.worker.workerName)))}</span>
       </header>
       <nav class="wh5-machine__tabs">${positionTabs(state)}</nav>
       <div class="wh5-machine__body">
@@ -692,7 +692,7 @@ export function renderDetail(state) {
           ${reportBlock(state, {
             value: machineTotal(position, state.unchecked),
             digits: digitsOf(position),
-            missingNote: missingText(position?.missing),
+            missingNote: missingText((position == null ? void 0 : position.missing)),
           })}
           <div class="wh5-machine__actions">
             <button type="button" class="wh5-machine__back" data-machine-open-calc>裁高计算器 ▶（明细 / 手改）</button>
@@ -723,7 +723,7 @@ export function renderScan(state) {
     <section class="wh5-machine__panel wh5-machine__panel--idle" data-machine-screen="${failed ? 'error' : 'scan'}">
       <header class="wh5-machine__head">
         <h1>裁高计算</h1>
-        ${hasWorker ? `<span class="wh5-machine__worker">${esc(dataOr(state.worker?.workerName))}</span>` : ''}
+        ${hasWorker ? `<span class="wh5-machine__worker">${esc(dataOr((state.worker == null ? void 0 : state.worker.workerName)))}</span>` : ''}
         ${hasWorker ? '<button type="button" class="wh5-machine__back" id="wh5-machine-switch-worker">切换工人</button>' : ''}
       </header>
       ${failed
@@ -737,9 +737,9 @@ export function renderScan(state) {
 
 /** 整页（按 mode 分派）。 */
 export function renderMachine(state) {
-  if (state?.mode === 'detail') return renderDetail(state)
-  if (state?.mode === 'calc') return renderCalc(state)
-  return renderScan(state ?? initialMachineState())
+  if ((state == null ? void 0 : state.mode) === 'detail') return renderDetail(state)
+  if ((state == null ? void 0 : state.mode) === 'calc') return renderCalc(state)
+  return renderScan((state != null ? state : initialMachineState()))
 }
 
 function renderError(message) {

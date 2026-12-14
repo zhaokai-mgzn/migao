@@ -154,6 +154,23 @@ def _production_auth_failed_message() -> str:
     return rest.split("'", 1)[0]
 
 
+def _mentions_auth_failed_code(branch: str) -> bool:
+    """401 分支里是否点名了服务端的 `AUTH_FAILED`（`payload.error.code`）。
+
+    为什么两种形态都收：2026-12-14 把 `frontend/worker-h5/src` 从 `?.` / `??` 降级到
+    **Chrome 78 能执行的语法**（Android 6 一体机 WebView 78 现场黑屏，主仓 PR #9804），
+    源码里 `payload?.error?.code` 变成了
+    `(payload == null ? void 0 : (payload.error == null ? void 0 : payload.error.code))`。
+    判据的本意是「这条分流在不在」，不是「用哪种写法」⇒ 两种形态都认，比较时**去掉空白**。
+    """
+    compact = re.sub(r"\s+", "", branch)
+    forms = (
+        "payload?.error?.code===AUTH_FAILED",
+        "(payload==null?void0:(payload.error==null?void0:payload.error.code))===AUTH_FAILED",
+    )
+    return any(form in compact for form in forms)
+
+
 def copy_defects(
     api_text: str,
     auth_failed_message: str,
@@ -176,9 +193,9 @@ def copy_defects(
     if not branch:
         problems.append("api.mjs 里找不到 401 分支（`res.status === 401` + `throw err`）—— 认证失败的呈现路径没了")
     else:
-        if "payload?.error?.code === AUTH_FAILED" not in branch:
+        if not _mentions_auth_failed_code(branch):
             problems.append(
-                "401 通道里没有 `payload?.error?.code === AUTH_FAILED` 分流（服务端点名的原因没被认出来）"
+                "401 通道里没有 `payload.error.code === AUTH_FAILED` 分流（服务端点名的原因没被认出来）"
             )
         # ② 病灶 (a)：401 通道直接透 message（只有判定、没有动作）
         if PRE_FIX_401_PLAIN in branch or "authFailureMessage(" not in branch:
@@ -271,7 +288,7 @@ def test_injection_pre_fix_auth_failed_has_no_action_is_red() -> None:
     """病灶 (a)：401 通道改回「只透服务端 message」⇒ 必红。"""
     mutated = _mutate_re(
         _api_text(),
-        r"\?\s*authFailureMessage\(payload\?\.error\)",
+        r"\?\s*authFailureMessage\(\(payload == null \? void 0 : payload\.error\)\)",
         "? (payload?.error?.message ?? 'x')",
     )
     problems = copy_defects(mutated, _production_auth_failed_message())
@@ -282,7 +299,7 @@ def test_injection_generic_retry_on_login_face_is_red() -> None:
     """病灶 (c)：登录面失败落到泛化重试话术 ⇒ 必红。"""
     mutated = _mutate_re(
         _api_text(),
-        r": \(payload\?\.error\?\.message \?\? '登录已失效，请重新用工号 \+ PIN 登录'\)",
+        r": \(\(_v\d+ => _v\d+ != null \? _v\d+ : '登录已失效，请重新用工号 \+ PIN 登录'\)",
         f": (payload?.error?.message ?? '{GENERIC_RETRY}')",
     )
     problems = copy_defects(mutated, _production_auth_failed_message())

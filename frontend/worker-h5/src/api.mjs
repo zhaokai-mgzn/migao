@@ -89,7 +89,7 @@ export const AUTH_FAILED = 'AUTH_FAILED'
  * @returns {string} 屏上文案
  */
 export function authFailureMessage(error) {
-  const m = typeof error?.message === 'string' ? error.message.trim() : ''
+  const m = typeof (error == null ? void 0 : error.message) === 'string' ? error.message.trim() : ''
   const notice = '请核对工号与 PIN 后重试'
   if (!m || /请核|核对|重新输入|重输/.test(m) || !/数字?\s*PIN/.test(m)) return `工号或 PIN 不正确，${notice}`
   const determination = m.match(/^[^。；;!?！？]+/)[0]
@@ -99,7 +99,7 @@ export function authFailureMessage(error) {
 /** 传输层错误的屏上文案：先看服务端业务 message，再按状态码给一句可行动作。 */
 function transportMessage(status, serverMessage) {
   if (serverMessage) return serverMessage
-  return HTTP_KIND[status] ?? '操作没成功（请再试一次；若反复如此请找管理员）'
+  return (HTTP_KIND[status] != null ? HTTP_KIND[status] : '操作没成功（请再试一次；若反复如此请找管理员）')
 }
 
 /**
@@ -127,18 +127,18 @@ function transportMessage(status, serverMessage) {
  * @returns {string} 屏上文案
  */
 function shapeMessage(error) {
-  const fields = (Array.isArray(error?.details) ? error.details : [])
-    .map((d) => (typeof d?.message === 'string' ? d.message.trim() : ''))
+  const fields = (Array.isArray((error == null ? void 0 : error.details)) ? error.details : [])
+    .map((d) => (typeof (d == null ? void 0 : d.message) === 'string' ? d.message.trim() : ''))
     .filter(Boolean)
   if (fields.length) return [...new Set(fields)].join('；')
-  const serverMessage = typeof error?.message === 'string' ? error.message.trim() : ''
+  const serverMessage = typeof (error == null ? void 0 : error.message) === 'string' ? error.message.trim() : ''
   return serverMessage || '登录信息有缺项或格式不对：请核对企业编码（小写字母、数字、- 和 _）、工号与 PIN'
 }
 
 function readStore(storage) {
   try {
-    const own = JSON.parse(storage.getItem(STORAGE_KEY) ?? 'null')
-    if (own?.sessionId) return own
+    const own = JSON.parse((_v1 => _v1 != null ? _v1 : 'null')(storage.getItem(STORAGE_KEY)))
+    if ((own == null ? void 0 : own.sessionId)) return own
   } catch {}
   // 手持机：`/b/` 已经登录过 ⇒ `/w/` 直接复用，不让工人扫完码再登一次。
   const sessionId = readTaroStorage(storage, BIMINI_SESSION_KEY)
@@ -183,10 +183,10 @@ function writeTaroStorage(storage, key, value) {
  * @param {string}   [opts.deviceLabel] 设备标签（PAD-车间-01 之类）
  */
 export function createApi(opts = {}) {
-  const fetchImpl = opts.fetchImpl ?? ((...a) => globalThis.fetch(...a))
-  const storage = opts.storage ?? globalThis.localStorage
-  const baseUrl = opts.baseUrl ?? SAME_ORIGIN
-  const deviceLabel = opts.deviceLabel ?? 'H5'
+  const fetchImpl = (opts.fetchImpl != null ? opts.fetchImpl : ((...a) => globalThis.fetch(...a)))
+  const storage = (opts.storage != null ? opts.storage : globalThis.localStorage)
+  const baseUrl = (opts.baseUrl != null ? opts.baseUrl : SAME_ORIGIN)
+  const deviceLabel = (opts.deviceLabel != null ? opts.deviceLabel : 'H5')
 
   let session = readStore(storage)
 
@@ -215,7 +215,7 @@ export function createApi(opts = {}) {
 
   const headers = (extra = {}) => {
     const h = { 'Content-Type': 'application/json', ...extra }
-    if (session?.sessionId) h[SESSION_HEADER] = session.sessionId
+    if ((session == null ? void 0 : session.sessionId)) h[SESSION_HEADER] = session.sessionId
     return h
   }
 
@@ -247,33 +247,33 @@ export function createApi(opts = {}) {
       //    （连兜底那句也不动 —— 本单的口径是"服务端**点名的**原因才走认证通道"）。
       //    🔴 401 且**响应体什么都没说**时，靠调用方带上来的语境（`credentials`）分辨：
       //    送凭据的请求（登录）= 凭据不对；其余（读面 / 报工）= 会话没了。
-      const authFailure = payload?.error?.code === AUTH_FAILED || (!payload?.error?.message && credentials)
+      const authFailure = (payload == null ? void 0 : (payload.error == null ? void 0 : payload.error.code)) === AUTH_FAILED || (!(payload == null ? void 0 : (payload.error == null ? void 0 : payload.error.message)) && credentials)
       const err = new Error(
-        authFailure ? authFailureMessage(payload?.error) : (payload?.error?.message ?? '登录已失效，请重新用工号 + PIN 登录'),
+        authFailure ? authFailureMessage((payload == null ? void 0 : payload.error)) : ((_v1 => _v1 != null ? _v1 : '登录已失效，请重新用工号 + PIN 登录')((payload == null ? void 0 : (payload.error == null ? void 0 : payload.error.message)))),
       )
       err.code = SESSION_EXPIRED
       err.status = 401
       throw err
     }
-    if (!res.ok || payload?.success === false) {
-      const code = payload?.error?.code ?? 'REQUEST_FAILED'
+    if (!res.ok || (payload == null ? void 0 : payload.success) === false) {
+      const code = (_v2 => _v2 != null ? _v2 : 'REQUEST_FAILED')((payload == null ? void 0 : (payload.error == null ? void 0 : payload.error.code)))
       // 形状校验失败（422 / VALIDATION_ERROR）**单独一条通道**：顶层那句开发术语不上屏（issue #6738）
       const shape = code === 'VALIDATION_ERROR' || res.status === 422
-      const err = new Error(shape ? shapeMessage(payload?.error) : transportMessage(res.status, payload?.error?.message))
+      const err = new Error(shape ? shapeMessage((payload == null ? void 0 : payload.error)) : transportMessage(res.status, (payload == null ? void 0 : (payload.error == null ? void 0 : payload.error.message))))
       err.code = code
       err.status = res.status
       // 技术原文只进日志面（诊断/上报用），**不上屏**
-      err.technical = payload?.error?.message ?? `HTTP ${res.status}`
+      err.technical = (_v3 => _v3 != null ? _v3 : `HTTP ${res.status}`)((payload == null ? void 0 : (payload.error == null ? void 0 : payload.error.message)))
       throw err
     }
-    return payload?.data ?? {}
+    return (_v4 => _v4 != null ? _v4 : {})((payload == null ? void 0 : payload.data))
   }
 
   return {
     /** 当前本地登录态（未登录 ⇒ null）。 */
-    sessionId: () => session?.sessionId ?? null,
+    sessionId: () => (_v5 => _v5 != null ? _v5 : null)((session == null ? void 0 : session.sessionId)),
     /** 当前工人（**页头必须改用 `currentWorker()` 的服务端结果**，这里只作首屏占位）。 */
-    worker: () => session ?? null,
+    worker: () => (session != null ? session : null),
 
     /**
      * 工号 + PIN + 企业编码登录（腿 A：**主路径**，任何浏览器可用，不依赖微信）。
@@ -302,7 +302,7 @@ export function createApi(opts = {}) {
 
     /** 主动登出（幂等；无论服务端结果如何都清本地）。 */
     async logout() {
-      const id = session?.sessionId
+      const id = (session == null ? void 0 : session.sessionId)
       try {
         if (id) await request('/api/worker/session/logout', { method: 'POST' })
       } catch {
@@ -325,7 +325,7 @@ export function createApi(opts = {}) {
       const qs = new URLSearchParams({ token })
       if (operationId) qs.set('operation_id', operationId)
       // 🔴 只有「套 + 部位」**两个都选**才带（半截选择不带：服务端仍要求完整选择）
-      if (selection?.setId && selection?.orderItemId) {
+      if ((selection == null ? void 0 : selection.setId) && (selection == null ? void 0 : selection.orderItemId)) {
         qs.set('set_id', selection.setId)
         qs.set('order_item_id', selection.orderItemId)
       }
@@ -364,10 +364,10 @@ export function createApi(opts = {}) {
           pages: Array.isArray(d.pages) ? d.pages : null,
         }
       } catch (e) {
-        if (e?.code === SESSION_EXPIRED) throw e // 会话过期是身份面的事，原样上抛（调用方据此回落未登录）
-        const err = new Error(e?.message ?? '未能读取页面权限')
+        if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) throw e // 会话过期是身份面的事，原样上抛（调用方据此回落未登录）
+        const err = new Error((_v6 => _v6 != null ? _v6 : '未能读取页面权限')((e == null ? void 0 : e.message)))
         err.code = PAGES_UNREAD
-        err.status = e?.status
+        err.status = (e == null ? void 0 : e.status)
         throw err
       }
     },
@@ -430,7 +430,7 @@ export function createApi(opts = {}) {
       // 🔴 白名单式构造（**不是**把入参展开）：默认**只带 token** —— 调用方硬塞
       // `unit_price` / `factor` / `worker_id` / 顶层 `setId`/`orderItemId` 也进不去请求体。
       // 历史计件单价在**报工那一刻**由服务端固化（§3.6 W6 红线），前端永远不参与定价。
-      if (!session?.sessionId) {
+      if (!(session == null ? void 0 : session.sessionId)) {
         const err = new Error('尚未登录工人身份，请先用工号 + PIN 登录')
         err.code = SESSION_EXPIRED
         throw err
@@ -438,7 +438,7 @@ export function createApi(opts = {}) {
       const body = { token }
       if (operationId) body.operation_id = operationId
       // 🔴 旧码收口（#4794）：只从**具名的** `selection` 通道取（顶层 setId/orderItemId 仍被忽略）
-      if (selection?.setId && selection?.orderItemId) {
+      if ((selection == null ? void 0 : selection.setId) && (selection == null ? void 0 : selection.orderItemId)) {
         body.set_id = selection.setId
         body.order_item_id = selection.orderItemId
       }
@@ -473,7 +473,7 @@ export function createApi(opts = {}) {
         batchShortageMeters: data.batch_shortage_meters,
         // 打包工序的成品入库块（issue #7845）：服务端随回执下发（入库单 / 仓位 / 标签 / 质检结论）；
         // 缺键（非打包工序 / 未接线）⇒ null（页面按「没有入库卡」处理，不编造）。
-        finishedInbound: data.finished_inbound ?? null,
+        finishedInbound: (data.finished_inbound != null ? data.finished_inbound : null),
         // 下一屏的批次判据（issue #7647）：服务端已经用**同一次重解析**算好（报「裁剪」后下一道通常是
         // 「打包」⇒ 不需要批次；报废不推进进度 ⇒ 下一道仍是「裁剪」⇒ 仍需要）。页面据此渲染下一屏，
         // **不沿用上一屏的旧值**（那会让打包屏多出输入框、或让裁剪屏填不了批次）。缺键 ⇒ false/null/[]。
@@ -502,10 +502,10 @@ export function createApi(opts = {}) {
       if (setNo !== null && setNo !== undefined && String(setNo).trim() !== '') q.set('set_no', String(setNo).trim())
       const data = await request(`/api/worker/quality/latest?${q.toString()}`)
       return {
-        orderItemId: data?.order_item_id ?? orderItemId,
-        latest: data?.latest ?? null,
+        orderItemId: (_v7 => _v7 != null ? _v7 : orderItemId)((data == null ? void 0 : data.order_item_id)),
+        latest: (_v8 => _v8 != null ? _v8 : null)((data == null ? void 0 : data.latest)),
         // 记录列表（最新在前）：页面「质检记录（做工）」块 + 待复检门禁都读它（服务端口径，前端不聚合）
-        records: Array.isArray(data?.records) ? data.records : [],
+        records: Array.isArray((data == null ? void 0 : data.records)) ? data.records : [],
       }
     },
 
@@ -517,7 +517,7 @@ export function createApi(opts = {}) {
      * 复检【仍有问题】必须带 `recheck:true`（显式的新一轮判定）。
      */
     async createQuality({ orderItemId, result, reason, reasonCode, setNo, recheck } = {}) {
-      if (!session?.sessionId) {
+      if (!(session == null ? void 0 : session.sessionId)) {
         const err = new Error('尚未登录工人身份，请先用工号 + PIN 登录')
         err.code = SESSION_EXPIRED
         throw err
@@ -552,7 +552,7 @@ export function createApi(opts = {}) {
      *   status:string|null, orderCompleted:boolean}>}
      */
     async reportRework({ token, operationId, reason, qty, clientRequestId } = {}) {
-      if (!session?.sessionId) {
+      if (!(session == null ? void 0 : session.sessionId)) {
         const err = new Error('尚未登录工人身份，请先用工号 + PIN 登录')
         err.code = SESSION_EXPIRED
         throw err
@@ -568,12 +568,12 @@ export function createApi(opts = {}) {
         extraHeaders: clientRequestId ? { [CLIENT_REQUEST_ID_HEADER]: clientRequestId } : {},
       })
       return {
-        reworkNo: data?.rework_no ?? null,
-        operationName: data?.operation_name ?? null,
-        qty: data?.qty ?? null,
-        doneQty: data?.done_qty ?? null,
-        status: data?.status ?? null,
-        orderCompleted: data?.order_completed === true,
+        reworkNo: (_v9 => _v9 != null ? _v9 : null)((data == null ? void 0 : data.rework_no)),
+        operationName: (_v10 => _v10 != null ? _v10 : null)((data == null ? void 0 : data.operation_name)),
+        qty: (_v11 => _v11 != null ? _v11 : null)((data == null ? void 0 : data.qty)),
+        doneQty: (_v12 => _v12 != null ? _v12 : null)((data == null ? void 0 : data.done_qty)),
+        status: (_v13 => _v13 != null ? _v13 : null)((data == null ? void 0 : data.status)),
+        orderCompleted: (data == null ? void 0 : data.order_completed) === true,
       }
     },
 
@@ -616,7 +616,7 @@ export function createApi(opts = {}) {
     async recognizeShipment(images) {
       return request('/api/worker/shipment/recognize', {
         method: 'POST',
-        body: { images: [...(images ?? [])] },
+        body: { images: [...((images != null ? images : []))] },
       })
     },
 
@@ -636,7 +636,7 @@ export function createApi(opts = {}) {
      *    本方法不再展开入参（避免调用方硬塞 `worker_id` 之类）。
      */
     async shipOrder(orderId, body, clientRequestId) {
-      if (!session?.sessionId) {
+      if (!(session == null ? void 0 : session.sessionId)) {
         const err = new Error('尚未登录工人身份，请先用工号 + PIN 登录')
         err.code = SESSION_EXPIRED
         throw err

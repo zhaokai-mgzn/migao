@@ -64,10 +64,10 @@ export function pieceworkView(data) {
     workerName: typeof data.worker_name === 'string' ? data.worker_name : '',
     period: typeof data.period === 'string' ? data.period : '',
     amountTotal: Number(data.amount_total),
-    qtyTotal: Number(data.qty_total ?? 0),
+    qtyTotal: Number((data.qty_total != null ? data.qty_total : 0)),
     lines: Array.isArray(data.lines) ? data.lines : [],
     unpriced: {
-      qty: Number(unpriced.qty ?? 0),
+      qty: Number((unpriced.qty != null ? unpriced.qty : 0)),
       operations: Array.isArray(unpriced.operations) ? unpriced.operations : [],
     },
     // 期间切换完全按服务端给的值（本页不写月份算术）
@@ -79,7 +79,7 @@ export function pieceworkView(data) {
 
 /** HTML 转义（与 render.mjs 同口径；本页独立成面，不反向依赖装配层）。 */
 function esc(value) {
-  return String(value ?? '')
+  return String((value != null ? value : ''))
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -88,8 +88,8 @@ function esc(value) {
 
 /** 逐笔工序显示名：逻辑名 · 部位（服务端读时派生）；缺逻辑名 ⇒ 用快照名原文。 */
 function operationLabel(line) {
-  const logical = line?.logical_name || line?.operation || ''
-  const position = line?.position
+  const logical = (line == null ? void 0 : line.logical_name) || (line == null ? void 0 : line.operation) || ''
+  const position = (line == null ? void 0 : line.position)
   return position ? `${logical} · ${position}` : String(logical)
 }
 
@@ -112,8 +112,8 @@ export function renderPiecework(data) {
         .map(
           (line) => `<li class="wh5-piecework-line">
         <span class="wh5-piecework-line-name">${esc(operationLabel(line))}</span>
-        <span class="wh5-piecework-line-qty">${esc(formatQty(line?.qty))} 件</span>
-        <span class="wh5-piecework-line-amount">${esc(formatYuan(line?.amount))}</span>
+        <span class="wh5-piecework-line-qty">${esc(formatQty((line == null ? void 0 : line.qty)))} 件</span>
+        <span class="wh5-piecework-line-amount">${esc(formatYuan((line == null ? void 0 : line.amount)))}</span>
       </li>`,
         )
         .join('')
@@ -126,7 +126,7 @@ export function renderPiecework(data) {
       <p class="wh5-piecework-unpriced-detail">这几道活还没定价，所以没有算进上面的合计（未计入合计）—— 请联系管理员定价。</p>
       <ul class="wh5-piecework-unpriced-list">
         ${view.unpriced.operations
-          .map((op) => `<li>${esc(op?.logical_name || op?.operation || '未命名工序')} · ${esc(formatQty(op?.qty))} 件</li>`)
+          .map((op) => `<li>${esc((op == null ? void 0 : op.logical_name) || (op == null ? void 0 : op.operation) || '未命名工序')} · ${esc(formatQty((op == null ? void 0 : op.qty)))} 件</li>`)
           .join('')}
       </ul>
     </section>`

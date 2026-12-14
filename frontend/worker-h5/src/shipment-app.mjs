@@ -29,14 +29,14 @@ const PRINT_CAPTURE_RESTORE_MS = 1200
 
 /** HTML 转义（与 `render.mjs` / `shipment.mjs` 同口径）。 */
 function esc(value) {
-  return String(value ?? '').replace(/[&<>"']/g, (c) => (
+  return String((value != null ? value : '')).replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 }
 
 /** 页头「当前工人」（**服务端**来源；发货留痕记的是 session 里的人，屏上必须看得见）。 */
 function pageHeader(worker) {
-  const name = esc(worker?.workerName ?? worker?.worker_name ?? '')
-  const no = esc(worker?.workerNo ?? worker?.worker_no ?? '')
+  const name = esc((_v1 => _v1 != null ? _v1 : '')((_v1 => _v1 != null ? _v1 : (worker == null ? void 0 : worker.worker_name))((worker == null ? void 0 : worker.workerName))))
+  const no = esc((_v2 => _v2 != null ? _v2 : '')((_v2 => _v2 != null ? _v2 : (worker == null ? void 0 : worker.worker_no))((worker == null ? void 0 : worker.workerNo))))
   if (!name) return ''
   return `<header class="wh5-header">
     <span class="wh5-worker" id="wh5-current-worker">当前工人：${name}${no ? `（工号 ${no}）` : ''}</span>
@@ -97,7 +97,7 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null }
 
   /** 列表 + （可能）标签预览：一次渲染，预览层只追加在列表之后 —— 列表本身不重排。 */
   const drawReady = () => {
-    const open = labelOrderId == null ? null : orders.find((o) => o?.order_id === labelOrderId)
+    const open = labelOrderId == null ? null : orders.find((o) => (o == null ? void 0 : o.order_id) === labelOrderId)
     html = `${renderReadyOrders({ items: orders })}${open ? labelSheet(open) : ''}`
     draw()
     // 🔴 预览层在列表**之后**（列表不重排）⇒ 单多时要滚下去才看得到。
@@ -113,18 +113,18 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null }
   async function load() {
     try {
       const data = await api.listReadyShipments()
-      orders = Array.isArray(data?.items) ? data.items : []
+      orders = Array.isArray((data == null ? void 0 : data.items)) ? data.items : []
       labelOrderId = null
       drawReady()
     } catch (e) {
-      if (e?.code === SESSION_EXPIRED) {
+      if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
         goLogin()
         return
       }
       // 读面失败**不冒充空态**（「没有待出库单」与「读不到」是两个事实，工人据此决定要不要等）
       html = `<section class="wh5-card">
         <h1 class="wh5-title">待出库单</h1>
-        <p class="wh5-error" id="wh5-shipment-error">${esc(e?.message ?? SHIPMENT_UNREADABLE)}</p>
+        <p class="wh5-error" id="wh5-shipment-error">${esc((_v3 => _v3 != null ? _v3 : SHIPMENT_UNREADABLE)((e == null ? void 0 : e.message)))}</p>
         <button type="button" class="wh5-entry" id="wh5-shipment-retry">重新读取</button>
       </section>`
       draw()
@@ -138,12 +138,12 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null }
    * 量高度前必须临时放开固定高（屏幕态也是 70mm），否则恒量到 70mm。
    */
   function fitLabelToPaper() {
-    if (typeof doc?.getElementById !== 'function') return
+    if (typeof (doc == null ? void 0 : doc.getElementById) !== 'function') return
     const label = doc.getElementById('wh5-ship-label')
     if (!label) return
-    const previous = label.style?.height ?? ''
+    const previous = (_v4 => _v4 != null ? _v4 : '')((label.style == null ? void 0 : label.style.height))
     if (label.style) label.style.height = 'auto'
-    const px = Number(label.scrollHeight ?? 0)
+    const px = Number((label.scrollHeight != null ? label.scrollHeight : 0))
     if (label.style) label.style.height = previous
     const lengthMm = shipLabelLengthMm(px)
     if (label.style) label.style.height = `${lengthMm}mm`
@@ -151,7 +151,7 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null }
     if (!style) {
       style = doc.createElement('style')
       style.id = 'wh5-label-page-size'
-      doc.head?.appendChild?.(style)
+      ;(doc.head == null ? void 0 : (doc.head.appendChild == null ? void 0 : doc.head.appendChild(style)))
     }
     style.textContent = shipLabelPageRule(lengthMm)
   }
@@ -160,7 +160,7 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null }
   function printLabel() {
     // 打印前再量一次：字体 / 内容随设备与缩放变化，纸长每次都要按**当前**纸面算
     fitLabelToPaper()
-    if (typeof win?.print !== 'function') return
+    if (typeof (win == null ? void 0 : win.print) !== 'function') return
     /**
      * 🔴 打印这一瞬**只留纸面**（`html.wh5-printing` 见 styles.css）—— 终端打印是**抓屏**：
      * `PagePrinter` 把标签 `scrollIntoView` 后对窗口做 PixelCopy，再按元素矩形裁剪。
@@ -168,11 +168,11 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null }
      * （抓到的是一帧「还在滚动/重排」的画面）。把纸面钉在视口左上角（无需滚动）+
      * 白底无边框 + 其余元素 display:none，抓屏就只有纸面这一层。
      */
-    const htmlEl = doc?.documentElement
-    const canClass = typeof htmlEl?.classList?.add === 'function'
+    const htmlEl = (doc == null ? void 0 : doc.documentElement)
+    const canClass = typeof (htmlEl == null ? void 0 : (htmlEl.classList == null ? void 0 : htmlEl.classList.add)) === 'function'
     if (canClass) htmlEl.classList.add(PRINT_CAPTURE_CLASS)
     // 强制一次布局：让 class 的效果落到几何上，别让原生抓到上一帧
-    if (typeof doc?.getElementById === 'function') {
+    if (typeof (doc == null ? void 0 : doc.getElementById) === 'function') {
       const label = doc.getElementById('wh5-ship-label')
       if (label) void label.offsetHeight
     }
@@ -182,7 +182,7 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null }
       // 抓屏在原生侧是**异步**的（PRINT_HOOK → 约 120ms 后才 PixelCopy）⇒ 不能立刻撤 class
       if (canClass) {
         const restore = () => htmlEl.classList.remove(PRINT_CAPTURE_CLASS)
-        if (typeof win?.setTimeout === 'function') win.setTimeout(restore, PRINT_CAPTURE_RESTORE_MS)
+        if (typeof (win == null ? void 0 : win.setTimeout) === 'function') win.setTimeout(restore, PRINT_CAPTURE_RESTORE_MS)
         else setTimeout(restore, PRINT_CAPTURE_RESTORE_MS)
       }
     }
@@ -202,7 +202,7 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null }
       const button = doc.querySelector(`#wh5-label-${index}`)
       if (!button) return
       button.addEventListener('click', () => {
-        if (!order?.order_id) return
+        if (!(order == null ? void 0 : order.order_id)) return
         labelOrderId = order.order_id
         drawReady()
       })
@@ -236,7 +236,7 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null }
       try {
         worker = await api.currentWorker()
       } catch (e) {
-        if (e?.code === SESSION_EXPIRED) {
+        if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
           goLogin()
           return
         }
@@ -258,6 +258,6 @@ export async function boot() {
   return app
 }
 
-if (globalThis.document?.getElementById?.('shipment-root')) {
+if ((globalThis.document == null ? void 0 : (globalThis.document.getElementById == null ? void 0 : globalThis.document.getElementById('shipment-root')))) {
   boot()
 }
