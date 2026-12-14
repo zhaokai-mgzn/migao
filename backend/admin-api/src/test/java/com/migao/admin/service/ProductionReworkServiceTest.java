@@ -3,6 +3,7 @@ package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.migao.admin.entity.Order;
+import com.migao.admin.entity.User;
 import com.migao.admin.entity.ProcessingOrder;
 import com.migao.admin.entity.ProcessingPositionOperation;
 import com.migao.admin.entity.ProductionWorkLog;
@@ -159,6 +160,26 @@ class ProductionReworkServiceTest {
         return scan;
     }
 
+    /** 解析面「没有可报工序」的形态（绑定工人做完了 / 多道待选）—— 返工走回退路径。 */
+    private static Map<String, Object> scanViewWithoutOperation() {
+        Map<String, Object> position = new LinkedHashMap<>();
+        position.put("order_item_id", "item-1");
+        Map<String, Object> scan = new LinkedHashMap<>();
+        scan.put("granularity", "set_position");
+        scan.put("order_id", "o-1");
+        scan.put("operation", null);
+        scan.put("position", position);
+        return scan;
+    }
+
+    /** 工人档案（issue #9822）：只看 `users.worker_operations` 这一列。 */
+    private static User workerWith(String storedOperationsJson) {
+        User worker = new User();
+        worker.setId(ZHANG.workerId());
+        worker.setWorkerOperations(storedOperationsJson);
+        return worker;
+    }
+
     private static Map<String, Object> body(String reason) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("token", "tk-1");
@@ -202,6 +223,40 @@ class ProductionReworkServiceTest {
                 .containsEntry("set_no", "JG-20261026-0001-001")
                 .containsEntry("position_name", "布帘");
         assertThat((BigDecimal) result.get("done_qty")).isEqualByComparingTo("2");
+    }
+
+    @Test
+    @DisplayName("#9822 绑多道工序 ⇒ 返工可改记**集合内任一道**（本单要治的现场形态：师傅做多道）")
+    void multiBoundWorkerCanAmendAnyOfHisOperations() {
+        // 解析面判不出待做工序（师傅刚扫完码被自动报工 ⇒ 他那道已做完）⇒ 走回退路径：
+        // 按「本单 + 本工人 + 绑定集合 + 同一部位」反查最近一笔 normal。
+        when(scanService.resolve(anyString(), any(), any(), any(), anyLong(), any()))
+                .thenReturn(scanViewWithoutOperation());
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of(
+                operation(new BigDecimal("10"), new BigDecimal("6"), "done")));
+        when(workerAdminService.findOwnedWorker(ZHANG.workerId())).thenReturn(workerWith("[\"车缝\",\"打孔\"]"));
+
+        service.report(body("布面污渍"), TENANT, "key-1", ZHANG);
+
+        verify(workLogMapper).update(any(), any());
+        verify(reworkOrderService).createWorkerRework(anyLong(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("#9822 返工改记**集合外**的工序 ⇒ 422（不得把工资账改到别人的工序上）")
+    void reworkOutsideTheBoundSetIsRejected() {
+        when(scanService.resolve(anyString(), any(), any(), any(), anyLong(), any()))
+                .thenReturn(scanViewWithoutOperation());
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of(
+                operation(new BigDecimal("10"), new BigDecimal("6"), "done")));
+        when(workerAdminService.findOwnedWorker(ZHANG.workerId())).thenReturn(workerWith("[\"打孔\"]"));
+
+        assertThatThrownBy(() -> service.report(body("布面污渍"), TENANT, "key-1", ZHANG))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("code", "REWORK_NO_REPORT_TO_AMEND");
+
+        verify(workLogMapper, never()).update(any(), any());
     }
 
     @Test

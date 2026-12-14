@@ -787,54 +787,122 @@ class WorkerAdminServiceTest {
                                 .contains("你填了 4 项")));
     }
 
-    // ============ ⑥ 绑定逻辑工序（issue #7749）：一个工人对应一个工序 ============
+    // ============ ⑥ 绑定逻辑工序（issue #9822；单值口径 #7749 的扩展）============
+    //
+    // 三态口径（用户 2026-12-14：「工人档案中允许设置多个工序，这个现在落地」）：
+    //   空 = 不设工序（合法终态）· 恰好 1 道 = 与改前单值行为逐字相同 · ≥2 道 = 只在本集合里选。
 
     @Test
-    @DisplayName("⑥ 建号带工序 ⇒ 写入 users.worker_operation（扫码解析读的就是这一列）")
-    void createWorkerStoresTheBoundOperation() {
+    @DisplayName("⑥ 建号带**单值字符串**（旧调用方）⇒ 归一成单元素数组写入 users.worker_operations")
+    void createWorkerStoresTheBoundOperationAsSingleElementArray() {
         when(productionOperationQueryService.hasLogicalOperation(TENANT, "韩褶")).thenReturn(true);
 
         User created = service.createWorker(WORKER_NO, NAME, PIN, null, "韩褶");
 
-        assertThat(created.getWorkerOperation()).isEqualTo("韩褶");
+        assertThat(created.getWorkerOperations()).isEqualTo("[\"韩褶\"]");
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
         verify(userMapper).insert(captor.capture());
-        assertThat(captor.getValue().getWorkerOperation()).isEqualTo("韩褶");
+        assertThat(captor.getValue().getWorkerOperations()).isEqualTo("[\"韩褶\"]");
     }
 
     @Test
-    @DisplayName("⑥ 绑定不在工序库里的工序 ⇒ 422 具名拒绝 + 零写入（不静默存一个扫不到的名字）")
-    void unknownOperationIsRejectedWithoutWriting() {
+    @DisplayName("⑥ 建号带**数组** ⇒ 逐项 trim + 去重后按原顺序落库（多道工序）")
+    void createWorkerStoresMultipleOperationsTrimmedAndDeduped() {
+        when(productionOperationQueryService.hasLogicalOperation(TENANT, "韩褶")).thenReturn(true);
+        when(productionOperationQueryService.hasLogicalOperation(TENANT, "打孔")).thenReturn(true);
+
+        User created = service.createWorker(WORKER_NO, NAME, PIN, null,
+                List.of(" 韩褶 ", "打孔", "韩褶", "   "));
+
+        assertThat(created.getWorkerOperations()).isEqualTo("[\"韩褶\",\"打孔\"]");
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userMapper).insert(captor.capture());
+        assertThat(captor.getValue().getWorkerOperations()).isEqualTo("[\"韩褶\",\"打孔\"]");
+    }
+
+    @Test
+    @DisplayName("⑥ 空数组 / 全空白 ⇒ 不设工序（合法终态，库里落 NULL 而不是空 JSON）")
+    void emptyOperationSetIsStoredAsNull() {
+        User created = service.createWorker(WORKER_NO, NAME, PIN, null, List.of("  ", ""));
+
+        assertThat(created.getWorkerOperations()).isNull();
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userMapper).insert(captor.capture());
+        assertThat(captor.getValue().getWorkerOperations()).isNull();
+    }
+
+    @Test
+    @DisplayName("⑥ 任一道不在工序库 ⇒ 422 + error.details 逐条（点名那道），零写入")
+    void unknownOperationInSetIsRejectedWithoutWriting() {
+        when(productionOperationQueryService.hasLogicalOperation(TENANT, "韩褶")).thenReturn(true);
         when(productionOperationQueryService.hasLogicalOperation(TENANT, "不存在的工序")).thenReturn(false);
 
-        assertThatThrownBy(() -> service.createWorker(WORKER_NO, NAME, PIN, null, "不存在的工序"))
+        assertThatThrownBy(() -> service.createWorker(WORKER_NO, NAME, PIN, null,
+                List.of("韩褶", "不存在的工序")))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("code", "VALIDATION_ERROR")
-                .hasMessageContaining("不存在的工序");
+                .hasMessageContaining("不存在的工序")
+                .satisfies(e -> assertThat(((BusinessException) e).getDetails())
+                        .extracting("message")
+                        .anySatisfy(text -> assertThat(String.valueOf(text))
+                                .contains("工序库里没有这道工序")
+                                .contains("不存在的工序")));
 
         verify(userMapper, never()).insert(any(User.class));
     }
 
     @Test
-    @DisplayName("⑥ 改绑工序 ⇒ 只写 worker_operation 一列；空白 = 清空绑定（回到扫码后自己选工序）")
-    void updateWorkerOperationRebindsOrClears() {
+    @DisplayName("⑥ 超过 10 道 ⇒ 422 + 可行动文案（说明填了几道），零写入（不静默截断）")
+    void tooManyOperationsIsRejectedWithoutWriting() {
+        when(productionOperationQueryService.hasLogicalOperation(anyLong(), anyString())).thenReturn(true);
+        List<String> eleven = new ArrayList<>();
+        for (int i = 1; i <= 11; i++) {
+            eleven.add("工序" + i);
+        }
+
+        assertThatThrownBy(() -> service.createWorker(WORKER_NO, NAME, PIN, null, eleven))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("code", "VALIDATION_ERROR")
+                .hasMessageContaining("最多绑定 10 道工序")
+                .hasMessageContaining("你填了 11 道");
+
+        verify(userMapper, never()).insert(any(User.class));
+    }
+
+    @Test
+    @DisplayName("⑥ 改绑成多道 ⇒ 只写 worker_operations 一列；空集合 = 清空绑定（回到扫码后自己选工序）")
+    void updateWorkerOperationRebindsMultiOrClears() {
+        when(productionOperationQueryService.hasLogicalOperation(TENANT, "韩褶")).thenReturn(true);
+        when(productionOperationQueryService.hasLogicalOperation(TENANT, "打孔")).thenReturn(true);
+        service.createWorker(WORKER_NO, NAME, PIN);
+        stubWorkerRowById();
+
+        User rebound = service.updateWorkerOperation("worker-1", List.of(" 韩褶 ", "打孔"));
+        User cleared = service.updateWorkerOperation("worker-1", List.of());
+
+        assertThat(rebound.getWorkerOperations()).isEqualTo("[\"韩褶\",\"打孔\"]");
+        assertThat(cleared.getWorkerOperations()).isNull();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaUpdateWrapper<User>> captor = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(userMapper, times(2)).update(isNull(), captor.capture());
+        assertThat(storedColumnOf(captor.getAllValues().get(0), "worker_operations"))
+                .isEqualTo("[\"韩褶\",\"打孔\"]");
+        assertThat(storedColumnOf(captor.getAllValues().get(1), "worker_operations"))
+                .as("清空绑定必须真的写 NULL（MyBatis-Plus 默认 NOT_NULL 策略会静默漏掉这一列）")
+                .isNull();
+    }
+
+    @Test
+    @DisplayName("⑥ 改绑兼容旧单值字符串 ⇒ 落成单元素数组（只有一套归一/校验）")
+    void updateWorkerOperationAcceptsLegacySingleString() {
         when(productionOperationQueryService.hasLogicalOperation(TENANT, "韩褶")).thenReturn(true);
         service.createWorker(WORKER_NO, NAME, PIN);
         stubWorkerRowById();
 
         User rebound = service.updateWorkerOperation("worker-1", " 韩褶 ");
-        User cleared = service.updateWorkerOperation("worker-1", "   ");
 
-        assertThat(rebound.getWorkerOperation()).isEqualTo("韩褶");
-        assertThat(cleared.getWorkerOperation()).isNull();
-
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<LambdaUpdateWrapper<User>> captor = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
-        verify(userMapper, times(2)).update(isNull(), captor.capture());
-        assertThat(storedColumnOf(captor.getAllValues().get(0), "worker_operation")).isEqualTo("韩褶");
-        assertThat(storedColumnOf(captor.getAllValues().get(1), "worker_operation"))
-                .as("清空绑定必须真的写 NULL（MyBatis-Plus 默认 NOT_NULL 策略会静默漏掉这一列）")
-                .isNull();
+        assertThat(rebound.getWorkerOperations()).isEqualTo("[\"韩褶\"]");
     }
 
 }

@@ -10,6 +10,11 @@
 //      **不出**报工按钮；
 //   ③ 有 `worker_operation` 且这道已做完（`done`）⇒ 说明「已经做完」；
 //   ④ 未绑定（无该键）⇒ 行为与改前**逐字一致**：选择器照旧、不出现「你的工序」一行。
+//   ⑤ 绑**多道**且多道都有活（`worker_operations` + `worker_operation_state=select`）⇒
+//      屏上出**限定在自己工序集合内**的选择器、说明「只列你绑定的」，不出报工按钮；
+//   ⑥ 多道 + 工人在屏上选中一道（服务端回 `operation` + 集合内候选）⇒ 照常报工，仍可换到自己另一道；
+//   ⑦ 多道 + 本件没有他的工序（absent）⇒ 如实列出「A / B」并说明，不出选择器 / 报工按钮；
+//   ⑧ 恰好 1 道（新响应只给 `worker_operations` 单元素数组）⇒ 与旧单值口径**逐字一致**：不出选择器。
 //
 // 服务端选工序的真判据在 backend/admin-api 的 `ProductionScanServiceTest`（#7749 三条用例）；
 // 本文件只判**渲染**（零 DOM、零网络）。
@@ -84,4 +89,62 @@ test('④ 对照：未绑定的工人 ⇒ 选择器照旧、且不出现「你�
   assert.match(html, /id="wh5-op-picker"/)
   assert.match(html, /data-operation-id="op-3"/)
   assert.equal(html.includes('id="wh5-worker-operation"'), false)
+})
+
+test('⑤ 绑多道且都有活 ⇒ 出「你的工序：A / B」+ **限定集合内**的选择器，不出报工按钮（#9822）', () => {
+  const html = renderPage(open(view({
+    operation: null,
+    worker_operations: ['韩褶', '打孔'],
+    worker_operation_state: 'select',
+    alternatives: [
+      { operation_id: 'op-2', logical_name: '韩褶' },
+      { operation_id: 'op-3', logical_name: '打孔' },
+    ],
+  })))
+  assert.match(html, /id="wh5-worker-operation"[^>]*>你的工序：韩褶 \/ 打孔/)
+  assert.match(html, /id="wh5-op-picker"/)
+  assert.match(html, /data-operation-id="op-2"/)
+  assert.match(html, /data-operation-id="op-3"/)
+  assert.match(html, /只列你绑定的/)
+  // 工序未定 ⇒ 不给报工按钮（选之前记不了账，服务端也会 422）
+  assert.equal(html.includes('id="wh5-report"'), false)
+  // 不能谎报「本件没有这道工序」
+  assert.equal(html.includes('id="wh5-no-operation"'), false)
+})
+
+test('⑥ 多道 + 已经在屏上选了一道 ⇒ 照常报工，且仍可在自己另一道之间切换（选择器只列集合内）', () => {
+  const html = renderPage(open(view({
+    operation: { operation_id: 'op-2', logical_name: '韩褶', qty: 11, unit: '米', unit_price: 3.5, determined_by: 'picked' },
+    worker_operations: ['韩褶', '打孔'],
+    alternatives: [{ operation_id: 'op-3', logical_name: '打孔' }],
+  })))
+  assert.match(html, /id="wh5-worker-operation"[^>]*>你的工序：韩褶 \/ 打孔/)
+  assert.match(html, /id="wh5-operation"[^>]*>韩褶/)
+  assert.match(html, /id="wh5-report"[^>]*>报 工/)
+  assert.match(html, /id="wh5-op-picker"/)
+  assert.match(html, /data-operation-id="op-3"/)
+})
+
+test('⑦ 多道 + 本件没有他的工序（absent）⇒ 如实列出「A / B」并说明，不出选择器 / 报工按钮', () => {
+  const html = renderPage(open(view({
+    operation: null,
+    worker_operations: ['韩褶', '打孔'],
+    worker_operation_state: 'absent',
+    alternatives: [],
+  })))
+  assert.match(html, /id="wh5-no-operation"[^>]*>你的工序是「韩褶 \/ 打孔」：本件没有这道工序，不用报工。/)
+  assert.equal(html.includes('id="wh5-op-picker"'), false)
+  assert.equal(html.includes('id="wh5-report"'), false)
+})
+
+test('⑧ 恰好 1 道（新响应只有单元素 worker_operations）⇒ 与旧单值口径逐字一致：自动选中、不出选择器', () => {
+  const html = renderPage(open(view({
+    operation: { ...OP, determined_by: 'worker' },
+    worker_operations: ['韩褶'],
+    alternatives: [{ operation_id: 'op-3', logical_name: '定型' }],
+  })))
+  assert.match(html, /id="wh5-worker-operation"[^>]*>你的工序：韩褶/)
+  assert.equal(html.includes('id="wh5-op-picker"'), false)
+  assert.match(html, /id="wh5-operation"[^>]*>韩褶/)
+  assert.match(html, /id="wh5-report"[^>]*>报 工/)
 })

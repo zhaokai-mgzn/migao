@@ -173,7 +173,7 @@ class ProductionScanServiceTest {
         stubNewTokenScan(ITEM_CLOTH, standardOps());
 
         // 未绑定的同一张码会推断出 op-2（定型-布）；绑「复烫」⇒ 必须选 op-3，而不是 seq 最小的那道
-        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, "复烫");
+        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, List.of("复烫"));
 
         Map<String, Object> operation = operation(result);
         assertThat(operation.get("operation_id")).isEqualTo("op-3");
@@ -192,7 +192,7 @@ class ProductionScanServiceTest {
     void boundWorkerOperationAbsentOnThisItem() {
         stubNewTokenScan(ITEM_CLOTH, standardOps());
 
-        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, "打孔");
+        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, List.of("打孔"));
 
         assertThat(result.get("operation")).isNull();
         assertThat(result.get("worker_operation")).isEqualTo("打孔");
@@ -207,10 +207,111 @@ class ProductionScanServiceTest {
     void boundWorkerOperationAlreadyDone() {
         stubNewTokenScan(ITEM_CLOTH, standardOps());
 
-        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, "精裁");
+        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, List.of("精裁"));
 
         assertThat(result.get("operation")).isNull();
         assertThat(result.get("worker_operation_state")).isEqualTo("done");
+    }
+
+    // ============================================================ ①‴ 多道工序（issue #9822）
+
+    @Test
+    @DisplayName("#9822 绑两道且都有活 ⇒ **不自动猜**：operation=null + state=select，候选只含他绑定的两道")
+    void multiBoundWorkerWithTwoPendingMustChoose() {
+        stubNewTokenScan(ITEM_CLOTH, standardOps());
+
+        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT,
+                List.of("定型", "复烫"));
+
+        assertThat(result.get("operation"))
+                .as("多道都有活 ⇒ 服务端不下结论（猜错就是记错人）")
+                .isNull();
+        assertThat(result.get("worker_operation")).as("多道时旧单值键不给值").isNull();
+        assertThat(result.get("worker_operations")).isEqualTo(List.of("定型", "复烫"));
+        assertThat(result.get("worker_operation_state")).isEqualTo("select");
+        // 候选**只含他绑定的那几道**：op-2 定型 + op-3 复烫；别人的 op-9（外帘打卷）一条都不列
+        assertThat(alternatives(result))
+                .extracting(a -> String.valueOf(a.get("operation_id")))
+                .containsExactly("op-2", "op-3");
+        // 本件还有活 ⇒ 不能谎报「本套都报完了」
+        assertThat(result.get("completed")).isEqualTo(false);
+    }
+
+    @Test
+    @DisplayName("#9822 绑两道但只有一道有活 ⇒ 自动选中那道（与单值口径同一套 determined_by=worker）")
+    void multiBoundWorkerWithSinglePendingIsAutoSelected() {
+        stubNewTokenScan(ITEM_CLOTH, standardOps());
+
+        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT,
+                List.of("复烫", "打孔"));
+
+        Map<String, Object> operation = operation(result);
+        assertThat(operation.get("operation_id")).isEqualTo("op-3");
+        assertThat(operation.get("determined_by")).isEqualTo("worker");
+        assertThat(result.get("worker_operation_state")).isNull();
+        assertThat(result.get("alternatives"))
+                .as("只有一道有活 ⇒ 没有第二个可选（不出选择器）")
+                .isEqualTo(List.of());
+    }
+
+    @Test
+    @DisplayName("#9822 显式 operation_id **不在**自己的集合内 ⇒ 422 拒绝（不静默改报别的工序）")
+    void explicitOperationOutsideBoundSetIsRejected() {
+        stubNewTokenScan(ITEM_CLOTH, standardOps());
+
+        // op-2 = 定型（别人的活）；这位工人只绑了「复烫」
+        assertThatThrownBy(() -> service.resolve(NEW_CODE, "op-2", null, null, TENANT,
+                List.of("复烫")))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("code", "OPERATION_NOT_BOUND_TO_WORKER")
+                .hasMessageContaining("定型")
+                .hasMessageContaining("复烫")
+                .hasMessageContaining("不在你绑定的工序里");
+    }
+
+    @Test
+    @DisplayName("#9822 显式 operation_id **在**集合内 ⇒ 选中它，候选只列集合内其余项（不列别人的活）")
+    void explicitOperationInsideBoundSetIsAccepted() {
+        stubNewTokenScan(ITEM_CLOTH, standardOps());
+
+        Map<String, Object> result = service.resolve(NEW_CODE, "op-2", null, null, TENANT,
+                List.of("定型", "复烫"));
+
+        assertThat(operation(result).get("operation_id")).isEqualTo("op-2");
+        assertThat(operation(result).get("determined_by")).isEqualTo("picked");
+        assertThat(alternatives(result))
+                .extracting(a -> String.valueOf(a.get("operation_id")))
+                .containsExactly("op-3");
+    }
+
+    @Test
+    @DisplayName("#9822 多道绑定 ⇒ 本套工序总览只列他绑定的那几道（别人的活一条不列）")
+    void multiBoundOverviewOnlyListsHisOperations() {
+        stubNewTokenScan(ITEM_CLOTH, standardOps());
+
+        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT,
+                List.of("复烫", "打孔"));
+
+        assertThat(overviewPositions(result)).hasSize(1);
+        assertThat(overviewOperations(overviewPositions(result).get(0)))
+                .extracting(o -> String.valueOf(o.get("logical_name")))
+                .containsExactly("复烫");
+    }
+
+    @Test
+    @DisplayName("#9822 反向对照：空集合 ⇒ 与改前逐字相同（推断下一道 + 全量候选）")
+    void emptyBoundSetKeepsLegacyInference() {
+        stubNewTokenScan(ITEM_CLOTH, standardOps());
+
+        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, List.of());
+
+        assertThat(operation(result).get("operation_id")).isEqualTo("op-2");
+        assertThat(operation(result).get("determined_by")).isEqualTo("inferred");
+        assertThat(result.get("worker_operation")).isNull();
+        assertThat(result.get("worker_operations")).isEqualTo(List.of());
+        assertThat(alternatives(result))
+                .extracting(a -> String.valueOf(a.get("operation_id")))
+                .containsExactly("op-3", "op-9");
     }
 
     // ============================================================ ①″ 绑定工人只看自己的那道（issue #7965）
@@ -221,7 +322,7 @@ class ProductionScanServiceTest {
         stubNewTokenScan(ITEM_CLOTH, standardOps());
 
         // 绑「复烫」：本套的复烫只在布帘（op-3）⇒ 纱帘那一行（精裁-纱）整行不出
-        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, "复烫");
+        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, List.of("复烫"));
 
         List<Map<String, Object>> positions = overviewPositions(result);
         assertThat(positions).as("没有这道工序的部位整行不出（不摆空分组）").hasSize(1);
@@ -242,7 +343,7 @@ class ProductionScanServiceTest {
         ops.add(op("op-0", ITEM_CLOTH, "布帘", "布艺遮光帘A", 0, "裁剪-布", "11", "0"));
         stubNewTokenScan(ITEM_CLOTH, ops);
 
-        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, "裁剪");
+        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, List.of("裁剪"));
 
         assertThat(operation(result).get("operation_id")).isEqualTo("op-0");
         assertThat(operation(result).get("logical_name")).isEqualTo("裁剪");
@@ -276,7 +377,7 @@ class ProductionScanServiceTest {
         ops.add(op("op-0", ITEM_CLOTH, "布帘", "布艺遮光帘A", 0, "裁剪-布", "11", "0"));
         stubNewTokenScan(ITEM_CLOTH, ops);
 
-        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, "复烫");
+        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, List.of("复烫"));
 
         // 结构式判据（不点名具体键）：响应里所有「工序行」的 logical_name 必须只有他绑定的那道
         // ⇒ 将来谁再往响应里塞一个新的工序清单键（候选 / 推荐 / 下一道…），只要带 logical_name 就会被这条抓住。

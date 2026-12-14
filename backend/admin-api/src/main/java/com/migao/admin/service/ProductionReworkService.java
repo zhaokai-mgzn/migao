@@ -140,7 +140,7 @@ public class ProductionReworkService {
 
         // 解析 + 推断：与扫码报工**同一份**实现（绑定工人 ⇒ 只看他那道工序）
         Map<String, Object> scan = scanService.resolve(token,
-                ProductionService.str(body.get("operation_id")), null, null, tenantId, boundOperationOf(identity));
+                ProductionService.str(body.get("operation_id")), null, null, tenantId, boundOperationsOf(identity));
         if (ProductionScanService.GRANULARITY_ORDER.equals(scan.get("granularity"))) {
             throw new BusinessException("SCAN_NEEDS_SELECTION",
                     "这是加工单级旧码（不含套号/部位），无法确定返工的是哪一件 ⇒ 拒绝记账",
@@ -435,8 +435,9 @@ public class ProductionReworkService {
      *       —— 部位必须对上，否则会改到同一单里**另一樘窗**的账。</li>
      * </ol>
      *
-     * <p>绑定工序（{@code users.worker_operation}）非空时只认这道：不绑定就没有「哪道是你的活」的唯一答案，
-     * 改记别人的工序是改工资账（与扫码报工同一条纪律）。</p>
+     * <p>绑定工序（{@code users.worker_operations}，issue #9822）非空时只认**集合内**那几道：
+     * 不绑定就没有「哪道是你的活」的唯一答案，改记别人的工序是改工资账（与扫码报工同一条纪律）。
+     * 多道 = 允许其中任一道（本单要治的形态正是「师傅做多道、返工时改记自己刚报的那道」）。</p>
      */
     private AmendTarget resolveAmendTarget(Long tenantId, String processingOrderId,
                                            Map<String, Object> scan, WorkerIdentity identity) {
@@ -451,7 +452,7 @@ public class ProductionReworkService {
             }
         }
         String itemId = itemIdOf(scan);
-        String workerOperation = boundOperationOf(identity);
+        List<String> workerOperations = boundOperationsOf(identity);
         List<ProductionWorkLog> logs = workLogMapper.selectList(new LambdaQueryWrapper<ProductionWorkLog>()
                 .eq(ProductionWorkLog::getTenantId, tenantId)
                 .eq(ProductionWorkLog::getProcessingOrderId, processingOrderId)
@@ -478,9 +479,9 @@ public class ProductionReworkService {
             if (itemId != null && !itemId.equals(op.getOrderItemId())) {
                 continue;                       // 同一单里的另一樘窗 ⇒ 不是这件
             }
-            if (workerOperation != null && !workerOperation.equals(
+            if (!workerOperations.isEmpty() && !workerOperations.contains(
                     ProductionOperationQueryService.logicalOperationName(op.getOperationName()))) {
-                continue;                       // 不是这位工人的活
+                continue;                       // 不是这位工人的活（集合外的工序一律不认）
             }
             return new AmendTarget(op, logRow);
         }
@@ -517,13 +518,15 @@ public class ProductionReworkService {
         return rows.isEmpty() ? null : rows.get(0);
     }
 
-    /** 工人档案上绑定的逻辑工序（issue #7749）；未绑定 / 读不到 ⇒ {@code null}（旧行为）。 */
-    private String boundOperationOf(WorkerIdentity identity) {
+    /** 工人档案上绑定的逻辑工序集合（issue #9822）；未绑定 / 读不到 ⇒ 空列表（旧行为）。 */
+    private List<String> boundOperationsOf(WorkerIdentity identity) {
         if (identity == null) {
-            return null;
+            return List.of();
         }
         var worker = workerAdminService.findOwnedWorker(identity.workerId());
-        return worker == null ? null : worker.getWorkerOperation();
+        return worker == null
+                ? List.of()
+                : com.migao.admin.worker.WorkerOperations.storedList(worker.getWorkerOperations());
     }
 
     private static BigDecimal nz(BigDecimal value) {

@@ -75,9 +75,15 @@ public class WorkerProfileController {
         User worker = workerAdminService.findOwnedWorker(identity.workerId());
         List<String> effective = WorkerPages.effectiveFor(worker == null ? null : worker.getWorkerPages());
         data.put("pages", effective);
-        // 绑定的逻辑工序（issue #7749）：null = 未绑定（工人端扫码后自己选工序）。
+        // 绑定的逻辑工序集合（issue #9822）：空数组 = 未绑定（工人端扫码后自己选工序）。
         // 工人端只把它当**展示/说明**用；真正「这次报哪道」由扫码面按同一列解（不读请求体）。
-        data.put("worker_operation", worker == null ? null : worker.getWorkerOperation());
+        // 🔴 `worker_operation` 仅在**恰好 1 道**时给值（兼容期旧客户端读它）——
+        //    ≥2 道时给 null，旧客户端退回「扫码后自己选」，但服务端仍拒越界工序。
+        List<String> operations = worker == null
+                ? List.of()
+                : com.migao.admin.worker.WorkerOperations.storedList(worker.getWorkerOperations());
+        data.put("worker_operations", operations);
+        data.put("worker_operation", operations.size() == 1 ? operations.get(0) : null);
         return ApiResponse.success(data);
     }
 }

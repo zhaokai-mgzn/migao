@@ -3346,8 +3346,15 @@ export interface WorkerProfile {
    */
   workerPages?: string[] | null
   /**
-   * 绑定的**逻辑工序**（issue #7749）：`null` / 缺省 = 不设工序（出入库/仓库等岗位；生产工人留空则扫码后自己选）。
-   * 绑定后工人扫码即自动选中这道工序、直接报工（工人屏不再出选择器）。
+   * 绑定的**逻辑工序集合**（V235 / issue #9822；单值口径 #7749 的扩展）。
+   * `null` / 缺省 / 空数组 = 不设工序（出入库/仓库等岗位；生产工人留空则扫码后自己选）。
+   * 顺序 = 管理员勾选顺序（工人端「你的工序：A / B」按它显示）。
+   * 恰好 1 道 ⇒ 扫码自动选中、直接报工；≥2 道 ⇒ 扫码后只在这几道里选（多道都有活时由工人选）。
+   */
+  workerOperations?: string[] | null
+  /**
+   * 兼容期单值字段（v1）：**仅在恰好 1 道时**由服务端下发；≥2 道 / 未绑定时缺省。
+   * 新代码读 {@link workerOperations}；这里保留是为了「旧客户端 / 旧缓存」不至于把绑定看丢。
    */
   workerOperation?: string | null
   /**
@@ -3366,8 +3373,8 @@ export interface WorkerFormData {
   pin: string
   /** 工人端页面收窄（issue #6788）：`null` / 缺省 = 全部页面（默认，零回归）。 */
   workerPages?: string[] | null
-  /** 绑定的逻辑工序（issue #7749）：`null` / 缺省 = 不设工序（出入库/仓库等岗位；生产工人留空则扫码后自己选）。 */
-  workerOperation?: string | null
+  /** 绑定的逻辑工序集合（V235 / issue #9822）：`null` / 缺省 / `[]` = 不设工序（合法终态）。 */
+  workerOperations?: string[] | null
   /**
    * 工人**岗位**（issue #8337）：给了岗位又没给 `workerPages` ⇒ 服务端按岗位带出默认菜单；
    * 同时给了 `workerPages` ⇒ 以显式集合为准（管理员可覆盖，仍受 3 项上限）。
@@ -3377,7 +3384,7 @@ export interface WorkerFormData {
 
 /** 可绑定的逻辑工序目录项（`GET /api/admin/workers/operations`，issue #7749）。 */
 export interface WorkerOperationOption {
-  /** 逻辑工序名（写入 `users.worker_operation` 的值，如「韩褶」） */
+  /** 逻辑工序名（写入 `users.worker_operations` 数组的元素，如「韩褶」） */
   name: string
   /** 车间工位分组（裁剪 / 车位 / 后道 / 其他） */
   group: string

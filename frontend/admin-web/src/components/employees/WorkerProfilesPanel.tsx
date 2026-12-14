@@ -157,6 +157,78 @@ function WorkerPagesPicker({
   )
 }
 
+/**
+ * 工人工序多选区（issue #9822；单值口径 #7749 的扩展）——建号与改绑**同一份渲染**。
+ *
+ * <p>选项来源 = 服务端工序目录（`GET /api/admin/workers/operations`，人事域读码）：
+ * 前端不维护第二份会漂的工序清单；同一道活按部位拆的多行在服务端已归并成一个逻辑名。</p>
+ *
+ * <p>「不设工序」是**合法终态**（出入库 / 仓库岗位本来就没有工序），不是「还没配完」
+ * ⇒ 单独一个文字动作清空勾选，不塞进选项列表里当第一项（那会让多选语义变模糊）。</p>
+ */
+function WorkerOperationsPicker({
+  options,
+  value,
+  onChange,
+}: {
+  options: WorkerOperationOption[]
+  value: string[]
+  onChange: (next: string[]) => void
+}) {
+  const toggle = (name: string) => onChange(
+    value.includes(name) ? value.filter((n) => n !== name) : [...value, name],
+  )
+
+  return (
+    <>
+      <div className="flex items-center justify-between mb-1.5">
+        <span className="text-sm font-medium text-neutral-700">工序（可多选）</span>
+        <RowActionLink
+          size="xs"
+          data-testid="worker-operations-clear"
+          onClick={() => onChange([])}
+        >
+          不设工序
+        </RowActionLink>
+      </div>
+      {options.length === 0 ? (
+        <p className="text-xs text-amber-700" data-testid="worker-operations-empty">
+          工序库还没有可用工序 —— 先到「企业基础设置 → 工序与部位单价」建立工序，再回来绑定
+          （出入库/仓库岗位不需要工序，可不设）。
+        </p>
+      ) : (
+        <div className="space-y-1">
+          {options.map((op) => (
+            <label
+              key={op.name}
+              className="flex items-center gap-3 p-1.5 rounded hover:bg-neutral-50 cursor-pointer"
+              data-testid={`worker-operation-option-${op.name}`}
+            >
+              <input
+                type="checkbox"
+                className="w-4 h-4"
+                checked={value.includes(op.name)}
+                onChange={() => toggle(op.name)}
+              />
+              <span className="text-sm text-neutral-800">{op.name}（{op.group}）</span>
+              {op.variants > 1 ? (
+                <span className="text-xs text-neutral-400">含 {op.variants} 个部位变体</span>
+              ) : null}
+            </label>
+          ))}
+        </div>
+      )}
+      <p className="text-xs text-neutral-400 mt-1.5">
+        {value.length === 0
+          ? '不设工序：出入库/仓库等岗位就是这种形态；生产工人留空则扫码后自己选工序。'
+          : value.length === 1
+            ? `只绑了一道：扫码后自动选中「${value[0]}」，工人屏不再出选择器。`
+            : `绑了 ${value.length} 道：扫码后只在这几道里选；多道都有活时由工人在屏上选（系统不猜，避免计件记错人）。`}
+      </p>
+    </>
+  )
+}
+
 interface WorkerProfilesPanelProps {
   /** 是否持有 `employee:create`（无此权限 ⇒ 只读） */
   canWrite: boolean
@@ -190,14 +262,14 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
     workerNo: string
     name: string
     pin: string
-    /** 绑定的逻辑工序（issue #7749）：'' = 不设工序（出入库/仓库等岗位；生产工人留空则扫码后自己选） */
-    workerOperation: string
+    /** 绑定的逻辑工序集合（issue #9822）：[] = 不设工序（出入库/仓库等岗位；生产工人留空则扫码后自己选） */
+    workerOperations: string[]
     /** 岗位（issue #8337）：'' = 不设岗位；选了 ⇒ 服务端按岗位带出默认菜单 */
     workerPosition: string
     pages: string[] | null
     /** 逐人开放的能力页键（issue #7162；与 `pages` 分开 ⇒ 默认集合的语义不受影响） */
     optional: string[]
-  }>({ workerNo: '', name: '', pin: '', workerOperation: '', workerPosition: '', pages: null, optional: [] })
+  }>({ workerNo: '', name: '', pin: '', workerOperations: [], workerPosition: '', pages: null, optional: [] })
   const [creating, setCreating] = useState(false)
   const [togglingId, setTogglingId] = useState<string | null>(null)
 
@@ -232,7 +304,7 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
   const [operationOptions, setOperationOptions] = useState<WorkerOperationOption[]>([])
   // 改绑工序弹窗（存量工人也能改 —— 只在建号时能设等于「绑错了只能重建档案」）
   const [opTarget, setOpTarget] = useState<WorkerProfile | null>(null)
-  const [opValue, setOpValue] = useState('')
+  const [opValues, setOpValues] = useState<string[]>([])
   const [savingOp, setSavingOp] = useState(false)
   /** 设岗位（issue #8337）。 */
   const [posTarget, setPosTarget] = useState<WorkerProfile | null>(null)
@@ -326,7 +398,7 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
   const handleOpenCreate = () => {
     // 默认**未收窄**（= 不限制，看全部页面）。存 null 而不是 menuPages 的快照 ⇒ 目录还没拉回来、
     // 或目录在弹窗打开后到达，都不会把「不限制」误判成「一页都没勾」。
-    setForm({ workerNo: '', name: '', pin: '', workerOperation: '', workerPosition: '', pages: null, optional: [] })
+    setForm({ workerNo: '', name: '', pin: '', workerOperations: [], workerPosition: '', pages: null, optional: [] })
     setFormOpen(true)
   }
 
@@ -442,15 +514,15 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
         pin: form.pin.trim(),
         // null（未收窄）或全勾 ⇒ 发 null = 不限制；只勾了一部分 ⇒ 发那一部分
         workerPages: pagesPayload(form.pages, form.optional),
-        // 绑定工序（issue #7749）：空 = 不绑定（扫码后自己选工序的旧行为）
-        workerOperation: form.workerOperation.trim() || null,
+        // 绑定工序集合（issue #9822）：空数组 = 不设工序（扫码后自己选工序的旧行为）
+        workerOperations: form.workerOperations,
         // 岗位（issue #8337）：空 = 不设岗位；选了 ⇒ 服务端按岗位带出默认菜单
         // （`workerPages` 仍传 null 表示「不逐人微调」，由岗位决定）
         workerPosition: form.workerPosition || null,
       })
       toast.success('工人档案已创建，请把工号与 PIN 告知本人')
       setFormOpen(false)
-      setForm({ workerNo: '', name: '', pin: '', workerOperation: '', workerPosition: '', pages: null, optional: [] })
+      setForm({ workerNo: '', name: '', pin: '', workerOperations: [], workerPosition: '', pages: null, optional: [] })
       loadWorkers()
     } catch (e) {
       // 失败**不关弹窗**：工号冲突是可修正的错误；文案由拦截器统一展示服务端原文（UI-024 去重口径）
@@ -502,19 +574,30 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
     }
   }
 
-  /** 打开「改工序」弹窗（issue #7749）：[[opValue]] 初值 = 当前绑定（'' = 不设工序）。 */
+  /**
+   * 打开「改工序」弹窗（issue #9822）：初值 = 当前绑定集合（[] = 不设工序）。
+   *
+   * 兼容期旧响应只有单值 `workerOperation` ⇒ 读成单元素集合（服务端已按恰好 1 道下发该字段）。
+   */
+  const operationsOf = (worker: WorkerProfile): string[] =>
+    worker.workerOperations?.length
+      ? worker.workerOperations
+      : worker.workerOperation ? [worker.workerOperation] : []
+
   const handleOpenOperation = (worker: WorkerProfile) => {
     setOpTarget(worker)
-    setOpValue(worker.workerOperation ?? '')
+    setOpValues(operationsOf(worker))
   }
 
-  /** 保存绑定：空 ⇒ 清空（= 回到扫码后自己选工序）。非法工序名由服务端 422 原样展示。 */
+  /** 保存绑定集合：空 ⇒ 清空（= 回到扫码后自己选工序）。非法工序名由服务端 422 原样展示。 */
   const handleSaveOperation = async () => {
     if (!opTarget) return
     setSavingOp(true)
     try {
-      await workerApi.updateWorkerOperation(opTarget.id, opValue.trim() || null)
-      toast.success(opValue.trim() ? `已绑定工序：${opValue.trim()}` : '已改为不绑定（扫码后自己选工序）')
+      await workerApi.updateWorkerOperation(opTarget.id, opValues.length ? opValues : null)
+      toast.success(opValues.length
+        ? `已绑定工序：${opValues.join(' / ')}`
+        : '已改为不绑定（扫码后自己选工序）')
       setOpTarget(null)
       loadWorkers()
     } catch (e) {
@@ -625,14 +708,17 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
     },
     { key: 'name', title: '姓名', width: '120px', dataIndex: 'name' },
     {
-      key: 'workerOperation',
+      key: 'workerOperations',
       title: '工序',
-      width: '140px',
-      render: (record) => (
-        record.workerOperation
-          ? <span className="text-sm text-neutral-800" data-testid={`worker-operation-${record.id}`}>{record.workerOperation}</span>
-          : <span className="text-sm text-neutral-500" data-testid={`worker-operation-${record.id}`} title="出入库/仓库等岗位本来就没有工序">不设工序</span>
-      ),
+      width: '160px',
+      render: (record) => {
+        // 多道（issue #9822）：按管理员勾选顺序显示「韩褶 / 打孔」；空 = 「-」
+        // （`workerOperation` 是兼容期单值字段：恰好 1 道时服务端仍会下发）
+        const names = operationsOf(record)
+        return names.length > 0
+          ? <span className="text-sm text-neutral-800" data-testid={`worker-operation-${record.id}`}>{names.join(' / ')}</span>
+          : <span className="text-sm text-neutral-500" data-testid={`worker-operation-${record.id}`} title="出入库/仓库等岗位本来就没有工序">-</span>
+      },
     },
     {
       key: 'workerPages',
@@ -700,7 +786,8 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
     <div>
       <div className="flex items-center justify-between mb-4">
         <p className="text-sm text-neutral-500">
-          工人用工号 + PIN 登录工人端扫码报工，不进入管理后台；绑定工序后扫码直接报那一道，不用再选。
+          工人用工号 + PIN 登录工人端扫码报工，不进入管理后台；绑一道工序 = 扫码直接报那一道，
+          绑多道 = 扫码后只在这几道里选（系统不猜，避免计件记错人）。
           出入库 / 仓库岗位不需要工序，不设即可（用工人端的入库 / 出库功能）。
         </p>
         {canWrite ? (
@@ -859,22 +946,13 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
             </div>
           )}
 
-          {/* 绑定工序（issue #7749）：一个工人对应一道工序；不绑 = 扫码后自己选（旧行为） */}
+          {/* 绑定工序（issue #9822）：可多选；不绑 = 扫码后自己选（旧行为） */}
           <div className="pt-3 border-t border-neutral-100" data-testid="worker-operation-picker">
-            <Select
-              label="工序"
-              options={[
-                { value: '', label: '不设工序（出入库/仓库等岗位）' },
-                ...operationOptions.map((op) => ({ value: op.name, label: `${op.name}（${op.group}）` })),
-              ]}
-              value={form.workerOperation}
-              onChange={(e) => setForm({ ...form, workerOperation: e.target.value })}
+            <WorkerOperationsPicker
+              options={operationOptions}
+              value={form.workerOperations}
+              onChange={(next) => setForm({ ...form, workerOperations: next })}
             />
-            <p className="text-xs text-neutral-400 mt-1.5">
-              {operationOptions.length === 0
-                ? '工序库还没有可用工序 —— 先到「企业基础设置 → 工序与部位单价」建立工序，再回来绑定（出入库/仓库岗位不需要工序，可不设）。'
-                : '生产工人：绑定一道工序，扫码直接报工（屏上不再选工序；同一道活按布帘/纱帘拆的多行已合并）。出入库/仓库等岗位：不设工序即可，他们用工人端的入库/出库功能，不参与报工。'}
-            </p>
           </div>
 
           {menuPages.length > 0 && (
@@ -913,18 +991,15 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
               {opTarget?.workerNo} {opTarget?.name}
             </span>
           </p>
-          <Select
-            label="工序"
-            options={[
-              { value: '', label: '不设工序（出入库/仓库等岗位）' },
-              ...operationOptions.map((op) => ({ value: op.name, label: `${op.name}（${op.group}）` })),
-            ]}
-            value={opValue}
-            onChange={(e) => setOpValue(e.target.value)}
+          <WorkerOperationsPicker
+            options={operationOptions}
+            value={opValues}
+            onChange={setOpValues}
           />
           <p className="text-xs text-neutral-400">
-            生产工人：绑定后扫码自动选中这道工序、直接报工。出入库/仓库等岗位：选「不设工序」即可
-            （他们用入库/出库功能，不参与报工）。本件没有这道 / 已做完时，工人屏会如实说明，不会改报别的工序。
+            生产工人：绑一道 ⇒ 扫码自动选中、直接报工；绑多道 ⇒ 扫码后只在这几道里选（多道都有活时由工人选）。
+            出入库/仓库等岗位：不设工序即可（他们用入库/出库功能，不参与报工）。
+            本件没有这几道 / 已做完时，工人屏会如实说明，不会改报别的工序。
           </p>
         </div>
       </Modal>

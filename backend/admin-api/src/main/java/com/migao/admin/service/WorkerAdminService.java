@@ -9,6 +9,7 @@ import com.migao.admin.dto.PageResponse;
 import com.migao.admin.entity.User;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.UserMapper;
+import com.migao.admin.worker.WorkerOperations;
 import com.migao.admin.worker.WorkerPages;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,6 +21,7 @@ import org.springframework.util.StringUtils;
 
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -79,8 +81,14 @@ public class WorkerAdminService {
     /** 姓名长度上限（与 {@code users.nickname VARCHAR(128)} 同量级，留足余量）。 */
     private static final int MAX_NAME_LENGTH = 64;
 
-    /** 绑定工序名长度上限（与 {@code users.worker_operation VARCHAR(64)} 同宽，issue #7749）。 */
+    /**
+     * 绑定工序名长度上限（与 V195 的 {@code VARCHAR(64)} 同宽；V235 的 JSONB 不强制长度，
+     * 但**同一个名字**在迁移前的列宽就是 64 ⇒ 继续按它校验，避免写入一个旧版本读不回来的值）。
+     */
     private static final int MAX_OPERATION_NAME_LENGTH = 64;
+
+    /** 一个工人最多绑定的工序数（issue #9822；唯一一处，读侧展示不复制这个上限）。 */
+    private static final int MAX_WORKER_OPERATIONS = WorkerOperations.MAX_OPERATIONS;
 
     /**
      * 随机 PIN 位数（issue #6432）：6 位。
@@ -128,16 +136,19 @@ public class WorkerAdminService {
     }
 
     /**
-     * 建一个工人档案（含**绑定的逻辑工序**，issue #7749）。
+     * 建一个工人档案（含**绑定的逻辑工序集合**，issue #9822；单值口径 #7749 的扩展）。
      *
-     * @param workerOperation 逻辑工序名（如 {@code 韩褶}；{@code null} / 空白 = 不绑定 —— 默认，
-     *                        零回归）；不在本租户活跃工序库里 ⇒ 422 + 可行动出口（**不静默存**）
+     * @param workerOperations 工序名数组（如 {@code ["韩褶","打孔"]}）**或**单值字符串（旧调用方兼容，
+     *                         归一成单元素数组）；{@code null} / 空白 / 空数组 = 不绑定（默认，零回归）。
+     *                         逐项 trim + 去重；每项必须在本租户活跃工序库里按逻辑名存在；
+     *                         超过 {@value #MAX_WORKER_OPERATIONS} 项 / 任一项非法 ⇒ 422 + 可行动出口
+     *                         （{@code error.details} 逐条，**不静默存**）
      * @see #createWorker(String, String, String, Object)
      */
     @Transactional(rollbackFor = Exception.class)
     public User createWorker(String workerNo, String name, String pin, Object workerPages,
-                             String workerOperation) {
-        return createWorker(workerNo, name, pin, workerPages, workerOperation, null);
+                             Object workerOperations) {
+        return createWorker(workerNo, name, pin, workerPages, workerOperations, null);
     }
 
     /**
@@ -160,7 +171,7 @@ public class WorkerAdminService {
      */
     @Transactional(rollbackFor = Exception.class)
     public User createWorker(String workerNo, String name, String pin, Object workerPages,
-                             String workerOperation, String workerPosition) {
+                             Object workerOperations, String workerPosition) {
         Long tenantId = TenantContext.getTenantId();
         if (tenantId == null) {
             throw BusinessException.tenantInvalid();
@@ -197,9 +208,9 @@ public class WorkerAdminService {
                 ? workerPages
                 : WorkerPages.defaultPagesFor(normalizedPosition);
         List<String> restrictedPages = validateWorkerPages(effectivePages);
-        // 绑定的工序（issue #7749 / #7766）：null = 不设工序（出入库/仓库等岗位本来就无工序；
+        // 绑定的工序集合（issue #9822 / #7766）：空 = 不设工序（出入库/仓库等岗位本来就无工序；
         // 生产工人留空则保持「系统推断 + 工序选择器」的旧行为）
-        String normalizedOperation = validateWorkerOperation(tenantId, workerOperation);
+        List<String> normalizedOperations = validateWorkerOperations(tenantId, workerOperations);
 
         // 刻意**不**设：phone（工人不用手机号登录）／username（那是员工登录名，V128）／
         // permissions（工人零菜单权限）／mustChangePassword（工人没有可改的密码语义，
@@ -213,7 +224,7 @@ public class WorkerAdminService {
                 .passwordHash(passwordEncoder.encode(normalizedPin))
                 .status("active")
                 .workerPages(WorkerPages.storedJson(restrictedPages))
-                .workerOperation(normalizedOperation)
+                .workerOperations(WorkerOperations.storedJson(normalizedOperations))
                 .position(normalizedPosition)
                 .build();
 
@@ -411,24 +422,26 @@ public class WorkerAdminService {
     }
 
     /**
-     * 设/清这位工人**绑定的工序**（issue #7749）—— 用户 2026-10-25 裁定「一个工人对应一个工序」。
+     * 设/清这位工人**绑定的工序集合**（issue #9822；单值口径 #7749 的扩展）。
      *
-     * <p>绑定后，工人扫码报工时由 {@code ProductionScanService} 按本列**自动选中**该工人的工序
-     * （工人屏不再出工序选择器）；不设工序 ⇒ 保持「系统推断 + 选择器」的旧行为 ——
-     * 出入库 / 仓库等岗位本来就没有工序（#7766），留空是**合法终态**，不是「还没配完」。</p>
+     * <p>绑定后，工人扫码报工时由 {@code ProductionScanService} 只在**本集合**里给候选：
+     * 恰好 1 道 ⇒ 自动选中（工人屏不出选择器）；≥2 道 ⇒ 候选只含他绑定的那几道，由工人在屏上选；
+     * 空 ⇒ 保持「系统推断 + 选择器」的旧行为 —— 出入库 / 仓库等岗位本来就没有工序（#7766），
+     * 留空是**合法终态**，不是「还没配完」。</p>
      *
-     * @param workerOperation 逻辑工序名（如 {@code 韩褶}）；{@code null} / 空白 = <b>清空绑定</b>
-     *                        （= 回到旧行为）。不在本租户活跃工序库里 ⇒ 422 + 可行动出口，零写入。
+     * @param workerOperations 工序名数组（如 {@code ["韩褶","打孔"]}）**或**单值字符串（旧调用方兼容）；
+     *                          {@code null} / 空白 / 空数组 = <b>清空绑定</b>（= 回到旧行为）。
+     *                          逐项 trim + 去重；不在本租户活跃工序库里 / 超过上限 ⇒ 422 + 可行动出口，零写入。
      * @return 落库后的档案视图（{@code passwordHash} 已清空）
      * @throws BusinessException 422 工序非法 · 404 目标不是本租户的工人档案
      */
     @Transactional(rollbackFor = Exception.class)
-    public User updateWorkerOperation(String workerId, String workerOperation) {
+    public User updateWorkerOperation(String workerId, Object workerOperations) {
         Long tenantId = TenantContext.getTenantId();
         if (tenantId == null) {
             throw BusinessException.tenantInvalid();
         }
-        String normalizedOperation = validateWorkerOperation(tenantId, workerOperation);
+        List<String> normalizedOperations = validateWorkerOperations(tenantId, workerOperations);
 
         // 目标限定工人档案（fail-closed）：查不到 / 不是工人 / 不是本租户 ⇒ 一律拒绝，且零写入
         User worker = findOwnedWorker(workerId);
@@ -437,47 +450,107 @@ public class WorkerAdminService {
                     "请在「工人档案」列表里按工号找到这位工人，再设置他做的工序");
         }
 
-        // 只更新 worker_operation —— 与 updateWorkerPages 同款的部分更新（别的列一律不动）。
+        // 只更新 worker_operations —— 与 updateWorkerPages 同款的部分更新（别的列一律不动）。
         // 🔴 **必须走显式 set**：MyBatis-Plus 默认更新策略是 NOT_NULL ⇒ 「把 null 塞进实体再 updateById」
         // 的 SQL 里根本没有这一列（清空绑定会静默不生效，接口却回 200）。
+        String stored = WorkerOperations.storedJson(normalizedOperations);
         userMapper.update(null, new LambdaUpdateWrapper<User>()
                 .eq(User::getId, worker.getId())
                 .eq(User::getTenantId, tenantId)
-                .set(User::getWorkerOperation, normalizedOperation));
-        log.info("[工人档案] 绑定工序已更新：tenantId={}, workerNo={}, workerOperation={}",
-                tenantId, worker.getWorkerNo(), normalizedOperation == null ? "不设工序" : normalizedOperation);
-        worker.setWorkerOperation(normalizedOperation);
+                .set(User::getWorkerOperations, stored));
+        log.info("[工人档案] 绑定工序已更新：tenantId={}, workerNo={}, workerOperations={}",
+                tenantId, worker.getWorkerNo(),
+                normalizedOperations.isEmpty() ? "不设工序" : WorkerOperations.describe(normalizedOperations));
+        worker.setWorkerOperations(stored);
         worker.setPasswordHash(null);
         return worker;
     }
 
     /**
-     * 校验 + 归一工人绑定的工序（issue #7749 / #7766）：空白 = 不设工序（合法终态，出入库 / 仓库等岗位）；
-     * 非空必须能在本租户
-     * **活跃工序库**里按逻辑名找到（判据在 {@link ProductionOperationQueryService#hasLogicalOperation}，
-     * 与下拉选项同一份归并口径）。
+     * 校验 + 归一工人绑定的工序集合（issue #9822 / #7766）。
      *
-     * @return 归一后的逻辑工序名；{@code null} = 不设工序
+     * <p><b>入参两形都认</b>（兼容旧调用方，只归一成集合，**不**留两套校验）：
+     * {@code List<?>}（新形态）或 {@code String}（旧单值 ⇒ 单元素数组）。</p>
+     *
+     * <p><b>归一规则</b>：逐项 trim、丢空白项、按首次出现顺序去重。归一后为空 ⇒ {@code List.of()}
+     * = 不设工序（合法终态：出入库 / 仓库等岗位）。</p>
+     *
+     * <p><b>拒绝规则</b>（全部 422 + {@code error.details} 逐条，零写入）：</p>
+     * <ul>
+     *   <li>元素不是文本 / 入参既不是数组也不是文本；</li>
+     *   <li>超过 {@value #MAX_WORKER_OPERATIONS} 项（**不静默截断** —— 截断等于偷偷改管理员的配置）；</li>
+     *   <li>名字超过 {@value #MAX_OPERATION_NAME_LENGTH} 个字符；</li>
+     *   <li>不在本租户**活跃工序库**里按逻辑名存在（判据在
+     *       {@link ProductionOperationQueryService#hasLogicalOperation}，与下拉选项同一份归并口径）。</li>
+     * </ul>
+     *
+     * @return 有序去重的逻辑工序名；空列表 = 不设工序
      */
-    private String validateWorkerOperation(Long tenantId, String workerOperation) {
-        String normalized = workerOperation == null ? "" : workerOperation.trim();
+    private List<String> validateWorkerOperations(Long tenantId, Object raw) {
+        List<String> rawNames = new ArrayList<>();
+        if (raw instanceof String single) {
+            rawNames.add(single);
+        } else if (raw instanceof List<?> list) {
+            int index = 1;
+            for (Object item : list) {
+                if (!(item instanceof String name)) {
+                    throw BusinessException.validationError(
+                            "工序列表里有非文本项（第 " + index + " 项）",
+                            List.of(BusinessException.detail("workerOperations",
+                                    "第 " + index + " 项不是工序名（文本）—— 每项都要是工序库里的逻辑名")),
+                            "按「工序与部位单价」里的工序名逐项填写；不设工序就整项留空");
+                }
+                rawNames.add(name);
+                index++;
+            }
+        } else if (raw != null) {
+            throw BusinessException.validationError(
+                    "工序必须是工序名（文本）或工序名数组",
+                    List.of(BusinessException.detail("workerOperations",
+                            "期望形态：\"workerOperations\":[\"韩褶\",\"打孔\"]（或旧单值 \"workerOperation\":\"韩褶\"）")),
+                    "按数组提交；只想绑一道就传单元素数组（旧单值字符串也兼容）");
+        }
+
+        LinkedHashSet<String> normalized = new LinkedHashSet<>();
+        for (String rawName : rawNames) {
+            String name = rawName == null ? "" : rawName.trim();
+            if (!name.isEmpty()) {
+                normalized.add(name);
+            }
+        }
         if (normalized.isEmpty()) {
-            return null;
+            return List.of();
         }
-        if (normalized.length() > MAX_OPERATION_NAME_LENGTH) {
+        if (normalized.size() > MAX_WORKER_OPERATIONS) {
             throw BusinessException.validationError(
-                    "工序名不能超过 " + MAX_OPERATION_NAME_LENGTH + " 个字符");
+                    "一个工人最多绑定 " + MAX_WORKER_OPERATIONS + " 道工序（你填了 " + normalized.size() + " 道）",
+                    List.of(BusinessException.detail("workerOperations",
+                            "只留这位工人真会做的几道（车间屏上要能一眼选对）；多出来的请拆成另一份档案")),
+                    "删到 " + MAX_WORKER_OPERATIONS + " 道以内再保存；不设工序就整项留空");
         }
-        if (!productionOperationQueryService.hasLogicalOperation(tenantId, normalized)) {
+
+        List<ApiResponse.ErrorDetail> details = new ArrayList<>();
+        List<String> offending = new ArrayList<>();
+        for (String name : normalized) {
+            if (name.length() > MAX_OPERATION_NAME_LENGTH) {
+                offending.add(name);
+                details.add(BusinessException.detail("workerOperations",
+                        "「" + name + "」超过 " + MAX_OPERATION_NAME_LENGTH + " 个字符"));
+            } else if (!productionOperationQueryService.hasLogicalOperation(tenantId, name)) {
+                offending.add(name);
+                details.add(BusinessException.detail("workerOperations",
+                        "工序库里没有这道工序：" + name));
+            }
+        }
+        if (!details.isEmpty()) {
             throw BusinessException.validationError(
-                    "工序库里没有这道工序：" + normalized,
-                    List.of(BusinessException.detail("workerOperation",
-                            "可选项 = 本企业隔离工序库里的活跃工序（与「工人档案」下拉里的工序同一份）")),
-                    "先在「企业基础设置 → 工序与部位单价」里建好/启用这道工序，再回来给这位工人绑定；"
-                            + "出入库 / 仓库等岗位不需要工序，选「不设工序」即可"
-                            + "（生产工人若留空，扫码后自己选工序）");
+                    "以下工序不能绑定：" + String.join("、", offending),
+                    details,
+                    "可选项 = 本企业隔离工序库里的活跃工序（与「工人档案」下拉里的工序同一份）："
+                            + "先在「企业基础设置 → 工序与部位单价」里建好/启用这些工序，再回来绑定；"
+                            + "出入库 / 仓库等岗位不需要工序，选「不设工序」即可");
         }
-        return normalized;
+        return List.copyOf(normalized);
     }
 
     /**

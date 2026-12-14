@@ -329,7 +329,11 @@ public final class WorkerPages {
         return restrictedOrNull(storedJson);
     }
 
-    private static String toJson(List<String> pages) {
+    /**
+     * 有序字符串列表 → 极简 JSON 数组文本（**包内共享**：{@code WorkerOperations} 复用同一份编解码，
+     * 不在那边再手写一份 JSON —— 两处手写迟早漂移）。
+     */
+    static String toJson(List<String> pages) {
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; i < pages.size(); i++) {
             if (i > 0) {
@@ -341,7 +345,8 @@ public final class WorkerPages {
     }
 
     /** 极简 JSON 数组解析（**零依赖**）：只认 {@code ["a","b"]} 这一种形态，其余返回 {@code null}。 */
-    private static List<String> parseJsonArray(String raw) {
+    /** 极简 JSON 数组解析（包内共享，见 {@link #toJson(List)}）；不认的形态 ⇒ {@code null}。 */
+    static List<String> parseJsonArray(String raw) {
         String s = raw == null ? "" : raw.trim();
         if (s.length() < 2 || s.charAt(0) != '[' || s.charAt(s.length() - 1) != ']') {
             return null;

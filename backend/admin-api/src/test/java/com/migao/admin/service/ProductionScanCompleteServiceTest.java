@@ -1001,6 +1001,53 @@ class ProductionScanCompleteServiceTest {
                 .thenReturn(tracks);
     }
 
+    // ============================================================ ⑩ 多道工序（issue #9822）
+
+    @Test
+    @DisplayName("#9822 绑多道且多道都有活 ⇒ 422 WORKER_OPERATION_AMBIGUOUS（不猜、零写入、释放幂等占位）")
+    void multiBoundWithSeveralPendingRefusesToGuess() {
+        ProcessingPositionOperation first = op(OP_CLOTH, ITEM_CLOTH, 1, "精裁-布", "11", "0",
+                new BigDecimal("3.50"));
+        ProcessingPositionOperation second = op("op-cloth-2", ITEM_CLOTH, 2, "定型-布", "11", "0",
+                new BigDecimal("3.50"));
+        stubPending(List.of(first, second));
+        com.migao.admin.entity.User worker = new com.migao.admin.entity.User();
+        worker.setId(WORKER.workerId());
+        worker.setWorkerOperations("[\"精裁\",\"定型\"]");
+        when(workerAdminService.findOwnedWorker(WORKER.workerId())).thenReturn(worker);
+
+        assertThatThrownBy(() -> service.complete(body(TOKEN), TENANT, "key-1", WORKER))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("code", "WORKER_OPERATION_AMBIGUOUS")
+                .hasMessageContaining("精裁")
+                .hasMessageContaining("定型")
+                .hasMessageContaining("请先在屏上选一道");
+
+        assertNothingWritten();
+    }
+
+    @Test
+    @DisplayName("#9822 绑多道 + 工人显式选了集合内的一道 ⇒ 照常记账（记的就是他选的那道）")
+    void multiBoundWithExplicitPickInsideTheSetIsBooked() {
+        ProcessingPositionOperation first = op(OP_CLOTH, ITEM_CLOTH, 1, "精裁-布", "11", "0",
+                new BigDecimal("3.50"));
+        ProcessingPositionOperation second = op("op-cloth-2", ITEM_CLOTH, 2, "定型-布", "11", "0",
+                new BigDecimal("3.50"));
+        stubPending(List.of(first, second));
+        when(positionOperationMapper.selectById("op-cloth-2")).thenReturn(second);
+        com.migao.admin.entity.User worker = new com.migao.admin.entity.User();
+        worker.setId(WORKER.workerId());
+        worker.setWorkerOperations("[\"精裁\",\"定型\"]");
+        when(workerAdminService.findOwnedWorker(WORKER.workerId())).thenReturn(worker);
+
+        Map<String, Object> result = service.complete(picked(TOKEN, "op-cloth-2"), TENANT, "key-1", WORKER);
+
+        assertThat(capturedWorkLog().getOperationId())
+                .as("计件记的是工人屏上选中的那道")
+                .isEqualTo("op-cloth-2");
+        assertThat(result.get("done_qty")).isEqualTo(new BigDecimal("11"));
+    }
+
     private void assertNoWrites() {
         verify(workLogMapper, never()).insert(any(ProductionWorkLog.class));
         verify(positionOperationMapper, never())

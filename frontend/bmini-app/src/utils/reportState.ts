@@ -120,8 +120,15 @@ export interface ReportView {
   set_overview?: { set_no?: number | string | null; cut_plan?: CutPlanRow[] | null } | null
   set_progress?: { done?: number | null; total?: number | null } | null
   completed?: boolean | null
-  /** 工人档案绑定了工序时 = 那一道（服务端已自动选中 ⇒ 不出选择器） */
+  /**
+   * 工人档案绑定的**逻辑工序集合**（V235 / issue #9822；真相源）。
+   * 顺序 = 管理员勾选顺序；空数组 / 缺键 = 不设工序（扫码后自己选）。
+   */
+  worker_operations?: string[] | null
+  /** 兼容期单值字段：**仅在恰好 1 道时**由服务端下发（旧客户端 / 旧缓存读它）。 */
   worker_operation?: string | null
+  /** 绑定工人的状态：`done` 已做完 / `absent` 本件没有 / `select` 多道都有活（由工人屏上选）。 */
+  worker_operation_state?: string | null
   /** 裁剪工序必须给批次（服务端 422 硬闸） */
   batch_required?: boolean | null
   batch_no?: string | null
