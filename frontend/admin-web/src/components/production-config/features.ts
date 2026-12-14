@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { cuttingHeightApi, productionApi } from '@/lib/api'
+import { deleteOperationPosition } from '@/lib/api-operation-positions'
 // 就绪度判据的**单一真值**（issue #6573）：板子的五步体检卡与跨页主线**都调这里** ——
 // 同一个概念两个载体 = 同一屏两个互相矛盾的数（#5858 的实测形态）。本模块只借用「缺哪条基础路线」
 // 这一条判据，板子仍持有卡的文案（那属于呈现，不属于功能体）。
@@ -669,7 +670,7 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     setVariantBusy(true)
     setOpLevelReasons(null)
     try {
-      await productionApi.deleteOperationPosition(String(cell.id))
+      await deleteOperationPosition(String(cell.id))
       toast.success('已清理这条残留单价行')
       setManageOp(null)
       await load()

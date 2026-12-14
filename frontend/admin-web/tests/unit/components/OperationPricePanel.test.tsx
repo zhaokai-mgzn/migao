@@ -41,7 +41,6 @@ vi.mock('@/lib/api', () => {
       getRouteRules: f(),
       getRouteRuleOptions: vi.fn(() => ok({ crafts: [], processing_items: [], positions: [] })),
       updateOperationPosition: f(),
-      deleteOperationPosition: f(),
       updateOperation: f(),
       deleteOperation: f(),
       createOperation: f(),
@@ -52,10 +51,12 @@ vi.mock('@/lib/api', () => {
     cuttingHeightApi: { get: f(), update: f(), preview: f() },
   }
 })
+vi.mock('@/lib/api-operation-positions', () => ({ deleteOperationPosition: vi.fn(() => ok({ id: 'x', deleted: true })) }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 import { OperationPricePanel } from '@/components/production-config/OperationPricePanel'
 import { productionApi } from '@/lib/api'
+import { deleteOperationPosition } from '@/lib/api-operation-positions'
 
 describe('OperationPricePanel（工序与部位单价域，issue #6585）', () => {
   it('① 自包含：单独挂载即发起自己的读面，并渲染价目矩阵', async () => {
@@ -275,7 +276,7 @@ describe('OperationPricePanel（工序与部位单价域，issue #6585）', () =
 
     // ② 有出口：清理这条残留单价行（后端自带护栏，仍在库里的工序一律 422）
     await userEvent.click(screen.getByTestId('operations-manage-clean-orphan'))
-    await waitFor(() => expect(productionApi.deleteOperationPosition).toHaveBeenCalledWith('cell-old'))
+    await waitFor(() => expect(deleteOperationPosition).toHaveBeenCalledWith('cell-old'))
   })
 
   /**
