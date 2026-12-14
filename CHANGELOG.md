@@ -4,6 +4,24 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 新增订单页可给本单手工添加加工费组合（2026-12-14，issue #9835）
+
+- 新增订单页「加工费组合」块新增「添加工费组合」：填**组合名称**（用户自填、必填）+ **单价**（元/米，≥0），
+  金额 = 单价 × 本行加工费米数，**叠加**在既有组合费之上（不替换既有匹配组合）；组合未匹配 / 未定价 /
+  未勾加工项的行也能加。
+- **作用域只在当前订单**：随建单写进该行 `processingInfo.processingFeeManualRows`（落库 detail
+  `manual_fee_rows` / `manual_fee_total`），不写租户全局「加工费组合」配置；既有「改本单单价」的回写行为不变。
+- 订单详情「费用明细」逐行显示手工组合的名称 + 算式/金额；下单页可增 / 改 / 删，名称或单价不合法会拦提交并就地提示。
+- 判据：`ProcessingFeeCalculatorTest`、`OrderServiceTest`（含同步函数对手工行零 upsert 的判据）、
+  `orders-new-fee-preview.test.tsx`、`OrderFeeBreakdown.test.tsx`、`order-fee-display.test.ts`。
+
+### 下单页「加工费组合」单价只显示一个「¥」（2026-12-14，issue #9835）
+
+- 用户 2026-12-14 截图报障「加工费组合单价多个人民币符号」：`formatAmount()` 已带币符，读态又补了一个 `¥`
+  ⇒ 屏上「¥¥8.89/米」。现在直接使用格式化结果，显示「¥8.89/米」。
+- 判据：`orders-new-fee-preview.test.tsx` 由**子串**断言改成**逐字**断言（`¥¥10.00/米` 也包含 `¥10.00/米`，
+  旧断言拦不住），下单页 characterization golden 同批重录（diff 只有 `¥¥` → `¥`）。
+
 ### 工人档案可绑定多道工序：扫一次码只在自己的工序里选（2026-12-14，issue #9822）
 
 - 反向 #7749 的「一个工人对应一个工序」（产品口径变更）：`users.worker_operations`（JSONB 数组，迁移 V235）

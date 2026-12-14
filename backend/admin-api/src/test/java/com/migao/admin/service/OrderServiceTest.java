@@ -3823,4 +3823,124 @@ class OrderServiceTest {
                 .contains("created_at >=")
                 .contains("created_at < ");
     }
+    // ================================================================
+    // issue #9835 第 2 项：本单手工加工费组合行（只在本单，不写全局配置）
+    // ================================================================
+
+    @Test
+    @DisplayName("#9835·命中组合 + 本单手工行 ⇒ 建单总额含手工行、落库可回读、**零回写**全局配置")
+    void createOrder_manualFeeRowsAddToTotalAndNeverWriteGlobalCombination() {
+        Map<String, Object> info = new LinkedHashMap<>();
+        info.put("curtainType", "布帘");
+        info.put("processingMeters", new BigDecimal("12.30"));
+        info.put("processingItems", List.of(
+                Map.of("id", "p1", "name", "韩褶", "unitPrice", new BigDecimal("9.50"),
+                        "quantity", new BigDecimal("2")),
+                Map.of("id", "p2", "name", "打孔", "unitPrice", new BigDecimal("9.50"),
+                        "quantity", new BigDecimal("2"))));
+        info.put("processingFeeManualRows", List.of(
+                Map.of("name", "窗帘头", "unitPrice", new BigDecimal("5.00"))));
+
+        givenPricedCombinations("打孔+韩褶", "8.00");
+
+        OrderCreateRequest request = createOrderRequestWithFee(info);
+        orderCreationService.createOrder(request, 1L, orderService.sharedParts());
+
+        // 商品 599.00 + 组合 8.00×12.30=98.40 + 手工 5.00×12.30=61.50 ⇒ 758.90
+        ArgumentCaptor<Order> orderCaptor = ArgumentCaptor.forClass(Order.class);
+        verify(orderMapper).insert(orderCaptor.capture());
+        assertThat(orderCaptor.getValue().getTotalAmount()).isEqualByComparingTo("758.90");
+        assertThat(orderCaptor.getValue().getTotalAmount()).isNotEqualByComparingTo("697.40");
+
+        ArgumentCaptor<OrderItem> itemCaptor = ArgumentCaptor.forClass(OrderItem.class);
+        verify(orderItemMapper).insert(itemCaptor.capture());
+        Map<String, Object> detail = feeDetailOf(itemCaptor.getValue().getProcessingInfo());
+        assertThat(detail)
+                .containsEntry("composition", "打孔+韩褶")
+                .containsEntry("fee_source", "matched")
+                .containsEntry("amount", new BigDecimal("159.90"))
+                .containsEntry("manual_fee_total", new BigDecimal("61.50"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows =
+                (List<Map<String, Object>>) detail.get("manual_fee_rows");
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0))
+                .containsEntry("name", "窗帘头")
+                .containsEntry("unit_price", new BigDecimal("5.00"))
+                .containsEntry("meters", new BigDecimal("12.30"))
+                .containsEntry("amount", new BigDecimal("61.50"));
+
+        // 手工行**不得**触发「改本单单价」那套回写（它只认 fee_source=manual）⇒ 零 upsert
+        verify(processingFeeCombinationCommandService, never())
+                .upsertFromOrderOverride(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("#9835·未认证组合（unpriced）+ 本单手工行 ⇒ 总额含手工行，但**零回写**全局配置")
+    void createOrder_manualFeeRowsOnUnpricedCombinationNeverWriteGlobalCombination() {
+        Map<String, Object> info = new LinkedHashMap<>();
+        info.put("processingMeters", new BigDecimal("12.30"));
+        info.put("processingItems", List.of(Map.of("id", "p1", "name", "打孔",
+                "unitPrice", new BigDecimal("9.50"), "quantity", new BigDecimal("2"))));
+        info.put("processingFeeManualRows", List.of(
+                Map.of("name", "特殊拼接", "unitPrice", new BigDecimal("3.50"))));
+
+        givenPricedCombinations("定型+打孔+韩褶", "8.00");
+
+        OrderCreateRequest request = createOrderRequestWithFee(info);
+        orderCreationService.createOrder(request, 1L, orderService.sharedParts());
+
+        // 商品 599.00 + 手工 3.50×12.30=43.05 ⇒ 642.05（组合未定价按 0）
+        ArgumentCaptor<Order> orderCaptor = ArgumentCaptor.forClass(Order.class);
+        verify(orderMapper).insert(orderCaptor.capture());
+        assertThat(orderCaptor.getValue().getTotalAmount()).isEqualByComparingTo("642.05");
+
+        ArgumentCaptor<OrderItem> itemCaptor = ArgumentCaptor.forClass(OrderItem.class);
+        verify(orderItemMapper).insert(itemCaptor.capture());
+        assertThat(feeDetailOf(itemCaptor.getValue().getProcessingInfo()))
+                .containsEntry("fee_source", "unpriced")
+                .containsEntry("amount", new BigDecimal("43.05"))
+                .containsEntry("manual_fee_total", new BigDecimal("43.05"));
+
+        verify(processingFeeCombinationCommandService, never())
+                .upsertFromOrderOverride(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("#9835·既有「改本单单价」回写行为保持原样：override + 手工行 ⇒ 只回写 override 价，不带手工行")
+    void createOrder_manualFeeRowsDoNotChangeExistingOverrideWriteback() {
+        Map<String, Object> info = new LinkedHashMap<>();
+        info.put("processingMeters", new BigDecimal("12.30"));
+        info.put("processingItems", List.of(Map.of("id", "p1", "name", "打孔",
+                "unitPrice", new BigDecimal("9.50"), "quantity", new BigDecimal("2"))));
+        info.put("processingFeeOverride", new BigDecimal("12.50"));
+        info.put("processingFeeManualRows", List.of(
+                Map.of("name", "窗帘头", "unitPrice", new BigDecimal("5.00"))));
+
+        givenPricedCombinations("定型+打孔+韩褶", "8.00");
+
+        OrderCreateRequest request = createOrderRequestWithFee(info);
+        orderCreationService.createOrder(request, 1L, orderService.sharedParts());
+
+        // 改价 12.50×12.30=153.75 + 手工 5.00×12.30=61.50 = 215.25 ⇒ 总额 814.25
+        ArgumentCaptor<Order> orderCaptor = ArgumentCaptor.forClass(Order.class);
+        verify(orderMapper).insert(orderCaptor.capture());
+        assertThat(orderCaptor.getValue().getTotalAmount()).isEqualByComparingTo("814.25");
+
+        ArgumentCaptor<OrderItem> itemCaptor = ArgumentCaptor.forClass(OrderItem.class);
+        verify(orderItemMapper).insert(itemCaptor.capture());
+        assertThat(feeDetailOf(itemCaptor.getValue().getProcessingInfo()))
+                .containsEntry("composition", "打孔")
+                .containsEntry("fee_source", "manual")
+                .containsEntry("unit_price", new BigDecimal("12.50"))
+                .containsEntry("amount", new BigDecimal("215.25"))
+                .containsEntry("manual_fee_total", new BigDecimal("61.50"));
+
+        // 既有回写口径一字不变：只把 override 那半写进价目（不是手工行的名称 / 单价）
+        verify(processingFeeCombinationCommandService).upsertFromOrderOverride(
+                "打孔", List.of("打孔"), new BigDecimal("12.50"), 1L);
+        verify(processingFeeCombinationCommandService, org.mockito.Mockito.times(1))
+                .upsertFromOrderOverride(any(), any(), any(), any());
+    }
+
 }

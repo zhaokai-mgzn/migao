@@ -29,6 +29,20 @@ export interface ProductDetail extends Omit<Product, 'skus'> {
   basePrice?: number
 }
 
+/**
+ * **本单手工加工费组合行**（issue #9835 第 2 项）—— 名称用户自填 + 单价（元/米，≥0）。
+ *
+ * 作用域**只在本单**：随建单落进该行 `processingInfo.processingFeeManualRows`
+ * （服务端落 `processingFeeDetail.manual_fee_rows` 可回读），**不写**租户全局「加工费组合」配置。
+ * `id` 只活在页面行状态（供输入/删除定位），不随建单提交。
+ */
+export interface ProcessingFeeManualRow {
+  id: string
+  name: string
+  /** 元/米；`null` = 还没填（校验拦提交，不静默当 0） */
+  unitPrice: number | null
+}
+
 export interface OrderLineItem {
   id: string
   /**
@@ -185,6 +199,11 @@ export interface OrderLineItem {
    * ⚠️ 组合键为空（缺选配信息）⇒ **不给**改单价入口：没有 key 可落地，改了也无处可去。
    */
   processingFeeOverride: number | null
+  /**
+   * **本单手工加工费组合行**（issue #9835 第 2 项）—— 叠加在该行既有组合费之上的**附加**费用行
+   * （不替换既有匹配组合；没有匹配组合 / 未定价的行也能加）。只在当前订单生效，不写全局配置。
+   */
+  processingFeeManualRows: ProcessingFeeManualRow[]
   /**
    * 商家**手改过**打开方式（issue #4493 的宽→开数联动）——落在**行状态**里，
    * 不放组件内 state（收起/展开重挂不丢）。手改过 ⇒ 改宽**不得覆盖**。
