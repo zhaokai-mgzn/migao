@@ -1,0 +1,19 @@
+name: ci
+description: CI 守卫真值域 —— 日期衰减看护（issue #9452 / #9453）
+red_flags: []
+
+business_truths:
+  - [ci.date-decay] 日期衰减看护：台账里的到期日（`*_expires` / `review_by`）已过期 ⇒ 判红并点名文件与字段，14 天内到期 ⇒ 只预警不阻断；测试文件声明命名窗口常量（`*WINDOW_DAYS*`）又写绝对日期时，日期距今超过该窗口 ⇒ 判红并要求改相对日期；`drift-audit.yml` 的 `date-decay` job 复用同一扫描器
+
+primary_specs:
+  - tests/unit_ci_workflows/test_date_decay_guard.py
+  - tests/unit_ci_workflows/date_decay_scan.py
+
+reviewer_asserts:
+  - pytest: tests/unit_ci_workflows/test_date_decay_guard.py
+    expect: 全部通过（过期台账 / 越窗 fixture 必红；预警不阻断；红证自证）
+
+confidence_required: 100%
+common_pitfalls:
+  - 把 14 天内到期的预警当成阻断 ⇒ 正常到期前的提醒反而把 main 拖红
+  - 只扫测试文件的绝对日期、不按文件自己声明的窗口常量判定 ⇒ 误报淹没真信号

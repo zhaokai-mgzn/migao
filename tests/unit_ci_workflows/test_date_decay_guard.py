@@ -46,14 +46,20 @@ def test_no_expired_ledger_dates() -> None:
     )
 
 
-def test_expiring_ledger_dates_are_announced(capsys) -> None:
+def test_expiring_ledger_dates_are_announced(tmp_path: Path) -> None:
     """判据 2：14 天内到期的**提前打印预警**（不红）—— 让下次不再无声引爆。"""
-    _, soon = expiry_findings(datetime.date.today())
-    if soon:
-        print("[date-decay] 14 天内到期的台账字段：")
-        for item in soon:
-            print(f"  · {item}")
-    assert True   # 预警不阻断（阻断由上一/下一条承担）
+    today = datetime.date(2026, 12, 1)
+    (tmp_path / ".github").mkdir(parents=True)
+    (tmp_path / ".github" / "ledger.json").write_text(
+        json.dumps({"pending_expires": (today + datetime.timedelta(days=10)).isoformat()}),
+        encoding="utf-8",
+    )
+    expired, soon = expiry_findings(today, tmp_path)
+    assert expired == [], "10 天后才到期的台账字段不得被判成已过期"
+    assert len(soon) == 1 and "pending_expires" in soon[0], (
+        "14 天内的到期日必须出现在预警清单里，否则到点前没有任何信号"
+    )
+    assert report(today, tmp_path)["ok"] is True, "预警不得阻断（阻断只由已过期 / 越窗承担）"
 
 
 def test_fixture_dates_stay_inside_their_window() -> None:
