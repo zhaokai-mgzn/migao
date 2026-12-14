@@ -90,9 +90,9 @@ function stubNetwork(menu: typeof SERVER_MENU | null) {
             {
               id: 'stuck:1',
               type: 'stuck',
-              type_label: '卡在哪',
-              title: '订单 X · 打包 上道做完后等了 53 小时没人领',
-              reason: '这道还没开工，上一道已完成',
+              type_label: '待开工',
+              title: '订单 X · 打包 已等待 53 小时还没开工',
+              reason: '这道还没开工（没报过工），工序实例创建后已等待 53 小时',
               priority: 'high',
               link: '/pages/production/order-detail/index?orderId=order-1',
             },

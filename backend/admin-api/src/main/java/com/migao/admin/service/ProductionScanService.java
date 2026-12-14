@@ -53,8 +53,8 @@ import java.util.regex.Pattern;
  *
  * <h2>② 推断算法（设计 §3.2）</h2>
  * <pre>
- * ① 部位级：扫到的那个部位的未完成工序 ⇒ min(seq)
- * ② 套级回落：本部位干完了，但整樘窗还有套级活（打卷/装袋/发货）⇒ min(seq) + rerouted=true
+ * ① 部位级：扫到的那个部位的未完成工序 ⇒ 唯一待做 / 多道候选（issue #9851 起不再 min(seq)）
+ * ② 套级回落：本部位干完了，但整樘窗还有套级活（打卷/装袋/发货）⇒ 候选 + rerouted=true
  * ③ 本套无活可做 ⇒ completed=true（不报错）
  * </pre>
  * <b>为什么必须有 ②</b>：套级工序只落在樘窗组的主布行（F11）⇒ 工人做完纱帘、拿纱帘的码再扫时，
@@ -112,8 +112,8 @@ public class ProductionScanService {
     /** 解析粒度：旧码降级（加工单级）—— 必须选套 + 选部位（设计 §2.6）。 */
     public static final String GRANULARITY_ORDER = "order";
 
-    /** 推断来源：系统推断的下一道待做。 */
-    public static final String DETERMINED_BY_INFERRED = "inferred";
+    /** 选定来源：本部位/本套**只剩这一道**待做工序（issue #9851：不是按顺序推断）。 */
+    public static final String DETERMINED_BY_ONLY = "only";
 
     /** 推断来源：工人一键改（显式指定）。 */
     public static final String DETERMINED_BY_PICKED = "picked";
@@ -121,9 +121,9 @@ public class ProductionScanService {
     /**
      * 选定来源：按**工人档案绑定的工序**自动选中（issue #7749）。
      *
-     * <p>与 {@link #DETERMINED_BY_INFERRED} 并列的第三种来源：系统不是「推断下一道」，而是
+     * <p>与 {@link #DETERMINED_BY_ONLY} 并列的第三种来源：系统不是「按顺序推断」，而是
      * 「这位工人只做这一道」⇒ 工人屏不出选择器。本件没有这道 / 已做完 ⇒ 不给工序（见
-     * {@code worker_operation_state}），**不**回落到推断 —— 回落到别人的活会把计件记错人。</p>
+     * {@code worker_operation_state}），**不**回落 —— 回落到别人的活会把计件记错人。</p>
      */
     public static final String DETERMINED_BY_WORKER = "worker";
 
@@ -474,7 +474,7 @@ public class ProductionScanService {
             candidates = pending(setOperations, op -> SCOPE_SET.equals(scopeOf(op, catalog)));
             rerouted = !candidates.isEmpty();
         }
-        List<ProcessingPositionOperation> sorted = sortedBySeq(candidates);
+        List<ProcessingPositionOperation> sorted = sortedById(candidates);
 
         ProcessingPositionOperation chosen = null;
         String determinedBy = null;
@@ -521,23 +521,13 @@ public class ProductionScanService {
                     // ≥2 道都有活 ⇒ **不自动猜**（猜错就是记错人）：候选下发，由工人屏上选。
                     workerOperationState = "select";
                 }
-            } else {
-                // 🔴 硬约束：工序必须确定 —— seq 重复（脏数据）⇒ 拒绝，不静默取第一道
-                int minSeq = seqOf(sorted.get(0));
-                List<ProcessingPositionOperation> ties = sorted.stream()
-                        .filter(op -> seqOf(op) == minSeq)
-                        .toList();
-                if (ties.size() > 1) {
-                    throw new BusinessException("OPERATION_AMBIGUOUS",
-                            "本部位有 " + ties.size() + " 道待做工序的 seq 相同（= " + minSeq
-                                    + "），无法确定本次报哪一道 ⇒ 拒绝（工序未确定不得记账）",
-                            422,
-                            "请先在生产 → 工序库修正该部位的工序顺序（seq 必须唯一），"
-                                    + "或由工人显式指定 operation_id");
-                }
-                chosen = ties.get(0);
-                determinedBy = DETERMINED_BY_INFERRED;
+            } else if (sorted.size() == 1) {
+                // 只剩一道待做 ⇒ 选中它不需要「顺序」判断
+                chosen = sorted.get(0);
+                determinedBy = DETERMINED_BY_ONLY;
             }
+            // 多道待做且未绑定 ⇒ 不猜（issue #9851）：operation=null + alternatives 全部候选，
+            // 由工人显式选一道；工序未确定时不得记账（防呆⑤）。
         }
         if (!bound.isEmpty() && chosen == null && workerOperationState == null) {
             // 本件（部位级 + 套级）有没有他的工序 ⇒ 决定说「已完成」还是「本件没有这几道」。
@@ -966,7 +956,6 @@ public class ProductionScanService {
         view.put("qty", nz(op.getQty()));
         view.put("qty_source", op.getQtySource());
         view.put("unit_price", op.getUnitPrice());
-        view.put("seq", op.getSeq());
         view.put("status", op.getStatus());
         view.put("determined_by", determinedBy);
         view.put("rerouted", rerouted);
@@ -1003,7 +992,6 @@ public class ProductionScanService {
                 ProductionOperationQueryService.logicalOperationName(op.getOperationName()));
         view.put("position", ProductionOperationQueryService.displayPosition(
                 op.getOperationName(), op.getPositionKind()));
-        view.put("seq", op.getSeq());
         view.put("qty", nz(op.getQty()));
         view.put("unit", op.getUnit());
         return view;
@@ -1019,20 +1007,16 @@ public class ProductionScanService {
                 .toList();
     }
 
-    private static List<ProcessingPositionOperation> sortedBySeq(List<ProcessingPositionOperation> operations) {
+    /** 工序集合的稳定展示序（issue #9851：顺序无业务语义，只按 id 保证结果可复现）。 */
+    private static List<ProcessingPositionOperation> sortedById(List<ProcessingPositionOperation> operations) {
         List<ProcessingPositionOperation> sorted = new ArrayList<>(operations);
-        sorted.sort(Comparator.comparingInt(ProductionScanService::seqOf)
-                .thenComparing(op -> op.getId() == null ? "" : op.getId()));
+        sorted.sort(Comparator.comparing(op -> op.getId() == null ? "" : op.getId()));
         return sorted;
     }
 
     /** 工序实例的逻辑名（与读面**同一份**翻译，issue #7749；不在扫描侧另写一份映射）。 */
     private static String logicalNameOf(ProcessingPositionOperation op) {
         return ProductionOperationQueryService.logicalOperationName(op.getOperationName());
-    }
-
-    private static int seqOf(ProcessingPositionOperation op) {
-        return op.getSeq() == null ? Integer.MAX_VALUE : op.getSeq();
     }
 
     /** 套级工序的判据 = **工序库**的 `scope`（逐字取库，不硬编码工序名）；库中缺该工序 ⇒ 不是套级。 */

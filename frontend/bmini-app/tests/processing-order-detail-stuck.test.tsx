@@ -76,7 +76,6 @@ const OPERATIONS = {
         operations: [
           {
             id: 'op-1',
-            seq: 1,
             operation: '精裁-布',
             logical_name: '精裁',
             position: '布帘',
@@ -115,8 +114,8 @@ const STUCK = {
         set_id: 'set-1',
         set_no: 'T1',
         position: { order_item_id: 'item-1', position_name: '布帘' },
-        operation: { operation_id: 'op-2', logical_name: '车缝', position: '布帘', seq: 2, qty: 6, done_qty: 0 },
-        predecessor: { operation_id: 'op-1', logical_name: '精裁', seq: 1, done_at: '2026-10-08T10:00:00+08:00' },
+        operation: { operation_id: 'op-2', logical_name: '车缝', position: '布帘', qty: 6, done_qty: 0 },
+        operation_created_at: '2026-10-08T03:30:00+08:00',
         stalled_hours: 6.5,
         threshold_hours: 4,
         threshold_source: 'default',

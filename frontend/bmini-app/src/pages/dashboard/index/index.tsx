@@ -231,7 +231,7 @@ export default function DashboardPage() {
             {numeric(todoStats.todo_total) !== null && (
               <Text className='dashboard-section__sub' data-testid='production-todo-total'>
                 今天要处理的 {todoStats.todo_total} 件：待排产 {byType.to_schedule ?? 0} ·
-                卡在哪 {byType.stuck ?? 0} · 待发货 {byType.to_ship ?? 0}
+                待开工 {byType.stuck ?? 0} · 待发货 {byType.to_ship ?? 0}
               </Text>
             )}
             <View className='production-progress'>

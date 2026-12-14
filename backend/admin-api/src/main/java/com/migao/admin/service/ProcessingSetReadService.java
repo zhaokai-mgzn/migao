@@ -597,7 +597,6 @@ public class ProcessingSetReadService {
                 ProductionOperationQueryService.logicalOperationName(op.getOperationName()));
         view.put("position", ProductionOperationQueryService.displayPosition(
                 op.getOperationName(), op.getPositionKind()));
-        view.put("seq", op.getSeq());
         view.put("qty", nz(op.getQty()));
         view.put("unit", op.getUnit());
         view.put("unit_price", op.getUnitPrice());
@@ -646,7 +645,7 @@ public class ProcessingSetReadService {
         return latest;
     }
 
-    /** 本套的活跃工序实例（同租户 + 未软删；既有读面序：部位名 → seq）。 */
+    /** 本套的活跃工序实例（同租户 + 未软删；读面稳定序：部位名 → id，顺序无业务语义）。 */
     public List<ProcessingPositionOperation> listSetOperations(String processingOrderId, String setId,
                                                               Long tenantId) {
         List<ProcessingPositionOperation> rows = positionOperationMapper.selectList(
@@ -656,7 +655,7 @@ public class ProcessingSetReadService {
                         .eq("processing_order_id", processingOrderId)
                         .eq("set_id", setId)
                         .orderByAsc("position_name")
-                        .orderByAsc("seq"));
+                        .orderByAsc("id"));
         return rows == null ? List.of() : rows;
     }
 
@@ -668,7 +667,7 @@ public class ProcessingSetReadService {
                         .eq("deleted", 0)
                         .eq("processing_order_id", processingOrderId)
                         .orderByAsc("position_name")
-                        .orderByAsc("seq"));
+                        .orderByAsc("id"));
         return rows == null ? List.of() : rows;
     }
 

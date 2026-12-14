@@ -361,8 +361,7 @@ public class ProductionRoutingReadService {
     /**
      * 规则区：工艺变体 ∪ 特殊选项（**26 条** = 工艺 10 + 选项 16，母单 #4423 冻结数字）。
      *
-     * @return 10 键（见 {@link #ruleView}），按 `(priority, id)` 稳定排序 ——
-     *         **顺序敏感**（规则应用顺序决定工序序列），而 priority 撞档时「谁先」由 id 定
+     * @return 读面键见 {@link #ruleView}；规则之间无优先级（issue #9851），按 id 稳定排序只为响应可复现
      */
     public List<Map<String, Object>> routeRules(Long tenantId) {
         List<ProductionRouteRule> rows = productionRouteRuleMapper.selectList(
@@ -372,8 +371,7 @@ public class ProductionRoutingReadService {
                         .eq(ProductionRouteRule::getStatus, "active")
                         .in(ProductionRouteRule::getAction, ROUTE_ACTIONS));
         List<ProductionRouteRule> ordered = rows == null ? new ArrayList<>() : new ArrayList<>(rows);
-        ordered.sort(Comparator.comparing(ProductionRouteRule::getPriority)
-                .thenComparing(ProductionRouteRule::getId));
+        ordered.sort(Comparator.comparing(row -> row.getId() == null ? "" : row.getId()));
         List<Map<String, Object>> items = new ArrayList<>();
         for (ProductionRouteRule row : ordered) {
             items.add(ruleView(row));
@@ -428,7 +426,7 @@ public class ProductionRoutingReadService {
     }
 
     /**
-     * 规则项展示形态（**唯一**的整形点；`position` / `after_operation` 可为 null = 不限部位 / 追加末尾）。
+     * 规则项展示形态（**唯一**的整形点；`position` 可为 null = 不限部位；无锚点 / 无优先级，issue #9851）。
      *
      * <p>{@code customer_unit_price}（V77，**元/套**）只对 {@code trigger_kind='option'} 的
      * **特殊选项**行有意义 —— 行业口径是「选项按**套**收费」（拼2次 / 防翘扣 一类）。
@@ -451,9 +449,6 @@ public class ProductionRoutingReadService {
         // 否则界面照旧上屏变体名。只归一、**不写库**（库里仍可回溯当时存的是什么）、
         // 顺序与其它字段一字不动；归一表只有 `normalizeOperationName` 一份。
         view.put("operation", productionOperationQueryService.normalizeOperationName(row.getOperation()));
-        view.put("after_operation",
-                productionOperationQueryService.normalizeOperationName(row.getAfterOperation()));
-        view.put("priority", row.getPriority());
         view.put("status", row.getStatus());
         view.put("customer_unit_price", row.getCustomerUnitPrice());
         return view;

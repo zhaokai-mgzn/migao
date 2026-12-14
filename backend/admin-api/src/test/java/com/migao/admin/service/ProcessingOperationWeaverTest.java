@@ -7,7 +7,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,20 +67,6 @@ class ProcessingOperationWeaverTest {
 
         assertThat(ProcessingOperationWeaver.processingItemNames(entry))
                 .containsExactly("韩褶");
-    }
-
-    @Test
-    @DisplayName("seq 重排：从 1 起逐条连续（条件工序插入后序号必须对齐，否则页面按 seq 排会错位）")
-    void renumberSeqRewritesSequenceFromOne() {
-        List<Map<String, Object>> operations = new ArrayList<>();
-        operations.add(new LinkedHashMap<>(Map.of("operation", "精裁", "seq", 9)));
-        operations.add(new LinkedHashMap<>(Map.of("operation", "三边", "seq", 3)));
-        operations.add(new LinkedHashMap<>(Map.of("operation", "打包")));
-
-        ProcessingOperationWeaver.renumberSeq(operations);
-
-        assertThat(operations).extracting(op -> op.get("seq")).containsExactly(1, 2, 3);
-        assertThat(operations).extracting(op -> op.get("operation")).containsExactly("精裁", "三边", "打包");
     }
 
     @Test

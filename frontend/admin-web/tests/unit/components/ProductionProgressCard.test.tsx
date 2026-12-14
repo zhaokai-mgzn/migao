@@ -66,11 +66,12 @@ describe('ProductionProgressCard（B 端桌面会话卡）', () => {
     expect(screen.getByText('预计交付 2026-09-25')).toBeInTheDocument()
   })
 
-  it('工序树载荷：percent 取 progress.percent，已完按 done/total，交期取 ISO 前 10 位', () => {
+  it('工序树载荷：percent 取 progress.percent，已完按 done/total，交期取 ISO 前 10 位；不猜当前工序', () => {
     render(<ProductionProgressCard data={TREE} />)
     expect(screen.getByTestId('progress-percent')).toHaveTextContent('50%')
     expect(screen.getByText('已完 1/2 道')).toBeInTheDocument()
-    expect(screen.getByText('当前工序：韩褶')).toBeInTheDocument()
+    // issue #9851：没有工序顺序 ⇒ 多道待做时不再把第一道未完成工序当「当前工序」
+    expect(screen.queryByText(/当前工序/)).toBeNull()
     expect(screen.getByText('预计交付 2026-09-25')).toBeInTheDocument()
   })
 
@@ -100,6 +101,9 @@ describe('ProductionProgressCard（B 端桌面会话卡）', () => {
 
     const treeWithVariant = {
       ...TREE,
+      current_operation: '精裁-布',
+      logical_name: '精裁',
+      position: '布帘',
       positions: [
         {
           position_name: '帘身',

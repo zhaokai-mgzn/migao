@@ -168,7 +168,7 @@ function routeFetch(routes) {
 
 // ============================================================ 服务端形状（逐字照 ProductionScanService / ProductionScanCompleteService）
 
-/** 新码（套 × 部位）：布帘的码 ⇒ 推断出布帘的「定型」。 */
+/** 新码（套 × 部位）：本部位只剩布帘「定型」这一道待做。 */
 const CLOTH_VIEW = {
   granularity: 'set_position',
   order_id: 'o-1',
@@ -178,11 +178,10 @@ const CLOTH_VIEW = {
   position: { order_item_id: 'oi-cloth', position_kind: '布帘', position_name: '布帘' },
   operation: {
     operation_id: 'op-cloth', logical_name: '定型', position: '布帘', unit: '米', qty: 11,
-    unit_price: 3.5, seq: 1, status: 'pending', determined_by: 'inferred', rerouted: false,
+    unit_price: 3.5, status: 'pending', determined_by: 'only', rerouted: false,
   },
-  alternatives: [
-    { operation_id: 'op-cloth-2', logical_name: '打卷', position: '布帘', seq: 2, qty: 11, unit: '米' },
-  ],
+  // 唯一待做 ⇒ operation 一定有值，没有候选（issue #9851）
+  alternatives: [],
   set_progress: { total: 3, done: 1, percent: 33 },
   // 本套工序明细（issue #4967 交付物 2；逐字照 ProductionScanService#setOverview 的形状）
   set_overview: {
@@ -194,8 +193,8 @@ const CLOTH_VIEW = {
         position_kind: '布帘',
         position_name: '布帘',
         operations: [
-          { operation_id: 'op-cloth', logical_name: '定型', position: '布帘', seq: 1, qty: 11, unit: '米', unit_price: 3.5, status: 'pending', done_qty: 0 },
-          { operation_id: 'op-cloth-3', logical_name: '打卷', position: '布帘', seq: 2, qty: 1, unit: '套', unit_price: null, status: 'pending', done_qty: 0 },
+          { operation_id: 'op-cloth', logical_name: '定型', position: '布帘', qty: 11, unit: '米', unit_price: 3.5, status: 'pending', done_qty: 0 },
+          { operation_id: 'op-cloth-3', logical_name: '打卷', position: '布帘', qty: 1, unit: '套', unit_price: null, status: 'pending', done_qty: 0 },
         ],
       },
       {
@@ -203,7 +202,7 @@ const CLOTH_VIEW = {
         position_kind: '纱帘',
         position_name: '纱帘',
         operations: [
-          { operation_id: 'op-gauze', logical_name: '定型', position: '纱帘', seq: 1, qty: 4, unit: '米', unit_price: 2, status: 'done', done_qty: 4 },
+          { operation_id: 'op-gauze', logical_name: '定型', position: '纱帘', qty: 4, unit: '米', unit_price: 2, status: 'done', done_qty: 4 },
         ],
       },
     ],
@@ -213,10 +212,23 @@ const CLOTH_VIEW = {
   needs_selection: [],
 }
 
-/** 一键改之后的解析结果（`determined_by:"picked"`）。 */
+/** 未绑定 + 多道待做（issue #9851）：operation=null，alternatives 是**全部**待做候选。 */
+const MULTI_VIEW = {
+  ...CLOTH_VIEW,
+  operation: null,
+  alternatives: [
+    { operation_id: 'op-cloth', logical_name: '定型', position: '布帘', qty: 11, unit: '米' },
+    { operation_id: 'op-cloth-2', logical_name: '打卷', position: '布帘', qty: 11, unit: '米' },
+  ],
+}
+
+/** 工人显式选定之后的解析结果（`determined_by:"picked"`）；alternatives 是剩余候选。 */
 const PICKED_VIEW = {
   ...CLOTH_VIEW,
   operation: { ...CLOTH_VIEW.operation, operation_id: 'op-cloth-2', logical_name: '打卷', determined_by: 'picked' },
+  alternatives: [
+    { operation_id: 'op-cloth', logical_name: '定型', position: '布帘', qty: 11, unit: '米' },
+  ],
 }
 
 /** 旧码降级形态（逐字照 `ProductionScanService.degradedView`）。 */
@@ -261,6 +273,7 @@ const receipt = (over = {}) => ({
       set_no: 14, position: { order_item_id: 'oi-cloth', position_name: '布帘' }, rerouted: false,
       set_progress: { total: 3, done: 2, percent: 66 }, set_completed: false,
       next_operation: { operation_id: 'op-cloth-2', logical_name: '打卷', position: '布帘', qty: 11, unit: '米' },
+      next_alternatives: [],
       ...over,
     },
   },
@@ -339,7 +352,7 @@ test('🔴 ① 扫新码 ⇒ 点【开工】⇒ POST /api/worker/production/scan
   assert.match(posts[0].url, /\/api\/worker\/production\/scan\/complete$/)
   // 🔴 本单的核心：URL 里**没有** orderId/operationId（改前 `/orders/{orderId}/operations/{operationId}/report` 有）
   assert.ok(!posts[0].url.includes('/report'), '工人页不得再走 /report（那条路径不带 token）')
-  // 🔴 默认 body **只带 token**：工序由**服务端**推断（防呆⑤），数量由服务端取「剩余应做」
+  // 🔴 默认 body **只带 token**：工序由**服务端**确定（防呆⑤），数量由服务端取「剩余应做」
   assert.deepEqual(posts[0].body, { token: 'tok-cloth' })
   assert.equal(posts[0].headers['X-Worker-Session-Id'], 'sess-1')
   assert.ok(posts[0].headers['X-Client-Request-Id'], '写请求必须带幂等键')
@@ -365,18 +378,20 @@ test('① 登录态是计件归属的唯一根：写请求 body **不含** worke
 
 // ============================================================ ② 一键改：才带 operation_id（归属由服务端校验）
 
-test('🔴 ② 一键改（alternatives）⇒ body 带 operation_id（防呆④ 的归属校验在**服务端**，不在前端）', async () => {
+test('🔴 ② 多道待做显式选一道（alternatives）⇒ 才带 operation_id（防呆④ 的归属校验在**服务端**，不在前端）', async () => {
   const doc = fakeDom()
   const f = routeFetch({
     '/api/worker/production/scan?': (call) =>
-      call.url.includes('operation_id=op-cloth-2') ? resolveOk(PICKED_VIEW) : resolveOk(CLOTH_VIEW),
+      call.url.includes('operation_id=op-cloth-2') ? resolveOk(PICKED_VIEW) : resolveOk(MULTI_VIEW),
     '/api/worker/production/scan/complete': receipt(),
   })
   const app = bootPage({ doc, f })
   await scan(doc, 'tok-cloth')
 
-  // 工序选择器 ⇒ 工人显式指定打卷（一键改；点的是**没选中**的那个候选）
-  await fireEl(doc.querySelectorAll('.wh5-op-choice[data-operation-id]').find((el) => !el.classList.contains('is-on')))
+  // 多道待做 ⇒ 系统不猜；工人显式点打卷（一键改）
+  const pick = doc.querySelectorAll('.wh5-op-choice[data-operation-id]')
+    .find((el) => el.dataset.operationId === 'op-cloth-2')
+  await fireEl(pick)
   // 接线是 `void doScan(...)` ⇒ 等**新的一屏**落地（等元素，不定长 sleep）。
   // ⚠️ 判据必须是「打卷 · 布帘」这种**只在新的主屏上**才有的串：候选 chip 里
   // 本来就有「打卷」（逻辑名）⇒ 拿它当判据会立刻通过（假绿）。
@@ -391,9 +406,32 @@ test('🔴 ② 一键改（alternatives）⇒ body 带 operation_id（防呆④ 
   app.destroy()
 })
 
-test('🔴 ② 点**当前已选中**那道工序 ⇒ 一个请求都不发（选择器不是"再查一次"的开关）', async () => {
+test('🔴 ②-c 未绑定 + 多道待做 ⇒ **不自动报工**、不出报工按钮、屏上出选择器列全部候选（issue #9851）', async () => {
   const doc = fakeDom()
-  const f = routeFetch({ '/api/worker/production/scan?': resolveOk(CLOTH_VIEW) })
+  const f = routeFetch({
+    '/api/worker/production/scan?': resolveOk(MULTI_VIEW),
+    '/api/worker/production/scan/complete': receipt(),
+  })
+  const app = bootPage({ doc, f })
+  await scan(doc, 'tok-cloth')
+  // 给后台微任务一个机会（若真发了自动报工就是 bug）
+  for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r))
+
+  assert.deepEqual(f.calls.filter((c) => c.method === 'POST'), [],
+    '多道待做未选定 ⇒ 系统不得按顺序猜一道自动记账（猜错 = 计件记到别人头上）')
+  assert.ok(!/id="wh5-report"/.test(doc.html), '工序未确定 ⇒ 不得出现报工按钮（防呆⑤）')
+  assert.match(doc.html, /id="wh5-op-picker"/, '多道待做 ⇒ 屏上要出选择器让工人选一道')
+  assert.match(doc.html, /本件还有几道待做：点哪道就领哪道/, '未绑定工人的选择器文案')
+  assert.match(doc.html, /data-operation-id="op-cloth"[^>]*>定型</)
+  assert.match(doc.html, /data-operation-id="op-cloth-2"[^>]*>打卷</)
+  assert.ok(!/id="wh5-no-operation"/.test(doc.html), '有候选可选的屏上不得说「没有待做工序」')
+  assert.equal(doc.html.includes('id="wh5-worker-operation"'), false, '未绑定 ⇒ 不出「你的工序」一行')
+  app.destroy()
+})
+
+test('🔴 ②-b 点**当前已选中**那道工序 ⇒ 一个请求都不发（选择器不是"再查一次"的开关）', async () => {
+  const doc = fakeDom()
+  const f = routeFetch({ '/api/worker/production/scan?': resolveOk(PICKED_VIEW) })
   const app = bootPage({ doc, f })
   await scan(doc, 'tok-cloth')
   const gets = () => f.calls.filter((c) => c.method === 'GET').length
@@ -482,6 +520,33 @@ test('🔴 ④ 回执 `next_operation` ⇒ 屏上换成下一道（工人接着�
   app.destroy()
 })
 
+test('🔴 ④-b 回执 `next_alternatives` 多道待报 ⇒ 屏上出选择器让工人选，不假装已定下一道（issue #9851）', async () => {
+  const doc = fakeDom()
+  const f = routeFetch({
+    '/api/worker/production/scan?': resolveOk(CLOTH_VIEW),
+    '/api/worker/production/scan/complete': receipt({
+      set_completed: false,
+      next_operation: null,
+      next_alternatives: [
+        { operation_id: 'op-cloth', logical_name: '定型', position: '布帘', qty: 11, unit: '米' },
+        { operation_id: 'op-cloth-2', logical_name: '打卷', position: '布帘', qty: 11, unit: '米' },
+      ],
+    }),
+  })
+  const app = bootPage({ doc, f })
+  await scan(doc, 'tok-cloth')
+  await doc.fire('wh5-report')
+
+  assert.match(doc.html, /已报工 · 请在屏上选接下来要报的工序/, '多道待报 ⇒ 文案必须让工人显式选，不得编「下一道」')
+  assert.match(doc.html, /id="wh5-op-picker"/, '回执后的多道候选必须上屏可选')
+  assert.match(doc.html, /本件还有几道待做：点哪道就领哪道/, '未绑定工人的选择器文案')
+  assert.match(doc.html, /data-operation-id="op-cloth"[^>]*>定型</)
+  assert.match(doc.html, /data-operation-id="op-cloth-2"[^>]*>打卷</)
+  assert.ok(!/id="wh5-report"/.test(doc.html), '还没选工序 ⇒ 不得出现报工按钮')
+  assert.ok(!/待报工序：/.test(doc.html), '多道待报时不得谎报某一道是「待报工序」')
+  app.destroy()
+})
+
 test('🔴 ④ 回执 `set_completed:true` ⇒ 显示本套工序都已报工，且【开工】按钮消失（不再重复提交）', async () => {
   const doc = fakeDom()
   const f = routeFetch({
@@ -543,7 +608,7 @@ test('🔴 ⑤ 旧码端到端：扫码 ⇒ 选套 ⇒ 选部位 ⇒ **报工成
   assert.match(posts[0].url, /\/api\/worker\/production\/scan\/complete$/)
   assert.ok(!posts[0].url.includes('/report'), '不得退回客户端定工序的 /report')
   // 🔴 旧码收口：body 带（套 + 部位）⇒ 服务端重解析**同一部位**；
-  // **不带** operation_id ⇒ 工序仍由**系统**推断（防呆⑤ 在旧码路径同样成立）
+  // **不带** operation_id ⇒ 工序仍由**服务端**确定（防呆⑤ 在旧码路径同样成立）
   assert.deepEqual(posts[0].body, { token: 'JG20260920001', set_id: 'set-2', order_item_id: 'oi-2' })
   assert.ok(!('operation_id' in posts[0].body), '旧码默认路径不得由客户端定工序（防呆⑤）')
   assert.ok(!('worker_id' in posts[0].body), '身份仍只来自 X-Worker-Session-Id')
@@ -585,6 +650,7 @@ test('🔴 ⑦ 工序未确定（operation == null 且未完工）⇒ 页面不�
   assert.ok(!/id="wh5-report"/.test(doc.html), '工序未确定不得出现报工按钮（防呆⑤）')
   // issue #7845：底部「重扫」按钮已按用户口径撤下 ⇒ 判据换成「屏上把为什么不能报说清了」（不是死屏）
   assert.match(doc.html, /id="wh5-no-operation"/, '页面必须仍可用并把原因说清（改前这里 TypeError：mainView 直接读 operation.unit_price）')
+  assert.match(doc.html, /没有待做工序（工序未确定 ⇒ 不得记账）/, '无候选且未绑定 ⇒ 如实说明没有待做工序（不得记账）')
   app.destroy()
 })
 

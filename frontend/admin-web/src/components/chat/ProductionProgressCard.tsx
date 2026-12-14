@@ -102,15 +102,15 @@ export default function ProductionProgressCard({ data }: { data: ProductionProgr
     ?? data?.progress_percent
     ?? (total > 0 ? Math.round((done / total) * 100) : 0)
 
-  const currentFromOps = operations.find((operation) => operation.status !== 'done')
   // 显示名走**唯一**口径 `operationDisplayName`（issue #4643，**不许自拼**）：`current_operation`
   // 是工人端**快照名**（变体名 `精裁-布`）⇒ 不得直接渲染；后端已**追加** `logical_name`
   // （+ 有部位时 `position`），两者都是读时派生。老数据缺 `logical_name` ⇒ helper 退回快照名原文。
+  // issue #9851：没有工序顺序 ⇒ 多道待做时后端不给 current_operation，不再从工序树里猜第一道。
   const currentFields =
     data && data.current_operation
       ? { ...data, operation: data.current_operation }
-      : currentFromOps
-  const current = operationDisplayName(currentFields)
+      : null
+  const current = currentFields ? operationDisplayName(currentFields) : ''
   const remaining = pendingList
     ? pendingList.length
     : operations.filter((operation) => operation.status !== 'done').length

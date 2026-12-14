@@ -9,7 +9,8 @@
 //   ② 有 `worker_operation` 但本件没有这道（`worker_operation_state=absent`）⇒ 说明「没有这道工序，不用报工」，
 //      **不出**报工按钮；
 //   ③ 有 `worker_operation` 且这道已做完（`done`）⇒ 说明「已经做完」；
-//   ④ 未绑定（无该键）⇒ 行为与改前**逐字一致**：选择器照旧、不出现「你的工序」一行。
+//   ④ 未绑定 + 唯一待做（determined_by=only）⇒ 正常报工屏、不出选择器、不出现「你的工序」一行；
+//   ④-b 未绑定 + 多道待做（operation=null + alternatives 全候选）⇒ 出选择器（未绑定文案）、不出报工按钮。
 //   ⑤ 绑**多道**且多道都有活（`worker_operations` + `worker_operation_state=select`）⇒
 //      屏上出**限定在自己工序集合内**的选择器、说明「只列你绑定的」，不出报工按钮；
 //   ⑥ 多道 + 工人在屏上选中一道（服务端回 `operation` + 集合内候选）⇒ 照常报工，仍可换到自己另一道；
@@ -81,14 +82,32 @@ test('③ 绑定工人 + 这道已做完（done）⇒ 说明「已经做完」',
   assert.equal(html.includes('id="wh5-report"'), false)
 })
 
-test('④ 对照：未绑定的工人 ⇒ 选择器照旧、且不出现「你的工序」一行（零回归）', () => {
+test('④ 未绑定 + 唯一待做（determined_by=only）⇒ 正常报工屏、不出选择器、不出现「你的工序」一行', () => {
   const html = renderPage(open(view({
-    operation: { ...OP, determined_by: 'inferred' },
-    alternatives: [{ operation_id: 'op-3', logical_name: '定型' }],
+    operation: { ...OP, determined_by: 'only' },
+    alternatives: [],
+  })))
+  assert.equal(html.includes('id="wh5-op-picker"'), false, '唯一待做 ⇒ 不需要选工序')
+  assert.match(html, /id="wh5-operation"[^>]*>韩褶/)
+  assert.match(html, /id="wh5-report"[^>]*>报 工/)
+  assert.equal(html.includes('id="wh5-worker-operation"'), false)
+})
+
+test('④-b 未绑定 + 多道待做（operation=null + alternatives 全候选）⇒ 出选择器 + 未绑定文案，不出报工按钮 /「你的工序」', () => {
+  const html = renderPage(open(view({
+    operation: null,
+    alternatives: [
+      { operation_id: 'op-2', logical_name: '韩褶' },
+      { operation_id: 'op-3', logical_name: '定型' },
+    ],
   })))
   assert.match(html, /id="wh5-op-picker"/)
-  assert.match(html, /data-operation-id="op-3"/)
+  assert.match(html, /本件还有几道待做：点哪道就领哪道/, '未绑定工人的选择器文案')
+  assert.match(html, /data-operation-id="op-2"[^>]*>韩褶</)
+  assert.match(html, /data-operation-id="op-3"[^>]*>定型</)
   assert.equal(html.includes('id="wh5-worker-operation"'), false)
+  assert.equal(html.includes('id="wh5-report"'), false, '工序未定 ⇒ 选之前不给报工按钮')
+  assert.equal(html.includes('id="wh5-no-operation"'), false, '有候选可选的屏上不得说「没有待做工序」')
 })
 
 test('⑤ 绑多道且都有活 ⇒ 出「你的工序：A / B」+ **限定集合内**的选择器，不出报工按钮（#9822）', () => {

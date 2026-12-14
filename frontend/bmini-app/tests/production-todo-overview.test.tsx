@@ -57,14 +57,20 @@ const TODOS: ProductionTodo[] = [
   {
     id: 'stuck:op-9',
     type: 'stuck',
-    type_label: '卡在哪',
+    type_label: '待开工',
     priority: 'high',
-    title: '订单 SO20260926001 · 精裁 · 布帘 上道做完后等了 6.0 小时没人领',
-    reason: '这道还没开工（没报过工），上一道已完成，已等待 6.0 小时（超过阈值 4.0 小时，来源：default）',
+    title: '订单 SO20260926001 · 精裁 · 布帘 已等待 6.0 小时还没开工',
+    reason: '这道还没开工（没报过工），工序实例创建后已等待 6.0 小时（超过阈值 4.0 小时，来源：default）',
     criterion: 'stuck_not_started_over_threshold',
     link: `${PRODUCTION_PAGE}?orderId=order-1`,
     target: { kind: 'operation', id: 'op-9', order_id: 'order-1' },
-    evidence: { state: 'not_started', stalled_hours: 6, threshold_hours: 4, threshold_source: 'default' },
+    evidence: {
+      state: 'not_started',
+      stalled_hours: 6,
+      threshold_hours: 4,
+      threshold_source: 'default',
+      operation_created_at: '2026-09-26T12:00:00+08:00',
+    },
   },
   {
     id: 'to_ship:order-2',
@@ -138,8 +144,8 @@ describe('生产概览（待办优先）页', () => {
     expect(screen.getByTestId('production-todo-stuck')).toBeTruthy()
     expect(screen.getByTestId('production-todo-to_ship')).toBeTruthy()
     expect(screen.getByTestId('production-todo-to_schedule')).toBeTruthy()
-    // 文案逐字来自服务端（「上道做完后等了 N 小时没人领」是服务端规则引擎算的，前端不生成）
-    expect(screen.getByText(/上道做完后等了 6\.0 小时没人领/)).toBeTruthy()
+    // 文案逐字来自服务端（等待时长由服务端规则引擎算，前端不生成）
+    expect(screen.getByText(/已等待 6\.0 小时还没开工/)).toBeTruthy()
     expect(screen.getByText(/超过阈值 4\.0 小时，来源：default/)).toBeTruthy()
   })
 
@@ -207,7 +213,7 @@ describe('生产概览（待办优先）页', () => {
     expect(firstScreen).toHaveLength(3)
     expect(secondScreenTotal).toBe(firstScreen.length)
     expect(secondScreenText).toContain('待排产 1')
-    expect(secondScreenText).toContain('卡在哪 1')
+    expect(secondScreenText).toContain('待开工 1')
     expect(secondScreenText).toContain('待发货 1')
   })
 

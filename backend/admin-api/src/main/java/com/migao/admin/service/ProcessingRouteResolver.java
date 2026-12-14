@@ -7,8 +7,8 @@ import com.migao.admin.entity.ProductionRouteTemplate;
 import com.migao.admin.exception.BusinessException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -24,8 +24,8 @@ import static com.migao.admin.service.ProcessingOperationWeaver.specialOptions;
  *
  * <p><b>单一职责</b>：把「部位 × 工艺 → 工序库路线」这一步算出来 ——
  * 派生路线键（{@link #deriveRouteKey}）、按键取路线模板（{@link #resolveRoute}）、
- * 把模板展开成工序序列（{@link #buildRoute}）、以及展开所需的三件套
- * （条件工序插入的锚点工具留在 {@link ProcessingOperationWeaver}、存量信号兜底
+ * 把模板展开成工序集合（{@link #buildRoute}，issue #9851 起无顺序语义）、以及展开所需的三件套
+ * （条件工序集合增删留在 {@link ProcessingOperationWeaver}、存量信号兜底
  * {@link #signals} / {@link #firstSignalMatch} 在此）。<b>不写库、不发请求</b>。</p>
  *
  * <p>搬运口径：方法体、注释、异常码、日志文案**一字未改**；只改了「在哪个类里」。</p>
@@ -161,16 +161,12 @@ class ProcessingRouteResolver {
     /**
      * **主线 + 规则 + 部位适用性** → 工序实例的基准序列（P2b，issue #4459）。
      *
-     * <p>⚠️ <b>本方法是「怎么展开路线」的**唯一** Java 实现</b>，且必须与真值源
-     * {@code routing.py::build_route_v2} <b>逐字一致</b>（顺序敏感）：</p>
+     * <p>issue #9851：路线是**无序工序集合**，规则无锚点、无优先级。展开口径：</p>
      * <ol>
-     *   <li>取主线（{@code template.mainline}，逻辑工序名）；</li>
-     *   <li>按 {@code priority} <b>升序</b>应用规则（同 priority 按 id，读取侧已排好）：
-     *       触发命中（工艺精确匹配 / 选项 ∈ 本单选项）⇒
-     *       {@code insert} 用 {@code after_operation} 定位（锚点不在序列中 ⇒ <b>追加末尾</b>，
-     *       与 {@code _insert_after} 同款）；{@code remove} 直接删除该逻辑工序名。
-     *       ⚠️ <b>{@code remove} 不先于 {@code insert}</b>：顺序完全由 {@code priority} 决定。
-     *       ⚠️ <b>规则级</b>的 {@code position}（部位限定）**照旧筛选** —— 它与「路线层的帘种适用性」
+     *   <li>取路线工序集合（{@code template.mainline}，逻辑工序名）；</li>
+     *   <li>逐条判定规则触发（工艺精确匹配 / 选项 ∈ 本单选项 / 加工项 / 部位 / 售卖方式）：
+     *       命中 {@code remove} 的从集合去掉，命中 {@code insert} 的加入集合（**insert 优先于
+     *       remove**，与规则顺序无关）；规则级 {@code position}（部位限定）**照旧筛选** —— 它与「路线层的帘种适用性」
      *       （{@code production_route_templates.positions}）**不是**同一件事：实测去掉它会让规范
      *       9 条老路线的逐字重建判据变红（`ProductionRouteParityTest`），并让 `韩褶 × 布帘` 那条
      *       插入 {@code 上车布} 的规则对帘头单生效 ⇒ 帘头主线多一道不该做的工序（错发计件工资）；</li>
@@ -226,10 +222,9 @@ class ProcessingRouteResolver {
         //  · 9 条老路线**逐字重建** / `instantiationSequenceIsUnchangedForTheCanonicalRuleConfig`
         //    ⇒ 换成**去部位后的新模型冻结快照**基线（`RoutingModelFixture.DEPOSITIONED_ROUTINGS`）。
         // ⚠️ 唯一**保留**的判据是「名字形态」（见循环体：变体名/别名 ⇒ 进 missing_operations）。
-        List<String> sequence = new ArrayList<>();
-        for (String step : stringList(template.getMainline())) {
-            sequence.add(step);
-        }
+        // 路线是**无序工序集合**（issue #9851）：mainline 只表达「有哪些工序」，数组顺序不再有语义。
+        LinkedHashSet<String> sequence = new LinkedHashSet<>();
+        sequence.addAll(stringList(template.getMainline()));
         // 🔴 **工艺规则只对「窗帘类产品形态」生效**（issue #4937 / P2）。
         // 判据 = 与主线选择**同一个键**（`saleForm == 布料` ⇒ 布料主线，见 `routeTemplateFor`）：
         // 布料单是**另一个产品形态**（主线只有 `配料 → 打包`），在它上面套用窗帘工艺规则会把
@@ -240,14 +235,10 @@ class ProcessingRouteResolver {
         boolean isFabricForm = FABRIC_POSITION.equals(position);
         List<String> options = specialOptions(entry);
         List<String> processingItems = processingItemNames(entry);
-        // 顺序**必须**显式排一次（不依赖调用方）：与 routing.py::build_route_v2 的
-        // `sorted(ROUTE_RULES, key=priority)` 逐字同口径 —— 规则应用顺序敏感
-        // （`remove` 不先于 `insert`；锚点可用性由 priority 决定）。
-        List<ProductionRouteRule> ordered = new ArrayList<>(rules);
-        ordered.sort(Comparator.comparing(
-                        (ProductionRouteRule r) -> r.getPriority() == null ? 0 : r.getPriority())
-                .thenComparing(r -> r.getId() == null ? "" : r.getId()));
-        for (ProductionRouteRule rule : ordered) {
+        // 规则之间**没有优先级**（issue #9851）：命中集合先去掉 remove、再加回 insert
+        // ⇒ 同一工序同时被两种动作命中时 insert 生效，结果与规则查询顺序无关。
+        List<ProductionRouteRule> inserts = new ArrayList<>();
+        for (ProductionRouteRule rule : rules) {
             String kind = rule.getTriggerKind();
             // 产品形态分派（issue #7523）：布料单**只**吃 `sales_form`（售卖方式）规则；
             // 窗帘单**不**吃 sales_form（售卖方式只属于卖布行）。其余规则维持原口径 ——
@@ -306,18 +297,23 @@ class ProcessingRouteResolver {
                 continue;
             }
             if ("insert".equals(rule.getAction())) {
-                sequence = insertAfterLogical(sequence, rule.getOperation(), rule.getAfterOperation());
+                inserts.add(rule);
             } else if ("remove".equals(rule.getAction())) {
                 String removed = rule.getOperation();
-                sequence.removeIf(op -> Objects.equals(op, removed));
+                if (removed != null) {
+                    sequence.remove(removed);
+                }
             }
-            // action='factor' 不参与序列构造（#4589 起它也不再覆盖计件系数 —— 该档已无消费者，
-            // 新迁移已把活跃行软删；此处保留分支语义：非 insert/remove 的动作不改序列）
+            // action='factor' 不参与工序集合构造
+        }
+        for (ProductionRouteRule rule : inserts) {
+            if (rule.getOperation() != null) {
+                sequence.add(rule.getOperation());
+            }
         }
 
         List<Map<String, Object>> steps = new ArrayList<>();
         List<String> missing = new ArrayList<>();
-        int seq = 1;
         for (String logicalName : sequence) {
             // 🔴 **唯一保留的判据 = 名字形态**（issue #4609，P0 静默丢工序）：
             // 主线里存着**变体名 / 别名**（`精裁-布`，老 bundle / 界面加过工序的存量路线）时，
@@ -338,7 +334,6 @@ class ProcessingRouteResolver {
                 continue;
             }
             Map<String, Object> step = new LinkedHashMap<>();
-            step.put("seq", seq++);
             step.put("operation", variant);
             // 工序显示名的读时派生（issue #4621）：`logical_name` + `position` 供 **web 界面**渲染
             // 「逻辑名 · 部位」；`operation` 是**工人端快照名**（变体名），**web 界面不得渲染该键**。
@@ -383,27 +378,6 @@ class ProcessingRouteResolver {
             return DEFAULT_CURTAIN_TYPE;
         }
         return positions.isEmpty() ? DEFAULT_CURTAIN_TYPE : positions.get(0);
-    }
-
-
-    /** 把 {@code operation} 插到 {@code after} 之后（锚点不在序列中 ⇒ 追加末尾，同 {@code _insert_after}）。
-     *
-     * <p><b>唯一性 = 取代（issue #4577）</b>：用户裁定 2026-09-19 原话「**工序需要保证唯一**，比如工艺
-     * 带了绑带，特殊选项又选择余料做绑带，得用**特殊选项中的余料做绑带替代绑带这个工序**，余料做绑带的
-     * 目标工序也是绑带就能替换，**需要有这个前提**」。⇒ 判据 = <b>目标工序名相同</b>（前提）；
-     * 语义 = <b>先移除序列里已有的该工序，再按本条规则的锚点插入</b>（<b>取代</b>，不是"跳过"）——
-     * 跳过会让位置停留在<b>先应用</b>那条规则（可能是工艺的锚点），而商家选特殊选项的意图是
-     * 「按这个选项的工序来」。结果 = 该工序在序列里<b>恰好出现一次</b>（盲插会让工人按两遍单价拿钱，
-     * 同族事故 #4523）。规则应用顺序仍由 {@code priority} 决定（顺序语义未动）。</p> */
-    static List<String> insertAfterLogical(List<String> route, String operation, String after) {
-        route.removeIf(op -> Objects.equals(op, operation));
-        int idx = after == null ? -1 : route.indexOf(after);
-        if (idx < 0) {
-            route.add(operation);
-            return route;
-        }
-        route.add(idx + 1, operation);
-        return route;
     }
 
 

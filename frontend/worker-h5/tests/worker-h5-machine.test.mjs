@@ -12,7 +12,7 @@
 //   ⑤ **扫码输入不依赖 focus**（假 doc 没有 focus/activeElement）；CR+LF / 双 Enter / 输入法都不出错。
 //   ⑥ **报工 = 既有 `POST /api/worker/production/scan/complete`**，且**报工值不得被前端改写**：
 //      请求体**只有** `token`（幂等键走 `X-Client-Request-Id` 头）—— 数量/工序/身份全由服务端定；
-//      手改的裁高取舍**不进**报工请求；失败大字显式、不假装成功；成功显示「已报工 · 下一道 = X」。
+//      手改的裁高取舍**不进**报工请求；失败大字显式、不假装成功；成功显示「已报工 · 待报工序 = X」。
 //
 // 零依赖：`node --test` + 手写假 doc / 假 fetch（不引 jsdom —— 最少代码阶梯：原生特性优先）。
 
@@ -33,6 +33,7 @@ import {
   renderCalc,
   renderMachine,
   renderScan,
+  reportNotice,
   resumePending,
   unresolvedRows,
 } from '../src/machine.mjs'
@@ -170,6 +171,7 @@ function receipt(overrides = {}) {
     set_progress: { total: 3, done: 2 },
     set_completed: false,
     next_operation: { operation_id: 'op-3', logical_name: '车位', position: '布帘' },
+    next_alternatives: [],
     ...overrides,
   }
 }
@@ -463,7 +465,7 @@ test('⑥′ 🔴 手改裁高取舍**不进**报工请求（报工 ≠ 给机�
   assert.ok(!JSON.stringify(post.body).includes('jiaxian'))
 })
 
-test('⑥″ 成功 ⇒ 「已报工 · 下一道 = X」（下一道由服务端给），且按钮禁用防重复报工', async () => {
+test('⑥″ 成功 ⇒ 「已报工 · 待报工序 = X」（由服务端给），且按钮禁用防重复报工', async () => {
   const { doc, app } = machineApp()
   await scan(app, doc)
 
@@ -472,9 +474,73 @@ test('⑥″ 成功 ⇒ 「已报工 · 下一道 = X」（下一道由服务端
 
   const html = doc.root.innerHTML
   assert.match(html, /已报工/)
-  assert.match(html, /下一道 = 车位 · 布帘/, '下一道逐字取服务端回执（前端不猜工序）')
+  assert.match(html, /待报工序 = 车位 · 布帘/, '待报工序逐字取服务端回执（前端不猜工序）')
   assert.match(html, /disabled/, '报工成功后按钮必须禁用（防连点变成第二笔）')
   assert.equal(app.state.receipt.operationId, 'op-2')
+})
+
+test('⑥″-a 多道待报（next_operation=null + next_alternatives 非空）⇒ 屏上让工人回工人页选一道，不编「下一道」', async () => {
+  const { doc, app } = machineApp({
+    report: {
+      receipt: receipt({
+        set_completed: false,
+        next_operation: null,
+        next_alternatives: [
+          { operation_id: 'op-3', logical_name: '车位', position: '布帘' },
+          { operation_id: 'op-4', logical_name: '打卷', position: '布帘' },
+        ],
+      }),
+    },
+  })
+  await scan(app, doc)
+
+  doc.click('[data-machine-report]')
+  await once()
+
+  const html = doc.root.innerHTML
+  assert.match(html, /已报工 · 还有多道待报，请回工人页选一道/, '多道待报 ⇒ 机台屏不得假装已定下一道')
+  assert.ok(!/待报工序 =/.test(html), '多道待报时不得印某一道为「待报工序」')
+})
+
+test('⑥″-b 本套完工 / 已无待做工序 ⇒ 分别给对应结论（不编下一道）', async () => {
+  const done = machineApp({
+    report: { receipt: receipt({ set_completed: true, next_operation: null, next_alternatives: [] }) },
+  })
+  await scan(done.app, done.doc)
+  done.doc.click('[data-machine-report]')
+  await once()
+  assert.match(done.doc.root.innerHTML, /已报工 · 本套工序都已报工/, 'set_completed ⇒ 本套都已报工')
+
+  const empty = machineApp({
+    report: { receipt: receipt({ set_completed: false, next_operation: null, next_alternatives: [] }) },
+  })
+  await scan(empty.app, empty.doc)
+  empty.doc.click('[data-machine-report]')
+  await once()
+  assert.match(empty.doc.root.innerHTML, /已报工 · 本套已无待做工序/, '没有候选也没有下一道 ⇒ 如实说无待做工序')
+})
+
+test('⑥″-c reportNotice 纯函数：各分支文案（待报工序 / 本套已报完 / 多道待报 / 无待做）', () => {
+  assert.equal(
+    reportNotice({ nextOperation: { operation_id: 'op-3', logical_name: '车位', position: '布帘' } }),
+    '已报工 · 待报工序 = 车位 · 布帘',
+  )
+  assert.equal(
+    reportNotice({ nextOperation: null, setCompleted: true }),
+    '已报工 · 本套工序都已报工',
+  )
+  assert.equal(
+    reportNotice({ nextOperation: null, setCompleted: false, nextAlternatives: [{ operation_id: 'op-3', logical_name: '车位' }] }),
+    '已报工 · 还有多道待报，请回工人页选一道',
+  )
+  assert.equal(
+    reportNotice({ nextOperation: null, setCompleted: false, nextAlternatives: [] }),
+    '已报工 · 本套已无待做工序',
+  )
+  assert.equal(
+    reportNotice({ nextOperation: null, setCompleted: false, nextAlternatives: [], replayed: true }),
+    '已报工 · 本套已无待做工序（系统按同一次提交处理，未重复计件）',
+  )
 })
 
 test('⑥‴ 成功回执是服务端回放 ⇒ 明说「未重复计件」（不能假装是新记的一笔）', async () => {

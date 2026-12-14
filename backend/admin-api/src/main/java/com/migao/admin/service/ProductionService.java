@@ -296,7 +296,6 @@ public class ProductionService {
                     // 主定位键（V69，issue #4388）：来自 payload；派生路径（无快照行）缺键 ⇒ null
                     .orderItemId(spec.orderItemId())
                     .positionKind(spec.positionKind())
-                    .seq(spec.seq())
                     .operationName(spec.operationName())
                     .groupName(spec.groupName())
                     .unit(spec.unit())
@@ -611,7 +610,8 @@ public class ProductionService {
 
     /**
      * 请求工序归一化（幂等比较与落库**共用同一解析口径**，避免「比较一套、落库一套」漂移）。
-     * 缺省值与既有口径一致：seq = 部位内自然序，qty/单价 0，系数 1，标记 false。
+     * 缺省值与既有口径一致：qty/单价 0，系数 1，标记 false；`seq` 已不再有顺序语义（issue #9851），
+     * 落库走列默认值。
      */
     @SuppressWarnings("unchecked")
     private List<OpSpec> parseSpecs(List<?> positions) {
@@ -626,7 +626,6 @@ public class ProductionService {
             if (!(rawOps instanceof List<?> opList)) {
                 continue;
             }
-            int seq = 1;
             for (Object rawOp : opList) {
                 if (!(rawOp instanceof Map<?, ?> opMap)) {
                     continue;
@@ -640,7 +639,6 @@ public class ProductionService {
                         // 主定位键（issue #4388）：缺键 ⇒ null（存量/派生 payload 不编值）
                         str(position.get("order_item_id")),
                         str(position.get("position_kind")),
-                        op.get("seq") == null ? seq : bd(op.get("seq"), BigDecimal.valueOf(seq)).intValue(),
                         operationName,
                         str(op.get("group")),
                         str(op.get("unit")),
@@ -656,7 +654,6 @@ public class ProductionService {
                         // 🔴 `is_must_finish` 已退场（#4961）：payload 里即便还带该键也**不读**
                         // （历史调用方不受影响，但不落库、不进幂等签名）。同 `applicable` 的退场形态。
                         flag(op.get("is_start_marker"))));
-                seq++;
             }
         }
         return specs;
@@ -668,7 +665,6 @@ public class ProductionService {
         for (ProcessingPositionOperation op : operations) {
             specs.add(new OpSpec(op.getPositionName(),
                     op.getOrderItemId(), op.getPositionKind(),
-                    op.getSeq() == null ? 0 : op.getSeq(),
                     op.getOperationName(), op.getGroupName(), op.getUnit(),
                     op.getQty(), op.getUnitPrice(), op.getFactor(), op.getQtySource(),
                     Boolean.TRUE.equals(op.getIsStartMarker())));
@@ -694,18 +690,18 @@ public class ProductionService {
      * 立刻变红（`NeverWantedButInvoked`：对**存量实例集**（`order_item_id` 为 NULL）重新实例化时，
      * 新 payload 带行标识 ⇒ 签名不等 ⇒ 判为「工序配置变更」⇒ **软删重插、报工进度清零**）。</p>
      *
-     * <p>语义上也应如此：签名比较的是**工序配置**（部位名/序号/工序/单位/数量/单价/系数/标记），
+     * <p>语义上也应如此：签名比较的是**工序配置**（部位名/工序/单位/数量/单价/系数/标记），
      * 而 {@code order_item_id} 是**定位元数据**（这条实例属于哪一行）—— 存量行补不补行标识
      * 不该让「同一套工序」被当成另一套（#4116 的幂等保证：重复实例化不重插、进度不清零）。</p>
      */
     private record OpSpec(String positionName, String orderItemId, String positionKind,
-                          int seq, String operationName, String groupName, String unit,
+                          String operationName, String groupName, String unit,
                           BigDecimal qty, BigDecimal unitPrice, BigDecimal factor, String qtySource,
                           boolean startMarker) {
 
         String signature() {
             return String.join("\u0001",
-                    orDash(positionName), String.valueOf(seq), orDash(operationName), orDash(groupName),
+                    orDash(positionName), orDash(operationName), orDash(groupName),
                     orDash(unit), num(qty), num(unitPrice), num(factor), orDash(qtySource),
                     String.valueOf(startMarker));
         }
@@ -1009,24 +1005,26 @@ public class ProductionService {
                 : listOperations(po.getId(), tenantId);
 
         List<String> pending = new ArrayList<>();
+        List<ProcessingPositionOperation> pendingOps = new ArrayList<>();
         String current = "";
         // 工序**显示名**（issue #4643）：`current_operation` 是工人端**快照名**（变体名 `精裁-布`）
-        // —— 历史数据与 agent 仍要读它，**一字不动**；web 界面渲染下面两个**读时派生**键
-        // （与 #4621 的工序实例 / 报工流水读面同口径：逻辑名走既有 `logicalOperationName`、
-        // 部位只在名字里编了部位时才给，**不写库**）。
+        // —— 历史数据与 agent 仍要读它；web 界面渲染下面两个读时派生键。
         String currentLogicalName = null;
         String currentPosition = null;
         for (ProcessingPositionOperation op : operations) {
             if (!isDone(op)) {
                 pending.add(op.getOperationName());
-                if (current.isEmpty()) {
-                    current = op.getOperationName();
-                    currentLogicalName =
-                            ProductionOperationQueryService.logicalOperationName(current);
-                    currentPosition = ProductionOperationQueryService.displayPosition(
-                            current, op.getPositionKind());
-                }
+                pendingOps.add(op);
             }
+        }
+        // issue #9851：没有工序顺序 ⇒ 只有「只剩唯一一道待做」才给 current_operation；
+        // 多道待做时不给唯一的当前工序（空串 = 不猜）。
+        if (pendingOps.size() == 1) {
+            ProcessingPositionOperation only = pendingOps.get(0);
+            current = only.getOperationName();
+            currentLogicalName = ProductionOperationQueryService.logicalOperationName(current);
+            currentPosition = ProductionOperationQueryService.displayPosition(
+                    current, only.getPositionKind());
         }
         Map<String, Object> progress = progressOf(operations);
 
@@ -1132,7 +1130,6 @@ public class ProductionService {
             row.put("operation_name", op.getOperationName());
             row.put("logical_name", ProductionOperationQueryService.logicalOperationName(op.getOperationName()));
             row.put("group_name", op.getGroupName());
-            row.put("seq", op.getSeq());
             row.put("status", op.getStatus() == null ? "pending" : op.getStatus());
             row.put("required_qty", nz(op.getQty()));
             row.put("qualified_qty", nz(qualifiedByOp.get(op.getId())));
@@ -2639,7 +2636,7 @@ public class ProductionService {
                         .eq(ProcessingPositionOperation::getTenantId, tenantId)
                         .eq(ProcessingPositionOperation::getDeleted, 0)
                         .orderByAsc(ProcessingPositionOperation::getPositionName)
-                        .orderByAsc(ProcessingPositionOperation::getSeq));
+                        .orderByAsc(ProcessingPositionOperation::getId));
         return operations == null ? List.of() : operations;
     }
 
@@ -2849,7 +2846,6 @@ public class ProductionService {
                                               QtyByType qty) {
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("id", op.getId());
-        view.put("seq", op.getSeq());
         // ⚠️ `operation` = **工人端快照名**（变体名 `精裁-布`）：历史数据与其它消费者仍要读它，
         // **一字不动**；**web 界面不得渲染该键**（issue #4621）—— 界面显示下面的
         // `logical_name` + `position`（读时派生、**不写库**）。

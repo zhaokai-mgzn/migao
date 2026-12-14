@@ -139,7 +139,7 @@ describe('算料口径与术语说明区块（issue #4975）', () => {
     expect(text).toContain('影响：')
   })
 
-  it('特殊选项组：六个勾选项各一条（工序/锚点来自真值源；一分为二 无工序）', () => {
+  it('特殊选项组：六个勾选项各一条（工序来自真值源；一分为二 无工序）', () => {
     render(<CraftCalcGlossary config={CONFIG} />)
     for (const name of ['拼1次', '拼2次', '拼3次', '接高', '双眼皮接高', '一分为二']) {
       // 注入：漏渲染任一项 ⇒ 红
@@ -155,21 +155,29 @@ describe('算料口径与术语说明区块（issue #4975）', () => {
     expect(screen.getByTestId('glossary-option-接高')).toBeInTheDocument()
   })
 
-  it('特殊选项：同一道工序信息**只出现一次**（impact 与工序行不得各说一遍 —— P2 信息不重复）', () => {
+  it('特殊选项：每项工序信息只出现一次（「工序：加「X」」；无锚点 / 无「之后」措辞）', () => {
     const { container } = render(<CraftCalcGlossary config={CONFIG} />)
-    // 病灶（2026-10-17 #7147 真机截图实证）：拼1次/接高 等条目里 impact 已经写了
-    // 「插一道「拼1次」（在「布三边」之后）」，组件又补一行同样的工序信息 ⇒ 同屏念两遍。
+    // 病灶（2026-10-17 #7147 真机截图实证）：拼1次/接高 等条目里 impact 已经写了工序信息，
+    // 组件又补一行 ⇒ 同屏念两遍。issue #9851 起锚点退场，工序行固定为 `工序：加「X」`。
     for (const t of SPECIAL_OPTION_TERMS.filter((x) => x.operation !== null)) {
       const row = container.querySelector(`[data-testid="glossary-option-${t.name}"]`)
       const rowText = row?.textContent ?? ''
       // 自证非空：取不到行时下面两条都会红（`rowText` 为空 ⇒ 长度断言红；`hits` 为 0 ⇒ 计数断言红）
       expect(rowText.length, `取不到 ${t.name} 的条目`).toBeGreaterThan(10)
-      const hits = rowText.split(`在「${t.after}」之后`).length - 1
-      expect(hits, `${t.name} 的锚点信息出现 ${hits} 次（应恰好 1 次）`).toBe(1)
+      const hits = rowText.split(`工序：加「${t.operation}」`).length - 1
+      expect(hits, `${t.name} 的工序信息出现 ${hits} 次（应恰好 1 次）`).toBe(1)
+      // 顺序 / 锚点措辞整体退场（红证：把 `在「X」之后` / `插一道` 写回 ⇒ 下面断言红）
+      expect(rowText).not.toContain('之后')
+      expect(rowText).not.toContain('插')
+      expect(rowText).not.toContain('追加到末尾')
+      // 前端真值源不再携带 `after` 字段（类型层已删；对象再带回来 ⇒ 红）
+      expect(Object.prototype.hasOwnProperty.call(t, 'after')).toBe(false)
     }
     // 「不加工序」的选项不得再补一行工序信息（说明里已经承载）
     const noOp = container.querySelector('[data-testid="glossary-option-一分为二"]')
-    expect((noOp?.textContent ?? '').split('不加工序').length - 1).toBe(1)
+    const noOpText = noOp?.textContent ?? ''
+    expect(noOpText.split('不加工序').length - 1).toBe(1)
+    expect(noOpText).not.toContain('之后')
   })
 
   it('分组标题用商家话：易混术语有正式标题；口语标题不得回潮（#7147）', () => {

@@ -329,12 +329,19 @@ export function reduceMachine(state, action) {
   }
 }
 
-/** 报工回执 → 一句人话（「下一道」由**服务端**给，前端不猜工序）。 */
+/** 报工回执 → 一句人话（待报工序由**服务端**给，前端不猜工序）。 */
 export function reportNotice(receipt) {
   if (!receipt) return null
   const next = receipt.nextOperation
   const nextLabel = next ? operationDisplayName(next) : null
-  const tail = nextLabel ? `下一道 = ${nextLabel}` : (receipt.setCompleted ? '本套工序都已报工' : '本套已无待做工序')
+  const alternatives = Array.isArray(receipt.nextAlternatives) ? receipt.nextAlternatives : []
+  const tail = nextLabel
+    ? `待报工序 = ${nextLabel}`
+    : receipt.setCompleted
+      ? '本套工序都已报工'
+      : alternatives.length > 0
+        ? '还有多道待报，请回工人页选一道'
+        : '本套已无待做工序'
   return `已报工 · ${tail}${receipt.replayed === true ? '（系统按同一次提交处理，未重复计件）' : ''}`
 }
 
@@ -594,7 +601,7 @@ function reportBlock(state, { value, digits, missingNote }) {
       ${batchNote}
       <div class="wh5-machine__actions">${button}${reworkEntry}</div>
       ${reworkBlock(state)}
-      ${state.receipt ? '<p class="wh5-machine__hint">继续下一件请再扫一次水洗唛（同一张码再扫 = 领下一道）</p>' : ''}
+      ${state.receipt ? '<p class="wh5-machine__hint">继续下一件请再扫一次水洗唛（同一张码再扫 = 继续报工）</p>' : ''}
     </div>`
 }
 
@@ -727,7 +734,7 @@ export function renderScan(state) {
         ${hasWorker ? '<button type="button" class="wh5-machine__back" id="wh5-machine-switch-worker">切换工人</button>' : ''}
       </header>
       ${failed
-        ? `<p class="wh5-machine__big wh5-machine__big--error">${esc(dataOr(state.error))}</p><p class="wh5-machine__hint">请重新扫一次水洗唛（同一张码再扫 = 领下一道）</p>`
+        ? `<p class="wh5-machine__big wh5-machine__big--error">${esc(dataOr(state.error))}</p><p class="wh5-machine__hint">请重新扫一次水洗唛（同一张码再扫 = 继续报工）</p>`
         : '<p class="wh5-machine__big">请扫水洗唛</p><p class="wh5-machine__hint">扫一次即可看到订单详情与裁剪高度（无需点输入框）</p>'}
       ${hasWorker ? '' : `<p class="wh5-machine__hint">这台屏上扫的活记在<strong>当前工人</strong>名下 ⇒ 请先<a class="wh5-machine__back" id="wh5-machine-login" href="${MACHINE_LOGIN_HREF}">登录</a>（工号 + PIN）</p>`}
       <p class="wh5-machine__hint"><a class="wh5-machine__back" id="wh5-machine-to-report" href="${MACHINE_REPORT_HREF}">去报工页（本机不记住）</a></p>

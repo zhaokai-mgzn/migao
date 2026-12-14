@@ -36,7 +36,7 @@ const screen = () => ({
   set_index: 13,
   set_count: 3,
   position: { order_item_id: 'oi-1', position_name: '布帘' },
-  operation: { operation_id: 'op-1', determined_by: 'system', logical_name: '定型', unit: '米', qty: 11 },
+  operation: { operation_id: 'op-1', determined_by: 'only', logical_name: '定型', unit: '米', qty: 11 },
   alternatives: [],
   needs_selection: [],
   completed: false,
@@ -164,6 +164,34 @@ test('🔴 ② 未绑定工序（determined_by≠worker）⇒ 自动落地仍只
   assert.equal(app.state.view?.__token, PART_TOKEN, '解析结果必须把码带在 state 上（否则写路无从发起）')
   assert.deepEqual(fetchImpl.hits(COMPLETE_PATH), [], '装载 ≠ 报工：自动路径不得发任何 scan/complete')
   assert.equal(fetchImpl.calls.some((c) => c.method !== 'GET'), false, '装载这一路全部必须是读面')
+})
+
+test('🔴 ②-b 未绑定 + 多道待做（operation=null + alternatives 全候选）⇒ 自动落地仍只读，屏上出选择器', async () => {
+  const fetchImpl = stubFetch({
+    '/api/worker/production/current-worker': { status: 200, body: { success: true, data: WORKER_BODY } },
+    '/api/worker/me': { status: 200, body: { success: true, data: ME_BODY } },
+    [SCAN_PATH]: {
+      status: 200,
+      body: {
+        success: true,
+        data: {
+          ...screen(),
+          operation: null,
+          alternatives: [
+            { operation_id: 'op-1', logical_name: '定型', position: '布帘', qty: 11, unit: '米' },
+            { operation_id: 'op-2', logical_name: '打卷', position: '布帘', qty: 11, unit: '米' },
+          ],
+        },
+      },
+    },
+  })
+
+  const { html } = await loadPage({ href: LANDING, storage: loggedInStorage(), fetchImpl })
+
+  assert.deepEqual(fetchImpl.hits(COMPLETE_PATH), [], '多道待做未选定 ⇒ 自动落地不得替工人猜一道记账')
+  assert.equal(html.includes('id="wh5-op-picker"'), true, '多道待做 ⇒ 屏上必须出选择器')
+  assert.match(html, /本件还有几道待做：点哪道就领哪道/, '未绑定工人的选择器文案')
+  assert.equal(html.includes('id="wh5-report"'), false, '工序未定 ⇒ 不得出现报工按钮')
 })
 
 // ── 判据 ③：没有码 ⇒ 行为一字不变 ──────────────────────────────────────────────────────

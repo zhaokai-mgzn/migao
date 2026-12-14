@@ -12,7 +12,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : true,
-        "seq" : 1,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -23,29 +22,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 2,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "韩褶-布",
-        "logical_name" : "韩褶",
-        "position" : "布帘",
-        "group" : "车位",
-        "unit" : "折",
-        "unit_price" : 0.4,
-        "is_start_marker" : false,
-        "seq" : 3,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "上车布-布",
-        "logical_name" : "上车布",
-        "position" : "布帘",
-        "group" : "车位",
-        "unit" : "米",
-        "unit_price" : 0.5,
-        "is_start_marker" : false,
-        "seq" : 4,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -56,7 +32,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 5,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -67,7 +42,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 6,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -78,7 +52,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 7,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -89,7 +62,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 8,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -100,7 +72,6 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 9,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -111,7 +82,6 @@
         "unit" : "套",
         "unit_price" : null,
         "is_start_marker" : false,
-        "seq" : 10,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -122,7 +92,6 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 11,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -133,7 +102,26 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 12,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "韩褶-布",
+        "logical_name" : "韩褶",
+        "position" : "布帘",
+        "group" : "车位",
+        "unit" : "折",
+        "unit_price" : 0.4,
+        "is_start_marker" : false,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "上车布-布",
+        "logical_name" : "上车布",
+        "position" : "布帘",
+        "group" : "车位",
+        "unit" : "米",
+        "unit_price" : 0.5,
+        "is_start_marker" : false,
         "qty" : 1,
         "qty_source" : "fallback"
       } ]
@@ -158,7 +146,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : true,
-        "seq" : 1,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -169,29 +156,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 2,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "韩褶-布",
-        "logical_name" : "韩褶",
-        "position" : "布帘",
-        "group" : "车位",
-        "unit" : "折",
-        "unit_price" : 0.4,
-        "is_start_marker" : false,
-        "seq" : 3,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "上车布-布",
-        "logical_name" : "上车布",
-        "position" : "布帘",
-        "group" : "车位",
-        "unit" : "米",
-        "unit_price" : 0.5,
-        "is_start_marker" : false,
-        "seq" : 4,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -202,7 +166,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 5,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -213,7 +176,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 6,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -224,7 +186,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 7,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -235,7 +196,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 8,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -246,7 +206,6 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 9,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -257,7 +216,6 @@
         "unit" : "套",
         "unit_price" : null,
         "is_start_marker" : false,
-        "seq" : 10,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -268,7 +226,6 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 11,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -279,7 +236,26 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 12,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "韩褶-布",
+        "logical_name" : "韩褶",
+        "position" : "布帘",
+        "group" : "车位",
+        "unit" : "折",
+        "unit_price" : 0.4,
+        "is_start_marker" : false,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "上车布-布",
+        "logical_name" : "上车布",
+        "position" : "布帘",
+        "group" : "车位",
+        "unit" : "米",
+        "unit_price" : 0.5,
+        "is_start_marker" : false,
         "qty" : 1,
         "qty_source" : "fallback"
       } ]
@@ -304,7 +280,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : true,
-        "seq" : 1,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -315,29 +290,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 2,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "韩褶-布",
-        "logical_name" : "韩褶",
-        "position" : "布帘",
-        "group" : "车位",
-        "unit" : "折",
-        "unit_price" : 0.4,
-        "is_start_marker" : false,
-        "seq" : 3,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "上车布-布",
-        "logical_name" : "上车布",
-        "position" : "布帘",
-        "group" : "车位",
-        "unit" : "米",
-        "unit_price" : 0.5,
-        "is_start_marker" : false,
-        "seq" : 4,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -348,7 +300,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 5,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -359,7 +310,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 6,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -370,7 +320,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 7,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -381,7 +330,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 8,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -392,7 +340,6 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 9,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -403,7 +350,6 @@
         "unit" : "套",
         "unit_price" : null,
         "is_start_marker" : false,
-        "seq" : 10,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -414,7 +360,6 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 11,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -425,7 +370,26 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 12,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "韩褶-布",
+        "logical_name" : "韩褶",
+        "position" : "布帘",
+        "group" : "车位",
+        "unit" : "折",
+        "unit_price" : 0.4,
+        "is_start_marker" : false,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "上车布-布",
+        "logical_name" : "上车布",
+        "position" : "布帘",
+        "group" : "车位",
+        "unit" : "米",
+        "unit_price" : 0.5,
+        "is_start_marker" : false,
         "qty" : 1,
         "qty_source" : "fallback"
       } ]
@@ -450,7 +414,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : true,
-        "seq" : 1,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -461,29 +424,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 2,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "韩褶-布",
-        "logical_name" : "韩褶",
-        "position" : "布帘",
-        "group" : "车位",
-        "unit" : "折",
-        "unit_price" : 0.4,
-        "is_start_marker" : false,
-        "seq" : 3,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "上车布-布",
-        "logical_name" : "上车布",
-        "position" : "布帘",
-        "group" : "车位",
-        "unit" : "米",
-        "unit_price" : 0.5,
-        "is_start_marker" : false,
-        "seq" : 4,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -494,7 +434,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 5,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -505,7 +444,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 6,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -516,7 +454,6 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 7,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -527,7 +464,6 @@
         "unit" : "套",
         "unit_price" : null,
         "is_start_marker" : false,
-        "seq" : 8,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -538,7 +474,6 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 9,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -549,7 +484,26 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 10,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "韩褶-布",
+        "logical_name" : "韩褶",
+        "position" : "布帘",
+        "group" : "车位",
+        "unit" : "折",
+        "unit_price" : 0.4,
+        "is_start_marker" : false,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "上车布-布",
+        "logical_name" : "上车布",
+        "position" : "布帘",
+        "group" : "车位",
+        "unit" : "米",
+        "unit_price" : 0.5,
+        "is_start_marker" : false,
         "qty" : 1,
         "qty_source" : "fallback"
       } ]
@@ -574,7 +528,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : true,
-        "seq" : 1,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -585,29 +538,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 2,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "韩褶-布",
-        "logical_name" : "韩褶",
-        "position" : "布帘",
-        "group" : "车位",
-        "unit" : "折",
-        "unit_price" : 0.4,
-        "is_start_marker" : false,
-        "seq" : 3,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "上车布-布",
-        "logical_name" : "上车布",
-        "position" : "布帘",
-        "group" : "车位",
-        "unit" : "米",
-        "unit_price" : 0.5,
-        "is_start_marker" : false,
-        "seq" : 4,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -618,7 +548,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 5,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -629,7 +558,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 6,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -640,7 +568,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 7,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -651,7 +578,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 8,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -662,7 +588,6 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 9,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -673,7 +598,6 @@
         "unit" : "套",
         "unit_price" : null,
         "is_start_marker" : false,
-        "seq" : 10,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -684,7 +608,6 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 11,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -695,7 +618,26 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 12,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "韩褶-布",
+        "logical_name" : "韩褶",
+        "position" : "布帘",
+        "group" : "车位",
+        "unit" : "折",
+        "unit_price" : 0.4,
+        "is_start_marker" : false,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "上车布-布",
+        "logical_name" : "上车布",
+        "position" : "布帘",
+        "group" : "车位",
+        "unit" : "米",
+        "unit_price" : 0.5,
+        "is_start_marker" : false,
         "qty" : 1,
         "qty_source" : "fallback"
       } ]
@@ -720,7 +662,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : true,
-        "seq" : 1,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -731,29 +672,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 2,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "韩褶-布",
-        "logical_name" : "韩褶",
-        "position" : "布帘",
-        "group" : "车位",
-        "unit" : "折",
-        "unit_price" : 0.4,
-        "is_start_marker" : false,
-        "seq" : 3,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "上车布-布",
-        "logical_name" : "上车布",
-        "position" : "布帘",
-        "group" : "车位",
-        "unit" : "米",
-        "unit_price" : 0.5,
-        "is_start_marker" : false,
-        "seq" : 4,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -764,7 +682,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 5,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -775,7 +692,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 6,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -786,7 +702,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 7,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -797,7 +712,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 8,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -808,7 +722,6 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 9,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -819,7 +732,6 @@
         "unit" : "套",
         "unit_price" : null,
         "is_start_marker" : false,
-        "seq" : 10,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -830,7 +742,6 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 11,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -841,7 +752,26 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 12,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "韩褶-布",
+        "logical_name" : "韩褶",
+        "position" : "布帘",
+        "group" : "车位",
+        "unit" : "折",
+        "unit_price" : 0.4,
+        "is_start_marker" : false,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "上车布-布",
+        "logical_name" : "上车布",
+        "position" : "布帘",
+        "group" : "车位",
+        "unit" : "米",
+        "unit_price" : 0.5,
+        "is_start_marker" : false,
         "qty" : 1,
         "qty_source" : "fallback"
       } ]
@@ -857,7 +787,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : true,
-        "seq" : 1,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -868,18 +797,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 2,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "韩褶-纱",
-        "logical_name" : "韩褶",
-        "position" : "纱帘",
-        "group" : "车位",
-        "unit" : "折",
-        "unit_price" : 0.4,
-        "is_start_marker" : false,
-        "seq" : 3,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -890,7 +807,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 4,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -901,7 +817,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 5,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -912,7 +827,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 6,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -923,7 +837,16 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 7,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "韩褶-纱",
+        "logical_name" : "韩褶",
+        "position" : "纱帘",
+        "group" : "车位",
+        "unit" : "折",
+        "unit_price" : 0.4,
+        "is_start_marker" : false,
         "qty" : 1,
         "qty_source" : "fallback"
       } ]
@@ -948,7 +871,6 @@
         "unit" : "米",
         "unit_price" : null,
         "is_start_marker" : false,
-        "seq" : 1,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -959,7 +881,6 @@
         "unit" : "套",
         "unit_price" : null,
         "is_start_marker" : false,
-        "seq" : 2,
         "qty" : 1,
         "qty_source" : "fallback"
       } ]
@@ -975,7 +896,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : true,
-        "seq" : 1,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -986,29 +906,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 2,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "韩褶-布",
-        "logical_name" : "韩褶",
-        "position" : "布帘",
-        "group" : "车位",
-        "unit" : "折",
-        "unit_price" : 0.4,
-        "is_start_marker" : false,
-        "seq" : 3,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "上车布-布",
-        "logical_name" : "上车布",
-        "position" : "布帘",
-        "group" : "车位",
-        "unit" : "米",
-        "unit_price" : 0.5,
-        "is_start_marker" : false,
-        "seq" : 4,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1019,7 +916,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 5,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1030,7 +926,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 6,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1041,7 +936,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 7,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1052,7 +946,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 8,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1063,7 +956,6 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 9,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1074,7 +966,6 @@
         "unit" : "套",
         "unit_price" : null,
         "is_start_marker" : false,
-        "seq" : 10,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1085,7 +976,6 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 11,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1096,7 +986,26 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 12,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "韩褶-布",
+        "logical_name" : "韩褶",
+        "position" : "布帘",
+        "group" : "车位",
+        "unit" : "折",
+        "unit_price" : 0.4,
+        "is_start_marker" : false,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "上车布-布",
+        "logical_name" : "上车布",
+        "position" : "布帘",
+        "group" : "车位",
+        "unit" : "米",
+        "unit_price" : 0.5,
+        "is_start_marker" : false,
         "qty" : 1,
         "qty_source" : "fallback"
       } ]
@@ -1121,7 +1030,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : true,
-        "seq" : 1,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1132,29 +1040,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 2,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "韩褶-布",
-        "logical_name" : "韩褶",
-        "position" : "布帘",
-        "group" : "车位",
-        "unit" : "折",
-        "unit_price" : 0.4,
-        "is_start_marker" : false,
-        "seq" : 3,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "上车布-布",
-        "logical_name" : "上车布",
-        "position" : "布帘",
-        "group" : "车位",
-        "unit" : "米",
-        "unit_price" : 0.5,
-        "is_start_marker" : false,
-        "seq" : 4,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1165,7 +1050,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 5,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1176,7 +1060,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 6,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1187,7 +1070,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 7,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1198,7 +1080,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 8,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1209,7 +1090,6 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 9,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1220,7 +1100,6 @@
         "unit" : "套",
         "unit_price" : null,
         "is_start_marker" : false,
-        "seq" : 10,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1231,7 +1110,6 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 11,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1242,7 +1120,26 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 12,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "韩褶-布",
+        "logical_name" : "韩褶",
+        "position" : "布帘",
+        "group" : "车位",
+        "unit" : "折",
+        "unit_price" : 0.4,
+        "is_start_marker" : false,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "上车布-布",
+        "logical_name" : "上车布",
+        "position" : "布帘",
+        "group" : "车位",
+        "unit" : "米",
+        "unit_price" : 0.5,
+        "is_start_marker" : false,
         "qty" : 1,
         "qty_source" : "fallback"
       } ]
@@ -1258,7 +1155,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : true,
-        "seq" : 1,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1269,29 +1165,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 2,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "韩褶-布",
-        "logical_name" : "韩褶",
-        "position" : "布帘",
-        "group" : "车位",
-        "unit" : "折",
-        "unit_price" : 0.4,
-        "is_start_marker" : false,
-        "seq" : 3,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "上车布-布",
-        "logical_name" : "上车布",
-        "position" : "布帘",
-        "group" : "车位",
-        "unit" : "米",
-        "unit_price" : 0.5,
-        "is_start_marker" : false,
-        "seq" : 4,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1302,7 +1175,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 5,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1313,7 +1185,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 6,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1324,7 +1195,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 7,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1335,7 +1205,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 8,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1346,7 +1215,6 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 9,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1357,7 +1225,6 @@
         "unit" : "套",
         "unit_price" : null,
         "is_start_marker" : false,
-        "seq" : 10,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1368,7 +1235,6 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 11,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1379,7 +1245,26 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 12,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "韩褶-布",
+        "logical_name" : "韩褶",
+        "position" : "布帘",
+        "group" : "车位",
+        "unit" : "折",
+        "unit_price" : 0.4,
+        "is_start_marker" : false,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "上车布-布",
+        "logical_name" : "上车布",
+        "position" : "布帘",
+        "group" : "车位",
+        "unit" : "米",
+        "unit_price" : 0.5,
+        "is_start_marker" : false,
         "qty" : 1,
         "qty_source" : "fallback"
       } ]
@@ -1404,7 +1289,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : true,
-        "seq" : 1,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1415,29 +1299,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 2,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "韩褶-布",
-        "logical_name" : "韩褶",
-        "position" : "布帘",
-        "group" : "车位",
-        "unit" : "折",
-        "unit_price" : 0.4,
-        "is_start_marker" : false,
-        "seq" : 3,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "上车布-布",
-        "logical_name" : "上车布",
-        "position" : "布帘",
-        "group" : "车位",
-        "unit" : "米",
-        "unit_price" : 0.5,
-        "is_start_marker" : false,
-        "seq" : 4,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1448,7 +1309,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 5,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1459,7 +1319,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 6,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1470,7 +1329,6 @@
         "unit" : "米",
         "unit_price" : 0.35,
         "is_start_marker" : false,
-        "seq" : 7,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1481,7 +1339,6 @@
         "unit" : "米",
         "unit_price" : 0.4,
         "is_start_marker" : false,
-        "seq" : 8,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1492,7 +1349,6 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 9,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1503,7 +1359,6 @@
         "unit" : "套",
         "unit_price" : null,
         "is_start_marker" : false,
-        "seq" : 10,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1514,7 +1369,6 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 11,
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
@@ -1525,7 +1379,26 @@
         "unit" : "套",
         "unit_price" : 1.0,
         "is_start_marker" : false,
-        "seq" : 12,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "韩褶-布",
+        "logical_name" : "韩褶",
+        "position" : "布帘",
+        "group" : "车位",
+        "unit" : "折",
+        "unit_price" : 0.4,
+        "is_start_marker" : false,
+        "qty" : 1,
+        "qty_source" : "fallback"
+      }, {
+        "operation" : "上车布-布",
+        "logical_name" : "上车布",
+        "position" : "布帘",
+        "group" : "车位",
+        "unit" : "米",
+        "unit_price" : 0.5,
+        "is_start_marker" : false,
         "qty" : 1,
         "qty_source" : "fallback"
       } ]

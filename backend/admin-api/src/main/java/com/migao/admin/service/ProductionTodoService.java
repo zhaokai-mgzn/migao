@@ -247,7 +247,6 @@ public class ProductionTodoService {
 
     private Map<String, Object> stuckTodo(Map<String, Object> row, String orderId, String orderNo) {
         Map<String, Object> operation = mapOf(row.get("operation"));
-        Map<String, Object> predecessor = mapOf(row.get("predecessor"));
         Object stalledHours = row.get("stalled_hours");
         Object thresholdHours = row.get("threshold_hours");
         Object thresholdSource = row.get("threshold_source");
@@ -266,12 +265,12 @@ public class ProductionTodoService {
         evidence.put("stalled_hours", stalledHours);
         evidence.put("threshold_hours", thresholdHours);
         evidence.put("threshold_source", thresholdSource);
-        evidence.put("predecessor_done_at", predecessor.get("done_at"));
+        evidence.put("operation_created_at", row.get("operation_created_at"));
 
-        return todo(TYPE_STUCK, "卡在哪", "high",
+        return todo(TYPE_STUCK, "待开工", "high",
                 "订单 " + no + (operationDisplay.isEmpty() ? "" : " · " + operationDisplay)
-                        + " 上道做完后等了 " + hours(stalledHours) + " 小时没人领",
-                "这道还没开工（没报过工），上一道已完成，已等待 " + hours(stalledHours)
+                        + " 已等待 " + hours(stalledHours) + " 小时还没开工",
+                "这道还没开工（没报过工），工序实例创建后已等待 " + hours(stalledHours)
                         + " 小时（超过阈值 " + hours(thresholdHours) + " 小时，来源：" + thresholdSource + "）",
                 CRITERION_STUCK, processingOrderDetailPage(orderId), target, evidence);
     }

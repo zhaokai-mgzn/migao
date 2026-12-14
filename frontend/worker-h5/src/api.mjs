@@ -460,12 +460,13 @@ export function createApi(opts = {}) {
         status: data.status,
         orderCompleted: data.order_completed,
         replayed: data.replayed === true,
-        // 切片② 追加的「一屏闭环回执」（`ProductionScanCompleteService.enrichNextOperation`）
+        // 切片② 追加的「一屏闭环回执」（`ProductionScanCompleteService.enrichRemainingOperations`）
         setNo: data.set_no,
         position: data.position,
         setProgress: data.set_progress,
         setCompleted: data.set_completed,
         nextOperation: data.next_operation,
+        nextAlternatives: Array.isArray(data.next_alternatives) ? data.next_alternatives : [],
         // 裁剪批次回执（issue #7647）：三键**可能缺键**（老后端 / 非裁剪工序）⇒ 原样透出，
         // 由渲染层按「缺键就缺」处理（绝不把 `undefined` / `NaN` 印上屏）。
         batchNo: data.batch_no,

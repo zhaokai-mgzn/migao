@@ -443,7 +443,7 @@ class WorkerCuttingHeightNullProductIdTest {
                                 Verdict.READ_IS_NULL_TOLERANT, "getOrDefault(c.getId(), 0L) ⇒ 空键安全")),
                 // ── 存量：get + 可能为 null 的键 ⇒ 由调用点显式短路（本包不改这些文件，仅登记） ──
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionScanService.java|specByItemId",
-                        new IndexSite("specByItemId", "specByItemIdOf", "op.getOrderItemId()", "op.getOrderItemId()", 759,
+                        new IndexSite("specByItemId", "specByItemIdOf", "op.getOrderItemId()", "op.getOrderItemId()", 749,
                                 Verdict.KEY_NULLABLE,
                                 "调用点已 `specByItemId == null ? null : ...get(op.getOrderItemId())` 短路"
                                         + "（2026-10-24 / issue #7647：`resolve()` 追加批次三键后行号 594→603，判定未变）"
@@ -458,7 +458,9 @@ class WorkerCuttingHeightNullProductIdTest {
                                         + "（2026-11-01 / issue #8354：加工单码免选短路后行号 692→732）"
                                         // 2026-12-14 / issue #9822：`setPositionView` 加「绑定工序集合 / 多道待选」
                                         // 分支后行号 732→759，判定（KEY_NULLABLE + 调用点短路）未变 ⇒ 只更行号。
-                                        + "（2026-12-14 / issue #9822：多道工序分支后行号 732→759）")),
+                                        + "（2026-12-14 / issue #9822：多道工序分支后行号 732→759）"
+                                        // 2026-12-14 / issue #9851：扫面删除 seq 后行号 759→749，判定未变 ⇒ 只更行号。
+                                        + "（2026-12-14 / issue #9851：去 seq 后行号 759→749）")),
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java|itemGroupKey",
                         new IndexSite("itemGroupKey", "itemIdToGroupKey", "itemGroupKey.get(spec.orderItemId())",
                                 "spec.orderItemId()", 290,
@@ -483,10 +485,12 @@ class WorkerCuttingHeightNullProductIdTest {
                 // issue #7636：商品货号（工人屏「货号」）—— 产出方 `productCodesOf` 的空集分支是 `Map.of()`，
                 // 键 = `order_items.product_id`（存量明细可为空）⇒ 调用点必须显式短路空键。
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java|productCodeByProductId",
-                        new IndexSite("productCodeByProductId", "productCodesOf", "productId", "item.getProductId()", 897,
+                        new IndexSite("productCodeByProductId", "productCodesOf", "productId", "item.getProductId()", 893,
                                 Verdict.KEY_NULLABLE,
                                 "`productId == null ? null : productCodeByProductId.get(productId)` 显式短路"
-                                        + "（空键交给不可变表 = NPE，issue #6219 同族；本行新增时曾实测红）")),
+                                        + "（空键交给不可变表 = NPE，issue #6219 同族；本行新增时曾实测红）"
+                                        // 2026-12-14 / issue #9851：views 删除 seq 后行号 897→893，判定未变。
+                                        + "（2026-12-14 / issue #9851：去 seq 后行号 897→893）")),
                 // ── 存量同族风险点（本包文件族外，**不顺手改**）：键可能为 null 且本文件内无处置。
                 //    承载体 = 独立 issue #6226（主会话按 origin/main 逐字复核开单）⇒ 本判据不在此红，
                 //    但条目仍受「未登记即红 / 台账不许陈旧」约束。──

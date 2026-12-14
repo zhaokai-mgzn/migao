@@ -99,7 +99,7 @@ class ProcessingSetReadServiceTest {
     private static final List<String> POSITION_KEYS =
             List.of("order_item_id", "position_kind", "position_name", "remark", "operations");
     private static final List<String> OPERATION_KEYS = List.of("operation_id", "logical_name", "position",
-            "seq", "qty", "unit", "unit_price", "status", "done_qty");
+            "qty", "unit", "unit_price", "status", "done_qty");
     private static final List<String> DETAIL_KEYS = List.of("set_id", "set_no", "set_index", "craft_line_id",
             "processing_order_id", "processing_order_no", "order_id", "order_no", "completed", "completed_at",
             "set_overview", "progress");

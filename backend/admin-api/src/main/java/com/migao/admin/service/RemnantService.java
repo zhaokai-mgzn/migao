@@ -526,7 +526,7 @@ public class RemnantService {
                         .eq(ProductionRouteRule::getTriggerKind, "option")
                         .eq(ProductionRouteRule::getAction, "insert")
                         .in(ProductionRouteRule::getTriggerValue, options)
-                        .orderByAsc(ProductionRouteRule::getPriority))) {
+                        .orderByAsc(ProductionRouteRule::getId))) {
             if (!StringUtils.hasText(rule.getOperation())) {
                 continue;   // `insert` 行按 CHECK 必有 operation；空值只可能来自坏数据 ⇒ 不造 null 键
             }

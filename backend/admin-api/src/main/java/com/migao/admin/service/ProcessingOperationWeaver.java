@@ -3,7 +3,6 @@ package com.migao.admin.service;
 import com.migao.admin.entity.ProductionRouteRule;
 import com.migao.admin.exception.BusinessException;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,7 +13,7 @@ import static com.migao.admin.service.ProcessingOrderService.*;
 /**
  * 加工单**条件工序编织**单元（issue #8725 第二档切片，从 {@link ProcessingOrderService} **纯搬运**）。
  *
- * <p><b>单一职责</b>：特殊选项 / 加工项名 ⇒ 条件工序规则的触发判定与插序、逻辑锚点定位、seq 重排。
+ * <p><b>单一职责</b>：特殊选项 / 加工项名 ⇒ 条件工序规则的触发判定与集合增删（issue #9851 起无锚点 / 无 seq 重排）。
  * 除 `insertConditionalOperations`（要读工序库把逻辑名换成变体名）之外全是**纯函数**
  * （入参进、出参出，无状态、不写库、不发请求）；它只持有 `ProductionOperationQueryService`，无状态。</p>
  *
@@ -146,23 +145,16 @@ class ProcessingOperationWeaver {
      * 插入条件工序（issue #4230 验收判据 1；P2b 改读 {@code production_route_rules}）。
      *
      * <p>规则行的 {@code action='insert'} + {@code trigger_kind ∈ {option, processing_item}} ⇒ 把
-     * {@code operation} 插到 {@code after_operation} 之后（issue #4577 起加工项也是触发键）。
-     * 与真值源
-     * {@code routing.py::build_route_v2} + {@code _insert_after} 同口径：
-     * 锚点不在该部位路线中 ⇒ **追加到末尾**；同一锚点上的多个插入按 {@code (priority, id)}
-     * 依次插在锚点之后 ⇒ 后插的在前（与 Python 的 {@code insert(idx+1, …)} 逐字同款）。</p>
+     * {@code operation} <b>加入</b>路线集合（issue #4577 起加工项也是触发键）。
+     * issue #9851：路线是无序集合，规则**没有锚点**，加入位置不承载业务语义。</p>
      *
      * <p>工序元数据（分组/单位/单价/必完/开始标记）**逐字取库**（经
      * {@code variantNameOf} 把逻辑名换成该租户库里的变体名）；条件工序在工序库无活跃行 ⇒
      * fail-closed（{@link ProcessingOrderService#ERR_OPERATION_NOT_FOUND}）—— 静默跳过会让「勾了却没加工序」
      * 在数据上消失，那正是本单要治的「设计过但从未接线」形态。</p>
      *
-     * <p><b>唯一性 = 取代（issue #4577）</b>：目标逻辑工序**已在序列里** ⇒ <b>先移除旧位置、再按本条
-     * 规则的锚点插入</b>（<b>取代</b>，不是"跳过"—— 跳过会让位置停留在先应用那条规则，而商家选特殊
-     * 选项的意图是「按这个选项的工序来」；口径来源 = 用户 2026-09-19 原话「工序需要保证唯一…用特殊
-     * 选项中的余料做绑带替代绑带这个工序…需要有这个前提」，前提 = **目标工序名相同**）。
-     * 结果 = 该工序在序列里**恰好一行**（盲插会让工人按两遍/三遍单价拿钱，同族事故 #4523）。
-     * 规则应用顺序仍由 {@code priority} 决定（特殊选项 110~260 > 工艺 10~100 ⇒ 特殊选项自然覆盖工艺）。</p>
+     * <p><b>唯一性 = 集合成员（issue #4577 / #9851）</b>：同一逻辑工序在集合里**恰好一条**
+     * （重复会让工人按两遍/三遍单价拿钱，同族事故 #4523）；规则无优先级、无锚点。</p>
      */
     void insertConditionalOperations(List<Map<String, Object>> operations, List<String> options,
                                              List<String> processingItems, List<ProductionRouteRule> rules,
@@ -188,10 +180,6 @@ class ProcessingOperationWeaver {
         if (applicable.isEmpty()) {
             return; // 选项未登记条件工序（纯系数选项 / 显式不计件选项）⇒ 路线不变，不是错误
         }
-        // 读取侧已按 (priority, id) 排好；此处再显式排一次，不依赖调用方（确定性的承重点）
-        applicable.sort(Comparator.comparing(
-                        (ProductionRouteRule r) -> r.getPriority() == null ? 0 : r.getPriority())
-                .thenComparing(r -> r.getId() == null ? "" : r.getId()));
         List<String> missing = new ArrayList<>();
         for (ProductionRouteRule rule : applicable) {
             String logicalName = rule.getOperation();
@@ -214,16 +202,9 @@ class ProcessingOperationWeaver {
             operation.put("logical_name", logicalName);
             operation.put("position", ProductionOperationQueryService.displayPosition(operationName, position));
             operation.putAll(meta);
-            // 唯一性 = 取代（issue #4577）：目标工序已在序列里 ⇒ 先移除旧位置、再按本条规则的锚点插入
+            // 唯一性 = 集合成员（issue #4577 / #9851）：目标工序只保留一条
             operations.removeIf(existing -> Objects.equals(str(existing.get("operation")), operationName));
-            int anchor = indexOfLogicalOperation(operations, rule.getAfterOperation());
-            if (anchor < 0) {
-                log.info("特殊选项「{}」的锚点工序「{}」不在该部位路线中，条件工序「{}」追加到末尾: productName={}",
-                        rule.getTriggerValue(), rule.getAfterOperation(), operationName, entry.get("productName"));
-                operations.add(operation);
-            } else {
-                operations.add(anchor + 1, operation);
-            }
+            operations.add(operation);
         }
         if (!missing.isEmpty()) {
             log.error("{} 特殊选项引用的条件工序在工序库无活跃行，生成加工单中止: tenantId={}, 缺工序={}, productName={}",
@@ -237,45 +218,4 @@ class ProcessingOperationWeaver {
     }
 
 
-    /**
-     * 锚点工序在**实例序列**中的下标；不在 ⇒ -1（调用方按真值源口径追加到末尾）。
-     *
-     * <p>锚点是**逻辑名**（规则表的 {@code after_operation}），而实例里的工序名是**变体名**
-     * （{@code 精裁-布}）⇒ 比较前先把实例名归一为逻辑名（{@code normalizeOperationName}）。
-     * 直接比变体名 ⇒ 锚点永远找不到 ⇒ 条件工序**静默全部追加到末尾**（顺序错 = 车间按错顺序干）。</p>
-     */
-    int indexOfLogicalOperation(List<Map<String, Object>> operations, String logicalAnchor) {
-        if (logicalAnchor == null) {
-            return -1;
-        }
-        for (int i = 0; i < operations.size(); i++) {
-            String name = operations.get(i).get("operation") == null
-                    ? null : String.valueOf(operations.get(i).get("operation"));
-            if (Objects.equals(productionOperationQueryService.normalizeOperationName(name), logicalAnchor)) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-
-    /**
-     * 重排部位内序号（1..N）。
-     *
-     * <p>为什么必须重排：库路线的 seq 只覆盖**基准**工序，条件工序插进来后原序号会重复/断档；
-     * 而 {@code seq} 是页面排序与「默认给下一道待做」派生的**唯一**顺序依据 ⇒ 序号重复/断档 =
-     * 顺序显示/派生错。真值源同款：
-     * {@code routing.py::instance_operations} 在插完条件工序后 `enumerate(route, start=1)`。</p>
-     *
-     * <p>⚠️ 改判（issue #4694，2026-09-20）：seq **不再是**报工顺序闸门的判据 —— 用户裁定
-     * 「系统无需管理生产顺序」，原 {@code ProductionService.assertPredecessorsDone} 已删除
-     * （报工不再按 seq 校验前道是否完成）。</p>
-     *
-     * <p>无特殊选项时结果与库路线逐值相同（路线 seq 本来就是 1..N）⇒ 不回归。</p>
-     */
-    static void renumberSeq(List<Map<String, Object>> operations) {
-        for (int i = 0; i < operations.size(); i++) {
-            operations.get(i).put("seq", i + 1);
-        }
-    }
 }

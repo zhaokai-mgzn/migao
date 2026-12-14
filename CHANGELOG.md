@@ -3130,6 +3130,13 @@ worker-h5 纯函数、承运商 4 条 × 两处入口 + 类级单一真值守卫
 
 ## [Unreleased]
 
+### 工序去掉顺序：工艺路线 = 无序工序集合，适用条件不再选「插在哪道工序之后」（2026-12-14，issue #9851）
+
+- 用户 2026-12-14 附两张截图（工艺路线有序主线 + 适用条件「插在哪道工序之后」）逐字：「移除所有涉及工序顺序的功能，我们的系统不需要控制工序顺序」「要简化工序的设计，现在过于复杂」。
+- **配置面**：工艺路线不再显示道号、不再有上移 / 下移，文案改为「一组工序」；适用条件只保留「做 / 不做」，不再有插入锚点与优先级（旧客户端传来的 `after_operation` / `priority` 被忽略）。
+- **生成口径**：路线按工序集合展开；规则 `remove` 去掉、`insert` 加上，同一工序同时命中时 `insert` 生效，与规则次序 / 路线数组顺序无关。工序实例不再生成/展示 `seq`，也不再按 `seq` 推断「下一道」。
+- **报工**：未绑定工人遇到多道待做工序时必须显式选一道（`only` 仅用于唯一待做）；报工回执携带 `next_alternatives` 供工人选；绑定工人语义不变。卡点等待时长改从工序实例创建时刻起算，不再引用「上道」。
+- 判据：`ProcessingOrderServiceTest`（规则顺序无关 / insert 胜 remove / 缺工序仍 fail-closed）、`ProductionScanServiceTest`、`ProductionScanCompleteServiceTest`、`ProductionStuckPointServiceTest`、`production-routings.test.tsx`、`worker-h5-scan-complete.test.mjs`、`worker-report-page.test.tsx`。
 ### 建品 / 建单图片识别改为「先选图、点生成再识别」，改补充说明无需重传图片（2026-12-15，issue #9856）
 
 - 用户 2026-12-15 反馈：建品页「新增商品」与建单页「商品信息」标题行的图片入口选图即自动识别 / 解读，

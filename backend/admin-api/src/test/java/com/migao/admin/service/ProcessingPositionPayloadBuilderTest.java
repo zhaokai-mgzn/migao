@@ -161,10 +161,8 @@ class ProcessingPositionPayloadBuilderTest {
             assertThat(op.get("qty")).isEqualTo(BigDecimal.ONE);
             assertThat(op.get("qty_source")).isEqualTo("calc");
         });
-        // 序号必须从 1 起连续（页面/纸面按 seq 排）
-        for (int i = 0; i < operations.size(); i++) {
-            assertThat(operations.get(i).get("seq")).isEqualTo(i + 1);
-        }
+        // issue #9851：派生 payload 不再下放 seq（路线是无序工序集合）
+        assertThat(operations).allSatisfy(op -> assertThat(op).doesNotContainKey("seq"));
     }
 
     @Test

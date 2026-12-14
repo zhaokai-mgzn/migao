@@ -26,6 +26,10 @@ import java.util.Objects;
  * <p><b>本类是只读面</b>（设计 §14 ③「卡点报表（§6.3）← 只读面（D8）」）：不写库、不带
  * {@code @Transactional}、不改任何既有列/键。</p>
  *
+ * <p>🔴 <b>issue #9851（2026-12-14）</b>：工序不再有顺序语义 ⇒ 卡点不再找「前道」，
+ * 等待时长从工序实例 {@code created_at} 起算；下文关于前道 / {@code seq} / 前道
+ * {@code done_at} 的段落是历史口径，现行实现以 {@link #stalledView} / {@link #report} 为准。</p>
+ *
  * <h2>① 三态判据（**必须可区分**，不许混）</h2>
  * <p>设计 §6.1 的判据表以「这道工序处于什么状态」为基座，而设计 §6.3 的 SQL 只写了
  * {@code o.status = 'pending'} —— 那一列**装不下三态**：报工允许部分数量
@@ -208,10 +212,6 @@ public class ProductionStuckPointService {
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("kind", null);
         view.put("state", null);
-        view.put("predecessor_operation_id", null);
-        view.put("predecessor_seq", null);
-        view.put("predecessor_done", null);
-        view.put("predecessor_done_at", null);
         view.put("stalled_hours", null);
         view.put("threshold_hours", waitThresholdHours);
         view.put("threshold_source", THRESHOLD_SOURCE_DEFAULT);
@@ -220,21 +220,12 @@ public class ProductionStuckPointService {
         }
         String state = stateOf(op);
         view.put("state", state);
-
-        ProcessingPositionOperation predecessor = immediatePredecessor(setOperations, op);
-        boolean predecessorDone = predecessor != null && productionService.isDone(predecessor);
-        OffsetDateTime since = predecessor == null ? null : predecessor.getDoneAt();
-        view.put("predecessor_operation_id", predecessor == null ? null : predecessor.getId());
-        view.put("predecessor_seq", predecessor == null ? null : predecessor.getSeq());
-        view.put("predecessor_done", predecessorDone);
-        view.put("predecessor_done_at", since);
-
-        // A 模式唯一判据（§6.1 行①）：没开工 + 上道已完成 + 上道完成时刻可知 + 等超阈值。
-        // 🔴 等待时长**只**取自 predecessor.done_at —— updated_at 会被任何更新污染（§6.1 / D8）。
-        if (!STATE_NOT_STARTED.equals(state) || !predecessorDone || since == null) {
+        // issue #9851：没有工序顺序就没有「前道」；等待时长改从工序实例创建时刻起算，
+        // 判据 = 没开工且等待超过阈值。仍复用同一份 isDone/stateOf 判据。
+        if (!STATE_NOT_STARTED.equals(state) || op.getCreatedAt() == null) {
             return view;
         }
-        double stalledHours = hoursBetween(since, now);
+        double stalledHours = hoursBetween(op.getCreatedAt(), now);
         view.put("stalled_hours", stalledHours);
         if (stalledHours > waitThresholdHours) {
             view.put("kind", KIND_NOT_STARTED);
@@ -276,9 +267,9 @@ public class ProductionStuckPointService {
      *   "stuck_total": n,
      *   "stuck": [ {kind, processing_order_id, set_id, set_no, set_index,
      *               position:{order_item_id, position_kind, position_name},
-     *               operation:{operation_id, logical_name, position, seq, unit, qty, done_qty, state},
-     *               predecessor:{operation_id, logical_name, seq, done_at},
-     *               stalled_hours, threshold_hours, threshold_source} ]   // 按 stalled_hours 降序（§6.3）
+     *               operation:{operation_id, logical_name, position, unit, qty, done_qty, state},
+     *               operation_created_at,
+     *               stalled_hours, threshold_hours, threshold_source} ]   // 按 stalled_hours 降序（§6.3；issue #9851 无前道/seq）
      * }
      * </pre>
      */
@@ -307,7 +298,6 @@ public class ProductionStuckPointService {
 
         // INNER JOIN 语义：套行必须 live（软删套的实例行不进报表）
         List<ProcessingPositionOperation> scoped = new ArrayList<>();
-        Map<String, List<ProcessingPositionOperation>> byOrder = new LinkedHashMap<>();
         Map<String, Integer> states = new LinkedHashMap<>();
         states.put(STATE_NOT_STARTED, 0);
         states.put(STATE_IN_PROGRESS, 0);
@@ -317,28 +307,20 @@ public class ProductionStuckPointService {
                 continue;
             }
             scoped.add(op);
-            byOrder.computeIfAbsent(op.getProcessingOrderId(), k -> new ArrayList<>()).add(op);
             states.merge(stateOf(op), 1, Integer::sum);
         }
 
         List<Map<String, Object>> stuck = new ArrayList<>();
         for (ProcessingPositionOperation op : scoped) {
-            if (!isNotStarted(op)) {
+            if (!isNotStarted(op) || op.getCreatedAt() == null) {
                 continue;
             }
-            // 前道在**同加工单 × 同部位**内找（§6.3：p.processing_order_id = o.processing_order_id
-            // AND p.order_item_id IS NOT DISTINCT FROM o.order_item_id）
-            ProcessingPositionOperation predecessor =
-                    immediatePredecessor(byOrder.get(op.getProcessingOrderId()), op);
-            if (predecessor == null || !productionService.isDone(predecessor)
-                    || predecessor.getDoneAt() == null) {
-                continue;
-            }
-            double stalledHours = hoursBetween(predecessor.getDoneAt(), now);
+            // issue #9851：不再按 seq 找前道；等待时长 = 工序实例创建至现在的时长。
+            double stalledHours = hoursBetween(op.getCreatedAt(), now);
             if (stalledHours <= waitThresholdHours) {
                 continue;
             }
-            stuck.add(stuckRow(op, liveSets.get(op.getSetId()), predecessor, stalledHours));
+            stuck.add(stuckRow(op, liveSets.get(op.getSetId()), stalledHours));
         }
         // §6.3：`ORDER BY stalled_hours DESC`
         stuck.sort(Comparator.comparingDouble(
@@ -357,9 +339,9 @@ public class ProductionStuckPointService {
         return report;
     }
 
-    /** 报表的一行（§6.3 的列 + 「上道几点完成」）。 */
+    /** 报表的一行（§6.3 的列；issue #9851 去掉前道）。 */
     private Map<String, Object> stuckRow(ProcessingPositionOperation op, ProcessingOrderSet set,
-                                         ProcessingPositionOperation predecessor, double stalledHours) {
+                                         double stalledHours) {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("kind", KIND_NOT_STARTED);
         row.put("processing_order_id", op.getProcessingOrderId());
@@ -379,21 +361,12 @@ public class ProductionStuckPointService {
                 ProductionOperationQueryService.logicalOperationName(op.getOperationName()));
         operation.put("position", ProductionOperationQueryService.displayPosition(
                 op.getOperationName(), op.getPositionKind()));
-        operation.put("seq", op.getSeq());
         operation.put("unit", op.getUnit());
         operation.put("qty", op.getQty());
         operation.put("done_qty", op.getDoneQty());
         operation.put("state", stateOf(op));
         row.put("operation", operation);
-
-        Map<String, Object> previous = new LinkedHashMap<>();
-        previous.put("operation_id", predecessor.getId());
-        previous.put("logical_name",
-                ProductionOperationQueryService.logicalOperationName(predecessor.getOperationName()));
-        previous.put("seq", predecessor.getSeq());
-        previous.put("done_at", predecessor.getDoneAt());
-        row.put("predecessor", previous);
-
+        row.put("operation_created_at", op.getCreatedAt());
         row.put("stalled_hours", stalledHours);
         row.put("threshold_hours", waitThresholdHours);
         row.put("threshold_source", THRESHOLD_SOURCE_DEFAULT);
@@ -402,45 +375,7 @@ public class ProductionStuckPointService {
 
     // ============================================================ 纯函数
 
-    /**
-     * 立即前道 = 同加工单 × 同 {@code order_item_id}（**null-safe**，= SQL 的
-     * {@code IS NOT DISTINCT FROM}，§6.3 ⚠️）中 {@code seq} 最大的**更小** {@code seq}。
-     *
-     * <p>「找不到」的三种形态都返回 {@code null}（= 不进卡点表，§6.3）：首道工序没有更小
-     * {@code seq}；本行 {@code seq} 为 NULL（判不出顺序 ⇒ 不猜）；同部位没有其他活跃行。</p>
-     *
-     * <p>{@code seq} 并列（脏数据）时取 {@code id} 最小的那个 ⇒ 结果**确定**（同输入同输出），
-     * 不随查询返回顺序漂移。</p>
-     */
-    private static ProcessingPositionOperation immediatePredecessor(
-            List<ProcessingPositionOperation> operations, ProcessingPositionOperation op) {
-        if (op.getSeq() == null || operations == null) {
-            return null;
-        }
-        ProcessingPositionOperation best = null;
-        for (ProcessingPositionOperation candidate : operations) {
-            if (candidate == null || Objects.equals(candidate.getId(), op.getId())) {
-                continue;
-            }
-            if (!Objects.equals(candidate.getOrderItemId(), op.getOrderItemId())) {
-                continue;
-            }
-            if (candidate.getSeq() == null || candidate.getSeq() >= op.getSeq()) {
-                continue;
-            }
-            if (best == null || candidate.getSeq() > best.getSeq()
-                    || (candidate.getSeq().equals(best.getSeq()) && idOf(candidate).compareTo(idOf(best)) < 0)) {
-                best = candidate;
-            }
-        }
-        return best;
-    }
-
-    private static String idOf(ProcessingPositionOperation op) {
-        return op.getId() == null ? "" : op.getId();
-    }
-
-    /** 等待时长（小时）= {@code (now - since) / 3600}（与 §6.3 的 {@code EXTRACT(EPOCH …)/3600.0} 同口径）。 */
+    /** 等待时长（小时）= {@code (now - since) / 3600}。 */
     private static double hoursBetween(OffsetDateTime since, OffsetDateTime now) {
         return Duration.between(since, now).toMillis() / 3_600_000.0;
     }

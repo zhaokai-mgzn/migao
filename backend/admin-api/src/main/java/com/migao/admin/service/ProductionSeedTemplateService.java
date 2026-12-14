@@ -170,33 +170,33 @@ public class ProductionSeedTemplateService {
     private static final String PROCESSING_ITEM_POSITION = "布帘";
 
     /**
-     * 规范工艺变体规则（7 条）：{@code {trigger_value, position|NULL, action, operation, after|NULL}}。
+     * 规范工艺变体规则：{@code {trigger_value, position|NULL, action, operation}}。
      *
-     * <p>与 {@code routing.py::ROUTE_RULES} 的 {@code trigger_kind='craft'} 部分逐条同源
-     * （{@code priority} 由播种顺序 10/20/… 生成，与 V71/V72 种子同值）。</p>
+     * <p>与 {@code routing.py::ROUTE_RULES} 的 {@code trigger_kind='craft'} 部分逐条同源；
+     * issue #9851 起移除 {@code after_operation}（不再写锚点）。</p>
      */
     private static final String[][] CRAFT_RULES = {
-            {"韩褶", "NULL", "insert", "韩褶", "三边"},
+            {"韩褶", "NULL", "insert", "韩褶"},
             // 🔴 issue #4962（加回部位维）：`V71` 的字面量种子里 `韩褶 → 上车布` 就是 `position='布帘'`
             // （26 条里**唯一**一条带部位限定的）—— 开租播种必须与迁移链终态**同值**
             // （迁移链侧由 `V108__restore_route_rule_positions.sql` 写回；本处是同一份种子的 Java 路径）。
             // ⚠️ 历史（照实留痕）：issue #4937 / O2 曾把它改成 `NULL`（部位维退场），本单把它改回来。
-            {"韩褶", "布帘", "insert", "上车布", "韩褶"},
-            {"打孔", "NULL", "insert", "打孔", "三边"},
+            {"韩褶", "布帘", "insert", "上车布"},
+            {"打孔", "NULL", "insert", "打孔"},
             // 🔴 「四爪钩」三条规则（insert 上车布 / remove 定型 / remove 复烫）**已退场**
             // （issue #4365，用户裁定 2026-09-27）：四爪钩是加工项、不是工艺 ⇒ 新租户不再播种它们；
             // 存量租户由 `V135__retire_craft_sig_hook.sql` 软删。影响面见该迁移与 CHANGELOG。
-            {"穿杆", "NULL", "remove", "定型", "NULL"},
-            {"穿杆", "NULL", "remove", "复烫", "NULL"},
-            {"平幔", "NULL", "insert", "帘头制作", "三边"},
-            {"平幔", "NULL", "remove", "复烫", "NULL"},
+            {"穿杆", "NULL", "remove", "定型"},
+            {"穿杆", "NULL", "remove", "复烫"},
+            {"平幔", "NULL", "insert", "帘头制作"},
+            {"平幔", "NULL", "remove", "复烫"},
     };
 
     /**
-     * 规范**加工项触发**规则（3 条，issue #4577）：{@code {trigger_value, action, operation, after}}。
+     * 规范**加工项触发**规则（3 条，issue #4577）：{@code {trigger_value, action, operation}}。
      *
-     * <p>与 V84 迁移逐条同值（`trigger_kind='processing_item'`，priority 270/280/290；**不**进
-     * {@code routing.py::ROUTE_RULES} —— 那张表被守卫钉为「≡ V71 的 26 行字面量种子」）。
+     * <p>与 V84 迁移逐条同值（`trigger_kind='processing_item'`；issue #9851 起不再写
+     * after_operation / priority；**不**进 {@code routing.py::ROUTE_RULES}）。
      * 触发键 = 订单行 {@code processingInfo.processingItems[].name}，**精确相等**。</p>
      *
      * <p>⚠️ `拼接` / `双眼皮` **刻意不建规则行**（理由登记在 issue #4577：用户裁定「只有选择了
@@ -204,9 +204,9 @@ public class ProductionSeedTemplateService {
      * `拼1次/拼2次/拼3次` 表达；造行 = 把错误结构化）。</p>
      */
     private static final String[][] PROCESSING_ITEM_RULES = {
-            {"花边", "insert", "花边", "三边"},
-            {"扣环", "insert", "扣环", "三边"},
-            {"接高", "insert", "接高", "精裁"},
+            {"花边", "insert", "花边"},
+            {"扣环", "insert", "扣环"},
+            {"接高", "insert", "接高"},
     };
 
     /**
@@ -592,7 +592,8 @@ public class ProductionSeedTemplateService {
      * 规则表（工艺变体 + 加工项触发 + 特殊选项 + 计件系数档）。
      *
      * <p>数据源 = 模板 JSON 的 {@code option_routings} / {@code option_factors} + 规范工艺变体规则；
-     * **工序名与锚点都归一为逻辑名**（不归一 ⇒ 锚点在逻辑名序列里找不到 ⇒ 条件工序静默追加末尾）。</p>
+     * **工序名归一为逻辑名**。issue #9851 起规则无锚点、无优先级，seed 的
+     * {@code after_operation} / {@code priority} 字段不再写入。</p>
      */
     private List<ProductionRouteRule> planRouteRules(Long tenantId, JsonNode template) {
         Set<String> existing = new LinkedHashSet<>();
@@ -606,44 +607,36 @@ public class ProductionSeedTemplateService {
         }
         Set<String> available = logicalNamesOf(tenantId);
         List<ProductionRouteRule> plan = new ArrayList<>();
-        int priority = 10;
-        // ① 工艺变体（10 条，规范矩阵：与 routing.py::ROUTE_RULES 的 craft 部分逐条同源）
+        // ① 工艺变体（规范矩阵：与 routing.py::ROUTE_RULES 的 craft 部分逐条同源）
         for (String[] rule : CRAFT_RULES) {
-            priority += 10;
             addRule(plan, existing, available, tenantId, "craft", rule[0],
-                    "NULL".equals(rule[1]) ? null : rule[1], rule[2], rule[3],
-                    "NULL".equals(rule[4]) ? null : rule[4], priority, null);
+                    "NULL".equals(rule[1]) ? null : rule[1], rule[2], rule[3], null);
         }
-        // ② 特殊选项条件工序（模板 JSON 逐条搬迁，工序名与锚点归一为逻辑名）
+        // ② 特殊选项条件工序（模板 JSON 逐条搬迁，工序名归一为逻辑名；after_operation 不再使用）
         for (JsonNode node : template.path("option_routings")) {
-            priority += 10;
             addRule(plan, existing, available, tenantId, "option", node.path("option_name").asText(),
                     OPTION_OPERATION_POSITION, "insert", logicalName(node.path("operation_name").asText()),
-                    logicalName(node.path("after_operation").asText()), priority, null);
+                    null);
         }
-        // ③ 加工项触发（issue #4577：3 条，与 V84 逐条同值）—— 排在选项之后、系数档之前，
-        //    与 V84 的 priority 270/280/290（> 选项 260、< 系数 300）**同序**。
-        //    🔴 issue #6123：与 ② 同因，这三条引用的工序**只有布帘变体** ⇒ 必须带规则级部位限定
+        // ③ 加工项触发（issue #4577：3 条，与 V84 逐条同值）
+        //    🔴 issue #6123：这三条引用的工序**只有布帘变体** ⇒ 必须带规则级部位限定
         //    （`null` = 不限部位时，带这些加工项的**纱帘单**会整单 fail-closed）。
         for (String[] rule : PROCESSING_ITEM_RULES) {
-            priority += 10;
             addRule(plan, existing, available, tenantId, "processing_item", rule[0],
-                    PROCESSING_ITEM_POSITION, rule[1], rule[2], rule[3], priority, null);
+                    PROCESSING_ITEM_POSITION, rule[1], rule[2], null);
         }
         // ③b 售卖方式（issue #7523）：整卷布料单 ⇒ `出库 → 打包`（不裁剪）。只对布料形态生效
-        //     （ProcessingOrderService#buildRoute 按产品形态分派）；priority 270/280 与 V186 逐值一致。
-        //     顺序敏感：先 insert 出库（锚点 裁剪）再 remove 裁剪，反过来会得到 `打包 → 出库`。
+        //     （ProcessingOrderService#buildRoute 按产品形态分派）；顺序无关（insert 优先）。
         addRule(plan, existing, available, tenantId, ProcessingOrderService.TRIGGER_KIND_SALES_FORM,
-                "full_roll", null, "insert", "出库", "裁剪", 270, null);
+                "full_roll", null, "insert", "出库", null);
         addRule(plan, existing, available, tenantId, ProcessingOrderService.TRIGGER_KIND_SALES_FORM,
-                "full_roll", null, "remove", "裁剪", null, 280, null);
+                "full_roll", null, "remove", "裁剪", null);
         // ④ 计件系数档（模板 JSON 逐条搬迁；operation_name 为空 = 平摊档 ⇒ operation 落 NULL）
         for (JsonNode node : template.path("option_factors")) {
-            priority += 10;
             String operationName = node.path("operation_name").isNull()
                     ? null : logicalName(node.path("operation_name").asText());
             addRule(plan, existing, available, tenantId, "option", node.path("option_name").asText(),
-                    null, "factor", operationName, null, priority,
+                    null, "factor", operationName,
                     new BigDecimal(node.path("factor").asText("1")));
         }
         return plan;
@@ -651,7 +644,7 @@ public class ProductionSeedTemplateService {
 
     private void addRule(List<ProductionRouteRule> plan, Set<String> existing, Set<String> available,
                          Long tenantId, String kind, String trigger, String position, String action,
-                         String operation, String after, int priority, BigDecimal factor) {
+                         String operation, BigDecimal factor) {
         // 该租户工序库里没有这道逻辑工序 ⇒ 不种（否则规则永远插不进来 = 黑洞）
         if (operation != null && !available.contains(operation)) {
             return;
@@ -667,8 +660,6 @@ public class ProductionSeedTemplateService {
                 .position(position)
                 .action(action)
                 .operation(operation)
-                .afterOperation(after)
-                .priority(priority)
                 .factor(factor)
                 .status("active")
                 .createdAt(OffsetDateTime.now())

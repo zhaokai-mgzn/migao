@@ -7,7 +7,7 @@
 //   ① 缺 `logical_name` ⇒ 只显示部位（如「布帘」）而不是退回快照名原文；
 //   ② 键值带空白不 trim；
 //   ③ 全缺 ⇒ 拼出一个孤零零的 ` · ` 分隔符（web 给空串）。
-// 另有一处**独立缺陷**：`doneNotice` 的「下一道：」只拼 `logical_name` ⇒ **丢部位**
+// 另有一处**独立缺陷**：`doneNotice` 的「待报工序：」只拼 `logical_name` ⇒ **丢部位**
 // （`打卷 · 布帘` 显示成 `打卷`），而回执的 `next_operation` 本来就带 `position`。
 //
 // 判据：本文件直接**执行**共享模块 `frontend/worker-h5/src/shared/operation-display.mjs`
@@ -30,9 +30,9 @@ const CLOTH_VIEW = {
   set_no: 14,
   set_index: 13,
   position: { order_item_id: 'oi-cloth', position_kind: '布帘', position_name: '布帘' },
-  operation: { operation_id: 'op-cloth', logical_name: '定型', position: '布帘', unit: '米', qty: 11, unit_price: 3.5 },
+  operation: { operation_id: 'op-cloth', logical_name: '定型', position: '布帘', unit: '米', qty: 11, unit_price: 3.5, determined_by: 'picked' },
   alternatives: [
-    { operation_id: 'op-cloth-2', logical_name: '打卷', position: '布帘', seq: 2, qty: 11, unit: '米' },
+    { operation_id: 'op-cloth-2', logical_name: '打卷', position: '布帘', qty: 11, unit: '米' },
   ],
   set_progress: { total: 3, done: 1, percent: 33 },
   completed: false,
@@ -120,30 +120,40 @@ test('工序选择器：候选都列出来，当前那道显式选中（部位�
   const html = renderPage(loggedIn(), CLOTH_VIEW)
   assert.match(html, /id="wh5-op-picker"/, '扫完码要有工序选择器（稳定 id）')
   assert.match(html, /选工序（点哪道就领哪道）/, '选择器要有面向工人的一句人话标签')
-  assert.match(html, /data-operation-id="op-cloth" class="wh5-op-choice is-on"/, '系统推断的那道必须默认选中（is-on）')
+  assert.match(html, /data-operation-id="op-cloth" class="wh5-op-choice is-on"/, '当前选中的那道必须默认选中（is-on）')
   assert.match(html, /data-operation-id="op-cloth-2"[^>]*>打卷</, '候选显示逻辑名')
   assert.ok(!/不是这道/.test(html), '「不是这道？」这个例外口径不得再上屏')
   assert.match(html, /id="wh5-set">第 14 套 · 布帘</, '部位由同屏「第 N 套 · 部位」给出')
 })
 
-// ── ③ 「下一道」丢部位（独立缺陷，issue #4963）─────────────────────────────
+// ── ③ 「待报工序」丢部位（独立缺陷，issue #4963）+ 多道待报（issue #9851）──
 
-test('🔴 回执「下一道」必须带部位（改前只拼 logical_name ⇒ 丢部位）', () => {
+test('🔴 回执「待报工序」必须带部位（改前只拼 logical_name ⇒ 丢部位）', () => {
   // ⚠️ 文案 = 「已报工」（issue #6868 第一刀，2026-10-14 用户逐字「扫码领活改成扫码报工」；
   // 第二刀同日的裁定②把句尾也统一到「报」：`本套工序都领完了` ⇒ `本套工序都报完了`）
   // —— 本单（#4963）只负责「补部位」这一半；**记账口径**（#4967 的扫码语义）一字未动。
   assert.equal(
     doneNotice({ nextOperation: { operation_id: 'op-2', logical_name: '打卷', position: '布帘' } }),
-    '已报工 · 下一道：打卷 · 布帘',
-    '跨部位时「下一道」缺部位 = 屏上少一半信息（回执本来就带 position）',
+    '已报工 · 待报工序：打卷 · 布帘',
+    '跨部位时「待报工序」缺部位 = 屏上少一半信息（回执本来就带 position）',
   )
-  // 部位无关的下一道 ⇒ 不拼孤立的 ` · `
+  // 部位无关的待报工序 ⇒ 不拼孤立的 ` · `
   assert.equal(
     doneNotice({ nextOperation: { operation_id: 'op-3', logical_name: '外帘装袋' } }),
-    '已报工 · 下一道：外帘装袋',
+    '已报工 · 待报工序：外帘装袋',
   )
-  // 回执没给下一道（推断失败）⇒ 保持既有兜底文案，不编工序名
+  // 多道待报（issue #9851）⇒ 不编某一道是「待报工序」，让工人回屏上选
+  assert.equal(
+    doneNotice({ nextAlternatives: [{ operation_id: 'op-2', logical_name: '打卷' }] }),
+    '已报工 · 请在屏上选接下来要报的工序',
+  )
+  assert.equal(
+    doneNotice({ nextAlternatives: [{ operation_id: 'op-2', logical_name: '打卷' }] }, { auto: true }),
+    '已自动报工 · 请在屏上选接下来要报的工序',
+  )
+  // 回执没给待报工序（也没有候选）⇒ 保持既有兜底文案，不编工序名
   assert.equal(doneNotice({}), '已报工')
+  assert.equal(doneNotice({ nextAlternatives: [] }), '已报工')
   assert.equal(doneNotice({ setCompleted: true }), '已报工 · 本套工序都报完了')
 })
 

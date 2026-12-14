@@ -77,8 +77,8 @@ const positions: ProductionPosition[] = [
     scan_url: SCAN_BL,
     // `operation` = 工人端快照名（变体名）：纸面**不得**渲染（issue #4621），且本版**不再印工序摘要**
     operations: [
-      { id: 'op-1', seq: 1, operation: '精裁-布', logical_name: '精裁', position: '布帘', unit: '套', qty: 2, status: 'pending', done_qty: 0 },
-      { id: 'op-2', seq: 2, operation: '外帘装袋', logical_name: '外帘装袋', unit: '件', qty: 2, status: 'pending', done_qty: 0 },
+      { id: 'op-1', operation: '精裁-布', logical_name: '精裁', position: '布帘', unit: '套', qty: 2, status: 'pending', done_qty: 0 },
+      { id: 'op-2', operation: '外帘装袋', logical_name: '外帘装袋', unit: '件', qty: 2, status: 'pending', done_qty: 0 },
     ],
   },
   {
@@ -93,7 +93,7 @@ const positions: ProductionPosition[] = [
     part_short_code: 'QW8Z2N4B',
     scan_url: SCAN_SHA,
     operations: [
-      { id: 'op-3', seq: 1, operation: '韩褶-纱', logical_name: '韩褶', position: '纱帘', unit: '折', qty: 24, status: 'pending', done_qty: 0 },
+      { id: 'op-3', operation: '韩褶-纱', logical_name: '韩褶', position: '纱帘', unit: '折', qty: 24, status: 'pending', done_qty: 0 },
     ],
   },
   {
@@ -108,7 +108,7 @@ const positions: ProductionPosition[] = [
     part_short_code: 'ZX5C7V1N',
     scan_url: SCAN_LT,
     operations: [
-      { id: 'op-4', seq: 1, operation: '精裁-帘头', logical_name: '精裁', position: '帘头', unit: '套', qty: 1, status: 'pending', done_qty: 0 },
+      { id: 'op-4', operation: '精裁-帘头', logical_name: '精裁', position: '帘头', unit: '套', qty: 1, status: 'pending', done_qty: 0 },
     ],
   },
 ]

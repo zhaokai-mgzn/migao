@@ -516,7 +516,7 @@ public class ProductionOperationCommandService {
      * <ol>
      *   <li>{@code routing} —— 被**活跃路线主线**引用（按逻辑名**或**变体名命中；主线存的是逻辑名，
      *       但写面两种写法都收）⇒ 报出路线名，让商家知道「先改哪条主线」；</li>
-     *   <li>{@code route_rule} —— 被**活跃规则**的 {@code operation} 或 {@code after_operation} 命中
+     *   <li>{@code route_rule} —— 被**活跃规则**的 {@code operation} 命中（issue #9851：规则无锚点）
      *       ⇒ 报出触发名（工艺/选项），让商家知道「先删/改哪条规则」；</li>
      *   <li>{@code operation_position} —— 被**矩阵行**引用（该变体对应的 {@code (逻辑名, 部位)} 行里
      *       任一 {@code applicable=true}）⇒ 报出部位，让商家知道「先在哪个部位设为不做」。</li>
@@ -606,7 +606,7 @@ public class ProductionOperationCommandService {
      * 软删引用它的活跃规则，再软删工序 + **级联软删矩阵行**（#4665 C：删干净）。前端**只发一次**请求 ⇒ **没有**
      * 「第一步成功、第二步失败」的中间态。</p>
      *
-     * <p><b>护栏不放宽</b>：护栏①<b>活跃路线主线</b>**照样拦**（主线涉及车间顺序，必须人工确认）；且
+     * <p><b>护栏不放宽</b>：护栏①<b>活跃路线主线</b>**照样拦**（主线是加工单的工序来源，必须人工确认）；且
      * **先判护栏、后摘格/删规则** ⇒ 被拦时**一格都不摘、一条规则都不删**。规则引用改为自动清理
      * （issue #9847：用户删除「上车布」被「韩褶 → 上车布」拦住，界面里没有就地改规则的入口）。</p>
      *
@@ -644,7 +644,7 @@ public class ProductionOperationCommandService {
                     "删除工序未通过校验（" + details.size() + " 条问题）", details,
                     "按每条理由处理：先改主线（把它从该路线去掉），再删它");
         }
-        // 引用它的活跃规则（operation 或 after_operation 命中）—— 与两参版本同一份判据；CAS 之后软删
+        // 引用它的活跃规则（operation 命中，issue #9851 规则无锚点）—— 与两参版本同一份判据；CAS 之后软删
         List<ProductionRouteRule> rulesToDelete = referencingRules(tenantId, logicalName, variantName);
         // 🔴 **命中格必须在抢删除权之前取**：`matchingCells` 靠 `operationsByName`（只取 `deleted=0`）
         // 把 `(逻辑名, 部位)` 解析回变体名 —— CAS 一落库，本行立刻从该目录里消失 ⇒ 解析全落空 ⇒
@@ -741,7 +741,7 @@ public class ProductionOperationCommandService {
         List<ApiResponse.ErrorDetail> details = new ArrayList<>(mainlineGuards(tenantId, logicalName, variantName));
         for (ProductionRouteRule rule : referencingRules(tenantId, logicalName, variantName)) {
             details.add(BusinessException.detail("route_rule", String.format(
-                    "工序「%s」被活跃规则「%s → %s」引用（目标工序或锚点）—— 先删或改那条规则，再删它",
+                    "工序「%s」被活跃规则「%s → %s」引用（目标工序）—— 先删或改那条规则，再删它",
                     logicalName, rule.getTriggerValue(), rule.getOperation())));
         }
         return details;
@@ -762,12 +762,11 @@ public class ProductionOperationCommandService {
         return details;
     }
 
-    /** 护栏②的被删规则集：活跃规则里 {@code operation} 或 {@code after_operation} 命中即算。 */
+    /** 护栏②的被删规则集：活跃规则里 {@code operation} 命中即算（issue #9851：规则无锚点）。 */
     private List<ProductionRouteRule> referencingRules(Long tenantId, String logicalName, String variantName) {
         List<ProductionRouteRule> rules = new ArrayList<>();
         for (ProductionRouteRule rule : productionOperationQueryService.routeRules(tenantId)) {
-            if (!hitsOperation(rule.getOperation(), logicalName, variantName)
-                    && !hitsOperation(rule.getAfterOperation(), logicalName, variantName)) {
+            if (!hitsOperation(rule.getOperation(), logicalName, variantName)) {
                 continue;
             }
             rules.add(rule);

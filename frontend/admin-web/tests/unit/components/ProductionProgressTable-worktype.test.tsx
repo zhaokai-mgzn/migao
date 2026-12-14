@@ -29,7 +29,6 @@ const positions: ProductionPosition[] = [
     operations: [
       {
         id: 'op-1',
-        seq: 1,
         operation: '精裁-布',
         logical_name: '精裁',
         position: '布帘',
@@ -46,7 +45,6 @@ const positions: ProductionPosition[] = [
       },
       {
         id: 'op-2',
-        seq: 2,
         operation: '车缝-布',
         logical_name: '车缝',
         position: '布帘',

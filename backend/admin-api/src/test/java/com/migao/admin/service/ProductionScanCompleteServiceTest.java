@@ -61,7 +61,8 @@ import static org.mockito.Mockito.when;
  *
  * <p><b>红证（改前 / 注入实测，逐条输出见 PR body）</b>：</p>
  * <ol>
- *   <li><b>未确定工序却记账</b>：{@code OPERATION_AMBIGUOUS}（seq 重复）/ {@code SET_ALREADY_COMPLETED}
+ *   <li><b>未确定工序却记账</b>：{@code OPERATION_SELECTION_REQUIRED}（多道待做未绑定，issue #9851）
+ *       / {@code SET_ALREADY_COMPLETED}
  *       / {@code SCAN_NEEDS_SELECTION}（旧码）/ {@code SET_HAS_NO_OPERATIONS}（存量单零关联工序行，
  *       issue #4871）四条路径**零写入** —— 删掉守卫 ⇒ 本文件红；</li>
  *   <li><b>中途失败留残留</b>：CAS 冲突（{@code rows=0}）⇒ 抛 + 释放幂等占位 + 不落结果快照，
@@ -268,15 +269,18 @@ class ProductionScanCompleteServiceTest {
     // ============================================================ ② 未确定工序 ⇒ 拒绝记账
 
     @Test
-    @DisplayName("🔴 未确定①：seq 重复（脏数据）⇒ 422 OPERATION_AMBIGUOUS，且零写入")
-    void ambiguousOperationIsRejectedWithoutWriting() {
+    @DisplayName("🔴 未确定①（issue #9851）：未绑定且多道待做 ⇒ 422 OPERATION_SELECTION_REQUIRED，且零写入")
+    void multiplePendingOperationsRequireSelectionAndDoNotWrite() {
         stubPending(List.of(
-                op(OP_CLOTH, ITEM_CLOTH, 6, "定型-布", "11", "0", new BigDecimal("3.50")),
-                op(OP_GAUZE, ITEM_CLOTH, 6, "打卷-布", "11", "0", new BigDecimal("1.00"))));
+                op(OP_CLOTH, ITEM_CLOTH, 1, "定型-布", "11", "0", new BigDecimal("3.50")),
+                op(OP_GAUZE, ITEM_CLOTH, 2, "打卷-布", "11", "0", new BigDecimal("1.00"))));
 
         assertThatThrownBy(() -> service.complete(body(TOKEN), TENANT, "key-1", WORKER))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("无法确定本次报哪一道");
+                .hasFieldOrPropertyWithValue("code", "OPERATION_SELECTION_REQUIRED")
+                .hasFieldOrPropertyWithValue("httpStatus", 422)
+                .hasMessageContaining("先选一道")
+                .hasMessageContaining("本次未记账");
 
         assertNothingWritten();
     }
@@ -773,6 +777,8 @@ class ProductionScanCompleteServiceTest {
         assertThat(result.get("done_qty")).isEqualTo(new BigDecimal("11"));
         assertThat(result).containsKey("next_operation");
         assertThat(result.get("next_operation")).isNull();
+        assertThat(result).containsKey("next_alternatives");
+        assertThat(result.get("next_alternatives")).isEqualTo(List.of());
         verify(clientRequestIdService).complete(eq(TENANT), eq("key-1"), any());
     }
 
@@ -785,6 +791,40 @@ class ProductionScanCompleteServiceTest {
      * 滤掉 {@code done_qty ≥ qty} 的工序（{@code ProductionService.isDone}）⇒ 本套已无待做工序 ⇒
      * 409 {@code SET_ALREADY_COMPLETED}，一个字节都不写（<b>零写入</b>由断言钉死）。</p>
      */
+    @Test
+    @DisplayName("回执剩余候选（issue #9851）：报完一道后仍有多道待做 ⇒ next_operation=null + next_alternatives 全列")
+    void nextAlternativesListsAllRemainingWhenMultiplePending() {
+        ProcessingPositionOperation first =
+                op(OP_CLOTH, ITEM_CLOTH, 1, "精裁-布", "11", "0", new BigDecimal("3.50"));
+        ProcessingPositionOperation second =
+                op("op-cloth-2", ITEM_CLOTH, 2, "定型-布", "11", "0", new BigDecimal("3.50"));
+        ProcessingPositionOperation third =
+                op("op-cloth-3", ITEM_CLOTH, 3, "复烫-布", "11", "0", new BigDecimal("3.50"));
+        stubPending(List.of(first, second, third));
+        when(positionOperationMapper.selectById("op-cloth-2")).thenReturn(second);
+        when(positionOperationMapper.selectById("op-cloth-3")).thenReturn(third);
+        // CAS 推进后把首道置为完成（回执重解析看到的是真实提交结果）
+        when(positionOperationMapper.advanceDoneQtyIfUnchanged(any(), any(), any(), any(), any(), any()))
+                .thenAnswer(inv -> {
+                    first.setDoneQty(new BigDecimal("11"));
+                    first.setStatus("done");
+                    return 1;
+                });
+
+        Map<String, Object> result =
+                service.complete(picked(TOKEN, OP_CLOTH), TENANT, "key-1", WORKER);
+
+        assertThat(result.get("operation_id")).isEqualTo(OP_CLOTH);
+        assertThat(result).containsKey("next_operation");
+        assertThat(result.get("next_operation")).as("仍有 2 道待做 ⇒ 没有唯一下一道").isNull();
+        assertThat(result).containsKey("next_alternatives");
+        List<?> remaining = (List<?>) result.get("next_alternatives");
+        assertThat(remaining.stream()
+                .map(row -> String.valueOf(((Map<?, ?>) row).get("operation_id"))).toList())
+                .as("剩余候选 = 全部待做（op-cloth-2 + op-cloth-3）")
+                .containsExactlyInAnyOrder("op-cloth-2", "op-cloth-3");
+    }
+
     @Test
     @DisplayName("🔴 换键重扫（刷新后）同一道工序**不会**二次记账：推断已无待做工序 ⇒ 409 + 零写入")
     void differentKeyAfterFullReportDoesNotWriteSecondRowForSameOperation() {
@@ -826,11 +866,12 @@ class ProductionScanCompleteServiceTest {
         stubPending(List.of(op1, op2));
         when(positionOperationMapper.selectById("op-cloth-2")).thenReturn(op2);
 
-        service.complete(body(TOKEN), TENANT, "key-first", WORKER);
+        // issue #9851：未绑定且多道待做 ⇒ 首笔必须显式选一道（不再按顺序猜「下一道」）
+        service.complete(picked(TOKEN, OP_CLOTH), TENANT, "key-first", WORKER);
         op1.setDoneQty(new BigDecimal("11"));
         op1.setStatus("done");
 
-        // 换键（= 刷新后重扫）：服务端**没有**把它当成重复请求，而是推进到下一道并满额记账
+        // 换键（= 刷新后重扫）：此时只剩 op-cloth-2 一道待做 ⇒ 选中它并满额记账
         service.complete(body(TOKEN), TENANT, "key-second", WORKER);
 
         ArgumentCaptor<ProductionWorkLog> captor = ArgumentCaptor.forClass(ProductionWorkLog.class);
@@ -957,6 +998,9 @@ class ProductionScanCompleteServiceTest {
         assertThat(result).containsEntry("next_batch_required", true);
         assertThat(result).containsKey("next_batch_no");
         assertThat(result.get("next_batch_candidates")).isInstanceOf(List.class);
+        // issue #9851：回执恒带「剩余待报候选」键（单道完成 ⇒ 空数组）
+        assertThat(result).containsKey("next_alternatives");
+        assertThat(result.get("next_alternatives")).isEqualTo(List.of());
         // 报工照常落库（批次核对不改变记账判据）
         assertThat(capturedWorkLog().getOperationId()).isEqualTo(OP_CLOTH);
     }

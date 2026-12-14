@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -185,6 +186,23 @@ class AgentProductionControllerTest {
     }
 
     @Test
+    @DisplayName("GET /progress（issue #9851）→ 多道待做 ⇒ current_operation 空串、logical_name/position 为 null")
+    void progressLeavesCurrentOperationEmptyWhenMultiplePending() throws Exception {
+        when(orderMapper.selectOne(any())).thenReturn(order());
+        when(processingOrderMapper.selectActiveByOrderId(ORDER_ID, TENANT)).thenReturn(processingOrder());
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of(
+                op("op-1", 1, "精裁-布", "12.30", false, "pending", "0.00", "0.40", "1.00"),
+                op("op-2", 2, "外帘装袋", "1.00", false, "pending", "0.00", "1.00", "1.00")));
+
+        mockMvc.perform(get("/api/admin/agent/production/progress").param("order_no", ORDER_NO))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.current_operation").value(""))
+                .andExpect(jsonPath("$.data.logical_name").value(nullValue()))
+                .andExpect(jsonPath("$.data.position").value(nullValue()))
+                .andExpect(jsonPath("$.data.pending_operations.length()").value(2));
+    }
+
+    @Test
     @DisplayName("GET /progress → 订单不存在（含跨租户）404")
     void progressUnknownOrderNotFound() throws Exception {
         when(orderMapper.selectOne(any())).thenReturn(null);
@@ -289,7 +307,7 @@ class AgentProductionControllerTest {
                 .andExpect(jsonPath("$.data.order_no").value(ORDER_NO))
                 .andExpect(jsonPath("$.data.processing_order_no").value("JG-20260917-0001"))
                 .andExpect(jsonPath("$.data.processing_status").value("in_processing"))
-                // 行序 = listOperations 的行序（部位升序 → seq 升序），夹具里就是 [op-1, op-2]
+                // 行序 = listOperations 的行序（部位升序 → id 升序，issue #9851 无 seq），夹具里就是 [op-1, op-2]
                 .andExpect(jsonPath("$.data.operations[0].position").value("布帘"))
                 .andExpect(jsonPath("$.data.operations[0].operation_name").value("精裁-布"))
                 .andExpect(jsonPath("$.data.operations[0].logical_name").value("精裁"))
@@ -300,6 +318,7 @@ class AgentProductionControllerTest {
                 .andExpect(jsonPath("$.data.operations[0].scrap_qty").value(0.0))
                 .andExpect(jsonPath("$.data.operations[0].workers[0]").value("王师傅"))
                 .andExpect(jsonPath("$.data.operations[0].last_work_date").value("2026-09-20"))
+                .andExpect(jsonPath("$.data.operations[0].seq").doesNotExist())
                 // 报工明细**倒序**（最近在前，与工人端「操作记录」同一约定）
                 .andExpect(jsonPath("$.data.work_logs[0].work_type").value("rework"))
                 .andExpect(jsonPath("$.data.work_logs[1].work_type").value("normal"))
@@ -320,8 +339,8 @@ class AgentProductionControllerTest {
 
         List<String> opKeys = new ArrayList<>();
         data.path("operations").path(0).fieldNames().forEachRemaining(opKeys::add);
-        assertThat(opKeys).as("工序实例行键集冻结").containsExactlyInAnyOrder(
-                "position", "operation_name", "logical_name", "group_name", "seq", "status",
+        assertThat(opKeys).as("工序实例行键集冻结（issue #9851：不再暴露 seq）").containsExactlyInAnyOrder(
+                "position", "operation_name", "logical_name", "group_name", "status",
                 "required_qty", "qualified_qty", "rework_qty", "scrap_qty",
                 "is_must_finish", "workers", "last_work_date");
 

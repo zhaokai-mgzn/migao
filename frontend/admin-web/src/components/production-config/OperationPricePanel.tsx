@@ -784,7 +784,7 @@ export function OperationPricePanel({
               </p>
             ) : manageConditions.length === 0 ? (
               <p className="mt-2 text-xs text-neutral-400" data-testid="operation-conditions-empty">
-                没有额外条件 —— 无论订单选什么工艺、什么特殊选项，这道工序都按主线做。
+                没有额外条件 —— 无论订单选什么工艺、什么特殊选项，这道工序都做。
               </p>
             ) : (
               <ul className="mt-2 divide-y divide-neutral-100">
@@ -904,35 +904,13 @@ export function OperationPricePanel({
                     value={conditionDraft.action}
                     onChange={(e) => {
                       const action = e.target.value as 'insert' | 'remove'
-                      setConditionDraft((d) => ({ ...d, action, after_operation: '' }))
+                      setConditionDraft((d) => ({ ...d, action }))
                     }}
                   >
                     <option value="insert">做（订单命中时加上这道工序）</option>
                     <option value="remove">不做（订单命中时去掉这道工序）</option>
                   </select>
                 </div>
-
-                {conditionDraft.action === 'insert' && (
-                  <div>
-                    <label className="mb-1 block text-xs text-neutral-600" htmlFor="condition-anchor">
-                      插在哪道工序之后
-                    </label>
-                    <select
-                      id="condition-anchor"
-                      data-testid="condition-anchor"
-                      className={cn(SELECT_CONTROL, 'w-full')}
-                      value={conditionDraft.after_operation}
-                      onChange={(e) => setConditionDraft((d) => ({ ...d, after_operation: e.target.value }))}
-                    >
-                      <option value="">放到最后（末尾）</option>
-                      {logicalOps.map((o) => (
-                        <option key={o} value={o}>
-                          {o}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
 
                 {conditionReasons.length > 0 && (
                   <ul className="space-y-0.5 text-xs text-red-600" data-testid="condition-add-reasons">
@@ -1109,7 +1087,6 @@ export function OperationPricePanel({
                     setNewOption({
                       ...newOption,
                       operation: e.target.value,
-                      after_operation: e.target.value ? op.anchorDefaultFor(e.target.value) : '',
                     })
                   }
                 >
@@ -1120,28 +1097,6 @@ export function OperationPricePanel({
                     </option>
                   ))}
                 </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-neutral-600" htmlFor="new-option-after_operation">
-                  插在哪道工序之后（可选）
-                </label>
-                <select
-                  id="new-option-after_operation"
-                  data-testid="routings-create-option-after_operation"
-                  className={cn(SELECT_CONTROL, 'w-full')}
-                  value={newOption.after_operation}
-                  onChange={(e) => setNewOption({ ...newOption, after_operation: e.target.value })}
-                >
-                  <option value="">放到最后（末尾）</option>
-                  {logicalOps.map((o) => (
-                    <option key={o} value={o}>
-                      {o}
-                    </option>
-                  ))}
-                </select>
-                <p className="mt-1 text-xs text-neutral-400">
-                  已按这道工序现有的位置填好默认值，通常不用改。
-                </p>
               </div>
               {newOptionReasons.length > 0 && (
                 <ul className="space-y-0.5 text-xs text-red-600" data-testid="routings-create-option-reasons">
@@ -1169,7 +1124,7 @@ export function OperationPricePanel({
             </p>
             <p className="text-neutral-500">
               删除后，订单命中这个条件时<strong>不再</strong>增删「{deleteRuleTarget.operation ?? '—'}」这道工序
-              （加工单按当前主线生成）。历史加工单一字不变。
+              （加工单按当前路线工序生成）。历史加工单一字不变。
             </p>
             {ruleDeleteReasons && (
               <ul className="space-y-0.5 text-xs text-red-600" data-testid="route-rule-delete-reasons">

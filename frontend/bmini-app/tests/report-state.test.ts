@@ -194,6 +194,23 @@ describe('④ 回执只认服务端（前端不猜下一道）', () => {
     expect(canReport(after)).toBe(false)
     expect(after.submitting).toBe(false)
   })
+
+  test('多道待选 ⇒ 回执提示选工序，候选上屏且不判本套完成', () => {
+    const before = applyScan(loggedIn(), MAIN_VIEW)
+    const alternatives = [
+      { operation_id: 'op-a', logical_name: '精裁', qty: 1 },
+      { operation_id: 'op-b', logical_name: '三边', qty: 2 },
+    ]
+    const after = applyReceipt(before, {
+      nextOperation: null,
+      nextAlternatives: alternatives,
+      setCompleted: false,
+    })
+    expect(after.receipt).toContain('选接下来要报的工序')
+    expect(after.view?.alternatives).toHaveLength(2)
+    expect(after.view?.completed).toBe(false)
+    expect(after.view?.operation).toBeNull()
+  })
 })
 
 describe('状态机细节（线上事故回归）', () => {

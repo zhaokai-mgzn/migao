@@ -997,7 +997,6 @@ export interface ProcessingOrderUpdateParams {
 /** 工序实例（加工单 × 部位 × 工序；应做数量由算料引擎给出，报工只确认） */
 export interface ProductionOperation {
   id: string
-  seq?: number
   /**
    * ⚠️ **工人端快照名**（变体名，如 `精裁-布`）：其它消费者仍要读它 ⇒ 保留；
    * **web 界面不得直接渲染该键**（issue #4621）—— 界面用 `operationDisplayName()`
@@ -1321,9 +1320,9 @@ export interface PieceworkSummary {
  * 「开了没完」（仅 C 模式）**不在本报表**。三态互斥且完备：`not_started`（从未报过工）/
  * `in_progress`（`0 < done_qty < qty`）/ `completed`（`done_qty ≥ qty`）。
  *
- * ⚠️ `stalled_hours` 的起算点是**上道完成时刻**（`predecessor.done_at`），**不是** `updated_at`
- * （后者会被任何更新污染 ⇒ 会静默给出错数，设计 §6.1 逐字点名）。`threshold_source` 恒为
- * `default`（S3 全局兜底）—— **不得**在前端把它渲染成「业务标准工时」。
+ * issue #9851：没有工序顺序，就没有「上道」；`stalled_hours` 的起算点改为**工序实例创建时刻**
+ * （`operation_created_at`）。`threshold_source` 恒为 `default`（S3 全局兜底）——
+ * **不得**在前端把它渲染成「业务标准工时」。
  */
 /**
  * 精裁输出清单的一行（issue #5693）—— 给裁床的「**裁多长（米）× 几片**」。
@@ -1413,14 +1412,13 @@ export interface StuckPointRow {
     operation_id?: string
     logical_name?: string | null
     position?: string | null
-    seq?: number | null
     unit?: string | null
     qty?: number | null
     done_qty?: number | null
     state?: string
   }
-  /** 立即前道（「上道几点完成」）—— `done_at` 是等待时长的**唯一**起算点 */
-  predecessor?: { operation_id?: string; logical_name?: string | null; seq?: number | null; done_at?: string | null }
+  /** 工序实例创建时刻（issue #9851 起为等待时长的起算点） */
+  operation_created_at?: string | null
   stalled_hours?: number | null
   threshold_hours?: number
   threshold_source?: string
@@ -1509,7 +1507,7 @@ export interface OperationsCatalog {
 }
 
 /**
- * 工艺路线模板（**具名主线 + 适用帘种 + 默认标记**，P2b / issue #4459 起的新结构）。
+ * 工艺路线模板（**具名工序集合 + 适用帘种 + 默认标记**，P2b / issue #4459 起的新结构）。
  *
  * ⚠️ 旧形态（`{curtain_type, craft, operation_count, operations}` 的「部位 × 工艺」展开快照）
  * **已随 P2b 退场**（`GET /routings` 的 javadoc 明写「前端由 P3（#4433）适配」）——
@@ -1523,7 +1521,7 @@ export interface Routing {
   is_default: boolean
   /** 适用帘种集合（取值域同 `OperationPosition.position`：布帘/纱帘/帘头） */
   positions?: string[]
-  /** 主线：**逻辑工序名**的有序序列（如 `["精裁","三边","韩褶"]`） */
+  /** 路线工序：**逻辑工序名**的集合（如 `["精裁","三边","韩褶"]`）；issue #9851 起无顺序语义 */
   mainline?: string[]
   status?: string | null
 }
@@ -1555,18 +1553,18 @@ export interface RouteSignalsResponse {
 
 /** PUT /api/admin/production/routings/{id} body —— **部分更新**：只写出现的字段（issue #4459 §1③） */
 export interface RoutingUpdateParams {
-  /** 改名**只改它**（不给 `mainline` 就不动序列） */
+  /** 改名**只改它**（不给 `mainline` 就不动工序集合） */
   name?: string
   /** 设为默认：**恰一条**（置 true 时服务端把既有默认降级）；⚠️ `false` ⇒ 422（零默认 ⇒ 建单全 fail-closed） */
   is_default?: boolean
-  /** 主线：逻辑工序名的有序序列（seq 由服务端归一为 1..N） */
+  /** 路线工序：逻辑工序名的集合（顺序无业务语义，issue #9851） */
   mainline?: string[]
   /** 适用帘种集合 */
   positions?: string[]
   status?: string
 }
 
-/** POST /api/admin/production/routings body（新建路线；初版主线可缺省，随后在编辑区排） */
+/** POST /api/admin/production/routings body（新建路线；初版路线工序可缺省，随后在编辑区添加） */
 export interface RoutingCreateParams {
   name: string
   mainline?: string[]
@@ -1576,8 +1574,7 @@ export interface RoutingCreateParams {
 }
 
 // ── 新模型只读面（issue #4500 = 母单 #4423 的 P2c，P3 #4433 的消费面）──
-// ⚠️ 两个端点都**只读**（写面留 v1b）。顺序由服务端定（Java 侧显式比较器，环境无关）——
-//    前端**不得**重排（重排会与服务端口径分叉）。
+// ⚠️ 两个端点都**只读**（写面留 v1b）。列表顺序只为展示稳定，不承载工序先后语义（issue #9851）。
 
 /**
  * 价目一行：**一道逻辑工序 = 一个单价**（issue #4937 / #4951 去部位化彻底版之后的终态）。
@@ -1787,10 +1784,6 @@ export interface RouteRule {
   action?: string | null
   /** 目标工序（逻辑名）—— issue #4643 起写面落库前归一、读面返回前同样归一（存量行兜底） */
   operation?: string | null
-  /** `insert` 的锚点工序（逻辑名）；`null` = 追加末尾 */
-  after_operation?: string | null
-  /** 规则应用顺序（`remove` 不先于 `insert` 完全由它决定）—— 顺序敏感 */
-  priority?: number | null
   status?: string | null
   /**
    * 客户单价 —— **元/套**（V77；行业口径：特殊选项按**套**收费）。
@@ -1827,14 +1820,10 @@ export interface RouteRuleCreateParams {
   trigger_kind?: RouteRuleTriggerKind
   /** 触发值 —— `craft`/`processing_item` 必须**存在于对应词表**；`option` 可新建（#4389 join key 纪律） */
   trigger_value: string
-  /** 动作：`insert` 插入 / `remove` 移除；省略 = `insert`（老调用方行为不变） */
+  /** 动作：`insert` 加上 / `remove` 去掉；省略 = `insert`（老调用方行为不变） */
   action?: 'insert' | 'remove'
   /** 目标工序（**逻辑工序名**，与 `production_route_rules.operation` 逐字一致，如 `精裁`） */
   operation: string
-  /** 插入锚点（逻辑工序名）；省略 / `null` = 追加末尾（`remove` 不接受锚点） */
-  after_operation?: string | null
-  /** 规则应用顺序（越小越先）；省略 / `null` = 后端默认顺序 */
-  priority?: number | null
   /** 对客单价（**元/套**）；`null` = 未定价。**只允许 `trigger_kind='option'`**（两套账不互读） */
   customer_unit_price?: number | string | null
   /**

@@ -16,7 +16,6 @@ import type { FinishedInboundView } from '../utils/labels/finishedInbound'
 /** 工序实例（契约 1：positions[].operations[]） */
 export interface ProductionOperation {
   id: string
-  seq: number
   /**
    * **快照/变体名**（如 `精裁-布`）—— `operationDisplayName(op)` 的兜底分支取的就是
    * `op.operation`（`logical_name` 缺 ⇒ 显示本字段原文）。
@@ -213,7 +212,7 @@ export interface ScanPositionView {
   position_name?: string | null
 }
 
-/** 一屏上的「这次报哪一道」（切片 ② 的 A 模式：系统推断 + 一键改）。 */
+/** 一屏上的「这次报哪一道」（切片 ② 的 A 模式：唯一候选/工人绑定 + 显式选择）。 */
 export interface ScanOperationView {
   operation_id: string
   logical_name?: string | null
@@ -224,10 +223,9 @@ export interface ScanOperationView {
   qty: number
   /** null = **未定价**（≠ 0 元，issue #4696）：可照常完工，但不产生计件金额 */
   unit_price: number | null
-  seq?: number | null
   status?: string | null
-  /** inferred = 系统推断的下一道；picked = 工人一键改 */
-  determined_by?: 'inferred' | 'picked' | null
+  /** only = 只剩唯一一道待做；worker = 按工人绑定自动选中；picked = 工人显式选 */
+  determined_by?: 'only' | 'worker' | 'picked' | null
   /** true = 本部位已做完，系统换到了**套级**工序（打卷/装袋/发货） */
   rerouted?: boolean
   /** 套级回落时的承载部位（工人知道去哪做） */
@@ -239,7 +237,6 @@ export interface ScanAlternativeView {
   operation_id: string
   logical_name?: string | null
   position?: string | null
-  seq?: number | null
   qty: number
   unit?: string | null
 }
@@ -251,7 +248,6 @@ export interface ScanOverviewOperationView {
   logical_name?: string | null
   /** 显示用部位（逻辑名带部位时才有值，同 `ScanOperationView.position` 口径） */
   position?: string | null
-  seq?: number | null
   /** 应做数量 */
   qty: number
   unit?: string | null
@@ -330,8 +326,10 @@ export interface ScanCompleteResult extends ReportResult {
   /** 本套工序明细（issue #4967）：与解析面**同一份**（原样透传，不在回执里另算一遍） */
   set_overview?: ScanSetOverviewView | null
   set_completed?: boolean | null
-  /** 下一道待领工序；null = 未知（尽力而为：缺它**不影响**本次领活已成功） */
+  /** 剩余待报的唯一工序；null = 无唯一候选（多道待选/已完成） */
   next_operation?: ScanOperationView | null
+  /** 剩余待报的全部候选（issue #9851：多道时由工人显式选） */
+  next_alternatives?: ScanAlternativeView[] | null
   /** 成品入库块（issue #8287）：本套最后一道报工 ⇒ 服务端自动入库并随回执下发；缺 = 本笔不入库 */
   finished_inbound?: FinishedInboundView | null
 }

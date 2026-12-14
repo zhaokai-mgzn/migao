@@ -167,18 +167,25 @@ class ProductionTodoServiceTest {
         assertThat(todo.get("criterion")).isEqualTo(ProductionTodoService.CRITERION_STUCK);
         // 等待时长逐值等于判据服务算出的那个数（本类不重算）
         assertThat(evidenceOf(todo).get("stalled_hours")).isEqualTo(row.get("stalled_hours"));
-        assertThat(evidenceOf(todo).get("predecessor_done_at")).isEqualTo(
-                firstRowMap(row.get("predecessor")).get("done_at"));
+        // issue #9851：证据改为工序实例创建时刻（没有 predecessor / 前道字段）
+        assertThat(evidenceOf(todo).get("operation_created_at")).isEqualTo(row.get("operation_created_at"));
+        assertThat(evidenceOf(todo)).doesNotContainKey("predecessor_done_at");
+        assertThat(row).doesNotContainKey("predecessor");
         // 阈值与来源**透传**（不另设阈值、不吞掉来源）
         assertThat(statsOf(overview).get("stuck_threshold_hours")).isEqualTo(report.get("threshold_hours"));
         assertThat(statsOf(overview).get("threshold_source")).isEqualTo(report.get("threshold_source"));
         assertThat(evidenceOf(todo).get("threshold_source")).isEqualTo(report.get("threshold_source"));
         // 三态进度原样透传
         assertThat(statsOf(overview).get("operations")).isEqualTo(report.get("states"));
-        // 文案照存活性校验结论逐字写：「上道做完后等了 N 小时没人领」
+        // issue #9851：标题/证据从「卡在哪 / 上道」改为「待开工 / 工序实例创建时刻」
+        assertThat(todo.get("type_label")).isEqualTo("待开工");
         assertThat(String.valueOf(todo.get("title")))
-                .contains("上道做完后等了 6.0 小时没人领")
-                .contains(ORDER_NO);
+                .contains("已等待 6.0 小时还没开工")
+                .contains(ORDER_NO)
+                .doesNotContain("上道");
+        assertThat(String.valueOf(todo.get("reason")))
+                .contains("工序实例创建后已等待 6.0 小时")
+                .doesNotContain("上一道");
         // 可点即办：落到该订单（挂到对象上，不是死链）
         assertThat(todo.get("link")).isEqualTo("/pages/production/order-detail/index?orderId=" + ORDER_ID);
     }
@@ -199,7 +206,7 @@ class ProductionTodoServiceTest {
     @Test
     @DisplayName("🔴「做了一半」只作进度、不作告警：in_progress 不进待办，三态计数照给")
     void halfDoneIsProgressNotAnAlarm() {
-        // 上道早就完成（等了 6 小时），这道报了 6/11 米 —— 有人扫过，不是「没人领」
+        // 这道已创建 6 小时且报了 6/11 米 —— 有人扫过，不是「没人领」
         when(orderSetMapper.selectList(any())).thenReturn(List.of(set()));
         when(positionOperationMapper.selectList(any())).thenReturn(List.of(
                 op("op-prev", 1, "精裁-布", "11", "11", NOW.minusHours(6)),
@@ -512,13 +519,16 @@ class ProductionTodoServiceTest {
                 processingOrderMapper, positionOperationMapper, newLifecycleService());
     }
 
-    /** 卡点场景：前道已完成（{@code stalledHours} 小时前）+ 这道没开工。 */
+    /** 卡点场景（issue #9851）：这道没开工且**实例创建**在 {@code stalledHours} 小时前。 */
     private void setUpStuckScenario(double stalledHours, double thresholdHours) {
         service = newService(thresholdHours);
+        ProcessingPositionOperation previous = op("op-prev", 1, "精裁-布", "11", "11",
+                NOW.minusHours(6));
+        previous.setCreatedAt(NOW.minusHours(6));
+        ProcessingPositionOperation waiting = op("op-next", 2, "三边", "11", "0", null);
+        waiting.setCreatedAt(NOW.minusMinutes((long) (stalledHours * 60)));
         when(orderSetMapper.selectList(any())).thenReturn(List.of(set()));
-        when(positionOperationMapper.selectList(any())).thenReturn(List.of(
-                op("op-prev", 1, "精裁-布", "11", "11", NOW.minusMinutes((long) (stalledHours * 60))),
-                op("op-next", 2, "三边", "11", "0", null)));
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of(previous, waiting));
         when(processingOrderMapper.selectList(any())).thenReturn(List.of(processingOrder()));
         when(orderMapper.selectList(any())).thenReturn(List.of(order("shipped")));
     }

@@ -198,7 +198,10 @@ public class ProductionRoutingCommandService {
         if (body.containsKey("mainline")) {
             validateMainline(mainline, tenantId);
         }
-        List<String> previous = stringList(template.getMainline());
+        List<String> previousRaw = stringList(template.getMainline());
+        // 存量主线可能仍是变体名（读面会归一）⇒ 集合比较必须用归一后的形态，
+        // 否则「只换顺序」在旧行上会被误判成变更（issue #9851）。
+        List<String> previous = normalizeMainline(previousRaw);
 
         if (body.containsKey("name")) {
             String name = requiredText(body.get("name"), "name");
@@ -243,15 +246,28 @@ public class ProductionRoutingCommandService {
             template.setStatus(status);
         }
         if (body.containsKey("mainline")) {
+            // 路线是**无序工序集合**（issue #9851）：只换顺序不算变更，保留库内既有顺序；
+            // 增删工序时也保留旧工序的相对位置，新工序按提交顺序追加（顺序不承载业务语义）。
+            Set<String> submitted = new LinkedHashSet<>(mainline);
+            if (submitted.equals(new LinkedHashSet<>(previous))) {
+                mainline = previousRaw;
+            } else {
+                LinkedHashSet<String> merged = new LinkedHashSet<>(previous);
+                merged.retainAll(submitted);
+                for (String name : mainline) {
+                    merged.add(name);
+                }
+                mainline = new ArrayList<>(merged);
+            }
             template.setMainline(mainline);
         }
         template.setUpdatedAt(OffsetDateTime.now());
         productionRouteTemplateMapper.updateById(template);
 
-        List<String> after = stringList(template.getMainline());
-        if (!previous.equals(after)) {
+        List<String> after = normalizeMainline(stringList(template.getMainline()));
+        if (!new LinkedHashSet<>(previous).equals(new LinkedHashSet<>(after))) {
             appendVersion(template, tenantId, after);
-            log.info("改工艺路线主线: tenantId={}, routingId={}, {} 道 -> {} 道",
+            log.info("改工艺路线工序集合: tenantId={}, routingId={}, {} 道 -> {} 道",
                     tenantId, template.getId(), previous.size(), after.size());
         }
         return productionOperationQueryService.templateView(template);
@@ -429,9 +445,10 @@ public class ProductionRoutingCommandService {
      *   <li>{@code customer_unit_price} **只允许 {@code trigger_kind='option'}**（craft/加工项行必须
      *       为空，否则 422）—— 「两套账不互读」的既有边界（工艺变体按工序单价**计件**、特殊选项按
      *       **套**对客收费），**不许放宽**；</li>
-     *   <li>{@code action} ∈ {@code insert} / {@code remove}；{@code operation} / {@code after_operation}
-     *       用**逻辑工序名**（复用既有校验）；{@code remove} 不接受锚点；</li>
-     *   <li>目标工序 / 锚点不在工序库 ⇒ <b>422</b>（规则命中后插不进来 = 黑洞，V72 种子同款护栏）；</li>
+     *   <li>{@code action} ∈ {@code insert} / {@code remove}；{@code operation} 用**逻辑工序名**
+     *       （复用既有校验）；规则无锚点、无优先级（issue #9851，老客户端传来的
+     *       {@code after_operation} / {@code priority} 被忽略）；</li>
+     *   <li>目标工序不在工序库 ⇒ <b>422</b>（规则命中后加不进工序集合 = 黑洞，V72 种子同款护栏）；</li>
      *   <li><b>目标工序必须在规则**生效的每个部位**上解析得到库行</b>（{@code variantNameOf}，与实例化侧
      *       **同一份判据**；issue #6428）⇒ 否则 <b>422</b> ——「工序存在、但这条规则把它用到了没有该变体的
      *       部位」正是 #6420 的形态（规则今天存得下，等有订单命中才在**生产环节**整单 fail-closed）；</li>
@@ -457,8 +474,6 @@ public class ProductionRoutingCommandService {
         // `normalizeOperationName` 一份（**不在此另存映射**）；幂等：逻辑名再归一不变。
         String operation = productionOperationQueryService.normalizeOperationName(
                 requiredText(body == null ? null : body.get("operation"), "operation"));
-        String afterOperation = productionOperationQueryService.normalizeOperationName(
-                optionalText(body == null ? null : body.get("after_operation")));
         String action = optionalText(body == null ? null : body.get("action"));
         if (action == null) {
             action = "insert";   // 反向护栏：老调用方只有 insert（端点此前写死 insert）
@@ -506,10 +521,6 @@ public class ProductionRoutingCommandService {
                             + "**计件**（给工人），两套账不互读，这条规则不能带对客单价",
                     TRIGGER_KINDS.contains(triggerKind) ? triggerKind : "该类型")));
         }
-        if ("remove".equals(action) && afterOperation != null) {
-            details.add(BusinessException.detail("after_operation",
-                    "「移除」动作没有锚点（锚点只对「插入」有意义）—— 请清掉 after_operation，或把动作改成 insert"));
-        }
         // 工序库目录（一次取回、复用）：规则写面的**存在性**与**部位可解析性**读同一份目录
         // （`operationsByName` = 实例化侧 `catalogByName` 的同源视图）—— 不另造第二份映射表。
         Map<String, Map<String, Object>> catalog = productionOperationQueryService.operationsByName(tenantId);
@@ -528,13 +539,9 @@ public class ProductionRoutingCommandService {
                 details.add(BusinessException.detail("operation", unresolvedReason));
             }
         }
-        if (afterOperation != null && !logicalOperationExists(afterOperation, catalog)) {
-            details.add(BusinessException.detail("after_operation", String.format(
-                    "锚点工序「%s」不在工序库里 ⇒ 插不到它后面（会落到末尾，与商家预期不符）", afterOperation)));
-        }
         if (!details.isEmpty()) {
             throw BusinessException.validationError("条件工序规则校验未通过", details,
-                    "按上面每一条改：触发类型 / 触发值 / 动作 / 目标工序 / 锚点 / 对客单价 —— 全部合规后重试");
+                    "按上面每一条改：触发类型 / 触发值 / 动作 / 目标工序 / 对客单价 —— 全部合规后重试");
         }
         BigDecimal price = optionalCustomerPrice(body == null ? null : body.get("customer_unit_price"));
 
@@ -550,12 +557,11 @@ public class ProductionRoutingCommandService {
                 throw BusinessException.conflict(
                         String.format("「%s」触发的规则已存在（同一条「%s %s」的规则）",
                                 triggerValue, actionText(action), operation),
-                        "要换目标工序 / 锚点请先停用旧规则；"
+                        "要换目标工序请先停用旧规则；"
                                 + "特殊选项改单价请编辑那条规则的对客单价");
             }
         }
 
-        Integer priority = optionalInt(body == null ? null : body.get("priority"));
         ProductionRouteRule row = ProductionRouteRule.builder()
                 .tenantId(tenantId)
                 .triggerKind(triggerKind)
@@ -563,8 +569,6 @@ public class ProductionRoutingCommandService {
                 .position(rulePosition)
                 .action(action)
                 .operation(operation)
-                .afterOperation(afterOperation)
-                .priority(priority != null ? priority : nextRulePriority(tenantId))
                 .customerUnitPrice(price)
                 .status("active")
                 .createdAt(OffsetDateTime.now())
@@ -584,8 +588,6 @@ public class ProductionRoutingCommandService {
         result.put("position", row.getPosition());
         result.put("action", row.getAction());
         result.put("operation", row.getOperation());
-        result.put("after_operation", row.getAfterOperation());
-        result.put("priority", row.getPriority());
         result.put("customer_unit_price", price);
         return result;
     }
@@ -686,17 +688,6 @@ public class ProductionRoutingCommandService {
         return "remove".equals(action) ? "移除" : "插入";
     }
 
-    /** 新规则的默认优先级 = 本租户现有**最大优先级 + 10**（保证排在最后生效，顺序确定）。 */
-    private int nextRulePriority(Long tenantId) {
-        int max = 0;
-        for (ProductionRouteRule rule : productionOperationQueryService.routeRules(tenantId)) {
-            if (rule.getPriority() != null && rule.getPriority() > max) {
-                max = rule.getPriority();
-            }
-        }
-        return max + 10;
-    }
-
     /**
      * 该**逻辑工序名**是否在该租户工序库里存在。
      *
@@ -791,21 +782,6 @@ public class ProductionRoutingCommandService {
             normalized.add(productionOperationQueryService.normalizeOperationName(name));
         }
         return normalized;
-    }
-
-    /** 可空整数（`null` / 空串 ⇒ `null`；非整数 ⇒ 422）。 */
-    private static Integer optionalInt(Object value) {
-        String text = value == null ? "" : String.valueOf(value).trim();
-        if (text.isEmpty()) {
-            return null;
-        }
-        try {
-            return Integer.valueOf(text);
-        } catch (NumberFormatException e) {
-            throw BusinessException.validationError("优先级必须是整数",
-                    List.of(BusinessException.detail("priority", "优先级必须是整数")),
-                    "填一个整数（越大越晚生效），或留空由系统排在最后");
-        }
     }
 
     /** 可空文本（`null` / 空白 ⇒ `null`）。 */

@@ -18,10 +18,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 🧱 <b>类级元守卫（issue #9847）：删除工序的「活跃规则引用」判定与一键清理只能有一份</b>。
  *
  * <h2>为什么只修一处 = 没修</h2>
- * 缺陷本体不是「少删了一条规则」，而是<b>规则引用判定（operation / after_operation）在删除入口之间
- * 各写了一份</b>：两参删除仍用严格护栏、一键删除要在同一事务里自动清理引用规则 —— 若有人再写一份
- * 「只查 operation」「换个循环读 routeRules」的判定，就会出现「一个入口拦得对、另一个入口删不干净 /
- * 误删无关规则」的两把尺，而没有任何行为断言会先红。
+ * 缺陷本体不是「少删了一条规则」，而是<b>规则引用判定在删除入口之间各写了一份</b>：两参删除仍用
+ * 严格护栏、一键删除要在同一事务里自动清理引用规则 —— 若有人再写一份「换个循环读 routeRules」的
+ * 判定，就会出现「一个入口拦得对、另一个入口删不干净 / 误删无关规则」的两把尺，而没有任何行为断言
+ * 会先红。issue #9851 起规则**只按目标工序**引用（历史 `after_operation` 不再参与），判据据此改钉。
  *
  * <h2>判据（每条都会红）</h2>
  * <ol>
@@ -29,12 +29,12 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   <li><b>规则只允许从共享入口读一次</b>：{@code ProductionOperationCommandService} 里对
  *       {@code productionOperationQueryService.routeRules(...)} 的调用必须恰好 1 处 = {@code referencingRules}；
  *       别处再写一份引用判定 ⇒ 红。</li>
- *   <li><b>共享判定同时看目标工序与锚点</b>：{@code referencingRules} 必须同时用
- *       {@code hitsOperation(rule.getOperation(), …)} 与 {@code hitsOperation(rule.getAfterOperation(), …)}
- *       （少一条 ⇒ 悬空规则 / 漏删）。</li>
+ *   <li><b>共享判定只按目标工序（无锚点）</b>：{@code referencingRules} 必须用
+ *       {@code hitsOperation(rule.getOperation(), …)}，且**不得**再读历史
+ *       {@code getAfterOperation()}（issue #9851 锚点已退役）。</li>
  *   <li><b>一键删除必须调用共享清理</b>：{@code deleteDetaching} 必须取 {@code referencingRules(...)}
  *       并用 {@code productionRouteRuleMapper.markDeletedByIdAndTenant(...)} 软删（只判不删 = 改前病根）。</li>
- *   <li><b>判别力自证</b>：在合成语料上注入第二处循环 / 去掉锚点判定 / 只判不删 ⇒ 同一套判定各自判红。</li>
+ *   <li><b>判别力自证</b>：在合成语料上注入第二处循环 / 加回锚点判定 / 只判不删 ⇒ 同一套判定各自判红。</li>
  * </ol>
  *
  * <p>⚠️ 本判据读<b>源码文本</b>（不做 AST，与 {@code ProductionOperationDeleteCasMetaGuardTest} /
@@ -62,11 +62,11 @@ class ProductionOperationRuleReferenceGuardTest {
     }
 
     @Test
-    @DisplayName("#9847 判据 3：共享判定同时看目标工序与锚点")
-    void referencingRulesChecksTargetAndAnchor() throws IOException {
+    @DisplayName("#9847 判据 3：共享判定只按目标工序（无锚点）")
+    void referencingRulesChecksTargetOnly() throws IOException {
         String body = methodBody(read(), "private List<ProductionRouteRule> referencingRules(");
-        assertThat(checksTargetAndAnchor(body))
-                .as("必须同时命中 operation 与 after_operation（少一条 ⇒ 悬空规则 / 漏删）")
+        assertThat(checksTargetOnly(body))
+                .as("必须按 operation 命中，且不得再读已退役的 after_operation（否则会误删无关规则）")
                 .isTrue();
     }
 
@@ -83,7 +83,7 @@ class ProductionOperationRuleReferenceGuardTest {
     }
 
     @Test
-    @DisplayName("#9847 判别力自证：第二处循环 / 去掉锚点 / 只判不删 均判红")
+    @DisplayName("#9847 判别力自证：第二处循环 / 加回锚点 / 只判不删 均判红")
     void scannerHasDiscriminatingPower() {
         String goodLoop = "for (ProductionRouteRule rule : productionOperationQueryService.routeRules(tenantId)) {}";
         String secondLoop = goodLoop + "\nfor (ProductionRouteRule r : productionOperationQueryService.routeRules(tenantId)) {}";
@@ -93,8 +93,8 @@ class ProductionOperationRuleReferenceGuardTest {
         String targetOnly = "hitsOperation(rule.getOperation(), logicalName, variantName)";
         String targetAndAnchor = targetOnly
                 + "\n&& hitsOperation(rule.getAfterOperation(), logicalName, variantName)";
-        assertThat(checksTargetAndAnchor(targetOnly)).as("只查目标工序必须判红").isFalse();
-        assertThat(checksTargetAndAnchor(targetAndAnchor)).as("目标 + 锚点都查必须判绿").isTrue();
+        assertThat(checksTargetOnly(targetOnly)).as("只查目标工序（无锚点）必须判绿").isTrue();
+        assertThat(checksTargetOnly(targetAndAnchor)).as("加回锚点判定必须判红").isFalse();
 
         String judgeOnly = "List<ProductionRouteRule> rulesToDelete = referencingRules(tenantId, logicalName, variantName);";
         String judgeAndDelete = judgeOnly
@@ -109,9 +109,9 @@ class ProductionOperationRuleReferenceGuardTest {
         return Files.readString(COMMAND_SERVICE, StandardCharsets.UTF_8);
     }
 
-    private static boolean checksTargetAndAnchor(String body) {
+    private static boolean checksTargetOnly(String body) {
         return body.contains("hitsOperation(rule.getOperation()")
-                && body.contains("hitsOperation(rule.getAfterOperation()");
+                && !body.contains("hitsOperation(rule.getAfterOperation()");
     }
 
     private static int count(String source, Pattern pattern) {

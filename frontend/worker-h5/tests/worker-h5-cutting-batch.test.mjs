@@ -177,7 +177,7 @@ const BASE_VIEW = {
   position: { order_item_id: 'oi-cloth', position_kind: '布帘', position_name: '布帘' },
   operation: {
     operation_id: 'op-cut', logical_name: '裁剪', position: '布帘', unit: '米', qty: 10,
-    unit_price: 2.5, seq: 1, status: 'pending', determined_by: 'inferred', rerouted: false,
+    unit_price: 2.5, status: 'pending', determined_by: 'only', rerouted: false,
   },
   alternatives: [],
   set_progress: { total: 2, done: 0, percent: 0 },
@@ -189,7 +189,7 @@ const BASE_VIEW = {
         position_kind: '布帘',
         position_name: '布帘',
         operations: [
-          { operation_id: 'op-cut', logical_name: '裁剪', position: '布帘', seq: 1, qty: 10, unit: '米', unit_price: 2.5, status: 'pending', done_qty: 0 },
+          { operation_id: 'op-cut', logical_name: '裁剪', position: '布帘', qty: 10, unit: '米', unit_price: 2.5, status: 'pending', done_qty: 0 },
         ],
       },
     ],
@@ -235,7 +235,8 @@ const receipt = (over = {}) => ({
       set_no: 3, position: { order_item_id: 'oi-cloth', position_name: '布帘' }, rerouted: false,
       set_progress: { total: 2, done: 1, percent: 50 }, set_completed: false,
       next_operation: { operation_id: 'op-sew', logical_name: '车位', position: '布帘', qty: 10, unit: '米' },
-      // 下一屏批次判据（issue #7647）：默认「下一道 = 车位」⇒ 不需要批次
+      next_alternatives: [],
+      // 下一屏批次判据（issue #7647）：默认「待报工序 = 车位」⇒ 不需要批次
       next_batch_required: false, next_batch_no: null, next_batch_candidates: [],
       ...over,
     },

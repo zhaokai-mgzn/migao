@@ -52,6 +52,7 @@ test('🔴 旧码 ⇒ 进「选套/选部位」态，且**绝不默认第 1 套*
   assert.match(html, /选套/, '必须有显式选套入口')
   assert.match(html, /第 1 套/, '第 1 套只能作为**候选**出现（不是默认选中）')
   assert.match(html, /第 2 套/)
+  assert.match(html, /选完套 \+ 部位即可报工 —— 多道待做时在屏上选一道。/, '旧码提示必须与新口径一致（多道待做在屏上选）')
   // 🔴 部位按钮**只在选了套之后**才出现 —— 两跳都是工人的显式动作（不替工人猜）
   assert.ok(!html.includes('data-order-item-id'), '未选套之前不得出现部位按钮')
   const afterSet = renderPage(reduce(s, { type: 'pickSet', setId: 'set-1', setNo: 1 }), DEGRADED)
@@ -116,11 +117,11 @@ test('🔴 旧码收口：选完套 + 部位 ⇒ 重新解析出部位级视图 
   // 选择态：仍然没有报工按钮（工序未确定 ⇒ 防呆⑤）
   assert.ok(!/id="wh5-report"/.test(renderPage(s, DEGRADED)), '选择态不得直接出现报工按钮')
 
-  // 服务端按 (token, 套, 部位) 重新解析 ⇒ 部位级视图（工序由系统推断，前端不猜）
+  // 服务端按 (token, 套, 部位) 重新解析 ⇒ 部位级视图（工序由服务端确定，前端不猜）
   const resolved = {
     granularity: 'set_position', set_no: 2, set_index: 1,
     position: { order_item_id: 'oi-2', position_name: '纱帘' },
-    operation: { operation_id: 'op-9', logical_name: '定型', unit: '米', qty: 8, determined_by: 'inferred' },
+    operation: { operation_id: 'op-9', logical_name: '定型', unit: '米', qty: 8, determined_by: 'only' },
     alternatives: [], needs_selection: [], completed: false,
   }
   const done = reduce(s, { type: 'resolved', view: resolved })
