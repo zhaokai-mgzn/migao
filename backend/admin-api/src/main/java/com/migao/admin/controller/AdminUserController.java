@@ -94,14 +94,19 @@ public class AdminUserController {
     @RequirePermission("employee:create")
     public ApiResponse<User> createUser(@RequestBody Map<String, Object> body) {
         Long tenantId = TenantContext.getTenantId();
-        String phone = (String) body.get("phone");
-        if (phone == null || phone.isBlank()) {
-            throw BusinessException.validationError("手机号不能为空");
-        }
+        // 手机号**选填**（2026-12-14 用户裁定「新增员工时手机号要改成选填，不能必填」）：
+        // 员工登录走「用户名@企业编码 + 密码」（#5485），手机号只是档案/通知字段 ⇒ 缺省 = NULL
+        // （不是空串：null 才是「未填写」，也避开唯一性查询里的 `phone = ''` 误命中）。
+        String phone = StringUtils.hasText((String) body.get("phone")) ? ((String) body.get("phone")).trim() : null;
         // 员工登录用户名（issue #5485）：`username` 是**新列的实名**，不再是 phone 的兜底别名
         // （口径见 LoginIdentifiers：格式校验 + 租户内唯一 + 统一转小写）。
         String username = (String) body.get("username");
-        String password = (String) body.get("password"); // 可选，不传则默认用手机号
+        // 但「一个登录标识都没有」的账号永远登不进来（短信登录拒绝员工角色，见 auth.employee-login 族）
+        // ⇒ 手机号与用户名至少一个（页面新建本就强制用户名，这条只拦 API 直连）。
+        if (phone == null && !StringUtils.hasText(username)) {
+            throw BusinessException.validationError("手机号与登录用户名至少填写一个：两个都为空时员工无法登录");
+        }
+        String password = (String) body.get("password"); // 可选，不传则该账号无密码
         String name = (String) body.getOrDefault("name", "");
         String position = (String) body.getOrDefault("position", "");
 
