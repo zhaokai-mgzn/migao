@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { cuttingHeightApi, productionApi } from '@/lib/api'
+import { deleteOperationPosition } from '@/lib/api-operation-positions'
 // 就绪度判据的**单一真值**（issue #6573）：板子的五步体检卡与跨页主线**都调这里** ——
 // 同一个概念两个载体 = 同一屏两个互相矛盾的数（#5858 的实测形态）。本模块只借用「缺哪条基础路线」
 // 这一条判据，板子仍持有卡的文案（那属于呈现，不属于功能体）。
@@ -658,8 +659,31 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     setCellReasons(null)
   }
 
-  const submitVariant = async (id: string, payload: ProductionOperationUpdateParams) => {
+  /**
+   * **残留价目行清理**（issue #9830 / #9837）：工序已从工序库删除、只剩这张单价行。
+   *
+   * 护栏不在前端：写面自己按读面同一把尺判（仍能解析到工序——含已停用——一律 422），
+   * 前端把 422 的逐条理由就地显示，**不**静默吞掉、也**不**自己再判一遍（那就是第二份口径）。
+   */
+  const removeOrphanCell = async (cell: OperationPosition | null) => {
+    if (!cell?.id) return
     setVariantBusy(true)
+    setOpLevelReasons(null)
+    try {
+      await deleteOperationPosition(String(cell.id))
+      toast.success('已清理这条残留单价行')
+      setManageOp(null)
+      await load()
+    } catch (e) {
+      console.error(e)
+      setOpLevelReasons(routingAdminGuardReasons(e))
+      if (!isErrorToastShown(e)) toast.error('清理失败')
+    } finally {
+      setVariantBusy(false)
+    }
+  }
+
+  const submitVariant = async (id: string, payload: ProductionOperationUpdateParams) => {    setVariantBusy(true)
     setVariantReasons(null)
     try {
       await productionApi.updateOperation(id, payload)
@@ -802,7 +826,7 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     newOpOpen, setNewOpOpen, newOp, setNewOp, newOpReasons, setNewOpReasons, qtyRuleNotice, setQtyRuleNotice,
     newKind, setNewKind, newOption, setNewOption, newOptionReasons, setNewOptionReasons, busy,
     // 派生
-    libraryOps, libraryByName, allLibraryById, orphanOps, matrixRows, logicalOps, optionNames, orphanRows,
+    libraryOps, libraryByName, allLibraryById, allLibraryByName, orphanOps, matrixRows, logicalOps, optionNames, orphanRows,
     operationsRows, workshopGroups, visibleMatrixRows, visibleWorkshopGroups, unpricedCount,
     qtyRuleMissingOf, fallbackOpByName, idsByName, manageOpEntry, manageRow, manageOpCells, variantsOf,
     manageVariants, manageUnlinked, manageTargetOp, manageConditions, routeList, anchorDefaultFor,
@@ -816,7 +840,7 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     // 写面
     openCreateOperation, createOperation, createOptionRule, createCondition, openConditionForm,
     switchConditionKind, closeManage, openManageFor, cellKeyOf, submitCell, saveCellPrice,
-    cancelCellEdit, submitVariant, openDeleteOpByName, removeOpByName, disableOpByName, enableOpByName,
+    cancelCellEdit, submitVariant, removeOrphanCell, openDeleteOpByName, removeOpByName, disableOpByName, enableOpByName,
     isDisabled, removeRule, saveRulePrice, cancelRulePrice,
   }
 }

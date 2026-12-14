@@ -459,4 +459,62 @@ class ProductionOperationPositionCommandServiceTest {
         verify(priceVersionMapper, never())
                 .insert(any(ProductionOperationPositionPriceVersion.class));
     }
+
+    // ── 残留价目行清理（issue #9830 / #9837）──
+
+    @Test
+    @DisplayName("残留价目行（工序已删 ⇒ 读面解析不到变体）可软删 —— 商家终于有清理出口")
+    void orphanPriceRowCanBeSoftDeleted() {
+        when(productionOperationPositionMapper.selectById(ROW_ID)).thenReturn(row("0.40", true, 0));
+        // 工序库为空 ⇒ `positionRowView` 的 `variant_operation_id` 解析不到 ⇒ 这才是孤儿
+        when(productionOperationMapper.selectList(any())).thenReturn(List.of());
+        when(productionOperationPositionMapper.softDelete(eq(ROW_ID), eq(TENANT), any())).thenReturn(1);
+
+        Map<String, Object> out = service().deleteOrphan(ROW_ID, TENANT);
+
+        assertThat(out).containsEntry("id", ROW_ID).containsEntry("deleted", true);
+        verify(productionOperationPositionMapper).softDelete(eq(ROW_ID), eq(TENANT), any());
+        verify(priceVersionMapper, never())
+                .insert(any(ProductionOperationPositionPriceVersion.class));
+    }
+
+    @Test
+    @DisplayName("🔴 仍在库里的工序 ⇒ 422 拒绝清理（负向判据：不许把活配置当残留行删掉）")
+    void liveOperationPriceRowCannotBeCleanedAsOrphan() {
+        when(productionOperationPositionMapper.selectById(ROW_ID)).thenReturn(row("0.40", true, 0));
+        stubCatalog();   // `布三边` 在库里 ⇒ 该单价行仍挂在工序上
+
+        assertThatThrownBy(() -> service().deleteOrphan(ROW_ID, TENANT))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getDetails()).isNotEmpty());
+        verify(productionOperationPositionMapper, never()).softDelete(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("🔴 已停用的工序同样解析得到 ⇒ 也不许当残留行清理（停用 ≠ 删除）")
+    void disabledOperationPriceRowCannotBeCleanedAsOrphan() {
+        when(productionOperationPositionMapper.selectById(ROW_ID)).thenReturn(row("0.40", true, 0));
+        // 目录按 `deleted=0` 取、**不按 status 过滤** ⇒ 停用行照样解析得到
+        when(productionOperationMapper.selectList(any())).thenReturn(List.of(
+                ProductionOperation.builder().id("op-busandbian").tenantId(TENANT).name("布三边")
+                        .groupName("车位").unit("米").unitPrice(new BigDecimal("0.40"))
+                        .scope("position").isMustFinish(false).isStartMarker(false).sortOrder(1)
+                        .status("disabled").deleted(0).build()));
+
+        assertThatThrownBy(() -> service().deleteOrphan(ROW_ID, TENANT))
+                .isInstanceOf(BusinessException.class);
+        verify(productionOperationPositionMapper, never()).softDelete(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("行不存在 / 已软删 ⇒ 404（不静默成功）")
+    void missingRowCannotBeCleaned() {
+        when(productionOperationPositionMapper.selectById(ROW_ID)).thenReturn(null);
+        assertThatThrownBy(() -> service().deleteOrphan(ROW_ID, TENANT))
+                .isInstanceOf(BusinessException.class);
+        when(productionOperationPositionMapper.selectById(ROW_ID)).thenReturn(row("0.40", true, 1));
+        assertThatThrownBy(() -> service().deleteOrphan(ROW_ID, TENANT))
+                .isInstanceOf(BusinessException.class);
+        verify(productionOperationPositionMapper, never()).softDelete(any(), any(), any());
+    }
 }

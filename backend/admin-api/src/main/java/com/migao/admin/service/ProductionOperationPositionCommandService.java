@@ -179,6 +179,47 @@ public class ProductionOperationPositionCommandService {
     }
 
     /**
+     * **残留价目行的清理出口**（issue #9830 / #9837）：价目行还在、它挂的那道工序已经不在工序库里。
+     *
+     * <p>只治存量：新删除链路（issue #9826）已在同一事务里级联软删矩阵行，但此前删过的工序会留下
+     * 价目行，读面照旧把它渲染成「未分组」里的一行 —— 商家既配不了价、抽屉还说「在工序库里有这一行」，
+     * 删除按钮又被禁用 ⇒ **完全没有出口**（线上反馈原话：「这个提示不对」「不应该限制」）。</p>
+     *
+     * <p>🔴 <b>护栏 = 与读面同一把尺</b>：用 {@link ProductionRoutingReadService#positionRowView}
+     * 解析 {@code variant_operation_id}（含 V102「通用」→ 布帘 回落；工序目录按 {@code deleted=0} 取、
+     * **不按 status 过滤** ⇒ 已停用的工序同样解析得到）。解析得到 ⇒ 这道工序**还在**
+     * （哪怕已停用）⇒ <b>422 拒绝</b>，绝不许把活配置当残留行删掉；解析不到 ⇒ 才是孤儿。</p>
+     *
+     * @return {@code {id, deleted:true}}；行不存在 / 跨租户 / 已软删 ⇒ 404
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> deleteOrphan(String id, Long tenantId) {
+        ProductionOperationPosition row =
+                id == null ? null : productionOperationPositionMapper.selectById(id);
+        if (row == null || !tenantId.equals(row.getTenantId())
+                || !Integer.valueOf(0).equals(row.getDeleted())) {
+            throw BusinessException.notFound("工序单价行");
+        }
+        Map<String, Object> view = productionRoutingReadService.positionRowView(tenantId, row);
+        if (view.get("variant_operation_id") != null) {
+            // 活配置不许从这里删：它仍能解析到工序（含已停用）⇒ 要走工序上的停用 / 删除
+            throw BusinessException.validationError(
+                    "「" + row.getLogicalName() + "」还在工序库里，这张单价行不能当残留行清理",
+                    List.of(BusinessException.detail("id",
+                            "该行仍能解析到工序库里的工序（含已停用的）——要停用/删除请到那道工序的「管理▸」里操作")),
+                    "只有「工序已从工序库删除、只剩这张单价行」的行才允许从这里清理；"
+                            + "仍在库里的工序请用工序上的停用 / 删除（删除会一并清掉它的单价行）");
+        }
+        int rows = productionOperationPositionMapper.softDelete(id, tenantId, OffsetDateTime.now());
+        if (rows == 0) {
+            throw BusinessException.notFound("工序单价行");
+        }
+        log.info("清理残留价目行: tenantId={}, rowId={}, logicalName={}, position={}",
+                tenantId, id, row.getLogicalName(), row.getPosition());
+        return Map.of("id", id, "deleted", true);
+    }
+
+    /**
      * 价**真的变了**才记账（{@code null} 与任何值都算变：改回未定价 / 不做 ⇒ 价清空）。
      *
      * <p>用 {@code compareTo} 而不是 {@code equals}：{@code 0.40} 与 {@code 0.4} 是同一个价
