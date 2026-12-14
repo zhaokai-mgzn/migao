@@ -167,6 +167,42 @@ class AdminUserControllerTest {
             // roleIds 必须真的写 user_roles（角色表主键语义，与 update 侧一致）
             verify(roleService).assignRoleToUser("user-new", "role-manager", 1L);
         }
+
+        // 2026-12-14 用户裁定「新增员工时手机号要改成选填，不能必填」（API-023 增补面）。
+        @Test
+        @DisplayName("手机号选填：只给登录用户名、不传 phone ⇒ 200，且 phone 以 null（不是空串）进 Service")
+        void createUser_phoneOptionalWhenUsernamePresent() throws Exception {
+            setAdminUser();
+            when(userService.createUser(any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean()))
+                    .thenReturn(new com.migao.admin.entity.User());
+
+            mockMvc.perform(post("/api/admin/users")
+                            .contentType("application/json")
+                            .content("{\"username\":\"zhangsan\",\"password\":\"init-pass-123\","
+                                    + "\"name\":\"张三\",\"position\":\"客服\"}"))
+                    .andExpect(status().isOk());
+
+            // phone = null（未填写）而不是 ""（空串会被当成一个可争用的唯一值）
+            verify(userService).createUser(isNull(), eq("init-pass-123"), eq("张三"),
+                    eq("customer_service"), eq("客服"), isNull(), eq(1L), eq("zhangsan"), eq(true));
+        }
+
+        @Test
+        @DisplayName("手机号与登录用户名都为空 ⇒ 422（账号无任何登录标识），且一行都不落库")
+        void createUser_noPhoneAndNoUsernameIsRejected() throws Exception {
+            setAdminUser();
+
+            String body = mockMvc.perform(post("/api/admin/users")
+                            .contentType("application/json")
+                            .content("{\"password\":\"init-pass-123\",\"name\":\"无标识\",\"position\":\"客服\"}"))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"))
+                    .andReturn().getResponse().getContentAsString();
+
+            // 可行动文案 = 同时点名两条登录标识（管理员知道下一步填什么）
+            org.assertj.core.api.Assertions.assertThat(body).contains("手机号").contains("用户名");
+            verifyNoInteractions(userService);
+        }
     }
 
     // ============ updateUser ============

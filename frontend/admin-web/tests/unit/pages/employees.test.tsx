@@ -97,7 +97,9 @@ vi.mock('@/components/ui', async (importOriginal) => {
         >
           {columns.map((col: any) => (
             <span key={col.key} data-testid={`cell-${col.key}`}>
-              {col.dataIndex ? record[col.dataIndex] : col.render ? col.render(record, index) : null}
+              {/* 与真 Table 同序（`Table.tsx::getCellValue`）：**render 优先**、dataIndex 兜底。
+                  反序会让「列改走 render」（如手机号未填写显示「-」）在这个假件里永远测不到 = 假绿。 */}
+              {col.render ? col.render(record, index) : col.dataIndex ? record[col.dataIndex] : null}
             </span>
           ))}
         </div>
@@ -350,7 +352,8 @@ describe('EmployeesPage', () => {
     })
     const modal = within(screen.getByTestId('modal'))
     expect(modal.getByText('姓名 *')).toBeInTheDocument()
-    expect(modal.getByText('手机号 *')).toBeInTheDocument()
+    // 2026-12-14：手机号改为选填（用户裁定「新增员工时手机号要改成选填，不能必填」）
+    expect(modal.getByText('手机号（选填）')).toBeInTheDocument()
     expect(modal.getByText('登录用户名 *')).toBeInTheDocument()
     expect(modal.getByText('初始密码 *')).toBeInTheDocument()
     expect(modal.getByText('岗位 *')).toBeInTheDocument()
@@ -438,6 +441,56 @@ describe('EmployeesPage', () => {
     })
     expect(callArgs).not.toHaveProperty('role')
     expect(callArgs.permissions).toEqual(expect.arrayContaining(['products:view', 'order:list']))
+  })
+
+  // ==================== 手机号选填（2026-12-14 用户裁定） ====================
+
+  it('手机号选填：新增员工留空手机号也能创建（不弹「请输入手机号」，payload phone 为空串）', async () => {
+    mockCreateEmployee.mockResolvedValue({ data: { data: { id: 99 } } })
+    render(<EmployeesPage />)
+    fireEvent.click(screen.getByText('新增员工'))
+    await waitFor(() => {
+      expect(screen.getByTestId('modal')).toBeInTheDocument()
+    })
+    // 标注必须说明「选填」（用户报障的点：原标注是「手机号 *」）
+    expect(screen.getByText('手机号（选填）')).toBeInTheDocument()
+    fireEvent.change(screen.getByPlaceholderText('请输入姓名'), { target: { value: '王五' } })
+    // 手机号**不填**
+    fireEvent.change(screen.getByPlaceholderText('员工登录账号，如 zhangsan'), { target: { value: 'wangwu' } })
+    fireEvent.change(screen.getByPlaceholderText('请输入初始密码'), { target: { value: 'Init#12345' } })
+    const posSelect = within(screen.getByTestId('modal')).getByRole('combobox')
+    fireEvent.change(posSelect, { target: { value: '客服' } })
+    fireEvent.click(screen.getByText('创建'))
+
+    await waitFor(() => {
+      expect(mockCreateEmployee).toHaveBeenCalled()
+    })
+    expect(mockToastError).not.toHaveBeenCalledWith('请输入手机号')
+    expect(mockCreateEmployee.mock.calls[0]?.[0]).toMatchObject({
+      name: '王五',
+      phone: '',
+      position: '客服',
+      username: 'wangwu',
+    })
+  })
+
+  it('手机号选填：列表里未填手机号的员工显示「-」（不留空白单元格）', async () => {
+    mockGetEmployees.mockResolvedValue({
+      data: {
+        data: {
+          items: [
+            { id: 1, name: '张三', phone: '13800001111', position: '客服', permissions: [], status: 'active', createdAt: '2026-06-01T10:00:00', employeeUsername: 'zhangsan' },
+            { id: 3, name: '王五', position: '客服', permissions: [], status: 'active', createdAt: '2026-06-03T10:00:00', employeeUsername: 'wangwu' },
+          ],
+          total: 2,
+        },
+      },
+    })
+    render(<EmployeesPage />)
+    await waitFor(() => {
+      expect(screen.getByTestId('employee-3')).toBeInTheDocument()
+    })
+    expect(within(screen.getByTestId('employee-3')).getByTestId('cell-phone')).toHaveTextContent('-')
   })
 
   // ==================== #5485: 编辑员工（不回显/不清空既有账号） ====================

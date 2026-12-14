@@ -268,7 +268,8 @@ export default function EmployeesPage() {
   // 提交表单
   const handleSubmit = async () => {
     if (!formData.name.trim()) { toast.error('请输入姓名'); return }
-    if (!formData.phone.trim()) { toast.error('请输入手机号'); return }
+    // 手机号选填（2026-12-14 用户裁定）：登录走「用户名@企业编码 + 密码」，手机号只是档案/通知字段
+    // ⇒ 不再拦空；只有一个登录标识都没有时才拦（下面的「请设置登录用户名」已覆盖新建路径）。
     // #5485：新建必须同时给「用户名 + 初始密码」—— 没有账号的员工**根本登不进来**
     // （存量账号不自动迁移，管理员补设前无法登录是预期行为；新员工别制造下一个这样的账号）
     if (!editingEmployee) {
@@ -281,7 +282,7 @@ export default function EmployeesPage() {
     // 账号权限由下方权限树直接分配（快照式：保存勾选=员工权限）。编辑时回传员工原角色码，避免角色被重置。
     const payload: EmployeeFormData = {
       name: formData.name,
-      phone: formData.phone,
+      phone: formData.phone.trim(),
       position: formData.position,
       permissions: formData.permissions,
     }
@@ -390,7 +391,18 @@ export default function EmployeesPage() {
         </RowActionLink>
       ),
     },
-    { key: 'phone', title: '手机号', dataIndex: 'phone', width: '140px' },
+    {
+      key: 'phone',
+      title: '手机号',
+      dataIndex: 'phone',
+      width: '140px',
+      // 手机号选填 ⇒ 未填写显示「-」（空白单元格会被读成「数据坏了」）
+      render: (record) => (
+        record.phone
+          ? <span className="text-sm text-neutral-700">{record.phone}</span>
+          : <span className="text-sm text-neutral-400">-</span>
+      ),
+    },
     {
       // #5485：登录账号。⚠️ 列表里 `username` **仍是手机号**（后端未动），
       // 登录用的用户名是 `employeeUsername` —— 显示错了等于让管理员对着手机号去猜账号。
@@ -676,7 +688,7 @@ export default function EmployeesPage() {
             onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
           />
           <Input
-            label="手机号 *"
+            label="手机号（选填）"
             placeholder="请输入手机号"
             value={formData.phone}
             onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}

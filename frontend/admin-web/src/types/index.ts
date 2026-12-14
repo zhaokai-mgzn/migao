@@ -3399,7 +3399,10 @@ export interface EmployeeListParams extends PageParams {
 // 员工表单数据
 export interface EmployeeFormData {
   name: string
-  /** ⚠️ 手机号**仍是必填**（后端校验，issue #5485 未放开）——登录走账号密码，手机号仍用于档案/通知 */
+  /**
+   * 手机号（**选填**，2026-12-14 用户裁定放开）——登录走「用户名@企业编码 + 密码」，
+   * 手机号只是档案/通知字段；空串 = 未填写（后端落 NULL）。
+   */
   phone: string
   position: string
   /** RBAC 角色码（admin/operator/product_manager/自定义角色）；此前 UI 不传导致新建员工恒为 operator */
