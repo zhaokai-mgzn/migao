@@ -796,6 +796,32 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     await waitFor(() => expect(screen.getByTestId('craft-plan-current')).toHaveTextContent('拼色'))
   })
 
+  it('判据 31（2026-12-14，issue #9842）：「改工艺参数」收起态有 chevron 引导，摘要块本身也能点开', async () => {
+    // 用户逐字：「这里要不要有个折叠/打开的引导之类，强化一下可以折叠/打开，不然用户不知道可以点击」。
+    // 改前：按钮无 chevron、摘要块是 `div`（看起来像只读标签）⇒ 同一页面里向导步骤 / 组头都有 chevron，
+    // 唯独这一处没有折叠语言。
+    await setupLine()
+    const toggle = screen.getAllByTestId('craft-plan-edit')[0]
+    if (toggle.getAttribute('aria-expanded') === 'true') fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+
+    // ① 收起态：按钮前置 chevron-right（与 CollapsibleHeader 同一套 lucide 图标）
+    expect(within(toggle).getByTestId('icon-chevron-right')).toBeTruthy()
+
+    // ② 摘要块是**可点**的 button（用户视线落点、命中面积更大），带 aria-expanded + hover 提示
+    const current = screen.getByTestId('craft-plan-current')
+    expect(current.tagName).toBe('BUTTON')
+    expect(current.getAttribute('aria-expanded')).toBe('false')
+    expect(current.getAttribute('title')).toContain('展开')
+    fireEvent.click(current)
+
+    // ③ 点开 ⇒ 展开态换成 chevron-down，摘要消失（展开态不重复渲染，沿用 issue #6399 口径）
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(within(toggle).getByTestId('icon-chevron-down')).toBeTruthy()
+    expect(screen.queryByTestId('craft-plan-current')).toBeNull()
+    expect(screen.getByTestId('craft-select-style')).toBeTruthy()
+  })
+
   it('判据 29（2026-10-26，issue #7849）：②特殊选项的**勾选态 = 生效集**（系统推导的项也在选中态）', async () => {
     // 用户逐字（两张截图：系统识别写「拼1次 已并入特殊选项」，而②特殊选项里「拼1次」没有选中）：
     // 「推导出拼一次，但是在特殊选项中没有选中」。

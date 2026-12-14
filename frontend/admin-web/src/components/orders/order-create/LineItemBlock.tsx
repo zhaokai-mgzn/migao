@@ -9,7 +9,7 @@
 import { useEffect, useState } from 'react'
 import { FONT_PX_10, FONT_PX_11 } from '@/lib/design-tokens'
 import Link from 'next/link'
-import { Check, Pencil, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Pencil, X } from 'lucide-react'
 import { RECOGNIZE_SOURCE_TAG } from '@/lib/image-recognize'
 import { type FeePreviewRow } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -1056,19 +1056,32 @@ export function LineItemBlock({
                     展开态**不**重复渲染（内容本来就在眼前）。 */}
               <div className="pt-4 mt-4 border-t border-neutral-100">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                  {/* issue #9842：入口要有**折叠引导**（chevron + 可点摘要）—— 同一页面里向导步骤 /
+                      商品卡组头 / 「推导细节」都有 chevron，唯独这里没有 ⇒ 商家不知道能点开。
+                      形态与 `CollapsibleHeader` 同一套（`button` + `aria-expanded` + lucide chevron），
+                      只是这里一行里还并着摘要块，故不套用整块组件。 */}
                   <button
                     type="button"
                     data-testid="craft-plan-edit"
                     aria-expanded={craftEditOpen}
                     onClick={() => setCraftEditTouched(!craftEditOpen)}
-                    className="h-8 px-3 rounded border border-neutral-300 bg-white text-xs text-neutral-600 hover:border-neutral-400 transition-colors"
+                    className="inline-flex h-8 items-center gap-1 px-3 rounded border border-neutral-300 bg-white text-xs text-neutral-600 hover:border-neutral-400 hover:bg-neutral-50 transition-colors"
                   >
+                    {craftEditOpen ? (
+                      <ChevronDown data-testid="icon-chevron-down" className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <ChevronRight data-testid="icon-chevron-right" className="w-3.5 h-3.5 shrink-0" />
+                    )}
                     {craftEditOpen ? '收起工艺参数' : '改工艺参数（加工类型 / 打开方式 / 款式 / 用料公式）'}
                   </button>
                   {!craftEditOpen && craftPlanCurrentRows.length > 0 && (
-                    <div
+                    <button
+                      type="button"
                       data-testid="craft-plan-current"
-                      className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-primary-200 bg-primary-50 px-2 py-1"
+                      aria-expanded={false}
+                      title="点这里展开工艺参数"
+                      onClick={() => setCraftEditTouched(true)}
+                      className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded border border-primary-200 bg-primary-50 px-2 py-1 text-left hover:border-primary-300 hover:bg-primary-100 transition-colors"
                     >
                       <span className={`${FONT_PX_11} text-neutral-500`}>当前</span>
                       {craftPlanCurrentRows.map((row) => (
@@ -1077,7 +1090,7 @@ export function LineItemBlock({
                           <span className="ml-1 font-medium text-primary-700">{row.value}</span>
                         </span>
                       ))}
-                    </div>
+                    </button>
                   )}
                 </div>
                 {craftEditOpen && (
