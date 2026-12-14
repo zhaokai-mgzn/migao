@@ -441,6 +441,14 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     [rules, confirmDeleteRuleId],
   )
   const opDeleteBlockerCells = useMemo(() => manageOpCells, [manageOpCells])
+  // issue #9847：删除工序会一并删掉引用它的活跃适用条件（目标工序或锚点）—— 弹框先如实列出
+  const opDeleteBlockerRules = useMemo(
+    () =>
+      manageOp
+        ? rules.filter((r) => r.operation === manageOp || r.after_operation === manageOp)
+        : [],
+    [rules, manageOp],
+  )
   const deleteOpByNameTarget = useMemo(
     () =>
       confirmDeleteOpByName && manageTargetOp
@@ -715,13 +723,10 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     setVariantBusy(true)
     setOpLevelReasons(null)
     try {
-      if (opDeleteBlockerCells.length > 0) {
-        await productionApi.deleteOperation(String(op.id), { detachPositions: true })
-        toast.success(`已设为不做并删除工序「${op.name}」`)
-      } else {
-        await productionApi.deleteOperation(String(op.id))
-        toast.success(`已删除工序「${op.name}」`)
-      }
+      // issue #9847：删除入口统一走一键端点（矩阵格设为不做 + 引用它的适用条件一并删），
+      // 前端不按自己的尺选路（避免与后端护栏「两把尺」⇒ 点删除必失败）。
+      await productionApi.deleteOperation(String(op.id), { detachPositions: true })
+      toast.success(`已删除工序「${op.name}」`)
       setConfirmDeleteOpByName(null)
       await load()
     } catch (e) {
@@ -830,7 +835,7 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     operationsRows, workshopGroups, visibleMatrixRows, visibleWorkshopGroups, unpricedCount,
     qtyRuleMissingOf, fallbackOpByName, idsByName, manageOpEntry, manageRow, manageOpCells, variantsOf,
     manageVariants, manageUnlinked, manageTargetOp, manageConditions, routeList, anchorDefaultFor,
-    deleteRuleTarget, opDeleteBlockerCells, deleteOpByNameTarget, deleteOpByNameCells,
+    deleteRuleTarget, opDeleteBlockerCells, opDeleteBlockerRules, deleteOpByNameTarget, deleteOpByNameCells,
     // 就绪度卡第 ① 步的输入
     operationsReady,
     /** 行尾元数据取值（价目行优先，无价目行时回落工序库那一行） */

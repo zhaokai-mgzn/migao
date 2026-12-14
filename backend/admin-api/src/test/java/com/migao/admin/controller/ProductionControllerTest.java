@@ -203,7 +203,8 @@ class ProductionControllerTest {
                 processingOrderMapper, orderMapper, orderItemMapper, processingItemMapper,
                 orderService, objectMapper, productionService, queryService, operationQtyClient);
         ProductionOperationCommandService commandService = new ProductionOperationCommandService(
-                productionOperationMapper, priceVersionMapper, productionOperationPositionMapper, queryService);
+                productionOperationMapper, priceVersionMapper, productionOperationPositionMapper,
+                productionRouteRuleMapper, queryService);
         // 路线/信号写面（issue #4308）：真实对象（只 mock Mapper），响应形态 = 路线展示形态（同一份）
         ProductionRoutingCommandService routingCommandService = new ProductionRoutingCommandService(
                 productionRouteTemplateMapper, routingVersionMapper, productionOperationMapper,

@@ -163,7 +163,8 @@ class ProductionRoutingReadControllerTest {
                 processingOrderMapper, orderMapper, orderItemMapper, processingItemMapper,
                 orderService, objectMapper, service, queryService, operationQtyClient);
         ProductionOperationCommandService commandService = new ProductionOperationCommandService(
-                productionOperationMapper, priceVersionMapper, productionOperationPositionMapper, queryService);
+                productionOperationMapper, priceVersionMapper, productionOperationPositionMapper,
+                productionRouteRuleMapper, queryService);
         ProductionRoutingCommandService routingCommandService = new ProductionRoutingCommandService(
                 productionRouteTemplateMapper, routingVersionMapper, productionOperationMapper,
                 queryService, productionRouteRuleMapper, processingItemMapper);
