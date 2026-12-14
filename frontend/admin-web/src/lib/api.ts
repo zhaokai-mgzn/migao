@@ -2006,9 +2006,7 @@ export const workerApi = {
 
   /**
    * 设/清这位工人绑定的工序集合（V235 / issue #9822；单值口径 #7749 的扩展）：
-   * `workerOperations` 传 `null` / 空数组 ⇒ 清空绑定（= 回到「扫码后自己选工序」）。
-   * 超过 10 道 / 任一项不在本租户工序库里 ⇒ 服务端 422 + `error.details` 逐条
-   * （前端不自己过滤选项，免得两处份口径）。
+   * `null` / 空数组 ⇒ 清空绑定；超过 10 道 / 非法项 ⇒ 服务端 422 + `error.details` 逐条。
    */
   updateWorkerOperation: (id: string, workerOperations: string[] | null) =>
     request.put<ApiResponse<WorkerProfile>>(`/api/admin/workers/${id}/operation`, { workerOperations }),
