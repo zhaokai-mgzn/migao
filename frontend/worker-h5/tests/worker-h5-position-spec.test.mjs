@@ -145,7 +145,7 @@ const viewWith = (positions, over = {}) => ({
   position: { order_item_id: 'oi-cloth', position_kind: '布帘', position_name: '布帘' },
   operation: {
     operation_id: 'op-cloth', logical_name: '定型', position: '布帘', unit: '米', qty: 11,
-    unit_price: 3.5, seq: 1, status: 'pending', determined_by: 'inferred', rerouted: false,
+    unit_price: 3.5, status: 'pending', determined_by: 'only', rerouted: false,
   },
   alternatives: [],
   set_progress: { total: 3, done: 1, percent: 33 },

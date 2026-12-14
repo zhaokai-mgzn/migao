@@ -146,11 +146,11 @@ class ProductionRoutingCommandServiceOptionCreateTest {
     // ── 正常路径 ──────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("PG-032 新建特殊选项：trigger_kind=option / action=insert / 目标工序逻辑名 / 元每套原样落库")
+    @DisplayName("PG-032 新建特殊选项：trigger_kind=option / action=insert / 目标工序逻辑名 / 元每套原样落库；旧锚点/优先级被忽略")
     void createsOptionRuleWithCustomerPrice() {
         Map<String, Object> result = service.createOptionRule(
                 body("trigger_value", "加流苏", "operation", "三边",
-                        "after_operation", "三边", "customer_unit_price", "5.00"),
+                        "after_operation", "三边", "priority", "99", "customer_unit_price", "5.00"),
                 TENANT);
 
         ProductionRouteRule row = inserted();
@@ -158,20 +158,22 @@ class ProductionRoutingCommandServiceOptionCreateTest {
         assertThat(row.getAction()).isEqualTo("insert");
         assertThat(row.getTriggerValue()).isEqualTo("加流苏");
         assertThat(row.getOperation()).isEqualTo("三边");
-        assertThat(row.getAfterOperation()).isEqualTo("三边");
+        assertThat(row.getAfterOperation())
+                .as("issue #9851：规则无锚点，旧客户端传来的 after_operation 不落库").isNull();
+        assertThat(row.getPriority())
+                .as("issue #9851：规则无优先级，旧客户端传来的 priority 不落库").isNull();
         assertThat(row.getCustomerUnitPrice()).isEqualByComparingTo("5.00");
         assertThat(row.getStatus()).isEqualTo("active");
         assertThat(row.getDeleted()).isEqualTo(0);
         assertThat(row.getTenantId()).isEqualTo(TENANT);
-        // 优先级缺省 = 本租户现有最大 + 10（规则表空 ⇒ 10），保证「排在最后生效」
-        assertThat(row.getPriority()).isEqualTo(10);
         assertThat(result).containsEntry("trigger_value", "加流苏")
                 .containsEntry("operation", "三边")
-                .containsEntry("customer_unit_price", new BigDecimal("5.00"));
+                .containsEntry("customer_unit_price", new BigDecimal("5.00"))
+                .doesNotContainKeys("after_operation", "priority");
     }
 
     @Test
-    @DisplayName("PG-032 目标工序 / 锚点传**变体名** ⇒ 落库与回显都是**逻辑名**（精裁-布 → 精裁，issue #4643）")
+    @DisplayName("PG-032 目标工序传**变体名** ⇒ 落库与回显都是**逻辑名**（精裁-布 → 精裁，issue #4643）；旧锚点不落库")
     void acceptsVariantOperationName() {
         Map<String, Object> result = service.createOptionRule(
                 // 限定布帘（issue #6428）：库里有「精裁-布」、没有「精裁-纱」⇒ 不限部位会被 422
@@ -179,11 +181,12 @@ class ProductionRoutingCommandServiceOptionCreateTest {
                         "position", "布帘"), TENANT);
 
         ProductionRouteRule row = inserted();
-        // 改前实测：operation/after_operation 落的是变体名「精裁-布」⇒ GET /route-rules 回传变体名、
-        // 规则表与删除确认文案上屏两套工序名（红证）。
+        // 改前实测：operation 落的是变体名「精裁-布」⇒ GET /route-rules 回传变体名、
+        // 规则表与删除确认文案上屏两套工序名（红证）。issue #9851 起锚点不再落库/回显。
         assertThat(row.getOperation()).isEqualTo("精裁");
-        assertThat(row.getAfterOperation()).isEqualTo("精裁");
-        assertThat(result).containsEntry("operation", "精裁").containsEntry("after_operation", "精裁");
+        assertThat(row.getAfterOperation()).isNull();
+        assertThat(result).containsEntry("operation", "精裁")
+                .doesNotContainKeys("after_operation", "priority");
     }
 
     @Test
@@ -218,12 +221,13 @@ class ProductionRoutingCommandServiceOptionCreateTest {
     }
 
     @Test
-    @DisplayName("PG-032 显式优先级原样落库（不被「最大值 + 10」覆盖）")
-    void explicitPriorityWins() {
-        service.createOptionRule(
+    @DisplayName("PG-032 旧客户端显式 priority 被忽略（issue #9851：规则无优先级，不落库也不回显）")
+    void legacyPriorityIsIgnored() {
+        Map<String, Object> result = service.createOptionRule(
                 body("trigger_value", "加流苏", "operation", "三边", "priority", "999"), TENANT);
 
-        assertThat(inserted().getPriority()).isEqualTo(999);
+        assertThat(inserted().getPriority()).isNull();
+        assertThat(result).doesNotContainKey("priority");
     }
 
     // ── 护栏 ──────────────────────────────────────────────────────────────
@@ -246,14 +250,14 @@ class ProductionRoutingCommandServiceOptionCreateTest {
     }
 
     @Test
-    @DisplayName("PG-032 锚点工序不在工序库 ⇒ 422（落到末尾与商家预期不符）")
-    void unknownAnchorIsRejected() {
-        assertThatThrownBy(() -> service.createOptionRule(
-                body("trigger_value", "加流苏", "operation", "三边", "after_operation", "没有这道"), TENANT))
-                .isInstanceOf(BusinessException.class)
-                .satisfies(thrown -> assertThat(((BusinessException) thrown).getDetails())
-                        .extracting("field").containsExactly("after_operation"));
-        verify(productionRouteRuleMapper, never()).insert(any(ProductionRouteRule.class));
+    @DisplayName("PG-032 旧锚点工序不在工序库 ⇒ 忽略它照常建规则（issue #9851：无锚点校验、无锚点语义）")
+    void unknownAnchorIsIgnored() {
+        Map<String, Object> result = service.createOptionRule(
+                body("trigger_value", "加流苏", "operation", "三边", "after_operation", "没有这道"), TENANT);
+
+        assertThat(inserted().getOperation()).isEqualTo("三边");
+        assertThat(inserted().getAfterOperation()).isNull();
+        assertThat(result).doesNotContainKey("after_operation");
     }
 
     @Test
@@ -365,6 +369,7 @@ class ProductionRoutingCommandServiceOptionCreateTest {
         ProductionRouteRule row = inserted();
         assertThat(row.getTriggerKind()).isEqualTo("position");
         assertThat(row.getTriggerValue()).isEqualTo("布帘");
+        assertThat(row.getAfterOperation()).as("issue #9851：规则无锚点").isNull();
         assertThat(row.getPosition()).as("部位维触发必须**镜像**进 position 列（实例化侧的唯一判据）")
                 .isEqualTo("布帘");
         assertThat(row.getCustomerUnitPrice()).as("部位维行不按套计价 ⇒ 对客单价必须为空").isNull();
@@ -459,11 +464,14 @@ class ProductionRoutingCommandServiceOptionCreateTest {
         assertThat(row.getTriggerValue()).isEqualTo("罗马帘");
         assertThat(row.getAction()).isEqualTo("insert");
         assertThat(row.getOperation()).isEqualTo("三边");
-        assertThat(row.getAfterOperation()).isEqualTo("精裁");
+        assertThat(row.getAfterOperation())
+                .as("issue #9851：规则无锚点 ⇒ 旧 after_operation 不落库").isNull();
+        assertThat(row.getPriority()).as("issue #9851：规则无优先级 ⇒ 旧 priority 不落库").isNull();
         assertThat(row.getCustomerUnitPrice()).as("craft 行不按套计价 ⇒ 对客单价必须为空").isNull();
         assertThat(result).containsEntry("trigger_kind", "craft")
                 .containsEntry("trigger_value", "罗马帘")
-                .containsEntry("action", "insert");
+                .containsEntry("action", "insert")
+                .doesNotContainKeys("after_operation", "priority");
     }
 
     @Test
@@ -555,24 +563,18 @@ class ProductionRoutingCommandServiceOptionCreateTest {
     }
 
     @Test
-    @DisplayName("PG-053 action='remove' ⇒ 落 remove 行（不再写死 insert）；带锚点 ⇒ 422")
-    void removeActionIsAcceptedAndAnchorIsRejected() {
+    @DisplayName("PG-053 action='remove' ⇒ 落 remove 行（不再写死 insert）；旧锚点被忽略、不拒")
+    void removeActionIsAcceptedAndAnchorIsIgnored() {
         stubCrafts("打孔");
 
-        service.createRouteRule(
-                body("trigger_kind", "craft", "trigger_value", "打孔", "action", "remove",
-                        "operation", "三边"),
-                TENANT);
-        assertThat(inserted().getAction()).isEqualTo("remove");
-        assertThat(inserted().getAfterOperation()).isNull();
-
-        assertThatThrownBy(() -> service.createRouteRule(
+        Map<String, Object> result = service.createRouteRule(
                 body("trigger_kind", "craft", "trigger_value", "打孔", "action", "remove",
                         "operation", "三边", "after_operation", "外帘打卷"),
-                TENANT))
-                .isInstanceOf(BusinessException.class)
-                .satisfies(thrown -> assertThat(((BusinessException) thrown).getDetails())
-                        .extracting("field").containsExactly("after_operation"));
+                TENANT);
+        assertThat(inserted().getAction()).isEqualTo("remove");
+        assertThat(inserted().getAfterOperation())
+                .as("issue #9851：remove 本就没有锚点，旧客户端多传的 after_operation 只能被忽略").isNull();
+        assertThat(result).doesNotContainKeys("after_operation", "priority");
     }
 
     @Test

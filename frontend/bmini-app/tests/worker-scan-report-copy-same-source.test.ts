@@ -136,12 +136,14 @@ function copyViolations(h5: string, machine: string, mutations: readonly [string
   }
   for (const notice of [
     DONE_NOTICE,
-    `${DONE_NOTICE} · 下一道：`,
+    `${DONE_NOTICE} · 待报工序：`,
+    `${DONE_NOTICE} · 请在屏上选接下来要报的工序`,
     `${DONE_NOTICE} · 本单工序都报完了`,
     `${DONE_NOTICE} · 本套工序都报完了`,
     // issue #7845：扫码即自动记账 ⇒ 同一四段的「已自动报工」变体也必须逐字在（自动/手动两条路都要给结论）
     AUTO_DONE_NOTICE,
-    `${AUTO_DONE_NOTICE} · 下一道：`,
+    `${AUTO_DONE_NOTICE} · 待报工序：`,
+    `${AUTO_DONE_NOTICE} · 请在屏上选接下来要报的工序`,
     `${AUTO_DONE_NOTICE} · 本单工序都报完了`,
     `${AUTO_DONE_NOTICE} · 本套工序都报完了`,
   ]) {
@@ -219,7 +221,7 @@ describe('工人端「扫码报工」文案（H5 单面，issue #6868；2026-10-
       ['一屏大按钮', '>报 工</button>', '>开 工</button>'],
       ['回执句尾（本套）', '本套工序都报完了', '本套工序都领完了'],
       ['回执句尾（本单）', '本单工序都报完了', '本单工序都领完了'],
-      ['无工序说明', '本部位推断不出待报工序', '本部位推断不出待领工序'],
+      ['无工序说明', '没有待做工序（工序未确定 ⇒ 不得记账）', '本部位推断不出待领工序'],
       ['明细状态列', "'已报工' : '待报工'", "'已领' : '待领'"],
     ]
     for (const [label, now, old] of injections) {

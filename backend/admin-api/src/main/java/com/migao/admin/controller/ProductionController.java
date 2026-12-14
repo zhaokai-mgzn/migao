@@ -1206,8 +1206,9 @@ public class ProductionController {
      * 新建**条件工序规则**（issue #4616 起**通用化**；issue #4570 建立本端点）
      * POST /api/admin/production/route-rules
      *
-     * <p>请求体：{@code {trigger_kind?, trigger_value, action?, operation, after_operation?, position?,
-     * priority?, customer_unit_price?}}。</p>
+     * <p>请求体：{@code {trigger_kind?, trigger_value, action?, operation, position?,
+     * customer_unit_price?}}（issue #9851：{@code after_operation}/{@code priority} 即使传入也被忽略，
+     * 路线是无序工序集合）。</p>
      *
      * <ul>
      *   <li>{@code trigger_kind} ∈ <b>闭词表</b> {@code craft}（工艺）/ {@code option}（特殊选项）/
@@ -1217,8 +1218,8 @@ public class ProductionController {
      *       加工项目录；option ⇒ 可新建）⇒ 不存在/已停用 ⇒ <b>422</b> 逐条理由；</li>
      *   <li>{@code customer_unit_price}（元/套）<b>只允许 {@code trigger_kind='option'}</b>
      *       —— craft / 加工项按工序单价**计件**（给工人），两套账不互读，带价 ⇒ 422；</li>
-     *   <li>{@code action} ∈ {@code insert}/{@code remove}（缺省 {@code insert}）；{@code operation} /
-     *       {@code after_operation} = <b>逻辑工序名</b>（必须在该租户工序库里存在）；</li>
+     *   <li>{@code action} ∈ {@code insert}/{@code remove}（缺省 {@code insert}）；{@code operation} =
+     *       <b>逻辑工序名</b>（必须在该租户工序库里存在）；</li>
      *   <li>同一条「kind + 触发值 + 动作 + 目标工序」已存在 ⇒ <b>409</b>。</li>
      * </ul>
      *

@@ -373,8 +373,6 @@ export interface SpecialOptionTerm extends GlossaryTerm {
    * （由守卫按 `变体名.split('-')[0]` 逐值比对）。
    */
   operation: string | null
-  /** 插在哪个**逻辑工序**之后；`null` = 不加工序（同上：不得写变体名） */
-  after: string | null
   /** 影响哪些层（判据用：**至少一层**，不许出现「什么都不影响」的说明） */
   layers: Array<'用料' | '工序' | '对客价' | '计件'>
 }
@@ -384,7 +382,6 @@ export const SPECIAL_OPTION_TERMS: SpecialOptionTerm[] = [
   {
     name: '拼1次',
     operation: '拼1次',
-    after: '布三边',
     layers: ['用料', '工序'],
     definition: '拼色帘的拼次选项：勾选后按「拼1次」取每折用料，并加一道拼接工序',
     impact: '用料：款式为拼色时，每折用料按「拼1次」取',
@@ -392,7 +389,6 @@ export const SPECIAL_OPTION_TERMS: SpecialOptionTerm[] = [
   {
     name: '拼2次',
     operation: '拼2次',
-    after: '布三边',
     layers: ['用料', '工序'],
     definition: '拼色帘的拼次选项：勾选后按「拼2次」取每折用料，并加一道拼接工序',
     impact: '用料：款式为拼色时，每折用料按「拼2次」取',
@@ -400,7 +396,6 @@ export const SPECIAL_OPTION_TERMS: SpecialOptionTerm[] = [
   {
     name: '拼3次',
     operation: '拼3次',
-    after: '布三边',
     layers: ['工序', '对客价'],
     definition: '拼色帘的拼次选项：勾选后加一道拼接工序（该拼次未设置每折用料）',
     impact:
@@ -409,7 +404,6 @@ export const SPECIAL_OPTION_TERMS: SpecialOptionTerm[] = [
   {
     name: '接高',
     operation: '接高',
-    after: '精裁',
     layers: ['工序', '对客价'],
     definition:
       '下单时勾选的接高：与加工项目录里的「接高」是同一件事（同一道工序、同一条明细行归属）',
@@ -418,7 +412,6 @@ export const SPECIAL_OPTION_TERMS: SpecialOptionTerm[] = [
   {
     name: '双眼皮接高',
     operation: '接高',
-    after: '精裁',
     layers: ['工序', '对客价'],
     definition:
       'ERP 侧的另一个接高勾选项：系统按与「接高」**相同的工序与计价口径**处理，不按名称另外增加工艺',
@@ -427,7 +420,6 @@ export const SPECIAL_OPTION_TERMS: SpecialOptionTerm[] = [
   {
     name: '一分为二',
     operation: null,
-    after: null,
     layers: ['计件'],
     definition: '把一个部件一分为二；对客价未定价',
     impact:

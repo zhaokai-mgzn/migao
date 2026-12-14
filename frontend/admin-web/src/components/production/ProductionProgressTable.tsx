@@ -149,7 +149,6 @@ export default function ProductionProgressTable({ positions, className }: Produc
                           className="border-b border-neutral-100 last:border-b-0"
                         >
                           <td className="px-4 py-3">
-                            <span className="mr-2 text-xs text-neutral-400">{op.seq ?? ''}</span>
                             <span className="text-neutral-900">{operationDisplayName(op)}</span>
                           </td>
                           <td className="px-4 py-3 text-neutral-600" data-testid="op-group">

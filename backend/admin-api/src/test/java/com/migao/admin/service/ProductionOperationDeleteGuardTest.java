@@ -231,17 +231,19 @@ class ProductionOperationDeleteGuardTest {
     }
 
     @Test
-    @DisplayName("护栏②：被活跃规则的 after_operation（锚点）命中 ⇒ 同样拒（只查 operation 会漏）")
-    void guard2RejectsWhenRuleUsesTheOperationAsAnchor() {
+    @DisplayName("护栏② / issue #9851：规则历史 after_operation 命中不再拦截（锚点已退役）⇒ 照常软删")
+    void guard2IgnoresRetiredRuleAnchor() {
         when(productionOperationMapper.selectById(OP_ID)).thenReturn(operation(0));
         when(productionRouteTemplateMapper.selectList(any())).thenReturn(List.of());
         when(productionRouteRuleMapper.selectList(any())).thenReturn(List.of(
                 rule("rr-2", "上车布", "三边")));
         when(productionOperationPositionMapper.selectList(any())).thenReturn(List.of());
+        when(productionOperationMapper.update(isNull(), any())).thenReturn(1);
 
-        assertThatThrownBy(() -> service().delete(OP_ID, TENANT))
-                .isInstanceOf(BusinessException.class)
-                .satisfies(e -> assertThat(detailFields((BusinessException) e)).contains("route_rule"));
+        Map<String, Object> result = service().delete(OP_ID, TENANT);
+
+        assertThat(result.get("deleted")).as("锚点不再承载工序引用 ⇒ 删除不被历史列拦住").isEqualTo(true);
+        verify(productionOperationMapper).update(isNull(), any());
     }
 
     // ── 护栏 ③：矩阵行（遍历全部命中格）──

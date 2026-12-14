@@ -821,7 +821,7 @@ export function afterComplete(view, receipt) {
     position: (_v6 => _v6 != null ? _v6 : null)((receipt.position != null ? receipt.position : (view == null ? void 0 : view.position))),
     set_progress: (_v7 => _v7 != null ? _v7 : null)((receipt.setProgress != null ? receipt.setProgress : (view == null ? void 0 : view.set_progress))),
     operation: (receipt.nextOperation != null ? receipt.nextOperation : null),
-    alternatives: [],
+    alternatives: Array.isArray(receipt.nextAlternatives) ? receipt.nextAlternatives : [],
     needs_selection: [],
     completed: receipt.setCompleted === true,
     // 绑定工序的工人（issue #7749；2026-11-01 商米 V2s 真机）：这一笔报的就是他那道 ⇒ 回执后
@@ -907,7 +907,10 @@ function doneNoticeBase(receipt, auto) {
   // 文案语义（`已报工` = 扫码开工/领活这一下，issue #4967 用户逐字裁定 +#6868 统一口径）
   // **一字不动**，只补部位。
   const next = operationDisplayName(receipt.nextOperation)
-  if (next) return auto ? `已自动报工 · 下一道：${next}` : `已报工 · 下一道：${next}`
+  if (next) return auto ? `已自动报工 · 待报工序：${next}` : `已报工 · 待报工序：${next}`
+  if (Array.isArray(receipt.nextAlternatives) && receipt.nextAlternatives.length > 0) {
+    return auto ? '已自动报工 · 请在屏上选接下来要报的工序' : '已报工 · 请在屏上选接下来要报的工序'
+  }
   return auto ? '已自动报工' : '已报工'
 }
 
@@ -1033,7 +1036,7 @@ function selectView(state) {
     <div class="wh5-group"><span class="wh5-group-label">选套</span>${setsHtml}</div>
     ${set ? `<div class="wh5-group"><span class="wh5-group-label">选部位</span>${posHtml}</div>` : ''}
     <p class="wh5-sub" id="wh5-legacy-pending">本单：${esc((_v18 => _v18 != null ? _v18 : '')((state.view == null ? void 0 : state.view.processing_order_no)))}</p>
-    <p class="wh5-sub" id="wh5-legacy-hint">选完套 + 部位即可报工 —— 该做哪道工序由系统推断（不用你找）。</p>
+    <p class="wh5-sub" id="wh5-legacy-hint">选完套 + 部位即可报工 —— 多道待做时在屏上选一道。</p>
   </section>`
 }
 
@@ -1404,13 +1407,14 @@ function mainView(state) {
     // （`worker_operation_state=select`）⇒ 屏上就地给选择器，由工人选一道再去报工。
     // 单道 / 未绑定 ⇒ 与改前逐字一致（不出这个选择器）。
     const boundNames = workerOperationNames(v)
-    const boundCandidates = boundNames.length > 1
-      ? ((v.alternatives != null ? v.alternatives : [])).filter((c) => c && c.operation_id)
-      : []
-    const boundPicker = boundCandidates.length > 0
+    const candidates = ((v.alternatives != null ? v.alternatives : [])).filter((c) => c && c.operation_id)
+    const pickerLabel = boundNames.length > 1
+      ? '你的工序有好几道都能报：点哪道就领哪道（只列你绑定的）'
+      : '本件还有几道待做：点哪道就领哪道'
+    const boundPicker = candidates.length > 0
       ? `<div class="wh5-pick" id="wh5-op-picker" role="group" aria-label="选工序">
-        <span class="wh5-pick-label">你的工序有好几道都能报：点哪道就领哪道（只列你绑定的）</span>
-        ${boundCandidates.map((c) => `<button data-operation-id="${esc(c.operation_id)}" class="wh5-op-choice" aria-pressed="false" type="button">${esc(c.logical_name)}</button>`).join('')}
+        <span class="wh5-pick-label">${pickerLabel}</span>
+        ${candidates.map((c) => `<button data-operation-id="${esc(c.operation_id)}" class="wh5-op-choice" aria-pressed="false" type="button">${esc(c.logical_name)}</button>`).join('')}
       </div>`
       : ''
     return `${header(state)}
@@ -1425,7 +1429,7 @@ function mainView(state) {
         ? ''
         : boundNames.length > 0
           ? `<p class="wh5-sub" id="wh5-no-operation">你的工序是「${esc(boundNames.join(' / '))}」：本件${v.worker_operation_state === 'done' ? '的这道已经做完' : '没有这道工序'}，不用报工。</p>`
-          : '<p class="wh5-sub" id="wh5-no-operation">本部位推断不出待报工序（工序未确定 ⇒ 不得记账）</p>'}
+          : '<p class="wh5-sub" id="wh5-no-operation">没有待做工序（工序未确定 ⇒ 不得记账）</p>'}
     ${workerOperationLine(v)}
     ${qualityBlock(state, v)}
     ${reworkBlock(state, v)}

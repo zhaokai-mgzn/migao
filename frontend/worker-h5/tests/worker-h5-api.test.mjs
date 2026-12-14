@@ -139,6 +139,7 @@ test('② 已登录报工：走工人路径 `scan/complete` + 幂等键 + 身份
           operation_id: 'op-1', done_qty: 11, status: 'done', order_completed: false,
           set_no: 14, position: { order_item_id: 'oi-1', position_name: '布帘' }, set_completed: false,
           next_operation: { operation_id: 'op-2', logical_name: '打卷' },
+          next_alternatives: [{ operation_id: 'op-3', logical_name: '打包', position: '布帘' }],
         },
       },
     },
@@ -156,7 +157,9 @@ test('② 已登录报工：走工人路径 `scan/complete` + 幂等键 + 身份
   assert.equal(f.calls[1].headers['X-Client-Request-Id'], 'req-1')
   assert.equal(r.doneQty, 11)
   assert.equal(r.setNo, 14, '回执的套号必须透出来（一屏要用）')
-  assert.equal(r.nextOperation.operation_id, 'op-2', '回执的「下一道」必须透出来（接着做）')
+  assert.equal(r.nextOperation.operation_id, 'op-2', '回执的「待报工序」必须透出来（接着做）')
+  assert.deepEqual(r.nextAlternatives, [{ operation_id: 'op-3', logical_name: '打包', position: '布帘' }],
+    '回执的 next_alternatives 必须逐项透出来（多道待报时屏上给选择器）')
 })
 
 test('② 一键改 / 显式数量：才带 operation_id / qty（默认路径一个都不带）', async () => {
@@ -216,10 +219,11 @@ test('🔴 反向护栏：不传 selection ⇒ 解析与报工一个 set_id / or
   await api.login({ workerNo: 'A017', pin: '1234' })
 
   await api.resolveScan({ token: 'new-1' })
-  await api.completeByScan({ token: 'new-1' })
+  const r = await api.completeByScan({ token: 'new-1' })
 
   assert.ok(!/set_id|order_item_id/.test(f.calls[1].url), '新码解析 URL 不得出现 set_id / order_item_id')
   assert.deepEqual(f.calls[2].body, { token: 'new-1' }, '新码报工 body 仍**只带 token**（#4792 的既有断言不放宽）')
+  assert.deepEqual(r.nextAlternatives, [], '缺 next_alternatives 键 ⇒ 归一到空数组（页面不出选择器）')
 })
 
 test('🔴 ③ 401（闲置超时 / 已被切换）⇒ 抛 SESSION_EXPIRED 且**清本地缓存**（不静默续期）', async () => {

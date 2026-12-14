@@ -385,6 +385,9 @@ export default function WorkerReportPage() {
       setState((prev) =>
         applyReceipt(prev, {
           nextOperation: (res.data?.next_operation as any) ?? null,
+          nextAlternatives: Array.isArray(res.data?.next_alternatives)
+            ? (res.data.next_alternatives as any)
+            : [],
           setCompleted: res.data?.set_completed ?? null,
           setProgress: res.data?.set_progress ?? null,
           finishedInbound: res.data?.finished_inbound ?? null,
@@ -615,7 +618,7 @@ export default function WorkerReportPage() {
                     ? `你的工序是「${boundNames.join(' / ')}」：本件没有可报的${
                       boundNames.length > 1 ? '这几道' : '这道'
                     }工序`
-                    : '本部位推断不出待报工序（工序未确定 ⇒ 不得记账）'}
+                    : '没有待做工序（工序未确定 ⇒ 不得记账）'}
               </Text>
             )
           )}

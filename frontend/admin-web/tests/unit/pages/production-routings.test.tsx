@@ -69,7 +69,7 @@
 //    - **工序**（默认）⇒ 既有表单**一字不改**，仍走 `POST /api/admin/production/operations`（回归）；
 //    - **特殊选项** ⇒ 选项名 / 单价（元/套）/ 目标工序（必填）/ 锚点 / 优先级
 //      ⇒ `POST /api/admin/production/route-rules`，body **恰为**
-//      `{trigger_value, operation, after_operation?, priority?, customer_unit_price}` ——
+//      `{trigger_value, operation, customer_unit_price}` ——
 //      **不得**混入「工序」那套字段（`name`/`group_name`/`unit`/`unit_price`）；
 //      目标工序下拉取值域 = **逻辑工序名**（复用部位价目矩阵的行键，与
 //      `production_route_rules.operation` 逐字同源；**不新造第二份工序名清单**）；
@@ -158,16 +158,15 @@
 //    商家界面**不再有**那张要求他填「触发类型 / 触发值 / 部位限定 / 动作 / 目标工序 / 插入锚点 /
 //    优先级」的独立规则表（`route-rules*` 一族 testid 与「新增规则」入口**一律不存在**），
 //    术语也不得出现在页面文本里；条件改为**挂在工序身上** —— 「工艺项」tab 的 `管理▸` 抽屉里一节
-//    **「适用条件」**，一句人话（`工艺 = 韩褶 时插入（在「三边」之后）` / `工艺 = 穿杆 时不做` /
+//    **「适用条件」**，一句人话（`工艺 = 韩褶 时做` / `工艺 = 穿杆 时不做` /
 //    无锚点 ⇒ `插入（追加到末尾）`）；归属判据 = `production_route_rules.operation === 该工序`。
 //    ⚠️ #4365（2026-09-27）：`四爪钩` 不再是工艺 ⇒ 这条示例原本是 `工艺 = 四爪钩 时不做`，
 //    已随页面注释同步换成仍存在的 `穿杆`（它自带两条 `remove` 规则：定型 / 复烫）。
 //    **零迁移 + 行为不变**：后端 `GET/POST/DELETE /route-rules` 端点**保留**（阶段 2 的 AI 入口与
 //    阶段 4 的承载收敛还要用），写面**复用现有端点**（**严禁**新造第二套）；页面加载**零写请求**；
-//    添加只问**两件事**（什么时候 / 做还是不做），取值**从词表选、不手输**，「插在哪道之后」给
-//    可选项 + **默认值**（该工序现有条件的锚点 ⇒ 默认主线里它的前一道）；特殊选项的「元/套」
+//    添加只问**两件事**（什么时候 / 做还是不做），取值**从词表选、不手输**；特殊选项的「元/套」
 //    跟着条件一起搬进抽屉（写面一字未动）；「新增 → 特殊选项」对话框**去掉优先级**、
-//    锚点改叫「插在哪道工序之后」并自动填默认值。
+//    issue #9851：锚点与顺序语义整体退场。
 //    - 红证（改前实测，窄跑 `-t ㉗`）：10 failed（独立表/术语仍在、抽屉里没有「适用条件」一族）
 //      ⇒ 实现后 10/10 绿；全文件 132/132 绿。
 // ㉘ **删除工序卡死：一键「设为不做并删除」+ 让「做/不做」看得见**（issue #4665；用户原话
@@ -592,9 +591,9 @@ const buildLayers = (cells: any[], libraryOps: any[] = []) => {
 
 /** 规则区：工艺触发 insert（带锚点）/ 工艺触发 remove（带部位限定）/ 特殊选项触发 insert */
 const RULES = [
-  { id: 1, trigger_kind: 'craft', trigger_value: '韩褶', position: null, action: 'insert', operation: '韩褶', after_operation: '三边', priority: 10, status: 'active' },
-  { id: 2, trigger_kind: 'craft', trigger_value: '打孔', position: '布帘', action: 'remove', operation: '熨烫', after_operation: null, priority: 20, status: 'active' },
-  { id: 3, trigger_kind: 'option', trigger_value: '拼2次', position: '纱帘', action: 'insert', operation: '拼缝', after_operation: null, priority: 30, status: 'active' },
+  { id: 1, trigger_kind: 'craft', trigger_value: '韩褶', position: null, action: 'insert', operation: '韩褶', status: 'active' },
+  { id: 2, trigger_kind: 'craft', trigger_value: '打孔', position: '布帘', action: 'remove', operation: '熨烫', status: 'active' },
+  { id: 3, trigger_kind: 'option', trigger_value: '拼2次', position: '纱帘', action: 'insert', operation: '拼缝', status: 'active' },
 ]
 
 /**
@@ -608,14 +607,14 @@ const RULES = [
  * 可在矩阵里打开抽屉的工序（`韩褶`）上，测试才能一次看全四态。
  */
 const RULES_WITH_PRICE = [
-  { id: 21, trigger_kind: 'option', trigger_value: '拼2次', position: '纱帘', action: 'insert', operation: '韩褶', after_operation: null, priority: 210, status: 'active', customer_unit_price: 12.5 },
-  { id: 22, trigger_kind: 'option', trigger_value: '防翘扣', position: null, action: 'insert', operation: '韩褶', after_operation: '三边', priority: 220, status: 'active', customer_unit_price: null },
-  { id: 23, trigger_kind: 'option', trigger_value: '免熨', position: null, action: 'insert', operation: '韩褶', after_operation: null, priority: 230, status: 'active', customer_unit_price: 0 },
-  { id: 24, trigger_kind: 'craft', trigger_value: '韩褶', position: null, action: 'insert', operation: '韩褶', after_operation: '三边', priority: 10, status: 'active' },
+  { id: 21, trigger_kind: 'option', trigger_value: '拼2次', position: '纱帘', action: 'insert', operation: '韩褶', status: 'active', customer_unit_price: 12.5 },
+  { id: 22, trigger_kind: 'option', trigger_value: '防翘扣', position: null, action: 'insert', operation: '韩褶', status: 'active', customer_unit_price: null },
+  { id: 23, trigger_kind: 'option', trigger_value: '免熨', position: null, action: 'insert', operation: '韩褶', status: 'active', customer_unit_price: 0 },
+  { id: 24, trigger_kind: 'craft', trigger_value: '韩褶', position: null, action: 'insert', operation: '韩褶', status: 'active' },
 ]
 
 /**
- * 具名路线（新结构）：① 默认 + 三帘种 + 3 道主线 ② 纱帘专线（**空主线** ⇒ 空壳）。
+ * 具名路线（新结构）：① 默认 + 三帘种 + 3 道工序 ② 纱帘专线（**空路线** ⇒ 空壳）。
  * ⚠️ 主线存的是**逻辑工序名**（`精裁`/`三边`，与 V71 种子同款书写）。
  * **issue #4642 起服务端读面已把 `production_operations.name` 归一后暴露**（catalog 的 `name` = 逻辑名，
  * 库口径原名走 `library_name` 且 web 不得渲染）⇒ 前端**有了**映射，`libraryByName` 按逻辑名建键能查到
@@ -872,7 +871,7 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
 
   // ══════════════════ ③ 具名路线（name + 默认徽标 + 主线道数） ══════════════════
 
-  it('路线列表显示 name + 默认徽标 + 主线道数；不再出现「部位 × 工艺」标题与「适用帘种」', async () => {
+  it('路线列表显示 name + 默认徽标 + 工序道数；不再出现「部位 × 工艺」标题与「适用帘种」', async () => {
     await renderOnRoutes()
     await waitFor(() => expect(screen.getByTestId('routings-total')).toHaveTextContent('2'))
 
@@ -880,7 +879,7 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     expect(within(box).getByTestId('routing-name-11')).toHaveTextContent('窗帘工序路线（默认）')
     expect(within(box).getByTestId('routing-default-11')).toHaveTextContent('默认')
 
-    expect(within(box).getByTestId('routing-mainline-count-11')).toHaveTextContent('3')
+    expect(within(box).getByTestId('routing-mainline-count-11')).toHaveTextContent('工序 3 道')
 
     // 非默认路线**不得**带默认徽标（注入：徽标写死 ⇒ 红）
     expect(within(screen.getByTestId('routing-12')).queryByTestId('routing-default-12')).toBeNull()
@@ -894,12 +893,12 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     expect(routesPanel.textContent ?? '').not.toContain('适用帘种')
   })
 
-  it('空壳口径：主线为空 ⇒ 「空壳 · 不可用」（正常路线不得被误标）', async () => {
+  it('空壳口径：路线为空 ⇒ 「空壳 · 不可用」（正常路线不得被误标）', async () => {
     await renderOnRoutes()
     await waitFor(() => expect(screen.getByTestId('routing-12')).toBeInTheDocument())
 
     expect(screen.getByTestId('routing-empty-shell-12')).toHaveTextContent('空壳')
-    expect(screen.getByTestId('routing-12')).toHaveTextContent('0 道')
+    expect(screen.getByTestId('routing-12')).toHaveTextContent('工序 0 道')
     expect(within(screen.getByTestId('routing-11')).queryByTestId('routing-empty-shell-11')).toBeNull()
   })
 
@@ -1073,8 +1072,6 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
       position: i % 3 === 0 ? null : '布帘',
       action: i % 4 === 0 ? 'remove' : 'insert',
       operation: '三边',
-      after_operation: i % 4 === 0 ? null : '精裁',
-      priority: (i + 1) * 10,
       status: 'active',
     }))
     mockGetRouteRules.mockReset().mockResolvedValue(ok(big))
@@ -1085,18 +1082,21 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     expect(within(section).getByTestId('operation-condition-text-100')).toHaveTextContent('触发1')
   })
 
-  it('适用条件：三种形态的**人话**都可读（带锚点 / 不做 / 追加到末尾）', async () => {
+  it('适用条件：三种形态的**人话**都可读（做 / 不做 / 无顺序措辞）', async () => {
     mockGetRouteRules.mockReset().mockResolvedValue(
       ok([
-        { id: 1, trigger_kind: 'craft', trigger_value: '韩褶', position: null, action: 'insert', operation: '韩褶', after_operation: '三边', priority: 10, status: 'active' },
-        { id: 2, trigger_kind: 'craft', trigger_value: '打孔', position: '布帘', action: 'remove', operation: '车被', after_operation: null, priority: 20, status: 'active' },
-        { id: 3, trigger_kind: 'option', trigger_value: '拼2次', position: '纱帘', action: 'insert', operation: '外帘装袋', after_operation: null, priority: 30, status: 'active' },
+        { id: 1, trigger_kind: 'craft', trigger_value: '韩褶', position: null, action: 'insert', operation: '韩褶', status: 'active' },
+        { id: 2, trigger_kind: 'craft', trigger_value: '打孔', position: '布帘', action: 'remove', operation: '车被', status: 'active' },
+        { id: 3, trigger_kind: 'option', trigger_value: '拼2次', position: '纱帘', action: 'insert', operation: '外帘装袋', status: 'active' },
       ]),
     )
     await openConditions('韩褶')
 
-    // ① 工艺触发 · 插入 after 锚点（取值**逐字**取自后端）
-    expect(screen.getByTestId('operation-condition-text-1')).toHaveTextContent('工艺 = 韩褶 时插入（在「三边」之后）')
+    // ① 工艺触发 · insert ⇒ 「时做」（不再带锚点 / 插入位置）
+    const first = screen.getByTestId('operation-condition-text-1')
+    expect(first).toHaveTextContent('工艺 = 韩褶 时做')
+    expect(first.textContent ?? '').not.toContain('之后')
+    expect(first.textContent ?? '').not.toContain('插入')
 
     await userEvent.click(screen.getByTestId('operations-manage-close'))
     await userEvent.click(screen.getByTestId('matrix-manage-车被'))
@@ -1105,10 +1105,12 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
 
     await userEvent.click(screen.getByTestId('operations-manage-close'))
     await userEvent.click(screen.getByTestId('matrix-manage-外帘装袋'))
-    // ③ 特殊选项触发 · 无锚点 ⇒ 「追加到末尾」；取值**逐字**：拼2次（前端不得"纠正"成「拼两次」）
-    expect(await screen.findByTestId('operation-condition-text-3')).toHaveTextContent(
-      '特殊选项 = 拼2次 时插入（追加到末尾）',
-    )
+    // ③ 特殊选项触发 · 取值**逐字**：拼2次（前端不得"纠正"成「拼两次」）；无锚点 / 无顺序措辞
+    const third = await screen.findByTestId('operation-condition-text-3')
+    expect(third).toHaveTextContent('特殊选项 = 拼2次 时做')
+    expect(third.textContent ?? '').not.toContain('插入')
+    expect(third.textContent ?? '').not.toContain('之后')
+    expect(third.textContent ?? '').not.toContain('末尾')
   })
 
   // ══════════════════ ⑨ 就绪度「默认路线」格 ══════════════════
@@ -1324,7 +1326,7 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     // 注入：给非 option 行也渲染价格格（`money(null)` 会出 ¥0.00 —— 未定价 ≠ 0 元）⇒ 断言红
     expect(screen.queryByTestId('route-rule-price-24')).toBeNull()
     // 那条条件本身仍在（只是它没有那笔对客的钱）—— 三态仍可区分：有价 / 未定价 / 不适用（无价格格）
-    expect(screen.getByTestId('operation-condition-text-24')).toHaveTextContent('工艺 = 韩褶 时插入（在「三边」之后）')
+    expect(screen.getByTestId('operation-condition-text-24')).toHaveTextContent('工艺 = 韩褶 时做')
 
     // 说明文案（特殊选项按**套**收费）就地写在「适用条件」一节里
     expect(section).toHaveTextContent('按套收费')
@@ -2222,7 +2224,9 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     // 默认档 = **特殊选项**（删掉工艺后列表里的第一项）；取值从既有选项名里选（下拉，不是手输）
     expect(screen.getByTestId('condition-kind-option')).toHaveAttribute('aria-checked', 'true')
     await userEvent.selectOptions(screen.getByTestId('condition-value'), '拼2次')
-    await userEvent.selectOptions(screen.getByTestId('condition-anchor'), '精裁')
+    // 锚点整块退场：insert 也不渲染「插在哪道工序之后」
+    expect(screen.queryByTestId('condition-anchor')).toBeNull()
+    expect(screen.queryByText(/插在哪道工序之后/)).toBeNull()
     await userEvent.click(screen.getByTestId('condition-add-submit'))
 
     await waitFor(() =>
@@ -2231,9 +2235,13 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
         trigger_value: '拼2次',
         action: 'insert',
         operation: '三边',
-        after_operation: '精裁',
       }),
     )
+    // 写面不得再带顺序语义字段（红证：加回 after_operation / priority ⇒ 下面三条红）
+    const body = mockCreateOptionRule.mock.calls[0][0] as Record<string, unknown>
+    expect(Object.keys(body).sort()).toEqual(['action', 'operation', 'trigger_kind', 'trigger_value'])
+    expect(body).not.toHaveProperty('after_operation')
+    expect(body).not.toHaveProperty('priority')
     // 建完 load() 刷新 ⇒ 新条件立刻出现在该工序的「适用条件」里
     await waitFor(() => expect(mockGetRouteRules).toHaveBeenCalledTimes(2))
   })
@@ -2252,7 +2260,6 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
         trigger_value: '拼接',
         action: 'insert',
         operation: '三边',
-        after_operation: '精裁',
       }),
     )
   })
@@ -2277,13 +2284,32 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     expect(within(screen.getByTestId('condition-value')).getByRole('option', { name: '布帘' })).toBeInTheDocument()
   })
 
-  it('⑱-④ 「做还是不做」切到「不做」⇒ 「插在哪道工序之后」整块消失（不做没有位置）', async () => {
+  it('⑱-④ 「做还是不做」两侧都不渲染锚点（「插在哪道工序之后」整块退场）', async () => {
     await openConditions('韩褶')
     await userEvent.click(screen.getByTestId('operation-condition-add'))
 
-    expect(screen.getByTestId('condition-anchor')).toBeInTheDocument()
+    // insert 侧也没有锚点（原「插在哪道工序之后」整块移除）
+    expect(screen.queryByTestId('condition-anchor')).toBeNull()
+    expect(screen.queryByText(/插在哪道工序之后/)).toBeNull()
+    expect(screen.queryByText('放到最后（末尾）')).toBeNull()
     await userEvent.selectOptions(screen.getByTestId('condition-action'), 'remove')
     expect(screen.queryByTestId('condition-anchor')).toBeNull()
+    expect(screen.queryByText(/插在哪道工序之后/)).toBeNull()
+
+    // remove 侧的写面同样不得带 after_operation / priority
+    await userEvent.selectOptions(screen.getByTestId('condition-value'), '拼2次')
+    await userEvent.click(screen.getByTestId('condition-add-submit'))
+    await waitFor(() =>
+      expect(mockCreateOptionRule).toHaveBeenCalledWith({
+        trigger_kind: 'option',
+        trigger_value: '拼2次',
+        action: 'remove',
+        operation: '韩褶',
+      }),
+    )
+    const body = mockCreateOptionRule.mock.calls[0][0] as Record<string, unknown>
+    expect(body).not.toHaveProperty('after_operation')
+    expect(body).not.toHaveProperty('priority')
   })
 
   it('⑱-⑤ 本地预检：未选取值 ⇒ 逐条就地理由 + **不发请求**', async () => {
@@ -2320,7 +2346,7 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
   // `production_route_rules.position`（部位限定；`NULL` = 不限部位）**加回**：
   //   · 写面新增第 4 档 `trigger_kind='position'`（`trigger_value` = 部位名），并把值镜像进 `position` 列；
   //   · 取值域 = `GET /route-rule-options` 新增的 `positions` 键（**部位闭词表**，前端不硬编码）；
-  //   · 读面「人话」渲染成 `部位 = 布帘 时插入（在「三边」之后）`。
+  //   · 读面「人话」渲染成 `部位 = 布帘 时做`。
   // 历史沿革：#4937 曾让规则级部位退场（该键恒 `NULL`、前端不得据它渲染），#4962 加回。
 
   it('⑱′-① 「部位」档：取值**逐字来自** `route-rule-options.positions`（含第 4 个 `布料`）⇒ 提交 body 带 `position`', async () => {
@@ -2359,10 +2385,11 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     expect(select).toHaveValue('')
 
     await userEvent.selectOptions(select, '布帘')
-    await userEvent.selectOptions(screen.getByTestId('condition-anchor'), '精裁')
+    expect(screen.queryByTestId('condition-anchor')).toBeNull()
     await userEvent.click(screen.getByTestId('condition-add-submit'))
 
-    // 提交 body：`trigger_kind='position'` + `trigger_value` = 选中的部位 + `position` 镜像同值
+    // 提交 body：`trigger_kind='position'` + `trigger_value` = 选中的部位 + `position` 镜像同值；
+    // issue #9851：不带 after_operation / priority
     await waitFor(() =>
       expect(mockCreateOptionRule).toHaveBeenCalledWith({
         trigger_kind: 'position',
@@ -2370,9 +2397,11 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
         position: '布帘',
         action: 'insert',
         operation: '三边',
-        after_operation: '精裁',
       }),
     )
+    const body = mockCreateOptionRule.mock.calls[0][0] as Record<string, unknown>
+    expect(body).not.toHaveProperty('after_operation')
+    expect(body).not.toHaveProperty('priority')
   })
 
   it('⑱′-② 反向护栏：其它档**不带** `position` 键（留空 = 不限部位，不拿 `null` 冒充「没填」）', async () => {
@@ -2388,12 +2417,14 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
         trigger_value: '拼2次',
         action: 'insert',
         operation: '三边',
-        after_operation: '精裁',
       }),
     )
     // 注入法：把 `payload.position = null` 无条件带上 ⇒ 本条红（`position: null` 会被读成「显式不限」，
     // 而「没填」的语义是**省略该键**）。
-    expect(Object.keys(mockCreateOptionRule.mock.calls[0][0] as object)).not.toContain('position')
+    const body = mockCreateOptionRule.mock.calls[0][0] as object
+    expect(Object.keys(body)).not.toContain('position')
+    expect(Object.keys(body)).not.toContain('after_operation')
+    expect(Object.keys(body)).not.toContain('priority')
   })
 
   it('⑱′-③ 「部位」档本地预检：未选取值 ⇒ **部位专属**可行动理由 + 不发请求', async () => {
@@ -2409,17 +2440,17 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     expect(mockCreateOptionRule).not.toHaveBeenCalled()
   })
 
-  it('⑱′-④ 人话：`position` 档渲染成「部位 = X 时…」（insert 带锚点 / remove 不带）', async () => {
+  it('⑱′-④ 人话：`position` 档渲染成「部位 = X 时做 / 时不做」（不再带锚点文案）', async () => {
     mockGetRouteRules.mockReset().mockResolvedValue(
       ok([
-        { id: 41, trigger_kind: 'position', trigger_value: '布帘', position: '布帘', action: 'insert', operation: '韩褶', after_operation: '三边', priority: 5, status: 'active' },
-        { id: 42, trigger_kind: 'position', trigger_value: '纱帘', position: '纱帘', action: 'remove', operation: '车被', after_operation: null, priority: 6, status: 'active' },
+        { id: 41, trigger_kind: 'position', trigger_value: '布帘', position: '布帘', action: 'insert', operation: '韩褶', status: 'active' },
+        { id: 42, trigger_kind: 'position', trigger_value: '纱帘', position: '纱帘', action: 'remove', operation: '车被', status: 'active' },
       ]),
     )
     await openManage('韩褶')
     // 注入法：把 `TRIGGER_KIND_LABEL` 的 `position` 映射去掉 ⇒ 这里渲染成 `position = 布帘 …` ⇒ 红
     expect(await screen.findByTestId('operation-condition-text-41')).toHaveTextContent(
-      '部位 = 布帘 时插入（在「三边」之后）',
+      '部位 = 布帘 时做',
     )
 
     await userEvent.click(screen.getByTestId('operations-manage-close'))
@@ -2434,14 +2465,14 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
         //    ⇒ 🔴 issue #4962 起**必须**把部位这一维说进人话 —— 藏起来 = 商家看不见
         //    「这条条件只对布帘生效」（静默信息缺口）。注入法：只渲染 `kind`/`value`、
         //    丢掉 `rule.position` ⇒ 本断言红（`工艺 = 打孔 时不做` ≠ `部位 = 布帘、工艺 = 打孔 时不做`）。
-        { id: 51, trigger_kind: 'craft', trigger_value: '打孔', position: '布帘', action: 'remove', operation: '车被', after_operation: null, priority: 7, status: 'active' },
+        { id: 51, trigger_kind: 'craft', trigger_value: '打孔', position: '布帘', action: 'remove', operation: '车被', status: 'active' },
         // ② `position` 为空 = **不限部位** ⇒ 不得渲染「部位 = —」这类假值（注入法：无脑拼一段部位文案 ⇒ 红）
-        { id: 52, trigger_kind: 'craft', trigger_value: '韩褶', position: null, action: 'insert', operation: '韩褶', after_operation: '三边', priority: 8, status: 'active' },
+        { id: 52, trigger_kind: 'craft', trigger_value: '韩褶', position: null, action: 'insert', operation: '韩褶', status: 'active' },
       ]),
     )
     await openManage('韩褶')
     const noPosition = await screen.findByTestId('operation-condition-text-52')
-    expect(noPosition).toHaveTextContent('工艺 = 韩褶 时插入（在「三边」之后）')
+    expect(noPosition).toHaveTextContent('工艺 = 韩褶 时做')
     expect(noPosition.textContent ?? '').not.toContain('部位')
 
     await userEvent.click(screen.getByTestId('operations-manage-close'))
@@ -2463,7 +2494,7 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
 
     const modal = await screen.findByTestId('route-rule-delete-modal', {}, { timeout: 1500 })
     // 弹框用**人话**写清删的是哪一条（不是「触发类型 + 触发值 + 动作」那套配置术语）
-    expect(modal).toHaveTextContent('工艺 = 韩褶 时插入（在「三边」之后）')
+    expect(modal).toHaveTextContent('工艺 = 韩褶 时做')
     expect(modal).toHaveAttribute('data-rule', '1')
     // 红证：改前这一格是**就地展开**的「确认删除 / 取消」两个按钮，`route-rule-delete-modal` 不存在
     expect(mockDeleteRouteRule).not.toHaveBeenCalled()
@@ -2700,12 +2731,18 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     expect(empty).not.toHaveTextContent('点上方')
   })
 
-  it('路线半边：主线逐道渲染 —— 只显示 序号 + 工序名（不发明任何库口径元数据）', async () => {
+  it('路线半边：路线 chip 逐道渲染 —— 只显示工序名（无道号 / 无顺序控件 / 不发明库口径元数据）', async () => {
     await renderOnRoutes()
     await waitFor(() => expect(screen.getByTestId('routing-step-11-1')).toBeInTheDocument())
 
     const logical = screen.getByTestId('routing-step-11-1')
-    expect(logical).toHaveTextContent('精裁')
+    // 逐字只有工序名 —— 改前是「1. 精裁」⇒ 加回道号即红
+    expect(logical.textContent).toBe('精裁')
+    expect(logical.textContent ?? '').not.toMatch(/^\d+\./)
+    // 路线 chip 的容器是 `<ul>`（顺序语义退场）
+    const routeBox = screen.getByTestId('routing-11')
+    expect(routeBox.querySelector('ul')).not.toBeNull()
+    expect(routeBox.querySelector('ol')).toBeNull()
     expect(logical).not.toHaveTextContent('¥')
     // ⚠️ issue #4961 改判：原「精裁」chip 上那枚按矩阵聚合出来的「必完」标记**已退场**
     // （完工口径改为「全部工序实例全绿」）⇒ 三条 chip 一律不得再出现该词
@@ -2769,12 +2806,17 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     expect(screen.getByTestId('routing-draft-step-11-1')).not.toHaveTextContent('¥')
   })
 
-  it('序列编辑：添加工序 → 保存 ⇒ `PUT {mainline:[...]}` 顺序等于屏幕顺序（加进去的是**逻辑名**，#4609）', async () => {
+  it('工序集合编辑：添加工序 → 保存 ⇒ `PUT {mainline:[...]}` 含屏幕上的全组工序（加进去的是**逻辑名**，#4609）', async () => {
     await renderOnRoutes()
     await waitFor(() => expect(screen.getByTestId('routing-edit-11')).toBeInTheDocument())
 
     await userEvent.click(screen.getByTestId('routing-edit-11'))
     expect(screen.getByTestId('routing-draft-step-11-1')).toHaveTextContent('精裁')
+    // 草稿行只显示工序名（无道号）；上移 / 下移控件整体退场
+    expect(screen.getByTestId('routing-draft-name-11-1').textContent).toBe('精裁')
+    expect(screen.queryByTestId(/^routing-draft-(up|down)-/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /上移|下移/ })).toBeNull()
+    expect(screen.getByText(/保存即可生效（同组工序不分先后）/)).toBeInTheDocument()
 
     await userEvent.selectOptions(screen.getByTestId('routing-add-select-11'), '车被')
     await userEvent.click(screen.getByTestId('routing-add-11'))
@@ -2829,20 +2871,26 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     await waitFor(() => expect(mockUpdateRouting).toHaveBeenCalledWith(12, { mainline: ['精裁'] }))
   })
 
-  it('序列编辑：下移/删除改变顺序后保存，请求体随之变化', async () => {
+  it('工序集合编辑：没有上移 / 下移按钮；删除一道后保存，请求体只留其余工序', async () => {
     await renderOnRoutes()
     await waitFor(() => expect(screen.getByTestId('routing-edit-11')).toBeInTheDocument())
 
     await userEvent.click(screen.getByTestId('routing-edit-11'))
-    await userEvent.click(screen.getByTestId('routing-draft-down-11-1'))
-    expect(screen.getByTestId('routing-draft-name-11-1')).toHaveTextContent('三边')
+    // 顺序语义整体退场：草稿行没有道号，也没有上移 / 下移按钮
+    expect(screen.getByTestId('routing-draft-name-11-1').textContent).toBe('精裁')
+    expect(screen.getByTestId('routing-draft-name-11-2').textContent).toBe('三边')
+    expect(screen.queryByTestId('routing-draft-up-11-1')).toBeNull()
+    expect(screen.queryByTestId('routing-draft-down-11-1')).toBeNull()
+    expect(screen.queryByTestId(/^routing-draft-(up|down)-/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /上移|下移/ })).toBeNull()
+
     await userEvent.click(screen.getByTestId('routing-draft-remove-11-3'))
     await userEvent.click(screen.getByTestId('routing-save-11'))
 
-    await waitFor(() => expect(mockUpdateRouting).toHaveBeenCalledWith(11, { mainline: ['三边', '精裁'] }))
+    await waitFor(() => expect(mockUpdateRouting).toHaveBeenCalledWith(11, { mainline: ['精裁', '三边'] }))
   })
 
-  it('空主线：本地拦住不发请求，并说明为什么不能空', async () => {
+  it('空路线：本地拦住不发请求，并说明为什么不能空', async () => {
     await renderOnRoutes()
     await waitFor(() => expect(screen.getByTestId('routing-edit-12')).toBeInTheDocument())
 
@@ -2850,7 +2898,7 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     await userEvent.click(screen.getByTestId('routing-save-12'))
 
     await waitFor(() => expect(screen.getByTestId('routing-error-12')).toBeInTheDocument())
-    expect(screen.getByTestId('routing-error-item-0')).toHaveTextContent('不能为空')
+    expect(screen.getByTestId('routing-error-item-0')).toHaveTextContent('路线至少要选 1 道工序')
     expect(mockUpdateRouting).not.toHaveBeenCalled()
   })
 
@@ -2987,7 +3035,7 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     expect(screen.queryByTestId('routings-total')).not.toBeInTheDocument()
   })
 
-  it('切 tab **不丢状态**：在「工艺路线」编辑主线 → 切走 → 切回，draft 仍在', async () => {
+  it('切 tab **不丢状态**：在「工艺路线」编辑工序 → 切走 → 切回，draft 仍在', async () => {
     await renderOnRoutes()
     await waitFor(() => expect(screen.getByTestId('routing-edit-11')).toBeInTheDocument())
 
@@ -3089,17 +3137,17 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     const section = await screen.findByTestId('operation-conditions')
     expect(section).toHaveTextContent('适用条件')
     // 规则 1：craft 韩褶 → insert 韩褶，锚点 三边
-    expect(screen.getByTestId('operation-condition-text-1')).toHaveTextContent('工艺 = 韩褶 时插入（在「三边」之后）')
+    expect(screen.getByTestId('operation-condition-text-1')).toHaveTextContent('工艺 = 韩褶 时做')
     // 该工序**没有**的规则不得出现在它的抽屉里（按目标工序归属）
     expect(screen.queryByTestId('operation-condition-2')).toBeNull()
   })
 
-  it('㉗-③ 人话三态：`不做` / `插入（在「X」之后）` / 无锚点 ⇒ 「追加到末尾」', async () => {
+  it('㉗-③ 人话：`时不做` / `时做`（不再出现插入位置 / 追加到末尾）', async () => {
     mockGetRouteRules.mockReset().mockResolvedValue(
       ok([
-        { id: 1, trigger_kind: 'craft', trigger_value: '韩褶', position: null, action: 'insert', operation: '韩褶', after_operation: '三边', priority: 10, status: 'active' },
-        { id: 2, trigger_kind: 'craft', trigger_value: '打孔', position: '布帘', action: 'remove', operation: '车被', after_operation: null, priority: 20, status: 'active' },
-        { id: 3, trigger_kind: 'option', trigger_value: '拼2次', position: '纱帘', action: 'insert', operation: '外帘装袋', after_operation: null, priority: 30, status: 'active' },
+        { id: 1, trigger_kind: 'craft', trigger_value: '韩褶', position: null, action: 'insert', operation: '韩褶', status: 'active' },
+        { id: 2, trigger_kind: 'craft', trigger_value: '打孔', position: '布帘', action: 'remove', operation: '车被', status: 'active' },
+        { id: 3, trigger_kind: 'option', trigger_value: '拼2次', position: '纱帘', action: 'insert', operation: '外帘装袋', status: 'active' },
       ]),
     )
     await renderOperations()
@@ -3109,11 +3157,12 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
 
     await userEvent.click(screen.getByTestId('operations-manage-close'))
     await userEvent.click(screen.getByTestId('matrix-manage-外帘装袋'))
-    // 规则 3：option 拼2次 → insert 外帘装袋，无锚点 ⇒ 「追加到末尾」（**不得**渲染成「在「末尾」之后」）
+    // 规则 3：option 拼2次 → insert 外帘装袋 ⇒ 「时做」，不得再出现锚点 / 末尾措辞
     const text = screen.getByTestId('operation-condition-text-3').textContent ?? ''
-    expect(text).toContain('特殊选项 = 拼2次 时插入')
-    expect(text).toContain('追加到末尾')
-    expect(text).not.toContain('「末尾」')
+    expect(text).toContain('特殊选项 = 拼2次 时做')
+    expect(text).not.toContain('插入')
+    expect(text).not.toContain('之后')
+    expect(text).not.toContain('末尾')
   })
 
   it('㉗-④ 添加条件只问两件事（什么时候 / 做还是不做）⇒ 复用**现有**写面 `POST /route-rules`', async () => {
@@ -3126,8 +3175,9 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     await userEvent.selectOptions(screen.getByTestId('condition-value'), '拼2次')
     // ② 「做还是不做」
     await userEvent.selectOptions(screen.getByTestId('condition-action'), 'insert')
-    // ③ 插在哪道之后（可选项 + 默认值）
-    await userEvent.selectOptions(screen.getByTestId('condition-anchor'), '精裁')
+    // ③ 锚点整块退场：insert / remove 都不渲染「插在哪道工序之后」
+    expect(screen.queryByTestId('condition-anchor')).toBeNull()
+    expect(screen.queryByText(/插在哪道工序之后/)).toBeNull()
     await userEvent.click(screen.getByTestId('condition-add-submit'))
 
     await waitFor(() =>
@@ -3136,22 +3186,36 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
         trigger_value: '拼2次',
         action: 'insert',
         operation: '三边',
-        after_operation: '精裁',
       }),
     )
     // 成功 ⇒ load() 刷新（新条件立刻出现在该工序的「适用条件」里）
     await waitFor(() => expect(mockGetRouteRules).toHaveBeenCalledTimes(2))
   })
 
-  it('㉗-⑤ 锚点默认值 = 该工序现有条件的锚点（**别让商家猜**），且「不做」时锚点整块不渲染', async () => {
+  it('㉗-⑤ 锚点整块退场：insert 也不渲染锚点，写面不带 after_operation / priority', async () => {
     await openManage('韩褶')
     await userEvent.click(screen.getByTestId('operation-condition-add'))
 
-    // 韩褶的现有插入条件锚点是「三边」（= 今天 routing.py 种子里该工序的锚点）⇒ 默认选中它
-    expect(screen.getByTestId('condition-anchor')).toHaveValue('三边')
-
-    await userEvent.selectOptions(screen.getByTestId('condition-action'), 'remove')
+    // 改前：这里会按「该工序现有条件的锚点」预选「三边」；issue #9851 起锚点控件整体移除
     expect(screen.queryByTestId('condition-anchor')).toBeNull()
+    expect(screen.queryByText(/插在哪道工序之后/)).toBeNull()
+    expect(screen.queryByText('放到最后（末尾）')).toBeNull()
+
+    await userEvent.selectOptions(screen.getByTestId('condition-value'), '拼2次')
+    await userEvent.selectOptions(screen.getByTestId('condition-action'), 'insert')
+    await userEvent.click(screen.getByTestId('condition-add-submit'))
+
+    await waitFor(() =>
+      expect(mockCreateOptionRule).toHaveBeenCalledWith({
+        trigger_kind: 'option',
+        trigger_value: '拼2次',
+        action: 'insert',
+        operation: '韩褶',
+      }),
+    )
+    const body = mockCreateOptionRule.mock.calls[0][0] as Record<string, unknown>
+    expect(body).not.toHaveProperty('after_operation')
+    expect(body).not.toHaveProperty('priority')
   })
 
   it('㉗-⑥ 加工项触发：取值取自加工项目录（下拉）', async () => {
@@ -3167,7 +3231,6 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
         trigger_value: '拼接',
         action: 'insert',
         operation: '三边',
-        after_operation: '精裁',
       }),
     )
   })
@@ -3188,7 +3251,7 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
 
     const modal = await screen.findByTestId('route-rule-delete-modal', {}, { timeout: 1500 })
     // 弹框写清删的是**哪一条**（人话，不是「触发类型 + 动作」那套术语）
-    expect(modal).toHaveTextContent('工艺 = 韩褶 时插入（在「三边」之后）')
+    expect(modal).toHaveTextContent('工艺 = 韩褶 时做')
     expect(modal).toHaveAttribute('data-rule', '1')
     expect(mockDeleteRouteRule).not.toHaveBeenCalled()
 
@@ -3212,10 +3275,10 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     // 搬走独立表**不得**丢规则、不得改归属、不得跨工序串味。
     mockGetRouteRules.mockReset().mockResolvedValue(
       ok([
-        { id: 1, trigger_kind: 'craft', trigger_value: '韩褶', position: null, action: 'insert', operation: '韩褶', after_operation: '三边', priority: 10, status: 'active' },
-        { id: 2, trigger_kind: 'craft', trigger_value: '打孔', position: '布帘', action: 'remove', operation: '韩褶', after_operation: null, priority: 20, status: 'active' },
-        { id: 3, trigger_kind: 'option', trigger_value: '拼2次', position: '纱帘', action: 'insert', operation: '三边', after_operation: null, priority: 30, status: 'active' },
-        { id: 4, trigger_kind: 'processing_item', trigger_value: '花边', position: null, action: 'insert', operation: '精裁', after_operation: '三边', priority: 40, status: 'active' },
+        { id: 1, trigger_kind: 'craft', trigger_value: '韩褶', position: null, action: 'insert', operation: '韩褶', status: 'active' },
+        { id: 2, trigger_kind: 'craft', trigger_value: '打孔', position: '布帘', action: 'remove', operation: '韩褶', status: 'active' },
+        { id: 3, trigger_kind: 'option', trigger_value: '拼2次', position: '纱帘', action: 'insert', operation: '三边', status: 'active' },
+        { id: 4, trigger_kind: 'processing_item', trigger_value: '花边', position: null, action: 'insert', operation: '精裁', status: 'active' },
       ]),
     )
 
@@ -3227,9 +3290,9 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     // （**只改与实现不符的文案，判据一格不放宽**：条数 / 归属 / 逐字文本三条判据全在，且**新增**
     // 了对部位子句的覆盖；注入法：把 `conditionText` 的 `positionClause` 去掉 ⇒ 下面两条当场红）。
     const expected: Record<string, string[]> = {
-      韩褶: ['工艺 = 韩褶 时插入（在「三边」之后）', '部位 = 布帘、工艺 = 打孔 时不做'],
-      三边: ['部位 = 纱帘、特殊选项 = 拼2次 时插入（追加到末尾）'],
-      精裁: ['加工项 = 花边 时插入（在「三边」之后）'],
+      韩褶: ['工艺 = 韩褶 时做', '部位 = 布帘、工艺 = 打孔 时不做'],
+      三边: ['部位 = 纱帘、特殊选项 = 拼2次 时做'],
+      精裁: ['加工项 = 花边 时做'],
     }
     for (const [operation, texts] of Object.entries(expected)) {
       await userEvent.click(screen.getByTestId(`matrix-manage-${operation}`))
@@ -3339,7 +3402,7 @@ describe('「新增」对话框：工序 / 特殊选项 类型二选一（issue 
     await userEvent.click(screen.getByTestId('routings-new-operation'))
   }
 
-  it('⑯-① 类型二选一：默认「工序」（既有表单在、特殊选项字段不在）；切「特殊选项」⇒ 元/套 + 落在哪道工序 + 插在哪道之后', async () => {
+  it('⑯-① 类型二选一：默认「工序」（既有表单在、特殊选项字段不在）；切「特殊选项」⇒ 元/套 + 落在哪道工序（无锚点）', async () => {
     await openCreateDialog()
 
     // 一句话把两本账说清（用户走查的核心困惑）
@@ -3358,8 +3421,10 @@ describe('「新增」对话框：工序 / 特殊选项 类型二选一（issue 
     expect(screen.getByTestId('create-kind-option')).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByTestId('routings-create-option-customer_unit_price')).toBeInTheDocument()
     expect(screen.getByTestId('routings-create-option-operation')).toBeInTheDocument()
-    expect(screen.getByTestId('routings-create-option-after_operation')).toBeInTheDocument()
-    // issue #4650 阶段 1：**优先级整块去掉** —— 界面不再有这个概念（后端按默认顺序）
+    // issue #9851：锚点整块退场 —— 不再渲染「插在哪道工序之后」
+    expect(screen.queryByTestId('routings-create-option-after_operation')).toBeNull()
+    expect(screen.queryByText(/插在哪道工序之后/)).toBeNull()
+    // 优先级整块去掉（界面不再有这个概念，后端按默认顺序）
     expect(screen.queryByTestId('routings-create-option-priority')).toBeNull()
     // 切过去后「工序」那套字段退场（不是两套表单叠着）
     expect(screen.queryByTestId('routings-create-op-unit_price')).toBeNull()
@@ -3393,15 +3458,16 @@ describe('「新增」对话框：工序 / 特殊选项 类型二选一（issue 
     expect(screen.queryByTestId('routings-create-option-trigger_value')).toBeNull()
   })
 
-  it('⑯-②b 特殊选项：选定工序 ⇒ 「插在哪道之后」**自动填默认值**（issue #4650：别让商家猜）', async () => {
+  it('⑯-②b 特殊选项：选定工序也不再带锚点（不渲染「插在哪道之后」、body 不带 after_operation / priority）', async () => {
     await openCreateDialog()
     await userEvent.click(screen.getByTestId('create-kind-option'))
     await userEvent.type(screen.getByTestId('routings-create-option-trigger_value'), '免熨')
     await userEvent.type(screen.getByTestId('routings-create-option-customer_unit_price'), '8')
     await userEvent.selectOptions(screen.getByTestId('routings-create-option-operation'), '三边')
 
-    // 三边在默认主线里位于「精裁」之后 ⇒ 默认值 = 精裁（与今天种子里该工序的锚点同口径）
-    expect(screen.getByTestId('routings-create-option-after_operation')).toHaveValue('精裁')
+    // 改前：选定工序后会自动填一个「插在哪道之后」默认值；现在整块没有这个字段
+    expect(screen.queryByTestId('routings-create-option-after_operation')).toBeNull()
+    expect(screen.queryByText(/插在哪道工序之后/)).toBeNull()
 
     await userEvent.click(screen.getByTestId('routings-create-operation-submit'))
 
@@ -3409,9 +3475,11 @@ describe('「新增」对话框：工序 / 特殊选项 类型二选一（issue 
     expect(mockCreateOptionRule.mock.calls[0][0]).toEqual({
       trigger_value: '免熨',
       operation: '三边',
-      after_operation: '精裁',
       customer_unit_price: 8,
     })
+    const body = mockCreateOptionRule.mock.calls[0][0] as Record<string, unknown>
+    expect(body).not.toHaveProperty('after_operation')
+    expect(body).not.toHaveProperty('priority')
   })
 
   it('⑯-③ 特殊选项：目标工序为空 ⇒ **不发请求** + 就地理由（对话框不关）', async () => {
@@ -3850,7 +3918,7 @@ describe('#4677 工艺项两层改造（【工序】按车间分组 + 【打包�
     // ⚠️ issue #7079 改口径（有意改断言）：原文案「这两条是窗帘单与布料单各自的主线」按新口径
     //    改写成点名两型的中文业务名与各自工序 —— 「成品帘加工（布帘 / 纱帘）」/「卖布单出库作业
     //    （裁剪 / 打包）」，并去掉行内 `**`（hint 走纯文本 `<p>`，`**` 会原样上屏）。
-    expect(step).toHaveTextContent('这两条分别是成品帘加工（布帘 / 纱帘）与卖布单出库作业（裁剪 / 打包）的主线')
+    expect(step).toHaveTextContent('这两条分别是成品帘加工（布帘 / 纱帘）与卖布单出库作业（裁剪 / 打包）的路线')
   })
 
 

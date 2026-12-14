@@ -15,7 +15,6 @@ import com.migao.admin.service.ProcessingRouteResolver.RouteKey;
 import com.migao.admin.service.ProcessingRouteResolver.RouteResolution;
 
 import static com.migao.admin.service.ProcessingOperationWeaver.processingItemNames;
-import static com.migao.admin.service.ProcessingOperationWeaver.renumberSeq;
 import static com.migao.admin.service.ProcessingOperationWeaver.specialOptions;
 import static com.migao.admin.service.ProcessingOrderService.*;
 
@@ -156,7 +155,7 @@ class ProcessingPositionPayloadBuilder {
                         productionOperationQueryService.normalizeOperationName(
                                 String.valueOf(operation.get("operation")))));
             }
-            // 特殊选项（issue #4230）/ 加工项（issue #4577）：插条件工序 → 重排 seq → 落计件系数
+            // 特殊选项（issue #4230）/ 加工项（issue #4577）：按规则集合增删工序（无顺序语义，issue #9851）
             List<String> options = specialOptions(entry);
             List<String> processingItems = processingItemNames(entry);
             // ⚠️ 部位取**实际使用路线**的部位（`route.curtain_type`），不是 `entry.curtainType`：
@@ -167,7 +166,6 @@ class ProcessingPositionPayloadBuilder {
                 weaver.insertConditionalOperations(operations, options, processingItems, rules, tenantId, entry,
                         catalog, routePositionOfEntry);
             }
-            renumberSeq(operations);
             String productName = str(entry.get("productName"));
             String colorName = str(entry.get("colorName"));
             String positionName = productName == null ? "未命名部位"

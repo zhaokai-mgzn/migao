@@ -159,7 +159,7 @@ function routeFetch(routes) {
 
 // ============================================================ 服务端形状（逐字照 ProductionScanService）
 
-/** 新码（套 × 部位）：布帘的码 ⇒ 推断出布帘的「定型」（11 米）。 */
+/** 新码（套 × 部位）：本部位只剩布帘「定型」这一道待做（11 米）。 */
 const CLOTH_VIEW = {
   granularity: 'set_position',
   order_id: 'o-1',
@@ -169,7 +169,7 @@ const CLOTH_VIEW = {
   position: { order_item_id: 'oi-cloth', position_kind: '布帘', position_name: '布帘' },
   operation: {
     operation_id: 'op-cloth', logical_name: '定型', position: '布帘', unit: '米', qty: 11,
-    unit_price: 3.5, seq: 1, status: 'pending', determined_by: 'inferred', rerouted: false,
+    unit_price: 3.5, status: 'pending', determined_by: 'only', rerouted: false,
   },
   alternatives: [],
   set_progress: { total: 3, done: 1, percent: 33 },
@@ -188,6 +188,7 @@ const receipt = (over = {}) => ({
       set_no: 14, position: { order_item_id: 'oi-cloth', position_name: '布帘' },
       set_progress: { total: 3, done: 2, percent: 66 }, set_completed: false,
       next_operation: { operation_id: 'op-cloth-2', logical_name: '打卷', position: '布帘', qty: 11, unit: '米' },
+      next_alternatives: [],
       ...over,
     },
   },
@@ -374,6 +375,23 @@ test('🔴 ⑦ 报工按钮不出现时（工序未确定 / 本套已完工）�
   app.dispatch({ type: 'resolved', view: { ...CLOTH_VIEW, operation: null, completed: true } })
   assert.ok(!/id="wh5-report"/.test(doc.html), '前提：工序未确定时不得出现报工按钮')
   assert.ok(!/id="wh5-work-type"/.test(doc.html), '没有报工按钮却出现三态选择器 = 半截形态（选了也报不了）')
+
+  // 多道待做未绑定（issue #9851）：出选择器，但三态仍不得出现（还没选工序就记不了账）
+  app.dispatch({
+    type: 'resolved',
+    view: {
+      ...CLOTH_VIEW,
+      operation: null,
+      completed: false,
+      alternatives: [
+        { operation_id: 'op-cloth', logical_name: '定型', position: '布帘' },
+        { operation_id: 'op-cloth-2', logical_name: '打卷', position: '布帘' },
+      ],
+    },
+  })
+  assert.match(doc.html, /id="wh5-op-picker"/, '多道待做 ⇒ 出选择器')
+  assert.ok(!/id="wh5-report"/.test(doc.html), '未选工序 ⇒ 不得出现报工按钮')
+  assert.ok(!/id="wh5-work-type"/.test(doc.html), '未选工序 ⇒ 三态选择器也不得出现')
   app.destroy()
 })
 

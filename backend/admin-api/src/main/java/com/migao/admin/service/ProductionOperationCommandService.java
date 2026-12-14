@@ -721,14 +721,13 @@ public class ProductionOperationCommandService {
                     "工序「%s」还在活跃路线「%s」的主线里 —— 先改主线（把它从该路线去掉），再删它",
                     logicalName, template.getName())));
         }
-        // ② 活跃规则（operation 或 after_operation 命中；报触发名）
+        // ② 活跃规则（operation 命中；规则无锚点，issue #9851）
         for (ProductionRouteRule rule : productionOperationQueryService.routeRules(tenantId)) {
-            if (!hitsOperation(rule.getOperation(), logicalName, variantName)
-                    && !hitsOperation(rule.getAfterOperation(), logicalName, variantName)) {
+            if (!hitsOperation(rule.getOperation(), logicalName, variantName)) {
                 continue;
             }
             details.add(BusinessException.detail("route_rule", String.format(
-                    "工序「%s」被活跃规则「%s → %s」引用（目标工序或锚点）—— 先删或改那条规则，再删它",
+                    "工序「%s」被活跃规则「%s → %s」引用（目标工序）—— 先删或改那条规则，再删它",
                     logicalName, rule.getTriggerValue(), rule.getOperation())));
         }
         return details;

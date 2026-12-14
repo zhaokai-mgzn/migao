@@ -3,7 +3,7 @@ AI 智能客服系统 - 工序库 / 工艺路线查询 Tool（issue #5247 模块
 
 只读两个 action（`ProductionController` 的类级 `@RequirePermission("order:list")` 生效）：
 - `operations` → `GET /api/admin/production/operations-catalog`（工序库：分组/单位/计件单价/开始标记）
-- `routings`   → `GET /api/admin/production/routings`（工艺路线模板：主线 + 适用帘种 + 默认标记）
+- `routings`   → `GET /api/admin/production/routings`（工艺路线模板：工序集合 + 适用帘种 + 默认标记；issue #9851 起无顺序语义）
 
 ⚠️ 权限码口径（issue #5247 起，issue #5291 收口）：这两个读端点原先只吃 `ProductionController` 的
 **类级** `order:list` ⇒ 持 `order:list` 的客服/销售/财务能经黄金策读工艺数据，而侧边栏「企业基础设置 → 工艺与路线」页

@@ -393,14 +393,16 @@ describe('算料配置页·口径与术语说明（issue #4975）', () => {
 const ROUTING_SRC = resolve(__dirname, '../../../../../backend/ai-agent-service/app/production/routing.py')
 const routingSrc = readFileSync(ROUTING_SRC, 'utf8')
 
-/** 从真值源里取「特殊选项 → 条件工序 + 锚点」（读源，不写死任何一条） */
-function routingEntries(): Record<string, { operation: string; after: string }> {
+/** 从真值源里取「特殊选项 → 条件工序」（读源，不写死任何一条）；`after` 已不再消费 */
+function routingEntries(): Record<string, { operation: string }> {
   const block = routingSrc.match(/SPECIAL_OPTION_ROUTINGS[^=]*=\s*\{([\s\S]*?)\n\}/)
   if (!block) throw new Error('routing.py 里找不到 SPECIAL_OPTION_ROUTINGS（真值源取不到）')
-  const out: Record<string, { operation: string; after: string }> = {}
-  for (const m of block[1].matchAll(/"([^"]+)":\s*\{"operation":\s*"([^"]+)",\s*"after":\s*"([^"]+)"\}/g)) {
-    out[m[1]] = { operation: m[2], after: m[3] }
+  const out: Record<string, { operation: string }> = {}
+  // issue #9851：真值源是否仍带 `after` 键都不影响本守卫 —— 只比对逻辑工序名
+  for (const m of block[1].matchAll(/"([^"]+)":\s*\{[^}]*"operation":\s*"([^"]+)"/g)) {
+    out[m[1]] = { operation: m[2] }
   }
+  if (Object.keys(out).length === 0) throw new Error('SPECIAL_OPTION_ROUTINGS 解析为空（守卫会空转）')
   return out
 }
 
@@ -411,7 +413,7 @@ describe('特殊选项术语（issue #4986）', () => {
    */
   function withoutIdentifiers(text: string): string {
     let out = text
-    for (const id of SPECIAL_OPTION_TERMS.flatMap((t) => [t.name, t.operation ?? '', t.after ?? ''])) {
+    for (const id of SPECIAL_OPTION_TERMS.flatMap((t) => [t.name, t.operation ?? ''])) {
       if (id !== '') out = out.split(id).join('')
     }
     return out
@@ -453,9 +455,10 @@ describe('特殊选项术语（issue #4986）', () => {
         expect(Object.keys(entries)).not.toContain(term.name)
         continue
       }
-      // 注入：把「接高」的锚点从 精裁 改成 布三边 ⇒ 下面两条红
+      // 注入：把「接高」映射到另一道工序 ⇒ 下面红
       expect(term.operation).toBe(logicalOf(entries[term.name].operation))
-      expect(term.after).toBe(logicalOf(entries[term.name].after))
+      // issue #9851：锚点语义退场 —— 前端真值源不得再持有 `after` 字段（红证：类型/对象加回 ⇒ 红）
+      expect(Object.prototype.hasOwnProperty.call(term, 'after')).toBe(false)
     }
   })
 
@@ -464,12 +467,14 @@ describe('特殊选项术语（issue #4986）', () => {
     // 本模块第一版把「拼1次-布」写进说明，正是被那条守卫抓到的。
     const offenders = SPECIAL_OPTION_TERMS.flatMap((t) => [
       t.operation ?? '',
-      t.after ?? '',
       t.definition,
       t.impact,
       t.boundary ?? '',
     ]).filter((s) => /-(布|纱|帘头|布料)/.test(s))
     expect(offenders).toEqual([])
+    // issue #9851：说明文案不得再出现顺序 / 锚点措辞（「之后」/「追加到末尾」/「插在」）
+    const orderCopy = SPECIAL_OPTION_TERMS.flatMap((t) => [t.definition, t.impact, t.boundary ?? ''])
+    expect(orderCopy.filter((s) => /之后|追加到末尾|插在|插一道/.test(s))).toEqual([])
   })
 
   it('判据 3：拼3次写明「该拼次未设置每折用料 ⇒ 勾选即报错、不估算、不按单色替代」', () => {
@@ -491,7 +496,6 @@ describe('特殊选项术语（issue #4986）', () => {
     if (!a || !b) throw new Error('特殊选项术语里缺「接高」或「双眼皮接高」')
     // 注入：给「双眼皮接高」编一道自己的工序 ⇒ 红（真值源里它映射到同一道）
     expect(b.operation).toBe(a.operation)
-    expect(b.after).toBe(a.after)
     // 2026-10-17（#7147）：产品文案只写系统处理口径（「含义待查明」留在词汇底座/设计单，不上屏）。
     // 注入：把它写成独立工艺（如「双层接高」）⇒ 下面两条红。
     expect(b.definition).not.toContain('还没确认')

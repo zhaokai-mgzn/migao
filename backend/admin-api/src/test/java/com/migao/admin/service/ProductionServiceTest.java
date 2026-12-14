@@ -856,6 +856,27 @@ class ProductionServiceTest {
         assertThat(result.get("position")).isEqualTo("布帘");
     }
 
+    @Test
+    @DisplayName("订单进度（issue #9851）：多道待做 ⇒ current_operation 为空串（不按顺序取第一道）")
+    void progressLeavesCurrentOperationEmptyWhenMultiplePending() {
+        when(orderMapper.selectOne(any())).thenReturn(order("producing"));
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of(
+                op("op-1", "精裁-布", "10.00", false, "pending", "0.00", "0.40", "1.00"),
+                op("op-2", "外帘装袋", "1.00", false, "pending", "0.00", "1.00", "1.00")));
+
+        Map<String, Object> result = service.progress("ORD-20260917-001", TENANT);
+
+        assertThat(result.get("current_operation"))
+                .as("多道待做 ⇒ 没有唯一当前工序（空串 = 不猜）").isEqualTo("");
+        assertThat(result.get("logical_name")).isNull();
+        assertThat(result.get("position")).isNull();
+        assertThat(((List<?>) result.get("pending_operations")).stream()
+                .map(String::valueOf).toList())
+                .containsExactlyInAnyOrder("精裁-布", "外帘装袋");
+        assertThat(result.get("total_operations")).isEqualTo(2);
+        assertThat(result.get("done_operations")).isEqualTo(0);
+    }
+
     // ── 生产进度查询的订单解析（issue #4007：progress 与 report 同口径，不得只认 order_no）──
     //
     // 病灶（run 35233821582 的 CH-039/CH-040）：黄金策/米宝拿到的是**内部 order_id** 或

@@ -134,8 +134,8 @@ class ProductionScanServiceTest {
     // ============================================================ ① 新码：套 × 部位
 
     @Test
-    @DisplayName("新 token ⇒ 解析出 (套, 部位) + 推断下一道待做工序，部位不选、零额外交互")
-    void newTokenResolvesSetPositionAndInfersNextOperation() {
+    @DisplayName("新 token ⇒ 解析出 (套, 部位)；多道待做且未绑定 ⇒ operation=null + alternatives 全部候选（不按顺序猜）")
+    void newTokenResolvesSetPositionAndOffersAllPendingWhenMultiple() {
         stubNewTokenScan(ITEM_CLOTH, standardOps());
 
         Map<String, Object> result = service.resolve(NEW_CODE, null, TENANT);
@@ -144,25 +144,39 @@ class ProductionScanServiceTest {
         assertThat(result.get("set_no")).isEqualTo(SET_NO);
         assertThat(result.get("set_index")).isEqualTo(14);
         assertThat(result.get("processing_order_no")).isEqualTo(PO_NO);
-        // 部位**由码给出**：响应里带部位，且不需要任何选择
+        // 部位**由码给出**：响应里带部位，且不需要选套/选部位
         assertThat(position(result).get("order_item_id")).isEqualTo(ITEM_CLOTH);
         assertThat(position(result).get("position_kind")).isEqualTo("布帘");
         assertThat(result.get("needs_selection")).isEqualTo(List.of());
-        // 推断 = 部位内 seq 最小的**未完成**者（seq1 已做完 ⇒ 不该被选）
+        // issue #9851：多道待做且未绑定 ⇒ 服务端不猜「下一道」，operation=null、全部候选进 alternatives
+        assertThat(result.get("operation")).isNull();
+        assertThat(result.get("completed")).isEqualTo(false);
+        // 候选 = 同部位全部待做（op-2 定型 + op-3 复烫 + op-9 套级打卷——套级工序的承载行就是本部位），
+        // 不含已完成 op-1
+        assertThat(alternatives(result)).extracting(a -> String.valueOf(a.get("operation_id")))
+                .containsExactly("op-2", "op-3", "op-9");
+        assertThat(progress(result)).containsEntry("total", 5).containsEntry("done", 2)
+                .containsEntry("percent", 40);
+    }
+
+    @Test
+    @DisplayName("issue #9851：部位内恰好剩一道待做 ⇒ 自动选中且 determined_by=only（不按 seq、不叫 inferred）")
+    void singlePendingOperationIsChosenAsOnly() {
+        stubNewTokenScan(ITEM_CLOTH, List.of(
+                op("op-1", ITEM_CLOTH, "布帘", "布艺遮光帘A", 1, "精裁-布", "11", "11"),
+                op("op-2", ITEM_CLOTH, "布帘", "布艺遮光帘A", 9, "定型-布", "11", "0")));
+
+        Map<String, Object> result = service.resolve(NEW_CODE, null, TENANT);
+
         Map<String, Object> operation = operation(result);
         assertThat(operation.get("operation_id")).isEqualTo("op-2");
-        assertThat(operation.get("determined_by")).isEqualTo("inferred");
-        assertThat(operation.get("rerouted")).isEqualTo(false);
+        assertThat(operation.get("determined_by")).isEqualTo("only");
         assertThat(operation.get("qty")).isEqualTo(new BigDecimal("11"));
         assertThat(operation.get("unit")).isEqualTo("米");
         assertThat(operation.get("unit_price")).isEqualTo(new BigDecimal("3.50"));
+        assertThat(operation).doesNotContainKey("seq");
+        assertThat(alternatives(result)).isEmpty();
         assertThat(result.get("completed")).isEqualTo(false);
-        // 一键改候选 = 同部位其他待做（seq3 复烫 + seq9 套级打卷——套级工序的承载行就是本部位），
-        // 不含已选的 op-2、不含已完成的 op-1
-        assertThat(alternatives(result)).extracting(a -> String.valueOf(a.get("operation_id")))
-                .containsExactly("op-3", "op-9");
-        assertThat(progress(result)).containsEntry("total", 5).containsEntry("done", 2)
-                .containsEntry("percent", 40);
     }
 
     // ============================================================ ①′ 绑定工人（issue #7749）
@@ -172,7 +186,7 @@ class ProductionScanServiceTest {
     void boundWorkerOperationIsAutoSelected() {
         stubNewTokenScan(ITEM_CLOTH, standardOps());
 
-        // 未绑定的同一张码会推断出 op-2（定型-布）；绑「复烫」⇒ 必须选 op-3，而不是 seq 最小的那道
+        // 未绑定的同一张码有多道待做（无唯一选中）；绑「复烫」⇒ 必须选 op-3（不是按 seq 猜的那道）
         Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, List.of("复烫"));
 
         Map<String, Object> operation = operation(result);
@@ -299,19 +313,18 @@ class ProductionScanServiceTest {
     }
 
     @Test
-    @DisplayName("#9822 反向对照：空集合 ⇒ 与改前逐字相同（推断下一道 + 全量候选）")
-    void emptyBoundSetKeepsLegacyInference() {
+    @DisplayName("#9822 反向对照：空集合 ⇒ 与未绑定的新语义一致（多道待做 ⇒ 无选中 + 全量候选）")
+    void emptyBoundSetFallsBackToAllAlternativesWithoutSelection() {
         stubNewTokenScan(ITEM_CLOTH, standardOps());
 
         Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, List.of());
 
-        assertThat(operation(result).get("operation_id")).isEqualTo("op-2");
-        assertThat(operation(result).get("determined_by")).isEqualTo("inferred");
+        assertThat(result.get("operation")).isNull();
         assertThat(result.get("worker_operation")).isNull();
         assertThat(result.get("worker_operations")).isEqualTo(List.of());
         assertThat(alternatives(result))
                 .extracting(a -> String.valueOf(a.get("operation_id")))
-                .containsExactly("op-3", "op-9");
+                .containsExactly("op-2", "op-3", "op-9");
     }
 
     // ============================================================ ①″ 绑定工人只看自己的那道（issue #7965）
@@ -392,14 +405,19 @@ class ProductionScanServiceTest {
     @Test
     @DisplayName("反向护栏：本部位还有待做 ⇒ **不**回落套级（rerouted=false），即使套级工序待做")
     void positionLevelWinsOverSetLevelWhilePositionPending() {
-        stubNewTokenScan(ITEM_CLOTH, standardOps());
+        // 本部位只剩 op-2 一道待做；套级 op-9 挂纱帘行（扫布帘时不在部位候选里）⇒ 不是回落
+        stubNewTokenScan(ITEM_CLOTH, List.of(
+                op("op-1", ITEM_CLOTH, "布帘", "布艺遮光帘A", 1, "精裁-布", "11", "11"),
+                op("op-2", ITEM_CLOTH, "布帘", "布艺遮光帘A", 2, "定型-布", "11", "0"),
+                op("op-9", ITEM_GAUZE, "纱帘", "纱帘B", 9, "外帘打卷", "1", "0")));
 
         Map<String, Object> result = service.resolve(NEW_CODE, null, TENANT);
 
-        // op-9 = 套级「外帘打卷」（挂在主布行 = 本部位上），但本部位还有部位级待做 ⇒ 不回落
         assertThat(operation(result).get("operation_id")).isEqualTo("op-2");
+        assertThat(operation(result).get("determined_by")).isEqualTo("only");
         assertThat(operation(result).get("rerouted")).isEqualTo(false);
         assertThat(operation(result)).doesNotContainKey("carrier");
+        assertThat(alternatives(result)).isEmpty();
     }
 
     @Test
@@ -413,7 +431,7 @@ class ProductionScanServiceTest {
         assertThat(operation.get("operation_id")).isEqualTo("op-9");
         assertThat(operation.get("logical_name")).isEqualTo("外帘打卷");
         assertThat(operation.get("rerouted")).isEqualTo(true);
-        assertThat(operation.get("determined_by")).isEqualTo("inferred");
+        assertThat(operation.get("determined_by")).isEqualTo("only");
         // 不静默换工序：给出「去哪做」（该套级工序的承载部位 = 主布行）
         assertThat(carrier(operation))
                 .containsEntry("order_item_id", ITEM_CLOTH)
@@ -443,19 +461,20 @@ class ProductionScanServiceTest {
     // ============================================================ ③ 硬约束：工序必须确定
 
     @Test
-    @DisplayName("🔴 硬约束：seq 重复（推断出多道）⇒ 422 OPERATION_AMBIGUOUS，**不静默取第一道**")
-    void ambiguousSeqIsRefusedInsteadOfSilentlyPickingFirst() {
+    @DisplayName("🔴 issue #9851：多道待做（含 seq 撞档）⇒ operation=null + alternatives 全列，**不静默取第一道/不 422**")
+    void multiplePendingOperationsAreReturnedAsAlternativesNotPicked() {
         List<ProcessingPositionOperation> ops = List.of(
                 op("op-2", ITEM_CLOTH, "布帘", "布艺遮光帘A", 2, "定型-布", "11", "0"),
                 op("op-3", ITEM_CLOTH, "布帘", "布艺遮光帘A", 2, "复烫-布", "11", "0"));
         stubNewTokenScan(ITEM_CLOTH, ops);
 
-        assertThatThrownBy(() -> service.resolve(NEW_CODE, null, TENANT))
-                .isInstanceOfSatisfying(BusinessException.class, e -> {
-                    assertThat(e.getCode()).isEqualTo("OPERATION_AMBIGUOUS");
-                    assertThat(e.getHttpStatus()).isEqualTo(422);
-                    assertThat(e.getMessage()).contains("seq");
-                });
+        Map<String, Object> result = service.resolve(NEW_CODE, null, TENANT);
+
+        assertThat(result.get("operation"))
+                .as("无唯一待做 ⇒ 不选（seq 不再是顺序/歧义判据）").isNull();
+        assertThat(alternatives(result)).extracting(a -> String.valueOf(a.get("operation_id")))
+                .containsExactly("op-2", "op-3");
+        assertThat(result.get("completed")).isEqualTo(false);
     }
 
     @Test
@@ -587,9 +606,9 @@ class ProductionScanServiceTest {
         assertThat(result.get("processing_order_no")).isEqualTo(PO_NO);
         assertThat(position(result).get("order_item_id")).isEqualTo(ITEM_GAUZE);
         assertThat(result.get("needs_selection")).isEqualTo(List.of());
-        // 工序仍由**系统**推断（防呆⑤）：该部位 seq 最小的未完成者
+        // 该部位只剩这一道待做 ⇒ 选中它（determined_by=only；issue #9851 不再按 seq 推断）
         assertThat(operation(result).get("operation_id")).isEqualTo("op-4");
-        assertThat(operation(result).get("determined_by")).isEqualTo("inferred");
+        assertThat(operation(result).get("determined_by")).isEqualTo("only");
         assertThat(result.get("completed")).isEqualTo(false);
     }
 
@@ -616,7 +635,9 @@ class ProductionScanServiceTest {
         assertThat(result.get("granularity")).isEqualTo("set_position");
         assertThat(position(result).get("order_item_id")).isEqualTo(ITEM_CLOTH);
         assertThat(result.get("set_no")).isEqualTo(SET_NO);
-        assertThat(operation(result).get("operation_id")).isEqualTo("op-2");
+        assertThat(result.get("operation")).isNull();
+        assertThat(alternatives(result)).extracting(a -> String.valueOf(a.get("operation_id")))
+                .containsExactly("op-2", "op-3", "op-9");
     }
 
     @Test
@@ -710,21 +731,27 @@ class ProductionScanServiceTest {
     // ============================================================ 夹具
 
     @Test
-    @DisplayName("§3.1 的 stalled 键（切片 ③，issue #4776）：上道完成时刻可知且等超阈值 ⇒ kind=not_started")
+    @DisplayName("§3.1 的 stalled 键（issue #4776 / #9851）：没开工且工序实例创建已超阈值 ⇒ kind=not_started（按 createdAt）")
     void stalledKeyIsEmittedWithCriterion() {
-        OffsetDateTime predecessorDoneAt = OffsetDateTime.now().minusHours(6);
+        ProcessingPositionOperation waiting =
+                op("op-2", ITEM_CLOTH, "布帘", "布艺遮光帘A", 2, "定型-布", "11", "0");
+        waiting.setCreatedAt(OffsetDateTime.now().minusHours(6));
         stubNewTokenScan(ITEM_CLOTH, List.of(
-                op("op-1", ITEM_CLOTH, "布帘", "布艺遮光帘A", 1, "精裁-布", "11", "11", predecessorDoneAt),
-                op("op-2", ITEM_CLOTH, "布帘", "布艺遮光帘A", 2, "定型-布", "11", "0")));
+                op("op-1", ITEM_CLOTH, "布帘", "布艺遮光帘A", 1, "精裁-布", "11", "11"),
+                waiting));
 
         Map<String, Object> result = service.resolve(NEW_CODE, null, TENANT);
 
         Map<String, Object> stalled = stalled(result);
+        assertThat(stalled.keySet())
+                .as("issue #9851：stalled 只有这 5 个键（无 predecessor_* 键）")
+                .containsExactlyInAnyOrder("kind", "state", "stalled_hours", "threshold_hours",
+                        "threshold_source");
         assertThat(stalled.get("kind")).isEqualTo(ProductionStuckPointService.KIND_NOT_STARTED);
         assertThat(stalled.get("state")).isEqualTo(ProductionStuckPointService.STATE_NOT_STARTED);
-        assertThat(stalled.get("predecessor_operation_id")).isEqualTo("op-1");
-        assertThat(stalled.get("predecessor_done_at")).isEqualTo(predecessorDoneAt);
-        // 「卡了多久」= now - 前道 done_at（**不是** updated_at）
+        assertThat(stalled).doesNotContainKeys("predecessor_operation_id", "predecessor_seq",
+                "predecessor_done", "predecessor_done_at");
+        // 「卡了多久」= now - 本道 createdAt（**不是** updated_at、也不看任何“前道”）
         assertThat((Double) stalled.get("stalled_hours")).isGreaterThan(5.9);
         assertThat(stalled.get("threshold_source")).isEqualTo("default");
     }
@@ -747,7 +774,10 @@ class ProductionScanServiceTest {
         assertThat(byShortCode).as("短码与裸 token 必须给出同一份视图").isEqualTo(byBareToken);
         assertThat(byShortCode.get("granularity")).isEqualTo("set_position");
         assertThat(position(byShortCode).get("order_item_id")).isEqualTo(ITEM_CLOTH);
-        assertThat(operation(byShortCode).get("operation_id")).isEqualTo("op-2");
+        assertThat(byShortCode.get("operation")).isNull();
+        assertThat(alternatives(byShortCode))
+                .extracting(a -> String.valueOf(a.get("operation_id")))
+                .containsExactly("op-2", "op-3", "op-9");
     }
 
     @Test

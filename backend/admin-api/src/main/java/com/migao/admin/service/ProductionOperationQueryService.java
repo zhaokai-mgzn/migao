@@ -651,10 +651,8 @@ public class ProductionOperationQueryService {
     /**
      * 规则表（**实例化用**读面）：工艺变体 / 特殊选项 / 计件系数档。
      *
-     * <p>只返回**活跃**行（{@code status=active} + 未软删 + 同租户），按
-     * {@code (priority, id)} 稳定排序 —— **规则应用顺序敏感**（{@code remove} 不先于
-     * {@code insert}：顺序完全由 {@code priority} 决定，见 {@code routing.py::build_route_v2}），
-     * 而派生必须确定，否则同一张单两次生成会得到不同工序序列与计件工资。</p>
+     * <p>只返回**活跃**行（{@code status=active} + 未软删 + 同租户）；规则无优先级（issue #9851），
+     * 按 id 排序只为结果可复现。</p>
      */
     public List<ProductionRouteRule> routeRules(Long tenantId) {
         List<ProductionRouteRule> rows = productionRouteRuleMapper.selectList(
@@ -662,7 +660,6 @@ public class ProductionOperationQueryService {
                         .eq(ProductionRouteRule::getTenantId, tenantId)
                         .eq(ProductionRouteRule::getDeleted, 0)
                         .eq(ProductionRouteRule::getStatus, "active")
-                        .orderByAsc(ProductionRouteRule::getPriority)
                         .orderByAsc(ProductionRouteRule::getId));
         return rows == null ? List.of() : rows;
     }

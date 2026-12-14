@@ -685,13 +685,11 @@ export default function ProcessingOrderProductionPage() {
             <PieceworkTable summary={piecework} />
           </div>
 
-          {/* 「卡在哪」（切片 ③，issue #4776；设计 §6）：🔴 A 模式**只查「没开工」那一种**
-              （裁定②-3）—— 「开了没完」属 C 模式（未落码），不在本面板。
-              等待时长 = 上道 **done_at** 起算（不用 updated_at：它会被任何更新污染）。
-              阈值来源随响应给出（threshold_source）⇒「阈值从哪来」不静默。 */}
+          {/* 待开工（issue #9851：没有工序顺序 ⇒ 不再按「上道完成」判等待）：
+              等待时长 = 工序实例创建起算；阈值来源随响应给出（threshold_source）。 */}
           <div className="rounded-lg border border-neutral-200 bg-white p-5" data-testid="production-stuck-points">
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-base font-medium text-neutral-900">卡在哪</h2>
+              <h2 className="text-base font-medium text-neutral-900">待开工</h2>
               <span className="text-xs text-neutral-500">
                 只看还没开工的单；<strong>等待超过 {stuckPoints?.threshold_hours ?? '—'} 小时</strong>就列在这里（
                 {stuckPoints?.threshold_source === 'history' ? '按历史中位数' : '按系统默认值'}）
@@ -713,7 +711,7 @@ export default function ProcessingOrderProductionPage() {
                 </p>
                 {(stuckPoints?.stuck_total ?? 0) === 0 ? (
                   <p className="text-sm text-neutral-500" data-testid="production-stuck-points-empty">
-                    没有「上道已交、这道没人扫」的工序
+                    没有「等待超过阈值、还没开工」的工序
                   </p>
                 ) : (
                   <ul className="space-y-2">
@@ -733,10 +731,7 @@ export default function ProcessingOrderProductionPage() {
                             {operationDisplayName(op) || '—'}
                           </span>
                           <span className="text-red-600">
-                            等了 {(row.stalled_hours ?? 0).toFixed(1)} 小时
-                            {row.predecessor?.done_at
-                              ? `（上道 ${formatFullDateTime(row.predecessor.done_at)} 完成）`
-                              : ''}
+                            已等待 {(row.stalled_hours ?? 0).toFixed(1)} 小时未开工
                           </span>
                         </li>
                       )

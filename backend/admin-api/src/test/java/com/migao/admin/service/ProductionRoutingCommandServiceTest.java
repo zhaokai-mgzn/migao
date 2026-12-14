@@ -444,6 +444,42 @@ class ProductionRoutingCommandServiceTest {
         verify(productionRoutingVersionMapper, never()).insert(any(ProductionRoutingVersion.class));
     }
 
+    @Test
+    @DisplayName("issue #9851：只换主线顺序不算变更 ⇒ 保留库内原顺序、不写版本账")
+    void reorderOnlyMainlineChangeIsIgnoredAndNotVersioned() {
+        ProductionRouteTemplate stored =
+                routing("rt-1", "路线甲", false, List.of("三边", "外帘装袋"));
+        when(productionRouteTemplateMapper.selectById("rt-1")).thenReturn(stored);
+        stubLibrary();
+
+        Map<String, Object> result = service.updateRouting("rt-1",
+                body("mainline", List.of("外帘装袋", "三边")), TENANT);
+
+        assertThat(stored.getMainline())
+                .as("路线是无序工序集合 ⇒ 只换顺序保留库内既有顺序（不改语义）")
+                .isEqualTo(List.of("三边", "外帘装袋"));
+        assertThat(result.get("mainline")).asString()
+                .isEqualTo(List.of("三边", "外帘装袋").toString());
+        verify(productionRouteTemplateMapper).updateById(any(ProductionRouteTemplate.class));
+        verify(productionRoutingVersionMapper, never()).insert(any(ProductionRoutingVersion.class));
+    }
+
+    @Test
+    @DisplayName("issue #9851：存量主线是变体名时，提交同一逻辑集合（只换顺序）仍不算变更、不写版本账")
+    void reorderOnlyLegacyVariantMainlineIsIgnoredAndNotVersioned() {
+        ProductionRouteTemplate stored =
+                routing("rt-1", "路线甲", false, List.of("布三边", "外帘装袋"));
+        when(productionRouteTemplateMapper.selectById("rt-1")).thenReturn(stored);
+        stubLibrary();
+
+        service.updateRouting("rt-1", body("mainline", List.of("外帘装袋", "三边")), TENANT);
+
+        assertThat(stored.getMainline())
+                .as("集合比较先归一：三边 == 布三边 ⇒ 保留存量原值，不误写成逻辑名")
+                .isEqualTo(List.of("布三边", "外帘装袋"));
+        verify(productionRoutingVersionMapper, never()).insert(any(ProductionRoutingVersion.class));
+    }
+
     // ══════════ 写入即归一（issue #4609，P0 静默丢工序的写面半边）══════════
     //
     // 病根链：前端「添加工序」下拉的 `value` 曾是**变体名**（`精裁-布`）⇒ 原样推进草稿 ⇒

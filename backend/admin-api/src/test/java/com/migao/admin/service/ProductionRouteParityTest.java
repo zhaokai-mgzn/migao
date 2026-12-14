@@ -213,12 +213,17 @@ class ProductionRouteParityTest {
             List<String> frozen = List.of(expected[2].split(","));
 
             List<String> actual = instantiate(position, craft);
-            if (!frozen.equals(actual)) {
-                failures.add(position + "×" + craft + "\n  期望: " + frozen + "\n  实际: " + actual);
+            // issue #9851：路线是无序工序集合 ⇒ 按集合/成员比对（顺序不承重）；重复仍必须为 0
+            if (!actual.containsAll(frozen) || !frozen.containsAll(actual)
+                    || actual.size() != frozen.size()) {
+                failures.add(position + "×" + craft + "\n  期望(集合): " + frozen + "\n  实际: " + actual);
+            }
+            if (new java.util.HashSet<>(actual).size() != actual.size()) {
+                failures.add(position + "×" + craft + "\n  工序集合出现重复: " + actual);
             }
         }
         assertThat(failures)
-                .as("实例化必须与新基线**逐字一致**（任一漂移 = 车间按错顺序干 + 计件按错工序算）")
+                .as("实例化必须与新基线**集合一致**（任一漂移 = 少工序/多工序/重复工序；顺序无业务语义）")
                 .isEmpty();
     }
 
@@ -334,38 +339,83 @@ class ProductionRouteParityTest {
                 .as("抹掉 `position` 后纱帘×韩褶 仍没有 `上车布-纱` ⇒ 注入没生效，"
                         + "`positionLimitedRuleFiresOnlyOnItsOwnPosition` 可能是空断言")
                 .contains("上车布-纱");
-        assertThat(leaked)
-                .as("注入后与冻结快照相同 ⇒ 冻结快照本身没把「少一道」判出来")
-                .isNotEqualTo(List.of(RoutingModelFixture.DEPOSITIONED_ROUTINGS[4][2].split(",")));
+        List<String> baseline = List.of(RoutingModelFixture.DEPOSITIONED_ROUTINGS[4][2].split(","));
+        assertThat(new java.util.HashSet<>(leaked))
+                .as("注入后与冻结基线集合相同 ⇒ 冻结基线本身没把「多一道」判出来")
+                .isNotEqualTo(new java.util.HashSet<>(baseline));
     }
 
     /**
-     * **注入法自证**：把一条规则的 priority 调到最后 ⇒ 序列漂移（判据不是空断言）。
+     * **issue #9851 判据**：规则之间**没有优先级/锚点** ⇒
+     * ① 把规则查询顺序整个反转、② 把历史 priority 与 after_operation 全部改成互相矛盾的值，
+     * 实例化产出的工序**集合**必须与冻结基线一致（规则顺序无关；历史列被忽略）。
      */
     @Test
-    @DisplayName("注入法自证：priority 提前 ⇒ 锚点尚不存在 ⇒ 上车布追加末尾（判据有判别力）")
-    void reorderingRulesByPriorityIsWhatKeepsTheSequenceStable() {
+    @DisplayName("issue #9851：规则顺序反转 + 历史 priority/after_operation 乱填 ⇒ 工序集合不变")
+    void ruleOrderAndLegacyPriorityDoNotChangeTheOperationSet() {
         List<ProductionRouteRule> rules = new ArrayList<>();
+        int priority = 1;
         for (ProductionRouteRule rule : RoutingModelFixture.rulesWithFactors(TENANT)) {
-            ProductionRouteRule copy = ProductionRouteRule.builder()
+            rules.add(ProductionRouteRule.builder()
                     .id(rule.getId()).tenantId(rule.getTenantId())
                     .triggerKind(rule.getTriggerKind()).triggerValue(rule.getTriggerValue())
                     .position(rule.getPosition()).action(rule.getAction())
-                    .operation(rule.getOperation()).afterOperation(rule.getAfterOperation())
-                    .priority("上车布".equals(rule.getOperation()) ? 5 : rule.getPriority())
+                    .operation(rule.getOperation())
+                    // 注入：历史锚点全改成不存在的工序、优先级倒序（越靠前的值越大）
+                    .afterOperation("不存在的锚点")
+                    .priority(priority++)
                     .factor(rule.getFactor()).status(rule.getStatus()).deleted(rule.getDeleted())
-                    .build();
-            rules.add(copy);
+                    .build());
         }
+        java.util.Collections.reverse(rules);
         when(productionRouteRuleMapper.selectList(any())).thenReturn(rules);
 
-        List<String> actual = instantiate("布帘", "韩褶");
-        List<String> frozen = List.of(RoutingModelFixture.DEPOSITIONED_ROUTINGS[0][2].split(","));
+        for (String[] expected : RoutingModelFixture.DEPOSITIONED_ROUTINGS) {
+            List<String> actual = instantiate(expected[0], expected[1]);
+            List<String> frozen = List.of(expected[2].split(","));
+            assertThat(new java.util.HashSet<>(actual))
+                    .as(expected[0] + "×" + expected[1] + "：规则顺序/旧 priority/旧锚点不得改变工序集合")
+                    .isEqualTo(new java.util.HashSet<>(frozen));
+            assertThat(actual).doesNotHaveDuplicates();
+        }
+    }
 
-        assertThat(actual)
-                .as("priority 提前 ⇒ 锚点「韩褶」尚未插入 ⇒ 上车布追加末尾 ⇒ 与冻结期望不同（判据有判别力）")
-                .isNotEqualTo(frozen);
-        assertThat(actual.get(actual.size() - 1)).as("上车布被追加到末尾").isEqualTo("上车布-布");
+    /**
+     * **issue #9851 判据**：同一工序同时被 `insert` 与 `remove` 规则命中 ⇒ **insert 胜**，
+     * 且与规则顺序 / 历史 priority 无关（集合先移除、再加入 insert）。
+     */
+    @Test
+    @DisplayName("issue #9851：同一工序同时 insert + remove ⇒ insert 胜（两种规则顺序都成立）")
+    void insertWinsOverRemoveRegardlessOfRuleOrder() {
+        for (boolean removeFirst : new boolean[]{true, false}) {
+            List<ProductionRouteRule> rules =
+                    new ArrayList<>(RoutingModelFixture.rulesWithFactors(TENANT));
+            ProductionRouteRule insert = ProductionRouteRule.builder()
+                    .id("rr-conflict-insert").tenantId(TENANT)
+                    .triggerKind("craft").triggerValue("韩褶").position(null)
+                    .action("insert").operation("定型")
+                    .priority(removeFirst ? 999 : 1).status("active").deleted(0).build();
+            ProductionRouteRule remove = ProductionRouteRule.builder()
+                    .id("rr-conflict-remove").tenantId(TENANT)
+                    .triggerKind("craft").triggerValue("韩褶").position(null)
+                    .action("remove").operation("定型")
+                    .priority(removeFirst ? 1 : 999).status("active").deleted(0).build();
+            if (removeFirst) {
+                rules.add(remove);
+                rules.add(insert);
+            } else {
+                rules.add(insert);
+                rules.add(remove);
+            }
+            when(productionRouteRuleMapper.selectList(any())).thenReturn(rules);
+
+            List<String> actual = instantiate("布帘", "韩褶");
+            assertThat(actual.stream().filter("定型-布"::equals).count())
+                    .as("removeFirst=%s：同工序同时被 insert/remove 命中 ⇒ insert 胜，且只出现一次",
+                            removeFirst)
+                    .isEqualTo(1);
+            assertThat(actual).doesNotHaveDuplicates();
+        }
     }
 
     /**
@@ -384,30 +434,15 @@ class ProductionRouteParityTest {
         for (String[] expected : RoutingModelFixture.DEPOSITIONED_ROUTINGS) {
             List<String> frozen = List.of(expected[2].split(","));
             List<String> actual = instantiate(expected[0], expected[1]);
-            if (!frozen.equals(actual)) {
-                failures.add(expected[0] + "×" + expected[1] + "\n  期望: " + frozen + "\n  实际: " + actual);
+            if (!actual.containsAll(frozen) || !frozen.containsAll(actual)
+                    || actual.size() != frozen.size()) {
+                failures.add(expected[0] + "×" + expected[1] + "\n  期望(集合): " + frozen
+                        + "\n  实际: " + actual);
             }
         }
         assertThat(failures)
-                .as("规则载体的扩增**不得**改动实例化语义（界面搬了、工序序列漂了 = 车间按错顺序干）")
+                .as("规则载体的扩增**不得**改动实例化工序集合（少/多/重复都红；顺序无业务语义）")
                 .isEmpty();
-
-        // ② 注入式自证：同一条规则挪一下 priority（锚点「韩褶」尚未插入）⇒ 序列必须变
-        List<ProductionRouteRule> reordered = new ArrayList<>();
-        for (ProductionRouteRule rule : RoutingModelFixture.rulesWithProcessingItems(TENANT)) {
-            reordered.add(ProductionRouteRule.builder()
-                    .id(rule.getId()).tenantId(rule.getTenantId())
-                    .triggerKind(rule.getTriggerKind()).triggerValue(rule.getTriggerValue())
-                    .position(rule.getPosition()).action(rule.getAction())
-                    .operation(rule.getOperation()).afterOperation(rule.getAfterOperation())
-                    .priority("上车布".equals(rule.getOperation()) ? 5 : rule.getPriority())
-                    .factor(rule.getFactor()).status(rule.getStatus()).deleted(rule.getDeleted())
-                    .build());
-        }
-        when(productionRouteRuleMapper.selectList(any())).thenReturn(reordered);
-        assertThat(instantiate("布帘", "韩褶"))
-                .as("priority 注入 ⇒ 序列漂移（判据有判别力）")
-                .isNotEqualTo(List.of(RoutingModelFixture.DEPOSITIONED_ROUTINGS[0][2].split(",")));
     }
 
     /**
@@ -439,10 +474,10 @@ class ProductionRouteParityTest {
 
         List<String> cloth = instantiate("布帘", "韩褶");
         List<String> frozen = List.of(RoutingModelFixture.DEPOSITIONED_ROUTINGS[0][2].split(","));
-        assertThat(cloth)
-                .as("全部改成 `position='帘头'` 后布帘序列没变 ⇒ 规则的 `position` **没有**在筛选"
+        assertThat(new java.util.HashSet<>(cloth))
+                .as("全部改成 `position='帘头'` 后布帘工序集合没变 ⇒ 规则的 `position` **没有**在筛选"
                         + "（#4962 未落地）\n  实测 = " + cloth)
-                .isNotEqualTo(frozen);
+                .isNotEqualTo(new java.util.HashSet<>(frozen));
         assertThat(cloth)
                 .as("布帘序列仍带 `上车布-布` ⇒ 部位限定没生效")
                 .doesNotContain("上车布-布");
@@ -487,7 +522,7 @@ class ProductionRouteParityTest {
     }
 
     @Test
-    @DisplayName("#7523 整卷布料单 = 出库 → 打包（不裁剪），应做数量 = 卷数")
+    @DisplayName("#7523 整卷布料单 = 出库 + 打包（不裁剪），应做数量 = 卷数（issue #9851 无顺序语义）")
     @SuppressWarnings("unchecked")
     void fabricFullRollIsOutboundThenPacking() {
         List<Map<String, Object>> positions = instantiateFabric("full_roll", 2);
@@ -501,25 +536,28 @@ class ProductionRouteParityTest {
         List<Map<String, Object>> operations =
                 (List<Map<String, Object>>) positions.get(0).get("operations");
         assertThat(operations).extracting(op -> op.get("logical_name"))
-                .as("整卷 = 出库 → 打包；出现 `裁剪` 就是本单要治的旧形态")
-                .containsExactly("出库", "打包");
-        assertThat(operations.get(0))
+                .as("整卷 = 出库 + 打包（集合，无顺序语义）；出现 `裁剪` 就是本单要治的旧形态")
+                .containsExactlyInAnyOrder("出库", "打包");
+        Map<String, Object> outbound = operations.stream()
+                .filter(op -> "出库".equals(op.get("logical_name")))
+                .findFirst().orElseThrow();
+        assertThat(outbound)
                 .containsEntry("logical_name", "出库")
                 .containsEntry("unit", "卷");
-        assertThat((BigDecimal) operations.get(0).get("qty"))
+        assertThat((BigDecimal) outbound.get("qty"))
                 .as("应做数量 = 订单行卷数（2 卷）").isEqualByComparingTo("2");
-        assertThat(operations.get(0).get("qty_source")).isEqualTo("roll_count");
+        assertThat(outbound.get("qty_source")).isEqualTo("roll_count");
     }
 
     @Test
-    @DisplayName("#7523 散剪布料单 = 裁剪 → 打包（没有出库）—— 对照判据")
+    @DisplayName("#7523 散剪布料单 = 裁剪 + 打包（没有出库）—— 对照判据")
     @SuppressWarnings("unchecked")
     void fabricBulkCutKeepsCutting() {
         List<Map<String, Object>> positions = instantiateFabric("bulk_cut", 0);
         List<Map<String, Object>> operations =
                 (List<Map<String, Object>>) positions.get(0).get("operations");
         assertThat(operations).extracting(op -> op.get("logical_name"))
-                .as("散剪单不得出现 `出库`（那是整卷专属工序）")
-                .containsExactly("裁剪", "打包");
+                .as("散剪单不得出现 `出库`（那是整卷专属工序）；集合含 裁剪 + 打包")
+                .containsExactlyInAnyOrder("裁剪", "打包");
     }
 }

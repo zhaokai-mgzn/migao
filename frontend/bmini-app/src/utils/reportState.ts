@@ -132,8 +132,9 @@ export interface ReportView {
   /** 裁剪工序必须给批次（服务端 422 硬闸） */
   batch_required?: boolean | null
   batch_no?: string | null
-  /** 报工回执带回来的「下一道」/「本套是否已完成」 */
+  /** 报工回执带回来的剩余待报候选 /「本套是否已完成」（issue #9851：不再按顺序推下一道） */
   next_operation?: ReportOperation | null
+  next_alternatives?: ReportOperation[] | null
   set_completed?: boolean | null
   /** 成品入库块（issue #8287；服务端注入，端侧只渲染） */
   finished_inbound?: FinishedInboundView | null
@@ -316,30 +317,35 @@ export function titleText(view: ReportView | null | undefined): string {
 }
 
 /**
- * 🔴 硬约束 ④：回执文案**只**来自服务端（`next_operation` / `set_completed`）。
+ * 🔴 硬约束 ④：回执文案**只**来自服务端（`next_operation` / `next_alternatives` / `set_completed`）。
  *
- * 前端**不推**下一道 —— 猜错的代价是把下一笔计件记到错的工序上（H5 #4792）。
+ * 前端**不推**待报工序 —— 猜错的代价是把下一笔计件记到错的工序上（H5 #4792）。
  */
 export function receiptLine(receipt: {
   nextOperation?: ReportOperation | null
+  nextAlternatives?: ReportOperation[] | null
   setCompleted?: boolean | null
 }): string {
   const next = receipt?.nextOperation
-  if (next?.operation_id) return `已报工 · 下一道：${operationName(next)}`
+  if (next?.operation_id) return `已报工 · 待报工序：${operationName(next)}`
   if (receipt?.setCompleted === true) return '已报工 · 本套工序已全部完成'
+  if (Array.isArray(receipt?.nextAlternatives) && receipt.nextAlternatives.length > 0) {
+    return '已报工 · 请在屏上选接下来要报的工序'
+  }
   return '已报工'
 }
 
 /**
- * 报工回执 → 新状态（**回执驱动**：屏上换成服务端给的下一道 / 已完成）。
+ * 报工回执 → 新状态（**回执驱动**：屏上换成剩余待报候选 / 已完成）。
  *
- * @param view      回执里的 `next_operation` / `set_completed`（不是重新扫码）
+ * @param view      回执里的 `next_operation` / `next_alternatives` / `set_completed`（不是重新扫码）
  * @param overrides 回执可能不带完整一屏（如 `set_completed`）⇒ 用原 view 打底
  */
 export function applyReceipt(
   state: ReportState,
   receipt: {
     nextOperation?: ReportOperation | null
+    nextAlternatives?: ReportOperation[] | null
     setCompleted?: boolean | null
     setProgress?: any
     /** 本笔的成品入库块（`null` / 缺省 ⇒ 保留上一屏的块，不因回执缺键而闪掉） */
@@ -349,14 +355,16 @@ export function applyReceipt(
 ): ReportState {
   const base: ReportView = { ...(state.view ?? {}) }
   const next = receipt?.nextOperation ?? null
+  const alternatives = Array.isArray(receipt?.nextAlternatives) ? receipt.nextAlternatives : []
   const view: ReportView = {
     ...base,
     operation: next,
-    alternatives: [],
+    alternatives,
     needs_selection: [],
-    completed: receipt?.setCompleted === true || !next,
+    completed: receipt?.setCompleted === true,
     set_completed: receipt?.setCompleted === true,
     next_operation: next,
+    next_alternatives: alternatives,
     set_progress: receipt?.setProgress ?? base.set_progress ?? null,
   }
   return {
@@ -365,7 +373,11 @@ export function applyReceipt(
     selection: { setId: null, orderItemId: null },
     mode: 'main',
     submitting: false,
-    receipt: receiptLine({ nextOperation: next, setCompleted: receipt?.setCompleted }),
+    receipt: receiptLine({
+      nextOperation: next,
+      nextAlternatives: alternatives,
+      setCompleted: receipt?.setCompleted,
+    }),
     notice: message ?? null,
     error: null,
     batchNo: null,

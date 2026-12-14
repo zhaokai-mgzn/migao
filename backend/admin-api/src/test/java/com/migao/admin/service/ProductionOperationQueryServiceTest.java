@@ -505,8 +505,8 @@ class ProductionOperationQueryServiceTest {
     // ══════════════════ 新读面：规则表 / 部位价目 / 稳定排序 ══════════════════
 
     @Test
-    @DisplayName("routeRules：只取活跃行，**按 (priority, id) 稳定排序**（规则顺序敏感 ⇒ 派生必须确定）")
-    void routeRulesAreOrderedByPriorityThenId() {
+    @DisplayName("routeRules：只取活跃行，**按 id 稳定排序**（issue #9851 规则无优先级；排序只为可复现）")
+    void routeRulesAreOrderedById() {
         when(productionRouteRuleMapper.selectList(any())).thenReturn(List.of());
 
         service().routeRules(TENANT);
@@ -516,8 +516,8 @@ class ProductionOperationQueryServiceTest {
         verify(productionRouteRuleMapper).selectList(captor.capture());
         String sql = captor.getValue().getSqlSegment();
         assertThat(sql).contains("tenant_id").contains("deleted").contains("status");
-        assertThat(sql).as("排序必须确定（priority 升序、同序按 id）—— 否则同一张单两次生成得到不同工序序列")
-                .contains("priority").contains("id");
+        assertThat(sql).as("排序必须确定（按 id）；issue #9851 起不得再按 priority 排")
+                .contains("id").doesNotContain("priority");
     }
 
     @Test
