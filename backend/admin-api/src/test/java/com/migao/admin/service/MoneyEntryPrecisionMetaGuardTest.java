@@ -153,6 +153,12 @@ class MoneyEntryPrecisionMetaGuardTest {
                         Admission.EQUIVALENT_GATED,
                         "特殊选项对客单价经 optionalCustomerPrice 的 setScale(2, UNNECESSARY) 准入"),
 
+                site("com/migao/admin/service/ProductionOperationPositionCommandService.java",
+                        "ProductionOperationPosition.builder()",
+                        Admission.EQUIVALENT_GATED,
+                        "补价目行（issue #9845）：unit_price 只来自 price() 的准入解析 —— "
+                                + "setScale(2, RoundingMode.UNNECESSARY)（超两位直接 422，不静默四舍五入），"
+                                + "与本文件既有的 setUnitPrice 同一范式；写面只有这一处"),
                 site("com/migao/admin/service/ReceiptAllocationService.java", "setAmount", Admission.GATED,
                         "客户收款核销（issue #7370 段 3）：核销金额落库前过 MoneyScale.requireTwoDecimalsOrNull"
                                 + "（超精度输入直接拒，不静默四舍五入）"),
