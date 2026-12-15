@@ -18,7 +18,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { cuttingHeightApi, productionApi } from '@/lib/api'
-import { deleteOperationPosition } from '@/lib/api-operation-positions'
+import { createOperationPosition, deleteOperationPosition } from '@/lib/api-operation-positions'
 // 就绪度判据的**单一真值**（issue #6573）：板子的五步体检卡与跨页主线**都调这里** ——
 // 同一个概念两个载体 = 同一屏两个互相矛盾的数（#5858 的实测形态）。本模块只借用「缺哪条基础路线」
 // 这一条判据，板子仍持有卡的文案（那属于呈现，不属于功能体）。
@@ -89,6 +89,8 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
   const [editingVariantId, setEditingVariantId] = useState<string | null>(null)
   const [variantDraft, setVariantDraft] = useState({ group_name: '', unit: '' })
   const [variantBusy, setVariantBusy] = useState(false)
+  /** 补价目行（#9845）在飞状态 */
+  const [createRowBusy, setCreateRowBusy] = useState(false)
   const [variantReasons, setVariantReasons] = useState<{ id: string; items: string[] } | null>(null)
   const [confirmDeleteOpByName, setConfirmDeleteOpByName] = useState<string | null>(null)
   const [opLevelReasons, setOpLevelReasons] = useState<string[] | null>(null)
@@ -687,6 +689,25 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     }
   }
 
+  /**
+   * 给「工序库里在、没有任何价目行」的工序**补一行**（issue #9845）。
+   * 成功后 load()：行从「无价目行」变「未定价」，商家就地补价。失败把 422 逐条理由就地显示。
+   */
+  const createPriceRow = async (logicalName: string) => {
+    setCreateRowBusy(true)
+    setOpLevelReasons(null)
+    try {
+      await createOperationPosition({ logical_name: logicalName })
+      toast.success('已补上单价行 —— 请填计件单价')
+      await load()
+    } catch (e) {
+      setOpLevelReasons(routingAdminGuardReasons(e))
+      if (!isErrorToastShown(e)) toast.error('补单价行失败')
+    } finally {
+      setCreateRowBusy(false)
+    }
+  }
+
   const openDeleteOpByName = () => {
     if (!manageOp) return
     if (!manageTargetOp) {
@@ -826,7 +847,7 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     // 写面
     openCreateOperation, createOperation, createOptionRule, createCondition, openConditionForm,
     switchConditionKind, closeManage, openManageFor, cellKeyOf, submitCell, saveCellPrice,
-    cancelCellEdit, submitVariant, removeOrphanCell, openDeleteOpByName, removeOpByName, disableOpByName, enableOpByName,
+    cancelCellEdit, submitVariant, removeOrphanCell, createPriceRow, createRowBusy, openDeleteOpByName, removeOpByName, disableOpByName, enableOpByName,
     isDisabled, removeRule, saveRulePrice, cancelRulePrice,
   }
 }

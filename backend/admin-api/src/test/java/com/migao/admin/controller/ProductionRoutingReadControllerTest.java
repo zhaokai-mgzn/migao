@@ -179,7 +179,7 @@ class ProductionRoutingReadControllerTest {
         ReflectionTestUtils.setField(controller, "productionRoutingReadService", routingReadService);
         ReflectionTestUtils.setField(controller, "productionOperationPositionCommandService",
                 new ProductionOperationPositionCommandService(productionOperationPositionMapper,
-                        positionPriceVersionMapper, routingReadService));
+                        positionPriceVersionMapper, routingReadService, queryService));
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();

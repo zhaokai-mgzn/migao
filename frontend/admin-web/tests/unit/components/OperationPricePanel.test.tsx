@@ -51,12 +51,15 @@ vi.mock('@/lib/api', () => {
     cuttingHeightApi: { get: f(), update: f(), preview: f() },
   }
 })
-vi.mock('@/lib/api-operation-positions', () => ({ deleteOperationPosition: vi.fn(() => ok({ id: 'x', deleted: true })) }))
+vi.mock('@/lib/api-operation-positions', () => ({
+  deleteOperationPosition: vi.fn(() => ok({ id: 'x', deleted: true })),
+  createOperationPosition: vi.fn(() => ok({ id: 'cell-new', operation: '配料', position: '通用', unit_price: null })),
+}))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 import { OperationPricePanel } from '@/components/production-config/OperationPricePanel'
 import { productionApi } from '@/lib/api'
-import { deleteOperationPosition } from '@/lib/api-operation-positions'
+import { createOperationPosition, deleteOperationPosition } from '@/lib/api-operation-positions'
 
 describe('OperationPricePanel（工序单价域，issue #6585）', () => {
   it('① 自包含：单独挂载即发起自己的读面，并渲染价目矩阵', async () => {
@@ -325,5 +328,44 @@ describe('OperationPricePanel（工序单价域，issue #6585）', () => {
     for (const word of ['价目行', '变体', '关联', '矩阵']) {
       expect(text).not.toContain(word)
     }
+  })
+
+  it('⑪ #9845 工序在库、没有任何单价格 ⇒ 抽屉给「补上单价行」，点它调创建接口（不删工序）；已有单价的工序不出现该入口', async () => {
+    vi.mocked(productionApi.getOperationsCatalog).mockResolvedValue(
+      ok({
+        total: 2,
+        groups: [
+          {
+            group: '车位',
+            operations: [
+              { id: 'op-1', name: '精裁', group: '车位', unit: '米' },
+              { id: 'op-2', name: '配料', group: '车位', unit: '米' },
+            ],
+          },
+        ],
+      }) as never,
+    )
+    vi.mocked(productionApi.getOperationPositions).mockResolvedValue(
+      ok([{ id: 'cell-1', operation: '精裁', position: '通用', unit_price: 2.5, variant_operation_id: 'op-1' }]) as never,
+    )
+    vi.mocked(createOperationPosition).mockClear()
+
+    render(<OperationPricePanel />)
+    const row = await screen.findByTestId('matrix-row-配料')
+    expect(within(row).getByTestId('operation-price-配料')).toHaveTextContent('不可用')
+
+    // 没有单价的工序：抽屉里出现「补上单价行」
+    await userEvent.click(screen.getByTestId('matrix-manage-配料'))
+    const addBtn = await screen.findByTestId('operations-manage-add-price-row')
+    await userEvent.click(addBtn)
+    await waitFor(() =>
+      expect(createOperationPosition).toHaveBeenCalledWith({ logical_name: '配料' }),
+    )
+
+    // 负向：已有单价的工序 ⇒ 该入口不出现
+    await userEvent.click(screen.getByTestId('operations-manage-close'))
+    await userEvent.click(screen.getByTestId('matrix-manage-精裁'))
+    await screen.findByTestId('operations-manage-drawer')
+    expect(screen.queryByTestId('operations-manage-add-price-row')).toBeNull()
   })
 })
