@@ -2443,3 +2443,28 @@ cases:
       ci:
         - bmini-app.yml
       verifies: []
+
+  - id: BM-072
+    legacy_id: ""
+    title: "手机坐席值班状态（在线/忙碌/离线）：与 PC 同端点、乐观切换失败回滚"
+    domains:
+      - bmini
+      - agent
+    tier: normal
+    tags: [bmini, seat, agent-session, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "客服在商家小程序里切自己的值班状态（在线 / 忙碌 / 离线），切完要马上生效。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·端点与 body：`updateMySeatStatus('busy')` 打 `PUT /api/admin/agent-sessions/me/status`，body 逐字 `{status:'busy'}`（与 PC 工作台同一端点，不另造路径）。执行点 = frontend/bmini-app/tests/seat-duty-status.test.ts"
+      - "判据 2·失败可读：服务端 `success=false` ⇒ `{ok:false, message:<服务端文案>}`；页面据此把 optimistic 切换**回滚**。执行点 = 同上"
+    skip_reason: "[frontend-contract] jest + request stub（零 LLM / 零真机）；真机体感属发布面读数"
+    merge_log: "2026-12-15 新增（issue #9760 第一片）。工作台 v2 的其余缺口（AI 三档只读对话 / 交还 AI / 快捷回复 / 顾客档案）待后续提交补。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/seat-duty-status.test.ts"
+      ci:
+        - bmini-app.yml
+      verifies: []

@@ -5,6 +5,7 @@ import {
   getAgentSessions,
   getAgentMonitor,
   getMySeat,
+  updateMySeatStatus,
   type AgentSessionItem,
   type AgentMonitor,
 } from '../../../services/agentSessionService'
@@ -34,6 +35,9 @@ export default function SessionsPage() {
   const [active, setActive] = useState<AgentSessionItem[]>([])
   const [monitor, setMonitor] = useState<AgentMonitor | null>(null)
   const [loading, setLoading] = useState(true)
+  /** 值班状态（issue #9760）：初值取 `/me`（服务端懒开通，默认 online）。 */
+  const [seatStatus, setSeatStatus] = useState<'online' | 'busy' | 'offline'>('online')
+  const [switchingSeat, setSwitchingSeat] = useState(false)
   /**
    * 三态（用户 2026-10-18 裁定「底栏 4 项一律可见」之后**必须**有）：
    * 底栏不再按权限删格 ⇒ 没有 `agent:session` 的员工也能进本页。改前 `load()` 没有 catch
@@ -62,9 +66,15 @@ export default function SessionsPage() {
       setStatus('ok')
       if (!seatEnsured.current) {
         seatEnsured.current = true
-        getMySeat().catch(() => {
-          seatEnsured.current = false
-        })
+        getMySeat()
+          .then(seat => {
+            if (seat?.status === 'online' || seat?.status === 'busy' || seat?.status === 'offline') {
+              setSeatStatus(seat.status)
+            }
+          })
+          .catch(() => {
+            seatEnsured.current = false
+          })
       }
     } catch (e: any) {
       // 403 = 本岗位没有「移动坐席」权限（数据面仍由服务端拦）：显式说，不画成空态
@@ -80,6 +90,29 @@ export default function SessionsPage() {
     const timer = setInterval(load, 30000)
     return () => clearInterval(timer)
   }, [load])
+
+  /**
+   * 切值班状态（issue #9760）：**乐观切换 + 失败回滚**（判据 3）。
+   * 失败时把界面拨回原值并说明原因 —— 不能让界面显示「忙碌」而服务端还是「在线」。
+   */
+  const switchSeat = useCallback(
+    async (next: 'online' | 'busy' | 'offline') => {
+      if (switchingSeat || next === seatStatus) return
+      const prev = seatStatus
+      setSeatStatus(next)
+      setSwitchingSeat(true)
+      try {
+        const r = await updateMySeatStatus(next)
+        if (!r.ok) {
+          setSeatStatus(prev)
+          Taro.showToast({ title: r.message || '切换值班状态失败', icon: 'none' })
+        }
+      } finally {
+        setSwitchingSeat(false)
+      }
+    },
+    [seatStatus, switchingSeat],
+  )
 
   // 进入会话详情
   const openSession = useCallback((id: string) => {
@@ -150,6 +183,26 @@ export default function SessionsPage() {
   return (
     <>
     <ScrollView scrollY className='sessions-page'>
+      {/* 值班状态（issue #9760）：与 PC 同一端点，手机坐席也能切在线 / 忙碌 / 离线 */}
+      <View className='sessions-seat'>
+        <Text className='sessions-seat__label'>值班状态</Text>
+        {([
+          ['online', '在线'],
+          ['busy', '忙碌'],
+          ['offline', '离线'],
+        ] as const).map(([value, label]) => (
+          <Button
+            key={value}
+            className={`sessions-seat__btn${seatStatus === value ? ' sessions-seat__btn--active' : ''}`}
+            data-testid={`seat-status-${value}`}
+            disabled={switchingSeat}
+            onClick={() => switchSeat(value)}
+          >
+            {label}
+          </Button>
+        ))}
+      </View>
+
       {/* 队列统计卡 */}
       <View className='sessions-stats'>
         <View className='sessions-stats__item'>
