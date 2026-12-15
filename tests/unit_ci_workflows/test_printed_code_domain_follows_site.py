@@ -229,13 +229,14 @@ def test_assert_is_undeterminable_without_site_domain() -> None:
 # ─────────────────────────── F4：deploy.sh 在 up 之前调用 ───────────────────────────
 
 
-def _first_code_line(text: str, needle: str) -> int | None:
+def _require_code_line(text: str, needle: str) -> int:
+    """返回 `needle` 第一次出现在**代码行**（非注释行）的行号；找不到 ⇒ 直接判红并点名。"""
     for index, line in enumerate(text.splitlines()):
         if line.lstrip().startswith("#"):
             continue
         if needle in line:
             return index
-    return None
+    raise AssertionError(f"deploy.sh 的代码行里找不到 `{needle}`（判据锚点消失 = 本判据需要重新对齐）")
 
 
 def test_deploy_exports_domain_and_asserts_before_compose_up() -> None:
@@ -245,10 +246,8 @@ def test_deploy_exports_domain_and_asserts_before_compose_up() -> None:
         "不 export 时测试机看起来正常（缺省正好是 migaozn.com）而生产静默回落"
     )
 
-    call = _first_code_line(text, "printed_code_domain_assert \"$MIGAO_PUBLIC_DOMAIN\"")
-    up = _first_code_line(text, "docker compose up")
-    assert call is not None, "deploy.sh 没有调用印刷域断言 printed_code_domain_assert"
-    assert up is not None, "deploy.sh 里没找到 `docker compose up`（形态变了？本判据需要重新对齐）"
+    call = _require_code_line(text, "printed_code_domain_assert \"$MIGAO_PUBLIC_DOMAIN\" docker-compose.yml")
+    up = _require_code_line(text, "docker compose up")
     assert call < up, (
         f"断言必须在 `docker compose up` **之前**（现取：断言第 {call + 1} 行 / up 第 {up + 1} 行）"
         " —— 之后调用等于错值已经进容器（印刷品不可重印）"
