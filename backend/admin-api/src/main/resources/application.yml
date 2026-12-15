@@ -168,6 +168,19 @@ service:
 # ⚠️ 用**相对路径**而不是绝对 URL：请求 Host 可伪造，拼绝对 URL = 开放重定向面。
 # `/b/` 的发布腿（B 端 h5 落位）见 issue #5668；本包只保证地址**可配**。
 migao:
+  # 站点对外域名（issue #9884）：生产 = cytda.com / 测试缺省 = migaozn.com。
+  # 真值源 = 部署期 `MIGAO_PUBLIC_DOMAIN`（deploy/swas/deploy.sh 从 `.env.site` 读出、export 给 compose）
+  # ⇒ **同一条 `.env.site`** 同时决定 nginx 的 server_name 与纸上的码域，不存在「只改了一边」。
+  public-domain: ${MIGAO_PUBLIC_DOMAIN:migaozn.com}
+  worker:
+    # 印刷品二维码的**唯一**基址（issue #9884）：部位码/水洗唛 `/s/{短码}`、加工单纸 `/o/{短码}`、
+    # 入库标签 `/i/{短码}` 三处都读它（ProductionService / ProcessingOrderReadFace / 入库标签读面）。
+    # 🔴 必须由站点域名派生，**不再**落回 Java `@Value` 的内联缺省：2026-12-15 生产现场，水洗唛上的码是
+    #   `https://app.migaozn.com/s/<短码>`（测试域）⇒ 生产短码在测试库不存在 ⇒ 404 空体且无 Content-Type
+    #   ⇒ 微信 iOS 弹「下载：(null)」。纸一旦印出去**不可重印** ⇒ 宁可部署期断言失败不让上线，
+    #   也不许静默用缺省值（断言 = deploy/swas/deploy.sh 的 `printed_code_domain_assert`）。
+    # 缺省值逐字不变（`https://app.migaozn.com`）⇒ 测试环境行为与改前一致。
+    short-link-base-url: "https://app.${migao.public-domain}"
   inbound-label:
     landing-path: ${INBOUND_LABEL_LANDING_PATH:/b/}
   # 物流取号（issue #9573 P1a）：**已开发、暂不开放**的产品开关（用户 2026-12-04 裁定）。

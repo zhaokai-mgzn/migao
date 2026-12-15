@@ -135,6 +135,56 @@ case "$MIGAO_PUBLIC_DOMAIN" in
     exit 1
     ;;
 esac
+# 🔴 必须 export（issue #9884）：`docker compose` 的 `${MIGAO_PUBLIC_DOMAIN:-…}` 插值只读**进程环境**
+#    （读不到 `.env.admin-api`）。不 export 时测试机看起来一切正常（compose 缺省恰好也是 migaozn.com），
+#    而生产会静默回落到测试域 ⇒ 印在纸上的码全部指向测试服务器（纸不可重印）。
+export MIGAO_PUBLIC_DOMAIN
+
+# >>> printed-code-domain-assert（issue #9884；测试按这两行标记抽块真跑，勿删）
+# 印刷品二维码的基域必须与**站点域名**同源。
+#
+# 病（2026-12-15 生产现场）：水洗唛上的码是 `https://app.migaozn.com/s/<短码>` —— **测试域**
+#   （生产短码在测试库不存在 ⇒ `/s/<码>` 404 空体、无 Content-Type ⇒ 微信 iOS 弹「下载：(null)」）。
+# 根因：`migao.worker.short-link-base-url` 原先只有 Java `@Value` 的内联缺省（= 测试域），
+#   `application.yml` 里没有这个键、部署面 0 处设置 ⇒ 生产照缺省值印码，没有任何判据会变红。
+# 现在：`application.yml` 由 `MIGAO_PUBLIC_DOMAIN` 派生 ⇒ 本段断言**容器真的会拿到**它。两件事：
+#   ① compose 的 `admin-api.environment` 显式传这个键（`environment:` 优先级高于 `env_file` ⇒ 这就是容器真值；
+#      少了它，容器里只剩 application.yml 的缺省 = 测试域）；
+#   ② 本进程**已 export** 它（compose 的 `${VAR:-…}` 插值只读进程环境，读不到 env_file）——
+#      不 export 时测试机看起来一切正常（compose 缺省恰好也是 migaozn.com），生产则静默回落。
+# 🔴 不用 `docker compose config` 求值：那会让每一个跑 deploy.sh 的端到端夹具都要多实现一个子命令
+#    （59 条既有判据会一起红），而上面两条恰好覆盖了全部真实失效形态。
+# 三态：0 = 同源；1 = 键缺失 / 未 export / 与站点域名不一致（具名读数）；3 = 无法判定（compose 文件不在）。
+printed_code_domain_assert() {
+  local expected=${1:-} compose_file=${2:-docker-compose.yml} actual
+  if [ -z "$expected" ]; then
+    echo "  ❓ 无法判定印刷域：站点域名是空的（MIGAO_PUBLIC_DOMAIN）" >&2
+    return 3
+  fi
+  if [ ! -f "$compose_file" ]; then
+    echo "  ❓ 无法判定印刷域：盘上没有 ${compose_file}（本段跑在取配置之前？）" >&2
+    return 3
+  fi
+  if ! grep -q 'MIGAO_PUBLIC_DOMAIN:.*${MIGAO_PUBLIC_DOMAIN' "$compose_file"; then
+    echo "  ❌ ${compose_file} 没有把 MIGAO_PUBLIC_DOMAIN 传进 admin-api" >&2
+    echo "     后果：容器里只剩 application.yml 的缺省（测试域）⇒ 印出来的码把工人送到测试服务器（404 ⇒ 微信弹「下载：(null)」）" >&2
+    return 1
+  fi
+  if ! export -p | grep -q 'declare -x MIGAO_PUBLIC_DOMAIN='; then
+    echo "  ❌ MIGAO_PUBLIC_DOMAIN 没有 export（compose 的占位符插值只读进程环境，读不到 env_file）" >&2
+    echo "     后果：容器拿不到站点域名 ⇒ 回落测试域；而测试机**看不出来**（缺省恰好是 migaozn.com）" >&2
+    return 1
+  fi
+  actual=${MIGAO_PUBLIC_DOMAIN}
+  if [ "$actual" != "$expected" ]; then
+    echo "  ❌ MIGAO_PUBLIC_DOMAIN=${actual} ≠ 站点域名 ${expected}" >&2
+    echo "     后果：印刷品上的二维码会指向 https://app.${actual}" >&2
+    return 1
+  fi
+  echo "  ✅ 印刷域自证：MIGAO_PUBLIC_DOMAIN=${actual}（compose 已传进 admin-api）⇒ 纸上的码指向 https://app.${actual}"
+  return 0
+}
+# <<< printed-code-domain-assert
 
 # ══════════════════════════════════════════════════════════════════════════════
 # C′ 参数（issue #5814）：`BUILD_SERVICE=<admin-api|ai-agent|admin-web>`（空 = 走既有「拉镜像」路径）
@@ -1191,6 +1241,18 @@ if ! grep -qF "$MIGAO_PUBLIC_DOMAIN" <<<"$_ngx_server_names"; then
 fi
 echo "  ✅ nginx.conf 自证：server_name 含站点域名 ${MIGAO_PUBLIC_DOMAIN}"
 # <<< nginx-domain-assert
+
+# 印刷域自证（issue #9884）：admin-api 容器拿到的站点域名 == 本次部署的站点域名。
+# 与上面「nginx.conf 自证」是**同一件事的两个面**（页面由 server_name 决定，纸上的码由这个环境变量决定）；
+# 少了这一段，生产会**静默**把二维码印成测试域 —— 而那件事没有回滚入口（纸已缝在布上）。
+# 位置：**任何 `docker compose up` 之前**（之后调用等于错值已经进容器）。
+_printed_domain_rc=0
+printed_code_domain_assert "$MIGAO_PUBLIC_DOMAIN" docker-compose.yml || _printed_domain_rc=$?
+if [ "$_printed_domain_rc" -ne 0 ]; then
+  echo "  ❌ 印刷域断言未通过（rc=${_printed_domain_rc}）⇒ **中止部署**（issue #9884）"
+  echo "     旧容器保持不动，环境未受影响；修好 compose/环境变量后重跑本 tag 即可。"
+  exit 1
+fi
 
 # ── 1.3.1 微信「扫普通链接二维码打开小程序」校验文件落位（issue #8196）────────────
 # 微信后台生成的是一个**根下随机的 `<一串字符>.txt`**（文件名/内容都由微信给，仓库不编、不改）。

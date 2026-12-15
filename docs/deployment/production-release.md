@@ -74,6 +74,22 @@ bash scripts/prod-release.sh --apply
 三态退出码：`0` 成功 / `1` 判红（具名）/ `2` 用法错误 / `3` **判不了**（CLI 缺、凭证缺、实例拿不到、`deploy.sh --help` 读不到）。
 **`3` 不得当 `0` 读** —— 不知道 ≠ 没问题。
 
+## 印刷品二维码的基域（issue #9884）
+
+纸上的码（水洗唛 `/s/`、加工单纸 `/o/`、入库标签 `/i/`）由 admin-api 按 `migao.worker.short-link-base-url` 拼，
+而它现在**派生自站点域名**：`application.yml` 的 `migao.public-domain` ← 容器环境 `MIGAO_PUBLIC_DOMAIN`
+← `/opt/migao-deploy/.env.site`（与 nginx 的 `server_name` **同一条**，不存在「只改了一边」）。
+
+`deploy.sh` 在**任何 `compose up` 之前**跑 `printed_code_domain_assert`，判三件事：compose 把
+`MIGAO_PUBLIC_DOMAIN` 传进了 `admin-api`、本进程**已 export** 它（`${VAR:-…}` 插值只读进程环境）、
+且它 == 站点域名；任一不满足 ⇒ **中止部署**（旧容器不动）。通过读数是
+`✅ 印刷域自证：MIGAO_PUBLIC_DOMAIN=cytda.com（compose 已传进 admin-api）⇒ 纸上的码指向 https://app.cytda.com`。
+
+⚠️ 纸**不可重印**：回滚到引入本断言**之前**构建的 admin-api 镜像，旧行为（印成测试域）会回来
+（旧镜像的 `application.yml` 没有这个键，环境变量对它无效）⇒ 回滚下限 = 引入本断言的 release。
+已印出去的测试域纸需要另一次处置（测试域把未知短码转生产），见 issue #9888。
+
+
 ## 失败怎么读
 
 | 读数 | 含义 | 先做什么 |

@@ -4,6 +4,24 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 印刷品二维码指向站点域名：生产不再把码印成测试域（2026-12-15，issue #9884）
+
+- **改前**：水洗唛 / 加工单纸 / 入库标签上的二维码基域，取 admin-api 的 `migao.worker.short-link-base-url`
+  **内联缺省值** `https://app.migaozn.com`（测试域），而 `application.yml` 没有这个键、部署面 0 处覆盖
+  ⇒ 生产（cytda.com）打出来的纸全部指向测试服务器；工人扫码落到测试库里不存在的短码
+  （404 空体、无 Content-Type）⇒ 微信 iOS 弹「下载：(null)」。
+- **改后**：基域由站点域名派生（`application.yml` 的 `migao.public-domain` ← 部署期 `MIGAO_PUBLIC_DOMAIN`
+  ← `/opt/migao-deploy/.env.site`）⇒ 生产 = `https://app.cytda.com`，测试仍 = `https://app.migaozn.com`
+  （缺省值逐字不变，测试环境行为与改前一致）。部署期新增 **fail-closed 断言**：
+  `docker compose config` 求值后 admin-api 容器拿到的域名与站点域名不一致 ⇒ **在起容器之前中止部署**
+  （纸一旦印出去不可重印，宁可不上线）；蓝绿预验证容器（`admin-api-green`）同键同值。
+- **已印出去的纸**（测试域）不因本改动重生：那一跳需要测试域把**自己不认识的短码**转发到生产，
+  属跨环境行为、且验证需要一条真实生产短码 —— 另行跟踪（见 issue #9884 的「遗留」节）。
+- 判据：`tests/unit_ci_workflows/test_printed_code_domain_follows_site.py`（YAML 派生 / compose 接线 /
+  断言体**抽块真跑**三态 `0/1/3` / 接线位置在 `compose up` 之前 / 类级守卫）、
+  `backend/admin-api/src/test/java/com/migao/admin/config/PrintedCodeBaseUrlConfigTest.java`
+  （`StandardEnvironment` + `YamlPropertySourceLoader` 真解析占位符）。
+
 ### 销售单打印纸型可选：针式连续纸 241×140（默认）/ A4，切换后成为新默认（2026-12-15，issue #9868）
 
 - **改前**：销售单固定按针式连续纸 241×140 出 PDF，客户想打 A4 没有入口。
