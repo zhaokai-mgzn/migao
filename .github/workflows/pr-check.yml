@@ -1128,20 +1128,23 @@ jobs:
             // 只认领**自己的**报告（marker），取最新一条；没有 marker 评论（含旧版无 marker 报告）⇒ **新建**
             // —— 宁可多一条，绝不按散文标题认领去覆盖人类评论（issue #6423）。
             const prevComment = [...comments].reverse().find(c => c.body.includes(MARKER));
+            // 🔴 写面同样会撞 403（issue #9909：今天 QA Growth Gate 红在「Post PR comment」，
+            //   列表读已包了退避、**写没包** ⇒ 评论写失败把这个 required job 判红，与「本 PR 有问题」同形）。
+            //   同一条原语（唯一判定点），两个写调用都走它。
             if (prevComment) {
-              await github.rest.issues.updateComment({
+              await withRateLimitRetry('更新评论', () => github.rest.issues.updateComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 comment_id: prevComment.id,
                 body,
-              });
+              }));
             } else {
-              await github.rest.issues.createComment({
+              await withRateLimitRetry('创建评论', () => github.rest.issues.createComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 issue_number: context.issue.number,
                 body,
-              });
+              }));
             }
 
   # ============ Case Contract — 用例↔真值引用校验（fail-closed）============

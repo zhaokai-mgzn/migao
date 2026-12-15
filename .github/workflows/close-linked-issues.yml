@@ -126,6 +126,13 @@ permissions:
   # 少了这行就会「run 成功但一个 issue 都关不掉」。**勿删**（issue #3585 排查清单首项）。
   issues: write
 
+# ── 限流降载（issue #9909）：同一 PR / 同一 ref **串行**，防并发重叠 ─────────────
+# 本文件做「关单」写操作 ⇒ **不取消**（cancel 会写出半成品）；串行即够：
+# 同一 PR 的 opened/reopened/closed 与 push/schedule 各走各自组，重叠运行被排队。
+concurrency:
+  group: close-linked-issues-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
 jobs:
   close-linked-issues:
     name: Close linked issues (compensation + reconcile)
