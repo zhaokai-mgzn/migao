@@ -620,3 +620,109 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: ST-015
+    legacy_id: ""
+    title: "生意管家打印站 - 配对码与设备配对（一次性 / 10 分钟 / 租户从码行读 / token 只存哈希）"
+    domains:
+      - settings
+    tier: normal
+    tags:
+      - print_station
+      - pairing
+    truths_ref: []
+    user_inputs:
+      - "商家在 MIGAO 生成打印站配对码，打印站输入配对码完成配对"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "配对码 6 位（字母表去 0/O/1/I）、10 分钟有效、绑定当前租户；打印站用码兑换 token 时租户只从码行读取（请求体不带租户）"
+      - "码未知 / 已用 / 过期 / 并发兑换输掉（consume=0）一律拒绝且不创建设备；设备 token 明文只在配对成功返回一次，库里只存 SHA-256"
+    skip_reason: "[backend-contract] 打印站配对是商家接口 + 打印站 agent 接口（非 LLM 工具），由 JUnit 单测验证（PrintStationServiceTest / PrintStationAgentControllerTest），不进入 agent-eval 冒烟"
+    merge_log: "2026-12-15 新增（issue #9871）：生意管家打印站第一切片（配对码 / 设备 token）"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/PrintStationServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/PrintStationAgentControllerTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: ST-016
+    legacy_id: ""
+    title: "生意管家打印站 - 打印机上报与管理列表（按名去重 / 上限 50 / 在线态 / 撤销）"
+    domains:
+      - settings
+    tier: normal
+    tags:
+      - print_station
+      - printers
+    truths_ref: []
+    user_inputs:
+      - "打印站上报本机打印机，商家在打印站列表里看到打印机与在线状态，必要时撤销一台打印站"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "上报按打印机名去重、空名字或超过 50 台 422；列表返回本租户打印站 + 打印机 + online（SSE 连接在不在）"
+      - "撤销只允许本租户（跨租户 404），撤销后 deleted=1 + revokedAt 非空并断开该打印站的 SSE 连接"
+    skip_reason: "[backend-contract] 打印站管理面（非 LLM 工具），由 JUnit 单测验证（PrintStationServiceTest / PrintStationControllerTest），不进入 agent-eval 冒烟"
+    merge_log: "2026-12-15 新增（issue #9871）：生意管家打印站第一切片（打印机上报 / 列表 / 撤销）"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/PrintStationServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/PrintStationControllerTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: ST-017
+    legacy_id: ""
+    title: "生意管家打印站 - SSE 推送通道（注册 / 下发 / 离线 / 心跳 / 撤销断开）"
+    domains:
+      - settings
+    tier: normal
+    tags:
+      - print_station
+      - sse
+    truths_ref: []
+    user_inputs:
+      - "打印站连上 MIGAO 后，服务器沿长连接把打印任务直接推给它（不是轮询）"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "dispatch 到在线连接返回 true 并写入事件；离线返回 false；写入抛错的连接按离线移除"
+      - "心跳事件 ping 清理坏连接；disconnect 发 revoked 并移除连接；SSE 端点凭 X-Print-Station-Token 认证（无效 401）"
+    skip_reason: "[backend-contract] 打印站推送通道（非 LLM 工具），由 JUnit 单测验证（PrintStationChannelTest / PrintStationAgentControllerTest），不进入 agent-eval 冒烟"
+    merge_log: "2026-12-15 新增（issue #9871）：生意管家打印站第一切片（Push 通道）"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/PrintStationChannelTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/PrintStationAgentControllerTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: ST-018
+    legacy_id: ""
+    title: "生意管家打印站 - 管理面鉴权（租户只来自 TenantContext / 权限码 system:manage）"
+    domains:
+      - settings
+    tier: normal
+    tags:
+      - print_station
+      - permission
+    truths_ref: []
+    user_inputs:
+      - "商家员工在打印站设置页生成配对码、查看列表、撤销打印站"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "管理端点类级 @RequirePermission(\"system:manage\")，租户只来自 TenantContext（不接受请求参数）；打印站面控制器不挂商家权限注解"
+    skip_reason: "[backend-contract] 打印站管理面鉴权（非 LLM 工具），由 JUnit 单测验证（PrintStationControllerTest），不进入 agent-eval 冒烟"
+    merge_log: "2026-12-15 新增（issue #9871）：生意管家打印站第一切片（权限面）"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/PrintStationControllerTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []

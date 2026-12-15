@@ -1,0 +1,306 @@
+package com.migao.admin.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.migao.admin.config.TenantContext;
+import com.migao.admin.dto.print.PrintStationDtos.PairCodeResponse;
+import com.migao.admin.dto.print.PrintStationDtos.PairRequest;
+import com.migao.admin.dto.print.PrintStationDtos.PairResponse;
+import com.migao.admin.dto.print.PrintStationDtos.PrinterInfo;
+import com.migao.admin.dto.print.PrintStationDtos.PrintStationView;
+import com.migao.admin.dto.print.PrintStationDtos.ReportPrintersRequest;
+import com.migao.admin.entity.PrintStation;
+import com.migao.admin.entity.PrintStationPairCode;
+import com.migao.admin.exception.BusinessException;
+import com.migao.admin.mapper.PrintStationMapper;
+import com.migao.admin.mapper.PrintStationPairCodeMapper;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * 生意管家打印站（issue #9871）：配对码 / 设备 token / 打印机上报 / 管理读面。
+ *
+ * <p><b>设备身份，不是账号</b>：token 是打印站这一台设备的长期凭据（库里只存 SHA-256）；
+ * 商家 JWT 只用于管理面（生成配对码 / 看列表 / 撤销），**不**用于打印站认证。</p>
+ *
+ * <p><b>跨租户面的两处</b>（配对码兑换、token 认证）没有租户上下文 ⇒ mapper 手写 SQL 标了
+ * {@code @InterceptorIgnore}，租户只从码行 / 设备行读出，**从不**接受请求参数传入；
+ * 拿到租户后再用 {@code withTenant} 把后续 MyBatis-Plus 读写放回正确租户上下文，并恢复原值。</p>
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class PrintStationService {
+
+    /** 配对码字母表：去掉易混的 0 / O / 1 / I */
+    private static final String CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    private static final int CODE_LENGTH = 6;
+    private static final Duration PAIR_CODE_TTL = Duration.ofMinutes(10);
+
+    private static final int MAX_STATION_NAME_CHARS = 64;
+    private static final int MAX_TOKEN_AGENT_VERSION_CHARS = 32;
+    private static final int MAX_PRINTERS = 50;
+    private static final int MAX_PRINTER_NAME_CHARS = 200;
+
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final PrintStationMapper printStationMapper;
+    private final PrintStationPairCodeMapper pairCodeMapper;
+    private final PrintStationChannel printStationChannel;
+    private final ObjectMapper objectMapper;
+
+    // ── 管理面（商家 JWT）──────────────────────────────────────────────────────
+
+    /** 生成一次性配对码（10 分钟有效；打印站配对时用它换设备 token）。 */
+    public PairCodeResponse createPairCode(Long tenantId, String createdBy) {
+        if (tenantId == null) {
+            throw new BusinessException("PRINT_STATION_TENANT_REQUIRED", "缺少租户上下文");
+        }
+        OffsetDateTime expiresAt = OffsetDateTime.now().plus(PAIR_CODE_TTL);
+        for (int attempt = 0; attempt < 5; attempt++) {
+            String code = randomCode();
+            try {
+                pairCodeMapper.insert(PrintStationPairCode.builder()
+                        .tenantId(tenantId)
+                        .code(code)
+                        .expiresAt(expiresAt)
+                        .createdBy(createdBy)
+                        .build());
+                return new PairCodeResponse(code, expiresAt);
+            } catch (DuplicateKeyException e) {
+                log.info("打印站配对码碰撞，重试第 {} 次", attempt + 1);
+            }
+        }
+        throw new BusinessException("PRINT_STATION_PAIR_CODE_FAILED", "生成配对码失败，请重试", 500);
+    }
+
+    /** 本租户的打印站列表（含在线态：SSE 长连接在不在）。 */
+    public List<PrintStationView> list(Long tenantId) {
+        List<PrintStation> rows = printStationMapper.selectList(new LambdaQueryWrapper<PrintStation>()
+                .eq(PrintStation::getTenantId, tenantId)
+                .isNull(PrintStation::getRevokedAt)
+                .eq(PrintStation::getDeleted, 0)
+                .orderByDesc(PrintStation::getCreatedAt));
+        return rows.stream().map(this::toView).toList();
+    }
+
+    /** 撤销一台打印站（软删 + 断开它的 SSE 长连接）。 */
+    public void revoke(Long tenantId, Long stationId) {
+        PrintStation station = printStationMapper.selectById(stationId);
+        if (station == null || (tenantId != null && !tenantId.equals(station.getTenantId()))) {
+            throw new BusinessException("PRINT_STATION_NOT_FOUND", "打印站不存在", 404);
+        }
+        OffsetDateTime now = OffsetDateTime.now();
+        station.setRevokedAt(now);
+        station.setUpdatedAt(now);
+        station.setDeleted(1);
+        printStationMapper.updateById(station);
+        printStationChannel.disconnect(stationId);
+        log.info("打印站已撤销: tenantId={} stationId={}", station.getTenantId(), stationId);
+    }
+
+    // ── 打印站面（配对码 / 设备 token；无租户上下文）──────────────────────────────
+
+    /**
+     * 用配对码换设备 token（一次性、短时效）。
+     *
+     * <p>顺序 = 先查码行拿到租户（只从库里读，不信任请求参数）→ 原子消费（{@code consume} 返回 1
+     * 才算赢）→ 生成 token、**只存哈希** → 插设备行。并发兑换只有一方成功。</p>
+     */
+    public PairResponse pair(PairRequest request) {
+        String code = normalizeCode(request == null ? null : request.code());
+        if (code.isEmpty()) {
+            throw new BusinessException("PRINT_STATION_PAIR_CODE_REQUIRED", "请输入配对码");
+        }
+        PrintStationPairCode row = pairCodeMapper.selectByCode(code);
+        OffsetDateTime now = OffsetDateTime.now();
+        if (row == null) {
+            throw new BusinessException("PRINT_STATION_PAIR_CODE_INVALID", "配对码无效，请在 MIGAO「打印站」里重新生成");
+        }
+        if (row.getUsedAt() != null) {
+            throw new BusinessException("PRINT_STATION_PAIR_CODE_USED", "配对码已被使用，请在 MIGAO 重新生成");
+        }
+        if (row.getExpiresAt() == null || !row.getExpiresAt().isAfter(now)) {
+            throw new BusinessException("PRINT_STATION_PAIR_CODE_EXPIRED", "配对码已过期，请在 MIGAO 重新生成");
+        }
+        if (pairCodeMapper.consume(code) == 0) {
+            throw new BusinessException("PRINT_STATION_PAIR_CODE_USED", "配对码已被使用，请在 MIGAO 重新生成");
+        }
+
+        String token = randomToken();
+        PrintStation station = PrintStation.builder()
+                .tenantId(row.getTenantId())
+                .name(safeName(request == null ? null : request.name()))
+                .tokenHash(sha256Hex(token))
+                .platform(truncate(request == null ? null : request.platform(), MAX_TOKEN_AGENT_VERSION_CHARS))
+                .agentVersion(truncate(request == null ? null : request.version(), MAX_TOKEN_AGENT_VERSION_CHARS))
+                .printers(List.of())
+                .lastSeenAt(now)
+                .createdBy(row.getCreatedBy())
+                .build();
+        withTenant(row.getTenantId(), () -> printStationMapper.insert(station));
+        log.info("打印站配对成功: tenantId={} stationId={} name={}", row.getTenantId(), station.getId(), station.getName());
+        return new PairResponse(station.getId(), token);
+    }
+
+    /** 设备 token ⇒ 活着的打印站（无效/撤销/已删 ⇒ {@code null}）。 */
+    public PrintStation authenticate(String token) {
+        if (token == null || token.isBlank()) {
+            return null;
+        }
+        return printStationMapper.selectActiveByTokenHash(sha256Hex(token.trim()));
+    }
+
+    /** 打印站上报本机打印机清单（顺带刷 lastSeen / 版本）。 */
+    public PrintStationView reportPrinters(PrintStation station, ReportPrintersRequest request) {
+        List<PrinterInfo> printers = normalizePrinters(request == null ? null : request.printers());
+        String version = truncate(request == null ? null : request.version(), MAX_TOKEN_AGENT_VERSION_CHARS);
+        OffsetDateTime now = OffsetDateTime.now();
+        PrintStation[] updated = new PrintStation[1];
+        withTenant(station.getTenantId(), () -> {
+            PrintStation current = printStationMapper.selectById(station.getId());
+            if (current == null || current.getRevokedAt() != null) {
+                throw new BusinessException("PRINT_STATION_NOT_FOUND", "打印站不存在或已撤销", 404);
+            }
+            current.setPrinters(printers);
+            if (version != null) {
+                current.setAgentVersion(version);
+            }
+            current.setLastSeenAt(now);
+            current.setUpdatedAt(now);
+            printStationMapper.updateById(current);
+            updated[0] = current;
+        });
+        return toView(updated[0]);
+    }
+
+    /** SSE 连上时刷 lastSeen（让管理读面的「最后在线」有读数）。 */
+    public void touch(Long tenantId, Long stationId) {
+        withTenant(tenantId, () -> {
+            PrintStation current = printStationMapper.selectById(stationId);
+            if (current == null) {
+                return;
+            }
+            current.setLastSeenAt(OffsetDateTime.now());
+            printStationMapper.updateById(current);
+        });
+    }
+
+    // ── 内部 ────────────────────────────────────────────────────────────────
+
+    private PrintStationView toView(PrintStation station) {
+        List<PrinterInfo> printers = List.of();
+        if (station.getPrinters() != null) {
+            printers = objectMapper.convertValue(station.getPrinters(), new TypeReference<List<PrinterInfo>>() {
+            });
+        }
+        return new PrintStationView(
+                station.getId(),
+                station.getName(),
+                station.getPlatform(),
+                station.getAgentVersion(),
+                printers,
+                printStationChannel.isOnline(station.getId()),
+                station.getLastSeenAt(),
+                station.getCreatedAt());
+    }
+
+    private List<PrinterInfo> normalizePrinters(List<PrinterInfo> raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (raw.size() > MAX_PRINTERS) {
+            throw new BusinessException("PRINT_STATION_TOO_MANY_PRINTERS", "打印机数量超过上限 " + MAX_PRINTERS + " 台", 422);
+        }
+        Map<String, PrinterInfo> byName = new LinkedHashMap<>();
+        for (PrinterInfo printer : raw) {
+            if (printer == null || printer.name() == null || printer.name().isBlank()) {
+                throw new BusinessException("PRINT_STATION_PRINTER_INVALID", "打印机名称不能为空", 422);
+            }
+            String name = printer.name().trim();
+            if (name.length() > MAX_PRINTER_NAME_CHARS) {
+                throw new BusinessException("PRINT_STATION_PRINTER_INVALID", "打印机名称过长", 422);
+            }
+            byName.putIfAbsent(name, new PrinterInfo(name, Boolean.TRUE.equals(printer.isDefault())));
+        }
+        return new ArrayList<>(byName.values());
+    }
+
+    /** 在指定租户上下文里执行并恢复原值（跨租户入口拿到租户后才允许走 MyBatis-Plus 读写）。 */
+    private void withTenant(Long tenantId, Runnable action) {
+        Long previous = TenantContext.getTenantId();
+        TenantContext.setTenantId(tenantId);
+        try {
+            action.run();
+        } finally {
+            if (previous == null) {
+                TenantContext.clear();
+            } else {
+                TenantContext.setTenantId(previous);
+            }
+        }
+    }
+
+    private static String normalizeCode(String code) {
+        return code == null ? "" : code.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private static String safeName(String name) {
+        String trimmed = name == null ? "" : name.trim();
+        if (trimmed.isEmpty()) {
+            return "打印站";
+        }
+        return trimmed.length() > MAX_STATION_NAME_CHARS ? trimmed.substring(0, MAX_STATION_NAME_CHARS) : trimmed;
+    }
+
+    private static String truncate(String value, int max) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        return trimmed.length() > max ? trimmed.substring(0, max) : trimmed;
+    }
+
+    private static String randomCode() {
+        StringBuilder sb = new StringBuilder(CODE_LENGTH);
+        for (int i = 0; i < CODE_LENGTH; i++) {
+            sb.append(CODE_ALPHABET.charAt(RANDOM.nextInt(CODE_ALPHABET.length())));
+        }
+        return sb.toString();
+    }
+
+    private static String randomToken() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private static String sha256Hex(String value) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 不可用", e);
+        }
+    }
+}
