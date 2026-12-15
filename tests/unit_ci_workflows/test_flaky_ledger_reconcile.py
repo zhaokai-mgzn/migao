@@ -893,8 +893,9 @@ RECONCILE_RED_PROOFS = [
      '不得当成「没有失败」"; exit 1 ;;\n',
      '            3) echo "无法判定"; exit 0 ;;\n', "退 3"),
     ("rerun_action_failure_swallowed",
-     '            *) echo "::error::台账失败 job 兜底重跑失败（rc=${RC}）⇒ 台账分支的确定性失败仍'
-     '**无人救**（fail-closed，不静默）"; exit 1 ;;\n',
+     '            *) echo "::error::台账失败 job 兜底重跑退出 rc=${RC} ⇒ 台账分支有失败 run 需要人看'
+     '（**确定性失败 / 限流持续 / 未判定** 三档见上一条；#9743：限流不许被读成确定性失败）'
+     '—— 仍**无人救**（fail-closed，不静默）"; exit 1 ;;\n',
      '            *) echo "重跑失败"; exit 0 ;;\n', "无人救"),
     ("rerun_guidance_probe_removed",
      '          if ! python3 .github/scripts/flaky_ledger.py rerun-failed --help >/dev/null 2>&1; then\n',
@@ -1203,6 +1204,8 @@ def test_rerun_failed_wiring_is_red_under_injection():
     """注入式红证：把分类调用摘掉（改回「无条件判红」）⇒ 上一条判据必须当场红。"""
     src = SCRIPT_PATH.read_text(encoding="utf8")
     head, tail = src.split('for entry in plan["exhausted"]:', 1)
-    mutated = tail.replace("rate_limit_only_evidence(failed_job_log(", "dict(verdict='unknown')  # ", 1)
+    _h, _sep, _t = tail.partition("rate_limit_only_evidence(failed_job_log(")
+    assert _sep, "注入没生效（正控锚在源码里找不到）⇒ 判据会假绿"
+    mutated = _h + "dict(verdict='unknown')  # " + _t
     assert mutated != tail, "注入没生效（正控锚在源码里找不到）⇒ 判据会假绿"
     assert "rate_limit_only_evidence(" not in mutated.split('for entry in plan["exhausted"]:')[0][:2500]
