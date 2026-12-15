@@ -16,6 +16,16 @@
   `tests/unit/lib/pdf-print.test.ts`（A4 MediaBox）、`tests/e2e/specs/orders/print-preview.spec.ts` ①-4（真 Chrome）、
   `tests/unit_ci_workflows/test_sales_print_media_choice.py`（类级守卫 + 注入式红证）。
 
+### 微信客服语音：AMR 源格式给对 + 转写口径落文（2026-12-15，issue #9557）
+
+- **改前**：`asr.py` 的格式推断只认 webm / wav / mp3，微信客服的 `audio/amr`（`voice.amr`）落到默认 `wav`
+  ⇒ `_convert_to_wav` 拿 `.wav` 后缀写 AMR 字节，靠 ffmpeg 内容探测兜底（脆）；
+  语音转写的留存 / 第三方 / 计费口径没有落文。
+- **改后**：`_get_audio_format` 识别 `audio/amr` / `.amr` ⇒ 源格式 `amr`（8000Hz）后再转 16k mono wav；
+  设计文档补「语音转写口径」：原音频原格式归档、转写文本作为入站消息正文入库、音频上传第三方按分钟计费、
+  失败降级 / 断路器口径。
+- 判据：`test_asr.py::TestGetAudioFormat::test_amr_from_content_type` / `test_amr_from_filename`。
+
 ### 识图：图上备注落订单备注 + 房间前缀留在行备注（2026-12-15，issue #9688 D-3 / D-4）
 
 - **改前**：① 图上写明的整单备注（如「备注：周末送货」）没有任何字段面 ⇒ 模型读了也落不了；

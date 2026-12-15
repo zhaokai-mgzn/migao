@@ -34,6 +34,19 @@ class TestGetAudioFormat:
         assert fmt == "wav"
         assert sr == 16000
 
+    def test_amr_from_content_type(self):
+        """微信客服语音（issue #9557）：audio/amr ⇒ 源格式 amr（不再落到默认 wav）。"""
+        from app.api.asr import _get_audio_format
+        fmt, sr = _get_audio_format("voice.amr", "audio/amr")
+        assert fmt == "amr"
+        assert sr == 8000
+
+    def test_amr_from_filename(self):
+        from app.api.asr import _get_audio_format
+        fmt, sr = _get_audio_format("voice.amr", None)
+        assert fmt == "amr"
+        assert sr == 8000
+
     def test_mp3_from_content_type(self):
         from app.api.asr import _get_audio_format
         fmt, sr = _get_audio_format("audio.mp3", "audio/mpeg")
