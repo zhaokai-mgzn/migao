@@ -362,8 +362,8 @@ class AdminWorkerControllerTest {
         }
         assertThat(handlers)
                 .as("建号 + 列表 + 重置 PIN + 设工人端菜单（#6788）+ 工序目录/绑定工序（#7749）"
-                        + "+ 设岗位（#8337）七个端点是本面交付面，缺一即红")
-                .isEqualTo(7);
+                        + "+ 设岗位（#8337）+ 改姓名（#9911）八个端点是本面交付面，缺一即红")
+                .isEqualTo(8);
     }
 
     @Test

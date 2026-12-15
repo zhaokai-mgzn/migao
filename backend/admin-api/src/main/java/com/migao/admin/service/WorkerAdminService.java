@@ -400,6 +400,50 @@ public class WorkerAdminService {
     }
 
     /**
+     * 改工人**姓名**（issue #9911）—— 只改展示名 `users.nickname`。
+     *
+     * <p>🔴 刻意**不动**：工号（登录键 + 历史单据外键）、`position`、`workerPages`、
+     * `workerOperations`、`permissions`、`status`。也不**回填**已生成的报工 / 计件单据里的
+     * 姓名快照 —— 那是已发工资凭据，改了等于篡改。</p>
+     *
+     * <p>校验与建档同口径（{@link #MAX_NAME_LENGTH}，空 / 纯空白 ⇒ 422，零写入）；
+     * 目标限定本租户工人档案（{@link #findOwnedWorker}，fail-closed）。</p>
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public User updateWorkerName(String workerId, String name) {
+        Long tenantId = TenantContext.getTenantId();
+        if (tenantId == null) {
+            throw BusinessException.tenantInvalid();
+        }
+        String workerName = name == null ? "" : name.trim();
+        if (workerName.isEmpty()) {
+            throw BusinessException.validationError("工人姓名不能为空");
+        }
+        if (workerName.length() > MAX_NAME_LENGTH) {
+            throw BusinessException.validationError("工人姓名不能超过 " + MAX_NAME_LENGTH + " 个字符");
+        }
+        User worker = findOwnedWorker(workerId);
+        if (worker == null) {
+            throw BusinessException.notFound("工人档案",
+                    "请在「工人档案」列表里按工号找到这位工人，再修改他的姓名");
+        }
+        if (workerName.equals(worker.getNickname())) {
+            // 幂等：值没变就不写库（不算一次变更，也不留下无意义的审计写）
+            worker.setPasswordHash(null);
+            return worker;
+        }
+        // 显式 set 单列：其它列一格不动（与 updateWorkerPosition 同一范式）
+        userMapper.update(null, new LambdaUpdateWrapper<User>()
+                .eq(User::getId, worker.getId())
+                .eq(User::getTenantId, tenantId)
+                .set(User::getNickname, workerName));
+        log.info("[工人档案] 姓名已更新：tenantId={}, workerNo={}", tenantId, worker.getWorkerNo());
+        worker.setNickname(workerName);
+        worker.setPasswordHash(null);
+        return worker;
+    }
+
+    /**
      * 校验岗位码（issue #8337 的闭词表在 {@link WorkerPages#positions()}）。
      *
      * @return 归一后的岗位码；{@code null} = 未设岗位（合法终态：存量工人与「不按岗位配」的新工人都走这条）
