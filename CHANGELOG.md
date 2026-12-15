@@ -16,6 +16,16 @@
   `tests/unit/lib/pdf-print.test.ts`（A4 MediaBox）、`tests/e2e/specs/orders/print-preview.spec.ts` ①-4（真 Chrome）、
   `tests/unit_ci_workflows/test_sales_print_media_choice.py`（类级守卫 + 注入式红证）。
 
+### 识图：图上备注落订单备注 + 房间前缀留在行备注（2026-12-15，issue #9688 D-3 / D-4）
+
+- **改前**：① 图上写明的整单备注（如「备注：周末送货」）没有任何字段面 ⇒ 模型读了也落不了；
+  ② 多行单建出的订单行只用商品名，图上原文（如「客厅 星空全遮光窗帘」）的房间前缀丢失。
+- **改后**：① 订单识别字段表新增「备注」格（只抄图上写明的）⇒ 预填时以 `[图片识别] 备注：…`
+  追加进订单备注，不覆盖商家已写内容；② 图上原文与所选商品名不同时，把原文
+  （`图上：客厅 星空全遮光窗帘`）留在该行的部位备注里。
+- 判据：`test_targets.py` / `test_recognizer.py`（字段表 + 整格留空）、`image-recognize.test.ts`
+  （字段表与前端消费键集）、`order-line-match.test.ts`（`originalLineRemarkOf` 纯函数）。
+
 ### 选品面板显示行级宽高 + 已填格不再带「图片未给出」占位理由（2026-12-15，issue #9688 D-2 / D-6）
 
 - **改前**：① 选品面板每行只有「名称 / 数量」，帘宽帘高要建行后才看得到（商家选品时无法核对）；
