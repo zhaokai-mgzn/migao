@@ -139,7 +139,7 @@
 | `min_fullness` | `1.5` | 褶倍下限（**护栏**，行业美学红线） |
 | `tiers` | `{standard:{fullness:2.0}, economy:{fullness:1.8}}` | 工艺档位（**两条公式都读它**：褶数法据它反算折数、倍数法据它取倍数 —— issue #7649；档位倍数低于 `min_fullness` 时两条公式**同一条** fail-closed） |
 | `default_formula` | `"pleat"` | **craft 推导表缺失时的兜底**（不是恒定默认值） |
-| `hem_margin` | `0.3` | **高方向**上下卷边（米，脚位+止口）—— 超高判据与定宽买高每幅长用它（issue #4976 包 1b 落码） |
+| `hem_margin` | `0.03` | **高方向**上下卷边（米，脚位+止口；issue #9861 默认值 0.3 → 0.03）—— 超高判据与定宽买高每幅长用它（issue #4976 包 1b 落码） |
 | ~~`side_margin`~~ | ~~`0.3`~~ | 🔴 **该键已按 issue #5030 整体退场**（用户 2026-09-21 裁定：订单宽高 = 窗户宽高 ⇒ 成品宽 = 净窗宽 ⇒ **宽方向没有余量**；新迁移 `backend/admin-api/src/main/resources/db/migration/V112__drop_craft_calc_side_margin.sql`）。⚠️ 改前本行的语义列写「定宽买高上下卷边」是**错的**（引擎里它是宽方向左右覆盖余量）—— 登记见 `docs/design/craft-calc-glossary-and-terms.md`。跨源守卫 = `tests/unit_ci_workflows/test_craft_calc_config_contract.py`（该键在任一源的**代码**里出现即红） |
 | ~~`default_fabric_width`~~ | ~~`2.8`~~ | 🔴 **本键在实现里不存在**（包 D #4527 的 `DEFAULT_CRAFT_CALC_CONFIG` 无此键：门幅是 `build_quote(fabric_width=…)` 的**入参**，不是公式参数）⇒ **以实现为准**，包 E（#4528）**不建该列**、不凭空加一个没有消费者的配置键。跨源守卫 = `tests/unit_ci_workflows/test_craft_calc_config_contract.py`（该键出现在任何一源的**代码**里即红） |
 | `meters_rounding_step` | `0.1` | 用料**向上进位**步长 |
@@ -206,6 +206,12 @@
 
 **对照表（改后实测，issue #5030）**（门幅 `G = 2.8`、窗高 `H = 2.6` ⇒ `H + HEM_MARGIN(0.3) = 2.9 > 2.8`，
 两通路**都**落在定宽买高分支；`W` = **净窗宽 = 成品宽**、`N` = 褶倍）：
+
+> ⚠️ **issue #9861（2026-12-15）起上下卷边的默认值由 0.3 改为 0.03** —— 下表是**当时**（默认 0.3）的实测口径，
+> 作为算法一致性留档保留；按今天的默认值重算（`2.6 + 0.03 = 2.63 ≤ 2.8`）会落在**定高买宽**分支。
+> 一致性结论（A/B1 逐值相等）与默认值无关，仍然成立。
+
+<!-- 留档：下表的 HEM_MARGIN(0.3) 是改前口径 -->
 
 | 宽 `W` | 褶倍 `N` | A 黄金策 `panels` | B1 试算 `panels` | 一致？ |
 |---|---|---|---|---|

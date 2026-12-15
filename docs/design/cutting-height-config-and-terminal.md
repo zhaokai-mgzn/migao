@@ -279,7 +279,7 @@ v2 命中：先求 scope=specific 的项；**只要有一项命中**（含「命
 
 ### 2.4 与算料的关系（**两套公式，禁止互相替代**）
 
-算料引擎的「每幅长 = 窗高 + 上下卷边」（`backend/ai-agent-service/app/tools/curtain_calc.py` 的 `HEM_MARGIN = 0.3`）是**买布幅长**，
+算料引擎的「每幅长 = 窗高 + 上下卷边」（`backend/ai-agent-service/app/tools/curtain_calc.py` 的 `HEM_MARGIN`）是**买布幅长**，
 **不是**机器要的**裁剪高度**。判据见 §3-2。
 
 ### 2.5 端点与存储（**复用算料配置那一整套，不新建第二套机制**）

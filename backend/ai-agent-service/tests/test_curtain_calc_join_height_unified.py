@@ -89,13 +89,22 @@ GRID_HEIGHTS = (1.0, 2.4, 2.75, 3.0, 3.3, 3.9)
 GRID_FULLNESS = (1.8, 2.0)
 GRID_PATTERNS = ((False, 0.0), (True, 0.4))
 
+#: 本文件的算例锚 = 卷边 **显式 0.3**（issue #9861 起产品默认值是 0.03）。
+#: 🔴 为什么必须显式钉住而不是跟随默认值：本文件的核心是「#5060 重锚**完全**解释差量」——
+#: 两个摘要（`BEFORE_5213` / `AFTER_5060`）都是按 `3.0 + 0.3 > 3.2`（缺口 0.1）与
+#: `3.9 + 0.3 > 3.2`（缺口超限）量出来的；跟随新默认会让「还原两处取整 ⇒ 回到 BEFORE」这条
+#: 证明**失去解释力**（差量不再只由取整解释，还叠了默认值）。产品默认值另由
+#: `tests/test_production/test_hem_margin_config.py` 判据 8 与
+#: `tests/unit_ci_workflows/test_craft_calc_default_value_chain.py` 覆盖。
+CONFIG_03 = {"hem_margin": 0.3}
+
 
 # ── 判据本体（绿测与红测**共用**同一份函数）────────────────────────────────────
 def criterion_1(src: str, mod: dict) -> bool:
     """缺口 > `MAX_JOIN_GAP_M` ⇒ **倒幅**（`cutting_mode = 定宽买高`、`splice=False`），不再接高。"""
     plan = mod["resolve_fabric_plan"](
         window_height=OVER_LIMIT_HEIGHT, fixed_height_meters=T, door_widths=CANDIDATES,
-        cutting_mode=mod["CUTTING_MODE_SPLICE"],
+        cutting_mode=mod["CUTTING_MODE_SPLICE"], config=CONFIG_03,
     )
     return plan["cutting_mode"] == mod["CUTTING_MODE_FIXED_WIDTH"] and plan["splice"] is False
 
@@ -104,7 +113,7 @@ def criterion_2(src: str, mod: dict) -> bool:
     """缺口 ≤ `MAX_JOIN_GAP_M` ⇒ 接高且 `meters == T`（不含加高条）、`splice_strips == 0`。"""
     plan = mod["resolve_fabric_plan"](
         window_height=AT_LIMIT_HEIGHT, fixed_height_meters=T, door_widths=CANDIDATES,
-        cutting_mode=mod["CUTTING_MODE_SPLICE"],
+        cutting_mode=mod["CUTTING_MODE_SPLICE"], config=CONFIG_03,
     )
     return (
         plan["splice"] is True
@@ -141,7 +150,8 @@ def agent_quote_rows(mod: dict) -> list:
             for fullness in GRID_FULLNESS:
                 for has_pattern, repeat in GRID_PATTERNS:
                     common = dict(window_width=width, window_height=height, fullness=fullness,
-                                  fabric_price=98, has_pattern=has_pattern, pattern_repeat=repeat)
+                                  fabric_price=98, has_pattern=has_pattern, pattern_repeat=repeat,
+                                  config=CONFIG_03)
                     for label, extra in (("widths", {"fabric_widths": CANDIDATES}),
                                          ("single", {"fabric_width": 2.8})):
                         quote = _values_only(mod["build_quote"](**common, **extra))
@@ -299,7 +309,7 @@ class TestReAnchorIsFullyExplainedBy5060:
                         quote = mod["build_quote"](
                             window_width=width, window_height=height, fullness=fullness,
                             fabric_price=98, has_pattern=has_pattern, pattern_repeat=repeat,
-                            fabric_width=door,
+                            fabric_width=door, config=CONFIG_03,
                         )
                         if quote["formula_used"] != "fixed_width":
                             continue
@@ -372,7 +382,7 @@ class TestUnifiedRuleInPlainAssertions:
         _, mod = _real()
         plan = mod["resolve_fabric_plan"](
             window_height=OVER_LIMIT_HEIGHT, fixed_height_meters=T, door_widths=CANDIDATES,
-            cutting_mode=mod["CUTTING_MODE_SPLICE"],
+            cutting_mode=mod["CUTTING_MODE_SPLICE"], config=CONFIG_03,
         )
         assert plan["cutting_mode"] == "定宽买高"
         assert plan["panels"] == 3, "ceil_mm(6.6 / 3.2) = 3 幅"
@@ -382,7 +392,7 @@ class TestUnifiedRuleInPlainAssertions:
         _, mod = _real()
         plan = mod["resolve_fabric_plan"](
             window_height=AT_LIMIT_HEIGHT, fixed_height_meters=T, door_widths=CANDIDATES,
-            cutting_mode=mod["CUTTING_MODE_SPLICE"],
+            cutting_mode=mod["CUTTING_MODE_SPLICE"], config=CONFIG_03,
         )
         assert plan["splice_gap"] == pytest.approx(0.1), "缺口照报（读面要用）"
         assert plan["meters"] == pytest.approx(T), "但不进米数"
@@ -392,7 +402,7 @@ class TestUnifiedRuleInPlainAssertions:
         _, mod = _real()
         plan = mod["resolve_fabric_plan"](
             window_height=2.4, fixed_height_meters=T, door_widths=CANDIDATES,
-            cutting_mode=mod["CUTTING_MODE_SPLICE"],
+            cutting_mode=mod["CUTTING_MODE_SPLICE"], config=CONFIG_03,
         )
         assert plan["cutting_mode"] == "定高买宽"
         assert plan["splice"] is False

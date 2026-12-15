@@ -18,10 +18,10 @@ fail-closed；服务端不可达 ⇒ 显式降级 + 留痕，见 `load_tenant_cr
 - 定高布（买宽）：M = W × N    （W=窗宽, N=褶皱倍数 —— **不再另加左右覆盖余量**）
   ⚠️ 订单宽高 = **窗户宽高**（净窗宽/净窗高）⇒ 成品宽 = 净窗宽、成品高 = 净窗高
   （用户 2026-09-21 裁定，issue #5030；`SIDE_MARGIN` 与配置键 `side_margin` 一并退场）
-- 定宽布（买高）：P = ceil(W×N/G)，M = P × (H + 0.3)   （G=门幅, H=窗高, 0.3=上下卷边）
+- 定宽布（买高）：P = ceil(W×N/G)，M = P × (H + 上下卷边合计)   （G=门幅, H=窗高；卷边数值见常量表，不在散文里抄）
   ⚠️ 幅数的取整口径 = **毫米整数**（`_panels_for_door`，issue #5060）：浮点在「总用料恰为门幅
   整数倍」时多算 1 幅（`4.2 × 2 ÷ 2.8 = 3.0000000000000004` ⇒ 浮点 4 幅 / 真值 3 幅）。
-- 罗马帘：M = (W + 0.2) × (H + 0.3)
+- 罗马帘：M = (W + 包边余量) × (H + 上下卷边合计)
 - 对花：定宽布每幅长加 1 个花距
 
 **两种「用料计算方法」可选**（issue #4527，用户 2026-09-19 裁定）：
@@ -37,7 +37,7 @@ fail-closed；服务端不可达 ⇒ 显式降级 + 留痕，见 `load_tenant_cr
 工艺韩褶 / **双开** / 定高买宽 / 理论褶倍 **2.00**，操作记录每道工序 **11.00 米** ⇒ `5.5 × 2.00 = 11.00`
 ⇒ **双开不得把总宽再乘 2**（那会算成 22.00 米，与实证差一倍、直接进订单金额）。
 
-工程陷阱：成品高 H + 0.3 > 门幅 G 时定高布超限，须改用定宽布并返回告警。
+工程陷阱：成品高 H + 上下卷边合计 > 门幅 G 时定高布超限，须改用定宽布并返回告警。
 """
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ DEFAULT_PROCESSING_PRICE: Dict[str, float] = {
 }
 
 # ── 损耗/余量常量（【标】行业标准）──
-HEM_MARGIN = 0.3        # 定宽布：上下卷边合计（脚位+止口）
+HEM_MARGIN = 0.03       # 定宽布：上下卷边合计（脚位+止口；issue #9861 用户 2026-12-15 裁定 0.3 → 0.03）
 ROMAN_SIDE = 0.2        # 罗马帘：包边余量
 ROD_EXTENSION = 0.4     # 罗马杆两端各伸出 15~20cm，合计 0.3~0.4
 
@@ -1954,7 +1954,7 @@ def build_quote(
             fabric_width=math.inf if fabric_widths else fabric_width,
             mounting=mounting,
             has_pattern=has_pattern,
-            pattern_repeat=pattern_repeat,
+            pattern_repeat=pattern_repeat, config=cfg,  # issue #9861：漏传 ⇒ 卷边按引擎默认算、改过的值静默不生效
         )
         if _plan_inputs and not fabric_widths:
             plan = derive_plan(

@@ -95,6 +95,8 @@ ENV_REQUIRE_REALDB = "MIGAO_REQUIRE_REALDB"
 #: **冻结登记表**：依赖真 PG 的测试模块（判据⑤按它比对实际集合）。
 #: 有意新增 / 删除 / 改名一份真库判据 ⇒ 同批更新这里（判据不许悄悄消失，也不许悄悄多一份拷贝）。
 REALDB_TEST_MODULES: frozenset[str] = frozenset({
+    # issue #9861：算料配置默认值链（引擎常量 ⇄ 列默认值）—— 真库两遍幂等 + 只回填旧默认值
+    "test_craft_calc_default_value_chain.py",
     "test_cutting_plan_meters_migration.py",
     "test_deposition_total_migration.py",
     "test_inbound_opening_register.py",
