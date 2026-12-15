@@ -62,6 +62,16 @@ class PrintStationServiceTest {
     private PrintStationService service;
 
     @BeforeEach
+    void initTableInfo() {
+        // LambdaUpdateWrapper 的 `::getDeleted` 需要 MyBatis-Plus 的 lambda 缓存；
+        // 纯 Mockito 单测里没有 MyBatis 上下文 ⇒ 手动初始化一次（同 BriefingActionMapperTest 的口径）。
+        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(
+                new org.apache.ibatis.builder.MapperBuilderAssistant(
+                        new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""),
+                PrintStation.class);
+    }
+
+    @BeforeEach
     void setUp() {
         stationMapper = mock(PrintStationMapper.class);
         pairCodeMapper = mock(PrintStationPairCodeMapper.class);
@@ -281,6 +291,14 @@ class PrintStationServiceTest {
 
     // ── 撤销 ───────────────────────────────────────────────────────────────
 
+    /**
+     * 撤销 = 软删 + 断长连接。
+     *
+     * <p>#{@code deleted} 必须走**显式写列**（{@code update(null, LambdaUpdateWrapper…set(deleted, 1))}）：
+     * MyBatis-Plus 的全局逻辑删除会把该字段从 {@code updateById} 的 SET 里剔除 ⇒
+     * {@code setDeleted(1) + updateById} 是**静默 no-op**（issue #4608；判据
+     * {@code test_logic_delete_write_shape}）。所以这里断言的是「确实发出了一条带显式列的 update」。</p>
+     */
     @Test
     void revoke_marksStationDeletedAndDisconnectsStream() {
         PrintStation station = PrintStation.builder().id(5L).tenantId(1L).build();
@@ -288,9 +306,13 @@ class PrintStationServiceTest {
 
         service.revoke(1L, 5L);
 
-        assertThat(station.getDeleted()).isEqualTo(1);
-        assertThat(station.getRevokedAt()).isNotNull();
-        verify(stationMapper).updateById(station);
+        org.mockito.ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.Wrapper<PrintStation>> captor =
+                org.mockito.ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.Wrapper.class);
+        verify(stationMapper).update(org.mockito.ArgumentMatchers.isNull(), captor.capture());
+        verify(stationMapper, never()).updateById(any(PrintStation.class));
+        var update = (com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<PrintStation>) captor.getValue();
+        assertThat(update.getSqlSet()).contains("deleted");
+        assertThat(update.getSqlSet()).contains("revoked_at");
         verify(channel).disconnect(5L);
     }
 
