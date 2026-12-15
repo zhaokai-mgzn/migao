@@ -70,10 +70,14 @@ def _load_module():
 
 mod = _load_module()
 
-# 固定窗口：2026-12-15 12:00 → 13:00（本机时区），全部时间戳由它推出 —— 不依赖「今天」。
-BASE = _dt.datetime(2026, 12, 15, 12, 0, 0)
+# 窗口 = **本地时间「3 小时前」起的 1 小时**：既与真实时钟脱钩（不写死日期），又与**时区无关**。
+# ⚠️ 不能写死「今天 12:00 → 13:00」：CI 跑在 UTC，而脚本的 mtime 预筛只收「窗口之后还写过」的会话
+# ⇒ 在 UTC 的上午跑「12:00–13:00」这类**未来窗口**时，刚写出的夹具 mtime < lo 会被跳过 = 0 步 = exit 3
+# （实测 CI：3 条测试红，本地 CST 绿 —— 同一份代码两种结果）。
+BASE = _dt.datetime.now().replace(second=0, microsecond=0) - _dt.timedelta(hours=3)
 LO_MS = int(BASE.timestamp() * 1000)
 HI_MS = LO_MS + 60 * 60 * 1000
+_UNTIL_TIME = (BASE + _dt.timedelta(hours=1)).strftime("%H:%M")
 
 
 def _ms(seconds: float) -> int:
@@ -118,11 +122,11 @@ def _invoke(tmp_path: Path, *extra: str) -> tuple[int, str]:
         code = mod.main(
             [
                 "--date",
-                "2026-12-15",
+                BASE.date().isoformat(),
                 "--since",
-                "12:00",
+                BASE.strftime("%H:%M"),
                 "--until",
-                "13:00",
+                _UNTIL_TIME,
                 "--sessions",
                 str(tmp_path),
                 *extra,
