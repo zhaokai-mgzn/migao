@@ -144,6 +144,8 @@ class TestExtractFieldsOrder:
             ("open_count", "打开方式", None, None),
             ("style", "款式", None, None),
             ("processing_items", "加工项", None, None),
+            # 2026-12-15（issue #9688 D-4）：图上写明的整单备注 —— 本夹具没写 ⇒ 整格留空
+            ("remark", "备注", None, None),
         ]
 
     def test_order_side_is_stricter_than_product_side_on_the_same_confidence(self):

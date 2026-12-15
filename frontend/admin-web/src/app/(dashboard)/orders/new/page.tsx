@@ -17,6 +17,7 @@ import {
   NO_MATCH_CHOICE,
   NO_MATCH_LABEL,
   buildableChoices,
+  originalLineRemarkOf,
   parseDetailEntries,
   pickerOptionsFor,
   recognizedLinePatchOf,
@@ -685,6 +686,9 @@ export default function NewOrderPage() {
           skuAutoSelected: patch.selectedSku !== null,
           // 整卷售卖（issue #5846）：识别建出来的行同样默认带出商品卷长
           rollLengthM: defaultRollLengthOf(detail),
+          // #9688 D-3：图上那一行原文（如「客厅 星空全遮光窗帘」）与所选商品名不同时，
+          // 把原文留在行的部位备注里 —— 否则「哪一行对应哪个房间」落单后不可见。
+          ...((remark) => (remark ? { remark } : {}))(originalLineRemarkOf(entry.name, picked.name)),
           ...patch,
         },
       ])

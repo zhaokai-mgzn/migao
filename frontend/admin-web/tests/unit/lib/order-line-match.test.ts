@@ -37,6 +37,7 @@ import {
   searchKeywordsOf,
   skuCodeKeyOf,
   type RecognizedLineSku,
+  originalLineRemarkOf,
 } from '@/lib/order-line-match'
 import { RECOGNIZE_SOURCE_TAG } from '@/lib/image-recognize'
 import { parseDoorWidth } from '@/lib/craft-auto-features'
@@ -584,5 +585,13 @@ describe('类级元守卫：识别字段 ⇄ 建行面 的接线登记 (#5345 ·
       '"order": (\n        TargetField("price", "售价", "售价（元）"),\n        TargetField("door_width", "门幅", "门幅（米）"),'
     )
     expect(priceLikeOrderKeys(injected)).toEqual(['price', 'door_width'])
+  })
+})
+
+describe('originalLineRemarkOf — 房间前缀不丢（#9688 D-3）', () => {
+  it('图上原文带前缀、与商品名不同 ⇒ 留原文；相同/空白 ⇒ 不写备注', () => {
+    expect(originalLineRemarkOf('客厅 星空全遮光窗帘', '星空全遮光窗帘')).toBe('图上：客厅 星空全遮光窗帘')
+    expect(originalLineRemarkOf('星空全遮光窗帘', '星空全遮光窗帘')).toBeUndefined()
+    expect(originalLineRemarkOf('   ', 'x')).toBeUndefined()
   })
 })

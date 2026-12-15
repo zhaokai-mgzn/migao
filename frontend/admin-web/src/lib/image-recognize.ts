@@ -476,5 +476,19 @@ export function buildOrderPrefill(
     }
   }
 
+  // 图上写明的整单备注（issue #9688 D-4）：与明细摘要**分开一行**（不覆盖商家自己写的备注）
+  const imageRemark = valueOf(fields, 'remark')
+  if (imageRemark) {
+    const line = `${RECOGNIZE_SOURCE_TAG} 备注：${imageRemark}`
+    if (!current.remark.includes(line)) {
+      prefill.remark = prefill.remark
+        ? `${prefill.remark}\n${line}`
+        : current.remark.trim()
+          ? `${current.remark.trimEnd()}\n${line}`
+          : line
+      prefill.recognizedFields.push('remark')
+    }
+  }
+
   return prefill
 }
