@@ -216,8 +216,11 @@ aliyun:
 # ⚠️ 测试 / 本地环境**没有接入短信服务** ⇒ 缺省关闭（SHIPMENT_NOTICE_SMS_ENABLED 缺省 false），
 #    行为与改前逐字相同；只有生产显式置 true。开启后仍需 aliyun.sms 凭据齐全 + 模板码非空，
 #    缺一即跳过并留 INCIDENT_SHIPMENT_NOTICE_SMS_SKIPPED 痕迹（不静默声称已发送）。
-#    模板变量契约：${orderNo} 订单号 / ${logisticsCompany} 承运商 /
-#                  ${trackingNo} 物流单号 / ${summary} 订单摘要（≤35 字）
+# 🔴 模板 = **一条通用「订单进度通知」模板**（当前用于发货；将来的签收 / 售后等通知复用同一条，
+#    不再另报模板 —— 用户 2026-12-15 裁定「不要搞太多模板」）；登录验证码模板必须单独一条。
+#    模板变量契约（订单维度的固定槽位，四键不可随意改名）：
+#      ${orderNo} 订单号 / ${logisticsCompany} 承运商 /
+#      ${trackingNo} 物流单号 / ${summary} 订单摘要（≤35 字）
 shipment:
   notice:
     sms:
