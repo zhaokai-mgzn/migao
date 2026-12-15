@@ -18,4 +18,16 @@ public record ShipmentShippedEvent(
         String logisticsCompany,
         String trackingNo,
         String summary) {
+
+    /**
+     * 🔴 打码后的 toString：record 默认实现会把 {@link #customerPhone} **全号**打出来 ——
+     * 一句 {@code log.debug("{}", event)} 就是明文 PII 落日志。这里显式覆盖，手机号一律 {@code ***}。
+     */
+    @Override
+    public String toString() {
+        return "ShipmentShippedEvent[tenantId=" + tenantId + ", orderId=" + orderId
+                + ", orderNo=" + orderNo + ", shipmentNo=" + shipmentNo
+                + ", customerPhone=***, logisticsCompany=" + logisticsCompany
+                + ", trackingNo=" + trackingNo + ", summary=" + summary + "]";
+    }
 }

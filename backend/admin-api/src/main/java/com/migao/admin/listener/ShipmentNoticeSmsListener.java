@@ -27,8 +27,14 @@ import java.util.regex.Pattern;
  *   <li><b>提交后才发</b>：{@code AFTER_COMMIT} —— 事务回滚 ⇒ 零短信
  *       （{@code fallbackExecution = true}：无事务上下文时也执行，不让事件静默丢失）；</li>
  *   <li><b>失败不冒泡</b>：任何异常只留 {@link ShipmentNoticeNotifier#INCIDENT_NOTICE_FAILED} 痕迹，
- *       发货照旧成功；跳过（开关关 / 模板缺 / 手机号非法）留
- *       {@link #INCIDENT_SMS_SKIPPED}，**不静默声称已发送**。</li>
+ *       发货照旧成功。⚠️ 两种「没发」要分清（口径与实现一致，issue #9895）：
+ *       <ul>
+ *         <li>{@link #INCIDENT_SMS_SKIPPED}（WARN）= **跳过**：缺通知模板码 / 客户手机号缺失或非法；</li>
+ *         <li>{@link ShipmentNoticeNotifier#INCIDENT_NOTICE_FAILED}（ERROR + 堆栈）= **失败**：
+ *             阿里云凭据（AK/SK / 签名）没配全、平台返回非 OK、网络异常等 —— 生产配错必须显眼，
+ *             不许静默跳过。</li>
+ *       </ul>
+ *       「无需物流」没有运单号 ⇒ {@link ShipmentNoticeNotifier#SKIPPED_NO_TRACKING_NO}（INFO）。</li>
  * </ol>
  *
  * <p>⚠️ 客户手机号是 PII：本类**不打印手机号**（连脱敏值也不打），只记 {@code orderNo}。</p>
@@ -55,22 +61,24 @@ public class ShipmentNoticeSmsListener {
                 return;
             }
             if (!StringUtils.hasText(properties.getTemplateCode())) {
-                log.warn("{} 发货通知短信未配置模板码（SHIPMENT_NOTICE_SMS_TEMPLATE_CODE）⇒ 本次不发: orderNo={}",
-                        INCIDENT_SMS_SKIPPED, event.orderNo());
+                log.warn("{} 发货通知短信未配置模板码（SHIPMENT_NOTICE_SMS_TEMPLATE_CODE）⇒ 本次不发: "
+                                + "orderId={}, orderNo={}",
+                        INCIDENT_SMS_SKIPPED, event.orderId(), event.orderNo());
                 return;
             }
             String phone = normalizePhone(event.customerPhone());
             if (phone == null) {
-                log.warn("{} 订单客户手机号缺失或非法 ⇒ 本次不发（不猜号码）: orderNo={}",
-                        INCIDENT_SMS_SKIPPED, event.orderNo());
+                log.warn("{} 订单客户手机号缺失或非法 ⇒ 本次不发（不猜号码）: orderId={}, orderNo={}",
+                        INCIDENT_SMS_SKIPPED, event.orderId(), event.orderNo());
                 return;
             }
             smsService.sendNotice(phone, properties.getTemplateCode().trim(), params(event));
             log.info("[发货通知] 告知短信已提交: orderNo={}, shipmentNo={}, trackingNo={}, company={}",
                     event.orderNo(), event.shipmentNo(), event.trackingNo(), event.logisticsCompany());
         } catch (Exception e) {
-            log.error("{} 发货通知短信失败 ⇒ 发货不受影响: orderNo={}",
-                    ShipmentNoticeNotifier.INCIDENT_NOTICE_FAILED, event == null ? null : event.orderNo(), e);
+            log.error("{} 发货通知短信失败 ⇒ 发货不受影响: orderId={}, orderNo={}",
+                    ShipmentNoticeNotifier.INCIDENT_NOTICE_FAILED,
+                    event == null ? null : event.orderId(), event == null ? null : event.orderNo(), e);
         }
     }
 

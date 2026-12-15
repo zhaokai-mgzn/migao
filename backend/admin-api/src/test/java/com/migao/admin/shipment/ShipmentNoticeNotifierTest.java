@@ -46,10 +46,15 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.event.TransactionalEventListenerFactory;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -330,10 +335,8 @@ class ShipmentNoticeNotifierTest {
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
         verify(events).publishEvent(captor.capture());
         ShipmentShippedEvent published = (ShipmentShippedEvent) captor.getValue();
-        assertThat(published.summary())
-                .contains("遮光窗帘")
-                .contains("2")           // 项数
-                .contains("1200.00");    // 订单金额
+        // 🔴 精确串（issue #9895：「.contains("2")」会被金额里的 1200.00 满足 ⇒ 项数算错也可能绿）
+        assertThat(published.summary()).isEqualTo("遮光窗帘等2项，¥1200.00");
         assertThat(published.customerPhone()).isEqualTo(PHONE);
         assertThat(published.trackingNo()).isEqualTo(TRACKING_NO);
 
@@ -423,5 +426,122 @@ class ShipmentNoticeNotifierTest {
                 new WorkerIdentity(WORKER_ID, WORKER_NAME, WorkerIdentity.SOURCE_SERVER_SESSION, "sess-1")))
                 .doesNotThrowAnyException();
         verify(orderShipmentMapper, never()).deleteById(any(String.class));
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // ⑦ 复核补强（issue #9895）—— 判据要测**行为**，不能只测注解
+    // ══════════════════════════════════════════════════════════════════════
+
+    @Test
+    @DisplayName("🔴 行为：未提交 ⇒ 一条不发；commit 后 ⇒ 才发（回滚零短信的结构性保证）")
+    void noticeWaitsForCommit() throws Exception {
+        try (AnnotationConfigApplicationContext ctx = noticeContext()) {
+            TransactionSynchronizationManager.initSynchronization();
+            TransactionSynchronizationManager.setActualTransactionActive(true);
+            try {
+                ctx.publishEvent(event);
+                assertThat(TransactionSynchronizationManager.getSynchronizations())
+                        .as("事件必须登记成事务同步，而不是就地发短信")
+                        .isNotEmpty();
+                verifyNoInteractions(smsClient);
+
+                // Spring 6.2 的 AFTER_COMMIT 相位在 `afterCompletion(STATUS_COMMITTED)` 里处理
+                // （`PlatformSynchronization` 没有 afterCommit 覆写 —— 读字节码确认，别凭直觉写）。
+                TransactionSynchronizationUtils.invokeAfterCompletion(
+                        TransactionSynchronizationManager.getSynchronizations(),
+                        TransactionSynchronization.STATUS_COMMITTED);
+                verify(smsClient).sendSms(any());
+            } finally {
+                TransactionSynchronizationManager.clear();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("🔴 行为：回滚（STATUS_ROLLED_BACK）⇒ 零短信（客户不会收到「不存在的发货」）")
+    void rollbackSendsNothing() {
+        try (AnnotationConfigApplicationContext ctx = noticeContext()) {
+            TransactionSynchronizationManager.initSynchronization();
+            TransactionSynchronizationManager.setActualTransactionActive(true);
+            try {
+                ctx.publishEvent(event);
+                TransactionSynchronizationUtils.invokeAfterCompletion(
+                        TransactionSynchronizationManager.getSynchronizations(),
+                        TransactionSynchronization.STATUS_ROLLED_BACK);
+                verifyNoInteractions(smsClient);
+            } finally {
+                TransactionSynchronizationManager.clear();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("无事务上下文 ⇒ fallbackExecution 兜底立即发（事件不静默丢失）")
+    void withoutTransactionTheNoticeStillGoesOut() throws Exception {
+        TransactionSynchronizationManager.clear();
+        try (AnnotationConfigApplicationContext ctx = noticeContext()) {
+            ctx.publishEvent(event);
+        }
+        verify(smsClient).sendSms(any());
+    }
+
+    @Test
+    @DisplayName("「无需物流」没有运单号 ⇒ 不发短信，但必须留可 grep 的痕迹（不静默跳过）")
+    void noTrackingNoLeavesTrace() {
+        ListAppender<ILoggingEvent> notifierLogs = new ListAppender<>();
+        notifierLogs.start();
+        Logger notifierLogger = (Logger) LoggerFactory.getLogger(ShipmentNoticeNotifier.class);
+        notifierLogger.addAppender(notifierLogs);
+        try {
+            new ShipmentNoticeNotifier(events).notifyShipped(order("packed"),
+                    OrderShipment.builder().id("ship-9").shipmentNo("SH9").build(), List.of(plainItem()));
+        } finally {
+            notifierLogger.detachAppender(notifierLogs);
+        }
+
+        verifyNoInteractions(events);
+        assertThat(notifierLogs.list).anySatisfy(e -> assertThat(e.getFormattedMessage())
+                .contains(ShipmentNoticeNotifier.SKIPPED_NO_TRACKING_NO));
+    }
+
+    @Test
+    @DisplayName("订单金额缺失 ⇒ 摘要不写金额（不填 0：0 是「这单不要钱」的另一个意思）")
+    void summaryOmitsUnknownAmount() {
+        Order noAmount = Order.builder().id(ORDER_ID).tenantId(TENANT).orderNo(ORDER_NO)
+                .customerPhone(PHONE).build();
+        new ShipmentNoticeNotifier(events).notifyShipped(noAmount, OrderShipment.builder()
+                .id("ship-7").shipmentNo("SH7").trackingNo(TRACKING_NO).logisticsCompany(COMPANY).build(),
+                List.of(plainItem()));
+
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(events).publishEvent(captor.capture());
+        assertThat(((ShipmentShippedEvent) captor.getValue()).summary())
+                .isEqualTo("遮光窗帘")
+                .doesNotContain("0")
+                .doesNotContain("¥");
+    }
+
+    @Test
+    @DisplayName("事件 toString 不含客户手机号全号（PII：一句 log.debug 不该泄露）")
+    void eventToStringMasksPhone() {
+        assertThat(event.toString()).doesNotContain(PHONE).contains("customerPhone=***");
+    }
+
+    /**
+     * 轻量容器：**不 @EnableAsync** ⇒ @Async 不生效、监听器同步执行 ⇒ 判据与线程时序无关。
+     *
+     * <p>必须显式注册 {@link TransactionalEventListenerFactory}：默认容器只有
+     * {@code DefaultEventListenerFactory}（order = Integer.MAX_VALUE），而 {@code @TransactionalEventListener}
+     * 是 {@code @EventListener} 的元注解 ⇒ 没有前者时它会被当成**普通监听器**（就地发送），
+     * 相位语义整段失效 —— 那正是本组判据要抓的形态（issue #9895）。</p>
+     */
+    private AnnotationConfigApplicationContext noticeContext() {
+        AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext();
+        ctx.registerBean(ShipmentNoticeSmsProperties.class, () -> properties);
+        ctx.registerBean(SmsService.class, () -> smsService);
+        ctx.registerBean(TransactionalEventListenerFactory.class);
+        ctx.registerBean(ShipmentNoticeSmsListener.class);
+        ctx.refresh();
+        return ctx;
     }
 }
