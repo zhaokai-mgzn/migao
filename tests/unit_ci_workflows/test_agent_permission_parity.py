@@ -1250,6 +1250,15 @@ UNANNOTATED_ENDPOINTS: dict[str, str] = {
                  "纵向越权由 `ADMIN_API_REJECTED_ROLES` 含 worker 挡 `/api/admin/**`）。"
                  "它与 `/s/{}`（部位纸）、`/i/{}`（入库标签）是**三个码空间**，各自解析自己的表"
                  "⇒ 互斥判据见 tests/unit_ci_workflows/test_public_code_spaces_are_disjoint.py",
+    # issue #9871（生意管家打印站）：打印站面与打印页入口**刻意不走商家权限码** ——
+    # 打印站没有商家登录态，凭据是「一次性配对码 / 设备 token / 一次性打印页 token」，
+    # 认证都在端点内（PrintStationAgentController.requireStation / PrintStationJobService.resolvePrintPage）。
+    # 管理面（/api/admin/print-stations/**）有 `@RequirePermission("system:manage")`，不在此表。
+    "POST /api/print-stations/pair": "打印站配对：凭一次性配对码（10 分钟）换设备 token；无商家登录态，认证在端点内（#9871）",
+    "PUT /api/print-stations/agent/printers": "打印站上报本机打印机：凭设备 token（X-Print-Station-Token），认证在端点内（#9871）",
+    "GET /api/print-stations/agent/stream": "打印站 SSE 长连接：凭设备 token，认证在端点内（#9871）",
+    "POST /api/print-stations/agent/jobs/{}/result": "打印站回报任务进度：凭设备 token，认证在端点内（#9871）",
+    "GET /api/print/pages/{}": "打印页入口：凭一次性打印页 token（10 分钟 / 用一次即焚）换单据描述（#9871）",
 }
 
 #: `RoleService.getPermissionCodesForRole` 里**有意保留**的历史角色（admin-api 无角色行/无种子）：
@@ -1264,7 +1273,8 @@ UNANNOTATED_ENDPOINTS: dict[str, str] = {
 #: 授默认码；存量租户由 `V137__formalize_legacy_roles.sql` 建行授权）⇒ 它们不再是「种子外的历史角色」
 #: ⇒ 本表**清空**（销账，不是留两套真相）。清空后语义**更严**：任何回退里出现、种子里没有的角色码
 #: 都会直接判红（判据 9 ③ 的 `if role not in LEGACY_ROLES_IN_FALLBACK` 分支）。
-LEGACY_ROLES_IN_FALLBACK: dict[str, str] = {}
+LEGACY_ROLES_IN_FALLBACK: dict[str, str] = {
+}
 
 #: **已知但不修**的残留（判据 8）：带理由 + 去向，禁止沉默。
 REGISTERED_RESIDUALS: dict[str, dict[str, str]] = {
@@ -2281,6 +2291,7 @@ ROUTE_WITHOUT_MENU_NODE: dict[str, str] = {
     "/production/routings": "「工艺配置」菜单项已移除（issue #6580：功能体并入 `/settings`）⇒ 本前缀没有菜单节点可钉、节点归「企业基础设置」；⚠️ **只有** `?tab=calc` 这一支是旧链兼容重定向（issue #6825 → `/settings?domain=calc`），其余形态仍在 `/production/routings` 渲染本页功能体",
     "/settings/params": "「参数总览」一级项已撤掉（issue #6580：内容回到 `/settings` 页内的配置域）⇒ 本前缀只作旧链兼容（重定向 `/settings`），节点归「企业基础设置」",
     "/settings/wechat-kf": "微信客服接入（issue #9230）是设置子页，入口从 `/settings` 进入、无独立侧边栏节点；守卫码 `system:manage` 与页面写面（secret 加密落库）同源",
+    "/settings/print-stations": "生意管家打印站（issue #9871）是设置子页，入口从 `/settings` 的「企业信息」域进入、无独立侧边栏节点；守卫码 `system:manage` 与打印站管理面端点（PrintStationController 类级）同码",
     # 🔴 2026-10-17（issue #7087）：「每日简报」**菜单项已删除** ⇒ 本前缀**不再有菜单节点可钉**
     # （与上面四条同族形态 = 「旧入口保留、菜单项移除」）。守卫前缀 `/briefing` 仍在
     # `(dashboard)/layout.tsx` 的 `ROUTE_PERMISSION_MAP` 里、码一字不动（`dashboard:view`），

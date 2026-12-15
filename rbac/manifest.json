@@ -769,6 +769,10 @@
       "system:manage"
     ],
     [
+      "/settings/print-stations",
+      "system:manage"
+    ],
+    [
       "/settings",
       "production:view"
     ],
