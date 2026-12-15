@@ -158,7 +158,7 @@ export default function PrintPage() {
           if (!cancelled) {
             // 打印站读它来设 PrintAsync 的 PageWidth/PageHeight（纸型真值仍只在 print-media.json）
             ;(window as unknown as { __MIGAO_PRINT_SPEC__?: unknown }).__MIGAO_PRINT_SPEC__ = {
-              mediaId,
+              mediaId: info.mediaId,
               widthMm: box.widthMm,
               heightMm: box.heightMm,
             }
