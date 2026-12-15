@@ -68,7 +68,9 @@ def test_job_does_not_do_a_second_full_fetch():
     assert ui_steps, "找不到跑 `check-ui-regression.sh --head` 的步骤（判据对象没了）"
     for step in ui_steps:
         body = str(step.get("run") or "")
-        effective = "\n".join(ln.split("#")[0] for ln in body.splitlines())
+        # 只丢**整行注释**（不要按 `#` 截断：字符串里的 `#` 会吃掉行尾 ⇒ 被
+        # test_guard_parsing_is_comment_aware.py 的 RULE_HASH 判红）
+        effective = "\n".join(ln for ln in body.splitlines() if not ln.lstrip().startswith("#"))
         assert not re.search(r"^\s*git fetch origin main\s", effective, re.M), (
             "UI 回归步里又出现裸的 `git fetch origin main` 了 —— 那是**第二次**全史拉取"
             "（脚本自己会按仓库形态取），实测让这条腿从 21s 抬到 36s（issue #9120）。"
