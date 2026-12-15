@@ -326,8 +326,10 @@ class TestCollectSubprocessIsConcurrencySafe:
     def test_guard_is_red_under_injection(self):
         """红证：把 env 传参摘掉（改回只传 cwd）⇒ 上一条必须红。"""
         body = self._collect_body()
-        mutated = body.replace("text=True, env=env,", "text=True,", 1)
-        assert mutated != body, "注入没生效（正控锚在源码里找不到）⇒ 判据会假绿"
+        # 不用裸 `.replace()`（守卫：锚点漂移时会静默返回原串 ⇒ 把「注入没生效」报成「判据没牙」）
+        head, sep, tail = body.partition("text=True, env=env,")
+        assert sep, "注入没生效（正控锚在源码里找不到）⇒ 判据会假绿"
+        mutated = head + "text=True," + tail
         assert "env=env" not in mutated, "注入后仍带 env=env ⇒ 判据无法区分"
 
 
