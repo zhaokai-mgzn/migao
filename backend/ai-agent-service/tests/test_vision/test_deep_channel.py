@@ -499,6 +499,8 @@ class TestPageFillPlanContract:
                 if f["value"]:
                     assert f["source"] in (SOURCE_RECOGNIZED, SOURCE_INTERPRETED), f
                     assert f["label"], f
+                    # #9688 D-2：填了值就必须把「为什么是空的」占位理由清掉（不能自相矛盾）
+                    assert not f["reason"], f"已填值却还带占位理由：{f}"
                 else:
                     assert f["reason"], f
                     assert f["note_source"] in (None, SOURCE_INTERPRETED), f

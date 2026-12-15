@@ -158,6 +158,9 @@ def build_page_fill(
             if original and field.recognizable:
                 cell["value"] = original
                 cell["source"] = SOURCE_RECOGNIZED
+                # 🔴 #9688 D-2：填了值就必须**清掉占位理由** —— 否则计划 JSON 里出现
+                # 「value 非空 + reason=图片未给出该字段」的自相矛盾（抄/猜的原始证据不可信）。
+                cell["reason"] = None
 
         _apply_interpretation(cell, target_type, interpretations.get(field.key))
         # 「参考」= 图上抄到、但**内核没采纳**的原文（置信度不足；`targets.REFERENCE_KEYS`）。
@@ -304,6 +307,7 @@ def _apply_interpretation(
         return
     cell["value"] = value
     cell["source"] = SOURCE_INTERPRETED
+    cell["reason"] = None  # #9688 D-2：由解读填了值 ⇒ 占位理由同步清掉
 
 
 def _text(value: Any) -> str:
