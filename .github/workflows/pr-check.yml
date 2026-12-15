@@ -38,23 +38,187 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
-  # ============ 安全门禁：拦截 .env 文件 ============
-  block-env-files:
-    name: Block .env files (except .env.example)
+
+  # ══════════════════════════════════════════════════════════════════════════
+  # 合流守卫（issue #9922 A）：原先 10 个 0.1–1.5 min 的独立 required job 合为 2 个，
+  # 把 PR Check 从 21 个 job 压到 13 个（单 PR 可落进免费档 20 并发槽）。
+  # ⚠️ 语义零改动：原步骤的脚本 / env / `if:` 原样保留，只去掉重复的 checkout/setup-python；
+  #   `if: always()`/`failure()` 步补「自己的前置步真跑过」条件，避免合流后误触发。
+  # ══════════════════════════════════════════════════════════════════════════
+  case-guards:
+    name: Case Guards
     runs-on: ubuntu-latest
-    # ── 超时上限（2026-11-04 抬）：口径 = **拆掉一个确定的假红**，判据 = 本段，裁定载体 = issue #8605 ──
-    # 撞顶 incident（本轮实测，可复算）：19:45:26Z→19:47:58Z = 152s（上限 120s）；卡在 ``Run actions/checkout@v7`（checkout 都没跑完）`。
-    #   复算 = `gh api repos/<owner>/<repo>/actions/runs/<run_id>/jobs --jq '.jobs[]|select(.conclusion=="cancelled")'`
-    # 台账现取读数（`ci_cost_ledger.json`）：median 10s / p90 11s / 旧上限 120s ⇒ 正常有 10 倍余量，
-    #   本轮实测 **15 倍慢化**（runner 饥饿）。抬上限的代价**健康时为零**（job 做完就退）；
-    #   不抬的代价 = required 永久 BLOCKED + 界面不可归因 + 诱导 `--admin` 绕过保护（那是靠纪律不是靠机制）。
-    # ⛔ 抬上限**不是**成本结论（§pr-check 既有口径①不变）：只覆盖「轻量 job 被慢化打成假红」这一形态。
-    timeout-minutes: 10
+    timeout-minutes: 15
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          # ⚡ 只取 tree、不取历史 blob（issue #9120 A 类减负）：本腿 git 用法只有 `git diff --name-only`（tree 级）
+          filter: blob:none
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Verify case truths_ref resolve
+        run: |
+          # 用例库引用真值 ID 校验：引用不存在的真值 → 阻塞合并（fail-closed）
+          # 文件随质量门禁体系部署：templates/ + cases/ + truths.py（本仓库在 .github/ 下）
+          if [ -f .github/truths.py ] && [ -d .github/templates ] && [ -d .github/cases ]; then
+            python3 .github/truths.py check --templates .github/templates --cases .github/cases
+          elif [ -d .github/cases ]; then
+            echo "::error:: 存在用例库（cases/）但缺 templates/truths.py — 请同步质量门禁体系 seed"
+            exit 1
+          else
+            echo "ℹ️ 无用例库（cases/），跳过 case-contract 校验"
+          fi
+
+      - name: Generate + verify case artifacts（出库形态；生成 + 可复现性判定）
+        run: |
+          # 判定本体 = `scripts/generated_artifacts_freshness.py`（**单一实现**；不许在这里再内联一份）。
+          # 出库形态（issue #8167 P1-1）：两个生成物（`tests/agent_eval/eval_cases/` 与
+          # `docs/testing/mibao-verification-cases.md`）**不入库** —— 它们 100% 可从
+          # `.github/cases/**` 重建。⇒ 本步先 `--write` **就地生成**（幂等），再判三条：
+          #   ① 产物**不许**被 git 跟踪 / `.gitignore` 必须覆盖（塞回来 ⇒ 具名判红）；
+          #   ② 渲染**确定性**（同一棵树连渲两次逐字节相同；渲染失败 / 空产出 ⇒ 非零）；
+          #   ③ 落盘副本必须最新（陈旧 / 手改 ⇒ 具名判红）。
+          # 🔴 与入库时代的差别**只有**「没有提交版可比对」这一件事 —— 判定面一格没删：
+          #    「改了 cases 忘重渲染」这个**动作**已不可表达（不提交就无从遗忘），换成的是
+          #    「能不能稳定重建」。**没有**「文件不存在 ⇒ 跳过」这条出口（三态 0/1/3 不变）。
+          # main 侧守护腿 `.github/workflows/main-freshness-guard.yml` 调的是**同一个**脚本
+          # （同一份实现；两侧同源由 tests/unit_ci_workflows/test_main_freshness_guard.py 钉住）。
+          python3 scripts/generated_artifacts_freshness.py --write
+
+      - name: Detect 受管用例面 changes（决定是否跑**合并探测**；未命中 ⇒ 显式打印「未跑」）
+        id: probe_face
+        run: |
+          # `FM-E22`：**合并结果**这一面原先无判据（`FM-E18` 的时序根因）—— 两个各自新鲜的分支合并后，
+          # 生成物可能比源陈旧，而 PR 面的新鲜度判定只看**本树**。探测**只在受管用例面改动时**跑：
+          # 不碰它的 PR **不替 main 侧的漂移背锅**（`FM-E4` 的归因纪律）。
+          # 🔴 **先取基线，再判 rc**（独立验收 P2-1 实测）：`origin/main` 不在检出里时
+          #    `git diff origin/main...HEAD` 会 **rc≠0**，而管道里的 rc 被 `grep` 吃掉 ⇒ 落进 else 并把原因
+          #    写成「未命中」= **归因写错**（「算不出」≠「没命中」）。⇒ 基线自己取、diff 的 rc 自己判。
+          git fetch --no-tags --quiet origin main
+          PROBE_FACE_RE='(\.github/cases/|\.github/render_cases\.py|docs/testing/mibao-verification-cases\.md|tests/agent_eval/eval_cases/)'
+          if ! CHANGED="$(git diff --name-only "origin/main...HEAD")"; then
+            echo "::error::算不出「本次改动是否命中受管用例面」（\`git diff origin/main...HEAD\` rc≠0）⇒ **不得当「未命中」**；检查 fetch-depth: 0 / \`origin/main\` 是否可得"
+            exit 1
+          fi
+          if printf '%s\n' "$CHANGED" | grep -qE "$PROBE_FACE_RE"; then
+            echo "probe=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "probe=false" >> "$GITHUB_OUTPUT"
+            echo "ℹ️ 本次改动**算得出**且未命中受管用例面 ⇒ **合并探测未跑**（这不是「通过」；判定面 = \`.github/cases/**\` / 渲染器 / 两个生成物）"
+          fi
+
+      - name: Merge-result freshness（把本树合并到 main 之后，生成物还会新鲜吗）
+        if: steps.probe_face.outputs.probe == 'true'
+        run: |
+          # 判定本体仍是**同一份实现**（`scripts/generated_artifacts_freshness.py`，只多一个 `--merge-probe`）。
+          # 三态：`0` = 合并结果仍新鲜 / `1` = 合并结果**会**陈旧（先 rebase 到最新 main，**再重渲染一次**）/
+          # `3` = 无法判定（取不到 main，或与 main 冲突 —— 后者 GitHub 侧本来也会拦合并）。
+          git fetch --no-tags --quiet origin main
+          python3 scripts/generated_artifacts_freshness.py --merge-probe origin/main
+
+      # 两个体检共用同一份判据模块（scripts/case_coverage.py），只有 persona 不同。
+      # 输出写临时文件（step summary 与失败打印复用），自然语言报告只打一遍。
+      - name: Case coverage check (xiaobu + mibao)
+        id: coveragecheck
+        env:
+          PERSONAS: "xiaobu mibao"
+        run: |
+          set -uo pipefail
+          rc=0
+          for persona in $PERSONAS; do
+            out="$RUNNER_TEMP/coverage-$persona.txt"
+            {
+              echo "===== $persona 覆盖体检 ====="
+              python3 "scripts/${persona}_coverage.py" --check || rc=1
+            } > "$out" 2>&1
+            cat "$out"
+            {
+              echo "### $persona 覆盖体检"
+              echo ''
+              echo '```'
+              cat "$out"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
+          exit $rc
+
+      - name: Print actionable list on failure
+        if: failure() && steps.coveragecheck.outcome == 'failure'
+        run: |
+          set -uo pipefail
+          echo "::error::覆盖体检未通过 —— 下面是可操作清单（缺用例的工具 / 端点错配）"
+          cat "$RUNNER_TEMP/coverage-xiaobu.txt" "$RUNNER_TEMP/coverage-mibao.txt"
+
+      # 阻塞检查：失败时打标签，与 qa-growth-gate 同一处置（提示补用例，而不是改判据）
+      - name: Label PR on failure
+        if: failure() && steps.coveragecheck.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMERGE_PAT || secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          echo "❌ Case Coverage Gate 未通过：评测用例库存在能力覆盖缺口（缺正向用例 / 零覆盖 / 用例挂错端）。"
+          echo "补用例见 migao-dev-flow §14.5；判据实现见 scripts/case_coverage.py。"
+          gh pr edit "$PR_NUMBER" --add-label "review/needs-changes" 2>/dev/null || true
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Judge changed case entries (fail-closed)
+        run: |
+          # 只判 `origin/main...HEAD` 命中的用例条目；存量违规按基线放行。
+          # 纯静态、零第三方依赖、零 LLM（不烧 token、不占评测槽位）。
+          python3 .github/case_trust_gate.py --base origin/main
+
+      - name: L0 degenerate guards (判据不得是空壳)
+        run: |
+          # 判据自身的红证与退化守卫：写工具集合/效果层集合非空、判据不恒真/恒假、
+          # 机器计分口径与 local_runner 同源、基线不得包含「已不再命中」的项。
+          # ⚡ 并行（issue #9120）：这 180 条判据 CI 单步实测 **70s**（本机串行 39–43s），是本腿第二大开销。
+          #    ⚠️ 用默认 `--dist load`，**不要** `--dist loadfile`：本步只指定**一个文件**，
+          #    `loadfile` 会把整文件压到同一个 worker ⇒ 等于串行还多付 xdist 启动开销（实测 50.8s vs 29.6s）。
+          pip install -q pytest pytest-xdist
+          python3 -m pytest tests/unit_ci_workflows/test_case_trust_gate.py -q \
+            --tb=short -p no:cacheprovider -n 4
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Ledger selftest (fail-closed, offline)
+        run: |
+          # 零第三方依赖（用例库走 render_cases 的 yaml_light）、零 LLM、零网络。
+          # 只判**台账自洽**：任何"声称已下沉但断言是空壳 / 未登记的红例"都直接红。
+          python3 .github/llm_sink_check.py --selftest
+
+      - name: L0 degenerate guards (判据不得是空壳)
+        run: |
+          # 判据自身的红证：注入"断言空壳 / 用例不存在 / 回填缺失 / unsunk 缺 reason"
+          # 的变异样本必须被判红；效果层字段集合必须与 assertion_taxonomy 同源。
+          pip install -q pytest pyyaml
+          python3 -m pytest tests/unit_ci_workflows/test_llm_finding_sink.py -q \
+            --tb=short -p no:cacheprovider
+
+  scan-guards:
+    name: Scan Guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
           filter: blob:none
       - name: Check for forbidden .env files
         run: |
@@ -71,24 +235,6 @@ jobs:
             exit 1
           fi
           echo "✅ No forbidden .env files"
-
-  # ============ 外部作者守卫：陌生账号 / fork 来源的代码不得直接进本仓（issue #8386）============
-  # 病：外部账号的 fork PR 关闭后，内容被搬到**同仓分支**重开并 squash 合并 ⇒ 陌生代码进 main，
-  #     而 `automerge.yml` 只排 fork PR，这条路径在它眼里与自研 PR 无异（真实事故 = #6897 → #6924）。
-  # 治：按 PR 的**提交作者**与 head 仓库来源比对白名单；命中即判红 + 解除已 arm 的 auto-merge + 打 block/merge。
-  # 边界：判不了「外部代码被本人身份重新提交」；白名单是自证式的（流程护栏，不是安全边界）。
-  external-authorship-guard:
-    name: External Authorship Guard
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: write
-      issues: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 1
       # ── 凭据来源读数（issue #8847）：环境静默即缺陷 ─────────────────────────────
       # 回落形态（`AUTOMERGE_PAT || GITHUB_TOKEN`）让「用了 PAT」与「回落内置」在日志里**同形**
       # ⇒ 无法回答「这枚凭据到底生效了没有」。本步只打一个**非密布尔**（不打凭据本身）。
@@ -112,6 +258,378 @@ jobs:
             --repo "${{ github.repository }}" \
             --pr "${{ github.event.pull_request.number }}" \
             --allow-file .github/external-authorship-allow.json
+
+      - name: Check test coverage in diff (data-driven)
+        id: check
+        run: |
+          # G1: 单一规则源 tech-stack.yml modules，替代硬编码 case 矩阵
+          git fetch origin main
+          CHANGED_FILES=$(git diff --name-only origin/main...HEAD)
+          # ⚠️ 空变更集**不另开旁路**（issue #5292）：旧实现在这里直接 `echo BLOCKERS=0` + exit 0
+          # —— 那条路**不产出 growth-gate-result.json**，于是「job 判红/判绿」与「评论正文」各有
+          # 一个数据来源（双源）。现在 `--files` 为空时由 growth_gate.py 自己按同一 base 取变更集
+          # （同一份 git diff）⇒ 结果文件与 step 输出同源，评论渲染永远有数据可渲染。
+          # growth_gate.py 读 .github/tech-stack.yml + .github/qa-exemptions.yml
+          # 输出 markdown 到 $GITHUB_STEP_SUMMARY + JSON 到 growth-gate-result.json
+          # 崩溃 → 非零退出 → set -e 让本 step 失败（fail-closed）；成功 → 退出 0，blocker 由 JSON 判定
+          python3 .github/growth_gate.py \
+            --files $CHANGED_FILES \
+            --tech-stack .github/tech-stack.yml \
+            --exemptions .github/qa-exemptions.yml \
+            --check-cases .github/cases \
+            --json --json-file growth-gate-result.json
+          BLOCKERS=$(python3 -c "import json;print(json.load(open('growth-gate-result.json')).get('blocker_count',0))")
+          WARNINGS=$(python3 -c "import json;print(json.load(open('growth-gate-result.json')).get('warning_count',0))")
+          echo "BLOCKERS=$BLOCKERS" >> "$GITHUB_OUTPUT"
+          echo "WARNINGS=$WARNINGS" >> "$GITHUB_OUTPUT"
+
+      # 弱断言检测：新增测试文件不得用凑数断言（is not None / assert True / 空 pass）
+      # 只扫「新增」测试文件，存量测试的弱断言不阻塞（历史遗留，避免误伤）
+      # ⚠️ 选取集**只有一份实现**：`.github/growth_gate.py::select_weak_scan_files`（**全路径**
+      #    含 test|spec + 扩展名）。本 step 与本地 `verify-all.sh gate` 都调它、都打印**同一份
+      #    清单**（`--select-weak-files` / `--new-tests-only` 共用同一个打印函数，issue #5477）。
+      #    此前本 step 内联 `grep -iE 'test|spec'`（全路径）、而本地走 `_is_test_file`（**只看
+      #    文件名**）⇒ 同一批改动在两侧得到**不同的判据集合**（本地绿 / CI 红；实证
+      #    `backend/ai-agent-service/tests/contract_snapshot_registry.py` 只有 CI 扫，
+      #    见 issue #5477 的差集清单）。**禁止**在本文件里再写一套 grep / 禁止改用
+      #    `_is_test_file` 那套只看文件名的口径 —— 改口径请改 `select_weak_scan_files`。
+      # 与本地 `verify-all.sh gate` 的**唯一差别是候选源**（判定是同一份实现）：
+      # 本 step 只能看到已提交 diff（`--diff-filter=A origin/main...HEAD`，PR 的改动必然已提交；
+      # 真值在 `growth_gate.get_added_files`，git diff 失败 ⇒ 非零退出 = fail-closed）；
+      # 本地还要并入**工作区**未提交的新增文件（否则「提交前跑」对该文件是空跑，issue #3724）。
+      - name: Check weak asserts in new tests
+        run: |
+          NEW_TESTS=$(python3 .github/growth_gate.py --select-weak-files --base origin/main)
+          if [ -z "$NEW_TESTS" ]; then
+            echo "✅ 无新增测试文件，跳过弱断言检查"
+            exit 0
+          fi
+          echo "🔍 扫描新增测试文件的弱断言"
+          python3 .github/growth_gate.py --check-weak --new-tests-only --files $NEW_TESTS
+
+      # 阻塞检查：有 blocking 项时打标签 + fail job
+      - name: Fail on blocking violations
+        if: success() && steps.check.outputs.BLOCKERS != '0'
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMERGE_PAT || secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          echo "❌ QA Growth Gate 发现 ${{ steps.check.outputs.BLOCKERS }} 处缺测，阻塞合并。"
+          echo "请按下方 PR 评论里的清单（逐条 file + 缺测文件）补齐测试；"
+          echo "仅当确有正当理由时才走豁免（.github/qa-exemptions.yml），且豁免面只许缩短。"
+          echo "详见 https://github.com/zhaokai-mgzn/migao/wiki/Testing"
+          gh pr edit "$PR_NUMBER" --add-label "review/needs-changes" 2>/dev/null || true
+          exit 1
+
+      # 评论正文渲染：**唯一数据源 = 上一步写出的 growth-gate-result.json**（issue #5292）。
+      # 此前 `Post PR comment` 读的是**它自己那一步**的 `$GITHUB_STEP_SUMMARY` —— 该变量是
+      # **逐步**文件（每步一个 uuid），而 markdown 是 check step 里写进**那一步**的 summary
+      # ⇒ 评论 step 读到空串，正文只剩标题 +「Blockers: 6」+「或加豁免」（实测 PR #5285：
+      # **看不到是哪 6 条，却被引向加豁免**）。渲染失败（结果文件缺失/自相矛盾）⇒ 本 step
+      # 非零（fail-closed），但**仍写出可发布的正文** —— 绝不静默发一条空评论。
+      - name: Render PR comment from growth-gate-result.json
+        if: always() && steps.check.outcome != 'skipped'
+        run: |
+          python3 .github/growth_gate.py \
+            --render-pr-comment growth-gate-result.json \
+            > growth-gate-pr-comment.md
+
+      # PR comment — 始终发布/更新（pass/fail/warn 都更新）
+      - name: Post PR comment
+        if: always() && steps.check.outcome != 'skipped'
+        uses: actions/github-script@v9
+        with:
+          github-token: ${{ secrets.AUTOMERGE_PAT || secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+            // 正文**只能**来自上一步渲染出的正文文件（其数据源 = growth-gate-result.json），
+            // 本步只负责发布/更新（issue #5292）。两件**禁止**的事：
+            // ① 读 `$GITHUB_STEP_SUMMARY` —— 逐步文件，这里读到的必然是空串（本 issue 的病根）；
+            // ② 在本步按 blocker 计数自建正文 —— 第二数据源，必然与结果 JSON 漂移。
+            // 🔒 认领依据 = 唯一的 **HTML marker**（issue #6423）：`listComments` 按创建序返回（旧 → 新），
+            //    裸子串认领会让**更早**一条含这几个字的人类评论被选中并被整条覆盖（人类 durable trail 被销毁）。
+            //    marker 同时写进正文 —— `updateComment` 会整条替换 body，漏写 ⇒ 下一轮认不出自己的评论。
+            const MARKER = '<!-- qa-growth-gate-report -->';
+            let body = '';
+            try {
+              body = fs.readFileSync('growth-gate-pr-comment.md', 'utf8');
+            } catch (e) {
+              body = '';
+            }
+            // 「渲染不出正文」绝不允许退化成「发一条空评论」—— 那正是本 issue 的现网形态。
+            if (!body.trim()) {
+              body = '## ❌ QA Growth Gate — 无法生成评论正文\n\n> 结果文件缺失/不可读或渲染失败（fail-closed）；详见本 job 日志。';
+            }
+            if (!body.includes(MARKER)) body = MARKER + '\n' + body;
+
+            // 🔴 限流 ≠ 真无权限（issue #7549，2026-11-03 现场：`listComments - 403`，`x-ratelimit-remaining: 0`）：
+            //    `listComments` 原先**裸调** ⇒ 安装令牌打满时 403 直接把这个 required job 判红，与
+            //    「本 PR 有问题」同形。判定/退避只有一份实现（`.github/rate_limit_backoff.py`），本步只做循环。
+            const { withRateLimitRetry } = require(
+              require('path').join(process.env.GITHUB_WORKSPACE || process.cwd(), '.github/scripts/rate-limit-backoff.js'));
+            // 查找已有 QA Gate 评论 → 更新；否则创建
+            const { data: comments } = await withRateLimitRetry('列评论', () => github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            }));
+
+            // 只认领**自己的**报告（marker），取最新一条；没有 marker 评论（含旧版无 marker 报告）⇒ **新建**
+            // —— 宁可多一条，绝不按散文标题认领去覆盖人类评论（issue #6423）。
+            const prevComment = [...comments].reverse().find(c => c.body.includes(MARKER));
+            // 🔴 写面同样会撞 403（issue #9909：今天 QA Growth Gate 红在「Post PR comment」，
+            //   列表读已包了退避、**写没包** ⇒ 评论写失败把这个 required job 判红，与「本 PR 有问题」同形）。
+            //   同一条原语（唯一判定点），两个写调用都走它。
+            if (prevComment) {
+              await withRateLimitRetry('更新评论', () => github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: prevComment.id,
+                body,
+              }));
+            } else {
+              await withRateLimitRetry('创建评论', () => github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              }));
+            }
+
+      # ── 删除 workflow 的人工确认通道（#4295）───────────────────────────────────
+      # 为什么需要：danger-scan 对「删除 workflow」是 BLOCK，文案写「需人工确认」，
+      #   但补本条之前**没有任何记录确认的地方** ⇒ 在 enforce_admins=true 的仓库里
+      #   「删除任何 workflow」在机制上都不可能合并（#4288 实测：`gh pr merge --admin`
+      #   被 GraphQL 拒、UI 不提供绕过入口）。本步骤把「人工确认」落成可留痕的动作。
+      #
+      # 为什么用**评论**而不是 label（#4288 实测）：label 变更不在本 workflow 的
+      #   pull_request.types 里，且 `gh run rerun` **复用原始事件载荷**（标签快照是旧的）
+      #   ⇒ label 方案在重跑下不生效。评论在**运行期**读 API，故 rerun 也能拿到最新确认。
+      #
+      # fail-closed：无删除 / API 失败 / 非 owner / 无 marker ⇒ DANGER_ACK_DELETE 为空
+      #   ⇒ danger_scan.py 仍按 BLOCK 处理（无确认时的行为与补通道前逐字相同）。
+      #
+      # ⚠️ 判定逻辑**不在本 YAML 里**（首版把它写成字符串匹配，红证实测"不红" = 空断言）：
+      #   过滤/解析全在 `danger_scan.py` 的 `parse_delete_acks()` 纯函数（有行为级单测），
+      #   本步骤只负责「取评论 → 喂给它 → 写 GITHUB_ENV」。要改逻辑请改那个函数。
+      - name: Resolve workflow-deletion acks (owner 显式确认 → DANGER_ACK_DELETE)
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMERGE_PAT || secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          # 与 DANGER_TRUSTED_ACTOR 同源（本仓库 owner）；非 owner 的评论一律不算确认
+          DANGER_OWNER: zhaokai-mgzn
+        run: |
+          set -uo pipefail
+          git fetch origin main --quiet || true
+          # ① 取评论（**每个 PR 都跑**，即使本次没有删除）：本通道的静默失效形态是
+          #    「token 读不到评论 ⇒ 永远不放行」—— fail-closed 的反面是红得无声无息，
+          #    直到有人要删 workflow 才发现。故心跳必须恒可见（§18.6「环境静默即缺陷」）：
+          #    下面的 --resolve-acks 每次都会打一行「owner 评论数=N」。
+          # 🔴 限流 ≠ 真无权限（issue #7549，2026-11-03 现场）：安装令牌打满时本步的 403 是**瞬时**态，
+          #    而这里原先「读失败 ⇒ exit 0」= **红得无声无息**（job 日志里只剩一行 ⛔，PR 红在别处，
+          #    没人知道确认通道已经死了）。⇒ 统一走 `.github/rate_limit_backoff.py`（**唯一判定点**）：
+          #    限流 ⇒ 有界退避（3 次 / 指数 / 总预算 120s）；**真无权限**（403 但 remaining>0 且报文
+          #    不是限流）⇒ **不重试、立刻红**（不吞真红）。
+          python3 .github/rate_limit_backoff.py exec \
+            --label "取 PR 评论" --output /tmp/pr-comments.json -- \
+            gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" --paginate --slurp
+          rc=$?
+          if [ "$rc" -eq 3 ]; then
+            echo "⛔ 评论 API 读取失败：**限流退避已耗尽 ⇒ 未判定**（exit 3）—— fail-closed（本次不放行任何删除）"
+            echo "   读数：安装令牌打满（瞬时态），不是本 PR 的问题；重跑本 job 即可。"
+            exit 3
+          elif [ "$rc" -ne 0 ]; then
+            echo "⛔ 评论 API 读取失败：**真无权限**（非限流）—— fail-closed（本次不放行任何删除）"
+            echo "   若这是 token 权限问题，本确认通道将**永久失效**（需给本 job 补 issues: read）"
+            exit "$rc"
+          fi
+          DELETED=$(git diff --diff-filter=D --name-only origin/main...HEAD -- .github/workflows \
+            | grep -E '\.(yml|yaml)$' | paste -sd, - || true)
+          echo "── 待确认删除：${DELETED:-（无）} ──"
+          # ② 解析 owner 的确认 —— 过滤/解析全在 danger_scan.py 的纯函数里（有行为级单测）
+          DANGER_COMMENTS_JSON=/tmp/pr-comments.json \
+          DANGER_DELETED_WORKFLOWS="$DELETED" \
+            python3 .github/danger_scan.py --resolve-acks >> "$GITHUB_ENV"
+
+      - name: Run danger scan
+        id: danger_scan
+        env:
+          DANGER_BASE: origin/main
+          # 受信任维护者（owner）新增 workflow（如发布流程）→ 降为 WARN；fork 贡献者 → BLOCK
+          DANGER_TRUSTED_ACTOR: ${{ github.actor == 'zhaokai-mgzn' && '1' || '0' }}
+          # DANGER_ACK_DELETE / DANGER_ACK_BY / DANGER_ACK_URL 由上一步骤经 $GITHUB_ENV 注入
+        run: |
+          git fetch origin main --quiet
+          python3 .github/danger_scan.py
+
+      - name: Post danger-scan comment
+        if: always() && steps.danger_scan.outcome != 'skipped'
+        uses: actions/github-script@v9
+        with:
+          github-token: ${{ secrets.AUTOMERGE_PAT || secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+            // 🔒 认领依据 = 唯一的 **HTML marker**（issue #6423）：`listComments` 按创建序返回（旧 → 新），
+            //    裸子串认领（旧形态 `c.body.includes('Danger Scan')`）会让**更早**一条含这几个字的
+            //    人类评论被选中并被整条覆盖 ⇒ 人类 durable trail 被销毁（#6422 实证）。
+            //    marker 同时写进正文 —— `updateComment` 会整条替换 body，漏写 ⇒ 下一轮认不出自己的评论。
+            const MARKER = '<!-- danger-scan-report -->';
+            let body = '⚠️ danger-scan 报告异常';
+            try {
+              const r = JSON.parse(fs.readFileSync('danger-scan-result.json', 'utf8'));
+              const lines = [];
+              for (const b of r.blockers || []) lines.push('- ❌ ' + b);
+              for (const w of r.warnings || []) lines.push('- ⚠️ ' + w);
+              body = (r.blocker_count > 0 ? '## 🔒 Danger Scan — BLOCKED' : '## ✅ Danger Scan — PASSED') + '\n\n' + (lines.join('\n') || '无');
+            } catch (e) { body = '⚠️ danger-scan 输出解析失败'; }
+            body = MARKER + '\n' + body;
+            // 🔴 限流也是**瞬时**态（issue #7549 现场：安装令牌打满 ⇒ 本步「扫描步 success、**评论步** 403」，
+            //    外观跟真失败一样）。⇒ 只对**限流**做有界退避（≤2s × 2 次），非限流立刻报错，
+            //    且失败文本带 `x-ratelimit-remaining` / `retry-after` ⇒ 读到红的人不用先怀疑自己的 diff。
+            // 🔴 判定/退避只有一份实现（issue #7549）：原先这份**内联** `withRetry` 的病是
+            //    `Math.min(retryAfter, 2)` —— 安装令牌限流的 `retry-after` 常是几十秒，睡 2s 后立刻
+            //    重试必然还是 403 ⇒「加了退避」但**退不动**。改为调共享原语
+            //    （`.github/rate_limit_backoff.py` 的指数退避 + 总预算 + `remaining>0 ⇒ 不重试`）。
+            const { withRateLimitRetry } = require(
+              require('path').join(process.env.GITHUB_WORKSPACE || process.cwd(), '.github/scripts/rate-limit-backoff.js'));
+            const { data: comments } = await withRateLimitRetry('列评论', () => github.rest.issues.listComments({
+              owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number,
+            }));
+            // 只认领**自己的**报告（marker），取最新一条；没有 marker 评论（含旧版无 marker 报告）⇒ **新建**
+            // —— 宁可多一条，绝不按散文标题认领去覆盖人类评论（issue #6423）。
+            const prev = [...comments].reverse().find(c => c.body.includes(MARKER));
+            if (prev) {
+              await withRateLimitRetry('更新评论', () => github.rest.issues.updateComment({
+                owner: context.repo.owner, repo: context.repo.repo, comment_id: prev.id, body,
+              }));
+            } else {
+              await withRateLimitRetry('创建评论', () => github.rest.issues.createComment({
+                owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number, body,
+              }));
+            }
+
+      # 可观测性（issue #7208，实测事故）：这条腿曾**启动 ~1 秒即失败**，日志里既没有 findings
+      # 也没有原因（只有 node 弃用警告）—— "配置坏 / 限流 / 许可" 与 "真扫到密钥" **同形**，
+      # 当天我据此误判成"腿系统性坏了"。修法三步，且三者都不可省：
+      #   ① `continue-on-error` ⇒ 后续归因步骤一定跑得到（否则失败即收尾，永远看不到报告）
+      #   ② 报告一律上传（`always()`）⇒ 失败也能事后取证据
+      #   ③ 归因步骤把两种形态**分开**打印：有 findings（真扫到）/ 无报告（未判定，附常见原因）
+
+      # 🔴 限流退避（issue #7549，2026-11-03 实测）：本 action 内部会调 `GET /users/<owner>` 判账号
+      #    类型；安装令牌打满时那次调用 403 ⇒ 判不出「个人账号」（本仓 owner 实为 `User`）⇒ action
+      #    转而要求 license ⇒ **1 秒内早退、无报告**。⇒ 扫描前把**同一个调用**在限流下等一等（有界）：
+      #    等到了，action 那次同样的调用就能过；等不到也只是回到原形态（`--best-effort` **不额外判红**，
+      #    红仍由下面的归因步骤按三态判）。
+      # 保留有界退避预检（判据 test_gitleaks_has_a_bounded_retry_before_the_scan 要求）：
+      # 二进制本身不调 GitHub API，但这一步不额外判红、只做有界退避，留着不影响正确性。
+      - name: Preflight gitleaks license check (限流退避，issue #7549)
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMERGE_PAT || secrets.GITHUB_TOKEN }}
+        run: |
+          python3 .github/rate_limit_backoff.py exec --best-effort \
+            --label "gitleaks license 校验预检" -- gh api "users/${{ github.repository_owner }}" > /dev/null
+
+      # 官方二进制（不走 gitleaks-action）：2026-11-22 实测 action@v3 在无 license 时
+      # 直接 `missing gitleaks license` 早退 ⇒ 这条必需 check **永久红**，与代码无关，
+      # 且阻塞所有 PR 合并（含"修它自己"的 PR）。二进制免费、无许可、不调 GitHub API。
+      # ⚡ 二进制暖缓存（2026-11-25，issue #9120）：版本是**钉死**的定值 ⇒ 缓存键只跟版本走，
+      # 命中后免掉每 PR 一次的 GitHub Release 下载（实测下载+解包是这条腿除 checkout 外唯一开销）。
+      - name: Cache gitleaks binary
+        id: gitleaks-cache
+        uses: actions/cache@v6
+        with:
+          path: ./gitleaks
+          key: ${{ runner.os }}-gitleaks-8.30.1
+
+      - name: Run gitleaks secret scan (official binary)
+        id: gitleaks
+        shell: bash
+        run: |
+          set -uo pipefail
+          V=8.30.1
+          if [ ! -x ./gitleaks ]; then
+            curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${V}/gitleaks_${V}_linux_x64.tar.gz" \
+              | tar -xz gitleaks
+          fi
+          ./gitleaks version
+          BASE="origin/${{ github.base_ref }}"
+          ./gitleaks detect --source . --redact --no-banner \
+            --log-opts="${BASE}..HEAD" \
+            --report-format sarif --report-path results.sarif --exit-code 1
+
+      - name: Upload gitleaks report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gitleaks-report
+          path: |
+            results.sarif
+            gitleaks-report.json
+          if-no-files-found: warn
+
+      - name: Classify gitleaks outcome
+        if: always() && steps.gitleaks.outcome == 'failure'
+        shell: bash
+        run: |
+          # 归因：**有 findings** = 真扫到密钥；**无报告** = 未判定（动作早退 / API 限流 / 许可）。
+          # 两者都必须判红（fail-closed），但错误文案必须让人一眼分清 —— 这就是本步存在的全部理由。
+          set -uo pipefail
+          report=""
+          for f in results.sarif gitleaks-report.json; do
+            [ -s "$f" ] && { report="$f"; echo "📄 报告已生成：$f（$(wc -c <"$f" | tr -d ' ') 字节）"; break; }
+          done
+          if [ -z "$report" ]; then
+            echo "::error::GITLEAKS_NO_REPORT —— 扫描步骤失败，但**没有产出任何报告** ⇒ 这是**未判定**（三态 exit 3），不是「没有密钥」、也不是「扫到密钥」。"
+            echo "::error::已知原因（按怀疑度）：① GitHub API 限流（本仓 2026-10-18 / 2026-11-03 两次实测 403 rate limit ⇒ action 判不出账号类型即早退）② action 早退（输入/版本不符）③ 组织许可缺失（GITLEAKS_LICENSE）。"
+            echo "::error::复核：重跑本 job；若反复出现，改用官方二进制 gitleaks detect --report-format json --exit-code 1。"
+            exit 3
+          fi
+          python3 - "$report" <<'PY'
+          import json, sys
+          path = sys.argv[1]
+          with open(path, encoding="utf-8") as fh:
+              data = json.load(fh)
+          findings = []
+          if path.endswith(".sarif"):
+              for run in data.get("runs", []):
+                  for res in run.get("results", []):
+                      rule = res.get("ruleId") or (res.get("rule", {}) or {}).get("id") or "?"
+                      locs = res.get("locations") or [{}]
+                      phys = (locs[0].get("physicalLocation") or {})
+                      uri = (phys.get("artifactLocation") or {}).get("uri", "?")
+                      line = (phys.get("region") or {}).get("startLine", "?")
+                      findings.append(f"{uri}:{line}  rule={rule}")
+          else:
+              for item in data:
+                  findings.append(f"{item.get('File','?')}:{item.get('StartLine','?')}  rule={item.get('RuleID','?')}")
+          for row in findings[:50]:
+              print(f"   🔎 {row}")
+          if findings:
+              print(f"::error::GITLEAKS_FINDINGS —— 扫到 {len(findings)} 处疑似凭据（清单见上）。")
+              print("::error::处置：删掉凭据 → **不要只删文件**（历史里仍在：需 force-push 或轮换凭据）→ 再重跑本腿。")
+              sys.exit(1)
+          print("::error::GITLEAKS_FAILED_NO_FINDINGS —— 有报告但 report 里 **0 条 findings** ⇒ 失败原因不在密钥（动作/限流/许可），属**未判定**（三态 exit 3）。")
+          sys.exit(3)
+          PY
+      # ⚡ **不要** `fetch-depth: 0`（2026-11-24 成本追因，issue #9120）：本 job 只做
+      # `git show HEAD:<f>` 与 `git show origin/main:<f>`（脚本自己 `git fetch origin main`）⇒ 只要两个 tip。
+      # 全史克隆实测白花 **10–14s**（该腿 p95 21–30s，其中 checkout 17s、判据步只有 1s），
+      # 而它的冻结预算只有 12s —— 「预算不现实」的一半原因就在这里。
+      - uses: actions/checkout@v7
+
+      - name: Check UI token regression vs origin/main
+        run: |
+          # 脚本自己会按仓库形态选择 `git fetch --depth=1`（浅）/ 普通 fetch（全史）
+          chmod +x check-ui-regression.sh
+          ./check-ui-regression.sh --head
+        shell: bash
+  # ============ 安全门禁：拦截 .env 文件 ============
+
+  # ============ 外部作者守卫：陌生账号 / fork 来源的代码不得直接进本仓（issue #8386）============
+  # 病：外部账号的 fork PR 关闭后，内容被搬到**同仓分支**重开并 squash 合并 ⇒ 陌生代码进 main，
+  #     而 `automerge.yml` 只排 fork PR，这条路径在它眼里与自研 PR 无异（真实事故 = #6897 → #6924）。
+  # 治：按 PR 的**提交作者**与 head 仓库来源比对白名单；命中即判红 + 解除已 arm 的 auto-merge + 打 block/merge。
+  # 边界：判不了「外部代码被本人身份重新提交」；白名单是自证式的（流程护栏，不是安全边界）。
 
   # ============ admin-api 单测全量 ============
   admin-api-test:
@@ -917,24 +1435,6 @@ jobs:
           echo "::error::API 契约变更? cd tests && npx tsx e2e/scripts/record-fixtures.ts"
 
   # ============ UI 回退检测 — 防「工作区旧 UI 覆盖验收版」复发（#2579 教训）============
-  ui-regression-check:
-    name: UI Regression Check
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    if: github.event_name == 'pull_request'
-    steps:
-      # ⚡ **不要** `fetch-depth: 0`（2026-11-24 成本追因，issue #9120）：本 job 只做
-      # `git show HEAD:<f>` 与 `git show origin/main:<f>`（脚本自己 `git fetch origin main`）⇒ 只要两个 tip。
-      # 全史克隆实测白花 **10–14s**（该腿 p95 21–30s，其中 checkout 17s、判据步只有 1s），
-      # 而它的冻结预算只有 12s —— 「预算不现实」的一半原因就在这里。
-      - uses: actions/checkout@v7
-
-      - name: Check UI token regression vs origin/main
-        run: |
-          # 脚本自己会按仓库形态选择 `git fetch --depth=1`（浅）/ 普通 fetch（全史）
-          chmod +x check-ui-regression.sh
-          ./check-ui-regression.sh --head
-        shell: bash
 
   # ============ 用例覆盖体检门禁 — 纯静态 YAML 分析，零 LLM，秒级（issue #3555）============
   # 为什么单独成 job（而不是塞进 qa-growth-gate）：qa-growth-gate 判的是"改了代码有没有
@@ -946,290 +1446,10 @@ jobs:
   #   厚度不足（只报告不阻塞）：某工具仅 1 条用例 —— 缺口数是随迭代收敛的活指标，
   #                        不做硬编码阈值门禁（verify-all.sh:66-68 的既有设计意图）。
   # 确定性层（无 LLM 方差）→ 可安全作为 required 候选。
-  case-coverage-gate:
-    name: Case Coverage Gate
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    if: github.event_name == 'pull_request'
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.11'
-
-      # 两个体检共用同一份判据模块（scripts/case_coverage.py），只有 persona 不同。
-      # 输出写临时文件（step summary 与失败打印复用），自然语言报告只打一遍。
-      - name: Case coverage check (xiaobu + mibao)
-        env:
-          PERSONAS: "xiaobu mibao"
-        run: |
-          set -uo pipefail
-          rc=0
-          for persona in $PERSONAS; do
-            out="$RUNNER_TEMP/coverage-$persona.txt"
-            {
-              echo "===== $persona 覆盖体检 ====="
-              python3 "scripts/${persona}_coverage.py" --check || rc=1
-            } > "$out" 2>&1
-            cat "$out"
-            {
-              echo "### $persona 覆盖体检"
-              echo ''
-              echo '```'
-              cat "$out"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          done
-          exit $rc
-
-      - name: Print actionable list on failure
-        if: failure()
-        run: |
-          set -uo pipefail
-          echo "::error::覆盖体检未通过 —— 下面是可操作清单（缺用例的工具 / 端点错配）"
-          cat "$RUNNER_TEMP/coverage-xiaobu.txt" "$RUNNER_TEMP/coverage-mibao.txt"
-
-      # 阻塞检查：失败时打标签，与 qa-growth-gate 同一处置（提示补用例，而不是改判据）
-      - name: Label PR on failure
-        if: failure()
-        env:
-          GH_TOKEN: ${{ secrets.AUTOMERGE_PAT || secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          echo "❌ Case Coverage Gate 未通过：评测用例库存在能力覆盖缺口（缺正向用例 / 零覆盖 / 用例挂错端）。"
-          echo "补用例见 migao-dev-flow §14.5；判据实现见 scripts/case_coverage.py。"
-          gh pr edit "$PR_NUMBER" --add-label "review/needs-changes" 2>/dev/null || true
 
   # ============ QA Growth Gate — 事前测试覆盖门禁（block 模式）============
-  qa-growth-gate:
-    name: QA Growth Gate
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    if: github.event_name == 'pull_request'
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          # ⚡ 只取 tree、不取历史 blob（issue #9120 A 类减负）：本腿 git 用法只有 `git diff --name-only`（tree 级）
-          filter: blob:none
-
-      - name: Check test coverage in diff (data-driven)
-        id: check
-        run: |
-          # G1: 单一规则源 tech-stack.yml modules，替代硬编码 case 矩阵
-          git fetch origin main
-          CHANGED_FILES=$(git diff --name-only origin/main...HEAD)
-          # ⚠️ 空变更集**不另开旁路**（issue #5292）：旧实现在这里直接 `echo BLOCKERS=0` + exit 0
-          # —— 那条路**不产出 growth-gate-result.json**，于是「job 判红/判绿」与「评论正文」各有
-          # 一个数据来源（双源）。现在 `--files` 为空时由 growth_gate.py 自己按同一 base 取变更集
-          # （同一份 git diff）⇒ 结果文件与 step 输出同源，评论渲染永远有数据可渲染。
-          # growth_gate.py 读 .github/tech-stack.yml + .github/qa-exemptions.yml
-          # 输出 markdown 到 $GITHUB_STEP_SUMMARY + JSON 到 growth-gate-result.json
-          # 崩溃 → 非零退出 → set -e 让本 step 失败（fail-closed）；成功 → 退出 0，blocker 由 JSON 判定
-          python3 .github/growth_gate.py \
-            --files $CHANGED_FILES \
-            --tech-stack .github/tech-stack.yml \
-            --exemptions .github/qa-exemptions.yml \
-            --check-cases .github/cases \
-            --json --json-file growth-gate-result.json
-          BLOCKERS=$(python3 -c "import json;print(json.load(open('growth-gate-result.json')).get('blocker_count',0))")
-          WARNINGS=$(python3 -c "import json;print(json.load(open('growth-gate-result.json')).get('warning_count',0))")
-          echo "BLOCKERS=$BLOCKERS" >> "$GITHUB_OUTPUT"
-          echo "WARNINGS=$WARNINGS" >> "$GITHUB_OUTPUT"
-
-      # 弱断言检测：新增测试文件不得用凑数断言（is not None / assert True / 空 pass）
-      # 只扫「新增」测试文件，存量测试的弱断言不阻塞（历史遗留，避免误伤）
-      # ⚠️ 选取集**只有一份实现**：`.github/growth_gate.py::select_weak_scan_files`（**全路径**
-      #    含 test|spec + 扩展名）。本 step 与本地 `verify-all.sh gate` 都调它、都打印**同一份
-      #    清单**（`--select-weak-files` / `--new-tests-only` 共用同一个打印函数，issue #5477）。
-      #    此前本 step 内联 `grep -iE 'test|spec'`（全路径）、而本地走 `_is_test_file`（**只看
-      #    文件名**）⇒ 同一批改动在两侧得到**不同的判据集合**（本地绿 / CI 红；实证
-      #    `backend/ai-agent-service/tests/contract_snapshot_registry.py` 只有 CI 扫，
-      #    见 issue #5477 的差集清单）。**禁止**在本文件里再写一套 grep / 禁止改用
-      #    `_is_test_file` 那套只看文件名的口径 —— 改口径请改 `select_weak_scan_files`。
-      # 与本地 `verify-all.sh gate` 的**唯一差别是候选源**（判定是同一份实现）：
-      # 本 step 只能看到已提交 diff（`--diff-filter=A origin/main...HEAD`，PR 的改动必然已提交；
-      # 真值在 `growth_gate.get_added_files`，git diff 失败 ⇒ 非零退出 = fail-closed）；
-      # 本地还要并入**工作区**未提交的新增文件（否则「提交前跑」对该文件是空跑，issue #3724）。
-      - name: Check weak asserts in new tests
-        run: |
-          NEW_TESTS=$(python3 .github/growth_gate.py --select-weak-files --base origin/main)
-          if [ -z "$NEW_TESTS" ]; then
-            echo "✅ 无新增测试文件，跳过弱断言检查"
-            exit 0
-          fi
-          echo "🔍 扫描新增测试文件的弱断言"
-          python3 .github/growth_gate.py --check-weak --new-tests-only --files $NEW_TESTS
-
-      # 阻塞检查：有 blocking 项时打标签 + fail job
-      - name: Fail on blocking violations
-        if: steps.check.outputs.BLOCKERS != '0'
-        env:
-          GH_TOKEN: ${{ secrets.AUTOMERGE_PAT || secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          echo "❌ QA Growth Gate 发现 ${{ steps.check.outputs.BLOCKERS }} 处缺测，阻塞合并。"
-          echo "请按下方 PR 评论里的清单（逐条 file + 缺测文件）补齐测试；"
-          echo "仅当确有正当理由时才走豁免（.github/qa-exemptions.yml），且豁免面只许缩短。"
-          echo "详见 https://github.com/zhaokai-mgzn/migao/wiki/Testing"
-          gh pr edit "$PR_NUMBER" --add-label "review/needs-changes" 2>/dev/null || true
-          exit 1
-
-      # 评论正文渲染：**唯一数据源 = 上一步写出的 growth-gate-result.json**（issue #5292）。
-      # 此前 `Post PR comment` 读的是**它自己那一步**的 `$GITHUB_STEP_SUMMARY` —— 该变量是
-      # **逐步**文件（每步一个 uuid），而 markdown 是 check step 里写进**那一步**的 summary
-      # ⇒ 评论 step 读到空串，正文只剩标题 +「Blockers: 6」+「或加豁免」（实测 PR #5285：
-      # **看不到是哪 6 条，却被引向加豁免**）。渲染失败（结果文件缺失/自相矛盾）⇒ 本 step
-      # 非零（fail-closed），但**仍写出可发布的正文** —— 绝不静默发一条空评论。
-      - name: Render PR comment from growth-gate-result.json
-        if: always()
-        run: |
-          python3 .github/growth_gate.py \
-            --render-pr-comment growth-gate-result.json \
-            > growth-gate-pr-comment.md
-
-      # PR comment — 始终发布/更新（pass/fail/warn 都更新）
-      - name: Post PR comment
-        if: always()
-        uses: actions/github-script@v9
-        with:
-          github-token: ${{ secrets.AUTOMERGE_PAT || secrets.GITHUB_TOKEN }}
-          script: |
-            const fs = require('fs');
-            // 正文**只能**来自上一步渲染出的正文文件（其数据源 = growth-gate-result.json），
-            // 本步只负责发布/更新（issue #5292）。两件**禁止**的事：
-            // ① 读 `$GITHUB_STEP_SUMMARY` —— 逐步文件，这里读到的必然是空串（本 issue 的病根）；
-            // ② 在本步按 blocker 计数自建正文 —— 第二数据源，必然与结果 JSON 漂移。
-            // 🔒 认领依据 = 唯一的 **HTML marker**（issue #6423）：`listComments` 按创建序返回（旧 → 新），
-            //    裸子串认领会让**更早**一条含这几个字的人类评论被选中并被整条覆盖（人类 durable trail 被销毁）。
-            //    marker 同时写进正文 —— `updateComment` 会整条替换 body，漏写 ⇒ 下一轮认不出自己的评论。
-            const MARKER = '<!-- qa-growth-gate-report -->';
-            let body = '';
-            try {
-              body = fs.readFileSync('growth-gate-pr-comment.md', 'utf8');
-            } catch (e) {
-              body = '';
-            }
-            // 「渲染不出正文」绝不允许退化成「发一条空评论」—— 那正是本 issue 的现网形态。
-            if (!body.trim()) {
-              body = '## ❌ QA Growth Gate — 无法生成评论正文\n\n> 结果文件缺失/不可读或渲染失败（fail-closed）；详见本 job 日志。';
-            }
-            if (!body.includes(MARKER)) body = MARKER + '\n' + body;
-
-            // 🔴 限流 ≠ 真无权限（issue #7549，2026-11-03 现场：`listComments - 403`，`x-ratelimit-remaining: 0`）：
-            //    `listComments` 原先**裸调** ⇒ 安装令牌打满时 403 直接把这个 required job 判红，与
-            //    「本 PR 有问题」同形。判定/退避只有一份实现（`.github/rate_limit_backoff.py`），本步只做循环。
-            const { withRateLimitRetry } = require(
-              require('path').join(process.env.GITHUB_WORKSPACE || process.cwd(), '.github/scripts/rate-limit-backoff.js'));
-            // 查找已有 QA Gate 评论 → 更新；否则创建
-            const { data: comments } = await withRateLimitRetry('列评论', () => github.rest.issues.listComments({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.issue.number,
-            }));
-
-            // 只认领**自己的**报告（marker），取最新一条；没有 marker 评论（含旧版无 marker 报告）⇒ **新建**
-            // —— 宁可多一条，绝不按散文标题认领去覆盖人类评论（issue #6423）。
-            const prevComment = [...comments].reverse().find(c => c.body.includes(MARKER));
-            // 🔴 写面同样会撞 403（issue #9909：今天 QA Growth Gate 红在「Post PR comment」，
-            //   列表读已包了退避、**写没包** ⇒ 评论写失败把这个 required job 判红，与「本 PR 有问题」同形）。
-            //   同一条原语（唯一判定点），两个写调用都走它。
-            if (prevComment) {
-              await withRateLimitRetry('更新评论', () => github.rest.issues.updateComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: prevComment.id,
-                body,
-              }));
-            } else {
-              await withRateLimitRetry('创建评论', () => github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: context.issue.number,
-                body,
-              }));
-            }
 
   # ============ Case Contract — 用例↔真值引用校验（fail-closed）============
-  case-truth-check:
-    name: Case Contract (truths_ref)
-    runs-on: ubuntu-latest
-    # ── 超时上限（2026-11-04 抬）：口径 = **拆掉一个确定的假红**，判据 = 本段，裁定载体 = issue #8605 ──
-    # 撞顶 incident（本轮实测，可复算）：19:49:37Z→19:51:41Z = 124s（上限 120s）；卡在 ``Merge-result freshness`（合并探测）`。
-    #   复算 = `gh api repos/<owner>/<repo>/actions/runs/<run_id>/jobs --jq '.jobs[]|select(.conclusion=="cancelled")'`
-    # 台账现取读数（`ci_cost_ledger.json`）：median 8s / p90 8s / 旧上限 120s ⇒ 正常有 10 倍余量，
-    #   本轮实测 **15 倍慢化**（runner 饥饿）。抬上限的代价**健康时为零**（job 做完就退）；
-    #   不抬的代价 = required 永久 BLOCKED + 界面不可归因 + 诱导 `--admin` 绕过保护（那是靠纪律不是靠机制）。
-    # ⛔ 抬上限**不是**成本结论（§pr-check 既有口径①不变）：只覆盖「轻量 job 被慢化打成假红」这一形态。
-    timeout-minutes: 15
-    if: github.event_name == 'pull_request'
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # `FM-E22` 的合并探测要算 merge-base / `origin/main...HEAD` ⇒ 浅克隆不够
-          fetch-depth: 0
-          # ⚡ 只取 tree、不取历史 blob（issue #9120 A 类减负）：本腿 git 用法只有 `git diff --name-only`（tree 级）
-          filter: blob:none
-
-      - name: Verify case truths_ref resolve
-        run: |
-          # 用例库引用真值 ID 校验：引用不存在的真值 → 阻塞合并（fail-closed）
-          # 文件随质量门禁体系部署：templates/ + cases/ + truths.py（本仓库在 .github/ 下）
-          if [ -f .github/truths.py ] && [ -d .github/templates ] && [ -d .github/cases ]; then
-            python3 .github/truths.py check --templates .github/templates --cases .github/cases
-          elif [ -d .github/cases ]; then
-            echo "::error:: 存在用例库（cases/）但缺 templates/truths.py — 请同步质量门禁体系 seed"
-            exit 1
-          else
-            echo "ℹ️ 无用例库（cases/），跳过 case-contract 校验"
-          fi
-
-      - name: Generate + verify case artifacts（出库形态；生成 + 可复现性判定）
-        run: |
-          # 判定本体 = `scripts/generated_artifacts_freshness.py`（**单一实现**；不许在这里再内联一份）。
-          # 出库形态（issue #8167 P1-1）：两个生成物（`tests/agent_eval/eval_cases/` 与
-          # `docs/testing/mibao-verification-cases.md`）**不入库** —— 它们 100% 可从
-          # `.github/cases/**` 重建。⇒ 本步先 `--write` **就地生成**（幂等），再判三条：
-          #   ① 产物**不许**被 git 跟踪 / `.gitignore` 必须覆盖（塞回来 ⇒ 具名判红）；
-          #   ② 渲染**确定性**（同一棵树连渲两次逐字节相同；渲染失败 / 空产出 ⇒ 非零）；
-          #   ③ 落盘副本必须最新（陈旧 / 手改 ⇒ 具名判红）。
-          # 🔴 与入库时代的差别**只有**「没有提交版可比对」这一件事 —— 判定面一格没删：
-          #    「改了 cases 忘重渲染」这个**动作**已不可表达（不提交就无从遗忘），换成的是
-          #    「能不能稳定重建」。**没有**「文件不存在 ⇒ 跳过」这条出口（三态 0/1/3 不变）。
-          # main 侧守护腿 `.github/workflows/main-freshness-guard.yml` 调的是**同一个**脚本
-          # （同一份实现；两侧同源由 tests/unit_ci_workflows/test_main_freshness_guard.py 钉住）。
-          python3 scripts/generated_artifacts_freshness.py --write
-
-      - name: Detect 受管用例面 changes（决定是否跑**合并探测**；未命中 ⇒ 显式打印「未跑」）
-        id: probe_face
-        run: |
-          # `FM-E22`：**合并结果**这一面原先无判据（`FM-E18` 的时序根因）—— 两个各自新鲜的分支合并后，
-          # 生成物可能比源陈旧，而 PR 面的新鲜度判定只看**本树**。探测**只在受管用例面改动时**跑：
-          # 不碰它的 PR **不替 main 侧的漂移背锅**（`FM-E4` 的归因纪律）。
-          # 🔴 **先取基线，再判 rc**（独立验收 P2-1 实测）：`origin/main` 不在检出里时
-          #    `git diff origin/main...HEAD` 会 **rc≠0**，而管道里的 rc 被 `grep` 吃掉 ⇒ 落进 else 并把原因
-          #    写成「未命中」= **归因写错**（「算不出」≠「没命中」）。⇒ 基线自己取、diff 的 rc 自己判。
-          git fetch --no-tags --quiet origin main
-          PROBE_FACE_RE='(\.github/cases/|\.github/render_cases\.py|docs/testing/mibao-verification-cases\.md|tests/agent_eval/eval_cases/)'
-          if ! CHANGED="$(git diff --name-only "origin/main...HEAD")"; then
-            echo "::error::算不出「本次改动是否命中受管用例面」（\`git diff origin/main...HEAD\` rc≠0）⇒ **不得当「未命中」**；检查 fetch-depth: 0 / \`origin/main\` 是否可得"
-            exit 1
-          fi
-          if printf '%s\n' "$CHANGED" | grep -qE "$PROBE_FACE_RE"; then
-            echo "probe=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "probe=false" >> "$GITHUB_OUTPUT"
-            echo "ℹ️ 本次改动**算得出**且未命中受管用例面 ⇒ **合并探测未跑**（这不是「通过」；判定面 = \`.github/cases/**\` / 渲染器 / 两个生成物）"
-          fi
-
-      - name: Merge-result freshness（把本树合并到 main 之后，生成物还会新鲜吗）
-        if: steps.probe_face.outputs.probe == 'true'
-        run: |
-          # 判定本体仍是**同一份实现**（`scripts/generated_artifacts_freshness.py`，只多一个 `--merge-probe`）。
-          # 三态：`0` = 合并结果仍新鲜 / `1` = 合并结果**会**陈旧（先 rebase 到最新 main，**再重渲染一次**）/
-          # `3` = 无法判定（取不到 main，或与 main 冲突 —— 后者 GitHub 侧本来也会拦合并）。
-          git fetch --no-tags --quiet origin main
-          python3 scripts/generated_artifacts_freshness.py --merge-probe origin/main
 
   # ============ 断言可信度门禁（假红/假绿结构性护栏 A 层，#3483 T1 扩展格）============
   #
@@ -1256,36 +1476,6 @@ jobs:
   #
   # fail-closed：种子真值取不到 / 基线缺失 / 判据加载失败 ⇒ 直接红（不静默跳过）。
   # 未实装项如实登记在 `.github/case-trust-unimplemented.json`（**不写恒真规则凑数**）。
-  case-trust-gate:
-    name: Case Trust Gate (断言可信度)
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    if: github.event_name == 'pull_request'
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.11'
-
-      - name: Judge changed case entries (fail-closed)
-        run: |
-          # 只判 `origin/main...HEAD` 命中的用例条目；存量违规按基线放行。
-          # 纯静态、零第三方依赖、零 LLM（不烧 token、不占评测槽位）。
-          python3 .github/case_trust_gate.py --base origin/main
-
-      - name: L0 degenerate guards (判据不得是空壳)
-        run: |
-          # 判据自身的红证与退化守卫：写工具集合/效果层集合非空、判据不恒真/恒假、
-          # 机器计分口径与 local_runner 同源、基线不得包含「已不再命中」的项。
-          # ⚡ 并行（issue #9120）：这 180 条判据 CI 单步实测 **70s**（本机串行 39–43s），是本腿第二大开销。
-          #    ⚠️ 用默认 `--dist load`，**不要** `--dist loadfile`：本步只指定**一个文件**，
-          #    `loadfile` 会把整文件压到同一个 worker ⇒ 等于串行还多付 xdist 启动开销（实测 50.8s vs 29.6s）。
-          pip install -q pytest pytest-xdist
-          python3 -m pytest tests/unit_ci_workflows/test_case_trust_gate.py -q \
-            --tb=short -p no:cacheprovider -n 4
 
   # ============ LLM 红例 → 确定性下沉台账（纯静态、零 LLM、零网络）============
   # 为什么需要它（用户裁定 4′，承载 issue #4034 ← #4009）：
@@ -1304,31 +1494,6 @@ jobs:
   #   时不会自动写台账占位）；GitHub issue 侧的回填核验需要 `gh` + 网络 ⇒ 只在本地/agent
   #   跑 `--issue N --check-backfill` / `--all`，**核不了就返回 3（无法判定）而不是通过**。
   #   完整登记见 `.github/llm-finding-ledger.json` 的 `unimplemented` 与脚本头部。
-  llm-sink-ledger:
-    name: LLM Sink Ledger (红例→确定性下沉)
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    if: github.event_name == 'pull_request'
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.11'
-
-      - name: Ledger selftest (fail-closed, offline)
-        run: |
-          # 零第三方依赖（用例库走 render_cases 的 yaml_light）、零 LLM、零网络。
-          # 只判**台账自洽**：任何"声称已下沉但断言是空壳 / 未登记的红例"都直接红。
-          python3 .github/llm_sink_check.py --selftest
-
-      - name: L0 degenerate guards (判据不得是空壳)
-        run: |
-          # 判据自身的红证：注入"断言空壳 / 用例不存在 / 回填缺失 / unsunk 缺 reason"
-          # 的变异样本必须被判红；效果层字段集合必须与 assertion_taxonomy 同源。
-          pip install -q pytest pyyaml
-          python3 -m pytest tests/unit_ci_workflows/test_llm_finding_sink.py -q \
-            --tb=short -p no:cacheprovider
 
   # ============ Secret 扫描（gitleaks）— 防密钥/凭据提交 ============
   # ⚠️ 「B 端 smoke 打云测试环境」层已移除（issue #3653，2026-09-15）—— 原 agent-eval-smoke
@@ -1342,243 +1507,8 @@ jobs:
   #      完整 B 端覆盖由 post-deploy-eval（双 persona 全量，手动派发）承担；
   #   ③ AD §6.3：PR 层默认不跑 smoke/云冒烟；本层是四层冗余里成本最大的单层
   #      （实测 2.5h 内 smoke 85 次 ≈ 43% 的总评测次数）。
-  gitleaks-scan:
-    name: Secret Scan (gitleaks)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    if: github.event_name == 'pull_request'
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      # 可观测性（issue #7208，实测事故）：这条腿曾**启动 ~1 秒即失败**，日志里既没有 findings
-      # 也没有原因（只有 node 弃用警告）—— "配置坏 / 限流 / 许可" 与 "真扫到密钥" **同形**，
-      # 当天我据此误判成"腿系统性坏了"。修法三步，且三者都不可省：
-      #   ① `continue-on-error` ⇒ 后续归因步骤一定跑得到（否则失败即收尾，永远看不到报告）
-      #   ② 报告一律上传（`always()`）⇒ 失败也能事后取证据
-      #   ③ 归因步骤把两种形态**分开**打印：有 findings（真扫到）/ 无报告（未判定，附常见原因）
-
-      # 🔴 限流退避（issue #7549，2026-11-03 实测）：本 action 内部会调 `GET /users/<owner>` 判账号
-      #    类型；安装令牌打满时那次调用 403 ⇒ 判不出「个人账号」（本仓 owner 实为 `User`）⇒ action
-      #    转而要求 license ⇒ **1 秒内早退、无报告**。⇒ 扫描前把**同一个调用**在限流下等一等（有界）：
-      #    等到了，action 那次同样的调用就能过；等不到也只是回到原形态（`--best-effort` **不额外判红**，
-      #    红仍由下面的归因步骤按三态判）。
-      # 保留有界退避预检（判据 test_gitleaks_has_a_bounded_retry_before_the_scan 要求）：
-      # 二进制本身不调 GitHub API，但这一步不额外判红、只做有界退避，留着不影响正确性。
-      - name: Preflight gitleaks license check (限流退避，issue #7549)
-        env:
-          GH_TOKEN: ${{ secrets.AUTOMERGE_PAT || secrets.GITHUB_TOKEN }}
-        run: |
-          python3 .github/rate_limit_backoff.py exec --best-effort \
-            --label "gitleaks license 校验预检" -- gh api "users/${{ github.repository_owner }}" > /dev/null
-
-      # 官方二进制（不走 gitleaks-action）：2026-11-22 实测 action@v3 在无 license 时
-      # 直接 `missing gitleaks license` 早退 ⇒ 这条必需 check **永久红**，与代码无关，
-      # 且阻塞所有 PR 合并（含"修它自己"的 PR）。二进制免费、无许可、不调 GitHub API。
-      # ⚡ 二进制暖缓存（2026-11-25，issue #9120）：版本是**钉死**的定值 ⇒ 缓存键只跟版本走，
-      # 命中后免掉每 PR 一次的 GitHub Release 下载（实测下载+解包是这条腿除 checkout 外唯一开销）。
-      - name: Cache gitleaks binary
-        id: gitleaks-cache
-        uses: actions/cache@v6
-        with:
-          path: ./gitleaks
-          key: ${{ runner.os }}-gitleaks-8.30.1
-
-      - name: Run gitleaks secret scan (official binary)
-        id: gitleaks
-        shell: bash
-        run: |
-          set -uo pipefail
-          V=8.30.1
-          if [ ! -x ./gitleaks ]; then
-            curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${V}/gitleaks_${V}_linux_x64.tar.gz" \
-              | tar -xz gitleaks
-          fi
-          ./gitleaks version
-          BASE="origin/${{ github.base_ref }}"
-          ./gitleaks detect --source . --redact --no-banner \
-            --log-opts="${BASE}..HEAD" \
-            --report-format sarif --report-path results.sarif --exit-code 1
-
-      - name: Upload gitleaks report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: gitleaks-report
-          path: |
-            results.sarif
-            gitleaks-report.json
-          if-no-files-found: warn
-
-      - name: Classify gitleaks outcome
-        if: always() && steps.gitleaks.outcome == 'failure'
-        shell: bash
-        run: |
-          # 归因：**有 findings** = 真扫到密钥；**无报告** = 未判定（动作早退 / API 限流 / 许可）。
-          # 两者都必须判红（fail-closed），但错误文案必须让人一眼分清 —— 这就是本步存在的全部理由。
-          set -uo pipefail
-          report=""
-          for f in results.sarif gitleaks-report.json; do
-            [ -s "$f" ] && { report="$f"; echo "📄 报告已生成：$f（$(wc -c <"$f" | tr -d ' ') 字节）"; break; }
-          done
-          if [ -z "$report" ]; then
-            echo "::error::GITLEAKS_NO_REPORT —— 扫描步骤失败，但**没有产出任何报告** ⇒ 这是**未判定**（三态 exit 3），不是「没有密钥」、也不是「扫到密钥」。"
-            echo "::error::已知原因（按怀疑度）：① GitHub API 限流（本仓 2026-10-18 / 2026-11-03 两次实测 403 rate limit ⇒ action 判不出账号类型即早退）② action 早退（输入/版本不符）③ 组织许可缺失（GITLEAKS_LICENSE）。"
-            echo "::error::复核：重跑本 job；若反复出现，改用官方二进制 gitleaks detect --report-format json --exit-code 1。"
-            exit 3
-          fi
-          python3 - "$report" <<'PY'
-          import json, sys
-          path = sys.argv[1]
-          with open(path, encoding="utf-8") as fh:
-              data = json.load(fh)
-          findings = []
-          if path.endswith(".sarif"):
-              for run in data.get("runs", []):
-                  for res in run.get("results", []):
-                      rule = res.get("ruleId") or (res.get("rule", {}) or {}).get("id") or "?"
-                      locs = res.get("locations") or [{}]
-                      phys = (locs[0].get("physicalLocation") or {})
-                      uri = (phys.get("artifactLocation") or {}).get("uri", "?")
-                      line = (phys.get("region") or {}).get("startLine", "?")
-                      findings.append(f"{uri}:{line}  rule={rule}")
-          else:
-              for item in data:
-                  findings.append(f"{item.get('File','?')}:{item.get('StartLine','?')}  rule={item.get('RuleID','?')}")
-          for row in findings[:50]:
-              print(f"   🔎 {row}")
-          if findings:
-              print(f"::error::GITLEAKS_FINDINGS —— 扫到 {len(findings)} 处疑似凭据（清单见上）。")
-              print("::error::处置：删掉凭据 → **不要只删文件**（历史里仍在：需 force-push 或轮换凭据）→ 再重跑本腿。")
-              sys.exit(1)
-          print("::error::GITLEAKS_FAILED_NO_FINDINGS —— 有报告但 report 里 **0 条 findings** ⇒ 失败原因不在密钥（动作/限流/许可），属**未判定**（三态 exit 3）。")
-          sys.exit(3)
-          PY
 
   # ============ Danger Scan — PR 破坏性变更检测（workflow/批量删除/部署文件）============
-  danger-scan:
-    name: Danger Scan (破坏性变更检测)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    if: github.event_name == 'pull_request'
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          # ⚡ 只取 tree、不取历史 blob（issue #9120 A 类减负）：本腿 git 用法只有 `git diff --name-only`（tree 级）
-          filter: blob:none
-
-      # ── 删除 workflow 的人工确认通道（#4295）───────────────────────────────────
-      # 为什么需要：danger-scan 对「删除 workflow」是 BLOCK，文案写「需人工确认」，
-      #   但补本条之前**没有任何记录确认的地方** ⇒ 在 enforce_admins=true 的仓库里
-      #   「删除任何 workflow」在机制上都不可能合并（#4288 实测：`gh pr merge --admin`
-      #   被 GraphQL 拒、UI 不提供绕过入口）。本步骤把「人工确认」落成可留痕的动作。
-      #
-      # 为什么用**评论**而不是 label（#4288 实测）：label 变更不在本 workflow 的
-      #   pull_request.types 里，且 `gh run rerun` **复用原始事件载荷**（标签快照是旧的）
-      #   ⇒ label 方案在重跑下不生效。评论在**运行期**读 API，故 rerun 也能拿到最新确认。
-      #
-      # fail-closed：无删除 / API 失败 / 非 owner / 无 marker ⇒ DANGER_ACK_DELETE 为空
-      #   ⇒ danger_scan.py 仍按 BLOCK 处理（无确认时的行为与补通道前逐字相同）。
-      #
-      # ⚠️ 判定逻辑**不在本 YAML 里**（首版把它写成字符串匹配，红证实测"不红" = 空断言）：
-      #   过滤/解析全在 `danger_scan.py` 的 `parse_delete_acks()` 纯函数（有行为级单测），
-      #   本步骤只负责「取评论 → 喂给它 → 写 GITHUB_ENV」。要改逻辑请改那个函数。
-      - name: Resolve workflow-deletion acks (owner 显式确认 → DANGER_ACK_DELETE)
-        env:
-          GH_TOKEN: ${{ secrets.AUTOMERGE_PAT || secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          # 与 DANGER_TRUSTED_ACTOR 同源（本仓库 owner）；非 owner 的评论一律不算确认
-          DANGER_OWNER: zhaokai-mgzn
-        run: |
-          set -uo pipefail
-          git fetch origin main --quiet || true
-          # ① 取评论（**每个 PR 都跑**，即使本次没有删除）：本通道的静默失效形态是
-          #    「token 读不到评论 ⇒ 永远不放行」—— fail-closed 的反面是红得无声无息，
-          #    直到有人要删 workflow 才发现。故心跳必须恒可见（§18.6「环境静默即缺陷」）：
-          #    下面的 --resolve-acks 每次都会打一行「owner 评论数=N」。
-          # 🔴 限流 ≠ 真无权限（issue #7549，2026-11-03 现场）：安装令牌打满时本步的 403 是**瞬时**态，
-          #    而这里原先「读失败 ⇒ exit 0」= **红得无声无息**（job 日志里只剩一行 ⛔，PR 红在别处，
-          #    没人知道确认通道已经死了）。⇒ 统一走 `.github/rate_limit_backoff.py`（**唯一判定点**）：
-          #    限流 ⇒ 有界退避（3 次 / 指数 / 总预算 120s）；**真无权限**（403 但 remaining>0 且报文
-          #    不是限流）⇒ **不重试、立刻红**（不吞真红）。
-          python3 .github/rate_limit_backoff.py exec \
-            --label "取 PR 评论" --output /tmp/pr-comments.json -- \
-            gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" --paginate --slurp
-          rc=$?
-          if [ "$rc" -eq 3 ]; then
-            echo "⛔ 评论 API 读取失败：**限流退避已耗尽 ⇒ 未判定**（exit 3）—— fail-closed（本次不放行任何删除）"
-            echo "   读数：安装令牌打满（瞬时态），不是本 PR 的问题；重跑本 job 即可。"
-            exit 3
-          elif [ "$rc" -ne 0 ]; then
-            echo "⛔ 评论 API 读取失败：**真无权限**（非限流）—— fail-closed（本次不放行任何删除）"
-            echo "   若这是 token 权限问题，本确认通道将**永久失效**（需给本 job 补 issues: read）"
-            exit "$rc"
-          fi
-          DELETED=$(git diff --diff-filter=D --name-only origin/main...HEAD -- .github/workflows \
-            | grep -E '\.(yml|yaml)$' | paste -sd, - || true)
-          echo "── 待确认删除：${DELETED:-（无）} ──"
-          # ② 解析 owner 的确认 —— 过滤/解析全在 danger_scan.py 的纯函数里（有行为级单测）
-          DANGER_COMMENTS_JSON=/tmp/pr-comments.json \
-          DANGER_DELETED_WORKFLOWS="$DELETED" \
-            python3 .github/danger_scan.py --resolve-acks >> "$GITHUB_ENV"
-
-      - name: Run danger scan
-        env:
-          DANGER_BASE: origin/main
-          # 受信任维护者（owner）新增 workflow（如发布流程）→ 降为 WARN；fork 贡献者 → BLOCK
-          DANGER_TRUSTED_ACTOR: ${{ github.actor == 'zhaokai-mgzn' && '1' || '0' }}
-          # DANGER_ACK_DELETE / DANGER_ACK_BY / DANGER_ACK_URL 由上一步骤经 $GITHUB_ENV 注入
-        run: |
-          git fetch origin main --quiet
-          python3 .github/danger_scan.py
-
-      - name: Post danger-scan comment
-        if: always()
-        uses: actions/github-script@v9
-        with:
-          github-token: ${{ secrets.AUTOMERGE_PAT || secrets.GITHUB_TOKEN }}
-          script: |
-            const fs = require('fs');
-            // 🔒 认领依据 = 唯一的 **HTML marker**（issue #6423）：`listComments` 按创建序返回（旧 → 新），
-            //    裸子串认领（旧形态 `c.body.includes('Danger Scan')`）会让**更早**一条含这几个字的
-            //    人类评论被选中并被整条覆盖 ⇒ 人类 durable trail 被销毁（#6422 实证）。
-            //    marker 同时写进正文 —— `updateComment` 会整条替换 body，漏写 ⇒ 下一轮认不出自己的评论。
-            const MARKER = '<!-- danger-scan-report -->';
-            let body = '⚠️ danger-scan 报告异常';
-            try {
-              const r = JSON.parse(fs.readFileSync('danger-scan-result.json', 'utf8'));
-              const lines = [];
-              for (const b of r.blockers || []) lines.push('- ❌ ' + b);
-              for (const w of r.warnings || []) lines.push('- ⚠️ ' + w);
-              body = (r.blocker_count > 0 ? '## 🔒 Danger Scan — BLOCKED' : '## ✅ Danger Scan — PASSED') + '\n\n' + (lines.join('\n') || '无');
-            } catch (e) { body = '⚠️ danger-scan 输出解析失败'; }
-            body = MARKER + '\n' + body;
-            // 🔴 限流也是**瞬时**态（issue #7549 现场：安装令牌打满 ⇒ 本步「扫描步 success、**评论步** 403」，
-            //    外观跟真失败一样）。⇒ 只对**限流**做有界退避（≤2s × 2 次），非限流立刻报错，
-            //    且失败文本带 `x-ratelimit-remaining` / `retry-after` ⇒ 读到红的人不用先怀疑自己的 diff。
-            // 🔴 判定/退避只有一份实现（issue #7549）：原先这份**内联** `withRetry` 的病是
-            //    `Math.min(retryAfter, 2)` —— 安装令牌限流的 `retry-after` 常是几十秒，睡 2s 后立刻
-            //    重试必然还是 403 ⇒「加了退避」但**退不动**。改为调共享原语
-            //    （`.github/rate_limit_backoff.py` 的指数退避 + 总预算 + `remaining>0 ⇒ 不重试`）。
-            const { withRateLimitRetry } = require(
-              require('path').join(process.env.GITHUB_WORKSPACE || process.cwd(), '.github/scripts/rate-limit-backoff.js'));
-            const { data: comments } = await withRateLimitRetry('列评论', () => github.rest.issues.listComments({
-              owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number,
-            }));
-            // 只认领**自己的**报告（marker），取最新一条；没有 marker 评论（含旧版无 marker 报告）⇒ **新建**
-            // —— 宁可多一条，绝不按散文标题认领去覆盖人类评论（issue #6423）。
-            const prev = [...comments].reverse().find(c => c.body.includes(MARKER));
-            if (prev) {
-              await withRateLimitRetry('更新评论', () => github.rest.issues.updateComment({
-                owner: context.repo.owner, repo: context.repo.repo, comment_id: prev.id, body,
-              }));
-            } else {
-              await withRateLimitRetry('创建评论', () => github.rest.issues.createComment({
-                owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number, body,
-              }));
-            }
 
   # ============ 任何 CI 失败都打 needs-changes（独立 job，覆盖全部检查）============
   # G3 fix: 原打标在 qa-growth-gate job 内，无法捕获 admin-api-test/admin-web-test/e2e 失败
@@ -1595,24 +1525,17 @@ jobs:
     timeout-minutes: 10
     if: always() && github.event_name == 'pull_request'
     needs:
-      - block-env-files
+      - case-guards
+      - scan-guards
       - admin-api-test
       - admin-web-test
       - ci-workflow-tests
       - e2e-quality-gate
-      - qa-growth-gate
-      - case-truth-check
-      - gitleaks-scan
-      - danger-scan
       # ⚠️ 以下 4 个是 **required 门禁**，漏了它们「该挂的标签挂不住 / 该摘的摘不掉」（issue #7022）：
       #  `label-needs-changes` 不看 ⇒ 它们红时**不打标签**；`clear-needs-changes` 不看 ⇒
       #  「它们红 + 其余绿」时**照样把标签摘掉**。守卫 = tests/unit_ci_workflows/
       #  test_needs_changes_tail_job_coverage.py（用例 MC-110，现取 branch protection 的 required 名单比对，
       #  以后新增 required 门禁而忘了加进这里 ⇒ 该判据照样红）。
-      - case-coverage-gate
-      - case-trust-gate
-      - llm-sink-ledger
-      - ui-regression-check
     steps:
       - name: Add review/needs-changes
         env:
@@ -1634,24 +1557,17 @@ jobs:
     timeout-minutes: 1
     if: always() && github.event_name == 'pull_request'
     needs:
-      - block-env-files
+      - case-guards
+      - scan-guards
       - admin-api-test
       - admin-web-test
       - ci-workflow-tests
       - e2e-quality-gate
-      - qa-growth-gate
-      - case-truth-check
-      - gitleaks-scan
-      - danger-scan
       # ⚠️ 以下 4 个是 **required 门禁**，漏了它们「该挂的标签挂不住 / 该摘的摘不掉」（issue #7022）：
       #  `label-needs-changes` 不看 ⇒ 它们红时**不打标签**；`clear-needs-changes` 不看 ⇒
       #  「它们红 + 其余绿」时**照样把标签摘掉**。守卫 = tests/unit_ci_workflows/
       #  test_needs_changes_tail_job_coverage.py（用例 MC-110，现取 branch protection 的 required 名单比对，
       #  以后新增 required 门禁而忘了加进这里 ⇒ 该判据照样红）。
-      - case-coverage-gate
-      - case-trust-gate
-      - llm-sink-ledger
-      - ui-regression-check
     steps:
       - name: Remove review/needs-changes
         env:

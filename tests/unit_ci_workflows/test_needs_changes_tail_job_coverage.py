@@ -90,16 +90,11 @@ TAIL_JOBS = ("label-needs-changes", "clear-needs-changes")
 # 而是逐项冻结在 `declaration_gate_registry.json` 的 `frozen_declarations` 里
 # （`.github/…` 的那条判据族：**凡只设下界的冻结集合，成员必须逐项登记**，见 #5007②）。
 REQUIRED_PR_GATES = (
-    # 8 个 `if` 恰为 `github.event_name == 'pull_request'`（无路径过滤）的门禁
-    "case-coverage-gate",
-    "case-trust-gate",
-    "case-truth-check",
-    "danger-scan",
-    "gitleaks-scan",
-    "llm-sink-ledger",
-    "qa-growth-gate",
-    "ui-regression-check",
-    # 3 个无路径过滤、每个 PR 都跑的测试腿（名字即 job id）
+    # 2 个合流守卫 job（issue #9922 A：原 8 个单腿 + external-authorship 合流）——
+    # `if` 恰为 `github.event_name == 'pull_request'`（无路径过滤）
+    "case-guards",
+    "scan-guards",
+    # 2 个无路径过滤、每个 PR 都跑的测试腿
     "admin-api-test",
     "admin-web-test",
     "ci-workflow-tests",
