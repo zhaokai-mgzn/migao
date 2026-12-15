@@ -64,6 +64,26 @@
 
 **下发与打印（下一片）**
 
+### 打印页 URL 的来源（不新增环境变量）
+
+`print.station.page-base-url` 缺省值 = `https://merchant.${migao.public-domain}/print`，
+域名复用既有 `migao.public-domain`（部署期由 `MIGAO_PUBLIC_DOMAIN` 注入：测试 `migaozn.com` /
+生产 `cytda.com`）⇒ 同一份镜像在两条环境上各自拼出正确的公网地址，**不需要新增部署配置**，
+也不需要改 `deploy/swas/**`（那是 sensitive-path 守卫面）。本机调试需要指向 localhost 时，
+用环境变量 `PRINT_STATION_PAGE_BASE_URL` 覆盖即可。
+
+### 跨实例投递（多副本环境必须）
+
+2026-12-15 联调实测：测试环境同时跑 2 个 admin-api 副本 —— SSE 长连接落在 A，而「建任务 / 列表」
+落到 B ⇒ B 的内存里查不到连接，一律误判「打印站离线」（3/3 失败），而 A 的心跳还在正常推 ping。
+
+修法（保留推送语义，不退回轮询）：
+- 在线键 `printstation:online:<id>`（TTL 60s，连接建立/每次心跳刷新）⇒ **任何副本**的 `isOnline` 都读得到；
+- 频道 `printstation:dispatch`：本机没有连接时把 `{stationId,event,payload}` 发到频道，
+  **持有连接的那个副本**收到后写进自己的 SSE；
+- 没有 Redis 时（单实例/单测）自动降级为纯内存语义。
+- 判据：`PrintStationChannelTest`（含跨实例三条）+ 用例 ST-024。
+
 1. 用户在打印预览选打印机 → `POST /api/admin/print-station-jobs`（或打印预览的下发接口）。
 2. 服务器建任务（状态 `pending`），沿 SSE 推 `job` 事件（带一次性打印页 URL + 打印机名 + 纸型 mm）。
 3. 打印站：隐藏 WebView2 打开打印页 → 等页面就绪 → `PrintAsync`（PrinterName + PageWidth/Height）→ `POST` 回报结果。
