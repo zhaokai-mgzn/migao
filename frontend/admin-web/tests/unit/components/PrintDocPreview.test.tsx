@@ -6,6 +6,7 @@ import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/re
 
 import PrintDocPreview, { measureSheets } from '@/components/orders/PrintDocPreview'
 import { printBodyFontPt, printContentInsetMm, printPageBoxMm, printUsableBoxMm } from '@/lib/print-media'
+import { PRINT_TARGET_SPECS } from '@/lib/print-doc'
 
 /**
  * 打印前的**纸面自检层**（issue #5914）—— 判据三件事：
@@ -656,5 +657,151 @@ describe('打印流水入口：入口在表头、视图在本层内（issue #796
     )
     expect(screen.getByTestId('print-preview-paper')).toBeInTheDocument()
     expect(screen.queryByTestId('print-preview-logs')).toBeNull()
+  })
+})
+
+describe('纸型选择槽与单据标签纸型读数（issue #9868）', () => {
+  afterEach(() => {
+    cleanup()
+    localStorage.clear()
+  })
+
+  it('给了 mediaOptions + onMediaChange ⇒ 出现可访问的纸型选择器（radiogroup / radio），文案是人话、默认选中当前介质', () => {
+    const onMediaChange = vi.fn()
+    render(
+      <PrintDocPreview
+        target="sales"
+        title="销售单"
+        media="continuous-241x140"
+        mediaOptions={[
+          { media: 'continuous-241x140', label: '针式连续纸 241×140' },
+          { media: 'a4', label: 'A4' },
+        ]}
+        onMediaChange={onMediaChange}
+        onPrint={() => {}}
+        onClose={() => {}}
+      >
+        <div>单据</div>
+      </PrintDocPreview>
+    )
+
+    const group = screen.getByTestId('print-media-choice')
+    expect(group).toHaveAttribute('role', 'radiogroup')
+    expect(screen.getByTestId('print-media-option-continuous-241x140')).toHaveAttribute('role', 'radio')
+    expect(screen.getByTestId('print-media-option-continuous-241x140')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('print-media-option-continuous-241x140')).toHaveTextContent('针式连续纸 241×140')
+    expect(screen.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByTestId('print-media-option-a4')).toHaveTextContent('A4')
+    // 不把介质 id 暴露给商家
+    expect(group.textContent).not.toContain('continuous-241x140')
+
+    fireEvent.click(screen.getByTestId('print-media-option-a4'))
+    expect(onMediaChange).toHaveBeenCalledWith('a4')
+  })
+
+  it('不传 mediaOptions ⇒ 选择器不出现（其它单据 / 其它使用方逐字不变）', () => {
+    render(
+      <PrintDocPreview
+        target="quotation"
+        title="报价单"
+        media="a4"
+        onPrint={() => {}}
+        onClose={() => {}}
+      >
+        <div>单据</div>
+      </PrintDocPreview>
+    )
+    expect(screen.queryByTestId('print-media-choice')).toBeNull()
+  })
+
+  it('media 切到 A4 ⇒ 纸框尺寸（210mm × 297mm）与自检可用高度跟着变（同一组件、同一份纸型来源）', () => {
+    const { rerender } = render(
+      <PrintDocPreview
+        target="sales"
+        title="销售单"
+        media="continuous-241x140"
+        mediaOptions={[
+          { media: 'continuous-241x140', label: '针式连续纸 241×140' },
+          { media: 'a4', label: 'A4' },
+        ]}
+        onMediaChange={() => {}}
+        onPrint={() => {}}
+        onClose={() => {}}
+      >
+        <div>单据</div>
+      </PrintDocPreview>
+    )
+    expect(screen.getByTestId('print-preview-media')).toHaveTextContent('241mm × 140mm')
+    const paper = screen.getByTestId('print-preview-paper')
+    expect(paper.style.width).toBe('241mm')
+    expect(paper.style.minHeight).toBe('140mm')
+
+    rerender(
+      <PrintDocPreview
+        target="sales"
+        title="销售单"
+        media="a4"
+        mediaOptions={[
+          { media: 'continuous-241x140', label: '针式连续纸 241×140' },
+          { media: 'a4', label: 'A4' },
+        ]}
+        onMediaChange={() => {}}
+        onPrint={() => {}}
+        onClose={() => {}}
+      >
+        <div>单据</div>
+      </PrintDocPreview>
+    )
+    expect(screen.getByTestId('print-preview-media')).toHaveTextContent('210mm × 297mm')
+    expect(screen.getByTestId('print-preview-media')).toHaveTextContent('可用 186mm × 273mm')
+    expect(screen.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
+    expect(paper.style.width).toBe('210mm')
+    expect(paper.style.minHeight).toBe('297mm')
+  })
+
+  it('A4 自检按 A4 可用高度（273mm）判：内容 280mm ⇒ 如实报溢出（不静默裁内容）', async () => {
+    render(
+      <PrintDocPreview
+        target="sales"
+        title="销售单"
+        media="a4"
+        mediaOptions={[
+          { media: 'continuous-241x140', label: '针式连续纸 241×140' },
+          { media: 'a4', label: 'A4' },
+        ]}
+        onMediaChange={() => {}}
+        onPrint={() => {}}
+        onClose={() => {}}
+      >
+        <div data-print-sheet data-testid="tall-sheet" />
+      </PrintDocPreview>
+    )
+    // jsdom 没有排版：在自检的 setTimeout(0) 触底前给这张纸打桩「内容真实高度 = 280mm」
+    const sheet = screen.getByTestId('tall-sheet')
+    Object.defineProperty(sheet, 'scrollHeight', { value: 280 * MM_TO_PX, configurable: true })
+    Object.defineProperty(sheet, 'offsetHeight', { value: 280 * MM_TO_PX, configurable: true })
+    await waitFor(() => expect(screen.getByTestId('print-preview-check')).toHaveTextContent('超出'))
+    expect(screen.getByTestId('print-preview-media')).toHaveTextContent('可用 186mm × 273mm')
+    expect(screen.getByTestId('print-preview-check')).toHaveTextContent('超出纸长 7mm')
+  })
+
+  it('mediaOf 让单据标签行的纸型读数跟当前选择走（销售单切 A4 后标签显示 210×297mm）', () => {
+    render(
+      <PrintDocPreview
+        target="sales"
+        title="销售单"
+        media="a4"
+        docs={['quotation', 'sales']}
+        onSelect={() => {}}
+        mediaOf={(target) => (target === 'sales' ? 'a4' : PRINT_TARGET_SPECS[target].media)}
+        onPrint={() => {}}
+        onClose={() => {}}
+      >
+        <div>单据</div>
+      </PrintDocPreview>
+    )
+    // 默认（不传 mediaOf）销售单标签读 PRINT_TARGET_SPECS.sales.media = 241×140；这里必须跟着变成 A4
+    expect(screen.getByTestId('print-preview-doc-sales')).toHaveTextContent('210×297mm')
+    expect(screen.getByTestId('print-preview-doc-sales')).not.toHaveTextContent('241×140mm')
   })
 })

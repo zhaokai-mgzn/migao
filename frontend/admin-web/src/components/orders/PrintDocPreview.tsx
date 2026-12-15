@@ -136,6 +136,22 @@ export interface PrintDocPreviewProps {
   target: PrintTarget | null
   title: string
   media: PrintMediaId
+  /**
+   * **纸型选项**（issue #9868）：给了它就长出一排「纸型」选择（radio），由调用方决定业务上
+   * 可选的纸型（销售单 = 针式连续纸 241×140 / A4）与切换后做什么（调用方负责写本机偏好）。
+   *
+   * 🔴 通用预览层不写死「销售单的纸型」：这里只渲染调用方给的选项，点选只回调
+   * `onMediaChange`；不传 ⇒ 本层与改前逐字一致（报价单 / 加工单 / 水洗唛不受影响）。
+   */
+  mediaOptions?: readonly { media: PrintMediaId; label: string }[]
+  /** 换纸型（配合 `mediaOptions`）；调用方应当同时更新传给本层的 `media` */
+  onMediaChange?: (media: PrintMediaId) => void
+  /**
+   * 单据标签行的**纸型取法**（issue #9868）：默认读 `PRINT_TARGET_SPECS[doc].media`；
+   * 销售单可在预览层换纸型 ⇒ 调用方用本回调让标签读数跟当前选择走（标「A4 210×297mm」）。
+   * 不传 ⇒ 与改前逐字一致。
+   */
+  mediaOf?: (target: PrintTarget) => PrintMediaId
   /** 该单据（**同一个组件**，且**不传 `printTarget`** —— 预览实例永远不上纸） */
   children: ReactNode
   /** 点「打印」（由调用方经 `usePrintDoc().requestPrint` 走唯一入口） */
@@ -211,6 +227,9 @@ export default function PrintDocPreview({
   target,
   title,
   media,
+  mediaOptions,
+  onMediaChange,
+  mediaOf,
   children,
   onPrint,
   onClose,
@@ -446,6 +465,39 @@ export default function PrintDocPreview({
           </div>
         </div>
 
+        {/* ①b 纸型选择（issue #9868）：只渲染调用方给的选项（销售单 = 针式连续纸 / A4）——
+            通用层不写死业务；不传 ⇒ 本块不出现，其它单据行为逐字不变。 */}
+        {!logsOpen && mediaOptions && mediaOptions.length > 1 && onMediaChange && (
+          <div
+            className="flex flex-wrap items-center gap-2 border-b border-neutral-200 px-4 py-2"
+            role="radiogroup"
+            aria-label="打印纸型"
+            data-testid="print-media-choice"
+          >
+            <span className="text-xs text-neutral-500">纸型</span>
+            {mediaOptions.map((option) => {
+              const active = option.media === media
+              return (
+                <button
+                  key={option.media}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  data-testid={`print-media-option-${option.media}`}
+                  onClick={() => onMediaChange(option.media)}
+                  className={`inline-flex h-8 items-center whitespace-nowrap rounded-lg border px-3 text-sm transition-colors ${
+                    active
+                      ? 'border-primary-500 bg-primary-50 font-medium text-primary-700'
+                      : 'border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              )
+            })}
+          </div>
+        )}
+
         {/* ② 单据标签（issue #7544）＝ 同页多份单据时**唯一**的换单据入口；
             联合打印面板打开时（issue #7949，用户 2026-10-27「横着放置一行」「点击联合打印后顶部出现多选框进行勾选」）
             **同一行**切换成多选 chip —— 不另起一张竖排列表（竖排 4 行会把纸面预览挤掉一截）。
@@ -460,7 +512,8 @@ export default function PrintDocPreview({
             {docs.map((doc, i) => {
               const spec = PRINT_TARGET_SPECS[doc]
               const active = doc === target
-              const docBox = printPageBoxMm(spec.media)
+              // 纸型读数跟当前选择走（销售单切 A4 后标签行也显示 210×297mm；issue #9868）
+              const docBox = printPageBoxMm(mediaOf ? mediaOf(doc) : spec.media)
               const label = titleOf ? titleOf(doc) : spec.title
               const sheets = Math.max(1, sheetsOf?.(doc) ?? 1)
               const checked = !!batch && batch.selected.includes(doc)

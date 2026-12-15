@@ -127,7 +127,11 @@ vi.mock('@/components/orders', async (importOriginal) => {
   // 纸质销售单（三联纸 241mm×140mm，issue #5651）：同上 —— 入口按钮在本文件，
   // 纸面内容由 SalesDoc.test.tsx 覆盖。
   // ⚠️ `@/components/orders` 的 mock 少一个导出 ⇒ 渲染期直接抛（同 OrderUrgencyPanel 那条注释）
-  SalesDoc: () => <div data-testid="sales-doc">SalesDoc</div>,
+  SalesDoc: ({ media }: any) => (
+    <div data-testid="sales-doc" data-media={media ?? 'unset'}>
+      SalesDoc
+    </div>
+  ),
   CloseOrderModal: ({ open }: any) => open ? <div data-testid="close-modal">CloseModal</div> : null,
   LogisticsForm: ({ open }: any) => open ? <div data-testid="logistics-form">LogisticsForm</div> : null,
   RefundOrderModal: ({ open, onConfirm }: any) =>
@@ -154,6 +158,7 @@ vi.mock('@/components/orders', async (importOriginal) => {
 })
 
 import OrderDetailPage from '@/app/(dashboard)/orders/[id]/OrderDetail'
+import { SALES_PRINT_MEDIA_STORAGE_KEY } from '@/lib/sales-print-media'
 
 const mockOrder = {
   id: 'test-order-123',
@@ -198,6 +203,8 @@ describe('OrderDetailPage', () => {
   // ⇒ 只还原**自己创建的那个 spy**，不做文件级清场（issue #4773；同根因见 #4496 / #4497）。
 
   beforeEach(() => {
+  // 本机纸型偏好（issue #9868）落在 localStorage：每条用例从「没选过」开始，避免串味
+  localStorage.clear()
   poFixture.current = null
   mockRecordPrintLogs.mockReset().mockResolvedValue({ data: { data: { ids: ['pl-1'], printedAt: '2026-10-27T15:22:00+08:00' } } })
   mockListPrintLogs.mockReset().mockResolvedValue({ data: { data: [] } })
@@ -843,6 +850,131 @@ describe('OrderDetailPage', () => {
   it('打印用例跑完后 window.print 必须已还原（否则泄漏到后续用例 ⇒「没打印」类断言恒真/恒假）', () => {
     // 反向护栏：删掉上面那条用例的 `finally { printSpy.mockRestore() }` ⇒ 本判据必红。
     expect(vi.isMockFunction(window.print)).toBe(false)
+  })
+
+  // ===== 销售单纸型可选（issue #9868，用户 2026-12-15 逐字「应该让用户可以选择打印格式比较好，
+  // 万一其他客户想打印A4纸张呢」「切换后就变成了默认格式」）=====
+  // 判据：默认 241×140；切 A4 后 **预览纸框 / 预览里的 SalesDoc / 单据标签 / PDF MediaBox /
+  // 打印流水 mediaId** 五处一起变；切换记在本机（下次打开就是新的默认）；坏值回落默认；
+  // 其它单据不出现选择器；联合打印里的销售单也遵守当前选择。
+  it('销售单纸型选择（issue #9868）：默认 241×140，切 A4 后预览 / SalesDoc / PDF / 流水五处同步，并记住为下次默认', async () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
+    const fakeWindow = { closed: false, close: vi.fn(), location: { href: '' } }
+    const openSpy = vi
+      .spyOn(window, 'open')
+      .mockImplementation(() => fakeWindow as unknown as Window)
+    const savedCreate = URL.createObjectURL
+    ;(URL as unknown as { createObjectURL: unknown }).createObjectURL = vi.fn(() => 'blob:mock-pdf-url')
+    try {
+      mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
+      render(<OrderDetailPage />)
+      const user = userEvent.setup()
+      await screen.findAllByText(mockOrder.orderNo)
+      await user.click(screen.getByTestId('order-print-entry'))
+
+      // ① 默认 = 针式连续纸 241×140；选择器可访问（radiogroup + radio），文案是人话、不露介质 id
+      const choice = screen.getByTestId('print-media-choice')
+      expect(choice).toHaveAttribute('role', 'radiogroup')
+      expect(choice).toHaveAccessibleName('打印纸型')
+      expect(screen.getByTestId('print-media-option-continuous-241x140')).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByTestId('print-media-option-continuous-241x140')).toHaveTextContent('针式连续纸 241×140')
+      expect(screen.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'false')
+      expect(screen.getByTestId('print-media-option-a4')).toHaveTextContent('A4')
+      expect(choice).not.toHaveTextContent('continuous-241x140')
+      expect(screen.getByTestId('print-preview-media')).toHaveTextContent('241mm × 140mm')
+      expect(screen.getByTestId('sales-doc')).toHaveAttribute('data-media', 'continuous-241x140')
+
+      // ② 切 A4：预览纸框 / 预览里的 SalesDoc / 单据标签行 三处一起变，并写本机偏好
+      await user.click(screen.getByTestId('print-media-option-a4'))
+      expect(screen.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByTestId('print-preview-media')).toHaveTextContent('210mm × 297mm')
+      expect(screen.getByTestId('sales-doc')).toHaveAttribute('data-media', 'a4')
+      expect(screen.getByTestId('print-preview-doc-sales')).toHaveTextContent('210×297mm')
+      expect(localStorage.getItem(SALES_PRINT_MEDIA_STORAGE_KEY)).toBe('a4')
+
+      // ③ PDF 纸型跟当前选择走 + 流水 mediaId 同步（不调 window.print，仍走 PDF 通道）
+      await user.click(screen.getByTestId('print-preview-print'))
+      await waitFor(() => expect(mockBuildPdfFromPngBlob).toHaveBeenCalledTimes(1))
+      expect(mockBuildPdfFromPngBlob.mock.calls[0][1]).toBe('a4')
+      await waitFor(() => expect(mockRecordPrintLogs).toHaveBeenCalledTimes(1))
+      expect(mockRecordPrintLogs.mock.calls[0][1].docs[0].mediaId).toBe('a4')
+      expect(printSpy).not.toHaveBeenCalled()
+
+      // ④ 重新挂载（= 下次打开）⇒ 默认就是上次切到的 A4（「切换后就变成了默认格式」）
+      cleanup()
+      render(<OrderDetailPage />)
+      const user2 = userEvent.setup()
+      await screen.findAllByText(mockOrder.orderNo)
+      await user2.click(screen.getByTestId('order-print-entry'))
+      expect(screen.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByTestId('print-preview-media')).toHaveTextContent('210mm × 297mm')
+      expect(screen.getByTestId('sales-doc')).toHaveAttribute('data-media', 'a4')
+    } finally {
+      printSpy.mockRestore()
+      openSpy.mockRestore()
+      ;(URL as unknown as { createObjectURL: unknown }).createObjectURL = savedCreate
+    }
+  })
+
+  it('销售单纸型：本机记住的值是坏值 ⇒ 回落默认 241×140（不崩）', async () => {
+    localStorage.setItem(SALES_PRINT_MEDIA_STORAGE_KEY, 'not-a-paper')
+    mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
+    render(<OrderDetailPage />)
+    const user = userEvent.setup()
+    await screen.findAllByText(mockOrder.orderNo)
+    await user.click(screen.getByTestId('order-print-entry'))
+    expect(screen.getByTestId('print-media-option-continuous-241x140')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('print-preview-media')).toHaveTextContent('241mm × 140mm')
+    expect(screen.getByTestId('sales-doc')).toHaveAttribute('data-media', 'continuous-241x140')
+  })
+
+  it('纸型选择器只给销售单：其它单据（报价单）不出现，行为逐字不变（issue #9868）', async () => {
+    mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
+    render(<OrderDetailPage />)
+    const user = userEvent.setup()
+    await screen.findAllByText(mockOrder.orderNo)
+    await user.click(screen.getByTestId('order-print-entry'))
+    expect(screen.getByTestId('print-media-choice')).toBeInTheDocument()
+    await user.click(screen.getByTestId('print-preview-doc-quotation'))
+    expect(screen.queryByTestId('print-media-choice')).toBeNull()
+    expect(screen.getByTestId('print-preview-media')).toHaveTextContent('210mm × 297mm')
+  })
+
+  it('联合打印里的销售单也遵守当前选择的纸型（issue #9868）', async () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
+    const fakeWindow = { closed: false, close: vi.fn(), location: { href: '' } }
+    const openSpy = vi
+      .spyOn(window, 'open')
+      .mockImplementation(() => fakeWindow as unknown as Window)
+    const savedCreate = URL.createObjectURL
+    ;(URL as unknown as { createObjectURL: unknown }).createObjectURL = vi.fn(() => 'blob:mock-pdf-url')
+    try {
+      mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
+      render(<OrderDetailPage />)
+      const user = userEvent.setup()
+      await screen.findAllByText(mockOrder.orderNo)
+      await user.click(screen.getByTestId('order-print-entry'))
+      await user.click(screen.getByTestId('print-media-option-a4'))
+
+      // 联合打印：候选 = 报价单 → 销售单（顺序即出纸顺序）
+      await user.click(screen.getByTestId('print-batch-entry'))
+      await user.click(screen.getByTestId('print-batch-toggle-all'))
+      await user.click(screen.getByTestId('print-batch-start'))
+      expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 1/2')
+      // 第 1 张 = 报价单（HTML 打印）
+      await user.click(screen.getByTestId('print-preview-print'))
+      expect(printSpy).toHaveBeenCalledTimes(1)
+      await user.click(await screen.findByTestId('print-batch-next'))
+      // 第 2 张 = 销售单：PDF 纸型仍取当前选择的 A4
+      expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 2/2')
+      await user.click(await screen.findByTestId('print-preview-print'))
+      await waitFor(() => expect(mockBuildPdfFromPngBlob).toHaveBeenCalledTimes(1))
+      expect(mockBuildPdfFromPngBlob.mock.calls[0][1]).toBe('a4')
+    } finally {
+      printSpy.mockRestore()
+      openSpy.mockRestore()
+      ;(URL as unknown as { createObjectURL: unknown }).createObjectURL = savedCreate
+    }
   })
 
   it('报价单在页面级挂载一份（不进 Modal；每页只挂一份）', async () => {

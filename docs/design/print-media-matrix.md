@@ -28,7 +28,7 @@
 | `label-50x140` | 热敏 / 热转印（BLE 直打，通道归 #5052） | `size: 50mm 140mm; margin: 0`（整幅出图，纸边即版心）；🔴 **纸型固定**（issue #7979，2026-10-28 用户逐字「这样尺寸就能缩小到50*140」）—— 作废 #7816 的 150mm、#7960 的 119mm 与 #7776 的「纸长按内容撑开」；**上下各留白 15mm**（顶部 = 抬头首行距纸边；底部 = 码下沿距底部虚线；系统打印 `padding: 15mm 1.2mm 15mm` / 位图 `WASH_LABEL_TOP_BLANK_MM` + `WASH_LABEL_BOTTOM_CLEARANCE_MM`）；**二维码紧挨正文**（只隔 0.5mm 块距） | 否 | 1 | **11pt**（2026-10-27 客户要求 <120mm + 用户「字体小一号」；抬头 14pt） | **已实测（纸宽侧）**（#5646：容器 49.998mm 宽、正文右边界 48.799mm；点阵 140mm × 8 dots/mm = 1120px。140mm 扣掉上下各 15mm ⇒ 可用 110mm，满字段 15 行 = 102.18mm（余 7.82mm ≈ 1.6 行），17 行起裁 ⇒ 文字块被裁、码永不被裁，见 §2 下方） |
 | `label-50x80-option` | 热敏 / 热转印（BLE 直打，通道归 #5052） | `size: 50mm 80mm; margin: 0`（整幅出图，纸边即版心）；🔴 **水洗唛「专属唛」专用短纸**（issue #8107 立 50×100 → **issue #8163 改 50×80**，2026-10-30 用户逐字「1，那就再缩小到80mm」）；与 `label-50x140` **同一台机、同一条 50mm 卷**，只有纸长不同 ⇒ 同一份出纸里靠 CSS **命名页** `@page wash-label-option` 并存。⛔ **不复用 `label-50x80`**（入库标签、`measurement = pending-field-measurement`：把水洗唛挂到待实测介质上会削弱几何证据）；旧 id `label-50x100` 已**退场** | 否 | 1 | **11pt**（同 `label-50x140`；抬头 14pt / 专属唛副标题 **16pt 加粗**、只印语义名 `余料带回` / `绑带`） | **已实测（纸宽侧同 `label-50x140`）**（点阵 80mm × 8 dots/mm = 640px；**留白随纸长收窄到 8/8**：原来的上下各 15mm 是 140mm 纸的口径，80mm 纸仍按 15/15 就装不下内容 ⇒ 必然静默裁行；可用 80 − 8 − 8 = 64mm，抬头块 12.7mm（14pt + 16pt），满字段 **5 行** + 二维码 = 58.15mm ≤ 64mm（余 5.85mm），整张 ≈ 74.15mm ≤ 80mm，工艺折 1 行 = 62.81mm 仍装得下。预算真值两处：`wash-label-metrics.ts` 文件头 + `TaskCardPrint.tsx` 的【专属唛预算】段） |
 | `label-50x70` | 热敏 / 热转印（**工人端发货标签**，通道归 #7761/#7786） | `size: 50mm 70mm; margin: 0`（整幅出图）；🔴 **纸长按内容撑开**：宽度固定 50mm、长度由 `frontend/worker-h5/src/shipment.mjs` 的 `shipLabelLengthMm()` 按纸面内容算（70mm = **最短**，上限 150mm，issue #7776 仍对发货标签有效） | 否 | 1 | 9pt | **已实测**（#5646 纸宽侧；2026-10-25 纸长 60→70mm；点阵 560px = 最短 70mm） |
-| `continuous-241x140` | **针式点阵 + 连续纸 + 压感复写**（销售单系统打印自 issue #9864 起走 **PDF 通道**，见 §2.3） | `size: 241mm 140mm; margin: 0`（版面内缩 6mm 12mm 走容器 padding，2026-10-25）；PDF 通道的 `MediaBox` 由本行 `pageBoxMm` 换算（241×140mm → 683.15×396.85pt，图像铺满整页） | **是** | **3**（纸承担） | 9pt（**通用下限**，待实测） | 🚧 **待现场实测**（见 §5；含「边距 0 + 容器内缩」与 PDF 打印的真机对齐） |
+| `continuous-241x140` | **针式点阵 + 连续纸 + 压感复写**（销售单系统打印自 issue #9864 起走 **PDF 通道**；纸型自 issue #9868 起**可选**，默认本介质 / 可切 A4，见 §2.4） | `size: 241mm 140mm; margin: 0`（版面内缩 6mm 12mm 走容器 padding，2026-10-25）；PDF 通道的 `MediaBox` 由本行 `pageBoxMm` 换算（241×140mm → 683.15×396.85pt，图像铺满整页） | **是** | **3**（纸承担） | 9pt（**通用下限**，待实测） | 🚧 **待现场实测**（见 §5；含「边距 0 + 容器内缩」与 PDF 打印的真机对齐） |
 
 
 🔴 **整张矩阵的 `@page` 上下边距都必须是 0**（issue #7309 立口径 → **2026-10-25 收口到全矩阵**；
@@ -192,6 +192,42 @@ Chrome 把自己的页眉页脚（版式日期 / 文档标题 / 页面 URL / 页
 - 驱动里是否需登记自定义纸型 241×140（PDF 自带纸张尺寸，但驱动仍可能按自己的纸型缩放/切纸）；
 - PDF 打印时的上下/左右偏移（预览纸框的 6mm 12mm 内缩已烘进截图图像，MediaBox 无边距）；
 - Chrome PDF 预览的「实际大小 / 适合页面」默认值与两联 140mm 撕线对齐。
+
+## 2.4 销售单纸型可选：针式连续纸 241×140（默认）/ A4（issue #9868，2026-12-15）
+
+**用户裁定（2026-12-15，逐字）**：「现在销售单不是走A4纸打印了吧，这种应该让用户可以选择打印格式比较好，
+万一其他客户想打印A4纸张呢」；同日补充：「搞个默认格式，然后可以切换就行了」「切换后就变成了默认格式」。
+
+**形态**：
+
+- 销售单预览层（`PrintDocPreview`）出现「纸型」选择器（radiogroup，两个中文人话选项：
+  **针式连续纸 241×140** / **A4**；不露介质 id），随时可来回切；其它单据（报价单 / 加工单 / 水洗唛）
+  **不出现**选择器、行为逐字不变。
+- **默认 = 介质矩阵登记的销售单介质**（`PRINT_TARGET_SPECS.sales.media` = `continuous-241x140`）。
+- **切换后即成为新的默认**：本机 `localStorage` 记住（键 `migao.print.sales-media`，沿用
+  `print-printer.ts` 的 `migao.print.` 前缀；**不落服务端** —— 纸型是这台机器的外设事实）；
+  没有记录 / 坏值 / localStorage 不可用 ⇒ 回落 241×140，不崩。
+- **三处 media 同源**（`OrderDetail` 的 `salesMedia` 一处持有）：① 预览纸框 + 单据标签行读数
+  ② 预览里的 `SalesDoc`（`media={salesMedia}`）③ `printSalesPdf()` 的 PDF `MediaBox`
+  （`buildPdfFromPngBlob(png, salesMedia)`）；打印流水 `mediaId` 也跟当前选择。
+- **A4 仍走 PDF 通道**（不退回 HTML `window.print()`）：`MediaBox [0 0 595.28 841.89]` 由介质矩阵
+  `printPageBoxMm('a4')` 换算；`SalesDoc` 在非连续纸下**不再固定高度 / `overflow:hidden`**，
+  预览不裁内容，超出由既有纸面自检如实报（`measureSheets`）。
+- 联合打印（`batch`）里的销售单也遵守当前选择的 `salesMedia`。
+- 通用预览层只提供槽（`mediaOptions` / `onMediaChange` / `mediaOf`），**不写死销售单业务**。
+
+**判据**：
+
+- 单测：`frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx`（选择器可访问性 / 只渲染调用方给的选项 /
+  A4 纸框 210×297mm / `mediaOf` 标签读数）、`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`
+  （默认 241×140；切 A4 后预览纸框 / `SalesDoc` / 单据标签 / PDF `mediaId` / 流水五处同步；重挂载后
+  A4 成为默认；坏值回落；其它 target 无选择器；联合打印遵守选择）、
+  `frontend/admin-web/tests/unit/lib/sales-print-media.test.ts`（本机偏好读写 / 坏值 / 抛错不崩）、
+  `frontend/admin-web/tests/unit/lib/pdf-print.test.ts`（A4 `MediaBox [0 0 595.28 841.89]`）。
+- 真实 Chrome e2e：`tests/e2e/specs/orders/print-preview.spec.ts` 的「①-4」（切 A4 ⇒ 纸框 210×297mm +
+  PDF `MediaBox 595.28×841.89`；刷新后 A4 仍是默认；切回 241×140 ⇒ `MediaBox 683.15×396.85`）。
+- 类级守卫：`tests/unit_ci_workflows/test_sales_print_media_choice.py`（M1~M7 含注入式红证：
+  PDF 不跟选择走 / 预览 SalesDoc 不传 media / A4 MediaBox 写成 241×140 / A4 仍被连续纸定高裁剪 ⇒ 红）。
 
 ## 3. 分层（三层，别混）
 

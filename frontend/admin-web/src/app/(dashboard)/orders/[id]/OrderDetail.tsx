@@ -21,6 +21,8 @@ import ListLoadError from '@/components/common/ListLoadError'
 import { chipToneClasses, orderStatusChipFor } from '@/lib/status-chip'
 import { OrderProgressSteps, CloseOrderModal, LogisticsForm, RefundOrderModal, ProcessingOrderBlock, QuotationDoc, SalesDoc, ProcessingDoc, OrderUrgencyPanel, EditOrderContentModal, PrintDocPreview } from '@/components/orders'
 import { PRINT_TARGET_SPECS, printTargetTitle, usePrintBatch, usePrintDoc, type PrintTarget } from '@/lib/print-doc'
+import type { PrintMediaId } from '@/lib/print-media'
+import { SALES_PRINT_MEDIA_CHOICES, readSalesPrintMedia, saveSalesPrintMedia } from '@/lib/sales-print-media'
 // 洗水唛（issue #7902 从「加工单生产明细」页搬回销售订单页）：**同一份**数据映射与**同一份**纸面
 // （`toWashLabelInputs` + `TaskCardPrint`）—— 换入口不换字段口径，两条打印通道（系统 / 蓝牙）也照旧。
 import TaskCardPrint from '@/components/production/TaskCardPrint'
@@ -203,6 +205,29 @@ export default function OrderDetailPage() {
   const { printTarget, previewTarget, requestPrint, openPreview, selectPreview, closePreview } = usePrintDoc()
 
   /**
+   * 销售单**纸型选择**（issue #9868）：默认取介质矩阵登记的销售单介质（针式连续纸 241×140），
+   * 预览层里可切到 A4；**切换后即成为新的默认**（本机记住，下次打开沿用；读不到/坏值回落默认）。
+   *
+   * 🔴 本状态是销售单纸型的**唯一来源**：同时喂给 ① 预览纸框 + 单据标签读数 ② 预览里的 `SalesDoc`
+   * ③ `printSalesPdf()` 的 PDF MediaBox ④ 打印流水 `mediaId` —— 少喂一处就会「预览是 A4、出纸是
+   * 241×140」（或反过来）而没有任何东西报错。
+   */
+  const [salesMedia, setSalesMedia] = useState<PrintMediaId>(() =>
+    readSalesPrintMedia(PRINT_TARGET_SPECS.sales.media)
+  )
+  const selectSalesMedia = useCallback((media: PrintMediaId) => {
+    if (!SALES_PRINT_MEDIA_CHOICES.some((choice) => choice.media === media)) return
+    setSalesMedia(media)
+    saveSalesPrintMedia(media)
+  }, [])
+  /** 某个打印目标当前的介质（销售单跟用户选择走；其余 target 仍取介质矩阵登记值） */
+  const printMediaOf = useCallback(
+    (target: PrintTarget): PrintMediaId =>
+      target === 'sales' ? salesMedia : PRINT_TARGET_SPECS[target].media,
+    [salesMedia]
+  )
+
+  /**
    * 本页可打印的单据（issue #7902）—— **顺序 = 出纸顺序**，也是联合打印面板里的排序：
    * 报价单（客户先确认）→ 销售单（随货）→ 加工单/面料单（下车间）→ 水洗唛（缝到帘上）。
    *
@@ -256,7 +281,7 @@ export default function OrderDetailPage() {
       const docs = targets.map((target) => ({
         docType: target,
         docTitle: printTargetTitle(target, processingOrder ? orderKindOf(processingOrder) : null),
-        mediaId: PRINT_TARGET_SPECS[target].media,
+        mediaId: target === 'sales' ? salesMedia : PRINT_TARGET_SPECS[target].media,
         // 水洗唛一部位一张 ⇒ 张数按纸面行清单数（不是 1）；其余单据一次一份
         sheets: target === 'labels' ? Math.max(1, washLabels.length) : 1,
         channel,
@@ -269,7 +294,7 @@ export default function OrderDetailPage() {
           // 留痕是旁路：失败不得阻断打印（同既有打印计数纪律）
         })
     },
-    [order?.id, processingOrder, batch.batchId, washLabels.length],
+    [order?.id, processingOrder, batch.batchId, washLabels.length, salesMedia],
   )
 
   /**
@@ -289,7 +314,8 @@ export default function OrderDetailPage() {
       try {
         if (!paper) throw new Error('打印预览的纸面还没渲染出来，无法生成销售单 PDF')
         const { blob: png, skippedImages } = await captureNodeToPngBlob(paper, { scale: 3 })
-        const pdf = await buildPdfFromPngBlob(png, PRINT_TARGET_SPECS.sales.media)
+        // 纸型跟着预览层当前选择走（默认 241×140 / 可切 A4）—— 与预览纸框、SalesDoc 同源
+        const pdf = await buildPdfFromPngBlob(png, salesMedia)
         const note = skippedImages > 0 ? `（${skippedImages} 张图片未取到，PDF 里可能缺失）` : ''
         if (pdfWindow && !pdfWindow.closed) {
           const url = URL.createObjectURL(pdf)
@@ -739,7 +765,12 @@ export default function OrderDetailPage() {
         // 标题按**作业单两型**给名（issue #7891：成品帘 ⇒「加工单」、面料单 ⇒「面料单」）；
         // 其余单据位仍取 `PRINT_TARGET_SPECS`（那是**目标位**的名字，见 `lib/print-doc.ts`）
         title={previewTarget ? printTargetTitle(previewTarget, workDocKind) : ''}
-        media={previewTarget ? PRINT_TARGET_SPECS[previewTarget].media : 'a4'}
+        media={previewTarget ? printMediaOf(previewTarget) : 'a4'}
+        // 纸型选择只给销售单（其它单据无此选择器、行为逐字不变；issue #9868）
+        mediaOptions={previewTarget === 'sales' ? SALES_PRINT_MEDIA_CHOICES : undefined}
+        onMediaChange={previewTarget === 'sales' ? selectSalesMedia : undefined}
+        // 单据标签行的纸型读数跟当前选择走（销售单切 A4 后标签行也显示 210×297mm）
+        mediaOf={printMediaOf}
         onPrint={() => previewTarget && printDoc(previewTarget)}
         onClose={() => {
           // 关层 = 连带结束联合打印（否则下一次打开还在「第 2/3 张」里，商家会以为要接着打）
@@ -776,7 +807,9 @@ export default function OrderDetailPage() {
       >
         {/* `inline` = 原地渲染进真尺寸纸框（不 portal 到 body，issue #5914） */}
         {previewTarget === 'quotation' && <QuotationDoc order={order} inline />}
-{previewTarget === 'sales' && <SalesDoc order={order} shipments={shipments} />}
+        {previewTarget === 'sales' && (
+          <SalesDoc order={order} shipments={shipments} media={salesMedia} />
+        )}
         {previewTarget === 'processing' && processingOrder && (
           <ProcessingDoc order={order} processingOrder={processingOrder} inline />
         )}

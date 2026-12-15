@@ -115,6 +115,25 @@ describe('销售单 PDF 字节拼装（issue #9864）', () => {
     expect(Array.from(bytes.slice(0, 8))).toEqual([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34])
   })
 
+  it('②b A4 介质 MediaBox = [0 0 595.28 841.89]（210mm × 297mm，由介质矩阵给；不是 241×140）', () => {
+    const a4 = printPageBoxMm('a4')
+    expect(a4).toEqual({ widthMm: 210, heightMm: 297 })
+    const bytes = buildSinglePageImagePdf({
+      jpeg: FAKE_JPEG,
+      pixelWidth: 2480,
+      pixelHeight: 3508,
+      widthMm: a4.widthMm,
+      heightMm: a4.heightMm,
+    })
+    const text = latin1(bytes)
+    // 210mm → 595.28pt、297mm → 841.89pt（72/25.4）
+    expect(text).toContain('/MediaBox [0 0 595.28 841.89]')
+    // 反向：连续纸的 pt 绝不能被写进 A4 的 MediaBox（纸型错了 = 打废纸）
+    expect(text).not.toContain('683.15')
+    expect(text).not.toContain('396.85')
+    expect(text).toContain('/Count 1')
+  })
+
   it('⑤ 参数守卫：纸张 / 像素 / 图片字节不合法时抛错（不产出一份坏 PDF）', () => {
     expect(() => build({ widthMm: 0 })).toThrow(/纸张尺寸/)
     expect(() => build({ heightMm: -1 })).toThrow(/纸张尺寸/)

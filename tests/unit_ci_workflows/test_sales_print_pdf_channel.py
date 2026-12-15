@@ -99,8 +99,16 @@ def _pdf_route_problems(page_code: str) -> list[str]:
         problems.append("没有调用 captureNodeToPngBlob —— 预览纸框没截成图")
     if "buildPdfFromPngBlob(" not in page_code:
         problems.append("没有调用 buildPdfFromPngBlob —— 没生成 PDF")
-    if "PRINT_TARGET_SPECS.sales.media" not in page_code:
-        problems.append("PDF 纸型没有从 `PRINT_TARGET_SPECS.sales.media`（介质矩阵）取")
+    if "readSalesPrintMedia(PRINT_TARGET_SPECS.sales.media)" not in page_code:
+        problems.append(
+            "销售单纸型的默认值没有从 `PRINT_TARGET_SPECS.sales.media`（介质矩阵）取 —— "
+            "issue #9868 起默认仍是矩阵登记的 241×140，用户切换只是覆盖默认"
+        )
+    if not re.search(r"buildPdfFromPngBlob\(\s*png\s*,\s*salesMedia\s*\)", page_code):
+        problems.append(
+            "PDF 纸型没有跟用户选择的销售单纸型走（应为 `buildPdfFromPngBlob(png, salesMedia)`）—— "
+            "issue #9868：切了 A4 却仍出 241×140 的 PDF"
+        )
     if "downloadBlob(" not in page_code:
         problems.append("弹窗被拦时没有下载降级（downloadBlob）—— 会静默失败")
     if "toast.warning(" not in page_code and "toast.info(" not in page_code:
@@ -191,9 +199,14 @@ def test_discriminating_power():
     no_fallback = page.replace("downloadBlob(pdf, fileName)", "void 0", 1)
     assert no_fallback != page, "R2 注入（downloadBlob）未生效"
     assert _pdf_route_problems(no_fallback), "删掉弹窗拦截降级却没判红 ⇒ R2 是空判据"
-    wrong_media = page.replace("PRINT_TARGET_SPECS.sales.media", "'a4'", 1)
+    # issue #9868：切了纸型却仍把介质矩阵登记值（241×140）传给 PDF ⇒ 红
+    wrong_media = page.replace(
+        "buildPdfFromPngBlob(png, salesMedia)",
+        "buildPdfFromPngBlob(png, PRINT_TARGET_SPECS.sales.media)",
+        1,
+    )
     assert wrong_media != page, "R2 注入（介质）未生效"
-    assert _pdf_route_problems(wrong_media), "纸型写死不从矩阵取却没判红 ⇒ R2 是空判据"
+    assert _pdf_route_problems(wrong_media), "PDF 纸型不跟用户选择走却没判红 ⇒ R2 是空判据"
     assert _pdf_route_problems(page) == []  # 对照
 
     # R3 红证：把 @page / printPageRule 加回 SalesDoc

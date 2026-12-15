@@ -198,6 +198,104 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(page.getByText(/已在新标签页打开.*点右上角打印/).first()).toBeVisible()
   })
 
+  test('①-4 销售单纸型可选（issue #9868）：切 A4 ⇒ 纸框 210×297mm + MediaBox 595.28×841.89；切回 241×140 ⇒ 683.15×396.85（真 Chrome）', async ({ page }) => {
+    await mockOrderApi(page, baseOrder(2))
+    await page.goto(`/orders/${ORDER_ID}`)
+    await expect(page.getByTestId('order-print-entry')).toBeVisible()
+
+    const installPdfProbe = async () => {
+      await page.evaluate(() => {
+        ;(window as unknown as { __printCalls: number }).__printCalls = 0
+        window.print = () => {
+          ;(window as unknown as { __printCalls: number }).__printCalls += 1
+        }
+        const original = URL.createObjectURL.bind(URL)
+        ;(window as unknown as { __pdfUrls: string[] }).__pdfUrls = []
+        URL.createObjectURL = (blob: Blob) => {
+          const url = original(blob)
+          ;(window as unknown as { __pdfUrls: string[] }).__pdfUrls.push(url)
+          return url
+        }
+      })
+    }
+
+    const readPdfText = async (url: string) =>
+      page.evaluate(async (blobUrl: string) => {
+        const response = await fetch(blobUrl)
+        const bytes = new Uint8Array(await response.arrayBuffer())
+        let text = ''
+        for (let i = 0; i < bytes.length; i += 1) text += String.fromCharCode(bytes[i])
+        return text
+      }, url)
+
+    await page.getByTestId('order-print-entry').click()
+    await expect(page.getByTestId('print-preview')).toBeVisible()
+    // 默认 = 针式连续纸 241×140（选择器可见、可点、文案不露介质 id）
+    const choice = page.getByTestId('print-media-choice')
+    await expect(choice).toBeVisible()
+    await expect(choice).toHaveAttribute('role', 'radiogroup')
+    await expect(page.getByTestId('print-media-option-continuous-241x140')).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'false')
+    await expect(page.getByTestId('print-preview-paper')).toHaveAttribute('style', /width:\s*241mm/)
+    await expect(page.getByTestId('print-preview-paper')).toHaveAttribute('style', /min-height:\s*140mm/)
+
+    // 切 A4 ⇒ 纸框真尺寸 210×297mm、可用 186×273mm、自检仍装得下（2 行明细）
+    await page.getByTestId('print-media-option-a4').click()
+    await expect(page.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByTestId('print-preview-media')).toContainText('210mm × 297mm')
+    await expect(page.getByTestId('print-preview-media')).toContainText('可用 186mm × 273mm')
+    await expect(page.getByTestId('print-preview-check')).toContainText('装得下')
+    await expect(page.getByTestId('print-preview-paper')).toHaveAttribute('style', /width:\s*210mm/)
+    await expect(page.getByTestId('print-preview-paper')).toHaveAttribute('style', /min-height:\s*297mm/)
+    // 单据标签行的纸型读数也跟着变（不是仍显示 241×140）
+    await expect(page.getByTestId('print-preview-doc-sales')).toContainText('210×297mm')
+
+    // 刷新页面 ⇒ 切换后的 A4 已成为新的默认（localStorage 记住，真浏览器实测）
+    await page.reload()
+    await expect(page.getByTestId('order-print-entry')).toBeVisible()
+    await page.getByTestId('order-print-entry').click()
+    await expect(page.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByTestId('print-preview-media')).toContainText('210mm × 297mm')
+
+    // 点打印 ⇒ 新标签页 PDF 的 MediaBox 是 A4（595.28 × 841.89pt，/Count 1），不退回 241×140
+    await installPdfProbe()
+    let popupPromise = page.waitForEvent('popup')
+    await page.getByTestId('print-preview-print').click()
+    const a4Popup = await popupPromise
+    expect(a4Popup).toBeTruthy()
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __pdfUrls?: string[] }).__pdfUrls?.length ?? 0))
+      .toBe(1)
+    const a4Url = await page.evaluate(() => (window as unknown as { __pdfUrls: string[] }).__pdfUrls[0])
+    const a4Text = await readPdfText(a4Url)
+    expect(a4Text).toContain('/MediaBox [0 0 595.28 841.89]')
+    expect(a4Text).toContain('/Count 1')
+    expect((a4Text.match(/\/Type \/Page\b/g) || []).length).toBe(1)
+    expect(a4Text).not.toContain('683.15')
+    expect(a4Text).not.toContain('396.85')
+    expect(await page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls)).toBe(0)
+
+    // 切回 241×140 ⇒ 纸框 241×140，再打 ⇒ MediaBox 683.15 × 396.85
+    await page.getByTestId('print-media-option-continuous-241x140').click()
+    await expect(page.getByTestId('print-media-option-continuous-241x140')).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByTestId('print-preview-paper')).toHaveAttribute('style', /width:\s*241mm/)
+    await expect(page.getByTestId('print-preview-paper')).toHaveAttribute('style', /min-height:\s*140mm/)
+    popupPromise = page.waitForEvent('popup')
+    await page.getByTestId('print-preview-print').click()
+    const backPopup = await popupPromise
+    expect(backPopup).toBeTruthy()
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __pdfUrls?: string[] }).__pdfUrls?.length ?? 0))
+      .toBe(2)
+    const backUrl = await page.evaluate(() => (window as unknown as { __pdfUrls: string[] }).__pdfUrls[1])
+    const backText = await readPdfText(backUrl)
+    expect(backText).toContain('/MediaBox [0 0 683.15 396.85]')
+    expect(backText).toContain('/Count 1')
+    expect(backText).not.toContain('595.28')
+    expect(backText).not.toContain('841.89')
+    expect(await page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls)).toBe(0)
+  })
+
   test('①-2 打印不跟状态挂钩（issue #7544）：已关闭的单子照样能打开打印层、能选单据、能出纸', async ({ page }) => {
     // 改前（#6434 的状态矩阵）`closed` / `refund` ⇒ **一张单据都打不出来**（入口被状态吃掉）
     await mockOrderApi(page, { ...baseOrder(), status: 'closed' })
