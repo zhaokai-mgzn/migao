@@ -2,6 +2,7 @@ package com.migao.admin.controller;
 
 import com.migao.admin.entity.ProcessingOrder;
 import com.migao.admin.service.ProcessingOrderShortLinkService;
+import com.migao.admin.service.PrintedCodeFallback;
 import com.migao.admin.service.WorkerShortLinkService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -73,6 +74,7 @@ public class ProcessingOrderShortLinkController {
 
     private final ProcessingOrderShortLinkService processingOrderShortLinkService;
     private final WorkerShortLinkService workerShortLinkService;
+    private final PrintedCodeFallback printedCodeFallback;
 
     /**
      * 加工单短码 ⇒ 302 报工页。
@@ -87,6 +89,10 @@ public class ProcessingOrderShortLinkController {
     public ResponseEntity<Void> resolve(@PathVariable("shortCode") String shortCode) {
         ProcessingOrder order = processingOrderShortLinkService.resolve(shortCode);
         if (order == null) {
+            String fallback = printedCodeFallback.fallbackLocation("o", shortCode);
+            if (fallback != null) {
+                return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(fallback)).build();
+            }
             return ResponseEntity.notFound().build();
         }
         if (!StringUtils.hasText(order.getQrToken())) {

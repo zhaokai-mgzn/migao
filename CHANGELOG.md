@@ -248,6 +248,17 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 测试域可把「本库没有、形态合法」的已印短码 302 到生产（2026-12-16，issue #9888）
+
+- 新增配置 `migao.worker.printed-code-fallback-origin`（env `PRINTED_CODE_FALLBACK_ORIGIN`，空 = 关闭，生产不配）。
+  **只在测试机**配成 `https://app.cytda.com`：`GET /s|o|i/{短码}` 在本库查不到、但短码形态合法时，302 到
+  `{fallback}{s|o|i}/{归一化短码}` —— 已缝在布上的旧水洗唛 / 加工单纸 / 入库标签（主机是 `app.migaozn.com`）可落到生产。
+- 不变量：未配置 / 短码形态不合法 ⇒ 维持 404；已撤销（token 置 NULL）⇒ 仍 410，不转发；`/s/{短码}/json` 不转发；
+  短码形态判定与归一化仍只有 `WorkerShortLinkService#normalize` 一份（类级守卫）。
+- 判据：三个短链控制器测试新增兜底正反例 + `test_public_code_spaces_are_disjoint.py` 的复用守卫；
+  测试机需在 `.env.admin-api` 加 `PRINTED_CODE_FALLBACK_ORIGIN=https://app.cytda.com` 后生效。
+- 未闭环：真机需拿一条已缝出去的真实生产短码在测试域扫，确认落到 `app.cytda.com` 报工页（或该码已撤销的 410）。
+
 ### 生意管家打印站：设置 → 打印站 + 打印预览可把单据发给在线打印站静默出纸（2026-12-15，issue #9871）
 
 - **打印预览**：新增可选增强「打印站打印」——列出**在线**打印站的打印机（打印机名 · 打印站名），选中点「发送」→ 服务器沿 SSE 长连接推给那台电脑上的打印站，由它静默出纸；**没有打印站 / 全离线不占位**；原来的「打印」按钮（`window.print()` 系统对话框）完全不动，未装打印站的门店零变化。

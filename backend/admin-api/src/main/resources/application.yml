@@ -181,6 +181,9 @@ migao:
     #   也不许静默用缺省值（断言 = deploy/swas/deploy.sh 的 `printed_code_domain_assert`）。
     # 缺省值逐字不变（`https://app.migaozn.com`）⇒ 测试环境行为与改前一致。
     short-link-base-url: "https://app.${migao.public-domain}"
+    # 已印出去的码兜底（issue #9888）：仅**测试域**配成生产入口（如 https://app.cytda.com），
+    # 让测试库里不存在的「形态合法短码」302 到生产；空 = 关闭（生产**不配**，不会自环）。
+    printed-code-fallback-origin: ${PRINTED_CODE_FALLBACK_ORIGIN:}
   inbound-label:
     landing-path: ${INBOUND_LABEL_LANDING_PATH:/b/}
   # 物流取号（issue #9573 P1a）：**已开发、暂不开放**的产品开关（用户 2026-12-04 裁定）。
