@@ -266,6 +266,10 @@
       "table": "orders",
       "handling": "none",
       "note": "存量写入点，因 issue #9761（V233）给 orders 加了部分唯一索引 uk_orders_tenant_external_order_no 才进入扫描面（此前 orders 的唯一性只有列级 UNIQUE(order_no)，本判据的解析面只认 CREATE UNIQUE INDEX）。**如实登记为缺口**：正常建单路径不写 external_order_no（NULL ⇒ 部分索引不参与），因此这根索引对本写入点不构成冲突面；真实残余 = order_no 生成器（随机 5 位 + 原子序列）撞号时无冲突映射，会冒泡 5xx。补法另开包（不在 #9761 射程内）。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationPositionCommandService.java::productionOperationPositionMapper": {
+      "table": "production_operation_positions",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationPositionCommandService.java"
     }
   }
 }

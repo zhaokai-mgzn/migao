@@ -169,7 +169,16 @@ public class ProductionOperationPositionCommandService {
                 .updatedAt(now)
                 .deleted(0)
                 .build();
-        productionOperationPositionMapper.insert(row);
+        try {
+            productionOperationPositionMapper.insert(row);
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            // 并发窗口：两个请求同时通过上面的存在性检查 ⇒ 后到者撞唯一索引。
+            // 冲突映射（不是 500）：与上面的重复护栏同一条 422 + 可行动文案（unique_write_ledger 已登记）。
+            details.add(BusinessException.detail("logical_name",
+                    "「" + logicalName + "」已有价目行 —— 请直接改价（不要重复补一行）"));
+            throw BusinessException.validationError("补价目行未通过校验（1 条问题）", details,
+                    "同一 (租户, 逻辑名) 只允许一条未删价目行");
+        }
         log.info("补价目行: tenantId={}, rowId={}, logicalName={}, position={}, unitPrice={}",
                 tenantId, row.getId(), logicalName, row.getPosition(), unitPrice);
         return productionRoutingReadService.positionRowView(tenantId, row);
