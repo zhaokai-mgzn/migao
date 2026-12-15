@@ -13,6 +13,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui'
+import { SELECT_CONTROL } from '@/components/ui/Select'
 import { extractApiErrorMessage } from '@/lib/api-error'
 import { printStationApi, type PrintStationDocTarget, type PrintStationView } from '@/lib/api'
 
@@ -101,7 +102,7 @@ export default function PrintStationPicker({ docTarget, orderId, mediaId }: Prin
         onChange={(event) => setSelected(event.target.value)}
         data-testid="print-station-select"
         aria-label="选择打印站打印机"
-        className="h-8 rounded-md border border-neutral-300 bg-white px-2 text-xs text-neutral-800 outline-none focus:border-primary-400"
+        className={SELECT_CONTROL}
       >
         <option value="">打印站打印…</option>
         {options.map((option) => (

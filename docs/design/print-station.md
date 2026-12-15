@@ -77,12 +77,12 @@
 
 ## 5. 数据模型
 
-**`print_stations`（V237，已落地）**：id、tenant_id、name、token_hash（唯一）、platform、agent_version、
+**`print_stations`（V239，已落地）**：id、tenant_id、name、token_hash（唯一）、platform、agent_version、
 printers（JSONB：`[{name, isDefault}]`）、last_seen_at、created_by、created_at、updated_at、revoked_at、deleted。
 
-**`print_station_pair_codes`（V237，已落地）**：id、tenant_id、code（唯一）、expires_at、used_at、created_by、created_at。
+**`print_station_pair_codes`（V239，已落地）**：id、tenant_id、code（唯一）、expires_at、used_at、created_by、created_at。
 
-**`print_station_jobs`（V238，已落地）**：id、tenant_id、station_id、printer_name、doc_target、order_id、media_id、
+**`print_station_jobs`（V240，已落地）**：id、tenant_id、station_id、printer_name、doc_target、order_id、media_id、
 print_token_hash（只存 SHA-256）、print_token_expires_at / print_token_used_at（10 分钟 + 一次性）、
 status（pending/dispatched/printing/succeeded/failed）、error_message、created_by、created_at、dispatched_at、printing_at、finished_at。
 纸型 mm **不落库**（真值只在 `print-media.json`，打印页把纸型尺寸交给打印站）。
@@ -127,8 +127,8 @@ status（pending/dispatched/printing/succeeded/failed）、error_message、creat
 
 | 切片 | 内容 | 状态 |
 |---|---|---|
-| 1 | admin-api：V237 表 + 配对码 / 设备 token / 打印机上报 / 列表 / 撤销 / SSE 通道 + 单测 + 用例 ST-015~018 | 本 PR（已合入分支） |
-| 2 | admin-api：`print_station_jobs` 表 + 建任务 / SSE 下发 / 结果回报 + 打印页一次性 token 端点（V238 / 单测 / 用例 ST-019~020） | 本 PR（同一分支） |
+| 1 | admin-api：V239 表 + 配对码 / 设备 token / 打印机上报 / 列表 / 撤销 / SSE 通道 + 单测 + 用例 ST-015~018 | 本 PR（已合入分支） |
+| 2 | admin-api：`print_station_jobs` 表 + 建任务 / SSE 下发 / 结果回报 + 打印页一次性 token 端点（V240 / 单测 / 用例 ST-019~020） | 本 PR（同一分支） |
 | 3 | admin-web：打印页 `/print/<token>`（已落地：复用 *Doc 组件 + print-media.json）；设置 → 打印站页；打印预览打印机选择 | 部分（打印页已落地） |
 | 4 | 客户端独立仓 `migao-print-station`：托盘 / 配对 / SSE / 隐藏 WebView2 / `PrintAsync` / 结果回报 | 待做 |
 | 5 | 纸型 → 打印机默认映射（每店），按单据自动选打印机 | 待做 |

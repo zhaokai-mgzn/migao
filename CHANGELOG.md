@@ -216,7 +216,7 @@
 
 - **打印预览**：新增可选增强「打印站打印」——列出**在线**打印站的打印机（打印机名 · 打印站名），选中点「发送」→ 服务器沿 SSE 长连接推给那台电脑上的打印站，由它静默出纸；**没有打印站 / 全离线不占位**；原来的「打印」按钮（`window.print()` 系统对话框）完全不动，未装打印站的门店零变化。
 - **设置 → 打印站**（`/settings/print-stations`，权限 `system:manage`，入口在「企业信息」域）：生成 6 位一次性配对码（10 分钟）、看已配对打印站（在线态 / 本机打印机 / 版本）、撤销（软删 + 断 SSE 长连接）。
-- **服务端**：`print_stations` / `print_station_pair_codes` / `print_station_jobs`（V237 / V238）；设备 token（库里只存 SHA-256）、配对码一次消费、任务状态机（pending → dispatched → printing → succeeded/failed）、一次性打印页 token（10 分钟、只存哈希）+ `/print/<token>` 打印页（复用现有 *Doc 组件与 print-media.json）。
+- **服务端**：`print_stations` / `print_station_pair_codes` / `print_station_jobs`（V239 / V240）；设备 token（库里只存 SHA-256）、配对码一次消费、任务状态机（pending → dispatched → printing → succeeded/failed）、一次性打印页 token（10 分钟、只存哈希）+ `/print/<token>` 打印页（复用现有 *Doc 组件与 print-media.json）。
 - 客户端在独立仓 `zhaokai-mgzn/migao-print-station`（Windows 托盘 + WebView2 `PrintAsync`）。
 - 判据：`PrintStation*Test` / `print-station-page.test.tsx` / `PrintStationPicker.test.tsx` / `settings-print-stations.test.tsx`。
 

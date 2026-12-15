@@ -5217,9 +5217,9 @@ CREATE INDEX IF NOT EXISTS idx_print_station_pair_codes_tenant
     ON print_station_pair_codes (tenant_id, created_at DESC);
 
 COMMENT ON TABLE print_stations IS
-    '生意管家打印站（V237，issue #9871）：带打印机的电脑上的常驻代理 = 一台设备，不绑 ERP 账号。';
+    '生意管家打印站（V239，issue #9871）：带打印机的电脑上的常驻代理 = 一台设备，不绑 ERP 账号。';
 COMMENT ON TABLE print_station_pair_codes IS
-    '打印站配对码（V237，issue #9871）：一次性、短时效；打印站用码换设备 token（库里只存 token 哈希）。';
+    '打印站配对码（V239，issue #9871）：一次性、短时效；打印站用码换设备 token（库里只存 token 哈希）。';
 
 CREATE TABLE IF NOT EXISTS print_station_jobs (
     id BIGSERIAL PRIMARY KEY,
@@ -5254,4 +5254,4 @@ CREATE INDEX IF NOT EXISTS idx_print_station_jobs_station
     ON print_station_jobs (station_id, created_at DESC);
 
 COMMENT ON TABLE print_station_jobs IS
-    '生意管家打印站任务（V238，issue #9871）：一次 = 某单据 → 某打印站的某台打印机；打印页 token 只存哈希、一次性、10 分钟。';
+    '生意管家打印站任务（V240，issue #9871）：一次 = 某单据 → 某打印站的某台打印机；打印页 token 只存哈希、一次性、10 分钟。';
