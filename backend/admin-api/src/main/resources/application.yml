@@ -212,6 +212,18 @@ aliyun:
     # 生产环境严禁配置该变量；接入真实短信服务后整体移除（技术债 Issue #2616）。
     bypass-code: ${SMS_BYPASS_CODE:}
 
+# 发货单生成后给订单客户发告知短信（issue #9889）
+# ⚠️ 测试 / 本地环境**没有接入短信服务** ⇒ 缺省关闭（SHIPMENT_NOTICE_SMS_ENABLED 缺省 false），
+#    行为与改前逐字相同；只有生产显式置 true。开启后仍需 aliyun.sms 凭据齐全 + 模板码非空，
+#    缺一即跳过并留 INCIDENT_SHIPMENT_NOTICE_SMS_SKIPPED 痕迹（不静默声称已发送）。
+#    模板变量契约：${orderNo} 订单号 / ${logisticsCompany} 承运商 /
+#                  ${trackingNo} 物流单号 / ${summary} 订单摘要（≤35 字）
+shipment:
+  notice:
+    sms:
+      enabled: ${SHIPMENT_NOTICE_SMS_ENABLED:false}
+      template-code: ${SHIPMENT_NOTICE_SMS_TEMPLATE_CODE:}
+
 # 微信小程序配置
 wechat:
   mini:

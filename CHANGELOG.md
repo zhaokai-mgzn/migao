@@ -22,6 +22,19 @@
   `backend/admin-api/src/test/java/com/migao/admin/config/PrintedCodeBaseUrlConfigTest.java`
   （`StandardEnvironment` + `YamlPropertySourceLoader` 真解析占位符）。
 
+### 发货单生成后自动给订单客户发告知短信（含物流单号 + 订单摘要；仅生产开启）（2026-12-15，issue #9889）
+
+- **改后**：发货单落成（工人发货 / 商家发货**两条路**）后，给订单上的客户手机号发一条告知短信，
+  内容用阿里云模板：订单号 + 承运商 + **物流单号** + **订单摘要**（首个商品名、项数、金额；≤35 字）。
+- **只在生产开启**：开关缺省关闭（`SHIPMENT_NOTICE_SMS_ENABLED`，缺省 `false`）—— 测试 / 本地环境
+  没接短信服务，不配置就**一条都不发、也不调用任何外部接口**，行为与改前逐字相同。
+  生产需同时配 `SHIPMENT_NOTICE_SMS_TEMPLATE_CODE`（发货通知模板，**与验证码模板不是同一个**，需先在
+  阿里云控制台报备）；缺凭据 / 缺模板码 ⇒ 跳过并留 `INCIDENT_SHIPMENT_NOTICE_SMS_SKIPPED` 痕迹，不静默声称已发。
+- **不影响发货**：短信在**事务提交之后**才发（回滚 ⇒ 零短信），且短信失败只留
+  `INCIDENT_SHIPMENT_NOTICE_SMS_FAILED` 痕迹，发货照旧成功；客户手机号缺失 / 非法 ⇒ 跳过（不猜号码）。
+- 判据：`ShipmentNoticeNotifierTest`（12 条：缺省关闭 / 恰好一条且变量逐值一致 / 失败不冒泡 / 手机号缺失非法跳过 /
+  提交后投递 / 两条发货路各触发 / 摘要截断）、`SmsServiceTest`（发送实现共用后仍全绿）。
+
 ### 销售单打印纸型可选：针式连续纸 241×140（默认）/ A4，切换后成为新默认（2026-12-15，issue #9868）
 
 - **改前**：销售单固定按针式连续纸 241×140 出 PDF，客户想打 A4 没有入口。
