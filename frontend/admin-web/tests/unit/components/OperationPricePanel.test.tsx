@@ -41,7 +41,6 @@ vi.mock('@/lib/api', () => {
       getRouteRules: f(),
       getRouteRuleOptions: vi.fn(() => ok({ crafts: [], processing_items: [], positions: [] })),
       updateOperationPosition: f(),
-      createOperationPosition: f(),
       updateOperation: f(),
       deleteOperation: f(),
       createOperation: f(),
@@ -52,12 +51,15 @@ vi.mock('@/lib/api', () => {
     cuttingHeightApi: { get: f(), update: f(), preview: f() },
   }
 })
-vi.mock('@/lib/api-operation-positions', () => ({ deleteOperationPosition: vi.fn(() => ok({ id: 'x', deleted: true })) }))
+vi.mock('@/lib/api-operation-positions', () => ({
+  deleteOperationPosition: vi.fn(() => ok({ id: 'x', deleted: true })),
+  createOperationPosition: vi.fn(() => ok({ id: 'cell-new', operation: '配料', position: '通用', unit_price: null })),
+}))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 import { OperationPricePanel } from '@/components/production-config/OperationPricePanel'
 import { productionApi } from '@/lib/api'
-import { deleteOperationPosition } from '@/lib/api-operation-positions'
+import { createOperationPosition, deleteOperationPosition } from '@/lib/api-operation-positions'
 
 describe('OperationPricePanel（工序单价域，issue #6585）', () => {
   it('① 自包含：单独挂载即发起自己的读面，并渲染价目矩阵', async () => {
@@ -346,7 +348,7 @@ describe('OperationPricePanel（工序单价域，issue #6585）', () => {
     vi.mocked(productionApi.getOperationPositions).mockResolvedValue(
       ok([{ id: 'cell-1', operation: '精裁', position: '通用', unit_price: 2.5, variant_operation_id: 'op-1' }]) as never,
     )
-    vi.mocked(productionApi.createOperationPosition).mockClear()
+    vi.mocked(createOperationPosition).mockClear()
 
     render(<OperationPricePanel />)
     const row = await screen.findByTestId('matrix-row-配料')
@@ -357,7 +359,7 @@ describe('OperationPricePanel（工序单价域，issue #6585）', () => {
     const addBtn = await screen.findByTestId('operations-manage-add-price-row')
     await userEvent.click(addBtn)
     await waitFor(() =>
-      expect(productionApi.createOperationPosition).toHaveBeenCalledWith({ logical_name: '配料' }),
+      expect(createOperationPosition).toHaveBeenCalledWith({ logical_name: '配料' }),
     )
 
     // 负向：已有单价的工序 ⇒ 该入口不出现
