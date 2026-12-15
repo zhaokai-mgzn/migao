@@ -4,14 +4,14 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
-### 打印站可以直接用已装的「观星台终端」了，不再另发一个下载程序（2026-12-15，issue #9871）
+### 打印站可以直接用已装的「生意管家终端」了，不再另发一个下载程序（2026-12-15，issue #9871）
 
-- 带打印机的 Windows 电脑装好「观星台终端」后，在终端顶栏「打印站」输入 MIGAO「设置 → 打印站」生成的 6 位配对码即可上线：
+- 带打印机的 Windows 电脑装好「生意管家终端」后，在终端顶栏「打印站」输入 MIGAO「设置 → 打印站」生成的 6 位配对码即可上线：
   自动上报本机已安装打印机、保持 SSE 长连接；收到任务后用隐藏 WebView2 打开一次性打印页，按纸型静默出纸并回报结果。
   设备 token 用 DPAPI 存本机，不落明文。
-- 设置 → 打印站页面说明改为优先用「观星台终端」（独立打印站 `MigaoPrintStation.exe` 仍可用）；服务端协议与打印预览不变。
+- 设置 → 打印站页面说明改为优先用「生意管家终端」（独立打印站 `MigaoPrintStation.exe` 仍可用）；服务端协议与打印预览不变。
 - 客户端实现与判据在终端仓 `zhaokai-mgzn/migao-terminal#66`（`check-print-station.py` / `test_print_station_client.py`）；
-  本仓判据：`settings-print-stations.test.tsx`（空态与步骤文案指向「观星台终端」）。
+  本仓判据：`settings-print-stations.test.tsx`（空态与步骤文案指向「生意管家终端」）。
 - 真机出纸（指定打印机 + A4 / 241×140 / 标签纸）仍待在带打印机的 Windows 电脑上验证。
 
 ### 工人档案可以改姓名了（2026-12-15，issue #9911）
@@ -2806,7 +2806,7 @@
   `backend/ai-agent-service/tests/test_version_probe.py` ·
   `tests/unit_ci_workflows/test_synthetic_probe.py`。
 
-### 观星台终端可从官网下载，更新清单有了正式落地面（2026-10-31，issue #8195）
+### 生意管家终端可从官网下载，更新清单有了正式落地面（2026-10-31，issue #8195）
 
 改前：终端（车间一体机 Windows / 工人手持机 Android）的更新检查地址早就写死在程序里
 （`app.migaozn.com/terminal/latest.json` 与 `/terminal/android/latest.json`），但 nginx 里
@@ -3054,7 +3054,7 @@
 - **手机端（bmini `/b/` 工人工作台）新增「库存修正」行卡**：搜批次（批次号 / 货号 / 缸号 / 入库单号）→
   看系统余量 → 填实盘米数 + 选原因（数量记错了 / 破损报废 / 报工选错批次 / 其他）→ 二次确认 → 提交；
   回执给盘前 / 实盘 / 差异 / 盘后，三态分开说（已修正 / 与系统一致未写入 / 此前已记过账）。
-- **APK（观星台终端，商米手持机）同源即有**：APK 加载的就是同一份 `/b/` 页面 ⇒ 行卡随页面发布出现，
+- **APK（生意管家终端，商米手持机）同源即有**：APK 加载的就是同一份 `/b/` 页面 ⇒ 行卡随页面发布出现，
   **无需重新打包**（Android 壳只拦黄金策登录页与机台页）。
 - **服务端复用按批次盘点的唯一写面**（`/api/worker/batch-stock/{batches,correction}`）：批次分录 + SKU 库存同一事务对齐，
   不新造第二套库存逻辑、不加迁移；实盘 == 系统余量 ⇒ **零写入**；幂等键 `clientRequestId`（重试 / 连点只记一笔）。
