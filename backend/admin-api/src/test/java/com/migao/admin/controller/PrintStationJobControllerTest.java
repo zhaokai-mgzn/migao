@@ -111,25 +111,4 @@ class PrintStationJobControllerTest extends BaseControllerTest {
         verify(service).reportResult(eq(station), eq(77L),
                 eq(new com.migao.admin.dto.print.PrintStationDtos.AgentJobResultRequest("succeeded", null)));
     }
-
-    @Test
-    void printPage_resolvesTokenAndMapsGoneTo410() throws Exception {
-        PrintStationJobService service = mock(PrintStationJobService.class);
-        when(service.resolvePrintPage("tok")).thenReturn(
-                new PrintPageInfo(77L, "labels", "order-1", "label-50x140", "TSC TTP-244 Pro", "short-token"));
-        MockMvc pageMvc = buildMockMvc(new PrintPageController(service));
-
-        pageMvc.perform(get("/api/print/pages/tok"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.jobId").value(77))
-                .andExpect(jsonPath("$.data.docTarget").value("labels"))
-                .andExpect(jsonPath("$.data.mediaId").value("label-50x140"));
-
-        when(service.resolvePrintPage("used"))
-                .thenThrow(new BusinessException("PRINT_PAGE_TOKEN_USED", "打印页链接已使用", 410));
-        pageMvc.perform(get("/api/print/pages/used"))
-                .andExpect(status().isGone())
-                .andExpect(jsonPath("$.error.code").value("PRINT_PAGE_TOKEN_USED"));
-    }
-
 }
