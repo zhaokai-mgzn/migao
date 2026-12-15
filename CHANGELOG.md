@@ -4,6 +4,22 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 测试域泄漏审计：5 处「生产会用到、缺省却是测试域」改成派生（2026-12-15，issue #9894）
+
+- **改前**（与 #9884 同族的 5 处，生产都**可能真的用到**）：① 微信客服回调地址缺省 `api.migaozn.com`
+  （生产缺该键 ⇒ 接入页把测试域回调**显示给客户照抄** ⇒ 顾客消息投到测试服）；② `deploy.sh` 的自愈还会
+  **主动写入**这个测试域值；③ admin-web 的 `/terminal/*` 转发缺省指向 `app.migaozn.com`（生产缺该环境变量
+  ⇒ 跨环境取清单/二进制）；④ CORS 兜底白名单是 `*.migaozn.com`；⑤ 租户报错文案把 `*.app.migaozn.com`
+  写给生产用户看。
+- **改后**：这 5 处全部**由站点域名派生**（缺省域下与改前逐字相同 ⇒ 测试环境行为不变）：回调
+  `https://api.<站点域>/api/kf/callback`、`/terminal/*` 转发 `https://app.<站点域>`、CORS 兜底
+  `admin/<站点域>/www.<站点域>`、报错文案去域名。
+- **固化**：新增**测试域泄漏守卫** `tests/unit_ci_workflows/test_test_domain_leak_guard.py` +
+  `test_domain_ledger.json` —— 运行期代码里的 `migaozn.com` 命中逐条登记（51 条 / 7 类），
+  **未登记即红、已登记文件长出新命中即红、陈旧条目即红、`open` 只许减少**（现存 1 条：B 端 `/b/` 生产发布无自动腿）。
+  审计文档（含线上逐面读数）见 `docs/deployment/test-domain-audit.md`。
+- 判据：`test_test_domain_leak_guard.py`（5 条，注入式红证 5 组）、`KfCallbackUrlConfigTest`（Spring 真解析占位符）。
+
 ### 印刷品二维码指向站点域名：生产不再把码印成测试域（2026-12-15，issue #9884）
 
 - **改前**：水洗唛 / 加工单纸 / 入库标签上的二维码基域，取 admin-api 的 `migao.worker.short-link-base-url`

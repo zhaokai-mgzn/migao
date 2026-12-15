@@ -247,7 +247,10 @@ wechat:
     # 凭据信封加密主密钥（SecretCipher；必填，未配置则启用时启动失败 = fail-closed）
     secret-master-key: ${WECHAT_KF_SECRET_MASTER_KEY:}
     # 接入页展示给客户复制（客户在企微后台「API 接收事件」/「企业可信IP」里手动填）
-    callback-url: ${WECHAT_KF_CALLBACK_URL:https://api.migaozn.com/api/kf/callback}
+    # 🔴 缺省**由站点域名派生**（issue #9894）：写死测试域 = 生产缺这个键时，接入页会把
+    #   `api.migaozn.com` 的回调地址显示给客户，客户在企微后台照抄 ⇒ **顾客消息进测试服**。
+    #   缺省值在缺省域下逐字等于改前（`https://api.migaozn.com/api/kf/callback`）⇒ 测试环境行为不变。
+    callback-url: ${WECHAT_KF_CALLBACK_URL:https://api.${migao.public-domain}/api/kf/callback}
     trusted-ips: ${WECHAT_KF_TRUSTED_IPS:}
     sync:
       claim-stale-seconds: ${WECHAT_KF_CLAIM_STALE_SECONDS:300}
