@@ -148,7 +148,15 @@ export default function PrintPage() {
       return
     }
     let cancelled = false
-    const box = printPageBoxMm(info.mediaId as PrintMediaId)
+    // 纸型真值只在 print-media.json（不猜）：不认识的 mediaId 一律**明确报错**，
+    // 否则效果是「页面永远不就绪」⇒ 打印站只能超时，现场看不出原因。
+    let box: { widthMm: number; heightMm: number }
+    try {
+      box = printPageBoxMm(info.mediaId as PrintMediaId)
+    } catch {
+      setError(`纸型 ${info.mediaId} 没有登记版面尺寸，请在 MIGAO 里换一种纸张后重试`)
+      return
+    }
     const markReady = () => {
       if (cancelled) {
         return
