@@ -3343,6 +3343,25 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
                    '（POST /api/admin/agent/orders；POST /api/admin/orders）；'
                    'Agent 侧 1 个工具声明本码 ⇒ 黄金策的建单工具对销售由「权限不足」变为可达（order_create）。'),
     ),
+    "order:update": AuthorizationCensusEntry(
+        # 🔴 issue #9893（人类 2026-12-15 裁定 B）：客服**确认收款**是本职。
+        # 生产现场 kefu5（客服）点「收款 / 确认付款」⇒ 403「没有权限执行此操作」——
+        # 该端点的生效码 `PUT /api/admin/orders/{}/payment` 自 #5246 起就是本码，而本码只授给
+        # `admin`（`*`）与 `operator` ⇒ 客服必 403。用户逐字「这个不应该做权限拦截才对」，
+        # 追问中选定「B 给客服补 order:update（改动最小）」+ 可确认收款的岗位 = 客服 / 运营（已可）。
+        roles=('customer_service',),
+        endpoints=('DELETE /api/admin/orders/{}', 'PATCH /api/admin/agent/orders/{}', 'POST /api/admin/logistics/orders/{}/waybill', 'POST /api/admin/logistics/waybills/batch', 'POST /api/admin/orders/{}/remark', 'PUT /api/admin/orders/{}/cancel', 'PUT /api/admin/orders/{}/content', 'PUT /api/admin/orders/{}/follow-status', 'PUT /api/admin/orders/{}/logistics', 'PUT /api/admin/orders/{}/payment', 'PUT /api/admin/orders/{}/status', 'PUT /api/admin/orders/{}/urgency'),
+        menu_nodes=(),
+        tools=('order_manage',),
+        reachable=('issue #9893（人类 2026-12-15 裁定 B）：客服此前**没有** `order:update` ⇒ 订单的写动作'
+                   '（确认收款 / 改状态 / 取消 / 改备注 / 改物流 / 改跟进 / 改内容 / 删单 / 催单 / 取号）'
+                   '一律 403 —— 生产现场就是「kefu5 点确认收款提示没权限」。本码不挂菜单节点'
+                   '（「销售订单」节点码是读码 `order:list`）⇒ 补它**不改变任何菜单可见性**，'
+                   '只把 12 个写端点的生效码打通：由 403 变为可写（其中 '
+                   '`PUT /api/admin/orders/{}/payment` = 本单的直接病因）；Agent 侧 1 个工具声明本码'
+                   ' ⇒ 黄金策的订单写工具对客服由「权限不足」变为可达（order_manage）。'
+                   '🔴 census 的 `roles` 只列**新增**者：运营在本基线里本来就有该码。'),
+    ),
     "order:refund": AuthorizationCensusEntry(
         # issue #5988（2026-10-02 人类裁定「应允许」）：客服**处理售后**是本职（#5246 只给了读码）。
         roles=('customer_service',),

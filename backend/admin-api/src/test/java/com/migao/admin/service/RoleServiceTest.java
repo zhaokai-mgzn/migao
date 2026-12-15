@@ -822,7 +822,8 @@ class RoleServiceTest {
                         "processing:view", "inbound:view", "after_sales:view", "knowledge:view",
                         "agent:session:manage",
                         "production:execute",   // issue #5699 的 I4
-                        "order:refund");        // issue #5988（2026-10-02 裁定「应允许」：客服处理售后）
+                        "order:refund",         // issue #5988（2026-10-02 裁定「应允许」：客服处理售后）
+                        "order:update");        // issue #9893（2026-12-15 裁定 B：客服确认收款 = 本职）
         assertThat(roleService.getEffectivePermissionCodesForRoleCode("sales", null))
                 .containsExactlyInAnyOrder(
                         "dashboard:view", "product:list", "order:list", "order:detail", "customer:view",

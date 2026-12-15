@@ -941,7 +941,9 @@ public class RegistrationService {
                 // issue #5699 的 I4：生产执行写码（今日持 order:list ⇒ 建加工单/报工/打印/发货本来就过得了）
                 "production:execute",
                 // issue #5988（人类 2026-10-02 裁定「应允许」）：客服处理售后 = 本职（说明见 RoleService 同码）
-                "order:refund"), permissionByCode);
+                "order:refund",
+                // 🔴 issue #9893（人类 2026-12-15 裁定 B）：客服**确认收款** = 本职（说明与四源同步见 RoleService 同码）
+                "order:update"), permissionByCode);
         attachDefaultPermissions(tenantId, operatorRole, List.of(
                 "dashboard:view", "order:list", "order:detail", "order:refund",
                 "product:list", "product:create", "product:category", "product:category:view",
