@@ -111,6 +111,9 @@ const ROUTE_PERMISSION_MAP: Array<{ prefix: string; code: string }> = [
   // `tests/unit_ci_workflows/test_agent_permission_parity.py` 的 `MENU_READ_PARITY_RESIDUALS`。
   // 微信客服接入（issue #9230）：设置子页，无侧边栏节点；写/读 secret 属系统设置权限。
   { prefix: '/settings/wechat-kf', code: 'system:manage' },
+  // 打印站（issue #9871）：设置子页、无侧边栏节点，入口从 `/settings` 的「企业信息」域进入；
+  // 守卫码 `system:manage` 与打印站管理面端点同码。
+  { prefix: '/settings/print-stations', code: 'system:manage' },
   { prefix: '/settings', code: 'production:view' },
   // issue #5246：知识库页同理 —— 页面本身的守卫用读码 knowledge:view
   //（增删改/发布/归档等写动作由后端 knowledge:manage 拦截，前端不重复表达写权限）。

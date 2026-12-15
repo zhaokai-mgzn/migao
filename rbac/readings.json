@@ -764,6 +764,10 @@
       "system:manage"
     ],
     [
+      "/settings/print-stations",
+      "system:manage"
+    ],
+    [
       "/settings",
       "production:view"
     ],
@@ -1129,7 +1133,7 @@
     "READ_WRITE_EXCEPTIONS": 0,
     "ROLE_FALLBACK_DIVERGENCES": 0,
     "AUTHORIZATION_CENSUS": 23,
-    "UNANNOTATED_ENDPOINTS": 30,
+    "UNANNOTATED_ENDPOINTS": 35,
     "REGISTERED_RESIDUALS": 9,
     "A7_CODES_BEYOND_CATALOG": 0,
     "A7_VS_MIRROR_DIVERGENCES": 0,

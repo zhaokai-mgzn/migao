@@ -1,0 +1,76 @@
+// case_ids: ST-022
+import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import PrintStationPicker from '@/components/orders/PrintStationPicker'
+import { printStationApi } from '@/lib/api-print-stations'
+
+vi.mock('@/lib/api-print-stations', () => ({
+  printStationApi: { list: vi.fn(), createJob: vi.fn() },
+}))
+
+const mockedList = vi.mocked(printStationApi.list)
+const mockedCreateJob = vi.mocked(printStationApi.createJob)
+
+const onlineStation = {
+  id: 5,
+  name: '客服6电脑',
+  platform: 'windows',
+  agentVersion: '1.0.0',
+  printers: [{ name: 'HP LaserJet Pro MFP M126a', isDefault: true }],
+  online: true,
+  lastSeenAt: null,
+  createdAt: null,
+}
+
+describe('PrintStationPicker 打印站打印机选择（issue #9871）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('lists online station printers and sends a job with station/printer/target/order/media', async () => {
+    mockedList.mockResolvedValue({ data: { data: [onlineStation] } } as never)
+    mockedCreateJob.mockResolvedValue({ data: { data: { id: 77, status: 'dispatched' } } } as never)
+
+    render(<PrintStationPicker docTarget="processing" orderId="order-1" mediaId="a4" />)
+
+    await waitFor(() =>
+      expect(screen.getByText('HP LaserJet Pro MFP M126a · 客服6电脑')).toBeInTheDocument(),
+    )
+    await userEvent.selectOptions(screen.getByTestId('print-station-select'), '5::HP LaserJet Pro MFP M126a')
+    await userEvent.click(screen.getByTestId('print-station-send'))
+
+    await waitFor(() =>
+      expect(mockedCreateJob).toHaveBeenCalledWith({
+        stationId: 5,
+        printerName: 'HP LaserJet Pro MFP M126a',
+        docTarget: 'processing',
+        orderId: 'order-1',
+        mediaId: 'a4',
+      }),
+    )
+    expect(await screen.findByTestId('print-station-notice')).toHaveTextContent('任务 #77')
+  })
+
+  it('renders nothing when there is no online print station printer', async () => {
+    mockedList.mockResolvedValue({ data: { data: [{ ...onlineStation, online: false }] } } as never)
+
+    const { container } = render(
+      <PrintStationPicker docTarget="sales" orderId="order-1" mediaId="a4" />,
+    )
+
+    await waitFor(() => expect(mockedList).toHaveBeenCalled())
+    expect(screen.queryByTestId('print-station-picker')).toBeNull()
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('does not send without picking a printer', async () => {
+    mockedList.mockResolvedValue({ data: { data: [onlineStation] } } as never)
+
+    render(<PrintStationPicker docTarget="sales" orderId="order-1" mediaId="a4" />)
+    await screen.findByTestId('print-station-send')
+    await userEvent.click(screen.getByTestId('print-station-send'))
+
+    expect(mockedCreateJob).not.toHaveBeenCalled()
+  })
+})

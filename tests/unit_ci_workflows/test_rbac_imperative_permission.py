@@ -422,20 +422,23 @@ def test_red_proof_without_imperative_recognition_the_check_disappears(monkeypat
 
 
 def test_red_proof_ceiling_is_pinned_to_the_lowered_reading():
-    """注入式红证 ②：上限从 26 降到 24 是**承重**的。
+    """注入式红证 ②：上限**跟着现值走**（30 → 35，issue #9871 放宽 5 条设备面）依旧承重。
 
-    回归形态 = 命令式识别失效（判据 ④ 实测那条注入）⇒ 那两条端点必须重新登记 ⇒ 台账 24 + 2 = 26：
-    · 上限 26（旧值）⇒ `24+2 > 26` **不成立** ⇒ 该回归**看起来没事**（这正是「退回 19」那种放宽的形态）；
-    · 上限 24（现值）⇒ `26 > 24` **成立** ⇒ 报「只许缩短」。
+    回归形态 = 命令式识别失效（判据 ④ 实测那条注入）⇒ 那两条端点必须重新登记 ⇒ 台账 现值 + 2：
+    · 上限 = 现值 + 2（"放松两格"的旧值）⇒ 该回涨**不被拦住** ⇒ 说明拦得住它的是上限本身；
+    · 上限 = 现值（现值档）⇒ `现值+2 > 现值` **成立** ⇒ 报「只许缩短」。
     """
     readings = MANIFEST.load_generator().build_readings()
     counts = readings["ledger_counts"]
     ledger_len = len(PARITY.UNANNOTATED_ENDPOINTS)
-    assert counts["UNANNOTATED_ENDPOINTS"] == ledger_len == 30, (
-        f"台账现值不是 30（读数 {counts['UNANNOTATED_ENDPOINTS']} / 条数 {ledger_len}）"
+    # issue #9871（2026-12-15 生意管家打印站）：新增 5 条**刻意公开**的设备面/一次性页面面
+    # （配对、上报打印机、SSE、结果回报、打印页描述 —— 打印站不绑 ERP 账号，准入靠设备 token）
+    # ⇒ 台账 30 → 35，上限同批放宽（diff 里看得见）。
+    assert counts["UNANNOTATED_ENDPOINTS"] == ledger_len == 35, (
+        f"台账现值不是 35（读数 {counts['UNANNOTATED_ENDPOINTS']} / 条数 {ledger_len}）"
         "—— 若这是有意的，请同批把本判据与上限一起更新"
     )
-    assert MANIFEST.LEDGER_CEILINGS["UNANNOTATED_ENDPOINTS"] == 30, "上限没跟着更新到现值"
+    assert MANIFEST.LEDGER_CEILINGS["UNANNOTATED_ENDPOINTS"] == 35, "上限没跟着更新到现值"
     for pattern in ("POST /api/admin/image-recognition", "POST /api/admin/image-recognition/interpret"):
         assert pattern not in PARITY.UNANNOTATED_ENDPOINTS, f"`{pattern}` 还在台账里（识别没落地）"
 
@@ -447,9 +450,10 @@ def test_red_proof_ceiling_is_pinned_to_the_lowered_reading():
     assert any("UNANNOTATED_ENDPOINTS" in p and "只许缩短" in p for p in hit), (
         f"回涨 2 条没被现上限拦住：{hit}"
     )
-    old_ceilings = dict(MANIFEST.LEDGER_CEILINGS, UNANNOTATED_ENDPOINTS=32)
-    assert MANIFEST.ledger_growth_problems(regressed, old_ceilings) == [], (
-        "旧的 26 竟然也能拦住同一次回涨 ⇒ 本红证没有判别力（上限收紧是假的）"
+    loose_ceilings = dict(MANIFEST.LEDGER_CEILINGS,
+                          UNANNOTATED_ENDPOINTS=counts["UNANNOTATED_ENDPOINTS"] + 2)
+    assert MANIFEST.ledger_growth_problems(regressed, loose_ceilings) == [], (
+        "放到现值+2 的上限竟然也能拦住同一次回涨 ⇒ 本红证没有判别力（上限收紧是假的）"
     )
 
 

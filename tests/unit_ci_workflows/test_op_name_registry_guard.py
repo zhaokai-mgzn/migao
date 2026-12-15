@@ -213,6 +213,15 @@ MANAGED_FACES: tuple[str, ...] = (
 #: **豁免面**（文件, 理由）—— 逐条登记；**过期即红**（只许缩短）。
 EXEMPT_FACES: tuple[tuple[str, str], ...] = (
     (
+        "frontend/admin-web/src/app/print/[token]/page.tsx",
+        "**打印站一次性打印页**（issue #9871）：它是**取数 + 装配**页（`fetchJson` 拉 positions 后原样"
+        "传给 `TaskCardPrint` / `ProcessingDoc`），本文件里 0 处工序名渲染（无 `operationDisplayName`、"
+        "无裸快照名、无「工序」字样）—— 同 `wash-label-content.ts` / `TaskCardPrint.tsx` 的形态："
+        "命中标记 `ProductionPosition` 只是因为它要用这个容器类型接数与传 props。"
+        "**过期即红**：一旦本页开始渲染工序名（自己拼 JSX 或读 `operation` 字段）⇒ "
+        "本文件的 `_direct_render_hits` 命中，必须销账并转 `MANAGED_FACES`。",
+    ),
+    (
         "frontend/admin-web/src/components/production/TaskCardPrint.tsx",
         "**洗水码纸面**（issue #4964 起**不再印工序**）：用户 2026-09-21 字段裁定把「工序摘要」列为"
         "**退场项**（工人扫部位码后在 H5 看该部位工序清单，见 issue #4967）⇒ 纸面一个工序名都不渲染。"

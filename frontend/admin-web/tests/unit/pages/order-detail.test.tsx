@@ -54,6 +54,14 @@ vi.mock('@/lib/api', () => ({
   },
 }))
 
+// 打印站接口面已从 `@/lib/api` 下沉到 `@/lib/api-print-stations`（api.ts 是 LOC 冻结面）
+vi.mock('@/lib/api-print-stations', () => ({
+  printStationApi: {
+    list: vi.fn(async () => ({ data: { data: [] } })),
+    createJob: vi.fn(),
+  },
+}))
+
 // Mock useRouteId
 vi.mock('@/lib/use-route-id', () => ({
   useRouteId: () => 'test-order-123',

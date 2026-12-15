@@ -233,6 +233,8 @@
     "V236__kf_channels_created_by.sql": "sha256:5f2eb706d77364932f50f4ce615e6add6275a5dbcf4af3914d81955f20e00e55",
     "V237__set_craft_calc_hem_margin_default_003.sql": "sha256:0dea6030e9cade6e10d238b0befb3a4cbdec127f771aa0888f0ae5db2c4bf9e7",
     "V238__backfill_customer_service_order_update.sql": "sha256:72557ae476dd4813b9c011101507954d8a80a17cf8721944c91112c18213452a",
-    "schema.sql": "sha256:ce41d98aa57f65eb100f4bd7618fb3d965db7f25359ee326ddf6ec99d7a4336e"
+    "V239__create_print_stations.sql": "sha256:3ec9b6d47df1c2e704d7aacbad8e45aa44138aef0dee82cc1b914817794668cd",
+    "V240__create_print_station_jobs.sql": "sha256:44c21d9ffae1990fc22eb43fcb1940925421de58a55e1d60d1d80b429ea7b2d1",
+    "schema.sql": "sha256:2ea9c32d71e58977b7d73d833c8bcc06feeeae8de9255c466064212bea7c7d35"
   }
 }

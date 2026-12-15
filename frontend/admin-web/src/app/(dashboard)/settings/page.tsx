@@ -62,7 +62,7 @@
  * - 算料域面板要**整份配置**（聚合端点只给 `source`）⇒ 那一个读面仍在本文（同一个码）。
  */
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { AlertCircle, ArrowRight, Bell, BookOpen, Bot, Brain, Building2, MessageSquare, Newspaper, QrCode } from 'lucide-react'
+import { AlertCircle, ArrowRight, Bell, BookOpen, Bot, Brain, Building2, MessageSquare, Newspaper, Printer, QrCode } from 'lucide-react'
 import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
@@ -1041,6 +1041,30 @@ function EnterpriseDomainPanel() {
                     <span className="block text-sm font-medium text-neutral-800">操作日志</span>
                     <span className="block text-xs text-neutral-500">
                       查「谁在什么时候改了什么、成功没有」；含登录与 AI 工具调用留痕
+                    </span>
+                  </span>
+                </span>
+                <ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0" />
+              </Link>
+            </div>
+          ) : null}
+          {/* 生意管家打印站（issue #9871）：入口放在「企业信息」域（与操作日志同层）。
+              装打印站的电脑用它生成配对码；不装打印站的门店照旧用系统打印。 */}
+          {has('system:manage') ? (
+            <div className="border-t border-neutral-100 pt-6">
+              <Link
+                href="/settings/print-stations"
+                data-testid="print-stations-entry"
+                className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 px-4 py-3 transition-colors hover:border-primary-300 hover:bg-primary-50/40"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-lg bg-primary-50 flex items-center justify-center flex-shrink-0">
+                    <Printer className="w-4 h-4 text-primary-600" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-neutral-800">打印站</span>
+                    <span className="block text-xs text-neutral-500">
+                      装在带打印机的电脑上，配对后可在打印预览里直接选它的打印机出纸
                     </span>
                   </span>
                 </span>

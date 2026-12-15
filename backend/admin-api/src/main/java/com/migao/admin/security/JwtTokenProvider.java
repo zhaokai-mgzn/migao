@@ -270,6 +270,22 @@ public class JwtTokenProvider {
     }
 
     /**
+     * 签发**短时效** Access Token —— 打印页专用（issue #9871）。
+     *
+     * <p>与普通 access token 同一套 claim / 验签链（{@code JwtAuthenticationFilter} 直接认），
+     * 只是 TTL 由调用方按打印场景给（{@code PrintStationJobService} 给 300 秒）：打印页在打印站
+     * 的隐藏浏览器里读取订单数据，不需要、也不该拿到长时效会话。</p>
+     */
+    public String generateShortLivedAccessToken(String userId, Long tenantId, String username,
+                                                List<String> roles, List<String> permissions, long ttlSeconds) {
+        return buildToken(userId, tenantId, TOKEN_TYPE_ACCESS, ttlSeconds, builder -> builder
+                .claim(CLAIM_USERNAME, username)
+                .claim(CLAIM_ROLES, roles)
+                .claim(CLAIM_PERMISSIONS, permissions)
+                .claim(CLAIM_PWD_CHANGE_REQUIRED, false));
+    }
+
+    /**
      * 签发 Access Token（含细粒度权限 + 首登强制改密标记，issue #5485）。
      *
      * @param passwordChangeRequired ⚠️ 必须由调用方按**数据库当前** {@code users.must_change_password}

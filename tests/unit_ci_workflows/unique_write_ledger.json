@@ -270,6 +270,21 @@
     "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationPositionCommandService.java::productionOperationPositionMapper": {
       "table": "production_operation_positions",
       "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationPositionCommandService.java"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/PrintStationService.java::printStationMapper": {
+      "table": "print_stations",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/PrintStationService.java",
+      "note": "issue #9871：配对时 insert 一台打印站（token_hash 唯一）；服务侧 catch DuplicateKeyException 转业务错误"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/PrintStationService.java::pairCodeMapper": {
+      "table": "print_station_pair_codes",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/PrintStationService.java",
+      "note": "issue #9871：生成配对码时 insert（code 唯一）；服务侧 catch DuplicateKeyException 重试/转错"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/PrintStationJobService.java::jobMapper": {
+      "table": "print_station_jobs",
+      "handling": "none",
+      "note": "issue #9871：建任务 insert（print_token_hash 唯一，32 字节随机 ⇒ 2^-256），不做冲突映射"
     }
   }
 }

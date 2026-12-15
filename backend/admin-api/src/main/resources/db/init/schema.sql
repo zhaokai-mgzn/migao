@@ -5177,3 +5177,81 @@ CREATE INDEX IF NOT EXISTS idx_waybill_orders_order
     ON waybill_orders (tenant_id, order_id);
 COMMENT ON TABLE waybill_orders IS
     '运单生命周期（V225，issue #9573 P1a）。取号 ≠ 发货：status=created 时订单仍「待发货」。';
+
+CREATE TABLE IF NOT EXISTS print_stations (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    name VARCHAR(64) NOT NULL,
+    token_hash VARCHAR(128) NOT NULL,
+    platform VARCHAR(32),
+    agent_version VARCHAR(32),
+    printers JSONB NOT NULL DEFAULT '[]'::jsonb,
+    last_seen_at TIMESTAMP WITH TIME ZONE,
+    created_by VARCHAR(64),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    revoked_at TIMESTAMP WITH TIME ZONE,
+    deleted INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_print_stations_token_hash
+    ON print_stations (token_hash) WHERE deleted = 0;
+
+CREATE INDEX IF NOT EXISTS idx_print_stations_tenant
+    ON print_stations (tenant_id) WHERE deleted = 0;
+
+CREATE TABLE IF NOT EXISTS print_station_pair_codes (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    code VARCHAR(12) NOT NULL,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    used_at TIMESTAMP WITH TIME ZONE,
+    created_by VARCHAR(64),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_print_station_pair_codes_code
+    ON print_station_pair_codes (code);
+
+CREATE INDEX IF NOT EXISTS idx_print_station_pair_codes_tenant
+    ON print_station_pair_codes (tenant_id, created_at DESC);
+
+COMMENT ON TABLE print_stations IS
+    '生意管家打印站（V239，issue #9871）：带打印机的电脑上的常驻代理 = 一台设备，不绑 ERP 账号。';
+COMMENT ON TABLE print_station_pair_codes IS
+    '打印站配对码（V239，issue #9871）：一次性、短时效；打印站用码换设备 token（库里只存 token 哈希）。';
+
+CREATE TABLE IF NOT EXISTS print_station_jobs (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    station_id BIGINT NOT NULL REFERENCES print_stations(id),
+    printer_name VARCHAR(200) NOT NULL,
+    doc_target VARCHAR(32) NOT NULL,
+    order_id VARCHAR(64) NOT NULL,
+    media_id VARCHAR(64) NOT NULL,
+    print_token_hash VARCHAR(128) NOT NULL,
+    print_token_expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    print_token_used_at TIMESTAMP WITH TIME ZONE,
+    status VARCHAR(16) NOT NULL DEFAULT 'pending',
+    error_message VARCHAR(500),
+    created_by VARCHAR(64),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    dispatched_at TIMESTAMP WITH TIME ZONE,
+    printing_at TIMESTAMP WITH TIME ZONE,
+    finished_at TIMESTAMP WITH TIME ZONE,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    CONSTRAINT ck_print_station_jobs_status
+        CHECK (status IN ('pending', 'dispatched', 'printing', 'succeeded', 'failed'))
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_print_station_jobs_token_hash
+    ON print_station_jobs (print_token_hash) WHERE deleted = 0;
+
+CREATE INDEX IF NOT EXISTS idx_print_station_jobs_tenant
+    ON print_station_jobs (tenant_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_print_station_jobs_station
+    ON print_station_jobs (station_id, created_at DESC);
+
+COMMENT ON TABLE print_station_jobs IS
+    '生意管家打印站任务（V240，issue #9871）：一次 = 某单据 → 某打印站的某台打印机；打印页 token 只存哈希、一次性、10 分钟。';
