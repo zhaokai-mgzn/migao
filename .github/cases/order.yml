@@ -3513,6 +3513,8 @@ cases:
         - "backend/ai-agent-service/tests/test_production/test_auto_feature_notices.py"
         - "backend/ai-agent-service/tests/test_production/test_hem_margin_config.py"
         - "tests/unit_ci_workflows/test_craft_calc_config_contract.py"
+        # 🔴 2026-12-15（issue #9861）：上下卷边默认值 0.3 → 0.03（引擎常量 ⇄ 迁移链尾逐值同源 + 只回填旧默认值）
+        - "tests/unit_ci_workflows/test_craft_calc_default_value_chain.py"
       ci:
         - pr-check.yml
       verifies: []

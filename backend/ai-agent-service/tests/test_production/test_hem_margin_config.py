@@ -74,7 +74,7 @@ class TestDefaultPathUnchanged:
     """判据 2：缺省逐值不变（回归不变量）。"""
 
     def test_fixed_height_feasibility_unchanged(self):
-        # 成品高 2.5 + 卷边 0.3 = 2.8 ≤ 门幅 2.8 ⇒ 仍走定高买宽（与改前同）；双开 ⇒ 余量 0.3
+        # 成品高 2.5 + 默认卷边 0.03（issue #9861）= 2.53 ≤ 门幅 2.8 ⇒ 仍走定高买宽；双开 ⇒ 余量 0.3
         quote = curtain_calc.build_quote(
             window_width=6.6, window_height=2.5, mounting="s_hook",
             craft_tier="standard", open_count=2, fabric_width=2.8,
@@ -234,3 +234,52 @@ class TestOversizeThresholdKeys:
     def test_invalid_threshold_is_rejected(self, key, bad):
         with pytest.raises(ValueError):
             curtain_calc.resolve_craft_calc_config({key: bad})
+
+
+class TestDefaultValueIsThreeCentimetres:
+    """判据 8（issue #9861，用户 2026-12-15 裁定「上下卷边的默认值改成0.03」）。
+
+    默认值有**两条**生效路径，这里各钉一条：
+    ① 缺行 ⇒ 引擎默认值（`resolve_craft_calc_config(None)`）—— 决定「未配置租户」的算料；
+    ② 库里的列默认值 —— 决定「新建配置行」的初值（迁移链尾，判据在
+       `tests/unit_ci_workflows/test_craft_calc_default_value_chain.py`，本文件不重复）。
+
+    红证：把 `HEM_MARGIN` 改回 0.3 ⇒ 第一条红；只改列默认值不改引擎 ⇒ 第一条红（反之亦然）。
+    """
+
+    #: 用户裁定的新默认值（米）= 3cm（页面上那一条「上下卷边」）
+    EXPECTED = 0.03
+
+    def test_engine_default_is_three_centimetres(self):
+        assert curtain_calc.HEM_MARGIN == self.EXPECTED
+        assert curtain_calc.DEFAULT_CRAFT_CALC_CONFIG["hem_margin"] == self.EXPECTED
+        assert curtain_calc.resolve_craft_calc_config(None)["hem_margin"] == self.EXPECTED
+
+    @pytest.mark.parametrize("height,expected", [(2.77, "fixed_height"), (2.78, "fixed_width")])
+    def test_default_hem_margin_geometry_boundary(self, height, expected):
+        """默认卷边真的进几何：门幅 2.8 ⇒ `2.77 + 0.03 = 2.80`（可行）/ `2.78 + 0.03 = 2.81`（超限）。"""
+        meters, formula, _warning = curtain_calc.calculate_fabric_meters(
+            window_width=3.0, window_height=height, fullness=2.0, fabric_width=2.8,
+        )
+        assert formula == expected, (
+            f"门幅 2.8 / 窗高 {height} + 默认卷边 {self.EXPECTED} ⇒ 应走 {expected}，实际 {formula}"
+            f"（米数 {meters}）—— 默认值没进几何层，或仍按旧默认 0.3 判"
+        )
+
+    def test_build_quote_honours_the_configured_hem(self):
+        """`build_quote` 的 `_t` 支必须透传租户配置（issue #9861 顺带修）。
+
+        改前：该支调 `calculate_fabric_meters` 时**漏传** `config` ⇒ 卷边按引擎默认算，
+        而 `else` 分支直接把 `_t` 当最终米数 ⇒ **商家改过的卷边在这条路径上静默不生效**。
+        红证：把那一行 `config=cfg` 删掉 ⇒ 两次调用的米数相同（都会被算成引擎默认）⇒ 本断言红。
+        """
+        kwargs = dict(window_width=3.0, window_height=3.0, fabric_width=2.8, formula="fullness",
+                      fullness=2.0)
+        base = curtain_calc.build_quote(**kwargs)
+        wide = curtain_calc.build_quote(**kwargs, config={"hem_margin": 0.5})
+        assert base["fabric_meters"] == pytest.approx(9.1), (
+            f"默认卷边 0.03 ⇒ 3 幅 × 3.03 = 9.09 ⇒ 进位 9.1，实际 {base['fabric_meters']}")
+        assert wide["fabric_meters"] == pytest.approx(10.5), (
+            f"卷边 0.5 ⇒ 3 幅 × 3.5 = 10.5，实际 {wide['fabric_meters']}"
+            " —— 配置没传进 `_t` 支（改前漏传）")
+        assert wide["fabric_meters"] > base["fabric_meters"]
