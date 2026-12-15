@@ -637,7 +637,7 @@ class ProductionRoutingCommandServiceOptionCreateTest {
                             .contains("花边").contains("纱帘")
                             // 页面坐标按**当前 IA**（#6580 起「工艺配置」菜单项已撤，配置面在「企业基础设置」页内；
                             // 判据 = test_removed_page_copy_guard，服务端文案里出现已移除页面名即红）
-                            .contains("企业基础设置").contains("工序与部位单价")
+                            .contains("企业基础设置").contains("工序单价")
                             .contains("无法实例化工序");
                 });
         verify(productionRouteRuleMapper, never()).insert(any(ProductionRouteRule.class));

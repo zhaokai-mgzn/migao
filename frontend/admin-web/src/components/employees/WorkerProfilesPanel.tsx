@@ -196,7 +196,7 @@ function WorkerOperationsPicker({
       </div>
       {options.length === 0 ? (
         <p className="text-xs text-amber-700" data-testid="worker-operations-empty">
-          工序库还没有可用工序 —— 先到「企业基础设置 → 工序与部位单价」建立工序，再回来绑定
+          工序库还没有可用工序 —— 先到「企业基础设置 → 工序单价」建立工序，再回来绑定
           （出入库/仓库岗位不需要工序，可不设）。
         </p>
       ) : (
