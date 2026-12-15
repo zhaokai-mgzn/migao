@@ -229,6 +229,7 @@
 - **服务端**：`print_stations` / `print_station_pair_codes` / `print_station_jobs`（V239 / V240）；设备 token（库里只存 SHA-256）、配对码一次消费、任务状态机（pending → dispatched → printing → succeeded/failed）、一次性打印页 token（10 分钟、只存哈希）+ `/print/<token>` 打印页（复用现有 *Doc 组件与 print-media.json）。
 - 客户端在独立仓 `zhaokai-mgzn/migao-print-station`（Windows 托盘 + WebView2 `PrintAsync`）。
 - 判据：`PrintStation*Test` / `print-station-page.test.tsx` / `PrintStationPicker.test.tsx` / `settings-print-stations.test.tsx`。
+- 修复（2026-12-15 真机联调）：打印页取数改用 `NEXT_PUBLIC_API_BASE_URL` 拼绝对地址 —— 页面在 `merchant.<域>` 而 `/api/**` 在 `api.<域>`，相对路径被 Next 接走（回 HTML 404），页面只会显示「打印链接无效或已过期」；新增判据见 `print-station-page.test.tsx` 的「后端地址前缀」组。
 
 ### 工序单价一屏一张表：一道工序一行，单位可见、未定价可点筛选、残留行能清理（2026-12-14，issue #9837）
 
