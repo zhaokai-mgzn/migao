@@ -184,6 +184,17 @@ public class OrderShipmentService {
      */
     private final FinishedGoodsService finishedGoodsService;
 
+    /**
+     * 发货单落成后的**客户告知短信**通知点（issue #9889）。
+     *
+     * <p>可选注入（{@code @Autowired(required = false)}）的理由同 {@link #productMapper}：
+     * 本类构造签名被多处测试显式装配，把「只是发一条通知」的东西塞进构造器会把那些装配全改一遍。
+     * 字段为 {@code null}（手工装配 / 未启用）⇒ 跳过；⚠️ 它本身是 fail-soft 的
+     * （{@link ShipmentNoticeNotifier#notifySafely}），**永不**让发货失败。</p>
+     */
+    @Autowired(required = false)
+    private ShipmentNoticeNotifier shipmentNoticeNotifier;
+
     // ══════════════════════════════════════════════════════════════════════════════
     // 拍照识别（**不落库**，与 #5321 的页面快通道同一份内核）
     // ══════════════════════════════════════════════════════════════════════════════
@@ -415,6 +426,9 @@ public class OrderShipmentService {
         log.info("[发货] 完成: orderId={}, shipmentNo={}, trackingNo={}, worker={}, 明细行={}, 成品仓位={}",
                 orderId, shipment.getShipmentNo(), trackingNo, identity.workerName(), details.size(),
                 issued.stream().map(FinishedGoodsStock::getBinCode).toList());
+        // 发货单已落库 ⇒ 通知点（issue #9889）：事件在**事务提交后**才投递（AFTER_COMMIT），
+        // 且 notifySafely 永不抛 —— 短信失败不影响本次发货。
+        ShipmentNoticeNotifier.notifySafely(shipmentNoticeNotifier, order, shipment, orderItems);
         Map<String, Object> result = resultOf(orderId, tenantId, OrderStatusTransitions.SHIPPED, shipment, details);
         // 仓位号用**出库前**的在库行（发货后它们已置 shipped，不再是 in_stock）
         result.put("finished_bins", finishedBins(issued.isEmpty() ? finished : issued));
@@ -621,6 +635,8 @@ public class OrderShipmentService {
         finishedGoodsService.issueOnShip(order, tenantId, operator);
         log.info("[发货] 商家路落发货单: orderId={}, shipmentNo={}, trackingNo={}, 明细行={}",
                 orderId, shipment.getShipmentNo(), trackingNo, details.size());
+        // 发货单已落库 ⇒ 通知点（issue #9889）：与工人路**同一份**（事件 AFTER_COMMIT 才发短信）。
+        ShipmentNoticeNotifier.notifySafely(shipmentNoticeNotifier, order, shipment, orderItems);
         return shipment;
     }
 
