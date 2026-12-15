@@ -163,7 +163,15 @@ LEDGER_CEILINGS = {
     # issue #9185（2026-11-25）：新增 /api/internal/kf/decide 与 /transfer（Service Token 保护）
     # ⇒ 27 → 29。**显式放宽**：确实新增了两条内部服务面。
     # issue #9193：新增 /api/internal/kf/end（trans(4)）⇒ 29 → 30。
-    "UNANNOTATED_ENDPOINTS": 30,
+    # issue #9871（2026-12-15 生意管家打印站）：新增 5 条**刻意公开**的端点 ⇒ 30 → 35：
+    # `POST /api/print-stations/pair`（一次性配对码换设备 token；码本身即凭据）、
+    # `PUT /api/print-stations/agent/printers` / `GET /api/print-stations/agent/stream` /
+    # `POST /api/print-stations/agent/jobs/{id}/result`（打印站设备面，准入靠
+    # `X-Print-Station-Token`，库里只存 SHA-256；不是员工登录态）、
+    # `GET /api/print/pages/{token}`（一次性打印页描述，token 只存哈希、10 分钟、一次消费）。
+    # **显式放宽**（diff 里看得见）：增长原因是「确实新增了一组设备认证面 + 一次性页面面」，
+    # 不是把台账放宽 —— 它们本来就不该有员工权限码（打印站不绑 ERP 账号）。
+    "UNANNOTATED_ENDPOINTS": 35,
 
     # issue #4923（2026-10-02）：`craft_config_query` 是**跨码工具**（6 个读端点分属三档生效码，
     # 工具声明生产域读码 `production:view`）⇒ 判据 2 的具名出口 `CODE_DIVERGENCE_EXCEPTIONS`
