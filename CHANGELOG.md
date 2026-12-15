@@ -16,6 +16,15 @@
   `tests/unit/lib/pdf-print.test.ts`（A4 MediaBox）、`tests/e2e/specs/orders/print-preview.spec.ts` ①-4（真 Chrome）、
   `tests/unit_ci_workflows/test_sales_print_media_choice.py`（类级守卫 + 注入式红证）。
 
+### 选品面板显示行级宽高 + 已填格不再带「图片未给出」占位理由（2026-12-15，issue #9688 D-2 / D-6）
+
+- **改前**：① 选品面板每行只有「名称 / 数量」，帘宽帘高要建行后才看得到（商家选品时无法核对）；
+  ② 深通道填充计划里，已填值的格子仍留着兜底理由「图片未给出该字段」（抄/猜的原始证据自相矛盾）。
+- **改后**：① 面板逐行显示「帘宽 / 帘高」（没写就都不显示，不编数）；
+  ② 填了值（抄的或解读的）一律把占位理由清掉 —— `value` 非空 ⇔ `reason` 为空。
+- 判据：`OrderLinePicker.test.tsx`（#9688 D-6：有宽高显示 / 无宽高不显示）+
+  `test_vision/test_deep_channel.py`（有值格 `reason` 必空）。
+
 ### 域标签「工序与部位单价」改为「工序单价」（2026-12-15，issue #9840）
 
 - **改前**：左栏域标签承诺了页面上不存在的东西 —— 部位维在价目层早已退场（#4886 / #4937 / #4951 + V102），
