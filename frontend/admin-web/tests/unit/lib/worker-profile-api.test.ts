@@ -2,8 +2,8 @@
 // case_ids: HR-001
 import { describe, it, expect, vi } from 'vitest'
 
-const put = vi.fn(() => Promise.resolve({ data: { success: true } }))
-vi.mock('@/lib/request', () => ({ default: { put: (...a: unknown[]) => put(...a) } }))
+const put = vi.fn((..._args: unknown[]) => Promise.resolve({ data: { success: true } }))
+vi.mock('@/lib/request', () => ({ default: { put: (url: string, body: unknown) => put(url, body) } }))
 
 import { updateWorkerName } from '@/lib/worker-profile-api'
 
