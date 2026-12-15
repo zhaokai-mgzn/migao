@@ -15,7 +15,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui'
 import { SELECT_CONTROL } from '@/components/ui/Select'
 import { extractApiErrorMessage } from '@/lib/api-error'
-import { printStationApi, type PrintStationDocTarget, type PrintStationView } from '@/lib/api'
+import { printStationApi, type PrintStationDocTarget, type PrintStationView } from '@/lib/api-print-stations'
 
 interface PrintStationPickerProps {
   docTarget: PrintStationDocTarget

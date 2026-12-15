@@ -14,7 +14,7 @@ import Link from 'next/link'
 import { toast } from 'sonner'
 import { Button, PageHeader } from '@/components/ui'
 import { extractApiErrorMessage } from '@/lib/api-error'
-import { printStationApi, type PrintStationView } from '@/lib/api'
+import { printStationApi, type PrintStationView } from '@/lib/api-print-stations'
 
 export default function PrintStationsPage() {
   const [stations, setStations] = useState<PrintStationView[] | null>(null)

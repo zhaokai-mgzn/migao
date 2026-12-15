@@ -2212,64 +2212,6 @@ export const financeApi = {
     request.get<ApiResponse<PageResponse<ReceivableReconciliationItem>>>('/api/admin/finance/reconciliation', { params }),
 }
 
-// ── 生意管家打印站（issue #9871）──────────────────────────────────────────────
-export interface PrintStationPrinter {
-  name: string
-  isDefault?: boolean
-}
-
-export interface PrintStationView {
-  id: number
-  name: string
-  platform?: string | null
-  agentVersion?: string | null
-  printers: PrintStationPrinter[]
-  online: boolean
-  lastSeenAt?: string | null
-  createdAt?: string | null
-}
-
-export type PrintStationDocTarget = 'quotation' | 'sales' | 'processing' | 'labels'
-
-export interface PrintStationJobRequest {
-  stationId: number
-  printerName: string
-  docTarget: PrintStationDocTarget
-  orderId: string
-  mediaId: string
-}
-
-export interface PrintStationJobView {
-  id: number
-  stationId: number
-  printerName: string
-  docTarget: PrintStationDocTarget
-  orderId: string
-  mediaId: string
-  status: 'pending' | 'dispatched' | 'printing' | 'succeeded' | 'failed'
-  errorMessage?: string | null
-  createdAt?: string | null
-  dispatchedAt?: string | null
-  printingAt?: string | null
-  finishedAt?: string | null
-}
-
-export const printStationApi = {
-  /** 本租户打印站列表（含在线态与本机打印机） */
-  list: () => request.get<ApiResponse<PrintStationView[]>>('/api/admin/print-stations'),
-  /** 生成一次性配对码（10 分钟；打印站用它换设备 token） */
-  createPairCode: () =>
-    request.post<ApiResponse<{ code: string; expiresAt: string }>>('/api/admin/print-stations/pair-codes'),
-  /** 撤销一台打印站（软删 + 断长连接） */
-  revoke: (id: number) => request.delete<ApiResponse<void>>(`/api/admin/print-stations/${id}`),
-  /** 发起打印（打印站离线 / 打印机不在清单 ⇒ 409，不排队） */
-  createJob: (data: PrintStationJobRequest) =>
-    request.post<ApiResponse<PrintStationJobView>>('/api/admin/print-stations/jobs', data),
-  /** 近期打印任务（新→旧，最多 100 条） */
-  listJobs: (params?: { stationId?: number; limit?: number }) =>
-    request.get<ApiResponse<PrintStationJobView[]>>('/api/admin/print-stations/jobs', { params }),
-}
-
 const api = {
   auth: authApi,
   product: productApi,
@@ -2300,7 +2242,6 @@ const api = {
   notification: notificationApi,
   agentSession: agentSessionApi,
   finance: financeApi,
-  printStation: printStationApi,
 }
 
 export default api

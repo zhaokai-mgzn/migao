@@ -3,9 +3,9 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import PrintStationPicker from '@/components/orders/PrintStationPicker'
-import { printStationApi } from '@/lib/api'
+import { printStationApi } from '@/lib/api-print-stations'
 
-vi.mock('@/lib/api', () => ({
+vi.mock('@/lib/api-print-stations', () => ({
   printStationApi: { list: vi.fn(), createJob: vi.fn() },
 }))
 
