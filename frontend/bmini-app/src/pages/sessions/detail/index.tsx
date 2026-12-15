@@ -3,6 +3,8 @@ import { View, Text, ScrollView, Input, Button, Image } from '@tarojs/components
 import Taro, { useRouter } from '@tarojs/taro'
 import {
   getAgentSessionDetail,
+  getKfAiMessages,
+  type KfAiMessageItem,
   assignAgentSession,
   sendAgentReply,
   endAgentSession,
@@ -80,6 +82,9 @@ export default function SessionDetailPage() {
   useMerchantSurfaceGuard()
   const router = useRouter()
   const sessionId = router.params.id || ''
+  /** AI 档只读模式（issue #9760）：`kfId` 存在 ⇒ 不拉人工会话，只渲染只读对话。 */
+  const kfId = router.params.kfId || ''
+  const kfBand = router.params.band || 'ai'
 
   const [detail, setDetail] = useState<AgentSessionDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -201,6 +206,10 @@ export default function SessionDetailPage() {
     )
   }
 
+  if (kfId) {
+    return <KfAiReadOnly sessionId={kfId} band={kfBand} />
+  }
+
   return (
     <View className='detail-page'>
       {/* 会话头 */}
@@ -274,6 +283,84 @@ export default function SessionDetailPage() {
           </Button>
         </View>
       )}
+    </View>
+  )
+}
+
+/**
+ * AI 档只读对话（issue #9760）：手机坐席此前完全看不到 state=2/3 的会话。
+ *
+ * <p>只读 — 顾客 / AI / 系统消息按角色上屏；**不渲染输入区**（本平台在 2/3 态本来就发不出）。
+ * 端点与 PC 工作台同一个（`/api/admin/kf/sessions/{id}/messages`）。</p>
+ */
+function KfAiReadOnly({ sessionId, band }: { sessionId: string; band: string }) {
+  const [messages, setMessages] = useState<KfAiMessageItem[]>([])
+  const [loading, setLoading] = useState(true)
+  const scrollRef = useRef<any>(null)
+
+  const load = useCallback(async () => {
+    const list = await getKfAiMessages(sessionId)
+    setMessages(list)
+    setLoading(false)
+  }, [sessionId])
+
+  useEffect(() => {
+    load()
+    const timer = setInterval(load, 10000)
+    return () => clearInterval(timer)
+  }, [load])
+
+  useEffect(() => {
+    if (messages.length) {
+      setTimeout(() => scrollRef.current?.scrollIntoView?.({ block: 'end' }), 100)
+    }
+  }, [messages.length])
+
+  const badge = band === 'pool' ? '企微待接入' : band === 'wecom-human' ? '企微人工' : 'AI 接待中'
+
+  const roleLabel = (role: string) =>
+    role === 'user' ? '顾客' : role === 'assistant' ? 'AI' : role === 'system' ? '系统' : ''
+
+  return (
+    <View className='detail-page'>
+      <View className='detail-header'>
+        <View className='detail-header__info'>
+          <Text className='detail-header__name' data-testid='kf-ai-detail-name'>
+            会话 · {(sessionId || '').slice(-6)}
+          </Text>
+          <Text className='detail-header__status' data-testid='kf-ai-detail-band'>
+            {badge} · 只读
+          </Text>
+        </View>
+      </View>
+
+      <View className='detail-notice'>
+        <Text className='detail-notice__text'>
+          这轮由系统接待，手机端仅供查看；要接管或交还，请到电脑端在线接待工作台操作。
+        </Text>
+      </View>
+
+      <ScrollView scrollY className='detail-messages'>
+        {loading ? (
+          <View className='detail-loading'><Text>加载会话中...</Text></View>
+        ) : messages.length === 0 ? (
+          <View className='detail-loading'><Text>暂无消息</Text></View>
+        ) : (
+          messages.map((m, idx) => (
+            <View
+              key={`kf-${idx}`}
+              className={`msg ${m.role === 'user' ? 'msg--customer' : 'msg--agent'}`}
+              data-testid={`kf-ai-msg-${m.role}`}
+            >
+              <View className='msg__bubble'>
+                {roleLabel(m.role) ? <Text className='msg__role'>{roleLabel(m.role)}</Text> : null}
+                <Text className='msg__text'>{m.content}</Text>
+                <Text className='msg__time'>{formatMessageTime(m.createdAt || '')}</Text>
+              </View>
+            </View>
+          ))
+        )}
+      </ScrollView>
     </View>
   )
 }

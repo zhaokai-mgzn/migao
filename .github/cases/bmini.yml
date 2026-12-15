@@ -2468,3 +2468,28 @@ cases:
       ci:
         - bmini-app.yml
       verifies: []
+
+  - id: BM-073
+    legacy_id: ""
+    title: "手机坐席 AI 接待三档可见 + 只读对话：分档与 PC 同源、端点是 PC 同一个"
+    domains:
+      - bmini
+      - kf
+    tier: normal
+    tags: [bmini, seat, kf, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "客服在商家小程序里想看看当前有哪些会话由 AI 在接待（含企微待接入 / 企微人工），点进去只能看不能回。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·分档与徽标逐字同源：state 2 → 企微待接入、3 → 企微人工、其余 → AI 接待中（与 PC `kfStateBand` / `KF_*_BADGE` 一致；改一端 ⇒ 红）。执行点 = frontend/bmini-app/tests/seat-ai-band.test.ts"
+      - "判据 2·端点与 PC 同一个：列表 `GET /api/admin/kf/sessions/ai`（params.limit）、消息 `GET /api/admin/kf/sessions/{id}/messages`（encodeURIComponent）。执行点 = 同上"
+    skip_reason: "[frontend-contract] jest + request stub（零 LLM / 零真机）；真机体感属发布面读数"
+    merge_log: "2026-12-16 新增（issue #9760 第二片）。手机端此前完全看不到 state=2/3 的会话；本片只做「可见 + 只读」，接管/交还等动作仍留给 PC 与后续片。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/seat-ai-band.test.ts"
+      ci:
+        - bmini-app.yml
+      verifies: []

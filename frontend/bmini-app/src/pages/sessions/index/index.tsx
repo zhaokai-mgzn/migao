@@ -6,6 +6,8 @@ import {
   getAgentMonitor,
   getMySeat,
   updateMySeatStatus,
+  listKfAiSessions,
+  type KfAiSessionItem,
   type AgentSessionItem,
   type AgentMonitor,
 } from '../../../services/agentSessionService'
@@ -19,7 +21,8 @@ import { useMobileMenu } from '../../../components/admin/useMobileMenu'
 // 时间口径单一真值（issue #6666 判据 8）
 import { formatMessageTime } from '../../../utils/datetime'
 // 顾客标识（issue #9759）：微信客服没有昵称时用 external_userid 尾号，与 PC 同口径
-import { customerDisplayName } from '../../../utils/kfSessionStatus'
+// 三档徽标（issue #9760）：AI 接待中 / 企微待接入 / 企微人工 —— 与 PC 逐字同源
+import { customerDisplayName, kfStateBand, kfBandBadge } from '../../../utils/kfSessionStatus'
 import './index.scss'
 
 /**
@@ -34,6 +37,8 @@ export default function SessionsPage() {
   const [waiting, setWaiting] = useState<AgentSessionItem[]>([])
   const [active, setActive] = useState<AgentSessionItem[]>([])
   const [monitor, setMonitor] = useState<AgentMonitor | null>(null)
+  /** AI 接待三档的会话（issue #9760）：手机端此前完全看不到 state=2/3 的会话。 */
+  const [aiSessions, setAiSessions] = useState<KfAiSessionItem[]>([])
   const [loading, setLoading] = useState(true)
   /** 值班状态（issue #9760）：初值取 `/me`（服务端懒开通，默认 online）。 */
   const [seatStatus, setSeatStatus] = useState<'online' | 'busy' | 'offline'>('online')
@@ -55,14 +60,16 @@ export default function SessionsPage() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [w, a, m] = await Promise.all([
+      const [w, a, m, ai] = await Promise.all([
         getAgentSessions('waiting', 1, 20),
         getAgentSessions('active', 1, 20),
         getAgentMonitor(),
+        listKfAiSessions(),
       ])
       setWaiting(w.items || [])
       setActive(a.items || [])
       setMonitor(m)
+      setAiSessions(ai || [])
       setStatus('ok')
       if (!seatEnsured.current) {
         seatEnsured.current = true
@@ -113,6 +120,14 @@ export default function SessionsPage() {
     },
     [seatStatus, switchingSeat],
   )
+
+  /** 进 AI 档只读对话（issue #9760）：复用详情页的只读模式（`kfId` 参数）。 */
+  const openAiSession = useCallback((item: KfAiSessionItem) => {
+    const band = kfStateBand(item.state ?? null)
+    Taro.navigateTo({
+      url: `/pages/sessions/detail/index?kfId=${encodeURIComponent(item.sessionId)}&band=${band}`,
+    })
+  }, [])
 
   // 进入会话详情
   const openSession = useCallback((id: string) => {
@@ -218,6 +233,36 @@ export default function SessionsPage() {
           <Text className='sessions-stats__label'>队列</Text>
         </View>
       </View>
+
+      {/* AI 接待三档（issue #9760）：只读可见 + 点击进只读对话 */}
+      {aiSessions.length > 0 && (
+        <View className='sessions-section'>
+          <Text className='sessions-section__title'>AI 接待 / 企微待接入</Text>
+          {aiSessions.map(item => {
+            const band = kfStateBand(item.state ?? null)
+            return (
+              <View
+                key={item.sessionId}
+                className='session-item'
+                data-testid={`ai-session-${item.sessionId}`}
+                onClick={() => openAiSession(item)}
+              >
+                <View className='session-item__body'>
+                  <Text className='session-item__name'>
+                    {item.externalName || `微信顾客 · ${(item.externalUserid || '').slice(-4)}`}
+                  </Text>
+                  <Text className='session-item__reason' data-testid={`ai-band-${band}`} numberOfLines={1}>
+                    {kfBandBadge(band)}
+                  </Text>
+                </View>
+                <View className='session-item__action'>
+                  <Text className='session-item__time'>{formatMessageTime(item.lastMsgAt || '')}</Text>
+                </View>
+              </View>
+            )
+          })}
+        </View>
+      )}
 
       {/* 待接管队列 */}
       <View className='sessions-section'>
