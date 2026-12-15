@@ -1,6 +1,10 @@
 # 生意管家打印站（Print Station）设计（issue #9871）
 
 > 状态：设计定稿（2026-12-15）；切片 1（后端配对/设备 token/上报/列表/SSE 通道）已落地。
+> **2026-12-15 用户裁定**：不新增第二个下载程序 —— 打印站客户端能力并入已有的「生意管家终端」Windows exe
+> （终端仓 `zhaokai-mgzn/migao-terminal#66`）；独立仓 `migao-print-station` 保留给只做打印的电脑。
+> 浏览器页方案经评估**不做**：浏览器不能枚举/指定本机打印机、不能按任务设置纸型；无对话框静默打印只能在
+> Chrome/Edge `--kiosk-printing` 启动参数下打系统默认打印机，不能满足本设计的目标 1/2/3。
 
 ## 1. 背景
 
@@ -34,8 +38,10 @@
 └───────────────▲───────────────────────────────────────┬──────────────────┘
                 │ REST（X-Print-Station-Token）          │ SSE（只出站长连接）
 ┌───────────────┴───────────────────────────────────────▼──────────────────┐
-│ 生意管家打印站（独立仓 migao-print-station；C# WinForms + WebView2）        │
-│ 托盘 · 配对 · 上报本机打印机 · 收任务 · 隐藏 WebView2 加载打印页           │
+│ 打印站客户端（二选一，协议完全相同）                                       │
+│ ① 生意管家终端（terminal#66，内置，不另装程序；顶栏「打印站」配对）           │
+│ ② 独立仓 migao-print-station（Windows 托盘，保留给只做打印的电脑）          │
+│ 配对 · 上报本机打印机 · SSE 收任务 · 隐藏 WebView2 加载打印页              │
 │ · CoreWebView2.PrintAsync(PrinterName + PageWidth/PageHeight) 静默出纸    │
 │ · 回报结果                                                                 │
 └────────────────────────────────────────────────────────────────────────────┘
@@ -150,11 +156,12 @@ status（pending/dispatched/printing/succeeded/failed）、error_message、creat
 | 1 | admin-api：V239 表 + 配对码 / 设备 token / 打印机上报 / 列表 / 撤销 / SSE 通道 + 单测 + 用例 ST-015~018 | 本 PR（已合入分支） |
 | 2 | admin-api：`print_station_jobs` 表 + 建任务 / SSE 下发 / 结果回报 + 打印页一次性 token 端点（V240 / 单测 / 用例 ST-019~020） | 本 PR（同一分支） |
 | 3 | admin-web：打印页 `/print/<token>`（已落地：复用 *Doc 组件 + print-media.json）；设置 → 打印站页；打印预览打印机选择 | 部分（打印页已落地） |
-| 4 | 客户端独立仓 `migao-print-station`：托盘 / 配对 / SSE / 隐藏 WebView2 / `PrintAsync` / 结果回报 | 待做 |
+| 4 | 客户端：打印站能力并入侵星台终端 exe（`migao-terminal#66`）—— 顶栏配对 / 上报打印机 / SSE / 隐藏 WebView2 / `PrintAsync` / 结果回报；独立仓 `migao-print-station` 保留 | 已并入终端（真机 `PrintAsync` 待现场验证）；独立仓保留 |
 | 5 | 纸型 → 打印机默认映射（每店），按单据自动选打印机 | 待做 |
 
 ## 10. 验收
 
 - 单测：`PrintStationServiceTest` / `PrintStationChannelTest` / `PrintStationControllerTest` / `PrintStationAgentControllerTest`（切片 1）。
 - 行为用例：`.github/cases/settings.yml` 的 ST-015（配对）/ ST-016（上报/列表/撤销）/ ST-017（SSE 通道）/ ST-018（权限）。
-- 真机（切片 4 之后）：Windows 10/11 安装打印站 → 配对 → 另一台电脑的 MIGAO 向其 USB 打印机（HP M126a）静默出纸。
+- 真机（切片 4 之后）：Windows 10/11 装好「生意管家终端」（或独立打印站）→ 终端顶栏「打印站」配对 → 另一台电脑的 MIGAO 向其 USB 打印机（HP M126a）静默出纸；A4 / 241×140 / 标签纸按 `print-media.json` 生效。
+- 客户端判据（终端仓）：`scripts/check-print-station.py`（端点 / 静默打印 / SSE 看门狗 / DPAPI / 构建锚点）+ `tests/test_print_station_client.py`；本仓页面说明判据 `settings-print-stations.test.tsx`。
