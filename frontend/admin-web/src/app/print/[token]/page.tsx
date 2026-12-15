@@ -28,7 +28,7 @@ import TaskCardPrint from '@/components/production/TaskCardPrint'
 import { useRouteId } from '@/lib/use-route-id'
 import { toWashLabelInputs } from '@/lib/wash-label-content'
 import { useAuthStore } from '@/store/auth'
-import { printPageRule, type PrintMediaId } from '@/lib/print-media'
+import { printPageBoxMm, printPageRule, type PrintMediaId } from '@/lib/print-media'
 import type { PrintTarget } from '@/lib/print-doc'
 import type { Order, ProcessingOrder, ProductionPosition, User } from '@/types'
 import type { OrderShipmentRead } from '@/lib/sales-shipment'
@@ -148,6 +148,7 @@ export default function PrintPage() {
       return
     }
     let cancelled = false
+    const box = printPageBoxMm(info.mediaId as PrintMediaId)
     const markReady = () => {
       if (cancelled) {
         return
@@ -155,6 +156,12 @@ export default function PrintPage() {
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           if (!cancelled) {
+            // 打印站读它来设 PrintAsync 的 PageWidth/PageHeight（纸型真值仍只在 print-media.json）
+            ;(window as unknown as { __MIGAO_PRINT_SPEC__?: unknown }).__MIGAO_PRINT_SPEC__ = {
+              mediaId,
+              widthMm: box.widthMm,
+              heightMm: box.heightMm,
+            }
             ;(window as unknown as { __MIGAO_PRINT_READY__?: boolean }).__MIGAO_PRINT_READY__ = true
           }
         })

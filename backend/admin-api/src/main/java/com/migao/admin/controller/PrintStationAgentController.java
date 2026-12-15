@@ -75,7 +75,7 @@ public class PrintStationAgentController {
             try {
                 emitter.send(SseEmitter.event()
                         .name(event)
-                        .data(objectMapper.writeValueAsString(payload), MediaType.APPLICATION_JSON));
+                        .data(payload, MediaType.APPLICATION_JSON));
             } catch (Exception e) {
                 throw new IllegalStateException("打印站 SSE 连接已断开", e);
             }
