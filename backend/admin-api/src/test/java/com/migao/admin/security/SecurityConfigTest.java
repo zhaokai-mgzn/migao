@@ -219,6 +219,20 @@ class SecurityConfigTest {
     private com.migao.admin.mapper.PrintLogMapper printLogMapper;
 
     /**
+     * 生意管家打印站（V239/V240，issue #9871）：同上（本上下文排除 MyBatis 自动配置 ⇒
+     * mapper 必须顶替；未顶替整棵上下文起不来）。元守卫 =
+     * `tests/unit_ci_workflows/test_security_config_mapper_mocks.py`。
+     */
+    @MockBean
+    private com.migao.admin.mapper.PrintStationMapper printStationMapper;
+
+    @MockBean
+    private com.migao.admin.mapper.PrintStationPairCodeMapper printStationPairCodeMapper;
+
+    @MockBean
+    private com.migao.admin.mapper.PrintStationJobMapper printStationJobMapper;
+
+    /**
      * 微信客服媒体归档（issue #9200）：同上（本上下文排除 MyBatis 自动配置 ⇒ mapper 必须顶替；
      * 未顶替时**整棵上下文起不来**，实测 59 条全 ERROR）。
      */
