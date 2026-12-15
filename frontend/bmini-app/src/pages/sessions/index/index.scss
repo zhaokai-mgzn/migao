@@ -143,3 +143,26 @@
     }
   }
 }
+/* 值班状态（issue #9760）：与队列统计卡同一视觉档（色值取本页既有色，过调色板白名单） */
+.sessions-seat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 16px 0;
+}
+.sessions-seat__label {
+  font-size: 26px;
+  color: #7e6f57;
+}
+.sessions-seat__btn {
+  flex: 1;
+  font-size: 26px;
+  padding: 12px 0;
+  border-radius: 12px;
+  background: #faf7f2;
+  color: #312c26;
+}
+.sessions-seat__btn--active {
+  background: #312c26;
+  color: #ffffff;
+}

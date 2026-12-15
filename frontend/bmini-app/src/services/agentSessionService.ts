@@ -16,7 +16,7 @@
  * 现在先取 `/me` 拿坐席 id 再分配；失败原因一路带到页面（服务端文案优先）。
  */
 import Taro from '@tarojs/taro'
-import { get, post } from '../utils/request'
+import { get, post, put } from '../utils/request'
 import { API_BASE_URL, STORAGE_KEYS } from '../utils/constants'
 import type { KfSessionStatus } from '../utils/kfSessionStatus'
 import type { ApiResponse, PageResponse } from '../types'
@@ -164,6 +164,29 @@ export async function getMySeat(): Promise<AgentSeat | null> {
  *
  * 空对象请求会 400（后端 `@NotBlank`）——这正是 #9759 的断点，**不要再退回去**。
  */
+/**
+ * 切换本人值班状态（issue #9760）：online（在线）/ busy（忙碌）/ offline（离线）。
+ *
+ * <p>PC 在线接待工作台早就有这条能力，手机坐席此前没有入口 ⇒ 客服离开电脑前就把自己
+ * 设成「忙碌」这件事做不到。端点与 PC **同一个**（`PUT /api/admin/agent-sessions/me/status`），
+ * 不另造语义；失败原因按既有口径上屏（服务端文案优先）。</p>
+ */
+export async function updateMySeatStatus(status: 'online' | 'busy' | 'offline'): Promise<SeatActionResult> {
+  const fallback = '切换值班状态失败，请重试'
+  try {
+    const res = await put<ApiResponse<AgentSeat>>(
+      '/api/admin/agent-sessions/me/status',
+      { status },
+      { baseURL: API_BASE_URL },
+    )
+    if (!res?.success) return { ok: false, message: res?.error?.message || fallback }
+    return { ok: true }
+  } catch (e) {
+    console.error('切换值班状态失败:', e)
+    return { ok: false, message: serverMessageOf(e, fallback) }
+  }
+}
+
 export async function assignAgentSession(id: string): Promise<SeatActionResult> {
   const fallback = '接管失败，可能已被其他客服接管'
   try {
