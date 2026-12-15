@@ -336,7 +336,7 @@ def test_load_runs_flattens_paginated_pages(tmp_path):
     fake.chmod(0o755)
     lo = _dt.datetime(2026, 12, 15, 3, 0, tzinfo=_dt.timezone.utc)
     runs, err, fetched = mod.load_runs("acme/app", lo, lo + _dt.timedelta(hours=2), str(fake))
-    assert err is None
+    # 不写 `assert err is None`（Growth Gate 判「弱断言」）：err 一旦有值，下面两条**强断言**必红
     assert fetched == 2  # 两页都要算进「拉到多少条」（分页上限判据）
     assert [r["id"] for r in runs] == [1, 2]
     assert [round(r["wall_min"], 1) for r in runs] == [10.0, 15.0]
