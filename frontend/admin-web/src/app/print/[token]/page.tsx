@@ -48,9 +48,19 @@ interface MeResponse {
   permissions?: string[]
 }
 
+/**
+ * 后端地址前缀（与 `src/lib/request.ts` 的 axios baseURL 同口径）：部署时烘焙为 `https://api.<domain>`，
+ * 本地/单测为空（= 同源）。
+ *
+ * 🔴 **不能写相对路径**：本页跑在 `merchant.<domain>` 上，而 `/api/**` 只在 `api.<domain>` 上；
+ * 相对路径会被 Next 接走（实测 `merchant.migaozn.com/api/print/pages/<token>` 回的是 **HTML 404**）。
+ */
+const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || '').replace(/\/$/, '')
+
 async function fetchJson<T>(url: string, token?: string | null): Promise<T | null> {
   try {
-    const response = await fetch(url, {
+    const target = API_BASE && url.startsWith('/') ? `${API_BASE}${url}` : url
+    const response = await fetch(target, {
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       credentials: 'omit',
     })

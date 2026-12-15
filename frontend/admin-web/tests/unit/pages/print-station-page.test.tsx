@@ -98,3 +98,36 @@ describe('打印站打印页 /print/<token>（issue #9871）', () => {
     expect((window as unknown as { __MIGAO_PRINT_READY__?: boolean }).__MIGAO_PRINT_READY__).toBe(false)
   })
 })
+
+/**
+ * 判据：打印页取数必须走**配置的后端域名**（`NEXT_PUBLIC_API_BASE_URL`），不许写相对 `/api/...`。
+ *
+ * 实测形态（2026-12-15，测试环境）：打印页跑在 `merchant.migaozn.com`，而 `/api/**` 只在
+ * `api.migaozn.com`；相对路径会被 Next 接走 ⇒ `merchant.migaozn.com/api/print/pages/<token>`
+ * 回的是 **HTML 404** ⇒ 页面永远显示「打印链接无效或已过期」，真机就没法出纸。
+ */
+describe('打印站打印页 · 后端地址前缀', () => {
+  it('fetch 的 URL 以 NEXT_PUBLIC_API_BASE_URL 开头（不是相对路径）', async () => {
+    vi.resetModules()
+    vi.stubEnv('NEXT_PUBLIC_API_BASE_URL', 'https://api.example.test/')
+    const fetchMock = vi.fn(async (url: string) => {
+      expect(url.startsWith('https://api.example.test/')).toBe(true)
+      if (url.includes('/api/print/pages/')) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: { jobId: 1, docTarget: 'labels', orderId: 'o1', mediaId: 'label-50x140', printerName: 'XP-80C', accessToken: null },
+          }),
+        } as unknown as Response
+      }
+      return { ok: false, json: async () => ({}) } as unknown as Response
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { default: PrintPage } = await import('@/app/print/[token]/page')
+    const { render, waitFor } = await import('@testing-library/react')
+    render(<PrintPage />) // 需要 route id：本文件顶部已有 mock 提供 token
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(fetchMock.mock.calls.every((call) => String(call[0]).startsWith('https://api.example.test/'))).toBe(true)
+    vi.unstubAllEnvs()
+  })
+})
