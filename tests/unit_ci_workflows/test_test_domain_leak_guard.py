@@ -46,6 +46,8 @@ ROOT = Path(__file__).resolve().parents[2]
 LEDGER = ROOT / "tests" / "unit_ci_workflows" / "test_domain_ledger.json"
 
 NEEDLE = "migaozn.com"
+#: 正则/转义写法（`migaozn\.com`）：issue #9892 现场旧扫描器只找裸字面量 ⇒ 转义点逃过守卫。
+NEEDLE_ESCAPED = "migaozn\\.com"
 
 TEXT_SUFFIXES = (
     ".java", ".yml", ".yaml", ".ts", ".tsx", ".mjs", ".js", ".cjs", ".py",
@@ -134,9 +136,13 @@ def _runtime_hits() -> dict[str, list[int]]:
             text = (ROOT / path).read_text(encoding="utf-8")
         except (UnicodeDecodeError, FileNotFoundError):
             continue
-        if NEEDLE not in text:
+        java_main = path.endswith(".java") and "/src/main/java/" in f"/{path}"
+        if NEEDLE not in text and not (java_main and NEEDLE_ESCAPED in text):
             continue
-        lines = [i for i, line in enumerate(text.splitlines(), 1) if NEEDLE in line and not _is_comment(line)]
+        lines = [
+            i for i, line in enumerate(text.splitlines(), 1)
+            if (NEEDLE in line or (java_main and NEEDLE_ESCAPED in line)) and not _is_comment(line)
+        ]
         if lines:
             hits[path] = lines
     return hits
