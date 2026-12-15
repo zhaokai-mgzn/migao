@@ -66,7 +66,11 @@
      生产 B 端小程序的合法域名必须在微信后台人工确认指向 `app.cytda.com`；
    - **企微后台「接收事件服务器」URL**：修复后接入页会显示 `https://api.<站点域>/api/kf/callback`，
      但**已注册的旧值不会自动改** ⇒ 生产需人工核一次填的是 `api.cytda.com`（否则客户消息仍走旧地址）；
-   - **微信客服「企业可信 IP」**：`trustedIps` 是 IP，不涉域名，但同一次接入要一起核。
+   - **微信客服「企业可信 IP」**：`trustedIps` 是 IP，不涉域名，但同一次接入要一起核；
+   - **终端（Windows 一体机 / Android 手持机）的更新检查地址写在客户端里**（`Env.cs` 的 `BaseUrl` 派生、
+     `Updater.java` 的 `DEFAULT_MANIFEST`，见 `docs/deployment/terminal-release.md` 的对照表）：
+     仓库只能**发布**到 `app.cytda.com/terminal/`，**证不了**装在车间里的那份客户端是拿生产 BaseUrl 构的
+     ⇒ 生产首装/换机时要核一次；拿测试 BaseUrl 的客户端会静默从测试域拉更新。
 
 ## 五、复算
 
