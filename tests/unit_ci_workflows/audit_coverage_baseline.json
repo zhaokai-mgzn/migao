@@ -124,6 +124,7 @@
     "ProcessingOrderController#update",
     "ProductImageController#generate",
     "ProductionController#createOperation",
+    "ProductionController#createOperationPosition",
     "ProductionController#createProcessingFeeCombination",
     "ProductionController#createRouteRule",
     "ProductionController#createRouting",
