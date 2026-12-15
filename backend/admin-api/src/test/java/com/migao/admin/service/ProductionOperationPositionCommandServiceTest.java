@@ -114,7 +114,8 @@ class ProductionOperationPositionCommandServiceTest {
         return new ProductionOperationPositionCommandService(productionOperationPositionMapper,
                 priceVersionMapper,
                 new ProductionRoutingReadService(productionOperationPositionMapper,
-                        productionRouteRuleMapper, queryService, processingItemMapper));
+                        productionRouteRuleMapper, queryService, processingItemMapper),
+                queryService);
     }
 
     // ── 夹具 ──
@@ -516,5 +517,70 @@ class ProductionOperationPositionCommandServiceTest {
         assertThatThrownBy(() -> service().deleteOrphan(ROW_ID, TENANT))
                 .isInstanceOf(BusinessException.class);
         verify(productionOperationPositionMapper, never()).softDelete(any(), any(), any());
+    }
+
+    // ── #9845：给「工序库里在、没有任何价目行」的工序补一行 ──
+
+    @Test
+    @DisplayName("#9845 补价目行：写一行 position='通用'、unit_price=null（未定价），响应是读面同构行")
+    void createAddsNeutralRowUnpricedByDefault() {
+        stubCatalog();
+        when(productionOperationPositionMapper.selectCount(any())).thenReturn(0L);
+        Map<String, Object> result = service().create(body("logical_name", "三边"), TENANT);
+
+        ArgumentCaptor<ProductionOperationPosition> captor = ArgumentCaptor.forClass(ProductionOperationPosition.class);
+        verify(productionOperationPositionMapper).insert(captor.capture());
+        ProductionOperationPosition inserted = captor.getValue();
+        assertThat(inserted.getPosition()).isEqualTo("通用");
+        assertThat(inserted.getLogicalName()).isEqualTo("三边");
+        assertThat(inserted.getUnitPrice()).isNull();
+        assertThat(inserted.getDeleted()).isEqualTo(0);
+        assertThat(inserted.getStatus()).isEqualTo("active");
+        assertThat(result).containsEntry("operation", "三边").containsEntry("position", "通用");
+        assertThat(result.get("unit_price")).isNull();
+    }
+
+    @Test
+    @DisplayName("#9845 补价目行带 unit_price：数值按两位小数校验后落行")
+    void createAcceptsOptionalUnitPrice() {
+        stubCatalog();
+        when(productionOperationPositionMapper.selectCount(any())).thenReturn(0L);
+        service().create(body("logical_name", "三边", "unit_price", "1.25"), TENANT);
+
+        ArgumentCaptor<ProductionOperationPosition> captor = ArgumentCaptor.forClass(ProductionOperationPosition.class);
+        verify(productionOperationPositionMapper).insert(captor.capture());
+        assertThat(new BigDecimal("1.25")).isEqualByComparingTo(captor.getValue().getUnitPrice());
+    }
+
+    @Test
+    @DisplayName("#9845 同一 (租户, 逻辑名) 已有未删价目行 ⇒ 422，且一行不落库")
+    void createRejectsDuplicateWithoutWriting() {
+        stubCatalog();
+        when(productionOperationPositionMapper.selectCount(any())).thenReturn(1L);
+
+        BusinessException ex = org.assertj.core.api.Assertions.catchThrowableOfType(
+                () -> service().create(body("logical_name", "三边"), TENANT), BusinessException.class);
+        assertThat(ex.getDetails()).anySatisfy(d -> assertThat(d.getMessage()).contains("已有价目行"));
+        verify(productionOperationPositionMapper, never()).insert(any(ProductionOperationPosition.class));
+    }
+
+    @Test
+    @DisplayName("#9845 工序库里没有这道工序 ⇒ 422，且一行不落库")
+    void createRejectsUnknownOperation() {
+        stubCatalog(); // 只有「三边」，没有「配料」
+        assertThatThrownBy(() -> service().create(body("logical_name", "配料"), TENANT))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("补价目行未通过校验");
+        verify(productionOperationPositionMapper, never()).insert(any(ProductionOperationPosition.class));
+    }
+
+    @Test
+    @DisplayName("#9845 词表外的键（含已退场 applicable）⇒ 422，且一行不落库（不静默忽略）")
+    void createRejectsUnknownKeysBeforeWrite() {
+        stubCatalog();
+        assertThatThrownBy(() -> service().create(body("logical_name", "三边", "applicable", false), TENANT))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("补价目行未通过校验");
+        verify(productionOperationPositionMapper, never()).insert(any(ProductionOperationPosition.class));
     }
 }

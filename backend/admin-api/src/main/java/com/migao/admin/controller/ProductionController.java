@@ -1116,6 +1116,23 @@ public class ProductionController {
     }
 
     /**
+     * 新建一道工序的价目行（issue #9845）
+     * POST /api/admin/production/operation-positions
+     * body: {logical_name: string, unit_price?: number|null}
+     *
+     * <p><b>用途</b>：工序库里有这道工序、但没有任何价目行（如「配料」）—— 补一行
+     * {@code position='通用'}（V102 塌缩终态）、默认未定价（{@code unit_price=null}，**≠ 0 元**）。
+     * 同一 (租户, 逻辑名) 已有未删价目行 ⇒ <b>422</b>（不静默造第二行）；工序库里没有这道工序 ⇒ <b>422</b>。
+     * 响应与 {@code GET /operation-positions} 的<b>单行同构</b>（前端同一个类型渲染）。</p>
+     */
+    @PostMapping("/operation-positions")
+    @RequirePermission("processing:manage")
+    public ApiResponse<Map<String, Object>> createOperationPosition(@RequestBody Map<String, Object> body) {
+        return ApiResponse.success(productionOperationPositionCommandService.create(
+                body, TenantContext.getTenantId()));
+    }
+
+    /**
      * 矩阵格**就地改价**（issue #4587 ② = 母单 #4586 包A；去部位化 = issue #4937 / O1）
      * PUT /api/admin/production/operation-positions/{id}
      * body: {unit_price?: number|null}

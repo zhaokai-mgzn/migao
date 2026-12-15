@@ -182,7 +182,7 @@ export function OperationPricePanel({
     search, setSearch,
     cellEditing, setCellEditing, cellDraft, setCellDraft, cellBusy, cellReasons, setCellReasons,
     manageOp, openWorkshops, setOpenWorkshops, editingVariantId, setEditingVariantId,
-    variantDraft, setVariantDraft, variantBusy, variantReasons, opLevelReasons, setOpLevelReasons,
+    variantDraft, setVariantDraft, variantBusy, variantReasons, createPriceRow, createRowBusy, opLevelReasons, setOpLevelReasons,
     confirmDeleteOpByName, setConfirmDeleteOpByName,
     confirmDeleteRuleId, setConfirmDeleteRuleId, ruleDeleteReasons, setRuleDeleteReasons, ruleBusy,
     ruleOptions, conditionFormOpen, setConditionFormOpen, conditionDraft, setConditionDraft,
@@ -629,9 +629,17 @@ export function OperationPricePanel({
                     「{manageOp}」在工序库里，但<strong>没有可定价的单价行</strong> ⇒ 加工单里用不了。
                   </p>
                   <p className="mt-1 text-xs text-neutral-400">
-                    删掉它，再用右上「新增工序」重建（新工序会自带单价行）；只是列表没刷全的话，点右上「刷新」。
+                    保留这道工序，直接补一行单价（新行「未定价」，再填价就行；分组 / 单位 / 适用条件都不动）。
                   </p>
                   <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                    <Button
+                      size="sm"
+                      data-testid="operations-manage-add-price-row"
+                      disabled={variantBusy || createRowBusy || !manageOpEntry}
+                      onClick={() => manageOp && void createPriceRow(manageOp)}
+                    >
+                      补上单价行
+                    </Button>
                     <Button
                       size="sm"
                       variant="secondary"

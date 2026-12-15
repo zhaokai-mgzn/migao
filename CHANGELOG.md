@@ -16,6 +16,17 @@
   `tests/unit/lib/pdf-print.test.ts`（A4 MediaBox）、`tests/e2e/specs/orders/print-preview.spec.ts` ①-4（真 Chrome）、
   `tests/unit_ci_workflows/test_sales_print_media_choice.py`（类级守卫 + 注入式红证）。
 
+### 工序单价：「有工序、没单价格」可以就地「补上单价行」了（2026-12-15，issue #9845）
+
+- **改前**：工序库里有这道工序、但没有任何单价行（实测「配料」）⇒ 抽屉里唯一出路是「删除这道工序」再重建，
+  分组 / 单位 / 适用条件全得重配。
+- **改后**：抽屉出现「补上单价行」（仅当该工序没有任何单价行时）⇒ 调 `POST /api/admin/production/operation-positions`
+  写一行 `position='通用'`、`unit_price=null`（未定价 ≠ 0 元）；原工序名 / 分组 / 单位 / 适用条件不动；
+  成功后列表重读，单价列从「不可用」变「未定价」，商家就地补价。同一 (租户, 逻辑名) 已有未删行 / 工序库里没这道工序
+  ⇒ 422（一行不落库）。
+- 判据：`ProductionOperationPositionCommandServiceTest`（补行 / 重复 422 / 无工序 422 / 未知键 422）+
+  `OperationPricePanel.test.tsx`（无单价格出现入口、已有单价格不出现 / 点它调创建接口）。
+
 ### 识图：图上备注落订单备注 + 房间前缀留在行备注（2026-12-15，issue #9688 D-3 / D-4）
 
 - **改前**：① 图上写明的整单备注（如「备注：周末送货」）没有任何字段面 ⇒ 模型读了也落不了；

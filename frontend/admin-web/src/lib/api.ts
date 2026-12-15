@@ -1328,6 +1328,10 @@ export const productionApi = {
   // 响应与 ① 的单行同构。
   updateOperationPosition: (id: string, data: OperationPositionUpdateParams) =>
     request.put<ApiResponse<OperationPosition>>(`/api/admin/production/operation-positions/${id}`, data),
+  // ①-c 补价目行（issue #9845）：给「工序库里在、没有任何价目行」的工序补一行（position='通用'，默认未定价）。
+  // 护栏在后端：同一 (租户, 逻辑名) 已有未删行 ⇒ 422；工序库里没有 ⇒ 422；body 只收 logical_name / unit_price。
+  createOperationPosition: (data: { logical_name: string; unit_price?: number | null }) =>
+    request.post<ApiResponse<OperationPosition>>('/api/admin/production/operation-positions', data),
   // ② 统一规则区：26 条（工艺 10 + 选项 16）—— 只含路线编排档（insert/remove），不含计件系数档
   getRouteRules: () =>
     request.get<ApiResponse<RouteRule[]>>('/api/admin/production/route-rules'),
