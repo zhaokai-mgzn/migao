@@ -49,7 +49,8 @@ import java.util.regex.Pattern;
 public class PrintStationJobService {
 
     private static final Set<String> DOC_TARGETS = Set.of("quotation", "sales", "processing", "labels");
-    private static final Set<String> AGENT_STATUSES = Set.of("printing", "succeeded", "failed");
+    private static final Set<String> AGENT_STATUSES = Set.of(
+            PrintStationJob.STATUS_PRINTING, PrintStationJob.STATUS_SUCCEEDED, PrintStationJob.STATUS_FAILED);
     private static final Pattern MEDIA_ID = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
     private static final Duration TOKEN_TTL = Duration.ofMinutes(10);
     private static final int MAX_ERROR_CHARS = 500;
@@ -122,7 +123,7 @@ public class PrintStationJobService {
                 .mediaId(valid.mediaId())
                 .printTokenHash(sha256Hex(token))
                 .printTokenExpiresAt(now.plus(TOKEN_TTL))
-                .status("pending")
+                .status(PrintStationJob.STATUS_PENDING)
                 .createdBy(createdBy)
                 .build();
         jobMapper.insert(job);
@@ -138,10 +139,10 @@ public class PrintStationJobService {
         boolean sent = channel.dispatch(valid.stationId(), "job", payload);
 
         if (sent) {
-            job.setStatus("dispatched");
+            job.setStatus(PrintStationJob.STATUS_DISPATCHED);
             job.setDispatchedAt(OffsetDateTime.now());
         } else {
-            job.setStatus("failed");
+            job.setStatus(PrintStationJob.STATUS_FAILED);
             job.setErrorMessage("打印站连接已断开，任务未下发");
             job.setFinishedAt(OffsetDateTime.now());
         }
@@ -185,7 +186,7 @@ public class PrintStationJobService {
                 throw new BusinessException("PRINT_STATION_JOB_NOT_FOUND", "打印任务不存在", 404);
             }
             String current = job.getStatus();
-            boolean terminal = "succeeded".equals(current) || "failed".equals(current);
+            boolean terminal = PrintStationJob.STATUS_SUCCEEDED.equals(current) || PrintStationJob.STATUS_FAILED.equals(current);
             if (terminal) {
                 if (requested.equals(current)) {
                     updated[0] = job;
@@ -196,16 +197,16 @@ public class PrintStationJobService {
             }
             OffsetDateTime now = OffsetDateTime.now();
             switch (requested) {
-                case "printing" -> {
-                    job.setStatus("printing");
+                case PrintStationJob.STATUS_PRINTING -> {
+                    job.setStatus(PrintStationJob.STATUS_PRINTING);
                     job.setPrintingAt(now);
                 }
-                case "succeeded" -> {
-                    job.setStatus("succeeded");
+                case PrintStationJob.STATUS_SUCCEEDED -> {
+                    job.setStatus(PrintStationJob.STATUS_SUCCEEDED);
                     job.setFinishedAt(now);
                 }
                 default -> {
-                    job.setStatus("failed");
+                    job.setStatus(PrintStationJob.STATUS_FAILED);
                     job.setErrorMessage(truncate(request.error(), MAX_ERROR_CHARS));
                     job.setFinishedAt(now);
                 }

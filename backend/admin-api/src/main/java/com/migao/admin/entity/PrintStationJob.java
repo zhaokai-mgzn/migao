@@ -51,7 +51,19 @@ public class PrintStationJob {
 
     private OffsetDateTime printTokenUsedAt;
 
-    /** pending / dispatched / printing / succeeded / failed */
+    /**
+     * 任务状态（合法集合的**唯一来源** —— 写点必须用这些常量，不许写裸字符串；
+     * 判据 = tests/unit_ci_workflows/test_state_write_face_metaguard.py）。
+     */
+    public static final String STATUS_PENDING = "pending";
+    public static final String STATUS_DISPATCHED = "dispatched";
+    public static final String STATUS_PRINTING = "printing";
+    public static final String STATUS_SUCCEEDED = "succeeded";
+    public static final String STATUS_FAILED = "failed";
+    public static final java.util.List<String> STATUSES = java.util.List.of(
+            STATUS_PENDING, STATUS_DISPATCHED, STATUS_PRINTING, STATUS_SUCCEEDED, STATUS_FAILED);
+
+    /** 取值 ∈ {@link #STATUSES}。 */
     private String status;
 
     private String errorMessage;

@@ -1289,6 +1289,30 @@
       "form": "builder",
       "params": "Map<String, Object> body, Long tenantId",
       "anchor": "ProductionOperationPosition.builder() .tenantId(tenantId) .logicalName(logicalName)"
+    },
+    {
+      "table": "print_station_jobs",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/PrintStationJobService.java",
+      "symbol": "createJob",
+      "form": "setStatus",
+      "params": "Long tenantId, String createdBy, CreateJobRequest request",
+      "anchor": ".setStatus(PrintStationJob.STATUS_DISPATCHED); job.setDispatchedAt(OffsetDateTime.now()); } else {"
+    },
+    {
+      "table": "print_station_jobs",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/PrintStationJobService.java",
+      "symbol": "createJob",
+      "form": "builder",
+      "params": "Long tenantId, String createdBy, CreateJobRequest request",
+      "anchor": "PrintStationJob.builder() .tenantId(tenantId) .stationId(valid.stationId())"
+    },
+    {
+      "table": "print_station_jobs",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/PrintStationJobService.java",
+      "symbol": "reportResult",
+      "form": "setStatus",
+      "params": "PrintStation station, Long jobId, AgentJobResultRequest request",
+      "anchor": ".setStatus(PrintStationJob.STATUS_PRINTING); job.setPrintingAt(now); }"
     }
   ],
   "bare_literal_baseline": {
@@ -2284,6 +2308,18 @@
       "values": [
         "unbound",
         "bound"
+      ]
+    },
+    "print_station_jobs": {
+      "authority": "entity_constants",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/entity/PrintStationJob.java",
+      "symbol": "STATUS_PENDING / STATUS_DISPATCHED / STATUS_PRINTING / STATUS_SUCCEEDED / STATUS_FAILED",
+      "values": [
+        "pending",
+        "dispatched",
+        "printing",
+        "succeeded",
+        "failed"
       ]
     }
   },
