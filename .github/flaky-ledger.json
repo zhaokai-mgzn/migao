@@ -68672,6 +68672,320 @@
       "follow_up": null,
       "requires_follow_up": null,
       "failing_tests": []
+    },
+    {
+      "workflow": "PR Check",
+      "job": "ci workflow helper unit tests（中前段）",
+      "run_id": 49333768990,
+      "run_attempt": 2,
+      "run_url": "https://github.com/zhaokai-mgzn/migao/actions/runs/49333768990",
+      "pr": 9854,
+      "head_sha": "2cb17fbedfa77196030548def2b92f7141a7e409",
+      "head_branch": "feat/remove-process-sequence-9851",
+      "first_failure_step": "Run ci workflow helper tests",
+      "rerun_result": "failure",
+      "kind": "unknown",
+      "attempts": [
+        {
+          "attempt": 1,
+          "job": "ci workflow helper unit tests（中前段）",
+          "step": "Run ci workflow helper tests",
+          "assertion": null,
+          "timestamp": "2026-12-14T16:27:15Z"
+        },
+        {
+          "attempt": 2,
+          "job": "ci workflow helper unit tests（中前段）",
+          "step": "Run ci workflow helper tests",
+          "assertion": null,
+          "timestamp": "2026-12-14T16:38:45Z"
+        }
+      ],
+      "failed_at": "",
+      "rerun_at": "",
+      "failed_bucket": null,
+      "rerun_bucket": null,
+      "rerun_bucket_verdict": null,
+      "observed_at": "2026-12-14T16:38:54Z",
+      "reason": "两次尝试都失败，但**事实不足以归因** ⇒ fail-closed：**既不判 flaky、也不判确定性**（同一 SHA 两跑都红也可能是宽窗口竞态；见条目的 `unknown_reason` 与 `attempts`）",
+      "remedy": "取证（#5088 口径）：`gh api repos/<owner>/<repo>/actions/runs/<run_id>/attempts/<n>/jobs` 取失败 job 的 id，再 `gh api repos/<owner>/<repo>/actions/jobs/<job_id>/logs` 拉**两次尝试**的日志，比对是否**同一断言同一错误**；然后回填（**字段级**，不新增/删除/重排条目）：`python3 .github/scripts/flaky_ledger.py attest --ledger .github/flaky-ledger.json --run-id <run_id> --job '<job>' --attempt1-assertion '<断言+错误>' --attempt2-assertion '<断言+错误>' --evidence '<凭据：run/attempt 与日志取法>'`；两次同一 ⇒ `deterministic`；不同 ⇒ 仍 `unknown`（**不许**凭 `kind` 归因）。",
+      "status": "open",
+      "follow_up": null,
+      "requires_follow_up": null,
+      "failing_tests": [
+        "tests/unit_ci_workflows/test_case_prose_test_names.py::test_referenced_test_names_exist_or_are_registered",
+        "tests/unit_ci_workflows/test_case_prose_test_names.py::test_scan_flags_an_injection_into_the_real_corpus",
+        "tests/unit_ci_workflows/test_processing_item_rule_position.py::test_processing_item_rule_carries_cloth_position",
+        "tests/unit_ci_workflows/test_processing_item_rule_position.py::test_every_seed_rule_dimension_is_nailed_by_a_guard"
+      ],
+      "unknown_reason": "两次尝试都红、且落在同一个步骤，但**只有步骤级事实**（GitHub 的 jobs API 只给步骤名，不给断言文本）⇒ 不足以判断是否同一断言（同一 SHA 两跑都红也可能是宽窗口竞态），**不归因**。要归因：取证（#5088 口径）：`gh api repos/<owner>/<repo>/actions/runs/<run_id>/attempts/<n>/jobs` 取失败 job 的 id，再 `gh api repos/<owner>/<repo>/actions/jobs/<job_id>/logs` 拉**两次尝试**的日志，比对是否**同一断言同一错误**；然后回填（**字段级**，不新增/删除/重排条目）：`python3 .github/scripts/flaky_ledger.py attest --ledger .github/flaky-ledger.json --run-id <run_id> --job '<job>' --attempt1-assertion '<断言+错误>' --attempt2-assertion '<断言+错误>' --evidence '<凭据：run/attempt 与日志取法>'`；两次同一 ⇒ `deterministic`；不同 ⇒ 仍 `unknown`（**不许**凭 `kind` 归因）。"
+    },
+    {
+      "workflow": "PR Check",
+      "job": "ci workflow helper unit tests",
+      "run_id": 49333768990,
+      "run_attempt": 2,
+      "run_url": "https://github.com/zhaokai-mgzn/migao/actions/runs/49333768990",
+      "pr": 9854,
+      "head_sha": "2cb17fbedfa77196030548def2b92f7141a7e409",
+      "head_branch": "feat/remove-process-sequence-9851",
+      "first_failure_step": "Run ci workflow helper tests",
+      "rerun_result": "failure",
+      "kind": "unknown",
+      "attempts": [
+        {
+          "attempt": 1,
+          "job": "ci workflow helper unit tests",
+          "step": "Run ci workflow helper tests",
+          "assertion": null,
+          "timestamp": "2026-12-14T16:30:22Z"
+        },
+        {
+          "attempt": 2,
+          "job": "ci workflow helper unit tests",
+          "step": "Run ci workflow helper tests",
+          "assertion": null,
+          "timestamp": "2026-12-14T16:36:40Z"
+        }
+      ],
+      "failed_at": "",
+      "rerun_at": "",
+      "failed_bucket": null,
+      "rerun_bucket": null,
+      "rerun_bucket_verdict": null,
+      "observed_at": "2026-12-14T16:38:54Z",
+      "reason": "两次尝试都失败，但**事实不足以归因** ⇒ fail-closed：**既不判 flaky、也不判确定性**（同一 SHA 两跑都红也可能是宽窗口竞态；见条目的 `unknown_reason` 与 `attempts`）",
+      "remedy": "取证（#5088 口径）：`gh api repos/<owner>/<repo>/actions/runs/<run_id>/attempts/<n>/jobs` 取失败 job 的 id，再 `gh api repos/<owner>/<repo>/actions/jobs/<job_id>/logs` 拉**两次尝试**的日志，比对是否**同一断言同一错误**；然后回填（**字段级**，不新增/删除/重排条目）：`python3 .github/scripts/flaky_ledger.py attest --ledger .github/flaky-ledger.json --run-id <run_id> --job '<job>' --attempt1-assertion '<断言+错误>' --attempt2-assertion '<断言+错误>' --evidence '<凭据：run/attempt 与日志取法>'`；两次同一 ⇒ `deterministic`；不同 ⇒ 仍 `unknown`（**不许**凭 `kind` 归因）。",
+      "status": "open",
+      "follow_up": null,
+      "requires_follow_up": null,
+      "failing_tests": [
+        "tests/unit_ci_workflows/test_processing_item_route_rules_seed.py::test_java_seed_service_seeds_the_same_three_rows",
+        "tests/unit_ci_workflows/test_routing_read_endpoints.py::test_rule_order_is_priority_then_id",
+        "tests/unit_ci_workflows/test_routing_read_endpoints.py::test_rule_view_keys_are_frozen_contract"
+      ],
+      "unknown_reason": "两次尝试都红、且落在同一个步骤，但**只有步骤级事实**（GitHub 的 jobs API 只给步骤名，不给断言文本）⇒ 不足以判断是否同一断言（同一 SHA 两跑都红也可能是宽窗口竞态），**不归因**。要归因：取证（#5088 口径）：`gh api repos/<owner>/<repo>/actions/runs/<run_id>/attempts/<n>/jobs` 取失败 job 的 id，再 `gh api repos/<owner>/<repo>/actions/jobs/<job_id>/logs` 拉**两次尝试**的日志，比对是否**同一断言同一错误**；然后回填（**字段级**，不新增/删除/重排条目）：`python3 .github/scripts/flaky_ledger.py attest --ledger .github/flaky-ledger.json --run-id <run_id> --job '<job>' --attempt1-assertion '<断言+错误>' --attempt2-assertion '<断言+错误>' --evidence '<凭据：run/attempt 与日志取法>'`；两次同一 ⇒ `deterministic`；不同 ⇒ 仍 `unknown`（**不许**凭 `kind` 归因）。"
+    },
+    {
+      "workflow": "PR Check",
+      "job": "ci workflow helper unit tests（后半）",
+      "run_id": 49333768990,
+      "run_attempt": 2,
+      "run_url": "https://github.com/zhaokai-mgzn/migao/actions/runs/49333768990",
+      "pr": 9854,
+      "head_sha": "2cb17fbedfa77196030548def2b92f7141a7e409",
+      "head_branch": "feat/remove-process-sequence-9851",
+      "first_failure_step": "Run ci workflow helper tests",
+      "rerun_result": "failure",
+      "kind": "unknown",
+      "attempts": [
+        {
+          "attempt": 1,
+          "job": "ci workflow helper unit tests（后半）",
+          "step": "Run ci workflow helper tests",
+          "assertion": null,
+          "timestamp": "2026-12-14T16:29:01Z"
+        },
+        {
+          "attempt": 2,
+          "job": "ci workflow helper unit tests（后半）",
+          "step": "Run ci workflow helper tests",
+          "assertion": null,
+          "timestamp": "2026-12-14T16:37:53Z"
+        }
+      ],
+      "failed_at": "",
+      "rerun_at": "",
+      "failed_bucket": null,
+      "rerun_bucket": null,
+      "rerun_bucket_verdict": null,
+      "observed_at": "2026-12-14T16:38:54Z",
+      "reason": "两次尝试都失败，但**事实不足以归因** ⇒ fail-closed：**既不判 flaky、也不判确定性**（同一 SHA 两跑都红也可能是宽窗口竞态；见条目的 `unknown_reason` 与 `attempts`）",
+      "remedy": "取证（#5088 口径）：`gh api repos/<owner>/<repo>/actions/runs/<run_id>/attempts/<n>/jobs` 取失败 job 的 id，再 `gh api repos/<owner>/<repo>/actions/jobs/<job_id>/logs` 拉**两次尝试**的日志，比对是否**同一断言同一错误**；然后回填（**字段级**，不新增/删除/重排条目）：`python3 .github/scripts/flaky_ledger.py attest --ledger .github/flaky-ledger.json --run-id <run_id> --job '<job>' --attempt1-assertion '<断言+错误>' --attempt2-assertion '<断言+错误>' --evidence '<凭据：run/attempt 与日志取法>'`；两次同一 ⇒ `deterministic`；不同 ⇒ 仍 `unknown`（**不许**凭 `kind` 归因）。",
+      "status": "open",
+      "follow_up": null,
+      "requires_follow_up": null,
+      "failing_tests": [
+        "tests/unit_ci_workflows/test_assertion_specs_wellformed.py::TestOutputKeysAreProducible::test_snapshot_is_fresh",
+        "tests/unit_ci_workflows/test_routing_model_p2_consumers.py::test_seed_service_craft_rules_match_truth_source",
+        "tests/unit_ci_workflows/test_state_write_face_metaguard.py::test_ledger_is_not_stale"
+      ],
+      "unknown_reason": "两次尝试都红、且落在同一个步骤，但**只有步骤级事实**（GitHub 的 jobs API 只给步骤名，不给断言文本）⇒ 不足以判断是否同一断言（同一 SHA 两跑都红也可能是宽窗口竞态），**不归因**。要归因：取证（#5088 口径）：`gh api repos/<owner>/<repo>/actions/runs/<run_id>/attempts/<n>/jobs` 取失败 job 的 id，再 `gh api repos/<owner>/<repo>/actions/jobs/<job_id>/logs` 拉**两次尝试**的日志，比对是否**同一断言同一错误**；然后回填（**字段级**，不新增/删除/重排条目）：`python3 .github/scripts/flaky_ledger.py attest --ledger .github/flaky-ledger.json --run-id <run_id> --job '<job>' --attempt1-assertion '<断言+错误>' --attempt2-assertion '<断言+错误>' --evidence '<凭据：run/attempt 与日志取法>'`；两次同一 ⇒ `deterministic`；不同 ⇒ 仍 `unknown`（**不许**凭 `kind` 归因）。"
+    },
+    {
+      "workflow": "AI Agent Service Unit Tests",
+      "job": "ai-agent-service unit tests",
+      "run_id": 49450420221,
+      "run_attempt": 2,
+      "run_url": "https://github.com/zhaokai-mgzn/migao/actions/runs/49450420221",
+      "pr": 9863,
+      "head_sha": "bf3e02425955e745bfe8aa2dee9369d5fdc9e447",
+      "head_branch": "fix/hem-margin-default-003",
+      "first_failure_step": "Run unit tests",
+      "rerun_result": "failure",
+      "kind": "unknown",
+      "attempts": [
+        {
+          "attempt": 1,
+          "job": "ai-agent-service unit tests",
+          "step": "Run unit tests",
+          "assertion": null,
+          "timestamp": "2026-12-15T02:57:05Z"
+        },
+        {
+          "attempt": 2,
+          "job": "ai-agent-service unit tests",
+          "step": "Run unit tests",
+          "assertion": null,
+          "timestamp": "2026-12-15T03:01:13Z"
+        }
+      ],
+      "failed_at": "",
+      "rerun_at": "",
+      "failed_bucket": null,
+      "rerun_bucket": null,
+      "rerun_bucket_verdict": null,
+      "observed_at": "2026-12-15T03:01:14Z",
+      "reason": "两次尝试都失败，但**事实不足以归因** ⇒ fail-closed：**既不判 flaky、也不判确定性**（同一 SHA 两跑都红也可能是宽窗口竞态；见条目的 `unknown_reason` 与 `attempts`）",
+      "remedy": "取证（#5088 口径）：`gh api repos/<owner>/<repo>/actions/runs/<run_id>/attempts/<n>/jobs` 取失败 job 的 id，再 `gh api repos/<owner>/<repo>/actions/jobs/<job_id>/logs` 拉**两次尝试**的日志，比对是否**同一断言同一错误**；然后回填（**字段级**，不新增/删除/重排条目）：`python3 .github/scripts/flaky_ledger.py attest --ledger .github/flaky-ledger.json --run-id <run_id> --job '<job>' --attempt1-assertion '<断言+错误>' --attempt2-assertion '<断言+错误>' --evidence '<凭据：run/attempt 与日志取法>'`；两次同一 ⇒ `deterministic`；不同 ⇒ 仍 `unknown`（**不许**凭 `kind` 归因）。",
+      "status": "open",
+      "follow_up": null,
+      "requires_follow_up": null,
+      "failing_tests": [
+        "tests/test_production/test_craft_calc.py::TestFixedWidthFallback::test_tall_window_switches_formula_and_warns",
+        "tests/test_production/test_craft_calc.py::TestPlanAutoDerivation::test_auto_plan_derives_rotated_when_height_exceeds_door_width",
+        "tests/test_production/test_craft_calc.py::TestPlanAutoDerivation::test_auto_plan_prefers_join_height_over_rotated",
+        "tests/test_production/test_craft_calc.py::TestPlanAutoDerivation::test_gap_over_limit_falls_back_to_rotated",
+        "tests/test_production/test_craft_calc.py::TestPlanAutoDerivation::test_candidate4_saves_one_panel_on_the_candidate_table",
+        "tests/test_production/test_craft_calc.py::TestPlanAutoDerivation::test_auto_over_limit_gap_falls_back_to_pure_rotated",
+        "tests/test_production/test_craft_calc.py::TestPlanAutoDerivation::test_manual_join_width_alone_does_not_save_a_panel",
+        "tests/test_production/test_craft_calc.py::TestPlanManualOverride::test_manual_cutting_mode_is_adopted_verbatim",
+        "tests/test_production/test_craft_calc.py::TestPlanManualOverride::test_manual_splice_times_drives_panels_and_meters",
+        "tests/test_curtain_calc_fabric_plan.py::TestFixedHeightTakesSmallestFeasible::test_275_height_picks_32_because_28_is_infeasible",
+        "tests/test_curtain_calc_fabric_plan.py::TestFallsBackToRotated::test_no_feasible_width_rotates",
+        "tests/test_curtain_calc_fabric_plan.py::TestFallsBackToRotated::test_rotated_takes_fewest_panels_then_smaller_width",
+        "tests/test_curtain_calc_fabric_plan.py::TestFallsBackToRotated::test_pattern_adds_one_repeat_per_panel",
+        "tests/test_curtain_calc_fabric_plan.py::TestSpliceIsNeverChosenAutomatically::test_four_open_splice_is_cheaper_but_rotated_still_wins",
+        "tests/test_curtain_calc_fabric_plan.py::TestSpliceIsNeverChosenAutomatically::test_narrow_window_splice_is_cheaper_but_rotated_still_wins",
+        "tests/test_curtain_calc_fabric_plan.py::TestManualSpliceDoesNotBuyFabric::test_explicit_splice_keeps_meters_equal_to_fixed_height_total",
+        "tests/test_curtain_calc_fabric_plan.py::TestManualSpliceDoesNotBuyFabric::test_explicit_fixed_height_over_limit_joins_within_limit",
+        "tests/test_curtain_calc_fabric_plan.py::TestManualSpliceDoesNotBuyFabric::test_splice_uses_widest_width_to_minimize_gap",
+        "tests/test_curtain_calc_fabric_plan.py::TestSpliceOverLimitFallsBackToRotated::test_gap_over_limit_rotates_instead_of_joining",
+        "tests/test_curtain_calc_fabric_plan.py::TestSpliceOverLimitFallsBackToRotated::test_boundary_exactly_at_the_limit_still_joins",
+        "tests/test_curtain_calc_fabric_plan.py::TestPatternNoLongerWidensTheJoinGap::test_pattern_does_not_widen_the_join_gap",
+        "tests/test_curtain_calc_fabric_plan.py::TestPatternNoLongerWidensTheJoinGap::test_pattern_still_adds_one_repeat_per_panel_when_rotated",
+        "tests/test_curtain_calc_fabric_plan.py::TestFailClosed::test_allowance_can_make_all_infeasible",
+        "tests/test_curtain_calc_fabric_plan.py::TestBuildQuoteWiring::test_candidates_pick_widest_feasible_and_fixed_height",
+        "tests/test_curtain_calc_fabric_plan.py::TestBuildQuoteWiring::test_candidates_fall_back_to_rotated",
+        "tests/test_curtain_calc_fabric_plan.py::TestBuildQuoteWiring::test_explicit_splice_override_is_honored",
+        "tests/test_curtain_calc_fabric_plan.py::TestBuildQuoteWiring::test_without_candidates_single_width_behaviour_is_unchanged",
+        "tests/test_curtain_calc_fabric_plan.py::TestSingleDoorPanelsGolden::test_table_hem_margin_equals_the_engine_config",
+        "tests/test_curtain_calc_fabric_plan.py::TestSingleDoorPanelsGolden::test_calculate_fabric_meters_matches_the_shared_table",
+        "tests/test_curtain_calc_fabric_plan.py::TestSingleDoorPanelsGolden::test_build_quote_panels_and_notice_match_the_shared_table",
+        "tests/test_production/test_auto_features_endpoint.py::TestDoorWidthNoLongerGates::test_door_width_still_reaches_the_notices",
+        "tests/test_curtain_calc_join_height_unified.py::TestReAnchorIsFullyExplainedBy5060::test_reverting_the_two_rounding_sites_reproduces_the_pre_5060_anchor",
+        "tests/test_curtain_calc_join_height_unified.py::TestReAnchorIsFullyExplainedBy5060::test_the_delta_rows_are_exactly_the_single_door_boundary_rows",
+        "tests/test_curtain_calc_join_height_unified.py::TestCriteriaHold::test_2_within_limit_join_charges_only_the_fixed_height_total",
+        "tests/test_curtain_calc_join_height_unified.py::TestCriteriaHold::test_3_agent_quote_paths_are_value_identical",
+        "tests/test_curtain_calc_join_height_unified.py::TestCriteriaHold::test_no_criterion_is_vacuous_on_the_real_source",
+        "tests/test_curtain_calc_join_height_unified.py::TestRedEvidenceByMutation::test_mutation_1_keeps_the_other_criteria_green",
+        "tests/test_curtain_calc_join_height_unified.py::TestRedEvidenceByMutation::test_mutation_4_keeps_the_other_criteria_green",
+        "tests/test_curtain_calc_join_height_unified.py::TestUnifiedRuleInPlainAssertions::test_over_limit_rotated_meters",
+        "tests/test_curtain_calc_join_height_unified.py::TestUnifiedRuleInPlainAssertions::test_within_limit_join_reports_the_gap_but_charges_nothing_extra",
+        "tests/test_curtain_calc_tool_door_widths.py::test_candidates_pick_widest_feasible_and_fixed_height",
+        "tests/test_curtain_calc_tool_door_widths.py::test_candidates_fall_back_to_rotated_when_none_feasible",
+        "tests/test_curtain_calc_tool_door_widths.py::test_narrow_only_candidate_also_rotates",
+        "tests/test_curtain_calc_tool_door_widths.py::test_without_candidates_single_width_behaviour_is_unchanged"
+      ],
+      "unknown_reason": "两次尝试都红、且落在同一个步骤，但**只有步骤级事实**（GitHub 的 jobs API 只给步骤名，不给断言文本）⇒ 不足以判断是否同一断言（同一 SHA 两跑都红也可能是宽窗口竞态），**不归因**。要归因：取证（#5088 口径）：`gh api repos/<owner>/<repo>/actions/runs/<run_id>/attempts/<n>/jobs` 取失败 job 的 id，再 `gh api repos/<owner>/<repo>/actions/jobs/<job_id>/logs` 拉**两次尝试**的日志，比对是否**同一断言同一错误**；然后回填（**字段级**，不新增/删除/重排条目）：`python3 .github/scripts/flaky_ledger.py attest --ledger .github/flaky-ledger.json --run-id <run_id> --job '<job>' --attempt1-assertion '<断言+错误>' --attempt2-assertion '<断言+错误>' --evidence '<凭据：run/attempt 与日志取法>'`；两次同一 ⇒ `deterministic`；不同 ⇒ 仍 `unknown`（**不许**凭 `kind` 归因）。"
+    },
+    {
+      "workflow": "PR Check",
+      "job": "ci workflow helper unit tests",
+      "run_id": 49450420129,
+      "run_attempt": 2,
+      "run_url": "https://github.com/zhaokai-mgzn/migao/actions/runs/49450420129",
+      "pr": 9863,
+      "head_sha": "bf3e02425955e745bfe8aa2dee9369d5fdc9e447",
+      "head_branch": "fix/hem-margin-default-003",
+      "first_failure_step": "Run ci workflow helper tests",
+      "rerun_result": "failure",
+      "kind": "unknown",
+      "attempts": [
+        {
+          "attempt": 1,
+          "job": "ci workflow helper unit tests",
+          "step": "Run ci workflow helper tests",
+          "assertion": null,
+          "timestamp": "2026-12-15T02:59:36Z"
+        },
+        {
+          "attempt": 2,
+          "job": "ci workflow helper unit tests",
+          "step": "Run ci workflow helper tests",
+          "assertion": null,
+          "timestamp": "2026-12-15T03:06:46Z"
+        }
+      ],
+      "failed_at": "",
+      "rerun_at": "",
+      "failed_bucket": null,
+      "rerun_bucket": null,
+      "rerun_bucket_verdict": null,
+      "observed_at": "2026-12-15T03:07:27Z",
+      "reason": "两次尝试都失败，但**事实不足以归因** ⇒ fail-closed：**既不判 flaky、也不判确定性**（同一 SHA 两跑都红也可能是宽窗口竞态；见条目的 `unknown_reason` 与 `attempts`）",
+      "remedy": "取证（#5088 口径）：`gh api repos/<owner>/<repo>/actions/runs/<run_id>/attempts/<n>/jobs` 取失败 job 的 id，再 `gh api repos/<owner>/<repo>/actions/jobs/<job_id>/logs` 拉**两次尝试**的日志，比对是否**同一断言同一错误**；然后回填（**字段级**，不新增/删除/重排条目）：`python3 .github/scripts/flaky_ledger.py attest --ledger .github/flaky-ledger.json --run-id <run_id> --job '<job>' --attempt1-assertion '<断言+错误>' --attempt2-assertion '<断言+错误>' --evidence '<凭据：run/attempt 与日志取法>'`；两次同一 ⇒ `deterministic`；不同 ⇒ 仍 `unknown`（**不许**凭 `kind` 归因）。",
+      "status": "open",
+      "follow_up": null,
+      "requires_follow_up": null,
+      "failing_tests": [
+        "tests/unit_ci_workflows/test_loc_ratchet.py::test_seed_is_green_and_printed"
+      ],
+      "unknown_reason": "两次尝试都红、且落在同一个步骤，但**只有步骤级事实**（GitHub 的 jobs API 只给步骤名，不给断言文本）⇒ 不足以判断是否同一断言（同一 SHA 两跑都红也可能是宽窗口竞态），**不归因**。要归因：取证（#5088 口径）：`gh api repos/<owner>/<repo>/actions/runs/<run_id>/attempts/<n>/jobs` 取失败 job 的 id，再 `gh api repos/<owner>/<repo>/actions/jobs/<job_id>/logs` 拉**两次尝试**的日志，比对是否**同一断言同一错误**；然后回填（**字段级**，不新增/删除/重排条目）：`python3 .github/scripts/flaky_ledger.py attest --ledger .github/flaky-ledger.json --run-id <run_id> --job '<job>' --attempt1-assertion '<断言+错误>' --attempt2-assertion '<断言+错误>' --evidence '<凭据：run/attempt 与日志取法>'`；两次同一 ⇒ `deterministic`；不同 ⇒ 仍 `unknown`（**不许**凭 `kind` 归因）。"
+    },
+    {
+      "workflow": "PR Check",
+      "job": "ci workflow helper unit tests（后半）",
+      "run_id": 49450420129,
+      "run_attempt": 2,
+      "run_url": "https://github.com/zhaokai-mgzn/migao/actions/runs/49450420129",
+      "pr": 9863,
+      "head_sha": "bf3e02425955e745bfe8aa2dee9369d5fdc9e447",
+      "head_branch": "fix/hem-margin-default-003",
+      "first_failure_step": "Run ci workflow helper tests",
+      "rerun_result": "failure",
+      "kind": "unknown",
+      "attempts": [
+        {
+          "attempt": 1,
+          "job": "ci workflow helper unit tests（后半）",
+          "step": "Run ci workflow helper tests",
+          "assertion": null,
+          "timestamp": "2026-12-15T03:00:02Z"
+        },
+        {
+          "attempt": 2,
+          "job": "ci workflow helper unit tests（后半）",
+          "step": "Run ci workflow helper tests",
+          "assertion": null,
+          "timestamp": "2026-12-15T03:07:17Z"
+        }
+      ],
+      "failed_at": "",
+      "rerun_at": "",
+      "failed_bucket": null,
+      "rerun_bucket": null,
+      "rerun_bucket_verdict": null,
+      "observed_at": "2026-12-15T03:07:27Z",
+      "reason": "两次尝试都失败，但**事实不足以归因** ⇒ fail-closed：**既不判 flaky、也不判确定性**（同一 SHA 两跑都红也可能是宽窗口竞态；见条目的 `unknown_reason` 与 `attempts`）",
+      "remedy": "取证（#5088 口径）：`gh api repos/<owner>/<repo>/actions/runs/<run_id>/attempts/<n>/jobs` 取失败 job 的 id，再 `gh api repos/<owner>/<repo>/actions/jobs/<job_id>/logs` 拉**两次尝试**的日志，比对是否**同一断言同一错误**；然后回填（**字段级**，不新增/删除/重排条目）：`python3 .github/scripts/flaky_ledger.py attest --ledger .github/flaky-ledger.json --run-id <run_id> --job '<job>' --attempt1-assertion '<断言+错误>' --attempt2-assertion '<断言+错误>' --evidence '<凭据：run/attempt 与日志取法>'`；两次同一 ⇒ `deterministic`；不同 ⇒ 仍 `unknown`（**不许**凭 `kind` 归因）。",
+      "status": "open",
+      "follow_up": null,
+      "requires_follow_up": null,
+      "failing_tests": [
+        "tests/unit_ci_workflows/test_assertion_specs_wellformed.py::TestOutputKeysAreProducible::test_snapshot_is_fresh"
+      ],
+      "unknown_reason": "两次尝试都红、且落在同一个步骤，但**只有步骤级事实**（GitHub 的 jobs API 只给步骤名，不给断言文本）⇒ 不足以判断是否同一断言（同一 SHA 两跑都红也可能是宽窗口竞态），**不归因**。要归因：取证（#5088 口径）：`gh api repos/<owner>/<repo>/actions/runs/<run_id>/attempts/<n>/jobs` 取失败 job 的 id，再 `gh api repos/<owner>/<repo>/actions/jobs/<job_id>/logs` 拉**两次尝试**的日志，比对是否**同一断言同一错误**；然后回填（**字段级**，不新增/删除/重排条目）：`python3 .github/scripts/flaky_ledger.py attest --ledger .github/flaky-ledger.json --run-id <run_id> --job '<job>' --attempt1-assertion '<断言+错误>' --attempt2-assertion '<断言+错误>' --evidence '<凭据：run/attempt 与日志取法>'`；两次同一 ⇒ `deterministic`；不同 ⇒ 仍 `unknown`（**不许**凭 `kind` 归因）。"
     }
   ]
 }
