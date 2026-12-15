@@ -29,6 +29,8 @@ from __future__ import annotations
 import pathlib
 import re
 
+import yaml
+
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "check-ui-regression.sh"
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "pr-check.yml"
@@ -54,14 +56,20 @@ def test_script_fetches_the_tip_with_depth_when_shallow():
 
 
 def test_job_does_not_do_a_second_full_fetch():
-    text = WORKFLOW.read_text(encoding="utf-8")
-    m = re.search(rf"^    name: {re.escape(JOB_NAME)}$", text, re.M)
-    assert m, f"找不到 job `{JOB_NAME}`"
-    rest = text[m.start():]
-    nxt = re.search(r"^    name: ", rest[1:], re.M)
-    block = rest[: nxt.start() + 1] if nxt else rest
-    effective = "\n".join(ln for ln in block.splitlines() if not ln.lstrip().startswith("#"))
-    assert not re.search(r"^\s*git fetch origin main\s", effective, re.M), (
-        "job 里又出现裸的 `git fetch origin main` 了 —— 那是**第二次**全史拉取"
-        "（脚本自己会按仓库形态取），实测让这条腿从 21s 抬到 36s（issue #9120）。"
-    )
+    """UI 回归那一步里不得再出现裸的 `git fetch origin main`（脚本自己会按仓库形态取）。
+
+    合流后（issue #9922）UI 步住在 `scan-guards`，同 job 里 danger-scan 步骤有自己的
+    `git fetch origin main`（语义合法）⇒ 只对 UI 步判，不按整个 job 判。
+    """
+    doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8")) or {}
+    ui_steps = [step for job in (doc.get("jobs") or {}).values()
+                for step in (job.get("steps") or [])
+                if "check-ui-regression.sh --head" in str(step.get("run") or "")]
+    assert ui_steps, "找不到跑 `check-ui-regression.sh --head` 的步骤（判据对象没了）"
+    for step in ui_steps:
+        body = str(step.get("run") or "")
+        effective = "\n".join(ln.split("#")[0] for ln in body.splitlines())
+        assert not re.search(r"^\s*git fetch origin main\s", effective, re.M), (
+            "UI 回归步里又出现裸的 `git fetch origin main` 了 —— 那是**第二次**全史拉取"
+            "（脚本自己会按仓库形态取），实测让这条腿从 21s 抬到 36s（issue #9120）。"
+        )
