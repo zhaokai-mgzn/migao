@@ -805,3 +805,29 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: ST-022
+    legacy_id: ""
+    title: "生意管家打印站 - 打印预览可选增强：列出在线打印站打印机并下发任务（无打印站不占位）"
+    domains:
+      - settings
+    tier: normal
+    tags:
+      - print_station
+      - preview
+    truths_ref: []
+    user_inputs:
+      - "商家在打印预览里从「打印站打印」下拉选一台在线打印站的打印机，点发送把这次打印发给它"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "只列在线打印站的打印机（label = 打印机名 · 打印站名）；发送调 POST /api/admin/print-stations/jobs（stationId/printerName/docTarget/orderId/mediaId 与当前预览一致）"
+      - "没有在线打印站/打印机时组件不渲染任何 DOM；未选择直接点发送不发请求；下发成功显示任务号，未下发显示错误原因"
+    skip_reason: "[frontend-contract] 打印预览接入为前端组件（非 LLM 工具），由 vitest 组件测试验证（PrintStationPicker.test.tsx），不进入 agent-eval 冒烟"
+    merge_log: "2026-12-15 新增（issue #9871 切片 3）：打印预览接入打印站"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/PrintStationPicker.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

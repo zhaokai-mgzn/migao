@@ -52,6 +52,10 @@ vi.mock('@/lib/api', () => ({
   productionApi: {
     getOrderOperations: (...args: any[]) => mockGetOrderOperations(...args),
   },
+  printStationApi: {
+    list: vi.fn(async () => ({ data: { data: [] } })),
+    createJob: vi.fn(),
+  },
 }))
 
 // Mock useRouteId

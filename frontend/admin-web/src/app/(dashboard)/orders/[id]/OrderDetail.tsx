@@ -30,6 +30,7 @@ import DirectLabelPrint from '@/components/production/DirectLabelPrint'
 // 打印流水（issue #7902 建面，issue #7964 搬进打印层）：本单的留痕视图 —— 入口在打印预览表头，
 // 不再常驻订单明细页（用户 2026-10-28 逐字「打印流水应该放到打印预览界面上……不要放到订单明细中」）
 import PrintLogPanel from '@/components/orders/PrintLogPanel'
+import PrintStationPicker from '@/components/orders/PrintStationPicker'
 import { toWashLabelInputs } from '@/lib/wash-label-content'
 import { useCompanyName } from '@/lib/use-company-name'
 import { usePermission } from '@/lib/permission'
@@ -797,11 +798,24 @@ export default function OrderDetailPage() {
         }}
         // 洗水唛除了系统打印还有第二条通道（免驱动蓝牙直连，issue #6439）：入口跟着这份纸走
         actions={
-          previewTarget === 'labels' && batch.stage !== 'running' ? (
-            <DirectLabelPrint
-              labels={washLabels}
-              onRecordPrint={() => recordPrintLogs(['labels'], 'ble')}
-            />
+          previewTarget && batch.stage !== 'running' ? (
+            <>
+              {/* 生意管家打印站（issue #9871）：可选增强 —— 有在线打印站时才出现；
+                  权限面 = 打印站管理面的 system:manage（无该码不发请求，避免 403 打扰） */}
+              {hasPermission('system:manage') && (
+                <PrintStationPicker
+                  docTarget={previewTarget}
+                  orderId={order.id}
+                  mediaId={PRINT_TARGET_SPECS[previewTarget].media}
+                />
+              )}
+              {previewTarget === 'labels' && (
+                <DirectLabelPrint
+                  labels={washLabels}
+                  onRecordPrint={() => recordPrintLogs(['labels'], 'ble')}
+                />
+              )}
+            </>
           ) : undefined
         }
       >

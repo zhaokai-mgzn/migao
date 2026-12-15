@@ -59,8 +59,10 @@ describe('打印站打印页 /print/<token>（issue #9871）', () => {
     render(<PrintPage />)
 
     await waitFor(() => expect(screen.getByTestId('quotation-doc')).toBeInTheDocument())
-    const orderCall = fetchMock.mock.calls.find(([url]) => String(url).startsWith('/api/admin/orders/order-1'))
-    expect(orderCall?.[1]).toMatchObject({ headers: { Authorization: 'Bearer short-token' } })
+    const orderCall = fetchMock.mock.calls.find((call) => String(call[0]).startsWith('/api/admin/orders/order-1')) as
+      | [string, RequestInit]
+      | undefined
+    expect(orderCall?.[1]?.headers).toMatchObject({ Authorization: 'Bearer short-token' })
     await waitFor(() =>
       expect((window as unknown as { __MIGAO_PRINT_READY__?: boolean }).__MIGAO_PRINT_READY__).toBe(true),
     )
