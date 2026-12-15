@@ -238,6 +238,11 @@ MAX_ATTEMPTS = 2
 #: 计数器随进程消失 ⇒ 每 20 分钟触发一轮的兜底迟早变成**无限重跑**（那是红线）。
 MAX_LEDGER_RERUNS = MAX_ATTEMPTS - 1
 
+#: #9743：「判定不了（限流）」**不是**确定性失败 —— 额度用尽后按失败 job 日志分类处置。
+#: 限流是瞬态（判据自己写着「配额回补后重跑同一腿」）⇒ 给它**有界**的额外重跑额度；
+#: 超过上界仍只有限流证据 ⇒ 判红，但措辞必须是「限流持续、这一轮没判」，不是「代码坏了」。
+RATE_LIMIT_RERUN_BONUS = 2
+
 # ── #8444：限流熔断 + 同一提交的时间窗去重（**不新增计数器状态机**）──────────────
 #
 # 病（实测，2026-11-02 19:10 +08）：配额重置后 38 分钟又回到 `X-RateLimit-Remaining=0`，
@@ -2821,6 +2826,34 @@ def runs_needing_rerun(runs, *, head_branch: str = LEDGER_BRANCH, workflows=None
     return out
 
 
+def rerun_decision(*, attempt: int, verdict: str, max_reruns: int = MAX_LEDGER_RERUNS,
+                   bonus: int = RATE_LIMIT_RERUN_BONUS) -> str:
+    """**纯函数**（#9743）：额度用尽后「再跑一次 / 判红」怎么选 —— **「判定不了」不许当确定性失败**。
+
+    判据只复用 `rate_limit_only_evidence()` 的三态（本函数不重写限流特征表）：
+      · `rate_limited` ⇒ 有界补跑（`attempt <= max_reruns + bonus`）；超过上界 ⇒ `red_rate_limited`
+        （红，但措辞是「这一轮没判」，不是「确定性失败」）；
+      · `not_rate_limited` ⇒ `red_deterministic`（真红，照旧 fail-closed）；
+      · `unknown`（取不到日志 / 空）⇒ `red_unknown`：**未判定 ≠ 通过**，也不许冒充确定性失败。
+    """
+    if verdict == FEATURE_RATE_LIMITED:
+        return "rerun_rate_limited" if attempt <= max_reruns + bonus else "red_rate_limited"
+    if verdict == FEATURE_NOT_RATE_LIMITED:
+        return "red_deterministic"
+    return "red_unknown"
+
+
+def failed_job_log(repo: str, run_id: int) -> str:
+    """**唯一读数**：一个失败 run 的失败 job 日志（`gh run view --log-failed`）。
+
+    取不到（rc≠0 / 空）⇒ 空串 ⇒ 调用方按 `unknown` 处置（**未判定**，不是「没有限流」）。
+    """
+    proc = _gh("run", "view", str(run_id), "--log-failed", "--repo", repo)
+    if proc.returncode != 0:
+        return ""
+    return proc.stdout or ""
+
+
 def rerun_failed_run(repo: str, run_id: int) -> None:
     """`gh run rerun <run-id> --failed`（**只重跑失败的 job**，不重跑整个 run）。
 
@@ -4481,21 +4514,51 @@ def main(argv=None) -> int:
                 print(f"::notice::🔁 run {entry['id']} 重跑已发出，回读 attempt={after}（尚未推进 = "
                       f"GitHub 的异步窗口）⇒ 下一轮按 `run_attempt` 复核，**不会**重复重跑")
             done.append({**entry, "failed_jobs": failed, "attempt_after": after, "readback": readback})
+        red = []
         for entry in plan["exhausted"]:
-            print(f"❌ run {entry['id']}（{entry['name']}）attempt={entry['attempt']} —— **已重跑过**"
-                  f"（上限 {MAX_LEDGER_RERUNS} 次）仍失败 ⇒ 确定性失败，**不再自动重跑**")
+            evidence = rate_limit_only_evidence(failed_job_log(args.repo, entry["id"]))
+            decision = rerun_decision(attempt=entry["attempt"], verdict=evidence["verdict"])
+            if decision == "rerun_rate_limited":
+                try:
+                    rerun_failed_run(args.repo, entry["id"])
+                except RuntimeError as exc:
+                    print(f"⛔ {exc} ⇒ 台账分支的失败 job 仍**无人救**（fail-closed，不静默）",
+                          file=sys.stderr)
+                    return 1
+                after = run_attempt_after_rerun(args.repo, entry["id"])
+                print(f"::notice::🔁 run {entry['id']}（{entry['name']}）attempt={entry['attempt']}："
+                      f"失败证据**只有限流**（{evidence['why']}）⇒ 按「未判定」补跑一次"
+                      f"（有界：上限 {MAX_LEDGER_RERUNS + RATE_LIMIT_RERUN_BONUS}）attempt → {after}")
+                done.append({**entry, "failed_jobs": [], "attempt_after": after,
+                             "readback": "rate_limited_rerun", "verdict": evidence["verdict"]})
+                continue
+            if decision == "red_rate_limited":
+                red.append(entry)
+                print(f"::error::run {entry['id']}（{entry['name']}）attempt={entry['attempt']}："
+                      f"**失败证据只有限流**（有界补跑 {RATE_LIMIT_RERUN_BONUS} 次已用尽）⇒ "
+                      f"**这一轮没判**（不是「代码坏了」）：等配额回补后由下一轮/人工处置")
+            elif decision == "red_deterministic":
+                red.append(entry)
+                print(f"❌ run {entry['id']}（{entry['name']}）attempt={entry['attempt']} —— "
+                      f"**已重跑过**（上限 {MAX_LEDGER_RERUNS} 次）仍失败 ⇒ 确定性失败，**不再自动重跑**")
+            else:
+                red.append(entry)
+                print(f"::error::run {entry['id']}（{entry['name']}）attempt={entry['attempt']} —— "
+                      f"**取不到失败 job 日志** ⇒ **未判定**（未跑 ≠ 通过；也不许当成确定性失败）")
         if args.json_out:
             _write(args.json_out, json.dumps(
                 {"branch": args.branch, "tip": tip, "max_reruns": MAX_LEDGER_RERUNS,
                  "rerun": done, "exhausted": plan["exhausted"],
                  "out_of_scope": plan["out_of_scope"]}, ensure_ascii=False, indent=2))
-        if plan["exhausted"]:
-            # 额度用尽必须**可见**（红）且**可行动** —— 静默降级正是本单要治的形态。
-            print(f"::error::台账分支的失败 run 已达重跑上限（{MAX_LEDGER_RERUNS} 次）仍失败 ⇒ "
-                  f"**本兜底不再自动重跑**（绝不无限重跑）。**人工出口**：① 先按「台账欠账可见性」"
-                  f"步骤的清单回填 `follow-up` 跟踪单，修好后由 `flaky-triage.yml` 的下一轮追加推送"
-                  f"带来**新的 run**（新 run 的 attempt=1 ⇒ 额度自然重置）；② 确需再跑一次时**由人**"
-                  f"执行 `gh run rerun <run-id> --failed`（人工动作，本兜底不做）。")
+        if red:
+            # 额度用尽 / 未判定必须**可见**（红）且**可行动** —— 静默降级正是本单要治的形态。
+            # 🔴 措辞分档（#9743）：只有「有限流以外证据」才叫确定性失败；限流/取不到日志一律「未判定」。
+            print(f"::error::台账分支有 {len(red)} 个失败 run 需要人看（上限 {MAX_LEDGER_RERUNS} 次，"
+                  f"限流补跑另算 {RATE_LIMIT_RERUN_BONUS} 次）⇒ **本兜底不再自动重跑**。"
+                  f"**人工出口**：① 先按「台账欠账可见性」步骤的清单回填 `follow-up` 跟踪单，修好后由 "
+                  f"`flaky-triage.yml` 的下一轮追加推送带来**新的 run**（新 run 的 attempt=1 ⇒ 额度自然重置）；"
+                  f"② 若是限流：等配额回补后**由人**执行 `gh run rerun <run-id> --failed`；"
+                  f"③ 只有真红（`FAILED <test>` 且非限流）才按失败用例排查。")
             return 1
         print(f"✅ 兜底重跑完成：本轮重跑 {len(done)} 个（上限 {MAX_LEDGER_RERUNS} 次）· "
               f"额度已用尽 {len(plan['exhausted'])} 个 · 结果由下一次触发按 `run_attempt` 复核")
