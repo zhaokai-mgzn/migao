@@ -728,6 +728,52 @@ class WorkerAdminServiceTest {
     }
 
     @Test
+    @DisplayName("⑧ 改名 ⇒ **只** SET nickname 一列（工号 / 岗位 / 菜单 / 权限一格不动）；回读新名")
+    void updateWorkerNameOnlyTouchesTheNickname() {
+        service.createWorker(WORKER_NO, NAME, PIN, null, null, "仓管");
+        stubWorkerRowById();
+
+        User updated = service.updateWorkerName("worker-1", "  张三（已改）  ");
+
+        assertThat(updated.getNickname()).isEqualTo("张三（已改）");
+        assertThat(updated.getWorkerNo()).isEqualTo(WORKER_NO);
+        LambdaUpdateWrapper<User> wrapper = capturedPagesWrapper();
+        assertThat(wrapper.getSqlSet().split(",")).hasSize(1);
+        assertThat(storedColumnOf(wrapper, "nickname")).isEqualTo("张三（已改）");
+        assertThat(workersTable.get().getPermissions()).isNull();
+        assertThat(workersTable.get().getStatus()).isEqualTo("active");
+    }
+
+    @Test
+    @DisplayName("⑧ 空名 / 纯空白 / 超长 ⇒ 422 且零写入")
+    void updateWorkerNameRejectsBlankAndTooLongNames() {
+        service.createWorker(WORKER_NO, NAME, PIN);
+        stubWorkerRowById();
+
+        assertThatThrownBy(() -> service.updateWorkerName("worker-1", "   "))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("code", "VALIDATION_ERROR")
+                .hasMessageContaining("工人姓名不能为空");
+        assertThatThrownBy(() -> service.updateWorkerName("worker-1", "张".repeat(65)))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("code", "VALIDATION_ERROR")
+                .hasMessageContaining("不能超过");
+        verify(userMapper, never()).update(isNull(), any());
+    }
+
+    @Test
+    @DisplayName("⑧ 改名是幂等的：值已相同 ⇒ 不写库")
+    void updateWorkerNameIsIdempotentWhenUnchanged() {
+        service.createWorker(WORKER_NO, NAME, PIN);
+        stubWorkerRowById();
+
+        User same = service.updateWorkerName("worker-1", NAME);
+
+        assertThat(same.getNickname()).isEqualTo(NAME);
+        verify(userMapper, never()).update(isNull(), any());
+    }
+
+    @Test
     @DisplayName("⑦ 清岗位（null）⇒ 菜单回到「未收窄」（全部页面）—— 两列都真的写成 NULL")
     void clearingThePositionReturnsToAllPages() {
         service.createWorker(WORKER_NO, NAME, PIN, null, null, "仓管");

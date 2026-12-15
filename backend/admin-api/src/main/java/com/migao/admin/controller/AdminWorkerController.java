@@ -204,6 +204,22 @@ public class AdminWorkerController {
     }
 
     /**
+     * 改工人**姓名**（issue #9911）：Body {@code {"name":"张三"}}。
+     *
+     * <p>只改展示名；工号 / 岗位 / 菜单 / 工序 / 状态 / 权限一格不动；历史报工里的姓名快照不回填。
+     * 空名 / 纯空白 / 超长 ⇒ 422；非本租户 / 不是工人档案 ⇒ 404。</p>
+     */
+    @AuditLog(action = "update_name", resourceType = "worker")
+    @PutMapping("/{id}/name")
+    @RequirePermission("employee:create")
+    @TenantOwnedResource("worker")
+    public ApiResponse<Map<String, Object>> updateWorkerName(@PathVariable String id,
+                                                             @RequestBody(required = false) Map<String, Object> body) {
+        User worker = workerAdminService.updateWorkerName(id, text(body, "name"));
+        return ApiResponse.success(toWorkerView(worker));
+    }
+
+    /**
      * 绑定的工序集合（issue #9822）：新形态 {@code workerOperations}（字符串数组）优先；
      * 旧调用方只给单值 {@code workerOperation} ⇒ 原样交给服务层归一（**校验只有一套**，
      * 不在这里把单值包成数组再校验一次）。

@@ -4,6 +4,14 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 工人档案可以改姓名了（2026-12-15，issue #9911）
+
+- 新增 `PUT /api/admin/workers/{id}/name`（body `{"name":"…"}`，权限沿用 `employee:create`）。
+- 只改**展示名**；工号（登录键 + 历史单据外键）、岗位 / 菜单 / 工序 / 状态 / 权限一格不动；
+  **不回填**已生成报工 / 计件单据里的姓名快照（那是已发工资凭据）。
+- 校验与建档同口径：空 / 纯空白 / 超过 64 字 ⇒ 422 且零写入；值已相同 ⇒ 幂等不写库。
+- 判据：`WorkerAdminServiceTest` 新增 3 条（只 SET 一列 / 422 零写入 / 幂等）。
+
 ### 改加工项：确认卡必须说「改的是什么」，值没变就不发卡（2026-12-15，issue #9485）
 
 - **改前**（PP-007 实测）：用户要「把打孔的描述改成顶部打孔工艺」，模型查到描述已是该值仍发确认卡；
