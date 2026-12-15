@@ -5,9 +5,9 @@
  *
  * 这一页只做三件事：**生成一次性配对码**（10 分钟，打印站用它换设备 token）／
  * **看本租户的打印站**（在线态 + 本机打印机）／**撤销**。
- * 打印站客户端可以是用已经装好的「生意管家终端」（内置打印站，终端仓 #66）或独立仓
- * migao-print-station；配对后 MIGAO 的打印预览就能选它的打印机静默出纸 ——
- * 不装打印站的门店照旧用系统打印。
+ * 打印站客户端 = 已经装好的「生意管家终端」（内置打印站，终端仓 #66）；配对后
+ * MIGAO 的打印预览就能选它的打印机静默出纸 —— 没装终端的门店照旧用系统打印。
+ * 历史独立打印站仓 migao-print-station 已归档只读（2026-12-15）。
  */
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, Printer, RefreshCw, Trash2 } from 'lucide-react'
@@ -103,8 +103,8 @@ export default function PrintStationsPage() {
           <div>
             <h2 className="text-sm font-semibold text-neutral-900">添加打印站</h2>
             <ol className="mt-2 list-decimal space-y-1 pl-4 text-sm text-neutral-600">
-              <li>在带打印机的那台电脑上装好并打开「生意管家终端」（已内置打印站），或安装独立的「生意管家打印站」。</li>
-              <li>点下面「生成配对码」：终端里在顶栏「打印站」输入；独立打印站直接输入。</li>
+              <li>在带打印机的那台电脑上装好并打开「生意管家终端」（已内置打印站）。</li>
+              <li>点下面「生成配对码」，在终端顶栏「打印站」里输入。</li>
               <li>配对成功后，这台打印站的打印机出现在下面的列表里。</li>
             </ol>
           </div>
@@ -133,7 +133,7 @@ export default function PrintStationsPage() {
           <div className="py-8 text-center text-sm text-neutral-500">加载中…</div>
         ) : stations.length === 0 ? (
           <div className="py-8 text-center text-sm text-neutral-500" data-testid="print-stations-empty">
-            还没有打印站。先在带打印机的电脑上用「生意管家终端」（顶栏 → 打印站）或独立「生意管家打印站」完成配对，再回来生成配对码。
+            还没有打印站。先在带打印机的电脑上用「生意管家终端」（顶栏 → 打印站）完成配对，再回来生成配对码。
           </div>
         ) : (
           <ul className="mt-3 divide-y divide-neutral-100" data-testid="print-stations-list">

@@ -4,6 +4,12 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 独立打印站仓归档：打印站统一用已装的「生意管家终端」（2026-12-15，issue #9871）
+
+- 独立仓 `zhaokai-mgzn/migao-print-station` 已归档只读（原 MVP issue 关闭为 not planned），不再提供/维护独立 `MigaoPrintStation.exe` 下载。
+- 「设置 → 打印站」的步骤、空态与入口说明去掉「独立打印站也可用」，统一指引：带打印机的电脑装好「生意管家终端」→ 顶栏「打印站」输入配对码。
+- 服务端协议不变；真机验证仍由终端仓 `zhaokai-mgzn/migao-terminal#68` 跟踪；本仓判据：`settings-print-stations.test.tsx`。
+
 ### 打印站可以直接用已装的「生意管家终端」了，不再另发一个下载程序（2026-12-15，issue #9871）
 
 - 带打印机的 Windows 电脑装好「生意管家终端」后，在终端顶栏「打印站」输入 MIGAO「设置 → 打印站」生成的 6 位配对码即可上线：
