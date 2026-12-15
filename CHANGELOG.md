@@ -29,11 +29,17 @@
 - **只在生产开启**：开关缺省关闭（`SHIPMENT_NOTICE_SMS_ENABLED`，缺省 `false`）—— 测试 / 本地环境
   没接短信服务，不配置就**一条都不发、也不调用任何外部接口**，行为与改前逐字相同。
   生产需同时配 `SHIPMENT_NOTICE_SMS_TEMPLATE_CODE`（发货通知模板，**与验证码模板不是同一个**，需先在
-  阿里云控制台报备）；缺凭据 / 缺模板码 ⇒ 跳过并留 `INCIDENT_SHIPMENT_NOTICE_SMS_SKIPPED` 痕迹，不静默声称已发。
+  阿里云控制台报备）。两种「没发」分开留痕（口径与实现一致，issue #9895）：**缺模板码 / 客户手机号缺失或非法
+  ⇒ 跳过**（`INCIDENT_SHIPMENT_NOTICE_SMS_SKIPPED`，WARN）；**阿里云凭据没配全 / 平台报错 / 网络异常
+  ⇒ 失败**（`INCIDENT_SHIPMENT_NOTICE_SMS_FAILED`，ERROR + 堆栈，生产配错必须显眼）。
+  「无需物流」（`shippingMethod=none`，无运单号）的发货单不发短信，但留
+  `SHIPMENT_NOTICE_SKIPPED_NO_TRACKING_NO`（INFO）—— 不留静默黑洞。
 - **不影响发货**：短信在**事务提交之后**才发（回滚 ⇒ 零短信），且短信失败只留
   `INCIDENT_SHIPMENT_NOTICE_SMS_FAILED` 痕迹，发货照旧成功；客户手机号缺失 / 非法 ⇒ 跳过（不猜号码）。
-- 判据：`ShipmentNoticeNotifierTest`（12 条：缺省关闭 / 恰好一条且变量逐值一致 / 失败不冒泡 / 手机号缺失非法跳过 /
-  提交后投递 / 两条发货路各触发 / 摘要截断）、`SmsServiceTest`（发送实现共用后仍全绿）。
+- 判据：`ShipmentNoticeNotifierTest`（18 条：缺省关闭 / 恰好一条且变量逐值一致（**精确串**）/ 失败不冒泡 /
+  手机号缺失非法跳过 / **行为面「未提交不发、commit 后才发、回滚零短信、无事务仍发」** / 两条发货路各触发 /
+  摘要口径与 35 字截断 / 金额缺失不填 0 / 无需物流留痕 / 事件 toString 不泄露手机号）、
+  `SmsServiceTest`（发送实现共用后仍全绿）。
 
 ### 销售单打印纸型可选：针式连续纸 241×140（默认）/ A4，切换后成为新默认（2026-12-15，issue #9868）
 

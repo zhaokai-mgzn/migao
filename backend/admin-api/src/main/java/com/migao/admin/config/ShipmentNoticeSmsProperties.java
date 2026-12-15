@@ -11,8 +11,15 @@ import org.springframework.stereotype.Component;
  * 这个功能只能在生产环境开启」。⇒ 测试 / 本地不配置 {@code SHIPMENT_NOTICE_SMS_ENABLED}
  * 就**一条短消息都不会发、也不会调用阿里云客户端**，行为与改前逐字相同。</p>
  *
- * <p>开启后仍须 {@code aliyun.sms.*} 凭据齐全 + {@link #templateCode} 非空；缺一即跳过并留
- * {@code INCIDENT_SHIPMENT_NOTICE_SMS_SKIPPED} 痕迹 —— 不静默声称「已发送」（同验证码路的 fail-closed 口径）。</p>
+ * <p>开启后仍须 {@code aliyun.sms.*} 凭据齐全 + {@link #templateCode} 非空，且两种「没发」要分清
+ * （issue #9895：口径必须与实现一致，否则注释漂移 = 假绿来源）：</p>
+ * <ul>
+ *   <li><b>跳过</b>（{@code INCIDENT_SHIPMENT_NOTICE_SMS_SKIPPED}，WARN）：缺 {@link #templateCode}、
+ *       客户手机号缺失或非法、本次发货没有物流单号（{@code SHIPMENT_NOTICE_SKIPPED_NO_TRACKING_NO}）；</li>
+ *   <li><b>失败</b>（{@code INCIDENT_SHIPMENT_NOTICE_SMS_FAILED}，ERROR + 堆栈）：阿里云凭据
+ *       （AK/SK / 签名）没配全、平台返回非 OK、网络异常 —— 生产配错应当**显眼**。</li>
+ * </ul>
+ * <p>两种情况都**不静默声称已发送**，也都**不影响发货**。</p>
  */
 @Data
 @Component

@@ -46,6 +46,14 @@ public class ShipmentNoticeNotifier {
     public static final String INCIDENT_NOTICE_FAILED = "INCIDENT_SHIPMENT_NOTICE_SMS_FAILED";
 
     /**
+     * 「本次发货没有物流单号」（{@code shippingMethod = none} 的无需物流单）⇒ **不发**告知短信。
+     *
+     * <p>不发是**正确行为**（需求要的短信内容是物流号 + 订单摘要，没有物流号就没有这条内容），
+     * 但它**必须留痕**：否则「这张单为什么客户没收到短信」在日志里零证据（复核发现 #9895）。</p>
+     */
+    public static final String SKIPPED_NO_TRACKING_NO = "SHIPMENT_NOTICE_SKIPPED_NO_TRACKING_NO";
+
+    /**
      * 订单摘要上限（字）。阿里云短信模板变量的内容长度上限 = 35 字符
      * ⇒ 摘要在**产生处**就截断，不把超限值交给平台（超限是模板审核/发送期的错，而不是发货的错）。
      */
@@ -59,7 +67,13 @@ public class ShipmentNoticeNotifier {
      * <p>缺对象 / 缺物流单号 ⇒ 无动作：没有运单号就不是一条有内容的发货通知（不造噪声事件）。</p>
      */
     public void notifyShipped(Order order, OrderShipment shipment, List<OrderItem> items) {
-        if (order == null || shipment == null || !StringUtils.hasText(shipment.getTrackingNo())) {
+        if (order == null || shipment == null) {
+            return;
+        }
+        if (!StringUtils.hasText(shipment.getTrackingNo())) {
+            // 「无需物流」单：没有物流号 ⇒ 不发（正确），但**留痕可 grep**（不静默跳过，issue #9895）。
+            log.info("{} 本次发货无物流单号（无需物流）⇒ 不发告知短信: orderId={}, shipmentNo={}",
+                    SKIPPED_NO_TRACKING_NO, order.getId(), shipment.getShipmentNo());
             return;
         }
         events.publishEvent(new ShipmentShippedEvent(
