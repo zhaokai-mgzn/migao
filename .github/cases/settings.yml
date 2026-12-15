@@ -857,3 +857,29 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: ST-024
+    legacy_id: ""
+    title: "生意管家打印站 - 跨实例投递：长连接在副本 A、建任务落到副本 B 时不误判离线"
+    domains:
+      - settings
+    tier: normal
+    tags:
+      - print_station
+      - cross_instance
+    truths_ref: []
+    user_inputs:
+      - "打印站已配对并连上某个 admin-api 副本；商家在另一台电脑上把单据发送到这台打印站"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "在线判定不只看本进程内存：连接建立/心跳写 Redis 在线键 printstation:online:<id>（TTL 60s），任何副本 isOnline 都能读到（test: dispatch_withoutLocalConnection_publishesToRedisWhenStationIsOnlineElsewhere）"
+      - "本机没有连接时把事件发到 Redis 频道 printstation:dispatch，持有连接的副本收到后写进自己的 SSE（红证：删掉 onRemoteMessage 的投递 ⇒ onRemoteMessage_deliversOnlyToTheInstanceHoldingTheConnection 红）"
+      - "没有在线键时仍判离线且不发频道消息（不猜、不静默排队，DELETE 判据同测）"
+    skip_reason: "[backend-contract] 纯服务端投递语义（无 LLM 参与、无页面），由 PrintStationChannelTest 验证，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-15 新增（issue #9871）：联调实测测试环境有 2 个 admin-api 副本 ⇒ 内存 map 不足以判在线/投递，补 Redis 在线键 + 频道投递"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/PrintStationChannelTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
