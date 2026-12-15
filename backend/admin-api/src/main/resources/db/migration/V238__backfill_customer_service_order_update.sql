@@ -38,8 +38,11 @@
 --      回填 = 静默改授权）⇒ 持快照的存量员工**不受本迁移影响**，需租户在员工页手工调整；
 --   ② **不**改 `roles` 行（客服岗位在 V29 / V137 已建行，本迁移只补授权）⇒
 --      没有 `roles` 行的租户**不**被本迁移波及（缺岗位行是另一件事，不在此处静默补）；
---   ③ 权限目录里缺该码的租户（JOIN 空集）⇒ 该对**不会**被授，终态对账会**报红回滚**
---      （不静默放过 —— 「码在目录里不存在」需要人来判断是目录漏补还是本迁移写错）。
+--   ③ 🔴 **权限目录里缺该码的租户（JOIN 空集）⇒ 该对授不进去，且终态对账看不见它**（`JOIN
+--      permissions p` 收窄成空集 ⇒ `missing_links` 不会计这一对）。本迁移**不**据此回滚整个部署
+--      （那会让一个历史租户的目录缺行挡住所有租户上线），改为在终态对账里**显式报数**（RAISE NOTICE），
+--      操作员据读数判断该租户是否需要先懒补种目录再人工补授权。
+--      ⚠️ 本条**订正了** V145 同段注释的说法（原文称会「报红回滚」，实测不会 —— 本条以实测为准）。
 
 BEGIN;
 
@@ -58,6 +61,7 @@ ON CONFLICT (role_id, permission_id) DO NOTHING;
 DO $$
 DECLARE
     missing_links INTEGER;
+    catalog_gaps INTEGER;
 BEGIN
     SELECT COUNT(*) INTO missing_links
       FROM tenants t
@@ -71,9 +75,21 @@ BEGIN
              WHERE rp.role_id = r.id AND rp.permission_id = p.id AND rp.deleted = 0
        );
     IF missing_links > 0 THEN
-        RAISE EXCEPTION 'V236 终态对账失败：仍有 % 对 (岗位, 码) 没有 role_permissions 行 —— 回滚本迁移', missing_links;
+        RAISE EXCEPTION 'V238 终态对账失败：仍有 % 对 (岗位, 码) 没有 role_permissions 行 —— 回滚本迁移', missing_links;
     END IF;
-    RAISE NOTICE 'V236 终态对账通过：客服的 order:update 已回填（存量租户）';
+    -- 目录缺该码的租户：本迁移对它们「授不进去」（JOIN 空集）⇒ 显式报数，不静默放过
+    SELECT COUNT(*) INTO catalog_gaps
+      FROM tenants t
+      JOIN roles r ON r.tenant_id = t.id AND r.deleted = 0
+     WHERE r.code = 'customer_service'
+       AND NOT EXISTS (
+            SELECT 1 FROM permissions p
+             WHERE p.tenant_id = t.id AND p.code = 'order:update' AND p.deleted = 0
+       );
+    IF catalog_gaps > 0 THEN
+        RAISE NOTICE 'V238 提示：% 个租户的权限目录里没有 order:update ⇒ 本迁移对它们未授码（需目录懒补种后人工补授权）', catalog_gaps;
+    END IF;
+    RAISE NOTICE 'V238 终态对账通过：客服的 order:update 已回填（存量租户）';
 END $$;
 
 COMMIT;
