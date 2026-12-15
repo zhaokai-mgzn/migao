@@ -261,6 +261,9 @@ public class SecurityConfig {
                                 // （租户只从码行/设备行读）。
                                 "/api/print-stations/pair",
                                 "/api/print-stations/agent/**",
+                                // 打印页令牌入口（issue #9871 切片 2）：token 换单据描述。
+                                // permitAll = 打印站没有商家登录态；凭据就是一次性 token（只存哈希 / 10 分钟 / 用一次即焚）。
+                                "/api/print/pages/**",
                                 // 健康检查和文档
                                 "/actuator/health",
                                 "/actuator/info",

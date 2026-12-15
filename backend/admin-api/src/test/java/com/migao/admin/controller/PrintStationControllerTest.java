@@ -5,6 +5,7 @@ import com.migao.admin.dto.print.PrintStationDtos.PairCodeResponse;
 import com.migao.admin.dto.print.PrintStationDtos.PrinterInfo;
 import com.migao.admin.dto.print.PrintStationDtos.PrintStationView;
 import com.migao.admin.security.RequirePermission;
+import com.migao.admin.service.PrintStationJobService;
 import com.migao.admin.service.PrintStationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,13 +36,15 @@ class PrintStationControllerTest extends BaseControllerTest {
     private static final String URL = "/api/admin/print-stations";
 
     private PrintStationService service;
+    private PrintStationJobService jobService;
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         super.baseSetUp();
         service = mock(PrintStationService.class);
-        mockMvc = buildMockMvc(new PrintStationController(service));
+        jobService = mock(PrintStationJobService.class);
+        mockMvc = buildMockMvc(new PrintStationController(service, jobService));
     }
 
     @Test

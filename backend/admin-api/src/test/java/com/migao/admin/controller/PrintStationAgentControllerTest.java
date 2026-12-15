@@ -8,6 +8,7 @@ import com.migao.admin.dto.print.PrintStationDtos.PrinterInfo;
 import com.migao.admin.dto.print.PrintStationDtos.PrintStationView;
 import com.migao.admin.entity.PrintStation;
 import com.migao.admin.service.PrintStationChannel;
+import com.migao.admin.service.PrintStationJobService;
 import com.migao.admin.service.PrintStationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PrintStationAgentControllerTest extends BaseControllerTest {
 
     private PrintStationService service;
+    private PrintStationJobService jobService;
     private PrintStationChannel channel;
     private PrintStationAgentController controller;
     private MockMvc mockMvc;
@@ -45,8 +47,9 @@ class PrintStationAgentControllerTest extends BaseControllerTest {
     void setUp() {
         super.baseSetUp();
         service = mock(PrintStationService.class);
+        jobService = mock(PrintStationJobService.class);
         channel = mock(PrintStationChannel.class);
-        controller = new PrintStationAgentController(service, channel, new ObjectMapper());
+        controller = new PrintStationAgentController(service, jobService, channel, new ObjectMapper());
         mockMvc = buildMockMvc(controller);
     }
 

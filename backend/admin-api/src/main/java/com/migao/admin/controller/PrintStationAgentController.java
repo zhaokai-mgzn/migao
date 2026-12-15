@@ -2,18 +2,22 @@ package com.migao.admin.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.dto.ApiResponse;
+import com.migao.admin.dto.print.PrintStationDtos.AgentJobResultRequest;
 import com.migao.admin.dto.print.PrintStationDtos.PairRequest;
 import com.migao.admin.dto.print.PrintStationDtos.PairResponse;
+import com.migao.admin.dto.print.PrintStationDtos.PrintStationJobView;
 import com.migao.admin.dto.print.PrintStationDtos.PrintStationView;
 import com.migao.admin.dto.print.PrintStationDtos.ReportPrintersRequest;
 import com.migao.admin.entity.PrintStation;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.service.PrintStationChannel;
+import com.migao.admin.service.PrintStationJobService;
 import com.migao.admin.service.PrintStationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -32,6 +36,7 @@ import java.util.Map;
  *   <li>{@code POST /api/print-stations/pair} —— 一次性配对码换长期设备 token（明文只回这一次）</li>
  *   <li>{@code PUT  /api/print-stations/agent/printers} —— 上报本机打印机清单（凭设备 token）</li>
  *   <li>{@code GET  /api/print-stations/agent/stream} —— SSE 长连接（凭设备 token）；服务器沿它推任务</li>
+ *   <li>{@code POST /api/print-stations/agent/jobs/{jobId}/result} —— 回报任务进度（printing / succeeded / failed）</li>
  * </ul>
  *
  * <p>设备 token 走 {@code X-Print-Station-Token} 头（不放在 URL 里：URL 会进访问日志）。</p>
@@ -45,6 +50,7 @@ public class PrintStationAgentController {
     private static final String TOKEN_HEADER = "X-Print-Station-Token";
 
     private final PrintStationService printStationService;
+    private final PrintStationJobService printStationJobService;
     private final PrintStationChannel printStationChannel;
     private final ObjectMapper objectMapper;
 
@@ -86,6 +92,15 @@ public class PrintStationAgentController {
             throw new BusinessException("PRINT_STATION_STREAM_FAILED", "打印站连接建立失败，请重试", 503);
         }
         return emitter;
+    }
+
+    @PostMapping("/agent/jobs/{jobId}/result")
+    public ApiResponse<PrintStationJobView> reportJobResult(
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token,
+            @PathVariable("jobId") Long jobId,
+            @RequestBody(required = false) AgentJobResultRequest request) {
+        PrintStation station = requireStation(token);
+        return ApiResponse.success(printStationJobService.reportResult(station, jobId, request));
     }
 
     private PrintStation requireStation(String token) {

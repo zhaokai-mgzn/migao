@@ -42,4 +42,42 @@ public final class PrintStationDtos {
             OffsetDateTime lastSeenAt,
             OffsetDateTime createdAt) {
     }
+
+    /** 管理端发起打印：把某张单据打到某打印站的某台打印机（无队列：打印站离线 ⇒ 直接 409）。 */
+    public record CreateJobRequest(
+            Long stationId,
+            String printerName,
+            String docTarget,
+            String orderId,
+            String mediaId) {
+    }
+
+    /** 打印任务读面。 */
+    public record PrintStationJobView(
+            Long id,
+            Long stationId,
+            String printerName,
+            String docTarget,
+            String orderId,
+            String mediaId,
+            String status,
+            String errorMessage,
+            OffsetDateTime createdAt,
+            OffsetDateTime dispatchedAt,
+            OffsetDateTime printingAt,
+            OffsetDateTime finishedAt) {
+    }
+
+    /** 打印站回报任务进度（printing / succeeded / failed）。 */
+    public record AgentJobResultRequest(String status, String error) {
+    }
+
+    /** 打印页 token 换到的单据描述（打印页据此渲染；不含业务数据）。 */
+    public record PrintPageInfo(
+            Long jobId,
+            String docTarget,
+            String orderId,
+            String mediaId,
+            String printerName) {
+    }
 }

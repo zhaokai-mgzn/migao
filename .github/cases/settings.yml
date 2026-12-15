@@ -726,3 +726,56 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: ST-019
+    legacy_id: ""
+    title: "生意管家打印站 - 打印任务：发起 / SSE 下发 / 状态机回报（离线 409 不落库）"
+    domains:
+      - settings
+    tier: normal
+    tags:
+      - print_station
+      - job
+    truths_ref: []
+    user_inputs:
+      - "商家在 MIGAO 里选一台打印站打印机发起打印；打印站收到任务后回报 printing / succeeded / failed"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "建任务：打印站必须在线（不在线 409 且不落库）、打印机必须在打印站上报的清单里（不在 409）、单据位/纸型/订单校验 422；成功 → 状态 pending → 沿 SSE 推 job（URL 带一次性 token）→ dispatched"
+      - "回报：dispatched → printing → succeeded；failed 记错误（截断 500）；终态重复同态幂等、终态互改 409；别的打印站的任务 404"
+    skip_reason: "[backend-contract] 打印任务为商家接口 + 打印站 agent 接口（非 LLM 工具），由 JUnit 单测验证（PrintStationJobServiceTest / PrintStationJobControllerTest），不进入 agent-eval 冒烟"
+    merge_log: "2026-12-15 新增（issue #9871 切片 2）：打印站任务表 / SSE 下发 / 状态回报"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/PrintStationJobServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/PrintStationJobControllerTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: ST-020
+    legacy_id: ""
+    title: "生意管家打印站 - 打印页 token：一次性 / 10 分钟 / 只存哈希（404 / 410）"
+    domains:
+      - settings
+    tier: normal
+    tags:
+      - print_station
+      - token
+    truths_ref: []
+    user_inputs:
+      - "打印站内嵌浏览器打开打印页 URL，用一次性 token 换这张单据的描述"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "token 只存 SHA-256（库里/日志无明文）；10 分钟过期 ⇒ 410；消费一次后再用 ⇒ 410（consumePrintToken 原子消费）；未知 token ⇒ 404"
+    skip_reason: "[backend-contract] 打印页 token 为公开令牌入口（非 LLM 工具），由 JUnit 单测验证（PrintStationJobServiceTest / PrintStationJobControllerTest），不进入 agent-eval 冒烟"
+    merge_log: "2026-12-15 新增（issue #9871 切片 2）：打印页一次性 token"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/PrintStationJobServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/PrintStationJobControllerTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []

@@ -286,3 +286,9 @@ management:
   endpoint:
     health:
       show-details: always
+
+# 生意管家打印站（issue #9871）：打印页 URL 的前缀（admin-web 的 /print/<token> 路由）。
+# 生产按部署域配置（如 https://merchant.migaozn.com/print）；本地默认 admin-web 端口 3001。
+print:
+  station:
+    page-base-url: ${PRINT_STATION_PAGE_BASE_URL:http://localhost:3001/print}

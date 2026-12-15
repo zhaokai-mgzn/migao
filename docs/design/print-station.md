@@ -82,9 +82,10 @@ printers（JSONB：`[{name, isDefault}]`）、last_seen_at、created_by、create
 
 **`print_station_pair_codes`（V237，已落地）**：id、tenant_id、code（唯一）、expires_at、used_at、created_by、created_at。
 
-**`print_station_jobs`（下一片）**：id、tenant_id、station_id、printer_name、media_id、paper_width_mm、paper_height_mm、
-doc_target、order_id、print_token（一次性、短时效）、status（pending/dispatched/printing/succeeded/failed）、error_message、
-attempts、created_by、created_at、dispatched_at、finished_at。
+**`print_station_jobs`（V238，已落地）**：id、tenant_id、station_id、printer_name、doc_target、order_id、media_id、
+print_token_hash（只存 SHA-256）、print_token_expires_at / print_token_used_at（10 分钟 + 一次性）、
+status（pending/dispatched/printing/succeeded/failed）、error_message、created_by、created_at、dispatched_at、printing_at、finished_at。
+纸型 mm **不落库**（真值只在 `print-media.json`，打印页把纸型尺寸交给打印站）。
 
 ## 6. 接口（切片 1）
 
@@ -95,7 +96,11 @@ attempts、created_by、created_at、dispatched_at、finished_at。
 | DELETE | `/api/admin/print-stations/{id}` | 商家 JWT + `system:manage` | 撤销（软删 + 断 SSE） |
 | POST | `/api/print-stations/pair` | 配对码 | 换设备 token（明文只回一次） |
 | PUT | `/api/print-stations/agent/printers` | 设备 token | 上报本机打印机（按名去重、≤50 台、空名 422） |
-| GET | `/api/print-stations/agent/stream` | 设备 token | SSE 长连接（`connected` / `ping` / 后续 `job`） |
+| GET | `/api/print-stations/agent/stream` | 设备 token | SSE 长连接（`connected` / `ping` / `job`） |
+| POST | `/api/admin/print-stations/jobs` | 商家 JWT + `system:manage` | 发起打印（打印站离线 / 打印机不在清单 ⇒ 409，不排队） |
+| GET | `/api/admin/print-stations/jobs` | 商家 JWT + `system:manage` | 本租户打印任务列表（新→旧，≤100） |
+| POST | `/api/print-stations/agent/jobs/{jobId}/result` | 设备 token | 回报任务进度（printing / succeeded / failed；终态重复幂等、互改 409） |
+| GET | `/api/print/pages/{token}` | 一次性打印页 token | 换这张单据的描述（单据位 / 订单 / 纸型 / 目标打印机）；404/410 |
 
 错误码：`PRINT_STATION_PAIR_CODE_REQUIRED / _INVALID / _USED / _EXPIRED`、`PRINT_STATION_UNAUTHORIZED`（401）、
 `PRINT_STATION_NOT_FOUND`（404）、`PRINT_STATION_PRINTER_INVALID / PRINT_STATION_TOO_MANY_PRINTERS`（422）。
@@ -121,8 +126,8 @@ attempts、created_by、created_at、dispatched_at、finished_at。
 
 | 切片 | 内容 | 状态 |
 |---|---|---|
-| 1 | admin-api：V237 表 + 配对码 / 设备 token / 打印机上报 / 列表 / 撤销 / SSE 通道 + 单测 + 用例 ST-015~018 | 本 PR |
-| 2 | admin-api：`print_station_jobs` 表 + 建任务 / SSE 下发 / 结果回报 + 打印页一次性 token 端点 | 待做 |
+| 1 | admin-api：V237 表 + 配对码 / 设备 token / 打印机上报 / 列表 / 撤销 / SSE 通道 + 单测 + 用例 ST-015~018 | 本 PR（已合入分支） |
+| 2 | admin-api：`print_station_jobs` 表 + 建任务 / SSE 下发 / 结果回报 + 打印页一次性 token 端点（V238 / 单测 / 用例 ST-019~020） | 本 PR（同一分支） |
 | 3 | admin-web：设置 → 打印站（配对码 / 设备与打印机 / 在线态）；打印预览打印机选择与打印站打印 | 待做 |
 | 4 | 客户端独立仓 `migao-print-station`：托盘 / 配对 / SSE / 隐藏 WebView2 / `PrintAsync` / 结果回报 | 待做 |
 | 5 | 纸型 → 打印机默认映射（每店），按单据自动选打印机 | 待做 |
