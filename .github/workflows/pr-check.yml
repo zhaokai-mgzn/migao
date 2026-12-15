@@ -167,10 +167,6 @@ jobs:
           echo "补用例见 migao-dev-flow §14.5；判据实现见 scripts/case_coverage.py。"
           gh pr edit "$PR_NUMBER" --add-label "review/needs-changes" 2>/dev/null || true
 
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.11'
-
       - name: Judge changed case entries (fail-closed)
         run: |
           # 只判 `origin/main...HEAD` 命中的用例条目；存量违规按基线放行。
@@ -187,10 +183,6 @@ jobs:
           pip install -q pytest pytest-xdist
           python3 -m pytest tests/unit_ci_workflows/test_case_trust_gate.py -q \
             --tb=short -p no:cacheprovider -n 4
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.11'
 
       - name: Ledger selftest (fail-closed, offline)
         run: |
@@ -219,7 +211,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          filter: blob:none
+          # 合流后本 job 含 gitleaks（要逐 commit 的 diff 内容）⇒ 必须带 blob（issue #9922）
       - name: Check for forbidden .env files
         run: |
           # ⚠️ `--diff-filter=ACMR`（issue #5083）：`git diff --name-only` **会列出被删除的文件**
@@ -328,7 +320,7 @@ jobs:
       # **看不到是哪 6 条，却被引向加豁免**）。渲染失败（结果文件缺失/自相矛盾）⇒ 本 step
       # 非零（fail-closed），但**仍写出可发布的正文** —— 绝不静默发一条空评论。
       - name: Render PR comment from growth-gate-result.json
-        if: always() && steps.check.outcome != 'skipped'
+        if: always()
         run: |
           python3 .github/growth_gate.py \
             --render-pr-comment growth-gate-result.json \
@@ -336,7 +328,7 @@ jobs:
 
       # PR comment — 始终发布/更新（pass/fail/warn 都更新）
       - name: Post PR comment
-        if: always() && steps.check.outcome != 'skipped'
+        if: always()
         uses: actions/github-script@v9
         with:
           github-token: ${{ secrets.AUTOMERGE_PAT || secrets.GITHUB_TOKEN }}
@@ -611,12 +603,6 @@ jobs:
           print("::error::GITLEAKS_FAILED_NO_FINDINGS —— 有报告但 report 里 **0 条 findings** ⇒ 失败原因不在密钥（动作/限流/许可），属**未判定**（三态 exit 3）。")
           sys.exit(3)
           PY
-      # ⚡ **不要** `fetch-depth: 0`（2026-11-24 成本追因，issue #9120）：本 job 只做
-      # `git show HEAD:<f>` 与 `git show origin/main:<f>`（脚本自己 `git fetch origin main`）⇒ 只要两个 tip。
-      # 全史克隆实测白花 **10–14s**（该腿 p95 21–30s，其中 checkout 17s、判据步只有 1s），
-      # 而它的冻结预算只有 12s —— 「预算不现实」的一半原因就在这里。
-      - uses: actions/checkout@v7
-
       - name: Check UI token regression vs origin/main
         run: |
           # 脚本自己会按仓库形态选择 `git fetch --depth=1`（浅）/ 普通 fetch（全史）
@@ -854,10 +840,6 @@ jobs:
           fetch-depth: 0
           # ⚡ 只取 tree、不取历史 blob（issue #9120）：本腿 git 用法只有 `git diff --name-only`（tree 级）
           filter: blob:none
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.11'
-
       # ── 为什么这两步不能省（issue #5203）─────────────────────────────────────
       # 本 job 也**不装 PG 服务**：13 个真库判据模块各自起一次性 `initdb` + `pg_ctl` 集群，
       # 要的是**二进制**而不是服务 —— 二进制是 `ubuntu-latest`（24.04）镜像**恰好自带**的

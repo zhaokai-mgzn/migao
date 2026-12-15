@@ -191,8 +191,8 @@ def test_guard_is_not_vacuous_and_has_teeth():
     # 语料下限
     # 下界（只防清空）；**逐项冻结**在 declaration_gate_registry.json 的 frozen_declarations
     # ⇒ 多一个/少一个都红（#5007② 的既有范式）。
-    assert len(REQUIRED_PR_GATES) >= 11, (
-        f"冻结清单被削到 {len(REQUIRED_PR_GATES)} < 11 —— 覆盖性判据会变弱"
+    assert len(REQUIRED_PR_GATES) >= 5, (
+        f"冻结清单被削到 {len(REQUIRED_PR_GATES)} < 5 —— 覆盖性判据会变弱"
     )
     for tail in TAIL_JOBS:
         assert tail in jobs, f"缺收尾 job `{tail}`"
@@ -202,7 +202,7 @@ def test_guard_is_not_vacuous_and_has_teeth():
         assert not missing, f"`{tail}` 的 needs 未覆盖 {missing}"
 
     # ── 注入式自证：从 needs 里删掉一个 required 门禁 ⇒ coverage_problems 必须报出 ──
-    victim = "case-trust-gate"
+    victim = "case-guards"
     probe = {k: dict(v) if isinstance(v, dict) else v for k, v in jobs.items()}
     assert victim in (jobs["clear-needs-changes"].get("needs") or []), "自证前提：victim 原本在 needs 里"
     probe["clear-needs-changes"] = dict(probe["clear-needs-changes"])

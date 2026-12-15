@@ -310,80 +310,18 @@
       "budget_basis": "现取 n=0 < 3（本腿多为 skipped/未触发）⇒ **不编预算**，保持显式留白"
     },
     {
-      "id": "pr-check.yml::block-env-files",
+      "id": "pr-check.yml::case-guards",
       "workflow": "pr-check.yml",
-      "job": "block-env-files",
-      "check_name": "Block .env files (except .env.example)",
-      "hard_kill_seconds": 600,
-      "hard_kill_source": "workflow `timeout-minutes: 10`",
-      "required": true,
-      "measured": {
-        "n": 30,
-        "median_seconds": 11.0,
-        "p90_seconds": 13.0,
-        "max_seconds": 89.0
-      },
-      "measure_status": "ok",
-      "budget_seconds": 13,
-      "budget_status": "已裁定：预算 = 实测 p90（向上取整）",
-      "budget_basis": "budget = ceil(measured.p90_seconds=13.0) @ 2026-11-28T00:44:26Z"
-    },
-    {
-      "id": "pr-check.yml::case-coverage-gate",
-      "workflow": "pr-check.yml",
-      "job": "case-coverage-gate",
-      "check_name": "Case Coverage Gate",
-      "hard_kill_seconds": 180,
-      "hard_kill_source": "workflow `timeout-minutes: 3`",
-      "required": true,
-      "measured": {
-        "n": 30,
-        "median_seconds": 14.0,
-        "p90_seconds": 18.0,
-        "max_seconds": 89.0
-      },
-      "measure_status": "ok",
-      "budget_seconds": 18,
-      "budget_status": "已裁定：预算 = 实测 p90（向上取整）",
-      "budget_basis": "budget = ceil(measured.p90_seconds=18.0) @ 2026-11-28T00:44:26Z"
-    },
-    {
-      "id": "pr-check.yml::case-trust-gate",
-      "workflow": "pr-check.yml",
-      "job": "case-trust-gate",
-      "check_name": "Case Trust Gate (断言可信度)",
-      "hard_kill_seconds": 180,
-      "hard_kill_source": "workflow `timeout-minutes: 3`",
-      "required": true,
-      "measured": {
-        "n": 30,
-        "median_seconds": 69.0,
-        "p90_seconds": 84.0,
-        "max_seconds": 93.0
-      },
-      "measure_status": "ok",
-      "budget_seconds": 84,
-      "budget_status": "已裁定：预算 = 实测 p90（向上取整）",
-      "budget_basis": "budget = ceil(measured.p90_seconds=84.0) @ 2026-11-28T00:44:26Z"
-    },
-    {
-      "id": "pr-check.yml::case-truth-check",
-      "workflow": "pr-check.yml",
-      "job": "case-truth-check",
-      "check_name": "Case Contract (truths_ref)",
+      "job": "case-guards",
+      "check_name": "Case Guards",
       "hard_kill_seconds": 900,
       "hard_kill_source": "workflow `timeout-minutes: 15`",
       "required": true,
-      "measured": {
-        "n": 30,
-        "median_seconds": 19.0,
-        "p90_seconds": 23.0,
-        "max_seconds": 89.0
-      },
-      "measure_status": "ok",
-      "budget_seconds": 23,
-      "budget_status": "已裁定：预算 = 实测 p90（向上取整）",
-      "budget_basis": "budget = ceil(measured.p90_seconds=23.0) @ 2026-11-28T00:44:26Z"
+      "measured": null,
+      "measure_status": "样本不足（现取 n=0）",
+      "budget_seconds": null,
+      "budget_status": "无读数：不编预算（显式留白）",
+      "budget_basis": "现取 n=0 < 3（新合流 job 尚无读数）⇒ **不编预算**，保持显式留白"
     },
     {
       "id": "pr-check.yml::ci-workflow-tests",
@@ -481,25 +419,6 @@
       "budget_basis": "budget = ceil(measured.p90_seconds=6.0) @ 2026-11-28T00:44:26Z"
     },
     {
-      "id": "pr-check.yml::danger-scan",
-      "workflow": "pr-check.yml",
-      "job": "danger-scan",
-      "check_name": "Danger Scan (破坏性变更检测)",
-      "hard_kill_seconds": 300,
-      "hard_kill_source": "workflow `timeout-minutes: 5`",
-      "required": true,
-      "measured": {
-        "n": 30,
-        "median_seconds": 13.0,
-        "p90_seconds": 19.0,
-        "max_seconds": 89.0
-      },
-      "measure_status": "ok",
-      "budget_seconds": 19,
-      "budget_status": "已裁定：预算 = 实测 p90（向上取整）",
-      "budget_basis": "budget = ceil(measured.p90_seconds=19.0) @ 2026-11-28T00:44:26Z"
-    },
-    {
       "id": "pr-check.yml::detect",
       "workflow": "pr-check.yml",
       "job": "detect",
@@ -538,44 +457,6 @@
       "budget_basis": "budget = ceil(measured.p90_seconds=128.0) @ 2026-11-28T00:44:26Z"
     },
     {
-      "id": "pr-check.yml::external-authorship-guard",
-      "workflow": "pr-check.yml",
-      "job": "external-authorship-guard",
-      "check_name": "External Authorship Guard",
-      "hard_kill_seconds": 300,
-      "hard_kill_source": "workflow `timeout-minutes: 5`",
-      "required": false,
-      "measured": {
-        "n": 30,
-        "median_seconds": 11.0,
-        "p90_seconds": 18.0,
-        "max_seconds": 89.0
-      },
-      "measure_status": "ok",
-      "budget_seconds": 18,
-      "budget_status": "已裁定：预算 = 实测 p90（向上取整）",
-      "budget_basis": "budget = ceil(measured.p90_seconds=18.0) @ 2026-11-28T00:44:26Z"
-    },
-    {
-      "id": "pr-check.yml::gitleaks-scan",
-      "workflow": "pr-check.yml",
-      "job": "gitleaks-scan",
-      "check_name": "Secret Scan (gitleaks)",
-      "hard_kill_seconds": 300,
-      "hard_kill_source": "workflow `timeout-minutes: 5`",
-      "required": true,
-      "measured": {
-        "n": 30,
-        "median_seconds": 26.0,
-        "p90_seconds": 33.0,
-        "max_seconds": 89.0
-      },
-      "measure_status": "ok",
-      "budget_seconds": 33,
-      "budget_status": "已裁定：预算 = 实测 p90（向上取整）",
-      "budget_basis": "budget = ceil(measured.p90_seconds=33.0) @ 2026-11-28T00:44:26Z"
-    },
-    {
       "id": "pr-check.yml::label-needs-changes",
       "workflow": "pr-check.yml",
       "job": "label-needs-changes",
@@ -595,61 +476,18 @@
       "budget_basis": "budget = ceil(measured.p90_seconds=6.0) @ 2026-11-28T00:44:26Z"
     },
     {
-      "id": "pr-check.yml::llm-sink-ledger",
+      "id": "pr-check.yml::scan-guards",
       "workflow": "pr-check.yml",
-      "job": "llm-sink-ledger",
-      "check_name": "LLM Sink Ledger (红例→确定性下沉)",
-      "hard_kill_seconds": 180,
-      "hard_kill_source": "workflow `timeout-minutes: 3`",
+      "job": "scan-guards",
+      "check_name": "Scan Guards",
+      "hard_kill_seconds": 900,
+      "hard_kill_source": "workflow `timeout-minutes: 15`",
       "required": true,
-      "measured": {
-        "n": 30,
-        "median_seconds": 22.0,
-        "p90_seconds": 25.0,
-        "max_seconds": 89.0
-      },
-      "measure_status": "ok",
-      "budget_seconds": 25,
-      "budget_status": "已裁定：预算 = 实测 p90（向上取整）",
-      "budget_basis": "budget = ceil(measured.p90_seconds=25.0) @ 2026-11-28T00:44:26Z"
-    },
-    {
-      "id": "pr-check.yml::qa-growth-gate",
-      "workflow": "pr-check.yml",
-      "job": "qa-growth-gate",
-      "check_name": "QA Growth Gate",
-      "hard_kill_seconds": 180,
-      "hard_kill_source": "workflow `timeout-minutes: 3`",
-      "required": true,
-      "measured": {
-        "n": 30,
-        "median_seconds": 14.0,
-        "p90_seconds": 16.0,
-        "max_seconds": 89.0
-      },
-      "measure_status": "ok",
-      "budget_seconds": 16,
-      "budget_status": "已裁定：预算 = 实测 p90（向上取整）",
-      "budget_basis": "budget = ceil(measured.p90_seconds=16.0) @ 2026-11-28T00:44:26Z"
-    },
-    {
-      "id": "pr-check.yml::ui-regression-check",
-      "workflow": "pr-check.yml",
-      "job": "ui-regression-check",
-      "check_name": "UI Regression Check",
-      "hard_kill_seconds": 180,
-      "hard_kill_source": "workflow `timeout-minutes: 3`",
-      "required": true,
-      "measured": {
-        "n": 30,
-        "median_seconds": 10.0,
-        "p90_seconds": 12.0,
-        "max_seconds": 15.0
-      },
-      "measure_status": "ok",
-      "budget_seconds": 12,
-      "budget_status": "已裁定：预算 = 实测 p90（向上取整）",
-      "budget_basis": "budget = ceil(measured.p90_seconds=12.0) @ 2026-11-28T00:44:26Z"
+      "measured": null,
+      "measure_status": "样本不足（现取 n=0）",
+      "budget_seconds": null,
+      "budget_status": "无读数：不编预算（显式留白）",
+      "budget_basis": "现取 n=0 < 3（新合流 job 尚无读数）⇒ **不编预算**，保持显式留白"
     },
     {
       "id": "pr-issue-link.yml::issue-link-check",
