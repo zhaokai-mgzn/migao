@@ -1,6 +1,7 @@
 package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.config.TenantContext;
@@ -108,10 +109,13 @@ public class PrintStationService {
             throw new BusinessException("PRINT_STATION_NOT_FOUND", "打印站不存在", 404);
         }
         OffsetDateTime now = OffsetDateTime.now();
-        station.setRevokedAt(now);
-        station.setUpdatedAt(now);
-        station.setDeleted(1);
-        printStationMapper.updateById(station);
+        // 软删必须**显式写列**：MyBatis-Plus 的全局逻辑删除会把 deleted 从 updateById 的 SET 里剔除
+        // ⇒ `setDeleted(1) + updateById` 是**静默 no-op**（issue #4608；判据 test_logic_delete_write_shape）。
+        printStationMapper.update(null, new LambdaUpdateWrapper<PrintStation>()
+                .eq(PrintStation::getId, stationId)
+                .set(PrintStation::getRevokedAt, now)
+                .set(PrintStation::getUpdatedAt, now)
+                .set(PrintStation::getDeleted, 1));
         printStationChannel.disconnect(stationId);
         log.info("打印站已撤销: tenantId={} stationId={}", station.getTenantId(), stationId);
     }

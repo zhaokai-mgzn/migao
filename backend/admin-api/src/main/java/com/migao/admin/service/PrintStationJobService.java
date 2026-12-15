@@ -78,7 +78,7 @@ public class PrintStationJobService {
             UserService userService,
             RoleService roleService,
             JwtTokenProvider jwtTokenProvider,
-            @Value("${print.station.page-base-url:https://merchant.migaozn.com/print}") String pageBaseUrl) {
+            @Value("${print.station.page-base-url:}") String pageBaseUrl) {
         this.jobMapper = jobMapper;
         this.stationMapper = stationMapper;
         this.channel = channel;

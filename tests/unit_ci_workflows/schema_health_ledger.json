@@ -72,6 +72,7 @@
     "users.worker_operations",
     "users.worker_pages",
     "waybill_orders.request_snapshot",
-    "waybill_orders.response_snapshot"
+    "waybill_orders.response_snapshot",
+    "print_stations.printers"
   ]
 }
