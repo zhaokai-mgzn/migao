@@ -132,6 +132,7 @@
         "order:detail",
         "order:list",
         "order:refund",
+        "order:update",
         "processing:view",
         "production:execute"
       ],
@@ -265,6 +266,7 @@
         "order:detail",
         "order:list",
         "order:refund",
+        "order:update",
         "processing:view",
         "production:execute"
       ],
@@ -1131,7 +1133,7 @@
     "MULTI_READ_ENDPOINT_PAGES": 0,
     "READ_WRITE_EXCEPTIONS": 0,
     "ROLE_FALLBACK_DIVERGENCES": 0,
-    "AUTHORIZATION_CENSUS": 22,
+    "AUTHORIZATION_CENSUS": 23,
     "UNANNOTATED_ENDPOINTS": 30,
     "REGISTERED_RESIDUALS": 9,
     "A7_CODES_BEYOND_CATALOG": 0,

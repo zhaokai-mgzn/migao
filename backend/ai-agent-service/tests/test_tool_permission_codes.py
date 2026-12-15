@@ -205,6 +205,10 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
         "production:execute",
         # issue #5988（人类 2026-10-02 裁定「应允许」）：客服处理售后 = 本职（同 `roles.seed`）
         "order:refund",
+        # 🔴 issue #9893（人类 2026-12-15 裁定 B）：客服**确认收款** = 本职 —— 生产现场 kefu5
+        # 点「收款」得 403（`PUT /api/admin/orders/{id}/payment` 挂 `order:update`）。
+        # 镜像口径与 `roles.seed.customer_service` 逐值相等（judge = test_seeded_role_defaults_match_the_mirror）。
+        "order:update",
     }),
     "sales": frozenset({
         "customer:view", "dashboard:view", "inbound:view", "order:create", "order:detail", "order:list",
@@ -405,7 +409,9 @@ EXPECTED_ALLOWED_ROLES: dict[str, frozenset[str]] = {
     # 🔴 issue #5302 改判：`notification_manage` 从本表**移出**（无码 ⇒ 回到角色层，
     # 放行集由类体 `allowed_roles` 决定，不再由权限码目录推导）。
     "order_create": frozenset({"knowledge_editor", "operator", "product_manager", "sales"}),
-    "order_manage": frozenset({"operator"}),
+    # 🔴 issue #9893（人类 2026-12-15 裁定 B）：客服补 `order:update` ⇒ 首次满足本工具的码门禁
+    # ⇒ 放行集必须加上它（否则「有码却被角色层拒」= 假拒绝）。
+    "order_manage": frozenset({"customer_service", "operator"}),
     "order_query": frozenset({"customer_service", "finance", "operator", "sales"}),
     # 同上：`order:list` 的持有角色（目录推导，与 `order_query` 逐值相同）
     "sales_attribution": frozenset({"customer_service", "finance", "operator", "sales"}),

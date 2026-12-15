@@ -454,7 +454,14 @@ public class RoleService {
                     // issue #5988（人类 2026-10-02 裁定「应允许」）：客服**处理售后**是本职，
                     // 而 `after_sales:view`（#5246 补的读码）只让它**看见**售后工单 ⇒
                     // 建单/改状态仍要写码 `order:refund`，缺了就是「菜单看得见、动作做不了」。
-                    "order:refund"
+                    "order:refund",
+                    // 🔴 issue #9893（人类 2026-12-15 裁定 B）：**确认收款**是客服本职 ——
+                    // 生产现场「kefu5 点确认收款提示没权限」，裁定逐字「这个不应该做权限拦截才对」，
+                    // 并在追问中选定「B 给客服补 order:update（改动最小）」+ 可确认收款的岗位 = 客服/运营。
+                    // 该动作的端点是 `PUT /api/admin/orders/{id}/payment`（生效码 `order:update`，
+                    // #5246 起从读码拆出）；四源（本回退 / `RegistrationService` 种子 /
+                    // `rbac/manifest.json#roles.seed` / 存量迁移 V236）已同批同步。
+                    "order:update"
             );
             case "sales" -> List.of(
                     "dashboard:view", "product:list", "order:list", "order:detail", "customer:view",

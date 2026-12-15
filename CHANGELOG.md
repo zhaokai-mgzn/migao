@@ -35,6 +35,24 @@
 - 判据：`ShipmentNoticeNotifierTest`（12 条：缺省关闭 / 恰好一条且变量逐值一致 / 失败不冒泡 / 手机号缺失非法跳过 /
   提交后投递 / 两条发货路各触发 / 摘要截断）、`SmsServiceTest`（发送实现共用后仍全绿）。
 
+### 客服岗位可以「确认收款」了：订单收款的权限门槛不再拦住客服（2026-12-15，issue #9893）
+
+- **改前**：`PUT /api/admin/orders/{id}/payment`（确认收款 / 确认付款）自 issue #5246 起要求写码
+  `order:update`，而该码只授给管理员（`*`）与运营 ⇒ **客服**点「收款」一律 403「没有权限执行此操作」
+  （生产现场 kefu5 的报障；同岗位已能退款 `order:refund` ⇒「能退款、不能确认收款」的不对称）。
+- **改后**：客服岗位默认权限补 `order:update`（人类 2026-12-15 裁定 B：确认收款 = 客服本职）——
+  新租户由注册种子生效，存量租户由幂等迁移 `V238` 回填；运营 / 管理员照旧，销售 / 财务 / 商品管理员 /
+  知识编辑 / 质检员**不补**。确认收款之外，客服同时获得订单的其它写动作（改状态 / 取消 / 改备注 / 改物流 /
+  改跟进 / 改内容 / 删单 / 催单 / 取号）—— 这是本裁定接受的代价（`order:update` 是一个码，不按按钮拆分）。
+- ⚠️ **员工级权限快照不自动跟随**（设计如此：快照 = 最终权限）：若该客服账号在「员工管理」页保存过权限快照，
+  需在员工管理页勾上「订单操作（`order:update`）」再保存一次；岗位默认权限只影响新员工与无快照的历史账号。
+- 判据：`tests/unit_ci_workflows/test_position_default_permissions.py`（四处真值源逐值一致 + 注入式红证；
+  ④ 由「只读 V145」升级为**整条迁移链累计**，未来回填迁移自动在射程内）、
+  `tests/unit_ci_workflows/test_agent_permission_parity.py` 的 `AUTHORIZATION_CENSUS['order:update']`（授权变更
+  census：逐条交代因此打开的 12 个端点 + 1 个 Agent 工具）、`tests/unit_ci_workflows/test_rbac_migration_convergence.py`
+  （清单 ⇄ 迁移链累计收敛 + P5 差集现取读数）、`backend/admin-api/src/test/java/com/migao/admin/service/RoleServiceTest.java`
+  （回退路径逐码点名）。
+
 ### 销售单打印纸型可选：针式连续纸 241×140（默认）/ A4，切换后成为新默认（2026-12-15，issue #9868）
 
 - **改前**：销售单固定按针式连续纸 241×140 出 PDF，客户想打 A4 没有入口。

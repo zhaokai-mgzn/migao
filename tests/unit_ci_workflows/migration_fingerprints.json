@@ -232,6 +232,7 @@
     "V235__worker_operations_multi.sql": "sha256:484f20c23bfa5e1ea9591f04d5340e4eb3f405bcc6717905486b543dd9544a11",
     "V236__kf_channels_created_by.sql": "sha256:5f2eb706d77364932f50f4ce615e6add6275a5dbcf4af3914d81955f20e00e55",
     "V237__set_craft_calc_hem_margin_default_003.sql": "sha256:0dea6030e9cade6e10d238b0befb3a4cbdec127f771aa0888f0ae5db2c4bf9e7",
+    "V238__backfill_customer_service_order_update.sql": "sha256:6d54c8c8ec1e609266439ab0fa8fc1fc9a1cb8df6898d8eefd7f6b14e1b4db93",
     "schema.sql": "sha256:ce41d98aa57f65eb100f4bd7618fb3d965db7f25359ee326ddf6ec99d7a4336e"
   }
 }

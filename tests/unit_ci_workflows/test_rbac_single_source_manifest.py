@@ -104,7 +104,10 @@ LEDGER_CEILINGS = {
     # ⇒ census 新增三条（16 → 19）。同样是**显式放宽**：增长的原因是「确实发生了人已批准的
     # 新增授权」，不是「有人把台账放宽了」。（`customer:view` / `knowledge:view` 已有条目，
     # 只更新其 `roles` 集，不新增条数。）
-    "AUTHORIZATION_CENSUS": 22,
+    # issue #9893（2026-12-15 人类裁定 B）：客服补 `order:update`（确认收款 = 客服本职）
+    # ⇒ 该码**此前没有 census 条目** ⇒ census 新增一条（22 → 23）。同样是**显式放宽**：
+    # 增长原因是「确实发生了一次人已批准的新增授权」（只客服一个岗位；运营在本基线里本来就有该码）。
+    "AUTHORIZATION_CENSUS": 23,
     # issue #5980（2026-10-02）：`AdminRoleController` 的三条读端点补了 `@RequirePermission`
     # （`/roles`·`/roles/{id}` → `system:view`；`/roles/all` → `employee:list`）⇒ 未注解端点
     # 台账从 21 条**缩短**到 18 条。**这不是放宽而是收窄**（只许缩短的台账自然下落）——
