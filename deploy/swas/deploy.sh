@@ -1545,8 +1545,9 @@ fi
 
 # 1.5a 生意管家打印站（issue #9871）：打印页 URL 前缀（admin-web 的 /print/<token>）。
 # 缺省是 http://localhost:3001/print，生产必须指向公网 admin-web，否则打印站收到的是打不开的本地地址。
+# 域名跟 MIGAO_PUBLIC_DOMAIN 走（测试 migaozn.com / 生产 cytda.com），不写死。
 if [ -f .env.admin-api ] && ! grep -q '^PRINT_STATION_PAGE_BASE_URL=' .env.admin-api; then
-  printf 'PRINT_STATION_PAGE_BASE_URL=https://merchant.migaozn.com/print\n' >> .env.admin-api
+  printf 'PRINT_STATION_PAGE_BASE_URL=https://merchant.%s/print\n' "$MIGAO_PUBLIC_DOMAIN" >> .env.admin-api
   echo "  ✅ 自动补齐打印站打印页 URL 前缀（PRINT_STATION_PAGE_BASE_URL）"
 fi
 
