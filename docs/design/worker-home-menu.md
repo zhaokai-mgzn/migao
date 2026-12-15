@@ -18,9 +18,14 @@
 > 「—（工人面固有）、后端没有页面键 ⇒ 恒显示」。该形态**已废**：两张物料页现在有页面键
 > （`WorkerPages.INBOUND` = `inbound` / `WorkerPages.REPRINT` = `reprint`），与其它菜单同款逐人显隐；
 > 同时菜单**以岗位为源**：裁剪 / 车位 / 仓管 / 发货 各带一组默认菜单（管理员可覆盖），
-> 每工人首屏**最多 3 项**（写侧超限 ⇒ 具名 422）。本稿其余结构 / 呈现规则（§2 / §3）不变。
+> 每工人首屏**最多 3 项**（写侧超限 ⇒ 具名 422）。（此条上限已于 2026-12-15 废，见下。）本稿其余结构 / 呈现规则（§2 / §3）不变。
 > 真值链：`backend/admin-api/src/main/java/com/migao/admin/worker/WorkerPages.java`（闭词表 + `positionDefaults()`
 > + `MAX_PAGES_PER_WORKER`）→ `GET /api/worker/me` 的 `pages` → 端侧门控。
+>
+> 🔴 **改判记录（2026-12-15，用户 10:19 逐字「不能有3项限制，改掉」）**：上面 2026-11-03 的「每工人首屏最多 3 项
+> （写侧超限 ⇒ 具名 422）」**已废** —— 每工人菜单项数上限整体移除（写侧不再校验项数、目录不再下发
+> `max_pages_per_worker`、前端勾能力页不再收窄基础页）；岗位默认菜单保留为**默认值**，不再是上限。
+> 现行真值链：`WorkerPages.java`（闭词表 + `positionDefaults()`，无项数上限）→ `GET /api/worker/me` 的 `pages` → 端侧门控。
 
 
 ---

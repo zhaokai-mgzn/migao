@@ -68,7 +68,8 @@ class WorkerPageCatalogControllerTest extends BaseControllerTest {
                 .andExpect(jsonPath("$.data.position_defaults.仓管[2]").value("stock"))
                 .andExpect(jsonPath("$.data.position_defaults.裁剪[0]").value("report"))
                 .andExpect(jsonPath("$.data.position_defaults.裁剪[1]").value("piecework"))
-                .andExpect(jsonPath("$.data.max_pages_per_worker").value(3))
+                // 2026-12-15 去掉「每工人最多 3 项」上限：目录不再下发 max_pages_per_worker
+                .andExpect(jsonPath("$.data.max_pages_per_worker").doesNotExist())
                 // 默认集合里必须有这两个新键（只加键不加默认 = 存量「未收窄」工人升级即丢入口）
                 .andExpect(jsonPath("$.data.default_pages").value(
                         org.hamcrest.Matchers.hasItems("inbound", "reprint")))
