@@ -4,7 +4,7 @@
  * 打印站 · 打印页 `/print/<token>`（issue #9871 切片 3）。
  *
  * ## 谁打开它
- * 打印站客户端（独立仓 migao-print-station）的隐藏 WebView2：收到 SSE 的 `job` 事件后
+ * 打印站客户端（生意管家终端内置打印站；历史独立仓已归档）的隐藏 WebView2：收到 SSE 的 `job` 事件后
  * 用事件里那条**一次性、10 分钟**的 URL 打开本页 → 等 `window.__MIGAO_PRINT_READY__ === true`
  * → 调 `CoreWebView2.PrintAsync(PrinterName + PageWidth/PageHeight)` 静默出纸。
  *
