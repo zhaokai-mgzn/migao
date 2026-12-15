@@ -243,3 +243,5 @@
 {"id":"1797240646.48184.20853","ts":"2026-12-14T09:30:46Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-superagent-wt/fix-op-delete-ungrouped-c229443ec37b","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1797242125.66492.15397","ts":"2026-12-14T09:55:25Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-superagent-wt/worker-pages-payload-9ab3b7e91400","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797242480.512.4039","ts":"2026-12-14T10:01:21Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-superagent-wt/worker-pages-payload-9ab3b7e91400","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797302979.31537.1381","ts":"2026-12-15T02:49:40Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/hem-margin-default-003","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1797303020.32162.9037","ts":"2026-12-15T02:50:20Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/hem-margin-default-003","why":"--allow-package-heavy（命令行显式）"}
