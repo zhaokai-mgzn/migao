@@ -4,6 +4,13 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 手机坐席能看到「AI 接待中 / 企微待接入 / 企微人工」三档会话了（2026-12-16，issue #9760）
+
+- 移动坐席页新增 AI 档会话列表（端点与 PC 工作台同一个 `GET /api/admin/kf/sessions/ai`），带三档徽标；
+- 点一条进**只读对话**（`/api/admin/kf/sessions/{id}/messages`，与 PC 同一端点）：只显示消息、不渲染输入区；
+- 分档口径（state 2 → 企微待接入、3 → 企微人工、其余 → AI 接待中）与 PC 逐字同源；
+- 判据：`frontend/bmini-app/tests/seat-ai-band.test.ts`（BM-073）。
+
 ### 独立打印站仓归档：打印站统一用已装的「生意管家终端」（2026-12-15，issue #9871）
 
 - 独立仓 `zhaokai-mgzn/migao-print-station` 已归档只读（原 MVP issue 关闭为 not planned），不再提供/维护独立 `MigaoPrintStation.exe` 下载。

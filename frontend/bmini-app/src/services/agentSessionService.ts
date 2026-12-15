@@ -164,6 +164,54 @@ export async function getMySeat(): Promise<AgentSeat | null> {
  *
  * 空对象请求会 400（后端 `@NotBlank`）——这正是 #9759 的断点，**不要再退回去**。
  */
+/** AI 接待中的一条微信客服会话（issue #9760；服务端字段与 PC `KfAiSessionRow` 一致）。 */
+export interface KfAiSessionItem {
+  sessionId: string
+  openKfid?: string | null
+  externalUserid?: string | null
+  externalName?: string | null
+  state?: number | null
+  lastMsgAt?: string | null
+}
+
+/** 只读对话的一行（role = user / assistant / system / tool）。 */
+export interface KfAiMessageItem {
+  role: string
+  content: string
+  createdAt?: string | null
+}
+
+/**
+ * AI 接待三档的会话列表（issue #9760）：端点与 PC 工作台**同一个**
+ * `GET /api/admin/kf/sessions/ai`，不另造接口；手机端只做投影。
+ */
+export async function listKfAiSessions(limit = 50): Promise<KfAiSessionItem[]> {
+  try {
+    const res = await get<ApiResponse<KfAiSessionItem[]>>('/api/admin/kf/sessions/ai', {
+      baseURL: API_BASE_URL,
+      params: { limit },
+    })
+    return res?.success && res.data ? res.data : []
+  } catch (e) {
+    console.error('加载 AI 接待会话失败:', e)
+    return []
+  }
+}
+
+/** AI 会话的只读消息（issue #9760），端点与 PC 同一：`GET /api/admin/kf/sessions/{id}/messages`。 */
+export async function getKfAiMessages(sessionId: string, limit = 100): Promise<KfAiMessageItem[]> {
+  try {
+    const res = await get<ApiResponse<KfAiMessageItem[]>>(
+      `/api/admin/kf/sessions/${encodeURIComponent(sessionId)}/messages`,
+      { baseURL: API_BASE_URL, params: { limit } },
+    )
+    return res?.success && res.data ? res.data : []
+  } catch (e) {
+    console.error('加载 AI 会话消息失败:', e)
+    return []
+  }
+}
+
 /**
  * 切换本人值班状态（issue #9760）：online（在线）/ busy（忙碌）/ offline（离线）。
  *
