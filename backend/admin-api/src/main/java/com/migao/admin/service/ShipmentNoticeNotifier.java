@@ -35,7 +35,7 @@ import java.util.Objects;
  * <h2>fail-soft（唯一落点 = {@link #notifySafely}）</h2>
  * 调用点只写这一行，且**它绝不抛**；失败记 {@link #INCIDENT_NOTICE_FAILED}（incident 级、可 grep），
  * 发货成功与否不受影响。红证：去掉 {@code catch} ⇒ 本包测试
- * {@code ShipmentNoticeSmsTest#notifyFailureDoesNotBreakWorkerShip} 当场红。
+ * {@code ShipmentNoticeNotifierTest#notifyFailureDoesNotBreakWorkerShip} 当场红。
  */
 @Slf4j
 @Component
