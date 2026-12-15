@@ -26,8 +26,24 @@ class PrintStationChannelTest {
 
     /** 无 Redis（单实例/单测）形态：ObjectProvider 拿不到 ⇒ 纯内存语义。 */
     private static PrintStationChannel newChannel() {
-        return new PrintStationChannel(new org.springframework.beans.factory.support.DefaultListableBeanFactory()
-                .getBeanProvider(org.springframework.data.redis.core.StringRedisTemplate.class), new ObjectMapper());
+        org.springframework.beans.factory.support.DefaultListableBeanFactory beans =
+                new org.springframework.beans.factory.support.DefaultListableBeanFactory();
+        return new PrintStationChannel(
+                beans.getBeanProvider(org.springframework.data.redis.core.StringRedisTemplate.class),
+                beans.getBeanProvider(org.springframework.data.redis.connection.RedisConnectionFactory.class),
+                new ObjectMapper());
+    }
+
+    private static PrintStationChannel withRedis(org.springframework.data.redis.core.StringRedisTemplate redis) {
+        @SuppressWarnings("unchecked")
+        org.springframework.beans.factory.ObjectProvider<org.springframework.data.redis.core.StringRedisTemplate> p =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(p.getIfAvailable()).thenReturn(redis);
+        org.springframework.beans.factory.support.DefaultListableBeanFactory beans =
+                new org.springframework.beans.factory.support.DefaultListableBeanFactory();
+        return new PrintStationChannel(p,
+                beans.getBeanProvider(org.springframework.data.redis.connection.RedisConnectionFactory.class),
+                new ObjectMapper());
     }
 
     @Test
@@ -90,12 +106,9 @@ class PrintStationChannelTest {
     void dispatch_withoutLocalConnection_publishesToRedisWhenStationIsOnlineElsewhere() {
         org.springframework.data.redis.core.StringRedisTemplate redis =
                 mock(org.springframework.data.redis.core.StringRedisTemplate.class);
-        org.springframework.beans.factory.ObjectProvider<org.springframework.data.redis.core.StringRedisTemplate> provider =
-                mock(org.springframework.beans.factory.ObjectProvider.class);
-        when(provider.getIfAvailable()).thenReturn(redis);
         when(redis.hasKey("printstation:online:7")).thenReturn(true);
 
-        PrintStationChannel channel = new PrintStationChannel(provider, new ObjectMapper());
+        PrintStationChannel channel = withRedis(redis);
         assertThat(channel.dispatch(7L, "job", Map.of("jobId", 3))).isTrue();
         verify(redis).convertAndSend(eq(PrintStationChannel.DISPATCH_CHANNEL), anyString());
     }
@@ -104,13 +117,9 @@ class PrintStationChannelTest {
     void dispatch_withoutLocalConnectionAndNoOnlineKey_isOfflineAndPublishesNothing() {
         org.springframework.data.redis.core.StringRedisTemplate redis =
                 mock(org.springframework.data.redis.core.StringRedisTemplate.class);
-        @SuppressWarnings("unchecked")
-        org.springframework.beans.factory.ObjectProvider<org.springframework.data.redis.core.StringRedisTemplate> provider =
-                mock(org.springframework.beans.factory.ObjectProvider.class);
-        when(provider.getIfAvailable()).thenReturn(redis);
         when(redis.hasKey(anyString())).thenReturn(false);
 
-        PrintStationChannel channel = new PrintStationChannel(provider, new ObjectMapper());
+        PrintStationChannel channel = withRedis(redis);
         assertThat(channel.dispatch(8L, "job", Map.of())).isFalse();
         verify(redis, never()).convertAndSend(anyString(), anyString());
     }

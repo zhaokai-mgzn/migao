@@ -2,7 +2,12 @@ package com.migao.admin.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.listener.ChannelTopic;
+import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -50,10 +55,15 @@ public class PrintStationChannel {
 
     private final Map<Long, Connection> connections = new ConcurrentHashMap<>();
     private final ObjectProvider<StringRedisTemplate> redisProvider;
+    private final ObjectProvider<RedisConnectionFactory> connectionFactoryProvider;
     private final ObjectMapper objectMapper;
+    private RedisMessageListenerContainer subscription;
 
-    public PrintStationChannel(ObjectProvider<StringRedisTemplate> redisProvider, ObjectMapper objectMapper) {
+    public PrintStationChannel(ObjectProvider<StringRedisTemplate> redisProvider,
+                               ObjectProvider<RedisConnectionFactory> connectionFactoryProvider,
+                               ObjectMapper objectMapper) {
         this.redisProvider = redisProvider;
+        this.connectionFactoryProvider = connectionFactoryProvider;
         this.objectMapper = objectMapper == null ? new ObjectMapper() : objectMapper;
     }
 
@@ -168,6 +178,52 @@ public class PrintStationChannel {
         });
         if (connections.size() != before) {
             log.info("打印站心跳清理: {} → {}", before, connections.size());
+        }
+    }
+
+    /**
+     * 订阅跨实例频道（issue #9871）。
+     *
+     * <p>为什么在 {@code @PostConstruct} 里建容器、而不是再写一个 {@code @Bean}：
+     * {@code @ConditionalOnBean(RedisConnectionFactory)} 贴在普通 {@code @Configuration} 上时，
+     * 它在**配置类解析期**求值，而 {@code RedisAutoConfiguration} 更晚 ⇒ 条件可能永远是 false
+     * ⇒ 生产上「静默没有订阅」（跨实例投递失效且没有任何报错）。在这里取 bean，容器已全部装配完。</p>
+     */
+    @PostConstruct
+    public void startSubscription() {
+        RedisConnectionFactory factory;
+        try {
+            factory = connectionFactoryProvider == null ? null : connectionFactoryProvider.getIfAvailable();
+        } catch (RuntimeException e) {
+            factory = null;
+        }
+        if (factory == null) {
+            log.info("打印站跨实例投递：无 Redis 连接工厂 ⇒ 单实例模式（纯内存通道）");
+            return;
+        }
+        try {
+            RedisMessageListenerContainer container = new RedisMessageListenerContainer();
+            container.setConnectionFactory(factory);
+            container.addMessageListener(
+                    (message, pattern) -> onRemoteMessage(new String(message.getBody(), java.nio.charset.StandardCharsets.UTF_8)),
+                    new ChannelTopic(DISPATCH_CHANNEL));
+            container.afterPropertiesSet();
+            container.start();
+            this.subscription = container;
+            log.info("打印站跨实例投递已订阅频道 {}", DISPATCH_CHANNEL);
+        } catch (Exception e) {
+            log.info("打印站跨实例投递订阅失败（降级为单实例模式）: {}", e.getMessage());
+        }
+    }
+
+    @PreDestroy
+    public void stopSubscription() {
+        if (subscription != null) {
+            try {
+                subscription.stop();
+            } catch (RuntimeException ignored) {
+                // 关闭期失败无需处理：进程即将结束
+            }
         }
     }
 
