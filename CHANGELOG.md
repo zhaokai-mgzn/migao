@@ -4,6 +4,18 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 销售单打印纸型可选：针式连续纸 241×140（默认）/ A4，切换后成为新默认（2026-12-15，issue #9868）
+
+- **改前**：销售单固定按针式连续纸 241×140 出 PDF，客户想打 A4 没有入口。
+- **改后**：销售单打印预览里多一排「纸型」选择：**针式连续纸 241×140**（默认）/ **A4**，随时可切换；
+  **切换后即成为新的默认**（记在本机浏览器，下次打开沿用；读不到/坏值回落 241×140）。选 A4 时预览纸框
+  （210×297mm）、预览里的销售单版式、PDF 纸张尺寸（`MediaBox 595.28×841.89`）一起跟着变，仍走 PDF 通道
+  （不带 Chrome 页眉页脚）；切回 241×140 即 `683.15×396.85`。其它单据（报价单 / 加工单 / 水洗唛）不受影响。
+- 判据：`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`（切纸型五处同步 + 记住为默认 + 坏值回落 +
+  联合打印）、`tests/unit/components/PrintDocPreview.test.tsx`、`tests/unit/lib/sales-print-media.test.ts`、
+  `tests/unit/lib/pdf-print.test.ts`（A4 MediaBox）、`tests/e2e/specs/orders/print-preview.spec.ts` ①-4（真 Chrome）、
+  `tests/unit_ci_workflows/test_sales_print_media_choice.py`（类级守卫 + 注入式红证）。
+
 ### 域标签「工序与部位单价」改为「工序单价」（2026-12-15，issue #9840）
 
 - **改前**：左栏域标签承诺了页面上不存在的东西 —— 部位维在价目层早已退场（#4886 / #4937 / #4951 + V102），
