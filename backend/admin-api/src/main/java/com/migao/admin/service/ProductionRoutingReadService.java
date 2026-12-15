@@ -32,7 +32,7 @@ import java.util.Set;
  *   <tr><td>{@link #operationPositions}</td><td>{@code production_operation_positions}（V71 84 行）</td>
  *       <td>{@code {operation, position, unit_price, applicable}}</td><td>{@code (operation, position)}</td></tr>
  *   <tr><td>{@link #routeRules}</td><td>{@code production_route_rules}（V71 26 条）</td>
- *       <td>10 键（见 {@code ruleView}）</td><td>{@code (priority, id)}</td></tr>
+ *       <td>8 键（见 {@code ruleView}）</td><td>{@code id}</td></tr>
  * </table>
  *
  * <p><b>只读</b>：本类只有 SELECT，端点也只有 GET。写面（改价/增删规则）留 v1b —— 与「商家配置面
@@ -55,7 +55,7 @@ import java.util.Set;
  * <p><b>与实例化读面的关系</b>：{@code ProductionOperationQueryService}（P2b / issue #4459）也读这两张表
  * （{@code operationPositions} / {@code routeRules}），但那是**实例化用**的读面：返回**实体**、
  * 规则**不过滤** {@code action}（实例化需要 {@code factor} 计件系数档）、顺序交给 SQL {@code ORDER BY}。
- * 本类是**展示用**的读面，契约有三处不同，故不合并：① 形状 = issue #4500 冻结的键（规则项 10 键、
+ * 本类是**展示用**的读面，契约有三处不同，故不合并：① 形状 = issue #4500 冻结的键（规则项 8 键、
  * **不含** {@code factor}）；② 过滤 = 只呈现**路线编排档**（{@code insert}/{@code remove}，26 条口径）；
  * ③ 顺序 = Java 侧显式排序（见上，环境无关）。「怎么读这两张表」在 Mapper 层是同一条（同一组
  * 租户/软删/停用条件），差异只在投影 —— 合并会把「实例化契约」与「展示契约」耦成一处，

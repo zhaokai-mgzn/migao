@@ -319,6 +319,12 @@
    "category": "tooling",
    "lines": 1,
    "why": "列注释里的**示例**（`COMMENT '… https://app.migaozn.com/i/<短码> …'`），不是 INSERT/UPDATE 写进去的数据；同一文件里没有任何写测试域的数据语句"
+  },
+  {
+   "path": "backend/admin-api/src/main/java/com/migao/admin/config/TenantDomainResolver.java",
+   "category": "derived",
+   "why": "@Value 缺省=测试域，与 application.yml 的 migao.public-domain 同一条来源；租户子域名正则按该值派生（issue #9892）",
+   "lines": 1
   }
  ]
 }

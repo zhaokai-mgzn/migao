@@ -28,7 +28,7 @@ class TenantDomainResolverTest {
 
     @BeforeEach
     void setUp() {
-        resolver = new TenantDomainResolver();
+        resolver = new TenantDomainResolver("migaozn.com");
     }
 
     @Test
@@ -40,6 +40,28 @@ class TenantDomainResolverTest {
 
         assertThat(result).contains(5L);
         verify(request, never()).getServerName();
+    }
+
+    @Test
+    @DisplayName("生产站点域：<tenantId>.app.cytda.com 命中（issue #9892：不再写死测试域）")
+    void resolve_HostSubdomainOnProductionDomain() {
+        when(request.getHeader("X-Tenant-Id")).thenReturn(null);
+        when(request.getServerName()).thenReturn("12.app.cytda.com");
+
+        Optional<Long> result = new TenantDomainResolver("cytda.com").resolve(request);
+
+        assertThat(result).contains(12L);
+    }
+
+    @Test
+    @DisplayName("生产站点域下，测试域子域名不再命中")
+    void resolve_TestDomainDoesNotMatchProductionDomain() {
+        when(request.getHeader("X-Tenant-Id")).thenReturn(null);
+        when(request.getServerName()).thenReturn("12.app.migaozn.com");
+
+        Optional<Long> result = new TenantDomainResolver("cytda.com").resolve(request);
+
+        assertThat(result).isEmpty();
     }
 
     @Test

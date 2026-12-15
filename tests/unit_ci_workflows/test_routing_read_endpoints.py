@@ -539,6 +539,32 @@ def test_position_order_is_logical_name_after_collapse():
     )
 
 
+def test_route_rules_javadoc_matches_frozen_rule_keys():
+    """注释契约：路线规则读面的键数/顺序必须与冻结的 `RULE_KEYS` / `id` 口径一致。
+
+    病根（issue #9928）：#9851 去掉 `after_operation` / `priority` 后，代码测试已改为
+    「无优先级、按 id」，但类级表格与端点 javadoc 仍写「10/11 键、按 (priority, id)」——
+    行为面判据全绿、注释继续误导读者，属「注释漂移=假绿来源」同族。
+    本判据把**注释**接到**冻结常量**上：键数或顺序口径再变而注释不跟 ⇒ 红。
+    """
+    service_doc = _read(SERVICE).split("public class ProductionRoutingReadService", 1)[0]
+    assert f"{len(RULE_KEYS)} 键" in service_doc, (
+        f"服务类 javadoc 的路线规则键数必须与 RULE_KEYS 一致（{len(RULE_KEYS)} 键），"
+        f"现取注释里没有出现「{len(RULE_KEYS)} 键」：类级表格/契约说明已与代码漂移"
+    )
+    assert "(priority, id)" not in service_doc, (
+        "服务类 javadoc 仍声称规则按 (priority, id) 排序 —— issue #9851 起规则按 id 稳定排序、无优先级"
+    )
+    controller_text = _read(CONTROLLER)
+    route_doc = controller_text.split('@GetMapping("/route-rules")', 1)[0].rsplit("/**", 1)[-1]
+    assert f"{len(RULE_KEYS)} 键" in route_doc, (
+        f"GET /route-rules 的端点 javadoc 必须写清每项 {len(RULE_KEYS)} 键（与 RULE_KEYS 同源）"
+    )
+    assert "(priority, id)" not in route_doc, (
+        "GET /route-rules 的端点 javadoc 仍声称按 (priority, id) 排序 —— 与实现（id 稳定排序）相反"
+    )
+
+
 def test_rule_order_is_id_stable():
     """判据 3b：规则按 `id` 稳定排序（issue #9851：priority 无业务语义，旧值不参与排序）。"""
     src = _java_code(SERVICE)

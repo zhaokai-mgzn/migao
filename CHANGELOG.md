@@ -30,6 +30,12 @@
 - 员工侧本就是「点姓名 = 打开编辑弹窗」且表单已含姓名 ⇒ **无需改**。
 - 判据：`WorkerAdminServiceTest` 新增 3 条（只 SET 一列 / 422 零写入 / 幂等）；`WorkerProfilesPanel` 43 passed。
 
+### 手机坐席也能切值班状态了（2026-12-15，issue #9760）
+
+- 商家小程序「移动坐席」页新增值班状态条：**在线 / 忙碌 / 离线**（与 PC 工作台**同一端点** `PUT /api/admin/agent-sessions/me/status`，不另造语义）。
+- 乐观切换 + **失败回滚**：服务端拒绝时把界面拨回原值并上屏原因（不让界面显示「忙碌」而服务端还是「在线」）。
+- 判据：`frontend/bmini-app/tests/seat-duty-status.test.ts`（BM-072）—— 端点 / body 逐字 + 失败带原因。
+
 ### 改加工项：确认卡必须说「改的是什么」，值没变就不发卡（2026-12-15，issue #9485）
 
 - **改前**（PP-007 实测）：用户要「把打孔的描述改成顶部打孔工艺」，模型查到描述已是该值仍发确认卡；
@@ -258,6 +264,12 @@
 - 判据：三个短链控制器测试新增兜底正反例 + `test_public_code_spaces_are_disjoint.py` 的复用守卫；
   测试机需在 `.env.admin-api` 加 `PRINTED_CODE_FALLBACK_ORIGIN=https://app.cytda.com` 后生效。
 - 未闭环：真机需拿一条已缝出去的真实生产短码在测试域扫，确认落到 `app.cytda.com` 报工页（或该码已撤销的 410）。
+
+### 租户子域解析按站点域名派生，不再写死测试域（2026-12-16，issue #9892）
+
+- `TenantDomainResolver` 的 Host 子域名正则由 `migao.public-domain`（部署期 `MIGAO_PUBLIC_DOMAIN`）派生：生产生成 `^(\d+)\.app\.cytda\.com$`、测试仍为 `^(\d+)\.app\.migaozn\.com$`（不带该变量时行为逐字不变）；`X-Tenant-Id` 优先级不变。
+- 判据：`TenantDomainResolverTest`（生产域命中 / 生产域下测试域不命中）+ 测试域泄漏守卫补「Java 主代码里正则转义点形态」（`migaozn\.com`）也不许未登记出现。
+- 生产侧仍需运维动作：`*.app.<站点域>` 的通配 DNS / 证书 / nginx server_name 覆盖（`#9892` 的外部输入项）。
 
 ### 生意管家打印站：设置 → 打印站 + 打印预览可把单据发给在线打印站静默出纸（2026-12-15，issue #9871）
 
