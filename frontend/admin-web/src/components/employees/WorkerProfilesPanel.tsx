@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { AlertCircle, Plus, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { workerApi, workerPageCatalogApi } from '@/lib/api'
+import { updateWorkerName } from '@/lib/worker-profile-api'
 import { toastRequestError } from '@/lib/api-error'
 import {
   pagesPayloadOf,
@@ -331,6 +332,10 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
   const [opValues, setOpValues] = useState<string[]>([])
   const [savingOp, setSavingOp] = useState(false)
   /** 设岗位（issue #8337）。 */
+  // 改姓名（issue #9911）
+  const [nameTarget, setNameTarget] = useState<WorkerProfile | null>(null)
+  const [nameValue, setNameValue] = useState('')
+  const [savingName, setSavingName] = useState(false)
   const [posTarget, setPosTarget] = useState<WorkerProfile | null>(null)
   const [posValue, setPosValue] = useState('')
   const [savingPos, setSavingPos] = useState(false)
@@ -586,6 +591,28 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
     }
   }
 
+  /** 打开「改姓名」弹窗（issue #9911）：初值 = 当前姓名。 */
+  const handleOpenName = (worker: WorkerProfile) => {
+    setNameTarget(worker)
+    setNameValue(worker.name ?? '')
+  }
+
+  /** 保存姓名：空 / 纯空白 ⇒ 服务端 422；成功后回读列表（列表按新名显示）。 */
+  const handleSaveName = async () => {
+    if (!nameTarget) return
+    setSavingName(true)
+    try {
+      await updateWorkerName(nameTarget.id, nameValue.trim())
+      toast.success('姓名已更新（历史报工里的姓名保持原样）')
+      setNameTarget(null)
+      loadWorkers()
+    } catch (e) {
+      toastRequestError(e, '修改工人姓名失败')
+    } finally {
+      setSavingName(false)
+    }
+  }
+
   /** 打开「设岗位」弹窗（issue #8337）：初值 = 当前岗位（'' = 未设岗位）。 */
   const handleOpenPosition = (worker: WorkerProfile) => {
     setPosTarget(worker)
@@ -692,6 +719,13 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
   }
   const secondaryActionsFor = (record: WorkerProfile): SecondaryAction[] => {
     const items: SecondaryAction[] = []
+    items.push({
+      key: 'name',
+      label: '改姓名',
+      testId: `worker-rename-${record.id}`,
+      onClick: () => handleOpenName(record),
+      disabled: !canWrite,
+    })
     if (positionOptions.length > 0) {
       items.push({
         key: 'position',
@@ -1043,6 +1077,40 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
             生产工人：绑一道 ⇒ 扫码自动选中、直接报工；绑多道 ⇒ 扫码后只在这几道里选（多道都有活时由工人选）。
             出入库/仓库等岗位：不设工序即可（他们用入库/出库功能，不参与报工）。
             本件没有这几道 / 已做完时，工人屏会如实说明，不会改报别的工序。
+          </p>
+        </div>
+      </Modal>
+
+      <Modal
+        open={nameTarget !== null}
+        onClose={() => setNameTarget(null)}
+        title="修改工人姓名"
+        width={480}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setNameTarget(null)} disabled={savingName}>
+              取消
+            </Button>
+            <Button onClick={handleSaveName} loading={savingName}>
+              保存
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4" data-testid="worker-name-modal">
+          <p className="text-sm text-neutral-600">
+            工号：
+            <span className="font-medium text-neutral-900">{nameTarget?.workerNo}</span>
+          </p>
+          <Input
+            label="姓名"
+            data-testid="worker-name-modal-input"
+            value={nameValue}
+            onChange={(e) => setNameValue(e.target.value)}
+            placeholder="工人姓名"
+          />
+          <p className="text-xs text-neutral-400">
+            只改显示名。工号、岗位、菜单、工序不变；已生成的报工 / 计件单里的姓名是当时快照，不会跟着改。
           </p>
         </div>
       </Modal>
