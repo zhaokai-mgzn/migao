@@ -37,6 +37,7 @@ describe('打印站打印页 /print/<token>（issue #9871）', () => {
   })
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
   })
 
   it('valid token: loads job + order with short-lived bearer token, renders the doc, signals ready', async () => {
@@ -66,6 +67,35 @@ describe('打印站打印页 /print/<token>（issue #9871）', () => {
     await waitFor(() =>
       expect((window as unknown as { __MIGAO_PRINT_READY__?: boolean }).__MIGAO_PRINT_READY__).toBe(true),
     )
+  })
+
+  it('calls the API through NEXT_PUBLIC_API_BASE_URL (print page is on merchant host where /api is not proxied)', async () => {
+    vi.stubEnv('NEXT_PUBLIC_API_BASE_URL', 'https://api.example.com')
+    // API_BASE 是**模块级常量**（构建期内联）⇒ 这里必须 reset 后动态 import 才能拿到新 env
+    vi.resetModules()
+    const { default: FreshPrintPage } = await import('@/app/print/[token]/page')
+    const fetchMock = mockFetch({
+      'https://api.example.com/api/print/pages/tok': {
+        jobId: 77,
+        docTarget: 'quotation',
+        orderId: 'order-1',
+        mediaId: 'a4',
+        printerName: 'HP LaserJet Pro MFP M126a',
+        accessToken: 'short-token',
+      },
+      'https://api.example.com/api/auth/me': { user: { id: 'u-1', username: 'yjfz02' }, roles: [], permissions: [] },
+      'https://api.example.com/api/admin/orders/order-1': { id: 'order-1', customerName: '赵凯' },
+      'https://api.example.com/api/admin/orders/order-1/shipments': null,
+      'https://api.example.com/api/admin/production/orders/order-1/operations': { positions: [] },
+      'https://api.example.com/api/admin/processing-orders/order-1': null,
+    })
+
+    render(<FreshPrintPage />)
+
+    await waitFor(() => expect(screen.getByTestId('quotation-doc')).toBeInTheDocument())
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]))
+    expect(urls[0]).toBe('https://api.example.com/api/print/pages/tok')
+    expect(urls.every((url) => url.startsWith('https://api.example.com/api/'))).toBe(true)
   })
 
   it('invalid/expired token: shows an actionable error instead of a blank page', async () => {
