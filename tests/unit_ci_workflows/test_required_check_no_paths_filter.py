@@ -829,6 +829,21 @@ def test_snapshot_matches_live_required_set_when_readable() -> None:
     print(f"现取 required={len(live)} 条，与 snapshot 逐字一致 ✅")
 
 
+def test_snapshot_captured_at_is_utc_regardless_of_live_readability() -> None:
+    """判据 4b：`captured_at` 必须是可解析的 UTC 时间戳（**不依赖**现取是否可读）。
+
+    病根（issue #9937）：UTC 格式只在「现取读不到 ⇒ 走 snapshot 退路」的分支里校验；
+    有 admin 权限（现取可读）时走集合一致分支，**不校验时间戳** ⇒ 带 `+08:00` 的本地时间
+    能合进 main，随后 CI 退路立刻判红（#9865 main 侧守护腿）。格式必须**无条件**成立。
+    """
+    captured = str(_snapshot().get("captured_at") or "")
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", captured), (
+        f"snapshot 的 `captured_at` 不是 UTC 时间戳（{captured!r}）"
+        " —— 退路分支的解释器会判红且「读数有多旧」不可判；请用 `%Y-%m-%dT%H:%M:%SZ`"
+        f"（修法：`{REFRESH_CMD}` 或改成同一时刻的 UTC 写法）"
+    )
+
+
 def _age_days(captured: str) -> str:
     try:
         when = datetime.strptime(captured, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
