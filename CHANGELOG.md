@@ -4,6 +4,17 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 域标签「工序与部位单价」改为「工序单价」（2026-12-15，issue #9840）
+
+- **改前**：左栏域标签承诺了页面上不存在的东西 —— 部位维在价目层早已退场（#4886 / #4937 / #4951 + V102），
+  页面里没有任何部位设置；用户 2026-12-14 逐字评价这一屏「极其难用，逻辑混乱」。
+- **改后**：域标签、4 个后端服务的指路文案、前端上屏文案（注册页 / 工人档案 / 计件未定价 / 工序单价面板）、
+  用例话术一次改齐为「工序单价」；深链 `?domain=operation-prices` 不变（旧链接照旧打开同一页）；
+  旧名只保留在 CHANGELOG 与历史用例记录里。
+- 判据：`tests/unit_ci_workflows/test_removed_page_pointer_targets.py`（逐域正控：4 个服务逐字读到新名 +
+  注入对照）、`frontend/admin-web/tests/unit/user-copy-jargon-guard.test.ts`（扫描面零命中）、
+  `UnpricedNotice.test.tsx` / `OperationPricePanel.test.tsx`（上屏文案）。
+
 ### 删除工序时把引用它的「适用条件」一并删掉，不再被规则卡住（2026-12-14，issue #9847）
 
 - 用户 2026-12-14 截图报障「点击删除无法成功删除」：删除「上车布」时被活跃规则「韩褶 → 上车布」拦住，

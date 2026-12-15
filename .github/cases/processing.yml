@@ -1519,7 +1519,7 @@ cases:
       - backend-contract
     truths_ref: []
     user_inputs:
-      - "商家在「企业基础设置 → 工序与部位单价」改了工序单价，手抖点了两次保存（或两个管理员同时点了保存）"
+      - "商家在「企业基础设置 → 工序单价」改了工序单价，手抖点了两次保存（或两个管理员同时点了保存）"
     expectations: []
     data_checks:
       - "**核验结论 = 真**（台账 after-sales-sideeffect-concurrency-ledger.json 的 unverified 观察项逐字称「⚠️ **涉钱面**：价格版本**追加 insert** + 可选状态写 ⇒ 并发重复提交可能重复追加版本行」）：该主张**在当前代码上成立** —— 修前 N=4 并发提交同一次调价（旧价 100.00 → 新价 200.00）**3 轮全部**读到「版本账总行数 5 / 其中新价行 4」，即同一次调价被记了 4 次。"
@@ -1554,7 +1554,7 @@ cases:
       - backend-contract
     truths_ref: []
     user_inputs:
-      - "商家在「企业基础设置 → 工序与部位单价」点「设为不做并删除」时手抖点了两次（或两个管理员同时点）"
+      - "商家在「企业基础设置 → 工序单价」点「设为不做并删除」时手抖点了两次（或两个管理员同时点）"
     expectations: []
     data_checks:
       - "**核验结论 = 真**：`DELETE /api/admin/production/operations/{id}/detach-and-delete` 在并发下**不是** exactly-once。修前实测（验收探针 E4，逐字读数见 acceptance/2026-10-14/line1-worker-config/out/batch-writeface-sweep/E4-detach-concurrent.json 与同目录 run.log 的 `[FAIL] [E4.1]` 行）：并发 5 次同一工序 ⇒ HTTP `[200,200,200,422,422]`（成功 **3** 次）；终态**正确**（deleted=1、无半完成）⇒ 这是**并发语义**缺陷，不是账实不符。"

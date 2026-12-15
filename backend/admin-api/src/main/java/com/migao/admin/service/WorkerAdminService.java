@@ -498,7 +498,7 @@ public class WorkerAdminService {
                             "工序列表里有非文本项（第 " + index + " 项）",
                             List.of(BusinessException.detail("workerOperations",
                                     "第 " + index + " 项不是工序名（文本）—— 每项都要是工序库里的逻辑名")),
-                            "按「工序与部位单价」里的工序名逐项填写；不设工序就整项留空");
+                            "按「工序单价」里的工序名逐项填写；不设工序就整项留空");
                 }
                 rawNames.add(name);
                 index++;
@@ -547,7 +547,7 @@ public class WorkerAdminService {
                     "以下工序不能绑定：" + String.join("、", offending),
                     details,
                     "可选项 = 本企业隔离工序库里的活跃工序（与「工人档案」下拉里的工序同一份）："
-                            + "先在「企业基础设置 → 工序与部位单价」里建好/启用这些工序，再回来绑定；"
+                            + "先在「企业基础设置 → 工序单价」里建好/启用这些工序，再回来绑定；"
                             + "出入库 / 仓库等岗位不需要工序，选「不设工序」即可");
         }
         return List.copyOf(normalized);

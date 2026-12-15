@@ -122,7 +122,7 @@ describe('用户可见文案不得含内部词汇 / 研发腔（#5565 · #5576 �
     expect(fires("linkLabel: '工艺配置 → 算料配置'")).toContain('R12')
     expect(fires('开通后请到「工艺配置 → 工序管理」手工维护工序与工艺路线。')).toContain('R12')
     // 反侧：新指针与「工序库」面板逐字**都不许**红（域 label 现在是真值源里的一员）
-    expect(fires('到「企业基础设置 → 工艺路线」新建这条路线；先到「企业基础设置 → 工序与部位单价」新增工序。')).toEqual([])
+    expect(fires('到「企业基础设置 → 工艺路线」新建这条路线；先到「企业基础设置 → 工序单价」新增工序。')).toEqual([])
     expect(fires('工序库 · 计件单价')).toEqual([])
     // **好**文案（同一条纪律的另一侧）：行业术语 + 商家动作 ⇒ 一条规则都不该命中
     expect(fires('净窗高超过你们设的阈值就走特殊工艺档，点「去处理」按你家口径核一遍。')).toEqual([])
@@ -302,7 +302,7 @@ describe('R12：上屏字面量不得出现已移除的页面名（#6826 · B2 �
     // 已移除集合 = 现取（不是硬编码在规则里）：本期四个名字都不在导航真值源里
     for (const name of REMOVED_PAGE_NAMES) expect(deadPageNames()).toContain(name)
     // 真值源是**活的**：域 label 与一级菜单名都在册（新指针指向的名字必须可判）
-    for (const live of ['企业基础设置', '工艺路线', '算料口径', '工序与部位单价', '加工项与分类', '加工费组合']) {
+    for (const live of ['企业基础设置', '工艺路线', '算料口径', '工序单价', '加工项与分类', '加工费组合']) {
       expect(livePageNames(), `导航真值源里应有 ${live}`).toContain(live)
     }
     // 解析没坏：菜单项（带 path 的真菜单）+ 域 label 都**非空**（读成空集 ⇒ 规则静默放行 ⇒ 红）
@@ -332,9 +332,9 @@ describe('R12：上屏字面量不得出现已移除的页面名（#6826 · B2 �
 
   it('正控：新指针在已修文件里逐字出现（改错了也红）', () => {
     const NEW_POINTERS: Array<[string, string]> = [
-      ['src/app/register/page.tsx', '企业基础设置 → 工序与部位单价'],
+      ['src/app/register/page.tsx', '企业基础设置 → 工序单价'],
       ['src/components/orders/OrderCraftFields.tsx', '企业基础设置 → 算料口径'],
-      ['src/components/production/UnpricedNotice.tsx', '企业基础设置 → 工序与部位单价'],
+      ['src/components/production/UnpricedNotice.tsx', '企业基础设置 → 工序单价'],
       ['src/lib/route-source.ts', '企业基础设置 → 工艺路线'],
       // ⚠️ 用料公式说明的**链接文案**在 #6825 之后**不再是多级导航链**（该域就在本页
       //    「企业基础设置」内，旧写法「工艺配置 → 算料配置」整条退场）⇒ 正控钉的是**域 label**
@@ -351,9 +351,9 @@ describe('R12：上屏字面量不得出现已移除的页面名（#6826 · B2 �
     //    改出来的是**非法 TS**，解析器一崩 `candidateStrings` 就返回空 ⇒ 这条自证读成「注入不生效」
     //    （本包实测踩过）。所以靶子取**代码里唯一的那一处**，`bad` 写成同形但**仍是合法 TS** 的旧串。
     const INJECT: Array<[string, string, string]> = [
-      ['src/app/register/page.tsx', '企业基础设置 → 工序与部位单价', '开通后请到「工艺配置 → 工序管理」手工维护工序与工艺路线'],
+      ['src/app/register/page.tsx', '企业基础设置 → 工序单价', '开通后请到「工艺配置 → 工序管理」手工维护工序与工艺路线'],
       ['src/components/orders/OrderCraftFields.tsx', '档位来自「企业基础设置 → 算料口径」', '档位来自「工艺配置 → 算料配置」'],
-      ['src/components/production/UnpricedNotice.tsx', '去定价（企业基础设置 → 工序与部位单价）', '去定价（工艺配置 · 工序单价）'],
+      ['src/components/production/UnpricedNotice.tsx', '去定价（企业基础设置 → 工序单价）', '去定价（工艺配置 · 工序单价）'],
       ['src/lib/route-source.ts', '补救：到「企业基础设置 → 工艺路线」新建这条路线', '补救：到「工艺配置」页新建这条路线'],
       // ⚠️ #6825 之后该链接文案 = 域 label「算料口径」（不再是多级导航链）；注入的旧串是**更早那版**
       ['src/lib/meters-formula-legend.ts', "linkLabel: '算料口径'", "linkLabel: '工艺配置 → 算料配置'"],

@@ -58,7 +58,7 @@ import { OperationPricePanel } from '@/components/production-config/OperationPri
 import { productionApi } from '@/lib/api'
 import { deleteOperationPosition } from '@/lib/api-operation-positions'
 
-describe('OperationPricePanel（工序与部位单价域，issue #6585）', () => {
+describe('OperationPricePanel（工序单价域，issue #6585）', () => {
   it('① 自包含：单独挂载即发起自己的读面，并渲染价目矩阵', async () => {
     render(<OperationPricePanel />)
     // 它自己发起的读面（**不靠父组件传数据**）

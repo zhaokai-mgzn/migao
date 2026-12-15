@@ -36,7 +36,7 @@ const VIEW = {
   unpriced: {
     qty: 5,
     operations: [{ operation: '车被-布', logical_name: '车被', qty: 5 }],
-    hint: '请在「企业基础设置 → 工序与部位单价」里定价',
+    hint: '请在「企业基础设置 → 工序单价」里定价',
   },
   prev_period: '2026-09',
   next_period: null,

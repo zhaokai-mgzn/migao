@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * 「工序库 / 工序与部位单价」与「工艺路线（含路线规则）」两块功能体的**共享状态与写面**（issue #6585 P1）。
+ * 「工序库 / 工序单价」与「工艺路线（含路线规则）」两块功能体的**共享状态与写面**（issue #6585 P1）。
  *
  * ## 为什么有这个模块（而不是把逻辑留在板子里）
  *
@@ -65,7 +65,7 @@ export const cellState = (cell?: OperationPosition | null): 'unpriced' | 'priced
   return cell.unit_price == null ? 'unpriced' : 'priced'
 }
 
-// ════════════════════════ 工序库 / 工序与部位单价 ════════════════════════
+// ════════════════════════ 工序库 / 工序单价 ════════════════════════
 
 export function useOperationFeature({ enabled = true }: { enabled?: boolean } = {}) {
   const [catalog, setCatalog] = useState<OperationsCatalog | null>(null)
