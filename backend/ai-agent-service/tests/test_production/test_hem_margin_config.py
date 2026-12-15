@@ -283,3 +283,25 @@ class TestDefaultValueIsThreeCentimetres:
             f"卷边 0.5 ⇒ 3 幅 × 3.5 = 10.5，实际 {wide['fabric_meters']}"
             " —— 配置没传进 `_t` 支（改前漏传）")
         assert wide["fabric_meters"] > base["fabric_meters"]
+
+    def test_roman_shade_uses_the_new_default_too(self):
+        """**罗马帘也是同一个常量**（`M = (W + ROMAN_SIDE) × (H + hem_margin)`）—— 涉钱面必须钉住。
+
+        为什么单列一条：`#9861` 之前那批罗马帘算例都是按**显式** `hem_margin = 0.3` 写的（算例锚），
+        若没有本条，**默认卷边下罗马帘的米数/金额**就一个判据都没有（独立盲审 #9873 指出的缺口）。
+        2.0 × 2.0 罗马帘：`(2 + 0.2) × (2 + 0.03) = 4.466 ⇒ 展示 4.47 米 / 计费 ¥446.6`（单价 100 元/米；
+        罗马帘**不进** 0.1 进位出口，见 `test_curtain_calc.py` 的范围守卫）。
+
+        红证：把 `HEM_MARGIN` 改回 0.3 ⇒ 5.06 米 / ¥506 ⇒ 本条红。
+        """
+        quote = curtain_calc.build_quote(
+            window_width=2.0, window_height=2.0, mounting="roman", fullness=1.0,
+            fabric_price=100.0,
+        )
+        assert quote["formula_used"] == "roman_panel"
+        assert quote["fabric_meters"] == pytest.approx(4.47), (
+            f"默认卷边 {self.EXPECTED} ⇒ (2 + 0.2) × (2 + {self.EXPECTED}) = 4.466 ⇒ 出口 `round(…, 2)` = 4.47 米，"
+            f"实际 {quote['fabric_meters']} —— 罗马帘没跟着默认值走（或仍读旧默认 0.3 的 5.06）")
+        # ⚠️ 照实登记一处**已知分叉**（不是本单引入）：罗马帘不进 `ceil_to_step` 出口（#5084 的范围守卫），
+        # 展示米数走 `round(…, 2)` = 4.47，而金额吃**未进位**的 4.466 ⇒ 446.6。
+        assert quote["fabric_cost"] == pytest.approx(446.6)
