@@ -30,8 +30,9 @@ TREE_ONLY = re.compile(r"git diff\s+(?:--diff-filter=\w+\s+)?(?:--name-only|--na
 #: 需要 blob 的腿（**显式清单**，不靠正则猜）：这些腿的 git 用法要**历史内容**，
 #: 抽掉 blob 会让每次读变成逐对象懒拉取（比全史更慢且要联网）。
 #:
-#: - `gitleaks-scan`：`gitleaks detect --log-opts=<base>..HEAD` 要逐 commit 的 **diff 内容**
-NEEDS_BLOB_JOBS = {"gitleaks-scan"}
+#: - `scan-guards`（合流 job，issue #9922）：内含 gitleaks —— `gitleaks detect --log-opts=<base>..HEAD`
+#:   要逐 commit 的 **diff 内容**
+NEEDS_BLOB_JOBS = {"scan-guards"}
 
 
 def _jobs() -> dict[tuple[str, str], dict]:
@@ -93,8 +94,8 @@ def test_the_needs_blob_list_is_not_stale():
 
 
 def test_the_known_content_leg_is_still_full_blob():
-    """回归锁：`gitleaks-scan` 必须保持**全 blob**（它要逐 commit 的 diff 内容）。"""
-    job = _jobs()[("pr-check.yml", "gitleaks-scan")]
+    """回归锁：合流后的 `scan-guards`（含原 gitleaks-scan）必须保持**全 blob**（要逐 commit 的 diff 内容）。"""
+    job = _jobs()[("pr-check.yml", "scan-guards")]
     with_ = (job.get("steps") or [{}])[0].get("with") or {}
     assert with_.get("filter") != "blob:none", (
         "gitleaks 把历史 blob 抽掉后，`gitleaks detect --log-opts` 会逐对象懒拉取 ⇒ 比现在更慢且要联网；"
