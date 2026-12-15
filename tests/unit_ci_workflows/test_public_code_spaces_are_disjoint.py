@@ -251,6 +251,21 @@ def test_e_landing_targets_are_configured_not_hardcoded() -> None:
 # ────────────────────────────────────────────── 注入式自证（判据真的有判别力）
 
 
+def test_printed_code_fallback_reuses_the_single_short_code_shape_judgment() -> None:
+    """类级（issue #9888）：兜底转发不得为「短码形态合法」另写第二套判定。"""
+    fallback = strip_java_comments(_read(ADMIN_MAIN / "service" / "PrintedCodeFallback.java"))
+    assert "WorkerShortLinkService.normalize(" in fallback, (
+        "PrintedCodeFallback 必须复用 WorkerShortLinkService.normalize（形态判定单一来源）"
+    )
+    assert "CODE_LENGTH" not in fallback and CROCKFORD_ALPHABET not in fallback, (
+        "PrintedCodeFallback 里出现了第二套短码形态/字母表实现 —— 只许调用 normalize"
+    )
+    for name in ("WorkerShortLinkController.java", "ProcessingOrderShortLinkController.java",
+                 "InboundLabelShortLinkController.java"):
+        body = strip_java_comments(_read(CONTROLLER_DIR / name))
+        assert "fallbackLocation(" in body, f"{name} 未接入已打印码兜底"
+
+
 def test_red_proof_an_unregistered_code_space_is_detected() -> None:
     """红证 A：新开一个未登记的前缀 ⇒ 判据必须报出来（否则「未登记即红」是空话）。"""
     sources = {"BrandNewController.java": 'class C { @GetMapping("/l/{code}") void x() {} }'}

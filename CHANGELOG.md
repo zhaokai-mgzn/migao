@@ -267,6 +267,17 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 测试域可把「本库没有、形态合法」的已印短码 302 到生产（2026-12-16，issue #9888）
+
+- 新增配置 `migao.worker.printed-code-fallback-origin`（env `PRINTED_CODE_FALLBACK_ORIGIN`，空 = 关闭，生产不配）。
+  **只在测试机**配成 `https://app.cytda.com`：`GET /s|o|i/{短码}` 在本库查不到、但短码形态合法时，302 到
+  `{fallback}{s|o|i}/{归一化短码}` —— 已缝在布上的旧水洗唛 / 加工单纸 / 入库标签（主机是 `app.migaozn.com`）可落到生产。
+- 不变量：未配置 / 短码形态不合法 ⇒ 维持 404；已撤销（token 置 NULL）⇒ 仍 410，不转发；`/s/{短码}/json` 不转发；
+  短码形态判定与归一化仍只有 `WorkerShortLinkService#normalize` 一份（类级守卫）。
+- 判据：三个短链控制器测试新增兜底正反例 + `test_public_code_spaces_are_disjoint.py` 的复用守卫；
+  测试机需在 `.env.admin-api` 加 `PRINTED_CODE_FALLBACK_ORIGIN=https://app.cytda.com` 后生效。
+- 未闭环：真机需拿一条已缝出去的真实生产短码在测试域扫，确认落到 `app.cytda.com` 报工页（或该码已撤销的 410）。
+
 ### 租户子域解析按站点域名派生，不再写死测试域（2026-12-16，issue #9892）
 
 - `TenantDomainResolver` 的 Host 子域名正则由 `migao.public-domain`（部署期 `MIGAO_PUBLIC_DOMAIN`）派生：生产生成 `^(\d+)\.app\.cytda\.com$`、测试仍为 `^(\d+)\.app\.migaozn\.com$`（不带该变量时行为逐字不变）；`X-Tenant-Id` 优先级不变。
