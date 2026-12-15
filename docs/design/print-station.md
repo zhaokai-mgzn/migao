@@ -119,7 +119,8 @@ status（pending/dispatched/printing/succeeded/failed）、error_message、creat
   撤销后立即拒绝并断 SSE。
 - 配对码：6 位、字母表去易混字符（无 0/O/1/I）、10 分钟、一次消费（原子 UPDATE）；租户只从码行读。
 - 打印站**只出站**（SSE + REST），不开任何入站端口、不装驱动、不创建虚拟打印机、不改系统默认打印机。
-- 打印页 token（下一片）：一次性、短时效、只给该单据所需数据。
+- 打印页 token（已落地）：一次性、10 分钟、只存哈希；**换到的数据靠一张 300 秒短时效会话**（给发起打印的那个人签发，含其角色/权限）——
+  打印页用它读订单详情 / 发货 / 工序 / 加工单四张既有读面，不新造数据口径；会话过期即不能再用。
 - 租户隔离：管理面只用 `TenantContext`；打印站面没有租户上下文，租户从码行/设备行读出后再 `withTenant` 读写并恢复。
 
 ## 9. 分期
@@ -128,7 +129,7 @@ status（pending/dispatched/printing/succeeded/failed）、error_message、creat
 |---|---|---|
 | 1 | admin-api：V237 表 + 配对码 / 设备 token / 打印机上报 / 列表 / 撤销 / SSE 通道 + 单测 + 用例 ST-015~018 | 本 PR（已合入分支） |
 | 2 | admin-api：`print_station_jobs` 表 + 建任务 / SSE 下发 / 结果回报 + 打印页一次性 token 端点（V238 / 单测 / 用例 ST-019~020） | 本 PR（同一分支） |
-| 3 | admin-web：设置 → 打印站（配对码 / 设备与打印机 / 在线态）；打印预览打印机选择与打印站打印 | 待做 |
+| 3 | admin-web：打印页 `/print/<token>`（已落地：复用 *Doc 组件 + print-media.json）；设置 → 打印站页；打印预览打印机选择 | 部分（打印页已落地） |
 | 4 | 客户端独立仓 `migao-print-station`：托盘 / 配对 / SSE / 隐藏 WebView2 / `PrintAsync` / 结果回报 | 待做 |
 | 5 | 纸型 → 打印机默认映射（每店），按单据自动选打印机 | 待做 |
 

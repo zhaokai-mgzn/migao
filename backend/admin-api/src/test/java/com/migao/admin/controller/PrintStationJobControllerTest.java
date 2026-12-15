@@ -116,7 +116,7 @@ class PrintStationJobControllerTest extends BaseControllerTest {
     void printPage_resolvesTokenAndMapsGoneTo410() throws Exception {
         PrintStationJobService service = mock(PrintStationJobService.class);
         when(service.resolvePrintPage("tok")).thenReturn(
-                new PrintPageInfo(77L, "labels", "order-1", "label-50x140", "TSC TTP-244 Pro"));
+                new PrintPageInfo(77L, "labels", "order-1", "label-50x140", "TSC TTP-244 Pro", "short-token"));
         MockMvc pageMvc = buildMockMvc(new PrintPageController(service));
 
         pageMvc.perform(get("/api/print/pages/tok"))

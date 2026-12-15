@@ -779,3 +779,29 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: ST-021
+    legacy_id: ""
+    title: "生意管家打印站 - 打印页 /print/<token>：一次性 token 换单据 + 复刻现有单据版面 + 就绪信号"
+    domains:
+      - settings
+    tier: normal
+    tags:
+      - print_station
+      - print_page
+    truths_ref: []
+    user_inputs:
+      - "打印站隐藏浏览器打开 /print/<token>，页面读单据并渲染成可打印的一页，然后置就绪标志"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "GET /api/print/pages/<token> 换到单据描述 + 300 秒短时效会话；随后用 Bearer 读订单详情/发货/工序/加工单（不新造数据口径）"
+      - "只渲染这一份单据（复用现有 *Doc 组件与 print-media.json 的 @page）；token 无效或读单据失败显示可行动错误、不置就绪；成功后置 window.__MIGAO_PRINT_READY__"
+    skip_reason: "[frontend-contract] 打印页为前端页面（非 LLM 工具），由 vitest 页面测试验证（print-station-page.test.tsx），不进入 agent-eval 冒烟"
+    merge_log: "2026-12-15 新增（issue #9871 切片 3）：打印站打印页"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/pages/print-station-page.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

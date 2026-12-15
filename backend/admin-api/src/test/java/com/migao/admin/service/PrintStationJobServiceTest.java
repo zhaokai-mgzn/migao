@@ -9,9 +9,12 @@ import com.migao.admin.dto.print.PrintStationDtos.PrintPageInfo;
 import com.migao.admin.dto.print.PrintStationDtos.PrintStationJobView;
 import com.migao.admin.entity.PrintStation;
 import com.migao.admin.entity.PrintStationJob;
+import com.migao.admin.entity.User;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.PrintStationJobMapper;
 import com.migao.admin.mapper.PrintStationMapper;
+import com.migao.admin.mapper.UserMapper;
+import com.migao.admin.security.JwtTokenProvider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -56,6 +59,10 @@ class PrintStationJobServiceTest {
     private PrintStationJobMapper jobMapper;
     private PrintStationMapper stationMapper;
     private PrintStationChannel channel;
+    private UserMapper userMapper;
+    private UserService userService;
+    private RoleService roleService;
+    private JwtTokenProvider jwtTokenProvider;
     private PrintStationJobService service;
 
     @BeforeEach
@@ -63,7 +70,12 @@ class PrintStationJobServiceTest {
         jobMapper = mock(PrintStationJobMapper.class);
         stationMapper = mock(PrintStationMapper.class);
         channel = mock(PrintStationChannel.class);
-        service = new PrintStationJobService(jobMapper, stationMapper, channel, new ObjectMapper(), BASE + "/");
+        userMapper = mock(UserMapper.class);
+        userService = mock(UserService.class);
+        roleService = mock(RoleService.class);
+        jwtTokenProvider = mock(JwtTokenProvider.class);
+        service = new PrintStationJobService(jobMapper, stationMapper, channel, new ObjectMapper(),
+                userMapper, userService, roleService, jwtTokenProvider, BASE + "/");
         TenantContext.setTenantId(1L);
     }
 
@@ -260,6 +272,11 @@ class PrintStationJobServiceTest {
         job.setPrinterName("TSC TTP-244 Pro");
         when(jobMapper.selectByTokenHash(sha256Hex("tok-123"))).thenReturn(job);
         when(jobMapper.consumePrintToken(sha256Hex("tok-123"))).thenReturn(1);
+        when(userMapper.selectById("u-1")).thenReturn(User.builder().id("u-1").tenantId(1L).username("yjfz02").build());
+        when(userService.getUserRoles(any())).thenReturn(List.of("admin"));
+        when(roleService.getUserPermissions("u-1")).thenReturn(List.of("order:detail"));
+        when(jwtTokenProvider.generateShortLivedAccessToken("u-1", 1L, "yjfz02", List.of("admin"),
+                List.of("order:detail"), 300L)).thenReturn("short-token");
 
         PrintPageInfo info = service.resolvePrintPage(" tok-123 ");
 
@@ -268,7 +285,11 @@ class PrintStationJobServiceTest {
         assertThat(info.orderId()).isEqualTo("order-1");
         assertThat(info.mediaId()).isEqualTo("label-50x140");
         assertThat(info.printerName()).isEqualTo("TSC TTP-244 Pro");
+        assertThat(info.accessToken()).isEqualTo("short-token");
         verify(jobMapper).consumePrintToken(sha256Hex("tok-123"));
+        verify(jwtTokenProvider).generateShortLivedAccessToken("u-1", 1L, "yjfz02", List.of("admin"),
+                List.of("order:detail"), 300L);
+        assertThat(TenantContext.getTenantId()).isEqualTo(1L);
     }
 
     @Test
@@ -314,6 +335,7 @@ class PrintStationJobServiceTest {
                 .id(id).tenantId(1L).stationId(stationId).printerName("HP")
                 .docTarget("sales").orderId("order-1").mediaId("a4")
                 .printTokenHash("hash").printTokenExpiresAt(OffsetDateTime.now().plusMinutes(5))
+                .createdBy("u-1")
                 .status(status).build();
     }
 

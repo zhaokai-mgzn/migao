@@ -72,12 +72,19 @@ public final class PrintStationDtos {
     public record AgentJobResultRequest(String status, String error) {
     }
 
-    /** 打印页 token 换到的单据描述（打印页据此渲染；不含业务数据）。 */
+    /**
+     * 打印页 token 换到的单据描述（打印页据此渲染）。
+     *
+     * <p>{@code accessToken} 是给**发起打印的那个人**签发的 300 秒短时效会话：打印页用它在
+     * 打印站的隐藏浏览器里读同一批订单读面（订单详情 / 发货 / 工序 / 加工单），拿完就过期。
+     * 拿不到（用户已删）⇒ {@code null}（打印页显示失败原因，不白屏）。</p>
+     */
     public record PrintPageInfo(
             Long jobId,
             String docTarget,
             String orderId,
             String mediaId,
-            String printerName) {
+            String printerName,
+            String accessToken) {
     }
 }

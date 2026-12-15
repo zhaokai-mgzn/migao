@@ -11,9 +11,12 @@ import com.migao.admin.dto.print.PrintStationDtos.PrintPageInfo;
 import com.migao.admin.dto.print.PrintStationDtos.PrintStationJobView;
 import com.migao.admin.entity.PrintStation;
 import com.migao.admin.entity.PrintStationJob;
+import com.migao.admin.entity.User;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.PrintStationJobMapper;
 import com.migao.admin.mapper.PrintStationMapper;
+import com.migao.admin.mapper.UserMapper;
+import com.migao.admin.security.JwtTokenProvider;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -53,12 +56,17 @@ public class PrintStationJobService {
     private static final int MAX_ORDER_ID_CHARS = 64;
     private static final int MAX_JOBS = 100;
     private static final int DEFAULT_JOBS = 20;
+    private static final long PRINT_ACCESS_TTL_SECONDS = 300;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final PrintStationJobMapper jobMapper;
     private final PrintStationMapper stationMapper;
     private final PrintStationChannel channel;
     private final ObjectMapper objectMapper;
+    private final UserMapper userMapper;
+    private final UserService userService;
+    private final RoleService roleService;
+    private final JwtTokenProvider jwtTokenProvider;
     private final String pageBaseUrl;
 
     public PrintStationJobService(
@@ -66,11 +74,19 @@ public class PrintStationJobService {
             PrintStationMapper stationMapper,
             PrintStationChannel channel,
             ObjectMapper objectMapper,
+            UserMapper userMapper,
+            UserService userService,
+            RoleService roleService,
+            JwtTokenProvider jwtTokenProvider,
             @Value("${print.station.page-base-url:http://localhost:3001/print}") String pageBaseUrl) {
         this.jobMapper = jobMapper;
         this.stationMapper = stationMapper;
         this.channel = channel;
         this.objectMapper = objectMapper;
+        this.userMapper = userMapper;
+        this.userService = userService;
+        this.roleService = roleService;
+        this.jwtTokenProvider = jwtTokenProvider;
         this.pageBaseUrl = stripTrailingSlash(pageBaseUrl);
     }
 
@@ -221,7 +237,40 @@ public class PrintStationJobService {
             throw new BusinessException("PRINT_PAGE_TOKEN_USED", "打印页链接已使用", 410);
         }
         return new PrintPageInfo(job.getId(), job.getDocTarget(), job.getOrderId(),
-                job.getMediaId(), job.getPrinterName());
+                job.getMediaId(), job.getPrinterName(), issuePrintAccessToken(job));
+    }
+
+    /**
+     * 给发起打印的人签一张 300 秒的短时效会话：打印页在打印站的隐藏浏览器里读订单读面用。
+     *
+     * <p>拿不到（用户已删 / 缺 created_by）⇒ 返回 {@code null}（打印页显示失败原因，不白屏）。</p>
+     */
+    private String issuePrintAccessToken(PrintStationJob job) {
+        if (job.getCreatedBy() == null) {
+            return null;
+        }
+        User user = userMapper.selectById(job.getCreatedBy());
+        if (user == null) {
+            return null;
+        }
+        Long previous = TenantContext.getTenantId();
+        TenantContext.setTenantId(job.getTenantId());
+        try {
+            List<String> roles = userService.getUserRoles(user);
+            List<String> permissions = roleService.getUserPermissions(user.getId());
+            return jwtTokenProvider.generateShortLivedAccessToken(
+                    user.getId(), job.getTenantId(), user.getUsername(), roles, permissions,
+                    PRINT_ACCESS_TTL_SECONDS);
+        } catch (RuntimeException e) {
+            log.warn("打印页短时效会话签发失败: jobId={} userId={} cause={}", job.getId(), job.getCreatedBy(), e.getMessage());
+            return null;
+        } finally {
+            if (previous == null) {
+                TenantContext.clear();
+            } else {
+                TenantContext.setTenantId(previous);
+            }
+        }
     }
 
     // ── 内部 ──────────────────────────────────────────────────────────────────
