@@ -100,7 +100,7 @@ public final class WorkerPages {
      * （{@code frontend/bmini-app/src/pages/worker/inbound/index}）。
      *
      * <p>🔴 它此前**没有页面键**、在工人工作台上**恒显示**（{@code workerMenu.ALWAYS_VISIBLE}）⇒
-     * 任何工人（哪怕车位工）都会看见「拍照入库」，把「每岗位 1~3 个菜单」直接破功
+     * 任何工人（哪怕车位工）都会看见「拍照入库」，与岗位默认菜单（通常 1~3 项）不一致
      * （issue #8337 的用户读数：验收工人一屏 8 个入口 + 这两个恒显示项）。</p>
      *
      * <p>纳入闭词表后它参与逐人显隐；**默认集合里保留它**（存量「未收窄」工人零变化），
@@ -150,8 +150,8 @@ public final class WorkerPages {
         // issue #8337：`inbound` / `reprint` 纳入闭词表时**必须**同时进默认集合 —— 它们此前在工人
         // 工作台是「无键、恒显示」，若只加键不加默认，那么「未收窄」（`null`）的存量工人会在升级
         // 那一刻**丢掉**这两个入口（fail-open 的默认集变小 = 静默收窄）。
-        // 「每工人 1~3 项」靠**岗位默认菜单**（{@link #positionDefaults()}）+ 写侧上限收口，
-        // **不是**靠砍默认集。
+        // 每个岗位「常用 1~3 项」靠**岗位默认菜单**（{@link #positionDefaults()}）带出，
+        // **不是**靠砍默认集（2026-12-15 起写侧不再有每工人菜单项数上限）。
         return List.of(REPORT, PIECEWORK, ORDER, CUT_CALC, SHIPMENT, TO_SHIP, STOCK, INBOUND, REPRINT);
     }
 
@@ -203,17 +203,6 @@ public final class WorkerPages {
     /** 岗位码：**发货**（拍照发货 + 待出库单）。 */
     public static final String POSITION_SHIPPING = "发货";
 
-    /**
-     * 每工人**首屏最多几项**（issue #8337）。
-     *
-     * <p>取值 3（issue 期望 2 逐字「每工人 1~3 个菜单」；用户原话「只能操作 1-3 个菜单」）：
-     * ① 车间手机屏 390×844 上，身份条 + 主按钮之外**一屏读完** ≤ 3 条入口（{@code migao-dev-flow}
-     * §31 P1「常驻面克制」）；② 真机读数（issue #8337）：一个车位工在企业里只用 1~3 项，
-     * 8 项是「权限太大」的直接成因；③ 岗位默认菜单的最大项数（仓管 = 3）必须 ≤ 本上限 ——
-     * 「默认合法」与「手改有上限」是同一个数，否则默认值自己就违规。</p>
-     */
-    public static final int MAX_PAGES_PER_WORKER = 3;
-
     /** 全部岗位码（配置面下拉的唯一来源；顺序 = 车间工序链）。 */
     public static List<String> positions() {
         return List.of(POSITION_CUTTING, POSITION_SEWING, POSITION_WAREHOUSE, POSITION_SHIPPING);
@@ -222,14 +211,14 @@ public final class WorkerPages {
     /**
      * 岗位 → **默认菜单**（issue #8337 的核心诉求：菜单以岗位为源，而不是逐人自由勾选）。
      *
-     * <p>管理员仍可覆盖（{@code PUT /api/admin/workers/{id}/pages} 的显式集合优先于本表）；
-     * 覆盖受 {@link #MAX_PAGES_PER_WORKER} 约束。岗位变更时由
+     * <p>管理员仍可覆盖（{@code PUT /api/admin/workers/{id}/pages} 的显式集合优先于本表；
+     * 2026-12-15 起显式集合**没有项数上限**，本表只是默认菜单）。岗位变更时由
      * {@code WorkerAdminService#updateWorkerPosition} 重新按本表带出。</p>
      *
      * <p>🔴 {@code inspect} / {@code rework} **不进任何岗位默认**（issue #7162 / #7860 的既有裁定：
      * 质检逐人开、且 inspect 同时是服务端写准入；返工记录同样逐人开）。</p>
      *
-     * @return 岗位码 → 默认页面集（顺序按 {@link #ALL} 的次序；每组 ≤ {@link #MAX_PAGES_PER_WORKER}）
+     * @return 岗位码 → 默认页面集（顺序按 {@link #ALL} 的次序；每组即该岗位的默认菜单）
      */
     public static Map<String, List<String>> positionDefaults() {
         Map<String, List<String>> defaults = new LinkedHashMap<>();
@@ -405,7 +394,7 @@ public final class WorkerPages {
      * 写侧校验 + 归一（供 {@code WorkerAdminService} 组装 422 的 {@code error.details}）。
      *
      * <p>规则：{@code null} = 未收窄（合法）· 必须是数组 · 每项是闭词表内的字符串（未知键<b>点名下标</b>）·
-     * 不得重复 · <b>不得为空数组</b>。</p>
+     * 不得重复 · <b>不得为空数组</b> · **没有项数上限**（2026-12-15 起）。</p>
      *
      * <p>🔴 <b>为什么空数组非法</b>（与 {@link #restrictedOrNull} 的读侧宽容是**一对**）：
      * 「一页都不给」在工人端不是「什么都不显示」而是 <b>fail-open = 全开</b>
@@ -452,15 +441,7 @@ public final class WorkerPages {
                     "至少要留一个页面：一页都不留时工人端会按「没读到权限」全开运行（与意图相反）。"
                             + "要让这位工人不干活，请用「停用」而不是清空菜单"));
         }
-        // 首屏最多几项（issue #8337）：超出 ⇒ **具名拒错**（说清上限 / 你填了几项 / 该删哪几项）。
-        // 放在最后是为了让「未知键 / 重复键」先被点名 —— 修一个错的键比数项的条数更紧急。
-        if (errors.isEmpty() && pages.size() > MAX_PAGES_PER_WORKER) {
-            errors.add(Map.entry("workerPages",
-                    "工人端菜单最多 " + MAX_PAGES_PER_WORKER + " 项（车间手机屏一屏读完；用户口径「每个工人"
-                            + "只能操作 1-3 个菜单」），你填了 " + pages.size() + " 项：" + pages
-                            + "。请按这位工人的岗位只留常用的几项（每个岗位带一组默认菜单），"
-                            + "其余用「关」逐个收掉"));
-        }
+        // 2026-12-15 用户逐字「不能有3项限制，改掉」⇒ 写侧不再校验每工人菜单项数上限。
         return new Validation(pages, errors);
     }
 

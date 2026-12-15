@@ -74,19 +74,23 @@ const catalog = () => ({
   },
 })
 
+/** 9 项默认页（与 `fullCatalog()` 的 `default_pages` 同序）。 */
+const FULL_DEFAULTS = [
+  'report', 'piecework', 'order', 'cut_calc', 'shipment', 'to_ship', 'stock', 'inbound', 'reprint',
+]
+
 /**
- * 真实的工人端目录形状（issue #9823）：9 项默认页 + 2 项逐人能力页 + 上限 3。
+ * 真实的工人端目录形状（issue #9823）：9 项默认页 + 2 项逐人能力页。
  *
- * 与 `catalog()` 的四页简化版分开：四页版继续覆盖「目录没下发上限字段时按后端同值兜底」，
- * 这份覆盖线上完整默认集（默认集 9 项 × 上限 3 项的冲突只有在这里才复现得出来）。
+ * 2026-12-15 用户裁定去掉「每工人最多 3 项」上限 ⇒ 目录不再下发 `max_pages_per_worker`，
+ * 全 11 项（9 默认 + 2 能力页）可选可提交。
  */
 const fullCatalog = () => ({
   data: {
     data: {
       pages: ['report', 'piecework', 'order', 'cut_calc', 'shipment', 'to_ship', 'stock',
         'inbound', 'reprint', 'inspect', 'rework'],
-      default_pages: ['report', 'piecework', 'order', 'cut_calc', 'shipment', 'to_ship', 'stock',
-        'inbound', 'reprint'],
+      default_pages: [...FULL_DEFAULTS],
       optional_pages: ['inspect', 'rework'],
       labels: {
         report: '报工', piecework: '计件工资报表', order: '订单', cut_calc: '裁高计算器',
@@ -96,7 +100,6 @@ const fullCatalog = () => ({
       positions: ['裁剪', '车位', '仓管', '发货'],
       position_labels: { 裁剪: '裁剪：报工 + 计件工资报表' },
       position_defaults: { 裁剪: ['report', 'piecework'], 仓管: ['inbound', 'reprint', 'stock'] },
-      max_pages_per_worker: 3,
     },
   },
 })
@@ -396,9 +399,8 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
         workerNo: 'W-1006',
         name: '质检员甲',
         pin: '246810',
-        // 能力页也占上限（issue #9823）：4 项默认页先按目录页序收到 2 项，再并上质检 = 3 项。
-        // 改前这里发 4 + 1 = 5 项（目录只有 4 页时）——线上 9 页 + 2 能力页 = 11 项必 422。
-        workerPages: ['report', 'order', 'inspect'],
+        // 2026-12-15 去掉上限：默认页一项不丢，4 项默认页 + 质检 = 5 项照常提交
+        workerPages: ['report', 'order', 'cut_calc', 'shipment', 'inspect'],
         workerOperations: [],
         // issue #8337：岗位（默认未设 ⇒ null；选了 ⇒ 服务端按岗位带出默认菜单）
         workerPosition: null,
@@ -418,11 +420,12 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     // issue #8038 起动作收在 ⋯ 菜单里 ⇒ 量「动作面容器」（收起态菜单项不进 DOM）。
     expect((await screen.findByTestId('worker-actions-w-7')).className).toContain('whitespace-nowrap')
 
-    // 默认（未收窄）⇒ 开质检：默认页先收到上限内的基础页（目录页序前 2 项）+ inspect = 3 项
+    // 默认（未收窄）⇒ 开质检：默认页全量（4 项）+ inspect = 5 项，基础页不丢（无上限）
     await actionsOf('w-7')
     fireEvent.click(await screen.findByTestId('worker-optional-inspect-w-7'))
     await waitFor(() => {
-      expect(mockUpdateWorkerPages).toHaveBeenCalledWith('w-7', ['report', 'order', 'inspect'])
+      expect(mockUpdateWorkerPages).toHaveBeenCalledWith(
+        'w-7', ['report', 'order', 'cut_calc', 'shipment', 'inspect'])
     })
 
     // 已开 ⇒ 关质检 = 回到收窄集（去掉 inspect）；上一行点的菜单已收起 ⇒ 重新点开
@@ -726,7 +729,6 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
             裁剪: ['report', 'piecework'],
             仓管: ['inbound', 'reprint', 'stock'],
           },
-          max_pages_per_worker: 3,
         },
       },
     })
@@ -746,7 +748,7 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
       expect(mockCreateWorker).toHaveBeenCalledWith(expect.objectContaining({
         workerNo: 'W-2005',
         workerPosition: '仓管',
-        // 岗位带出的默认菜单（3 项 = 上限），不是全勾
+        // 岗位带出的默认菜单（3 项 = 岗位默认值，不是上限），不是全勾
         workerPages: ['inbound', 'reprint', 'stock'],
       }))
     })
@@ -769,7 +771,6 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
           positions: ['裁剪', '车位', '仓管', '发货'],
           position_labels: { 仓管: '仓管：拍照入库 + 补打入库标签 + 库存修正' },
           position_defaults: { 仓管: ['inbound', 'reprint', 'stock'] },
-          max_pages_per_worker: 3,
         },
       },
     })
@@ -787,17 +788,13 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
   })
 
   // ════════════════════════════════════════════════════════════════════════════
-  // issue #9823（线上，2026-12-14）：默认 9 项菜单 × 能力页 = 11 项 > 后端上限 3 ⇒ 必 422。
-  //
-  // 病根 = `pagesPayload()` 把「未收窄（= 默认全开）」当成「显式全选」提交：只要勾了
-  // 「质检」/「返工记录」，就把 9 个默认页 + 能力页全量发出去。三条写路径（建号 / 改菜单 /
-  // 行内开·关能力页）共用这套口径 ⇒ 一起改，不各修一处。
-  //
-  // 🔴 判据的形态：上限取**服务端**目录（`max_pages_per_worker`），收敛发生在**勾能力页那一刻**
-  // 且**屏上可见**（勾选框真的少掉 + 一句说明收掉了哪些），不是只在提交时偷偷裁剪。
+  // issue #9823（线上，2026-12-14）→ 2026-12-15 用户逐字「不能有3项限制，改掉」：
+  // 「每工人最多 3 项」上限**整体去掉**。前端不再把默认页收窄：勾能力页只增删该键，
+  // 提交体 = 全部选中（基础 + 能力页）；未收窄且没开能力页仍发 null（零回归）。
+  // 三条写路径（建号 / 改菜单 / 行内开·关能力页）共用 `lib/worker-pages`。
   // ════════════════════════════════════════════════════════════════════════════
 
-  it('⑭ 建号：默认 9 项全勾 + 勾「质检」⇒ 基础菜单收到上限内、提交 3 项（不是 10 项）', async () => {
+  it('⑭ 建号：默认 9 项全勾 + 勾「质检」⇒ 基础页一项不丢，提交 10 项（无上限）', async () => {
     mockGetWorkerPageCatalog.mockResolvedValue(fullCatalog())
     mockCreateWorker.mockResolvedValue({ data: { data: worker({ id: 'w-20' }) } })
     render(<WorkerProfilesPanel canWrite />)
@@ -808,28 +805,29 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     fireEvent.change(screen.getByPlaceholderText(/位数字/), { target: { value: '246810' } })
     fireEvent.click((await screen.findByTestId('worker-page-optional-inspect')).querySelector('input') as HTMLInputElement)
 
-    // 收敛在屏上可见：目录页序前 2 项留着，其余默认页真的被取消（不是只在提交时裁剪）
+    // 勾能力页只增删该键：默认页勾选状态原样保留（改前会按上限收敛掉 7 项）
     const box = (testId: string) =>
       screen.getByTestId(testId).querySelector('input') as HTMLInputElement
     expect(box('worker-page-option-report').checked).toBe(true)
     expect(box('worker-page-option-piecework').checked).toBe(true)
-    expect(box('worker-page-option-order').checked).toBe(false)
-    expect(box('worker-page-option-inbound').checked).toBe(false)
-    // 说明收掉了哪些（不静默改商家的选择）
-    expect(screen.getByTestId('worker-pages-limit-notice')).toHaveTextContent(/上限 3 项/)
-    expect(screen.getByTestId('worker-pages-limit-notice')).toHaveTextContent(/取消/)
-    expect(screen.getByTestId('worker-pages-count')).toHaveTextContent('已选 3 项（上限 3 项）')
+    expect(box('worker-page-option-order').checked).toBe(true)
+    expect(box('worker-page-option-cut_calc').checked).toBe(true)
+    expect(box('worker-page-option-inbound').checked).toBe(true)
+    expect(box('worker-page-option-reprint').checked).toBe(true)
+    // 上限提示与「已选 N 项（上限 N 项）」计数已随上限一起移除
+    expect(screen.queryByTestId('worker-pages-limit-notice')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('worker-pages-count')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByText('创建'))
     await waitFor(() => {
       expect(mockCreateWorker).toHaveBeenCalledWith(expect.objectContaining({
         workerNo: 'W-2001',
-        workerPages: ['report', 'piecework', 'inspect'],
+        workerPages: [...FULL_DEFAULTS, 'inspect'],
       }))
     })
   })
 
-  it('⑮ 建号：默认全勾 + 同时勾「质检」「返工记录」⇒ 基础只留 1 项、总数 3 项', async () => {
+  it('⑮ 建号：默认全勾 + 同时勾「质检」「返工记录」⇒ 全 11 项可保存（裁高计算器仍在）', async () => {
     mockGetWorkerPageCatalog.mockResolvedValue(fullCatalog())
     mockCreateWorker.mockResolvedValue({ data: { data: worker({ id: 'w-21' }) } })
     render(<WorkerProfilesPanel canWrite />)
@@ -841,19 +839,21 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     fireEvent.click((await screen.findByTestId('worker-page-optional-inspect')).querySelector('input') as HTMLInputElement)
     fireEvent.click(screen.getByTestId('worker-page-optional-rework').querySelector('input') as HTMLInputElement)
 
+    // 勾返工记录后默认页一个不丢（尤其「裁高计算器」），全 11 项一起提交
     expect((screen.getByTestId('worker-page-option-report').querySelector('input') as HTMLInputElement).checked).toBe(true)
-    expect((screen.getByTestId('worker-page-option-piecework').querySelector('input') as HTMLInputElement).checked).toBe(false)
+    expect((screen.getByTestId('worker-page-option-cut_calc').querySelector('input') as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByTestId('worker-page-option-inbound').querySelector('input') as HTMLInputElement).checked).toBe(true)
 
     fireEvent.click(screen.getByText('创建'))
     await waitFor(() => {
       expect(mockCreateWorker).toHaveBeenCalledWith(expect.objectContaining({
         workerNo: 'W-2002',
-        workerPages: ['report', 'inspect', 'rework'],
+        workerPages: [...FULL_DEFAULTS, 'inspect', 'rework'],
       }))
     })
   })
 
-  it('⑯ 建号：选了岗位（裁剪 = 2 项）+ 勾「质检」⇒ 正好 3 项（岗位默认不被无谓收紧）', async () => {
+  it('⑯ 建号：选了岗位（裁剪 = 2 项）+ 勾「质检」⇒ 3 项（岗位默认不被收紧）', async () => {
     mockGetWorkerPageCatalog.mockResolvedValue(fullCatalog())
     mockCreateWorker.mockResolvedValue({ data: { data: worker({ id: 'w-22' }) } })
     render(<WorkerProfilesPanel canWrite />)
@@ -864,8 +864,9 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     fireEvent.change(screen.getByPlaceholderText(/位数字/), { target: { value: '246810' } })
     fireEvent.change(screen.getByTestId('worker-position-select'), { target: { value: '裁剪' } })
     fireEvent.click((await screen.findByTestId('worker-page-optional-inspect')).querySelector('input') as HTMLInputElement)
-    // 岗位默认 2 项 + 质检 = 3 ⇒ 不用收，也不该出现「收窄」提示
+    // 岗位默认 2 项 + 质检 = 3 ⇒ 无需收窄（上限已去掉，也不该出现「已按上限收窄」提示）
     expect(screen.queryByTestId('worker-pages-limit-notice')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('worker-pages-count')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByText('创建'))
     await waitFor(() => {
@@ -877,7 +878,7 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     })
   })
 
-  it('⑰ 行内「开质检」：未收窄工人（默认 9 页）也收成 3 项，不是把 9 + 1 全发出去', async () => {
+  it('⑰ 行内「开质检」：未收窄工人（默认 9 页）开能力页 ⇒ 发默认 9 页 + 质检（10 项），不丢基础页', async () => {
     mockGetWorkerPageCatalog.mockResolvedValue(fullCatalog())
     mockListWorkers.mockResolvedValue(okPage([worker({ id: 'w-23', workerNo: 'W-2004', name: '质检员丙' })]))
     mockUpdateWorkerPages.mockResolvedValue({ data: { data: {} } })
@@ -886,11 +887,11 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     await actionsOf('w-23')
     fireEvent.click(await screen.findByTestId('worker-optional-inspect-w-23'))
     await waitFor(() => {
-      expect(mockUpdateWorkerPages).toHaveBeenCalledWith('w-23', ['report', 'piecework', 'inspect'])
+      expect(mockUpdateWorkerPages).toHaveBeenCalledWith('w-23', [...FULL_DEFAULTS, 'inspect'])
     })
   })
 
-  it('⑱ 改菜单：未收窄工人勾「质检」⇒ 保存 3 项（与建号同一条收敛口径）', async () => {
+  it('⑱ 改菜单：未收窄工人勾「质检」⇒ 保存 10 项（与建号同一口径，基础页全保留）', async () => {
     mockGetWorkerPageCatalog.mockResolvedValue(fullCatalog())
     mockListWorkers.mockResolvedValue(okPage([worker({ id: 'w-24', workerNo: 'W-2005', name: '质检员丁' })]))
     mockUpdateWorkerPages.mockResolvedValue({ data: { data: {} } })
@@ -903,11 +904,11 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     fireEvent.click(screen.getByText('保存'))
 
     await waitFor(() => {
-      expect(mockUpdateWorkerPages).toHaveBeenCalledWith('w-24', ['report', 'piecework', 'inspect'])
+      expect(mockUpdateWorkerPages).toHaveBeenCalledWith('w-24', [...FULL_DEFAULTS, 'inspect'])
     })
   })
 
-  it('㉑ 改菜单：「默认页面」在能力页占着名额时只回到剩余名额（不会把 9 项 + 能力页又发出去）', async () => {
+  it('㉑ 改菜单：「默认页面」在能力页勾着时仍恢复全部默认页（能力页保留，共 10 项）', async () => {
     mockGetWorkerPageCatalog.mockResolvedValue(fullCatalog())
     mockListWorkers.mockResolvedValue(okPage([worker({ id: 'w-25', workerNo: 'W-2006', name: '质检员戊' })]))
     mockUpdateWorkerPages.mockResolvedValue({ data: { data: {} } })
@@ -921,11 +922,11 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     fireEvent.click(screen.getByText('保存'))
 
     await waitFor(() => {
-      expect(mockUpdateWorkerPages).toHaveBeenCalledWith('w-25', ['report', 'piecework', 'inspect'])
+      expect(mockUpdateWorkerPages).toHaveBeenCalledWith('w-25', [...FULL_DEFAULTS, 'inspect'])
     })
   })
 
-  it('⑳ 显式基础页已占满 3 项 ⇒ 勾能力页时基础页让出名额，并说清取消了哪一项', async () => {
+  it('⑳ 显式基础页 3 项 + 勾能力页 ⇒ 基础页不再让出名额（订单仍在），提交 4 项', async () => {
     mockGetWorkerPageCatalog.mockResolvedValue(fullCatalog())
     mockListWorkers.mockResolvedValue(okPage([
       worker({ id: 'w-26', workerNo: 'W-2007', name: '收活丁', workerPages: ['report', 'piecework', 'order'] }),
@@ -939,13 +940,13 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     const inspect = within(modal).getByTestId('worker-page-optional-inspect').querySelector('input') as HTMLInputElement
     fireEvent.click(inspect)
 
-    // 勾上了，但基础页按目录页序让出一个名额（这里让出的是「订单」），且界面说明收掉了什么
+    // 勾上了，基础页一项不少（改前会把「订单」让掉），也没有「已按上限收窄」提示
     expect(inspect.checked).toBe(true)
-    expect((within(modal).getByTestId('worker-page-option-order').querySelector('input') as HTMLInputElement).checked).toBe(false)
-    expect(within(modal).getByTestId('worker-pages-limit-notice')).toHaveTextContent(/订单/)
+    expect((within(modal).getByTestId('worker-page-option-order').querySelector('input') as HTMLInputElement).checked).toBe(true)
+    expect(within(modal).queryByTestId('worker-pages-limit-notice')).not.toBeInTheDocument()
     fireEvent.click(screen.getByText('保存'))
     await waitFor(() => {
-      expect(mockUpdateWorkerPages).toHaveBeenCalledWith('w-26', ['report', 'piecework', 'inspect'])
+      expect(mockUpdateWorkerPages).toHaveBeenCalledWith('w-26', ['report', 'piecework', 'order', 'inspect'])
     })
   })
 
@@ -962,9 +963,7 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
             message: '工人端菜单有 1 处不合法',
             details: [{
               field: 'workerPages',
-              message: '工人端菜单最多 3 项（车间手机屏一屏读完；用户口径「每个工人只能操作 1-3 个菜单」），'
-                + '你填了 11 项：[report, piecework, order, cut_calc, shipment, to_ship, stock, inbound, reprint, inspect, rework]。'
-                + '请按这位工人的岗位只留常用的几项（每个岗位带一组默认菜单），其余用「关」逐个收掉',
+              message: '不是工人端页面键：legacy_page（合法页面键：[report, piecework, order, cut_calc, shipment, to_ship, stock, inbound, reprint, inspect, rework]）',
             }],
           },
         },
@@ -983,8 +982,7 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     fireEvent.click(screen.getByText('创建'))
 
     const panel = await screen.findByTestId('worker-create-error-details')
-    expect(panel).toHaveTextContent('最多 3 项')
-    expect(panel).toHaveTextContent('你填了 11 项')
+    expect(panel).toHaveTextContent('不是工人端页面键')
     // 🔴 页面键是内部标识 ⇒ 显示人话名（名称取服务端 catalog 的 labels）
     expect(panel).toHaveTextContent('报工')
     expect(panel).toHaveTextContent('质检')
@@ -1004,7 +1002,7 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
           success: false,
           error: {
             message: '工人端菜单有 1 处不合法',
-            details: [{ field: 'workerPages', message: '工人端菜单最多 3 项，你填了 5 项：[report, order, cut_calc, shipment, inspect]' }],
+            details: [{ field: 'workerPages', message: '页面键重复：report' }],
           },
         },
       },
@@ -1019,13 +1017,13 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
 
     await actionsOf('w-27')
     fireEvent.click(await screen.findByTestId('worker-set-pages-w-27'))
-    const modal = await screen.findByTestId('worker-pages-modal')
-    // 存量 4 项（上限落地前建的）原样保存 ⇒ 服务端 422 ⇒ 明细要说清是哪几项
-    expect(within(modal).getByTestId('worker-pages-count')).toHaveTextContent(/超过 1 项/)
+    await screen.findByTestId('worker-pages-modal')
+    // 存量 4 项不再有「超过上限」告警（上限已去掉）；保存被服务端拒时明细照样上屏
+    expect(screen.queryByTestId('worker-pages-count')).not.toBeInTheDocument()
     fireEvent.click(screen.getByText('保存'))
 
     const panel = await screen.findByTestId('worker-pages-error-details')
-    expect(panel).toHaveTextContent('你填了 5 项')
+    expect(panel).toHaveTextContent('页面键重复')
     expect(panel).toHaveTextContent('报工')
     expect(screen.getByTestId('worker-pages-modal')).toBeInTheDocument()
   })

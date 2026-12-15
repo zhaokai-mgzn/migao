@@ -6,7 +6,6 @@ import { toast } from 'sonner'
 import { workerApi, workerPageCatalogApi } from '@/lib/api'
 import { toastRequestError } from '@/lib/api-error'
 import {
-  DEFAULT_MAX_PAGES_PER_WORKER,
   pagesPayloadOf,
   restoreDefaultPages,
   toggleOptionalPage,
@@ -64,61 +63,22 @@ function WorkerPagesPicker({
   menuPages,
   optionalPages,
   defaultPageKeys,
-  maxPages,
   value,
   onChange,
 }: {
   menuPages: { key: string; label: string }[]
   optionalPages: { key: string; label: string }[]
   defaultPageKeys: string[]
-  maxPages: number
   value: WorkerPagesValue
   onChange: (next: WorkerPagesValue) => void
 }) {
   /** 勾选态：`null` = 未收窄 = 全勾（全部默认页面）。 */
   const isChecked = (key: string) => value.pages === null || value.pages.includes(key)
-  /**
-   * 上一次动作的结果说明（issue #9823）：自动收敛 / 拒绝勾选都要说清为什么，
-   * 不能让勾选框「自己少了几项」而商家不知道为什么。
-   */
-  const [notice, setNotice] = useState<string | null>(null)
 
-  const labelOf = (key: string) =>
-    menuPages.find((p) => p.key === key)?.label
-    || optionalPages.find((p) => p.key === key)?.label
-    || key
-  // 已选计数：未收窄时按默认页全勾计（那是「不限制」，不是显式选择上限）
-  const baseCount = value.pages === null
-    ? menuPages.length
-    : value.pages.filter((key) => menuPages.some((p) => p.key === key)).length
-  const total = baseCount + value.optional.length
-  const overLimit = total > maxPages
+  // 没有每工人菜单项数上限（2026-12-15 用户裁定）：勾能力页只增删该键，基础页原样不动。
+  const toggleOptional = (key: string) => onChange(toggleOptionalPage(value, key))
 
-  const toggleOptional = (key: string) => {
-    const result = toggleOptionalPage(value, key, defaultPageKeys, maxPages)
-    if (result.refused) {
-      setNotice(`上限 ${maxPages} 项：先取消一项能力页，再勾「${labelOf(key)}」`)
-      return
-    }
-    onChange(result.value)
-    if (result.dropped.length === 0) {
-      setNotice(null)
-      return
-    }
-    const kept = (result.value.pages ?? []).map(labelOf).join('、')
-    const dropped = result.dropped.length > 3
-      ? `其余 ${result.dropped.length} 项`
-      : result.dropped.map(labelOf).join('、')
-    setNotice(`已按上限 ${maxPages} 项收窄：基础菜单只留 ${kept}，取消 ${dropped}`)
-  }
-
-  const restoreDefaults = () => {
-    const next = restoreDefaultPages(value, defaultPageKeys, maxPages)
-    onChange(next)
-    setNotice(next.pages === null
-      ? null
-      : `「质检」「返工记录」这类能力页也占上限：基础菜单只能回填 ${next.pages.length} 项（${next.pages.map(labelOf).join('、')}）；先取消能力页才能回到全部默认页`)
-  }
+  const restoreDefaults = () => onChange(restoreDefaultPages(value, defaultPageKeys))
 
   return (
     <>
@@ -154,7 +114,6 @@ function WorkerPagesPicker({
                     ? current.filter((k) => k !== page.key)
                     : [...current, page.key],
                 })
-                setNotice(null)
               }}
             />
             <span className="text-sm text-neutral-800">{page.label}</span>
@@ -171,28 +130,6 @@ function WorkerPagesPicker({
           只勾这一位工人要用的页面，他就只在工人端看到这些入口；全部勾选 = 默认页面（不含下面单独开放的质检）。
         </p>
       )}
-      {/* 已选计数（issue #9823）：显式收窄时才显示；超上限是明确告知（保存会被服务端拒绝并列出明细） */}
-      {(value.pages !== null || value.optional.length > 0) && (
-        <p
-          data-testid="worker-pages-count"
-          className={`text-xs mt-1.5 ${overLimit ? 'text-amber-700' : 'text-neutral-400'}`}
-        >
-          已选 {total} 项（上限 {maxPages} 项）
-          {overLimit ? `：超过 ${total - maxPages} 项，保存会被拒绝，请先取消` : ''}
-        </p>
-      )}
-
-      {/* 上一次动作的说明（issue #9823）：自动收敛说清「为什么基础页少了」；放在能力页之前 ⇒
-          商家点完能力页就在同一屏看到，不用往下找 */}
-      {notice && (
-        <p
-          data-testid="worker-pages-limit-notice"
-          className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-1.5 mt-1.5"
-        >
-          {notice}
-        </p>
-      )}
-
       {/* 逐人开放的能力页（issue #7162）：质检不在默认菜单里，且服务端把这一项当写准入 */}
       {optionalPages.length > 0 && (
         <div className="pt-3 mt-3 border-t border-neutral-100" data-testid="worker-optional-pages">
@@ -363,7 +300,7 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
    * 页面清单；读不到（如当前岗位没有生产域读码）⇒ 留空 = 这一节不显示（**不**自己编一份默认页集）。
    */
   const [menuPages, setMenuPages] = useState<{ key: string; label: string }[]>([])
-  /** 岗位闭词表 + 默认菜单 + 首屏上限（issue #8337）：全部取服务端，前端不另抄一份映射。 */
+  /** 岗位闭词表 + 默认菜单（issue #8337）：全部取服务端，前端不另抄一份映射。 */
   const [positionOptions, setPositionOptions] = useState<string[]>([])
   const [positionLabels, setPositionLabels] = useState<Record<string, string>>({})
   const [positionDefaults, setPositionDefaults] = useState<Record<string, string[]>>({})
@@ -372,11 +309,6 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
   /** 非默认、逐人开放的能力页（issue #7162：质检 —— 同时是服务端写准入）。 */
   const [optionalPages, setOptionalPages] = useState<{ key: string; label: string }[]>([])
   const [togglingOptional, setTogglingOptional] = useState<string | null>(null)
-  /**
-   * 每工人首屏上限（issue #8337 的 `max_pages_per_worker`）—— **取服务端**（issue #9823）：
-   * 前端不另定一个数；目录读面没带该字段时才用与后端同值的兜底常量。
-   */
-  const [maxPages, setMaxPages] = useState(DEFAULT_MAX_PAGES_PER_WORKER)
   /** 建号被拒的逐条理由（issue #9823）：常驻在弹窗里，不是 4 秒 toast。 */
   const [createError, setCreateError] = useState<string[]>([])
   /** 改菜单被拒的逐条理由（同上，两条写路径各一份显示位）。 */
@@ -457,10 +389,6 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
         setPositionOptions(data.positions ?? [])
         setPositionLabels(data.position_labels ?? {})
         setPositionDefaults(data.position_defaults ?? {})
-        // 首屏上限取服务端（issue #9823）：勾能力页时的收敛名额 = 它 - 已勾能力页数
-        if (typeof data.max_pages_per_worker === 'number' && data.max_pages_per_worker > 0) {
-          setMaxPages(data.max_pages_per_worker)
-        }
       })
       .catch(() => { if (alive) setMenuPages([]) })
     return () => { alive = false }
@@ -518,14 +446,13 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
   }
 
   /**
-   * 表单 / 弹窗草稿 → `worker_pages`（issue #7162；收敛口径 issue #9823）。
+   * 表单 / 弹窗草稿 → `worker_pages`（issue #7162；2026-12-15 起**无项数上限**）。
    *
-   * **默认页全选且没开能力页 ⇒ null**（未收窄，存量形态）；其余 ⇒ 逐键列表。
-   * 🔴 勾了能力页时基础页必须先收到 `上限 - 能力页数` —— 统一由 `lib/worker-pages` 算，
-   * 不在这里再写一份（线上 11 项 422 就是这份口径被写了两遍的后果）。
+   * **默认页全选且没开能力页 ⇒ null**（未收窄，存量形态）；其余 ⇒ 全部选中（基础 + 能力页）。
+   * 统一由 `lib/worker-pages` 算，不在这里再写一份。
    */
   const pagesPayload = (value: WorkerPagesValue): string[] | null =>
-    pagesPayloadOf(value, defaultPageKeys, maxPages)
+    pagesPayloadOf(value, defaultPageKeys)
 
   /** 全部页面键 → 商家面名称（拒绝理由里出现页面键时翻成人话，名称仍取服务端目录）。 */
   const pageLabels = Object.fromEntries(
@@ -537,29 +464,17 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
     if (togglingOptional !== null) return
     setTogglingOptional(record.id)
     try {
-      const current = record.workerPages?.length ? record.workerPages : defaultPageKeys
-      if (current.includes(key)) {
-        const next = current.filter((k) => k !== key)
-        const sameAsDefault = next.length === defaultPageKeys.length
-          && defaultPageKeys.every((k) => next.includes(k))
-        await workerApi.updateWorkerPages(record.id, sameAsDefault ? null : next)
-        toast.success('已关闭该能力')
-        loadWorkers()
-        return
-      }
-      // 未收窄（= 默认 9 页）时开能力页：先按上限把默认页收到剩余名额（issue #9823），
-      // 否则「默认 9 项 + 这项」= 必然 422。收敛了什么要在 toast 里说清（行内没有勾选框可看）。
       const optionalKeys = new Set(optionalPages.map((page) => page.key))
+      const assigned = record.workerPages?.length ? record.workerPages : null
+      const wasOpen = assigned?.includes(key) ?? false
+      // 未收窄（null）⇒ 基础页仍按默认页全量（不丢基础页）；开/关能力页只增删该键。
       const selection: WorkerPagesValue = {
-        pages: current.filter((k) => !optionalKeys.has(k)),
-        optional: current.filter((k) => optionalKeys.has(k)),
+        pages: assigned === null ? null : assigned.filter((k) => !optionalKeys.has(k)),
+        optional: assigned === null ? [] : assigned.filter((k) => optionalKeys.has(k)),
       }
-      const fitted = toggleOptionalPage(selection, key, defaultPageKeys, maxPages)
-      const next = [...(fitted.value.pages ?? []), ...fitted.value.optional]
+      const next = pagesPayloadOf(toggleOptionalPage(selection, key), defaultPageKeys)
       await workerApi.updateWorkerPages(record.id, next)
-      toast.success(fitted.dropped.length === 0
-        ? '已开放该能力'
-        : `已开放该能力（上限 ${maxPages} 项，已取消：${fitted.dropped.map((k) => displayEnum(pageLabels, k)).join('、')}）`)
+      toast.success(wasOpen ? '已关闭该能力' : '已开放该能力')
       loadWorkers()
     } catch (e) {
       toastRequestError(e, '设置工人端菜单失败')
@@ -590,7 +505,7 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
   /**
    * 保存整集页面收窄：空集**就地拦住**（后端也会 422，但「至少留一页」是产品口径，页面先告知）。
    * 全勾默认页且没开能力页 ⇒ 发 `null`（未收窄，与建号同一条 `pagesPayload`）。
-   * 被服务端拒（如存量超限集原样保存）⇒ **逐条明细常驻弹窗**（issue #9823），不关窗、不丢选择。
+   * 被服务端拒（如页面键不合法）⇒ **逐条明细常驻弹窗**（issue #9823），不关窗、不丢选择。
    */
   const handleSavePages = async () => {
     if (!pagesTarget) return
@@ -647,8 +562,8 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
       loadWorkers()
     } catch (e) {
       // 失败**不关弹窗**：工号冲突是可修正的错误；文案由拦截器统一展示服务端原文（UI-024 去重口径）。
-      // 🔴 422 的逐条理由（`error.details`）额外常驻在弹窗里（issue #9823）——「工人端菜单最多 3 项，
-      // 你填了 11 项」这种信息只在 4 秒 toast 里闪过，商家根本看不出该删哪几项。
+      // 🔴 422 的逐条理由（`error.details`）额外常驻在弹窗里（issue #9823）——
+      // 「页面键不合法 / 重复」这类信息只在 4 秒 toast 里闪过，商家根本看不出该改哪一项。
       setCreateError(workerPageErrorDetails(e, pageLabels))
       toastRequestError(e, '创建工人档案失败')
     } finally {
@@ -1034,7 +949,7 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
             工人不会进入管理后台，也拿不到任何菜单权限。
           </p>
 
-          {/* 岗位（issue #8337）：菜单**以岗位为源** —— 选岗位即带出默认菜单（最多 3 项） */}
+          {/* 岗位（issue #8337）：菜单**以岗位为源** —— 选岗位即带出默认菜单（默认值，可再微调） */}
           {positionOptions.length > 0 && (
             <div className="pt-3 border-t border-neutral-100" data-testid="worker-position-picker">
               <Select
@@ -1064,8 +979,8 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
                 {form.workerPosition && positionDefaults[form.workerPosition]
                   ? `该岗位默认菜单：${positionDefaults[form.workerPosition]
                       .map((key) => menuPages.find((p) => p.key === key)?.label || key)
-                      .join(' + ')}（最多 3 项，可再微调）`
-                  : '按岗位带出默认菜单（裁剪 / 车位 / 仓管 / 发货），工人首屏最多 3 项；不设岗位则按下面逐人勾选。'}
+                      .join(' + ')}（默认菜单，可再微调）`
+                  : '按岗位带出默认菜单（裁剪 / 车位 / 仓管 / 发货）；不设岗位则按下面逐人勾选。'}
               </p>
             </div>
           )}
@@ -1085,7 +1000,6 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
                 menuPages={menuPages}
                 optionalPages={optionalPages}
                 defaultPageKeys={defaultPageKeys}
-                maxPages={maxPages}
                 value={form}
                 onChange={(next) => setForm({ ...form, ...next })}
               />
@@ -1170,8 +1084,8 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
             {posValue && positionDefaults[posValue]
               ? `保存后按该岗位带出默认菜单：${positionDefaults[posValue]
                   .map((key) => menuPages.find((p) => p.key === key)?.label || key)
-                  .join(' + ')}（最多 ${String(positionDefaults[posValue].length)} 项；之后仍可用「改菜单」逐人微调）。`
-              : '岗位决定默认菜单（裁剪 / 车位 / 仓管 / 发货），工人首屏最多 3 项；清空 = 菜单回到全部页面。'}
+                  .join(' + ')}（默认 ${String(positionDefaults[posValue].length)} 项；之后仍可用「改菜单」逐人微调）。`
+              : '岗位决定默认菜单（裁剪 / 车位 / 仓管 / 发货）；清空 = 菜单回到全部页面。'}
           </p>
         </div>
       </Modal>
@@ -1206,7 +1120,6 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
                 menuPages={menuPages}
                 optionalPages={optionalPages}
                 defaultPageKeys={defaultPageKeys}
-                maxPages={maxPages}
                 value={pagesDraft}
                 onChange={setPagesDraft}
               />

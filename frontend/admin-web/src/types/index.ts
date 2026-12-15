@@ -3344,7 +3344,7 @@ export interface WorkerProfile {
   /**
    * 工人**岗位**（issue #8337）：裁剪 / 车位 / 仓管 / 发货；`null` / 缺省 = 未设岗位
    * （菜单沿用逐人勾选 / 全部页面）。岗位**不是权限码** —— 只决定默认菜单取哪一组；
-   * 改岗位 ⇒ 服务端按岗位重新带出默认菜单（管理员之后仍可逐人微调，最多 3 项）。
+   * 改岗位 ⇒ 服务端按岗位重新带出默认菜单（管理员之后仍可逐人微调，无项数上限）。
    */
   workerPosition?: string | null
   createdAt?: string
@@ -3361,7 +3361,7 @@ export interface WorkerFormData {
   workerOperations?: string[] | null
   /**
    * 工人**岗位**（issue #8337）：给了岗位又没给 `workerPages` ⇒ 服务端按岗位带出默认菜单；
-   * 同时给了 `workerPages` ⇒ 以显式集合为准（管理员可覆盖，仍受 3 项上限）。
+   * 同时给了 `workerPages` ⇒ 以显式集合为准（管理员可覆盖岗位默认，无项数上限）。
    */
   workerPosition?: string | null
 }
@@ -4649,10 +4649,8 @@ export interface WorkerPageCatalogResponse {
   positions?: string[]
   /** 岗位 → 一句说明（「仓管：拍照入库 + 补打入库标签 + 库存修正」）。 */
   position_labels?: Record<string, string>
-  /** 岗位 → 默认菜单（键在闭词表内；每组 ≤ `max_pages_per_worker`）。 */
+  /** 岗位 → 默认菜单（键在闭词表内；每组 = 该岗位的默认菜单，不是上限）。 */
   position_defaults?: Record<string, string[]>
-  /** 每工人首屏最多几项（issue #8337；写侧超限 ⇒ 422 具名拒错）。 */
-  max_pages_per_worker?: number
 }
 
 // ══════════════════════════════════════════════════════════════════════════════

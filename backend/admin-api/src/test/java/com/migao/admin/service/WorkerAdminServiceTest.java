@@ -699,24 +699,13 @@ class WorkerAdminServiceTest {
     }
 
     @Test
-    @DisplayName("⑦ 超过首屏上限（4 项）⇒ 422 **具名**（最多 3 项 / 你填了 4 项）且零写入（判据 ④ 外侧）")
-    void moreThanThePageCapIsRejectedByName() {
-        assertThatThrownBy(() -> service.createWorker(WORKER_NO, NAME, PIN,
-                List.of("inbound", "reprint", "stock", "report")))
-                .isInstanceOf(BusinessException.class)
-                .hasFieldOrPropertyWithValue("code", "VALIDATION_ERROR")
-                .hasMessageContaining("不合法")
-                .satisfies(e -> assertThat(((BusinessException) e).getDetails())
-                        .extracting("message")
-                        .anySatisfy(text -> assertThat(String.valueOf(text))
-                                .contains("最多 3 项")
-                                .contains("你填了 4 项")));
-        verify(userMapper, never()).insert(any(User.class));
-
-        // 边界内侧：正好 3 项 ⇒ 建号成功（两侧都钉）
+    @DisplayName("⑦ 超过旧上限（4 项）照常建号成功并原样落库（2026-12-15 去掉 3 项上限）")
+    void moreThanThreePagesAreAccepted() {
         User created = service.createWorker(WORKER_NO, NAME, PIN,
-                List.of("inbound", "reprint", "stock"));
-        assertThat(created.getWorkerPages()).isEqualTo("[\"inbound\",\"reprint\",\"stock\"]");
+                List.of("inbound", "reprint", "stock", "report"));
+        assertThat(created.getWorkerPages())
+                .isEqualTo("[\"inbound\",\"reprint\",\"stock\",\"report\"]");
+        verify(userMapper).insert(any(User.class));
     }
 
     @Test
@@ -768,23 +757,18 @@ class WorkerAdminServiceTest {
     }
 
     @Test
-    @DisplayName("⑦ 岗位默认之上仍可逐人微调（显式菜单优先），但微调超过 3 项 ⇒ 422 + 零写入")
-    void perWorkerOverrideStillWinsButIsCapped() {
+    @DisplayName("⑦ 岗位默认之上仍可逐人微调（显式菜单优先），超过 3 项也不再被拒（2026-12-15 去掉上限）")
+    void perWorkerOverrideStillWinsAndIsNotCapped() {
         service.createWorker(WORKER_NO, NAME, PIN, null, null, "仓管");
         stubWorkerRowById();
 
         User overridden = service.updateWorkerPages("worker-1", List.of("report"));
         assertThat(overridden.getWorkerPages()).isEqualTo("[\"report\"]");
 
-        assertThatThrownBy(() -> service.updateWorkerPages("worker-1",
-                List.of("report", "piecework", "inbound", "reprint")))
-                .isInstanceOf(BusinessException.class)
-                .hasFieldOrPropertyWithValue("code", "VALIDATION_ERROR")
-                .satisfies(e -> assertThat(((BusinessException) e).getDetails())
-                        .extracting("message")
-                        .anySatisfy(text -> assertThat(String.valueOf(text))
-                                .contains("最多 3 项")
-                                .contains("你填了 4 项")));
+        User wide = service.updateWorkerPages("worker-1",
+                List.of("report", "piecework", "inbound", "reprint"));
+        assertThat(wide.getWorkerPages())
+                .isEqualTo("[\"report\",\"piecework\",\"inbound\",\"reprint\"]");
     }
 
     // ============ ⑥ 绑定逻辑工序（issue #9822；单值口径 #7749 的扩展）============

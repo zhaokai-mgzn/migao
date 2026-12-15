@@ -158,8 +158,8 @@ public class WorkerAdminService {
      * <ul>
      *   <li>给了岗位、**没给** {@code workerPages} ⇒ 按 {@link WorkerPages#defaultPagesFor} 带出
      *       该岗位的默认菜单（建号即可用，管理员不必手工勾一遍）；</li>
-     *   <li>给了岗位、**也给了** {@code workerPages} ⇒ <b>显式集合优先</b>（管理员可覆盖默认，
-     *       仍受 {@link WorkerPages#MAX_PAGES_PER_WORKER} 约束）—— 「可再微调」那半句就是这条；</li>
+     *   <li>给了岗位、**也给了** {@code workerPages} ⇒ <b>显式集合优先</b>（管理员可覆盖岗位默认，
+     *       项数不受限制）—— 「可再微调」那半句就是这条；</li>
      *   <li>没给岗位 ⇒ 与今天一字不差（{@code null} = 未收窄 = 全部页面，存量兼容）。</li>
      * </ul>
      *
@@ -346,7 +346,7 @@ public class WorkerAdminService {
      *
      * <p>用户 2026-11-01 逐字「通常每个工序或者每个工人只能操作 1-3 个菜单，根据工人岗位来定菜单的」
      * ⇒ 岗位是**默认菜单的源**：改了岗位，菜单跟着变（这正是 issue 里「岗位一调整，历史工人菜单
-     * 不会跟着变」的反面）。管理员之后仍可逐人微调（{@link #updateWorkerPages}，受 3 项上限约束）。</p>
+     * 不会跟着变」的反面）。管理员之后仍可逐人微调（{@link #updateWorkerPages}，项数不受限制）。</p>
      *
      * <p>三态：</p>
      * <ul>
@@ -568,8 +568,7 @@ public class WorkerAdminService {
             }
             throw BusinessException.validationError(
                     "工人端菜单有 " + details.size() + " 处不合法", details,
-                    "按逐条理由修正后重试；首屏最多 " + WorkerPages.MAX_PAGES_PER_WORKER
-                            + " 项（车间手机屏一屏读完），按这位工人的岗位留常用的几项（建号时选岗位即可带出）；"
+                    "按逐条理由修正后重试；建号时选岗位可带出该岗位的默认菜单（之后仍可逐人微调）；"
                             + "留空 = 不限制（工人端看到全部页面）");
         }
         return check.pages();
