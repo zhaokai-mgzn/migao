@@ -240,6 +240,67 @@ rollback.md 回滚（重新发布上一稳定版本）
   **取不到 env 文件 ⇒ SKIPPED 不可判定，不判绿**（env 不入仓 ⇒ CI 里通常是 SKIPPED；在服务器上只读复核：
   `MIGAO_SWAS_ENV_DIR=/opt/migao-deploy python3 -m pytest tests/unit_ci_workflows/test_swas_container_runtime.py -q -k env_file`）。
 
+### 5.6 发货单告知短信：生产显式开启 + 模板变量契约（issue #9889 / #9895）
+
+**背景**：用户需求「成功生成发货单后给订单客户发告知短信，内容包含物流号和订单摘要信息」，
+并追加口径「**测试环境没有接入短信服务，只有生产环境接入了，这个功能只能在生产环境开启**」。
+
+**口径（三条）**：
+
+1. **缺省关闭，只有生产显式打开**：`application.yml` 里 `shipment.notice.sms.enabled` 缺省
+   `${SHIPMENT_NOTICE_SMS_ENABLED:false}` ⇒ 测试环境 / 本地**一条短信都不发、也不调用阿里云客户端**
+   （代码层还有第二道闸：AK/SK 没配时 `SmsConfig` 根本不创建短信客户端 bean）。
+2. **模板变量是契约**（模板正文在阿里云控制台审核，变量名与个数必须一致）：
+
+   | 变量 | 内容 | 来源 |
+   |---|---|---|
+   | `${orderNo}` | 订单号 | `orders.order_no` |
+   | `${logisticsCompany}` | 承运商 | 发货单 / 物流面 |
+   | `${trackingNo}` | 物流单号 | 发货单 / 物流面 |
+   | `${summary}` | 订单摘要：首个商品名 + 项数 + 金额（≤35 字，超长截断；金额缺失**不填 0**） | 订单行 + `orders.total_amount` |
+
+3. **「没发」分三级、都可 grep**（`INCIDENT_*` 一律 incident 级）：
+
+   | 日志标记 | 级别 | 场景 | 是否影响发货 |
+   |---|---|---|---|
+   | `[发货通知] 告知短信已提交` | INFO | 正常提交到阿里云 | 否 |
+   | `INCIDENT_SHIPMENT_NOTICE_SMS_SKIPPED` | WARN | 缺模板码 / 客户手机号缺失或非法 | 否 |
+   | `INCIDENT_SHIPMENT_NOTICE_SMS_FAILED` | ERROR + 堆栈 | AK/SK/签名没配全、平台返回非 OK、网络异常 | 否（fail-soft） |
+   | `SHIPMENT_NOTICE_SKIPPED_NO_TRACKING_NO` | INFO | 「无需物流」单（无运单号）⇒ 不发 | 否 |
+
+**上线步骤（缺一不发，但都不影响发货）**：
+
+1. **阿里云报备模板**：控制台提交「发货通知」模板（**与登录验证码模板不是同一个**），
+   变量固定为上面四个（建议正文示例：`您的订单${orderNo}已发货，承运商${logisticsCompany}，运单号${trackingNo}。${summary}`），
+   审核通过后拿到模板码；
+2. **生产 env**：`/opt/migao-deploy/.env.admin-api` 追加
+   `SHIPMENT_NOTICE_SMS_ENABLED=true` 与 `SHIPMENT_NOTICE_SMS_TEMPLATE_CODE=<模板码>`
+   （AK/SK/签名复用既有 `ALIYUN_SMS_ACCESS_KEY_ID` / `ALIYUN_SMS_ACCESS_KEY_SECRET` / `ALIYUN_SMS_SIGN_NAME`）；
+   ⚠️ 不要写进 compose 的 `environment:`（那里优先级高于 `env_file`，写错会把真值覆盖成空串）；
+3. **走受控发布**：`./scripts/cut-release.sh`（生产只认 `release` 线）⇒ 部署 admin-api。
+
+**验证（生产，只读）**：
+
+```bash
+# ① 部署身份：容器真身的 tag 必须是期望的 sha
+docker inspect --format '{{.Config.Image}}' migao-admin-api
+# ② 开关进容器了（读容器 env，不读宿主猜测）
+docker exec migao-admin-api printenv SHIPMENT_NOTICE_SMS_ENABLED SHIPMENT_NOTICE_SMS_TEMPLATE_CODE
+# ③ 一次真实发货后看标记（正常 ⇒ INFO「告知短信已提交」；跳过/失败 ⇒ 对应 INCIDENT）
+docker logs --since 10m migao-admin-api 2>&1 | grep -E '发货通知|INCIDENT_SHIPMENT_NOTICE|SHIPMENT_NOTICE_SKIPPED_NO_TRACKING_NO'
+```
+
+**关闭 / 回滚**：把 `SHIPMENT_NOTICE_SMS_ENABLED` 改为 `false` 并重启容器即可，**不需要回滚代码**
+（缺省就是关闭 ⇒ 删掉变量同样安全）。
+
+**已知边界（有意）**：① 分批发货 ⇒ 每张真实发货单一条短信；② 「无需物流」单不发（没有物流号可告知）；
+③ `PUT /api/admin/orders/{id}/status` 直接转 `shipped` 的路径**不建发货单** ⇒ 不发（需求的锚点是「发货单生成后」）。
+
+**判据（会红）**：`backend/admin-api/src/test/java/com/migao/admin/shipment/ShipmentNoticeNotifierTest.java`
+（缺省关闭零调用 / 提交后才发 / 回滚零短信 / 无事务仍发 / 变量逐值精确 / 手机号缺失非法跳过 /
+失败不冒泡 / 无需物流留痕 / 事件 toString 不泄露手机号），行为用例见
+`.github/cases/order.yml` 的 `OR-077`。
+
 ## 6. 与测试环境的差异提醒
 
 - **自动部署只在测试环境**：push main → 测试环境自动部署（快速迭代）；生产必须走受控发布
