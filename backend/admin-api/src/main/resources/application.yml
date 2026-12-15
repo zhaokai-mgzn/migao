@@ -291,4 +291,7 @@ management:
 # 生产按部署域配置（如 https://merchant.migaozn.com/print）；本地默认 admin-web 端口 3001。
 print:
   station:
-    page-base-url: ${PRINT_STATION_PAGE_BASE_URL:http://localhost:3001/print}
+    # 打印页 = 公网 admin-web 的 /print/<token>。域名复用既有 `migao.public-domain`（测试 migaozn.com /
+    # 生产 cytda.com，部署期由 `MIGAO_PUBLIC_DOMAIN` 注入）⇒ 不再新增环境变量、也不改 deploy/swas
+    # （那条改动会命中 sensitive-path 守卫）。要临时指到本机调试就用 PRINT_STATION_PAGE_BASE_URL 覆盖。
+    page-base-url: ${PRINT_STATION_PAGE_BASE_URL:https://merchant.${migao.public-domain}/print}

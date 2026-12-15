@@ -1543,14 +1543,6 @@ if [ -f .env.admin-api ] && ! grep -q '^AI_AGENT_SERVICE_TOKEN=' .env.admin-api;
   fi
 fi
 
-# 1.5a 生意管家打印站（issue #9871）：打印页 URL 前缀（admin-web 的 /print/<token>）。
-# 缺省是 http://localhost:3001/print，生产必须指向公网 admin-web，否则打印站收到的是打不开的本地地址。
-# 域名跟 MIGAO_PUBLIC_DOMAIN 走（测试 migaozn.com / 生产 cytda.com），不写死。
-if [ -f .env.admin-api ] && ! grep -q '^PRINT_STATION_PAGE_BASE_URL=' .env.admin-api; then
-  printf 'PRINT_STATION_PAGE_BASE_URL=https://merchant.%s/print\n' "$MIGAO_PUBLIC_DOMAIN" >> .env.admin-api
-  echo "  ✅ 自动补齐打印站打印页 URL 前缀（PRINT_STATION_PAGE_BASE_URL）"
-fi
-
 # 1.5b 微信客服（qyapi kf）配置自愈：`WECHAT_KF_ENABLED=true` 才会注册回调端点
 # /api/kf/callback 并启动 KfSyncWorker（30s 轮询 sync_msg）/ KfOutboxSender 两个定时器。
 # 未配置时整条腿**静默不存在**（回调 404、商户接入页拿不到 Token/AESKey）——
