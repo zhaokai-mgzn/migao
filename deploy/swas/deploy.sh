@@ -1567,7 +1567,9 @@ if [ -f .env.admin-api ] && ! grep -q '^WECHAT_KF_TOKEN=' .env.admin-api; then
     echo "WECHAT_KF_TOKEN=${_kf_token}"
     echo "WECHAT_KF_ENCODING_AES_KEY=${_kf_aeskey}"
     echo "WECHAT_KF_SECRET_MASTER_KEY=${_kf_master}"
-    grep -q '^WECHAT_KF_CALLBACK_URL=' .env.admin-api || echo 'WECHAT_KF_CALLBACK_URL=https://api.migaozn.com/api/kf/callback'
+    # 回调地址**必须跟站点域名走**（issue #9894）：写死测试域 ⇒ 生产自愈出来的接入页会让客户
+    # 把 `api.migaozn.com` 填进企微 ⇒ 顾客消息进测试服（跨环境数据泄漏）。
+    grep -q '^WECHAT_KF_CALLBACK_URL=' .env.admin-api || echo "WECHAT_KF_CALLBACK_URL=https://api.${MIGAO_PUBLIC_DOMAIN}/api/kf/callback"
   } >> .env.admin-api
   echo "  ✅ 自动补齐微信客服配置（ENABLED + Token + EncodingAESKey + 主密钥）——商户接入页即可复制"
 fi

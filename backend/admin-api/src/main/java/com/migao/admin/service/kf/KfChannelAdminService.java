@@ -52,7 +52,9 @@ public class KfChannelAdminService {
             KfChannelMapper channelMapper,
             SecretCipher secretCipher,
             WechatKfClient client,
-            @Value("${wechat.kf.callback-url:https://api.migaozn.com/api/kf/callback}") String callbackUrl,
+            // 缺省由站点域名派生（issue #9894）：`wechat.kf.callback-url` 在 application.yml 有同一个派生值，
+            // 这里的缺省只在「yml 被裁掉」时生效 —— 它同样不许写死测试域。
+            @Value("${wechat.kf.callback-url:https://api.${migao.public-domain}/api/kf/callback}") String callbackUrl,
             @Value("${wechat.kf.token:}") String callbackToken,
             @Value("${wechat.kf.encoding-aes-key:}") String encodingAesKey,
             @Value("${wechat.kf.trusted-ips:}") String trustedIps,
