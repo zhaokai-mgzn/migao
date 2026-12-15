@@ -4,6 +4,12 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 手机坐席也能用快捷回复了（2026-12-16，issue #9760）
+
+- 会话详情输入区上方新增快捷回复条（与 PC `kf-quick-replies.ts` **逐条同源**的行业话术）；
+- 点一下**填入输入框**（不直接发出，客服可再改）；
+- 判据：`frontend/bmini-app/tests/seat-quick-replies.test.ts`（BM-074）逐条比对 PC 源。
+
 ### 手机坐席能看到「AI 接待中 / 企微待接入 / 企微人工」三档会话了（2026-12-16，issue #9760）
 
 - 移动坐席页新增 AI 档会话列表（端点与 PC 工作台同一个 `GET /api/admin/kf/sessions/ai`），带三档徽标；

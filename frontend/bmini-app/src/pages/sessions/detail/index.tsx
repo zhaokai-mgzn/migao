@@ -24,6 +24,7 @@ import {
   kfBlockedReason,
   kfBudgetLabel,
 } from '../../../utils/kfSessionStatus'
+import { KF_QUICK_REPLIES } from '../../../utils/kfQuickReplies'
 import './index.scss'
 
 /**
@@ -266,6 +267,23 @@ export default function SessionDetailPage() {
           detail.messages.map(renderMessage)
         )}
       </ScrollView>
+
+      {/* 快捷回复（issue #9760）：与 PC 同一套行业话术；点一下填进输入框（不直接发，可再改） */}
+      {canReply && (
+        <ScrollView scrollX className='detail-quick'>
+          {KF_QUICK_REPLIES.map((q) => (
+            <Button
+              key={q.title}
+              className='detail-quick__item'
+              size='mini'
+              data-testid={`quick-reply-${q.title}`}
+              onClick={() => setReplyText(q.content)}
+            >
+              {q.title}
+            </Button>
+          ))}
+        </ScrollView>
+      )}
 
       {/* 输入区 */}
       {canReply && (

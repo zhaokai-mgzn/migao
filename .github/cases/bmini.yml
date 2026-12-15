@@ -2493,3 +2493,28 @@ cases:
       ci:
         - bmini-app.yml
       verifies: []
+
+  - id: BM-074
+    legacy_id: ""
+    title: "手机坐席快捷回复：与 PC 同一套话术、点一下填进输入框（不直接发）"
+    domains:
+      - bmini
+      - kf
+    tier: normal
+    tags: [bmini, seat, kf, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "客服在手机上回复顾客时想用常用话术，点一下就能填进输入框再改。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·逐条同源：bmini `KF_QUICK_REPLIES` 与 PC `kf-quick-replies.ts` 同序同 group/title/content；只改一端 ⇒ 红。执行点 = frontend/bmini-app/tests/seat-quick-replies.test.ts"
+      - "判据 2·能直接发：每条 content 非空、无 `{占位符}`"
+    skip_reason: "[frontend-contract] jest 纯数据同源比对（零 LLM / 零真机）；点击插入的交互属端侧组件，随 bmini 构建腿验证"
+    merge_log: "2026-12-16 新增（issue #9760 第三片）。PC 已有内置话术；手机端补同一条输入路径。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/seat-quick-replies.test.ts"
+      ci:
+        - bmini-app.yml
+      verifies: []

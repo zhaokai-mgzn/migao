@@ -699,7 +699,7 @@ bmini_face_paths() {
   # 逐字节读仓根这份品牌标位图 ⇒ 它是本腿判定对象的**跨目录输入**。登记进
   # `trigger_face_uncovered_inputs` 的出口走不通（那份台账 **只许缩短**，实测 3 > 上限 2 直接红），
   # 所以按判据自己给的出口 ① **纳入谓词**：换图时 bmini 腿真跑一遍，比"换图后没人验"更安全。
-  grep -E '^(frontend/bmini-app/|frontend/admin-web/src/lib/print-media\.json$|frontend/admin-web/src/lib/kf-session-status\.ts$|frontend/admin-web/src/lib/kf-ai-sessions\.ts$|backend/ai-agent-service/app/api/chat\.py$|frontend/worker-h5/src/shipment\.mjs$|assets/brand/logo-144\.png$)' || true
+  grep -E '^(frontend/bmini-app/|frontend/admin-web/src/lib/print-media\.json$|frontend/admin-web/src/lib/kf-session-status\.ts$|frontend/admin-web/src/lib/kf-ai-sessions\.ts$|frontend/admin-web/src/config/kf-quick-replies\.ts$|backend/ai-agent-service/app/api/chat\.py$|frontend/worker-h5/src/shipment\.mjs$|assets/brand/logo-144\.png$)' || true
 }
 bmini_face_hit() {
   local hit

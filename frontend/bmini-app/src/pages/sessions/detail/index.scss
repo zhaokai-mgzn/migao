@@ -233,3 +233,19 @@
     color: rgba(255, 255, 255, 0.8);
   }
 }
+
+/* 快捷回复（issue #9760）：色值取本页既有色，过调色板白名单 */
+.detail-quick {
+  display: flex;
+  white-space: nowrap;
+  padding: 12px 16px 0;
+}
+.detail-quick__item {
+  display: inline-block;
+  margin-right: 12px;
+  font-size: 24px;
+  color: #312c26;
+  background: #faf7f2;
+  border-radius: 24px;
+  padding: 8px 20px;
+}
