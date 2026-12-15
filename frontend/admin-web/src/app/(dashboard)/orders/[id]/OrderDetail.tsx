@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChevronRight, Printer, Zap, AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
-import { toastRequestError } from '@/lib/api-error'
+import { extractApiErrorMessage, toastRequestError } from '@/lib/api-error'
 import DateTimeCell from '@/components/common/DateTimeCell'
 // 页面码拒绝态（issue #7276）：无 `order:detail` ⇒ 本页直接给「无权访问」，与 layout 的
 // `ROUTE_PERMISSION_MAP` 拒绝态**同一个组件**（不新造第二套文案/样式）。
@@ -51,6 +51,9 @@ import { cn } from '@/lib/utils'
 // 发货方式回填（issue #6254）：判定在 lib 里（本页只接线），口径 = 只透传**真采集到**的取值、
 // 未采集（NULL）返回 undefined = 未记录
 import { shippingMethodForEdit } from '@/lib/data-adapter'
+// 销售单 PDF 通道（issue #9864）：抓预览纸框 → 单页 241×140mm PDF → 新标签页打印
+import { captureNodeToPngBlob, downloadBlob } from '@/lib/print-capture'
+import { buildPdfFromPngBlob } from '@/lib/pdf-print'
 // 物流类型词表（issue #7850）：详情页「收货信息」块的**只读**读数 —— 复用 `lib/logistics.ts`
 // 的单一真值定义，**不新造第二份 express/logistics 中文词表**。
 // 🔴 用 `logisticsTypeText()`（枚举转中文、未登记原样回显、缺值 ⇒ null）而**不**用同文件的
@@ -270,11 +273,55 @@ export default function OrderDetailPage() {
   )
 
   /**
+   * 销售单 **PDF 通道**（issue #9864，用户 2026-12-15 逐字「选选择B，另外，格式不对指的是销售单
+   * 不是打印A4，而是那种两联针式打印机」）—— 不再走 `window.print()`：
+   * 抓预览纸框 `[data-print-paper]` → `captureNodeToPngBlob` → 单页 PDF（MediaBox 由介质矩阵给）
+   * → 新标签页打开 PDF，让用户用 Chrome PDF 预览的打印按钮打（那样不会带网址/日期页眉页脚，
+   * 也不会退回 A4）。
+   */
+  const printSalesPdf = () => {
+    // 🔴 弹窗拦截：`window.open` 必须在点击事件的**同步阶段**先调用；异步生成完再导航到 blob URL。
+    const pdfWindow = typeof window !== 'undefined' ? window.open('', '_blank') : null
+    const paper = document.querySelector<HTMLElement>('[data-print-paper]')
+    const fileName = `销售单-${order?.orderNo ?? Date.now()}.pdf`
+    const hint = '不会带网址/日期页眉页脚'
+    void (async () => {
+      try {
+        if (!paper) throw new Error('打印预览的纸面还没渲染出来，无法生成销售单 PDF')
+        const { blob: png, skippedImages } = await captureNodeToPngBlob(paper, { scale: 3 })
+        const pdf = await buildPdfFromPngBlob(png, PRINT_TARGET_SPECS.sales.media)
+        const note = skippedImages > 0 ? `（${skippedImages} 张图片未取到，PDF 里可能缺失）` : ''
+        if (pdfWindow && !pdfWindow.closed) {
+          const url = URL.createObjectURL(pdf)
+          pdfWindow.location.href = url
+          toast.info(`已在新标签页打开销售单 PDF，点右上角打印即可（${hint}）${note}`)
+          // 🔴 别在用户的新标签页加载前 revoke：留足时间后释放 objectURL
+          window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+        } else {
+          // 弹窗被拦截 / 空白页已被关掉 ⇒ 降级下载 PDF（不许静默失败）
+          downloadBlob(pdf, fileName)
+          toast.warning(`浏览器拦截了新标签页，已改为下载 PDF；打开后点打印即可（${hint}）${note}`)
+        }
+      } catch (error) {
+        if (pdfWindow && !pdfWindow.closed) pdfWindow.close()
+        toast.error(extractApiErrorMessage(error, '生成销售单 PDF 失败'))
+      }
+    })()
+  }
+
+  /**
    * 纸面自检 / 打印目标：**页面上同时挂着四份纸**（报价单 / 销售单 / 加工单 / 水洗唛），
    * 由 `printTarget` 决定这次只让哪一份上纸（issue #4965 的同页多单据纪律）。
+   *
+   * 🔴 销售单自 issue #9864 起不走 `requestPrint`（`window.print()` 通道），改走 PDF 通道；
+   * 其它 target 仍逐字走 `requestPrint` + `window.print()`。
    */
   const printDoc = (target: PrintTarget) => {
     recordPrintLogs([target])
+    if (target === 'sales') {
+      printSalesPdf()
+      return
+    }
     requestPrint(target)
   }
 
@@ -681,17 +728,9 @@ export default function OrderDetailPage() {
         />
       )}
 
-      {/* 纸质销售单（**三联纸 241mm × 140mm**，issue #5651）：随货给客户的那张；
-          🔴 页脚**不印收款码**（issue #7589，用户 2026-10-24 逐字「销售单打印处右下角的二维码移除掉」）
-          —— 收款码只留在报价单上。
-          🔴 销售单左上角的**作业单扫码报工码已迁走**（issue #7891，用户 2026-10-27 逐字「把销售单左上角
-          的扫码报工二维码迁移到加工单打印上，这样设计才是合理的」）⇒ 本页**不再**给销售单传作业单读面
-          （`processingOrder` prop 同批退场），码归**加工单纸面**（`ProcessingDoc`，在加工单生产明细页打印）。 */}
-      <SalesDoc
-        order={order}
-        shipments={shipments}
-        printTarget={printTarget}
-      />
+      {/* 🔴 销售单自 issue #9864 起**不再页级挂载 HTML 打印实例**（改走 PDF 通道）——
+          预览层里的 `SalesDoc`（`[data-print-paper]` 包住的那份）就是唯一一份纸面，
+          由「打印」按钮截图 → 单页 PDF。 */}
 
       {/* 打印前的**纸面自检层**（issue #5914）：真尺寸纸框 + 溢出/页数自检 + 「打印 / 复制截图」。
           🔴 预览实例**不传 printTarget** ⇒ 打印媒体下仍是 display:none（否则一次会出两份）。 */}
@@ -737,9 +776,7 @@ export default function OrderDetailPage() {
       >
         {/* `inline` = 原地渲染进真尺寸纸框（不 portal 到 body，issue #5914） */}
         {previewTarget === 'quotation' && <QuotationDoc order={order} inline />}
-        {previewTarget === 'sales' && (
-          <SalesDoc order={order} shipments={shipments} inline />
-        )}
+{previewTarget === 'sales' && <SalesDoc order={order} shipments={shipments} />}
         {previewTarget === 'processing' && processingOrder && (
           <ProcessingDoc order={order} processingOrder={processingOrder} inline />
         )}

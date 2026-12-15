@@ -52,12 +52,24 @@ MATRIX_JSON = SRC / "lib" / "print-media.json"
 PRINT_DOCS: tuple[tuple[str, str | tuple[str, ...]], ...] = (
     ("frontend/admin-web/src/components/orders/QuotationDoc.tsx", "a4"),
     ("frontend/admin-web/src/components/orders/ProcessingDoc.tsx", "a4"),
-    ("frontend/admin-web/src/components/orders/SalesDoc.tsx", "continuous-241x140"),
     (
         "frontend/admin-web/src/components/production/TaskCardPrint.tsx",
         ("label-50x140", "label-50x80-option"),
     ),
 )
+
+#: **PDF 通道**的纸面单据登记表（issue #9864）：销售单自 2026-12-15 用户裁定「选选择B」起
+#: 不再经 `window.print()` / `@page` 上纸（Chrome 158 起 `@page` 边距 0 压不住页眉页脚），
+#: 改为「预览纸框截图 → 单页 241×140mm PDF → 新标签页打开 PDF 打印」。
+#: ⇒ 它不在 `PRINT_DOCS`（那份表守 HTML 打印的 `@page` / 内缩），但**仍然是一张受管单据**：
+#: C1 校验登记有效、C7/C8/C11/C12 仍扫它的纸面代码、C14 守它的纸型来源
+#: （MediaBox 必须从 `printPageBoxMm` 的介质矩阵取，不许另写 241/140；`SalesDoc` 仍读矩阵取值）。
+PDF_PRINT_DOCS: tuple[tuple[str, str], ...] = (
+    ("frontend/admin-web/src/components/orders/SalesDoc.tsx", "continuous-241x140"),
+)
+
+#: **全部纸面单据**（HTML 打印通道 + PDF 通道）—— 「纸面上不许出现什么」的判据（C7/C8/C11）扫描面。
+ALL_PAPER_DOCS: tuple[tuple[str, str | tuple[str, ...]], ...] = PRINT_DOCS + PDF_PRINT_DOCS
 
 
 def _declared_media(entry: tuple[str, str | tuple[str, ...]]) -> tuple[str, ...]:
@@ -321,12 +333,17 @@ def _projection_hits(columns: tuple[str, ...], files: dict[str, str]) -> list[st
 
 def test_c1_registry_is_not_vacuous_and_points_at_real_media():
     """C1：登记表非空、每个登记路径存在、每个申报的介质 id 在矩阵里。"""
-    # issue #7902：发货单整体退场 ⇒ 在册可打印单据 5 → 4（报价单 / 加工单 / 销售单 / 洗水唛）。
+    # issue #7902：发货单整体退场 ⇒ 在册可打印单据 5 → 4（报价单 / 加工单 / 销售单 / 洗水唛）；
+    # issue #9864：销售单改走 PDF 通道 ⇒ HTML 打印 4 → 3，移入 PDF_PRINT_DOCS（仍受管，见 C14）
     # 下限跟着在册集合走：再掉一份就必须在这里显式改数（而不是后台少守一份还没人知道）。
-    assert len(PRINT_DOCS) >= 4, (
+    assert len(PRINT_DOCS) >= 3, (
+        f"HTML 打印通道的受管单据只剩 {len(PRINT_DOCS)} 份 ⇒ C2/C10 会空跑通过"
+    )
+    assert len(PDF_PRINT_DOCS) >= 1, (
+        f"PDF 通道的受管单据登记被清空 ⇒ 销售单的纸型来源无人守（C14 空跑）"
     )
     matrix = _matrix()
-    for entry in PRINT_DOCS:
+    for entry in ALL_PAPER_DOCS:
         rel = entry[0]
         _read(rel)  # 不存在 ⇒ 抛错（不静默跳过）
         for media_id in _declared_media(entry):
@@ -383,8 +400,10 @@ def test_c3_new_portaled_print_docs_must_declare_a_media():
         "`tests/unit_ci_workflows/test_print_media_matrix_guard.py` 的 `PRINT_DOCS` 登记"
         "（介质在 `src/lib/print-media.json` 里定义）"
     )
-    assert len(seen) >= 4, (
-        f"扫描只看到 {len(seen)} 份门户式单据（预期 ≥4：发货单 / 报价单 / 加工单 / 销售单 + 洗水码）"
+    # issue #9864：销售单改走 PDF 通道（不再 createPortal / 上 HTML 纸）⇒ 门户式单据 4 → 3
+    # （报价单 / 加工单 / 洗水码）；销售单改由 C14 守。
+    assert len(seen) >= 3, (
+        f"扫描只看到 {len(seen)} 份门户式单据（预期 ≥3：报价单 / 加工单 / 洗水码）"
         " ⇒ 扫描口径已失效，C3 正在**空跑通过**"
     )
 
@@ -533,7 +552,7 @@ def _freight_problems(rel: str, code: str) -> list[str]:
 def test_c7_paper_identity_and_freight_go_through_the_single_reader():
     """C7：受管打印单据的「商品身份」「物流方式」必须走唯一读取口（未走 ⇒ 红）。"""
     problems: list[str] = []
-    for rel, _media in PRINT_DOCS:
+    for rel, _media in ALL_PAPER_DOCS:
         code = _strip_comments(_read(rel))
         problems += _identity_problems(rel, code)
         problems += _freight_problems(rel, code)
@@ -600,7 +619,7 @@ def _operation_print_problems(rel: str, code: str) -> list[str]:
 def test_c8_paper_must_not_carry_the_operation_list():
     """C8：受管打印单据的**纸面代码**不得接入工序清单（接回 ⇒ 红）。"""
     problems: list[str] = []
-    for rel, _media in PRINT_DOCS:
+    for rel, _media in ALL_PAPER_DOCS:
         problems += _operation_print_problems(rel, _strip_comments(_read(rel)))
     assert problems == [], "工序细节被接回了纸面（issue #7274）：\n  " + "\n  ".join(problems)
 
@@ -981,7 +1000,7 @@ def test_c11_print_docs_never_assemble_scan_short_links():
     红证 = 内存注入（不写盘）：拼路径段的样本必须被判红，逐字取 `scan_url` 的样本必须判绿。
     """
     problems: list[str] = []
-    for rel, _media in PRINT_DOCS:
+    for rel, _media in ALL_PAPER_DOCS:
         hits = _short_link_segments(_strip_comments(_read(rel)))
         if hits:
             problems.append(
@@ -1078,3 +1097,69 @@ def test_c13_two_papers_of_one_doc_are_both_in_scope():
     #    这一半由几何守卫 G8/G9 判（`tests/unit_ci_workflows/test_wash_label_geometry_guard.py`）——
     #    这里只钉「纸型登记面」，两处各自可红、互不替代。
     assert ".task-card-label--option" in code
+
+
+# ── C14：PDF 通道的纸型只从介质矩阵来（issue #9864）─────────────────────────────
+
+#: PDF 生成器（唯一把截图装进单页 PDF 的模块）
+PDF_BUILDER = "frontend/admin-web/src/lib/pdf-print.ts"
+
+#: 纸型 mm 字面量（241 / 140 这类数）—— PDF 通道只许从 `print-media.json` 取，不许另写一份
+_PDF_PAGE_MM_LITERAL_RE = re.compile(r"(?<![0-9.])(241|140)(?![0-9.])")
+
+
+def _pdf_page_size_problems(sales_code: str, builder_code: str) -> list[str]:
+    """C14 判定本体（纯函数，注入式红证用）：PDF 通道的单据纸型必须来自介质矩阵。"""
+    problems: list[str] = []
+    if "printPageBoxMm(" not in builder_code:
+        problems.append(
+            f"`{PDF_BUILDER}` 没有调用 `printPageBoxMm(...)` —— PDF 的 MediaBox 必须从介质矩阵取"
+            "（user 2026-12-15 裁定「选选择B」：销售单必须打 241×140 两联纸，不许退回 A4）"
+        )
+    for hit in sorted({m.group(0) for m in _PDF_PAGE_MM_LITERAL_RE.finditer(builder_code)}):
+        problems.append(
+            f"`{PDF_BUILDER}` 出现纸型 mm 字面量 `{hit}` —— 尺寸只许从 `lib/print-media.json` 取"
+            "（写死一份 = 第二份真值，改矩阵时不会跟着变）"
+        )
+    if "data-print-media={media}" not in sales_code:
+        problems.append("SalesDoc 不再标 `data-print-media={media}`（预览 / PDF 的纸型来源断了）")
+    if "printUsableHeightMm(" not in sales_code:
+        problems.append("SalesDoc 不再从介质矩阵取单联可用高度（`printUsableHeightMm` 不见了）")
+    if re.search(r"@page\s*\{", sales_code) or "printPageRule(" in sales_code:
+        problems.append(
+            "SalesDoc 又出现了 `@page` / `printPageRule` —— 销售单自 issue #9864 起经 PDF 通道，"
+            "不再走 HTML 打印（Chrome 158 的页眉页脚 / A4 回归正是它要消掉的）"
+        )
+    return problems
+
+
+def test_c14_pdf_print_doc_page_size_comes_from_the_media_matrix():
+    """C14：销售单 PDF 通道的纸型只从介质矩阵取（MediaBox 换算唯一来源），不再走 @page。"""
+    assert len(PDF_PRINT_DOCS) == 1, (
+        f"PDF 通道登记表应恰有 1 份（销售单），实测 {PDF_PRINT_DOCS}"
+    )
+    sales_rel, media_id = PDF_PRINT_DOCS[0]
+    assert media_id == "continuous-241x140", (
+        f"销售单的介质被改成 `{media_id}` —— 用户 2026-09-26 / 2026-12-15 裁定是 241×140 两联针式纸"
+    )
+    sales = _strip_comments(_read(sales_rel))
+    builder = _strip_comments(_read(PDF_BUILDER))
+    problems = _pdf_page_size_problems(sales, builder)
+    assert problems == [], "销售单 PDF 通道的纸型来源不合格（issue #9864）：\n  " + "\n  ".join(problems)
+
+    # ── 判别力自证（内存注入）──
+    # ① PDF 生成器不再调 printPageBoxMm（纸型改用别处的数）⇒ 红
+    no_reader = builder.replace("printPageBoxMm(", "boxFromNowhere(")
+    assert no_reader != builder, "找不到 `printPageBoxMm(` 注入点 ⇒ 红证会空跑"
+    assert _pdf_page_size_problems(sales, no_reader), "删掉 printPageBoxMm 调用却没判红 ⇒ C14 是空判据"
+
+    # ② 在生成器里写死 241 / 140 字面量（第二份真值）⇒ 红
+    literal = builder + "\nexport const PAGE_WIDTH_MM = 241\n"
+    assert _pdf_page_size_problems(sales, literal), "写死 241mm 字面量却没判红 ⇒ C14 是空判据"
+
+    # ③ SalesDoc 把 @page / printPageRule 加回来（退回 HTML 打印通道）⇒ 红
+    back_to_html = sales + "\nexport const rule = printPageRule('continuous-241x140')\n"
+    assert _pdf_page_size_problems(back_to_html, builder), (
+        "SalesDoc 加回 printPageRule 却没判红 ⇒ HTML 打印死代码会悄悄复活"
+    )
+    assert _fingerprint(back_to_html) != _fingerprint(sales), "注入 ③ 未生效（内容指纹相同）"

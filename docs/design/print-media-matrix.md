@@ -28,7 +28,7 @@
 | `label-50x140` | 热敏 / 热转印（BLE 直打，通道归 #5052） | `size: 50mm 140mm; margin: 0`（整幅出图，纸边即版心）；🔴 **纸型固定**（issue #7979，2026-10-28 用户逐字「这样尺寸就能缩小到50*140」）—— 作废 #7816 的 150mm、#7960 的 119mm 与 #7776 的「纸长按内容撑开」；**上下各留白 15mm**（顶部 = 抬头首行距纸边；底部 = 码下沿距底部虚线；系统打印 `padding: 15mm 1.2mm 15mm` / 位图 `WASH_LABEL_TOP_BLANK_MM` + `WASH_LABEL_BOTTOM_CLEARANCE_MM`）；**二维码紧挨正文**（只隔 0.5mm 块距） | 否 | 1 | **11pt**（2026-10-27 客户要求 <120mm + 用户「字体小一号」；抬头 14pt） | **已实测（纸宽侧）**（#5646：容器 49.998mm 宽、正文右边界 48.799mm；点阵 140mm × 8 dots/mm = 1120px。140mm 扣掉上下各 15mm ⇒ 可用 110mm，满字段 15 行 = 102.18mm（余 7.82mm ≈ 1.6 行），17 行起裁 ⇒ 文字块被裁、码永不被裁，见 §2 下方） |
 | `label-50x80-option` | 热敏 / 热转印（BLE 直打，通道归 #5052） | `size: 50mm 80mm; margin: 0`（整幅出图，纸边即版心）；🔴 **水洗唛「专属唛」专用短纸**（issue #8107 立 50×100 → **issue #8163 改 50×80**，2026-10-30 用户逐字「1，那就再缩小到80mm」）；与 `label-50x140` **同一台机、同一条 50mm 卷**，只有纸长不同 ⇒ 同一份出纸里靠 CSS **命名页** `@page wash-label-option` 并存。⛔ **不复用 `label-50x80`**（入库标签、`measurement = pending-field-measurement`：把水洗唛挂到待实测介质上会削弱几何证据）；旧 id `label-50x100` 已**退场** | 否 | 1 | **11pt**（同 `label-50x140`；抬头 14pt / 专属唛副标题 **16pt 加粗**、只印语义名 `余料带回` / `绑带`） | **已实测（纸宽侧同 `label-50x140`）**（点阵 80mm × 8 dots/mm = 640px；**留白随纸长收窄到 8/8**：原来的上下各 15mm 是 140mm 纸的口径，80mm 纸仍按 15/15 就装不下内容 ⇒ 必然静默裁行；可用 80 − 8 − 8 = 64mm，抬头块 12.7mm（14pt + 16pt），满字段 **5 行** + 二维码 = 58.15mm ≤ 64mm（余 5.85mm），整张 ≈ 74.15mm ≤ 80mm，工艺折 1 行 = 62.81mm 仍装得下。预算真值两处：`wash-label-metrics.ts` 文件头 + `TaskCardPrint.tsx` 的【专属唛预算】段） |
 | `label-50x70` | 热敏 / 热转印（**工人端发货标签**，通道归 #7761/#7786） | `size: 50mm 70mm; margin: 0`（整幅出图）；🔴 **纸长按内容撑开**：宽度固定 50mm、长度由 `frontend/worker-h5/src/shipment.mjs` 的 `shipLabelLengthMm()` 按纸面内容算（70mm = **最短**，上限 150mm，issue #7776 仍对发货标签有效） | 否 | 1 | 9pt | **已实测**（#5646 纸宽侧；2026-10-25 纸长 60→70mm；点阵 560px = 最短 70mm） |
-| `continuous-241x140` | **针式点阵 + 连续纸 + 压感复写** | `size: 241mm 140mm; margin: 0`（版面内缩 6mm 12mm 走容器 padding，2026-10-25） | **是** | **3**（纸承担） | 9pt（**通用下限**，待实测） | 🚧 **待现场实测**（见 §5；含「边距 0 + 容器内缩」的真机对齐） |
+| `continuous-241x140` | **针式点阵 + 连续纸 + 压感复写**（销售单系统打印自 issue #9864 起走 **PDF 通道**，见 §2.3） | `size: 241mm 140mm; margin: 0`（版面内缩 6mm 12mm 走容器 padding，2026-10-25）；PDF 通道的 `MediaBox` 由本行 `pageBoxMm` 换算（241×140mm → 683.15×396.85pt，图像铺满整页） | **是** | **3**（纸承担） | 9pt（**通用下限**，待实测） | 🚧 **待现场实测**（见 §5；含「边距 0 + 容器内缩」与 PDF 打印的真机对齐） |
 
 
 🔴 **整张矩阵的 `@page` 上下边距都必须是 0**（issue #7309 立口径 → **2026-10-25 收口到全矩阵**；
@@ -139,6 +139,59 @@ Chrome 把自己的页眉页脚（版式日期 / 文档标题 / 页面 URL / 页
 
 🔴 判据（会红）：`frontend/admin-web/tests/unit/lib/print-printer.test.ts`（类型映射 / 按纸型隔离 / 空名清除 / localStorage 抛错不崩）
 + `frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx` 的「打印机引导与本机登记」五条。
+
+## 2.3 销售单改走 PDF 通道（issue #9864，2026-12-15）
+
+**用户裁定（2026-12-15 10:53 +08，逐字）**：「选选择B，另外，格式不对指的是销售单不是打印A4，
+而是那种两联针式打印机」。
+
+**为什么改（本机实测证据）**：
+
+- 2026-10-25 起介质矩阵把 `@page { margin: 0 }` 写进全部浏览器打印介质来压掉 Chrome 页眉页脚
+  （#7309 / #7753）。**新版 Chrome（158）已失效**：CDP `Page.printToPDF`
+  （`displayHeaderFooter: true` = 打印对话框「页眉和页脚」勾着，`preferCSSPageSize: true`）实测
+  `@page { size: 241mm 140mm; margin: 0 }` 仍画出页眉页脚，且盖在内容上层（CSS margin-box
+  `content: ""` 压不住；白色遮罩也盖不住 —— 浏览器画在最上层）。Chrome 158 打印网页时
+  `headerFooter` 默认 = **true**（`chrome://print` 读到）。
+- **打印 PDF 时不一样**：Chrome 打印 PDF 的预览里 `headerFooter = false`
+  （`getSettingValue('headerFooter')` 读到 false），不会加 URL / 日期 / 页码；且 PDF 自带纸张尺寸
+  （241×140mm），不会再退回 A4。
+
+**实现（最小完整链路）**：
+
+1. `frontend/admin-web/src/lib/pdf-print.ts`：零新依赖，手写极简单页 PDF
+   （Catalog / Pages / Page / XObject 图片 / 内容流 / xref）。预览纸框截图 PNG 经 canvas 转 JPEG
+   走 `/DCTDecode`，图片铺满整页；`buildPdfFromPngBlob(png, media)` 内部调 `printPageBoxMm(media)`
+   ⇒ **`MediaBox` 只从介质矩阵取**（`241mm → 683.15pt`、`140mm → 396.85pt`，72/25.4；本文件不写纸型字面量）。
+2. `frontend/admin-web/src/app/(dashboard)/orders/[id]/OrderDetail.tsx`：`printDoc(target)` 里
+   `target === 'sales'` 走 `printSalesPdf()`（**不再调 `requestPrint` / `window.print()`**）：
+   - **点击同步阶段**先 `window.open('', '_blank')` 拿窗口（避开弹窗拦截），再异步
+     `captureNodeToPngBlob([data-print-paper], { scale: 3 })`（同一份预览 `SalesDoc`，241×140mm ⇒
+     约 2733×1587）→ `buildPdfFromPngBlob` → `pdfWindow.location.href = blobURL`；
+   - 弹窗被拦 / 空白窗被关 ⇒ `downloadBlob` 降级下载 PDF + toast 指引（**不静默失败**）；
+   - objectURL **不立刻 revoke**（60s 后释放，避免用户的新标签页还在加载就被释放）；
+   - 仍走 `recordPrintLogs([target])` 记打印流水（PDF 路径也留痕）；toast 文案是
+     「已在新标签页打开销售单 PDF，点右上角打印即可（不会带网址/日期页眉页脚）」—— **不是**「打印成功」。
+3. `SalesDoc` 的 HTML 打印死代码清理（issue #9864）：不再 portal、不再 `@page` / `@media print` /
+   `data-print-target` / `print-doc`；**预览 inline 实例与 `[data-print-paper]` 保留**。
+   其它单据（报价单 / 加工单 / 水洗唛）**本次不动**，仍在既有 HTML 打印通道。
+4. 守卫同步（不是放宽）：
+   - 新增 `tests/unit_ci_workflows/test_sales_print_pdf_channel.py`（R1~R5：sales 路由提前 return 不落
+     `requestPrint` / 同步 `window.open` + 降级下载 / SalesDoc 无 HTML 打印死代码 / PDF 生成器纸型来自矩阵 /
+     其它 target 仍走唯一 `window.print()` 入口，含注入式红证）；
+   - `test_print_single_doc_on_paper.py`、`test_print_media_matrix_guard.py`（C1/C3 下限 4→3 + C14）、
+     `test_print_doc_convention_guard.py`（门户式 4→3，销售单仍由 C6/C7 的 `PAYMENT_QR_SCOPE` 覆盖）
+     同步登记；`declaration_gate_registry.json` 的 `PORTALED_PRINT_DOCS` 冻结成员/下界同步 4→3。
+   - 单测：`frontend/admin-web/tests/unit/lib/pdf-print.test.ts`（MediaBox / 页数 1 / 图片对象 / xref 自洽）、
+     `frontend/admin-web/tests/unit/pages/order-detail.test.tsx`（sales 不调 `window.print`、
+     开新窗 / 拦截降级下载 / 生成失败关闭空白窗 / 其它 target 仍调 `window.print`）。
+
+**未核实 / 真机待确认（本单不声称已验证）**：
+
+- 针式机 180dpi 的实际打印效果（PDF 位图在点阵机上的清晰度）与用户实际「按哪半张打」；
+- 驱动里是否需登记自定义纸型 241×140（PDF 自带纸张尺寸，但驱动仍可能按自己的纸型缩放/切纸）；
+- PDF 打印时的上下/左右偏移（预览纸框的 6mm 12mm 内缩已烘进截图图像，MediaBox 无边距）；
+- Chrome PDF 预览的「实际大小 / 适合页面」默认值与两联 140mm 撕线对齐。
 
 ## 3. 分层（三层，别混）
 

@@ -32,6 +32,10 @@ const mockRefundOrder = vi.fn()
 // 少一个就是渲染期 TypeError（本文件既有注释里登记过同款假绿形态）
 const mockRecordPrintLogs = vi.fn()
 const mockListPrintLogs = vi.fn()
+// 销售单 PDF 通道（issue #9864）：抓预览纸框 + 生成 PDF 是两个外部副作用，替身成可观测桩
+const mockCaptureNodeToPngBlob = vi.fn()
+const mockDownloadBlob = vi.fn()
+const mockBuildPdfFromPngBlob = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   orderApi: {
@@ -55,6 +59,20 @@ vi.mock('@/lib/use-route-id', () => ({
   useRouteId: () => 'test-order-123',
 }))
 
+// 销售单 PDF 通道（issue #9864）：真实现依赖 canvas/foreignObject（jsdom 没有），
+// 这里只验证**路由**（抓哪个节点、纸型传什么、开窗/降级下载/流水）
+vi.mock('@/lib/print-capture', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/print-capture')>()
+  return {
+    ...actual,
+    captureNodeToPngBlob: (...args: any[]) => mockCaptureNodeToPngBlob(...args),
+    downloadBlob: (...args: any[]) => mockDownloadBlob(...args),
+  }
+})
+vi.mock('@/lib/pdf-print', () => ({
+  buildPdfFromPngBlob: (...args: any[]) => mockBuildPdfFromPngBlob(...args),
+}))
+
 // Mock next/link
 vi.mock('next/link', () => ({
   default: ({ children, href, ...props }: any) => <a href={href} {...props}>{children}</a>,
@@ -62,7 +80,7 @@ vi.mock('next/link', () => ({
 
 // Mock sonner
 vi.mock('sonner', () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }))
 
 import { toast } from 'sonner'
@@ -184,6 +202,15 @@ describe('OrderDetailPage', () => {
   mockRecordPrintLogs.mockReset().mockResolvedValue({ data: { data: { ids: ['pl-1'], printedAt: '2026-10-27T15:22:00+08:00' } } })
   mockListPrintLogs.mockReset().mockResolvedValue({ data: { data: [] } })
     vi.clearAllMocks()
+    // 销售单 PDF 通道（issue #9864）：默认成功；需要失败/拦截的用例各自 mockRejectedValueOnce / mockImplementation
+    mockCaptureNodeToPngBlob.mockReset().mockResolvedValue({
+      blob: new Blob(['png'], { type: 'image/png' }),
+      skippedImages: 0,
+    })
+    mockBuildPdfFromPngBlob.mockReset().mockResolvedValue(
+      new Blob(['%PDF-1.4'], { type: 'application/pdf' })
+    )
+    mockDownloadBlob.mockReset()
     mockGetOrder.mockResolvedValue({
       data: { data: mockOrder },
     })
@@ -682,6 +709,135 @@ describe('OrderDetailPage', () => {
     await user.click(screen.getByTestId('order-print-entry'))
 
     expect(screen.getByTestId('print-preview')).toBeInTheDocument()
+  })
+
+  it('🔴 销售单改走 PDF 通道（issue #9864）：不调 window.print，开新标签页打开 PDF + 记打印流水', async () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
+    const fakeWindow = { closed: false, close: vi.fn(), location: { href: '' } }
+    const openSpy = vi
+      .spyOn(window, 'open')
+      .mockImplementation(() => fakeWindow as unknown as Window)
+    const createObjectURL = vi.fn(() => 'blob:mock-pdf-url')
+    const revokeObjectURL = vi.fn()
+    const savedCreate = URL.createObjectURL
+    const savedRevoke = URL.revokeObjectURL
+    ;(URL as unknown as { createObjectURL: unknown }).createObjectURL = createObjectURL
+    ;(URL as unknown as { revokeObjectURL: unknown }).revokeObjectURL = revokeObjectURL
+    try {
+      mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
+      render(<OrderDetailPage />)
+      const user = userEvent.setup()
+      await screen.findAllByText(mockOrder.orderNo)
+      await user.click(screen.getByTestId('order-print-entry'))
+      await user.click(screen.getByTestId('print-preview-print'))
+
+      // 抓的是**预览纸框**（同一个 SalesDoc 实例），3 倍放大（≈288dpi）
+      await waitFor(() => expect(mockCaptureNodeToPngBlob).toHaveBeenCalledTimes(1))
+      const paper = mockCaptureNodeToPngBlob.mock.calls[0][0] as HTMLElement
+      expect(paper).toBe(screen.getByTestId('print-preview-paper'))
+      expect(paper.hasAttribute('data-print-paper')).toBe(true)
+      expect(mockCaptureNodeToPngBlob.mock.calls[0][1]).toEqual({ scale: 3 })
+
+      // 纸型只从介质矩阵来（页面传给 PDF 生成器的是 target 的介质 id）
+      await waitFor(() => expect(mockBuildPdfFromPngBlob).toHaveBeenCalledTimes(1))
+      expect(mockBuildPdfFromPngBlob.mock.calls[0][1]).toBe('continuous-241x140')
+
+      // 新标签页先同步开、异步生成完再导航到 blob URL；**不调** window.print
+      expect(openSpy).toHaveBeenCalledWith('', '_blank')
+      await waitFor(() => expect(fakeWindow.location.href).toBe('blob:mock-pdf-url'))
+      expect(printSpy).not.toHaveBeenCalled()
+      // objectURL 不能立刻释放（用户的新标签页还要加载这份 PDF）
+      expect(revokeObjectURL).not.toHaveBeenCalled()
+
+      // 指引文案不是「打印成功」（还没打出来，用户要自己点打印）
+      await waitFor(() => expect(toast.info).toHaveBeenCalled())
+      const infoText = String(vi.mocked(toast.info).mock.calls[0][0])
+      expect(infoText).toContain('已在新标签页打开')
+      expect(infoText).toContain('点右上角打印')
+      expect(infoText).not.toContain('打印成功')
+
+      // 打印流水照记（PDF 路径也留痕）
+      await waitFor(() => expect(mockRecordPrintLogs).toHaveBeenCalledTimes(1))
+      expect(mockRecordPrintLogs.mock.calls[0][1].docs[0].docType).toBe('sales')
+      expect(mockRecordPrintLogs.mock.calls[0][1].docs[0].mediaId).toBe('continuous-241x140')
+    } finally {
+      printSpy.mockRestore()
+      openSpy.mockRestore()
+      ;(URL as unknown as { createObjectURL: unknown }).createObjectURL = savedCreate
+      ;(URL as unknown as { revokeObjectURL: unknown }).revokeObjectURL = savedRevoke
+    }
+  })
+
+  it('销售单 PDF 弹窗被拦截（window.open 返回 null）⇒ 降级下载 PDF + 明示提示，不静默失败', async () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+    try {
+      mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
+      render(<OrderDetailPage />)
+      const user = userEvent.setup()
+      await screen.findAllByText(mockOrder.orderNo)
+      await user.click(screen.getByTestId('order-print-entry'))
+      await user.click(screen.getByTestId('print-preview-print'))
+
+      await waitFor(() => expect(mockDownloadBlob).toHaveBeenCalledTimes(1))
+      const [downloaded, filename] = mockDownloadBlob.mock.calls[0]
+      expect(downloaded).toBeInstanceOf(Blob)
+      expect((downloaded as Blob).type).toBe('application/pdf')
+      expect(String(filename)).toMatch(/^销售单-.+\.pdf$/)
+      expect(printSpy).not.toHaveBeenCalled()
+      await waitFor(() => expect(toast.warning).toHaveBeenCalled())
+      expect(String(vi.mocked(toast.warning).mock.calls[0][0])).toContain('已改为下载 PDF')
+      expect(String(vi.mocked(toast.warning).mock.calls[0][0])).toContain('点打印')
+      // 降级也记流水（纸最终还是要用户自己打出来，但已发起）
+      await waitFor(() => expect(mockRecordPrintLogs).toHaveBeenCalledTimes(1))
+    } finally {
+      printSpy.mockRestore()
+      openSpy.mockRestore()
+    }
+  })
+
+  it('销售单 PDF 生成失败（抓不到纸面 / 尺寸为 0）⇒ 关闭空白标签页 + 明确报错，不静默失败', async () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
+    const fakeWindow = { closed: false, close: vi.fn(), location: { href: '' } }
+    const openSpy = vi
+      .spyOn(window, 'open')
+      .mockImplementation(() => fakeWindow as unknown as Window)
+    mockCaptureNodeToPngBlob.mockRejectedValueOnce(new Error('单据尺寸为 0 —— 截图前必须先把单据渲染出来'))
+    try {
+      mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
+      render(<OrderDetailPage />)
+      const user = userEvent.setup()
+      await screen.findAllByText(mockOrder.orderNo)
+      await user.click(screen.getByTestId('order-print-entry'))
+      await user.click(screen.getByTestId('print-preview-print'))
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalled())
+      expect(String(vi.mocked(toast.error).mock.calls[0][0])).toContain('单据尺寸为 0')
+      expect(fakeWindow.close).toHaveBeenCalledTimes(1)
+      expect(mockBuildPdfFromPngBlob).not.toHaveBeenCalled()
+      expect(printSpy).not.toHaveBeenCalled()
+    } finally {
+      printSpy.mockRestore()
+      openSpy.mockRestore()
+    }
+  })
+
+  it('其它单据（报价单）仍走 window.print()（改动的只有销售单的打印通道）', async () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
+    try {
+      mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
+      render(<OrderDetailPage />)
+      const user = userEvent.setup()
+      await screen.findAllByText(mockOrder.orderNo)
+      await user.click(screen.getByTestId('order-print-entry'))
+      await user.click(screen.getByTestId('print-preview-doc-quotation'))
+      await user.click(screen.getByTestId('print-preview-print'))
+      expect(printSpy).toHaveBeenCalledTimes(1)
+      expect(mockBuildPdfFromPngBlob).not.toHaveBeenCalled()
+      expect(mockCaptureNodeToPngBlob).not.toHaveBeenCalled()
+    } finally {
+      printSpy.mockRestore()
+    }
   })
 
   it('打印用例跑完后 window.print 必须已还原（否则泄漏到后续用例 ⇒「没打印」类断言恒真/恒假）', () => {

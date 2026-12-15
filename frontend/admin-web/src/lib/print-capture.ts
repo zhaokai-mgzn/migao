@@ -159,8 +159,8 @@ export async function copyPngToClipboard(blob: Blob): Promise<boolean> {
   }
 }
 
-/** 降级出口：下载 PNG（剪贴板不可用时用） */
-export function downloadPng(blob: Blob, filename: string): void {
+/** 下载出口（PNG 截图 / PDF 共用）：产出一个带文件名的 `<a download>` 并点击 */
+export function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
@@ -170,4 +170,9 @@ export function downloadPng(blob: Blob, filename: string): void {
   link.remove()
   // 立刻 revoke 会让部分浏览器来不及取流 ⇒ 下一轮事件循环再释放
   setTimeout(() => URL.revokeObjectURL(url), 0)
+}
+
+/** 降级出口：下载 PNG（剪贴板不可用时用） */
+export function downloadPng(blob: Blob, filename: string): void {
+  downloadBlob(blob, filename)
 }
