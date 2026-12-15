@@ -12,11 +12,12 @@
 """
 from pathlib import Path
 
-RULES = Path(__file__).resolve().parents[1] / "app/graph/skills/references/PROMPT-rules.md"
+SKILL = Path(__file__).resolve().parents[1] / "app/graph/skills/product_skill.py"
+SHARED = Path(__file__).resolve().parents[1] / "app/graph/skills/references/PROMPT-rules.md"
 
 
 def _text() -> str:
-    return RULES.read_text(encoding="utf8")
+    return SKILL.read_text(encoding="utf8")
 
 
 def test_partial_update_rule_is_present_and_names_the_anti_pattern():
@@ -33,7 +34,11 @@ def test_already_equal_value_rule_forbids_entering_confirm_flow():
     assert "不调写工具" in text, "必须明确禁止对「无需修改」执行写工具"
 
 
-def test_rule_is_in_the_shared_layer_not_only_one_skill():
-    """两条规则必须落在共享层（``references/PROMPT-rules.md``），否则只有某个 skill 生效。"""
-    assert RULES.is_file(), f"共享层 prompt 规则文件不存在：{RULES}"
-    assert RULES.parent.name == "references"
+def test_rules_live_in_the_b_end_skill_not_the_shared_layer():
+    """规则必须落在 **B 端独占** 的 skill 里，**不得**进共享层 —— 共享层会进 C 端 prompt，
+    把 B 端铁律塞进去会无谓撑大消费者侧 prompt（实测：C 端 7 个 profile 越界）。"""
+    assert SKILL.is_file(), f"skill 文件不存在：{SKILL}"
+    assert "确认启用加工项" in _text()
+    shared = SHARED.read_text(encoding="utf8")
+    assert "确认启用加工项" not in shared, "共享层被塞进了 B 端确认卡铁律 ⇒ C 端 prompt 无谓变长"
+    assert "已经相同" not in shared, "共享层被塞进了「值已相同」铁律 ⇒ 同上"
