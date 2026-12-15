@@ -249,7 +249,7 @@
     "**{'panels': panels} if panels is not None else {}",
     "data=(None, meters_fixed_height, f'fixed_height{suffix}', '')"
    ],
-   "source_sha256": "5c69ee005871ae534946a66672e3a42b7104cbbf1d251a9dc4069a7d4c2721b7"
+   "source_sha256": "bf0f14486968059916fa065ebb788cb3caeeb6ccb9a2862bc977e9e447cc249f"
   },
   "customer_manage": {
    "actions": {

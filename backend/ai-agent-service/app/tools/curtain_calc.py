@@ -1954,12 +1954,7 @@ def build_quote(
             fabric_width=math.inf if fabric_widths else fabric_width,
             mounting=mounting,
             has_pattern=has_pattern,
-            pattern_repeat=pattern_repeat,
-            # 🔴 必须透传本租户配置（issue #9861 顺带修）：漏了这一行 ⇒ `_t` 按**引擎默认**卷边算，
-            # 而下面 `else` 分支直接把 `_t` 当最终米数 ⇒ **商家改过的卷边在这条路径上静默不生效**
-            # （改前默认值 = 0.3 时看不出来，因为配不配都算 0.3）。判据 =
-            # `tests/test_production/test_hem_margin_config.py::test_build_quote_honours_the_configured_hem`
-            config=cfg,
+            pattern_repeat=pattern_repeat, config=cfg,  # issue #9861：漏传 ⇒ 卷边按引擎默认算、改过的值静默不生效
         )
         if _plan_inputs and not fabric_widths:
             plan = derive_plan(
