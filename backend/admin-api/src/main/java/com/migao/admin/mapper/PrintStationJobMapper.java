@@ -9,7 +9,7 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 /**
- * 打印站任务（V238，issue #9871）。对应表：{@code print_station_jobs}。
+ * 打印站任务（V240，issue #9871）。对应表：{@code print_station_jobs}。
  */
 @Mapper
 public interface PrintStationJobMapper extends BaseMapper<PrintStationJob> {

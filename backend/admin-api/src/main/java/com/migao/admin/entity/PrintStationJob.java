@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 import java.time.OffsetDateTime;
 
 /**
- * 打印站任务（V238，issue #9871）。对应表：{@code print_station_jobs}。
+ * 打印站任务（V240，issue #9871）。对应表：{@code print_station_jobs}。
  *
  * <p>一条 = 一次「把某张单据打印到某打印站的某台打印机」。状态机：
  * {@code pending → dispatched → printing → succeeded}，任一步失败 → {@code failed}（终态）。

@@ -14,7 +14,7 @@ import org.apache.ibatis.type.JdbcType;
 import java.time.OffsetDateTime;
 
 /**
- * 生意管家打印站（V237，issue #9871）。对应表：{@code print_stations}。
+ * 生意管家打印站（V239，issue #9871）。对应表：{@code print_stations}。
  *
  * <p><b>它是什么</b>：装在带打印机的 Windows 电脑上的常驻小程序（独立仓
  * {@code migao-print-station}），向 MIGAO 注册为<b>一台设备</b> —— 不是 ERP 登录账号：

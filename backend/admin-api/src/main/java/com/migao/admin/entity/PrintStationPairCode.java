@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 import java.time.OffsetDateTime;
 
 /**
- * 打印站配对码（V237，issue #9871）。对应表：{@code print_station_pair_codes}。
+ * 打印站配对码（V239，issue #9871）。对应表：{@code print_station_pair_codes}。
  *
  * <p>管理端（已登录的商家）生成，打印站侧输入 → 兑换长期设备 token。
  * <b>一次性、短时效（10 分钟）</b>：{@code UPDATE … SET used_at = NOW() WHERE code = ? AND used_at IS NULL

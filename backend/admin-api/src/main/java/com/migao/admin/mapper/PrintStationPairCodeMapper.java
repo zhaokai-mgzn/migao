@@ -9,7 +9,7 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 /**
- * 打印站配对码（V237，issue #9871）。对应表：{@code print_station_pair_codes}。
+ * 打印站配对码（V239，issue #9871）。对应表：{@code print_station_pair_codes}。
  *
  * <p>两条手写 SQL 都 {@code @InterceptorIgnore(tenantLine = "true")}：配对码是<b>跨租户全局唯一</b>的
  * 一次性凭据，打印站兑换时**还没有租户上下文</b>（租户只从码行里读，不从请求参数取）。</p>
