@@ -164,7 +164,7 @@ public class ProductionOperationPositionCommandService {
                 .position(ProductionOperationQueryService.COLLAPSE_NEUTRAL_POSITION)
                 .unitPrice(unitPrice)
                 .applicable(true)
-                .status("active")
+                .status(ProductionOperationPosition.STATUS_ACTIVE)
                 .createdAt(now)
                 .updatedAt(now)
                 .deleted(0)

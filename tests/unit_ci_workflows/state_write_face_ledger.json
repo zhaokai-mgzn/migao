@@ -1281,6 +1281,14 @@
       "form": "setStatus",
       "params": "OrderGroup group, Long tenantId",
       "anchor": "order.setStatus(OrderStatusTransitions.COMPLETED); order.setFollowStatus(\"completed\");"
+    },
+    {
+      "table": "production_operation_positions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationPositionCommandService.java",
+      "symbol": "create",
+      "form": "builder",
+      "params": "Map<String, Object> body, Long tenantId",
+      "anchor": "ProductionOperationPosition.builder() .tenantId(tenantId) .logicalName(logicalName)"
     }
   ],
   "bare_literal_baseline": {
