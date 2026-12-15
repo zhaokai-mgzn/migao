@@ -4,6 +4,16 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 打印站可以直接用已装的「观星台终端」了，不再另发一个下载程序（2026-12-15，issue #9871）
+
+- 带打印机的 Windows 电脑装好「观星台终端」后，在终端顶栏「打印站」输入 MIGAO「设置 → 打印站」生成的 6 位配对码即可上线：
+  自动上报本机已安装打印机、保持 SSE 长连接；收到任务后用隐藏 WebView2 打开一次性打印页，按纸型静默出纸并回报结果。
+  设备 token 用 DPAPI 存本机，不落明文。
+- 设置 → 打印站页面说明改为优先用「观星台终端」（独立打印站 `MigaoPrintStation.exe` 仍可用）；服务端协议与打印预览不变。
+- 客户端实现与判据在终端仓 `zhaokai-mgzn/migao-terminal#66`（`check-print-station.py` / `test_print_station_client.py`）；
+  本仓判据：`settings-print-stations.test.tsx`（空态与步骤文案指向「观星台终端」）。
+- 真机出纸（指定打印机 + A4 / 241×140 / 标签纸）仍待在带打印机的 Windows 电脑上验证。
+
 ### 工人档案可以改姓名了（2026-12-15，issue #9911）
 
 - 新增 `PUT /api/admin/workers/{id}/name`（body `{"name":"…"}`，权限沿用 `employee:create`）。

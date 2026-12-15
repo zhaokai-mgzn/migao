@@ -1064,7 +1064,7 @@ function EnterpriseDomainPanel() {
                   <span className="min-w-0">
                     <span className="block text-sm font-medium text-neutral-800">打印站</span>
                     <span className="block text-xs text-neutral-500">
-                      装在带打印机的电脑上，配对后可在打印预览里直接选它的打印机出纸
+                      带打印机的电脑装好「观星台终端」即可配对（独立打印站也可用）；配对后打印预览可选它的打印机出纸
                     </span>
                   </span>
                 </span>

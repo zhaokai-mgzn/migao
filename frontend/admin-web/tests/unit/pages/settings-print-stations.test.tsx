@@ -52,6 +52,7 @@ describe('设置 → 打印站（issue #9871）', () => {
     await waitFor(() =>
       expect(screen.getByTestId('print-stations-empty')).toHaveTextContent('还没有打印站'),
     )
+    expect(screen.getByTestId('print-stations-empty')).toHaveTextContent('观星台终端')
   })
 
   it('generates a one-time pairing code and shows it', async () => {
