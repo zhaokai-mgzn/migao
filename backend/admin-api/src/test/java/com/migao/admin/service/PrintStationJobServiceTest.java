@@ -293,6 +293,30 @@ class PrintStationJobServiceTest {
     }
 
     @Test
+    void resolvePrintPage_publicEntry_switchesTenantBeforeUserLookupAndRestoresIt() {
+        PrintStationJob job = job(77L, 5L, "dispatched");
+        when(jobMapper.selectByTokenHash(sha256Hex("tok-public"))).thenReturn(job);
+        when(jobMapper.consumePrintToken(sha256Hex("tok-public"))).thenReturn(1);
+        when(userService.getUserRoles(any())).thenReturn(List.of("admin"));
+        when(roleService.getUserPermissions("u-1")).thenReturn(List.of("order:detail"));
+        when(jwtTokenProvider.generateShortLivedAccessToken("u-1", 1L, "yjfz02", List.of("admin"),
+                List.of("order:detail"), 300L)).thenReturn("short-token");
+        TenantContext.clear(); // 公开路径：打印站没有商家登录态 ⇒ 进来就是 null
+
+        when(userMapper.selectById("u-1")).thenAnswer(invocation -> {
+            assertThat(TenantContext.getTenantId())
+                    .as("读 user 之前必须已切到任务所属租户（否则租户插件抛 Tenant context not initialized）")
+                    .isEqualTo(1L);
+            return User.builder().id("u-1").tenantId(1L).username("yjfz02").build();
+        });
+
+        PrintPageInfo info = service.resolvePrintPage("tok-public");
+
+        assertThat(info.accessToken()).isEqualTo("short-token");
+        assertThat(TenantContext.getTenantId()).as("公开路径调用后必须还原为空（不许把登录态带出去）").isNull();
+    }
+
+    @Test
     void resolvePrintPage_unknownToken_rejected404() {
         when(jobMapper.selectByTokenHash(sha256Hex("nope"))).thenReturn(null);
 

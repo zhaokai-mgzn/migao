@@ -250,13 +250,16 @@ public class PrintStationJobService {
         if (job.getCreatedBy() == null) {
             return null;
         }
-        User user = userMapper.selectById(job.getCreatedBy());
-        if (user == null) {
-            return null;
-        }
+        // 打印页入口是公开路径（无 JWT）⇒ TenantContext 为空，而 userMapper 走租户插件会拒
+        // （2026-12-15 本机联调实测：Tenant context not initialized ⇒ 500 ⇒ 打印页永远显示「链接无效」）。
+        // ⇒ 在读 user **之前**就切到任务自己的租户；finally 还原成调用前的值（公开路径仍为 null）。
         Long previous = TenantContext.getTenantId();
         TenantContext.setTenantId(job.getTenantId());
         try {
+            User user = userMapper.selectById(job.getCreatedBy());
+            if (user == null) {
+                return null;
+            }
             List<String> roles = userService.getUserRoles(user);
             List<String> permissions = roleService.getUserPermissions(user.getId());
             return jwtTokenProvider.generateShortLivedAccessToken(
