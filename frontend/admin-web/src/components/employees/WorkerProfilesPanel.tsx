@@ -603,7 +603,7 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
     setSavingName(true)
     try {
       await updateWorkerName(nameTarget.id, nameValue.trim())
-      toast.success('姓名已更新（历史报工里的姓名保持原样）')
+      toast.success('姓名已更新（以前的报工单仍显示原姓名）')
       setNameTarget(null)
       loadWorkers()
     } catch (e) {
@@ -1110,7 +1110,7 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
             placeholder="工人姓名"
           />
           <p className="text-xs text-neutral-400">
-            只改显示名。工号、岗位、菜单、工序不变；已生成的报工 / 计件单里的姓名是当时快照，不会跟着改。
+            只改显示名。工号、岗位、菜单、工序不变；已生成的报工 / 计件单里记的是当时那个姓名，不会跟着改。
           </p>
         </div>
       </Modal>
