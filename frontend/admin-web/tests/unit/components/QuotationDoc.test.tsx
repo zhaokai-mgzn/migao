@@ -30,7 +30,7 @@ import {
   paperTextOf,
 } from '@/lib/print-doc-paper'
 import { paperLineSubtotal } from '@/lib/order-amount'
-import { processingPaperLine } from '@/lib/processing-item-text'
+import { processingPaperColumn } from '@/lib/processing-item-text'
 import type { Order, OrderItem } from '@/types'
 /**
  * 报价单（可打印纸质文档，issue #4965）—— 照真实报价单 A4 制式（亿家纺织 CSO260918-03182）。
@@ -55,10 +55,11 @@ import type { Order, OrderItem } from '@/types'
  * 原夹具用的 `productCode` / `color` **都不在响应里**，正是纸面货号/颜色恒空的原因。
  *
  * 🔴 **加工项绑套**（issue #7891，用户 2026-10-27 逐字「销售单和报价单都缺了加工项」）：
- * issue #9981（用户 2026-12-16 截图 + 逐字「把帘种放到第一列,加工项作为一列展示，放置到尺寸后面」）：
+ * issue #9981（用户 2026-12-16 截图 + 逐字「把帘种放到第一列,加工项作为一列展示，放置到尺寸后面」+
+ * 同日补充「加工项里面的内容都加黑加粗，移除各6.3这种文字，只保留加工项名称」）：
  * 明细 9 列 = `帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 加工项 | 数量(米) | 单价(元/米) | 小计`；
- * 「加工项」列在「尺寸」之后，内容 = 水洗唛式 `加工项：… · 特殊选项：…`（两样**同一栏**），
- * 文案**只**来自 `lib/processing-item-text.ts`（与销售单 / 发货单 / 加工单同一份构建器）；
+ * 「加工项」列在「尺寸」之后，内容 = `processingPaperColumn()`：只留**加工项名称**（不带数量），
+ * 特殊选项同格保留（`特殊选项：…`），整格**加粗**；文案**只**来自 `lib/processing-item-text.ts`；
  * 原加工项子行（`quotation-set-processing-*`）退场；布料行 / 无加工项的套 ⇒ 该格为空
  * （不印「加工项：—」占位）。判据见 describe「⑫ 加工项独立成列」；
  * 既有「加工费」行与金额判据**一条都不许变**。
@@ -560,7 +561,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
         [index]?.querySelector('tbody tr')
         ?.querySelectorAll('td')[5] ?? null
 
-    it('每套一列：内容 = 水洗唛式「加工项：… · 特殊选项：…」（加工项与特殊选项同一栏）', () => {
+    it('每套一列：只留加工项名称（不带数量）+ 特殊选项同格，整格加粗', () => {
       const info = {
         curtainType: '布帘',
         colorName: '米白',
@@ -573,10 +574,15 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       }
       render(<QuotationDoc order={buildOrder({ items: [buildItem({ processingInfo: info })] })} />)
       const cell = setProcessing(0)
-      // 内容逐字：加工项 + 特殊选项**同一栏**（用户逐字「都放在加工项那一栏里面」）
-      expect(cell?.textContent?.trim()).toBe('加工项：定型、韩褶 各 12.5 · 特殊选项：拼2次-布')
+      // 内容逐字（用户 2026-12-16 补充）：只留加工项名称 + 特殊选项同格；「各 6.3」这类数量文案移除
+      expect(cell?.textContent?.trim()).toBe('定型、韩褶 · 特殊选项：拼2次-布')
+      expect(cell?.textContent).not.toContain('12.5')
+      expect(cell?.textContent).not.toContain('各')
+      expect(cell?.textContent).not.toContain('加工项：')
+      // 整格加粗（用户逐字「加工项里面的内容都加黑加粗」）
+      expect(cell?.className).toContain('font-bold')
       // 文案**只**来自共享构建器（组件里另拼一份 ⇒ 与上面那条会在同一次改动里分叉）
-      expect(cell?.textContent?.trim()).toBe(processingPaperLine(info))
+      expect(cell?.textContent?.trim()).toBe(processingPaperColumn(info))
       // 位置：表头第 6 列 = 加工项（尺寸之后），面料行同 index；子行形态已退场
       const head = doc()!.querySelector('.quotation-set thead tr') as HTMLElement
       expect(Array.from(head.querySelectorAll('th')).map((th) => th.textContent?.trim())[5]).toBe('加工项')
@@ -609,8 +615,8 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
         fee: rows.findIndex((tr) => tr.querySelector('td')?.textContent?.trim() === '加工费'),
       }
       expect(indexes).toEqual({ fabric: 0, fee: 1 })
-      // 加工项落在面料行第 6 格；既有「加工费」行的单价 / 数量 / 小计**逐字不变**
-      expect(setProcessing(0)?.textContent?.trim()).toBe('加工项：定型 7.3')
+      // 加工项落在面料行第 6 格（只留名称，不带 7.3）；既有「加工费」行的单价 / 数量 / 小计**逐字不变**
+      expect(setProcessing(0)?.textContent?.trim()).toBe('定型')
       expect(feeRowCells()).toEqual(['加工费', '', '7.3', '7.00', '51.10'])
       expect(docText()).toContain('本套金额 275.94')
     })
@@ -641,8 +647,8 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
           })}
         />
       )
-      expect(setProcessing(0)?.textContent?.trim()).toBe('加工项：定型 3')
-      expect(setProcessing(1)?.textContent?.trim()).toBe('加工项：打孔 4')
+      expect(setProcessing(0)?.textContent?.trim()).toBe('定型')
+      expect(setProcessing(1)?.textContent?.trim()).toBe('打孔')
       // 反向：串套（把别人的活印到这一套纸上）当场红
       expect(setProcessing(0)?.textContent).not.toContain('打孔')
       expect(setProcessing(1)?.textContent).not.toContain('定型')
@@ -670,7 +676,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       )
       expect(setProcessing(0)?.textContent?.trim() ?? '').toBe('')
       expect(setProcessing(1)?.textContent?.trim() ?? '').toBe('')
-      expect(setProcessing(2)?.textContent?.trim()).toBe('加工项：定型 6')
+      expect(setProcessing(2)?.textContent?.trim()).toBe('定型')
       // 每套只有面料行（1 行；加工项列不再起子行）
       const blocks = Array.from(doc()!.querySelectorAll('.quotation-set'))
       expect(blocks[0].querySelectorAll('tbody tr')).toHaveLength(1)

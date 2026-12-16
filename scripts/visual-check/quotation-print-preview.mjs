@@ -15,7 +15,8 @@ import { chromium } from 'playwright'
 // 判据（人 / AI 读图）：① 表头**没有**「品名」；② 表头与数据列逐列对齐（小计在最后一列）；
 // ③ 明细**没有**「工艺」行；④ 不用横向滚动就能看全 9 列；
 // ⑤ 列序 = 帘种 / 货号 / 颜色 / 门幅 / 尺寸 / 加工项 / 数量(米) / 单价(元/米) / 小计；
-// ⑥ 加工项列有文案、且不再出现加工项子行（issue #9981）。
+// ⑥ 加工项列有文案、且不再出现加工项子行（issue #9981）；
+// ⑦ 加工项列只留名称（不带「各 6」数量）、内容加粗（用户 2026-12-16 补充）。
 const BASE = process.env.VISUAL_BASE || 'http://127.0.0.1:3127'
 
 const ORDER = {
@@ -117,6 +118,8 @@ const probe = await page.evaluate(() => {
     (tr) => tr.querySelector('td')?.textContent?.trim() !== '加工费'
   )
   const fabricCells = Array.from(fabricRow?.querySelectorAll('td') ?? []).map((td) => td.textContent?.trim() ?? '')
+  const processingCell = fabricRow?.querySelectorAll('td')[5]
+  const processingCellWeight = processingCell ? getComputedStyle(processingCell).fontWeight : ''
   return {
     headOverflow,
     heads,
@@ -128,6 +131,9 @@ const probe = await page.evaluate(() => {
     processingColumnIndex: heads.indexOf('加工项'),
     sizeColumnIndex: heads.indexOf('尺寸'),
     processingCellText: fabricCells[5] ?? '',
+    processingCellWeight,
+    processingCellBold: Number(processingCellWeight) >= 600,
+    processingCellHasQuantities: /各\s*\d/.test(fabricCells[5] ?? ''),
     hasProcessingSubRow: Boolean(area?.querySelector('[data-testid^="quotation-set-processing-"]')),
     scrollWidth: area?.scrollWidth ?? 0,
     clientWidth: area?.clientWidth ?? 0,

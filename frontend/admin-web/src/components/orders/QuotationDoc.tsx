@@ -7,7 +7,7 @@ import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
 import { fabricSubtotal, paperLineSubtotal } from '@/lib/order-amount'
 import { readFeeDetail } from '@/lib/order-fee-display'
 // 加工项文案的**单一来源**（与销售单 / 发货单 / 加工单同一份构建器，issue #7891）
-import { processingPaperLine } from '@/lib/processing-item-text'
+import { processingPaperColumn } from '@/lib/processing-item-text'
 import { usePaymentQrcodes } from '@/lib/use-payment-qrcodes'
 import { PaperDocTitle } from './PaperDocTitle'
 import { printBodyFontPt, printContentInsetCss, printPageRule } from '@/lib/print-media'
@@ -100,10 +100,11 @@ import type { Order, OrderItem, PaymentQrcodeMap } from '@/types'
  * 12. **加工项绑套、独立成列**（issue #7891，用户 2026-10-27 逐字「销售单和报价单都缺了加工项」+
  *    「发货单的加工项需要和商品绑定，比如如果是成品帘，一览展示商品，商品下面是加工项，
  *    展示内容参考水洗唛的那种格式，还有特殊选项也要放上去，都放在加工项那一栏里面」；
- *    issue #9981，用户 2026-12-16 逐字「加工项作为一列展示，放置到尺寸后面」）：
+ *    issue #9981，用户 2026-12-16 逐字「加工项作为一列展示，放置到尺寸后面」+ 同日补充
+ *    「加工项里面的内容都加黑加粗，移除各6.3这种文字，只保留加工项名称」）：
  *    每套面料行的**第 6 列**（「尺寸」之后）为「加工项」列，内容 = `lib/processing-item-text.ts` 的
- *    `processingPaperLine(item.processingInfo)` —— 水洗唛式单行
- *    `加工项：定型、韩褶 各 6.3 · 特殊选项：拼2次-布`（加工项与特殊选项**同一栏**）；
+ *    `processingPaperColumn(item.processingInfo)` —— **只留加工项名称**（`定型、韩褶`，不带数量），
+ *    特殊选项仍同格保留（`特殊选项：拼2次-布`），整格**加粗**；
  *    原加工项子行（`quotation-set-processing-{index}`，单格 `colSpan=8`）自 #9981 退场。
  *    🔴 **文案单一来源**：与销售单 / 发货单 / 加工单**同一份**构建器 —— 本组件不另拼一份
  *    （各拼一份 = 同一张订单的「做哪些活」在纸上长得不一样）。
@@ -377,9 +378,9 @@ function SetBlock({ item, index, total }: { item: OrderItem; index: number; tota
   const feeDetail = readFeeDetail(item.processingInfo)
   const feeUnitPrice = numberOrNull(feeDetail?.unit_price)
   const feeMeters = numberOrNull(feeDetail?.meters)
-  // 加工项子行（issue #7891）：文案**只**取 `lib/processing-item-text.ts`（与销售单 / 发货单 /
-  // 加工单同一份构建器）；空串 = 本套没有加工项（布料行、存量单）⇒ 整块不渲染。
-  const processingLine = processingPaperLine(item.processingInfo)
+  // 加工项列（issue #7891 → #9981）：文案**只**取 `lib/processing-item-text.ts` 的列形态
+  // （只留加工项名称、不带数量；特殊选项同格）；空串 = 本套没有加工项（布料行、存量单）⇒ 该格为空。
+  const processingCell = processingPaperColumn(item.processingInfo)
 
   return (
     <div className="quotation-set mb-3">
@@ -419,10 +420,11 @@ function SetBlock({ item, index, total }: { item: OrderItem; index: number; tota
             <DocTd>{sku.color}</DocTd>
             <DocTd>{sku.doorWidth}</DocTd>
             <DocTd>{size}</DocTd>
-            {/* 加工项列（#9981）：文案**只**取 `lib/processing-item-text.ts` 的 `processingPaperLine()`
-                （与销售单 / 发货单 / 加工单同一份构建器）；空串 = 这一套没有加工项 ⇒ 该格为空
-                （不印空行、不印「加工项：—」占位）。特殊选项与加工项**同一格**（issue #7891）。 */}
-            <DocTd>{processingLine}</DocTd>
+            {/* 加工项列（#9981）：文案**只**取 `lib/processing-item-text.ts` 的 `processingPaperColumn()`
+                —— 只留加工项名称（不带「各 6.3」这类数量），特殊选项与加工项**同一格**（issue #7891），
+                整格加粗（用户 2026-12-16 补充裁定）；空串 = 这一套没有加工项 ⇒ 该格为空
+                （不印空行、不印「加工项：—」占位）。 */}
+            <DocTd className="font-bold">{processingCell}</DocTd>
             <DocTd align="right">{quantity ?? ''}</DocTd>
             <DocTd align="right">{formatAmount(item.unitPrice)}</DocTd>
             {/* 面料行小计 = **面料金额**（服务端 `amount` 优先，见 `fabricSubtotal`）——
@@ -502,10 +504,12 @@ function DocTd({
   children,
   align = 'left',
   colSpan,
+  className,
 }: {
   children: React.ReactNode
   align?: 'left' | 'right'
   colSpan?: number
+  className?: string
 }) {
   return (
     <td
@@ -513,6 +517,7 @@ function DocTd({
       className={[
         'border border-neutral-400 px-1.5 py-1 align-top break-words whitespace-pre-line',
         align === 'right' ? 'text-right' : 'text-left',
+        className || '',
       ].join(' ')}
     >
       {children}

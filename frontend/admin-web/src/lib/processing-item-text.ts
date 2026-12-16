@@ -145,3 +145,21 @@ export function processingPaperLine(info: unknown): string {
     .map((row) => `${row.label}：${row.value}`)
     .join(' · ')
 }
+
+/**
+ * 表格列形态（issue #9981 / 用户 2026-12-16 补充裁定，报价单「加工项」列）：
+ * 只印**加工项名称**（`定型、韩褶`），**不带数量**（`各 6.3` 这类文案不印）；
+ * 特殊选项仍与加工项**同一格**（保留 `特殊选项：…` 标签）。全都没有 ⇒ `''`。
+ */
+export function processingPaperColumn(info: unknown): string {
+  const names = processingItemsOf(info)
+    .map((item) => (typeof item.name === 'string' ? item.name.trim() : ''))
+    .filter((name) => name !== '')
+  const optionsText = specialOptionsTextOf(info)
+  return [
+    names.length > 0 ? names.join('、') : '',
+    optionsText !== '' ? `特殊选项：${optionsText}` : '',
+  ]
+    .filter((part) => part !== '')
+    .join(' · ')
+}
