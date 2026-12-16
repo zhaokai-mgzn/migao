@@ -73,8 +73,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # 与 deploy-frontend.yml / deploy-admin-api.yml 同一台 SWAS 实例（测试环境）
-  SWAS_INSTANCE_ID: b23c69e599524b1da719734f72e6a0e3
+  # 发布目标实例：test = 与 deploy-frontend 同一台；prod = 生产实例（issue #8996 / terminal-publish.yml 同值）
+  # 🔴 2026-12-16：改前 prod 分支读 `vars.PROD_SWAS_INSTANCE_ID`（仓库级变量未配置）⇒ 空值 ⇒
+  #    `swas-h5-publish-ci.sh` 当场「缺少 SWAS 实例 ID」；测试域能发、生产域发不出去。
+  SWAS_INSTANCE_ID: ${{ inputs.target == 'prod' && 'c0080f77c8e24ad99f3eb3ebff753c18' || 'b23c69e599524b1da719734f72e6a0e3' }}
   SWAS_REGION: cn-hangzhou
   # 静态根（= deploy/swas/nginx.conf 里 app.migaozn.com 的 root）；**只收敛其 w/ 子树**
   H5_STATIC_ROOT: /opt/migao-deploy/h5
@@ -83,6 +85,9 @@ env:
 jobs:
   publish:
     name: publish worker-h5 → /w/ + identity assertions
+    # 🔴 生产凭据（PROD_ALIYUN_*）挂在 `production` environment 上（与 terminal-publish.yml 同源）；
+    #    不声明 environment 时 prod 分支的 secrets 解析为空。该环境当前无审批规则，对 test 无影响。
+    environment: production
     runs-on: ubuntu-latest
     # 发布本身是秒级（curl 拉 tar.gz + 拷文件），给足 runner 排队/慢启动余量即可
     timeout-minutes: 15
@@ -108,7 +113,7 @@ jobs:
       - name: Resolve target (test / prod)
         run: |
           if [ "${{ inputs.target }}" = "prod" ]; then
-            echo "TARGET_INSTANCE=${{ vars.PROD_SWAS_INSTANCE_ID }}" >> "$GITHUB_ENV"
+            echo "TARGET_INSTANCE=${{ env.SWAS_INSTANCE_ID }}" >> "$GITHUB_ENV"
             echo "TARGET_URL=https://app.cytda.com" >> "$GITHUB_ENV"
           else
             echo "TARGET_INSTANCE=${{ env.SWAS_INSTANCE_ID }}" >> "$GITHUB_ENV"
