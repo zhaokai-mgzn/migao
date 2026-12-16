@@ -988,7 +988,7 @@ function header(state) {
 
 function loginView(state) {
   return `<section class="wh5-card">
-    <h1 class="wh5-title">工人报工</h1>
+    <h1 class="wh5-title">观星台终端</h1>
     <p class="wh5-sub">工号 + PIN 登录（手机 / PAD 均可，无需微信）</p>
     ${state.error ? `<p class="wh5-error" id="wh5-error">${esc(state.error)}</p>` : ''}
     <label class="wh5-label">企业编码（向商家索取）<input id="wh5-enterprise-code" class="wh5-input" inputmode="text" autocomplete="organization" value="${esc((state.enterpriseCode != null ? state.enterpriseCode : ''))}" /></label>
