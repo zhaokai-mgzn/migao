@@ -11,6 +11,10 @@
 | 2 | **不再是 302 的目标**：纸码 `/s/<短码>` `/o/<短码>` 的服务端 302 落到 `/b/report/`（该前缀在 nginx 里**内部** rewrite 到 `/w/` 这一份页面，URL 始终在 `/b` 下） | `backend/admin-api/src/main/java/com/migao/admin/service/WorkerShortLinkService.java` 的 `REPORT_PAGE_PATH` |
 | 3 | **没有任何链接指向 `/w/`**：bmini（商家端 / 小程序 / 工人工作台）里不许出现把用户送到 `/w/` 的跳转 | 判据 `tests/unit_ci_workflows/test_w_compat_period.py` |
 
+> **导航入口例外（2026-12-17，issue #10010，用户明确要求）**：`/w/` 的**登录卡**在 Windows / Mac 桌面端显示一个
+> 「企业员工登录 → 生意管家商家后台」的**导航入口**（`target=_blank` 打开同环境 `merchant.<域>/login`；Android / iOS 不渲染）。
+> 它不是新工人面、不改登录 / 报工流程，只是桌面终端把员工引到商家后台的出口；新工人页面仍一律做在 bmini-app。
+
 「兼容期」保留的**唯一**通道 = **旧码直连**：已印出的纸上码被扫到时，服务端照旧 302；
 工人手里存着的 `/w/?t=<token>` 书签 / 历史记录照旧 200 且仍能进裁高页（`machine.html`）。
 **这条通道是消费者的，不是产品的**：不许拿它当新入口用。

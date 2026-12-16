@@ -50,6 +50,9 @@ export function initialState() {
     // 本机能力（**第三轴**，issue #8609）：装配层把壳注入的 `window.migaoTerminal` **原样**放这里。
     // `null` = 没有壳 / 桥没接上 ⇒ `terminalCapabilities` 一律当「没有该能力」（fail-closed）。
     terminal: null,
+    // 桌面端「企业员工登录 → 生意管家商家后台」入口 URL（issue #10010）：装配层按 OS + location 派生；
+    // 空串 = 不渲染（Android / iOS 移动端不显示，移动终端不需要这个功能）。
+    employeeLoginUrl: '',
     // 质检（issue #7162 / #7973）：最新判定 + 记录列表（`records`）/ 读取中 / 读失败；
     // qualityForm = 展开中的录入表单（`recheck=true` = 从「待复检」里点的【复检仍有问题】）
     quality: null,
@@ -986,10 +989,24 @@ function header(state) {
   </header>${pageNoticeBanner(state)}${workerEntriesBar(state)}`
 }
 
+/** 桌面端「企业员工登录 → 生意管家商家后台」强引导入口（issue #10010）；无 URL ⇒ 不渲染。 */
+function employeeEntry(state) {
+  const url = state.employeeLoginUrl || ''
+  if (!url) return ''
+  return `<a class="wh5-employee-entry" id="wh5-employee-login" href="${esc(url)}" target="_blank" rel="noopener">
+    <span class="wh5-employee-entry-copy">
+      <span class="wh5-employee-entry-title">企业员工登录</span>
+      <span class="wh5-employee-entry-sub">用员工账号打开生意管家（管理打印站等）</span>
+    </span>
+    <span class="wh5-employee-entry-arrow" aria-hidden="true">→</span>
+  </a>`
+}
+
 function loginView(state) {
   return `<section class="wh5-card">
     <h1 class="wh5-title">生意管家终端</h1>
     <p class="wh5-sub">工号 + PIN 登录（手机 / PAD 均可，无需微信）</p>
+    ${employeeEntry(state)}
     ${state.error ? `<p class="wh5-error" id="wh5-error">${esc(state.error)}</p>` : ''}
     <label class="wh5-label">企业编码（向商家索取）<input id="wh5-enterprise-code" class="wh5-input" inputmode="text" autocomplete="organization" value="${esc((state.enterpriseCode != null ? state.enterpriseCode : ''))}" /></label>
     <label class="wh5-label">工号<input id="wh5-worker-no" class="wh5-input" inputmode="text" autocomplete="username" /></label>

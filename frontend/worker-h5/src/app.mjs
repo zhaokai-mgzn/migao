@@ -11,6 +11,7 @@
 //   ③ 闲置登出 —— 定时器 + `visibilitychange` 双保险（PAD 常被切到别的 App，只靠定时器会漏）。
 
 import { createApi, PAGES_UNREAD, SESSION_EXPIRED } from './api.mjs'
+import { isDesktopComputer, merchantLoginUrlFrom } from './desktop-entry.mjs'
 import { installFlexGapFallback } from './flex-gap.mjs'
 import { deviceHomeFromLocation, enterpriseCodeFromLocation, normalizeEnterpriseCode, parseScanInput } from './scan-input.mjs'
 import {
@@ -191,7 +192,19 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
   // `terminal` 入参只为测试注入（`undefined` = 没传，去读全局；`null` = 显式"没有桥"）。
   const bridge = win != null ? win.migaoTerminal : null
   const injected = terminal === undefined ? (bridge != null ? bridge : null) : terminal
-  let state = { ...initialState(), enterpriseCode: (urlEnterpriseCode != null ? urlEnterpriseCode : ''), terminal: injected }
+  // 桌面端「企业员工登录 → 生意管家商家后台」入口（issue #10010）：
+  // 仅 Windows/Mac 电脑生成 URL；Android/iOS 为 ''（登录卡不渲染该入口）。
+  const nav = win != null ? win.navigator : null
+  const employeeLoginUrl = isDesktopComputer(
+    nav != null ? nav.userAgent : '',
+    nav != null ? nav.maxTouchPoints : 0,
+  ) ? merchantLoginUrlFrom(href) : ''
+  let state = {
+    ...initialState(),
+    enterpriseCode: (urlEnterpriseCode != null ? urlEnterpriseCode : ''),
+    terminal: injected,
+    employeeLoginUrl,
+  }
   let idleTimer = null
   let aliveInFlight = false // 单飞：同一时刻最多一个对账在飞
   let lastAliveAt = 0 // 节流：两次对账的最小间隔（毫秒）
@@ -252,7 +265,8 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
   }
 
   const dispatch = (action) => {
-    state = reduce(state, action)
+    // 设备环境字段（不是会话态）：logout 回到 initialState 后也要保留，否则登出就再也看不到登录页的桌面入口。
+    state = { ...reduce(state, action), employeeLoginUrl }
     if (action.type === 'resolved') armIdle((state.view == null ? void 0 : state.view.idle_minutes))
     draw()
   }
