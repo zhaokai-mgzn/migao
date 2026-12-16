@@ -127,7 +127,7 @@ class MobileSurfacesTest {
     }
 
     @Test
-    @DisplayName("一个码都没有的员工 ⇒ 仍看得见「问黄金策 / 我的」（无码项），看不到数据/坐席")
+    @DisplayName("一个码都没有的员工 ⇒ 仍看得见「问生意管家 / 我的」（无码项），看不到数据/坐席")
     void zeroCodesKeepsCodelessTabs() {
         assertThat(tabKeys(List.of())).containsExactly("chat", "profile");
     }

@@ -1,7 +1,7 @@
 """persona 身份层文件选择（issue #7292）。
 
 身份层原先是**所有 persona 共用的** `base/identity.md` ⇒ C 端每轮都带
-「你是黄金策，商家后台的 AI 管家」开场，而米宝身份只排在 Layer 4 inline。
+「你是生意管家，商家后台的 AI 管家」开场，而米宝身份只排在 Layer 4 inline。
 单一职责：只回答「这个 persona 该读哪个身份文件」，不做读取、不做渲染。
 依赖方向：无（纯映射 + 纯函数）；`base_skill` 单向 import 本模块，
 本模块**不得**在顶层 import `base_skill`（加载期成环）。

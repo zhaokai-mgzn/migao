@@ -785,11 +785,11 @@ describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
     const name = await screen.findByLabelText('公司名称')
     expect(screen.queryByRole('button', { name: '保存' })).not.toBeInTheDocument()
     expect(screen.getByText(/修改后自动保存/)).toBeInTheDocument()
-    fireEvent.change(name, { target: { value: '观星台布艺' } })
+    fireEvent.change(name, { target: { value: '生意管家布艺' } })
     fireEvent.blur(name)
     await waitFor(() =>
       expect(mockUpdateSettings).toHaveBeenCalledWith(
-        expect.objectContaining({ companyName: '观星台布艺' }),
+        expect.objectContaining({ companyName: '生意管家布艺' }),
       ),
     )
     const code = screen.getByPlaceholderText('如 caiyuan')
@@ -809,11 +809,11 @@ describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
     render(<SettingsPage />)
     const input = await screen.findByDisplayValue('智能客服')
     await user.clear(input)
-    await user.type(input, '观星台助手')
+    await user.type(input, '生意管家助手')
     fireEvent.blur(input)
     await waitFor(() =>
       expect(mockUpdateAiConfig).toHaveBeenCalledWith(
-        expect.objectContaining({ botName: '观星台助手' }),
+        expect.objectContaining({ botName: '生意管家助手' }),
       ),
     )
     expect(toast.success).toHaveBeenCalledWith('AI 客服名称已保存')

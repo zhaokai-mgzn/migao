@@ -106,7 +106,7 @@ function screen() {
         position_kind: '布帘',
         position_name: '布帘',
         scanned: true,
-        brand: '观星台',
+        brand: '生意管家',
         product_name: '全遮光布窗帘',
         width: 3.5,
         height: 2.7,

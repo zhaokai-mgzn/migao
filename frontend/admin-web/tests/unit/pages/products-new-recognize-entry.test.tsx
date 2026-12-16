@@ -178,7 +178,7 @@ describe('#5918 新增商品页：识别入口的落点与功能', () => {
     expect(screen.getByTestId('image-recognize-draft')).toBeTruthy()
     expect(screen.queryByTestId('form-interpret-card')).toBeNull()
 
-    // 点「生成」→ 一次性推理：targetType / 图片地址 / 空的补充要求逐字断言（快通道不依赖黄金策）
+    // 点「生成」→ 一次性推理：targetType / 图片地址 / 空的补充要求逐字断言（快通道不依赖生意管家）
     const generate = screen.getByTestId('image-recognize-generate') as HTMLButtonElement
     await waitFor(() => expect(generate.disabled).toBe(false))
     fireEvent.click(generate)

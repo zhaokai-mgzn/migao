@@ -81,7 +81,7 @@ class EmployeeManageTool(BaseTool):
     # 权限码（admin-api 目录）：`AdminUserController` 类级 `@RequirePermission("employee:list")`，
     # 写端点（`POST /api/admin/users` 与 `PUT /api/admin/users/{id}`）为 `employee:create`。
     # 粗筛取两码并集（任一命中即可进入工具），**action 级复检**在 execute 内按端点注解收严
-    # （防止仅持读码的员工借黄金策建号/改号）。不用 allowed_roles —— 手写角色白名单
+    # （防止仅持读码的员工借生意管家建号/改号）。不用 allowed_roles —— 手写角色白名单
     # 会与目录漂移（#4106 F4）。
     required_permissions = ["employee:list", "employee:create"]
     read_only = False
@@ -191,7 +191,7 @@ class EmployeeManageTool(BaseTool):
 
         # 细粒度权限（与 `AdminUserController` 的 `@RequirePermission` 逐端点对齐）：
         # 查询类 action 要 employee:list，写 action（create/update）要 employee:create。
-        # 防的是「只持读码的员工」借黄金策建号/改号（#4147 G2 的同款两段式）。
+        # 防的是「只持读码的员工」借生意管家建号/改号（#4147 G2 的同款两段式）。
         required = "employee:list" if action in self.read_only_actions else "employee:create"
         if "*" not in (context.permissions or []) and required not in (context.permissions or []):
             # 门禁**之外**的动作级拒绝 ⇒ 必须自己走共享构造点带码（issue #4147 G2；

@@ -1,6 +1,6 @@
 // case_ids: UI-082
 /**
- * MibaoLogo 组件测试 —— 「黄金策」侧的机器人头像图标（issue #9306）。
+ * MibaoLogo 组件测试 —— 「生意管家」侧的机器人头像图标（issue #9306）。
  *
  * 为什么补这条：本单把该组件的注释文案改了（旧品牌名退役），而 Growth Gate 对
  * `frontend/admin-web/src/components/**\/*.tsx` 的改动要求同名单测 —— 该组件此前**没有测试文件**
@@ -15,7 +15,7 @@ import { render } from '@testing-library/react'
 
 import { MibaoLogo } from '@/components/icons/MibaoLogo'
 
-describe('MibaoLogo（黄金策 AI 助手图标）', () => {
+describe('MibaoLogo（生意管家 AI 助手图标）', () => {
   it('按 size 渲染正方形 svg，viewBox 固定 0 0 80 80', () => {
     const { container } = render(<MibaoLogo size={48} />)
     const svg = container.querySelector('svg') as SVGSVGElement

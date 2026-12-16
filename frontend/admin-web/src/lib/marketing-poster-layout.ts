@@ -193,7 +193,7 @@ export function layoutMarketingPoster(view: MarketingPosterView): PosterLayout {
   ops.push({ kind: 'rect', x: 0, y: 0, w: POSTER_WIDTH, h: POSTER_HEIGHT, color: PAPER })
   ops.push({ kind: 'rect', x: 0, y: 0, w: POSTER_WIDTH, h: 84, color: INK })
   ops.push({
-    kind: 'text', text: '黄金策 · 商品海报', x: PADDING, y: 30, fontPx: 22,
+    kind: 'text', text: '生意管家 · 商品海报', x: PADDING, y: 30, fontPx: 22,
     weight: 'bold', color: GOLD, align: 'left',
   })
 
@@ -260,7 +260,7 @@ export function layoutMarketingPoster(view: MarketingPosterView): PosterLayout {
   // 页脚
   ops.push({ kind: 'rect', x: 0, y: 968, w: POSTER_WIDTH, h: 32, color: INK })
   ops.push({
-    kind: 'text', text: '黄金策 · 智慧经营', x: PADDING, y: 974, fontPx: 18,
+    kind: 'text', text: '生意管家 · 智慧经营', x: PADDING, y: 974, fontPx: 18,
     weight: 'normal', color: '#E8D3A2', align: 'left',
   })
 

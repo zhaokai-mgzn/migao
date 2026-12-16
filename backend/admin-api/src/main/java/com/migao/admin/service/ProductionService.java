@@ -986,7 +986,7 @@ public class ProductionService {
     }
 
     /**
-     * 黄金策生产进度（冻结契约，并行包消费）：{order_no, status, status_text, progress_percent,
+     * 生意管家生产进度（冻结契约，并行包消费）：{order_no, status, status_text, progress_percent,
      * current_operation, pending_operations, total_operations, done_operations, expected_delivery_date}。
      * 无加工单/无实例时为「未开始」态而不是错误态（current_operation 为空串，交期为 null）。
      *
@@ -1048,7 +1048,7 @@ public class ProductionService {
     }
 
     /**
-     * 黄金策加工单「过程明细」（冻结契约，issue #4201）：{order_no, processing_order_no,
+     * 生意管家加工单「过程明细」（冻结契约，issue #4201）：{order_no, processing_order_no,
      * processing_status, operations:[...], work_logs:[...], totals:{...}}。
      *
      * <p>回答「下料（裁剪组）做到哪一步 / 谁报的 / 合格-返工-报废各多少」—— 用户裁定
@@ -1535,7 +1535,7 @@ public class ProductionService {
      *   <li><b>有工人身份</b>（工人端发货 / 工人端质检）⇒ 走既有 {@link #applyReport} ——
      *       与扫码报工**同一份**记账口径（单价快照 / 完工时刻 / 报工身份 / 旁路账）⇒ 产生计件工资，
      *       记给该工人；</li>
-     *   <li><b>无工人身份</b>（商家/生产端发货、观星台员工录质检）⇒ 只推进工序
+     *   <li><b>无工人身份</b>（商家/生产端发货、生意管家员工录质检）⇒ 只推进工序
      *       （CAS + {@code done_at} + 加工单完工判定），**不写 {@code production_work_logs}、不计件**
      *       —— 「商家端不计件」是裁定，不是漏写。</li>
      * </ul>
@@ -1832,7 +1832,7 @@ public class ProductionService {
      *
      * <p>🔴 <b>不落报工、不计件</b>（与「不需要质检按钮」一致）：用户裁定质检默认合格 ⇒ 没有一位工人
      * 对这条完成动作负责，因此不写 {@code production_work_logs}、不产生计件金额。
-     * 观星台/质检员若照旧录「合格」判定，会走 {@code DocumentOperationLinkage#completeQualityOperation}
+     * 生意管家/质检员若照旧录「合格」判定，会走 {@code DocumentOperationLinkage#completeQualityOperation}
      * 的**既有**路径（那条路径有计件，本方法此时看到的已是做满行 ⇒ 幂等跳过）。</p>
      *
      * <p>只在 {@code done_qty < qty} 时推进；CAS（{@code advanceDoneQtyIfUnchanged}）兜并发
@@ -2411,7 +2411,7 @@ public class ProductionService {
     }
 
     /**
-     * 工人计件（黄金策查询，冻结契约）：{worker_name, period, total, details:[{operation, qty, amount}]}。
+     * 工人计件（生意管家查询，冻结契约）：{worker_name, period, total, details:[{operation, qty, amount}]}。
      * period=YYYY-MM 时按 work_date 当月首末（含端点）过滤；返工/报废不计件。
      */
     public Map<String, Object> workerPiecework(String workerName, String period, Long tenantId) {
@@ -2871,7 +2871,7 @@ public class ProductionService {
         view.put("done_qty", nz(op.getDoneQty()));
         // 报工三态数量（issue #7140，**只加不改**）：合格 / 返工 / 报废。
         // 🔴 返工 / 报废**既不推进进度也不计件**（既有口径，一字未改）—— 但它们是**质量读数**：
-        // 此前只有米宝答得出（agent 的 worklog 读面），商家在观星台的生产明细上**看不到**。
+        // 此前只有米宝答得出（agent 的 worklog 读面），商家在生意管家的生产明细上**看不到**。
         // 缺报工 ⇒ 0（「没有这一笔」是真事实，与本面 `done_qty` 的既有读法一致）。
         view.put("qualified_qty", qty == null ? BigDecimal.ZERO : qty.qualified);
         view.put("rework_qty", qty == null ? BigDecimal.ZERO : qty.rework);

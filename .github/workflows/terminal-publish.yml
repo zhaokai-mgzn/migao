@@ -1,7 +1,7 @@
 name: Publish terminal (/terminal/ → app.migaozn.com 或 app.cytda.com)
 
 # ── 为什么需要这条腿（issue #8195）─────────────────────────────────────────────
-# 观星台终端（车间一体机 Windows EXE / 工人手持机 Android APK）此前**没有任何发布通路**：
+# 生意管家终端（车间一体机 Windows EXE / 工人手持机 Android APK）此前**没有任何发布通路**：
 #   · 终端程序的更新检查地址写死为 `https://app.migaozn.com/terminal/latest.json`（Windows）
 #     与 `/terminal/android/latest.json`（Android），而 nginx 里 `/terminal` **0 命中**
 #     ⇒ 请求落进 `location /` 的 SPA fallback：HTTP 200 + 一页 C 端米宝 HTML（假 200，监控不红）；

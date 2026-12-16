@@ -99,7 +99,7 @@ class TestExtractFieldsProduct:
     def test_product_fixture_maps_to_an_exact_field_table(self):
         fields = extract_fields("product", PRODUCT_VISION_FIXTURE)
         # 🔴 issue #6386：`name` / `description` **不再**出现在识别字段表里
-        #（它们是文案、不是图上的事实 ⇒ 改由 `[黄金策解读]` 给；真正的守卫在
+        #（它们是文案、不是图上的事实 ⇒ 改由 `[生意管家解读]` 给；真正的守卫在
         # tests/test_vision/test_copy_vs_infer.py）——所以这张表从 7 格缩到 5 格。
         assert [(f["key"], f["label"], f["value"], f["source"]) for f in fields] == [
             ("color", "颜色", "3610-28 奶茶色", FIELD_MARKER),
@@ -709,7 +709,7 @@ class TestExtractFieldsShipment:
 class TestReferenceOnlyFields:
     """订单侧明细低置信度时**不丢原文**：商家要据此听到「图上写的型号在目录里查不到」。
 
-    背景（用户 2026-10-08 实证）：同一张手写单，黄金策会话说得出「型号在店里查不到」，
+    背景（用户 2026-10-08 实证）：同一张手写单，生意管家会话说得出「型号在店里查不到」，
     建单页却只有一句「商品明细：未识别」—— 因为内核把 0.75 的原文连值带字一起丢了，
     页面连「拿什么去查目录」都没有。
 

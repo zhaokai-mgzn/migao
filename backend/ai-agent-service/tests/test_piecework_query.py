@@ -43,7 +43,7 @@ SELLER_PERMISSIONS = ["production:view"]
 
 @pytest.fixture
 def seller_context():
-    """B 端商户员工（黄金策）上下文 —— 持 `production:view`（计件端点的读码，issue #5291）"""
+    """B 端商户员工（生意管家）上下文 —— 持 `production:view`（计件端点的读码，issue #5291）"""
     return ToolContext(
         tenant_id=1, user_id="agent_001", session_id="sess_pw_1",
         role="operator", permissions=list(SELLER_PERMISSIONS),

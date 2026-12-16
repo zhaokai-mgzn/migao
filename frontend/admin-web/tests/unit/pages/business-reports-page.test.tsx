@@ -8,7 +8,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
  *
  *   ① 页面标题逐字 =「经营报表」，且**只有一处**（不出现第二个旧页头）；
  *   ② 三个分区按 DOM 顺序排列：今日经营（查看）→ 经营分析（分析）→ 经营明细（管理）；
- *   ③ 「今日经营」段 = 黄金策卡 + 待处理 5 卡 + 经营数据 3 卡（客单价已按用户 2026-11-09 要求去掉）；
+ *   ③ 「今日经营」段 = 生意管家卡 + 待处理 5 卡 + 经营数据 3 卡（客单价已按用户 2026-11-09 要求去掉）；
  *   ④ 「经营分析」段 = 趋势/状态；**原报表中心五张卡**（含区间筛选与说明）仍在本页，但按用户
  *      2026-12-11 要求移到「经营明细」之后；
  *   ⑤ 「经营明细」段 = 近期订单 + 商品销量排行（下钻面）；
@@ -165,7 +165,7 @@ describe('经营报表页（issue #8852 合并后的信息架构）', () => {
     expect(within(records).getByTestId('business-reports-section-records-hint').textContent).toContain('管理')
   })
 
-  it('③ 今日经营段：黄金策卡 + 待处理 5 卡 + 经营数据 3 卡都在（首屏内容不回退）', async () => {
+  it('③ 今日经营段：生意管家卡 + 待处理 5 卡 + 经营数据 3 卡都在（首屏内容不回退）', async () => {
     render(<DashboardPage />)
     const overview = await screen.findByTestId('business-reports-section-overview')
 

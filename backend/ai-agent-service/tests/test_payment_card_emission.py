@@ -24,7 +24,7 @@
 `create_skill_registry(SkillConfig.tool_names)`（`base_skill`，`get_langchain_tools` 绑给模型）。
 故本文件额外断言 **Skill 注册表事实**：该工具在米宝 persona 的 skill 工具集里（两个：
 `customer_order` 下单/付款语境 + `customer_general` 兜底语境 —— 后者是低置信问法的落点），
-且**不在**黄金策 persona 的工具集里（C 端专属，`allowed_roles=["customer"]`）。
+且**不在**生意管家 persona 的工具集里（C 端专属，`allowed_roles=["customer"]`）。
 
 ## 红证（每条断言都能红 —— 见本 PR 的实测输出）
 
@@ -121,7 +121,7 @@ class TestToolIsReachableByXiaobu:
         )
 
     def test_not_exposed_to_mibao(self):
-        """C 端专属：黄金策 persona 的工具集里不得出现（商家设置走 SettingsController）"""
+        """C 端专属：生意管家 persona 的工具集里不得出现（商家设置走 SettingsController）"""
         skills = list(getattr(get_skill_registry(), "_skills", {}).values())
         mibao_tools = {
             t for s in skills if "mibao" in (s.system_prompts or {})

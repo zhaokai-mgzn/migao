@@ -1074,7 +1074,7 @@ public class AuthService {
                 .roles(securityUser.getRoles())
                 .permissions(permissions)
                 .menus(menus)
-                // 黄金策唤出能力位（issue #5642）：唯一判定 = `AdminGate.canSummonMibao`
+                // 生意管家唤出能力位（issue #5642）：唯一判定 = `AdminGate.canSummonMibao`
                 // （"*" 通配 ⇒ 管理员自动落入 ⇒ 既有行为零回归；被显式授权的员工也落入）
                 .capabilities(capabilitiesOf(permissions, user.getTenantId()))
                 // 手机端菜单（issue #6570，用户 2026-10-08 裁定「走 B」）：**服务端按岗位投影，端侧零口径**
@@ -1438,7 +1438,7 @@ public class AuthService {
         // 判据：tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py。
         // 🔴 issue #5217 裁决：**图标是前端专属**（服务端不下发 icon）—— 本方法只写 key/name/path。
         //
-        // 🔴 2026-11-06（用户裁定「观星台菜单调整」）：八大组 ——
+        // 🔴 2026-11-06（用户裁定「生意管家菜单调整」）：八大组 ——
         //   客户服务 / 订单/商品 / 生产管理 / 质量管理 / 仓储/物料 / 财务 / 供应链 / 组织管理；
         //   尾席位「企业基础设置」插入在**供应链组之后、组织管理组之前**（与前端
         //   `STANDALONE_TOP_AFTER_GROUP_KEY = 'supply-chain'` 表达同一位置）。
@@ -1460,7 +1460,7 @@ public class AuthService {
 
         // 客户服务分组（#5778 新建；2026-11-06 用户给定组内顺序 = 在线接待 → 售后工单 → 知识库）
         // 🔴 组内顺序**必须**逐字镜像 `menu.ts` 的 `customer-service` 组（三源同构守卫按前缀子序列比对）。
-        // 🔴 #5271 收口：旧实现多一个 `chat`「黄金策 · 在线对话」节点（#3094 从侧边栏移除后服务端没跟）
+        // 🔴 #5271 收口：旧实现多一个 `chat`「生意管家 · 在线对话」节点（#3094 从侧边栏移除后服务端没跟）
         // —— 已删除，本组**不得**再长回该节点。
         List<UserInfoResponse.MenuItem> customerServiceChildren = new java.util.ArrayList<>();
         if (isAll || permissions.contains("agent:session")) {

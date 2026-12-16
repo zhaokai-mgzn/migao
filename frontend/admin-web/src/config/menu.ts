@@ -63,7 +63,7 @@
 //      判据：`tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py`（#5271 起比对**全树**：
 //      组 key + 组名 + 组顺序，以及导航型节点名）。
 //   🔴 另有**第四处**镜像必须同批：`backend/ai-agent-service/app/context/menu_navigator.py` 的
-//      `MENU_GROUPS` / `MENU_TREE`（黄金策导航指引的结构层；判据 `tests/unit_ci_workflows/test_menu_navigator.py`
+//      `MENU_GROUPS` / `MENU_TREE`（生意管家导航指引的结构层；判据 `tests/unit_ci_workflows/test_menu_navigator.py`
 //      逐节点逐字段逐序核）。
 //   🔴 **改了一级项的位置 ⇒ 三源同批**：本文件的 `STANDALONE_TOP_AFTER_GROUP_KEY` +
 //      `MenuController.MENU_TREE` 的顶层节点顺序 + `AuthService` 顶层 `menus.add` 的文档位置

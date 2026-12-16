@@ -484,7 +484,7 @@ class TestBEndReadonlyDomainNotClaimedCapable:
         injected = _injected_between_iterations(llm)
         claims = _capability_claims(injected)
         assert not claims, (
-            "B 端（黄金策）在办下单会话被注入了「你可以真实落单」类**假承诺**。\n"
+            "B 端（生意管家）在办下单会话被注入了「你可以真实落单」类**假承诺**。\n"
             "注入点 = backend/ai-agent-service/app/graph/skills/execution/react_turn.py 的"
             "「文本级能力误宣纠正」分支（`_TEXT_DENIAL_CORRECTIVE_MIDORDER` / `_BIZ`）；\n"
             "门 = backend/ai-agent-service/app/graph/skills/capability_denial.py 的"

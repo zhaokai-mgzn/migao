@@ -258,7 +258,7 @@ class ToolContext(BaseModel):
     def ticket_source(self) -> str:
         """本会话调用方的**真实来源**，用于建售后工单时向 admin-api 声明（issue #3686）。
 
-        黄金策（B 端）与 米宝（C 端）都通过 Service Token 调同一个
+        生意管家（B 端）与 米宝（C 端）都通过 Service Token 调同一个
         `POST /api/admin/agent/after-sales`，服务端**无法自行判定**来源（operator 恒为
         internal-service、body 无 source —— #3605 已删）⇒ 由 ai-agent 侧按本上下文声明，
         经 `X-Agent-Client` 请求头下发，服务端只接受白名单内的值。

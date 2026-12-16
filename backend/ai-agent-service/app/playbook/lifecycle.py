@@ -28,7 +28,7 @@ P1 立下的边界是「**必须有人审核这一环**」。自动退役/晋升
 ## 晋升的数据面（会话 → 员工）
 
 `playbook_reproductions` 由落库面（`app/playbook/ingest.py`）写：每来一条候选，就沿着
-`sessions.customer_id → users.id` 解析出「这轮是谁在跟黄金策说话」，并排除 C 端身份
+`sessions.customer_id → users.id` 解析出「这轮是谁在跟生意管家说话」，并排除 C 端身份
 （`role IN ('customer','agent')`）。同一员工对同一 `(key, value)` 只记一条（唯一索引兜底），
 所以 `COUNT(DISTINCT employee_id)` 的语义是「**几个不同员工说过同一件事**」，不是「说过几次」。
 **这条链表在 P1 是断的**（`sessions` 没有 agent_type）⇒ 角色过滤就是这里的判别依据，

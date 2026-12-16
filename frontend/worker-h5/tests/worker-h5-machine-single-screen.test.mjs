@@ -23,7 +23,7 @@ const position = {
   order_item_id: 'it-1',
   position_kind: '布帘',
   position_name: '主卧',
-  brand: '观星台',
+  brand: '生意管家',
   product_name: '全光布窗帘',
   product_code: '2659',
   width: 3,

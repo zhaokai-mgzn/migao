@@ -6,7 +6,7 @@ interface MibaoLogoProps {
 }
 
 /**
- * 黄金策 AI 助手 Logo — 圆形品牌底 + 机器人头像（天线 / 耳罩 / 面罩 / 双眼 / 微笑）。
+ * 生意管家 AI 助手 Logo — 圆形品牌底 + 机器人头像（天线 / 耳罩 / 面罩 / 双眼 / 微笑）。
  * 自带渐变与底色、不依赖外部资源；纯装饰图标（aria-hidden），20~64px 小尺寸均可读。
  */
 export function MibaoLogo({ size = 32, className }: MibaoLogoProps) {

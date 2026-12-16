@@ -652,7 +652,7 @@ ON CONFLICT (id) DO NOTHING;
 --   → `GET /api/admin/finance/transactions`）⇒ **这条断言要求夹具里有流水行**。
 --   本文件此前**一行都没有**（15 张表的 INSERT 里没有它）⇒ 上轮评测的假红逐字：
 --   `❌ output_verify[finance_api]: items 期望非空，实际 []` · `data=finance_api(items=0 total=0)`
---   —— 读起来像「黄金策查不到流水」，真因是**夹具没给数据**（本仓反复踩的归因盲区）。
+--   —— 读起来像「生意管家查不到流水」，真因是**夹具没给数据**（本仓反复踩的归因盲区）。
 --
 -- 口径（三条，改这里要一起改）：
 --   ① `occurred_at` 取 `NOW()`：工具在缺时间参数时自动补「本月 1 号 ~ 今天」

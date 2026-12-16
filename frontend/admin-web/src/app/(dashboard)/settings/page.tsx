@@ -778,7 +778,7 @@ function EnterpriseDomainPanel() {
               onChange={(e) => setSettings({ ...settings, companyName: e.target.value })}
               onBlur={commitCompanyName}
             />
-            <p className="text-xs text-neutral-400 mt-1">将展示在后台侧边栏与黄金策的企业身份中</p>
+            <p className="text-xs text-neutral-400 mt-1">将展示在后台侧边栏与生意管家的企业身份中</p>
           </div>
 
           {/* 企业编码（issue #5485）：员工登录标识 `用户名@企业编码` 的后半段。

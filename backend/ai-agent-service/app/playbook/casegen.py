@@ -185,7 +185,7 @@ def generate_case(playbook: Dict[str, Any], case_id: Optional[str] = None) -> Di
         "truths_ref": [],
         "user_inputs": [
             f"商家在会话里纠正过一次口径（来源：会话 {((playbook.get('source') or {}).get('session_id')) or '手工创建'}）；"
-            f"口径卡 {pid} 的触发条件命中时，黄金策按该口径作答"
+            f"口径卡 {pid} 的触发条件命中时，生意管家按该口径作答"
         ],
         "expectations": [{"tool": "direct_reply"}],
         "data_checks": checks,

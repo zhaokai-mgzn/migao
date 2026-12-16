@@ -272,7 +272,7 @@ class TestPermissionUsesTheExistingDeclaration:
 
     @pytest.mark.parametrize("name", ["customer_manage", "category_manage"])
     async def test_write_only_permission_cannot_run_reads(self, name, mock_client):
-        """反方向也要挡住：只持写码的人不得借黄金策读业务数据。"""
+        """反方向也要挡住：只持写码的人不得借生意管家读业务数据。"""
         spec = CASES[name]
         tool = _tool(name)
         with patch.object(spec["module"], "get_admin_api_client", return_value=mock_client):

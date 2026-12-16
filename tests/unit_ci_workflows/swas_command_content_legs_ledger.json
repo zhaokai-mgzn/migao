@@ -48,7 +48,7 @@
     {
       "id": "terminal",
       "path": "deploy/scripts/terminal-publish-ci.sh",
-      "what": "观星台终端静态落位（`terminal/` 子树：exe/apk + 两份更新清单，issue #8195）。",
+      "what": "生意管家终端静态落位（`terminal/` 子树：exe/apk + 两份更新清单，issue #8195）。",
       "command_content_source": "$COMMAND_CONTENT（env 前缀 + `$REMOTE_FETCH`）",
       "bootstrap_mode": "fetch-by-ref（codeload `tar.gz/$SCRIPT_SHA` ⇒ `deploy/swas/terminal-publish-remote.sh`）",
       "byte_guard_since": "#8195（本包新增；与 #6124 的既有闸同口径）",

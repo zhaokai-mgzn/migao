@@ -74,7 +74,7 @@ public class DocumentOperationLinkage {
      *
      * <p>只在判定为 {@code pass} 时由调用方触发（返工 / 报废不完成质检工序）。</p>
      *
-     * @param identity 工人端质检员（计件）；{@code null} = 观星台员工（不计件）
+     * @param identity 工人端质检员（计件）；{@code null} = 生意管家员工（不计件）
      * @return 本次真正推进的工序数
      */
     public int completeQualityOperation(String orderId, String orderItemId, WorkerIdentity identity,

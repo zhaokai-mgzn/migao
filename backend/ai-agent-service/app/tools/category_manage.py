@@ -57,7 +57,7 @@ class CategoryManageTool(BaseTool):
     # （`CategoryController.getCategoryTree` 的方法级注解）；写面（`POST /api/admin/categories`）
     # 是类级 `product:category`。
     # 粗筛取两码并集（任一命中即可进入工具），**action 级复检**在 execute 内按端点注解收严
-    # （防止仅持读码的岗位借黄金策建分类）。此前写死 ["admin","tenant_admin"] ⇒ operator /
+    # （防止仅持读码的岗位借生意管家建分类）。此前写死 ["admin","tenant_admin"] ⇒ operator /
     # product_manager 持码却被判「权限不足」（#4106 F4）。
     required_permissions = ["product:category:view", "product:category"]
 
@@ -106,7 +106,7 @@ class CategoryManageTool(BaseTool):
 
         # 细粒度权限（与 `CategoryController` 的 `@RequirePermission` 逐端点对齐）：
         # tree 要 product:category:view，create（POST /api/admin/categories）要 product:category。
-        # 防的是「只持分类读码的岗位」借黄金策建分类。
+        # 防的是「只持分类读码的岗位」借生意管家建分类。
         required = "product:category:view" if action in self.read_only_actions else "product:category"
         if "*" not in (context.permissions or []) and required not in (context.permissions or []):
             return permission_denied(

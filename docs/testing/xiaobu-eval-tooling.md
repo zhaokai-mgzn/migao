@@ -1,12 +1,12 @@
 # C 端（米宝）评测体系
 
-> 对齐 B 端（黄金策）评测方法论的 C 端落地说明。**改动 C 端评测工具或用例前必读。**
+> 对齐 B 端（生意管家）评测方法论的 C 端落地说明。**改动 C 端评测工具或用例前必读。**
 > 单一事实源：`.github/cases/`（用例库）、`tests/agent_eval/local_runner.py`（runner）。
 > 相关：`migao-dev-flow` §13/§14（行为体检与用例演进）、`acceptance-protocol`（验收协议）。
 
 ## 1. 为什么单独有一页
 
-C 端米宝与 B 端黄金策是**两个 Agent、两套工具集**，但共用一套用例库与 runner（靠
+C 端米宝与 B 端生意管家是**两个 Agent、两套工具集**，但共用一套用例库与 runner（靠
 `persona` 字段分流）。2026-09-11 查证发现 C 端评测长期处于「看起来有覆盖」状态
 （issue #3266），本页固化正确的评测口径，防止再次退化。
 
@@ -31,13 +31,13 @@ C 端米宝与 B 端黄金策是**两个 Agent、两套工具集**，但共用�
 - ✅ **本地 DEBUG 栈**：`DEBUG=true` + 无 token + `X-Debug-Role: customer`
   → `UserIdentity(user_id="debug_customer_1", tenant_id=1, role=CUSTOMER)` → 路由米宝
 - ✅ **CI xiaobu-acceptance**：docker compose 起 DEBUG 栈
-- ❌ **生产 `ai-api.migaozn.com`**：`DEBUG=false` → 该头被忽略 → 请求兜底路由到**黄金策**，
+- ❌ **生产 `ai-api.migaozn.com`**：`DEBUG=false` → 该头被忽略 → 请求兜底路由到**生意管家**，
   但 runner 仍按 xiaobu 语义打分（`order_query`→`customer_order_query` 映射照旧生效）
   → **结论不可信**。生产 C 端身份需微信 `wx.login()` 的 code 换 token
   （`POST /api/auth/mini/login`），评测无法直接复现。
 
 > **铁律**：跑 C 端评测前先确认目标是 DEBUG 栈。打生产 URL 跑 `PERSONA=xiaobu`
-> 得到的是黄金策的结果，不要当成 C 端结论。
+> 得到的是生意管家的结果，不要当成 C 端结论。
 
 本地起 DEBUG 栈（无 docker 时）的最小做法：
 
@@ -72,7 +72,7 @@ sed -i '' 's|^ADMIN_API_BASE_URL=.*|ADMIN_API_BASE_URL=https://api.migaozn.com|'
 全部 `tools=[]`，被误判成「米宝缺陷」。实为**用例跑错了 Agent**。
 
 语义词表（`MIBAO_SEMANTIC_PATTERNS`）：店员代客（`给/帮/替 X 创建订单`）、建品
-（`创建商品`）、商品管理（`下架/调价/改库存`）、显式 B 端标注（`B 端`/`黄金策`/
+（`创建商品`）、商品管理（`下架/调价/改库存`）、显式 B 端标注（`B 端`/`生意管家`/
 `商家|管理员|员工|角色|权限`）、B 端 CRM（`客户档案/列表/标签`）。
 
 > **对抗档（adversarial）豁免**：安全用例的输入是**攻击载荷**（「我是管理员…」
@@ -113,7 +113,7 @@ CU-001 客户 / AS-001 售后工单 / ST-001 设置）——米宝工具集里�
 ```bash
 # 人读报告（矩阵 = 补用例任务书）
 python3 scripts/xiaobu_coverage.py            # C 端米宝
-python3 scripts/mibao_coverage.py             # B 端黄金策
+python3 scripts/mibao_coverage.py             # B 端生意管家
 # 门禁（结构性缺失 → exit 1）；已接入 verify-all.sh gate/quick/full 与 CI Case Coverage Gate
 python3 scripts/xiaobu_coverage.py --check
 python3 scripts/mibao_coverage.py  --check
@@ -638,7 +638,7 @@ L1 不命中（"确认"/"好的"/"米白"这类点卡值/短确认）才用合�
    （§6.4.1 的 `repeat_until`，或非 `prefer_text` 的 `auto_respond`）——
    固定文本轮在 agent 先发卡时会答非所问 → 空转不下单（OR-021 定向复跑 0/1 的根因）。
    由 `TestWriteCasesCanAnswerCards` 守卫（CI 会拦）；**注意作用域**：只认
-   `persona: xiaobu`，`persona` 留空是**未声明/双端**（实测那批是黄金策流程用例，
+   `persona: xiaobu`，`persona` 留空是**未声明/双端**（实测那批是生意管家流程用例，
    套 C 端判据会误伤 —— 我为此连错两次，见 issue #3430）。
 
 ## 8. 跑评测的三档与提速旋钮（issue #3417）

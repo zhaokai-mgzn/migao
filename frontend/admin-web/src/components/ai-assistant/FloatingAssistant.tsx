@@ -240,7 +240,7 @@ export default function FloatingAssistant() {
 
   // 外部入口预置的问题（issue #8236）：打开后**消费一次**再发送。
   // 没有会话时先建一个 —— `sendMessage` 对 `!currentSessionId` 是**静默早退**，
-  // 不兜底的话用户点了「问黄金策」会毫无反应。
+  // 不兜底的话用户点了「问生意管家」会毫无反应。
   useEffect(() => {
     if (!isOpen || !assistantDraft) return
     let cancelled = false
@@ -328,7 +328,7 @@ export default function FloatingAssistant() {
               >
                 <div className="flex items-center gap-2">
                   <MibaoLogo size={24} className="flex-shrink-0" />
-                  <span className="text-sm font-semibold text-white">{`黄金策 · ${AI_ROLES.mibao}`}</span>
+                  <span className="text-sm font-semibold text-white">{`生意管家 · ${AI_ROLES.mibao}`}</span>
                 </div>
                 <div className="flex items-center gap-1">
                   {/* 全屏/退出全屏 */}
@@ -393,7 +393,7 @@ export default function FloatingAssistant() {
           >
             <div className="flex items-center gap-1.5">
               <MibaoLogo size={20} className="flex-shrink-0" />
-              <span className="text-xs font-semibold text-white">黄金策</span>
+              <span className="text-xs font-semibold text-white">生意管家</span>
             </div>
             <div className="flex items-center gap-1">
               {/* 恢复 */}
@@ -463,7 +463,7 @@ export default function FloatingAssistant() {
               'active:scale-95',
               'transition-all duration-200 ease-in-out',
             )}
-            title="打开黄金策"
+            title="打开生意管家"
           >
             {/* 呼吸光环 */}
             <span className="absolute inset-0 rounded-full bg-primary-500/40 animate-ping" style={{ animationDuration: '2.4s' }} />
@@ -509,8 +509,8 @@ export default function FloatingAssistant() {
           data-testid="float-fab-hidden-tab"
           onClick={showFab}
           className="fixed right-0 bottom-[1.625rem] z-50 h-9 w-5 rounded-l-lg flex items-center justify-center bg-white text-neutral-400 border border-r-0 border-neutral-200 shadow-[0_2px_8px_rgba(24,24,27,0.10)] hover:w-7 hover:text-primary-600 focus-visible:w-7 focus-visible:text-primary-600 active:scale-95 transition-all duration-200 ease-out animate-fab-edge-in"
-          title="展开黄金策"
-          aria-label="展开黄金策"
+          title="展开生意管家"
+          aria-label="展开生意管家"
         >
           <ChevronLeft className="w-3.5 h-3.5" />
         </button>

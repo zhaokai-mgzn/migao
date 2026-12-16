@@ -129,10 +129,10 @@ class TestSkillToolSubsets:
 
         issue #3996（M4-I）：兜底节点新增两个**只读**生产类查询工具
         （production_progress_query / piecework_query）—— 生产/计件没有专属意图，
-        分类器可能落 general ⇒ 不绑则「黄金策查不了生产进度/计件」= 能力谎报。
+        分类器可能落 general ⇒ 不绑则「生意管家查不了生产进度/计件」= 能力谎报。
         issue #5188：同理补只读的批次账/省料度量工具（`batch_stock_query`）——
         「哪些批次快用尽了 / 这个月省了多少料」也没有专属意图，不绑 = 能力谎报。
-        issue #5247（B 端黄金策只读）逐条变更（用户裁定：B 端侧重数据查询与分析、
+        issue #5247（B 端生意管家只读）逐条变更（用户裁定：B 端侧重数据查询与分析、
         创建/更新能力全部移除、商家后端模块"仅限查询和数据分析"）：
           · 移除 `notification_manage` / `processing_item_manage`（写工具，已从全部 B 端
             skill 解绑）；
@@ -4297,7 +4297,7 @@ class TestGuardsPersonaScope:
     """B / C 两端**共用** base_skill：C 端语义守卫必须只对顾客身份生效。
 
     背景（人工提醒固化）：`interact` 工具与全部技能守卫都在共享的 `base_skill` 里 ——
-    两端卡片由同一个工具产出。若不显式分端，C 端专属判据会作用到 B 端黄金策/客服场景：
+    两端卡片由同一个工具产出。若不显式分端，C 端专属判据会作用到 B 端生意管家/客服场景：
       · "顾客说买 X 米被当窗宽" → B 端店员代客下单给出"用量/褶皱"选项可能是合法业务动作；
       · "顾客收货信息预填" → B 端客服改客户资料的表格同名 key（customer_phone/address）语义不同。
     分端原则：
@@ -4393,7 +4393,7 @@ class TestGuardsPersonaScope:
 
 
 class TestMibaoFlowsUnaffectedByCendGuards:
-    """B 端（黄金策）流程不得被 C 端守卫影响 —— 端到端接线级证据（人工提醒固化）。
+    """B 端（生意管家）流程不得被 C 端守卫影响 —— 端到端接线级证据（人工提醒固化）。
 
     为什么必须单独测（而不是靠 CI）：本仓库的 B 端 eval（`agent-eval.yml` / PR gate 的
     smoke）打的是**生产** `ai-api.migaozn.com`，即它验证的是**已部署**的代码，
@@ -4492,7 +4492,7 @@ class TestMibaoFlowsUnaffectedByCendGuards:
         assert len(seen["calls"]) == 1, f"B 端改资料被 C 端预填守卫误拦: {seen['tool_content'][:120]}"
 
     def test_bend_calc_not_blocked(self):
-        """B 端黄金策的算料链路不受 C 端算料守卫影响。"""
+        """B 端生意管家的算料链路不受 C 端算料守卫影响。"""
         seen = self._run("curtain_calc",
                          {"window_width": 3.0, "window_height": 2.7, "fabric_price": 98.0},
                          role="admin", skill="order")
@@ -5960,7 +5960,7 @@ class TestOneInteractiveCardPerTurn:
         assert "card_already_emitted_this_turn" not in str(out)
 
     def test_b_side_untouched(self):
-        """分端纪律：B 端（黄金策）不受这条 C 端守卫影响。"""
+        """分端纪律：B 端（生意管家）不受这条 C 端守卫影响。"""
         out, executed = self._run(
             [[("interact", self._CARD_A), ("interact", self._CARD_B)]], role="admin")
         assert executed.count("interact") == 2, (

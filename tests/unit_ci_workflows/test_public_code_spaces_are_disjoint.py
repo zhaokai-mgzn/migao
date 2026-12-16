@@ -428,7 +428,7 @@ PUBLIC_PREFIX_FACES: dict[str, NginxFace] = {
     "/terminal": NginxFace(
         prefix="/terminal",
         kind=FACE_REDIRECT,
-        owner="观星台终端下载面（issue #8195；nginx 只做裸前缀归一）",
+        owner="生意管家终端下载面（issue #8195；nginx 只做裸前缀归一）",
         semantics="裸前缀（无斜杠）301 到 /terminal/ —— 否则它会落进 `location /` 的 SPA fallback"
         "（HTTP 200 + C 端米宝页面，而状态码不是错误码 ⇒ 监控不红）",
         redirect_to="/terminal/",

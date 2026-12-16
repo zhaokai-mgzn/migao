@@ -2,8 +2,10 @@
 """**品牌文案**守卫（三组判据同处一文件）：
 
 ① **产品定位文案**（issue #6463）：生意管家不得再被写成「电商管理系统 / 电商管理解决方案」；
-② **品牌称呼**（issue #6525 / #8881 / #9121）：旧称呼（元元 / 小布 / 米高 / 观星台）不得在用户可见面回流，
-   新称呼（生意管家 / 黄金策 / 米宝）必须在关键落点**正向存在** —— 见文末「品牌称呼」一节。
+② **品牌称呼**（issue #6525 / #8881 / #9121 / #9993）：旧称呼（元元 / 小布 / 米高 / 观星台 / 黄金策）不得在用户可见面回流，
+   新称呼（生意管家 / 智能客服）必须在关键落点**正向存在** —— 见文末「品牌称呼」一节。
+   ⚠️ 2026-12-16（issue #9993）：「黄金策」也退役，产品统一叫「生意管家」；小程序 `frontend/bmini-app`
+   本轮**暂不改**（其中的「黄金策」残留不在本判据的当日扫描面内）。
    ⚠️ 沿革：「米宝」在 2026-10-08 的改名里是旧 B 端称呼（→黄金策），2026-11-10 起是**新 C 端称呼**
    （元元→米宝）；2026-11-28 起 C 端**不再有人格名**（统一称「智能客服」，用户裁定「C 端不提供 agent
    形态，只提供技术能力」）⇒ 正向锚已改为「智能客服」。旧名集合仍**不含**「米宝」：它作为
@@ -195,8 +197,10 @@ def test_string_with_double_slash_is_not_eaten_as_a_comment():
 #   · 2026-11-10（issue #8881）：C 端顾客客服 **元元→米宝**（只改称呼；内部标识符
 #     `xiaobu` / `persona` / `agent_type` / 文件名 / 接口参数一字未动）；
 #   · 2026-11-24（issue #9121）：产品名 **观星台 / 词元观星台→生意管家**（内部标识符 /
-#     域名 / 历史迁移 / 历史记录一字未动）。
-# ⇒ 本轮旧称呼 = 元元 / 小布 / 米高 / 观星台；新称呼 = 生意管家 / 黄金策 / 米宝。
+#     域名 / 历史迁移 / 历史记录一字未动）；
+#   · 2026-12-16（issue #9993）：B 端角色名 **黄金策→生意管家**（全产品只有一个名字；
+#     小程序 `frontend/bmini-app` 暂缓，见 `names_for_path` 的当日豁免）。
+# ⇒ 本轮旧称呼 = 元元 / 小布 / 米高 / 观星台 / 黄金策；新称呼 = 生意管家 / 智能客服。
 #
 # 为什么要有这条（而不是改完 321 个文件就算完）：
 # 改名是**一次性的批量动作**，而「旧名回流」会以两种形态持续发生 ——
@@ -207,14 +211,14 @@ def test_string_with_double_slash_is_not_eaten_as_a_comment():
 # 判据（逐条可红）：
 # | # | 判什么 | 怎么红 |
 # |---|---|---|
-# | 1 | 四个前端包生产源码的**代码面**零旧称呼 | `元元` / `小布` / `观星台` 命中即具名；`米高` 命中且**非计量义**即具名 |
+# | 1 | 四个前端包生产源码的**代码面**零旧称呼 | `元元` / `小布` / `观星台` / `黄金策` 命中即具名（`黄金策` 在小程序包当日暂缓）；`米高` 命中且**非计量义**即具名 |
 # | 2 | C 端 agent 的**用户可见字符串**零旧称呼（`C_END_PROMPT_SURFACES`） | 逐文件取 Python 字符串字面量（tokenize）/ Markdown 原文，命中 `元元` / `小布` 即具名 |
 # | 3 | **正向锚**：agent 定义、默认客服名、提示词与三个前端品牌工具都已是新名 | 任一锚缺失 ⇒ 红（防「删掉旧词」被当成「改完了」） |
 # | 4 | **判别力自证**：字符串里的旧名判红 / 注释与计量义不假红 / 新名零命中 | 判据不是空断言，也不会被领域文案喂红 |
 #
 # 边界（照实登记，不粉饰）：
-# - **现行产品名豁免**：`观星台终端`（车间终端，terminal README / 安装包 / Android `app_name` 同名）
-#   不判红；单独的 `观星台` 仍判红（品牌已改叫生意管家，issue #9121）。
+# - **无终端名豁免**（2026-12-16，issue #9993）：`观星台终端` 已改「生意管家终端」，
+#   含「观星台」即判红（此前 #9948 的豁免随本次改名退场）。
 # - **计量义豁免**：`米高` 前一个非空白字符是数字 / 小数点 /「米」时**不是品牌名**
 #   （实测全仓 30 行 `2.7 米高窗` / `宽2米高2.5米` 这类算料文案）⇒ 不许把它们判红。
 # - **协议标签**：`[米宝解读]` 是服务端 SSE source 的**协议值**（Python `SOURCE_INTERPRETED`
@@ -227,7 +231,7 @@ def test_string_with_double_slash_is_not_eaten_as_a_comment():
 #   不改（改了会破接口与数据）。本文件判的是**中文称呼字面量**，与标识符无关。
 
 #: 旧称呼（最近一次改名后的口径）；回流 = 称呼又漂了
-OLD_AGENT_NAMES = ("元元", "小布", "米高", "观星台")
+OLD_AGENT_NAMES = ("元元", "小布", "米高", "观星台", "黄金策")
 
 #: 计量义的合法前导字符（`米高` 专用）
 _MEASURE_PREFIX = tuple("0123456789.．０１２３４５６７８９米")
@@ -254,13 +258,14 @@ C_END_PROMPT_SURFACES = (
 
 #: 新称呼必须**正向存在**的落点（防「只删旧词就算改完」）
 NEW_NAME_ANCHORS = (
-    ("frontend/admin-web/src/app/(corporate)/page.tsx", ("生意管家", "米宝", "黄金策")),
+    ("frontend/admin-web/src/app/(corporate)/page.tsx", ("生意管家",)),
     ("frontend/admin-web/src/app/login/page.tsx", ("生意管家",)),
     ("frontend/bmini-app/src/pages/auth/login/index.tsx", ("生意管家",)),
-    ("frontend/bmini-app/src/utils/brand.ts", ("黄金策",)),
-    ("backend/ai-agent-service/app/agents/naming.py", ('"display_name": "智能客服"', '"display_name": "黄金策"')),
+    # 小程序本轮暂不改（issue #9993）；其品牌工具仍是旧称呼，不在这里要求新名。
+    ("backend/ai-agent-service/app/agents/naming.py", ('"display_name": "智能客服"', '"display_name": "生意管家"')),
     ("backend/ai-agent-service/app/agents/agents/xiaobu.py", ('display_name="智能客服"', 'DEFAULT_BOT_NAME = "智能客服"')),
-    ("backend/ai-agent-service/app/agents/agents/mibao.py", ('display_name="黄金策"',)),
+    ("backend/ai-agent-service/app/agents/agents/mibao.py", ('display_name="生意管家"',)),
+    ("backend/ai-agent-service/app/graph/skills/references/base/identity.md", ("你是\"生意管家\"",)),
     ("backend/ai-agent-service/app/agents/channel_config.py", ("bot_name: str = C_END_DISPLAY_NAME", "智能客服")),
     ("backend/ai-agent-service/app/graph/skills/customer_order_skill.py", ("你是生意管家的智能客服", "生意管家")),
     ("backend/ai-agent-service/app/graph/handoff_offer.py", ('"label": "继续咨询"',)),
@@ -270,11 +275,7 @@ NEW_NAME_ANCHORS = (
 
 def _is_brand_occurrence(text: str, index: int, name: str) -> bool:
     """该命中是不是**品牌称呼**（而非计量义 / 现行产品名）。"""
-    # 车间终端的产品名 = **观星台终端**（terminal README / 安装包 / Android app_name 同名，
-    # 用户 2026-12-16 逐字要求登录页写这个名字）—— 这是**现行**产品名，不是旧品牌「观星台」回流。
-    # 单独的「观星台」仍判红（品牌已改叫生意管家）。
-    if name == "观星台" and text.startswith("观星台终端", index):
-        return False
+    # 2026-12-16（issue #9993）：终端名已改「生意管家终端」⇒ 原 #9948 的「观星台终端」豁免退场。
     if name != "米高":
         return True
     j = index - 1
@@ -283,7 +284,7 @@ def _is_brand_occurrence(text: str, index: int, name: str) -> bool:
     return not (j >= 0 and text[j] in _MEASURE_PREFIX)
 
 
-def old_name_violations(source: str) -> list[tuple[int, str, str]]:
+def old_name_violations(source: str, names: tuple[str, ...] = OLD_AGENT_NAMES) -> list[tuple[int, str, str]]:
     """代码面里的旧称呼 ⇒ `(行号, 旧名, 原句)`。"""
     face_lines = code_face(source).splitlines()
     raw_lines = source.splitlines()
@@ -291,7 +292,7 @@ def old_name_violations(source: str) -> list[tuple[int, str, str]]:
     for index, line in enumerate(face_lines, start=1):
         if is_comment_line(line):
             continue
-        for name in OLD_AGENT_NAMES:
+        for name in names:
             pos = line.find(name)
             while pos >= 0:
                 if _is_brand_occurrence(line, pos, name):
@@ -332,11 +333,18 @@ def surface_name_violations(rel: str, text: str) -> list[tuple[int, str]]:
     )
     found: list[tuple[int, str]] = []
     for line_no, literal in literals:
-        for name in ("元元", "小布", "观星台"):
+        for name in ("元元", "小布", "观星台", "黄金策"):
             if name in literal:
                 found.append((line_no, name))
                 break
     return found
+
+
+def names_for_path(rel: str) -> tuple[str, ...]:
+    """按路径取当日旧称呼扫描集：小程序包本轮暂不改（issue #9993）⇒ 不判其中的「黄金策」。"""
+    if rel.startswith("frontend/bmini-app/"):
+        return tuple(name for name in OLD_AGENT_NAMES if name != "黄金策")
+    return OLD_AGENT_NAMES
 
 
 def test_old_agent_names_do_not_come_back_in_code_face():
@@ -353,7 +361,7 @@ def test_old_agent_names_do_not_come_back_in_code_face():
                 continue
             scanned.append(path)
             rel = path.relative_to(REPO_ROOT).as_posix()
-            for line_no, name, raw in old_name_violations(path.read_text(encoding="utf-8")):
+            for line_no, name, raw in old_name_violations(path.read_text(encoding="utf-8"), names_for_path(rel)):
                 violations.append(f"{rel}:{line_no}: 旧称呼「{name}」: {raw}")
     assert scanned, "扫面为空 —— 守卫的射程断了（SCAN_ROOTS 路径写错？）"
     assert violations == [], (
@@ -397,16 +405,18 @@ def test_agent_name_guard_discriminating_power():
     # ① 字符串里的旧称呼 ⇒ 判红且**指到行**
     assert old_name_violations("const a = '元元'\n") == [(1, "元元", "const a = '元元'")]
     assert old_name_violations("const p = '观星台'\n") == [(1, "观星台", "const p = '观星台'")]
+    assert old_name_violations("const p = '黄金策'\n") == [(1, "黄金策", "const p = '黄金策'")]
     # ② 计量义**不得假红**（算料领域文案：「2.7 米高窗」是尺寸不是品牌）
     assert old_name_violations("const q = '2.7 米高窗报价'\n") == []
     assert old_name_violations("const q = '宽2米高2.5米'\n") == []
     # ③ 注释面豁免（历史沿革照旧保留）
     assert old_name_violations("// 2026-11-10 改名自元元\n") == []
-    # ③′ 现行产品名「观星台终端」不假红；单独的旧品牌「观星台」仍判红
-    assert old_name_violations("const t = '观星台终端'\n") == []
-    assert old_name_violations("const p = '观星台'\n") == [(1, "观星台", "const p = '观星台'")]
+    # ③′ 终端名「生意管家终端」不假红；旧名「观星台终端」也判红（#9948 豁免已随 #9993 退场）
+    assert old_name_violations("const t = '生意管家终端'\n") == []
+    assert old_name_violations("const t = '观星台终端'\n") == [(1, "观星台", "const t = '观星台终端'")]
+    assert old_name_violations("const p = '黄金策'\n") == [(1, "黄金策", "const p = '黄金策'")]
     # ④ 新称呼零命中（正面对照：守卫不会被自己的新口径喂红；协议值 [米宝解读] 也不是旧称呼）
-    assert old_name_violations("const a = '黄金策'\nconst b = '米宝'\nconst c = '生意管家'\n") == []
+    assert old_name_violations("const b = '米宝'\nconst c = '生意管家'\n") == []
     assert old_name_violations("const SOURCE = '[米宝解读]'\n") == []
     # ⑤ C 端字符串面：字符串字面量里的旧名判红（含 docstring）；注释不假红
     assert surface_name_violations("sample.py", 'DEFAULT_BOT_NAME = "元元"\n') == [(1, "元元")]
@@ -414,6 +424,29 @@ def test_agent_name_guard_discriminating_power():
     assert surface_name_violations("sample.py", "# 2026-11-10 改名自元元\nx = '米宝'\n") == []
     assert surface_name_violations("sample.py", 'msg = f"我是元元 {name}"\n') == [(1, "元元")]
     assert surface_name_violations("sample.md", "我是元元\n") == [(1, "元元")]
+    assert surface_name_violations("sample.py", 'msg = "我是黄金策"\n') == [(1, "黄金策")]
+
+
+# ── ②b B 端 prompt / 称呼面：黄金策 / 观星台不得回流（issue #9993）─────────────
+
+AI_AGENT_APP = REPO_ROOT / "backend" / "ai-agent-service" / "app"
+B_END_TEXT_SUFFIXES = {".py", ".md", ".yaml", ".yml", ".json"}
+
+
+def test_backend_agent_app_has_no_retired_brand_name():
+    """B 端提示词 / 欢迎语 / 权限展示名等现行后端面不得再出现「黄金策」「观星台」。"""
+    hits: list[str] = []
+    scanned = 0
+    for path in sorted(AI_AGENT_APP.rglob("*")):
+        if not path.is_file() or path.suffix not in B_END_TEXT_SUFFIXES:
+            continue
+        scanned += 1
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        for no, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            if "黄金策" in line or "观星台" in line:
+                hits.append(f"{rel}:{no}: {line.strip()[:120]}")
+    assert scanned >= 50, f"后端 B 端扫描面只有 {scanned} 个文件 —— 路径写错或扫描空转"
+    assert hits == [], "后端现行文案仍有退役品牌名（产品统一称「生意管家」）：\n  " + "\n  ".join(hits)
 
 
 # ── ③ 文档定位（issue #8857）：README / wiki / 模块 README 不得再自称旧系统名 ──────

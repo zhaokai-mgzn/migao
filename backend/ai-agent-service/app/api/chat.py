@@ -126,13 +126,13 @@ from app.api.chat_interact import (  # noqa: F401  (re-export，见上)
 
 
 def _to_agent_role(role: str) -> str:
-    """将 JWT 角色映射为黄金策执行上下文角色。
+    """将 JWT 角色映射为生意管家执行上下文角色。
 
     - C 端角色（customer/agent）→ customer（折叠，禁管理工具）；
     - 其余一律视为商户员工并保留原角色码（供 Tool.allowed_roles /
       required_permissions 判断）——包括 admin-api「角色管理」创建的任意自定义
       角色码（P1-C 修复：此前只认白名单 MERCHANT_STAFF_ROLES，自定义角色码
-      被折叠成 customer 无法使用黄金策；admin-api 只给商户员工签发后台 JWT，
+      被折叠成 customer 无法使用生意管家；admin-api 只给商户员工签发后台 JWT，
       工具级权限仍由 permissions claim 强控，放宽不会越权）。
     """
     if role in CUSTOMER_ONLY_ROLES:
@@ -1294,7 +1294,7 @@ async def _handle_page_enter_request(
     user_id: str,
     current_user,
 ):
-    """**客户端首次进页 ⇒ 黄金策在对话区主动发一条导航提示**（issue #5989 · P2）。
+    """**客户端首次进页 ⇒ 生意管家在对话区主动发一条导航提示**（issue #5989 · P2）。
 
     运输形态：前端在**路由变化**时发一条 `__PAGE_ENTER__|{"route": …}`（复用 `/api/chat/send`）
     —— **客户端触发、服务端判定**。不新建 SSE 主动推 / 定时 / 队列等基础设施。
@@ -1900,13 +1900,13 @@ async def get_history(
 #
 # 这份清单是 B 端「快捷入口」的**唯一内容源**：admin-web
 # （`frontend/admin-web/src/store/chat.ts` 的 `fetchQuickActions`）与 B 端 H5
-# （`frontend/bmini-app` 的「问黄金策」空态六格）都消费本接口。
+# （`frontend/bmini-app` 的「问生意管家」空态六格）都消费本接口。
 # ⇒ 任何一侧再自己写一份清单 = **又抄一次** —— #6468 的病灶正是 H5 硬编码了
 # C 端顾客口吻的六条（「推荐一下热门窗帘产品」「帮我查一下物流」…），而服务端这份
 # 一直没被 H5 消费（`loadQuickActions` 是死代码）。
 #
 # 每条的 `skill` / `tool` 是**能力锚**，判据 = `tests/test_chat.py::TestQuickActions`：
-# 引导必须能追溯到一条**真实注册、且黄金策已绑定**的能力 ——
+# 引导必须能追溯到一条**真实注册、且生意管家已绑定**的能力 ——
 # 「引导了却做不到，比不引导更伤」（`docs/agent-feature-design.md` §九）。
 # `prompt` 逐字取该工具 `description` 的【触发】词，保证模型路由得到（不是文案巧合）。
 # 反模式（§九 明列，勿改回来）：❌ 拿系统能力名当引导 ❌ 静态示例（不管角色/上下文）
@@ -1971,7 +1971,7 @@ QUICK_ACTIONS: tuple[dict, ...] = (
 #: 快捷入口里的**工具类**入口（issue #7351）：与上面的「问句型」六格分开下发 ——
 #: 「做海报」不是提问，而是一个需要引导补文案的动作。前端把 `tools` 渲染成独立的工具行，
 #: 六格 `actions` 的数量/形态**一字不动**（既有 #5747/#6468 的 2×3 契约不受影响）。
-#: 能力锚判据同 `TestQuickActions`：必须有真实注册、且黄金策已绑定的能力。
+#: 能力锚判据同 `TestQuickActions`：必须有真实注册、且生意管家已绑定的能力。
 TOOL_SHORTCUTS: tuple[dict, ...] = (
     {
         "id": "marketing_poster",

@@ -74,7 +74,7 @@ public class QualityCheckService {
      */
     public static final Set<String> RESULTS = Set.of("pass", "rework", "scrap");
 
-    /** 检验人身份类别（V163，issue #7162）：观星台员工 / 工人端。 */
+    /** 检验人身份类别（V163，issue #7162）：生意管家员工 / 工人端。 */
     public static final String INSPECTOR_EMPLOYEE = "employee";
     public static final String INSPECTOR_WORKER = "worker";
     private static final Set<String> INSPECTOR_KINDS = Set.of(INSPECTOR_EMPLOYEE, INSPECTOR_WORKER);
@@ -174,7 +174,7 @@ public class QualityCheckService {
     /**
      * 录入一条质检记录（带**检验人身份类别**，issue #7162）—— 工人端扫描后录判定走这里。
      *
-     * @param inspectorKind {@code employee}（观星台）/ {@code worker}（工人 session）；未知值 ⇒ 422
+     * @param inspectorKind {@code employee}（生意管家）/ {@code worker}（工人 session）；未知值 ⇒ 422
      */
     public Map<String, Object> create(Long tenantId, String orderItemId, String result, String reason,
                                       String inspectorId, String inspectorName, String inspectorKind,
@@ -185,7 +185,7 @@ public class QualityCheckService {
 
     /**
      * 同上 + **工人身份**（issue #7165）：工人端录判定时，合格 ⇒ 联动完成该件成品帘的「质检」工序，
-     * 计件记给该工人；观星台员工录（{@code actor = null}）⇒ 只完成工序、不计件。
+     * 计件记给该工人；生意管家员工录（{@code actor = null}）⇒ 只完成工序、不计件。
      *
      * <p>不带套号 ⇒ 走 {@link #create(Long, String, String, String, String, String, String, OffsetDateTime, WorkerIdentity, String)}
      * 的「单套自动取 / 多套 422」口径（不猜第 1 套）。</p>
@@ -336,8 +336,8 @@ public class QualityCheckService {
      * **待检清单**（商家「质检记录」页的第一屏，issue #7140）。
      *
      * <p>为什么必须有这个读面：{@link #list} 只能读出**已录**的记录。「哪些成品帘还没检」
-     * 它在结构上答不出（没有行 = 没有事实）⇒ 质检员在观星台上没有工作清单
-     * —— 这正是 issue #7140 的现场形态（后端有端点、观星台一个入口都没有）。</p>
+     * 它在结构上答不出（没有行 = 没有事实）⇒ 质检员在生意管家上没有工作清单
+     * —— 这正是 issue #7140 的现场形态（后端有端点、生意管家一个入口都没有）。</p>
      *
      * <p>口径：一条 = **一件成品帘**（加工单快照 {@code items[].itemId} = {@code order_items.id}，
      * 与 {@link #create} 的颗粒度**同一份**）；只收活跃加工单（已取消的不质检）；
@@ -1137,7 +1137,7 @@ public class QualityCheckService {
         v.put("reason_label", QualityReasonDictionary.label(row.getReasonCode()));
         v.put("inspector_id", row.getInspectorId());
         v.put("inspector_name", row.getInspectorName());
-        // issue #7162：一条只加不改 —— 读面能区分「观星台员工录的」与「工人端录的」
+        // issue #7162：一条只加不改 —— 读面能区分「生意管家员工录的」与「工人端录的」
         v.put("inspector_kind", row.getInspectorKind() == null ? INSPECTOR_EMPLOYEE : row.getInspectorKind());
         v.put("inspected_at", row.getInspectedAt());
         return v;

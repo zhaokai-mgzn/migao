@@ -87,48 +87,48 @@ describe('FloatingAssistant', () => {
   it('默认状态下只显示 FAB 按钮', () => {
     render(<FloatingAssistant />)
 
-    expect(screen.getByTitle('打开黄金策')).toBeInTheDocument()
-    expect(screen.queryByText('黄金策 · 企业智能生产管家')).not.toBeInTheDocument()
+    expect(screen.getByTitle('打开生意管家')).toBeInTheDocument()
+    expect(screen.queryByText('生意管家 · 企业智能生产管家')).not.toBeInTheDocument()
   })
 
   it('点击 FAB 打开面板，居中大窗两栏布局', () => {
     render(<FloatingAssistant />)
 
-    fireEvent.click(screen.getByTitle('打开黄金策'))
+    fireEvent.click(screen.getByTitle('打开生意管家'))
 
     // 面板标题可见
-    expect(screen.getByText('黄金策 · 企业智能生产管家')).toBeInTheDocument()
+    expect(screen.getByText('生意管家 · 企业智能生产管家')).toBeInTheDocument()
     // 居中大窗：会话列表 + 聊天区两栏
     expect(screen.getByTestId('session-list')).toBeInTheDocument()
     expect(screen.getByTestId('chat-area')).toBeInTheDocument()
     // FAB 在面板打开时隐藏
-    expect(screen.queryByTitle('打开黄金策')).not.toBeInTheDocument()
+    expect(screen.queryByTitle('打开生意管家')).not.toBeInTheDocument()
   })
 
   it('点击居中遮罩关闭面板', () => {
     render(<FloatingAssistant />)
 
-    fireEvent.click(screen.getByTitle('打开黄金策'))
-    expect(screen.getByText('黄金策 · 企业智能生产管家')).toBeInTheDocument()
+    fireEvent.click(screen.getByTitle('打开生意管家'))
+    expect(screen.getByText('生意管家 · 企业智能生产管家')).toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('float-assistant-overlay'))
-    expect(screen.queryByText('黄金策 · 企业智能生产管家')).not.toBeInTheDocument()
+    expect(screen.queryByText('生意管家 · 企业智能生产管家')).not.toBeInTheDocument()
   })
 
   it('点击关闭按钮收起面板', () => {
     render(<FloatingAssistant />)
 
-    fireEvent.click(screen.getByTitle('打开黄金策'))
-    expect(screen.getByText('黄金策 · 企业智能生产管家')).toBeInTheDocument()
+    fireEvent.click(screen.getByTitle('打开生意管家'))
+    expect(screen.getByText('生意管家 · 企业智能生产管家')).toBeInTheDocument()
 
     fireEvent.click(screen.getByTitle('关闭'))
-    expect(screen.queryByText('黄金策 · 企业智能生产管家')).not.toBeInTheDocument()
+    expect(screen.queryByText('生意管家 · 企业智能生产管家')).not.toBeInTheDocument()
   })
 
   it('打开面板时自动加载会话列表', () => {
     render(<FloatingAssistant />)
 
-    fireEvent.click(screen.getByTitle('打开黄金策'))
+    fireEvent.click(screen.getByTitle('打开生意管家'))
 
     expect(mockFetchSessions).toHaveBeenCalled()
   })
@@ -142,7 +142,7 @@ describe('FloatingAssistant', () => {
 
   function openMinimized() {
     render(<FloatingAssistant />)
-    fireEvent.click(screen.getByTitle('打开黄金策'))
+    fireEvent.click(screen.getByTitle('打开生意管家'))
     fireEvent.click(screen.getByTitle('收起'))
     return screen.getByTestId('float-minimized-window')
   }
@@ -200,7 +200,7 @@ describe('FloatingAssistant', () => {
   it('拖拽移动按当前浮窗尺寸钳制 —— 可贴满左右/上下极限不留白', () => {
     setViewport(1024, 768)
     const win = openMinimized()
-    fireEvent.mouseDown(screen.getByText('黄金策'), { clientX: 500, clientY: 500 })
+    fireEvent.mouseDown(screen.getByText('生意管家'), { clientX: 500, clientY: 500 })
     fireEvent.mouseMove(document, { clientX: 5000, clientY: 5000 })
     expect(win.style.left).toBe('624px')   // 1024 - 400
     expect(win.style.top).toBe('154px')    // 768 - 614
@@ -225,7 +225,7 @@ describe('FloatingAssistant', () => {
   // mibao_chat_panel_width/height 存在**本机** localStorage，别的机器没有残留。
   function openFullscreen() {
     render(<FloatingAssistant />)
-    fireEvent.click(screen.getByTitle('打开黄金策'))
+    fireEvent.click(screen.getByTitle('打开生意管家'))
     fireEvent.click(screen.getByTitle('全屏'))
     return screen.getByTestId('chat-panel-resize-container')
   }
@@ -301,13 +301,13 @@ describe('FloatingAssistant', () => {
     },
     {
       mode: 'centered',
-      enter: () => fireEvent.click(screen.getByTitle('打开黄金策')),
+      enter: () => fireEvent.click(screen.getByTitle('打开生意管家')),
       chrome: { panel: true, overlay: true, fab: false, minimized: false, handles: true, hiddenTab: false },
     },
     {
       mode: 'fullscreen',
       enter: () => {
-        fireEvent.click(screen.getByTitle('打开黄金策'))
+        fireEvent.click(screen.getByTitle('打开生意管家'))
         fireEvent.click(screen.getByTitle('全屏'))
       },
       chrome: { panel: true, overlay: false, fab: false, minimized: false, handles: false, hiddenTab: false },
@@ -315,7 +315,7 @@ describe('FloatingAssistant', () => {
     {
       mode: 'minimized',
       enter: () => {
-        fireEvent.click(screen.getByTitle('打开黄金策'))
+        fireEvent.click(screen.getByTitle('打开生意管家'))
         fireEvent.click(screen.getByTitle('收起'))
       },
       chrome: { panel: false, overlay: false, fab: false, minimized: true, handles: false, hiddenTab: false },
@@ -327,7 +327,7 @@ describe('FloatingAssistant', () => {
     enter()
     expect(screen.queryByTestId('chat-panel-resize-container') !== null).toBe(chrome.panel)
     expect(screen.queryByTestId('float-assistant-overlay') !== null).toBe(chrome.overlay)
-    expect(screen.queryByTitle('打开黄金策') !== null).toBe(chrome.fab)
+    expect(screen.queryByTitle('打开生意管家') !== null).toBe(chrome.fab)
     expect(screen.queryByTestId('float-minimized-window') !== null).toBe(chrome.minimized)
     expect(screen.queryByTestId('chat-panel-resize-handle') !== null).toBe(chrome.handles)
     expect(screen.queryByTestId('float-fab-hidden-tab') !== null).toBe(chrome.hiddenTab)
@@ -335,7 +335,7 @@ describe('FloatingAssistant', () => {
 
   // ── FAB 缩到右侧隐藏 / 重新唤出（UI-156，issue #9496）──
   //
-  // 契约两条：① 隐藏**必须可逆** —— FAB 是黄金策的常驻唯一入口（UI-011），隐藏态不留下唤出入口
+  // 契约两条：① 隐藏**必须可逆** —— FAB 是生意管家的常驻唯一入口（UI-011），隐藏态不留下唤出入口
   // 等于把入口关掉；② 偏好**要持久** —— 与 `mibao_minimized_pos/size` 同族，刷新后不该闪回。
   const FAB_HIDDEN_KEY = 'mibao_assistant_fab_hidden'
 
@@ -345,13 +345,13 @@ describe('FloatingAssistant', () => {
     const hideControl = screen.getByLabelText('隐藏到右侧')
     // 角标必须**长在浮球上**（同容器 ⇒ 几何上必然重叠），不是页面里另一个孤立控件（issue #9498）
     expect(hideControl.parentElement).toBe(anchor)
-    expect(screen.getByTitle('打开黄金策').parentElement).toBe(anchor)
+    expect(screen.getByTitle('打开生意管家').parentElement).toBe(anchor)
 
     fireEvent.click(hideControl)
 
-    expect(screen.queryByTitle('打开黄金策')).not.toBeInTheDocument()
+    expect(screen.queryByTitle('打开生意管家')).not.toBeInTheDocument()
     const tab = screen.getByTestId('float-fab-hidden-tab')
-    expect(tab).toHaveAccessibleName('展开黄金策')
+    expect(tab).toHaveAccessibleName('展开生意管家')
     expect(localStorage.getItem(FAB_HIDDEN_KEY)).toBe('1')
   })
 
@@ -360,7 +360,7 @@ describe('FloatingAssistant', () => {
     fireEvent.click(screen.getByLabelText('隐藏到右侧'))
     fireEvent.click(screen.getByTestId('float-fab-hidden-tab'))
 
-    expect(screen.getByTitle('打开黄金策')).toBeInTheDocument()
+    expect(screen.getByTitle('打开生意管家')).toBeInTheDocument()
     expect(screen.queryByTestId('float-fab-hidden-tab')).not.toBeInTheDocument()
     expect(localStorage.getItem(FAB_HIDDEN_KEY)).toBeNull()
   })
@@ -370,7 +370,7 @@ describe('FloatingAssistant', () => {
     render(<FloatingAssistant />)
 
     expect(screen.getByTestId('float-fab-hidden-tab')).toBeInTheDocument()
-    expect(screen.queryByTitle('打开黄金策')).not.toBeInTheDocument()
+    expect(screen.queryByTitle('打开生意管家')).not.toBeInTheDocument()
   })
 
   it('隐藏态不影响外部入口：日报卡 openAssistant() 仍能打开面板，关闭后回到隐藏态', () => {
@@ -378,20 +378,20 @@ describe('FloatingAssistant', () => {
     fireEvent.click(screen.getByLabelText('隐藏到右侧'))
 
     act(() => { (useChatStore as any).getState().openAssistant() })
-    expect(screen.getByText('黄金策 · 企业智能生产管家')).toBeInTheDocument()
+    expect(screen.getByText('生意管家 · 企业智能生产管家')).toBeInTheDocument()
 
     fireEvent.click(screen.getByTitle('关闭'))
     expect(screen.getByTestId('float-fab-hidden-tab')).toBeInTheDocument()
-    expect(screen.queryByTitle('打开黄金策')).not.toBeInTheDocument()
+    expect(screen.queryByTitle('打开生意管家')).not.toBeInTheDocument()
   })
 
-  it('黄金策机器人图标统一用 MibaoLogo（浮球 / 浮窗头部 / 最小化头部），不再出现 🤖 emoji', () => {
+  it('生意管家机器人图标统一用 MibaoLogo（浮球 / 浮窗头部 / 最小化头部），不再出现 🤖 emoji', () => {
     const { container } = render(<FloatingAssistant />)
-    const fabLogo = within(screen.getByTitle('打开黄金策')).getByTestId('mibao-logo')
+    const fabLogo = within(screen.getByTitle('打开生意管家')).getByTestId('mibao-logo')
     expect(fabLogo).toHaveAttribute('data-size', '40')
     expect(container.textContent).not.toContain('🤖')
 
-    fireEvent.click(screen.getByTitle('打开黄金策'))
+    fireEvent.click(screen.getByTitle('打开生意管家'))
     expect(screen.getByTestId('mibao-logo')).toHaveAttribute('data-size', '24')
     expect(container.textContent).not.toContain('🤖')
 

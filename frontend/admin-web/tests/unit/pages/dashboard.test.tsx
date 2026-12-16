@@ -149,13 +149,13 @@ describe('DashboardPage', () => {
     })
   })
 
-  // ── 黄金策「今日经营」合并卡（issue #8114：速览条 + 简报卡 → 一张卡） ──
+  // ── 生意管家「今日经营」合并卡（issue #8114：速览条 + 简报卡 → 一张卡） ──
 
   it('洞察条置于经营看板顶部，渲染一句话经营解读（订单/环比/加工/库存串联）', async () => {
     render(<DashboardPage />)
     await waitFor(() => {
-      // issue #8114：两块 AI 内容合并成「黄金策 · 今日经营」一张卡
-      expect(screen.getByText(/黄金策 · 今日经营/)).toBeInTheDocument()
+      // issue #8114：两块 AI 内容合并成「生意管家 · 今日经营」一张卡
+      expect(screen.getByText(/生意管家 · 今日经营/)).toBeInTheDocument()
       // 一句话解读：主句（订单+销售额）
       expect(screen.getByText(/今日订单 10 单、销售额 ¥3\.98万/)).toBeInTheDocument()
       // 环比句（订单+销售额）

@@ -63,7 +63,7 @@ import {
  * 2026-10-06 的组内重排与一级项落位若被无声改回，这里当场红并具名报出差异。
  */
 const EXPECTED_GROUPS: { key: string; name: string; keys: string[] }[] = [
-  // 🔴 2026-11-06（用户裁定「观星台菜单调整」）：八大组 ——
+  // 🔴 2026-11-06（用户裁定「生意管家菜单调整」）：八大组 ——
   // 旧「交易管理」+「基础资料」合并为「订单/商品」、新增「财务」、「质量」正名「质量管理」、
   // 「仓储与物料」正名「仓储/物料」、入库单由供应链移入仓储/物料、供应商移入供应链。
   { key: 'customer-service', name: '客户服务', keys: ['human-sessions', 'after-sales', 'knowledge'] },
@@ -1016,7 +1016,7 @@ describe('非菜单页归属兜底（issue #8085）', () => {
       standaloneItems,
     ).map((i) => i.path)
     const groups = visibleMenuGroups(menuGroups, { permissions: ['*'] })
-    // 有意排除：外部门户/认证页（无侧边栏）+ `/chat`（黄金策对话经右下角 FAB，**有意**不进菜单）
+    // 有意排除：外部门户/认证页（无侧边栏）+ `/chat`（生意管家对话经右下角 FAB，**有意**不进菜单）
     const EXCLUDED = new Set(['/', '/login', '/register', '/about', '/contact', '/services', '/download', '/change-password', '/chat'])
     const routes = dashboardStaticRoutes().filter((r) => !EXCLUDED.has(r))
     expect(routes.length).toBeGreaterThan(30)

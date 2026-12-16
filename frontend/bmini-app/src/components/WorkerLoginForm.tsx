@@ -40,8 +40,8 @@ import {
 } from '../utils/loginAccount'
 import './WorkerLoginForm.scss'
 
-/** 标题（`/w/` 的 `.wh5-title`；issue #9948：产品名「观星台终端」） */
-export const WORKER_LOGIN_TITLE = '观星台终端'
+/** 标题（`/w/` 的 `.wh5-title`；issue #9948：产品名「生意管家终端」） */
+export const WORKER_LOGIN_TITLE = '生意管家终端'
 /** 副标题（`/w/` 的 `.wh5-sub`） */
 export const WORKER_LOGIN_SUBTITLE = '工号 + PIN 登录（手机 / PAD 均可，无需微信）'
 /** 提交按钮文案（`/w/` 的 `.wh5-primary`；`登 录` 中间的空格是文案的一部分） */
