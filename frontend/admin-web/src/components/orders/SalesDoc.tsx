@@ -11,7 +11,7 @@ import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
 // 加工项文案的**单一来源**（与发货单 / 加工单 / 报价单同一份构建器，issue #7891）——
 // 本组件只渲染它的输出，不另拼一份会漂移的文案。
 import { processingPaperLine } from '@/lib/processing-item-text'
-import { manualFeeRowsOf, readFeeDetail } from '@/lib/order-fee-display'
+import { manualFeeRowsOf, manualFeeTotalOf, readFeeDetail } from '@/lib/order-fee-display'
 import { freightText } from '@/lib/logistics'
 import { PaperDocTitle } from './PaperDocTitle'
 import {
@@ -57,7 +57,9 @@ import type { Order, OrderItem } from '@/types'
  *    左上角那块作业单扫码报工码自 issue #7891 起**迁到加工单**纸面（见下「码已迁到加工单纸面」）；
  * ② 明细：{@link SALES_DOC_COLUMNS}（帘种 | 货号 | 颜色 | 门幅 | 数量 | 单位 | 单价 | 金额）——
  *    **商品行粒度**（与报价单的「按套」粒度**不是同一个数据投影**，不许互套）；
- *    每个商品行之后可跟一条**加工项子行**（issue #7891：加工项**绑商品**，见下同名一节）；
+ *    每个商品行之后依次可跟：**加工项子行**（issue #7891：加工项**绑商品**，见下同名一节）→
+ *    **主「加工费」行**（issue #10000：数量 / 单位 / 单价 / 金额，与报价单同口径）→
+ *    **自定义加工费子行**（issue #9985，逐行算式）；
  *    货号 / 颜色 / 门幅 取 `lib/order-item-sku.ts` 的 `orderItemSku()`（issue #6869）；
  *    帘种（布帘 / 纱帘）取同一模块的 `orderItemCurtainType()`（issue #7625）；
  *    🔴 「品名」列自 issue #7530 起**退场**（用户 2026-10-23 逐字「销售单不要品名」）——
@@ -66,7 +68,7 @@ import type { Order, OrderItem } from '@/types'
  * ④ 页脚：**只留温馨提示**（issue #7589，用户 2026-10-24 逐字「销售单打印处右下角的二维码移除掉」）
  *    —— 收款码**不上销售单**，本组件也不再读它（报价单仍印收款码，那是另一份单据）。
  *
- * ## 金额口径（🔴 三条红线，勿随手改）
+ * ## 金额口径（🔴 四条红线，勿随手改）
  *
  * 1. **一切金额取服务端既有字段**：`order.totalAmount` / `order.discountAmount` /
  *    `order.actualAmount` / `item.unitPrice` / `item.amount` —— 前端**不重算**
@@ -78,6 +80,10 @@ import type { Order, OrderItem } from '@/types'
  * 3. **货运**取 `freightText(order.logisticsType, order.logisticsCompany)`（与加工单 / 报价单同一实现，
  *    见 `lib/logistics.ts`），两项都缺时显式占位 `—`。该行原为「订货电话」，自 issue #9977
  *    （用户 2026-12-16 截图 + 逐字）起改为加工单口径的货运信息。
+ * 4. **费用展示统一**（issue #10000，用户 2026-12-16 逐字「这里没有体现出费用如何计算出来的吧」
+ *    +「整体看下销售单，加工单，报价单，然后保持设计统一」）：主「加工费」行金额 =
+ *    `processingFee − manualFeeTotal`（与报价单同一口径，不双算），数量 / 单价取落库快照
+ *    `processingFeeDetail`；自定义行逐行展示算式。加工单 / 面料单按用户同日确认**完全不印金额**。
  *
  * ## 2026-12-15（issue #9864）：销售单改走 **PDF 通道**
  *
@@ -235,12 +241,17 @@ function paperText(value: unknown, fallback: string = SALES_DOC_MISSING): string
  * 而不是 `0.00`）。守卫：`tests/unit_ci_workflows/test_shipment_read_surface_guard.py` 的
  * 「数值补位」判据（受管消费方文件里 `?? 0` / `|| 0` 直接进格式化 ⇒ 红）。
  */
-function formatAmount(amount?: number): string {
+function formatAmount(amount?: number | null): string {
   if (typeof amount !== 'number' || !Number.isFinite(amount)) return SALES_DOC_MISSING
   return amount.toLocaleString('zh-CN', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })
+}
+
+/** 有限数值 ⇒ 原样；其余 ⇒ null（与报价单同口径，issue #10000） */
+function numberOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
 function formatDate(value?: string | null): string | null {
@@ -355,7 +366,17 @@ export default function SalesDoc({
                 const processingLine = processingPaperLine(item.processingInfo)
                 // 自定义加工费（issue #9985）：与报价单 / 屏幕同一份解析；作为商品子行展示，
                 // 不新增列、不改商品行金额（本商品金额仍只取服务端 `item.amount`）。
-                const manualFeeRows = manualFeeRowsOf(readFeeDetail(item.processingInfo))
+                const feeDetail = readFeeDetail(item.processingInfo)
+                const manualFeeRows = manualFeeRowsOf(feeDetail)
+                const manualFeeTotal = manualFeeTotalOf(feeDetail)
+                // 主加工费（issue #10000）：与报价单同口径 = 该商品 `processingFee` − 自定义合计
+                // （特殊选项 / 拼色沿用报价单既有口径并入这一笔，不另拆行）；
+                // 缺 detail 时数量回落商品数量、单价显式 `—`，金额仍取服务端加工费差额。
+                const processingFee = numberOrNull(item.processingFee) ?? 0
+                const combinationFee = processingFee - manualFeeTotal
+                const combinationMeters =
+                  numberOrNull(feeDetail?.meters) ?? numberOrNull(item.quantity)
+                const combinationUnitPrice = numberOrNull(feeDetail?.unit_price)
                 return (
                   <Fragment key={item.id || idx}>
                     <tr data-testid={`sales-item-${idx}`}>
@@ -401,6 +422,30 @@ export default function SalesDoc({
                         >
                           {processingLine}
                         </td>
+                      </tr>
+                    )}
+                    {/* 主加工费（issue #10000）：与报价单主「加工费」行同一组字段（数量 / 单位 /
+                        单价 / 金额），放在加工项之后、自定义加工费之前；数量 / 单价取落库快照，
+                        金额 = 该商品 `processingFee` − 自定义合计 ⇒ 与自定义子行相加 = 行加工费，
+                        不双算。无主加工费（纯自定义 / 布料行）⇒ 整行不出现。 */}
+                    {combinationFee > 0 && (
+                      <tr data-testid={`sales-item-combo-fee-${idx}`}>
+                        <td
+                          colSpan={4}
+                          className="border border-neutral-400 px-1.5 py-1 align-top break-words"
+                        >
+                          加工费
+                        </td>
+                        <DocTd align="right" testId={`sales-combo-fee-qty-${idx}`}>
+                          {paperText(combinationMeters)}
+                        </DocTd>
+                        <DocTd testId={`sales-combo-fee-unit-${idx}`}>米</DocTd>
+                        <DocTd align="right" testId={`sales-combo-fee-price-${idx}`}>
+                          {formatAmount(combinationUnitPrice)}
+                        </DocTd>
+                        <DocTd align="right" testId={`sales-combo-fee-amount-${idx}`}>
+                          {formatAmount(combinationFee)}
+                        </DocTd>
                       </tr>
                     )}
                     {manualFeeRows.map((row, feeIdx) => (

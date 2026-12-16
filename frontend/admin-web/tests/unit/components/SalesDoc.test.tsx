@@ -71,7 +71,9 @@ import type { Order, OrderItem } from '@/types'
  *    布料行 / 无加工项的行不出子行（见 describe「⑭」）；
  * ⑦ **数量列消费实发**（issue #5651 收口）：经 admin 读面 `GET /api/admin/orders/{id}/shipments`
  *    拿 `order_shipment_items` 的**实发**，四态（已发货 / 部分发货 / 未发货 / 读面没取到）
- *    **各自可判**（口径说明文案自 issue #9977 起不再上纸）、**永不印 0**、挂不到订单行的实发行**显式提示**。
+ *    **各自可判**（口径说明文案自 issue #9977 起不再上纸）、**永不印 0**、挂不到订单行的实发行**显式提示**；
+ * ⑩ **费用展示统一**（issue #10000）：商品行后是加工项子行 → 主「加工费」行（数量 / 单位 /
+ *    单价 / 金额 = `processingFee − 自定义合计`）→ 自定义加工费子行，口径与报价单一致。
  */
 function buildItem(overrides: Partial<OrderItem> = {}): OrderItem {
   return {
@@ -897,5 +899,82 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     expect(manual.textContent).toContain('2 套 × ¥50.00/套 = ¥100.00')
     // 商品行金额仍只取服务端 item.amount（500），不被自定义加工费改写
     expect(text('sales-row-amount-0')).toBe('500.00')
+    // 只有自定义加工费、没有主加工费 ⇒ 不出「加工费」空行（issue #10000）
+    expect(screen.queryByTestId('sales-item-combo-fee-0')).toBeNull()
+  })
+
+  it('#10000 费用与报价单同口径：主加工费行显示数量 / 单位 / 单价 / 金额，再列自定义加工费', () => {
+    render(
+      <SalesDoc
+        order={buildOrder({
+          items: [
+            buildItem({
+              processingFee: 299.5,
+              processingInfo: {
+                colorName: '米白',
+                doorWidth: '2.8米',
+                processingItems: [
+                  { name: '定型', quantity: 13.3 },
+                  { name: '韩褶', quantity: 13.3 },
+                  { name: '超宽', quantity: 1 },
+                ],
+                processingFeeDetail: {
+                  composition: '定型+韩褶+超宽',
+                  unit_price: 10,
+                  meters: 13.3,
+                  fee_source: 'manual',
+                  amount: 299.5,
+                  manual_fee_rows: [
+                    { name: '安装费', unit: '套', unit_price: 50, quantity: 2, amount: 100 },
+                    { name: '打样费', unit: '米', unit_price: 5, quantity: 13.3, amount: 66.5 },
+                  ],
+                  manual_fee_total: 166.5,
+                },
+              },
+            }),
+          ],
+        })}
+        shipments={NO_SHIPMENT}
+      />
+    )
+    // 商品行之后顺序固定：加工项 → 主加工费 → 自定义加工费（与报价单费用口径一致）
+    expect(
+      Array.from(document.querySelectorAll('[data-testid="sales-doc-body"] tr')).map((tr) =>
+        tr.getAttribute('data-testid')
+      )
+    ).toEqual([
+      'sales-item-0',
+      'sales-item-processing-0',
+      'sales-item-combo-fee-0',
+      'sales-item-manual-fee-0-0',
+      'sales-item-manual-fee-0-1',
+    ])
+    expect(screen.getByTestId('sales-item-combo-fee-0').textContent).toContain('加工费')
+    expect(text('sales-combo-fee-qty-0')).toBe('13.3')
+    expect(text('sales-combo-fee-unit-0')).toBe('米')
+    expect(text('sales-combo-fee-price-0')).toBe('10.00')
+    // 主加工费 = processingFee 299.50 − 自定义合计 166.50 = 133.00，不双算
+    expect(text('sales-combo-fee-amount-0')).toBe('133.00')
+    expect(screen.getByTestId('sales-item-manual-fee-0-0').textContent).toContain('安装费')
+    expect(screen.getByTestId('sales-item-manual-fee-0-0').textContent).toContain('¥100.00')
+    expect(screen.getByTestId('sales-item-manual-fee-0-1').textContent).toContain('打样费')
+    expect(screen.getByTestId('sales-item-manual-fee-0-1').textContent).toContain('¥66.50')
+    // 商品行金额仍只读服务端 item.amount，不被加工费行改写
+    expect(text('sales-row-amount-0')).toBe('500.00')
+  })
+
+  it('#10000 主加工费缺 detail ⇒ 数量回落商品数量、单价显式 —、金额照印（与报价单同口径）', () => {
+    render(
+      <SalesDoc
+        order={buildOrder({
+          items: [buildItem({ quantity: 12.5, processingFee: 250, subtotal: 1250 })],
+        })}
+        shipments={NO_SHIPMENT}
+      />
+    )
+    expect(text('sales-combo-fee-qty-0')).toBe('12.5')
+    expect(text('sales-combo-fee-unit-0')).toBe('米')
+    expect(text('sales-combo-fee-price-0')).toBe(SALES_DOC_MISSING)
+    expect(text('sales-combo-fee-amount-0')).toBe('250.00')
   })
 })
