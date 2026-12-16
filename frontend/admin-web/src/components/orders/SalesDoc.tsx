@@ -54,7 +54,7 @@ import type { Order, OrderItem } from '@/types'
  *
  * ① 表头：公司名称 + 销售单（**居中标题**）/ 单号 · 日期（居中一行）+ 客户 / 电话 / 地址 / 货运 ——
  *    左上角那块作业单扫码报工码自 issue #7891 起**迁到加工单**纸面（见下「码已迁到加工单纸面」）；
- * ② 明细：{@link SALES_DOC_COLUMNS}（序号 | 货号 | 颜色 | 门幅 | 帘种 | 数量 | 单位 | 单价 | 金额）——
+ * ② 明细：{@link SALES_DOC_COLUMNS}（帘种 | 货号 | 颜色 | 门幅 | 数量 | 单位 | 单价 | 金额）——
  *    **商品行粒度**（与报价单的「按套」粒度**不是同一个数据投影**，不许互套）；
  *    每个商品行之后可跟一条**加工项子行**（issue #7891：加工项**绑商品**，见下同名一节）；
  *    货号 / 颜色 / 门幅 取 `lib/order-item-sku.ts` 的 `orderItemSku()`（issue #6869）；
@@ -186,16 +186,17 @@ interface SalesDocProps {
  * 🔴 issue #7530（用户 2026-10-23 逐字「销售单不要品名」）：「品名」列**退场** ⇒ 9 列变 8 列。
  * 它承载的信息在纸面上仍有真值——货号 / 颜色 / 门幅 三列合起来足以认出是哪一款布
  * （同一次裁定另一半的左上角扫码报工码，issue #7891 起已**迁到加工单**，见文件头）。
- * issue #7625 又把「帘种」补进门幅之后（8 列变 9 列），之后再没增删列：
+ * issue #7625 又把「帘种」补进门幅之后（8 列变 9 列）。
+ * 🔴 issue #9979（用户 2026-12-16 截图 + 逐字「移除序号这一列，把帘种放到第一列」）：
+ * 「序号」列退场、「帘种」置首列 ⇒ 8 列（帘种 | 货号 | 颜色 | 门幅 | 数量 | 单位 | 单价 | 金额）。
  * 加工项走**子行**（`colSpan` = 本列清单长度），⛔ 不为它动这份清单。
  */
 export const SALES_DOC_COLUMNS = [
-  '序号',
+  // 帘种（issue #7625 加入；issue #9979 起置首列）
+  '帘种',
   '货号',
   '颜色',
   '门幅',
-  // 帘种（issue #7625，用户 2026-10-24「给所有打印预览表格都加一列用来区分是布帘还是纱帘」）
-  '帘种',
   '数量',
   '单位',
   '单价',
@@ -302,7 +303,7 @@ export default function SalesDoc({
           </tbody>
         </table>
 
-        {/* ===== ② 明细：商品行粒度（序号|货号|颜色|门幅|帘种|数量|单位|单价|金额；「品名」自 #7530 退场、帘种自 #7625 加入） ===== */}
+        {/* ===== ② 明细：商品行粒度（帘种|货号|颜色|门幅|数量|单位|单价|金额；「品名」自 #7530 退场、帘种自 #7625 加入并自 #9979 置首列、序号自 #9979 退场） ===== */}
         {/* issue #9977（用户 2026-12-16 截图）：数量列上方的口径说明行已移除；
             但「挂不到订单行的实发行」仍必须显式提示（不静默丢，issue #5651 硬约束）。 */}
         {qty.unmatchedShippedLines > 0 && (
@@ -313,20 +314,20 @@ export default function SalesDoc({
         <table className="sales-doc-table w-full border-collapse mb-1" style={{ tableLayout: 'fixed' }}>
           <thead>
             <tr>
-              <DocTh className="w-[6%]">{SALES_DOC_COLUMNS[0]}</DocTh>
-              <DocTh className="w-[13%]">{SALES_DOC_COLUMNS[1]}</DocTh>
-              <DocTh className="w-[14%]">{SALES_DOC_COLUMNS[2]}</DocTh>
-              <DocTh className="w-[11%]">{SALES_DOC_COLUMNS[3]}</DocTh>
-              <DocTh className="w-[8%]">{SALES_DOC_COLUMNS[4]}</DocTh>
+              {/* issue #9979：8 列（帘种 | 货号 | 颜色 | 门幅 | 数量 | 单位 | 单价 | 金额） */}
+              <DocTh className="w-[8%]">{SALES_DOC_COLUMNS[0]}</DocTh>
+              <DocTh className="w-[15%]">{SALES_DOC_COLUMNS[1]}</DocTh>
+              <DocTh className="w-[15%]">{SALES_DOC_COLUMNS[2]}</DocTh>
+              <DocTh className="w-[12%]">{SALES_DOC_COLUMNS[3]}</DocTh>
               <DocTh align="right" className="w-[9%]">
-                {SALES_DOC_COLUMNS[5]}
+                {SALES_DOC_COLUMNS[4]}
               </DocTh>
-              <DocTh className="w-[8%]">{SALES_DOC_COLUMNS[6]}</DocTh>
+              <DocTh className="w-[8%]">{SALES_DOC_COLUMNS[5]}</DocTh>
               <DocTh align="right" className="w-[13%]">
-                {SALES_DOC_COLUMNS[7]}
+                {SALES_DOC_COLUMNS[6]}
               </DocTh>
-              <DocTh align="right" className="w-[18%]">
-                {SALES_DOC_COLUMNS[8]}
+              <DocTh align="right" className="w-[20%]">
+                {SALES_DOC_COLUMNS[7]}
               </DocTh>
             </tr>
           </thead>
@@ -354,7 +355,10 @@ export default function SalesDoc({
                 return (
                   <Fragment key={item.id || idx}>
                     <tr data-testid={`sales-item-${idx}`}>
-                      <DocTd align="right">{idx + 1}</DocTd>
+                      {/* 帘种居首列（issue #9979）：原「序号」列已退场，商品行不再输出序号 */}
+                      <DocTd testId={`sales-curtain-type-${idx}`}>
+                        {curtainType || SALES_DOC_MISSING}
+                      </DocTd>
                       <DocTd testId={`sales-code-${idx}`}>
                         {sku.code || SALES_DOC_MISSING}
                       </DocTd>
@@ -364,11 +368,8 @@ export default function SalesDoc({
                       <DocTd testId={`sales-door-width-${idx}`}>
                         {sku.doorWidth || SALES_DOC_MISSING}
                       </DocTd>
-                      <DocTd testId={`sales-curtain-type-${idx}`}>
-                        {curtainType || SALES_DOC_MISSING}
-                      </DocTd>
                       {/* 数量：**实发**（后端 admin 读面；真值 owner = `order_shipment_items`）。
-                          未发行 ⇒ 显式「未发」；未发货 / 读面没取到 ⇒ 订单数量（口径已印在表上方）。
+                          未发行 ⇒ 显式「未发」；未发货 / 读面没取到 ⇒ 订单数量（四态判定见 lib）。
                           ⛔ 任何情况下都不写 0 —— `0` 会被读成「实发为零」（issue #5651 硬约束）。 */}
                       <DocTd align="right" testId={`sales-qty-${idx}`}>
                         {qty.cells[idx]?.basis === 'shipped' && qty.cells[idx]?.value === null

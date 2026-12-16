@@ -4,6 +4,11 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 销售单明细去掉「序号」列，把「帘种」放到第一列（2026-12-16，issue #9979）
+
+- 销售单明细列改为 `帘种 | 货号 | 颜色 | 门幅 | 数量 | 单位 | 单价 | 金额`（8 列）；原「序号」列退场、「帘种」由门幅之后移到第一列，表头与商品行同序，加工项子行 `colSpan` 仍取列数。
+- 判据：`SalesDoc.test.tsx`（列清单 / 首行逐格 / 帘种列 index 0 / 金额列 index 7）+ `test_print_media_matrix_guard.py` C5 销售单元组同步；打印介质文档与 UI-062 用例同步。
+
 ### 销售单「订货电话」改为「货运」；去掉数量口径与未采集注释文案（2026-12-16，issue #9977）
 
 - 销售单表头第三行由「订货电话」改为「货运」：与加工单共用 `freightText(order.logisticsType, order.logisticsCompany)`（如「快递 · 顺丰速运」），两项都缺显式占位 `—`；客户电话仍在「电话」栏。

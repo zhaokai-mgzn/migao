@@ -170,7 +170,7 @@ const sheet = (): HTMLElement | null => document.querySelector('[data-testid="sa
  */
 const workOrderQr = (): Element | null => document.querySelector('[data-testid="sales-work-order-qr"]')
 
-/** 明细区逐格取值（序号/货号/颜色/门幅/数量/单位/单价/金额）—— 用于「切介质取值不变」的逐格比对 */
+/** 明细区逐格取值（帘种/货号/颜色/门幅/数量/单位/单价/金额）—— 用于「切介质取值不变」的逐格比对 */
 function rowCells(): string[][] {
   return Array.from(document.querySelectorAll('[data-testid^="sales-item-"]')).map((tr) =>
     Array.from(tr.querySelectorAll('td')).map((td) => td.textContent?.trim() || '')
@@ -260,22 +260,24 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     // 单据身份改由货号 / 颜色 / 门幅承载 ⇒ 9 列变 8 列。
     // 🔴 issue #7625（用户 2026-10-24「给所有打印预览表格都加一列用来区分是布帘还是纱帘」）：
     // 「门幅」后插入「帘种」⇒ 8 列变 9 列（帘种紧跟门幅，与其余三张纸面同一相对位置）。
+    // 🔴 issue #9979（用户 2026-12-16 截图 + 逐字「移除序号这一列，把帘种放到第一列」）：
+    // 「序号」列退场、帘种置首列 ⇒ 8 列（顺序：帘种 | 货号 | 颜色 | 门幅 | 数量 | 单位 | 单价 | 金额）。
     expect([...SALES_DOC_COLUMNS]).toEqual([
-      '序号',
+      '帘种',
       '货号',
       '颜色',
       '门幅',
-      '帘种',
       '数量',
       '单位',
       '单价',
       '金额',
     ])
+    expect(headers).not.toContain('序号')
     expect(rowCells()).toHaveLength(1)
     // 🔴 货号取响应真字段 `skuCode` —— 夹具**没有** `productCode`（幽灵字段）：
     // 旧实现（`productCode || productName`）在这一格印的是品名 ⇒ 本判据即红证
-    // 帘种第 5 格：夹具 `processingInfo` 没写 `curtainType`（写侧口径「主帘缺省即布帘」）⇒ 布帘
-    expect(rowCells()[0]).toEqual(['1', '0012', '米白', '2.8米', '布帘', '3', '米', '10.00', '500.00'])
+    // 帘种居首列（issue #9979）：夹具 `processingInfo` 没写 `curtainType`（写侧口径「主帘缺省即布帘」）⇒ 布帘
+    expect(rowCells()[0]).toEqual(['布帘', '0012', '米白', '2.8米', '3', '米', '10.00', '500.00'])
     // 🔴 品名**整列退场**：纸面任何一处都不再印商品名（去掉表头却留着单元格 = 串列）
     expect(doc()?.textContent).not.toContain('布艺遮光帘A')
   })
@@ -303,10 +305,10 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
       Array.from(document.querySelectorAll(`[data-testid="sales-item-${idx}"] td`)).map(
         (td) => td.textContent ?? ''
       )
-    // 帘种列 index = 4（序号0 货号1 颜色2 门幅3 帘种4）
+    // 帘种列 index = 0（issue #9979 起第一列：帘种0 货号1 颜色2 门幅3）
     // 🔴 注入式红证：纱帘行回落「布帘」/ 布料单被默认成「布帘」⇒ 下面两条必红
-    expect(cellsOf(0)[4]).toBe('纱帘')
-    expect(cellsOf(1)[4]).toBe(SALES_DOC_MISSING)
+    expect(cellsOf(0)[0]).toBe('纱帘')
+    expect(cellsOf(1)[0]).toBe(SALES_DOC_MISSING)
   })
 
   it('🔴 ③ 金额取服务端字段：行金额 = item.amount（≠ 单价×数量），本单应收 = order.actualAmount', () => {
@@ -371,8 +373,8 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
       />
     )
     // 判据面 = **缺值那一行**（真 0 的对照行在另一行：缺值行不得有 0.00，真 0 行不得有「—」）
-    // 金额列 index = 8（issue #7625 起 9 列表：序号0 货号1 颜色2 门幅3 帘种4 数量5 单位6 单价7 金额8）
-    const amountColumn = paperNumericColumn(doc(), { column: 8 })
+    // 金额列 index = 7（issue #9979 起 8 列表：帘种0 货号1 颜色2 门幅3 数量4 单位5 单价6 金额7）
+    const amountColumn = paperNumericColumn(doc(), { column: 7 })
     // 单据：销售单 SalesDoc
     assertNoPaperZeroFill(amountColumn.slice(0, 1), {
       label: '销售单 SalesDoc',
