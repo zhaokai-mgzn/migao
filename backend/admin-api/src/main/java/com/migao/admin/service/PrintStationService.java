@@ -148,13 +148,45 @@ public class PrintStationService {
             throw new BusinessException("PRINT_STATION_PAIR_CODE_USED", "配对码已被使用，请在商家后台「企业基础设置 → 企业信息 → 打印站」重新生成");
         }
 
+        String stationName = safeName(request == null ? null : request.name());
+        String platform = truncate(request == null ? null : request.platform(), MAX_TOKEN_AGENT_VERSION_CHARS);
+        String agentVersion = truncate(request == null ? null : request.version(), MAX_TOKEN_AGENT_VERSION_CHARS);
         String token = randomToken();
+
+        // 同一台电脑重复配对（重装 / 换版本 / 重新点配对）复用原设备行，不新增记录。
+        // 设备身份暂用「租户 + 名称 + 平台」：终端默认名称 = 电脑名，重装后不变；
+        // 稳定 machineKey 见 issue #9963（跨旧程序名/改名的去重需要它）。
+        PrintStation[] existingHolder = new PrintStation[1];
+        withTenant(row.getTenantId(), () -> existingHolder[0] = printStationMapper.selectOne(
+                new LambdaQueryWrapper<PrintStation>()
+                        .eq(PrintStation::getTenantId, row.getTenantId())
+                        .eq(PrintStation::getName, stationName)
+                        .eq(platform != null, PrintStation::getPlatform, platform)
+                        .isNull(platform == null, PrintStation::getPlatform)
+                        .isNull(PrintStation::getRevokedAt)
+                        .eq(PrintStation::getDeleted, 0)
+                        .orderByDesc(PrintStation::getCreatedAt)
+                        .last("limit 1")));
+
+        PrintStation existing = existingHolder[0];
+        if (existing != null) {
+            existing.setTokenHash(sha256Hex(token));
+            if (agentVersion != null) {
+                existing.setAgentVersion(agentVersion);
+            }
+            existing.setLastSeenAt(now);
+            existing.setUpdatedAt(now);
+            withTenant(row.getTenantId(), () -> printStationMapper.updateById(existing));
+            log.info("打印站重复配对，复用原设备: tenantId={} stationId={} name={}", row.getTenantId(), existing.getId(), existing.getName());
+            return new PairResponse(existing.getId(), token);
+        }
+
         PrintStation station = PrintStation.builder()
                 .tenantId(row.getTenantId())
-                .name(safeName(request == null ? null : request.name()))
+                .name(stationName)
                 .tokenHash(sha256Hex(token))
-                .platform(truncate(request == null ? null : request.platform(), MAX_TOKEN_AGENT_VERSION_CHARS))
-                .agentVersion(truncate(request == null ? null : request.version(), MAX_TOKEN_AGENT_VERSION_CHARS))
+                .platform(platform)
+                .agentVersion(agentVersion)
                 .printers(List.of())
                 .lastSeenAt(now)
                 .createdBy(row.getCreatedBy())
