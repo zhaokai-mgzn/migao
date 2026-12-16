@@ -1000,4 +1000,21 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     expect(doc()?.textContent).not.toContain('安装小区')
     expect(doc()?.textContent).not.toContain('安装位置')
   })
+
+  it('#10006 表头安装小区与货运同排；汇总压成两行（金额一行 + 缺口一行）', () => {
+    render(
+      <SalesDoc
+        order={buildOrder({
+          installCommunity: '运河上城',
+          logisticsType: 'express',
+          logisticsCompany: '顺丰速运',
+        })}
+        shipments={NO_SHIPMENT}
+      />
+    )
+    const communityRow = screen.getByTestId('sales-install-community').closest('tr')
+    expect(communityRow?.textContent).toContain('货运')
+    expect(communityRow?.textContent).toContain('快递 · 顺丰速运')
+    expect(screen.getByTestId('sales-summary').querySelectorAll('tbody tr')).toHaveLength(2)
+  })
 })

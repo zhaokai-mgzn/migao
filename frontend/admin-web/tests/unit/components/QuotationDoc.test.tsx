@@ -525,7 +525,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(feeRowCells()).toEqual(['加工费', '', '7.3', '7.00', '51.10'])
     })
 
-    it('#9985 自定义加工费逐行上纸（名称 / 数量+单位 / 单价/单位 / 小计），主加工费行扣掉它（不双算）', () => {
+    it('#9985 / #10006 自定义加工费并入主表逐行子行（不再单起 4 列表），主加工费行扣掉它（不双算）', () => {
       render(
         <QuotationDoc
           order={buildOrder({
@@ -553,14 +553,13 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       )
       // 主「加工费」行只组合那半：51.10 + 自定义 100.00 = 151.10（行加工费，不双算）
       expect(feeRowCells()).toEqual(['加工费', '', '7.3', '7.00', '51.10'])
-      const manual = doc()!.querySelector('[data-testid="quotation-set-manual-fees-0"]')
-      expect(manual?.textContent).toContain('自定义加工费')
-      expect(manual?.textContent).toContain('安装费')
-      expect(manual?.textContent).toContain('2 套')
-      expect(manual?.textContent).toContain('50.00/套')
-      expect(manual?.textContent).toContain('100.00')
+      const manual = doc()!.querySelector('[data-testid="quotation-set-manual-fee-0-0"]')
+      expect(manual?.textContent).toBe('自定义加工费：安装费 · 2 套 × ¥50.00/套 = ¥100.00')
       expect(docText()).not.toContain('1,251.10')
-      // 新增自定义加工费表同样遵守逐行 Σ(colSpan) = 表头列数（issue #6595 不变量）
+      // 报价单每套只有一张 9 列表；自定义加工费不再有独立 4 列表 / 独立标题（issue #10006）
+      expect(doc()!.querySelectorAll('.quotation-set table')).toHaveLength(1)
+      expect(doc()!.querySelector('[data-testid="quotation-set-manual-fees-0"]')).toBeNull()
+      // 并入主表的子行同样遵守逐行 Σ(colSpan) = 表头列数（issue #6595 不变量）
       expect(dataTables(doc()).every((table) => collectTableIntegrity([table]).length === 1)).toBe(true)
     })
 
@@ -1257,5 +1256,25 @@ describe('报价单安装信息（issue #10005）', () => {
     expect(screen.queryByTestId('quotation-set-install-room-0')).toBeNull()
     expect(docText()).not.toContain('安装小区')
     expect(docText()).not.toContain('安装位置')
+  })
+})
+
+describe('报价单信息规整（issue #10006）', () => {
+  it('表头：安装小区与货运同排、备注收进表头；汇总压成一行', () => {
+    render(
+      <QuotationDoc
+        order={buildOrder({
+          installCommunity: '运河上城',
+          logisticsType: 'express',
+          logisticsCompany: '顺丰速运',
+        })}
+      />
+    )
+    const communityRow = screen.getByTestId('quotation-install-community').closest('tr')
+    expect(communityRow?.textContent).toContain('货运')
+    expect(communityRow?.textContent).toContain('快递 · 顺丰速运')
+    // 备注不再单独占一个带边框的块，而是收进表头表的最后一行
+    expect(screen.getByTestId('quotation-remark').closest('table')).toBe(doc()!.querySelector('table'))
+    expect(screen.getByTestId('quotation-summary').querySelectorAll('tbody tr')).toHaveLength(1)
   })
 })
