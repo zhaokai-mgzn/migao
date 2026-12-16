@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useCallback, useMemo } from 'react'
 import {
-  Bot,
   User,
   Loader2,
   Copy,
@@ -24,6 +23,7 @@ import ToolResultCard from './ToolResultCard'
 import InteractiveMessage from './InteractiveMessage'
 import { resolveInteractiveState } from '@/lib/interactive-render'
 import WelcomePanel from './WelcomePanel'
+import { MibaoLogo } from '@/components/icons/MibaoLogo'
 import { useTypewriter } from '@/hooks/use-typewriter'
 import { useStickToBottom } from '@/hooks/use-stick-to-bottom'
 
@@ -81,9 +81,7 @@ export default function MessageList() {
   if (!currentSessionId) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center text-neutral-400">
-        <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-primary-50 to-primary-100 shadow-sm">
-          <Bot className="h-8 w-8 text-primary-400" />
-        </div>
+        <MibaoLogo size={64} className="mb-4 rounded-full shadow-sm" />
         <p className="text-lg font-medium text-neutral-500">选择或创建一个对话</p>
         <p className="mt-2 text-sm text-neutral-400">
           从左侧列表选择已有会话，或点击「新建对话」创建新会话
@@ -110,9 +108,7 @@ export default function MessageList() {
     }
     return (
       <div className="flex-1 flex flex-col items-center justify-center text-neutral-400">
-        <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-primary-50 to-primary-100 shadow-sm">
-          <Bot className="h-8 w-8 text-primary-400" />
-        </div>
+        <MibaoLogo size={64} className="mb-4 rounded-full shadow-sm" />
         <p className="text-lg font-medium text-neutral-500">发送消息开始对话</p>
         <p className="mt-2 text-sm text-neutral-400">
           AI 助手将帮助您解答问题
@@ -197,11 +193,9 @@ function MessageBubble({ message }: { message: ChatMessage }) {
 
   return (
     <div className={cn('flex gap-3', isUser ? 'justify-end' : 'justify-start')}>
-      {/* AI 头像 — 品牌渐变圆底 */}
+      {/* AI 头像 — 黄金策品牌机器人 */}
       {isAI && (
-        <div className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-primary-600 shadow-sm">
-          <Bot className="h-4 w-4 text-white" />
-        </div>
+        <MibaoLogo size={32} className="mt-0.5 flex-shrink-0 rounded-full shadow-sm" />
       )}
 
       <div className={cn('flex flex-col max-w-[70%]', isUser ? 'items-end' : 'items-start')}>

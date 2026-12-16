@@ -4,6 +4,12 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 黄金策机器人图标换新：浮球 / 浮窗头部 / 欢迎面板 / 消息头像 / 会话简报统一为新品牌机器人（2026-12-16，issue #9994）
+
+- 重设计 `MibaoLogo` 为圆形品牌底（靛蓝渐变 + 细环）＋机器人头像（金色天线 / 耳罩 / 深色面罩 / 双眼 / 微笑），20~64px 小尺寸可读；自带渐变与底色、不依赖外部资源。
+- 黄金策所有机器人图标统一使用它：右下角浮球（保持 40×40，去掉原 Lucide `Bot` 与渐变圆底的二次嵌套）、居中浮窗头部、最小化浮窗头部、欢迎面板、消息 AI 头像、会话简报身份区；原 🤖 emoji 退场。非黄金策页面（注册 / 设置等）的 `Bot` 图标不动。
+- 判据：`MibaoLogo.test.tsx`（渐变底 / 天线 / 面罩 / 双眼 / 微笑结构）、`floating-assistant.test.tsx`（浮球 / 浮窗 / 最小化三处用 MibaoLogo 且无 🤖）、`WelcomePanel.test.ts`、`MessageList.test.tsx`、`SessionInsight.test.tsx`；`check-ui-regression.sh` 无回退。
+
 ### 自定义加工费可按单位 / 数量计费，报价单与销售单逐行展示（2026-12-16，issue #9985）
 
 - 新增订单页「加工费组合」块里的自定义加工费行改为：加工费名称、单价（元/单位）、单位（可改，默认米）、数量（默认本行用料米数，可改）；金额 = 单价 × 数量，不再固定按米数乘。非按米计费的组合（如 3 元/个 × 20 个、50 元/套 × 2 套）可直接录入。

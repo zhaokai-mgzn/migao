@@ -18,7 +18,7 @@ vi.mock('next/navigation', () => ({
 }))
 
 vi.mock('@/components/icons/MibaoLogo', () => ({
-  MibaoLogo: ({ size }: { size: number }) => <span data-testid="mibao-logo" data-size={size}>🤖</span>,
+  MibaoLogo: ({ size }: { size: number }) => <span data-testid="mibao-logo" data-size={size} />,
 }))
 
 vi.mock('@/lib/utils', () => ({ cn: (...args: any[]) => args.filter(Boolean).join(' ') }))
@@ -383,5 +383,19 @@ describe('FloatingAssistant', () => {
     fireEvent.click(screen.getByTitle('关闭'))
     expect(screen.getByTestId('float-fab-hidden-tab')).toBeInTheDocument()
     expect(screen.queryByTitle('打开黄金策')).not.toBeInTheDocument()
+  })
+
+  it('黄金策机器人图标统一用 MibaoLogo（浮球 / 浮窗头部 / 最小化头部），不再出现 🤖 emoji', () => {
+    const { container } = render(<FloatingAssistant />)
+    expect(screen.getByTitle('打开黄金策').querySelector('[data-testid="mibao-logo"]')).not.toBeNull()
+    expect(container.textContent).not.toContain('🤖')
+
+    fireEvent.click(screen.getByTitle('打开黄金策'))
+    expect(screen.getByTestId('mibao-logo')).toBeInTheDocument()
+    expect(container.textContent).not.toContain('🤖')
+
+    fireEvent.click(screen.getByTitle('收起'))
+    expect(screen.getByTestId('float-minimized-window').querySelector('[data-testid="mibao-logo"]')).not.toBeNull()
+    expect(container.textContent).not.toContain('🤖')
   })
 })
