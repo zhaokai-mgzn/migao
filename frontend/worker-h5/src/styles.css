@@ -163,6 +163,27 @@ html, body {
 }
 .wh5-title { margin: 0; font-size: 20px; }
 .wh5-sub { margin: 0; color: var(--wh5-muted); font-size: 14px; line-height: 1.5; }
+/* ---- 桌面端（Windows / Mac）企业员工登录入口（issue #10010）----
+   只在登录卡渲染（移动端没有 URL 就不渲染）；目标 = 同环境商家后台登录页，新标签打开。 */
+.wh5-employee-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 12px 14px;
+  border: 1px solid var(--wh5-brand);
+  border-radius: 12px;
+  background: var(--wh5-brand-soft);
+  color: var(--wh5-brand);
+  text-decoration: none;
+  touch-action: manipulation;
+}
+.wh5-employee-entry:active { background: var(--wh5-brand); color: #fff; }
+.wh5-employee-entry-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.wh5-employee-entry-title { font-size: 16px; font-weight: 700; }
+.wh5-employee-entry-sub { font-size: 13px; line-height: 1.4; color: var(--wh5-muted); }
+.wh5-employee-entry-arrow { flex: 0 0 auto; font-size: 20px; font-weight: 700; }
 .wh5-label { display: flex; flex-direction: column; gap: 6px; font-size: 15px; color: var(--wh5-muted); }
 .wh5-input {
   min-height: 48px;

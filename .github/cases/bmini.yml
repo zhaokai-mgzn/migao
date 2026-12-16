@@ -2544,3 +2544,29 @@ cases:
       ci:
         - bmini-app.yml
       verifies: []
+
+  - id: BM-076
+    legacy_id: ""
+    title: "桌面端终端登录页强引导「企业员工登录 → 生意管家」；仅 Windows/Mac 可见，移动端不显示"
+    domains:
+      - bmini
+      - ui
+    tier: normal
+    tags: [worker-h5, desktop, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "企业员工希望在 Windows / Mac 电脑上从终端登录页直接进入生意管家商家后台；安卓 / 苹果手机不需要这个入口。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·OS 门控：Windows / Mac 桌面 UA（iPad 桌面 UA + 多点触控按移动端处理）渲染 `#wh5-employee-login`；Android / iPhone 不渲染。执行点 = frontend/worker-h5/tests/worker-h5-desktop-employee-entry.test.mjs"
+      - "判据 2·链接目标 = 同环境商家后台登录页：`https://app.cytda.com/w/` → `https://merchant.cytda.com/login`，`https://app.migaozn.com/w/` → `https://merchant.migaozn.com/login`；`target=_blank` / `rel=noopener`；非 app.* 域 fail-closed 不渲染。执行点 = 同上"
+      - "判据 3·登出回登录页后桌面入口仍保持（设备环境字段不随会话重置丢失）。执行点 = 同上"
+    skip_reason: "[frontend-contract] node --test 纯函数 + 假 DOM（零 LLM / 零真机）"
+    merge_log: "2026-12-17 新增（issue #10010）：用户要求终端桌面端提供企业员工登录入口、移动端不显示；用户同日选定目标为商家后台 admin-web、系统默认浏览器打开、Mac 桌面浏览器可见即可。"
+    traces:
+      tests:
+        - "frontend/worker-h5/tests/worker-h5-desktop-employee-entry.test.mjs"
+      ci:
+        - worker-h5-tests.yml
+      verifies: []

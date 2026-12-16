@@ -4,6 +4,13 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 工人端登录页在 Windows/Mac 桌面端提供「企业员工登录 → 生意管家」入口（2026-12-17，issue #10010）
+
+- `/w/` 登录页在 Windows / Mac 桌面电脑（含终端内浏览器 / WebView）显示「企业员工登录」强引导入口：新标签打开同环境商家后台登录页 `merchant.<域>/login`（生产 `https://merchant.cytda.com/login`）；Android / iOS 不渲染。
+- 入口按设备 OS（Windows / Mac）和当前域名派生，无 URL 不渲染；手机 / 平板不显示；登出回登录页后入口仍保持。
+- 仅新增导航入口，不改工人登录 / 报工；Windows 终端顶栏的原生「员工登录」入口见终端仓 issue #101。
+- 判据：`frontend/worker-h5/tests/worker-h5-desktop-employee-entry.test.mjs`（OS 门控 / URL 派生 / 渲染 / 登出保持 / 移动端隐藏）。
+
 ### 销售单打印预览简化：主面只留预览与主操作，技术参数收进「打印设置」（2026-12-16，issue #9991）
 
 - 订单详情 → 打印：单据标签与纸张选择合并成同一行；页头只留标题和「打印设置 / 打印流水 / 关闭」，不再常驻「可用 × 纸型 / 页边距 / 正文字号」长句与打印机登记行。
