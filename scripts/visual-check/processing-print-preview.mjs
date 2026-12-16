@@ -10,9 +10,9 @@ import { chromium } from 'playwright'
 // 为什么要它：「加工费组合」由补位行改为独立列后，列宽是否错位、长文案是否撑歪行高、
 // 加粗是否真的生效，只能「看」出来。只读、mock 全部 API（免登录）。
 //
-// 判据（人 / AI 读图）：① 表头 = 货号 / 颜色 / 门幅 / 加工费组合 / 数量 / 批号 / 备注（7 列）；
-// ② 「加工费组合」在门幅之后、数量之前，值只留名称（不带数量），整格加粗；
-// ③ 不再出现「加工费组合」补位行；④ 不用横向滚动就能看全 7 列，表头不溢出。
+// 判据（人 / AI 读图）：① 表头 = 帘种 / 货号 / 颜色 / 门幅 / 加工项 / 数量 / 批号 / 备注（8 列）；
+// ② 「帘种」在第一列（布帘 / 纱帘）；「加工项」在门幅之后、数量之前（issue #9988 改名），
+//    值只留名称（不带数量），整格加粗；③ 不再出现补位行；④ 不用横向滚动就能看全 8 列，表头不溢出。
 const BASE = process.env.VISUAL_BASE || 'http://127.0.0.1:3128'
 const ORDER_ID = 'order_processing_9986'
 
@@ -118,21 +118,24 @@ const probe = await page.evaluate(() => {
     overflowPx: Math.round(el.scrollWidth - el.clientWidth),
     widthPx: Math.round(el.getBoundingClientRect().width),
   }))
-  // 「数量」列名按行单位显示（`数量` / `数量(米)`）—— 第 5 列两种都接受
-  const expectedHeads = ['货号', '颜色', '门幅', '加工费组合', '', '批号', '备注']
+  // 「数量」列名按行单位显示（`数量` / `数量(米)`）—— 第 6 列两种都接受
+  const expectedHeads = ['帘种', '货号', '颜色', '门幅', '加工项', '', '批号', '备注']
+  const curtain = area?.querySelector('[data-testid="processing-doc-curtain-type"]')
   return {
     headOverflow,
     heads,
     headsMatchExpected:
       expectedHeads.length === heads.length &&
       expectedHeads.every((h, i) => (h === '' ? /^数量(\(.+\))?$/.test(heads[i]) : heads[i] === h)),
-    comboColumnIndex: heads.indexOf('加工费组合'),
+    curtainColumnIndex: heads.indexOf('帘种'),
+    curtainValue: curtain?.textContent?.trim() ?? '',
+    comboColumnIndex: heads.indexOf('加工项'),
     comboValue: combo?.textContent?.trim() ?? '',
     comboCellWeight: combo ? getComputedStyle(combo).fontWeight : '',
     comboCellBold: combo ? Number(getComputedStyle(combo).fontWeight) >= 600 : false,
     comboCellClass: combo?.className ?? '',
     rowCells: cells.map((r) => r.length),
-    hasComboRow: cells.some((r) => r[0] === '加工费组合'),
+    hasComboRow: cells.some((r) => ['加工费组合', '加工项'].includes(r[0] ?? '')),
     scrollWidth: area?.scrollWidth ?? 0,
     clientWidth: area?.clientWidth ?? 0,
   }
