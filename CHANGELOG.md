@@ -4,6 +4,13 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 手机坐席支持「交还智能客服」（2026-12-16，issue #9760）
+
+- 人工会话详情头部新增「交还 AI」按钮：结束当前人工接待并交还给智能客服（端点与 PC 同一个
+  `POST /api/admin/kf/sessions/{id}/return-to-ai`，参数是 KF 会话 id = `aiSessionId`）；
+- 服务端 200 + `ok=false` 的失败形态会如实上屏（不把没交还成功画成成功）；
+- 判据：`frontend/bmini-app/tests/seat-return-to-ai.test.ts`（BM-075）。
+
 ### 手机坐席也能用快捷回复了（2026-12-16，issue #9760）
 
 - 会话详情输入区上方新增快捷回复条（与 PC `kf-quick-replies.ts` **逐条同源**的行业话术）；

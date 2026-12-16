@@ -235,6 +235,31 @@ export async function updateMySeatStatus(status: 'online' | 'busy' | 'offline'):
   }
 }
 
+/**
+ * 交还智能客服（issue #9760）：参数是 **KF 会话 id**（详情里的 `aiSessionId`），不是本地人工会话 id。
+ *
+ * <p>端点与 PC 工作台同一个：`POST /api/admin/kf/sessions/{id}/return-to-ai`。服务端把失败做成
+ * 200 + `ok=false` + `error`（企微错码原样带回）⇒ 这里必须读 `ok` 而不是只看 HTTP 状态。</p>
+ */
+export async function returnKfSessionToAi(sessionId: string): Promise<SeatActionResult> {
+  const fallback = '交还失败，请稍后重试'
+  try {
+    const res = await post<ApiResponse<{ ok: boolean; error?: string }>>(
+      `/api/admin/kf/sessions/${encodeURIComponent(sessionId)}/return-to-ai`,
+      {},
+      { baseURL: API_BASE_URL },
+    )
+    if (!res?.success) return { ok: false, message: res?.error?.message || fallback }
+    if (res.data && res.data.ok === false) {
+      return { ok: false, message: res.data.error || fallback }
+    }
+    return { ok: true }
+  } catch (e) {
+    console.error('交还智能客服失败:', e)
+    return { ok: false, message: serverMessageOf(e, fallback) }
+  }
+}
+
 export async function assignAgentSession(id: string): Promise<SeatActionResult> {
   const fallback = '接管失败，可能已被其他客服接管'
   try {

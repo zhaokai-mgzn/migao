@@ -8,6 +8,7 @@ import {
   assignAgentSession,
   sendAgentReply,
   endAgentSession,
+  returnKfSessionToAi,
   fetchKfImageDataUrl,
   type AgentSessionDetail,
   type AgentSessionMessage,
@@ -148,6 +149,29 @@ export default function SessionDetailPage() {
     }
   }, [replyText, sending, sessionId, load])
 
+  /** 交还智能客服（issue #9760）：参数是 KF 会话 id（`aiSessionId`），与 PC 同一端点、同一语义。 */
+  const handleReturnToAi = useCallback(() => {
+    const kfSessionId = detail?.aiSessionId
+    if (operating || !kfSessionId) return
+    Taro.showModal({
+      title: '交还智能客服',
+      content: '确认结束当前人工接待并交还给智能客服？',
+      success: async (res) => {
+        if (!res.confirm) return
+        setOperating(true)
+        setActionError(null)
+        const result = await returnKfSessionToAi(kfSessionId)
+        setOperating(false)
+        if (result.ok) {
+          Taro.showToast({ title: '已交还智能客服', icon: 'success' })
+          setTimeout(() => Taro.navigateBack(), 800)
+        } else {
+          setActionError(result.message || '交还失败，请稍后重试')
+        }
+      },
+    })
+  }, [operating, detail?.aiSessionId])
+
   // 结束会话
   const handleEnd = useCallback(() => {
     if (operating || !sessionId) return
@@ -234,6 +258,17 @@ export default function SessionDetailPage() {
         {isAssigned && operable && (
           <Button className='detail-header__op detail-header__op--end' size='mini' loading={operating} onClick={handleEnd}>
             结束
+          </Button>
+        )}
+        {operable && detail?.aiSessionId && (
+          <Button
+            className='detail-header__op'
+            size='mini'
+            data-testid='seat-return-to-ai'
+            loading={operating}
+            onClick={handleReturnToAi}
+          >
+            交还 AI
           </Button>
         )}
       </View>
