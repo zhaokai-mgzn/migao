@@ -373,7 +373,7 @@ class TestTheActionLevelClaimIsBackedByTheMechanism:
     处方会**重新变成假真值**，而没有任何东西会因此变红。故这里把两个引用点钉在工具源码上
     （与 `_JAVA_CATALOGS` 的读源纪律同口径；漂移即红，处置 = 要么改机制、要么改处方）。
 
-    ## 🔴 issue #5247 改判（B 端黄金策只读化，用户裁定 2026-09-23）—— 见证集**收窄**，判据**加强**
+    ## 🔴 issue #5247 改判（B 端生意管家只读化，用户裁定 2026-09-23）—— 见证集**收窄**，判据**加强**
 
     本单把 8 把 B 端写工具收窄为只读，`employee_manage` 是其中之一：写 action
     （create/update/delete/reset_password/toggle_status）全部删除 ⇒ 「读 action 要
@@ -422,7 +422,7 @@ class TestTheActionLevelClaimIsBackedByTheMechanism:
         assert 'required_permissions = ["employee:list", "employee:create"]' in src, (
             "粗筛码必须与 `AdminUserController` 的端点注解对齐（读 employee:list / 写 employee:create）")
         assert _splits_codes_by_action(src) is True, (
-            "employee_manage 的 action 级分权消失了 ⇒ 只持读码的员工可以借黄金策建号/改号")
+            "employee_manage 的 action 级分权消失了 ⇒ 只持读码的员工可以借生意管家建号/改号")
         # 红证（判据自身不恒假）：改前形态夹具仍必须被判为「按 action 分权」
         assert _splits_codes_by_action(_PRE_5247_EMPLOYEE_MANAGE_SNIPPET) is True, (
             "红证夹具失效：改前形态没被 `_splits_codes_by_action` 认出来 ⇒ 上面那条是空断言")

@@ -39,7 +39,7 @@ class TestBuildGraph:
         assert graph is not None
     
     def test_graph_has_expected_nodes_mibao(self):
-        """黄金策图应包含所有预期节点（配置驱动）"""
+        """生意管家图应包含所有预期节点（配置驱动）"""
         from app.graph.builder import build_agent_graph
         graph = build_agent_graph("mibao")
         nodes = set(graph.get_graph().nodes.keys())
@@ -48,8 +48,8 @@ class TestBuildGraph:
             "intent_router", "direct_reply",
             "order_skill", "product_skill",
             "aftersales_skill", "customer_skill", "staff_skill",
-            # issue #5247：`settings` skill 已从黄金策解绑（系统设置/通知配置不进 B 端对话面）
-            # ⇒ 黄金策图里**没有** settings_skill 节点；skill 本身仍在注册表里（C 端/回归口径）。
+            # issue #5247：`settings` skill 已从生意管家解绑（系统设置/通知配置不进 B 端对话面）
+            # ⇒ 生意管家图里**没有** settings_skill 节点；skill 本身仍在注册表里（C 端/回归口径）。
             "data_skill", "general_skill",
         }
         for node_name in expected:
@@ -86,7 +86,7 @@ class TestBuildGraph:
         test_cases = {
             "order_query": "order",
             "product_inquiry": "product",
-            "knowledge_faq": "knowledge",  # issue #3059：黄金策已启用知识卡片检索（原 fallback general）
+            "knowledge_faq": "knowledge",  # issue #3059：生意管家已启用知识卡片检索（原 fallback general）
             "after_sales": "aftersales",
             "complaint": "aftersales",
             "greeting": "direct_reply",

@@ -46,7 +46,7 @@ public final class MobileSurfaces {
      * @param title          中文名（端侧直接渲染，不再自造文案）
      * @param route          bmini 页面路由；{@code null} = 无独立页面（能力位）
      * @param readPermission 「能读这一面」的权限码（后端注解的逐字镜像）；
-     *                       {@code null} = **不需要任何码**（登录即可见的底栏项：问黄金策 / 我的）
+     *                       {@code null} = **不需要任何码**（登录即可见的底栏项：问黄金策 / 我的；小程序端本轮暂缓，issue #9993）
      */
     public record Surface(String key, String title, String route, String readPermission) {
     }

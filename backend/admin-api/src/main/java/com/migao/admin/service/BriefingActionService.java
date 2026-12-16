@@ -25,7 +25,7 @@ import java.util.Set;
  *       常规路径走 {@code selectOne → insert / updateById}。这样在 PG 事务里不会因为一次
  *       唯一键冲突把整个事务打成 aborted（PG 的 25P02 状态会让后续语句全部失败）。</li>
  *   <li><b>非法动作静默忽略而不是抛错</b>：上报是 fire-and-forget 的内部信号，
- *       它失败不该让用户的点击失败（用户点的是「问黄金策」，不是「记一条日志」）。</li>
+ *       它失败不该让用户的点击失败（用户点的是「问生意管家」，不是「记一条日志」）。</li>
  *   <li><b>只记 hash</b>：见 {@link #itemKey(String)}。</li>
  * </ol>
  */

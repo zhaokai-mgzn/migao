@@ -151,7 +151,7 @@ def _flow_owner_skill(state: dict | None = None,
     """**声明了**该写工具的 skill 名 —— 判据取自注册表声明（`SkillConfig.tool_names`）+ 当前 persona 可达集。
 
     为什么必须 derive（#3571 族第 6 次复发，OR-014 实证）：`_relock_order_skill` 曾写死
-    `"customer_order"` —— 那是**只存在于米宝（C 端）图**里的节点名。黄金策（B 端）图只有
+    `"customer_order"` —— 那是**只存在于米宝（C 端）图**里的节点名。生意管家（B 端）图只有
     `order/product/…`（`MIBAO_CONFIG.skill_names`）⇒ B 端会话回锁后会指向一个
     **图中不存在的节点**（`route_by_intent` 把 pending 名原样返回，条件边映射缺失）——
     即"恢复了能力"的那一步自己先把会话打坏。
@@ -183,7 +183,7 @@ def _flow_owner_skill(state: dict | None = None,
         if cfg is not None:
             # persona **已知**：只能回锁该 persona 图里真的存在的节点。一个候选都不可达 ⇒
             # fail-safe 返回 ""（不回锁）。issue #5247 实测暴露：B 端只读化后 `order_create`
-            # 的唯一归属是 C 端 `customer_order`，若仍走下面的"唯一候选"兜底，**黄金策**（已知 persona）
+            # 的唯一归属是 C 端 `customer_order`，若仍走下面的"唯一候选"兜底，**生意管家**（已知 persona）
             # 会拿到一个**不在自己图里**的节点名（`route_by_intent` 原样返回 pending 名 ⇒ 条件边
             # 映射缺失，会话被打坏）。兜底只对"persona 完全解析不出"的情形保留。
             return ""

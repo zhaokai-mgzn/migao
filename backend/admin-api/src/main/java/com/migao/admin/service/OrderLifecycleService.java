@@ -419,7 +419,7 @@ public class OrderLifecycleService {
                 if (poRows == 0) {
                     ProcessingOrder fresh = processingOrderMapper.selectById(activePo.getId());
                     throw BusinessException.conflict(String.format(
-                                    "订单已发加工（加工单 %s 状态：%s），请先在订单详情或让黄金策处理加工单后再取消订单",
+                                    "订单已发加工（加工单 %s 状态：%s），请先在订单详情或让生意管家处理加工单后再取消订单",
                                     activePo.getProcessingOrderNo(),
                                     fresh != null ? fresh.getStatus() : activePo.getStatus()),
                             "该加工单刚被另一个操作推进，请刷新后按当前状态重试");
@@ -432,7 +432,7 @@ public class OrderLifecycleService {
                         order.getOrderNo(), "订单取消，加工单自动作废，回补批次库存");
             } else {
                 throw BusinessException.validationError(String.format(
-                        "订单已发加工（加工单 %s 状态：%s），请先在订单详情或让黄金策处理加工单后再取消订单",
+                        "订单已发加工（加工单 %s 状态：%s），请先在订单详情或让生意管家处理加工单后再取消订单",
                         activePo.getProcessingOrderNo(), activePo.getStatus()));
             }
         }

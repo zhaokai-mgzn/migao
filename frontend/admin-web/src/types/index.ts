@@ -90,7 +90,7 @@ export interface User {
   /** 身份类型：employee=员工 / admin=企业管理员 / super_admin=平台超管（#5485） */
   identityType?: string
   /**
-   * 能力位（issue #5642 功能⑤）：能否唤出黄金策 —— **服务端单一真值**（`GET /api/auth/me` 下发）。
+   * 能力位（issue #5642 功能⑤）：能否唤出生意管家 —— **服务端单一真值**（`GET /api/auth/me` 下发）。
    * 🔴 前端**不得**自己判权限码：哪些码算管理员是服务端 `AdminGate` 的事，端侧只读这个布尔位
    * （⇒ 改一处即小程序端与 admin-web 两端同步）。`false` ⇒ 必须给「需要管理员授权」+ 可行动引导。
    */
@@ -1044,8 +1044,8 @@ export interface ProductionOperation {
    * 报工三态数量（issue #7140，**只加不改**）：合格 / 返工 / 报废。
    *
    * 🔴 返工 / 报废**既不推进进度也不计件**（既有口径，一字未改）—— 但它们是**质量读数**：
-   * 加这三个键之前它们只出现在黄金策的 agent 读面（`GET /api/admin/agent/production/worklog`）
-   * ⇒ 商家在观星台的生产明细上**看不到**（前端 0 消费者）。缺报工 ⇒ `0`（「没有这一笔」是真事实）。
+   * 加这三个键之前它们只出现在生意管家的 agent 读面（`GET /api/admin/agent/production/worklog`）
+   * ⇒ 商家在生意管家的生产明细上**看不到**（前端 0 消费者）。缺报工 ⇒ `0`（「没有这一笔」是真事实）。
    */
   qualified_qty?: number
   rework_qty?: number

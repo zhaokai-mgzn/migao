@@ -272,15 +272,15 @@ describe('Sidebar', () => {
     // 品牌图形在位**且取品牌金**（删掉星标 / 改色都会红 —— 不写成「非空」那种空断言）
     expect(brand.querySelector('svg path')?.getAttribute('fill')).toBe(gold[400])
     expect(within(brand).getByTestId('sidebar-brand-name').textContent).toBe('生意管家')
-    // issue #7487：MIGAO 已移除（观星台 = 米高，同一个名字不说两遍）
+    // issue #7487：MIGAO 已移除（生意管家 = 米高，同一个名字不说两遍）
     expect(within(footer).queryByText('MIGAO')).toBeNull()
     // issue #7491：公司法定名**撤出侧边栏**（侧边栏是租户的地盘，不挂供应商名）——
-    // 它改到顶栏用户菜单「关于观星台」按需查看；这里出现即红。
+    // 它改到顶栏用户菜单「关于生意管家」按需查看；这里出现即红。
     expect(screen.queryByTestId('sidebar-company')).toBeNull()
     expect(screen.queryByText('杭州词元通达科技有限公司')).toBeNull()
   })
 
-  // issue #8025（2026-10-28 真栈截图实证）：页脚左下角只剩「N 星台」——「观星台」被右侧「‹ 收起」压住/裁掉。
+  // issue #8025（2026-10-28 真栈截图实证）：页脚左下角只剩「N 星台」——「生意管家」被右侧「‹ 收起」压住/裁掉。
   // 机制 = 同一 flex 行里**两边都可压缩**：品牌块没有 `min-w-0`（flex 项 min-width:auto ⇒ 缩不下来）、
   // 名称没有截断（只能被挤/被遮），收起按钮没有 `shrink-0`（跟着一起被挤）⇒ 窄侧栏里互相压。
   // ⚠️ jsdom 量不了真实重叠（`getBoundingClientRect` 恒 0）⇒ 本用例钉的是**让重叠不可能发生的那两类类名**；
@@ -385,9 +385,9 @@ describe('Sidebar', () => {
     for (const [, name] of GROUPS.flatMap((g) => g.items)) {
       expect(screen.getByText(name)).toBeInTheDocument()
     }
-    // UI-005/UI-011: **客户服务**分组下 在线接待 + 知识库（#3094 黄金策·在线对话 菜单入口已移除，对话经右下角 FAB）；#2969 知识库并入本组；#3081 AI 客服配置已合并进企业基础信息
+    // UI-005/UI-011: **客户服务**分组下 在线接待 + 知识库（#3094 生意管家·在线对话 菜单入口已移除，对话经右下角 FAB）；#2969 知识库并入本组；#3081 AI 客服配置已合并进企业基础信息
     // #5778：客户列表 / 售后工单也并入本组
-    expect(screen.queryByText('黄金策 · 在线对话')).not.toBeInTheDocument()
+    expect(screen.queryByText('生意管家 · 在线对话')).not.toBeInTheDocument()
     // 🔴「每日简报」菜单项**已删除**（issue #7087：结论本来就在经营看板上，企业开关只驱动那张卡）
     expect(screen.queryByText('每日简报')).not.toBeInTheDocument()
     // 最前席位一级项「经营报表」在（不是「跟着旧组一起消失」）
@@ -511,8 +511,8 @@ describe('Sidebar', () => {
     expect(linkFor('省料分析')).toHaveAttribute('href', '/production/saving-board')
     expect(linkFor('员工管理')).toHaveAttribute('href', '/employees')
     expect(linkFor('岗位权限')).toHaveAttribute('href', '/roles')
-    // #3094: 黄金策 · 在线对话 菜单入口已移除（侧边栏不再渲染 /chat 链接）
-    expect(screen.queryByText('黄金策 · 在线对话')).not.toBeInTheDocument()
+    // #3094: 生意管家 · 在线对话 菜单入口已移除（侧边栏不再渲染 /chat 链接）
+    expect(screen.queryByText('生意管家 · 在线对话')).not.toBeInTheDocument()
     expect(linkFor('在线接待')).toHaveAttribute('href', '/agent-workspace/human-sessions')
     expect(linkFor('知识库')).toHaveAttribute('href', '/knowledge')
     expect(linkFor('通知中心')).toHaveAttribute('href', '/notifications')
@@ -592,19 +592,19 @@ describe('Sidebar', () => {
     expect(getActiveClass(link)).toContain('bg-primary-600')
   })
 
-  // ── 前缀嵌套路由互斥单高亮（#3094 黄金策菜单已移除：/chat 无侧边栏入口，在线接待不重复高亮）──
+  // ── 前缀嵌套路由互斥单高亮（#3094 生意管家菜单已移除：/chat 无侧边栏入口，在线接待不重复高亮）──
 
-  it('/chat 时无侧边栏菜单高亮（黄金策入口已移除，对话经右下角 FAB）', () => {
+  it('/chat 时无侧边栏菜单高亮（生意管家入口已移除，对话经右下角 FAB）', () => {
     mockUsePathname.mockReturnValue('/chat')
     render(<Sidebar collapsed={false} onToggle={mockOnToggle} />)
-    expect(screen.queryByText('黄金策 · 在线对话')).not.toBeInTheDocument()
+    expect(screen.queryByText('生意管家 · 在线对话')).not.toBeInTheDocument()
     // /chat 不属于任何菜单项 ⇒ 无组可展开；展开智能客服后「在线接待」仍在 DOM 且不得高亮
     expandGroups('customer-service')
     const humanLink = linkFor('在线接待')
     expect(getActiveClass(humanLink)).not.toContain('bg-primary-600')
   })
 
-  it('/chat 时侧边栏无高亮菜单项（#3094 黄金策入口已移除）', async () => {
+  it('/chat 时侧边栏无高亮菜单项（#3094 生意管家入口已移除）', async () => {
     mockUsePathname.mockReturnValue('/chat')
     render(<Sidebar collapsed={false} onToggle={mockOnToggle} />)
     // /chat 不属于任何菜单项 ⇒ **全部组默认收起**（这本身就是「无高亮」的一种形态）；
@@ -953,9 +953,9 @@ describe('Sidebar', () => {
     expect(hasToken(leaf, 'h-8')).toBe(true)
   })
 
-  it('「黄金策·在线对话」菜单入口已移除（#3094：智能体对话经右下角浮动按钮进入）', () => {
+  it('「生意管家·在线对话」菜单入口已移除（#3094：智能体对话经右下角浮动按钮进入）', () => {
     render(<Sidebar collapsed={false} onToggle={mockOnToggle} />)
-    expect(screen.queryByText('黄金策 · 在线对话')).not.toBeInTheDocument()
+    expect(screen.queryByText('生意管家 · 在线对话')).not.toBeInTheDocument()
   })
 
   // ── 权限过滤 ──
@@ -980,8 +980,8 @@ describe('Sidebar', () => {
       // #1403: 商品分类管理已移出侧边栏
       expect(screen.queryByText('商品分类管理')).not.toBeInTheDocument()
       expect(screen.getByText('通知中心')).toBeInTheDocument()
-      // UI-005/UI-011: admin 可见智能客服大类及其子菜单（#3094 黄金策·在线对话 入口已移除）
-      expect(screen.queryByText('黄金策 · 在线对话')).not.toBeInTheDocument()
+      // UI-005/UI-011: admin 可见智能客服大类及其子菜单（#3094 生意管家·在线对话 入口已移除）
+      expect(screen.queryByText('生意管家 · 在线对话')).not.toBeInTheDocument()
       expect(menuKeys()).toHaveLength(27)
     })
 
@@ -1043,7 +1043,7 @@ describe('Sidebar', () => {
       ])
       // 无 agent:session / knowledge:view / customer:view / after_sales:view → **客户服务**整组隐藏
       expect(screen.queryByText('客户服务')).not.toBeInTheDocument()
-      expect(screen.queryByText('黄金策 · 在线对话')).not.toBeInTheDocument()
+      expect(screen.queryByText('生意管家 · 在线对话')).not.toBeInTheDocument()
       expect(screen.queryByText('在线接待')).not.toBeInTheDocument()
     })
 
@@ -1071,7 +1071,7 @@ describe('Sidebar', () => {
       expect(screen.queryByText('每日简报')).not.toBeInTheDocument()
     })
 
-    it('有 agent:session → 保留「在线接待」（#3094 黄金策·在线对话 菜单已移除不渲染；#3081 无 AI 客服配置菜单）', () => {
+    it('有 agent:session → 保留「在线接待」（#3094 生意管家·在线对话 菜单已移除不渲染；#3081 无 AI 客服配置菜单）', () => {
       mockUseAuthStore.mockReturnValue({
         user: { id: '5', username: 'cs', name: '客服', permissions: ['agent:session'], roles: [] },
       })
@@ -1079,14 +1079,14 @@ describe('Sidebar', () => {
       // 🔴 issue #8085：过滤后「客户服务」只剩 1 项 ⇒ **提升为一级项**（不画空壳组标题、无需展开）
       expect(screen.queryByText('客户服务')).not.toBeInTheDocument()
       expect(screen.queryByTestId('sidebar-group-toggle-customer-service')).toBeNull()
-      expect(screen.queryByText('黄金策 · 在线对话')).not.toBeInTheDocument()
+      expect(screen.queryByText('生意管家 · 在线对话')).not.toBeInTheDocument()
       expect(screen.getByText('在线接待')).toBeInTheDocument()
       expect(screen.queryByText('AI 客服配置')).not.toBeInTheDocument()
       // 组内**只有**在线接待（知识库要 knowledge:view —— issue #5246 起节点用读码）
       expect(menuKeys()).toEqual(['human-sessions', 'notifications'])   // #5699 P4：经营看板要 dashboard:view
     })
 
-    it('仅 knowledge:view → 隐藏「在线接待」，保留「知识库」（#3094 黄金策入口已移除）', () => {
+    it('仅 knowledge:view → 隐藏「在线接待」，保留「知识库」（#3094 生意管家入口已移除）', () => {
       // issue #5246（已合入 main）：『知识库』节点码从写码 `knowledge:manage` 换成**读码**
       // `knowledge:view`（拆读写：只想看知识卡片的岗位不该被授予增删改发布权）⇒ 入口可见性按读码判。
       mockUseAuthStore.mockReturnValue({
@@ -1097,7 +1097,7 @@ describe('Sidebar', () => {
       expect(screen.queryByText('客户服务')).not.toBeInTheDocument()
       expect(screen.queryByTestId('sidebar-group-toggle-customer-service')).toBeNull()
       expect(screen.getByText('知识库')).toBeInTheDocument()
-      expect(screen.queryByText('黄金策 · 在线对话')).not.toBeInTheDocument()
+      expect(screen.queryByText('生意管家 · 在线对话')).not.toBeInTheDocument()
       expect(screen.queryByText('在线接待')).not.toBeInTheDocument()
       expect(menuKeys()).toEqual(['knowledge', 'notifications'])   // #5699 P4：同上
     })
@@ -1150,7 +1150,7 @@ describe('Sidebar', () => {
       })
       render(<Sidebar collapsed={false} onToggle={mockOnToggle} />)
       expect(screen.queryByText('智能客服')).not.toBeInTheDocument()
-      expect(screen.queryByText('黄金策 · 在线对话')).not.toBeInTheDocument()
+      expect(screen.queryByText('生意管家 · 在线对话')).not.toBeInTheDocument()
       expect(screen.queryByText('在线接待')).not.toBeInTheDocument()
       expect(screen.queryByText('知识库')).not.toBeInTheDocument()
     })

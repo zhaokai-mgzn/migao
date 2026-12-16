@@ -1737,7 +1737,7 @@ async def _curtain_calc_dimension_block(tool_name: str, args: dict, tool_call: d
     """无窗户尺寸证据时拦下 `curtain_calc`（返回 3 元组），否则放行（None）。"""
     if tool_name != "curtain_calc":
         return None
-    # C 端专属：`curtain_calc` 是米宝（顾客自助）的报价能力；B 端黄金策有自己的算料链路。
+    # C 端专属：`curtain_calc` 是米宝（顾客自助）的报价能力；B 端生意管家有自己的算料链路。
     if not _is_customer_role(state):
         return None
     if _conversation_mentions_dimensions((state or {}).get("messages") or []):
@@ -1811,10 +1811,10 @@ PERMISSION_LABELS = {
     "customer:view": "客户管理",
     "finance:view": "财务对账",
     "agent:session": "会话监控",
-    # 黄金策唤出码（issue #5642 功能⑤）：名称逐字取 admin-api `RegistrationService.defaultPermissions`
-    # 的同码条目（该行名称列 = 「黄金策对话」）。**只读镜像**：不改写、不润色；
+    # 生意管家唤出码（issue #5642 功能⑤）：名称逐字取 admin-api `RegistrationService.defaultPermissions`
+    # 的同码条目（该行名称列 = 「生意管家对话」）。**只读镜像**：不改写、不润色；
     # 缺标签 / 名称不一致由 `tests/test_permission_scope_injection.py` 的目录守卫机械判红。
-    "agent:chat": "黄金策对话",
+    "agent:chat": "生意管家对话",
     "employee:list": "员工列表",
     "employee:create": "新增员工",
     "system:manage": "系统管理",
@@ -1825,7 +1825,7 @@ _MAX_SCOPE_CODES = 20
 
 
 def _inject_permission_scope(system_prompt: str, state: AgentState) -> str:
-    """B 端（黄金策）**权限范围**注入（issue #4107 / 父单 #4103 的 F8）。
+    """B 端（生意管家）**权限范围**注入（issue #4107 / 父单 #4103 的 F8）。
 
     让模型知道「本会话人是谁、当前账号已开通哪些能力」，从而：权限拒绝不重试、
     如实说明缺哪项能力并给开通路径（对应 principles.md 的权限归因规则两半）。
@@ -1964,11 +1964,11 @@ def _sanitize_tool_args(tool, tool_args: dict) -> dict:
 # 见 test_graph_skills.py 的 test_unexpected_kwarg_dropped）；只读工具永远静默
 # （查询类模型爱带多余参数，不能因此失败）。
 _IMAGE_DROP_GUIDANCE = {
-    "images": "商品主图写入不在黄金策能力内（改图不代做）——请如实说明，并引导商家到"
+    "images": "商品主图写入不在生意管家能力内（改图不代做）——请如实说明，并引导商家到"
               "后台「商品管理」页面操作",
-    "detail_images": "商品详情图写入不在黄金策能力内（改图不代做）——请如实说明，并引导商家到"
+    "detail_images": "商品详情图写入不在生意管家能力内（改图不代做）——请如实说明，并引导商家到"
                      "后台「商品管理」页面操作",
-    "main_image": "商品主图写入不在黄金策能力内（改图不代做）——请如实说明，并引导商家到"
+    "main_image": "商品主图写入不在生意管家能力内（改图不代做）——请如实说明，并引导商家到"
                   "后台「商品管理」页面操作",
 }
 
@@ -2127,7 +2127,7 @@ async def _execute_tool_safe(tool, tool_args: dict, tool_context, state: dict) -
                     return cached["result"], cached["dict"]
 
     # 3. 执行 + 超时
-    # 写审计落库（issue #4039）：本函数是黄金策/米宝**真实写路径**（直调 tool.execute，
+    # 写审计落库（issue #4039）：本函数是生意管家/米宝**真实写路径**（直调 tool.execute，
     # 不经 ToolRegistry.execute_tool）⇒ hook 必须挂在这里，否则 audit_logs 恒 0 行。
     # 挂 finally：成功/超时/异常三条出口都留痕（失败也要可追溯）；只读工具不记。
     _audit_write = not tool.read_only

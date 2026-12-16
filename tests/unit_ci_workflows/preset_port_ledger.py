@@ -101,7 +101,7 @@ PORTS = {
                              "⇒ 先改预设仓 README，再回来重算本条 blob。",
     },
     "agent.cordis.yml": {
-        "why": "观星台研发 preset 的 agent 接线（compaction 旋钮 `thresholdRatio` / `retainRatio`、技能清单）；"
+        "why": "生意管家研发 preset 的 agent 接线（compaction 旋钮 `thresholdRatio` / `retainRatio`、技能清单）；"
                "丢版会让这类旋钮**静默回退**（§29 实测：旧臂继续跑旧配置且不报错）。",
         "restart_condition": "preset 的接线机制迁到新载体（例如 DSH realm 配置取代 agent.cordis.yml）"
                              "⇒ 本条必须随新载体重开，并把旧载体登记进 `coverage_boundary`。",

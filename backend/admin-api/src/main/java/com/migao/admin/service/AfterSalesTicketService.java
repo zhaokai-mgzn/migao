@@ -77,7 +77,7 @@ public class AfterSalesTicketService extends ServiceImpl<AfterSalesTicketMapper,
     // 消费方只有前端工单详情一处（已 grep 全仓库：无报表/统计/导出按 source 取值分组）。
     /** 顾客发起（C 端米宝 / 顾客自助） */
     public static final String SOURCE_CUSTOMER = "customer";
-    /** AI 建单（黄金策等 Agent 工具） */
+    /** AI 建单（生意管家等 Agent 工具） */
     public static final String SOURCE_AGENT = "agent";
     /** 人工建单（admin-web 后台表单） */
     public static final String SOURCE_MERCHANT = "merchant";
@@ -318,7 +318,7 @@ public class AfterSalesTicketService extends ServiceImpl<AfterSalesTicketMapper,
     public AfterSalesDetailResponse getTicketById(String id) {
         // 先按 UUID 查
         AfterSalesTicket ticket = afterSalesTicketMapper.selectById(id);
-        // UUID 没找到，尝试按 ticket_no 查询（兼容黄金策用 ticket_no 调用 detail 接口）
+        // UUID 没找到，尝试按 ticket_no 查询（兼容生意管家用 ticket_no 调用 detail 接口）
         if (ticket == null) {
             ticket = afterSalesTicketMapper.selectOne(
                 new LambdaQueryWrapper<AfterSalesTicket>()

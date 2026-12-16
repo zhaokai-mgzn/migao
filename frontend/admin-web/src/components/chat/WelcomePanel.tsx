@@ -56,7 +56,7 @@ export default function WelcomePanel() {
       {/* 头部 */}
       <div className="flex flex-col items-center mb-8">
         <MibaoLogo size={64} className="mb-4 rounded-full shadow-card" />
-        <h2 className="mb-1 text-xl font-bold text-neutral-800">欢迎使用黄金策</h2>
+        <h2 className="mb-1 text-xl font-bold text-neutral-800">欢迎使用生意管家</h2>
         <p className="text-sm text-neutral-500">我是你的智能工作助手，可以帮你查订单、管商品、看数据</p>
       </div>
 

@@ -3,7 +3,7 @@
  * WelcomePanel 组件测试 — B 端 agent 称呼改名（issue #6525）
  *
  * 为什么补这条（而不是当作"顺手改了一句文案"）：
- * B 端面板固定用「欢迎使用**黄金策**」，C 端旧称呼与 B 端旧称呼（小布）都不得混入；
+ * B 端面板固定用「欢迎使用**生意管家**」，C 端旧称呼与 B 端旧称呼（小布）都不得混入；
  * 这是**用户可见的称呼变更**，而
  * Growth Gate 的规则（`.github/tech-stack.yml`：`frontend/admin-web/src/components/**\/*.tsx`
  * ⇒ `tests/unit/components/{组件名}.test.ts`）要求这类改动带同名单测 —— 该组件**此前没有测试文件**
@@ -34,9 +34,9 @@ vi.mock('@/store/chat', () => ({
 }))
 
 describe('WelcomePanel 品牌称呼（issue #6525）', () => {
-  it('标题用 B 端称呼「黄金策」', () => {
+  it('标题用 B 端称呼「生意管家」', () => {
     render(createElement(WelcomePanel))
-    expect(screen.getByRole('heading', { name: /欢迎使用黄金策/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /欢迎使用生意管家/ })).toBeInTheDocument()
   })
 
   it('B 端旧称呼（小布）与 C 端旧称呼都不得出现在 B 端面板', () => {
@@ -44,7 +44,7 @@ describe('WelcomePanel 品牌称呼（issue #6525）', () => {
     expect(screen.queryByText(/米宝|小布/)).toBeNull()
   })
 
-  it('欢迎面板使用黄金策品牌机器人 MibaoLogo，不再出现 🤖 emoji', () => {
+  it('欢迎面板使用生意管家品牌机器人 MibaoLogo，不再出现 🤖 emoji', () => {
     const { container } = render(createElement(WelcomePanel))
     expect(screen.getByTestId('mibao-logo')).toBeInTheDocument()
     expect(container.textContent).not.toContain('🤖')

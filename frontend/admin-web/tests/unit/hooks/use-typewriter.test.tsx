@@ -73,7 +73,7 @@ afterEach(() => {
 describe('UI-079 useTypewriter — 客户端打字机', () => {
   it('UI-079-1 真在逐字揭示：中途可见字符数 < 总长，最终 == 总长', () => {
     vi.useFakeTimers()
-    const text = '这是一段足够长的黄金策回复，用来观察它是不是真的一个字一个字出现。'
+    const text = '这是一段足够长的生意管家回复，用来观察它是不是真的一个字一个字出现。'
     renderLive(text)
 
     expect(visibleCount()).toBe(0)
@@ -91,7 +91,7 @@ describe('UI-079 useTypewriter — 客户端打字机', () => {
 
   it('🔴 UI-079-1 真实事件序：正文整段到达后不因任何生命周期信号立刻收敛（#7086）', () => {
     vi.useFakeTimers()
-    const text = '黄金策的整段回复在一个 SSE text 事件里到达，紧随其后就是 done。'
+    const text = '生意管家的整段回复在一个 SSE text 事件里到达，紧随其后就是 done。'
     // 直播形态：空占位 → 正文**整段**到达；此后没有任何「结束」信号能让揭示跳到全文
     renderLive(text)
 

@@ -185,7 +185,7 @@ export default function ProductAttributes({
     onChange({ specifications: next })
   }
 
-  // 品牌：单独处理（含“无品牌”/“观星台”内置）
+  // 品牌：单独处理（含“无品牌”/“生意管家”内置）
   const externalBrandCustom = !!brand && !BRAND_BUILTIN.has(brand)
   const [brandCustomMode, setBrandCustomMode] = useState<boolean>(externalBrandCustom)
   useEffect(() => {

@@ -235,6 +235,7 @@
     "V238__backfill_customer_service_order_update.sql": "sha256:72557ae476dd4813b9c011101507954d8a80a17cf8721944c91112c18213452a",
     "V239__create_print_stations.sql": "sha256:3ec9b6d47df1c2e704d7aacbad8e45aa44138aef0dee82cc1b914817794668cd",
     "V240__create_print_station_jobs.sql": "sha256:44c21d9ffae1990fc22eb43fcb1940925421de58a55e1d60d1d80b429ea7b2d1",
+    "V241__rename_b_end_permission_display_name.sql": "sha256:ad664d8677fed1e73907b13942238ed5fb44f91412b53342043d9b06989fc6ac",
     "schema.sql": "sha256:2ea9c32d71e58977b7d73d833c8bcc06feeeae8de9255c466064212bea7c7d35"
   }
 }

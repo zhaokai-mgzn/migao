@@ -1,4 +1,4 @@
-# 观星台终端发布与回滚（Windows 一体机 / Android 手持机）
+# 生意管家终端发布与回滚（Windows 一体机 / Android 手持机）
 
 > 关联：issue #8195（本仓发布腿 + 官网下载页）、终端仓 `zhaokai-mgzn/migao-terminal` 的 `docs/release.md`（产物怎么构建）。
 > 本文只讲**从终端仓 Release 到线上可用**这一段，不重复构建步骤。

@@ -1,6 +1,6 @@
 """售后工单真实来源（source）声明契约测试 — issue #3686
 
-B 端只读化（issue #5247）：after_sales_manage（B 端黄金策建单路径） 的写 action 已删除 ⇒ 本次退休写路径用例（产品裁定，非放宽门禁）。
+B 端只读化（issue #5247）：after_sales_manage（B 端生意管家建单路径） 的写 action 已删除 ⇒ 本次退休写路径用例（产品裁定，非放宽门禁）。
 服务端侧：`AfterSalesTicketService.createTicket` 不再无条件硬编码 `source="agent"`
 （原实现 :348），来源按真实调用方写入（C 端米宝 `customer` / AI 建单 `agent` /
 后台人工 `merchant`）。本文件锁 **ai-agent 侧的三条下发路径**：
@@ -84,7 +84,7 @@ class TestAftersaleCreateDeclaresCustomer:
         assert mock_client.post.call_args.kwargs["headers"][CLIENT_HEADER] == "customer"
 
 
-# [RETIRED #5247] TestAfterSalesManageDeclaresAgent 已退休：B 端黄金策建售后工单（after_sales_manage create）已从 B 端移除（B 端只读化）：X-Agent-Client=agent 的下发路径不再存在，断言无对象。其余两条下发路径（米宝建单 / 转人工）用例保留。
+# [RETIRED #5247] TestAfterSalesManageDeclaresAgent 已退休：B 端生意管家建售后工单（after_sales_manage create）已从 B 端移除（B 端只读化）：X-Agent-Client=agent 的下发路径不再存在，断言无对象。其余两条下发路径（米宝建单 / 转人工）用例保留。
 
 
 class TestHumanHandoffDeclaresCallerSource:

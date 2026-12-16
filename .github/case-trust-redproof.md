@@ -142,7 +142,7 @@ python3.11 -m pytest tests/unit_ci_workflows -q
 | `CASE-TRUST-NO-PRECONDITION-ASSERTION` | `fixture_pg_013` | 多轮写用例无 `precondition` / 机器计分型前置断言 |
 | `CASE-TRUST-SELF-TARGET-NO-MAX-GROWTH` | `TestSelfTargetMaxGrowth` 的注入夹具 | 自建名 + `expect: 0` 前置缺 `max_growth`（或 <1）⇒ 运行期 `0 → 1` 恒判漂移 |
 | `CASE-TRUST-STALE-LINE-REF` | `TestReferenceFreshness` 的 3 个注入夹具 | 行号越界 / 文件不存在 / 符号在文件里完全找不到 |
-| `CASE-TRUST-SINGLE-LEG-NO-PERSONA` | `fixture_single_leg_unmarked`（**正**）/ `fixture_shared_tool_unmarked`（**反**：必须**不报**） | `{curtain_calc}` ⊆ 米宝且 ⊄ 黄金策但无 `persona` ⇒ 报；共享工具（`product_detail`+`order_create`，两端都有）⇒ **不得**判单端（#4356） |
+| `CASE-TRUST-SINGLE-LEG-NO-PERSONA` | `fixture_single_leg_unmarked`（**正**）/ `fixture_shared_tool_unmarked`（**反**：必须**不报**） | `{curtain_calc}` ⊆ 米宝且 ⊄ 生意管家但无 `persona` ⇒ 报；共享工具（`product_detail`+`order_create`，两端都有）⇒ **不得**判单端（#4356） |
 | `CASE-TRUST-PROSE-TEST-REF-GHOST` | `TestProseTestRefChannel` 的注入夹具（正 + **反**：合法跨引用必须**不报**） | 散文点名的测试**解析不到任何真实文件**（既不在 `traces.tests`、测试根目录里也没有同名文件）⇒ 报（#5196） |
 
 ### 绿证 C —— 门禁对**正确形态**保持沉默（防假红）
@@ -240,7 +240,7 @@ python3.11 -m pytest tests/unit_ci_workflows -q
 `persona: mibao` 且已在 main）被判成「只可能是米宝」。
 
 **危害不是「不精确」**：照该判据反推 `persona: xiaobu` ⇒
-`render_cases.filter_by_persona` 跑黄金策腿时跳过它 ⇒ **真实黄金策用例被静默移出黄金策腿**
+`render_cases.filter_by_persona` 跑生意管家腿时跳过它 ⇒ **真实生意管家用例被静默移出生意管家腿**
 （全量跑不会有任何红，也不触发 runner 的「禁止静默少跑」守卫——那不是 `case_ids` 窄跑）；
 同时 `eval_case_filter.select_cases_for_persona` 对**显式** `persona: xiaobu` 无条件保留
 ⇒ 该用例反而在 C 端腿跑起来（绕过 `MIBAO_SEMANTIC_PATTERNS` 语义过滤）= 假红。
@@ -279,12 +279,12 @@ E   'OR-028', 'OR-029', 'OR-030', 'OR-031', 'PR-018']
 | 基线该码 | 13 条 → **0**（`--prune-baseline`：条目 85→**78**、违规码 148→**135**，只删不加） |
 | 门禁 | `python3 .github/case_trust_gate.py --base origin/main` ⇒ **✅ 通过** |
 
-**判别力未失的负例（R2）**：`fixture_single_leg_unmarked`（`{curtain_calc}` ⊄ 黄金策）**仍报**；
+**判别力未失的负例（R2）**：`fixture_single_leg_unmarked`（`{curtain_calc}` ⊄ 生意管家）**仍报**；
 `test_dual_leg_case_is_not_required_to_annotate`（`order_query` ⊄ 米宝）**仍不报**；
 库级下界守卫 `test_predicate_still_flags_real_single_leg_cases`（真·单端 ≥10 条，实测 16）
 防「为消账本把判据削成恒假」。
 
-**边界（有意不做）**：不加对称的「黄金策单端」臂（实测会新命中 88 条 = 全库 persona 标注口径，
+**边界（有意不做）**：不加对称的「生意管家单端」臂（实测会新命中 88 条 = 全库 persona 标注口径，
 属 `CASE-TRUST-ALL-CASES-PERSONA-ANNOTATED` 那条**有意更窄**的口径 —— 它已于 2026-09-26
 **撤登记**，**不在**未实装登记册里；接受的缺口与重启条件见 `assertion_taxonomy.py` 的
 「已撤登记（有意不做 / 口径已无对象）」组与其台帐 `WITHDRAWN_UNIMPLEMENTED`）；语义单端

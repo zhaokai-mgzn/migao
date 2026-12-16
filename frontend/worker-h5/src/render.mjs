@@ -552,7 +552,7 @@ const WORK_TYPE_LABELS = { normal: '正常', rework: '返工', scrap: '报废' }
  * 🔴 为什么不再有「合格 / 报废」两个选项：
  * ① 没问题就是**默认**（不点任何东西）⇒ 摆一个「合格」选项只会让工人多点一次；
  * ② 报废不在工人这一屏处置（真报废走商家侧质量处置）⇒ 工人端只负责「把问题记下来」。
- * 服务端 `QualityCheckService.RESULTS` 仍保留三态（观星台商家面零回归）—— 端侧只是**不提供**另外两个。
+ * 服务端 `QualityCheckService.RESULTS` 仍保留三态（生意管家商家面零回归）—— 端侧只是**不提供**另外两个。
  */
 export const QUALITY_RESULTS = [
   { value: 'rework', label: '返工', hint: '写明问题，提交后生成质检单（同一件返工后再检）' },
@@ -988,7 +988,7 @@ function header(state) {
 
 function loginView(state) {
   return `<section class="wh5-card">
-    <h1 class="wh5-title">观星台终端</h1>
+    <h1 class="wh5-title">生意管家终端</h1>
     <p class="wh5-sub">工号 + PIN 登录（手机 / PAD 均可，无需微信）</p>
     ${state.error ? `<p class="wh5-error" id="wh5-error">${esc(state.error)}</p>` : ''}
     <label class="wh5-label">企业编码（向商家索取）<input id="wh5-enterprise-code" class="wh5-input" inputmode="text" autocomplete="organization" value="${esc((state.enterpriseCode != null ? state.enterpriseCode : ''))}" /></label>
@@ -1124,7 +1124,7 @@ function workerOperationLine(v) {
 /**
  * 质检区块（issue #7162）：工人扫水洗唛后，在这一屏录判定、生成「质检单」。
  *
- * <p>口径（用户 2026-10-17 逐字）：「工人不能进入观星台……只需要在小程序端扫码进入报工页后
+ * <p>口径（用户 2026-10-17 逐字）：「工人不能进入生意管家……只需要在小程序端扫码进入报工页后
  * 有入口进行质检即可」「质检等同发货工序一样，打包发货完成后生成发货单，质检完成后生成质检单」。</p>
  *
  * 🔴 三条硬约束：

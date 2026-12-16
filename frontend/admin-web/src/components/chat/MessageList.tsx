@@ -193,7 +193,7 @@ function MessageBubble({ message }: { message: ChatMessage }) {
 
   return (
     <div className={cn('flex gap-3', isUser ? 'justify-end' : 'justify-start')}>
-      {/* AI 头像 — 黄金策品牌机器人 */}
+      {/* AI 头像 — 生意管家品牌机器人 */}
       {isAI && (
         <MibaoLogo size={32} className="mt-0.5 flex-shrink-0 rounded-full shadow-sm" />
       )}
@@ -343,7 +343,7 @@ function AIMessageContent({ message }: { message: ChatMessage }) {
         {...(revealing ? { 'data-revealed': visibleContent.length } : {})}
       >
         {/* remark-breaks（issue #6346）：段落内单个 `\n` 在 CommonMark 里是**软换行**（= 空格）
-            ⇒ 黄金策的多行回复（能力清单 / 逐条答案）被折成一整段长文（用户 2026-10-05 实测截图）。
+            ⇒ 生意管家的多行回复（能力清单 / 逐条答案）被折成一整段长文（用户 2026-10-05 实测截图）。
             挂上它 ⇒ 软换行渲染成 `<br>`，与小程序端「换行保留」的口径一致。 */}
         {/* normalizeCjkEmphasis（issue #6910）：CommonMark 的 flanking 规则在「汉字紧邻中文标点」时
             判 `**` 不能开 / 不能闭 ⇒ 配对不上、星号原样上屏（用户 2026-10-14 截图：

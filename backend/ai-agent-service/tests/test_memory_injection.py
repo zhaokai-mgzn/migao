@@ -50,7 +50,7 @@ class TestInjectUserMemories:
     @pytest.mark.asyncio
     async def test_mibao_injects_own_memories_with_boundary(self):
         """mibao（B 端）注入 mibao 记忆，并带「仅个性化参考」边界说明（issue #9675）"""
-        base_prompt = "你是黄金策，商家后台助手。"
+        base_prompt = "你是生意管家，商家后台助手。"
         with patch(
             "app.graph.skills.base_skill.UserMemoryManager"
         ) as mock_cls:

@@ -584,7 +584,7 @@ class AuthServiceTest {
         // 最前席位只剩**一项**（key / path / 码一字不动 ⇒ 零授权 delta）。
         // 🔴 2026-10-29（issue #8086）：新增「基础资料」（客户服务之后）与「质量」（生产管理之后）；
         // 商品管理降入「基础资料」组 ⇒ 尾席位只剩「企业基础设置」。
-        // 🔴 2026-11-06（用户裁定「观星台菜单调整」）：旧「交易管理」+「基础资料」合并为
+        // 🔴 2026-11-06（用户裁定「生意管家菜单调整」）：旧「交易管理」+「基础资料」合并为
         // 「订单/商品」（`orders-products`）、新增「财务」（`finance-center`）、「质量」正名
         // 「质量管理」、「仓储与物料」正名「仓储/物料」；尾席位「企业基础设置」改插在
         // **供应链之后、组织管理之前**（不再是「所有分组之后」）。
@@ -667,8 +667,8 @@ class AuthServiceTest {
         assertThat(keysOf(org.getChildren())).containsExactly("employees", "roles");
         assertThat(pathsOf(org.getChildren())).containsExactly("/employees", "/roles");
 
-        // #3094/#5271：旧 `chat`「黄金策 · 在线对话」节点已删除；「会话监控」从来不在侧边栏里
-        assertThat(allNames(menus)).doesNotContain("黄金策 · 在线对话", "会话监控");
+        // #3094/#5271：旧 `chat`「生意管家 · 在线对话」节点已删除；「会话监控」从来不在侧边栏里
+        assertThat(allNames(menus)).doesNotContain("生意管家 · 在线对话", "会话监控");
         // #5271/#5778：旧「客户管理」组（`customer-center`）不再存在（本轮新建的是 `customer-service`）
         assertThat(keysOf(menus)).doesNotContain("customer-center", "product-center",
                 "smart-customer-service");
@@ -816,7 +816,7 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("客户服务组：在线接待 + 客户列表 + 知识库 + 售后工单（旧「黄金策 · 在线对话」节点已删除，无权限则整组不出现）")
+    @DisplayName("客户服务组：在线接待 + 客户列表 + 知识库 + 售后工单（旧「生意管家 · 在线对话」节点已删除，无权限则整组不出现）")
     void currentUserMenusDropRemovedChatEntry() {
         List<com.migao.admin.dto.UserInfoResponse.MenuItem> menus =
                 // issue #5246（已合入 main）：知识库节点码 = 读码 knowledge:view
@@ -828,7 +828,7 @@ class AuthServiceTest {
         assertThat(namesOf(cs.getChildren())).containsExactly("在线接待", "知识库");
         assertThat(pathsOf(cs.getChildren()))
                 .containsExactly("/agent-workspace/human-sessions", "/knowledge");
-        assertThat(allNames(menus)).doesNotContain("黄金策 · 在线对话", "会话监控");
+        assertThat(allNames(menus)).doesNotContain("生意管家 · 在线对话", "会话监控");
     }
 
     private void authenticateAs(String userId, Long tenantId) {

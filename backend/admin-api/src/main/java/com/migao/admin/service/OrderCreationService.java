@@ -237,7 +237,7 @@ public class OrderCreationService {
         // ── 制单人（issue #5835，V142）──
         // 用户 2026-09-30 逐字：「制单人这个字段可以不用加到订单详情中，但是要加到订单列表中，
         // 并且支持根据制单人过滤」。
-        // **单点落库**：本方法是三条建单路径（B 端 admin-web 表单 / 黄金策 order_create /
+        // **单点落库**：本方法是三条建单路径（B 端 admin-web 表单 / 生意管家 order_create /
         // 程序化调用）的**唯一共享入口** ⇒ 在这里统一解析当前操作者，各 controller 不各拼一遍
         // （在 controller 里拼会漏掉 `createOrderForAgent` 这条手工 new 出来的路径）。
         // 🔴 取不到（service 占位 internal-service / 匿名 / C 端自助下单）⇒ **两列都不写**

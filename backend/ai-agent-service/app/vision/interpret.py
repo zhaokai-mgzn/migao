@@ -2,12 +2,12 @@
 
 ## 它是什么（以及**不是**什么）
 
-建品页表单内的「识别 + 黄金策推理」按钮（**不经过黄金策对话窗口**）走这条链：
+建品页表单内的「识别 + 生意管家推理」按钮（**不经过生意管家对话窗口**）走这条链：
 
 ```
 POST /api/internal/vision/interpret
   └─ recognize()            ← 既有识别内核，原样调用（**不是第二份识别实现**）
-     └─ 一次文本 LLM 调用    ← 黄金策主模型，产出 interpretations
+     └─ 一次文本 LLM 调用    ← 生意管家主模型，产出 interpretations
         └─ build_page_fill(..., interpretations=...)   ← 既有纯函数（**不是第二份字段表**）
 ```
 
@@ -62,7 +62,7 @@ _THINK_RE = re.compile(r"<think(?:ing)?>[\s\S]*?</think(?:ing)?>")
 #: 多行单里单值尺寸格的确定性理由（不依赖模型措辞）
 _MULTILINE_SIZE_REASON = "多行单据，宽高按行记录（见 line_items），本格不填"
 #: 同一场景的**依据**文案：文本 LLM 看不到 line_items，会写「图上未识别到帘宽」——
-#: 与行级已拆好的宽高直接矛盾；多行单里由内核给确定性依据（不冒充黄金策解读）。
+#: 与行级已拆好的宽高直接矛盾；多行单里由内核给确定性依据（不冒充生意管家解读）。
 _MULTILINE_SIZE_NOTE = "多行单据：每行宽高已按行记录，本格不填（建行时各自落值）。"
 
 
@@ -93,9 +93,9 @@ async def interpret_page_fill(
     )
     fields = result.get("fields") or []
     # ⚠️ 这里**保持**「识别失败 / 一格都没认出来 ⇒ 降级不推理」的原口径（issue #6367 判据 4）：
-    # 在**零命中**的空基底上让黄金策开写，等于凭空生成「商品名 + 描述」（没有任何图上锚点）。
+    # 在**零命中**的空基底上让生意管家开写，等于凭空生成「商品名 + 描述」（没有任何图上锚点）。
     # 真跑里正常路径不是这个形态：色卡图至少能认出色号（`color`）⇒ 非零命中 ⇒ 照常推理，
-    # `name` / `description` 由 `[黄金策解读]` 给（issue #6386）。
+    # `name` / `description` 由 `[生意管家解读]` 给（issue #6386）。
     if result.get("degraded") or not any(f.get("value") for f in fields):
         return _degraded(target_type)
 
@@ -178,7 +178,7 @@ def build_interpret_prompt(
     ]
     # 🔴 例外（issue #6386）：**生成类**字段（`name` / `description`）本来就是文案，
     # 「只给 note 不给 value」等于什么都没交付（用户 2026-10-05 真跑复验时实测到：
-    # 黄金策给了一整段「为什么这么推测」的 note，而 `name` 的值仍是空）。
+    # 生意管家给了一整段「为什么这么推测」的 note，而 `name` 的值仍是空）。
     # ⇒ 这两格**必须给 value**，不确定就用「约 / 推测 / 可咨询客服」这类措辞写清楚。
     # ⚠️ **按 target 有无生成类字段**决定要不要说这一段（issue #6530）：订单侧根本没有这两格
     #（`TARGET_FIELDS["order"]` 全为 `recognizable=True`）—— 对订单求它「必须给 name 的 value」
@@ -214,7 +214,7 @@ async def _interpret(
     hint: Optional[str],
     tenant_id: Optional[int],
 ) -> Dict[str, Any]:
-    """**恰好一次**文本 LLM 调用 ⇒ `interpretations`（复用黄金策主模型，无新增依赖）。"""
+    """**恰好一次**文本 LLM 调用 ⇒ `interpretations`（复用生意管家主模型，无新增依赖）。"""
     messages = [HumanMessage(content=build_interpret_prompt(target_type, fields, hint))]
     llm = LLMFactory.create_skill_llm(force_no_think=True)
     response = await asyncio.wait_for(

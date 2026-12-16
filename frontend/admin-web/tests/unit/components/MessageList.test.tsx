@@ -98,7 +98,7 @@ describe('MessageList — #954 中断文案', () => {
     mockChatStore.isLoadingMessages = false
   })
 
-  it('AI 消息头像使用黄金策品牌机器人 MibaoLogo，不再出现 🤖 emoji', () => {
+  it('AI 消息头像使用生意管家品牌机器人 MibaoLogo，不再出现 🤖 emoji', () => {
     mockChatStore.currentSessionId = 's1'
     mockChatStore.messages = [makeAiMsg({ content: '你好' })]
 

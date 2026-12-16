@@ -452,7 +452,7 @@ const machineDetailState = () => ({
     positions: [
       {
         ...clothPosition(),
-        brand: '观星台',
+        brand: '生意管家',
         position_remark: '左窗',
         fabric_meters: 8.1,
         base: 2.7,

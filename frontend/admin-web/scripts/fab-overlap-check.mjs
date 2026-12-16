@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * #6687 的**几何判据**：常驻面（右下角黄金策浮球）**不得与任何可点元素相交**。
+ * #6687 的**几何判据**：常驻面（右下角生意管家浮球）**不得与任何可点元素相交**。
  *
  * ## 为什么是一条可复用脚本，而不是一次性探针
  *
@@ -152,7 +152,7 @@ const PROBE = (allowCornerPx) => {
       sampledPoints: pts.length,
       hitAtOverlap: desc(hitWithFab),
       hitWithoutFab: desc(hitWithoutFab),
-      clickOwner: eatenByFab ? '浮球（黄金策）' : el.contains(hitWithFab) ? '该元素自身' : '其他元素',
+      clickOwner: eatenByFab ? '浮球（生意管家）' : el.contains(hitWithFab) ? '该元素自身' : '其他元素',
       eatenByFab,
       /** true = 浮球**真的**吃掉了这一击（摘掉浮球后该点属于它）；false = 该点本来被裁剪、点不到 */
       stealsRealClick: eatenByFab && reachableWithoutFab,
