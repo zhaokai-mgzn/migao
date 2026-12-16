@@ -1783,7 +1783,9 @@ export function LineItemBlock({
                       校验由页面提交闸门拦。 */}
                   {manualFeeRows.length > 0 && (
                     <div className="mt-2" data-testid="manual-fee-rows">
-                      <div className="grid grid-cols-[minmax(0,1fr)_84px_56px_80px_84px_24px] items-center gap-2 pb-1 text-[11px] text-neutral-400">
+                      <div
+                        className={`grid grid-cols-[minmax(0,1fr)_84px_56px_80px_84px_24px] items-center gap-2 pb-1 ${FONT_PX_11} text-neutral-400`}
+                      >
                         <span>加工费名称</span>
                         <span>单价(元)</span>
                         <span>单位</span>
