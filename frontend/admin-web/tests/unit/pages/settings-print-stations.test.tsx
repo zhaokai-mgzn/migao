@@ -76,6 +76,16 @@ describe('设置 → 打印站（issue #9871）', () => {
     expect(document.body.textContent).not.toContain('MIGAO')
   })
 
+  it('🔴 读失败 ⇒ 常驻失败面 + 重试，不冒充空态（issue #8200）', async () => {
+    mockedList.mockRejectedValue(new Error('network down'))
+
+    render(<PrintStationsPage />)
+
+    const error = await screen.findByTestId('print-stations-load-error')
+    expect(error).toHaveTextContent('打印站列表没读到')
+    expect(screen.queryByTestId('print-stations-empty')).toBeNull()
+  })
+
   it('generates a one-time pairing code and shows it', async () => {
     mockedList.mockResolvedValue({ data: { data: [] } } as never)
     mockedCreatePairCode.mockResolvedValue({

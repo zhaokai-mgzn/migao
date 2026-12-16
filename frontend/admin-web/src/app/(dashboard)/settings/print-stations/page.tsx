@@ -14,11 +14,13 @@ import { ArrowLeft, FileText, Printer, RefreshCw, Trash2, Wifi } from 'lucide-re
 import Link from 'next/link'
 import { toast } from 'sonner'
 import { Button, EmptyState, PageCard, PageHeader } from '@/components/ui'
+import ListLoadError from '@/components/common/ListLoadError'
 import { extractApiErrorMessage } from '@/lib/api-error'
 import { printStationApi, type PrintStationView } from '@/lib/api-print-stations'
 
 export default function PrintStationsPage() {
   const [stations, setStations] = useState<PrintStationView[] | null>(null)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [loading, setLoading] = useState(false)
   const [pairCode, setPairCode] = useState<{ code: string; expiresAt: string } | null>(null)
   const [creating, setCreating] = useState(false)
@@ -28,9 +30,11 @@ export default function PrintStationsPage() {
     try {
       const res = await printStationApi.list()
       setStations(res.data?.data ?? [])
+      setLoadFailed(false)
     } catch (error) {
       toast.error(extractApiErrorMessage(error, '加载打印站失败'))
       setStations([])
+      setLoadFailed(true)
     } finally {
       setLoading(false)
     }
@@ -145,6 +149,16 @@ export default function PrintStationsPage() {
               )}
             </div>
 
+            {loadFailed && (
+              <div className="mt-4">
+                <ListLoadError
+                  testId="print-stations-load-error"
+                  message="打印站列表没读到（不是没有打印站，可能是网络或服务暂时不可用）"
+                  onRetry={() => void load()}
+                  retrying={loading}
+                />
+              </div>
+            )}
             {stations === null ? (
               <div className="mt-5 space-y-3 rounded-lg border border-neutral-100 p-4" aria-busy="true" aria-label="加载打印站">
                 <div className="flex items-center gap-3">
@@ -154,7 +168,7 @@ export default function PrintStationsPage() {
                 <div className="h-3 w-2/3 animate-pulse rounded bg-neutral-100" />
                 <div className="h-3 w-1/2 animate-pulse rounded bg-neutral-100" />
               </div>
-            ) : stations.length === 0 ? (
+            ) : stations.length === 0 && !loadFailed ? (
               <EmptyState
                 icon="inbox"
                 title="还没有打印站"
