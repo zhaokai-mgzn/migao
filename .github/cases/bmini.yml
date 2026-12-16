@@ -2518,3 +2518,28 @@ cases:
       ci:
         - bmini-app.yml
       verifies: []
+
+  - id: BM-075
+    legacy_id: ""
+    title: "手机坐席交还智能客服：同 PC 端点、KF 会话 id、ok=false 必须判失败"
+    domains:
+      - bmini
+      - kf
+    tier: normal
+    tags: [bmini, seat, kf, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "客服在手机上处理完一条人工会话，把它交还给智能客服继续接待。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·端点与 PC 同一个：`POST /api/admin/kf/sessions/{id}/return-to-ai`，id 走 encodeURIComponent。执行点 = frontend/bmini-app/tests/seat-return-to-ai.test.ts"
+      - "判据 2·200 + ok=false ⇒ `{ok:false, message:<服务端 error>}`（不得当成功）。执行点 = 同上"
+    skip_reason: "[frontend-contract] jest + request stub（零 LLM / 零真机）；真机回读属发布面读数"
+    merge_log: "2026-12-16 新增（issue #9760 第四片）。PC 已有「交还智能客服」；手机端补同一个出口。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/seat-return-to-ai.test.ts"
+      ci:
+        - bmini-app.yml
+      verifies: []
