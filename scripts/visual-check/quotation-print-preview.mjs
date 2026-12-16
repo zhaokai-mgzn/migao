@@ -1,6 +1,7 @@
 import { chromium } from 'playwright'
 
-// 订单详情「打印报价单」预览层的**视觉验收**脚本（issue #7527）。
+// 订单详情「打印报价单」预览层的**视觉验收**脚本（issue #7527；issue #9981 起 9 列：
+// 帘种置首列、加工项独立成列放在尺寸后）。
 //
 // 用法（在 `frontend/admin-web` 先 `npm run build`）：
 //   1) `npx next start -p 3127`
@@ -12,7 +13,9 @@ import { chromium } from 'playwright'
 // 表格下半截是否留白」。只读、mock 全部 API（免登录）。
 //
 // 判据（人 / AI 读图）：① 表头**没有**「品名」；② 表头与数据列逐列对齐（小计在最后一列）；
-// ③ 明细**没有**「工艺」行；④ 不用横向滚动就能看全 8 列。
+// ③ 明细**没有**「工艺」行；④ 不用横向滚动就能看全 9 列；
+// ⑤ 列序 = 帘种 / 货号 / 颜色 / 门幅 / 尺寸 / 加工项 / 数量(米) / 单价(元/米) / 小计；
+// ⑥ 加工项列有文案、且不再出现加工项子行（issue #9981）。
 const BASE = process.env.VISUAL_BASE || 'http://127.0.0.1:3127'
 
 const ORDER = {
@@ -54,6 +57,11 @@ const ORDER = {
         formula: 'pleat',
         pleatCount: 2,
         perPanelPleats: 1,
+        processingItems: [
+          { name: '定型', quantity: 6 },
+          { name: '韩褶', quantity: 6 },
+        ],
+        specialOptions: ['拼2次-布'],
       },
       processingFee: 42,
     },
@@ -82,7 +90,10 @@ await page.route('**/api/admin/orders/order_quotation', (r) => r.fulfill(json(OR
 await page.route('**/api/admin/settings/payment-qrcodes', (r) => r.fulfill(json({})))
 
 await page.goto(`${BASE}/orders/order_quotation`, { waitUntil: 'domcontentloaded' })
-await page.getByRole('button', { name: '打印报价单' }).click({ timeout: 45000 })
+// issue #7544 起订单详情只有一个页面级「打印」入口（改前是状态区里的「打印报价单」按钮）；
+// 打印层里再选「报价单」标签。issue #9981 只改报价单列版式，不改入口。
+await page.getByTestId('order-print-entry').click({ timeout: 45000 })
+await page.getByTestId('print-preview-doc-quotation').click({ timeout: 45000 })
 await page.waitForSelector('[data-testid="print-preview-paper"]', { timeout: 45000 })
 await page.waitForTimeout(800)
 
@@ -101,6 +112,11 @@ const probe = await page.evaluate(() => {
     overflowPx: Math.round(el.scrollWidth - el.clientWidth),
     widthPx: Math.round(el.getBoundingClientRect().width),
   }))
+  const expectedHeads = ['帘种', '货号', '颜色', '门幅', '尺寸', '加工项', '数量(米)', '单价(元/米)', '小计']
+  const fabricRow = Array.from(area?.querySelectorAll('.quotation-set tbody tr') ?? []).find(
+    (tr) => tr.querySelector('td')?.textContent?.trim() !== '加工费'
+  )
+  const fabricCells = Array.from(fabricRow?.querySelectorAll('td') ?? []).map((td) => td.textContent?.trim() ?? '')
   return {
     headOverflow,
     heads,
@@ -108,6 +124,11 @@ const probe = await page.evaluate(() => {
     hasNameColumn: heads.includes('品名'),
     hasProductName: text.includes('奶油风纯色遮光窗帘'),
     hasCraftRow: rows.some((r) => r[0] === '工艺'),
+    headsMatchExpected: expectedHeads.length === heads.length && expectedHeads.every((h, i) => heads[i] === h),
+    processingColumnIndex: heads.indexOf('加工项'),
+    sizeColumnIndex: heads.indexOf('尺寸'),
+    processingCellText: fabricCells[5] ?? '',
+    hasProcessingSubRow: Boolean(area?.querySelector('[data-testid^="quotation-set-processing-"]')),
     scrollWidth: area?.scrollWidth ?? 0,
     clientWidth: area?.clientWidth ?? 0,
     paperHeightMm: paper?.getBoundingClientRect().height ?? 0,

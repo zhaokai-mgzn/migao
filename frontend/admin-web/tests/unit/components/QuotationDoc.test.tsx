@@ -36,7 +36,7 @@ import type { Order, OrderItem } from '@/types'
  * 报价单（可打印纸质文档，issue #4965）—— 照真实报价单 A4 制式（亿家纺织 CSO260918-03182）。
  *
  * 断言的是**纸面内容**：表头（单号/货运/客户·电话·地址/备注）→ 每个商品行一段
- * （`第N套/共M套` + `本套金额` + 一张 8 列表）→ 汇总（本单总金额/优惠金额/本单应收）
+ * （`第N套/共M套` + `本套金额` + 一张 9 列表）→ 汇总（本单总金额/优惠金额/本单应收）
  * → 页脚（温馨提示 + 扫码支付码）。
  *
  * 用户裁定（2026-09-21，勿自行改）：
@@ -55,11 +55,13 @@ import type { Order, OrderItem } from '@/types'
  * 原夹具用的 `productCode` / `color` **都不在响应里**，正是纸面货号/颜色恒空的原因。
  *
  * 🔴 **加工项绑套**（issue #7891，用户 2026-10-27 逐字「销售单和报价单都缺了加工项」）：
- * 每套面料行之后、加工费行之前多一条加工项子行（`quotation-set-processing-{index}`），
- * 内容 = 水洗唛式 `加工项：… · 特殊选项：…`（两样**同一栏**），文案**只**来自
- * `lib/processing-item-text.ts`（与销售单 / 发货单 / 加工单同一份构建器）；
- * 布料行 / 无加工项的套**不出**子行（不印空行，也不印「加工项：—」占位）。
- * 判据见 describe「⑫ 加工项绑套」；既有「加工费」行与金额判据**一条都不许变**。
+ * issue #9981（用户 2026-12-16 截图 + 逐字「把帘种放到第一列,加工项作为一列展示，放置到尺寸后面」）：
+ * 明细 9 列 = `帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 加工项 | 数量(米) | 单价(元/米) | 小计`；
+ * 「加工项」列在「尺寸」之后，内容 = 水洗唛式 `加工项：… · 特殊选项：…`（两样**同一栏**），
+ * 文案**只**来自 `lib/processing-item-text.ts`（与销售单 / 发货单 / 加工单同一份构建器）；
+ * 原加工项子行（`quotation-set-processing-*`）退场；布料行 / 无加工项的套 ⇒ 该格为空
+ * （不印「加工项：—」占位）。判据见 describe「⑫ 加工项独立成列」；
+ * 既有「加工费」行与金额判据**一条都不许变**。
  */
 
 function buildItem(overrides: Partial<OrderItem> = {}): OrderItem {
@@ -160,7 +162,7 @@ const printStyleEl = (el: Element | null | undefined): HTMLStyleElement =>
 const docText = () => doc()?.textContent || ''
 
 /**
- * 「加工费」数据行的逐格文本（按 DOM 顺序；含 `colSpan=4` 的行标签格）。
+ * 「加工费」数据行的逐格文本（按 DOM 顺序；含 `colSpan=5` 的行标签格）。
  * 用途：单价格必须逐字等于**组合价**，而不是总额（issue #7716）。
  */
 const feeRowCells = (): string[] => {
@@ -265,23 +267,27 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(text).toContain('第3套/共3套')
     })
 
-    it('8 列表头齐全（货号/颜色/门幅/帘种/尺寸/数量(米)/单价(元/米)/小计）—— issue #6869 / #7527 / #7625', () => {
+    it('9 列表头齐全且列序 = 帘种/货号/颜色/门幅/尺寸/加工项/数量(米)/单价(元/米)/小计（issue #9981）', () => {
       render(<QuotationDoc order={buildOrder()} />)
-      for (const col of [
+      const expected = [
+        '帘种',
         '货号',
         '颜色',
         '门幅',
-        '帘种',
         '尺寸',
+        '加工项',
         '数量(米)',
         '单价(元/米)',
         '小计',
-      ]) {
+      ]
+      for (const col of expected) {
         expect(screen.getAllByText(col).length).toBeGreaterThanOrEqual(1)
       }
-      // 表头列数 = 8（品名 / 组件退出后各补一列「帘种」，不多不少；多出一格 ⇒ 下面这条红）
+      // 列序逐格钉住（#9981：帘种置首列、加工项独立成列放在尺寸后）
       const head = doc()!.querySelector('.quotation-set thead tr') as HTMLElement
-      expect(head.querySelectorAll('th')).toHaveLength(8)
+      expect(Array.from(head.querySelectorAll('th')).map((th) => th.textContent?.trim())).toEqual(expected)
+      // 表头列数 = 9（品名 / 组件退出后各补一列「帘种」，加工项由子行改为一列）
+      expect(head.querySelectorAll('th')).toHaveLength(9)
       // 退场的列（按时间顺序）：部位（#4521 后对普通订单恒空）→ 品名（#7527，与加工费行重复）
       // → 组件（#7625，用户 2026-10-24「不要组件这一列」，改由「帘种」承载「这块布是布帘还是纱帘」）
       expect(screen.queryByText('品名')).toBeNull()
@@ -291,20 +297,24 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(screen.queryByText('组件')).toBeNull()
     })
 
-    it('面料行：帘种 = 布帘 / 货号 = skuCode / 颜色 = colorName / 门幅 = doorWidth / 数量 = quantity 米 / 单价 = unitPrice / 小计 = subtotal', () => {
+    it('面料行逐格：帘种 / 货号 / 颜色 / 门幅 / 尺寸 / 加工项 / 数量(米) / 单价 / 小计（issue #9981）', () => {
       render(<QuotationDoc order={buildOrder()} />)
       const text = docText()
       // 🔴 issue #7527：品名（`productName`）**不上纸** —— 把「品名」列加回来这条当场红
       expect(text).not.toContain('布艺遮光帘A')
-      expect(text).toContain('布帘')
-      // 🔴 货号取响应真字段 `skuCode` —— 夹具**没有** `productCode`（幽灵字段），
-      // 旧实现（读 `productCode`）在这一格印空 ⇒ 本判据即红证
-      expect(text).toContain('0012')
-      expect(text).toContain('米白')
-      expect(text).toContain('2.8米')
-      expect(text).toContain('12.5')
-      expect(text).toContain('100.00')
-      expect(text).toContain('1,250.00')
+      // 逐格顺序：帘种在首列、加工项（本夹具无加工项 ⇒ 空）在尺寸后、金额列仍在末尾
+      const row = doc()!.querySelector('.quotation-set tbody tr') as HTMLElement
+      expect(Array.from(row.querySelectorAll('td')).map((td) => td.textContent?.trim())).toEqual([
+        '布帘',
+        '0012',
+        '米白',
+        '2.8米',
+        '3.2×2.6',
+        '',
+        '12.5',
+        '100.00',
+        '1,250.00',
+      ])
     })
 
     it('🔴 红证（issue #7527）：工艺行已退场 —— 纸面不出现「工艺」行、部位与算料文案', () => {
@@ -317,9 +327,9 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
         (tr) => tr.querySelector('td')?.textContent?.trim() === '工艺'
       )
       expect(craftRow).toBeUndefined()
-      // 每一行的帘种格（第 4 格，index 3）—— 面料行与加工费行同属一块帘 ⇒ 逐字相同
+      // 每一行的帘种格（第 1 格，index 0，issue #9981）—— 面料行与加工费行同属一块帘 ⇒ 逐字相同
       const curtainCells = Array.from(doc()!.querySelectorAll('.quotation-set tbody tr')).map((tr) =>
-        tr.querySelectorAll('td')[3]?.textContent?.trim()
+        tr.querySelectorAll('td')[0]?.textContent?.trim()
       )
       expect(curtainCells).toEqual(['布帘'])
     })
@@ -359,7 +369,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       // 第 1 套 = 纱帘；第 2 套 = 布料（无帘种 ⇒ 空着，不印「布帘」冒充）
       const blocks = Array.from(doc()!.querySelectorAll('.quotation-set'))
       const curtainOf = (block: Element): string =>
-        block.querySelectorAll('tbody tr')[0]?.querySelectorAll('td')[3]?.textContent?.trim() ?? ''
+        block.querySelectorAll('tbody tr')[0]?.querySelectorAll('td')[0]?.textContent?.trim() ?? ''
       expect(curtainOf(blocks[0])).toBe('纱帘')
       expect(curtainOf(blocks[1])).toBe('')
     })
@@ -420,6 +430,12 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       render(<QuotationDoc order={buildOrder({ items: [buildFeeItem()] })} />)
       // 修前这一行 = ['加工费', '', '7.3', '51.10', '51.10']（单价拿总额充数）⇒ 当场红
       expect(feeRowCells()).toEqual(['加工费', '', '7.3', '7.00', '51.10'])
+      // 加工费行标签跨前 5 列（帘种/货号/颜色/门幅/尺寸），加工项格留空、后三列金额不变（9 列栅格）
+      const feeRow = Array.from(doc()!.querySelectorAll('.quotation-set tbody tr')).find(
+        (tr) => tr.querySelector('td')?.textContent?.trim() === '加工费'
+      )
+      expect(feeRow?.querySelector('td')?.getAttribute('colspan')).toBe('5')
+      expect(feeRow?.querySelectorAll('td')).toHaveLength(5)
       // 面料行不受影响（同一条据把「改错面料行」也挡住）
       expect(docText()).toContain('30.80')
     })
@@ -531,17 +547,20 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
   })
 
   // ══════════════════════════════════════════════════════════════════════════════
-  // ⑫ 加工项**绑套**（issue #7891，用户 2026-10-27 逐字「销售单和报价单都缺了加工项」+
-  //    「发货单的加工项需要和商品绑定…展示内容参考水洗唛的那种格式，还有特殊选项也要放上去，
-  //    都放在加工项那一栏里面」）⇒ 每套**面料行之后、加工费行之前**一条加工项子行，
+  // ⑫ 加工项独立成列（issue #9981，用户 2026-12-16 截图 + 逐字「把帘种放到第一列,
+  //    加工项作为一列展示，放置到尺寸后面」）⇒ 每套的加工项放进「加工项」列（尺寸之后），
   //    文案**只**来自 `lib/processing-item-text.ts`（与销售单 / 发货单 / 加工单同一份构建器）。
+  //    ⚠️ 销售单（三联纸）仍走商品行下方子行，不在本单范围。
   // ══════════════════════════════════════════════════════════════════════════════
-  describe('⑫ 加工项绑套：每套一条加工项子行（issue #7891）', () => {
-    /** 第 `index` 套的加工项子行（没有 ⇒ `null`） */
+  describe('⑫ 加工项独立成列：尺寸之后一列（issue #9981）', () => {
+    /** 第 `index` 套面料行的加工项格（第 6 格，index 5；没有 ⇒ `null`） */
     const setProcessing = (index: number): Element | null =>
-      doc().querySelector(`[data-testid="quotation-set-processing-${index}"]`)
+      doc()
+        .querySelectorAll('.quotation-set')
+        [index]?.querySelector('tbody tr')
+        ?.querySelectorAll('td')[5] ?? null
 
-    it('每套一条：内容 = 水洗唛式「加工项：… · 特殊选项：…」（加工项与特殊选项同一栏）', () => {
+    it('每套一列：内容 = 水洗唛式「加工项：… · 特殊选项：…」（加工项与特殊选项同一栏）', () => {
       const info = {
         curtainType: '布帘',
         colorName: '米白',
@@ -553,23 +572,21 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
         specialOptions: ['拼2次-布'],
       }
       render(<QuotationDoc order={buildOrder({ items: [buildItem({ processingInfo: info })] })} />)
-      const row = setProcessing(0)
+      const cell = setProcessing(0)
       // 内容逐字：加工项 + 特殊选项**同一栏**（用户逐字「都放在加工项那一栏里面」）
-      expect(row?.textContent?.trim()).toBe('加工项：定型、韩褶 各 12.5 · 特殊选项：拼2次-布')
+      expect(cell?.textContent?.trim()).toBe('加工项：定型、韩褶 各 12.5 · 特殊选项：拼2次-布')
       // 文案**只**来自共享构建器（组件里另拼一份 ⇒ 与上面那条会在同一次改动里分叉）
-      expect(row?.textContent?.trim()).toBe(processingPaperLine(info))
-      // 与 8 列同栅格（单格 colSpan=8）+ 小字折行不裁（issue #7715）
-      expect(row?.querySelectorAll('td')).toHaveLength(1)
-      expect(row?.querySelector('td')?.getAttribute('colspan')).toBe('8')
-      expect(row?.querySelector('td')?.className).toContain('break-words')
-      // 位置：本套 tbody 的第 2 行（第 1 行 = 面料行）
-      const rows = Array.from(doc()!.querySelectorAll('.quotation-set tbody tr'))
-      expect(rows.indexOf(row as HTMLTableRowElement)).toBe(1)
-      // 行/列自洽交给类级不变量：子行 Σ(colSpan) 必须等于表头 8 列（issue #6595）
+      expect(cell?.textContent?.trim()).toBe(processingPaperLine(info))
+      // 位置：表头第 6 列 = 加工项（尺寸之后），面料行同 index；子行形态已退场
+      const head = doc()!.querySelector('.quotation-set thead tr') as HTMLElement
+      expect(Array.from(head.querySelectorAll('th')).map((th) => th.textContent?.trim())[5]).toBe('加工项')
+      expect(Array.from(head.querySelectorAll('th')).map((th) => th.textContent?.trim())[4]).toBe('尺寸')
+      expect(doc().querySelectorAll('[data-testid^="quotation-set-processing-"]')).toHaveLength(0)
+      // 行/列自洽交给类级不变量：9 列表逐行 Σ(colSpan) = 9（issue #6595）
       expect(dataTables(doc()).every((table) => collectTableIntegrity([table]).length === 1)).toBe(true) // 单据：报价单 QuotationDoc
     })
 
-    it('子行在**面料行之后、加工费行之前**，且不扰动加工费行（#7716 的口径不回退）', () => {
+    it('加工项列不扰动加工费行（#7716 的口径不回退）', () => {
       render(
         <QuotationDoc
           order={buildOrder({
@@ -585,15 +602,15 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
         />
       )
       const rows = Array.from(doc()!.querySelectorAll('.quotation-set tbody tr'))
+      // 只有面料行 + 加工费行两行（加工项不再是子行）
+      expect(rows).toHaveLength(2)
       const indexes = {
-        fabric: rows.findIndex((tr) => tr.querySelectorAll('td')[0]?.textContent?.trim() === '0012'),
-        processing: rows.findIndex(
-          (tr) => tr.getAttribute('data-testid') === 'quotation-set-processing-0'
-        ),
+        fabric: rows.findIndex((tr) => tr.querySelectorAll('td')[1]?.textContent?.trim() === '0012'),
         fee: rows.findIndex((tr) => tr.querySelector('td')?.textContent?.trim() === '加工费'),
       }
-      expect(indexes).toEqual({ fabric: 0, processing: 1, fee: 2 })
-      // 既有「加工费」行的单价 / 数量 / 小计**逐字不变**（插一行不许动它，issue #7716）
+      expect(indexes).toEqual({ fabric: 0, fee: 1 })
+      // 加工项落在面料行第 6 格；既有「加工费」行的单价 / 数量 / 小计**逐字不变**
+      expect(setProcessing(0)?.textContent?.trim()).toBe('加工项：定型 7.3')
       expect(feeRowCells()).toEqual(['加工费', '', '7.3', '7.00', '51.10'])
       expect(docText()).toContain('本套金额 275.94')
     })
@@ -629,10 +646,10 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       // 反向：串套（把别人的活印到这一套纸上）当场红
       expect(setProcessing(0)?.textContent).not.toContain('打孔')
       expect(setProcessing(1)?.textContent).not.toContain('定型')
-      expect(doc()!.querySelectorAll('[data-testid^="quotation-set-processing-"]')).toHaveLength(2)
+      expect(doc().querySelectorAll('[data-testid^="quotation-set-processing-"]')).toHaveLength(0)
     })
 
-    it('布料行 / 无加工项的套 ⇒ 不出子行（不印空行、不印「加工项：—」）', () => {
+    it('布料行 / 无加工项的套 ⇒ 加工项格为空（不印占位、不出子行）', () => {
       render(
         <QuotationDoc
           order={buildOrder({
@@ -641,7 +658,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
               buildItem({ id: 'fabric', processingInfo: { colorName: '米白', saleForm: '布料' } }),
               // 存量单：整行没有 `processingInfo` 键
               buildItem({ id: 'legacy', skuCode: '0014', processingInfo: undefined }),
-              // 有加工项的成品帘套（对照：子行只在它那一套里出）
+              // 有加工项的成品帘套（对照：加工项只出现在它那一套的加工项列）
               buildItem({
                 id: 'curtain',
                 skuCode: '0015',
@@ -651,10 +668,10 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
           })}
         />
       )
-      expect(setProcessing(0)).toBeNull()
-      expect(setProcessing(1)).toBeNull()
+      expect(setProcessing(0)?.textContent?.trim() ?? '').toBe('')
+      expect(setProcessing(1)?.textContent?.trim() ?? '').toBe('')
       expect(setProcessing(2)?.textContent?.trim()).toBe('加工项：定型 6')
-      // 每套行数不变：布料 / 存量套只有面料行（1 行）
+      // 每套只有面料行（1 行；加工项列不再起子行）
       const blocks = Array.from(doc()!.querySelectorAll('.quotation-set'))
       expect(blocks[0].querySelectorAll('tbody tr')).toHaveLength(1)
       expect(blocks[1].querySelectorAll('tbody tr')).toHaveLength(1)
@@ -731,7 +748,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
     expect(paperTextOf(doc())).toContain('本套金额 —')
     expect(docText()).not.toContain('本套金额 0.00')
     // 同一张纸自洽：这一行的小计栏也是 `—`（#6720 的修复），段头不得比它更「确定」
-    expect(paperNumericColumn(doc(), { column: 7 })).toEqual(['—'])
+    expect(paperNumericColumn(doc(), { column: 8 })).toEqual(['—'])
   })
 
   it('🔴 红证（issue #6731）：subtotal 缺席 + processingFee > 0 ⇒ 仍是「不可知 + 已知 = 不可知」', () => {
@@ -776,11 +793,11 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
         })}
       />
     )
-    // 判据面 = 8 列表的**小计列**（index 7，唯一由「金额是否算得出」决定的那一格）
+    // 判据面 = 9 列表的**小计列**（index 8，唯一由「金额是否算得出」决定的那一格）
     // —— 不做整页子串判：汇总里的 `100.00` 是**真值**，整页判会把真值判红
     // （issue #6720 明令的反向对照失败形态）。
     // 单据：报价单 QuotationDoc
-    assertNoPaperZeroFill(paperNumericColumn(doc(), { column: 7 }), {
+    assertNoPaperZeroFill(paperNumericColumn(doc(), { column: 8 }), {
       label: '报价单 QuotationDoc',
       presence: ['缺 subtotal/processingFee 的行（小计列）'],
     })
