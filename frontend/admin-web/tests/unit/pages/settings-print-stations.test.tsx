@@ -68,12 +68,22 @@ describe('设置 → 打印站（issue #9871）', () => {
 
     // 空态：先在本页生成配对码，再去终端输入（改前顺序反了）
     const empty = await screen.findByTestId('print-stations-empty')
-    expect(empty).toHaveTextContent('先在下面点「生成配对码」')
+    expect(empty).toHaveTextContent('在右侧生成 6 位配对码')
     expect(empty).toHaveTextContent('顶栏「打印站」里输入')
     expect(empty).not.toHaveTextContent('再回来生成配对码')
 
     // 类级口径由 scripts/user-copy-scan.mjs 的 R13 全量兜底；这里钉住这一页的可见文本
     expect(document.body.textContent).not.toContain('MIGAO')
+  })
+
+  it('🔴 读失败 ⇒ 常驻失败面 + 重试，不冒充空态（issue #8200）', async () => {
+    mockedList.mockRejectedValue(new Error('network down'))
+
+    render(<PrintStationsPage />)
+
+    const error = await screen.findByTestId('print-stations-load-error')
+    expect(error).toHaveTextContent('打印站列表没读到')
+    expect(screen.queryByTestId('print-stations-empty')).toBeNull()
   })
 
   it('generates a one-time pairing code and shows it', async () => {
