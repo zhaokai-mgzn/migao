@@ -224,7 +224,7 @@ public class MenuController {
         annotateMobileTitles(tree, surfaces);
     }
 
-    /** 面清单 → `权限码 → [面中文名…]`（无码的面 —— 如底栏「问生意管家 / 我的」—— 不进索引）。 */
+    /** 面清单 → `权限码 → [面中文名…]`（无码的面 —— 如底栏「问黄金策 / 我的」（小程序端本轮暂缓）—— 不进索引）。 */
     private static Map<String, List<String>> mobileTitlesByCode(List<MobileSurfaces.Surface> surfaces) {
         Map<String, List<String>> byCode = new LinkedHashMap<>();
         for (MobileSurfaces.Surface surface : surfaces) {

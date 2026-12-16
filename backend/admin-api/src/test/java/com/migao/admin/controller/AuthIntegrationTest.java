@@ -232,7 +232,7 @@ class AuthIntegrationTest {
                 .mobileTabs(List.of(
                         UserInfoResponse.MobileSurface.builder()
                                 .key("chat")
-                                .title("问生意管家")
+                                .title("问黄金策")
                                 .route("/pages/chat/index/index")
                                 .build(),
                         UserInfoResponse.MobileSurface.builder()

@@ -46,7 +46,7 @@ public final class MobileSurfaces {
      * @param title          中文名（端侧直接渲染，不再自造文案）
      * @param route          bmini 页面路由；{@code null} = 无独立页面（能力位）
      * @param readPermission 「能读这一面」的权限码（后端注解的逐字镜像）；
-     *                       {@code null} = **不需要任何码**（登录即可见的底栏项：问生意管家 / 我的）
+     *                       {@code null} = **不需要任何码**（登录即可见的底栏项：问黄金策 / 我的；小程序端本轮暂缓，issue #9993）
      */
     public record Surface(String key, String title, String route, String readPermission) {
     }
@@ -66,10 +66,10 @@ public final class MobileSurfaces {
      *
      * <p>🔴 这里的两项「无码」用的是 {@code null}，**不是** {@code "*"}：{@code "*"} 在本仓是
      * 服务端给管理员的**通配标记**（{@code RoleService} 口径），拿它当「人人可见」会让
-     * {@code visibleTabsFor} 的语义与「管理员」撞车（只有管理员看得见「问生意管家」）。</p>
+     * {@code visibleTabsFor} 的语义与「管理员」撞车（只有管理员看得见「问黄金策」）。</p>
      */
     public static final List<Surface> TABS = List.of(
-            new Surface("chat", "问生意管家", "/pages/chat/index/index", null),
+            new Surface("chat", "问黄金策", "/pages/chat/index/index", null),
             new Surface("dashboard", "数据", "/pages/dashboard/index/index", "dashboard:view"),
             new Surface("sessions", "坐席", "/pages/sessions/index/index", "agent:session"),
             new Surface("profile", "我的", "/pages/profile/index/index", null));
@@ -94,7 +94,7 @@ public final class MobileSurfaces {
      * 生效权限集合 → 可见底栏 tab（**唯一过滤实现**，`mobileTabs` 用）。
      *
      * <p>与 {@link #visibleFor} 的唯一差别：底栏里有两项 {@code readPermission == null}（人人可见）
-     * ⇒ 即使员工一个码都没有，也仍有「问生意管家 / 我的」两项（端侧据此不必再兜底）。
+     * ⇒ 即使员工一个码都没有，也仍有「问黄金策 / 我的」两项（端侧据此不必再兜底）。
      * 端侧**仍是**「拿不到菜单 ⇒ 照显全部 4 项」（那是网络失败路径，不是权限口径）。</p>
      */
     public static List<Surface> visibleTabsFor(List<String> permissions) {
