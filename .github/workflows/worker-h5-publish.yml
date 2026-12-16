@@ -86,8 +86,10 @@ jobs:
   publish:
     name: publish worker-h5 → /w/ + identity assertions
     # 🔴 生产凭据（PROD_ALIYUN_*）挂在 `production` environment 上（与 terminal-publish.yml 同源）；
-    #    不声明 environment 时 prod 分支的 secrets 解析为空。该环境当前无审批规则，对 test 无影响。
-    environment: production
+    #    不声明 environment 时 prod 分支的 secrets 解析为空。但 production 有 required reviewer
+    #    （zhaokai-mgzn / prevent_self_review）⇒ 不能把 test 发布也挂在它上面（会把每次 test 发布卡在审批）。
+    #    ⇒ 按 target 选环境：prod = production（人工闸），test = test（同 API 创建，无保护规则）。
+    environment: ${{ inputs.target == 'prod' && 'production' || 'test' }}
     runs-on: ubuntu-latest
     # 发布本身是秒级（curl 拉 tar.gz + 拷文件），给足 runner 排队/慢启动余量即可
     timeout-minutes: 15
