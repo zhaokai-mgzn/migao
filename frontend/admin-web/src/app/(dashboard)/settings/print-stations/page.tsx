@@ -6,7 +6,7 @@
  * 这一页只做三件事：**生成一次性配对码**（10 分钟，打印站用它换设备 token）／
  * **看本租户的打印站**（在线态 + 本机打印机）／**撤销**。
  * 打印站客户端 = 已经装好的「生意管家终端」（内置打印站，终端仓 #66）；配对后
- * MIGAO 的打印预览就能选它的打印机静默出纸 —— 没装终端的门店照旧用系统打印。
+ * 生意管家的打印预览就能选它的打印机静默出纸 —— 没装终端的门店照旧用系统打印。
  * 历史独立打印站仓 migao-print-station 已归档只读（2026-12-15）。
  */
 import { useCallback, useEffect, useState } from 'react'
@@ -74,7 +74,7 @@ export default function PrintStationsPage() {
     <div className="space-y-6">
       <PageHeader
         title="打印站"
-        subtitle="装在带打印机的电脑上的程序；配对后，MIGAO 的打印预览里可直接选它的打印机出纸"
+        subtitle="装在带打印机的那台电脑上的「生意管家终端」；配对后，打印预览里可直接选它的打印机出纸"
         actions={
           <div className="flex items-center gap-2">
             <Link
@@ -133,7 +133,7 @@ export default function PrintStationsPage() {
           <div className="py-8 text-center text-sm text-neutral-500">加载中…</div>
         ) : stations.length === 0 ? (
           <div className="py-8 text-center text-sm text-neutral-500" data-testid="print-stations-empty">
-            还没有打印站。先在带打印机的电脑上用「生意管家终端」（顶栏 → 打印站）完成配对，再回来生成配对码。
+            还没有打印站。先在下面点「生成配对码」，再到那台电脑的「生意管家终端」顶栏「打印站」里输入。
           </div>
         ) : (
           <ul className="mt-3 divide-y divide-neutral-100" data-testid="print-stations-list">

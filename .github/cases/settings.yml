@@ -847,10 +847,10 @@ cases:
     expectations:
       - tool: direct_reply
     data_checks:
-      - "列表显示设备名/在线态/打印机名/版本；空列表给可行动说明（先在带打印机的电脑安装打印站再回来生成配对码）"
+      - "列表显示设备名/在线态/打印机名/版本；空列表给可行动说明，且**顺序正确**（先在本页点「生成配对码」，再到那台电脑的「生意管家终端」顶栏「打印站」里输入）。副标题 / 空态 / 撤销等用户可见文案一律用中文产品名「生意管家」，不得写英文旧名 MIGAO（类级判据 = scripts/user-copy-scan.mjs 的 R13）"
       - "点「生成配对码」调 POST /api/admin/print-stations/pair-codes 并显示 6 位码 + 10 分钟有效；撤销调 DELETE /api/admin/print-stations/{id} 并重新加载列表"
     skip_reason: "[frontend-contract] 打印站设置页为前端页面（非 LLM 工具），由 vitest 页面测试验证（settings-print-stations.test.tsx），不进入 agent-eval 冒烟"
-    merge_log: "2026-12-15 新增（issue #9871 切片 3）：打印站设置页"
+    merge_log: "2026-12-15 新增（issue #9871 切片 3）：打印站设置页 ｜ 2026-12-16（issue #9949）：用户逐字「打印站里面还在叫migao，这个是不对的叫法」⇒ 副标题去掉「小程序」「MIGAO」，改成「生意管家终端」；空态纠正「先配对再回来生成码」的反序；打印页 3 条错误提示与加工单说明里的 MIGAO 同批改成「生意管家」；新增 R13 品牌名类级判据（全量扫描命中 0）。"
     traces:
       tests:
         - "frontend/admin-web/tests/unit/pages/settings-print-stations.test.tsx"
