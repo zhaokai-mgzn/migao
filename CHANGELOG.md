@@ -4,6 +4,24 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 单据打印补安装小区与安装位置（2026-12-16，issue #10005）
+
+- 报价单 / 销售单 / 加工单（含面料单）三份正文单据补上订单安装信息：表头地址之后印「安装小区」（订单级，有值才出，缺值不印空行），每套 / 每商品行印「安装位置」（件级，有值才出，缺值不印空行）。安装小区与收货地址不合并、不互填。
+- 取值统一走 `frontend/admin-web/src/lib/install-info.ts` 的 `installCommunityText()` / `installRoomText()`；加工单优先取加工单快照 `installRoom`，缺快照回落订单行。水洗唛等标签原有安装信息不变。
+- 判据：`install-info.test.ts`（取值 trim / 缺值空串）+ `QuotationDoc.test.tsx`、`SalesDoc.test.tsx`、`ProcessingDoc.test.tsx` 的 #10005 组 + 类级 `paper-doc-install-info-guard.test.ts`（三份正文单据都必须展示两个字段并共用读取口）。
+
+### 特殊选项另起一行，避免被误读为加工项（2026-12-16，issue #10004）
+
+- 报价单「加工项」列与销售单商品下的加工项子行：特殊选项不再用 ` · ` 与加工项拼在同一行，改为同一单元格 / 同一子行内**另起一行**（`whitespace-pre-line` 保留换行）。`定型、韩褶` / `特殊选项：余料带回、绑带` 分行后不再让人误以为「特殊选项」也是其中一项加工项。
+- 没有特殊选项时仍是一行；只有特殊选项时也不多出空行。加工单 / 面料单仍不印金额，版式不变。
+- 判据：`processing-item-text.test.ts`（按行拆分 / 只有特殊选项不补前导换行）+ `QuotationDoc.test.tsx`、`SalesDoc.test.tsx`（文本含换行 + 渲染容器 `whitespace-pre-line`）。
+
+### 销售单补主加工费计算，费用展示与报价单统一（2026-12-16，issue #10000）
+
+- 销售单在商品加工项子行之后、自定义加工费子行之前新增主「加工费」行：数量 / 单位 / 单价 / 金额；金额 = 该商品 `processingFee` − 自定义加工费合计，与报价单同一口径，不双算。数量取 `processingFeeDetail.meters`（缺失回落商品数量），单价取 `unit_price`（缺 detail 显式占位 `—`）。
+- 三份单据口径确认：报价单 / 销售单统一为「主加工费行（数量 / 单位 / 单价 / 金额）+ 自定义加工费逐行明细」；销售单自定义行显示「名称 · 数量 × 单价 = 金额」算式，报价单保持既有 4 列表（名称 / 数量 / 单价 / 小计）；加工单 / 面料单按用户 2026-12-16 确认完全不印金额（车间看不到价格），只保留加工项与数量；销售单加工项保持商品下子行，不挤占 241mm 三联纸列宽。
+- 判据：`SalesDoc.test.tsx`（主加工费行逐格 / 扣自定义不双算 / 纯自定义不出空行 / 缺 detail 回落）+ 类级 `paper-doc-fee-guard.test.ts`（报价单与销售单同一份 fee helper 与差减口径）；`QuotationDoc.test.tsx`、`ProcessingDoc.test.tsx` 原有金额判据不回退。
+
 ### 黄金策机器人图标换新：浮球 / 浮窗头部 / 欢迎面板 / 消息头像 / 会话简报统一为新品牌机器人（2026-12-16，issue #9994）
 
 - 重设计 `MibaoLogo` 为圆形品牌底（靛蓝渐变 + 细环）＋机器人头像（金色天线 / 耳罩 / 深色面罩 / 双眼 / 微笑），20~64px 小尺寸可读；自带渐变与底色、不依赖外部资源。

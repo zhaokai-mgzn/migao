@@ -882,4 +882,40 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
       expect(block.querySelectorAll('tbody tr')[0]?.querySelectorAll('td')).toHaveLength(8)
     }
   })
+
+  it('#10005 表头印安装小区，套内印安装位置（快照优先）', () => {
+    render(
+      <ProcessingDoc
+        order={buildOrder({
+          installCommunity: ' 运河上城 ',
+          items: [buildItem({ installRoom: '客厅' })],
+        })}
+        processingOrder={{
+          ...buildProcessingOrder(),
+          items: [{ itemId: 'item-1', installRoom: ' 书房 ' }],
+        }}
+      />
+    )
+    expect(cellText('processing-doc-install-community')).toBe('运河上城')
+    expect(cellText('processing-doc-install-room-0')).toBe('安装位置：书房')
+  })
+
+  it('#10005 快照缺安装位置 ⇒ 回落订单行；缺值不印空行', () => {
+    render(
+      <ProcessingDoc
+        order={buildOrder({ items: [buildItem({ installRoom: '客厅' })] })}
+        processingOrder={buildProcessingOrder({ items: [{ itemId: 'item-1' }] })}
+      />
+    )
+    expect(cellText('processing-doc-install-room-0')).toBe('安装位置：客厅')
+
+    cleanup()
+    render(
+      <ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />
+    )
+    expect(screen.queryByTestId('processing-doc-install-community')).toBeNull()
+    expect(screen.queryByTestId('processing-doc-install-room-0')).toBeNull()
+    expect(doc()?.textContent).not.toContain('安装小区')
+    expect(doc()?.textContent).not.toContain('安装位置')
+  })
 })

@@ -22,3 +22,18 @@ export const INSTALL_COMMUNITY_MAX_LENGTH = 40
 
 /** 安装位置上限（「主卧」「客厅」「阳台」这类空间名）—— 与 `OrderInstallInfo.ROOM_MAX_LENGTH` 同值 */
 export const INSTALL_ROOM_MAX_LENGTH = 12
+
+/** 安装信息取文本：只认非空字符串并 trim；缺值 / 脏值 ⇒ `''`（调用方据此不渲染整行，issue #10005） */
+function installTextOf(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+/** 安装小区（订单级）—— 纸面 / 屏幕同一读取口；缺值 ⇒ `''`（不印空行） */
+export function installCommunityText(value: unknown): string {
+  return installTextOf(value)
+}
+
+/** 安装位置（件级）—— 纸面 / 屏幕同一读取口；缺值 ⇒ `''`（不印空行） */
+export function installRoomText(value: unknown): string {
+  return installTextOf(value)
+}
