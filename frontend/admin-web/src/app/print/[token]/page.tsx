@@ -213,7 +213,7 @@ export default function PrintPage() {
   const target = info.docTarget
   const media = info.mediaId as PrintMediaId
   return (
-    <div data-testid="print-page" data-print-target-page={target} className="bg-white">
+    <div data-testid="print-page" data-print-target-page={target} className="bg-white print-doc">
       {/* 纸型规则只从介质矩阵来（本页不写 mm 字面量） */}
       <style>{printPageRule(media)}</style>
       {target === 'quotation' && <QuotationDoc order={order} printTarget="quotation" inline />}

@@ -98,6 +98,40 @@ describe('打印站打印页 /print/<token>（issue #9871）', () => {
     expect(urls.every((url) => url.startsWith('https://api.example.com/api/'))).toBe(true)
   })
 
+  it.each([
+    ['quotation', 'a4'],
+    ['sales', 'a4'],
+    ['processing', 'a4'],
+    ['labels', 'label-50x140'],
+  ])(
+    '打印页容器必须带 print-doc（%s）：否则 @media print 的 body > *:not(.print-doc) 会把整页藏掉（空白纸）',
+    async (docTarget, mediaId) => {
+      // 红证（2026-12-16 真机）：水洗唛任务 succeeded 但纸面整页空白 ——
+      // 各单据组件的打印隔离规则是 `@media print { body > *:not(.print-doc) { display:none !important } }`，
+      // 而打印页把单据嵌在一个没有 print-doc 的容器里 ⇒ 打印媒体下容器被藏掉，单据本身 display:block 也没用。
+      mockFetch({
+        '/api/print/pages/tok': {
+          jobId: 88,
+          docTarget,
+          orderId: 'order-1',
+          mediaId,
+          printerName: 'TSC TTP-244 Pro',
+          accessToken: 'short-token',
+        },
+        '/api/auth/me': { user: { id: 'u-1', tenantName: '亿家纺织' }, roles: [], permissions: [] },
+        '/api/admin/orders/order-1': { id: 'order-1', customerName: '赵凯' },
+        '/api/admin/orders/order-1/shipments': null,
+        '/api/admin/production/orders/order-1/operations': { positions: [] },
+        '/api/admin/processing-orders/order-1': { processingOrderNo: 'JG-1', customerName: '赵凯', items: [] },
+      })
+
+      render(<PrintPage />)
+
+      const wrapper = await screen.findByTestId('print-page')
+      expect(wrapper).toHaveClass('print-doc')
+    },
+  )
+
   it('invalid/expired token: shows an actionable error instead of a blank page', async () => {
     mockFetch({ '/api/print/pages/tok': 'MISSING' })
 
