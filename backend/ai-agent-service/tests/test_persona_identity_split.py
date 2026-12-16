@@ -2,7 +2,7 @@
 """persona 身份层分流（issue #7292）。
 
 病根（2026-10-19 立案，2026-11-25 现取复现）：`base/identity.md` 被**所有 persona 共用**
-⇒ `_build_system_prompt("customer_order")` 首段是「你是黄金策…词元通达商家管理后台」，
+⇒ `_build_system_prompt("customer_order")` 首段是「你是生意管家…词元通达商家管理后台」，
 米宝身份只排在 Layer 4 inline；同一 prompt 里身份互相矛盾，C 端每轮都带 B 端语气铁律。
 
 修法：`identity.md`（mibao）/ `identity-xiaobu.md`（xiaobu）分流，选哪条由 skill 的
@@ -52,19 +52,21 @@ def test_identity_files_do_not_cross_personas():
     """
     mibao = _read_identity("identity.md")
     xiaobu = _read_identity("identity-xiaobu.md")
-    assert "黄金策" in mibao, "mibao 身份文件未点名自己"
+    assert "生意管家" in mibao, "mibao 身份文件未点名自己"
     assert "米宝" not in mibao, "mibao 身份文件混入了 C 端身份"
     assert "智能客服" in xiaobu, "xiaobu 身份文件缺 C 端身份（智能客服）"
     assert "米宝" not in xiaobu, "C 端身份文件仍自称米宝（2026-11-28 裁定已改称智能客服）"
-    assert "黄金策" not in xiaobu, "xiaobu 身份文件仍带 B 端身份（#7292 回归）"
+    assert "黄金策" not in xiaobu, "xiaobu 身份文件仍带退役 B 端角色名（#9993）"
+    assert "观星台" not in xiaobu, "xiaobu 身份文件仍带退役产品名（#9993）"
     assert "商家后台" not in xiaobu, "xiaobu 身份文件仍带商家后台口径"
 
 
 @pytest.mark.parametrize("skill", XIAOBU_SKILLS)
 def test_xiaobu_prompt_carries_only_customer_identity(skill):
-    """C 端每个 skill 的组装 prompt 只带米宝身份，不带黄金策 / 商家后台。"""
+    """C 端每个 skill 的组装 prompt 只带米宝身份，不带生意管家 / 商家后台。"""
     prompt = _assembled(skill)
     assert "智能客服" in prompt, f"{skill}: 组装 prompt 缺 C 端身份（智能客服）"
     assert "米宝" not in prompt, f"{skill}: 组装 prompt 仍在自称米宝（2026-11-28 裁定）"
-    assert "黄金策" not in prompt, f"{skill}: 组装 prompt 仍带 B 端身份"
+    assert "黄金策" not in prompt, f"{skill}: 组装 prompt 仍带退役 B 端角色名（#9993）"
+    assert "观星台" not in prompt, f"{skill}: 组装 prompt 仍带退役产品名（#9993）"
     assert "商家后台" not in prompt, f"{skill}: 组装 prompt 仍带商家后台口径"

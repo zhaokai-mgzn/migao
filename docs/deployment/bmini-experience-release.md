@@ -1,4 +1,4 @@
-# B 端小程序（黄金策商家端）怎么发体验版
+# B 端小程序（生意管家商家端）怎么发体验版
 
 > 定于 2026-11-21（issue #8980）。AppID `wx6ee2f682c1b4822c`（主体：杭州词元通达科技有限公司）。
 > **发布路径 = 一条命令** `scripts/bmini-release.sh`（2026-11-23 起，issue #9069）：它把下面「底层三步」按
@@ -239,7 +239,7 @@ scripts/bmini-experience.sh upload --version X.Y.Z --desc "…"
 功能页面（1–5 条，按审核员先看什么排序）：
 
 ```
-pages/chat/index/index          问黄金策（AI 对话）
+pages/chat/index/index          问生意管家（AI 对话）
 pages/dashboard/index/index     经营数据看板
 pages/worker/report/index       工人扫码报工
 pages/worker/inbound/index      工人拍照入库
@@ -252,7 +252,7 @@ pages/auth/login/index          登录（三种身份入口）
 本小程序为布艺/窗帘商家的内部经营助手，需登录后使用。
 【商家端】用户名 xxx@<企业编码>，密码 ***
 【工人端】工号 xxx，PIN ***
-体验路径：登录 → 问黄金策 → 数据看板；工人端扫码报工（首次弹隐私授权属正常）。
+体验路径：登录 → 问生意管家 → 数据看板；工人端扫码报工（首次弹隐私授权属正常）。
 ```
 
 ### 四、错误码对照（先看真机 vConsole 里这一行）

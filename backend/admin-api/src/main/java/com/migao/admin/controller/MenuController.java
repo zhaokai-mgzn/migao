@@ -72,7 +72,7 @@ public class MenuController {
         // **三处同构**；漏一处就是「岗位权限页勾得动、侧边栏看不到」（issue #4203 点名的同族坑）。
         // 判据：tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py（#5271 起比对全树）。
         //
-        // 🔴 2026-11-06（用户裁定「观星台菜单调整」）：八大组 ——
+        // 🔴 2026-11-06（用户裁定「生意管家菜单调整」）：八大组 ——
         //   客户服务 / 订单/商品 / 生产管理 / 质量管理 / 仓储/物料 / 财务 / 供应链 / 组织管理；
         //   尾席位「企业基础设置」的插入位 = **供应链之后、组织管理之前**
         //   （前端 `STANDALONE_TOP_AFTER_GROUP_KEY = 'supply-chain'`）。
@@ -224,7 +224,7 @@ public class MenuController {
         annotateMobileTitles(tree, surfaces);
     }
 
-    /** 面清单 → `权限码 → [面中文名…]`（无码的面 —— 如底栏「问黄金策 / 我的」—— 不进索引）。 */
+    /** 面清单 → `权限码 → [面中文名…]`（无码的面 —— 如底栏「问黄金策 / 我的」（小程序端本轮暂缓）—— 不进索引）。 */
     private static Map<String, List<String>> mobileTitlesByCode(List<MobileSurfaces.Surface> surfaces) {
         Map<String, List<String>> byCode = new LinkedHashMap<>();
         for (MobileSurfaces.Surface surface : surfaces) {

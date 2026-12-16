@@ -1,6 +1,6 @@
 # AI Agent Service
 
-生意管家 — 布艺行业 AI 经营平台 · Python AI 服务（米宝 + 黄金策双 Agent）
+生意管家 — 布艺行业 AI 经营平台 · Python AI 服务（米宝 + 生意管家双 Agent）
 
 ## 技术栈
 
@@ -36,7 +36,7 @@ python -m uvicorn app.main:app --port 8001 --reload
 
 ```
 app/
-├── agents/      # 双 Agent 定义（黄金策/米宝）
+├── agents/      # 双 Agent 定义（生意管家/米宝）
 ├── graph/       # LangGraph 状态图 + Skill（数量现取：ls app/graph/skills/*_skill.py）
 │   ├── skills/  # Skill 节点定义
 │   └── nodes.py # Graph 节点逻辑

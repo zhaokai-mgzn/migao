@@ -19,7 +19,7 @@
 ```
                      https://app.migaozn.com/b/#/pages/worker/home/index
                      ┌────────────────────────────┴───────────────────────────┐
-   手机浏览器 / 微信内（手机端）                              观星台终端.apk（商米 V2s 手持机）
+   手机浏览器 / 微信内（手机端）                              生意管家终端.apk（商米 V2s 手持机）
    /b/ 工人工作台「库存修正」行卡                            同一份 /b/ 页面（WebView）⇒ 同一张行卡
                      └────────────────────────────┬───────────────────────────┘
                                                   ▼
@@ -32,7 +32,7 @@
 ```
 
 - **APK 无需重新打包**：APK 加载的就是 `/b/#/pages/worker/home/index`（`MainActivity.WORKER_HOME_URL`），
-  行卡随页面发布自动出现；Android 壳只拦「`/b/` 的黄金策登录页」与机台页（`/w/machine.html` / `page=cut_calc`），
+  行卡随页面发布自动出现；Android 壳只拦「`/b/` 的生意管家登录页」与机台页（`/w/machine.html` / `page=cut_calc`），
   不拦新路由。⇒ 本单**不改 migao-terminal 仓**（要在 APK 里「同步」的是页面，不是包）。
 - **手机端只落 bmini**：2026-10-26 方向裁定（#7806）「后续新的工人面一律落 bmini」；
   worker-h5 `/w/` 只把 `stock` 键登记进闭词表镜像（无对应面，见 `render.mjs` 的 `PAGE_STOCK`）。

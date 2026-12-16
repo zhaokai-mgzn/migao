@@ -147,7 +147,7 @@ class CustomerManageTool(BaseTool):
     # 权限码（admin-api 目录）：issue #5246 起 `CustomerController` 的读面 `customer:view`、
     # 写面（改客户 `PUT /api/admin/customers/{id}`）`customer:create`。
     # 粗筛取两码并集（任一命中即可进入工具），**action 级复检**在 execute 内按端点注解收严
-    # （防止仅持读码的岗位借黄金策改客户资料）。不用 allowed_roles —— 手写角色白名单
+    # （防止仅持读码的岗位借生意管家改客户资料）。不用 allowed_roles —— 手写角色白名单
     # 会与目录漂移（#4106 F4）。
     required_permissions = ["customer:view", "customer:create"]
 
@@ -234,7 +234,7 @@ class CustomerManageTool(BaseTool):
 
         # 细粒度权限（与 `CustomerController` 的 `@RequirePermission` 逐端点对齐）：
         # 查询类 action 要 customer:view，写 action（update）要 customer:create
-        # （`PUT /api/admin/customers/{id}` 生效码）。防的是「只持读码的岗位」借黄金策改客户资料。
+        # （`PUT /api/admin/customers/{id}` 生效码）。防的是「只持读码的岗位」借生意管家改客户资料。
         required = "customer:view" if action in self.read_only_actions else "customer:create"
         if "*" not in (context.permissions or []) and required not in (context.permissions or []):
             return permission_denied(
@@ -333,7 +333,7 @@ class CustomerManageTool(BaseTool):
             customers.append({
                 "id": record.get("id"),
                 # 生产回归修复：admin-api 客户数据无 name 字段（存 wechatNickname/nickname），
-                # 旧实现只读 name → 黄金策显示"姓名字段都为空"。逐级回退。
+                # 旧实现只读 name → 生意管家显示"姓名字段都为空"。逐级回退。
                 "name": record.get("name")
                         or record.get("wechatNickname")
                         or record.get("nickname")

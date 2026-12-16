@@ -18,6 +18,37 @@
 - 环境判定复用站点域名唯一来源 `frontend/admin-web/src/lib/site-domain.ts`（构建期 `NEXT_PUBLIC_SITE_DOMAIN`），不新增散落开关；系统打印「打印」通道不受影响。
 - 判据：`capability.test.ts`（测试域暴露 / 生产域不暴露 / 未知域名 fail-closed）、`DirectLabelPrint.test.tsx`（生产域整块不渲染）。
 
+### 全产品统一称「生意管家」：移除「黄金策」/「观星台」称呼（终端等；小程序暂缓）（2026-12-16，issue #9993）
+
+- 用户裁定：「除了小程序暂时不动外，当前项目所有叫观星台的地方都需要改成生意管家，比如观星台终端就得改成生意管家终端」「黄金策的叫法也需要移除，以后我们整个产品只有一个名字就叫生意管家」。
+- 现行产品文案统一为「生意管家」：官网 / 后台 / worker-h5 / 终端下载页 / 后端 B 端 welcome、提示词、能力文案、权限目录与错误提示 / 图片识别来源标记 `[生意管家解读]` / 终端仓原生显示名（窗口标题、安装程序、快捷方式、Android 应用名、Release 标题与 notes）。B 端 agent 的 `display_name` 由「黄金策」改为「生意管家」（内部标识 `mibao` / `persona` / 文件名不变）。
+- 存量权限目录展示名由 V241 迁移回填（`黄金策对话` → `生意管家对话`，逐字旧值谓词；幂等）；历史迁移 V150 与 `schema.sql` 不动。小程序 `frontend/bmini-app` 本轮暂不动（含服务端下发的小程序底栏标签「问黄金策」）；内部技术标识、域名、历史迁移、历史记录与活环境数据名不改。
+- 判据：`tests/unit_ci_workflows/test_positioning_copy_terms.py`（旧称呼集合加入黄金策 + 小程序暂缓面声明 + 后端 B 端文案面守卫）；`test_agent_naming_source_of_truth.py` / `test_c_end_naming_no_persona.py` 锚同步；终端仓对应文案判据。
+
+### 单据打印补安装小区与安装位置（2026-12-16，issue #10005）
+
+- 报价单 / 销售单 / 加工单（含面料单）三份正文单据补上订单安装信息：表头地址之后印「安装小区」（订单级，有值才出，缺值不印空行），每套 / 每商品行印「安装位置」（件级，有值才出，缺值不印空行）。安装小区与收货地址不合并、不互填。
+- 取值统一走 `frontend/admin-web/src/lib/install-info.ts` 的 `installCommunityText()` / `installRoomText()`；加工单优先取加工单快照 `installRoom`，缺快照回落订单行。水洗唛等标签原有安装信息不变。
+- 判据：`install-info.test.ts`（取值 trim / 缺值空串）+ `QuotationDoc.test.tsx`、`SalesDoc.test.tsx`、`ProcessingDoc.test.tsx` 的 #10005 组 + 类级 `paper-doc-install-info-guard.test.ts`（三份正文单据都必须展示两个字段并共用读取口）。
+
+### 特殊选项另起一行，避免被误读为加工项（2026-12-16，issue #10004）
+
+- 报价单「加工项」列与销售单商品下的加工项子行：特殊选项不再用 ` · ` 与加工项拼在同一行，改为同一单元格 / 同一子行内**另起一行**（`whitespace-pre-line` 保留换行）。`定型、韩褶` / `特殊选项：余料带回、绑带` 分行后不再让人误以为「特殊选项」也是其中一项加工项。
+- 没有特殊选项时仍是一行；只有特殊选项时也不多出空行。加工单 / 面料单仍不印金额，版式不变。
+- 判据：`processing-item-text.test.ts`（按行拆分 / 只有特殊选项不补前导换行）+ `QuotationDoc.test.tsx`、`SalesDoc.test.tsx`（文本含换行 + 渲染容器 `whitespace-pre-line`）。
+
+### 销售单补主加工费计算，费用展示与报价单统一（2026-12-16，issue #10000）
+
+- 销售单在商品加工项子行之后、自定义加工费子行之前新增主「加工费」行：数量 / 单位 / 单价 / 金额；金额 = 该商品 `processingFee` − 自定义加工费合计，与报价单同一口径，不双算。数量取 `processingFeeDetail.meters`（缺失回落商品数量），单价取 `unit_price`（缺 detail 显式占位 `—`）。
+- 三份单据口径确认：报价单 / 销售单统一为「主加工费行（数量 / 单位 / 单价 / 金额）+ 自定义加工费逐行明细」；销售单自定义行显示「名称 · 数量 × 单价 = 金额」算式，报价单保持既有 4 列表（名称 / 数量 / 单价 / 小计）；加工单 / 面料单按用户 2026-12-16 确认完全不印金额（车间看不到价格），只保留加工项与数量；销售单加工项保持商品下子行，不挤占 241mm 三联纸列宽。
+- 判据：`SalesDoc.test.tsx`（主加工费行逐格 / 扣自定义不双算 / 纯自定义不出空行 / 缺 detail 回落）+ 类级 `paper-doc-fee-guard.test.ts`（报价单与销售单同一份 fee helper 与差减口径）；`QuotationDoc.test.tsx`、`ProcessingDoc.test.tsx` 原有金额判据不回退。
+
+### 黄金策机器人图标换新：浮球 / 浮窗头部 / 欢迎面板 / 消息头像 / 会话简报统一为新品牌机器人（2026-12-16，issue #9994）
+
+- 重设计 `MibaoLogo` 为圆形品牌底（靛蓝渐变 + 细环）＋机器人头像（金色天线 / 耳罩 / 深色面罩 / 双眼 / 微笑），20~64px 小尺寸可读；自带渐变与底色、不依赖外部资源。
+- 黄金策所有机器人图标统一使用它：右下角浮球（保持 40×40，去掉原 Lucide `Bot` 与渐变圆底的二次嵌套）、居中浮窗头部、最小化浮窗头部、欢迎面板、消息 AI 头像、会话简报身份区；原 🤖 emoji 退场。非黄金策页面（注册 / 设置等）的 `Bot` 图标不动。
+- 判据：`MibaoLogo.test.tsx`（渐变底 / 天线 / 面罩 / 双眼 / 微笑结构）、`floating-assistant.test.tsx`（浮球 / 浮窗 / 最小化三处用 MibaoLogo 且无 🤖）、`WelcomePanel.test.ts`、`MessageList.test.tsx`、`SessionInsight.test.tsx`；`check-ui-regression.sh` 无回退。
+
 ### 所有打印单据标题去掉字距空格（2026-12-16，issue #9995）
 
 - 报价单 / 加工单（含面料单）/ 销售单的纸面标题统一改为正常字距：去掉 `PaperDocTitle` 的 0.5em 与销售单调用处的 0.3em，单据名内部不再出现「报 价 单」式空隙；仍保持「公司名称 + 单据名」同一行、居中。

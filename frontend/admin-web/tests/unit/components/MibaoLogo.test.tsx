@@ -1,6 +1,6 @@
 // case_ids: UI-082
 /**
- * MibaoLogo 组件测试 —— 「黄金策」侧的机器人头像图标（issue #9306）。
+ * MibaoLogo 组件测试 —— 「生意管家」侧的机器人头像图标（issue #9306）。
  *
  * 为什么补这条：本单把该组件的注释文案改了（旧品牌名退役），而 Growth Gate 对
  * `frontend/admin-web/src/components/**\/*.tsx` 的改动要求同名单测 —— 该组件此前**没有测试文件**
@@ -15,7 +15,7 @@ import { render } from '@testing-library/react'
 
 import { MibaoLogo } from '@/components/icons/MibaoLogo'
 
-describe('MibaoLogo（黄金策 AI 助手图标）', () => {
+describe('MibaoLogo（生意管家 AI 助手图标）', () => {
   it('按 size 渲染正方形 svg，viewBox 固定 0 0 80 80', () => {
     const { container } = render(<MibaoLogo size={48} />)
     const svg = container.querySelector('svg') as SVGSVGElement
@@ -31,10 +31,14 @@ describe('MibaoLogo（黄金策 AI 助手图标）', () => {
     expect(svg.getAttribute('class')).toBe('h-4 w-4')
   })
 
-  it('渐变定义随组件自带（不依赖外部资源），且不暴露可读文本', () => {
+  it('自带品牌渐变底与机器人部件（天线 / 面罩 / 双眼 / 微笑），不依赖外部资源', () => {
     const { container } = render(<MibaoLogo />)
     const gradientIds = Array.from(container.querySelectorAll('linearGradient')).map((g) => g.id)
-    expect(gradientIds).toEqual(['mb-head', 'mb-face'])
+    expect(gradientIds).toEqual(['mb-bg', 'mb-face', 'mb-visor'])
+    expect(container.querySelectorAll('[data-part="antenna"]')).toHaveLength(1)
+    expect(container.querySelectorAll('[data-part="visor"]')).toHaveLength(1)
+    expect(container.querySelectorAll('[data-part="eye"]')).toHaveLength(2)
+    expect(container.querySelectorAll('[data-part="smile"]')).toHaveLength(1)
     expect(container.textContent).toBe('')
   })
 })

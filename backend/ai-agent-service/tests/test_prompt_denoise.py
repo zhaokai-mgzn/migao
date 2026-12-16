@@ -1,5 +1,5 @@
 # case_ids: OR-013
-"""B 端（黄金策）system prompt 去噪判据。
+"""B 端（生意管家）system prompt 去噪判据。
 
 ## 病根（读数，来源 `docs/audit-2026-10/02-mibao-capability-review.md` F7）
 

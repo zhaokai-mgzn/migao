@@ -207,7 +207,7 @@ class TestNotificationPermissionFaceIsUnchanged:
             if "notification_manage" in (registry.get(s).tool_names if registry.get(s) else [])
         }
         assert bound, (
-            f"`notification_manage` 不在黄金策任何 skill 的工具集里（skill_names={sorted(names)}）"
+            f"`notification_manage` 不在生意管家任何 skill 的工具集里（skill_names={sorted(names)}）"
             "⇒ 变更 action 接回了但**模型调不到**（issue #7040 的形态原样保留）"
         )
 

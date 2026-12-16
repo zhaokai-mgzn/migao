@@ -182,10 +182,10 @@ export default function DashboardLayout({
   }, [pathname])
 
   // 主动新手引导（issue #5989 · P2）：**首次进入某个已登记页面** ⇒ 递一轮「进页」事件，
-  // 黄金策在对话区主动发一条**导航提示**（在哪一页 / 这页能做什么）。
+  // 生意管家在对话区主动发一条**导航提示**（在哪一页 / 这页能做什么）。
   // 前端**不做任何判定**（哪一页能推、推什么、推几次：唯一真值在服务端
   // `backend/ai-agent-service/app/context/menu_navigator.py` + `app/api/chat.py`）；
-  // 服务端回静默流时这里什么都不渲染。`/chat` 是黄金策自己的会话页，不推。
+  // 服务端回静默流时这里什么都不渲染。`/chat` 是生意管家自己的会话页，不推。
   useEffect(() => {
     if (permissionDenied || pathname.startsWith('/chat')) return
     void useChatStore.getState().notifyPageEnter(pathname)

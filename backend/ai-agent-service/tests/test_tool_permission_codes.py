@@ -6,7 +6,7 @@
 `.github/templates/ai-chat.yml` 的 `[ai-chat.permission-layers]` 写的是
 「权限两层：角色检查（allowed_roles）+ 细粒度权限（required_permissions）」，
 `app/agents/agent_router.py` 的注释与 issue #2773 的收口说明更进一步：
-「黄金策工具级权限仍由 permissions claim 强控（required_permissions）」。
+「生意管家工具级权限仍由 permissions claim 强控（required_permissions）」。
 
 **但实现不是这样**：`BaseTool.check_permission` 只在 `required_permissions` **非空**时
 才看 `context.permissions`，而 38 个工具类里只有 1 个（`employee_manage`）声明了它 ——
@@ -75,7 +75,7 @@
   该码是**读码**（三个读端点都是它）⇒ #5302 收窄为只读后**码不变**（无写码可去，
   该域读写同码的粒度债见 `tests/unit_ci_workflows/test_agent_permission_parity.py`
   的 `REGISTERED_RESIDUALS`「settings 域写面未注解」）。
-- 🔴 **issue #5247 改判（B 端黄金策只读化，用户裁定 2026-09-23）**：下列 8 把工具的写 action
+- 🔴 **issue #5247 改判（B 端生意管家只读化，用户裁定 2026-09-23）**：下列 8 把工具的写 action
   被删除 ⇒ 它们各自只保留**读码**（`after_sales_manage` / `category_manage` /
   `customer_manage` / `employee_manage` / `finance_api` / `inventory_manage` /
   `role_manage` / `session_manage`），另进场 6 把新只读工具
@@ -138,7 +138,7 @@ PERMISSION_CATALOG = frozenset({
     "order:detail",
     "order:refund",
     # 售后工单**读**码（issue #5246）：此前列表/详情与建单/改状态同用 `order:refund`
-    # （**处理退款**的写语义）⇒ 客服岗位默认权限不含它 ⇒ 客服经黄金策查售后必 403。
+    # （**处理退款**的写语义）⇒ 客服岗位默认权限不含它 ⇒ 客服经生意管家查售后必 403。
     "after_sales:view",
     "customer:view",
     "finance:view",
@@ -156,10 +156,10 @@ PERMISSION_CATALOG = frozenset({
     "customer:create",
     "finance:create",
     "agent:session:manage",
-    # 黄金策唤出码（issue #5642 功能⑤）：与 admin-api `RegistrationService.defaultPermissions` /
+    # 生意管家唤出码（issue #5642 功能⑤）：与 admin-api `RegistrationService.defaultPermissions` /
     # `PermissionService.ensureFullPermissionCatalog` 的**同名同行**逐字对齐（名称「米宝对话」）。
     # ⚠️ 它**不是**工具层授权码（工具层仍按各工具的 `required_permissions` 判）—— 它管的是
-    # 「能不能唤出黄金策」（`AdminGate.canSummonMibao` ⇒ `capabilities.mibaoChat`），
+    # 「能不能唤出生意管家」（`AdminGate.canSummonMibao` ⇒ `capabilities.mibaoChat`），
     # 落进本镜像只是为了**目录不腐烂**（判据：本 frozenset ≡ Java 目录逐值相等）。
     "agent:chat",
 })
@@ -258,7 +258,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
 #: 工具 → 应声明的权限码（下表的「工具 × 角色」放行集由它推导，不手写第二遍）
 TOOL_PERMISSION_CODES: dict[str, tuple[str, ...]] = {
     # issue #5246：读（list/detail）取新增的售后读码 `after_sales:view`。
-    # 🔴 **issue #5247 改判（B 端黄金策只读化，用户裁定 2026-09-23）**：写 action
+    # 🔴 **issue #5247 改判（B 端生意管家只读化，用户裁定 2026-09-23）**：写 action
     # （create/update_status）已从工具删除 ⇒ 写码 `order:refund` 随之退场 —— 这是**收窄**，
     # 不是放宽：工具自身再没有需要该码的调用面（残留的规则/映射由
     # `tests/test_tools_validate_input.py` 的 #5247 退役台账治理）。
@@ -369,7 +369,7 @@ TOOL_PERMISSION_CODES: dict[str, tuple[str, ...]] = {
 #: 每个工具**必须**放行的商户角色（除恒放行的 admin 外）—— 显式写死，
 #: 映射一变本表就得跟着改，diff 里看得见「谁新拿到/谁被收回」。
 EXPECTED_ALLOWED_ROLES: dict[str, frozenset[str]] = {
-    # issue #5246：售后**读**码 `after_sales:view` 已授予客服/运营 ⇒ 客服经黄金策查售后不再 403。
+    # issue #5246：售后**读**码 `after_sales:view` 已授予客服/运营 ⇒ 客服经生意管家查售后不再 403。
     "after_sales_manage": frozenset({"customer_service", "operator"}),
     # 批次/省料读面（issue #5188）：`product:list` 的持有角色（目录推导，不手抄）
     "batch_stock_query": frozenset({"knowledge_editor", "operator", "product_manager", "sales"}),

@@ -45,7 +45,7 @@ class OrderLifecycleSliceSourceIdentityTest {
 
     /** 拆分前门面（2,268 行）的 sha256 —— 基线被改一个字符即红。 */
     private static final String BASELINE_SHA256 =
-            "acf0cae156dd37c8a0fab114c0699e0d40b0b40f78663a50b75d7b13b11a564b";
+            "157a388f49caecab5124b1b66138befc3bf15cf68b3331afdac770a6a242e820";
     private static final int BASELINE_LINES = 2268;
 
     /**

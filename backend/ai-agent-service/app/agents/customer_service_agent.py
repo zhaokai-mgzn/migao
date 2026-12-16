@@ -3,7 +3,7 @@ AI 智能客服系统 - 双 Agent 架构
 
 基于 LangGraph StateGraph 实现的智能 Agent，支持两种身份：
 - 智能客服（CustomerServiceAgent，技术标识 xiaobu）：C 端对话内核，面向消费者（无对外 agent 形态）
-- 黄金策（WorkAssistantAgent）：B 端工作助手，面向商家/管理员
+- 生意管家（WorkAssistantAgent）：B 端工作助手，面向商家/管理员
 
 公共逻辑提取到 BaseAgent 基类：
 - LangGraph StateGraph 驱动的对话流程（缓存→路由→Skill→建议）
@@ -561,7 +561,7 @@ class CustomerServiceAgent(BaseAgent):
 
 
 class WorkAssistantAgent(BaseAgent):
-    """黄金策 B 端工作助手（向后兼容别名，等价于 BaseAgent(agent_type='mibao')）"""
+    """生意管家 B 端工作助手（向后兼容别名，等价于 BaseAgent(agent_type='mibao')）"""
 
     def __init__(self, tool_registry: Optional[ToolRegistry] = None):
         super().__init__(agent_type="mibao", tool_registry=tool_registry)

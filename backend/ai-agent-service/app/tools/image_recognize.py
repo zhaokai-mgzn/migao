@@ -2,7 +2,7 @@
 
 ## 它做什么
 
-黄金策（B 端）用户站在**建品页 / 建单页**上，把图片丢进浮动面板的对话里 ⇒ 模型调本工具 ⇒
+生意管家（B 端）用户站在**建品页 / 建单页**上，把图片丢进浮动面板的对话里 ⇒ 模型调本工具 ⇒
 **复用识别内核**（`app/vision/recognizer.py::recognize`，不是第二份识别实现）⇒ 得到
 `page_fill` 计划（填哪几格 + 候选 + 解读）⇒ `app/api/chat.py` 以**瞬时** SSE 事件推给页面表单。
 
@@ -91,7 +91,7 @@ class ImageRecognizeTool(BaseTool):
                 "type": "object",
                 "description": "可选的领域解读：{字段键: {value, note}}。"
                                "商品侧**可落值**的键：name / material / craft / color / description"
-                               "（看图 + 品牌常见品类给贴近结论，来源标 [黄金策解读]；"
+                               "（看图 + 品牌常见品类给贴近结论，来源标 [生意管家解读]；"
                                "只在图上未写明那一格时才落值，不覆盖已识别 / 歧义格）；"
                                "description 是**商品描述文案**（HTML 片段，贴近图上信息 + 行业常识，"
                                "不得编造图上没有的硬事实）⇒ 由你生成一份；"
@@ -215,7 +215,7 @@ def _model_message(plan: Dict[str, Any]) -> str:
             options = "、".join(c["value"] for c in field["candidates"])
             lines.append(f"  ↳ 目录里最接近的是：{options} —— 请**贴给商家挑**，不要替他选")
         if field.get("note"):
-            lines.append(f"  ↳ 黄金策解读：{field['note']}（{SOURCE_INTERPRETED}，不是图上抄的）")
+            lines.append(f"  ↳ 生意管家解读：{field['note']}（{SOURCE_INTERPRETED}，不是图上抄的）")
     lines += [
         "",
         "口径：",

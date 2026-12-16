@@ -39,7 +39,7 @@ const content: BriefingContent = {
     },
   ],
   risks: [],
-  // 🔴 无 link 的条目：恰恰是「页面没地方可去」的那一类，最需要把问题交给黄金策
+  // 🔴 无 link 的条目：恰恰是「页面没地方可去」的那一类，最需要把问题交给生意管家
   suggestions: [
     {
       title: '补充知识库',
@@ -59,29 +59,29 @@ async function renderCard() {
   await waitFor(() => expect(screen.getByText('每日经营简报')).toBeInTheDocument())
 }
 
-describe('简报条目 → 问黄金策（issue #8236，DA-029）', () => {
+describe('简报条目 → 问生意管家（issue #8236，DA-029）', () => {
   beforeEach(() => {
     getToday.mockReset()
     getConfig.mockReset()
     useChatStore.setState({ assistantOpen: false, assistantDraft: null })
   })
 
-  it('有 link 的条目渲染「问黄金策」按钮（一键直达之外还有一条执行路径）', async () => {
+  it('有 link 的条目渲染「问生意管家」按钮（一键直达之外还有一条执行路径）', async () => {
     await renderCard()
 
-    expect(screen.getByRole('button', { name: '问黄金策：10 个订单待发货' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '问生意管家：10 个订单待发货' })).toBeInTheDocument()
   })
 
   it('无 link 的条目同样有入口（建议类条目不再无路可走）', async () => {
     await renderCard()
 
-    expect(screen.getByRole('button', { name: '问黄金策：补充知识库' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '问生意管家：补充知识库' })).toBeInTheDocument()
   })
 
   it('点击 → 打开浮窗，且预置问题带上该条目的标题与上下文', async () => {
     await renderCard()
 
-    fireEvent.click(screen.getByRole('button', { name: '问黄金策：补充知识库' }))
+    fireEvent.click(screen.getByRole('button', { name: '问生意管家：补充知识库' }))
 
     const state = useChatStore.getState()
     expect(state.assistantOpen).toBe(true)
@@ -99,11 +99,11 @@ describe('简报条目 → 问黄金策（issue #8236，DA-029）', () => {
     }))
   })
 
-  it('上报失败**不影响**浮窗打开（fire-and-forget：用户点的是「问黄金策」，不是「记日志」）', async () => {
+  it('上报失败**不影响**浮窗打开（fire-and-forget：用户点的是「问生意管家」，不是「记日志」）', async () => {
     recordAction.mockRejectedValue(new Error('网络炸了'))
     await renderCard()
 
-    fireEvent.click(screen.getByRole('button', { name: '问黄金策：补充知识库' }))
+    fireEvent.click(screen.getByRole('button', { name: '问生意管家：补充知识库' }))
 
     const state = useChatStore.getState()
     expect(state.assistantOpen).toBe(true)
@@ -113,7 +113,7 @@ describe('简报条目 → 问黄金策（issue #8236，DA-029）', () => {
   it('草稿取一次即消费（防严格模式/重渲染重复发送）', async () => {
     await renderCard()
 
-    fireEvent.click(screen.getByRole('button', { name: '问黄金策：10 个订单待发货' }))
+    fireEvent.click(screen.getByRole('button', { name: '问生意管家：10 个订单待发货' }))
 
     expect(useChatStore.getState().consumeAssistantDraft()).toContain('10 个订单待发货')
     expect(useChatStore.getState().consumeAssistantDraft()).toBeNull()
@@ -122,7 +122,7 @@ describe('简报条目 → 问黄金策（issue #8236，DA-029）', () => {
   it('关闭浮窗 → assistantOpen=false（外部入口不改变关闭语义）', async () => {
     await renderCard()
 
-    fireEvent.click(screen.getByRole('button', { name: '问黄金策：补充知识库' }))
+    fireEvent.click(screen.getByRole('button', { name: '问生意管家：补充知识库' }))
     useChatStore.getState().closeAssistant()
 
     expect(useChatStore.getState().assistantOpen).toBe(false)

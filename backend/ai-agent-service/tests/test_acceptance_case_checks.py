@@ -5103,7 +5103,7 @@ class TestPhoneProvenance:
         assert asyncio.run(lr.check_phone_provenance("tok", case, [])) == []
 
     def test_mibao_persona_not_checked(self):
-        """B 端黄金策可能给顾客建单时从客户档案取号（非用例提供）→ 不做来源闭合。"""
+        """B 端生意管家可能给顾客建单时从客户档案取号（非用例提供）→ 不做来源闭合。"""
         case = self._case(["给张三创建一个订单"], persona="mibao")
         assert self._run(case, "13912345678") == []
 
@@ -6053,7 +6053,7 @@ class TestWriteCodeProvenance:
         assert lr.check_write_code_provenance(res, case) == []
 
     def test_backend_persona_exempt(self):
-        """B 端黄金策下单链路不同，套用会误报 → 直接豁免。"""
+        """B 端生意管家下单链路不同，套用会误报 → 直接豁免。"""
         case = self._case(persona="mibao")
         res = [self._round(3, "确认", [{"name": "order_create", "args": {}}], code_error=True)]
         assert lr.check_write_code_provenance(res, case) == []
@@ -6165,15 +6165,15 @@ class TestCustomerCaseScopeIsSelectionBased:
         assert lr.is_customer_case(stub) is True
 
     def test_scope_is_run_aware(self, monkeypatch):
-        """**只在本轮是 C 端 run 时**才在作用域内 —— 否则会对黄金策 run 误报
-        （双端用例也会被黄金策 run 选中）。"""
+        """**只在本轮是 C 端 run 时**才在作用域内 —— 否则会对生意管家 run 误报
+        （双端用例也会被生意管家 run 选中）。"""
         stub = type("C", (), {"id": "XX-999", "persona": "both"})()
         monkeypatch.setattr(lr, "PERSONA", "mibao")
         assert lr.is_customer_case(stub) is False
 
     def test_non_customer_case_is_out_of_scope(self, monkeypatch):
         monkeypatch.setattr(lr, "PERSONA", "xiaobu")
-        """既未声明、也不在 C 端集里的用例（如 OR-016）→ 作用域外（避免对黄金策误报）。"""
+        """既未声明、也不在 C 端集里的用例（如 OR-016）→ 作用域外（避免对生意管家误报）。"""
         by_id = {str(c.id): c for c in lr.ALL_CASES}
         assert lr.is_customer_case(by_id["OR-016"]) is False
 

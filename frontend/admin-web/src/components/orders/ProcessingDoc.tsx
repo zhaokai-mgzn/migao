@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import dayjs from 'dayjs'
 import { QRCodeSVG } from 'qrcode.react'
 import { freightText } from '@/lib/logistics'
+import { installCommunityText, installRoomText } from '@/lib/install-info'
 import { orderItemCurtainType, orderItemQuantity, orderItemSku } from '@/lib/order-item-sku'
 // 加工费组合（= `processingItems[].name` 的集合，超高/超宽/倒幅就在里面）—— 取值口径唯一一份，issue #7833
 import { processingComboText } from '@/lib/processing-combo'
@@ -240,6 +241,8 @@ export default function ProcessingDoc({
   // 🔴 issue #6869：原先**原样拼**后端枚举 ⇒ 纸面印出 `express · 顺丰速运`
   // （用户逐字「不要用英文，人家看不懂」）。
   const freight = freightText(order.logisticsType, order.logisticsCompany)
+  // 安装小区（订单级，issue #10005）：缺值不印空行；与收货地址是两个事实，不合并。
+  const installCommunity = installCommunityText(order.installCommunity)
 
   const doc = (
     <div
@@ -320,6 +323,16 @@ export default function ProcessingDoc({
               <tr>
                 <DocCell label="地址" value={order.customerAddress} colSpan={3} />
               </tr>
+              {installCommunity !== '' && (
+                <tr>
+                  <DocCell
+                    label="安装小区"
+                    value={installCommunity}
+                    colSpan={3}
+                    testId="processing-doc-install-community"
+                  />
+                </tr>
+              )}
               <tr>
                 <DocCell label="交付日期" value={delivery} />
                 <DocCell label="制单人" value={creator} testId="processing-doc-creator" />
@@ -398,6 +411,10 @@ function SetBlock({
   // 并加黑加粗」⇒ 由每套块内补位行改为独立列（门幅之后）。取值 = **加工单快照行**的 `processingItems`
   // （组合键的真值源；存量单缺该键 ⇒ 空串 ⇒ 该格为空，不编造、不回落到订单侧现值）。
   const comboText = processingComboText(snapshot)
+  // 安装位置（件级，issue #10005）：加工单快照优先（派单时固化），缺快照回落订单行现值；
+  // 缺值不印空行。安装小区在表头只印一次，不在每套重复。
+  const installRoom =
+    installRoomText(snapshot?.installRoom) || installRoomText(item.installRoom)
   const quantity = orderItemQuantity({ quantity: item.quantity, unit: snapshot?.unit })
   // 列名按本行的单位：有单位 ⇒ `数量(米)`，没采集到 ⇒ 只写 `数量`（**不编「米」**）
   const quantityLabel = quantity.unit
@@ -447,6 +464,14 @@ function SetBlock({
                 —— 车间要按它核算法）。缺值**留空**（纸面留白供手写）。 */}
             <DocTd>{paperText(info.remark, '')}</DocTd>
           </tr>
+          {/* 安装位置（件级，issue #10005）：每套一行；缺值不印空行。 */}
+          {installRoom !== '' && (
+            <tr data-testid={`processing-doc-install-room-${index}`}>
+              <DocTd colSpan={PROCESSING_DOC_COLUMNS.length} className="text-[0.85em] text-neutral-700">
+                安装位置：{installRoom}
+              </DocTd>
+            </tr>
+          )}
         </tbody>
       </table>
     </div>

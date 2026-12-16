@@ -162,7 +162,7 @@ class TestPermissionUsesTheExistingDeclaration:
         assert result.success is False and "权限" in result.error
 
     async def test_read_only_permission_cannot_create(self, tool, mock_client):
-        """只持读码的员工不得借黄金策建号（action 级复检的核心）。"""
+        """只持读码的员工不得借生意管家建号（action 级复检的核心）。"""
         with patch("app.tools.employee_manage.get_admin_api_client", return_value=mock_client):
             result = await tool.execute(
                 context=LIST_ONLY, action="create",
