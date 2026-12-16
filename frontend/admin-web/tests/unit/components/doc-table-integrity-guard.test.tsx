@@ -146,9 +146,9 @@ describe('加工单 · 表格列数不变量（issue #6595）', () => {
     }
   })
 
-  it('补位行（加工费组合，整行 `colSpan`）⇒ 计入后仍逐行自洽', () => {
-    // issue #7909（用户 2026-10-27「加工单也要移除」）：「工艺」补位行退场 ⇒ 正文里只剩
-    // 「加工费组合」这一行补位行；判据仍要钉住「补位行按 1 + colSpan 占满表头列数」。
+  it('🔴 加工费组合独立列（issue #9986）⇒ 正文表只有表头 + 主体行，逐行仍自洽', () => {
+    // issue #7909：工艺补位行退场；issue #9986（用户 2026-12-16「加工单的加工费组合也要和报价单一样
+    // 变成列展示，并加黑加粗」）：加工费组合由补位行改为独立列 ⇒ 每套正文表不再有 colSpan 补位行。
     render(
       <ProcessingDoc
         order={buildOrder()}
@@ -161,8 +161,8 @@ describe('加工单 · 表格列数不变量（issue #6595）', () => {
     )
     const tables = collectTableIntegrity(dataTables(doc()))
     const n = PROCESSING_DOC_COLUMNS.length
-    // 表头 + 主体行 + 「加工费组合」补位行
-    expect(tables[0].rows).toEqual([n, n, n])
+    // 表头 + 唯一主体行（加工费组合在主体行第 4 列，不再另起一行）
+    expect(tables[0].rows).toEqual([n, n])
   })
 
   it('抬头信息表（`tbody`-only、行内不等列）不被误判 —— 判别依据是 `<thead>`', () => {

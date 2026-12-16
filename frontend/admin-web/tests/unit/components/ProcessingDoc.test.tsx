@@ -48,7 +48,8 @@ import {
  *
  * 断言的是**纸面内容与版面契约**：
  * ① 表头九栏逐条命中（订单日期 / 客户 / 电话 / 地址 / 备注 / 制单人 / 单号 / 交付日期 / 货运）；
- * ② **按套分块**，每块 `第N套/共M套` + 一张 **6 列表**（列清单 = `PROCESSING_DOC_COLUMNS`，全仓唯一一份）；
+ * ② **按套分块**，每块 `第N套/共M套` + 一张 **7 列表**（列清单 = `PROCESSING_DOC_COLUMNS`，全仓唯一一份；
+ *    「加工费组合」自 issue #9986 由补位行改为独立列，放在门幅之后、整格加粗）；
  *    🔴 **两型同版式**（issue #7901 面料单 → issue #7909 加工单，用户 2026-10-27 两句裁定）：
  *    「品名」列 /「帘种」列 /「尺寸」列 /「工艺」行**都不再上纸**；
  * ③ `@page { size: A4; margin: 0; }`（由介质矩阵生成；边距 0 = 浏览器页眉页脚无处可画，
@@ -265,7 +266,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(doc()?.textContent).toContain('CSO260926-0001')
   })
 
-  it('② 按套分块：3 个商品行 ⇒ 3 块，各带 `第N套/共M套` 与 6 列表头', () => {
+  it('② 按套分块：3 个商品行 ⇒ 3 块，各带 `第N套/共M套` 与 7 列表头', () => {
     render(
       <ProcessingDoc
         order={buildOrder({
@@ -286,7 +287,9 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     // 🔴 issue #6901：列名由「数量(米)」改「数量」—— 单位随行显示（见下方「数量列单位」用例），
     // 写死「米」会与件/套的订单行自相矛盾。
     // 🔴 issue #7901 / #7909（用户 2026-10-27 两句裁定）：品名 / 帘种 / 尺寸 三列退场 ⇒ 9 列变 6 列。
-    expect([...PROCESSING_DOC_COLUMNS]).toEqual(['货号', '颜色', '门幅', '数量', '批号', '备注'])
+    // 🔴 issue #9986（用户 2026-12-16「加工单的加工费组合也要和报价单一样变成列展示，并加黑加粗」）：
+    //    加工费组合由补位行改为独立列（门幅之后）⇒ 6 列变 7 列。
+    expect([...PROCESSING_DOC_COLUMNS]).toEqual(['货号', '颜色', '门幅', '加工费组合', '数量', '批号', '备注'])
   })
 
   it('② issue #6869：逐格印商品身份（货号 / 颜色 / 门幅）—— 货号取响应真字段 `skuCode`', () => {
@@ -298,6 +301,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
       '0012', // 货号（`skuCode` —— 夹具**没有** `productCode`：读幽灵字段的旧实现这里必空 ⇒ 红证）
       '米白', // 颜色（`processingInfo.colorName`）
       '2.8米', // 门幅（`processingInfo.doorWidth`，经 `craftSpecRows` 同一份格式化）
+      '', // 加工费组合（无快照项 ⇒ 该格为空，issue #9986）
       '12.5', // 数量(米)
       '—', // 批号（无快照行 ⇒ 未指派，显式占位）
       '', // 备注（未填行级备注 ⇒ 留白供手写）
@@ -327,7 +331,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(document.querySelector('[data-testid="processing-doc-curtain-type"]')).toBeNull()
   })
 
-  it('🔴 加工费组合行（issue #7833）：每套块内单列一行，逐字印快照 `processingItems[].name`（超高/倒幅）', () => {
+  it('🔴 加工费组合独立列（issue #7833 → #9986）：每套一行第 4 格，逐字印快照 processingItems[].name（超高/倒幅），整格加粗', () => {
     render(
       <ProcessingDoc
         order={buildOrder()}
@@ -349,21 +353,35 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
         }
       />
     )
-    // 用户要的就是这半句：加工单上有超高/倒幅
+    // 用户要的就是这半句：加工单上有超高/倒幅；值只留名称（不带数量）
     expect(cellText('processing-doc-combo')).toBe('韩褶、超高、倒幅、定型')
-    const row = Array.from(doc()?.querySelectorAll('.processing-doc-table tr') ?? []).find(
+    // 位置：列清单第 4 列（门幅之后、数量之前）—— 表头与数据行同序
+    const headers = Array.from(doc()?.querySelectorAll('.processing-doc-table thead th') ?? []).map(
+      (th) => th.textContent?.trim()
+    )
+    expect(headers).toEqual([...PROCESSING_DOC_COLUMNS])
+    expect(headers.indexOf('加工费组合')).toBe(3)
+    const cell = document.querySelector('[data-testid="processing-doc-combo"]')
+    expect(cell?.tagName).toBe('TD')
+    // 整格加粗（用户 2026-12-16「并加黑加粗」）；长值由 break-words 折行印全文（不裁切）
+    expect(cell?.className).toContain('font-bold')
+    expect(cell?.className).toContain('break-words')
+    // 旧的「加工费组合」补位行退场（首格 = 加工费组合 的那一行不存在）
+    const comboRow = Array.from(doc()?.querySelectorAll('.processing-doc-table tr') ?? []).find(
       (tr) => tr.querySelector('td')?.textContent?.trim() === '加工费组合'
     )
-    expect(row).toBeTruthy()
-    // 长值由 DocTd 的 break-words 折行印全文（不裁切 —— 与「纸面不藏字」同口径）
-    const valueCell = row!.querySelectorAll('td')[1]
-    expect(valueCell?.className).toContain('break-words')
+    expect(comboRow).toBeUndefined()
   })
 
-  it('🔴 加工费组合缺值 ⇒ 整行不渲染（存量单没有快照项 ≠ 印一个空壳行）', () => {
+  it('🔴 加工费组合缺值 ⇒ 该格为空（表头仍在、不印占位、不再另起补位行）', () => {
     render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
     expect(cellText('processing-doc-combo')).toBe('')
-    expect(doc()?.textContent).not.toContain('加工费组合')
+    const rows = Array.from(doc()?.querySelectorAll('.processing-doc-table tbody tr') ?? [])
+    expect(rows).toHaveLength(1)
+    const headers = Array.from(doc()?.querySelectorAll('.processing-doc-table thead th') ?? []).map(
+      (th) => th.textContent?.trim()
+    )
+    expect(headers).toContain('加工费组合')
   })
 
   it('🔴 纸面不印「工艺」行（issue #7909，用户 2026-10-27 逐字「加工单也要移除」）', () => {
@@ -654,7 +672,7 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     // 批号必须比常态为空的「备注」列宽
     expect(batch).toBeGreaterThan(headerWidthOf('备注'))
     expect(widths.reduce((sum, w) => sum + w, 0)).toBe(100)
-    // 6 列一个都不能少（少一个 label ⇒ NaN，这条会红）
+    // 7 列一个都不能少（少一个 label ⇒ NaN，这条会红）
     expect(widths.every((w) => Number.isFinite(w))).toBe(true)
 
     // 🔴 可红（在真值源上取证，不碰真文件）：把本组件的表头宽度声明改成**修前**的批号 10%
@@ -753,7 +771,7 @@ describe('ProcessingDoc 数量列单位（issue #6901）', () => {
  * 纸面列收敛：**两型同版式**（issue #7901 面料单 → issue #7909 加工单）。
  *
  * 用户 2026-10-27 先说「面料单移除红框的行列」（截图三处红框：品名列 / 帘种+尺寸两列 / 工艺行），
- * 看到结果后追加一句「**加工单也要移除**」⇒ 成品帘「加工单」与面料单现在**同一套 6 列**，
+ * 看到结果后追加一句「**加工单也要移除**」⇒ 成品帘「加工单」与面料单现在**同一套 7 列**（issue #9986 加「加工费组合」列），
  * 都不印「工艺」行。理由（都不是「不好看」，是**在说假话 / 在重复**）：
  * - 「品名」：商品身份由「货号 + 颜色 + 门幅」承担（同族裁定：报价单 issue #7527）；
  * - 「帘种」：布料行恒 `—`；
@@ -767,9 +785,9 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
     Array.from(doc()?.querySelectorAll('.processing-doc-table thead th') ?? []).map((th) =>
       th.textContent?.trim()
     )
-  const EXPECTED = ['货号', '颜色', '门幅', '数量', '批号', '备注']
+  const EXPECTED = ['货号', '颜色', '门幅', '加工费组合', '数量', '批号', '备注']
 
-  it('🔴 加工单（order_kind=processing）6 列，不印品名 / 帘种 / 尺寸 / 工艺行', () => {
+  it('🔴 加工单（order_kind=processing）7 列，不印品名 / 帘种 / 尺寸 / 工艺行', () => {
     render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
     expect(headers()).toEqual(EXPECTED)
     expect(doc()?.textContent).not.toContain('品名')
@@ -781,7 +799,7 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
     expect(doc()?.textContent).not.toContain('加工方式')
   })
 
-  it('🔴 面料单（order_kind=outbound）同一套 6 列（两型不许各印一套）', () => {
+  it('🔴 面料单（order_kind=outbound）同一套 7 列（两型不许各印一套）', () => {
     render(
       <ProcessingDoc
         order={buildOrder()}
@@ -792,46 +810,50 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
     expect(document.querySelector('[data-testid="processing-doc-craft"]')).toBeNull()
   })
 
-  it('🔴 存量单（`order_kind` 缺键）也不退回 9 列 —— 列清单不随作业单类型分叉', () => {
+  it('🔴 存量单（`order_kind` 缺键）也不退回旧列数 —— 列清单不随作业单类型分叉', () => {
     render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
     expect(headers()).toEqual(EXPECTED)
-    expect(headers()).toHaveLength(6)
+    expect(headers()).toHaveLength(7)
   })
 
-  it('🔴 表格列数不变量：每行 Σ(colSpan) = 6（少一格 ⇒ 备注列在数据行没边框，同 #6595 形态）', () => {
+  it('🔴 表格列数不变量：每行 Σ(colSpan) = 7（少一格 ⇒ 备注列在数据行没边框，同 #6595 形态）', () => {
     render(<ProcessingDoc order={buildOrder()} processingOrder={buildProcessingOrder()} />)
     const tables = collectTableIntegrity(dataTables(doc())) // 单据：加工单 ProcessingDoc
     expect(tables.length).toBeGreaterThan(0)
     for (const table of tables) {
-      expect(table.columns).toBe(6)
+      expect(table.columns).toBe(PROCESSING_DOC_COLUMNS.length)
+      expect(table.columns).toBe(7)
       expect(table.rows.length).toBeGreaterThanOrEqual(2)
-      expect(table.rows.every((n) => n === 6)).toBe(true)
+      expect(table.rows.every((n) => n === 7)).toBe(true)
     }
   })
 
-  it('🔴 补位行（加工费组合）占满 6 列 —— `colSpan` 随列数走，不写死魔数', () => {
-    render(
-      <ProcessingDoc
-        order={buildOrder()}
-        processingOrder={
-          buildProcessingOrder({
-            items: [
-              {
-                itemId: 'item-1',
-                processingItems: [{ id: 'pi-14', name: '超高', quantity: 1 }],
-              } as unknown as ProcessingOrderItem,
-            ],
-          } as Partial<ProcessingOrder>)
-        }
-      />
-    )
-    // 起算点：那一行真的渲染了（否则这条会空跑通过）
-    expect(cellText('processing-doc-combo')).toBe('超高')
-    const tables = collectTableIntegrity(dataTables(doc()))
-    for (const table of tables) expect(table.rows.every((n) => n === 6)).toBe(true)
+  it('🔴 加工费组合列（issue #9986）：两型同版式，门幅之后、数量之前，整格加粗', () => {
+    for (const order_kind of ['processing', 'outbound', undefined] as const) {
+      render(
+        <ProcessingDoc
+          order={buildOrder()}
+          processingOrder={
+            buildProcessingOrder({
+              ...(order_kind ? { order_kind } : {}),
+              items: [
+                {
+                  itemId: 'item-1',
+                  processingItems: [{ id: 'pi-14', name: '超高', quantity: 1 }],
+                } as unknown as ProcessingOrderItem,
+              ],
+            } as Partial<ProcessingOrder>)
+          }
+        />
+      )
+      expect(headers()).toEqual(EXPECTED)
+      expect(cellText('processing-doc-combo')).toBe('超高')
+      expect(document.querySelector('[data-testid="processing-doc-combo"]')?.className).toContain('font-bold')
+      cleanup()
+    }
   })
 
-  it('② 多套单：3 个商品行 ⇒ 3 块，每块 6 列（用户报的那张多套单同形）', () => {
+  it('② 多套单：3 个商品行 ⇒ 3 块，每块 7 列（用户报的那张多套单同形）', () => {
     render(
       <ProcessingDoc
         order={buildOrder({
@@ -843,8 +865,8 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
     const blocks = Array.from(document.querySelectorAll('.processing-set'))
     expect(blocks).toHaveLength(3)
     for (const block of blocks) {
-      expect(block.querySelectorAll('thead th')).toHaveLength(6)
-      expect(block.querySelectorAll('tbody tr')[0]?.querySelectorAll('td')).toHaveLength(6)
+      expect(block.querySelectorAll('thead th')).toHaveLength(7)
+      expect(block.querySelectorAll('tbody tr')[0]?.querySelectorAll('td')).toHaveLength(7)
     }
   })
 })

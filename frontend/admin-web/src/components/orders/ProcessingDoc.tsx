@@ -24,8 +24,9 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  *
  * ① **表头**：订单日期 / 客户 / 电话 / 地址 / 备注 / **制单人** / **单号** / **交付日期** /
  *    **货运**（左上角另有**扫码报工码**，见下「左上角扫码报工码」）；
- * ② **正文**：**按套分块** —— 每块段头 `第N套/共M套`，块内一张 **6 列表**
- *    （{@link PROCESSING_DOC_COLUMNS}：货号 | 颜色 | 门幅 | 数量 | 批号 | 备注）；
+ * ② **正文**：**按套分块** —— 每块段头 `第N套/共M套`，块内一张 **7 列表**
+ *    （{@link PROCESSING_DOC_COLUMNS}：货号 | 颜色 | 门幅 | 加工费组合 | 数量 | 批号 | 备注；
+ *    「加工费组合」自 issue #9986 由补位行改为独立列，放在门幅之后、整格加粗）；
  *    🔴 **两型同版式**（issue #7901 面料单 → issue #7909 加工单，用户 2026-10-27 两句裁定）：
  *    「品名」列 /「帘种」列 /「尺寸」列 /「工艺」行**都不再上纸**（见下方「两型同版式」节）；
  *    品名 / 货号 / 颜色 / 门幅 取 `lib/order-item-sku.ts` 的 `orderItemSku()`；
@@ -126,7 +127,7 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  *
  * 用户 2026-10-27 先发「面料单 · 打印预览」截图（订单 `JG-20261027-5575`）圈三处红框 + 逐字
  * 「面料单移除红框的行列」；看到结果后追加一句「**加工单也要移除**」⇒ 两型（成品帘「加工单」/
- * 面料单「面料单」）现在**同一套 6 列**，都不印「工艺」行。理由（都不是「不好看」）：
+ * 面料单「面料单」）现在**同一套 7 列**（issue #9986 加「加工费组合」列），都不印「工艺」行。理由（都不是「不好看」）：
  * - 「帘种」对布料行恒 `—`；「尺寸」是行内约定（截图里 `0×2.8`）不是成品尺寸，抄下来不能裁；
  * - 「工艺」行在面料单上只剩「加工费米数：10 米」，而「数量」列就是 10 米 —— 同一件事印两遍；
  * - 「品名」退场后商品身份由「货号 + 颜色 + 门幅」承担（同族裁定：报价单 issue #7527）。
@@ -159,7 +160,7 @@ interface ProcessingDocProps {
  * 表头由它渲染 ⇒ 想加/改列只动这里。守卫 `test_print_media_matrix_guard.py` C5 断言这串
  * 有序标签在 `src/**` 里**恰好出现在一个文件**（复制一份到别的介质变体 ⇒ 必红）。
  */
-export const PROCESSING_DOC_COLUMNS = ['货号', '颜色', '门幅', '数量', '批号', '备注'] as const
+export const PROCESSING_DOC_COLUMNS = ['货号', '颜色', '门幅', '加工费组合', '数量', '批号', '备注'] as const
 
 /** 纸面缺值占位（**显式**：不静默留空） */
 export const MISSING = '—'
@@ -389,9 +390,10 @@ function SetBlock({
   const info = (item.processingInfo ?? {}) as Record<string, unknown>
   // 商品身份（品名 / 货号 / 颜色 / 门幅）—— **唯一**取值口，见文件头第 1 条
   const sku = orderItemSku(item)
-  // 加工费组合（issue #7833）：用户 2026-10-26 逐字「JG-…-8172 这个加工单有超高倒幅，但是在加工单的
-  // 各个环节都没有体现出来」⇒ A4 纸面每套块内单列一行。取值 = **加工单快照行**的 `processingItems`
-  // （组合键的真值源；存量单缺该键 ⇒ 空串 ⇒ 整行不渲染，不编造、不回落到订单侧现值）。
+  // 加工费组合（issue #7833 → #9986）：用户 2026-10-26 逐字「JG-…-8172 这个加工单有超高倒幅，但是在
+  // 加工单的各个环节都没有体现出来」；2026-12-16 补充「加工单的加工费组合也要和报价单一样变成列展示，
+  // 并加黑加粗」⇒ 由每套块内补位行改为独立列（门幅之后）。取值 = **加工单快照行**的 `processingItems`
+  // （组合键的真值源；存量单缺该键 ⇒ 空串 ⇒ 该格为空，不编造、不回落到订单侧现值）。
   const comboText = processingComboText(snapshot)
   const quantity = orderItemQuantity({ quantity: item.quantity, unit: snapshot?.unit })
   // 列名按本行的单位：有单位 ⇒ `数量(米)`，没采集到 ⇒ 只写 `数量`（**不编「米」**）
@@ -408,14 +410,15 @@ function SetBlock({
       <table className="processing-doc-table w-full border-collapse" style={{ tableLayout: 'fixed' }}>
         <thead>
           <tr>
-            <DocTh className="w-[20%]">{PROCESSING_DOC_COLUMNS[0]}</DocTh>
-            <DocTh className="w-[20%]">{PROCESSING_DOC_COLUMNS[1]}</DocTh>
-            <DocTh className="w-[12%]">{PROCESSING_DOC_COLUMNS[2]}</DocTh>
-            <DocTh align="right" className="w-[14%]">
+            <DocTh className="w-[18%]">{PROCESSING_DOC_COLUMNS[0]}</DocTh>
+            <DocTh className="w-[17%]">{PROCESSING_DOC_COLUMNS[1]}</DocTh>
+            <DocTh className="w-[10%]">{PROCESSING_DOC_COLUMNS[2]}</DocTh>
+            <DocTh className="w-[17%]">{PROCESSING_DOC_COLUMNS[3]}</DocTh>
+            <DocTh align="right" className="w-[12%]">
               {quantityLabel}
             </DocTh>
-            <DocTh className="w-[18%]">{PROCESSING_DOC_COLUMNS[4]}</DocTh>
             <DocTh className="w-[16%]">{PROCESSING_DOC_COLUMNS[5]}</DocTh>
+            <DocTh className="w-[10%]">{PROCESSING_DOC_COLUMNS[6]}</DocTh>
           </tr>
         </thead>
         <tbody>
@@ -423,6 +426,12 @@ function SetBlock({
             <DocTd>{sku.code || MISSING}</DocTd>
             <DocTd>{sku.color || MISSING}</DocTd>
             <DocTd>{sku.doorWidth || MISSING}</DocTd>
+            {/* 加工费组合列（issue #7833 → #9986）：值 = 快照 `processingItems[].name` 的顿号连接
+                （只留名称）；整格加粗（用户 2026-12-16「和报价单一样变成列展示，并加黑加粗」）；
+                缺值（存量单无可配组合）⇒ 该格为空，不印占位、也不另起补位行。 */}
+            <DocTd className="font-bold" testId="processing-doc-combo">
+              {comboText}
+            </DocTd>
             <DocTd align="right">{quantity.quantity ?? MISSING}</DocTd>
             {/* 批号 = 快照行的 `batchNo`（指派批次时写入）。缺值印 `—`（= 未指派），
                 与「我们没有这个字段」是两件事（issue #5914；登记见 PROCESSING_DOC_NOT_COLLECTED_FIELDS） */}
@@ -431,17 +440,6 @@ function SetBlock({
                 —— 车间要按它核算法）。缺值**留空**（纸面留白供手写）。 */}
             <DocTd>{paperText(info.remark, '')}</DocTd>
           </tr>
-          {/* 加工费组合行（issue #7833）：整行占满本表列数（1 + `colSpan`）—— 少一格数据行就缺边框
-              （issue #6595 的实测形态）。🔴 issue #7909 起「工艺」行退场 ⇒ 本行是正文唯一一行补位行；
-              `colSpan` 由列清单长度算（**不写死**）。 */}
-          {comboText !== '' && (
-            <tr>
-              <DocTd>加工费组合</DocTd>
-              <DocTd colSpan={PROCESSING_DOC_COLUMNS.length - 1} testId="processing-doc-combo">
-                {comboText}
-              </DocTd>
-            </tr>
-          )}
         </tbody>
       </table>
     </div>
@@ -501,11 +499,13 @@ function DocTd({
   align = 'left',
   colSpan,
   testId,
+  className,
 }: {
   children: React.ReactNode
   align?: 'left' | 'right'
   colSpan?: number
   testId?: string
+  className?: string
 }) {
   return (
     <td
@@ -513,7 +513,8 @@ function DocTd({
       data-testid={testId}
       className={cn(
         'border border-neutral-400 px-1.5 py-1 align-top break-words whitespace-pre-line',
-        align === 'right' ? 'text-right' : 'text-left'
+        align === 'right' ? 'text-right' : 'text-left',
+        className
       )}
     >
       {children}
