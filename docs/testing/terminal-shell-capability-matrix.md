@@ -19,6 +19,16 @@
   （同一工人今天一体机、明天手持机 ⇒ 写进账号 = 运维灾难，issue 边界「有意不做」）。
 - **一个 apk 覆盖两种安卓设备**：手持标签机与安卓一体机同一个安装包，靠运行时能力探测收敛菜单。
 
+## 1.1 老 WebView 浏览器基线（Chrome 78，`/w/` 与 `/b/` 同一条门槛）
+
+- 车间 Android 6.0.1 一体机（Allwinner YF_XXXG）系统 WebView = **Chrome 78.0.3904.62**；
+  商米 V2s 手持机 WebView 83。取最老 ⇒ 两个业务面的**最低门槛 = Chrome 78（语言级 ≈ ES2019）**。
+- `/w/` worker-h5：零构建纯 ESM 目录，源码本身不得含 `?.` / `??` / 逻辑赋值（#9804）。
+- `/b/` bmini H5：Taro 产物后处理门禁 `frontend/bmini-app/scripts/h5-chrome78.mjs`
+  （acorn `ecmaVersion: 2019` 逐文件判 + esbuild `target: 'chrome78'` 降级；`npm run build:h5` 后自动跑，issue #9969）。
+- 高于 ES2019 的 API（如 `String.prototype.replaceAll`）由同一脚本按实测产物补 ES5 垫片；
+  新依赖带进来的新语法由同一门禁拦住（失败非零退出并具名）。
+
 ## 2. 设备档案矩阵（档 × 能力 × 期望入口）
 
 | 档案 id | 桥形态 | 三态 | 关键能力 | 裁高计算入口 | 打印入库标签 |

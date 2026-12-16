@@ -4,6 +4,20 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 安卓 6 一体机点「首页」不再空白：/b/ H5 降到 Chrome 78 可执行（2026-12-16，issue #9969）
+
+- 现场：车间 Android 6.0.1 一体机（Allwinner YF_XXXG / WebView Chrome 78.0.3904.62）点终端顶栏「首页」
+  进入 `/b/` 工人首页时**整屏空白**。不是权限问题（裁高账号的「裁高计算」卡本来就在），
+  是生产 `/b/js/app.js` 仍含 `??` 20 处、`?.` 35 处（`/b/js/695.js` 另有 `?.` 2 处）——
+  ES2020 语法 Chrome 78 解析即 SyntaxError ⇒ 整包不执行 ⇒ 空白。
+- 修法：`/b/` H5 的老 WebView 门禁由「WebView 83 / ES2020」降到与 `/w/` 相同的 **Chrome 78（语言级 ≈ ES2019）**：
+  产物按 acorn `ecmaVersion: 2019` 逐文件判（`?.` / `??` / `??=` / `||=` / `&&=` 即红），
+  解析不了的用 esbuild `target: 'chrome78'` 降级后复核；仍不合格（含降不动）⇒ 非零退出并具名。
+  `String.prototype.replaceAll` 的 ES5 垫片保留，重复跑幂等。
+- 判据：`frontend/bmini-app/tests/h5-chrome78-guard.test.ts`（BM-019）—— `?.`/`??` 假产物 `--check` 必红、
+  降后按 ES2019 可解析且 AST 无禁用语法、干净产物逐字节不动、降完仍不合格必红。
+- 还原前科：worker-h5 `/w/` 已于 #9804 降到 Chrome 78；本次把 `/b/` 拉到同一条门槛。
+
 ### 打印站界面改叫「生意管家」，空态引导顺序改对（2026-12-16，issue #9949）
 
 - 「设置 → 打印站」副标题不再写英文旧名 `MIGAO`、也不再叫「小程序」：改成「装在带打印机的那台电脑上的
