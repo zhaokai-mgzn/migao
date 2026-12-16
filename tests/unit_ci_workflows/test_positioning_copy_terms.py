@@ -213,6 +213,8 @@ def test_string_with_double_slash_is_not_eaten_as_a_comment():
 # | 4 | **判别力自证**：字符串里的旧名判红 / 注释与计量义不假红 / 新名零命中 | 判据不是空断言，也不会被领域文案喂红 |
 #
 # 边界（照实登记，不粉饰）：
+# - **现行产品名豁免**：`观星台终端`（车间终端，terminal README / 安装包 / Android `app_name` 同名）
+#   不判红；单独的 `观星台` 仍判红（品牌已改叫生意管家，issue #9121）。
 # - **计量义豁免**：`米高` 前一个非空白字符是数字 / 小数点 /「米」时**不是品牌名**
 #   （实测全仓 30 行 `2.7 米高窗` / `宽2米高2.5米` 这类算料文案）⇒ 不许把它们判红。
 # - **协议标签**：`[米宝解读]` 是服务端 SSE source 的**协议值**（Python `SOURCE_INTERPRETED`
@@ -267,7 +269,12 @@ NEW_NAME_ANCHORS = (
 
 
 def _is_brand_occurrence(text: str, index: int, name: str) -> bool:
-    """该命中是不是**品牌称呼**（而非计量义）。"""
+    """该命中是不是**品牌称呼**（而非计量义 / 现行产品名）。"""
+    # 车间终端的产品名 = **观星台终端**（terminal README / 安装包 / Android app_name 同名，
+    # 用户 2026-12-16 逐字要求登录页写这个名字）—— 这是**现行**产品名，不是旧品牌「观星台」回流。
+    # 单独的「观星台」仍判红（品牌已改叫生意管家）。
+    if name == "观星台" and text.startswith("观星台终端", index):
+        return False
     if name != "米高":
         return True
     j = index - 1
@@ -395,6 +402,9 @@ def test_agent_name_guard_discriminating_power():
     assert old_name_violations("const q = '宽2米高2.5米'\n") == []
     # ③ 注释面豁免（历史沿革照旧保留）
     assert old_name_violations("// 2026-11-10 改名自元元\n") == []
+    # ③′ 现行产品名「观星台终端」不假红；单独的旧品牌「观星台」仍判红
+    assert old_name_violations("const t = '观星台终端'\n") == []
+    assert old_name_violations("const p = '观星台'\n") == [(1, "观星台", "const p = '观星台'")]
     # ④ 新称呼零命中（正面对照：守卫不会被自己的新口径喂红；协议值 [米宝解读] 也不是旧称呼）
     assert old_name_violations("const a = '黄金策'\nconst b = '米宝'\nconst c = '生意管家'\n") == []
     assert old_name_violations("const SOURCE = '[米宝解读]'\n") == []
