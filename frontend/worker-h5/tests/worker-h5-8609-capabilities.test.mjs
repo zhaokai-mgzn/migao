@@ -327,7 +327,7 @@ test('🔴 判据 ④ 桥整块缺失（浏览器直接开 /w/）⇒ 按「无�
     assert.equal(app.state.terminal, null, '没有壳时必须落成 null（不是 undefined / 不是"默认全开"的能力表）')
     app.dispatch({ type: 'worker', worker: null })
     assert.match(doc.html, /id="wh5-login"/, '首屏登录卡没了 = 白屏（浏览器直接打开就已经废了）')
-    assert.match(doc.html, /工人报工/, '登录卡标题必须还在')
+    assert.match(doc.html, /观星台终端/, '登录卡标题必须还在（issue #9948：产品名）')
 
     app.dispatch({ type: 'worker', worker: WORKER })
     app.dispatch({ type: 'pages', pages: ALL_PAGES })

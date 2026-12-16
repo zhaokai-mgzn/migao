@@ -85,8 +85,8 @@ const TITLE = '扫码报工'
 const H5_SUBTITLE = '用水洗唛上的二维码扫一次（微信扫一扫 / 手机相机）—— 扫到就自动报工，不用再点按钮。'
 /** 自动报工的回执（issue #7845：扫到码就记账 ⇒ 同一四段各有一个「已自动报工」变体，同样冻结） */
 const AUTO_DONE_NOTICE = '已自动报工'
-/** 登录页标题（同一个「不是商家面」的人话名） */
-const LOGIN_TITLE = '工人报工'
+/** 登录页标题（issue #9948：与 `/w/` 同源的产品名「观星台终端」，不是工序动作名） */
+const LOGIN_TITLE = '观星台终端'
 /** 报工回执（H5 `doneNotice` 的四段） */
 const DONE_NOTICE = '已报工'
 
