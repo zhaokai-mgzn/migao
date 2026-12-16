@@ -2,6 +2,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import PrintPage from '@/app/print/[token]/page'
+import { useAuthStore } from '@/store/auth'
+
+const { mockedPeekPaymentQrcodes } = vi.hoisted(() => ({ mockedPeekPaymentQrcodes: vi.fn() }))
+
+vi.mock('@/lib/use-payment-qrcodes', () => ({
+  peekPaymentQrcodes: mockedPeekPaymentQrcodes,
+  loadPaymentQrcodesOnce: vi.fn(async () => ({})),
+}))
 
 vi.mock('@/lib/use-route-id', () => ({ useRouteId: () => 'tok' }))
 vi.mock('@/components/orders', () => ({
@@ -36,6 +44,8 @@ function mockFetch(handlers: Record<string, unknown>) {
 describe('打印站打印页 /print/<token>（issue #9871）', () => {
   beforeEach(() => {
     ;(window as unknown as { __MIGAO_PRINT_READY__?: boolean }).__MIGAO_PRINT_READY__ = false
+    useAuthStore.setState({ accessToken: null, user: null })
+    mockedPeekPaymentQrcodes.mockReturnValue(null)
   })
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -66,6 +76,42 @@ describe('打印站打印页 /print/<token>（issue #9871）', () => {
       | [string, RequestInit]
       | undefined
     expect(orderCall?.[1]?.headers).toMatchObject({ Authorization: 'Bearer short-token' })
+    // issue #9983：短时效 token 必须进 axios 的登录态 —— 报价单收款码走 axios，否则 401 静默无码
+    await waitFor(() => expect(useAuthStore.getState().accessToken).toBe('short-token'))
+    await waitFor(() =>
+      expect((window as unknown as { __MIGAO_PRINT_READY__?: boolean }).__MIGAO_PRINT_READY__).toBe(true),
+    )
+  })
+
+  it('🔴 红证（issue #9983）：报价单收款码 Promise 未落地前不得置就绪', async () => {
+    let resolveQrcodes: (value: Record<string, unknown>) => void = () => {}
+    const pending = new Promise<Record<string, unknown>>((resolve) => {
+      resolveQrcodes = resolve
+    })
+    mockedPeekPaymentQrcodes.mockReturnValue(pending)
+    mockFetch({
+      '/api/print/pages/tok': {
+        jobId: 78,
+        docTarget: 'quotation',
+        orderId: 'order-1',
+        mediaId: 'a4',
+        printerName: 'HP',
+        accessToken: 'short-token',
+      },
+      '/api/auth/me': { user: { id: 'u-1', username: 'yjfz02', tenantName: '亿家纺织' }, roles: [], permissions: [] },
+      '/api/admin/orders/order-1': { id: 'order-1', customerName: '赵凯' },
+      '/api/admin/orders/order-1/shipments': null,
+      '/api/admin/production/orders/order-1/operations': { positions: [] },
+      '/api/admin/processing-orders/order-1': null,
+    })
+
+    render(<PrintPage />)
+
+    await waitFor(() => expect(screen.getByTestId('quotation-doc')).toBeInTheDocument())
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect((window as unknown as { __MIGAO_PRINT_READY__?: boolean }).__MIGAO_PRINT_READY__).toBe(false)
+
+    resolveQrcodes({ wechat: { imageUrl: 'https://oss.example.com/wx.png' } })
     await waitFor(() =>
       expect((window as unknown as { __MIGAO_PRINT_READY__?: boolean }).__MIGAO_PRINT_READY__).toBe(true),
     )
