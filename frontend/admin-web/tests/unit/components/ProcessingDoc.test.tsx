@@ -918,4 +918,20 @@ describe('纸面列收敛：两型同版式（issue #7901 / #7909）', () => {
     expect(doc()?.textContent).not.toContain('安装小区')
     expect(doc()?.textContent).not.toContain('安装位置')
   })
+
+  it('#10006 表头安装小区与货运同排（信息规整）', () => {
+    render(
+      <ProcessingDoc
+        order={buildOrder({
+          installCommunity: '运河上城',
+          logisticsType: 'express',
+          logisticsCompany: '顺丰速运',
+        })}
+        processingOrder={buildProcessingOrder()}
+      />
+    )
+    const row = screen.getByTestId('processing-doc-install-community').closest('tr')
+    expect(row?.textContent).toContain('货运')
+    expect(row?.textContent).toContain('快递 · 顺丰速运')
+  })
 })

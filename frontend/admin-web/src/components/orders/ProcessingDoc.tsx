@@ -323,22 +323,25 @@ export default function ProcessingDoc({
               <tr>
                 <DocCell label="地址" value={order.customerAddress} colSpan={3} />
               </tr>
-              {installCommunity !== '' && (
-                <tr>
+              <tr>
+                {/* 安装小区 + 货运同一行（issue #10006）：两个短字段并排，少起一行；
+                    安装小区缺值 ⇒ 货运独占整行（不印空标签）。 */}
+                {installCommunity !== '' && (
                   <DocCell
                     label="安装小区"
                     value={installCommunity}
-                    colSpan={3}
                     testId="processing-doc-install-community"
                   />
-                </tr>
-              )}
+                )}
+                <DocCell
+                  label="货运"
+                  value={freight}
+                  colSpan={installCommunity === '' ? 3 : 1}
+                />
+              </tr>
               <tr>
                 <DocCell label="交付日期" value={delivery} />
                 <DocCell label="制单人" value={creator} testId="processing-doc-creator" />
-              </tr>
-              <tr>
-                <DocCell label="货运" value={freight} colSpan={3} />
               </tr>
               {paperText(order.remark, '') !== '' && (
                 <tr>
@@ -421,7 +424,7 @@ function SetBlock({
     ? `${PROCESSING_DOC_COLUMNS[COL_QUANTITY]}(${quantity.unit})`
     : PROCESSING_DOC_COLUMNS[COL_QUANTITY]
   return (
-    <div className="processing-set mb-3" data-testid={`processing-doc-set-${index}`}>
+    <div className="processing-set mb-2" data-testid={`processing-doc-set-${index}`}>
       <div className="font-semibold mb-1">
         第{index + 1}套/共{total}套
       </div>

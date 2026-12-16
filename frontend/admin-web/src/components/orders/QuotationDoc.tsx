@@ -295,7 +295,7 @@ export default function QuotationDoc({
         )}
       </div>
 
-      <table className="w-full border-collapse mb-3">
+      <table className="w-full border-collapse mb-2">
         <tbody>
           <tr>
             <DocCell label="客户" value={order.customerName} />
@@ -304,38 +304,45 @@ export default function QuotationDoc({
           <tr>
             <DocCell label="地址" value={order.customerAddress} colSpan={3} />
           </tr>
-          {installCommunity !== '' && (
+          {(installCommunity !== '' || freight !== '') && (
             <tr>
-              <DocCell
-                label="安装小区"
-                value={installCommunity}
-                colSpan={3}
-                testId="quotation-install-community"
-              />
+              {installCommunity !== '' && (
+                <DocCell
+                  label="安装小区"
+                  value={installCommunity}
+                  colSpan={freight === '' ? 3 : 1}
+                  testId="quotation-install-community"
+                />
+              )}
+              {freight !== '' && (
+                <DocCell
+                  label="货运"
+                  value={freight}
+                  colSpan={installCommunity === '' ? 3 : 1}
+                />
+              )}
             </tr>
           )}
-          {freight !== '' && (
-            <tr>
-              <DocCell label="货运" value={freight} colSpan={3} />
+          {remark && (
+            <tr data-testid="quotation-remark">
+              <td className="border border-neutral-400 px-2 py-1.5 w-20 text-neutral-500 whitespace-nowrap">
+                备注
+              </td>
+              <td className="border border-neutral-400 px-2 py-1.5" colSpan={3}>
+                <span className="whitespace-pre-wrap">{remark}</span>
+              </td>
             </tr>
           )}
         </tbody>
       </table>
-
-      {remark && (
-        <div className="border border-neutral-400 px-2 py-1.5 mb-3">
-          <span className="text-neutral-500">备注：</span>
-          <span className="whitespace-pre-wrap">{remark}</span>
-        </div>
-      )}
 
       {/* ===== ② 正文：每个商品行自成一套（用户裁定 ②，不做樘窗分组） ===== */}
       {items.map((item: OrderItem, idx: number) => (
         <SetBlock key={item.id || idx} item={item} index={idx} total={items.length} />
       ))}
 
-      {/* ===== ③ 汇总：只读订单字段，不自己求和 ===== */}
-      <table className="w-full border-collapse mb-3">
+      {/* ===== ③ 汇总：只读订单字段，不自己求和；金额集中在一行（issue #10006） ===== */}
+      <table className="w-full border-collapse mb-2" data-testid="quotation-summary">
         <tbody>
           <tr>
             <td className="border border-neutral-400 px-2 py-1.5 w-28 text-neutral-500">
@@ -344,18 +351,18 @@ export default function QuotationDoc({
             <td className="border border-neutral-400 px-2 py-1.5 text-right">
               {formatAmount(order.totalAmount)}
             </td>
-          </tr>
-          {/* 优惠金额：缺值 ⇒ 该行不印（不印 ¥0.00 假优惠） */}
-          {hasDiscount && (
-            <tr>
-              <td className="border border-neutral-400 px-2 py-1.5 text-neutral-500">优惠金额</td>
-              <td className="border border-neutral-400 px-2 py-1.5 text-right">
-                {formatAmount(order.discountAmount)}
-              </td>
-            </tr>
-          )}
-          <tr>
-            <td className="border border-neutral-400 px-2 py-1.5 text-neutral-500">本单应收</td>
+            {/* 优惠金额：缺值 ⇒ 该格不印（不印 ¥0.00 假优惠），整行仍只保留总金额 + 应收两格 */}
+            {hasDiscount && (
+              <>
+                <td className="border border-neutral-400 px-2 py-1.5 w-28 text-neutral-500">
+                  优惠金额
+                </td>
+                <td className="border border-neutral-400 px-2 py-1.5 text-right">
+                  {formatAmount(order.discountAmount)}
+                </td>
+              </>
+            )}
+            <td className="border border-neutral-400 px-2 py-1.5 w-28 text-neutral-500">本单应收</td>
             <td className="border border-neutral-400 px-2 py-1.5 text-right font-semibold">
               {formatAmount(order.actualAmount)}
             </td>
@@ -406,7 +413,7 @@ function SetBlock({ item, index, total }: { item: OrderItem; index: number; tota
   const combinationFee = manualFeeTotal > 0 ? processingFee - manualFeeTotal : processingFee
 
   return (
-    <div className="quotation-set mb-3">
+    <div className="quotation-set mb-2">
       <div className="flex items-center justify-between font-semibold mb-1">
         <span>
           第{index + 1}套/共{total}套
@@ -482,51 +489,19 @@ function SetBlock({ item, index, total }: { item: OrderItem; index: number; tota
               <DocTd align="right">{formatAmount(combinationFee)}</DocTd>
             </tr>
           )}
+          {/* 自定义加工费（issue #9985 → #10006）：**并入主表**的整行子行，不再单起一张
+              4 列表（用户 2026-12-17：「表格行太多了…太多表格了」）。自定义行可能是 个 / 套 / 项
+              ⇒ 不套「数量(米) / 单价(元/米)」列，用整行公式展示；主加工费行已扣掉这一块，
+              二者相加 = 本套加工费，不双算。没有自定义行 ⇒ 不出任何额外行。 */}
+          {manualFeeRows.map((row, feeIdx) => (
+            <tr key={row.key} data-testid={`quotation-set-manual-fee-${index}-${feeIdx}`}>
+              <DocTd colSpan={9} className="text-[0.9em] text-neutral-700">
+                自定义加工费：{row.name} · {row.expr}
+              </DocTd>
+            </tr>
+          ))}
         </tbody>
       </table>
-      {/* 自定义加工费（issue #9985）：报价单同样逐行展示。单独一张 4 列表，避免与上面
-          「数量(米) / 单价(元/米)」表头冲突（自定义行可能是 个 / 套 / 项）；数量、单价都带单位。
-          主「加工费」行已扣掉这一块，二者相加 = 本套加工费，不双算。 */}
-      {manualFeeRows.length > 0 && (
-        <div className="mt-1" data-testid={`quotation-set-manual-fees-${index}`}>
-          <div className="mb-0.5 text-[0.9em] text-neutral-600">自定义加工费</div>
-          <table className="w-full border-collapse" style={{ tableLayout: 'fixed' }}>
-            <thead>
-              <tr>
-                <DocTh className="w-[40%]">名称</DocTh>
-                <DocTh align="right" className="w-[18%]">
-                  数量
-                </DocTh>
-                <DocTh align="right" className="w-[22%]">
-                  单价
-                </DocTh>
-                <DocTh align="right" className="w-[20%]">
-                  小计
-                </DocTh>
-              </tr>
-            </thead>
-            <tbody>
-              {manualFeeRows.map((row) => (
-                <tr
-                  key={row.key}
-                  data-testid={`quotation-set-manual-fee-${index}-${row.key}`}
-                >
-                  <DocTd>{row.name}</DocTd>
-                  <DocTd align="right">
-                    {row.quantity !== null ? `${row.quantity} ${row.unit}` : '—'}
-                  </DocTd>
-                  <DocTd align="right">
-                    {row.unitPrice !== null
-                      ? `${formatAmount(row.unitPrice)}/${row.unit}`
-                      : '—'}
-                  </DocTd>
-                  <DocTd align="right">{formatAmount(row.amount)}</DocTd>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
     </div>
   )
 }

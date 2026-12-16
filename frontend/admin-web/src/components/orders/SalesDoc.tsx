@@ -311,19 +311,23 @@ export default function SalesDoc({
             <tr>
               <DocCell label="地址" value={order.customerAddress} colSpan={3} testId="sales-address" />
             </tr>
-            {installCommunity !== '' && (
-              <tr>
+            <tr>
+              {/* 安装小区 + 货运同一行（issue #10006）：两个短字段并排，少起一行；
+                  安装小区缺值 ⇒ 货运独占整行（不印空标签 / 不印空值）。 */}
+              {installCommunity !== '' && (
                 <DocCell
                   label="安装小区"
                   value={installCommunity}
-                  colSpan={3}
                   testId="sales-install-community"
                 />
-              </tr>
-            )}
-            <tr>
+              )}
               {/* 货运（issue #9977）：与加工单同一实现（`lib/logistics.ts::freightText`）；缺值显式占位 */}
-              <DocCell label="货运" value={freight} colSpan={3} testId="sales-freight" />
+              <DocCell
+                label="货运"
+                value={freight}
+                colSpan={installCommunity === '' ? 3 : 1}
+                testId="sales-freight"
+              />
             </tr>
           </tbody>
         </table>
@@ -496,8 +500,10 @@ export default function SalesDoc({
           </tbody>
         </table>
 
-        {/* ===== ③ 汇总：金额一律读服务端字段；缺口栏显式标注、不编数 ===== */}
-        <table className="w-full border-collapse mb-1">
+        {/* ===== ③ 汇总：金额一律读服务端字段；缺口栏显式标注、不编数。
+            两行收口（issue #10006）：第 1 行 = 金额三栏（总金额 / 优惠 / 应收）；
+            第 2 行 = 三格未采集缺口（上期余额 / 预存抵扣 / 账户余额）。 ===== */}
+        <table className="w-full border-collapse mb-1" data-testid="sales-summary">
           <tbody>
             <tr>
               <DocCell label="本单总金额" value={formatAmount(order.totalAmount)} testId="sales-total" />
@@ -506,23 +512,21 @@ export default function SalesDoc({
                 value={hasDiscount ? formatAmount(order.discountAmount) : SALES_DOC_MISSING}
                 testId="sales-discount"
               />
-            </tr>
-            <tr>
               <DocCell
                 label="本单应收"
                 value={formatAmount(order.actualAmount)}
                 testId="sales-total-due"
                 strong
               />
+            </tr>
+            <tr>
+              <DocCell label="上期余额" value={SALES_DOC_NOT_COLLECTED} testId="sales-prev-balance" />
+              <DocCell label="预存抵扣" value={SALES_DOC_NOT_COLLECTED} testId="sales-prepay" />
               <DocCell
                 label="账户余额"
                 value={SALES_DOC_NOT_COLLECTED}
                 testId="sales-account-balance"
               />
-            </tr>
-            <tr>
-              <DocCell label="上期余额" value={SALES_DOC_NOT_COLLECTED} testId="sales-prev-balance" />
-              <DocCell label="预存抵扣" value={SALES_DOC_NOT_COLLECTED} testId="sales-prepay" />
             </tr>
           </tbody>
         </table>
