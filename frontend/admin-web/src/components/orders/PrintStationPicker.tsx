@@ -15,19 +15,36 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui'
 import { SELECT_CONTROL } from '@/components/ui/Select'
 import { extractApiErrorMessage } from '@/lib/api-error'
-import { printStationApi, type PrintStationDocTarget, type PrintStationView } from '@/lib/api-print-stations'
+import {
+  printStationApi,
+  type PrintStationDocTarget,
+  type PrintStationJobView,
+  type PrintStationView,
+} from '@/lib/api-print-stations'
 
 interface PrintStationPickerProps {
   docTarget: PrintStationDocTarget
   orderId: string
   mediaId: string
+  /** 任务已下发（status=dispatched）后回调 —— 联合打印据此把「当前这一张」记为已出纸（issue #9971） */
+  onSent?: (job: PrintStationJobView) => void
 }
 
-export default function PrintStationPicker({ docTarget, orderId, mediaId }: PrintStationPickerProps) {
+export default function PrintStationPicker({
+  docTarget,
+  orderId,
+  mediaId,
+  onSent,
+}: PrintStationPickerProps) {
   const [stations, setStations] = useState<PrintStationView[] | null>(null)
   const [selected, setSelected] = useState('')
   const [sending, setSending] = useState(false)
   const [notice, setNotice] = useState('')
+
+  // 换单据（联合打印逐张 / 预览切换）⇒ 上一张的「已发送」回执不再对应当前这张
+  useEffect(() => {
+    setNotice('')
+  }, [docTarget, orderId])
 
   useEffect(() => {
     let alive = true
@@ -85,6 +102,7 @@ export default function PrintStationPicker({ docTarget, orderId, mediaId }: Prin
       if (job?.status === 'dispatched') {
         toast.success(`已发送到「${picked.stationName}」的 ${picked.printerName}，请到那台打印机取纸`)
         setNotice(`已发送（任务 #${job.id}）`)
+        onSent?.(job)
       } else {
         toast.error(job?.errorMessage || '打印任务未下发')
       }

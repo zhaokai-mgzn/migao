@@ -432,6 +432,9 @@ export default function OrderDetailPage() {
     if (batchCurrent) selectPreview(batchCurrent)
   }, [batchCurrent, selectPreview])
 
+  // 联合打印逐张引导中「当前要打的那一张」（打印站通道的目标位 / 纸型跟着它走，issue #9971）
+  const stationTarget = batch.stage === 'running' ? batch.current : previewTarget
+
   // 关闭订单
   const handleConfirmClose = async (reason: string) => {
     if (!order) return
@@ -798,18 +801,25 @@ export default function OrderDetailPage() {
         }}
         // 洗水唛除了系统打印还有第二条通道（免驱动蓝牙直连，issue #6439）：入口跟着这份纸走
         actions={
-          previewTarget && batch.stage !== 'running' ? (
+          previewTarget ? (
             <>
               {/* 生意管家打印站（issue #9871）：可选增强 —— 有在线打印站时才出现；
-                  权限面 = 打印站管理面的 system:manage（无该码不发请求，避免 403 打扰） */}
+                  权限面 = 打印站管理面的 system:manage（无该码不发请求，避免 403 打扰）。
+                  🔴 联合打印逐张引导中**也要留着**（issue #9971）：换纸时把「当前这一张」
+                  送到那台打印机的通道就在这；目标位 / 纸型跟当前这张走（销售单跟纸型选择）。 */}
               {hasPermission('system:manage') && (
                 <PrintStationPicker
-                  docTarget={previewTarget}
+                  docTarget={stationTarget ?? previewTarget}
                   orderId={order.id}
-                  mediaId={PRINT_TARGET_SPECS[previewTarget].media}
+                  mediaId={printMediaOf(stationTarget ?? previewTarget)}
+                  onSent={() => {
+                    // 打印站下发成功 = 这一张已出纸 ⇒ 主按钮变「下一张」（只动联合打印态）
+                    if (batch.stage === 'running') batch.markFired()
+                  }}
                 />
               )}
-              {previewTarget === 'labels' && (
+              {/* 蓝牙直连水洗唛仍在逐张引导中退场（issue #7964：不打断正在换的那张纸） */}
+              {previewTarget === 'labels' && batch.stage !== 'running' && (
                 <DirectLabelPrint
                   labels={washLabels}
                   onRecordPrint={() => recordPrintLogs(['labels'], 'ble')}

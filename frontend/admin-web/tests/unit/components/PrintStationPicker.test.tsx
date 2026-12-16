@@ -64,6 +64,25 @@ describe('PrintStationPicker 打印站打印机选择（issue #9871）', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
+  it('下发成功后回调 onSent（联合打印据此把当前这一张记为已出纸）', async () => {
+    mockedList.mockResolvedValue({ data: { data: [onlineStation] } } as never)
+    mockedCreateJob.mockResolvedValue({ data: { data: { id: 88, status: 'dispatched' } } } as never)
+    const onSent = vi.fn()
+
+    render(
+      <PrintStationPicker docTarget="sales" orderId="order-1" mediaId="a4" onSent={onSent} />,
+    )
+    await screen.findByTestId('print-station-send')
+    await userEvent.selectOptions(
+      screen.getByTestId('print-station-select'),
+      '5::HP LaserJet Pro MFP M126a',
+    )
+    await userEvent.click(screen.getByTestId('print-station-send'))
+
+    await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1))
+    expect(onSent.mock.calls[0][0]).toMatchObject({ id: 88, status: 'dispatched' })
+  })
+
   it('does not send without picking a printer', async () => {
     mockedList.mockResolvedValue({ data: { data: [onlineStation] } } as never)
 

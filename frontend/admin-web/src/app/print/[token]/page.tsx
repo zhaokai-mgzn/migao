@@ -217,7 +217,7 @@ export default function PrintPage() {
       {/* 纸型规则只从介质矩阵来（本页不写 mm 字面量） */}
       <style>{printPageRule(media)}</style>
       {target === 'quotation' && <QuotationDoc order={order} printTarget="quotation" inline />}
-      {target === 'sales' && <SalesDoc order={order} shipments={shipments} />}
+      {target === 'sales' && <SalesDoc order={order} shipments={shipments} media={media} />}
       {target === 'processing' && processingOrder && (
         <ProcessingDoc order={order} processingOrder={processingOrder} printTarget="processing" inline />
       )}

@@ -4,6 +4,13 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 联合打印逐张引导中可以直接用打印站打印机出纸（2026-12-16，issue #9971）
+
+- 改前：打印预览点「联合打印」进入逐张引导后，页脚的打印站下拉/「发送」消失（`actions` 被 `batch.stage !== 'running'` 一并藏掉），只能走浏览器打印；销售单还被改成 PDF 新标签页，打印站那台打印机完全用不上。
+- 改后：逐张引导中打印站入口仍在，目标位 / 纸型跟着「当前这一张」走；发送成功（dispatched）即把这一张记为已出纸，主按钮变「下一张」。销售单发送时 `mediaId` 跟随纸型选择（选 A4 就按 A4 发），打印站打印页 `/print/<token>` 的 `SalesDoc` 也收任务纸型（A4 按 A4 版面）。
+- 未装打印站 / 全离线 / 无 `system:manage` 的行为不变（不占位、不打扰）。
+- 判据：`PrintStationPicker.test.tsx`（`onSent`）、`order-detail.test.tsx`（联合打印逐张里发送当前这一张 + 销售单 A4 纸型）、`print-station-page.test.tsx`（sales 任务纸型）。
+
 ### 安卓 6 一体机点「首页」不再空白：/b/ H5 降到 Chrome 78 可执行（2026-12-16，issue #9969）
 
 - 现场：车间 Android 6.0.1 一体机（Allwinner YF_XXXG / WebView Chrome 78.0.3904.62）点终端顶栏「首页」
