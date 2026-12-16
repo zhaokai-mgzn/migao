@@ -169,12 +169,9 @@ const headerWidthOf = (label: string): number => {
 /** 9 列表头声明的宽度百分比（按表头顺序） */
 const headerWidths = (): number[] => PROCESSING_DOC_COLUMNS.map(headerWidthOf)
 
-/** 纸面标题那一格（`tracking-[0.5em]` = 全单据唯一一处标题排版） */
+/** 纸面标题那一格（共享 `PaperDocTitle` 的固定 testid；字距 issue #9995 起改为正常） */
 const docTitle = (): string =>
-  (
-    Array.from(doc()?.querySelectorAll('div') ?? []).find((el) => el.className.includes('tracking-[0.5em]'))
-      ?.textContent ?? ''
-  ).trim()
+  (doc()?.querySelector('[data-testid="doc-title"]')?.textContent ?? '').trim()
 
 describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
   // 类级固化（issue #6595）：本单据的正文表逐行自洽（Σ(colSpan) = 表头列数）——
