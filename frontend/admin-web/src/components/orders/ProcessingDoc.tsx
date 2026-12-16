@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import dayjs from 'dayjs'
 import { QRCodeSVG } from 'qrcode.react'
 import { freightText } from '@/lib/logistics'
-import { orderItemQuantity, orderItemSku } from '@/lib/order-item-sku'
+import { orderItemCurtainType, orderItemQuantity, orderItemSku } from '@/lib/order-item-sku'
 // 加工费组合（= `processingItems[].name` 的集合，超高/超宽/倒幅就在里面）—— 取值口径唯一一份，issue #7833
 import { processingComboText } from '@/lib/processing-combo'
 // 纸面标题按**作业单两型**（issue #7891）：真值只有一份（`lib/processing-order.ts`），本组件不另写映射
@@ -24,11 +24,12 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  *
  * ① **表头**：订单日期 / 客户 / 电话 / 地址 / 备注 / **制单人** / **单号** / **交付日期** /
  *    **货运**（左上角另有**扫码报工码**，见下「左上角扫码报工码」）；
- * ② **正文**：**按套分块** —— 每块段头 `第N套/共M套`，块内一张 **7 列表**
- *    （{@link PROCESSING_DOC_COLUMNS}：货号 | 颜色 | 门幅 | 加工费组合 | 数量 | 批号 | 备注；
- *    「加工费组合」自 issue #9986 由补位行改为独立列，放在门幅之后、整格加粗）；
+ * ② **正文**：**按套分块** —— 每块段头 `第N套/共M套`，块内一张 **8 列表**
+ *    （{@link PROCESSING_DOC_COLUMNS}：帘种 | 货号 | 颜色 | 门幅 | 加工项 | 数量 | 批号 | 备注；
+ *    「加工项」自 issue #9986 由补位行改为独立列、issue #9988 列名由「加工费组合」改「加工项」；
+ *    「帘种」自 issue #9989 加回并置首列）；
  *    🔴 **两型同版式**（issue #7901 面料单 → issue #7909 加工单，用户 2026-10-27 两句裁定）：
- *    「品名」列 /「帘种」列 /「尺寸」列 /「工艺」行**都不再上纸**（见下方「两型同版式」节）；
+ *    「品名」列 /「尺寸」列 /「工艺」行**都不再上纸**（见下方「两型同版式」节）；
  *    品名 / 货号 / 颜色 / 门幅 取 `lib/order-item-sku.ts` 的 `orderItemSku()`；
  * ③ **分页**：每套 `break-inside: avoid`（不跨页裁切）、`thead` 用
  *    `display: table-header-group`（长单跨页时**表头重复**，否则第二页起认不出列）；
@@ -123,17 +124,17 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  * 🔴 **纸面名 ≠ 屏上类型名**：屏上仍是 `ORDER_KIND_LABELS`（「加工单」/「出库作业单」），
  * 两套名字**不得互相覆盖**（屏幕要说清「卖布单的裁剪打包作业 ≠ 外发加工」，纸面只印两型名）。
  *
- * ## 两型同版式：「品名」列 +「帘种」「尺寸」列 +「工艺」行都不上纸（issue #7901 / #7909）
+ * ## 两型同版式：「品名」列 +「尺寸」列 +「工艺」行都不上纸（issue #7901 / #7909）
  *
  * 用户 2026-10-27 先发「面料单 · 打印预览」截图（订单 `JG-20261027-5575`）圈三处红框 + 逐字
  * 「面料单移除红框的行列」；看到结果后追加一句「**加工单也要移除**」⇒ 两型（成品帘「加工单」/
- * 面料单「面料单」）现在**同一套 7 列**（issue #9986 加「加工费组合」列），都不印「工艺」行。理由（都不是「不好看」）：
- * - 「帘种」对布料行恒 `—`；「尺寸」是行内约定（截图里 `0×2.8`）不是成品尺寸，抄下来不能裁；
+ * 面料单「面料单」）现在**同一套 8 列**（issue #9986 加「加工项」列、#9988 改名、#9989 加回「帘种」置首列），都不印「工艺」行。理由（都不是「不好看」）：
+ * - 「尺寸」是行内约定（截图里 `0×2.8`）不是成品尺寸，抄下来不能裁；
  * - 「工艺」行在面料单上只剩「加工费米数：10 米」，而「数量」列就是 10 米 —— 同一件事印两遍；
  * - 「品名」退场后商品身份由「货号 + 颜色 + 门幅」承担（同族裁定：报价单 issue #7527）。
- * 🔴 **有意接受的信息收敛**（issue #7909 已登记）：加工单纸面从此没有帘种 / 尺寸 / 工艺规格 ——
- * 车间认「定高买宽 / 双开 / 定型」看**水洗唛**（同一份工艺事实的另一张纸）或**屏幕**
- * （生产明细页 / 加工单块）。要改回去只需把这四样各自加回列清单与对应单元格。
+ * 🔴 **帘种自 issue #9989（用户 2026-12-16「加工单也加一个帘种 放到第一列」）加回并置首列**：
+ * 取值 = `orderItemCurtainType(item)`（布帘 / 纱帘；布料单无帘 ⇒ 显式占位 `—`）；
+ * 「品名 / 尺寸 / 工艺」仍不上纸（issue #7909 的其余收敛不变）。
  * 判据 = `frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx` 的
  * 「纸面列收敛：两型同版式（issue #7901 / #7909）」一组。
  */
@@ -160,7 +161,7 @@ interface ProcessingDocProps {
  * 表头由它渲染 ⇒ 想加/改列只动这里。守卫 `test_print_media_matrix_guard.py` C5 断言这串
  * 有序标签在 `src/**` 里**恰好出现在一个文件**（复制一份到别的介质变体 ⇒ 必红）。
  */
-export const PROCESSING_DOC_COLUMNS = ['货号', '颜色', '门幅', '加工费组合', '数量', '批号', '备注'] as const
+export const PROCESSING_DOC_COLUMNS = ['帘种', '货号', '颜色', '门幅', '加工项', '数量', '批号', '备注'] as const
 
 /** 纸面缺值占位（**显式**：不静默留空） */
 export const MISSING = '—'
@@ -390,6 +391,8 @@ function SetBlock({
   const info = (item.processingInfo ?? {}) as Record<string, unknown>
   // 商品身份（品名 / 货号 / 颜色 / 门幅）—— **唯一**取值口，见文件头第 1 条
   const sku = orderItemSku(item)
+  // 帘种（issue #9989）：布帘 / 纱帘 —— 唯一取值口（`orderItemCurtainType`）；布料单无帘 ⇒ 显式占位 `—`
+  const curtainType = orderItemCurtainType(item) || MISSING
   // 加工费组合（issue #7833 → #9986）：用户 2026-10-26 逐字「JG-…-8172 这个加工单有超高倒幅，但是在
   // 加工单的各个环节都没有体现出来」；2026-12-16 补充「加工单的加工费组合也要和报价单一样变成列展示，
   // 并加黑加粗」⇒ 由每套块内补位行改为独立列（门幅之后）。取值 = **加工单快照行**的 `processingItems`
@@ -410,25 +413,29 @@ function SetBlock({
       <table className="processing-doc-table w-full border-collapse" style={{ tableLayout: 'fixed' }}>
         <thead>
           <tr>
-            <DocTh className="w-[18%]">{PROCESSING_DOC_COLUMNS[0]}</DocTh>
-            <DocTh className="w-[17%]">{PROCESSING_DOC_COLUMNS[1]}</DocTh>
-            <DocTh className="w-[10%]">{PROCESSING_DOC_COLUMNS[2]}</DocTh>
-            <DocTh className="w-[17%]">{PROCESSING_DOC_COLUMNS[3]}</DocTh>
-            <DocTh align="right" className="w-[12%]">
+            <DocTh className="w-[8%]">{PROCESSING_DOC_COLUMNS[0]}</DocTh>
+            <DocTh className="w-[14%]">{PROCESSING_DOC_COLUMNS[1]}</DocTh>
+            <DocTh className="w-[14%]">{PROCESSING_DOC_COLUMNS[2]}</DocTh>
+            <DocTh className="w-[9%]">{PROCESSING_DOC_COLUMNS[3]}</DocTh>
+            <DocTh className="w-[16%]">{PROCESSING_DOC_COLUMNS[4]}</DocTh>
+            <DocTh align="right" className="w-[11%]">
               {quantityLabel}
             </DocTh>
-            <DocTh className="w-[16%]">{PROCESSING_DOC_COLUMNS[5]}</DocTh>
-            <DocTh className="w-[10%]">{PROCESSING_DOC_COLUMNS[6]}</DocTh>
+            <DocTh className="w-[16%]">{PROCESSING_DOC_COLUMNS[6]}</DocTh>
+            <DocTh className="w-[12%]">{PROCESSING_DOC_COLUMNS[7]}</DocTh>
           </tr>
         </thead>
         <tbody>
           <tr>
+            {/* 帘种列（issue #9989）：第一列，布帘 / 纱帘；布料单无帘 ⇒ `—`（缺值显式占位） */}
+            <DocTd testId="processing-doc-curtain-type">{curtainType}</DocTd>
             <DocTd>{sku.code || MISSING}</DocTd>
             <DocTd>{sku.color || MISSING}</DocTd>
             <DocTd>{sku.doorWidth || MISSING}</DocTd>
-            {/* 加工费组合列（issue #7833 → #9986）：值 = 快照 `processingItems[].name` 的顿号连接
+            {/* 加工项列（issue #7833 → #9986 → #9988）：值 = 快照 `processingItems[].name` 的顿号连接
                 （只留名称）；整格加粗（用户 2026-12-16「和报价单一样变成列展示，并加黑加粗」）；
-                缺值（存量单无可配组合）⇒ 该格为空，不印占位、也不另起补位行。 */}
+                列名由「加工费组合」改「加工项」（issue #9988）；缺值（存量单无可配组合）⇒ 该格为空，
+                不印占位、也不另起补位行。 */}
             <DocTd className="font-bold" testId="processing-doc-combo">
               {comboText}
             </DocTd>
