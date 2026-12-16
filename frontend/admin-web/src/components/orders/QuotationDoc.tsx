@@ -5,7 +5,11 @@ import { createPortal } from 'react-dom'
 import { freightText } from '@/lib/logistics'
 import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
 import { fabricSubtotal, paperLineSubtotal } from '@/lib/order-amount'
-import { readFeeDetail } from '@/lib/order-fee-display'
+import {
+  manualFeeRowsOf,
+  manualFeeTotalOf,
+  readFeeDetail,
+} from '@/lib/order-fee-display'
 // 加工项文案的**单一来源**（与销售单 / 发货单 / 加工单同一份构建器，issue #7891）
 import { processingPaperColumn } from '@/lib/processing-item-text'
 import { usePaymentQrcodes } from '@/lib/use-payment-qrcodes'
@@ -381,6 +385,11 @@ function SetBlock({ item, index, total }: { item: OrderItem; index: number; tota
   // 加工项列（issue #7891 → #9981）：文案**只**取 `lib/processing-item-text.ts` 的列形态
   // （只留加工项名称、不带数量；特殊选项同格）；空串 = 本套没有加工项（布料行、存量单）⇒ 该格为空。
   const processingCell = processingPaperColumn(item.processingInfo)
+  // 本单手工（自定义）加工费行（issue #9985）：与屏幕面同一份 `manualFeeRowsOf`；
+  // 主「加工费」行扣掉它，避免与下面逐行相加时双算。
+  const manualFeeRows = manualFeeRowsOf(feeDetail)
+  const manualFeeTotal = manualFeeTotalOf(feeDetail)
+  const combinationFee = manualFeeTotal > 0 ? processingFee - manualFeeTotal : processingFee
 
   return (
     <div className="quotation-set mb-3">
@@ -440,17 +449,60 @@ function SetBlock({ item, index, total }: { item: OrderItem; index: number; tota
               🔴 issue #7716：**单价格取组合价（元/米）、数量取加工费米数**（落库快照
               `processingFeeDetail.unit_price` / `.meters`）—— 修前两格都印 `processingFee`
               ⇒ 7.3 米 × 51.10 元/米的假象（单价 = 总额）。 */}
-          {processingFee > 0 && (
+          {combinationFee > 0 && (
             <tr>
               <DocTd colSpan={5}>加工费</DocTd>
               <DocTd>{''}</DocTd>
               <DocTd align="right">{feeMeters ?? quantity ?? ''}</DocTd>
               <DocTd align="right">{formatAmount(feeUnitPrice)}</DocTd>
-              <DocTd align="right">{formatAmount(processingFee)}</DocTd>
+              <DocTd align="right">{formatAmount(combinationFee)}</DocTd>
             </tr>
           )}
         </tbody>
       </table>
+      {/* 自定义加工费（issue #9985）：报价单同样逐行展示。单独一张 4 列表，避免与上面
+          「数量(米) / 单价(元/米)」表头冲突（自定义行可能是 个 / 套 / 项）；数量、单价都带单位。
+          主「加工费」行已扣掉这一块，二者相加 = 本套加工费，不双算。 */}
+      {manualFeeRows.length > 0 && (
+        <div className="mt-1" data-testid={`quotation-set-manual-fees-${index}`}>
+          <div className="mb-0.5 text-[0.9em] text-neutral-600">自定义加工费</div>
+          <table className="w-full border-collapse" style={{ tableLayout: 'fixed' }}>
+            <thead>
+              <tr>
+                <DocTh className="w-[40%]">名称</DocTh>
+                <DocTh align="right" className="w-[18%]">
+                  数量
+                </DocTh>
+                <DocTh align="right" className="w-[22%]">
+                  单价
+                </DocTh>
+                <DocTh align="right" className="w-[20%]">
+                  小计
+                </DocTh>
+              </tr>
+            </thead>
+            <tbody>
+              {manualFeeRows.map((row) => (
+                <tr
+                  key={row.key}
+                  data-testid={`quotation-set-manual-fee-${index}-${row.key}`}
+                >
+                  <DocTd>{row.name}</DocTd>
+                  <DocTd align="right">
+                    {row.quantity !== null ? `${row.quantity} ${row.unit}` : '—'}
+                  </DocTd>
+                  <DocTd align="right">
+                    {row.unitPrice !== null
+                      ? `${formatAmount(row.unitPrice)}/${row.unit}`
+                      : '—'}
+                  </DocTd>
+                  <DocTd align="right">{formatAmount(row.amount)}</DocTd>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   )
 }

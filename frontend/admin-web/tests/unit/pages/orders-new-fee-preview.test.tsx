@@ -986,12 +986,17 @@ const feePreviewWithManualRows = (payload: any) => {
   const info = payload?.items?.[0]?.processingInfo ?? {}
   const meters = Number(info.processingMeters) || 0
   const rawRows = Array.isArray(info.processingFeeManualRows) ? info.processingFeeManualRows : []
-  const manualRows = rawRows.map((r: any) => ({
-    name: r.name,
-    unit_price: r.unitPrice,
-    meters,
-    amount: Math.round(r.unitPrice * meters * 100) / 100,
-  }))
+  const manualRows = rawRows.map((r: any) => {
+    const quantity = Number(r.quantity) > 0 ? Number(r.quantity) : meters
+    const unit = typeof r.unit === 'string' && r.unit.trim() !== '' ? r.unit.trim() : '米'
+    return {
+      name: r.name,
+      unit_price: r.unitPrice,
+      unit,
+      quantity,
+      amount: Math.round(r.unitPrice * quantity * 100) / 100,
+    }
+  })
   const manualTotal = Math.round(manualRows.reduce((s: number, r: any) => s + r.amount, 0) * 100) / 100
   const base = 10 * meters
   const total = Math.round((base + manualTotal) * 100) / 100
@@ -1026,12 +1031,17 @@ const feePreviewUnpricedWithManualRows = (payload: any) => {
   const info = payload?.items?.[0]?.processingInfo ?? {}
   const meters = Number(info.processingMeters) || 0
   const rawRows = Array.isArray(info.processingFeeManualRows) ? info.processingFeeManualRows : []
-  const manualRows = rawRows.map((r: any) => ({
-    name: r.name,
-    unit_price: r.unitPrice,
-    meters,
-    amount: Math.round(r.unitPrice * meters * 100) / 100,
-  }))
+  const manualRows = rawRows.map((r: any) => {
+    const quantity = Number(r.quantity) > 0 ? Number(r.quantity) : meters
+    const unit = typeof r.unit === 'string' && r.unit.trim() !== '' ? r.unit.trim() : '米'
+    return {
+      name: r.name,
+      unit_price: r.unitPrice,
+      unit,
+      quantity,
+      amount: Math.round(r.unitPrice * quantity * 100) / 100,
+    }
+  })
   const manualTotal = Math.round(manualRows.reduce((s: number, r: any) => s + r.amount, 0) * 100) / 100
   return Promise.resolve({
     data: {
@@ -1060,10 +1070,12 @@ const feePreviewUnpricedWithManualRows = (payload: any) => {
   })
 }
 
-/** 读出加工费组合块里唯一的手工行输入（名称 / 单价） */
+/** 读出加工费组合块里唯一的手工行输入（名称 / 单价 / 单位 / 数量） */
 const manualRowInputs = (block: HTMLElement) => ({
   name: within(block).getByTestId('manual-fee-name') as HTMLInputElement,
   price: within(block).getByTestId('manual-fee-price') as HTMLInputElement,
+  unit: within(block).getByTestId('manual-fee-unit') as HTMLInputElement,
+  quantity: within(block).getByTestId('manual-fee-quantity') as HTMLInputElement,
 })
 
 describe('#9835 第 2 项：本单手工加工费组合行', () => {
@@ -1083,7 +1095,7 @@ describe('#9835 第 2 项：本单手工加工费组合行', () => {
     await waitFor(() => {
       const last = mockFeePreview.mock.calls.at(-1)![0]
       expect(last.items[0].processingInfo.processingFeeManualRows).toEqual([
-        { name: '窗帘头', unitPrice: 5 },
+        { name: '窗帘头', unitPrice: 5, unit: '米', quantity: 13.3 },
       ])
     })
     // 合计 = 商品 1330 + 组合 133 + 手工 5 × 13.3 = 66.50 ⇒ 1529.50（逐字）
@@ -1100,7 +1112,9 @@ describe('#9835 第 2 项：本单手工加工费组合行', () => {
     await submit()
     await waitFor(() => expect(mockCreateOrder).toHaveBeenCalled())
     const submitInfo = mockCreateOrder.mock.calls[0][0].items[0].processingInfo
-    expect(submitInfo.processingFeeManualRows).toEqual([{ name: '窗帘头', unitPrice: 5 }])
+    expect(submitInfo.processingFeeManualRows).toEqual([
+      { name: '窗帘头', unitPrice: 5, unit: '米', quantity: 13.3 },
+    ])
     expect(mockCreateOrder.mock.calls[0][0].items[0].subtotal).toBe(1529.5)
 
     // 删行 ⇒ 载荷不再带手工行、合计回到 商品 1330 + 组合 133 = 1463.00
@@ -1115,38 +1129,75 @@ describe('#9835 第 2 项：本单手工加工费组合行', () => {
     expect(within(feeCard()).queryByText('窗帘头')).toBeNull()
   })
 
-  it('校验文案：名称空 / 单价负（非数）⇒ 逐字可行动提示并拦住提交；补全后可提交', async () => {
+  it('新增行默认数量=米数、单位=米；名称/单价/单位/数量缺失 ⇒ 可行动提示并拦住提交；补全后可提交', async () => {
     await setupLine()
     const block = await screen.findByTestId('processing-fee-combinations')
     fireEvent.click(within(block).getByTestId('manual-fee-add'))
     const inputs = manualRowInputs(block)
+    // 默认值：数量 = 本行加工费米数（用料米数 13.3），单位 = 米，可改
+    expect(inputs.quantity).toHaveValue('13.3')
+    expect(inputs.unit).toHaveValue('米')
     fireEvent.change(inputs.name, { target: { value: '   ' } })
     fireEvent.change(inputs.price, { target: { value: '-5' } })
+    fireEvent.change(inputs.unit, { target: { value: '' } })
+    fireEvent.change(inputs.quantity, { target: { value: '0' } })
 
     await submit()
     await waitFor(() =>
-      expect(screen.getByTestId('manual-fee-name-error').textContent).toBe(
-        '请输入加工费组合名称'
-      )
+      expect(screen.getByTestId('manual-fee-name-error').textContent).toBe('请输入加工费名称')
     )
     expect(screen.getByTestId('manual-fee-price-error').textContent).toBe(
       '加工费单价须为不小于 0 的数字'
+    )
+    expect(screen.getByTestId('manual-fee-unit-error').textContent).toBe('请输入单位')
+    expect(screen.getByTestId('manual-fee-quantity-error').textContent).toBe(
+      '加工费数量须大于 0'
     )
     expect(mockCreateOrder).not.toHaveBeenCalled()
 
     // 补全 ⇒ 载荷带手工行、错误消失、可提交
     fireEvent.change(manualRowInputs(block).name, { target: { value: '窗帘头' } })
     fireEvent.change(manualRowInputs(block).price, { target: { value: '5' } })
+    fireEvent.change(manualRowInputs(block).unit, { target: { value: '米' } })
+    fireEvent.change(manualRowInputs(block).quantity, { target: { value: '13.3' } })
     await waitFor(() => {
       const last = mockFeePreview.mock.calls.at(-1)![0]
       expect(last.items[0].processingInfo.processingFeeManualRows).toEqual([
-        { name: '窗帘头', unitPrice: 5 },
+        { name: '窗帘头', unitPrice: 5, unit: '米', quantity: 13.3 },
       ])
     })
     await submit()
     await waitFor(() => expect(mockCreateOrder).toHaveBeenCalled())
     const submitInfo = mockCreateOrder.mock.calls[0][0].items[0].processingInfo
-    expect(submitInfo.processingFeeManualRows).toEqual([{ name: '窗帘头', unitPrice: 5 }])
+    expect(submitInfo.processingFeeManualRows).toEqual([
+      { name: '窗帘头', unitPrice: 5, unit: '米', quantity: 13.3 },
+    ])
+  })
+
+  it('非按米计费（单位可改、数量可改）⇒ 金额 = 单价 × 数量，不再乘米数', async () => {
+    await setupLine()
+    const block = await screen.findByTestId('processing-fee-combinations')
+    fireEvent.click(within(block).getByTestId('manual-fee-add'))
+    const inputs = manualRowInputs(block)
+    fireEvent.change(inputs.name, { target: { value: '安装费' } })
+    fireEvent.change(inputs.price, { target: { value: '50' } })
+    fireEvent.change(inputs.unit, { target: { value: '套' } })
+    fireEvent.change(inputs.quantity, { target: { value: '2' } })
+
+    await waitFor(() => {
+      const last = mockFeePreview.mock.calls.at(-1)![0]
+      expect(last.items[0].processingInfo.processingFeeManualRows).toEqual([
+        { name: '安装费', unitPrice: 50, unit: '套', quantity: 2 },
+      ])
+    })
+    // 合计 = 商品 1330 + 组合 133 + 手工 50 × 2 套 = 100 ⇒ 1563.00
+    await waitFor(() =>
+      expect(screen.getByTestId('fee-summary-total').textContent).toBe('¥1,563.00')
+    )
+    expect(within(block).getByTestId('manual-fee-amount').textContent).toBe('¥100.00')
+    expect(
+      within(feeCard()).getByText('2 套 × ¥50.00/套 = ¥100.00')
+    ).toBeInTheDocument()
   })
 
   it('没有匹配组合（组合键为空 / 未定价）的行也能加：载荷含手工行、合计含它', async () => {
@@ -1170,7 +1221,7 @@ describe('#9835 第 2 项：本单手工加工费组合行', () => {
     await waitFor(() => {
       const last = mockFeePreview.mock.calls.at(-1)![0]
       expect(last.items[0].processingInfo.processingFeeManualRows).toEqual([
-        { name: '特殊拼接', unitPrice: 3.5 },
+        { name: '特殊拼接', unitPrice: 3.5, unit: '米', quantity: 13.3 },
       ])
     })
     // 合计 = 商品 1330 + 手工 3.5 × 13.3 = 46.55 ⇒ 1376.55（未定价组合按 0）

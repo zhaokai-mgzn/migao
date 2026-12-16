@@ -863,4 +863,39 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     expect(text('sales-freight')).not.toBe(buildOrder().customerPhone)
     expect(doc()?.textContent).not.toContain('订货电话')
   })
+
+  it('#9985 自定义加工费作为商品子行展示（名称 / 单位 / 数量 / 金额），不改商品行金额', () => {
+    render(
+      <SalesDoc
+        order={buildOrder({
+          items: [
+            buildItem({
+              processingFee: 100,
+              processingInfo: {
+                colorName: '米白',
+                doorWidth: '2.8米',
+                processingFeeDetail: {
+                  composition: '韩褶',
+                  unit_price: 10,
+                  meters: 10,
+                  fee_source: 'matched',
+                  amount: 200,
+                  manual_fee_rows: [
+                    { name: '安装费', unit_price: 50, unit: '套', quantity: 2, amount: 100 },
+                  ],
+                  manual_fee_total: 100,
+                },
+              },
+            }),
+          ],
+        })}
+        shipments={NO_SHIPMENT}
+      />
+    )
+    const manual = screen.getByTestId('sales-item-manual-fee-0-0')
+    expect(manual.textContent).toContain('自定义加工费：安装费')
+    expect(manual.textContent).toContain('2 套 × ¥50.00/套 = ¥100.00')
+    // 商品行金额仍只取服务端 item.amount（500），不被自定义加工费改写
+    expect(text('sales-row-amount-0')).toBe('500.00')
+  })
 })

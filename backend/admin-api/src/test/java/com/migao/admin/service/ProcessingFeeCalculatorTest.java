@@ -1217,4 +1217,69 @@ class ProcessingFeeCalculatorTest {
         assertThat(fee.hint()).contains("手工加工费").contains("缺加工费米数");
     }
 
+    @Test
+    @DisplayName("#9985·非按米计费：单位 / 数量由用户填写，金额 = 单价 × 数量（不再乘米数）")
+    void manualFeeRowsUseUserUnitAndQuantity() {
+        givenCombinations(combination("定型+打孔+韩褶", "8.00"));
+        Map<String, Object> info = processingInfo(
+                new BigDecimal("12.30"), "韩褶", "打孔", "定型");
+        info.put("processingFeeManualRows", List.of(
+                Map.of("name", "安装费", "unitPrice", "50.00", "unit", "套", "quantity", "2")));
+
+        ProcessingFeeCalculator.Fee fee = compute(info);
+
+        // 组合 8.00 × 12.30 = 98.40，手工 50.00 × 2 套 = 100.00（**不是** 50 × 12.30）
+        assertThat(fee.amount()).isEqualByComparingTo("198.40");
+        assertThat(fee.detail()).containsEntry("manual_fee_total", new BigDecimal("100.00"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows =
+                (List<Map<String, Object>>) fee.detail().get("manual_fee_rows");
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0))
+                .containsEntry("name", "安装费")
+                .containsEntry("unit_price", new BigDecimal("50.00"))
+                .containsEntry("unit", "套")
+                .containsEntry("quantity", new BigDecimal("2"))
+                .containsEntry("amount", new BigDecimal("100.00"))
+                .doesNotContainKey("meters");
+    }
+
+    @Test
+    @DisplayName("#9985·显式数量不依赖米数：缺加工费米数也能按用户数量计费")
+    void manualFeeRowsExplicitQuantityDoesNotNeedMeters() {
+        givenCombinations(combination("打孔+韩褶", "8.00"));
+        Map<String, Object> info = processingInfo(null, "韩褶", "打孔");
+        info.put("processingFeeManualRows", List.of(
+                Map.of("name", "打孔人工", "unitPrice", "2.50", "unit", "个", "quantity", "20")));
+
+        ProcessingFeeCalculator.Fee fee = compute(info);
+
+        assertThat(fee.amount()).isEqualByComparingTo("50.00");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows =
+                (List<Map<String, Object>>) fee.detail().get("manual_fee_rows");
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0))
+                .containsEntry("unit", "个")
+                .containsEntry("quantity", new BigDecimal("20"))
+                .containsEntry("amount", new BigDecimal("50.00"));
+    }
+
+    @Test
+    @DisplayName("#9985·非法数量（0 / 负数 / 非数）与名称 / 单价同样 fail-closed（整行忽略）")
+    void invalidManualFeeQuantityIsIgnored() {
+        givenCombinations(combination("定型+打孔+韩褶", "8.00"));
+        Map<String, Object> info = processingInfo(
+                new BigDecimal("12.30"), "韩褶", "打孔", "定型");
+        info.put("processingFeeManualRows", List.of(
+                Map.of("name", "零数量", "unitPrice", "5.00", "unit", "个", "quantity", "0"),
+                Map.of("name", "负数量", "unitPrice", "5.00", "unit", "个", "quantity", "-2"),
+                Map.of("name", "非数数量", "unitPrice", "5.00", "unit", "个", "quantity", "abc")));
+
+        ProcessingFeeCalculator.Fee fee = compute(info);
+
+        assertThat(fee.amount()).isEqualByComparingTo("98.40");
+        assertThat(fee.detail()).doesNotContainKeys("manual_fee_rows", "manual_fee_total");
+    }
+
 }

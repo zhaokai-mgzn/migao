@@ -525,6 +525,45 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(feeRowCells()).toEqual(['加工费', '', '7.3', '7.00', '51.10'])
     })
 
+    it('#9985 自定义加工费逐行上纸（名称 / 数量+单位 / 单价/单位 / 小计），主加工费行扣掉它（不双算）', () => {
+      render(
+        <QuotationDoc
+          order={buildOrder({
+            items: [
+              buildFeeItem({
+                processingFee: 151.1,
+                processingInfo: {
+                  ...buildFeeItem().processingInfo,
+                  processingFeeDetail: {
+                    composition: '韩褶+定型+锁边',
+                    unit_price: 7,
+                    meters: 7.3,
+                    amount: 151.1,
+                    fee_source: 'matched',
+                    manual_fee_rows: [
+                      { name: '安装费', unit_price: 50, unit: '套', quantity: 2, amount: 100 },
+                    ],
+                    manual_fee_total: 100,
+                  },
+                },
+              }),
+            ],
+          })}
+        />
+      )
+      // 主「加工费」行只组合那半：51.10 + 自定义 100.00 = 151.10（行加工费，不双算）
+      expect(feeRowCells()).toEqual(['加工费', '', '7.3', '7.00', '51.10'])
+      const manual = doc()!.querySelector('[data-testid="quotation-set-manual-fees-0"]')
+      expect(manual?.textContent).toContain('自定义加工费')
+      expect(manual?.textContent).toContain('安装费')
+      expect(manual?.textContent).toContain('2 套')
+      expect(manual?.textContent).toContain('50.00/套')
+      expect(manual?.textContent).toContain('100.00')
+      expect(docText()).not.toContain('1,251.10')
+      // 新增自定义加工费表同样遵守逐行 Σ(colSpan) = 表头列数（issue #6595 不变量）
+      expect(dataTables(doc()).every((table) => collectTableIntegrity([table]).length === 1)).toBe(true)
+    })
+
     it('processingFee = 0 / 缺省 ⇒ 不出现加工费行', () => {
       render(<QuotationDoc order={buildOrder({ items: [buildItem({ processingFee: 0 })] })} />)
       expect(docText()).not.toContain('加工费')

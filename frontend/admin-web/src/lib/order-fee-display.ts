@@ -71,12 +71,18 @@ export interface FeeDetailDisplay {
   manualFeeTotal: number
 }
 
-/** 一行本单手工加工费组合（名称 + 算式 + 金额）—— 与订单详情「费用明细」同一份渲染数据 */
+/** 一行本单手工加工费组合（名称 + 单位 + 数量 + 单价 + 算式 + 金额）—— 各展示面同一份渲染数据 */
 export interface ManualFeeDisplayRow {
   key: string
-  /** 用户自填的组合名称（逐字，不加工） */
+  /** 用户自填的加工费名称（逐字，不加工） */
   name: string
-  /** 算式（`13.3 米 × ¥5.00/米 = ¥66.50`）；缺单价 / 米数 ⇒ 只给金额 */
+  /** 单位（旧数据缺省 ⇒ 「米」） */
+  unit: string
+  /** 数量（旧数据缺省 ⇒ 历史 `meters`） */
+  quantity: number | null
+  /** 单价（元/单位） */
+  unitPrice: number | null
+  /** 算式（`13.3 米 × ¥5.00/米 = ¥66.50`）；缺单价 / 数量 ⇒ 只给金额 */
   expr: string
   /** 该行金额（元） */
   amount: number
@@ -141,8 +147,9 @@ export interface ProcessingFeeDetail {
   /** 未定价时的可行动提示（后端给） */
   hint?: string
   /**
-   * 本单手工加工费组合行（issue #9835 第 2 项）—— 后端落 `manual_fee_rows[]`：
-   * `{name, unit_price, meters, amount}`（金额 = 单价 × 加工费米数，与组合费同一口径）。
+   * 本单手工加工费行（issue #9835 第 2 项；issue #9985 加单位 / 数量）—— 后端落
+   * `manual_fee_rows[]`：`{name, unit_price, unit, quantity, amount}`（金额 = 单价 × 数量）；
+   * 历史行只有 `{name, unit_price, meters, amount}` ⇒ 解析时数量回落 meters、单位回落「米」。
    * 键缺席 = 这一行没有手工行（存量单 / 旧服务端）。
    */
   manual_fee_rows?: unknown
@@ -214,20 +221,23 @@ export function feeFormula(detail: ProcessingFeeDetail | null): string | null {
 }
 
 /**
- * 解析本单手工加工费组合行（issue #9835 第 2 项；后端 `manual_fee_rows[]`）。
- * 脏数据不猜：无名称 / 非对象一律丢弃；金额缺失时按 `unit_price × meters` 兜底（缺因子 ⇒ 0）。
+ * 解析本单手工加工费行（issue #9835 第 2 项；issue #9985 加单位 / 数量；后端 `manual_fee_rows[]`）。
+ * 脏数据不猜：无名称 / 非对象一律丢弃；金额缺失时按 `unit_price × quantity` 兜底（缺因子 ⇒ 0）。
+ * 兼容历史形态：无 `quantity` / `unit` 时数量回落 `meters`、单位回落「米」。
  */
 function parseManualFeeRows(value: unknown): Array<{
   name: string
   unitPrice: number | null
-  meters: number | null
+  quantity: number | null
+  unit: string
   amount: number
 }> {
   if (!Array.isArray(value)) return []
   const rows: Array<{
     name: string
     unitPrice: number | null
-    meters: number | null
+    quantity: number | null
+    unit: string
     amount: number
   }> = []
   for (const raw of value) {
@@ -236,28 +246,34 @@ function parseManualFeeRows(value: unknown): Array<{
     const name = typeof entry.name === 'string' ? entry.name.trim() : ''
     if (name === '') continue
     const unitPrice = nullableNumber(entry.unit_price)
-    const meters = nullableNumber(entry.meters)
-    const fallback = unitPrice !== null && meters !== null ? round2(unitPrice * meters) : 0
+    const quantity = nullableNumber(entry.quantity) ?? nullableNumber(entry.meters)
+    const rawUnit = typeof entry.unit === 'string' ? entry.unit.trim() : ''
+    const unit = rawUnit === '' ? '米' : rawUnit
+    const fallback = unitPrice !== null && quantity !== null ? round2(unitPrice * quantity) : 0
     rows.push({
       name,
       unitPrice,
-      meters,
+      quantity,
+      unit,
       amount: finiteOr(entry.amount, fallback),
     })
   }
   return rows
 }
 
-/** 本单手工加工费组合行（展示数据；订单详情「费用明细」与订单明细列共用这一份）。 */
+/** 本单手工加工费组合行（展示数据；订单详情「费用明细」、下单页、打印单据共用这一份）。 */
 export function manualFeeRowsOf(
   detail: ProcessingFeeDetail | null | undefined
 ): ManualFeeDisplayRow[] {
   return parseManualFeeRows(detail?.manual_fee_rows).map((row, index) => ({
     key: `manual-${index}-${row.name}`,
     name: row.name,
+    unit: row.unit,
+    quantity: row.quantity,
+    unitPrice: row.unitPrice,
     expr:
-      row.unitPrice !== null && row.meters !== null
-        ? `${row.meters} 米 × ${formatMoney(row.unitPrice)}/米 = ${formatMoney(row.amount)}`
+      row.unitPrice !== null && row.quantity !== null
+        ? `${row.quantity} ${row.unit} × ${formatMoney(row.unitPrice)}/${row.unit} = ${formatMoney(row.amount)}`
         : formatMoney(row.amount),
     amount: row.amount,
   }))

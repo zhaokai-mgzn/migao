@@ -11,6 +11,7 @@ import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
 // 加工项文案的**单一来源**（与发货单 / 加工单 / 报价单同一份构建器，issue #7891）——
 // 本组件只渲染它的输出，不另拼一份会漂移的文案。
 import { processingPaperLine } from '@/lib/processing-item-text'
+import { manualFeeRowsOf, readFeeDetail } from '@/lib/order-fee-display'
 import { freightText } from '@/lib/logistics'
 import { PaperDocTitle } from './PaperDocTitle'
 import {
@@ -352,6 +353,9 @@ export default function SalesDoc({
                 // （销售单 / 报价单 / 发货单 / 加工单同一份）；空串 = 这一行没有加工项
                 // （布料行、存量无加工项的订单）⇒ 整块不渲染（不印空行、也不印「加工项：—」）。
                 const processingLine = processingPaperLine(item.processingInfo)
+                // 自定义加工费（issue #9985）：与报价单 / 屏幕同一份解析；作为商品子行展示，
+                // 不新增列、不改商品行金额（本商品金额仍只取服务端 `item.amount`）。
+                const manualFeeRows = manualFeeRowsOf(readFeeDetail(item.processingInfo))
                 return (
                   <Fragment key={item.id || idx}>
                     <tr data-testid={`sales-item-${idx}`}>
@@ -399,6 +403,19 @@ export default function SalesDoc({
                         </td>
                       </tr>
                     )}
+                    {manualFeeRows.map((row, feeIdx) => (
+                      <tr
+                        key={row.key}
+                        data-testid={`sales-item-manual-fee-${idx}-${feeIdx}`}
+                      >
+                        <td
+                          colSpan={SALES_DOC_COLUMNS.length}
+                          className="border border-neutral-400 px-1.5 py-1 text-[0.85em] text-neutral-700 break-words"
+                        >
+                          自定义加工费：{row.name} · {row.expr}
+                        </td>
+                      </tr>
+                    ))}
                   </Fragment>
                 )
               })
