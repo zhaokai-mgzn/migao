@@ -6,7 +6,9 @@ import PrintPage from '@/app/print/[token]/page'
 vi.mock('@/lib/use-route-id', () => ({ useRouteId: () => 'tok' }))
 vi.mock('@/components/orders', () => ({
   QuotationDoc: () => <div data-testid="quotation-doc" />,
-  SalesDoc: () => <div data-testid="sales-doc" />,
+  SalesDoc: ({ media }: { media?: string }) => (
+    <div data-testid="sales-doc" data-media={media ?? ''} />
+  ),
   ProcessingDoc: () => <div data-testid="processing-doc" />,
 }))
 vi.mock('@/components/production/TaskCardPrint', () => ({
@@ -131,6 +133,29 @@ describe('打印站打印页 /print/<token>（issue #9871）', () => {
       expect(wrapper).toHaveClass('print-doc')
     },
   )
+
+  it('sales job: SalesDoc 收到任务纸型（选 A4 就按 A4 版面出纸）', async () => {
+    mockFetch({
+      '/api/print/pages/tok': {
+        jobId: 78,
+        docTarget: 'sales',
+        orderId: 'order-1',
+        mediaId: 'a4',
+        printerName: 'HP LaserJet Pro MFP M126a',
+        accessToken: 'short-token',
+      },
+      '/api/auth/me': { user: { id: 'u-1', tenantName: '亿家纺织' }, roles: [], permissions: [] },
+      '/api/admin/orders/order-1': { id: 'order-1', customerName: '赵凯' },
+      '/api/admin/orders/order-1/shipments': null,
+      '/api/admin/production/orders/order-1/operations': { positions: [] },
+      '/api/admin/processing-orders/order-1': null,
+    })
+
+    render(<PrintPage />)
+
+    await waitFor(() => expect(screen.getByTestId('sales-doc')).toBeInTheDocument())
+    expect(screen.getByTestId('sales-doc')).toHaveAttribute('data-media', 'a4')
+  })
 
   it('invalid/expired token: shows an actionable error instead of a blank page', async () => {
     mockFetch({ '/api/print/pages/tok': 'MISSING' })
