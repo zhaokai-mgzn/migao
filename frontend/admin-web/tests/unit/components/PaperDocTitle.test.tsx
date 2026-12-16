@@ -1,0 +1,43 @@
+// case_ids: UI-053, UI-061, UI-062
+// @vitest-environment jsdom
+
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { render, cleanup, screen } from '@testing-library/react'
+
+// 企业名替身可控（真实现读登录态 tenantName，缺失才回落设置读面 —— 异步，判据会被时序带成假红/假绿）
+const companyNameStub = vi.hoisted(() => ({ value: '' }))
+vi.mock('@/lib/use-company-name', () => ({ useCompanyName: () => companyNameStub.value }))
+
+import { PaperDocTitle } from '@/components/orders/PaperDocTitle'
+
+afterEach(() => {
+  cleanup()
+  companyNameStub.value = ''
+})
+
+describe('PaperDocTitle（纸面标题 = 公司名称 + 单据名，issue #9972）', () => {
+  it('公司名称与单据名渲染在同一标题行', () => {
+    companyNameStub.value = '米高布艺'
+    render(<PaperDocTitle title="报价单" />)
+    const title = screen.getByTestId('doc-title')
+    expect(title.textContent).toBe('米高布艺报价单')
+    // 企业名是标题行内的一段，不是上面另起的独立块
+    expect(screen.getByTestId('doc-company-name').parentElement).toBe(title)
+  })
+
+  it('公司名称缺失 ⇒ 只印单据名（不印空行、不编值）', () => {
+    render(<PaperDocTitle title="销售单" />)
+    expect(screen.getByTestId('doc-title').textContent).toBe('销售单')
+    expect(screen.queryByTestId('doc-company-name')).toBeNull()
+  })
+
+  it('调用方 className 可覆盖字号 / 字距（销售单 0.3em ≠ A4 0.5em）', () => {
+    companyNameStub.value = '米高布艺'
+    render(<PaperDocTitle title="销售单" className="text-left text-base tracking-[0.3em]" />)
+    const title = screen.getByTestId('doc-title')
+    expect(title.className).toContain('text-base')
+    expect(title.className).toContain('tracking-[0.3em]')
+    expect(title.className).not.toContain('text-xl')
+    expect(title.className).not.toContain('tracking-[0.5em]')
+  })
+})

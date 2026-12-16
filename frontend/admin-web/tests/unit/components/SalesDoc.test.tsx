@@ -1,8 +1,8 @@
 // case_ids: UI-062, UI-065
 // @vitest-environment jsdom
 
-import { describe, it, expect, vi } from 'vitest'
-import { render, cleanup, within } from '@testing-library/react'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { render, cleanup, screen, within } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 
 // 销售单纸面**不再读企业收款码**（issue #7589）。两处替身都为此：
@@ -15,7 +15,12 @@ const mockUsePaymentQrcodes = vi.fn((..._args: unknown[]) => ({
 vi.mock('@/lib/use-payment-qrcodes', () => ({
   usePaymentQrcodes: (...args: unknown[]) => mockUsePaymentQrcodes(...args),
 }))
-vi.mock('@/lib/use-company-name', () => ({ useCompanyName: () => '' }))
+// 纸面标题的企业名：替身可控（真实现读登录态 tenantName，缺失才回落设置读面 —— 异步）
+const companyNameStub = vi.hoisted(() => ({ value: '' }))
+vi.mock('@/lib/use-company-name', () => ({ useCompanyName: () => companyNameStub.value }))
+afterEach(() => {
+  companyNameStub.value = ''
+})
 
 import SalesDoc, {
   SALES_DOC_COLUMNS,
@@ -189,6 +194,14 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     // 单联可用高度 = 页长 − 上下边距 = 140 − 12 = 128mm；超出即裁（绝不跨联）
     expect(sheet()?.style.height).toBe('128mm')
     expect(sheet()?.style.overflow).toBe('hidden')
+  })
+
+  it('🔴 纸面标题 = 公司名称 + 单据名，同一行（issue #9972）', () => {
+    companyNameStub.value = '米高布艺'
+    render(<SalesDoc order={buildOrder()} shipments={NO_SHIPMENT} />)
+    const title = screen.getByTestId('doc-title')
+    expect(title.textContent).toBe('米高布艺销售单')
+    expect(screen.getByTestId('doc-company-name').parentElement).toBe(title)
   })
 
   it('① 红证：把三联纸的「只渲染一页」改坏（渲三份）⇒ 上面那条必红', () => {

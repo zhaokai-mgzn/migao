@@ -11,8 +11,8 @@ import { processingComboText } from '@/lib/processing-combo'
 // 纸面标题按**作业单两型**（issue #7891）：真值只有一份（`lib/processing-order.ts`），本组件不另写映射
 import { orderKindOf, workOrderDocTitleOf } from '@/lib/processing-order'
 import { printBodyFontPt, printContentInsetCss, printPageRule } from '@/lib/print-media'
-import { useCompanyName } from '@/lib/use-company-name'
 import { cn } from '@/lib/utils'
+import { PaperDocTitle } from './PaperDocTitle'
 import type { PrintTarget } from './index'
 import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/types'
 
@@ -216,7 +216,6 @@ export default function ProcessingDoc({
   // 打印只发生在客户端；SSR/首帧无 document，portal 前先等 mounted
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
-  const companyName = useCompanyName()
 
   if (!mounted) return null
 
@@ -305,12 +304,7 @@ export default function ProcessingDoc({
           </div>
         )}
         <div className="min-w-0 flex-1">
-          {companyName && (
-            <div className="text-center text-sm font-medium text-neutral-700 mb-0.5" data-testid="doc-company-name">
-              {companyName}
-            </div>
-          )}
-          <div className="text-center text-xl font-semibold tracking-[0.5em] mb-1">{docTitle}</div>
+          <PaperDocTitle title={docTitle} className="mb-1" />
           <table className="w-full border-collapse mb-2">
             <tbody>
               <tr>
