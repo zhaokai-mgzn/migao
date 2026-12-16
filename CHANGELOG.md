@@ -293,6 +293,17 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 打印站打印页不再整页空白：容器补上 `print-doc`，打印媒体下不再被隔离规则藏掉（2026-12-16，issue #9952）
+
+- 现象（2026-12-16 测试环境真机）：水洗唛任务服务端/终端都 `succeeded`，纸面**整页空白**。
+- 根因：各单据组件用 `@media print { body > *:not(.print-doc) { display: none !important } }` 做打印隔离，
+  而 `/print/<token>` 把单据嵌在一个**没有** `print-doc` 的容器里 ⇒ 打印媒体下容器被藏掉，单据本身 `display:block` 也没用。
+  影响面是**全部**单据目标（报价单 / 销售单 / 加工单 / 水洗唛），不是水洗唛独有。
+- 修法：打印页容器补共享标记类 `print-doc`（与各单据组件注释约定的口径一致）。
+- 判据：`frontend/admin-web/tests/unit/pages/print-station-page.test.tsx`（ST-021）覆盖四种 docTarget；
+  去掉 `print-doc` ⇒ 单测红；Playwright print 媒体下改前 `body.scrollHeight=0`、改后正文完整渲染。
+
+
 ### 测试域可把「本库没有、形态合法」的已印短码 302 到生产（2026-12-16，issue #9888）
 
 - 新增配置 `migao.worker.printed-code-fallback-origin`（env `PRINTED_CODE_FALLBACK_ORIGIN`，空 = 关闭，生产不配）。
