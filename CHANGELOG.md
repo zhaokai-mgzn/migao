@@ -4,6 +4,14 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 手机坐席能看顾客档案、关联或新建顾客了（2026-12-16，issue #9760）
+
+- 会话详情新增「顾客档案」栏：`new` = 新客户（未建档案），`old` = **老客户 · 姓名**（绑定后标题随之变成顾客姓名）；
+- 可**关联已有顾客**（按手机号/姓名搜索候选 → 选一位绑定）或**新建顾客档案**（姓名 + 可选手机号）；
+- 四个端点与 PC 工作台同一个：`GET /{id}/customer`、`GET /{id}/customer/candidates`、
+  `POST /{id}/customer/bind`、`POST /{id}/customer/create`；
+- 判据：`frontend/bmini-app/tests/seat-customer-profile.test.ts`（BM-076）。
+
 ### 手机坐席支持「交还智能客服」（2026-12-16，issue #9760）
 
 - 人工会话详情头部新增「交还 AI」按钮：结束当前人工接待并交还给智能客服（端点与 PC 同一个

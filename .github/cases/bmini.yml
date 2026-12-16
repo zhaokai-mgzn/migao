@@ -2543,3 +2543,28 @@ cases:
       ci:
         - bmini-app.yml
       verifies: []
+
+  - id: BM-076
+    legacy_id: ""
+    title: "手机坐席顾客档案：可见新/老客户、按候选关联、新建并绑定（端点同 PC）"
+    domains:
+      - bmini
+      - kf
+    tier: normal
+    tags: [bmini, seat, kf, customer, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "客服在手机上接待微信顾客时，需要看到这人是不是老客户；没有档案就点「关联顾客」或「新建顾客」。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·四个端点与 PC 同一个：读 `/{id}/customer`、候选 `/{id}/customer/candidates`（params.keyword）、关联 `/{id}/customer/bind`（body `{customerId}`）、新建 `/{id}/customer/create`（body `{name, phone?}`）。执行点 = frontend/bmini-app/tests/seat-customer-profile.test.ts"
+      - "判据 2·失败带服务端原因：`success=false` ⇒ `{ok:false, message}` 上屏。执行点 = 同上"
+    skip_reason: "[frontend-contract] jest + request stub（零 LLM / 零真机）；绑定后标题变化的端侧呈现随 bmini 构建腿验证"
+    merge_log: "2026-12-16 新增（issue #9760 第五片）。PC 工作台已有顾客档案；手机端补同一读写面。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/seat-customer-profile.test.ts"
+      ci:
+        - bmini-app.yml
+      verifies: []
