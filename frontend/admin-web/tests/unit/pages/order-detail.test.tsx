@@ -21,6 +21,17 @@ import dayjs from 'dayjs'
 import { markErrorToastShown } from '@/lib/api-error'
 import { printStationApi } from '@/lib/api-print-stations'
 
+// 打印设置（2026-12-16 简化）：技术参数/打印机登记默认收起 —— 读纸型明细前先展开。
+// 幂等：已展开时再点不会把它收起（设置面板跨单据切换保持展开）。
+function openPrintSettings() {
+  const toggle = screen.getByTestId('print-settings-toggle')
+  if (toggle.getAttribute('aria-expanded') !== 'true') fireEvent.click(toggle)
+}
+function printPreviewMedia() {
+  openPrintSettings()
+  return screen.getByTestId('print-preview-media')
+}
+
 // Mock API
 const mockGetOrder = vi.fn()
 // 发货读面（issue #5651 收口）：销售单数量列消费的**实发**来源 —— 详情页加载订单时一并取
@@ -573,11 +584,11 @@ describe('OrderDetailPage', () => {
 
       // 默认销售单（三联纸 241×140）
       expect(screen.getByTestId('print-preview-doc-sales')).toHaveAttribute('aria-pressed', 'true')
-      expect(screen.getByTestId('print-preview-media')).toHaveTextContent('241mm × 140mm')
+      expect(printPreviewMedia()).toHaveTextContent('241mm × 140mm')
 
       // 换成报价单：预览与纸型跟着换，但**仍然没出纸**
       await user.click(screen.getByTestId('print-preview-doc-quotation'))
-      expect(screen.getByTestId('print-preview-media')).toHaveTextContent('210mm × 297mm')
+      expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
       expect(printSpy).not.toHaveBeenCalled()
 
       await user.click(screen.getByTestId('print-preview-print'))
@@ -615,7 +626,7 @@ describe('OrderDetailPage', () => {
       expect(screen.getByTestId('print-preview-doc-labels')).toHaveTextContent('水洗唛')
       // A4 加工单的纸型读数
       await user.click(screen.getByTestId('print-preview-doc-processing'))
-      expect(screen.getByTestId('print-preview-media')).toHaveTextContent('210mm × 297mm')
+      expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
 
       // ---- 联合打印：勾选面板默认只勾当前这份，可全选，然后逐张出纸 ----
       await user.click(screen.getByTestId('print-batch-entry'))
@@ -680,6 +691,7 @@ describe('OrderDetailPage', () => {
 
     // 逐张引导里打印站入口仍在（不是只在普通预览里才有）
     expect(await screen.findByTestId('print-station-picker')).toBeInTheDocument()
+    await user.click(await screen.findByTestId('print-station-toggle'))
     await user.selectOptions(
       screen.getByTestId('print-station-select'),
       '5::HP LaserJet Pro MFP M126a',
@@ -809,6 +821,9 @@ describe('OrderDetailPage', () => {
       const user = userEvent.setup()
       await screen.findAllByText(mockOrder.orderNo)
       await user.click(screen.getByTestId('order-print-entry'))
+      // 主面不摆技术参数；销售单的 PDF 两段式在按钮旁明说（2026-12-16 简化）
+      expect(screen.queryByTestId('print-preview-media')).toBeNull()
+      expect(screen.getByTestId('print-preview-hint')).toHaveTextContent('生成 PDF 并在新标签页打开')
       await user.click(screen.getByTestId('print-preview-print'))
 
       // 抓的是**预览纸框**（同一个 SalesDoc 实例），3 倍放大（≈288dpi）
@@ -954,13 +969,13 @@ describe('OrderDetailPage', () => {
       expect(screen.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'false')
       expect(screen.getByTestId('print-media-option-a4')).toHaveTextContent('A4')
       expect(choice).not.toHaveTextContent('continuous-241x140')
-      expect(screen.getByTestId('print-preview-media')).toHaveTextContent('241mm × 140mm')
+      expect(printPreviewMedia()).toHaveTextContent('241mm × 140mm')
       expect(screen.getByTestId('sales-doc')).toHaveAttribute('data-media', 'continuous-241x140')
 
       // ② 切 A4：预览纸框 / 预览里的 SalesDoc / 单据标签行 三处一起变，并写本机偏好
       await user.click(screen.getByTestId('print-media-option-a4'))
       expect(screen.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
-      expect(screen.getByTestId('print-preview-media')).toHaveTextContent('210mm × 297mm')
+      expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
       expect(screen.getByTestId('sales-doc')).toHaveAttribute('data-media', 'a4')
       expect(screen.getByTestId('print-preview-doc-sales')).toHaveTextContent('210×297mm')
       expect(localStorage.getItem(SALES_PRINT_MEDIA_STORAGE_KEY)).toBe('a4')
@@ -980,7 +995,7 @@ describe('OrderDetailPage', () => {
       await screen.findAllByText(mockOrder.orderNo)
       await user2.click(screen.getByTestId('order-print-entry'))
       expect(screen.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
-      expect(screen.getByTestId('print-preview-media')).toHaveTextContent('210mm × 297mm')
+      expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
       expect(screen.getByTestId('sales-doc')).toHaveAttribute('data-media', 'a4')
     } finally {
       printSpy.mockRestore()
@@ -997,7 +1012,7 @@ describe('OrderDetailPage', () => {
     await screen.findAllByText(mockOrder.orderNo)
     await user.click(screen.getByTestId('order-print-entry'))
     expect(screen.getByTestId('print-media-option-continuous-241x140')).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByTestId('print-preview-media')).toHaveTextContent('241mm × 140mm')
+    expect(printPreviewMedia()).toHaveTextContent('241mm × 140mm')
     expect(screen.getByTestId('sales-doc')).toHaveAttribute('data-media', 'continuous-241x140')
   })
 
@@ -1010,7 +1025,7 @@ describe('OrderDetailPage', () => {
     expect(screen.getByTestId('print-media-choice')).toBeInTheDocument()
     await user.click(screen.getByTestId('print-preview-doc-quotation'))
     expect(screen.queryByTestId('print-media-choice')).toBeNull()
-    expect(screen.getByTestId('print-preview-media')).toHaveTextContent('210mm × 297mm')
+    expect(printPreviewMedia()).toHaveTextContent('210mm × 297mm')
   })
 
   it('联合打印里的销售单也遵守当前选择的纸型（issue #9868）', async () => {

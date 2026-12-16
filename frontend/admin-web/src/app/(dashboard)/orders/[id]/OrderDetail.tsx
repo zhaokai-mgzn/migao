@@ -775,6 +775,12 @@ export default function OrderDetailPage() {
         onMediaChange={previewTarget === 'sales' ? selectSalesMedia : undefined}
         // 单据标签行的纸型读数跟当前选择走（销售单切 A4 后标签行也显示 210×297mm）
         mediaOf={printMediaOf}
+        // 销售单走 PDF 通道（issue #9864）：按钮旁事前说清两段式，避免「点了没反应」的错觉
+        printHint={
+          previewTarget === 'sales'
+            ? '销售单会生成 PDF 并在新标签页打开，再点新页面右上角打印即可'
+            : undefined
+        }
         onPrint={() => previewTarget && printDoc(previewTarget)}
         onClose={() => {
           // 关层 = 连带结束联合打印（否则下一次打开还在「第 2/3 张」里，商家会以为要接着打）

@@ -22,6 +22,12 @@ import { test, expect } from '../../fixtures'
 
 const ORDER_ID = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'
 
+/** 打开「打印设置」（技术参数/打印机登记默认收起；2026-12-16 界面简化） */
+async function openPrintSettings(page: import('@playwright/test').Page) {
+  const toggle = page.getByTestId('print-settings-toggle')
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+}
+
 const buildItems = (count: number) =>
   Array.from({ length: count }, (_, i) => ({
     id: `item-${i + 1}`,
@@ -230,6 +236,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
 
     await page.getByTestId('order-print-entry').click()
     await expect(page.getByTestId('print-preview')).toBeVisible()
+    await openPrintSettings(page)
     // 默认 = 针式连续纸 241×140（选择器可见、可点、文案不露介质 id）
     const choice = page.getByTestId('print-media-choice')
     await expect(choice).toBeVisible()
@@ -255,6 +262,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(page.getByTestId('order-print-entry')).toBeVisible()
     await page.getByTestId('order-print-entry').click()
     await expect(page.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
+    await openPrintSettings(page)
     await expect(page.getByTestId('print-preview-media')).toContainText('210mm × 297mm')
 
     // 点打印 ⇒ 新标签页 PDF 的 MediaBox 是 A4（595.28 × 841.89pt，/Count 1），不退回 241×140
@@ -324,6 +332,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(page.getByTestId('print-preview-doc-shipment')).toHaveCount(0)
     await expect(page.getByTestId('print-preview-doc-processing')).toHaveCount(0)
     await expect(page.getByTestId('print-preview-doc-labels')).toHaveCount(0)
+    await openPrintSettings(page)
 
     // 换单据 = 换预览：纸型读数跟着换（销售单三联纸 241×140 → 报价单 A4 210×297）
     await expect(page.getByTestId('print-preview-media')).toContainText('241mm × 140mm')
@@ -385,6 +394,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await mockOrderApi(page, baseOrder(8))
     await page.goto(`/orders/${ORDER_ID}`)
     await page.getByTestId('order-print-entry').click()
+    await openPrintSettings(page)
 
     const media = page.getByTestId('print-preview-media')
     await expect(media).toContainText('241mm × 140mm')

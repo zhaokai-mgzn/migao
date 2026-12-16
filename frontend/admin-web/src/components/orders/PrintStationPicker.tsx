@@ -40,6 +40,8 @@ export default function PrintStationPicker({
   const [selected, setSelected] = useState('')
   const [sending, setSending] = useState(false)
   const [notice, setNotice] = useState('')
+  // 默认收起（2026-12-16 界面简化）：只露出「打印站打印」入口，点开才出现打印机下拉 + 发送。
+  const [open, setOpen] = useState(false)
 
   // 换单据（联合打印逐张 / 预览切换）⇒ 上一张的「已发送」回执不再对应当前这张
   useEffect(() => {
@@ -114,24 +116,43 @@ export default function PrintStationPicker({
   }
 
   return (
-    <span className="inline-flex items-center gap-1" data-testid="print-station-picker">
-      <select
-        value={selected}
-        onChange={(event) => setSelected(event.target.value)}
-        data-testid="print-station-select"
-        aria-label="选择打印站打印机"
-        className={SELECT_CONTROL}
+    <span className="inline-flex flex-wrap items-center gap-1" data-testid="print-station-picker">
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        data-testid="print-station-toggle"
       >
-        <option value="">打印站打印…</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-      <Button variant="secondary" size="sm" onClick={() => void send()} loading={sending} data-testid="print-station-send">
-        发送
+        打印站打印
       </Button>
+      {open && (
+        <>
+          <select
+            value={selected}
+            onChange={(event) => setSelected(event.target.value)}
+            data-testid="print-station-select"
+            aria-label="选择打印站打印机"
+            className={SELECT_CONTROL}
+          >
+            <option value="">选择打印机…</option>
+            {options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void send()}
+            loading={sending}
+            data-testid="print-station-send"
+          >
+            发送
+          </Button>
+        </>
+      )}
       {notice && (
         <span className="text-xs text-neutral-500" data-testid="print-station-notice">
           {notice}
