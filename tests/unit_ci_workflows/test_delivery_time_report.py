@@ -75,6 +75,13 @@ mod = _load_module()
 # ⇒ 在 UTC 的上午跑「12:00–13:00」这类**未来窗口**时，刚写出的夹具 mtime < lo 会被跳过 = 0 步 = exit 3
 # （实测 CI：3 条测试红，本地 CST 绿 —— 同一份代码两种结果）。
 BASE = _dt.datetime.now().replace(second=0, microsecond=0) - _dt.timedelta(hours=3)
+# 🔴 1 小时窗口**不能跨日**：`_UNTIL_TIME` 只有 HH:MM，跨日时 `--until` 会落到比 `--since` 更早的
+# 同一日期上 ⇒ `resolve_window` 抛 ValueError ⇒ exit 2（不是用例期望的 3/0）。
+# 实测（CI 跑 UTC，2026-12-16 02:15Z = 10:15 +08）：now-3h = 前一天 23:15，`--until` = 00:15
+# ⇒ `test_delivery_time_report.py` **6 failed**；本机 CST 同一份代码全绿（时区依赖，非业务回归）。
+# 判据：`TZ=UTC python3 -m pytest tests/unit_ci_workflows/test_delivery_time_report.py -q`。
+if BASE.hour == 23:
+    BASE = BASE.replace(hour=22, minute=0)
 LO_MS = int(BASE.timestamp() * 1000)
 HI_MS = LO_MS + 60 * 60 * 1000
 _UNTIL_TIME = (BASE + _dt.timedelta(hours=1)).strftime("%H:%M")
