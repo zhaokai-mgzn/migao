@@ -204,6 +204,19 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     expect(screen.getByTestId('doc-company-name').parentElement).toBe(title)
   })
 
+  it('🔴 销售单标题居中，和报价单一致（issue #9975）：单号 · 日期另起居中一行', () => {
+    companyNameStub.value = '米高布艺'
+    render(<SalesDoc order={buildOrder()} shipments={NO_SHIPMENT} />)
+    const title = screen.getByTestId('doc-title')
+    expect(title).toHaveClass('text-center')
+    expect(title).not.toHaveClass('text-left')
+    // 单号 · 日期在标题下方居中一行（不是顶在标题右侧把标题挤到左边）
+    const meta = title.nextElementSibling
+    expect(meta?.textContent).toContain('单号 CSO260926-0001')
+    expect(meta?.className).toContain('text-center')
+    expect(meta?.className).not.toContain('text-left')
+  })
+
   it('① 红证：把三联纸的「只渲染一页」改坏（渲三份）⇒ 上面那条必红', () => {
     render(<SalesDoc order={buildOrder()} shipments={NO_SHIPMENT} />)
     const sheets = document.querySelectorAll('.sales-sheet')

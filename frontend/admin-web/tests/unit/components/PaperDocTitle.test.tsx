@@ -31,7 +31,7 @@ describe('PaperDocTitle（纸面标题 = 公司名称 + 单据名，issue #9972�
     expect(screen.queryByTestId('doc-company-name')).toBeNull()
   })
 
-  it('调用方 className 可覆盖字号 / 字距（销售单 0.3em ≠ A4 0.5em）', () => {
+  it('调用方 className 只覆盖字号 / 字距；对齐恒居中（销售单曾左对齐，issue #9975）', () => {
     companyNameStub.value = '米高布艺'
     render(<PaperDocTitle title="销售单" className="text-left text-base tracking-[0.3em]" />)
     const title = screen.getByTestId('doc-title')
@@ -39,5 +39,8 @@ describe('PaperDocTitle（纸面标题 = 公司名称 + 单据名，issue #9972�
     expect(title.className).toContain('tracking-[0.3em]')
     expect(title.className).not.toContain('text-xl')
     expect(title.className).not.toContain('tracking-[0.5em]')
+    // 对齐固定居中：调用方传 text-left 也不能把它左对齐
+    expect(title.className).toContain('text-center')
+    expect(title.className).not.toContain('text-left')
   })
 })

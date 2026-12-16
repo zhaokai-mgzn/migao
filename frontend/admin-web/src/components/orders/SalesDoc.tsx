@@ -51,7 +51,7 @@ import type { Order, OrderItem } from '@/types'
  *
  * ## 制式（四段，逐条对实证 #4）
  *
- * ① 表头：企业名称 + 销售单 / 单号 · 日期（**占满整行**）+ 客户 / 电话 / 地址 / 订货电话 ——
+ * ① 表头：公司名称 + 销售单（**居中标题**）/ 单号 · 日期（居中一行）+ 客户 / 电话 / 地址 / 订货电话 ——
  *    左上角那块作业单扫码报工码自 issue #7891 起**迁到加工单**纸面（见下「码已迁到加工单纸面」）；
  * ② 明细：{@link SALES_DOC_COLUMNS}（序号 | 货号 | 颜色 | 门幅 | 帘种 | 数量 | 单位 | 单价 | 金额）——
  *    **商品行粒度**（与报价单的「按套」粒度**不是同一个数据投影**，不许互套）；
@@ -116,7 +116,7 @@ import type { Order, OrderItem } from '@/types'
  *
  * 销售单负责「**随货给客户**」，扫码报工属**车间** ⇒ 码**不上本单**：issue #7530 加在左上角的
  * 整块码（`sales-work-order-qr` / `-svg` / `-label`）连同 `processingOrder` prop 一并退场，
- * 抬头恢复成「企业名称 + 销售单 / 单号 · 日期」**占满整行**（不再为码块留左侧位置）。
+ * 抬头恢复成「公司名称 + 销售单（居中）/ 单号 · 日期（居中一行）」**占满整行**（不再为码块留左侧位置）。
  *
  * 码现在由**加工单纸面**（`components/orders/ProcessingDoc.tsx`，同一批已落地「左上角扫码报工码」
  * 一节）承载 —— 原来属于本单的两条口径随码迁过去，**不在本文件复述**（同一件事两处各写一份会漂）：
@@ -271,16 +271,15 @@ export default function SalesDoc({
         data-testid="sales-sheet"
         style={sheetHeightMm !== null ? { height: `${sheetHeightMm}mm`, overflow: 'hidden' } : undefined}
       >
-        {/* ===== ① 表头（issue #7219：企业名称；issue #7891：抬头占满整行，码已迁到加工单；issue #9972：标题 = 企业名 + 单据名） ===== */}
+        {/* ===== ① 表头（issue #7219：企业名称；issue #7891：抬头占满整行，码已迁到加工单；
+            issue #9972：标题 = 企业名 + 单据名；issue #9975：标题居中、单号 · 日期另起一行） ===== */}
         {/* 码块（issue #7530 的左上角扫码报工码）自 issue #7891 起**不上销售单** ⇒ 抬头不再为它
-            留左侧位置：企业名称 / 销售单 / 单号 · 日期 直接占满整行（单联 128mm 的版面预算见文件头）。 */}
+            留左侧位置（单联 128mm 的版面预算见文件头）。 */}
         <div className="mb-1">
-          <div className="flex items-baseline justify-between border-b border-neutral-400 pb-1">
-            <PaperDocTitle title="销售单" className="text-left text-base tracking-[0.3em]" />
-            <span className="text-[0.9em] text-neutral-600">
-              单号 {docNo}
-              {date ? ` · ${date}` : ''}
-            </span>
+          <PaperDocTitle title="销售单" className="mb-0.5 text-base tracking-[0.3em]" />
+          <div className="border-b border-neutral-400 pb-1 text-center text-[0.9em] text-neutral-600">
+            单号 {docNo}
+            {date ? ` · ${date}` : ''}
           </div>
         </div>
 
