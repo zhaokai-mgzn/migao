@@ -21,14 +21,14 @@
  * 而「没有这个数」「这一行没发」「整单没发」是**三件不同的事**（同族：缺口金额栏标「未采集」
  * 而不是 `0.00`，见 `SalesDoc.tsx` 的 `SALES_DOC_MONEY_GAPS`）。
  *
- * ## 四态（每一态都**可判**，且纸面文案两两不同 —— 守卫判红的是「合并成一种显示」）
+ * ## 四态（每一态都**可判**，且口径文案两两不同 —— 守卫判红的是「合并成一种显示」）
  *
  * | 态 | 判定 | 数量列印什么 |
  * |---|---|---|
  * | `shipped` | 有实发，且每一行都发齐（实发 ≥ 下单） | 实发数量 |
  * | `partial` | 有实发，但存在行未发 / 未发齐 | 有实发的行印实发；未发行**显式**标「未发」 |
- * | `not-shipped` | 一条实发明细都没有（含「只打了包」） | 订单数量（单据上标明基准） |
- * | `unavailable` | 读面**没取到**（`null`/`undefined`）—— **不是**「未发货」 | 订单数量 + 标明「发货明细未取到」 |
+ * | `not-shipped` | 一条实发明细都没有（含「只打了包」） | 订单数量（口径说明自 issue #9977 起不上纸） |
+ * | `unavailable` | 读面**没取到**（`null`/`undefined`）—— **不是**「未发货」 | 订单数量（同上；四态仍分开判定） |
  *
  * 🔴 `unavailable` 必须与 `not-shipped` 分开：把「取不到数据」显示成「未发货」就是
  * **用缺数据冒充业务状态**（把网络事故读成业务事实），而纸面是要拿去对账的。
@@ -93,14 +93,15 @@ export const SALES_QTY_STATES = ['shipped', 'partial', 'not-shipped', 'unavailab
 export type SalesQtyState = (typeof SALES_QTY_STATES)[number]
 
 /**
- * 每一态**印在纸上的口径说明**（唯一来源，纸面直接渲染它）。
- * 🔴 四句必须两两不同：合并任意两句 ⇒ 纸面再也判不出「这个数是实发还是下单数量」。
+ * 每一态的**口径说明字面量**（唯一来源；销售单纸面自 issue #9977 起不再渲染这些说明，
+ * 保留给判定 / 诊断）。
+ * 🔴 四句必须两两不同：合并任意两句 ⇒ 四态判定丢失（sales-shipment.test.ts 钉住）。
  */
 export const SALES_QTY_BASIS: Record<SalesQtyState, string> = {
   shipped: '数量列 = 实发数量（已发货）',
   partial: '数量列 = 实发数量（部分发货；未发行的数量列标「未发」）',
   'not-shipped': '未发货：数量列 = 订单数量（尚无可核的实发）',
-  // ⚠️ 纸面文案**不带 markdown 强调**（`**`）—— 它直接印在纸上，不经渲染器
+  // ⚠️ 口径文案**不带 markdown 强调**（`**`）—— 它（曾）直接印在纸上，不经渲染器
   // （守卫 `tests/unit/lib/copy-no-markdown-emphasis.test.ts`：带标记的文案必须登记接渲染器）
   unavailable: '发货明细未取到：数量列 = 订单数量（不是实发口径）',
 }
@@ -119,7 +120,7 @@ export interface SalesQtyCell {
 
 export interface SalesQtyResolution {
   state: SalesQtyState
-  /** 纸面口径说明（= {@link SALES_QTY_BASIS}[state]，直接渲染） */
+  /** 口径说明（= {@link SALES_QTY_BASIS}[state]；issue #9977 起不上销售单纸面） */
   basisLabel: string
   /** 与订单行**同序**的逐行取值 */
   cells: SalesQtyCell[]
