@@ -95,7 +95,7 @@ export default function PrintPage() {
         return
       }
       if (!pageInfo) {
-        setError('打印链接无效或已过期，请在 MIGAO 里重新打印')
+        setError('打印链接无效或已过期，请回生意管家重新打印')
         return
       }
       setInfo(pageInfo)
@@ -125,7 +125,7 @@ export default function PrintPage() {
         return
       }
       if (!orderData) {
-        setError('读取单据失败，请在 MIGAO 里重新打印')
+        setError('读取单据失败，请回生意管家重新打印')
         return
       }
       setOrder(orderData)
@@ -164,7 +164,7 @@ export default function PrintPage() {
     try {
       box = printPageBoxMm(info.mediaId as PrintMediaId)
     } catch {
-      setError(`纸型 ${info.mediaId} 没有登记版面尺寸，请在 MIGAO 里换一种纸张后重试`)
+      setError(`纸型 ${info.mediaId} 没有登记版面尺寸，请在生意管家里换一种纸张后重试`)
       return
     }
     const markReady = () => {

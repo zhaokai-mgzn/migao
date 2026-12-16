@@ -298,7 +298,7 @@ export default function ProcessingOrderBlock({
 
       {!loading && notFound && neededKind === null && isImportedHistory && (
         <p className="mt-2 text-sm text-neutral-400" data-testid="processing-order-imported-history">
-          该订单无需作业单 —— 它是从旧系统导入的历史订单（已完成归档），不需要在 MIGAO 里再派单/裁剪。
+          该订单无需作业单 —— 它是从旧系统导入的历史订单（已完成归档），不需要在生意管家里再派单/裁剪。
         </p>
       )}
 

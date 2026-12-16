@@ -77,7 +77,7 @@ describe('用户可见文案不得含内部词汇 / 研发腔（#5565 · #5576 �
 
   it('规则表不许被悄悄删空（九条一条都不许少；每条必须给得出可行动的出口）', () => {
     expect(RULES.map((r) => r.id)).toEqual([
-      'R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R12',
+      'R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R12', 'R13',
     ])
     for (const rule of RULES) {
       expect(rule.name.length, `${rule.id} 缺名字`).toBeGreaterThan(1)
@@ -111,6 +111,9 @@ describe('用户可见文案不得含内部词汇 / 研发腔（#5565 · #5576 �
     expect(fires('本页宁可不查，也不做「一次拉全量」的假方便')).toContain('R1')
     expect(fires('「剩余米数」是派生值（= 入库米数 − 已派工消耗）')).toContain('R2')
     expect(fires('（issue #4886）；')).toContain('R3')
+    // R13（#9949）：品牌名写英文旧名 MIGAO ⇒ 红；邮箱里的 migao 不算品牌
+    expect(fires('在 MIGAO 的打印预览里重新打印')).toContain('R13')
+    expect(fires('zhangsan@migao')).not.toContain('R13')
     expect(fires('净窗高 > 超高阈值（`oversize_height_threshold`）')).toContain('R4')
     expect(fires('**高方向**的卷边量（引擎 `HEM_MARGIN`）')).toContain('R5')
     expect(fires('（L2）每平方米成品用掉多少米布')).toContain('R6')
