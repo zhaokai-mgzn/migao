@@ -34,6 +34,14 @@ describe('PrintStationPicker 打印站打印机选择（issue #9871）', () => {
 
     render(<PrintStationPicker docTarget="processing" orderId="order-1" mediaId="a4" />)
 
+    // 默认收起：只露出「打印站打印」按钮，不摆下拉与发送（2026-12-16 界面简化）
+    const toggle = await screen.findByTestId('print-station-toggle')
+    expect(toggle).toHaveTextContent('打印站打印')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByTestId('print-station-select')).toBeNull()
+    await userEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+
     await waitFor(() =>
       expect(screen.getByText('HP LaserJet Pro MFP M126a · 客服6电脑')).toBeInTheDocument(),
     )
@@ -72,6 +80,7 @@ describe('PrintStationPicker 打印站打印机选择（issue #9871）', () => {
     render(
       <PrintStationPicker docTarget="sales" orderId="order-1" mediaId="a4" onSent={onSent} />,
     )
+    await userEvent.click(await screen.findByTestId('print-station-toggle'))
     await screen.findByTestId('print-station-send')
     await userEvent.selectOptions(
       screen.getByTestId('print-station-select'),
@@ -87,6 +96,7 @@ describe('PrintStationPicker 打印站打印机选择（issue #9871）', () => {
     mockedList.mockResolvedValue({ data: { data: [onlineStation] } } as never)
 
     render(<PrintStationPicker docTarget="sales" orderId="order-1" mediaId="a4" />)
+    await userEvent.click(await screen.findByTestId('print-station-toggle'))
     await screen.findByTestId('print-station-send')
     await userEvent.click(screen.getByTestId('print-station-send'))
 
