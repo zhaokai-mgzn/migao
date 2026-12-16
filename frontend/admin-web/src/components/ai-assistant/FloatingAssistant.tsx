@@ -1,13 +1,14 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { X, Bot, Maximize2, Minimize2, Minus, Expand, GripHorizontal, MoveDiagonal, ChevronLeft, ChevronRight } from 'lucide-react'
+import { X, Maximize2, Minimize2, Minus, Expand, GripHorizontal, MoveDiagonal, ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { AI_ROLES } from '@/config/ai-roles'
 import { useChatStore } from '@/store/chat'
 import SessionList from '@/components/chat/SessionList'
 import ChatArea from '@/components/chat/ChatArea'
 import MibaoChatPanel from '@/components/business/MibaoChatPanel'
+import { MibaoLogo } from '@/components/icons/MibaoLogo'
 
 // 最小化浮窗尺寸（UI-021）— 参照主流 AI 助手/客服聊天浮窗（Intercom/Zendesk/Crisp 等）竖版比例：
 // 宽默认 400；高按视口自适应（默认 ≥600、上限 760），且可通过底部/右下角把手继续调整到贴满视口
@@ -326,7 +327,7 @@ export default function FloatingAssistant() {
                 )}
               >
                 <div className="flex items-center gap-2">
-                  <span className="text-lg flex-shrink-0">🤖</span>
+                  <MibaoLogo size={24} className="flex-shrink-0" />
                   <span className="text-sm font-semibold text-white">{`黄金策 · ${AI_ROLES.mibao}`}</span>
                 </div>
                 <div className="flex items-center gap-1">
@@ -391,7 +392,7 @@ export default function FloatingAssistant() {
             onMouseDown={handleFloatMouseDown}
           >
             <div className="flex items-center gap-1.5">
-              <span className="text-sm">🤖</span>
+              <MibaoLogo size={20} className="flex-shrink-0" />
               <span className="text-xs font-semibold text-white">黄金策</span>
             </div>
             <div className="flex items-center gap-1">
@@ -457,8 +458,8 @@ export default function FloatingAssistant() {
             className={cn(
               'relative w-10 h-10 rounded-full',
               'flex items-center justify-center',
-              'bg-gradient-to-br from-primary-600 to-primary-500 text-white shadow-float',
-              'hover:from-primary-700 hover:to-primary-600 hover:shadow-float hover:scale-110',
+              'shadow-float',
+              'hover:shadow-float hover:scale-110',
               'active:scale-95',
               'transition-all duration-200 ease-in-out',
             )}
@@ -466,7 +467,7 @@ export default function FloatingAssistant() {
           >
             {/* 呼吸光环 */}
             <span className="absolute inset-0 rounded-full bg-primary-500/40 animate-ping" style={{ animationDuration: '2.4s' }} />
-            <Bot className="relative w-5 h-5" />
+            <MibaoLogo size={40} className="relative rounded-full" />
           </button>
 
           {/* 「隐藏到右侧」角标（issue #9498）：**长在浮球上** —— 贴在右上角、压住球面 8px，

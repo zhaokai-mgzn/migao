@@ -43,4 +43,10 @@ describe('WelcomePanel 品牌称呼（issue #6525）', () => {
     render(createElement(WelcomePanel))
     expect(screen.queryByText(/米宝|小布/)).toBeNull()
   })
+
+  it('欢迎面板使用黄金策品牌机器人 MibaoLogo，不再出现 🤖 emoji', () => {
+    const { container } = render(createElement(WelcomePanel))
+    expect(screen.getByTestId('mibao-logo')).toBeInTheDocument()
+    expect(container.textContent).not.toContain('🤖')
+  })
 })

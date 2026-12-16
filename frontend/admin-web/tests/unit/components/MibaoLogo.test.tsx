@@ -31,10 +31,14 @@ describe('MibaoLogo（黄金策 AI 助手图标）', () => {
     expect(svg.getAttribute('class')).toBe('h-4 w-4')
   })
 
-  it('渐变定义随组件自带（不依赖外部资源），且不暴露可读文本', () => {
+  it('自带品牌渐变底与机器人部件（天线 / 面罩 / 双眼 / 微笑），不依赖外部资源', () => {
     const { container } = render(<MibaoLogo />)
     const gradientIds = Array.from(container.querySelectorAll('linearGradient')).map((g) => g.id)
-    expect(gradientIds).toEqual(['mb-head', 'mb-face'])
+    expect(gradientIds).toEqual(['mb-bg', 'mb-face', 'mb-visor'])
+    expect(container.querySelectorAll('[data-part="antenna"]')).toHaveLength(1)
+    expect(container.querySelectorAll('[data-part="visor"]')).toHaveLength(1)
+    expect(container.querySelectorAll('[data-part="eye"]')).toHaveLength(2)
+    expect(container.querySelectorAll('[data-part="smile"]')).toHaveLength(1)
     expect(container.textContent).toBe('')
   })
 })

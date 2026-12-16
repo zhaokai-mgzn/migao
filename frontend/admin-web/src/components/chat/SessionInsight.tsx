@@ -14,9 +14,9 @@
  */
 import { useState, useMemo, useCallback, type ComponentType, type ReactNode } from 'react'
 import { AI_ROLES } from '@/config/ai-roles'
+import { MibaoLogo } from '@/components/icons/MibaoLogo'
 import {
   X,
-  Bot,
   AlertTriangle,
   CheckCircle2,
   XCircle,
@@ -224,9 +224,7 @@ export default function SessionInsight({
           {/* ─── 概览：黄金策身份 + 会话状态 ─── */}
           <div className="px-4 py-3 border-b border-neutral-100">
             <div className="flex items-center gap-2.5">
-              <span className="w-8 h-8 rounded-lg bg-primary-50 text-primary-600 flex items-center justify-center flex-shrink-0">
-                <Bot className="w-[18px] h-[18px]" />
-              </span>
+              <MibaoLogo size={32} className="flex-shrink-0 rounded-full shadow-sm" />
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-neutral-800 leading-tight">{`黄金策 · ${AI_ROLES.mibao}`}</p>
                 <p className="text-[10px] text-neutral-400 mt-0.5">商品 · 订单 · 售后 · 客户 · 数据</p>

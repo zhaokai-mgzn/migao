@@ -112,6 +112,12 @@ describe('SessionInsight 会话简报', () => {
     expect(screen.getByText('办理结果')).toBeInTheDocument()
   })
 
+  it('黄金策身份区使用品牌机器人 MibaoLogo，不再出现 🤖 emoji', () => {
+    const { container } = render(<SessionInsight isOpen onClose={vi.fn()} />)
+    expect(screen.getByTestId('mibao-logo')).toBeInTheDocument()
+    expect(container.textContent).not.toContain('🤖')
+  })
+
   it('会话结论为业务语言：聚合查询 + 失败原因 + 待确认提示', () => {
     render(<SessionInsight isOpen onClose={vi.fn()} />)
     expect(screen.getByText('查询了 1 笔订单')).toBeInTheDocument()
