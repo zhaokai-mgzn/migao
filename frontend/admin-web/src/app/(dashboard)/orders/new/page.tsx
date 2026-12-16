@@ -1788,11 +1788,12 @@ export default function NewOrderPage() {
       if (line.unitPrice == null || line.unitPrice <= 0) {
         e[`${prefix}_unitPrice`] = '单价须大于 0'
       }
-      // **本单手工加工费组合行**（issue #9835 第 2 项）：名称必填、单价须为不小于 0 的数字。
+      // **本单手工加工费行**（issue #9835 第 2 项；issue #9985 加单位 / 数量）：
+      // 名称 / 单位必填、单价须为不小于 0 的数字、数量须大于 0。
       // 错误键按行 id + 行内 row.id 定位（`LineItemBlock` 就地渲染同键），可行动文案直说缺什么。
       for (const row of line.processingFeeManualRows ?? []) {
         if (row.name.trim() === '') {
-          e[`${prefix}_manualFee_${row.id}_name`] = '请输入加工费组合名称'
+          e[`${prefix}_manualFee_${row.id}_name`] = '请输入加工费名称'
         }
         if (
           row.unitPrice == null ||
@@ -1800,6 +1801,16 @@ export default function NewOrderPage() {
           row.unitPrice < 0
         ) {
           e[`${prefix}_manualFee_${row.id}_price`] = '加工费单价须为不小于 0 的数字'
+        }
+        if ((row.unit ?? '').trim() === '') {
+          e[`${prefix}_manualFee_${row.id}_unit`] = '请输入单位'
+        }
+        if (
+          row.quantity == null ||
+          !Number.isFinite(row.quantity) ||
+          row.quantity <= 0
+        ) {
+          e[`${prefix}_manualFee_${row.id}_quantity`] = '加工费数量须大于 0'
         }
       }
       // 整卷售卖（issue #5846）：这里**只**做边界校验 —— 用户 2026-10-01 二次裁定

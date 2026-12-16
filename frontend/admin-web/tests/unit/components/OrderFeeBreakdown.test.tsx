@@ -256,4 +256,37 @@ describe('OrderFeeBreakdown（订单详情页费用构成，issue #5843）', () 
       '全遮光雪尼尔13.3 米 × ¥10.00/米 + 手工加工费 ¥66.50 = ¥199.50'
     )
   })
+
+  it('#9985 非按米计费的自定义加工费：显示单位 / 数量，金额按服务端（不乘米数）', () => {
+    render(
+      <OrderFeeBreakdown
+        items={[
+          makeItem({
+            // 组合 10 × 13.3 = 133.00 + 手工 50 × 2 套 = 100.00 ⇒ 行加工费 233.00
+            processingFee: 233,
+            processingInfo: {
+              processingFeeDetail: {
+                composition: '韩褶 + 定型',
+                unit_price: 10,
+                meters: 13.3,
+                fee_source: 'matched',
+                amount: 233,
+                manual_fee_rows: [
+                  { name: '安装费', unit_price: 50, unit: '套', quantity: 2, amount: 100 },
+                ],
+                manual_fee_total: 100,
+              },
+            },
+          }),
+        ]}
+        goodsTotal={245.14}
+        orderTotal={478.14}
+      />
+    )
+
+    expect(screen.getByTestId('fee-breakdown-manual-row').textContent).toBe(
+      '安装费2 套 × ¥50.00/套 = ¥100.00'
+    )
+    expect(screen.getByTestId('fee-breakdown-processing').textContent).toBe('¥233.00')
+  })
 })

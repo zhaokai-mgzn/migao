@@ -466,6 +466,9 @@ describe('本单手工加工费组合行（issue #9835 第 2 项）', () => {
       {
         key: 'manual-0-窗帘头',
         name: '窗帘头',
+        unit: '米',
+        quantity: 13.3,
+        unitPrice: 5,
         expr: '13.3 米 × ¥5.00/米 = ¥66.50',
         amount: 66.5,
       },
@@ -476,5 +479,37 @@ describe('本单手工加工费组合行（issue #9835 第 2 项）', () => {
         display.specialOptionsTotal +
         display.mixedColorSurcharge
     ).toBe(199.5)
+  })
+
+  it('非按米计费的自定义行：单位 / 数量逐字进入算式，金额读服务端（不乘米数）', () => {
+    const display = buildFeeDetailDisplay({
+      processingFee: 250,
+      processingFeeDetail: {
+        composition: '韩褶+定型',
+        unit_price: 10,
+        meters: 15,
+        fee_source: 'matched',
+        amount: 250,
+        special_options: [],
+        special_options_total: 0,
+        manual_fee_rows: [
+          { name: '安装费', unit_price: 50, unit: '套', quantity: 2, amount: 100 },
+        ],
+        manual_fee_total: 100,
+      },
+    })
+
+    expect(display.baseAmount).toBe(150)
+    expect(display.manualFeeRows).toEqual([
+      {
+        key: 'manual-0-安装费',
+        name: '安装费',
+        unit: '套',
+        quantity: 2,
+        unitPrice: 50,
+        expr: '2 套 × ¥50.00/套 = ¥100.00',
+        amount: 100,
+      },
+    ])
   })
 })

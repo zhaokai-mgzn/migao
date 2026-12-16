@@ -30,17 +30,24 @@ export interface ProductDetail extends Omit<Product, 'skus'> {
 }
 
 /**
- * **本单手工加工费组合行**（issue #9835 第 2 项）—— 名称用户自填 + 单价（元/米，≥0）。
+ * **本单手工加工费组合行**（issue #9835 第 2 项；issue #9985 加单位 / 数量）——
+ * 名称、单价（元/单位，≥0）、单位、数量（>0）均由用户填写。
  *
  * 作用域**只在本单**：随建单落进该行 `processingInfo.processingFeeManualRows`
  * （服务端落 `processingFeeDetail.manual_fee_rows` 可回读），**不写**租户全局「加工费组合」配置。
  * `id` 只活在页面行状态（供输入/删除定位），不随建单提交。
+ * `quantity` 默认取当前行加工费米数（= 用料米数），添加后允许用户修改。
  */
 export interface ProcessingFeeManualRow {
   id: string
+  /** 加工费名称（用户自填） */
   name: string
-  /** 元/米；`null` = 还没填（校验拦提交，不静默当 0） */
+  /** 元/单位；`null` = 还没填（校验拦提交，不静默当 0） */
   unitPrice: number | null
+  /** 计量单位（自由文本，默认「米」；非按米计费的组合如 个 / 套 / 项） */
+  unit: string
+  /** 数量（默认 = 添加时本行加工费米数，可改）；`null` = 没填 */
+  quantity: number | null
 }
 
 export interface OrderLineItem {

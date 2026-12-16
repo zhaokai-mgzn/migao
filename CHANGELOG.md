@@ -4,6 +4,13 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 自定义加工费可按单位 / 数量计费，报价单与销售单逐行展示（2026-12-16，issue #9985）
+
+- 新增订单页「加工费组合」块里的自定义加工费行改为：加工费名称、单价（元/单位）、单位（可改，默认米）、数量（默认本行用料米数，可改）；金额 = 单价 × 数量，不再固定按米数乘。非按米计费的组合（如 3 元/个 × 20 个、50 元/套 × 2 套）可直接录入。
+- 名称 / 单位必填、单价 ≥ 0、数量 > 0，缺失时拦提交并逐项提示；预览、提交载荷、订单详情费用明细与打印单据统一显示单位 / 数量 / 单价 / 小计。历史订单只有 `meters` 的仍按「米」回退展示。仍只改动本单，不写租户全局「加工费组合」。
+- 报价单新增「自定义加工费」逐行表（主加工费行先扣掉自定义部分，不双算）；销售单在对应商品下增加自定义加工费子行。加工单 / 面料单既有无金额版式不变。
+- 判据：`orders-new-fee-preview.test.tsx`（默认米数 / 改单位数量 / 校验 / 预览=提交）、`order-fee-display.test.ts`、`OrderFeeBreakdown.test.tsx`、`QuotationDoc.test.tsx`、`SalesDoc.test.tsx`、`ProcessingFeeCalculatorTest.java`、`OrderServiceTest.java`。
+
 ### 销售单明细去掉「序号」列，把「帘种」放到第一列（2026-12-16，issue #9979）
 
 - 销售单明细列改为 `帘种 | 货号 | 颜色 | 门幅 | 数量 | 单位 | 单价 | 金额`（8 列）；原「序号」列退场、「帘种」由门幅之后移到第一列，表头与商品行同序，加工项子行 `colSpan` 仍取列数。

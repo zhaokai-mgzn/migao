@@ -3943,4 +3943,45 @@ class OrderServiceTest {
                 .upsertFromOrderOverride(any(), any(), any(), any());
     }
 
+    @Test
+    @DisplayName("#9985·非按米计费的自定义加工费：总额用用户数量、落库可回读且零回写")
+    void createOrder_manualFeeRowsNonMeterUnitUsesQuantity() {
+        Map<String, Object> info = new LinkedHashMap<>();
+        info.put("processingMeters", new BigDecimal("12.30"));
+        info.put("processingItems", List.of(
+                Map.of("id", "p1", "name", "韩褶"),
+                Map.of("id", "p2", "name", "打孔")));
+        info.put("processingFeeManualRows", List.of(
+                Map.of("name", "安装费", "unitPrice", new BigDecimal("50.00"),
+                        "unit", "套", "quantity", new BigDecimal("2"))));
+
+        givenPricedCombinations("打孔+韩褶", "8.00");
+
+        OrderCreateRequest request = createOrderRequestWithFee(info);
+        orderCreationService.createOrder(request, 1L, orderService.sharedParts());
+
+        // 商品 599.00 + 组合 8.00×12.30=98.40 + 手工 50.00×2 套=100.00 ⇒ 797.40
+        ArgumentCaptor<Order> orderCaptor = ArgumentCaptor.forClass(Order.class);
+        verify(orderMapper).insert(orderCaptor.capture());
+        assertThat(orderCaptor.getValue().getTotalAmount()).isEqualByComparingTo("797.40");
+
+        ArgumentCaptor<OrderItem> itemCaptor = ArgumentCaptor.forClass(OrderItem.class);
+        verify(orderItemMapper).insert(itemCaptor.capture());
+        Map<String, Object> detail = feeDetailOf(itemCaptor.getValue().getProcessingInfo());
+        assertThat(detail).containsEntry("manual_fee_total", new BigDecimal("100.00"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows =
+                (List<Map<String, Object>>) detail.get("manual_fee_rows");
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0))
+                .containsEntry("name", "安装费")
+                .containsEntry("unit_price", new BigDecimal("50.00"))
+                .containsEntry("unit", "套")
+                .containsEntry("quantity", new BigDecimal("2"))
+                .containsEntry("amount", new BigDecimal("100.00"));
+
+        verify(processingFeeCombinationCommandService, never())
+                .upsertFromOrderOverride(any(), any(), any(), any());
+    }
+
 }
