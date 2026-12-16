@@ -11,6 +11,7 @@ import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
 // 加工项文案的**单一来源**（与发货单 / 加工单 / 报价单同一份构建器，issue #7891）——
 // 本组件只渲染它的输出，不另拼一份会漂移的文案。
 import { processingPaperLine } from '@/lib/processing-item-text'
+import { freightText } from '@/lib/logistics'
 import { PaperDocTitle } from './PaperDocTitle'
 import {
   resolveSalesQuantity,
@@ -51,7 +52,7 @@ import type { Order, OrderItem } from '@/types'
  *
  * ## 制式（四段，逐条对实证 #4）
  *
- * ① 表头：公司名称 + 销售单（**居中标题**）/ 单号 · 日期（居中一行）+ 客户 / 电话 / 地址 / 订货电话 ——
+ * ① 表头：公司名称 + 销售单（**居中标题**）/ 单号 · 日期（居中一行）+ 客户 / 电话 / 地址 / 货运 ——
  *    左上角那块作业单扫码报工码自 issue #7891 起**迁到加工单**纸面（见下「码已迁到加工单纸面」）；
  * ② 明细：{@link SALES_DOC_COLUMNS}（序号 | 货号 | 颜色 | 门幅 | 帘种 | 数量 | 单位 | 单价 | 金额）——
  *    **商品行粒度**（与报价单的「按套」粒度**不是同一个数据投影**，不许互套）；
@@ -73,9 +74,9 @@ import type { Order, OrderItem } from '@/types'
  * 2. **上期余额 / 预存抵扣 / 账户余额 = 缺口**：服务端**没有**这三个字段
  *    （`Order` DTO 无、`SystemSettings` 无余额面）⇒ 纸面**显式标注**、**绝不编数**
  *    （登记见 {@link SALES_DOC_MONEY_GAPS}）。缺口不是「暂时取不到」，是**还没有口径**。
- * 3. **订货电话**取 `order.customerPhone`（实证 #4 的栏位位置 = 下单电话口径）；
- *    若现场口径实际是「商户订货热线」，该栏取值需现场确认后改 —— 登记在
- *    `docs/design/print-media-matrix.md` 的未核实项，**不猜**。
+ * 3. **货运**取 `freightText(order.logisticsType, order.logisticsCompany)`（与加工单 / 报价单同一实现，
+ *    见 `lib/logistics.ts`），两项都缺时显式占位 `—`。该行原为「订货电话」，自 issue #9977
+ *    （用户 2026-12-16 截图 + 逐字）起改为加工单口径的货运信息。
  *
  * ## 2026-12-15（issue #9864）：销售单改走 **PDF 通道**
  *
@@ -101,11 +102,11 @@ import type { Order, OrderItem } from '@/types'
  * |---|---|
  * | 已发货（发齐） | **实发数量** |
  * | 部分发货 | 有实发的行印实发；未发行**显式**标「{@link SALES_QTY_NOT_SHIPPED}」 |
- * | 未发货 | 订单数量，且纸面**标明**「这不是实发」 |
- * | 发货明细未取到 | 订单数量，且纸面**标明**「读面没取到」（**不许**冒充「未发货」） |
+ * | 未发货 | 订单数量（口径说明文案自 issue #9977 起不再上纸） |
+ * | 发货明细未取到 | 订单数量（同上；四态判定仍在 `lib/sales-shipment.ts`，**不许**印成「未发」） |
  *
  * 🔴 **不出现第二份真值**：销售单**不新增**数量口径 —— 有实发就印实发（印的是
- * `order_shipment_items.shipped_quantity`），没有才印订单数量并标明基准；
+ * `order_shipment_items.shipped_quantity`），没有才印订单数量（issue #9977 起不再印口径说明）；
  * 任何情况下**都不印 0**（`0` = 「实发为零」，与「没有这个数」「这一行没发」是三件事）。
  *
  * 🔴 **`shipments` 是必填 prop**（`null` = 读面没取到，是**调用方要做的决定**）：
@@ -261,6 +262,8 @@ export default function SalesDoc({
   const docNo = paperText(order.orderNo)
   const date = formatDate(order.createdAt)
   const hasDiscount = typeof order.discountAmount === 'number'
+  // 货运：与加工单 / 报价单同一实现（`freightText`），缺值 ⇒ DocCell 显式占位 `—`
+  const freight = freightText(order.logisticsType, order.logisticsCompany)
 
   const doc = (
     <div className={cn('sales-print-area text-neutral-900', className)} data-print-media={media}>
@@ -293,21 +296,20 @@ export default function SalesDoc({
               <DocCell label="地址" value={order.customerAddress} colSpan={3} testId="sales-address" />
             </tr>
             <tr>
-              {/* 订货电话：实证 #4 的栏位位置 = 下单电话口径（见文件头口径 3；现场口径存疑已登记） */}
-              <DocCell label="订货电话" value={order.customerPhone} colSpan={3} testId="sales-order-phone" />
+              {/* 货运（issue #9977）：与加工单同一实现（`lib/logistics.ts::freightText`）；缺值显式占位 */}
+              <DocCell label="货运" value={freight} colSpan={3} testId="sales-freight" />
             </tr>
           </tbody>
         </table>
 
         {/* ===== ② 明细：商品行粒度（序号|货号|颜色|门幅|帘种|数量|单位|单价|金额；「品名」自 #7530 退场、帘种自 #7625 加入） ===== */}
-        {/* 🔴 数量列的**口径**必须印在纸面上（印的是实发还是订单数量、单据处于什么状态）——
-            静默留空 / 印 0 都会让「账实不符」在纸上不可判（issue #5651 硬约束）。 */}
-        <div className="text-[0.85em] text-neutral-600 mb-0.5" data-testid="sales-qty-basis">
-          {qty.basisLabel}
-          {qty.unmatchedShippedLines > 0
-            ? `；另有 ${qty.unmatchedShippedLines} 行实发明细未挂到订单行（不猜归属，故不在本表）`
-            : ''}
-        </div>
+        {/* issue #9977（用户 2026-12-16 截图）：数量列上方的口径说明行已移除；
+            但「挂不到订单行的实发行」仍必须显式提示（不静默丢，issue #5651 硬约束）。 */}
+        {qty.unmatchedShippedLines > 0 && (
+          <div className="text-[0.85em] text-neutral-600 mb-0.5" data-testid="sales-qty-unmatched">
+            另有 {qty.unmatchedShippedLines} 行实发明细未挂到订单行（不猜归属，故不在本表）
+          </div>
+        )}
         <table className="sales-doc-table w-full border-collapse mb-1" style={{ tableLayout: 'fixed' }}>
           <thead>
             <tr>
@@ -433,10 +435,8 @@ export default function SalesDoc({
             </tr>
           </tbody>
         </table>
-        <div className="text-[0.85em] text-neutral-600 mb-1" data-testid="sales-gap-note">
-          注：{SALES_DOC_MONEY_GAPS.join(' / ')} 本系统未采集（纸面标「{SALES_DOC_NOT_COLLECTED}
-          」占位，不编数）。
-        </div>
+        {/* issue #9977（用户 2026-12-16 截图）：汇总表下的「注：…本系统未采集…」注释行已移除；
+            三格「未采集」占位本身保留（不编数，见 SALES_DOC_MONEY_GAPS）。 */}
 
         {/* ===== ④ 页脚：只留温馨提示（issue #7589：销售单纸面不印收款码） ===== */}
         <div className="min-w-0 border-t border-neutral-300 pt-1 text-[0.85em] text-neutral-600">

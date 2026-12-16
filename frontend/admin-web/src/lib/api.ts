@@ -798,7 +798,7 @@ export const orderApi = {
    * 桌面端拿不到那个身份 ⇒ 调工人面只会 401。两面同源保证「桌面看到的实发 = 车间记的实发」。
    *
    * 口径消费方 = `SalesDoc` 的数量列（判定见 `lib/sales-shipment.ts`）：有实发印实发，
-   * 未发货才印订单数量**并显式标明基准** —— 不新造第三套数量口径。
+   * 未发货才印订单数量（纸面说明文案自 issue #9977 起不再印） —— 不新造第三套数量口径。
    */
   getOrderShipments: (id: string) =>
     request.get<ApiResponse<OrderShipmentRead>>(`/api/admin/orders/${id}/shipments`),

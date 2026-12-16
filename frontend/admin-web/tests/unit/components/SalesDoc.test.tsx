@@ -71,7 +71,7 @@ import type { Order, OrderItem } from '@/types'
  *    布料行 / 无加工项的行不出子行（见 describe「⑭」）；
  * ⑦ **数量列消费实发**（issue #5651 收口）：经 admin 读面 `GET /api/admin/orders/{id}/shipments`
  *    拿 `order_shipment_items` 的**实发**，四态（已发货 / 部分发货 / 未发货 / 读面没取到）
- *    **各自可判**、纸面**标明基准**、**永不印 0**、挂不到订单行的实发行**显式提示**。
+ *    **各自可判**（口径说明文案自 issue #9977 起不再上纸）、**永不印 0**、挂不到订单行的实发行**显式提示**。
  */
 function buildItem(overrides: Partial<OrderItem> = {}): OrderItem {
   return {
@@ -332,17 +332,17 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     expect(text('sales-total-due')).not.toBe(frontEndTotal.toFixed(2))
   })
 
-  it('🔴 ④ 缺口金额栏标「未采集」且**不含数字**（不把「没有这个数」画成「余额为零」）', () => {
+  it('🔴 ④ 缺口金额栏标「未采集」且**不含数字**（不把「没有这个数」画成「余额为零」；issue #9977 起不再印注释文案）', () => {
     render(<SalesDoc order={buildOrder()} shipments={NO_SHIPMENT} />)
     for (const id of ['sales-prev-balance', 'sales-prepay', 'sales-account-balance']) {
       expect(text(id)).toBe(SALES_DOC_NOT_COLLECTED)
       expect(text(id)).not.toMatch(/[0-9]/)
     }
     expect([...SALES_DOC_MONEY_GAPS]).toEqual(['上期余额', '预存抵扣', '账户余额'])
-    const note = text('sales-gap-note')
-    for (const label of SALES_DOC_MONEY_GAPS) {
-      expect(note).toContain(label)
-    }
+    // issue #9977（用户 2026-12-16 截图）：注释行「注：…本系统未采集…」已移除；三格「未采集」仍在
+    expect(document.querySelector('[data-testid="sales-gap-note"]')).toBeNull()
+    expect(doc()?.textContent).not.toContain('本系统未采集')
+    expect(doc()?.textContent).not.toContain('不编数')
   })
 
   it('🔴 ④ 红证：把缺口栏编成 0.00 / 前端硬编码一个余额 ⇒ 上面那条必红', () => {
@@ -499,7 +499,7 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
   //   真值 owner = `order_shipment_items`（后端 admin 读面 `GET /api/admin/orders/{id}/shipments`）
   // ══════════════════════════════════════════════════════════════════════════════
 
-  it('⑧ 已发货 ⇒ 数量列印**实发**（不是下单数量）；纸面标明口径', () => {
+  it('⑧ 已发货 ⇒ 数量列印**实发**（不是下单数量）；issue #9977 起纸面不再印口径说明', () => {
     render(
       <SalesDoc
         order={buildOrder()}
@@ -509,7 +509,9 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     // 实发 7 / 下单 3 —— 印 3 就说明还在用订单行投影（红证载荷）
     expect(text('sales-qty-0')).toBe('7')
     expect(text('sales-qty-0')).not.toBe('3')
-    expect(text('sales-qty-basis')).toContain('实发数量')
+    // issue #9977：口径说明行已移除（不再印「数量列 = 实发数量（已发货）」）
+    expect(document.querySelector('[data-testid="sales-qty-basis"]')).toBeNull()
+    expect(doc()?.textContent).not.toContain(SALES_QTY_BASIS.shipped)
   })
 
   it('⑧ 红证：数量列退回订单行投影（item.quantity）⇒ 上面那条必红', () => {
@@ -538,7 +540,8 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     expect(text('sales-qty-0')).toBe('3')
     expect(text('sales-qty-1')).toBe(SALES_QTY_NOT_SHIPPED)
     expect(text('sales-qty-1')).not.toMatch(/[0-9]/) // 印 `0` 会被读成「实发为零」
-    expect(text('sales-qty-basis')).toContain('部分发货')
+    expect(document.querySelector('[data-testid="sales-qty-basis"]')).toBeNull()
+    expect(doc()?.textContent).not.toContain(SALES_QTY_BASIS.partial)
   })
 
   it('⑨ 红证：把未发行写成 0 / 静默留空 ⇒ 上面那条必红', () => {
@@ -559,22 +562,22 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     expect(text('sales-qty-1')).not.toBe('')
   })
 
-  it('⑩ 未发货 ⇒ 数量列 = 订单数量，且纸面**标明**「这不是实发」（不静默沿用）', () => {
+  it('⑩ 未发货 ⇒ 数量列 = 订单数量；issue #9977 起不再印口径说明文案', () => {
     render(<SalesDoc order={buildOrder()} shipments={NO_SHIPMENT} />)
     expect(text('sales-qty-0')).toBe('3')
-    expect(text('sales-qty-basis')).toContain('未发货')
-    expect(text('sales-qty-basis')).toContain('订单数量')
+    expect(document.querySelector('[data-testid="sales-qty-basis"]')).toBeNull()
+    expect(doc()?.textContent).not.toContain(SALES_QTY_BASIS['not-shipped'])
   })
 
-  it('⑪ 读面没取到（null）⇒ 与「未发货」**不同**的显式标注（不冒充业务状态）', () => {
+  it('⑪ 读面没取到（null）⇒ 数量列仍按订单数量印，纸面不再印口径说明（issue #9977）', () => {
     render(<SalesDoc order={buildOrder()} shipments={null} />)
-    expect(text('sales-qty-basis')).toContain('未取到')
-    // 退回订单数量是对的（并已标明），但**不许**说成「未发货」——那是把取数故障读成业务事实
-    expect(text('sales-qty-basis')).not.toBe(SALES_QTY_BASIS['not-shipped'])
     expect(text('sales-qty-0')).toBe('3')
+    expect(document.querySelector('[data-testid="sales-qty-basis"]')).toBeNull()
+    expect(doc()?.textContent).not.toContain(SALES_QTY_BASIS.unavailable)
+    expect(doc()?.textContent).not.toContain(SALES_QTY_BASIS['not-shipped'])
   })
 
-  it('⑪ 红证：把状态合并成一种显示 ⇒ 上面两条必红', () => {
+  it('⑪ 红证（lib 口径）：四句口径说明仍两两不同（合并状态 ⇒ 判定丢失）', () => {
     // 四句口径说明必须**两两不同**：合并任意两句 ⇒ 纸面再也判不出「这个数是实发还是下单数量」
     const labels = SALES_QTY_STATES.map((s) => SALES_QTY_BASIS[s])
     expect(new Set(labels).size).toBe(labels.length)
@@ -593,7 +596,8 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
         ])}
       />
     )
-    expect(text('sales-qty-basis')).toContain('1 行实发明细未挂到订单行')
+    expect(text('sales-qty-unmatched')).toContain('1 行实发明细未挂到订单行')
+    expect(document.querySelector('[data-testid="sales-qty-basis"]')).toBeNull()
     // 挂不上的那行**不进**本表（不猜归属），但绝不静默
     expect(document.querySelectorAll('[data-testid^="sales-item-"]')).toHaveLength(1)
   })
@@ -807,5 +811,54 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     // 子行总数 = 1（不多出空行），纸面也不出现「加工项：—」这种空值形态
     expect(document.querySelectorAll('[data-testid^="sales-item-processing-"]')).toHaveLength(1)
     expect(doc()?.textContent).not.toContain(`加工项：${PROCESSING_TEXT_MISSING}`)
+  })
+
+  // ══════════════════════════════════════════════════════════════════════════════
+  // ⑮ 表头「货运」（issue #9977，用户 2026-12-16 截图 + 逐字）
+  //    销售单「订货电话」一行 → 加工单的「货运」信息（同一 freightText 实现）
+  // ══════════════════════════════════════════════════════════════════════════════
+
+  it('⑮ 表头「货运」= 加工单同一口径（快递 · 顺丰速运）；不再印「订货电话」', () => {
+    render(
+      <SalesDoc
+        order={buildOrder({
+          logisticsType: 'express',
+          logisticsCompany: '顺丰速运',
+          customerPhone: '13800000000',
+        })}
+        shipments={NO_SHIPMENT}
+      />
+    )
+    expect(text('sales-freight')).toBe('快递 · 顺丰速运')
+    expect(document.querySelector('[data-testid="sales-order-phone"]')).toBeNull()
+    expect(doc()?.textContent).not.toContain('订货电话')
+    // 客户电话仍在「电话」栏（货运不抢电话栏）
+    expect(text('sales-phone')).toBe('13800000000')
+  })
+
+  it('⑮ 表头「货运」缺值 ⇒ 显式占位 `—`（不回落客户电话）', () => {
+    render(
+      <SalesDoc
+        order={buildOrder({
+          logisticsType: null,
+          logisticsCompany: '',
+          customerPhone: '13800000000',
+        })}
+        shipments={NO_SHIPMENT}
+      />
+    )
+    expect(text('sales-freight')).toBe(SALES_DOC_MISSING)
+    expect(text('sales-freight')).not.toBe('13800000000')
+  })
+
+  it('⑮ 红证：把货运值写成客户电话（旧「订货电话」字段）⇒ 上面那条必红', () => {
+    render(
+      <SalesDoc
+        order={buildOrder({ logisticsType: 'express', logisticsCompany: '顺丰速运' })}
+        shipments={NO_SHIPMENT}
+      />
+    )
+    expect(text('sales-freight')).not.toBe(buildOrder().customerPhone)
+    expect(doc()?.textContent).not.toContain('订货电话')
   })
 })
