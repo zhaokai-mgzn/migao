@@ -16,13 +16,16 @@ afterEach(() => {
 })
 
 describe('PaperDocTitle（纸面标题 = 公司名称 + 单据名，issue #9972）', () => {
-  it('公司名称与单据名渲染在同一标题行', () => {
+  it('公司名称与单据名渲染在同一标题行，单据名字距正常（issue #9995）', () => {
     companyNameStub.value = '米高布艺'
     render(<PaperDocTitle title="报价单" />)
     const title = screen.getByTestId('doc-title')
     expect(title.textContent).toBe('米高布艺报价单')
     // 企业名是标题行内的一段，不是上面另起的独立块
     expect(screen.getByTestId('doc-company-name').parentElement).toBe(title)
+    // 用户 2026-12-16 报障「所有单据title字体中间不要留空格」⇒ 不得再有 em 字距
+    expect(title.className).toContain('tracking-normal')
+    expect(title.className).not.toMatch(/tracking-\[/)
   })
 
   it('公司名称缺失 ⇒ 只印单据名（不印空行、不编值）', () => {
@@ -31,14 +34,15 @@ describe('PaperDocTitle（纸面标题 = 公司名称 + 单据名，issue #9972�
     expect(screen.queryByTestId('doc-company-name')).toBeNull()
   })
 
-  it('调用方 className 只覆盖字号 / 字距；对齐恒居中（销售单曾左对齐，issue #9975）', () => {
+  it('调用方 className 只覆盖字号 / 间距；字距恒正常、对齐恒居中（issue #9975 / #9995）', () => {
     companyNameStub.value = '米高布艺'
     render(<PaperDocTitle title="销售单" className="text-left text-base tracking-[0.3em]" />)
     const title = screen.getByTestId('doc-title')
     expect(title.className).toContain('text-base')
-    expect(title.className).toContain('tracking-[0.3em]')
     expect(title.className).not.toContain('text-xl')
-    expect(title.className).not.toContain('tracking-[0.5em]')
+    // 字距固定正常：调用方传了 em 字距也会被组件压掉（issue #9995）
+    expect(title.className).toContain('tracking-normal')
+    expect(title.className).not.toMatch(/tracking-\[/)
     // 对齐固定居中：调用方传 text-left 也不能把它左对齐
     expect(title.className).toContain('text-center')
     expect(title.className).not.toContain('text-left')

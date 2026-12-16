@@ -281,7 +281,7 @@ export default function SalesDoc({
         {/* 码块（issue #7530 的左上角扫码报工码）自 issue #7891 起**不上销售单** ⇒ 抬头不再为它
             留左侧位置（单联 128mm 的版面预算见文件头）。 */}
         <div className="mb-1">
-          <PaperDocTitle title="销售单" className="mb-0.5 text-base tracking-[0.3em]" />
+          <PaperDocTitle title="销售单" className="mb-0.5 text-base" />
           <div className="border-b border-neutral-400 pb-1 text-center text-[0.9em] text-neutral-600">
             单号 {docNo}
             {date ? ` · ${date}` : ''}

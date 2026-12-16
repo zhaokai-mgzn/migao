@@ -10,7 +10,8 @@
  * 1. 三份单据（报价单 / 加工单含面料单 / 销售单）必须 import 并渲染 `PaperDocTitle`；
  * 2. 它们自己不得再出现 `useCompanyName` / `doc-company-name`（公司名只在共享组件里拼一次）；
  * 3. 共享组件必须同时含 `doc-title` 与 `doc-company-name`（标题行内嵌企业名）；
- * 4. 注入式红证：旧形态（企业名独立块）必命中；好形态不命中；注释里的反例不命中。
+ * 4. 注入式红证：旧形态（企业名独立块）必命中；好形态不命中；注释里的反例不命中；
+ * 5. 字距统一正常（issue #9995）：共享组件与三处调用方都不得再出现 em 字距。
  */
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -36,6 +37,13 @@ export function titleBypassFindings(source: string): string[] {
   if (/\buseCompanyName\b/.test(code)) hits.push('仍在单据里自读 useCompanyName')
   if (code.includes('doc-company-name')) hits.push('仍在单据里自印 doc-company-name')
   return hits
+}
+
+/** 标题字距违规点（issue #9995；纯函数，内存可注入）；空数组 = 合规 */
+export function titleLetterSpacingFindings(source: string): string[] {
+  return /\btracking-\[[^\]]+\]/.test(stripTsComments(source))
+    ? ['标题含 em 字距（tracking-[…]）']
+    : []
 }
 
 const ROOT = process.cwd()
@@ -80,5 +88,20 @@ describe('纸面标题单源守卫（issue #9972）', () => {
       const x = <PaperDocTitle title="报价单" />
     `
     expect(titleBypassFindings(commentOnly)).toEqual(['未从 ./PaperDocTitle import 共享标题组件'])
+  })
+
+  it('所有单据标题字距正常（issue #9995）：共享组件与三处调用方都不得出现 em 字距', () => {
+    for (const rel of [TITLE_COMPONENT, ...TITLE_SCOPE]) {
+      const source = readFileSync(join(ROOT, rel), 'utf-8')
+      expect(titleLetterSpacingFindings(source), rel).toEqual([])
+    }
+    const componentCode = stripTsComments(readFileSync(join(ROOT, TITLE_COMPONENT), 'utf-8'))
+    expect(componentCode).toContain('tracking-normal')
+  })
+
+  it('字距红证：旧 tracking-[0.5em] 必命中；注释里的说明不命中', () => {
+    expect(titleLetterSpacingFindings('<div className="tracking-[0.5em]">报价单</div>')).toHaveLength(1)
+    expect(titleLetterSpacingFindings('// tracking-[0.5em]')).toEqual([])
+    expect(titleLetterSpacingFindings('/* tracking-[0.3em] */')).toEqual([])
   })
 })
