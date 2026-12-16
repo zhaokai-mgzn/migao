@@ -253,3 +253,5 @@
 {"id":"1797429738.33046.28774","ts":"2026-12-16T14:02:18Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/print-page-payment-qr-auth","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1797429017.28260.17731","ts":"2026-12-16T13:50:18Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/9981-quotation-columns","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1797432047.46959.9802","ts":"2026-12-16T14:40:47Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/9988-combo-column-name","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1797434467.60849.13970","ts":"2026-12-16T15:21:08Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/9994-mibao-robot-icon","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1797434485.62733.26093","ts":"2026-12-16T15:21:25Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/9994-mibao-robot-icon","why":"--allow-package-heavy（命令行显式）"}

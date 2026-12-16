@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, act } from '@testing-library/react'
+import { render, screen, fireEvent, act, within } from '@testing-library/react'
 
 // Mock dependencies
 vi.mock('next/navigation', () => ({
@@ -18,7 +18,7 @@ vi.mock('next/navigation', () => ({
 }))
 
 vi.mock('@/components/icons/MibaoLogo', () => ({
-  MibaoLogo: ({ size }: { size: number }) => <span data-testid="mibao-logo" data-size={size}>🤖</span>,
+  MibaoLogo: ({ size }: { size: number }) => <span data-testid="mibao-logo" data-size={size} />,
 }))
 
 vi.mock('@/lib/utils', () => ({ cn: (...args: any[]) => args.filter(Boolean).join(' ') }))
@@ -383,5 +383,21 @@ describe('FloatingAssistant', () => {
     fireEvent.click(screen.getByTitle('关闭'))
     expect(screen.getByTestId('float-fab-hidden-tab')).toBeInTheDocument()
     expect(screen.queryByTitle('打开黄金策')).not.toBeInTheDocument()
+  })
+
+  it('黄金策机器人图标统一用 MibaoLogo（浮球 / 浮窗头部 / 最小化头部），不再出现 🤖 emoji', () => {
+    const { container } = render(<FloatingAssistant />)
+    const fabLogo = within(screen.getByTitle('打开黄金策')).getByTestId('mibao-logo')
+    expect(fabLogo).toHaveAttribute('data-size', '40')
+    expect(container.textContent).not.toContain('🤖')
+
+    fireEvent.click(screen.getByTitle('打开黄金策'))
+    expect(screen.getByTestId('mibao-logo')).toHaveAttribute('data-size', '24')
+    expect(container.textContent).not.toContain('🤖')
+
+    fireEvent.click(screen.getByTitle('收起'))
+    const minLogo = within(screen.getByTestId('float-minimized-window')).getByTestId('mibao-logo')
+    expect(minLogo).toHaveAttribute('data-size', '20')
+    expect(container.textContent).not.toContain('🤖')
   })
 })
