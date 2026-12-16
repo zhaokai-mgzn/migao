@@ -33,7 +33,7 @@ export default function PrintStationsPage() {
       setLoadFailed(false)
     } catch (error) {
       toast.error(extractApiErrorMessage(error, '加载打印站失败'))
-      setStations([])
+      setStations(null)
       setLoadFailed(true)
     } finally {
       setLoading(false)
@@ -111,7 +111,7 @@ export default function PrintStationsPage() {
           </span>
           <div>
             <div className="text-xs text-neutral-500">已配对打印站</div>
-            <div className="text-xl font-semibold text-neutral-900">{stations === null ? '—' : stations.length}</div>
+            <div className="text-xl font-semibold text-neutral-900" data-testid="print-stations-metric-total">{stations === null || loadFailed ? '—' : stations.length}</div>
           </div>
         </PageCard>
         <PageCard className="flex items-center gap-3 p-4">
@@ -120,7 +120,7 @@ export default function PrintStationsPage() {
           </span>
           <div>
             <div className="text-xs text-neutral-500">当前在线</div>
-            <div className="text-xl font-semibold text-neutral-900">{stations === null ? '—' : onlineCount}</div>
+            <div className="text-xl font-semibold text-neutral-900" data-testid="print-stations-metric-online">{stations === null || loadFailed ? '—' : onlineCount}</div>
           </div>
         </PageCard>
         <PageCard className="flex items-center gap-3 p-4">
@@ -129,7 +129,7 @@ export default function PrintStationsPage() {
           </span>
           <div>
             <div className="text-xs text-neutral-500">已上报打印机</div>
-            <div className="text-xl font-semibold text-neutral-900">{stations === null ? '—' : printerCount}</div>
+            <div className="text-xl font-semibold text-neutral-900" data-testid="print-stations-metric-printers">{stations === null || loadFailed ? '—' : printerCount}</div>
           </div>
         </PageCard>
       </div>
@@ -159,7 +159,7 @@ export default function PrintStationsPage() {
                 />
               </div>
             )}
-            {stations === null ? (
+            {stations === null && !loadFailed ? (
               <div className="mt-5 space-y-3 rounded-lg border border-neutral-100 p-4" aria-busy="true" aria-label="加载打印站">
                 <div className="flex items-center gap-3">
                   <div className="h-9 w-9 animate-pulse rounded-lg bg-neutral-100" />
@@ -168,7 +168,8 @@ export default function PrintStationsPage() {
                 <div className="h-3 w-2/3 animate-pulse rounded bg-neutral-100" />
                 <div className="h-3 w-1/2 animate-pulse rounded bg-neutral-100" />
               </div>
-            ) : stations.length === 0 && !loadFailed ? (
+            ) : stations === null ? null
+            : stations.length === 0 && !loadFailed ? (
               <EmptyState
                 icon="inbox"
                 title="还没有打印站"

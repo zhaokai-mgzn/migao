@@ -84,6 +84,7 @@ describe('设置 → 打印站（issue #9871）', () => {
     const error = await screen.findByTestId('print-stations-load-error')
     expect(error).toHaveTextContent('打印站列表没读到')
     expect(screen.queryByTestId('print-stations-empty')).toBeNull()
+    expect(screen.getByTestId('print-stations-metric-total')).toHaveTextContent('—')
   })
 
   it('generates a one-time pairing code and shows it', async () => {
