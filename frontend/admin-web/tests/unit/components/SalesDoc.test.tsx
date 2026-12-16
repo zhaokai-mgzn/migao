@@ -743,7 +743,7 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     expect(processingText(0)).not.toContain('打孔 0')
   })
 
-  it('⑭ 特殊选项**同一栏**上纸（`加工项：… · 特殊选项：拼2次-布`）', () => {
+  it('⑭ 特殊选项**同一栏但另起一行**（issue #10004：`加工项：…` / `特殊选项：…`）', () => {
     const info = {
       processingItems: [{ name: '定型', quantity: 6.3 }],
       specialOptions: ['拼2次-布'],
@@ -754,8 +754,9 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
         shipments={NO_SHIPMENT}
       />
     )
-    expect(processingText(0)).toBe('加工项：定型 6.3 · 特殊选项：拼2次-布')
+    expect(processingText(0)).toBe('加工项：定型 6.3\n特殊选项：拼2次-布')
     expect(processingText(0)).toBe(processingPaperLine(info))
+    expect(processingRow(0)?.querySelector('td')?.className).toContain('whitespace-pre-line')
   })
 
   it('⑭ **绑定**：A 行的加工项不出现在 B 行子行（不串行），且子行紧跟自己的商品行', () => {
@@ -976,5 +977,27 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     expect(text('sales-combo-fee-unit-0')).toBe('米')
     expect(text('sales-combo-fee-price-0')).toBe(SALES_DOC_MISSING)
     expect(text('sales-combo-fee-amount-0')).toBe('250.00')
+  })
+
+  it('#10005 表头印安装小区，商品行后印安装位置（trim 后逐字）', () => {
+    render(
+      <SalesDoc
+        order={buildOrder({
+          installCommunity: ' 运河上城 ',
+          items: [buildItem({ installRoom: ' 书房 ' })],
+        })}
+        shipments={NO_SHIPMENT}
+      />
+    )
+    expect(text('sales-install-community')).toBe('运河上城')
+    expect(text('sales-item-install-room-0')).toBe('安装位置：书房')
+  })
+
+  it('#10005 安装信息缺值 ⇒ 不印空行 / 空标签', () => {
+    render(<SalesDoc order={buildOrder()} shipments={NO_SHIPMENT} />)
+    expect(screen.queryByTestId('sales-install-community')).toBeNull()
+    expect(screen.queryByTestId('sales-item-install-room-0')).toBeNull()
+    expect(doc()?.textContent).not.toContain('安装小区')
+    expect(doc()?.textContent).not.toContain('安装位置')
   })
 })

@@ -13,6 +13,7 @@ import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
 import { processingPaperLine } from '@/lib/processing-item-text'
 import { manualFeeRowsOf, manualFeeTotalOf, readFeeDetail } from '@/lib/order-fee-display'
 import { freightText } from '@/lib/logistics'
+import { installCommunityText, installRoomText } from '@/lib/install-info'
 import { PaperDocTitle } from './PaperDocTitle'
 import {
   resolveSalesQuantity,
@@ -143,8 +144,8 @@ import type { Order, OrderItem } from '@/types'
  * 成品帘，一览展示商品，商品下面是加工项，展示内容参考水洗唛的那种格式，还有特殊选项也要放上去，
  * 都放在加工项那一栏里面」。⇒ 每个**商品行之后**追加一条子行
  * （`sales-item-processing-{idx}`、单格 `colSpan` = 全表列数，仍在**同一张** `<table>` 里 ⇒ 与
- * 商品行同一栅格 / 同一张边框），内容 = `processingPaperLine(item.processingInfo)` 的**单行**形态
- * （`加工项：定型、韩褶 各 6.3 · 特殊选项：拼2次-布`）。
+ * 商品行同一栅格 / 同一张边框），内容 = `processingPaperLine(item.processingInfo)` 的**多行**形态
+ * （`加工项：定型、韩褶 各 6.3` / `特殊选项：拼2次-布` 各一行，issue #10004；没有特殊选项时只有一行）。
  *
  * 1. 🔴 **文案单一来源**：加工项 / 特殊选项**只**从 `lib/processing-item-text.ts` 取
  *    （销售单 / 报价单 / 发货单 / 加工单同一份构建器）—— 本组件**不许**另拼一份
@@ -277,6 +278,8 @@ export default function SalesDoc({
   const hasDiscount = typeof order.discountAmount === 'number'
   // 货运：与加工单 / 报价单同一实现（`freightText`），缺值 ⇒ DocCell 显式占位 `—`
   const freight = freightText(order.logisticsType, order.logisticsCompany)
+  // 安装小区（订单级，issue #10005）：缺值不印空行（与收货地址是两个事实，不合并）
+  const installCommunity = installCommunityText(order.installCommunity)
 
   const doc = (
     <div className={cn('sales-print-area text-neutral-900', className)} data-print-media={media}>
@@ -308,6 +311,16 @@ export default function SalesDoc({
             <tr>
               <DocCell label="地址" value={order.customerAddress} colSpan={3} testId="sales-address" />
             </tr>
+            {installCommunity !== '' && (
+              <tr>
+                <DocCell
+                  label="安装小区"
+                  value={installCommunity}
+                  colSpan={3}
+                  testId="sales-install-community"
+                />
+              </tr>
+            )}
             <tr>
               {/* 货运（issue #9977）：与加工单同一实现（`lib/logistics.ts::freightText`）；缺值显式占位 */}
               <DocCell label="货运" value={freight} colSpan={3} testId="sales-freight" />
@@ -364,6 +377,8 @@ export default function SalesDoc({
                 // （销售单 / 报价单 / 发货单 / 加工单同一份）；空串 = 这一行没有加工项
                 // （布料行、存量无加工项的订单）⇒ 整块不渲染（不印空行、也不印「加工项：—」）。
                 const processingLine = processingPaperLine(item.processingInfo)
+                // 安装位置（件级，issue #10005）：缺值不印空行；与加工项 / 费用子行分离。
+                const installRoom = installRoomText(item.installRoom)
                 // 自定义加工费（issue #9985）：与报价单 / 屏幕同一份解析；作为商品子行展示，
                 // 不新增列、不改商品行金额（本商品金额仍只取服务端 `item.amount`）。
                 const feeDetail = readFeeDetail(item.processingInfo)
@@ -410,15 +425,28 @@ export default function SalesDoc({
                         {formatAmount(item.amount)}
                       </DocTd>
                     </tr>
+                    {/* 安装位置（件级，issue #10005）：商品行之后紧跟一行；缺值不印空行。
+                        紧贴加工项子行之前 ⇒ 每行商品先交代「装在哪」，再交代「做哪些活 + 多少钱」。 */}
+                    {installRoom !== '' && (
+                      <tr data-testid={`sales-item-install-room-${idx}`}>
+                        <td
+                          colSpan={SALES_DOC_COLUMNS.length}
+                          className="border border-neutral-400 px-1.5 py-1 text-[0.85em] text-neutral-700 break-words"
+                        >
+                          安装位置：{installRoom}
+                        </td>
+                      </tr>
+                    )}
                     {/* 加工项**绑这个商品**（issue #7891）：紧跟商品行、同一张表内的一条子行
                         （单格 `colSpan` = 全表列数 ⇒ 不新增列、不破坏 C5 的列清单真值）。
-                        单行紧凑（0.85em / 无背景色 / 折行不裁）：三联纸单联可用高只有 128mm，
-                        多起一段会挤掉「本单应收 / 页脚提示」（见文件头「加工项绑商品」第 3 条）。 */}
+                        单行紧凑（0.85em / 无背景色 / 折行不裁）；特殊选项另起一行（issue #10004）
+                        ⇒ `whitespace-pre-line` 必须保留，否则换行会被折叠回一行。
+                        三联纸单联可用高只有 128mm，多起一段会挤掉「本单应收 / 页脚提示」。 */}
                     {processingLine !== '' && (
                       <tr data-testid={`sales-item-processing-${idx}`}>
                         <td
                           colSpan={SALES_DOC_COLUMNS.length}
-                          className="border border-neutral-400 px-1.5 py-1 text-[0.85em] text-neutral-700 break-words"
+                          className="border border-neutral-400 px-1.5 py-1 text-[0.85em] text-neutral-700 break-words whitespace-pre-line"
                         >
                           {processingLine}
                         </td>

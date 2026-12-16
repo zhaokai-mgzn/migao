@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { freightText } from '@/lib/logistics'
+import { installCommunityText, installRoomText } from '@/lib/install-info'
 import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
 import { fabricSubtotal, paperLineSubtotal } from '@/lib/order-amount'
 import {
@@ -108,7 +109,7 @@ import type { Order, OrderItem, PaymentQrcodeMap } from '@/types'
  *    「加工项里面的内容都加黑加粗，移除各6.3这种文字，只保留加工项名称」）：
  *    每套面料行的**第 6 列**（「尺寸」之后）为「加工项」列，内容 = `lib/processing-item-text.ts` 的
  *    `processingPaperColumn(item.processingInfo)` —— **只留加工项名称**（`定型、韩褶`，不带数量），
- *    特殊选项仍同格保留（`特殊选项：拼2次-布`），整格**加粗**；
+ *    特殊选项同格但**另起一行**（`特殊选项：拼2次-布`，issue #10004），整格**加粗**；
  *    原加工项子行（`quotation-set-processing-{index}`，单格 `colSpan=8`）自 #9981 退场。
  *    🔴 **文案单一来源**：与销售单 / 发货单 / 加工单**同一份**构建器 —— 本组件不另拼一份
  *    （各拼一份 = 同一张订单的「做哪些活」在纸上长得不一样）。
@@ -220,6 +221,7 @@ export default function QuotationDoc({
   // 该口对**未登记值**回显原值，**不套**「未知 ⇒ 快递」兜底（报价单是给客户的凭证，不能编值）。
   const freight = freightText(order.logisticsType, order.logisticsCompany)
   const remark = textOrNull(order.remark)
+  const installCommunity = installCommunityText(order.installCommunity)
   const hasDiscount = typeof order.discountAmount === 'number'
 
   const doc = (
@@ -302,6 +304,16 @@ export default function QuotationDoc({
           <tr>
             <DocCell label="地址" value={order.customerAddress} colSpan={3} />
           </tr>
+          {installCommunity !== '' && (
+            <tr>
+              <DocCell
+                label="安装小区"
+                value={installCommunity}
+                colSpan={3}
+                testId="quotation-install-community"
+              />
+            </tr>
+          )}
           {freight !== '' && (
             <tr>
               <DocCell label="货运" value={freight} colSpan={3} />
@@ -383,8 +395,10 @@ function SetBlock({ item, index, total }: { item: OrderItem; index: number; tota
   const feeUnitPrice = numberOrNull(feeDetail?.unit_price)
   const feeMeters = numberOrNull(feeDetail?.meters)
   // 加工项列（issue #7891 → #9981）：文案**只**取 `lib/processing-item-text.ts` 的列形态
-  // （只留加工项名称、不带数量；特殊选项同格）；空串 = 本套没有加工项（布料行、存量单）⇒ 该格为空。
+  // （只留加工项名称、不带数量；特殊选项同格但另起一行，issue #10004）；空串 = 本套没有加工项（布料行、存量单）⇒ 该格为空。
   const processingCell = processingPaperColumn(item.processingInfo)
+  // 安装位置（件级，issue #10005）：与屏幕 / 其它单据同一读取口；缺值不印空行。
+  const installRoom = installRoomText(item.installRoom)
   // 本单手工（自定义）加工费行（issue #9985）：与屏幕面同一份 `manualFeeRowsOf`；
   // 主「加工费」行扣掉它，避免与下面逐行相加时双算。
   const manualFeeRows = manualFeeRowsOf(feeDetail)
@@ -430,16 +444,26 @@ function SetBlock({ item, index, total }: { item: OrderItem; index: number; tota
             <DocTd>{sku.doorWidth}</DocTd>
             <DocTd>{size}</DocTd>
             {/* 加工项列（#9981）：文案**只**取 `lib/processing-item-text.ts` 的 `processingPaperColumn()`
-                —— 只留加工项名称（不带「各 6.3」这类数量），特殊选项与加工项**同一格**（issue #7891），
-                整格加粗（用户 2026-12-16 补充裁定）；空串 = 这一套没有加工项 ⇒ 该格为空
-                （不印空行、不印「加工项：—」占位）。 */}
-            <DocTd className="font-bold">{processingCell}</DocTd>
+                —— 只留加工项名称（不带「各 6.3」这类数量），特殊选项同格但**另起一行**
+                （issue #10004，避免被误读成加工项之一），整格加粗（用户 2026-12-16 补充裁定）；
+                空串 = 这一套没有加工项 ⇒ 该格为空（不印空行、不印「加工项：—」占位）。
+                `whitespace-pre-line` 必须保留：少了它换行会被 HTML 折叠回一行。 */}
+            <DocTd className="font-bold whitespace-pre-line">{processingCell}</DocTd>
             <DocTd align="right">{quantity ?? ''}</DocTd>
             <DocTd align="right">{formatAmount(item.unitPrice)}</DocTd>
             {/* 面料行小计 = **面料金额**（服务端 `amount` 优先，见 `fabricSubtotal`）——
                 🔴 不许直读 `item.subtotal`：对「新增订单」页建的单它已含加工费，再单列加工费行 = 双算（issue #7724）。 */}
             <DocTd align="right">{formatAmount(fabricSubtotal(item))}</DocTd>
           </tr>
+          {/* 安装位置（件级，issue #10005）：每套一行；缺值不印空行。放在面料行之后、
+              加工费行之前，避免与加工项 / 金额混在一起。 */}
+          {installRoom !== '' && (
+            <tr data-testid={`quotation-set-install-room-${index}`}>
+              <DocTd colSpan={9} className="text-[0.9em] text-neutral-700">
+                安装位置：{installRoom}
+              </DocTd>
+            </tr>
+          )}
           {/* 加工费行：processingFee > 0 才出（与参照物的**有意差异**：我们两笔真实金额
               必须分别列示，否则商家对不上账 —— 见文件头第 7 条）。
               🔴 「组件」列自 issue #7625 退场 ⇒ 加工费行的**行标签**改由前五列合并承载
@@ -513,17 +537,23 @@ function DocCell({
   label,
   value,
   colSpan = 1,
+  testId,
 }: {
   label: string
   value?: string
   colSpan?: number
+  testId?: string
 }) {
   return (
     <>
       <td className="border border-neutral-400 px-2 py-1.5 w-20 text-neutral-500 whitespace-nowrap">
         {label}
       </td>
-      <td className="border border-neutral-400 px-2 py-1.5" colSpan={colSpan}>
+      <td
+        className="border border-neutral-400 px-2 py-1.5"
+        colSpan={colSpan}
+        data-testid={testId}
+      >
         {value || ''}
       </td>
     </>

@@ -59,7 +59,7 @@ import type { Order, OrderItem } from '@/types'
  * 同日补充「加工项里面的内容都加黑加粗，移除各6.3这种文字，只保留加工项名称」）：
  * 明细 9 列 = `帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 加工项 | 数量(米) | 单价(元/米) | 小计`；
  * 「加工项」列在「尺寸」之后，内容 = `processingPaperColumn()`：只留**加工项名称**（不带数量），
- * 特殊选项同格保留（`特殊选项：…`），整格**加粗**；文案**只**来自 `lib/processing-item-text.ts`；
+ * 特殊选项同格但另起一行（`特殊选项：…`，issue #10004），整格**加粗**；文案**只**来自 `lib/processing-item-text.ts`；
  * 原加工项子行（`quotation-set-processing-*`）退场；布料行 / 无加工项的套 ⇒ 该格为空
  * （不印「加工项：—」占位）。判据见 describe「⑫ 加工项独立成列」；
  * 既有「加工费」行与金额判据**一条都不许变**。
@@ -600,7 +600,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
         [index]?.querySelector('tbody tr')
         ?.querySelectorAll('td')[5] ?? null
 
-    it('每套一列：只留加工项名称（不带数量）+ 特殊选项同格，整格加粗', () => {
+    it('每套一列：只留加工项名称（不带数量）+ 特殊选项同格另起一行，整格加粗', () => {
       const info = {
         curtainType: '布帘',
         colorName: '米白',
@@ -613,13 +613,15 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       }
       render(<QuotationDoc order={buildOrder({ items: [buildItem({ processingInfo: info })] })} />)
       const cell = setProcessing(0)
-      // 内容逐字（用户 2026-12-16 补充）：只留加工项名称 + 特殊选项同格；「各 6.3」这类数量文案移除
-      expect(cell?.textContent?.trim()).toBe('定型、韩褶 · 特殊选项：拼2次-布')
+      // 内容逐字（用户 2026-12-16 补充）：只留加工项名称 + 特殊选项同格另起一行；「各 6.3」这类数量文案移除
+      expect(cell?.textContent?.trim()).toBe('定型、韩褶\n特殊选项：拼2次-布')
       expect(cell?.textContent).not.toContain('12.5')
       expect(cell?.textContent).not.toContain('各')
       expect(cell?.textContent).not.toContain('加工项：')
       // 整格加粗（用户逐字「加工项里面的内容都加黑加粗」）
       expect(cell?.className).toContain('font-bold')
+      // 换行必须由 whitespace-pre-line 保留（少了它 HTML 会把两行折回一行，issue #10004）
+      expect(cell?.className).toContain('whitespace-pre-line')
       // 文案**只**来自共享构建器（组件里另拼一份 ⇒ 与上面那条会在同一次改动里分叉）
       expect(cell?.textContent?.trim()).toBe(processingPaperColumn(info))
       // 位置：表头第 6 列 = 加工项（尺寸之后），面料行同 index；子行形态已退场
@@ -1229,5 +1231,31 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
     expect(doc()).not.toBeNull()
     cleanup()
     expect(document.querySelector('.quotation-print-area')).toBeNull()
+  })
+})
+
+describe('报价单安装信息（issue #10005）', () => {
+  it('表头印安装小区，每套印安装位置（与收货地址分开）', () => {
+    render(
+      <QuotationDoc
+        order={buildOrder({
+          installCommunity: ' 运河上城 ',
+          items: [buildItem({ installRoom: ' 书房 ' })],
+        })}
+      />
+    )
+    expect(screen.getByTestId('quotation-install-community').textContent).toBe('运河上城')
+    expect(screen.getByTestId('quotation-set-install-room-0').textContent).toContain(
+      '安装位置：书房'
+    )
+    expect(docText()).toContain('安装小区')
+  })
+
+  it('缺值不印空行 / 不出现空标签', () => {
+    render(<QuotationDoc order={buildOrder()} />)
+    expect(screen.queryByTestId('quotation-install-community')).toBeNull()
+    expect(screen.queryByTestId('quotation-set-install-room-0')).toBeNull()
+    expect(docText()).not.toContain('安装小区')
+    expect(docText()).not.toContain('安装位置')
   })
 })
