@@ -7,11 +7,11 @@ import {
   printUsableHeightMm,
   type PrintMediaId,
 } from '@/lib/print-media'
-import { useCompanyName } from '@/lib/use-company-name'
 import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
 // 加工项文案的**单一来源**（与发货单 / 加工单 / 报价单同一份构建器，issue #7891）——
 // 本组件只渲染它的输出，不另拼一份会漂移的文案。
 import { processingPaperLine } from '@/lib/processing-item-text'
+import { PaperDocTitle } from './PaperDocTitle'
 import {
   resolveSalesQuantity,
   SALES_QTY_NOT_SHIPPED,
@@ -252,8 +252,6 @@ export default function SalesDoc({
   media = 'continuous-241x140',
   className,
 }: SalesDocProps) {
-  const companyName = useCompanyName()
-
   const items = order.items || []
   // 🔴 数量列的口径判定（四态 + 逐行取值）全在 lib 里 —— 本组件只渲染结果、不自己判
   const qty = resolveSalesQuantity(items, shipments)
@@ -273,17 +271,12 @@ export default function SalesDoc({
         data-testid="sales-sheet"
         style={sheetHeightMm !== null ? { height: `${sheetHeightMm}mm`, overflow: 'hidden' } : undefined}
       >
-        {/* ===== ① 表头（issue #7219：企业名称；issue #7891：抬头占满整行，码已迁到加工单） ===== */}
+        {/* ===== ① 表头（issue #7219：企业名称；issue #7891：抬头占满整行，码已迁到加工单；issue #9972：标题 = 企业名 + 单据名） ===== */}
         {/* 码块（issue #7530 的左上角扫码报工码）自 issue #7891 起**不上销售单** ⇒ 抬头不再为它
             留左侧位置：企业名称 / 销售单 / 单号 · 日期 直接占满整行（单联 128mm 的版面预算见文件头）。 */}
         <div className="mb-1">
-          {companyName && (
-            <div className="text-center text-[0.9em] font-medium text-neutral-700 mb-0.5" data-testid="doc-company-name">
-              {companyName}
-            </div>
-          )}
           <div className="flex items-baseline justify-between border-b border-neutral-400 pb-1">
-            <span className="text-base font-semibold tracking-[0.3em]">销售单</span>
+            <PaperDocTitle title="销售单" className="text-left text-base tracking-[0.3em]" />
             <span className="text-[0.9em] text-neutral-600">
               单号 {docNo}
               {date ? ` · ${date}` : ''}

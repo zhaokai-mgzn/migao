@@ -1,7 +1,7 @@
 // case_ids: UI-061
 // @vitest-environment jsdom
 
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, cleanup, screen } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,6 +14,13 @@ const mockGetPaymentQrcodes = vi.fn()
 vi.mock('@/lib/api', () => ({
   settingsApi: { getPaymentQrcodes: (...args: unknown[]) => mockGetPaymentQrcodes(...args) },
 }))
+
+// 纸面标题的企业名：替身可控（真实现读登录态 tenantName，缺失才回落设置读面 —— 异步）
+const companyNameStub = vi.hoisted(() => ({ value: '' }))
+vi.mock('@/lib/use-company-name', () => ({ useCompanyName: () => companyNameStub.value }))
+afterEach(() => {
+  companyNameStub.value = ''
+})
 
 import ProcessingDoc, {
   MISSING,
@@ -207,6 +214,19 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
       label: '加工单 ProcessingDoc',
       presence: ['用料列：缺值行（—）与真 0 行（0）'],
     })
+  })
+
+  it('🔴 纸面标题 = 公司名称 + 单据名，同一行（issue #9972）', () => {
+    companyNameStub.value = '米高布艺'
+    render(
+      <ProcessingDoc
+        order={buildOrder()}
+        processingOrder={buildProcessingOrder({ order_kind: 'processing' })}
+      />
+    )
+    const title = screen.getByTestId('doc-title')
+    expect(title.textContent).toBe('米高布艺加工单')
+    expect(screen.getByTestId('doc-company-name').parentElement).toBe(title)
   })
 
   it('① 表头九栏逐条命中实证 #3 的制式（缺值显式占位，不静默留空）', () => {

@@ -9,7 +9,7 @@ import { readFeeDetail } from '@/lib/order-fee-display'
 // 加工项文案的**单一来源**（与销售单 / 发货单 / 加工单同一份构建器，issue #7891）
 import { processingPaperLine } from '@/lib/processing-item-text'
 import { usePaymentQrcodes } from '@/lib/use-payment-qrcodes'
-import { useCompanyName } from '@/lib/use-company-name'
+import { PaperDocTitle } from './PaperDocTitle'
 import { printBodyFontPt, printContentInsetCss, printPageRule } from '@/lib/print-media'
 import { resolveImageUrl } from '@/lib/utils'
 import type { PrintTarget } from './index'
@@ -193,7 +193,6 @@ export default function QuotationDoc({
   const qrcodes = usePaymentQrcodes(paymentQrcodes, {
     active: Boolean(inline) || printTarget === 'quotation',
   })
-  const companyName = useCompanyName()
 
   if (!mounted) return null
 
@@ -255,15 +254,10 @@ export default function QuotationDoc({
         }
       `}</style>
 
-      {/* ===== ① 表头（issue #7219：企业名 + 收款码右上角） ===== */}
+      {/* ===== ① 表头（issue #7219：企业名 + 收款码右上角；issue #9972：标题 = 企业名 + 单据名） ===== */}
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="min-w-0 flex-1">
-          {companyName && (
-            <div className="text-center text-sm font-medium text-neutral-700 mb-0.5" data-testid="doc-company-name">
-              {companyName}
-            </div>
-          )}
-          <div className="text-center text-xl font-semibold tracking-[0.5em] mb-1">报价单</div>
+          <PaperDocTitle title="报价单" className="mb-1" />
           <div className="text-center text-xs text-neutral-500">{order.orderNo}</div>
         </div>
         {qrEntries.length > 0 && (

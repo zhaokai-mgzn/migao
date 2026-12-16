@@ -185,6 +185,14 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(docText()).toContain('CSO260918-03182')
     })
 
+    it('纸面标题 = 公司名称 + 单据名，同一行（issue #9972）', () => {
+      render(<QuotationDoc order={buildOrder()} />)
+      const title = screen.getByTestId('doc-title')
+      expect(title.textContent).toBe('米高布艺报价单')
+      // 企业名嵌在标题行内（改前它是独立的 text-sm 一行）
+      expect(screen.getByTestId('doc-company-name').parentElement).toBe(title)
+    })
+
     it('印客户 / 电话 / 地址', () => {
       render(<QuotationDoc order={buildOrder()} />)
       const text = docText()

@@ -1,0 +1,31 @@
+'use client'
+
+import { useCompanyName } from '@/lib/use-company-name'
+import { cn } from '@/lib/utils'
+
+/**
+ * 纸面标题（issue #9972）—— **公司名称 + 单据名**，同一行。
+ *
+ * 用户 2026-12-16 逐字：「我们打印出来的title缺了公司logo，不如直接像第一张图别的erp系统的title，
+ * 格式就用公司名称+单据名」。改前企业名单独占一行、单据名另起一行；改后与参照 ERP
+ * （「亿家纺织报价单」）的抬头同形，也少占一行高度。
+ *
+ * 口径：
+ * - 公司名来自 `useCompanyName()`（登录态 `tenantName` 优先，缺失才回落设置读面）；
+ *   **缺值 ⇒ 只印单据名**（不印空行、不编值 —— 纸面是给客户看的）。
+ * - 组合规则只此一处：报价单 / 加工单（含面料单）/ 销售单共用（类级守卫钉住「三份都别自拼」）。
+ * - 字号 / 字距 / 对齐由调用方 `className` 覆盖（A4 = text-xl / 0.5em，销售单 = text-base / 0.3em）。
+ */
+export function PaperDocTitle({ title, className }: { title: string; className?: string }) {
+  const companyName = useCompanyName()
+  return (
+    <div data-testid="doc-title" className={cn('text-center text-xl font-semibold tracking-[0.5em]', className)}>
+      {companyName && (
+        <span data-testid="doc-company-name" className="font-medium tracking-normal text-neutral-500">
+          {companyName}
+        </span>
+      )}
+      <span className={cn(companyName && 'ml-1')}>{title}</span>
+    </div>
+  )
+}
