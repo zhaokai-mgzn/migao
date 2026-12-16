@@ -10,10 +10,10 @@
  * 历史独立打印站仓 migao-print-station 已归档只读（2026-12-15）。
  */
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, Printer, RefreshCw, Trash2 } from 'lucide-react'
+import { ArrowLeft, FileText, Printer, RefreshCw, Trash2, Wifi } from 'lucide-react'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { Button, PageHeader } from '@/components/ui'
+import { Button, EmptyState, PageCard, PageHeader } from '@/components/ui'
 import { extractApiErrorMessage } from '@/lib/api-error'
 import { printStationApi, type PrintStationView } from '@/lib/api-print-stations'
 
@@ -70,6 +70,8 @@ export default function PrintStationsPage() {
 
   const onlineCount = (stations ?? []).filter((station) => station.online).length
 
+  const printerCount = (stations ?? []).reduce((sum, station) => sum + (station.printers?.length ?? 0), 0)
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -98,132 +100,163 @@ export default function PrintStationsPage() {
         }
       />
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] xl:items-start">
-      <section className="rounded-xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold text-neutral-900">添加打印站</h2>
-            <ol className="mt-3 list-decimal space-y-1.5 pl-4 text-sm leading-6 text-neutral-600">
-              <li>在带打印机的那台电脑上装好并打开「生意管家终端」（已内置打印站）。</li>
-              <li>点下面「生成配对码」，在终端顶栏「打印站」里输入。</li>
-              <li>配对成功后，这台打印站的打印机出现在下面的列表里。</li>
-            </ol>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <PageCard className="flex items-center gap-3 p-4">
+          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary-50">
+            <Printer className="w-5 h-5 text-primary-600" aria-hidden />
+          </span>
+          <div>
+            <div className="text-xs text-neutral-500">已配对打印站</div>
+            <div className="text-xl font-semibold text-neutral-900">{stations === null ? '—' : stations.length}</div>
           </div>
-          <Button
-            onClick={() => void createPairCode()}
-            loading={creating}
-            className="w-full shrink-0 sm:w-auto"
-            data-testid="print-station-create-code"
-          >
-            生成配对码
-          </Button>
-        </div>
-        {pairCode && (
-          <div
-            className="mt-5 flex flex-col gap-2 rounded-lg border border-primary-100 bg-primary-50/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-            data-testid="print-station-pair-code"
-          >
-            <div>
-              <div className="text-xs text-neutral-500">配对码（10 分钟内有效，只能用一次）</div>
-              <div className="mt-0.5 text-3xl font-semibold tracking-[0.35em] text-neutral-900">{pairCode.code}</div>
-            </div>
-            <p className="max-w-xs text-xs leading-5 text-neutral-500">
-              到那台电脑的「生意管家终端」顶栏点「打印站」，把 6 位码填进去即可。
-            </p>
+        </PageCard>
+        <PageCard className="flex items-center gap-3 p-4">
+          <span className={`flex h-10 w-10 items-center justify-center rounded-lg ${onlineCount > 0 ? 'bg-green-50' : 'bg-neutral-100'}`}>
+            <Wifi className={`w-5 h-5 ${onlineCount > 0 ? 'text-green-600' : 'text-neutral-400'}`} aria-hidden />
+          </span>
+          <div>
+            <div className="text-xs text-neutral-500">当前在线</div>
+            <div className="text-xl font-semibold text-neutral-900">{stations === null ? '—' : onlineCount}</div>
           </div>
-        )}
-      </section>
-
-      <section className="rounded-xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-neutral-100">
-              <Printer className="w-4 h-4 text-neutral-500" aria-hidden />
-            </span>
-            <h2 className="text-base font-semibold text-neutral-900">已配对的打印站</h2>
+        </PageCard>
+        <PageCard className="flex items-center gap-3 p-4">
+          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-neutral-100">
+            <FileText className="w-5 h-5 text-neutral-500" aria-hidden />
+          </span>
+          <div>
+            <div className="text-xs text-neutral-500">已上报打印机</div>
+            <div className="text-xl font-semibold text-neutral-900">{stations === null ? '—' : printerCount}</div>
           </div>
-          {stations && stations.length > 0 && (
-            <span className="text-xs text-neutral-500">
-              在线 {onlineCount} / {stations.length}
-            </span>
-          )}
-        </div>
-
-        {stations === null ? (
-          <div className="mt-4 space-y-3" aria-busy="true" aria-label="加载打印站">
-            <div className="h-4 w-1/3 animate-pulse rounded bg-neutral-100" />
-            <div className="h-3 w-2/3 animate-pulse rounded bg-neutral-100" />
-            <div className="h-3 w-1/2 animate-pulse rounded bg-neutral-100" />
-          </div>
-        ) : stations.length === 0 ? (
-          <div
-            className="mt-4 flex flex-col items-center gap-2 rounded-lg border border-dashed border-neutral-200 px-4 py-10 text-center"
-            data-testid="print-stations-empty"
-          >
-            <Printer className="w-5 h-5 text-neutral-300" aria-hidden />
-            <p className="text-sm text-neutral-500">
-              还没有打印站。先在下面点「生成配对码」，再到那台电脑的「生意管家终端」顶栏「打印站」里输入。
-            </p>
-          </div>
-        ) : (
-          <ul className="mt-2 divide-y divide-neutral-100" data-testid="print-stations-list">
-            {stations.map((station) => (
-              <li
-                key={station.id}
-                className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between"
-                data-testid={`print-station-${station.id}`}
-              >
-                <div className="min-w-0 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-neutral-100">
-                      <Printer className="w-4 h-4 text-neutral-500" aria-hidden />
-                    </span>
-                    <span className="text-sm font-medium text-neutral-900">{station.name}</span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-xs ${
-                        station.online ? 'bg-green-50 text-green-700' : 'bg-neutral-100 text-neutral-500'
-                      }`}
-                    >
-                      {station.online ? '在线' : '离线'}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(station.printers ?? []).length === 0 ? (
-                      <span className="text-xs text-neutral-400">还没有上报打印机</span>
-                    ) : (
-                      station.printers.map((printer) => (
-                        <span
-                          key={printer.name}
-                          className="max-w-full break-all rounded-md border border-neutral-200 bg-neutral-50 px-2 py-0.5 text-xs text-neutral-600"
-                          title={printer.name}
-                        >
-                          {printer.name}
-                        </span>
-                      ))
-                    )}
-                  </div>
-                  <div className="text-xs text-neutral-400">
-                    {station.platform ? `${station.platform} · ` : ''}
-                    版本 {station.agentVersion || '—'}
-                    {station.online ? '' : ' · 打印站那台电脑需开着并联网'}
-                  </div>
-                </div>
-                <Button
-                  variant="danger"
-                  size="sm"
-                  onClick={() => void revoke(station)}
-                  icon={<Trash2 className="w-4 h-4" />}
-                  className="self-start"
-                  data-testid={`print-station-revoke-${station.id}`}
-                >
-                  撤销
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+        </PageCard>
       </div>
+
+      <PageCard padded={false} className="overflow-hidden">
+        <div className="grid xl:grid-cols-[minmax(0,1fr)_380px]">
+          <section className="p-5 sm:p-6" data-testid="print-stations-list-section">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-neutral-900">已配对的打印站</h2>
+                <p className="mt-1 text-sm text-neutral-500">一台电脑一条记录；在打印预览里按「打印机 · 打印站」选择目标。</p>
+              </div>
+              {stations && stations.length > 0 && (
+                <span className="rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs text-neutral-500">
+                  在线 {onlineCount} / {stations.length}
+                </span>
+              )}
+            </div>
+
+            {stations === null ? (
+              <div className="mt-5 space-y-3 rounded-lg border border-neutral-100 p-4" aria-busy="true" aria-label="加载打印站">
+                <div className="flex items-center gap-3">
+                  <div className="h-9 w-9 animate-pulse rounded-lg bg-neutral-100" />
+                  <div className="h-4 w-40 animate-pulse rounded bg-neutral-100" />
+                </div>
+                <div className="h-3 w-2/3 animate-pulse rounded bg-neutral-100" />
+                <div className="h-3 w-1/2 animate-pulse rounded bg-neutral-100" />
+              </div>
+            ) : stations.length === 0 ? (
+              <EmptyState
+                icon="inbox"
+                title="还没有打印站"
+                description="在右侧生成 6 位配对码，到那台电脑的「生意管家终端」顶栏「打印站」里输入即可配对。"
+                testId="print-stations-empty"
+                className="py-10"
+              />
+            ) : (
+              <ul className="mt-2 divide-y divide-neutral-100" data-testid="print-stations-list">
+                {stations.map((station) => (
+                  <li
+                    key={station.id}
+                    className="flex flex-col gap-3 py-4 first:pt-2 sm:flex-row sm:items-start sm:justify-between"
+                    data-testid={`print-station-${station.id}`}
+                  >
+                    <div className="flex min-w-0 gap-3">
+                      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-neutral-100">
+                        <Printer className="w-4 h-4 text-neutral-500" aria-hidden />
+                      </span>
+                      <div className="min-w-0 space-y-2">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="text-sm font-semibold text-neutral-900">{station.name}</span>
+                          <span className="inline-flex items-center gap-1.5 text-xs text-neutral-500">
+                            <span className={`h-1.5 w-1.5 rounded-full ${station.online ? 'bg-green-500' : 'bg-neutral-300'}`} aria-hidden />
+                            {station.online ? '在线' : '离线'}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(station.printers ?? []).length === 0 ? (
+                            <span className="text-xs text-neutral-400">还没有上报打印机</span>
+                          ) : (
+                            station.printers.map((printer) => (
+                              <span
+                                key={printer.name}
+                                className="max-w-full break-all rounded-md border border-neutral-200 bg-neutral-50 px-2 py-0.5 text-xs text-neutral-600"
+                                title={printer.name}
+                              >
+                                {printer.name}
+                              </span>
+                            ))
+                          )}
+                        </div>
+                        <div className="text-xs text-neutral-400">
+                          {station.platform ? `${station.platform} · ` : ''}
+                          版本 {station.agentVersion || '—'}
+                          {station.online ? '' : ' · 打印站那台电脑需开着并联网'}
+                        </div>
+                      </div>
+                    </div>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onClick={() => void revoke(station)}
+                      icon={<Trash2 className="w-4 h-4" />}
+                      className="self-start"
+                      data-testid={`print-station-revoke-${station.id}`}
+                    >
+                      撤销
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <aside className="border-t border-neutral-100 bg-neutral-50/40 p-5 sm:p-6 xl:border-l xl:border-t-0">
+            <h2 className="text-base font-semibold text-neutral-900">添加打印站</h2>
+            <ol className="mt-3 list-decimal space-y-2 pl-4 text-sm leading-6 text-neutral-600">
+              <li>在带打印机的那台电脑上装好并打开「生意管家终端」。</li>
+              <li>点「生成配对码」，到终端顶栏「打印站」里输入。</li>
+              <li>配对成功后，这台打印站的打印机出现在左侧列表里。</li>
+            </ol>
+            <Button
+              onClick={() => void createPairCode()}
+              loading={creating}
+              className="mt-4 w-full"
+              data-testid="print-station-create-code"
+            >
+              生成配对码
+            </Button>
+            {pairCode ? (
+              <div className="mt-4 rounded-lg border border-primary-200 bg-white p-4" data-testid="print-station-pair-code">
+                <div className="text-xs text-neutral-500">配对码（10 分钟内有效，只能用一次）</div>
+                <div className="mt-1 text-3xl font-semibold tracking-[0.35em] text-neutral-900">{pairCode.code}</div>
+                <p className="mt-2 text-xs leading-5 text-neutral-500">
+                  到那台电脑的「生意管家终端」顶栏点「打印站」，把 6 位码填进去即可。
+                </p>
+              </div>
+            ) : (
+              <p className="mt-4 rounded-lg border border-dashed border-neutral-200 px-3 py-3 text-xs leading-5 text-neutral-500">
+                配对码一次只能配一台电脑；配第二台时再生成一个新码。
+              </p>
+            )}
+            <p className="mt-4 text-xs leading-5 text-neutral-400">
+              找不到入口？在商家后台「企业基础设置 → 企业信息 → 打印站」生成。
+            </p>
+          </aside>
+        </div>
+        <div className="border-t border-neutral-100 bg-neutral-50/40 px-5 py-3 text-xs leading-5 text-neutral-500 sm:px-6">
+          打印站只建立出站连接，不需要在路由器上开放端口。若显示离线，先确认那台电脑开着、终端正在运行且已联网。
+        </div>
+      </PageCard>
     </div>
   )
 }

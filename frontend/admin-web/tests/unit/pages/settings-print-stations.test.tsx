@@ -68,7 +68,7 @@ describe('设置 → 打印站（issue #9871）', () => {
 
     // 空态：先在本页生成配对码，再去终端输入（改前顺序反了）
     const empty = await screen.findByTestId('print-stations-empty')
-    expect(empty).toHaveTextContent('先在下面点「生成配对码」')
+    expect(empty).toHaveTextContent('在右侧生成 6 位配对码')
     expect(empty).toHaveTextContent('顶栏「打印站」里输入')
     expect(empty).not.toHaveTextContent('再回来生成配对码')
 
