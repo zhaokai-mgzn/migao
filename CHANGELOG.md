@@ -338,6 +338,14 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 打印站打印报价单不再丢右上角收款码：打印页接入短时效会话并等码就绪（2026-12-16，issue #9983）
+
+- 现象（2026-12-16 用户照片）：打印预览里的报价单能看到收款码，打印站出纸后右上角整块消失。
+- 根因：打印页把一次性 token 换来的 300 秒短时效 `accessToken` 只用于本页 `fetch`，没写进 axios 读取的登录态 ⇒ 收款码请求（`GET /api/admin/settings/payment-qrcodes`）无 Authorization ⇒ 401 被 hook 按「无码」处理；另外就绪信号不等码取回 / 图片加载，PrintAsync 会截到尚未出码的纸面。
+- 修法：解析到 token 后写入 auth store 再取单据数据；`__MIGAO_PRINT_READY__` 在报价单收款码 Promise 落地、图片加载完、字体就绪后再置位（取码 / 图片等待各有超时兜底）。
+- 口径不变：没有按订单收款状态隐藏收款码；唯一条件仍是企业配置了 imageUrl 且客户端取码成功（取不到整块不出现、不画假码）。
+- 判据：`frontend/admin-web/tests/unit/pages/print-station-page.test.tsx`（ST-021）断言打印页加载后 store 带短时效 token；新增红证「收款码 Promise 未落地前不得置就绪」。
+
 ### 打印站打印页不再整页空白：容器补上 `print-doc`，打印媒体下不再被隔离规则藏掉（2026-12-16，issue #9952）
 
 - 现象（2026-12-16 测试环境真机）：水洗唛任务服务端/终端都 `succeeded`，纸面**整页空白**。
