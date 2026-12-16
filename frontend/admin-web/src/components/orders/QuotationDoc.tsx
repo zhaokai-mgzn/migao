@@ -7,7 +7,7 @@ import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
 import { fabricSubtotal, paperLineSubtotal } from '@/lib/order-amount'
 import { readFeeDetail } from '@/lib/order-fee-display'
 // 加工项文案的**单一来源**（与销售单 / 发货单 / 加工单同一份构建器，issue #7891）
-import { processingPaperLine } from '@/lib/processing-item-text'
+import { processingPaperColumn } from '@/lib/processing-item-text'
 import { usePaymentQrcodes } from '@/lib/use-payment-qrcodes'
 import { PaperDocTitle } from './PaperDocTitle'
 import { printBodyFontPt, printContentInsetCss, printPageRule } from '@/lib/print-media'
@@ -22,13 +22,15 @@ import type { Order, OrderItem, PaymentQrcodeMap } from '@/types'
  * 这是 A4 大小，这个用来参考设计我们的打印制式」。四段制式：
  *   ① 表头：报价单 / 单号 / 货运 / 客户·电话·地址 / 备注
  *   ② 正文：**每个商品行自成一套**（用户裁定 ②）—— 段头 `第N套/共M套` + `本套金额`，
- *      每段一张 8 列表：货号 | 颜色 | 门幅 | 帘种 | 尺寸 | 数量(米) | 单价(元/米) | 小计
+ *      每段一张 9 列表：帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 加工项 | 数量(米) | 单价(元/米) | 小计
  *      （列清单改自 issue #6869：用户 2026-10-14 逐字「缺了商品 sku 的信息」+
  *      「报价单展示部位是啥意思」）
  *      🔴 **「品名」列与「工艺」行已退场**（issue #7527，用户 2026-10-23 逐字「报价单不要品名列和工艺行」）；
  *      🔴 **「组件」列已退场、「帘种」补在门幅后**（issue #7625，用户 2026-10-24 逐字
- *      「不要组件这一列，另外给所有打印预览表格都加一列用来区分是布帘还是纱帘」）——
- *      加工费行不再靠「组件 = 加工费」区分 ⇒ 改由前四列合并的**行标签**承载（`colSpan=4`）；
+ *      「不要组件这一列，另外给所有打印预览表格都加一列用来区分是布帘还是纱帘」）；
+ *      🔴 **issue #9981**（用户 2026-12-16 截图 + 逐字「把帘种放到第一列,加工项作为一列展示，
+ *      放置到尺寸后面」）：**帘种置首列**、**加工项独立成列放在尺寸后**（加工项子行退场）⇒ 9 列；
+ *      加工费行不再靠「组件 = 加工费」区分 ⇒ 改由前五列合并的**行标签**承载（`colSpan=5`，加工项格留空）；
  *      工艺行是**生产侧**信息（加工类型 / 用料公式 / 算料），出现在发给客户的凭证上只占版面。
  *      ⇒ 本组件**不再**消费 `craftSpecRows()`：部位 / 算料只在**订单详情页**与**加工单**
  *      （`ProcessingDoc`）上印。
@@ -95,18 +97,20 @@ import type { Order, OrderItem, PaymentQrcodeMap } from '@/types'
  *    ⇒ 单价印 `—`、数量回落面料米数（缺值不编价，同第 9 条）。
  *    ⚠️ 已知边界（**有意接受**）：`processingFee` 含按套特殊选项 / 拼色加价（#4526）时，
  *    `单价 × 数量 ≠ 小计`（纸面不展开选项行）；单价**不摊成平均价** —— 那会是纸面上从没出现过的价。
- * 12. **加工项绑套**（issue #7891，用户 2026-10-27 逐字「销售单和报价单都缺了加工项」+
+ * 12. **加工项绑套、独立成列**（issue #7891，用户 2026-10-27 逐字「销售单和报价单都缺了加工项」+
  *    「发货单的加工项需要和商品绑定，比如如果是成品帘，一览展示商品，商品下面是加工项，
- *    展示内容参考水洗唛的那种格式，还有特殊选项也要放上去，都放在加工项那一栏里面」）：
- *    每套**面料行之后、加工费行之前**插入一条加工项子行（`quotation-set-processing-{index}`，
- *    单格 `colSpan=8` 与 8 列栅格对齐），内容 = `lib/processing-item-text.ts` 的
- *    `processingPaperLine(item.processingInfo)` —— 水洗唛式单行
- *    `加工项：定型、韩褶 各 6.3 · 特殊选项：拼2次-布`（加工项与特殊选项**同一栏**）。
+ *    展示内容参考水洗唛的那种格式，还有特殊选项也要放上去，都放在加工项那一栏里面」；
+ *    issue #9981，用户 2026-12-16 逐字「加工项作为一列展示，放置到尺寸后面」+ 同日补充
+ *    「加工项里面的内容都加黑加粗，移除各6.3这种文字，只保留加工项名称」）：
+ *    每套面料行的**第 6 列**（「尺寸」之后）为「加工项」列，内容 = `lib/processing-item-text.ts` 的
+ *    `processingPaperColumn(item.processingInfo)` —— **只留加工项名称**（`定型、韩褶`，不带数量），
+ *    特殊选项仍同格保留（`特殊选项：拼2次-布`），整格**加粗**；
+ *    原加工项子行（`quotation-set-processing-{index}`，单格 `colSpan=8`）自 #9981 退场。
  *    🔴 **文案单一来源**：与销售单 / 发货单 / 加工单**同一份**构建器 —— 本组件不另拼一份
  *    （各拼一份 = 同一张订单的「做哪些活」在纸上长得不一样）。
- *    🔴 **绑套**：子行只印**它自己那一套**的 `processingInfo`（跨套串味 = 把别人的活印到这张纸上）；
- *    布料行 / 存量无加工项的行 ⇒ 空串 ⇒ 整块不渲染（不印空行、也不印「加工项：—」占位）。
- *    ⚠️ 加工项子行**不是**「工艺行」（issue #7527）：部位 / 用料公式 / 算料仍不上纸，
+ *    🔴 **绑套**：加工项格只印**它自己那一套**的 `processingInfo`（跨套串味 = 把别人的活印到这张纸上）；
+ *    布料行 / 存量无加工项的行 ⇒ 空串 ⇒ 该格为空（不印「加工项：—」占位）。
+ *    ⚠️ 加工项列**不是**「工艺行」（issue #7527）：部位 / 用料公式 / 算料仍不上纸，
  *    本单只印「这张纸要交代给客户的那几件活 + 特殊选项」。
  */
 interface QuotationDocProps {
@@ -374,9 +378,9 @@ function SetBlock({ item, index, total }: { item: OrderItem; index: number; tota
   const feeDetail = readFeeDetail(item.processingInfo)
   const feeUnitPrice = numberOrNull(feeDetail?.unit_price)
   const feeMeters = numberOrNull(feeDetail?.meters)
-  // 加工项子行（issue #7891）：文案**只**取 `lib/processing-item-text.ts`（与销售单 / 发货单 /
-  // 加工单同一份构建器）；空串 = 本套没有加工项（布料行、存量单）⇒ 整块不渲染。
-  const processingLine = processingPaperLine(item.processingInfo)
+  // 加工项列（issue #7891 → #9981）：文案**只**取 `lib/processing-item-text.ts` 的列形态
+  // （只留加工项名称、不带数量；特殊选项同格）；空串 = 本套没有加工项（布料行、存量单）⇒ 该格为空。
+  const processingCell = processingPaperColumn(item.processingInfo)
 
   return (
     <div className="quotation-set mb-3">
@@ -387,67 +391,58 @@ function SetBlock({ item, index, total }: { item: OrderItem; index: number; tota
         <span>本套金额 {formatAmount(paperLineSubtotal(item))}</span>
       </div>
       {/* table-layout: fixed —— 列宽由表头声明的百分比决定（auto 布局按内容分配，
-          纸面每单都可能不一样）。8 列宽度合计 100%（issue #7527 品名出场、#7625 组件退场改帘种）。 */}
+          纸面每单都可能不一样）。9 列宽度合计 100%（#9981：帘种置首列、加工项独立成列）。 */}
       <table className="w-full border-collapse" style={{ tableLayout: 'fixed' }}>
         <thead>
           <tr>
-            <DocTh className="w-[15%]">货号</DocTh>
+            <DocTh className="w-[7%]">帘种</DocTh>
+            <DocTh className="w-[12%]">货号</DocTh>
             <DocTh className="w-[12%]">颜色</DocTh>
-            <DocTh className="w-[9%]">门幅</DocTh>
-            <DocTh className="w-[8%]">帘种</DocTh>
+            <DocTh className="w-[8%]">门幅</DocTh>
             <DocTh className="w-[10%]">尺寸</DocTh>
+            <DocTh className="w-[17%]">加工项</DocTh>
             <DocTh align="right" className="w-[11%]">
               数量(米)
             </DocTh>
-            <DocTh align="right" className="w-[14%]">
+            <DocTh align="right" className="w-[12%]">
               单价(元/米)
             </DocTh>
-            <DocTh align="right" className="w-[21%]">
+            <DocTh align="right" className="w-[11%]">
               小计
             </DocTh>
           </tr>
         </thead>
         <tbody>
-          {/* 面料行（品名不再成列 —— issue #7527；商品身份由「货号 + 颜色 + 门幅」承担；
-              帘种 = 这块布是布帘还是纱帘 —— issue #7625） */}
+          {/* 面料行（#9981：帘种首列；加工项列在尺寸之后，商品身份由「货号 + 颜色 + 门幅」承担） */}
           <tr>
+            <DocTd>{curtainType}</DocTd>
             <DocTd>{sku.code}</DocTd>
             <DocTd>{sku.color}</DocTd>
             <DocTd>{sku.doorWidth}</DocTd>
-            <DocTd>{curtainType}</DocTd>
             <DocTd>{size}</DocTd>
+            {/* 加工项列（#9981）：文案**只**取 `lib/processing-item-text.ts` 的 `processingPaperColumn()`
+                —— 只留加工项名称（不带「各 6.3」这类数量），特殊选项与加工项**同一格**（issue #7891），
+                整格加粗（用户 2026-12-16 补充裁定）；空串 = 这一套没有加工项 ⇒ 该格为空
+                （不印空行、不印「加工项：—」占位）。 */}
+            <DocTd className="font-bold">{processingCell}</DocTd>
             <DocTd align="right">{quantity ?? ''}</DocTd>
             <DocTd align="right">{formatAmount(item.unitPrice)}</DocTd>
             {/* 面料行小计 = **面料金额**（服务端 `amount` 优先，见 `fabricSubtotal`）——
                 🔴 不许直读 `item.subtotal`：对「新增订单」页建的单它已含加工费，再单列加工费行 = 双算（issue #7724）。 */}
             <DocTd align="right">{formatAmount(fabricSubtotal(item))}</DocTd>
           </tr>
-          {/* 加工项子行（issue #7891）：加工项**绑这一套**（= 这个商品行），紧跟面料行 ——
-              水洗唛式「加工项 / 特殊选项」单行，两样**同一栏**（用户逐字「都放在加工项那一栏里面」）。
-              `colSpan=8` 与 8 列栅格对齐（Σ=8 ⇒ 行自洽，issue #6595 不变量照旧成立）；
-              小字 / 无背景色（打印丢底色）/ 折行不裁（issue #7715：纸面印全文）。
-              空串 = 这一套没有加工项 ⇒ 整块不渲染（不印空行、不印「加工项：—」占位）。 */}
-          {processingLine !== '' && (
-            <tr data-testid={`quotation-set-processing-${index}`}>
-              <td
-                colSpan={8}
-                className="border border-neutral-400 px-1.5 py-1 text-[0.9em] text-neutral-700 break-words"
-              >
-                {processingLine}
-              </td>
-            </tr>
-          )}
           {/* 加工费行：processingFee > 0 才出（与参照物的**有意差异**：我们两笔真实金额
               必须分别列示，否则商家对不上账 —— 见文件头第 7 条）。
-              🔴 「组件」列自 issue #7625 退场 ⇒ 加工费行的**行标签**改由前四列合并承载
-              （`colSpan=4`，与面料行的列宽同栅格：Σ=4+1+1+1+1=8）；不标它 = 这一行看起来
+              🔴 「组件」列自 issue #7625 退场 ⇒ 加工费行的**行标签**改由前五列合并承载
+              （`colSpan=5`：帘种 / 货号 / 颜色 / 门幅 / 尺寸，与面料行的列宽同栅格：
+              Σ=5+1+1+1+1=9）；加工项格留空。不标它 = 这一行看起来
               就是重复的面料行（单价/小计一致 ⇒ 读不出哪行是加工费）。
               🔴 issue #7716：**单价格取组合价（元/米）、数量取加工费米数**（落库快照
               `processingFeeDetail.unit_price` / `.meters`）—— 修前两格都印 `processingFee`
               ⇒ 7.3 米 × 51.10 元/米的假象（单价 = 总额）。 */}
           {processingFee > 0 && (
             <tr>
-              <DocTd colSpan={4}>加工费</DocTd>
+              <DocTd colSpan={5}>加工费</DocTd>
               <DocTd>{''}</DocTd>
               <DocTd align="right">{feeMeters ?? quantity ?? ''}</DocTd>
               <DocTd align="right">{formatAmount(feeUnitPrice)}</DocTd>
@@ -509,10 +504,12 @@ function DocTd({
   children,
   align = 'left',
   colSpan,
+  className,
 }: {
   children: React.ReactNode
   align?: 'left' | 'right'
   colSpan?: number
+  className?: string
 }) {
   return (
     <td
@@ -520,6 +517,7 @@ function DocTd({
       className={[
         'border border-neutral-400 px-1.5 py-1 align-top break-words whitespace-pre-line',
         align === 'right' ? 'text-right' : 'text-left',
+        className || '',
       ].join(' ')}
     >
       {children}

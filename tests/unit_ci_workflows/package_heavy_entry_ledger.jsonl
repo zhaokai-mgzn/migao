@@ -251,3 +251,4 @@
 {"id":"1797385627.75382.9266","ts":"2026-12-16T01:47:07Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/9948-terminal-login-title","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797428065.19381.24277","ts":"2026-12-16T13:34:25Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/9977-sales-doc-freight","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1797429738.33046.28774","ts":"2026-12-16T14:02:18Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/print-page-payment-qr-auth","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1797429017.28260.17731","ts":"2026-12-16T13:50:18Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/9981-quotation-columns","why":"子包 worktree 直跑全量（无批次标记）"}
