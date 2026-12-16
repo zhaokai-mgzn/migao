@@ -136,16 +136,16 @@ public class PrintStationService {
         PrintStationPairCode row = pairCodeMapper.selectByCode(code);
         OffsetDateTime now = OffsetDateTime.now();
         if (row == null) {
-            throw new BusinessException("PRINT_STATION_PAIR_CODE_INVALID", "配对码无效，请在 MIGAO「打印站」里重新生成");
+            throw new BusinessException("PRINT_STATION_PAIR_CODE_INVALID", "配对码无效，请在商家后台「企业基础设置 → 企业信息 → 打印站」重新生成");
         }
         if (row.getUsedAt() != null) {
-            throw new BusinessException("PRINT_STATION_PAIR_CODE_USED", "配对码已被使用，请在 MIGAO 重新生成");
+            throw new BusinessException("PRINT_STATION_PAIR_CODE_USED", "配对码已被使用，请在商家后台「企业基础设置 → 企业信息 → 打印站」重新生成");
         }
         if (row.getExpiresAt() == null || !row.getExpiresAt().isAfter(now)) {
-            throw new BusinessException("PRINT_STATION_PAIR_CODE_EXPIRED", "配对码已过期，请在 MIGAO 重新生成");
+            throw new BusinessException("PRINT_STATION_PAIR_CODE_EXPIRED", "配对码已过期，请在商家后台「企业基础设置 → 企业信息 → 打印站」重新生成");
         }
         if (pairCodeMapper.consume(code) == 0) {
-            throw new BusinessException("PRINT_STATION_PAIR_CODE_USED", "配对码已被使用，请在 MIGAO 重新生成");
+            throw new BusinessException("PRINT_STATION_PAIR_CODE_USED", "配对码已被使用，请在商家后台「企业基础设置 → 企业信息 → 打印站」重新生成");
         }
 
         String token = randomToken();
