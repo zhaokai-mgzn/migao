@@ -79,6 +79,7 @@ export default function PrintStationsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
+        className="flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
         title="打印站"
         subtitle="装在带打印机的那台电脑上的「生意管家终端」；配对后，打印预览里可直接选它的打印机出纸"
         actions={
