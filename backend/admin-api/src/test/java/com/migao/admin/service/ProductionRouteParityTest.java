@@ -560,4 +560,170 @@ class ProductionRouteParityTest {
                 .as("散剪单不得出现 `出库`（那是整卷专属工序）；集合含 裁剪 + 打包")
                 .containsExactlyInAnyOrder("裁剪", "打包");
     }
+
+    // ══════════════════ 条件生效性（issue #10013：写面收的条件，消费面必须真消费）══════════════════
+
+    /**
+     * 🔴 **issue #10013 判据 1**：路线规则的 `option` 触发按**布/纱派生族**匹配。
+     *
+     * <p>下单面按帘种把语义名派生为落库键（`绑带 ⇒ 布绑带`），而配置面只让商家选语义名 ⇒
+     * 逐字比对会让商家配的 `绑带` 条件**永不命中**（工序静默不插，与「忘了配」不可区分）。
+     * 红证（改前实测，同一个探针）：规则 `option=绑带` + 订单 `specialOptions=["布绑带"]` ⇒
+     * 工序集仍是 `[精裁, 三边]`，`绑带-布` 一个都没有。</p>
+     */
+    @Test
+    @DisplayName("issue #10013：规则写语义名「绑带」⇒ 命中订单落库键「布绑带」（路线条件不得漏插工序）")
+    void semanticOptionRuleHitsDerivedOrderOption() {
+        // 先摘掉种子里的 `布绑带 → insert 绑带`：留着它，订单 `布绑带` 会被**种子规则**插出 `绑带`
+        // ⇒ 本用例变成空断言（测不到「语义名规则命中派生键」这一格）。
+        when(productionRouteRuleMapper.selectList(any())).thenReturn(
+                withoutSeedRule("布绑带", optionRule("rr-10013-bangdai", "绑带", "绑带", null)));
+        assertThat(instantiateWithOptions("布帘", "韩褶", List.of("布绑带")))
+                .as("商家在路线条件里选的「绑带」是**语义名**，订单侧落的是按帘种派生的「布绑带」"
+                        + "⇒ 逐字比对会让这条条件永不命中（工序静默不插）")
+                .contains("绑带");
+    }
+
+    /** 🔴 **issue #10013 判据 2**：`余料带回` 族同款（语义名规则命中 `余料带回-布`）。 */
+    @Test
+    @DisplayName("issue #10013：规则写「余料带回」⇒ 命中订单落库键「余料带回-布」")
+    void semanticLeftoverRuleHitsDerivedOrderOption() {
+        when(productionRouteRuleMapper.selectList(any())).thenReturn(withExtraRules(optionRule(
+                "rr-10013-yuliao", "余料带回", "绑带", null)));
+        assertThat(instantiateWithOptions("布帘", "韩褶", List.of("余料带回-布")))
+                .as("`余料带回` 与 `绑带` 走**同一份**族口径（`OptionFamilyNames#ruleMatchesAny`）")
+                .contains("绑带");
+    }
+
+    /**
+     * 反向护栏：**派生键规则只命中同名**（`布绑带` 规则不得命中纱帘单的 `纱绑带`）。
+     *
+     * <p>红证（注入式）：把 `ruleMatchesAny` 改成「两侧都折叠成语义名再比」⇒ 本断言当场红
+     * （纱帘单会多出 `绑带-纱`，那是布帘的工序）。</p>
+     */
+    @Test
+    @DisplayName("issue #10013 反向：`布绑带` 规则不得命中纱帘单的 `纱绑带`（不跨材料）")
+    void derivedKeyRuleDoesNotCrossMaterial() {
+        // 先摘掉种子里的 `纱绑带 → insert 绑带`（否则那条规则会**正当地**插出 `绑带`，
+        // 断言就测不到「布绑带规则跨材料命中」这个形态 —— 那是空断言）。
+        List<ProductionRouteRule> rules = new ArrayList<>(
+                RoutingModelFixture.rulesWithFactors(TENANT));
+        rules.removeIf(rule -> "纱绑带".equals(rule.getTriggerValue()));
+        rules.add(optionRule("rr-10013-cloth", "布绑带", "绑带", null));
+        when(productionRouteRuleMapper.selectList(any())).thenReturn(rules);
+        assertThat(instantiateWithOptions("纱帘", "韩褶", List.of("纱绑带")))
+                .as("派生键规则只认同名（跨材料折叠 ⇒ 纱帘单会被插上布帘的工序）")
+                .doesNotContain("绑带");
+    }
+
+    /**
+     * 🔴 **issue #10013 判据 3**：`position='布料'` 的规则**必须对布料单生效**。
+     *
+     * <p>病根：产品形态分派对布料单只放行 `sales_form` 规则，而写面把 `布料` 列为合法部位、
+     * `/route-rule-options` 也把它交给前端（`POST /route-rules` 可成功落库）⇒
+     * **写面收、消费面永不消费**（商家以为配了，实际一条单都不走它）。</p>
+     *
+     * <p>判据 = 同一张散剪布料单跑两遍：规则绑定 `布料` ⇒ 有 `出库`；规则**不限部位** ⇒ 没有
+     * （负控，保证不是「布料单一律吃所有规则」，否则窗帘工艺规则会漏进布料单）。</p>
+     */
+    @Test
+    @DisplayName("issue #10013：绑定「布料」的条件对布料单生效；不限部位的窗帘条件仍不生效（负控）")
+    @SuppressWarnings("unchecked")
+    void fabricBoundRuleFiresOnFabricOrderOnlyWhenItNamesFabric() {
+        // ① 绑定到 布料 ⇒ 生效（触发值用**未种子化**的「免熨」：种子规则不参与，判据只测本规则）
+        when(productionRouteRuleMapper.selectList(any())).thenReturn(withExtraRules(
+                optionRule("rr-10013-fabric", "免熨", "出库", "布料")));
+        List<Map<String, Object>> positions = instantiateFabric("bulk_cut", 0, List.of("免熨"));
+        assertThat(logicalNamesOf(positions))
+                .as("规则 `position='布料'` 是商家**显式**给布料单配的条件 ⇒ 必须生效"
+                        + "（写面收、消费面不消费 = 永不生效的黑洞）")
+                .contains("出库");
+
+        // ② 同一条规则改成不限部位 ⇒ 布料单不得吃（窗帘规则不得漏进布料单）
+        when(productionRouteRuleMapper.selectList(any())).thenReturn(withExtraRules(
+                optionRule("rr-10013-curtain", "免熨", "出库", null)));
+        List<Map<String, Object>> plain = instantiateFabric("bulk_cut", 0, List.of("免熨"));
+        assertThat(logicalNamesOf(plain))
+                .as("不限部位的选项规则属于窗帘形态 ⇒ 布料单不得因它多出一道工序")
+                .doesNotContain("出库");
+    }
+
+    /** 规则构造（issue #10013 的四个用例共用，不各写一份）。 */
+    private static ProductionRouteRule optionRule(String id, String triggerValue, String operation,
+                                                  String position) {
+        return ProductionRouteRule.builder().id(id).tenantId(TENANT)
+                .triggerKind("option").triggerValue(triggerValue).position(position)
+                .action("insert").operation(operation)
+                .status("active").deleted(0).build();
+    }
+
+    /** 规范种子 − 指定触发值的种子规则 + 本用例追加的规则（防「种子规则替被测规则说话」的空断言）。 */
+    private static List<ProductionRouteRule> withoutSeedRule(String seedTriggerValue,
+                                                            ProductionRouteRule... extras) {
+        List<ProductionRouteRule> rules = withExtraRules(extras);
+        rules.removeIf(rule -> seedTriggerValue.equals(rule.getTriggerValue()));
+        return rules;
+    }
+
+    /** 规范种子 + 本用例追加的规则（订单侧规则读面一次取回，追加即全部生效）。 */
+    private static List<ProductionRouteRule> withExtraRules(ProductionRouteRule... extras) {
+        List<ProductionRouteRule> rules = new ArrayList<>(
+                RoutingModelFixture.rulesWithFactors(TENANT));
+        rules.add(salesFormRule("rr-sf-270", "insert", "出库", "裁剪", 270));
+        rules.add(salesFormRule("rr-sf-280", "remove", "裁剪", null, 280));
+        rules.addAll(List.of(extras));
+        return rules;
+    }
+
+    /** 同 {@link #instantiate}，但订单行带**已落库的特殊选项**（按帘种派生的键）。 */
+    private List<String> instantiateWithOptions(String position, String craft,
+                                                List<String> specialOptions) {
+        Map<String, Object> info = new LinkedHashMap<>();
+        info.put("colorName", "米白");
+        info.put("sellingMethod", "散剪");
+        info.put("specialOptions", specialOptions);
+        info.put("processingItems", List.of(Map.of("id", "p-1", "name", "工序甲",
+                "unitPrice", 3.0, "quantity", 2, "unit", "米")));
+        OrderItem item = OrderItem.builder()
+                .id("item-1").tenantId(TENANT).orderId("order-001")
+                .productName("遮光成品X").quantity(BigDecimal.valueOf(2))
+                .width(new BigDecimal("2.5")).height(new BigDecimal("2.8"))
+                .curtainType(position).craft(craft)
+                .processingInfo(info)
+                .build();
+        when(orderItemMapper.selectList(any())).thenReturn(List.of(item));
+        return logicalNamesOf(service.derivePositionPayload("order-001", TENANT));
+    }
+
+    /** 卖布行 + 特殊选项（issue #10013 的负控要它：布料单带选项时两条路径也必须同口径）。 */
+    private List<Map<String, Object>> instantiateFabric(String sellingMethod, int rollCount,
+                                                        List<String> specialOptions) {
+        Map<String, Object> info = new LinkedHashMap<>();
+        info.put("saleForm", "布料");
+        info.put("sellingMethod", sellingMethod);
+        info.put("rollCount", rollCount);
+        if (specialOptions != null) {
+            info.put("specialOptions", specialOptions);
+        }
+        OrderItem item = OrderItem.builder()
+                .id("item-fabric").tenantId(TENANT).orderId("order-001")
+                .productName("遮光布料").quantity(BigDecimal.valueOf(Math.max(rollCount, 1) * 70L))
+                .sellingMethod(sellingMethod).rollCount(rollCount)
+                .processingInfo(info)
+                .build();
+        when(orderItemMapper.selectList(any())).thenReturn(List.of(item));
+        return service.derivePositionPayload("order-001", TENANT);
+    }
+
+    /** 实例化产出的**逻辑工序名**（`operation` 是工人端变体名，判据按逻辑名比）。 */
+    @SuppressWarnings("unchecked")
+    private static List<String> logicalNamesOf(List<Map<String, Object>> positions) {
+        List<String> names = new ArrayList<>();
+        for (Map<String, Object> position : positions) {
+            for (Map<String, Object> op : (List<Map<String, Object>>) position.get("operations")) {
+                names.add(RoutingModelFixture.logicalName(String.valueOf(op.get("operation"))));
+            }
+        }
+        return names;
+    }
 }
