@@ -99,6 +99,32 @@ export interface CutPlanRow {
   missing_reason?: string | null
 }
 
+/**
+ * 本套工序总览里的**一道工序**（`set_overview.positions[].operations[]`，issue #10022 起
+ * 报工页把它**全量**摆出来；字段名与后端 `ProductionScanService#overviewOperationView` 逐字同名）。
+ */
+export interface ScanOverviewOperation {
+  operation_id: string
+  logical_name?: string | null
+  /** 快照名（`logical_name` 缺失时的兜底显示名） */
+  operation?: string | null
+  qty?: number | string | null
+  unit?: string | null
+  /** `null` = 未定价（≠ 0 元；本页只读展示，不参与记账） */
+  unit_price?: number | string | null
+  /** `pending` 待报 / `done` 已报 */
+  status?: string | null
+  done_qty?: number | string | null
+}
+
+/** 本套工序总览里的**一个部位**（`set_overview.positions[]`）。 */
+export interface ScanOverviewPosition {
+  order_item_id?: string | null
+  position_kind?: string | null
+  position_name?: string | null
+  operations?: ScanOverviewOperation[] | null
+}
+
 /** 扫码解析的一屏（`GET /api/worker/production/scan` 的 `data`；只声明本页用到的键）。 */
 export interface ReportView {
   granularity?: string | null
@@ -116,8 +142,15 @@ export interface ReportView {
    * `ProductionScanService#degradedView`）；`needs_selection` 只是标记，两件事不是同一个键。
    */
   selections?: ReportSelectionSet[] | null
-  /** 本套工序明细（服务端下发；旧码降级形态没有这个键）—— 精裁清单取 `set_overview.cut_plan` */
-  set_overview?: { set_no?: number | string | null; cut_plan?: CutPlanRow[] | null } | null
+  /**
+   * 本套工序明细（服务端下发；旧码降级形态没有这个键）。
+   * `positions` = 报工页「本套工序」**全量**展示（issue #10022）；`cut_plan` = 精裁清单。
+   */
+  set_overview?: {
+    set_no?: number | string | null
+    positions?: ScanOverviewPosition[] | null
+    cut_plan?: CutPlanRow[] | null
+  } | null
   set_progress?: { done?: number | null; total?: number | null } | null
   completed?: boolean | null
   /**
@@ -141,6 +174,32 @@ export interface ReportView {
 }
 
 /** 本页状态。 */
+/**
+ * 报工成功的**强提示**（issue #10022；用户逐字「让工人一眼能知道是否报工成功了」）。
+ *
+ * <p>每格的数据来源写死：本笔报了什么 = 提交时的那一屏（`submitted`）、谁 / 何时 = 本机与身份、
+ * 「下一道 / 本套完成」= **服务端回执**（`next_operation` / `set_completed` / `next_alternatives`）
+ * —— 前端不猜下一道。</p>
+ */
+export interface ReportSuccessInfo {
+  /** 本笔报的工序名（显示名） */
+  operationName: string
+  /** 本笔数量（缺值 `—`，不印 0） */
+  qtyText: string
+  /** 单位（可能为空串） */
+  unit: string
+  /** 正常 / 返工 / 报废（与请求体同一份闭词表） */
+  workTypeLabel: string
+  /** 记在谁名下（服务端当前工人；读不到则空串） */
+  workerName: string
+  /** 本机时刻 `HH:mm`（只做“刚报的”可见性，不参与记账） */
+  reportedAt: string
+  /** 下一步（只来自服务端回执） */
+  nextText: string
+  /** 本套是否已完成（回执） */
+  setCompleted: boolean
+}
+
 export interface ReportState {
   /** 当前工人（**服务端**来源，蛇形键 = `GET /api/worker/production/current-worker` 的响应；`null` = 未登录 ⇒ 见 {@link canReport} ③） */
   worker: { worker_name?: string | null; worker_no?: string | null } | null
@@ -157,6 +216,10 @@ export interface ReportState {
   batchNo: string | null
   /** 报工回执（只来自服务端；`null` = 本屏还没报过） */
   receipt: string | null
+  /** 报工**提交**失败的原因（只由这一下写入；扫码失败不进这里 ⇒ 两条失败面不互相冒充） */
+  submitError: string | null
+  /** 最近一次报工成功的强提示（换一屏 / 再扫 ⇒ `null`） */
+  lastSuccess: ReportSuccessInfo | null
   /** 成品入库块（service 下发；`null` = 本屏没有入库动作 ⇒ 整卡不渲染） */
   finishedInbound: FinishedInboundView | null
 }
@@ -174,6 +237,8 @@ export function initialState(worker: ReportState['worker'] = null): ReportState 
     workType: DEFAULT_WORK_TYPE,
     batchNo: null,
     receipt: null,
+    submitError: null,
+    lastSuccess: null,
     finishedInbound: null,
   }
 }
@@ -212,6 +277,9 @@ export function applyScan(state: ReportState, view: ReportView | null): ReportSt
     error: null,
     submitting: false,
     receipt: null,
+    submitError: null,
+    // 换一屏 = 换一笔：上一笔的成功提示不能留在新码上（否则工人会以为这张也报过了）
+    lastSuccess: null,
     batchNo: null,
     finishedInbound: view?.finished_inbound ?? null,
   }
@@ -335,11 +403,50 @@ export function receiptLine(receipt: {
   return '已报工'
 }
 
+/** 本机时刻 `HH:mm`（强提示上的「刚报的」可见性；**不参与记账**） */
+export function formatClock(ts: number | Date = Date.now()): string {
+  const date = ts instanceof Date ? ts : new Date(ts)
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  return `${hours}:${minutes}`
+}
+
+/** 本笔要落进状态机的「刚提交了什么」（页面在调用 `completeByScan` 前就知道的东西） */
+export interface SubmittedReport {
+  /** 工序显示名（`operationName(operation)`） */
+  name: string
+  qty?: number | string | null
+  unit?: string | null
+  workType?: WorkType
+}
+
+/**
+ * 强提示里的「下一步」——**只读服务端回执**（`next_operation` / `set_completed` / `next_alternatives`）。
+ *
+ * 与 {@link receiptLine} 同源、不同用途：回执行是卡内的一句状态，强提示需要在成功卡上大字说清
+ * 「接下来做什么」。两边都**不猜下一道**（猜错 = 把下一笔计件记到错的工序上）。
+ */
+export function successNextText(receipt: {
+  nextOperation?: ReportOperation | null
+  nextAlternatives?: ReportOperation[] | null
+  setCompleted?: boolean | null
+}): string {
+  const next = receipt?.nextOperation
+  if (next?.operation_id) return `下一道：${operationName(next)}`
+  if (receipt?.setCompleted === true) return '本套工序已全部报完'
+  const alternatives = Array.isArray(receipt?.nextAlternatives) ? receipt.nextAlternatives : []
+  if (alternatives.length > 0) return `本套还有 ${alternatives.length} 道可报，请在屏上选下一道`
+  return '这一笔已记上'
+}
+
 /**
  * 报工回执 → 新状态（**回执驱动**：屏上换成剩余待报候选 / 已完成）。
  *
  * @param view      回执里的 `next_operation` / `next_alternatives` / `set_completed`（不是重新扫码）
  * @param overrides 回执可能不带完整一屏（如 `set_completed`）⇒ 用原 view 打底
+ * @param submitted 本笔**刚提交了什么**（issue #10022）：给了才生成强提示（`lastSuccess`）；
+ *                  不给 ⇒ 保持 `null`（旧调用点零回归）
+ * @param now       本机时刻（判据注入固定值；缺省 `Date.now()`）
  */
 export function applyReceipt(
   state: ReportState,
@@ -352,6 +459,8 @@ export function applyReceipt(
     finishedInbound?: FinishedInboundView | null
   },
   message?: string,
+  submitted?: SubmittedReport | null,
+  now: number | Date = Date.now(),
 ): ReportState {
   const base: ReportView = { ...(state.view ?? {}) }
   const next = receipt?.nextOperation ?? null
@@ -367,6 +476,22 @@ export function applyReceipt(
     next_alternatives: alternatives,
     set_progress: receipt?.setProgress ?? base.set_progress ?? null,
   }
+  const lastSuccess: ReportSuccessInfo | null = submitted
+    ? {
+      operationName: submitted.name,
+      qtyText: qtyText(submitted.qty),
+      unit: (submitted.unit ?? '').trim(),
+      workTypeLabel: WORK_TYPE_LABELS[submitted.workType ?? DEFAULT_WORK_TYPE] ?? '',
+      workerName: (state.worker?.worker_name ?? '').trim(),
+      reportedAt: formatClock(now),
+      nextText: successNextText({
+        nextOperation: next,
+        nextAlternatives: alternatives,
+        setCompleted: receipt?.setCompleted,
+      }),
+      setCompleted: receipt?.setCompleted === true,
+    }
+    : null
   return {
     ...state,
     view,
@@ -380,8 +505,34 @@ export function applyReceipt(
     }),
     notice: message ?? null,
     error: null,
+    submitError: null,
+    lastSuccess: lastSuccess ?? state.lastSuccess,
     batchNo: null,
     finishedInbound: receipt?.finishedInbound ?? state.finishedInbound,
+  }
+}
+
+/**
+ * 报工成功后的**只读刷新**（issue #10022）：把服务端最新的本套工序 / 进度合并进当前屏。
+ *
+ * 为什么需要：报工回执里的 `set_overview` 是**写入前**解析的那一份
+ * （`ProductionScanCompleteService` 原样透传 `scan.get("set_overview")`）—— 若直接拿来上屏，
+ * 刚报的那道仍显示「待报工」⇒ 成功卡说报上了、清单说没报，自相矛盾。
+ * 页面在成功后**再读一次**（`GET /api/worker/production/scan`，只读、幂等）⇒ 清单与服务端一致。
+ *
+ * 🔴 只合并 `set_overview` / `set_progress` / `completed`：成功卡与回执的事实源仍是那一次**写回执**
+ * （不被读面刷新清掉；读面失败也不把「已经报上了」变成失败）。
+ */
+export function applyOverviewRefresh(state: ReportState, view: ReportView | null): ReportState {
+  if (!view || !state.view) return state
+  return {
+    ...state,
+    view: {
+      ...state.view,
+      set_overview: view.set_overview ?? state.view.set_overview ?? null,
+      set_progress: view.set_progress ?? state.view.set_progress ?? null,
+      completed: view.completed ?? state.view.completed ?? null,
+    },
   }
 }
 

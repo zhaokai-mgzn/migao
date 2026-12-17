@@ -499,9 +499,15 @@ describe('L7 工人四条面点名：入口齐全，且都在 bmini（issue #781
     expect(WORKER_FACES.map((face) => face.name)).toEqual(['扫码报工', '机台裁高', '精裁清单', '质检'])
     expect(input.pages.length).toBeGreaterThanOrEqual(12)
     expect(workerFaceProblems({ pages: input.pages, entries: input.entries, exists })).toEqual([])
-    // 报工面的发射方是**扫码落地**（`src/app.tsx`）—— 端内菜单已按 #7920 移除，不许再长回来
+    // 报工面有**两条**真入口：
+    //   ① 外扫落地（`src/app.tsx`：服务端 302 → `/b/?t=`）；
+    //   ② 端内顶部常驻扫码（`src/components/WorkerScanBar.tsx`，issue #10022 —— 2026-12-17 用户改判，
+    //      扫码回到小程序内；菜单行卡仍按 #7920 不恢复，所以这两条都必须是**真跳转**）。
     const reportEnts = input.entries.filter((entry) => entry.route === REPORT_PAGE_ROUTE)
-    expect(reportEnts.map((entry) => entry.from)).toEqual(['src/app.tsx'])
+    expect(reportEnts.map((entry) => entry.from).sort()).toEqual([
+      'src/app.tsx',
+      'src/components/WorkerScanBar.tsx',
+    ])
   })
 
   it('L7 🔴 红证：删掉「质检」那一条入口登记 ⇒ 同一判定**点名**质检（不是笼统红）', () => {

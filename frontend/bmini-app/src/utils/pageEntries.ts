@@ -266,9 +266,9 @@ export const PAGE_ENTRY_LEDGER: PageEntry[] = [
       '工人身份（工人首页 →「拍照发货」；未登录时该页自身引导去工号 + PIN 登录，先登录再发货）',
   },
   // 🔴 2026-10-27 用户裁定（issue #7920）：「把工人菜单页面的扫码报工菜单移除掉，直接用其他 app
-  // 的扫一扫功能替代」⇒ 这里原本的「工人首页 → 扫码报工」登记**随入口一起删除**（台账只许缩短）。
-  // 报工页**仍然可达**：扫纸上的码（微信 / 手机相机）⇒ 服务端 302 到 `/b/?t=` ⇒ 启动器
-  // redirectTo 本页 —— 那条登记见上面 `from: 'src/app.tsx'` 的一条。
+  // 的扫一扫功能替代」⇒ 这里原本的「工人首页 → 扫码报工」**菜单行卡**登记随入口一起删除。
+  // 🔴 2026-12-17 用户改判（issue #10022）：「小程序里面要加一个扫码按钮放置到顶部常驻」——
+  // 扫码**回到端内**（顶部常驻主按钮，不是菜单行卡）；下面是它到报工页 / 补打页的两条真跳转。
   // issue #7879：**扫码的落地面** —— 纸上的码（`/s/<短码>`、加工单级 `/o/<短码>`）由服务端
   // 302 到 `/b/?t=<token>&tenant_id=&tenant_code=`，h5 启动器把 token 交给报工页。
   // 为什么必须有这一条：改前 `/b/` 上**没有任何人读 `t`** ⇒ 工人扫开自家纸上的码只会停在
@@ -281,6 +281,28 @@ export const PAGE_ENTRY_LEDGER: PageEntry[] = [
     viaBinding: 'src/utils/inbound/deepLink.ts',
     audience:
       '公开入口 → 工人身份（扫纸上的码：`GET /s/{短码}` 302 到 `/b/?t=<token>`，启动器把 token 原样交给报工页；未登录时页面引导去工号 + PIN 登录，登录回来接着扫）',
+  },
+  // issue #10022：顶部常驻「扫一扫报工」（`src/components/WorkerScanBar.tsx`）—— 扫到码后在端内落地。
+  // 为什么必须有：2026-10-27 之后工人只能用微信 / 手机相机扫，微信自带扫一扫会打开 H5 浏览器页
+  // （没有小程序胶囊菜单）⇒ 现在扫到 `/s/` `/o/` 报工码就 `navigateTo` 本页的 `?t=`；
+  // 入库标签 `/i/` 则去补打页。两条登记都是**真跳转**（L3 静态可证）。
+  {
+    route: REPORT_PAGE_ROUTE,
+    from: 'src/components/WorkerScanBar.tsx',
+    nav: 'navigateTo',
+    via: 'REPORT_PAGE_ROUTE',
+    viaBinding: 'src/utils/inbound/gaps.ts',
+    audience:
+      '工人身份（工人工作台顶部常驻「扫一扫报工」；未登录时扫到码会落到报工页的就地登录表单，登录后继续手里的码）',
+  },
+  {
+    route: REPRINT_PAGE_ROUTE,
+    from: 'src/components/WorkerScanBar.tsx',
+    nav: 'navigateTo',
+    via: 'REPRINT_PAGE_ROUTE',
+    viaBinding: 'src/utils/inbound/gaps.ts',
+    audience:
+      '工人身份（顶部扫码条扫到入库标签 `/i/<短码>` ⇒ 直达补打页，参数名 `code`）',
   },
   // issue #7806 P1a：工人工作台**新增**的一条入口（「待出库单」= 全完工订单列表，只读）。
   // 为什么必须有这一条：#7764 的读面 `GET /api/worker/shipment/orders` 已上线，而 `/b/` 侧

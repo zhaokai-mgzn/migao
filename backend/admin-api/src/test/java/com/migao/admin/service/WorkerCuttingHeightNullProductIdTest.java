@@ -443,7 +443,7 @@ class WorkerCuttingHeightNullProductIdTest {
                                 Verdict.READ_IS_NULL_TOLERANT, "getOrDefault(c.getId(), 0L) ⇒ 空键安全")),
                 // ── 存量：get + 可能为 null 的键 ⇒ 由调用点显式短路（本包不改这些文件，仅登记） ──
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionScanService.java|specByItemId",
-                        new IndexSite("specByItemId", "specByItemIdOf", "op.getOrderItemId()", "op.getOrderItemId()", 749,
+                        new IndexSite("specByItemId", "specByItemIdOf", "op.getOrderItemId()", "op.getOrderItemId()", 750,
                                 Verdict.KEY_NULLABLE,
                                 "调用点已 `specByItemId == null ? null : ...get(op.getOrderItemId())` 短路"
                                         + "（2026-10-24 / issue #7647：`resolve()` 追加批次三键后行号 594→603，判定未变）"
@@ -460,7 +460,10 @@ class WorkerCuttingHeightNullProductIdTest {
                                         // 分支后行号 732→759，判定（KEY_NULLABLE + 调用点短路）未变 ⇒ 只更行号。
                                         + "（2026-12-14 / issue #9822：多道工序分支后行号 732→759）"
                                         // 2026-12-14 / issue #9851：扫面删除 seq 后行号 759→749，判定未变 ⇒ 只更行号。
-                                        + "（2026-12-14 / issue #9851：去 seq 后行号 759→749）")),
+                                        // 2026-12-17 / issue #10022：删掉 onlyOperationPositions（展示全量工序），
+                                        // 行号 749→750，判定（KEY_NULLABLE + 调用点短路）未变 ⇒ 只更行号。
+                                        + "（2026-12-14 / issue #9851：去 seq 后行号 759→749）"
+                                        + "（2026-12-17 / issue #10022：删 onlyOperationPositions 后行号 749→750）")),
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java|itemGroupKey",
                         new IndexSite("itemGroupKey", "itemIdToGroupKey", "itemGroupKey.get(spec.orderItemId())",
                                 "spec.orderItemId()", 290,

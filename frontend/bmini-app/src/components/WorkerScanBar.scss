@@ -1,0 +1,48 @@
+@use '../styles/variables.scss' as *;
+
+// 工人端顶部常驻「扫一扫报工」（issue #10022）
+//
+// 🔴 「常驻」= `position: sticky; top: 0`：工人工作台的菜单会越加越长，扫码是一天几十次的
+//    主路径（设计稿 docs/design/worker-home-menu.md §3.1「首屏必须见到」）⇒ 它必须一直够得着。
+// 视觉沿用商家端「深蓝金」语言：主按钮 = 品牌渐变，条底 = 页面底色（$bg-secondary），
+// 下缘一道极轻的阴影把「悬浮在内容之上」说清楚（不新造色值）。
+.worker-scanbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 24px 12px;
+  background: $bg-secondary;
+  box-shadow: 0 2px 8px rgba(36, 31, 24, 0.08);
+
+  &__button {
+    width: 100%;
+    min-height: 96px;
+    line-height: 96px;
+    text-align: center;
+    border-radius: $radius-lg;
+    background: $gradient-brand;
+    color: $bg-primary;
+    font-size: 32px;
+    font-weight: 700;
+    // Taro 的 Button 默认 width:100%（.taro-button-core）——这里本就要整行，显式写清
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__text {
+    color: $bg-primary;
+    font-size: 32px;
+    font-weight: 700;
+  }
+
+  &__hint {
+    text-align: center;
+    font-size: 24px;
+    line-height: 1.4;
+    color: $text-secondary;
+  }
+}
