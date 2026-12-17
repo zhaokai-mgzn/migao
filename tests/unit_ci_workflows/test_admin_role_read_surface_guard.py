@@ -61,7 +61,7 @@ PARITY_GUARD = REPO_ROOT / "tests" / "unit_ci_workflows" / "test_agent_permissio
 LEDGER_PATH = REPO_ROOT / "tests" / "unit_ci_workflows" / "admin_role_read_surface_ledger.json"
 
 #: `@RequirePermission("码")` 的**字面量**扫描（剥注释后扫；类级 / 方法级一视同仁）。
-_ANN_RE = re.compile(r'@RequirePermission\(\s*"([^"]+)"\s*\)')
+_ANN_RE = re.compile(r'@RequirePermission\(\s*(?:value\s*=\s*)?"([^"]+)"')  # RBAC v2：兼容 legacy 参数
 
 REGISTRATION_SERVICE = CONTROLLER_DIR.parent / "service" / "RegistrationService.java"
 PERMISSION_SERVICE = CONTROLLER_DIR.parent / "service" / "PermissionService.java"
