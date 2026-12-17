@@ -15,6 +15,7 @@ from typing import Annotated, Any, Dict, List, Optional
 from pydantic import BaseModel, Field, create_model
 from pydantic.functional_validators import BeforeValidator
 from loguru import logger
+from app.permission_aliases import LEGACY_PERMISSION_ALIASES, permission_granted  # noqa: F401
 
 
 # ── 授权/认证类错误码（admin-api 实际产出的字面量，逐个有出处）──────────────────
@@ -274,24 +275,6 @@ class ToolContext(BaseModel):
     class Config:
         arbitrary_types_allowed = True
 
-
-#: RBAC v2（issue #10023）：**工具层**的旧码兼容表（与 admin-api 的 legacy 注解集同口径）。
-#: 新码 → 旧码；工具声明新码时，持旧码的存量账号照旧放行（端点层另有逐面 legacy）。
-LEGACY_PERMISSION_ALIASES: dict[str, tuple[str, ...]] = {
-    "order:view": ("order:list", "order:detail"),
-    "order:manage": ("order:create", "order:update", "order:refund"),
-    # 反向：细粒度动作码（如 order_manage 的 refund 复检）对持两态写码的新账号也放行
-    "order:create": ("order:manage",),
-    "order:update": ("order:manage",),
-    "order:refund": ("order:manage",),
-}
-
-def permission_granted(permissions: object, code: str) -> bool:
-    """是否持有 `code`（含 `*` 通配与旧码别名）—— 工具层所有权限判定共用这一份。"""
-    perms = set(permissions or [])
-    if "*" in perms or code in perms:
-        return True
-    return any(alias in perms for alias in LEGACY_PERMISSION_ALIASES.get(code, ()))
 
 # C 端（顾客）角色集合 —— **单点定义**（`api/chat.py` 直接 import 本常量，不再各自声明
 # 一份：同值不同对象的两份口径会各自漂移，而注释却声称"chat.py 复用"，见 #4013 A10）。

@@ -75,6 +75,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from typing import Any, Dict, FrozenSet, Iterable, Optional, Sequence, Tuple
+from app.permission_aliases import permission_granted
 
 #: 菜单组（`menu.ts` 的 `menuGroups`）—— key 与组名逐字同源，顺序即渲染顺序。
 #: 🔴 2026-11-06（用户裁定「生意管家菜单调整」）：仍为**八组**，但**组名与组内成员已重排** ——
@@ -442,12 +443,7 @@ def has_permissions(required: Sequence[str], permissions: Any) -> bool:
     if "*" in permissions:
         return True
     # RBAC v2（issue #10023）：新码的旧码别名（存量快照不重写）
-    from app.tools.base import LEGACY_PERMISSION_ALIASES  # 局部导入：base 自身不依赖本模块
-    return all(
-        code in permissions
-        or any(alias in permissions for alias in LEGACY_PERMISSION_ALIASES.get(code, ()))
-        for code in codes
-    )
+    return all(permission_granted(permissions, code) for code in codes)
 
 
 def visible_nodes(permissions: Any) -> Tuple[MenuNode, ...]:
