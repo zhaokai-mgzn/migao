@@ -13,6 +13,13 @@
 - 边界：订单取消（`cancel`）自带的退款流水不走本闸（本单不扩面，已登记）；前端发起入口同批落地：订单列表 / 订单详情收到 409 时就地打开申请弹窗（ref = 订单号）。
 - 判据：`backend/admin-api/src/test/java/com/migao/admin/service/DestructiveApprovalGateTest.java`（没批 ⇒ 409 且不落库 / 批了 ⇒ 放行 / 非管理员裁决 ⇒ 403）。
 
+### 微信扫码校验文件支持规则前缀 `/s/`：业务域名根下 + 扫码规则 `/s/` 双落位（2026-12-17，issue #10022）
+
+- 微信「扫普通链接二维码打开小程序」的校验文件要求放在**规则前缀目录**：`https://app.cytda.com/s/<名字>.txt`；业务域名校验文件在根下 `https://app.cytda.com/<名字>.txt`。两者是两个 URL（实测微信可能给同一份 32 字节内容，但路径必须都能访问）。
+- `deploy/swas/deploy.sh` 现在把 `deploy/swas/wechat-verify/*.txt` **同时、幂等**拷到静态根根下与 `s/` 子目录；只增/覆盖 `.txt`，不删别的文件。
+- `deploy/swas/nginx.conf` 新增窄正则 `location ~ ^/s/[^/]+\.txt$ { try_files $uri =404; }`（不劫持 `/s/<短码>` 短链反代），缺失 404、不回落 HTML。
+- 判据：`tests/unit_ci_workflows/test_wechat_verify_route.py` 的 `/s/` 静态面与双落位用例；部署后两个 URL 的 `curl` 自证见 `deploy/swas/wechat-verify/README.md` 与 `docs/deployment/wechat-mini-program-qr.md`。
+
 ### 工人端扫码回到小程序内：顶部常驻「扫一扫报工」+ 报工页展示本套全部工序 + 报工成功强提示（2026-12-17，issue #10022）
 
 - **扫码入口**：小程序工人工作台顶部新增**常驻**（sticky，不随菜单滚动消失）「扫一扫报工」主按钮；扫到纸上的码（`/s/` `/o/` 报工码、`/i/` 入库标签）**在小程序内**落到报工页 / 补打页，不再把人带进 H5 浏览器页。微信自带扫一扫要直开小程序仍需微信后台「扫普通链接二维码打开小程序」规则（文档已修正为生产域 `app.cytda.com`，并补 `/o/` 规则口径）。

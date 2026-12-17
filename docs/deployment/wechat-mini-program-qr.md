@@ -32,7 +32,7 @@
 | 短链 302（浏览器 / 任意扫码工具） | `https://app.cytda.com/s/<短码>` ⇒ `302` `/b/report/?t=<token>&tenant_id=…&tenant_code=…` | 仓库（`WorkerShortLinkController`） |
 | **短链 JSON 解析**（小程序 A 档） | `GET /s/<短码>/json` ⇒ `200 {"reportPath":"/b/report/","token":"<token>"}`；未知 ⇒ `404 {"error":"not_found"}`；已撤销 ⇒ `410 {"error":"revoked"}` | 仓库（`WorkerShortLinkController#resolveJson`） |
 | 小程序页面 | `pages/worker/report/index` | 仓库（`frontend/bmini-app/src/pages/worker/report/`） |
-| 校验文件（微信生成） | `https://app.cytda.com/<名字>.txt`；源文件放 `deploy/swas/wechat-verify/` | **文件内容 = 用户侧**；承接 = 仓库（`deploy.sh` + `nginx.conf`） |
+| 校验文件（微信生成） | 业务域名：`https://app.cytda.com/<名字>.txt`（根下）；扫码规则：`https://app.cytda.com/s/<名字>.txt`（规则前缀目录）。源文件放 `deploy/swas/wechat-verify/`，`deploy.sh` 同拷根下与 `s/` | **文件内容 = 用户侧**；承接 = 仓库（`deploy.sh` + `nginx.conf`） |
 | 静态根 | `/opt/migao-deploy/h5`（nginx `root`；宿主上 ≈ 部署目录的 `h5/`，`deploy/swas/docker-compose.yml` 的只读挂载） | 仓库（发布腿 / `deploy.sh`） |
 | appid / 上传私钥 / 后台规则 / 提审 | 微信公众平台（mp.weixin.qq.com） | **用户侧**（仓库里 `project.config.json` 的 `appid: "touristappid"` 是占位，**不要**把真 appid / 私钥写进仓） |
 
@@ -82,11 +82,14 @@ docker compose exec -T admin-api printenv | grep -E '^WECHAT_BMINI_'   # 期望�
    |---|---|
    | 二维码规则（URL 前缀） | `https://app.cytda.com/s/`（必须 https、以 `/` 结尾） |
    | 加工单级码（建议一起配） | `https://app.cytda.com/o/`（同样填 `pages/worker/report/index`）—— 仓库侧解析已支持：`/o/` 的短码原样交给工人扫码端点，不需要 JSON 换 token |
-   | 测试环境（可选） | 测试域 = `https://app.migaozn.com`：规则前缀相应填 `https://app.migaozn.com/s/` 与 `/o/`，校验文件同样放根下 |
+   | 测试环境（可选） | 测试域 = `https://app.migaozn.com`：规则前缀相应填 `https://app.migaozn.com/s/` 与 `/o/`，校验文件同样由 `deploy.sh` 落位根下与 `s/` |
    | 小程序功能页面 | `pages/worker/report/index` |
    | 测试链接 / 是否发布 | 先用「测试链接」验，通过后再发布规则（规则本身也可能进审核） |
 
-3. 按后台提示**下载校验文件**，原样放进 `deploy/swas/wechat-verify/`（说明见该目录 README），
+3. 按后台提示**下载校验文件**，原样放进 `deploy/swas/wechat-verify/`（说明见该目录 README）。
+   注意后台给的是**规则前缀目录**的 URL：`https://app.cytda.com/s/<名字>.txt`；
+   若同时配置业务域名，业务域名用的是**根下** `https://app.cytda.com/<名字>.txt`。两处都要能访问；
+   实测两个后台可能给同一份文件（同名同内容），`deploy.sh` 会同时落到根下与 `s/`。
    部署后用 `curl` 自证（§4）。校验通过后后台才允许保存/发布规则。
 
 **规则命中后 `q` 怎么映射**（真值 = `frontend/bmini-app/src/utils/scanInput.ts::resolveScanLanding`
@@ -108,21 +111,24 @@ docker compose exec -T admin-api printenv | grep -E '^WECHAT_BMINI_'   # 期望�
 
 - 承接位：[`deploy/swas/wechat-verify/`](../../deploy/swas/wechat-verify/README.md)（README + **你在微信后台下载的真文件**；可以提交 —— 部署只从仓库源码包取它。目录里**不许有**示例/占位 `.txt`（判据会判红））。
 - 落位：[`deploy/swas/deploy.sh`](../../deploy/swas/deploy.sh) 的 `1.3.1` 段把该目录下**所有 `*.txt`**
-  **幂等**拷到静态根根下；只**增 / 覆盖**、**不删**任何别的文件（那个根同时是 C 端 h5 的落地面）；
+  **幂等**拷到静态根根下**和** `s/` 子目录；只**增 / 覆盖**、**不删**任何别的文件（那个根同时是 C 端 h5 的落地面）；
   源目录空 / 源码树不在 / 静态根不存在 ⇒ **出声跳过**，不拖垮部署。
-  ⚠️ **首次部署**（静态根还没被创建）时本段会跳过 ⇒ 等 h5 落位后**再跑一次部署**（或手动把文件 `cp` 到静态根根下）。
-- 服务：[`deploy/swas/nginx.conf`](../../deploy/swas/nginx.conf) 的
-  `location ~ ^/[^/]+\.txt$ { try_files $uri =404; }` —— **缺失就是 404**，
-  **绝不**回落 SPA 的 `index.html`（回落 = HTTP 200 的一页 HTML，与「内容对不上」无法区分）；
-  该正则只匹配**根下单段**，不劫持 `/b/` `/w/` `/terminal/`。
+  ⚠️ **首次部署**（静态根还没被创建）时本段会跳过 ⇒ 等 h5 落位后**再跑一次部署**（或手动把文件 `cp` 到静态根根下与 `s/` 下）。
+- 服务：[`deploy/swas/nginx.conf`](../../deploy/swas/nginx.conf) 给两个面各一条**显式**的静态 location：
+  - `location ~ ^/[^/]+\.txt$ { try_files $uri =404; }` —— **业务域名**校验（根下）；缺失就是 404，**绝不**回落 SPA 的 `index.html`；
+  - `location ~ ^/s/[^/]+\.txt$ { try_files $uri =404; }` —— **扫普通链接二维码**规则校验（`/s/` 规则前缀）；窄正则只匹配单段 `.txt`，不劫持 `/s/<短码>` 的短链反代。
+  两个面缺失都必须 404（回落 HTML 会让「校验文件不在」伪装成 200，与「内容对不上」无法区分）。
 
 部署后自证（任意能上网的机器）：
 
 ```bash
 NAME='<微信给的文件名，不含 .txt>'
-curl -s "https://app.cytda.com/${NAME}.txt" | diff - "deploy/swas/wechat-verify/${NAME}.txt" && echo OK
+curl -s "https://app.cytda.com/${NAME}.txt" | diff - "deploy/swas/wechat-verify/${NAME}.txt" && echo ROOT-OK
+curl -s "https://app.cytda.com/s/${NAME}.txt" | diff - "deploy/swas/wechat-verify/${NAME}.txt" && echo S-OK
 curl -sI "https://app.cytda.com/${NAME}.txt" | grep -iE '^HTTP/|^content-type'   # 期望 200 + text/plain
+curl -sI "https://app.cytda.com/s/${NAME}.txt" | grep -iE '^HTTP/|^content-type' # 期望 200 + text/plain
 curl -s -o /dev/null -w '%{http_code}\n' https://app.cytda.com/__missing__.txt    # 期望 404（不是 200）
+curl -s -o /dev/null -w '%{http_code}\n' https://app.cytda.com/s/__missing__.txt  # 期望 404（不是短链代理/HTML）
 ```
 
 判据（本地可复算，零网络）：

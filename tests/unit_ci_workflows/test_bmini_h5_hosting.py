@@ -524,10 +524,13 @@ def _block():
     return APP_BLOCK
 
 
-#: app 段里**允许**的唯一非前缀 location（issue #8196）：微信「扫普通链接二维码打开小程序」的
-#: 校验文件是**根下随机 `<名字>.txt`**（名字由用户在微信后台生成）⇒ 前缀 location 表达不了。
-#: 它的语义由独立模拟器判：`tests/unit_ci_workflows/test_wechat_verify_route.py`。
-ALLOWED_NON_PREFIX_LOCATIONS: set[tuple[str, str]] = {("~", r"^/[^/]+\.txt$")}
+#: app 段里**允许**的非前缀 location：微信校验文件的两个面（issue #8196 / #10022）——
+#: 文件名由用户在微信后台生成，前缀 location 表达不了。
+#: 它们的语义由独立模拟器判：`tests/unit_ci_workflows/test_wechat_verify_route.py`。
+ALLOWED_NON_PREFIX_LOCATIONS: set[tuple[str, str]] = {
+    ("~", r"^/[^/]+\.txt$"),      # 业务域名：根下 <名字>.txt
+    ("~", r"^/s/[^/]+\.txt$"),    # 扫普通链接二维码：规则前缀目录 /s/<名字>.txt
+}
 
 
 def test_app_server_has_no_regex_location():
