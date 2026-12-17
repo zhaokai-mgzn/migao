@@ -166,12 +166,12 @@ describe('管理面服务层：三态可区分（无权限 / 失败 / 有数据�
     mockPatch.mockRejectedValue(httpError(403, 'Forbidden'))
     expect(await postInboundOrder('i1')).toEqual({
       status: 'forbidden',
-      message: '无「入库过账」过账权限（需要权限码 inbound:create）',
+      message: '无「入库过账」过账权限（需要权限码 inbound:manage）',
     })
     mockPut.mockRejectedValue(httpError(403, 'Forbidden'))
     expect(await updateAfterSalesStatus('t1', 'closed')).toEqual({
       status: 'forbidden',
-      message: '无「售后处理」处理权限（需要权限码 order:refund）',
+      message: '无「售后处理」处理权限（需要权限码 after_sales:manage）',
     })
     mockPost.mockRejectedValue(httpError(403, 'Forbidden'))
     expect(await dispatchPoolOrders(['o1'])).toEqual({
@@ -230,10 +230,10 @@ describe('管理面服务层：权限集合与文案', () => {
       '无「批量派单」派单权限（需要权限码 processing:update）',
     )
     expect(missingPermissionText('inbound', 'write')).toBe(
-      '无「入库过账」过账权限（需要权限码 inbound:create）',
+      '无「入库过账」过账权限（需要权限码 inbound:manage）',
     )
     expect(missingPermissionText('after-sales', 'write')).toBe(
-      '无「售后处理」处理权限（需要权限码 order:refund）',
+      '无「售后处理」处理权限（需要权限码 after_sales:manage）',
     )
     expect(missingPermissionText('piecework', 'read')).toBe(
       '无「计件工资报表」查看权限（需要权限码 production:view）',
