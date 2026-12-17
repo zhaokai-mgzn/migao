@@ -267,7 +267,7 @@ class TestCustomerProfileView:
         """入口码 = 客户域读码 `customer:view`（客户 PII 不越过客户页面）+
         写码 `customer:create`（issue #8618 接回 `update` 后按 #7050 的两段式：粗筛取并集，
         进入工具后按 action 逐端点复检 —— 只持读码仍改不了客户）。"""
-        assert tool.required_permissions == ["customer:view", "customer:create"]
+        assert tool.required_permissions == ["customer:view", "customer:manage"]
 
     @patch("app.tools.customer_manage.get_admin_api_client")
     async def test_profile_view_discloses_unknown_is_not_zero(
@@ -383,7 +383,7 @@ class TestCustomerValueAction:
 
     def test_tool_permissions_cover_the_three_read_faces(self, tool):
         """权限面：入口码 = 客户域读码 + 写码（#8618）；跨域取数面所需的三码在消息/建议里点名"""
-        assert tool.required_permissions == ["customer:view", "customer:create"]
+        assert tool.required_permissions == ["customer:view", "customer:manage"]
 
     @patch("app.tools.customer_manage.get_admin_api_client")
     async def test_value_view_calls_three_existing_endpoints_with_tenant(
@@ -407,7 +407,7 @@ class TestCustomerValueAction:
 
     @pytest.mark.parametrize("failing,missing_permission", [
         (VALUE_VIEW_CUSTOMERS_ENDPOINT, "customer:view"),
-        (VALUE_VIEW_ORDERS_ENDPOINT, "order:list"),
+        (VALUE_VIEW_ORDERS_ENDPOINT, "order:view"),
         (VALUE_VIEW_AFTER_SALES_ENDPOINT, "after_sales:view"),
     ])
     @patch("app.tools.customer_manage.get_admin_api_client")

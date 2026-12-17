@@ -5,6 +5,13 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### RBAC v2 其余模块两态化：view / manage 两态权限覆盖商品/客户/入库/生产/财务/员工/会话/售后（2026-12-17，issue #10023）
+
+- 新增两态码：`product:view/manage`、`customer:manage`、`inbound:manage`、`production:manage`、`finance:manage`、`employee:view/manage`、`agent:session:view`、`after_sales:manage`；旧码保留为 legacy 兼容（存量快照不重写）。
+- 端点逐面切新码并写 `legacy = {旧码}`；岗位默认（四处真值源）与 `V244` 迁移给内置岗位（含 admin）幂等追加新码；**客服新账号按用户裁定 C 追加 `product:manage`**（可建商品）。
+- 菜单/路由/前端别名与 ai-agent 工具/别名表同批实现；旧码仍可授予、老快照经 legacy 继续可用。
+- 边界：旧码仍在岗位默认里（摘除属 P5）；`batch_stock_query` / `stock_ledger_query` 工具及其端点仍钉 `product:list`；`production:execute` 钉在打印计数端点。
+
 ### 订单模块权限两态化（RBAC v2）：读 `order:view` / 写 `order:manage`，新账号默认授予、旧码保留兼容（2026-12-17，issue #10023）
 
 - **两态码**：订单模块收敛为两个权限码 —— 读 `order:view`（查列表/详情/统计/发货明细）与写 `order:manage`（建单/改单/退款/删单/确认收款等全部写动作，manage 隐含 view）。旧码 `order:list` / `order:detail` / `order:create` / `order:update` / `order:refund` 仍保留在目录里（可授予、作为 legacy 兼容继续放行存量快照）。

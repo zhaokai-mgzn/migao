@@ -27,6 +27,7 @@ from typing import Any, Dict, List, Optional
 from loguru import logger
 
 from app.tools.base import (
+    permission_granted,
     admin_api_failure,
     BaseTool,
     ToolContext,
@@ -192,15 +193,15 @@ class EmployeeManageTool(BaseTool):
         # 细粒度权限（与 `AdminUserController` 的 `@RequirePermission` 逐端点对齐）：
         # 查询类 action 要 employee:list，写 action（create/update）要 employee:create。
         # 防的是「只持读码的员工」借生意管家建号/改号（#4147 G2 的同款两段式）。
-        required = "employee:list" if action in self.read_only_actions else "employee:create"
-        if "*" not in (context.permissions or []) and required not in (context.permissions or []):
+        required = "employee:view" if action in self.read_only_actions else "employee:manage"
+        if not permission_granted(context.permissions or [], required):
             # 门禁**之外**的动作级拒绝 ⇒ 必须自己走共享构造点带码（issue #4147 G2；
             # 被 L0 静态锁 tests/test_tool_denial_semantics.py 覆盖）。
             return permission_denied(
                 message=f"您没有权限执行该员工操作（缺少权限：{required}）",
                 suggestion=(
                     "请联系管理员在「员工管理」中为您开通相应权限"
-                    f"（{'查询' if required == 'employee:list' else '管理'}员工）"
+                    f"（{'查询' if required == 'employee:view' else '管理'}员工）"
                 ),
             )
 
