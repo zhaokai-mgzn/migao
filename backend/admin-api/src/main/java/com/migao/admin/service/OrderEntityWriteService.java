@@ -7,6 +7,7 @@ import com.migao.admin.dto.FollowStatusResponse;
 import com.migao.admin.dto.OrderContentUpdateRequest;
 import com.migao.admin.dto.OrderCreateRequest;
 import com.migao.admin.dto.OrderDetailResponse;
+import com.migao.admin.entity.Approval;
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.OrderItem;
 import com.migao.admin.entity.ProcessingOrder;
@@ -87,6 +88,9 @@ public class OrderEntityWriteService {
      * ⇒ 按第四批 {@link OrderCreationService} 的既有范式改成构造注入，单向依赖、无环。</p>
      */
     private final OrderQueryService orderQueryService;
+
+    /** 破坏性动作审批闸门（issue #10027）：删单必须先有企业管理员审批过的 `order_delete` 记录。 */
+    private final ApprovalService approvalService;
 
     /**
      * 池化事件通知点（issue #5182 挂载点 ③-a）：{@code updateUrgency} 完成之后的一句 fail-soft 通知。
@@ -398,6 +402,11 @@ public class OrderEntityWriteService {
             throw BusinessException.validationError(String.format(
                     "订单已生成作业单（%s），不能删除；请先作废该作业单", active.getProcessingOrderNo()));
         }
+
+        // 破坏性动作的第二道闸（issue #10027）：删单必须**先**有企业管理员审批过的 `order_delete` 记录。
+        // 放在全部校验之后、落库之前 ⇒ 没批 ⇒ 订单与明细一个字都不改（409 + 可行动出口）。
+        approvalService.consumeOrThrow(Approval.TYPE_ORDER_DELETE, order.getOrderNo(), null,
+                "order:" + order.getId(), "删除订单");
 
         // 逻辑删除订单
         // issue #6956 · 现象 C：判影响行数（并发双删只许一次成功；0 行 = 已被别人删掉）

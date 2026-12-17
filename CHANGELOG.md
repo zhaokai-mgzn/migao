@@ -5,6 +5,14 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 退款 / 删除订单改为「先审批、后执行」：没有管理员审批的请求会被拒绝且不改任何数据（2026-12-17，issue #10027）
+
+- `PUT /api/admin/orders/{id}/refund` 与 `DELETE /api/admin/orders/{id}` 执行前必须存在一条**已通过、未被消费**的审批：退款 = `refund` 类型（审批金额必须 ≥ 本次实际退款额），删单 = `order_delete` 类型（新增）。没有审批 ⇒ 409 + 可行动文案，**订单与明细一个字都不改**。
+- 裁决权：这两类审批只能由**企业管理员**裁决（`admin` / `super_admin`）；「申请人不能给自己批」沿用。其余三类审批（改价 / 超授信 / 盘点差异）的审批权与语义不变。
+- 为什么：退款与删单是破坏性且不可逆；权限并进 `order:manage` 后（issue #10023 的 R2），护栏从权限层挪到审批层。
+- 边界：订单取消（`cancel`）自带的退款流水不走本闸（本单不扩面，已登记）；前端发起入口随后端同批判审（本 PR 为 draft）。
+- 判据：`backend/admin-api/src/test/java/com/migao/admin/service/DestructiveApprovalGateTest.java`（没批 ⇒ 409 且不落库 / 批了 ⇒ 放行 / 非管理员裁决 ⇒ 403）。
+
 ### 员工管理可按人补「操作权限」：有权限快照的历史客服账号能单独授予 order:update（确认收款）（2026-12-17，issue #10017）
 
 - 员工管理「新增/编辑」弹窗在「账号权限」树下方新增「操作权限」节（与「岗位权限」页同一节形态、同一份目录 `GET /api/admin/permissions`）：列出菜单树承载不到的动作码，含「订单操作」`order:update`（= 确认收款的生效码）。

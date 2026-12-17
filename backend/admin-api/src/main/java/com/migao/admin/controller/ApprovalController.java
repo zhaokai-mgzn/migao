@@ -91,7 +91,9 @@ public class ApprovalController {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null
                 && authentication.getPrincipal() instanceof SecurityUser user) {
-            return new ApprovalService.Operator(user.getUserId(), user.getDisplayName());
+            boolean admin = user.getRoles().stream()
+                    .anyMatch(role -> "admin".equals(role) || "super_admin".equals(role));
+            return new ApprovalService.Operator(user.getUserId(), user.getDisplayName(), admin);
         }
         return null;
     }

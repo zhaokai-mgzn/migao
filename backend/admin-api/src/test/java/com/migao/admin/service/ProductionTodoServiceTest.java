@@ -507,7 +507,7 @@ class ProductionTodoServiceTest {
      */
     private com.migao.admin.service.OrderLifecycleService newLifecycleService() {
         return new com.migao.admin.service.OrderLifecycleService(orderMapper, orderItemMapper, null,
-                processingOrderMapper, null, null, null, null, null, null);
+                processingOrderMapper, null, null, null, null, null, null, null);
     }
 
     private ProductionTodoService newService(double thresholdHours) {
