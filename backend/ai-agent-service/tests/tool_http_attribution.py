@@ -119,7 +119,20 @@ def _annotations_before(src: str, idx: int) -> str:
     / `StockLedgerController` 同款）。只向前看会把前一类整片判成「未注解」⇒ 漏判。
     """
     window = _strip_java_comments(src[max(0, idx - _ANNOTATION_BACK_WINDOW):idx])
-    cut = max(window.rfind("}"), window.rfind("{"), window.rfind(";"))
+    # 🔴 括号感知（issue #10023）：注解实参里可以出现 `{}` 数组（`legacy = {"order:create"}`）——
+    # 朴素的 `rfind("}")` 会把切点落在注解内部 ⇒ 该端点被读成「未注解」。
+    # 从右往左扫：括号内的 `{}` 不算边界，只有**括号外**的 `;` / `}` / `{` 才是。
+    depth = 0
+    cut = -1
+    for i in range(len(window) - 1, -1, -1):
+        c = window[i]
+        if c == ")":
+            depth += 1
+        elif c == "(":
+            depth = max(0, depth - 1)
+        elif depth == 0 and c in "};{":
+            cut = i
+            break
     return window[cut + 1:]
 
 

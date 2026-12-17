@@ -163,6 +163,9 @@ public class PermissionService {
                 {"订单操作", "order:update", "order", "update", "改订单状态/物流/备注/跟进/取消"},
                 {"新增订单", "order:create", "order", "create", "创建订单"},
                 {"订单退款", "order:refund", "order", "refund", "处理退款/售后工单"},
+                // RBAC v2（issue #10023）：订单模块两态码。旧码保留为 legacy（存量快照不重写）。
+                {"订单查看", "order:view", "order", "view", "查看订单列表与详情（只读）"},
+                {"订单管理", "order:manage", "order", "manage", "订单全部写操作（建单/改单/收款/退款/删单）"},
                 {"售后查看", "after_sales:view", "after-sales", "view", "查看售后工单"},
                 {"客户管理", "customer:view", "customer", "view", "查看客户"},
                 {"客户维护", "customer:create", "customer", "create", "编辑/删除客户与标签"},

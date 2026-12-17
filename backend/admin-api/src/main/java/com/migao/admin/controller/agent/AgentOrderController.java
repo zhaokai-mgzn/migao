@@ -41,7 +41,7 @@ import java.util.List;
  * - 统一 PATCH 端点（一个接口覆盖 status/logistics/payment/cancel/refund）
  * - 提供订单号→UUID 解析端点
  *
- * <p>类级 {@code @RequirePermission("order:list")} 覆盖全部 action；**退款**是唯一的例外：
+ * <p>类级 {@code @RequirePermission(value = "order:view", legacy = {"order:list"})} 覆盖全部 action；**退款**是唯一的例外：
  * 它额外要求 {@code order:refund}（见 {@link #updateOrder}），与表单路径
  * {@code OrderController} 的退款路由同码。</p>
  *
@@ -54,7 +54,7 @@ import java.util.List;
  * 与表单路径 {@code OrderController} 的 {@code /{id}/refund} 同口径）。</p>
  */
 @Slf4j
-@RequirePermission("order:list")
+@RequirePermission(value = "order:view", legacy = {"order:list"})
 @RestController
 @RequestMapping("/api/admin/agent/orders")
 @RequiredArgsConstructor
@@ -119,7 +119,7 @@ public class AgentOrderController {
      * **缺省不报错**（向后兼容未升级的调用方，走原路径）。</p>
      */
     @PostMapping
-    @RequirePermission("order:create")  // issue #5246：建单写码（覆盖类级读码）
+    @RequirePermission(value = "order:manage", legacy = {"order:create"})  // issue #5246：建单写码（覆盖类级读码）
     public ApiResponse<OrderDetailResponse> createOrder(
             @Valid @RequestBody AgentOrderCreateRequest request,
             @RequestHeader(value = ClientRequestIdService.HEADER, required = false) String clientRequestId,
@@ -158,11 +158,11 @@ public class AgentOrderController {
      * 旁路角色（平台管理员/内部服务）、{@code *} 通配、取码来源逐条一致；其余 action 不收窄。</p>
      */
     @PatchMapping("/{id}")
-    @RequirePermission("order:update")  // issue #5246：改单写码；退款在其上**额外**复检 order:refund
+    @RequirePermission(value = "order:manage", legacy = {"order:update"})  // issue #5246：改单写码；退款在其上**额外**复检 order:refund
     public ApiResponse<OrderDetailResponse> updateOrder(@PathVariable String id,
                                                          @RequestBody AgentOrderUpdateRequest request) {
         if ("refund".equals(request.getAction())) {
-            permissionInterceptor.requirePermission("order:refund");
+            permissionInterceptor.requirePermission("order:manage", new String[]{"order:refund"});
         }
         Long tenantId = TenantContext.getTenantId();
         log.info("[Agent] 更新订单: id={}, action={}, tenantId={}", id, request.getAction(), tenantId);

@@ -28,6 +28,8 @@
       "order:update",
       "order:create",
       "order:refund",
+      "order:view",
+      "order:manage",
       "after_sales:view",
       "customer:view",
       "customer:create",
@@ -65,6 +67,8 @@
       "order:update",
       "order:create",
       "order:refund",
+      "order:view",
+      "order:manage",
       "after_sales:view",
       "customer:view",
       "customer:create",
@@ -113,7 +117,9 @@
       "system:manage": "系统管理",
       "supplier:view": "供应商查看",
       "purchase:view": "采购单查看",
-      "stock:view": "库存单证查看"
+      "stock:view": "库存单证查看",
+      "order:view": "订单查看",
+      "order:manage": "订单管理"
     }
   },
   "roles": {

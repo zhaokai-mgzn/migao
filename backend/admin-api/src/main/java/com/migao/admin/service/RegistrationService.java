@@ -865,6 +865,9 @@ public class RegistrationService {
                 {"订单操作", "order:update", "order", "update", "改订单状态/物流/备注/跟进/取消"},
                 {"新增订单", "order:create", "order", "create", "创建订单"},
                 {"订单退款", "order:refund", "order", "refund", "处理退款/售后工单"},
+                // RBAC v2（issue #10023）：订单模块两态码。旧码保留为 legacy（存量快照不重写）。
+                {"订单查看", "order:view", "order", "view", "查看订单列表与详情（只读）"},
+                {"订单管理", "order:manage", "order", "manage", "订单全部写操作（建单/改单/收款/退款/删单）"},
                 // 售后查看（issue #5246）：售后工单的**读**码。此前工单列表/详情与建单/改状态
                 // 同用 order:refund，而 order:refund 是**处理退款**（写）语义 ⇒ 拆出读码后
                 // 「能看工单」与「能退款/建单」成为两件事（侧边栏节点也改用本码，见 config/menu.ts）。

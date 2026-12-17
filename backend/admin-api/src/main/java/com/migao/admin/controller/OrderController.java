@@ -90,6 +90,8 @@ public class OrderController {
      *
      * GET /api/admin/orders?page=1&size=20&status=pending&keyword=xxx&followStatus=pending&hasProcessing=true&startDate=2025-01-01&endDate=2025-12-31
      */
+    // 订单**列表**页的第一屏契约：页面节点码 = 本端点生效码（`order:list`）。
+    // 菜单节点切到 `order:view` 要连同前端守卫/菜单兼容一起做 ⇒ 不在本片（见 #10023 的分片）。
     @RequirePermission("order:list")
     @GetMapping
     public ApiResponse<PageResponse<OrderListResponse>> getOrders(
@@ -122,7 +124,7 @@ public class OrderController {
      *
      * POST /api/admin/orders
      */
-    @RequirePermission("order:create")  // issue #5246 追加单：建单与改单是两种授权粒度
+    @RequirePermission(value = "order:manage", legacy = {"order:create"})  // issue #5246 追加单：建单与改单是两种授权粒度
     @AuditLog(action = "create", resourceType = "order")
     @PostMapping
     public ApiResponse<OrderDetailResponse> createOrder(@Valid @RequestBody OrderCreateRequest request) {
@@ -185,7 +187,7 @@ public class OrderController {
      * 权限码复用既有写码 {@code order:update}（与 status / payment / cancel / remark 同码，
      * 不新造权限）；{@code order:create} 是**建单**粒度，改单属于"改"。</p>
      */
-    @RequirePermission("order:update")
+    @RequirePermission(value = "order:manage", legacy = {"order:update"})
     @TenantOwnedResource("order")
     @AuditLog(action = "update_content", resourceType = "order")
     @PutMapping("/{id:[0-9a-fA-F-]+}/content")
@@ -202,7 +204,7 @@ public class OrderController {
      *
      * GET /api/admin/orders/statistics
      */
-    @RequirePermission("order:list")
+    @RequirePermission(value = "order:view", legacy = {"order:list"})
     @GetMapping("/statistics")
     public ApiResponse<OrderStatisticsResponse> getOrderStatistics() {
         log.info("获取订单统计");
@@ -216,7 +218,7 @@ public class OrderController {
      *
      * GET /api/admin/orders/follow-status/stats
      */
-    @RequirePermission("order:list")
+    @RequirePermission(value = "order:view", legacy = {"order:list"})
     @GetMapping("/follow-status/stats")
     public ApiResponse<FollowStatusStatsResponse> getFollowStatusStats() {
         log.info("获取跟进状态统计");
@@ -248,7 +250,7 @@ public class OrderController {
      * 发货操作页）共用 ⇒ 改码必须同批对齐，判据 =
      * {@code test_agent_permission_parity.py} 判据 2。</p>
      */
-    @RequirePermission("order:detail")
+    @RequirePermission(value = "order:view", legacy = {"order:detail"})
     @GetMapping("/{id:[0-9a-fA-F-]+}")
     public ApiResponse<OrderDetailResponse> getOrderById(@PathVariable String id) {
         log.info("查询订单详情: id={}", id);
@@ -292,7 +294,7 @@ public class OrderController {
      *
      * <p><b>只读</b>：本单只补读面，不新增任何写面（写面归 #5648 的 {@code /api/worker/shipment/**}）。</p>
      */
-    @RequirePermission("order:detail")
+    @RequirePermission(value = "order:view", legacy = {"order:detail"})
     @GetMapping("/{id:[0-9a-fA-F-]+}/shipments")
     public ApiResponse<Map<String, Object>> getOrderShipments(@PathVariable String id) {
         log.info("查询订单发货读面: id={}", id);
@@ -307,7 +309,7 @@ public class OrderController {
      * issue #5246 追加单：改状态是**写** ⇒ order:update（原挂在读码 order:list 上，
      * 于是「能看订单列表」=「能改状态/取消/删除」，只读持有者被动拿到写能力）。
      */
-    @RequirePermission("order:update")
+    @RequirePermission(value = "order:manage", legacy = {"order:update"})
     @TenantOwnedResource("order")
     @AuditLog(action = "update_status", resourceType = "order")
     @PutMapping("/{id:[0-9a-fA-F-]+}/status")
@@ -324,7 +326,7 @@ public class OrderController {
      *
      * PUT /api/admin/orders/{id}/payment
      */
-    @RequirePermission("order:update")
+    @RequirePermission(value = "order:manage", legacy = {"order:update"})
     @AuditLog(action = "confirm_payment", resourceType = "order")
     @PutMapping("/{id:[0-9a-fA-F-]+}/payment")
     public ApiResponse<Void> confirmPayment(@PathVariable String id) {
@@ -339,7 +341,7 @@ public class OrderController {
      * PUT /api/admin/orders/{id}/cancel
      * Body: { "closeReason": "缺货" } (可选)
      */
-    @RequirePermission("order:update")  // issue #5246：取消是写（同 status/payment）
+    @RequirePermission(value = "order:manage", legacy = {"order:update"})  // issue #5246：取消是写（同 status/payment）
     @AuditLog(action = "cancel", resourceType = "order")
     @PutMapping("/{id:[0-9a-fA-F-]+}/cancel")
     public ApiResponse<Void> cancelOrder(
@@ -357,7 +359,7 @@ public class OrderController {
      * POST /api/admin/orders/{id}/remark
      * Body: { "content": "备注内容" }
      */
-    @RequirePermission("order:update")  // issue #5246：写备注是写
+    @RequirePermission(value = "order:manage", legacy = {"order:update"})  // issue #5246：写备注是写
     @AuditLog(action = "add_remark", resourceType = "order")
     @PostMapping("/{id:[0-9a-fA-F-]+}/remark")
     public ApiResponse<Void> addRemark(
@@ -375,7 +377,7 @@ public class OrderController {
      * PUT /api/admin/orders/{id}/refund
      * body 可选字段：refund_reason（退款原因）、refund_amount（退款金额，缺省=全额）
      */
-    @RequirePermission("order:refund")
+    @RequirePermission(value = "order:manage", legacy = {"order:refund"})
     @AuditLog(action = "refund", resourceType = "order")
     @PutMapping("/{id:[0-9a-fA-F-]+}/refund")
     public ApiResponse<Void> refundOrder(@PathVariable String id,
@@ -410,7 +412,7 @@ public class OrderController {
      *
      * GET /api/admin/orders/{id}/follow-status
      */
-    @RequirePermission("order:list")
+    @RequirePermission(value = "order:view", legacy = {"order:list"})
     @GetMapping("/{id:[0-9a-fA-F-]+}/follow-status")
     public ApiResponse<FollowStatusResponse> getFollowStatus(@PathVariable String id) {
         log.info("获取订单跟进状态: orderId={}", id);
@@ -423,7 +425,7 @@ public class OrderController {
      *
      * PUT /api/admin/orders/{id}/follow-status
      */
-    @RequirePermission("order:update")  // issue #5246：改跟进状态是写（其 GET 仍是 order:list）
+    @RequirePermission(value = "order:manage", legacy = {"order:update"})  // issue #5246：改跟进状态是写（其 GET 仍是 order:list）
     @TenantOwnedResource("order")
     @AuditLog(action = "update_follow_status", resourceType = "order")
     @PutMapping("/{id:[0-9a-fA-F-]+}/follow-status")
@@ -448,7 +450,7 @@ public class OrderController {
      */
     // issue #5246 追加单：第 8 个写动作（加急 + 到货日，V120）此前也挂在读码 `order:list` 上
     // —— 与 status/logistics/cancel 同类，一并收口到写码 `order:update`。
-    @RequirePermission("order:update")
+    @RequirePermission(value = "order:manage", legacy = {"order:update"})
     @AuditLog(action = "update_urgency", resourceType = "order")
     @PutMapping("/{id:[0-9a-fA-F-]+}/urgency")
     public ApiResponse<Void> updateUrgency(
@@ -466,7 +468,7 @@ public class OrderController {
      *
      * DELETE /api/admin/orders/{id}
      */
-    @RequirePermission("order:update")  // issue #5246：删除订单是写
+    @RequirePermission(value = "order:manage", legacy = {"order:update"})  // issue #5246：删除订单是写
     @AuditLog(action = "delete", resourceType = "order")
     @DeleteMapping("/{id:[0-9a-fA-F-]+}")
     public ApiResponse<Void> deleteOrder(@PathVariable String id) {
@@ -480,7 +482,7 @@ public class OrderController {
      *
      * PUT /api/admin/orders/{id}/logistics
      */
-    @RequirePermission("order:update")  // issue #5246：改物流是写
+    @RequirePermission(value = "order:manage", legacy = {"order:update"})  // issue #5246：改物流是写
     @AuditLog(action = "update_logistics", resourceType = "order")
     @PutMapping("/{id:[0-9a-fA-F-]+}/logistics")
     public ApiResponse<Void> updateLogistics(
