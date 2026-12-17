@@ -182,12 +182,12 @@ PERMISSION_CATALOG = frozenset({
 #: **且** `fallback_role_gaps(...) == []`。任一侧漂移都会有一条判据变红。
 ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "admin": frozenset({"*"}),
-    "operator": frozenset({
+    "operator": frozenset({"order:update", "order:refund", "order:list", "order:detail", "order:create", 
+        "order:manage",
         "after_sales:view", "agent:session", "agent:session:manage",
         "customer:create", "customer:view", "dashboard:view",
         "employee:list", "finance:create", "finance:view",
         "inbound:create", "inbound:view", "knowledge:view",
-        "order:create", "order:detail", "order:list", "order:refund", "order:update",
         "processing:manage", "processing:update", "processing:view",
         # issue #5699 的 I4：生产执行写码（运营今日持 order:list；四个端点本来就放行）
         "production:execute",
@@ -199,28 +199,29 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
         "production:view",
         "product:category", "product:category:view", "product:create", "product:list",
     }),
-    "customer_service": frozenset({
+    "customer_service": frozenset({"order:update", "order:refund", "order:list", "order:detail", 
+        "order:manage",
         "after_sales:view", "agent:session", "agent:session:manage", "customer:view",
         "dashboard:view", "inbound:view", "knowledge:view",
-        "order:detail", "order:list", "processing:view",
+        "processing:view",
         # issue #5699 的 I4：生产执行**写**码（把守建加工单/报工/打印/发货四个真写端点）
         "production:execute",
         # issue #5988（人类 2026-10-02 裁定「应允许」）：客服处理售后 = 本职（同 `roles.seed`）
-        "order:refund",
         # 🔴 issue #9893（人类 2026-12-15 裁定 B）：客服**确认收款** = 本职 —— 生产现场 kefu5
         # 点「收款」得 403（`PUT /api/admin/orders/{id}/payment` 挂 `order:update`）。
         # 镜像口径与 `roles.seed.customer_service` 逐值相等（judge = test_seeded_role_defaults_match_the_mirror）。
-        "order:update",
+        
     }),
-    "sales": frozenset({
-        "customer:view", "dashboard:view", "inbound:view", "order:create", "order:detail", "order:list",
-        "processing:view", "product:list",
+    "sales": frozenset({"order:list", "order:detail", "order:create", 
+        "order:manage",
+        "customer:view", "dashboard:view", "inbound:view", "processing:view", "product:list",
         # issue #5699 的 I4：生产执行写码（销售今日持 order:list ⇒ 这四个端点本来就放行）
         "production:execute",
     }),
-    "finance": frozenset({
+    "finance": frozenset({"order:list", "order:detail", 
+        "order:view",
         "customer:view", "dashboard:view", "finance:create", "finance:view", "inbound:view",
-        "order:detail", "order:list", "processing:view",
+        "processing:view",
         # issue #5699 的 I4：生产执行写码（财务今日持 order:list）
         "production:execute",
     }),
@@ -314,13 +315,13 @@ TOOL_PERMISSION_CODES: dict[str, tuple[str, ...]] = {
     # 它的两个读端点都没有生效码 ⇒ 工具不持码、回到角色层（见 `ROLE_GATED_B_SIDE_TOOLS`
     # 与文件头 `notification_manage` 段）。原码 `["system:manage", "employee:list"]`
     # 全是写路径的码（create 端点 + create 的收件人解析）。
-    "order_create": ("order:create", "product:list"),
-    "order_manage": ("order:update",),
-    "order_query": ("order:list",),
+    "order_create": ("order:manage", "product:list"),
+    "order_manage": ("order:manage",),
+    "order_query": ("order:view",),
     # issue #8157（P1-3 后半 归因）：独立只读工具，唯一端点 `GET /api/admin/orders` ⇒ 挂订单读码
     # `order:list`（与 `order_query` 同码；不挂 `dashboard:view` —— 那条会让 product_manager /
     # knowledge_editor 这两个「持看板码、不持订单码」的岗位静默 403，见 PR #8158 的形态说明）。
-    "sales_attribution": ("order:list",),
+    "sales_attribution": ("order:view",),
     # issue #5247 进场：加工项目录（店铺级）读面（与 `category_manage` 的分类码无关：
     # 那是**商品分类**，不是加工项）。
     # issue #5291：读面改挂生产域读码 `production:view`（写面仍是原码）。
@@ -410,10 +411,10 @@ EXPECTED_ALLOWED_ROLES: dict[str, frozenset[str]] = {
     "knowledge_search": frozenset({"customer_service", "knowledge_editor", "operator"}),
     # 🔴 issue #5302 改判：`notification_manage` 从本表**移出**（无码 ⇒ 回到角色层，
     # 放行集由类体 `allowed_roles` 决定，不再由权限码目录推导）。
-    "order_create": frozenset({"knowledge_editor", "operator", "product_manager", "sales"}),
+    "order_create": frozenset({"customer_service", "knowledge_editor", "operator", "product_manager", "sales"}),
     # 🔴 issue #9893（人类 2026-12-15 裁定 B）：客服补 `order:update` ⇒ 首次满足本工具的码门禁
     # ⇒ 放行集必须加上它（否则「有码却被角色层拒」= 假拒绝）。
-    "order_manage": frozenset({"customer_service", "operator"}),
+    "order_manage": frozenset({"customer_service", "operator", "sales"}),
     "order_query": frozenset({"customer_service", "finance", "operator", "sales"}),
     # 同上：`order:list` 的持有角色（目录推导，与 `order_query` 逐值相同）
     "sales_attribution": frozenset({"customer_service", "finance", "operator", "sales"}),
@@ -503,10 +504,20 @@ def role_allowed(tool: BaseTool, role: str) -> bool:
 
 
 def expected_roles_for(codes: tuple[str, ...]) -> frozenset[str]:
-    """按目录推导「哪些商户角色持有这些码中的**至少一个**」（`admin` 的 `*` 单独恒真）。"""
+    """按目录推导「哪些商户角色持有这些码中的**至少一个**」（`admin` 的 `*` 单独恒真）。
+
+    RBAC v2（issue #10023）：工具层对**新码**认旧码别名（`LEGACY_PERMISSION_ALIASES`）⇒
+    推导口径与真实门禁一致：把每个码连同它的旧码别名一起算。
+    """
+    from app.tools.base import LEGACY_PERMISSION_ALIASES
+
+    expanded: set[str] = set()
+    for code in codes:
+        expanded.add(code)
+        expanded.update(LEGACY_PERMISSION_ALIASES.get(code, ()))
     return frozenset(
         role for role, perms in ROLE_PERMISSIONS.items()
-        if role != "admin" and (perms & set(codes))
+        if role != "admin" and (perms & expanded)
     )
 
 

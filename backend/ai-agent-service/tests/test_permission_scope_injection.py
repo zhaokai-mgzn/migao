@@ -404,7 +404,7 @@ class TestTheActionLevelClaimIsBackedByTheMechanism:
         src = self._src("app/tools/order_manage.py")
         assert '"refund": "order:refund"' in src, (
             "order_manage 的 action→码映射变了 ⇒ 处方里「退款 vs 改单」的例子失去事实基础")
-        assert 'required_permissions = ["order:update"]' in src, (
+        assert 'required_permissions = ["order:manage"]' in src, (
             "order_manage 的粗筛码变了 ⇒ 上面的 action 级差异不再是「同一工具不同 action」"
         )
 

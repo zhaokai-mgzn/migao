@@ -6,8 +6,15 @@
  * 共用，避免两处各写一份、改一处不生效。
  */
 export const LEGACY_ALIASES: Record<string, string[]> = {
-  // 读面两态化：order:view ← 旧码 order:list / order:detail
-  'order:view': ['order:list', 'order:detail'],
+  // 读面两态化（RBAC v2）：新码 order:view 认旧码 order:list / order:detail；持 order:manage 者隐含可读
+  'order:view': ['order:list', 'order:detail', 'order:manage'],
+  // 旧页面的读校验（has('order:list') / has('order:detail')）也要认新码
+  'order:list': ['order:view', 'order:manage'],
+  'order:detail': ['order:view', 'order:manage'],
+  // 写面：持 order:manage 覆盖建单/改单/退款；旧调用点（has('order:create') 等）改认 manage
+  'order:create': ['order:manage'],
+  'order:update': ['order:manage'],
+  'order:refund': ['order:manage'],
 }
 
 /** 是否持有 `code`（含 `*` 通配与旧码别名）。 */

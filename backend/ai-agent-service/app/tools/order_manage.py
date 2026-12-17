@@ -44,7 +44,7 @@ class OrderManageTool(BaseTool):
     # 权限码（admin-api 目录）：issue #5246 起 `AgentOrderController.PATCH /{id}` 走**写码**
     # `order:update`（此前挂在读码 `order:list` 上 —— 只读持有者因此拿到写能力）；
     # **退款仍是 `order:refund`**，由 execute 里的 `ACTION_PERMISSIONS` 复检（同 `OrderController`）。
-    required_permissions = ["order:update"]
+    required_permissions = ["order:manage"]
     read_only = False
     destructive = True
     idempotent = False

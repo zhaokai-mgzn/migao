@@ -71,6 +71,7 @@ class RoleServiceTest {
     private static final List<String> OPERATOR_FALLBACK_SEED_PARITY = List.of(
             "dashboard:view",
             "order:list", "order:detail", "order:refund", "order:update", "order:create",
+            "order:manage",   // RBAC v2（issue #10023）：两态写码（与旧码并存）
             "product:list", "product:create", "product:category", "product:category:view",
             "processing:manage", "production:view",
             "processing:view", "processing:update",   // issue #5683 补齐（此前回退缺这 2 个）
@@ -823,19 +824,22 @@ class RoleServiceTest {
                         "agent:session:manage",
                         "production:execute",   // issue #5699 的 I4
                         "order:refund",         // issue #5988（2026-10-02 裁定「应允许」：客服处理售后）
-                        "order:update");        // issue #9893（2026-12-15 裁定 B：客服确认收款 = 本职）
+                        "order:update",         // issue #9893（2026-12-15 裁定 B：客服确认收款 = 本职）
+                        "order:manage");        // RBAC v2（issue #10023）：两态写码（与旧码并存）
         assertThat(roleService.getEffectivePermissionCodesForRoleCode("sales", null))
                 .containsExactlyInAnyOrder(
                         "dashboard:view", "product:list", "order:list", "order:detail", "customer:view",
                         "processing:view", "inbound:view",
                         "production:execute",   // issue #5699 的 I4
-                        "order:create");        // issue #5988（2026-10-02 裁定「应允许」：销售下单）
+                        "order:create",         // issue #5988（2026-10-02 裁定「应允许」：销售下单）
+                        "order:manage");        // RBAC v2（issue #10023）：两态写码（与旧码并存）
         assertThat(roleService.getEffectivePermissionCodesForRoleCode("finance", null))
                 .containsExactlyInAnyOrder(
                         "dashboard:view", "order:list", "order:detail", "finance:view",
                         "processing:view", "inbound:view", "finance:create",
                         "production:execute",   // issue #5699 的 I4
-                        "customer:view");       // issue #5988（2026-10-02 裁定「应允许」：财务读客户列表）
+                        "customer:view",        // issue #5988（2026-10-02 裁定「应允许」：财务读客户列表）
+                        "order:view");          // RBAC v2（issue #10023）：两态读码（与旧码并存）
     }
 
     @Test

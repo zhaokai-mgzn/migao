@@ -5,6 +5,13 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 订单模块权限两态化（RBAC v2）：读 `order:view` / 写 `order:manage`，新账号默认授予、旧码保留兼容（2026-12-17，issue #10023）
+
+- **两态码**：订单模块收敛为两个权限码 —— 读 `order:view`（查列表/详情/统计/发货明细）与写 `order:manage`（建单/改单/退款/删单/确认收款等全部写动作，manage 隐含 view）。旧码 `order:list` / `order:detail` / `order:create` / `order:update` / `order:refund` 仍保留在目录里（可授予、作为 legacy 兼容继续放行存量快照）。
+- **岗位默认**（新账号）：客服 / 运营 / 销售 → `order:manage`；财务 → `order:view`（旧码暂时保留在默认表里，摘除留待下一阶段）。`V243` 迁移给存量租户的 `role_permissions` 幂等补新码（含 admin），**不改**任何 `users.permissions` 快照。
+- **端点 + 菜单 + 工具**：订单端点切 `order:view` / `order:manage` 并按端点声明显式 legacy 集；菜单节点「销售订单」切 `order:view`（三源 + 前端路由守卫 + 共享旧码别名表）；ai-agent 工具声明新码，工具层新增旧码别名（新码认旧码；退款 action 复检仍要 `order:refund`，由 `order:manage` 别名满足）。
+- 判据：RBAC 守卫全套 112 passed；`RoleServiceTest` / `SecurityConfigTest` / `MenuControllerTest` / `PermissionServiceTest` 等定向全绿；前端 Sidebar/菜单/订单页 316 passed；ai-agent 99 passed。
+
 ### 退款 / 删除订单改为「先审批、后执行」：没有管理员审批的请求会被拒绝且不改任何数据（2026-12-17，issue #10027）
 
 - `PUT /api/admin/orders/{id}/refund` 与 `DELETE /api/admin/orders/{id}` 执行前必须存在一条**已通过、未被消费**的审批：退款 = `refund` 类型（审批金额必须 ≥ 本次实际退款额），删单 = `order_delete` 类型（新增）。没有审批 ⇒ 409 + 可行动文案，**订单与明细一个字都不改**。

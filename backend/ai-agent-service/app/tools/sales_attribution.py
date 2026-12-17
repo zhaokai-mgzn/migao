@@ -150,7 +150,7 @@ class SalesAttributionTool(BaseTool):
     )
     # 权限码（admin-api 目录）：订单列表读面 `order:list`（= 「销售订单」菜单节点码）。
     # 与 `GET /api/admin/orders` 的方法级 `@RequirePermission("order:list")` 同码 ⇒ 判据 2 绿。
-    required_permissions = ["order:list"]
+    required_permissions = ["order:view"]
     read_only = True   # 只读归因（BaseTool 默认值，显式声明以便权限面自检）
 
     parameters = {
