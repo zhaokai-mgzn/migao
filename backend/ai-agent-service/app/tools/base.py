@@ -286,6 +286,13 @@ LEGACY_PERMISSION_ALIASES: dict[str, tuple[str, ...]] = {
     "order:refund": ("order:manage",),
 }
 
+def permission_granted(permissions: object, code: str) -> bool:
+    """是否持有 `code`（含 `*` 通配与旧码别名）—— 工具层所有权限判定共用这一份。"""
+    perms = set(permissions or [])
+    if "*" in perms or code in perms:
+        return True
+    return any(alias in perms for alias in LEGACY_PERMISSION_ALIASES.get(code, ()))
+
 # C 端（顾客）角色集合 —— **单点定义**（`api/chat.py` 直接 import 本常量，不再各自声明
 # 一份：同值不同对象的两份口径会各自漂移，而注释却声称"chat.py 复用"，见 #4013 A10）。
 # 统一折叠为 customer，禁止访问管理类工具；与 admin-api SecurityConfig 门禁口径一致：
@@ -670,11 +677,7 @@ class BaseTool(ABC):
                 return True
             # RBAC v2（issue #10023）：新码的**旧码兼容**（存量快照不重写）——种子翻新后
             # 新账号只持新码、老账号只持旧码，两侧都要能过工具层。
-            return any(
-                p in permissions
-                or any(alias in permissions for alias in LEGACY_PERMISSION_ALIASES.get(p, ()))
-                for p in self.required_permissions
-            )
+            return any(permission_granted(permissions, p) for p in self.required_permissions)
 
         # 角色层（粗筛）：只给「没有目录权限码」的工具用
         #
