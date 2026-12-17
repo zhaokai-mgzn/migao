@@ -341,3 +341,84 @@ describe('结构：同源转发与入口（否则这页在线上打不到）', (
     }
   })
 })
+
+// ── 扫码下载（issue #10015）──────────────────────────────────────────────────────
+//
+// 需求（用户逐字）：「这个移动端的下载需要支持扫描二维码下载」。
+// 场景 = 在电脑上打开下载页 → 手持机扫页面上的码 → **直接在手持机开始下载 APK**，不用手输网址
+// （手持机上打官网地址极难；过去只能「电脑下载 + 数据线拷进去」）。
+//
+// 四条判据（每条都会红）：
+//   ① **码值逐字 = 安装包地址**：扫码落点必须是安装包本身（不是页面地址、不是短链）。
+//      `qrcode.react` 把 value 写进 `<svg><title>` ⇒ title 就是码值的可断言投影；
+//   ② **进初始 HTML**：`renderToStaticMarkup`（不跑 effect）里必须有码 —— 同 #9805 的口径
+//      （本页刚因「只在客户端渲染后出现」被真机 Chrome 56 打回过一次）；
+//   ③ **相对路径补成绝对地址**：清单允许给站内相对路径，而码是**另一台设备**扫的，相对地址在那里无意义；
+//   ④ **不画假码**：清单没发布 / 读不到 ⇒ 没有码（同「不编造版本号」）。
+describe('扫码下载 Android 安装包（issue #10015）', () => {
+  it('🔴 码值逐字 = 安装包地址（与「下载 Android 安装包」同一个 href）', async () => {
+    bothManifests()
+    render(await DownloadPage())
+
+    const qr = screen.getByTestId('android-download-qr')
+    expect(qr.tagName.toLowerCase()).toBe('svg')
+    // 码值 = 清单里的 download_url（不是本页地址：扫码要直接拿到安装包）
+    // 投影 = `<svg><title>`（qrcode.react 把 value 写进 title；RTL 的 getByTitle 返回的是 title 元素本身）
+    expect(qr.querySelector('title')?.textContent).toBe(ANDROID_MANIFEST.download_url)
+    expect(screen.getByRole('link', { name: /下载 Android 安装包/ })).toHaveAttribute(
+      'href',
+      ANDROID_MANIFEST.download_url,
+    )
+    // 尺寸下限：太小的码手持机扫不出来（卡片里是给**另一台设备**扫的，不是图标）
+    expect(Number(qr.getAttribute('width'))).toBeGreaterThanOrEqual(120)
+
+    // 只画一个码：Windows 一体机不需要扫码装，不重复摆码
+    expect(screen.queryAllByTestId(/download-qr/)).toHaveLength(1)
+  })
+
+  it('🔴 二维码进初始 HTML（服务端直出，不依赖水合 —— 同 #9805 口径）', async () => {
+    bothManifests()
+    const html = renderToStaticMarkup(await DownloadPage())
+
+    expect(
+      html,
+      '二维码没进初始 HTML：老浏览器 / 无 JS 环境上页面只剩空白，而「谁来看这一页」不受控',
+    ).toContain('android-download-qr')
+    expect(html).toContain(`<title>${ANDROID_MANIFEST.download_url}</title>`)
+  })
+
+  it('清单给站内相对路径 ⇒ 码值补成本站绝对地址（手持机上相对地址没有意义）', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_DOMAIN', 'cytda.com')
+    stubFetch((url) =>
+      url.includes('android')
+        ? jsonResponse(url, { ...ANDROID_MANIFEST, download_url: '/terminal/android/GuanxingtaiTerminal-1.0.1.apk' })
+        : jsonResponse(url, WINDOWS_MANIFEST),
+    )
+    render(await DownloadPage())
+
+    expect(screen.getByTitle('https://cytda.com/terminal/android/GuanxingtaiTerminal-1.0.1.apk')).toBeInTheDocument()
+  })
+
+  it('没发布 / 读不到清单 ⇒ 不画假码（Windows 侧同样不画）', async () => {
+    stubFetch(() => Promise.reject(new TypeError('Failed to fetch')))
+    render(await DownloadPage())
+
+    expect(screen.getAllByText(/暂未发布/).length).toBe(2)
+    expect(screen.queryAllByTestId(/download-qr/)).toHaveLength(0)
+  })
+
+  // 类级守卫（防依赖升级把它变成客户端组件）：带 'use client' ⇒ 码要等水合才出现，
+  // 而这一页的教训就是「等水合的那部分在老浏览器上永远不出现」（#9805）。
+  it("守卫：qrcode.react 的入口不带 'use client'（否则二维码退回客户端渲染）", () => {
+    const pkgRoot = join(process.cwd(), 'node_modules/qrcode.react')
+    const pkg = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf-8'))
+    const entries = [pkg.main, pkg.module, pkg.exports?.['.']?.import?.default].filter(Boolean) as string[]
+    expect(entries.length, 'qrcode.react 的入口一个都没取到 —— 判据坐标失效').toBeGreaterThan(0)
+    for (const rel of entries) {
+      const src = readFileSync(join(pkgRoot, rel), 'utf-8')
+      expect(src.slice(0, 400), `${rel} 声明了 'use client' ⇒ 二维码要等水合`).not.toMatch(
+        /^\s*['"]use client['"]\s*;?\s*$/m,
+      )
+    }
+  })
+})

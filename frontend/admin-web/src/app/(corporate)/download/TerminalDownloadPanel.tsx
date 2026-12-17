@@ -1,3 +1,5 @@
+import { QRCodeSVG } from 'qrcode.react'
+import { siteOrigin } from '@/lib/site-domain'
 import { formatBytes, type TerminalRelease } from '@/lib/terminal-manifest'
 
 // 终端下载页的**数据面**（issue #8195；服务端直出 issue #9805）。
@@ -21,6 +23,16 @@ import { formatBytes, type TerminalRelease } from '@/lib/terminal-manifest'
 // ⇒ 卡片常驻面只写**商家真正需要知道的那一句**：怎么更新、更新后配置丢不丢。
 const RELEASE_NOTE = '正式发布版。终端内「检查更新」可获取新版本，更新后企业号与工号保持不变。'
 
+/**
+ * 扫码用的**绝对**地址（issue #10015）。
+ *
+ * 二维码是**另一台设备**（手持机）扫的，相对路径在那边没有意义 —— 清单允许给站内相对路径，
+ * 所以这里按本站 origin 补全；已是 `https://` 绝对地址的原样返回（与按钮 href 同一个值）。
+ */
+function absoluteDownloadUrl(url: string): string {
+  return url.startsWith('/') ? `${siteOrigin()}${url}` : url
+}
+
 function ReleaseCard({
   title,
   subtitle,
@@ -34,6 +46,11 @@ function ReleaseCard({
   linkLabel: string
   versionText: (release: TerminalRelease) => string
 }) {
+  // 扫码入口只给 Android（issue #10015）：手持机上打官网地址极难，过去只能「电脑下载 + 数据线拷进去」。
+  // 码**画在服务端**（`QRCodeSVG` 只依赖 `useMemo`，RSC 支持）⇒ 与按钮同口径进初始 HTML，
+  // 不新增客户端边界（同目录的类级守卫禁止 `'use client'`）。
+  const scanUrl = release?.platform === 'android' ? absoluteDownloadUrl(release.downloadUrl) : null
+
   return (
     <div className="flex h-full flex-col rounded-2xl border border-neutral-200 bg-white p-8 shadow-sm">
       <h2 className="text-xl font-bold tracking-tight text-neutral-900">{title}</h2>
@@ -82,6 +99,26 @@ function ReleaseCard({
           >
             {linkLabel}
           </a>
+
+          {scanUrl && (
+            <div className="mt-6 flex flex-col gap-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4 sm:flex-row sm:items-center">
+              <QRCodeSVG
+                value={scanUrl}
+                size={128}
+                level="M"
+                marginSize={4}
+                title={scanUrl}
+                data-testid="android-download-qr"
+                className="shrink-0 rounded bg-white"
+              />
+              <div>
+                <p className="text-sm font-semibold text-neutral-900">扫码下载</p>
+                <p className="mt-1 text-sm leading-relaxed text-neutral-600">
+                  用手持机扫这个码，直接在手持机上下载安装包，不用手输网址。
+                </p>
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>

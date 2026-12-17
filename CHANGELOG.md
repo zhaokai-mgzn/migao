@@ -19,6 +19,13 @@
 - 命中口径与裁高条件共用同一份 `OptionFamilyNames`（不新增第二份匹配实现）；计件/工资口径、路线集合语义、既有种子规则一字不动。
 - 判据：`ProductionRouteParityTest`（语义名命中派生键 / `余料带回` / 不跨材料反向护栏 / 布料绑定正负控）、`OptionFamilyNamesTest`、`CuttingHeightScenarioMatrixTest`。
 
+### 官网下载页的 Android 卡支持扫码下载安装包（2026-12-17，issue #10015）
+
+- 下载页 Android 卡在「下载 Android 安装包」按钮下方给一张二维码：在电脑上打开这一页，用手持机扫一下就能在手持机浏览器里直接下载安装包，不用在手持机上手输官网地址。
+- 码值 = 安装包地址（与按钮同一个链接；清单给站内相对路径时按本站域名补成绝对地址），不引短链、不接第三方二维码服务；Windows 一体机不摆码。
+- 二维码在**服务端**生成（与下载按钮同口径进初始 HTML，老浏览器 / 无 JS 也能看到）；没有正式版或读不到清单时不画码，与「不编造版本号」同口径。
+- 判据：`frontend/admin-web/tests/unit/pages/corporate-download.test.tsx` 的 #10015 组（码值逐字 = 安装包地址 / 进初始 HTML / 相对路径补全 / 无发布不画码 / 依赖入口不带 `'use client'`）。
+
 ### 工人端登录页在 Windows/Mac 桌面端提供「企业员工登录 → 生意管家」入口（2026-12-17，issue #10010）
 
 - `/w/` 登录页在 Windows / Mac 桌面电脑（含终端内浏览器 / WebView）显示「企业员工登录」强引导入口：新标签打开同环境商家后台登录页 `merchant.<域>/login`（生产 `https://merchant.cytda.com/login`）；Android / iOS 不渲染。
