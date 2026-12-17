@@ -97,6 +97,11 @@
    - `PUT /api/admin/orders/{id}/payment` = `order:manage` **或** `order:update`
    - `PUT /api/admin/orders/{id}/refund` = `after_sales:manage` **或** `order:refund`
    - ⇒ 旧快照持有者的放行结果**逐端点不变**（判据 6）
+> **实现载体（P1b，已落地）**：`@RequirePermission(value, legacy = {...})` + `PermissionMatcher`。
+> 放行 = 持新码 ∨ 命中**本端点**旧码集 ∨（`value` 是 `X:view` 且持 `X:manage`）。
+> `legacy` 必须**逐端点**填写（不是整模块粗集合），否则「只持 create 的人」会顺带获得删单权。
+> 判据 = `PermissionMatcherTest`（三条口径各自正反例）+ `PermissionInterceptorTest` 的两格（旧码放行 / 逐端点不放行）。
+
 2. **新账号只写两态码**：种子 / 员工创建预填 / 岗位权限页只产出新码；旧码永不进入新快照。
 3. **JWT 过渡期**：access token 2h、refresh 7 天，已签发 token 里是旧码 ⇒ 端点级兼容必须**长期**保留
    （≥1 个 token 周期；删旧码是独立决定，不在本次范围）。

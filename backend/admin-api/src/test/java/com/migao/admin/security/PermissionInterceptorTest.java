@@ -96,6 +96,39 @@ class PermissionInterceptorTest {
         verify(joinPoint).proceed();
     }
 
+    @Test
+    @DisplayName("旧码兼容：持该端点切换前的旧码 ⇒ 放行（RBAC v2 P1b）")
+    void legacyCodeStillGrantsAccess() throws Throwable {
+        SecurityUser securityUser = new SecurityUser("user-002", 1L, "operator",
+                List.of("operator"), List.of(new SimpleGrantedAuthority("ROLE_OPERATOR")));
+        when(authentication.isAuthenticated()).thenReturn(true);
+        when(authentication.getPrincipal()).thenReturn(securityUser);
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        when(roleService.getUserPermissions("user-002")).thenReturn(List.of("order:list"));
+        when(requirePermission.value()).thenReturn("order:view");
+        when(requirePermission.legacy()).thenReturn(new String[]{"order:list"});
+
+        Object result = interceptor.doIntercept(joinPoint, requirePermission);
+
+        assertThat(result).isEqualTo("result");
+    }
+
+    @Test
+    @DisplayName("旧码兼容是**逐端点**的：建单旧码不放行删单端点")
+    void legacyCodeIsPerEndpoint() {
+        SecurityUser securityUser = new SecurityUser("user-003", 1L, "operator",
+                List.of("operator"), List.of(new SimpleGrantedAuthority("ROLE_OPERATOR")));
+        when(authentication.isAuthenticated()).thenReturn(true);
+        when(authentication.getPrincipal()).thenReturn(securityUser);
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        when(roleService.getUserPermissions("user-003")).thenReturn(List.of("order:create"));
+        when(requirePermission.value()).thenReturn("order:manage");
+        when(requirePermission.legacy()).thenReturn(new String[]{"order:update"});
+
+        assertThatThrownBy(() -> interceptor.doIntercept(joinPoint, requirePermission))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
     // ======================== 权限拒绝场景 ========================
 
     @Test
