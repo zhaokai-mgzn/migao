@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import { ChevronRight, Printer, Zap, AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
 import { extractApiErrorMessage, toastRequestError } from '@/lib/api-error'
+import RequestApprovalModal from '@/components/approvals/RequestApprovalModal'
+import { approvalRequiredFromMessage, refundDraft, type ApprovalDraft } from '@/lib/approval-request'
 import DateTimeCell from '@/components/common/DateTimeCell'
 // 页面码拒绝态（issue #7276）：无 `order:detail` ⇒ 本页直接给「无权访问」，与 layout 的
 // `ROUTE_PERMISSION_MAP` 拒绝态**同一个组件**（不新造第二套文案/样式）。
@@ -193,6 +195,9 @@ export default function OrderDetailPage() {
 
   // 退款
   const [refundModalOpen, setRefundModalOpen] = useState(false)
+  // issue #10027：退款被审批闸门拦下时就地发起申请（ref = 订单号，与后端同码）
+  const [approvalDraft, setApprovalDraft] = useState<ApprovalDraft | null>(null)
+  const [approvalOpen, setApprovalOpen] = useState(false)
   const [refundSubmitting, setRefundSubmitting] = useState(false)
 
   /**
@@ -508,6 +513,11 @@ export default function OrderDetailPage() {
       loadOrder()
     } catch (e) {
       console.error(e)
+      // issue #10027：没有管理员审批 ⇒ 服务端 409「退款需要企业管理员审批」⇒ 就地发起申请
+      if (approvalRequiredFromMessage(extractApiErrorMessage(e, ''))) {
+        setApprovalDraft(refundDraft({ orderNo: order.orderNo, amount: data.refundAmount ?? null }))
+        setApprovalOpen(true)
+      }
       toastRequestError(e, '退款失败')
     } finally {
       setRefundSubmitting(false)
@@ -932,6 +942,16 @@ export default function OrderDetailPage() {
         }}
         onConfirm={handleConfirmRefund}
         loading={refundSubmitting}
+      />
+      {/* issue #10027：退款被审批闸门拦下时的就地申请入口 */}
+      <RequestApprovalModal
+        open={approvalOpen}
+        onClose={() => setApprovalOpen(false)}
+        draft={approvalDraft}
+        onSubmitted={() => {
+          setApprovalOpen(false)
+          toast.success('已提交审批：管理员通过后再点一次退款')
+        }}
       />
     </div>
   )
