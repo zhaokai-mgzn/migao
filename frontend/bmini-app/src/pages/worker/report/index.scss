@@ -180,4 +180,149 @@
     color: #2e3d5c;
     font-weight: 700;
   }
+
+  /* ── 报工成功 / 失败的强提示（issue #10022）──
+     两块的尺寸与位置相同（报工按钮上方），只有颜色与文案不同 ⇒ 工人一眼就能判「报上了 / 没报上」。
+     绿色 / 红色都是**既有提醒色**的低饱和底，不新造品牌色。 */
+  &__success {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 24px;
+    border-radius: 20px;
+    background: #e8f5e9;
+    border: 2px solid #2e7d32;
+  }
+
+  &__success-title {
+    font-size: 40px;
+    font-weight: 800;
+    color: #1b5e20;
+  }
+
+  &__success-main {
+    font-size: 32px;
+    font-weight: 700;
+    color: #1b5e20;
+  }
+
+  &__success-meta {
+    font-size: 24px;
+    color: #2e7d32;
+  }
+
+  &__success-next {
+    margin-top: 4px;
+    font-size: 30px;
+    font-weight: 700;
+    color: #1b5e20;
+  }
+
+  &__failure {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 24px;
+    border-radius: 20px;
+    background: #fdecea;
+    border: 2px solid #dc2626;
+  }
+
+  &__failure-title {
+    font-size: 34px;
+    font-weight: 800;
+    color: #b91c1c;
+  }
+
+  &__failure-hint {
+    font-size: 24px;
+    color: #b91c1c;
+  }
+
+  /* ── 本套工序（全量只读展示，issue #10022）── */
+  &__overview {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 8px;
+    padding-top: 20px;
+    border-top: 1px solid #e6dfd3;
+  }
+
+  &__overview-title {
+    font-size: 28px;
+    font-weight: 700;
+    color: #312c26;
+  }
+
+  &__overview-group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px;
+    border-radius: 12px;
+    background: #faf7f2;
+  }
+
+  &__overview-position {
+    font-size: 26px;
+    font-weight: 700;
+    color: #3a4e75;
+  }
+
+  &__overview-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    font-size: 24px;
+    color: #312c26;
+  }
+
+  &__overview-row.is-done {
+    color: #7e6f57;
+  }
+
+  &__overview-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  &__overview-op {
+    font-size: 26px;
+    font-weight: 600;
+  }
+
+  &__overview-mine {
+    flex: 0 0 auto;
+    padding: 2px 12px;
+    border-radius: 999px;
+    background: #3a4e75;
+    color: #ffffff;
+    // 字号下限判据（tests/unit_ci_workflows/test_bmini_mobile_typography_floor.py）：≥ 24 设计 px
+    font-size: 24px;
+  }
+
+  &__overview-qty,
+  &__overview-done {
+    font-size: 24px;
+    color: #7e6f57;
+  }
+
+  &__overview-status {
+    flex: 0 0 auto;
+    padding: 2px 10px;
+    border-radius: 8px;
+    background: #f2ede5;
+    color: #7e6f57;
+    font-size: 24px;
+  }
+
+  &__overview-row.is-done &__overview-status {
+    background: #e8f5e9;
+    color: #1b5e20;
+  }
 }

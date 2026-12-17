@@ -1,14 +1,20 @@
 # `deploy/swas/wechat-verify/` —— 微信「扫普通链接二维码打开小程序」校验文件落位目录
 
+> 🔴 **2026-12-17 补记（issue #10022）**：域名以**生产 `app.cytda.com`** 为准（旧文写的是测试域
+> `app.migaozn.com`，照做在产线上不生效）。小程序内的顶部常驻「扫一扫报工」不需要本目录的校验文件；
+> 本目录只服务「微信自带扫一扫 ⇒ 直接打开小程序」这一条外部入口。
+
 本目录只放这份 README + **你从微信后台下载的真实校验文件**（`*.txt`，可入库 —— 部署只从仓库源码包取它）。它**不预置**任何示例/占位文件：微信后台生成的文件名与内容由**用户**下载后原样放进来，
 部署时由 `deploy/swas/deploy.sh` 幂等拷到静态根（`/opt/migao-deploy/h5`）的**根下** ——
-微信只认 `https://app.migaozn.com/<名字>.txt` 这一种 URL。
+微信只认 `https://app.cytda.com/<名字>.txt` 这一种 URL。
 
 ## 怎么做（用户侧，3 步）
 
 1. 微信公众平台 → 小程序后台 → **开发 → 开发管理 → 扫普通链接二维码打开小程序** →
-   添加规则（URL 前缀填 `https://app.migaozn.com/s/`，页面填 `pages/worker/report/index`）→
+   添加规则（生产 URL 前缀填 `https://app.cytda.com/s/`，页面填 `pages/worker/report/index`；
+   建议同时加 `https://app.cytda.com/o/` 加工单级码，页面相同）→
    按后台提示**下载校验文件**（档名形如 `<一串字符>.txt`，每个小程序各自不同）。
+   > 测试环境（`app.migaozn.com`）要用同一套，规则前缀改成测试域即可；校验文件同样放本目录。
 2. 把下载到的那个 `.txt` **原样**放进本目录：
    ```bash
    cp ~/Downloads/<微信给的名字>.txt deploy/swas/wechat-verify/
@@ -35,17 +41,20 @@
 
 ```bash
 # ① 校验文件真的在、内容逐字一致（把 <名字> 换成微信给的那个）
-curl -s https://app.migaozn.com/<名字>.txt | diff - deploy/swas/wechat-verify/<名字>.txt && echo OK
+curl -s https://app.cytda.com/<名字>.txt | diff - deploy/swas/wechat-verify/<名字>.txt && echo OK
 
 # ② 响应头是文本，而不是一页 HTML
-curl -sI https://app.migaozn.com/<名字>.txt | grep -iE '^HTTP/|^content-type'
+curl -sI https://app.cytda.com/<名字>.txt | grep -iE '^HTTP/|^content-type'
 
 # ③ 反向：根下**别的** .txt 缺失必须是 404（不是 200 的 index.html）
-curl -s -o /dev/null -w '%{http_code}\n' https://app.migaozn.com/__missing__.txt   # 期望 404
+curl -s -o /dev/null -w '%{http_code}\n' https://app.cytda.com/__missing__.txt   # 期望 404
 ```
 
 ## 与小程序的关系
 
-校验通过 ⇒ 微信里扫纸上的 `https://app.migaozn.com/s/<短码>` 会**直接打开小程序**
+校验通过 ⇒ 微信里扫纸上的 `https://app.cytda.com/s/<短码>` 会**直接打开小程序**
 `pages/worker/report/index`（A 档），参数在 `q`。界面口径、appid / 上传私钥 / 提审步骤、回滚，
 见 [`docs/deployment/wechat-mini-program-qr.md`](../../../docs/deployment/wechat-mini-program-qr.md)。
+
+> 2026-12-17（issue #10022）起，工人日常扫码走**小程序内顶部常驻「扫一扫报工」**（不依赖本目录）；
+> 微信自带扫一扫直开小程序仍依赖这里的规则与校验文件（生产域 `app.cytda.com`）。

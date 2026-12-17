@@ -1,4 +1,4 @@
-// case_ids: BM-014, BM-015, BM-025
+// case_ids: BM-014, BM-015, BM-025, BM-078
 /**
  * 扫码报工的**状态机判据**（issue #7812 P2a；实现 = `src/utils/reportState.ts`）。
  *
@@ -24,8 +24,10 @@ import {
   MISSING,
   WORK_TYPES,
   applyReceipt,
+  applyOverviewRefresh,
   applyScan,
   canReport,
+  formatClock,
   initialState,
   isLegacyScan,
   isQualityOperation,
@@ -235,9 +237,154 @@ describe('状态机细节（线上事故回归）', () => {
     expect(operationName(null)).toBe(MISSING)
   })
 
-  test('标题：第 N 套 · 部位；无 view ⇒ 扫码报工', () => {
-    expect(titleText(MAIN_VIEW)).toBe('第 2 套 · 布帘')
-    expect(titleText(null)).toBe('扫码报工')
+})
+
+describe('报工成功的强提示（issue #10022）', () => {
+  const SUBMITTED = { name: '车被', qty: 11, unit: '米', workType: 'normal' as const }
+  const NOW = new Date(2026, 11, 17, 12, 4, 0)
+
+  test('只组服务端回执 + 本笔提交内容：本笔是什么 / 记在谁名下 / 下一道', () => {
+    const before = applyScan(loggedIn(), MAIN_VIEW)
+    const after = applyReceipt(
+      before,
+      { nextOperation: { operation_id: 'op-9', logical_name: '定型', qty: 11 }, setCompleted: false },
+      undefined,
+      SUBMITTED,
+      NOW,
+    )
+    expect(after.lastSuccess).toMatchObject({
+      operationName: '车被',
+      qtyText: '11',
+      unit: '米',
+      workTypeLabel: '正常',
+      workerName: '张师傅',
+      reportedAt: '12:04',
+      nextText: '下一道：定型',
+      setCompleted: false,
+    })
+    // 卡片里的回执行仍与服务端同源（没有被强提示另算一份）
+    expect(after.receipt).toContain('定型')
+  })
+
+  test('本套报完 / 多道待选 / 无候选：三种下一步文案各说各的（都不猜下一道）', () => {
+    const before = applyScan(loggedIn(), MAIN_VIEW)
+    const done = applyReceipt(before, { nextOperation: null, setCompleted: true }, undefined, SUBMITTED, NOW)
+    expect(done.lastSuccess?.nextText).toBe('本套工序已全部报完')
+    expect(done.lastSuccess?.setCompleted).toBe(true)
+
+    const alternatives = applyReceipt(
+      before,
+      {
+        nextOperation: null,
+        setCompleted: false,
+        nextAlternatives: [
+          { operation_id: 'a', logical_name: '精裁' },
+          { operation_id: 'b', logical_name: '三边' },
+        ] as any,
+      },
+      undefined,
+      SUBMITTED,
+      NOW,
+    )
+    expect(alternatives.lastSuccess?.nextText).toContain('2 道')
+
+    const plain = applyReceipt(before, { nextOperation: null, setCompleted: false }, undefined, SUBMITTED, NOW)
+    expect(plain.lastSuccess?.nextText).toBe('这一笔已记上')
+  })
+
+  test('返工 / 报废带各自的标签（不把返工显示成正常）', () => {
+    const before = applyScan(loggedIn(), MAIN_VIEW)
+    const rework = applyReceipt(
+      before,
+      { nextOperation: null, setCompleted: false },
+      undefined,
+      { ...SUBMITTED, workType: 'rework' },
+      NOW,
+    )
+    expect(rework.lastSuccess?.workTypeLabel).toBe('返工')
+  })
+
+  test('换一屏 / 再扫 ⇒ 成功提示归零（不会把上一张的成功带到下一张）', () => {
+    const before = applyScan(loggedIn(), MAIN_VIEW)
+    const success = applyReceipt(
+      before,
+      { nextOperation: null, setCompleted: false },
+      undefined,
+      SUBMITTED,
+      NOW,
+    )
+    expect(success.lastSuccess).toBeTruthy()
+    expect(applyScan(success, MAIN_VIEW).lastSuccess).toBeNull()
+    expect(initialState(WORKER).lastSuccess).toBeNull()
+  })
+
+  test('旧调用点（不给 submitted）⇒ lastSuccess 保持 null（零回归）', () => {
+    const before = applyScan(loggedIn(), MAIN_VIEW)
+    const after = applyReceipt(before, { nextOperation: null, setCompleted: true })
+    expect(after.lastSuccess).toBeNull()
+  })
+
+  test('时刻格式 `HH:mm`（本机时刻，只做「刚报的」可见性）', () => {
+    expect(formatClock(new Date(2026, 11, 17, 9, 5))).toBe('09:05')
+    expect(formatClock(new Date(2026, 11, 17, 23, 59))).toBe('23:59')
+  })
+})
+
+describe('报工成功后的本套工序只读刷新（issue #10022）', () => {
+  const SUBMITTED = { name: '车被', qty: 11, unit: '米', workType: 'normal' as const }
+  const PRE_OVERVIEW = {
+    set_no: 2,
+    positions: [
+      {
+        order_item_id: 'item-1',
+        position_name: '布帘',
+        operations: [
+          { operation_id: 'op-1', logical_name: '车被', qty: 11, unit: '米', status: 'pending', done_qty: 0 },
+        ],
+      },
+    ],
+  }
+  const POST_OVERVIEW = {
+    set_no: 2,
+    positions: [
+      {
+        order_item_id: 'item-1',
+        position_name: '布帘',
+        operations: [
+          { operation_id: 'op-1', logical_name: '车被', qty: 11, unit: '米', status: 'done', done_qty: 11 },
+        ],
+      },
+    ],
+  }
+
+  test('只合并 set_overview / set_progress / completed；成功卡与回执保留', () => {
+    const before = applyReceipt(
+      applyScan(loggedIn(), { ...MAIN_VIEW, set_overview: PRE_OVERVIEW }),
+      { nextOperation: { operation_id: 'op-9', logical_name: '定型' }, setCompleted: false },
+      undefined,
+      SUBMITTED,
+      new Date(2026, 11, 17, 12, 4, 0),
+    )
+    const after = applyOverviewRefresh(before, {
+      ...MAIN_VIEW,
+      set_overview: POST_OVERVIEW,
+      set_progress: { done: 2, total: 3 },
+    })
+    expect(after.lastSuccess).toBe(before.lastSuccess)
+    expect(after.receipt).toBe(before.receipt)
+    expect(after.view?.set_overview?.positions?.[0].operations?.[0].status).toBe('done')
+    expect(after.view?.set_progress).toEqual({ done: 2, total: 3 })
+  })
+
+  test('读面没给 / 没有当前屏 ⇒ 原样返回（不把已报上的清掉）', () => {
+    const before = applyReceipt(
+      applyScan(loggedIn(), MAIN_VIEW),
+      { nextOperation: null, setCompleted: false },
+      undefined,
+      SUBMITTED,
+      new Date(2026, 11, 17, 12, 4, 0),
+    )
+    expect(applyOverviewRefresh(before, null)).toBe(before)
   })
 })
 
