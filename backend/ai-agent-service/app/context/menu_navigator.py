@@ -140,7 +140,7 @@ MENU_TREE: Tuple[MenuNode, ...] = (
     MenuNode("orders-products", "客户列表", "/customers", "customer:view"),
     # 生产管理（2026-11-06：计件工资移出 → 财务）
     MenuNode("production-center", "作业单", "/production", "production:view"),
-    MenuNode("production-center", "智能派单", "/production/pool", "processing:view"),
+    MenuNode("production-center", "批量派单", "/production/pool", "processing:view"),
     # 质量管理（issue #8086 拆出；2026-11-06 正名）
     MenuNode("quality", "质检记录", "/quality-inspections", "production:inspect"),
     MenuNode("quality", "返工单", "/rework-orders", "after_sales:view"),
@@ -258,7 +258,7 @@ NAV_FEATURES: Tuple[NavFeature, ...] = (
     # 2026-10-19（issue #7332）：菜单正名「作业看板」。登记名里保留「作业看板 / 加工单 / 原生产看板」三个旧说法：
     # 判据 6b（problems_aliases_grounded）要求说法与登记名有包含关系；菜单本身只叫「作业看板」。
     NavFeature("production-board", "作业单（原作业看板 / 加工单 / 生产看板）", (("production-center", "作业单"),), ("作业单", "作业看板", "加工单", "生产看板")),
-    NavFeature("production-pool", "智能派单（派单）", (("production-center", "智能派单"),), ("智能派单", "派单")),
+    NavFeature("production-pool", "批量派单（派单）", (("production-center", "批量派单"),), ("批量派单", "派单")),
     # 🔴 2026-10-09（issue #6580）：「加工项管理」「工艺配置」两个菜单项已**移除**（功能体并入
     # 「企业基础设置」页内的配置域）⇒ 它们原来的两个登记项**同批删除**，不改成指向 `/settings`：
     # 判据 7/9 要求「逐字等于该页菜单名」的那条说法归属该页，而三处都指同一节点会让

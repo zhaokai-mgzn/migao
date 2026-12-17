@@ -236,6 +236,7 @@
     "V239__create_print_stations.sql": "sha256:3ec9b6d47df1c2e704d7aacbad8e45aa44138aef0dee82cc1b914817794668cd",
     "V240__create_print_station_jobs.sql": "sha256:44c21d9ffae1990fc22eb43fcb1940925421de58a55e1d60d1d80b429ea7b2d1",
     "V241__rename_b_end_permission_display_name.sql": "sha256:ad664d8677fed1e73907b13942238ed5fb44f91412b53342043d9b06989fc6ac",
-    "schema.sql": "sha256:2ea9c32d71e58977b7d73d833c8bcc06feeeae8de9255c466064212bea7c7d35"
+    "schema.sql": "sha256:4969edf0f90dd791033d7647332fa61f408f77e15e61d93bf599e351fd11a91d",
+    "V242__add_tenant_batch_dispatch_enabled.sql": "sha256:d5a8daf158f1829650737716dcfc8b03518413bf77b97d3a4ff63be7f242e60e"
   }
 }

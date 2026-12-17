@@ -626,13 +626,13 @@ describe('Header', () => {
     expect(screen.queryByText('作业单')).not.toBeInTheDocument()
   })
 
-  it('/production/pool 路径面包屑仍是「生产管理 > 智能派单」（不随面料动线搬家）', async () => {
+  it('/production/pool 路径面包屑仍是「生产管理 > 批量派单」（不随面料动线搬家）', async () => {
     mockPathname = '/production/pool'
     await act(async () => {
       render(<Header />)
     })
     expect(screen.getByText('生产管理')).toBeInTheDocument()
-    expect(screen.getByText('智能派单')).toBeInTheDocument()
+    expect(screen.getByText('批量派单')).toBeInTheDocument()
     expect(screen.queryByText('作业单')).not.toBeInTheDocument()
   })
 

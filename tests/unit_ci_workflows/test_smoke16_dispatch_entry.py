@@ -1,5 +1,5 @@
 # case_ids: MC-187
-"""#7743：冒烟旅程 16- 的「生成作业单」必须走**智能派单唯一入口**，不许退化成可跳过的空判据。
+"""#7743：冒烟旅程 16- 的「生成作业单」必须走**批量派单唯一入口**，不许退化成可跳过的空判据。
 
 病（issue 逐字）：自 #7634（销售订单只读、直派入口全关）起，订单详情页**已没有任何生成/流转按钮**，
 而 16- 仍在 `getByRole('button', { name: /生成加工单/ })` 上 `waitVisible` —— 不可见就静默跳过，
@@ -8,7 +8,7 @@
 
 本判据钉三件：
 ① 16- 体内**不再**驱动「生成加工单」按钮（旧入口已删）；
-② 16- 体内**必须**出现智能派单的唯一入口 `pool-dispatch-batch`（`/production/pool` 一键合并派单）；
+② 16- 体内**必须**出现批量派单的唯一入口 `pool-dispatch-batch`（`/production/pool` 一键合并派单）；
 ③ 派单**每一步失败都必须 throw**，不许 `if (visible) click` 那种「不可见就当年过了」的形态。
 """
 from __future__ import annotations
@@ -33,7 +33,7 @@ def _journey_body(spec_text: str, name: str) -> str:
 def test_journey16_drives_the_pool_dispatch_entry():
     body = _journey_body(SPEC.read_text(encoding="utf-8"), JOURNEY_16)
     assert "pool-dispatch-batch" in body, (
-        "16- 旅程没有走智能派单入口（`pool-dispatch-batch`）—— 自 #7634 起这是**生成作业单的唯一路径**"
+        "16- 旅程没有走批量派单入口（`pool-dispatch-batch`）—— 自 #7634 起这是**生成作业单的唯一路径**"
     )
     assert "getByRole('button', { name: /生成加工单/ })" not in body, (
         "16- 旅程仍在驱动「生成加工单」按钮 —— 该按钮自 #7634 起已不在订单详情页上"

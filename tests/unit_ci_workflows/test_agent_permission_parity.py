@@ -2220,7 +2220,7 @@ ROUTE_MENU_ANCHORS: dict[str, str] = {
     # 该页重定向由 `/production/processing` 与 `/production/routings` 两条守卫前缀共同承接，
     # 两者**同一码** `production:view` ⇒ 不触发判据 11① 的遮蔽。
     "/processing": "企业基础设置",
-    "/production/pool": "智能派单",
+    "/production/pool": "批量派单",
     "/production/remnants": "余料台账",
     "/production/saving-board": "省料分析",
     "/production": "作业单",
@@ -2452,7 +2452,7 @@ MENU_READ_ENDPOINT_ANCHORS: dict[str, MenuReadAnchor] = {
     # 读端点（`approvalApi.list`，类级 `finance:view`）**不再有菜单节点可对**，本锚点同批销账。
     # 该页的读码仍由 `ROUTE_WITHOUT_MENU_NODE['/approvals']` 的理由承担（与 `/briefing` 同族形态）。
     "/production": MenuReadAnchor("作业单", "production/page.tsx", ("processingOrderApi.list",)),
-    "/production/pool": MenuReadAnchor("智能派单", "production/pool/page.tsx",
+    "/production/pool": MenuReadAnchor("批量派单", "production/pool/page.tsx",
                                        ("poolBoardApi.getBoard",)),
     # 计件工资（issue #5653 追加）：本页第一屏**两块读面** —— 报表（`summary`）+ 结算单列表
     # （`settlements`，两处都是 `production:view` ⇒ 码集仍是一个 ⇒ 不需要 `MULTI_READ_ENDPOINT_PAGES`）。
@@ -3414,14 +3414,14 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
         endpoints=('PATCH /api/admin/processing-orders/{}', 'POST /api/admin/processing-orders/generate', 'POST /api/admin/production/pool/dispatch'),
         menu_nodes=(),
         tools=('processing_order_generate', 'processing_order_update'),
-        reachable=('加工单更新 / 生成、派单执行三个写端点改用本码判定 ⇒ 补码前回退账号在「加工项管理」与「智能派单」上**改不了单**（种子路径的新账号能改）；另有两个 B 端 Agent 工具（`processing_order_update` / `processing_order_generate`）声明本码 ⇒ Agent 面对回退账号由「拿不到权限」变为「可写」。'),
+        reachable=('加工单更新 / 生成、派单执行三个写端点改用本码判定 ⇒ 补码前回退账号在「加工项管理」与「批量派单」上**改不了单**（种子路径的新账号能改）；另有两个 B 端 Agent 工具（`processing_order_update` / `processing_order_generate`）声明本码 ⇒ Agent 面对回退账号由「拿不到权限」变为「可写」。'),
     ),
     "processing:view": AuthorizationCensusEntry(
         roles=('customer_service', 'finance', 'operator', 'product_manager', 'sales'),
         endpoints=('GET /api/admin/production/pool', 'POST /api/admin/production/pool/preview'),
         menu_nodes=(),
         tools=(),
-        reachable=('「智能派单」页（`/production/pool`）的第一屏读端点 `GET /api/admin/production/pool` 要本码，而**节点码是 `processing:manage`** ⇒ 补本码前：回退账号（持管理码）**菜单看得见、点进去 403**；补本码后该页可读。本码**不挂任何菜单节点**（`menu.ts` 里无节点用它）⇒ 补它**不改变任何菜单的可见性**，只把已有节点背后的 API 打通 —— 这正是「补读码」方向不需要连带改节点码的原因。'),
+        reachable=('「批量派单」页（`/production/pool`）的第一屏读端点 `GET /api/admin/production/pool` 要本码，而**节点码是 `processing:manage`** ⇒ 补本码前：回退账号（持管理码）**菜单看得见、点进去 403**；补本码后该页可读。本码**不挂任何菜单节点**（`menu.ts` 里无节点用它）⇒ 补它**不改变任何菜单的可见性**，只把已有节点背后的 API 打通 —— 这正是「补读码」方向不需要连带改节点码的原因。'),
     ),
     "product:list": AuthorizationCensusEntry(
         roles=('sales',),
@@ -3990,7 +3990,7 @@ def _injections() -> dict[str, tuple[str, "callable", "callable"]]:
             ),
             problems_menu_read_parity,
         ),
-        "㉓ 改节点码（智能派单从**页面读码**改回独立码 `production:view`）⇒ 新增一处未登记的不一致 ⇒ 判据 12 红": (
+        "㉓ 改节点码（批量派单从**页面读码**改回独立码 `production:view`）⇒ 新增一处未登记的不一致 ⇒ 判据 12 红": (
             # issue #5699（P4）后该页节点码 = 该页唯一读码 `processing:view`；把它改成别的码
             # = 「新增一处未登记的不一致」（与 ⑲ 同类）。⚠️ P4 **之前**本注入测的是「陈旧」那一半
             #（把节点码改成读码让不一致消失）；P4 之后本注入的形态变了，陈旧那一半由 ㉓-bis 覆盖。
@@ -4492,7 +4492,7 @@ def test_read_parity_victims_ack_is_load_bearing(monkeypatch) -> None:
     # ⚠️ 先留一份**未被 monkeypatch 过的**原表（下面每段都替换模块级名字）。
     pristine = dict(MENU_READ_PARITY_RESIDUALS)
 
-    # ② 🔴 **内存构造**坏形态（不落盘）：把「智能派单」的读端点码改成管理码
+    # ② 🔴 **内存构造**坏形态（不落盘）：把「批量派单」的读端点码改成管理码
     #    ⇒ 节点码（processing:view，menu.ts）≠ 端点码（processing:manage）
     #    ⇒ 持节点码而不持端点码的岗位重新变成真受害者。改磁盘的变异可能不被读到（见
     #    `docs/wiki/CI-CD.md`「红证机具的可靠性」），故本夹具**当场构造源码表**。

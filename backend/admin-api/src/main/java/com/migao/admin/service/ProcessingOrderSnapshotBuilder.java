@@ -65,7 +65,7 @@ class ProcessingOrderSnapshotBuilder {
             Map<String, Object> pi = normalizeProcessingInfo(item.getProcessingInfo());
             // 🔴 存量行：`order_items.processing_info` **可为 NULL**（真库实证 issue #5550：待派池里
             // 29 行有 **15 行**是 NULL）⇒ 归一化结果是**可能为 null 的缺值**，不得直接解引用
-            // —— #4909 那行 `str(pi.get("saleForm"))` 踩的正是这里，智能派单因此**恒 500**
+            // —— #4909 那行 `str(pi.get("saleForm"))` 踩的正是这里，批量派单因此**恒 500**
             //（读面把整池的每一行都过一遍，NULL 行必被扫到；这不是间歇故障）。
             // 缺值语义 = 既没有加工项、也没有 `saleForm` ⇒ 与「无加工项的非卖布行」走**同一条**既有语义：跳过。
             if (pi == null) {

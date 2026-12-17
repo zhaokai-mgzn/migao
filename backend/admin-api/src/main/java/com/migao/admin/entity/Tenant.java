@@ -53,6 +53,12 @@ public class Tenant {
     /** 简报每日生成时刻 HH:mm（默认 06:00，租户可自定义） */
     private String briefingGenerateTime;
 
+    /**
+     * 启用批量派单开关（issue #10026；V242）：**默认关闭**。
+     * 关闭：订单创建后直接下发加工（跳过批量派单）；开启：订单进入批量派单流程（沿用既有成批/手动合并派单）。
+     */
+    private Boolean batchDispatchEnabled;
+
     @TableField(typeHandler = com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler.class)
     private Object authConfig;
 

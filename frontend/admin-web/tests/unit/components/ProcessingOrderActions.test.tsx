@@ -41,7 +41,7 @@ describe('ProcessingOrderActions（issue #7634 状态流转只在生产明细页
     vi.useRealTimers()
   })
 
-  it('#7723 判据（红证）：任何状态下都**没有**「发加工」按钮（外发已搬到智能派单）', () => {
+  it('#7723 判据（红证）：任何状态下都**没有**「发加工」按钮（外发已搬到批量派单）', () => {
     for (const status of ['generated', 'issued', 'in_processing']) {
       const view = render(<ProcessingOrderActions po={po(status) as never} />)
       expect(screen.queryByTestId('po-action-issue')).toBeNull()

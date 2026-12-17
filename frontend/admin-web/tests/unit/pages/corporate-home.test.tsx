@@ -70,7 +70,7 @@ describe('CorporateHomePage（官网首页：产品页版式 + 场景分节，is
     for (const domain of ['客户服务', '订单/商品', '生产管理', '质量管理', '仓储/物料', '财务', '供应链', '组织管理']) {
       expect(screen.getAllByText(domain).length).toBeGreaterThanOrEqual(1)
     }
-    for (const internalItem of ['在线接待', '价格本', '智能派单', '余料台账']) {
+    for (const internalItem of ['在线接待', '价格本', '批量派单', '余料台账']) {
       expect(screen.queryByText(internalItem)).not.toBeInTheDocument()
     }
   })

@@ -586,7 +586,7 @@ export default function SuppliersPage() {
                   <option value="material">供应商（采购 / 入库）</option>
                   <option value="processor">加工厂（外发作业）</option>
                 </select>
-                <p className="mt-1 text-xs text-neutral-400">加工厂会出现在「智能派单」的承接方下拉里</p>
+                <p className="mt-1 text-xs text-neutral-400">加工厂会出现在「批量派单」的承接方下拉里</p>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>

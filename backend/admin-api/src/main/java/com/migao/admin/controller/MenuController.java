@@ -100,7 +100,7 @@ public class MenuController {
         MenuNode o2 = new MenuNode("order:detail", "订单详情");
         // 生产管理（issue #6580 起两项菜单项已移除；2026-11-06 计件工资移出本组 → 财务）
         MenuNode pr1 = new MenuNode("production:view", "作业单");
-        MenuNode prPool = new MenuNode("processing:view", "智能派单");   // #5699 P4：= 该页读码
+        MenuNode prPool = new MenuNode("processing:view", "批量派单");   // #5699 P4：= 该页读码
         // 质量管理（issue #8086 拆出独立组；2026-11-06 组名正名为「质量管理」）
         MenuNode pr4 = new MenuNode("production:inspect", "质检记录");
         MenuNode prRework = new MenuNode("after_sales:view", "返工单");
@@ -154,7 +154,7 @@ public class MenuController {
             // 订单/商品（2026-11-06 新组）：旧「交易管理」（#5271 收窄为下单 → 收款）+ 旧「基础资料」
             // （#8086）合并 —— 用户本轮把「销售订单 / 商品管理 / 价格本 / 客户列表」定为同一组。
             new MenuNode("orders-products", "订单/商品", List.of(o1, p1, priceBooks, c1, o2)),
-            // 生产管理（2026-11-06：计件工资移出 ⇒ 作业单 / 智能派单；组尾动作码 = 加工单操作）
+            // 生产管理（2026-11-06：计件工资移出 ⇒ 作业单 / 批量派单；组尾动作码 = 加工单操作）
             new MenuNode("production-center", "生产管理", List.of(pr1, prPool, prUpdate)),
             // 质量管理（2026-11-06：组名由「质量」正名为「质量管理」；码不动，拆码见 issue #8087）
             new MenuNode("quality", "质量管理", List.of(pr4, prRework)),

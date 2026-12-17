@@ -11,7 +11,7 @@
  * - **可见性判据 = 「能读这一页」的端点码**（不是菜单节点码）：手机端没有 admin-web 那套
  *   服务端下发菜单树，若拿写码判可见，只读角色会看不到页面（#5034/#5246/#5291 反复裁定的同族坑）。
  *   ⚠️ 已登记的一处「菜单节点码 ≠ 端点码」（issue #5675 复算后仍**有意保留**，两端一致地登记）：
- *     ① 智能派单：`frontend/admin-web/src/config/menu.ts` 节点挂 `processing:manage`，
+ *     ① 批量派单：`frontend/admin-web/src/config/menu.ts` 节点挂 `processing:manage`，
  *        而其读端点（`GET /api/admin/production/pool`）要 `processing:view`
  *        —— 两个方向的「对齐」都会改变某个岗位集合的可见性或可做性（节点码改读码 ⇒
  *        客服/销售/财务三个持旧读码的岗位**凭空看见**该菜单；端点码改管理码 ⇒ 它们的 API
@@ -64,7 +64,7 @@ export interface AdminSurface {
 export const ADMIN_SURFACES: AdminSurface[] = [
   {
     key: 'pool',
-    label: '智能派单',
+    label: '批量派单',
     route: '/pages/admin/pool/index',
     pageFile: 'src/pages/admin/pool/index.tsx',
     controllerFile:

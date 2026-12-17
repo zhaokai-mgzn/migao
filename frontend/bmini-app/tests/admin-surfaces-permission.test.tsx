@@ -18,7 +18,7 @@
  * ③ **平台能力缺口显式**：h5 下未登录 ⇒ 明说「浏览器环境不支持微信登录，请用账号密码登录」
  *    + 「去登录」入口（不是空白、不是转圈、不是拿一个必然失败的微信换码去试）。
  * ④ **端到端 403 ⇒ 逐字文案**：真网络层 403 ⇒ 页面上出现
- *    「无「智能派单」查看权限（需要权限码 processing:view）」。
+ *    「无「批量派单」查看权限（需要权限码 processing:view）」。
  */
 import React from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
@@ -62,7 +62,7 @@ const SURFACE_KEYS = ['pool', 'inbound', 'after-sales', 'piecework']
  */
 function menuFor(permissions: string[]) {
   const catalog = [
-    { key: 'pool', title: '智能派单', route: '/pages/admin/pool/index', code: 'processing:view' },
+    { key: 'pool', title: '批量派单', route: '/pages/admin/pool/index', code: 'processing:view' },
     { key: 'inbound', title: '入库过账', route: '/pages/admin/inbound/index', code: 'inbound:view' },
     { key: 'after-sales', title: '售后处理', route: '/pages/admin/after-sales/index', code: 'after_sales:view' },
     { key: 'piecework', title: '计件工资报表', route: '/pages/admin/piecework/index', code: 'production:view' },
@@ -199,7 +199,7 @@ describe('管理面平台能力面（issue #5654 判据：h5 不调 Taro.login /
 })
 
 describe('管理面端到端权限拒绝文案（issue #5654 判据：403 不许静默空白）', () => {
-  it('真网络层 403 ⇒ 页面逐字「无「智能派单」查看权限（需要权限码 processing:view）」', async () => {
+  it('真网络层 403 ⇒ 页面逐字「无「批量派单」查看权限（需要权限码 processing:view）」', async () => {
     mockGet.mockImplementation(async (url: string) => {
       if (url === '/api/auth/me') return { success: true, data: { permissions: [] } } as any
       const error: any = new Error('Request failed with status 403')
@@ -209,7 +209,7 @@ describe('管理面端到端权限拒绝文案（issue #5654 判据：403 不许
     })
     render(<AdminPoolPage />)
     const block = await screen.findByTestId('admin-surface-forbidden')
-    expect(block.textContent).toBe('无「智能派单」查看权限（需要权限码 processing:view）')
+    expect(block.textContent).toBe('无「批量派单」查看权限（需要权限码 processing:view）')
   })
 
   it('真网络层 403（售后）⇒ 逐字「无「售后处理」查看权限（需要权限码 after_sales:view）」', async () => {

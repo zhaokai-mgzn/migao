@@ -125,7 +125,7 @@ export const capabilityDomains: CapabilityDomain[] = [
         icon: ClipboardCheck,
       },
       {
-        name: '智能派单',
+        name: '批量派单',
         detail: '加急插队区 + 按物料分组成批派单（勾选 → 预览 → 一键派），超时未派告警。',
         icon: Factory,
       },
