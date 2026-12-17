@@ -1807,9 +1807,7 @@ PERMISSION_LABELS = {
     "agent:session:manage": "会话操作",
     "order:list": "订单列表",
     "order:detail": "订单详情",
-    # RBAC v2（issue #10023）：订单模块两态码（名称逐字取 admin-api 目录同码条目）
-    "order:view": "订单查看",
-    "order:manage": "订单管理",
+    "order:view": "订单查看", "order:manage": "订单管理",
     "order:refund": "订单退款",
     "customer:view": "客户管理",
     "finance:view": "财务对账",

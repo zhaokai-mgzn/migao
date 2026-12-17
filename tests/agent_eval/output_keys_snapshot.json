@@ -861,7 +861,7 @@
     "data=response.get('data', {})",
     "order_data ← response.get('data', {})"
    ],
-   "source_sha256": "42c5fa611906a7992bd6f2b7a4651a7ca1b8b12d31cfbb50f77c1c13e4183c3f"
+   "source_sha256": "0c5d220b55e6712c9728d76c18b10a137f3a7acf53d6592514fa101d7fd01a48"
   },
   "order_manage": {
    "actions": null,
@@ -884,7 +884,7 @@
     "order_id",
     "result"
    ],
-   "source_sha256": "152157b371128e04603a6c74f1ccba924c7236bf56d055854ecf6afb8b461cf0"
+   "source_sha256": "098151b4cb026e83362508b4ee991519b101f542d71ba460219e0665593cf30f"
   },
   "order_query": {
    "actions": {
@@ -925,7 +925,7 @@
     "data ← response.get('data', {})",
     "data=response.get('data', {})"
    ],
-   "source_sha256": "117f2ac9db1862ab23056f156b924939f15775741b7615762a68a5919d945e59"
+   "source_sha256": "da72ba98105db8ebbab100f41290de07c3d259a678d5cc60e29c8a7d2933a281"
   },
   "payment_qrcode_query": {
    "actions": null,
@@ -1369,7 +1369,7 @@
     "window_capped"
    ],
    "literal_keys": [],
-   "source_sha256": "473125f0d523bd7abc0c854a8b9e3d5ca852b0419672f6f5140b9c95b4c178c0"
+   "source_sha256": "19c6b408a6e238b6f3577e4116c4957cf0d9c23b4cfb7c94df34b7d4521410af"
   },
   "scheduled_task_manage": {
    "actions": {

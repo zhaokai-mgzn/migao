@@ -134,7 +134,7 @@ MENU_TREE: Tuple[MenuNode, ...] = (
     MenuNode("customer-service", "售后工单", "/after-sales", "after_sales:view"),
     MenuNode("customer-service", "知识库", "/knowledge", "knowledge:view"),
     # 订单/商品（2026-11-06 新组；组内顺序 = 用户逐字）
-    MenuNode("orders-products", "销售订单", "/orders", "order:list"),
+    MenuNode("orders-products", "销售订单", "/orders", "order:view"),
     MenuNode("orders-products", "商品管理", "/products", "product:list"),
     MenuNode("orders-products", "价格本", "/price-books", "order:list"),
     MenuNode("orders-products", "客户列表", "/customers", "customer:view"),
@@ -441,7 +441,13 @@ def has_permissions(required: Sequence[str], permissions: Any) -> bool:
         return False
     if "*" in permissions:
         return True
-    return all(code in permissions for code in codes)
+    # RBAC v2（issue #10023）：新码的旧码别名（存量快照不重写）
+    from app.tools.base import LEGACY_PERMISSION_ALIASES  # 局部导入：base 自身不依赖本模块
+    return all(
+        code in permissions
+        or any(alias in permissions for alias in LEGACY_PERMISSION_ALIASES.get(code, ()))
+        for code in codes
+    )
 
 
 def visible_nodes(permissions: Any) -> Tuple[MenuNode, ...]:
