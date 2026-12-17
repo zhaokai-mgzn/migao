@@ -190,32 +190,32 @@
     gap: 8px;
     padding: 24px;
     border-radius: 20px;
-    background: #e8f5e9;
-    border: 2px solid #2e7d32;
+    background: #ecfdf5;
+    border: 2px solid #059669;
   }
 
   &__success-title {
     font-size: 40px;
     font-weight: 800;
-    color: #1b5e20;
+    color: #047857;
   }
 
   &__success-main {
     font-size: 32px;
     font-weight: 700;
-    color: #1b5e20;
+    color: #047857;
   }
 
   &__success-meta {
     font-size: 24px;
-    color: #2e7d32;
+    color: #059669;
   }
 
   &__success-next {
     margin-top: 4px;
     font-size: 30px;
     font-weight: 700;
-    color: #1b5e20;
+    color: #047857;
   }
 
   &__failure {
@@ -224,7 +224,7 @@
     gap: 8px;
     padding: 24px;
     border-radius: 20px;
-    background: #fdecea;
+    background: #fef2f2;
     border: 2px solid #dc2626;
   }
 
@@ -322,7 +322,7 @@
   }
 
   &__overview-row.is-done &__overview-status {
-    background: #e8f5e9;
-    color: #1b5e20;
+    background: #ecfdf5;
+    color: #047857;
   }
 }
