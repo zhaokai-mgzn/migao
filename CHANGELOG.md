@@ -12,6 +12,15 @@
 - **成功 / 失败一眼可判**：报工成功 ⇒ 报工按钮上方出现绿色大号成功卡（本笔工序 / 数量 / 记在谁名下 / 时刻 + 服务端回执给的「下一道 / 本套报完 / 多道待选」）；失败 ⇒ 红块「报工失败 · 这一笔没有记上」+ 原因 + 重试指引；换一张码即清空上一张的成功提示。
 - 判据：`frontend/bmini-app/tests/worker-scanbar.test.tsx`、`frontend/bmini-app/tests/report-overview.test.ts`、`frontend/bmini-app/tests/report-state.test.ts`、`frontend/bmini-app/tests/worker-report-page.test.tsx`、`frontend/bmini-app/tests/worker-home-page.test.tsx`、`frontend/bmini-app/tests/page-entry-reachability.test.ts`、`backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java`。
 - 用户侧未完成（照实登记）：微信后台 A 档规则 / 校验文件 / 服务器域名白名单（步骤见 `docs/deployment/wechat-mini-program-qr.md`）—— 未配时「微信自带扫一扫」仍会打开 H5，但**小程序内**顶部扫码不受影响。
+### 工人档案行内动作收成 3 个：编辑 / 重置 PIN / 停用（2026-12-17，issue #10037）
+
+- 工人档案列表「操作」列从 8 个平铺动作（改工序 / 改姓名 / 设岗位 / 改菜单 / 开·关质检 / 开·关返工记录 / 重置 PIN / 停用）收成 **3 个**：**编辑** / **重置 PIN** / **停用·启用**（用户 2026-12-17：「工人档案的操作按钮太多了，能否简化」）。
+- 「编辑」弹窗四节同屏：姓名、岗位、工序（可多选）、工人端菜单（含「单独开放」质检 / 返工记录）；与「新建工人档案」共用同一份分节渲染，不再各写一套。
+- 行内「开/关质检」「开返工记录」两个一键开关**删除** —— 它们与「改菜单」里的「单独开放」是同一功能的第二个入口；开关改到「编辑」弹窗内勾选，保存后同样立即生效。
+- 保存**只发真正改动过的那几节**（姓名 / 岗位 / 工序 / 菜单各一个端点）：没改就不发请求；岗位与菜单同时改时，菜单最后写，商家勾过的菜单不会被岗位带出的默认菜单盖掉。空页面集仍在弹窗内就地拦住（不发请求）。
+- 平铺口径不变（2026-11-09 裁定「操作列按钮逐条平铺、不收进「⋯」」）：本次是减少动作数量，不是折叠。
+- 判据：`frontend/admin-web/tests/unit/components/WorkerProfilesPanel.test.tsx` 的 #10037 组（行内只剩 3 个可点动作 / 编辑四节初值 = 当前档案 / 只发改动过的节 / 没改零请求 / 空页面集就地拦住 / 无写权限不可点 / 页面目录读不到则不显示菜单一节）、`frontend/admin-web/scripts/row-action-flat-scan.mjs`（折叠原语仍为零）。
+
 ### 企业设置新增「启用批量派单」开关（默认关闭）：关闭时订单创建后直接下发加工；「智能派单」改名「批量派单」（2026-12-17，issue #10026）
 
 - 企业基础设置 → 企业信息新增「启用批量派单」开关（租户级，默认关闭；`GET/PUT /api/admin/settings` 读写 `batchDispatchEnabled`，迁移 V242 落 `tenants.batch_dispatch_enabled`）。开关关闭（默认）：订单创建成功后自动直接生成加工单（作业单）下发加工，不再需要商家到派单页操作；开关开启：订单先进入批量派单流程，沿用既有自动成批 / 页面手动合并派单。
