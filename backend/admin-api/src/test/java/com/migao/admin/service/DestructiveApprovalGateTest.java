@@ -22,8 +22,11 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -179,6 +182,41 @@ class DestructiveApprovalGateTest {
                 new ApprovalService.Operator("u-finance", "财务", false)))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("企业管理员");
+    }
+
+    @Test
+    @DisplayName("身份口径：裁决权判定只认企业岗位 admin —— 源码里不得再出现 super_admin")
+    void approverRoleIsAdminOnly() throws Exception {
+        String src = Files.readString(Path.of(
+                "src/main/java/com/migao/admin/controller/ApprovalController.java"));
+        // 注释里可以解释「企业侧没有 super_admin」；这里禁的是**把它写进判定**
+        assertThat(src).doesNotContain("\"super_admin\".equals");
+        assertThat(src).contains("\"admin\"::equals");
+    }
+
+    @Test
+    @DisplayName("自批例外：管理员本人发起的退款，允许自己批（否则企业只有一名管理员时无人可批）")
+    void adminCanSelfApproveDestructive() {
+        Approval approval = pending(Approval.TYPE_REFUND); // requestedBy = u-applicant
+        when(approvalMapper.selectById("ap-9")).thenReturn(approval);
+        when(approvalMapper.update(isNull(), any())).thenReturn(1);
+
+        approvalDecisions.decide("ap-9", true, "同意",
+                new ApprovalService.Operator("u-applicant", "管理员", true));
+
+        verify(approvalMapper).update(isNull(), any());
+    }
+
+    @Test
+    @DisplayName("自批仍禁止：管理员给自己发起的**非破坏性**审批（改价 / 超授信 / 盘点差异）")
+    void adminCannotSelfApproveNonDestructive() {
+        Approval approval = pending(Approval.TYPE_PRICE_CHANGE);
+        when(approvalMapper.selectById("ap-9")).thenReturn(approval);
+
+        assertThatThrownBy(() -> approvalDecisions.decide("ap-9", true, "同意",
+                new ApprovalService.Operator("u-applicant", "管理员", true)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("不能审批自己提交的申请");
     }
 
     @Test

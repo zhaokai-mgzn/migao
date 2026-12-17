@@ -97,17 +97,23 @@ public class ApprovalService {
             throw BusinessException.validationError(String.format(
                     "这条审批已经是「%s」，不能再裁决", statusLabel(approval.getStatus())));
         }
-        if (operator != null && operator.userId() != null
-                && operator.userId().equals(approval.getRequestedBy())) {
-            throw BusinessException.validationError("不能审批自己提交的申请（换一个有审批权的人）");
-        }
-        // issue #10027：退款 / 删单是破坏性动作 —— 裁决权收紧到企业管理员（`admin` / `super_admin`）。
+        // issue #10027：退款 / 删单是破坏性动作 —— 裁决权收紧到企业管理员（岗位 `admin`）。
         // 其余三类（改价 / 超授信 / 盘点差异）沿用既有审批权，不在此收紧。
-        if (DESTRUCTIVE_TYPES.contains(approval.getObjectType())
-                && (operator == null || !operator.destructiveApprover())) {
+        // issue #10044：企业侧只有「管理员」这一个岗位（没有 super_admin）；平台管理员不走企业审批流。
+        boolean destructive = DESTRUCTIVE_TYPES.contains(approval.getObjectType());
+        boolean adminApprover = operator != null && operator.destructiveApprover();
+        if (destructive && !adminApprover) {
             throw BusinessException.permissionDenied(
                     "退款 / 删单的审批只能由企业管理员裁决",
-                    "请让企业管理员在「审批中心」处理这条申请；申请人不能给自己批。");
+                    "请让企业管理员在「审批中心」处理这条申请。");
+        }
+        // 「不能自批」的唯一例外：**管理员本人发起**的退款 / 删单 —— 企业通常只有一名管理员，
+        // 若也禁止自批，这两类动作会变成「谁都批不了」（issue #10044 的裁定）。
+        // 其余类型（含管理员自己发起的改价 / 超授信 / 盘点差异）仍然禁止自批。
+        if (operator != null && operator.userId() != null
+                && operator.userId().equals(approval.getRequestedBy())
+                && !(destructive && adminApprover)) {
+            throw BusinessException.validationError("不能审批自己提交的申请（换一个有审批权的人）");
         }
         String status = approve ? ApprovalState.APPROVED : ApprovalState.REJECTED;
         int updated = approvalMapper.update(null, new LambdaUpdateWrapper<Approval>()
@@ -288,8 +294,8 @@ public class ApprovalService {
     /**
      * 操作人（id + 显示名 + 破性动作的裁决权）：只从服务端安全上下文取，不接受客户端递交。
      *
-     * <p>{@code destructiveApprover} = 企业管理员（`admin` / `super_admin`）；两名构造器保留给
-     * 非破坏性审批的既有调用方（改价 / 盘点 / 返工）。</p>
+     * <p>{@code destructiveApprover} = 企业管理员（岗位 `admin`，issue #10044：企业侧没有 super_admin）；
+     * 两名构造器保留给非破坏性审批的既有调用方（改价 / 盘点 / 返工）。</p>
      */
     public record Operator(String userId, String displayName, boolean destructiveApprover) {
         public Operator(String userId, String displayName) {
