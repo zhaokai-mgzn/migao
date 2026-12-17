@@ -1217,7 +1217,8 @@ describe('Sidebar', () => {
         user: { id: '9', username: 'op', name: '生产', permissions: ['processing:manage'], roles: [] },
       })
       render(<Sidebar collapsed={false} onToggle={mockOnToggle} />)
-      // ⚠️ 生产组在本组权限下**整组被剔除**（没有 toggle 可点）—— #5699 P4 后的读数。
+      // RBAC v2：processing:manage 隐含 processing:view ⇒ 批量派单可见（单成员组提升为一级项）
+      expect(screen.queryByTestId('sidebar-group-toggle-production')).toBeNull()
       // 🔴 issue #8085：「仓储/物料」只剩「余料台账」1 项 ⇒ 提升为一级项（无组标题可展开）
       expect(screen.queryByTestId('sidebar-group-toggle-inventory-center')).toBeNull()
       expect(screen.getByText('余料台账')).toBeInTheDocument()
@@ -1227,9 +1228,9 @@ describe('Sidebar', () => {
       // 🔴 issue #5699（P4）：省料看板节点码 = 该页读码 `product:list`，**批量派单节点码 = processing:view**
       // ⇒ 只持 processing:manage 时两者都**不在**（仓储组只剩余料台账、生产组整组剔除）。
       expect(screen.queryByText('省料分析')).not.toBeInTheDocument()
-      expect(screen.queryByText('批量派单')).not.toBeInTheDocument()
+      expect(screen.getByText('批量派单')).toBeInTheDocument()
       expect(screen.queryByText('生产管理')).not.toBeInTheDocument()
-      expect(menuKeys()).toEqual(['production-remnants', 'notifications'])
+      expect(menuKeys()).toEqual(['production-pool', 'production-remnants', 'notifications'])
     })
   })
 
