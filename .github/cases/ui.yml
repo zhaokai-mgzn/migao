@@ -5557,7 +5557,7 @@ cases:
 
   - id: UI-144
     legacy_id: ""
-    title: "官网下载页（/download，issue #8195）：从终端发布清单展示版本 / SHA-256 / 大小 / 发布时间 / 说明与两个下载按钮；清单缺失或格式坏 ⇒ 明确「暂未发布」且不编造版本号；伪协议不渲成链接；首屏正文进初始 HTML"
+    title: "官网下载页（/download，issue #8195）：从终端发布清单展示版本 / SHA-256 / 大小 / 发布时间 / 说明与两个下载按钮；清单缺失或格式坏 ⇒ 明确「暂未发布」且不编造版本号；伪协议不渲成链接；首屏正文进初始 HTML；Android 卡另给扫码下载（码值 = 安装包绝对地址，服务端直出，无发布不画码）"
     domains:
       - ui
       - frontend
@@ -5583,8 +5583,9 @@ cases:
       - "**公开性（会红，issue #9136）**：`/download` 必须在 `src/lib/auth-redirect.ts` 的 `PUBLIC_ROUTES` 与 `src/proxy.ts` 的 `CORPORATE_PREFIXES` **两处**都登记 —— 匿名访客直接打开该页不得被判成受保护页（实测漏登记 ⇒ 浏览器导航 `…/download → …/login`）。类级判据从 `src/app/(corporate)/**/page.tsx` 现取路由表逐条核对，新增官网页面漏登记即红。执行点 = frontend/admin-web/tests/unit/pages/corporate-public-routes.test.ts。"
       - "**结构（会红）**：`next.config.mjs` 有 `/terminal/:path*` → `app.migaozn.com` 的同源转发（浏览器直连会被 CORS 挡）；`src/proxy.ts` 的官网白名单含 `/download`；`CorporateNav` / `CorporateFooter` 都有 `/download` 入口；sitemap 含 `/download/`。"
       - "**对外面口径（会红，issue #9129）**：官网对外面不摆**运营内部事实与内部路由** —— Windows 证书采购现状（`代码签名证书` / `未购买` / `证书补齐` / `自证哈希`）与内部发布清单路由（`发布清单` / `latest.json` / `/terminal/`）出现在 `src/app/(corporate)/**` 或 `src/components/corporate/**` 的**代码行** ⇒ 红（新增页面自动进面，带判别力自证）。下载页只写商家要做的动作：SmartScreen 怎么过、怎么更新、怎么用 SHA-256 核对；采购现状留在 `docs/deployment/terminal-release.md` §6。执行点 = frontend/admin-web/tests/unit/pages/corporate-visual-copy-guards.test.ts。"
+      - "**扫码下载（会红，issue #10015）**：Android 卡在「下载 Android 安装包」按钮下方给一张**扫码**卡片（Windows 卡不摆码）—— 手持机上打官网地址极难，扫一下就能在手持机上直接下载安装包。四条判据：① **码值逐字 = 安装包地址**（`<svg><title>` 是可断言投影，与按钮 href 同一个值；不是本页地址、不是短链），码面 ≥120px；② **进初始 HTML**（`renderToStaticMarkup` 里有码，不依赖水合 —— 同 #9805 口径），且 `qrcode.react` 入口不得带 `'use client'`；③ 清单给站内相对路径 ⇒ 码值按本站 origin 补成**绝对**地址（码是另一台设备扫的，相对地址在那边无意义）；④ 没发布 / 读不到清单 ⇒ **不画假码**。执行点 = frontend/admin-web/tests/unit/pages/corporate-download.test.tsx。"
     skip_reason: "[backend-contract] 纯前端契约（mock fetch，不经过 LLM 对话/工具），由 admin-web vitest 执行，不进入 agent-eval 冒烟"
-    merge_log: "2026-10-31 新增（issue #8195）：官网 `(corporate)/download` 下载页 + 客户端清单读取（`src/lib/terminal-manifest.ts` 的解析真值源）+ 类级守卫接入（服务端组件 / 元数据单一源 / 文案口吻 / proxy 白名单 / 按钮规范）。取号 UI-144（python3 scripts/next_case_id.py UI 现取 main 001-143 + 在飞 PR 面 ⇒ 返回 UI-144）。 ｜ 2026-11-09（issue #8868）：第 1 条 data_check 按**改后的对外口径**改钉 —— 清单 `notes` 不再上屏（内部标识不上官网）、SHA-256 改可展开展示、上游硬件厂商名不上屏（端名保留）；`user_inputs` / `expectations` / `title` / `traces` 一字未动，判据强度只增不减（新增「notes 一个字都不上屏」「品牌名不上屏」两条断言）。 ｜ 2026-11-24（issue #9129）：新增第 6 条 data_check「对外面不摆运营内部事实与内部路由」（用户逐字「这种信息不适合放到官网」「这种也不适合放上去」）；traces 补 `corporate-visual-copy-guards.test.ts`。 ｜ 2026-11-24（issue #9136）：新增第 7 条 data_check「公开性」（`/download` 必须在 `PUBLIC_ROUTES` 与 proxy 的 `CORPORATE_PREFIXES` 两处登记；漏登记实测会把匿名访客弹去登录页），traces 补 `corporate-public-routes.test.ts`。"
+    merge_log: "2026-10-31 新增（issue #8195）：官网 `(corporate)/download` 下载页 + 客户端清单读取（`src/lib/terminal-manifest.ts` 的解析真值源）+ 类级守卫接入（服务端组件 / 元数据单一源 / 文案口吻 / proxy 白名单 / 按钮规范）。取号 UI-144（python3 scripts/next_case_id.py UI 现取 main 001-143 + 在飞 PR 面 ⇒ 返回 UI-144）。 ｜ 2026-11-09（issue #8868）：第 1 条 data_check 按**改后的对外口径**改钉 —— 清单 `notes` 不再上屏（内部标识不上官网）、SHA-256 改可展开展示、上游硬件厂商名不上屏（端名保留）；`user_inputs` / `expectations` / `title` / `traces` 一字未动，判据强度只增不减（新增「notes 一个字都不上屏」「品牌名不上屏」两条断言）。 ｜ 2026-11-24（issue #9129）：新增第 6 条 data_check「对外面不摆运营内部事实与内部路由」（用户逐字「这种信息不适合放到官网」「这种也不适合放上去」）；traces 补 `corporate-visual-copy-guards.test.ts`。 ｜ 2026-11-24（issue #9136）：新增第 7 条 data_check「公开性」（`/download` 必须在 `PUBLIC_ROUTES` 与 proxy 的 `CORPORATE_PREFIXES` 两处登记；漏登记实测会把匿名访客弹去登录页），traces 补 `corporate-public-routes.test.ts`。 ｜ 2026-12-17（issue #10015）：新增第 8 条 data_check「扫码下载」（用户逐字「这个移动端的下载需要支持扫描二维码下载」）—— Android 卡给服务端直出的二维码，码值 = 安装包**绝对**地址，无发布不画码；`title` 补扫码口径，traces 不变（同一执行点）。"
     traces:
       tests:
         - "frontend/admin-web/tests/unit/pages/corporate-download.test.tsx"
