@@ -12,6 +12,7 @@ import com.migao.admin.mapper.OrderMapper;
 import com.migao.admin.mapper.ProductMapper;
 import com.migao.admin.mapper.ProductSkuMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -74,6 +75,14 @@ public class OrderCreationService {
 
     /** Agent 建单写面的幂等键命名空间（与控制器端点一致）。 */
     private static final String ENDPOINT_CREATE_ORDER = "POST /api/admin/agent/orders";
+
+    /**
+     * 池变化通知点（issue #10026）：建单成功后追加的 fail-soft 通知。
+     * 字段注入（不扩构造签名 —— 本类构造被多处测试显式装配）；{@code null}（切片单测）⇒
+     * {@code notifySafely} 跳过，建单主流程不受影响。
+     */
+    @Autowired(required = false)
+    private PoolChangeNotifier poolChangeNotifier;
 
     public OrderCreationService(OrderMapper orderMapper,
                                 ProductMapper productMapper,
@@ -309,6 +318,12 @@ public class OrderCreationService {
 
         // 站内信：新订单创建成功，通知订单归属用户（无归属用户则跳过）
         notifyOrderCreated(tenantId, order, totalAmount);
+
+        // 事件驱动下发（issue #10026）：批量派单关闭（默认）⇒ 订单提交后直接下发加工（跳过批量派单）；
+        // 开启 ⇒ 本事件不自动成批（保持先入池，由后续事件/批量派单页处理）。AFTER_COMMIT +
+        // fail-soft：通知点在提交后评估、绝不因它让建单失败（同 #5182 挂载点纪律）。
+        PoolChangeNotifier.notifySafely(poolChangeNotifier, tenantId,
+                PoolChangeNotifier.TRIGGER_ORDER_CREATED);
 
         return orderQueryService.getOrderById(order.getId());
     }

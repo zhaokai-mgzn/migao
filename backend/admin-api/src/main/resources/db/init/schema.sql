@@ -3954,6 +3954,8 @@ ALTER TABLE processing_items ADD COLUMN IF NOT EXISTS craft_hint VARCHAR(16);
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS logo VARCHAR(512);
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS notification_enabled BOOLEAN DEFAULT FALSE;
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS notification_email VARCHAR(128);
+-- 启用批量派单开关（V242，issue #10026）：默认 FALSE（订单创建后直接下发加工）；TRUE 走批量派单流程。
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS batch_dispatch_enabled BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- 入驻申请 AI 甄别字段（V18）
 ALTER TABLE tenant_applications ADD COLUMN IF NOT EXISTS company_name_norm VARCHAR(255);

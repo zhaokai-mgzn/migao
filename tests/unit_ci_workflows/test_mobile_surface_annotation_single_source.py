@@ -145,7 +145,7 @@ def stray_surface_title_problems(java_files: dict[str, str], source_path: str) -
 
     ⚠️ **判别形态刻意窄**：必须同时命中「**面构造形态**」（`new Surface(` + 字符串）与一个
     **面中文名**。为什么不能只看「出现了面名 + 读码」：`MenuController` 的菜单名里就有
-    「智能派单」（= 面名），而它同时含 `processing:view` —— 那是**菜单**，不是手机端面的
+    「批量派单」（= 面名），而它同时含 `processing:view` —— 那是**菜单**，不是手机端面的
     第二份声明（实测：宽口径在真语料上误报 `MenuController` 与 `AuthService` 两处）。
     """
     truth = mobile_surface_map(java_files[source_path])
@@ -185,7 +185,7 @@ def derived_surface_titles(surface_titles: set[str], menu_titles: set[str]) -> l
     """`面中文名` − `PC 菜单项名` = **只可能是手机端面**的那些名字（纯函数）。
 
     为什么必须先做这个减法：`MobileSurfaces` 的面名里天然有几个与 PC 菜单项**同名**
-    （「智能派单」既是菜单项也是手机端面）⇒ 拿它当指纹会命中 `config/menu.ts` 自己的
+    （「批量派单」既是菜单项也是手机端面）⇒ 拿它当指纹会命中 `config/menu.ts` 自己的
     `permissionCode` 表（实测误报）。减完之后剩下的（如「入库过账 / 计件工资报表」）
     **再也无法解释成菜单名** ⇒ 出现在别处就是手机端面的第二份抄写。
     """
@@ -480,7 +480,7 @@ def test_guard_discriminates_bad_shapes() -> None:
     assert "processing:view" in surfaces and "inbound:view" in surfaces, (
         f"真语料解析出的手机端面读码 = {sorted(surfaces)} ⇒ 至少缺 issue #6759 涉及的两个面，判据在空跑"
     )
-    assert titles == {"智能派单", "入库过账", "售后处理", "计件工资报表", "生产待办", "数据", "坐席"}, (
+    assert titles == {"批量派单", "入库过账", "售后处理", "计件工资报表", "生产待办", "数据", "坐席"}, (
         f"真值源现取的面名 = {sorted(titles)} ⇒ 与预期不符时请核 `MobileSurfaces`（本断言是判据 1/3 射程的自证）"
     )
     assert derived == ["入库过账", "售后处理", "坐席", "数据", "生产待办", "计件工资报表"], (

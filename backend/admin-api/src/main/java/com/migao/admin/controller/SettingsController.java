@@ -80,6 +80,7 @@ public class SettingsController {
         settings.put("logo", tenant.getLogo());         // 企业 Logo（可能为空）
         settings.put("notificationEnabled", Boolean.TRUE.equals(tenant.getNotificationEnabled()));
         settings.put("notificationEmail", tenant.getNotificationEmail());
+        settings.put("batchDispatchEnabled", Boolean.TRUE.equals(tenant.getBatchDispatchEnabled()));
         settings.put("code", tenant.getCode());
         settings.put("industry", tenant.getIndustry());
         settings.put("status", tenant.getStatus());
@@ -166,6 +167,15 @@ public class SettingsController {
             tenant.setNotificationEmail(finalEmail);
         }
 
+        // 启用批量派单（issue #10026；V242）：默认关闭。关闭 ⇒ 订单创建后直接下发加工；
+        // 开启 ⇒ 订单进入批量派单流程。true 才开（null/缺省/其它值一律落 false）。
+        if (data.containsKey("batchDispatchEnabled")) {
+            Object val = data.get("batchDispatchEnabled");
+            boolean enabled = Boolean.TRUE.equals(val) || "true".equalsIgnoreCase(String.valueOf(val));
+            wrapper.set("batch_dispatch_enabled", enabled);
+            tenant.setBatchDispatchEnabled(enabled);
+        }
+
         // 企业编码（issue #5485）：管理员可设置 —— 它同时是员工登录标识的后半段。
         // 校验口径的唯一实现点 = LoginIdentifiers（格式 / 保留字），这里只补「全平台唯一」。
         // 🔴 不变式：**校验只作用于变更**。管理员在「企业基础信息」**原样保存**时，任何**存量编码**
@@ -212,6 +222,7 @@ public class SettingsController {
         settings.put("logo", tenant.getLogo());
         settings.put("notificationEnabled", Boolean.TRUE.equals(tenant.getNotificationEnabled()));
         settings.put("notificationEmail", tenant.getNotificationEmail());
+        settings.put("batchDispatchEnabled", Boolean.TRUE.equals(tenant.getBatchDispatchEnabled()));
         settings.put("code", tenant.getCode());
         settings.put("industry", tenant.getIndustry());
         settings.put("status", tenant.getStatus());

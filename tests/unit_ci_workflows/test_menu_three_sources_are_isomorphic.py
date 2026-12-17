@@ -102,7 +102,7 @@ ACTION_NODES: dict[str, set[str]] = {
     "org-center": {"新增员工", "企业基础设置（经营域）"},
     # 🔴 2026-10-12（issue #6759）新登记两条 —— **手机端写码**进权限勾选树（用户当日裁定
     # 「手机端两个写动作码要补进员工管理的个人权限勾选树」）。**它们为什么不是菜单项**：
-    #   · 「加工单操作」（`processing:update`）是**写动作** —— 手机端「智能派单」页按它决定
+    #   · 「加工单操作」（`processing:update`）是**写动作** —— 手机端「批量派单」页按它决定
     #     「能不能派单」（`frontend/bmini-app/src/utils/adminPermission.ts`）；PC 侧它把守
     #     `ProductionPoolController` 的成批派单与 `ProcessingOrderController` 的生成 / 状态更新
     #     端点。没有独立页面、不进侧边栏 ⇒ 它是**权限目录上的勾选项**，不是导航项；

@@ -24,7 +24,7 @@ vi.mock('@/lib/api', () => ({
 
 import { processingOrderApi, batchStockApi } from '@/lib/api'
 
-// issue #7507：非加急单的出口是**跳转**智能派单页 ⇒ 导航必须可断言（setup.ts 的全局桩每次返回
+// issue #7507：非加急单的出口是**跳转**批量派单页 ⇒ 导航必须可断言（setup.ts 的全局桩每次返回
 // 新的 `vi.fn()`，断言不到调用；这里换成同一实例）。
 const { routerPush } = vi.hoisted(() => ({ routerPush: vi.fn() }))
 vi.mock('next/navigation', () => ({
@@ -179,7 +179,7 @@ describe('ProcessingOrderBlock', () => {
 
     await screen.findByText('JG-20260912-0001')
     expect(screen.getByTestId('processing-order-kind')).toHaveTextContent('加工单')
-    // 🔴 issue #7723（用户 2026-10-25 裁定）：外发（加工厂 + 回厂日）搬到智能派单 ⇒
+    // 🔴 issue #7723（用户 2026-10-25 裁定）：外发（加工厂 + 回厂日）搬到批量派单 ⇒
     // 作业单块**不再展示**这两项（红证：改前这里断言「朝阳加工厂 / 2026-09-20 可见」）。
     expect(screen.queryByText(/朝阳加工厂/)).toBeNull()
     expect(screen.queryByText(/2026-09-20/)).toBeNull()
@@ -237,7 +237,7 @@ describe('ProcessingOrderBlock', () => {
     const text = writeText.mock.calls[0][0] as string
     expect(text).toContain('JG-20260912-0001')
     expect(text).toContain('打孔（四爪钩）')
-    // issue #7723：加工方 / 交期不再进作业单文本（外发信息由智能派单承载）
+    // issue #7723：加工方 / 交期不再进作业单文本（外发信息由批量派单承载）
     expect(text).not.toContain('加工方')
     expect(text).not.toContain('交期')
   })
@@ -575,10 +575,10 @@ const mixedCandidates = (params: { skuId?: string }) =>
 
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
-// issue #7507：**直派收敛** —— 非加急订单默认走智能派单（订单详情页不再直派）
+// issue #7507：**直派收敛** —— 非加急订单默认走批量派单（订单详情页不再直派）
 //
-// 用户 2026-10-23：「为什么从订单可以直接生成加工单，而不是默认走智能派单流程？这里得限制下」。
-// 口径（用户裁定 = 选项 A）：非加急单在详情页只给「去智能派单」入口；**加急单保留直派**
+// 用户 2026-10-23：「为什么从订单可以直接生成加工单，而不是默认走批量派单流程？这里得限制下」。
+// 口径（用户裁定 = 选项 A）：非加急单在详情页只给「去批量派单」入口；**加急单保留直派**
 // （既有裁定「允许加急的订单直接派」）。默认（漏传 `isUrgent`）必须落在**受限**一侧 ——
 // 新调用方不许靠漏传属性绕过限制。
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
@@ -802,8 +802,8 @@ describe('加工单块补货号与工序清单（issue #6901）', () => {
 
 // ══════════════════════════════════════════════════════════════════════════════
 // issue #7634：销售订单「作业单」块**只读**（用户 2026-10-24 裁定 A）
-//   「销售订单为什么还是可以直接加工，让你改成统一走智能派单，为什么还是老样子」
-//   ⇒ 派单只在「智能派单」页；状态流转只在生产明细页。红证 = 把任一写动作按钮加回块里 ⇒ 判据 1 红。
+//   「销售订单为什么还是可以直接加工，让你改成统一走批量派单，为什么还是老样子」
+//   ⇒ 派单只在「批量派单」页；状态流转只在生产明细页。红证 = 把任一写动作按钮加回块里 ⇒ 判据 1 红。
 // ══════════════════════════════════════════════════════════════════════════════
 
 describe('ProcessingOrderBlock 只读（issue #7634）', () => {
@@ -839,7 +839,7 @@ describe('ProcessingOrderBlock 只读（issue #7634）', () => {
     expectNoWriteActions()
   })
 
-  it('PG-092 判据 2：无作业单 ⇒ 「去智能派单」；有作业单 ⇒ 「去生产明细」', async () => {
+  it('PG-092 判据 2：无作业单 ⇒ 「去批量派单」；有作业单 ⇒ 「去生产明细」', async () => {
     mockedDetail.mockRejectedValueOnce(new Error('404'))
     const first = render(
       <ProcessingOrderBlock orderId="order-001" orderStatus="confirmed" workOrderKind="processing" />,
@@ -855,7 +855,7 @@ describe('ProcessingOrderBlock 只读（issue #7634）', () => {
     expectNoWriteActions()
   })
 
-  it('🔴 待付款单也走智能派单：直派生成入口已收走（#7626 的入口不再出现在订单页）', async () => {
+  it('🔴 待付款单也走批量派单：直派生成入口已收走（#7626 的入口不再出现在订单页）', async () => {
     mockedDetail.mockRejectedValueOnce(new Error('404'))
     render(<ProcessingOrderBlock orderId="order-001" orderStatus="pending" workOrderKind="processing" />)
 
@@ -872,7 +872,7 @@ describe('ProcessingOrderBlock 只读（issue #7634）', () => {
     expect(screen.queryByTestId('po-go-pool')).toBeNull()
   })
 
-  it('UI-115 判据 1（红证）：卖布单无作业单 ⇒ 「去智能派单」+ 按型业务名（机器键不上屏）', async () => {
+  it('UI-115 判据 1（红证）：卖布单无作业单 ⇒ 「去批量派单」+ 按型业务名（机器键不上屏）', async () => {
     mockedDetail.mockRejectedValueOnce(new Error('404'))
     render(<ProcessingOrderBlock orderId="order-002" orderStatus="confirmed" workOrderKind="outbound" />)
 

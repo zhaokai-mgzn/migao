@@ -384,7 +384,7 @@ public class RoleService {
                     // issue #5683（**授权变更**，用户逐字批准「补码」）：把 operator 的回退**补齐到与种子
                     // 一致** —— 此前回退比种子少这 4 个码（该差距登记在
                     // backend/ai-agent-service/tests/test_tool_permission_codes.py 的那条绊线里，
-                    // **不是**无人知道的疏漏）。补齐后，无快照的历史运营账号：「智能派单」不再「菜单看得见、
+                    // **不是**无人知道的疏漏）。补齐后，无快照的历史运营账号：「批量派单」不再「菜单看得见、
                     // 点进去 403」（本页第一屏读端点要 `processing:view`，而它持的节点码是 `processing:manage`）、
                     // 「入库单」菜单不再凭空消失（该节点码就是 `inbound:view`）、改得了加工单、建得了入库单。
                     // ⚠️ 只动本回退表：节点码（`frontend/admin-web/src/config/menu.ts`）与前端路由守卫
@@ -435,7 +435,7 @@ public class RoleService {
                     // issue #5683：补 `processing:view`。⚠️ 本岗位的性质与 operator **不同** ——
                     // 它**不在种子矩阵里**（POC 期的历史角色码，本回退表是它**唯一**的一份默认定义）
                     // ⇒ operator 是「回退落后于种子，补码 = 追上」，本岗位是「只有一份定义、缺的是
-                    // 它自己那条链上的读码」。理由：它持节点码 `processing:manage`（看得见「智能派单」）
+                    // 它自己那条链上的读码」。理由：它持节点码 `processing:manage`（看得见「批量派单」）
                     // 而缺该页第一屏读码 ⇒ 点进去 403。
                     // 🔴 它与「节点码是否有意保留管理码」是同一处不一致的一体两面，需同批裁定。
                     "processing:view"

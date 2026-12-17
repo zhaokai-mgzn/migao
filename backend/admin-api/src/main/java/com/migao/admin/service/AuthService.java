@@ -1505,12 +1505,12 @@ public class AuthService {
         // 三个节点**必须与 MenuController 的静态权限树、前端 config/menu.ts 三处同构**；漏一处
         // 就是「岗位权限页勾得动、侧边栏看不到」（#4203 点名的同族坑）。
         List<UserInfoResponse.MenuItem> productionChildren = new java.util.ArrayList<>();
-        // issue #5291：作业单按生产域**读**码门控；智能派单沿用 processing:view（#5699 P4 = 该页读码）。
+        // issue #5291：作业单按生产域**读**码门控；批量派单沿用 processing:view（#5699 P4 = 该页读码）。
         if (isAll || permissions.contains("production:view")) {
             productionChildren.add(menuItem("production-board", "作业单", "/production"));
         }
         if (isAll || permissions.contains("processing:view")) {
-            productionChildren.add(menuItem("production-pool", "智能派单", "/production/pool"));
+            productionChildren.add(menuItem("production-pool", "批量派单", "/production/pool"));
         }
         if (!productionChildren.isEmpty()) {
             menus.add(menuGroup("production-center", "生产管理", productionChildren));

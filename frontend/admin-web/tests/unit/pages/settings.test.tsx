@@ -298,7 +298,7 @@ function mockReadiness(mutate?: (steps: Record<string, ReadinessStepStub>) => vo
 /** 读面全绿（主线应判 7/7；不持 `processing:manage` 时 6/6） */
 function mockApiSuccess() {
   mockGetSettings.mockResolvedValue(
-    ok({ companyName: '测试企业', logo: '', notificationEnabled: true, code: 'migao' }),
+    ok({ companyName: '测试企业', logo: '', notificationEnabled: true, code: 'migao', batchDispatchEnabled: false }),
   )
   mockGetAiConfig.mockResolvedValue(ok({ botName: '智能客服', greetingTemplate: '您好' }))
   mockBriefingGetConfig.mockResolvedValue(ok({ enabled: false, generateTime: '06:00' }))
@@ -800,6 +800,37 @@ describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
         expect.objectContaining({ code: 'caiyuan_home' }),
       ),
     )
+  })
+
+  it('企业信息域：启用批量派单开关默认关闭，点击即保存（issue #10026）', async () => {
+    mockUpdateSettings.mockResolvedValue({ data: {} })
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=enterprise'))
+    render(<SettingsPage />)
+
+    const toggle = await screen.findByRole('switch', { name: '启用批量派单开关' })
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(mockUpdateSettings).toHaveBeenCalledWith({ batchDispatchEnabled: true }),
+    )
+    expect(toast.success).toHaveBeenCalledWith('已开启批量派单')
+  })
+
+  it('企业信息域：批量派单开关已开启时回填为开，点击关闭即保存', async () => {
+    mockGetSettings.mockResolvedValue(
+      ok({ companyName: '测试企业', logo: '', notificationEnabled: true, code: 'migao', batchDispatchEnabled: true }),
+    )
+    mockUpdateSettings.mockResolvedValue({ data: {} })
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=enterprise'))
+    render(<SettingsPage />)
+
+    const toggle = await screen.findByRole('switch', { name: '启用批量派单开关' })
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'))
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(mockUpdateSettings).toHaveBeenCalledWith({ batchDispatchEnabled: false }),
+    )
+    expect(toast.success).toHaveBeenCalledWith('已关闭批量派单')
   })
 
   it('AI 客服域：名称 / 欢迎语 失焦即保存，回填服务端值', async () => {

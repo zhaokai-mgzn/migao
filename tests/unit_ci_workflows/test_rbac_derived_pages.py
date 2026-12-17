@@ -265,7 +265,7 @@ ACTION_NODE_CODES: dict[str, dict[str, str]] = {
     # 🔴 2026-10-12（issue #6759）新增两条：**手机端写码**进权限勾选树（用户当日裁定）。
     # 两条都**没有 `path`**、不是菜单项 ⇒ 不属「页面 → 码」面（按本台账口径必须具名）。
     # 它们今天只能靠「岗位权限」页的「其它权限」区（`/api/admin/permissions` 差集）授予，
-    # 而手机端「智能派单 / 入库过账」两个写面**就挂这两个码**
+    # 而手机端「批量派单 / 入库过账」两个写面**就挂这两个码**
     #（`frontend/bmini-app/src/utils/adminPermission.ts` 的 `processing:update` / `inbound:create`）
     # ⇒ 补进员工个人权限树 = 管理员能直接给员工勾这两个写动作。
     # ⚠️ 只加**勾选项**：两条码的授权口径与 `roles.seed` **零 delta**（没有岗位因此多码）。

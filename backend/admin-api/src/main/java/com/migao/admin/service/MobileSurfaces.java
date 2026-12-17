@@ -53,7 +53,7 @@ public final class MobileSurfaces {
 
     /** 「我的」页入口 + 能力位（顺序 = 端侧渲染顺序）。 */
     public static final List<Surface> ALL = List.of(
-            new Surface("pool", "智能派单", "/pages/admin/pool/index", "processing:view"),
+            new Surface("pool", "批量派单", "/pages/admin/pool/index", "processing:view"),
             new Surface("inbound", "入库过账", "/pages/admin/inbound/index", "inbound:view"),
             new Surface("after-sales", "售后处理", "/pages/admin/after-sales/index", "after_sales:view"),
             new Surface("piecework", "计件工资报表", "/pages/admin/piecework/index", "production:view"),
