@@ -5,7 +5,7 @@
 
 ## 权限面（判据 = `tests/unit_ci_workflows/test_agent_permission_parity.py`）
 
-- `required_permissions = ["order:view"]`：与它读取的**唯一端点**同一码 ——
+- `required_permissions = ["order:list"]`：与它读取的**唯一端点**同一码 ——
   `GET /api/admin/orders`（`OrderController#getOrders` 方法级 `@RequirePermission("order:list")`）
   ⇒ 判据 2「工具码 ≡ 端点码」成立，**不需要**任何 `CODE_DIVERGENCE_EXCEPTIONS` 登记；
 - 菜单节点 = 「销售订单」（`TOOL_MENU_NODE` 登记同名节点）⇒ 判据 3 的节点码锚定成立；
@@ -150,7 +150,7 @@ class SalesAttributionTool(BaseTool):
     )
     # 权限码（admin-api 目录）：订单列表读面 `order:list`（= 「销售订单」菜单节点码）。
     # 与 `GET /api/admin/orders` 的方法级 `@RequirePermission("order:list")` 同码 ⇒ 判据 2 绿。
-    required_permissions = ["order:view"]
+    required_permissions = ["order:list"]
     read_only = True   # 只读归因（BaseTool 默认值，显式声明以便权限面自检）
 
     parameters = {

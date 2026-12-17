@@ -51,7 +51,7 @@ class OrderQueryTool(BaseTool):
     # c_end_reachable：C 端请求由 C 端硬闸拒绝（两端隔离不变式）。
     # 声明了权限码 ⇒ **删除** allowed_roles（它含 C 端角色 `customer`/`agent`；且权限码在场时
     # 角色白名单本就不生效＝第二份会漂的假门禁，#4106 F4）。
-    required_permissions = ["order:view"]
+    required_permissions = ["order:list"]
     read_only = True   # 只读（BaseTool 默认值，显式声明以便权限面自检）
     
     parameters = {

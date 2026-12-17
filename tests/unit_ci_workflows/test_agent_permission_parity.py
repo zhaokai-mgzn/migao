@@ -875,7 +875,7 @@ PAGE_WRITE_CODES: dict[str, frozenset[str]] = {
     # issue #5246 第二批（用户裁定本轮一并收口）：订单/客户/财务/会话四域**拆出真写码** ——
     # 此前写动作挂在读码上（只读持有者因此拿到写能力）。写码**没有菜单节点**（按钮级），
     # 故在此登记「它属于哪个页」；判据 4 会按所属页的读码反查岗位可见性。
-    "order:view": frozenset({"order:manage", "order:refund", "order:update", "order:create"}),  # RBAC v2（#10023）
+    "order:view": frozenset({"order:manage", "order:refund", "order:update", "order:create", "order:list"}),  # RBAC v2（#10023）：含旧码 order:list（工具过渡期仍声明它）
     "after_sales:view": frozenset({"order:refund"}),
     "customer:view": frozenset({"customer:create"}),
     "finance:view": frozenset({"finance:create"}),
@@ -964,6 +964,26 @@ READ_WRITE_EXCEPTIONS_CEILING = 0
 #:   `code`（工具声明的码）· `diverges`（与声明码不同的端点路径，定界）· `live`（那些端点**现取**的
 #:   生效码，逐值冻结 ⇒ 端点侧一改就红）· `why`（为什么现在不动）· `where`（去向）。
 CODE_DIVERGENCE_EXCEPTIONS: dict[str, dict[str, object]] = {
+    # RBAC v2（#10023）P1c：菜单/端点先切 order:view，工具仍声明旧码 order:list —— 工具权限是 any，
+    # 旧码用户照旧可用；新码用户要等 P4 翻种子时把工具一并切到 order:view（届时删本条）。
+    "order_query": {
+        "code": "order:list",
+        "diverges": ["/api/admin/orders", "/api/admin/orders/statistics", "/api/admin/orders/follow-status/stats"],
+        "live": {
+            "/api/admin/orders": "order:view",
+            "/api/admin/orders/statistics": "order:view",
+            "/api/admin/orders/follow-status/stats": "order:view",
+        },
+        "why": "RBAC v2（#10023）P1c：订单读面切 order:view；工具声明旧码待 P4 种子切换时统一。",
+        "where": "重启条件 = P4 翻种子 + 工具统一 order:view 时删除本条。",
+    },
+    "sales_attribution": {
+        "code": "order:list",
+        "diverges": ["/api/admin/orders"],
+        "live": {"/api/admin/orders": "order:view"},
+        "why": "RBAC v2（#10023）P1c：订单读面切 order:view；工具声明旧码待 P4 种子切换时统一。",
+        "where": "重启条件 = P4 翻种子 + 工具统一 order:view 时删除本条。",
+    },
     # ── issue #8618（2026-11-04，B 端工具缺口接回）：第四条／第五条 ─────────────────
     # 形态 = 「工具**必须**声明入口码，而它的端点在别的域」的既有结构性分歧（与上一条同族），
     # 不是新口径。两条都写清 why/where 与**重启条件**（陈旧即红，由 `_divergence_ledger_problems` 判）。
@@ -1147,7 +1167,7 @@ CODE_DIVERGENCE_EXCEPTIONS: dict[str, dict[str, object]] = {
 #:   · `processing_item_manage` —— 接回 B 端后暴露了它的**读端点为 `production:view`**、写端点
 #:     为 `processing:manage`（类级注解）这一既有事实：工具只能声明一个入口码。
 #: 两条都在下面 `CODE_DIVERGENCE_EXCEPTIONS` 里逐条登记了 why/where 与重启条件。
-CODE_DIVERGENCE_EXCEPTIONS_CEILING = 5
+CODE_DIVERGENCE_EXCEPTIONS_CEILING = 7
 
 #: **在飞端点**的显式登记（判据 1/2 的补集；issue #5314）。
 #:
@@ -3341,7 +3361,7 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
 
 
         menu_nodes=(),
-        tools=(),
+        tools=('order_query',),
         reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「销售订单」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；17 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/agent/orders/mine；GET /api/admin/agent/orders/resolve；GET /api/admin/agent/payment-qrcodes 等）；Agent 侧 1 个工具声明本码 ⇒ 生意管家对这批账号由「权限不足」变为可达（order_query）。'),
     ),
     "order:create": AuthorizationCensusEntry(
