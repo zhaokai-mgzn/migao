@@ -31,4 +31,17 @@ public @interface RequirePermission {
      * @return 权限字符串
      */
     String value();
+
+    /**
+     * **旧码兼容集**（RBAC v2 / issue #10023 的 P1b）：本端点在新模型下用 {@link #value()}，
+     * 但**存量员工的权限快照**里可能还是旧码（快照式权限，不重写）⇒ 命中这里任意一个旧码同样放行。
+     *
+     * <p>口径（三选一即放行）：① 持 {@link #value()}；② 命中 {@link #legacy()} 中任意一个；
+     * ③ {@code value} 是 {@code X:view} 且持同模块 {@code X:manage}（manage 隐含 view）。</p>
+     *
+     * <p>🔴 {@code legacy} 必须是**该端点切换前真正生效的码**（逐端点，不是整模块的粗集合）——
+     * 否则「只持 create 的人」会顺带获得删单权。切换时按
+     * {@code rbac/endpoint-permissions.json} 的改前基线逐条填，并由判据核对。</p>
+     */
+    String[] legacy() default {};
 }
