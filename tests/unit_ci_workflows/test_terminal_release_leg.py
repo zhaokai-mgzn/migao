@@ -271,8 +271,12 @@ def _nginx_problems(conf: str) -> list[str]:
         spec = head["spec"]
         if spec[:1] not in ("~", "^", "*"):
             continue
-        # 🔴 唯一例外（issue #8196）：微信根下校验文件面（名字用户侧生成，前缀表达不了）
-        if split_head(spec) == ("~", r"^/[^/]+\.txt$"):
+        # 🔴 允许的两个校验文件面（issue #8196 / #10022）：名字用户侧生成，前缀表达不了；
+        # 语义由 test_wechat_verify_route.py 的独立模拟器判。
+        if split_head(spec) in {
+            ("~", r"^/[^/]+\.txt$"),      # 业务域名：根下
+            ("~", r"^/s/[^/]+\.txt$"),    # 扫普通链接二维码：规则前缀 /s/
+        }:
             continue
         problems.append(
             f"{SERVER_NAME} 段出现了非前缀 location（模拟器不覆盖该形态，需同步判据）："
