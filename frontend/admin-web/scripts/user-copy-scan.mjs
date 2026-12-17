@@ -72,10 +72,10 @@ export function scanWorkerH5(workerRoot = WORKER_H5_ROOT) {
   const all = []
   for (const f of files) {
     for (const item of candidateStrings(readFileSync(f, 'utf-8'), f)) {
-      all.push({ file: relative(resolve(workerRoot, '..', '..'), f), ...item })
+      all.push({ file: relative(resolve(workerRoot, '..', '..', '..'), f), ...item })
     }
   }
-  return { files: files.map((f) => relative(resolve(workerRoot, '..', '..'), f)), candidates: all }
+  return { files: files.map((f) => relative(resolve(workerRoot, '..', '..', '..'), f)), candidates: all }
 }
 
 /** worker-h5 面的命中清单（豁免后）。 */

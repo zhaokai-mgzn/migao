@@ -164,9 +164,6 @@ DEPLOY_WF = {
     "admin-api": "deploy-admin-api.yml",
     "ai-agent-service": "deploy-ai-agent-service.yml",
     "admin-web": "deploy-frontend.yml",
-    # worker-h5（issue #5001）：**静态落地面腿**（无镜像）⇒ 判据 ① 对它恒不成立，判定来自漂移
-    # 判据 ②（自 `worker-h5-publish.yml` 上次成功发布起 `frontend/bmini-app/report-h5/**` 有无改动）。
-    "worker-h5": "worker-h5-publish.yml",
     # bmini-h5-hosting（issue #5668）：第二条静态落地面腿（`frontend/bmini-app/**` 的 h5 产物 → 静态根 `b/`）。
     # 有意的「腿名 ≠ 传输镜像名」：同名会让判据 ① 在「镜像已推、发布失败」时命中 ⇒ 静默不补发布。
     "bmini-h5-hosting": "bmini-h5-publish.yml",
@@ -664,14 +661,14 @@ def test_incident_shape_now_dispatches(tmp_path):
 
 
 def test_all_reconciled_legs_dispatch_when_code_changed(tmp_path):
-    """五条对账腿都有代码改动（+ 镜像缺失）⇒ 五条都补（事故里 3 个服务的镜像都没构建）。"""
+    """四条对账腿都有代码改动（+ 镜像缺失）⇒ 四条都补（事故里 3 个服务的镜像都没构建）。"""
     fx = commit_repos(tmp_path, drift_paths=ALL_DRIFT_PATHS)
     proc, summary, dispatches = run_reconcile(
         tmp_path, fx["repo"], runs_all(fx["C1"], "success"), head7=fx["head7"],
     )
     assert proc.returncode == 0, f"{proc.stderr}"
     assert sorted(dispatches) == sorted(DEPLOY_WF.values()), f"→ {dispatches}\n{proc.stdout}"
-    assert "**结论**：dispatch=5" in summary, f"{summary!r}"
+    assert "**结论**：dispatch=4" in summary, f"{summary!r}"
 
 
 def test_docs_head_without_drift_does_not_dispatch_but_explains(tmp_path):
@@ -683,21 +680,21 @@ def test_docs_head_without_drift_does_not_dispatch_but_explains(tmp_path):
     assert proc.returncode == 0, f"{proc.stderr}"
     assert dispatches == [], f"无漂移不该 dispatch（否则每个 docs 提交都空转重建）→ {dispatches}"
     assert "**结论**：dispatch=0 · 无漂移=4" in summary, f"{summary!r}"
-    assert summary.count("无漂移：自") == 5, f"五条「无漂移」依据都要落表 → {summary!r}"
+    assert summary.count("无漂移：自") == 4, f"四条「无漂移」依据都要落表 → {summary!r}"
     assert "::notice::" in proc.stdout, "零 dispatch 时必须给一条 notice（可观测）"
 
 
 def test_head_image_present_does_not_dispatch(tmp_path):
     """HEAD 的镜像已存在 ⇒ 零 dispatch + 记明依据（镜像名）。
 
-    ⚠️ 两条**静态落地面腿**（worker-h5 / bmini-h5-hosting，issue #5001 / #5668）
+    ⚠️ 静态落地面腿（现只 bmini-h5-hosting；worker-h5 已于 #10043 退役）
     **没有镜像** ⇒ 判据 ① 对它们恒不成立，它们这一轮的「无漂移」来自**漂移判据 ②**——
     这是这些腿的结构事实，不是本测试的偶然。
     """
     fx = commit_repos(tmp_path)
     proc, summary, dispatches = run_reconcile(
         tmp_path, fx["repo"], runs_all(fx["D1"], "success"),
-        # 只让**有镜像**的三条腿的镜像存在（两条静态落地面腿无镜像 —— 这正是 #5001/#5668 的结构事实）
+        # 只让**有镜像**的三条腿的镜像存在（bmini-h5-hosting 无镜像 —— 这正是 #5001/#5668 的结构事实）
         image_tags=",".join(image_ref(svc, fx["head7"]) for svc in IMAGE_LEGS),
         head7=fx["head7"],
     )
@@ -705,9 +702,8 @@ def test_head_image_present_does_not_dispatch(tmp_path):
     assert dispatches == []
     assert "**结论**：dispatch=0 · 无漂移=4" in summary
     assert summary.count("镜像已存在") == 3 and f"sha-{fx['head7']}" in summary, f"{summary!r}"
-    assert summary.count("无漂移：自") == 2 and "| worker-h5 |" in summary \
-        and "| bmini-h5-hosting |" in summary, (
-        f"两条无镜像的静态落地面腿（worker-h5 / bmini-h5-hosting）必须落到漂移判据"
+    assert summary.count("无漂移：自") == 1 and "| bmini-h5-hosting |" in summary, (
+        f"无镜像的静态落地面腿（bmini-h5-hosting；worker-h5 已于 #10043 退役）必须落到漂移判据"
         f"（而不是「镜像已存在」）→ {summary!r}"
     )
 
@@ -730,7 +726,7 @@ def test_breaker_skips_and_records_reason(tmp_path):
     assert proc.returncode == 0, f"{proc.stderr}"
     assert dispatches == [], f"断路器命中后不该 dispatch → {dispatches}"
     assert "**结论**：dispatch=0 · 无漂移=0 · 断路器跳过=4" in summary, f"{summary!r}"
-    assert summary.count("断路器：") == 5 and "不可恢复的终态" in proc.stdout, f"{summary!r}"
+    assert summary.count("断路器：") == 4 and "不可恢复的终态" in proc.stdout, f"{summary!r}"
     assert "gh workflow run" in proc.stdout and "gh workflow run" in summary, (
         "跳闸必须给出**人工出口**（跳闸而不给出路 = 把机制变成黑箱）"
     )
@@ -802,7 +798,7 @@ def test_query_failure_fails_open_with_warning(tmp_path):
         f"查询失败必须 fail-open 照旧补部署（本检查出错绝不停掉对账）→ {dispatches}"
     )
     assert "::warning::" in proc.stdout, "判据不可用必须出声（warning），不许静默"
-    assert "判定失败=5" in summary, f"{summary!r}"
+    assert "判定失败=4" in summary, f"{summary!r}"
 
 
 def test_git_history_loss_fails_open_not_silent(tmp_path):
@@ -816,7 +812,7 @@ def test_git_history_loss_fails_open_not_silent(tmp_path):
     assert sorted(dispatches) == sorted(DEPLOY_WF.values()), (
         f"git 判不了时必须 fail-open（按兜底补部署）→ {dispatches}\n{proc.stdout}"
     )
-    assert "判定失败=5" in summary and "::warning::" in proc.stdout, f"{summary!r}"
+    assert "判定失败=4" in summary and "::warning::" in proc.stdout, f"{summary!r}"
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -829,21 +825,21 @@ def test_new_leg_whose_workflow_is_not_on_main_is_skipped_loudly(tmp_path):
     **实测**（issue #5668 的 PR 首轮，run 36251452618）：没有这条前置判据时
     `gh workflow run bmini-h5-publish.yml --ref main` 返回
     「HTTP 404: workflow … not found on the default branch」⇒ `set -euo pipefail` 下
-    **整个对账 step 非零退出** —— 而它同轮判对的其它四条腿被一起染红。
+    **整个对账 step 非零退出** —— 而它同轮判对的其它三条腿被一起染红。
 
     ⇒ 判据三面：① 该腿**不 dispatch**；② **出声**（`::warning::` + summary 明写原因与去向）；
-    ③ 其它四条腿照常补部署、整步 rc=0（一个刚落地的腿不许让对账机制本身停摆）。
+    ③ 其它三条腿照常补部署、整步 rc=0（一个刚落地的腿不许让对账机制本身停摆）。
     """
     fx = commit_repos(tmp_path, drift_paths=ALL_DRIFT_PATHS,
                       absent_workflows=("bmini-h5-publish.yml",))
     others = sorted(w for w in DEPLOY_WF.values() if w != "bmini-h5-publish.yml")
-    # 基准 = C1（代码提交 C2 之前）⇒ 自上次成功部署起五条腿**都有**漂移，缺了前置判据就会去 dispatch
+    # 基准 = C1（代码提交 C2 之前）⇒ 自上次成功部署起四条腿**都有**漂移，缺了前置判据就会去 dispatch
     proc, summary, dispatches = run_reconcile(
         tmp_path, fx["repo"], runs_all(fx["C1"], "success"),
         absent_workflows=("bmini-h5-publish.yml",), head7=fx["head7"],
     )
     assert proc.returncode == 0, f"新增腿尚未在 main 上时不许让整步红 → {proc.stdout}\n{proc.stderr}"
-    assert sorted(dispatches) == others, f"其它四条腿必须照常补部署 → {dispatches}"
+    assert sorted(dispatches) == others, f"其它三条腿必须照常补部署 → {dispatches}"
     assert "::warning::" in proc.stdout and "不在 main 上" in proc.stdout, (
         f"必须出声（warning + 原因）→ {proc.stdout}"
     )

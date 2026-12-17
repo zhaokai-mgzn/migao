@@ -549,6 +549,6 @@ describe('用户可见文案不得含内部词汇 · 车间现场端 worker-h5�
     expect(r1, 'R1（接口/协议细节）规则必须在').toBeTruthy()
     expect(r1!.test(toCandidate('服务端忙不过来，请过一会儿再按一次')), 'R1 必须判红「服务端」这类开发术语').toBe(true)
     expect(r1!.test(toCandidate('系统忙不过来，请过一会儿再按一次')), '换成用户视角的话必须不红').toBe(false)
-    expect(WORKER_H5_ROOT.endsWith('worker-h5'), `扫描根必须指向车间现场端：${WORKER_H5_ROOT}`).toBe(true)
+    expect(WORKER_H5_ROOT.endsWith('report-h5'), `扫描根必须指向车间现场端：${WORKER_H5_ROOT}`).toBe(true)
   })
 })

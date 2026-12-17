@@ -16,9 +16,8 @@
 | `windows-manifest` | `{app}/terminal/latest.json` | 200 + 字段齐 / `sha256` 64 位 / `size` > 0 / 载荷对得上 |
 | `android-manifest` | `{app}/terminal/android/latest.json` | 同上 + `versionCode` 正整数（单调递增的比较依据） |
 | `bmini-report-page` | `{app}/b/report/` | 200 + `text/html`（扫码 302 的落点） |
-| `worker-h5-page` | `{app}/b/report/` | 200（兼容期工人端） |
 | `shortlink-json-contract` | `{app}/s/<未知码>/json` | **404 + `application/json` + `{"error":"not_found"}`** |
-| `security-headers` | 上述各面 | HSTS + nosniff（`/b/report/` `/b/report/` 另要 CSP） |
+| `security-headers` | 上述各面 | HSTS + nosniff（`/b/report/` 另要 CSP） |
 | `tenant-binding` | `{app}/s/<工人短码>` + `/o/<加工单短码>` | 302 落点里 `tenant_code` == 入参企业编码 |
 | `shortlink-json-parity` | `{app}/s/<工人短码>/json` | 与 302 面**同一份** token（A 档拿到旧 token = 报工失败） |
 
@@ -368,7 +367,6 @@ def main(argv: list[str]) -> int:
     print("\n[3] 小程序 / H5 面（扫码落点）")
     for name, path, want_csp in (
         ("bmini-report-page", "/b/report/", True),
-        ("worker-h5-page", "/b/report/", True),
     ):
         status, headers, _, error = _request(app + path, args.timeout)
         if status is None:

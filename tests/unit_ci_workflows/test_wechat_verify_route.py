@@ -195,7 +195,7 @@ def _static_fs() -> set[str]:
         "b/index.html",
         "b/js/app.js",
         "w/index.html",
-        "w/src/render.mjs",
+        "b/report/src/render.mjs",
         "terminal/latest.json",
     }
 
@@ -283,7 +283,7 @@ def test_serve_scan_txt_present_and_missing():
 
 
 def test_serve_does_not_hijack_namespaces():
-    """判据 2：正则只吃根下单段 ⇒ `/b/…` `/w/…` `/terminal/…` 的语义不因这条面而变。"""
+    """判据 2：正则只吃根下单段 ⇒ `/b/…` `/b/report/…` `/terminal/…` 的语义不因这条面而变。"""
     block = _app_block(_read(NGINX_CONF))
     files = _static_fs()
 
@@ -294,7 +294,7 @@ def test_serve_does_not_hijack_namespaces():
     # `/b/` 里的 .txt 仍按 bmini 自己的 fallback（不是根 index.html，也不是 404）
     assert _serve(block, files, "/b/orders/x.txt") == (200, "b/index.html")
     # 工人端静态资源不受影响
-    assert _serve(block, files, "/w/src/render.mjs") == (200, "w/src/render.mjs")
+    assert _serve(block, files, "/b/report/src/render.mjs") == (200, "b/report/src/render.mjs")
     assert _serve(block, files, "/terminal/latest.json") == (200, "terminal/latest.json")
 
 

@@ -109,7 +109,7 @@ class PositionDetailFieldsTest {
 
     /** 前端共享标签表的路径（仓根相对）—— 从真源**现取**，不在本文件另抄键名。 */
     private static final Path FRONTEND_SPEC_MODULE =
-            Path.of("..", "..", "frontend", "worker-h5", "src", "position-spec.mjs");
+            Path.of("..", "..", "frontend", "bmini-app", "report-h5", "src", "position-spec.mjs");
 
     private static final Pattern FRONTEND_SPEC_ARRAY =
             Pattern.compile("POSITION_SPEC_KEYS\\s*=\\s*\\[(.*?)\\n\\]", Pattern.DOTALL);

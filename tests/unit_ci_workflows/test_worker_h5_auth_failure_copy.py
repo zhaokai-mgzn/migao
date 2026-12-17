@@ -66,9 +66,9 @@ from functools import lru_cache
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-API = REPO_ROOT / "frontend" / "worker-h5" / "src" / "api.mjs"
-PAYLOADS = REPO_ROOT / "frontend" / "worker-h5" / "tests" / "worker-h5-6747-login-payloads.mjs"
-CASE_FILE = REPO_ROOT / "frontend" / "worker-h5" / "tests" / "worker-h5-6747-auth-failed-copy.test.mjs"
+API = REPO_ROOT / "frontend" / "bmini-app" / "report-h5" / "src" / "api.mjs"
+PAYLOADS = REPO_ROOT / "frontend" / "bmini-app" / "report-h5" / "tests" / "worker-h5-6747-login-payloads.mjs"
+CASE_FILE = REPO_ROOT / "frontend" / "bmini-app" / "report-h5" / "tests" / "worker-h5-6747-auth-failed-copy.test.mjs"
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "worker-h5-tests.yml"
 
 #: 改前 401 通道里那句**错归因**兜底（病灶 b）——413 字符以内的形态；它是本守卫要挡住的对象。

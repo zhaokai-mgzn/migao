@@ -52,7 +52,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_ROOTS = (
     REPO_ROOT / "backend" / "admin-api" / "src",
     REPO_ROOT / "frontend" / "admin-web" / "src",
-    REPO_ROOT / "frontend" / "worker-h5" / "src",
+    REPO_ROOT / "frontend" / "bmini-app" / "report-h5" / "src",
 )
 
 SCHEMA_SQL = REPO_ROOT / "backend" / "admin-api" / "src" / "main" / "resources" / "db" / "init" / "schema.sql"
