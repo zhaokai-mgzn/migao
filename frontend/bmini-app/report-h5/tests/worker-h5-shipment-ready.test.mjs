@@ -41,7 +41,7 @@ import { createShipmentApp, SHIPMENT_LOGIN_HREF } from '../src/shipment-app.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const H5_SRC = path.join(HERE, '..', 'src')
-const PRINT_MEDIA = path.join(HERE, '..', '..', 'admin-web', 'src', 'lib', 'print-media.json')
+const PRINT_MEDIA = path.join(HERE, '..', '..', '..', 'admin-web', 'src', 'lib', 'print-media.json')
 
 /** 服务端列表行夹具（**全部套已完工**；字段面 = `WorkerShipmentReadyService.rowView`）。 */
 const READY_ROW = {

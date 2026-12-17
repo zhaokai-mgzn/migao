@@ -3,7 +3,7 @@
 
 ## 病根（实测，不是推断）
 
-车间现场端 `frontend/worker-h5/`（线上 `https://app.migaozn.com/w/`）登录页在**认证失败**时
+车间现场端 `frontend/bmini-app/report-h5/`（线上 `https://app.migaozn.com/w/`）登录页在**认证失败**时
 把服务端**已经给出的确定原因**说成泛化话术，或干脆只给一句判定、不说该干什么：
 
 | # | 场景 | 改前屏上（逐字） | 为什么要紧 |
@@ -12,7 +12,7 @@
 | b | `401` 但响应体没带可读原因 / 非 JSON | `登录已失效，请重新用工号 + PIN 登录` | 对**刚按下登录按钮**的工人是错归因：他没"失效"，他是**打错了** |
 | c | 任何非 401 失败且响应体没 message | `操作没成功（请再试一次；若反复如此请找管理员）` | 「**请再试一次**」⇒ 打了错 PIN 的工人**反复重试**，而不是去核对工号 / PIN |
 
-生产实测（2026-10-11，可复制；数据集单一源 = `frontend/worker-h5/tests/worker-h5-6747-login-payloads.mjs`）::
+生产实测（2026-10-11，可复制；数据集单一源 = `frontend/bmini-app/report-h5/tests/worker-h5-6747-login-payloads.mjs`）::
 
     curl -s -X POST https://app.migaozn.com/api/worker/login -H 'Content-Type: application/json' \\
       -d '{"workerNo":"wuitest","pin":"wrongpin","enterpriseCode":"migao"}'
@@ -23,16 +23,16 @@
 
 ## 本守卫锁什么（全部按**源文本**判，不跑 Node —— CI 的 `ci-workflow-tests` 腿没有 Node）
 
-1. **实现里那条通道存在**：`frontend/worker-h5/src/api.mjs` 里 401 的 `AUTH_FAILED` 分流
+1. **实现里那条通道存在**：`frontend/bmini-app/report-h5/src/api.mjs` 里 401 的 `AUTH_FAILED` 分流
    （`payload?.error?.code === AUTH_FAILED`）**带**认证话术（`authFailureMessage(...)`）；
 2. **改前的病态行不得回来**：`?? '登录已失效，请重新用工号 + PIN 登录'` 这个 401 兜底字面
    一旦重新出现在 401 通道里，就是 (b) 那个错归因形态 ⇒ 判红（#6747 之后它只剩在
    「非 AUTH_FAILED 且服务端给了 message」的对照路径上）；
 3. **服务端真值与前端兜底判定同源**：`api.mjs` 里那句兜底判定必须与**生产响应体**里的
    `message` 逐字相同（不许前端自己发明第二句）；
-4. **判据真的接上去**：`frontend/worker-h5/tests/worker-h5-6747-auth-failed-copy.test.mjs`
+4. **判据真的接上去**：`frontend/bmini-app/report-h5/tests/worker-h5-6747-auth-failed-copy.test.mjs`
    必须存在、必须声明 `case_ids:`、且 `.github/workflows/worker-h5-tests.yml` 的
-   `node --test frontend/worker-h5/tests/*.test.mjs` 必须覆盖它（glob 认 `*.test.mjs`
+   `node --test frontend/bmini-app/report-h5/tests/*.test.mjs` 必须覆盖它（glob 认 `*.test.mjs`
    ⇒ 文件名形态本身就是接线判据）；
 5. **判别力自证（注入式）**：把**改前的三种形态**分别注入真实的 `api.mjs` 文本 ⇒
    检查器必须各自判红；未注入的真实文件必须判绿（正反对照，杜绝"不会红的空断言"）；
@@ -48,7 +48,7 @@
    **未登记即红**、台账**只许缩短**（判别力另有注入式自证）。
 
 **已知边界（照实登记）**：本守卫判的是**源文本形态**，不是"那段代码跑起来会输出什么"——
-后者由实例判据 `frontend/worker-h5/tests/worker-h5-6747-auth-failed-copy.test.mjs`（真跑到
+后者由实例判据 `frontend/bmini-app/report-h5/tests/worker-h5-6747-auth-failed-copy.test.mjs`（真跑到
 `createApi().login()` 的 401 路径）在 `worker-h5 unit tests (node --test)` 腿上承担；
 两侧互指、不互为副本（本守卫**不执行** node）。
 
@@ -66,9 +66,9 @@ from functools import lru_cache
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-API = REPO_ROOT / "frontend" / "worker-h5" / "src" / "api.mjs"
-PAYLOADS = REPO_ROOT / "frontend" / "worker-h5" / "tests" / "worker-h5-6747-login-payloads.mjs"
-CASE_FILE = REPO_ROOT / "frontend" / "worker-h5" / "tests" / "worker-h5-6747-auth-failed-copy.test.mjs"
+API = REPO_ROOT / "frontend" / "bmini-app" / "report-h5" / "src" / "api.mjs"
+PAYLOADS = REPO_ROOT / "frontend" / "bmini-app" / "report-h5" / "tests" / "worker-h5-6747-login-payloads.mjs"
+CASE_FILE = REPO_ROOT / "frontend" / "bmini-app" / "report-h5" / "tests" / "worker-h5-6747-auth-failed-copy.test.mjs"
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "worker-h5-tests.yml"
 
 #: 改前 401 通道里那句**错归因**兜底（病灶 b）——413 字符以内的形态；它是本守卫要挡住的对象。
@@ -143,7 +143,7 @@ def _determination_phrases(code: str) -> set[str]:
 def _production_auth_failed_message() -> str:
     """生产响应体里 `AUTH_FAILED` 的那句 `message`（用例数据集 = 逐字实测，见文件头）。
 
-    取法 = **字符串操作**（本仓 `frontend/worker-h5/tests/worker-h5-6747-login-payloads.mjs` 的写法
+    取法 = **字符串操作**（本仓 `frontend/bmini-app/report-h5/tests/worker-h5-6747-login-payloads.mjs` 的写法
     固定为一行 `error: { code: 'AUTH_FAILED', message: '<逐字>' }`）⇒ 不引第二套解析器。
     """
     text = PAYLOADS.read_text(encoding="utf-8")
@@ -157,7 +157,7 @@ def _production_auth_failed_message() -> str:
 def _mentions_auth_failed_code(branch: str) -> bool:
     """401 分支里是否点名了服务端的 `AUTH_FAILED`（`payload.error.code`）。
 
-    为什么两种形态都收：2026-12-14 把 `frontend/worker-h5/src` 从 `?.` / `??` 降级到
+    为什么两种形态都收：2026-12-14 把 `frontend/bmini-app/report-h5/src` 从 `?.` / `??` 降级到
     **Chrome 78 能执行的语法**（Android 6 一体机 WebView 78 现场黑屏，主仓 PR #9804），
     源码里 `payload?.error?.code` 变成了
     `(payload == null ? void 0 : (payload.error == null ? void 0 : payload.error.code))`。
@@ -178,7 +178,7 @@ def copy_defects(
 ) -> list[str]:
     """把「登录失败文案」这一类的坏形态判红（纯函数，便于注入式自证）。
 
-    :param api_text: `frontend/worker-h5/src/api.mjs` 的源文本（真实文件或注入后的副本）
+    :param api_text: `frontend/bmini-app/report-h5/src/api.mjs` 的源文本（真实文件或注入后的副本）
     :param auth_failed_message: 生产 `AUTH_FAILED` 响应体里的 `message`（逐字）
     :param workflow_text: 判据 ⑤ 读的 workflow 源文本。**缺省 = 读真实文件**
         （= 生产判定路径，由 `test_real_source_has_no_login_failure_copy_defect` 走）；
@@ -230,8 +230,8 @@ def copy_defects(
         if not any(ln.lstrip().startswith(('# case_ids', '// case_ids', '* case_ids', '#case_ids')) for ln in head):
             problems.append("实例判据文件前 50 行没有 `case_ids:` 声明（QA Growth Gate 会 block）")
     wf = WORKFLOW.read_text(encoding="utf-8") if workflow_text is None else workflow_text
-    if "node --test frontend/worker-h5/tests/*.test.mjs" not in wf:
-        problems.append("worker-h5-tests.yml 不再跑 `node --test frontend/worker-h5/tests/*.test.mjs`（实例判据会退回死文件）")
+    if "node --test frontend/bmini-app/report-h5/tests/*.test.mjs" not in wf:
+        problems.append("worker-h5-tests.yml 不再跑 `node --test frontend/bmini-app/report-h5/tests/*.test.mjs`（实例判据会退回死文件）")
 
     return problems
 
@@ -328,8 +328,8 @@ def test_injection_unwired_case_file_is_red() -> None:
     """
     wf = WORKFLOW.read_text(encoding="utf-8")
     broken = wf.replace(
-        "node --test frontend/worker-h5/tests/*.test.mjs",
-        "node --test frontend/worker-h5/tests/worker-h5-api.test.mjs",
+        "node --test frontend/bmini-app/report-h5/tests/*.test.mjs",
+        "node --test frontend/bmini-app/report-h5/tests/worker-h5-api.test.mjs",
     )
     assert broken != wf, "变异注入没生效"
     problems = copy_defects(_api_text(), _production_auth_failed_message(), workflow_text=broken)

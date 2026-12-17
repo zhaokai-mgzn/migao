@@ -14,7 +14,7 @@
  *
  * ## 口径（与 `/w/` 逐条对齐）
  *
- * | 项 | 值（真值 = `frontend/worker-h5/src/render.mjs::loginView`） |
+ * | 项 | 值（真值 = `frontend/bmini-app/report-h5/src/render.mjs::loginView`） |
  * |---|---|
  * | 标题 | {@link WORKER_LOGIN_TITLE} |
  * | 副标题 | {@link WORKER_LOGIN_SUBTITLE} |

@@ -34,7 +34,7 @@
 | 5 | `/terminal` 回 200（不是 301）⇒ `rc=1` | 裸前缀落 SPA fallback ⇒ 红 |
 | 6 | `/download` 200 但正文不含真页面标记（SPA fallback）⇒ `rc=1` | 只看状态码 ⇒ 红（线上真有这一页） |
 | 7 | 未知短码 `/s/<码>/json` 回 200 ⇒ `rc=1` | 小程序的 A 档会把未知码当有效码 ⇒ 红 |
-| 8 | 缺 HSTS（`/w/`）⇒ `rc=1` | 会话摆在 localStorage，缺 HSTS = 可降级 ⇒ 红 |
+| 8 | 缺 HSTS（`/b/report/`）⇒ `rc=1` | 会话摆在 localStorage，缺 HSTS = 可降级 ⇒ 红 |
 | 9 | 工人短码落点是**别家**企业 ⇒ `rc=1`（数据边界） | 只判 302 不判归属 ⇒ 红 |
 | 10 | worker 短码 `302` 的 token 与 `/s/<码>/json` 不一致 ⇒ `rc=1` | A 档拿到旧 token ⇒ 红 |
 | 11 | 缺 `--enterprise-code` ⇒ `rc=3`，但静态面**照跑**（不因缺配置而少判） | 直接 exit 3 什么都不判 ⇒ 红 |
@@ -171,7 +171,7 @@ class _Stub(BaseHTTPRequestHandler):
                 }
                 body.update(cfg["manifest_overrides"])
                 self._send(200, json.dumps(body).encode(), content_type="application/json")
-        elif path in ("/b/report/", "/w/"):
+        elif path in ("/b/report/",):
             self._send(200, b"<html>page</html>")
         elif path.startswith("/s/") and path.endswith("/json"):
             code = path[len("/s/"):-len("/json")]
@@ -261,14 +261,12 @@ def test_green_when_every_face_is_complete(stub):
         "windows-manifest",
         "android-manifest",
         "bmini-report-page",
-        "worker-h5-page",
         "shortlink-json-contract",
         "shortlink-json-parity",
         "tenant-binding-worker",
         "tenant-binding-order",
         "headers-site-download",
         "headers-b-report",
-        "headers-w",
     ):
         assert name in out.stdout, f"判据 `{name}` 没出现在输出里：\n{out.stdout}"
 
@@ -324,7 +322,7 @@ def test_red_when_unknown_shortlink_json_is_200(stub):
 
 
 def test_red_when_hsts_is_missing(stub):
-    """判据 8：`/w/` 缺 HSTS ⇒ rc=1（三个前端都把会话摆在 localStorage）。"""
+    """判据 8：`/b/report/` 缺 HSTS ⇒ rc=1（三个前端都把会话摆在 localStorage）。"""
     _Stub.cfg["headers"] = False
     out = _run(stub, "--enterprise-code", ENTERPRISE_CODE, "--worker-code", WORKER_CODE)
     assert out.returncode == 1, f"{out.stdout}"

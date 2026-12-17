@@ -44,7 +44,7 @@
 | **商家小程序** | `frontend/bmini-app` | 商家 / 员工 | 生意管家移动版、经营一屏、移动坐席、工人工作台（H5 `/b/` 与小程序双编译） |
 | **员工端 H5 / 安卓终端** | `frontend/bmini-app` 的 H5 编译 | 车间工人 | 扫码报工、入库、发货、返工、计件；安卓一体机 / 手持标签机 |
 
-> `frontend/worker-h5`（线上 `/w/`）只服务**已印出的纸码**，处于兼容期、不再新增功能；
+> `frontend/bmini-app/report-h5`（线上 `/b/report/`）只服务**已印出的纸码**，处于兼容期、不再新增功能；
 > 新的工人面统一做在 `frontend/bmini-app`。
 >
 > ⚠️ **C 端顾客小程序已下线**（2026-11-26 用户裁定，issue #9233）：`frontend/mini-app` 已整目录删除，
@@ -181,7 +181,7 @@ migao/
 ├── frontend/
 │   ├── admin-web/                 # 生意管家后台 + 官网（Next.js）
 │   ├── bmini-app/                 # 商家小程序 + 员工端 H5（Taro 双编译）
-│   └── worker-h5/                 # 兼容期旧工人端静态页（/w/，不再新增功能）
+│   └── worker-h5/                 # 兼容期旧工人端静态页（/b/report/，不再新增功能）
 ├── deploy/                        # SWAS 部署脚本 / compose / nginx
 ├── docs/                          # wiki / design / deployment / testing / api / sql
 ├── tests/                         # 单元工作流守卫 / E2E / smoke
@@ -278,7 +278,7 @@ CI 只跑测试与部署编排。
 | `deploy-admin-api` | push main（`backend/admin-api/**`、`deploy/swas/**`）/ tag | 测试 → 服务器侧构建 → 部署 → post-deploy 冒烟 |
 | `deploy-ai-agent-service` | push main（`backend/ai-agent-service/**`）/ tag | 同上 |
 | `deploy-frontend` | push main（`frontend/admin-web/**`）/ tag | tsc + vitest → 构建 → 部署 + 域名探测 |
-| `worker-h5-publish` / `bmini-h5-publish` | 定时 / 手动 | 静态 H5 发布腿（`/w/` 兼容期旧页、`/b/` 员工端） |
+| `worker-h5-publish` / `bmini-h5-publish` | 定时 / 手动 | 静态 H5 发布腿（`/b/report/` 兼容期旧页、`/b/` 员工端） |
 | `terminal-publish` | 手动（需 Release tag） | 安卓终端安装包发布 |
 | `release` | 手动 | 打 semver tag + Release notes |
 | `deploy-prod` | 手动（生产审批） | 受控发布（尚未启用） |

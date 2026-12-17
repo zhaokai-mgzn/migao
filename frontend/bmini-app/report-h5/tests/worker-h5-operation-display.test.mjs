@@ -10,7 +10,7 @@
 // 另有一处**独立缺陷**：`doneNotice` 的「待报工序：」只拼 `logical_name` ⇒ **丢部位**
 // （`打卷 · 布帘` 显示成 `打卷`），而回执的 `next_operation` 本来就带 `position`。
 //
-// 判据：本文件直接**执行**共享模块 `frontend/worker-h5/src/shared/operation-display.mjs`
+// 判据：本文件直接**执行**共享模块 `frontend/bmini-app/report-h5/src/shared/operation-display.mjs`
 // （worker-h5 的 `render.mjs` import 的就是它 —— 位置由 issue #6306 的树内迁移确定）
 // + 端到端断言渲染出来的 HTML。
 

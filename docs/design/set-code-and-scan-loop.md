@@ -459,8 +459,8 @@ infer_next(set, scanned_order_item_id):
 >   `done_at` / `done_qty` / 计件、端点、请求体、幂等键、全部 DOM id / class —— **一个都没改**（语义裁定仍是 #4967 的
 >   「扫码 = 推进进度 + 记计件」，本轮只统一**叫什么**）。
 > - §4.1 表格与本节末的【开工】/【领活】是 #4967 当时的留痕，**按仓库惯例保留**；本块是叠在它们之上的日期化改判。
-> - 判据载体：`frontend/worker-h5/tests/worker-h5-page.test.mjs`（按钮）· `frontend/worker-h5/tests/worker-h5-operation-display.test.mjs`
->   （回执句尾）· `frontend/worker-h5/tests/worker-h5-scan-complete.test.mjs`（状态列）·
+> - 判据载体：`frontend/bmini-app/report-h5/tests/worker-h5-page.test.mjs`（按钮）· `frontend/bmini-app/report-h5/tests/worker-h5-operation-display.test.mjs`
+>   （回执句尾）· `frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs`（状态列）·
 >   `frontend/bmini-app/tests/worker-scan-report-copy-same-source.test.ts`（跨面同源守卫，白名单收掉、BANNED 扩充）。
 
 ### 4.1 A 模式的闭环一屏
@@ -504,7 +504,7 @@ infer_next(set, scanned_order_item_id):
 > ⚠️ **2026-10-10 改判（issue #6635 / #6638，用户逐字「工人无法选取某个工序报工，因为工序不是固定顺序的」）**：
 > 上面那句「不是这道？改」**已撤** —— 改成**正常的工序选择器**（标题「选工序（点哪道就领哪道）」；
 > 候选 = 系统推断那道（**显式选中**）+ 全部备选；点别的候选 = 既有一键改（归属仍由服务端校验），
-> 点已选中那道 = 不发请求）。把正常动作写成「例外」入口是错的。两个工人面（`/w/` 与 B 端 H5）
+> 点已选中那道 = 不发请求）。把正常动作写成「例外」入口是错的。两个工人面（`/b/report/` 与 B 端 H5）
 > **逐字同源**，判据 = 用例 PG-018（改一侧不改另一侧 ⇒ 红）。上面原文只作沿革保留。
 
 #### 🔴 §4.1 改判块（2026-09-21，issue #4967，用户逐字裁定①；**登记，不是删掉原文**）
@@ -528,7 +528,7 @@ infer_next(set, scanned_order_item_id):
   （解析响应**追加** `set_overview`，**只加不改**）·
   `backend/admin-api/src/main/java/com/migao/admin/controller/WorkerProductionController.java`（端点语义 javadoc）。
   🔴 **路径名 `/scan/complete` 刻意不改**（冻结契约：两处客户端 + 幂等端点标识都按它落证）。
-- 前端：`frontend/worker-h5/src/render.mjs`（按钮 + `overviewView`）·
+- 前端：`frontend/bmini-app/report-h5/src/render.mjs`（按钮 + `overviewView`）·
   `frontend/bmini-app/src/pages/production/index/index.tsx`（扫码屏按钮 + 本套明细）·
   `frontend/bmini-app/src/services/productionService.ts`（`ScanSetOverviewView` 类型）。
 - **单一口径**：本套明细**只**由解析面算一份（`setOverview`，与推断/进度/卡点同源），
@@ -781,7 +781,7 @@ C4 注入式自证 —— 将来给该表加唯一约束 ⇒ 该守卫红）。
 
 **⑤ 幂等键自身的边界（跨刷新 / 换屏 / 换设备**会**换键）**
 
-键 = 请求头 `X-Client-Request-Id`，**由客户端生成**（`frontend/worker-h5/src/app.mjs` 的 `newRequestId`；
+键 = 请求头 `X-Client-Request-Id`，**由客户端生成**（`frontend/bmini-app/report-h5/src/app.mjs` 的 `newRequestId`；
 服务端从不生成键），**只有内存一份**（`state.view.__requestId`）+ 一个**未确认提交**的
 `localStorage` 单槽（`PENDING_REQUEST_KEY`，issue #4814 起）⇒ 刷新 / 换屏 / 换设备 / 换浏览器
 **都可能换键**；只有「同屏重试」与「同一工人 + 同一张码 + 上次未获答复」才复用。逐条边界登记在
@@ -1184,7 +1184,7 @@ Case Trust 判红）。真值源落点：
 `backend/admin-api/src/main/java/com/migao/admin/mapper/ProcessingPositionOperationMapper.java` ·
 `backend/admin-api/src/main/java/com/migao/admin/service/ProductionScanService.java` ·
 `backend/admin-api/src/main/java/com/migao/admin/controller/WorkerProductionController.java` ·
-`frontend/worker-h5/src/render.mjs` ·
+`frontend/bmini-app/report-h5/src/render.mjs` ·
 `frontend/bmini-app/src/pages/production/index/index.tsx` ·
 `frontend/bmini-app/src/services/productionService.ts`。
 

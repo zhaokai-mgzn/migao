@@ -2,7 +2,7 @@
 //
 // 🔴 **纯空白串 = 「没填」，不是 0**（issue #7002）。
 //
-// 病（`origin/main` 实测，坐标 = `frontend/worker-h5/src/position-spec.mjs::formatSpecValue`）：
+// 病（`origin/main` 实测，坐标 = `frontend/bmini-app/report-h5/src/position-spec.mjs::formatSpecValue`）：
 // 数值路径只挡了空串（`value !== ''`），而 `Number('   ') === 0`
 // ⇒ 商家**没填**的部位规格（`'   '`）被编成 `0`（`format: 'm'` 时是 `0.000`），
 // 而同一模块 `dataOr('   ')` ⇒ `—` ⇒ **同模块两个口径自相矛盾**。

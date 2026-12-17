@@ -5,14 +5,14 @@
  * ## 为什么从「跨面同源」收缩成「单面」
  *
  * 原判据是**过渡期守卫**：小程序工人工作台（`frontend/bmini-app/src/pages/worker/home/index.tsx`）
- * 与 H5 扫码页（`frontend/worker-h5/src/render.mjs`）各写一份字面量、**没有任何 import 关系**
+ * 与 H5 扫码页（`frontend/bmini-app/report-h5/src/render.mjs`）各写一份字面量、**没有任何 import 关系**
  * ⇒ 改一侧漏另一侧时没有任何东西会红，故当时**逐字钉住两面**。文件头原文已写明它的**寿命**：
  * 「下架该批页面时，同步移除或收缩本文件（那时两个面里只剩 H5 一个 ⇒ 本文件的跨面比较失去对象，
  * 应退化为 H5 单面的文案判据）」。
  *
  * 🔴 2026-10-14（issue #6868 实现包 D1）兑现了这条：用户逐字「**没有用处的页面就直接删了**」⇒
  * 小程序侧报工页（`frontend/bmini-app/src/pages/production/index/**`）整页删除、工人工作台的
- * 「扫码报工」主按钮一并删除（删页后它是死链）⇒ `frontend/worker-h5` 是工人报工的**唯一实现**。
+ * 「扫码报工」主按钮一并删除（删页后它是死链）⇒ `frontend/bmini-app/report-h5` 是工人报工的**唯一实现**。
  * 本文件据此**收缩为 H5 单面**：删掉跨面比较（`SAME_SOURCE_STRINGS` / 小程序副标题锚 /「两面同源」
  * 那条判据）与「只改一侧 ⇒ 红」的注入红证；**保留** H5 的标题 / 副标题 / 回执逐字断言、旧口径
  * （`领活` / `领走`）代码面零命中、以及注入式红证（改回旧串 ⇒ 红）。
@@ -28,7 +28,7 @@
  *
  * ## 边界（照实登记）
  *
- * - 射程 = `frontend/worker-h5` 的两个工人可见文件（`render.mjs` / `machine.mjs`）；
+ * - 射程 = `frontend/bmini-app/report-h5` 的两个工人可见文件（`render.mjs` / `machine.mjs`）；
  *   `docs/` / `.github/cases/` / `acceptance/` 是留痕，不在面内。
  * - 记账口径（issue #4967「扫码 = 开工/领活 ⇒ 记账时点 / `started_at` / `done_at` 语义」）
  *   与端点 / 字段名 / 内部标识 **一字未动** —— 本守卫只判**可见文案**。
@@ -44,9 +44,9 @@ import { join } from 'path'
 const REPO_ROOT = join(__dirname, '..', '..', '..')
 
 /** H5 扫码页（扫纸上的部位码后的落点） */
-const WorkerH5Render = 'frontend/worker-h5/src/render.mjs'
+const WorkerH5Render = 'frontend/bmini-app/report-h5/src/render.mjs'
 /** H5 机台页（一体机常驻扫码；同一句「本套工序都已报工」回执） */
-const WorkerH5Machine = 'frontend/worker-h5/src/machine.mjs'
+const WorkerH5Machine = 'frontend/bmini-app/report-h5/src/machine.mjs'
 
 function read(rel: string): string {
   return readFileSync(join(REPO_ROOT, rel), 'utf8')

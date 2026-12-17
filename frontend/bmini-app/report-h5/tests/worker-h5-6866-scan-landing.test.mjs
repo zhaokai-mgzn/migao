@@ -3,7 +3,7 @@
 // 工人端 H5 —— **已登录工人扫部位码落地 `/w/?t=<码>` 必须自己解析**（issue #6866）。
 //
 // 病灶（现场，2026-10-14）：唯一消费 URL 码的地方是**登录成功**那一支
-// （`frontend/worker-h5/src/app.mjs` 的 `wh5-login` 处理器 → `doScan`）；`boot()` 在**已有 session**
+// （`frontend/bmini-app/report-h5/src/app.mjs` 的 `wh5-login` 处理器 → `doScan`）；`boot()` 在**已有 session**
 // 时只拉 `current-worker` + `/me`，**从不读 `?t=`**。工人会话闲置默认 30 天（`#6473`）⇒ 已登录是常态
 // ⇒ 主路径失效，现场读作「扫了还要再输一遍单号」（与设计 `docs/design/worker-h5-scan-and-report.md`
 // §0.2「一次扫码 = 1 步」相反）。

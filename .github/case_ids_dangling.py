@@ -45,7 +45,7 @@
 ## 边界（照实登记，§19.1）
 
 - 扫描面 = `growth_gate._is_test_file` 的同一口径（`.py` / `.java` / `.ts` / `.tsx` 且文件名含 test/spec）
-  ⇒ `.mjs` / `.js` 判据（`frontend/worker-h5/tests/*.test.mjs`）**不在**面内（与阻塞型判据的口径一致）；
+  ⇒ `.mjs` / `.js` 判据（`frontend/bmini-app/report-h5/tests/*.test.mjs`）**不在**面内（与阻塞型判据的口径一致）；
 - `case_ids:` 的解析规则（前 50 行 / 首个声明 / 注释起始）**全部沿用** `extract_case_ids`，本工具不改它；
 - 「最近一次改动该文件的 commit」是**文件级**读数（不是行级 blame）—— 只作**归因入口**，不作结论；
   批量合并后它可能指向那个批次提交（正是本工具要暴露的形态）。

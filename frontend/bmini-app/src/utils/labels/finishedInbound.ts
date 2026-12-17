@@ -38,7 +38,7 @@ export interface FinishedInboundView {
 }
 
 /**
- * 质检结论词 —— 与 `frontend/worker-h5/src/render.mjs` 的 `QUALITY_LABELS` **同值**：
+ * 质检结论词 —— 与 `frontend/bmini-app/report-h5/src/render.mjs` 的 `QUALITY_LABELS` **同值**：
  * 默认态说「正常」；返工 / 报废照实说，不用「合格」替服务端下结论。
  */
 export const FINISHED_QUALITY_LABELS: Record<string, string> = {

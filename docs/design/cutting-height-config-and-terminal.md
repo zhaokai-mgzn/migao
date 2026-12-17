@@ -332,8 +332,8 @@ v2 命中：先求 scope=specific 的项；**只要有一项命中**（含「命
 - **桥**：`window.migaoTerminal.capabilities` —— **壳注入、页面只读**：
   `scan.hid` / `scan.camera` / `cut.link`（`serial:<port>` / `tcp:<host:port>` / `null`）/
   `print.label`（`ble` / `null`）/ `update.channel`（`exe` / `apk`）。
-- **唯一消费方** = `frontend/worker-h5/src/render.mjs` 的 `terminalCapabilities`（纯函数，读 `state.terminal`）；
-  装配层 `frontend/worker-h5/src/app.mjs` 从全局桥读**一次**并放进 state。
+- **唯一消费方** = `frontend/bmini-app/report-h5/src/render.mjs` 的 `terminalCapabilities`（纯函数，读 `state.terminal`）；
+  装配层 `frontend/bmini-app/report-h5/src/app.mjs` 从全局桥读**一次**并放进 state。
   🔴 壳**只报能力、不决定菜单**（边界三条：不把业务搬进壳 / 不新造第二份页面真值 / 不按工人账号拆菜单）。
 - **三态**（少一态就会出两个方向的事故）：
 
@@ -350,9 +350,9 @@ v2 命中：先求 scope=specific 的项；**只要有一项命中**（含「命
   「这台机器上有没有那台机器」—— 藏一个入口，不挡活。
 - **收敛**：`cut.link` 缺席 ⇒ 不渲染「裁高计算」入口；`print.label` 缺席 ⇒ 不渲染「打印入库标签」。
   （2026-11-05，issue #8683：入口与屏上标题都去掉端名「（一体机）」—— 手持标签机现在也能进这页，端名即错误陈述。）
-  **下发**：`/w/` 侧至今**没有任何下发动作面**（本次裁定①「下发先不做」，§7.1）⇒ 本单不新增下发；
+  **下发**：`/b/report/` 侧至今**没有任何下发动作面**（本次裁定①「下发先不做」，§7.1）⇒ 本单不新增下发；
   Android 侧串口下发属终端仓（issue #8609 的 A 包）。
-- **判据** = `frontend/worker-h5/tests/worker-h5-8609-capabilities.test.mjs`（四条判据 + 三条类级元守卫；
+- **判据** = `frontend/bmini-app/report-h5/tests/worker-h5-8609-capabilities.test.mjs`（四条判据 + 三条类级元守卫；
   用例 = `.github/cases/misc.yml` 的 MC-192）。
 
 ---
@@ -402,7 +402,7 @@ v2 命中：先求 scope=specific 的项；**只要有一项命中**（含「命
 | **P0-A** | 裁高配置：表 + service + controller + 默认种子 + 预览端点 | 后端新增文件（与 `CraftCalcConfig*` **同族不同文件**） |
 | **P0-B** | `routings/page.tsx` 新增第三 tab「裁高配置」（复用同一 tab/表单/预览范式） | 前端**单包独占**该文件 |
 | **P0-C** | 扫码响应补明细字段（**只加键**）+ 契约账本 | `ProductionScanService` + 契约账本 |
-| **P0-D** | 一体机页面（kiosk + 常驻扫码 + 裁高计算器） | `frontend/worker-h5` 新增文件 |
+| **P0-D** | 一体机页面（kiosk + 常驻扫码 + 裁高计算器） | `frontend/bmini-app/report-h5` 新增文件 |
 | **P0-E** | 工人端页面开关 + `/api/worker/me` + 前端守卫 + 同构判据 | worker 域 |
 | **P1（挂起）** | 下发链路（Modbus / 机台档案 / 小桥） | 见上游设计单 §3 P2/P4 |
 
@@ -441,7 +441,7 @@ v2 命中：先求 scope=specific 的项；**只要有一项命中**（含「命
   ① 闲置保护**不再生效**（一个月不碰也不过期；一周那次已经「基本不过期」，本次更远一档）
   ⇒ 共用屏上「上一个人没登出、下一个人的活记到上一个人头上」的
   **唯一护栏只剩手动「切换工人」**（`switchWorker` 仍立即失效旧会话）；
-  ② 因此一体机页面必须**常驻显示「当前工人：XXX」**、报工前身份显眼（落点 = `frontend/worker-h5`）。
+  ② 因此一体机页面必须**常驻显示「当前工人：XXX」**、报工前身份显眼（落点 = `frontend/bmini-app/report-h5`）。
 - ⚠️ **不放宽权限**：工人 session/JWT 的 `permissions` 仍恒为 `[]`，`/api/admin/**` 对 `worker` 仍 403。
 
 ### 7.3 独立验收复核（2026-09-29，复核者只读 `origin/main`，无我的结论）
@@ -453,7 +453,7 @@ v2 命中：先求 scope=specific 的项；**只要有一项命中**（含「命
 | 1 | 裁高配置：**可达** | 一致 | — |
 | 2 | 一体机机台模式：**可达** | 一致 | — |
 | 3 | 「扫码读面补明细键」判**部分可达**，理由 = `set_overview.positions[]` 里没有那 9 键 | 🔴 **误归因**：复核者查的是 `ProcessingSetReadService::setOverview`（**商家端** `processing-order-sets` 那条路径）；**扫码读面**的 `set_overview` 由 `ProductionScanService::scanDetailOverview` 装配（`withPositionDetail` 逐个部位追加，见该文件 `POSITION_DETAIL_KEYS` / `scanDetailOverview` / `withPositionDetail` 三处）⇒ **该路径确实带这 9 键**，与用例 PG-046 的判据同源 | 不解（复核者的**观察**正确、**对象指错**）；两读面形状不同这一点本就**有意**，已登记在 `https://github.com/zhaokai-mgzn/migao/wiki/CONTRACT-LEDGER` §九 |
-| 4 | 工人端页面开关判**部分可达**：后端齐，但 `/api/worker/me` **零消费方** ⇒ 开关不改变工人看到的任何东西 | 🔴 **成立，我认账**（这是我从 P0-E 划走、又还没做的那一半） | **补包**：`frontend/worker-h5` 消费 `/api/worker/me` —— 按 `report` 门控报工主流程、按 `cut_calc` 门控机台模式入口；**取不到页面集时 fail-open + 显式提示**（不把「开关没读到」变成「活干不了」）；`order` / `shipment` 在 `/w/` **暂无对应面** ⇒ 不为它们造 UI，只登记 |
+| 4 | 工人端页面开关判**部分可达**：后端齐，但 `/api/worker/me` **零消费方** ⇒ 开关不改变工人看到的任何东西 | 🔴 **成立，我认账**（这是我从 P0-E 划走、又还没做的那一半） | **补包**：`frontend/bmini-app/report-h5` 消费 `/api/worker/me` —— 按 `report` 门控报工主流程、按 `cut_calc` 门控机台模式入口；**取不到页面集时 fail-open + 显式提示**（不把「开关没读到」变成「活干不了」）；`order` / `shipment` 在 `/b/report/` **暂无对应面** ⇒ 不为它们造 UI，只登记 |
 | 5 | 会话超时一周：**可达**（🔴 2026-10-07 值改为 **30 天**，issue #6473 ⇒ 本行读数对应**改值前**的一周，形态未变） | 一致 | — |
 | a | 本文 §2.7「改 `ProductionScanService.resolve`」与实现形态的描述 | — | **本条更正**（见下） |
 | b | 本文 §2.8 声称「前端守卫 + 同构判据」已落地 | — | **确认未落地**（同第 4 条），补包后仍**不含**「未登记即红」的机械守卫 ⇒ 照实登记为缺口 |

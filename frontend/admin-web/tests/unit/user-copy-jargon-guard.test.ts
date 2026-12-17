@@ -511,7 +511,7 @@ describe('只读状态不得做成「开关」徽标（#6588）', () => {
 //    只有**这一份**；「内部/开发口径字样不得上屏」这条纪律对两端同口径（工人与商家都是用户）。
 // 🔴 为什么这几条写在 admin-web 侧：worker-h5 是**零依赖**页面（`node --test` 直接跑 `.mjs`），
 //    而本扫描器依赖 `typescript` 解析源码 ⇒ 只有这边跑得起来（worker-h5 侧只钉「接线已声明」+「台账为 0」，
-//    见 frontend/worker-h5/tests/worker-h5-6738-login-tenant-code.test.mjs 的 ④）。
+//    见 frontend/bmini-app/report-h5/tests/worker-h5-6738-login-tenant-code.test.mjs 的 ④）。
 //
 // 判红时怎么红：任一条命中 ⇒ 上面那条「零命中」把 `文件:行 + 原文` 逐条打出来；
 // 台账加一条 ⇒ 「只许缩短」那一条红；扫描面被写坏（谓词短路 / 目录写错）⇒
@@ -524,9 +524,9 @@ describe('用户可见文案不得含内部词汇 · 车间现场端 worker-h5�
     expect(files.length, 'worker-h5 的 src/** 应有成批 .mjs').toBeGreaterThanOrEqual(6)
     expect(candidates.length, '应抽出成批「会上屏」的候选文案').toBeGreaterThanOrEqual(80)
     for (const anchor of [
-      'frontend/worker-h5/src/app.mjs',
-      'frontend/worker-h5/src/machine.mjs',
-      'frontend/worker-h5/src/api.mjs',
+      'frontend/bmini-app/report-h5/src/app.mjs',
+      'frontend/bmini-app/report-h5/src/machine.mjs',
+      'frontend/bmini-app/report-h5/src/api.mjs',
     ]) {
       expect(files, `扫描面必须含 ${anchor}`).toContain(anchor)
     }
@@ -549,6 +549,6 @@ describe('用户可见文案不得含内部词汇 · 车间现场端 worker-h5�
     expect(r1, 'R1（接口/协议细节）规则必须在').toBeTruthy()
     expect(r1!.test(toCandidate('服务端忙不过来，请过一会儿再按一次')), 'R1 必须判红「服务端」这类开发术语').toBe(true)
     expect(r1!.test(toCandidate('系统忙不过来，请过一会儿再按一次')), '换成用户视角的话必须不红').toBe(false)
-    expect(WORKER_H5_ROOT.endsWith('worker-h5'), `扫描根必须指向车间现场端：${WORKER_H5_ROOT}`).toBe(true)
+    expect(WORKER_H5_ROOT.endsWith('report-h5'), `扫描根必须指向车间现场端：${WORKER_H5_ROOT}`).toBe(true)
   })
 })

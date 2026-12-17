@@ -4,7 +4,7 @@
  *
  * ## 治的形态：「同一件事在两个端各写一份，然后各自漂」
  *
- * 工人登录在两处落地：终端（`frontend/worker-h5`，`/w/`）与小程序（`frontend/bmini-app`，
+ * 工人登录在两处落地：终端（`frontend/bmini-app/report-h5`，`/w/`）与小程序（`frontend/bmini-app`，
  * weapp + `/b/` H5）。改前两边的标题 / 副标题 / 字段标签 / 按钮**没有一处相同**：
  * `/w/` 是「生意管家终端 / 工号 + PIN 登录（手机 / PAD 均可，无需微信）/ 企业编码（向商家索取）→ 工号 → PIN /
  * 登 录」，小程序是「工人登录 / 用工号 + PIN 登录，登录后每笔报工都记到这个人头上 / 工号 → PIN →
@@ -40,7 +40,7 @@ import { render, screen, fireEvent, act } from '@testing-library/react'
 import { BMINI_ROOT, stripComments } from './helpers/h5PlatformLists'
 
 /** `/w/` 的基准 UI（真值）：`loginView()` 就在这一份里 */
-const WORKER_H5_RENDER = path.join(BMINI_ROOT, '..', 'worker-h5', 'src', 'render.mjs')
+const WORKER_H5_RENDER = path.join(BMINI_ROOT, 'report-h5', 'src', 'render.mjs')
 const COMPONENT_FILE = 'src/components/WorkerLoginForm.tsx'
 
 export interface LoginCopy {

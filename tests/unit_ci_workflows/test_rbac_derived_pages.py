@@ -69,7 +69,7 @@ P3 的派生**必须保留「一页多码」这一结构事实**（一页并发*
   今天因「无码不过滤」看得见该菜单，投影后会看不见）。登记在 `UNCOVERED_FACES`。
 - **只派生码列**：`pages[].units` 的 `label`（tab 中文名）/ icon / 关键词 / 组序**不搬进清单**
   （散文与展示属性；要它们时由 P4 的 `partial_visibility_ack` 带理由引入）。
-- **只覆盖 `frontend/admin-web` 的页面**：bmini / worker-h5 的页面不在本面内（`frontend/worker-h5` 另有裁定 13）。
+- **只覆盖 `frontend/admin-web` 的页面**：bmini / worker-h5 的页面不在本面内（`frontend/bmini-app/report-h5` 另有裁定 13）。
 - **不判「现值对不对」**：投影再准也只证明**零 delta**，不证明现值**对**（设计 §5.3 的 M3 边界同款）；
   gap 台账与残留台账的存废是**授权裁定**，归 P4。
 - **运行时未取证**：真实租户的 `role_permissions` 与自定义岗位读不到（本机无库/无环境），本判据只覆盖
@@ -337,7 +337,7 @@ UNCOVERED_FACES: tuple[dict[str, str], ...] = (
         "issue": "#5699",
     },
     {
-        "face": "`frontend/bmini-app` / `frontend/worker-h5` 的页面 → 码",
+        "face": "`frontend/bmini-app` / `frontend/bmini-app/report-h5` 的页面 → 码",
         "reason": (
             "本面的四跳现取只覆盖 `frontend/admin-web/src/app/(dashboard)` 的页面；"
             "worker-h5 另有裁定 13（不重写），bmini 的页面面由 `frontend/bmini-app/tests/` 的既有判据管"

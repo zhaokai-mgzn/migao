@@ -162,7 +162,7 @@ public class ProductionScanService {
     private static final List<String> POSITION_DETAIL_KEYS = PositionDetailFields.DETAIL_KEYS;
 
     /**
-     * URL 里承载码值的键（**与前端 counterpart {@code frontend/worker-h5/src/scan-input.mjs} 的
+     * URL 里承载码值的键（**与前端 counterpart {@code frontend/bmini-app/report-h5/src/scan-input.mjs} 的
      * {@code CODE_KEYS} 同一份口径**：只认这三个，其它 query 参数一律不当码值）。
      */
     private static final List<String> SCAN_CODE_KEYS = List.of("t", "token", "code");
@@ -351,7 +351,7 @@ public class ProductionScanService {
      * 把 {@code Taro.scanCode} 的**原文**直传本端点 ⇒ 不归一 ⇒ 小程序扫印刷码解析不出
      * （纸面能力形同虚设）。服务端 owns the decision；前端 h5 那份 helper 只是同一份口径的镜像。</p>
      *
-     * <p>逐条与 counterpart {@code frontend/worker-h5/src/scan-input.mjs::parseScanInput} 对齐：
+     * <p>逐条与 counterpart {@code frontend/bmini-app/report-h5/src/scan-input.mjs::parseScanInput} 对齐：
      * ① 不像 URL（无协议前缀、也不以 {@code /} 开头）⇒ **原样**当码值（裸 token / 加工单号 / 订单号
      * 本身就是合法码值，= 手输兜底路径）；② 像 URL ⇒ 先取 query 的 {@code t} → {@code token} → {@code code}
      * （**键序**优先，与 {@code searchParams.get} 同口径）；③ 再取 hash 里的同组键（部分短链实现把参数放 hash）；

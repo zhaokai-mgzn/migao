@@ -361,7 +361,7 @@ public final class WorkerPages {
      * <p>🔴 <b>为什么归一后为空集时回落「全部页面」</b>：写面已拒空数组、也拒未知键
      * （{@link #validateRestriction}）⇒ 能走到这里的空集只有**存量脏数据**（例如 {@code ["stock"]}）。
      * 而工人端 H5 对空数组的口径是 **fail-open = 按全开运行**
-     * （{@code frontend/worker-h5/src/render.mjs} 的 {@code effectivePages}：空集只可能来自「没读到权限」）
+     * （{@code frontend/bmini-app/report-h5/src/render.mjs} 的 {@code effectivePages}：空集只可能来自「没读到权限」）
      * ⇒ 服务端若原样下发空集，端侧**反而会全开**，与服务端读数不一致。回落后两侧口径一致，
      * 且只影响这一位工人的菜单显隐（不是授权放宽，见类注释的红线）。</p>
      *

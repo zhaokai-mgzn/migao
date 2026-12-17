@@ -14,7 +14,7 @@
 | 面 | 命令（可复算） | 读数 | 结论 |
 |---|---|---|---|
 | B 端 H5 产物 | `curl -s https://app.cytda.com/b/js/app.js \| grep -c 'migaozn\.com'` | **0**（`app.cytda.com` 3 处） | 干净 |
-| 工人端 H5 基址 | `curl -s https://app.cytda.com/w/src/api.mjs \| grep -E 'baseUrl\|origin'` | `SAME_ORIGIN`（同源） | 干净 |
+| 工人端 H5 基址 | `curl -s https://app.cytda.com/b/report/src/api.mjs \| grep -E 'baseUrl\|origin'` | `SAME_ORIGIN`（同源） | 干净 |
 | 商家端页面 | `curl -s https://merchant.cytda.com/login \| grep -c migaozn` | **0** | 干净 |
 | 官网根 | `curl -s https://cytda.com/ \| grep -c migaozn` | **0** | 干净 |
 | admin-web static chunk | `curl -s https://merchant.cytda.com/_next/static/chunks/<hash>.js \| grep -c migaozn` | **0**（抽样 2 个） | 干净 |
@@ -58,7 +58,7 @@
    **出口**：接线时显式传参（两个脚本都已支持注入），并在 PR 里写明目标环境。
 2. **B 端 H5 `/b/` 的生产发布没有自动腿**（台账里唯一的 `open`，`frontend/bmini-app/src/utils/inbound/truth.ts`）：
    生产靠人工 `scripts/bmini-experience.sh build --env prod` + `deploy/scripts/bmini-assert-dist.sh --env prod`
-   （后者会断言产物里 `migaozn.com` 出现 0 次）。**人工步骤 = 有一天会被跳过** ⇒ 应补一条 prod 发布腿（#9809 已给 `/w/` 补过同款）。
+   （后者会断言产物里 `migaozn.com` 出现 0 次）。**人工步骤 = 有一天会被跳过** ⇒ 应补一条 prod 发布腿（#9809 已给 `/b/report/` 补过同款）。
 3. **已缝出去的纸**：见 #9888（测试域把未知生产短码 302 到生产）。
 4. **租户子域基域写死**：见 #9892（`TenantDomainResolver`）。
 5. **仓库外、但生产真的会用到**（本审计看不到，只能点名要人核一次）：

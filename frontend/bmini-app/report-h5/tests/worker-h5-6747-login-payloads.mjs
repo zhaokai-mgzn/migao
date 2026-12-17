@@ -3,7 +3,7 @@
 // 工人端登录的**服务端响应数据集**（issue #6747）—— 逐字取自生产实测，**不是**本包编的样例。
 //
 // 🔴 为什么独立成文件（**不是** `*.test.mjs`）：`tests/*.test.mjs` 由
-//    `.github/workflows/worker-h5-tests.yml` 的 `node --test frontend/worker-h5/tests/*.test.mjs` 执行
+//    `.github/workflows/worker-h5-tests.yml` 的 `node --test frontend/bmini-app/report-h5/tests/*.test.mjs` 执行
 //    ⇒ 数据集放 `*.mjs`（无 `.test.`）就**不会被当作用例文件执行**，同时可被用例文件
 //    （`worker-h5-6747-auth-failed-copy.test.mjs`）与**跨模块元守卫**
 //    （`tests/unit_ci_workflows/test_worker_h5_auth_failure_copy.py`，注在测试用例里的 mutation 用）共同复用。
@@ -37,7 +37,7 @@ export const VALIDATION_ERROR_422 = {
 export const INTERNAL_WORDING = '参数校验失败'
 
 /**
- * 泛化兜底话术（`frontend/worker-h5/src/api.mjs::transportMessage` 的末档）——issue #6747 的病灶本身：
+ * 泛化兜底话术（`frontend/bmini-app/report-h5/src/api.mjs::transportMessage` 的末档）——issue #6747 的病灶本身：
  * 认证失败**不得**落到它（「请再试一次」会让打了错 PIN 的工人**反复重试**，而不是去核对）。
  */
 export const GENERIC_RETRY_WORDING = '操作没成功（请再试一次；若反复如此请找管理员）'

@@ -257,7 +257,7 @@ describe('入口可达性：交付物可达性三问之② —— 每个面向�
 
   it('L5 🔴 `/w/` 不再承载入库两页入口（反向钉住），可达性由工人工作台承担', () => {
     // 🔴 去 JS 注释**且**去 HTML 注释：注释里的锚点不是入口（D2）
-    const workerH5 = stripHtmlComments(stripComments(readReal('frontend/worker-h5/src/render.mjs')))
+    const workerH5 = stripHtmlComments(stripComments(readReal('frontend/bmini-app/report-h5/src/render.mjs')))
     for (const route of [INBOUND_PAGE_ROUTE, REPRINT_PAGE_ROUTE]) {
       expect({ route, carriedByW: workerH5.includes(`/b/#${route}`) }).toEqual({ route, carriedByW: false })
     }
@@ -414,7 +414,7 @@ describe('入口可达性：交付物可达性三问之② —— 每个面向�
       ...input.entries,
       {
         route: INBOUND_PAGE_ROUTE,
-        from: 'frontend/worker-h5/src/render.mjs',
+        from: 'frontend/bmini-app/report-h5/src/render.mjs',
         nav: 'href' as const,
         via: '/pages/worker/inbound/index',
         audience: '工人身份（合成：把 2026-10-10 已撤的 /w/ 入口重新登记）',
@@ -454,7 +454,7 @@ const WORKER_FACES: { name: string; route: string; page: string }[] = [
 
 /**
  * 判定（真判据与红证**共用这一份**）：四条面各自 ① 在 pages 里 ② 页面本体在 bmini
- * ③ 有入口登记 ④ 发射方在 bmini 内（`src/…`，不是 `frontend/worker-h5/…`）。
+ * ③ 有入口登记 ④ 发射方在 bmini 内（`src/…`，不是 `frontend/bmini-app/report-h5/…`）。
  */
 export function workerFaceProblems(input: {
   pages: string[]
@@ -524,7 +524,7 @@ describe('L7 工人四条面点名：入口齐全，且都在 bmini（issue #781
   it('L7 🔴 红证：把「精裁清单」的发射方指回 /w/ 那边 ⇒ 判定点名「不在 bmini 内」', () => {
     const input = realInput()
     const hijacked = input.entries.map((entry) =>
-      entry.route === CUT_PLAN_PAGE_ROUTE ? { ...entry, from: 'frontend/worker-h5/src/render.mjs' } : entry,
+      entry.route === CUT_PLAN_PAGE_ROUTE ? { ...entry, from: 'frontend/bmini-app/report-h5/src/render.mjs' } : entry,
     )
     const problems = workerFaceProblems({ pages: input.pages, entries: hijacked, exists })
     expect(problems.join('\n')).toContain('精裁清单')

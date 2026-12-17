@@ -35,7 +35,7 @@ import {
   renderPage,
 } from '../src/render.mjs'
 
-/** worker-h5 的仓内根（`frontend/worker-h5/`）——「页面还在不在」按它定位。 */
+/** worker-h5 的仓内根（`frontend/bmini-app/report-h5/`）——「页面还在不在」按它定位。 */
 const H5_ROOT = fileURLToPath(new URL('..', import.meta.url))
 
 /** 裁高计算入口 —— 2026-10-10 起就在本页；issue #7934 决定**暂留**（端内还没有裁高页）。 */

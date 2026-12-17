@@ -2,7 +2,7 @@
 /**
  * 工人**拍照发货**服务层的判据（issue #6761；服务 = `src/services/workerShipmentService.ts`）
  *
- * 三条不能破的纪律（沿用 #5648 已落码的口径，见 `frontend/worker-h5/src/shipment.mjs` 的注释；
+ * 三条不能破的纪律（沿用 #5648 已落码的口径，见 `frontend/bmini-app/report-h5/src/shipment.mjs` 的注释；
  * 本包**只读参考**它，绝不 import 跨包文件 —— 跨包静态 import 会让部署构建上下文红，见 #6744/#6745）：
  *
  * | # | 判据 | 红证（怎么让它单独变红） |

@@ -27,6 +27,14 @@
 - **成功 / 失败一眼可判**：报工成功 ⇒ 报工按钮上方出现绿色大号成功卡（本笔工序 / 数量 / 记在谁名下 / 时刻 + 服务端回执给的「下一道 / 本套报完 / 多道待选」）；失败 ⇒ 红块「报工失败 · 这一笔没有记上」+ 原因 + 重试指引；换一张码即清空上一张的成功提示。
 - 判据：`frontend/bmini-app/tests/worker-scanbar.test.tsx`、`frontend/bmini-app/tests/report-overview.test.ts`、`frontend/bmini-app/tests/report-state.test.ts`、`frontend/bmini-app/tests/worker-report-page.test.tsx`、`frontend/bmini-app/tests/worker-home-page.test.tsx`、`frontend/bmini-app/tests/page-entry-reachability.test.ts`、`backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java`。
 - 用户侧未完成（照实登记）：微信后台 A 档规则 / 校验文件 / 服务器域名白名单（步骤见 `docs/deployment/wechat-mini-program-qr.md`）—— 未配时「微信自带扫一扫」仍会打开 H5，但**小程序内**顶部扫码不受影响。
+### 工人端 `/w/` 退役：页面原样迁进 bmini 的 `/b/report/`（2026-12-17，issue #10043）
+
+- **改前**：`/w/` 是工人端 H5（`frontend/worker-h5`）自己的命名空间；`/b/report/` 只是 nginx 内部 `rewrite` 到 `/w/` 的别名，`/w/` 另有独立的发布腿与自检脚本。
+- **改后**：五个页面（报工 / 机台 / 计件 / 发货 / 返工）**一字未改**，只换落地面 —— 目录迁到 `frontend/bmini-app/report-h5/`，由 bmini 的 `postbuild:h5`（`scripts/copy-report-h5.mjs`）拷进 `dist/report/`，随 bmini 发布腿落到 `/b/report/`；nginx 的 `location /b/report/` 直出这一份（`.mjs` MIME + 本命名空间 fallback），`/w/` 只保留一条 301 到 `/b/report/`，不再供应页面。
+- **终端**：Windows 一体机 / Android 手持机的 `WorkerUrl` / `MachineUrl` 改指 `/b/report/`（机台预设 `?page=cut_calc` 不变），需发一版终端；旧终端壳在新版发布前靠 301 继续可用。
+- **删除**：`frontend/worker-h5/`、`worker-h5-publish.yml`、`deploy/swas/h5-publish-remote.sh`、`deploy/scripts/swas-h5-publish-ci.sh`、`deploy/scripts/worker-h5-verify-served.sh`（线上身份断言并入 `bmini-h5-verify-served.sh` 的 ③b/④）；对账 / 值守 / 周期面台账同步销账。
+- **判据**：`tests/unit_ci_workflows/test_w_retired.py`（`/w/` 只 301、`/b/report/` 直出、module 闭包、生产代码零 `/w/` 跳转、发布链只剩 bmini）+ `frontend/bmini-app/report-h5/tests/*.test.mjs`（447 条原样通过）+ 线上 `bmini-h5-verify-served.sh` ③b/④。
+
 ### 工人档案行内动作收成 3 个：编辑 / 重置 PIN / 停用（2026-12-17，issue #10037）
 
 - 工人档案列表「操作」列从 8 个平铺动作（改工序 / 改姓名 / 设岗位 / 改菜单 / 开·关质检 / 开·关返工记录 / 重置 PIN / 停用）收成 **3 个**：**编辑** / **重置 PIN** / **停用·启用**（用户 2026-12-17：「工人档案的操作按钮太多了，能否简化」）。

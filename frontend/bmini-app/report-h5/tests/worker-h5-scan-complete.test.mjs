@@ -293,7 +293,7 @@ function bootPage({ doc, f, loggedIn = true, storage = memStorage(loggedIn ? { [
   const api = createApi({ fetchImpl: f, storage, baseUrl: '' })
   // 本机能力（**第三轴**，issue #8609）：本文件判的是**报工与标签打印**（数据面），
   // 所以把本机固定成"能力都在"的设备（裁高机链路 + 标签机）；缺省 fail-closed 的行为
-  // 由 `frontend/worker-h5/tests/worker-h5-8609-capabilities.test.mjs` 单独钉住。
+  // 由 `frontend/bmini-app/report-h5/tests/worker-h5-8609-capabilities.test.mjs` 单独钉住。
   const terminal = {
     capabilities: { 'scan.hid': true, 'scan.camera': false, 'cut.link': 'serial:COM3', 'print.label': 'ble', 'update.channel': 'apk' },
   }

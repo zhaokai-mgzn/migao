@@ -105,16 +105,16 @@
         "effectiveWidthPx": 384,
         "headWidthPx": 384,
         "heightPx": 560,
-        "note": "设备侧**点阵口径**（issue #6439 免驱动直连通道）—— 全仓唯一一份，位图渲染只许从这里取（守卫 frontend/bmini-app/tests/inbound-print-geometry-single-source.test.ts 的 C2b）。与 label-50x80.dotGeometry 是**同一台 DP235S** 的读数（那一条是入库标签链路的落点，本条目是**工人端成品出库单**（`frontend/worker-h5/src/shipment.mjs`，#7761/#7786）的落点；改一处务必核对另一处）。🔴 纸宽 50mm ⇒ 400px，打印头只有 384px(48mm) ⇒ effectiveWidthPx = 384：**右侧约 2mm 打不到**，出图必须按 effectiveWidthPx（越头的像素会被静默丢掉）。纸长**按内容撑开**（issue #7776，仍对成品出库单有效）：560px = **最短** 70mm 的点阵高，实际出图高度由纸面内容算出（worker-h5 `shipLabelLengthMm()`，夹在 `lengthMm.minMm`~`maxMm`）⇒ `heightPx` 是**下限**。dpi 与 headWidthPx 仍是**安全侧待实测**值（同 label-50x80 的 pendingMeasurements 第 1 条），连上机器后按 getPrinterInfo() 自报值覆盖。"
+        "note": "设备侧**点阵口径**（issue #6439 免驱动直连通道）—— 全仓唯一一份，位图渲染只许从这里取（守卫 frontend/bmini-app/tests/inbound-print-geometry-single-source.test.ts 的 C2b）。与 label-50x80.dotGeometry 是**同一台 DP235S** 的读数（那一条是入库标签链路的落点，本条目是**工人端成品出库单**（`frontend/bmini-app/report-h5/src/shipment.mjs`，#7761/#7786）的落点；改一处务必核对另一处）。🔴 纸宽 50mm ⇒ 400px，打印头只有 384px(48mm) ⇒ effectiveWidthPx = 384：**右侧约 2mm 打不到**，出图必须按 effectiveWidthPx（越头的像素会被静默丢掉）。纸长**按内容撑开**（issue #7776，仍对成品出库单有效）：560px = **最短** 70mm 的点阵高，实际出图高度由纸面内容算出（worker-h5 `shipLabelLengthMm()`，夹在 `lengthMm.minMm`~`maxMm`）⇒ `heightPx` 是**下限**。dpi 与 headWidthPx 仍是**安全侧待实测**值（同 label-50x80 的 pendingMeasurements 第 1 条），连上机器后按 getPrinterInfo() 自报值覆盖。"
       },
       "measurement": "measured",
       "pendingMeasurements": [],
-      "note": "热敏 / 热转印 + 蓝牙直打（通道归 #5052）。🔴 **本条目自 issue #7816 起只服务「工人端成品出库单」**（`frontend/worker-h5/src/shipment.mjs` 的 `SHIP_LABEL_MEDIA_ID` 逐字指它；#7761 列表 + #7786 发货联）；**水洗唛**已改用 `label-50x140`（固定 50mm × 140mm，用户 2026-10-28 逐字「多的30要添加到顶部和底部虚线下处各15」+「这样尺寸就能缩小到50*140」）⇒ 两张纸**不要合并**（成品出库单仍是 50mm 宽连续卷、纸长按内容撑开；水洗唛是固定纸型）。几何真值 = #5646 实测（容器 49.998mm 宽、PDF MediaBox 142.08 × 169.92 pt）。纸长按内容撑开 = #7776：`pageBoxMm.heightMm` 是**最短**纸长（70mm，也是驱动里该登记的那档），实际纸长由 worker-h5 的 `shipLabelLengthMm()` 按纸面内容算出（夹在 `lengthMm.minMm`~`maxMm`）并由 `shipLabelPageRule()` 现拼 `@page` —— 预览 / 打印读同一个数。⛔ 本矩阵只登记**在用**介质。",
+      "note": "热敏 / 热转印 + 蓝牙直打（通道归 #5052）。🔴 **本条目自 issue #7816 起只服务「工人端成品出库单」**（`frontend/bmini-app/report-h5/src/shipment.mjs` 的 `SHIP_LABEL_MEDIA_ID` 逐字指它；#7761 列表 + #7786 发货联）；**水洗唛**已改用 `label-50x140`（固定 50mm × 140mm，用户 2026-10-28 逐字「多的30要添加到顶部和底部虚线下处各15」+「这样尺寸就能缩小到50*140」）⇒ 两张纸**不要合并**（成品出库单仍是 50mm 宽连续卷、纸长按内容撑开；水洗唛是固定纸型）。几何真值 = #5646 实测（容器 49.998mm 宽、PDF MediaBox 142.08 × 169.92 pt）。纸长按内容撑开 = #7776：`pageBoxMm.heightMm` 是**最短**纸长（70mm，也是驱动里该登记的那档），实际纸长由 worker-h5 的 `shipLabelLengthMm()` 按纸面内容算出（夹在 `lengthMm.minMm`~`maxMm`）并由 `shipLabelPageRule()` 现拼 `@page` —— 预览 / 打印读同一个数。⛔ 本矩阵只登记**在用**介质。",
       "lengthMm": {
         "mode": "content",
         "minMm": 70,
         "maxMm": 150,
-        "why": "成品出库单是 50mm 宽**连续纸卷**：长度不限 ⇒ 纸长按内容撑开（下限 70mm / 上限 150mm）。消费方 = frontend/worker-h5/src/shipment.mjs 的 shipLabelLengthMm / shipLabelPageRule（守卫 frontend/worker-h5/tests/worker-h5-shipment-ready.test.mjs 逐值比对本块）。🔴 水洗唛自 issue #7816 起**不再读本条目**（改用固定纸型 label-50x140）；把水洗唛改回读这里 = 又把「长度不足」带回来。"
+        "why": "成品出库单是 50mm 宽**连续纸卷**：长度不限 ⇒ 纸长按内容撑开（下限 70mm / 上限 150mm）。消费方 = frontend/bmini-app/report-h5/src/shipment.mjs 的 shipLabelLengthMm / shipLabelPageRule（守卫 frontend/bmini-app/report-h5/tests/worker-h5-shipment-ready.test.mjs 逐值比对本块）。🔴 水洗唛自 issue #7816 起**不再读本条目**（改用固定纸型 label-50x140）；把水洗唛改回读这里 = 又把「长度不足」带回来。"
       }
     },
     {

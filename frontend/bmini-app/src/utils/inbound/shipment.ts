@@ -3,7 +3,7 @@
  *
  * ## 为什么这里有一份「纯逻辑」，而不是直接调后端拿结果上屏
  *
- * 三条纪律（沿用 #5648 已落码的口径，见 `frontend/worker-h5/src/shipment.mjs` 的注释）都
+ * 三条纪律（沿用 #5648 已落码的口径，见 `frontend/bmini-app/report-h5/src/shipment.mjs` 的注释）都
  * **发生在提交之前**，必须能在端侧被单测钉住：
  *
  * 1. 🔴 **白名单式构造请求体**：`worker_id` / `worker_name` 一个字节都不进 body
@@ -14,7 +14,7 @@
  * 3. 🔴 **实发由人给**：识别只认得出一个总数，**不是**订单行的实发明细
  *    ⇒ 端侧从识别结果**不构造** `items`；数量/单位由工人填，缺了就在提交前拦住。
  *
- * ⚠️ **不 import 跨包文件**：`frontend/worker-h5/src/shipment.mjs` 是**只读参考**，
+ * ⚠️ **不 import 跨包文件**：`frontend/bmini-app/report-h5/src/shipment.mjs` 是**只读参考**，
  * 照它的语义在 bmini 侧独立实现（跨包静态 import 会让部署构建上下文红，见 issue #6744 / #6745）。
  */
 

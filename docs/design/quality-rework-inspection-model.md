@@ -30,7 +30,7 @@
 
 | # | 入口 | 服务端 | 产出 | 件定位 |
 |---|---|---|---|---|
-| ① | 工人端报工页「这一件有问题，报返工」块（`frontend/worker-h5` 的 `reworkBlock`） | `ProductionReworkService.report`（`POST /api/worker/production/rework`） | **返工单** `source='worker'`；同时把该工人最近一笔 `normal` 报工**改记为** `rework`、回退 `done_qty` 与计件 | 只存 `operation_id`；`order_item_id` / `set_no` **未落** |
+| ① | 工人端报工页「这一件有问题，报返工」块（`frontend/bmini-app/report-h5` 的 `reworkBlock`） | `ProductionReworkService.report`（`POST /api/worker/production/rework`） | **返工单** `source='worker'`；同时把该工人最近一笔 `normal` 报工**改记为** `rework`、回退 `done_qty` 与计件 | 只存 `operation_id`；`order_item_id` / `set_no` **未落** |
 | ② | 报工三态选择器选「返工」（`workTypePicker`） | `ProductionService.applyReport`（`POST /api/worker/scan/complete`，`work_type='rework'`） | 写一条返工报工；**并自动落一条质检记录**（#7919，`ProductionService.recordReworkQuality` → `QualityCheckService.recordReworkReport`） | 质检记录用 `op.order_item_id`（丢套号）；**不建返工单** |
 | ③ | 生意管家「质检记录」页 / 工人质检端点 | `QualityCheckService.create`（`POST /api/admin/quality-inspections`） | **质检单**（`quality_inspections` 一行） | 只有 `order_item_id`；**丢套号** |
 
@@ -209,7 +209,7 @@ CREATE INDEX IF NOT EXISTS idx_quality_inspections_piece
 2. `frontend/admin-web/src/app/(dashboard)/quality-inspections/page.tsx`：**移除**「待检成品帘 + 录入判定」区
    （判定只在手机端），只留指标 + 质检流水；页面写明入口在手机端。
 3. `frontend/admin-web/src/types/rework.ts` / `types/index.ts`：补字段（与后端 View 逐字对齐）。
-4. `frontend/worker-h5`：**恢复质检区块**（`inspect` 页面集可见，标题「质检（做工）」），判定提交带
+4. `frontend/bmini-app/report-h5`：**恢复质检区块**（`inspect` 页面集可见，标题「质检（做工）」），判定提交带
    `set_no`（扫码面已知）；返工区块改文案「布料有问题，报返工」，两条链语义分开。
 
 ---

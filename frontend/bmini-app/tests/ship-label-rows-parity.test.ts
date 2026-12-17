@@ -4,7 +4,7 @@
  *
  * ## 为什么这条必须「现取两侧实现」而不是各自快照
  *
- * 这张纸的同一份行清单现在有两个消费方：`/w/`（`frontend/worker-h5/src/shipment.mjs`）与
+ * 这张纸的同一份行清单现在有两个消费方：`/w/`（`frontend/bmini-app/report-h5/src/shipment.mjs`）与
  * bmini（`frontend/bmini-app/src/utils/labels/shipLabel.ts`）。两份**各自绿**没有意义 ——
  * 任一侧改了行序 / 缺值规则 / 日期口径，纸面就会在「手机打出来的」和「终端打出来的」之间分叉。
  * ⇒ 本判据把 `/w/` 的实现**真的跑起来**（`node --input-type=module` 导入同一文件），
@@ -28,7 +28,7 @@ import {
   type ReadyShipmentOrderLike,
 } from '../src/utils/labels/shipLabel'
 
-const SHIPMENT_MJS = path.resolve(__dirname, '../../../frontend/worker-h5/src/shipment.mjs')
+const SHIPMENT_MJS = path.resolve(__dirname, '../../../frontend/bmini-app/report-h5/src/shipment.mjs')
 const SHIPMENT_URL = pathToFileURL(SHIPMENT_MJS).href
 
 /** 真的把 `/w/` 的实现跑起来（零依赖 `.mjs`，node 直接 import）。 */

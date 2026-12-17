@@ -31,7 +31,7 @@ import { readFileSync } from 'node:fs'
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
 
 const CSS_SRC = read('../src/styles.css')
-const TAILWIND_SRC = read('../../admin-web/tailwind.config.ts')
+const TAILWIND_SRC = read('../../../admin-web/tailwind.config.ts')
 
 const stripCssComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '')
 

@@ -76,7 +76,7 @@ import static org.mockito.Mockito.when;
  *   <li><b>③ 机台面 ⊇ 全键集 − 具名排除项</b>：{@code positionRow} 已有值的键（{@code width} 取自
  *       {@code order_items} 列、{@code fabric_meters} 取自 {@code fabricMeters(scan)}）**值逐字不变**，
  *       新增键补齐；把 {@code fillDetailKeys} 从 {@code positionRow} 摘掉 ⇒ 红；</li>
- *   <li><b>④ 前端标签表 ⊇ 全键集</b>：报工屏 / 机台屏共用 `frontend/worker-h5/src/position-spec.mjs`
+ *   <li><b>④ 前端标签表 ⊇ 全键集</b>：报工屏 / 机台屏共用 `frontend/bmini-app/report-h5/src/position-spec.mjs`
  *       的 {@code POSITION_SPEC_KEYS}（**现取**该文件的键，不在本测试里另抄一份键名清单）——
  *       后端加键而前端表没跟上 ⇒ 红（未登记即红）。</li>
  * </ol>
@@ -109,7 +109,7 @@ class PositionDetailFieldsTest {
 
     /** 前端共享标签表的路径（仓根相对）—— 从真源**现取**，不在本文件另抄键名。 */
     private static final Path FRONTEND_SPEC_MODULE =
-            Path.of("..", "..", "frontend", "worker-h5", "src", "position-spec.mjs");
+            Path.of("..", "..", "frontend", "bmini-app", "report-h5", "src", "position-spec.mjs");
 
     private static final Pattern FRONTEND_SPEC_ARRAY =
             Pattern.compile("POSITION_SPEC_KEYS\\s*=\\s*\\[(.*?)\\n\\]", Pattern.DOTALL);

@@ -1,330 +1,318 @@
 {
- "schema": "test-domain-leak-ledger/v1",
- "issue": "#9894",
- "what": "运行期代码里 `migaozn.com` 命中的登记表：每条说清「为什么这里出现测试域、生产为什么不会用到它」。未登记即红、陈旧即红、`open` 只许减少。判据 = tests/unit_ci_workflows/test_test_domain_leak_guard.py",
- "judged_by": "tests/unit_ci_workflows/test_test_domain_leak_guard.py",
- "categories": {
-  "rendered": "渲染源/渲染逻辑：按站点域名重渲染 + fail-closed 断言",
-  "derived": "派生链上的缺省本身（派生自站点域名）",
-  "enforced": "缺省是测试域，但部署/构建期有判据保证生产覆盖",
-  "test-env": "只服务测试环境的脚本 / workflow 腿",
-  "tooling": "研发/运维工具的命令行缺省",
-  "governance": "非运行期数据",
-  "open": "已确认缺口、尚未修，带 issue（只许减少）"
- },
- "entries": [
-  {
-   "path": "deploy/swas/nginx.conf",
-   "category": "rendered",
-   "why": "渲染源：5 个 server_name 的测试域由 deploy.sh 在站点域名≠migaozn.com 时 sed 替换，且渲染后自证 server_name 含站点域名（#8966）",
-   "lines": 7
+  "schema": "test-domain-leak-ledger/v1",
+  "issue": "#9894",
+  "what": "运行期代码里 `migaozn.com` 命中的登记表：每条说清「为什么这里出现测试域、生产为什么不会用到它」。未登记即红、陈旧即红、`open` 只许减少。判据 = tests/unit_ci_workflows/test_test_domain_leak_guard.py",
+  "judged_by": "tests/unit_ci_workflows/test_test_domain_leak_guard.py",
+  "categories": {
+    "rendered": "渲染源/渲染逻辑：按站点域名重渲染 + fail-closed 断言",
+    "derived": "派生链上的缺省本身（派生自站点域名）",
+    "enforced": "缺省是测试域，但部署/构建期有判据保证生产覆盖",
+    "test-env": "只服务测试环境的脚本 / workflow 腿",
+    "tooling": "研发/运维工具的命令行缺省",
+    "governance": "非运行期数据",
+    "open": "已确认缺口、尚未修，带 issue（只许减少）"
   },
-  {
-   "path": "deploy/swas/deploy.sh",
-   "category": "rendered",
-   "why": "站点域名渲染逻辑 + 缺省值 + 「产物不得残留 migaozn.com」判据本体（#8966 / #9884）；缺省域下逐字不变",
-   "lines": 10
-  },
-  {
-   "path": "backend/admin-api/src/main/resources/application.yml",
-   "category": "derived",
-   "why": "站点域名缺省本身（${MIGAO_PUBLIC_DOMAIN:migaozn.com}）；印刷域/回调域都从它派生，生产由 .env.site 注入",
-   "lines": 1
-  },
-  {
-   "path": "deploy/swas/docker-compose.yml",
-   "category": "derived",
-   "why": "MIGAO_PUBLIC_DOMAIN 的 compose 插值缺省；deploy.sh 先 export 站点域名，且 printed_code_domain_assert 在 up 之前断言（#9884）",
-   "lines": 1
-  },
-  {
-   "path": "deploy/swas/docker-compose.bluegreen.yml",
-   "category": "derived",
-   "why": "同上（蓝绿 green 容器，与正式容器同键同值，#9884）",
-   "lines": 1
-  },
-  {
-   "path": "backend/admin-api/src/main/java/com/migao/admin/security/SecurityConfig.java",
-   "category": "derived",
-   "why": "CORS 兜底白名单的 https 三项由 public-domain 派生（#9894）；@Value 缺省=测试域，与 yml 同一条来源，缺省域下逐字等于改前；生产由 CORS_ALLOWED_ORIGINS 覆盖（线上实测：merchant.cytda.com 200 / app.migaozn.com 403）",
-   "lines": 1
-  },
-  {
-   "path": "frontend/admin-web/Dockerfile",
-   "category": "enforced",
-   "why": "5 个 NEXT_PUBLIC_* ARG 缺省=测试域；deploy.sh 按站点域名传 --build-arg，并断言 admin-web 产物不含 migaozn.com（#8966）",
-   "lines": 5
-  },
-  {
-   "path": "frontend/admin-web/src/lib/site-domain.ts",
-   "category": "enforced",
-   "why": "DEFAULT_SITE_DOMAIN 缺省=测试域；构建期 NEXT_PUBLIC_SITE_DOMAIN 覆盖 + 同一产物断言",
-   "lines": 1
-  },
-  {
-   "path": "frontend/admin-web/next.config.mjs",
-   "category": "enforced",
-   "why": "siteDomain() 缺省=测试域（同一条构建期来源）；/terminal 转发与 www 跳转都从它派生（#9894 起不再写死）",
-   "lines": 1
-  },
-  {
-   "path": "backend/admin-api/src/main/java/com/migao/admin/service/ProcessingOrderService.java",
-   "category": "enforced",
-   "why": "@Value 内联缺省；#9884 起 application.yml 提供站点域名派生值，且类级守卫禁止内联缺省指向别的主机",
-   "lines": 2
-  },
-  {
-   "path": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java",
-   "category": "enforced",
-   "why": "同上（部位码/水洗唛 /s/ 的基域）",
-   "lines": 2
-  },
-  {
-   "path": "deploy/scripts/bmini-assert-dist.sh",
-   "category": "enforced",
-   "why": "判据本体：prod 档要求产物内 migaozn.com 出现 0 次（构建期机械断言）",
-   "lines": 7
-  },
-  {
-   "path": "scripts/bmini-golive-watch.sh",
-   "category": "enforced",
-   "why": "探针：B 端相关面命中 migaozn.com 即 fail（上线看守）",
-   "lines": 1
-  },
-  {
-   "path": ".github/workflows/agent-eval.yml",
-   "category": "test-env",
-   "why": "评测腿打云测试环境（ai-api/api.migaozn.com），生产不跑",
-   "lines": 2
-  },
-  {
-   "path": ".github/workflows/agent-eval-adversarial.yml",
-   "category": "test-env",
-   "why": "同上（对抗档）",
-   "lines": 2
-  },
-  {
-   "path": ".github/workflows/nightly-verification.yml",
-   "category": "test-env",
-   "why": "夜间巡检打测试环境",
-   "lines": 2
-  },
-  {
-   "path": ".github/workflows/post-merge-verify.yml",
-   "category": "test-env",
-   "why": "合并后定向验证跑在 main→测试环境这条线上",
-   "lines": 1
-  },
-  {
-   "path": ".github/workflows/e2e-real.yml",
-   "category": "test-env",
-   "why": "真实 E2E 基址缺省=云测试环境（secret 可覆盖）",
-   "lines": 1
-  },
-  {
-   "path": ".github/workflows/fixture-record.yml",
-   "category": "test-env",
-   "why": "夹具录制基址缺省=云测试环境",
-   "lines": 1
-  },
-  {
-   "path": ".github/workflows/deploy-admin-api.yml",
-   "category": "test-env",
-   "why": "测试实例的部署腿；生产走 deploy-prod.yml（SMOKE_BASE=cytda.com）",
-   "lines": 4
-  },
-  {
-   "path": ".github/workflows/deploy-ai-agent-service.yml",
-   "category": "test-env",
-   "why": "同上",
-   "lines": 2
-  },
-  {
-   "path": ".github/workflows/deploy-frontend.yml",
-   "category": "test-env",
-   "why": "同上",
-   "lines": 4
-  },
-  {
-   "path": ".github/workflows/bmini-h5-publish.yml",
-   "category": "test-env",
-   "why": "只发测试域 app.migaozn.com/b/（#8963 明确的范围）",
-   "lines": 5
-  },
-  {
-   "path": ".github/workflows/terminal-publish.yml",
-   "category": "test-env",
-   "why": "双档：target=prod 用 app.cytda.com；测试域只出现在 name/description 与 test 档",
-   "lines": 3
-  },
-  {
-   "path": ".github/workflows/worker-h5-publish.yml",
-   "category": "test-env",
-   "why": "双档：TARGET_URL 只在 test 分支取 app.migaozn.com（#9809 补的 prod 档走 app.cytda.com）",
-   "lines": 3
-  },
-  {
-   "path": ".github/workflows/deploy-reconcile.yml",
-   "category": "test-env",
-   "why": "只出现在 job 显示名字符串（对账清单），不参与任何请求",
-   "lines": 2
-  },
-  {
-   "path": "deploy/scripts/bmini-h5-verify-served.sh",
-   "category": "test-env",
-   "why": "测试落地面校验脚本的命令行缺省",
-   "lines": 1
-  },
-  {
-   "path": "deploy/scripts/worker-h5-verify-served.sh",
-   "category": "test-env",
-   "why": "同上（/w/）",
-   "lines": 1
-  },
-  {
-   "path": "deploy/scripts/served-version-verify.sh",
-   "category": "test-env",
-   "why": "版本探针缺省=测试实例 api.migaozn.com（生产调用方传 cytda）",
-   "lines": 1
-  },
-  {
-   "path": "deploy/scripts/admin-web-version-probe.sh",
-   "category": "test-env",
-   "why": "admin-web 版本探针缺省=merchant.migaozn.com",
-   "lines": 1
-  },
-  {
-   "path": "deploy/scripts/terminal-publish-ci.sh",
-   "category": "test-env",
-   "why": "终端发布缺省落地面=测试域；prod 档由 TERMINAL_BASE_URL 注入",
-   "lines": 1
-  },
-  {
-   "path": "deploy/scripts/tls-expiry-check.sh",
-   "category": "test-env",
-   "why": "证书清单同时含测试域与生产域（两套都要到期告警）",
-   "lines": 2
-  },
-  {
-   "path": "deploy/scripts/wx-mini-test-env-setup.sh",
-   "category": "test-env",
-   "why": "脚本名即测试环境：配置小程序合法域名指向测试域",
-   "lines": 3
-  },
-  {
-   "path": "scripts/smoke-prod-ai.sh",
-   "category": "test-env",
-   "why": "文件头写明「目标=测试机」的冒烟脚本",
-   "lines": 2
-  },
-  {
-   "path": "scripts/synthetic_probe.py",
-   "category": "test-env",
-   "why": "合成探针缺省面=测试环境",
-   "lines": 5
-  },
-  {
-   "path": "scripts/bmini-experience.sh",
-   "category": "test-env",
-   "why": "--env test 档注入测试域常量（--env prod 走 cytda）",
-   "lines": 1
-  },
-  {
-   "path": "backend/admin-api/.env.example",
-   "category": "tooling",
-   "why": "样例文件，不是运行配置（真实值在 .env.admin-api）",
-   "lines": 1
-  },
-  {
-   "path": "scripts/bmini-build-check.py",
-   "category": "tooling",
-   "why": "构建自检工具的缺省基址与提示文案",
-   "lines": 4
-  },
-  {
-   "path": "scripts/case_from_session.py",
-   "category": "tooling",
-   "why": "研发脚本 --base-url 缺省",
-   "lines": 1
-  },
-  {
-   "path": "scripts/export_learning_cases.py",
-   "category": "tooling",
-   "why": "研发脚本 --base-url 说明",
-   "lines": 1
-  },
-  {
-   "path": "scripts/kf-e2e.py",
-   "category": "tooling",
-   "why": "客服 E2E 工具缺省（KF_E2E_API 可覆盖）",
-   "lines": 2
-  },
-  {
-   "path": "scripts/kf-rules-probe.py",
-   "category": "tooling",
-   "why": "同上",
-   "lines": 1
-  },
-  {
-   "path": "scripts/kf-verify.py",
-   "category": "tooling",
-   "why": "同上",
-   "lines": 3
-  },
-  {
-   "path": "scripts/trial_onboarding_check.py",
-   "category": "tooling",
-   "why": "试用开通自检脚本缺省",
-   "lines": 2
-  },
-  {
-   "path": "frontend/worker-h5/src/scan-input.mjs",
-   "category": "tooling",
-   "why": "该常量只是 new URL(text, base) 的**解析基准**（相对输入用），从不返回主机；绝对 URL 自带主机 ⇒ 换成任何域行为等价",
-   "lines": 1
-  },
-  {
-   "path": "deploy/scripts/prod-security-headers.sh",
-   "category": "tooling",
-   "why": "巡检脚本，BASE 全部可注入（PROD_HEADERS_*）；当前只被测试实例腿调用。⚠️ 名字带 prod 而缺省指向测试域 ⇒ 若接到生产腿会「测了测试机却报生产 OK」，已进审计文档",
-   "lines": 5
-  },
-  {
-   "path": "deploy/scripts/prod-5xx-window.sh",
-   "category": "tooling",
-   "why": "同上（PROD_5XX_URLS 可注入）；假绿风险与出口写在审计文档",
-   "lines": 4
-  },
-  {
-   "path": ".github/external-authorship-allow.json",
-   "category": "governance",
-   "why": "作者白名单里的 bot 邮箱（qa-bot@migaozn.com），非运行期地址",
-   "lines": 1
-  },
-  {
-   "path": "frontend/bmini-app/src/utils/inbound/truth.ts",
-   "category": "open",
-   "issue": "#9894",
-   "why": "入库标签码 origin 缺省=测试域；生产 /b/ 没有自动发布腿（人工构建 + bmini-assert-dist.sh 断言）⇒ 缺机械门，需补 CI 腿",
-   "lines": 1
-  },
-  {
-   "path": "backend/admin-api/src/main/resources/db/init/schema.sql",
-   "category": "tooling",
-   "lines": 1,
-   "why": "列注释里的**示例**（`COMMENT '… https://app.migaozn.com/i/<短码> …'`），不是 INSERT/UPDATE 写进去的数据；同一文件里没有任何写测试域的数据语句"
-  },
-  {
-   "path": "backend/admin-api/src/main/resources/db/migration/V134__create_inbound_labels.sql",
-   "category": "tooling",
-   "lines": 1,
-   "why": "列注释里的**示例**（`COMMENT '… https://app.migaozn.com/i/<短码> …'`），不是 INSERT/UPDATE 写进去的数据；同一文件里没有任何写测试域的数据语句"
-  },
-  {
-   "path": "backend/admin-api/src/main/java/com/migao/admin/config/TenantDomainResolver.java",
-   "category": "derived",
-   "why": "@Value 缺省=测试域，与 application.yml 的 migao.public-domain 同一条来源；租户子域名正则按该值派生（issue #9892）",
-   "lines": 1
-  }
- ]
+  "entries": [
+    {
+      "path": "deploy/swas/nginx.conf",
+      "category": "rendered",
+      "why": "渲染源：5 个 server_name 的测试域由 deploy.sh 在站点域名≠migaozn.com 时 sed 替换，且渲染后自证 server_name 含站点域名（#8966）",
+      "lines": 7
+    },
+    {
+      "path": "deploy/swas/deploy.sh",
+      "category": "rendered",
+      "why": "站点域名渲染逻辑 + 缺省值 + 「产物不得残留 migaozn.com」判据本体（#8966 / #9884）；缺省域下逐字不变",
+      "lines": 10
+    },
+    {
+      "path": "backend/admin-api/src/main/resources/application.yml",
+      "category": "derived",
+      "why": "站点域名缺省本身（${MIGAO_PUBLIC_DOMAIN:migaozn.com}）；印刷域/回调域都从它派生，生产由 .env.site 注入",
+      "lines": 1
+    },
+    {
+      "path": "deploy/swas/docker-compose.yml",
+      "category": "derived",
+      "why": "MIGAO_PUBLIC_DOMAIN 的 compose 插值缺省；deploy.sh 先 export 站点域名，且 printed_code_domain_assert 在 up 之前断言（#9884）",
+      "lines": 1
+    },
+    {
+      "path": "deploy/swas/docker-compose.bluegreen.yml",
+      "category": "derived",
+      "why": "同上（蓝绿 green 容器，与正式容器同键同值，#9884）",
+      "lines": 1
+    },
+    {
+      "path": "backend/admin-api/src/main/java/com/migao/admin/security/SecurityConfig.java",
+      "category": "derived",
+      "why": "CORS 兜底白名单的 https 三项由 public-domain 派生（#9894）；@Value 缺省=测试域，与 yml 同一条来源，缺省域下逐字等于改前；生产由 CORS_ALLOWED_ORIGINS 覆盖（线上实测：merchant.cytda.com 200 / app.migaozn.com 403）",
+      "lines": 1
+    },
+    {
+      "path": "frontend/admin-web/Dockerfile",
+      "category": "enforced",
+      "why": "5 个 NEXT_PUBLIC_* ARG 缺省=测试域；deploy.sh 按站点域名传 --build-arg，并断言 admin-web 产物不含 migaozn.com（#8966）",
+      "lines": 5
+    },
+    {
+      "path": "frontend/admin-web/src/lib/site-domain.ts",
+      "category": "enforced",
+      "why": "DEFAULT_SITE_DOMAIN 缺省=测试域；构建期 NEXT_PUBLIC_SITE_DOMAIN 覆盖 + 同一产物断言",
+      "lines": 1
+    },
+    {
+      "path": "frontend/admin-web/next.config.mjs",
+      "category": "enforced",
+      "why": "siteDomain() 缺省=测试域（同一条构建期来源）；/terminal 转发与 www 跳转都从它派生（#9894 起不再写死）",
+      "lines": 1
+    },
+    {
+      "path": "backend/admin-api/src/main/java/com/migao/admin/service/ProcessingOrderService.java",
+      "category": "enforced",
+      "why": "@Value 内联缺省；#9884 起 application.yml 提供站点域名派生值，且类级守卫禁止内联缺省指向别的主机",
+      "lines": 2
+    },
+    {
+      "path": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java",
+      "category": "enforced",
+      "why": "同上（部位码/水洗唛 /s/ 的基域）",
+      "lines": 2
+    },
+    {
+      "path": "deploy/scripts/bmini-assert-dist.sh",
+      "category": "enforced",
+      "why": "判据本体：prod 档要求产物内 migaozn.com 出现 0 次（构建期机械断言）",
+      "lines": 7
+    },
+    {
+      "path": "scripts/bmini-golive-watch.sh",
+      "category": "enforced",
+      "why": "探针：B 端相关面命中 migaozn.com 即 fail（上线看守）",
+      "lines": 1
+    },
+    {
+      "path": ".github/workflows/agent-eval.yml",
+      "category": "test-env",
+      "why": "评测腿打云测试环境（ai-api/api.migaozn.com），生产不跑",
+      "lines": 2
+    },
+    {
+      "path": ".github/workflows/agent-eval-adversarial.yml",
+      "category": "test-env",
+      "why": "同上（对抗档）",
+      "lines": 2
+    },
+    {
+      "path": ".github/workflows/nightly-verification.yml",
+      "category": "test-env",
+      "why": "夜间巡检打测试环境",
+      "lines": 2
+    },
+    {
+      "path": ".github/workflows/post-merge-verify.yml",
+      "category": "test-env",
+      "why": "合并后定向验证跑在 main→测试环境这条线上",
+      "lines": 1
+    },
+    {
+      "path": ".github/workflows/e2e-real.yml",
+      "category": "test-env",
+      "why": "真实 E2E 基址缺省=云测试环境（secret 可覆盖）",
+      "lines": 1
+    },
+    {
+      "path": ".github/workflows/fixture-record.yml",
+      "category": "test-env",
+      "why": "夹具录制基址缺省=云测试环境",
+      "lines": 1
+    },
+    {
+      "path": ".github/workflows/deploy-admin-api.yml",
+      "category": "test-env",
+      "why": "测试实例的部署腿；生产走 deploy-prod.yml（SMOKE_BASE=cytda.com）",
+      "lines": 4
+    },
+    {
+      "path": ".github/workflows/deploy-ai-agent-service.yml",
+      "category": "test-env",
+      "why": "同上",
+      "lines": 2
+    },
+    {
+      "path": ".github/workflows/deploy-frontend.yml",
+      "category": "test-env",
+      "why": "同上",
+      "lines": 4
+    },
+    {
+      "path": ".github/workflows/bmini-h5-publish.yml",
+      "category": "test-env",
+      "why": "只发测试域 app.migaozn.com/b/（#8963 明确的范围）",
+      "lines": 5
+    },
+    {
+      "path": ".github/workflows/terminal-publish.yml",
+      "category": "test-env",
+      "why": "双档：target=prod 用 app.cytda.com；测试域只出现在 name/description 与 test 档",
+      "lines": 3
+    },
+    {
+      "path": ".github/workflows/deploy-reconcile.yml",
+      "category": "test-env",
+      "why": "只出现在 job 显示名字符串（对账清单），不参与任何请求",
+      "lines": 2
+    },
+    {
+      "path": "deploy/scripts/bmini-h5-verify-served.sh",
+      "category": "test-env",
+      "why": "测试落地面校验脚本的命令行缺省",
+      "lines": 1
+    },
+    {
+      "path": "deploy/scripts/served-version-verify.sh",
+      "category": "test-env",
+      "why": "版本探针缺省=测试实例 api.migaozn.com（生产调用方传 cytda）",
+      "lines": 1
+    },
+    {
+      "path": "deploy/scripts/admin-web-version-probe.sh",
+      "category": "test-env",
+      "why": "admin-web 版本探针缺省=merchant.migaozn.com",
+      "lines": 1
+    },
+    {
+      "path": "deploy/scripts/terminal-publish-ci.sh",
+      "category": "test-env",
+      "why": "终端发布缺省落地面=测试域；prod 档由 TERMINAL_BASE_URL 注入",
+      "lines": 1
+    },
+    {
+      "path": "deploy/scripts/tls-expiry-check.sh",
+      "category": "test-env",
+      "why": "证书清单同时含测试域与生产域（两套都要到期告警）",
+      "lines": 2
+    },
+    {
+      "path": "deploy/scripts/wx-mini-test-env-setup.sh",
+      "category": "test-env",
+      "why": "脚本名即测试环境：配置小程序合法域名指向测试域",
+      "lines": 3
+    },
+    {
+      "path": "scripts/smoke-prod-ai.sh",
+      "category": "test-env",
+      "why": "文件头写明「目标=测试机」的冒烟脚本",
+      "lines": 2
+    },
+    {
+      "path": "scripts/synthetic_probe.py",
+      "category": "test-env",
+      "why": "合成探针缺省面=测试环境",
+      "lines": 5
+    },
+    {
+      "path": "scripts/bmini-experience.sh",
+      "category": "test-env",
+      "why": "--env test 档注入测试域常量（--env prod 走 cytda）",
+      "lines": 1
+    },
+    {
+      "path": "backend/admin-api/.env.example",
+      "category": "tooling",
+      "why": "样例文件，不是运行配置（真实值在 .env.admin-api）",
+      "lines": 1
+    },
+    {
+      "path": "scripts/bmini-build-check.py",
+      "category": "tooling",
+      "why": "构建自检工具的缺省基址与提示文案",
+      "lines": 4
+    },
+    {
+      "path": "scripts/case_from_session.py",
+      "category": "tooling",
+      "why": "研发脚本 --base-url 缺省",
+      "lines": 1
+    },
+    {
+      "path": "scripts/export_learning_cases.py",
+      "category": "tooling",
+      "why": "研发脚本 --base-url 说明",
+      "lines": 1
+    },
+    {
+      "path": "scripts/kf-e2e.py",
+      "category": "tooling",
+      "why": "客服 E2E 工具缺省（KF_E2E_API 可覆盖）",
+      "lines": 2
+    },
+    {
+      "path": "scripts/kf-rules-probe.py",
+      "category": "tooling",
+      "why": "同上",
+      "lines": 1
+    },
+    {
+      "path": "scripts/kf-verify.py",
+      "category": "tooling",
+      "why": "同上",
+      "lines": 3
+    },
+    {
+      "path": "scripts/trial_onboarding_check.py",
+      "category": "tooling",
+      "why": "试用开通自检脚本缺省",
+      "lines": 2
+    },
+    {
+      "path": "frontend/bmini-app/report-h5/src/scan-input.mjs",
+      "category": "tooling",
+      "why": "该常量只是 new URL(text, base) 的**解析基准**（相对输入用），从不返回主机；绝对 URL 自带主机 ⇒ 换成任何域行为等价",
+      "lines": 1
+    },
+    {
+      "path": "deploy/scripts/prod-security-headers.sh",
+      "category": "tooling",
+      "why": "巡检脚本，BASE 全部可注入（PROD_HEADERS_*）；当前只被测试实例腿调用。⚠️ 名字带 prod 而缺省指向测试域 ⇒ 若接到生产腿会「测了测试机却报生产 OK」，已进审计文档",
+      "lines": 5
+    },
+    {
+      "path": "deploy/scripts/prod-5xx-window.sh",
+      "category": "tooling",
+      "why": "同上（PROD_5XX_URLS 可注入）；假绿风险与出口写在审计文档",
+      "lines": 4
+    },
+    {
+      "path": ".github/external-authorship-allow.json",
+      "category": "governance",
+      "why": "作者白名单里的 bot 邮箱（qa-bot@migaozn.com），非运行期地址",
+      "lines": 1
+    },
+    {
+      "path": "frontend/bmini-app/src/utils/inbound/truth.ts",
+      "category": "open",
+      "issue": "#9894",
+      "why": "入库标签码 origin 缺省=测试域；生产 /b/ 没有自动发布腿（人工构建 + bmini-assert-dist.sh 断言）⇒ 缺机械门，需补 CI 腿",
+      "lines": 1
+    },
+    {
+      "path": "backend/admin-api/src/main/resources/db/init/schema.sql",
+      "category": "tooling",
+      "lines": 1,
+      "why": "列注释里的**示例**（`COMMENT '… https://app.migaozn.com/i/<短码> …'`），不是 INSERT/UPDATE 写进去的数据；同一文件里没有任何写测试域的数据语句"
+    },
+    {
+      "path": "backend/admin-api/src/main/resources/db/migration/V134__create_inbound_labels.sql",
+      "category": "tooling",
+      "lines": 1,
+      "why": "列注释里的**示例**（`COMMENT '… https://app.migaozn.com/i/<短码> …'`），不是 INSERT/UPDATE 写进去的数据；同一文件里没有任何写测试域的数据语句"
+    },
+    {
+      "path": "backend/admin-api/src/main/java/com/migao/admin/config/TenantDomainResolver.java",
+      "category": "derived",
+      "why": "@Value 缺省=测试域，与 application.yml 的 migao.public-domain 同一条来源；租户子域名正则按该值派生（issue #9892）",
+      "lines": 1
+    }
+  ]
 }

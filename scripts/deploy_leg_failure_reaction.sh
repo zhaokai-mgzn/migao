@@ -150,7 +150,6 @@ ledger_rerun() { read_ledger | awk -F'\t' -v s="$1" '$1 == s { print $2; exit }'
 LEG_KEYS="admin-api:deploy-admin-api.yml \
 ai-agent-service:deploy-ai-agent-service.yml \
 admin-web:deploy-frontend.yml \
-worker-h5:worker-h5-publish.yml \
 bmini-h5-hosting:bmini-h5-publish.yml"
 
 LEG_TITLE_PREFIX="[deploy-leg]"

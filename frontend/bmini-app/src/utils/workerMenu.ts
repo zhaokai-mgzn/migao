@@ -7,7 +7,7 @@
  * 后台勾了才该出现 / 才该消失的入口，在 bmini 工作台是**无条件渲染**的 ⇒ 那个开关对
  * `/b/` 与小程序**完全不生效**（只在 H5 `/w/` 生效）。工人看到的是「菜单怎么点都没变」。
  *
- * ## 三条口径（与 H5 `/w/` 既有语义同源，`frontend/worker-h5/src/render.mjs::effectivePages`）
+ * ## 三条口径（与 H5 `/w/` 既有语义同源，`frontend/bmini-app/report-h5/src/render.mjs::effectivePages`）
  *
  * 1. **页面键 = 后端 `WorkerPages` 的闭词表**（`report` / `piecework` / `order` / `cut_calc` /
  *    `shipment` / `to_ship` / `inspect` / `rework`）；端侧只按字符串消费，**不**自己发明键；

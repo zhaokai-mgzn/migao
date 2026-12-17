@@ -702,10 +702,10 @@ ADMIN_PERMISSION_CODES = { "dashboard:view", "employee:create", "agent:chat" }
 
 ⇒ **裁定②的「H5 仍账号密码」在同一份代码里怎么表达**：H5 编译产物里**不渲染**微信授权按钮（`getPhoneNumber` 是 `open-type` 按钮，H5 无此能力；Taro 端需按 `process.env.TARO_ENV` 分流），**H5 只渲染账号密码表单**。🔴 **必须有一条判据钉住「H5 产物里不存在微信登录路径」**（§7.4 C3）。
 
-### 6.2 `frontend/worker-h5` —— **与本单无关，不要动**（逐字登记）
+### 6.2 `frontend/bmini-app/report-h5` —— **与本单无关，不要动**（逐字登记）
 
-`frontend/worker-h5` 是**工人端轻入口**（实测为 5 个 `.mjs` + 1 个 `.css`，**无 Taro、无构建链**：`api.mjs` / `app.mjs` / `render.mjs` / `scan-input.mjs` / `styles.css`）。工人**不是**商户员工、**不持**权限码（`https://github.com/zhaokai-mgzn/migao/wiki/RBAC` 逐字：「**权限码是「商户员工」概念**（issue #5246）」）⇒ 生意管家唤出授权门**不适用于工人端**。
-⇒ **本单不改 `frontend/worker-h5` 任何文件**；工人侧防爆破（`WorkerSessionService` 的 `keyOf("worker", ...)`）也**保持不动**。
+`frontend/bmini-app/report-h5` 是**工人端轻入口**（实测为 5 个 `.mjs` + 1 个 `.css`，**无 Taro、无构建链**：`api.mjs` / `app.mjs` / `render.mjs` / `scan-input.mjs` / `styles.css`）。工人**不是**商户员工、**不持**权限码（`https://github.com/zhaokai-mgzn/migao/wiki/RBAC` 逐字：「**权限码是「商户员工」概念**（issue #5246）」）⇒ 生意管家唤出授权门**不适用于工人端**。
+⇒ **本单不改 `frontend/bmini-app/report-h5` 任何文件**；工人侧防爆破（`WorkerSessionService` 的 `keyOf("worker", ...)`）也**保持不动**。
 
 ### 6.3 `frontend/admin-web` 的 `agent-workspace` —— 边界（**易混，必须写清**）
 
@@ -875,7 +875,7 @@ capabilities: { mibaoChat: true | false }
 - ❌ **不新增 `role`、不做 `is_owner`**（裁定③）；
 - ❌ **不新造第二套限频**（复用 `LoginFailureGuard`）；
 - ❌ **不新造开关表**（授权 = 勾既有权限码）；
-- ❌ **不动 `frontend/worker-h5`**（工人端轻入口，与本单无关）；
+- ❌ **不动 `frontend/bmini-app/report-h5`**（工人端轻入口，与本单无关）；
 - ❌ **不删元守卫**（改白名单形态）；
 - ❌ **不做「让用户选企业」**（路 Y / 路 Z 不采用 —— 裁定⑦；见 §4.4.4 / §5.6）；
 - ❌ **不在登录侧做「先证明持有者 ⇒ 再展示企业归属」**（I4 的形态②：本单连这个能力都不保留；要重启须回到本设计单重新裁定）；

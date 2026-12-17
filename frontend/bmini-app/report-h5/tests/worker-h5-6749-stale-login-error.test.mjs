@@ -7,7 +7,7 @@
 //   ① 登录失败后  state.error = "工号或 PIN 不正确，请核对工号与 PIN 后重试"
 //   ② 随后登录成功 state.error = "工号或 PIN 不正确，请核对工号与 PIN 后重试"   ← 非 null ⇒ 红字仍挂在屏上
 //
-// 病根：`frontend/worker-h5/src/render.mjs::reduce` 的 `case 'worker'` 只换身份、**不清错误位**，
+// 病根：`frontend/bmini-app/report-h5/src/render.mjs::reduce` 的 `case 'worker'` 只换身份、**不清错误位**，
 // 而同一份 reduce 里别的成功迁移都清（`resolved` / `reportStart` / `completed` 都写 `error: null`；
 // `logout` 直接回 `{ ...initialState() }`）⇒ 这是**漏网的一处**，不是有意口径。
 //
@@ -31,7 +31,7 @@ import { createApi } from '../src/api.mjs'
 import { createApp } from '../src/app.mjs'
 import { reduce, initialState } from '../src/render.mjs'
 
-/** 上一条失败留下的那句（`frontend/worker-h5/tests/worker-h5-6747-auth-failed-copy.test.mjs` 钉的就是它）。 */
+/** 上一条失败留下的那句（`frontend/bmini-app/report-h5/tests/worker-h5-6747-auth-failed-copy.test.mjs` 钉的就是它）。 */
 const PREVIOUS_FAILURE = '工号或 PIN 不正确，请核对工号与 PIN 后重试'
 
 const FAILED_LOGIN_BODY = { success: false, error: { code: 'AUTH_FAILED', message: '工号或 PIN 不正确' } }

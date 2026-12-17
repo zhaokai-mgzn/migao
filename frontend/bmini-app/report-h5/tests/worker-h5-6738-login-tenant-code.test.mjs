@@ -35,7 +35,7 @@ import { createApp } from '../src/app.mjs'
 import { normalizeEnterpriseCode } from '../src/scan-input.mjs'
 
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'src')
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 
 /** 服务端在形状校验失败时回的**内部口径**（`GlobalExceptionHandler` 的 `MethodArgumentNotValidException` 分支）。 */
 const INTERNAL_WORDING = '参数校验失败'

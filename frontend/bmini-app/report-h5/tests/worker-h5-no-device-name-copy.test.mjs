@@ -38,7 +38,7 @@ import { fileURLToPath } from 'node:url'
 import { initialState, renderPage } from '../src/render.mjs'
 import { initialMachineState, renderScan } from '../src/machine.mjs'
 
-/** worker-h5 的仓内根（`frontend/worker-h5/`）：静态页就在这一层。 */
+/** worker-h5 的仓内根（`frontend/bmini-app/report-h5/`）：静态页就在这一层。 */
 const H5_ROOT = fileURLToPath(new URL('..', import.meta.url))
 
 /** 端名清单：写死任何一端 = 对另一端的工人说错话。`安卓一体机` 含 `一体机` ⇒ 被同一条覆盖。 */

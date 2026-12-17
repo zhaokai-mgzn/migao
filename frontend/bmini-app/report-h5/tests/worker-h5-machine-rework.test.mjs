@@ -3,7 +3,7 @@
 // 机台页补「报返工」入口（issue #7992；壁达现场屏「工序返修」的对位功能）。
 //
 // ## 病（现取坐标）
-// `frontend/worker-h5/src/machine.mjs` 的详情屏**只有【完成】一个动作** —— 而「报返工」流程
+// `frontend/bmini-app/report-h5/src/machine.mjs` 的详情屏**只有【完成】一个动作** —— 而「报返工」流程
 // **已经存在**（报工页 `render.mjs` 的 `#wh5-rework-action` + `api.mjs` 的 `reportRework`）。
 // 结果：裁床发现这道做坏了，得退出机台页、回工人工作台、再找返工页，**扫过的这张唛还要重扫**。
 //

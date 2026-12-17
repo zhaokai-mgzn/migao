@@ -80,7 +80,7 @@ CI_SCRIPT = REPO_ROOT / "deploy" / "scripts" / "bmini-h5-publish-ci.sh"
 VERIFY_SCRIPT = REPO_ROOT / "deploy" / "scripts" / "bmini-h5-verify-served.sh"
 WORKER_VERIFY_SCRIPT = REPO_ROOT / "deploy" / "scripts" / "worker-h5-verify-served.sh"
 NGINX_CONF = REPO_ROOT / "deploy" / "swas" / "nginx.conf"
-WORKER_H5_DIR = REPO_ROOT / "frontend" / "worker-h5"
+WORKER_H5_DIR = REPO_ROOT / "frontend" / "bmini-app" / "report-h5"
 
 JOB = "publish"
 PUBLISH_SCRIPT = "deploy/scripts/bmini-h5-publish-ci.sh"
@@ -509,8 +509,9 @@ def _static_fs() -> set[str]:
         f"{SUBDIR}/js/app.js",
         f"{SUBDIR}/css/app.css",
         f"{SUBDIR}/chunk/850.js",
-        "w/index.html",
-        "w/src/app.mjs",
+        "b/report/index.html",
+        "b/report/machine.html",
+        "b/report/src/app.mjs",
     }
 
 
@@ -596,10 +597,10 @@ def test_verify_script_root_probe_expects_404():
 
 
 def test_worker_h5_landing_unchanged_by_the_new_location():
-    """零回归（结构层）：`/w/` 仍靠 `location /` 的目录索引落地，`/s/` 仍走 admin-api 代理。"""
+    """零回归（结构层）：`/b/report/` 直出（原 `/w/`），`/s/` 仍走 admin-api 代理。"""
     files = _static_fs()
-    assert _serve(_block(), files, "/w/") == "w/index.html"
-    assert _serve(_block(), files, "/w/src/app.mjs") == "w/src/app.mjs"
+    assert _serve(_block(), files, "/b/report/") == "b/report/index.html"
+    assert _serve(_block(), files, "/b/report/src/app.mjs") == "b/report/src/app.mjs"
     s_locations = [loc for loc in _app_locations() if loc["prefix"] == "/s/"]
     assert len(s_locations) == 1, "`/s/` 段必须仍有且只有一条前缀 location（工人端稳定短链）"
     assert s_locations[0]["proxy_pass"], "`/s/` 必须仍是 admin-api 代理（不许被静态面吃掉）"
@@ -682,6 +683,11 @@ def _make_bmini_dist(tmp_path: Path, legacy: bool = False) -> Path:
     (dist / "js" / "app.js").write_text("// bmini h5 入口", encoding="utf-8")
     (dist / "css" / "app.css").write_text(".bmini{}", encoding="utf-8")
     (dist / "chunk" / "850.js").write_text("// 懒加载 chunk", encoding="utf-8")
+    # 工人端静态多页（原 /w/，issue #10043）：随 bmini 的 dist/report/ 一起发布
+    (dist / "report").mkdir()
+    for page in ("index.html", "machine.html", "piecework.html", "shipment.html", "rework.html"):
+        shutil.copy(WORKER_H5_DIR / page, dist / "report" / page)
+    shutil.copytree(WORKER_H5_DIR / "src", dist / "report" / "src")
     return dist
 
 
@@ -693,25 +699,6 @@ def _make_static_root(tmp_path: Path) -> Path:
     (root / "index.html").write_bytes(C_END_PAGE)
     (root / "js" / "app.js").write_text("// C 端 Taro 产物", encoding="utf-8")
     (root / "css" / "app.css").write_text(".c-end{}", encoding="utf-8")
-    (root / "w" / "src").mkdir(parents=True)
-    shutil.copy(WORKER_H5_DIR / "index.html", root / "w" / "index.html")
-    # 机台页（母单 #5161）：worker-h5 落地面断言有 ④/⑤ 段（machine.html / src/machine.mjs）
-    shutil.copy(WORKER_H5_DIR / "machine.html", root / "w" / "machine.html")
-    # 我的计件页（issue #6767）：同一条腿的 ⑧ 段判 piecework.html / src/piecework-app.mjs 的落地面身份
-    shutil.copy(WORKER_H5_DIR / "piecework.html", root / "w" / "piecework.html")
-    # 发货页（issue #7761）：⑨ 段判 shipment.html / src/shipment-app.mjs 的落地面身份
-    # 🔴 这份夹具也必须跟：它是「同一份 verify 脚本 + 另一棵树」⇒ 漏铺 = 夹具造的**假红**
-    #    （与 ④/⑧ 段当年的坑同族；类级判据见 test_worker_h5_hosting.py::test_publish_set_mirrors_repo_entries）
-    shutil.copy(WORKER_H5_DIR / "shipment.html", root / "w" / "shipment.html")
-    # 返工记录页（issue #7860）：⑩ 段判 rework.html / src/rework-app.mjs 的落地面身份
-    shutil.copy(WORKER_H5_DIR / "rework.html", root / "w" / "rework.html")
-    # `src/**` **整棵递归**铺（issue #6293 / #6306）：该腿 ⑥ 对**每一个** `.mjs` 逐条断言 MIME，
-    # ⑦ 还沿 worker-h5 的 import 闭包取依赖（树内有 `src/shared/operation-display.mjs`）⇒
-    # 少铺一个（尤其子目录里的）就是**夹具造的假红**（与上面机台页同因）。
-    subprocess.run(
-        ["cp", "-R", str(WORKER_H5_DIR / "src") + "/.", str(root / "w" / "src")],
-        check=True, capture_output=True,
-    )
     (tmp_path / "sentinel-outside.txt").write_text("静态根之外的文件，任何情况下都不该被动", encoding="utf-8")
     return root
 
@@ -872,11 +859,16 @@ class _NginxishServer:
         self._thread = None
 
     def _route(self, path: str):
-        # issue #7906：`/b/report/` 是 nginx 里 `rewrite ^/b/report/(.*)$ /w/$1 last;` 挂上来的
-        # ⇒ 本模拟器照同一语义**先换成 /w/**（放在 `/b/` 分支之前，否则会被 bmini 的 fallback 吃掉）。
-        # `no_report_rewrite` = 红证形态：没有这条 rewrite ⇒ 请求落进 `/b/` 的 fallback（页面变成 bmini）。
-        if path.startswith("/b/report/") and self.mode != "no_report_rewrite":
-            return self._route("/w/" + path[len("/b/report/"):])
+        # `/b/report/` 自 issue #10043 起由 bmini 的发布腿直出（不再 rewrite 到 /w/）。
+        # `no_report_rewrite` = 红证形态：少了这个 location ⇒ 请求落进 `/b/` 的 fallback（页面变成 bmini）。
+        if path.startswith("/b/report/"):
+            if self.mode == "no_report_rewrite":
+                return None  # 落进 `/b/` 分支（下面的 fallback）
+            rel = path.lstrip("/")
+            f = self.root / rel
+            if f.is_file():
+                return f.read_bytes()
+            return None
         root = self.root
         bmini = (root / SUBDIR / "index.html").read_bytes() if (root / SUBDIR / "index.html").is_file() else b""
         c_end = (root / "index.html").read_bytes()
@@ -894,15 +886,12 @@ class _NginxishServer:
                 return f.read_bytes()
             return bmini  # 有 fallback ⇒ 子路由也回 bmini index
         if path.startswith("/w/"):
+            # 正常形态由 do_GET 发 301；`w_broken` = 仍在供应页面（红证形态）
             if self.mode == "w_broken":
-                return c_end  # 静默回落到 C 端（工人端坏掉的真实形态）
-            rel = path.lstrip("/")
-            if rel.endswith("/"):
-                rel += "index.html"
-            f = root / rel
-            if f.is_file():
-                return f.read_bytes()
-            return c_end
+                target = path[len("/w/"):] or "index.html"
+                f = root / "b" / "report" / target
+                return f.read_bytes() if f.is_file() else c_end
+            return None
         if path.startswith("/s/"):
             return b'{"error":"short code not found"}'  # admin-api 的 404 形态
         if path.startswith("/i/"):
@@ -929,6 +918,12 @@ class _NginxishServer:
 
         def do_GET(self):  # noqa: N802
             path = self.path.split("?", 1)[0]
+            if path.startswith("/w/") and self.server.mode != "w_broken":
+                self.send_response(301)
+                self.send_header("Location", "/b/report/" + path[len("/w/"):])
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             body = self.server.route(path)  # type: ignore[attr-defined]
             if body is None:
                 body, code = b"", 404  # 上游/nginx 的 404 形态（空 body）—— 如 admin-api 的未知短码
@@ -999,7 +994,7 @@ def test_verify_served_is_green_on_correct_landing(tmp_path):
         ("no_b_location", f"GET /{SUBDIR}/__bmini_spa_probe__/deep/route"),
         ("root_hijacked", "GET / 返回的是"),
         ("stale_b", "≠ 本仓库"),
-        ("w_broken", "worker-h5 身份断言脚本判红"),
+        ("w_broken", "期望 301/302"),
         # 本单（PR-117）：`/i/` 面少了 nginx 登记 ⇒ 探针必须判红，且**指名**是 SPA fallback
         # （红得不具体 = 排查时看不出是哪条判据；照 #5668 的口径）。
         ("i_falls_back", "落到了 location / 的 SPA fallback"),
@@ -1009,7 +1004,7 @@ def test_verify_served_is_green_on_correct_landing(tmp_path):
         # 而身份 / 串端 / 字节全对（所以 ①~⑤ 会全绿）⇒ 必须由 ⑥ 判红。
         ("bad_js_mime", "∉ JS MIME 白名单"),
         # issue #7906/#7915：`/b/report/` 的 rewrite 没了 ⇒ 每一页都变成 bmini 首页/自己的产物 ⇒ 必须判红且指名。
-        ("no_report_rewrite", "没有落到 worker-h5"),
+        ("no_report_rewrite", "页面没随 bmini 发布腿落地"),
     ],
 )
 def test_verify_served_is_red_on_broken_landings(tmp_path, mode, marker):

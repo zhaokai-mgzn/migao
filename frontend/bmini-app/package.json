@@ -18,7 +18,7 @@
     "build:tt": "taro build --type tt",
     "dev:tt": "npm run build:tt -- --watch",
     "build:h5": "taro build --type h5",
-    "postbuild:h5": "node scripts/h5-chrome78.mjs",
+    "postbuild:h5": "node scripts/h5-chrome78.mjs && node scripts/copy-report-h5.mjs",
     "dev:h5": "npm run build:h5 -- --watch",
     "test": "jest --passWithNoTests",
     "test:watch": "jest --watch",

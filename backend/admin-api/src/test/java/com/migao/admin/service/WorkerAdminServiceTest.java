@@ -62,7 +62,7 @@ import static org.mockito.Mockito.when;
  *   <li>建号 ⇒ 能用该工号 + PIN 走既有 {@code WorkerSessionService.login} 登录成功，且归属当前租户；</li>
  *   <li>重复工号 ⇒ **明确拒绝**（409 + 文案含工号），不是 500、更不是静默建第二个；</li>
  *   <li>工人档案**零商家权限**：{@code role=worker} / 无 permissions / 无 username / 结构上无法写 user_roles；</li>
- *   <li>PIN 形态 fail-closed：工人端 PIN 输入框是数字键盘（`frontend/worker-h5/src/render.mjs`），
+ *   <li>PIN 形态 fail-closed：工人端 PIN 输入框是数字键盘（`frontend/bmini-app/report-h5/src/render.mjs`），
  *       非数字 PIN 建出来的账号**根本登不进** ⇒ 必须在建号时就拒。</li>
  * </ol>
  *
