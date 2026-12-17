@@ -172,6 +172,8 @@ test('① 工作台顶部常驻扫码 ⇒ 端内落到报工页；报工页展�
     () => document.querySelector('.worker-home')?.firstElementChild?.getAttribute('data-testid') ?? '',
   )
   expect(firstChild).toBe('worker-scanbar')
+  // 工作台截图（顶部扫码条 + 身份卡 + 菜单；人工 / AI 读图复核）
+  await page.screenshot({ path: 'test-results/bmini/worker-home-scanbar.png', fullPage: true })
 
   await page.getByTestId('worker-scanbar-button').click()
   await expect(page).toHaveURL(/#\/pages\/worker\/report\/index\?t=ab12cd34/)
