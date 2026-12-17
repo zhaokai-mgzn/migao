@@ -114,7 +114,7 @@ const GROUPS: { key: string; name: string; items: [string, string][] }[] = [
     // 2026-11-06：计件工资移出（→ 财务）⇒ 本组 2 项
     items: [
       ['production-board', '作业单'],
-      ['production-pool', '智能派单'],
+      ['production-pool', '批量派单'],
     ],
   },
   // 质量管理（#8086 拆出 / 2026-11-06 正名）
@@ -502,7 +502,7 @@ describe('Sidebar', () => {
     expect(linkFor('客户列表')).toHaveAttribute('href', '/customers')
     expect(linkFor('财务对账')).toHaveAttribute('href', '/finance')
     expect(linkFor('作业单')).toHaveAttribute('href', '/production')
-    expect(linkFor('智能派单')).toHaveAttribute('href', '/production/pool')
+    expect(linkFor('批量派单')).toHaveAttribute('href', '/production/pool')
     expect(linkFor('计件工资')).toHaveAttribute('href', '/production/piecework')
     // issue #5271：面料进出与消耗移入「仓储与物料」（原生产管理组）；
     // issue #7369：单据三项（入库单 / 供应商 / 采购单）再拆到新组「供应链」，余料/省料仍留仓储组
@@ -630,7 +630,7 @@ describe('Sidebar', () => {
     mockUsePathname.mockReturnValue('/production/pool')
     render(<Sidebar collapsed={false} onToggle={mockOnToggle} />)
     expect(activeKeys()).toEqual(['production-pool'])
-    expect(getActiveClass(linkFor('智能派单'))).toContain('bg-primary-600')
+    expect(getActiveClass(linkFor('批量派单'))).toContain('bg-primary-600')
     expect(getActiveClass(linkFor('作业单'))).not.toContain('bg-primary-600')
   })
 
@@ -1224,10 +1224,10 @@ describe('Sidebar', () => {
       expect(screen.queryByText('入库单')).not.toBeInTheDocument()
       // issue #5291：作业看板/计件工资 改挂读码 production:view ⇒ 只持 processing:manage 时不在
       //（#6580：「加工项管理」「工艺配置」两个菜单项已移除）；
-      // 🔴 issue #5699（P4）：省料看板节点码 = 该页读码 `product:list`，**智能派单节点码 = processing:view**
+      // 🔴 issue #5699（P4）：省料看板节点码 = 该页读码 `product:list`，**批量派单节点码 = processing:view**
       // ⇒ 只持 processing:manage 时两者都**不在**（仓储组只剩余料台账、生产组整组剔除）。
       expect(screen.queryByText('省料分析')).not.toBeInTheDocument()
-      expect(screen.queryByText('智能派单')).not.toBeInTheDocument()
+      expect(screen.queryByText('批量派单')).not.toBeInTheDocument()
       expect(screen.queryByText('生产管理')).not.toBeInTheDocument()
       expect(menuKeys()).toEqual(['production-remnants', 'notifications'])
     })

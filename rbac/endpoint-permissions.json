@@ -1,0 +1,4419 @@
+{
+  "schema": 1,
+  "generated_by": "scripts/derive_endpoint_permissions.py",
+  "note": "端点 → 生效权限码的**基线快照**（RBAC v2 / issue #10023 P1a）。切换端点判据时必须逐端点保留此处的旧码，除非判据证明存量放行结果逐位相等。改控制器权限注解 ⇒ 必须重跑本脚本；未重跑 ⇒ 判据判红。",
+  "endpoints": {
+    "DELETE /api/admin/agent/scheduled-tasks/{}": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentScheduledTaskController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/categories/{}": [
+      {
+        "controller": "com/migao/admin/controller/CategoryController.java",
+        "class": "product:category",
+        "method": null,
+        "effective": "product:category",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/customer-tags/{}": [
+      {
+        "controller": "com/migao/admin/controller/CustomerController.java",
+        "class": null,
+        "method": "customer:create",
+        "effective": "customer:create",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/customers/{}": [
+      {
+        "controller": "com/migao/admin/controller/CustomerController.java",
+        "class": null,
+        "method": "customer:create",
+        "effective": "customer:create",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/customers/{}/tags/{}": [
+      {
+        "controller": "com/migao/admin/controller/CustomerController.java",
+        "class": null,
+        "method": "customer:create",
+        "effective": "customer:create",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/files/{}": [
+      {
+        "controller": "com/migao/admin/controller/UploadController.java",
+        "class": null,
+        "method": "dashboard:view",
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/kf/channels/{}": [
+      {
+        "controller": "com/migao/admin/controller/KfChannelAdminController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/knowledge/cards/{}": [
+      {
+        "controller": "com/migao/admin/controller/KnowledgeCardController.java",
+        "class": null,
+        "method": "knowledge:manage",
+        "effective": "knowledge:manage",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/logistics/accounts/{}": [
+      {
+        "controller": "com/migao/admin/controller/WaybillController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/logistics/authorization": [
+      {
+        "controller": "com/migao/admin/controller/WaybillController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/notification-rules/{}": [
+      {
+        "controller": "com/migao/admin/controller/NotificationRuleController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/notification-templates/{}": [
+      {
+        "controller": "com/migao/admin/controller/NotificationTemplateController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/notifications/{}": [
+      {
+        "controller": "com/migao/admin/controller/NotificationController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/orders/{}": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:update",
+        "effective": "order:update",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/pricing/books/{}/{}": [
+      {
+        "controller": "com/migao/admin/controller/PricingController.java",
+        "class": "order:list",
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/print-stations/{}": [
+      {
+        "controller": "com/migao/admin/controller/PrintStationController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/processing-categories/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProcessingCategoryController.java",
+        "class": "processing:manage",
+        "method": null,
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/processing-items/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProcessingItemController.java",
+        "class": "processing:manage",
+        "method": null,
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/production/operation-positions/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/production/operations/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/production/operations/{}/detach-and-delete": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/production/processing-fee-combinations/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/production/route-rules/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/production/routings/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/products/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProductController.java",
+        "class": null,
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/roles/{}": [
+      {
+        "controller": "com/migao/admin/controller/AdminRoleController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/settings/memories/{}": [
+      {
+        "controller": "com/migao/admin/controller/MemoryAdminController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/upload/image": [
+      {
+        "controller": "com/migao/admin/controller/UploadController.java",
+        "class": null,
+        "method": "dashboard:view",
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/users/{}": [
+      {
+        "controller": "com/migao/admin/controller/AdminUserController.java",
+        "class": null,
+        "method": "employee:create",
+        "effective": "employee:create",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/warehouse-locations/{}": [
+      {
+        "controller": "com/migao/admin/controller/FinishedGoodsController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/after-sales": [
+      {
+        "controller": "com/migao/admin/controller/AfterSalesController.java",
+        "class": null,
+        "method": "after_sales:view",
+        "effective": "after_sales:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/after-sales/{}": [
+      {
+        "controller": "com/migao/admin/controller/AfterSalesController.java",
+        "class": null,
+        "method": "after_sales:view",
+        "effective": "after_sales:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/agent-sessions": [
+      {
+        "controller": "com/migao/admin/controller/AgentSessionController.java",
+        "class": "agent:session",
+        "method": null,
+        "effective": "agent:session",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/agent-sessions/agents": [
+      {
+        "controller": "com/migao/admin/controller/AgentSessionController.java",
+        "class": "agent:session",
+        "method": null,
+        "effective": "agent:session",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/agent-sessions/me": [
+      {
+        "controller": "com/migao/admin/controller/AgentSessionController.java",
+        "class": "agent:session",
+        "method": null,
+        "effective": "agent:session",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/agent-sessions/monitor": [
+      {
+        "controller": "com/migao/admin/controller/AgentSessionController.java",
+        "class": "agent:session",
+        "method": null,
+        "effective": "agent:session",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/agent-sessions/{}": [
+      {
+        "controller": "com/migao/admin/controller/AgentSessionController.java",
+        "class": "agent:session",
+        "method": null,
+        "effective": "agent:session",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/agent-sessions/{}/customer": [
+      {
+        "controller": "com/migao/admin/controller/AgentSessionController.java",
+        "class": "agent:session",
+        "method": null,
+        "effective": "agent:session",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/agent-sessions/{}/customer/candidates": [
+      {
+        "controller": "com/migao/admin/controller/AgentSessionController.java",
+        "class": "agent:session",
+        "method": null,
+        "effective": "agent:session",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/agent/after-sales/mine": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentAfterSalesController.java",
+        "class": null,
+        "method": "after_sales:view",
+        "effective": "after_sales:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/agent/batches/{}": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentBatchController.java",
+        "class": "product:create",
+        "method": null,
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/agent/orders/funnel": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentOrderController.java",
+        "class": "order:list",
+        "method": null,
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/agent/orders/funnel/sessions": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentOrderController.java",
+        "class": "order:list",
+        "method": null,
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/agent/orders/mine": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentOrderController.java",
+        "class": "order:list",
+        "method": null,
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/agent/orders/resolve": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentOrderController.java",
+        "class": "order:list",
+        "method": null,
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/agent/payment-qrcodes": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentPaymentController.java",
+        "class": null,
+        "method": "order:list",
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/agent/production/piecework": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentProductionController.java",
+        "class": null,
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/agent/production/progress": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentProductionController.java",
+        "class": null,
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/agent/production/worklog": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentProductionController.java",
+        "class": null,
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/agent/scheduled-tasks": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentScheduledTaskController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/approvals": [
+      {
+        "controller": "com/migao/admin/controller/ApprovalController.java",
+        "class": "finance:view",
+        "method": null,
+        "effective": "finance:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/approvals/{}": [
+      {
+        "controller": "com/migao/admin/controller/ApprovalController.java",
+        "class": "finance:view",
+        "method": null,
+        "effective": "finance:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/batch-stock/batches": [
+      {
+        "controller": "com/migao/admin/controller/StockBatchController.java",
+        "class": null,
+        "method": "product:list",
+        "effective": "product:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/batch-stock/batches/page": [
+      {
+        "controller": "com/migao/admin/controller/StockBatchController.java",
+        "class": null,
+        "method": "product:list",
+        "effective": "product:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/batch-stock/candidates": [
+      {
+        "controller": "com/migao/admin/controller/StockBatchController.java",
+        "class": null,
+        "method": "product:list",
+        "effective": "product:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/batch-stock/consumptions": [
+      {
+        "controller": "com/migao/admin/controller/StockBatchController.java",
+        "class": null,
+        "method": "product:list",
+        "effective": "product:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/batch-stock/distribution": [
+      {
+        "controller": "com/migao/admin/controller/StockBatchController.java",
+        "class": null,
+        "method": "product:list",
+        "effective": "product:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/batch-stock/reconcile": [
+      {
+        "controller": "com/migao/admin/controller/StockBatchController.java",
+        "class": null,
+        "method": "product:list",
+        "effective": "product:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/batch-stock/saving-board": [
+      {
+        "controller": "com/migao/admin/controller/StockBatchController.java",
+        "class": null,
+        "method": "product:list",
+        "effective": "product:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/batch-stock/saving-trend": [
+      {
+        "controller": "com/migao/admin/controller/StockBatchController.java",
+        "class": null,
+        "method": "product:list",
+        "effective": "product:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/briefing/actions": [
+      {
+        "controller": "com/migao/admin/controller/BriefingController.java",
+        "class": null,
+        "method": "dashboard:view",
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/briefing/config": [
+      {
+        "controller": "com/migao/admin/controller/BriefingController.java",
+        "class": null,
+        "method": "dashboard:view",
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/briefing/history": [
+      {
+        "controller": "com/migao/admin/controller/BriefingController.java",
+        "class": null,
+        "method": "dashboard:view",
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/briefing/snapshot": [
+      {
+        "controller": "com/migao/admin/controller/BriefingController.java",
+        "class": null,
+        "method": "dashboard:view",
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/briefing/today": [
+      {
+        "controller": "com/migao/admin/controller/BriefingController.java",
+        "class": null,
+        "method": "dashboard:view",
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/categories": [
+      {
+        "controller": "com/migao/admin/controller/CategoryController.java",
+        "class": "product:category",
+        "method": "product:category:view",
+        "effective": "product:category:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/categories/tree": [
+      {
+        "controller": "com/migao/admin/controller/CategoryController.java",
+        "class": "product:category",
+        "method": "product:category:view",
+        "effective": "product:category:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/config-readiness": [
+      {
+        "controller": "com/migao/admin/controller/ConfigReadinessController.java",
+        "class": null,
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/customer-tags": [
+      {
+        "controller": "com/migao/admin/controller/CustomerController.java",
+        "class": null,
+        "method": "customer:view",
+        "effective": "customer:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/customers": [
+      {
+        "controller": "com/migao/admin/controller/CustomerController.java",
+        "class": null,
+        "method": "customer:view",
+        "effective": "customer:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/customers/profile-view": [
+      {
+        "controller": "com/migao/admin/controller/CustomerController.java",
+        "class": null,
+        "method": "customer:view",
+        "effective": "customer:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/customers/receivable-aging": [
+      {
+        "controller": "com/migao/admin/controller/CustomerController.java",
+        "class": null,
+        "method": "customer:view",
+        "effective": "customer:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/customers/{}": [
+      {
+        "controller": "com/migao/admin/controller/CustomerController.java",
+        "class": null,
+        "method": "customer:view",
+        "effective": "customer:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/customers/{}/credit": [
+      {
+        "controller": "com/migao/admin/controller/CustomerController.java",
+        "class": null,
+        "method": "customer:view",
+        "effective": "customer:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/dashboard/active-sessions": [
+      {
+        "controller": "com/migao/admin/controller/DashboardController.java",
+        "class": "dashboard:view",
+        "method": null,
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/dashboard/order-status": [
+      {
+        "controller": "com/migao/admin/controller/DashboardController.java",
+        "class": "dashboard:view",
+        "method": null,
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/dashboard/order-trend": [
+      {
+        "controller": "com/migao/admin/controller/DashboardController.java",
+        "class": "dashboard:view",
+        "method": null,
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/dashboard/pending-shipment-count": [
+      {
+        "controller": "com/migao/admin/controller/DashboardController.java",
+        "class": "dashboard:view",
+        "method": null,
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/dashboard/pending-tasks": [
+      {
+        "controller": "com/migao/admin/controller/DashboardController.java",
+        "class": "dashboard:view",
+        "method": null,
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/dashboard/processing-shipment-count": [
+      {
+        "controller": "com/migao/admin/controller/DashboardController.java",
+        "class": "dashboard:view",
+        "method": null,
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/dashboard/product-ranking": [
+      {
+        "controller": "com/migao/admin/controller/DashboardController.java",
+        "class": "dashboard:view",
+        "method": null,
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/dashboard/recent-orders": [
+      {
+        "controller": "com/migao/admin/controller/DashboardController.java",
+        "class": "dashboard:view",
+        "method": null,
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/dashboard/stats": [
+      {
+        "controller": "com/migao/admin/controller/DashboardController.java",
+        "class": "dashboard:view",
+        "method": null,
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/finance/orders/{}/margin": [
+      {
+        "controller": "com/migao/admin/controller/FinanceController.java",
+        "class": "finance:view",
+        "method": null,
+        "effective": "finance:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/finance/receipts/{}/allocations": [
+      {
+        "controller": "com/migao/admin/controller/FinanceController.java",
+        "class": "finance:view",
+        "method": null,
+        "effective": "finance:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/finance/reconciliation": [
+      {
+        "controller": "com/migao/admin/controller/FinanceController.java",
+        "class": "finance:view",
+        "method": null,
+        "effective": "finance:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/finance/summary": [
+      {
+        "controller": "com/migao/admin/controller/FinanceController.java",
+        "class": "finance:view",
+        "method": null,
+        "effective": "finance:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/finance/transactions": [
+      {
+        "controller": "com/migao/admin/controller/FinanceController.java",
+        "class": "finance:view",
+        "method": null,
+        "effective": "finance:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/finished-goods": [
+      {
+        "controller": "com/migao/admin/controller/FinishedGoodsController.java",
+        "class": null,
+        "method": "inbound:view",
+        "effective": "inbound:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/inbound-orders": [
+      {
+        "controller": "com/migao/admin/controller/InboundOrderController.java",
+        "class": null,
+        "method": "inbound:view",
+        "effective": "inbound:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/inbound-orders/batches": [
+      {
+        "controller": "com/migao/admin/controller/InboundOrderController.java",
+        "class": null,
+        "method": "inbound:view",
+        "effective": "inbound:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/inbound-orders/opening-template": [
+      {
+        "controller": "com/migao/admin/controller/InboundOrderController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/inbound-orders/{}": [
+      {
+        "controller": "com/migao/admin/controller/InboundOrderController.java",
+        "class": null,
+        "method": "inbound:view",
+        "effective": "inbound:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/kf/channels": [
+      {
+        "controller": "com/migao/admin/controller/KfChannelAdminController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/kf/channels/setup-info": [
+      {
+        "controller": "com/migao/admin/controller/KfChannelAdminController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/kf/channels/{}/servicer-candidates": [
+      {
+        "controller": "com/migao/admin/controller/KfChannelAdminController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/kf/media": [
+      {
+        "controller": "com/migao/admin/controller/KfMediaController.java",
+        "class": "agent:session",
+        "method": null,
+        "effective": "agent:session",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/kf/sessions/ai": [
+      {
+        "controller": "com/migao/admin/controller/KfSessionAdminController.java",
+        "class": "agent:session",
+        "method": null,
+        "effective": "agent:session",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/kf/sessions/{}/messages": [
+      {
+        "controller": "com/migao/admin/controller/KfSessionAdminController.java",
+        "class": "agent:session",
+        "method": null,
+        "effective": "agent:session",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/kf/stats": [
+      {
+        "controller": "com/migao/admin/controller/KfStatsController.java",
+        "class": "agent:session",
+        "method": null,
+        "effective": "agent:session",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/knowledge/candidates": [
+      {
+        "controller": "com/migao/admin/controller/KnowledgeCandidateController.java",
+        "class": null,
+        "method": "knowledge:view",
+        "effective": "knowledge:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/knowledge/candidates/pending-count": [
+      {
+        "controller": "com/migao/admin/controller/KnowledgeCandidateController.java",
+        "class": null,
+        "method": "knowledge:view",
+        "effective": "knowledge:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/knowledge/cards": [
+      {
+        "controller": "com/migao/admin/controller/KnowledgeCardController.java",
+        "class": null,
+        "method": "knowledge:view",
+        "effective": "knowledge:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/knowledge/cards/search": [
+      {
+        "controller": "com/migao/admin/controller/KnowledgeCardController.java",
+        "class": null,
+        "method": "knowledge:view",
+        "effective": "knowledge:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/knowledge/gaps": [
+      {
+        "controller": "com/migao/admin/controller/KnowledgeGapController.java",
+        "class": null,
+        "method": "knowledge:view",
+        "effective": "knowledge:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/knowledge/templates": [
+      {
+        "controller": "com/migao/admin/controller/KnowledgeTemplateController.java",
+        "class": null,
+        "method": "knowledge:view",
+        "effective": "knowledge:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/logistics/accounts": [
+      {
+        "controller": "com/migao/admin/controller/WaybillController.java",
+        "class": null,
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/logistics/authorization": [
+      {
+        "controller": "com/migao/admin/controller/WaybillController.java",
+        "class": null,
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/logistics/carriers": [
+      {
+        "controller": "com/migao/admin/controller/WaybillController.java",
+        "class": null,
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/materials/shortage": [
+      {
+        "controller": "com/migao/admin/controller/MaterialShortageController.java",
+        "class": null,
+        "method": "product:list",
+        "effective": "product:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/menus": [
+      {
+        "controller": "com/migao/admin/controller/MenuController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/notification-rules": [
+      {
+        "controller": "com/migao/admin/controller/NotificationRuleController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/notification-templates": [
+      {
+        "controller": "com/migao/admin/controller/NotificationTemplateController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/notifications": [
+      {
+        "controller": "com/migao/admin/controller/NotificationController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/notifications/unread-count": [
+      {
+        "controller": "com/migao/admin/controller/NotificationController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/orders": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:list",
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/orders/follow-status/stats": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:list",
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/orders/statistics": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:list",
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/orders/{}": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:detail",
+        "effective": "order:detail",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/orders/{}/follow-status": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:list",
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/orders/{}/print-logs": [
+      {
+        "controller": "com/migao/admin/controller/PrintLogController.java",
+        "class": "order:detail",
+        "method": null,
+        "effective": "order:detail",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/orders/{}/shipments": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:detail",
+        "effective": "order:detail",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/outbound-orders": [
+      {
+        "controller": "com/migao/admin/controller/OutboundOrderController.java",
+        "class": null,
+        "method": "stock:view",
+        "effective": "stock:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/outbound-orders/{}": [
+      {
+        "controller": "com/migao/admin/controller/OutboundOrderController.java",
+        "class": null,
+        "method": "stock:view",
+        "effective": "stock:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/permissions": [
+      {
+        "controller": "com/migao/admin/controller/AdminPermissionController.java",
+        "class": "system:view",
+        "method": null,
+        "effective": "system:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/playbooks": [
+      {
+        "controller": "com/migao/admin/controller/PlaybookController.java",
+        "class": null,
+        "method": "knowledge:view",
+        "effective": "knowledge:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/playbooks/stats": [
+      {
+        "controller": "com/migao/admin/controller/PlaybookController.java",
+        "class": null,
+        "method": "knowledge:view",
+        "effective": "knowledge:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/pricing/books": [
+      {
+        "controller": "com/migao/admin/controller/PricingController.java",
+        "class": "order:list",
+        "method": null,
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/pricing/quote": [
+      {
+        "controller": "com/migao/admin/controller/PricingController.java",
+        "class": "order:list",
+        "method": null,
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/print-stations": [
+      {
+        "controller": "com/migao/admin/controller/PrintStationController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/print-stations/jobs": [
+      {
+        "controller": "com/migao/admin/controller/PrintStationController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/processing-categories": [
+      {
+        "controller": "com/migao/admin/controller/ProcessingCategoryController.java",
+        "class": "processing:manage",
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/processing-categories/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProcessingCategoryController.java",
+        "class": "processing:manage",
+        "method": null,
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/processing-items": [
+      {
+        "controller": "com/migao/admin/controller/ProcessingItemController.java",
+        "class": "processing:manage",
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/processing-items/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProcessingItemController.java",
+        "class": "processing:manage",
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/processing-order-sets": [
+      {
+        "controller": "com/migao/admin/controller/ProcessingOrderSetController.java",
+        "class": null,
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/processing-order-sets/scan-progress": [
+      {
+        "controller": "com/migao/admin/controller/ProcessingOrderSetController.java",
+        "class": null,
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/processing-order-sets/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProcessingOrderSetController.java",
+        "class": null,
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/processing-orders": [
+      {
+        "controller": "com/migao/admin/controller/ProcessingOrderController.java",
+        "class": null,
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/processing-orders/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProcessingOrderController.java",
+        "class": null,
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/craft-calc-config": [
+      {
+        "controller": "com/migao/admin/controller/CraftCalcConfigController.java",
+        "class": "processing:manage",
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/cutting-height-config": [
+      {
+        "controller": "com/migao/admin/controller/CuttingHeightConfigController.java",
+        "class": "processing:manage",
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/operation-layers": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/operation-positions": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/operations-catalog": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/orders/routing-anomalies": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/orders/{}/operations": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": null,
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/orders/{}/piecework": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": null,
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/piecework/settlements": [
+      {
+        "controller": "com/migao/admin/controller/PieceworkSettlementController.java",
+        "class": null,
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/piecework/settlements/{}": [
+      {
+        "controller": "com/migao/admin/controller/PieceworkSettlementController.java",
+        "class": null,
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/piecework/summary": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/pool": [
+      {
+        "controller": "com/migao/admin/controller/ProductionPoolController.java",
+        "class": null,
+        "method": "processing:view",
+        "effective": "processing:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/pool/processors": [
+      {
+        "controller": "com/migao/admin/controller/ProductionPoolController.java",
+        "class": null,
+        "method": "processing:view",
+        "effective": "processing:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/processing-fee-combinations": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/processing-fee-gaps": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/remnants": [
+      {
+        "controller": "com/migao/admin/controller/RemnantController.java",
+        "class": "processing:manage",
+        "method": null,
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/remnants/match": [
+      {
+        "controller": "com/migao/admin/controller/RemnantController.java",
+        "class": "processing:manage",
+        "method": null,
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/remnants/small-item-specs": [
+      {
+        "controller": "com/migao/admin/controller/RemnantController.java",
+        "class": "processing:manage",
+        "method": null,
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/route-rule-options": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/route-rules": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/route-signals": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": null,
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/routing-gaps": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": null,
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/routings": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/scan": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": null,
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/stuck-points": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": null,
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/production/todo-overview": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/products": [
+      {
+        "controller": "com/migao/admin/controller/ProductController.java",
+        "class": null,
+        "method": "product:list",
+        "effective": "product:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/products/ai-images/estimate": [
+      {
+        "controller": "com/migao/admin/controller/ProductImageController.java",
+        "class": null,
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/products/export": [
+      {
+        "controller": "com/migao/admin/controller/ProductController.java",
+        "class": null,
+        "method": "product:list",
+        "effective": "product:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/products/import-template": [
+      {
+        "controller": "com/migao/admin/controller/ProductController.java",
+        "class": null,
+        "method": "product:list",
+        "effective": "product:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/products/low-stock-by-color": [
+      {
+        "controller": "com/migao/admin/controller/ProductController.java",
+        "class": null,
+        "method": "product:list",
+        "effective": "product:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/products/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProductController.java",
+        "class": null,
+        "method": "product:list",
+        "effective": "product:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/purchase-orders": [
+      {
+        "controller": "com/migao/admin/controller/PurchaseOrderController.java",
+        "class": null,
+        "method": "purchase:view",
+        "effective": "purchase:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/purchase-orders/{}": [
+      {
+        "controller": "com/migao/admin/controller/PurchaseOrderController.java",
+        "class": null,
+        "method": "purchase:view",
+        "effective": "purchase:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/quality-inspections": [
+      {
+        "controller": "com/migao/admin/controller/QualityCheckController.java",
+        "class": null,
+        "method": "production:inspect",
+        "effective": "production:inspect",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/quality-inspections/reasons": [
+      {
+        "controller": "com/migao/admin/controller/QualityCheckController.java",
+        "class": null,
+        "method": "production:inspect",
+        "effective": "production:inspect",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/quality-inspections/stats": [
+      {
+        "controller": "com/migao/admin/controller/QualityCheckController.java",
+        "class": null,
+        "method": "production:inspect",
+        "effective": "production:inspect",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/quality-inspections/targets": [
+      {
+        "controller": "com/migao/admin/controller/QualityCheckController.java",
+        "class": null,
+        "method": "production:inspect",
+        "effective": "production:inspect",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/reports/inventory-aging": [
+      {
+        "controller": "com/migao/admin/controller/ReportController.java",
+        "class": "dashboard:view",
+        "method": null,
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/reports/order-margins": [
+      {
+        "controller": "com/migao/admin/controller/ReportController.java",
+        "class": "dashboard:view",
+        "method": null,
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/reports/quality-cost": [
+      {
+        "controller": "com/migao/admin/controller/ReportController.java",
+        "class": "dashboard:view",
+        "method": null,
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/reports/quality-cost/breakdown": [
+      {
+        "controller": "com/migao/admin/controller/ReportController.java",
+        "class": "dashboard:view",
+        "method": null,
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/reports/receivable-aging": [
+      {
+        "controller": "com/migao/admin/controller/ReportController.java",
+        "class": "dashboard:view",
+        "method": null,
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/reports/staff-performance": [
+      {
+        "controller": "com/migao/admin/controller/ReportController.java",
+        "class": "dashboard:view",
+        "method": null,
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/rework-orders": [
+      {
+        "controller": "com/migao/admin/controller/ReworkOrderController.java",
+        "class": null,
+        "method": "after_sales:view",
+        "effective": "after_sales:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/rework-orders/{}": [
+      {
+        "controller": "com/migao/admin/controller/ReworkOrderController.java",
+        "class": null,
+        "method": "after_sales:view",
+        "effective": "after_sales:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/roles": [
+      {
+        "controller": "com/migao/admin/controller/AdminRoleController.java",
+        "class": null,
+        "method": "system:view",
+        "effective": "system:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/roles/all": [
+      {
+        "controller": "com/migao/admin/controller/AdminRoleController.java",
+        "class": null,
+        "method": "employee:list",
+        "effective": "employee:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/roles/{}": [
+      {
+        "controller": "com/migao/admin/controller/AdminRoleController.java",
+        "class": null,
+        "method": "system:view",
+        "effective": "system:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/settings": [
+      {
+        "controller": "com/migao/admin/controller/SettingsController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/settings/audit-logs": [
+      {
+        "controller": "com/migao/admin/controller/SettingsController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/settings/login-logs": [
+      {
+        "controller": "com/migao/admin/controller/SettingsController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/settings/memories": [
+      {
+        "controller": "com/migao/admin/controller/MemoryAdminController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/settings/memories/stats": [
+      {
+        "controller": "com/migao/admin/controller/MemoryAdminController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/settings/payment-qrcodes": [
+      {
+        "controller": "com/migao/admin/controller/SettingsController.java",
+        "class": null,
+        "method": "order:list",
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/shipments": [
+      {
+        "controller": "com/migao/admin/controller/ShipmentController.java",
+        "class": null,
+        "method": "order:list",
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/stock-ledger": [
+      {
+        "controller": "com/migao/admin/controller/StockLedgerController.java",
+        "class": null,
+        "method": "product:list",
+        "effective": "product:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/stock-transfers/{}": [
+      {
+        "controller": "com/migao/admin/controller/WarehouseController.java",
+        "class": null,
+        "method": "inbound:view",
+        "effective": "inbound:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/stocktakes": [
+      {
+        "controller": "com/migao/admin/controller/StocktakeController.java",
+        "class": null,
+        "method": "stock:view",
+        "effective": "stock:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/stocktakes/{}": [
+      {
+        "controller": "com/migao/admin/controller/StocktakeController.java",
+        "class": null,
+        "method": "stock:view",
+        "effective": "stock:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/supplier-payments": [
+      {
+        "controller": "com/migao/admin/controller/SupplierPaymentController.java",
+        "class": null,
+        "method": "finance:view",
+        "effective": "finance:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/suppliers": [
+      {
+        "controller": "com/migao/admin/controller/SupplierController.java",
+        "class": null,
+        "method": "supplier:view",
+        "effective": "supplier:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/suppliers/payables": [
+      {
+        "controller": "com/migao/admin/controller/SupplierController.java",
+        "class": null,
+        "method": "supplier:view",
+        "effective": "supplier:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/suppliers/unassigned-inbound": [
+      {
+        "controller": "com/migao/admin/controller/SupplierController.java",
+        "class": null,
+        "method": "supplier:view",
+        "effective": "supplier:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/tenant/ai-config": [
+      {
+        "controller": "com/migao/admin/controller/SettingsController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/user/info": [
+      {
+        "controller": "com/migao/admin/controller/UserController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/users": [
+      {
+        "controller": "com/migao/admin/controller/AdminUserController.java",
+        "class": null,
+        "method": "employee:list",
+        "effective": "employee:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/users/{}": [
+      {
+        "controller": "com/migao/admin/controller/AdminUserController.java",
+        "class": null,
+        "method": "employee:list",
+        "effective": "employee:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/warehouse-locations": [
+      {
+        "controller": "com/migao/admin/controller/FinishedGoodsController.java",
+        "class": null,
+        "method": "inbound:view",
+        "effective": "inbound:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/warehouses": [
+      {
+        "controller": "com/migao/admin/controller/WarehouseController.java",
+        "class": null,
+        "method": "inbound:view",
+        "effective": "inbound:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/warehouses/finished": [
+      {
+        "controller": "com/migao/admin/controller/FinishedGoodsController.java",
+        "class": null,
+        "method": "inbound:view",
+        "effective": "inbound:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/worker-pages": [
+      {
+        "controller": "com/migao/admin/controller/WorkerPageCatalogController.java",
+        "class": "production:view",
+        "method": null,
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/workers": [
+      {
+        "controller": "com/migao/admin/controller/AdminWorkerController.java",
+        "class": null,
+        "method": "employee:list",
+        "effective": "employee:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/workers/operations": [
+      {
+        "controller": "com/migao/admin/controller/AdminWorkerController.java",
+        "class": null,
+        "method": "employee:list",
+        "effective": "employee:list",
+        "imperative": []
+      }
+    ],
+    "GET /api/auth/h5/authorize": [
+      {
+        "controller": "com/migao/admin/controller/AuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/auth/h5/callback": [
+      {
+        "controller": "com/migao/admin/controller/AuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/auth/me": [
+      {
+        "controller": "com/migao/admin/controller/AuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/customer/agent-sessions/by-ai/{}": [
+      {
+        "controller": "com/migao/admin/controller/CustomerAgentSessionController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/kf/callback": [
+      {
+        "controller": "com/migao/admin/controller/KfCallbackController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/print-stations/agent/stream": [
+      {
+        "controller": "com/migao/admin/controller/PrintStationAgentController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/print/pages/{}": [
+      {
+        "controller": "com/migao/admin/controller/PrintPageController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/super-admin/registrations": [
+      {
+        "controller": "com/migao/admin/controller/RegistrationController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/super-admin/registrations/{}": [
+      {
+        "controller": "com/migao/admin/controller/RegistrationController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/version": [
+      {
+        "controller": "com/migao/admin/controller/VersionController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/version/migrations": [
+      {
+        "controller": "com/migao/admin/controller/VersionController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/version/storage": [
+      {
+        "controller": "com/migao/admin/controller/StorageStatusController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/worker/batch-stock/batches": [
+      {
+        "controller": "com/migao/admin/controller/WorkerBatchStockController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/worker/inbound/labels/{}": [
+      {
+        "controller": "com/migao/admin/controller/WorkerInboundLabelController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/worker/inbound/skus": [
+      {
+        "controller": "com/migao/admin/controller/WorkerInboundController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/worker/me": [
+      {
+        "controller": "com/migao/admin/controller/WorkerProfileController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/worker/piecework": [
+      {
+        "controller": "com/migao/admin/controller/WorkerPieceworkController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/worker/production/current-worker": [
+      {
+        "controller": "com/migao/admin/controller/WorkerProductionController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/worker/production/cutting-height": [
+      {
+        "controller": "com/migao/admin/controller/WorkerProductionController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/worker/production/orders/{}/operations": [
+      {
+        "controller": "com/migao/admin/controller/WorkerProductionController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/worker/production/rework-orders": [
+      {
+        "controller": "com/migao/admin/controller/WorkerProductionController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/worker/production/scan": [
+      {
+        "controller": "com/migao/admin/controller/WorkerProductionController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/worker/quality/latest": [
+      {
+        "controller": "com/migao/admin/controller/WorkerQualityController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/worker/shipment/orders": [
+      {
+        "controller": "com/migao/admin/controller/WorkerShipmentController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/worker/shipment/orders/{}": [
+      {
+        "controller": "com/migao/admin/controller/WorkerShipmentController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/worker/stock/wash-label": [
+      {
+        "controller": "com/migao/admin/controller/WorkerFinishedStockController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /i/{}": [
+      {
+        "controller": "com/migao/admin/controller/InboundLabelShortLinkController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /o/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProcessingOrderShortLinkController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /s/{}": [
+      {
+        "controller": "com/migao/admin/controller/WorkerShortLinkController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /s/{}/json": [
+      {
+        "controller": "com/migao/admin/controller/WorkerShortLinkController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "PATCH /api/admin/agent/orders/{}": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentOrderController.java",
+        "class": "order:list",
+        "method": "order:update",
+        "effective": "order:update",
+        "imperative": [
+          "order:refund"
+        ]
+      }
+    ],
+    "PATCH /api/admin/agent/products/{}": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentProductController.java",
+        "class": null,
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "PATCH /api/admin/agent/products/{}/skus/price": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentProductController.java",
+        "class": null,
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "PATCH /api/admin/agent/products/{}/skus/{}": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentProductController.java",
+        "class": null,
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "PATCH /api/admin/agent/products/{}/stock": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentProductController.java",
+        "class": null,
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "PATCH /api/admin/inbound-orders/{}": [
+      {
+        "controller": "com/migao/admin/controller/InboundOrderController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "PATCH /api/admin/processing-orders/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProcessingOrderController.java",
+        "class": null,
+        "method": "processing:update",
+        "effective": "processing:update",
+        "imperative": []
+      }
+    ],
+    "PATCH /api/admin/warehouse-locations/{}": [
+      {
+        "controller": "com/migao/admin/controller/FinishedGoodsController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/after-sales": [
+      {
+        "controller": "com/migao/admin/controller/AfterSalesController.java",
+        "class": null,
+        "method": "order:refund",
+        "effective": "order:refund",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/agent-sessions": [
+      {
+        "controller": "com/migao/admin/controller/AgentSessionController.java",
+        "class": "agent:session",
+        "method": null,
+        "effective": "agent:session",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/agent-sessions/{}/assign": [
+      {
+        "controller": "com/migao/admin/controller/AgentSessionController.java",
+        "class": "agent:session",
+        "method": "agent:session:manage",
+        "effective": "agent:session:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/agent-sessions/{}/customer/bind": [
+      {
+        "controller": "com/migao/admin/controller/AgentSessionController.java",
+        "class": "agent:session",
+        "method": "agent:session:manage",
+        "effective": "agent:session:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/agent-sessions/{}/customer/create": [
+      {
+        "controller": "com/migao/admin/controller/AgentSessionController.java",
+        "class": "agent:session",
+        "method": "agent:session:manage",
+        "effective": "agent:session:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/agent-sessions/{}/end": [
+      {
+        "controller": "com/migao/admin/controller/AgentSessionController.java",
+        "class": "agent:session",
+        "method": "agent:session:manage",
+        "effective": "agent:session:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/agent-sessions/{}/messages": [
+      {
+        "controller": "com/migao/admin/controller/AgentSessionController.java",
+        "class": "agent:session",
+        "method": "agent:session:manage",
+        "effective": "agent:session:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/agent/after-sales": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentAfterSalesController.java",
+        "class": null,
+        "method": "order:refund",
+        "effective": "order:refund",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/agent/audit-logs": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentAuditLogController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/agent/batches": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentBatchController.java",
+        "class": "product:create",
+        "method": null,
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/agent/batches/{}/execute": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentBatchController.java",
+        "class": "product:create",
+        "method": null,
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/agent/batches/{}/execute-async": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentBatchController.java",
+        "class": "product:create",
+        "method": null,
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/agent/batches/{}/revert": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentBatchController.java",
+        "class": "product:create",
+        "method": null,
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/agent/batches/{}/revert-async": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentBatchController.java",
+        "class": "product:create",
+        "method": null,
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/agent/orders": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentOrderController.java",
+        "class": "order:list",
+        "method": "order:create",
+        "effective": "order:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/agent/products": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentProductController.java",
+        "class": null,
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/agent/scheduled-tasks": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentScheduledTaskController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/approvals": [
+      {
+        "controller": "com/migao/admin/controller/ApprovalController.java",
+        "class": "finance:view",
+        "method": "finance:create",
+        "effective": "finance:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/approvals/{}/approve": [
+      {
+        "controller": "com/migao/admin/controller/ApprovalController.java",
+        "class": "finance:view",
+        "method": "finance:create",
+        "effective": "finance:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/approvals/{}/reject": [
+      {
+        "controller": "com/migao/admin/controller/ApprovalController.java",
+        "class": "finance:view",
+        "method": "finance:create",
+        "effective": "finance:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/approvals/{}/withdraw": [
+      {
+        "controller": "com/migao/admin/controller/ApprovalController.java",
+        "class": "finance:view",
+        "method": "finance:create",
+        "effective": "finance:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/batch-stock/stocktake": [
+      {
+        "controller": "com/migao/admin/controller/StockBatchController.java",
+        "class": null,
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/briefing/actions": [
+      {
+        "controller": "com/migao/admin/controller/BriefingController.java",
+        "class": null,
+        "method": "agent:chat",
+        "effective": "agent:chat",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/briefing/generate": [
+      {
+        "controller": "com/migao/admin/controller/BriefingController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/categories": [
+      {
+        "controller": "com/migao/admin/controller/CategoryController.java",
+        "class": "product:category",
+        "method": null,
+        "effective": "product:category",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/categories/{}/move": [
+      {
+        "controller": "com/migao/admin/controller/CategoryController.java",
+        "class": "product:category",
+        "method": null,
+        "effective": "product:category",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/customer-tags": [
+      {
+        "controller": "com/migao/admin/controller/CustomerController.java",
+        "class": null,
+        "method": "customer:create",
+        "effective": "customer:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/customers/import/analyze": [
+      {
+        "controller": "com/migao/admin/controller/CustomerImportController.java",
+        "class": null,
+        "method": "customer:create",
+        "effective": "customer:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/customers/import/commit": [
+      {
+        "controller": "com/migao/admin/controller/CustomerImportController.java",
+        "class": null,
+        "method": "customer:create",
+        "effective": "customer:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/customers/import/preview": [
+      {
+        "controller": "com/migao/admin/controller/CustomerImportController.java",
+        "class": null,
+        "method": "customer:create",
+        "effective": "customer:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/customers/{}/tags/{}": [
+      {
+        "controller": "com/migao/admin/controller/CustomerController.java",
+        "class": null,
+        "method": "customer:create",
+        "effective": "customer:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/files/upload": [
+      {
+        "controller": "com/migao/admin/controller/UploadController.java",
+        "class": null,
+        "method": "dashboard:view",
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/files/upload-batch": [
+      {
+        "controller": "com/migao/admin/controller/UploadController.java",
+        "class": null,
+        "method": "dashboard:view",
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/finance/receipts/{}/allocations": [
+      {
+        "controller": "com/migao/admin/controller/FinanceController.java",
+        "class": "finance:view",
+        "method": "finance:create",
+        "effective": "finance:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/finance/transactions": [
+      {
+        "controller": "com/migao/admin/controller/FinanceController.java",
+        "class": "finance:view",
+        "method": "finance:create",
+        "effective": "finance:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/image-recognition": [
+      {
+        "controller": "com/migao/admin/controller/ImageRecognitionController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/image-recognition/interpret": [
+      {
+        "controller": "com/migao/admin/controller/ImageRecognitionController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/inbound-orders": [
+      {
+        "controller": "com/migao/admin/controller/InboundOrderController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/inbound-orders/opening-import": [
+      {
+        "controller": "com/migao/admin/controller/InboundOrderController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/kf/channels": [
+      {
+        "controller": "com/migao/admin/controller/KfChannelAdminController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/kf/channels/batch": [
+      {
+        "controller": "com/migao/admin/controller/KfChannelAdminController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/kf/channels/discover": [
+      {
+        "controller": "com/migao/admin/controller/KfChannelAdminController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/kf/channels/{}/disable": [
+      {
+        "controller": "com/migao/admin/controller/KfChannelAdminController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/kf/channels/{}/link": [
+      {
+        "controller": "com/migao/admin/controller/KfChannelAdminController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/kf/channels/{}/servicers": [
+      {
+        "controller": "com/migao/admin/controller/KfChannelAdminController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/kf/channels/{}/verify": [
+      {
+        "controller": "com/migao/admin/controller/KfChannelAdminController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/kf/media/images": [
+      {
+        "controller": "com/migao/admin/controller/KfMediaController.java",
+        "class": "agent:session",
+        "method": null,
+        "effective": "agent:session",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/kf/sessions/{}/return-to-ai": [
+      {
+        "controller": "com/migao/admin/controller/KfSessionAdminController.java",
+        "class": "agent:session",
+        "method": null,
+        "effective": "agent:session",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/kf/sessions/{}/takeover": [
+      {
+        "controller": "com/migao/admin/controller/KfSessionAdminController.java",
+        "class": "agent:session",
+        "method": null,
+        "effective": "agent:session",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/knowledge/candidates/{}/adopt": [
+      {
+        "controller": "com/migao/admin/controller/KnowledgeCandidateController.java",
+        "class": null,
+        "method": "knowledge:manage",
+        "effective": "knowledge:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/knowledge/candidates/{}/adopt-edited": [
+      {
+        "controller": "com/migao/admin/controller/KnowledgeCandidateController.java",
+        "class": null,
+        "method": "knowledge:manage",
+        "effective": "knowledge:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/knowledge/candidates/{}/reject": [
+      {
+        "controller": "com/migao/admin/controller/KnowledgeCandidateController.java",
+        "class": null,
+        "method": "knowledge:manage",
+        "effective": "knowledge:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/knowledge/cards": [
+      {
+        "controller": "com/migao/admin/controller/KnowledgeCardController.java",
+        "class": null,
+        "method": "knowledge:manage",
+        "effective": "knowledge:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/knowledge/cards/{}/archive": [
+      {
+        "controller": "com/migao/admin/controller/KnowledgeCardController.java",
+        "class": null,
+        "method": "knowledge:manage",
+        "effective": "knowledge:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/knowledge/cards/{}/publish": [
+      {
+        "controller": "com/migao/admin/controller/KnowledgeCardController.java",
+        "class": null,
+        "method": "knowledge:manage",
+        "effective": "knowledge:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/knowledge/distill/conversations": [
+      {
+        "controller": "com/migao/admin/controller/KnowledgeDistillController.java",
+        "class": "knowledge:manage",
+        "method": null,
+        "effective": "knowledge:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/knowledge/distill/documents": [
+      {
+        "controller": "com/migao/admin/controller/KnowledgeDistillController.java",
+        "class": "knowledge:manage",
+        "method": null,
+        "effective": "knowledge:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/knowledge/gaps/{}/ignore": [
+      {
+        "controller": "com/migao/admin/controller/KnowledgeGapController.java",
+        "class": null,
+        "method": "knowledge:manage",
+        "effective": "knowledge:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/knowledge/templates/{}/apply": [
+      {
+        "controller": "com/migao/admin/controller/KnowledgeTemplateController.java",
+        "class": null,
+        "method": "knowledge:manage",
+        "effective": "knowledge:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/logistics/accounts": [
+      {
+        "controller": "com/migao/admin/controller/WaybillController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/logistics/accounts/{}/verify": [
+      {
+        "controller": "com/migao/admin/controller/WaybillController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/logistics/orders/{}/waybill": [
+      {
+        "controller": "com/migao/admin/controller/WaybillController.java",
+        "class": null,
+        "method": "order:update",
+        "effective": "order:update",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/logistics/waybills/batch": [
+      {
+        "controller": "com/migao/admin/controller/WaybillController.java",
+        "class": null,
+        "method": "order:update",
+        "effective": "order:update",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/migration/inventory/analyze": [
+      {
+        "controller": "com/migao/admin/controller/MigrationController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/migration/inventory/commit": [
+      {
+        "controller": "com/migao/admin/controller/MigrationController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/migration/inventory/preview": [
+      {
+        "controller": "com/migao/admin/controller/MigrationController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/migration/orders/analyze": [
+      {
+        "controller": "com/migao/admin/controller/MigrationController.java",
+        "class": null,
+        "method": "order:create",
+        "effective": "order:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/migration/orders/commit": [
+      {
+        "controller": "com/migao/admin/controller/MigrationController.java",
+        "class": null,
+        "method": "order:create",
+        "effective": "order:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/migration/orders/preview": [
+      {
+        "controller": "com/migao/admin/controller/MigrationController.java",
+        "class": null,
+        "method": "order:create",
+        "effective": "order:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/notification-rules": [
+      {
+        "controller": "com/migao/admin/controller/NotificationRuleController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/notification-templates": [
+      {
+        "controller": "com/migao/admin/controller/NotificationTemplateController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/notifications": [
+      {
+        "controller": "com/migao/admin/controller/NotificationController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/orders": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:create",
+        "effective": "order:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/orders/auto-features": [
+      {
+        "controller": "com/migao/admin/controller/AutoFeaturesController.java",
+        "class": null,
+        "method": "order:list",
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/orders/craft-calc": [
+      {
+        "controller": "com/migao/admin/controller/CraftCalcController.java",
+        "class": null,
+        "method": "order:list",
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/orders/door-width-plan": [
+      {
+        "controller": "com/migao/admin/controller/DoorWidthPlanController.java",
+        "class": null,
+        "method": "order:list",
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/orders/fee-preview": [
+      {
+        "controller": "com/migao/admin/controller/FeePreviewController.java",
+        "class": null,
+        "method": "order:list",
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/orders/{}/print-logs": [
+      {
+        "controller": "com/migao/admin/controller/PrintLogController.java",
+        "class": "order:detail",
+        "method": null,
+        "effective": "order:detail",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/orders/{}/remark": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:update",
+        "effective": "order:update",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/outbound-orders": [
+      {
+        "controller": "com/migao/admin/controller/OutboundOrderController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/playbooks": [
+      {
+        "controller": "com/migao/admin/controller/PlaybookController.java",
+        "class": null,
+        "method": "knowledge:manage",
+        "effective": "knowledge:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/playbooks/{}/activate": [
+      {
+        "controller": "com/migao/admin/controller/PlaybookController.java",
+        "class": null,
+        "method": "knowledge:manage",
+        "effective": "knowledge:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/playbooks/{}/retire": [
+      {
+        "controller": "com/migao/admin/controller/PlaybookController.java",
+        "class": null,
+        "method": "knowledge:manage",
+        "effective": "knowledge:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/print-stations/jobs": [
+      {
+        "controller": "com/migao/admin/controller/PrintStationController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/print-stations/pair-codes": [
+      {
+        "controller": "com/migao/admin/controller/PrintStationController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/processing-categories": [
+      {
+        "controller": "com/migao/admin/controller/ProcessingCategoryController.java",
+        "class": "processing:manage",
+        "method": null,
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/processing-items": [
+      {
+        "controller": "com/migao/admin/controller/ProcessingItemController.java",
+        "class": "processing:manage",
+        "method": null,
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/processing-orders/generate": [
+      {
+        "controller": "com/migao/admin/controller/ProcessingOrderController.java",
+        "class": null,
+        "method": "processing:update",
+        "effective": "processing:update",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/cutting-height-config/preview": [
+      {
+        "controller": "com/migao/admin/controller/CuttingHeightConfigController.java",
+        "class": "processing:manage",
+        "method": null,
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/operation-positions": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/operations": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/orders/{}/instantiate": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "production:execute",
+        "effective": "production:execute",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/orders/{}/operations/{}/report": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "production:execute",
+        "effective": "production:execute",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/orders/{}/print": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "production:execute",
+        "effective": "production:execute",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/orders/{}/qr-token/regenerate": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/orders/{}/qr-token/revoke": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/orders/{}/repricing": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/orders/{}/ship": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "production:execute",
+        "effective": "production:execute",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/piecework/settlements": [
+      {
+        "controller": "com/migao/admin/controller/PieceworkSettlementController.java",
+        "class": null,
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/piecework/settlements/{}/void": [
+      {
+        "controller": "com/migao/admin/controller/PieceworkSettlementController.java",
+        "class": null,
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/pool/dispatch": [
+      {
+        "controller": "com/migao/admin/controller/ProductionPoolController.java",
+        "class": null,
+        "method": "processing:update",
+        "effective": "processing:update",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/pool/preview": [
+      {
+        "controller": "com/migao/admin/controller/ProductionPoolController.java",
+        "class": null,
+        "method": "processing:view",
+        "effective": "processing:view",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/processing-fee-combinations": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/remnants/{}/recover": [
+      {
+        "controller": "com/migao/admin/controller/RemnantController.java",
+        "class": "processing:manage",
+        "method": null,
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/remnants/{}/scrap": [
+      {
+        "controller": "com/migao/admin/controller/RemnantController.java",
+        "class": "processing:manage",
+        "method": null,
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/repricing/{}/rollback": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/route-rules": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/routings": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/products": [
+      {
+        "controller": "com/migao/admin/controller/ProductController.java",
+        "class": null,
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/products/ai-images": [
+      {
+        "controller": "com/migao/admin/controller/ProductImageController.java",
+        "class": null,
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/products/batch/delete": [
+      {
+        "controller": "com/migao/admin/controller/ProductController.java",
+        "class": null,
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/products/batch/off-shelf": [
+      {
+        "controller": "com/migao/admin/controller/ProductController.java",
+        "class": null,
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/products/batch/on-shelf": [
+      {
+        "controller": "com/migao/admin/controller/ProductController.java",
+        "class": null,
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/products/import": [
+      {
+        "controller": "com/migao/admin/controller/ProductController.java",
+        "class": null,
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/purchase-orders": [
+      {
+        "controller": "com/migao/admin/controller/PurchaseOrderController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/purchase-orders/{}/close": [
+      {
+        "controller": "com/migao/admin/controller/PurchaseOrderController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/purchase-orders/{}/receive": [
+      {
+        "controller": "com/migao/admin/controller/PurchaseOrderController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/quality-inspections": [
+      {
+        "controller": "com/migao/admin/controller/QualityCheckController.java",
+        "class": null,
+        "method": "production:inspect",
+        "effective": "production:inspect",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/rework-orders": [
+      {
+        "controller": "com/migao/admin/controller/ReworkOrderController.java",
+        "class": null,
+        "method": "order:refund",
+        "effective": "order:refund",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/rework-orders/{}/cancel": [
+      {
+        "controller": "com/migao/admin/controller/ReworkOrderController.java",
+        "class": null,
+        "method": "order:refund",
+        "effective": "order:refund",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/rework-orders/{}/complete": [
+      {
+        "controller": "com/migao/admin/controller/ReworkOrderController.java",
+        "class": null,
+        "method": "order:refund",
+        "effective": "order:refund",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/rework-orders/{}/start": [
+      {
+        "controller": "com/migao/admin/controller/ReworkOrderController.java",
+        "class": null,
+        "method": "order:refund",
+        "effective": "order:refund",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/roles": [
+      {
+        "controller": "com/migao/admin/controller/AdminRoleController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/stock-transfers": [
+      {
+        "controller": "com/migao/admin/controller/WarehouseController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/stocktakes": [
+      {
+        "controller": "com/migao/admin/controller/StocktakeController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/stocktakes/{}/cancel": [
+      {
+        "controller": "com/migao/admin/controller/StocktakeController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/stocktakes/{}/complete": [
+      {
+        "controller": "com/migao/admin/controller/StocktakeController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/stocktakes/{}/count": [
+      {
+        "controller": "com/migao/admin/controller/StocktakeController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/supplier-payments": [
+      {
+        "controller": "com/migao/admin/controller/SupplierPaymentController.java",
+        "class": null,
+        "method": "finance:create",
+        "effective": "finance:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/supplier-payments/{}/void": [
+      {
+        "controller": "com/migao/admin/controller/SupplierPaymentController.java",
+        "class": null,
+        "method": "finance:create",
+        "effective": "finance:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/suppliers": [
+      {
+        "controller": "com/migao/admin/controller/SupplierController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/upload/image": [
+      {
+        "controller": "com/migao/admin/controller/UploadController.java",
+        "class": null,
+        "method": "dashboard:view",
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/upload/images": [
+      {
+        "controller": "com/migao/admin/controller/UploadController.java",
+        "class": null,
+        "method": "dashboard:view",
+        "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/users": [
+      {
+        "controller": "com/migao/admin/controller/AdminUserController.java",
+        "class": null,
+        "method": "employee:create",
+        "effective": "employee:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/warehouse-locations": [
+      {
+        "controller": "com/migao/admin/controller/FinishedGoodsController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/warehouse-locations/batch": [
+      {
+        "controller": "com/migao/admin/controller/FinishedGoodsController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/warehouses": [
+      {
+        "controller": "com/migao/admin/controller/WarehouseController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/workers": [
+      {
+        "controller": "com/migao/admin/controller/AdminWorkerController.java",
+        "class": null,
+        "method": "employee:create",
+        "effective": "employee:create",
+        "imperative": []
+      }
+    ],
+    "POST /api/auth/admin/login": [
+      {
+        "controller": "com/migao/admin/controller/AuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/auth/bmini/login": [
+      {
+        "controller": "com/migao/admin/controller/AuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/auth/employee/login": [
+      {
+        "controller": "com/migao/admin/controller/AuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/auth/logout": [
+      {
+        "controller": "com/migao/admin/controller/AuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/auth/mini/bind-phone": [
+      {
+        "controller": "com/migao/admin/controller/AuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/auth/mini/login": [
+      {
+        "controller": "com/migao/admin/controller/AuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/auth/password/change": [
+      {
+        "controller": "com/migao/admin/controller/AuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/auth/qr/exchange": [
+      {
+        "controller": "com/migao/admin/controller/AuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/auth/qr/ticket": [
+      {
+        "controller": "com/migao/admin/controller/AuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/auth/refresh": [
+      {
+        "controller": "com/migao/admin/controller/AuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/auth/register": [
+      {
+        "controller": "com/migao/admin/controller/RegistrationController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/auth/sms/login": [
+      {
+        "controller": "com/migao/admin/controller/AuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/auth/sms/send": [
+      {
+        "controller": "com/migao/admin/controller/SmsController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/client-errors": [
+      {
+        "controller": "com/migao/admin/controller/ClientErrorController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/customer/agent-sessions/{}/messages": [
+      {
+        "controller": "com/migao/admin/controller/CustomerAgentSessionController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/internal/kf/decide": [
+      {
+        "controller": "com/migao/admin/controller/KfInternalDecisionController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/internal/kf/end": [
+      {
+        "controller": "com/migao/admin/controller/KfInternalDecisionController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/internal/kf/reply": [
+      {
+        "controller": "com/migao/admin/controller/KfInternalReplyController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/internal/kf/transfer": [
+      {
+        "controller": "com/migao/admin/controller/KfInternalDecisionController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/kf/callback": [
+      {
+        "controller": "com/migao/admin/controller/KfCallbackController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/print-stations/agent/jobs/{}/result": [
+      {
+        "controller": "com/migao/admin/controller/PrintStationAgentController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/print-stations/pair": [
+      {
+        "controller": "com/migao/admin/controller/PrintStationAgentController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/batch-stock/correction": [
+      {
+        "controller": "com/migao/admin/controller/WorkerBatchStockController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/batch-stock/recognize": [
+      {
+        "controller": "com/migao/admin/controller/WorkerBatchStockController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/inbound/drafts": [
+      {
+        "controller": "com/migao/admin/controller/WorkerInboundController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/inbound/drafts/{}/post": [
+      {
+        "controller": "com/migao/admin/controller/WorkerInboundController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/inbound/labels/{}/print": [
+      {
+        "controller": "com/migao/admin/controller/WorkerInboundLabelController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/inbound/recognize": [
+      {
+        "controller": "com/migao/admin/controller/WorkerInboundController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/inbound/upload": [
+      {
+        "controller": "com/migao/admin/controller/WorkerInboundUploadController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/login": [
+      {
+        "controller": "com/migao/admin/controller/WorkerAuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/production/orders/{}/operations/{}/report": [
+      {
+        "controller": "com/migao/admin/controller/WorkerProductionController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/production/rework": [
+      {
+        "controller": "com/migao/admin/controller/WorkerProductionController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/production/scan/complete": [
+      {
+        "controller": "com/migao/admin/controller/WorkerProductionController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/quality/inspections": [
+      {
+        "controller": "com/migao/admin/controller/WorkerQualityController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/session/current": [
+      {
+        "controller": "com/migao/admin/controller/WorkerAuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/session/logout": [
+      {
+        "controller": "com/migao/admin/controller/WorkerAuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/session/switch": [
+      {
+        "controller": "com/migao/admin/controller/WorkerAuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/shipment/orders/{}/pack": [
+      {
+        "controller": "com/migao/admin/controller/WorkerShipmentController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/shipment/orders/{}/ship": [
+      {
+        "controller": "com/migao/admin/controller/WorkerShipmentController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/shipment/orders/{}/unpack": [
+      {
+        "controller": "com/migao/admin/controller/WorkerShipmentController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/shipment/recognize": [
+      {
+        "controller": "com/migao/admin/controller/WorkerShipmentController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/stock/finished-outbound": [
+      {
+        "controller": "com/migao/admin/controller/WorkerFinishedStockController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/after-sales/{}/status": [
+      {
+        "controller": "com/migao/admin/controller/AfterSalesController.java",
+        "class": null,
+        "method": "order:refund",
+        "effective": "order:refund",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/agent-sessions/me/status": [
+      {
+        "controller": "com/migao/admin/controller/AgentSessionController.java",
+        "class": "agent:session",
+        "method": "agent:session:manage",
+        "effective": "agent:session:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/agent/orders/funnel/enabled": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentOrderController.java",
+        "class": "order:list",
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/agent/orders/funnel/gates": [
+      {
+        "controller": "com/migao/admin/controller/agent/AgentOrderController.java",
+        "class": "order:list",
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/briefing/config": [
+      {
+        "controller": "com/migao/admin/controller/BriefingController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/categories/{}": [
+      {
+        "controller": "com/migao/admin/controller/CategoryController.java",
+        "class": "product:category",
+        "method": null,
+        "effective": "product:category",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/customer-tags/{}": [
+      {
+        "controller": "com/migao/admin/controller/CustomerController.java",
+        "class": null,
+        "method": "customer:create",
+        "effective": "customer:create",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/customers/{}": [
+      {
+        "controller": "com/migao/admin/controller/CustomerController.java",
+        "class": null,
+        "method": "customer:create",
+        "effective": "customer:create",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/customers/{}/credit": [
+      {
+        "controller": "com/migao/admin/controller/CustomerController.java",
+        "class": null,
+        "method": "customer:create",
+        "effective": "customer:create",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/customers/{}/owner": [
+      {
+        "controller": "com/migao/admin/controller/CustomerController.java",
+        "class": null,
+        "method": "customer:create",
+        "effective": "customer:create",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/knowledge/cards/{}": [
+      {
+        "controller": "com/migao/admin/controller/KnowledgeCardController.java",
+        "class": null,
+        "method": "knowledge:manage",
+        "effective": "knowledge:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/logistics/authorization": [
+      {
+        "controller": "com/migao/admin/controller/WaybillController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/logistics/carrier-config": [
+      {
+        "controller": "com/migao/admin/controller/WaybillController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/notification-rules/{}": [
+      {
+        "controller": "com/migao/admin/controller/NotificationRuleController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/notification-templates/{}": [
+      {
+        "controller": "com/migao/admin/controller/NotificationTemplateController.java",
+        "class": "system:manage",
+        "method": null,
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/notifications/read-all": [
+      {
+        "controller": "com/migao/admin/controller/NotificationController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/notifications/{}/read": [
+      {
+        "controller": "com/migao/admin/controller/NotificationController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/orders/{}/cancel": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:update",
+        "effective": "order:update",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/orders/{}/content": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:update",
+        "effective": "order:update",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/orders/{}/follow-status": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:update",
+        "effective": "order:update",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/orders/{}/logistics": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:update",
+        "effective": "order:update",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/orders/{}/payment": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:update",
+        "effective": "order:update",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/orders/{}/refund": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:refund",
+        "effective": "order:refund",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/orders/{}/status": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:update",
+        "effective": "order:update",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/orders/{}/urgency": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:update",
+        "effective": "order:update",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/pricing/books/protocol": [
+      {
+        "controller": "com/migao/admin/controller/PricingController.java",
+        "class": "order:list",
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/pricing/books/tier": [
+      {
+        "controller": "com/migao/admin/controller/PricingController.java",
+        "class": "order:list",
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/pricing/books/vip-level": [
+      {
+        "controller": "com/migao/admin/controller/PricingController.java",
+        "class": "order:list",
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/processing-categories/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProcessingCategoryController.java",
+        "class": "processing:manage",
+        "method": null,
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/processing-items/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProcessingItemController.java",
+        "class": "processing:manage",
+        "method": null,
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/production/craft-calc-config": [
+      {
+        "controller": "com/migao/admin/controller/CraftCalcConfigController.java",
+        "class": "processing:manage",
+        "method": null,
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/production/cutting-height-config": [
+      {
+        "controller": "com/migao/admin/controller/CuttingHeightConfigController.java",
+        "class": "processing:manage",
+        "method": null,
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/production/operation-positions/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/production/operations/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/production/processing-fee-combinations/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/production/remnants/small-item-specs": [
+      {
+        "controller": "com/migao/admin/controller/RemnantController.java",
+        "class": "processing:manage",
+        "method": null,
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/production/route-rules/{}/customer-unit-price": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/production/routings/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/products/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProductController.java",
+        "class": null,
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/products/{}/recommend": [
+      {
+        "controller": "com/migao/admin/controller/ProductController.java",
+        "class": null,
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/products/{}/status": [
+      {
+        "controller": "com/migao/admin/controller/ProductController.java",
+        "class": null,
+        "method": "product:create",
+        "effective": "product:create",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/roles/{}": [
+      {
+        "controller": "com/migao/admin/controller/AdminRoleController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/settings": [
+      {
+        "controller": "com/migao/admin/controller/SettingsController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/settings/password": [
+      {
+        "controller": "com/migao/admin/controller/SettingsController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/settings/payment-qrcodes/{}": [
+      {
+        "controller": "com/migao/admin/controller/SettingsController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/suppliers/{}": [
+      {
+        "controller": "com/migao/admin/controller/SupplierController.java",
+        "class": null,
+        "method": "inbound:create",
+        "effective": "inbound:create",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/tenant/ai-config": [
+      {
+        "controller": "com/migao/admin/controller/SettingsController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/users/{}": [
+      {
+        "controller": "com/migao/admin/controller/AdminUserController.java",
+        "class": null,
+        "method": "employee:create",
+        "effective": "employee:create",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/users/{}/reset-password": [
+      {
+        "controller": "com/migao/admin/controller/AdminUserController.java",
+        "class": null,
+        "method": "employee:create",
+        "effective": "employee:create",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/users/{}/status": [
+      {
+        "controller": "com/migao/admin/controller/AdminUserController.java",
+        "class": null,
+        "method": "employee:create",
+        "effective": "employee:create",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/workers/{}/name": [
+      {
+        "controller": "com/migao/admin/controller/AdminWorkerController.java",
+        "class": null,
+        "method": "employee:create",
+        "effective": "employee:create",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/workers/{}/operation": [
+      {
+        "controller": "com/migao/admin/controller/AdminWorkerController.java",
+        "class": null,
+        "method": "employee:create",
+        "effective": "employee:create",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/workers/{}/pages": [
+      {
+        "controller": "com/migao/admin/controller/AdminWorkerController.java",
+        "class": null,
+        "method": "employee:create",
+        "effective": "employee:create",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/workers/{}/pin": [
+      {
+        "controller": "com/migao/admin/controller/AdminWorkerController.java",
+        "class": null,
+        "method": "employee:create",
+        "effective": "employee:create",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/workers/{}/position": [
+      {
+        "controller": "com/migao/admin/controller/AdminWorkerController.java",
+        "class": null,
+        "method": "employee:create",
+        "effective": "employee:create",
+        "imperative": []
+      }
+    ],
+    "PUT /api/print-stations/agent/printers": [
+      {
+        "controller": "com/migao/admin/controller/PrintStationAgentController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "PUT /api/super-admin/registrations/{}/approve": [
+      {
+        "controller": "com/migao/admin/controller/RegistrationController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "PUT /api/super-admin/registrations/{}/reject": [
+      {
+        "controller": "com/migao/admin/controller/RegistrationController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ]
+  }
+}

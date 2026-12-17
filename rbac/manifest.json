@@ -341,7 +341,7 @@
       "客户列表": "customer:view",
       "生产管理": null,
       "作业单": "production:view",
-      "智能派单": "processing:view",
+      "批量派单": "processing:view",
       "质量管理": null,
       "质检记录": "production:inspect",
       "返工单": "after_sales:view",
@@ -376,7 +376,7 @@
       "客户列表": "customer:view",
       "订单详情": "order:detail",
       "作业单": "production:view",
-      "智能派单": "processing:view",
+      "批量派单": "processing:view",
       "质检记录": "production:inspect",
       "返工单": "after_sales:view",
       "入库单": "inbound:view",
@@ -407,7 +407,7 @@
       "价格本": "order:list",
       "客户列表": "customer:view",
       "作业单": "production:view",
-      "智能派单": "processing:view",
+      "批量派单": "processing:view",
       "质检记录": "production:inspect",
       "返工单": "after_sales:view",
       "入库单": "inbound:view",
@@ -502,7 +502,7 @@
     },
     {
       "key": "production-pool",
-      "name": "智能派单",
+      "name": "批量派单",
       "path": "/production/pool",
       "code": "processing:view"
     },
@@ -974,7 +974,7 @@
     },
     {
       "key": "production-pool",
-      "name": "智能派单",
+      "name": "批量派单",
       "path": "/production/pool",
       "gate": "processing:view",
       "units": {

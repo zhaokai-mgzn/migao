@@ -191,7 +191,7 @@ describe('生产管理菜单入口（侧边栏）', () => {
     expect(links).toHaveLength(2)
     expect(links[0].textContent).toContain('作业单')
     expect(links[0]).toHaveAttribute('href', '/production')
-    expect(links[1].textContent).toContain('智能派单')
+    expect(links[1].textContent).toContain('批量派单')
     expect(links[1]).toHaveAttribute('href', '/production/pool')
     // 反恒真：计件工资已搬去「财务」组（不得两边都挂）
     expect(Array.from(links).map((a) => a.textContent).join('|')).not.toContain('计件工资')
@@ -291,7 +291,7 @@ describe('生产管理菜单入口（侧边栏）', () => {
     expect(hrefs).not.toContain('/processing-orders')
   })
 
-  it('权限码口径（#5291 + #5699 P4）：作业单 / 计件工资 = production:view，智能派单 = processing:view，省料看板 = product:list', () => {
+  it('权限码口径（#5291 + #5699 P4）：作业单 / 计件工资 = production:view，批量派单 = processing:view，省料看板 = product:list', () => {
     // issue #4490：合并**不改变权限码** —— 两个旧菜单项本来就是 processing:manage（组内同码）
     const group = menuGroups.find((g) => g.key === 'production-center')
     expect(group).toBeTruthy()
@@ -301,7 +301,7 @@ describe('生产管理菜单入口（侧边栏）', () => {
     // 🔴 #6580：本组由 5 项收拢为 3 项（「加工项管理」「工艺配置」菜单项已移除）。
     expect(group!.children.map((c) => c.permissionCode)).toEqual([
       'production:view',    // 作业单（issue #5291）
-      'processing:view',    // 智能派单（issue #5699 P4：节点码 = 该页读端点码）
+      'processing:view',    // 批量派单（issue #5699 P4：节点码 = 该页读端点码）
       // 2026-11-06：质检/返工在「质量管理」、计件工资在「财务」⇒ 本组两项
     ])
     // 2026-11-06：供应链 = 采购单 → 供应商（入库单移入仓储/物料）。
@@ -321,7 +321,7 @@ describe('生产管理菜单入口（侧边栏）', () => {
       'product:list',       // 省料分析（issue #5699 P4：节点码 = 该页两个读端点的码）
     ])
     // 反恒真（issue #5291）：组内**不是**同码 —— 若有人把四项一起改回去（或一起改过来），本条必红。
-    // issue #5699（P4）：智能派单的码由 processing:manage 收敛为 processing:view ⇒ 本集合同批改准。
+    // issue #5699（P4）：批量派单的码由 processing:manage 收敛为 processing:view ⇒ 本集合同批改准。
     // 🔴 #8086：质检/返工拆出后本组只剩两把码（仍非同码 ⇒ 反恒真成立）
     expect(new Set(group!.children.map((c) => c.permissionCode)))
       .toEqual(new Set(['production:view', 'processing:view']))

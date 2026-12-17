@@ -26,7 +26,7 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  * ① **表头**：订单日期 / 客户 / 电话 / 地址 / 备注 / **制单人** / **单号** / **交付日期** /
  *    **货运**（左上角另有**扫码报工码**，见下「左上角扫码报工码」）；
  * ② **正文**：**按套分块** —— 每块段头 `第N套/共M套`，块内一张 **8 列表**
- *    （{@link PROCESSING_DOC_COLUMNS}：帘种 | 货号 | 颜色 | 门幅 | 加工项 | 数量 | 批号 | 备注；
+ *    （{@link PROCESSING_DOC_COLUMNS}：帘种 | 货号 | 颜色 | 门幅 | 加工项 | 用料 | 批号 | 备注；
  *    「加工项」自 issue #9986 由补位行改为独立列、issue #9988 列名由「加工费组合」改「加工项」；
  *    「帘种」自 issue #9989 加回并置首列）；
  *    🔴 **两型同版式**（issue #7901 面料单 → issue #7909 加工单，用户 2026-10-27 两句裁定）：
@@ -66,11 +66,13 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  *   并断言纸面**零**工序节点 —— 重新把工序接回纸面 ⇒ 必红；
  *   类级判据 = `tests/unit_ci_workflows/test_print_media_matrix_guard.py` 的 C8。
  *
- * ## 数量列的单位（issue #6901）
+ * ## 用料列的单位（issue #6901；列名 issue #10024）
  *
  * 列名原先写死「数量(米)」，而 `quantity` 的单位可能是米/件/套（`OrderItem.unit`）
  * ⇒ **同一行**里列名与值都来自 `lib/order-item-sku.ts::orderItemQuantity()`，
  * 两处不会各写一份（口径收敛在一处）。
+ * 🔴 issue #10024（用户 2026-12-17 逐字「报价单和加工单上的数量改成用料」）：列名「数量」→「用料」；
+ * 单位随行规则不变（有 unit ⇒ `用料(米)`、未采集 ⇒ `用料`）。
  *
  * ## 打印隔离（沿用 #4983 / #4965 范式，勿退回旧写法）
  *
@@ -131,7 +133,7 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  * 「面料单移除红框的行列」；看到结果后追加一句「**加工单也要移除**」⇒ 两型（成品帘「加工单」/
  * 面料单「面料单」）现在**同一套 8 列**（issue #9986 加「加工项」列、#9988 改名、#9989 加回「帘种」置首列），都不印「工艺」行。理由（都不是「不好看」）：
  * - 「尺寸」是行内约定（截图里 `0×2.8`）不是成品尺寸，抄下来不能裁；
- * - 「工艺」行在面料单上只剩「加工费米数：10 米」，而「数量」列就是 10 米 —— 同一件事印两遍；
+ * - 「工艺」行在面料单上只剩「加工费米数：10 米」，而「用料」列就是 10 米 —— 同一件事印两遍；
  * - 「品名」退场后商品身份由「货号 + 颜色 + 门幅」承担（同族裁定：报价单 issue #7527）。
  * 🔴 **帘种自 issue #9989（用户 2026-12-16「加工单也加一个帘种 放到第一列」）加回并置首列**：
  * 取值 = `orderItemCurtainType(item)`（布帘 / 纱帘；布料单无帘 ⇒ 显式占位 `—`）；
@@ -162,7 +164,7 @@ interface ProcessingDocProps {
  * 表头由它渲染 ⇒ 想加/改列只动这里。守卫 `test_print_media_matrix_guard.py` C5 断言这串
  * 有序标签在 `src/**` 里**恰好出现在一个文件**（复制一份到别的介质变体 ⇒ 必红）。
  */
-export const PROCESSING_DOC_COLUMNS = ['帘种', '货号', '颜色', '门幅', '加工项', '数量', '批号', '备注'] as const
+export const PROCESSING_DOC_COLUMNS = ['帘种', '货号', '颜色', '门幅', '加工项', '用料', '批号', '备注'] as const
 
 /** 纸面缺值占位（**显式**：不静默留空） */
 export const MISSING = '—'
@@ -389,7 +391,7 @@ export default function ProcessingDoc({
 // ========== 每套（= 每个商品行）一段 ==========
 
 /** 列位（按 {@link PROCESSING_DOC_COLUMNS} 的顺序取，**不写魔数** —— 列序调整时这里会一起错） */
-const COL_QUANTITY = PROCESSING_DOC_COLUMNS.indexOf('数量')
+const COL_QUANTITY = PROCESSING_DOC_COLUMNS.indexOf('用料')
 const COL_BATCH = PROCESSING_DOC_COLUMNS.indexOf('批号')
 
 function SetBlock({
@@ -419,7 +421,7 @@ function SetBlock({
   const installRoom =
     installRoomText(snapshot?.installRoom) || installRoomText(item.installRoom)
   const quantity = orderItemQuantity({ quantity: item.quantity, unit: snapshot?.unit })
-  // 列名按本行的单位：有单位 ⇒ `数量(米)`，没采集到 ⇒ 只写 `数量`（**不编「米」**）
+  // 列名按本行的单位：有单位 ⇒ `用料(米)`，没采集到 ⇒ 只写 `用料`（**不编「米」**；issue #10024 改名）
   const quantityLabel = quantity.unit
     ? `${PROCESSING_DOC_COLUMNS[COL_QUANTITY]}(${quantity.unit})`
     : PROCESSING_DOC_COLUMNS[COL_QUANTITY]

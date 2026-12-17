@@ -38,7 +38,7 @@ public class ProcessingOrder {
      * 外发承接方档案引用（V193，issue #7723）：{@code null} = 本厂自做 / 存量单。
      *
      * <p>与 {@link #processor} 同批写、同批读（名称快照 + 档案引用，同 {@code InboundOrder}
-     * 的 {@code supplier} / {@code supplierId} 分工）。写入口 = 智能派单，**不是**作业单页。</p>
+     * 的 {@code supplier} / {@code supplierId} 分工）。写入口 = 批量派单，**不是**作业单页。</p>
      */
     private String processorSupplierId;
 

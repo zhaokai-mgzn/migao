@@ -801,7 +801,7 @@ class RoleServiceTest {
                 "dashboard:view",
                 "product:list", "product:create", "product:category", "product:category:view",
                 "processing:manage", "production:view",
-                // issue #5683：它持节点码 `processing:manage`（看得见「智能派单」）却不持该页第一屏
+                // issue #5683：它持节点码 `processing:manage`（看得见「批量派单」）却不持该页第一屏
                 // 读码 ⇒ 点进去 403；本码即为此补。
                 "processing:view");
         // 有意不给：订单 / 客户 / 员工面 —— 补它们属**另一次**授权放宽，超出 #5683 已批准范围。

@@ -12,6 +12,18 @@
 - **成功 / 失败一眼可判**：报工成功 ⇒ 报工按钮上方出现绿色大号成功卡（本笔工序 / 数量 / 记在谁名下 / 时刻 + 服务端回执给的「下一道 / 本套报完 / 多道待选」）；失败 ⇒ 红块「报工失败 · 这一笔没有记上」+ 原因 + 重试指引；换一张码即清空上一张的成功提示。
 - 判据：`frontend/bmini-app/tests/worker-scanbar.test.tsx`、`frontend/bmini-app/tests/report-overview.test.ts`、`frontend/bmini-app/tests/report-state.test.ts`、`frontend/bmini-app/tests/worker-report-page.test.tsx`、`frontend/bmini-app/tests/worker-home-page.test.tsx`、`frontend/bmini-app/tests/page-entry-reachability.test.ts`、`backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java`。
 - 用户侧未完成（照实登记）：微信后台 A 档规则 / 校验文件 / 服务器域名白名单（步骤见 `docs/deployment/wechat-mini-program-qr.md`）—— 未配时「微信自带扫一扫」仍会打开 H5，但**小程序内**顶部扫码不受影响。
+### 企业设置新增「启用批量派单」开关（默认关闭）：关闭时订单创建后直接下发加工；「智能派单」改名「批量派单」（2026-12-17，issue #10026）
+
+- 企业基础设置 → 企业信息新增「启用批量派单」开关（租户级，默认关闭；`GET/PUT /api/admin/settings` 读写 `batchDispatchEnabled`，迁移 V242 落 `tenants.batch_dispatch_enabled`）。开关关闭（默认）：订单创建成功后自动直接生成加工单（作业单）下发加工，不再需要商家到派单页操作；开关开启：订单先进入批量派单流程，沿用既有自动成批 / 页面手动合并派单。
+- 默认关闭时的直派复用既有自动派单池的唯一「哪些单该派」口径：无加工项的单不派；加急单照常立即派；外发单需选承接方，仍留在批量派单页处理；失败留痕且不影响建单主流程。开关关闭时到期扫描不再替商家做批量兜底。
+- 用户可见的「智能派单」统一改名为「批量派单」（侧边栏 / 面包屑 / 页面标题 / 提示文案 / 手机端 / 生意管家指引 / 权限菜单源）；路由 `/production/pool`、菜单 key `production-pool`、权限码 `processing:view`、接口路径与字段名保持不变。
+- 判据：`backend/admin-api/src/test/java/com/migao/admin/service/AutoBatchDispatchTest.java`（#10026 三条：开关关闭直派 / 开启先入池 / 关闭跳过到期扫描）、`SettingsControllerTest`（读写默认 false）、`OrderServiceTest#createOrder_Success`（建单发布池变化通知）、`frontend/admin-web/tests/unit/pages/settings.test.tsx`（开关默认关、点击落库、回填）；既有自动成批判据（PR-086/PR-087）不回退。
+
+### 报价单与加工单的明细列头「数量」改名「用料」（2026-12-17，issue #10024）
+
+- 报价单明细表第 7 列表头 `数量(米)` → `用料(米)`；加工单（含面料单）明细列表头 `数量` → `用料`，单位随行规则不变（快照有 `unit` ⇒ `用料(米)` / `用料(套)`，未采集 ⇒ `用料`）。
+- 只改列头文案：列序、列宽、取值与金额口径不变；销售单 / 发货单 / 水洗唛的「数量」不动。
+- 判据：`frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx`（9 列表头逐字）、`ProcessingDoc.test.tsx`（列清单与用料列单位）、`tests/unit_ci_workflows/test_print_media_matrix_guard.py` C5 元组。
 
 ### 员工管理可按人补「操作权限」：有权限快照的历史客服账号能单独授予 order:update（确认收款）（2026-12-17，issue #10017）
 

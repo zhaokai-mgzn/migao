@@ -300,7 +300,7 @@ describe('RolesPage', () => {
     // 生产管理 2 项 + 仓储/物料 7 项 + 财务 2 项 + 供应链 2 项都要在权限树里
     //（否则「勾得动/看不到」漂移）
     expect(tree.getByText('作业单')).toBeInTheDocument()
-    expect(tree.getByText('智能派单')).toBeInTheDocument()
+    expect(tree.getByText('批量派单')).toBeInTheDocument()
     expect(tree.getByText('计件工资')).toBeInTheDocument()
     expect(tree.getByText('入库单')).toBeInTheDocument()
     expect(tree.getByText('余料台账')).toBeInTheDocument()
@@ -492,7 +492,7 @@ describe('RolesPage', () => {
     'agent:session': ['坐席'],
     'after_sales:view': ['售后处理'],
     'production:view': ['计件工资报表', '生产待办'],
-    'processing:view': ['智能派单'],
+    'processing:view': ['批量派单'],
     'inbound:view': ['入库过账'],
   }
 

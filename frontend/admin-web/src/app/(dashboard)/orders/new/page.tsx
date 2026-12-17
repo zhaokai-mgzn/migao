@@ -2397,7 +2397,7 @@ export default function NewOrderPage() {
             </div>
           </Card>
           {/* 加急 / 要求到货日（issue #5177）：**做在订单上**（不是售后页）——
-              加急单在智能派单页走「加急订单（不参与合并）」，到货日是派单排序键。
+              加急单在批量派单页走「加急订单（不参与合并）」，到货日是派单排序键。
               2026-09-29：主区改全宽 ⇒ 本卡压成**一行**（开关 + 到货日并排），不再竖排占高。 */}
           <Card>
             <div className="p-6">
@@ -2430,7 +2430,7 @@ export default function NewOrderPage() {
                   <span className="text-sm text-neutral-700">
                     加急（插队）
                     <span className="block text-xs text-neutral-400 mt-0.5">
-                      加急单不参与合并，在智能派单页立即单独派单
+                      加急单不参与合并，在批量派单页立即单独派单
                     </span>
                   </span>
                 </div>
@@ -2457,7 +2457,7 @@ export default function NewOrderPage() {
                   <span className="text-sm text-neutral-700">
                     外发加工（交给加工厂）
                     <span className="block text-xs text-neutral-400 mt-0.5">
-                      外发单不参与合并，在智能派单页选承接方后立即单独派单
+                      外发单不参与合并，在批量派单页选承接方后立即单独派单
                     </span>
                   </span>
                 </div>
@@ -2483,7 +2483,7 @@ export default function NewOrderPage() {
                     />
                   </div>
                   <p className="mt-1 text-xs text-neutral-400">
-                    留空 = 未指定（不填就是不填，不猜一个日期）；到货日越早，在智能派单页排得越前
+                    留空 = 未指定（不填就是不填，不猜一个日期）；到货日越早，在批量派单页排得越前
                   </p>
                 </div>
               </div>

@@ -550,15 +550,15 @@ class ProcessingOrderServiceTest {
                 .apply(eq(TENANT), anyString(), eq("ORD-20260912-0001"), anyList());
     }
 
-    // ── 直派全关（issue #7507 → #7634）：作业单统一在智能派单页生成 ──────────────
+    // ── 直派全关（issue #7507 → #7634）：作业单统一在批量派单页生成 ──────────────
     //
-    // 用户 2026-10-23「为什么从订单可以直接生成加工单，而不是默认走智能派单流程？这里得限制下」
-    // ⇒ #7507 先关非加急单、给加急单留了例外；2026-10-24 用户裁定「一起收，也要统一走智能派单」
+    // 用户 2026-10-23「为什么从订单可以直接生成加工单，而不是默认走批量派单流程？这里得限制下」
+    // ⇒ #7507 先关非加急单、给加急单留了例外；2026-10-24 用户裁定「一起收，也要统一走批量派单」
     // ⇒ #7634 把例外也去掉：**所有订单**（含加急 / 待付款）都从派单页派。
     // 红证：把 `generateDirect` 的闸摘掉（或把加急例外加回去）⇒ 下面第二/第三条当场红。
 
     @Test
-    @DisplayName("🔴 #7507/#7634 直派关闸：任何订单直接生成 ⇒ 拒绝 + 指路智能派单（一行不写）")
+    @DisplayName("🔴 #7507/#7634 直派关闸：任何订单直接生成 ⇒ 拒绝 + 指路批量派单（一行不写）")
     void directGenerateRejectsOrderAndPointsToPool() {
         // 只走到「解析订单」这一步：被拒的单**连快照都不该准备**（更不该写库）
         when(orderMapper.selectById("order-001")).thenReturn(confirmedOrder);
@@ -568,9 +568,9 @@ class ProcessingOrderServiceTest {
         assertThat(results).hasSize(1);
         assertThat(results.get(0).isSuccess()).isFalse();
         assertThat(results.get(0).getCode())
-                .as("机器可判的拒绝码：调用方要能分辨「该走智能派单」而不是「生成失败」")
+                .as("机器可判的拒绝码：调用方要能分辨「该走批量派单」而不是「生成失败」")
                 .isEqualTo(ProcessingOrderService.ERR_DIRECT_DISPATCH_POOL_REQUIRED);
-        assertThat(results.get(0).getMessage()).contains("智能派单");
+        assertThat(results.get(0).getMessage()).contains("批量派单");
         assertThat(results.get(0).getSuggestion())
                 .as("建议里要同时说清「待付款 / 加急也去派单页」——不再有直派例外")
                 .contains("待付款")

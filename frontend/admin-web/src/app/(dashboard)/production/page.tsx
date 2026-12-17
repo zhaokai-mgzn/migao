@@ -272,7 +272,7 @@ export default function ProductionBoardPage() {
               ))}
             </select>
           </div>
-          {/* 只看外发（issue #7723）：外发承接方与回厂日由智能派单录入，本页只做跟踪/筛选。 */}
+          {/* 只看外发（issue #7723）：外发承接方与回厂日由批量派单录入，本页只做跟踪/筛选。 */}
           <label className="flex items-center gap-2 h-9 text-sm text-neutral-600 cursor-pointer select-none">
             <input
               type="checkbox"

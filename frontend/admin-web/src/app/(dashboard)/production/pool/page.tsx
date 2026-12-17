@@ -32,7 +32,7 @@ import type { PoolBoard, PoolDispatchResult, PoolPreview, ProcessorOption } from
 const MAX_WAIT_HOURS = 24
 
 /**
- * 智能派单 `/production/pool`（issue #5177；命名与去内部隐喻见 #5576）—— 消费 #5169 已交付的三个端点：
+ * 批量派单 `/production/pool`（issue #5177；命名与去内部隐喻见 #5576）—— 消费 #5169 已交付的三个端点：
  *
  * ```
  * GET  /api/admin/production/pool            读面（含加急插队区 + 物料分组）
@@ -113,7 +113,7 @@ export default function ProductionPoolPage() {
       const res = await poolBoardApi.getBoard({ maxWaitHours: MAX_WAIT_HOURS })
       setBoard(res.data?.data ?? null)
     } catch (e) {
-      toastRequestError(e, '加载智能派单失败')
+      toastRequestError(e, '加载批量派单失败')
     } finally {
       setLoading(false)
     }
@@ -307,7 +307,7 @@ export default function ProductionPoolPage() {
         title={
           <span className="flex items-center gap-2">
             <Layers className="w-5 h-5 text-primary-600" />
-            智能派单
+            批量派单
           </span>
         }
         subtitle={<>待派订单按料（商品 × 颜色 × 门幅）合并 —— 同料合并领料，减少接头损耗；<strong>加急 / 外发单不参与合并，立即单独派单</strong></>}

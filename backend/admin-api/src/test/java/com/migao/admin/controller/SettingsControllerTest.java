@@ -332,6 +332,46 @@ class SettingsControllerTest {
                     .andExpect(jsonPath("$.data.notificationEnabled").value(true))
                     .andExpect(jsonPath("$.data.notificationEmail").value("admin@migaozn.com"));
         }
+
+        @Test
+        @DisplayName("GET 返回批量派单开关（未设置 ⇒ 默认关闭 false）")
+        void getSettings_returnsBatchDispatchDefaultOff() throws Exception {
+            Tenant tenant = new Tenant();
+            tenant.setId(1L);
+            tenant.setName("测试租户");
+            tenant.setCode("test");
+            // batchDispatchEnabled 故意不设置（等价于存量 NULL）⇒ 必须读成 false，不是 null/true
+            when(tenantMapper.selectById(1L)).thenReturn(tenant);
+
+            mockMvc.perform(get("/api/admin/settings"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.batchDispatchEnabled").value(false));
+        }
+
+        @Test
+        @DisplayName("PUT 批量派单开关 ⇒ 落 batch_dispatch_enabled 列并回显")
+        void updateBatchDispatchEnabled_persistedAndReturned() throws Exception {
+            Tenant tenant = new Tenant();
+            tenant.setId(1L);
+            tenant.setName("测试租户");
+            tenant.setCode("test");
+            when(tenantMapper.selectById(1L)).thenReturn(tenant);
+            when(tenantMapper.update(any(), any())).thenReturn(1);
+
+            Map<String, Object> body = Map.of("batchDispatchEnabled", true);
+
+            mockMvc.perform(put("/api/admin/settings")
+                            .contentType("application/json")
+                            .content(objectMapper.writeValueAsString(body)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.batchDispatchEnabled").value(true));
+
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.Wrapper<Tenant>> captor =
+                    ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.Wrapper.class);
+            verify(tenantMapper).update(isNull(), captor.capture());
+            assertThat(captor.getValue().getSqlSet()).contains("batch_dispatch_enabled=");
+        }
     }
 
     @Nested

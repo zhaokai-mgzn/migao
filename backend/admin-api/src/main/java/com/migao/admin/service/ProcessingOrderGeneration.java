@@ -466,7 +466,7 @@ class ProcessingOrderGeneration {
             throw BusinessException.validationError(
                     "订单 " + order.getOrderNo() + " 已标记为外发加工，派单时必须选择承接方（加工厂）",
                     List.of(),
-                    "在「智能派单」页顶部选「承接方」（加工厂）后再派；若这单其实本厂自己做，"
+                    "在「批量派单」页顶部选「承接方」（加工厂）后再派；若这单其实本厂自己做，"
                             + "先到订单详情把「外发加工」关掉");
         }
         List<OrderItem> items = loadOrderItems(order.getId(), tenantId);

@@ -915,7 +915,7 @@ export interface ProcessingOrder {
    * 走 `orderKindLabelOf()` 的单一真值。
    */
   order_kind?: 'processing' | 'outbound' | null
-  /** 承接方名称快照（派单时写死；事后改名不回写历史单）—— 由**智能派单**录入，作业单页不再录入/展示。 */
+  /** 承接方名称快照（派单时写死；事后改名不回写历史单）—— 由**批量派单**录入，作业单页不再录入/展示。 */
   processor?: string
   /** 外发承接方档案引用（issue #7723）：null/缺键 = 本厂自做 / 存量单。 */
   processorSupplierId?: string | null
@@ -2734,6 +2734,11 @@ export interface SystemSettings {
   logo?: string
   notificationEnabled: boolean
   /**
+   * 启用批量派单（issue #10026）：默认关闭。
+   * 关闭 ⇒ 订单创建后直接下发加工（跳过批量派单）；开启 ⇒ 订单进入批量派单流程。
+   */
+  batchDispatchEnabled?: boolean
+  /**
    * 企业编码（issue #5485）：员工登录标识 `用户名@企业编码` 的后半段。
    *
    * 走**既有** `GET/PUT /api/admin/settings`（后端**没有**新开 `/api/admin/tenant/code`，
@@ -4139,7 +4144,7 @@ export interface BatchCandidates {
   candidates: BatchCandidate[]
 }
 
-// ========== 智能派单 / 池化派单（issue #5177，消费 #5169 已交付的三个端点）==========
+// ========== 批量派单 / 池化派单（issue #5177，消费 #5169 已交付的三个端点）==========
 
 /** 池内一行（`PoolLine`）见 `./production-pool`：本文件是冻结文件、只许向下（issue #8166 / #7091）。 */
 export type { PoolLine } from './production-pool'
@@ -4172,7 +4177,7 @@ export interface PoolGroup {
 }
 
 /**
- * 智能派单读面（`GET /api/admin/production/pool`）。
+ * 批量派单读面（`GET /api/admin/production/pool`）。
  *
  * ⚠️ 后端 Jackson `non_null` ⇒ `warnings` / `urgentLines` 等键在「无内容」时**可能缺席**，
  * 消费方一律用 `?? []` 兜底（不要假设键存在）。
@@ -4239,7 +4244,7 @@ export interface SavingSavedGroup {
    */
   materialKey: string
   /**
-   * 「物料」列的**展示名**（`商品名 × 颜色/门幅`，服务端组装 · issue #6535；与智能派单的
+   * 「物料」列的**展示名**（`商品名 × 颜色/门幅`，服务端组装 · issue #6535；与批量派单的
    * `PoolGroup.materialLabel` **同源**）。
    * 🔴 前端**不得**自己拼（那是第二份会漂的口径）；也**不得**退回 `materialKey`（内部标识上屏）。
    */
@@ -4439,7 +4444,7 @@ export interface PoolDispatchResult {
    * 要在界面上显示**单号**必须自己从看板数据里按 `orderId → orderNo` 映射（纯展示映射，不重算）。
    * 红证：把这里写成 `orderId`/`orderNo` ⇒ 服务端根本没这两个键 ⇒ 结果行渲染成空白，
    * 而 vitest 桩（`ok(data: unknown)`）不校验形状 ⇒ **判据被自己的文案喂绿**（已修：
-   * 两个智能派单测试的桩都改成显式 `PoolDispatchResult[]` 注解，形状错了 tsc 就红）。
+   * 两个批量派单测试的桩都改成显式 `PoolDispatchResult[]` 注解，形状错了 tsc 就红）。
    */
   orderRef: string
   processingOrderNo?: string | null
