@@ -70,7 +70,7 @@ PERMISSION_SERVICE = CONTROLLER_DIR.parent / "service" / "PermissionService.java
 #: 少一条（把注解摘回去 / 把端点改回无码）⇒ 红。
 ROLE_READ_ENDPOINTS: dict[str, str] = {
     "GET /api/admin/roles": "system:view",
-    "GET /api/admin/roles/all": "employee:list",
+    "GET /api/admin/roles/all": "employee:view",
     "GET /api/admin/roles/{}": "system:view",
 }
 
@@ -344,7 +344,7 @@ class TestGuardDiscriminates:
         srcs = _mutate(
             _live_sources(),
             key,
-            '    @GetMapping("/all")\n    @RequirePermission("employee:list")',
+            '    @GetMapping("/all")\n    @RequirePermission(value = "employee:view", legacy = {"employee:list"})',
             '    @GetMapping("/all")',
         )
         problems = guard_problems(srcs)
@@ -365,11 +365,11 @@ class TestGuardDiscriminates:
         srcs = _mutate(
             _live_sources(),
             "com/migao/admin/controller/AdminRoleController.java",
-            '@RequirePermission("employee:list")',
-            '@RequirePermission("employee:lst")',
+            '@RequirePermission(value = "employee:view", legacy = {"employee:list"})',
+            '@RequirePermission(value = "employee:viev", legacy = {"employee:list"})',
         )
         problems = guard_problems(srcs)
-        assert any("employee:lst" in p for p in problems), problems
+        assert any("employee:viev" in p for p in problems), problems
 
     def test_readding_exempt_is_red(self):
         """坏形态 ⑤：把端点重新标成 `exempt`（有意放行面只许缩短）。"""
