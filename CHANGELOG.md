@@ -4,6 +4,13 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 工艺路线「适用条件」真正生效：特殊选项按布/纱语义名命中，绑定「布料」的条件对卖布单生效（2026-12-17，issue #10013）
+
+- 路线条件里选「绑带」/「余料带回」（语义名）后，订单上按帘种落库的键（`布绑带` / `纱绑带` / `余料带回-布` / `-纱`）能被命中；此前逐字比对 ⇒ 商家配的条件**永不命中**、工序静默不插，与「忘了配」不可区分。反向仍逐字：`布绑带` 规则不命中纱帘单的 `纱绑带`（不跨材料）。
+- 显式绑定「布料」的路线条件（`trigger_kind=position, trigger_value=布料`，或其它类型带 `position=布料`）对卖布单生效；不限部位的窗帘工艺/选项条件仍不进卖布单（负控不变）。此前这类规则**写面收、消费面永不消费**。
+- 命中口径与裁高条件共用同一份 `OptionFamilyNames`（不新增第二份匹配实现）；计件/工资口径、路线集合语义、既有种子规则一字不动。
+- 判据：`ProductionRouteParityTest`（语义名命中派生键 / `余料带回` / 不跨材料反向护栏 / 布料绑定正负控）、`OptionFamilyNamesTest`、`CuttingHeightScenarioMatrixTest`。
+
 ### 工人端登录页在 Windows/Mac 桌面端提供「企业员工登录 → 生意管家」入口（2026-12-17，issue #10010）
 
 - `/w/` 登录页在 Windows / Mac 桌面电脑（含终端内浏览器 / WebView）显示「企业员工登录」强引导入口：新标签打开同环境商家后台登录页 `merchant.<域>/login`（生产 `https://merchant.cytda.com/login`）；Android / iOS 不渲染。
