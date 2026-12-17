@@ -12,6 +12,11 @@
 - 为什么：退款与删单是破坏性且不可逆；权限并进 `order:manage` 后（issue #10023 的 R2），护栏从权限层挪到审批层。
 - 边界：订单取消（`cancel`）自带的退款流水不走本闸（本单不扩面，已登记）；前端发起入口随后端同批判审（本 PR 为 draft）。
 - 判据：`backend/admin-api/src/test/java/com/migao/admin/service/DestructiveApprovalGateTest.java`（没批 ⇒ 409 且不落库 / 批了 ⇒ 放行 / 非管理员裁决 ⇒ 403）。
+### 报价单与加工单的明细列头「数量」改名「用料」（2026-12-17，issue #10024）
+
+- 报价单明细表第 7 列表头 `数量(米)` → `用料(米)`；加工单（含面料单）明细列表头 `数量` → `用料`，单位随行规则不变（快照有 `unit` ⇒ `用料(米)` / `用料(套)`，未采集 ⇒ `用料`）。
+- 只改列头文案：列序、列宽、取值与金额口径不变；销售单 / 发货单 / 水洗唛的「数量」不动。
+- 判据：`frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx`（9 列表头逐字）、`ProcessingDoc.test.tsx`（列清单与用料列单位）、`tests/unit_ci_workflows/test_print_media_matrix_guard.py` C5 元组。
 
 ### 员工管理可按人补「操作权限」：有权限快照的历史客服账号能单独授予 order:update（确认收款）（2026-12-17，issue #10017）
 
