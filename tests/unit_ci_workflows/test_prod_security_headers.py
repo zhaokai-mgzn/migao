@@ -467,8 +467,9 @@ def test_injection_hsts_removed_from_static_face_is_caught():
     end = conf.index("    }", start)
     block = conf[start:end]
     hsts = '        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;\n'
-    assert hsts in block, "红证锚点漂了：`/b/report/` 块里没有 HSTS 行"
-    mutated = conf[:start] + block.replace(hsts, "", 1) + conf[end:]
+    idx = block.find(hsts)
+    assert idx >= 0, "红证锚点漂了：`/b/report/` 块里没有 HSTS 行"
+    mutated = conf[:start] + block[:idx] + block[idx + len(hsts):] + conf[end:]
     v = judge_nginx_headers(mutated)
     assert any("/b/report/" in x and HSTS_DIRECTIVE in x for x in v), v
 

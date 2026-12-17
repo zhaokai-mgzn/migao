@@ -503,7 +503,7 @@
         "tests/unit_ci_workflows/test_config_change_triggers_deploy.py::test_every_deploy_trigger_path_reaches_its_reconcile_leg"
       ],
       "evidence": [
-        ".github/workflows/deploy-reconcile.yml::reconcile_one worker-h5"
+        ".github/workflows/deploy-reconcile.yml::reconcile_one bmini-h5-hosting"
       ],
       "refs": [
         "#5001",
@@ -748,7 +748,7 @@
         "tests/unit_ci_workflows/test_publish_leg_fallback_surface.py::fallback_problems",
         "tests/unit_ci_workflows/test_publish_leg_fallback_surface.py::test_discriminating_power_in_memory",
         "tests/unit_ci_workflows/publish_leg_fallback_ledger.json::legs",
-        ".github/workflows/worker-h5-publish.yml::schedule",
+        ".github/workflows/bmini-h5-publish.yml::schedule",
         ".github/workflows/bmini-h5-publish.yml::schedule"
       ],
       "evidence": [
@@ -1199,7 +1199,7 @@
       "same_family": "`FM-R10`（影响面低估 —— 本条是它的**高报方向**镜像：那条是「只有 X」的窄口径，本条是「有 N 个 / 永远 / 一直在」的宽口径与全称化）+ `FM-R1`（把某时点的读数当常量引 —— 本条是它**之前**的那一步：读数**根本没取过**）+ `FM-R11`（从没验证的心智模型去提修法）+ `FM-R13`（把「环境已同步」当常量写进派单）+ `FM-R4`（没先检索就下否定性断言 —— 本条⑤「清单里没有」那一半是它的载体面）",
       "evidence": [
         ".github/workflows/post-merge-verify.yml::check-new-issues --since",
-        ".github/workflows/deploy-reconcile.yml::reconcile_one worker-h5",
+        ".github/workflows/deploy-reconcile.yml::reconcile_one bmini-h5-hosting",
         "rbac/manifest.json::fallback",
         ".agent-presets/migao/skills/migao-dev-flow/SKILL.md::FM-R10"
       ],
