@@ -34,7 +34,7 @@ def test_action_level_legacy_accepts_manage():
 
 
 def test_alias_table_shape():
-    assert LEGACY_PERMISSION_ALIASES["order:view"] == ("order:list", "order:detail")
+    assert LEGACY_PERMISSION_ALIASES["order:view"] == ("order:list", "order:detail", "order:manage")
     assert set(LEGACY_PERMISSION_ALIASES["order:manage"]) == {
         "order:create", "order:update", "order:refund"
     }

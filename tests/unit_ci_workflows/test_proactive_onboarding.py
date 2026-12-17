@@ -288,6 +288,30 @@ class TestDependencySurface:
                 mods.add(node.module.split(".")[0])
         assert mods <= allowed, f"menu_navigator.py 出现非标准库依赖 {sorted(mods - allowed)}"
 
+    def test_navigator_legacy_alias_table_matches_central_source(self) -> None:
+        """RBAC v2（issue #10023）：menu_navigator 内联的旧码别名表必须与中央表逐值相同。
+
+        本模块禁止 import app.*（上一条判据）⇒ 别名表只能内联；内联就有漂移风险 ⇒
+        源码层对账（两侧都用 AST 取字面量，不 import）。
+        """
+
+        def literal(path, name: str):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in tree.body:
+                if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", None) == name:
+                    return ast.literal_eval(node.value)
+                if isinstance(node, ast.Assign):
+                    for t in node.targets:
+                        if getattr(t, "id", None) == name:
+                            return ast.literal_eval(node.value)
+            raise AssertionError(f"未找到 {name} @ {path}")
+
+        nav_tbl = literal(NAV_MODULE, "_LEGACY_VIEW_ALIASES")
+        central = literal(AI_SERVICE / "app" / "permission_aliases.py", "LEGACY_PERMISSION_ALIASES")
+        assert {k: tuple(v) for k, v in nav_tbl.items()} == {k: tuple(v) for k, v in central.items()}, (
+            "menu_navigator 的内联旧码别名表与 app/permission_aliases.py 漂移 ⇒ 同步两处"
+        )
+
     def test_route_normalizer_is_single_semantics_with_page_registry(self) -> None:
         """两侧「路径规范化」**逐条同语义**（本模块不能 import 它 ⇒ 用同语料核语义）。"""
         nav_source = _read(NAV_MODULE)

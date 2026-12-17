@@ -10,7 +10,7 @@ from typing import Any
 
 #: 新码 → 旧码（存量员工权限快照是旧码，不重写）
 LEGACY_PERMISSION_ALIASES: dict[str, tuple[str, ...]] = {
-    "order:view": ("order:list", "order:detail"),
+    "order:view": ("order:list", "order:detail", "order:manage"),
     "order:manage": ("order:create", "order:update", "order:refund"),
     # 反向：细粒度动作码（如 order_manage 的 refund 复检）对持两态写码的新账号也放行
     "order:create": ("order:manage",),

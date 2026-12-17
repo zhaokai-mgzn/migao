@@ -75,7 +75,6 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from typing import Any, Dict, FrozenSet, Iterable, Optional, Sequence, Tuple
-from app.permission_aliases import permission_granted
 
 #: 菜单组（`menu.ts` 的 `menuGroups`）—— key 与组名逐字同源，顺序即渲染顺序。
 #: 🔴 2026-11-06（用户裁定「生意管家菜单调整」）：仍为**八组**，但**组名与组内成员已重排** ——
@@ -431,6 +430,16 @@ def nodes_for_feature(feature_id: str) -> Tuple[MenuNode, ...]:
     return ()
 
 
+#: 与 `app/permission_aliases.LEGACY_PERMISSION_ALIASES` 同表（内联原因见 `has_permissions`）
+_LEGACY_VIEW_ALIASES: Dict[str, Tuple[str, ...]] = {
+    "order:view": ("order:list", "order:detail", "order:manage"),
+    "order:manage": ("order:create", "order:update", "order:refund"),
+    "order:create": ("order:manage",),
+    "order:update": ("order:manage",),
+    "order:refund": ("order:manage",),
+}
+
+
 def has_permissions(required: Sequence[str], permissions: Any) -> bool:
     """权限判定 —— 与既有口径逐字同源（`menu-nav.hasPermission` / `base_tool.check_permission` /
     `page_registry.has_permissions`）：`*` = 通配全权限；无声明码 = 不设限。
@@ -442,8 +451,14 @@ def has_permissions(required: Sequence[str], permissions: Any) -> bool:
         return False
     if "*" in permissions:
         return True
-    # RBAC v2（issue #10023）：新码的旧码别名（存量快照不重写）
-    return all(permission_granted(permissions, code) for code in codes)
+    # RBAC v2（issue #10023）：新码的旧码别名（存量快照不重写）。
+    # 本模块被 CI 最小依赖 job 直接导入 ⇒ 禁止 import app.*（`test_proactive_onboarding` 钉住）
+    # ⇒ 别名表内联一份，与 `app/permission_aliases.py` 同表（有判据对账）。
+    return all(
+        code in permissions
+        or any(alias in permissions for alias in _LEGACY_VIEW_ALIASES.get(code, ()))
+        for code in codes
+    )
 
 
 def visible_nodes(permissions: Any) -> Tuple[MenuNode, ...]:
