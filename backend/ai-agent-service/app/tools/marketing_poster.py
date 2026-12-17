@@ -57,7 +57,7 @@ class MarketingPosterTool(BaseTool):
 
     # 与 `GET /api/admin/products/{id}` 的读码逐字同码（ProductController 的
     # `@RequirePermission("product:list")`，与 product_detail 同族）。
-    required_permissions = ["product:list"]
+    required_permissions = ["product:view"]
     read_only = True
     # 仅 B 端：海报是商家营销物料，米宝（顾客）没有这个面。
     c_end_reachable = False

@@ -90,7 +90,7 @@ public class PricingController {
      */
     @AuditLog(action = "upsert_protocol", resourceType = "pricing")
     @PutMapping("/books/protocol")
-    @RequirePermission("product:create")
+    @RequirePermission(value = "product:manage", legacy = {"product:create"})
     public ApiResponse<Void> upsertProtocol(@RequestBody java.util.Map<String, Object> body) {
         Long tenantId = com.migao.admin.config.TenantContext.getTenantId();
         priceBookService.upsertProtocol(tenantId,
@@ -104,7 +104,7 @@ public class PricingController {
     /** 等级价 upsert：`PUT /api/admin/pricing/books/vip-level`。 */
     @AuditLog(action = "upsert_vip_level", resourceType = "pricing")
     @PutMapping("/books/vip-level")
-    @RequirePermission("product:create")
+    @RequirePermission(value = "product:manage", legacy = {"product:create"})
     public ApiResponse<Void> upsertVipLevel(@RequestBody java.util.Map<String, Object> body) {
         Long tenantId = com.migao.admin.config.TenantContext.getTenantId();
         priceBookService.upsertVipLevel(tenantId,
@@ -117,7 +117,7 @@ public class PricingController {
     /** 阶梯价 upsert：`PUT /api/admin/pricing/books/tier`。 */
     @AuditLog(action = "upsert_tier", resourceType = "pricing")
     @PutMapping("/books/tier")
-    @RequirePermission("product:create")
+    @RequirePermission(value = "product:manage", legacy = {"product:create"})
     public ApiResponse<Void> upsertTier(@RequestBody java.util.Map<String, Object> body) {
         Long tenantId = com.migao.admin.config.TenantContext.getTenantId();
         priceBookService.upsertTier(tenantId,
@@ -131,7 +131,7 @@ public class PricingController {
     /** 软删一条价格本记录：`DELETE /api/admin/pricing/books/{kind}/{id}`（kind = protocol / vip-level / tier）。 */
     @AuditLog(action = "delete", resourceType = "pricing")
     @DeleteMapping("/books/{kind}/{id}")
-    @RequirePermission("product:create")
+    @RequirePermission(value = "product:manage", legacy = {"product:create"})
     public ApiResponse<Void> removeBook(@PathVariable String kind, @PathVariable String id) {
         priceBookService.remove(com.migao.admin.config.TenantContext.getTenantId(), kind, id);
         return ApiResponse.success(null);

@@ -234,7 +234,7 @@ ROUTE_GUARD_GATE_MISMATCHES: dict[str, str] = {}
 #: 现值由 M1 形态面 `menu-tree` 登记。
 ACTION_NODE_CODES: dict[str, dict[str, str]] = {
     "新增员工": {
-        "code": "employee:create",
+        "code": "employee:manage",
         "reason": "「新增员工」是员工管理页内的动作（`UserController` 的写码），不是页面",
         "owner": "组织管理组菜单面 + 本判据的动作节点台账",
     },
@@ -270,12 +270,12 @@ ACTION_NODE_CODES: dict[str, dict[str, str]] = {
     # ⇒ 补进员工个人权限树 = 管理员能直接给员工勾这两个写动作。
     # ⚠️ 只加**勾选项**：两条码的授权口径与 `roles.seed` **零 delta**（没有岗位因此多码）。
     "加工单操作": {
-        "code": "processing:update",
+        "code": "processing:manage",
         "reason": "「加工单操作」是手机端派单的**写码**（PC 侧 = `ProductionPoolController` 的成批派单 / `ProcessingOrderController` 的生成与状态更新），不是页面",
         "owner": "生产管理组菜单面（组尾动作码节点）+ 本判据的动作节点台账",
     },
     "入库单操作": {
-        "code": "inbound:create",
+        "code": "inbound:manage",
         "reason": "「入库单操作」是手机端过账的**写码**（PC 侧 = `InboundOrderController` 的建单 / 过账 / 作废 / 期初导入），不是页面",
         "owner": "仓储与物料组菜单面（组尾动作码节点）+ 本判据的动作节点台账",
     },
@@ -437,7 +437,7 @@ FROZEN_CEILINGS: tuple[dict, ...] = (
     {
         "id": "CODE_WITHOUT_ENFORCEMENT",
         "count": lambda: len(CODE_WITHOUT_ENFORCEMENT),
-        "ceiling": 0,
+        "ceiling": 3,
         "grew_by": "`code_enforcement_problems`（『未登记即红』+『已接线/陈旧登记 ⇒ 销账』双向；新增条目 = 现取超上界 ⇒ 红）",
         "reason": (
             "目录里**可授予但服务端零消费**的码（勾了不生效）—— 逐条具名 + 现状/出口/到期条件，**只许缩短**。"
@@ -1879,7 +1879,13 @@ EXPLICIT_GATES: dict[str, dict[str, str]] = {
 #: （两处 Java 目录 + ai-agent 镜像 + 清单 + 迁移 V168 删库）。空台账是有意的**终态** ——
 #: 从此新增任何「可授予但拦不住人」的码都会**当场红**，必须接线、或在 `EXPLICIT_GATES`
 #: 登记手写门、或显式回来认债。
-CODE_WITHOUT_ENFORCEMENT: dict[str, str] = {}
+CODE_WITHOUT_ENFORCEMENT: dict[str, str] = {
+    # RBAC v2（issue #10023）：旧码保留在目录里（存量快照/legacy 兼容），但生效码已切到两态码
+    # ⇒ 它们不再被任何端点/工具消费。边界：旧快照经端点 legacy 仍可用；新账号不再依赖它们。
+    "customer:create": "旧写码（RBAC v2 起端点生效码为 customer:manage）；仅 legacy 兼容保留，待 P5 摘除",
+    "employee:create": "旧写码（RBAC v2 起端点生效码为 employee:manage）；仅 legacy 兼容保留，待 P5 摘除",
+    "employee:list": "旧读码（RBAC v2 起端点生效码为 employee:view）；仅 legacy 兼容保留，待 P5 摘除",
+}
 
 
 def catalog_codes() -> set[str]:

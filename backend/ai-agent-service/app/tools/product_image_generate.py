@@ -150,7 +150,7 @@ class ProductImageGenerateTool(BaseTool):
     )
 
     # 与 `GET /api/admin/products/{id}` 的读码逐字同码（与 product_detail / marketing_poster 同族）。
-    required_permissions = ["product:list"]
+    required_permissions = ["product:view"]
     read_only = True
     # 仅 B 端：商品图是商家素材，米宝（顾客）没有这个面。
     c_end_reachable = False

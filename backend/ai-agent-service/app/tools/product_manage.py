@@ -82,7 +82,7 @@ class ProductManageTool(BaseTool):
 
     # 权限码（admin-api 目录）：商品写（create/update/toggle_status）取写码 `product:create`
     # （ProductController 的 POST/PUT/DELETE 都是 product:create）。
-    required_permissions = ["product:create"]
+    required_permissions = ["product:manage"]
     read_only = False
     destructive = True
     idempotent = False

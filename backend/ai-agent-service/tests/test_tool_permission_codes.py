@@ -105,6 +105,16 @@ from app.tools.registry import create_default_registry
 #: admin-api 权限目录（29 码，`RegistrationService` 的 defaultPermissions 逐条对齐；
 #: 该判据按**集合**比对 ⇒ 新增码必须同批落在这里，否则「镜像腐烂 ⇒ 工具层按错码授权」判红）
 PERMISSION_CATALOG = frozenset({
+    "product:view",
+    "product:manage",
+    "customer:manage",
+    "inbound:manage",
+    "production:manage",
+    "finance:manage",
+    "employee:view",
+    "employee:manage",
+    "agent:session:view",
+    "after_sales:manage",
     "dashboard:view",
     "product:list",
     "product:create",
@@ -182,7 +192,7 @@ PERMISSION_CATALOG = frozenset({
 #: **且** `fallback_role_gaps(...) == []`。任一侧漂移都会有一条判据变红。
 ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "admin": frozenset({"*"}),
-    "operator": frozenset({"order:update", "order:refund", "order:list", "order:detail", "order:create", 
+    "operator": frozenset({"product:view", "product:manage", "customer:manage", "inbound:manage", "production:manage", "finance:manage", "employee:view", "agent:session:view", "after_sales:manage", "order:update", "order:refund", "order:list", "order:detail", "order:create", 
         "order:manage",
         "after_sales:view", "agent:session", "agent:session:manage",
         "customer:create", "customer:view", "dashboard:view",
@@ -199,7 +209,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
         "production:view",
         "product:category", "product:category:view", "product:create", "product:list",
     }),
-    "customer_service": frozenset({"order:update", "order:refund", "order:list", "order:detail", 
+    "customer_service": frozenset({"product:view", "after_sales:manage", "agent:session:view", "production:manage", "order:update", "order:refund", "order:list", "order:detail", 
         "order:manage",
         "after_sales:view", "agent:session", "agent:session:manage", "customer:view",
         "dashboard:view", "inbound:view", "knowledge:view",
@@ -212,20 +222,20 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
         # 镜像口径与 `roles.seed.customer_service` 逐值相等（judge = test_seeded_role_defaults_match_the_mirror）。
         
     }),
-    "sales": frozenset({"order:list", "order:detail", "order:create", 
+    "sales": frozenset({"product:view", "production:manage", "order:list", "order:detail", "order:create", 
         "order:manage",
         "customer:view", "dashboard:view", "inbound:view", "processing:view", "product:list",
         # issue #5699 的 I4：生产执行写码（销售今日持 order:list ⇒ 这四个端点本来就放行）
         "production:execute",
     }),
-    "finance": frozenset({"order:list", "order:detail", 
+    "finance": frozenset({"production:manage", "finance:manage", "order:list", "order:detail", 
         "order:view",
         "customer:view", "dashboard:view", "finance:create", "finance:view", "inbound:view",
         "processing:view",
         # issue #5699 的 I4：生产执行写码（财务今日持 order:list）
         "production:execute",
     }),
-    "product_manager": frozenset({
+    "product_manager": frozenset({"product:view", "product:manage", 
         "dashboard:view", "processing:manage",
         # 🔴 **本岗位的镜像口径来源（issue #5683 登记，别让它继续隐身）**：它**不在 seed 里**
         # （seed 只有 admin / customer_service / operator / sales / finance）⇒ 镜像对它的口径
@@ -245,7 +255,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     # issue #5979（人类 2026-10-02 裁定「应允许」）：知识编辑此前**一个 knowledge 码都没有**
     # ⇒ 工具层镜像同批补读 + 写码（与 `rbac/manifest.json` 的 `roles.seed` **逐值相等**，
     # 判据 = 本文件的 `test_seeded_role_defaults_match_the_mirror`）。
-    "knowledge_editor": frozenset({"dashboard:view", "product:list", "knowledge:view", "knowledge:manage"}),
+    "knowledge_editor": frozenset({"product:view", "dashboard:view", "product:list", "knowledge:view", "knowledge:manage"}),
     # issue #5652：新岗位**质检员 `inspector`**（第 8 个种子岗位）。与 `rbac/manifest.json` 的
     # `roles.seed.inspector` **逐值相等**（判据 = 本文件的 `test_seeded_role_defaults_match_the_mirror`）。
     # 🔴 写码是**新码 `production:inspect`**（不是 `production:execute`）：后者由客服/运营/销售/财务持有
@@ -267,7 +277,7 @@ TOOL_PERMISSION_CODES: dict[str, tuple[str, ...]] = {
     # `tests/test_tools_validate_input.py` 的 #5247 退役台账治理）。
     "after_sales_manage": ("after_sales:view",),
     # 批次账 / 省料读面（issue #5188）：码与 `StockBatchController` 各端点的
-    # `@RequirePermission("product:list")` **逐字一致**（判据见
+    # `@RequirePermission("product:view")` **逐字一致**（判据见
     # `tests/test_batch_stock_query.py::TestPermissionAlignment`）。
     "batch_stock_query": ("product:list",),
     # issue #5247 进场：简报卡（读面）取 `dashboard:view` —— 与
@@ -294,13 +304,13 @@ TOOL_PERMISSION_CODES: dict[str, tuple[str, ...]] = {
     # `TestControllerPermissionParity`）。此处按**工具声明**登记，一字不掺端点口径。
     "craft_config_query": ("production:view",),
     # issue #5247 改判：写 action（create/update/打标签族）已删除 ⇒ 写码 `customer:create` 退场。
-    "customer_manage": ("customer:view", "customer:create"),
+    "customer_manage": ("customer:view", "customer:manage"),
     "dashboard_stats": ("dashboard:view",),
     # issue #5247 改判：写 action（create/update/delete/reset_password/toggle_status）已删除
     # ⇒ 写码 `employee:create` 退场（`idempotent = False` 也随之移除，见
     # `tests/test_tool_idempotent_retry_guard.py` 的抽样改判）。
     # issue #7050：create/update 接回 ⇒ 粗筛码与 `AdminUserController` 的写端点注解对齐
-    "employee_manage": ("employee:list", "employee:create"),
+    "employee_manage": ("employee:view", "employee:manage"),
     # issue #5247 改判：写 action（create_transaction）已删除 ⇒ 写码 `finance:create` 退场。
     "finance_api": ("finance:view",),
     # issue #5247 进场：入库单读面（V111，issue #5034 的 `inbound:view`）—— 与
@@ -308,14 +318,14 @@ TOOL_PERMISSION_CODES: dict[str, tuple[str, ...]] = {
     "inbound_order_query": ("inbound:view",),
     # issue #5246：库存读（query/low_stock_alert）= product:list。
     # 🔴 issue #5247 改判：写 action（adjust）已删除 ⇒ 写码 `product:create` 退场。
-    "inventory_manage": ("product:list",),
+    "inventory_manage": ("product:view",),
     # issue #5246：知识卡片**读**码 knowledge:view（写/发布/归档仍 knowledge:manage）。
     "knowledge_search": ("knowledge:view",),
     # 🔴 issue #5302 改判：`notification_manage` 从本表**移出**（settings 域收口）——
     # 它的两个读端点都没有生效码 ⇒ 工具不持码、回到角色层（见 `ROLE_GATED_B_SIDE_TOOLS`
-    # 与文件头 `notification_manage` 段）。原码 `["system:manage", "employee:list"]`
+    # 与文件头 `notification_manage` 段）。原码 `["system:manage", "employee:view"]`
     # 全是写路径的码（create 端点 + create 的收件人解析）。
-    "order_create": ("order:manage", "product:list"),
+    "order_create": ("order:manage", "product:view"),
     "order_manage": ("order:manage",),
     "order_query": ("order:view",),
     # issue #8157（P1-3 后半 归因）：独立只读工具，唯一端点 `GET /api/admin/orders` ⇒ 挂订单读码
@@ -334,24 +344,24 @@ TOOL_PERMISSION_CODES: dict[str, tuple[str, ...]] = {
     # issue #5291：加工项读面（`ProcessingItemController` 两个 GET 的方法级注解）取读码 `production:view`；
     # 写工具 `processing_item_manage` 仍是 `processing:manage`（上下两行**故意不同码**）。
     "processing_item_query": ("production:view",),
-    "processing_order_generate": ("processing:update",),
+    "processing_order_generate": ("processing:manage",),
     # issue #5291：加工单**查看**取生产域读码 `production:view`（写工具仍是 `processing:update`）。
     "processing_order_query": ("production:view",),
     # issue #5247 进场（加工套件 / 扫码循环，`ProcessingOrderSetController`）：三个读端点。
     # issue #5291：生产域已有专属读码 ⇒ 三端点改挂 `production:view`（写面不变）。
     "processing_order_set_query": ("production:view",),
-    "processing_order_update": ("processing:update",),
+    "processing_order_update": ("processing:manage",),
     # issue #5314：批量改价 / 批量库存调整的端点码与**逐条写同码**（契约 §三「不新开权限面」；
     # 契约正文括注的 `product:update` 在权限目录里不存在 ⇒ 取「同码」这条更硬的判据）。
-    "product_batch_update": ("product:create",),
-    "product_detail": ("product:list",),
+    "product_batch_update": ("product:manage",),
+    "product_detail": ("product:view",),
     # issue #7351：营销海报工具只调用 `GET /api/admin/products/{id}`（与 product_detail 同码）。
-    "marketing_poster": ("product:list",),
+    "marketing_poster": ("product:view",),
     # issue #7541：商品图生成工具只调用 `GET /api/admin/products/{id}`（与 product_detail 同码）。
-    "product_image_generate": ("product:list",),
-    "product_manage": ("product:create",),
-    "product_search": ("product:list",),
-    "product_update": ("product:create",),
+    "product_image_generate": ("product:view",),
+    "product_manage": ("product:manage",),
+    "product_search": ("product:view",),
+    "product_update": ("product:manage",),
     # issue #5291：生产进度 / 报工明细读面改挂生产域读码 `production:view`。
     "production_progress_query": ("production:view",),
     "production_worklog_query": ("production:view",),
@@ -361,9 +371,9 @@ TOOL_PERMISSION_CODES: dict[str, tuple[str, ...]] = {
     "role_manage": ("system:view",),
     # issue #5247 改判：写 action（assign/end）已删除 ⇒ 写码 `agent:session:manage` 退场
     # （读码 `agent:session` 不变）。
-    "session_manage": ("agent:session",),
+    "session_manage": ("agent:session:view",),
     "settings_manage": ("system:manage",),
-    "sku_update": ("product:create",),
+    "sku_update": ("product:manage",),
     # issue #5247 进场：库存台账（读面）取 `product:list` —— 与 `/api/admin/stock-ledger`
     # 端点的生效码同源（存量余额/流水是可被商品读码持有者看到的口径）。
     "stock_ledger_query": ("product:list",),
@@ -375,7 +385,7 @@ EXPECTED_ALLOWED_ROLES: dict[str, frozenset[str]] = {
     # issue #5246：售后**读**码 `after_sales:view` 已授予客服/运营 ⇒ 客服经生意管家查售后不再 403。
     "after_sales_manage": frozenset({"customer_service", "operator"}),
     # 批次/省料读面（issue #5188）：`product:list` 的持有角色（目录推导，不手抄）
-    "batch_stock_query": frozenset({"knowledge_editor", "operator", "product_manager", "sales"}),
+    "batch_stock_query": frozenset({"customer_service", "knowledge_editor", "operator", "product_manager", "sales"}),
     # issue #5247 进场：`dashboard:view` 的持有角色（目录推导，不手抄 —— 与 dashboard_stats 同集）。
     "briefing_query": frozenset({
         "customer_service", "finance", "knowledge_editor", "operator", "product_manager", "sales",

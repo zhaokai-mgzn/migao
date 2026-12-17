@@ -25,8 +25,8 @@
       {
         "controller": "com/migao/admin/controller/CustomerController.java",
         "class": null,
-        "method": "customer:create",
-        "effective": "customer:create",
+        "method": "customer:manage",
+        "effective": "customer:manage",
         "imperative": []
       }
     ],
@@ -34,8 +34,8 @@
       {
         "controller": "com/migao/admin/controller/CustomerController.java",
         "class": null,
-        "method": "customer:create",
-        "effective": "customer:create",
+        "method": "customer:manage",
+        "effective": "customer:manage",
         "imperative": []
       }
     ],
@@ -43,8 +43,8 @@
       {
         "controller": "com/migao/admin/controller/CustomerController.java",
         "class": null,
-        "method": "customer:create",
-        "effective": "customer:create",
+        "method": "customer:manage",
+        "effective": "customer:manage",
         "imperative": []
       }
     ],
@@ -133,8 +133,8 @@
       {
         "controller": "com/migao/admin/controller/PricingController.java",
         "class": "order:list",
-        "method": "product:create",
-        "effective": "product:create",
+        "method": "product:manage",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -223,8 +223,8 @@
       {
         "controller": "com/migao/admin/controller/ProductController.java",
         "class": null,
-        "method": "product:create",
-        "effective": "product:create",
+        "method": "product:manage",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -259,8 +259,8 @@
       {
         "controller": "com/migao/admin/controller/AdminUserController.java",
         "class": null,
-        "method": "employee:create",
-        "effective": "employee:create",
+        "method": "employee:manage",
+        "effective": "employee:manage",
         "imperative": []
       }
     ],
@@ -268,8 +268,8 @@
       {
         "controller": "com/migao/admin/controller/FinishedGoodsController.java",
         "class": null,
-        "method": "inbound:create",
-        "effective": "inbound:create",
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -294,63 +294,63 @@
     "GET /api/admin/agent-sessions": [
       {
         "controller": "com/migao/admin/controller/AgentSessionController.java",
-        "class": "agent:session",
+        "class": "agent:session:view",
         "method": null,
-        "effective": "agent:session",
+        "effective": "agent:session:view",
         "imperative": []
       }
     ],
     "GET /api/admin/agent-sessions/agents": [
       {
         "controller": "com/migao/admin/controller/AgentSessionController.java",
-        "class": "agent:session",
+        "class": "agent:session:view",
         "method": null,
-        "effective": "agent:session",
+        "effective": "agent:session:view",
         "imperative": []
       }
     ],
     "GET /api/admin/agent-sessions/me": [
       {
         "controller": "com/migao/admin/controller/AgentSessionController.java",
-        "class": "agent:session",
+        "class": "agent:session:view",
         "method": null,
-        "effective": "agent:session",
+        "effective": "agent:session:view",
         "imperative": []
       }
     ],
     "GET /api/admin/agent-sessions/monitor": [
       {
         "controller": "com/migao/admin/controller/AgentSessionController.java",
-        "class": "agent:session",
+        "class": "agent:session:view",
         "method": null,
-        "effective": "agent:session",
+        "effective": "agent:session:view",
         "imperative": []
       }
     ],
     "GET /api/admin/agent-sessions/{}": [
       {
         "controller": "com/migao/admin/controller/AgentSessionController.java",
-        "class": "agent:session",
+        "class": "agent:session:view",
         "method": null,
-        "effective": "agent:session",
+        "effective": "agent:session:view",
         "imperative": []
       }
     ],
     "GET /api/admin/agent-sessions/{}/customer": [
       {
         "controller": "com/migao/admin/controller/AgentSessionController.java",
-        "class": "agent:session",
+        "class": "agent:session:view",
         "method": null,
-        "effective": "agent:session",
+        "effective": "agent:session:view",
         "imperative": []
       }
     ],
     "GET /api/admin/agent-sessions/{}/customer/candidates": [
       {
         "controller": "com/migao/admin/controller/AgentSessionController.java",
-        "class": "agent:session",
+        "class": "agent:session:view",
         "method": null,
-        "effective": "agent:session",
+        "effective": "agent:session:view",
         "imperative": []
       }
     ],
@@ -366,9 +366,9 @@
     "GET /api/admin/agent/batches/{}": [
       {
         "controller": "com/migao/admin/controller/agent/AgentBatchController.java",
-        "class": "product:create",
+        "class": "product:manage",
         "method": null,
-        "effective": "product:create",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -826,8 +826,8 @@
       {
         "controller": "com/migao/admin/controller/InboundOrderController.java",
         "class": null,
-        "method": "inbound:create",
-        "effective": "inbound:create",
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -988,8 +988,8 @@
       {
         "controller": "com/migao/admin/controller/MaterialShortageController.java",
         "class": null,
-        "method": "product:list",
-        "effective": "product:list",
+        "method": "product:view",
+        "effective": "product:view",
         "imperative": []
       }
     ],
@@ -1501,8 +1501,8 @@
       {
         "controller": "com/migao/admin/controller/ProductController.java",
         "class": null,
-        "method": "product:list",
-        "effective": "product:list",
+        "method": "product:view",
+        "effective": "product:view",
         "imperative": []
       }
     ],
@@ -1510,8 +1510,8 @@
       {
         "controller": "com/migao/admin/controller/ProductImageController.java",
         "class": null,
-        "method": "product:create",
-        "effective": "product:create",
+        "method": "product:manage",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -1519,8 +1519,8 @@
       {
         "controller": "com/migao/admin/controller/ProductController.java",
         "class": null,
-        "method": "product:list",
-        "effective": "product:list",
+        "method": "product:view",
+        "effective": "product:view",
         "imperative": []
       }
     ],
@@ -1528,8 +1528,8 @@
       {
         "controller": "com/migao/admin/controller/ProductController.java",
         "class": null,
-        "method": "product:list",
-        "effective": "product:list",
+        "method": "product:view",
+        "effective": "product:view",
         "imperative": []
       }
     ],
@@ -1537,8 +1537,8 @@
       {
         "controller": "com/migao/admin/controller/ProductController.java",
         "class": null,
-        "method": "product:list",
-        "effective": "product:list",
+        "method": "product:view",
+        "effective": "product:view",
         "imperative": []
       }
     ],
@@ -1546,8 +1546,8 @@
       {
         "controller": "com/migao/admin/controller/ProductController.java",
         "class": null,
-        "method": "product:list",
-        "effective": "product:list",
+        "method": "product:view",
+        "effective": "product:view",
         "imperative": []
       }
     ],
@@ -1690,8 +1690,8 @@
       {
         "controller": "com/migao/admin/controller/AdminRoleController.java",
         "class": null,
-        "method": "employee:list",
-        "effective": "employee:list",
+        "method": "employee:view",
+        "effective": "employee:view",
         "imperative": []
       }
     ],
@@ -1861,8 +1861,8 @@
       {
         "controller": "com/migao/admin/controller/AdminUserController.java",
         "class": null,
-        "method": "employee:list",
-        "effective": "employee:list",
+        "method": "employee:view",
+        "effective": "employee:view",
         "imperative": []
       }
     ],
@@ -1870,8 +1870,8 @@
       {
         "controller": "com/migao/admin/controller/AdminUserController.java",
         "class": null,
-        "method": "employee:list",
-        "effective": "employee:list",
+        "method": "employee:view",
+        "effective": "employee:view",
         "imperative": []
       }
     ],
@@ -1915,8 +1915,8 @@
       {
         "controller": "com/migao/admin/controller/AdminWorkerController.java",
         "class": null,
-        "method": "employee:list",
-        "effective": "employee:list",
+        "method": "employee:view",
+        "effective": "employee:view",
         "imperative": []
       }
     ],
@@ -1924,8 +1924,8 @@
       {
         "controller": "com/migao/admin/controller/AdminWorkerController.java",
         "class": null,
-        "method": "employee:list",
-        "effective": "employee:list",
+        "method": "employee:view",
+        "effective": "employee:view",
         "imperative": []
       }
     ],
@@ -2214,8 +2214,8 @@
       {
         "controller": "com/migao/admin/controller/agent/AgentProductController.java",
         "class": null,
-        "method": "product:create",
-        "effective": "product:create",
+        "method": "product:manage",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -2223,8 +2223,8 @@
       {
         "controller": "com/migao/admin/controller/agent/AgentProductController.java",
         "class": null,
-        "method": "product:create",
-        "effective": "product:create",
+        "method": "product:manage",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -2232,8 +2232,8 @@
       {
         "controller": "com/migao/admin/controller/agent/AgentProductController.java",
         "class": null,
-        "method": "product:create",
-        "effective": "product:create",
+        "method": "product:manage",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -2241,8 +2241,8 @@
       {
         "controller": "com/migao/admin/controller/agent/AgentProductController.java",
         "class": null,
-        "method": "product:create",
-        "effective": "product:create",
+        "method": "product:manage",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -2250,8 +2250,8 @@
       {
         "controller": "com/migao/admin/controller/InboundOrderController.java",
         "class": null,
-        "method": "inbound:create",
-        "effective": "inbound:create",
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -2259,8 +2259,8 @@
       {
         "controller": "com/migao/admin/controller/ProcessingOrderController.java",
         "class": null,
-        "method": "processing:update",
-        "effective": "processing:update",
+        "method": "processing:manage",
+        "effective": "processing:manage",
         "imperative": []
       }
     ],
@@ -2268,8 +2268,8 @@
       {
         "controller": "com/migao/admin/controller/FinishedGoodsController.java",
         "class": null,
-        "method": "inbound:create",
-        "effective": "inbound:create",
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -2277,24 +2277,24 @@
       {
         "controller": "com/migao/admin/controller/AfterSalesController.java",
         "class": null,
-        "method": "order:refund",
-        "effective": "order:refund",
+        "method": "after_sales:manage",
+        "effective": "after_sales:manage",
         "imperative": []
       }
     ],
     "POST /api/admin/agent-sessions": [
       {
         "controller": "com/migao/admin/controller/AgentSessionController.java",
-        "class": "agent:session",
+        "class": "agent:session:view",
         "method": null,
-        "effective": "agent:session",
+        "effective": "agent:session:view",
         "imperative": []
       }
     ],
     "POST /api/admin/agent-sessions/{}/assign": [
       {
         "controller": "com/migao/admin/controller/AgentSessionController.java",
-        "class": "agent:session",
+        "class": "agent:session:view",
         "method": "agent:session:manage",
         "effective": "agent:session:manage",
         "imperative": []
@@ -2303,7 +2303,7 @@
     "POST /api/admin/agent-sessions/{}/customer/bind": [
       {
         "controller": "com/migao/admin/controller/AgentSessionController.java",
-        "class": "agent:session",
+        "class": "agent:session:view",
         "method": "agent:session:manage",
         "effective": "agent:session:manage",
         "imperative": []
@@ -2312,7 +2312,7 @@
     "POST /api/admin/agent-sessions/{}/customer/create": [
       {
         "controller": "com/migao/admin/controller/AgentSessionController.java",
-        "class": "agent:session",
+        "class": "agent:session:view",
         "method": "agent:session:manage",
         "effective": "agent:session:manage",
         "imperative": []
@@ -2321,7 +2321,7 @@
     "POST /api/admin/agent-sessions/{}/end": [
       {
         "controller": "com/migao/admin/controller/AgentSessionController.java",
-        "class": "agent:session",
+        "class": "agent:session:view",
         "method": "agent:session:manage",
         "effective": "agent:session:manage",
         "imperative": []
@@ -2330,7 +2330,7 @@
     "POST /api/admin/agent-sessions/{}/messages": [
       {
         "controller": "com/migao/admin/controller/AgentSessionController.java",
-        "class": "agent:session",
+        "class": "agent:session:view",
         "method": "agent:session:manage",
         "effective": "agent:session:manage",
         "imperative": []
@@ -2340,8 +2340,8 @@
       {
         "controller": "com/migao/admin/controller/agent/AgentAfterSalesController.java",
         "class": null,
-        "method": "order:refund",
-        "effective": "order:refund",
+        "method": "after_sales:manage",
+        "effective": "after_sales:manage",
         "imperative": []
       }
     ],
@@ -2357,45 +2357,45 @@
     "POST /api/admin/agent/batches": [
       {
         "controller": "com/migao/admin/controller/agent/AgentBatchController.java",
-        "class": "product:create",
+        "class": "product:manage",
         "method": null,
-        "effective": "product:create",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
     "POST /api/admin/agent/batches/{}/execute": [
       {
         "controller": "com/migao/admin/controller/agent/AgentBatchController.java",
-        "class": "product:create",
+        "class": "product:manage",
         "method": null,
-        "effective": "product:create",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
     "POST /api/admin/agent/batches/{}/execute-async": [
       {
         "controller": "com/migao/admin/controller/agent/AgentBatchController.java",
-        "class": "product:create",
+        "class": "product:manage",
         "method": null,
-        "effective": "product:create",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
     "POST /api/admin/agent/batches/{}/revert": [
       {
         "controller": "com/migao/admin/controller/agent/AgentBatchController.java",
-        "class": "product:create",
+        "class": "product:manage",
         "method": null,
-        "effective": "product:create",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
     "POST /api/admin/agent/batches/{}/revert-async": [
       {
         "controller": "com/migao/admin/controller/agent/AgentBatchController.java",
-        "class": "product:create",
+        "class": "product:manage",
         "method": null,
-        "effective": "product:create",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -2412,8 +2412,8 @@
       {
         "controller": "com/migao/admin/controller/agent/AgentProductController.java",
         "class": null,
-        "method": "product:create",
-        "effective": "product:create",
+        "method": "product:manage",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -2511,8 +2511,8 @@
       {
         "controller": "com/migao/admin/controller/CustomerController.java",
         "class": null,
-        "method": "customer:create",
-        "effective": "customer:create",
+        "method": "customer:manage",
+        "effective": "customer:manage",
         "imperative": []
       }
     ],
@@ -2520,8 +2520,8 @@
       {
         "controller": "com/migao/admin/controller/CustomerImportController.java",
         "class": null,
-        "method": "customer:create",
-        "effective": "customer:create",
+        "method": "customer:manage",
+        "effective": "customer:manage",
         "imperative": []
       }
     ],
@@ -2529,8 +2529,8 @@
       {
         "controller": "com/migao/admin/controller/CustomerImportController.java",
         "class": null,
-        "method": "customer:create",
-        "effective": "customer:create",
+        "method": "customer:manage",
+        "effective": "customer:manage",
         "imperative": []
       }
     ],
@@ -2538,8 +2538,8 @@
       {
         "controller": "com/migao/admin/controller/CustomerImportController.java",
         "class": null,
-        "method": "customer:create",
-        "effective": "customer:create",
+        "method": "customer:manage",
+        "effective": "customer:manage",
         "imperative": []
       }
     ],
@@ -2547,8 +2547,8 @@
       {
         "controller": "com/migao/admin/controller/CustomerController.java",
         "class": null,
-        "method": "customer:create",
-        "effective": "customer:create",
+        "method": "customer:manage",
+        "effective": "customer:manage",
         "imperative": []
       }
     ],
@@ -2574,8 +2574,8 @@
       {
         "controller": "com/migao/admin/controller/FinanceController.java",
         "class": "finance:view",
-        "method": "finance:create",
-        "effective": "finance:create",
+        "method": "finance:manage",
+        "effective": "finance:manage",
         "imperative": []
       }
     ],
@@ -2583,8 +2583,8 @@
       {
         "controller": "com/migao/admin/controller/FinanceController.java",
         "class": "finance:view",
-        "method": "finance:create",
-        "effective": "finance:create",
+        "method": "finance:manage",
+        "effective": "finance:manage",
         "imperative": []
       }
     ],
@@ -2610,8 +2610,8 @@
       {
         "controller": "com/migao/admin/controller/InboundOrderController.java",
         "class": null,
-        "method": "inbound:create",
-        "effective": "inbound:create",
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -2619,8 +2619,8 @@
       {
         "controller": "com/migao/admin/controller/InboundOrderController.java",
         "class": null,
-        "method": "inbound:create",
-        "effective": "inbound:create",
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -2988,8 +2988,8 @@
       {
         "controller": "com/migao/admin/controller/OutboundOrderController.java",
         "class": null,
-        "method": "inbound:create",
-        "effective": "inbound:create",
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -3060,8 +3060,8 @@
       {
         "controller": "com/migao/admin/controller/ProcessingOrderController.java",
         "class": null,
-        "method": "processing:update",
-        "effective": "processing:update",
+        "method": "processing:manage",
+        "effective": "processing:manage",
         "imperative": []
       }
     ],
@@ -3096,8 +3096,8 @@
       {
         "controller": "com/migao/admin/controller/ProductionController.java",
         "class": "order:list",
-        "method": "production:execute",
-        "effective": "production:execute",
+        "method": "production:manage",
+        "effective": "production:manage",
         "imperative": []
       }
     ],
@@ -3105,8 +3105,8 @@
       {
         "controller": "com/migao/admin/controller/ProductionController.java",
         "class": "order:list",
-        "method": "production:execute",
-        "effective": "production:execute",
+        "method": "production:manage",
+        "effective": "production:manage",
         "imperative": []
       }
     ],
@@ -3150,8 +3150,8 @@
       {
         "controller": "com/migao/admin/controller/ProductionController.java",
         "class": "order:list",
-        "method": "production:execute",
-        "effective": "production:execute",
+        "method": "production:manage",
+        "effective": "production:manage",
         "imperative": []
       }
     ],
@@ -3249,8 +3249,8 @@
       {
         "controller": "com/migao/admin/controller/ProductController.java",
         "class": null,
-        "method": "product:create",
-        "effective": "product:create",
+        "method": "product:manage",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -3258,8 +3258,8 @@
       {
         "controller": "com/migao/admin/controller/ProductImageController.java",
         "class": null,
-        "method": "product:create",
-        "effective": "product:create",
+        "method": "product:manage",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -3267,8 +3267,8 @@
       {
         "controller": "com/migao/admin/controller/ProductController.java",
         "class": null,
-        "method": "product:create",
-        "effective": "product:create",
+        "method": "product:manage",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -3276,8 +3276,8 @@
       {
         "controller": "com/migao/admin/controller/ProductController.java",
         "class": null,
-        "method": "product:create",
-        "effective": "product:create",
+        "method": "product:manage",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -3285,8 +3285,8 @@
       {
         "controller": "com/migao/admin/controller/ProductController.java",
         "class": null,
-        "method": "product:create",
-        "effective": "product:create",
+        "method": "product:manage",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -3294,8 +3294,8 @@
       {
         "controller": "com/migao/admin/controller/ProductController.java",
         "class": null,
-        "method": "product:create",
-        "effective": "product:create",
+        "method": "product:manage",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -3303,8 +3303,8 @@
       {
         "controller": "com/migao/admin/controller/PurchaseOrderController.java",
         "class": null,
-        "method": "inbound:create",
-        "effective": "inbound:create",
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -3312,8 +3312,8 @@
       {
         "controller": "com/migao/admin/controller/PurchaseOrderController.java",
         "class": null,
-        "method": "inbound:create",
-        "effective": "inbound:create",
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -3321,8 +3321,8 @@
       {
         "controller": "com/migao/admin/controller/PurchaseOrderController.java",
         "class": null,
-        "method": "inbound:create",
-        "effective": "inbound:create",
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -3384,8 +3384,8 @@
       {
         "controller": "com/migao/admin/controller/WarehouseController.java",
         "class": null,
-        "method": "inbound:create",
-        "effective": "inbound:create",
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -3393,8 +3393,8 @@
       {
         "controller": "com/migao/admin/controller/StocktakeController.java",
         "class": null,
-        "method": "inbound:create",
-        "effective": "inbound:create",
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -3402,8 +3402,8 @@
       {
         "controller": "com/migao/admin/controller/StocktakeController.java",
         "class": null,
-        "method": "inbound:create",
-        "effective": "inbound:create",
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -3411,8 +3411,8 @@
       {
         "controller": "com/migao/admin/controller/StocktakeController.java",
         "class": null,
-        "method": "inbound:create",
-        "effective": "inbound:create",
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -3420,8 +3420,8 @@
       {
         "controller": "com/migao/admin/controller/StocktakeController.java",
         "class": null,
-        "method": "inbound:create",
-        "effective": "inbound:create",
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -3429,8 +3429,8 @@
       {
         "controller": "com/migao/admin/controller/SupplierPaymentController.java",
         "class": null,
-        "method": "finance:create",
-        "effective": "finance:create",
+        "method": "finance:manage",
+        "effective": "finance:manage",
         "imperative": []
       }
     ],
@@ -3438,8 +3438,8 @@
       {
         "controller": "com/migao/admin/controller/SupplierPaymentController.java",
         "class": null,
-        "method": "finance:create",
-        "effective": "finance:create",
+        "method": "finance:manage",
+        "effective": "finance:manage",
         "imperative": []
       }
     ],
@@ -3447,8 +3447,8 @@
       {
         "controller": "com/migao/admin/controller/SupplierController.java",
         "class": null,
-        "method": "inbound:create",
-        "effective": "inbound:create",
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -3474,8 +3474,8 @@
       {
         "controller": "com/migao/admin/controller/AdminUserController.java",
         "class": null,
-        "method": "employee:create",
-        "effective": "employee:create",
+        "method": "employee:manage",
+        "effective": "employee:manage",
         "imperative": []
       }
     ],
@@ -3483,8 +3483,8 @@
       {
         "controller": "com/migao/admin/controller/FinishedGoodsController.java",
         "class": null,
-        "method": "inbound:create",
-        "effective": "inbound:create",
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -3492,8 +3492,8 @@
       {
         "controller": "com/migao/admin/controller/FinishedGoodsController.java",
         "class": null,
-        "method": "inbound:create",
-        "effective": "inbound:create",
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -3501,8 +3501,8 @@
       {
         "controller": "com/migao/admin/controller/WarehouseController.java",
         "class": null,
-        "method": "inbound:create",
-        "effective": "inbound:create",
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -3510,8 +3510,8 @@
       {
         "controller": "com/migao/admin/controller/AdminWorkerController.java",
         "class": null,
-        "method": "employee:create",
-        "effective": "employee:create",
+        "method": "employee:manage",
+        "effective": "employee:manage",
         "imperative": []
       }
     ],
@@ -3897,15 +3897,15 @@
       {
         "controller": "com/migao/admin/controller/AfterSalesController.java",
         "class": null,
-        "method": "order:refund",
-        "effective": "order:refund",
+        "method": "after_sales:manage",
+        "effective": "after_sales:manage",
         "imperative": []
       }
     ],
     "PUT /api/admin/agent-sessions/me/status": [
       {
         "controller": "com/migao/admin/controller/AgentSessionController.java",
-        "class": "agent:session",
+        "class": "agent:session:view",
         "method": "agent:session:manage",
         "effective": "agent:session:manage",
         "imperative": []
@@ -3951,8 +3951,8 @@
       {
         "controller": "com/migao/admin/controller/CustomerController.java",
         "class": null,
-        "method": "customer:create",
-        "effective": "customer:create",
+        "method": "customer:manage",
+        "effective": "customer:manage",
         "imperative": []
       }
     ],
@@ -3960,8 +3960,8 @@
       {
         "controller": "com/migao/admin/controller/CustomerController.java",
         "class": null,
-        "method": "customer:create",
-        "effective": "customer:create",
+        "method": "customer:manage",
+        "effective": "customer:manage",
         "imperative": []
       }
     ],
@@ -3969,8 +3969,8 @@
       {
         "controller": "com/migao/admin/controller/CustomerController.java",
         "class": null,
-        "method": "customer:create",
-        "effective": "customer:create",
+        "method": "customer:manage",
+        "effective": "customer:manage",
         "imperative": []
       }
     ],
@@ -3978,8 +3978,8 @@
       {
         "controller": "com/migao/admin/controller/CustomerController.java",
         "class": null,
-        "method": "customer:create",
-        "effective": "customer:create",
+        "method": "customer:manage",
+        "effective": "customer:manage",
         "imperative": []
       }
     ],
@@ -4122,8 +4122,8 @@
       {
         "controller": "com/migao/admin/controller/PricingController.java",
         "class": "order:list",
-        "method": "product:create",
-        "effective": "product:create",
+        "method": "product:manage",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -4131,8 +4131,8 @@
       {
         "controller": "com/migao/admin/controller/PricingController.java",
         "class": "order:list",
-        "method": "product:create",
-        "effective": "product:create",
+        "method": "product:manage",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -4140,8 +4140,8 @@
       {
         "controller": "com/migao/admin/controller/PricingController.java",
         "class": "order:list",
-        "method": "product:create",
-        "effective": "product:create",
+        "method": "product:manage",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -4239,8 +4239,8 @@
       {
         "controller": "com/migao/admin/controller/ProductController.java",
         "class": null,
-        "method": "product:create",
-        "effective": "product:create",
+        "method": "product:manage",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -4248,8 +4248,8 @@
       {
         "controller": "com/migao/admin/controller/ProductController.java",
         "class": null,
-        "method": "product:create",
-        "effective": "product:create",
+        "method": "product:manage",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -4257,8 +4257,8 @@
       {
         "controller": "com/migao/admin/controller/ProductController.java",
         "class": null,
-        "method": "product:create",
-        "effective": "product:create",
+        "method": "product:manage",
+        "effective": "product:manage",
         "imperative": []
       }
     ],
@@ -4302,8 +4302,8 @@
       {
         "controller": "com/migao/admin/controller/SupplierController.java",
         "class": null,
-        "method": "inbound:create",
-        "effective": "inbound:create",
+        "method": "inbound:manage",
+        "effective": "inbound:manage",
         "imperative": []
       }
     ],
@@ -4320,8 +4320,8 @@
       {
         "controller": "com/migao/admin/controller/AdminUserController.java",
         "class": null,
-        "method": "employee:create",
-        "effective": "employee:create",
+        "method": "employee:manage",
+        "effective": "employee:manage",
         "imperative": []
       }
     ],
@@ -4329,8 +4329,8 @@
       {
         "controller": "com/migao/admin/controller/AdminUserController.java",
         "class": null,
-        "method": "employee:create",
-        "effective": "employee:create",
+        "method": "employee:manage",
+        "effective": "employee:manage",
         "imperative": []
       }
     ],
@@ -4338,8 +4338,8 @@
       {
         "controller": "com/migao/admin/controller/AdminUserController.java",
         "class": null,
-        "method": "employee:create",
-        "effective": "employee:create",
+        "method": "employee:manage",
+        "effective": "employee:manage",
         "imperative": []
       }
     ],
@@ -4347,8 +4347,8 @@
       {
         "controller": "com/migao/admin/controller/AdminWorkerController.java",
         "class": null,
-        "method": "employee:create",
-        "effective": "employee:create",
+        "method": "employee:manage",
+        "effective": "employee:manage",
         "imperative": []
       }
     ],
@@ -4356,8 +4356,8 @@
       {
         "controller": "com/migao/admin/controller/AdminWorkerController.java",
         "class": null,
-        "method": "employee:create",
-        "effective": "employee:create",
+        "method": "employee:manage",
+        "effective": "employee:manage",
         "imperative": []
       }
     ],
@@ -4365,8 +4365,8 @@
       {
         "controller": "com/migao/admin/controller/AdminWorkerController.java",
         "class": null,
-        "method": "employee:create",
-        "effective": "employee:create",
+        "method": "employee:manage",
+        "effective": "employee:manage",
         "imperative": []
       }
     ],
@@ -4374,8 +4374,8 @@
       {
         "controller": "com/migao/admin/controller/AdminWorkerController.java",
         "class": null,
-        "method": "employee:create",
-        "effective": "employee:create",
+        "method": "employee:manage",
+        "effective": "employee:manage",
         "imperative": []
       }
     ],
@@ -4383,8 +4383,8 @@
       {
         "controller": "com/migao/admin/controller/AdminWorkerController.java",
         "class": null,
-        "method": "employee:create",
-        "effective": "employee:create",
+        "method": "employee:manage",
+        "effective": "employee:manage",
         "imperative": []
       }
     ],

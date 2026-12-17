@@ -144,7 +144,7 @@ export const menuGroups: MenuGroup[] = [
     // 🔴 组图标必须与该组**任一项**的图标不同（判据 = 图标两两不同，issue #5582 的渲染面）。
     icon: 'MessageSquare',
     children: [
-      { key: 'human-sessions', name: '在线接待', icon: 'Headphones', path: '/agent-workspace/human-sessions', permissionCode: 'agent:session', keywords: ['zxjd', 'jiedai', 'kefu', '客服', '人工'] },
+      { key: 'human-sessions', name: '在线接待', icon: 'Headphones', path: '/agent-workspace/human-sessions', permissionCode: 'agent:session:view', keywords: ['zxjd', 'jiedai', 'kefu', '客服', '人工'] },
       // issue #5246（已合入 main）：售后工单节点用**读**码 `after_sales:view` —— `order:refund`
       // 是「处理退款」的写码，节点挂在它上面 = 「能看工单」必须连写权一起给。**必须保留**该码。
       // ⚠️ 本项另有承载面：`/rework-orders`（质量管理组）与 `/after-sales` 同码（#7377 的有意设计）。
@@ -173,7 +173,7 @@ export const menuGroups: MenuGroup[] = [
       { key: 'orders', name: '销售订单', icon: 'ClipboardList', path: '/orders', permissionCode: 'order:view', keywords: ['xsdd', 'xiaoshou', 'ddlb', 'dingdan', '订单列表'] },
       // 商品管理（2026-09-29 用户裁定：由「商品列表」改名「商品管理」并升为一级菜单；
       // 2026-10-29 #8086 降入「基础资料」组；本轮随「基础资料」→「订单/商品」的改判迁入，仍是组内项）。
-      { key: 'products', name: '商品管理', icon: 'Package', path: '/products', permissionCode: 'product:list', keywords: ['splb', 'spgl', 'shangpin', '商品'] },
+      { key: 'products', name: '商品管理', icon: 'Package', path: '/products', permissionCode: 'product:view', keywords: ['splb', 'spgl', 'shangpin', '商品'] },
       // 价格本（issue #7375 段 3）：**交易前置** —— 先把价定下来，才谈得上开单与收款。
       // 节点码 `order:list` = 该页第一屏读码（`GET /api/admin/pricing/books` 的类级码）。
       { key: 'price-books', name: '价格本', icon: 'Tags', path: '/price-books', permissionCode: 'order:list', keywords: ['jgb', 'jiage', 'price', '价格', '协议价', '等级价', '阶梯价'] },
@@ -297,7 +297,7 @@ export const menuGroups: MenuGroup[] = [
     name: '组织管理',
     icon: 'Building2',
     children: [
-      { key: 'employees', name: '员工管理', icon: 'Users', path: '/employees', permissionCode: 'employee:list', keywords: ['yggl', 'yuangong'] },
+      { key: 'employees', name: '员工管理', icon: 'Users', path: '/employees', permissionCode: 'employee:view', keywords: ['yggl', 'yuangong'] },
       // issue #5291：岗位权限节点改挂**读**码 `system:view`。
       { key: 'roles', name: '岗位权限', icon: 'ShieldCheck', path: '/roles', permissionCode: 'system:view', keywords: ['gwqx', 'jiaose', 'quanxian'] },
     ],

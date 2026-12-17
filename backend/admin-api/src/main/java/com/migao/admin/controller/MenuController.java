@@ -85,14 +85,14 @@ public class MenuController {
         //     的顶层布局序列解析器只认这一形态。
         MenuNode d1 = new MenuNode("dashboard:view", "经营报表");
         // 客户服务（2026-11-06 组内顺序 = 在线接待 → 售后工单 → 知识库，与 menu.ts 逐项一致）
-        MenuNode cs1 = new MenuNode("agent:session", "在线接待");
+        MenuNode cs1 = new MenuNode("agent:session:view", "在线接待");
         // issue #5246：售后工单节点码 = **读**码 `after_sales:view`（原写码 `order:refund`）。
         MenuNode o3 = new MenuNode("after_sales:view", "售后工单");
         // issue #5246：知识库节点码 = **读**码 `knowledge:view`（原 `knowledge:manage`）。
         MenuNode cs2 = new MenuNode("knowledge:view", "知识库");
         // 订单/商品（2026-11-06 新组：旧「交易管理」+「基础资料」合并；组内顺序 = 用户逐字）
         MenuNode o1 = new MenuNode("order:view", "销售订单");  // RBAC v2（#10023）：读码两态化
-        MenuNode p1 = new MenuNode("product:list", "商品管理");
+        MenuNode p1 = new MenuNode("product:view", "商品管理");
         // 价格本（issue #7375 段 3）：读面码 = 该页第一屏读码 `order:list`（`PricingController` 类级码）
         MenuNode priceBooks = new MenuNode("order:list", "价格本");
         MenuNode c1 = new MenuNode("customer:view", "客户列表");
@@ -119,7 +119,7 @@ public class MenuController {
         MenuNode iPurchases = new MenuNode("purchase:view", "采购单");
         MenuNode iSupplier = new MenuNode("supplier:view", "供应商");
         // 组织管理（#6580 起「企业基础设置」已移出本组 ⇒ 只剩人与权限）
-        MenuNode e1 = new MenuNode("employee:list", "员工管理");
+        MenuNode e1 = new MenuNode("employee:view", "员工管理");
         MenuNode r1 = new MenuNode("system:view", "岗位权限");
         // 🔴 本节点**不是菜单项** —— 它只为让经营域那个码**仍可授予**：企业信息 / AI 客服 /
         // 工人端页面 / 通知设置都挂 `system:manage`，而菜单项 `/settings` 已改挂
@@ -131,7 +131,7 @@ public class MenuController {
         // 不许放宽判据**）。
         MenuNode s1 = new MenuNode("system:manage", "企业基础设置（经营域）");
         // 动作码节点：组尾追加
-        MenuNode e2 = new MenuNode("employee:create", "新增员工");
+        MenuNode e2 = new MenuNode("employee:manage", "新增员工");
         // 🔴 issue #6759（2026-10-12）：两个**手机端写码**补进权限勾选树（用户当日裁定
         // 「手机端两个写动作码要补进员工管理的个人权限勾选树」）—— 它们是**动作**（不是菜单项），
         // 所以按本树既有口径**追加在各自业务域的组尾**（导航项必须保持为它们之前的连续前缀）。
@@ -139,8 +139,8 @@ public class MenuController {
         // `tests/unit_ci_workflows/test_rbac_derived_pages.py` 的 `ACTION_NODE_CODES` 与
         // `tests/unit_ci_workflows/test_menu_three_sources_are_isomorphic.py` 的 `ACTION_NODES`，
         // 并重生成 `rbac/readings.json` —— 缺一即红）。
-        MenuNode prUpdate = new MenuNode("processing:update", "加工单操作");
-        MenuNode iCreate = new MenuNode("inbound:create", "入库单操作");
+        MenuNode prUpdate = new MenuNode("processing:manage", "加工单操作");
+        MenuNode iCreate = new MenuNode("inbound:manage", "入库单操作");
 
         return List.of(
             // 🔴 最前席位一级项「经营报表」（前端 `standaloneHeadItems`）—— 三处同批表达同一位置：

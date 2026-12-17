@@ -149,7 +149,7 @@ class CustomerManageTool(BaseTool):
     # 粗筛取两码并集（任一命中即可进入工具），**action 级复检**在 execute 内按端点注解收严
     # （防止仅持读码的岗位借生意管家改客户资料）。不用 allowed_roles —— 手写角色白名单
     # 会与目录漂移（#4106 F4）。
-    required_permissions = ["customer:view", "customer:create"]
+    required_permissions = ["customer:view", "customer:manage"]
 
     read_only = False
     read_only_actions = READ_ONLY_ACTIONS  # 五个查询 action 免确认拦截

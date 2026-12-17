@@ -1463,7 +1463,7 @@ public class AuthService {
         // 🔴 #5271 收口：旧实现多一个 `chat`「生意管家 · 在线对话」节点（#3094 从侧边栏移除后服务端没跟）
         // —— 已删除，本组**不得**再长回该节点。
         List<UserInfoResponse.MenuItem> customerServiceChildren = new java.util.ArrayList<>();
-        if (isAll || permissions.contains("agent:session")) {
+        if (isAll || permissions.contains("agent:session:view") || permissions.contains("agent:session") || permissions.contains("agent:session:manage")) {
             customerServiceChildren.add(menuItem("human-sessions", "在线接待", "/agent-workspace/human-sessions"));
         }
         // issue #5246（已合入 main）：售后工单节点用**读**码 `after_sales:view`（原写码 `order:refund`）。
@@ -1487,7 +1487,7 @@ public class AuthService {
         if (isAll || permissions.contains("order:view") || permissions.contains("order:list") || permissions.contains("order:manage")) {
             orderProductChildren.add(menuItem("orders", "销售订单", "/orders"));
         }
-        if (isAll || permissions.contains("product:list")) {
+        if (isAll || permissions.contains("product:view") || permissions.contains("product:list") || permissions.contains("product:manage")) {
             orderProductChildren.add(menuItem("products", "商品管理", "/products"));
         }
         if (isAll || permissions.contains("order:list")) {
@@ -1610,7 +1610,7 @@ public class AuthService {
 
         // 组织管理分组（员工管理 / 岗位权限）
         List<UserInfoResponse.MenuItem> orgChildren = new java.util.ArrayList<>();
-        if (isAll || permissions.contains("employee:list")) {
+        if (isAll || permissions.contains("employee:view") || permissions.contains("employee:list") || permissions.contains("employee:manage")) {
             orgChildren.add(menuItem("employees", "员工管理", "/employees"));
         }
         // issue #5291：岗位权限节点改挂**读**码 `system:view`。

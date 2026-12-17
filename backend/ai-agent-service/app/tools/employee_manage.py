@@ -83,7 +83,7 @@ class EmployeeManageTool(BaseTool):
     # 粗筛取两码并集（任一命中即可进入工具），**action 级复检**在 execute 内按端点注解收严
     # （防止仅持读码的员工借生意管家建号/改号）。不用 allowed_roles —— 手写角色白名单
     # 会与目录漂移（#4106 F4）。
-    required_permissions = ["employee:list", "employee:create"]
+    required_permissions = ["employee:view", "employee:manage"]
     read_only = False
     read_only_actions = READ_ONLY_ACTIONS  # list/detail 免确认拦截
     requires_confirmation = True           # 写操作走既有确认门禁（#7050；不自建第二套）

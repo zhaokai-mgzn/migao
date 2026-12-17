@@ -40,7 +40,7 @@ public class ProcessingOrderController {
      * （{@code /api/admin/production/pool/dispatch}，{@link ProductionPoolController}），不受本闸影响。</p>
      */
     @PostMapping("/generate")
-    @RequirePermission("processing:update")
+    @RequirePermission(value = "processing:manage", legacy = {"processing:update"})
     public ApiResponse<List<ProcessingOrderService.GenerateResult>> generate(
             @RequestBody ProcessingOrderGenerateRequest request) {
         Long tenantId = TenantContext.getTenantId();
@@ -88,7 +88,7 @@ public class ProcessingOrderController {
      * PATCH /api/admin/processing-orders/{id}  action: issue/start/complete/cancel
      */
     @PatchMapping("/{id}")
-    @RequirePermission("processing:update")
+    @RequirePermission(value = "processing:manage", legacy = {"processing:update"})
     public ApiResponse<ProcessingOrderResponse> update(@PathVariable String id,
                                                        @RequestBody ProcessingOrderUpdateRequest request) {
         Long tenantId = TenantContext.getTenantId();
