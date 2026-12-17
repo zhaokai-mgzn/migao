@@ -240,11 +240,19 @@ class ProcessingRouteResolver {
         List<ProductionRouteRule> inserts = new ArrayList<>();
         for (ProductionRouteRule rule : rules) {
             String kind = rule.getTriggerKind();
-            // 产品形态分派（issue #7523）：布料单**只**吃 `sales_form`（售卖方式）规则；
-            // 窗帘单**不**吃 sales_form（售卖方式只属于卖布行）。其余规则维持原口径 ——
-            // 布料单不套用窗帘工艺规则（与真值源 `routing.py::build_route_v2` 同款）。
+            // 产品形态分派（issue #7523）：布料单吃 `sales_form`（售卖方式）规则 **+ 显式绑定到
+            // 「布料」的条件**（issue #10013）；窗帘单**不**吃 sales_form（售卖方式只属于卖布行）。
+            // 其余规则维持原口径 —— 布料单不套用**不限部位**的窗帘工艺/选项规则
+            // （与真值源 `routing.py::build_route_v2` 同款）。
+            // 🔴 issue #10013：`position='布料'` 的规则此前**写面收、消费面永不消费**（商家配了一条
+            // 永远不生效的条件，且没有任何东西会红）。写面把 `布料` 列为合法部位
+            // （`POSITION_LIMIT_VOCABULARY`）、`/route-rule-options` 也把它交给前端 ⇒ 消费面必须认它。
             boolean salesFormRule = TRIGGER_KIND_SALES_FORM.equals(kind);
-            if (isFabricForm != salesFormRule) {
+            if (isFabricForm) {
+                if (!salesFormRule && !FABRIC_POSITION.equals(rule.getPosition())) {
+                    continue;
+                }
+            } else if (salesFormRule) {
                 continue;
             }
             if ("craft".equals(kind)) {
@@ -252,7 +260,11 @@ class ProcessingRouteResolver {
                     continue;
                 }
             } else if ("option".equals(kind)) {
-                if (!options.contains(rule.getTriggerValue())) {
+                // 🔴 issue #10013：按**布/纱派生族**匹配（与裁高条件同一份 `OptionFamilyNames`）——
+                // 配置面只让商家选语义名（`绑带` / `余料带回`），订单侧落的是按帘种派生的键
+                // （`布绑带` / `余料带回-布`）⇒ 逐字比对会让这条规则**永不命中**（工序静默不插）。
+                // 反向仍逐字：派生键规则只命中同名（布帘规则不得命中纱帘单）。
+                if (!OptionFamilyNames.ruleMatchesAny(rule.getTriggerValue(), options)) {
                     continue;
                 }
             } else if (TRIGGER_KIND_SALES_FORM.equals(kind)) {
