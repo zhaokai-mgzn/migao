@@ -257,3 +257,4 @@
 {"id":"1797434485.62733.26093","ts":"2026-12-16T15:21:25Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/9994-mibao-robot-icon","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797434438.57994.14471","ts":"2026-12-16T15:20:39Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/9993-shengyi-guanjia-brand","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797441065.80970.12038","ts":"2026-12-16T17:11:06Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/worker-h5-desktop-employee","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1797474180.21082.22206","ts":"2026-12-17T02:23:00Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/employee-action-permissions-10017","why":"子包 worktree 直跑全量（无批次标记）"}
