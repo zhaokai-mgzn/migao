@@ -172,12 +172,14 @@ test('① 工作台顶部常驻扫码 ⇒ 端内落到报工页；报工页展�
     () => document.querySelector('.worker-home')?.firstElementChild?.getAttribute('data-testid') ?? '',
   )
   expect(firstChild).toBe('worker-scanbar')
-  // 工作台截图（顶部扫码条 + 身份卡 + 菜单；人工 / AI 读图复核）
-  await page.screenshot({ path: 'test-results/bmini/worker-home-scanbar.png', fullPage: true })
+  // 工作台截图（顶部扫码条 + 身份卡 + 菜单；人工 / AI 读图复核）。
+  // 🔴 不用 fullPage：全页截图会把页面滚到底，随后导航到报工页时截图会拍到空白区（实测踩过）。
+  await page.screenshot({ path: 'test-results/bmini/worker-home-scanbar.png' })
 
   await page.getByTestId('worker-scanbar-button').click()
   await expect(page).toHaveURL(/#\/pages\/worker\/report\/index\?t=ab12cd34/)
   await waitForPageSettled(page)
+  await page.evaluate(() => window.scrollTo(0, 0))
   await expect(page.getByTestId('worker-report-card')).toBeVisible()
 
   const overview = page.getByTestId('worker-report-overview')
@@ -197,6 +199,7 @@ test('② 报工成功 ⇒ 大号成功卡（本笔 / 工人 / 服务端回执�
   await page.getByTestId('worker-report-submit').click()
   const success = page.getByTestId('worker-report-success')
   await expect(success).toBeVisible()
+  await page.evaluate(() => window.scrollTo(0, 0))
   await expect(success).toContainText('报工成功')
   await expect(success).toContainText('车被')
   await expect(success).toContainText('裁布-娜娜')
