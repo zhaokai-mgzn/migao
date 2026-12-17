@@ -232,7 +232,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
         # issue #5291：原持 `product:category` / `processing:manage` ⇒ 同批回填两个域读码。
         "production:view",
         # issue #5683：回退侧补了 `processing:view`（它持节点码 `processing:manage` 却缺该页第一屏
-        # 读码 ⇒ 「智能派单」菜单看得见、点进去 403）⇒ 镜像同批补上，否则工具层会对它假拒绝。
+        # 读码 ⇒ 「批量派单」菜单看得见、点进去 403）⇒ 镜像同批补上，否则工具层会对它假拒绝。
         # ⚠️ **对工具层授权零影响**：`TOOL_PERMISSION_CODES` 里**没有任何工具**要求
         # `processing:view`（本文件可复算）⇒ 本次是纯镜像口径同步。
         "processing:view",
@@ -1133,7 +1133,7 @@ class TestRoleMirrorGuardIsNotVacuous:
 
         `operator` 在回退里比 seed 少 4 个码（`processing:view` / `processing:update` /
         `inbound:view` / `inbound:create`，**机器算出的逐值差集**）。那 4 码差距让
-        `operator@fallback` / `product_manager@fallback` 在「智能派单」页出现**真实 403**
+        `operator@fallback` / `product_manager@fallback` 在「批量派单」页出现**真实 403**
         （它们持节点码 `processing:manage` ⇒ 前端路由守卫已过，而该页第一屏读端点
         `GET /api/admin/production/pool` 要 `processing:view`）。人类裁定「**仍然补码，并同批把这条
         绊线由 `⊂` 放宽为 `⊆`**」—— 本单改的是**一个已登记的设计决定**，不是修一个无人知道的疏漏。

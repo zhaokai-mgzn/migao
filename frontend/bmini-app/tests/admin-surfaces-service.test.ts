@@ -148,7 +148,7 @@ describe('管理面服务层：三态可区分（无权限 / 失败 / 有数据�
     mockGet.mockRejectedValue(httpError(403, 'Forbidden'))
     expect(await getProductionPool()).toEqual({
       status: 'forbidden',
-      message: '无「智能派单」查看权限（需要权限码 processing:view）',
+      message: '无「批量派单」查看权限（需要权限码 processing:view）',
     })
     expect(await listInboundOrders()).toEqual({
       status: 'forbidden',
@@ -176,7 +176,7 @@ describe('管理面服务层：三态可区分（无权限 / 失败 / 有数据�
     mockPost.mockRejectedValue(httpError(403, 'Forbidden'))
     expect(await dispatchPoolOrders(['o1'])).toEqual({
       status: 'forbidden',
-      message: '无「智能派单」派单权限（需要权限码 processing:update）',
+      message: '无「批量派单」派单权限（需要权限码 processing:update）',
     })
   })
 
@@ -224,10 +224,10 @@ describe('管理面服务层：权限集合与文案', () => {
 
   it('missingPermissionText 逐字（4 项 × 读写；文案必须说清缺哪个码）', () => {
     expect(missingPermissionText('pool', 'read')).toBe(
-      '无「智能派单」查看权限（需要权限码 processing:view）',
+      '无「批量派单」查看权限（需要权限码 processing:view）',
     )
     expect(missingPermissionText('pool', 'write')).toBe(
-      '无「智能派单」派单权限（需要权限码 processing:update）',
+      '无「批量派单」派单权限（需要权限码 processing:update）',
     )
     expect(missingPermissionText('inbound', 'write')).toBe(
       '无「入库过账」过账权限（需要权限码 inbound:create）',

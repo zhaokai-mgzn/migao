@@ -47,20 +47,20 @@ class MobileSurfacesTest {
     }
 
     @Test
-    @DisplayName("🔴 客服（12 码，无 production:view）⇒ 智能派单/入库过账/售后处理 + 生产待办块**关**")
+    @DisplayName("🔴 客服（12 码，无 production:view）⇒ 批量派单/入库过账/售后处理 + 生产待办块**关**")
     void customerServiceMatchesLiveReading() {
         // 线上实拍：3 个入口；「数据」页那块「无权限查看生产待办」的噪音正是因为没有 production:view
         assertThat(keys(CUSTOMER_SERVICE_CODES)).containsExactly("pool", "inbound", "after-sales");
     }
 
     @Test
-    @DisplayName("🔴 商品管理员（8 码）⇒ 智能派单 + 计件工资报表（+ 生产待办块开）")
+    @DisplayName("🔴 商品管理员（8 码）⇒ 批量派单 + 计件工资报表（+ 生产待办块开）")
     void productManagerMatchesLiveReading() {
         assertThat(keys(PRODUCT_MANAGER_CODES)).containsExactly("pool", "piecework", "production-todos");
     }
 
     @Test
-    @DisplayName("🔴 财务（9 码）⇒ 智能派单 + 入库过账（无 production:view ⇒ 生产待办块关）")
+    @DisplayName("🔴 财务（9 码）⇒ 批量派单 + 入库过账（无 production:view ⇒ 生产待办块关）")
     void financeMatchesLiveReading() {
         assertThat(keys(FINANCE_CODES)).containsExactly("pool", "inbound");
     }

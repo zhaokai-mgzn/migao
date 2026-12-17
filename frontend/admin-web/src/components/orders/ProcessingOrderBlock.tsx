@@ -142,7 +142,7 @@ export function operationParts(op: ProductionOperation): string[] {
 /**
  * 作业单**纯文本**（贴 Excel / 发给车间，一行一加工项）。
  *
- * 🔴 issue #7723：**加工方与交期不再进作业单文本** —— 外发（加工厂 + 回厂日）已搬到智能派单，
+ * 🔴 issue #7723：**加工方与交期不再进作业单文本** —— 外发（加工厂 + 回厂日）已搬到批量派单，
  * 由「外发」视图承载（作业单是「干什么活」，不是「谁干」）。
  * issue #7079：两型的措辞仍然不同（出库作业单没有加工环节）—— 由 {@link ORDER_KIND_LABELS} 承载。
  */
@@ -235,11 +235,11 @@ export default function ProcessingOrderBlock({
   // 卖布单行上没有加工项，只按 processingItems 推会判「不需要」⇒ 没有生成出口。
   // wire 键是 snake_case（issue #7319）；本组件的 prop 保持 camelCase 的组件 API，这里显式换一次键。
   const neededKind = workOrderKindOf({ work_order_kind: workOrderKind })
-  // 🔴 本块**只读**（issue #7634，用户裁定「统一走智能派单」）：派单只在智能派单页做，
+  // 🔴 本块**只读**（issue #7634，用户裁定「统一走批量派单」）：派单只在批量派单页做，
   // 状态流转只在生产明细页做 —— 这里既不发 POST /generate，也不发 PATCH 状态。
   // 「能不能派单」= 派单池的收单口径（待付款也在池里，issue #7634）；终态/已取消单不进池。
   const canDispatch = ['pending', 'pending_payment', 'confirmed', 'producing'].includes(orderStatus)
-  /** 需要作业单但还没有 ⇒ 只给「去智能派单」入口 */
+  /** 需要作业单但还没有 ⇒ 只给「去批量派单」入口 */
   const needsWorkOrder = notFound && neededKind !== null
   // 工序清单按 `order_item_id` 索引一次（issue #6901；与洗水码/批号同一把钥匙）
   const operationsIndex = operationsByItem(operations)
@@ -273,18 +273,18 @@ export default function ProcessingOrderBlock({
       {loading && <div className="py-4 text-sm text-neutral-400">加载中…</div>}
 
       {/* 🔴 无作业单 ⇒ **只给入口**（issue #7634）：五个写动作（生成作业单 / 发加工 / 开始加工 /
-          加工完成 / 取消）全部退出本块 —— 派单在「智能派单」页做（同料合并更省料），
+          加工完成 / 取消）全部退出本块 —— 派单在「批量派单」页做（同料合并更省料），
           状态流转在生产明细页做。本块不再有任何让销售订单直接推进生产的口子。 */}
       {!loading && needsWorkOrder && neededKind && canDispatch && (
         <div className="mt-3 rounded-lg border border-primary-100 bg-primary-50/50 p-4">
           <p className="text-sm text-neutral-600">
-            该订单需要{ORDER_KIND_LABELS[neededKind]}。到「智能派单」勾选本单派单 —— 同料订单合并领料，更省料。
+            该订单需要{ORDER_KIND_LABELS[neededKind]}。到「批量派单」勾选本单派单 —— 同料订单合并领料，更省料。
           </p>
           <p className="mt-1 text-xs text-neutral-500">
-            待付款与加急订单同样在「智能派单」派（加急走插队区立即派单）。
+            待付款与加急订单同样在「批量派单」派（加急走插队区立即派单）。
           </p>
           <Button className="mt-3" size="sm" data-testid="po-go-pool" onClick={() => router.push('/production/pool')}>
-            去智能派单
+            去批量派单
           </Button>
         </div>
       )}

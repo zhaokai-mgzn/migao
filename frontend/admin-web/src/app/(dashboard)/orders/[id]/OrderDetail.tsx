@@ -712,7 +712,7 @@ export default function OrderDetailPage() {
 
       {/* ===== 作业单区域（issue #8838）=====
           「作业单」标题归区域卡头（块内不再重复同名 h3）；局部操作（复制全部 / 去生产明细 /
-          去智能派单）留在块内，贴着作业单信息。 */}
+          去批量派单）留在块内，贴着作业单信息。 */}
       {canViewProcessingOrder && (
         <SectionCard title="作业单" testId="order-work-order-region">
           {/* 工序清单读失败（issue #8066）：屏幕加工单块的工序来自它 —— 读不到时那块是零工序，
@@ -725,7 +725,7 @@ export default function OrderDetailPage() {
             />
           )}
           {/* 加工单（issue #3340）：订单 producing 阶段的子进度。
-              🔴 issue #7634：本块**只读** —— 派单在「智能派单」页、状态流转在生产明细页；
+              🔴 issue #7634：本块**只读** —— 派单在「批量派单」页、状态流转在生产明细页；
               订单详情不再传 isUrgent / items（不再直派、不再取批次候选）。 */}
           <ProcessingOrderBlock
             orderId={order.id}

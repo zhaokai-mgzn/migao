@@ -1454,7 +1454,7 @@ public class ProductionService {
         if (cuttingItem != null && !StringUtils.hasText(batchNo)) {
             throw new BusinessException(StockBatchConsumptionService.ERR_BATCH_REQUIRED,
                     "这道「" + OPERATION_CUTTING + "」要填这次裁的是哪一批（本次未记账）", 422,
-                    "请照卷上印的批次号填写（例如 PC-20261020-0007）；智能派单指定过批次的会预填，"
+                    "请照卷上印的批次号填写（例如 PC-20261020-0007）；批量派单指定过批次的会预填，"
                             + "按实际裁的那一卷改即可");
         }
     }

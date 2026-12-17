@@ -12,6 +12,14 @@
 - 为什么：退款与删单是破坏性且不可逆；权限并进 `order:manage` 后（issue #10023 的 R2），护栏从权限层挪到审批层。
 - 边界：订单取消（`cancel`）自带的退款流水不走本闸（本单不扩面，已登记）；前端发起入口同批落地：订单列表 / 订单详情收到 409 时就地打开申请弹窗（ref = 订单号）。
 - 判据：`backend/admin-api/src/test/java/com/migao/admin/service/DestructiveApprovalGateTest.java`（没批 ⇒ 409 且不落库 / 批了 ⇒ 放行 / 非管理员裁决 ⇒ 403）。
+
+### 企业设置新增「启用批量派单」开关（默认关闭）：关闭时订单创建后直接下发加工；「智能派单」改名「批量派单」（2026-12-17，issue #10026）
+
+- 企业基础设置 → 企业信息新增「启用批量派单」开关（租户级，默认关闭；`GET/PUT /api/admin/settings` 读写 `batchDispatchEnabled`，迁移 V242 落 `tenants.batch_dispatch_enabled`）。开关关闭（默认）：订单创建成功后自动直接生成加工单（作业单）下发加工，不再需要商家到派单页操作；开关开启：订单先进入批量派单流程，沿用既有自动成批 / 页面手动合并派单。
+- 默认关闭时的直派复用既有自动派单池的唯一「哪些单该派」口径：无加工项的单不派；加急单照常立即派；外发单需选承接方，仍留在批量派单页处理；失败留痕且不影响建单主流程。开关关闭时到期扫描不再替商家做批量兜底。
+- 用户可见的「智能派单」统一改名为「批量派单」（侧边栏 / 面包屑 / 页面标题 / 提示文案 / 手机端 / 生意管家指引 / 权限菜单源）；路由 `/production/pool`、菜单 key `production-pool`、权限码 `processing:view`、接口路径与字段名保持不变。
+- 判据：`backend/admin-api/src/test/java/com/migao/admin/service/AutoBatchDispatchTest.java`（#10026 三条：开关关闭直派 / 开启先入池 / 关闭跳过到期扫描）、`SettingsControllerTest`（读写默认 false）、`OrderServiceTest#createOrder_Success`（建单发布池变化通知）、`frontend/admin-web/tests/unit/pages/settings.test.tsx`（开关默认关、点击落库、回填）；既有自动成批判据（PR-086/PR-087）不回退。
+
 ### 报价单与加工单的明细列头「数量」改名「用料」（2026-12-17，issue #10024）
 
 - 报价单明细表第 7 列表头 `数量(米)` → `用料(米)`；加工单（含面料单）明细列表头 `数量` → `用料`，单位随行规则不变（快照有 `unit` ⇒ `用料(米)` / `用料(套)`，未采集 ⇒ `用料`）。

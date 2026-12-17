@@ -57,7 +57,7 @@ intent_ownership:
   processing_order_generate:
     route_key: order
     agents: [mibao]
-    description: 生成加工单（批量；**非加急单须走智能派单**，直派在服务端关闸；加急单可直派）
+    description: 生成加工单（批量；**非加急单须走批量派单**，直派在服务端关闸；加急单可直派）
   processing_order_query:
     route_key: order
     agents: [mibao]

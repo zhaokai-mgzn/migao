@@ -47,7 +47,7 @@
   `processing:manage` …）。**P4 一个写端点的码都没改**（见下条的自证读数）。
 
 ⇒ 推论（**必须知道，否则会误判**）：一个岗位**可以**「看得见页面、读得到数据、点写按钮 403」——
-这在 P4 之后**仍然存在**，且**不是** P4 引入的（`product_manager`@回退 的「智能派单 → 派单按钮」今天就是这样）。
+这在 P4 之后**仍然存在**，且**不是** P4 引入的（`product_manager`@回退 的「批量派单 → 派单按钮」今天就是这样）。
 要消掉它只有两条路，两条都**不在**本阶段射程：① 把写动作对齐到页面读码（= **放宽写面**，须人类裁定）；
 ② 在前端按写码隐藏/禁用写按钮（那是**页内 UI 动作**，不是权限边界 —— 裁定说页内功能不作边界，
 但也不要求把写权限并进读码）。登记在 `UNCOVERED_FACES` 的「页内写动作的边界」一条。
@@ -284,7 +284,7 @@ P4_AUTHORIZATION_CENSUS: dict[str, dict[str, object]] = {
             "`operator` / `product_manager` / `admin` 两码都持 ⇒ 无变化。**失去者：无**。"
         ),
         "units_changed": (),
-        "menu_nodes": ("frontend:智能派单", "auth:智能派单", "controller:智能派单"),
+        "menu_nodes": ("frontend:批量派单", "auth:批量派单", "controller:批量派单"),
     },
     "/production/saving-board": {
         "gate_before": "processing:manage",
@@ -369,7 +369,7 @@ UNCOVERED_FACES: tuple[dict[str, str], ...] = (
     {
         "face": "页内写动作的边界",
         "reason": (
-            "子菜单粒度**不覆盖写动作**：页面内的写按钮仍按各自**写码**拦截（「智能派单」页的派单按钮 = "
+            "子菜单粒度**不覆盖写动作**：页面内的写按钮仍按各自**写码**拦截（「批量派单」页的派单按钮 = "
             "`processing:update`）⇒ 持页面读码但无写码的岗位会「看得见页、读得到池、点派单 403」。"
             "这不是 P4 引入的形态（`product_manager`@回退 今天即如此），P4 让客服/销售/财务**也**落到这个形态。"
             "两条出口（写动作对齐读码 = 放宽写面须人裁 / 前端按写码隐藏按钮 = 页内 UI 动作）都不在本阶段射程。"
@@ -721,9 +721,9 @@ def test_menu_sources_and_route_guard_must_agree_with_the_page_code():
     assert menu_source_problems(manifest, present, parity) == [], "前提：当前树四面一致"
     mutated = dict(present)
     mutated["menu_node_codes"] = dict(present["menu_node_codes"])
-    mutated["menu_node_codes"]["智能派单"] = "production:view"
+    mutated["menu_node_codes"]["批量派单"] = "production:view"
     hits = menu_source_problems(manifest, mutated, parity)
-    assert any("C1" in h and "智能派单" in h for h in hits), f"C1 与页面码不同没被判红：{hits}"
+    assert any("C1" in h and "批量派单" in h for h in hits), f"C1 与页面码不同没被判红：{hits}"
 
     mutated2 = dict(present)
     mutated2["route_guard"] = [

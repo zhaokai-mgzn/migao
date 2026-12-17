@@ -262,7 +262,7 @@ describe('Sidebar 重设计 · 新交互（issue #5271 / UI-028）', () => {
     expect(menuKeys()).toEqual([
       // 最前席位恒在（不分组的项不受展开态影响）：经营报表（#8852 合并后只剩一项）
       'dashboard',
-      // 2026-11-06：生产管理组 = 作业单 → 智能派单（计件工资已移入「财务」组）
+      // 2026-11-06：生产管理组 = 作业单 → 批量派单（计件工资已移入「财务」组）
       'production-board',
       'production-pool',
       // 仓储/物料组（手动展开）：进 → 盘 → 出 → 发 → 账 → 台账 → 分析
@@ -347,7 +347,7 @@ describe('Sidebar 重设计 · 新交互（issue #5271 / UI-028）', () => {
     expect(menuKeys()).toEqual(ALL_MENU_KEYS)
     // 每组项数与其组内项数一致（分组信息没丢）；「工作台」组已撤销 ⇒ 探针换成首组
     expect(within(groupEl('customer-service')).getAllByRole('link')).toHaveLength(3)
-    // 2026-11-06：生产管理 = 作业单 → 智能派单（2 项；计件工资移入「财务」）
+    // 2026-11-06：生产管理 = 作业单 → 批量派单（2 项；计件工资移入「财务」）
     expect(within(groupEl('production-center')).getAllByRole('link')).toHaveLength(2)
     // 质量管理 = 质检记录 → 返工单
     expect(within(groupEl('quality')).getAllByRole('link')).toHaveLength(2)

@@ -630,7 +630,7 @@ class AuthServiceTest {
         // 🔴 2026-10-17（issue #7140）：本组新增「质检记录」（`production:inspect`）
         // 🔴 2026-10-23（issue #7377）：本组新增「返工单」（`after_sales:view`，复用售后读码 ⇒ 零授权 delta）
         // 🔴 #8086：质检记录 / 返工单拆到「质量」组
-        // 2026-11-06：计件工资移入「财务」组 ⇒ 本组 = 作业单 → 智能派单
+        // 2026-11-06：计件工资移入「财务」组 ⇒ 本组 = 作业单 → 批量派单
         assertThat(keysOf(production.getChildren())).containsExactly(
                 "production-board", "production-pool");
         assertThat(pathsOf(production.getChildren())).containsExactly(
@@ -682,10 +682,10 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("生产管理组（2026-11-06：计件工资移入「财务」）：production:view = 作业单，智能派单 = processing:view")
+    @DisplayName("生产管理组（2026-11-06：计件工资移入「财务」）：production:view = 作业单，批量派单 = processing:view")
     void currentUserMenusExposeProductionGroup() {
         // issue #5291：生产域新增**读**码 `production:view` —— 「看得见这一页」与「改得动生产数据」
-        // 就此分开；**智能派单**仍按 `processing:manage`（同组不同权，其读端点用 processing:view、
+        // 就此分开；**批量派单**仍按 `processing:manage`（同组不同权，其读端点用 processing:view、
         // 且无 Agent 工具调用 ⇒ 不在本单射程）。
         List<com.migao.admin.dto.UserInfoResponse.MenuItem> readOnly = menusForPermissions("production:view");
 
@@ -699,8 +699,8 @@ class AuthServiceTest {
         // 计件工资已移入「财务」组 ⇒ 同持 `production:view` 时它在 finance-center 里可见
         assertThat(namesOf(groupByKey(readOnly, "finance-center").getChildren()))
                 .containsExactly("计件工资");
-        // 同组不同权：智能派单**不**随读码一起出现（拆码没有变成「一组一起放行」）
-        assertThat(allNames(readOnly)).doesNotContain("智能派单");
+        // 同组不同权：批量派单**不**随读码一起出现（拆码没有变成「一组一起放行」）
+        assertThat(allNames(readOnly)).doesNotContain("批量派单");
         // 同批：两个已移除的菜单项**不得**再出现在下发菜单里（否则就是「服务端仍发、侧边栏不认」）
         assertThat(allNames(readOnly)).doesNotContain("加工项管理", "工艺配置");
         // 🔴 issue #6580：一级项「企业基础设置」的节点码 = `production:view` ⇒ 持该码即可见
@@ -708,7 +708,7 @@ class AuthServiceTest {
 
         // 🔴 issue #5699（P4，子菜单粒度）之后**各页按自己的码**门控（不再「同组一起放行」）：
         //   · production:view ⇒ 作业看板 + 计件工资（+ #6580 起的一级项「企业基础设置」）
-        //   · processing:view ⇒ 智能派单（其页面读码）
+        //   · processing:view ⇒ 批量派单（其页面读码）
         //   · product:list ⇒ 省料看板（其页面读码）
         // 反向断言（只持 processing:manage）：生产管理组**整组不出现**（该组没有任何节点再挂 manage），
         // 「仓储与物料」组只剩余料台账；入库单（inbound:view）**不出现** —— 证明入库单确实挂在
@@ -717,11 +717,11 @@ class AuthServiceTest {
         assertThat(keysOf(manageOnly)).doesNotContain("production-center");
         var inventory = groupByKey(manageOnly, "inventory-center");
         assertThat(namesOf(inventory.getChildren())).containsExactly("余料台账");
-        assertThat(allNames(manageOnly)).doesNotContain("入库单", "智能派单", "省料分析", "工艺配置", "企业基础设置");
+        assertThat(allNames(manageOnly)).doesNotContain("入库单", "批量派单", "省料分析", "工艺配置", "企业基础设置");
 
         // 新码持有者的正向读数（各自只点亮自己那一页 ⇒ 证明节点码 ≡ 页面读码）
         var poolOnly = groupByKey(menusForPermissions("processing:view"), "production-center");
-        assertThat(namesOf(poolOnly.getChildren())).containsExactly("智能派单");
+        assertThat(namesOf(poolOnly.getChildren())).containsExactly("批量派单");
         // issue #6404：`product:list` 现在点亮**两页**（省料看板 + 库存明细）—— 与「销售订单 / 发货单」
         // 同取 `order:list` 同式：**同码 ≠ 同权**，两页各自的读端点注解就是这个码。
         // ⚠️ 2026-10-06（issue #6457）：组内顺序变为「进 → 账 → 出 → 台账 → 分析」

@@ -1,4 +1,4 @@
-// case_ids: PR-086, PR-087
+// case_ids: PR-086, PR-087, PR-136
 package com.migao.admin.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -7,11 +7,13 @@ import com.migao.admin.dto.BatchStockViews;
 import com.migao.admin.dto.ProductionPoolViews;
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.OrderItem;
+import com.migao.admin.entity.Tenant;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.OrderItemMapper;
 import com.migao.admin.mapper.OrderMapper;
 import com.migao.admin.mapper.ProcessingItemMapper;
 import com.migao.admin.mapper.ProcessingOrderMapper;
+import com.migao.admin.mapper.TenantMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -100,6 +102,9 @@ class AutoBatchDispatchTest {
     /** 批次台账（字段注入 ⇒ 显式装配，见 {@code realChainService()} 的同款理由）。 */
     @Mock
     private StockBatchConsumptionService stockBatchConsumptionService;
+    /** 企业设置「启用批量派单」开关（issue #10026）；仅在开关用例里注入（既有用例走兼容分支）。 */
+    @Mock
+    private TenantMapper tenantMapper;
 
     private ProcessingOrderService service;
 
@@ -365,6 +370,67 @@ class AutoBatchDispatchTest {
         assertThat(calls).as("三次尝试都试过了（①②③ 各级一次）").hasSize(3);
         assertThat(calls.get(1).pooled()).isFalse();
         assertThat(calls.get(2).rule()).as("③ = 不带规则（#5145 之前的缺省形态：不碰批次账）").isNull();
+    }
+
+    // ─────────────────────────────────────────── 判据 1c：企业设置开关（#10026）
+
+    @Test
+    @DisplayName("🔴 批量派单开关默认关：订单创建事件 ⇒ 逐单直接下发加工（pooled=false、不带规则、不判成批条件）")
+    void tenantSwitchDefaultOffDispatchesDirectlyOnOrderCreated() {
+        // 固定远未来日期：直派不看日期；同时避免在测试侧新增无参业务时间口径
+        stubPool(List.of(order("o-1", "ORD-1", 1, false, LocalDate.of(2099, 1, 1))));
+        stubGenerateOk();
+        // 缺省 = 关闭（Tenant.batchDispatchEnabled 为 null/false 都按关处理）
+        when(tenantMapper.selectById(TENANT)).thenReturn(Tenant.builder().id(TENANT).build());
+        ReflectionTestUtils.setField(service, "tenantMapper", tenantMapper);
+
+        ProcessingOrderService.AutoBatchOutcome outcome =
+                service.autoBatchDispatch(TENANT, PoolChangeNotifier.TRIGGER_ORDER_CREATED);
+
+        assertThat(outcome.enabled()).as("直接下发腿真的跑了").isTrue();
+        assertThat(calls).as("🔴 创建即派：一张单一次 generate（不做跨单合并）").hasSize(1);
+        assertThat(calls.get(0).orderIds()).containsExactly("o-1");
+        assertThat(calls.get(0).pooled()).as("直派 = 逐单、池化关闭").isFalse();
+        assertThat(calls.get(0).rule()).as("直派不碰批次账（不带规则）").isNull();
+        assertThat(outcome.reasons()).anySatisfy(reason -> assertThat(reason).contains("direct_dispatch"));
+    }
+
+    @Test
+    @DisplayName("🔴 批量派单开关开启：订单创建先入池（不自动成批），后续事件按既有成批条件执行")
+    void tenantSwitchOnKeepsBatchFlowAndCreationDoesNotAutoBatch() {
+        when(tenantMapper.selectById(TENANT)).thenReturn(
+                Tenant.builder().id(TENANT).batchDispatchEnabled(true).build());
+        ReflectionTestUtils.setField(service, "tenantMapper", tenantMapper);
+        stubPool(List.of(order("o-1", "ORD-1", 1, false, LocalDate.of(2099, 1, 1))));
+        when(stockBatchConsumptionService.remaining(eq(TENANT), eq(MATERIAL_PRODUCT), eq(null), eq(false)))
+                .thenReturn(List.of(batch("PC-ON", "3", "3")));
+        stubGenerateOk();
+
+        ProcessingOrderService.AutoBatchOutcome created =
+                service.autoBatchDispatch(TENANT, PoolChangeNotifier.TRIGGER_ORDER_CREATED);
+        assertThat(created.enabled()).as("订单创建事件在批量派单模式下不自动成批").isFalse();
+        assertThat(calls).as("先入池，等批量派单页/后续事件").isEmpty();
+
+        ProcessingOrderService.AutoBatchOutcome later =
+                service.autoBatchDispatch(TENANT, PoolChangeNotifier.TRIGGER_ORDER_CONFIRMED);
+        assertThat(later.enabled()).isTrue();
+        assertThat(calls).hasSize(1);
+        assertThat(calls.get(0).pooled()).as("开启批量派单 ⇒ 仍走既有成批路径").isTrue();
+        assertThat(calls.get(0).rule()).isEqualTo(ProcessingOrderService.AUTO_BATCH_DEFAULT_ASSIGNMENT_RULE);
+    }
+
+    @Test
+    @DisplayName("🔴 批量派单开关关闭：到期扫描不再替商家做批量兜底（零读零写）")
+    void dueScanIsSkippedWhenTenantSwitchIsOff() {
+        when(tenantMapper.selectById(TENANT)).thenReturn(
+                Tenant.builder().id(TENANT).batchDispatchEnabled(false).build());
+        ReflectionTestUtils.setField(service, "tenantMapper", tenantMapper);
+
+        ProcessingOrderService.AutoBatchOutcome outcome = service.autoBatchDispatchDue(TENANT);
+
+        assertThat(outcome.enabled()).isFalse();
+        verifyNoInteractions(orderMapper, orderItemMapper, processingOrderMapper,
+                stockBatchConsumptionService);
     }
 
     // ─────────────────────────────────────────── 夹具

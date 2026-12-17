@@ -139,6 +139,37 @@ class ProcessingOrderAutoBatch {
                 List.copyOf(dispatched), List.copyOf(failedIds), List.copyOf(failures));
     }
 
+    /**
+     * 「启用批量派单」关闭时的**直接下发**主体（issue #10026）。
+     *
+     * <p>与成批路径的区别：逐单派、{@code pooled=false}、不带批次规则 / 指派（不碰批次账），
+     * 也**不判**成批条件 ①②③ / 到期兜底 —— 订单创建后直接生成加工单，跳过批量派单动作。</p>
+     *
+     * <p>仍复用池读面做「哪些单该派」的唯一口径：无加工项的单不进池；加急单在插队区照派；
+     * 外发单（需选承接方）不在 {@code linesByOrderOf} 里 ⇒ 留给批量派单页选承接方。</p>
+     */
+    AutoBatchOutcome dispatchDirect(Long tenantId, String trigger, AutoBatchPolicy policy) {
+        if (tenantId == null || !policy.enabled()) {
+            return new AutoBatchOutcome(false, trigger, null, List.of(), List.of(), List.of(),
+                    List.of());
+        }
+        String operator = AUTO_BATCH_OPERATOR_PREFIX + trigger + ":direct";
+        List<String> reasons = new ArrayList<>();
+        List<String> dispatched = new ArrayList<>();
+        List<String> failedIds = new ArrayList<>();
+        List<String> failures = new ArrayList<>();
+        Map<String, List<ProductionPoolViews.PoolLine>> linesByOrder =
+                linesByOrderOf(owner.pool(tenantId, policy.maxWaitHours()));
+        for (Map.Entry<String, List<ProductionPoolViews.PoolLine>> entry : linesByOrder.entrySet()) {
+            String orderId = entry.getKey();
+            reasons.add("order=" + entry.getValue().get(0).orderNo() + ":direct_dispatch");
+            collect(dispatchAuto(List.of(orderId), List.of(), tenantId, operator, null, false),
+                    trigger, dispatched, failedIds, failures);
+        }
+        return new AutoBatchOutcome(true, trigger, null, List.copyOf(reasons),
+                List.copyOf(dispatched), List.copyOf(failedIds), List.copyOf(failures));
+    }
+
     /** 定时腿的决策主体（从门面 {@code autoBatchDispatchDue(...)} **纯搬运**：只做业务兜底，不判 ①②③）。 */
     AutoBatchOutcome dispatchDue(Long tenantId, String trigger, AutoBatchPolicy policy) {
         if (tenantId == null || !policy.enabled()) {

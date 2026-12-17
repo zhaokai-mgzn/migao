@@ -687,7 +687,7 @@ describe('EmployeesPage', () => {
             label: '生产管理',
             children: [
               // 手机端有面 ⇒ 必须出现标注
-              { code: 'processing:view', label: '智能派单', mobileTitles: ['智能派单'] },
+              { code: 'processing:view', label: '批量派单', mobileTitles: ['批量派单'] },
               // 手机端没有面 ⇒ 不得出现标注（纯 PC 权限）
               { code: 'production:view', label: '作业单', mobileTitles: [] },
             ],
@@ -710,7 +710,7 @@ describe('EmployeesPage', () => {
 
     // ① 有手机端面的码 ⇒ 渲染「 · 手机端：X」标注（逐字）
     await waitFor(() => {
-      expect(screen.getByText('智能派单 · 手机端：智能派单')).toBeInTheDocument()
+      expect(screen.getByText('批量派单 · 手机端：批量派单')).toBeInTheDocument()
     })
     expect(screen.getByText('入库单 · 手机端：入库过账')).toBeInTheDocument()
 
@@ -730,7 +730,7 @@ describe('EmployeesPage', () => {
           {
             code: 'production-center',
             label: '生产管理',
-            children: [{ code: 'processing:view', label: '智能派单' }],
+            children: [{ code: 'processing:view', label: '批量派单' }],
           },
         ],
       },
@@ -738,7 +738,7 @@ describe('EmployeesPage', () => {
     render(<EmployeesPage />)
     fireEvent.click(screen.getByText('新增员工'))
     await waitFor(() => expect(screen.getByTestId('modal')).toBeInTheDocument())
-    expect(screen.getByText('智能派单')).toBeInTheDocument()
+    expect(screen.getByText('批量派单')).toBeInTheDocument()
     expect(screen.queryAllByText(/手机端：/)).toHaveLength(0)
   })
 
@@ -820,7 +820,7 @@ describe('EmployeesPage', () => {
             code: 'production-center',
             label: '生产管理',
             children: [
-              { code: 'processing:view', label: '智能派单', mobileTitles: ['智能派单'] },
+              { code: 'processing:view', label: '批量派单', mobileTitles: ['批量派单'] },
               { code: 'production:view', label: '作业单', mobileTitles: ['计件工资报表', '生产待办'] },
             ],
           },
@@ -833,7 +833,7 @@ describe('EmployeesPage', () => {
 
     const box = await screen.findByTestId('employees-mobile-menus')
     expect(within(box).getByText('数据')).toBeInTheDocument()
-    expect(within(box).getByText('智能派单')).toBeInTheDocument()
+    expect(within(box).getByText('批量派单')).toBeInTheDocument()
     // 多个面共用同一权限码 ⇒ 同一行展示（不拆成两个不能独立勾选的格子）
     expect(within(box).getByText('计件工资报表、生产待办')).toBeInTheDocument()
 

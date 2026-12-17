@@ -1,5 +1,5 @@
 package com.migao.admin.service;
-// case_ids: OR-006, FN-001, OR-001, PG-003, PG-009, PG-010, PG-042, OR-023, OR-046, OR-053, FN-006, OR-069, MC-205
+// case_ids: OR-006, FN-001, OR-001, PG-003, PG-009, PG-010, PG-042, OR-023, OR-046, OR-053, FN-006, OR-069, MC-205, PR-136
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.time.BusinessClock;
@@ -132,6 +132,10 @@ class OrderServiceTest {
     @Mock
     private ProcessingOrderMapper processingOrderMapper;
 
+    /** issue #10026：建单成功后池变化通知点（批量派单关闭 ⇒ 直接下发加工）。 */
+    @Mock
+    private PoolChangeNotifier poolChangeNotifier;
+
     /** 库存流水（issue #4137）：订单腿落账写入方 —— 本类只断言订单行为，台账内容见 OrderStockLedgerTest */
     @Mock
     private StockLedgerService stockLedgerService;
@@ -217,6 +221,8 @@ class OrderServiceTest {
         // ⇒ 这里拿到的就是「历来第一次门面调用会构造出来的那一个」，与迁前行为逐一等价。
         orderQueryService = ReflectionTestUtils.invokeMethod(orderService, "queryService");
         orderCreationService = ReflectionTestUtils.invokeMethod(orderService, "creationService");
+        // issue #10026：通知点是字段注入（不扩构造签名）⇒ 手工装配
+        ReflectionTestUtils.setField(orderCreationService, "poolChangeNotifier", poolChangeNotifier);
         orderLifecycleService = ReflectionTestUtils.invokeMethod(orderService, "lifecycleService");
     }
 
@@ -813,6 +819,8 @@ class OrderServiceTest {
         assertThat(result.getStatus()).isEqualTo("pending");
         verify(orderMapper).insert(any(Order.class));
         verify(orderItemMapper).insert(any(OrderItem.class));
+        // issue #10026：建单成功后发布池变化通知（批量派单关闭 ⇒ 提交后直接下发加工）
+        verify(poolChangeNotifier).notify(1L, PoolChangeNotifier.TRIGGER_ORDER_CREATED);
     }
 
     // ============ 下单行要素结构化落库（V63，issue #4362，S1）============

@@ -14,7 +14,7 @@
 // ## 本轮（用户 2026-11-06 逐字给出的十二个一级菜单及组内顺序）
 //
 //   一 经营概览 │ 二 报表中心 │ 三 客户服务（在线接待、售后工单、知识库）
-//   四 订单/商品（销售订单、商品管理、价格本、客户列表）│ 五 生产管理（作业单、智能派单）
+//   四 订单/商品（销售订单、商品管理、价格本、客户列表）│ 五 生产管理（作业单、批量派单）
 //   六 质量管理（质检记录、返工单）
 //   七 仓储/物料（入库单、盘点单、出库单、发货单、库存明细、余料台账、省料分析）
 //   八 财务（财务对账、计件工资）│ 九 供应链（采购单、供应商）│ 十 企业基础设置
@@ -184,7 +184,7 @@ export const menuGroups: MenuGroup[] = [
   },
   // 生产管理（issue #6580 起「加工项管理 / 工艺配置」两个菜单项已移除、功能体并入 `/settings`）。
   // 🔴 2026-11-06（用户本轮裁定）：**计件工资移出本组**（→ 新「财务」组）⇒ 本组只剩
-  //    「作业单 → 智能派单」：先有活（作业单），再有派工（派单）；计件是**结算**、归财务。
+  //    「作业单 → 批量派单」：先有活（作业单），再有派工（派单）；计件是**结算**、归财务。
   {
     key: 'production-center',
     name: '生产管理',
@@ -193,9 +193,9 @@ export const menuGroups: MenuGroup[] = [
       // /production = 作业单唯一入口（issue #4357 与原「加工单」菜单合并；#7079 上位概念 = 作业看板；
       // 2026-10-19 #7332 菜单正名「作业单」，旧名保留为关键词）。
       { key: 'production-board', name: '作业单', icon: 'ClipboardCheck', path: '/production', permissionCode: 'production:view', keywords: ['sckb', 'shengchan', 'jiagongdan', '加工单', '作业', '作业单', '作业看板', 'zuoye', 'zykb', '生产看板', '生产'] },
-      // 智能派单（issue #5177）：池化派单的**决策屏** —— 加急插队区 + 物料分组成批区 + 超时未派告警。
+      // 批量派单（issue #5177）：池化派单的**决策屏** —— 加急插队区 + 物料分组成批区 + 超时未派告警。
       // issue #5699（P4）：节点码 = 该页第一屏读码 `processing:view`（路由守卫同批改挂读码）。
-      { key: 'production-pool', name: '智能派单', icon: 'Layers', path: '/production/pool', permissionCode: 'processing:view', keywords: ['zndp', 'zhineng', 'paidan', '派单', 'ckb'] },
+      { key: 'production-pool', name: '批量派单', icon: 'Layers', path: '/production/pool', permissionCode: 'processing:view', keywords: ['zndp', 'zhineng', 'paidan', '派单', 'ckb'] },
     ],
   },
   // 质量管理（2026-10-29 #8086 拆出独立组，组 key `quality`；本轮 2026-11-06 用户把组名正名为

@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 // case_ids: PR-080, PR-081, UI-058
 //
-// 「智能派单」命名与**跨源同构**（issue #5576）：菜单名在仓里有**三份真相**，任一处漏改就会出现
+// 「批量派单」命名与**跨源同构**（issue #5576）：菜单名在仓里有**三份真相**，任一处漏改就会出现
 // 「侧边栏看到的名字」与「后端下发的名字」不一致（范式同 `remnants-menu-isomorphic.test.tsx`）。
 //
-// 命名裁定（用户 2026-09-25）：菜单名 = **智能派单**（原「池看板」——「池」是 pooling 的实现隐喻，
+// 命名裁定（用户 2026-09-25）：菜单名 = **批量派单**（原「池看板」——「池」是 pooling 的实现隐喻，
 // 不是商家的活儿名）。中途考虑过「智能下料」，但本仓「下料」已被裁定为**车间裁剪工序**
 // （`ProductionService` 记着「下料就是加工单的加工环节」= 工序库裁剪组；生意管家触发词「这单下料做到哪了」）
 // ⇒ 会与「看裁剪进度」撞名，故不用。
@@ -38,7 +38,7 @@ const MENU_CONTROLLER = readFileSync(
 const AUTH_SERVICE = readFileSync(
   join(ROOT, 'backend/admin-api/src/main/java/com/migao/admin/service/AuthService.java'), 'utf-8')
 
-const NAME = '智能派单'
+const NAME = '批量派单'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -47,8 +47,8 @@ beforeEach(() => {
   })
 })
 
-describe('智能派单：命名与去内部隐喻（issue #5576）', () => {
-  it('🔴 页面渲染文本：H1 = 智能派单，且不再出现「池」隐喻（池看板/池化/进池/池内/成批区/加急插队）', async () => {
+describe('批量派单：命名与去内部隐喻（issue #5576）', () => {
+  it('🔴 页面渲染文本：H1 = 批量派单，且不再出现「池」隐喻（池看板/池化/进池/池内/成批区/加急插队）', async () => {
     const { container } = render(<ProductionPoolPage />)
     await waitFor(() => expect(mockGetBoard).toHaveBeenCalled())
     await waitFor(() => expect(container.textContent ?? '').toContain(NAME))
@@ -71,7 +71,7 @@ describe('智能派单：命名与去内部隐喻（issue #5576）', () => {
     }
   })
 
-  it('菜单三源同构：config/menu.ts + MenuController + AuthService 三处都叫「智能派单」', () => {
+  it('菜单三源同构：config/menu.ts + MenuController + AuthService 三处都叫「批量派单」', () => {
     const menuLine = MENU_TS.split('\n').find((l) => l.includes("key: 'production-pool'"))
     expect(menuLine, 'config/menu.ts 缺 production-pool 菜单项').toBeTruthy()
     expect(menuLine).toContain(`name: '${NAME}'`)
@@ -90,7 +90,7 @@ describe('智能派单：命名与去内部隐喻（issue #5576）', () => {
     const menuLine = MENU_TS.split('\n').find((l) => l.includes("key: 'production-pool'")) ?? ''
     expect(menuLine).toContain("path: '/production/pool'")
     expect(menuLine).toContain("permissionCode: 'processing:view'")
-    expect(MENU_CONTROLLER).toContain('new MenuNode("processing:view", "智能派单")')
+    expect(MENU_CONTROLLER).toContain('new MenuNode("processing:view", "批量派单")')
     // 接口契约（前端调用面）逐字未动
     expect(API_TS).toContain("request.get<ApiResponse<PoolBoard>>('/api/admin/production/pool'")
     expect(API_TS).toContain("'/api/admin/production/pool/preview'")
