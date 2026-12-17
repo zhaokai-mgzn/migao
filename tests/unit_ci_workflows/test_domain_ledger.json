@@ -148,8 +148,8 @@
     {
       "path": ".github/workflows/bmini-h5-publish.yml",
       "category": "test-env",
-      "why": "只发测试域 app.migaozn.com/b/（#8963 明确的范围）",
-      "lines": 5
+      "why": "双档发布腿（issue #10012）：push/schedule 缺省 test 域；target=prod 才走生产域/实例并受 production 环境保护",
+      "lines": 6
     },
     {
       "path": ".github/workflows/terminal-publish.yml",
@@ -291,9 +291,8 @@
     },
     {
       "path": "frontend/bmini-app/src/utils/inbound/truth.ts",
-      "category": "open",
-      "issue": "#9894",
-      "why": "入库标签码 origin 缺省=测试域；生产 /b/ 没有自动发布腿（人工构建 + bmini-assert-dist.sh 断言）⇒ 缺机械门，需补 CI 腿",
+      "category": "enforced",
+      "why": "入库标签码 origin 缺省=测试域；生产 /b/ 由 bmini-h5-publish target=prod 注入 TARO_APP_PUBLIC_APP_ORIGIN 并在发布后做身份断言（issue #10012 已补 prod 发布腿）",
       "lines": 1
     },
     {

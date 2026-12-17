@@ -93,6 +93,19 @@ SERVER_NAME = "app.migaozn.com"
 
 DESTRUCTIVE_RE = re.compile(r"(rm\s+-[A-Za-z]*[rf][A-Za-z]*\b|--delete\b|-delete\b)")
 
+_TARGET_CONDITIONAL_RE = re.compile(
+    r"^\$\{\{\s*inputs\.target\s*==\s*'prod'\s*&&\s*'([^']+)'\s*\|\|\s*'([^']+)'\s*\}\}$"
+)
+
+
+def _target_conditional_values(value) -> tuple[str, str]:
+    """`inputs.target == 'prod' ? prod : test` 条件式 → (prod, test)；普通字面量两档同值。"""
+    text = str(value or "").strip()
+    match = _TARGET_CONDITIONAL_RE.fullmatch(text)
+    if match:
+        return match.group(1), match.group(2)
+    return text, text
+
 # C 端米宝的一页（与 `/` 的落地面同形；**注意**：bmini 产物的 `<title>` 与它逐字相同 ——
 # 这正是本单不能靠标记判身份的原因，见模块 docstring 判据 3）
 C_END_PAGE = (
@@ -244,9 +257,11 @@ def _workflow_problems(wf, remote_src=None, ci_src=None, verify_src=None) -> lis
             f"env.TARO_APP_H5_PUBLIC_PATH 必须是 '/{SUBDIR}/'（落位在 /{SUBDIR}/ ⇒ 资源前缀同前缀），"
             f"实际 {env.get('TARO_APP_H5_PUBLIC_PATH')!r} —— 漏了它产物会引用根级 /js/app.js（= C 端的包）"
         )
-    if not str(env.get("TARO_APP_API_URL") or "").startswith("https://"):
+    api_prod, api_test = _target_conditional_values(env.get("TARO_APP_API_URL"))
+    if not api_test.startswith("https://") or not api_prod.startswith("https://"):
         problems.append(
-            f"env.TARO_APP_API_URL 必须是 https 公网地址（h5 是浏览器直连，不是微信内），实际 {env.get('TARO_APP_API_URL')!r}"
+            f"env.TARO_APP_API_URL 的 test/prod 两档都必须是 https 公网地址（h5 是浏览器直连，不是微信内），"
+            f"实际 {env.get('TARO_APP_API_URL')!r}"
         )
 
     if ci_src:
