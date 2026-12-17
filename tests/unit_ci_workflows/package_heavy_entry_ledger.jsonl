@@ -266,3 +266,5 @@
 {"id":"1797494581.97391.16285","ts":"2026-12-17T08:03:01Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/retire-w-10043","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1797494596.97581.27498","ts":"2026-12-17T08:03:16Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/retire-w-10043","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797494640.97813.21814","ts":"2026-12-17T08:04:00Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/retire-w-10043","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797514477.97970.28480","ts":"2026-12-17T13:34:38Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/bmini-h5-prod-target","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1797514488.98156.3290","ts":"2026-12-17T13:34:48Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/bmini-h5-prod-target","why":"--allow-package-heavy（命令行显式）"}
