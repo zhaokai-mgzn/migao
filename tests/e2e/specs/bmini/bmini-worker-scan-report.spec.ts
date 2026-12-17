@@ -144,6 +144,23 @@ test.beforeEach(async ({ page }) => {
   await mockWorkerApi(page)
 })
 
+/**
+ * 等 Taro H5 的**页面切换动画落位**（新页从右侧滑入）。
+ *
+ * 判据本身不受影响，但截图若拍在滑入一半，会读成「内容右移/被裁」的布局缺陷（实测踩过：
+ * 390 宽截图左半空白、内容挤在右缘）。⇒ 只等「最上层 `.taro_page` 的 left 归零」，
+ * 不是定长 sleep。
+ */
+async function waitForPageSettled(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const pages = Array.from(document.querySelectorAll('.taro_page')) as HTMLElement[]
+    const last = pages[pages.length - 1]
+    if (!last) return false
+    const rect = last.getBoundingClientRect()
+    return Math.abs(rect.left) < 1 && rect.width > 0
+  })
+}
+
 test('① 工作台顶部常驻扫码 ⇒ 端内落到报工页；报工页展示全部工序 + 我的工序', async ({ page }) => {
   await page.goto(HOME)
 
@@ -158,6 +175,7 @@ test('① 工作台顶部常驻扫码 ⇒ 端内落到报工页；报工页展�
 
   await page.getByTestId('worker-scanbar-button').click()
   await expect(page).toHaveURL(/#\/pages\/worker\/report\/index\?t=ab12cd34/)
+  await waitForPageSettled(page)
   await expect(page.getByTestId('worker-report-card')).toBeVisible()
 
   const overview = page.getByTestId('worker-report-overview')
