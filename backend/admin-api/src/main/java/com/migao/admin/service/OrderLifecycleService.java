@@ -1,6 +1,7 @@
 package com.migao.admin.service;
 
 import com.migao.admin.config.TenantContext;
+import com.migao.admin.entity.Approval;
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.OrderItem;
 import com.migao.admin.entity.OrderLogistics;
@@ -80,6 +81,9 @@ public class OrderLifecycleService {
     private final OrderFeeSupport orderFeeSupport;
     /** 业务时钟：{@code shipped_at / paid_at / received_at} 三个锚点的唯一时间源。 */
     private final BusinessClock businessClock;
+
+    /** 破坏性动作审批闸门（issue #10027）：退款必须先有企业管理员审批过的 `refund` 记录。 */
+    private final ApprovalService approvalService;
 
     /**
      * 池化事件通知点（issue #5182）：**既有业务完成之后**追加的一句 fail-soft 通知。
@@ -461,7 +465,10 @@ public class OrderLifecycleService {
 
 
     /**
-     * 退款（财务叠加语义：不改订单状态、不恢复库存）
+     * 退款（财务叠加语义：不改订单状态、不恢复库存）。
+     *
+     * <p>🔴 破坏性动作的第二道闸（issue #10027）：必须先有一条企业管理员审批过的 {@code refund} 记录
+     * （{@link ApprovalService#consumeOrThrow}）；位置在「校验全过、即将落库」之前 ⇒ 没批 ⇒ 订单一个字都不改。</p>
      * 仅允许已确认/生产中/已发货/已完成状态的订单退款。
      * 落 refundAmount（累计，封顶实收款）+ refundAt，并登记退款流水。
      *
@@ -506,6 +513,9 @@ public class OrderLifecycleService {
         if (applied.compareTo(BigDecimal.ZERO) <= 0) {
             throw BusinessException.validationError("该订单已全额退款，无需重复退款");
         }
+
+        approvalService.consumeOrThrow(Approval.TYPE_REFUND, order.getOrderNo(), applied,
+                "order:" + order.getId(), "退款");
 
         String reason = refundReason != null && !refundReason.isBlank() ? refundReason : "退款";
         // 保持原状态，仅落退款金额与时间（前端"已退款"徽标由 refundAmount>0 判定）

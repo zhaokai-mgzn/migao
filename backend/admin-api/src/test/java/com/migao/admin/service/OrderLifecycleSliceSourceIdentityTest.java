@@ -85,6 +85,14 @@ class OrderLifecycleSliceSourceIdentityTest {
         QUALIFICATIONS.put("shipWithLogistics(String orderId, String trackingNo, String logisticsCompany,",
                 Map.of("new OrderShipmentOutcome(result, transitioned);",
                         "new OrderService.OrderShipmentOutcome(result, transitioned);"));
+        // issue #10027：退款前必须先消费一条管理员审批（破坏性动作的第二道闸）。
+        // 这是**行为变更**，不是搬运改写 ⇒ 具名登记旧行 ← 新块；方法体其余部分仍逐字节相同。
+        QUALIFICATIONS.put("void refundOrder(", Map.of(
+                // 形态 = Map.of(基线文本, 载体文本)：基线的这一行在载体里被「闸门 + 原行」取代。
+                "        String reason = refundReason != null",
+                "        approvalService.consumeOrThrow(Approval.TYPE_REFUND, order.getOrderNo(), applied,\n"
+                        + "                \"order:\" + order.getId(), \"退款\");\n\n"
+                        + "        String reason = refundReason != null"));
     }
 
     /** 事务注解必须逐字跟着方法走（搬走 5 条，一条不多一条不少）。 */

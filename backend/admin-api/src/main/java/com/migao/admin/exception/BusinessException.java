@@ -160,6 +160,11 @@ public class BusinessException extends RuntimeException {
     /**
      * 权限不足
      */
+    /** 权限不足 + 可行动出口（issue #10027：破坏性动作审批只能由管理员裁决）。 */
+    public static BusinessException permissionDenied(String message, String suggestion) {
+        return new BusinessException("PERMISSION_DENIED", message, 403, suggestion);
+    }
+
     public static BusinessException permissionDenied() {
         return new BusinessException("PERMISSION_DENIED", "权限不足", 403);
     }

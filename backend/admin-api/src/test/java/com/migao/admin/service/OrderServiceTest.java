@@ -95,6 +95,8 @@ class OrderServiceTest {
     private OrderEntityWriteService orderEntityWriteService;
 
     @Mock
+    private ApprovalService approvalService;
+    @Mock
     private UserService userService;
     @Mock
     private OrderMapper orderMapper;
@@ -173,6 +175,9 @@ class OrderServiceTest {
         // 而 Mockito 的 @InjectMocks 只做构造注入（构造成功后不再注入字段）⇒ 必须显式装配。
         ReflectionTestUtils.setField(orderService, "stockBatchConsumptionService",
                 stockBatchConsumptionService);
+        // issue #10027：退款前必须有一条已通过的管理员审批；本类测的是既有语义 ⇒ 一律放行。
+        ReflectionTestUtils.setField(orderService, "approvalService", approvalService);
+        lenient().when(approvalService.consumeOrThrow(any(), any(), any(), any(), any())).thenReturn("ap-test");
         // issue #8681（P2-1e 第七批）：驱动对象迁到实现点 —— 取门面自己懒构造的那一份
         orderEntityWriteService = ReflectionTestUtils.invokeMethod(orderService, "entityWriteService");
 

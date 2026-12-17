@@ -75,7 +75,9 @@ class OrderLifecycleServiceTest {
     private static final Instant FROZEN = Instant.parse("2026-11-04T02:00:00Z");
 
     // ── 门面侧：替身 + 构造依赖（@InjectMocks 走构造注入，缺一个参数就会构造失败）
-    @Mock
+        @Mock
+    private ApprovalService approvalService;
+@Mock
     private OrderLifecycleService orderLifecycleService;
 
     @Mock
@@ -123,6 +125,8 @@ class OrderLifecycleServiceTest {
 
     @BeforeEach
     void setUp() {
+        // issue #10027：退款前必须有一条已通过的管理员审批；本类测的是退款语义本身 ⇒ 一律放行。
+        when(approvalService.consumeOrThrow(any(), any(), any(), any(), any())).thenReturn("ap-test");
         TenantContext.setTenantId(1L);
         BusinessClock clock = new BusinessClock(Clock.fixed(FROZEN, ZoneOffset.UTC));
         ReflectionTestUtils.setField(orderService, "orderLifecycleService", orderLifecycleService);
@@ -133,7 +137,7 @@ class OrderLifecycleServiceTest {
         TableInfoHelper.initTableInfo(assistant, OrderItem.class);
         lifecycle = new OrderLifecycleService(orderMapper, orderItemMapper, orderLogisticsMapper,
                 processingOrderMapper, objectMapper, notificationService, userService,
-                orderStockService, orderFeeSupport, clock);
+                orderStockService, orderFeeSupport, clock, approvalService);
     }
 
     @AfterEach

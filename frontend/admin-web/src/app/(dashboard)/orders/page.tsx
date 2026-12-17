@@ -4,7 +4,9 @@ import { useEffect, useState, useCallback } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import { formatYmd, resolveOrderDateWindow } from '@/lib/order-search-window'
-import { toastRequestError } from '@/lib/api-error'
+import { extractApiErrorMessage, toastRequestError } from '@/lib/api-error'
+import RequestApprovalModal from '@/components/approvals/RequestApprovalModal'
+import { approvalRequiredFromMessage, refundDraft, type ApprovalDraft } from '@/lib/approval-request'
 import { cn } from '@/lib/utils'
 import { orderApi } from '@/lib/api'
 import { OrderTable, CloseOrderModal, RemarkModal, RefundOrderModal } from '@/components/orders'
@@ -197,6 +199,9 @@ export default function OrdersPage() {
   const [closeModalOpen, setCloseModalOpen] = useState(false)
   const [remarkModalOpen, setRemarkModalOpen] = useState(false)
   const [refundModalOpen, setRefundModalOpen] = useState(false)
+  // issue #10027：退款被审批闸门拦下时就地发起申请（ref = 订单号，与后端同码）
+  const [approvalDraft, setApprovalDraft] = useState<ApprovalDraft | null>(null)
+  const [approvalOpen, setApprovalOpen] = useState(false)
   const [selectedOrder, setSelectedOrder] = useState<OrderBrief | null>(null)
   const [actionLoading, setActionLoading] = useState(false)
   /**
@@ -454,6 +459,11 @@ export default function OrdersPage() {
       loadOrders()
     } catch (e) {
       console.error(e)
+      // issue #10027：没有管理员审批 ⇒ 服务端 409「退款需要企业管理员审批」⇒ 就地发起申请
+      if (approvalRequiredFromMessage(extractApiErrorMessage(e, ''))) {
+        setApprovalDraft(refundDraft({ orderNo: selectedOrder.orderNo, amount: data.refundAmount ?? null }))
+        setApprovalOpen(true)
+      }
       toastRequestError(e, '退款失败')
     } finally {
       setActionLoading(false)
@@ -764,6 +774,15 @@ export default function OrdersPage() {
         }}
         onConfirm={handleConfirmRefund}
         loading={actionLoading}
+      />
+      <RequestApprovalModal
+        open={approvalOpen}
+        onClose={() => setApprovalOpen(false)}
+        draft={approvalDraft}
+        onSubmitted={() => {
+          setApprovalOpen(false)
+          toast.success('已提交审批：管理员通过后再点一次退款')
+        }}
       />
 
       {/* 确认动作弹框（issue #6664 第 4 条）：与仓内自研 Modal 同一世界观；

@@ -53,6 +53,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.when;
 
 /**
  * {@link OrderService} 生命周期族切片（issue #8191，P2-1d）的<b>行为快照</b>判据：同一组输入，
@@ -82,6 +83,8 @@ class OrderLifecycleSliceSnapshotTest {
     private static final int CASES = 23;
     private static final Instant FROZEN = Instant.parse("2026-11-04T02:00:00Z");
 
+    @Mock
+    private ApprovalService approvalService;
     @Mock
     private OrderMapper orderMapper;
     @Mock
@@ -136,6 +139,9 @@ class OrderLifecycleSliceSnapshotTest {
 
     @BeforeEach
     void setUp() {
+        // issue #10027：审批闸门不是在录的协作者 ⇒ 放行，避免 NPE 改变 transcript 的既有序列
+        ReflectionTestUtils.setField(orderService, "approvalService", approvalService);
+        when(approvalService.consumeOrThrow(any(), any(), any(), any(), any())).thenReturn("ap-test");
         TenantContext.setTenantId(1L);
         ReflectionTestUtils.setField(orderService, "businessClock",
                 new BusinessClock(Clock.fixed(FROZEN, ZoneOffset.UTC)));
