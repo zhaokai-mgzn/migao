@@ -28,6 +28,14 @@ vi.mock('@/lib/api', () => ({
   },
 }))
 
+// RBAC v2（issue #10023）：发货单页路由守卫仍是 order:list；「查看订单」入口按目标域码 order:view 显隐
+vi.mock('@/store/auth', () => ({
+  useAuthStore: (selector?: (s: any) => any) => {
+    const state = { user: { id: '1', username: 'u', permissions: ['order:list', 'order:view'], roles: ['operator'] } }
+    return typeof selector === 'function' ? selector(state) : state
+  },
+}))
+
 const mockPush = vi.fn()
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),

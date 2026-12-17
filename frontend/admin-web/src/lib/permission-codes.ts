@@ -22,3 +22,17 @@ export function hasPermissionCode(permissions: string[], code: string): boolean 
   if (permissions.includes('*') || permissions.includes(code)) return true
   return (LEGACY_ALIASES[code] || []).some((alias) => permissions.includes(alias))
 }
+
+/**
+ * 与 `code` 等价（可互相满足）的整组码 —— 用于「角色按 id 勾选」这类没有 user 权限列表的场景：
+ * 新码 `order:view` ↔ 旧码 `order:list` / `order:detail`；写码 `order:manage` 覆盖旧写码与读码。
+ */
+export function equivalentCodes(code: string): string[] {
+  const out = new Set<string>([code])
+  for (const alias of LEGACY_ALIASES[code] || []) out.add(alias)
+  // 反向：任何把 code 列为别名的码也与它等价
+  for (const [target, aliases] of Object.entries(LEGACY_ALIASES)) {
+    if (aliases.includes(code)) out.add(target)
+  }
+  return [...out]
+}

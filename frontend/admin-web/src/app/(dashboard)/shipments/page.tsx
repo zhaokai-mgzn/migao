@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { RotateCcw, Search, Truck } from 'lucide-react'
 import { orderApi, shipmentApi } from '@/lib/api'
+import { usePermission } from '@/lib/permission'
 import { Button, Input, PageCard, PageHeader, TableSkeleton } from '@/components/ui'
 // 来源展示口径（内部键不上屏，issue #6664 第 5 条）：与判据同一份模块
 import { sourceLabel } from '@/components/orders/shipment-source'
@@ -58,6 +59,7 @@ function shipperCell(row: ShipmentListRow): string {
 }
 
 export default function ShipmentsPage() {
+  const { has } = usePermission()
   const router = useRouter()
   const [keyword, setKeyword] = useState('')
   const [rows, setRows] = useState<ShipmentListRow[]>([])
@@ -161,13 +163,15 @@ export default function ShipmentsPage() {
                   {shippedSummary(row)}
                 </td>
                 <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => router.push(`/orders/${row.orderId}`)}
-                  >
-                    查看订单
-                  </Button>                </td>
+                  {has('order:view') && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => router.push(`/orders/${row.orderId}`)}
+                    >
+                      查看订单
+                    </Button>
+                  )}                </td>
               </tr>
             ))}
             {rows.length === 0 && (

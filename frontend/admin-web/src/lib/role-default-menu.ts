@@ -31,6 +31,7 @@
  */
 import type { MenuItem } from '@/config/menu'
 import { menuGroups, standaloneHeadItems, standaloneItems, standaloneTopItems } from '@/config/menu'
+import { hasPermissionCode } from '@/lib/permission-codes'
 
 /** 「默认菜单」= 后台菜单项名 + 手机端可见面名（顺序 = 菜单树序）。 */
 export interface RoleDefaultMenu {
@@ -65,7 +66,8 @@ export function deriveRoleDefaultMenu(
   const seenTitles = new Set<string>()
   for (const item of codedMenuItems()) {
     const code = item.permissionCode as string
-    if (!wildcard && !granted.has(code)) continue
+    // RBAC v2（issue #10023）：旧码别名 —— 岗位持 `order:list` 也认节点码 `order:view`
+    if (!wildcard && !granted.has(code) && !hasPermissionCode(codes as string[], code)) continue
     backend.push(item.name)
     // 同一个面由多个码/多个节点承载时只出现一次（`production:view` 在树上有三处承载）
     for (const raw of mobileTitlesByCode[code] ?? []) {
