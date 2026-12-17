@@ -3218,7 +3218,7 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
         reachable=('RBAC v2（issue #10023）：product:view 是两态模型的新码（新账号默认授予，旧码经 legacy 兼容继续放行）。'),
     ),
     "product:manage": AuthorizationCensusEntry(
-        roles=('operator', 'product_manager'),
+        roles=('customer_service', 'operator', 'product_manager'),
         endpoints=('DELETE /api/admin/pricing/books/{}/{}', 'DELETE /api/admin/products/{}', 'GET /api/admin/agent/batches/{}', 'GET /api/admin/products/ai-images/estimate', 'PATCH /api/admin/agent/products/{}', 'PATCH /api/admin/agent/products/{}/skus/price', 'PATCH /api/admin/agent/products/{}/skus/{}', 'PATCH /api/admin/agent/products/{}/stock', 'POST /api/admin/agent/batches', 'POST /api/admin/agent/batches/{}/execute', 'POST /api/admin/agent/batches/{}/execute-async', 'POST /api/admin/agent/batches/{}/revert', 'POST /api/admin/agent/batches/{}/revert-async', 'POST /api/admin/agent/products', 'POST /api/admin/products', 'POST /api/admin/products/ai-images', 'POST /api/admin/products/batch/delete', 'POST /api/admin/products/batch/off-shelf', 'POST /api/admin/products/batch/on-shelf', 'POST /api/admin/products/import', 'PUT /api/admin/pricing/books/protocol', 'PUT /api/admin/pricing/books/tier', 'PUT /api/admin/pricing/books/vip-level', 'PUT /api/admin/products/{}', 'PUT /api/admin/products/{}/recommend', 'PUT /api/admin/products/{}/status'),
         menu_nodes=(),
         tools=('product_batch_update', 'product_manage', 'product_update', 'sku_update'),

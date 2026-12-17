@@ -173,6 +173,7 @@
         "order:refund",
         "order:update",
         "processing:view",
+        "product:manage",
         "product:view",
         "production:execute",
         "production:manage"
@@ -290,6 +291,7 @@
         "order:refund",
         "order:update",
         "processing:view",
+        "product:manage",
         "product:view",
         "production:execute",
         "production:manage"

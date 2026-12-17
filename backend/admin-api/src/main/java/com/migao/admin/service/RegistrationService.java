@@ -948,6 +948,7 @@ public class RegistrationService {
         // 收窄方向可复算：`git diff` 里 finance/sales 列表**没有新增任何码**。
         attachDefaultPermissions(tenantId, adminRole, permissionByCode.keySet(), permissionByCode);
         attachDefaultPermissions(tenantId, csRole, List.of(
+                "product:manage",
                 "product:view", "after_sales:manage", "agent:session:view", "production:manage",
                 "order:manage",  // RBAC v2（#10023）两态码
                 "dashboard:view", "order:list", "order:detail", "customer:view", "agent:session",

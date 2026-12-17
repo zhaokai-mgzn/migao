@@ -448,6 +448,7 @@ public class RoleService {
             // **零权限**（连「经营看板」都看不见）。码集**逐字取自** `RegistrationService` 的
             // 对应默认列表（不增不减），逐角色码的一致性由判据 14 穷举守住。
             case "customer_service" -> List.of(
+                    "product:manage",
                     "product:view", "after_sales:manage", "agent:session:view", "production:manage",
                     "order:manage",  // RBAC v2（#10023）两态码
                     "dashboard:view", "order:list", "order:detail", "customer:view", "agent:session",

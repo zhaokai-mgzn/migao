@@ -28,7 +28,7 @@ INSERT INTO role_permissions (id, tenant_id, role_id, permission_id, created_at,
 SELECT gen_random_uuid()::text, r.tenant_id, r.id, p.id, NOW(), 0
 FROM roles r
 JOIN permissions p ON p.tenant_id = r.tenant_id
-WHERE r.code = 'customer_service' AND r.deleted = 0 AND p.code IN ('product:view', 'after_sales:manage', 'agent:session:view', 'production:manage')
+WHERE r.code = 'customer_service' AND r.deleted = 0 AND p.code IN ('product:manage', 'product:view', 'after_sales:manage', 'agent:session:view', 'production:manage')
 ON CONFLICT (role_id, permission_id) DO NOTHING;
 INSERT INTO role_permissions (id, tenant_id, role_id, permission_id, created_at, deleted)
 SELECT gen_random_uuid()::text, r.tenant_id, r.id, p.id, NOW(), 0
@@ -76,6 +76,7 @@ BEGIN
       JOIN roles r ON r.tenant_id = t.id AND r.deleted = 0
       JOIN permissions p ON p.tenant_id = t.id AND p.deleted = 0
       JOIN (VALUES
+        ('customer_service', 'product:manage'),
         ('customer_service', 'product:view'),
         ('customer_service', 'after_sales:manage'),
         ('customer_service', 'agent:session:view'),
