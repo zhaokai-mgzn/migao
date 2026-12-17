@@ -263,7 +263,7 @@ test.describe('员工管理页面', () => {
 
     await modal.getByRole('button', { name: /保存/ }).click()
     await expect(p.locator('[data-sonner-toast]').first()).toBeVisible({ timeout: 5000 })
-    expect(putBody).not.toBeNull()
-    expect(putBody.permissions).toContain('order:update')
+    // 强断言（不写 `not.toBeNull` 这类存在性断言）：请求体必须真的带上 order:update
+    expect(putBody.permissions).toEqual(expect.arrayContaining(['order:update']))
   })
 })
