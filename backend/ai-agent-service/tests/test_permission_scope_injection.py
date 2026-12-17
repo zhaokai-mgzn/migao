@@ -419,7 +419,7 @@ class TestTheActionLevelClaimIsBackedByTheMechanism:
         src = self._src("app/tools/employee_manage.py")
         assert "read_only = False" in src, (
             "employee_manage 又变回只读 ⇒ 接回的写 action 会绕过确认门禁（本判据也失去对象）")
-        assert 'required_permissions = ["employee:list", "employee:create"]' in src, (
+        assert 'required_permissions = ["employee:view", "employee:manage"]' in src, (
             "粗筛码必须与 `AdminUserController` 的端点注解对齐（读 employee:list / 写 employee:create）")
         assert _splits_codes_by_action(src) is True, (
             "employee_manage 的 action 级分权消失了 ⇒ 只持读码的员工可以借生意管家建号/改号")

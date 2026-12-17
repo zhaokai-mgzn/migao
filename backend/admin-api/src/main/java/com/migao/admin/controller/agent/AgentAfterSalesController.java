@@ -62,7 +62,7 @@ public class AgentAfterSalesController {
      * 「正在处理中」的 fail-closed 409（不重复建单）；执行失败由 {@code discard} 释放占位。</p>
      */
     @PostMapping
-    @RequirePermission("order:refund")
+    @RequirePermission(value = "after_sales:manage", legacy = {"order:refund"})
     public ApiResponse<AfterSalesDetailResponse> createTicket(
             @RequestBody AgentAfterSalesCreateRequest request,
             @RequestHeader(value = CLIENT_HEADER, required = false) String clientSource,

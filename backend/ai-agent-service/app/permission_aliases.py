@@ -9,13 +9,41 @@ from __future__ import annotations
 from typing import Any
 
 #: 新码 → 旧码（存量员工权限快照是旧码，不重写）
-LEGACY_PERMISSION_ALIASES: dict[str, tuple[str, ...]] = {
-    "order:view": ("order:list", "order:detail", "order:manage"),
-    "order:manage": ("order:create", "order:update", "order:refund"),
-    # 反向：细粒度动作码（如 order_manage 的 refund 复检）对持两态写码的新账号也放行
+LEGACY_PERMISSION_ALIASES: dict = {
+    "after_sales:manage": ("order:refund",),
+    "after_sales:view": ("after_sales:manage",),
+    "agent:session": ("agent:session:view", "agent:session:manage",),
+    "agent:session:view": ("agent:session", "agent:session:manage",),
+    "customer:create": ("customer:manage",),
+    "customer:manage": ("customer:create",),
+    "customer:view": ("customer:manage",),
+    "employee:create": ("employee:manage",),
+    "employee:list": ("employee:view", "employee:manage",),
+    "employee:manage": ("employee:create",),
+    "employee:view": ("employee:list", "employee:manage",),
+    "finance:create": ("finance:manage",),
+    "finance:manage": ("finance:create",),
+    "finance:view": ("finance:manage",),
+    "inbound:create": ("inbound:manage",),
+    "inbound:manage": ("inbound:create",),
+    "inbound:view": ("inbound:manage",),
     "order:create": ("order:manage",),
-    "order:update": ("order:manage",),
+    "order:manage": ("order:create", "order:update", "order:refund",),
     "order:refund": ("order:manage",),
+    "order:update": ("order:manage",),
+    "order:view": ("order:list", "order:detail", "order:manage",),
+    "processing:manage": ("processing:update",),
+    "processing:update": ("processing:manage",),
+    "processing:view": ("processing:manage",),
+    "product:category": ("product:manage",),
+    "product:category:view": ("product:view", "product:list", "product:manage",),
+    "product:create": ("product:manage",),
+    "product:list": ("product:view", "product:category:view", "product:manage",),
+    "product:manage": ("product:create", "product:category",),
+    "product:view": ("product:list", "product:category:view", "product:manage",),
+    "production:execute": ("production:manage",),
+    "production:manage": ("production:execute",),
+    "production:view": ("production:manage",),
 }
 
 

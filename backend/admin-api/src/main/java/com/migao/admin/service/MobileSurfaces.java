@@ -71,7 +71,7 @@ public final class MobileSurfaces {
     public static final List<Surface> TABS = List.of(
             new Surface("chat", "问黄金策", "/pages/chat/index/index", null),
             new Surface("dashboard", "数据", "/pages/dashboard/index/index", "dashboard:view"),
-            new Surface("sessions", "坐席", "/pages/sessions/index/index", "agent:session"),
+            new Surface("sessions", "坐席", "/pages/sessions/index/index", "agent:session:view"),
             new Surface("profile", "我的", "/pages/profile/index/index", null));
 
     private MobileSurfaces() {

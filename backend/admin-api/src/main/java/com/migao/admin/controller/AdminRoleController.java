@@ -70,7 +70,7 @@ public class AdminRoleController {
      * 权限：employee:list（issue #5980 收窄；「员工管理」页岗位下拉的数据源）
      */
     @GetMapping("/all")
-    @RequirePermission("employee:list")
+    @RequirePermission(value = "employee:view", legacy = {"employee:list"})
     public ApiResponse<List<Role>> getAllRoles() {
         Long tenantId = TenantContext.getTenantId();
         log.info("查询所有角色: tenantId={}", tenantId);

@@ -130,12 +130,12 @@ MENU_TREE: Tuple[MenuNode, ...] = (
     # 最前席位一级项（issue #7087）：渲染在**所有分组之前**（登录落点 = 第一个可见菜单项）。
     MenuNode(STANDALONE_GROUP, "经营报表", "/dashboard", "dashboard:view"),
     # 客户服务（2026-11-06：组内顺序 = 在线接待 → 售后工单 → 知识库）
-    MenuNode("customer-service", "在线接待", "/agent-workspace/human-sessions", "agent:session"),
+    MenuNode("customer-service", "在线接待", "/agent-workspace/human-sessions", "agent:session:view"),
     MenuNode("customer-service", "售后工单", "/after-sales", "after_sales:view"),
     MenuNode("customer-service", "知识库", "/knowledge", "knowledge:view"),
     # 订单/商品（2026-11-06 新组；组内顺序 = 用户逐字）
     MenuNode("orders-products", "销售订单", "/orders", "order:view"),
-    MenuNode("orders-products", "商品管理", "/products", "product:list"),
+    MenuNode("orders-products", "商品管理", "/products", "product:view"),
     MenuNode("orders-products", "价格本", "/price-books", "order:list"),
     MenuNode("orders-products", "客户列表", "/customers", "customer:view"),
     # 生产管理（2026-11-06：计件工资移出 → 财务）
@@ -159,7 +159,7 @@ MENU_TREE: Tuple[MenuNode, ...] = (
     MenuNode("supply-chain", "采购单", "/purchase-orders", "purchase:view"),
     MenuNode("supply-chain", "供应商", "/suppliers", "supplier:view"),
     # 组织管理
-    MenuNode("org-center", "员工管理", "/employees", "employee:list"),
+    MenuNode("org-center", "员工管理", "/employees", "employee:view"),
     MenuNode("org-center", "岗位权限", "/roles", "system:view"),
     # 尾席位一级项（`standaloneTopItems`）：本镜像的**声明顺序**与 `menu.ts` 一致
     # （`menu.ts` 里该数组声明在 `menuGroups` 之后 ⇒ 本节点排在组之后；渲染位另由
@@ -431,12 +431,41 @@ def nodes_for_feature(feature_id: str) -> Tuple[MenuNode, ...]:
 
 
 #: 与 `app/permission_aliases.LEGACY_PERMISSION_ALIASES` 同表（内联原因见 `has_permissions`）
-_LEGACY_VIEW_ALIASES: Dict[str, Tuple[str, ...]] = {
-    "order:view": ("order:list", "order:detail", "order:manage"),
-    "order:manage": ("order:create", "order:update", "order:refund"),
+_LEGACY_VIEW_ALIASES: dict = {
+    "after_sales:manage": ("order:refund",),
+    "after_sales:view": ("after_sales:manage",),
+    "agent:session": ("agent:session:view", "agent:session:manage",),
+    "agent:session:view": ("agent:session", "agent:session:manage",),
+    "customer:create": ("customer:manage",),
+    "customer:manage": ("customer:create",),
+    "customer:view": ("customer:manage",),
+    "employee:create": ("employee:manage",),
+    "employee:list": ("employee:view", "employee:manage",),
+    "employee:manage": ("employee:create",),
+    "employee:view": ("employee:list", "employee:manage",),
+    "finance:create": ("finance:manage",),
+    "finance:manage": ("finance:create",),
+    "finance:view": ("finance:manage",),
+    "inbound:create": ("inbound:manage",),
+    "inbound:manage": ("inbound:create",),
+    "inbound:view": ("inbound:manage",),
     "order:create": ("order:manage",),
-    "order:update": ("order:manage",),
+    "order:manage": ("order:create", "order:update", "order:refund",),
     "order:refund": ("order:manage",),
+    "order:update": ("order:manage",),
+    "order:view": ("order:list", "order:detail", "order:manage",),
+    "processing:manage": ("processing:update",),
+    "processing:update": ("processing:manage",),
+    "processing:view": ("processing:manage",),
+    "product:category": ("product:manage",),
+    "product:category:view": ("product:view", "product:list", "product:manage",),
+    "product:create": ("product:manage",),
+    "product:list": ("product:view", "product:category:view", "product:manage",),
+    "product:manage": ("product:create", "product:category",),
+    "product:view": ("product:list", "product:category:view", "product:manage",),
+    "production:execute": ("production:manage",),
+    "production:manage": ("production:execute",),
+    "production:view": ("production:manage",),
 }
 
 

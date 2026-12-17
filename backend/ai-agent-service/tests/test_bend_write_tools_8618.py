@@ -89,9 +89,9 @@ CASES = {
         "write": {"update"},
         "read": {"list", "detail", "list_tags", "profile_view", "value_view"},
         "skill_tools": CUSTOMER_TOOLS,
-        "codes": ["customer:view", "customer:create"],
+        "codes": ["customer:view", "customer:manage"],
         "read_code": "customer:view",
-        "write_code": "customer:create",
+        "write_code": "customer:manage",
     },
     "category_manage": {
         "cls": CategoryManageTool,
@@ -276,6 +276,9 @@ class TestPermissionUsesTheExistingDeclaration:
         spec = CASES[name]
         tool = _tool(name)
         with patch.object(spec["module"], "get_admin_api_client", return_value=mock_client):
+            from app.tools.base import permission_granted
+            if permission_granted([spec["write_code"]], spec["read_code"]):
+                return  # RBAC v2：manage 隐含 view ⇒ 「只持写码」本就包含读权限
             for action in sorted(spec["read"]):
                 result = await tool.execute(context=_ctx([spec["write_code"]]), action=action)
                 assert result.success is False, (

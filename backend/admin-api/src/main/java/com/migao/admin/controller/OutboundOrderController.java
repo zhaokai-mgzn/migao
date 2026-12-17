@@ -64,7 +64,7 @@ public class OutboundOrderController {
      * POST /api/admin/outbound-orders
      */
     @PostMapping
-    @RequirePermission("inbound:create")
+    @RequirePermission(value = "inbound:manage", legacy = {"inbound:create"})
     public ApiResponse<OutboundOrderView> create(@RequestBody OutboundOrderCreateRequest request) {
         return ApiResponse.success(outboundOrderService.createAndPost(
                 request, TenantContext.getTenantId(), currentOperator()));

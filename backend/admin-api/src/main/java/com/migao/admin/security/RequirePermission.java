@@ -19,7 +19,7 @@ import java.lang.annotation.Target;
  * 由本注解决定具体接口能否访问。RBAC 全貌见 {@code docs/wiki/RBAC.md}。</p>
  *
  * <p>用法：类级声明整个 Controller 的所需权限，方法级可覆盖为更精确的权限码
- * （解析顺序：方法级优先，其次类级），如 {@code @RequirePermission("product:list")}。</p>
+ * （解析顺序：方法级优先，其次类级），如 {@code @RequirePermission(value = "product:view", legacy = {"product:list"})}。</p>
  */
 @Target({ElementType.METHOD, ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)

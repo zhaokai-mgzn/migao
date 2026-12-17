@@ -38,7 +38,7 @@ public class MaterialShortageController {
      * @param limit    行数上限（缺省 50；&lt;1 或非整数 ⇒ 400）
      * @param asOf     基准日（{@code YYYY-MM-DD}；缺省取业务「今天」{@code Asia/Shanghai}）
      */
-    @RequirePermission("product:list")
+    @RequirePermission(value = "product:view", legacy = {"product:list"})
     @GetMapping("/shortage")
     public ApiResponse<MaterialShortageView> shortage(
             @RequestParam(required = false) String statuses,

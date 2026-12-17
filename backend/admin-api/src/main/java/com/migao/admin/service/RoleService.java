@@ -377,6 +377,7 @@ public class RoleService {
         return switch (roleCode) {
             case "admin" -> List.of("*");
             case "operator" -> List.of(
+                    "product:view", "product:manage", "customer:manage", "inbound:manage", "production:manage", "finance:manage", "employee:view", "agent:session:view", "after_sales:manage",
                     "order:manage",  // RBAC v2（#10023）两态码
                     "dashboard:view",
                     "order:list", "order:detail", "order:refund",
@@ -427,6 +428,7 @@ public class RoleService {
                     // 注意：不含 system:manage —— 角色管理/企业信息/系统设置归 admin 专属（越权守卫）
             );
             case "product_manager" -> List.of(
+                    "product:view", "product:manage",
                     "dashboard:view",
                     // issue #5291：历史岗位（无 roles 行，仅回退口径）原持 `product:category` /
                     // `processing:manage` ⇒ 同批回填两个读码，否则拆码会把它的生产/分类面**收权**
@@ -446,6 +448,8 @@ public class RoleService {
             // **零权限**（连「经营看板」都看不见）。码集**逐字取自** `RegistrationService` 的
             // 对应默认列表（不增不减），逐角色码的一致性由判据 14 穷举守住。
             case "customer_service" -> List.of(
+                    "product:manage",
+                    "product:view", "after_sales:manage", "agent:session:view", "production:manage",
                     "order:manage",  // RBAC v2（#10023）两态码
                     "dashboard:view", "order:list", "order:detail", "customer:view", "agent:session",
                     "processing:view", "inbound:view", "after_sales:view", "knowledge:view",
@@ -466,6 +470,7 @@ public class RoleService {
                     "order:update"
             );
             case "sales" -> List.of(
+                    "product:view", "production:manage",
                     "order:manage",  // RBAC v2（#10023）两态码
                     "dashboard:view", "product:list", "order:list", "order:detail", "customer:view",
                     "processing:view", "inbound:view",
@@ -477,6 +482,7 @@ public class RoleService {
                     "order:create"
             );
             case "finance" -> List.of(
+                    "production:manage", "finance:manage",
                     "order:view",  // RBAC v2（#10023）两态码
                     "dashboard:view", "order:list", "order:detail", "finance:view",
                     "processing:view", "inbound:view", "finance:create",
@@ -492,6 +498,7 @@ public class RoleService {
             // 补**读 + 写**两码：读码决定菜单可见性（节点码 = `knowledge:view`），
             // 写码把守创建/编辑/删除/发布/归档（`KnowledgeCardController` 等）。
             case "knowledge_editor" -> List.of(
+                    "product:view",
                     "dashboard:view",
                     "product:list",
                     "knowledge:view",

@@ -16,19 +16,19 @@ import AccessDenied from '@/components/common/AccessDenied'
 // 后端仍会 403 拒绝无权限请求，此处仅优化体验避免空白/报错页）。
 // 顺序敏感：更具体的子路径放在前面。
 const ROUTE_PERMISSION_MAP: Array<{ prefix: string; code: string }> = [
-  { prefix: '/chat', code: 'agent:session' },
+  { prefix: '/chat', code: 'agent:session:view' },
   // issue #5977：`/agent-workspace` 子树（根 = 重定向占位页 / `sessions` = 会话监控 / `human-sessions`
   // = 在线接待）**整棵同域同一码** —— 该域（含 `/chat`）唯一的权限码就是 `agent:session`
   //（菜单节点「在线接待」的码 = `AgentSessionController` 的类级码）⇒ 一条**父前缀**覆盖三个路径，
   // 不必逐条登记（子路径与父前缀**同码**，故不触发判据 11① 的遮蔽）。
   // 此前只有 `/chat` 一项 ⇒ 销售（无 `agent:session`）直达 `/agent-workspace/human-sessions`
   // 不被 403 拦截（#5977 的现场形态）。
-  { prefix: '/agent-workspace', code: 'agent:session' },
+  { prefix: '/agent-workspace', code: 'agent:session:view' },
   // issue #5246：售后工单页是**读**页（建单/改状态是页内动作，后端按写码 order:refund 拦截）
   // ⇒ 页面守卫改用读码 after_sales:view，与 config/menu.ts 的节点码、后端 @RequirePermission 同源。
   { prefix: '/after-sales', code: 'after_sales:view' },
   { prefix: '/orders', code: 'order:view' },  // RBAC v2（#10023）：读码两态化；旧码由 usePermission 的别名兼容
-  { prefix: '/products', code: 'product:list' },
+  { prefix: '/products', code: 'product:view' },
   // issue #5291：分类读端点改挂读码 `product:category:view` ⇒ 页面守卫同码
   //（增删改分类仍由后端 `product:category` 拦，前端不重复表达写权限）。
   { prefix: '/categories', code: 'product:category:view' },
@@ -99,7 +99,7 @@ const ROUTE_PERMISSION_MAP: Array<{ prefix: string; code: string }> = [
   { prefix: '/stocktakes', code: 'stock:view' },
   // 出库单（V194 / issue #7750 / 改码 issue #8087）：同上，`stock:view`
   { prefix: '/outbound-orders', code: 'stock:view' },
-  { prefix: '/employees', code: 'employee:list' },
+  { prefix: '/employees', code: 'employee:view' },
   // 🔴 2026-10-09（issue #6580）：`/settings/params`（原「参数总览」一级项）是**旧入口兼容**前缀
   // —— 该一级项已撤掉（内容回到 `/settings` 页内的配置域）⇒ 路由保留、守卫码取新入口的页面码。
   // ⚠️ 必须排在父前缀 `/settings` **之前**（`find()` + `startsWith`；否则它是永不命中的死条目 ⇒ 判据 11① 判红）。

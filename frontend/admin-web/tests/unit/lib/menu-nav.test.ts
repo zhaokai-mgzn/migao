@@ -839,6 +839,8 @@ describe('权限过滤的端到端口径（可见项 key 集合，逐条精确�
         // 🔴 issue #8087（裁定 C）：本权限集只有 `inbound:view` ⇒ 供应商/采购/盘点/出库**都不在**
         //（它们各自要 `supplier:view` / `purchase:view` / `stock:view`）
         'production-board',
+        // RBAC v2：processing:manage 隐含 processing:view ⇒ 批量派单（节点码 processing:view）可见
+        'production-pool',
         'inbound-orders',
         'production-remnants',
         // 2026-11-06：计件工资已移入「财务」组 ⇒ 组序上排在仓储/物料之后
@@ -853,9 +855,9 @@ describe('权限过滤的端到端口径（可见项 key 集合，逐条精确�
       ['inbound-orders', 'notifications'],
     ],
     [
-      '只有 processing:manage ⇒ 入库单**不在**（inbound:view 是独立门禁）；生产组整组消失、仓储组只剩余料台账（#5699 P4）',
+      '只有 processing:manage ⇒ 入库单**不在**（inbound:view 是独立门禁）；生产组只剩批量派单（manage 隐含 view）、仓储组只剩余料台账（#5699 P4）',
       { permissions: ['processing:manage'] },
-      ['production-remnants', 'notifications'],
+      ['production-pool', 'production-remnants', 'notifications'],
     ],
     [
       '只持生产**读**码 production:view ⇒ 作业看板/计件工资/一级项「企业基础设置」（#6580）在；批量派单/余料/省料**不在**',

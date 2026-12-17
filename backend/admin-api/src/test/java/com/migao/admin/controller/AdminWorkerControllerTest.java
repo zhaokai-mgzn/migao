@@ -53,7 +53,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p><b>为什么不改 `POST /api/admin/users`</b>：那条路径强制 phone 非空、会走岗位/权限快照与
  * `user_roles` 关联 —— 工人**不是员工**（无菜单权限、无登录用户名、不进后台），
- * 把它塞进员工语义只会污染两侧。本单新开一条**语义明确**的路径，权限码复用 `employee:create`
+ * 把它塞进员工语义只会污染两侧。本单新开一条**语义明确**的路径，权限码复用 `employee:manage`
  * （不新增权限码：新增要迁移 + 全租户回填，属过度建设）。</p>
  *
  * <p><b>安全面</b>：本类断言新入口落在 `/api/admin/**` 面内且每个处理器都带 `@RequirePermission`
@@ -129,7 +129,7 @@ class AdminWorkerControllerTest {
     }
 
     @Test
-    @DisplayName("设工人端菜单（#6788）：PUT /{id}/pages ⇒ 200 + 回显 workerPages，且带 employee:create")
+    @DisplayName("设工人端菜单（#6788）：PUT /{id}/pages ⇒ 200 + 回显 workerPages，且带 employee:manage")
     void updateWorkerPagesEndpointReturnsTheRestriction() throws Exception {
         when(workerAdminService.updateWorkerPages(eq("w-1"), any()))
                 .thenReturn(workerWithPages("[\"report\",\"cut_calc\"]"));
@@ -148,7 +148,7 @@ class AdminWorkerControllerTest {
                 .getDeclaredMethod("updateWorkerPages", String.class, Map.class)
                 .getAnnotation(RequirePermission.class).value())
                 .as("与建号 / 重置 PIN 同档写权限（不新增权限码）")
-                .isEqualTo("employee:create");
+                .isEqualTo("employee:manage");
     }
 
     @Test
@@ -173,7 +173,7 @@ class AdminWorkerControllerTest {
     }
 
     @Test
-    @DisplayName("⑦ #8337 改岗位：PUT /{id}/position ⇒ 200 + 回显岗位与新菜单；权限 employee:create")
+    @DisplayName("⑦ #8337 改岗位：PUT /{id}/position ⇒ 200 + 回显岗位与新菜单；权限 employee:manage")
     void updateWorkerPositionReturnsTheDerivedMenu() throws Exception {
         User moved = worker("w-1", "W-1001", "张三");
         moved.setPosition("仓管");
@@ -193,7 +193,7 @@ class AdminWorkerControllerTest {
                 .getDeclaredMethod("updateWorkerPosition", String.class, Map.class)
                 .getAnnotation(RequirePermission.class).value())
                 .as("与建号 / 页面收窄同档写权限（不新增权限码）")
-                .isEqualTo("employee:create");
+                .isEqualTo("employee:manage");
     }
 
     @Test
@@ -212,7 +212,7 @@ class AdminWorkerControllerTest {
     }
 
     @Test
-    @DisplayName("#7749/#9822 绑定工序（旧单值 payload）：PUT /{id}/operation ⇒ 200 + 回显；权限 employee:create")
+    @DisplayName("#7749/#9822 绑定工序（旧单值 payload）：PUT /{id}/operation ⇒ 200 + 回显；权限 employee:manage")
     void updateWorkerOperationReturnsTheBinding() throws Exception {
         User bound = worker("w-1", "W-1001", "张三");
         bound.setWorkerOperations("[\"韩褶\"]");
@@ -232,7 +232,7 @@ class AdminWorkerControllerTest {
                 .getDeclaredMethod("updateWorkerOperation", String.class, Map.class)
                 .getAnnotation(RequirePermission.class).value())
                 .as("与建号 / 页面收窄同档写权限（不新增权限码）")
-                .isEqualTo("employee:create");
+                .isEqualTo("employee:manage");
     }
 
     @Test
@@ -367,7 +367,7 @@ class AdminWorkerControllerTest {
     }
 
     @Test
-    @DisplayName("权限码复用既有员工域码（employee:create / employee:list），不新增权限码")
+    @DisplayName("权限码复用既有员工域码（employee:manage / employee:view），不新增权限码")
     void permissionCodesReuseEmployeeDomain() throws Exception {
         RequestMapping classMapping = AdminWorkerController.class.getAnnotation(RequestMapping.class);
         assertThat(classMapping.value()).contains("/api/admin/workers");
@@ -375,12 +375,12 @@ class AdminWorkerControllerTest {
         Method create = AdminWorkerController.class.getDeclaredMethod("createWorker", Map.class);
         Method list = AdminWorkerController.class.getDeclaredMethod("listWorkers", long.class, long.class,
                 String.class, String.class);
-        assertThat(create.getAnnotation(RequirePermission.class).value()).isEqualTo("employee:create");
-        assertThat(list.getAnnotation(RequirePermission.class).value()).isEqualTo("employee:list");
+        assertThat(create.getAnnotation(RequirePermission.class).value()).isEqualTo("employee:manage");
+        assertThat(list.getAnnotation(RequirePermission.class).value()).isEqualTo("employee:view");
 
-        // 重置 PIN 与建号**同档写权限**（issue #6432）：只读角色（仅 employee:list）不得拿到重置口
+        // 重置 PIN 与建号**同档写权限**（issue #6432）：只读角色（仅 employee:view）不得拿到重置口
         Method resetPin = AdminWorkerController.class.getDeclaredMethod("resetPin", String.class, Map.class);
-        assertThat(resetPin.getAnnotation(RequirePermission.class).value()).isEqualTo("employee:create");
+        assertThat(resetPin.getAnnotation(RequirePermission.class).value()).isEqualTo("employee:manage");
     }
 
     @Test

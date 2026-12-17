@@ -44,7 +44,7 @@ public class WarehouseController {
 
     /** 建仓：`POST /api/admin/warehouses`（`isDefault` 为真时把旧的默认仓取消）。 */
     @PostMapping("/warehouses")
-    @RequirePermission("inbound:create")
+    @RequirePermission(value = "inbound:manage", legacy = {"inbound:create"})
     public ApiResponse<Warehouse> createWarehouse(@RequestBody WarehouseCreateRequest request) {
         Long tenantId = TenantContext.getTenantId();
         log.info("[warehouse] 建仓请求 code={} default={}", request.getCode(), request.getIsDefault());
@@ -57,7 +57,7 @@ public class WarehouseController {
      * <p>库里守恒：同一批次行只改归属仓、不改数量；缸号随行不丢。</p>
      */
     @PostMapping("/stock-transfers")
-    @RequirePermission("inbound:create")
+    @RequirePermission(value = "inbound:manage", legacy = {"inbound:create"})
     public ApiResponse<StockTransferView> transfer(@RequestBody StockTransferRequest request) {
         Long tenantId = TenantContext.getTenantId();
         log.info("[transfer] 调拨请求 from={} to={} lines={}",

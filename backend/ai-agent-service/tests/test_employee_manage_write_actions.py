@@ -152,7 +152,7 @@ class TestPermissionUsesTheExistingDeclaration:
     """判据 ②（权限那一半）：码取 admin-api 注解，不自己判角色。"""
 
     def test_required_permissions_covers_both_endpoints(self):
-        assert set(EmployeeManageTool.required_permissions) == {"employee:list", "employee:create"}, (
+        assert set(EmployeeManageTool.required_permissions) == {"employee:view", "employee:manage"}, (
             "`required_permissions` 必须与 `AdminUserController` 的端点注解对齐："
             "类级/读端点 `employee:list`、`POST` 与 `PUT` 端点 `employee:create`"
         )
@@ -169,7 +169,7 @@ class TestPermissionUsesTheExistingDeclaration:
                 name="王五", phone="13812345678", password="Abc123456", role="agent",
             )
         assert result.success is False, "只持 `employee:list` 也建号成功 ⇒ 读码冒充写码"
-        assert "employee:create" in result.message, (
+        assert "employee:manage" in result.message, (
             f"拒绝文案没具名缺哪个码（现取 message={result.message!r}）⇒ 用户不知道该开哪项权限"
         )
         mock_client.post.assert_not_awaited()
@@ -177,7 +177,7 @@ class TestPermissionUsesTheExistingDeclaration:
     async def test_write_permission_cannot_query(self, tool, mock_client):
         with patch("app.tools.employee_manage.get_admin_api_client", return_value=mock_client):
             result = await tool.execute(context=WRITE_ONLY, action="list")
-        assert result.success is False and "employee:list" in result.message
+        assert result.success is False and "employee:view" in result.message
 
 
 class TestConfirmationGateIsTheSharedOne:

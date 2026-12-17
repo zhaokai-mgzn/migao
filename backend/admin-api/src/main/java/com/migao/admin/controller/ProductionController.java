@@ -237,7 +237,7 @@ public class ProductionController {
      */
     @AuditLog(action = "instantiate", resourceType = "production")
     @PostMapping("/orders/{orderId}/instantiate")
-    @RequirePermission("production:execute")
+    @RequirePermission(value = "production:manage", legacy = {"production:execute"})
     public ApiResponse<Map<String, Object>> instantiate(@PathVariable String orderId,
                                                         @RequestBody(required = false) Map<String, Object> body) {
         return ApiResponse.success(productionService.instantiate(
@@ -318,7 +318,7 @@ public class ProductionController {
     @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     @AuditLog(action = "ship", resourceType = "production")
     @PostMapping("/orders/{orderId}/ship")
-    @RequirePermission("production:execute")
+    @RequirePermission(value = "production:manage", legacy = {"production:execute"})
     public ApiResponse<Map<String, Object>> ship(
             @PathVariable String orderId,
             @RequestBody Map<String, String> body,
@@ -615,7 +615,7 @@ public class ProductionController {
      */
     @AuditLog(action = "report", resourceType = "production")
     @PostMapping("/orders/{orderId}/operations/{operationId}/report")
-    @RequirePermission("production:execute")
+    @RequirePermission(value = "production:manage", legacy = {"production:execute"})
     public ApiResponse<Map<String, Object>> report(
             @PathVariable String orderId,
             @PathVariable String operationId,

@@ -30,6 +30,16 @@
       "order:refund",
       "order:view",
       "order:manage",
+      "product:view",
+      "product:manage",
+      "customer:manage",
+      "inbound:manage",
+      "production:manage",
+      "finance:manage",
+      "employee:view",
+      "employee:manage",
+      "agent:session:view",
+      "after_sales:manage",
       "after_sales:view",
       "customer:view",
       "customer:create",
@@ -69,6 +79,16 @@
       "order:refund",
       "order:view",
       "order:manage",
+      "product:view",
+      "product:manage",
+      "customer:manage",
+      "inbound:manage",
+      "production:manage",
+      "finance:manage",
+      "employee:view",
+      "employee:manage",
+      "agent:session:view",
+      "after_sales:manage",
       "after_sales:view",
       "customer:view",
       "customer:create",
@@ -95,6 +115,9 @@
       "production:execute": "生产执行",
       "production:inspect": "质检录入",
       "inbound:view": "入库单查看",
+      "supplier:view": "供应商查看",
+      "purchase:view": "采购单查看",
+      "stock:view": "库存单证查看",
       "inbound:create": "入库单操作",
       "knowledge:manage": "知识库管理",
       "knowledge:view": "知识库查看",
@@ -103,6 +126,18 @@
       "order:update": "订单操作",
       "order:create": "新增订单",
       "order:refund": "订单退款",
+      "order:view": "订单查看",
+      "order:manage": "订单管理",
+      "product:view": "商品查看",
+      "product:manage": "商品维护",
+      "customer:manage": "客户维护",
+      "inbound:manage": "入库单操作",
+      "production:manage": "生产执行",
+      "finance:manage": "财务操作",
+      "employee:view": "员工列表",
+      "employee:manage": "员工维护",
+      "agent:session:view": "会话监控",
+      "after_sales:manage": "售后操作",
       "after_sales:view": "售后查看",
       "customer:view": "客户管理",
       "customer:create": "客户维护",
@@ -114,12 +149,7 @@
       "employee:list": "员工列表",
       "employee:create": "新增员工",
       "system:view": "岗位权限查看",
-      "system:manage": "系统管理",
-      "supplier:view": "供应商查看",
-      "purchase:view": "采购单查看",
-      "stock:view": "库存单证查看",
-      "order:view": "订单查看",
-      "order:manage": "订单管理"
+      "system:manage": "系统管理"
     }
   },
   "roles": {
@@ -128,9 +158,11 @@
         "*"
       ],
       "customer_service": [
+        "after_sales:manage",
         "after_sales:view",
         "agent:session",
         "agent:session:manage",
+        "agent:session:view",
         "customer:view",
         "dashboard:view",
         "inbound:view",
@@ -141,19 +173,28 @@
         "order:refund",
         "order:update",
         "processing:view",
-        "production:execute"
+        "product:manage",
+        "product:view",
+        "production:execute",
+        "production:manage"
       ],
       "operator": [
+        "after_sales:manage",
         "after_sales:view",
         "agent:session",
         "agent:session:manage",
+        "agent:session:view",
         "customer:create",
+        "customer:manage",
         "customer:view",
         "dashboard:view",
         "employee:list",
+        "employee:view",
         "finance:create",
+        "finance:manage",
         "finance:view",
         "inbound:create",
+        "inbound:manage",
         "inbound:view",
         "knowledge:view",
         "order:create",
@@ -169,7 +210,10 @@
         "product:category:view",
         "product:create",
         "product:list",
+        "product:manage",
+        "product:view",
         "production:execute",
+        "production:manage",
         "production:view",
         "purchase:view",
         "stock:view",
@@ -185,19 +229,23 @@
         "order:manage",
         "processing:view",
         "product:list",
-        "production:execute"
+        "product:view",
+        "production:execute",
+        "production:manage"
       ],
       "finance": [
         "customer:view",
         "dashboard:view",
         "finance:create",
+        "finance:manage",
         "finance:view",
         "inbound:view",
         "order:detail",
         "order:list",
         "order:view",
         "processing:view",
-        "production:execute"
+        "production:execute",
+        "production:manage"
       ],
       "product_manager": [
         "dashboard:view",
@@ -207,13 +255,16 @@
         "product:category:view",
         "product:create",
         "product:list",
+        "product:manage",
+        "product:view",
         "production:view"
       ],
       "knowledge_editor": [
         "dashboard:view",
         "knowledge:manage",
         "knowledge:view",
-        "product:list"
+        "product:list",
+        "product:view"
       ],
       "inspector": [
         "production:inspect",
@@ -225,16 +276,22 @@
         "*"
       ],
       "operator": [
+        "after_sales:manage",
         "after_sales:view",
         "agent:session",
         "agent:session:manage",
+        "agent:session:view",
         "customer:create",
+        "customer:manage",
         "customer:view",
         "dashboard:view",
         "employee:list",
+        "employee:view",
         "finance:create",
+        "finance:manage",
         "finance:view",
         "inbound:create",
+        "inbound:manage",
         "inbound:view",
         "knowledge:view",
         "order:create",
@@ -250,7 +307,10 @@
         "product:category:view",
         "product:create",
         "product:list",
+        "product:manage",
+        "product:view",
         "production:execute",
+        "production:manage",
         "production:view",
         "purchase:view",
         "stock:view",
@@ -264,12 +324,16 @@
         "product:category:view",
         "product:create",
         "product:list",
+        "product:manage",
+        "product:view",
         "production:view"
       ],
       "customer_service": [
+        "after_sales:manage",
         "after_sales:view",
         "agent:session",
         "agent:session:manage",
+        "agent:session:view",
         "customer:view",
         "dashboard:view",
         "inbound:view",
@@ -280,7 +344,10 @@
         "order:refund",
         "order:update",
         "processing:view",
-        "production:execute"
+        "product:manage",
+        "product:view",
+        "production:execute",
+        "production:manage"
       ],
       "sales": [
         "customer:view",
@@ -292,25 +359,30 @@
         "order:manage",
         "processing:view",
         "product:list",
-        "production:execute"
+        "product:view",
+        "production:execute",
+        "production:manage"
       ],
       "finance": [
         "customer:view",
         "dashboard:view",
         "finance:create",
+        "finance:manage",
         "finance:view",
         "inbound:view",
         "order:detail",
         "order:list",
         "order:view",
         "processing:view",
-        "production:execute"
+        "production:execute",
+        "production:manage"
       ],
       "knowledge_editor": [
         "dashboard:view",
         "knowledge:manage",
         "knowledge:view",
-        "product:list"
+        "product:list",
+        "product:view"
       ],
       "inspector": [
         "production:inspect",
@@ -345,12 +417,12 @@
     "frontend": {
       "经营报表": "dashboard:view",
       "客户服务": null,
-      "在线接待": "agent:session",
+      "在线接待": "agent:session:view",
       "售后工单": "after_sales:view",
       "知识库": "knowledge:view",
       "订单/商品": null,
       "销售订单": "order:view",
-      "商品管理": "product:list",
+      "商品管理": "product:view",
       "价格本": "order:list",
       "客户列表": "customer:view",
       "生产管理": null,
@@ -374,18 +446,18 @@
       "采购单": "purchase:view",
       "供应商": "supplier:view",
       "组织管理": null,
-      "员工管理": "employee:list",
+      "员工管理": "employee:view",
       "岗位权限": "system:view",
       "企业基础设置": "production:view",
       "通知中心": null
     },
     "controller": {
       "经营报表": "dashboard:view",
-      "在线接待": "agent:session",
+      "在线接待": "agent:session:view",
       "售后工单": "after_sales:view",
       "知识库": "knowledge:view",
       "销售订单": "order:view",
-      "商品管理": "product:list",
+      "商品管理": "product:view",
       "价格本": "order:list",
       "客户列表": "customer:view",
       "订单详情": "order:detail",
@@ -404,20 +476,20 @@
       "计件工资": "production:view",
       "采购单": "purchase:view",
       "供应商": "supplier:view",
-      "员工管理": "employee:list",
+      "员工管理": "employee:view",
       "岗位权限": "system:view",
       "企业基础设置（经营域）": "system:manage",
-      "新增员工": "employee:create",
-      "加工单操作": "processing:update",
-      "入库单操作": "inbound:create"
+      "新增员工": "employee:manage",
+      "加工单操作": "processing:manage",
+      "入库单操作": "inbound:manage"
     },
     "auth": {
       "经营报表": "dashboard:view",
-      "在线接待": "agent:session",
+      "在线接待": "agent:session:view",
       "售后工单": "after_sales:view",
       "知识库": "knowledge:view",
       "销售订单": "order:view",
-      "商品管理": "product:list",
+      "商品管理": "product:view",
       "价格本": "order:list",
       "客户列表": "customer:view",
       "作业单": "production:view",
@@ -436,7 +508,7 @@
       "采购单": "purchase:view",
       "供应商": "supplier:view",
       "企业基础设置": "production:view",
-      "员工管理": "employee:list",
+      "员工管理": "employee:view",
       "岗位权限": "system:view"
     },
     "user": {}
@@ -458,7 +530,7 @@
       "key": "human-sessions",
       "name": "在线接待",
       "path": "/agent-workspace/human-sessions",
-      "code": "agent:session"
+      "code": "agent:session:view"
     },
     {
       "key": "after-sales",
@@ -488,7 +560,7 @@
       "key": "products",
       "name": "商品管理",
       "path": "/products",
-      "code": "product:list"
+      "code": "product:view"
     },
     {
       "key": "price-books",
@@ -632,7 +704,7 @@
       "key": "employees",
       "name": "员工管理",
       "path": "/employees",
-      "code": "employee:list"
+      "code": "employee:view"
     },
     {
       "key": "roles",
@@ -656,11 +728,11 @@
   "route_guard": [
     [
       "/chat",
-      "agent:session"
+      "agent:session:view"
     ],
     [
       "/agent-workspace",
-      "agent:session"
+      "agent:session:view"
     ],
     [
       "/after-sales",
@@ -672,7 +744,7 @@
     ],
     [
       "/products",
-      "product:list"
+      "product:view"
     ],
     [
       "/categories",
@@ -772,7 +844,7 @@
     ],
     [
       "/employees",
-      "employee:list"
+      "employee:view"
     ],
     [
       "/settings/params",
@@ -824,9 +896,9 @@
       "key": "human-sessions",
       "name": "在线接待",
       "path": "/agent-workspace/human-sessions",
-      "gate": "agent:session",
+      "gate": "agent:session:view",
       "units": {
-        "agent:session": [
+        "agent:session:view": [
           "GET /api/admin/agent-sessions",
           "GET /api/admin/agent-sessions/{}"
         ]
@@ -866,9 +938,9 @@
       "key": "employees",
       "name": "员工管理",
       "path": "/employees",
-      "gate": "employee:list",
+      "gate": "employee:view",
       "units": {
-        "employee:list": [
+        "employee:view": [
           "GET /api/admin/roles/all",
           "GET /api/admin/users"
         ]
@@ -1026,9 +1098,9 @@
       "key": "products",
       "name": "商品管理",
       "path": "/products",
-      "gate": "product:list",
+      "gate": "product:view",
       "units": {
-        "product:list": [
+        "product:view": [
           "GET /api/admin/products"
         ]
       },
@@ -1151,7 +1223,7 @@
     "MULTI_READ_ENDPOINT_PAGES": 0,
     "READ_WRITE_EXCEPTIONS": 0,
     "ROLE_FALLBACK_DIVERGENCES": 0,
-    "AUTHORIZATION_CENSUS": 25,
+    "AUTHORIZATION_CENSUS": 34,
     "UNANNOTATED_ENDPOINTS": 35,
     "REGISTERED_RESIDUALS": 9,
     "A7_CODES_BEYOND_CATALOG": 0,

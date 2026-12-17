@@ -1771,12 +1771,10 @@ async def _curtain_calc_dimension_block(tool_name: str, args: dict, tool_call: d
 # 名称不一致**都红**（并有"处方码"负例证明它会红）。目录外的码（租户自定义权限）
 # **不编名字**，原样回显码本身（详见 `_inject_permission_scope`）。
 PERMISSION_LABELS = {
-    "dashboard:view": "仪表板查看",
-    "product:list": "商品管理",
+    "dashboard:view": "仪表板查看", "product:list": "商品管理",
     "product:create": "新增商品",
     "product:category": "商品分类",
-    "processing:manage": "加工管理",
-    "processing:view": "加工单查看",
+    "processing:manage": "加工管理", "processing:view": "加工单查看",
     "processing:update": "加工单操作",
     # 生产执行**写**码（issue #5699 的 I4）：名称逐字取 admin-api `RegistrationService` 的同码条目
     "production:execute": "生产执行",
@@ -1787,10 +1785,8 @@ PERMISSION_LABELS = {
     "inbound:create": "入库单操作",
     # 🔴 issue #8087（用户 2026-10-29 裁定 C）：`inbound:view` 拆出的三把读码，名称逐字取
     # admin-api RegistrationService/PermissionService 的同码条目（两处目录必须逐值相等）。
-    "supplier:view": "供应商查看",
-    "purchase:view": "采购单查看",
-    "stock:view": "库存单证查看",
-    "knowledge:manage": "知识库管理",
+    "supplier:view": "供应商查看", "purchase:view": "采购单查看",
+    "stock:view": "库存单证查看", "knowledge:manage": "知识库管理",
     # issue #5246：售后 / 知识库拆出**读**码 —— 镜像必须与 admin-api 权限目录逐码对齐
     # （判据：tests/test_permission_scope_injection.py 的两条「目录 ⊆ 标签」）。
     "after_sales:view": "售后查看",
@@ -1802,12 +1798,16 @@ PERMISSION_LABELS = {
     # issue #5291：三个域新增**读**码（名称逐字取 admin-api RegistrationService 的同码条目）。
     "product:category:view": "商品分类查看",
     "production:view": "生产查看",
-    "system:view": "岗位权限查看",
-    "finance:create": "财务操作",
+    "system:view": "岗位权限查看", "finance:create": "财务操作",
     "agent:session:manage": "会话操作",
     "order:list": "订单列表",
     "order:detail": "订单详情",
     "order:view": "订单查看", "order:manage": "订单管理",
+    "product:view": "商品查看", "product:manage": "商品维护",
+    "customer:manage": "客户维护", "inbound:manage": "入库单操作",
+    "production:manage": "生产执行", "finance:manage": "财务操作",
+    "employee:view": "员工列表", "employee:manage": "员工维护",
+    "agent:session:view": "会话监控", "after_sales:manage": "售后操作",
     "order:refund": "订单退款",
     "customer:view": "客户管理",
     "finance:view": "财务对账",

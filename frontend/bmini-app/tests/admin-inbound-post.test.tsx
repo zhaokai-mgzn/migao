@@ -11,7 +11,7 @@
  * ③ **过账按钮只对草稿出现**（已过账的单不出现按钮，给「已由谁何时过账」）；
  * ④ 二次确认：取消 ⇒ 一次都不调 PATCH；确认 ⇒ 恰好一次 + 参数逐字 `{action:'post'}`；
  * ⑤ **无权限有文案**：403 ⇒ 「无「入库过账」查看权限（需要权限码 inbound:view）」；
- *    写权限不足 ⇒ 「无「入库过账」过账权限（需要权限码 inbound:create）」且**不发请求**；
+ *    写权限不足 ⇒ 「无「入库过账」过账权限（需要权限码 inbound:manage）」且**不发请求**；
  * ⑥ 筛选：切「草稿」⇒ 列表请求带 `status=draft`。
  */
 import React from 'react'
@@ -186,7 +186,7 @@ describe('管理面②入库过账（issue #5654）', () => {
     fireEvent.click(await screen.findByTestId('inbound-post-btn-i1'))
     await waitFor(() =>
       expect(screen.getByTestId('inbound-notice').textContent).toBe(
-        '无「入库过账」过账权限（需要权限码 inbound:create）',
+        '无「入库过账」过账权限（需要权限码 inbound:manage）',
       ),
     )
     expect(mockPost).not.toHaveBeenCalled()

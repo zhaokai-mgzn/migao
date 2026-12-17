@@ -868,6 +868,16 @@ public class RegistrationService {
                 // RBAC v2（issue #10023）：订单模块两态码。旧码保留为 legacy（存量快照不重写）。
                 {"订单查看", "order:view", "order", "view", "查看订单列表与详情（只读）"},
                 {"订单管理", "order:manage", "order", "manage", "订单全部写操作（建单/改单/收款/退款/删单）"},
+                {"商品查看", "product:view", "product", "view", "查看商品列表与详情（只读）"},
+                {"商品维护", "product:manage", "product", "manage", "商品全部写操作（建品/分类/上下架/导入/删除）"},
+                {"客户维护", "customer:manage", "customer", "manage", "客户创建与维护（全部写操作）"},
+                {"入库单操作", "inbound:manage", "inbound", "manage", "入库/出库/采购/盘点/调拨全部写操作"},
+                {"生产执行", "production:manage", "production", "manage", "建加工单/报工/打印/发货（全部写操作）"},
+                {"财务操作", "finance:manage", "finance", "manage", "记账/收款/付款/审批全部写操作"},
+                {"员工列表", "employee:view", "employee", "view", "查看员工列表（只读）"},
+                {"员工维护", "employee:manage", "employee", "manage", "员工创建/编辑/重置密码/停用（全部写操作）"},
+                {"会话监控", "agent:session:view", "agent-session", "view", "查看会话列表与详情（只读）"},
+                {"售后操作", "after_sales:manage", "after-sales", "manage", "售后工单建单/改状态/退款（全部写操作）"},
                 // 售后查看（issue #5246）：售后工单的**读**码。此前工单列表/详情与建单/改状态
                 // 同用 order:refund，而 order:refund 是**处理退款**（写）语义 ⇒ 拆出读码后
                 // 「能看工单」与「能退款/建单」成为两件事（侧边栏节点也改用本码，见 config/menu.ts）。
@@ -938,6 +948,8 @@ public class RegistrationService {
         // 收窄方向可复算：`git diff` 里 finance/sales 列表**没有新增任何码**。
         attachDefaultPermissions(tenantId, adminRole, permissionByCode.keySet(), permissionByCode);
         attachDefaultPermissions(tenantId, csRole, List.of(
+                "product:manage",
+                "product:view", "after_sales:manage", "agent:session:view", "production:manage",
                 "order:manage",  // RBAC v2（#10023）两态码
                 "dashboard:view", "order:list", "order:detail", "customer:view", "agent:session",
                 "processing:view", "inbound:view", "after_sales:view", "knowledge:view",
@@ -949,6 +961,7 @@ public class RegistrationService {
                 // 🔴 issue #9893（人类 2026-12-15 裁定 B）：客服**确认收款** = 本职（说明与四源同步见 RoleService 同码）
                 "order:update"), permissionByCode);
         attachDefaultPermissions(tenantId, operatorRole, List.of(
+                "product:view", "product:manage", "customer:manage", "inbound:manage", "production:manage", "finance:manage", "employee:view", "agent:session:view", "after_sales:manage",
                 "order:manage",  // RBAC v2（#10023）两态码
                 "dashboard:view", "order:list", "order:detail", "order:refund",
                 "product:list", "product:create", "product:category", "product:category:view",
@@ -967,6 +980,7 @@ public class RegistrationService {
                 // issue #5699 的 I4：生产执行写码（同上，四个端点今日对运营就是放行的）
                 "production:execute"), permissionByCode);
         attachDefaultPermissions(tenantId, salesRole, List.of(
+                "product:view", "production:manage",
                 "order:manage",  // RBAC v2（#10023）两态码
                 "dashboard:view", "product:list", "order:list", "order:detail", "customer:view",
                 "processing:view", "inbound:view",
@@ -975,6 +989,7 @@ public class RegistrationService {
                 // issue #5988（人类 2026-10-02 裁定「应允许」）：销售下单 = 本职
                 "order:create"), permissionByCode);
         attachDefaultPermissions(tenantId, financeRole, List.of(
+                "production:manage", "finance:manage",
                 "order:view",  // RBAC v2（#10023）两态码
                 "dashboard:view", "order:list", "order:detail", "finance:view",
                 "processing:view", "inbound:view", "finance:create",
@@ -985,12 +1000,14 @@ public class RegistrationService {
 
         // ── P6（issue #5699 出口 (i)）：两个历史岗位码的默认码**逐值取自回退 switch**（不增不减）──
         attachDefaultPermissions(tenantId, productManagerRole, List.of(
+                "product:view", "product:manage",
                 "dashboard:view", "product:list", "product:create", "product:category",
                 "product:category:view", "processing:manage", "production:view",
                 "processing:view"), permissionByCode);
         // issue #5979（人类 2026-10-02 裁定「应允许」）：知识编辑**维护知识库**是本职 ⇒
         // 读码（菜单可见性 / 列表 / 检索）+ 写码（创建 / 编辑 / 删除 / 发布 / 归档）两码一起给。
         attachDefaultPermissions(tenantId, knowledgeEditorRole, List.of(
+                "product:view",
                 "dashboard:view", "product:list", "knowledge:view", "knowledge:manage"), permissionByCode);
         // issue #5652：质检员的默认码**逐值取自清单 `roles.seed.inspector`**（不增不减）——
         // `production:view`（生产面读）+ **`production:inspect`**（质检录入写，新码，只授给本岗位）。

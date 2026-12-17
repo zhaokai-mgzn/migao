@@ -946,10 +946,10 @@ class SecurityConfigTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.error.code").value("PERMISSION_DENIED"))
-                .andExpect(jsonPath("$.error.message").value(containsString("product:list")))
+                .andExpect(jsonPath("$.error.message").value(containsString("product:view")))
                 .andExpect(jsonPath("$.error.details[0].field").value("requiredPermission"))
-                .andExpect(jsonPath("$.error.details[0].message").value("product:list"))
-                .andExpect(jsonPath("$.suggestion").value(containsString("product:list")))
+                .andExpect(jsonPath("$.error.details[0].message").value("product:view"))
+                .andExpect(jsonPath("$.suggestion").value(containsString("product:view")))
                 .andExpect(jsonPath("$.suggestion").value(containsString("不要重复调用同一工具")));
 
         // 负向控制（本用例的承重判据）：旧实现命中 service 旁路 ⇒ getUserPermissions 一次都不被调用、

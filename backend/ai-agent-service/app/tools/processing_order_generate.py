@@ -37,7 +37,7 @@ class ProcessingOrderGenerateTool(BaseTool):
 
     # 权限码（admin-api 目录）：ProcessingOrderController 类级
     # `@RequirePermission("processing:update")`（生成/发加工/取消加工单）。
-    required_permissions = ["processing:update"]
+    required_permissions = ["processing:manage"]
     read_only = False
     # 已恢复接入（issue #4196：反转 #3917 的下线决策）：registry 注册 + order skill 工具绑定
     # + prompts/order.md 操作指引三处齐备；概念区分口径仍在（防混淆守则）。
