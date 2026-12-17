@@ -51,6 +51,7 @@ import {
   WORK_TYPE_LABELS,
   WORK_TYPES,
   applyReceipt,
+  applyOverviewRefresh,
   applyScan,
   canReport,
   initialState,
@@ -102,6 +103,8 @@ import {
   finishedInboundRows,
   finishedInboundSpec,
 } from '../../../utils/labels/finishedInbound'
+// 本套工序（全量只读展示，issue #10022）：形状归一在自己的纯函数里，页面只摆
+import { overviewGroups, overviewTotalCount } from '../../../utils/reportOverview'
 import { ROWS_LABEL_MISSING, renderRowsLabel } from '../../../utils/labels/rowsLabel'
 import { createH5CanvasFactory, SDK_UNAVAILABLE_HINT } from '../../../utils/inbound/labelPageKit'
 import { printRowsLabel } from '../../../utils/inbound/labelPrint'
@@ -365,7 +368,14 @@ export default function WorkerReportPage() {
     const selection = legacySelection(state)
     const qtyRaw = operation.qty
     const qty = qtyRaw === null || qtyRaw === undefined ? null : Number(qtyRaw)
-    setState((prev) => ({ ...prev, submitting: true, error: null }))
+    // 强提示要说的「这一笔报了什么」——在发请求前就定下来（回执里没有这些字段）
+    const submitted = {
+      name: operationName(operation),
+      qty: operation.qty,
+      unit: operation.unit,
+      workType: state.workType,
+    }
+    setState((prev) => ({ ...prev, submitting: true, error: null, submitError: null }))
     // 🔴 单写入口复用：`completeByScan` 是 bmini 报工写面的**唯一实现**
     // （守卫 tests/production-single-write-entry.test.ts）；本页只补「旧码选择」与三态两件事。
     const res = await completeByScan(
@@ -383,18 +393,32 @@ export default function WorkerReportPage() {
     if (res.success && res.data) {
       requestIdRef.current = ''
       setState((prev) =>
-        applyReceipt(prev, {
-          nextOperation: (res.data?.next_operation as any) ?? null,
-          nextAlternatives: Array.isArray(res.data?.next_alternatives)
-            ? (res.data.next_alternatives as any)
-            : [],
-          setCompleted: res.data?.set_completed ?? null,
-          setProgress: res.data?.set_progress ?? null,
-          finishedInbound: res.data?.finished_inbound ?? null,
-        }),
+        applyReceipt(
+          prev,
+          {
+            nextOperation: (res.data?.next_operation as any) ?? null,
+            nextAlternatives: Array.isArray(res.data?.next_alternatives)
+              ? (res.data.next_alternatives as any)
+              : [],
+            setCompleted: res.data?.set_completed ?? null,
+            setProgress: res.data?.set_progress ?? null,
+            finishedInbound: res.data?.finished_inbound ?? null,
+          },
+          undefined,
+          submitted,
+        ),
       )
       setMessage('')
-      Taro.showToast({ title: '已报工', icon: 'success' })
+      // 大字成功卡在卡内（见 render），toast 只是第二提示 —— 工人一眼能判「报上了」
+      Taro.showToast({ title: '报工成功', icon: 'success' })
+      // 🔴 回执里的 `set_overview` 是**写入前**那一份（后端正样透传）⇒ 若直接上屏，刚报的那道仍「待报工」。
+      //    成功后再读一次（只读、幂等）合并进度；读不到就保留原样 —— 已报上的事实不被读面失败推翻。
+      const submittedSetNo = view.set_no
+      void scanResolve(token).then((fresh) => {
+        if (!fresh.success || !fresh.data) return
+        if (fresh.data.set_no !== submittedSetNo) return
+        setState((prev) => applyOverviewRefresh(prev, fresh.data as unknown as ReportView))
+      })
       return
     }
     if (res.statusCode === 401) {
@@ -402,8 +426,9 @@ export default function WorkerReportPage() {
       setState({ ...initialState(null), mode: 'unauthorized' })
       return
     }
-    // 失败：保留幂等键（重试同一笔不重复计件）
-    setState((prev) => ({ ...prev, submitting: false, error: res.message || '报工失败，请重试' }))
+    // 失败：保留幂等键（重试同一笔不重复计件）；成功 / 失败**各有各的横幅**（不互相冒充）
+    const reason = res.message || '报工失败，请重试'
+    setState((prev) => ({ ...prev, submitting: false, error: reason, submitError: reason }))
   }, [state, token])
 
   const rescan = useCallback(() => {
@@ -467,6 +492,10 @@ export default function WorkerReportPage() {
   const showPicker = boundNames.length !== 1 && !state.view?.completed && candidates.length > 1
   const legacy = state.mode === 'select'
   const currentSet = legacySets(state.view).find((s) => s.set_id === state.selection.setId)
+  // 本套工序（**全量**只读，issue #10022）：2026-10-28 #7965 的“只显示自己那道”已被
+  // 2026-12-17 用户裁定反转 —— 工人要看得到整套还有哪几道；能不能报仍由服务端决定。
+  const overview = overviewGroups(state.view, boundNames)
+  const overviewCount = overviewTotalCount(overview)
 
   return (
     <View className='worker-report'>
@@ -687,7 +716,40 @@ export default function WorkerReportPage() {
             </View>
           ) : null}
 
-          {state.error ? (
+          {/* 🔴 报工成功的**强提示**（issue #10022，用户逐字「让工人一眼能知道是否报工成功了」）：
+              放在报工按钮上方（工人刚点完的位置），绿色大块 + 本笔内容 + 服务端给的下一步。
+              换一屏 / 再扫 ⇒ `lastSuccess` 归零（由状态机保证），不会把上一张的成功带到下一张。 */}
+          {state.lastSuccess ? (
+            <View className='worker-report__success' data-testid='worker-report-success'>
+              <Text className='worker-report__success-title'>✓ 报工成功</Text>
+              <Text className='worker-report__success-main' data-testid='worker-report-success-main'>
+                {state.lastSuccess.workTypeLabel && state.lastSuccess.workTypeLabel !== '正常'
+                  ? `${state.lastSuccess.workTypeLabel} · `
+                  : ''}
+                {state.lastSuccess.operationName} · {state.lastSuccess.qtyText}
+                {state.lastSuccess.unit ? ` ${state.lastSuccess.unit}` : ''}
+              </Text>
+              <Text className='worker-report__success-meta' data-testid='worker-report-success-meta'>
+                {state.lastSuccess.workerName || '当前工人'} · {state.lastSuccess.reportedAt} 已记上
+              </Text>
+              <Text className='worker-report__success-next' data-testid='worker-report-success-next'>
+                {state.lastSuccess.nextText}
+              </Text>
+            </View>
+          ) : null}
+
+          {/* 报工失败 = 独立的红块（「这一笔没有记上」）—— 与扫码失败的临时提示分开，不互相冒充 */}
+          {state.submitError ? (
+            <View className='worker-report__failure' data-testid='worker-report-failure'>
+              <Text className='worker-report__failure-title'>报工失败 · 这一笔没有记上</Text>
+              <Text className='worker-report__error' data-testid='worker-report-error'>
+                {state.submitError}
+              </Text>
+              <Text className='worker-report__failure-hint'>
+                请检查网络后点下面「报工」重试（同一笔不会重复计件）
+              </Text>
+            </View>
+          ) : state.error ? (
             <Text className='worker-report__error' data-testid='worker-report-error'>
               {state.error}
             </Text>
@@ -709,6 +771,59 @@ export default function WorkerReportPage() {
           <Button className='worker-report__ghost' data-testid='worker-report-rescan' onClick={rescan}>
             再扫一张
           </Button>
+
+          {/* 本套工序（issue #10022）：**全量**只读展示（本套 → 部位 → 每道工序的应做 / 已报 / 状态），
+              「我的工序」= 工人档案绑定的那几道（服务端 `worker_operations`）。
+              放在动作区**之后**：先把这一笔报完，再看整套还有哪几道 —— 不抢主按钮的位置。
+              旧码降级 / 服务端没给 `set_overview` ⇒ 整块不渲染（不摆空壳）。 */}
+          {overviewCount > 0 ? (
+            <View className='worker-report__overview' data-testid='worker-report-overview'>
+              <Text className='worker-report__overview-title'>
+                本套工序 · 共 {overviewCount} 道
+              </Text>
+              {overview.map((group, groupIndex) => (
+                <View
+                  className='worker-report__overview-group'
+                  key={group.key}
+                  data-testid={`worker-report-overview-position-${groupIndex}`}
+                >
+                  <Text className='worker-report__overview-position'>{group.name}</Text>
+                  {group.operations.map((row, rowIndex) => (
+                    <View
+                      className={
+                        row.done
+                          ? 'worker-report__overview-row is-done'
+                          : 'worker-report__overview-row'
+                      }
+                      key={row.key}
+                      data-testid={`worker-report-overview-op-${groupIndex}-${rowIndex}`}
+                    >
+                      <View className='worker-report__overview-name'>
+                        <Text className='worker-report__overview-op'>{row.name}</Text>
+                        {row.mine ? (
+                          <Text
+                            className='worker-report__overview-mine'
+                            data-testid={`worker-report-overview-mine-${groupIndex}-${rowIndex}`}
+                          >
+                            我的工序
+                          </Text>
+                        ) : null}
+                      </View>
+                      <Text className='worker-report__overview-qty'>
+                        应做 {row.qtyText}
+                        {row.unit ? ` ${row.unit}` : ''}
+                      </Text>
+                      <Text className='worker-report__overview-status'>{row.statusText}</Text>
+                      <Text className='worker-report__overview-done'>
+                        已报 {row.doneQtyText}
+                        {row.unit ? ` ${row.unit}` : ''}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ))}
+            </View>
+          ) : null}
         </View>
       ) : null}
 

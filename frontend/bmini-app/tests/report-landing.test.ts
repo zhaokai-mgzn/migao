@@ -339,12 +339,17 @@ describe('B4 落点真值 = `/b/report/`（issue #7906：手机端只留 /b 命�
     }
   })
 
-  it('B4 入口台账：报工页的发射方 = **扫码落地**一条（端内点击已随菜单移除），且 `via` 不含 `/w/`', () => {
+  it('B4 入口台账：报工页两条真入口 = 外扫落地 + 端内顶部扫码（2026-12-17 #10022），且 `via` 不含 `/w/`', () => {
     // 🔴 2026-10-27 用户裁定（issue #7920）：「把工人菜单页面的扫码报工菜单移除掉，直接用其他 app
-    // 的扫一扫功能替代」⇒ 工人首页那条登记**随之删除**（台账只许缩短）。报工页仍可达：
+    // 的扫一扫功能替代」⇒ 工人首页那条**菜单行卡**登记随之删除（台账只许缩短）。报工页仍可达：
     // 扫纸上的码 ⇒ 服务端 302 到 `/b/?t=` ⇒ 启动器 redirectTo。
+    // 🔴 2026-12-17 改判（issue #10022）：扫码回到**端内顶部常驻主按钮** ⇒ 台账**增**一条
+    // （`src/components/WorkerScanBar.tsx`，`navigateTo`）；菜单行卡仍不恢复。
     const entries = PAGE_ENTRY_LEDGER.filter((entry) => entry.route === REPORT_PAGE_ROUTE)
-    expect(entries.map((entry) => entry.from).sort()).toEqual(['src/app.tsx'])
+    expect(entries.map((entry) => entry.from).sort()).toEqual([
+      'src/app.tsx',
+      'src/components/WorkerScanBar.tsx',
+    ])
     for (const entry of entries) {
       expect(entry.via).not.toContain('/w/')
     }
@@ -353,6 +358,11 @@ describe('B4 落点真值 = `/b/report/`（issue #7906：手机端只留 /b 命�
     expect(landing?.nav).toBe('redirectTo')
     expect(landing?.via).toBe('reportLandingUrl')
     expect(codeOf('src/app.tsx')).toContain('reportLandingUrl(')
+    // 端内顶部扫码：真 `navigateTo` + 路由常量（不是让工人去用微信扫）
+    const inApp = entries.find((entry) => entry.from === 'src/components/WorkerScanBar.tsx')
+    expect(inApp?.nav).toBe('navigateTo')
+    expect(inApp?.via).toBe('REPORT_PAGE_ROUTE')
+    expect(codeOf('src/components/WorkerScanBar.tsx')).toContain('REPORT_PAGE_ROUTE')
   })
 })
 

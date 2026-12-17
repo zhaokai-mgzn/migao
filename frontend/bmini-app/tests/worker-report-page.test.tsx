@@ -1,4 +1,4 @@
-// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060
+// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078
 /**
  * 工人**扫码报工页**判据（issue #7812 P2a；页面 = `src/pages/worker/report/index.tsx`）。
  *
@@ -136,6 +136,86 @@ const FINISHED_INBOUND = {
     ],
   },
   quality: { result: 'rework', reason: '跳线' },
+}
+
+/**
+ * 本套工序的**全量**展示面（issue #10022）：两个部位、三道工序，其中「车被」是工人绑定的那道。
+ * 🔴 2026-10-28 的 #7965 曾让服务端只下发绑定那道；2026-12-17 用户改判 ⇒ 页面必须把「定型 / 精裁」
+ * （别人那道）也显示出来，同时仍只给「我的工序」打标。
+ */
+const OVERVIEW_VIEW: ReportView = {
+  ...MAIN_VIEW,
+  worker_operations: ['车被'],
+  set_overview: {
+    set_no: 2,
+    positions: [
+      {
+        order_item_id: 'item-1',
+        position_name: '布帘',
+        operations: [
+          { operation_id: 'op-1', logical_name: '车被', qty: 11, unit: '米', status: 'done', done_qty: 11 },
+          { operation_id: 'op-2', logical_name: '定型', qty: 11, unit: '米', status: 'pending', done_qty: 0 },
+        ],
+      },
+      {
+        order_item_id: 'item-2',
+        position_name: '纱帘',
+        operations: [
+          { operation_id: 'op-3', logical_name: '精裁', qty: 2, unit: '片', status: 'pending', done_qty: 0 },
+        ],
+      },
+    ],
+  },
+}
+
+/** 报工成功后的**读面刷新**（服务端状态；「车被」已报 11 ⇒ 已报工）。 */
+const FRESH_OVERVIEW: ReportView = {
+  ...OVERVIEW_VIEW,
+  set_overview: {
+    set_no: 2,
+    positions: [
+      {
+        order_item_id: 'item-1',
+        position_name: '布帘',
+        operations: [
+          { operation_id: 'op-1', logical_name: '车被', qty: 11, unit: '米', status: 'done', done_qty: 11 },
+          { operation_id: 'op-2', logical_name: '定型', qty: 11, unit: '米', status: 'pending', done_qty: 0 },
+        ],
+      },
+      {
+        order_item_id: 'item-2',
+        position_name: '纱帘',
+        operations: [
+          { operation_id: 'op-3', logical_name: '精裁', qty: 2, unit: '片', status: 'pending', done_qty: 0 },
+        ],
+      },
+    ],
+  },
+}
+
+/** 报工前的同一屏（三道都还「待报工」—— 用于钉「成功后刷新会把刚报那道翻成已报工」）。 */
+const PENDING_OVERVIEW: ReportView = {
+  ...OVERVIEW_VIEW,
+  set_overview: {
+    set_no: 2,
+    positions: [
+      {
+        order_item_id: 'item-1',
+        position_name: '布帘',
+        operations: [
+          { operation_id: 'op-1', logical_name: '车被', qty: 11, unit: '米', status: 'pending', done_qty: 0 },
+          { operation_id: 'op-2', logical_name: '定型', qty: 11, unit: '米', status: 'pending', done_qty: 0 },
+        ],
+      },
+      {
+        order_item_id: 'item-2',
+        position_name: '纱帘',
+        operations: [
+          { operation_id: 'op-3', logical_name: '精裁', qty: 2, unit: '片', status: 'pending', done_qty: 0 },
+        ],
+      },
+    ],
+  },
 }
 
 async function bootLoggedIn() {
@@ -373,5 +453,86 @@ describe('扫码报工页（issue #7812）', () => {
     expect(screen.getByTestId('worker-report-finished-label-hint').textContent).toContain('HTTPS')
     fireEvent.click(button)
     expect(mockPrintRows).not.toHaveBeenCalled()
+  })
+
+  it('⑩ 本套工序**全部**上屏（含别人那道 / 状态 / 我的工序标记）—— 不按绑定工序收窄', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({ success: true, data: OVERVIEW_VIEW })
+    await scanByManual('ab12cd34')
+
+    const overview = await screen.findByTestId('worker-report-overview')
+    const text = overview.textContent ?? ''
+    // 全量：两个部位、三道工序都在
+    expect(text).toContain('本套工序 · 共 3 道')
+    expect(text).toContain('布帘')
+    expect(text).toContain('纱帘')
+    expect(text).toContain('车被')
+    expect(text).toContain('定型') // 别人那道
+    expect(text).toContain('精裁') // 另一个部位那道
+    // 状态两态都在（已报 = 车被；待报 = 定型 / 精裁）
+    expect(text).toContain('已报工')
+    expect(text).toContain('待报工')
+    // 「我的工序」只标在绑定的那道（服务端 worker_operations）
+    expect(screen.getByTestId('worker-report-overview-mine-0-0').textContent).toContain('我的工序')
+    expect(screen.queryByTestId('worker-report-overview-mine-0-1')).toBeNull()
+    expect(screen.queryByTestId('worker-report-overview-mine-1-0')).toBeNull()
+  })
+
+  it('⑪ 报工成功 ⇒ 大号成功卡：本笔是什么 / 记在谁名下 / 服务端给的下一道', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({ success: true, data: MAIN_VIEW })
+    await scanByManual('ab12cd34')
+
+    mockComplete.mockResolvedValue({
+      success: true,
+      data: { next_operation: { operation_id: 'op-9', logical_name: '定型' }, set_completed: false },
+    })
+    fireEvent.click(await screen.findByTestId('worker-report-submit'))
+
+    const success = await screen.findByTestId('worker-report-success')
+    const text = success.textContent ?? ''
+    expect(text).toContain('报工成功')
+    expect(text).toContain('车被')
+    expect(text).toContain('11')
+    expect(text).toContain('张三') // 记在谁名下（服务端身份）
+    expect(text).toContain('定型') // 下一道只来自服务端回执
+    expect(screen.getByTestId('worker-report-success-next').textContent).toContain('下一道：定型')
+    // 第二提示（toast）也说成功
+    expect(Taro.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: '报工成功' }))
+  })
+
+  it('⑪′ 报工失败 ⇒ 红块说清「这一笔没有记上」+ 服务端原因；没有成功卡', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({ success: true, data: MAIN_VIEW })
+    await scanByManual('ab12cd34')
+
+    mockComplete.mockResolvedValue({ success: false, message: '网络超时' })
+    fireEvent.click(await screen.findByTestId('worker-report-submit'))
+
+    const failure = await screen.findByTestId('worker-report-failure')
+    expect(failure.textContent).toContain('这一笔没有记上')
+    expect(failure.textContent).toContain('网络超时')
+    expect(screen.queryByTestId('worker-report-success')).toBeNull()
+  })
+
+  it('⑫ 报工成功后再读一次 ⇒ 本套工序把刚报那道标成「已报工」（不留与成功卡矛盾的「待报工」）', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValueOnce({ success: true, data: PENDING_OVERVIEW })
+    await scanByManual('ab12cd34')
+    expect(screen.getByTestId('worker-report-overview-op-0-0').textContent).toContain('待报工')
+
+    mockComplete.mockResolvedValue({
+      success: true,
+      data: { next_operation: { operation_id: 'op-2', logical_name: '定型' }, set_completed: false },
+    })
+    mockResolve.mockResolvedValueOnce({ success: true, data: FRESH_OVERVIEW })
+    fireEvent.click(await screen.findByTestId('worker-report-submit'))
+
+    expect(await screen.findByTestId('worker-report-success')).toBeTruthy()
+    await waitFor(() =>
+      expect(screen.getByTestId('worker-report-overview-op-0-0').textContent).toContain('已报工'),
+    )
+    // 成功卡的事实源是写回执：读面刷新不得把它清掉
+    expect(screen.getByTestId('worker-report-success')).toBeTruthy()
   })
 })

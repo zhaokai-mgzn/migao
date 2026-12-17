@@ -13,6 +13,13 @@
 - 边界：订单取消（`cancel`）自带的退款流水不走本闸（本单不扩面，已登记）；前端发起入口同批落地：订单列表 / 订单详情收到 409 时就地打开申请弹窗（ref = 订单号）。
 - 判据：`backend/admin-api/src/test/java/com/migao/admin/service/DestructiveApprovalGateTest.java`（没批 ⇒ 409 且不落库 / 批了 ⇒ 放行 / 非管理员裁决 ⇒ 403）。
 
+### 工人端扫码回到小程序内：顶部常驻「扫一扫报工」+ 报工页展示本套全部工序 + 报工成功强提示（2026-12-17，issue #10022）
+
+- **扫码入口**：小程序工人工作台顶部新增**常驻**（sticky，不随菜单滚动消失）「扫一扫报工」主按钮；扫到纸上的码（`/s/` `/o/` 报工码、`/i/` 入库标签）**在小程序内**落到报工页 / 补打页，不再把人带进 H5 浏览器页。微信自带扫一扫要直开小程序仍需微信后台「扫普通链接二维码打开小程序」规则（文档已修正为生产域 `app.cytda.com`，并补 `/o/` 规则口径）。
+- **报工页全部工序**：本套 → 部位 → 每道工序的应做 / 已报 / 状态（已报工 / 待报工）全部上屏，不再按工人绑定工序收窄；工人绑定那道标「我的工序」。**能不能报**仍由服务端按绑定工序决定（写路径未变），精裁输出仍只给裁剪工。
+- **成功 / 失败一眼可判**：报工成功 ⇒ 报工按钮上方出现绿色大号成功卡（本笔工序 / 数量 / 记在谁名下 / 时刻 + 服务端回执给的「下一道 / 本套报完 / 多道待选」）；失败 ⇒ 红块「报工失败 · 这一笔没有记上」+ 原因 + 重试指引；换一张码即清空上一张的成功提示。
+- 判据：`frontend/bmini-app/tests/worker-scanbar.test.tsx`、`frontend/bmini-app/tests/report-overview.test.ts`、`frontend/bmini-app/tests/report-state.test.ts`、`frontend/bmini-app/tests/worker-report-page.test.tsx`、`frontend/bmini-app/tests/worker-home-page.test.tsx`、`frontend/bmini-app/tests/page-entry-reachability.test.ts`、`backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java`。
+- 用户侧未完成（照实登记）：微信后台 A 档规则 / 校验文件 / 服务器域名白名单（步骤见 `docs/deployment/wechat-mini-program-qr.md`）—— 未配时「微信自带扫一扫」仍会打开 H5，但**小程序内**顶部扫码不受影响。
 ### 工人档案行内动作收成 3 个：编辑 / 重置 PIN / 停用（2026-12-17，issue #10037）
 
 - 工人档案列表「操作」列从 8 个平铺动作（改工序 / 改姓名 / 设岗位 / 改菜单 / 开·关质检 / 开·关返工记录 / 重置 PIN / 停用）收成 **3 个**：**编辑** / **重置 PIN** / **停用·启用**（用户 2026-12-17：「工人档案的操作按钮太多了，能否简化」）。

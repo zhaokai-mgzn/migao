@@ -299,17 +299,26 @@ class ProductionScanServiceTest {
     }
 
     @Test
-    @DisplayName("#9822 多道绑定 ⇒ 本套工序总览只列他绑定的那几道（别人的活一条不列）")
-    void multiBoundOverviewOnlyListsHisOperations() {
+    @DisplayName("#10022 多道绑定 ⇒ 本套工序总览仍是**全量**（展示全部工序）；写面仍只认绑定的那几道")
+    void multiBoundOverviewListsAllOperationsButWritePathStaysBound() {
         stubNewTokenScan(ITEM_CLOTH, standardOps());
 
         Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT,
                 List.of("复烫", "打孔"));
 
-        assertThat(overviewPositions(result)).hasSize(1);
-        assertThat(overviewOperations(overviewPositions(result).get(0)))
-                .extracting(o -> String.valueOf(o.get("logical_name")))
-                .containsExactly("复烫");
+        assertThat(overviewPositions(result))
+                .as("全量部位（2026-12-17 用户裁定反转 #9822 / #7965 的展示收窄）")
+                .hasSize(2);
+        List<String> overviewNames = new ArrayList<>();
+        for (Map<String, Object> position : overviewPositions(result)) {
+            collectLogicalNames(position, overviewNames);
+        }
+        assertThat(overviewNames)
+                .as("本套工序里别人的活也要看得见")
+                .contains("精裁", "定型", "复烫");
+        assertThat(result.get("worker_operations"))
+                .as("写面（谁能报哪道）仍只认绑定集合 —— 展示全量不等于放开别人的活")
+                .isEqualTo(List.of("复烫", "打孔"));
     }
 
     @Test
@@ -327,30 +336,35 @@ class ProductionScanServiceTest {
                 .containsExactly("op-2", "op-3", "op-9");
     }
 
-    // ============================================================ ①″ 绑定工人只看自己的那道（issue #7965）
+    // ============================================================ ①″ 本套工序**全量**展示（issue #10022，反转 #7965）
 
     @Test
-    @DisplayName("#7965 绑定工人 ⇒ 本套工序只列他那一道（别人的活 / 没有这道工序的部位整行不出），精裁输出不出")
-    void boundWorkerOverviewListsOnlyHisOperation() {
+    @DisplayName("#10022 绑定工人 ⇒ 本套工序**全量**列出（别人的活也在）；精裁输出仍只给裁剪工")
+    void boundWorkerOverviewListsAllOperations() {
         stubNewTokenScan(ITEM_CLOTH, standardOps());
 
-        // 绑「复烫」：本套的复烫只在布帘（op-3）⇒ 纱帘那一行（精裁-纱）整行不出
+        // 绑「复烫」：写面仍只认他那道；读面（本套工序）必须把整套都摆出来
         Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, List.of("复烫"));
 
+        assertThat(operation(result).get("operation_id"))
+                .as("写面仍只给他自己的活（展示全量 ≠ 放开别人的活）")
+                .isEqualTo("op-3");
         List<Map<String, Object>> positions = overviewPositions(result);
-        assertThat(positions).as("没有这道工序的部位整行不出（不摆空分组）").hasSize(1);
-        assertThat(positions.get(0).get("order_item_id")).isEqualTo(ITEM_CLOTH);
+        assertThat(positions).as("两个部位都在（不再按绑定工序删部位）").hasSize(2);
         assertThat(overviewOperations(positions.get(0)))
-                .as("本套工序只剩他绑定的那道 —— 别人的活（精裁 / 定型 / 外帘打卷）一条都不列")
+                .as("布帘的**全部**工序都在 —— 精裁 / 定型 / 复烫 / 外帘打卷")
                 .extracting(o -> String.valueOf(o.get("operation_id")))
-                .containsExactly("op-3");
+                .containsExactly("op-1", "op-2", "op-3", "op-9");
+        assertThat(overviewOperations(positions.get(1)))
+                .extracting(o -> String.valueOf(o.get("operation_id")))
+                .containsExactly("op-4");
         assertThat(cutPlan(result))
-                .as("精裁输出是裁床的东西：绑的不是裁剪 ⇒ 不下发（页面据此不出区块）")
+                .as("精裁输出是裁床的东西：绑的不是裁剪 ⇒ 仍不下发（#7965 这一段未反转）")
                 .isEmpty();
     }
 
     @Test
-    @DisplayName("#7965 绑「裁剪」的工人 ⇒ 精裁输出照旧下发（本套工序只剩裁剪切的行）")
+    @DisplayName("#10022 绑「裁剪」的工人 ⇒ 精裁输出照旧下发，本套工序仍是全量")
     void boundCuttingWorkerStillSeesCutPlan() {
         List<ProcessingPositionOperation> ops = new ArrayList<>(standardOps());
         ops.add(op("op-0", ITEM_CLOTH, "布帘", "布艺遮光帘A", 0, "裁剪-布", "11", "0"));
@@ -363,14 +377,15 @@ class ProductionScanServiceTest {
         assertThat(cutPlan(result))
                 .as("裁床要「裁多长 × 几片」：绑定裁剪的工人必须看得到（本套两个部位各一行）")
                 .hasSize(2);
-        assertThat(overviewPositions(result)).hasSize(1);
+        assertThat(overviewPositions(result)).as("全量部位，不因绑定裁剪而只剩裁剪行").hasSize(2);
         assertThat(overviewOperations(overviewPositions(result).get(0)))
+                .as("op-0 是夹具里最后追加的 ⇒ 不与按 seq 排序的其它行比顺序")
                 .extracting(o -> String.valueOf(o.get("operation_id")))
-                .containsExactly("op-0");
+                .containsExactlyInAnyOrder("op-0", "op-1", "op-2", "op-3", "op-9");
     }
 
     @Test
-    @DisplayName("#7965 对照：不设工序 ⇒ 本套工序 / 精裁输出与改前逐字一致（零回归）")
+    @DisplayName("#10022 对照：不设工序 ⇒ 本套工序 / 精裁输出与改前逐字一致（零回归）")
     void unboundWorkerKeepsFullOverviewAndCutPlan() {
         stubNewTokenScan(ITEM_CLOTH, standardOps());
 
@@ -384,21 +399,32 @@ class ProductionScanServiceTest {
     }
 
     @Test
-    @DisplayName("#7965 类级：绑定工人的响应里**任何**带 logical_name 的行都只能是他那道（将来新增的键也逃不过）")
-    void boundWorkerResponseCarriesNoOtherOperationRows() {
+    @DisplayName("#10022 类级：绑定工人的**写面**（operation / alternatives / next_*）仍只含他绑定的那道")
+    void boundWorkerWritePathCarriesNoOtherOperationRows() {
         List<ProcessingPositionOperation> ops = new ArrayList<>(standardOps());
         ops.add(op("op-0", ITEM_CLOTH, "布帘", "布艺遮光帘A", 0, "裁剪-布", "11", "0"));
         stubNewTokenScan(ITEM_CLOTH, ops);
 
         Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, List.of("复烫"));
 
-        // 结构式判据（不点名具体键）：响应里所有「工序行」的 logical_name 必须只有他绑定的那道
-        // ⇒ 将来谁再往响应里塞一个新的工序清单键（候选 / 推荐 / 下一道…），只要带 logical_name 就会被这条抓住。
-        List<String> names = new ArrayList<>();
-        collectLogicalNames(result, names);
-        assertThat(names).as("防空跑：响应里确实有工序行").isNotEmpty();
-        assertThat(names)
-                .as("绑定工人不得在响应里看到别人的活（裁剪 / 精裁 / 定型 / 外帘打卷）")
+        // 正面证据：读面**确实**是全量（否则下面的“写面只有他”会退化成空断言）
+        List<String> overviewNames = new ArrayList<>();
+        for (Map<String, Object> position : overviewPositions(result)) {
+            collectLogicalNames(position, overviewNames);
+        }
+        assertThat(overviewNames)
+                .as("读面（本套工序）必须能看到别人的活 —— 用户 2026-12-17「把所有工序都展示出来」")
+                .contains("精裁", "定型", "复烫");
+
+        // 结构式判据（不点名具体键）：所有**可能被点成报工**的工序行只能是他那道
+        // ⇒ 将来谁再往写路径塞一个新的候选键，只要带 logical_name 就会被这条抓住。
+        List<String> writeNames = new ArrayList<>();
+        for (String key : List.of("operation", "next_operation", "alternatives", "next_alternatives")) {
+            collectLogicalNames(result.get(key), writeNames);
+        }
+        assertThat(writeNames).as("防空跑：写面确实有他这道").isNotEmpty();
+        assertThat(writeNames)
+                .as("绑定工人不得在写面看到别人的活（裁剪 / 精裁 / 定型 / 外帘打卷）")
                 .containsOnly("复烫");
     }
 
