@@ -27,7 +27,7 @@ const ROUTE_PERMISSION_MAP: Array<{ prefix: string; code: string }> = [
   // issue #5246：售后工单页是**读**页（建单/改状态是页内动作，后端按写码 order:refund 拦截）
   // ⇒ 页面守卫改用读码 after_sales:view，与 config/menu.ts 的节点码、后端 @RequirePermission 同源。
   { prefix: '/after-sales', code: 'after_sales:view' },
-  { prefix: '/orders', code: 'order:list' },
+  { prefix: '/orders', code: 'order:view' },  // RBAC v2（#10023）：读码两态化；旧码由 usePermission 的别名兼容
   { prefix: '/products', code: 'product:list' },
   // issue #5291：分类读端点改挂读码 `product:category:view` ⇒ 页面守卫同码
   //（增删改分类仍由后端 `product:category` 拦，前端不重复表达写权限）。

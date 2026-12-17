@@ -90,9 +90,8 @@ public class OrderController {
      *
      * GET /api/admin/orders?page=1&size=20&status=pending&keyword=xxx&followStatus=pending&hasProcessing=true&startDate=2025-01-01&endDate=2025-12-31
      */
-    // 订单**列表**页的第一屏契约：页面节点码 = 本端点生效码（`order:list`）。
-    // 菜单节点切到 `order:view` 要连同前端守卫/菜单兼容一起做 ⇒ 不在本片（见 #10023 的分片）。
-    @RequirePermission("order:list")
+    // 订单**列表**页的第一屏契约：页面节点码 = 本端点生效码（RBAC v2：order:view；旧码 order:list 走 legacy）。
+    @RequirePermission(value = "order:view", legacy = {"order:list"})
     @GetMapping
     public ApiResponse<PageResponse<OrderListResponse>> getOrders(
             @RequestParam(defaultValue = "1") long page,

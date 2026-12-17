@@ -1483,7 +1483,8 @@ public class AuthService {
         // 客户列表」定为同一组（开单链：卖什么 → 什么价 → 卖给谁 → 成交）。
         // ⚠️ 一条 add 一个 if（`_iter_menu_auth` 的解析形态；两个 add 塞一个 if 会让解析器只认第一条）。
         List<UserInfoResponse.MenuItem> orderProductChildren = new java.util.ArrayList<>();
-        if (isAll || permissions.contains("order:list")) {
+        // RBAC v2（#10023）：节点码 order:view；旧码 order:list 经兼容继续可见（存量快照不重写）
+        if (isAll || permissions.contains("order:view") || permissions.contains("order:list")) {
             orderProductChildren.add(menuItem("orders", "销售订单", "/orders"));
         }
         if (isAll || permissions.contains("product:list")) {

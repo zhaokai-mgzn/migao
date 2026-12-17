@@ -1042,8 +1042,8 @@
       {
         "controller": "com/migao/admin/controller/OrderController.java",
         "class": null,
-        "method": "order:list",
-        "effective": "order:list",
+        "method": "order:view",
+        "effective": "order:view",
         "imperative": []
       }
     ],

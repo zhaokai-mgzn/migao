@@ -467,8 +467,10 @@ def _iter_menu_controller(text: str):
 
 def _iter_menu_auth(text: str):
     """`AuthService.buildMenusByPermissions`：`permissions.contains("code")` + `menuItem(key, name, path)`。"""
+    # RBAC v2（#10023）：条件可以是 `permissions.contains("order:view") || permissions.contains("order:list")`
+    # （新码 + 旧码兼容）⇒ 允许 `|| permissions.contains("...")` 链，取**第一个**码为节点码。
     pattern = re.compile(
-        r'permissions\.contains\("([^"]+)"\)\)\s*\{\s*\n\s*\w+\.add\(\s*menuItem\("([^"]+)",\s*"([^"]+)"'
+        r'permissions\.contains\("([^"]+)"\)(?:\s*\|\|\s*permissions\.contains\("[^"]+"\))*\)\s*\{\s*\n\s*\w+\.add\(\s*menuItem\("([^"]+)",\s*"([^"]+)"'
     )
     for m in pattern.finditer(text):
         yield m.group(3), m.group(1)
@@ -873,7 +875,7 @@ PAGE_WRITE_CODES: dict[str, frozenset[str]] = {
     # issue #5246 第二批（用户裁定本轮一并收口）：订单/客户/财务/会话四域**拆出真写码** ——
     # 此前写动作挂在读码上（只读持有者因此拿到写能力）。写码**没有菜单节点**（按钮级），
     # 故在此登记「它属于哪个页」；判据 4 会按所属页的读码反查岗位可见性。
-    "order:list": frozenset({"order:refund", "order:detail", "order:update", "order:create"}),
+    "order:view": frozenset({"order:manage", "order:refund", "order:update", "order:create"}),  # RBAC v2（#10023）
     "after_sales:view": frozenset({"order:refund"}),
     "customer:view": frozenset({"customer:create"}),
     "finance:view": frozenset({"finance:create"}),
@@ -962,29 +964,6 @@ READ_WRITE_EXCEPTIONS_CEILING = 0
 #:   `code`（工具声明的码）· `diverges`（与声明码不同的端点路径，定界）· `live`（那些端点**现取**的
 #:   生效码，逐值冻结 ⇒ 端点侧一改就红）· `why`（为什么现在不动）· `where`（去向）。
 CODE_DIVERGENCE_EXCEPTIONS: dict[str, dict[str, object]] = {
-    # RBAC v2（issue #10023）P1c：订单读面切两态码后，**order_query 的端点跨两个码**
-    # （列表仍是 order:list；统计 / 跟进统计已切 order:view）。工具只能声明一个入口码 ⇒
-    # 暂留旧码 order:list（存量快照都持它）；语义等价由端点级 legacy 保证。
-    # 重启条件：P4 翻岗位种子 + 工具统一到 order:view 时删掉本条目（陈旧即红）。
-    "order_query": {
-        "code": "order:list",
-        "diverges": ["/api/admin/orders/statistics", "/api/admin/orders/follow-status/stats"],
-        "live": {
-            "/api/admin/orders/statistics": "order:view",
-            "/api/admin/orders/follow-status/stats": "order:view",
-        },
-        "why": (
-            "RBAC v2（#10023）P1c：订单模块读面切到 order:view，但订单列表端点暂留 order:list"
-            "（页面节点码 = 第一屏契约，需与菜单/前端同批切）⇒ 同一工具的三个读端点跨两个码。"
-            "工具权限按 any 判定，声明旧码 order:list 不会放宽任何端点；每个端点仍由 admin-api 自己的"
-            "@RequirePermission + legacy 集逐个把关。"
-        ),
-        "where": (
-            "工具声明 order:list；两个端点生效码 order:view。**重启条件** = P4 切换岗位种子并统一"
-            "工具声明到 order:view 时删除本条（届时 order:list 只作 legacy）。"
-        ),
-    },
-
     # ── issue #8618（2026-11-04，B 端工具缺口接回）：第四条／第五条 ─────────────────
     # 形态 = 「工具**必须**声明入口码，而它的端点在别的域」的既有结构性分歧（与上一条同族），
     # 不是新口径。两条都写清 why/where 与**重启条件**（陈旧即红，由 `_divergence_ledger_problems` 判）。
@@ -1121,7 +1100,7 @@ CODE_DIVERGENCE_EXCEPTIONS: dict[str, dict[str, object]] = {
         "diverges": ["/api/admin/after-sales", "/api/admin/orders"],
         "live": {
             "/api/admin/after-sales": "after_sales:view",
-            "/api/admin/orders": "order:list",
+            "/api/admin/orders": "order:view",
         },
         "why": (
             "issue #6217（族 3 包 4 / V1：客户价值分层 / 流失预警视图）：新增的"
@@ -1168,7 +1147,7 @@ CODE_DIVERGENCE_EXCEPTIONS: dict[str, dict[str, object]] = {
 #:   · `processing_item_manage` —— 接回 B 端后暴露了它的**读端点为 `production:view`**、写端点
 #:     为 `processing:manage`（类级注解）这一既有事实：工具只能声明一个入口码。
 #: 两条都在下面 `CODE_DIVERGENCE_EXCEPTIONS` 里逐条登记了 why/where 与重启条件。
-CODE_DIVERGENCE_EXCEPTIONS_CEILING = 6
+CODE_DIVERGENCE_EXCEPTIONS_CEILING = 5
 
 #: **在飞端点**的显式登记（判据 1/2 的补集；issue #5314）。
 #:
@@ -3358,10 +3337,11 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
         roles=('customer_service', 'finance', 'sales'),
         # 🔴 issue #7276：详情读面 `GET /api/admin/orders/{}` 与同页发货读面 `.../shipments`
         # **移出**本码（改挂 `order:detail`）—— 本码从此只管「列表 + 统计 + 改单/建单的试算族」。
-        endpoints=('GET /api/admin/agent/payment-qrcodes', 'GET /api/admin/orders', 'GET /api/admin/pricing/books', 'GET /api/admin/pricing/quote', 'GET /api/admin/production/orders/{}/operations', 'GET /api/admin/production/orders/{}/piecework', 'GET /api/admin/production/route-signals', 'GET /api/admin/production/routing-gaps', 'GET /api/admin/production/scan', 'GET /api/admin/production/stuck-points', 'GET /api/admin/settings/payment-qrcodes', 'GET /api/admin/shipments', 'POST /api/admin/orders/auto-features', 'POST /api/admin/orders/craft-calc', 'POST /api/admin/orders/door-width-plan', 'POST /api/admin/orders/fee-preview'),
+        endpoints=('GET /api/admin/agent/payment-qrcodes', 'GET /api/admin/pricing/books', 'GET /api/admin/pricing/quote', 'GET /api/admin/production/orders/{}/operations', 'GET /api/admin/production/orders/{}/piecework', 'GET /api/admin/production/route-signals', 'GET /api/admin/production/routing-gaps', 'GET /api/admin/production/scan', 'GET /api/admin/production/stuck-points', 'GET /api/admin/settings/payment-qrcodes', 'GET /api/admin/shipments', 'POST /api/admin/orders/auto-features', 'POST /api/admin/orders/craft-calc', 'POST /api/admin/orders/door-width-plan', 'POST /api/admin/orders/fee-preview'),
 
-        menu_nodes=('auth:销售订单', 'controller:销售订单', 'frontend:销售订单'),
-        tools=('order_query',),
+
+        menu_nodes=(),
+        tools=(),
         reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「销售订单」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；17 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/agent/orders/mine；GET /api/admin/agent/orders/resolve；GET /api/admin/agent/payment-qrcodes 等）；Agent 侧 1 个工具声明本码 ⇒ 生意管家对这批账号由「权限不足」变为可达（order_query）。'),
     ),
     "order:create": AuthorizationCensusEntry(
