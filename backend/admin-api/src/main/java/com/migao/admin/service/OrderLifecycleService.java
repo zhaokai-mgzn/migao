@@ -465,7 +465,10 @@ public class OrderLifecycleService {
 
 
     /**
-     * 退款（财务叠加语义：不改订单状态、不恢复库存）
+     * 退款（财务叠加语义：不改订单状态、不恢复库存）。
+     *
+     * <p>🔴 破坏性动作的第二道闸（issue #10027）：必须先有一条企业管理员审批过的 {@code refund} 记录
+     * （{@link ApprovalService#consumeOrThrow}）；位置在「校验全过、即将落库」之前 ⇒ 没批 ⇒ 订单一个字都不改。</p>
      * 仅允许已确认/生产中/已发货/已完成状态的订单退款。
      * 落 refundAmount（累计，封顶实收款）+ refundAt，并登记退款流水。
      *
@@ -511,8 +514,6 @@ public class OrderLifecycleService {
             throw BusinessException.validationError("该订单已全额退款，无需重复退款");
         }
 
-        // 破坏性动作的第二道闸（issue #10027）：退款必须**先**有企业管理员审批过的 `refund` 记录。
-        // 位置在「校验全过、即将落库」之前 ⇒ 没批 ⇒ 订单一个字都不改（409 + 可行动出口）。
         approvalService.consumeOrThrow(Approval.TYPE_REFUND, order.getOrderNo(), applied,
                 "order:" + order.getId(), "退款");
 
