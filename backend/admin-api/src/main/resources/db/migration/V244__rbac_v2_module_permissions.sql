@@ -106,7 +106,7 @@ BEGIN
         ('admin', 'inbound:manage'),
         ('admin', 'product:manage'),
         ('admin', 'product:view'),
-        ('admin', 'production:manage'),
+        ('admin', 'production:manage')
       ) AS want(role_code, perm_code) ON want.role_code = r.code AND want.perm_code = p.code
      WHERE NOT EXISTS (
             SELECT 1 FROM role_permissions rp

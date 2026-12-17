@@ -831,7 +831,7 @@ class RoleServiceTest {
                         "order:refund",         // issue #5988（2026-10-02 裁定「应允许」：客服处理售后）
                         "order:update",         // issue #9893（2026-12-15 裁定 B：客服确认收款 = 本职）
                         "order:manage",         // RBAC v2（issue #10023）：两态写码（与旧码并存）
-                        "product:view", "agent:session:view", "production:manage", "after_sales:manage");
+                        "product:view", "product:manage", "agent:session:view", "production:manage", "after_sales:manage");
         assertThat(roleService.getEffectivePermissionCodesForRoleCode("sales", null))
                 .containsExactlyInAnyOrder(
                         "dashboard:view", "product:list", "order:list", "order:detail", "customer:view",

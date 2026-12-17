@@ -294,7 +294,7 @@ class MenuControllerTest {
         assertEquals(List.of("在线接待", "售后工单", "知识库"), labels(cs.path("children")));
         // issue #5246（已合入 main）：知识库 = 读码 knowledge:view、售后工单 = 读码 after_sales:view；
         // 客户列表本轮由交易管理组移入本组，码不变（customer:view）。
-        assertEquals(List.of("agent:session", "after_sales:view", "knowledge:view"),
+        assertEquals(List.of("agent:session:view", "after_sales:view", "knowledge:view"),
                 codes(cs.path("children")));
     }
 
@@ -319,7 +319,7 @@ class MenuControllerTest {
         // 两组已合并，财务对账移入「财务」组、供应商移入「供应链」组。
         assertEquals(List.of("销售订单", "商品管理", "价格本", "客户列表", "订单详情"),
                 labels(op.path("children")));
-        assertEquals(List.of("order:view", "product:list", "order:list", "customer:view", "order:detail"),
+        assertEquals(List.of("order:view", "product:view", "order:list", "customer:view", "order:detail"),
                 codes(op.path("children")));
     }
 
@@ -361,7 +361,7 @@ class MenuControllerTest {
         // 仍覆盖作业看板与计件工资。
         // 🔴 #6580：两项移除后组内码为 [作业看板, 批量派单, 计件工资]；#6759 追加 processing:update。
         // 🔴 2026-10-23（issue #7377）：追加「返工单」= after_sales:view（复用售后读码 ⇒ 零授权 delta）
-        assertEquals(List.of("production:view", "processing:view", "processing:update"),
+        assertEquals(List.of("production:view", "processing:view", "processing:manage"),
                 codes(production.path("children")));
     }
 
@@ -387,7 +387,7 @@ class MenuControllerTest {
         // 用户 2026-10-20：单据类节点（入库单/供应商/采购单）已移到「供应链」组 ⇒ 本组只剩库存与出库。
         // #7373：「盘点单」取**既有** inbound:view（与入库/仓库同域；该页第一屏读端点就是这个码）。
         assertEquals(List.of("inbound:view", "stock:view", "stock:view", "order:list", "product:list",
-                        "processing:manage", "product:list", "inbound:create"),
+                        "processing:manage", "product:list", "inbound:manage"),
                 codes(inventory.path("children")));
     }
 
@@ -403,7 +403,7 @@ class MenuControllerTest {
         assertEquals(List.of("员工管理", "岗位权限", "企业基础设置（经营域）", "新增员工"),
                 labels(org.path("children")));
         // issue #5291：岗位权限节点改挂**读**码 system:view（经营域码节点仍是 system:manage）。
-        assertEquals(List.of("employee:list", "system:view", "system:manage", "employee:create"),
+        assertEquals(List.of("employee:view", "system:view", "system:manage", "employee:manage"),
                 codes(org.path("children")));
     }
 
@@ -430,7 +430,7 @@ class MenuControllerTest {
         assertFalse(labels(children).stream().anyMatch("会话监控"::equals),
                 "旧节点「会话监控」复活了（agent:session 已由「在线接待」承载，"
                         + "页面 /agent-workspace/sessions 从来不在侧边栏里）");
-        assertEquals(1, children.stream().filter(c -> "agent:session".equals(c.path("code").asText())).count(),
+        assertEquals(1, children.stream().filter(c -> "agent:session:view".equals(c.path("code").asText())).count(),
                 "agent:session 在权限树上必须**恰好一处**（重复节点 = 员工权限页上的重复勾选项）");
     }
 
@@ -502,14 +502,14 @@ class MenuControllerTest {
         JsonNode processed = group(tree, "production-center").path("children");
         assertEquals("加工单操作", processed.get(processed.size() - 1).path("label").asText(),
                 "生产管理组组尾必须是动作码节点「加工单操作」（codes.names['processing:update']）");
-        assertEquals("processing:update", processed.get(processed.size() - 1).path("code").asText(),
-                "「加工单操作」的码必须是 processing:update（手机端派单写码）");
+        assertEquals("processing:manage", processed.get(processed.size() - 1).path("code").asText(),
+                "「加工单操作」的码必须是 processing:manage（手机端派单写码）");
 
         JsonNode inventory = group(tree, "inventory-center").path("children");
         assertEquals("入库单操作", inventory.get(inventory.size() - 1).path("label").asText(),
                 "仓储与物料组组尾必须是动作码节点「入库单操作」（codes.names['inbound:create']）");
-        assertEquals("inbound:create", inventory.get(inventory.size() - 1).path("code").asText(),
-                "「入库单操作」的码必须是 inbound:create（手机端过账写码）");
+        assertEquals("inbound:manage", inventory.get(inventory.size() - 1).path("code").asText(),
+                "「入库单操作」的码必须是 inbound:manage（手机端过账写码）");
 
         // ② 它在权限树上是**恰好一次**（重复节点 = 员工权限页上的重复勾选项）
         List<String> all = labels(allChildren(tree));

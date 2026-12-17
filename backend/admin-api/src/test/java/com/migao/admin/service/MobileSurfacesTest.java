@@ -23,7 +23,7 @@ class MobileSurfacesTest {
     private static final List<String> CUSTOMER_SERVICE_CODES = List.of(
             "dashboard:view", "processing:view", "production:execute", "inbound:view", "knowledge:view",
             "order:list", "order:detail", "order:refund", "after_sales:view", "customer:view",
-            "agent:session", "agent:session:manage");
+            "agent:session", "agent:session:view", "agent:session:manage");
 
     /** 线上读数：a06_product_manager（商品管理员，8 码） */
     private static final List<String> PRODUCT_MANAGER_CODES = List.of(
@@ -146,7 +146,7 @@ class MobileSurfacesTest {
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple("chat", null),
                         org.assertj.core.groups.Tuple.tuple("dashboard", "dashboard:view"),
-                        org.assertj.core.groups.Tuple.tuple("sessions", "agent:session"),
+                        org.assertj.core.groups.Tuple.tuple("sessions", "agent:session:view"),
                         org.assertj.core.groups.Tuple.tuple("profile", null));
     }
 

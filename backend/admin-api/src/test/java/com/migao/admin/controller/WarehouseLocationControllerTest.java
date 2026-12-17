@@ -36,7 +36,7 @@ import static org.mockito.Mockito.when;
  * <p>守三条：</p>
  * <ol>
  *   <li>五个端点都把**当前租户**透传（仓位是租户私有主数据）；</li>
- *   <li>读面复用 {@code inbound:view}、写面复用 {@code inbound:create}（零授权 delta）；</li>
+ *   <li>读面复用 {@code inbound:view}、写面复用 {@code inbound:manage}（零授权 delta）；</li>
  *   <li>管理清单请求把 {@code includeInactive} 原样透传（停用仓位要能被看到并重新启用）。</li>
  * </ol>
  */
@@ -122,16 +122,16 @@ class WarehouseLocationControllerTest {
     }
 
     @Test
-    @DisplayName("权限边界：读 inbound:view / 写 inbound:create")
+    @DisplayName("权限边界：读 inbound:view / 写 inbound:manage")
     void permissionCodes() throws Exception {
         assertThat(permissionOf("listLocations", Long.class, boolean.class)).isEqualTo("inbound:view");
         assertThat(permissionOf("createLocation", WarehouseLocationCreateRequest.class))
-                .isEqualTo("inbound:create");
+                .isEqualTo("inbound:manage");
         assertThat(permissionOf("batchCreateLocations", WarehouseLocationBatchCreateRequest.class))
-                .isEqualTo("inbound:create");
+                .isEqualTo("inbound:manage");
         assertThat(permissionOf("updateLocation", Long.class, WarehouseLocationUpdateRequest.class))
-                .isEqualTo("inbound:create");
-        assertThat(permissionOf("deleteLocation", Long.class)).isEqualTo("inbound:create");
+                .isEqualTo("inbound:manage");
+        assertThat(permissionOf("deleteLocation", Long.class)).isEqualTo("inbound:manage");
     }
 
     private static String permissionOf(String method, Class<?>... params) throws Exception {
