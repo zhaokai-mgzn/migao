@@ -72,7 +72,7 @@ LEAK_URLS = (
     "https://app.cytda.com/b/js/app.js",
 )
 #: C 端面（**任何**被探的 URL 都不许是它们）
-C_END_URLS = ("https://app.cytda.com/", "https://app.cytda.com/w/", "https://app.migaozn.com/")
+C_END_URLS = ("https://app.cytda.com/", "https://app.cytda.com/b/report/", "https://app.migaozn.com/")
 MERCHANT_VERSION_URL = "https://merchant.cytda.com/version.json"
 
 ALL_FACES = "health,identity,leak,budget"
@@ -444,7 +444,7 @@ def test_prod_smoke_section_filter_keeps_default_semantics(tmp_path):
         "https://ai-api.cytda.com/version",
         "https://app.cytda.com/",
         "https://app.cytda.com/b/",
-        "https://app.cytda.com/w/",
+        "https://app.cytda.com/b/report/",
     )
     table = _green_table()
     for url in smoke_faces:
