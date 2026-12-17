@@ -962,6 +962,29 @@ READ_WRITE_EXCEPTIONS_CEILING = 0
 #:   `code`（工具声明的码）· `diverges`（与声明码不同的端点路径，定界）· `live`（那些端点**现取**的
 #:   生效码，逐值冻结 ⇒ 端点侧一改就红）· `why`（为什么现在不动）· `where`（去向）。
 CODE_DIVERGENCE_EXCEPTIONS: dict[str, dict[str, object]] = {
+    # RBAC v2（issue #10023）P1c：订单读面切两态码后，**order_query 的端点跨两个码**
+    # （列表仍是 order:list；统计 / 跟进统计已切 order:view）。工具只能声明一个入口码 ⇒
+    # 暂留旧码 order:list（存量快照都持它）；语义等价由端点级 legacy 保证。
+    # 重启条件：P4 翻岗位种子 + 工具统一到 order:view 时删掉本条目（陈旧即红）。
+    "order_query": {
+        "code": "order:list",
+        "diverges": ["/api/admin/orders/statistics", "/api/admin/orders/follow-status/stats"],
+        "live": {
+            "/api/admin/orders/statistics": "order:view",
+            "/api/admin/orders/follow-status/stats": "order:view",
+        },
+        "why": (
+            "RBAC v2（#10023）P1c：订单模块读面切到 order:view，但订单列表端点暂留 order:list"
+            "（页面节点码 = 第一屏契约，需与菜单/前端同批切）⇒ 同一工具的三个读端点跨两个码。"
+            "工具权限按 any 判定，声明旧码 order:list 不会放宽任何端点；每个端点仍由 admin-api 自己的"
+            "@RequirePermission + legacy 集逐个把关。"
+        ),
+        "where": (
+            "工具声明 order:list；两个端点生效码 order:view。**重启条件** = P4 切换岗位种子并统一"
+            "工具声明到 order:view 时删除本条（届时 order:list 只作 legacy）。"
+        ),
+    },
+
     # ── issue #8618（2026-11-04，B 端工具缺口接回）：第四条／第五条 ─────────────────
     # 形态 = 「工具**必须**声明入口码，而它的端点在别的域」的既有结构性分歧（与上一条同族），
     # 不是新口径。两条都写清 why/where 与**重启条件**（陈旧即红，由 `_divergence_ledger_problems` 判）。
@@ -1145,7 +1168,7 @@ CODE_DIVERGENCE_EXCEPTIONS: dict[str, dict[str, object]] = {
 #:   · `processing_item_manage` —— 接回 B 端后暴露了它的**读端点为 `production:view`**、写端点
 #:     为 `processing:manage`（类级注解）这一既有事实：工具只能声明一个入口码。
 #: 两条都在下面 `CODE_DIVERGENCE_EXCEPTIONS` 里逐条登记了 why/where 与重启条件。
-CODE_DIVERGENCE_EXCEPTIONS_CEILING = 5
+CODE_DIVERGENCE_EXCEPTIONS_CEILING = 6
 
 #: **在飞端点**的显式登记（判据 1/2 的补集；issue #5314）。
 #:
@@ -3321,9 +3344,8 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
     "order:detail": AuthorizationCensusEntry(
         roles=('customer_service', 'finance', 'sales'),
         # 🔴 issue #7276（人类 2026-10-18 裁定「让订单详情这个码真正生效」）：本码此前是**零消费死码**
-        # （`endpoints=()`，只作菜单节点码）⇒ 岗位权限页里勾了不生效。现由**两条读面**承载：
-        # 详情 `GET /api/admin/orders/{id}` 与同页发货读面 `.../shipments`（改前这两条挂 `order:list`）。
-        endpoints=('GET /api/admin/orders/{}', 'GET /api/admin/orders/{}/shipments'),
+        # RBAC v2（#10023）：两条读面已切到 order:view；本码暂只作菜单节点码（存量经端点 legacy 继续可用）。
+        endpoints=(),
         menu_nodes=('controller:订单详情',),
         # 无工具声明本码（原 `logistics_track` 随轨迹退场，#9570）。
         tools=(),
@@ -3336,7 +3358,8 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
         roles=('customer_service', 'finance', 'sales'),
         # 🔴 issue #7276：详情读面 `GET /api/admin/orders/{}` 与同页发货读面 `.../shipments`
         # **移出**本码（改挂 `order:detail`）—— 本码从此只管「列表 + 统计 + 改单/建单的试算族」。
-        endpoints=('GET /api/admin/agent/orders/mine', 'GET /api/admin/agent/orders/resolve', 'GET /api/admin/agent/payment-qrcodes', 'GET /api/admin/orders', 'GET /api/admin/orders/follow-status/stats', 'GET /api/admin/orders/statistics', 'GET /api/admin/orders/{}/follow-status', 'GET /api/admin/production/orders/{}/operations', 'GET /api/admin/production/orders/{}/piecework', 'GET /api/admin/production/route-signals', 'GET /api/admin/production/routing-gaps', 'GET /api/admin/production/scan', 'GET /api/admin/production/stuck-points', 'POST /api/admin/orders/auto-features', 'POST /api/admin/orders/craft-calc', 'POST /api/admin/orders/door-width-plan', 'POST /api/admin/orders/fee-preview'),
+        endpoints=('GET /api/admin/agent/payment-qrcodes', 'GET /api/admin/orders', 'GET /api/admin/pricing/books', 'GET /api/admin/pricing/quote', 'GET /api/admin/production/orders/{}/operations', 'GET /api/admin/production/orders/{}/piecework', 'GET /api/admin/production/route-signals', 'GET /api/admin/production/routing-gaps', 'GET /api/admin/production/scan', 'GET /api/admin/production/stuck-points', 'GET /api/admin/settings/payment-qrcodes', 'GET /api/admin/shipments', 'POST /api/admin/orders/auto-features', 'POST /api/admin/orders/craft-calc', 'POST /api/admin/orders/door-width-plan', 'POST /api/admin/orders/fee-preview'),
+
         menu_nodes=('auth:销售订单', 'controller:销售订单', 'frontend:销售订单'),
         tools=('order_query',),
         reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「销售订单」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；17 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/agent/orders/mine；GET /api/admin/agent/orders/resolve；GET /api/admin/agent/payment-qrcodes 等）；Agent 侧 1 个工具声明本码 ⇒ 生意管家对这批账号由「权限不足」变为可达（order_query）。'),
@@ -3344,7 +3367,8 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
     "order:create": AuthorizationCensusEntry(
         # issue #5988（2026-10-02 人类裁定「应允许」）：销售**下单**是本职。
         roles=('sales',),
-        endpoints=('POST /api/admin/agent/orders', 'POST /api/admin/orders'),
+        endpoints=('POST /api/admin/migration/orders/analyze', 'POST /api/admin/migration/orders/commit', 'POST /api/admin/migration/orders/preview'),
+
         menu_nodes=(),
         tools=('order_create',),
         reachable=('issue #5988（人类 2026-10-02 裁定「应允许」）：销售此前持 `order:list`/`order:detail`'
@@ -3361,7 +3385,8 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
         # `admin`（`*`）与 `operator` ⇒ 客服必 403。用户逐字「这个不应该做权限拦截才对」，
         # 追问中选定「B 给客服补 order:update（改动最小）」+ 可确认收款的岗位 = 客服 / 运营（已可）。
         roles=('customer_service',),
-        endpoints=('DELETE /api/admin/orders/{}', 'PATCH /api/admin/agent/orders/{}', 'POST /api/admin/logistics/orders/{}/waybill', 'POST /api/admin/logistics/waybills/batch', 'POST /api/admin/orders/{}/remark', 'PUT /api/admin/orders/{}/cancel', 'PUT /api/admin/orders/{}/content', 'PUT /api/admin/orders/{}/follow-status', 'PUT /api/admin/orders/{}/logistics', 'PUT /api/admin/orders/{}/payment', 'PUT /api/admin/orders/{}/status', 'PUT /api/admin/orders/{}/urgency'),
+        endpoints=('POST /api/admin/logistics/orders/{}/waybill', 'POST /api/admin/logistics/waybills/batch'),
+
         menu_nodes=(),
         tools=('order_manage',),
         reachable=('issue #9893（人类 2026-12-15 裁定 B）：客服此前**没有** `order:update` ⇒ 订单的写动作'
@@ -3376,7 +3401,8 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
     "order:refund": AuthorizationCensusEntry(
         # issue #5988（2026-10-02 人类裁定「应允许」）：客服**处理售后**是本职（#5246 只给了读码）。
         roles=('customer_service',),
-        endpoints=('POST /api/admin/after-sales', 'POST /api/admin/agent/after-sales', 'PUT /api/admin/after-sales/{}/status', 'PUT /api/admin/orders/{}/refund'),
+        endpoints=('POST /api/admin/after-sales', 'POST /api/admin/agent/after-sales', 'POST /api/admin/rework-orders', 'POST /api/admin/rework-orders/{}/cancel', 'POST /api/admin/rework-orders/{}/complete', 'POST /api/admin/rework-orders/{}/start', 'PUT /api/admin/after-sales/{}/status'),
+
         menu_nodes=(),
         tools=(),
         reachable=('issue #5988（人类 2026-10-02 裁定「应允许」）：客服此前持读码 `after_sales:view`'

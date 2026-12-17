@@ -137,6 +137,8 @@ PERMISSION_CATALOG = frozenset({
     "order:list",
     "order:detail",
     "order:refund",
+    "order:view",
+    "order:manage",
     # 售后工单**读**码（issue #5246）：此前列表/详情与建单/改状态同用 `order:refund`
     # （**处理退款**的写语义）⇒ 客服岗位默认权限不含它 ⇒ 客服经生意管家查售后必 403。
     "after_sales:view",

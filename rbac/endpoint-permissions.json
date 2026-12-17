@@ -124,8 +124,8 @@
       {
         "controller": "com/migao/admin/controller/OrderController.java",
         "class": null,
-        "method": null,
-        "effective": null,
+        "method": "order:manage",
+        "effective": "order:manage",
         "imperative": []
       }
     ],
@@ -1051,8 +1051,8 @@
       {
         "controller": "com/migao/admin/controller/OrderController.java",
         "class": null,
-        "method": null,
-        "effective": null,
+        "method": "order:view",
+        "effective": "order:view",
         "imperative": []
       }
     ],
@@ -1060,8 +1060,8 @@
       {
         "controller": "com/migao/admin/controller/OrderController.java",
         "class": null,
-        "method": null,
-        "effective": null,
+        "method": "order:view",
+        "effective": "order:view",
         "imperative": []
       }
     ],
@@ -1069,8 +1069,8 @@
       {
         "controller": "com/migao/admin/controller/OrderController.java",
         "class": null,
-        "method": null,
-        "effective": null,
+        "method": "order:view",
+        "effective": "order:view",
         "imperative": []
       }
     ],
@@ -1078,8 +1078,8 @@
       {
         "controller": "com/migao/admin/controller/OrderController.java",
         "class": null,
-        "method": null,
-        "effective": null,
+        "method": "order:view",
+        "effective": "order:view",
         "imperative": []
       }
     ],
@@ -1096,8 +1096,8 @@
       {
         "controller": "com/migao/admin/controller/OrderController.java",
         "class": null,
-        "method": null,
-        "effective": null,
+        "method": "order:view",
+        "effective": "order:view",
         "imperative": []
       }
     ],
@@ -2925,8 +2925,8 @@
       {
         "controller": "com/migao/admin/controller/OrderController.java",
         "class": null,
-        "method": null,
-        "effective": null,
+        "method": "order:manage",
+        "effective": "order:manage",
         "imperative": []
       }
     ],
@@ -2979,8 +2979,8 @@
       {
         "controller": "com/migao/admin/controller/OrderController.java",
         "class": null,
-        "method": null,
-        "effective": null,
+        "method": "order:manage",
+        "effective": "order:manage",
         "imperative": []
       }
     ],
@@ -4050,8 +4050,8 @@
       {
         "controller": "com/migao/admin/controller/OrderController.java",
         "class": null,
-        "method": null,
-        "effective": null,
+        "method": "order:manage",
+        "effective": "order:manage",
         "imperative": []
       }
     ],
@@ -4059,8 +4059,8 @@
       {
         "controller": "com/migao/admin/controller/OrderController.java",
         "class": null,
-        "method": null,
-        "effective": null,
+        "method": "order:manage",
+        "effective": "order:manage",
         "imperative": []
       }
     ],
@@ -4068,8 +4068,8 @@
       {
         "controller": "com/migao/admin/controller/OrderController.java",
         "class": null,
-        "method": null,
-        "effective": null,
+        "method": "order:manage",
+        "effective": "order:manage",
         "imperative": []
       }
     ],
@@ -4077,8 +4077,8 @@
       {
         "controller": "com/migao/admin/controller/OrderController.java",
         "class": null,
-        "method": null,
-        "effective": null,
+        "method": "order:manage",
+        "effective": "order:manage",
         "imperative": []
       }
     ],
@@ -4086,8 +4086,8 @@
       {
         "controller": "com/migao/admin/controller/OrderController.java",
         "class": null,
-        "method": null,
-        "effective": null,
+        "method": "order:manage",
+        "effective": "order:manage",
         "imperative": []
       }
     ],
@@ -4095,8 +4095,8 @@
       {
         "controller": "com/migao/admin/controller/OrderController.java",
         "class": null,
-        "method": null,
-        "effective": null,
+        "method": "order:manage",
+        "effective": "order:manage",
         "imperative": []
       }
     ],
@@ -4104,8 +4104,8 @@
       {
         "controller": "com/migao/admin/controller/OrderController.java",
         "class": null,
-        "method": null,
-        "effective": null,
+        "method": "order:manage",
+        "effective": "order:manage",
         "imperative": []
       }
     ],
@@ -4113,8 +4113,8 @@
       {
         "controller": "com/migao/admin/controller/OrderController.java",
         "class": null,
-        "method": null,
-        "effective": null,
+        "method": "order:manage",
+        "effective": "order:manage",
         "imperative": []
       }
     ],
