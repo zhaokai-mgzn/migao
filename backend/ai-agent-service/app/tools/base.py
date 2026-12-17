@@ -15,6 +15,7 @@ from typing import Annotated, Any, Dict, List, Optional
 from pydantic import BaseModel, Field, create_model
 from pydantic.functional_validators import BeforeValidator
 from loguru import logger
+from app.permission_aliases import LEGACY_PERMISSION_ALIASES, permission_granted  # noqa: F401
 
 
 # ── 授权/认证类错误码（admin-api 实际产出的字面量，逐个有出处）──────────────────
@@ -657,7 +658,9 @@ class BaseTool(ABC):
             permissions = context.permissions or []
             if "*" in permissions:
                 return True
-            return any(p in permissions for p in self.required_permissions)
+            # RBAC v2（issue #10023）：新码的**旧码兼容**（存量快照不重写）——种子翻新后
+            # 新账号只持新码、老账号只持旧码，两侧都要能过工具层。
+            return any(permission_granted(permissions, p) for p in self.required_permissions)
 
         # 角色层（粗筛）：只给「没有目录权限码」的工具用
         #

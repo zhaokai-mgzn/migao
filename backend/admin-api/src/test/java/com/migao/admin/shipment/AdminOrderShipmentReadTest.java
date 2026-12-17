@@ -158,19 +158,17 @@ class AdminOrderShipmentReadTest {
                         + "`test_agent_permission_parity.py` 判据 8 会判红：未注解端点必须登记，而本面**不该**登记豁免）")
                 .isNotNull();
         assertThat(code.value())
-                .as("读码 = order:detail（issue #7276：人类 2026-10-18 裁定「让订单详情这个码真正生效」）——"
-                        + "与同页详情读面同码 ⇒ 不会出现「页面打得开、单据 403」的割裂。"
-                        + "⚠️ 改前这里是 order:list：那个口径下「订单详情」在岗位权限页里是**勾了不生效**的死码"
-                        + "（census 端点数现取 = 0）")
-                .isEqualTo("order:detail");
+                .as("RBAC v2（issue #10023）P1c：读面切 order:view，旧码 order:detail 走 legacy 兼容集 ——"
+                        + "与同页详情读面同码 ⇒ 不会出现「页面打得开、单据 403」的割裂。")
+                .isEqualTo("order:view");
 
         Method detail = Arrays.stream(OrderController.class.getDeclaredMethods())
                 .filter(m -> m.getName().equals("getOrderById"))
                 .findFirst().orElseThrow();
         assertThat(detail.getAnnotation(RequirePermission.class).value())
-                .as("同页详情读面的码 = order:detail（**具名**，不是「与上一条相等」——"
-                        + "两条读面一起漂回 order:list 时，「相等」这种写法会假绿）")
-                .isEqualTo("order:detail");
+                .as("同页详情读面的码 = order:view（**具名**，不是「与上一条相等」——"
+                        + "两条读面一起漂回旧码时，「相等」这种写法会假绿）")
+                .isEqualTo("order:view");
         assertThat(detail.getAnnotation(RequirePermission.class).value())
                 .as("两读面同码（结构事实：本页读得开、页内单据就读得开）")
                 .isEqualTo(code.value());

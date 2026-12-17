@@ -107,7 +107,7 @@ export default function ProductionBoardPage() {
   // ROUTE_PERMISSION_MAP）。**持 `production:view` 的岗位不一定持 `order:list`**（默认岗位
   // product_manager 就是这一形态）⇒ 不做显隐就是「按钮看得见、点进去 403」。
   const { has } = usePermission()
-  const canViewOrder = has('order:list')
+  const canViewOrder = has('order:view')
   const [rows, setRows] = useState<BoardRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')

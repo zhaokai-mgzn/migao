@@ -1922,7 +1922,7 @@ def enforcement_surfaces() -> dict[str, tuple[str, ...]]:
     root = REPO_ROOT / "backend" / "admin-api" / "src" / "main" / "java"
     for path in sorted(root.rglob("*.java")):
         text = path.read_text(encoding="utf-8")
-        for m in re.finditer(r'^[ \t]*@RequirePermission\([ \t]*"([^"]+)"', text, re.MULTILINE):
+        for m in re.finditer(r'^[ \t]*@RequirePermission\([ \t]*(?:value\s*=\s*)?"([^"]+)"', text, re.MULTILINE):
             hits.setdefault(m.group(1), set()).add(f"端点:{path.name}")
     for code, spec in EXPLICIT_GATES.items():
         gate_file = REPO_ROOT / spec["file"]

@@ -28,6 +28,8 @@
       "order:update",
       "order:create",
       "order:refund",
+      "order:view",
+      "order:manage",
       "after_sales:view",
       "customer:view",
       "customer:create",
@@ -65,6 +67,8 @@
       "order:update",
       "order:create",
       "order:refund",
+      "order:view",
+      "order:manage",
       "after_sales:view",
       "customer:view",
       "customer:create",
@@ -102,6 +106,8 @@
       "order:update": "订单操作",
       "order:create": "新增订单",
       "order:refund": "订单退款",
+      "order:view": "订单查看",
+      "order:manage": "订单管理",
       "after_sales:view": "售后查看",
       "customer:view": "客户管理",
       "customer:create": "客户维护",
@@ -131,6 +137,7 @@
         "knowledge:view",
         "order:detail",
         "order:list",
+        "order:manage",
         "order:refund",
         "order:update",
         "processing:view",
@@ -144,6 +151,7 @@
         "inbound:view",
         "order:detail",
         "order:list",
+        "order:view",
         "processing:view",
         "production:execute"
       ],
@@ -173,6 +181,7 @@
         "order:create",
         "order:detail",
         "order:list",
+        "order:manage",
         "order:refund",
         "order:update",
         "processing:manage",
@@ -205,6 +214,7 @@
         "order:create",
         "order:detail",
         "order:list",
+        "order:manage",
         "processing:view",
         "product:list",
         "production:execute"
@@ -224,6 +234,7 @@
         "knowledge:view",
         "order:detail",
         "order:list",
+        "order:manage",
         "order:refund",
         "order:update",
         "processing:view",
@@ -237,6 +248,7 @@
         "inbound:view",
         "order:detail",
         "order:list",
+        "order:view",
         "processing:view",
         "production:execute"
       ],
@@ -266,6 +278,7 @@
         "order:create",
         "order:detail",
         "order:list",
+        "order:manage",
         "order:refund",
         "order:update",
         "processing:manage",
@@ -298,6 +311,7 @@
         "order:create",
         "order:detail",
         "order:list",
+        "order:manage",
         "processing:view",
         "product:list",
         "production:execute"
@@ -330,7 +344,7 @@
       "售后工单": "after_sales:view",
       "知识库": "knowledge:view",
       "订单/商品": null,
-      "销售订单": "order:list",
+      "销售订单": "order:view",
       "商品管理": "product:list",
       "价格本": "order:list",
       "客户列表": "customer:view",
@@ -365,7 +379,7 @@
       "在线接待": "agent:session",
       "售后工单": "after_sales:view",
       "知识库": "knowledge:view",
-      "销售订单": "order:list",
+      "销售订单": "order:view",
       "商品管理": "product:list",
       "价格本": "order:list",
       "客户列表": "customer:view",
@@ -397,7 +411,7 @@
       "在线接待": "agent:session",
       "售后工单": "after_sales:view",
       "知识库": "knowledge:view",
-      "销售订单": "order:list",
+      "销售订单": "order:view",
       "商品管理": "product:list",
       "价格本": "order:list",
       "客户列表": "customer:view",
@@ -463,7 +477,7 @@
       "key": "orders",
       "name": "销售订单",
       "path": "/orders",
-      "code": "order:list"
+      "code": "order:view"
     },
     {
       "key": "products",
@@ -649,7 +663,7 @@
     ],
     [
       "/orders",
-      "order:list"
+      "order:view"
     ],
     [
       "/products",
@@ -910,9 +924,9 @@
       "key": "orders",
       "name": "销售订单",
       "path": "/orders",
-      "gate": "order:list",
+      "gate": "order:view",
       "units": {
-        "order:list": [
+        "order:view": [
           "GET /api/admin/orders"
         ]
       },
@@ -1132,7 +1146,7 @@
     "MULTI_READ_ENDPOINT_PAGES": 0,
     "READ_WRITE_EXCEPTIONS": 0,
     "ROLE_FALLBACK_DIVERGENCES": 0,
-    "AUTHORIZATION_CENSUS": 23,
+    "AUTHORIZATION_CENSUS": 25,
     "UNANNOTATED_ENDPOINTS": 35,
     "REGISTERED_RESIDUALS": 9,
     "A7_CODES_BEYOND_CATALOG": 0,

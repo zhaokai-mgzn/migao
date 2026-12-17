@@ -319,7 +319,7 @@ class MenuControllerTest {
         // 两组已合并，财务对账移入「财务」组、供应商移入「供应链」组。
         assertEquals(List.of("销售订单", "商品管理", "价格本", "客户列表", "订单详情"),
                 labels(op.path("children")));
-        assertEquals(List.of("order:list", "product:list", "order:list", "customer:view", "order:detail"),
+        assertEquals(List.of("order:view", "product:list", "order:list", "customer:view", "order:detail"),
                 codes(op.path("children")));
     }
 

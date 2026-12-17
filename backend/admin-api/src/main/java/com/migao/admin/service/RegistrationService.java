@@ -865,6 +865,9 @@ public class RegistrationService {
                 {"订单操作", "order:update", "order", "update", "改订单状态/物流/备注/跟进/取消"},
                 {"新增订单", "order:create", "order", "create", "创建订单"},
                 {"订单退款", "order:refund", "order", "refund", "处理退款/售后工单"},
+                // RBAC v2（issue #10023）：订单模块两态码。旧码保留为 legacy（存量快照不重写）。
+                {"订单查看", "order:view", "order", "view", "查看订单列表与详情（只读）"},
+                {"订单管理", "order:manage", "order", "manage", "订单全部写操作（建单/改单/收款/退款/删单）"},
                 // 售后查看（issue #5246）：售后工单的**读**码。此前工单列表/详情与建单/改状态
                 // 同用 order:refund，而 order:refund 是**处理退款**（写）语义 ⇒ 拆出读码后
                 // 「能看工单」与「能退款/建单」成为两件事（侧边栏节点也改用本码，见 config/menu.ts）。
@@ -935,6 +938,7 @@ public class RegistrationService {
         // 收窄方向可复算：`git diff` 里 finance/sales 列表**没有新增任何码**。
         attachDefaultPermissions(tenantId, adminRole, permissionByCode.keySet(), permissionByCode);
         attachDefaultPermissions(tenantId, csRole, List.of(
+                "order:manage",  // RBAC v2（#10023）两态码
                 "dashboard:view", "order:list", "order:detail", "customer:view", "agent:session",
                 "processing:view", "inbound:view", "after_sales:view", "knowledge:view",
                 "agent:session:manage",
@@ -945,6 +949,7 @@ public class RegistrationService {
                 // 🔴 issue #9893（人类 2026-12-15 裁定 B）：客服**确认收款** = 本职（说明与四源同步见 RoleService 同码）
                 "order:update"), permissionByCode);
         attachDefaultPermissions(tenantId, operatorRole, List.of(
+                "order:manage",  // RBAC v2（#10023）两态码
                 "dashboard:view", "order:list", "order:detail", "order:refund",
                 "product:list", "product:create", "product:category", "product:category:view",
                 // issue #5291：operator 是原持 `product:category` / `processing:manage` 的岗位
@@ -962,6 +967,7 @@ public class RegistrationService {
                 // issue #5699 的 I4：生产执行写码（同上，四个端点今日对运营就是放行的）
                 "production:execute"), permissionByCode);
         attachDefaultPermissions(tenantId, salesRole, List.of(
+                "order:manage",  // RBAC v2（#10023）两态码
                 "dashboard:view", "product:list", "order:list", "order:detail", "customer:view",
                 "processing:view", "inbound:view",
                 // issue #5699 的 I4：生产执行写码（销售今日持 order:list ⇒ 这 4 个端点本来就放行）
@@ -969,6 +975,7 @@ public class RegistrationService {
                 // issue #5988（人类 2026-10-02 裁定「应允许」）：销售下单 = 本职
                 "order:create"), permissionByCode);
         attachDefaultPermissions(tenantId, financeRole, List.of(
+                "order:view",  // RBAC v2（#10023）两态码
                 "dashboard:view", "order:list", "order:detail", "finance:view",
                 "processing:view", "inbound:view", "finance:create",
                 // issue #5699 的 I4：生产执行写码（财务今日持 order:list ⇒ 同上）

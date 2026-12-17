@@ -377,6 +377,7 @@ public class RoleService {
         return switch (roleCode) {
             case "admin" -> List.of("*");
             case "operator" -> List.of(
+                    "order:manage",  // RBAC v2（#10023）两态码
                     "dashboard:view",
                     "order:list", "order:detail", "order:refund",
                     "product:list", "product:create", "product:category", "product:category:view",
@@ -445,6 +446,7 @@ public class RoleService {
             // **零权限**（连「经营看板」都看不见）。码集**逐字取自** `RegistrationService` 的
             // 对应默认列表（不增不减），逐角色码的一致性由判据 14 穷举守住。
             case "customer_service" -> List.of(
+                    "order:manage",  // RBAC v2（#10023）两态码
                     "dashboard:view", "order:list", "order:detail", "customer:view", "agent:session",
                     "processing:view", "inbound:view", "after_sales:view", "knowledge:view",
                     "agent:session:manage",
@@ -464,6 +466,7 @@ public class RoleService {
                     "order:update"
             );
             case "sales" -> List.of(
+                    "order:manage",  // RBAC v2（#10023）两态码
                     "dashboard:view", "product:list", "order:list", "order:detail", "customer:view",
                     "processing:view", "inbound:view",
                     // issue #5699 的 I4：销售今日持 order:list ⇒ 这四个写端点本来就放行（收窄即现场停线）
@@ -474,6 +477,7 @@ public class RoleService {
                     "order:create"
             );
             case "finance" -> List.of(
+                    "order:view",  // RBAC v2（#10023）两态码
                     "dashboard:view", "order:list", "order:detail", "finance:view",
                     "processing:view", "inbound:view", "finance:create",
                     // issue #5699 的 I4：同销售（财务今日持 order:list）

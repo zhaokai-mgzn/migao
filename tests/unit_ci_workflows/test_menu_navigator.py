@@ -820,7 +820,7 @@ class TestEveryJudgementCanGoRed:
             _load_mutated(
                 tmp_path,
                 lambda s: s.replace(
-                    '    MenuNode("orders-products", "销售订单", "/orders", "order:list"),\n', ""
+                    '    MenuNode("orders-products", "销售订单", "/orders", "order:view"),\n', ""
                 ),
             )
         except Exception as exc:  # noqa: BLE001 - 读数就是「抛了什么」

@@ -91,7 +91,7 @@ public class MenuController {
         // issue #5246：知识库节点码 = **读**码 `knowledge:view`（原 `knowledge:manage`）。
         MenuNode cs2 = new MenuNode("knowledge:view", "知识库");
         // 订单/商品（2026-11-06 新组：旧「交易管理」+「基础资料」合并；组内顺序 = 用户逐字）
-        MenuNode o1 = new MenuNode("order:list", "销售订单");
+        MenuNode o1 = new MenuNode("order:view", "销售订单");  // RBAC v2（#10023）：读码两态化
         MenuNode p1 = new MenuNode("product:list", "商品管理");
         // 价格本（issue #7375 段 3）：读面码 = 该页第一屏读码 `order:list`（`PricingController` 类级码）
         MenuNode priceBooks = new MenuNode("order:list", "价格本");

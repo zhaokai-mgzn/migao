@@ -170,7 +170,7 @@ export const menuGroups: MenuGroup[] = [
     children: [
       // 销售订单（issue #7354，用户 2026-10-20 逐字「把菜单订单列表改成销售订单」）：菜单正名；
       // 旧名「订单列表」保留为关键词（⌘K 按老叫法仍能搜到）；权限码 `order:list` / 路径 `/orders` 不动。
-      { key: 'orders', name: '销售订单', icon: 'ClipboardList', path: '/orders', permissionCode: 'order:list', keywords: ['xsdd', 'xiaoshou', 'ddlb', 'dingdan', '订单列表'] },
+      { key: 'orders', name: '销售订单', icon: 'ClipboardList', path: '/orders', permissionCode: 'order:view', keywords: ['xsdd', 'xiaoshou', 'ddlb', 'dingdan', '订单列表'] },
       // 商品管理（2026-09-29 用户裁定：由「商品列表」改名「商品管理」并升为一级菜单；
       // 2026-10-29 #8086 降入「基础资料」组；本轮随「基础资料」→「订单/商品」的改判迁入，仍是组内项）。
       { key: 'products', name: '商品管理', icon: 'Package', path: '/products', permissionCode: 'product:list', keywords: ['splb', 'spgl', 'shangpin', '商品'] },

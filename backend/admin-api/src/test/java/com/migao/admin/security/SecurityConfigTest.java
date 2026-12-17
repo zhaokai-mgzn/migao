@@ -1052,10 +1052,11 @@ class SecurityConfigTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.error.code").value("PERMISSION_DENIED"))
-                // 缺的必须是 order:refund（若 403 来自端点码 order:update，这里会变成 order:update ⇒ 本用例红）
+                // RBAC v2（issue #10023）：退款 action 的命令式复检与端点门槛码统一为 order:manage
+                // （旧码 order:refund 走 legacy 兼容集）
                 .andExpect(jsonPath("$.error.details[0].field").value("requiredPermission"))
-                .andExpect(jsonPath("$.error.details[0].message").value("order:refund"))
-                .andExpect(jsonPath("$.suggestion").value(containsString("order:refund")))
+                .andExpect(jsonPath("$.error.details[0].message").value("order:manage"))
+                .andExpect(jsonPath("$.suggestion").value(containsString("order:manage")))
                 .andExpect(jsonPath("$.suggestion").value(containsString("不要重复调用同一工具")));
 
         // 承重判据（负向控制）：退款**一次都不许**进服务层 —— 缺此断言时，
@@ -1100,7 +1101,7 @@ class SecurityConfigTest {
                         .content("{\"action\":\"update_status\",\"status\":\"confirmed\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.error.details[0].message").value("order:update"));
+                .andExpect(jsonPath("$.error.details[0].message").value("order:manage")); // RBAC v2：写面统一 order:manage
 
         // 负向控制：被拒的改单**一次都不许**进服务层
         verify(orderAgentFacade, never()).updateOrderForAgent(anyString(), any(), any());

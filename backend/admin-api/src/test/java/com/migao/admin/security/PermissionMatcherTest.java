@@ -52,4 +52,19 @@ class PermissionMatcherTest {
         // 空兼容集 = 不额外放行任何人
         assertThat(PermissionMatcher.grants(List.of("order:create"), "order:manage")).isFalse();
     }
+
+    @Test
+    @DisplayName("验收：新客服（order:manage）能建单；存量客服快照（无 create / manage）仍不能建单（R3）")
+    void customerServiceCanCreateOrdersWithManageButLegacySnapshotCannot() {
+        // 建单端点 POST /api/admin/orders：value = order:manage，legacy = {order:create}（见 OrderController）
+        String[] createLegacy = {"order:create"};
+        // ① 新客服账号（回退/种子默认含 order:manage）⇒ 建单放行
+        assertThat(PermissionMatcher.grants(List.of("order:manage"), "order:manage", createLegacy)).isTrue();
+        // ② 存量客服快照（order:list/detail/refund/update，按 R3 不重写）⇒ 仍不能建单
+        assertThat(PermissionMatcher.grants(
+                List.of("order:list", "order:detail", "order:refund", "order:update"),
+                "order:manage", createLegacy)).isFalse();
+        // ③ 存量销售（有 order:create）经 legacy 仍能建单（不因改码丢能力）
+        assertThat(PermissionMatcher.grants(List.of("order:create"), "order:manage", createLegacy)).isTrue();
+    }
 }

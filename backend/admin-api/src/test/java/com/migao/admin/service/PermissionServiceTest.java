@@ -151,7 +151,8 @@ class PermissionServiceTest {
         // issue #7282：**删除死码** `product:manage`（用户 2026-10-18 裁定「可以删」）⇒ 33 → 32
         // （应补 32 → 31）。删码同样是「存量租户」面：本路径不再补种它。
         // issue #8087（用户裁定 C）：再补**三个**读码（supplier:view / purchase:view / stock:view）⇒ 31 → 34
-        assertThat(inserted).isEqualTo(34);
+        // RBAC v2（issue #10023）：再补**两个**码（order:view / order:manage）⇒ 34 → 36
+        assertThat(inserted).isEqualTo(36);
         // 补种的码应含 order:list / employee:create / finance:view（此前角色管理无法授予）
         // + 本单的读码与写码（存量租户的运营/客服/财务要靠它们才能改单、转接会话、记账）
         verify(permissionMapper, atLeastOnce()).insert(argThat((Permission p) ->
