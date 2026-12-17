@@ -27,6 +27,8 @@ const mockCreateEmployee = vi.fn()
 const mockUpdateEmployee = vi.fn()
 const mockResetPassword = vi.fn()
 const mockGetAllRoles = vi.fn()
+// issue #10017：操作权限目录（GET /api/admin/permissions）
+const mockGetPermissions = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   employeeApi: {
@@ -40,6 +42,9 @@ vi.mock('@/lib/api', () => ({
   },
   roleApi: {
     getAllRoles: (...args: any[]) => mockGetAllRoles(...args),
+  },
+  permissionApi: {
+    getPermissions: (...args: any[]) => mockGetPermissions(...args),
   },
 }))
 
@@ -188,6 +193,16 @@ describe('EmployeesPage', () => {
     })
     mockRequestGet.mockResolvedValue({
       data: { data: [{ code: 'products', label: '商品管理', children: [{ code: 'products:view', label: '查看商品' }] }] },
+    })
+    // issue #10017：权限目录 —— 非菜单动作码（order:update =「订单操作」）必须能在员工弹窗里单独授予
+    mockGetPermissions.mockResolvedValue({
+      data: {
+        data: [
+          { id: 'perm-order-update', code: 'order:update', name: '订单操作' },
+          { id: 'perm-order-list', code: 'order:list', name: '订单列表' },
+          { id: 'perm-products-view', code: 'products:view', name: '查看商品' },
+        ],
+      },
     })
     // #2969 岗位下拉数据源：角色体系即岗位，permissions 为岗位默认权限
     mockGetAllRoles.mockResolvedValue({
@@ -589,6 +604,69 @@ describe('EmployeesPage', () => {
     fireEvent.change(posSelect, { target: { value: '运营' } })
     expect(JSON.parse(screen.getByTestId('tree-checkbox').getAttribute('data-selected') || '[]'))
       .toEqual(expect.arrayContaining(['dashboard:view']))
+  })
+
+  // ==================== issue #10017：操作权限（非菜单码）按人授予 ====================
+  //
+  // 背景：#9893 让「客服」岗位默认持有 `order:update`（= 确认收款），但员工权限是**快照式**
+  // （`users.permissions` = 最终权限）⇒ 保存过快照的历史客服账号仍没有该码；而员工页权限树只来自
+  // `GET /api/admin/menus`（无 `order:update`）⇒ 管理员无处可勾。本节的判据 = 「能勾 + 能存」。
+
+  it('#10017: 编辑员工可单独勾选「操作权限」（order:update）并写入权限快照', async () => {
+    mockUpdateEmployee.mockResolvedValue({ data: { data: {} } })
+    render(<EmployeesPage />)
+    await waitFor(() => expect(mockGetPermissions).toHaveBeenCalled())
+    fireEvent.click(screen.getByTestId('employee-edit-1'))
+    await waitFor(() => expect(screen.getByTestId('modal')).toBeInTheDocument())
+
+    const section = await screen.findByTestId('employees-action-permissions')
+    const orderUpdate = within(section).getByTestId('action-perm-order:update') as HTMLInputElement
+    // 存量快照（['products:view']）里没有 order:update ⇒ 默认未勾
+    expect(orderUpdate.checked).toBe(false)
+
+    fireEvent.click(orderUpdate)
+    expect(orderUpdate.checked).toBe(true)
+
+    fireEvent.click(within(screen.getByTestId('modal')).getByText('保存'))
+    await waitFor(() => expect(mockUpdateEmployee).toHaveBeenCalled())
+    const payload = mockUpdateEmployee.mock.calls[0][1]
+    expect(payload.permissions).toEqual(expect.arrayContaining(['products:view', 'order:update']))
+  })
+
+  it('#10017: 菜单树已承载的码不在「操作权限」重复出现（同码两处 = 口径混淆）', async () => {
+    mockRequestGet.mockResolvedValue({
+      data: { data: [{ code: 'orders', label: '订单/商品', children: [{ code: 'order:list', label: '销售订单' }] }] },
+    })
+    render(<EmployeesPage />)
+    await waitFor(() => expect(mockGetPermissions).toHaveBeenCalled())
+    fireEvent.click(screen.getByTestId('employee-edit-1'))
+    const section = await screen.findByTestId('employees-action-permissions')
+    // 目录里的 order:list 已在菜单树「销售订单」上 ⇒ 不得在操作权限节再出现一次
+    expect(within(section).queryByText('订单列表')).not.toBeInTheDocument()
+    expect(within(section).getByText('订单操作')).toBeInTheDocument()
+  })
+
+  it('#10017: 操作权限目录读失败 ⇒ 显式失败态 + 重试（失败 ≠「没有操作权限」）', async () => {
+    mockGetPermissions.mockRejectedValueOnce(new Error('boom'))
+    render(<EmployeesPage />)
+    fireEvent.click(await screen.findByTestId('employee-edit-1'))
+    const err = await screen.findByTestId('employees-action-permissions-error')
+    expect(within(err).getByText(/操作权限目录读取失败/)).toBeInTheDocument()
+
+    fireEvent.click(within(err).getByText('重新加载'))
+    await waitFor(() => expect(screen.getByText('订单操作')).toBeInTheDocument())
+    expect(screen.queryByTestId('employees-action-permissions-error')).not.toBeInTheDocument()
+  })
+
+  it('#10017: 无 system:view 的用户不请求权限目录、也不显示操作权限节（避免必然 403 的错误提示）', async () => {
+    mockUseAuthStore.mockReturnValue({
+      user: { id: '2', name: '运营', roles: ['operator'], permissions: ['employee:list', 'employee:create'] },
+    })
+    render(<EmployeesPage />)
+    fireEvent.click(await screen.findByTestId('employee-edit-1'))
+    await waitFor(() => expect(screen.getByTestId('modal')).toBeInTheDocument())
+    expect(mockGetPermissions).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('employees-action-permissions')).not.toBeInTheDocument()
   })
 
   // ==================== 员工管理权限全链路（按钮级权限） ====================

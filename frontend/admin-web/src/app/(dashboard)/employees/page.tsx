@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Plus, Search, AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
 import { toastRequestError } from '@/lib/api-error'
-import { employeeApi } from '@/lib/api'
+import { employeeApi, permissionApi } from '@/lib/api'
 import request from '@/lib/request'
 import { usePermission } from '@/lib/permission'
 import { Button, Input, Select, Modal, Table, Pagination, Badge, PageHeader, PageCard, SearchPanel, SELECT_CONTROL, RowActionLink, TableSkeleton } from '@/components/ui'
@@ -40,6 +40,16 @@ export default function EmployeesPage() {
 
   // 菜单权限树
   const [menuTree, setMenuTree] = useState<TreeNode[]>([])
+
+  // 操作权限（issue #10017）：**非菜单码**（如「订单操作」`order:update`）的按人授予入口。
+  // 数据源 = `GET /api/admin/permissions`（与「岗位权限」页同一份目录）；勾选写入本员工的权限快照。
+  // 🔴 为什么必须有它：员工权限是**快照式**（`users.permissions` = 最终权限），岗位默认权限只影响
+  // 新员工与无快照账号 ⇒ 历史客服账号要补 `order:update`（确认收款）必须有**按人**的入口，
+  // 而菜单树（`GET /api/admin/menus`）本来就没有这个码。
+  const [actionPermissions, setActionPermissions] = useState<{ code: string; name: string }[]>([])
+  const [permissionCatalogError, setPermissionCatalogError] = useState('')
+  // 无 `system:view` ⇒ 目录端点必然 403（`AdminPermissionController` 的类级码）⇒ 不发请求、不显示该节
+  const canReadPermissionCatalog = hasPermission('system:view')
 
   // 岗位下拉数据源（岗位=角色体系 #2969，role.permissions 即岗位默认权限）
   const [positionOptions, setPositionOptions] = useState<{ name: string; code: string; permissionCodes: string[] }[]>([])
@@ -117,6 +127,35 @@ export default function EmployeesPage() {
     void loadPositions()
   }, [loadPositions])
 
+  /**
+   * 加载操作权限目录（issue #10017）。
+   * 🔴 失败态 ≠ 空态（issue #6663）：读不到目录时不能画成「这个企业没有操作权限」。
+   */
+  const loadActionPermissions = useCallback(async () => {
+    if (!canReadPermissionCatalog) return
+    setPermissionCatalogError('')
+    try {
+      const res = await permissionApi.getPermissions()
+      const perms = ((res.data?.data || []) as any[])
+      // 同码多行（历史 / 多租户残留）⇒ 按 code 首见去重；`*` 是通配符，不是可授予的目录码
+      const seen = new Set<string>()
+      const items: { code: string; name: string }[] = []
+      for (const p of perms) {
+        const code = p?.code
+        if (!code || code === '*' || seen.has(code)) continue
+        seen.add(code)
+        items.push({ code, name: p.name || code })
+      }
+      setActionPermissions(items)
+    } catch {
+      setPermissionCatalogError('操作权限目录读取失败 —— 可能是网络或服务暂时不可用')
+    }
+  }, [canReadPermissionCatalog])
+
+  useEffect(() => {
+    void loadActionPermissions()
+  }, [loadActionPermissions])
+
   // 从 menuTree 中提取 code → 中文 label 的映射 + 叶子节点总数
   //
   // 🔴 2026-10-18（用户截图：「权限」列出现英文权限码）：改前**只扫 children**，
@@ -171,6 +210,22 @@ export default function EmployeesPage() {
   const mobileMenuEntries = useMemo(
     () => Object.entries(mobileTitlesByCodeFromTree(menuTree)),
     [menuTree],
+  )
+
+  // 菜单树已承载的码（组节点 + 叶子）：这些由上方「账号权限」树负责，操作权限节**不得**重复出现
+  const menuPermissionCodes = useMemo(() => {
+    const set = new Set<string>()
+    const walk = (nodes: TreeNode[]) => nodes.forEach((n) => {
+      if (n.code) set.add(n.code)
+      if (n.children?.length) walk(n.children)
+    })
+    walk(menuTree)
+    return set
+  }, [menuTree])
+
+  const extraActionPermissions = useMemo(
+    () => actionPermissions.filter((p) => !menuPermissionCodes.has(p.code)),
+    [actionPermissions, menuPermissionCodes],
   )
 
   /** 列表读失败（与「暂无数据」互斥，issue #6714）：故障不是业务事实 */
@@ -754,6 +809,55 @@ export default function EmployeesPage() {
               <span className="text-sm text-neutral-400">加载菜单权限中...</span>
             )}
           </div>
+          {/* 操作权限（issue #10017）：菜单树承载不到的权限码（含「订单操作」`order:update`）按人授予。
+              历史账号的权限是快照，岗位默认权限不会自动跟随 ⇒ 这里是唯一的按人补授权入口。 */}
+          {canReadPermissionCatalog && (extraActionPermissions.length > 0 || permissionCatalogError) && (
+            <div data-testid="employees-action-permissions">
+              <label className="block text-sm font-medium text-neutral-700 mb-2">
+                操作权限
+                <span className="ml-2 text-xs font-normal text-neutral-400">（不直接对应菜单入口）</span>
+              </label>
+              {permissionCatalogError ? (
+                <div
+                  data-testid="employees-action-permissions-error"
+                  className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                >
+                  <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                  <span className="flex-1">{permissionCatalogError}</span>
+                  <button
+                    type="button"
+                    onClick={() => void loadActionPermissions()}
+                    className="flex-shrink-0 rounded border border-red-300 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
+                  >
+                    重新加载
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-x-3 gap-y-2 rounded-lg border border-neutral-200 p-3">
+                  {extraActionPermissions.map((perm) => (
+                    <label key={perm.code} className="flex items-center gap-2 cursor-pointer" title={perm.code}>
+                      <input
+                        type="checkbox"
+                        data-testid={`action-perm-${perm.code}`}
+                        checked={formData.permissions.includes(perm.code)}
+                        onChange={(e) => setFormData((prev) => ({
+                          ...prev,
+                          permissions: e.target.checked
+                            ? (prev.permissions.includes(perm.code) ? prev.permissions : [...prev.permissions, perm.code])
+                            : prev.permissions.filter((c) => c !== perm.code),
+                        }))}
+                        className="h-4 w-4 flex-shrink-0 rounded border-neutral-300 text-primary-600 focus:ring-primary-500"
+                      />
+                      <span className="text-sm text-neutral-600">{perm.name}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+              <p className="text-xs text-neutral-400 mt-1">
+                这里与上方账号权限是同一份授权：勾选即授予，保存后生效。
+              </p>
+            </div>
+          )}
           {/* 手机端菜单（2026-10-18 用户：「员工管理里面不能设置手机端的菜单权限？」）——
               手机端入口由**同一批权限码**派生，这里只是把它作为一个可操作的投影面摆出来：
               勾选 = 授予该码（与上方账号权限**同一份**状态，不产生第二套授权）。

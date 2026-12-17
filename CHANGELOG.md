@@ -1,8 +1,16 @@
 # 变更日志
 
+
 > **2026-10-06 一次性轮转**：此前的全部历史条目已移入
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
+
+### 员工管理可按人补「操作权限」：有权限快照的历史客服账号能单独授予 order:update（确认收款）（2026-12-17，issue #10017）
+
+- 员工管理「新增/编辑」弹窗在「账号权限」树下方新增「操作权限」节（与「岗位权限」页同一节形态、同一份目录 `GET /api/admin/permissions`）：列出菜单树承载不到的动作码，含「订单操作」`order:update`（= 确认收款的生效码）。
+- 为什么需要：issue #9893 给内置「客服」岗位补了 `order:update`，但员工权限是**快照式**（`users.permissions` = 最终权限，V238 明确不回填快照）⇒ 保存过权限快照的历史客服账号仍没有该码；而员工页的权限树只来自 `GET /api/admin/menus`（没有该码），管理员此前无处可勾，只能切换岗位重置整个权限集或改库。
+- 边界：不自动回填任何历史快照（「快照 = 最终权限」不变）；菜单树已承载的码不在该节重复出现；无 `system:view` 的用户不请求目录、不显示该节（避免必然 403 的错误提示）；目录读失败 ⇒ 显式失败态 + 重试（失败 ≠「没有操作权限」）。
+- 判据：`frontend/admin-web/tests/unit/pages/employees.test.tsx` 的 #10017 组（勾选写入快照 / 菜单码不重复 / 失败态与重试 / 无 system:view 零请求）、`tests/e2e/specs/admin/employees.spec.ts`（编辑弹窗勾选 → 保存请求体含 `order:update`）。
 
 ### 工艺路线「适用条件」真正生效：特殊选项按布/纱语义名命中，绑定「布料」的条件对卖布单生效（2026-12-17，issue #10013）
 

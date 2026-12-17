@@ -259,3 +259,4 @@
 {"id":"1797441065.80970.12038","ts":"2026-12-16T17:11:06Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/worker-h5-desktop-employee","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1797473099.8909.30141","ts":"2026-12-17T02:05:00Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/route-conditions-10013","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1797473773.15702.30959","ts":"2026-12-17T02:16:14Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/download-qr-code","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1797474180.21082.22206","ts":"2026-12-17T02:23:00Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/employee-action-permissions-10017","why":"子包 worktree 直跑全量（无批次标记）"}

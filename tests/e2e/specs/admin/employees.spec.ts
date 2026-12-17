@@ -84,6 +84,21 @@ test.describe('员工管理页面', () => {
       route.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, data: MOCK_POSITIONS }) })
     })
 
+    // issue #10017：操作权限目录 —— `order:update`（订单操作）不在菜单树里，只在员工弹窗的
+    // 「操作权限」节出现；`products:view` 已在 MOCK_MENUS 里 ⇒ 不得在该节重复
+    await page.route('**/api/admin/permissions*', (route) => {
+      route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: [
+            { id: 'perm-order-update', code: 'order:update', name: '订单操作' },
+            { id: 'perm-products-view', code: 'products:view', name: '查看商品' },
+          ],
+        }),
+      })
+    })
+
     await page.goto('/employees')
     await page.waitForLoadState('load')
   })
@@ -225,5 +240,30 @@ test.describe('员工管理页面', () => {
     expect(postedBody).not.toHaveProperty('role')
     expect(postedBody.position).toBe('客服')
     expect(postedBody.permissions).toEqual(expect.arrayContaining(['orders:view', 'customers:view']))
+  })
+
+  test('编辑员工 - 「操作权限」可按人补 order:update（issue #10017）', async ({ page: p }) => {
+    let putBody: any = null
+    await p.route('**/api/admin/users/*', async (route) => {
+      if (route.request().method() === 'PUT') {
+        putBody = JSON.parse(route.request().postData() || '{}')
+        await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true }) })
+      } else {
+        await route.continue()
+      }
+    })
+
+    await p.getByRole('button', { name: /编辑/ }).first().click()
+    const modal = p.locator('[role="dialog"]')
+    await expect(modal.getByText('操作权限')).toBeVisible()
+
+    const orderUpdate = modal.locator('[data-testid="action-perm-order:update"]')
+    await expect(orderUpdate).not.toBeChecked()
+    await orderUpdate.check()
+
+    await modal.getByRole('button', { name: /保存/ }).click()
+    await expect(p.locator('[data-sonner-toast]').first()).toBeVisible({ timeout: 5000 })
+    // 强断言（不写 `not.toBeNull` 这类存在性断言）：请求体必须真的带上 order:update
+    expect(putBody.permissions).toEqual(expect.arrayContaining(['order:update']))
   })
 })
