@@ -3,7 +3,7 @@
 // 工人端 H5 闲置登出定时器溢出（issue #7251）—— 只钉**调度**，不改 30 天口径。
 //
 // 病灶（issue 里的本机实测，不是推断）：
-//   `frontend/worker-h5/src/app.mjs` 的 `armIdle()` 用
+//   `frontend/bmini-app/report-h5/src/app.mjs` 的 `armIdle()` 用
 //   `setTimeout(..., Math.max(1, minutes) * 60_000)`，而 `minutes` 默认 43200（30 天）
 //   ⇒ 2,592,000,000 ms **超过 2^31-1（2,147,483,647）** ⇒ 浏览器 / Node 把延时钳成 ~1ms
 //   （`TimeoutOverflowWarning ... Timeout duration was set to 1`）⇒ **立刻触发**：

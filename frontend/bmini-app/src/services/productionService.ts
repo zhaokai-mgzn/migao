@@ -737,7 +737,7 @@ export async function getProcessingOrderBrief(orderId: string): Promise<Processi
  *
  * **发货面并未消失**：工人拍照发货 = `src/pages/worker/shipment/index.tsx`
  * （走 `/api/worker/shipment/**`，判据 = BM-050 / `tests/worker-shipment-page.test.tsx`），
- * 纯逻辑与 H5 面 = `frontend/worker-h5/src/shipment.mjs`。
+ * 纯逻辑与 H5 面 = `frontend/bmini-app/report-h5/src/shipment.mjs`。
  * 计件读面的现役消费方在电脑端（`frontend/admin-web`）与后端，不靠本文件这一支。
  */
 export default { getOrderOperations, getWorkerOrderOperations, scanResolve, completeByScan, reportOperationFree }

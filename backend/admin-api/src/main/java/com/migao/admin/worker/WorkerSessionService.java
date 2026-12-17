@@ -34,7 +34,7 @@ import java.util.UUID;
  *       ⚠️ 默认值自 2026-10-07 起 = **30 天**（{@code DEFAULT_IDLE_MINUTES}；2026-09-29 先裁到一周、
  *       本次再裁到一个月）⇒ 这条护栏在**默认配置下不再生效**，共用屏的日常护栏是手动「切换工人」。
  *       因此工人端页面必须**常驻显示「当前工人：XXX」**（数据源 = 服务端
- *       {@code GET /api/worker/production/current-worker}，见 {@code frontend/worker-h5/src/render.mjs}），
+ *       {@code GET /api/worker/production/current-worker}，见 {@code frontend/bmini-app/report-h5/src/render.mjs}），
  *       并在报工前把身份显示得很显眼 —— 这条口径是长会话的直接配套（用户 2026-09-29 裁定）。</li>
  *   <li><b>快速切换立即失效旧会话</b>：{@link #switchWorker} 结束旧 session（{@code switched}）
  *       ⇒ 旧 session id 再用 ⇒ 401（W2）。</li>

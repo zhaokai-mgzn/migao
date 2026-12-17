@@ -42,7 +42,7 @@
  * - 判的是**源码形态**，判不了运行期是否真丢精度（那一半由页面级实例判据承担：admin-web 的
  *   `inbound-orders-new.test.tsx`、bmini 的 `worker-inbound-page.test.tsx`，都用真实量级 id）；
  * - 不覆盖后端：服务端 DTO 收的就是 `Long`，字符串入参由 Jackson 正常强转（issue #6340 已在真实 API 上验证）；
- * - 射程外的同族写法（`frontend/mini-app` / `frontend/worker-h5`）**未纳入**（本轮未清点，不为其背书）。
+ * - 射程外的同族写法（`frontend/mini-app` / `frontend/bmini-app/report-h5`）**未纳入**（本轮未清点，不为其背书）。
  */
 import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'

@@ -32,10 +32,10 @@
 ```
 
 - **APK 无需重新打包**：APK 加载的就是 `/b/#/pages/worker/home/index`（`MainActivity.WORKER_HOME_URL`），
-  行卡随页面发布自动出现；Android 壳只拦「`/b/` 的生意管家登录页」与机台页（`/w/machine.html` / `page=cut_calc`），
+  行卡随页面发布自动出现；Android 壳只拦「`/b/` 的生意管家登录页」与机台页（`/b/report/machine.html` / `page=cut_calc`），
   不拦新路由。⇒ 本单**不改 migao-terminal 仓**（要在 APK 里「同步」的是页面，不是包）。
 - **手机端只落 bmini**：2026-10-26 方向裁定（#7806）「后续新的工人面一律落 bmini」；
-  worker-h5 `/w/` 只把 `stock` 键登记进闭词表镜像（无对应面，见 `render.mjs` 的 `PAGE_STOCK`）。
+  worker-h5 `/b/report/` 只把 `stock` 键登记进闭词表镜像（无对应面，见 `render.mjs` 的 `PAGE_STOCK`）。
 
 ---
 
@@ -137,7 +137,7 @@
 |---|---|
 | 后端接口 / 权限 / 401 | `WorkerBatchStockControllerTest`（无 session 401 + 零调用 / 零 `@RequirePermission` / 请求体无身份字段 / snake_case 绑定 / 4xx 透传） |
 | 后端口径 / 审计 / 幂等键 | `WorkerBatchStockServiceTest`（复用唯一写面 + audit operator/note / 负数 400 / 超精度 422 / 未知原因 422 / 批次 404 / 三态透传 / 原因闭词表） |
-| 菜单闭词表 | `WorkerPagesTest`、`WorkerPageCatalogControllerTest`、`frontend/worker-h5/tests/worker-h5-pages.test.mjs`（镜像逐值） |
+| 菜单闭词表 | `WorkerPagesTest`、`WorkerPageCatalogControllerTest`、`frontend/bmini-app/report-h5/tests/worker-h5-pages.test.mjs`（镜像逐值） |
 | 端侧纯逻辑 | `frontend/bmini-app/tests/worker-stock.test.ts`（白名单 / 米数口径 / 三态文案 / 幂等键形态） |
 | 端侧页面 | `frontend/bmini-app/tests/worker-stock-page.test.tsx`（未登录只引导 / 列表 / 面板 / 二次确认 / 回执 / 幂等键复用与换键 / 401 / 空态与读失败） |
 | 可达性 / 写入口 / 视觉 | `page-entry-reachability`、`worker-surface-ledger`、`worker-card-contrast-guard`、`input-center-guard`、`worker-copy-plain-text-guard` |

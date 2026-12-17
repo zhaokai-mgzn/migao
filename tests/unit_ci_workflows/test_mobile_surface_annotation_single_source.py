@@ -30,7 +30,7 @@
   **有意放行**）。不排除就会**读进自己的举例而永久判红** —— MC-034 记录过的同款坑。
 - 剥注释后判定（`test_rbac_single_source_manifest.py::strip_for`，**同一份实现**，不另写一套）——
   这样「只在注释里提一句」不会被判成第二份真值（对照读数见 `test_guard_discriminates_bad_shapes`）。
-- **射程 = `frontend/admin-web/src/**` 的 `.ts` / `.tsx`**（含 `frontend/worker-h5` 与
+- **射程 = `frontend/admin-web/src/**` 的 `.ts` / `.tsx`**（含 `frontend/bmini-app/report-h5` 与
   `frontend/bmini-app`：两者都不该长第二张表，但那两端的既有台账不在本单射程，
   属实红时按 `migao-dev-flow` §30 开单，不在这里放宽）。
 - 判不来（如实登记）：**运行时**才能看出的第二份真值（如把面名存进 localStorage 再读）；

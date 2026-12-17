@@ -86,7 +86,7 @@ rollback.md 回滚（重新发布上一稳定版本）
 | `api.migaozn.com` | **Spring Security**（`backend/admin-api/src/main/java/com/migao/admin/security/SecurityConfig.java`） | HSTS `max-age=31536000; includeSubDomains` + `nosniff` + `X-Frame-Options: DENY` | 依赖 `backend/admin-api/src/main/resources/application.yml` 的 `server.forward-headers-strategy: native`（Tomcat RemoteIpValve；否则 nginx 终止 TLS 后应用认为请求是 http ⇒ HSTS **一个字都不发**，审计前的实际形态）。**不能选 `framework`**：它会剥离 `X-Forwarded-*` 请求头，而 `SameOriginOriginHeaderFilter` 直接读这些头 ⇒ 同源判定会翻成跨域（app 域写请求被 CORS 拦） |
 | `ai-api.migaozn.com` | **nginx**（`deploy/swas/nginx.conf` 的 ai-api server 段） | HSTS + `nosniff` | FastAPI 一个安全头都不发 |
 | `merchant.migaozn.com` / `migaozn.com` / `www` | **nginx**（admin-web server 段的 `location /`） | HSTS + `nosniff` | 含官网 `/download`；**有意不加 CSP**（Next.js App Router 内联 RSC 脚本，非 nonce 的最 CSP 会白屏） |
-| `app.migaozn.com` 的 `/`、`/w/`、`/b/`、`/b/report/`、`/terminal/` | **nginx**（各静态 location） | HSTS + `nosniff`；`/w/` 与 `/b/` 另有 **CSP** | 见下方「CSP 的刻意放宽」 |
+| `app.migaozn.com` 的 `/`、`/b/report/`、`/b/`、`/b/report/`、`/terminal/` | **nginx**（各静态 location） | HSTS + `nosniff`；`/b/report/` 与 `/b/` 另有 **CSP** | 见下方「CSP 的刻意放宽」 |
 
 **红线**：`api.migaozn.com` 的 HSTS **只能由 Spring 发** —— nginx 再补一条 ⇒ 响应里出现两个 STS 头，
 按 RFC 6797 浏览器会**整条忽略**（等于把 HSTS 关掉）。判据 = `tests/unit_ci_workflows/test_prod_security_headers.py`
@@ -105,7 +105,7 @@ rollback.md 回滚（重新发布上一稳定版本）
 ### 5.2 短链 token：**有意取舍** + 日志侧脱敏（issue #8197 P1-10）
 
 **接受的取舍（有意，不是待修）**：报工 / 入库 / 加工单三种短码把 token 放在 URL query
-（`/b/?t=<token>`、`/w/?t=<token>`，由 `WorkerShortLinkController` / `InboundLabelShortLinkController` /
+（`/b/?t=<token>`、`/b/report/?t=<token>`，由 `WorkerShortLinkController` / `InboundLabelShortLinkController` /
 `ProcessingOrderShortLinkController` 302 出来）。它同时出现在：浏览器历史、Referer、以及**任一**
 访问日志。代价面：纸上的二维码被拍照即可复用，且**改撤前一直有效**（token 不是一次性票据）。
 之所以接受：换一次性票据是**后端契约变更**（工人端 / 打印侧 / 扫码 SDK 全部要动），不在加固包内。

@@ -496,7 +496,7 @@
     {
       "path": "tests/unit_ci_workflows/test_test_domain_leak_guard.py",
       "guards": "运行期代码里的**测试域**（migaozn.com）命中必须逐条登记（分类 + 理由 + 逐文件行数上限）：未登记即红、已登记文件长出新命中即红、条目陈旧即红、自造分类即红、`open`（已确认缺口）只许减少。治的是 #9884 那一类「缺省值=测试域、生产靠人记得配」的静默串环境。",
-      "red_proof": "① 往已登记文件 `frontend/worker-h5/src/scan-input.mjs` 追加一行 `export const __probe = 'https://api.migaozn.com/x'` ⇒ ::test_registered_files_do_not_grow_new_hits 红并点名该文件（登记上限 1 行 / 实测 2 行）；② 删掉 `deploy/swas/nginx.conf` 的台账条目 ⇒ ::test_every_runtime_hit_is_registered 红；③ 台账里加一条不存在的 `scripts/ghost.sh` ⇒ ::test_ledger_has_no_stale_entries 红；④ 把某条 `category` 改成 `looks-fine` ⇒ ::test_categories_are_from_the_whitelist 红；⑤ 再加一条 `open`（洗白新缺口）⇒ ::test_open_entries_carry_issue_and_only_shrink 红（冻结上限 1 条）。",
+      "red_proof": "① 往已登记文件 `frontend/bmini-app/report-h5/src/scan-input.mjs` 追加一行 `export const __probe = 'https://api.migaozn.com/x'` ⇒ ::test_registered_files_do_not_grow_new_hits 红并点名该文件（登记上限 1 行 / 实测 2 行）；② 删掉 `deploy/swas/nginx.conf` 的台账条目 ⇒ ::test_every_runtime_hit_is_registered 红；③ 台账里加一条不存在的 `scripts/ghost.sh` ⇒ ::test_ledger_has_no_stale_entries 红；④ 把某条 `category` 改成 `looks-fine` ⇒ ::test_categories_are_from_the_whitelist 红；⑤ 再加一条 `open`（洗白新缺口）⇒ ::test_open_entries_carry_issue_and_only_shrink 红（冻结上限 1 条）。",
       "owner": "#9894"
     },
     {

@@ -40,7 +40,7 @@ import ts from 'typescript'
 export const SCAN_DIRS = ['src/app', 'src/components', 'src/lib']
 
 /**
- * **第二个用户可见面**：车间现场端 `frontend/worker-h5/**`（issue #6738）。
+ * **第二个用户可见面**：车间现场端 `frontend/bmini-app/report-h5/**`（issue #6738）。
  *
  * <p>判据源仍然是**这一份** `RULES` / `candidateStrings` / `toCandidate` —— 不新立第二把尺子
  * （「内部/开发口径字样不得上屏」这条纪律对两端同口径）。两端**布局不同**，所以扫描面分开声明：
@@ -50,7 +50,7 @@ export const SCAN_DIRS = ['src/app', 'src/components', 'src/lib']
  * <p>🔴 只在 `src/` 下扫：`tests/**` 里的断言消息**不上屏**（判据文案不是产品文案），
  * 两张 `.html` 是空壳（屏面全部由 `src/*.mjs` 渲染）⇒ 不纳入。</p>
  */
-export const WORKER_H5_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'worker-h5')
+export const WORKER_H5_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'bmini-app', 'report-h5')
 export const WORKER_H5_DIRS = ['src']
 const WORKER_H5_EXT = /\.mjs$/
 

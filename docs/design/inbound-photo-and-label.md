@@ -42,7 +42,7 @@
 |---|---|---|---|
 | 逐字① | 2026-09-21 | 「**不是固定的，工人频繁移动**」 | ⇒ 「车间 PC 常驻打印工位」不成立 ⇒ 打印通道取**方案 ②（随身打）** |
 | 逐字② | 2026-09-21 | 「**工人已有可用的安卓手机**」这个条件**成立** | ⇒ 「手机 + 便携蓝牙标签机」的**成本结论成立**（只需买打印机，不必给工人配手机） |
-| 逐字③ | 2026-09-26（据转述） | B 端**统一到 `frontend/bmini-app`**；`frontend/worker-h5` **保留为「扫码直达免安装」轻入口，不重写** | 见 §3 增量裁定 12 / 13、§5.4 |
+| 逐字③ | 2026-09-26（据转述） | B 端**统一到 `frontend/bmini-app`**；`frontend/bmini-app/report-h5` **保留为「扫码直达免安装」轻入口，不重写** | 见 §3 增量裁定 12 / 13、§5.4 |
 
 ### 1.2 主链的一次往返（本设计的目标形态）
 
@@ -81,7 +81,7 @@
 |---|---|---|
 | 工人身份与路径 | `/api/worker`：`POST /login`、`POST /session/switch`、`POST /session/logout`、`POST /session/current` | `backend/admin-api/src/main/java/com/migao/admin/controller/WorkerAuthController.java` |
 | 工人生产业务 | `/api/worker/production`：`GET /orders/{orderId}/operations`、`POST /orders/{orderId}/operations/{operationId}/report`、`GET /scan`、`POST /scan/complete`、`GET /current-worker` | `backend/admin-api/src/main/java/com/migao/admin/controller/WorkerProductionController.java` |
-| 工人短链入口 | `GET /s/{shortCode}`（302 换回 `/b/?t=<token>`，issue #7879 起；改前 `/w/`，兼容期仍可直连）；短码 = 8 位、字母表 `0123456789ABCDEFGHJKMNPQRSTVWXYZ`（去 `I/L/O/U`，人可读可抄） | `backend/admin-api/src/main/java/com/migao/admin/controller/WorkerShortLinkController.java`；`backend/admin-api/src/main/java/com/migao/admin/service/WorkerShortLinkService.java`（`ALPHABET` / `CODE_LENGTH` / `REPORT_PAGE_PATH`） |
+| 工人短链入口 | `GET /s/{shortCode}`（302 换回 `/b/?t=<token>`，issue #7879 起；改前 `/b/report/`，兼容期仍可直连）；短码 = 8 位、字母表 `0123456789ABCDEFGHJKMNPQRSTVWXYZ`（去 `I/L/O/U`，人可读可抄） | `backend/admin-api/src/main/java/com/migao/admin/controller/WorkerShortLinkController.java`；`backend/admin-api/src/main/java/com/migao/admin/service/WorkerShortLinkService.java`（`ALPHABET` / `CODE_LENGTH` / `REPORT_PAGE_PATH`） |
 | 工人零商家权限 | `ADMIN_API_REJECTED_ROLES = Set.of("customer", "agent", "worker")` ⇒ 工人持 session 打 `/api/admin/**` 被拒 | `backend/admin-api/src/main/java/com/migao/admin/security/SecurityConfig.java` |
 | **图片识别（商家侧）** | `POST /api/admin/image-recognition`；**权限码按 `targetType` 动态取**（`product` → `product:create`，`order` → `order:create`），未知 target **400 fail-closed** | `backend/admin-api/src/main/java/com/migao/admin/controller/ImageRecognitionController.java`（`TARGET_PERMISSIONS` + `PermissionInterceptor.requirePermission`） |
 | **🔴 工人可达面缺口（本次实测结论）** | `/api/worker/**` 现有端点**没有任何**图像识别 / 标签解析 / 入库端点；而唯一的识别控制器挂在 `/api/admin/image-recognition` 且**按 target 取商家写码** ⇒ **工人双重被拒**（① 路径在 `/api/admin/**` 被 `ADMIN_API_REJECTED_ROLES` 拒；② 即便放行，工人**零商家权限码**，`requirePermission` 仍拒） | 上面三行合起来即结论；复算命令见附录 A |
@@ -104,7 +104,7 @@
 | B 端小程序工程 | Taro **4.2.1**；`@tarojs/taro` / `@tarojs/cli` / **`@tarojs/plugin-platform-h5` 均 4.2.1（已安装）** | `frontend/bmini-app/package.json` |
 | 一端双编译 | ✅ **现成能力**：`config/index.ts` 里有 `h5` 段（`publicPath` / `staticDirectory` / postcss），且 `package.json` 已有 `build:h5` 与 `dev:h5` 脚本 | `frontend/bmini-app/config/index.ts`、`frontend/bmini-app/package.json` |
 | 工人相关页面 | `frontend/bmini-app/src/pages/worker/login/`（仅登录页） | 实测列出 |
-| 轻入口 H5 | `frontend/worker-h5`：**零依赖**（无 `package.json`，纯 `.mjs` + `index.html`），同源调 `/api/worker/**`（页面与 API 同在 `app.migaozn.com` ⇒ 无跨域），部署在 `/w/` | `frontend/worker-h5/src/api.mjs`、`frontend/worker-h5/src/scan-input.mjs` |
+| 轻入口 H5 | `frontend/bmini-app/report-h5`：**零依赖**（无 `package.json`，纯 `.mjs` + `index.html`），同源调 `/api/worker/**`（页面与 API 同在 `app.migaozn.com` ⇒ 无跨域），部署在 `/b/report/` | `frontend/bmini-app/report-h5/src/api.mjs`、`frontend/bmini-app/report-h5/src/scan-input.mjs` |
 | **`/i/` 码空间** | ❌ **全仓零命中** ⇒ 是**新建**码空间（≠ 已有的 `/s/`） | 复算命令见附录 A |
 | 打印计数与留痕范式 | 已有列 `print_count`（`processing_set_part_tokens.print_count`，列注释写明「原子自增，多人同时打印不丢计数」；`processing_orders.print_count` 同族） | `backend/admin-api/src/main/resources/db/init/schema.sql`；实体 `backend/admin-api/src/main/java/com/migao/admin/entity/ProcessingSetPartToken.java` |
 | 审计 | 有通用审计服务 `AuditLogService` | `backend/admin-api/src/main/java/com/migao/admin/service/AuditLogService.java` |
@@ -159,7 +159,7 @@
 | # | 议题 | 裁定 | 不确定度标注 |
 |---|---|---|---|
 | 12 | **B 端前端载体统一** | **统一到 `frontend/bmini-app`**（Taro 4.2.1，`@tarojs/plugin-platform-h5@4.2.1` 已安装、`config/index.ts` 有 `h5` 段 ⇒ **一端双编译 weapp + h5 是现成能力**） | 【实测】**能力面已复核**（§2.4）；「用户逐字裁定」本身【转述】 |
-| 13 | **`frontend/worker-h5` 定位** | **保留为「扫码直达免安装」轻入口，不重写**（已部署 `app.migaozn.com/w/`，走 `/s/{短码}` 扫码直达） | 【实测】部署形态与同源调用已复核（§2.4）；「保留」的裁定本身【转述】 |
+| 13 | **`frontend/bmini-app/report-h5` 定位** | **保留为「扫码直达免安装」轻入口，不重写**（已部署 `app.migaozn.com/b/report/`，走 `/s/{短码}` 扫码直达） | 【实测】部署形态与同源调用已复核（§2.4）；「保留」的裁定本身【转述】 |
 | 14 | **打印通道改判动议** | 不构成裁定 —— **须先核实 DP30S 的 BLE 口是否开放**（厂商书面 + 样机实测）⇒ **§13 待裁定 1** | §8.4、§8.5 |
 | **15** | **入库标签尺寸**（2026-09-29 现场） | **50×30 横版 → 30×40 竖版**（照实机 30×40 合格证式样；字段仍取本仓入库口径，**不引人库数据里没有的列**）｜🔴 **2026-10-26 用户再次改判 ⇒ 50×80 竖版**（issue #7820：去顶部品名 / 加入库日期 / 色号不遮挡 / 二维码到底部） | §7.1、§7.2、§14 |
 | **16** | **产品形态**（2026-09-29 用户逐字） | **A. 一端双编译**：小程序走**原生页**（**不用 web-view** ⇒ 不需要业务域名校验文件），h5 产物留给「扫码免安装 / 电脑」；打印由「拿得到蓝牙的运行时」执行（h5 = 安卓 Chrome / 桌面 Chrome；小程序 = 原生 `lpapi-ble-wx`） | §14 |
@@ -224,10 +224,10 @@
 
 ### 5.4 入口衔接（**登记缺口，本文不拍板**）
 
-**实测**：`frontend/worker-h5` 是**零依赖纯 H5**（无 `package.json`），其唯一写入口是 `POST /api/worker/production/scan/complete`；
-而路径 `/s/{短码}` 302 落到 **`/b/`**（`WorkerShortLinkService.REPORT_PAGE_PATH`，issue #7879 起；`/w/` 转兼容期）。
-⇒ 若拍照入库链按裁定 12 落在 `frontend/bmini-app`，则**工人的「扫码直达」入口（`/w/`）与「拍照入库」页面（bmini-app h5）不在同一个应用里** ——
-**衔接方式**（在 `/w/` 页给一个去入库页的入口 vs 入库另配短码入口）**未定**，登记在此，由**实现 PR** 处置（**不要**为了衔接把 `worker-h5` 重写成有依赖的工程 —— 与裁定 13「不重写」冲突）。
+**实测**：`frontend/bmini-app/report-h5` 是**零依赖纯 H5**（无 `package.json`），其唯一写入口是 `POST /api/worker/production/scan/complete`；
+而路径 `/s/{短码}` 302 落到 **`/b/`**（`WorkerShortLinkService.REPORT_PAGE_PATH`，issue #7879 起；`/b/report/` 转兼容期）。
+⇒ 若拍照入库链按裁定 12 落在 `frontend/bmini-app`，则**工人的「扫码直达」入口（`/b/report/`）与「拍照入库」页面（bmini-app h5）不在同一个应用里** ——
+**衔接方式**（在 `/b/report/` 页给一个去入库页的入口 vs 入库另配短码入口）**未定**，登记在此，由**实现 PR** 处置（**不要**为了衔接把 `worker-h5` 重写成有依赖的工程 —— 与裁定 13「不重写」冲突）。
 
 ---
 
@@ -327,7 +327,7 @@
 | 长名截断 | **按规则截断，不静默裁切**（截断必须可见：省略号或显式标注） | 「静默裁切」= 账实不符的另一种形态 |
 | **码形态** | **`https://app.migaozn.com/i/<短码>`** | 🔴 **一次定死**：码一旦打印就是 URL，**换域名 / 改路径会让已打印的码全部失效** |
 | 短码规格 | 沿用 `WorkerShortLinkService` 同款口径：**8 位、字母表 `0123456789ABCDEFGHJKMNPQRSTVWXYZ`（去 `I/L/O/U`，人可读可抄）** | 与既有工人短码**同族但不同表**（#5052 边界：「照其范式、不复用其表」） |
-| 🔴 **`/i/` 是新码空间** | **实测全仓零命中**（§2.4）⇒ **不得**与既有 `/s/` 混用；`/s/` 是**工人报工短链**（302 → `/w/?t=`），`/i/` 是**入库标签** | 两个码空间语义不同，混用会把「扫标签」变成「进报工页」 |
+| 🔴 **`/i/` 是新码空间** | **实测全仓零命中**（§2.4）⇒ **不得**与既有 `/s/` 混用；`/s/` 是**工人报工短链**（302 → `/b/report/?t=`），`/i/` 是**入库标签** | 两个码空间语义不同，混用会把「扫标签」变成「进报工页」 |
 | **缺码不画假码** | 未拿到短码（服务端未生成 / 生成失败）⇒ **显式报错或留空位并标注**，**绝不画占位二维码** | 假码扫出来是错的 ⇒ 比没有码更坏 |
 
 ### 7.2 位图像素口径（**与目标机 dpi 绑定**）
@@ -500,7 +500,7 @@
 | **#4946 洗水码 30×60mm 版式 + `print_count` + 短链** | ✅ **CLOSED**（【实测】`TaskCardPrint.tsx` + `print_count` 列） | 标签范式**照抄**（本单不复用其表） |
 | **#4733 工人登录态（工号 + PIN，服务端解身份）** | ✅ **CLOSED**（【实测】`WorkerAuthController`） | 工人可达面的身份底座 |
 | **#4727 工人零商家权限** | ✅ **CLOSED**（【实测】`ADMIN_API_REJECTED_ROLES` 含 `worker`） | §9.3 的机制底座 |
-| **#4716 工人端 H5 设计** | ✅ **CLOSED**（【实测】`frontend/worker-h5` 在） | `worker-h5` 的既有形态（裁定 13 保留它） |
+| **#4716 工人端 H5 设计** | ✅ **CLOSED**（【实测】`frontend/bmini-app/report-h5` 在） | `worker-h5` 的既有形态（裁定 13 保留它） |
 | **🔴 #4869 没有任何产品路径能创建工人档案** | ❌ **OPEN，正在修**（另一个包在做；【实测】issue 状态） | **唯一未解阻塞**：首个工人建不出来 ⇒ 工人登录不了 ⇒ **本单在真实部署里无法交付使用**。**POC 阶段可先用开发手段直插一条工人档案**（#5052 既有口径） |
 | `#5061` Android 壳 App | OPEN（【实测】） | **§8 改判动议的对象**；动议成立则降级为兜底或退役 |
 | `#4924` 生意管家读库存流水 | OPEN（#5052 判为**不在本单**） | 本单不修；但**「不确定就不预填」的判据不依赖它** |
@@ -558,7 +558,7 @@
 | N8 | **缺码不画假码** | 短码未生成 / 生成失败 ⇒ 位图端点**显式报错**（或位图留空位并带可见标注）；**位图里出现占位二维码 = 红** |
 | N9 | **位图几何与服务端口径一致** | 位图像素 = **384×240**（有效打宽口径）或 **400×240**（全宽口径），**二选一并与目标机 dpi 绑定后写进判据**；设备侧 **1:1 不缩放不裁切** |
 | N10 | **过账复用既有服务方法** | 工人端过账**必须**落到 `InboundOrderService.post(...)`（同一事务语义）；**不得**在 worker 侧新写库存增减 / 直接写 `stock_ledger_entries`（代码级判据：worker 侧无库存写入语句） |
-| N11 | **入口衔接不重写 `worker-h5`** | 裁定 13：`frontend/worker-h5` **保持零依赖**（无 `package.json`）；为其新增 npm 依赖 = 红 |
+| N11 | **入口衔接不重写 `worker-h5`** | 裁定 13：`frontend/bmini-app/report-h5` **保持零依赖**（无 `package.json`）；为其新增 npm 依赖 = 红 |
 | N12 | **B 端双编译不破** | `frontend/bmini-app` 的 `build:weapp` 与 `build:h5` **都能出产物**（新增拍照入库页后仍成立） |
 
 ---
@@ -592,7 +592,7 @@
 | **5** | **打印机绑定粒度** | ① 按**工人** ② 按**手机** ③ **每次手选** | 避免打开错机器（`openPrinter("")` 同族问题）；若走 A 分支（小程序）则绑定存哪一侧需一并定 | 原 #5061 待裁定 4 |
 
 **另有两条本文**不列为待裁定、但**必须由实现 PR 处置**的登记项**（本文不拍板，避免越权）：
-- **§5.4 入口衔接**：`worker-h5`（`/w/`，扫码直达轻入口）与 `bmini-app h5`（拍照入库页）**不在同一应用**，衔接方式未定；
+- **§5.4 入口衔接**：`worker-h5`（`/b/report/`，扫码直达轻入口）与 `bmini-app h5`（拍照入库页）**不在同一应用**，衔接方式未定；
 - **§6.1 h5 侧解码路径**：`Taro.scanCode` 是 weapp 侧能力，**h5 编译产物下需另行落实**「拍照 → 前端解码」等价路径。
 
 ---
@@ -674,7 +674,7 @@ grep -nE '@page|task-card-label' frontend/admin-web/src/components/production/Ta
 # ⑥ 前端形态（§2.4）：双编译能力 + worker-h5 零依赖 + /i/ 零命中 + 解码库零命中
 grep -nE '"@tarojs/plugin-platform-h5"|"build:h5"' frontend/bmini-app/package.json
 grep -n 'h5:' frontend/bmini-app/config/index.ts
-ls frontend/worker-h5/            # 期望：无 package.json（零依赖）
+ls frontend/bmini-app/report-h5/            # 期望：无 package.json（零依赖）
 grep -rn "'/i/'\|\"/i/\"" --include=*.java --include=*.ts --include=*.tsx --include=*.py .   # 期望：零命中
 grep -rn 'jsqr\|zxing\|barcode' --include=package.json .                                     # 期望：零命中
 

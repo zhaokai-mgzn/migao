@@ -278,7 +278,7 @@
    "lines": 2
   },
   {
-   "path": "frontend/worker-h5/src/scan-input.mjs",
+   "path": "frontend/bmini-app/report-h5/src/scan-input.mjs",
    "category": "tooling",
    "why": "该常量只是 new URL(text, base) 的**解析基准**（相对输入用），从不返回主机；绝对 URL 自带主机 ⇒ 换成任何域行为等价",
    "lines": 1

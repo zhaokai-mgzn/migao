@@ -4,7 +4,7 @@
 // 文案（2026-10-10 用户裁定，issue #6635）：屏上/入口一律叫「裁高计算」——「机台模式」是内部叫法。
 // 🔴 2026-11-05（issue #8683）：**屏上标题也去掉端名「（一体机）」** —— 手持标签机现在也能进这页
 // （终端仓 #56 / #57），入口与页面标题必须同一句话（否则点之前一个词、点之后两个词，落差更显眼）。
-// 类级判据 = frontend/worker-h5/tests/worker-h5-no-device-name-copy.test.mjs。
+// 类级判据 = frontend/bmini-app/report-h5/tests/worker-h5-no-device-name-copy.test.mjs。
 //
 // 形态（用户 2026-09-29 逐字裁定）：机器旁一块屏 + 一把**有线扫码枪**（= HID 键盘楔）。
 //   扫生意管家自己的水洗唛（部位级码 `/s/<短码>` 或 token）⇒ **同一屏**给出
@@ -47,7 +47,7 @@ export { dataOr, DEFAULT_DIGITS, digitsOf, EMPTY, fmtNumber } from './position-s
 /**
  * 「去报工页」出口（issue #6635）：机台那台屏被本机预设钉在裁高页（`?page=cut_calc`）后，
  * 工人临时要报普通工时得有**一条**出路 —— `keep=1` = **只本次**，绝不把机台的预设改掉
- * （改掉 ⇒ 这台屏下次开机就不再是机台模式了）。见 frontend/worker-h5/src/scan-input.mjs。
+ * （改掉 ⇒ 这台屏下次开机就不再是机台模式了）。见 frontend/bmini-app/report-h5/src/scan-input.mjs。
  */
 export const MACHINE_REPORT_HREF = './?page=report&keep=1'
 

@@ -67,7 +67,7 @@ const CODE_LINE_MM = 5
 /** 底部安全白边（mm）：标签末端（间隙/剥离区）印不出来 ⇒ 纸尾要留白，否则最后一行被切（真机实测 1.5mm 不够） */
 const BOTTOM_SAFE_MM = 5
 
-/** 字体（pt）—— 与 `frontend/worker-h5/src/ship-label.css` 的 8pt 正文同档（介质 `minFontPt` 是 9pt 下限值，见下）。 */
+/** 字体（pt）—— 与 `frontend/bmini-app/report-h5/src/ship-label.css` 的 8pt 正文同档（介质 `minFontPt` 是 9pt 下限值，见下）。 */
 const TITLE_PT = 8
 const ROW_PT = 8
 const CODE_PT = 9

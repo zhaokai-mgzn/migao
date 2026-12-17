@@ -21,7 +21,7 @@ export default defineAppConfig({
     // ⇒ 商家员工在本页自助改密，不必去电脑端
     'pages/auth/change-password/index',
     // 🔴 **小程序工人扫码报工页的起落**：2026-10-14 按 issue #6868 整页下架（当时报工唯一实现 =
-    // `frontend/worker-h5` 的 `/w/`）；2026-10-26 用户改判（#7806「手机端收口到 bmini」）后由
+    // `frontend/bmini-app/report-h5` 的 `/w/`）；2026-10-26 用户改判（#7806「手机端收口到 bmini」）后由
     // #7812 P2a 重建 —— 现登记在下面（`pages/worker/report/index`），且 #7879 起**它就是扫码的
     // 落地面**（服务端 `/s/` `/o/` 302 → `/b/?t=<token>`）。不用 web-view，见
     // `src/utils/inbound/lpapiTransport.ts` 文件头的 2026-09-29 形态裁定。

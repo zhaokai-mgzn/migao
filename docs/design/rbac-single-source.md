@@ -445,7 +445,7 @@ ledger:                     # 只许缩短的登记（把今天散在三张表�
 
 | 不做 | 理由 |
 |---|---|
-| 不改 `frontend/worker-h5` | 工人端不走 `/api/admin/**`（`worker` 在 `ADMIN_API_REJECTED_ROLES` 里被 403），它的权限面不在本设计的四类事实内 |
+| 不改 `frontend/bmini-app/report-h5` | 工人端不走 `/api/admin/**`（`worker` 在 `ADMIN_API_REJECTED_ROLES` 里被 403），它的权限面不在本设计的四类事实内 |
 | 不动 `users.permissions` 快照语义与存量快照 | #2969 的裁定；回填 = 静默改授权 |
 | 不把 `@RequirePermission` 搬进清单 | §2.2 —— 会新造分叉面，且丢失方法级覆盖类级的优先级语义 |
 | 不改 `hasBypassRole` / `ServiceTokenFilter` / `ADMIN_API_REJECTED_ROLES` | 身份边界，非声明重复（用户已多次裁定不动） |
@@ -873,7 +873,7 @@ P1–P3 全部是「**让结构对，但不让人察觉**」；P4 之后每一�
 - **M4 与 P3 无新增交集**：P3 的文档与判据里**不写**带仓库相对路径的复算命令。
 - 🔴 **P3 新增的残余（照实登记）**：① **租户自建岗位**（`roles` 表里新建的角色）读不到 ⇒ 可见性投影的岗位全集
   只有 **种子 ∪ 回退**（7 个），设计 §3.4 问题 3 第 1 行的 `/dashboard` delta 正落在这个缺口里；
-  ② `frontend/bmini-app` / `frontend/worker-h5` 的页面面不在射程（后者另有裁定 13）；
+  ② `frontend/bmini-app` / `frontend/bmini-app/report-h5` 的页面面不在射程（后者另有裁定 13）；
   ③ 4 条 gap 与 6 条残留的**存废**是授权裁定，P3 只登记、不消解；
   ④ 运行时可复算的可见性（真租户 / 真库）未取证。
   ⇒ 逐条写在 `test_rbac_derived_pages.py` 的 `UNCOVERED_FACES`（含 reason / owner / issue，只许缩短）

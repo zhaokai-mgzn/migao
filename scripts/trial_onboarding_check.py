@@ -16,9 +16,9 @@
 | `windows-manifest` | `{app}/terminal/latest.json` | 200 + 字段齐 / `sha256` 64 位 / `size` > 0 / 载荷对得上 |
 | `android-manifest` | `{app}/terminal/android/latest.json` | 同上 + `versionCode` 正整数（单调递增的比较依据） |
 | `bmini-report-page` | `{app}/b/report/` | 200 + `text/html`（扫码 302 的落点） |
-| `worker-h5-page` | `{app}/w/` | 200（兼容期工人端） |
+| `worker-h5-page` | `{app}/b/report/` | 200（兼容期工人端） |
 | `shortlink-json-contract` | `{app}/s/<未知码>/json` | **404 + `application/json` + `{"error":"not_found"}`** |
-| `security-headers` | 上述各面 | HSTS + nosniff（`/w/` `/b/report/` 另要 CSP） |
+| `security-headers` | 上述各面 | HSTS + nosniff（`/b/report/` `/b/report/` 另要 CSP） |
 | `tenant-binding` | `{app}/s/<工人短码>` + `/o/<加工单短码>` | 302 落点里 `tenant_code` == 入参企业编码 |
 | `shortlink-json-parity` | `{app}/s/<工人短码>/json` | 与 302 面**同一份** token（A 档拿到旧 token = 报工失败） |
 
@@ -316,7 +316,7 @@ def check_tenant_binding(
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="试用客户上线前的只读开通面判据（不登录、不写盘）")
     parser.add_argument("--enterprise-code", default="", help="企业编码（tenants.code，登录用；缺 ⇒ rc=3）")
-    parser.add_argument("--app-base", default="https://app.migaozn.com", help="应用域（/terminal /b/ /w/ /s/ /o/）")
+    parser.add_argument("--app-base", default="https://app.migaozn.com", help="应用域（/terminal /b/ /b/report/ /s/ /o/）")
     parser.add_argument("--site-base", default="https://migaozn.com", help="官网域（/download）")
     parser.add_argument("--worker-code", default="", help="纸上真实的工人短码（8 位 Crockford Base32）")
     parser.add_argument("--order-code", default="", help="加工单纸上的短码（8 位 Crockford Base32）")
@@ -368,7 +368,7 @@ def main(argv: list[str]) -> int:
     print("\n[3] 小程序 / H5 面（扫码落点）")
     for name, path, want_csp in (
         ("bmini-report-page", "/b/report/", True),
-        ("worker-h5-page", "/w/", True),
+        ("worker-h5-page", "/b/report/", True),
     ):
         status, headers, _, error = _request(app + path, args.timeout)
         if status is None:

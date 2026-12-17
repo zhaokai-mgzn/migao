@@ -424,7 +424,7 @@ UNCOVERED_FACES: tuple[dict[str, str], ...] = (
         "issue": "#5699",
     },
     {
-        "face": "frontend/worker-h5/**",
+        "face": "frontend/bmini-app/report-h5/**",
         "reason": "裁定 13（不重写工人端）；工人端不走 /api/admin/** ⇒ 不在本设计的四类事实内（设计 §2.9）",
         "owner": "裁定 13",
         "issue": "#5699",

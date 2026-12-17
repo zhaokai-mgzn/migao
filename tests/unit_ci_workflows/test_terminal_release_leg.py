@@ -240,13 +240,13 @@ def _live_lines(text: str) -> list[str]:
 
 
 def _canonical_fs() -> set[str]:
-    """线上静态根的**预期形态**：C 端根 + 工人端 `w/` + 终端 `terminal/`。"""
+    """线上静态根的**预期形态**：C 端根 + 工人端 `b/report/`（原 `w/`）+ 终端 `terminal/`。"""
     return {
         "index.html",
         "js/app.js",
         "css/app.css",
-        "w/index.html",
-        "w/src/app.mjs",
+        "b/report/index.html",
+        "b/report/src/app.mjs",
         "terminal/latest.json",
         "terminal/android/latest.json",
         "terminal/GuanxingtaiSetup.exe",
@@ -351,15 +351,15 @@ def _nginx_problems(conf: str) -> list[str]:
             f"`/{SUBDIR}/` 落到 `{dir_served}` —— 下载面的目录请求不许回落成页面/跳转（缺文件就是 404）"
         )
 
-    # 零回归：根 / 根级子路由 / 工人端 `/w/`
+    # 零回归：根 / 根级子路由 / 工人端 `/b/report/`（原 `/w/`，issue #10043）
     # ⚠️ 根面自 issue #9249 起**不再**做 SPA 回落（C 端 2026-11-26 随 #9233 下线）：
     #    `/` 仍由 `index index.html` 兜住那页退役占位；根级子路由必须是 404。
     if _serve(block, files, "/") != "index.html":
         problems.append("根 `/` 不再落到 `index.html`（退役占位页没了 / 根面 index 指令被改）")
     if _serve(block, files, "/some/c-end/route") != "404":
         problems.append("根级子路由又回落成页面了（issue #9249：兜底被写回去 ⇒ 任意缺失路径会变 500）")
-    if _serve(block, files, "/w/") != "w/index.html":
-        problems.append("`/w/` 不再落到 `w/index.html`（工人端报工面零回归判据）")
+    if _serve(block, files, "/b/report/") != "b/report/index.html":
+        problems.append("`/b/report/` 不再落到 `b/report/index.html`（工人端报工面零回归判据）")
 
     # 类级：任何静态 location 的 try_files fallback 都不得跨出自己的前缀命名空间
     for other in _locations(block):

@@ -128,7 +128,7 @@ export const PAGE_INSPECT = 'inspect'
  *
  * 🔴 本键在 `/w/` 侧**没有对应面**：工人端新面一律落 bmini（2026-10-26 方向裁定，issue #7806），
  * 本键登记在这里只为让「闭词表镜像」与后端 `WorkerPages.STOCK` 逐字相同（该镜像是
- * `frontend/worker-h5/tests/worker-h5-pages.test.mjs` 逐值核对的冻结契约）。
+ * `frontend/bmini-app/report-h5/tests/worker-h5-pages.test.mjs` 逐值核对的冻结契约）。
  */
 export const PAGE_STOCK = 'stock'
 
@@ -188,7 +188,7 @@ export const DEFAULT_PAGES = [
 //      `pages` 读不到 = 服务端的可见性开关丢了（挡的是活）；capabilities 读不到 = 本机桥没接上
 //      （这台机器上到底有没有那台机器），而报工本来就还能用 ⇒ 藏一个入口，不挡活。）
 //
-// 唯一合法来源 = `state.terminal`：装配层（`frontend/worker-h5/src/app.mjs`）从
+// 唯一合法来源 = `state.terminal`：装配层（`frontend/bmini-app/report-h5/src/app.mjs`）从
 //   `window.migaoTerminal` 读**一次**放进 state。**本文件是纯函数层，不碰任何全局**
 //   （元守卫 = `tests/worker-h5-8609-capabilities.test.mjs` 的「桥只在装配层碰一次」）。
 //
@@ -281,7 +281,7 @@ export function capabilityShown(caps, axis) {
  *  文案 = 「裁高计算」（2026-10-10 用户裁定：改前的「机台模式」只有内部人懂，issue #6635）。
  *  🔴 2026-11-05（issue #8683）：**去掉端名「（一体机）」** —— 手持标签机现在也能进这页（终端仓 #56 / #57），
  *  同一个入口两端都在用，写端名就是**错误陈述**；不按端分叉（不引入第二套 UI 分支）。
- *  类级判据 = frontend/worker-h5/tests/worker-h5-no-device-name-copy.test.mjs（入口 / 屏头文案出现端名 ⇒ 红）。 */
+ *  类级判据 = frontend/bmini-app/report-h5/tests/worker-h5-no-device-name-copy.test.mjs（入口 / 屏头文案出现端名 ⇒ 红）。 */
 export const MACHINE_ENTRY_HREF = './machine.html'
 
 // 🔴 这里原本还有两条入口常量（`./piecework.html` / `./shipment.html`）——**已删**（issue #7934，
@@ -535,7 +535,7 @@ function findPosition(set, orderItemId) {
 // 🔴 数量语义（**必须诚实**）：服务端 `ProductionScanCompleteService` 解析 `qualified_qty` 的
 //    缺省 = `qty`（「rawQualified == null ? qty : …」）⇒ 只送 `work_type` 而**不**送
 //    `qualified_qty` 时，报废那一笔会被记成**满额合格**。故非「正常」一律由装配层显式带
-//    `qualified_qty: 0`（见 `frontend/worker-h5/src/app.mjs` 的 `wh5-report`）。
+//    `qualified_qty: 0`（见 `frontend/bmini-app/report-h5/src/app.mjs` 的 `wh5-report`）。
 //
 // 闭词表与后端 `ProductionService.WORK_TYPES` **逐字同名**（「work_type 仅支持 normal/rework/scrap」）。
 
@@ -927,15 +927,15 @@ function doneNoticeBase(receipt, auto) {
  *    应该都作为工人菜单页面上的菜单，工人页面有拍照发货了，可以把报工详情页面的发货功能移除掉」）——
  *    同样由**工人工作台**承载（「我的计件」「拍照发货」两条行卡；入口台账 `PAGE_ENTRY_LEDGER` 的
  *    `from` 就是它）⇒ 从报工页移出**不会**让那两页变成「走不到」。
- * 反向钉住（页头再出现这四条 ⇒ 红）= frontend/worker-h5/tests/worker-h5-worker-entries.test.mjs
- * + frontend/worker-h5/tests/worker-h5-pages.test.mjs。
+ * 反向钉住（页头再出现这四条 ⇒ 红）= frontend/bmini-app/report-h5/tests/worker-h5-worker-entries.test.mjs
+ * + frontend/bmini-app/report-h5/tests/worker-h5-pages.test.mjs。
  *
  * 入口栏 = `pages` 里**本页有对应面、且没有别处入口**的那几条（`cut_calc` / `rework`），文案与商家端
  * 页面开关同源（页面键与商家面人话名的唯一真值 =
  * backend/admin-api/src/main/java/com/migao/admin/worker/WorkerPages.java）：
  * 改前的「机台模式」只有内部人懂（用户 2026-10-10 逐字问「机台模式是什么含义」）。
  * 一条都没开 ⇒ **整条入口栏不渲染**（不留空 `<nav>`）—— 机台那台屏改用**本机预设**直达
- * （`?page=cut_calc`，见 frontend/worker-h5/src/scan-input.mjs 的 `deviceHomeFromLocation`）。
+ * （`?page=cut_calc`，见 frontend/bmini-app/report-h5/src/scan-input.mjs 的 `deviceHomeFromLocation`）。
  *
  * 🔴 **裁高计算这条有意暂留本页**（issue #7934 的边界）：端内（bmini）还没有裁高页，撤掉会让手机端
  * 工人彻底没有裁高入口；一体机那台屏自己用本机预设直达，不受影响。端内裁高页另单（并入 #7813）。
@@ -1462,7 +1462,7 @@ function mainView(state) {
   // 工序选择器（issue #6635，用户 2026-10-10 裁定 = 选项 A）：扫完码把**本套/本部位的全部待领工序**
   // 列出来（含系统推断的那道，默认选中）——「我这次做的是另一道」是**正常动作**，不是例外。
   // 点别的候选 ⇒ 走既有的**一键改**（`GET /scan?operation_id=…`，归属仍由服务端校验；防呆④ 一字不动）；
-  // 点当前那道 ⇒ 不重发请求（装配层的绑定里 no-op，见 frontend/worker-h5/src/app.mjs）。
+  // 点当前那道 ⇒ 不重发请求（装配层的绑定里 no-op，见 frontend/bmini-app/report-h5/src/app.mjs）。
   //
   // 🔴 改前的形态（已撤，不要改回去）：候选只挂在「不是这道？」这行小字下 —— 而车间工序本来就
   // **不按固定顺序**做（用户 2026-10-10 逐字：「工人无法选取某个工序报工，因为工序不是固定顺序的」）。

@@ -165,7 +165,7 @@ DEPLOY_WF = {
     "ai-agent-service": "deploy-ai-agent-service.yml",
     "admin-web": "deploy-frontend.yml",
     # worker-h5（issue #5001）：**静态落地面腿**（无镜像）⇒ 判据 ① 对它恒不成立，判定来自漂移
-    # 判据 ②（自 `worker-h5-publish.yml` 上次成功发布起 `frontend/worker-h5/**` 有无改动）。
+    # 判据 ②（自 `worker-h5-publish.yml` 上次成功发布起 `frontend/bmini-app/report-h5/**` 有无改动）。
     "worker-h5": "worker-h5-publish.yml",
     # bmini-h5-hosting（issue #5668）：第二条静态落地面腿（`frontend/bmini-app/**` 的 h5 产物 → 静态根 `b/`）。
     # 有意的「腿名 ≠ 传输镜像名」：同名会让判据 ① 在「镜像已推、发布失败」时命中 ⇒ 静默不补发布。
@@ -230,7 +230,7 @@ def commit_repos(tmp_path: Path, drift_paths=("backend/admin-api/b.py",),
         p.write_text(rel, encoding="utf-8")
 
     for rel in ("backend/admin-api/a.py", "backend/ai-agent-service/a.py", "frontend/admin-web/a.ts",
-                "frontend/worker-h5/a.mjs", "frontend/bmini-app/a.ts", "frontend/mini-app/a.ts"):
+                "frontend/bmini-app/report-h5/a.mjs", "frontend/bmini-app/a.ts", "frontend/mini-app/a.ts"):
         touch(rel)
     # 六条腿的 workflow 与状态机脚本**同批**放进测试仓库（issue #5935）：
     # 对账步的前置判据 = `on_main`（`git cat-file -e HEAD:.github/workflows/<wf>`，见
@@ -640,7 +640,7 @@ def test_missing_state_script_does_not_kill_the_whole_step(tmp_path):
 # ══════════════════════════════════════════════════════════════════════════
 
 ALL_DRIFT_PATHS = ("backend/admin-api/b.py", "backend/ai-agent-service/b.py", "frontend/admin-web/b.ts",
-                   "frontend/worker-h5/b.mjs", "frontend/bmini-app/b.ts", "frontend/mini-app/b.ts")
+                   "frontend/bmini-app/report-h5/b.mjs", "frontend/bmini-app/b.ts", "frontend/mini-app/b.ts")
 
 
 def test_incident_shape_now_dispatches(tmp_path):
@@ -657,7 +657,7 @@ def test_incident_shape_now_dispatches(tmp_path):
     assert dispatches == ["deploy-admin-api.yml"], (
         f"应只 dispatch 被吞的那条腿（事故里一条都没动）→ 实得 {dispatches}\n{proc.stdout}"
     )
-    assert "**结论**：dispatch=1 · 无漂移=4" in summary, f"summary 结论行不对 → {summary!r}"
+    assert "**结论**：dispatch=1 · 无漂移=3" in summary, f"summary 结论行不对 → {summary!r}"
     assert "已 dispatch 补部署" in summary and "backend/admin-api 有代码改动" in summary, (
         f"summary 没写清「为什么补」（判定依据）→ {summary!r}"
     )
@@ -682,7 +682,7 @@ def test_docs_head_without_drift_does_not_dispatch_but_explains(tmp_path):
     )
     assert proc.returncode == 0, f"{proc.stderr}"
     assert dispatches == [], f"无漂移不该 dispatch（否则每个 docs 提交都空转重建）→ {dispatches}"
-    assert "**结论**：dispatch=0 · 无漂移=5" in summary, f"{summary!r}"
+    assert "**结论**：dispatch=0 · 无漂移=4" in summary, f"{summary!r}"
     assert summary.count("无漂移：自") == 5, f"五条「无漂移」依据都要落表 → {summary!r}"
     assert "::notice::" in proc.stdout, "零 dispatch 时必须给一条 notice（可观测）"
 
@@ -703,7 +703,7 @@ def test_head_image_present_does_not_dispatch(tmp_path):
     )
     assert proc.returncode == 0, f"{proc.stderr}"
     assert dispatches == []
-    assert "**结论**：dispatch=0 · 无漂移=5" in summary
+    assert "**结论**：dispatch=0 · 无漂移=4" in summary
     assert summary.count("镜像已存在") == 3 and f"sha-{fx['head7']}" in summary, f"{summary!r}"
     assert summary.count("无漂移：自") == 2 and "| worker-h5 |" in summary \
         and "| bmini-h5-hosting |" in summary, (
@@ -729,7 +729,7 @@ def test_breaker_skips_and_records_reason(tmp_path):
     )
     assert proc.returncode == 0, f"{proc.stderr}"
     assert dispatches == [], f"断路器命中后不该 dispatch → {dispatches}"
-    assert "**结论**：dispatch=0 · 无漂移=0 · 断路器跳过=5" in summary, f"{summary!r}"
+    assert "**结论**：dispatch=0 · 无漂移=0 · 断路器跳过=4" in summary, f"{summary!r}"
     assert summary.count("断路器：") == 5 and "不可恢复的终态" in proc.stdout, f"{summary!r}"
     assert "gh workflow run" in proc.stdout and "gh workflow run" in summary, (
         "跳闸必须给出**人工出口**（跳闸而不给出路 = 把机制变成黑箱）"
@@ -765,7 +765,7 @@ def test_cancelled_conclusion_trips_the_breaker(tmp_path):
     assert dispatches == [], (
         f"`cancelled` 结论必须跳闸（#5814：挂死的 run 报的就是 cancelled）→ {dispatches}"
     )
-    assert "**结论**：dispatch=0 · 无漂移=0 · 断路器跳过=5" in summary, f"{summary!r}"
+    assert "**结论**：dispatch=0 · 无漂移=0 · 断路器跳过=4" in summary, f"{summary!r}"
     assert "conclusion=cancelled" in summary, f"跳闸原因必须点名结论 → {summary!r}"
     assert "gh workflow run" in summary, f"跳闸必须给人工出口 → {summary!r}"
 
@@ -784,7 +784,7 @@ def test_still_running_same_commit_is_skipped_as_churn(tmp_path):
     )
     assert proc.returncode == 0, f"{proc.stderr}"
     assert dispatches == [], f"同 commit 有 run 在跑时不该再 dispatch（纯 churn）→ {dispatches}"
-    assert "**结论**：dispatch=0 · 无漂移=0 · 断路器跳过=5" in summary, f"{summary!r}"
+    assert "**结论**：dispatch=0 · 无漂移=0 · 断路器跳过=4" in summary, f"{summary!r}"
     assert "在跑/排队" in proc.stdout and "status=in_progress" in proc.stdout, (
         f"跳过必须显式打印「已有同 commit 的 run 在跑/排队」+ 状态 → {proc.stdout}"
     )

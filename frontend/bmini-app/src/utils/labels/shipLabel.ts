@@ -3,7 +3,7 @@
  *
  * ## 与 `/w/` 是**同一份行语义**（issue #8287）
  *
- * 行序 / 文案 / 缺值规则逐条对齐 `frontend/worker-h5/src/shipment.mjs` 的 `buildShipLabelRows`：
+ * 行序 / 文案 / 缺值规则逐条对齐 `frontend/bmini-app/report-h5/src/shipment.mjs` 的 `buildShipLabelRows`：
  * 单号 → 收货人 → 电话 → 地址 → （帘种 / 安装小区 / 安装位置）→ 物流类型 → 物流公司 → 下单日期 → 套数 → 备注。
  * 判据 = `tests/ship-label-rows-parity.test.ts`：**现取** `/w/` 的实现跑同一组 fixture，逐行比对
  * —— 任一侧改了行序 / 缺值规则 / 日期口径而另一侧没跟 ⇒ 红（不是两份各自绿）。

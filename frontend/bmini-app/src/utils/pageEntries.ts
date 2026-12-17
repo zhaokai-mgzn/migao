@@ -18,7 +18,7 @@
  *
  * ## 入口在**哪个应用**里都可以登记（跨应用入口也是一条真入口）
  *
- * `frontend/bmini-app`（h5 产物落在 `app.migaozn.com/b/`）与 `frontend/worker-h5`
+ * `frontend/bmini-app`（h5 产物落在 `app.migaozn.com/b/`）与 `frontend/bmini-app/report-h5`
  * （零依赖纯静态，落在 `app.migaozn.com/w/`）**同源同静态根**。**issue #7879 起**：纸上的码
  * （`/s/` `/o/`）302 到 `/b/`、报工面在 bmini ⇒ 工人**扫码落地的入口**也在 `/b/`（`src/app.tsx`），
  * `/w/` 只作兼容期直连（`/w/` 页头那两条入库入口已于 2026-10-10 撤除，见台账里 #6635 的说明）。
@@ -129,7 +129,7 @@ export const PAGE_ENTRY_LEDGER: PageEntry[] = [
   // issue #8683 去掉端名「（一体机）」：手持标签机也能进这页，故文案不按端分叉）。
   // **可达性不受影响**：那两页的动线由**工人工作台**承载（上面那条 `from: WORKER_HOME`）。
   // 判据 = frontend/bmini-app/tests/page-entry-reachability.test.ts 的 L5（反向钉住：`/w/`
-  // 再出现这两条 ⇒ 红）+ frontend/worker-h5/tests/worker-h5-worker-entries.test.mjs。
+  // 再出现这两条 ⇒ 红）+ frontend/bmini-app/report-h5/tests/worker-h5-worker-entries.test.mjs。
   {
     route: REPRINT_PAGE_ROUTE,
     from: 'src/app.tsx',
@@ -205,7 +205,7 @@ export const PAGE_ENTRY_LEDGER: PageEntry[] = [
   },
   // 🔴 issue #6868 实现包 D1（2026-10-14，用户逐字「没有用处的页面就直接删了」）：这里原本还登记着
   // 一条**报工页**（`src/pages/production/index/index.tsx`）→ 商家登录页工人 tab 的入口 ——
-  // 该页是工人报工的**第二份实现**（唯一实现 = `frontend/worker-h5` 的 `/w/`）⇒ 已整页删除，
+  // 该页是工人报工的**第二份实现**（唯一实现 = `frontend/bmini-app/report-h5` 的 `/w/`）⇒ 已整页删除，
   // 那条登记随之删掉（台账只许缩短）。`/pages/auth/login/index` 这个**路由**本身仍有活入口
   // （请求层 401 兜底 / 首登改密 / 工人首页的「去登录工人身份」三条，见下与上面两条）。
   // 🔴 issue #8194：工人首页的「去登录工人身份」（以及「退出工人身份」）改落**工人登录页**
@@ -334,7 +334,7 @@ export const PAGE_ENTRY_LEDGER: PageEntry[] = [
   // 为什么必须有这一条：读面 `GET /api/worker/piecework` 早已上线，但它的入口此前长在**报工详情页**
   // （worker-h5 页头）里 —— 用户 2026-10-27 逐字「我的计件和发货…为什么做到报工详情页面？应该都作为
   // 工人菜单页面上的菜单」⇒ 入口搬到工人菜单页；报工页那一条同时撤除（反向钉住见
-  // frontend/worker-h5/tests/worker-h5-worker-entries.test.mjs）。
+  // frontend/bmini-app/report-h5/tests/worker-h5-worker-entries.test.mjs）。
   {
     route: PIECEWORK_PAGE_ROUTE,
     from: 'src/pages/worker/home/index.tsx',

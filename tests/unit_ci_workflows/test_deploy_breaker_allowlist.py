@@ -352,7 +352,7 @@ def make_repo(tmp_path: Path) -> dict:
     repo.mkdir(parents=True, exist_ok=True)
     git(repo, "init", "-q", "-b", "main")
     for rel in ("backend/admin-api/a.py", "backend/ai-agent-service/a.py",
-                "frontend/admin-web/a.ts", "frontend/worker-h5/a.mjs",
+                "frontend/admin-web/a.ts", "frontend/bmini-app/report-h5/a.mjs",
                 "frontend/bmini-app/a.ts"):
         p = repo / rel
         p.parent.mkdir(parents=True, exist_ok=True)

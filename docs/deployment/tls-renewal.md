@@ -128,7 +128,7 @@ bash deploy/scripts/tls-expiry-check.sh; echo "rc=$?"
 | 新证书 | `notAfter=Jan 29 10:25:18 2027 GMT`（90 天）；SAN = `ai-api/api/app/merchant/migaozn/ops/www` ⇒ **7 个，无 `admin`** |
 | reload | `docker compose exec -T nginx nginx -t` 通过 → `nginx -s reload`（`signal process started`；**未 restart**） |
 | 判据 | `TLS_EXPIRY_SUMMARY rc=0 checked=7 ok=7 expiring=0 expired=0 mismatch=0 unknown=0 threshold_days=21`（`days_left=89`） |
-| 外部复探 | 7 个域名 `openssl s_client` 全部返回新证书；`api/api/version`、`ai-api/health`、`/b/`、`/w/`、`merchant/login`、`/`、`/download` 全 200 |
+| 外部复探 | 7 个域名 `openssl s_client` 全部返回新证书；`api/api/version`、`ai-api/health`、`/b/`、`/b/report/`、`merchant/login`、`/`、`/download` 全 200 |
 | 安全头回归 | `PROD-HEADERS-SUMMARY rc=0 failed=0 unknown=0 probed=7` |
 | 第二刀（移除 `ops`） | 用户 2026-10-31 裁定「这个也可以移除」⇒ 证书收窄到 **6 SAN**：`notAfter=Jan 29 10:42:46 2027 GMT`；`nginx -t` + `-s reload` OK；`TLS_EXPIRY_SUMMARY rc=0 checked=6 ok=6` |
 | `ops` DNS | `ops.migaozn.com A 121.40.28.213`（RecordId `2088230894053550080`）已删除；权威 NS `dns11/dns12.hichina.com` 均返回空 |

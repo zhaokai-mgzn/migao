@@ -27,7 +27,7 @@
 | `a4` | 激光 / 喷墨（浏览器 `window.print()`） | `size: A4; margin: 0`（版面内缩 12mm 走容器 padding，issue #7309） | 否 | 1 | 9pt（= 既有 12px 口径） | 已实测（既有单据在用） |
 | `label-50x140` | 热敏 / 热转印（BLE 直打，通道归 #5052） | `size: 50mm 140mm; margin: 0`（整幅出图，纸边即版心）；🔴 **纸型固定**（issue #7979，2026-10-28 用户逐字「这样尺寸就能缩小到50*140」）—— 作废 #7816 的 150mm、#7960 的 119mm 与 #7776 的「纸长按内容撑开」；**上下各留白 15mm**（顶部 = 抬头首行距纸边；底部 = 码下沿距底部虚线；系统打印 `padding: 15mm 1.2mm 15mm` / 位图 `WASH_LABEL_TOP_BLANK_MM` + `WASH_LABEL_BOTTOM_CLEARANCE_MM`）；**二维码紧挨正文**（只隔 0.5mm 块距） | 否 | 1 | **11pt**（2026-10-27 客户要求 <120mm + 用户「字体小一号」；抬头 14pt） | **已实测（纸宽侧）**（#5646：容器 49.998mm 宽、正文右边界 48.799mm；点阵 140mm × 8 dots/mm = 1120px。140mm 扣掉上下各 15mm ⇒ 可用 110mm，满字段 15 行 = 102.18mm（余 7.82mm ≈ 1.6 行），17 行起裁 ⇒ 文字块被裁、码永不被裁，见 §2 下方） |
 | `label-50x80-option` | 热敏 / 热转印（BLE 直打，通道归 #5052） | `size: 50mm 80mm; margin: 0`（整幅出图，纸边即版心）；🔴 **水洗唛「专属唛」专用短纸**（issue #8107 立 50×100 → **issue #8163 改 50×80**，2026-10-30 用户逐字「1，那就再缩小到80mm」）；与 `label-50x140` **同一台机、同一条 50mm 卷**，只有纸长不同 ⇒ 同一份出纸里靠 CSS **命名页** `@page wash-label-option` 并存。⛔ **不复用 `label-50x80`**（入库标签、`measurement = pending-field-measurement`：把水洗唛挂到待实测介质上会削弱几何证据）；旧 id `label-50x100` 已**退场** | 否 | 1 | **11pt**（同 `label-50x140`；抬头 14pt / 专属唛副标题 **16pt 加粗**、只印语义名 `余料带回` / `绑带`） | **已实测（纸宽侧同 `label-50x140`）**（点阵 80mm × 8 dots/mm = 640px；**留白随纸长收窄到 8/8**：原来的上下各 15mm 是 140mm 纸的口径，80mm 纸仍按 15/15 就装不下内容 ⇒ 必然静默裁行；可用 80 − 8 − 8 = 64mm，抬头块 12.7mm（14pt + 16pt），满字段 **5 行** + 二维码 = 58.15mm ≤ 64mm（余 5.85mm），整张 ≈ 74.15mm ≤ 80mm，工艺折 1 行 = 62.81mm 仍装得下。预算真值两处：`wash-label-metrics.ts` 文件头 + `TaskCardPrint.tsx` 的【专属唛预算】段） |
-| `label-50x70` | 热敏 / 热转印（**工人端发货标签**，通道归 #7761/#7786） | `size: 50mm 70mm; margin: 0`（整幅出图）；🔴 **纸长按内容撑开**：宽度固定 50mm、长度由 `frontend/worker-h5/src/shipment.mjs` 的 `shipLabelLengthMm()` 按纸面内容算（70mm = **最短**，上限 150mm，issue #7776 仍对发货标签有效） | 否 | 1 | 9pt | **已实测**（#5646 纸宽侧；2026-10-25 纸长 60→70mm；点阵 560px = 最短 70mm） |
+| `label-50x70` | 热敏 / 热转印（**工人端发货标签**，通道归 #7761/#7786） | `size: 50mm 70mm; margin: 0`（整幅出图）；🔴 **纸长按内容撑开**：宽度固定 50mm、长度由 `frontend/bmini-app/report-h5/src/shipment.mjs` 的 `shipLabelLengthMm()` 按纸面内容算（70mm = **最短**，上限 150mm，issue #7776 仍对发货标签有效） | 否 | 1 | 9pt | **已实测**（#5646 纸宽侧；2026-10-25 纸长 60→70mm；点阵 560px = 最短 70mm） |
 | `continuous-241x140` | **针式点阵 + 连续纸 + 压感复写**（销售单系统打印自 issue #9864 起走 **PDF 通道**；纸型自 issue #9868 起**可选**，默认本介质 / 可切 A4，见 §2.4） | `size: 241mm 140mm; margin: 0`（版面内缩 6mm 12mm 走容器 padding，2026-10-25）；PDF 通道的 `MediaBox` 由本行 `pageBoxMm` 换算（241×140mm → 683.15×396.85pt，图像铺满整页） | **是** | **3**（纸承担） | 9pt（**通用下限**，待实测） | 🚧 **待现场实测**（见 §5；含「边距 0 + 容器内缩」与 PDF 打印的真机对齐） |
 
 
@@ -79,8 +79,8 @@ Chrome 把自己的页眉页脚（版式日期 / 文档标题 / 页面 URL / 页
   issue #7856：`安装小区` / `安装位置` 进纸面；**issue #7872（2026-10-26）**：「颜色」行的**文案改「货号」**
   （值仍是 `colorName`，一字不动）、**末行新增「布料批次」**（值 = 快照 `batchNo`，未指派印 `—`）。
 - **发货标签** = `label-50x70`（50mm 宽**连续卷**，纸长按内容撑开 70~150mm，正文 9pt）——
-  由 `frontend/worker-h5/src/shipment.mjs` 的 `shipLabelLengthMm()` / `shipLabelPageRule()` 现算，
-  守卫 `frontend/worker-h5/tests/worker-h5-shipment-ready.test.mjs` 逐值比对 `pageSize` 与 `lengthMm`。
+  由 `frontend/bmini-app/report-h5/src/shipment.mjs` 的 `shipLabelLengthMm()` / `shipLabelPageRule()` 现算，
+  守卫 `frontend/bmini-app/report-h5/tests/worker-h5-shipment-ready.test.mjs` 逐值比对 `pageSize` 与 `lengthMm`。
 ⇒ 改任一边都要看另一边；把水洗唛改回 `label-50x70` = 把「长度不足」带回来（旧的 `label-50x110` 已退场）（守卫
 `tests/unit_ci_workflows/test_wash_label_geometry_guard.py` 会红）。
 
@@ -289,7 +289,7 @@ Chrome 把自己的页眉页脚（版式日期 / 文档标题 / 页面 URL / 页
      布料行没有 `processingInfo` ⇒ 销售单不出子行、报价单该格为空（不印占位）。
 2. **扫码报工码从销售单迁到加工单**（用户逐字「把销售单左上角的扫码报工二维码迁移到加工单打印上，
    这样设计才是合理的」）：加工单表头左上角印 `processingOrder.scan_url` 的二维码（= `{base}/o/{短码}`，
-   服务端 302 到工人报工页 `/w/`），码旁只留**竖排**「扫码报工」（短码不上纸，issue #7608 口径不变）；
+   服务端 302 到工人报工页 `/b/report/`），码旁只留**竖排**「扫码报工」（短码不上纸，issue #7608 口径不变）；
    **缺码不画假码**（无 `scan_url` ⇒ 整块不出现，不回落作业单号）。销售单纸面**不再有**该块。
 3. **作业单纸面标题按两型**（用户 2026-10-27 裁定「入口统一叫作业单；面料单就叫面料单，不要叫裁剪单」）：
    成品帘（`processing`）⇒「加工单」；面料单（`outbound`）⇒「面料单」；

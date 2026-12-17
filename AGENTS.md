@@ -58,7 +58,7 @@ C 端顾客小程序 `frontend/mini-app` 已于 2026-11-26 整目录删除（iss
     本判据**不为存量的安全性背书**，只裁新增）。
     凡"每天都要看"的必须有**值守面**（判红**自己开单** + 清零判据）—— 靠"记得去看"不算机制。
     📌 已批准具名实例（`schedule` 窄例外）：PR #5731（2026-09-27，批准人 = 用户）—— **重发布**两条：
-    `.github/workflows/worker-h5-publish.yml` 的 `23 18 * * *` · `.github/workflows/bmini-h5-publish.yml` 的 `43 18 * * *`；
+    `.github/workflows/bmini-h5-publish.yml` 的 `43 18 * * *`；
     （C 端 H5 发布腿已于 2026-11-26 随 C 端小程序下线，不再作为实例。）
     全文见 `migao-dev-flow` §23.9（C1~C4）。
 

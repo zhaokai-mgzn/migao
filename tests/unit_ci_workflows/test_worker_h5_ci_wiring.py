@@ -1,9 +1,9 @@
 # case_ids: MC-012
-"""`frontend/worker-h5` 的测试「必须在 CI 里被跑到」的防回退锁（issue #4786）。
+"""`frontend/bmini-app/report-h5` 的测试「必须在 CI 里被跑到」的防回退锁（issue #4786）。
 
 ## 背景（实测，非推断）
 
-`frontend/worker-h5/`（工人端 H5 第一切片，issue #4765 已随 `01e72187f` 合入 main）是
+`frontend/bmini-app/report-h5/`（工人端 H5 第一切片，issue #4765 已随 `01e72187f` 合入 main）是
 **零依赖 + 零构建**的纯 ES module 目录，测试用 **Node 内置 `--test`**。
 补本守卫之前，`.github/workflows/` 里**没有任何一条腿碰过这个目录**：
 
@@ -11,7 +11,7 @@
 |---|---|
 | `grep -rn 'worker-h5' .github/` | **0 命中** |
 | 前端腿的路径面 | `admin-web-test` / `deploy-frontend.yml` / `demo-evidence.yml` 都只认 `frontend/admin-web/**` |
-| 后果 | `frontend/worker-h5/tests/*.test.mjs`（4 文件 / 29 条测试）**只在本地跑** ⇒ 在 CI 里是**死文件**（改坏了没人拦） |
+| 后果 | `frontend/bmini-app/report-h5/tests/*.test.mjs`（4 文件 / 29 条测试）**只在本地跑** ⇒ 在 CI 里是**死文件**（改坏了没人拦） |
 
 这是本仓最忌的形态 ——「**CI 不覆盖 ≠ 已覆盖**」。#4765 的包自己明确写了
 「不得说成『CI 已覆盖本页面』」，本守卫就是把那句话变成机械判据。
@@ -21,10 +21,10 @@
 按 `.github/workflows/worker-h5-tests.yml` 的**结构真值**判（读 YAML，不扫全文正则 ——
 否则「注释里提一句 `node --test`」就算数 = 假绿，同 `test_admin_web_next_build_gate.py` 口径）：
 
-1. 存在 `pull_request` 触发，且 `paths` **含 `frontend/worker-h5/**`** —— 删掉它，
+1. 存在 `pull_request` 触发，且 `paths` **含 `frontend/bmini-app/report-h5/**`** —— 删掉它，
    worker-h5 的改动**不再触发**本腿 ⇒ 直接退回「死文件」（本单要治的形态本身）；
 2. `paths` **含本 workflow 自身** —— 否则「只改这条腿」的 PR 不触发它，改坏了没有证据；
-3. 存在一步执行 **`node --test`** 且指向 `frontend/worker-h5/tests/*.test.mjs` —— 删掉它，
+3. 存在一步执行 **`node --test`** 且指向 `frontend/bmini-app/report-h5/tests/*.test.mjs` —— 删掉它，
    测试退回死文件；
 4. 该步**不得被静默化**：step/job 级 `continue-on-error`、`|| true`、恒假 `if`
    —— 都是「红被吞」（等价于不装）；
@@ -53,13 +53,13 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "worker-h5-tests.yml"
-TESTS_DIR = REPO_ROOT / "frontend" / "worker-h5" / "tests"
+TESTS_DIR = REPO_ROOT / "frontend" / "bmini-app" / "report-h5" / "tests"
 
 JOB = "worker-h5-test"
 NODE_STEP = "Run worker-h5 unit tests (node --test)"
 DETECT_STEP = "Verify test files exist"
-WORKER_H5_GLOB = "frontend/worker-h5/**"
-TEST_GLOB = "frontend/worker-h5/tests/*.test.mjs"
+WORKER_H5_GLOB = "frontend/bmini-app/report-h5/**"
+TEST_GLOB = "frontend/bmini-app/report-h5/tests/*.test.mjs"
 #: PR 形态下目录缺失必须 fail-closed（`#6144 §1-C2`）—— 行为判据用的事件名。
 PR_EVENT = "pull_request"
 DISPATCH_EVENT = "workflow_dispatch"
@@ -67,7 +67,7 @@ DISPATCH_EVENT = "workflow_dispatch"
 
 def _load() -> dict:
     assert WORKFLOW_PATH.exists(), (
-        f"{WORKFLOW_PATH.relative_to(REPO_ROOT)} 不存在 —— `frontend/worker-h5` 的测试在 CI 里"
+        f"{WORKFLOW_PATH.relative_to(REPO_ROOT)} 不存在 —— `frontend/bmini-app/report-h5` 的测试在 CI 里"
         "没有任何腿跑它们（issue #4786 的形态本身）。删本 workflow 必须同时给出替代接线。"
     )
     return yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8")) or {}
@@ -146,8 +146,8 @@ def _problems(wf: dict) -> list:
         )
     else:
         cmd = "\n".join(s.get("run") or "" for s in runner)
-        if "frontend/worker-h5/tests/" not in cmd:
-            problems.append(f"`node --test` 步没指向 frontend/worker-h5/tests/（实为 {cmd!r}）")
+        if "frontend/bmini-app/report-h5/tests/" not in cmd:
+            problems.append(f"`node --test` 步没指向 frontend/bmini-app/report-h5/tests/（实为 {cmd!r}）")
         if "*.test.mjs" not in cmd:
             problems.append(
                 f"`node --test` 步没覆盖 *.test.mjs（实为 {cmd!r}）—— 新增/改名的测试会静默不跑"
@@ -181,7 +181,7 @@ def _problems(wf: dict) -> list:
         if "GITHUB_OUTPUT" not in (detect[0].get("run") or ""):
             problems.append(f"`{DETECT_STEP}` 没写 GITHUB_OUTPUT ⇒ 下游 if 永远拿不到值")
         # ⑤b **pull_request 形态下目录缺失必须 fail-closed**（issue #6144 §1-C2）：
-        # `paths: frontend/worker-h5/**` 命中而 `frontend/worker-h5/tests/` 不存在 =
+        # `paths: frontend/bmini-app/report-h5/**` 命中而 `frontend/bmini-app/report-h5/tests/` 不存在 =
         # 测试被整体删除/改名。旧形态 `exit 0` + `found=false` ⇒ 下游 `node --test` 步被
         # `if` 跳过 ⇒ **整腿静默绿**（"测试全没了"与"测试全过了"在 check 列表上同形）。
         # 判两半（缺一不可）：① 存在性步必须**按事件分支**（引用 `GITHUB_EVENT_NAME`）；
@@ -257,7 +257,7 @@ def _mutate(mutator) -> list:
 
 
 def test_red_proof_missing_worker_h5_path():
-    """① paths 去掉 frontend/worker-h5/** ⇒ 必红（本单要治的形态本身）。"""
+    """① paths 去掉 frontend/bmini-app/report-h5/** ⇒ 必红（本单要治的形态本身）。"""
     def mut(wf):
         wf[_on_key(wf)]["pull_request"]["paths"] = [".github/workflows/worker-h5-tests.yml"]
 
@@ -298,7 +298,7 @@ def test_red_proof_glob_narrowed_to_one_file():
     def mut(wf):
         for s in wf["jobs"][JOB]["steps"]:
             if s.get("name") == NODE_STEP:
-                s["run"] = "node --test frontend/worker-h5/tests/worker-h5-api.test.mjs"
+                s["run"] = "node --test frontend/bmini-app/report-h5/tests/worker-h5-api.test.mjs"
 
     problems = _mutate(mut)
     assert any("*.test.mjs" in p for p in problems), f"应判红却得到 {problems!r}"
@@ -324,7 +324,7 @@ def test_red_proof_or_true_swallows_failure():
     def mut(wf):
         for s in wf["jobs"][JOB]["steps"]:
             if s.get("name") == NODE_STEP:
-                s["run"] = "node --test frontend/worker-h5/tests/*.test.mjs || true"
+                s["run"] = "node --test frontend/bmini-app/report-h5/tests/*.test.mjs || true"
 
     problems = _mutate(mut)
     assert any("|| true" in p for p in problems), f"应判红却得到 {problems!r}"
@@ -412,7 +412,7 @@ def _run_detect_in_sandbox(tmp_path: Path, *, event: str, tests_dir_exists: bool
     run = str(_by_name(job, DETECT_STEP).get("run") or "")
     assert run.strip(), f"`{DETECT_STEP}` 的 run 为空（本行为判据无从执行）"
     if tests_dir_exists:
-        d = tmp_path / "frontend" / "worker-h5" / "tests"
+        d = tmp_path / "frontend" / "bmini-app" / "report-h5" / "tests"
         d.mkdir(parents=True)
         (d / "worker-h5-api.test.mjs").write_text("// fixture\n", encoding="utf-8")
     out = tmp_path / "github_output"
@@ -436,7 +436,7 @@ def test_pr_shape_fails_closed_when_tests_dir_is_gone(tmp_path):
     """
     r = _run_detect_in_sandbox(tmp_path, event=PR_EVENT, tests_dir_exists=False)
     assert r.returncode != 0, (
-        "PR 形态下 `frontend/worker-h5/tests/` 不存在却**零退出** ⇒ 整腿静默绿（fail-open）：\n"
+        "PR 形态下 `frontend/bmini-app/report-h5/tests/` 不存在却**零退出** ⇒ 整腿静默绿（fail-open）：\n"
         f"rc={r.returncode}\nstdout={r.stdout}\nstderr={r.stderr}"
     )
     assert "::error::" in (r.stdout + r.stderr), (
@@ -486,7 +486,7 @@ def test_red_proof_pr_shape_fail_open(tmp_path):
     lines[idx[0] + 1] = lines[idx[0] + 1].replace("exit 1", "exit 0")
     mutated = "\n".join(lines)
     assert mutated != run, "注入没生效（红证失效，不是判据无效）"
-    d = tmp_path / "frontend" / "worker-h5" / "tests"
+    d = tmp_path / "frontend" / "bmini-app" / "report-h5" / "tests"
     assert not d.exists(), "本用例的前提是目录不存在"
     out = tmp_path / "github_output"
     out.write_text("", encoding="utf-8")
@@ -521,7 +521,7 @@ def test_red_proof_event_branch_removed_is_caught():
         for s in wf["jobs"][JOB]["steps"]:
             if s.get("name") == DETECT_STEP:
                 s["run"] = (
-                    "if [ ! -d frontend/worker-h5/tests ]; then\n"
+                    "if [ ! -d frontend/bmini-app/report-h5/tests ]; then\n"
                     "  echo \"found=false\" >> \"$GITHUB_OUTPUT\"\n"
                     "  exit 0\n"
                     "fi\n"

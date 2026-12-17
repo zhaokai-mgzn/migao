@@ -54,7 +54,7 @@ import java.util.regex.Pattern;
  * </ol>
  *
  * <p><b>为什么 PIN 限定 4~12 位数字</b>：工人端 PIN 输入框是数字键盘
- * （{@code frontend/worker-h5/src/render.mjs} 的 {@code inputmode="numeric"}）⇒ 建一个含字母的
+ * （{@code frontend/bmini-app/report-h5/src/render.mjs} 的 {@code inputmode="numeric"}）⇒ 建一个含字母的
  * PIN 等于建一个**登不进的账号**，必须在建号时就拒（fail-closed，而不是等工人报障）。</p>
  */
 @Slf4j
@@ -298,7 +298,7 @@ public class WorkerAdminService {
     /**
      * 设这位工人的**工人端页面收窄**（issue #6788）—— 用户 2026-10-13 裁定：不同岗位的工人只看见自己有份的功能。
      *
-     * <p><b>为什么不是「权限」</b>：页面集决定「菜单/入口显不显」（{@code frontend/worker-h5} 的
+     * <p><b>为什么不是「权限」</b>：页面集决定「菜单/入口显不显」（{@code frontend/bmini-app/report-h5} 的
      * {@code effectivePages}），<b>不是</b>准入 —— 工人 session 的 {@code permissions} 恒为 {@code []}、
      * 可达面恒为 {@code /api/worker/**}。所以本方法只写 {@code users.worker_pages}，
      * **一字不动** {@code users.permissions}。</p>

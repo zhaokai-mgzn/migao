@@ -52,8 +52,8 @@ import java.util.Map;
  * <p>🔴 <b>改判交叉引用（2026-10-14，issue #6868 文案口径统一包；用户同日逐字裁定②「工人屏全部统一到『报』」，
  * 承接裁定①「扫码领活改成扫码报工」）：上面那条「按钮 / 页面文案由【完成】改为【开工】/【领活】」里的
  * <b>可见文案已再次改判为【报工】</b>（工人屏统一到「报」）—— 该条只记录 #4967 当时的形态，
- * 现行口径以 <b>frontend/worker-h5/src/render.mjs</b> 的可见字面量与
- * <b>frontend/worker-h5/tests/worker-h5-page.test.mjs</b> 的断言为准。
+ * 现行口径以 <b>frontend/bmini-app/report-h5/src/render.mjs</b> 的可见字面量与
+ * <b>frontend/bmini-app/report-h5/tests/worker-h5-page.test.mjs</b> 的断言为准。
  * 本类（记账侧）<b>行为与语义一字未动</b>：记账时点 / {@code started_at} / {@code done_at} / {@code done_qty} /
  * 计件、端点、请求体、幂等键全部不变 —— 2026-10-14 改的只是<b>工人可见的文案词</b>。</p>
  *

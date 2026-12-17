@@ -2,7 +2,7 @@
 /**
  * 工人**拍照发货页**的行为判据（issue #6761；页面 = `src/pages/worker/shipment/index.tsx`）
  *
- * 这是 #5648 的 UI 面收口：后端与纯逻辑（`frontend/worker-h5/src/shipment.mjs`）早已落码，
+ * 这是 #5648 的 UI 面收口：后端与纯逻辑（`frontend/bmini-app/report-h5/src/shipment.mjs`）早已落码，
  * 而**从来没有页面入口**（#5664 §9 逐字登记为半成品）。本文件锁页面这一侧的六条：
  *
  * | # | 判据 | 红证（怎么让它单独变红） |

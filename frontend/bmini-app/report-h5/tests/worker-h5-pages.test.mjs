@@ -176,7 +176,7 @@ test('🔴 ① `cut_calc` ∈ pages ⇒ 入口栏出现「裁高计算」链接�
 // 拍照发货了，可以把报工详情页面的发货功能移除掉」⇒ 这两条入口归位到**工人菜单页**
 // （frontend/bmini-app/src/pages/worker/home/index.tsx：「我的计件」行卡 + 早已有的「拍照发货」行卡）。
 // 本文件把原来的**正向**断言（`piecework` 开 ⇒ 出现入口）换成**反向**钉住（开了也不许出现）；
-// 两张静态页本身仍在、可直连（判据 = frontend/worker-h5/tests/worker-h5-worker-entries.test.mjs ④）。
+// 两张静态页本身仍在、可直连（判据 = frontend/bmini-app/report-h5/tests/worker-h5-worker-entries.test.mjs ④）。
 
 test('🔴 ①′ `piecework` ∈ pages ⇒ 本页**不再**渲染「我的计件」入口（反向钉住，issue #7934）', () => {
   const on = visible(renderPage(loggedIn([PAGE_REPORT, PAGE_CUT_CALC, PAGE_PIECEWORK]), null))

@@ -68,7 +68,7 @@ SHARED_SUBTITLE = "企业级AI经营管理平台"
 SCAN_ROOTS = (
     "frontend/admin-web/src",
     "frontend/bmini-app/src",
-    "frontend/worker-h5/src",
+    "frontend/bmini-app/report-h5/src",
 )
 SCAN_EXTS = (".ts", ".tsx", ".js", ".jsx", ".mjs")
 

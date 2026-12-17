@@ -495,7 +495,7 @@ test('🔴 元守卫 d：档位覆盖三态 / 期望入口由台账复算 / 2³ 
   assert.equal(normalizeCredentials('x serial:COM3 y'), 'x «credential» y', '归一函数没有按预期抹平能力凭据')
 
   // g) 矩阵文档在册（档名逐个出现 + 外部边界与重启条件写明）：文档与判据同源，避免「文档说一套、判据判一套」。
-  const doc = readFileSync(new URL('../../../docs/testing/terminal-shell-capability-matrix.md', import.meta.url), 'utf8')
+  const doc = readFileSync(new URL('../../../../docs/testing/terminal-shell-capability-matrix.md', import.meta.url), 'utf8')
   for (const profile of PROFILES) {
     assert.equal(doc.includes(profile.id), true, `矩阵文档缺档位 ${profile.id}（docs/testing/terminal-shell-capability-matrix.md）`)
   }
