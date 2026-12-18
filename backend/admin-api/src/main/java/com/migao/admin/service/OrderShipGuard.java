@@ -53,15 +53,8 @@ public final class OrderShipGuard {
      * @return {@code true} = 允许发货（无需要报工的作业，或作业单已完成，或全部成品已打包入库）；
      *         {@code false} = 被作业单挡住
      */
-    public static boolean isProcessingReadyForShip(OrderItemMapper orderItemMapper,
-                                                   ProcessingOrderMapper processingOrderMapper,
-                                                   ObjectMapper objectMapper,
-                                                   Order order) {
-        return isProcessingReadyForShip(orderItemMapper, processingOrderMapper, objectMapper, order, false);
-    }
-
     /**
-     * 同上 + 新出库判定（issue #10071）：有需要报工的订单，**加工单 completed 或 全部成品件已打包入库**
+     * 新出库判定（issue #10071）：有需要报工的订单，**加工单 completed 或 全部成品件已打包入库**
      * 任一成立即放行 —— 工序没全部报满、加工单还没置 completed，只要成品全部打包入库仍可出库。
      */
     public static boolean isProcessingReadyForShip(OrderItemMapper orderItemMapper,
@@ -72,6 +65,14 @@ public final class OrderShipGuard {
         return !needsWork(orderItemMapper, objectMapper, order)
                 || allFinishedGoodsInStock
                 || processingOrderMapper.countCompletedByOrderId(order.getId(), order.getTenantId()) > 0;
+    }
+
+    /** 旧四参入口（等同 {@code allFinishedGoodsInStock=false}）。 */
+    public static boolean isProcessingReadyForShip(OrderItemMapper orderItemMapper,
+                                                   ProcessingOrderMapper processingOrderMapper,
+                                                   ObjectMapper objectMapper,
+                                                   Order order) {
+        return isProcessingReadyForShip(orderItemMapper, processingOrderMapper, objectMapper, order, false);
     }
 
     /**
