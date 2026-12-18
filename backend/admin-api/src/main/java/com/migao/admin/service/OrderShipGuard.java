@@ -66,7 +66,8 @@ public final class OrderShipGuard {
                                                    ObjectMapper objectMapper,
                                                    Order order,
                                                    Boolean finishedCurtainReady) {
-        if (!needsWork(orderItemMapper, objectMapper, order)) {
+        boolean needs = needsWork(orderItemMapper, objectMapper, order);
+        if (!needs) {
             return true;
         }
         if (hasProcessingItems(orderItemMapper, objectMapper, order)
