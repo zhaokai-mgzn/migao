@@ -409,13 +409,6 @@ export default function WorkerReportPage() {
     setState((prev) => ({ ...prev, submitting: false, error: reason, submitError: reason }))
   }, [state, token])
 
-  const rescan = useCallback(() => {
-    setToken('')
-    setManual('')
-    requestIdRef.current = ''
-    setState((prev) => ({ ...initialState(prev.worker), mode: prev.worker ? 'scan' : 'unauthorized' }))
-  }, [])
-
   /** 打印能力（动手前就说清本机能不能打；不把"点了才知道失败"留给工人）。 */
   const printCapability = useMemo(() => probePrintCapability(), [])
 
@@ -728,10 +721,6 @@ export default function WorkerReportPage() {
               {state.submitting ? REPORTING_TEXT : REPORT_BUTTON_TEXT}
             </Button>
           ) : null}
-
-          <Button className='worker-report__ghost' data-testid='worker-report-rescan' onClick={rescan}>
-            再扫一张
-          </Button>
 
           {/* 本套工序（issue #10022）：**全量**只读展示（本套 → 部位 → 每道工序的应做 / 已报 / 状态），
               「我的工序」= 工人档案绑定的那几道（服务端 `worker_operations`）。

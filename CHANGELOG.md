@@ -11,6 +11,14 @@
 - 现在 H5 首屏在 `useLayoutEffect` 里用 `location.replace` 整页替换到 hash 路由（`/b/#/pages/worker/report/index?t=…`；`?code=` 同理补打页），不再依赖 Taro 首次启动的 `redirectTo`；小程序（weapp）保持 `Taro.redirectTo`。
 - 判据：`frontend/bmini-app/tests/report-landing.test.ts`（B1/B2 改断言整页替换 + 小程序分支仍走 Taro）、`inbound-landing-deeplink.test.tsx`（D5 `?code=`）、`role-guard` / `page-entry-reachability` 既有守卫不放宽。
 
+### 工人端悬浮「扫一扫」再缩小一档并可拖拽移动；报工页去掉重复的「再扫一张」按钮（2026-12-18，issue #10081）
+
+- 悬浮「扫一扫」按钮尺寸缩小（design 136×88，字号 26；原 192×112 / 字号 32），文档流底部净空同步收窄；仍固定右下角并保留底部安全区。
+- 悬浮钮支持按住拖拽移动（触摸/鼠标均可），拖拽松手不误触发扫码、轻点仍正常扫码；H5 按视口边界夹住，不把按钮拖出屏幕。
+- 报工页卡内移除与悬浮「扫一扫」重复的「再扫一张」按钮（`worker-report-rescan`），全站扫码入口只保留悬浮钮一个。
+- 生意管家终端顶部工具栏已有扫码功能 ⇒ 终端 WebView 内不再渲染悬浮「扫一扫」；小程序没有顶部工具栏扫码（及微信内置浏览器 H5，非终端）仍保留悬浮钮。
+- 判据：`frontend/bmini-app/tests/worker-scanbar.test.tsx` ⑫~⑫⁗（含终端不渲染 / 微信 H5 仍渲染）、`tests/e2e/specs/bmini/bmini-worker-scan-report.spec.ts` ①③。
+
 ### 手持终端里的工人页「扫一扫」接通原生扫码，扫码报工与小程序统一、终端报工页去掉手输码（2026-12-18，issue #10069）
 
 - 生意管家 Android 终端（手持标签机）的 WebView 没有微信扫码能力：现在 `canUseNativeScan()` 会识别终端桥的原生 `scan.camera` 能力，工人页右下「扫一扫」与裁高计算/精裁/质检的扫一扫都显示并可用；点击走终端桥 `scanCode` 调本机相机，结果回传页面后仍走唯一解析器 `resolveScanLanding`，落到与小程序**同一份** bmini 报工详情页（`/b/?t=<码>`）。

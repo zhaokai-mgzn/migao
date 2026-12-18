@@ -204,6 +204,8 @@ test('① 工作台全局悬浮「扫一扫」⇒ 端内落到报工页；报工
   await expect(overview).toContainText('定型') // 别人那道也在
   await expect(overview).toContainText('精裁')
   await expect(page.getByTestId('worker-report-overview-mine-0-0')).toContainText('我的工序')
+  // issue #10081：报工页不再有与悬浮「扫一扫」重复的「再扫一张」按钮
+  await expect(page.getByTestId('worker-report-rescan')).toHaveCount(0)
   // 截图（人工 / AI 读图复核观感；不做像素基线）
   await page.screenshot({ path: 'test-results/bmini/worker-report-overview.png', fullPage: true })
 })
@@ -221,4 +223,32 @@ test('② 报工成功 ⇒ 大号成功卡（本笔 / 工人 / 服务端回执�
   await expect(success).toContainText('裁布-娜娜')
   await expect(page.getByTestId('worker-report-success-next')).toContainText('下一道：定型')
   await page.screenshot({ path: 'test-results/bmini/worker-report-success.png', fullPage: true })
+})
+
+test('③ 悬浮「扫一扫」更小、可拖拽且拖拽不误触发扫码（issue #10081）', async ({ page }) => {
+  await page.goto(HOME)
+  const fab = page.getByTestId('worker-scanbar')
+  const button = page.getByTestId('worker-scanbar-button')
+  await expect(button).toBeVisible()
+
+  // 更小：旧版 design 192×112（390 视口约 100×58 CSS px）⇒ 新尺寸应明显更小
+  const size = await button.boundingBox()
+  if (!size) throw new Error('worker-scanbar-button 不在视口内（boundingBox 为空）')
+  expect(size.width).toBeLessThan(85)
+  expect(size!.height).toBeLessThan(50)
+
+  const before = await fab.boundingBox()
+  await page.mouse.move(before!.x + before!.width / 2, before!.y + before!.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(before!.x - 60, before!.y - 120, { steps: 8 })
+  await page.mouse.up()
+  const after = await fab.boundingBox()
+  expect(after!.x).toBeLessThan(before!.x - 30)
+  expect(after!.y).toBeLessThan(before!.y - 60)
+  // 拖拽松手后不触发扫码（仍在工作台）
+  await expect(page).not.toHaveURL(/#\/pages\/worker\/report\/index/)
+
+  // 轻点仍正常扫码落地
+  await button.click()
+  await expect(page).toHaveURL(/#\/pages\/worker\/report\/index\?t=ab12cd34/)
 })
