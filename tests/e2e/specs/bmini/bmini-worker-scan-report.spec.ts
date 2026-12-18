@@ -179,7 +179,7 @@ test('① 工作台全局悬浮「扫一扫」⇒ 端内落到报工页；报工
       bottom: window.innerHeight - rect.bottom,
     }
   })
-  expect(geometry).not.toBeNull()
+  // geometry 为 null（元素没找到）时下面的 position 断言当场判红，不再补一条弱断言
   expect(geometry?.position).toBe('fixed')
   // 悬浮在右下侧（在视口内、离右/下边缘都留了余量）
   expect(geometry!.right).toBeGreaterThanOrEqual(0)
