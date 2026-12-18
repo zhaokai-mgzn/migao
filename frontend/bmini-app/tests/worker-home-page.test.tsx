@@ -14,7 +14,7 @@
  * ① **身份卡读服务端**：工号 + 姓名来自 `fetchCurrentWorker()`（服务端 session），
  *    不是前端 state 拼的（页头显示的正是「这笔活会记到谁头上」= 计件工资的凭证）；
  * ② **三件工人功能入口**各自跳对路由（入库 / 补打 / 发货，均走 `utils/inbound/gaps.ts` 的路由常量
- *    —— 单一真值，不写字面量）；🔴 **顶部常驻「扫一扫报工」主按钮**（2026-12-17 / issue #10022）
+ *    —— 单一真值，不写字面量）；🔴 **全局悬浮「扫一扫」**（2026-12-18 / issue #10063）
  *    —— 扫码在小程序内落地；菜单里**没有**「扫码报工」行卡（2026-10-27 #7920 的菜单收窄仍成立）；
  * ③ **不出现任何商家面入口**（问黄金策 / 数据 / 坐席 / 管理面 4 项）；
  * ④ **退出工人身份**（身份条里的「退出」）= `workerLogout()` + 清本机工人态 + 回登录页的工人入口。
@@ -22,7 +22,7 @@
  * ## 红证（每条判据的失败形态）
  * - 身份卡改读 `getCachedWorker()` 而不调 `fetchCurrentWorker()` ⇒ ①红（服务端真值不取）。
  * - 把「拍照入库」入口指向别处 / 删掉 ⇒ ②红。
- * - 把顶部扫码条删掉 / 让点击不跳报工页 ⇒ ②红（issue #10022）。
+ * - 把悬浮扫码按钮删掉 / 让点击不跳报工页 ⇒ ②红（issue #10063）。
  * - 往页面加一行「问黄金策」⇒ ③红。
  * - 退出只清本机不调 `workerLogout()`（服务端 session 还活着 ⇒ 下一个人扫码记到上一个人头上）⇒ ④红。
  */
@@ -39,7 +39,7 @@ jest.mock('@tarojs/taro', () => {
       showToast: jest.fn(),
       navigateTo: jest.fn(),
       redirectTo: jest.fn(),
-      // issue #10022：顶部扫码条调它（扫到码在端内跳报工页）
+      // issue #10063：悬浮「扫一扫」调它（扫到码在端内跳报工页）
       scanCode: jest.fn(),
       getStorageSync: jest.fn((key: string) => (key in store ? store[key] : '')),
       setStorageSync: jest.fn((key: string, value: any) => {
@@ -283,15 +283,15 @@ describe('WorkerHomePage 工人首页（issue #6467 判据 2）', () => {
     expect(getWorkerSessionId()).toBeNull()
   })
 
-  // ── issue #10022（2026-12-17 用户裁定）：扫码回到小程序内，作为**顶部常驻主按钮** ──
-  it('🔴 顶部常驻「扫一扫报工」：扫到码在端内跳报工页（不是让工人去用微信扫）', async () => {
+  // ── issue #10022 → #10063（2026-12-18 用户裁定）：扫码入口 = 全局右下悬浮「扫一扫」 ──
+  it('🔴 悬浮「扫一扫」：工人页可见，扫到码在端内跳报工页（不是让工人去用微信扫）', async () => {
     await renderLoggedIn()
 
-    // ① 页面最上方就是扫码条（sticky 由 WorkerScanBar.scss 承担；这里钉 DOM 顺序 = 在身份卡之前）
-    const root = document.querySelector('.worker-home') as HTMLElement
-    expect(root.firstElementChild).toBe(screen.getByTestId('worker-scanbar'))
+    // ① 悬浮按钮在（固定定位 + safe-area 由 WorkerScanBar.scss 承担）
+    expect(screen.getByTestId('worker-scanbar')).toBeTruthy()
+    expect(screen.getByTestId('worker-scanbar-button').textContent).toBe('扫一扫')
 
-    // ② 它**不是**菜单行卡：2026-10-27 的「扫码报工菜单移除」仍成立（扫码是主按钮，不是清单项）
+    // ② 它**不是**菜单行卡：2026-10-27 的「扫码报工菜单移除」仍成立
     expect(screen.queryByText('扫码报工')).toBeNull()
 
     // ③ 点它 ⇒ Taro.scanCode ⇒ 端内报工页（码原样进 ?t=，归一在服务端）

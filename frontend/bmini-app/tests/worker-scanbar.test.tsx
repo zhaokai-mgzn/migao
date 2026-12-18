@@ -1,7 +1,7 @@
 // case_ids: BM-078
 /**
- * 工人端**顶部常驻「扫一扫报工」**（issue #10022，用户 2026-12-17 逐字
- * 「小程序里面要加一个扫码按钮放置到顶部常驻」）。
+ * 工人端**全局悬浮「扫一扫」**（issue #10022 → #10063；用户 2026-12-18 逐字
+ * 「这个按钮就改名叫扫一扫，最好是在任何页面都能看到……要所有工人页面都显示，只有裁高计算页面不展示」）。
  *
  * ## 这一层治什么
  *
@@ -10,14 +10,14 @@
  * （除非微信后台配了 A 档规则），于是工人拿到的是浏览器页面、看不到小程序胶囊菜单，
  * 报工完也没有小程序内的下一步。
  *
- * ⇒ 现在把扫码**收回小程序内**：工人工作台顶部常驻一个主按钮，点它调 `Taro.scanCode`，
+ * ⇒ 把扫码**收回小程序内**：右下角固定悬浮按钮（文案「扫一扫」），点它调 `Taro.scanCode`，
  * 扫到的码由 `resolveScanLanding`（唯一解析器）分流后**在端内**落到报工页 / 补打页。
  *
  * ## 判据（每条都能单独变红）
  *
  * | # | 判据 | 红证（怎么单独变红） |
  * |---|---|---|
- * | ① | 顶部主按钮渲染出来（文案「扫一扫报工」），不是菜单里的一行卡 | 把组件从工作台/页面摘掉 ⇒ 红 |
+ * | ① | 悬浮按钮渲染出来（文案「扫一扫」），不是菜单里的一行卡 | 把组件从工作台/页面摘掉 ⇒ 红 |
  * | ② | 扫 `/s/<短码>` ⇒ `navigateTo` 报工页，`?t=<短码>`（码原样交给服务端归一，不在端侧猜形态） | 改成跳到 H5 / 写死 token ⇒ 红 |
  * | ③ | 扫 `/o/<短码>`（加工单级码）⇒ 同样落报工页 | 只认 `/s/` ⇒ 红 |
  * | ③′ | 扫 302 落点 `/b/report/?t=<token>` ⇒ 报工页直接带 token | 把整条 URL 当码 ⇒ 红 |
@@ -26,6 +26,10 @@
  * | ⑥ | 用户取消 ⇒ 不提示、不跳（取消不是错误，别弹红字） | 把取消也弹 toast ⇒ 红 |
  * | ⑦ | 真失败（非取消）⇒ 一句可行动提示，不静默 | 吞掉异常 ⇒ 红 |
  * | ⑧ | h5 非微信浏览器 ⇒ **不渲染**按钮（不摆按不动的键；手输码仍是降级路径） | 无条件渲染 ⇒ 红 |
+ * | ⑨ | 已在目标页再扫 ⇒ `redirectTo`（页面栈不叠加） | 仍 `navigateTo` ⇒ 红 |
+ * | ⑩ | **全工人页都挂**（裁高计算页除外），商家页不挂 | 漏一页 / 给裁高计算页也挂 ⇒ 红 |
+ * | ⑪ | 固定悬浮 + 底部安全区 + 文档流留白（不遮操作按钮） | 改回 sticky / 去掉 safe-area ⇒ 红 |
+ * | ⑫ | 报工页只保留手输码（不再摆第二个「扫一扫」按钮） | 报工页再加 `Taro.scanCode` ⇒ 红 |
  *
  * ## 为什么钉在组件层
  *
@@ -33,6 +37,8 @@
  * （`src/utils/scanInput.ts`，issue #7879）；本文件同时反向钉住「不出现第二套解析」——
  * 组件源码里不许出现 `/s/` `/o/` 的字面正则（那是服务端/解析器的活）。
  */
+import fs from 'fs'
+import path from 'path'
 import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import Taro from '@tarojs/taro'
@@ -41,12 +47,18 @@ import { REPORT_PAGE_ROUTE, REPRINT_PAGE_ROUTE } from '../src/utils/inbound/gaps
 
 const mockScan = Taro.scanCode as jest.Mock
 const mockNavigate = Taro.navigateTo as jest.Mock
+const mockRedirect = Taro.redirectTo as jest.Mock
 const mockToast = Taro.showToast as jest.Mock
+const mockInstance = Taro.getCurrentInstance as jest.Mock
 
 const ORIGINAL_ENV = process.env.TARO_ENV
+const SRC_ROOT = path.join(__dirname, '..', 'src')
+const PAGES_ROOT = path.join(SRC_ROOT, 'pages')
 
 beforeEach(() => {
   jest.clearAllMocks()
+  mockScan.mockReset()
+  mockInstance.mockReturnValue({ router: { path: '', params: {} } })
   process.env.TARO_ENV = 'weapp'
 })
 
@@ -68,11 +80,24 @@ async function scan(result: any) {
   await waitFor(() => expect(mockScan).toHaveBeenCalledTimes(1))
 }
 
-describe('工人端顶部常驻「扫一扫报工」（issue #10022）', () => {
-  it('① 顶部主按钮渲染：文案「扫一扫报工」，点击才发起扫码', async () => {
+function walkTsx(dir: string): string[] {
+  const out: string[] = []
+  for (const name of fs.readdirSync(dir)) {
+    const full = path.join(dir, name)
+    if (fs.statSync(full).isDirectory()) out.push(...walkTsx(full))
+    else if (name.endsWith('.tsx')) out.push(full)
+  }
+  return out
+}
+
+const rel = (file: string): string => path.relative(SRC_ROOT, file).split(path.sep).join('/')
+
+describe('工人端全局悬浮「扫一扫」（issue #10022 → #10063）', () => {
+  it('① 悬浮按钮渲染：文案「扫一扫」，点击才发起扫码', async () => {
+    expect(SCAN_BAR_TEXT).toBe('扫一扫')
     render(<WorkerScanBar />)
     const button = screen.getByTestId('worker-scanbar-button')
-    expect(button.textContent).toContain(SCAN_BAR_TEXT)
+    expect(button.textContent).toBe('扫一扫')
     expect(mockScan).not.toHaveBeenCalled()
   })
 
@@ -140,5 +165,57 @@ describe('工人端顶部常驻「扫一扫报工」（issue #10022）', () => {
     ;(window as any).wx = undefined
     render(<WorkerScanBar />)
     expect(screen.queryByTestId('worker-scanbar')).toBeNull()
+  })
+
+  it('⑨ 已在报工页再扫 ⇒ redirectTo（页面栈不叠加）', async () => {
+    mockInstance.mockReturnValue({ router: { path: 'pages/worker/report/index', params: {} } })
+    await scan({ result: 'https://app.cytda.com/s/ab12cd34' })
+    await waitFor(() =>
+      expect(mockRedirect).toHaveBeenCalledWith({
+        url: `${REPORT_PAGE_ROUTE}?t=ab12cd34`,
+      }),
+    )
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  it('⑩ 全工人页都挂（裁高计算页除外），商家页不挂', () => {
+    const files = walkTsx(PAGES_ROOT)
+    const workerPages = files.map(rel).filter((p) => p.startsWith('pages/worker/'))
+    expect(workerPages.length).toBeGreaterThanOrEqual(13)
+    const cutCalc = 'pages/worker/cut-calc/index.tsx'
+    const missing = workerPages
+      .filter((p) => p !== cutCalc)
+      .filter((p) => {
+        const text = fs.readFileSync(path.join(SRC_ROOT, p), 'utf8')
+        return !text.includes('WorkerScanBar') || !/<WorkerScanBar\s*\/>/.test(text)
+      })
+    expect(missing).toEqual([])
+    expect(fs.readFileSync(path.join(SRC_ROOT, cutCalc), 'utf8')).not.toContain('WorkerScanBar')
+    const merchantMounted = files
+      .map(rel)
+      .filter((p) => !p.startsWith('pages/worker/'))
+      .filter((p) => fs.readFileSync(path.join(SRC_ROOT, p), 'utf8').includes('WorkerScanBar'))
+    expect(merchantMounted).toEqual([])
+  })
+
+  it('⑪ 固定悬浮 + 底部安全区 + 文档流留白（不遮操作按钮）', () => {
+    const scss = fs.readFileSync(
+      path.join(SRC_ROOT, 'components', 'WorkerScanBar.scss'),
+      'utf8',
+    )
+    expect(scss).toContain('position: fixed')
+    expect(scss).toContain('env(safe-area-inset-bottom)')
+    expect(scss).not.toContain('position: sticky')
+    expect(scss).toContain('worker-scanbar__space')
+  })
+
+  it('⑫ 报工页只保留手输码（不再摆第二个「扫一扫」按钮）', () => {
+    const report = fs.readFileSync(
+      path.join(SRC_ROOT, 'pages', 'worker', 'report', 'index.tsx'),
+      'utf8',
+    )
+    expect(report).not.toContain('worker-report-scan-button')
+    expect(report).not.toContain('SCAN_ENTRY_HINT')
+    expect(report).not.toContain('Taro.scanCode(')
   })
 })

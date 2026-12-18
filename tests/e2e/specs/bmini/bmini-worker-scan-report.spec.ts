@@ -1,13 +1,13 @@
 // case_ids: BM-078
 /**
- * 工人端**顶部常驻扫码 → 报工页（全量工序 / 成功强提示）**的 H5 e2e 腿（issue #10022）。
+ * 工人端**全局悬浮「扫一扫」→ 报工页（全量工序 / 成功强提示）**的 H5 e2e 腿（issue #10022 → #10063）。
  *
  * ## 为什么这条腿跑 H5 产物
  *
  * 本仓的工人端是**一套源码两个编译目标**（小程序 + `/b/` H5）。小程序真机腿不在 CI（要人 + 真微信），
- * 而「顶部扫码条 / 全量工序 / 成功卡」都是**同一份 React 页面** ⇒ H5 产物可以钉住装配与动线：
+ * 而「悬浮扫码钮 / 全量工序 / 成功卡」都是**同一份 React 页面** ⇒ H5 产物可以钉住装配与动线：
  *
- * 1. 工作台**第一个内容子节点**就是扫码条（sticky 常驻；不是菜单行卡）；
+ * 1. 工人页右下角显示固定悬浮「扫一扫」（不是菜单行卡、不是顶部 sticky 条）；
  * 2. 点它 ⇒ `Taro.scanCode`（H5 走微信 JS-SDK，本腿用 `addInitScript` 垫一个 `wx.scanQRCode`
  *    返回纸上的 `/s/<短码>`）⇒ **端内**落到报工页（`?t=`），不是外跳浏览器；
  * 3. 报工页把 `set_overview` 的**全部**工序摆出来（含别人那道），只给绑定那道打「我的工序」；
@@ -23,7 +23,7 @@ import { test, expect, type Page } from '@playwright/test'
 
 // 🔴 H5 的 `Taro.scanCode` 只在**微信内置浏览器**可用（`canUseNativeScan()` = UA 含 MicroMessenger
 // 且 `window.wx.scanQRCode` 存在，见 frontend/bmini-app/src/utils/platform.ts）⇒ 本腿必须用微信 UA，
-// 否则顶部扫码条会（正确地）不渲染，判据变成空跑。
+// 否则悬浮扫码钮会（正确地）不渲染，判据变成空跑。
 test.use({
   userAgent:
     'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ' +
@@ -161,24 +161,40 @@ async function waitForPageSettled(page: Page): Promise<void> {
   })
 }
 
-test('① 工作台顶部常驻扫码 ⇒ 端内落到报工页；报工页展示全部工序 + 我的工序', async ({ page }) => {
+test('① 工作台全局悬浮「扫一扫」⇒ 端内落到报工页；报工页展示全部工序 + 我的工序', async ({ page }) => {
   await page.goto(HOME)
 
   const scanbar = page.getByTestId('worker-scanbar')
   await expect(scanbar).toBeVisible()
-  await expect(page.getByTestId('worker-scanbar-button')).toContainText('扫一扫报工')
-  // 顶部：页面第一个内容子节点就是扫码条（sticky 由 CSS 承担，位置由 DOM 顺序钉住）
-  const firstChild = await page.evaluate(
-    () => document.querySelector('.worker-home')?.firstElementChild?.getAttribute('data-testid') ?? '',
-  )
-  expect(firstChild).toBe('worker-scanbar')
-  // 工作台截图（顶部扫码条 + 身份卡 + 菜单；人工 / AI 读图复核）。
+  await expect(page.getByTestId('worker-scanbar-button')).toHaveText('扫一扫')
+  // 形态：右下角固定悬浮（position: fixed + safe-area 由 CSS 承担），不是页面顶部 sticky 条
+  const geometry = await page.evaluate(() => {
+    const fab = document.querySelector('[data-testid="worker-scanbar"]') as HTMLElement | null
+    const button = document.querySelector('[data-testid="worker-scanbar-button"]') as HTMLElement | null
+    if (!fab || !button) return null
+    const rect = button.getBoundingClientRect()
+    return {
+      position: getComputedStyle(fab).position,
+      right: window.innerWidth - rect.right,
+      bottom: window.innerHeight - rect.bottom,
+    }
+  })
+  // geometry 为 null（元素没找到）时下面的 position 断言当场判红，不再补一条弱断言
+  expect(geometry?.position).toBe('fixed')
+  // 悬浮在右下侧（在视口内、离右/下边缘都留了余量）
+  expect(geometry!.right).toBeGreaterThanOrEqual(0)
+  expect(geometry!.right).toBeLessThan(120)
+  expect(geometry!.bottom).toBeGreaterThanOrEqual(0)
+  expect(geometry!.bottom).toBeLessThan(160)
+  // 工作台截图（悬浮扫码钮 + 身份卡 + 菜单；人工 / AI 读图复核）。
   // 🔴 不用 fullPage：全页截图会把页面滚到底，随后导航到报工页时截图会拍到空白区（实测踩过）。
   await page.screenshot({ path: 'test-results/bmini/worker-home-scanbar.png' })
 
   await page.getByTestId('worker-scanbar-button').click()
   await expect(page).toHaveURL(/#\/pages\/worker\/report\/index\?t=ab12cd34/)
   await waitForPageSettled(page)
+  // Taro H5 把上一页留在 DOM 里（返回栈）⇒ 用 `last()` 指名当前页的那一个悬浮钮
+  await expect(page.getByTestId('worker-scanbar').last()).toBeVisible()
   await page.evaluate(() => window.scrollTo(0, 0))
   await expect(page.getByTestId('worker-report-card')).toBeVisible()
 

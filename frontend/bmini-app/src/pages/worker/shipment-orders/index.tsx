@@ -45,6 +45,8 @@ import { probePrintCapability } from '../../../utils/inbound/printCapability'
 import { createPrintTransport } from '../../../utils/inbound/terminalTransport'
 import './index.scss'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
+import { WorkerScanBar } from '../../../components/WorkerScanBar'
+import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
 
 /** 缺值占位符（与 H5 发货页 / 发货单纸面同口径：**不是** 0、不是空串、不是「未知」）。 */
 export const MISSING = '—'
@@ -389,6 +391,10 @@ export default function WorkerShipmentOrdersPage() {
           ) : null}
         </View>
       ) : null}
+      {/* 全局悬浮「扫一扫」（issue #10063） */}
+      <WorkerScanBar />
+      {/* 本页扫码会触发隐私接口（摄像头）⇒ 弹窗必须挂在本页 */}
+      <PrivacyPopup />
     </View>
   )
 }

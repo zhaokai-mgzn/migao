@@ -7,7 +7,7 @@
   "_carrier_for_6717_spec": "`e2e/specs/orders/key-columns-reachability.spec.ts`（issue #6717 新增）的**每 PR**载体 = 单元几何判据 `tests/unit/orders-key-column-geometry-guard.test.tsx`（该 spec 的浏览器级运行同样等兜底腿恢复）。",
   "_carrier_for_8838_spec": "`e2e/specs/orders/order-detail-regions.spec.ts`（issue #8838 新增）的**每 PR**载体 = 页面判据 `frontend/admin-web/tests/unit/pages/order-detail.test.tsx`（三区 / 操作层级 DOM 判据）；浏览器级判据（真实几何 y 序 / 横向溢出）本机已按 fixture 模式实跑，PR CI 未逐字引用，等兜底腿恢复或并入显式列表。",
   "_carrier_for_9629_spec": "`e2e/specs/dashboard/layout-height-geometry.spec.ts`（issue #9629 新增）的**每 PR**载体 = 静态几何判据 `frontend/admin-web/tests/unit/floating-assistant-safe-zone.test.ts`（球宽区间 / `<main>` 底部 pb ≤24 / 布局卡片 flex 链 / 两页不得回退到 `calc(100vh-*)`）；浏览器级判据（真实渲染的卡片底边距、页面根与卡片同底、浮球与卡片不相交）本机已按 fixture 模式实跑并做了三向红证，PR CI 未逐字引用，等兜底腿恢复或并入显式列表。",
-  "_carrier_for_10022_spec": "`e2e/specs/bmini/bmini-worker-scan-report.spec.ts`（issue #10022 新增）—— workflow 未逐字引用（`bmini H5 tabBar geometry (e2e)` 跑的是 `specs/bmini/` 目录），但该 job **实跑本 spec**（CI 已 2 passed）；浏览器级判据 = 顶部扫码条点击 → `/pages/worker/report/index?t=`、报工页全部工序 + 我的工序、成功卡；静态/状态判据 = `frontend/bmini-app/tests/worker-scanbar.test.tsx` / `worker-report-page.test.tsx` / `report-state.test.ts` / `report-overview.test.ts`。",
+  "_carrier_for_10022_spec": "`e2e/specs/bmini/bmini-worker-scan-report.spec.ts`（issue #10022 新增）—— workflow 未逐字引用（`bmini H5 tabBar geometry (e2e)` 跑的是 `specs/bmini/` 目录），但该 job **实跑本 spec**（CI 已 2 passed）；浏览器级判据 = 全局悬浮「扫一扫」点击 → `/pages/worker/report/index?t=`、报工页全部工序 + 我的工序、成功卡；静态/状态判据 = `frontend/bmini-app/tests/worker-scanbar.test.tsx` / `worker-report-page.test.tsx` / `report-state.test.ts` / `report-overview.test.ts`。",
   "specs": [
     "e2e/specs/admin/employees.spec.ts",
     "e2e/specs/admin/roles.spec.ts",

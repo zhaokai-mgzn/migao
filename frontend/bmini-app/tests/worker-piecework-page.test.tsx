@@ -207,10 +207,10 @@ describe('工人「我的计件」页（issue #7934）', () => {
     expect(Taro.navigateTo).toHaveBeenCalledWith({ url: WORKER_TAB_LOGIN_ROUTE })
   })
 
-  it('⑧ 只读：屏上只有 刷新 / 上月（没有任何写动作）', async () => {
+  it('⑧ 只读：屏上只有 刷新 / 上月 / 扫一扫（没有任何写动作）', async () => {
     await renderReady()
     const buttons = screen.getAllByRole('button').map((node) => (node.textContent ?? '').trim())
-    expect(new Set(buttons)).toEqual(new Set(['刷新', '上月']))
+    expect(new Set(buttons)).toEqual(new Set(['刷新', '上月', '扫一扫']))
     expect(document.body.textContent ?? '').not.toMatch(/确认|保存|提交|结算|锁定/)
   })
 
