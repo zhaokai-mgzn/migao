@@ -334,6 +334,12 @@
     font-variant-numeric: tabular-nums;
   }
 
+  &__overview-workers {
+    flex: 1 1 100%;
+    color: #7e6f57;
+    font-size: 24px;
+  }
+
   &__overview-qty,
   &__overview-done {
     color: $text-secondary;

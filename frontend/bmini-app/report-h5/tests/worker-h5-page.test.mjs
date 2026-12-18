@@ -83,21 +83,23 @@ test('一屏渲染：页头显示服务端带来的「当前工人」+ 第 N 套
   assert.match(html, /id="wh5-report"[^>]*>\s*报\s*工\s*</)
   assert.ok(!/完\s*成/.test(html.replace(/本套工序都已报工/g, '')), '【完成】文案不得再出现（改回 ⇒ 必红）')
   assert.match(html, /切换/) // 共用 PAD 一步切换入口常驻
-  assert.ok(!/未定价/.test(html) || true)
 })
 
-test('未定价 ≠ 0（V90）：unit_price 为 null 时页面显示「未定价」，绝不显示 0 元', () => {
-  const html = renderPage(reduce(initialState(), { type: 'worker', worker: { worker_name: '张三' } }), {
-    granularity: 'set_position',
-    set_no: 1,
-    position: { position_name: '布帘' },
-    operation: { operation_id: 'op-1', logical_name: '定型', unit: '米', qty: 3, unit_price: null },
-    alternatives: [],
-    needs_selection: [],
-    completed: false,
-  })
-  assert.match(html, /未定价/, 'unit_price=null 必须显示「未定价」')
-  assert.ok(!/0\.00\s*元/.test(html), '未定价不得折 0 元')
+test('🔴 工人报工页不展示计件单价（issue #10070）：有价与未定价都不渲染', () => {
+  for (const unitPrice of [3.5, null]) {
+    const html = renderPage(reduce(initialState(), { type: 'worker', worker: { worker_name: '张三' } }), {
+      granularity: 'set_position',
+      set_no: 1,
+      position: { position_name: '布帘' },
+      operation: { operation_id: 'op-1', logical_name: '定型', unit: '米', qty: 3, unit_price: unitPrice },
+      alternatives: [],
+      needs_selection: [],
+      completed: false,
+    })
+    assert.ok(!/元\//.test(html), '报工页不得渲染「x 元/单位」单价')
+    assert.ok(!/未定价/.test(html), '报工页也不得渲染「未定价」占位（同为单价信息）')
+    assert.ok(!/wh5-price/.test(html), '单价 DOM（wh5-price / wh5-price-row）不得出现')
+  }
 })
 
 test('PAD 两断点：同一份 HTML 在手机/PAD 都由 CSS 断点适配（无 JS 分支）', () => {

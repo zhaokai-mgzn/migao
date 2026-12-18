@@ -2791,6 +2791,20 @@ public class ProductionService {
      * 已按 {@code created_at} 升序，故按遇到顺序去重即为首次报工序；{@code worker_name} 空/blank
      * 统一「未署名」（与工人端报工明细同文案）。无 normal 报工 ⇒ 空数组（前端渲染「—」）。
      */
+    /**
+     * 报工人（issue #10070）：指定加工单 →「工序实例 id → 报过工的人」。
+     *
+     * <p>与 {@link #getOperations} / {@code worklog()} 的 {@code workers} **同一份口径**
+     * （复用 {@link #workersByOperation}：只取 normal、首次报工时间序去重、空名「未署名」）。
+     * 空 / 缺 processingOrderId ⇒ 空表（不查库、不编造）。</p>
+     */
+    public Map<String, List<String>> workersByOperationOf(String processingOrderId, Long tenantId) {
+        if (!StringUtils.hasText(processingOrderId)) {
+            return Map.of();
+        }
+        return workersByOperation(listWorkLogs(processingOrderId, tenantId));
+    }
+
     private Map<String, List<String>> workersByOperation(List<ProductionWorkLog> logs) {
         Map<String, LinkedHashSet<String>> grouped = new HashMap<>();
         for (ProductionWorkLog log : logs) {

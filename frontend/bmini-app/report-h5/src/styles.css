@@ -215,7 +215,6 @@ html, body {
 .wh5-qty { font-size: 20px; }
 .wh5-price-row { color: var(--wh5-muted); font-size: 15px; }
 .wh5-unpriced { color: var(--wh5-warn); font-weight: 700; }
-.wh5-price { color: var(--wh5-muted); }
 .wh5-notice { margin: 0; color: var(--wh5-brand); font-size: 15px; }
 .wh5-error { margin: 0; color: var(--wh5-danger); font-size: 15px; }
 .wh5-done { margin: 0; color: var(--wh5-brand); font-weight: 700; }

@@ -5,6 +5,12 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 工人报工页本套工序显示报工人、不再展示计件单价（2026-12-18，issue #10070）
+
+- 用户 2026-12-18 截图：报工页「本套工序」看不出每道工序是谁报的，且每行带计件单价。
+- 现在每道工序行显示「报工人：张三、李四」——服务端 `set_overview.positions[].operations[]` 追加 `workers`（与商家端工序明细同一份口径：仅 normal 报工、按首次报工时间序去重、空名「未署名」、无报工空数组）；H5 报工页（`/b/report/`）与 bmini 报工页都不再渲染计件单价与「未定价」占位，计件页与商家端不变。
+- 判据：`ProcessingSetReadServiceTest#overviewCarriesWorkersWhoReportedEachOperation`、`worker-h5-page.test.mjs`（单价不渲染）、`worker-h5-scan-complete.test.mjs` ⑨/⑨-b/⑨-e（报工人展示与缺值不渲染）、`report-overview.test.ts` ⑥、`worker-report-page.test.tsx` ⑩。
+
 ### 加工单纸面去掉扫码报工二维码：销售单与加工单都不再印该码（2026-12-18，issue #10087）
 
 - **改前**：A4 加工单表头左上角印 1 个扫码报工二维码（加工单级 `/o/<短码>`）与竖排「扫码报工」；多套订单也只有这一个码，用户认为与多套不符。

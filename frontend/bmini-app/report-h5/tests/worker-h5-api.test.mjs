@@ -296,7 +296,7 @@ test('🔴 红线：写请求 body 绝不携带 unit_price / factor / set_id / o
   assert.deepEqual(Object.keys(body).sort(), ['operation_id', 'qty', 'qualified_qty', 'token', 'work_type'])
 })
 
-test('🔴 红线：页面只读 unit_price 用于显示（未定价 ≠ 0），从不写它', async () => {
+test('🔴 红线：报工页不展示计件单价（issue #10070）—— 页面代码不读/不写 unit_price', async () => {
   const src = (await import('node:fs')).readFileSync(new URL('../src/render.mjs', import.meta.url), 'utf8')
     + (await import('node:fs')).readFileSync(new URL('../src/api.mjs', import.meta.url), 'utf8')
   // 判据形态：看**代码**（剥掉注释行）里有没有这两个键的读写 —— 注释里「提到」不算
@@ -304,7 +304,8 @@ test('🔴 红线：页面只读 unit_price 用于显示（未定价 ≠ 0），
   const code = src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
   assert.ok(!/unit_price\s*:/.test(code), '前端不得构造 unit_price 字段（服务端在报工那一刻固化的快照）')
   assert.ok(!/\bfactor\b/.test(code), '前端不得触碰 factor')
-  assert.match(src, /unit_price/, '但**读**面必须保留 unit_price（未定价 ≠ 0 的显示判据要用它）')
+  assert.ok(!/unit_price/.test(code), '工人报工页不得读取/渲染 unit_price（服务端读面保留该键，仅供商家端）')
+  assert.ok(!/元\//.test(code), '工人报工页不得渲染「x 元/单位」单价')
 })
 
 test('🔴 质检判定写面带 reason_code（issue #7197 ①：字典项才是可统计的原因键）', async () => {

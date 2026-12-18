@@ -371,6 +371,9 @@ public class ProcessingSetReadService {
                                            ProcessingOrder po,
                                            Long tenantId) {
         Map<String, List<ProcessingPositionOperation>> byItem = byOrderItem(setOperations);
+        // 报工人（issue #10070）：一次取回报工记录再内存分组（按工序逐个查 = N+1）；
+        // 真值源 = ProductionService#workersByOperationOf（与商家端工序明细同一份）。
+        Map<String, List<String>> workers = workersOfOrder(po, tenantId);
         List<Map<String, Object>> positions = new ArrayList<>();
         for (Map.Entry<String, List<ProcessingPositionOperation>> entry : byItem.entrySet()) {
             List<ProcessingPositionOperation> ops = entry.getValue();
@@ -382,7 +385,9 @@ public class ProcessingSetReadService {
                     setOperations, tenantId).get("position_name"));
             // 部位级备注（issue #5685）：键**恒在**，未填 ⇒ null（不省键、也不造空串 —— 消费方不必写分支）
             view.put("remark", remarkOf(entry.getKey(), tenantId));
-            view.put("operations", ops.stream().map(ProcessingSetReadService::overviewOperationView).toList());
+            view.put("operations", ops.stream()
+                    .map(op -> overviewOperationView(op, workersOf(workers, op.getId())))
+                    .toList());
             positions.add(view);
         }
         Map<String, Object> overview = new LinkedHashMap<>();
@@ -590,7 +595,21 @@ public class ProcessingSetReadService {
      * **同一份**读时派生（{@code ProductionOperationQueryService} 的两个静态方法）—— 在这里再拼一份
      * 显示名就是第二份口径（#4621 / #4630 同族纪律）。</p>
      */
-    private static Map<String, Object> overviewOperationView(ProcessingPositionOperation op) {
+    private Map<String, List<String>> workersOfOrder(ProcessingOrder po, Long tenantId) {
+        if (po == null) {
+            return Map.of();
+        }
+        Map<String, List<String>> workers = productionService.workersByOperationOf(po.getId(), tenantId);
+        return workers == null ? Map.of() : workers;
+    }
+
+    private static List<String> workersOf(Map<String, List<String>> workers, String operationId) {
+        List<String> names = workers == null || operationId == null ? null : workers.get(operationId);
+        return names == null ? List.of() : names;
+    }
+
+    private static Map<String, Object> overviewOperationView(ProcessingPositionOperation op,
+                                                             List<String> workers) {
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("operation_id", op.getId());
         view.put("logical_name",
@@ -602,6 +621,9 @@ public class ProcessingSetReadService {
         view.put("unit_price", op.getUnitPrice());
         view.put("status", op.getStatus());
         view.put("done_qty", nz(op.getDoneQty()));
+        // 报工人（issue #10070，只加不改）：normal 报工去重、首次报工时间序、空名「未署名」；
+        // 无报工 ⇒ 空数组（键恒在，消费方不必写分支）。
+        view.put("workers", workers == null ? List.of() : workers);
         return view;
     }
 

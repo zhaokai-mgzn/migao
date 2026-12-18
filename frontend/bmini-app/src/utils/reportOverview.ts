@@ -32,6 +32,8 @@ export interface OverviewOperationRow {
   statusText: string
   /** `status === 'done'` */
   done: boolean
+  /** 报工人（服务端 `workers`：normal 报工去重、首次报工时间序；空 ⇒ `''`，整行不渲染） */
+  workersText: string
   /** 是不是工人档案上绑定的那道（由调用方传入服务端给的名字集合） */
   mine: boolean
 }
@@ -55,6 +57,9 @@ function operationRow(raw: any, mineNames: Set<string>): OverviewOperationRow | 
   const logical = text(raw?.logical_name)
   const name = logical || text(raw?.operation) || MISSING
   const done = raw?.status === 'done'
+  const workers = (Array.isArray(raw?.workers) ? raw.workers : [])
+    .map((name) => text(name))
+    .filter((name) => name !== '')
   return {
     key,
     name,
@@ -63,6 +68,7 @@ function operationRow(raw: any, mineNames: Set<string>): OverviewOperationRow | 
     doneQtyText: qtyText(raw?.done_qty),
     statusText: done ? '已报工' : '待报工',
     done,
+    workersText: workers.join('、'),
     mine: logical !== '' && mineNames.has(logical),
   }
 }
