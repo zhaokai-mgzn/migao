@@ -5,6 +5,12 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 工人端库存修正页去掉拍照识别入口，改为手动输入批次号模糊查询（2026-12-18，issue #10065）
+
+- 用户 2026-12-18 反馈手持标签机上「拍照识别批次号」按钮未渲染文案、看起来像空输入框，并裁定库存修正不再支持拍照输入，直接模糊查询批次号即可。
+- 现在页面只保留搜索框（批次号 / 货号 / 缸号 / 入库单号任一段，服务端 LIKE 模糊匹配）+ 查询；移除拍照按钮与提示、拍照/上传/vision 接线、相关纯函数与测试/调用台账。
+- 判据：`frontend/bmini-app/tests/worker-stock-page.test.tsx` ⑫（无拍照入口 + 片段关键词触发搜索）；模糊匹配沿用 `StockBatchConsumptionServiceTest` 的 keyword LIKE 断言。
+
 ### RBAC v2 其余模块两态化：view / manage 两态权限覆盖商品/客户/入库/生产/财务/员工/会话/售后（2026-12-17，issue #10023）
 
 - 新增两态码：`product:view/manage`、`customer:manage`、`inbound:manage`、`production:manage`、`finance:manage`、`employee:view/manage`、`agent:session:view`、`after_sales:manage`；旧码保留为 legacy 兼容（存量快照不重写）。
