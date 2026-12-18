@@ -84,10 +84,7 @@ import { clearWorkerSession, setWorkerSessionId } from '../src/utils/workerSessi
 /** 后端 `ImageRecognitionClient.ImageRecognitionResult` 的形状（`target_type=shipment`） */
 const FIELDS = [
   { key: 'order_no', label: '订单号', value: 'ORD-20260926-0001', source: '[图片识别]' },
-  { key: 'product_name', label: '商品名称', value: '遮光布', source: '[图片识别]' },
-  { key: 'quantity', label: '数量', value: null, source: '[图片识别]', reason: '图上没有写明数量' },
-  { key: 'width', label: '宽', value: '', source: '[图片识别]', reason: '方向不明、不猜顺序' },
-  { key: 'height', label: '高', value: '2.4', source: '[图片识别]' },
+  { key: 'tracking_no', label: '货运单号', value: null, source: '[图片识别]', reason: '图上没有运单号' },
 ]
 
 const ORDER_ID = 'CSO261007-00001'
@@ -134,6 +131,11 @@ beforeEach(() => {
       order_id: ORDER_ID,
       order_no: 'ORD-20260926-0001',
       status: 'shipped',
+      customer_name: '李超粉',
+      customer_phone: '13456800919',
+      customer_address: '郑州市伊河湾6-2-2201',
+      logistics_company: null,
+      tracking_no: null,
       shipments: [
         {
           shipment_no: 'SHIP-0001',
@@ -202,14 +204,11 @@ describe('拍照发货页：拍照 → 识别 → 核对（判据 P2 / P3）', (
 
     // 认出来的照实填
     expect((screen.getByTestId('shipment-order-no') as HTMLInputElement).value).toBe('ORD-20260926-0001')
-    expect((screen.getByTestId('shipment-product-name') as HTMLInputElement).value).toBe('遮光布')
-    expect((screen.getByTestId('shipment-height') as HTMLInputElement).value).toBe('2.4')
-    // 🔴 没认出来 ⇒ 空（红证：预填 '0' ⇒ 下面两条收到 '0' ⇒ 红）
+    // 🔴 没认出来 ⇒ 空（红证：预填 '0' ⇒ 下面收到 '0' ⇒ 红）
+    expect((screen.getByTestId('shipment-tracking') as HTMLInputElement).value).toBe('')
     expect((screen.getByTestId('shipment-quantity') as HTMLInputElement).value).toBe('')
-    expect((screen.getByTestId('shipment-width') as HTMLInputElement).value).toBe('')
-    // 逐格说清要手输（键 + 中文名 + 为什么）
-    expect(screen.getByTestId('shipment-uncertain-quantity').textContent).toContain('数量')
-    expect(screen.getByTestId('shipment-uncertain-width').textContent).toContain('宽')
+    // 逐格说清要手输（就在该格下方，不另堆一堵提示墙）
+    expect(screen.getByTestId('shipment-tracking-missing').textContent).toContain('手输')
   })
 
   it('P4 定位订单走既有读面 `production/scan?token=<识别出的单号>`（拿 order_id，不新造后端端点）', async () => {
@@ -221,7 +220,12 @@ describe('拍照发货页：拍照 → 识别 → 核对（判据 P2 / P3）', (
 
     expect(mockScan).toHaveBeenCalledTimes(1)
     expect(mockScan.mock.calls[0][0]).toBe('ORD-20260926-0001')
-    expect(screen.getByTestId('shipment-located').textContent).toContain(ORDER_ID)
+    // 定位后上屏的是订单号 + 收货信息，**不是**内部 order_id
+    const located = screen.getByTestId('shipment-located')
+    expect(located.textContent).not.toContain(ORDER_ID)
+    expect(located.textContent).toContain('ORD-20260926-0001')
+    expect(located.textContent).toContain('李超粉')
+    expect(screen.getByTestId('shipment-located').textContent).toContain('13456800919')
   })
 })
 
@@ -232,7 +236,7 @@ describe('拍照发货页：生成发货单（判据 P5）', () => {
     fireEvent.click(screen.getByTestId('shipment-locate'))
     await screen.findByTestId('shipment-located')
     fireEvent.input(screen.getByTestId('shipment-quantity'), { target: { value: '12' } })
-    fireEvent.input(screen.getByTestId('shipment-unit'), { target: { value: '米' } })
+    fireEvent.click(screen.getByTestId('shipment-unit-米'))
     fireEvent.input(screen.getByTestId('shipment-tracking'), { target: { value: 'SF123456' } })
   }
 
@@ -247,7 +251,7 @@ describe('拍照发货页：生成发货单（判据 P5）', () => {
     expect(orderId).toBe(ORDER_ID)
     expect(body.trackingNo).toBe('SF123456')
     expect(body.items).toEqual([
-      { order_item_id: null, product_name: '遮光布', shipped_quantity: '12', unit: '米' },
+      { order_item_id: null, product_name: null, shipped_quantity: '12', unit: '米' },
     ])
     expect(body.photoRefs).toEqual(['https://oss/1.jpg'])
     expect(body.recognition).toMatchObject({ targetType: 'shipment' })
@@ -307,7 +311,7 @@ describe('拍照发货页：实发读面说人话（判据 P6）', () => {
     fireEvent.click(screen.getByTestId('shipment-locate'))
     await screen.findByTestId('shipment-located')
     fireEvent.input(screen.getByTestId('shipment-quantity'), { target: { value: '12' } })
-    fireEvent.input(screen.getByTestId('shipment-unit'), { target: { value: '米' } })
+    fireEvent.click(screen.getByTestId('shipment-unit-米'))
     fireEvent.input(screen.getByTestId('shipment-tracking'), { target: { value: 'SF123456' } })
     fireEvent.click(screen.getByTestId('shipment-submit'))
     await screen.findByTestId('shipment-summary')
@@ -355,6 +359,103 @@ describe('拍照发货页：实发读面说人话（判据 P6）', () => {
   })
 })
 
+describe('拍照发货页：定位后带出订单物流信息并可修改（issue #10104）', () => {
+  it('定位订单后展示收货信息，并预填物流类型 / 物流公司 / 货运单号；不改直接提交用的就是订单口径', async () => {
+    mockRead.mockResolvedValue({
+      success: true,
+      message: '',
+      data: {
+        order_id: ORDER_ID,
+        order_no: '20261217324790001',
+        status: 'packed',
+        logistics_type: 'logistics',
+        logistics_company: '四季安物流',
+        tracking_no: 'SA26121813107001',
+        customer_name: '李超粉',
+        customer_phone: '13456800919',
+        customer_address: '郑州市伊河湾6-2-2201',
+        shipments: [],
+      },
+    })
+
+    render(<WorkerShipmentPage />)
+    await reachReview()
+    fireEvent.click(screen.getByTestId('shipment-locate'))
+    await screen.findByTestId('shipment-located')
+
+    const located = screen.getByTestId('shipment-located')
+    expect(located.textContent).toContain('李超粉')
+    expect(located.textContent).toContain('13456800919')
+    expect(located.textContent).toContain('郑州市伊河湾6-2-2201')
+    expect((screen.getByTestId('shipment-company') as HTMLInputElement).value).toBe('四季安物流')
+    expect((screen.getByTestId('shipment-tracking') as HTMLInputElement).value).toBe('SA26121813107001')
+    expect(screen.queryByTestId('shipment-tracking-missing')).toBeNull()
+
+    fireEvent.input(screen.getByTestId('shipment-quantity'), { target: { value: '1' } })
+    fireEvent.click(screen.getByTestId('shipment-unit-套'))
+    fireEvent.click(screen.getByTestId('shipment-submit'))
+    await screen.findByTestId('shipment-summary')
+
+    const body = mockShip.mock.calls[0][1]
+    expect(body.logisticsType).toBe('logistics')
+    expect(body.logisticsCompany).toBe('四季安物流')
+    expect(body.trackingNo).toBe('SA26121813107001')
+  })
+
+  it('订单里没有货运单号 ⇒ 输入框留空 + 提示手输；工人手输后按手输值提交', async () => {
+    render(<WorkerShipmentPage />)
+    await reachReview()
+    fireEvent.click(screen.getByTestId('shipment-locate'))
+    await screen.findByTestId('shipment-located')
+
+    expect((screen.getByTestId('shipment-tracking') as HTMLInputElement).value).toBe('')
+    expect(screen.getByTestId('shipment-tracking-missing').textContent).toContain('手输')
+
+    fireEvent.input(screen.getByTestId('shipment-quantity'), { target: { value: '1' } })
+    fireEvent.click(screen.getByTestId('shipment-unit-套'))
+    fireEvent.input(screen.getByTestId('shipment-tracking'), { target: { value: 'SA-MANUAL-1' } })
+    expect(screen.queryByTestId('shipment-tracking-missing')).toBeNull()
+    fireEvent.click(screen.getByTestId('shipment-submit'))
+    await screen.findByTestId('shipment-summary')
+
+    expect(mockShip.mock.calls[0][1].trackingNo).toBe('SA-MANUAL-1')
+  })
+
+  it('预填只是初值：工人改物流类型 / 物流公司 / 货运单号后按改后的值提交', async () => {
+    mockRead.mockResolvedValue({
+      success: true,
+      message: '',
+      data: {
+        order_id: ORDER_ID,
+        order_no: 'ORD-20260926-0001',
+        status: 'packed',
+        logistics_type: 'logistics',
+        logistics_company: '四季安物流',
+        tracking_no: 'SA26121813107001',
+        shipments: [],
+      },
+    })
+
+    render(<WorkerShipmentPage />)
+    await reachReview()
+    fireEvent.click(screen.getByTestId('shipment-locate'))
+    await screen.findByTestId('shipment-located')
+
+    fireEvent.click(screen.getByTestId('shipment-logistics-type-express'))
+    fireEvent.input(screen.getByTestId('shipment-company'), { target: { value: '顺丰' } })
+    fireEvent.input(screen.getByTestId('shipment-tracking'), { target: { value: 'SF999' } })
+    fireEvent.input(screen.getByTestId('shipment-quantity'), { target: { value: '2' } })
+    fireEvent.click(screen.getByTestId('shipment-unit-件'))
+    fireEvent.click(screen.getByTestId('shipment-submit'))
+    await screen.findByTestId('shipment-summary')
+
+    const body = mockShip.mock.calls[0][1]
+    expect(body.logisticsType).toBe('express')
+    expect(body.logisticsCompany).toBe('顺丰')
+    expect(body.trackingNo).toBe('SF999')
+  })
+})
+
 describe('拍照发货页：物流类型（issue #8071）', () => {
   /** 走到「已定位订单」这一步（定位会把订单已带的物流类型带出来预选） */
   async function reachLocated() {
@@ -367,7 +468,7 @@ describe('拍照发货页：物流类型（issue #8071）', () => {
   /** 填完必填项并提交（停在回执屏） */
   async function submitShipment() {
     fireEvent.input(screen.getByTestId('shipment-quantity'), { target: { value: '12' } })
-    fireEvent.input(screen.getByTestId('shipment-unit'), { target: { value: '米' } })
+    fireEvent.click(screen.getByTestId('shipment-unit-米'))
     fireEvent.input(screen.getByTestId('shipment-tracking'), { target: { value: 'SF123456' } })
     fireEvent.click(screen.getByTestId('shipment-submit'))
     await screen.findByTestId('shipment-summary')

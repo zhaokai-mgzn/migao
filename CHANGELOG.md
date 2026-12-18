@@ -26,6 +26,14 @@
 - 登录页移除「登录即表示同意」，改为**默认不勾选**的复选框：未勾选时三个登录入口与「获取验证码」均被拦截并提示，勾选后才能登录；「我的」页的协议入口也改为打开全文页。
 - 判据：`frontend/bmini-app/tests/legal-pages.test.tsx`、`login-page.test.tsx`、`profile-page.test.tsx`、`app-config-pages.test.ts`、`page-entry-reachability.test.ts`（用例 BM-079）。
 
+### 工人拍照发货页按现场重做：拍成品出库单 + 物流面单，定位订单后带出并可改物流信息（2026-12-18，issue #10104）
+
+- 识别面从五格（订单号 / 商品名称 / 数量 / 宽 / 高）收窄为成品出库单与物流面单上真正存在的两格：订单号、货运单号；原五格在工人实拍的两张纸上不存在，识别结果是一墙「没认出来」。
+- 定位订单后展示订单号与收货人 / 电话 / 地址（不再展示内部 order_id），自动带出订单的物流类型 / 物流公司 / 已有货运单号并预填为可编辑表单；货运单号没识别到或订单里没有时留空并明确提示工人照物流面单手输。
+- 页面按「① 定位订单 / ② 核对发货信息」重排：选项按钮不再挤成竖条（WebView 83 兼容的 margin 间距），实发数量 / 单位 / 物流类型 / 物流公司 / 货运单号分组显示；去掉无提交意义的宽 / 高输入框与重复的单位输入框。
+- 服务端读面 `readShipment`（工人与商家共用）追加 `customer_name` / `customer_phone` / `customer_address` / `logistics_company` / `tracking_no`，全部取自订单既有数据，缺值保持 null 不编造。
+- 判据：`backend/admin-api` `OrderShipmentServiceTest#readShipmentCarriesOrderConsigneeAndLogistics`、`backend/ai-agent-service` `TestExtractFieldsShipment` / `test_shipment_target_fields`、`frontend/bmini-app/tests/worker-shipment-page.test.tsx`（定位带出 / 缺失提示手输 / 可修改）与 `worker-shipment-service.test.ts`。
+
 ### 工人端左上角「返回」按钮在手持标签机上不再挤在一起（2026-12-18，issue #10089）
 
 - 手持标签机（WebView Chrome 83）不支持 flex `gap`，`‹` 与「返回」挤在一起；改为 chevron 的 `margin-right: 4px` 兜底，并给两段文字固定 `display: block` / 行高，垂直对齐稳定。

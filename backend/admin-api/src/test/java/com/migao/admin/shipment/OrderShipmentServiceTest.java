@@ -778,6 +778,40 @@ class OrderShipmentServiceTest {
         assertThat(read.get("shipments")).isNotNull();
     }
 
+    @Test
+    @DisplayName("🔴 读面带出订单收货与物流信息（定位订单后展示/可修改；缺值不编造，issue #10104）")
+    void readShipmentCarriesOrderConsigneeAndLogistics() {
+        Order order = order("packed");
+        order.setCustomerName("李女士");
+        order.setCustomerPhone("13456800919");
+        order.setCustomerAddress("郑州市伊河湾6-2-2201");
+        order.setLogisticsCompany("订单默认物流");
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        when(orderLogisticsMapper.selectByOrderId(ORDER_ID, TENANT)).thenReturn(new ArrayList<>(List.of(
+                OrderLogistics.builder().tenantId(TENANT).orderId(ORDER_ID)
+                        .logisticsCompany("四季安物流").trackingNo("SA26121813107001")
+                        .logisticsType("logistics").build())));
+
+        Map<String, Object> read = service.readShipment(ORDER_ID, TENANT);
+
+        assertThat(read).containsEntry("customer_name", "李女士")
+                .containsEntry("customer_phone", "13456800919")
+                .containsEntry("customer_address", "郑州市伊河湾6-2-2201")
+                .containsEntry("logistics_company", "四季安物流")
+                .containsEntry("tracking_no", "SA26121813107001")
+                .containsEntry("logistics_type", "logistics");
+
+        // 没有物流行且订单没带公司/单号 ⇒ 原样 null（不编造默认值）
+        when(orderLogisticsMapper.selectByOrderId("order-2", TENANT)).thenReturn(new ArrayList<>());
+        Order bare = order("packed");
+        bare.setId("order-2");
+        when(orderMapper.selectById("order-2")).thenReturn(bare);
+        Map<String, Object> bareRead = service.readShipment("order-2", TENANT);
+        assertThat(bareRead.get("logistics_company")).isNull();
+        assertThat(bareRead.get("tracking_no")).isNull();
+        assertThat(bareRead.get("customer_name")).isNull();
+    }
+
     // ══════════════════════════════════════════════════════════════════════════
     // ⑪ 识别链：复用 #5321/#5052 的 vision 基建，只换 target（只认 shipment）
     // ══════════════════════════════════════════════════════════════════════════
