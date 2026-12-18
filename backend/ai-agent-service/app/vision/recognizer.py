@@ -73,14 +73,9 @@ _NON_DIGIT_RE = re.compile(r"\D")
 #: 填一个 `2.8米` 进数字框 = `NaN` ⇒ 推导链 fail-closed（页面看着"填了"，实际一个推导项都不产出）。
 _SIZE_FIELDS = frozenset({"curtain_width", "curtain_height"})
 
-#: 发货侧的尺寸字段（issue #5648）—— 键名逐字取自 `order_items.width` / `order_items.height`。
-#: 走**同一份** `_normalise_size`（**发货侧不套订单的「宽 × 高」默认**：方向不明仍留空）。
-_SHIPMENT_SIZE_FIELDS = frozenset({"width", "height"})
-
 #: target → 需要过尺寸硬闸的字段（**唯一登记表**；新增 target 要过闸就登记在这里）。
 _SIZE_FIELDS_BY_TARGET: Dict[str, frozenset] = {
     "order": _SIZE_FIELDS,
-    "shipment": _SHIPMENT_SIZE_FIELDS,
 }
 
 #: 尺寸的合理量程（米）—— 越界即视为「认错了 / 图上根本不是尺寸」。
@@ -409,15 +404,6 @@ def _resolve(
 
     # ⚠️ 客户写明的工艺要求（`open_count` / `style` / `processing_items`，issue #5794）**在这里不过闸**
     # —— 原样透传，判定与换算在消费侧（建单页 `lib/image-recognize.ts`）。理由见本模块顶部那段注释。
-
-    # 发货侧的第三道硬闸（issue #5648）：**实发数量**必须是正数。
-    # 同样放在置信度闸**之前** —— 一个「很自信地抄错」的数量，置信度再高也不能填：
-    # 数量错 = 少发/多发，而货已经出了车间（追回来比改一张单贵得多）。
-    if target_type == "shipment" and field.key == "quantity":
-        qty, qty_reason = _normalise_quantity(value)
-        if qty is None:
-            return None, qty_reason, None
-        value = qty
 
     # 批次侧的硬闸（issue #8210）：**系统批次号**形态 `PC-yyyyMMdd-NNNN`。
     # 放在置信度闸**之前**，理由与上面三道同族：一个「很自信地抄错」的批次号，置信度再高也不能填

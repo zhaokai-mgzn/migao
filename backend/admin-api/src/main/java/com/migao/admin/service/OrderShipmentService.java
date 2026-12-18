@@ -746,6 +746,18 @@ public class OrderShipmentService {
         String storedType = (logisticsRows == null || logisticsRows.isEmpty())
                 ? null : logisticsRows.get(0).getLogisticsType();
         result.put("logistics_type", StringUtils.hasText(storedType) ? storedType : order.getLogisticsType());
+        // 收货与物流信息（issue #10104）：工人拍照发货页定位订单后**直接展示并可修改**。
+        // 全部来自订单既有数据（orders / order_logistics，loadOrder 已判租户），不失真、不编造；
+        // 缺值保持 null，由端侧显示「—」/提示手输（不在这里补默认值）。
+        com.migao.admin.entity.OrderLogistics latestLogistics =
+                (logisticsRows == null || logisticsRows.isEmpty()) ? null : logisticsRows.get(0);
+        String storedCompany = latestLogistics == null ? null : latestLogistics.getLogisticsCompany();
+        result.put("customer_name", order.getCustomerName());
+        result.put("customer_phone", order.getCustomerPhone());
+        result.put("customer_address", order.getCustomerAddress());
+        result.put("logistics_company", StringUtils.hasText(storedCompany)
+                ? storedCompany : order.getLogisticsCompany());
+        result.put("tracking_no", latestLogistics == null ? null : latestLogistics.getTrackingNo());
         result.put("shipments", shipmentViews);
         result.put("shipped_totals", totals(allItems));
         // 成品仓位（V196）：打包后货在哪一目了然（工人端/商家端读同一份）。

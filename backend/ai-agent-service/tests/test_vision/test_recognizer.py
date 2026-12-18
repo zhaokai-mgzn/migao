@@ -599,13 +599,10 @@ class TestLineItems:
 
 
 def _shipment_vision_json(**overrides) -> str:
-    """固定夹具：钉住 vision 对**发货侧**那 5 格的输出（模型被换了也不会让本组失真）。"""
+    """固定夹具：钉住 vision 对**发货侧**那 2 格的输出（成品出库单 + 物流面单）。"""
     fields = {
-        "order_no": {"value": "ORD-20260926-0001", "confidence": 0.97, "reason": None},
-        "product_name": {"value": "雪尼尔遮光窗帘", "confidence": 0.95, "reason": None},
-        "quantity": {"value": "10.00 米", "confidence": 0.95, "reason": None},
-        "width": {"value": "2.80 米", "confidence": 0.95, "reason": None},
-        "height": {"value": "2.40 米", "confidence": 0.95, "reason": None},
+        "order_no": {"value": "20261217324790001", "confidence": 0.97, "reason": None},
+        "tracking_no": {"value": "SA26121813107001", "confidence": 0.95, "reason": None},
     }
     fields.update(overrides)
     return json.dumps({"fields": fields}, ensure_ascii=False)
@@ -617,59 +614,22 @@ def _cell(target: str, key: str, raw_text: str) -> dict:
 
 
 class TestExtractFieldsShipment:
-    """发货侧字段表（issue #5648）：键名与订单行既有列**逐字同名**，缺值不猜。"""
+    """发货侧字段表（issue #10104）：只认成品出库单的订单号 + 物流面单的运单号；缺值不猜。"""
 
     def test_shipment_fixture_maps_to_an_exact_field_table(self):
         table = extract_fields("shipment", _shipment_vision_json())
-        assert [c["key"] for c in table] == [
-            "order_no", "product_name", "quantity", "width", "height",
-        ]
+        assert [c["key"] for c in table] == ["order_no", "tracking_no"]
         assert [c["value"] for c in table] == [
-            "ORD-20260926-0001", "雪尼尔遮光窗帘", "10", "2.8", "2.4",
+            "20261217324790001", "SA26121813107001",
         ]
         assert all(c["source"] == FIELD_MARKER for c in table)
 
-    def test_shipment_quantity_must_be_a_single_positive_number(self):
-        """数量硬闸（放在置信度闸**之前**）：读不出唯一一个正数 ⇒ 留空 + 给理由。"""
-        for raw, why in (("10 或 12", "两个候选"), ("0", "非正"), ("-3", "非正"), ("看不清", "无数字")):
-            cell = _cell("shipment", "quantity", _shipment_vision_json(
-                quantity={"value": raw, "confidence": 0.99, "reason": None}))
-            assert cell["value"] is None, f"「{raw}」（{why}）不得被填进实发数量"
-            assert cell["source"] is None
-            assert cell["reason"], "留空必须给得出理由（不编造）"
-
-    def test_a_negative_number_is_never_read_as_a_positive_one(self):
-        """🔴 同族加固（先写测试才暴露的形态）：`_SIZE_NUMBER_RE` 只认数字本体 ⇒ `-3` 会被读成 `3`，
-        而「正数闸」`amount <= 0` 对它是**恒真**的。尺寸侧同一个洞（`-2.8` → `2.8`，
-        量程闸 0.2~20 同样恒真）⇒ 两处一起挡。
-        """
-        cell = _cell("shipment", "quantity", _shipment_vision_json(
-            quantity={"value": "-3", "confidence": 0.99, "reason": None}))
-        assert cell["value"] is None
-        assert "负" in cell["reason"]
-
-        size = _cell("shipment", "width", _shipment_vision_json(
-            width={"value": "-2.8", "confidence": 0.99, "reason": None}))
-        assert size["value"] is None
-        assert "负" in size["reason"]
-
-    def test_shipment_quantity_is_normalised_to_a_plain_decimal(self):
-        cell = _cell("shipment", "quantity", _shipment_vision_json(
-            quantity={"value": "约 12.00 米左右", "confidence": 0.95, "reason": None}))
-        assert cell["value"] == "12"
-
-    def test_shipment_quantity_shape_gate_runs_before_the_confidence_gate(self):
-        """「很自信地抄错」也要留空 —— 形状闸必须在置信度闸之前。"""
-        cell = _cell("shipment", "quantity", _shipment_vision_json(
-            quantity={"value": "10 或 12", "confidence": 1.0, "reason": None}))
-        assert cell["value"] is None
-
-    def test_shipment_size_does_not_take_the_order_default(self):
-        """发货侧**不套**订单的「宽 × 高」默认（尺寸语义不同）：`2.8×2.4` 仍不猜顺序。"""
-        cell = _cell("shipment", "width", _shipment_vision_json(
-            width={"value": "2.8×2.4", "confidence": 0.99, "reason": None}))
-        assert cell["value"] is None
-        assert "宽" in cell["reason"] or "方向" in cell["reason"]
+    def test_shipment_tracking_no_is_copied_verbatim(self):
+        """运单号原样抄（含字母前缀），不猜、不改写。"""
+        cell = _cell("shipment", "tracking_no", _shipment_vision_json(
+            tracking_no={"value": "SA26121813107001", "confidence": 0.99, "reason": None}))
+        assert cell["value"] == "SA26121813107001"
+        assert cell["source"] == FIELD_MARKER
 
     def test_shipment_side_is_stricter_than_the_order_side(self):
         """同一个 0.88 的置信度：订单侧留、发货侧弃（阈值 0.90 > 0.85）。"""
@@ -680,11 +640,19 @@ class TestExtractFieldsShipment:
         assert "0.9" in cell["reason"]
 
     def test_shipment_low_confidence_is_left_empty_with_a_reason(self):
-        cell = _cell("shipment", "product_name", _shipment_vision_json(
-            product_name={"value": "雪尼尔遮光窗帘", "confidence": 0.5, "reason": None}))
+        cell = _cell("shipment", "tracking_no", _shipment_vision_json(
+            tracking_no={"value": "SA26121813107001", "confidence": 0.5, "reason": None}))
         assert cell["value"] is None
         assert cell["source"] is None
         assert "发货侧" in cell["reason"]
+
+    def test_shipment_missing_tracking_no_is_left_empty(self):
+        """面单没拍到 / 认不出 ⇒ 留空（页面据此提示工人手输，不编一个号）。"""
+        cell = _cell("shipment", "tracking_no", _shipment_vision_json(
+            tracking_no={"value": None, "confidence": 0.0, "reason": "图上没有运单号"}))
+        assert cell["value"] is None
+        assert cell["source"] is None
+        assert cell["reason"]
 
     def test_model_may_not_invent_a_field_outside_the_schema(self):
         """模型多给的键一律丢弃（字段面是**固定**的整张表，不是"识别到什么返回什么"）。"""
@@ -693,14 +661,17 @@ class TestExtractFieldsShipment:
             "qty": {"value": "999", "confidence": 1.0, "reason": None},
         }}, ensure_ascii=False)
         assert [c["key"] for c in extract_fields("shipment", raw)] == [
-            "order_no", "product_name", "quantity", "width", "height",
+            "order_no", "tracking_no",
         ]
 
     def test_build_messages_carries_the_shipment_schema(self):
         msgs = build_messages("shipment", ["https://cdn/label.jpg"])
         text = msgs[0].content[0]["text"]
-        for key in ("order_no", "product_name", "quantity", "width", "height"):
+        for key in ("order_no", "tracking_no"):
             assert key in text
+        # 旧的五格不再出现在提示词里（否则模型仍会往外报这些噪声格）
+        for stale in ("product_name", "curtain_width"):
+            assert stale not in text
 
 
 # ══════════════════════════════════════════════════════════════════════════════
