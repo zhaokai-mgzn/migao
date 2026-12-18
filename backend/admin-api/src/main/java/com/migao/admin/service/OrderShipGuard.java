@@ -70,8 +70,8 @@ public final class OrderShipGuard {
         if (!needs) {
             return true;
         }
-        if (hasProcessingItems(orderItemMapper, objectMapper, order)
-                && Boolean.FALSE.equals(finishedCurtainReady)) {
+        if (Boolean.FALSE.equals(finishedCurtainReady)
+                && hasProcessingItems(orderItemMapper, objectMapper, order)) {
             return false;
         }
         return Boolean.TRUE.equals(finishedCurtainReady)
