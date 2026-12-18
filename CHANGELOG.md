@@ -5,6 +5,12 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 加工单纸面去掉扫码报工二维码：销售单与加工单都不再印该码（2026-12-18，issue #10087）
+
+- **改前**：A4 加工单表头左上角印 1 个扫码报工二维码（加工单级 `/o/<短码>`）与竖排「扫码报工」；多套订单也只有这一个码，用户认为与多套不符。
+- **改后**：用户裁定「要不直接移除掉加工单上的扫码报工二维码」⇒ 加工单纸面不再印该码（有 `scan_url` 也不出现二维码 / 占位框 / 「扫码报工」/ 短码）；销售单此前已不印；工人端扫码入口（输码 / 水洗唛部位码）不变。
+- 判据：`frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx`（反向用例）、`tests/e2e/specs/orders/print-preview.spec.ts` ⑤、用例 UI-061 判据 5 / UI-134 同步改判为反向。
+
 ### 工人扫水洗唛不再落到商家首页：H5 首屏落地改为整页跳到报工 hash 路由（2026-12-18，issue #10078）
 
 - 真机实测：在手持终端（worker 账号）扫水洗唛 / 顶栏扫码后，URL 已变成 `/b/?t=<token>#/pages/worker/report/index?t=<token>`，但页面仍停在商家首页（问黄金策/商家经营助手）—— H5 启动期 `Taro.redirectTo` 只改了 hash、没有把页面切过去；角色守卫又因存在落地意图而不抢路由。**工人账号不得出现在员工/管理员面**。
