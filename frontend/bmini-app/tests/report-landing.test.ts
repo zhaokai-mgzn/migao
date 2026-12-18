@@ -49,6 +49,7 @@ import { REPORT_PAGE_ROUTE, REPRINT_PAGE_ROUTE, WORKER_HOME_ROUTE } from '../src
 import { STORAGE_KEYS } from '../src/utils/constants'
 import { useMerchantSurfaceGuard } from '../src/utils/roleGuard'
 import { PAGE_ENTRY_LEDGER } from '../src/utils/pageEntries'
+import { replaceH5Landing } from '../src/utils/h5BootLanding'
 import { BMINI_ROOT, stripComments } from './helpers/h5PlatformLists'
 
 const ORIGINAL_TARO_ENV = process.env.TARO_ENV
@@ -76,7 +77,12 @@ jest.mock('../src/utils/errorHandler', () => ({
   setupErrorHandler: jest.fn(),
   setupNetworkListener: jest.fn(),
 }))
+jest.mock('../src/utils/h5BootLanding', () => {
+  const actual = jest.requireActual('../src/utils/h5BootLanding')
+  return { ...actual, replaceH5Landing: jest.fn() }
+})
 
+const mockReplaceH5Landing = replaceH5Landing as jest.Mock
 const BASE_HREF = 'http://localhost/b/'
 
 /** 把地址栏设成落地页形态（jsdom：改 search、不动 hash，与真实 302 落点一致） */
@@ -153,40 +159,45 @@ describe('B1 读参数 + 拼落地 URL（逐字）', () => {
 })
 
 describe('B1/B2 启动器（h5 落地）', () => {
-  it('B1 🔴 `/b/?t=<token>` ⇒ 启动器把 token 交给报工页（`Taro.redirectTo`）', () => {
+  it('B1 🔴 `/b/?t=<token>` ⇒ 启动器整页替换到报工 hash 路由（issue #10078：不再用 Taro.redirectTo 首屏落地）', () => {
     gotoLanding(`?t=${TOKEN}&tenant_id=7&tenant_code=migao`)
     const App = loadApp()
     render(React.createElement(App, null, null))
-    expect(Taro.redirectTo).toHaveBeenCalledWith({ url: `${REPORT_PAGE_ROUTE}?t=${TOKEN}` })
+    expect(mockReplaceH5Landing).toHaveBeenCalledWith(`${REPORT_PAGE_ROUTE}?t=${TOKEN}`)
+    expect(Taro.redirectTo).not.toHaveBeenCalled()
   })
 
   it('B1 出现但为空（`/b/?t=`）⇒ 也交给报工页（页面自己说"扫到的码是空的"，不静默当没有参数）', () => {
     gotoLanding('?t=')
     const App = loadApp()
     render(React.createElement(App, null, null))
-    expect(Taro.redirectTo).toHaveBeenCalledWith({ url: `${REPORT_PAGE_ROUTE}?t=` })
+    expect(mockReplaceH5Landing).toHaveBeenCalledWith(`${REPORT_PAGE_ROUTE}?t=`)
+    expect(Taro.redirectTo).not.toHaveBeenCalled()
   })
 
   it('B2 🔴 负控：`/b/?code=<短码>` ⇒ **仍走补打页**（两支不串道）', () => {
     gotoLanding('?code=ABCD2345&tenant_id=7')
     const App = loadApp()
     render(React.createElement(App, null, null))
-    expect(Taro.redirectTo).toHaveBeenCalledTimes(1)
-    expect(Taro.redirectTo).toHaveBeenCalledWith({ url: `${REPRINT_PAGE_ROUTE}?code=ABCD2345` })
+    expect(mockReplaceH5Landing).toHaveBeenCalledTimes(1)
+    expect(mockReplaceH5Landing).toHaveBeenCalledWith(`${REPRINT_PAGE_ROUTE}?code=ABCD2345`)
+    expect(Taro.redirectTo).not.toHaveBeenCalled()
   })
 
   it('B2 负控：两个参数同时出现 ⇒ 以 `t` 为准（报工是工人当下要走的那条路）', () => {
     gotoLanding(`?code=ABCD2345&t=${TOKEN}`)
     const App = loadApp()
     render(React.createElement(App, null, null))
-    expect(Taro.redirectTo).toHaveBeenCalledTimes(1)
-    expect(Taro.redirectTo).toHaveBeenCalledWith({ url: `${REPORT_PAGE_ROUTE}?t=${TOKEN}` })
+    expect(mockReplaceH5Landing).toHaveBeenCalledTimes(1)
+    expect(mockReplaceH5Landing).toHaveBeenCalledWith(`${REPORT_PAGE_ROUTE}?t=${TOKEN}`)
+    expect(Taro.redirectTo).not.toHaveBeenCalled()
   })
 
   it('B2 负控：一个参数都没有 ⇒ **不动路由**（商家正常开首页；空跑反证）', () => {
     gotoLanding('?tenant_id=7')
     const App = loadApp()
     render(React.createElement(App, null, null))
+    expect(mockReplaceH5Landing).not.toHaveBeenCalled()
     expect(Taro.redirectTo).not.toHaveBeenCalled()
     expect(mockAuthInitialize).toHaveBeenCalledTimes(1)
   })
@@ -445,24 +456,19 @@ describe('入口解析：六形态一张表（H5 与小程序共用同一个解�
 })
 
 describe('结构断言：两条入口路径都走同一个解析器（禁止给小程序再写一份）', () => {
-  it('h5 启动器与小程序报工页都调用 `currentEntryLanding()`，且页面里**不判平台**', () => {
-    for (const relative of ['src/app.tsx', 'src/pages/worker/report/index.tsx']) {
-      const code = io(relative)
-      expect({ relative, resolver: code.includes('currentEntryLanding(') }).toEqual({
-        relative,
-        resolver: true,
-      })
-      // 「一套代码」的判据：页面不出现任何平台分支
-      expect({ relative, platform: /process\.env\.TARO_ENV|isH5\(|isWeapp\(/.test(code) }).toEqual({
-        relative,
-        platform: false,
-      })
-    }
-    // 平台分支只许住在 reportEntry.ts 一个文件里
+  it('启动器仍用 currentEntryLanding；报工页**不判平台**；H5 首屏落地单独住 h5BootLanding.ts（issue #10078）', () => {
+    // 启动器（小程序落地仍走 currentEntryLanding；H5 用 h5BootLandingRoute 整页替换）
+    expect(io('src/app.tsx')).toContain('currentEntryLanding(')
+    expect(io('src/app.tsx')).toContain('h5BootLandingRoute')
+    // 报工页是「一套代码」：不许出现平台分支
+    const report = io('src/pages/worker/report/index.tsx')
+    expect(/process\.env\.TARO_ENV|isH5\(|isWeapp\(/.test(report)).toBe(false)
+    // 平台分支的入口收敛在 reportEntry.ts / h5BootLanding.ts
     const entry = io('src/utils/reportEntry.ts')
     expect(entry).toContain('isH5()')
     expect(entry).toContain('isWeapp()')
-    // 小程序进入参数的读取也只许在这一处
+    expect(io('src/utils/h5BootLanding.ts')).toContain('isH5()')
+    // 小程序进入参数的读取也只许在 reportEntry.ts
     for (const relative of ['src/app.tsx', 'src/pages/worker/report/index.tsx', 'src/utils/scanInput.ts']) {
       expect({ relative, enter: io(relative).includes('getEnterOptionsSync') }).toEqual({
         relative,

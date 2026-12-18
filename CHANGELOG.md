@@ -5,6 +5,12 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 工人扫水洗唛不再落到商家首页：H5 首屏落地改为整页跳到报工 hash 路由（2026-12-18，issue #10078）
+
+- 真机实测：在手持终端（worker 账号）扫水洗唛 / 顶栏扫码后，URL 已变成 `/b/?t=<token>#/pages/worker/report/index?t=<token>`，但页面仍停在商家首页（问黄金策/商家经营助手）—— H5 启动期 `Taro.redirectTo` 只改了 hash、没有把页面切过去；角色守卫又因存在落地意图而不抢路由。**工人账号不得出现在员工/管理员面**。
+- 现在 H5 首屏在 `useLayoutEffect` 里用 `location.replace` 整页替换到 hash 路由（`/b/#/pages/worker/report/index?t=…`；`?code=` 同理补打页），不再依赖 Taro 首次启动的 `redirectTo`；小程序（weapp）保持 `Taro.redirectTo`。
+- 判据：`frontend/bmini-app/tests/report-landing.test.ts`（B1/B2 改断言整页替换 + 小程序分支仍走 Taro）、`inbound-landing-deeplink.test.tsx`（D5 `?code=`）、`role-guard` / `page-entry-reachability` 既有守卫不放宽。
+
 ### 手持终端里的工人页「扫一扫」接通原生扫码，扫码报工与小程序统一、终端报工页去掉手输码（2026-12-18，issue #10069）
 
 - 生意管家 Android 终端（手持标签机）的 WebView 没有微信扫码能力：现在 `canUseNativeScan()` 会识别终端桥的原生 `scan.camera` 能力，工人页右下「扫一扫」与裁高计算/精裁/质检的扫一扫都显示并可用；点击走终端桥 `scanCode` 调本机相机，结果回传页面后仍走唯一解析器 `resolveScanLanding`，落到与小程序**同一份** bmini 报工详情页（`/b/?t=<码>`）。
