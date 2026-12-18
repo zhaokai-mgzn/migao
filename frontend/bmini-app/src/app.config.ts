@@ -152,8 +152,9 @@ export default defineAppConfig({
       {
         pagePath: 'pages/chat/index/index',
         text: '问黄金策',
-        iconPath: 'assets/tabbar/chat.png',
-        selectedIconPath: 'assets/tabbar/chat-active.png',
+        // AI 图标统一为新机器人（issue #10116，承接桌面端 #9994）：81×81 单色形，未选灰 / 选中蓝
+        iconPath: 'assets/tabbar/robot-tab.png',
+        selectedIconPath: 'assets/tabbar/robot-tab-active.png',
       },
       {
         pagePath: 'pages/dashboard/index/index',
@@ -166,7 +167,7 @@ export default defineAppConfig({
         pagePath: 'pages/sessions/index/index',
         text: '坐席',
         // 🔴 此前与「问黄金策」共用 chat.png（两处 img.src 的 base64 实测完全相同）⇒ 底栏两个入口长得一样；
-        // 现用「列表」字形（客服坐席列表），与问黄金策的对话气泡区分开。判据 = tests/tabbar-icons.test.ts
+        // 现用「列表」字形（客服坐席列表），与问黄金策的机器人图标区分开。判据 = tests/tabbar-icons.test.ts
         iconPath: 'assets/tabbar/sessions.png',
         selectedIconPath: 'assets/tabbar/sessions-active.png',
       },

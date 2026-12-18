@@ -1,4 +1,5 @@
 import { View, Text } from '@tarojs/components'
+import AiRobotLogo from './AiRobotLogo'
 
 /**
  * 手机端「问黄金策」顶部品牌渐变层（issue #7265）
@@ -31,7 +32,7 @@ export default function ChatHeader({ botName, subtitle, collapsed, onToggle, onN
   return (
     <View className={`chat-page__navbar${collapsed ? ' chat-page__navbar--collapsed' : ''}`}>
       <View className='chat-page__navbar-title'>
-        <View className='chat-page__navbar-logo' />
+        <AiRobotLogo className='chat-page__navbar-logo' />
         <Text className='chat-page__navbar-name'>{botName}</Text>
         <View className='chat-page__navbar-badge'>
           <Text className='chat-page__navbar-badge-text'>AI</Text>
