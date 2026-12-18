@@ -22,7 +22,12 @@ describe('PaperDocTitle（纸面标题 = 公司名称 + 单据名，issue #9972�
     const title = screen.getByTestId('doc-title')
     expect(title.textContent).toBe('米高布艺报价单')
     // 企业名是标题行内的一段，不是上面另起的独立块
-    expect(screen.getByTestId('doc-company-name').parentElement).toBe(title)
+    const company = screen.getByTestId('doc-company-name')
+    expect(company.parentElement).toBe(title)
+    // issue #10109：公司名与单据名同字重、同颜色（继承标题 font-semibold / 正文深色），不再浅灰 medium
+    expect(title.className).toContain('font-semibold')
+    expect(company.className).not.toContain('font-medium')
+    expect(company.className).not.toContain('text-neutral-500')
     // 用户 2026-12-16 报障「所有单据title字体中间不要留空格」⇒ 不得再有 em 字距
     expect(title.className).toContain('tracking-normal')
     expect(title.className).not.toMatch(/tracking-\[/)

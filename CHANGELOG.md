@@ -1,5 +1,11 @@
 # 变更日志
 
+### 单据抬头公司名称与单据名同字重同色（2026-12-18，issue #10109）
+
+- 用户 2026-12-18 逐字：「title的公司名称也要加黑加粗，和单据名保持一样」。
+- `PaperDocTitle` 的公司名称去掉 `font-medium text-neutral-500`，继承标题 `font-semibold` 与正文深色；报价单 / 加工单（含面料单）/ 销售单一起生效，字号、字距、对齐不改。
+- 判据：`frontend/admin-web/tests/unit/components/PaperDocTitle.test.tsx`。
+
 ### 除水洗唛外的打印单据字体加大（2026-12-18，issue #10107）
 
 - 用户 2026-12-18 逐字：「除了水洗唛，其他单据的字体都需要增大」。
