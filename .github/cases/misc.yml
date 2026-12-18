@@ -11781,3 +11781,39 @@ cases:
       ci:
         - ai-agent-tests.yml
       verifies: []
+
+  - id: MC-405
+    legacy_id: ""
+    title: "B 端小程序 upload 上传结果判据：开发者工具 CLI 报 ✖ Upload 却退出 0 必须判失败（issue #10125）"
+    domains:
+      - misc
+      - ci
+      - bmini
+      - deploy
+    tier: normal
+    tags:
+      - bmini
+      - upload
+      - devtools
+      - result-check
+    truths_ref: []
+    precondition:
+      - "微信开发者工具 CLI 在业务失败（如未登录）时会打印 `✖ Upload ... code: 10` 却仍以 0 退出 ⇒ 只看退出码会把失败误报成成功（2026-12-19 1.0.3 实发）。"
+    user_inputs:
+      - "scripts/bmini-experience.sh upload 在 CLI 报错（需要重新登录）时仍打印「✅ 上传完成」并成功退出，怎么保证上传结果以 CLI 真实结果为准？"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·**CLI 业务失败但退出码 0 必须判失败**：开发者工具 CLI 输出 `✖ Upload` + `code: 10` + 退出 0 ⇒ 脚本非零退出且 stdout 不含「上传完成」。执行点 = tests/unit_ci_workflows/test_bmini_upload_result.py::test_devtools_error_marker_with_exit_zero_is_failure"
+      - "判据 2·**正向对照**：CLI 输出 `✔ upload` 且退出 0 ⇒ 脚本退出 0 且打印上传完成。执行点 = 同文件 ::test_devtools_success_prints_completion"
+      - "判据 3·**未知输出不冒充成功**：退出 0 但无成功标记 / 非零退出 ⇒ 都判失败。执行点 = 同文件 ::test_devtools_zero_exit_without_success_marker_is_failure / ::test_devtools_nonzero_exit_is_failure"
+      - "**红证（实跑）**：改前（origin/main 的脚本）同一夹具下「✖ Upload + 退出 0」⇒ 脚本退出 0 并打印上传完成；改后 4 条判据全绿。"
+      - "**边界（照实登记）**：零真上传（CLI / uname / 产物断言均为桩）；不验证微信后台是否真的收到上传。"
+    skip_reason: "[backend-contract] shell 脚本判据（tests/unit_ci_workflows/test_bmini_upload_result.py）：零网络、零真上传、零 LLM，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-19 新增（issue #10125）：bmini upload 误报成功；取号 = case_id_lease.py reserve MC（离线独占）⇒ MC-405。"
+    traces:
+      tests:
+        - "tests/unit_ci_workflows/test_bmini_upload_result.py"
+      ci:
+        - pr-check.yml
+      verifies: []
