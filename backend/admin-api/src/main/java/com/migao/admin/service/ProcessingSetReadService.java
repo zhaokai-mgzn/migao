@@ -597,10 +597,10 @@ public class ProcessingSetReadService {
      */
     private Map<String, List<String>> workersOfOrder(ProcessingOrder po, Long tenantId) {
         if (po == null) {
-            return Map.of();
+            return new LinkedHashMap<>();
         }
         Map<String, List<String>> workers = productionService.workersByOperationOf(po.getId(), tenantId);
-        return workers == null ? Map.of() : workers;
+        return workers == null ? new LinkedHashMap<>() : workers;
     }
 
     private static List<String> workersOf(Map<String, List<String>> workers, String operationId) {

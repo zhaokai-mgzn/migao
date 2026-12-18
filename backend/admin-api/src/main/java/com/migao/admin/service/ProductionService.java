@@ -2800,7 +2800,7 @@ public class ProductionService {
      */
     public Map<String, List<String>> workersByOperationOf(String processingOrderId, Long tenantId) {
         if (!StringUtils.hasText(processingOrderId)) {
-            return Map.of();
+            return new LinkedHashMap<>();
         }
         return workersByOperation(listWorkLogs(processingOrderId, tenantId));
     }
