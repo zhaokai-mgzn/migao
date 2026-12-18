@@ -52,7 +52,7 @@ import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
 export const MISSING = '—'
 
 /** 空态文案（含「怎么才会有单」——只说「没有」等于没说）。 */
-export const EMPTY_HINT = '暂无全部完工的订单：最后一道工序报完后，这一单会自动出现在这里'
+export const EMPTY_HINT = '暂无待出库订单：全部成品打包入库后，这一单会自动出现在这里'
 
 /** 读不到时的兜底文案（技术原文留在请求层，屏上只出现人话）。 */
 export const READ_FAILED_HINT = '读取失败，请重试'
@@ -303,10 +303,9 @@ export default function WorkerShipmentOrdersPage() {
       {phase === 'ready' ? (
         <View className='shipment-orders__body'>
           <Text className='shipment-orders__count' data-testid='shipment-orders-count'>
-            {/* 🔴 0 单时那句「（全部套已完工）」没有指代对象（真机读数 2026-11-01：
-                「待出库 0 单（全部套已完工）」自相矛盾）—— 括号是**结论**，只在有单时说。
+            {/* issue #10071：出库判定不再只按「全部套已完工」，不再下这句结论。
                 与 /w/ 发货页（`shipment.mjs` 的 countLine）逐字同口径。 */}
-            {count === 0 ? '待出库 0 单' : `待出库 ${count} 单（全部套已完工）`}
+            {`待出库 ${count} 单`}
           </Text>
           {count === 0 ? (
             <View className='shipment-orders__notice' data-testid='shipment-orders-empty'>

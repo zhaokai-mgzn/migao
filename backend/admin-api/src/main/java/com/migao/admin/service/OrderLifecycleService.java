@@ -100,6 +100,13 @@ public class OrderLifecycleService {
     @Autowired(required = false)
     private DocumentOperationLinkage documentOperationLinkage;
 
+    /**
+     * 出库判定（issue #10071）：全部成品件已打包入库 ⇒ 可发货（即使工序没有全部报满）。
+     * 字段注入（不扩构造签名）；{@code null}（单测切片）⇒ 走旧判据。
+     */
+    @Autowired(required = false)
+    private FinishedGoodsReadinessService finishedGoodsReadinessService;
+
     /** 订单状态 → 中文业务术语（错误消息用）——**唯一取值载体**在 {@link OrderStatusTransitions}。 */
     private static final Map<String, String> ORDER_STATUS_LABELS = OrderStatusTransitions.ORDER_STATUS_LABELS;
 
@@ -350,7 +357,9 @@ public class OrderLifecycleService {
     public boolean isProcessingReadyForShip(Order order) {
         // #5648 合并后：本体在 OrderShipGuard（单一实现点）—— 工人发货路与生产待办读**同一份**判定。
         return OrderShipGuard.isProcessingReadyForShip(
-                orderItemMapper, processingOrderMapper, objectMapper, order);
+                orderItemMapper, processingOrderMapper, objectMapper, order,
+                finishedGoodsReadinessService != null
+                        && finishedGoodsReadinessService.allPiecesInStock(order, order.getTenantId()));
     }
 
 
@@ -364,7 +373,9 @@ public class OrderLifecycleService {
         // 合并 #5641 后：`hasProcessingItems` / `isProcessingReadyForShip` 同批改为委托
         // 同一个实现点 ⇒ 「发货前置判据只有一份」这件事在合并后仍然成立（不是两份各让一步）。
         OrderShipGuard.assertProcessingCompletedBeforeShip(
-                orderItemMapper, processingOrderMapper, objectMapper, order);
+                orderItemMapper, processingOrderMapper, objectMapper, order,
+                finishedGoodsReadinessService != null
+                        && finishedGoodsReadinessService.allPiecesInStock(order, order.getTenantId()));
     }
 
 

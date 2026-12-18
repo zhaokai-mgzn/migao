@@ -351,18 +351,15 @@ export function renderShipLabel(order) {
 export function renderReadyOrders(payload) {
   const items = Array.isArray((payload == null ? void 0 : payload.items)) ? payload.items : []
   const count = items.length
-  // 🔴 0 单时那句「（全部套已完工）」没有指代对象（真机读数 2026-11-01：「待出库 0 单（全部套已完工）」
-  // 自相矛盾）—— 括号是**结论**，只在有单时说。
-  const countLine = count === 0
-    ? '<p class="wh5-ready-count" id="wh5-ready-count">待出库 0 单</p>'
-    : `<p class="wh5-ready-count" id="wh5-ready-count">待出库 ${count} 单（全部套已完工）</p>`
+  // issue #10071：出库判定不再只按「全部套已完工」，不再下这句结论。
+  const countLine = `<p class="wh5-ready-count" id="wh5-ready-count">待出库 ${count} 单</p>`
   const truncated = (payload == null ? void 0 : (payload.scan == null ? void 0 : payload.scan.truncated))
     ? `<p class="wh5-ready-more" id="wh5-ready-truncated">还有更多单未列出（本次最多 ${esc(payload.scan.limit)} 单），发完再来刷新</p>`
     : ''
   if (count === 0) {
     return `<section class="wh5-ready" id="wh5-ready-orders">
       ${countLine}
-      <p class="wh5-ready-empty" id="wh5-ready-empty">暂无全部完工的订单：最后一道工序报完后，这一单会自动出现在这里</p>
+      <p class="wh5-ready-empty" id="wh5-ready-empty">暂无待出库订单：全部成品打包入库后，这一单会自动出现在这里</p>
       ${truncated}
     </section>`
   }

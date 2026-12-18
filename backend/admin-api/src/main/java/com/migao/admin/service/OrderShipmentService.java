@@ -195,6 +195,13 @@ public class OrderShipmentService {
     @Autowired(required = false)
     private ShipmentNoticeNotifier shipmentNoticeNotifier;
 
+    /**
+     * 出库判定（issue #10071）：全部成品件已打包入库 ⇒ 可发货（即使工序没有全部报满）。
+     * 可选注入（不扩构造签名，既有装配的测试不受影响；{@code null} ⇒ 走旧判据）。
+     */
+    @Autowired(required = false)
+    private FinishedGoodsReadinessService finishedGoodsReadinessService;
+
     // ══════════════════════════════════════════════════════════════════════════════
     // 拍照识别（**不落库**，与 #5321 的页面快通道同一份内核）
     // ══════════════════════════════════════════════════════════════════════════════
@@ -374,8 +381,11 @@ public class OrderShipmentService {
         }
 
         // 🔴 加工单守卫（issue #3340）——**在任何写之前**。判定本体与商家侧那条路同一份实现。
+        // issue #10071：全部成品件已打包入库（在库）也可放行 ⇒ 工序没报满但货已打包时仍可出库。
+        boolean allFinishedGoodsInStock = finishedGoodsReadinessService != null
+                && finishedGoodsReadinessService.allPiecesInStock(order, tenantId);
         OrderShipGuard.assertProcessingCompletedBeforeShip(
-                orderItemMapper, processingOrderMapper, objectMapper, order);
+                orderItemMapper, processingOrderMapper, objectMapper, order, allFinishedGoodsInStock);
 
         OrderShipment shipment = activeShipment(orderId, tenantId)
                 .orElseGet(() -> newShipment(order, sourceOf(body)));

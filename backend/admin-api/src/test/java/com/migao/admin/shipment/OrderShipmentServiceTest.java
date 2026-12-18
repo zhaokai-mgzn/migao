@@ -96,6 +96,8 @@ class OrderShipmentServiceTest {
     // 成品入/出库（V196，issue #7750）：打包 ⇒ 成品入库、发货 ⇒ 成品出库；纯 Mockito 测试里
     // 若不 mock，`@InjectMocks` 会给 null ⇒ 打包/发货路径直接 NPE（本文件 8 条用例会红）。
     @Mock private com.migao.admin.service.FinishedGoodsService finishedGoodsService;
+    /** 新出库判定（issue #10071）：全部成品件已打包入库 ⇒ 可发货。 */
+    @Mock private com.migao.admin.service.FinishedGoodsReadinessService finishedGoodsReadinessService;
 
     @InjectMocks private OrderShipmentService service;
 
@@ -403,6 +405,22 @@ class OrderShipmentServiceTest {
         when(orderMapper.selectById(ORDER_ID)).thenReturn(order("packed"));
         givenOrderItems(processingItem());
         when(processingOrderMapper.countCompletedByOrderId(ORDER_ID, TENANT)).thenReturn(1L);
+        when(orderShipmentMapper.selectByOrderId(ORDER_ID, TENANT)).thenReturn(new ArrayList<>());
+
+        assertThat(service.ship(ORDER_ID, shipBody(), TENANT, KEY, worker()).get("status"))
+                .isEqualTo("shipped");
+    }
+
+    @Test
+    @DisplayName("🔴 #10071 工序未报满但全部成品已打包入库 ⇒ 可发货")
+    void shipAllowedWhenAllFinishedGoodsInStock() {
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order("packed"));
+        givenOrderItems(processingItem());
+        when(processingOrderMapper.countCompletedByOrderId(ORDER_ID, TENANT)).thenReturn(0L);
+        when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any())).thenReturn(true);
+        // @InjectMocks 走构造器注入时不会回填可选字段（字段注入）⇒ 测试自己接线。
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "finishedGoodsReadinessService", finishedGoodsReadinessService);
         when(orderShipmentMapper.selectByOrderId(ORDER_ID, TENANT)).thenReturn(new ArrayList<>());
 
         assertThat(service.ship(ORDER_ID, shipBody(), TENANT, KEY, worker()).get("status"))

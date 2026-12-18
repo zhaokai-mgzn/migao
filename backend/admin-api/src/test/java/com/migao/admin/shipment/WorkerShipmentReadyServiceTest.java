@@ -10,6 +10,7 @@ import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.FinishedGoodsStockMapper;
 import com.migao.admin.mapper.OrderItemMapper;
 import com.migao.admin.mapper.OrderMapper;
+import com.migao.admin.service.FinishedGoodsReadinessService;
 import com.migao.admin.service.OrderShipmentService;
 import com.migao.admin.service.ProcessingSetReadService;
 import com.migao.admin.service.WorkerShipmentReadyService;
@@ -81,6 +82,10 @@ class WorkerShipmentReadyServiceTest {
     @Mock
     private FinishedGoodsStockMapper finishedGoodsStockMapper;
 
+    /** 新出库判定（issue #10071）：全部成品件已打包入库即可出库。 */
+    @Mock
+    private FinishedGoodsReadinessService finishedGoodsReadinessService;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private WorkerShipmentReadyService service;
@@ -88,7 +93,7 @@ class WorkerShipmentReadyServiceTest {
     @BeforeEach
     void setUp() {
         service = new WorkerShipmentReadyService(orderMapper, processingSetReadService,
-                orderItemMapper, objectMapper, finishedGoodsStockMapper);
+                orderItemMapper, objectMapper, finishedGoodsStockMapper, finishedGoodsReadinessService);
         lenient().when(finishedGoodsStockMapper.selectInStockByOrderIds(any(), anyList()))
                 .thenReturn(new ArrayList<>());
     }
@@ -195,6 +200,39 @@ class WorkerShipmentReadyServiceTest {
         assertThat(items(service.listReadyOrders(TENANT)))
                 .as("这种单点发货会被服务端 422 拒（发货守卫读的正是作业单状态）⇒ 不该出现在列表里")
                 .isEmpty();
+    }
+
+    @Test
+    @DisplayName("🔴 #10071 工序没报满、加工单未完成，但全部成品已打包入库 ⇒ 仍进待出库列表")
+    void allFinishedGoodsInStockIsListedEvenWhenOperationsIncomplete() {
+        Order order = order("o-1", "0901-000084");
+        givenCandidates(order);
+        Map<String, Map<String, Object>> completion = new LinkedHashMap<>();
+        completion.put("o-1", sets("JG-1", 3, 1, "in_processing"));
+        givenCompletion(completion);
+        when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any(), anyList()))
+                .thenReturn(true);
+
+        List<Map<String, Object>> rows = items(service.listReadyOrders(TENANT));
+
+        assertThat(rows).as("全部成品已打包入库 ⇒ 即使工序未报满也可出库").hasSize(1);
+        assertThat(rows.get(0))
+                .containsEntry("order_id", "o-1")
+                .containsEntry("completed_sets", 1)
+                .containsEntry("total_sets", 3);
+    }
+
+    @Test
+    @DisplayName("🔴 #10071 只有部分成品在库（且工序未报满）⇒ 仍不进列表")
+    void partialFinishedGoodsInStockStaysHidden() {
+        givenCandidates(order("o-1", "0901-000084"));
+        Map<String, Map<String, Object>> completion = new LinkedHashMap<>();
+        completion.put("o-1", sets("JG-1", 3, 1, "in_processing"));
+        givenCompletion(completion);
+        when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any(), anyList()))
+                .thenReturn(false);
+
+        assertThat(items(service.listReadyOrders(TENANT))).isEmpty();
     }
 
     @Test

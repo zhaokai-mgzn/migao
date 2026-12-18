@@ -43,6 +43,13 @@
 - 新增迁移 `V245__drop_stale_finished_goods_bin_unique_index.sql`：再删已知旧索引，并扫描 `pg_indexes` 清理任何 `finished_goods_stock` 上以 `bin_code` 为键的唯一索引；确保非唯一 `idx_finished_goods_bin_in_stock` 存在，终态校验不允许 bin 级唯一索引残留（幂等）。
 - 判据：`tests/unit_ci_workflows/test_finished_goods_bin_unique_drift.py`（schema 不得有 bin 唯一索引；V198 之后必须有前向清理；之后不得重建）；本地 PG 16.15 实测 V245 删掉已知/自定义命名的旧索引且可重复执行。
 
+### 待出库判定改为「成品全部打包入库即可出库」（2026-12-18，issue #10071）
+
+- 成品入库仍按「打包」触发（该规则保留）；**出库判定**不再要求全部工序报满 / 加工单 completed —— 订单内全部成品件已打包入库（在库），即可进入待出库单列表并发货，即使仍有工序未报满。
+- 发货守卫（工人端 / 商家端 / 生产待办同一份判据）：有需要报工的订单，加工单 completed **或** 全部成品件已在库，任一成立即放行；两者都不满足（含只打包了一部分）仍拦截。
+- 待出库单页面计数与空态文案同步去掉「全部套已完工 / 最后一道工序报完」的说法，改为「全部成品打包入库后」。
+- 判据：`FinishedGoodsReadinessServiceTest`、`WorkerShipmentReadyServiceTest`、`OrderShipGuardTest`、`OrderShipmentServiceTest`；前端 `worker-shipment-orders-page.test.tsx`、`worker-h5-shipment-ready.test.mjs`。
+
 ### 工人端库存修正页去掉拍照识别入口，改为手动输入批次号模糊查询（2026-12-18，issue #10065）
 
 - 用户 2026-12-18 反馈手持标签机上「拍照识别批次号」按钮未渲染文案、看起来像空输入框，并裁定库存修正不再支持拍照输入，直接模糊查询批次号即可。
