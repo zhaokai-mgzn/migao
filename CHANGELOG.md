@@ -19,6 +19,11 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 手持终端「拍照补打标签」改为原生实时扫一扫（2026-12-18，issue #10106）
+
+- **现象**：手持标签机（SUNMI Qbao_h2 / WebView Chrome 83）上点「拍照」拍入库标签，再点「识别这张照片」⇒ 提示「这张照片里没找到二维码」。真机取出的 3 张原始照片（1920×2560）里二维码有效（macOS Vision 解出 `https://app.cytda.com/i/<短码>`），但 jsQR / ZXing / zbar / ML Kit 等均解不出（19mm 二维码 + 卷曲/虚焦/透视）。
+- **改后**：生意管家终端内（有原生实时扫码能力）该页主入口改为「扫一扫标签上的二维码」——走终端桥 `scanCode` 原生取景扫码（自动对焦、可当场展平标签），扫到的码仍走同一码空间门禁 → 查单据详情 → 补打；不再走系统相机静态照 + jsQR 这一步。非终端浏览器保持原照片路径与手输入口。
+- 判据：`frontend/bmini-app/tests/worker-reprint-page.test.tsx` T1~T4（旧页面代码下 4 条全红）；用例库 `.github/cases/bmini.yml` BM-078 判据 9。
 ### 拍照入库确认页：已选货号按「货号 / 颜色 / 门幅」展示、可手动更换，去掉逐格推导文字（2026-12-18，issue #10096）
 
 - 现场（手持标签机）：确认页只写「已选货号：2659-08-28」，操作员看不懂也不确定对不对；上方「系统读到的内容」逐格列表与推导长句占掉大半屏。
