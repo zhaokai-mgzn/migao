@@ -50,15 +50,29 @@ public final class OrderShipGuard {
      * 发货守卫（{@link #assertProcessingCompletedBeforeShip}）、生产待办的「待发货」计数（issue #5641）、
      * 以及任何将来的发货路径。
      *
-     * @return {@code true} = 允许发货（无需要报工的作业，或作业单已完成）；
+     * @return {@code true} = 允许发货（无需要报工的作业，或作业单已完成，或全部成品已打包入库）；
      *         {@code false} = 被作业单挡住
+     */
+    /**
+     * 新出库判定（issue #10071）：有需要报工的订单，**加工单 completed 或 全部成品件已打包入库**
+     * 任一成立即放行 —— 工序没全部报满、加工单还没置 completed，只要成品全部打包入库仍可出库。
      */
     public static boolean isProcessingReadyForShip(OrderItemMapper orderItemMapper,
                                                    ProcessingOrderMapper processingOrderMapper,
                                                    ObjectMapper objectMapper,
-                                                   Order order) {
+                                                   Order order,
+                                                   boolean allFinishedGoodsInStock) {
         return !needsWork(orderItemMapper, objectMapper, order)
+                || allFinishedGoodsInStock
                 || processingOrderMapper.countCompletedByOrderId(order.getId(), order.getTenantId()) > 0;
+    }
+
+    /** 旧四参入口（等同 {@code allFinishedGoodsInStock=false}）。 */
+    public static boolean isProcessingReadyForShip(OrderItemMapper orderItemMapper,
+                                                   ProcessingOrderMapper processingOrderMapper,
+                                                   ObjectMapper objectMapper,
+                                                   Order order) {
+        return isProcessingReadyForShip(orderItemMapper, processingOrderMapper, objectMapper, order, false);
     }
 
     /**
@@ -226,10 +240,22 @@ public final class OrderShipGuard {
                                                            ProcessingOrderMapper processingOrderMapper,
                                                            ObjectMapper objectMapper,
                                                            Order order) {
-        if (!isProcessingReadyForShip(orderItemMapper, processingOrderMapper, objectMapper, order)) {
+        assertProcessingCompletedBeforeShip(orderItemMapper, processingOrderMapper, objectMapper, order, false);
+    }
+
+    /**
+     * 同上 + 新出库判定（issue #10071）：加工单 completed **或** 本单全部成品件已打包入库
+     * 任一成立即放行（工序未报满也可出库）。
+     */
+    public static void assertProcessingCompletedBeforeShip(OrderItemMapper orderItemMapper,
+                                                           ProcessingOrderMapper processingOrderMapper,
+                                                           ObjectMapper objectMapper,
+                                                           Order order,
+                                                           boolean allFinishedGoodsInStock) {
+        if (!isProcessingReadyForShip(orderItemMapper, processingOrderMapper, objectMapper, order,
+                allFinishedGoodsInStock)) {
             // 文案按**类型分**（issue #7079）：卖布单走的是「出库作业单」（裁剪 → 打包），
             // 说成「加工单」会让商家在订单详情里找不到该生成/该完成的那张单。
-            // ⚠️ 成品帘（含加工项）那条文案**逐字不变** —— 既有断言钉着它。
             throw BusinessException.validationError(
                     hasProcessingItems(orderItemMapper, objectMapper, order)
                             ? "订单含加工项，须先完成加工单后再发货（可在订单详情或让生意管家生成/更新加工单）"

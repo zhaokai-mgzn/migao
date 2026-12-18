@@ -218,7 +218,7 @@ cases:
 
   - id: PG-009
     legacy_id: ""
-    title: "订单发货守卫 - 含加工项订单须完成加工单后才能 shipped"
+    title: "订单发货守卫 - 含加工项订单须完成加工单或全部成品已打包入库后才能 shipped"
     domains:
       - processing-order
       - order
@@ -239,11 +239,15 @@ cases:
       # （异常消息「须先完成加工单」+ verify(orderMapper, never()/once)）写成机器可判形态。
       # 与 #4117 的完工语义串联：completed 加工单由**生产完工**（report 必完全绿）置位。
       - "机器判据（未被调用）：countCompletedByOrderId=0 时 updateOrderStatus(shipped) 抛校验错误「须先完成加工单」且 orderMapper.update 未被调用（订单状态未被写）；countCompletedByOrderId=1 时放行、orderMapper.update 被调用（落 shipped）—— 由 OrderServiceTest 的 verify(never)/verify 与异常消息断言，非散文"
+      - "新出库判定（issue #10071）：有需要报工的订单，加工单未 completed、但本单全部成品件已打包入库（在库）→ 发货放行（OrderShipGuard 带 allFinishedGoodsInStock=true 的重载 / OrderShipmentService.ship 放行）；加工单未完成且全部成品未入库（含只入库一部分）仍拦截。执行点 = OrderShipGuardTest#allFinishedGoodsInStockAllowsShip / OrderShipmentServiceTest#shipAllowedWhenAllFinishedGoodsInStock / FinishedGoodsReadinessServiceTest"
     skip_reason: "[backend-contract] 由 OrderServiceTest + AgentOrderServiceTest 验证"
-    merge_log: "2026-09-12 新增（issue #3340）；2026-09-18（#4117 关联）：补一条机器计分型 data_check —— 原三条均为纯散文，计分断言数 = 0（expectations 空 + 无机器计分型 data_check）⇒ 恒绿形态（CASE-TRUST-EMPTY-ASSERTION）；改写为机器可判形态，断言语义**未放宽**（仍是「无 completed 加工单 → 拦截；有 → 放行」两条）。"
+    merge_log: "2026-09-12 新增（issue #3340）；2026-09-18（#4117 关联）：补一条机器计分型 data_check —— 原三条均为纯散文，计分断言数 = 0（expectations 空 + 无机器计分型 data_check）⇒ 恒绿形态（CASE-TRUST-EMPTY-ASSERTION）；改写为机器可判形态，断言语义**未放宽**（仍是「无 completed 加工单 → 拦截；有 → 放行」两条）。 ｜ 2026-12-18（issue #10071，用户口径「按打包也可以，这个规则继续保留，那就把出库判定规则改一下」）：**新增第二条放行路径** —— 成品按打包入库后，全部成品件已在库即可出库（即使工序未报满 / 加工单未 completed）；原「加工单 completed 才可 shipped」路径保留。判据只增不减，拦截方向不变（两者都不满足仍拒）。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/OrderServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderShipGuardTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/shipment/OrderShipmentServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/FinishedGoodsReadinessServiceTest.java"
       ci:
         - pr-check.yml
       verifies: []

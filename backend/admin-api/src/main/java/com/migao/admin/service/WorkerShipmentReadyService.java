@@ -51,6 +51,8 @@ import java.util.Map;
  *   <li><b>候选扫描有上限</b>（{@link #CANDIDATE_SCAN_LIMIT}）：响应带
  *       {@code scan.truncated}，**截断不静默**（与 {@code ProductionTodoService} 同纪律）。</li>
  *   <li>「完工」= **套级工序报满**；**不含**商家手工确认、质检结论（质检是另一条面，issue #7162）。</li>
+ *   <li>issue #10071 起追加第二条放行路径：本单**全部成品件已打包入库（在库）** ⇒ 可出库，
+ *       不再要求全部工序报满 / 加工单 completed（判据 = {@link FinishedGoodsReadinessService}）。</li>
  *   <li>不做关键词筛选 / 分页：本租户同时处于 {@code confirmed/producing/packed} 的单量级是「几十」，
  *       一次全给比翻页更好用（工人现场要的是"今天能发哪些"）；超出扫描上限时按最新在前截断并显式标记。</li>
  * </ul>
@@ -93,7 +95,13 @@ public class WorkerShipmentReadyService {
     private final FinishedGoodsStockMapper finishedGoodsStockMapper;
 
     /**
-     * 全完工待发货列表。
+     * 出库判定（issue #10071）：本单全部成品件已在库（= 已打包入库）⇒ 可出库，
+     * 即使工序没有全部报满 / 加工单尚未 completed。
+     */
+    private final FinishedGoodsReadinessService finishedGoodsReadinessService;
+
+    /**
+     * 待出库单列表（旧路径：全部套完工 + 作业单已完成；新路径 issue #10071：全部成品件已打包入库）。
      *
      * <pre>
      * {
@@ -119,12 +127,18 @@ public class WorkerShipmentReadyService {
         }
         Map<String, Map<String, Object>> completion = processingSetReadService.setCompletionByOrderIds(
                 candidates.stream().map(Order::getId).toList(), tenantId);
+        // 成品在库行同时服务两件事：① 出库判定（issue #10071：全部成品件已在库 ⇒ 可出库）
+        // ② 详情仓位展示（issue #8678）⇒ 一次批量取全候选，不为判定另查一遍。
+        Map<String, List<FinishedGoodsStock>> stockByOrder = loadStockByOrder(
+                candidates.stream().map(Order::getId).toList(), tenantId);
 
         List<Map<String, Object>> items = new ArrayList<>();
         List<Order> listed = new ArrayList<>();
         for (Order order : candidates) {
             Map<String, Object> sets = completion.get(order.getId());
-            if (!allSetsCompleted(sets)) {
+            if (!allSetsCompleted(sets)
+                    && !allPiecesInStockForOutbound(order, sets,
+                            stockByOrder.getOrDefault(order.getId(), List.of()), tenantId)) {
                 continue;
             }
             listed.add(order);
@@ -132,8 +146,6 @@ public class WorkerShipmentReadyService {
         // 安装信息（issue #7856）：帘种 / 安装位置 / 安装小区都要按单看明细 ⇒ **一次批量取**
         // （不逐单查 = 不 N+1），且只为**已进列表**的单取。
         Map<String, List<OrderItem>> itemsByOrder = loadOrderItemsByOrder(
-                listed.stream().map(Order::getId).toList(), tenantId);
-        Map<String, List<FinishedGoodsStock>> stockByOrder = loadStockByOrder(
                 listed.stream().map(Order::getId).toList(), tenantId);
         for (Order order : listed) {
             items.add(rowView(order, completion.get(order.getId()),
@@ -170,6 +182,24 @@ public class WorkerShipmentReadyService {
         }
         return totalCount > 0 && totalCount.equals(doneCount)
                 && "completed".equals(sets.get("processing_order_status"));
+    }
+
+    /**
+     * 新出库判定（issue #10071）：本单全部成品件已完成打包入库（在库）。
+     *
+     * <p>保留旧路径（全部套完工 + 加工单已完成）并行放行；无套订单（没有可出库的成品件）
+     * 不走本路径，维持既有边界。</p>
+     */
+    private boolean allPiecesInStockForOutbound(Order order, Map<String, Object> sets,
+                                                List<FinishedGoodsStock> stockRows, Long tenantId) {
+        if (finishedGoodsReadinessService == null || sets == null) {
+            return false;
+        }
+        Object total = sets.get("total_sets");
+        if (!(total instanceof Integer totalCount) || totalCount <= 0) {
+            return false;
+        }
+        return finishedGoodsReadinessService.allPiecesInStock(order, tenantId, stockRows);
     }
 
     /** 候选 = 本租户、未软删、处于可发货状态的订单（最新在前；多取一条用于判定截断）。 */

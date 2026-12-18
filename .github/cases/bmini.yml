@@ -2135,8 +2135,9 @@ cases:
       - "判据 2·🔴 日期按 Asia/Shanghai：16:30Z ⇒ 次日；不按 UTC 切。红证：改成本地 / UTC 取日 ⇒ parity P4 与 worker-shipment-orders-page.test.tsx 的 ⑧ 红"
       - "判据 3·🔴 纸长按内容撑开 70~150mm、50mm 宽、像素口径只取介质矩阵；长内容可见省略 / 折行，超上限停止追加并给 warnings。红证：把纸长写死 / 删 warnings ⇒ rows-label-layout.test.ts 的 L3 红"
       - "判据 4·🔴 仍然不新增发货写路径：页面只读列表 + 打纸，不调 ship 端点；送打印只走 printRowsLabel（页面无 .print）。红证：页面里加 .print 直连 ⇒ inbound-print-channel 的 D7 红；加 ship 调用 ⇒ 现有测试的 mock 服务导出不存在即红"
+      - "判据 5·待出库单计数/空态文案（issue #10071）：计数只说「待出库 N 单」，空态说「全部成品打包入库后」；再出现「全部套已完工 / 最后一道工序报完」⇒ worker-shipment-orders-page.test.tsx ⓪/② 与 worker-h5-shipment-ready.test.mjs 红"
     skip_reason: "[frontend-contract] 确定性页面 / 跨端行清单判据（jest: ship-label-rows-parity / worker-shipment-orders-page / rows-label-layout），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-10-31 新增（issue #8287：用户「整单出库功能要能做成品出库，并打印标签」）。现状：成品出库写路径已存在（拍照发货 / PC 发货 → POST /api/worker/shipment/orders/{id}/ship；服务端已过账 outbound source=ship），本单补的是手机端整套出库单纸面：待出库单列表逐单「出库单」预览 + 50×70 打印（2026-11-04 / #8632 起纸面抬头 = 成品出库单），行清单与 /b/report/ 的 buildShipLabelRows 同源（parity 现取两侧比对）。明确不做第二条发货写路径（PR 写明）。"
+    merge_log: "2026-10-31 新增（issue #8287：用户「整单出库功能要能做成品出库，并打印标签」）。现状：成品出库写路径已存在（拍照发货 / PC 发货 → POST /api/worker/shipment/orders/{id}/ship；服务端已过账 outbound source=ship），本单补的是手机端整套出库单纸面：待出库单列表逐单「出库单」预览 + 50×70 打印（2026-11-04 / #8632 起纸面抬头 = 成品出库单），行清单与 /b/report/ 的 buildShipLabelRows 同源（parity 现取两侧比对）。明确不做第二条发货写路径（PR 写明）。 ｜ 2026-12-18（issue #10071）：出库判定改为「全部成品打包入库即可」，待出库单计数/空态文案同步去掉「全部套已完工 / 最后一道工序报完」的说法（判据 5），其余判据一字未动。"
     traces:
       tests:
         - "frontend/bmini-app/tests/ship-label-rows-parity.test.ts"
