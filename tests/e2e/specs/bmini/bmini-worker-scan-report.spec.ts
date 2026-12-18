@@ -193,7 +193,8 @@ test('① 工作台全局悬浮「扫一扫」⇒ 端内落到报工页；报工
   await page.getByTestId('worker-scanbar-button').click()
   await expect(page).toHaveURL(/#\/pages\/worker\/report\/index\?t=ab12cd34/)
   await waitForPageSettled(page)
-  await expect(page.getByTestId('worker-scanbar')).toBeVisible()
+  // Taro H5 把上一页留在 DOM 里（返回栈）⇒ 用 `last()` 指名当前页的那一个悬浮钮
+  await expect(page.getByTestId('worker-scanbar').last()).toBeVisible()
   await page.evaluate(() => window.scrollTo(0, 0))
   await expect(page.getByTestId('worker-report-card')).toBeVisible()
 
