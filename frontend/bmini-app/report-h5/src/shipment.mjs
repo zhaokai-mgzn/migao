@@ -340,6 +340,33 @@ export function renderShipLabel(order) {
 }
 
 /**
+ * 成品帘详情（issue #10122）：订单内全部成品帘，每件展示入库标签号与仓位号。
+ * 只上屏（预览详情），不进入 `renderShipLabel` 的 50×70 纸面。
+ */
+export function renderFinishedCurtains(order) {
+  const items = Array.isArray((order == null ? void 0 : order.finished_curtains)) ? order.finished_curtains : []
+  if (items.length === 0) return ''
+  const rows = items.map((item, index) => {
+    const setNo = (item == null ? void 0 : item.set_no) == null ? '' : String(item.set_no).trim()
+    const setIndex = Number(item == null ? void 0 : item.set_index)
+    const setText = setNo !== ''
+      ? `第 ${setNo} 套`
+      : ((item == null ? void 0 : item.set_index) != null && Number.isFinite(setIndex) ? `第 ${setIndex} 套` : '')
+    const product = (item == null ? void 0 : item.product_name) == null ? '' : String(item.product_name).trim()
+    const title = [setText, product].filter((part) => part !== '').join(' · ') || '成品帘'
+    return `<div class="wh5-curtain-row" id="wh5-curtain-${index}">
+      <p class="wh5-curtain-title">${esc(title)}</p>
+      <p class="wh5-curtain-line" id="wh5-curtain-inbound-${index}">入库标签号：${esc(labelText(item == null ? void 0 : item.inbound_no))}</p>
+      <p class="wh5-curtain-line" id="wh5-curtain-bin-${index}">仓位号：${esc(labelText(item == null ? void 0 : item.bin_code))}</p>
+    </div>`
+  }).join('')
+  return `<section class="wh5-curtains" id="wh5-curtains">
+    <p class="wh5-curtains-title">成品帘详情</p>
+    ${rows}
+  </section>`
+}
+
+/**
  * 待发货列表（`GET /api/worker/shipment/orders` 的返回体）。
  *
  * 三种状态互斥、各有稳定 id（判据按 id 取，不按文案）：列表 / 空态 / 截断提示。

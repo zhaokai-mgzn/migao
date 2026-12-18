@@ -742,6 +742,46 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
   gap: 12px;
 }
 
+/* 成品帘详情（issue #10122）：屏幕态专用；打印隔离只留 #wh5-ship-label。 */
+.wh5-curtains {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--wh5-card);
+  border: 1px solid var(--wh5-line);
+  border-radius: var(--wh5-radius-lg);
+}
+
+.wh5-curtains-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--wh5-ink);
+}
+
+.wh5-curtain-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--wh5-line);
+}
+
+.wh5-curtain-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--wh5-ink);
+}
+
+.wh5-curtain-line {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--wh5-muted);
+}
+
 .wh5-label-actions { display: flex; gap: 10px; }
 .wh5-label-actions > * { flex: 1 1 0; }
 

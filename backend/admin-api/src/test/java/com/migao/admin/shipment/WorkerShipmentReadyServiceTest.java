@@ -432,4 +432,37 @@ class WorkerShipmentReadyServiceTest {
                 .doesNotContainKeys("completed_sets", "stock_bins");
     }
 
+    @Test
+    @DisplayName("🔴 #10122 待出库单详情返回本单全部成品帘：每件带入库标签号与仓位号")
+    void orderDetailCarriesAllFinishedCurtainsWithInboundNoAndBinCode() {
+        givenCandidates(order("o-1", "SO-1"));
+        givenCompletion(Map.of("o-1", sets("PO-1", 3, 1, "in_processing")));
+        when(finishedGoodsStockMapper.selectInStockByOrderIds(any(), anyList())).thenReturn(List.of(
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").setNo("1").setIndex(1)
+                        .productName("布帘").inboundNo("RK-20261218-0001").binCode("A-01-03")
+                        .status("in_stock").deleted(0).build(),
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").setNo("2").setIndex(2)
+                        .productName("纱帘").inboundNo("RK-20261218-0002").binCode("A-01-03")
+                        .status("in_stock").deleted(0).build(),
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").setNo("3").setIndex(3)
+                        .productName("布帘").inboundNo("RK-20261218-0003").binCode("B-02-01")
+                        .status("in_stock").deleted(0).build()));
+
+        List<Map<String, Object>> rows = items(service.listReadyOrders(TENANT));
+
+        assertThat(rows).as("列表仍按订单粒度一行").hasSize(1);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> curtains = (List<Map<String, Object>>) rows.get(0).get("finished_curtains");
+        assertThat(curtains).as("详情列出本单全部成品帘（3 件）").hasSize(3);
+        assertThat(curtains.get(0))
+                .containsEntry("set_no", "1")
+                .containsEntry("set_index", 1)
+                .containsEntry("product_name", "布帘")
+                .containsEntry("inbound_no", "RK-20261218-0001")
+                .containsEntry("bin_code", "A-01-03");
+        assertThat(curtains.get(2))
+                .containsEntry("inbound_no", "RK-20261218-0003")
+                .containsEntry("bin_code", "B-02-01");
+    }
+
 }

@@ -58,6 +58,19 @@ export interface ReadyShipmentOrder {
   install_community?: string | null
   /** 安装位置（可选附注；可多行，缺值 = 该行不印） */
   install_rooms?: string | null
+  /** 订单内全部成品帘明细（issue #10122；详情展示，列表仍订单粒度） */
+  finished_curtains?: ReadyShipmentFinishedCurtain[] | null
+}
+
+/** 一件成品帘（套 × 部位）：详情展示入库标签号与仓位号 */
+export interface ReadyShipmentFinishedCurtain {
+  set_no?: string | null
+  set_index?: number | null
+  product_name?: string | null
+  /** 入库标签号（服务端 inbound_orders.inbound_no） */
+  inbound_no?: string | null
+  /** 仓位号 */
+  bin_code?: string | null
 }
 
 /** 本次扫描的边界（截断不静默：`truncated=true` 时页面要说明「还有更多单未列出」）。 */

@@ -106,7 +106,9 @@ public class WorkerShipmentReadyService {
      *     "logistics_type", "logistics_type_label", "logistics_company",
      *     "total_sets",
      *     "processing_order_no", "remark",
-     *     "curtain_types", "install_community", "install_rooms"  // 安装信息（issue #7856；缺值不下发）
+     *     "curtain_types", "install_community", "install_rooms",  // 安装信息（issue #7856；缺值不下发）
+     *     "finished_curtains": [{"set_no", "set_index", "product_name", "inbound_no", "bin_code"}]
+     *       // 订单内全部成品帘明细（issue #10122；详情展示，列表仍订单粒度）
      *   }],
      *   "scan": {"limit": 200, "truncated": false}
      * }
@@ -140,7 +142,8 @@ public class WorkerShipmentReadyService {
                 listed.stream().map(Order::getId).toList(), tenantId);
         for (Order order : listed) {
             items.add(rowView(order, completion.get(order.getId()),
-                    itemsByOrder.getOrDefault(order.getId(), List.of())));
+                    itemsByOrder.getOrDefault(order.getId(), List.of()),
+                    stockByOrder.getOrDefault(order.getId(), List.of())));
         }
 
         Map<String, Object> scan = new LinkedHashMap<>();
@@ -211,7 +214,8 @@ public class WorkerShipmentReadyService {
      * 也不印孤立的分隔符（{@code /主卧} 这类）。顺序**只由部位序决定**（去重保留首次出现的位置），
      * 不排序 —— 纸面要与加工单上的部位顺序一致，排序就是第二份口径。</p>
      */
-    private Map<String, Object> rowView(Order order, Map<String, Object> sets, List<OrderItem> orderItems) {
+    private Map<String, Object> rowView(Order order, Map<String, Object> sets, List<OrderItem> orderItems,
+                                       List<FinishedGoodsStock> stockRows) {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("order_id", order.getId());
         row.put("order_no", order.getOrderNo());
@@ -232,7 +236,32 @@ public class WorkerShipmentReadyService {
         putIfPresent(row, "curtain_types", joinDistinct(curtainTypesOf(orderItems)));
         putIfPresent(row, "install_community", OrderInstallInfo.firstCommunity(orderItems, objectMapper));
         putIfPresent(row, "install_rooms", joinDistinct(installRoomsOf(orderItems)));
+        row.put("finished_curtains", finishedCurtainsOf(stockRows));
         return row;
+    }
+
+    /**
+     * 订单内全部成品帘明细（issue #10122）：一件一行（套 × 部位），带入库标签号与仓位号。
+     * 列表本身仍是订单粒度；本明细只给详情展示，**不进 50×70 打印纸面**。
+     */
+    private static List<Map<String, Object>> finishedCurtainsOf(List<FinishedGoodsStock> stockRows) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        if (stockRows == null) {
+            return rows;
+        }
+        for (FinishedGoodsStock stock : stockRows) {
+            if (stock == null) {
+                continue;
+            }
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("set_no", stock.getSetNo());
+            one.put("set_index", stock.getSetIndex());
+            one.put("product_name", stock.getProductName());
+            one.put("inbound_no", stock.getInboundNo());
+            one.put("bin_code", stock.getBinCode());
+            rows.add(one);
+        }
+        return rows;
     }
 
     /** 批量取在库行并按订单分组（保持取数序；空集给**可变**表，理由同 {@link #loadOrderItemsByOrder}）。 */

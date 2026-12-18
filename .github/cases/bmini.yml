@@ -2127,7 +2127,7 @@ cases:
     truths_ref:
       - frontend-fix.no-api-change
     user_inputs:
-      - "工人在「待出库单」列表点某单「出库单」→ 屏上出现 50×70 纸面的行清单（订单号 / 收货人 / 电话 / 地址 / 帘种 / 安装小区 / 安装位置 / 物流类型 / 物流公司 / 下单日期 / 套数 / 备注）→ 点「打印成品出库单（50×70）」经共享行式标签通道打出整套出库单；缺值印 —、可选附注缺值整行不印；套数只显示订单总套数（不展示各套细节）；本页仍不发货。"
+      - "工人在「待出库单」列表点某单「出库单」→ 屏上出现 50×70 纸面的行清单（订单号 / 收货人 / 电话 / 地址 / 帘种 / 安装小区 / 安装位置 / 物流类型 / 物流公司 / 下单日期 / 套数 / 备注）→ 点「打印成品出库单（50×70）」经共享行式标签通道打出整套出库单；缺值印 —、可选附注缺值整行不印；列表与打印套数只显示订单总套数，预览另展示「成品帘详情」（本单全部件：套号 / 品名 / 入库标签号 / 仓位号，issue #10122）；本页仍不发货。"
     expectations:
       - tool: direct_reply
     data_checks:
@@ -2136,7 +2136,7 @@ cases:
       - "判据 3·🔴 纸长按内容撑开 70~150mm、50mm 宽、像素口径只取介质矩阵；长内容可见省略 / 折行，超上限停止追加并给 warnings。红证：把纸长写死 / 删 warnings ⇒ rows-label-layout.test.ts 的 L3 红"
       - "判据 4·🔴 仍然不新增发货写路径：页面只读列表 + 打纸，不调 ship 端点；送打印只走 printRowsLabel（页面无 .print）。红证：页面里加 .print 直连 ⇒ inbound-print-channel 的 D7 红；加 ship 调用 ⇒ 现有测试的 mock 服务导出不存在即红"
       - "判据 5·待出库单计数/空态文案（issue #10071）：计数只说「待出库 N 单」，空态说「全部成品打包入库后」；再出现「全部套已完工 / 最后一道工序报完」⇒ worker-shipment-orders-page.test.tsx ⓪/② 与 worker-h5-shipment-ready.test.mjs 红"
-      - "判据 6·订单粒度（issue #10112）：列表每单一行；套数只显示订单总套数（如 `3 套`），不出现「全完工」/「1/3 套」/各套仓位明细；`buildShipLabelRows` 与 `/w/` 同步。红证：恢复 `completed_sets` 渲染 ⇒ worker-shipment-orders-page.test.tsx ①/⑫、rows-label-layout.test.ts L3、worker-h5-shipment-ready.test.mjs 红"
+      - "判据 6·订单粒度（issue #10112）+ 预览详情（issue #10122）：列表每单一行；套数只显示订单总套数（如 `3 套`），不出现「全完工」/「1/3 套」；预览另展示本单全部成品帘的套号 / 品名 / 入库标签号 / 仓位号（缺值印 —），打印仍不印明细；`buildShipLabelRows` 与 `/w/` 同步。红证：恢复 `completed_sets` 列表渲染 ⇒ worker-shipment-orders-page.test.tsx ①、rows-label-layout.test.ts L3、worker-h5-shipment-ready.test.mjs 红；预览不展示 `finished_curtains` ⇒ 同文件 ⑫ 红"
     skip_reason: "[frontend-contract] 确定性页面 / 跨端行清单判据（jest: ship-label-rows-parity / worker-shipment-orders-page / rows-label-layout），非 LLM 行为，不进入 agent-eval 冒烟"
     merge_log: "2026-10-31 新增（issue #8287：用户「整单出库功能要能做成品出库，并打印标签」）。现状：成品出库写路径已存在（拍照发货 / PC 发货 → POST /api/worker/shipment/orders/{id}/ship；服务端已过账 outbound source=ship），本单补的是手机端整套出库单纸面：待出库单列表逐单「出库单」预览 + 50×70 打印（2026-11-04 / #8632 起纸面抬头 = 成品出库单），行清单与 /b/report/ 的 buildShipLabelRows 同源（parity 现取两侧比对）。明确不做第二条发货写路径（PR 写明）。 ｜ 2026-12-18（issue #10071）：出库判定改为「全部成品打包入库即可」，待出库单计数/空态文案同步去掉「全部套已完工 / 最后一道工序报完」的说法（判据 5），其余判据一字未动。 ｜ 2026-12-18（issue #10112）：待出库列表/出库单/打印标签统一按订单粒度，套数只显示订单总套数（不展示各套完工进度/仓位明细），新增判据 6。"
     traces:
@@ -2282,7 +2282,7 @@ cases:
 
   - id: BM-066
     legacy_id: ""
-    title: "成品帘待出库单按订单粒度展示——不展示各套细节（不展示各套仓位/完工进度）"
+    title: "成品帘待出库单按订单粒度展示，出库单预览展示全部成品帘的入库标签号与仓位号"
     domains:
       - bmini
       - worker
@@ -2292,18 +2292,22 @@ cases:
     truths_ref: []
     user_inputs:
       - "成品帘订单的待出库列表按订单粒度展示：订单内多套成品帘仍是一行，成品帘出库和打印标签都按订单粒度，不需要展示各套细节。"
+      - "出库订单对应的成品帘详情需要展示，要知道订单内所有成品帘的入库标签号，以及仓位号（issue #10122）。"
     expectations:
       - tool: direct_reply
     data_checks:
-      - "判据 1·服务端按订单粒度返回：订单内多套仍一行，行内只有订单级 `total_sets`，不下发 `completed_sets` / `stock_bins` 等各套明细（issue #10112）。执行点 = backend/admin-api/.../WorkerShipmentReadyServiceTest#orderLevelRowDoesNotExposePerSetDetail"
-      - "判据 2·🔴 前端不展示各套细节：列表/预览/纸面只显示订单总套数（如 `3 套`），不出现「全完工」「1/3 套」或各套仓位明细；即使服务端带 `stock_bins` 也不渲染。执行点 = frontend/bmini-app/tests/worker-shipment-orders-page.test.tsx#①②⑫⑬、rows-label-layout.test.ts L3、worker-h5-shipment-ready.test.mjs"
-      - "判据 3·🔴 纸面行清单不含仓位/套号明细：`buildShipLabelRows(order)` 不出现「仓位」标签或仓位号。执行点 = worker-shipment-orders-page.test.tsx#⑬"
+      - "判据 1·服务端按订单粒度返回：订单内多套仍一行，行内只有订单级 `total_sets`，不下发 `completed_sets` / `stock_bins` 等旧各套明细（issue #10112）；同时下发 `finished_curtains` 明细数组（每件 set_no / set_index / product_name / inbound_no / bin_code，issue #10122），批量查询在库行并带出入库单号。执行点 = backend/admin-api/.../WorkerShipmentReadyServiceTest#orderLevelRowDoesNotExposePerSetDetail、#orderDetailCarriesAllFinishedCurtainsWithInboundNoAndBinCode；FinishedGoodsStockMapperTest#batchInStockCarriesInboundNo"
+      - "判据 2·🔴 前端出库单预览展示成品帘详情：本单全部成品帘逐件显示套号 / 品名、入库标签号与仓位号，缺值印 —；列表仍订单粒度不拆行，`stock_bins` / 完工进度不渲染。执行点 = frontend/bmini-app/tests/worker-shipment-orders-page.test.tsx#①②⑫、worker-h5-shipment-ready.test.mjs"
+      - "判据 3·🔴 打印纸面仍不含成品帘明细：`buildShipLabelRows(order)` 不出现「入库标签号」「仓位号」或明细值；`renderShipLabel` 不含明细。执行点 = worker-shipment-orders-page.test.tsx#⑬、worker-h5-shipment-ready.test.mjs"
+    precondition: "本用例是 [backend-contract] 确定性服务层 + 前端渲染判据（不进 agent-eval 冒烟）：前置 = 单测自建的待出库订单夹具、成品在库行（set_no / set_index / inbound_no / bin_code）与 mapper 投影；服务端判据 mock mapper/readiness，前端判据 mock API，不依赖共享夹具与真实服务。前置不成立时对应单测直接红（字段缺失 / 接线断裂），不会表现为「agent 不干活」。"
     skip_reason: "[backend-contract] 确定性服务层 + 前端渲染判据（junit + jest），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-11-04 新增（issue #8678，用户逐字「待出库单详情缺乏订单内的套数所在仓位吧？可以显示在出库单详情上，不需要打印在标签中」）。数据源 = finished_goods_stock（status=in_stock，bin_code + set_no/set_index），服务端一次批量取、按 bin_code 聚合；纸面行清单不受影响。 ｜ 2026-12-18（issue #10112，用户补充口径「成品帘订单的待出库列表得按订单粒度展示……成品帘出库和打印标签都是按订单粒度来的，不需要展示各套细节」）：**撤下各套仓位/完工进度明细**（`stock_bins` / `completed_sets` 不再下发与渲染），待出库列表/预览/打印只保留订单级信息与总套数。"
+    merge_log: "2026-11-04 新增（issue #8678，用户逐字「待出库单详情缺乏订单内的套数所在仓位吧？可以显示在出库单详情上，不需要打印在标签中」）。数据源 = finished_goods_stock（status=in_stock，bin_code + set_no/set_index），服务端一次批量取、按 bin_code 聚合；纸面行清单不受影响。 ｜ 2026-12-18（issue #10112，用户补充口径「成品帘订单的待出库列表得按订单粒度展示……成品帘出库和打印标签都是按订单粒度来的，不需要展示各套细节」）：**撤下旧各套仓位/完工进度明细**（`stock_bins` / `completed_sets` 不再下发与渲染），待出库列表/预览/打印只保留订单级信息与总套数。 ｜ 2026-12-18（issue #10122，用户补充「出库订单对应的成品帘详情需要展示，要知道订单内所有成品帘的入库标签号，以及仓位号」）：**仅详情恢复逐件明细** —— 新增 `finished_curtains`（套号 / 品名 / 入库标签号 inbound_no / 仓位号 bin_code），bmini 与 H5 `/w/` 预览展示；列表与 50×70 打印纸面仍订单粒度；`stock_bins` / `completed_sets` 继续保持不下发。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/shipment/WorkerShipmentReadyServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/mapper/FinishedGoodsStockMapperTest.java"
         - "frontend/bmini-app/tests/worker-shipment-orders-page.test.tsx"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-shipment-ready.test.mjs"
       ci:
         - deploy-admin-api.yml
         - bmini-app.yml
