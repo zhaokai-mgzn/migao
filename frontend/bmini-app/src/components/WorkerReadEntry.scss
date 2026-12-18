@@ -45,12 +45,12 @@
 
   &__primary {
     background: $primary-color;
-    color: #ffffff;
+    color: $bg-primary;
     font-weight: 700;
   }
 
   &__ghost {
-    background: #f2ede5;
+    background: $bg-secondary;
     color: $primary-color;
   }
 
@@ -62,8 +62,8 @@
 
   &__choice {
     width: auto;
-    min-height: 80px;
-    line-height: 80px;
+    min-height: 88px;
+    line-height: 88px;
     padding: 0 28px;
     border: 1px solid $border-color;
     border-radius: $radius-full;
