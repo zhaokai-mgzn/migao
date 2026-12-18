@@ -12,6 +12,7 @@
  *
  * ⇒ 把扫码**收回小程序内**：右下角固定悬浮按钮（文案「扫一扫」），点它调 `Taro.scanCode`，
  * 扫到的码由 `resolveScanLanding`（唯一解析器）分流后**在端内**落到报工页 / 补打页。
+ * #10081 起：按钮更小且可拖拽；报工页去掉重复的「再扫一张」；终端顶部工具栏已有扫码 ⇒ 终端内不渲染悬浮钮。
  *
  * ## 判据（每条都能单独变红）
  *
@@ -211,7 +212,7 @@ describe('工人端全局悬浮「扫一扫」（issue #10022 → #10063）', ()
     expect(scss).toContain('worker-scanbar__space')
   })
 
-  it('⑫ 报工页只保留手输码（不再摆第二个「扫一扫」按钮）', () => {
+  it('⑫ 报工页只保留手输码 + 悬浮扫码，不再有重复的「再扫一张」按钮', () => {
     const report = fs.readFileSync(
       path.join(SRC_ROOT, 'pages', 'worker', 'report', 'index.tsx'),
       'utf8',
@@ -219,59 +220,95 @@ describe('工人端全局悬浮「扫一扫」（issue #10022 → #10063）', ()
     expect(report).not.toContain('worker-report-scan-button')
     expect(report).not.toContain('SCAN_ENTRY_HINT')
     expect(report).not.toContain('Taro.scanCode(')
+    expect(report).not.toContain('worker-report-rescan')
+    expect(report).not.toContain('再扫一张')
+  })
+
+  it('⑫‵ 类级守卫：全工人页不再有重复的「再扫一张」按钮（issue #10081）', () => {
+    const offenders = walkTsx(PAGES_ROOT)
+      .map(rel)
+      .filter((p) => p.startsWith('pages/worker/'))
+      .filter((p) => {
+        const text = fs.readFileSync(path.join(SRC_ROOT, p), 'utf8')
+        return text.includes('再扫一张') || text.includes('worker-report-rescan')
+      })
+    expect(offenders).toEqual([])
+  })
+
+  it('⑫′ 悬浮钮尺寸已缩小（issue #10081）', () => {
+    const scss = fs.readFileSync(
+      path.join(SRC_ROOT, 'components', 'WorkerScanBar.scss'),
+      'utf8',
+    )
+    expect(scss).toContain('min-width: 136px')
+    expect(scss).toContain('min-height: 88px')
+    expect(scss).toContain('font-size: 26px')
+    expect(scss).toContain('touch-action: none')
+  })
+
+  it('⑫″ 悬浮钮可拖拽移动，拖拽后松手不触发扫码（issue #10081）', async () => {
+    mockScan.mockResolvedValue({ result: 'https://app.cytda.com/s/ab12cd34' })
+    const button = renderBar()
+    const fab = screen.getByTestId('worker-scanbar')
+    fab.getBoundingClientRect = () =>
+      ({ left: 300, top: 600, width: 68, height: 44, right: 368, bottom: 644, x: 300, y: 600, toJSON: () => ({}) }) as DOMRect
+    fireEvent.touchStart(fab, { touches: [{ clientX: 320, clientY: 620 }] })
+    fireEvent.touchMove(fab, { touches: [{ clientX: 200, clientY: 400 }] })
+    fireEvent.touchEnd(fab, { changedTouches: [{ clientX: 200, clientY: 400 }] })
+    expect(fab.style.transform).toBe('translate(-120px, -220px)')
+    fireEvent.click(button)
+    expect(mockScan).not.toHaveBeenCalled()
+    fireEvent.click(button)
+    await waitFor(() => expect(mockScan).toHaveBeenCalledTimes(1))
+  })
+
+  it('⑫‴ 拖拽被限制在视口内（不把按钮拖出屏幕，issue #10081）', () => {
+    renderBar()
+    const fab = screen.getByTestId('worker-scanbar')
+    fab.getBoundingClientRect = () =>
+      ({ left: 300, top: 600, width: 68, height: 44, right: 368, bottom: 644, x: 300, y: 600, toJSON: () => ({}) }) as DOMRect
+    fireEvent.touchStart(fab, { touches: [{ clientX: 320, clientY: 620 }] })
+    fireEvent.touchMove(fab, { touches: [{ clientX: -2000, clientY: -2000 }] })
+    fireEvent.touchEnd(fab)
+    // 视口 1024×768，留 8px 边距：left ≥ 8 ⇒ offsetX ≥ 8-300=-292；top ≥ 8 ⇒ offsetY ≥ 8-600=-592
+    expect(fab.style.transform).toBe('translate(-292px, -592px)')
+  })
+
+  it('⑫⁗ 轻点（位移小于阈值）仍触发扫码，鼠标拖拽也可移动（issue #10081）', async () => {
+    mockScan.mockResolvedValue({ result: 'https://app.cytda.com/s/ab12cd34' })
+    const button = renderBar()
+    const fab = screen.getByTestId('worker-scanbar')
+    fab.getBoundingClientRect = () =>
+      ({ left: 300, top: 600, width: 68, height: 44, right: 368, bottom: 644, x: 300, y: 600, toJSON: () => ({}) }) as DOMRect
+    fireEvent.touchStart(fab, { touches: [{ clientX: 320, clientY: 620 }] })
+    fireEvent.touchMove(fab, { touches: [{ clientX: 322, clientY: 621 }] })
+    fireEvent.touchEnd(fab)
+    fireEvent.click(button)
+    await waitFor(() => expect(mockScan).toHaveBeenCalledTimes(1))
+    expect(fab.style.transform).toBe('')
+    fireEvent.mouseDown(fab, { button: 0, clientX: 320, clientY: 620 })
+    fireEvent.mouseMove(window, { clientX: 200, clientY: 400 })
+    fireEvent.mouseUp(window)
+    expect(fab.style.transform).toBe('translate(-120px, -220px)')
   })
 })
 
-describe('生意管家 Android 终端内的扫一扫（issue #10069）', () => {
+describe('终端顶部工具栏已有扫码 ⇒ 不摆悬浮「扫一扫」（issue #10081；小程序保留）', () => {
   beforeEach(() => {
     process.env.TARO_ENV = 'h5'
     ;(window as any).wx = undefined
   })
 
-  it('⑬ 终端 scan.camera/scan.page=true ⇒ 显示扫一扫，点击走终端桥 scanCode（不调 Taro.scanCode），结果落报工页', async () => {
-    const post = jest.fn()
+  it('⑬ 终端 scan.camera/scan.page=true ⇒ 不渲染悬浮扫一扫（顶部工具栏扫码负责）', () => {
     ;(window as any).migaoTerminal = {
-      post,
+      post: jest.fn(),
       capabilities: { 'scan.camera': true, 'scan.page': true },
     }
-    const button = renderBar()
-    fireEvent.click(button)
-    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
-    expect(post.mock.calls[0][0]).toMatchObject({ cmd: 'scanCode' })
-    const id = post.mock.calls[0][0].id
-    window.dispatchEvent(
-      new CustomEvent('migao-terminal', {
-        detail: { cmd: 'scanCode', id, ok: true, text: 'https://app.cytda.com/s/ab12cd34' },
-      }),
-    )
-    await waitFor(() =>
-      expect(mockNavigate).toHaveBeenCalledWith({
-        url: `${REPORT_PAGE_ROUTE}?t=ab12cd34`,
-      }),
-    )
-    expect(mockScan).not.toHaveBeenCalled()
+    render(<WorkerScanBar />)
+    expect(screen.queryByTestId('worker-scanbar')).toBeNull()
   })
 
-  it('⑭ 终端扫码取消 ⇒ 不提示、不跳', async () => {
-    const post = jest.fn()
-    ;(window as any).migaoTerminal = {
-      post,
-      capabilities: { 'scan.camera': true, 'scan.page': true },
-    }
-    fireEvent.click(renderBar())
-    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
-    const id = post.mock.calls[0][0].id
-    window.dispatchEvent(
-      new CustomEvent('migao-terminal', {
-        detail: { cmd: 'scanCode', id, ok: false, cancelled: true },
-      }),
-    )
-    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
-    expect(mockToast).not.toHaveBeenCalled()
-    expect(mockNavigate).not.toHaveBeenCalled()
-  })
-
-  it('⑮ 终端无摄像头能力 ⇒ 仍不渲染按钮（不摆按不动的键）', () => {
+  it('⑭ 终端无摄像头能力 ⇒ 也不渲染（不摆按不动的键）', () => {
     ;(window as any).migaoTerminal = {
       post: jest.fn(),
       capabilities: { 'scan.camera': false, 'scan.page': true },
@@ -280,7 +317,7 @@ describe('生意管家 Android 终端内的扫一扫（issue #10069）', () => {
     expect(screen.queryByTestId('worker-scanbar')).toBeNull()
   })
 
-  it('⑯ 终端桥晚于首帧注入（旧 APK 同形）⇒ 就绪事件后扫一扫出现', async () => {
+  it('⑮ 终端桥晚于首帧注入（旧 APK 同形）⇒ 就绪事件后仍不渲染（不闪出悬浮钮）', () => {
     ;(window as any).MigaoHost = { postMessage: jest.fn() }
     render(<WorkerScanBar />)
     expect(screen.queryByTestId('worker-scanbar')).toBeNull()
@@ -291,12 +328,26 @@ describe('生意管家 Android 终端内的扫一扫（issue #10069）', () => {
     act(() => {
       window.dispatchEvent(new CustomEvent('migao-terminal-ready'))
     })
-    await waitFor(() => expect(screen.getByTestId('worker-scanbar-button')).toBeTruthy())
+    expect(screen.queryByTestId('worker-scanbar')).toBeNull()
   })
 
-  it('⑰ 旧 APK（有 scan.camera 但无 scan.page）⇒ 不显示页面扫一扫（桥没有 scanCode 命令）', () => {
+  it('⑯ 旧 APK（有 scan.camera 但无 scan.page）⇒ 也不渲染', () => {
     ;(window as any).migaoTerminal = { post: jest.fn(), capabilities: { 'scan.camera': true } }
     render(<WorkerScanBar />)
     expect(screen.queryByTestId('worker-scanbar')).toBeNull()
+  })
+
+  it('⑰ 微信内置浏览器 H5（非终端）⇒ 仍渲染悬浮扫一扫（只关终端，不误伤 H5）', () => {
+    Object.defineProperty(window.navigator, 'userAgent', {
+      value: 'Mozilla/5.0 (iPhone) MicroMessenger/8.0.49',
+      configurable: true,
+    })
+    try {
+      ;(window as any).wx = { scanQRCode: jest.fn() }
+      render(<WorkerScanBar />)
+      expect(screen.getByTestId('worker-scanbar-button').textContent).toBe('扫一扫')
+    } finally {
+      delete (window.navigator as any).userAgent
+    }
   })
 })
