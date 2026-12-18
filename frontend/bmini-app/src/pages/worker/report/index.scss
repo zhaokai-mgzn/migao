@@ -301,9 +301,9 @@
     display: flex;
     flex-wrap: nowrap;
     align-items: center;
-    gap: 6px;
     min-width: 0;
     white-space: nowrap;
+    // WebView 83（Chrome 83）的 flex 不支持 gap ⇒ 子项间距用显式 margin-left（#10094）。
   }
 
   &__overview-op {
@@ -317,6 +317,7 @@
 
   &__overview-mine {
     flex: 0 0 auto;
+    margin-left: 8px;
     padding: 2px 8px;
     border-radius: $radius-full;
     background: $primary-color;
@@ -337,6 +338,7 @@
 
   &__overview-workers {
     flex: 0 0 auto;
+    margin-left: 8px;
     color: $text-secondary;
     font-size: 24px;
     line-height: 1.35;
