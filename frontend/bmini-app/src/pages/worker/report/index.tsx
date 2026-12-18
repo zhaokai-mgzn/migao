@@ -768,6 +768,14 @@ export default function WorkerReportPage() {
                         已报 {row.doneQtyText}
                         {row.unit ? ` ${row.unit}` : ''}
                       </Text>
+                      {row.workersText ? (
+                        <Text
+                          className='worker-report__overview-workers'
+                          data-testid={`worker-report-overview-workers-${groupIndex}-${rowIndex}`}
+                        >
+                          报工人：{row.workersText}
+                        </Text>
+                      ) : null}
                     </View>
                   ))}
                 </View>

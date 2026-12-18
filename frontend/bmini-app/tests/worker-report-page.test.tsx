@@ -153,7 +153,7 @@ const OVERVIEW_VIEW: ReportView = {
         order_item_id: 'item-1',
         position_name: '布帘',
         operations: [
-          { operation_id: 'op-1', logical_name: '车被', qty: 11, unit: '米', status: 'done', done_qty: 11 },
+          { operation_id: 'op-1', logical_name: '车被', qty: 11, unit: '米', status: 'done', done_qty: 11, workers: ['张三'] },
           { operation_id: 'op-2', logical_name: '定型', qty: 11, unit: '米', status: 'pending', done_qty: 0 },
         ],
       },
@@ -491,6 +491,13 @@ describe('扫码报工页（issue #7812）', () => {
     expect(screen.getByTestId('worker-report-overview-mine-0-0').textContent).toContain('我的工序')
     expect(screen.queryByTestId('worker-report-overview-mine-0-1')).toBeNull()
     expect(screen.queryByTestId('worker-report-overview-mine-1-0')).toBeNull()
+    // 报工人（issue #10070）：有 workers 的行显示「报工人：xxx」，没有的行整行不渲染
+    expect(screen.getByTestId('worker-report-overview-workers-0-0').textContent).toContain('报工人：张三')
+    expect(screen.queryByTestId('worker-report-overview-workers-0-1')).toBeNull()
+    expect(screen.queryByTestId('worker-report-overview-workers-1-0')).toBeNull()
+    // 工人报工页不展示计件单价（issue #10070）
+    expect(text).not.toContain('元/')
+    expect(text).not.toContain('未定价')
   })
 
   it('⑪ 报工成功 ⇒ 大号成功卡：本笔是什么 / 记在谁名下 / 服务端给的下一道', async () => {

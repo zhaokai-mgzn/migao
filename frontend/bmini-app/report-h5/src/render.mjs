@@ -1456,9 +1456,6 @@ function mainView(state) {
     ${state.error ? `<p class="wh5-error" id="wh5-error">${esc(state.error)}</p>` : ''}
   </section>`
   }
-  const price = op.unit_price === null || op.unit_price === undefined
-    ? '<span class="wh5-unpriced">未定价</span>'
-    : `<span class="wh5-price">${fmtQty(op.unit_price)} 元/${esc((op.unit != null ? op.unit : ''))}</span>`
   // 工序选择器（issue #6635，用户 2026-10-10 裁定 = 选项 A）：扫完码把**本套/本部位的全部待领工序**
   // 列出来（含系统推断的那道，默认选中）——「我这次做的是另一道」是**正常动作**，不是例外。
   // 点别的候选 ⇒ 走既有的**一键改**（`GET /scan?operation_id=…`，归属仍由服务端校验；防呆④ 一字不动）；
@@ -1488,7 +1485,6 @@ function mainView(state) {
     ${workerOperationLine(v)}
     <div class="wh5-op" id="wh5-operation">${esc(operationDisplayName(op))}</div>
     <div class="wh5-qty" id="wh5-qty">应做 ${fmtQty(op.qty)} ${esc((op.unit != null ? op.unit : ''))}</div>
-    <div class="wh5-price-row">${price}</div>
     ${currentSpecBlock(v)}
     ${v.completed === true ? '<p class="wh5-done" id="wh5-completed">本套工序都已报工</p>' : ''}
     ${state.notice ? `<p class="wh5-notice" id="wh5-notice">${esc(state.notice)}</p>` : ''}
@@ -1550,7 +1546,8 @@ function positionRemark(p) {
  *
  * <p>🔴 <b>缺值不渲染</b>：`set_overview` 缺失 / `positions` 为空 / 某道工序缺 `operation_id`
  * ⇒ 整块（或该行）**不出现**，绝不渲染「undefined 米 / ¥NaN」这种假数据。
- * `unit_price` 为 `null` = <b>未定价</b>（≠ 0 元，V90 / #4696）⇒ 显式写「未定价」。</p>
+ * 🔴 工人端**不展示计件单价**（issue #10070，用户逐字「另外不要展示计件单价」）：
+ * 既不渲染 `unit_price`，也不渲染「未定价」占位（服务端读面仍保留该键给商家端）。</p>
  */
 function overviewView(v, excludeOrderItemId = null) {
   const positions = (v == null ? void 0 : (v.set_overview == null ? void 0 : v.set_overview.positions))
@@ -1561,17 +1558,22 @@ function overviewView(v, excludeOrderItemId = null) {
       if (ops.length === 0) return ''
       const rows = ops
         .map((o) => {
-          const price = o.unit_price === null || o.unit_price === undefined
-            ? '未定价'
-            : `${fmtQty(o.unit_price)} 元/${esc((o.unit != null ? o.unit : ''))}`
+          // 报工人（issue #10070）：只显示服务端给的 workers（normal 报工去重、首次报工时间序）；
+          // 缺值 / 空数组 ⇒ 不渲染该行（不摆空占位、不猜）。
+          const workers = (Array.isArray(o.workers) ? o.workers : [])
+            .filter((n) => typeof n === 'string' && n.trim() !== '')
+            .map((n) => n.trim())
+          const workersLine = workers.length > 0
+            ? `<span class="wh5-ov-workers">报工人：${esc(workers.join('、'))}</span>`
+            : ''
           // 状态与已报数量让工人区分「还没报 / 已报过」——两者都要看得见
           const claimed = o.status === 'done'
           return `<li class="wh5-ov-op${claimed ? ' is-done' : ''}">
           <span class="wh5-ov-name">${esc((o.logical_name != null ? o.logical_name : ''))}</span>
           <span class="wh5-ov-qty">应做 ${fmtQty(o.qty)} ${esc((o.unit != null ? o.unit : ''))}</span>
-          <span class="wh5-ov-price">${price}</span>
           <span class="wh5-ov-status">${claimed ? '已报工' : '待报工'}</span>
           <span class="wh5-ov-done">已报 ${fmtQty(o.done_qty)} ${esc((o.unit != null ? o.unit : ''))}</span>
+          ${workersLine}
         </li>`
         })
         .join('')

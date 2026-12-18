@@ -204,8 +204,8 @@ const CLOTH_VIEW = {
         position_kind: '布帘',
         position_name: '布帘',
         operations: [
-          { operation_id: 'op-cloth', logical_name: '定型', position: '布帘', qty: 11, unit: '米', unit_price: 3.5, status: 'pending', done_qty: 0 },
-          { operation_id: 'op-cloth-3', logical_name: '打卷', position: '布帘', qty: 1, unit: '套', unit_price: null, status: 'pending', done_qty: 0 },
+          { operation_id: 'op-cloth', logical_name: '定型', position: '布帘', qty: 11, unit: '米', unit_price: 3.5, status: 'pending', done_qty: 0, workers: [] },
+          { operation_id: 'op-cloth-3', logical_name: '打卷', position: '布帘', qty: 1, unit: '套', unit_price: null, status: 'pending', done_qty: 0, workers: [] },
         ],
       },
       {
@@ -213,7 +213,7 @@ const CLOTH_VIEW = {
         position_kind: '纱帘',
         position_name: '纱帘',
         operations: [
-          { operation_id: 'op-gauze', logical_name: '定型', position: '纱帘', qty: 4, unit: '米', unit_price: 2, status: 'done', done_qty: 4 },
+          { operation_id: 'op-gauze', logical_name: '定型', position: '纱帘', qty: 4, unit: '米', unit_price: 2, status: 'done', done_qty: 4, workers: ['李四'] },
         ],
       },
     ],
@@ -688,7 +688,7 @@ test('🔴 ⑦ 扫到「本套工序都已报工」的新码（completed=true, o
  *   ④ 🔴 **缺值不渲染**：`set_overview` 缺失 / `positions` 为空 ⇒ 整块不出现
  *      （绝不渲染「undefined 米 / ¥NaN」这种假数据）。
  */
-test('🔴 ⑨ 扫码后按套展示工序细节：本套各部位的工序明细（逻辑名/应做+单位/单价/状态/已报）', async () => {
+test('🔴 ⑨ 扫码后按套展示工序细节：本套各部位的工序明细（逻辑名/应做+单位/状态/已报/报工人）', async () => {
   const doc = fakeDom()
   const f = routeFetch({ '/api/worker/production/scan?': resolveOk(CLOTH_VIEW) })
   const app = bootPage({ doc, f })
@@ -698,26 +698,58 @@ test('🔴 ⑨ 扫码后按套展示工序细节：本套各部位的工序明�
   // 本套两个部位
   assert.match(doc.html, /布帘/)
   assert.match(doc.html, /纱帘/)
-  // 待做的那道：逻辑名 + 应做数量+单位 + 单价 + 状态 + 已报数量
+  // 待做的那道：逻辑名 + 应做数量+单位 + 状态 + 已报数量
   assert.match(doc.html, /定型/)
   assert.match(doc.html, /应做\s*11\.00\s*米/)
-  assert.match(doc.html, /3\.50\s*元\/米/)
   assert.match(doc.html, /待报工/)
   assert.match(doc.html, /已报\s*0\.00\s*米/)
   // ② 已完成的那道**也在**（不是只列待做），且状态是「已报工」
   assert.match(doc.html, /已报\s*4\.00\s*米/, '已完成的那道必须也在清单里（工人要看「还有哪几道没做」）')
   assert.match(doc.html, /已报工/)
+  // ③ 报工人（issue #10070）：只显示服务端给的 workers，没报工的工序不渲染该行
+  assert.match(doc.html, /报工人：李四/, '已报工的那道必须显示是谁报的工')
+  assert.equal((doc.html.match(/报工人：/g) ?? []).length, 1, '没有 workers 的工序不得渲染空「报工人」行')
+  // ④ 不展示计件单价（issue #10070）：有价 / 未定价都不渲染
+  assert.ok(!/元\//.test(doc.html), '本套工序不得渲染计件单价')
+  assert.ok(!/未定价/.test(doc.html), '也不得渲染「未定价」占位')
   app.destroy()
 })
 
-test('🔴 ⑨-b 未定价的工序在明细里显式写「未定价」（≠ 0 元，V90/#4696）', async () => {
+test('🔴 ⑨-b 报工页不展示计件单价：unit_price 为 null 的工序也不写「未定价」（issue #10070）', async () => {
   const doc = fakeDom()
   const f = routeFetch({ '/api/worker/production/scan?': resolveOk(CLOTH_VIEW) })
   const app = bootPage({ doc, f })
   await scan(doc, 'tok-cloth')
 
-  assert.match(doc.html, /未定价/, 'unit_price 为 null 的工序必须显式标注，不得折成 0 元')
+  assert.ok(!/未定价/.test(doc.html), '工人报工页不得出现单价/未定价信息')
   assert.ok(!/0\.00\s*元\/套/.test(doc.html), '未定价不得被渲染成 0 元')
+  app.destroy()
+})
+
+test('🔴 ⑨-e 报工人缺值 / 空数组 / 纯空白 ⇒ 不渲染「报工人」行（不摆空占位）', async () => {
+  const doc = fakeDom()
+  const f = routeFetch({ '/api/worker/production/scan?': resolveOk(CLOTH_VIEW) })
+  const app = bootPage({ doc, f })
+  app.dispatch({
+    type: 'resolved',
+    view: {
+      ...CLOTH_VIEW,
+      set_overview: {
+        set_no: 14,
+        positions: [{
+          order_item_id: 'oi-cloth',
+          position_name: '布帘',
+          operations: [
+            { operation_id: 'op-a', logical_name: '定型', qty: 1, unit: '米', status: 'done', done_qty: 1 },
+            { operation_id: 'op-b', logical_name: '打卷', qty: 1, unit: '套', status: 'done', done_qty: 1, workers: [] },
+            { operation_id: 'op-c', logical_name: '装袋', qty: 1, unit: '套', status: 'done', done_qty: 1, workers: [' ', ''] },
+          ],
+        }],
+      },
+    },
+  })
+  assert.ok(!/报工人/.test(doc.html), '没有有效报工人 ⇒ 整行不渲染')
+  assert.ok(!/undefined|NaN/.test(doc.html), '缺值不得渲染成 undefined / NaN')
   app.destroy()
 })
 

@@ -115,6 +115,8 @@ export interface ScanOverviewOperation {
   /** `pending` 待报 / `done` 已报 */
   status?: string | null
   done_qty?: number | string | null
+  /** 报工人（issue #10070；normal 报工去重、首次报工时间序；空 ⇒ 不渲染报工人行） */
+  workers?: string[] | null
 }
 
 /** 本套工序总览里的**一个部位**（`set_overview.positions[]`）。 */

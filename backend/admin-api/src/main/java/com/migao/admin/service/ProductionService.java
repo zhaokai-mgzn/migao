@@ -115,7 +115,6 @@ public class ProductionService {
     public static final String REPLAYED_KEY = "replayed";
 
     /** 报工人姓名缺省文案（issue #4309）：与工人端报工明细 `log.worker_name || '未署名'` 同文案 */
-    private static final String UNSIGNED_WORKER = "未署名";
 
     private static final Map<String, String> ORDER_STATUS_LABELS = Map.of(
             OrderStatusTransitions.PENDING, "待付款",
@@ -728,7 +727,7 @@ public class ProductionService {
         List<ProductionWorkLog> logs = po == null
                 ? List.of()
                 : listWorkLogs(po.getId(), tenantId);
-        Map<String, List<String>> workers = po == null ? Map.of() : workersByOperation(logs);
+        Map<String, List<String>> workers = po == null ? Map.of() : ReportedWorkers.byOperation(logs);
         // 报工三态数量（issue #7140）：与 `worklog()` 读面的三键**同一口径**
         //（合格 = normal 的合格数；返工 / 报废 = 该笔报工数量）—— 只内存归集，不参与计价。
         Map<String, QtyByType> qtyByOp = qtyByOperation(logs);
@@ -780,7 +779,7 @@ public class ProductionService {
             view.put("position", ProductionOperationQueryService.displayPosition(
                     operationName, positionKindByName.get(operationName)));
             view.put("worker_name", StringUtils.hasText(log.getWorkerName())
-                    ? log.getWorkerName() : UNSIGNED_WORKER);
+                    ? log.getWorkerName() : ReportedWorkers.UNSIGNED_WORKER);
             view.put("qualified_qty", nz(log.getQualifiedQty()));
             view.put("work_type", log.getWorkType());
             // 显式 ISO-8601（带秒）：`OffsetDateTime.toString()` 在秒为 0 时会**省略秒**
@@ -1120,7 +1119,7 @@ public class ProductionService {
         }
         // 计件金额 = 与 /piecework 同一份聚合（不新造第二份计价口径）
         PieceworkTotals totals = aggregate(logs, instancesById::get, Map.of());
-        Map<String, List<String>> workers = workersByOperation(logs);
+        Map<String, List<String>> workers = ReportedWorkers.byOperation(logs);
 
         List<Map<String, Object>> operationRows = new ArrayList<>();
         for (ProcessingPositionOperation op : operations) {
@@ -1157,7 +1156,7 @@ public class ProductionService {
             row.put("position", ProductionOperationQueryService.displayPosition(
                     logRow.getOperationName(), positionKindByName.get(logRow.getOperationName())));
             row.put("worker_name", StringUtils.hasText(logRow.getWorkerName())
-                    ? logRow.getWorkerName() : UNSIGNED_WORKER);
+                    ? logRow.getWorkerName() : ReportedWorkers.UNSIGNED_WORKER);
             row.put("qty", nz(logRow.getQty()));
             row.put("qualified_qty", nz(logRow.getQualifiedQty()));
             row.put("work_type", logRow.getWorkType());
@@ -2784,27 +2783,11 @@ public class ProductionService {
     }
 
     /**
-     * 报工人（issue #4309）：工序实例 → 报过工的人。
-     *
-     * <p>只取 {@code work_type='normal'}（与「已完成数量 / 计件」同源：返工/报废既不推进进度
-     * 也不计件，混进来会让相邻两列不同口径）；按**首次报工时间**升序去重 —— {@link #listWorkLogs}
-     * 已按 {@code created_at} 升序，故按遇到顺序去重即为首次报工序；{@code worker_name} 空/blank
-     * 统一「未署名」（与工人端报工明细同文案）。无 normal 报工 ⇒ 空数组（前端渲染「—」）。
+     * 报工人（issue #10070）：指定加工单 →「工序实例 id → 报过工的人」。
+     * 口径/分组在 {@link ReportedWorkers}（全仓唯一一份）；这里只负责取该加工单的报工记录。
      */
-    private Map<String, List<String>> workersByOperation(List<ProductionWorkLog> logs) {
-        Map<String, LinkedHashSet<String>> grouped = new HashMap<>();
-        for (ProductionWorkLog log : logs) {
-            if (!"normal".equals(log.getWorkType()) || log.getOperationId() == null) {
-                continue;
-            }
-            String name = StringUtils.hasText(log.getWorkerName())
-                    ? log.getWorkerName().trim()
-                    : UNSIGNED_WORKER;
-            grouped.computeIfAbsent(log.getOperationId(), k -> new LinkedHashSet<>()).add(name);
-        }
-        Map<String, List<String>> result = new HashMap<>();
-        grouped.forEach((operationId, names) -> result.put(operationId, List.copyOf(names)));
-        return result;
+    public Map<String, List<String>> workersByOperationOf(String processingOrderId, Long tenantId) {
+        return ReportedWorkers.byOperation(listWorkLogs(processingOrderId, tenantId));
     }
 
     /**

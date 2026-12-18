@@ -48,6 +48,7 @@ const VIEW: ReportView = {
             unit_price: 8,
             status: 'done',
             done_qty: 11,
+            workers: ['张三', '李四'],
           },
           {
             operation_id: 'op-2',
@@ -159,5 +160,27 @@ describe('报工页「本套工序」只读展示（issue #10022）', () => {
     const groups: OverviewPositionGroup[] = overviewGroups(VIEW, ['车被'])
     groups[0].operations.reverse()
     expect(JSON.stringify(VIEW)).toBe(snapshot)
+  })
+
+  it('⑥ 报工人（issue #10070）：只透出服务端 workers，缺值 / 空白 ⇒ 空串（整行不渲染）', () => {
+    const groups = overviewGroups(
+      {
+        ...VIEW,
+        set_overview: {
+          set_no: 2,
+          positions: [{
+            order_item_id: 'item-1',
+            position_name: '布帘',
+            operations: [
+              { operation_id: 'op-1', logical_name: '车被', qty: 11, unit: '米', status: 'done', done_qty: 11, workers: ['张三', '李四'] },
+              { operation_id: 'op-2', logical_name: '定型', qty: 11, unit: '米', status: 'done', done_qty: 11, workers: [' ', ''] },
+              { operation_id: 'op-3', logical_name: '精裁', qty: 2, unit: '片', status: 'pending', done_qty: 0 },
+            ],
+          }],
+        },
+      },
+      ['车被'],
+    )
+    expect(groups[0].operations.map((row) => row.workersText)).toEqual(['张三、李四', '', ''])
   })
 })

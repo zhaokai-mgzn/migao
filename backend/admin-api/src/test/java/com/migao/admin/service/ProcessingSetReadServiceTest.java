@@ -11,6 +11,7 @@ import com.migao.admin.entity.ProcessingOrder;
 import com.migao.admin.entity.ProcessingOrderSet;
 import com.migao.admin.entity.ProcessingPositionOperation;
 import com.migao.admin.entity.ProcessingSetPartToken;
+import com.migao.admin.entity.ProductionWorkLog;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.OrderItemMapper;
 import com.migao.admin.mapper.OrderMapper;
@@ -99,7 +100,7 @@ class ProcessingSetReadServiceTest {
     private static final List<String> POSITION_KEYS =
             List.of("order_item_id", "position_kind", "position_name", "remark", "operations");
     private static final List<String> OPERATION_KEYS = List.of("operation_id", "logical_name", "position",
-            "qty", "unit", "unit_price", "status", "done_qty");
+            "qty", "unit", "unit_price", "status", "done_qty", "workers");
     private static final List<String> DETAIL_KEYS = List.of("set_id", "set_no", "set_index", "craft_line_id",
             "processing_order_id", "processing_order_no", "order_id", "order_no", "completed", "completed_at",
             "set_overview", "progress");
@@ -237,6 +238,38 @@ class ProcessingSetReadServiceTest {
         assertThat(unpriced.get("done_qty")).as("已报数量原样（6.00 米）")
                 .isEqualTo(new BigDecimal("6.00"));
         assertThat(unpriced.get("qty")).as("应做数量（11.00 米）").isEqualTo(new BigDecimal("11.00"));
+    }
+
+    @Test
+    @DisplayName("🔴 报工人（issue #10070）：set_overview.operations[].workers = normal 报工去重（首次序、空名未署名、返工不计）")
+    void overviewCarriesWorkersWhoReportedEachOperation() {
+        stubDetail();
+        when(workLogMapper.selectList(any())).thenReturn(List.of(
+                ProductionWorkLog.builder().id("l1").tenantId(TENANT).processingOrderId(PO_ID)
+                        .operationId("op-1").workerName("张三").workType("normal")
+                        .createdAt(OffsetDateTime.parse("2026-09-23T08:00:00+08:00")).build(),
+                ProductionWorkLog.builder().id("l2").tenantId(TENANT).processingOrderId(PO_ID)
+                        .operationId("op-1").workerName("张三").workType("normal")
+                        .createdAt(OffsetDateTime.parse("2026-09-23T08:30:00+08:00")).build(),
+                ProductionWorkLog.builder().id("l3").tenantId(TENANT).processingOrderId(PO_ID)
+                        .operationId("op-1").workerName("李四").workType("normal")
+                        .createdAt(OffsetDateTime.parse("2026-09-23T09:00:00+08:00")).build(),
+                ProductionWorkLog.builder().id("l4").tenantId(TENANT).processingOrderId(PO_ID)
+                        .operationId("op-1").workerName("王五").workType("rework")
+                        .createdAt(OffsetDateTime.parse("2026-09-23T09:10:00+08:00")).build(),
+                ProductionWorkLog.builder().id("l5").tenantId(TENANT).processingOrderId(PO_ID)
+                        .operationId("op-2").workerName("  ").workType("normal")
+                        .createdAt(OffsetDateTime.parse("2026-09-23T09:20:00+08:00")).build()));
+
+        Map<String, Object> detail = service.setDetail(SET_ID, TENANT);
+
+        assertThat(operationOf(detail, "op-1").get("workers"))
+                .as("去重 + 首次报工序 + 只取 normal（返工不算「谁报的工」）")
+                .isEqualTo(List.of("张三", "李四"));
+        assertThat(operationOf(detail, "op-2").get("workers"))
+                .as("空名统一「未署名」").isEqualTo(List.of("未署名"));
+        assertThat(operationOf(detail, "op-3").get("workers"))
+                .as("无报工 ⇒ 空数组（键恒在）").isEqualTo(List.of());
     }
 
     @Test
