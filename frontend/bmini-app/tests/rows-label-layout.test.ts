@@ -72,7 +72,6 @@ const SHIP: ReadyShipmentOrderLike = {
   logistics_type_label: '物流专线',
   logistics_company: '四季安',
   total_sets: 3,
-  completed_sets: 3,
   curtain_types: '布帘/纱帘',
   install_community: '珠江路小区',
   install_rooms: '客厅\n主卧',
@@ -197,7 +196,7 @@ describe('L3 成品出库单：行序 / 套数 / 可选附注 / 动态纸长', (
       '备注',
     ])
     expect(rows.find((row) => row.key === 'logistics_type')?.value).toBe('物流专线')
-    expect(rows.find((row) => row.key === 'sets')?.value).toBe('3 套（全完工）')
+    expect(rows.find((row) => row.key === 'sets')?.value).toBe('3 套')
   })
 
   it('可选附注缺值 ⇒ 整行不印；必印行缺值 ⇒ —', () => {
@@ -217,10 +216,10 @@ describe('L3 成品出库单：行序 / 套数 / 可选附注 / 动态纸长', (
     expect(rows.some((row) => row.key === 'remark')).toBe(false)
   })
 
-  it('套数只读服务端读数（全完工 / 半完工 / 缺 total）', () => {
-    expect(setsText({ total_sets: 3, completed_sets: 3 })).toBe('3 套（全完工）')
-    expect(setsText({ total_sets: 3, completed_sets: 1 })).toBe('1/3 套')
-    expect(setsText({ total_sets: null, completed_sets: 1 })).toBe(ROWS_LABEL_MISSING)
+  it('套数只显示订单总套数（不展示各套完工进度；缺 total ⇒ —）', () => {
+    expect(setsText({ total_sets: 3 })).toBe('3 套')
+    expect(setsText({ total_sets: 3, completed_sets: 1 } as any)).toBe('3 套')
+    expect(setsText({ total_sets: null })).toBe(ROWS_LABEL_MISSING)
   })
 
   it('纸长按内容撑开（70~150mm 内），标题「成品出库单」在纸上', () => {

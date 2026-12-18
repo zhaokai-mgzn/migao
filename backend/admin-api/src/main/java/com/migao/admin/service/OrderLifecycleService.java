@@ -358,8 +358,8 @@ public class OrderLifecycleService {
         // #5648 合并后：本体在 OrderShipGuard（单一实现点）—— 工人发货路与生产待办读**同一份**判定。
         return OrderShipGuard.isProcessingReadyForShip(
                 orderItemMapper, processingOrderMapper, objectMapper, order,
-                finishedGoodsReadinessService != null
-                        && finishedGoodsReadinessService.allPiecesInStock(order, order.getTenantId()));
+                finishedGoodsReadinessService == null ? null
+                        : finishedGoodsReadinessService.finishedCurtainReady(order, order.getTenantId()));
     }
 
 
@@ -374,8 +374,8 @@ public class OrderLifecycleService {
         // 同一个实现点 ⇒ 「发货前置判据只有一份」这件事在合并后仍然成立（不是两份各让一步）。
         OrderShipGuard.assertProcessingCompletedBeforeShip(
                 orderItemMapper, processingOrderMapper, objectMapper, order,
-                finishedGoodsReadinessService != null
-                        && finishedGoodsReadinessService.allPiecesInStock(order, order.getTenantId()));
+                finishedGoodsReadinessService == null ? null
+                        : finishedGoodsReadinessService.finishedCurtainReady(order, order.getTenantId()));
     }
 
 

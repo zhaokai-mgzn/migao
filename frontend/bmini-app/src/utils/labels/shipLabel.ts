@@ -25,18 +25,10 @@ export const SHIP_LABEL_MISSING = ROWS_LABEL_MISSING
 const SHANGHAI_OFFSET_MINUTES = 8 * 60
 
 /**
- * 在库仓位（issue #8678）：一个仓位一条 —— 工人拣货要知道「这一套在哪个仓位拿」。
- * 🔴 **只上屏，不进纸**：纸面行清单一律由 `buildShipLabelRows` 决定，本结构不参与。
+ * 成品出库单需要的最小行字段面（`GET /api/worker/shipment/orders` 的 `items[]`）。
+ *
+ * <p>成品出库/打印按**订单粒度**：不读各套细节（`completed_sets` / `stock_bins` 等不再下发）。</p>
  */
-export interface ShipStockBin {
-  bin_code?: string | null
-  /** 该仓位里是哪几套（服务端按取数序去重、`、` 连接；老数据可能为空） */
-  sets_text?: string | null
-  /** 该仓位里的套数（与 `sets_text` 同源；`sets_text` 为空时用它兜底） */
-  set_count?: number | null
-}
-
-/** 成品出库单需要的最小行字段面（`GET /api/worker/shipment/orders` 的 `items[]`）。 */
 export interface ReadyShipmentOrderLike {
   order_id?: string | null
   order_no?: string | null
@@ -48,14 +40,11 @@ export interface ReadyShipmentOrderLike {
   logistics_type_label?: string | null
   logistics_company?: string | null
   total_sets?: number | null
-  completed_sets?: number | null
   remark?: string | null
   /** 随货标识（issue #7856）：服务端按部位序去重、`/` 连接；缺值 = 该行不印 */
   curtain_types?: string | null
   install_community?: string | null
   install_rooms?: string | null
-  /** 在库仓位（issue #8678）：**只上屏，不进纸**（见 {@link ShipStockBin}） */
-  stock_bins?: ShipStockBin[] | null
 }
 
 export function textOrMissing(value: unknown): string {
@@ -73,14 +62,11 @@ export function shipLogisticsTypeText(order: ReadyShipmentOrderLike | null | und
   return textOrMissing(order?.logistics_type_label)
 }
 
-/** 套数：只读服务端给的 `total_sets` / `completed_sets`，不自己数（第二份完工口径）。 */
+/** 套数：只显示订单总套数（订单粒度，不展示各套完工进度）；`total` 缺 / ≤0 ⇒ `—`。 */
 export function setsText(order: ReadyShipmentOrderLike | null | undefined): string {
   const total = Number(order?.total_sets)
-  const completed = Number(order?.completed_sets)
   if (!Number.isFinite(total) || total <= 0) return SHIP_LABEL_MISSING
-  if (!Number.isFinite(completed)) return SHIP_LABEL_MISSING
-  if (completed === total) return `${total} 套（全完工）`
-  return `${completed}/${total} 套`
+  return `${total} 套`
 }
 
 /**

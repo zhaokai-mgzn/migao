@@ -19,8 +19,8 @@ import java.util.stream.Collectors;
 /**
  * 「本单全部成品件是否已打包入库」的**唯一读面**（issue #10071）。
  *
- * <p>出库判定（待出库单列表 + 发货前置守卫）改为：有需要报工的订单，加工单 completed
- * **或** 本单全部成品件都已在库（= 已完成打包入库）⇒ 可出库；不再要求全部工序报满。
+ * <p>出库判定（待出库单列表 + 发货前置守卫）：成品帘订单必须**本单全部成品件都已在库**
+ * （= 已完成打包入库）才可出库；不再要求全部工序报满，加工单 completed 也不能替代全部入库。
  * 本类只回答「全部成品件在不在库」，不重算工序进度，也不写任何表。</p>
  *
  * <p>粒度与 {@link FinishedGoodsService#receiveOnPack} 的入库口径同源：
@@ -34,6 +34,23 @@ public class FinishedGoodsReadinessService {
     private final OrderItemMapper orderItemMapper;
     private final ProcessingSetPartTokenMapper tokenMapper;
     private final FinishedGoodsStockMapper stockMapper;
+
+    /**
+     * 成品帘订单出库就绪**三态**（发货前置守卫用）。
+     *
+     * @return {@code null} = 本单没有部位码（卖布单 / 存量单，非成品帘判定范围，走既有守卫）；
+     *         {@code true} = 成品帘订单且本单全部成品件已在库；{@code false} = 未全部在库
+     */
+    public Boolean finishedCurtainReady(Order order, Long tenantId) {
+        if (order == null || tenantId == null || !Objects.equals(order.getTenantId(), tenantId)) {
+            return false;
+        }
+        List<ProcessingSetPartToken> tokens = tokenMapper.selectByOrderId(tenantId, order.getId());
+        if (tokens == null || tokens.isEmpty()) {
+            return null;
+        }
+        return allPiecesInStock(order, tenantId, stockMapper.selectInStockByOrder(tenantId, order.getId()));
+    }
 
     /** 查本单在库行后判断是否全部成品件已在库。 */
     public boolean allPiecesInStock(Order order, Long tenantId) {
