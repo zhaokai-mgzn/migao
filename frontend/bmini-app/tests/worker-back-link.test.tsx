@@ -81,6 +81,6 @@ describe('工人子页返回入口（issue #8657）', () => {
     )
     const chevronBlock = css.match(/\.worker-back__chevron\s*\{([^}]*)\}/)?.[1] ?? ''
     expect(chevronBlock).toMatch(/margin-right:\s*4px/)
-    expect(css).not.toMatch(/\.worker-back\s*\{[^}]*\bgap\s*:/s)
+    expect(css).not.toMatch(/\.worker-back\s*\{[^}]*\bgap\s*:/)
   })
 })
