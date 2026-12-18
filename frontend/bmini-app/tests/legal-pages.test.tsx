@@ -46,7 +46,7 @@ describe('《用户服务协议》完整页面（审核整改 issue #10097）', 
     expect(
       screen.getByText(/我们会在取得您的授权同意后收集和使用您的个人信息/),
     ).toBeTruthy()
-    expect(screen.getByText(/https:\/\/www\.migaozn\.com\/contact/)).toBeTruthy()
+    expect(screen.getAllByText(/生意管家官网「联系方式」页面/).length).toBeGreaterThan(0)
   })
 
   it('不再是只有一句话的占位内容（章节数与正文长度都有实质内容）', () => {
