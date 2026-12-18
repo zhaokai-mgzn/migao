@@ -84,7 +84,6 @@ import WorkerLoginForm, {
   type WorkerLoginSubmitResult,
   type WorkerLoginValues,
 } from '../../../components/WorkerLoginForm'
-import { resolveScanLanding } from '../../../utils/scanInput'
 // 🔴 短链 JSON 面（issue #8196）：A 档「扫普通链接二维码打开小程序」里微信把整条链接放进 `q`，
 // 而**小程序不跟随 302** ⇒ `/s/<短码>` 这一支要先换 token（服务端 `GET /s/{短码}/json`）。
 // 只有这一份调用点（前端不许再拼第二份「短码 ⇒ token」的映射）。
@@ -92,9 +91,6 @@ import {
   WORKER_SHORT_LINK_INVALID_HINT,
   resolveWorkerShortLink,
 } from '../../../services/workerShortLinkService'
-// 🔴 小程序专有 API 的 h5 出路（守卫 tests/h5-platform-api-guard.test.ts）：h5 产物里没有
-// 原生扫码 ⇒ 不摆「扫一扫」按钮，手输码这条降级路径仍然可用（不是把页面弄死）。
-import { canUseNativeScan } from '../../../utils/platform'
 // 成品入库卡 + 50×70 入库标签（issue #8287）：数据只来自服务端 `finished_inbound`；
 // 打印走「行式标签」通道（与入库标签的「必留痕」通道分开，见 labelPrint.ts 文件头）。
 import {
@@ -112,6 +108,7 @@ import { probePrintCapability } from '../../../utils/inbound/printCapability'
 import { createPrintTransport } from '../../../utils/inbound/terminalTransport'
 import './index.scss'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
+import { WorkerScanBar } from '../../../components/WorkerScanBar'
 import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
 
 /** 读面失败兜底（技术原文留在请求层）。 */
@@ -119,16 +116,6 @@ export const RESOLVE_FAILED_HINT = '扫码结果读取失败，请重试'
 
 /** 手输提示。 */
 export const MANUAL_HINT = '输码（加工单号 / 订单号）'
-
-/**
- * 没有码落地时先给的那句话（2026-10-27 用户裁定，issue #7920）：
- * 「把工人菜单页面的扫码报工菜单移除掉，直接用其他 app 的扫一扫功能替代」
- * ⇒ 本页是**扫码的落地面**（服务端 302 → `/b/?t=`），不再自己发起扫码；
- * 页面要先把「怎么到这一页」说清楚，手输只是标签磨花时的兜底（不是首屏主语）。
- *
- * 小程序端**不渲染**它：端内有原生「扫一扫」（`canUseNativeScan()`），没有"其他 app"这回事。
- */
-export const SCAN_ENTRY_HINT = '请用微信「扫一扫」或手机相机扫一扫纸上的二维码'
 
 /** 报工按钮文案（issue #6868 用户裁定「工人屏全部统一到『报』」）。 */
 export const REPORT_BUTTON_TEXT = '报工'
@@ -348,17 +335,6 @@ export default function WorkerReportPage() {
     [entryCode, resolve],
   )
 
-  /** 扫一扫（小程序原生；扫码结果可能是短链 / 带 t 参数 / 裸码）。 */
-  const scan = useCallback(async () => {
-    try {
-      const result = await Taro.scanCode({ scanType: ['qrCode', 'barCode'] })
-      const code = resolveScanLanding({ text: (result as any)?.result }).code
-      if (code) await resolve(code)
-    } catch {
-      // 用户取消扫码不是错误（小程序会 reject）—— 什么都不做，别弹红字
-    }
-  }, [resolve])
-
   const submit = useCallback(async () => {
     const view = state.view
     if (!canReport(state, view) || !view) return
@@ -532,23 +508,6 @@ export default function WorkerReportPage() {
 
       {state.mode !== 'unauthorized' && !state.view ? (
         <View className='worker-report__scan' data-testid='worker-report-scan'>
-          {canUseNativeScan() ? (
-            <Button
-              className='worker-report__primary'
-              data-testid='worker-report-scan-button'
-              disabled={busy}
-              onClick={() => {
-                void scan()
-              }}
-            >
-              {busy ? '读取中…' : '扫一扫'}
-            </Button>
-          ) : null}
-          {canUseNativeScan() ? null : (
-            <Text className='worker-report__hint' data-testid='worker-report-scan-entry-hint'>
-              {SCAN_ENTRY_HINT}
-            </Text>
-          )}
           <Text className='worker-report__hint'>{MANUAL_HINT}</Text>
           <Input
             className='worker-report__input'
@@ -877,6 +836,8 @@ export default function WorkerReportPage() {
         </View>
       ) : null}
       {message ? <Text className='worker-report__line'>{message}</Text> : null}
+      {/* 全局悬浮「扫一扫」（issue #10063）：报工页只保留手输码 + 这个统一入口，不再摆第二个扫码按钮 */}
+      <WorkerScanBar />
       {/* 微信隐私授权弹窗：本页会（直接或经工具模块）触发隐私接口，弹窗挂在本页才显示得出来 */}
       <PrivacyPopup />
     </View>

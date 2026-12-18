@@ -11,6 +11,14 @@
 - 现在页面只保留搜索框（批次号 / 货号 / 缸号 / 入库单号任一段，服务端 LIKE 模糊匹配）+ 查询；移除拍照按钮与提示、拍照/上传/vision 接线、相关纯函数与测试/调用台账。
 - 判据：`frontend/bmini-app/tests/worker-stock-page.test.tsx` ⑫（无拍照入口 + 片段关键词触发搜索）；模糊匹配沿用 `StockBatchConsumptionServiceTest` 的 keyword LIKE 断言。
 
+### 工人端扫码入口改为右下角悬浮「扫一扫」，覆盖全部工人页（裁高计算除外）（2026-12-18，issue #10063）
+
+- **形态**：取代 2026-12-17 的顶部 sticky「扫一扫报工」条 —— 现在是**右下角固定悬浮胶囊**（`position: fixed` + 底部安全区 + 文档流留白，不遮操作按钮），文案改成**「扫一扫」**。
+- **覆盖**：所有工人页面都显示（工作台 / 报工 / 入库 / 补打 / 发货 / 待出库单 / 返工记录 / 我的计件 / 精裁清单 / 质检 / 库存修正 / 工人登录），**只有裁高计算页不展示**；商家页面不展示。
+- **单一入口**：报工页入口屏原来的「扫一扫」大按钮收口（只留手输码），全站只保留悬浮钮一个扫码入口；已在报工页再扫码走 `redirectTo`，页面栈不叠加。
+- 扫码落地路径不变：`Taro.scanCode` → `resolveScanLanding` → 端内报工页（`?t=`）/ 补打页（`?code=`）；h5 非微信浏览器仍不渲染按钮（避免按不动），各页补挂 `PrivacyPopup`。
+- 判据：`frontend/bmini-app/tests/worker-scanbar.test.tsx`（含「全工人页都挂、裁高计算/商家页不挂」类级守卫）、`worker-home-page.test.tsx`、`privacy-authorization.test.tsx`、`tests/e2e/specs/bmini/bmini-worker-scan-report.spec.ts`。
+
 ### RBAC v2 其余模块两态化：view / manage 两态权限覆盖商品/客户/入库/生产/财务/员工/会话/售后（2026-12-17，issue #10023）
 
 - 新增两态码：`product:view/manage`、`customer:manage`、`inbound:manage`、`production:manage`、`finance:manage`、`employee:view/manage`、`agent:session:view`、`after_sales:manage`；旧码保留为 legacy 兼容（存量快照不重写）。

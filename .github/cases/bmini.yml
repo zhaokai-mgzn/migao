@@ -2572,7 +2572,7 @@ cases:
 
   - id: BM-078
     legacy_id: ""
-    title: "工人端顶部常驻扫码 + 报工页全量工序 + 报工成功强提示（扫码在小程序内落地）"
+    title: "工人端全局悬浮「扫一扫」+ 报工页全量工序 + 报工成功强提示（扫码在小程序内落地）"
     domains:
       - bmini
       - production
@@ -2581,18 +2581,18 @@ cases:
     tags: [bmini, worker, scan, report, no-llm]
     truths_ref: []
     user_inputs:
-      - "工人打开小程序工作台，点顶部常驻「扫一扫报工」扫纸上的码 ⇒ 在小程序内落到报工页（不再落到 H5 浏览器页）；报工页能看到本套全部工序（含别人的活）与「我的工序」标记；报工成功 / 失败都有一眼可判的强提示。"
+      - "工人打开小程序任一工人页（如工作台 / 报工页；裁高计算页除外），点右下角悬浮「扫一扫」扫纸上的码 ⇒ 在小程序内落到报工页（不再落到 H5 浏览器页）；报工页能看到本套全部工序（含别人的活）与「我的工序」标记；报工成功 / 失败都有一眼可判的强提示。"
     expectations:
       - tool: direct_reply
     data_checks:
       - "判据 1·扫码在端内落地：`WorkerScanBar` 调 `Taro.scanCode`，经唯一解析器 `resolveScanLanding` 分流——`/s/` `/o/` ⇒ `REPORT_PAGE_ROUTE?t=<码>`，`/i/` ⇒ `REPRINT_PAGE_ROUTE?code=<码>`，码原样交给服务端归一；空码 / 取消 / 失败各有明确分支。执行点 = frontend/bmini-app/tests/worker-scanbar.test.tsx"
-      - "判据 2·常驻位置：工作台 DOM 的第一个子节点是扫码条（菜单再长也不滚掉）；它是主按钮、不是菜单行卡（「扫码报工」菜单行卡仍不恢复）。执行点 = frontend/bmini-app/tests/worker-home-page.test.tsx"
+      - "判据 2·悬浮位置与覆盖范围：右下角固定悬浮（`position: fixed` + 底部安全区 + 文档流留白），全部工人页都挂（裁高计算页除外）、商家页不挂；报工页不再摆第二个扫码按钮（保留手输码）；按钮不是菜单行卡（「扫码报工」菜单行卡仍不恢复）。执行点 = frontend/bmini-app/tests/worker-scanbar.test.tsx + frontend/bmini-app/tests/worker-home-page.test.tsx"
       - "判据 3·报工页全量工序：`set_overview.positions[].operations[]` 全部上屏（不按绑定工序收窄），「我的工序」只标服务端 `worker_operations` 里的那几道；状态两态（已报工 / 待报工）。执行点 = frontend/bmini-app/tests/report-overview.test.ts + frontend/bmini-app/tests/worker-report-page.test.tsx"
       - "判据 4·成功 / 失败强提示：成功卡含本笔工序 / 数量 / 工人 / 时刻 + **服务端回执**给的下一步（下一道 / 本套报完 / 多道待选）；失败红块写「这一笔没有记上」+ 原因；换一屏即清空；成功后再读一次服务端状态刷新「本套工序」（回执里的 `set_overview` 是写入前那一份，直接上屏会与成功卡矛盾）。执行点 = frontend/bmini-app/tests/report-state.test.ts + frontend/bmini-app/tests/worker-report-page.test.tsx"
       - "判据 5·写路径不变：绑定工人的 `operation` / `alternatives` / `next_*` 仍只含其绑定工序（展示全量 ≠ 放开别人的活）；`cut_plan` 仍只下发给裁剪工。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java"
       - "判据 6·入口台账：报工页两条真入口（外扫 frontend/bmini-app/src/app.tsx / 端内 frontend/bmini-app/src/components/WorkerScanBar.tsx）都登记且静态可证。执行点 = frontend/bmini-app/tests/page-entry-reachability.test.ts"
     skip_reason: "[backend-contract] 确定性前端 / 后端契约（jest + JUnit），非 LLM 行为，不进入 agent-eval 冒烟；微信后台 A 档规则属用户侧配置，不在本用例内"
-    merge_log: "2026-12-17 新增（issue #10022）：用户现场截图（微信扫出来是 H5 浏览器页）⇒ 扫码收回小程序端内顶部常驻；报工页展示全量工序（反转 2026-10-28 #7965 的展示收窄）；报工成功 / 失败强提示；同时修正 A 档文档的生产域名（app.cytda.com）并补 /o/ 规则。"
+    merge_log: "2026-12-17 新增（issue #10022）：用户现场截图（微信扫出来是 H5 浏览器页）⇒ 扫码收回小程序端内顶部常驻；报工页展示全量工序（反转 2026-10-28 #7965 的展示收窄）；报工成功 / 失败强提示；同时修正 A 档文档的生产域名（app.cytda.com）并补 /o/ 规则。2026-12-18 修订（issue #10063）：用户改判扫码入口为右下角悬浮「扫一扫」并覆盖全部工人页（裁高计算页除外），报工页入口屏的内置扫码按钮收口为单一悬浮入口。"
     traces:
       tests:
         - "frontend/bmini-app/tests/worker-scanbar.test.tsx"

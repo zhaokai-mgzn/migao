@@ -472,8 +472,11 @@ describe('结构断言：两条入口路径都走同一个解析器（禁止给�
     expect(entry).toContain('getEnterOptionsSync')
   })
 
-  it('报工页不再自己解析扫码原文（唯一实现在 `scanInput.ts`）', () => {
-    expect(io('src/pages/worker/report/index.tsx')).toContain('resolveScanLanding(')
+  it('扫码入口收口到悬浮组件：报工页不再自己发起扫码，唯一解析器仍在 `scanInput.ts`', () => {
+    const report = io('src/pages/worker/report/index.tsx')
+    expect(report).not.toContain('Taro.scanCode(')
+    expect(report).not.toContain('resolveScanLanding(')
+    expect(io('src/components/WorkerScanBar.tsx')).toContain('resolveScanLanding(')
     // 转发层（`tokensFromScanResult`）也不许再写第二份解析
     expect(io('src/utils/reportState.ts')).toContain('codeFromScanText(text)')
   })

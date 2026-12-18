@@ -25,6 +25,8 @@ import WorkerLoginForm, {
 } from '../../../components/WorkerLoginForm'
 import { reportReturnUrl, takeReportReturn } from '../../../utils/reportEntry'
 import { WORKER_HOME_ROUTE } from '../../../utils/inbound/gaps'
+import { WorkerScanBar } from '../../../components/WorkerScanBar'
+import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
 import './index.scss'
 
 export default function WorkerLoginPage() {
@@ -67,6 +69,10 @@ export default function WorkerLoginPage() {
   return (
     <View className='worker-login'>
       <WorkerLoginForm onSubmit={submit} onSuccess={done} />
+      {/* 全局悬浮「扫一扫」（issue #10063）：登录页也显示 */}
+      <WorkerScanBar />
+      {/* 本页扫码会触发隐私接口（摄像头）⇒ 弹窗必须挂在本页 */}
+      <PrivacyPopup />
     </View>
   )
 }
