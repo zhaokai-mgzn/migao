@@ -750,6 +750,14 @@ export default function WorkerReportPage() {
                     >
                       <View className='worker-report__overview-name'>
                         <Text className='worker-report__overview-op'>{row.name}</Text>
+                        {row.workersText ? (
+                          <Text
+                            className='worker-report__overview-workers'
+                            data-testid={`worker-report-overview-workers-${groupIndex}-${rowIndex}`}
+                          >
+                            {row.workersText}
+                          </Text>
+                        ) : null}
                         {row.mine ? (
                           <Text
                             className='worker-report__overview-mine'
@@ -768,14 +776,6 @@ export default function WorkerReportPage() {
                         已报 {row.doneQtyText}
                         {row.unit ? ` ${row.unit}` : ''}
                       </Text>
-                      {row.workersText ? (
-                        <Text
-                          className='worker-report__overview-workers'
-                          data-testid={`worker-report-overview-workers-${groupIndex}-${rowIndex}`}
-                        >
-                          报工人：{row.workersText}
-                        </Text>
-                      ) : null}
                     </View>
                   ))}
                 </View>

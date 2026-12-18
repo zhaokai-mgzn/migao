@@ -72,6 +72,12 @@
 - 待出库单页面计数与空态文案同步去掉「全部套已完工 / 最后一道工序报完」的说法，改为「全部成品打包入库后」。
 - 判据：`FinishedGoodsReadinessServiceTest`、`WorkerShipmentReadyServiceTest`、`OrderShipGuardTest`、`OrderShipmentServiceTest`；前端 `worker-shipment-orders-page.test.tsx`、`worker-h5-shipment-ready.test.mjs`。
 
+### bmini 报工页本套工序的报工人并入同一行、去掉「报工人：」前缀（2026-12-18，issue #10091）
+
+- 用户 2026-12-18 裁定：后续以 bmini 报工页为准（静态 H5 `/b/report/` 保留不动）；本套工序每行需一行展示完整、不换行。
+- 每道工序的报工人直接显示名字（如 `熨烫 … 验收员`，无「报工人：」前缀），并入工序名单元格内、与「我的工序」标记同排；报工人缺失时该行不渲染占位。工序名/报工人/「我的工序」均 `white-space: nowrap`，状态与数量列保持不换行。
+- 判据：`frontend/bmini-app/tests/worker-report-page.test.tsx` ⑩（无「报工人：」前缀 + 报工人节点位于 name 单元格）；实机截图验收（SUNMI Qbao_h2）。
+
 ### 工人端库存修正页去掉拍照识别入口，改为手动输入批次号模糊查询（2026-12-18，issue #10065）
 
 - 用户 2026-12-18 反馈手持标签机上「拍照识别批次号」按钮未渲染文案、看起来像空输入框，并裁定库存修正不再支持拍照输入，直接模糊查询批次号即可。

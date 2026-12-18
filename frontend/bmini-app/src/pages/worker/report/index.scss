@@ -284,8 +284,7 @@
   &__overview-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto auto;
-    column-gap: 12px;
-    row-gap: 6px;
+    column-gap: 8px;
     align-items: center;
     min-height: 72px;
     padding: 12px 0;
@@ -300,23 +299,25 @@
 
   &__overview-name {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
+    white-space: nowrap;
   }
 
   &__overview-op {
+    flex: 0 0 auto;
     min-width: 0;
     font-size: 28px;
     font-weight: 600;
     line-height: 1.35;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
   }
 
   &__overview-mine {
     flex: 0 0 auto;
-    padding: 2px 12px;
+    padding: 2px 8px;
     border-radius: $radius-full;
     background: $primary-color;
     color: $bg-primary;
@@ -335,9 +336,11 @@
   }
 
   &__overview-workers {
-    flex: 1 1 100%;
-    color: #7e6f57;
+    flex: 0 0 auto;
+    color: $text-secondary;
     font-size: 24px;
+    line-height: 1.35;
+    white-space: nowrap;
   }
 
   &__overview-qty,
@@ -357,14 +360,5 @@
   &__overview-row.is-done &__overview-status {
     background: #ecfdf5;
     color: #047857;
-  }
-
-  /* 报工人（issue #10070 的语义）+ issue #10073 的版式：作为整行第二行、不挤四列。 */
-  &__overview-workers {
-    grid-column: 1 / -1;
-    color: $text-secondary;
-    font-size: 24px;
-    line-height: 1.4;
-    overflow-wrap: anywhere;
   }
 }
