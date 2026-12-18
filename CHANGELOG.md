@@ -37,6 +37,11 @@
 - **移动端细化**：工人端共享管理面（`admin-surfaces.scss`）、拍照入库 / 补打 / 发货、身份条、登录表单、README 读面，以及商家端看板 / 加工单详情 / 会话列表与会话详情统一走 `styles/variables.scss` 的暖色色板、圆角、阴影与 24 设计 px 字号地板；看板指标卡与加工单卡片补齐可见描边 / 阴影（台账例外清零）；会话列表修掉非法 9 位 hex 导致的紧急头像 / 徽标无底色。
 - **判据**：`frontend/bmini-app/tests/mobile-layout-contract.test.ts`（Taro / H5 固定列 + 非法 hex 类级守卫 + 页面接 variables 清单）、`worker-card-contrast-guard.test.ts`（台账清零）、既有 `worker-login-parity` / `input-*` / `worker-h5-*` 全绿。
 - 边界：报工人的字段口径与单价移除仍由 issue #10070 承担；本单只做版式与视觉统一，不改接口与记账口径。
+### 成品仓「一仓多件」迁移漂移自愈：V245 清理遗留的 bin 级唯一索引（2026-12-18，issue #10074）
+
+- 测试环境真机验证发现：同一成品仓位已有在库件时，第二件打包报工成功但 `finished_inbound_error`、不生成入库单/库存；空仓首件、新仓件正常。行为与 V196 的旧唯一索引 `uk_finished_goods_bin_in_stock` 仍在一致（疑似 V198 已被台账/旧快照跳过）。真机验证记录见 `acceptance/2026-12-18-handheld-finished-goods/REPORT.md`。
+- 新增迁移 `V245__drop_stale_finished_goods_bin_unique_index.sql`：再删已知旧索引，并扫描 `pg_indexes` 清理任何 `finished_goods_stock` 上以 `bin_code` 为键的唯一索引；确保非唯一 `idx_finished_goods_bin_in_stock` 存在，终态校验不允许 bin 级唯一索引残留（幂等）。
+- 判据：`tests/unit_ci_workflows/test_finished_goods_bin_unique_drift.py`（schema 不得有 bin 唯一索引；V198 之后必须有前向清理；之后不得重建）；本地 PG 16.15 实测 V245 删掉已知/自定义命名的旧索引且可重复执行。
 
 ### 工人端库存修正页去掉拍照识别入口，改为手动输入批次号模糊查询（2026-12-18，issue #10065）
 
