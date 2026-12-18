@@ -495,7 +495,8 @@ describe('扫码报工页（issue #7812）', () => {
     // 且与工序名同处 name 单元格 ⇒ 同行一行展示）；没有的行整行不渲染
     const workers = screen.getByTestId('worker-report-overview-workers-0-0')
     expect(workers.textContent).toBe('张三')
-    expect(workers.closest('.worker-report__overview-name')).not.toBeNull()
+    // 强断言（issue #10096 顺带修复 #10092 留下的弱断言）：报工人确实渲染在工序名的同一单元格里
+    expect(workers.closest('.worker-report__overview-name')?.textContent).toContain('张三')
     expect(text).not.toContain('报工人：')
     expect(screen.queryByTestId('worker-report-overview-workers-0-1')).toBeNull()
     expect(screen.queryByTestId('worker-report-overview-workers-1-0')).toBeNull()
