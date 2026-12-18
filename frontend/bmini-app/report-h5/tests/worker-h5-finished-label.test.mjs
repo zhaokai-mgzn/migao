@@ -9,7 +9,7 @@
 //
 // 页面这一侧只负责**呈现与触发**，因此判据钉三件事：
 //   ① 卡片内容**逐行来自服务端**（`label.rows` / `inbound_no` / `bin_code` / `quality`），前端不自拼业务字段；
-//   ② 「打印入库标签」走**独立打印文档**（`@page 50mm 70mm`），不把报工页印上纸；
+//   ② 「打印入库标签」走**当前页抓屏隔离**（`@page 50mm 70mm` + `wh5-fi-printing`），不把报工页印上纸；
 //   ③ 数据来自**报工回执** `finished_inbound`（不再多发一次读请求）；工人页**不再有出库**按钮 / API 调用。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -34,15 +34,25 @@ test('成品入库卡片的每一行都来自服务端（label.rows / inbound_no
   assert.doesNotMatch(card, /order_no|customer_name|sku_code/)
 })
 
-test('打印走独立文档：@page 50mm × 70mm，只含标签行（成品入库标签不印短码，issue #8673）', () => {
-  const start = render.indexOf('export function washLabelPrintHtml')
-  assert.ok(start > 0, '缺少 washLabelPrintHtml')
+test('打印走当前页抓屏隔离：@page 50mm × 70mm，纸面只含标签行（不印短码，issue #8673）', () => {
+  const start = render.indexOf('export function washLabelSheet')
+  assert.ok(start > 0, '缺少 washLabelSheet')
   const body = render.slice(start, render.indexOf('export function renderPage'))
-  assert.match(body, /@page \{ size: 50mm 70mm; margin: 0; \}/)
   assert.match(body, /label\.rows/)
   assert.doesNotMatch(body, /label\.short_code|class="code"/, '成品入库标签纸面不再印短码')
-  // 打印文档里不得出现报工页的容器（否则会把整页印上纸）
-  assert.doesNotMatch(body, /worker-h5-root|wh5-card/)
+  // 纸面元素只含标签行，不改写整个页面
+  assert.match(body, /id="wh5-wash-label-sheet"/)
+  const css = readFileSync(new URL('../src/wash-label.css', import.meta.url), 'utf8')
+  assert.match(css, /@page\s*\{\s*size:\s*50mm 70mm;\s*margin:\s*0;\s*\}/, '缺少 50×70 纸型声明')
+  assert.match(css, /html\.wh5-fi-printing #worker-h5-root > \*:not\(#wh5-wash-label-sheet\)/, '缺「只留纸面」隔离规则')
+  assert.match(css, /html\.wh5-fi-printing #wh5-wash-label-sheet \{/, '缺纸面钉在视口左上角的规则')
+  assert.match(css, /display: none !important/, '必须用 display:none（visibility 会留下空白版面）')
+  assert.match(readFileSync(new URL('../index.html', import.meta.url), 'utf8'), /wash-label\.css/, '报工页必须引入标签纸样式')
+})
+
+test('打印实现不依赖 window.open（终端 WebView 禁止多窗口）', () => {
+  assert.doesNotMatch(app, /win\.open\(/, '入库标签打印必须走当前页，不得再弹新窗口')
+  assert.match(app, /wh5-fi-printing/, '打印必须套抓屏隔离 class')
 })
 
 test('数据来自报工回执 finished_inbound；工人页**不再有**出库按钮 / 出库请求', () => {

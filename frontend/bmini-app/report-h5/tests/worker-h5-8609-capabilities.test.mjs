@@ -358,6 +358,31 @@ test('🔴 判据 ④′ 旧壳（1.0.2 形态的桥）在同一装配层下 ⇒
   }
 })
 
+test('🔴 判据 ⑤ 桥晚于页面启动才注入（真实壳 onPageFinished）⇒ 之后一屏能读到（不再把整页钉在无打印）', () => {
+  const doc = stubDoc()
+  const win = {}
+  doc.defaultView = win
+  const api = { sessionId: () => null }
+  const app = createApp({ doc, api, location: 'https://app.migaozn.com/w/', storage: null })
+  try {
+    app.dispatch({ type: 'worker', worker: WORKER })
+    app.dispatch({ type: 'pages', pages: ALL_PAGES })
+    app.dispatch({ type: 'resolved', view: RESOLVED_VIEW, finishedInbound: FINISHED })
+    assert.equal(app.state.terminal, null, '桥还没注入 ⇒ 先按无壳 fail-closed')
+    assert.equal(renderedIds(doc.html).includes('wh5-fi-print'), false, '桥没来之前不应有打印按钮')
+
+    // 壳在 onPageFinished 才注入；模拟「启动后桥才出现」
+    win.migaoTerminal = HANDHELD
+    app.dispatch({ type: 'resolved', view: RESOLVED_VIEW, finishedInbound: FINISHED })
+
+    assert.equal(app.state.terminal, HANDHELD, '下一次渲染必须重新读桥（不能只在启动时快照一次）')
+    assert.equal(renderedIds(doc.html).includes('wh5-fi-print'), true,
+      '桥晚到后成品入库卡必须出现【打印入库标签】按钮')
+  } finally {
+    app.destroy()
+  }
+})
+
 // ════════════════════════════════════════════════════════════════════════════════
 // 类级元守卫（让同类进不来）
 // ════════════════════════════════════════════════════════════════════════════════

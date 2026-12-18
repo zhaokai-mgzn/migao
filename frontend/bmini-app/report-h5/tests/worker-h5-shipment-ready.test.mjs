@@ -275,18 +275,35 @@ test('装配层：预览打开 / 点打印都按**当前**纸面定纸长（标�
   assert.equal(injected.at(-1)?.textContent, '@page { size: 50mm 106mm; margin: 0; }')
 })
 
-test('类级：`@page` 只在 ship-label.css 出现（混进共用的 styles.css ⇒ 报工页也被印成 50×70）', () => {
+test('类级：`@page` 只在**页面专属**的标签样式里出现（混进共用的 styles.css ⇒ 其它页也被印成 50×70）', () => {
   // 🔴 去注释再扫：`styles.css` 里那句「`@page` 是文档级声明…」是**解释**，不是声明
   //    （不去注释 ⇒ 假红 —— 「引用即实例」这一族，见 migao-dev-flow §2.2）
   const stripComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '')
   const cssFiles = fs.readdirSync(H5_SRC).filter((f) => f.endsWith('.css'))
-  const withPage = cssFiles.filter((f) => /@page/.test(stripComments(fs.readFileSync(path.join(H5_SRC, f), 'utf8'))))
-  assert.deepEqual(withPage, ['ship-label.css'],
-    `声明 @page 的文件必须是且只有 ship-label.css，实际：${withPage.join(', ') || '（无）'}`)
-  const labelCss = fs.readFileSync(path.join(H5_SRC, 'ship-label.css'), 'utf8')
-  assert.match(labelCss, /size:\s*50mm 70mm/, '标签纸的 @page 尺寸与介质矩阵不一致')
-  assert.match(labelCss, /@media print/, '缺打印态隔离（列表会被一起印出来）')
-  assert.match(labelCss, /display:\s*none !important/, '打印隔离必须用 display:none（visibility 会留空白页）')
+  const withPage = cssFiles.filter((f) => /@page/.test(stripComments(fs.readFileSync(path.join(H5_SRC, f), 'utf8')))).sort()
+  assert.deepEqual(withPage, ['ship-label.css', 'wash-label.css'],
+    `声明 @page 的文件必须是且只有两张页面专属纸面样式，实际：${withPage.join(', ') || '（无）'}`)
+  const shipCss = fs.readFileSync(path.join(H5_SRC, 'ship-label.css'), 'utf8')
+  assert.match(shipCss, /size:\s*50mm 70mm/, '发货标签纸的 @page 尺寸与介质矩阵不一致')
+  assert.match(shipCss, /@media print/, '发货页缺打印态隔离（列表会被一起印出来）')
+  assert.match(shipCss, /display:\s*none !important/, '打印隔离必须用 display:none（visibility 会留空白页）')
+  const washCss = fs.readFileSync(path.join(H5_SRC, 'wash-label.css'), 'utf8')
+  assert.match(washCss, /size:\s*50mm 70mm/, '入库标签纸的 @page 尺寸与介质矩阵不一致')
+  assert.match(washCss, /display:\s*none !important/, '入库标签打印隔离必须用 display:none')
+
+  // 页面专属：只被各自页面引入；共用页（machine / piecework / rework）一个都不引
+  const H5_ROOT = path.join(HERE, '..')
+  const htmlFiles = fs.readdirSync(H5_ROOT).filter((f) => f.endsWith('.html'))
+  const references = (file) => new Set(
+    [...fs.readFileSync(path.join(H5_ROOT, file), 'utf8').matchAll(/href="\.\/src\/([\w-]+\.css)"/g)].map((m) => m[1]),
+  )
+  for (const file of htmlFiles) {
+    const refs = references(file)
+    if (file === 'shipment.html') assert.equal(refs.has('ship-label.css'), true, `shipment.html 必须引入 ship-label.css`)
+    else assert.equal(refs.has('ship-label.css'), false, `${file} 不得引入发货标签纸样式`)
+    if (file === 'index.html') assert.equal(refs.has('wash-label.css'), true, 'index.html 必须引入入库标签纸样式')
+    else assert.equal(refs.has('wash-label.css'), false, `${file} 不得引入入库标签纸样式`)
+  }
 })
 
 test('类级：原发布集里的 worker-h5 页面都能加载到新页（同源静态路径）', () => {

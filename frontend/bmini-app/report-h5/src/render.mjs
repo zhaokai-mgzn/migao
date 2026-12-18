@@ -1668,32 +1668,24 @@ export const DEFAULT_WORKER_IDLE_MINUTES = 43200
  * @param {object} [view] 服务端解析结果（省略则用 `state.view`）
  */
 /**
- * 成品标签的**打印纸张文档**（50mm × 70mm，V197 / issue #7762）。
+ * 成品入库标签的**页内纸面**（50mm × 70mm，V197 / issue #7762；issue #10075 改为当前页抓屏隔离）。
  *
- * <p>为什么是一份独立文档（而不是给报工页加打印样式）：`@page` 是**文档级**声明 —— 放进报工页
- * 会把整页（登录/报工/工序选择器）都按 50×70 印出来。#7761 的成品出库单用「打印态隔离」解，
- * 这里同样只让标签上纸：新窗口 = 干净文档，`@page` 只作用于它。</p>
+ * <p>为什么不是整页打印：`@page` 是**文档级**声明 —— 放进共用样式会把其它页也按 50×70 印。
+ * 这里只渲染一个平时隐藏的纸面，打印一瞬由 `wh5-fi-printing` 把其余节点 `display:none`
+ * （与 #7761 成品出库单同机制）；`@page` 只放在本页专属的 `wash-label.css`。</p>
  *
  * <p>返回纯字符串 ⇒ 可零浏览器单测（判据：行序 = 服务端下发顺序、缺值行不出现、<b>成品入库标签不印短码</b> ——
  * issue #8673 用户 2026-11-04「短码还在？移除掉」；水洗唛的短码/二维码走另一条打印链）。</p>
  */
-export function washLabelPrintHtml(w) {
-  const label = (_v30 => _v30 != null ? _v30 : {})((w == null ? void 0 : w.label))
+export function washLabelSheet(w) {
+  if (!w) return ''
+  const label = (w.label != null ? w.label : {})
   const rows = (Array.isArray(label.rows) ? label.rows : []).map((row) => (
-    `<div class="row"><span class="k">${esc(row.label)}</span><span class="v">${esc(row.value)}</span></div>`
+    `<div class="wh5-fl-row"><span class="wh5-fl-k">${esc(row.label)}</span><span class="wh5-fl-v">${esc(row.value)}</span></div>`
   )).join('')
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8" />
-<title>成品标签 ${esc((_v9 => _v9 != null ? _v9 : '')((label.bin_code != null ? label.bin_code : (w == null ? void 0 : w.bin_code))))}</title>
-<style>
-  @page { size: 50mm 70mm; margin: 0; }
-  * { box-sizing: border-box; }
-  body { margin: 0; width: 50mm; height: 70mm; padding: 1.5mm; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; color: #000; }
-  .row { display: flex; gap: 1mm; font-size: 2.6mm; line-height: 1.35; }
-  .k { flex: 0 0 11mm; color: #333; }
-  .v { flex: 1 1 auto; font-weight: 600; word-break: break-all; }
-</style></head><body>
-${rows}
-</body></html>`
+  return `<section id="wh5-wash-label-sheet" class="wh5-finished-label wh5-label-sheet" aria-hidden="true">
+    <div class="wh5-fl-rows">${rows}</div>
+  </section>`
 }
 
 export function renderPage(state, view = state.view) {
@@ -1705,5 +1697,5 @@ export function renderPage(state, view = state.view) {
   // **菜单 / 入口显隐**，不是「访问被挡」；真正的准入仍在服务端 `/api/worker/**`。
   if (!s.view) return scanView(s)
   if (s.mode === 'select' && ((s.view.needs_selection != null ? s.view.needs_selection : [])).length > 0) return selectView(s)
-  return mainView(s)
+  return mainView(s) + washLabelSheet(s.finishedInbound)
 }

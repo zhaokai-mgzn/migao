@@ -10,6 +10,11 @@
 - 真机实测：在手持终端（worker 账号）扫水洗唛 / 顶栏扫码后，URL 已变成 `/b/?t=<token>#/pages/worker/report/index?t=<token>`，但页面仍停在商家首页（问黄金策/商家经营助手）—— H5 启动期 `Taro.redirectTo` 只改了 hash、没有把页面切过去；角色守卫又因存在落地意图而不抢路由。**工人账号不得出现在员工/管理员面**。
 - 现在 H5 首屏在 `useLayoutEffect` 里用 `location.replace` 整页替换到 hash 路由（`/b/#/pages/worker/report/index?t=…`；`?code=` 同理补打页），不再依赖 Taro 首次启动的 `redirectTo`；小程序（weapp）保持 `Taro.redirectTo`。
 - 判据：`frontend/bmini-app/tests/report-landing.test.ts`（B1/B2 改断言整页替换 + 小程序分支仍走 Taro）、`inbound-landing-deeplink.test.tsx`（D5 `?code=`）、`role-guard` / `page-entry-reachability` 既有守卫不放宽。
+### 手持终端静态报工页（`/b/report/`）的成品入库标签打印改为当前页抓屏隔离，并支持终端桥晚注入（2026-12-18，issue #10075）
+
+- 扫短链落地的静态 `/b/report/` 在商米手持机（WebView Chrome 83）上有两个问题：终端桥在 `onPageFinished` 才注入，页面启动时快照导致【打印入库标签】按钮不渲染；入库标签走 `window.open` 新窗口被 WebView 多窗口开关拦截。
+- 现在装配层每次渲染前重读 `window.migaoTerminal`；入库标签改为页面内隐藏纸面 + `html.wh5-fi-printing` 抓屏隔离 + 当前页 `window.print()`（与发货页同机制），不再弹窗，纸型 `@page 50mm 70mm` 由 `wash-label.css` 只在报工页声明。
+- 判据：`frontend/bmini-app/report-h5/tests/worker-h5-finished-label.test.mjs`（当前页抓屏隔离 + 不依赖 `window.open` + CSS 守卫）、`worker-h5-scan-complete.test.mjs` ⑫-e2、`worker-h5-8609-capabilities.test.mjs` 判据⑤（桥晚注入）。
 
 ### 手持终端里的工人页「扫一扫」接通原生扫码，扫码报工与小程序统一、终端报工页去掉手输码（2026-12-18，issue #10069）
 

@@ -107,8 +107,19 @@ function fakeDom() {
 
   reindex() // 初始就挂上 #worker-h5-root（index.html 里那个 `<main id="worker-h5-root">`）
 
+  const docClasses = new Set()
+
   return {
     get visibilityState() { return 'visible' },
+    // 打印装配层会读 doc.defaultView.print / setTimeout 与 documentElement.classList
+    defaultView: {},
+    documentElement: {
+      classList: {
+        add: (c) => docClasses.add(c),
+        remove: (c) => docClasses.delete(c),
+        contains: (c) => docClasses.has(c),
+      },
+    },
     getElementById: (id) => byId.get(id),
     querySelectorAll: (sel) => all.filter((el) => matches(el, sel)),
     addEventListener(type, fn) { (docListeners.get(type) ?? docListeners.set(type, []).get(type)).push(fn) },
@@ -1310,6 +1321,41 @@ test('🔴 ⑫-e 打包工序自动报工 ⇒ 屏上出「成品入库」卡（�
   assert.match(doc.html, /订单编号/, '标签逐行来自服务端 label.rows（前端不拼）')
   assert.equal(/id="wh5-fl-out"/.test(doc.html), false, '出库按钮已按用户口径撤下（打包 = 入库）')
   assert.equal(/出库/.test(doc.html), false, '工人页不再出现「出库」字样')
+  app.destroy()
+})
+
+test('🔴 ⑫-e2 入库标签打印走**当前页抓屏隔离**（不碰 window.open；WebView 禁多窗口也能打）', async () => {
+  const doc = fakeDom()
+  let printed = 0
+  let classAtPrint = false
+  doc.defaultView = {
+    open: () => { throw new Error('禁止走 window.open（终端 WebView 不允许多窗口）') },
+    print: () => {
+      printed += 1
+      classAtPrint = doc.documentElement.classList.contains('wh5-fi-printing')
+    },
+    setTimeout: (fn) => { fn() },
+  }
+  const f = routeFetch({
+    '/api/worker/production/scan?': resolveOk(BOUND_VIEW),
+    '/api/worker/production/scan/complete': receipt({
+      set_completed: true,
+      next_operation: null,
+      finished_inbound: INBOUND,
+    }),
+  })
+  const app = bootPage({ doc, f })
+  await scan(doc, 'tok-cloth')
+  await waitFor(() => /id="wh5-finished-inbound"/.test(doc.html), '成品入库卡')
+
+  assert.match(doc.html, /id="wh5-wash-label-sheet"/, '版面里要有独立标签纸面（只在打印一瞬显示）')
+  await doc.fire('wh5-fi-print')
+
+  assert.equal(printed, 1, '必须调用当前页 win.print() 恰好一次')
+  assert.equal(classAtPrint, true,
+    '调 win.print() 时必须已套上 wh5-fi-printing —— 终端打印 = 抓屏，不隔离会把卡片/页头印到纸上')
+  assert.equal(doc.documentElement.classList.contains('wh5-fi-printing'), false,
+    '抓屏结束后必须撤掉 class，否则页面停在「只有标签」的状态')
   app.destroy()
 })
 
