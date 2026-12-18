@@ -15,7 +15,8 @@
  * 2. 终端 H5 报工页（`report-h5/src/styles.css`）的 `.wh5-ov-op` 与上面同一形态（静态页保留）；
  * 3. 全部 scss 里不出现非法长度的 hex（3/6/8 位以外）—— 修掉 #ffffff1f0 这类静默失效色值。
  *
- * 红证：删掉任一处 `grid-template-columns` / 把 `.wh5-ov-op` 改回 `flex-wrap: wrap`
+ * 红证：删掉任一处 `grid-template-columns` / 把 `.wh5-ov-op` 改回 `flex-wrap: wrap` /
+ * 把 name 单元格的间距改回 flex `gap`（WebView 83 不支持 ⇒ 无间距，issue #10094）
  * ⇒ 对应用例判红并具名。
  */
 import fs from 'fs'
@@ -39,6 +40,10 @@ describe('移动端版面契约（issue #10073）', () => {
     expect(css).not.toMatch(/&__overview-workers\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/)
     expect(css).toMatch(/&__overview-name\s*\{[^}]*flex-wrap:\s*nowrap[^}]*white-space:\s*nowrap/)
     expect(css).toMatch(/&__overview-workers\s*\{[^}]*white-space:\s*nowrap/)
+    // #10094：WebView 83 的 flex 不支持 gap ⇒ 工序名 / 报工人 / 我的工序之间的间距必须用显式 margin-left
+    expect(css).not.toMatch(/&__overview-name\s*\{[^}]*\bgap:/)
+    expect(css).toMatch(/&__overview-workers\s*\{[^}]*margin-left:/)
+    expect(css).toMatch(/&__overview-mine\s*\{[^}]*margin-left:/)
   })
 
   it('终端 H5 报工页本套工序：与小程序同一固定列形态', () => {

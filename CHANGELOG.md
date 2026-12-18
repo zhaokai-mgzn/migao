@@ -72,6 +72,13 @@
 - 待出库单页面计数与空态文案同步去掉「全部套已完工 / 最后一道工序报完」的说法，改为「全部成品打包入库后」。
 - 判据：`FinishedGoodsReadinessServiceTest`、`WorkerShipmentReadyServiceTest`、`OrderShipGuardTest`、`OrderShipmentServiceTest`；前端 `worker-shipment-orders-page.test.tsx`、`worker-h5-shipment-ready.test.mjs`。
 
+### bmini 报工页工序名与报工人之间补回间距（2026-12-18，issue #10094）
+
+- 现象（SUNMI Qbao_h2 / WebView 83）：#10092 后一行显示成「熨烫验收员」「打包验收员我的工序」，工序名与报工人紧贴。
+- 根因：name 单元格靠 flex `gap` 分隔子项，而 WebView 83 的 flexbox 不支持 `gap`（Chrome 84+ 才有），间距被静默忽略；grid 的 `column-gap` 仍可用，所以数字列正常。
+- 修法：name 单元格去掉 flex `gap`，工报人 / 「我的工序」改用显式 `margin-left`（不依赖 flex gap），仍保持同行一行、不换行。
+- 判据：`frontend/bmini-app/tests/mobile-layout-contract.test.ts`（name 单元格不得用 `gap`，报工人 / 我的工序必须有 `margin-left`）。
+
 ### bmini 报工页本套工序的报工人并入同一行、去掉「报工人：」前缀（2026-12-18，issue #10091）
 
 - 用户 2026-12-18 裁定：后续以 bmini 报工页为准（静态 H5 `/b/report/` 保留不动）；本套工序每行需一行展示完整、不换行。
