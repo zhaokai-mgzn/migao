@@ -21,13 +21,14 @@
  * 1. **码原样交给目标页**（`?t=<码>` / `?code=<码>`）：码形态判定（短码 ⇒ token、归一、撤销）
  *    **只在服务端**（`ProductionScanService.normalizeScanKey`）—— 本组件不出现 `/s/` `/o/` 的正则；
  * 2. **没码不跳**：`?t=` 空值 / 扫到非码内容 ⇒ 一句可行动提示，绝不 `navigateTo` 一个空码页面；
- * 3. **不摆按不动的键**：h5 非微信浏览器没有原生扫码（`canUseNativeScan()` 为假）⇒ 整个按钮不渲染，
- *    报工页的手输码仍是降级路径。
+ * 3. **不摆按不动的键**：h5 非微信浏览器且非生意管家终端没有原生扫码（`canUseNativeScan()` 为假）⇒ 整个按钮不渲染，
+ *    报工页的手输码仍是降级路径；终端 WebView 里走终端桥 `scanCode`（issue #10069）。
  */
 import { useCallback } from 'react'
 import { Button, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
-import { canUseNativeScan } from '../utils/platform'
+import { useNativeScanState } from '../utils/useNativeScanState'
+import { scanCode } from '../utils/nativeScan'
 import { resolveScanLanding } from '../utils/scanInput'
 import { REPORT_PAGE_ROUTE, REPRINT_PAGE_ROUTE } from '../utils/inbound/gaps'
 import './WorkerScanBar.scss'
@@ -61,7 +62,7 @@ function currentRoute(): string {
 export async function scanThenOpen(): Promise<void> {
   let result: any
   try {
-    result = await Taro.scanCode({ scanType: ['qrCode', 'barCode'] })
+    result = await scanCode({ scanType: ['qrCode', 'barCode'] })
   } catch (err) {
     // 用户取消不是错误（小程序会 reject）；只有真失败才提示
     const message = String((err as any)?.errMsg ?? '')
@@ -95,12 +96,13 @@ export async function scanThenOpen(): Promise<void> {
 }
 
 export function WorkerScanBar() {
+  const { nativeScan } = useNativeScanState()
   const onClick = useCallback(() => {
     void scanThenOpen()
   }, [])
 
-  // h5 非微信浏览器没有原生扫码 ⇒ 不渲染（不是渲染一个点了没反应的按钮）
-  if (!canUseNativeScan()) return null
+  // h5 非微信浏览器且非生意管家终端没有原生扫码 ⇒ 不渲染（不是渲染一个点了没反应的按钮）
+  if (!nativeScan) return null
 
   return (
     <View className='worker-scanbar-wrap'>

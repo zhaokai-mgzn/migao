@@ -40,7 +40,7 @@
 import fs from 'fs'
 import path from 'path'
 import React from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import Taro from '@tarojs/taro'
 import { WorkerScanBar, SCAN_BAR_TEXT } from '../src/components/WorkerScanBar'
 import { REPORT_PAGE_ROUTE, REPRINT_PAGE_ROUTE } from '../src/utils/inbound/gaps'
@@ -64,6 +64,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  delete (window as any).migaoTerminal
+  delete (window as any).MigaoHost
   if (ORIGINAL_ENV === undefined) delete (process.env as Record<string, any>).TARO_ENV
   else process.env.TARO_ENV = ORIGINAL_ENV
 })
@@ -217,5 +219,84 @@ describe('工人端全局悬浮「扫一扫」（issue #10022 → #10063）', ()
     expect(report).not.toContain('worker-report-scan-button')
     expect(report).not.toContain('SCAN_ENTRY_HINT')
     expect(report).not.toContain('Taro.scanCode(')
+  })
+})
+
+describe('生意管家 Android 终端内的扫一扫（issue #10069）', () => {
+  beforeEach(() => {
+    process.env.TARO_ENV = 'h5'
+    ;(window as any).wx = undefined
+  })
+
+  it('⑬ 终端 scan.camera/scan.page=true ⇒ 显示扫一扫，点击走终端桥 scanCode（不调 Taro.scanCode），结果落报工页', async () => {
+    const post = jest.fn()
+    ;(window as any).migaoTerminal = {
+      post,
+      capabilities: { 'scan.camera': true, 'scan.page': true },
+    }
+    const button = renderBar()
+    fireEvent.click(button)
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expect(post.mock.calls[0][0]).toMatchObject({ cmd: 'scanCode' })
+    const id = post.mock.calls[0][0].id
+    window.dispatchEvent(
+      new CustomEvent('migao-terminal', {
+        detail: { cmd: 'scanCode', id, ok: true, text: 'https://app.cytda.com/s/ab12cd34' },
+      }),
+    )
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith({
+        url: `${REPORT_PAGE_ROUTE}?t=ab12cd34`,
+      }),
+    )
+    expect(mockScan).not.toHaveBeenCalled()
+  })
+
+  it('⑭ 终端扫码取消 ⇒ 不提示、不跳', async () => {
+    const post = jest.fn()
+    ;(window as any).migaoTerminal = {
+      post,
+      capabilities: { 'scan.camera': true, 'scan.page': true },
+    }
+    fireEvent.click(renderBar())
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    const id = post.mock.calls[0][0].id
+    window.dispatchEvent(
+      new CustomEvent('migao-terminal', {
+        detail: { cmd: 'scanCode', id, ok: false, cancelled: true },
+      }),
+    )
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expect(mockToast).not.toHaveBeenCalled()
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  it('⑮ 终端无摄像头能力 ⇒ 仍不渲染按钮（不摆按不动的键）', () => {
+    ;(window as any).migaoTerminal = {
+      post: jest.fn(),
+      capabilities: { 'scan.camera': false, 'scan.page': true },
+    }
+    render(<WorkerScanBar />)
+    expect(screen.queryByTestId('worker-scanbar')).toBeNull()
+  })
+
+  it('⑯ 终端桥晚于首帧注入（旧 APK 同形）⇒ 就绪事件后扫一扫出现', async () => {
+    ;(window as any).MigaoHost = { postMessage: jest.fn() }
+    render(<WorkerScanBar />)
+    expect(screen.queryByTestId('worker-scanbar')).toBeNull()
+    ;(window as any).migaoTerminal = {
+      post: jest.fn(),
+      capabilities: { 'scan.camera': true, 'scan.page': true },
+    }
+    act(() => {
+      window.dispatchEvent(new CustomEvent('migao-terminal-ready'))
+    })
+    await waitFor(() => expect(screen.getByTestId('worker-scanbar-button')).toBeTruthy())
+  })
+
+  it('⑰ 旧 APK（有 scan.camera 但无 scan.page）⇒ 不显示页面扫一扫（桥没有 scanCode 命令）', () => {
+    ;(window as any).migaoTerminal = { post: jest.fn(), capabilities: { 'scan.camera': true } }
+    render(<WorkerScanBar />)
+    expect(screen.queryByTestId('worker-scanbar')).toBeNull()
   })
 })
