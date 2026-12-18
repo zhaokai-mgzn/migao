@@ -2,14 +2,14 @@
 /**
  * 工人**待出库单**列表页（issue #7806 P1a；页面 = `src/pages/worker/shipment-orders/index.tsx`）
  *
- * 数据源 = `GET /api/worker/shipment/orders`（#7764 上线）。它只回「**多套全部完工** + 可发货状态 +
- * 作业单已完成」的订单 ⇒ **筛选是后端的事**，端侧只渲染。
+ * 数据源 = `GET /api/worker/shipment/orders`（#7764 上线）。它只回「**本单全部成品已打包入库** +
+ * 可发货状态」的订单，**按订单粒度**一行 ⇒ **筛选是后端的事**，端侧只渲染、不展示各套细节。
  *
  * ## 判据（每条都能单独变红）
  *
  * | # | 判据 | 红证（怎么让它单独变红） |
  * |---|---|---|
- * | ① | 🔴 **前端不筛、不补算**：服务端给半完工行（`completed_sets=1 / total_sets=3`）⇒ 必须渲染该行、且照实显示 `1/3 套` | 页面里加一行 `items.filter(...)` ⇒ 行消失，红；把 `1/3` 改印成「全完工」⇒ 红 |
+ * | ① | 🔴 **前端不筛、不补算**：服务端给多行订单 ⇒ 每单一行渲染；套数只显示订单总套数，不展示各套完工进度 | 页面里加一行 `items.filter(...)` ⇒ 行消失，红；把 `3 套` 改印成 `1/3 套` / `全完工` ⇒ 红 |
  * | ② | **空态 = 可行动文案**（说清「怎么才会有单」），且有稳定 testID | 把空态文案换成空串 / 只写「暂无」⇒ 红 |
  * | ③ | 🔴 **读不到 ≠ 空态**：读面失败渲染「失败 + 重试」，**不得**出现空态；点「重试」会再读一次 | 把失败也渲染成空态 ⇒ 红 |
  * | ④ | **截断不静默**：`scan.truncated=true` ⇒ 出「还有更多单未列出」 | 忽略 `truncated` ⇒ 红 |
@@ -158,20 +158,22 @@ describe('WorkerShipmentOrdersPage 待出库单列表（issue #7806 P1a）', () 
     clearWorkerSession()
   })
 
-  it('① 列表照服务端给的行渲染：半完工行**不得**被过滤，且照实显示 1/3 套', async () => {
+  it('① 列表照服务端给的行渲染：每单一行，套数只显示订单套数（不显示各套完工进度）', async () => {
     mockList.mockResolvedValue(okPage([READY_ROW, HALF_ROW]))
     renderPage()
 
     await screen.findByTestId('shipment-orders-list')
 
-    // 两行都在（前端没有偷偷筛掉半完工行 —— 那是第二份完工口径）
+    // 两行都在（前端不筛 —— 筛选是服务端按「全部成品在库」判定的事）
     expect(screen.getByTestId('shipment-orders-row-0')).toBeTruthy()
     expect(screen.getByTestId('shipment-orders-row-1')).toBeTruthy()
     expect(screen.getByTestId('shipment-orders-no-1').textContent).toContain('0901-000085')
 
-    // 全完工行 vs 半完工行：读数照实
-    expect(screen.getByTestId('shipment-orders-sets-0').textContent).toContain('3 套（全完工）')
-    expect(screen.getByTestId('shipment-orders-sets-1').textContent).toContain('1/3 套')
+    // 订单粒度：只显示总套数，不展示各套完工进度
+    expect(screen.getByTestId('shipment-orders-sets-0').textContent).toContain('3 套')
+    expect(screen.getByTestId('shipment-orders-sets-1').textContent).toContain('3 套')
+    expect(screen.getByTestId('shipment-orders-sets-0').textContent).not.toContain('全完工')
+    expect(screen.getByTestId('shipment-orders-sets-1').textContent).not.toContain('1/3')
 
     // 收货信息与物流类型：`物流类型标签 · 公司`
     expect(screen.getByTestId('shipment-orders-consignee-0').textContent).toContain('肖风伟')
@@ -328,7 +330,7 @@ describe('WorkerShipmentOrdersPage 待出库单列表（issue #7806 P1a）', () 
     expect(rows).toContain('珠江路小区')
     expect(rows).toContain('物流专线')
     expect(rows).toContain('四季安')
-    expect(rows).toContain('3 套（全完工）')
+    expect(rows).toContain('3 套')
     expect(rows).toContain('2026-09-01')
 
     fireEvent.click(screen.getByTestId('shipment-orders-label-print'))
@@ -395,7 +397,7 @@ describe('WorkerShipmentOrdersPage 待出库单列表（issue #7806 P1a）', () 
     fireEvent.click(button)
     expect(mockPrintRows).not.toHaveBeenCalled()
   })
-  // ── 仓位（issue #8678）：详情屏显示「哪一套在哪个仓位」，纸面**不印** ───────────────
+  // ── 订单粒度：不展示各套细节（旧 stock_bins 各套仓位不再上屏，纸面同样没有） ─────────
 
   const BIN_ROW = {
     ...READY_ROW,
@@ -405,36 +407,25 @@ describe('WorkerShipmentOrdersPage 待出库单列表（issue #7806 P1a）', () 
     ],
   }
 
-  it('⑫ 仓位：预览显示每个仓位里是哪几套（服务端下发 stock_bins）', async () => {
+  it('⑫ 不展示各套细节：即使服务端带 stock_bins，预览也不渲染各套套号/仓位明细', async () => {
     mockList.mockResolvedValueOnce(okPage([BIN_ROW]))
     renderPage()
     await screen.findByTestId('shipment-orders-list')
 
     fireEvent.click(screen.getByTestId('shipment-orders-label-0'))
-    const bins = await screen.findByTestId('shipment-orders-label-bins')
-    const text = bins.textContent ?? ''
-    expect(text).toContain('仓位')
-    expect(text).toContain('A-01-03')
-    expect(text).toContain('第 1、2 套')
-    expect(text).toContain('B-02-01')
-    expect(text).toContain('第 3 套')
+    await screen.findByTestId('shipment-orders-label-preview')
+    expect(screen.queryByTestId('shipment-orders-label-bins')).toBeNull()
+    const preview = screen.getByTestId('shipment-orders-label-preview').textContent ?? ''
+    expect(preview).not.toContain('第 1、2 套')
+    expect(preview).not.toContain('第 3 套')
+    expect(preview).toContain('3 套')
   })
 
-  it('⑬ 🔴 仓位只在屏幕上：纸面行清单（buildShipLabelRows）里一格都不许有', async () => {
-    // 用户逐字（2026-11-04）：「可以显示在出库单详情上，不需要打印在标签中」
+  it('⑬ 纸面行清单里也不出现各套仓位 / 套号明细', () => {
     const rows = buildShipLabelRows(BIN_ROW)
     expect(rows.map((row) => row.label)).not.toContain('仓位')
     expect(JSON.stringify(rows)).not.toContain('A-01-03')
     expect(JSON.stringify(rows)).not.toContain('B-02-01')
-  })
-
-  it('⑭ 仓位：服务端没给 / 给空数组 ⇒ 这一段不渲染（不编空仓位）', async () => {
-    mockList.mockResolvedValueOnce(okPage([{ ...READY_ROW, stock_bins: [] }]))
-    renderPage()
-    await screen.findByTestId('shipment-orders-list')
-    fireEvent.click(screen.getByTestId('shipment-orders-label-0'))
-    await screen.findByTestId('shipment-orders-label-preview')
-    expect(screen.queryByTestId('shipment-orders-label-bins')).toBeNull()
   })
 
 })

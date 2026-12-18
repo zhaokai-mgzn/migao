@@ -108,4 +108,25 @@ class FinishedGoodsReadinessServiceTest {
         assertThat(service.allPiecesInStock(order(), TENANT + 1, List.of(stock("s1", "i1")))).isFalse();
         assertThat(service.allPiecesInStock(order(), TENANT, List.of(stock("s1", "i1")))).isFalse();
     }
+
+    @Test
+    @DisplayName("🔴 成品帘守卫三态：有部位码订单 → 全部在库 true / 未全部在库 false；无部位码存量单 → null（不适用）")
+    void finishedCurtainReadyIsTriState() {
+        when(orderItemMapper.selectList(any())).thenReturn(List.of(item("i1"), item("i2")));
+        when(tokenMapper.selectByOrderId(TENANT, "o1"))
+                .thenReturn(List.of(token("s1", "i1"), token("s1", "i2")));
+        when(stockMapper.selectInStockByOrder(TENANT, "o1"))
+                .thenReturn(List.of(stock("s1", "i1"), stock("s1", "i2")));
+
+        FinishedGoodsReadinessService service = service();
+        assertThat(service.finishedCurtainReady(order(), TENANT)).isTrue();
+
+        when(stockMapper.selectInStockByOrder(TENANT, "o1"))
+                .thenReturn(List.of(stock("s1", "i1")));
+        assertThat(service.finishedCurtainReady(order(), TENANT)).isFalse();
+
+        when(tokenMapper.selectByOrderId(TENANT, "o1")).thenReturn(List.of());
+        assertThat(service.finishedCurtainReady(order(), TENANT))
+                .as("无部位码（卖布单 / 存量单）⇒ 不走成品帘全入库判定").isNull();
+    }
 }

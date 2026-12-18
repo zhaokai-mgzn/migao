@@ -26,20 +26,18 @@ import java.util.Map;
  * <p>「发货工人要能看到全部完结的订单列表，即订单内的多套窗帘全完工的数据。支持工人对完工的订单
  * 进行发货标签打印，包含客户的收货信息，走哪个物流/快递方式和公司」</p>
  *
- * <h2>三条判据都**直接消费既有单一实现**（本类不新增任何判据）</h2>
+ * <h2>判据都**直接消费既有单一实现**（本类不新增任何判据）</h2>
  * <table border="1">
  *   <caption>口径来源</caption>
  *   <tr><th>这一行能不能出现在列表里</th><th>判据出处（唯一一份）</th></tr>
  *   <tr><td>订单处于**可发货状态**（{@code confirmed/producing/packed}）</td>
- *       <td>{@link OrderShipmentService#SHIPPABLE_FROM}（与工人发货端点、商家长途**同一份**）</td></tr>
- *   <tr><td>**多套全部完工**（{@code completed_sets == total_sets > 0}）</td>
- *       <td>{@link ProcessingSetReadService#setCompletionByOrderIds}（套级 {@code completed} 的同一份计算）</td></tr>
- *   <tr><td>作业单已完工（发货守卫读的那张单也是它）</td>
- *       <td>活跃加工单 {@code status == 'completed'} —— 与 {@code ProcessingOrderMapper.countCompletedByOrderId}
- *           同白名单（{@code selectActiveByOrderIds} 只回非取消态 + 未软删）</td></tr>
+ *       <td>{@link OrderShipmentService#SHIPPABLE_FROM}（与工人发货端点、商家发货路**同一份**）</td></tr>
+ *   <tr><td>**本单全部成品件已在库**（套 × 部位全部入库；issue #10071 起不再看工序完工）</td>
+ *       <td>{@link FinishedGoodsReadinessService#allPiecesInStock}</td></tr>
  * </table>
- * <p>⇒ <b>「看得见 = 发得出去」</b>：列表就是发货端点会接受的集合，再按「全完工」收窄。
- * 反过来，可见列表里出现一张发不出去的单（或反过来有单可发却不在列表里），都意味着上面三处之一被改了。</p>
+ * <p>⇒ <b>「看得见 = 发得出去」</b>：列表就是发货端点会接受的集合，再按「全部成品入库」收窄。
+ * 列表行按**订单粒度**（多套仍是一行，不展示各套细节）。
+ * 反过来，可见列表里出现一张发不出去的单（或反过来有单可发却不在列表里），都意味着上面两处之一被改了。</p>
  *
  * <h2>为什么**不**包含「无作业单 / 无需报工」的订单</h2>
  * <p>它们的生产**没有可完工的套**（{@code total_sets == 0}），把它算成「全完工」是把
@@ -50,9 +48,8 @@ import java.util.Map;
  * <ul>
  *   <li><b>候选扫描有上限</b>（{@link #CANDIDATE_SCAN_LIMIT}）：响应带
  *       {@code scan.truncated}，**截断不静默**（与 {@code ProductionTodoService} 同纪律）。</li>
- *   <li>「完工」= **套级工序报满**；**不含**商家手工确认、质检结论（质检是另一条面，issue #7162）。</li>
- *   <li>issue #10071 起追加第二条放行路径：本单**全部成品件已打包入库（在库）** ⇒ 可出库，
- *       不再要求全部工序报满 / 加工单 completed（判据 = {@link FinishedGoodsReadinessService}）。</li>
+ *   <li>出库判定只看**本单全部成品件已在库**（{@link FinishedGoodsReadinessService}）；工序是否报满 /
+ *       加工单是否 completed 不再影响出库判定（issue #10071）。</li>
  *   <li>不做关键词筛选 / 分页：本租户同时处于 {@code confirmed/producing/packed} 的单量级是「几十」，
  *       一次全给比翻页更好用（工人现场要的是"今天能发哪些"）；超出扫描上限时按最新在前截断并显式标记。</li>
  * </ul>
@@ -88,10 +85,7 @@ public class WorkerShipmentReadyService {
     private final OrderItemMapper orderItemMapper;
     /** {@code processing_info} 可能是 JSON **字符串**（自定义 {@code @Select} 路径）⇒ 复用既有归一实现。 */
     private final ObjectMapper objectMapper;
-    /**
-     * 成品在库行（issue #8678）：工人端「待出库单详情」要显示**这一单的套在哪几个仓位** ——
-     * 那是拣货的人真正要拿的信息（纸面（50×70 出库单）**不印**：纸是给收货人看的，仓位是给捡货的人看的）。
-     */
+    /** 成品在库行：批量取本单在库行用于「全部成品件已在库」出库判定（issue #10071）。 */
     private final FinishedGoodsStockMapper finishedGoodsStockMapper;
 
     /**
@@ -101,7 +95,7 @@ public class WorkerShipmentReadyService {
     private final FinishedGoodsReadinessService finishedGoodsReadinessService;
 
     /**
-     * 待出库单列表（旧路径：全部套完工 + 作业单已完成；新路径 issue #10071：全部成品件已打包入库）。
+     * 待出库单列表（issue #10071：本单全部成品件已打包入库 ⇒ 可出库；订单内多套仍按**订单粒度**一行）。
      *
      * <pre>
      * {
@@ -110,10 +104,9 @@ public class WorkerShipmentReadyService {
      *     "order_id", "order_no", "status", "status_label", "created_at",
      *     "customer_name", "customer_phone", "customer_address",     // 收货信息（建单时采集，纸面直接可打）
      *     "logistics_type", "logistics_type_label", "logistics_company",
-     *     "total_sets", "completed_sets",
+     *     "total_sets",
      *     "processing_order_no", "remark",
-     *     "curtain_types", "install_community", "install_rooms",  // 安装信息（issue #7856；缺值不下发）
-     *     "stock_bins": [{"bin_code", "sets_text", "set_count"}]  // 在库仓位（issue #8678；**只给屏幕，不入纸**）
+     *     "curtain_types", "install_community", "install_rooms"  // 安装信息（issue #7856；缺值不下发）
      *   }],
      *   "scan": {"limit": 200, "truncated": false}
      * }
@@ -127,8 +120,7 @@ public class WorkerShipmentReadyService {
         }
         Map<String, Map<String, Object>> completion = processingSetReadService.setCompletionByOrderIds(
                 candidates.stream().map(Order::getId).toList(), tenantId);
-        // 成品在库行同时服务两件事：① 出库判定（issue #10071：全部成品件已在库 ⇒ 可出库）
-        // ② 详情仓位展示（issue #8678）⇒ 一次批量取全候选，不为判定另查一遍。
+        // 成品在库行服务出库判定（issue #10071：本单全部成品件已在库 ⇒ 可出库）⇒ 一次批量取全候选。
         Map<String, List<FinishedGoodsStock>> stockByOrder = loadStockByOrder(
                 candidates.stream().map(Order::getId).toList(), tenantId);
 
@@ -136,9 +128,8 @@ public class WorkerShipmentReadyService {
         List<Order> listed = new ArrayList<>();
         for (Order order : candidates) {
             Map<String, Object> sets = completion.get(order.getId());
-            if (!allSetsCompleted(sets)
-                    && !allPiecesInStockForOutbound(order, sets,
-                            stockByOrder.getOrDefault(order.getId(), List.of()), tenantId)) {
+            if (!allPiecesInStockForOutbound(order, sets,
+                    stockByOrder.getOrDefault(order.getId(), List.of()), tenantId)) {
                 continue;
             }
             listed.add(order);
@@ -149,8 +140,7 @@ public class WorkerShipmentReadyService {
                 listed.stream().map(Order::getId).toList(), tenantId);
         for (Order order : listed) {
             items.add(rowView(order, completion.get(order.getId()),
-                    itemsByOrder.getOrDefault(order.getId(), List.of()),
-                    stockByOrder.getOrDefault(order.getId(), List.of())));
+                    itemsByOrder.getOrDefault(order.getId(), List.of())));
         }
 
         Map<String, Object> scan = new LinkedHashMap<>();
@@ -165,30 +155,10 @@ public class WorkerShipmentReadyService {
     }
 
     /**
-     * 「多套全完工」= 有套 + 全部套完工 + 作业单已完工（发货守卫读的那张单）。
+     * 出库判定（issue #10071）：本单全部成品件已完成打包入库（在库）。
      *
-     * <p>三种不满足各自是**不同的事实**，但对外只有一个出口（不进列表）：
-     * 没有套（无作业单）、有套但有没做完的、套都做完了但作业单状态还没跟上（{@code status != completed}
-     * ⇒ 发货端点会拒）—— 最后一种**不放过**：列表里出现一张点了发货会报错的单，比少一张更坏。</p>
-     */
-    private static boolean allSetsCompleted(Map<String, Object> sets) {
-        if (sets == null) {
-            return false;
-        }
-        Object total = sets.get("total_sets");
-        Object completed = sets.get("completed_sets");
-        if (!(total instanceof Integer totalCount) || !(completed instanceof Integer doneCount)) {
-            return false;
-        }
-        return totalCount > 0 && totalCount.equals(doneCount)
-                && "completed".equals(sets.get("processing_order_status"));
-    }
-
-    /**
-     * 新出库判定（issue #10071）：本单全部成品件已完成打包入库（在库）。
-     *
-     * <p>保留旧路径（全部套完工 + 加工单已完成）并行放行；无套订单（没有可出库的成品件）
-     * 不走本路径，维持既有边界。</p>
+     * <p>列表只认这一条路径；工序是否报满 / 加工单是否 completed 不再影响出库判定。
+     * 无套订单（没有可出库的成品件）不走本路径，维持既有边界。</p>
      */
     private boolean allPiecesInStockForOutbound(Order order, Map<String, Object> sets,
                                                 List<FinishedGoodsStock> stockRows, Long tenantId) {
@@ -241,8 +211,7 @@ public class WorkerShipmentReadyService {
      * 也不印孤立的分隔符（{@code /主卧} 这类）。顺序**只由部位序决定**（去重保留首次出现的位置），
      * 不排序 —— 纸面要与加工单上的部位顺序一致，排序就是第二份口径。</p>
      */
-    private Map<String, Object> rowView(Order order, Map<String, Object> sets, List<OrderItem> orderItems,
-                                       List<FinishedGoodsStock> stockRows) {
+    private Map<String, Object> rowView(Order order, Map<String, Object> sets, List<OrderItem> orderItems) {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("order_id", order.getId());
         row.put("order_no", order.getOrderNo());
@@ -257,63 +226,13 @@ public class WorkerShipmentReadyService {
         row.put("logistics_type_label", logisticsTypeLabel(order.getLogisticsType()));
         row.put("logistics_company", order.getLogisticsCompany());
         row.put("total_sets", sets.get("total_sets"));
-        row.put("completed_sets", sets.get("completed_sets"));
         row.put("processing_order_no", sets.get("processing_order_no"));
         row.put("remark", order.getRemark());
         // 安装信息（issue #7856）：服务端拼装好的**展示串**（前端只渲染，缺值不印）。
         putIfPresent(row, "curtain_types", joinDistinct(curtainTypesOf(orderItems)));
         putIfPresent(row, "install_community", OrderInstallInfo.firstCommunity(orderItems, objectMapper));
         putIfPresent(row, "install_rooms", joinDistinct(installRoomsOf(orderItems)));
-        // 仓位（issue #8678）：屏幕详情用，**不进纸**（纸面行清单位于 utils/labels/shipLabel.ts，与这里无关）。
-        putStockBins(row, stockRows);
         return row;
-    }
-
-    /**
-     * 在库行 ⇒ {@code stock_bins}（一个仓位一条：仓位号 + 里面有哪几套）。
-     *
-     * <p>口径：</p>
-     * <ul>
-     *   <li><b>只取 {@code status = 'in_stock'}</b> —— 已发货 / 已释放的仓位不该再叫工人去拿；</li>
-     *   <li><b>没有在库行 ⇒ 不下发这个键</b>（页面印「—」）：0 条与「仓位是空的」是两件事，
-     *       编一个空仓位比不显示更坏；</li>
-     *   <li>仓位号为空的行**丢弃**（告诉工人「去某仓位拿」才是这条信息的全部价值）；</li>
-     *   <li>套号优先 {@code set_no}，缺了退 {@code set_index}（V197 前的老行两者都可能空 ⇒ 只数套数、不编套号）。</li>
-     * </ul>
-     */
-    private void putStockBins(Map<String, Object> row, List<FinishedGoodsStock> stockRows) {
-        if (stockRows == null || stockRows.isEmpty()) {
-            return;
-        }
-        Map<String, List<String>> byBin = new LinkedHashMap<>();
-        Map<String, Integer> countByBin = new LinkedHashMap<>();
-        for (FinishedGoodsStock stock : stockRows) {
-            String binCode = stock == null || stock.getBinCode() == null ? "" : stock.getBinCode().trim();
-            if (binCode.isEmpty()) {
-                continue;
-            }
-            byBin.computeIfAbsent(binCode, key -> new ArrayList<>());
-            countByBin.merge(binCode, 1, Integer::sum);
-            String setLabel = stock.getSetNo() == null ? "" : stock.getSetNo().trim();
-            if (setLabel.isEmpty() && stock.getSetIndex() != null) {
-                setLabel = String.valueOf(stock.getSetIndex());
-            }
-            if (!setLabel.isEmpty() && !byBin.get(binCode).contains(setLabel)) {
-                byBin.get(binCode).add(setLabel);
-            }
-        }
-        if (byBin.isEmpty()) {
-            return;
-        }
-        List<Map<String, Object>> bins = new ArrayList<>();
-        for (Map.Entry<String, List<String>> entry : byBin.entrySet()) {
-            Map<String, Object> bin = new LinkedHashMap<>();
-            bin.put("bin_code", entry.getKey());
-            bin.put("sets_text", String.join("、", entry.getValue()));
-            bin.put("set_count", countByBin.get(entry.getKey()));
-            bins.add(bin);
-        }
-        row.put("stock_bins", bins);
     }
 
     /** 批量取在库行并按订单分组（保持取数序；空集给**可变**表，理由同 {@link #loadOrderItemsByOrder}）。 */

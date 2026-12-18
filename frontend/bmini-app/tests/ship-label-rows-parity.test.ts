@@ -65,7 +65,6 @@ const FULL: ReadyShipmentOrderLike = {
   logistics_type_label: '物流专线',
   logistics_company: '四季安',
   total_sets: 3,
-  completed_sets: 3,
   curtain_types: '布帘/纱帘',
   install_community: '珠江路小区',
   install_rooms: '客厅\n主卧',

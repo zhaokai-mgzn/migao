@@ -7,9 +7,9 @@
  * —— `backend/admin-api/src/main/java/com/migao/admin/controller/WorkerShipmentController.java` 的
  * `@GetMapping("/orders")`（随 #7764 上线），实现 = `WorkerShipmentReadyService.listReadyOrders`。
  *
- * 它只回「**多套全部完工** + 可发货状态（`confirmed/producing/packed`）+ 作业单已完成」的订单，
- * 行内带收货信息与物流方式 / 公司 ⇒ 端侧**只渲染**，不筛、不排序、不补算套数
- * （端侧再算一遍 = 第二份完工口径，与 H5 `/w/` 的那一份迟早分叉）。
+ * 它只回「**本单全部成品已打包入库** + 可发货状态（`confirmed/producing/packed`）」的订单，
+ * 行内带收货信息与物流方式 / 公司，**按订单粒度**返回（多套仍是一行）⇒ 端侧**只渲染**，不筛、不排序、
+ * 不补算套数（端侧再算一遍 = 第二份出库口径，与 H5 `/w/` 的那一份迟早分叉）。
  *
  * ## 三条纪律
  *
@@ -48,9 +48,8 @@ export interface ReadyShipmentOrder {
   /** 物流类型的中文展示名（`快递` / `物流专线`；未采集 ⇒ null，**不猜**） */
   logistics_type_label?: string | null
   logistics_company?: string | null
-  /** 套数：服务端给的读数（`completed_sets === total_sets` 才是「全完工」） */
+  /** 订单总套数（服务端给的读数；不展示各套完工进度） */
   total_sets?: number | null
-  completed_sets?: number | null
   processing_order_no?: string | null
   remark?: string | null
   /** 随货标识（issue #7856，服务端已下发）：帘种，按部位序去重、`/` 连接；缺值 = 成品出库单该行不印 */
@@ -59,15 +58,6 @@ export interface ReadyShipmentOrder {
   install_community?: string | null
   /** 安装位置（可选附注；可多行，缺值 = 该行不印） */
   install_rooms?: string | null
-  /**
-   * 在库仓位（issue #8678）：一个仓位一条 —— **只给详情屏看，不进纸**。
-   * 缺值（还没入库 / 已发货释放仓位）⇒ 页面不显示这一段，不编空仓位。
-   */
-  stock_bins?: Array<{
-    bin_code?: string | null
-    sets_text?: string | null
-    set_count?: number | null
-  }> | null
 }
 
 /** 本次扫描的边界（截断不静默：`truncated=true` 时页面要说明「还有更多单未列出」）。 */

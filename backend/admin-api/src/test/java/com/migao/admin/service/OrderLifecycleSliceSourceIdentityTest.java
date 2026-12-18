@@ -100,15 +100,15 @@ class OrderLifecycleSliceSourceIdentityTest {
                         + "                orderItemMapper, processingOrderMapper, objectMapper, order);",
                 "        return OrderShipGuard.isProcessingReadyForShip(\n"
                         + "                orderItemMapper, processingOrderMapper, objectMapper, order,\n"
-                        + "                finishedGoodsReadinessService != null\n"
-                        + "                        && finishedGoodsReadinessService.allPiecesInStock(order, order.getTenantId()));"));
+                        + "                finishedGoodsReadinessService == null ? null\n"
+                        + "                        : finishedGoodsReadinessService.finishedCurtainReady(order, order.getTenantId()));"));
         QUALIFICATIONS.put("void assertProcessingCompletedBeforeShip(", Map.of(
                 "        OrderShipGuard.assertProcessingCompletedBeforeShip(\n"
                         + "                orderItemMapper, processingOrderMapper, objectMapper, order);",
                 "        OrderShipGuard.assertProcessingCompletedBeforeShip(\n"
                         + "                orderItemMapper, processingOrderMapper, objectMapper, order,\n"
-                        + "                finishedGoodsReadinessService != null\n"
-                        + "                        && finishedGoodsReadinessService.allPiecesInStock(order, order.getTenantId()));"));
+                        + "                finishedGoodsReadinessService == null ? null\n"
+                        + "                        : finishedGoodsReadinessService.finishedCurtainReady(order, order.getTenantId()));"));
     }
 
     /** 事务注解必须逐字跟着方法走（搬走 5 条，一条不多一条不少）。 */

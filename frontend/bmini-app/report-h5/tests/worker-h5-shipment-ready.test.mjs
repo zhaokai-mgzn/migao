@@ -67,12 +67,13 @@ const HALF_ROW = { ...READY_ROW, order_id: 'o-2', order_no: '0901-000085', total
 
 // ── ① 列表：服务端说什么就渲染什么（前端不筛、不补算） ─────────────────────────────
 
-test('列表渲染服务端给的行：半完工行不得被补成「全完工」，也不得被前端自己丢掉', () => {
+test('列表渲染服务端给的行：每单一行，套数只显示订单套数（不显示各套完工进度）', () => {
   const html = renderReadyOrders({ items: [READY_ROW, HALF_ROW], scan: { limit: 200, truncated: false } })
   assert.match(html, /id="wh5-ready-0"/)
-  assert.match(html, /id="wh5-ready-1"/, '前端把服务端给的第二行丢了（等于在前端重做了一遍筛选）')
-  assert.match(html, /3 套（全完工）/, '全完工那一行要明说全完工')
-  assert.match(html, /1\/3 套/, '半完工行要照实说 1/3，不能显示成「全完工」')
+  assert.match(html, /id="wh5-ready-1"/, '前端把服务端给的第二行丢了（等于在前端重筛选）')
+  assert.match(html, /3 套/)
+  assert.ok(!html.includes('全完工'), '列表不得展示各套完工结论')
+  assert.ok(!html.includes('1/3 套'), '列表不得展示各套完工进度')
   assert.match(html, /待出库 2 单/, '计数取服务端给的 items.length')
 })
 
@@ -113,7 +114,7 @@ test('标签行序与字段面：订单号 / 收货人 / 电话 / 地址 / 物�
   assert.ok(!rows.some((r) => r.label === '物流方式'), '「物流方式」是发货方式的专名，两端不得共用一个词')
   assert.equal(rows[5].value, '四季安')
   assert.equal(rows[6].value, '2026-09-01', '下单日期 = 服务端 created_at 按业务时区的 YYYY-MM-DD（issue #7786）')
-  assert.equal(rows[7].value, '3 套（全完工）')
+  assert.equal(rows[7].value, '3 套')
   // 🔴 信息不重复：客户 = 收货人（同一列），不得印两遍（§31 P2）
   assert.equal(rows.filter((r) => r.value === '肖风伟').length, 1, '「客户」与「收货人」是同一列，印两遍只是白吃版面')
   assert.ok(!rows.some((r) => r.label === '客户'), '不得再有「客户」行')
@@ -176,9 +177,9 @@ test('下单日期缺值 / 坏值 ⇒ `—`（不猜今天、不印 Invalid Date
   }
 })
 
-test('半完工的套数照实印（纸面也不补算）', () => {
+test('套数只印订单总套数（不展示各套完工进度）', () => {
   const rows = buildShipLabelRows(HALF_ROW)
-  assert.equal(rows.find((r) => r.key === 'sets').value, '1/3 套')
+  assert.equal(rows.find((r) => r.key === 'sets').value, '3 套')
 })
 
 test('成品出库单 HTML：抬头 + 每行稳定 data-label-key（纸面判据按 key 取，不按文案）', () => {
@@ -202,7 +203,7 @@ test('列表行内动作叫「出库单」，纸面 = 整套出库单（一单�
   assert.ok(!html.includes('>发货联<'), '旧动作名必须退场')
   assert.ok(!html.includes('>发货标签<'), '更旧的动作名不得复活')
   // 整套 = 纸面自己读得到「共 N 套」，不必回列表核对
-  assert.match(renderShipLabel(READY_ROW), /3 套（全完工）/)
+  assert.match(renderShipLabel(READY_ROW), /3 套/)
 })
 
 // ── ③ 纸型：单一真值 + 类级守卫 ────────────────────────────────────────────────
