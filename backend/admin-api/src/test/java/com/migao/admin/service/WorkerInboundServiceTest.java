@@ -406,6 +406,8 @@ class WorkerInboundServiceTest {
             assertThat(resp.getModelNo()).isEqualTo("2659-4");
             // 唯一候选 ⇒ 前端预选（页面仍要工人勾「我确认」，§6.5 不动）
             assertThat(resp.getSkuMatches()).hasSize(1);
+            // issue #10096：工人端「货号」展示商品货号（products.sku_code = 2659），不是规格编码 2659-04-28
+            assertThat(resp.getSkuMatches().get(0).getProductCode()).isEqualTo(REAL_PRODUCT_SKU_CODE);
             assertThat(resp.getSkuMatches().get(0).getSkuCode()).isEqualTo("2659-04-28");
             assertThat(resp.getSkuMatches().get(0).getDoorWidth()).isEqualTo("2.8");
             // 门幅是**默认值**补的 ⇒ 服务端如实标出（页面用陈述句说明，不猜也不惊）

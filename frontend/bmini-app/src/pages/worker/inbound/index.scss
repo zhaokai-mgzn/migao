@@ -71,3 +71,22 @@
     }
   }
 }
+
+/* 已选货号卡片（issue #10096）：按「货号 / 颜色 / 门幅」给人核对，替代裸 SKU 编码 */
+.admin-sku-card {
+  margin: 8px 0;
+  padding: 16px 20px;
+  border: 1px solid $border-color;
+  border-radius: $radius-md;
+  background: $bg-secondary;
+}
+
+/* 「换一个货号」入口：手指点得中（≥ 88 设计 px 高） */
+.admin-sku-change {
+  display: flex;
+  align-items: center;
+  min-height: 72px;
+  margin: 0 0 8px;
+  font-size: 28px;
+  color: $primary-color;
+}

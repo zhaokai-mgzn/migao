@@ -5,6 +5,13 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 拍照入库确认页：已选货号按「货号 / 颜色 / 门幅」展示、可手动更换，去掉逐格推导文字（2026-12-18，issue #10096）
+
+- 现场（手持标签机）：确认页只写「已选货号：2659-08-28」，操作员看不懂也不确定对不对；上方「系统读到的内容」逐格列表与推导长句占掉大半屏。
+- 现在已选货号卡片按商品货号展示「货号 2659 · 颜色 月落雾灰 · 门幅 2.8」（不再是规格编码 2659-08-28），缺的字段写「未填」；服务端 `WorkerInboundSkuMatch` 同步补 `productCode`（products.sku_code）；唯一命中 / 多命中 / 零命中都可点「换一个货号 / 搜索已有货号」模糊搜索并改选（选中前不建单、不过账）。
+- 确认页不再渲染逐格识别字段、门幅推导长句与识别过程提示；标题只留「识别完成，请核对」，必要输入与「我确认」流程不变。
+- 判据：`frontend/bmini-app/tests/worker-inbound-page.test.tsx`（C10 / C12 / C13 / C19）、`frontend/bmini-app/tests/inbound-sku-gate.test.ts`、`frontend/bmini-app/tests/worker-copy-plain-text-guard.test.ts`。
+
 ### 工人端左上角「返回」按钮在手持标签机上不再挤在一起（2026-12-18，issue #10089）
 
 - 手持标签机（WebView Chrome 83）不支持 flex `gap`，`‹` 与「返回」挤在一起；改为 chevron 的 `margin-right: 4px` 兜底，并给两段文字固定 `display: block` / 行高，垂直对齐稳定。
