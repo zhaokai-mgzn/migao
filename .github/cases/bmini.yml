@@ -2596,11 +2596,13 @@ cases:
       - "判据 6·入口台账：报工页两条真入口（外扫 frontend/bmini-app/src/app.tsx / 端内 frontend/bmini-app/src/components/WorkerScanBar.tsx）都登记且静态可证。执行点 = frontend/bmini-app/tests/page-entry-reachability.test.ts"
       - "判据 7·终端统一扫码（issue #10069；issue #10081 起终端不摆悬浮扫一扫）：生意管家 Android 终端内 `canUseNativeScan()` 识别终端桥 `scan.camera`（含桥晚于首帧注入时的 `migao-terminal-ready` 重算），页面自有的扫一扫入口（裁高/精裁/质检）经桥 `scanCode` 调原生相机、结果回传后走同一 `resolveScanLanding` 落 `REPORT_PAGE_ROUTE?t=<码>`；终端顶部工具栏已有扫码 ⇒ 悬浮「扫一扫」在终端不渲染（见判据 8）；终端内报工页与裁高/精裁/质检读面不渲染手输码入口。执行点 = frontend/bmini-app/tests/worker-scanbar.test.tsx ⑬~⑰ + frontend/bmini-app/tests/worker-report-page.test.tsx ⓪ + frontend/bmini-app/tests/worker-cut-calc-page.test.tsx「终端内扫码」"
       - "判据 8·悬浮「扫一扫」更小且可拖拽（issue #10081）：按钮尺寸小于旧版（136×88 设计 px）、按住可拖拽移动（鼠标/触摸）且不越出视口、拖拽松手不误触发扫码、轻点仍正常扫码；报工页不再渲染重复的「再扫一张」按钮（data-testid=worker-report-rescan 移除）；生意管家终端顶部工具栏已有扫码 ⇒ 终端内不渲染悬浮钮（小程序 / 微信 H5 非终端仍渲染）。执行点 = frontend/bmini-app/tests/worker-scanbar.test.tsx ⑫~⑰ + tests/e2e/specs/bmini/bmini-worker-scan-report.spec.ts ③"
+      - "判据 9·补打页终端内入口（issue #10106）：生意管家终端内「拍照补打标签」页的主入口 = 原生实时扫码（桥 `scanCode`，`hasTerminalCameraScan()` 为真，自动对焦 + 可当场展平标签）→ 扫到的文本走同一 `classifyScannedCode` 码空间门禁 → 查详情；不再渲染系统相机静态照 + jsQR 照片步骤（真机实测该路径 3/3 解不出卷曲/虚焦的 19mm 二维码）。非终端浏览器保持原照片路径与手输入口；扫到 `/s/` 洗水码不查入库详情；扫码取消静默、失败给可行动提示。执行点 = frontend/bmini-app/tests/worker-reprint-page.test.tsx T1~T4"
     skip_reason: "[backend-contract] 确定性前端 / 后端契约（jest + JUnit），非 LLM 行为，不进入 agent-eval 冒烟；微信后台 A 档规则属用户侧配置，不在本用例内"
-    merge_log: "2026-12-17 新增（issue #10022）：用户现场截图（微信扫出来是 H5 浏览器页）⇒ 扫码收回小程序端内顶部常驻；报工页展示全量工序（反转 2026-10-28 #7965 的展示收窄）；报工成功 / 失败强提示；同时修正 A 档文档的生产域名（app.cytda.com）并补 /o/ 规则。2026-12-18 修订（issue #10063）：用户改判扫码入口为右下角悬浮「扫一扫」并覆盖全部工人页（裁高计算页除外），报工页入口屏的内置扫码按钮收口为单一悬浮入口。2026-12-18 修订（issue #10069）：终端 WebView 也接入统一扫码（终端桥 `scanCode`），终端内报工页去掉手输码。2026-12-18 修订（issue #10081）：悬浮「扫一扫」再缩小并支持拖拽移动，报工页移除与悬浮钮重复的「再扫一张」按钮。"
+    merge_log: "2026-12-17 新增（issue #10022）：用户现场截图（微信扫出来是 H5 浏览器页）⇒ 扫码收回小程序端内顶部常驻；报工页展示全量工序（反转 2026-10-28 #7965 的展示收窄）；报工成功 / 失败强提示；同时修正 A 档文档的生产域名（app.cytda.com）并补 /o/ 规则。2026-12-18 修订（issue #10063）：用户改判扫码入口为右下角悬浮「扫一扫」并覆盖全部工人页（裁高计算页除外），报工页入口屏的内置扫码按钮收口为单一悬浮入口。2026-12-18 修订（issue #10069）：终端 WebView 也接入统一扫码（终端桥 `scanCode`），终端内报工页去掉手输码。2026-12-18 修订（issue #10081）：悬浮「扫一扫」再缩小并支持拖拽移动，报工页移除与悬浮钮重复的「再扫一张」按钮。2026-12-18 修订（issue #10106）：拍照补打在终端内改走原生实时扫码（静态照 + jsQR 在真机卷曲/虚焦照片上全失败），非终端浏览器保持原照片路径。"
     traces:
       tests:
         - "frontend/bmini-app/tests/worker-scanbar.test.tsx"
+        - "frontend/bmini-app/tests/worker-reprint-page.test.tsx"
         - "frontend/bmini-app/tests/report-overview.test.ts"
         - "frontend/bmini-app/tests/report-state.test.ts"
         - "frontend/bmini-app/tests/worker-report-page.test.tsx"

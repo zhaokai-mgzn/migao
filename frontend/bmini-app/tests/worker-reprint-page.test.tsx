@@ -1,4 +1,4 @@
-// case_ids: BM-023, BM-024, BM-026, BM-051
+// case_ids: BM-023, BM-024, BM-026, BM-051, BM-078
 /**
  * 工人**拍照补打**页的行为判据（issue #5640；验收判据 2~11）
  *
@@ -37,6 +37,15 @@ jest.mock('../src/utils/inbound/barcodeDecode', () => ({
     source: 'h5-dom-canvas',
     hint: '',
   })),
+}))
+
+jest.mock('../src/utils/platform', () => {
+  const actual = jest.requireActual('../src/utils/platform')
+  return { ...actual, hasTerminalCameraScan: jest.fn(() => false) }
+})
+
+jest.mock('../src/utils/nativeScan', () => ({
+  scanCode: jest.fn(),
 }))
 
 jest.mock('../src/utils/inbound/lpapiTransport', () => ({
@@ -96,6 +105,8 @@ import { hasWorkerSession } from '../src/utils/workerSession'
 import { decodeBarcodeFromPhoto } from '../src/utils/inbound/barcodeDecode'
 import { PRINT_FAILURE_HINTS, PRINT_READY_HINT } from '../src/utils/inbound/printCapability'
 import { isValidShortCode } from '../src/utils/inbound/shortCode'
+import { hasTerminalCameraScan } from '../src/utils/platform'
+import { scanCode } from '../src/utils/nativeScan'
 import {
   getInboundLabel,
   recordInboundLabelPrint,
@@ -111,6 +122,8 @@ const mockGetLabel = getInboundLabel as jest.Mock
 const mockRecordPrint = recordInboundLabelPrint as jest.Mock
 const mockRecognize = recognizeInbound as jest.Mock
 const mockUploadPhoto = uploadInboundPhoto as jest.Mock
+const mockHasTerminalCameraScan = hasTerminalCameraScan as jest.Mock
+const mockScanCode = scanCode as jest.Mock
 
 const VIEW = {
   shortCode: 'ABCD0234',
@@ -161,6 +174,8 @@ describe('工人拍照补打页', () => {
       hint: '',
     })
     mockGetLabel.mockResolvedValue({ success: true, message: '', data: VIEW })
+    mockHasTerminalCameraScan.mockReturnValue(false)
+    mockScanCode.mockReset()
     setPrintEnv({ ios: false })
   })
 
@@ -391,6 +406,66 @@ describe('工人拍照补打页', () => {
  * | R3 | 别域名 / 纯文本 / 空值 ⇒ 明确提示（`foreign` / `invalid-input`），都不查详情 | 静默当没有参数 ⇒ 红 |
  * | R4 | 未登录 ⇒ **不消费**（不拿 401 当"查无此单"），登录入口照给 | 无 session 也发请求 ⇒ 红 |
  */
+describe('终端内补打：入口走原生实时扫码（issue #10106）', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+    printLog.length = 0
+    process.env.TARO_ENV = 'h5'
+    mockHasWorkerSession.mockReturnValue(true)
+    mockDecode.mockResolvedValue({ text: 'https://app.migaozn.com/i/ABCD0234', source: 'h5-dom-canvas', hint: '' })
+    mockGetLabel.mockResolvedValue({ success: true, message: '', data: VIEW })
+    mockHasTerminalCameraScan.mockReturnValue(true)
+    mockScanCode.mockReset()
+    setPrintEnv({ ios: false })
+  })
+
+  it('T1 终端内：拍照入口换成「扫一扫标签上的二维码」，不再渲染系统相机照片流程', () => {
+    render(<WorkerReprintPage />)
+    expect(screen.getByTestId('reprint-scan')).toBeTruthy()
+    expect(screen.queryByTestId('reprint-pick')).toBeNull()
+    expect(screen.queryByTestId('reprint-recognize')).toBeNull()
+    expect(screen.getByTestId('reprint-step-photo').textContent).toContain('扫一扫')
+    expect(screen.getByTestId('reprint-step-photo').textContent).toContain('手输编号')
+  })
+
+  it('T2 终端扫到 /i/<短码> ⇒ 走同一码空间门禁并查详情（不读照片；0 次 LLM）', async () => {
+    mockScanCode.mockResolvedValueOnce({ result: 'https://app.migaozn.com/i/ABCD0234' })
+    render(<WorkerReprintPage />)
+    fireEvent.click(screen.getByTestId('reprint-scan'))
+    await waitFor(() => expect(screen.getByTestId('reprint-step-detail')).toBeTruthy())
+    expect(mockScanCode).toHaveBeenCalled()
+    expect(mockGetLabel).toHaveBeenCalledWith('ABCD0234')
+    expect(mockChooseImage).not.toHaveBeenCalled()
+    expect(mockDecode).not.toHaveBeenCalled()
+    expect(mockRecognize).not.toHaveBeenCalled()
+    expect(mockUploadPhoto).not.toHaveBeenCalled()
+  })
+
+  it('T3 终端扫到洗水码 /s/<短码> ⇒ 走码空间门禁说清不是入库标签，一次都不查详情', async () => {
+    mockScanCode.mockResolvedValueOnce({ result: 'https://app.migaozn.com/s/7K3M9QP2' })
+    render(<WorkerReprintPage />)
+    fireEvent.click(screen.getByTestId('reprint-scan'))
+    await waitFor(() => expect(screen.getByTestId('reprint-wash-code')).toBeTruthy())
+    expect(screen.getByTestId('reprint-wash-code').textContent).toContain('水洗唛')
+    expect(mockGetLabel).not.toHaveBeenCalled()
+  })
+
+  it('T4 终端扫码取消 ⇒ 静默（不报错、不查详情）；失败 ⇒ 可行动提示且不查详情', async () => {
+    mockScanCode.mockRejectedValueOnce({ errMsg: 'scanCode:fail cancel' })
+    render(<WorkerReprintPage />)
+    fireEvent.click(screen.getByTestId('reprint-scan'))
+    await waitFor(() => expect(mockScanCode).toHaveBeenCalledTimes(1))
+    expect(screen.queryByTestId('reprint-error')).toBeNull()
+    expect(mockGetLabel).not.toHaveBeenCalled()
+
+    mockScanCode.mockRejectedValueOnce({ errMsg: 'scanCode:fail boom' })
+    fireEvent.click(screen.getByTestId('reprint-scan'))
+    await waitFor(() => expect(screen.getByTestId('reprint-error')).toBeTruthy())
+    expect(screen.getByTestId('reprint-error').textContent).toMatch(/重试|手输/)
+    expect(mockGetLabel).not.toHaveBeenCalled()
+  })
+})
+
 describe('落地页深链的页面侧（`?code=` 被消费且按码空间分流）', () => {
   const mockTaroCurrent = Taro.getCurrentInstance as jest.Mock
 
