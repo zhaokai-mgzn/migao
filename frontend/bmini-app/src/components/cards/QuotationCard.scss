@@ -23,7 +23,7 @@
 }
 
 .quotation-card__header-sub {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #b8aa94;
 }
 
@@ -46,7 +46,7 @@
 
 .quotation-card__row-detail {
   flex: 1;
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #b8aa94;
   overflow: hidden;
   white-space: nowrap;
@@ -67,7 +67,7 @@
 
 .quotation-card__spec-title {
   display: block;
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 600;
   color: #7e6f57;
   padding-bottom: 6rpx;
@@ -82,13 +82,13 @@
 .quotation-card__spec-label {
   width: 160rpx;
   flex-shrink: 0;
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #b8aa94;
 }
 
 .quotation-card__spec-value {
   flex: 1;
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #484036;
   word-break: break-all;
 }
@@ -126,7 +126,7 @@
 
 .quotation-card__note {
   display: block;
-  font-size: 20rpx;
+  font-size: 24rpx;
   color: #b8aa94;
   padding-bottom: 8rpx;
 }

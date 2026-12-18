@@ -430,7 +430,7 @@ export default function LoginPage() {
         <Button
           className={`login-btn ${submitting ? 'login-btn--loading' : ''}`}
           loading={submitting}
-          disabled={submitting}
+          disabled={submitting ? true : undefined}
           onClick={handleSubmit}
         >
           {submitting ? '登录中...' : '登录'}

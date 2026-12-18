@@ -514,7 +514,7 @@ export default function WorkerReportPage() {
           <Button
             className='worker-report__ghost'
             data-testid='worker-report-manual-submit'
-            disabled={busy || manual.trim() === ''}
+            disabled={busy || manual.trim() === '' ? true : undefined}
             onClick={() => {
               void resolve(manual)
             }}
@@ -566,7 +566,7 @@ export default function WorkerReportPage() {
 
       {state.mode === 'main' && state.view ? (
         <View className='worker-report__card' data-testid='worker-report-card'>
-          <Text className='worker-report__set' data-testid='worker-report-title'>
+          <Text className='worker-report__set-title' data-testid='worker-report-title'>
             {titleText(state.view)}
           </Text>
           <Text className='worker-report__line' data-testid='worker-report-kind'>
@@ -713,7 +713,7 @@ export default function WorkerReportPage() {
             <Button
               className='worker-report__primary'
               data-testid='worker-report-submit'
-              disabled={state.submitting}
+              disabled={state.submitting ? true : undefined}
               onClick={() => {
                 void submit()
               }}
@@ -787,7 +787,7 @@ export default function WorkerReportPage() {
 
       {state.finishedInbound ? (
         <View className='worker-report__finished' data-testid='worker-report-finished-inbound'>
-          <Text className='worker-report__set' data-testid='worker-report-finished-bin'>
+          <Text className='worker-report__set-title' data-testid='worker-report-finished-bin'>
             成品入库 · 仓位 {finishedInboundBinText(state.finishedInbound)}
           </Text>
           <Text className='worker-report__line' data-testid='worker-report-finished-quality'>
@@ -814,7 +814,7 @@ export default function WorkerReportPage() {
           <Button
             className='worker-report__primary'
             data-testid='worker-report-finished-print'
-            disabled={!printCapability.ok || printBusy}
+            disabled={!printCapability.ok || printBusy ? true : undefined}
             onClick={() => {
               void printFinishedLabel()
             }}

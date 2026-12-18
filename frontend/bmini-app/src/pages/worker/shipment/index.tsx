@@ -305,7 +305,7 @@ export default function WorkerShipmentPage() {
         {phase === 'review' && draft && (
           <>
             <View className='admin-card' data-testid='shipment-review'>
-              <Text className='admin-card__title'>① 定位订单</Text>
+              <Text className='admin-card__title'>② 定位订单</Text>
               <Text className='admin-card__label'>订单号</Text>
               <Input
                 className='admin-input'
@@ -366,7 +366,7 @@ export default function WorkerShipmentPage() {
             </View>
 
             <View className='admin-card' data-testid='shipment-fields'>
-              <Text className='admin-card__title'>② 核对发货信息</Text>
+              <Text className='admin-card__title'>③ 核对发货信息</Text>
 
               <Text className='admin-card__label'>商品名称（可不填）</Text>
               <Input

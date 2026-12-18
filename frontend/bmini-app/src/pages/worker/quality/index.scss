@@ -52,7 +52,6 @@
   &__head {
     display: flex;
     align-items: baseline;
-    gap: 16px;
   }
 
   &__piece {
@@ -65,6 +64,7 @@
 
   &__state {
     flex: 0 0 auto;
+    margin-left: 16px;
     font-size: 26px;
     font-weight: 600;
     color: $warning-color;
@@ -97,7 +97,6 @@
   &__record-top {
     display: flex;
     align-items: baseline;
-    gap: 16px;
   }
 
   &__label {
@@ -107,6 +106,7 @@
   }
 
   &__time {
+    margin-left: 16px;
     font-size: 24px;
     color: $text-secondary;
   }

@@ -186,4 +186,6 @@ export const H5_API_OUTLET_LEDGER: Record<string, string> = {
     'h5 打不开小程序侧的《隐私保护指引》：降级为说明弹窗（PRIVACY_CONTRACT_UNAVAILABLE_HINT，指路微信「···」→「隐私保护指引」），不留一个点了没反应的死链',
   createOffscreenCanvas:
     'h5 不调用它（未实现的 stub）：拍照入库的**本机解码**在 h5 走 <img> + canvas 取像素，只有小程序端才用它；小程序端取不到像素时明说「已改用服务端识别」（src/utils/inbound/barcodeDecode.ts 的平台分支）',
+  getMenuButtonBoundingClientRect:
+    'h5 没有微信胶囊：不预留右侧让位（聊天页只在非 h5 读取该矩形，h5 保持 0 内缩）',
 }

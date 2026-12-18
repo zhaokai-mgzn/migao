@@ -159,7 +159,7 @@ export default function WorkerLoginForm({ onSubmit, onSuccess }: WorkerLoginForm
         className='worker-login-form__submit'
         data-testid='worker-login-submit'
         loading={submitting}
-        disabled={submitting}
+        disabled={submitting ? true : undefined}
         onClick={submit}
       >
         {WORKER_LOGIN_SUBMIT_TEXT}

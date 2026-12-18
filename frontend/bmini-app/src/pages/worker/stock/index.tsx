@@ -231,6 +231,12 @@ export default function WorkerStockPage() {
   if (!workerReady || phase === 'unauthorized') {
     return (
       <View className='worker-stock'>
+        <View className='worker-stock__header'>
+          <WorkerBackLink />
+          <View className='worker-stock__heading'>
+            <Text className='worker-stock__title'>库存修正</Text>
+          </View>
+        </View>
         <View className='worker-stock__gate' data-testid='worker-stock-gate'>
           <Text className='worker-stock__gate-text'>{STOCK_WORKER_LOGIN_REQUIRED}</Text>
           <Button
@@ -271,7 +277,7 @@ export default function WorkerStockPage() {
         <Button
           className='worker-stock__search-button'
           data-testid='worker-stock-search'
-          disabled={busy}
+          disabled={busy ? true : undefined}
           onClick={() => void runSearch(keyword)}
         >
           查询
@@ -390,7 +396,7 @@ export default function WorkerStockPage() {
           <Button
             className='worker-stock__submit'
             data-testid='worker-stock-submit'
-            disabled={busy}
+            disabled={busy ? true : undefined}
             onClick={() => void submit()}
           >
             提交修正

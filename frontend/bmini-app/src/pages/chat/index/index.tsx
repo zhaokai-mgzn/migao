@@ -5,6 +5,7 @@ import { useChatStore } from '../../../store/chatStore'
 import { useAuthStore } from '../../../store/authStore'
 import { buildBrandSubtitle, buildBotName } from '../../../utils/brand'
 import { hasLandingIntent } from '../../../utils/inbound/deepLink'
+import { isH5 } from '../../../utils/platform'
 // 商家面身份护栏（issue #6567）：纯工人设备打开本页 ⇒ 送回工人工作台
 import { isWorkerOnlyDevice, merchantEntryTarget, useMerchantSurfaceGuard } from '../../../utils/roleGuard'
 import { consumeWorkerLanding } from '../../../utils/qrLogin'
@@ -42,8 +43,9 @@ export default function ChatPage() {
 
   const { isLoggedIn, checkAuth, user } = useAuthStore()
 
-  // 状态栏高度（自定义导航栏需要）
+  // 状态栏高度（自定义导航栏需要）+ 右上角胶囊让位（issue #10115 审计）
   const [statusBarHeight, setStatusBarHeight] = useState(20)
+  const [menuInset, setMenuInset] = useState(0)
 
   // 黄金策唤出能力位（issue #5642 功能⑤）：**只**取服务端 `capabilities.mibaoChat`
   // —— 前端不判任何权限码（哪些码算管理员是服务端单一真值，改一处即 h5 与 admin-web 同步）。
@@ -72,6 +74,13 @@ export default function ChatPage() {
     try {
       const info = Taro.getSystemInfoSync()
       setStatusBarHeight(info.statusBarHeight || 20)
+      const rect =
+        !isH5() && typeof Taro.getMenuButtonBoundingClientRect === 'function'
+          ? Taro.getMenuButtonBoundingClientRect()
+          : null
+      if (rect && rect.left && info.windowWidth) {
+        setMenuInset(Math.max(0, info.windowWidth - rect.left + 8))
+      }
     } catch {}
   }, [])
 
@@ -183,7 +192,7 @@ export default function ChatPage() {
   const showQuickActions = messages.length === 0 && !isStreaming && !isLoadingMessages
 
   return (
-    <View className='chat-page' style={{ paddingTop: statusBarHeight }}>
+    <View className='chat-page'>
       {/* 自定义导航栏：深蓝渐变品牌头（issue #7265 起可向上折叠，把空间让给对话正文） */}
       <ChatHeader
         botName={buildBotName(user?.botName)}
@@ -191,6 +200,8 @@ export default function ChatPage() {
         collapsed={headerCollapsed}
         onToggle={toggleHeader}
         onNewChat={handleNewChat}
+        statusBarHeight={statusBarHeight}
+        menuInset={menuInset}
       />
 
       {/* AI 生成内容常驻提示（微信「深度合成-AI问答」类目要求 + 《标识办法》2025-09-01） */}

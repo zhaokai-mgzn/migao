@@ -16,16 +16,21 @@
   &__header {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    // 列方向默认 align-items: stretch 会把返回按钮拉成整行宽（issue #10115 截图实测）⇒ 显式左对齐
+    align-items: flex-start;
   }
 
   &__title {
+    display: block;
+    margin-top: 12px;
     font-size: 40px;
     font-weight: 700;
     color: $text-primary;
   }
 
   &__worker {
+    display: block;
+    margin-top: 4px;
     font-size: 26px;
     color: $text-secondary;
   }
@@ -107,6 +112,11 @@
   &__ghost {
     background: #f2ede5;
     color: $primary-color;
+
+    &[disabled] {
+      color: $text-secondary;
+      opacity: 0.7;
+    }
   }
 
   &__input {
@@ -125,7 +135,8 @@
     color: $text-secondary;
   }
 
-  &__set {
+  &__set-title {
+    display: block;
     font-size: 38px;
     font-weight: 700;
     color: $text-primary;
@@ -165,13 +176,16 @@
   &__worktype {
     display: flex;
     flex-wrap: wrap;
-    gap: 12px;
     align-items: center;
   }
 
   &__set,
   &__position,
   &__choice {
+    // Taro Button 默认 width:100% ⇒ 候选按钮不显式 width:auto 会变成整行堆叠（issue #10115 审计）
+    width: auto;
+    flex: 0 0 auto;
+    margin: 0 12px 12px 0;
     min-height: 88px;
     line-height: 88px;
     padding: 0 24px;
@@ -307,12 +321,15 @@
   }
 
   &__overview-op {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
     min-width: 0;
     font-size: 28px;
     font-weight: 600;
     line-height: 1.35;
     white-space: nowrap;
+    // 长工序名截断而不是溢出压到数字列（issue #10115 审计）
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   &__overview-mine {
@@ -337,12 +354,15 @@
   }
 
   &__overview-workers {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    min-width: 0;
     margin-left: 8px;
     color: $text-secondary;
     font-size: 24px;
     line-height: 1.35;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   &__overview-qty,

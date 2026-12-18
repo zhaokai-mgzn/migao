@@ -70,11 +70,11 @@
   &__tabs {
     display: flex;
     flex-wrap: wrap;
-    gap: 16px;
-    margin: 16px 0;
+    margin: 16px 0 0;
   }
 
   &__tab {
+    margin: 0 16px 16px 0;
     width: auto;
     min-height: 72px;
     line-height: 72px;
@@ -90,7 +90,6 @@
   &__row {
     display: flex;
     align-items: flex-start;
-    gap: 16px;
     padding: 6px 0;
     font-size: 26px;
     line-height: 1.5;
@@ -98,6 +97,7 @@
 
   &__label {
     flex: 0 0 200px;
+    margin-right: 16px;
     color: $text-secondary;
   }
 

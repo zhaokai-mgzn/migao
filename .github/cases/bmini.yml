@@ -2261,18 +2261,21 @@ cases:
     truths_ref:
       - frontend-fix.no-api-change
     user_inputs:
-      - "工人在手机上点进「待出库单」「拍照入库」「我的计件」等子页后，想回工作台：点页头左上角的「‹ 返回」就回去（不用靠手势、不用杀掉重进）。若是扫码/短链直接打开的子页（没有上一页），同一个按钮回到工人工作台。"
+      - "工人在手机上点进「待出库单」「拍照入库」「我的计件」等子页后，想回工作台：点页头左上角的「返回」按钮就回去（不用靠手势、不用杀掉重进）。若是扫码/短链直接打开的子页（没有上一页），同一个按钮回到工人工作台。"
     expectations:
       - tool: direct_reply
     data_checks:
       - "判据 1·有上一页 ⇒ Taro.navigateBack({delta:1})，且**不**调 reLaunch。红证：改成无条件 reLaunch ⇒ frontend/bmini-app/tests/worker-back-link.test.tsx 判据①红"
       - "判据 2·🔴 没有历史（扫码短链 / 直接打开子页 / 终端冷启动落到子页）⇒ reLaunch 到 /pages/worker/home/index，**不静默失败**。红证：去掉兜底只调 navigateBack ⇒ 判据②红"
       - "判据 3·🔴 类级：src/pages/worker/* 的每个子页（除 home / login）都必须挂 `<WorkerBackLink />` —— 新增子页忘挂 ⇒ 判据③红"
+      - "判据 4·**返回按钮更明显、稍大**（issue #10115）：白底 + 主色描边/主色字、min-height 88 设计 px、CSS 箭头 + 加粗文字；不得只靠 flex gap（WebView 83）；报工页头为 flex 列时必须 align-items:flex-start，不能把返回按钮横向拉满。红证：改回小胶囊/去掉描边/退回字体字形/去掉 align-items ⇒ frontend/bmini-app/tests/worker-back-link.test.tsx ④⑤⑥ 红"
+      - "判据 5·**全量 UI 审计类级守卫**（issue #10115）：Taro Button 的 disabled 只在真禁用时传 true（H5 的 disabled=\"false\" 会命中 [disabled] 样式导致白底白字）；报工页标题用 worker-report__set-title 不与选套按钮共用 worker-report__set；工人登录表单/读面共享件不用 flex gap。红证：改回 disabled={busy} / 标题类名 / gap ⇒ frontend/bmini-app/tests/worker-ui-audit-guard.test.ts 红"
     skip_reason: "[frontend-contract] 确定性导航判据（jest），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-11-04 新增（用户逐字「移动端缺乏返回上一页面的快捷方式，要加一个」，issue #8657）。载体 = 共用组件 src/components/WorkerBackLink.tsx；挂在工人 8 个子页的页头（inbound / reprint / stock / rework / piecework / report / shipment / shipment-orders），home 与 login 不挂（它们是根 / 入口）。"
+    merge_log: "2026-11-04 新增（用户逐字「移动端缺乏返回上一页面的快捷方式，要加一个」，issue #8657）。载体 = 共用组件 src/components/WorkerBackLink.tsx；挂在工人 8 个子页的页头（inbound / reprint / stock / rework / piecework / report / shipment / shipment-orders），home 与 login 不挂（它们是根 / 入口）。 ｜ 2026-12-18（issue #10115，用户逐字「全量的微信小程序前端页面审计」「把返回做的明显一点，可以稍微大点」）：返回按钮改为 88 设计 px 高白底主色描边按钮 + CSS 箭头；报工页头不拉伸；并做 27 页全量 UI 审计，修复移动坐席按钮白底白字、会话详情按钮整行宽、报工页标题类名串染/候选按钮竖排、问黄金策状态栏与胶囊遮挡、确认卡定高溢出、管理面安全区等明显缺陷。"
     traces:
       tests:
         - "frontend/bmini-app/tests/worker-back-link.test.tsx"
+        - "frontend/bmini-app/tests/worker-ui-audit-guard.test.ts"
       ci:
         - bmini-app.yml
       verifies: []
