@@ -72,6 +72,17 @@ class TestOrderCardNormalization:
         assert _normalize_order_card_data({"orders": []}) is None
         assert _normalize_order_card_data("oops") is None
 
+    def test_duplicate_orders_are_collapsed_preserving_order(self):
+        """同一订单在列表里出现多次 → 只渲染一次（issue #10117）。"""
+        a = {"id": "o-1", "orderNo": "SO1"}
+        b = {"id": "o-2", "orderNo": "SO2"}
+        assert _normalize_order_card_data({"orders": [a, b, a]}) == {"orders": [a, b]}
+        assert _normalize_order_card_data({"orders": [a, a]}) == {"order": a}
+        assert _normalize_order_card_data({"items": [b, a, b]}) == {"orders": [b, a]}
+        # 无 id / 订单号的记录无法判定同一性 → 原样保留（不误删）
+        x = {"customerName": "李四"}
+        assert _normalize_order_card_data({"orders": [x, x]}) == {"orders": [x, x]}
+
 
 class TestOutboundMasking:
     def test_customer_text_is_masked(self):

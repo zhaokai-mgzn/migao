@@ -13,10 +13,12 @@
 `chat.py` 保留同名 re-export ⇒ 既有调用点与外部 import 面零改动。
 """
 
+import json
 import re
 from typing import (
     Any,
     Dict,
+    List,
     Optional,
 )
 from loguru import logger
@@ -182,13 +184,36 @@ def _normalize_order_card_data(data: Dict[str, Any]) -> Optional[Dict[str, Any]]
     if not isinstance(order_list, list) or len(order_list) == 0:
         return None
 
+    # issue #10117：同一订单可能在上游列表里出现多次（模型重复调用 / 上游重复记录）
+    # ⇒ 按订单身份去重（保序）；无 id / 订单号的记录无法判定同一性，原样保留（不误删）。
+    unique_orders: List[Any] = []
+    seen_orders: set[str] = set()
+    for order in order_list:
+        ident = ""
+        if isinstance(order, dict):
+            ident = str(order.get("id") or order.get("order_no") or order.get("orderNo") or "")
+        if ident:
+            if ident in seen_orders:
+                continue
+            seen_orders.add(ident)
+        unique_orders.append(order)
+    order_list = unique_orders
+
     if len(order_list) == 1:
         return {"order": order_list[0]}
     return {"orders": order_list}
 
 
-def _card_payload(tool_name: str, result: Dict[str, Any]) -> tuple[Optional[str], Optional[Dict[str, Any]]]:
+def _card_payload(
+    tool_name: str,
+    result: Dict[str, Any],
+    seen: Optional[set] = None,
+) -> tuple[Optional[str], Optional[Dict[str, Any]]]:
     """统一计算要下发的卡片类型与载荷。
+
+    Args:
+        seen: 本轮已发卡载荷签名集合（同卡型 + 同载荷只发一次，issue #10117）。
+              chat.py 的每个调用点必须传入同一个集合；不传则不去重（纯函数兼容）。
 
     Returns:
         (card_type, data)：不需要下发时返回 (None, None)。
@@ -203,6 +228,11 @@ def _card_payload(tool_name: str, result: Dict[str, Any]) -> tuple[Optional[str]
         data = _normalize_order_card_data(data)
         if data is None:
             return None, None
+    if seen is not None:
+        signature = f"{card_type}:{json.dumps(data, ensure_ascii=False, sort_keys=True, default=str)}"
+        if signature in seen:
+            return None, None
+        seen.add(signature)
     return card_type, data
 
 def _mask_for_customer(text: str, context) -> str:
