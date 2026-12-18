@@ -93,6 +93,22 @@ class OrderLifecycleSliceSourceIdentityTest {
                 "        approvalService.consumeOrThrow(Approval.TYPE_REFUND, order.getOrderNo(), applied,\n"
                         + "                \"order:\" + order.getId(), \"退款\");\n\n"
                         + "        String reason = refundReason != null"));
+        // issue #10071：出库判定新增「全部成品已打包入库」路径（行为变更，不是搬运改写）⇒
+        // 具名登记这两处参数追加；方法体其余部分仍与基线逐字节相同。
+        QUALIFICATIONS.put("boolean isProcessingReadyForShip(", Map.of(
+                "        return OrderShipGuard.isProcessingReadyForShip(\n"
+                        + "                orderItemMapper, processingOrderMapper, objectMapper, order);",
+                "        return OrderShipGuard.isProcessingReadyForShip(\n"
+                        + "                orderItemMapper, processingOrderMapper, objectMapper, order,\n"
+                        + "                finishedGoodsReadinessService != null\n"
+                        + "                        && finishedGoodsReadinessService.allPiecesInStock(order, order.getTenantId()));"));
+        QUALIFICATIONS.put("void assertProcessingCompletedBeforeShip(", Map.of(
+                "        OrderShipGuard.assertProcessingCompletedBeforeShip(\n"
+                        + "                orderItemMapper, processingOrderMapper, objectMapper, order);",
+                "        OrderShipGuard.assertProcessingCompletedBeforeShip(\n"
+                        + "                orderItemMapper, processingOrderMapper, objectMapper, order,\n"
+                        + "                finishedGoodsReadinessService != null\n"
+                        + "                        && finishedGoodsReadinessService.allPiecesInStock(order, order.getTenantId()));"));
     }
 
     /** 事务注解必须逐字跟着方法走（搬走 5 条，一条不多一条不少）。 */
