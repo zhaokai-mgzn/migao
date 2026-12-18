@@ -5,6 +5,11 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 工人端左上角「返回」按钮在手持标签机上不再挤在一起（2026-12-18，issue #10089）
+
+- 手持标签机（WebView Chrome 83）不支持 flex `gap`，`‹` 与「返回」挤在一起；改为 chevron 的 `margin-right: 4px` 兜底，并给两段文字固定 `display: block` / 行高，垂直对齐稳定。
+- 判据：`frontend/bmini-app/tests/worker-back-link.test.tsx` ④（只靠 gap ⇒ 红）。
+
 ### 工人报工页本套工序显示报工人、不再展示计件单价（2026-12-18，issue #10070）
 
 - 用户 2026-12-18 截图：报工页「本套工序」看不出每道工序是谁报的，且每行带计件单价。
