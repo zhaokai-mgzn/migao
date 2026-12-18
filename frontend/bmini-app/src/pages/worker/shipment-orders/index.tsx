@@ -345,7 +345,7 @@ export default function WorkerShipmentOrdersPage() {
                 <Button
                   className='shipment-orders__label-print'
                   data-testid='shipment-orders-label-print'
-                  disabled={!printCapability.ok || printBusy}
+                  disabled={!printCapability.ok || printBusy ? true : undefined}
                   onClick={() => {
                     void printShipLabel(labelOrder)
                   }}

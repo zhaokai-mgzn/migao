@@ -26,12 +26,27 @@ interface ChatHeaderProps {
   collapsed: boolean
   onToggle: () => void
   onNewChat: () => void
+  /** 状态栏高度（px）：自定义导航要把渐变背景铺到状态栏下面（issue #10115 审计） */
+  statusBarHeight?: number
+  /** 右侧胶囊让位宽度（px）：折叠键不被微信胶囊遮住 */
+  menuInset?: number
 }
 
-export default function ChatHeader({ botName, subtitle, collapsed, onToggle, onNewChat }: ChatHeaderProps) {
+export default function ChatHeader({
+  botName,
+  subtitle,
+  collapsed,
+  onToggle,
+  onNewChat,
+  statusBarHeight,
+  menuInset,
+}: ChatHeaderProps) {
+  const navbarStyle =
+    statusBarHeight != null ? { paddingTop: statusBarHeight + 12 } : undefined
+  const titleStyle = menuInset ? { paddingRight: menuInset } : undefined
   return (
-    <View className={`chat-page__navbar${collapsed ? ' chat-page__navbar--collapsed' : ''}`}>
-      <View className='chat-page__navbar-title'>
+    <View className={`chat-page__navbar${collapsed ? ' chat-page__navbar--collapsed' : ''}`} style={navbarStyle}>
+      <View className='chat-page__navbar-title' style={titleStyle}>
         <AiRobotLogo className='chat-page__navbar-logo' />
         <Text className='chat-page__navbar-name'>{botName}</Text>
         <View className='chat-page__navbar-badge'>

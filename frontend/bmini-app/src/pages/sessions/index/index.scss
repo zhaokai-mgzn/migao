@@ -65,7 +65,7 @@
   border-radius: $radius-lg;
   box-shadow: $shadow-card;
 
-  > Text {
+  &__text {
     font-size: 24px;
     color: $text-secondary;
   }
@@ -157,7 +157,6 @@
 .sessions-seat {
   display: flex;
   align-items: center;
-  gap: 12px;
   margin: 20px 16px 0;
 }
 .sessions-seat__label {
@@ -167,6 +166,7 @@
 }
 .sessions-seat__btn {
   flex: 1;
+  margin-left: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -180,9 +180,16 @@
   font-size: 26px;
   text-align: center;
 }
+.sessions-seat__btn[disabled] {
+  color: $text-primary;
+  opacity: 0.6;
+}
 .sessions-seat__btn--active {
   background: $text-primary;
   border-color: $text-primary;
   color: $bg-primary;
   font-weight: 600;
+}
+.sessions-seat__btn--active[disabled] {
+  color: $bg-primary;
 }

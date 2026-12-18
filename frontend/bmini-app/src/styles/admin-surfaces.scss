@@ -16,7 +16,7 @@
 .admin-surface {
   min-height: 100vh;
   background: $bg-secondary;
-  padding-bottom: 40px;
+  padding-bottom: calc(40px + env(safe-area-inset-bottom));
 }
 
 // ── 页头：一句话说清「这一页在管什么 + 现在多少条」 ──
@@ -47,6 +47,7 @@
 
 // ── 卡片 ──
 .admin-card {
+  box-sizing: border-box;
   background: $bg-primary;
   border: 1px solid $border-color;
   border-radius: $radius-lg;
@@ -59,15 +60,22 @@
   }
 
   &--selected {
-    border: 2px solid $primary-color;
+    // 用不占布局的描边（改 border 宽度会让选中/取消时卡片高度跳动，issue #10115 审计）
+    border-color: $primary-color;
     background: $primary-light;
+    box-shadow: 0 0 0 1px $primary-color, $shadow-card;
   }
 
   &__row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+  }
+
+  &__row > .admin-chip,
+  &__row > .admin-card__amount {
+    margin-left: 16px;
+    flex-shrink: 0;
   }
 
   &__title {
@@ -142,8 +150,11 @@
 .admin-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  padding: 8px 0 16px;
+  padding: 8px 0 4px;
+}
+
+.admin-filters .admin-filter {
+  margin: 0 12px 12px 0;
 }
 
 .admin-filter {
@@ -171,6 +182,8 @@
   margin-top: 16px;
   min-height: 88px;
   line-height: 88px;
+  padding: 0 24px;
+  box-sizing: border-box;
   text-align: center;
   border-radius: $radius-lg;
   font-size: 30px;
@@ -193,7 +206,7 @@
     align-items: center;
     justify-content: center;
     width: auto;
-    margin: 0;
+    margin: 0 12px 12px 0;
     padding: 0 28px;
     min-height: 72px;
     line-height: 72px;
@@ -203,7 +216,8 @@
 
   &--disabled {
     background: $border-color;
-    color: $bg-primary;
+    // 浅底上用深字（原白字落浅底几乎不可读，issue #10115 审计）
+    color: $text-primary;
   }
 }
 
@@ -279,8 +293,11 @@
 .admin-metrics {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
   margin-top: 12px;
+}
+
+.admin-metrics .admin-metric {
+  margin: 0 16px 16px 0;
 }
 
 .admin-metric {
@@ -309,7 +326,7 @@
   position: sticky;
   bottom: 0;
   margin-top: 16px;
-  padding: 20px 24px 28px;
+  padding: 20px 24px calc(28px + env(safe-area-inset-bottom));
   background: $bg-primary;
   border-top: 1px solid $border-color;
   box-shadow: $shadow-card;

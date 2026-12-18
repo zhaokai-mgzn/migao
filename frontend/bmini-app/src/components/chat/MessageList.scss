@@ -3,6 +3,8 @@
 .message-list {
   flex: 1;
   height: 0; // 让 flex 生效
+  overflow-y: auto; // 空态/矮屏可滚，欢迎语不会压住快捷入口（issue #10115 审计）
+  -webkit-overflow-scrolling: touch;
   background: $bg-secondary;
 
   &__scroll {

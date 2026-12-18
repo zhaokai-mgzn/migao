@@ -60,7 +60,7 @@ export function WorkerReadScanEntry({
         <Button
           className='worker-read__primary'
           data-testid={`${prefix}-scan-button`}
-          disabled={busy}
+          disabled={busy ? true : undefined}
           onClick={onScan}
         >
           {busy ? '读取中…' : '扫一扫'}
@@ -83,7 +83,7 @@ export function WorkerReadScanEntry({
           <Button
             className='worker-read__ghost'
             data-testid={`${prefix}-manual-submit`}
-            disabled={busy || manual.trim() === ''}
+            disabled={busy || manual.trim() === '' ? true : undefined}
             onClick={onResolve}
           >
             确定

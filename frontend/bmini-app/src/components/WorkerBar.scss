@@ -12,7 +12,11 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 12px;
+  }
+
+  &__label,
+  &__no {
+    margin-right: 12px;
   }
 
   &__label {
@@ -44,8 +48,11 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
     margin-top: 12px;
+  }
+
+  &__switch &__input {
+    margin-right: 12px;
   }
 
   &__input {

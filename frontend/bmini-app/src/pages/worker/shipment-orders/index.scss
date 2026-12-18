@@ -218,7 +218,6 @@
 
   &__label-row {
     display: flex;
-    gap: 16px;
     margin-top: 8px;
     font-size: 26px;
     line-height: 1.5;
@@ -226,6 +225,7 @@
 
   &__label-key {
     flex: 0 0 140px;
+    margin-right: 16px;
     color: $text-secondary;
   }
 
@@ -251,7 +251,6 @@
 
   &__bin-row {
     display: flex;
-    gap: 16px;
     margin-top: 8px;
     font-size: 26px;
     line-height: 1.5;
@@ -259,6 +258,7 @@
 
   &__bin-code {
     flex: 0 0 auto;
+    margin-right: 16px;
     font-weight: 700;
     color: $text-primary;
   }
@@ -278,9 +278,12 @@
 
   &__label-actions {
     display: flex;
-    gap: 16px;
     margin-top: 20px;
     align-items: center;
+  }
+
+  &__label-actions .shipment-orders__label-close {
+    margin-left: 16px;
   }
 
   &__label-print {
