@@ -1,5 +1,12 @@
 # 变更日志
 
+### 问黄金策回复中的订单卡片不再重复（2026-12-18，issue #10117）
+
+- 用户 2026-12-18 截图：AI 回复同一批 2 个订单卡片被渲染了两遍（共 4 张）。
+- 出站发卡（`app/api/chat.py`）改为每轮按「卡型 + 规范化载荷」去重，同轮重复的 tool_result 只下发一张同内容卡；`_normalize_order_card_data` 同时按订单 id / 订单号折叠订单列表内的重复项（保序，无身份字段的记录不误删）。
+- 不同载荷的卡片照常下发；bmini-app 与 admin-web 共用同一后端出站，两端同步生效。
+- 判据：`backend/ai-agent-service/tests/test_card_type_persist.py`、`test_api_chat_outbound.py`。
+
 ### 微信端「问黄金策」AI 图标统一为新机器人（2026-12-18，issue #10116）
 
 - 用户 2026-12-18 逐字：「微信端的问黄金策的AI图标还是没统一成新的机器人图标」。

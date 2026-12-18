@@ -296,8 +296,7 @@ async def _agent_stream_to_sse(
     # 本轮**真实发出**的卡型（去重、保序）→ 收尾 save_message(extra_metadata=…) 落
     # metadata.cards（issue #4016 A15）：展示卡此前完全不落库，导致「哪种卡被真实使用」
     # 无法统计、裁剪只能靠猜。与 interactive 同形：只在真发卡时写，无卡轮次不写键。
-    emitted_card_types: List[str] = []
-    _done_sent = False
+    emitted_card_types: List[str] = []; seen_card_signatures: set[str] = set(); _done_sent = False
     # B 端引用对齐（issue #3009 / case PR-018）：mibao 的 product_list 卡片
     # 延迟到文本生成后按引用过滤再发，避免「文本说 5 件、卡片列 20 件」两层皮
     pending_product_cards: List[Dict[str, Any]] = []
@@ -435,7 +434,7 @@ async def _agent_stream_to_sse(
                                 yield SSEEvent.tool_result(tool_name, result_dict)
 
                                 # 检查是否需要发送卡片（order 卡片自动归一化载荷）
-                                card_type, card_data = _card_payload(tool_name, result_dict)
+                                card_type, card_data = _card_payload(tool_name, result_dict, seen=seen_card_signatures)
                                 if card_type:
                                     if card_type == "product_list" and agent_type == "mibao":
                                         # B 端引用对齐：收集候选，等 LLM 文本生成后按引用过滤再发
@@ -800,6 +799,7 @@ async def _handle_page_request(
     async def _page_stream():
         # 本轮真实发出的卡型 → 落 metadata.cards（#4016 A15，与主流式路径同口径）
         page_card_types: List[str] = []
+        seen_card_signatures: set[str] = set()  # issue #10117：同轮同载荷展示卡去重；止于 LOC 冻结上限故不入注释行
         # 保存用户的翻页消息（#4084：经落库单一策略点，且**移出**下面的工具 try）——
         # 旧形态把它跟在工具调用同一个 try 里，落库失败会被兜底成"工具执行失败/翻页查询失败"：
         # 归因错人（排查看错方向），顾客也被告知一件没发生的事。翻页是只读 UI 动作，
@@ -843,7 +843,7 @@ async def _handle_page_request(
                 })
 
                 # 检查并发送卡片（order 卡片自动归一化载荷）
-                card_type, card_data = _card_payload(tool_name, {"success": True, "data": tool_data})
+                card_type, card_data = _card_payload(tool_name, {"success": True, "data": tool_data}, seen=seen_card_signatures)
                 if card_type:
                     yield SSEEvent.card(card_type, card_data)
                     if card_type not in page_card_types:

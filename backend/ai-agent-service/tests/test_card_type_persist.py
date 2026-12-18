@@ -155,6 +155,57 @@ class TestCardTypePersisted:
         assert _persisted_cards(sm) == ["product_list"]
 
     @pytest.mark.asyncio
+    async def test_duplicate_identical_card_is_emitted_once(self):
+        """同轮重复的相同 tool_result 只下发一张卡（issue #10117：截图里两张订单卡各渲染两遍）。
+
+        事实：模型同轮重复发起相同的 order_query（或上游返回重复记录）时，
+        此前每个 tool_result 都无条件 yield 一张同载荷卡片，前端 append 两次 ⇒ 整卡重复。
+        """
+        orders = {"orders": [
+            {"id": "o-1", "orderNo": "ORD-001", "status": "confirmed", "totalAmount": 181.44},
+            {"id": "o-2", "orderNo": "ORD-002", "status": "pending", "totalAmount": 238.14},
+        ]}
+        events, sm = await _collect([
+            _tool_result("order_query", orders),
+            _tool_result("order_query", orders),
+        ])
+        assert _emitted_card_types(events) == ["order"], "同一载荷的卡只能下发一次"
+        assert _persisted_cards(sm) == ["order"]
+
+    @pytest.mark.asyncio
+    async def test_distinct_cards_are_both_emitted(self):
+        """负控：载荷不同的卡不得被误去重（issue #10117）。"""
+        events, sm = await _collect([
+            _tool_result("order_query", {"order": ORDER}),
+            _tool_result("order_query", {"order": {**ORDER, "id": "o-2", "orderNo": "ORD-002"}}),
+        ])
+        assert _emitted_card_types(events) == ["order", "order"]
+        assert _persisted_cards(sm) == ["order"]
+
+    def test_every_card_payload_call_site_passes_a_turn_dedupe_set(self):
+        """类级元守卫：chat.py 里每个 `_card_payload(...)` 调用都必须带 `seen=`。
+
+        新加发卡路径若漏传 ⇒ 该路径没有本轮去重 ⇒ 同类「同载荷重复发卡」回归。
+        """
+        import ast
+        import inspect
+        from app.api import chat as chat_api
+
+        tree = ast.parse(inspect.getsource(chat_api))
+        calls = [
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "_card_payload"
+        ]
+        assert calls, "前置：chat.py 应存在 _card_payload 调用点"
+        missing = [
+            node.lineno for node in calls
+            if "seen" not in {kw.arg for kw in node.keywords}
+        ]
+        assert missing == [], f"_card_payload 调用点漏传 seen（行号）：{missing}"
+
+    @pytest.mark.asyncio
     async def test_production_progress_card_emitted_and_persisted(self):
         """**端到端那一格**（#4016 P14 用户 2026-09-18 裁定「补发射点」）：
 
