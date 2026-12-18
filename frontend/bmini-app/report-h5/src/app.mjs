@@ -13,6 +13,7 @@
 import { createApi, PAGES_UNREAD, SESSION_EXPIRED } from './api.mjs'
 import { isDesktopComputer, merchantLoginUrlFrom } from './desktop-entry.mjs'
 import { installFlexGapFallback } from './flex-gap.mjs'
+import { shipLabelLengthMm, shipLabelPageRule } from './shipment.mjs'
 import { deviceHomeFromLocation, enterpriseCodeFromLocation, normalizeEnterpriseCode, parseScanInput } from './scan-input.mjs'
 import {
   afterComplete,
@@ -778,11 +779,30 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     }
   }
 
-  /** 打印**入库**标签（issue #7845 / #10075）：当前页抓屏隔离（`@page 50mm 70mm`），不弹新窗口、不把报工页印上纸。 */
+  /** 入库标签纸长按内容撑开（50mm 连续卷，70~150mm）—— 与成品出库单同一套量高口径。 */
+  function fitWashLabelToPaper(sheet) {
+    if (!sheet || !sheet.style) return
+    const previous = sheet.style.height != null ? sheet.style.height : ''
+    sheet.style.height = 'auto'
+    const px = Number(sheet.scrollHeight != null ? sheet.scrollHeight : 0)
+    sheet.style.height = previous
+    const lengthMm = shipLabelLengthMm(px)
+    sheet.style.height = `${lengthMm}mm`
+    let style = doc.getElementById('wh5-wash-label-page-size')
+    if (!style && typeof doc.createElement === 'function' && doc.head && typeof doc.head.appendChild === 'function') {
+      style = doc.createElement('style')
+      style.id = 'wh5-wash-label-page-size'
+      doc.head.appendChild(style)
+    }
+    if (style) style.textContent = shipLabelPageRule(lengthMm)
+  }
+
+  /** 打印**入库**标签（issue #7845 / #10075）：当前页抓屏隔离（`@page 50mm × 纸长`），不弹新窗口、不把报工页印上纸。 */
   function printWashLabel() {
     const w = state.finishedInbound
     if (!w) return
-    if (!doc.getElementById('wh5-wash-label-sheet')) {
+    const sheet = doc.getElementById('wh5-wash-label-sheet')
+    if (!sheet) {
       dispatch({ type: 'error', error: '入库标签还没准备好，请稍后再点一次「打印入库标签」' })
       return
     }
@@ -794,6 +814,8 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     const cl = htmlEl != null ? htmlEl.classList : null
     if (cl != null) cl.add('wh5-fi-printing')
     try {
+      // 纸面此刻已显示（display:block）⇒ 量到的 scrollHeight 就是纸上内容高度。
+      fitWashLabelToPaper(sheet)
       // 终端 PRINT_HOOK 把 window.print() 变成「抓屏」；抓屏期间纸面是页面上唯一可见的元素。
       win.print()
     } finally {

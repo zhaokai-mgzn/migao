@@ -764,9 +764,8 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
 
 .wh5-label-title {
   margin: 0;
-  /* 抬头 13pt：纸面第一眼要认出「这是什么单」（2026-10-25 10pt → 13pt，issue #7776：纸长按内容撑开
-     ⇒ 不必再为固定 70mm 让字号；用户逐字「字体太小了」） */
-  font-size: 13pt;
+  /* 抬头 15pt：纸面第一眼要认出「这是什么单」（2026-12-18 13pt → 15pt，issue #10100：用户要求字号加大） */
+  font-size: 15pt;
   line-height: 1.2;
   font-weight: 700;
   text-align: center;
@@ -784,9 +783,8 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
 .wh5-label-row {
   display: flex;
   gap: 1mm;
-  /* 11pt：贴到箱上要隔着 1 米核对收货人与电话 ⇒ 只印得下不算数（2026-10-25 8pt → 11pt，issue #7776；
-     纸长已按内容撑开，不再靠压字号迁就固定 70mm） */
-  font-size: 11pt;
+  /* 12pt：贴到箱上要隔着 1 米核对收货人与电话 ⇒ 只印得下不算数（2026-12-18 11pt → 12pt，issue #10100） */
+  font-size: 12pt;
   line-height: 1.25;
 }
 
@@ -798,10 +796,9 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
 }
 
 .wh5-label-key {
-  /* 栏宽 16mm（2026-11-01 真机）：字号 2026-10-25 从 8pt 提到 11pt（#7776）后，12mm 放不下
-     「物流类型 / 物流公司 / 下单日期」四个字（11pt ≈ 3.9mm/字）⇒ 纸上折成「物流类 / 型」。
-     16mm + 1mm 间距 + 值 30mm = 47mm 版心，仍装得下 11 位手机号。 */
-  flex: 0 0 16mm;
+  /* 栏宽 18mm（2026-12-18，issue #10100）：12pt 下四个字「物流类型」需 ≈ 17mm；
+     18mm + 1mm 间距 + 值 28mm = 47mm 版心，仍装得下 11 位手机号。 */
+  flex: 0 0 18mm;
   margin: 0;
   font-weight: 700;
   color: #000;
@@ -966,10 +963,10 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
   margin-left: 24px;
 }
 
-/* 成品入库标签（50×70 联单）：label/value 两栏 gap 2mm ⇒ 兜底同样 2mm */
+/* 成品入库标签（50×70 联单）：label/value 两栏 gap 1mm ⇒ 兜底同样 1mm */
 .no-flex-gap .wh5-finished-label .wh5-fl-row > * + *,
 .no-flex-gap .wh5-finished-label .wh5-fl-actions > * + * {
-  margin-left: 2mm;
+  margin-left: 1mm;
 }
 
 /* ── 打印一瞬：只留纸面（终端是**抓屏**打印，见 shipment-app.mjs 的 printLabel）───────────────

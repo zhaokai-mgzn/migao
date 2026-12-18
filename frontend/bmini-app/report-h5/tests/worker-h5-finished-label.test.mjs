@@ -70,3 +70,12 @@ test('数据来自报工回执 finished_inbound；工人页**不再有**出库�
   assert.match(app, /on\('wh5-fi-print', printWashLabel\)/)
   assert.match(app, /const w = state\.finishedInbound/)
 })
+
+test('入库标签字号加大：正文 12pt、标签栏 18mm，纸长按内容撑开（50mm 连续卷）', () => {
+  const css = readFileSync(new URL('../src/wash-label.css', import.meta.url), 'utf8')
+  assert.match(css, /\.wh5-fl-row\s*\{[^}]*font-size:\s*12pt/, '入库标签正文必须 ≥ 12pt')
+  assert.match(css, /\.wh5-fl-k\s*\{[^}]*flex:\s*0 0 18mm/, '标签栏必须加宽到 18mm（四字标签不折行）')
+  assert.match(app, /shipLabelLengthMm/, '入库标签纸长按内容撑开（复用 50×70 同一套量高口径）')
+  assert.match(app, /shipLabelPageRule/, '打印前按内容高度更新 @page（纸长与纸面同一个数）')
+  assert.match(app, /wh5-wash-label-page-size/, '动态 @page 注入节点必须稳定复用')
+})
