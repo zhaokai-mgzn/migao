@@ -20,6 +20,10 @@ export default defineAppConfig({
     // 改密端点(`POST /api/auth/password/change`)在强制改密白名单内、成功即换发新凭据
     // ⇒ 商家员工在本页自助改密，不必去电脑端
     'pages/auth/change-password/index',
+    // 《用户服务协议》《隐私政策》全文页（审核要求 2026-12-18，issue #10097）：
+    // 登录前由用户自主阅读并勾选同意；登录页 / 「我的」页打开这两个独立页面。
+    'pages/legal/user-agreement/index',
+    'pages/legal/privacy-policy/index',
     // 🔴 **小程序工人扫码报工页的起落**：2026-10-14 按 issue #6868 整页下架（当时报工唯一实现 =
     // `frontend/bmini-app/report-h5` 的 `/w/`）；2026-10-26 用户改判（#7806「手机端收口到 bmini」）后由
     // #7812 P2a 重建 —— 现登记在下面（`pages/worker/report/index`），且 #7879 起**它就是扫码的

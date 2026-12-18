@@ -19,6 +19,13 @@
 - 确认页不再渲染逐格识别字段、门幅推导长句与识别过程提示；标题只留「识别完成，请核对」，必要输入与「我确认」流程不变。
 - 判据：`frontend/bmini-app/tests/worker-inbound-page.test.tsx`（C10 / C12 / C13 / C19）、`frontend/bmini-app/tests/inbound-sku-gate.test.ts`、`frontend/bmini-app/tests/worker-copy-plain-text-guard.test.ts`。
 
+### 小程序补全《用户服务协议》《隐私政策》全文页，登录改为默认不勾选、主动同意（2026-12-18，issue #10097）
+
+- 微信小程序版本审核被驳回：协议/隐私政策页面只有一句话弹窗、且登录页用「登录即表示您同意」默认强制同意。
+- 现在新增《用户服务协议》《隐私政策》两个独立全文页，写明运营主体、收集的信息类型与使用目的/方式/用途、存储与保护、共享、用户权利和联系方式；隐私政策明确「仅在您主动勾选同意后，才收集和使用您的个人信息」。
+- 登录页移除「登录即表示同意」，改为**默认不勾选**的复选框：未勾选时三个登录入口与「获取验证码」均被拦截并提示，勾选后才能登录；「我的」页的协议入口也改为打开全文页。
+- 判据：`frontend/bmini-app/tests/legal-pages.test.tsx`、`login-page.test.tsx`、`profile-page.test.tsx`、`app-config-pages.test.ts`、`page-entry-reachability.test.ts`（用例 BM-079）。
+
 ### 工人端左上角「返回」按钮在手持标签机上不再挤在一起（2026-12-18，issue #10089）
 
 - 手持标签机（WebView Chrome 83）不支持 flex `gap`，`‹` 与「返回」挤在一起；改为 chevron 的 `margin-right: 4px` 兜底，并给两段文字固定 `display: block` / 行高，垂直对齐稳定。
