@@ -1,5 +1,12 @@
 # 变更日志
 
+### 成品帘入库 / 出库标签字体加大（2026-12-18，issue #10100）
+
+- 用户 2026-12-18 逐字：「成品帘出入库标签字体太小，需要加大」。
+- 两条标签链一起放大：终端 `/b/report/` H5 的成品入库标签（原正文约 7.4pt）与成品出库单（原 11pt），以及 bmini 画布直连的成品入库标签 / 成品出库单（原 8pt）—— 统一为正文 **12pt**、抬头 **14/15pt**、标签栏 **18mm**。
+- 纸长随字号撑开：成品入库标签与成品出库单都走 50mm 连续卷、按内容量高后定 `@page` / 画布高（70~150mm，与出库单既有口径同一套），不靠裁内容迁就固定 70mm。
+- 判据：`frontend/bmini-app/tests/rows-label-layout.test.ts`（字号 / 栏宽 / 动态纸长）、`frontend/bmini-app/report-h5/tests/worker-h5-finished-label.test.mjs`、`frontend/bmini-app/report-h5/tests/worker-h5-shipment-ready.test.mjs`。
+
 
 > **2026-10-06 一次性轮转**：此前的全部历史条目已移入
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。

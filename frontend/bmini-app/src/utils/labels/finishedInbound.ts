@@ -9,7 +9,7 @@
  * 🔴 本层**不拼业务字段**：卡片上的每一行 / 入库单号 / 仓位 / 质检结论都原样取服务端；
  * 这里只做「缺值怎么说」（`未分配` / `—` / 无记录 = 正常）与标签行映射。
  */
-import { rowsLabelPaper, type RowsLabelRow, type RowsLabelSpec } from './rowsLabel'
+import type { RowsLabelRow, RowsLabelSpec } from './rowsLabel'
 
 /** 服务端 `label.rows[]` 的一行（标签行文案由服务端给，前端不另起一套中文名）。 */
 export interface FinishedInboundLabelRow {
@@ -78,10 +78,9 @@ export function finishedInboundRows(view: FinishedInboundView | null | undefined
     .filter((row) => row.label !== '')
 }
 
-/** 纸面输入：固定 70mm（成品入库标签不是「按内容撑开」的连续纸）；**不印短码**（issue #8673）。 */
+/** 纸面输入：纸长按内容撑开（50mm 连续卷，70~150mm）；**不印短码**（issue #8673）。 */
 export function finishedInboundSpec(view: FinishedInboundView | null | undefined): RowsLabelSpec {
   return {
     rows: finishedInboundRows(view),
-    fixedLengthMm: rowsLabelPaper().heightMm,
   }
 }

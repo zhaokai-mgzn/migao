@@ -5,6 +5,9 @@
  * 否则 machine / piecework / rework 页也会被印成 50×70。
  * 终端打印 = 抓屏（PRINT_HOOK），所以用 `html.wh5-fi-printing` 把除纸面外的节点全部 display:none。
  * 撤 class 晚于 PixelCopy（约 120ms），由 app.mjs 的 printWashLabel 在 1200ms 后做。
+ *
+ * 字号（issue #10100）：正文 12pt、标签栏 18mm；纸长按内容撑开（50mm 连续卷，70~150mm），
+ * 打印前由 app.mjs 量高后改写 @page 与纸面高度（这里的 70mm 只是静态兜底）。
  */
 @page {
   size: 50mm 70mm;
@@ -53,19 +56,21 @@ html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-rows {
 html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-row {
   display: flex;
   gap: 1mm;
-  font-size: 2.6mm;
-  line-height: 1.35;
+  font-size: 12pt;
+  line-height: 1.25;
   font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
   color: #000;
 }
 
 html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-k {
-  flex: 0 0 11mm;
-  color: #333;
+  flex: 0 0 18mm;
+  color: #000;
+  font-weight: 700;
 }
 
 html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-v {
   flex: 1 1 auto;
   font-weight: 600;
-  word-break: break-all;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }

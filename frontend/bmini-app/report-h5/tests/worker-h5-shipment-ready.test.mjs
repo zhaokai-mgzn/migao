@@ -482,15 +482,20 @@ test('订单号不得被省略号截断（真机：印成 20261101275210…）',
   )
 })
 
-test('标签栏宽 ≥ 16mm（11pt 的四字标签「物流类型」必须一行放得下）', () => {
-  // 注释里有 `flex: 0 0 12mm` 的历史读数 ⇒ 先剥注释再取规则（避免读成"已修"）
+test('出库单字号 ≥ 12pt、栏宽 ≥ 18mm（正文放大后四字标签仍一行放得下）', () => {
+  // 注释里有 `flex: 0 0 12mm` / 历史字号读数 ⇒ 先剥注释再取规则（避免读成"已修"）
   const css = fs.readFileSync(path.join(H5_SRC, 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const rowRule = /\.wh5-label-row\s*\{[^}]*\}/.exec(css)
+  assert.ok(rowRule, 'styles.css 里找不到 .wh5-label-row 规则')
+  const size = /font-size:\s*([\d.]+)pt/.exec(rowRule[0])
+  assert.ok(size, '.wh5-label-row 必须声明 pt 字号')
+  assert.ok(Number(size[1]) >= 12, `正文只有 ${size[1]}pt：出库单字号需要加大到 ≥ 12pt`)
   const rule = /\.wh5-label-key\s*\{[^}]*\}/.exec(css)
   assert.ok(rule, 'styles.css 里找不到 .wh5-label-key 规则')
   const basis = /flex:\s*0 0 ([\d.]+)mm/.exec(rule[0])
   assert.ok(basis, '.wh5-label-key 必须用 flex: 0 0 <mm> 定栏宽')
   assert.ok(
-    Number(basis[1]) >= 16,
-    `栏宽只有 ${basis[1]}mm：11pt 的四字标签会折行（真机读数「物流类/型」）`,
+    Number(basis[1]) >= 18,
+    `栏宽只有 ${basis[1]}mm：12pt 的四字标签会折行（真机读数「物流类/型」）`,
   )
 })
