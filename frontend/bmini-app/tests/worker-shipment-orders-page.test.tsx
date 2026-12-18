@@ -3,7 +3,8 @@
  * 工人**待出库单**列表页（issue #7806 P1a；页面 = `src/pages/worker/shipment-orders/index.tsx`）
  *
  * 数据源 = `GET /api/worker/shipment/orders`（#7764 上线）。它只回「**本单全部成品已打包入库** +
- * 可发货状态」的订单，**按订单粒度**一行 ⇒ **筛选是后端的事**，端侧只渲染、不展示各套细节。
+ * 可发货状态」的订单，**列表按订单粒度**一行；出库单预览的「成品帘详情」按件展示入库标签号与仓位号
+ * （issue #10122）。筛选仍是后端的事，端侧只渲染。
  *
  * ## 判据（每条都能单独变红）
  *
@@ -397,35 +398,54 @@ describe('WorkerShipmentOrdersPage 待出库单列表（issue #7806 P1a）', () 
     fireEvent.click(button)
     expect(mockPrintRows).not.toHaveBeenCalled()
   })
-  // ── 订单粒度：不展示各套细节（旧 stock_bins 各套仓位不再上屏，纸面同样没有） ─────────
+  // ── 出库单预览：详情按件展示本单全部成品帘；列表与打印纸面仍订单粒度 ───────────────
 
-  const BIN_ROW = {
+  const CURTAIN_ROW = {
     ...READY_ROW,
-    stock_bins: [
-      { bin_code: 'A-01-03', sets_text: '1、2', set_count: 2 },
-      { bin_code: 'B-02-01', sets_text: '3', set_count: 1 },
+    finished_curtains: [
+      {
+        set_no: '1',
+        set_index: 1,
+        product_name: '布帘',
+        inbound_no: 'RK-20261218-0001',
+        bin_code: 'A-01-03',
+      },
+      {
+        set_no: '2',
+        set_index: 2,
+        product_name: '纱帘',
+        inbound_no: null,
+        bin_code: 'B-02-01',
+      },
     ],
   }
 
-  it('⑫ 不展示各套细节：即使服务端带 stock_bins，预览也不渲染各套套号/仓位明细', async () => {
-    mockList.mockResolvedValueOnce(okPage([BIN_ROW]))
+  it('⑫ 出库单预览展示成品帘详情：全部成品帘的入库标签号与仓位号（缺值印 —）', async () => {
+    mockList.mockResolvedValueOnce(okPage([CURTAIN_ROW]))
     renderPage()
     await screen.findByTestId('shipment-orders-list')
 
     fireEvent.click(screen.getByTestId('shipment-orders-label-0'))
     await screen.findByTestId('shipment-orders-label-preview')
-    expect(screen.queryByTestId('shipment-orders-label-bins')).toBeNull()
-    const preview = screen.getByTestId('shipment-orders-label-preview').textContent ?? ''
-    expect(preview).not.toContain('第 1、2 套')
-    expect(preview).not.toContain('第 3 套')
-    expect(preview).toContain('3 套')
+    expect(screen.getByTestId('shipment-orders-label-curtains').textContent).toContain('成品帘详情')
+    const first = screen.getByTestId('shipment-orders-curtain-0').textContent ?? ''
+    expect(first).toContain('第 1 套 · 布帘')
+    expect(first).toContain('入库标签号：RK-20261218-0001')
+    expect(first).toContain('仓位号：A-01-03')
+    const second = screen.getByTestId('shipment-orders-curtain-1').textContent ?? ''
+    expect(second).toContain('第 2 套 · 纱帘')
+    expect(second).toContain('入库标签号：—')
+    expect(second).toContain('仓位号：B-02-01')
+    // 列表仍是订单粒度：不把明细拆成列表行
+    expect(screen.getByTestId('shipment-orders-list').textContent).not.toContain('RK-20261218-0001')
   })
 
-  it('⑬ 纸面行清单里也不出现各套仓位 / 套号明细', () => {
-    const rows = buildShipLabelRows(BIN_ROW)
-    expect(rows.map((row) => row.label)).not.toContain('仓位')
+  it('⑬ 打印纸面仍不出现成品帘明细（入库标签号 / 仓位号 / 套号）', () => {
+    const rows = buildShipLabelRows(CURTAIN_ROW)
+    expect(rows.map((row) => row.label)).not.toContain('入库标签号')
+    expect(rows.map((row) => row.label)).not.toContain('仓位号')
+    expect(JSON.stringify(rows)).not.toContain('RK-20261218-0001')
     expect(JSON.stringify(rows)).not.toContain('A-01-03')
-    expect(JSON.stringify(rows)).not.toContain('B-02-01')
   })
 
 })

@@ -5,13 +5,15 @@
  *
  * 「车间今天能发哪些单」。数据源 = `GET /api/worker/shipment/orders`
  * （#7764 上线；`WorkerShipmentReadyService.listReadyOrders`）—— 服务端只回
- * **本单全部成品已打包入库 + 可发货状态**的订单，**按订单粒度**一行（多套不拆行），
- * 行内带收货信息与物流类型 / 公司，不展示各套细节。
+ * **本单全部成品已打包入库 + 可发货状态**的订单，**列表按订单粒度**一行（多套不拆行），
+ * 行内带收货信息与物流类型 / 公司；出库单预览另展示「成品帘详情」逐件列出入库标签号与仓位号
+ * （issue #10122），列表与 50×70 打印纸面仍只保留订单级信息。
  *
  * ## 四条纪律（每条都有对应断言，见 `tests/worker-shipment-orders-page.test.tsx`）
  *
- * 1. 🔴 **前端不筛、不补算**：服务端给几行就渲染几行；套数只显示订单总套数，
- *    **不得**展示各套完工进度 / 各套仓位，也**不得**被前端丢掉 ——
+ * 1. 🔴 **前端不筛、不补算**：服务端给几行就渲染几行；列表套数只显示订单总套数，
+ *    **不得**展示各套完工进度，也**不得**被前端丢掉；成品帘明细只来自服务端
+ *    `finished_curtains`（issue #10122）——
  *    前端自己再筛一遍就是第二份出库口径（与 H5 `/w/` 那一份迟早分叉）。
  * 2. 🔴 **三态互斥、各有稳定 testID**：读取中 / 读不到（可重试）/ 没有单。
  *    「读不到」**不得**渲染成「暂无」—— 那是两个事实（前者可能只是网差，工人据此决定要不要等）。
@@ -36,7 +38,11 @@ import { fetchCurrentWorker } from '../../../services/workerService'
 import { listReadyShipmentOrders } from '../../../services/workerShipmentOrdersService'
 import { SHIPMENT_ORDERS_WORKER_LOGIN_REQUIRED, WORKER_TAB_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
 import { clearWorkerSession, hasWorkerSession, type CurrentWorker } from '../../../utils/workerSession'
-import type { ReadyShipmentOrder, ReadyShipmentOrdersPage } from '../../../services/workerShipmentOrdersService'
+import type {
+  ReadyShipmentFinishedCurtain,
+  ReadyShipmentOrder,
+  ReadyShipmentOrdersPage,
+} from '../../../services/workerShipmentOrdersService'
 // 成品出库单（50×70）预览 / 打印：行清单与 `/w/` 同源；送打印只走共享入口（不在页面里碰 transport）。
 import { buildShipLabelRows, shipLabelSpec } from '../../../utils/labels/shipLabel'
 import { renderRowsLabel } from '../../../utils/labels/rowsLabel'
@@ -77,6 +83,20 @@ export function setsText(order: ReadyShipmentOrder | null | undefined): string {
   const total = Number(order?.total_sets)
   if (!Number.isFinite(total) || total <= 0) return MISSING
   return `${total} 套`
+}
+
+/**
+ * 成品帘详情标题（issue #10122）：套号 + 品名；缺值不编造。
+ */
+export function curtainTitle(item: ReadyShipmentFinishedCurtain | null | undefined): string {
+  const setNo = item?.set_no == null ? '' : String(item.set_no).trim()
+  const setIndex = Number(item?.set_index)
+  const setText = setNo !== ''
+    ? `第 ${setNo} 套`
+    : (item?.set_index != null && Number.isFinite(setIndex) ? `第 ${setIndex} 套` : '')
+  const product = item?.product_name == null ? '' : String(item.product_name).trim()
+  const parts = [setText, product].filter((part) => part !== '')
+  return parts.length > 0 ? parts.join(' · ') : '成品帘'
 }
 
 /**
@@ -338,6 +358,32 @@ export default function WorkerShipmentOrdersPage() {
                   </View>
                 ))}
               </View>
+              {labelOrder.finished_curtains && labelOrder.finished_curtains.length > 0 ? (
+                <View className='shipment-orders__curtains' data-testid='shipment-orders-label-curtains'>
+                  <Text className='shipment-orders__curtains-title'>成品帘详情</Text>
+                  {labelOrder.finished_curtains.map((item, index) => (
+                    <View
+                      key={`curtain-${index}`}
+                      className='shipment-orders__curtain-row'
+                      data-testid={`shipment-orders-curtain-${index}`}
+                    >
+                      <Text className='shipment-orders__curtain-title'>{curtainTitle(item)}</Text>
+                      <Text
+                        className='shipment-orders__curtain-line'
+                        data-testid={`shipment-orders-curtain-inbound-${index}`}
+                      >
+                        入库标签号：{textOrMissing(item.inbound_no)}
+                      </Text>
+                      <Text
+                        className='shipment-orders__curtain-line'
+                        data-testid={`shipment-orders-curtain-bin-${index}`}
+                      >
+                        仓位号：{textOrMissing(item.bin_code)}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
               <Text className='shipment-orders__label-hint' data-testid='shipment-orders-label-capability'>
                 {printCapability.ok ? printCapability.readyHint : printCapability.hint}
               </Text>

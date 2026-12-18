@@ -31,6 +31,7 @@ import {
   SHIP_LABEL_PAGE_SIZE,
   SHIP_LABEL_WIDTH_MM,
   buildShipLabelRows,
+  renderFinishedCurtains,
   renderReadyOrders,
   renderShipLabel,
   shipLabelLengthMm,
@@ -60,12 +61,48 @@ const READY_ROW = {
   completed_sets: 3,
   processing_order_no: 'JG-20260901-001',
   remark: '样品货款 600 元',
+  finished_curtains: [
+    {
+      set_no: '1',
+      set_index: 1,
+      product_name: '布帘',
+      inbound_no: 'RK-20261218-0001',
+      bin_code: 'A-01-03',
+    },
+    {
+      set_no: '2',
+      set_index: 2,
+      product_name: '纱帘',
+      inbound_no: null,
+      bin_code: 'B-02-01',
+    },
+  ],
 }
 
 /** 老实说：这一行**不该**由服务端下发（半完工），夹具里放它是为了钉住「前端不自己补算」。 */
 const HALF_ROW = { ...READY_ROW, order_id: 'o-2', order_no: '0901-000085', total_sets: 3, completed_sets: 1 }
 
 // ── ① 列表：服务端说什么就渲染什么（前端不筛、不补算） ─────────────────────────────
+
+test('出库单预览详情：展示本单全部成品帘的入库标签号与仓位号（缺值印 —）', () => {
+  const html = renderFinishedCurtains(READY_ROW)
+  assert.match(html, /id="wh5-curtains"/)
+  assert.match(html, /成品帘详情/)
+  assert.match(html, /第 1 套 · 布帘/)
+  assert.match(html, /入库标签号：RK-20261218-0001/)
+  assert.match(html, /仓位号：A-01-03/)
+  assert.match(html, /第 2 套 · 纱帘/)
+  assert.match(html, /入库标签号：—/)
+  assert.match(html, /仓位号：B-02-01/)
+})
+
+test('打印纸面仍只有订单粒度：不印成品帘入库标签号 / 仓位号明细', () => {
+  const label = renderShipLabel(READY_ROW)
+  assert.ok(!label.includes('RK-20261218-0001'))
+  assert.ok(!label.includes('A-01-03'))
+  const rows = buildShipLabelRows(READY_ROW)
+  assert.ok(!rows.some((row) => row.label === '入库标签号' || row.label === '仓位号'))
+})
 
 test('列表渲染服务端给的行：每单一行，套数只显示订单套数（不显示各套完工进度）', () => {
   const html = renderReadyOrders({ items: [READY_ROW, HALF_ROW], scan: { limit: 200, truncated: false } })
@@ -391,6 +428,8 @@ test('装配层：列表 → 点「发货联」才出纸面 → 点「打印发�
   doc._fire('#wh5-label-0')
   assert.equal(app.labelOrderId, 'o-1')
   assert.match(doc._root.innerHTML, /id="wh5-ship-label"/)
+  assert.match(doc._root.innerHTML, /id="wh5-curtains"/, '预览里要展示成品帘详情')
+  assert.match(doc._root.innerHTML, /RK-20261218-0001/)
 
   doc._fire('#wh5-label-print')
   assert.equal(printed, 1, '打印必须恰好一次（两次 = 两张纸 / 两张标签）')

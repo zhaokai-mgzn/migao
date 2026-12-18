@@ -7,6 +7,14 @@
 - 不同载荷的卡片照常下发；bmini-app 与 admin-web 共用同一后端出站，两端同步生效。
 - 判据：`backend/ai-agent-service/tests/test_card_type_persist.py`、`test_api_chat_outbound.py`。
 
+### 成品帘待出库单预览展示全部成品帘的入库标签号与仓位号（2026-12-18，issue #10122）
+
+- 用户 2026-12-18 逐字：「出库订单对应的成品帘详情需要展示，要知道订单内所有成品帘的入库标签号，以及仓位号」。
+- 工人待出库单列表仍按订单粒度一行；点「出库单」后的预览新增「成品帘详情」，逐件列出本单全部成品帘（套号 + 品名），并显示每件的入库标签号（`inbound_no`）与仓位号（`bin_code`）；缺失值印 `—`。
+- 服务端 `GET /api/worker/shipment/orders` 行内新增 `finished_curtains` 明细数组（批量查询在库行并左连接 `inbound_orders` 取入库单号，不新增 N+1）；bmini 与 H5 `/w/` 预览同步展示。
+- 50×70 成品出库单 / 打印纸面不变，仍按订单粒度，不印各件明细。
+- 判据：`WorkerShipmentReadyServiceTest`、`FinishedGoodsStockMapperTest`、`worker-shipment-orders-page.test.tsx`、`worker-h5-shipment-ready.test.mjs`。
+
 ### 微信端「问黄金策」AI 图标统一为新机器人（2026-12-18，issue #10116）
 
 - 用户 2026-12-18 逐字：「微信端的问黄金策的AI图标还是没统一成新的机器人图标」。

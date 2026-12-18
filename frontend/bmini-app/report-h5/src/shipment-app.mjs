@@ -12,7 +12,7 @@
 
 import { createApi, SESSION_EXPIRED } from './api.mjs'
 import { installFlexGapFallback } from './flex-gap.mjs'
-import { renderReadyOrders, renderShipLabel, shipLabelLengthMm, shipLabelPageRule } from './shipment.mjs'
+import { renderFinishedCurtains, renderReadyOrders, renderShipLabel, shipLabelLengthMm, shipLabelPageRule } from './shipment.mjs'
 
 /** 登录页（同源静态页；本页未登录时的出口）。 */
 export const SHIPMENT_LOGIN_HREF = './'
@@ -59,6 +59,7 @@ function labelSheet(order) {
       aria-label="成品出库单预览">
     <p class="wh5-sub" id="wh5-label-hint">核对无误后打印：50mm × 70mm 标签纸，整单一张（该订单全部套），贴在箱上</p>
     ${renderShipLabel(order)}
+    ${renderFinishedCurtains(order)}
     <div class="wh5-label-actions">
       <button type="button" class="wh5-entry" id="wh5-label-print">打印成品出库单</button>
       <button type="button" class="wh5-ghost" id="wh5-label-close">关闭</button>
