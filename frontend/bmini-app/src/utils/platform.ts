@@ -55,14 +55,44 @@ export function isWechatWebview(): boolean {
 }
 
 /**
- * h5 下 `Taro.scanCode` 能否走通。
+ * 是否运行在**生意管家 Android 终端（手持标签机）**里且本机有摄像头扫码能力。
  *
- * ⚠️ 它不是「没实现」，而是「实现依赖微信 JS-SDK」⇒ 判据必须看**运行环境**，不能只看编译目标：
- * 同一份 h5 产物，在微信内置浏览器里能扫（走 `window.wx.scanQRCode`），
- * 在 Chrome / Safari 里**不能**（Taro 直接走 notSupported 分支）。
+ * 终端壳注入 `window.migaoTerminal`（`shared/terminal-bridge.js`），能力表来自原生
+ * `Capabilities.snapshot` 的 `scan.camera`（真值，不靠 UA 猜）。页面扫码在终端里走
+ * `utils/nativeScan.ts` 的终端桥命令 `scanCode`，与小程序 `Taro.scanCode` 同一个入口形态。
+ */
+export function hasTerminalCameraScan(): boolean {
+  if (typeof window === 'undefined') return false
+  const bridge = (window as any).migaoTerminal
+  if (!bridge || typeof bridge.post !== 'function') return false
+  const caps = bridge.capabilities
+  // scan.page = 壳真的实现了桥 `scanCode`（旧 APK 没有这个键 ⇒ 不显示页面扫一扫，
+  // 避免点了回「未知命令」）；scan.camera = 本机摄像头能力。
+  return !!(caps && caps['scan.camera'] === true && caps['scan.page'] === true)
+}
+
+/**
+ * 当前 WebView 是不是生意管家终端壳（**桥可能还没注入完**）。
+ *
+ * 终端壳在页面 `onPageFinished` 才注入 bridge（能力表也在那一刻才挂上），所以页面首帧
+ * `window.migaoTerminal` 可能还没有；但原生宿主对象一开始就在（Android `window.MigaoHost` /
+ * Windows `window.chrome.webview`）⇒ 用它判断「等一等桥会来」，别在非终端浏览器里白等。
+ */
+export function isTerminalShell(): boolean {
+  if (typeof window === 'undefined') return false
+  const w = window as any
+  return !!(w.MigaoHost || w.chrome?.webview || w.migaoTerminal)
+}
+
+/**
+ * 页面原生扫码能力（`Taro.scanCode` 或终端桥 `scanCode`）能否走通。
+ *
+ * ⚠️ h5 下它不是「没实现」，而是「实现依赖微信 JS-SDK」或「终端原生桥」——
+ * 微信内置浏览器走 `window.wx.scanQRCode`；**生意管家 Android 终端**走终端桥；
+ * 其余 h5 浏览器（Chrome / Safari）**不能**（Taro 直接走 notSupported 分支）。
  */
 export function canUseNativeScan(): boolean {
-  return isH5() ? isWechatWebview() : true
+  return isH5() ? isWechatWebview() || hasTerminalCameraScan() : true
 }
 
 /**
@@ -146,7 +176,7 @@ export const H5_API_OUTLET_LEDGER: Record<string, string> = {
   // （`src/pages/worker/report/index.tsx`）的「扫一扫」是小程序独有能力；h5 产物里没有它，
   // 页面靠 {@link canUseNativeScan} 决定**摆不摆**这个按钮（不摆 = 手输码仍可用，不是死路）。
   scanCode:
-    'h5 不暴露原生扫码：`canUseNativeScan()` 为假 ⇒ 页面**不渲染**「扫一扫」，只给手输码（短码 / 加工单号 / 订单号）这一条降级路径；小程序端走原生扫码（能力探测见本文件）',
+    'h5 下微信内置浏览器走 `window.wx.scanQRCode`；**生意管家 Android 终端**走 `window.migaoTerminal` 桥的 `scanCode`（`canUseNativeScan()` 为真）；其余浏览器为假 ⇒ 页面**不渲染**「扫一扫」，只给手输码（短码 / 加工单号 / 订单号）这一条降级路径',
   // issue #9011（B 端微信隐私授权弹窗）：两个隐私 API 在 taro-h5 里都是 `temporarilyNotSupport`
   // 的 stub（**函数存在但非真实现**）⇒ 调用点 `src/utils/privacy.ts` 按编译目标（`isH5()`）分支，
   // 不是按 `typeof` 判。

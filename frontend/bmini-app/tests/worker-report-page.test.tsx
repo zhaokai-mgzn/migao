@@ -235,6 +235,7 @@ async function scanByManual(code: string) {
 describe('扫码报工页（issue #7812）', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    delete (window as any).migaoTerminal
     ;(Taro as any).__clearStorage()
     mockCreateTransport.mockResolvedValue({
       id: 'fake-rows',
@@ -247,6 +248,20 @@ describe('扫码报工页（issue #7812）', () => {
       readyHint: '本机可打印：点「打印标签」选好打印机',
       hint: '',
     })
+  })
+
+  afterEach(() => {
+    delete (window as any).migaoTerminal
+  })
+
+  it('⓪ 终端内不渲染手输码入口（报工页由终端扫一扫替代手输）', async () => {
+    ;(window as any).migaoTerminal = {
+      post: jest.fn(),
+      capabilities: { 'scan.camera': true, 'scan.page': true },
+    }
+    await bootLoggedIn()
+    expect(screen.queryByTestId('worker-report-manual')).toBeNull()
+    expect(screen.queryByTestId('worker-report-scan')).toBeNull()
   })
 
   it('① 未登录 ⇒ 没有报工按钮；**就地**给工人登录表单（不跳三角色登录页、无页头）', async () => {

@@ -106,6 +106,7 @@ import { createH5CanvasFactory, SDK_UNAVAILABLE_HINT } from '../../../utils/inbo
 import { printRowsLabel } from '../../../utils/inbound/labelPrint'
 import { probePrintCapability } from '../../../utils/inbound/printCapability'
 import { createPrintTransport } from '../../../utils/inbound/terminalTransport'
+import { useNativeScanState } from '../../../utils/useNativeScanState'
 import './index.scss'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
 import { WorkerScanBar } from '../../../components/WorkerScanBar'
@@ -149,6 +150,7 @@ function boundOperationNames(view: ReportView | null): string[] {
 
 export default function WorkerReportPage() {
   const workerReady = hasWorkerSession()
+  const { terminalCamera } = useNativeScanState()
   const [state, setState] = useState<ReportState>(() =>
     initialState(null),
   )
@@ -506,7 +508,7 @@ export default function WorkerReportPage() {
         </View>
       ) : null}
 
-      {state.mode !== 'unauthorized' && !state.view ? (
+      {state.mode !== 'unauthorized' && !state.view && !terminalCamera ? (
         <View className='worker-report__scan' data-testid='worker-report-scan'>
           <Text className='worker-report__hint'>{MANUAL_HINT}</Text>
           <Input

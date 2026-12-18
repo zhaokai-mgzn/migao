@@ -52,6 +52,8 @@ jest.mock('../src/services/productionService', () => ({
 
 jest.mock('../src/utils/platform', () => ({
   canUseNativeScan: jest.fn(() => true),
+  hasTerminalCameraScan: () => false,
+  isTerminalShell: () => false,
   isH5: () => false,
   isWeapp: () => true,
 }))

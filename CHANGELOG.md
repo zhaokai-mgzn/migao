@@ -5,6 +5,13 @@
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
 
+### 手持终端里的工人页「扫一扫」接通原生扫码，扫码报工与小程序统一、终端报工页去掉手输码（2026-12-18，issue #10069）
+
+- 生意管家 Android 终端（手持标签机）的 WebView 没有微信扫码能力：现在 `canUseNativeScan()` 会识别终端桥的原生 `scan.camera` 能力，工人页右下「扫一扫」与裁高计算/精裁/质检的扫一扫都显示并可用；点击走终端桥 `scanCode` 调本机相机，结果回传页面后仍走唯一解析器 `resolveScanLanding`，落到与小程序**同一份** bmini 报工详情页（`/b/?t=<码>`）。
+- 终端内报工页与裁高计算/精裁/质检读面**不再渲染手输码入口**（只能在终端扫一扫/顶栏扫码）；小程序保留既有形态。终端桥晚于首帧注入时，页面会随 `migao-terminal-ready` 事件/有限轮询重读能力，旧终端 APK 也能显示扫一扫。
+- 终端壳（migao-terminal #125）：扫码页移除「手动输码」按钮与兜底弹窗；裸 token 落点由旧静态 `/b/report/?t=` 改为 bmini `/b/?t=`；新增 `scanCode` 桥命令把原生扫码结果回传页面。
+- 判据：`frontend/bmini-app/tests/worker-scanbar.test.tsx` ⑬~⑯（终端桥扫码/取消/无摄像头/晚注入）、`worker-report-page.test.tsx` ⓪（终端内无手输码入口）、`tests/test_android_scan_page.py`（手输已移除 + `scanCode` 接线 + `/b/?t=` 落点）。
+
 ### 工人端库存修正页去掉拍照识别入口，改为手动输入批次号模糊查询（2026-12-18，issue #10065）
 
 - 用户 2026-12-18 反馈手持标签机上「拍照识别批次号」按钮未渲染文案、看起来像空输入框，并裁定库存修正不再支持拍照输入，直接模糊查询批次号即可。
