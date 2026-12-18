@@ -8,8 +8,7 @@ import { join } from 'node:path'
 
 // ProcessingDoc 经 `useCompanyName` 触到 `@/lib/api`（企业名回落读面）—— 这里打一个**部分**替身，
 // 让 jsdom 落到「取不到 ⇒ 空串」分支，避免真发 XHR（噪音）。
-// （收款码与本单据无关：加工单纸面的码是**服务端下发的** `scan_url`（qrcode.react 纯 SVG，不取图）；
-//  销售单自 issue #7589 起不印收款码。）
+// （收款码与本单据无关：加工单纸面已不印扫码报工码（issue #10087）；销售单自 issue #7589 起不印收款码。）
 const mockGetPaymentQrcodes = vi.fn()
 vi.mock('@/lib/api', () => ({
   settingsApi: { getPaymentQrcodes: (...args: unknown[]) => mockGetPaymentQrcodes(...args) },
@@ -58,9 +57,9 @@ import {
  *    且长单分页时**表头重复**（`thead { display: table-header-group }`）；
  * ④ 🔴 **缺值不许静默留空**：一律显式占位 `—`；本系统**没有采集**的字段（制单人 / 批号）
  *    另标「未采集」——「客户没填」与「我们没有这个列」必须可区分；
- * ⑤ 🔴 **左上角扫码报工码**（issue #7891：由销售单迁入，用户 2026-10-27 逐字「把销售单左上角的
- *    扫码报工二维码迁移到加工单打印上」）—— 有码 ⇒ 出图且码值**逐字** = 服务端 `scan_url`、
- *    竖排「扫码报工」；无码 ⇒ 码 / 占位框 / 短码行三种形态**都不出现**；短码一律不上纸（issue #7608）；
+ * ⑤ 🔴 **纸面不印扫码报工码**（2026-12-18 用户裁定「要不直接移除掉加工单上的扫码报工二维码」，
+ *    issue #10087）—— 有 `scan_url` 也不出现二维码 / 占位框 / 「扫码报工」文字 / 短码；
+ *    原先 issue #7891 的「左上角码」判据已改判为反向；
  * ⑤b 🔴 **纸面标题按作业单两型**（issue #7891）：成品帘 ⇒「加工单」、面料单 ⇒「面料单」
  *    （用户逐字「面料单就叫面料单，不要叫裁剪单」）；缺键 ⇒ 加工单（存量单口径）；
  * ②b 🔴 **「工艺」行已整行退场**（issue #7909，用户 2026-10-27 逐字「加工单也要移除」）——
@@ -560,58 +559,48 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(cellText('processing-doc-batch')).toBe(MISSING)
   })
 
-  it('🔴 ⑤ 左上角扫码报工码（issue #7891：由销售单迁入）—— 有码 ⇒ 出图、码值逐字 = `scan_url`、竖排标签', () => {
+  it('🔴 ⑤ 加工单纸面不印扫码报工码（issue #10087 用户裁定移除）—— 有 `scan_url` 也不出现', () => {
     render(
       <ProcessingDoc
         order={buildOrder()}
         processingOrder={buildProcessingOrder({ short_code: SHORT_CODE, scan_url: SCAN_URL })}
       />
     )
-    const qr = document.querySelector('[data-testid="processing-doc-qr"]')
-    // 🔴 具体值断言（不是「存在即可」）：码块必须是**这一个** testid 的元素，
-    // 且里面真的有一张 `QRCodeSVG`（弱断言 = 空判据，growth gate 会红）
-    expect(qr?.getAttribute('data-testid')).toBe('processing-doc-qr')
-    expect(qr?.querySelector('svg')).not.toBeUndefined()
-    // 码值**逐字** = 服务端下发的 `scan_url`（qrcode.react 把 value 写进 `<svg><title>`；
-    // 前端不拼域名 / 路径段 ⇒ 这里断言的是「印出来的就是服务端给的那一串」）
-    expect(document.querySelector('[data-testid="processing-doc-qr-svg"] title')?.textContent).toBe(SCAN_URL)
-    // 竖排「扫码报工」（issue #7608）：横向只占一行字宽 —— 竖排是**机制**，不是装饰
-    const label = document.querySelector('[data-testid="processing-doc-qr-label"]') as HTMLElement | null
-    expect(label?.textContent).toBe('扫码报工')
-    expect(label?.style.writingMode).toBe('vertical-rl')
-    // 位置 = **表头左上角**、与抬头并排：码块与标题栏是同一行的两个子块，码在前
-    const headerBlock = qr?.parentElement
-    expect(headerBlock?.children).toHaveLength(2)
-    expect(headerBlock?.firstElementChild).toBe(qr)
-    expect(headerBlock?.lastElementChild?.textContent).toContain('加工单')
-    // 🔴 短码不上纸（issue #7608，用户 2026-10-24 逐字「不要在产品上体现短码了」）：
-    // 判据面 = 纸面**可读文字**（`paperTextOf` 已剥掉 `<style>` / `<svg>` —— svg 里那串是码值本身）
-    expect(paperTextOf(doc())).toContain('扫码报工')
+    // 二维码 / 占位框 / 竖排文字 / 短码行：四种形态**都不出现**（有码也不画）
+    expect(document.querySelector('[data-testid="processing-doc-qr"]')).toBeNull()
+    expect(document.querySelector('[data-testid="processing-doc-qr-svg"]')).toBeNull()
+    expect(document.querySelector('[data-testid="processing-doc-qr-label"]')).toBeNull()
+    expect(document.querySelector('[data-testid="processing-doc-qr-placeholder"]')).toBeNull()
+    expect(document.querySelector('[data-testid="processing-doc-short-code"]')).toBeNull()
+    // 判据面 = 纸面**可读文字**（`paperTextOf` 已剥掉 `<style>` / `<svg>`）
+    expect(paperTextOf(doc())).not.toContain('扫码报工')
     expect(paperTextOf(doc())).not.toContain(SHORT_CODE)
-    // 起算点自证：这张纸真的画出来了（上面几条不是空跑）
+    // 起算点自证：这张纸真的画出来了，且标题/表头照旧（不是「纸面整个没了」的空跑）
     expect(doc()?.textContent).toContain('张三')
+    expect(docTitle()).toBe('加工单')
+    expect(paperTextOf(doc())).toContain('PO260926-0007')
   })
 
-  it('🔴 ⑤ 无 `scan_url` ⇒ 整块不出现（不画占位框、不印短码、不回落加工单号）', () => {
+  it('🔴 ⑤ 无 `scan_url` / 无加工单 ⇒ 同样不出现该码，纸面照旧渲染', () => {
     render(
       <ProcessingDoc
         order={buildOrder()}
         processingOrder={buildProcessingOrder({ short_code: SHORT_CODE, scan_url: null })}
       />
     )
-    // 码 / 占位框 / 短码行三种形态**都不出现**（缺码不画假码：占位框会让人以为「扫得出来」）
     expect(document.querySelector('[data-testid="processing-doc-qr"]')).toBeNull()
     expect(document.querySelector('[data-testid="processing-doc-qr-placeholder"]')).toBeNull()
     expect(document.querySelector('[data-testid="processing-doc-short-code"]')).toBeNull()
     expect(doc()?.textContent).not.toContain('扫码报工')
     expect(paperTextOf(doc())).not.toContain(SHORT_CODE)
-    // 起算点自证：纸面照旧渲染（不是「纸面整个没了」的空跑）
+    // 起算点自证：纸面照旧渲染
     expect(doc()?.textContent).toContain('PO260926-0007')
 
     // 没有作业单读面（存量 / 读面没取到）⇒ 同样不出现
     cleanup()
     render(<ProcessingDoc order={buildOrder()} processingOrder={null} />)
     expect(document.querySelector('[data-testid="processing-doc-qr"]')).toBeNull()
+    expect(doc()?.textContent).toContain('张三')
   })
 
   it('🔴 ⑤b 纸面标题按作业单两型：`order_kind=processing`（成品帘）⇒「加工单」', () => {

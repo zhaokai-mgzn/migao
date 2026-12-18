@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import dayjs from 'dayjs'
-import { QRCodeSVG } from 'qrcode.react'
 import { freightText } from '@/lib/logistics'
 import { installCommunityText, installRoomText } from '@/lib/install-info'
 import { orderItemCurtainType, orderItemQuantity, orderItemSku } from '@/lib/order-item-sku'
@@ -24,7 +23,7 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  * ## 制式（四段，逐条对实证 #3）
  *
  * ① **表头**：订单日期 / 客户 / 电话 / 地址 / 备注 / **制单人** / **单号** / **交付日期** /
- *    **货运**（左上角另有**扫码报工码**，见下「左上角扫码报工码」）；
+ *    **货运**（表头不印扫码报工码：2026-12-18 用户裁定移除，issue #10087）；
  * ② **正文**：**按套分块** —— 每块段头 `第N套/共M套`，块内一张 **8 列表**
  *    （{@link PROCESSING_DOC_COLUMNS}：帘种 | 货号 | 颜色 | 门幅 | 加工项 | 用料 | 批号 | 备注；
  *    「加工项」自 issue #9986 由补位行改为独立列、issue #9988 列名由「加工费组合」改「加工项」；
@@ -83,21 +82,13 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  *   （不加限定会同特异性覆盖兄弟单据）；
  * - 守卫 = `tests/unit_ci_workflows/test_print_doc_convention_guard.py`。
  *
- * ## 左上角扫码报工码（issue #7891：由销售单迁入）
+ * ## 纸面不印扫码报工二维码（2026-12-18 用户裁定，issue #10087）
  *
- * 用户 2026-10-27 逐字「把销售单左上角的扫码报工二维码迁移到加工单打印上，这样设计才是合理的」
- * ⇒ 销售单那边由同批改动撤掉，**本单据**表头左上角与抬头**并排**画出（A4 版面，不额外起一段）。
- * 三条口径（勿随手改）：
- * 1. **码值逐字取服务端**：`(processingOrder.scan_url ?? '').trim()` —— 前端**不拼**域名 / 路径段
- *    （那是第二份真值：换域名时纸面与读面静默不一致，而**纸上的码印出去就收不回来**；
- *    类级守卫 = `tests/unit_ci_workflows/test_print_media_matrix_guard.py` 的 C11）；
- * 2. **缺码不画假码**：没有 `scan_url`（存量单未实例化 / 没有作业单 / 读面没取到）⇒ **整块不出现**，
- *    不画占位框、**不回落加工单号**（回落 = 扫出来只有一串文本、打不开任何页面）；
- * 3. **短码不上纸**（issue #7608，用户 2026-10-24 逐字「不要在产品上体现短码了，工人端还有输入短码的
- *    地方」）⇒ 码旁只留一行**竖排**「扫码报工」（`writing-mode: vertical-rl`：4 字高 ≈34px < 码高
- *    56px，不额外占高度；横向只占一行字宽）。手输兜底仍在三处：工人报工页的输码框、任务卡上的部位
- *    短码、以及本单纸面本来就印的「单号」。
- * ⚠️ issue #7219 的「加工单纸面不承载扫码入口」**已被本裁定推翻**（同批把码从销售单迁过来）。
+ * 沿革：issue #7891 曾把销售单左上角的作业单扫码报工码迁到本单据；2026-12-18 用户在多套订单上
+ * 看到加工单纸面只有 1 个码（加工单级 `/o/<短码>`，不随套数展开），裁定「直接移除掉加工单上的
+ * 扫码报工二维码」。⇒ 本单据**不读** `scan_url`，二维码 / 占位框 / 「扫码报工」文字**都不出现**。
+ * 回归判据 = `ProcessingDoc.test.tsx` 的反向用例 + `tests/e2e/specs/orders/print-preview.spec.ts` ⑤
+ * （把码摆回纸面 ⇒ 必红）。工人端扫码入口（输码 / 扫水洗唛部位码）不动。
  *
  * ## 「工艺」行照水洗唛的展示方式（issue #7891 追加需求，用户 2026-10-27 截图 + 逐字）
  *
@@ -233,9 +224,6 @@ export default function ProcessingDoc({
   // 纸面标题按作业单两型（issue #7891）：成品帘 ⇒「加工单」、面料单 ⇒「面料单」；
   // 缺键 / null ⇒ 加工单（存量单口径 = `orderKindOf` 同一把尺，不在本组件另写映射）
   const docTitle = workOrderDocTitleOf(processingOrder ? orderKindOf(processingOrder) : null)
-  // 左上角扫码报工码（issue #7891：由销售单迁入）：码值**逐字**取服务端 `scan_url`（前端不拼），
-  // 无码 ⇒ 整块不出现（不画占位框、不印短码、不回落加工单号）
-  const scanUrl = (processingOrder?.scan_url ?? '').trim()
   // 交付日期：加工单的交期优先，缺则回落到订单的「要求到货日」（#5177）—— 都是服务端字段
   const delivery = formatDate(processingOrder?.expectedDeliveryDate ?? order.requiredDeliveryDate)
   const orderDate = formatDate(order.createdAt)
@@ -287,29 +275,8 @@ export default function ProcessingDoc({
         }
       `}</style>
 
-      {/* ===== ① 表头（issue #7891：扫码报工码在**左上角**与抬头并排；企业名称在标题上方） ===== */}
+      {/* ===== ① 表头（不印扫码报工码：2026-12-18 用户裁定移除，issue #10087） ===== */}
       <div className="flex items-start gap-2">
-        {/* 左上角扫码报工码（issue #7891：由销售单迁入）：有码才画，缺码整块不出现 */}
-        {scanUrl !== '' && (
-          <div className="flex shrink-0 items-start gap-1" data-testid="processing-doc-qr">
-            <QRCodeSVG
-              value={scanUrl}
-              size={56}
-              level="M"
-              title={scanUrl}
-              data-testid="processing-doc-qr-svg"
-            />
-            {/* 「扫码报工」竖排（issue #7608）：4 字高 ≈34px < 码高 56px ⇒ 不额外占高度；
-                横向只占一行字宽。短码不上纸（用户 2026-10-24 裁定），手输兜底在工人端。 */}
-            <div
-              className="text-[0.7em] leading-tight text-neutral-500"
-              style={{ writingMode: 'vertical-rl' }}
-              data-testid="processing-doc-qr-label"
-            >
-              扫码报工
-            </div>
-          </div>
-        )}
         <div className="min-w-0 flex-1">
           <PaperDocTitle title={docTitle} className="mb-1" />
           <table className="w-full border-collapse mb-2">

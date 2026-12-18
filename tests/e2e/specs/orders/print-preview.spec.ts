@@ -475,72 +475,44 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     expect(shot.inkHeightRatio).toBeGreaterThan(0.5)
   })
 
-  // 🔴 issue #7891（用户 2026-10-27 逐字「把销售单左上角的扫码报工二维码迁移到加工单打印上，
-  //    这样设计才是合理的」）：码从**销售单**搬到**加工单纸面**。jsdom 判得了「码值 / 位置 /
-  //    缺码不画」，判不了「真浏览器里它到底在不在纸框左上角」—— 这里用真 Chrome 量一遍相对
-  //    纸框的偏移并截图留证。
-  //    ⚠️ 加工单只在「加工单生产明细」页上纸（issue #7870）⇒ 本用例进那一页；销售单那边的
-  //    反向判据见 ⑤b。⚠️ 本机未执行（e2e 不进本地验证回路），首跑请留意 route 替身的字段面。
-  test('⑤ 加工单左上角：扫码报工码（有码 ⇒ 出图且贴左上角；无码 ⇒ 不画假码）', async ({ page }) => {
+  // 🔴 2026-12-18 用户裁定（issue #10087）：「要不直接移除掉加工单上的扫码报工二维码」——
+  //    issue #7891 曾把码从销售单迁到加工单纸面；本用例改为**反向判据**：有 `scan_url` 也不出现。
+  //    ⚠️ 加工单打印入口在**销售订单详情**（issue #7902）；本机未执行（e2e 不进本地验证回路）。
+  test('⑤ 加工单纸面无扫码报工码（issue #10087：有 scan_url 也不出现）', async ({ page }) => {
     const scan: { scanUrl: string | null; shortCode: string | null } = {
       scanUrl: 'https://app.migaozn.com/o/7K3M9QP2',
       shortCode: '7K3M9QP2',
     }
     await mockProductionPrintApi(page, scan)
-    // 🔴 issue #7902：加工单的打印入口从「加工单生产明细」页搬回**销售订单详情**
-    // ⇒ 本用例进订单详情页；派单产物（processing-orders 读面）由下面的替身给。
     await page.goto(`/orders/${ORDER_ID}`)
     await expect(page.getByTestId('order-print-entry')).toBeVisible()
 
-    // 派单后打印层里多出两张纸（加工单 / 水洗唛）—— 码在**加工单**那一张上
     await page.getByTestId('order-print-entry').click()
     const preview = page.getByTestId('print-preview')
     await expect(preview).toBeVisible()
     await page.getByTestId('print-preview-doc-processing').click()
     await expect(page.getByTestId('print-preview-doc-processing')).toHaveAttribute('aria-pressed', 'true')
 
-    const qr = preview.locator('[data-testid="processing-doc-qr"]')
-    await expect(qr).toBeVisible()
-    // 码值**逐字** = 服务端下发值（qrcode.react 把 value 写进 `<svg><title>`；前端不拼域名 / 路径段）
-    await expect(qr.locator('svg title')).toHaveText(scan.scanUrl!)
-    // 纸面只留**竖排**「扫码报工」（横向只占一行字宽），8 位短码不上纸（issue #7608）
-    await expect(qr).toContainText('扫码报工')
-    await expect(qr.locator('[data-testid="processing-doc-qr-label"]')).toHaveCSS('writing-mode', 'vertical-rl')
-    // 纸面**可读文字**里没有短码（`<svg>` 不参与文本 —— 里面那串是码值本身，不是印出来的字）
-    const paperText = await preview.locator('.processing-print-area').evaluate((el) => {
+    // 起算点自证：加工单纸面真的渲染出来了（下面几条不是「页面上什么都没有」的空跑）
+    const paper = preview.locator('.processing-print-area')
+    await expect(paper).toContainText('加工单')
+    await expect(paper).toContainText('张三')
+    // 二维码 / 占位框 / 竖排文字全不存在；纸面可读文字里也没有「扫码报工」/ 短码
+    await expect(preview.locator('[data-testid="processing-doc-qr"]')).toHaveCount(0)
+    await expect(preview.locator('[data-testid="processing-doc-qr-svg"]')).toHaveCount(0)
+    await expect(preview.locator('[data-testid="processing-doc-qr-label"]')).toHaveCount(0)
+    await expect(preview.locator('[data-testid="processing-doc-qr-placeholder"]')).toHaveCount(0)
+    const paperText = await paper.evaluate((el) => {
       const clone = el.cloneNode(true) as Element
       clone.querySelectorAll('svg, style').forEach((node) => node.remove())
       return clone.textContent || ''
     })
-    expect(paperText).toContain('扫码报工')
+    expect(paperText).not.toContain('扫码报工')
     expect(paperText).not.toContain(scan.shortCode!)
-
-    // 位置 = 纸面**左上角**：码块相对纸框的左上偏移都在 20px 内（纸框本身是缩放适配的）
-    const paper = preview.locator('.processing-print-area')
-    const paperBox = (await paper.boundingBox())!
-    const qrBox = (await qr.boundingBox())!
-    expect(qrBox.x - paperBox.x).toBeLessThan(20)
-    expect(qrBox.y - paperBox.y).toBeLessThan(20)
-
-    // 多模态取证（真浏览器截图，人工读图用）
-    await preview.screenshot({ path: '/tmp/ui7891-processing-doc-qr.png' })
-
-    // 缺码**不画假码**：读面没有 scan_url ⇒ 整块不出现（不画占位框、不印短码、不回落加工单号）
-    scan.scanUrl = null
-    scan.shortCode = null
-    await page.reload()
-    await page.getByTestId('order-print-entry').click()
-    const preview2 = page.getByTestId('print-preview')
-    await expect(preview2).toBeVisible()
-    await preview2.getByTestId('print-preview-doc-processing').click()
-    await expect(preview2.locator('[data-testid="processing-doc-qr"]')).toHaveCount(0)
-    await expect(preview2.locator('[data-testid="processing-doc-qr-placeholder"]')).toHaveCount(0)
-    // 起算点自证：那张纸还在（上面两条不是「页面上什么都没有」的空跑）
-    await expect(preview2.locator('.processing-print-area')).toContainText('加工单')
   })
 
-  // 反向判据（issue #7891）：码**迁走**了 —— 同一次裁定是「搬」，不是「两边都印」
-  test('⑤b 销售单纸面无扫码块（码已迁到加工单，issue #7891）', async ({ page }) => {
+  // 反向判据（issue #10087）：销售单与加工单纸面**都不印**扫码码（issue #7891 的「迁到加工单」已作废）
+  test('⑤b 销售单纸面无扫码块（issue #10087 起加工单纸面也没有）', async ({ page }) => {
     await mockOrderApi(page, baseOrder(2))
     await page.goto(`/orders/${ORDER_ID}`)
     await page.getByTestId('order-print-entry').click()

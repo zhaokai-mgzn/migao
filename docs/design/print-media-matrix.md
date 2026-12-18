@@ -291,6 +291,7 @@ Chrome 把自己的页眉页脚（版式日期 / 文档标题 / 页面 URL / 页
    这样设计才是合理的」）：加工单表头左上角印 `processingOrder.scan_url` 的二维码（= `{base}/o/{短码}`，
    服务端 302 到工人报工页 `/b/report/`），码旁只留**竖排**「扫码报工」（短码不上纸，issue #7608 口径不变）；
    **缺码不画假码**（无 `scan_url` ⇒ 整块不出现，不回落作业单号）。销售单纸面**不再有**该块。
+   🔴 **2026-12-18（issue #10087）用户裁定「要不直接移除掉加工单上的扫码报工二维码」**：上面这条「迁到加工单」作废 —— 加工单与销售单纸面**都不印**扫码报工码（有 `scan_url` 也不出现）；判据改为反向（`frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx` + `tests/e2e/specs/orders/print-preview.spec.ts` ⑤）。
 3. **作业单纸面标题按两型**（用户 2026-10-27 裁定「入口统一叫作业单；面料单就叫面料单，不要叫裁剪单」）：
    成品帘（`processing`）⇒「加工单」；面料单（`outbound`）⇒「面料单」；
    真值 = `frontend/admin-web/src/lib/processing-order.ts` 的 `WORK_ORDER_DOC_TITLES` /
