@@ -50,6 +50,7 @@ import {
   WORKER_HOME_ROUTE,
   WORKER_LOGIN_ROUTE,
 } from './inbound/gaps'
+import { PRIVACY_POLICY_ROUTE, USER_AGREEMENT_ROUTE } from './legal'
 
 /** 导航形态（守卫据此选正则；**不能**是新造的词 —— 形态本身就是判据的一部分） */
 export type EntryNav = 'navigateTo' | 'redirectTo' | 'switchTab' | 'reLaunch' | 'href'
@@ -114,6 +115,24 @@ export const PAGE_ENTRY_LEDGER: PageEntry[] = [
     nav: 'redirectTo',
     via: '/pages/auth/change-password/index',
     audience: '商家身份（首次登录强制改密：登录成功后按服务端标记 redirectTo 本页）',
+  },
+  // 审核要求（2026-12-18，issue #10097）：协议必须可完整阅读，登录页协议链接与「我的」页
+  // 都跳转到独立全文页；`via` 是 content 里的路由常量，绑定见 utils/legal.ts。
+  {
+    route: USER_AGREEMENT_ROUTE,
+    from: 'src/pages/auth/login/index.tsx',
+    nav: 'navigateTo',
+    via: 'USER_AGREEMENT_ROUTE',
+    viaBinding: 'src/utils/legal.ts',
+    audience: '公开（登录前用户点《用户服务协议》链接阅读全文；未登录也可查看）',
+  },
+  {
+    route: PRIVACY_POLICY_ROUTE,
+    from: 'src/pages/auth/login/index.tsx',
+    nav: 'navigateTo',
+    via: 'PRIVACY_POLICY_ROUTE',
+    viaBinding: 'src/utils/legal.ts',
+    audience: '公开（登录前用户点《隐私政策》链接阅读全文；未登录也可查看）',
   },
   {
     route: WORKER_LOGIN_ROUTE,

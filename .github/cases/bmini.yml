@@ -997,7 +997,7 @@ cases:
     truths_ref:
       - frontend-fix.no-api-change
     user_inputs:
-      - "商家员工在 `/b/` 的「我的」页：菜单里只有商家面入口（管理面 4 项 + 关于我们 / 隐私协议）；工人三件功能（扫码报工 / 拍照入库 / 补打入库标签）**不在**商家菜单里 —— 它们在工人用「工号 + PIN」登录后的工作台；菜单文字在手机上清晰可读，不再是挤在一起的小字"
+      - "商家员工在 `/b/` 的「我的」页：菜单里只有商家面入口（管理面 4 项 + 关于我们 / 用户服务协议 / 隐私政策）；工人三件功能（扫码报工 / 拍照入库 / 补打入库标签）**不在**商家菜单里 —— 它们在工人用「工号 + PIN」登录后的工作台；菜单文字在手机上清晰可读，不再是挤在一起的小字"
     expectations:
       - tool: direct_reply
     data_checks:
@@ -2608,6 +2608,40 @@ cases:
         - "frontend/bmini-app/tests/page-entry-reachability.test.ts"
         - "tests/e2e/specs/bmini/bmini-worker-scan-report.spec.ts"
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java"
+      ci:
+        - bmini-app.yml
+        - pr-check.yml
+      verifies: []
+
+  - id: BM-079
+    legacy_id: ""
+    title: "微信审核整改：小程序提供完整《用户服务协议》《隐私政策》页面，登录前默认不勾选、主动同意后才能登录"
+    domains:
+      - bmini
+      - ui
+    tier: normal
+    tags: [bmini, auth, legal, privacy, consent, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "微信小程序版本审核被驳回：① 收集、使用和存储用户个人信息，但《用户服务协议》及《隐私政策》页面为空白或描述不清晰，需补充完整协议及隐私政策，明确告知收集用户信息的使用目的、方式和用途，并取得用户授权同意后才能获取用户信息；② 默认自动同意《用户服务协议》及《隐私政策》（「登录即表示您同意」）不合规，应由用户自主阅读后自行选择是否同意。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·完整协议与隐私政策独立页面：登录页《用户服务协议》《隐私政策》链接打开独立全文页（`/pages/legal/user-agreement/index`、`/pages/legal/privacy-policy/index`），不再用一句话弹窗；协议含运营主体（杭州词元通达科技有限公司）、服务范围、账号、使用规范、个人信息保护、争议解决、联系方式；隐私政策含收集的信息类型与目的/方式/范围（账号信息、业务数据、照片/摄像头/麦克风、日志）、授权与同意、存储与保护、共享/转让/披露、用户权利、未成年人保护、联系方式，并明确「仅在您主动勾选同意后，才收集和使用您的个人信息」。执行点 = frontend/bmini-app/tests/legal-pages.test.tsx"
+      - "判据 2·登录页显式同意：默认不勾选复选框（`role=checkbox` / `aria-checked=false`），文案「我已阅读并同意《用户服务协议》和《隐私政策》」，不存在「登录即表示同意」；未勾选时员工/管理员（含获取验证码）/工人登录均被本地拦截、不发请求、提示先同意；勾选后可正常登录；协议链接不触发 showModal。执行点 = frontend/bmini-app/tests/login-page.test.tsx"
+      - "判据 3·「我的」页入口统一到全文页：点击「用户服务协议」「隐私政策」走 `Taro.navigateTo` 全文页、不弹一句话弹窗。执行点 = frontend/bmini-app/tests/profile-page.test.tsx"
+      - "判据 4·页面在册且可达：两个路由登记在 `src/app.config.ts`（页面清单现取 27 条）、各自 `index.config.ts` / 页面文件存在、登录页有真导航形态并登记进 `src/utils/pageEntries.ts`（入口台账双向守卫）。执行点 = frontend/bmini-app/tests/legal-pages.test.tsx + frontend/bmini-app/tests/app-config-pages.test.ts + frontend/bmini-app/tests/page-entry-reachability.test.ts"
+      - "判据 5·微信隐私授权弹窗保留：相机/相册/麦克风的 `PrivacyPopup`（`openType=agreePrivacyAuthorization`）仍按原判据工作，不因本次整改回退。执行点 = frontend/bmini-app/tests/privacy-authorization.test.tsx"
+    skip_reason: "[frontend-contract] jest 渲染 / 导航断言 + 静态源码与路由清单判据（零 LLM / 零真机）；微信平台侧审核结果属用户侧提审读数，不在本用例内"
+    merge_log: "2026-12-18 新增（issue #10097）：用户反馈微信小程序审核被驳回（协议/隐私政策空白或描述不清 + 默认强制同意）⇒ 新增完整协议与隐私政策页面、登录前默认不勾选的主动同意闸门、协议入口改为全文页。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/legal-pages.test.tsx"
+        - "frontend/bmini-app/tests/login-page.test.tsx"
+        - "frontend/bmini-app/tests/profile-page.test.tsx"
+        - "frontend/bmini-app/tests/app-config-pages.test.ts"
+        - "frontend/bmini-app/tests/page-entry-reachability.test.ts"
+        - "frontend/bmini-app/tests/privacy-authorization.test.tsx"
       ci:
         - bmini-app.yml
         - pr-check.yml
