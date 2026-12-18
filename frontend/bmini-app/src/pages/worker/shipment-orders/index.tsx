@@ -5,13 +5,14 @@
  *
  * 「车间今天能发哪些单」。数据源 = `GET /api/worker/shipment/orders`
  * （#7764 上线；`WorkerShipmentReadyService.listReadyOrders`）—— 服务端只回
- * **多套全部完工 + 可发货状态 + 作业单已完成**的订单，行内带收货信息与物流类型 / 公司。
+ * **本单全部成品已打包入库 + 可发货状态**的订单，**按订单粒度**一行（多套不拆行），
+ * 行内带收货信息与物流类型 / 公司，不展示各套细节。
  *
  * ## 四条纪律（每条都有对应断言，见 `tests/worker-shipment-orders-page.test.tsx`）
  *
- * 1. 🔴 **前端不筛、不补算**：服务端给几行就渲染几行；半完工行（`completed_sets < total_sets`）
- *    照实显示 `1/3 套`，**不得**显示成「全完工」，也**不得**被前端丢掉 ——
- *    前端自己再筛一遍就是第二份完工口径（与 H5 `/w/` 那一份迟早分叉）。
+ * 1. 🔴 **前端不筛、不补算**：服务端给几行就渲染几行；套数只显示订单总套数，
+ *    **不得**展示各套完工进度 / 各套仓位，也**不得**被前端丢掉 ——
+ *    前端自己再筛一遍就是第二份出库口径（与 H5 `/w/` 那一份迟早分叉）。
  * 2. 🔴 **三态互斥、各有稳定 testID**：读取中 / 读不到（可重试）/ 没有单。
  *    「读不到」**不得**渲染成「暂无」—— 那是两个事实（前者可能只是网差，工人据此决定要不要等）。
  * 3. 🔴 **401 单独一态**：未登录 / 会话失效 ⇒ 引导去工人登录，不清商家态、不跳商家登录页
@@ -67,20 +68,15 @@ export function textOrMissing(value: unknown): string {
 }
 
 /**
- * 套数文案（**只读服务端读数**，不在前端数）。
+ * 套数文案（**只读服务端读数**，订单粒度，不展示各套完工进度）。
  *
- * - `completed === total` ⇒ `N 套（全完工）`
- * - 否则 ⇒ `1/3 套`（半完工照实说 —— 服务端理论上不会给这种行，但前端不许把它"修好"）
+ * - `total` 有效 ⇒ `N 套`
  * - `total` 缺 / ≤0 ⇒ `—`
  */
 export function setsText(order: ReadyShipmentOrder | null | undefined): string {
   const total = Number(order?.total_sets)
-  const completed = Number(order?.completed_sets)
   if (!Number.isFinite(total) || total <= 0) return MISSING
-  // 完成数缺值 ⇒ 整格 `—`（**不许**补 0：「0/3」是在替服务端断言「一套都没做完」）
-  if (!Number.isFinite(completed)) return MISSING
-  if (completed === total) return `${total} 套（全完工）`
-  return `${completed}/${total} 套`
+  return `${total} 套`
 }
 
 /**
@@ -342,23 +338,6 @@ export default function WorkerShipmentOrdersPage() {
                   </View>
                 ))}
               </View>
-              {labelOrder.stock_bins && labelOrder.stock_bins.length > 0 ? (
-                <View className='shipment-orders__bins' data-testid='shipment-orders-label-bins'>
-                  <Text className='shipment-orders__bins-title'>仓位（只在屏幕上，不进纸）</Text>
-                  {(labelOrder.stock_bins ?? []).map((bin, index) => (
-                    <View
-                      key={`${bin.bin_code ?? 'bin'}-${index}`}
-                      className='shipment-orders__bin-row'
-                      data-testid='shipment-orders-bin-row'
-                    >
-                      <Text className='shipment-orders__bin-code'>{textOrMissing(bin.bin_code)}</Text>
-                      <Text className='shipment-orders__bin-sets'>
-                        {bin.sets_text ? `第 ${bin.sets_text} 套` : `共 ${bin.set_count ?? 0} 套`}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              ) : null}
               <Text className='shipment-orders__label-hint' data-testid='shipment-orders-label-capability'>
                 {printCapability.ok ? printCapability.readyHint : printCapability.hint}
               </Text>

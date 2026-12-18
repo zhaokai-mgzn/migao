@@ -381,11 +381,12 @@ public class OrderShipmentService {
         }
 
         // 🔴 加工单守卫（issue #3340）——**在任何写之前**。判定本体与商家侧那条路同一份实现。
-        // issue #10071：全部成品件已打包入库（在库）也可放行 ⇒ 工序没报满但货已打包时仍可出库。
-        boolean allFinishedGoodsInStock = finishedGoodsReadinessService != null
-                && finishedGoodsReadinessService.allPiecesInStock(order, tenantId);
+        // issue #10071 + 2026-12-18 口径修正：成品帘订单须本单全部成品件已在库；
+        // 卖布单 / 存量无部位码单（三态 null）保留既有作业单完成判定。
+        Boolean finishedCurtainReady = finishedGoodsReadinessService == null ? null
+                : finishedGoodsReadinessService.finishedCurtainReady(order, tenantId);
         OrderShipGuard.assertProcessingCompletedBeforeShip(
-                orderItemMapper, processingOrderMapper, objectMapper, order, allFinishedGoodsInStock);
+                orderItemMapper, processingOrderMapper, objectMapper, order, finishedCurtainReady);
 
         OrderShipment shipment = activeShipment(orderId, tenantId)
                 .orElseGet(() -> newShipment(order, sourceOf(body)));

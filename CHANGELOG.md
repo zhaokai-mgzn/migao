@@ -7,6 +7,13 @@
 - 不同载荷的卡片照常下发；bmini-app 与 admin-web 共用同一后端出站，两端同步生效。
 - 判据：`backend/ai-agent-service/tests/test_card_type_persist.py`、`test_api_chat_outbound.py`。
 
+### 微信端「问黄金策」AI 图标统一为新机器人（2026-12-18，issue #10116）
+
+- 用户 2026-12-18 逐字：「微信端的问黄金策的AI图标还是没统一成新的机器人图标」。
+- 小程序 / 商家 H5（bmini-app）问黄金策页的四处 AI 身份图标统一为与桌面端 #9994 同造型的新机器人：底栏「问黄金策」图标（81×81 单色形，未选灰 / 选中蓝，沿用底栏图标家族规格）、顶部品牌栏 logo、空态品牌位、AI 消息来源标识；旧对话气泡、金色方块白点、「布」字方块、🤖 emoji 退场。
+- 纯视觉改动：文案「AI 助手 · AI生成」、交互、权限与后端契约不变。
+- 判据：`frontend/bmini-app/tests/ai-robot-icon-unified.test.tsx`、`frontend/bmini-app/tests/tabbar-icons.test.ts`。
+
 ### 单据抬头公司名称与单据名同字重同色（2026-12-18，issue #10109）
 
 - 用户 2026-12-18 逐字：「title的公司名称也要加黑加粗，和单据名保持一样」。
@@ -58,6 +65,12 @@
 - 页面按「① 定位订单 / ② 核对发货信息」重排：选项按钮不再挤成竖条（WebView 83 兼容的 margin 间距），实发数量 / 单位 / 物流类型 / 物流公司 / 货运单号分组显示；去掉无提交意义的宽 / 高输入框与重复的单位输入框。
 - 服务端读面 `readShipment`（工人与商家共用）追加 `customer_name` / `customer_phone` / `customer_address` / `logistics_company` / `tracking_no`，全部取自订单既有数据，缺值保持 null 不编造。
 - 判据：`backend/admin-api` `OrderShipmentServiceTest#readShipmentCarriesOrderConsigneeAndLogistics`、`backend/ai-agent-service` `TestExtractFieldsShipment` / `test_shipment_target_fields`、`frontend/bmini-app/tests/worker-shipment-page.test.tsx`（定位带出 / 缺失提示手输 / 可修改）与 `worker-shipment-service.test.ts`。
+### 成品帘待出库按订单粒度展示，全部套成品入库后才可出库（2026-12-18，issue #10112）
+
+- 单套窗帘完成打包并入库即算该成品入库（不看其他工序是否完成）；但**成品帘待出库列表只认「本单全部成品件已在库」**，不再被旧的「多套全完工 + 加工单 completed」条件放行。
+- 成品帘发货守卫同步收紧：有部位码的成品帘订单，加工单 completed 不能替代全部成品入库；卖布单 / 存量无部位码单保留既有作业单完成判定。
+- 待出库列表、出库单预览与打印标签统一按**订单粒度**：多套仍是一行；套数只显示订单总套数，不再下发/展示 `completed_sets` / `stock_bins` 等各套细节。
+- 判据：`WorkerShipmentReadyServiceTest`、`FinishedGoodsReadinessServiceTest`、`OrderShipGuardTest`、`OrderShipmentServiceTest`、`OrderLifecycleServiceTest`、`worker-shipment-orders-page.test.tsx`、`rows-label-layout.test.ts`、`worker-h5-shipment-ready.test.mjs`。
 
 ### 工人端左上角「返回」按钮在手持标签机上不再挤在一起（2026-12-18，issue #10089）
 

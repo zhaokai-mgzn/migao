@@ -267,13 +267,11 @@ function logisticsText(order) {
   return labelText(label)
 }
 
-/** 套数：只读服务端给的 `total_sets` / `completed_sets`，不自己数（第二份完工口径）。 */
+/** 套数：只显示订单总套数（订单粒度，不展示各套完工进度）；`total` 缺 / ≤0 ⇒ `—`。 */
 function setsText(order) {
   const total = Number((order == null ? void 0 : order.total_sets))
-  const completed = Number((order == null ? void 0 : order.completed_sets))
   if (!Number.isFinite(total) || total <= 0) return SHIP_LABEL_MISSING
-  if (completed === total) return `${total} 套（全完工）`
-  return `${completed}/${total} 套`
+  return `${total} 套`
 }
 
 /**

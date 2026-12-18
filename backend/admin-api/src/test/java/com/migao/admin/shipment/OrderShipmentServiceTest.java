@@ -417,7 +417,7 @@ class OrderShipmentServiceTest {
         when(orderMapper.selectById(ORDER_ID)).thenReturn(order("packed"));
         givenOrderItems(processingItem());
         when(processingOrderMapper.countCompletedByOrderId(ORDER_ID, TENANT)).thenReturn(0L);
-        when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any())).thenReturn(true);
+        when(finishedGoodsReadinessService.finishedCurtainReady(any(Order.class), any())).thenReturn(true);
         // @InjectMocks 走构造器注入时不会回填可选字段（字段注入）⇒ 测试自己接线。
         org.springframework.test.util.ReflectionTestUtils.setField(
                 service, "finishedGoodsReadinessService", finishedGoodsReadinessService);
@@ -425,6 +425,23 @@ class OrderShipmentServiceTest {
 
         assertThat(service.ship(ORDER_ID, shipBody(), TENANT, KEY, worker()).get("status"))
                 .isEqualTo("shipped");
+    }
+
+    @Test
+    @DisplayName("🔴 成品帘订单未全部入库 ⇒ 加工单 completed 也拦截发货（与列表同一口径）")
+    void shipBlockedWhenFinishedCurtainNotAllInStockEvenIfProcessingOrderCompleted() {
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order("packed"));
+        givenOrderItems(processingItem());
+        when(processingOrderMapper.countCompletedByOrderId(ORDER_ID, TENANT)).thenReturn(1L);
+        when(finishedGoodsReadinessService.finishedCurtainReady(any(Order.class), any())).thenReturn(false);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "finishedGoodsReadinessService", finishedGoodsReadinessService);
+
+        assertThatThrownBy(() -> service.ship(ORDER_ID, shipBody(), TENANT, KEY, worker()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("成品");
+        verify(orderShipmentMapper, never()).insert(any(OrderShipment.class));
+        verify(orderMapper, never()).update(isNull(), any());
     }
 
     // ══════════════════════════════════════════════════════════════════════════

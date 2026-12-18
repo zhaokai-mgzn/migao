@@ -117,6 +117,8 @@ class OrderLifecycleServiceTest {
     private OrderStockService orderStockService;
     @Mock
     private OrderFeeSupport orderFeeSupport;
+    @Mock
+    private FinishedGoodsReadinessService finishedGoodsReadinessService;
 
     @InjectMocks
     private OrderService orderService;
@@ -249,10 +251,26 @@ class OrderLifecycleServiceTest {
         assertThat(lifecycle.isProcessingReadyForShip(order("order-2", OrderStatusTransitions.CONFIRMED)))
                 .isFalse();
 
-        // ③ 作业单已完成 ⇒ 放行
+        // ③ 作业单已完成 ⇒ 放行（存量切片无 readiness 服务时走旧判据）
         when(processingOrderMapper.countCompletedByOrderId("order-2", 1L)).thenReturn(1L);
         assertThat(lifecycle.isProcessingReadyForShip(order("order-2", OrderStatusTransitions.CONFIRMED)))
                 .isTrue();
+    }
+
+    @Test
+    @DisplayName("🔴 成品帘订单未全部入库 ⇒ 即使加工单 completed 也拦住（发货守卫三态接线）")
+    void finishedCurtainRequiresAllFinishedGoodsInStock() {
+        ReflectionTestUtils.setField(lifecycle, "finishedGoodsReadinessService", finishedGoodsReadinessService);
+        when(orderItemMapper.selectList(any())).thenReturn(List.of(
+                OrderItem.builder().id("item-1").orderId("order-2").tenantId(1L).deleted(0)
+                        .processingInfo(Map.of("processingItems", List.of(Map.of("name", "打孔"))))
+                        .build()));
+        when(finishedGoodsReadinessService.finishedCurtainReady(any(Order.class), eq(1L))).thenReturn(false);
+        when(processingOrderMapper.countCompletedByOrderId("order-2", 1L)).thenReturn(1L);
+
+        assertThat(lifecycle.isProcessingReadyForShip(order("order-2", OrderStatusTransitions.CONFIRMED)))
+                .as("加工单 completed 不能绕过「成品帘全部成品入库」")
+                .isFalse();
     }
 
     @Test
