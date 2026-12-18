@@ -1,0 +1,71 @@
+/*
+ * 工人端 H5 报工页 —— **成品入库标签纸面**（issue #10075）。
+ *
+ * `@page` 是文档级声明，只由本页（index.html）引入；不能放进共用 styles.css，
+ * 否则 machine / piecework / rework 页也会被印成 50×70。
+ * 终端打印 = 抓屏（PRINT_HOOK），所以用 `html.wh5-fi-printing` 把除纸面外的节点全部 display:none。
+ * 撤 class 晚于 PixelCopy（约 120ms），由 app.mjs 的 printWashLabel 在 1200ms 后做。
+ */
+@page {
+  size: 50mm 70mm;
+  margin: 0;
+}
+
+/* 平时不显示纸面（只有点【打印入库标签】那一瞬才显示） */
+#wh5-wash-label-sheet {
+  display: none;
+}
+
+html.wh5-fi-printing,
+html.wh5-fi-printing body {
+  background: #fff !important;
+}
+
+html.wh5-fi-printing body > *:not(#worker-h5-root) {
+  display: none !important;
+}
+
+html.wh5-fi-printing #worker-h5-root > *:not(#wh5-wash-label-sheet) {
+  display: none !important;
+}
+
+html.wh5-fi-printing #wh5-wash-label-sheet {
+  display: block !important;
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 50mm;
+  height: 70mm;
+  margin: 0;
+  padding: 1.5mm;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+  box-sizing: border-box;
+  z-index: 2147483647;
+}
+
+html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-rows {
+  margin: 0;
+}
+
+html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-row {
+  display: flex;
+  gap: 1mm;
+  font-size: 2.6mm;
+  line-height: 1.35;
+  font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #000;
+}
+
+html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-k {
+  flex: 0 0 11mm;
+  color: #333;
+}
+
+html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-v {
+  flex: 1 1 auto;
+  font-weight: 600;
+  word-break: break-all;
+}

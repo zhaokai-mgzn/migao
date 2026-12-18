@@ -31,7 +31,6 @@ import {
   PAGE_INSPECT,
   reduce,
   renderPage,
-  washLabelPrintHtml,
 } from './render.mjs'
 
 /**
@@ -186,12 +185,16 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
   const root = doc.getElementById('worker-h5-root')
   // 打印窗口的宿主（`createApp` 只拿到 doc；`defaultView` 是同一份 window，jsdom 也有）
   const win = (doc.defaultView != null ? doc.defaultView : globalThis)
-  // 壳注入的本机桥（**第三轴**，issue #8609）：`window.migaoTerminal`，**全仓只在这里读一次**。
-  // 🔴 读不到 / 晚到 ⇒ `null` ⇒ `terminalCapabilities` 一律当「没有该能力」（fail-closed，
-  // 见 render.mjs 的「第三轴」节）；晚到的桥要等**重开页面**才生效 —— 壳必须在页面脚本之前注入。
-  // `terminal` 入参只为测试注入（`undefined` = 没传，去读全局；`null` = 显式"没有桥"）。
-  const bridge = win != null ? win.migaoTerminal : null
-  const injected = terminal === undefined ? (bridge != null ? bridge : null) : terminal
+  // 壳注入的本机桥（**第三轴**，issue #8609）：`window.migaoTerminal`，**全仓只在这里读**。
+  // 🔴 壳在 `onPageFinished` 才注入桥（晚于页面脚本）⇒ 不能只在启动时快照一次；每次渲染前重读，
+  // 读不到就按 `null` fail-closed（见 render.mjs 的「第三轴」节）。`terminal` 入参只为测试注入
+  // （`undefined` = 没传，去读全局；`null` = 显式"没有桥"）。
+  const explicitTerminal = terminal !== undefined
+  const terminalNow = () => {
+    if (explicitTerminal) return terminal
+    const bridge = win != null ? win.migaoTerminal : null
+    return bridge != null ? bridge : null
+  }
   // 桌面端「企业员工登录 → 生意管家商家后台」入口（issue #10010）：
   // 仅 Windows/Mac 电脑生成 URL；Android/iOS 为 ''（登录卡不渲染该入口）。
   const nav = win != null ? win.navigator : null
@@ -202,7 +205,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
   let state = {
     ...initialState(),
     enterpriseCode: (urlEnterpriseCode != null ? urlEnterpriseCode : ''),
-    terminal: injected,
+    terminal: terminalNow(),
     employeeLoginUrl,
   }
   let idleTimer = null
@@ -260,6 +263,8 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       : null
 
   const draw = () => {
+    // 桥可能晚于页面启动才注入（真实壳 `onPageFinished`）：每次渲染前重读一次，不把首屏快照钉死。
+    state = { ...state, terminal: terminalNow() }
     root.innerHTML = renderPage(state, state.view)
     bind()
   }
@@ -773,19 +778,30 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     }
   }
 
-  /** 打印**入库**标签（issue #7845）：新窗口只放标签（`@page 50mm 70mm`），不把报工页印上纸。 */
+  /** 打印**入库**标签（issue #7845 / #10075）：当前页抓屏隔离（`@page 50mm 70mm`），不弹新窗口、不把报工页印上纸。 */
   function printWashLabel() {
     const w = state.finishedInbound
     if (!w) return
-    const popup = win.open('', '_blank', 'width=460,height=620')
-    if (!popup) {
-      dispatch({ type: 'error', error: '浏览器拦下了打印窗口：允许弹窗后再点一次「打印入库标签」' })
+    if (!doc.getElementById('wh5-wash-label-sheet')) {
+      dispatch({ type: 'error', error: '入库标签还没准备好，请稍后再点一次「打印入库标签」' })
       return
     }
-    popup.document.write(washLabelPrintHtml(w))
-    popup.document.close()
-    popup.focus()
-    popup.print()
+    if (typeof win.print !== 'function') {
+      dispatch({ type: 'error', error: '这台设备不支持打印' })
+      return
+    }
+    const htmlEl = doc.documentElement
+    const cl = htmlEl != null ? htmlEl.classList : null
+    if (cl != null) cl.add('wh5-fi-printing')
+    try {
+      // 终端 PRINT_HOOK 把 window.print() 变成「抓屏」；抓屏期间纸面是页面上唯一可见的元素。
+      win.print()
+    } finally {
+      const restore = () => { if (cl != null) cl.remove('wh5-fi-printing') }
+      // 撤 class 必须晚于原生 PixelCopy（约 120ms），否则抓到的是已恢复的报工页。
+      if (typeof win.setTimeout === 'function') win.setTimeout(restore, 1200)
+      else restore()
+    }
   }
 
   const onVisible = () => { if (doc.visibilityState === 'visible') void checkAlive() }
