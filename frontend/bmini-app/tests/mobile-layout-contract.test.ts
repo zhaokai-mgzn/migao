@@ -10,8 +10,9 @@
  *
  * 判据：
  * 1. Taro 报工页（`src/pages/worker/report/index.scss`）的 `.worker-report__overview-row`
- *    是 4 列 grid（name 1fr + auto + auto + auto），数字列 nowrap，报工人整行；
- * 2. 终端 H5 报工页（`report-h5/src/styles.css`）的 `.wh5-ov-op` 与上面同一形态；
+ *    是 4 列 grid（name 1fr + auto + auto + auto），数字列 nowrap；报工人（#10091 起）并入 name 单元格、
+ *    与工序名同行且 nowrap（不再作为整行第二行）；
+ * 2. 终端 H5 报工页（`report-h5/src/styles.css`）的 `.wh5-ov-op` 与上面同一形态（静态页保留）；
  * 3. 全部 scss 里不出现非法长度的 hex（3/6/8 位以外）—— 修掉 #ffffff1f0 这类静默失效色值。
  *
  * 红证：删掉任一处 `grid-template-columns` / 把 `.wh5-ov-op` 改回 `flex-wrap: wrap`
@@ -28,13 +29,16 @@ const stripComments = (s: string): string =>
 const FOUR_COLUMNS = /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto\s+auto\s+auto/
 
 describe('移动端版面契约（issue #10073）', () => {
-  it('Taro 报工页本套工序：固定四列 + 数字列不换行 + 报工人整行', () => {
+  it('Taro 报工页本套工序：固定四列 + 数字列不换行 + 报工人同处 name 单元格同行不换行（#10091）', () => {
     const css = stripComments(read('src/pages/worker/report/index.scss'))
     expect(css).toMatch(/&__overview-row\s*\{[^}]*display:\s*grid/)
     expect(css).toMatch(FOUR_COLUMNS)
     expect(css).not.toMatch(/&__overview-row\s*\{[^}]*flex-wrap:\s*wrap/)
     expect(css).toMatch(/&__overview-qty,\s*&__overview-status,\s*&__overview-done\s*\{[^}]*white-space:\s*nowrap/)
-    expect(css).toMatch(/&__overview-workers\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/)
+    // #10091：报工人不再是整行第二行（不再 grid-column: 1 / -1），而是与工序名同行的 name 单元格内 nowrap
+    expect(css).not.toMatch(/&__overview-workers\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/)
+    expect(css).toMatch(/&__overview-name\s*\{[^}]*flex-wrap:\s*nowrap[^}]*white-space:\s*nowrap/)
+    expect(css).toMatch(/&__overview-workers\s*\{[^}]*white-space:\s*nowrap/)
   })
 
   it('终端 H5 报工页本套工序：与小程序同一固定列形态', () => {
