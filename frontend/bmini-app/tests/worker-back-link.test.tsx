@@ -69,4 +69,18 @@ describe('工人子页返回入口（issue #8657）', () => {
     )
     expect(missing).toEqual([])
   })
+
+  it('④ issue #10089：WebView 83 无 flex gap ⇒ 返回按钮不得只靠 gap，chevron 用 margin-right 兜底', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const fs = require('fs')
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const path = require('path')
+    const css = fs.readFileSync(
+      path.join(__dirname, '..', 'src', 'components', 'WorkerBackLink.scss'),
+      'utf8'
+    )
+    const chevronBlock = css.match(/\.worker-back__chevron\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(chevronBlock).toMatch(/margin-right:\s*4px/)
+    expect(css).not.toMatch(/\.worker-back\s*\{[^}]*\bgap\s*:/)
+  })
 })

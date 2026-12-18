@@ -11,7 +11,8 @@
 .worker-back {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  // 🔴 不用 `gap`：手持标签机 WebView Chrome 83 不支持 flex gap（实测 ‹ 与文字挤在一起）；
+  //    间距由 __chevron 的 margin-right 兜底（issue #10089）。
   padding: 8px 16px 8px 8px;
   margin-right: 8px;
   flex: none;
@@ -20,12 +21,16 @@
 }
 
 .worker-back__chevron {
+  display: block;
+  margin-right: 4px;
   font-size: 34px;
   line-height: 1;
   color: $text-secondary;
 }
 
 .worker-back__text {
+  display: block;
   font-size: 26px;
+  line-height: 1.2;
   color: $text-secondary;
 }
