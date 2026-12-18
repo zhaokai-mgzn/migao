@@ -42,6 +42,8 @@ test('打印走当前页抓屏隔离：@page 50mm × 70mm，纸面只含标签�
   assert.doesNotMatch(body, /label\.short_code|class="code"/, '成品入库标签纸面不再印短码')
   // 纸面元素只含标签行，不改写整个页面
   assert.match(body, /id="wh5-wash-label-sheet"/)
+  // 终端 PagePrinter 用 [data-print-root] 找纸面（真机 2026-12-18：「没有找到可打印的标签」）
+  assert.match(body, /data-print-root/, '纸面必须带终端抓屏根标记 data-print-root')
   const css = readFileSync(new URL('../src/wash-label.css', import.meta.url), 'utf8')
   assert.match(css, /@page\s*\{\s*size:\s*50mm 70mm;\s*margin:\s*0;\s*\}/, '缺少 50×70 纸型声明')
   assert.match(css, /html\.wh5-fi-printing #worker-h5-root > \*:not\(#wh5-wash-label-sheet\)/, '缺「只留纸面」隔离规则')
