@@ -910,7 +910,7 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       )
     })
 
-    it('有收款码 ⇒ 印图片 + 收款方', () => {
+    it('有收款码 ⇒ 印图片 + 收款方（issue #10107：收款码小字随正文 em 放大，不再写死 10px）', () => {
       render(
         <QuotationDoc
           order={buildOrder()}
@@ -923,6 +923,10 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(img).not.toBeNull()
       expect(img.getAttribute('src')).toContain('wx.png')
       expect(docText()).toContain('亿家纺织')
+      // 小字随正文 em 放大（正文 11pt ⇒ 8.8pt），不再写死 10px
+      const label = screen.getByTestId('payment-qr-label-wechat')
+      expect(label.className).toContain('text-[0.8em]')
+      expect(label.className).not.toContain('text-[10px]')
     })
 
     it('表头印企业名称；收款码在**右上角**而不是页脚（issue #7219）', () => {
