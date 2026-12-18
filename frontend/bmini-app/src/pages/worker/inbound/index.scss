@@ -1,19 +1,23 @@
+@use "../../../styles/variables.scss" as *;
+
 /**
  * 拍照入库页的补充样式（issue #5052 P3）
  *
  * 复用管理面的既有视觉语言（`src/styles/admin-surfaces.scss` 的 `admin-surface` / `admin-card` /
  * `admin-action` / `admin-notice`），这里只补两件管理面没有的东西：输入行与标签预览。
- * 🔴 不新增颜色 / 字号 token（`check-ui-regression.sh` 判 UI 回退）。
+ * 2026-12-18（issue #10073）：颜色 / 圆角 / 字色统一走 `variables.scss`；输入框高度对齐 88 设计 px。
  */
 .admin-input {
   display: block;
   width: 100%;
+  min-height: 88px;
   margin: 8px 0;
-  padding: 10px 12px;
-  border: 1px solid rgba(36, 31, 24, 0.12);
-  border-radius: 8px;
-  font-size: 32px;
-  background: #ffffff;
+  padding: 0 24px;
+  border: 1px solid $border-color;
+  border-radius: $radius-md;
+  font-size: 30px;
+  color: $text-primary;
+  background: $bg-primary;
   box-sizing: border-box;
 }
 
@@ -24,9 +28,9 @@
   width: 100%;
   margin: 8px 0;
   overflow: hidden;
-  border: 1px solid rgba(36, 31, 24, 0.12);
-  border-radius: 6px;
-  background: #ffffff;
+  border: 1px solid $border-color;
+  border-radius: $radius-sm;
+  background: $bg-primary;
 }
 
 .admin-label-preview {
@@ -42,23 +46,25 @@
  * 模糊搜索的**下拉候选**（issue #7892）。
  *
  * 就是「贴着输入框的一小块面板」：条数上限在逻辑侧截断（`SUGGEST_SHOW_LIMIT`），
- * 这里只负责把每条做成手指点得中的行（行高 ≥ 44px），颜色 / 圆角沿用上面输入框那一套。
+ * 这里只负责把每条做成手指点得中的行（行高 ≥ 44 CSS px），颜色 / 圆角沿用上面输入框那一套。
  */
 .admin-suggest {
   margin: -4px 0 8px;
-  border: 1px solid rgba(36, 31, 24, 0.12);
-  border-radius: 8px;
-  background: #ffffff;
+  border: 1px solid $border-color;
+  border-radius: $radius-md;
+  background: $bg-primary;
   overflow: hidden;
 
   &__row {
-    padding: 12px;
-    min-height: 44px;
+    display: flex;
+    align-items: center;
+    padding: 0 24px;
+    min-height: 88px;
     box-sizing: border-box;
     font-size: 30px;
-    line-height: 20px;
-    color: #312c26;
-    border-top: 1px solid rgba(36, 31, 24, 0.08);
+    line-height: 1.4;
+    color: $text-primary;
+    border-top: 1px solid $border-color;
 
     &:first-child {
       border-top: none;

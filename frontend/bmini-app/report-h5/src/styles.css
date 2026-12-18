@@ -255,10 +255,13 @@ html, body {
 
 /* ---- 本套工序明细（issue #4967 交付物 2）----
    工人一眼看到「这一套还有哪几道没做」；行高 ≥44px 保持可读、不挤压（PAD 断点正文 20px 见上）。 */
-.wh5-overview { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--wh5-line); padding-top: 10px; }
-.wh5-ov-title { font-size: 16px; font-weight: 700; color: var(--wh5-muted); }
-.wh5-ov-pos { display: flex; flex-direction: column; gap: 4px; }
-.wh5-ov-pos-name { font-size: 16px; font-weight: 600; }
+/* 2026-12-18（issue #10073）：对齐报工成功页（小程序报工页）—— 分组卡 + 一行四列固定列：
+   工序名（弹性）/ 应做 / 状态 / 已报 + 报工人折到第二行。旧版五格 flex-wrap 在 360/390 窄屏
+   会把「已报工 / 已报数量」挤到下一行、各行高度参差，正是用户截图里的「排版乱」。 */
+.wh5-overview { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--wh5-line); padding-top: 12px; }
+.wh5-ov-title { font-size: 16px; font-weight: 700; color: var(--wh5-ink); }
+.wh5-ov-pos { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--wh5-line); border-radius: 12px; background: var(--wh5-surface-soft); }
+.wh5-ov-pos-name { font-size: 16px; font-weight: 700; color: var(--wh5-brand); }
 /* 部位级备注（issue #5685）：商家写的「这个数字怎么来的」。
    工人手机上读 ⇒ 长备注必须**折行**（含无空格的长串），绝不 nowrap / 省略号 / 行数钳制。 */
 .wh5-ov-remark {
@@ -298,26 +301,46 @@ html, body {
   overflow-wrap: anywhere;
   word-break: break-word;
 }
+/* grid 的 gap 自 Chrome 57 就支持（WebView 83 也支持）⇒ 不需要 `.no-flex-gap` 兜底，
+   且四列**不允许换行**：数字列 nowrap，只有工序名可折行（长名折行但不挤压数字列）。 */
 .wh5-ov-op {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  align-items: baseline;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  column-gap: 4px;
+  row-gap: 4px;
+  align-items: center;
   min-height: 44px;
-  padding: 4px 8px;
-  border-radius: 8px;
-  background: var(--wh5-surface-soft);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--wh5-line);
+  background: transparent;
   font-size: 15px;
 }
-.wh5-ov-op.is-done { color: var(--wh5-muted); background: var(--wh5-surface); }
-.wh5-ov-name { font-weight: 600; }
-.wh5-ov-status { font-weight: 700; }
+.wh5-ov-op:last-child { border-bottom: none; }
+.wh5-ov-op.is-done { color: var(--wh5-muted); }
+.wh5-ov-name { min-width: 0; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.wh5-ov-qty,
+.wh5-ov-done {
+  color: var(--wh5-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+/* 状态用**字色 + 字重**表达，不再套胶囊（360 宽下胶囊的左右内边距会挤掉工序名一列，
+   「外帘发货」这类四字工序被折成两行 —— 与报工成功页的紧凑四列不一致）。 */
+.wh5-ov-status {
+  justify-self: end;
+  color: var(--wh5-muted);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
 .wh5-ov-op.is-done .wh5-ov-status { color: var(--wh5-brand); }
-/* issue #7232：下面三格**每行都在下发**却一直没有规则（应做 / 单价 / 已报 与工序名挤成一团）
-   ⇒ 按「次要读数」收口：能读、但不跟「工序名 + 状态」抢眼；数字列等宽（小数点不跳舞）。 */
-.wh5-ov-qty { font-variant-numeric: tabular-nums; }
-.wh5-ov-price { color: var(--wh5-muted); font-variant-numeric: tabular-nums; }
-.wh5-ov-done { font-size: 14px; color: var(--wh5-muted); font-variant-numeric: tabular-nums; }
+/* 工人端不展示计件单价（issue #10070）；本行样式在过渡期先隐藏旧单价格，
+   保证四列网格不被第五格挤乱（#10070 落地后该 span 不再渲染，本规则自然失效）。 */
+.wh5-ov-price { display: none; }
+/* 报工人（issue #10070）：折到第二行、占满整行；缺值由口径侧不渲染。 */
+.wh5-ov-workers { grid-column: 1 / -1; color: var(--wh5-muted); font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
 /* 工序选择器（issue #6635）：候选是**正常动作**（点哪道就领哪道），所以是实线可点按钮，
    不是改前那种"例外入口"的虚线小字；选中那道用 = 既有 .wh5-choice 的同一个品牌色口径。 */
 .wh5-op-choice {
@@ -356,6 +379,13 @@ html, body {
   .wh5-ghost { min-height: 64px; font-size: 20px; }
   /* 门禁提示在 PAD 上要**远距离**可读（与 `.wh5-sub` 同阶；这条会让工人少走两步） */
   .wh5-batch-hint { font-size: 18px; }
+  /* 本套工序（issue #10073）：PAD 上远距离可读 —— 与 `.wh5-card` 正文 20px 同阶。 */
+  .wh5-ov-op { column-gap: 14px; padding: 12px 0; font-size: 20px; }
+  .wh5-ov-name { font-size: 20px; }
+  .wh5-ov-qty,
+  .wh5-ov-status,
+  .wh5-ov-done,
+  .wh5-ov-workers { font-size: 18px; }
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════
@@ -924,7 +954,6 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
   margin-left: 10px;
 }
 
-.no-flex-gap .wh5-ov-op > * + *,
 .no-flex-gap .wh5-cut-row > * + * {
   margin-left: 12px;
 }

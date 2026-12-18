@@ -1,10 +1,14 @@
-/* 扫码报工页（issue #7812 P2a）—— 车间手机 / PAD：单手可点、触控 ≥44px、弱光高对比。 */
+@use "../../../styles/variables.scss" as *;
+
+/* 扫码报工页（issue #7812 P2a）—— 车间手机 / PAD：单手可点、触控 ≥44px、弱光高对比。
+   2026-12-18（issue #10073）：色值 / 阴影统一走 `variables.scss`；本套工序改为固定列
+   （名称弹性列 + 应做 / 状态 / 已报右对齐列），与终端 H5 报工页同一形态。 */
 .worker-report {
   min-height: 100vh;
   width: 100%;
   box-sizing: border-box;
   padding: 24px 24px 48px;
-  background: #faf7f2;
+  background: $bg-secondary;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -16,14 +20,14 @@
   }
 
   &__title {
-    font-size: 36px;
+    font-size: 40px;
     font-weight: 700;
-    color: #312c26;
+    color: $text-primary;
   }
 
   &__worker {
-    font-size: 24px;
-    color: #7e6f57;
+    font-size: 26px;
+    color: $text-secondary;
   }
 
   /* 未登录的**就地**登录（issue #8194）：卡片形态由共享组件 `WorkerLoginForm.scss` 承担，
@@ -42,19 +46,19 @@
   &__card,
   &__legacy,
   &__finished {
-    background: #ffffff;
+    background: $bg-primary;
     border-radius: 20px;
     padding: 24px;
     display: flex;
     flex-direction: column;
     gap: 16px;
-    box-shadow: 0 1px 2px rgba(36, 31, 24, 0.04), 0 4px 16px rgba(36, 31, 24, 0.06);
+    box-shadow: $shadow-card;
   }
 
   /* 成品入库卡（issue #8287）：与报工卡同底，但补一道细描边 —— 它是**另一件事**（入库/贴标），
      不是报工流程的一部分，白卡叠白卡时靠描边分出边界。 */
   &__finished {
-    border: 1px solid #d4c9b8;
+    border: 1px solid $border-color;
   }
 
   &__label-rows {
@@ -63,7 +67,7 @@
     gap: 8px;
     padding: 12px 16px;
     border-radius: 12px;
-    background: #faf7f2;
+    background: $bg-secondary;
   }
 
   &__label-row {
@@ -75,13 +79,13 @@
 
   &__label-key {
     flex: 0 0 120px;
-    color: #7e6f57;
+    color: $text-secondary;
   }
 
   &__label-value {
     flex: 1 1 auto;
     min-width: 0;
-    color: #312c26;
+    color: $text-primary;
     word-break: break-all;
   }
 
@@ -95,40 +99,42 @@
   }
 
   &__primary {
-    background: #3a4e75;
-    color: #ffffff;
+    background: $primary-color;
+    color: $bg-primary;
     font-weight: 700;
   }
 
   &__ghost {
     background: #f2ede5;
-    color: #3a4e75;
+    color: $primary-color;
   }
 
   &__input {
     min-height: 88px;
     padding: 0 20px;
-    border: 1px solid #d4c9b8;
-    border-radius: 16px;
+    border: 1px solid $border-color;
+    border-radius: $radius-lg;
     font-size: 30px;
-    background: #ffffff;
+    background: $bg-primary;
+    color: $text-primary;
+    box-sizing: border-box;
   }
 
   &__hint {
     font-size: 24px;
-    color: #7e6f57;
+    color: $text-secondary;
   }
 
   &__set {
     font-size: 38px;
     font-weight: 700;
-    color: #312c26;
+    color: $text-primary;
   }
 
   &__op {
     font-size: 40px;
     font-weight: 700;
-    color: #232e46;
+    color: $brand-navy;
   }
 
   &__line {
@@ -140,17 +146,17 @@
   &__receipt {
     font-size: 26px;
     line-height: 1.5;
-    color: #7e6f57;
+    color: $text-secondary;
   }
 
   &__receipt {
-    color: #2e3d5c;
+    color: $primary-color;
     font-weight: 600;
   }
 
   &__error {
     font-size: 26px;
-    color: #dc2626;
+    color: $error-color;
   }
 
   &__sets,
@@ -169,15 +175,15 @@
     min-height: 88px;
     line-height: 88px;
     padding: 0 24px;
-    border-radius: 16px;
+    border-radius: $radius-lg;
     background: #f2ede5;
-    color: #312c26;
+    color: $text-primary;
     font-size: 30px;
   }
 
   &__choice.is-on {
-    background: #eef2f8;
-    color: #2e3d5c;
+    background: $primary-light;
+    color: $primary-color;
     font-weight: 700;
   }
 
@@ -239,90 +245,120 @@
     color: #b91c1c;
   }
 
-  /* ── 本套工序（全量只读展示，issue #10022）── */
+  /* ── 本套工序（全量只读展示，issue #10022）──
+     2026-12-18（issue #10073）：固定四列（name 1fr / 应做 / 状态 / 已报），不再 flex-wrap。
+     旧版在窄屏会把「已报工 / 已报数量」挤到下一行、行高参差；现在数字列 nowrap，
+     只有工序名可折行（长名不挤压数字列）。报工人由 #10070 作为整行第二行渲染。 */
   &__overview {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
     margin-top: 8px;
-    padding-top: 20px;
-    border-top: 1px solid #e6dfd3;
+    padding-top: 24px;
+    border-top: 1px solid $border-color;
   }
 
   &__overview-title {
-    font-size: 28px;
+    font-size: 30px;
     font-weight: 700;
-    color: #312c26;
+    color: $text-primary;
   }
 
   &__overview-group {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 16px;
-    border-radius: 12px;
-    background: #faf7f2;
+    gap: 0;
+    padding: 20px 24px 8px;
+    border: 1px solid $border-color;
+    border-radius: $radius-lg;
+    background: $bg-secondary;
   }
 
   &__overview-position {
-    font-size: 26px;
+    padding-bottom: 12px;
+    font-size: 28px;
     font-weight: 700;
-    color: #3a4e75;
+    color: $primary-color;
   }
 
   &__overview-row {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    column-gap: 12px;
+    row-gap: 6px;
     align-items: center;
-    gap: 8px 16px;
-    font-size: 24px;
-    color: #312c26;
+    min-height: 72px;
+    padding: 12px 0;
+    border-top: 1px solid $border-color;
+    font-size: 26px;
+    color: $text-primary;
   }
 
   &__overview-row.is-done {
-    color: #7e6f57;
+    color: $text-secondary;
   }
 
   &__overview-name {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    flex: 1 1 auto;
     min-width: 0;
   }
 
   &__overview-op {
-    font-size: 26px;
+    min-width: 0;
+    font-size: 28px;
     font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
   }
 
   &__overview-mine {
     flex: 0 0 auto;
     padding: 2px 12px;
-    border-radius: 999px;
-    background: #3a4e75;
-    color: #ffffff;
+    border-radius: $radius-full;
+    background: $primary-color;
+    color: $bg-primary;
     // 字号下限判据（tests/unit_ci_workflows/test_bmini_mobile_typography_floor.py）：≥ 24 设计 px
     font-size: 24px;
+    line-height: 36px;
+  }
+
+  &__overview-qty,
+  &__overview-status,
+  &__overview-done {
+    justify-self: end;
+    white-space: nowrap;
+    font-size: 24px;
+    font-variant-numeric: tabular-nums;
   }
 
   &__overview-qty,
   &__overview-done {
-    font-size: 24px;
-    color: #7e6f57;
+    color: $text-secondary;
   }
 
   &__overview-status {
     flex: 0 0 auto;
-    padding: 2px 10px;
-    border-radius: 8px;
+    padding: 2px 12px;
+    border-radius: $radius-full;
     background: #f2ede5;
-    color: #7e6f57;
-    font-size: 24px;
+    color: $text-secondary;
+    line-height: 36px;
   }
 
   &__overview-row.is-done &__overview-status {
     background: #ecfdf5;
     color: #047857;
+  }
+
+  /* 报工人（issue #10070 的语义）+ issue #10073 的版式：作为整行第二行、不挤四列。 */
+  &__overview-workers {
+    grid-column: 1 / -1;
+    color: $text-secondary;
+    font-size: 24px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
   }
 }
