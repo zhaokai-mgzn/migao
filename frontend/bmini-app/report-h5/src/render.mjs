@@ -1683,7 +1683,7 @@ export function washLabelSheet(w) {
   const rows = (Array.isArray(label.rows) ? label.rows : []).map((row) => (
     `<div class="wh5-fl-row"><span class="wh5-fl-k">${esc(row.label)}</span><span class="wh5-fl-v">${esc(row.value)}</span></div>`
   )).join('')
-  return `<section id="wh5-wash-label-sheet" class="wh5-finished-label wh5-label-sheet" aria-hidden="true">
+  return `<section id="wh5-wash-label-sheet" class="wh5-finished-label wh5-label-sheet" data-print-root aria-hidden="true">
     <div class="wh5-fl-rows">${rows}</div>
   </section>`
 }

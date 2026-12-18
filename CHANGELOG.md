@@ -10,6 +10,11 @@
 - **改前**：A4 加工单表头左上角印 1 个扫码报工二维码（加工单级 `/o/<短码>`）与竖排「扫码报工」；多套订单也只有这一个码，用户认为与多套不符。
 - **改后**：用户裁定「要不直接移除掉加工单上的扫码报工二维码」⇒ 加工单纸面不再印该码（有 `scan_url` 也不出现二维码 / 占位框 / 「扫码报工」/ 短码）；销售单此前已不印；工人端扫码入口（输码 / 水洗唛部位码）不变。
 - 判据：`frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx`（反向用例）、`tests/e2e/specs/orders/print-preview.spec.ts` ⑤、用例 UI-061 判据 5 / UI-134 同步改判为反向。
+### 静态报工页入库标签打印补丁：纸面补 `data-print-root`，终端 PagePrinter 才能抓到（2026-12-18，issue #10075）
+
+- 真机复验发现第一版改法仍失败：终端 `PagePrinter` 只按 `#wh5-ship-label` / `.wh5-ship-label` / `[data-print-root]` 找纸面，报「没有找到可打印的标签」。
+- 现在 `washLabelSheet` 的纸面 `<section>` 带 `data-print-root`（终端既有通用选择器），不改终端；装配层抓屏隔离不变。
+- 判据：`frontend/bmini-app/report-h5/tests/worker-h5-finished-label.test.mjs` 增加 `data-print-root` 断言（缺则红）。
 
 ### 工人扫水洗唛不再落到商家首页：H5 首屏落地改为整页跳到报工 hash 路由（2026-12-18，issue #10078）
 
