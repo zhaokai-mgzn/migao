@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
  * - 公司名来自 `useCompanyName()`（登录态 `tenantName` 优先，缺失才回落设置读面）；
  *   **缺值 ⇒ 只印单据名**（不印空行、不编值 —— 纸面是给客户看的）。
  * - 组合规则只此一处：报价单 / 加工单（含面料单）/ 销售单共用（类级守卫钉住「三份都别自拼」）。
- * - 字号由调用方 `className` 覆盖（A4 = text-xl，销售单 = text-base）；
+ * - 字号由调用方 `className` 覆盖（A4 缺省 = text-2xl，销售单 = text-lg；issue #10107 随正文一起加大）；
  *   **字距固定正常**（issue #9995：用户截图报障「所有单据title字体中间不要留空格」⇒ 共享组件在
  *   className 之后强制 `tracking-normal`，调用方即使传了字距也会被 `cn`（tailwind-merge）压掉）；
  *   **对齐固定居中**（issue #9975：销售单曾为给右侧「单号 · 日期」让位传了 text-left，用户反馈
@@ -25,7 +25,7 @@ export function PaperDocTitle({ title, className }: { title: string; className?:
   return (
     <div
       data-testid="doc-title"
-      className={cn('text-xl font-semibold', className, 'tracking-normal text-center')}
+      className={cn('text-2xl font-semibold', className, 'tracking-normal text-center')}
     >
       {companyName && (
         <span data-testid="doc-company-name" className="font-medium text-neutral-500">

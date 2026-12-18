@@ -26,6 +26,9 @@ describe('PaperDocTitle（纸面标题 = 公司名称 + 单据名，issue #9972�
     // 用户 2026-12-16 报障「所有单据title字体中间不要留空格」⇒ 不得再有 em 字距
     expect(title.className).toContain('tracking-normal')
     expect(title.className).not.toMatch(/tracking-\[/)
+    // issue #10107：除水洗唛外单据字体加大 ⇒ A4 单据默认抬头 text-xl → text-2xl
+    expect(title.className).toContain('text-2xl')
+    expect(title.className).not.toContain('text-xl')
   })
 
   it('公司名称缺失 ⇒ 只印单据名（不印空行、不编值）', () => {
@@ -39,7 +42,7 @@ describe('PaperDocTitle（纸面标题 = 公司名称 + 单据名，issue #9972�
     render(<PaperDocTitle title="销售单" className="text-left text-base tracking-[0.3em]" />)
     const title = screen.getByTestId('doc-title')
     expect(title.className).toContain('text-base')
-    expect(title.className).not.toContain('text-xl')
+    expect(title.className).not.toContain('text-2xl')
     // 字距固定正常：调用方传了 em 字距也会被组件压掉（issue #9995）
     expect(title.className).toContain('tracking-normal')
     expect(title.className).not.toMatch(/tracking-\[/)

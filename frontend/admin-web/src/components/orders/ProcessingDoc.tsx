@@ -343,7 +343,7 @@ export default function ProcessingDoc({
       {/* 缺口脚注：把「我们没有这个字段」写在纸面上，免得被读成「客户没填」。
           🔴 清单为空（= 已无缺口）时**整块不出现** —— 一句「没有缺口」的脚注只是在占纸面。 */}
       {PROCESSING_DOC_NOT_COLLECTED_FIELDS.length > 0 && (
-        <div className="mt-2 text-[7pt] text-neutral-600" data-testid="processing-doc-gap-note">
+        <div className="mt-2 text-[0.8em] text-neutral-600" data-testid="processing-doc-gap-note">
           说明：{PROCESSING_DOC_NOT_COLLECTED_FIELDS.join(' / ')} 本系统未采集（纸面标「
           {NOT_COLLECTED}」占位，不编数）。
         </div>

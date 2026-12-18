@@ -240,7 +240,7 @@ export default function QuotationDoc({
         .quotation-print-area { display: none; }
         @media print {
           body > *:not(.print-doc) { display: none !important; }
-          /* 🔴 只有「本次目标」上纸（issue #5914）；正文字号取介质矩阵（9pt = 12px，与原值同尺寸） */
+          /* 🔴 只有「本次目标」上纸（issue #5914）；正文字号取介质矩阵（issue #10107 由 9pt 抬到 11pt） */
           .quotation-print-area[data-print-target='quotation'] {
             display: block;
             position: static;
@@ -283,13 +283,13 @@ export default function QuotationDoc({
                   className="w-[22mm] h-[22mm] object-contain border border-neutral-300"
                 />
                 <div
-                  className="text-[10px] text-neutral-500 mt-0.5"
+                  className="text-[0.8em] text-neutral-500 mt-0.5"
                   data-testid={`payment-qr-label-${entry.type}`}
                 >
                   {entry.label}
                 </div>
                 {entry.payeeName && (
-                  <div className="text-[10px] text-neutral-500">{entry.payeeName}</div>
+                  <div className="text-[0.8em] text-neutral-500">{entry.payeeName}</div>
                 )}
               </div>
             ))}

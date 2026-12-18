@@ -265,6 +265,19 @@ describe('打印介质矩阵（issue #5651）', () => {
     expect(printBodyFontPt('label-50x140')).toBe(11)
   })
 
+  it('④b 除水洗唛外三份单据正文加大：A4 / 三联纸 9pt → 11pt，水洗唛保持 11pt（issue #10107）', () => {
+    // 用户 2026-12-18 逐字：「除了水洗唛，其他单据的字体都需要增大」
+    // 正文基准由介质矩阵给（`minFontPt`）—— 报价单 / 加工单读 a4，销售单读 continuous-241x140
+    expect(printBodyFontPt('a4')).toBe(11)
+    expect(printBodyFontPt('continuous-241x140')).toBe(11)
+    // 负控：水洗唛（含专属唛短纸）一个字都不动
+    expect(printBodyFontPt('label-50x140')).toBe(11)
+    expect(printBodyFontPt('label-50x80-option')).toBe(11)
+    // 红证：把 A4 改回 9pt（修前口径）⇒ 上面的断言当场红
+    const before = structuredClone(PRINT_MEDIA_SPECS.a4) as PrintMediaSpec
+    expect({ ...before, minFontPt: 9 }.minFontPt).not.toBe(printBodyFontPt('a4'))
+  })
+
   it('⑤ 纸面不带**浏览器页眉页脚**：全矩阵 @page 边距为 0，版面内缩改由单据容器承担（issue #7309 → 2026-10-25 收口）', () => {
     // 用户 2026-10-19 逐字「我建议拿掉打印的页头和页脚」（附打印成品截图：顶部 `2026/10/19 10:52` +
     // `生意管家 - AI经营管理平台`，底部订单 URL + `1/1`）—— 那四样**都不是我们画的内容**，

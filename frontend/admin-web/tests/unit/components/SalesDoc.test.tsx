@@ -204,6 +204,9 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     const title = screen.getByTestId('doc-title')
     expect(title.textContent).toBe('米高布艺销售单')
     expect(screen.getByTestId('doc-company-name').parentElement).toBe(title)
+    // issue #10107：正文 9pt → 11pt，销售单抬头同比文字号 text-base → text-lg
+    expect(title.className).toContain('text-lg')
+    expect(title.className).not.toContain('text-base')
   })
 
   it('🔴 销售单标题居中，和报价单一致（issue #9975）：单号 · 日期另起居中一行', () => {
