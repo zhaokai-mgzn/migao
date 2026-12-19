@@ -1986,7 +1986,7 @@ export default function NewOrderPage() {
 
   // ====== 渲染 ======
   return (
-    <div className="p-6 max-w-[1280px] mx-auto">
+    <div data-testid="orders-new-root" className="flex w-full min-w-0 flex-1 flex-col gap-1.5 p-4 2xl:p-5">
       {/* 授信审批弹窗（issue #7374 段 4）：被「超出客户授信额度」拒时就地申请，
           ref = 客户手机号、金额预填「尚缺」那个数 —— 门槛与 ref 口径见 `lib/approval-request.ts` */}
       <RequestApprovalModal
@@ -1995,7 +1995,7 @@ export default function NewOrderPage() {
         draft={approvalDraft}
       />
       {/* 顶部：返回 + 标题 */}
-      <div className="flex items-center gap-3 mb-6">
+      <div className="flex items-center gap-3">
         <button
           onClick={() => router.push('/orders')}
           className="p-2 rounded-lg border border-neutral-200 hover:bg-neutral-50 transition-colors"
@@ -2011,32 +2011,37 @@ export default function NewOrderPage() {
         </div>
       </div>
 
-      {/* **单列全宽**（2026-09-29 第三次裁定）：右栏（加急/到货日 + 费用明细）原来吃掉 1/3 宽，
-          商品列表被挤窄 ⇒ 费用明细改**底部吸底条**、主区全宽（加急/到货日压成一行）。
-          ⚠️ 吸底条的 `sticky bottom-0` 生效于页面滚动根 —— 明细展开时内部自己滚（`max-h`），
-          不把整条撑高。 */}
-      <div className="space-y-6">
-          {/* ============= 商品信息（多行项） ============= */}
-          {/* 加工项目录读失败（issue #6691）：常驻面**一行**（§31 P1），不随数据增长占屏 */}
-          {processingCatalogFailed && (
-            <div
-              data-testid="orders-new-processing-catalog-error"
-              role="alert"
-              className="flex items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800"
-            >
-              <span>加工项目录加载失败 —— 行上的加工项列表会显示为空，请重试</span>
-              <Button variant="secondary" size="sm" data-testid="orders-new-processing-catalog-retry" onClick={() => void loadProcessingCatalog()}>
-                重试
-              </Button>
-            </div>
-          )}
+      {/* issue #10170（2026-12-19 用户反馈：大屏也浪费空间、本机要拖拉才能操作）：
+          根容器去掉 `max-w-[1280px] mx-auto`（宽屏自动铺满可用宽度），并改为响应式两栏（≥xl）：
+          左 = 商品信息 + 加急/到货日，右 = 收货信息；窄屏保持单列。
+          默认态（1 个空商品行、物流折叠、费用明细未展开）要在 1440×700 可视区一屏展示
+          ⇒ 卡片内边距 24→16、间距 24→16；费用汇总条仍是 `sticky bottom-0`（明细内部自滚）。
+          旧口径（2026-09-29）：单列全宽 + 固定最大宽度。 */}
+      {/* 加工项目录读失败（issue #6691）：常驻面**一行**（§31 P1），不随数据增长占屏 */}
+      {processingCatalogFailed && (
+        <div
+          data-testid="orders-new-processing-catalog-error"
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800"
+        >
+          <span>加工项目录加载失败 —— 行上的加工项列表会显示为空，请重试</span>
+          <Button variant="secondary" size="sm" data-testid="orders-new-processing-catalog-retry" onClick={() => void loadProcessingCatalog()}>
+            重试
+          </Button>
+        </div>
+      )}
 
-          <Card>
-            <div className="p-6">
+      <div
+        data-testid="orders-new-layout"
+        className="grid flex-1 grid-cols-1 content-start items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]"
+      >
+          {/* ============= 商品信息（多行项） ============= */}
+          <Card className="min-w-0 xl:col-start-1 xl:row-start-1">
+            <div className="p-4">
               {/* 识别入口挂在**商品信息**标题行（2026-09-28 用户裁定，红框即本行）——
                   它一次产出「明细（要走选品面板建行）+ 收货信息 + 备注」，产出最多的一块就是这里；
                   收货信息只占其中一小块 ⇒ 入口不再挂在那边（避免「拍照入口属于收货信息」的错觉）。 */}
-              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <SectionTitle icon={<Package className="w-4 h-4" />} title="商品信息" />
                 <div className="flex items-center gap-3">
                   {/* 撤销最近一次识别（issue #9678）：误识别不用再逐格手删；
@@ -2172,7 +2177,7 @@ export default function NewOrderPage() {
               <button
                 type="button"
                 onClick={addLineItem}
-                className="mt-4 w-full h-11 rounded-lg border border-dashed border-neutral-300 bg-white text-sm text-neutral-500 hover:border-primary-500 hover:text-primary-600 hover:bg-primary-50/30 transition-colors inline-flex items-center justify-center gap-2"
+                className="mt-3 w-full h-10 rounded-lg border border-dashed border-neutral-300 bg-white text-sm text-neutral-500 hover:border-primary-500 hover:text-primary-600 hover:bg-primary-50/30 transition-colors inline-flex items-center justify-center gap-2"
               >
                 <Plus className="w-4 h-4" />
                 添加商品
@@ -2181,9 +2186,9 @@ export default function NewOrderPage() {
           </Card>
 
           {/* ============= 收货信息 ============= */}
-          <Card>
-            <div className="p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <Card className="min-w-0 xl:col-start-2 xl:row-start-1 xl:row-span-2">
+            <div className="p-4">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-2">
                 <SectionTitle icon={<User className="w-4 h-4" />} title="收货信息" />
                 {/* #3102: 选择已有客户快捷回填收货信息 —— 🔴 2026-09-29 第三次裁定把它升为**主路径**：
                     选客户即带出姓名 / 电话 / 地址 / 常用物流（用户口径「未来都是选择客户带出其他信息，
@@ -2243,7 +2248,7 @@ export default function NewOrderPage() {
               {/* 图片识别快通道（issue #5321 包 1；**2026-09-28 起入口挂在「商品信息」标题行**）——
                   本卡不再放入口：识别一次产出的是「明细 + 收货信息 + 备注」，
                   商家在商品信息那里点一次即预填本卡（识别到的收货字段仍带 `RecognizedBadge`）。 */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="flex items-start gap-2">
                   <Input
                     label="收货人姓名"
@@ -2272,7 +2277,7 @@ export default function NewOrderPage() {
                   )}
                 </div>
               </div>
-              <div className="mt-4">
+              <div className="mt-2">
                 <div className="flex items-start gap-2">
                   <Input
                     label="收货地址"
@@ -2290,7 +2295,7 @@ export default function NewOrderPage() {
               {/* **安装小区**（issue #7856，用户 2026-10-26）：「客户要求我们备注窗帘未来安装给哪个小区」。
                   它是**订单级**的一个值，且与上面的收货地址**不是同一个事实**（货发给窗帘店、
                   帘子装进客户家）⇒ 并排摆开、各自独立录入。选填：不参与必填校验、不阻塞提交。 */}
-              <div className="mt-4">
+              <div className="mt-2">
                 <Input
                   label="安装小区"
                   placeholder="例：春江花园 3栋2单元（选填，随货打印给安装/分拣用）"
@@ -2310,7 +2315,7 @@ export default function NewOrderPage() {
               <details
                 data-testid="logistics-section"
                 ref={logisticsRef}
-                className="mt-4 rounded border border-neutral-200 bg-neutral-50/40 px-3 py-2"
+                className="mt-2 rounded border border-neutral-200 bg-neutral-50/40 px-3 py-1.5"
               >
                 <summary
                   data-testid="logistics-summary"
@@ -2381,7 +2386,7 @@ export default function NewOrderPage() {
                 </div>
                 </div>
               </details>
-              <div className="mt-4">
+              <div className="mt-2">
                 <label className="block text-sm font-medium text-neutral-700 mb-1.5">
                   备注
                   {recognizedFields.includes('remark') && <RecognizedBadge fieldKey="remark" />}
@@ -2390,7 +2395,7 @@ export default function NewOrderPage() {
                   value={remark}
                   onChange={(e) => setRemark(e.target.value)}
                   placeholder="可填写发货要求、特殊说明等（选填）"
-                  rows={3}
+                  rows={2}
                   className="w-full px-3 py-2 rounded border border-neutral-300 text-sm resize-none focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
                 />
               </div>
@@ -2399,10 +2404,10 @@ export default function NewOrderPage() {
           {/* 加急 / 要求到货日（issue #5177）：**做在订单上**（不是售后页）——
               加急单在批量派单页走「加急订单（不参与合并）」，到货日是派单排序键。
               2026-09-29：主区改全宽 ⇒ 本卡压成**一行**（开关 + 到货日并排），不再竖排占高。 */}
-          <Card>
-            <div className="p-6">
+          <Card className="min-w-0 xl:col-start-1 xl:row-start-2">
+            <div className="p-4">
               <SectionTitle icon={<Zap className="w-4 h-4" />} title="加急 / 到货日" />
-              <div className="mt-4 flex flex-wrap items-center gap-x-8 gap-y-3">
+              <div className="mt-2 grid grid-cols-1 items-center gap-x-6 gap-y-2 sm:grid-cols-2">
                 <div className="flex items-start gap-3">
                   {/*
                     开关用 `role="switch"` 的按钮（**不是** `<input type="checkbox">`）：
@@ -2461,7 +2466,7 @@ export default function NewOrderPage() {
                     </span>
                   </span>
                 </div>
-                <div className="min-w-[12rem]">
+                <div className="min-w-[12rem] sm:col-span-2">
                   {/* 要求到货日：label 与日期控件**同一行**（issue #5915 —— 用户 2026-10-01：
                       「要求到货日能否和日期选择控件放一行？」）。改前 label 是 `block + mb-1.5`
                       （独占一行）、控件 `w-full`（撑满该格）⇒ 这一格是竖排，与本卡外面「开关 + 到货日」
@@ -2489,14 +2494,15 @@ export default function NewOrderPage() {
               </div>
             </div>
           </Card>
+      </div>
 
-          {/* **费用明细 → 底部吸底汇总条**（2026-09-29 第三次裁定，用户原话「费用计算占了很大
-              一块区域，导致商品列表很拥挤」）：常态只占**一行**（订单金额 + 未定价提示 + 提交/取消），
-              逐行明细点「费用明细」才展开（内部自己滚，不撑高吸底条）。 */}
-          <div
-            data-testid="fee-summary-bar"
-            className="sticky bottom-0 z-20 rounded-xl border border-neutral-200 bg-white/95 px-4 py-3 backdrop-blur shadow-[0_-2px_12px_rgba(0,0,0,0.05)]"
-          >
+      {/* **费用明细 → 底部吸底汇总条**（2026-09-29 第三次裁定，用户原话「费用计算占了很大
+          一块区域，导致商品列表很拥挤」）：常态只占**一行**（订单金额 + 未定价提示 + 提交/取消），
+          逐行明细点「费用明细」才展开（内部自己滚，不撑高吸底条）。 */}
+      <div
+        data-testid="fee-summary-bar"
+        className="sticky bottom-0 z-20 shrink-0 rounded-xl border border-neutral-200 bg-white/95 px-4 py-1.5 backdrop-blur shadow-[0_-2px_12px_rgba(0,0,0,0.05)]"
+      >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                 <span className="text-sm text-neutral-500">合计</span>
@@ -2877,7 +2883,6 @@ export default function NewOrderPage() {
               </div>
             )}
           </div>
-      </div>
 
       {/* 识别到的明细 ⇒ 选品（issue #5345）：识别**不建行**，商家在面板上选了才建行 */}
       <OrderLinePicker

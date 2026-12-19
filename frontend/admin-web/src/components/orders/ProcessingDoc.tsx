@@ -8,6 +8,8 @@ import { installCommunityText, installRoomText } from '@/lib/install-info'
 import { orderItemCurtainType, orderItemQuantity, orderItemSku } from '@/lib/order-item-sku'
 // 加工费组合（= `processingItems[].name` 的集合，超高/超宽/倒幅就在里面）—— 取值口径唯一一份，issue #7833
 import { processingComboText } from '@/lib/processing-combo'
+// 水洗唛同源的「尺寸 / 褶法」取值口（issue #10166）：单据只渲染它的结果，不另写推导
+import { washLabelPleats, washLabelSize } from '@/lib/wash-label-content'
 // 纸面标题按**作业单两型**（issue #7891）：真值只有一份（`lib/processing-order.ts`），本组件不另写映射
 import { orderKindOf, workOrderDocTitleOf } from '@/lib/processing-order'
 import { printBodyFontPt, printContentInsetCss, printPageRule } from '@/lib/print-media'
@@ -25,11 +27,11 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  * ① **表头**：订单日期 / 客户 / 电话 / 地址 / 备注 / **制单人** / **单号** / **交付日期** /
  *    **货运**（表头不印扫码报工码：2026-12-18 用户裁定移除，issue #10087）；
  * ② **正文**：**按套分块** —— 每块段头 `第N套/共M套`，块内一张 **8 列表**
- *    （{@link PROCESSING_DOC_COLUMNS}：帘种 | 货号 | 颜色 | 门幅 | 加工项 | 用料 | 批号 | 备注；
+ *    （{@link PROCESSING_DOC_COLUMNS}：帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 加工项 | 褶法 | 用料 | 批号 | 备注；
  *    「加工项」自 issue #9986 由补位行改为独立列、issue #9988 列名由「加工费组合」改「加工项」；
  *    「帘种」自 issue #9989 加回并置首列）；
  *    🔴 **两型同版式**（issue #7901 面料单 → issue #7909 加工单，用户 2026-10-27 两句裁定）：
- *    「品名」列 /「尺寸」列 /「工艺」行**都不再上纸**（见下方「两型同版式」节）；
+ *    「品名」列 /「工艺」行**不再上纸**（见下方「两型同版式」节）；「尺寸」「褶法」自 issue #10166 随水洗唛同源补回；
  *    品名 / 货号 / 颜色 / 门幅 取 `lib/order-item-sku.ts` 的 `orderItemSku()`；
  * ③ **分页**：每套 `break-inside: avoid`（不跨页裁切）、`thead` 用
  *    `display: table-header-group`（长单跨页时**表头重复**，否则第二页起认不出列）；
@@ -155,7 +157,7 @@ interface ProcessingDocProps {
  * 表头由它渲染 ⇒ 想加/改列只动这里。守卫 `test_print_media_matrix_guard.py` C5 断言这串
  * 有序标签在 `src/**` 里**恰好出现在一个文件**（复制一份到别的介质变体 ⇒ 必红）。
  */
-export const PROCESSING_DOC_COLUMNS = ['帘种', '货号', '颜色', '门幅', '加工项', '用料', '批号', '备注'] as const
+export const PROCESSING_DOC_COLUMNS = ['帘种', '货号', '颜色', '门幅', '尺寸', '加工项', '褶法', '用料', '批号', '备注'] as const
 
 /** 纸面缺值占位（**显式**：不静默留空） */
 export const MISSING = '—'
@@ -388,6 +390,10 @@ function SetBlock({
   const installRoom =
     installRoomText(snapshot?.installRoom) || installRoomText(item.installRoom)
   const quantity = orderItemQuantity({ quantity: item.quantity, unit: snapshot?.unit })
+  // 尺寸 / 褶法（issue #10166）：与水洗唛**同一取值口**（`washLabelSize` / `washLabelPleats`）——
+  // 快照有褶法优先用快照，缺快照才回落到订单行 `processingInfo`（不编造）。
+  const size = washLabelSize(item.width, item.height)
+  const pleats = washLabelPleats(snapshot) || washLabelPleats(item.processingInfo)
   // 列名按本行的单位：有单位 ⇒ `用料(米)`，没采集到 ⇒ 只写 `用料`（**不编「米」**；issue #10024 改名）
   const quantityLabel = quantity.unit
     ? `${PROCESSING_DOC_COLUMNS[COL_QUANTITY]}(${quantity.unit})`
@@ -402,16 +408,18 @@ function SetBlock({
       <table className="processing-doc-table w-full border-collapse" style={{ tableLayout: 'fixed' }}>
         <thead>
           <tr>
-            <DocTh className="w-[8%]">{PROCESSING_DOC_COLUMNS[0]}</DocTh>
-            <DocTh className="w-[14%]">{PROCESSING_DOC_COLUMNS[1]}</DocTh>
-            <DocTh className="w-[14%]">{PROCESSING_DOC_COLUMNS[2]}</DocTh>
-            <DocTh className="w-[9%]">{PROCESSING_DOC_COLUMNS[3]}</DocTh>
-            <DocTh className="w-[16%]">{PROCESSING_DOC_COLUMNS[4]}</DocTh>
-            <DocTh align="right" className="w-[11%]">
+            <DocTh className="w-[7%]">{PROCESSING_DOC_COLUMNS[0]}</DocTh>
+            <DocTh className="w-[10%]">{PROCESSING_DOC_COLUMNS[1]}</DocTh>
+            <DocTh className="w-[11%]">{PROCESSING_DOC_COLUMNS[2]}</DocTh>
+            <DocTh className="w-[7%]">{PROCESSING_DOC_COLUMNS[3]}</DocTh>
+            <DocTh className="w-[12%]">{PROCESSING_DOC_COLUMNS[4]}</DocTh>
+            <DocTh className="w-[12%]">{PROCESSING_DOC_COLUMNS[5]}</DocTh>
+            <DocTh className="w-[11%]">{PROCESSING_DOC_COLUMNS[6]}</DocTh>
+            <DocTh align="right" className="w-[8%]">
               {quantityLabel}
             </DocTh>
-            <DocTh className="w-[16%]">{PROCESSING_DOC_COLUMNS[6]}</DocTh>
-            <DocTh className="w-[12%]">{PROCESSING_DOC_COLUMNS[7]}</DocTh>
+            <DocTh className="w-[16%]">{PROCESSING_DOC_COLUMNS[8]}</DocTh>
+            <DocTh className="w-[6%]">{PROCESSING_DOC_COLUMNS[9]}</DocTh>
           </tr>
         </thead>
         <tbody>
@@ -421,6 +429,10 @@ function SetBlock({
             <DocTd>{sku.code || MISSING}</DocTd>
             <DocTd>{sku.color || MISSING}</DocTd>
             <DocTd>{sku.doorWidth || MISSING}</DocTd>
+            {/* 尺寸（issue #10166）：宽高，与水洗唛同值；nowrap = 尺寸不许折行（用户要求） */}
+            <DocTd nowrap testId="processing-doc-size">
+              {size || MISSING}
+            </DocTd>
             {/* 加工项列（issue #7833 → #9986 → #9988）：值 = 快照 `processingItems[].name` 的顿号连接
                 （只留名称）；整格加粗（用户 2026-12-16「和报价单一样变成列展示，并加黑加粗」）；
                 列名由「加工费组合」改「加工项」（issue #9988）；缺值（存量单无可配组合）⇒ 该格为空，
@@ -428,6 +440,8 @@ function SetBlock({
             <DocTd className="font-bold" testId="processing-doc-combo">
               {comboText}
             </DocTd>
+            {/* 褶法（issue #10166）：`韩褶公式 52折` / `倍数法`，与水洗唛同一取值口 */}
+            <DocTd testId="processing-doc-pleats">{pleats || MISSING}</DocTd>
             <DocTd align="right">{quantity.quantity ?? MISSING}</DocTd>
             {/* 批号 = 快照行的 `batchNo`（指派批次时写入）。缺值印 `—`（= 未指派），
                 与「我们没有这个字段」是两件事（issue #5914；登记见 PROCESSING_DOC_NOT_COLLECTED_FIELDS） */}
@@ -504,19 +518,23 @@ function DocTd({
   colSpan,
   testId,
   className,
+  nowrap = false,
 }: {
   children: React.ReactNode
   align?: 'left' | 'right'
   colSpan?: number
   testId?: string
   className?: string
+  /** 不许折行（尺寸列：用户要求「尺寸不能换行」） */
+  nowrap?: boolean
 }) {
   return (
     <td
       colSpan={colSpan}
       data-testid={testId}
       className={cn(
-        'border border-neutral-400 px-1.5 py-1 align-top break-words whitespace-pre-line',
+        'border border-neutral-400 px-1.5 py-1 align-top',
+        nowrap ? 'whitespace-nowrap' : 'break-words whitespace-pre-line',
         align === 'right' ? 'text-right' : 'text-left',
         className
       )}

@@ -348,15 +348,17 @@ HOLE_ESTIMATE_SUFFIX = f"_x{HOLE_PER_METER}"
 
 
 def _qty_unit(operation: str, unit: Optional[str] = None) -> Optional[str]:
-    """数量口径的有效单位（issue #9849）：库内传入优先，缺省回落引擎目录。
+    """数量口径的有效单位（issue #9849 / #10175）：库内传入优先，缺省回落引擎目录。
 
-    目录外工序返回 None —— 即使调用方传了单位，也保留 #6117 裁定的兜底 1
-    （写面/读面告警不变）。目录内工序传了不受支持的单位则原样返回，
-    由 `_qty_for` / `qty_and_source` 走「未知单位 ⇒ 1 + fallback」。
+    目录外工序（商家自建，名字不在 `OPERATION_CATALOG`）**显式带了库内单位**时，
+    单位本身就是口径（issue #10175）——「下料」= 米 ⇒ 取用料米数，不再因为名字不在
+    目录就一律按 1 计件。目录外工序**没传单位**仍返回 None（旧调用方兼容 ⇒ 兜底 1）。
+    目录内工序传了不受支持的单位则原样返回，由 `_qty_for` / `qty_and_source` 走
+    「未知单位 ⇒ 1 + fallback」。
     """
     meta = OPERATION_CATALOG.get(operation)
     if meta is None:
-        return None
+        return unit
     return meta.get("unit") if unit is None else unit
 
 
@@ -421,8 +423,9 @@ def qty_and_source(operation: str, calc_info: Dict[str, Any], unit: Optional[str
     无口径（缺键 / **非正数**（显式 0 与负数）/ 引擎不认识的工序 / 引擎不认识的单位）
     ⇒ **兜底 1，绝不落 0**（应做 0 ⇒ `done_qty ≥ qty` 恒真 ⇒ 假完工）。
 
-    `unit`（issue #9849）：库内工序单位（数量口径真源）；None ⇒ 回落引擎目录单位
-    （旧调用方兼容）。目录外工序即使传了单位也仍兜底 1（#6117 裁定不变）。
+    `unit`（issue #9849 / #10175）：库内工序单位（数量口径真源）；None ⇒ 回落引擎目录单位
+    （旧调用方兼容）。目录外工序显式带支持数量口径的单位（米/折/幅/孔/套/卷）时按该单位
+    取数（#10175：不再一律兜底 1）；无单位 / 个 / 件 / 未知单位仍兜底 1 + "fallback"。
 
     来源标签三态见模块常量注释（{@link DIRECT_QTY_KEYS} / {@link HOLE_ESTIMATE_SUFFIX}）：
     键名 = 直接供数；`<键名>_x6` = 每米 6 孔的行业估算；"fallback" = 真兜底。

@@ -595,6 +595,43 @@ class ProductionScanServiceTest {
     }
 
     @Test
+    @DisplayName("#10162 报工详情带订单信息：订单号 + 客户（软删/跨租户订单不下发）")
+    void newTokenViewCarriesOrderInfo() {
+        stubNewTokenScan(ITEM_CLOTH, standardOps());
+        Order live = order();
+        live.setCustomerName("小丽");
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(live);
+
+        Map<String, Object> result = service.resolve(NEW_CODE, null, TENANT);
+
+        assertThat(result.get("order_no")).isEqualTo("ORD-20260917-001");
+        assertThat(result.get("customer_name")).isEqualTo("小丽");
+
+        Order deleted = order();
+        deleted.setCustomerName("不该下发");
+        deleted.setDeleted(1);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(deleted);
+        Map<String, Object> hidden = service.resolve(NEW_CODE, null, TENANT);
+        assertThat(hidden.get("order_no")).isNull();
+        assertThat(hidden.get("customer_name")).isNull();
+    }
+
+    @Test
+    @DisplayName("#10162 旧码降级也带订单信息（选套前就能看到是哪张单）")
+    void legacyViewCarriesOrderInfo() {
+        stubLegacyQrTokenScan();
+        Order withCustomer = order();
+        withCustomer.setCustomerName("小丽");
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(withCustomer);
+
+        Map<String, Object> result = service.resolve(OLD_CODE, null, TENANT);
+
+        assertThat(result.get("granularity")).isEqualTo("order");
+        assertThat(result.get("order_no")).isEqualTo("ORD-20260917-001");
+        assertThat(result.get("customer_name")).isEqualTo("小丽");
+    }
+
+    @Test
     @DisplayName("旧码四形态**一字不动**：order_id / order_no / qr_token / processing_order_no 全部解析成功")
     void legacyFourFormsAllStillResolve() {
         // ① 内部 order_id

@@ -282,6 +282,33 @@ describe('OperationPricePanel（工序单价域，issue #6585）', () => {
     await waitFor(() => expect(deleteOperationPosition).toHaveBeenCalledWith('cell-old'))
   })
 
+  it('⑨-2 残留状态下底部「删除」不再禁用：直接清理残留单价行，不打开删除工序弹窗（issue #10161）', async () => {
+    vi.mocked(productionApi.getOperationsCatalog).mockResolvedValue(
+      ok({
+        total: 1,
+        groups: [{ group: '车位', operations: [{ id: 'op-1', name: '三边', group: '车位', unit: '米' }] }],
+      }) as never,
+    )
+    vi.mocked(productionApi.getOperationPositions).mockResolvedValue(
+      ok([{ id: 'cell-old', operation: '已删工序', position: '通用', unit_price: 0.5, variant_operation_id: null }]) as never,
+    )
+    vi.mocked(deleteOperationPosition).mockClear()
+    vi.mocked(productionApi.deleteOperation).mockClear()
+
+    render(<OperationPricePanel />)
+    await screen.findByTestId('matrix-row-已删工序')
+    await userEvent.click(screen.getByTestId('matrix-manage-已删工序'))
+    await screen.findByTestId('operations-manage-residual')
+
+    const del = screen.getByTestId('operations-manage-delete')
+    expect(del).not.toBeDisabled()
+    await userEvent.click(del)
+
+    await waitFor(() => expect(deleteOperationPosition).toHaveBeenCalledWith('cell-old'))
+    expect(productionApi.deleteOperation).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('operations-manage-delete-modal')).toBeNull()
+  })
+
   /**
    * **类级判据**（issue #9837）：「内部模型词当界面语言」这一类缺陷的元守卫。
    *

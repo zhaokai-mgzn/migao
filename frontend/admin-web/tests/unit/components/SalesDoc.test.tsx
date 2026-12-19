@@ -172,7 +172,7 @@ const sheet = (): HTMLElement | null => document.querySelector('[data-testid="sa
  */
 const workOrderQr = (): Element | null => document.querySelector('[data-testid="sales-work-order-qr"]')
 
-/** 明细区逐格取值（帘种/货号/颜色/门幅/数量/单位/单价/金额）—— 用于「切介质取值不变」的逐格比对 */
+/** 明细区逐格取值（帘种/货号/颜色/门幅/尺寸/褶法/数量/单位/单价/金额）—— 用于「切介质取值不变」的逐格比对 */
 function rowCells(): string[][] {
   return Array.from(document.querySelectorAll('[data-testid^="sales-item-"]')).map((tr) =>
     Array.from(tr.querySelectorAll('td')).map((td) => td.textContent?.trim() || '')
@@ -272,6 +272,8 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
       '货号',
       '颜色',
       '门幅',
+      '尺寸',
+      '褶法',
       '数量',
       '单位',
       '单价',
@@ -282,9 +284,42 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     // 🔴 货号取响应真字段 `skuCode` —— 夹具**没有** `productCode`（幽灵字段）：
     // 旧实现（`productCode || productName`）在这一格印的是品名 ⇒ 本判据即红证
     // 帘种居首列（issue #9979）：夹具 `processingInfo` 没写 `curtainType`（写侧口径「主帘缺省即布帘」）⇒ 布帘
-    expect(rowCells()[0]).toEqual(['布帘', '0012', '米白', '2.8米', '3', '米', '10.00', '500.00'])
+    expect(rowCells()[0]).toEqual(['布帘', '0012', '米白', '2.8米', '—', '—', '3', '米', '10.00', '500.00'])
     // 🔴 品名**整列退场**：纸面任何一处都不再印商品名（去掉表头却留着单元格 = 串列）
     expect(doc()?.textContent).not.toContain('布艺遮光帘A')
+  })
+
+  it('🔴 水洗唛信息上单据：尺寸（宽高）与褶法（折数）列（issue #10166）', () => {
+    render(
+      <SalesDoc
+        order={buildOrder({
+          items: [
+            buildItem({
+              width: 3.2,
+              height: 2.6,
+              processingInfo: {
+                colorName: '米白',
+                doorWidth: '2.8米',
+                formulaText: '韩褶公式：窗宽×褶倍−余量 = 净布',
+                pleat_count: 52,
+              },
+            }),
+          ],
+        })}
+        shipments={NO_SHIPMENT}
+      />
+    )
+    // 值直接复用洗水唛单一取值口：宽高带「米」、褶法带「韩褶公式」与折数
+    expect(text('sales-size-0')).toBe('3.2×2.6米')
+    expect(text('sales-pleats-0')).toBe('韩褶公式 52折')
+    // 尺寸不得换行 + 列宽按 11pt 下 `3.2×2.6米` 的实测宽度给足（≥11%）
+    const sizeCell = document.querySelector('[data-testid="sales-size-0"]')
+    expect(sizeCell?.className).toContain('whitespace-nowrap')
+    const sizeHead = Array.from(document.querySelectorAll('.sales-doc-table thead th')).find(
+      (th) => th.textContent?.trim() === '尺寸'
+    )
+    const pct = Number((sizeHead?.className ?? '').match(/w-\[(\d+)%\]/)?.[1] ?? NaN)
+    expect(pct).toBeGreaterThanOrEqual(11)
   })
 
   it('帘种列（issue #7625）：显式 `curtainType=纱帘` ⇒ 印「纱帘」；布料单（无帘）⇒ 占位 `—`', () => {
@@ -378,8 +413,8 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
       />
     )
     // 判据面 = **缺值那一行**（真 0 的对照行在另一行：缺值行不得有 0.00，真 0 行不得有「—」）
-    // 金额列 index = 7（issue #9979 起 8 列表：帘种0 货号1 颜色2 门幅3 数量4 单位5 单价6 金额7）
-    const amountColumn = paperNumericColumn(doc(), { column: 7 })
+    // 金额列 index = 9（issue #10166 起 10 列表：帘种0 货号1 颜色2 门幅3 尺寸4 褶法5 数量6 单位7 单价8 金额9）
+    const amountColumn = paperNumericColumn(doc(), { column: 9 })
     // 单据：销售单 SalesDoc
     assertNoPaperZeroFill(amountColumn.slice(0, 1), {
       label: '销售单 SalesDoc',

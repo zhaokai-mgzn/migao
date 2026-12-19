@@ -1,9 +1,41 @@
 # 变更日志
 
+### 目录外工序按自己的库内单位计件（2026-12-19，issue #10175）
+
+- 「工序单价」里商家自建工序（如下料、外帘配料；名字不在算料目录）带库内单位 米/折/幅/孔/套/卷 时，派工应做数量按该单位取算料键（米→用料米数、折→褶数…），不再一律按 1 计；「数量按 1 计」告警也不再误报（下料就是下料，不改名、不做别名映射）。
+- 无单位 / 个 / 件 / 未知单位仍按 1 计并保留告警；目录内工序与逻辑名工序的既有口径不变。
+- 判据：`backend/ai-agent-service/tests/test_production/test_operation_qty.py`、`ProductionOperationQueryServiceTest`、`ProductionOperationCommandServiceTest`、`tests/unit_ci_workflows/test_production_catalog_seed.py`（跨端单位清单同源）。
+
+### 后台页面按 1440×700 可视区响应式适配：宽屏铺满/两栏，新增订单与新增入库单默认态一屏（2026-12-19，issue #10170）
+
+- 后台页面根容器去掉「固定最大宽度 + 居中」窄栏：新增订单 / 新增入库单不再锁在 1280px、商品新增/编辑表单不再锁在 1152px；页面宽度随窗口铺满，超宽屏两侧不再大片留白。
+- 新增订单在 ≥1280px 视口改为两栏（左：商品信息 + 加急/到货日；右：收货信息），卡片内边距与间距收紧；本机 1440×900 逻辑屏（浏览器可视区约 1440×700）默认态一屏展示商品信息、收货信息、加急/到货日与合计提交条，不用整页滚动；1280×720 / 1366×768 同样一屏。新增入库单在 1440×700 也一屏展示（≥1400px 时单据信息 3 列字段），宽屏两栏。
+- 后台共享外壳主区内边距收紧（垂直 24→12、左 24→16）；商品新增/编辑表单底部操作条由固定全屏条改为页内吸底条。
+- 判据：`tests/e2e/specs/orders/orders-new-responsive.spec.ts`、`tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts`（几何：整页不滚动 / 两栏 / 铺满宽度 / 吸底条不盖内容）、`frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts`（类级守卫：固定宽度居中的页面根回流即红）。
+
 ### 残留单价行清理一次清干净（2026-12-19，issue #10160）
 
 - 「工序单价」里「工序已删除」的残留行，点一次「清理这道工序的残留单价行」即把同一逻辑工序的全部同名残留单价行一起软删；此前只删收敛后的代表行，刷新后下一条同名行又顶上来，看起来永远删不干净。
 - 仍在工序库（含已停用）能解析到的同名行一律保留（不误删活配置）；界面入口由 #10161 收口。
+
+### 「工序已删除」的残留单价行：底部「删除」按钮直接执行清理（2026-12-19，issue #10161）
+
+- 「工序单价」抽屉里，当这道工序已不在工序库、只剩残留单价行时，底部「删除」不再置灰：点它直接走与「清理这条单价行」同一个残留清理入口（清理范围见 #10160）；不打开「删除工序」确认弹窗（没有工序可删）。「停用」仍不可用。
+- 判据：`frontend/admin-web/tests/unit/components/OperationPricePanel.test.tsx` 的「⑨-2 …（issue #10161）」。
+
+### 三份打印单据补齐水洗唛信息：尺寸列与褶法（折数）列（2026-12-19，issue #10166）
+
+- 销售单 / 加工单（含面料单）/ 报价单的明细表新增「尺寸」与「褶法」列：尺寸取值同水洗唛（`3.2×2.6米`，宽高任一缺值按各单据缺值口径处理）；褶法取值同水洗唛（`韩褶公式 52折` / `倍数法`，即折数所在字段），加工单优先取快照、缺快照回落订单行 `processingInfo`。
+- 「尺寸」单元格禁止换行（`whitespace-nowrap`），列宽按 11pt 下 `3.2×2.6米` 的宽度给足（销售单 11%、加工单 12%、报价单 12%）；报价单尺寸值与水洗唛一致补上「米」。
+- 取值统一复用 `lib/wash-label-content.ts` 的 `washLabelSize` / `washLabelPleats`；`washLabelPleats` 兼容订单侧 `formulaText` 键名。
+- 判据：`frontend/admin-web/tests/unit/components/{SalesDoc,ProcessingDoc,QuotationDoc}.test.tsx`、`tests/unit/lib/wash-label-content.test.ts`、`tests/unit_ci_workflows/test_print_media_matrix_guard.py`（C5 列清单元组）。
+
+### 工人端计件明细（今天 / 本月 / 上月）并可进报工详情；报工详情补回订单信息（2026-12-19，issue #10162）
+
+- 工人端「我的计件」升级为**计件明细**：顶部可切 **今天 / 本月 / 上月**（日期边界由服务端按业务时区 Asia/Shanghai 计算）；明细按天分组，每笔显示订单号、客户、加工单号、工序（逻辑名 · 部位）、数量 + 单位（米 / 套 / …）与计件工资；合计金额与按单位分组的数量只取服务端读数（`amount_total` / `qty_by_unit`），端侧不求和；未定价仍显式列出且不计入合计。
+- 每条明细可点「查看报工详情」，跳到该订单的报工详情页；报工详情页（bmini 小程序 + H5 静态页）补回**订单号 / 客户 / 加工单号**，本套工序列表保留。
+- `GET /api/worker/piecework` 新增 `range=today|this_month|last_month`，响应新增 `range` / `start_date` / `end_date` / `records[]` / `qty_by_unit[]`；既有 `month=YYYY-MM` 与 `amount_total` / `qty_total` / `lines` / `unpriced` / 期间切换字段保持兼容；作用域仍只认工人会话、路径保持只读 GET。
+- 判据：`ProductionServiceTest`（range 日期边界 / 明细字段与合计同源）、`WorkerPieceworkControllerTest`（range 透传 / 作用域 / 只读）、`ProductionScanServiceTest`（订单信息与软删守卫）、`worker-piecework-page.test.tsx`、`worker-report-page.test.tsx`、`worker-h5-piecework.test.mjs`、`worker-h5-page.test.mjs`。
 
 ### 终端工人报工页补齐分配批次与实际裁剪批次确认（2026-12-19，issue #10155）
 
@@ -3892,6 +3924,12 @@ worker-h5 纯函数、承运商 4 条 × 两处入口 + 类级单一真值守卫
 
 
 ## [Unreleased]
+
+### 入库单「数量（米）」改名「入库米数（米）」，输入每卷米数自动带出米数（2026-12-19，issue #10171）
+
+- `/inbound-orders/new` 明细列头与无障碍标签由「数量（米）」改为「入库米数（米）」，避免被读成卷数（截图里默认值 1 更易误会成 1 卷）。
+- 只填「卷长(米/卷)」而卷数留空时，按 1 卷自动把每卷米数填入入库米数格（例：每卷米数 70 ⇒ 入库米数 70）；卷数已填仍按「卷数 × 每卷米数」；散剪 / 尾料仍可手改米数（卷数留空时米数格保持可编辑）。
+- 判据：`frontend/admin-web/tests/unit/pages/inbound-orders-new.test.tsx`（issue #10171 自动填充用例 + 类级表头守卫）、`frontend/admin-web/tests/unit/lib/number-input-ledger.ts`（锚点同步）。
 
 ### 打印面板直接选打印机出纸：本机/远程分组 + 按单据记住上次配置（2026-12-19，issue #10157）
 

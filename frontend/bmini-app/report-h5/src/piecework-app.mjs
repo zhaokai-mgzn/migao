@@ -1,11 +1,11 @@
 // case_ids: PG-018, BM-006, DF-017
 //
-// 工人端 H5「我的计件」——装配层（DOM 绑定 + 月份切换 + 会话失效回落）。
+// 工人端 H5「我的计件」——装配层（DOM 绑定 + 期间切换 + 会话失效回落）。
 //
 // 判据都在 `piecework.mjs` 的纯函数里（可被 `node --test` 直接钉住，无需 DOM）；本文件只做接线：
 //   ① 首屏先拉 `GET /api/worker/me` 认身份（**页头常驻「当前工人」**是共用 PAD 的既有纪律，
 //      session 默认 30 天不过期 ⇒ 屏上必须能看出「这笔钱会记到谁头上」）；
-//   ② 计件读数**只**来自 `GET /api/worker/piecework`（本页不求和、不算月份边界）；
+//   ② 计件读数**只**来自 `GET /api/worker/piecework`（本页不求和、不算日期边界）；
 //   ③ 401 ⇒ 显式回落「请先登录」，并给登录页真链接（不静默重试、不按上一个人的身份读钱）。
 
 import { createApi, SESSION_EXPIRED } from './api.mjs'
@@ -15,13 +15,24 @@ import { PIECEWORK_UNREADABLE, renderPiecework } from './piecework.mjs'
 /** 登录页（同源静态页；本页未登录时的出口）。 */
 export const PIECEWORK_LOGIN_HREF = './'
 
-/** 从 URL 读 `?month=YYYY-MM`（深链用；缺省 = 服务端按当前自然月）。 */
+/** 从 URL 读 `?month=YYYY-MM`（旧深链兼容；缺省 = 服务端按当前自然月）。 */
 export function monthFromLocation(location) {
   try {
-    const search = typeof location === 'string' ? (_v1 => _v1 != null ? _v1 : '')(location.split('?')[1]) : (_v1 => _v1 != null ? _v1 : '')((location == null ? void 0 : location.search))
+    const search = typeof location === 'string' ? (location.split('?')[1] || '') : (location && location.search ? location.search : '')
     const month = new URLSearchParams(search).get('month')
     return month && /^\d{4}-\d{2}$/.test(month) ? month : ''
-  } catch {
+  } catch (e) {
+    return ''
+  }
+}
+
+/** 从 URL 读 `?range=today|this_month|last_month`（issue #10162）。 */
+export function rangeFromLocation(location) {
+  try {
+    const search = typeof location === 'string' ? (location.split('?')[1] || '') : (location && location.search ? location.search : '')
+    const range = new URLSearchParams(search).get('range')
+    return range && /^(today|this_month|last_month)$/.test(range) ? range : ''
+  } catch (e) {
     return ''
   }
 }
@@ -43,8 +54,8 @@ function esc(value) {
  * 否则上一班没登出时下一个人看到的是别人的工资。
  */
 function pageHeader(worker) {
-  const name = esc((_v2 => _v2 != null ? _v2 : '')((worker == null ? void 0 : worker.workerName)))
-  const no = esc((_v3 => _v3 != null ? _v3 : '')((worker == null ? void 0 : worker.workerNo)))
+  const name = esc(worker && worker.workerName ? worker.workerName : '')
+  const no = esc(worker && worker.workerNo ? worker.workerNo : '')
   if (!name) return ''
   return `<header class="wh5-header">
     <span class="wh5-worker" id="wh5-current-worker">当前工人：${name}${no ? `（工号 ${no}）` : ''}</span>
@@ -72,6 +83,7 @@ function loginFallback() {
  */
 export function createPieceworkApp({ doc, api, location = globalThis.location, replace = null }) {
   const root = doc.getElementById('piecework-root')
+  let range = rangeFromLocation(location)
   let month = monthFromLocation(location)
   let worker = null
   let html = '<p class="wh5-sub" id="wh5-piecework-loading">正在读取计件…</p>'
@@ -86,32 +98,38 @@ export function createPieceworkApp({ doc, api, location = globalThis.location, r
     draw()
   }
 
-  /** 拉一次读数并渲染（月份切换 = 带 `month` 再拉一次，**前端不做任何金额/月份计算**）。 */
-  async function load(nextMonth = month) {
-    month = nextMonth
+  /**
+   * 拉一次读数并渲染（期间切换 = 带 `range` 再拉一次；**前端不做任何金额/日期计算**）。
+   * 不传参 = 用当前档位重拉。
+   */
+  async function load(next) {
+    if (next) {
+      range = next.range || ''
+      month = next.month || ''
+    }
     try {
-      const data = await api.readPiecework({ month })
+      const data = await api.readPiecework({ range: range || undefined, month: month || undefined })
       html = renderPiecework(data)
       draw()
     } catch (e) {
-      if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
+      if (e && e.code === SESSION_EXPIRED) {
         goLogin()
         return
       }
       // 读数形状 / 网络失败：**显式**上屏（涉钱面不静默当 0）
       html = `<section class="wh5-card">
         <h1 class="wh5-title">我的计件</h1>
-        <p class="wh5-error" id="wh5-piecework-error">${(_v4 => _v4 != null ? _v4 : PIECEWORK_UNREADABLE)((e == null ? void 0 : e.message))}</p>
+        <p class="wh5-error" id="wh5-piecework-error">${esc(e && e.message ? e.message : PIECEWORK_UNREADABLE)}</p>
       </section>`
       draw()
     }
   }
 
   function bind() {
-    const prev = doc.querySelector('#wh5-piecework-prev')
-    if (prev) prev.addEventListener('click', () => { void load(prev.dataset.month) })
-    const next = doc.querySelector('#wh5-piecework-next')
-    if (next) next.addEventListener('click', () => { void load(next.dataset.month) })
+    ;['today', 'this_month', 'last_month'].forEach((key) => {
+      const button = doc.querySelector('#wh5-piecework-range-' + key)
+      if (button) button.addEventListener('click', () => { void load({ range: key, month: '' }) })
+    })
     const login = doc.querySelector('#wh5-piecework-login')
     if (login && typeof replace === 'function') {
       login.addEventListener('click', (event) => {
@@ -122,6 +140,7 @@ export function createPieceworkApp({ doc, api, location = globalThis.location, r
   }
 
   return {
+    get range() { return range },
     get month() { return month },
     get worker() { return worker },
     /**
@@ -138,15 +157,15 @@ export function createPieceworkApp({ doc, api, location = globalThis.location, r
       try {
         worker = await api.currentWorker()
       } catch (e) {
-        if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
+        if (e && e.code === SESSION_EXPIRED) {
           goLogin()
           return
         }
       }
-      await load(month)
+      await load(null)
     },
     /** 供装配层/测试显式刷新。 */
-    reload: () => load(month),
+    reload: () => load(null),
   }
 }
 
@@ -160,6 +179,6 @@ export async function boot() {
   return app
 }
 
-if ((globalThis.document == null ? void 0 : (globalThis.document.getElementById == null ? void 0 : globalThis.document.getElementById('piecework-root')))) {
+if (globalThis.document && globalThis.document.getElementById && globalThis.document.getElementById('piecework-root')) {
   boot()
 }

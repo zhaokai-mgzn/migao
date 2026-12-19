@@ -391,16 +391,18 @@ export function createApi(opts = {}) {
     },
 
     /**
-     * 我的计件（issue #6767）：`GET /api/worker/piecework[?month=YYYY-MM]` —— **只读**。
+     * 我的计件（issue #6767；issue #10162 起支持 `range=today|this_month|last_month` 明细）：
+     * `GET /api/worker/piecework[?range=…|?month=YYYY-MM]` —— **只读**。
      *
      * 🔴 **零入参能指定看谁**：请求里**没有** `worker_id` / `worker_name`（身份只由
      * `X-Worker-Session-Id` 解，服务端作用域）。金额、件数、逐笔、未定价块**全部**来自服务端
-     * （与商家端同一份聚合实现）—— 前端**不求和**、不推算月份（`prev_period` / `can_prev` 由服务端给）。
+     * （与商家端同一份聚合实现）—— 前端**不求和**、不推算期间边界（日期由服务端算）。
      *
-     * @param {{month?: string}} [p] `month` 省略 = 服务端按业务当前自然月（Asia/Shanghai）
+     * @param {{range?: string, month?: string}} [p] 缺省 = 服务端按业务当前自然月（Asia/Shanghai）
      */
-    async readPiecework({ month } = {}) {
+    async readPiecework({ range, month } = {}) {
       const qs = new URLSearchParams()
+      if (range) qs.set('range', range)
       if (month) qs.set('month', month)
       const suffix = qs.toString() ? `?${qs.toString()}` : ''
       return request(`/api/worker/piecework${suffix}`)

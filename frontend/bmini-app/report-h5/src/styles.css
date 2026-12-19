@@ -634,6 +634,72 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
 /* 期间切换（上/下月只按服务端 `can_prev` / `can_next` 出现） */
 .wh5-piecework-nav { display: flex; gap: 8px; }
 .wh5-piecework-nav .wh5-ghost { flex: 1 1 0; }
+/* 期间档位（issue #10162）：今天 / 本月 / 上月 —— 日期边界只由服务端算 */
+.wh5-piecework-ranges { display: flex; gap: 8px; margin: 0 0 12px; }
+.wh5-piecework-range {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--wh5-line-strong);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--wh5-ink-soft);
+  font-size: 16px;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+.wh5-piecework-range.is-on {
+  border-color: var(--wh5-brand);
+  background: var(--wh5-brand);
+  color: #fff;
+}
+/* 计件明细（issue #10162）：按天分组 + 每笔订单 / 工序 / 数量 + 单位 / 金额 + 报工详情入口 */
+.wh5-piecework-days { display: flex; flex-direction: column; gap: 10px; }
+.wh5-piecework-day { display: flex; flex-direction: column; gap: 6px; }
+.wh5-piecework-day-title { margin: 4px 0 6px; font-size: 15px; color: var(--wh5-muted); }
+.wh5-piecework-records { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.wh5-piecework-record {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--wh5-line);
+  border-radius: var(--wh5-radius-lg);
+  background: #fff;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.wh5-piecework-record-head { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--wh5-muted); font-size: 14px; }
+.wh5-piecework-order { font-weight: 600; }
+.wh5-piecework-customer { color: var(--wh5-muted); }
+.wh5-piecework-record-main { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 12px; align-items: baseline; }
+.wh5-piecework-op { font-weight: 600; }
+.wh5-piecework-record-qty { color: var(--wh5-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wh5-piecework-record-amount {
+  min-width: 5.5em;
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wh5-piecework-detail {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--wh5-line-strong);
+  border-radius: 999px;
+  color: var(--wh5-brand);
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+/* 报工详情页的订单信息（issue #10162）：订单号 / 客户 / 加工单号 */
+.wh5-order { display: flex; flex-direction: column; gap: 2px; margin: 0 0 10px; }
+.wh5-order .wh5-sub { margin: 0; }
 
 /* ════════════════════════════════════════════════════════════════════════════
    发货面（`src/shipment.mjs`，**样式补齐** = issue #7232）
@@ -668,6 +734,10 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
   .wh5-piecework-line-qty, .wh5-piecework-line-amount { font-size: 20px; }
   .wh5-piecework-unpriced { font-size: 18px; }
   .wh5-piecework-empty { font-size: 20px; }
+  .wh5-piecework-range { font-size: 20px; }
+  .wh5-piecework-record { font-size: 20px; }
+  .wh5-piecework-record-head { font-size: 18px; }
+  .wh5-piecework-record-qty, .wh5-piecework-record-amount { font-size: 20px; }
   .wh5-shipments { font-size: 20px; }
   .wh5-shipment { font-size: 20px; }
   .wh5-shipment h3 { font-size: 22px; }
@@ -989,8 +1059,19 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
 .no-flex-gap .wh5-q-reasons > * + *,
 .no-flex-gap .wh5-q-head > * + *,
 .no-flex-gap .wh5-record-top > * + *,
-.no-flex-gap .wh5-piecework-nav > * + * {
+.no-flex-gap .wh5-piecework-nav > * + *,
+.no-flex-gap .wh5-piecework-ranges > * + * {
   margin-left: 8px;
+}
+
+.no-flex-gap .wh5-piecework-days > * + * {
+  margin-top: 10px;
+}
+
+.no-flex-gap .wh5-piecework-records > * + *,
+.no-flex-gap .wh5-piecework-record > * + *,
+.no-flex-gap .wh5-order > * + * {
+  margin-top: 6px;
 }
 
 .no-flex-gap .wh5-q-actions > * + *,
