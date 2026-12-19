@@ -1594,6 +1594,62 @@ CREATE INDEX IF NOT EXISTS idx_op_position_price_versions_row
 COMMENT ON TABLE production_operation_position_price_versions IS '部位价目矩阵格的计件单价版本（V86，issue #4587）：每次**真变价**一行；当前价 = production_operation_positions.unit_price 本身，本表只记变更';
 COMMENT ON COLUMN production_operation_position_price_versions.unit_price IS '本次变更后的**计件**单价（元/单位，付工人）；NULL = 未定价或明确不做（≠ 0 元，0 是定价为 0 元）';
 
+-- 生产配置域重构（V249，issue #10174 / 总单 #10172）的 expand 表：一租户一道逻辑工序一行。
+-- 与 V249__expand_operation_definitions.sql 同口径；本段是 bootstrap 终态（迁移链不在该栈运行）。
+-- 旧 production_operations / production_operation_positions 在 P1b 切换前仍是运行面真值源；
+-- 新表先回填，读面不读它。单价 NULL = 未定价，0 = 明确定价 0 元；不再有部位维。
+CREATE TABLE IF NOT EXISTS production_operation_definitions (
+    id VARCHAR(64) PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    name VARCHAR(64) NOT NULL,
+    group_name VARCHAR(16) NOT NULL DEFAULT '其他',
+    unit VARCHAR(16) NOT NULL DEFAULT '米',
+    scope VARCHAR(16) NOT NULL DEFAULT 'position',
+    unit_price NUMERIC(10,2),
+    is_start_marker BOOLEAN NOT NULL DEFAULT FALSE,
+    sort_order INT NOT NULL DEFAULT 0,
+    status VARCHAR(16) NOT NULL DEFAULT 'active',
+    source VARCHAR(16),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    deleted INTEGER NOT NULL DEFAULT 0,
+    CONSTRAINT ck_production_operation_definitions_unit_price
+        CHECK (unit_price IS NULL OR unit_price >= 0),
+    CONSTRAINT ck_production_operation_definitions_status
+        CHECK (status IN ('active', 'disabled')),
+    CONSTRAINT ck_production_operation_definitions_scope
+        CHECK (scope IN ('position', 'set'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_production_operation_definitions_tenant_name
+    ON production_operation_definitions (tenant_id, name)
+    WHERE deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_production_operation_definitions_tenant_status
+    ON production_operation_definitions (tenant_id, status);
+
+CREATE TABLE IF NOT EXISTS production_operation_definition_versions (
+    id VARCHAR(64) PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    operation_id VARCHAR(64) NOT NULL REFERENCES production_operation_definitions(id),
+    name VARCHAR(64) NOT NULL,
+    group_name VARCHAR(16) NOT NULL DEFAULT '其他',
+    unit VARCHAR(16) NOT NULL DEFAULT '米',
+    scope VARCHAR(16) NOT NULL DEFAULT 'position',
+    unit_price NUMERIC(10,2),
+    is_start_marker BOOLEAN NOT NULL DEFAULT FALSE,
+    sort_order INT NOT NULL DEFAULT 0,
+    status VARCHAR(16) NOT NULL DEFAULT 'active',
+    source VARCHAR(16),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_operation_def_versions_operation
+    ON production_operation_definition_versions (operation_id, created_at DESC)
+    WHERE deleted = 0;
+COMMENT ON TABLE production_operation_definitions IS
+    '工序定义（V249，issue #10174）：一道逻辑工序一行；无部位后缀 / 无变体名；unit_price 为唯一当前价（NULL=未定价，0=明确定价 0 元）';
+COMMENT ON TABLE production_operation_definition_versions IS
+    '工序定义版本账（V249）：每次真变更追加一行；当前值以 production_operation_definitions 为准';
+
 -- 未定价实例的**显式补价**动作账（V94，issue #4709 C）
 -- 迁移链同款见 backend/admin-api/src/main/resources/db/migration/V94__create_instance_repricing_logs.sql
 -- 为什么两处都要：本文件是**全新库的一次性 bootstrap**（docker-entrypoint-initdb.d 执行），

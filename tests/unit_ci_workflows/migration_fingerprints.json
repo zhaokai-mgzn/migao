@@ -243,6 +243,7 @@
     "V246__add_processing_order_outbound_completed.sql": "sha256:54f81b0aff06b932c6745abe5f751292f204327d36932a4942c9561e79654f0e",
     "V247__add_work_log_cutting_batch_audit.sql": "sha256:da9d792343e6c2ec2c1f87bd621a58f05c74536f9f381ce924ae450f56546a7c",
     "V248__print_station_jobs_allow_local_pages.sql": "sha256:2d1c4ce32018290a43ac7e9d24881af93fda87193a9d74585b59eedd2869a84c",
-    "schema.sql": "sha256:cd61f327ed3edac6a3597568c2a0830ec12628f59274f318afbd6b88ec9efd3f"
+    "V249__expand_operation_definitions.sql": "sha256:2cfd799a22291e21656161e5bebac9f42bbe2ceb7330b28603c7f21e23c40d22",
+    "schema.sql": "sha256:8bc020641e897f3b70bec6de914fb6338b41f2626cfb5bc59f71990ff4c4e54c"
   }
 }

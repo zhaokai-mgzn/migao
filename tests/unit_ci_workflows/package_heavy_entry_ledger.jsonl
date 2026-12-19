@@ -279,4 +279,9 @@
 {"id":"1797650900.35906.10053","ts":"2026-12-19T03:28:20Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10135-outbound-complete","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797682892.61852.18951","ts":"2026-12-19T12:21:33Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10160-orphan-price-clean-all","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1797682902.62106.7816","ts":"2026-12-19T12:21:42Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10160-orphan-price-clean-all","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797685955.23581.14517","ts":"2026-12-19T13:12:36Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10172-production-config-domain","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1797685972.23896.1507","ts":"2026-12-19T13:12:52Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10172-production-config-domain","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797686368.56439.7311","ts":"2026-12-19T13:19:29Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10172-production-config-domain","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797689312.99154.24725","ts":"2026-12-19T14:08:32Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10172-production-config-domain","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797690727.19141.1507","ts":"2026-12-19T14:32:07Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10172-production-config-domain","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797686484.80380.8431","ts":"2026-12-19T13:21:24Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10170-viewport-fit","why":"子包 worktree 直跑全量（无批次标记）"}
