@@ -19,6 +19,7 @@ import {
   afterComplete,
   autoReportable,
   batchBlocked,
+  batchMismatch,
   BATCH_GATE_HINT,
   currentBatchNo,
   DEFAULT_WORKER_IDLE_MINUTES,
@@ -635,6 +636,8 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       if (report && report.disabled !== blocked) report.disabled = blocked
       const hint = doc.getElementById('wh5-batch-hint')
       if (hint) hint.textContent = blocked ? BATCH_GATE_HINT : ''
+      const mismatch = doc.getElementById('wh5-batch-mismatch')
+      if (mismatch) mismatch.textContent = batchMismatch(state, state.view)
     }
     const batchInput = doc.getElementById('wh5-batch-input')
     if (batchInput) {

@@ -307,6 +307,36 @@ test('🔴 ① 裁剪 + 派工指定批次 ⇒ 批次区块出现，输入框**�
   }
 })
 
+test('🔴 ①b 分配批次只读显示 + 「实际裁剪批次」说明 + 改成别的批次时就地出现不一致提示（issue #10155）', async () => {
+  const { doc, app } = await pageFor()
+  try {
+    const text = textOf(doc.html)
+    assert.match(text, /分配批次：PC-20261020-0007/, '必须只读显示分配批次（= 服务端预填的派工批次）')
+    assert.match(text, /实际裁剪批次（默认按分配批次；实际用另一卷时改成实际批次再确认报工）/, '必须说明「实际裁剪批次」的默认与改法')
+    assert.ok(!text.includes('与分配批次不一致'), '与分配批次一致时不得出现不一致提示')
+    const before = doc.getElementById('wh5-batch-input')
+    await doc.type('wh5-batch-input', 'PC-20261018-0002')
+    assert.equal(doc.getElementById('wh5-batch-input'), before, '输入不得整页重绘（输入框元素必须还是同一个）')
+    assert.match(doc.getElementById('wh5-batch-mismatch').textContent,
+      /与分配批次不一致：将按实际裁剪批次 PC-20261018-0002 记账并记录审计/, '改成别的批次必须就地出现明确的不一致提示')
+    await doc.type('wh5-batch-input', 'PC-20261020-0007')
+    assert.equal(doc.getElementById('wh5-batch-mismatch').textContent, '', '改回分配批次 ⇒ 提示消失')
+  } finally {
+    app.destroy()
+  }
+})
+
+test('🔴 ①c 没有分配批次 ⇒ 显示「未分配（请照卷上批次填写）」，手填任何批次都不报「不一致」', async () => {
+  const { doc, app } = await pageFor({ view: VIEW_UNASSIGNED })
+  try {
+    assert.match(textOf(doc.html), /分配批次：未分配（请照卷上批次填写）/)
+    await doc.type('wh5-batch-input', 'PC-20261018-0002')
+    assert.equal(doc.getElementById('wh5-batch-mismatch').textContent, '', '没有分配批次就没有「不一致」可言')
+  } finally {
+    app.destroy()
+  }
+})
+
 // ============================================================ ② 无派工批次 ⇒ 空 + 门禁
 
 test('🔴 ② 裁剪 + 没有派工批次 ⇒ 输入框为空，报工按钮不可点 + 一句可行动提示', async () => {
