@@ -14,6 +14,7 @@ P1b 把「工序目录 / 单价 / 实例化取价」从旧矩阵/旧工序库行
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -88,3 +89,27 @@ def test_legacy_price_readers_are_not_the_production_runtime_route():
             "productionOperationQueryService.operationPositions(tenantId)"), (
             f"{rel}: 旧矩阵读面排在定义源之前"
         )
+
+
+def _mapping_of(sql: str) -> dict:
+    blocks = re.findall(
+        r"VALUES\n(.*?)\n\s*\) AS m\(variant, logical_name\)", sql, flags=re.S)
+    assert blocks, "未找到内联逻辑名映射块"
+    maps = [dict(re.findall(r"\('([^']+)', '([^']+)'\)", b)) for b in blocks]
+    assert all(m == maps[0] for m in maps), "同一迁移内两处映射不一致"
+    return maps[0]
+
+
+def test_v250_resync_mapping_matches_v249_and_java_truth_source():
+    migration = REPO / "backend/admin-api/src/main/resources/db/migration"
+    java = (JAVA / "service/ProductionOperationQueryService.java").read_text(encoding="utf-8")
+    pairs = dict(re.findall(
+        r'names\.put\("([^"]+)",\s*"([^"]+)"\);',
+        java[java.index("private static Map<String, String> logicalNamePairs()"):]))
+    sheer = dict(re.findall(
+        r'out\.put\("([^"]+)",\s*"([^"]+)"\);',
+        java[java.index("private static Map<String, String> withSheerVariants("):]))
+    expected = {**pairs, **sheer}
+    v249 = _mapping_of((migration / "V249__expand_operation_definitions.sql").read_text(encoding="utf-8"))
+    v250 = _mapping_of((migration / "V250__resync_operation_definitions.sql").read_text(encoding="utf-8"))
+    assert v249 == expected and v250 == expected
