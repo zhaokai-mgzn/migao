@@ -6,6 +6,13 @@
 - 无单位 / 个 / 件 / 未知单位仍按 1 计并保留告警；目录内工序与逻辑名工序的既有口径不变。
 - 判据：`backend/ai-agent-service/tests/test_production/test_operation_qty.py`、`ProductionOperationQueryServiceTest`、`ProductionOperationCommandServiceTest`、`tests/unit_ci_workflows/test_production_catalog_seed.py`（跨端单位清单同源）。
 
+### 后台页面按 1440×700 可视区响应式适配：宽屏铺满/两栏，新增订单与新增入库单默认态一屏（2026-12-19，issue #10170）
+
+- 后台页面根容器去掉「固定最大宽度 + 居中」窄栏：新增订单 / 新增入库单不再锁在 1280px、商品新增/编辑表单不再锁在 1152px；页面宽度随窗口铺满，超宽屏两侧不再大片留白。
+- 新增订单在 ≥1280px 视口改为两栏（左：商品信息 + 加急/到货日；右：收货信息），卡片内边距与间距收紧；本机 1440×900 逻辑屏（浏览器可视区约 1440×700）默认态一屏展示商品信息、收货信息、加急/到货日与合计提交条，不用整页滚动；1280×720 / 1366×768 同样一屏。新增入库单在 1440×700 也一屏展示（≥1400px 时单据信息 3 列字段），宽屏两栏。
+- 后台共享外壳主区内边距收紧（垂直 24→12、左 24→16）；商品新增/编辑表单底部操作条由固定全屏条改为页内吸底条。
+- 判据：`tests/e2e/specs/orders/orders-new-responsive.spec.ts`、`tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts`（几何：整页不滚动 / 两栏 / 铺满宽度 / 吸底条不盖内容）、`frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts`（类级守卫：固定宽度居中的页面根回流即红）。
+
 ### 残留单价行清理一次清干净（2026-12-19，issue #10160）
 
 - 「工序单价」里「工序已删除」的残留行，点一次「清理这道工序的残留单价行」即把同一逻辑工序的全部同名残留单价行一起软删；此前只删收敛后的代表行，刷新后下一条同名行又顶上来，看起来永远删不干净。

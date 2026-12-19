@@ -6208,3 +6208,44 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-161
+    legacy_id: ""
+    title: "全站页面按 1440×700 可视区响应式适配：新增订单/入库单默认态一屏 + 宽屏铺满两栏 + 页面根禁固定窄栏（issue #10170）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - responsive
+      - viewport
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-19 反馈：页面的分辨率大小设置很不合理；今天在非常大的屏幕上展示也需要拖拉才能操作，浪费了极大的空间；正常电脑屏幕上需要把完整的页面展示出来"
+      - "用户补充：如果是大屏，那应该做响应式的自动填充满吧？"
+      - "用户选定范围：全站页面布局；目标：本机的屏幕就要能展示全（本机逻辑屏 1440×900，浏览器内容区约 1440×700）"
+    precondition: "Playwright 真浏览器 + mock 后端（products/processing/customers/warehouses 夹具）与 vitest 源码守卫；不依赖真实服务"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·1440×700 一屏（会红）：新增订单默认态（1 个空商品行、物流折叠、费用明细未展开）整页 scrollHeight ≤ innerHeight；商品信息 / 收货信息 / 加急到货日 / 合计提交条都在视口内，卡片底边不高于吸底条顶边。红证：恢复旧的固定 max-w-[1280px] 单列版式 ⇒ 默认态整页高 1342px > 700px。执行点 = tests/e2e/specs/orders/orders-new-responsive.spec.ts"
+      - "判据 2·宽屏铺满 + 两栏（会红）：1920×1080 下新增订单根容器 computed max-width === none；主栅格宽 > 1280 并贴满 page-card 内宽（差值 ≤ 48px，含根内边距与边框）；商品与加急同列、收货信息在右列且两列顶部对齐；无横向溢出。旧版 max-w-[1280px] 下主栅格不可能 > 1280 ⇒ 红。执行点 = 同文件「宽屏 @1920×1080」"
+      - "判据 3·同类页面收口（会红）：新增入库单在 1440×700 / 1280×720 默认态一屏；1920×1080 主栅格宽 > 1280 且两栏并排（单据信息 3 列字段、入库明细在右）；共享 ProductForm 去掉 max-w-6xl 居中窄栏，根宽随 page-card 铺满。执行点 = tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts + frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts"
+      - "判据 4·类级元守卫：dashboard 所有 page.tsx 与 ProductForm.tsx 内同一行不得同时出现「固定 max-w（px 任意值 / 2xl~7xl）」与 mx-auto；扫描面非空自证 + 订单新增页必在扫描面（防扫空集恒绿）。执行点 = frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts"
+    skip_reason: "[backend-contract] 纯前端响应式版式（Playwright 几何 + vitest 源码守卫），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-19 新增（issue #10170）：用户本机 1440×900（可视区约 1440×700）全站适配 —— 新增订单/新增入库单/ProductForm 去掉固定窄栏居中，改为流体 + ≥xl 两栏；卡片/间距按视口收紧；新增订单默认态一屏；类级守卫阻止固定宽度居中页面根回流。"
+    traces:
+      tests:
+        - "tests/e2e/specs/orders/orders-new-responsive.spec.ts"
+        - "tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []
