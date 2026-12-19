@@ -1,5 +1,11 @@
 # 变更日志
 
+### 新增订单：收货信息置顶、主区改上下区块，工艺规格 / 加工项不再被两栏压挤（2026-12-19，issue #10189）
+
+- 新增订单主区取消左右两栏，改为上下区块：收货信息 → 商品信息 → 加急 / 到货日，三块同宽铺满；1440×700 首屏完整展示收货信息 + 商品信息（用户确认只要这两个模块一屏即可；加急 / 到货日需纵向滚动到下方）。
+- 收货信息在宽屏横向铺开：姓名 / 手机 / 地址 / 安装小区同排，常用物流与备注并排；展开「工艺规格」时 5 个下拉不再被左栏压窄，「加工项」列表保持全宽（1440×700 实测工艺下拉 184px、加工项列表约 968px）。
+- 判据：`tests/e2e/specs/orders/orders-new-responsive.spec.ts`（上下区块 / 首屏两模块 / 工艺下拉 ≥160px / 加工项列表 ≥900px）、`frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx`（快照重生成）；用例 UI-161 / UI-162、OR-052。
+
 ### 三份打印单据补齐水洗唛全部信息：加工方式 / 特殊选项 / 行级备注 / 布料批次 / 套序 / 加工单号（2026-12-19，issue #10183）
 
 - 销售单：新增全宽补充子行「第N套/共M套 · 加工方式 · 备注（行级） · 布料批次（`—` 占位）」；抬头在单号后补「加工单号」（有加工单时）。
@@ -14,12 +20,12 @@
 - 无单位 / 个 / 件 / 未知单位仍按 1 计并保留告警；目录内工序与逻辑名工序的既有口径不变。
 - 判据：`backend/ai-agent-service/tests/test_production/test_operation_qty.py`、`ProductionOperationQueryServiceTest`、`ProductionOperationCommandServiceTest`、`tests/unit_ci_workflows/test_production_catalog_seed.py`（跨端单位清单同源）。
 
-### 后台页面按 1440×700 可视区响应式适配：宽屏铺满/两栏，新增订单与新增入库单默认态一屏（2026-12-19，issue #10170）
+### 后台页面按 1440×700 可视区响应式适配：宽屏铺满、入库单默认态一屏（新增订单版式见 issue #10189）（2026-12-19，issue #10170）
 
 - 后台页面根容器去掉「固定最大宽度 + 居中」窄栏：新增订单 / 新增入库单不再锁在 1280px、商品新增/编辑表单不再锁在 1152px；页面宽度随窗口铺满，超宽屏两侧不再大片留白。
-- 新增订单在 ≥1280px 视口改为两栏（左：商品信息 + 加急/到货日；右：收货信息），卡片内边距与间距收紧；本机 1440×900 逻辑屏（浏览器可视区约 1440×700）默认态一屏展示商品信息、收货信息、加急/到货日与合计提交条，不用整页滚动；1280×720 / 1366×768 同样一屏。新增入库单在 1440×700 也一屏展示（≥1400px 时单据信息 3 列字段），宽屏两栏。
+- 新增订单 / 新增入库单去掉固定 1280px 居中窄栏，卡片内边距与间距收紧；新增入库单在 1440×700 也一屏展示（≥1400px 时单据信息 3 列字段），宽屏两栏。新增订单此版的两栏 / 一屏形态随后按 issue #10189 改为「收货信息置顶 + 上下区块」，见上方条目。
 - 后台共享外壳主区内边距收紧（垂直 24→12、左 24→16）；商品新增/编辑表单底部操作条由固定全屏条改为页内吸底条。
-- 判据：`tests/e2e/specs/orders/orders-new-responsive.spec.ts`、`tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts`（几何：整页不滚动 / 两栏 / 铺满宽度 / 吸底条不盖内容）、`frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts`（类级守卫：固定宽度居中的页面根回流即红）。
+- 判据：`tests/e2e/specs/orders/orders-new-responsive.spec.ts`（新增订单版式已随 issue #10189 更新）、`tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts`（几何：整页不滚动 / 两栏 / 铺满宽度 / 吸底条不盖内容）、`frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts`（类级守卫：固定宽度居中的页面根回流即红）。
 
 ### 残留单价行清理一次清干净（2026-12-19，issue #10160）
 

@@ -1,4 +1,4 @@
-// case_ids: OR-052, OR-048
+// case_ids: OR-052, OR-048, UI-162
 // @vitest-environment jsdom
 /**
  * 下单页**版面重排**（2026-09-28 用户裁定，逐字见 `.github/cases/order.yml` 的 OR-052）。
@@ -880,4 +880,19 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     const line = await submittedLine()
     expect(line.processingInfo.specialOptions).toContain('拼1次')
   }, 30000)
+
+  it('判据 31（2026-12-19，issue #10189）：主区上下区块、收货信息置顶，不再左右分栏', async () => {
+    render(<NewOrderPage />)
+    const layout = await screen.findByTestId('orders-new-layout')
+    // 顶部主栅格只允许单列；`xl:grid-cols-[1.5fr_1fr]` 之类的两栏写法回流即红。
+    const columns = layout.className
+      .split(/\s+/)
+      .filter((c) => /(?:^|:)grid-cols-(?:[2-9]|[1-9]\d+)/.test(c) || /(?:^|:)grid-cols-\[/.test(c))
+    expect(columns, '主区出现多列栅格（会把工艺规格 / 加工项压窄）').toEqual([])
+    // DOM 顺序与视觉顺序一致：收货信息先于商品信息，加急 / 到货日最后。
+    const headings = within(layout)
+      .getAllByRole('heading', { level: 2 })
+      .map((el) => el.textContent?.trim())
+    expect(headings).toEqual(['收货信息', '商品信息', '加急 / 到货日'])
+  })
 })

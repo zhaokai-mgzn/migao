@@ -2012,11 +2012,10 @@ export default function NewOrderPage() {
       </div>
 
       {/* issue #10170（2026-12-19 用户反馈：大屏也浪费空间、本机要拖拉才能操作）：
-          根容器去掉 `max-w-[1280px] mx-auto`（宽屏自动铺满可用宽度），并改为响应式两栏（≥xl）：
-          左 = 商品信息 + 加急/到货日，右 = 收货信息；窄屏保持单列。
-          默认态（1 个空商品行、物流折叠、费用明细未展开）要在 1440×700 可视区一屏展示
-          ⇒ 卡片内边距 24→16、间距 24→16；费用汇总条仍是 `sticky bottom-0`（明细内部自滚）。
-          旧口径（2026-09-29）：单列全宽 + 固定最大宽度。 */}
+          根容器去掉 `max-w-[1280px] mx-auto`（宽屏自动铺满可用宽度）。
+          issue #10189（2026-12-19 用户改判）：原先的 ≥xl 左右两栏会把商品信息里的
+          「工艺规格 / 加工项」压挤 ⇒ 主区按**上下区块**排列（收货信息置顶），不再左右分栏。
+          卡片内边距 24→16、间距 24→16；费用汇总条仍是 `sticky bottom-0`（明细内部自滚）。 */}
       {/* 加工项目录读失败（issue #6691）：常驻面**一行**（§31 P1），不随数据增长占屏 */}
       {processingCatalogFailed && (
         <div
@@ -2033,15 +2032,233 @@ export default function NewOrderPage() {
 
       <div
         data-testid="orders-new-layout"
-        className="grid flex-1 grid-cols-1 content-start items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]"
+        className="grid flex-1 grid-cols-1 content-start items-start gap-4"
       >
+          {/* ============= 收货信息 ============= */}
+          <Card className="min-w-0">
+            <div className="p-4">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-2">
+                <SectionTitle icon={<User className="w-4 h-4" />} title="收货信息" />
+                {/* #3102: 选择已有客户快捷回填收货信息 —— 🔴 2026-09-29 第三次裁定把它升为**主路径**：
+                    选客户即带出姓名 / 电话 / 地址 / 常用物流（用户口径「未来都是选择客户带出其他信息，
+                    新增客户的情况可能一开始会多，未来就能简化选择」）⇒ 手工填写退为**兜底**，不再抢视线。 */}
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-neutral-400">
+                    选客户自动带出姓名 / 电话 / 地址 / 常用物流
+                  </span>
+                  <Button type="button" size="sm" onClick={() => setCustomerModalOpen(true)}>
+                    <UserPlus className="w-4 h-4 mr-1.5" />
+                    选择客户
+                  </Button>
+                </div>
+              </div>
+              {/* 识别到手机号且**唯一命中**客户档案（issue #9670）：只提示，不带入 ——
+                  带入是商家点按钮的动作，复用「选择客户」同一条映射（不另写第二份档案取值）。 */}
+              {matchedCustomer && (
+                <div
+                  data-testid="orders-new-customer-match"
+                  className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary-200 bg-primary-50 px-3 py-2 text-xs text-primary-700"
+                >
+                  <span>
+                    识别到客户档案「{customerNameOf(matchedCustomer)}」，可带入常用物流与收货信息
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      data-testid="orders-new-customer-match-apply"
+                      onClick={() => handlePickCustomer(matchedCustomer)}
+                    >
+                      带入
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      data-testid="orders-new-customer-match-dismiss"
+                      onClick={() => setMatchedCustomer(null)}
+                    >
+                      忽略
+                    </Button>
+                  </div>
+                </div>
+              )}
+              {/* 档案**查询失败**（issue #9670）：失败必须可见，但**不**阻断填表 ——
+                  识别已填的字段照旧生效，商家仍可手动「选择客户」。 */}
+              {customerMatchFailed && (
+                <div
+                  data-testid="orders-new-customer-match-failed"
+                  role="status"
+                  className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+                >
+                  客户档案匹配失败（不影响填表）—— 可点右上「选择客户」手动带入常用物流与收货信息
+                </div>
+              )}
+              {/* 图片识别快通道（issue #5321 包 1；**2026-09-28 起入口挂在「商品信息」标题行**）——
+                  本卡不再放入口：识别一次产出的是「明细 + 收货信息 + 备注」，
+                  商家在商品信息那里点一次即预填本卡（识别到的收货字段仍带 `RecognizedBadge`）。 */}
+              {/* issue #10189：收货信息置顶后横向铺开 —— 姓名 / 手机 / 地址 / 安装小区同排（xl 六列，
+                  地址与安装小区各占两列）；窄屏仍单列/两列。 */}
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-6">
+                <div className="flex items-start gap-2">
+                  <Input
+                    label="收货人姓名"
+                    placeholder="请输入收货人姓名"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    error={errors.customerName}
+                    required
+                  />
+                  {recognizedFields.includes('customerName') && (
+                    <RecognizedBadge fieldKey="customerName" />
+                  )}
+                </div>
+                <div className="flex items-start gap-2">
+                  <Input
+                    label="手机号"
+                    placeholder="请输入 11 位手机号"
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    error={errors.customerPhone}
+                    maxLength={11}
+                    required
+                  />
+                  {recognizedFields.includes('customerPhone') && (
+                    <RecognizedBadge fieldKey="customerPhone" />
+                  )}
+                </div>
+                <div className="flex items-start gap-2 md:col-span-2 xl:col-span-2">
+                  <Input
+                    label="收货地址"
+                    placeholder="请输入详细收货地址"
+                    value={customerAddress}
+                    onChange={(e) => setCustomerAddress(e.target.value)}
+                    error={errors.customerAddress}
+                    required
+                  />
+                  {recognizedFields.includes('customerAddress') && (
+                    <RecognizedBadge fieldKey="customerAddress" />
+                  )}
+                </div>
+                {/* **安装小区**（issue #7856，用户 2026-10-26）：「客户要求我们备注窗帘未来安装给哪个小区」。
+                    它是**订单级**的一个值，且与上面的收货地址**不是同一个事实**（货发给窗帘店、
+                    帘子装进客户家）⇒ 并排摆开、各自独立录入。选填：不参与必填校验、不阻塞提交。 */}
+                <div className="md:col-span-2 xl:col-span-2">
+                  <Input
+                    label="安装小区"
+                    placeholder="例：春江花园 3栋2单元（选填，随货打印给安装/分拣用）"
+                    value={installCommunity}
+                    onChange={(e) => setInstallCommunity(e.target.value)}
+                    maxLength={INSTALL_COMMUNITY_MAX_LENGTH}
+                  />
+                </div>
+              </div>
+              {/* **常用物流 / 快递** + **常用物流公司**（issue #4874，用户 2026-09-21：
+                  「新增订单时收货信息中缺少用户的常用物流/快递以及常用公司，选择客户后要默认带出」）
+                  —— 两个**可编辑**控件（词表唯一真值 = `lib/logistics.ts`），选客户时按档案带出，
+                  随建单提交顶层 `logisticsType` / `logisticsCompany`（后端 #4872 落 `orders` 两列）。
+                  ⚠️ 原先那条**只读**提示 `picked-logistics-hint` 已删除（不留两份口径）。
+                  🔴 issue #6589（2026-10-09 用户逐字「订单这里折叠情况下应该要展示隐藏的具体信息」）：
+                  **收起态**的 `<summary>` 直接把 `logisticsSummary`（已带出的具体物流）摆出来 ——
+                  改前它与两个控件的值零绑定，收起时商家只能看见通用提示、看不出选了什么。 */}
+              <div className="mt-2 grid grid-cols-1 gap-3 xl:grid-cols-2">
+                <details
+                  data-testid="logistics-section"
+                  ref={logisticsRef}
+                  className="rounded border border-neutral-200 bg-neutral-50/40 px-3 py-1.5"
+                >
+                  <summary
+                    data-testid="logistics-summary"
+                    className="cursor-pointer text-xs text-neutral-500 hover:text-neutral-700"
+                  >
+                    {logisticsSummary ? (
+                      <>
+                        常用物流：
+                        <span className="font-medium text-primary-700">{logisticsSummary}</span>
+                      </>
+                    ) : (
+                      '常用物流（必填 · 选客户时自动带出）'
+                    )}
+                  </summary>
+                  <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="order-logistics-type"
+                      className="block text-sm font-medium text-neutral-700 mb-1.5"
+                    >
+                      常用物流/快递
+                    </label>
+                    <select
+                      id="order-logistics-type"
+                      data-testid="order-logistics-type"
+                      value={logisticsType}
+                      onChange={(e) => setLogisticsType(e.target.value)}
+                      className={cn(SELECT_CONTROL, 'w-full')}
+                    >
+                      {/* 「未指定」是真值：客户没录过常用物流时**不编造**「快递」（#4419 口径） */}
+                      <option value="">未指定</option>
+                      {LOGISTICS_TYPES.map((t) => (
+                        <option key={t.value} value={t.value}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
+                    {errors.logisticsType && (
+                      <p className="mt-1 text-sm text-red-600">{errors.logisticsType}</p>
+                    )}
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="order-logistics-company"
+                      className="block text-sm font-medium text-neutral-700 mb-1.5"
+                    >
+                      常用物流公司
+                    </label>
+                    {/* 候选来自 `lib/logistics.ts` 并按「常用物流/快递」收敛（issue #8079），
+                        但**允许自定义**（词表只是候选，不是白名单） */}
+                    <input
+                      id="order-logistics-company"
+                      data-testid="order-logistics-company"
+                      list="order-logistics-company-options"
+                      placeholder="如 四季安物流"
+                      value={logisticsCompany}
+                      onChange={(e) => setLogisticsCompany(e.target.value)}
+                      className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                    />
+                    <datalist id="order-logistics-company-options">
+                      {logisticsCompaniesFor(logisticsType).map((c) => (
+                        <option key={c} value={c} />
+                      ))}
+                    </datalist>
+                    {errors.logisticsCompany && (
+                      <p className="mt-1 text-sm text-red-600">{errors.logisticsCompany}</p>
+                    )}
+                  </div>
+                  </div>
+                </details>
+                <div>
+                  <label className="block text-sm font-medium text-neutral-700 mb-1.5">
+                    备注
+                    {recognizedFields.includes('remark') && <RecognizedBadge fieldKey="remark" />}
+                  </label>
+                  <textarea
+                    value={remark}
+                    onChange={(e) => setRemark(e.target.value)}
+                    placeholder="可填写发货要求、特殊说明等（选填）"
+                    rows={2}
+                    className="w-full px-3 py-2 rounded border border-neutral-300 text-sm resize-none focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                  />
+                </div>
+              </div>
+            </div>
+          </Card>
           {/* ============= 商品信息（多行项） ============= */}
-          <Card className="min-w-0 xl:col-start-1 xl:row-start-1">
+          <Card className="min-w-0">
             <div className="p-4">
               {/* 识别入口挂在**商品信息**标题行（2026-09-28 用户裁定，红框即本行）——
                   它一次产出「明细（要走选品面板建行）+ 收货信息 + 备注」，产出最多的一块就是这里；
                   收货信息只占其中一小块 ⇒ 入口不再挂在那边（避免「拍照入口属于收货信息」的错觉）。 */}
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <SectionTitle icon={<Package className="w-4 h-4" />} title="商品信息" />
                 <div className="flex items-center gap-3">
                   {/* 撤销最近一次识别（issue #9678）：误识别不用再逐格手删；
@@ -2177,7 +2394,7 @@ export default function NewOrderPage() {
               <button
                 type="button"
                 onClick={addLineItem}
-                className="mt-3 w-full h-10 rounded-lg border border-dashed border-neutral-300 bg-white text-sm text-neutral-500 hover:border-primary-500 hover:text-primary-600 hover:bg-primary-50/30 transition-colors inline-flex items-center justify-center gap-2"
+                className="mt-2 w-full h-10 rounded-lg border border-dashed border-neutral-300 bg-white text-sm text-neutral-500 hover:border-primary-500 hover:text-primary-600 hover:bg-primary-50/30 transition-colors inline-flex items-center justify-center gap-2"
               >
                 <Plus className="w-4 h-4" />
                 添加商品
@@ -2185,229 +2402,13 @@ export default function NewOrderPage() {
             </div>
           </Card>
 
-          {/* ============= 收货信息 ============= */}
-          <Card className="min-w-0 xl:col-start-2 xl:row-start-1 xl:row-span-2">
-            <div className="p-4">
-              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-2">
-                <SectionTitle icon={<User className="w-4 h-4" />} title="收货信息" />
-                {/* #3102: 选择已有客户快捷回填收货信息 —— 🔴 2026-09-29 第三次裁定把它升为**主路径**：
-                    选客户即带出姓名 / 电话 / 地址 / 常用物流（用户口径「未来都是选择客户带出其他信息，
-                    新增客户的情况可能一开始会多，未来就能简化选择」）⇒ 手工填写退为**兜底**，不再抢视线。 */}
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-neutral-400">
-                    选客户自动带出姓名 / 电话 / 地址 / 常用物流
-                  </span>
-                  <Button type="button" size="sm" onClick={() => setCustomerModalOpen(true)}>
-                    <UserPlus className="w-4 h-4 mr-1.5" />
-                    选择客户
-                  </Button>
-                </div>
-              </div>
-              {/* 识别到手机号且**唯一命中**客户档案（issue #9670）：只提示，不带入 ——
-                  带入是商家点按钮的动作，复用「选择客户」同一条映射（不另写第二份档案取值）。 */}
-              {matchedCustomer && (
-                <div
-                  data-testid="orders-new-customer-match"
-                  className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary-200 bg-primary-50 px-3 py-2 text-xs text-primary-700"
-                >
-                  <span>
-                    识别到客户档案「{customerNameOf(matchedCustomer)}」，可带入常用物流与收货信息
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      data-testid="orders-new-customer-match-apply"
-                      onClick={() => handlePickCustomer(matchedCustomer)}
-                    >
-                      带入
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      data-testid="orders-new-customer-match-dismiss"
-                      onClick={() => setMatchedCustomer(null)}
-                    >
-                      忽略
-                    </Button>
-                  </div>
-                </div>
-              )}
-              {/* 档案**查询失败**（issue #9670）：失败必须可见，但**不**阻断填表 ——
-                  识别已填的字段照旧生效，商家仍可手动「选择客户」。 */}
-              {customerMatchFailed && (
-                <div
-                  data-testid="orders-new-customer-match-failed"
-                  role="status"
-                  className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
-                >
-                  客户档案匹配失败（不影响填表）—— 可点右上「选择客户」手动带入常用物流与收货信息
-                </div>
-              )}
-              {/* 图片识别快通道（issue #5321 包 1；**2026-09-28 起入口挂在「商品信息」标题行**）——
-                  本卡不再放入口：识别一次产出的是「明细 + 收货信息 + 备注」，
-                  商家在商品信息那里点一次即预填本卡（识别到的收货字段仍带 `RecognizedBadge`）。 */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="flex items-start gap-2">
-                  <Input
-                    label="收货人姓名"
-                    placeholder="请输入收货人姓名"
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                    error={errors.customerName}
-                    required
-                  />
-                  {recognizedFields.includes('customerName') && (
-                    <RecognizedBadge fieldKey="customerName" />
-                  )}
-                </div>
-                <div className="flex items-start gap-2">
-                  <Input
-                    label="手机号"
-                    placeholder="请输入 11 位手机号"
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
-                    error={errors.customerPhone}
-                    maxLength={11}
-                    required
-                  />
-                  {recognizedFields.includes('customerPhone') && (
-                    <RecognizedBadge fieldKey="customerPhone" />
-                  )}
-                </div>
-              </div>
-              <div className="mt-2">
-                <div className="flex items-start gap-2">
-                  <Input
-                    label="收货地址"
-                    placeholder="请输入详细收货地址"
-                    value={customerAddress}
-                    onChange={(e) => setCustomerAddress(e.target.value)}
-                    error={errors.customerAddress}
-                    required
-                  />
-                  {recognizedFields.includes('customerAddress') && (
-                    <RecognizedBadge fieldKey="customerAddress" />
-                  )}
-                </div>
-              </div>
-              {/* **安装小区**（issue #7856，用户 2026-10-26）：「客户要求我们备注窗帘未来安装给哪个小区」。
-                  它是**订单级**的一个值，且与上面的收货地址**不是同一个事实**（货发给窗帘店、
-                  帘子装进客户家）⇒ 并排摆开、各自独立录入。选填：不参与必填校验、不阻塞提交。 */}
-              <div className="mt-2">
-                <Input
-                  label="安装小区"
-                  placeholder="例：春江花园 3栋2单元（选填，随货打印给安装/分拣用）"
-                  value={installCommunity}
-                  onChange={(e) => setInstallCommunity(e.target.value)}
-                  maxLength={INSTALL_COMMUNITY_MAX_LENGTH}
-                />
-              </div>
-              {/* **常用物流 / 快递** + **常用物流公司**（issue #4874，用户 2026-09-21：
-                  「新增订单时收货信息中缺少用户的常用物流/快递以及常用公司，选择客户后要默认带出」）
-                  —— 两个**可编辑**控件（词表唯一真值 = `lib/logistics.ts`），选客户时按档案带出，
-                  随建单提交顶层 `logisticsType` / `logisticsCompany`（后端 #4872 落 `orders` 两列）。
-                  ⚠️ 原先那条**只读**提示 `picked-logistics-hint` 已删除（不留两份口径）。
-                  🔴 issue #6589（2026-10-09 用户逐字「订单这里折叠情况下应该要展示隐藏的具体信息」）：
-                  **收起态**的 `<summary>` 直接把 `logisticsSummary`（已带出的具体物流）摆出来 ——
-                  改前它与两个控件的值零绑定，收起时商家只能看见通用提示、看不出选了什么。 */}
-              <details
-                data-testid="logistics-section"
-                ref={logisticsRef}
-                className="mt-2 rounded border border-neutral-200 bg-neutral-50/40 px-3 py-1.5"
-              >
-                <summary
-                  data-testid="logistics-summary"
-                  className="cursor-pointer text-xs text-neutral-500 hover:text-neutral-700"
-                >
-                  {logisticsSummary ? (
-                    <>
-                      常用物流：
-                      <span className="font-medium text-primary-700">{logisticsSummary}</span>
-                    </>
-                  ) : (
-                    '常用物流（必填 · 选客户时自动带出）'
-                  )}
-                </summary>
-                <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    htmlFor="order-logistics-type"
-                    className="block text-sm font-medium text-neutral-700 mb-1.5"
-                  >
-                    常用物流/快递
-                  </label>
-                  <select
-                    id="order-logistics-type"
-                    data-testid="order-logistics-type"
-                    value={logisticsType}
-                    onChange={(e) => setLogisticsType(e.target.value)}
-                    className={cn(SELECT_CONTROL, 'w-full')}
-                  >
-                    {/* 「未指定」是真值：客户没录过常用物流时**不编造**「快递」（#4419 口径） */}
-                    <option value="">未指定</option>
-                    {LOGISTICS_TYPES.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
-                  {errors.logisticsType && (
-                    <p className="mt-1 text-sm text-red-600">{errors.logisticsType}</p>
-                  )}
-                </div>
-                <div>
-                  <label
-                    htmlFor="order-logistics-company"
-                    className="block text-sm font-medium text-neutral-700 mb-1.5"
-                  >
-                    常用物流公司
-                  </label>
-                  {/* 候选来自 `lib/logistics.ts` 并按「常用物流/快递」收敛（issue #8079），
-                      但**允许自定义**（词表只是候选，不是白名单） */}
-                  <input
-                    id="order-logistics-company"
-                    data-testid="order-logistics-company"
-                    list="order-logistics-company-options"
-                    placeholder="如 四季安物流"
-                    value={logisticsCompany}
-                    onChange={(e) => setLogisticsCompany(e.target.value)}
-                    className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                  />
-                  <datalist id="order-logistics-company-options">
-                    {logisticsCompaniesFor(logisticsType).map((c) => (
-                      <option key={c} value={c} />
-                    ))}
-                  </datalist>
-                  {errors.logisticsCompany && (
-                    <p className="mt-1 text-sm text-red-600">{errors.logisticsCompany}</p>
-                  )}
-                </div>
-                </div>
-              </details>
-              <div className="mt-2">
-                <label className="block text-sm font-medium text-neutral-700 mb-1.5">
-                  备注
-                  {recognizedFields.includes('remark') && <RecognizedBadge fieldKey="remark" />}
-                </label>
-                <textarea
-                  value={remark}
-                  onChange={(e) => setRemark(e.target.value)}
-                  placeholder="可填写发货要求、特殊说明等（选填）"
-                  rows={2}
-                  className="w-full px-3 py-2 rounded border border-neutral-300 text-sm resize-none focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                />
-              </div>
-            </div>
-          </Card>
           {/* 加急 / 要求到货日（issue #5177）：**做在订单上**（不是售后页）——
               加急单在批量派单页走「加急订单（不参与合并）」，到货日是派单排序键。
               2026-09-29：主区改全宽 ⇒ 本卡压成**一行**（开关 + 到货日并排），不再竖排占高。 */}
-          <Card className="min-w-0 xl:col-start-1 xl:row-start-2">
+          <Card className="min-w-0">
             <div className="p-4">
               <SectionTitle icon={<Zap className="w-4 h-4" />} title="加急 / 到货日" />
-              <div className="mt-2 grid grid-cols-1 items-center gap-x-6 gap-y-2 sm:grid-cols-2">
+              <div className="mt-2 grid grid-cols-1 items-start gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
                 <div className="flex items-start gap-3">
                   {/*
                     开关用 `role="switch"` 的按钮（**不是** `<input type="checkbox">`）：
@@ -2466,7 +2467,7 @@ export default function NewOrderPage() {
                     </span>
                   </span>
                 </div>
-                <div className="min-w-[12rem] sm:col-span-2">
+                <div className="min-w-[12rem] sm:col-span-2 xl:col-span-1">
                   {/* 要求到货日：label 与日期控件**同一行**（issue #5915 —— 用户 2026-10-01：
                       「要求到货日能否和日期选择控件放一行？」）。改前 label 是 `block + mb-1.5`
                       （独占一行）、控件 `w-full`（撑满该格）⇒ 这一格是竖排，与本卡外面「开关 + 到货日」
