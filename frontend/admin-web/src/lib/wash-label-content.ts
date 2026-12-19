@@ -332,8 +332,21 @@ function positiveInt(value: unknown): number | null {
   return Number.isFinite(n) && n >= 1 ? Math.floor(n) : null
 }
 
-export function washLabelPleats(item?: ProcessingOrderItem | null): string {
-  const formulaText = typeof item?.formula_text === 'string' ? item.formula_text.trim() : ''
+/**
+ * 褶法的**取值源**（issue #10166）：水洗唛读加工单快照（`formula_text` / `pleat_count`），
+ * 销售单 / 报价单只有订单行 `processingInfo`（`formulaText` / `pleat_count`）⇒ 两个键名
+ * 都登记，调用方不各自翻译（第二处翻译 = 改一处另一处静默不一致）。
+ */
+export interface WashLabelPleatSource {
+  formula_text?: unknown
+  formulaText?: unknown
+  pleat_count?: unknown
+}
+
+export function washLabelPleats(item?: WashLabelPleatSource | null): string {
+  const formulaText =
+    (typeof item?.formula_text === 'string' ? item.formula_text.trim() : '') ||
+    (typeof item?.formulaText === 'string' ? item.formulaText.trim() : '')
   const count = positiveInt(item?.pleat_count)
   if (formulaText.startsWith('褶倍数')) return '倍数法'
   if (formulaText.startsWith('韩褶') || count !== null) {
