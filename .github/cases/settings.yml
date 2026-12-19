@@ -911,6 +911,8 @@ cases:
       tests:
         - "frontend/admin-web/tests/unit/lib/print-destination.test.ts"
         - "frontend/admin-web/tests/unit/lib/local-print-agent.test.ts"
+        - "frontend/admin-web/tests/unit/lib/use-local-printers.test.ts"
+        - "frontend/admin-web/tests/unit/lib/use-print-stations.test.ts"
         - "frontend/admin-web/tests/unit/pages/order-detail.test.tsx"
       ci:
         - pr-check.yml
