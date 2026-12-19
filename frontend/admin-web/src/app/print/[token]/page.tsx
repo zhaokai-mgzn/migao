@@ -269,9 +269,7 @@ export default function PrintPage() {
       {target === 'quotation' && (
         <QuotationDoc order={order} processingOrder={processingOrder} printTarget="quotation" inline />
       )}
-      {target === 'sales' && (
-        <SalesDoc order={order} shipments={shipments} media={media} processingOrder={processingOrder} />
-      )}
+      {target === 'sales' && <SalesDoc order={order} shipments={shipments} media={media} processingOrder={processingOrder} />}
       {target === 'processing' && processingOrder && (
         <ProcessingDoc order={order} processingOrder={processingOrder} printTarget="processing" inline />
       )}

@@ -984,12 +984,7 @@ export default function OrderDetailPage() {
           <QuotationDoc order={order} processingOrder={processingOrder} inline />
         )}
         {previewTarget === 'sales' && (
-          <SalesDoc
-            order={order}
-            shipments={shipments}
-            media={salesMedia}
-            processingOrder={processingOrder}
-          />
+          <SalesDoc order={order} shipments={shipments} media={salesMedia} processingOrder={processingOrder} />
         )}
         {previewTarget === 'processing' && processingOrder && (
           <ProcessingDoc order={order} processingOrder={processingOrder} inline />
