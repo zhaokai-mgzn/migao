@@ -50,8 +50,6 @@ import {
 import {
   BATCH_GATE_HINT,
   MISSING,
-  WORK_TYPE_LABELS,
-  WORK_TYPES,
   applyReceipt,
   applyOverviewRefresh,
   applyScan,
@@ -79,7 +77,6 @@ import {
   tokensFromScanResult,
   type ReportState,
   type ReportView,
-  type WorkType,
 } from '../../../utils/reportState'
 import { REWORK_PAGE_ROUTE, WORKER_HOME_ROUTE } from '../../../utils/inbound/gaps'
 import { menuVisible, REWORK_PAGE_KEY } from '../../../utils/workerMenu'
@@ -861,26 +858,6 @@ export default function WorkerReportPage() {
                   {BATCH_GATE_HINT}
                 </Text>
               ) : null}
-            </View>
-          ) : null}
-
-          {canReport(state) ? (
-            <View className='worker-report__worktype' data-testid='worker-report-worktype'>
-              <Text className='worker-report__hint'>这一笔</Text>
-              {WORK_TYPES.map((type) => (
-                <Button
-                  key={type}
-                  className={
-                    state.workType === type
-                      ? 'worker-report__choice is-on'
-                      : 'worker-report__choice'
-                  }
-                  data-testid={`worker-report-worktype-${type}`}
-                  onClick={() => setState((prev) => ({ ...prev, workType: type as WorkType }))}
-                >
-                  {WORK_TYPE_LABELS[type]}
-                </Button>
-              ))}
             </View>
           ) : null}
 

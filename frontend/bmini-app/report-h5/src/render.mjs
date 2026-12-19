@@ -545,8 +545,6 @@ export const WORK_TYPES = ['normal', 'rework', 'scrap']
 /** 默认 = 正常（缺省 / 非法值都归到它 ⇒ 老行为一字不变：body 里**没有** `work_type` 键）。 */
 export const DEFAULT_WORK_TYPE = 'normal'
 
-const WORK_TYPE_LABELS = { normal: '正常', rework: '返工', scrap: '报废' }
-
 /**
  * 质检**只有一个**录入动作 = 返工（issue #7749，用户 2026-10-25 逐字：
  * 「质检不要显示合格，默认都合格，只有出现问题时允许直接选择返工，只提供一个返工选项，
@@ -730,31 +728,6 @@ export function autoReportable(state, view) {
  * 「提交中…」—— 车间里戴手套、弱网下答复要等好几秒，**没有反馈就会被反复按**；
  * 与机台页 `machine.mjs::reportBlock` 同一把闸（同一份形态，两页两处）。
  */
-/**
- * 报工三态选择器（issue #5652 第二刀）—— 正常 / 返工 / 报废。
- *
- * 🔴 **只报数量，不报判定**：这是**工人**对自己这道活的数量归属（正常做出来的 / 返工的 / 报废的）。
- *    「质检结论」（这块布合不合格）由**另一个角色**在**另一个面**（商家侧质量检验）记录 ——
- *    工人屏**不得**出现任何质检判定控件（用户裁定：本单不是检验帘的那个面）。
- *
- * 🔴 出现条件与报工按钮**同一把**判据（`canReport`）⇒ 两者同生同灭，不会有
- *    「按钮没有、选择器还在」这种半截形态（那道判据在 `canReport` 一处，不复制第二份）。
- *
- * 形态抄既有约定（issue #6635 的工序选择器）：实线可点按钮 + `data-*` 委派 + 选中项
- * `is-on` + `aria-pressed`（选中态**看得见**，不是"记在内存里"）。
- */
-function workTypePicker(state, view) {
-  if (!canReport(state, view)) return ''
-  const current = normalizeWorkType((view == null ? void 0 : view.work_type))
-  const choices = WORK_TYPES.map((t) => {
-    const on = t === current
-    return `<button data-work-type="${t}" class="wh5-choice${on ? ' is-on' : ''}" aria-pressed="${on}" type="button">${WORK_TYPE_LABELS[t]}</button>`
-  }).join('')
-  return `<div class="wh5-group" id="wh5-work-type" role="group" aria-label="报工类型">
-      <span class="wh5-group-label">报工类型</span>${choices}
-    </div>`
-}
-
 function reportButton(state, view) {
   if (!canReport(state, view)) return ''
   if (state.reporting) return '<button id="wh5-report" class="wh5-primary" type="button" disabled>提交中…</button>'
@@ -1529,7 +1502,6 @@ function mainView(state) {
     ${qualityBlock(state, v)}
     ${reworkBlock(state, v)}
     ${qualityOnlyNote(state, v)}
-    ${workTypePicker(state, v)}
     ${batchBlock(state, v)}
     ${reportButton(state, v)}
     ${overviewView(v, (_v26 => _v26 != null ? _v26 : null)((v.position == null ? void 0 : v.position.order_item_id)))}

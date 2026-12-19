@@ -1,4 +1,4 @@
-// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078, BM-080, BM-081
+// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078, BM-080, BM-081, BM-082
 /**
  * 工人**扫码报工页**判据（issue #7812 P2a；页面 = `src/pages/worker/report/index.tsx`）。
  *
@@ -813,6 +813,27 @@ describe('扫码报工页（issue #7812）', () => {
     expect(records.textContent).toContain('缝线开裂')
     expect(screen.getByText('返工已登记')).toBeTruthy()
     expect(screen.queryByTestId('worker-report-rework-form')).toBeNull()
+  })
+
+  it('⑮ 报工页不再出现「正常/返工/报废」三态按钮；报工按默认正常提交（issue #10213）', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({ success: true, data: MAIN_VIEW })
+    await scanByManual('ab12cd34')
+
+    expect(screen.queryByTestId('worker-report-worktype')).toBeNull()
+    expect(screen.queryByTestId('worker-report-worktype-normal')).toBeNull()
+    expect(screen.queryByTestId('worker-report-worktype-rework')).toBeNull()
+    expect(screen.queryByTestId('worker-report-worktype-scrap')).toBeNull()
+
+    mockComplete.mockResolvedValue({
+      success: true,
+      data: { next_operation: null, next_alternatives: [], set_completed: true },
+    })
+    fireEvent.click(await screen.findByTestId('worker-report-submit'))
+    await waitFor(() => expect(mockComplete).toHaveBeenCalledTimes(1))
+    const payload = mockComplete.mock.calls[0][3]
+    expect(payload).not.toHaveProperty('work_type')
+    expect(payload).not.toHaveProperty('qualified_qty')
   })
 })
 

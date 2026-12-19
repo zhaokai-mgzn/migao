@@ -2722,3 +2722,33 @@ cases:
         - bmini-app.yml
         - pr-check.yml
       verifies: []
+  - id: BM-082
+    legacy_id: ""
+    title: "报工页移除「正常 / 返工 / 报废」三态按钮：Taro + 终端 H5 两端统一按正常提交"
+    domains:
+      - bmini
+      - production
+      - ui
+    tier: normal
+    tags: [bmini, worker, report, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "不需要正常 / 返工 / 报废 这三个按钮，这属于是功能回退了"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·Taro 报工页不再渲染 `worker-report-worktype` / 三态按钮；提交 payload 不带 `work_type` / `qualified_qty`。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx"
+      - "判据 2·终端 H5 报工页不再出现 `#wh5-work-type` / `[data-work-type]`；点【报工】的默认请求体仍只有 token（与改前逐字节相同）。执行点 = frontend/bmini-app/report-h5/tests/worker-h5-report-work-type.test.mjs"
+      - "判据 3·两端一致：旧三态选择器从 H5 / Taro 都移除；后端 `work_type` 契约不动，质检区块 / 返工记录 / 返工单入口不受影响。执行点 = frontend/bmini-app/report-h5/tests/worker-h5-quality.test.mjs + frontend/bmini-app/report-h5/tests/worker-h5-rework.test.mjs"
+    skip_reason: "[frontend-contract] jest 渲染 + H5 node --test（零 LLM / 零真机）"
+    merge_log: "2026-12-20 新增（issue #10213）：用户裁定不需要正常/返工/报废三态按钮（两端都移除）⇒ 删除 Taro 与终端 H5 的报工三态选择器，报工一律按正常提交；后端 work_type 契约与质检/返工记录入口保留。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-report-work-type.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-quality.test.mjs"
+      ci:
+        - bmini-app.yml
+        - worker-h5-tests.yml
+        - pr-check.yml
+      verifies: []
