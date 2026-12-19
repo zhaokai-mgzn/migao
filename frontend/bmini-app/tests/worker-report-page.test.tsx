@@ -1,4 +1,4 @@
-// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078, BM-080, BM-081, BM-082
+// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078, BM-080, BM-081, BM-082, BM-083
 /**
  * 工人**扫码报工页**判据（issue #7812 P2a；页面 = `src/pages/worker/report/index.tsx`）。
  *
@@ -948,6 +948,54 @@ describe('扫码即自动报工（issue #10197，对齐终端 H5 #7845）', () =
     expect(noop).not.toContain('没有可报')
     expect(screen.queryByTestId('worker-report-submit')).toBeNull()
     expect(screen.queryByTestId('worker-report-success-next')).toBeNull()
+  })
+
+  it('⑭-f 自动报工成功、operation=null ⇒ 仍显示本部位生产信息（issue #10216）', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: {
+        ...BOUND_VIEW,
+        set_overview: {
+          set_no: 2,
+          positions: [
+            {
+              order_item_id: 'item-1',
+              position_name: '布帘',
+              product_name: '遮光窗帘',
+              product_code: '2659',
+              color_name: '米白',
+              width: 3,
+              height: 2.8,
+              fee_combination_items: ['定型', '韩褶'],
+              craft: '韩褶',
+              operations: [
+                { operation_id: 'op-1', logical_name: '车被', qty: 11, unit: '米', status: 'pending', done_qty: 0 },
+              ],
+            },
+          ],
+        },
+      },
+    })
+    mockComplete.mockResolvedValue({
+      success: true,
+      data: {
+        next_operation: null,
+        next_alternatives: [],
+        set_completed: true,
+        set_progress: { done: 2, total: 3 },
+      },
+    })
+    await scanByManual('ab12cd34')
+
+    await waitFor(() => expect(mockComplete).toHaveBeenCalledTimes(1))
+    expect(await screen.findByTestId('worker-report-success')).toBeTruthy()
+    const spec = await screen.findByTestId('worker-report-current-spec')
+    expect(spec.textContent).toContain('本部位生产信息')
+    expect(spec.textContent).toContain('遮光窗帘')
+    expect(spec.textContent).toContain('2659')
+    expect(spec.textContent).toContain('定型、韩褶')
+    expect(screen.queryByTestId('worker-report-submit')).toBeNull()
   })
 
   it('⑭-c 裁剪批次缺失 ⇒ 零自动写 + 按钮禁用；填上批次后可手点且请求体带 batch_no', async () => {

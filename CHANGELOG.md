@@ -1,5 +1,11 @@
 # 变更日志
 
+### 小程序报工自动成功后保留「本部位生产信息」（2026-12-20，issue #10216）
+
+- Taro 报工页的 `currentSpecRows` 不再以 `state.view.operation` 为门禁：自动/手动报工成功后 `operation` 变为 null，仍按当前部位存在规格行渲染「本部位生产信息」，与终端 H5 `/b/report/` 同单行为一致。
+- 缺 position / set_overview 时仍不渲染空规格块；报工数量、身份与计件口径未改。
+- 判据：`frontend/bmini-app/tests/worker-report-page.test.tsx`（自动报工成功 `operation=null` 仍显示 `worker-report-current-spec`），用例 BM-083。
+
 ### 报工页移除「正常 / 返工 / 报废」三态按钮（Taro + 终端 H5，2026-12-20，issue #10213）
 
 - 按用户裁定，小程序 Taro 报工页与终端 H5 `/b/report/` 都不再出现「正常 / 返工 / 报废」三态选择器；报工一律按正常提交，不再由工人选择报工类型；默认请求体与改前 normal 路径逐字节一致（只带 token 及既有必要字段）。
