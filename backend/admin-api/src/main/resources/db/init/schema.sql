@@ -1203,6 +1203,7 @@ COMMENT ON COLUMN production_crafts.is_default IS
     '不变式：每租户活跃工艺中**恰好一条**（部分唯一索引 uk_production_crafts_tenant_default 保证 ≤1）。'
     '⚠️ 缺默认工艺时**不得静默取常量**：要么 fail-closed，要么取种子默认值 + 在 route_source 上显式标记。';
 
+
 -- ── 算料公式**租户级配置**（V80，issue #4528 = 包 E；设计 docs/design/craft-calc-and-fabric-routing.md §4.2）──
 -- bootstrap 终态：本文件由 docker-entrypoint-initdb.d 执行，**迁移链不在该栈运行**
 -- ⇒ 只写迁移 = 新建库无该表 ⇒ 配置读写端点 500（同 #3270 形态，不是账面问题）。
@@ -1669,6 +1670,59 @@ COMMENT ON TABLE production_operation_definitions IS
     '工序定义（V249，issue #10174）：一道逻辑工序一行；无部位后缀 / 无变体名；unit_price 为唯一当前价（NULL=未定价，0=明确定价 0 元）';
 COMMENT ON TABLE production_operation_definition_versions IS
     '工序定义版本账（V249）：每次真变更追加一行；当前值以 production_operation_definitions 为准';
+
+-- 工序配置域重构 P2a（V252，issue #10206）：条件（触发维 ID）+ 特殊选项（对客价）。
+CREATE TABLE IF NOT EXISTS production_special_options (
+    id VARCHAR(64) PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    name VARCHAR(64) NOT NULL,
+    unit VARCHAR(16) NOT NULL DEFAULT '套',
+    customer_unit_price NUMERIC(12,2),
+    status VARCHAR(16) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disabled')),
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    source VARCHAR(32),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_production_special_options_tenant_name
+    ON production_special_options (tenant_id, name)
+    WHERE deleted = 0;
+
+CREATE TABLE IF NOT EXISTS production_operation_conditions (
+    id VARCHAR(64) PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    operation_id VARCHAR(64) NOT NULL REFERENCES production_operation_definitions(id),
+    trigger_kind VARCHAR(32),
+    craft_id VARCHAR(64) REFERENCES production_crafts(id),
+    processing_item_id VARCHAR(64) REFERENCES processing_items(id),
+    special_option_id VARCHAR(64) REFERENCES production_special_options(id),
+    sales_form VARCHAR(64),
+    position VARCHAR(32),
+    action VARCHAR(16) NOT NULL CHECK (action IN ('insert', 'remove')),
+    status VARCHAR(16) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disabled')),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    deleted INTEGER NOT NULL DEFAULT 0,
+    CONSTRAINT chk_operation_condition_one_trigger CHECK (
+        (trigger_kind IS NULL AND position IS NOT NULL
+            AND craft_id IS NULL AND processing_item_id IS NULL AND special_option_id IS NULL AND sales_form IS NULL)
+        OR (trigger_kind = 'craft' AND craft_id IS NOT NULL
+            AND processing_item_id IS NULL AND special_option_id IS NULL AND sales_form IS NULL)
+        OR (trigger_kind = 'processing_item' AND processing_item_id IS NOT NULL
+            AND craft_id IS NULL AND special_option_id IS NULL AND sales_form IS NULL)
+        OR (trigger_kind = 'special_option' AND special_option_id IS NOT NULL
+            AND craft_id IS NULL AND processing_item_id IS NULL AND sales_form IS NULL)
+        OR (trigger_kind = 'sales_form' AND sales_form IS NOT NULL
+            AND craft_id IS NULL AND processing_item_id IS NULL AND special_option_id IS NULL)
+    )
+);
+CREATE INDEX IF NOT EXISTS idx_operation_conditions_tenant_operation
+    ON production_operation_conditions (tenant_id, operation_id)
+    WHERE deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_operation_conditions_tenant_trigger
+    ON production_operation_conditions (tenant_id, trigger_kind, position)
+    WHERE deleted = 0;
 
 -- 未定价实例的**显式补价**动作账（V94，issue #4709 C）
 -- 迁移链同款见 backend/admin-api/src/main/resources/db/migration/V94__create_instance_repricing_logs.sql

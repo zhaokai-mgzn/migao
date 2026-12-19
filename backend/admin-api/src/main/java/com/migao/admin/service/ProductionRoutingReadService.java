@@ -82,6 +82,10 @@ public class ProductionRoutingReadService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ProductionOperationDefinitionService productionOperationDefinitionService;
 
+    /** P2a 条件真值源（V252，#10206）；空 = 既有直接 new 的单元测试装配走旧规则表。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteConditionService productionRouteConditionService;
+
     private final ProductionOperationPositionMapper productionOperationPositionMapper;
     private final ProductionRouteRuleMapper productionRouteRuleMapper;
     /**
@@ -376,12 +380,19 @@ public class ProductionRoutingReadService {
      * @return 读面键见 {@link #ruleView}；规则之间无优先级（issue #9851），按 id 稳定排序只为响应可复现
      */
     public List<Map<String, Object>> routeRules(Long tenantId) {
-        List<ProductionRouteRule> rows = productionRouteRuleMapper.selectList(
-                new LambdaQueryWrapper<ProductionRouteRule>()
-                        .eq(ProductionRouteRule::getTenantId, tenantId)
-                        .eq(ProductionRouteRule::getDeleted, 0)
-                        .eq(ProductionRouteRule::getStatus, "active")
-                        .in(ProductionRouteRule::getAction, ROUTE_ACTIONS));
+        List<ProductionRouteRule> rows;
+        if (productionRouteConditionService != null) {
+            rows = productionRouteConditionService.legacyRules(tenantId).stream()
+                    .filter(row -> ROUTE_ACTIONS.contains(row.getAction()))
+                    .toList();
+        } else {
+            rows = productionRouteRuleMapper.selectList(
+                    new LambdaQueryWrapper<ProductionRouteRule>()
+                            .eq(ProductionRouteRule::getTenantId, tenantId)
+                            .eq(ProductionRouteRule::getDeleted, 0)
+                            .eq(ProductionRouteRule::getStatus, "active")
+                            .in(ProductionRouteRule::getAction, ROUTE_ACTIONS));
+        }
         List<ProductionRouteRule> ordered = rows == null ? new ArrayList<>() : new ArrayList<>(rows);
         ordered.sort(Comparator.comparing(row -> row.getId() == null ? "" : row.getId()));
         List<Map<String, Object>> items = new ArrayList<>();

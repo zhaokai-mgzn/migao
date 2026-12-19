@@ -552,6 +552,12 @@
       "guards": "工序配置读面/写面的定义真值源接线：controller、读面、实例化取价、补价、种子都必须持有/调用 ProductionOperationDefinitionService；定义服务不得重新注入旧部位矩阵 mapper；旧矩阵只能在定义源未注入的单测兼容分支且位于优先分支之后",
       "red_proof": "把 ProductionRoutingReadService 的 definitionService 分支去掉、或把 ProcessingPositionPayloadBuilder / ProductionInstanceRepricingService 的旧 operationPositions 分支移到定义源之前、或给 ProductionOperationDefinitionService 注入 ProductionOperationPositionMapper ⇒ test_operation_definition_price_source_guard.py 具名红",
       "owner": "#10181"
+    },
+    {
+      "path": "tests/unit_ci_workflows/test_operation_condition_source_guard.py",
+      "guards": "P2a 条件/特殊选项真值源接线（V252，#10206）：运行面路线/对客价必须优先读 ProductionRouteConditionService；旧 route rules 写面 create/delete/改价必须同事务 sync；删工序级联删规则后必须 sync；旧生产 route rules 只读 expand-only",
+      "red_proof": "把 ProcessingFeeCalculator.optionPrices 的 conditionService 分支删掉或移到旧 routeRuleMapper 之后、或把 ProductionRoutingCommandService.createRouteRule 里 sync 调用删掉 ⇒ test_operation_condition_source_guard.py 具名红",
+      "owner": "#10206"
     }
   ]
 }

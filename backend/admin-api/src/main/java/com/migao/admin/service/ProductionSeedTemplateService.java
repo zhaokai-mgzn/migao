@@ -89,6 +89,10 @@ public class ProductionSeedTemplateService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ProductionOperationDefinitionService operationDefinitionService;
 
+    /** P2a 条件真值源（V252，#10206）：种子规则落库后同步条件/特殊选项（空 = 直接 new 单测）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteConditionService productionRouteConditionService;
+
     /** 规范主线（**10 道** = 9 道 + `打包`，issue #4529；**不含**工艺槽位）；
      * 与 {@code routing.py::ROUTE_MAINLINE_STEPS} 逐字同源。 */
     private static final List<String> ROUTE_MAINLINE_STEPS = List.of(
@@ -453,6 +457,7 @@ public class ProductionSeedTemplateService {
         newTemplates.forEach(productionRouteTemplateMapper::insert);
         newRules.forEach(productionRouteRuleMapper::insert);
         newCrafts.forEach(productionCraftMapper::insert);
+        if (productionRouteConditionService != null) productionRouteConditionService.sync(tenantId);
 
         log.info("套用生产种子模板: templateId={}, tenantId={}, operations={}, "
                         + "新-部位价目={}, 新-路线模板={}, 新-规则={}, 新-工艺={}, skipped={}",
