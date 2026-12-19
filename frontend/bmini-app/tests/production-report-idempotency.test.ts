@@ -99,6 +99,23 @@ describe('completeByScan 幂等键（issue #4116 §5-1）', () => {
       work_type: 'normal',
     })
   })
+
+  it('传裁剪批次 ⇒ body 带上 batch_no（issue #10197：此前被封装层丢弃）', async () => {
+    await completeByScan(PART_TOKEN, 'op2', 'report-with-batch', {
+      ...PAYLOAD,
+      batch_no: 'PC-20261220-0001',
+    })
+
+    const body = (Taro.request as jest.Mock).mock.calls[0][0].data
+    expect(body).toEqual({
+      token: PART_TOKEN,
+      operation_id: 'op2',
+      qty: 11,
+      qualified_qty: 11,
+      work_type: 'normal',
+      batch_no: 'PC-20261220-0001',
+    })
+  })
 })
 
 /**

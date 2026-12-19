@@ -26,11 +26,15 @@ import {
   applyReceipt,
   applyOverviewRefresh,
   applyScan,
+  autoReportable,
+  batchBlocked,
   canReport,
   canReportRework,
+  currentBatchNo,
   formatClock,
   hasReworkRecords,
   initialState,
+  isBatchRequired,
   isLegacyScan,
   isQualityOperation,
   kindText,
@@ -449,5 +453,75 @@ describe('码解析三形态（纸上三种都认）', () => {
 
   test('红证对照：解析不出 token 时不得回空串以外的东西（不编码）', () => {
     expect(tokensFromScanResult('   ')).toBe('')
+  })
+})
+
+describe('扫码即自动报工判据（issue #10197，对齐终端 H5 #7845）', () => {
+  const bound = (extra: Partial<ReportView> = {}): ReportView => ({
+    ...MAIN_VIEW,
+    operation: { ...MAIN_VIEW.operation!, determined_by: 'worker' },
+    ...extra,
+  })
+
+  test('绑定工序（determined_by=worker）+ 可报工 ⇒ 自动报', () => {
+    expect(autoReportable(applyScan(loggedIn(), bound()))).toBe(true)
+  })
+
+  test('未绑定（determined_by≠worker）⇒ 不自动报（推断出的下一道未必是本次做的活）', () => {
+    expect(autoReportable(applyScan(loggedIn(), MAIN_VIEW))).toBe(false)
+    expect(
+      autoReportable(
+        applyScan(loggedIn(), bound({
+          operation: { ...MAIN_VIEW.operation!, determined_by: 'only' },
+        })),
+      ),
+    ).toBe(false)
+  })
+
+  test('已完成 / 质检 / 未登录 ⇒ 不自动报', () => {
+    expect(autoReportable(applyScan(loggedIn(), bound({ completed: true })))).toBe(false)
+    expect(
+      autoReportable(
+        applyScan(loggedIn(), bound({
+          operation: { ...MAIN_VIEW.operation!, logical_name: '质检', determined_by: 'worker' },
+        })),
+      ),
+    ).toBe(false)
+    expect(autoReportable({ ...applyScan(loggedIn(), bound()), worker: null })).toBe(false)
+  })
+
+  test('裁剪批次：缺批次 ⇒ 不自动报；派工预填 / 工人已填 ⇒ 自动报', () => {
+    const needBatch = bound({ batch_required: true, batch_no: null })
+    expect(autoReportable(applyScan(loggedIn(), needBatch))).toBe(false)
+    expect(batchBlocked(applyScan(loggedIn(), needBatch), needBatch)).toBe(true)
+
+    const prefilled = bound({ batch_required: true, batch_no: 'PC-0001' })
+    expect(autoReportable(applyScan(loggedIn(), prefilled), prefilled)).toBe(true)
+
+    const typed = { ...applyScan(loggedIn(), needBatch), batchNo: 'PC-0002' }
+    expect(currentBatchNo(typed, needBatch)).toBe('PC-0002')
+    expect(autoReportable(typed, needBatch)).toBe(true)
+  })
+
+  test('isBatchRequired 只看服务端 batch_required === true', () => {
+    expect(isBatchRequired({ ...MAIN_VIEW, batch_required: true })).toBe(true)
+    expect(isBatchRequired(MAIN_VIEW)).toBe(false)
+  })
+
+  test('自动 / 手动回执文案区分：已自动报工 vs 已报工；强提示带 auto 标记', () => {
+    expect(receiptLine({ nextOperation: null, setCompleted: true }, { auto: true }))
+      .toContain('已自动报工')
+    expect(receiptLine({ nextOperation: null, setCompleted: true })).not.toContain('自动')
+
+    const before = applyScan(loggedIn(), bound())
+    const after = applyReceipt(
+      before,
+      { nextOperation: null, setCompleted: true },
+      undefined,
+      { name: '车被', qty: 11, unit: '米', workType: 'normal', auto: true },
+      new Date(2026, 11, 20, 10, 0, 0),
+    )
+    expect(after.receipt).toContain('已自动报工')
+    expect(after.lastSuccess?.auto).toBe(true)
   })
 })
