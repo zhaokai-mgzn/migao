@@ -58,7 +58,7 @@ class OrderInstallInfoTest {
 
         assertThat(tableColumns(schema, "orders"))
                 .as("orders 现 30 列（V228 来源归因 +2、V233 旧系统订单号 +1，issue #9690 / #9761；"
-                        + "V249 订单作废三列 +3，issue #10182）；安装信息仍不许加列")
+                        + "V250 订单作废三列 +3，issue #10182）；安装信息仍不许加列")
                 .doesNotContain("install_community", "install_room")
                 .hasSize(30);
         assertThat(tableColumns(schema, "order_items"))

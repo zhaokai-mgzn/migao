@@ -14,7 +14,7 @@
     },
     "processing_orders": {
       "columns": 32,
-      "why": "订单作废联动（V249，issue #10182）：加工单需要与订单/报工共用同一组作废三列（voided_at / voided_by / void_reason），同时保留既有 cancelled_at / cancelled_reason 取消失败语义；三列均为幂等追加",
+      "why": "订单作废联动（V250，issue #10182）：加工单需要与订单/报工共用同一组作废三列（voided_at / voided_by / void_reason），同时保留既有 cancelled_at / cancelled_reason 取消失败语义；三列均为幂等追加",
       "plan": "作废元数据 → 独立 order_void_marks（order_id 主键）或统一复用 cancelled_* 字段（issue #10182 承接，未排期）"
     }
   },
