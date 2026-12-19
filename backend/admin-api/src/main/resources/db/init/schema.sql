@@ -1520,6 +1520,9 @@ CREATE INDEX IF NOT EXISTS idx_work_logs_po
 CREATE INDEX IF NOT EXISTS idx_work_logs_worker_date
     ON production_work_logs (tenant_id, worker_name, work_date)
     WHERE deleted = 0;
+-- 裁剪批次审计（V246，issue #10137）：分配批次 vs 实际裁剪批次（bootstrap 终态对齐）。
+ALTER TABLE production_work_logs ADD COLUMN IF NOT EXISTS assigned_batch_no VARCHAR(64);
+ALTER TABLE production_work_logs ADD COLUMN IF NOT EXISTS actual_batch_no VARCHAR(64);
 
 COMMENT ON TABLE production_operations IS '生产工序库：分组（裁剪/车位/后道/其他）+ 按部位分设 + 计件单价（V49，issue #3995）';
 COMMENT ON TABLE production_routings IS '工艺路线模板：部位×工艺 → 基准工序序列（V49，issue #3995）';

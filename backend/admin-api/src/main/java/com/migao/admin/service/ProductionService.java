@@ -782,6 +782,8 @@ public class ProductionService {
                     ? log.getWorkerName() : ReportedWorkers.UNSIGNED_WORKER);
             view.put("qualified_qty", nz(log.getQualifiedQty()));
             view.put("work_type", log.getWorkType());
+            view.put("assigned_batch_no", log.getAssignedBatchNo());
+            view.put("actual_batch_no", log.getActualBatchNo());
             // 显式 ISO-8601（带秒）：`OffsetDateTime.toString()` 在秒为 0 时会**省略秒**
             // （`…T02:00Z`）⇒ 前端 `Date.parse` 与逐字断言都要处理两种形态。钉死格式更省事。
             view.put("created_at", log.getCreatedAt() == null
@@ -1325,7 +1327,7 @@ public class ProductionService {
         WorkerIdentity identity = workerIdentity != null
                 ? workerIdentity
                 : WorkerIdentity.fromClientBody(str(body.get("worker_id")), str(body.get("worker_name")));
-        return applyReport(order, po, op, qty, qualifiedQty, workType, identity, tenantId);
+        return applyReport(order, po, op, qty, qualifiedQty, workType, identity, tenantId, null, null);
     }
 
     /**
@@ -1426,8 +1428,20 @@ public class ProductionService {
         // 🔴 先校验再写：批次必填（422）发生在报工明细落库之前 —— 虽然同事务回滚也能保证干净，
         //    但先校验能让「没填批次」这种最常见的错**不白跑**一遍写路径。
         requireCuttingBatch(cuttingItem, cuttingBatchNo);
-        Map<String, Object> result = applyReport(order, po, op, qty, qualifiedQty, workType, identity, tenantId);
+        // 分配批次（issue #10137）：派工/自动分配写入快照的批次（与解析面 `batch_no` 同一条取值链）。
+        // 与工人确认的实际裁剪批次一起写进报工行 ⇒ 不一致时有结构化审计（允许不一致，但要留痕）。
+        String assignedBatchNo = null;
         if (cuttingItem != null) {
+            StockBatchConsumptionService.BatchAssignment assignment =
+                    batchAssignmentsOf(po, tenantId).get(cuttingItem.getId());
+            assignedBatchNo = assignment == null ? null : assignment.batchNo();
+        }
+        String actualBatchNo = cuttingItem == null ? null : ProductionService.str(cuttingBatchNo);
+        Map<String, Object> result = applyReport(order, po, op, qty, qualifiedQty, workType, identity, tenantId,
+                assignedBatchNo, actualBatchNo);
+        if (cuttingItem != null) {
+            result.put("assigned_batch_no", assignedBatchNo);
+            result.put("actual_batch_no", actualBatchNo);
             StockBatchConsumptionService.CuttingReportResult batch = stockBatchConsumptionService
                     .applyCuttingReport(tenantId, po.getProcessingOrderNo(), order.getOrderNo(),
                             op.getOrderItemId(), cuttingItem.getProductId(), cuttingItem.getSkuId(),
@@ -1552,7 +1566,7 @@ public class ProductionService {
         }
         if (identity != null) {
             // 工人端：复用唯一记账口径（计件 / 身份 / 完工判定都在里面，不另写第二份）
-            applyReport(order, po, op, qty, qty, "normal", identity, tenantId);
+            applyReport(order, po, op, qty, qty, "normal", identity, tenantId, null, null);
             return 1;
         }
         // 商家/生产端：只推进工序，不产生任何报工与计件（裁定：商家端不计件）
@@ -1583,9 +1597,14 @@ public class ProductionService {
      * @param identity 身份来源**由调用方决定**（工人 session = 权威；无 session 的商家侧 = 显式
      *                 {@code fromClientBody} 降级）。非 null（调用方已兜底）。
      */
+    /**
+     * 报工明细落库（issue #10137 增补两个批次审计列）：{@code assignedBatchNo} = 分配批次，
+     * {@code actualBatchNo} = 实际裁剪批次；非裁剪工序两者都为 {@code null}。
+     */
     private Map<String, Object> applyReport(Order order, ProcessingOrder po, ProcessingPositionOperation op,
                                             BigDecimal qty, BigDecimal qualifiedQty, String workType,
-                                            WorkerIdentity identity, Long tenantId) {
+                                            WorkerIdentity identity, Long tenantId,
+                                            String assignedBatchNo, String actualBatchNo) {
         boolean advances = "normal".equals(workType) && qualifiedQty.signum() > 0;
 
         if (advances) {
@@ -1613,6 +1632,8 @@ public class ProductionService {
                 // 不能复用 ⇒ 只能显式标记。聚合据此**不按 0 计件**，并在报表上显式可见。
                 .priceState(op.getUnitPrice() == null ? PRICE_STATE_UNPRICED : PRICE_STATE_PRICED)
                 .workType(workType)
+                .assignedBatchNo(assignedBatchNo)
+                .actualBatchNo(actualBatchNo)
                 .workDate(businessClock.today())
                 .createdAt(OffsetDateTime.now())
                 .deleted(0)

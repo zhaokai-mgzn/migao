@@ -976,6 +976,9 @@ class ProductionScanCompleteServiceTest {
     void cuttingWithBatchReconcilesAndReturnsReceipt() {
         stubPending(op(OP_CLOTH, ITEM_CLOTH, 1, "裁剪", "11", "0", new BigDecimal("3.50")));
         stubCuttingBatch(true);
+        when(stockBatchConsumptionService.assignmentsOf(eq(TENANT), eq(PO_NO)))
+                .thenReturn(Map.of(ITEM_CLOTH, new StockBatchConsumptionService.BatchAssignment(
+                        "PC-ASSIGNED", new BigDecimal("11"))));
         when(stockBatchConsumptionService.applyCuttingReport(any(), any(), any(), any(), any(), any(), any(),
                 any(), any())).thenReturn(new StockBatchConsumptionService.CuttingReportResult(
                         "PC-20261020-0007", new BigDecimal("32.5"), new BigDecimal("3.5")));
@@ -991,6 +994,11 @@ class ProductionScanCompleteServiceTest {
         assertThat(batchNo.getValue()).isEqualTo("PC-20261020-0007");
         assertThat(meters.getValue()).isEqualByComparingTo("11");
         assertThat(result.get("batch_no")).isEqualTo("PC-20261020-0007");
+        assertThat(result.get("assigned_batch_no")).isEqualTo("PC-ASSIGNED");
+        assertThat(result.get("actual_batch_no")).isEqualTo("PC-20261020-0007");
+        // issue #10137：分配批次与实际裁剪批次都写进报工行（不一致 = 允许，但留结构化审计）
+        assertThat(capturedWorkLog().getAssignedBatchNo()).isEqualTo("PC-ASSIGNED");
+        assertThat(capturedWorkLog().getActualBatchNo()).isEqualTo("PC-20261020-0007");
         assertThat((BigDecimal) result.get("batch_remaining")).isEqualByComparingTo("32.5");
         assertThat((BigDecimal) result.get("batch_shortage_meters")).isEqualByComparingTo("3.5");
         // 下一屏的批次判据由**同一次重解析**给出（issue #7647）：这里重解析仍是「裁剪」⇒ true；
@@ -1003,6 +1011,25 @@ class ProductionScanCompleteServiceTest {
         assertThat(result.get("next_alternatives")).isEqualTo(List.of());
         // 报工照常落库（批次核对不改变记账判据）
         assertThat(capturedWorkLog().getOperationId()).isEqualTo(OP_CLOTH);
+    }
+
+    @Test
+    @DisplayName("🔴 无分配批次（直接开单未分配）⇒ 审计 assigned=null、actual=工人确认值")
+    void cuttingWithoutAssignedBatchRecordsActualOnly() {
+        stubPending(op(OP_CLOTH, ITEM_CLOTH, 1, "裁剪", "11", "0", new BigDecimal("3.50")));
+        stubCuttingBatch(true);
+        when(stockBatchConsumptionService.applyCuttingReport(any(), any(), any(), any(), any(), any(), any(),
+                any(), any())).thenReturn(new StockBatchConsumptionService.CuttingReportResult(
+                        "PC-ACTUAL", new BigDecimal("20"), null));
+        Map<String, Object> payload = body(TOKEN);
+        payload.put("batch_no", "PC-ACTUAL");
+
+        Map<String, Object> result = service.complete(payload, TENANT, "key-2", WORKER);
+
+        assertThat(result.get("assigned_batch_no")).isNull();
+        assertThat(result.get("actual_batch_no")).isEqualTo("PC-ACTUAL");
+        assertThat(capturedWorkLog().getAssignedBatchNo()).isNull();
+        assertThat(capturedWorkLog().getActualBatchNo()).isEqualTo("PC-ACTUAL");
     }
 
     @Test

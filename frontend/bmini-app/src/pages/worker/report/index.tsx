@@ -379,6 +379,9 @@ export default function WorkerReportPage() {
     const selection = legacySelection(state)
     const qtyRaw = operation.qty
     const qty = qtyRaw === null || qtyRaw === undefined ? null : Number(qtyRaw)
+    // issue #10137：工人没改输入框时也要提交服务端预填的分配批次（改前只在 state.batchNo 非空时带
+    // batch_no ⇒ 预填值不提交 ⇒ 裁剪报工 422 BATCH_REQUIRED）。
+    const batchNo = (state.batchNo ?? view.batch_no ?? '').trim()
     // 强提示要说的「这一笔报了什么」——在发请求前就定下来（回执里没有这些字段）
     const submitted = {
       name: operationName(operation),
@@ -397,7 +400,7 @@ export default function WorkerReportPage() {
         ...(Number.isFinite(qty as number) ? { qty: qty as number } : {}),
         // 非「正常」一律显式 0 合格（服务端缺省 = qty，会把报废记成满额合格）
         ...(state.workType === 'normal' ? {} : { qualified_qty: 0, work_type: state.workType }),
-        ...(state.batchNo && state.batchNo.trim() !== '' ? { batch_no: state.batchNo.trim() } : {}),
+        ...(batchNo !== '' ? { batch_no: batchNo } : {}),
       } as any,
       selection,
     )
@@ -753,7 +756,12 @@ export default function WorkerReportPage() {
 
           {state.view.batch_required ? (
             <View className='worker-report__batch' data-testid='worker-report-batch'>
-              <Text className='worker-report__hint'>裁剪批次（按派工批次填，必须能对上库存）</Text>
+              <Text className='worker-report__hint'>
+                分配批次：{(state.view.batch_no ?? '').trim() || '未分配（请照卷上批次填写）'}
+              </Text>
+              <Text className='worker-report__hint'>
+                实际裁剪批次（默认按分配批次；实际用另一卷时改成实际批次再确认报工）
+              </Text>
               <Input
                 className='worker-report__input'
                 data-testid='worker-report-batch-input'
@@ -763,6 +771,14 @@ export default function WorkerReportPage() {
                   setState((prev) => ({ ...prev, batchNo: String(value) }))
                 }}
               />
+              {(state.view.batch_no ?? '').trim() !== '' &&
+              (state.batchNo ?? state.view.batch_no ?? '').trim() !== '' &&
+              (state.batchNo ?? state.view.batch_no ?? '').trim() !== (state.view.batch_no ?? '').trim() ? (
+                <Text className='worker-report__hint' data-testid='worker-report-batch-mismatch'>
+                  与分配批次不一致：将按实际裁剪批次{' '}
+                  {(state.batchNo ?? state.view.batch_no ?? '').trim()} 记账并记录审计
+                </Text>
+              ) : null}
             </View>
           ) : null}
 
