@@ -758,3 +758,56 @@ test('🔴 ⑦″ 一体机 + 非裁剪（批次三键缺键）⇒ 请求体不�
   const post = calls.find((c) => c.method === 'POST')
   assert.deepEqual(Object.keys(post.body), ['token'], '非裁剪 ⇒ 请求体与改前逐字节一致')
 })
+
+test('⑧ 扫码即自动报工（issue #10149）：绑定工人唯一工序 ⇒ 扫到码就 POST，屏上不再停在【完成】', async () => {
+  const autoScreen = {
+    ...screen(),
+    operation: { operation_id: 'op-cut', operation: '裁剪-布', logical_name: '裁剪', determined_by: 'worker' },
+    completed: false,
+    needs_selection: [],
+  }
+  const { doc, app, calls } = machineApp({ screenData: autoScreen })
+  await scan(app, doc)
+  await once()
+  await once()
+
+  const posts = calls.filter((c) => c.method === 'POST')
+  assert.equal(posts.length, 1, '绑定工人扫码 ⇒ 恰好一次自动报工')
+  assert.equal(posts[0].url, '/api/worker/production/scan/complete')
+  assert.deepEqual(Object.keys(posts[0].body), ['token'], '自动报工同样只发 token，不替服务端定工序/数量/身份')
+  assert.ok(app.state.receipt, '自动报工必须留下服务端回执（不假装成功）')
+  assert.ok(!/>完成</.test(doc.root.innerHTML), '自动报工后不得再停在【完成】')
+  assert.match(doc.root.innerHTML, /已报工/)
+})
+
+test('⑧″ 自动报工同样受批次门禁：要批次却没派工批次 ⇒ 零 POST + 按钮禁用', async () => {
+  const autoScreen = {
+    ...screen(),
+    operation: { operation_id: 'op-cut', operation: '裁剪-布', logical_name: '裁剪', determined_by: 'worker' },
+    completed: false,
+    needs_selection: [],
+    batch_required: true,
+    batch_no: null,
+  }
+  const { doc, app, calls } = machineApp({ screenData: autoScreen })
+  await scan(app, doc)
+  await once()
+
+  assert.equal(calls.filter((c) => c.method === 'POST').length, 0, '批次未填不得自动提交（必 422）')
+  assert.match(doc.root.innerHTML, /data-machine-report[^>]*disabled/, '仍停在屏上，按钮禁用并指路报工页')
+})
+
+test('⑧′ 未绑定 / 工序不确定 ⇒ 不自动提交，保留【完成】手点兜底（#7845 口径）', async () => {
+  const autoOff = {
+    ...screen(),
+    operation: { operation_id: 'op-cut', operation: '裁剪-布', logical_name: '裁剪', determined_by: 'system' },
+    completed: false,
+    needs_selection: [],
+  }
+  const { doc, app, calls } = machineApp({ screenData: autoOff })
+  await scan(app, doc)
+  await once()
+
+  assert.equal(calls.filter((c) => c.method === 'POST').length, 0, '工序不确定不得自动记账（会把下一道记成这一道）')
+  assert.match(doc.root.innerHTML, /data-machine-report/, '仍可由工人手点【完成】')
+})

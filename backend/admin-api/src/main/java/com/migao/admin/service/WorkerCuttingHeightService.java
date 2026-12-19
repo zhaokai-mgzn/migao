@@ -97,10 +97,22 @@ public class WorkerCuttingHeightService {
      * @return {@code {granularity, scanned, order, positions[]}}；每个部位行见 {@link #positionRow}
      */
     public Map<String, Object> read(String token, Long tenantId) {
+        return read(token, tenantId, null, null);
+    }
+
+    /**
+     * 工人扫码裁高：带工人档案绑定的工序 / 工人 id 调用解析面，并在响应里透传
+     * {@code operation} / {@code completed} / {@code needs_selection}，供机台页复用「扫码即自动报工」
+     * 的同一判据（issue #10149）。{@code workerOperations == null} 时保持旧口径（只读/旧调用方）。
+     */
+    public Map<String, Object> read(String token, Long tenantId, List<String> workerOperations, String workerId) {
         if (!StringUtils.hasText(token)) {
             throw BusinessException.validationError("扫码内容不能为空");
         }
-        Map<String, Object> scan = productionScanService.resolve(token.trim(), null, tenantId);
+        Map<String, Object> scan = workerOperations == null
+                ? productionScanService.resolve(token.trim(), null, tenantId)
+                : productionScanService.resolve(token.trim(), null, null, null, tenantId,
+                        workerOperations, workerId);
         if (!needsSelection(scan).isEmpty()) {
             // 旧码（加工单级）能定位到单、定位不到部位 ⇒「这套是布帘还是纱帘」无解。
             // 默认取第 1 个部位 = 把裁高算到错的帘上（裁短 = 事故）⇒ 显式拒绝，给可行动出口。
@@ -149,6 +161,16 @@ public class WorkerCuttingHeightService {
         //    本类不重算判定（两处各写一份必然漂）。
         out.put("batch_required", Boolean.TRUE.equals(scan.get("batch_required")));
         out.put("batch_no", scan.get("batch_no"));
+        // issue #10149：机台页扫码后是否可自动报工，由前端用与报工页同一份 `autoReportable` 判据决定
+        // （绑定工序唯一确定 / 非已完成 / 非质检 / 批次可用）⇒ 解析面必须把这三键一起带过来。
+        if (workerOperations != null) {
+            Map<String, Object> operation = asMap(scan.get("operation"));
+            out.put("operation", scan.get("operation"));
+            // issue #4626 读面成对契约：operation 是工人端快照名（变体名）⇒ 同文件/同响应必须给逻辑工序名。
+            out.put("logical_name", operation.get("logical_name"));
+            out.put("completed", scan.get("completed"));
+            out.put("needs_selection", scan.get("needs_selection"));
+        }
         return out;
     }
 

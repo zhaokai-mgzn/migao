@@ -8,13 +8,14 @@
 //   ② 输入法兜底：`compositionstart/end` + `event.isComposing`（机台页**没有任何文本输入元素**，
 //      IME 没有合成目标 —— 这是第一道，也是最强的一道）；
 //   ③ 🔴 **不写机器**：与「给机器输值」这件事本文件一个字节都不碰（没有串口 / Modbus / 下发面）；
-//   ④ 【完成】= 报工（`POST /api/worker/production/scan/complete`，**既有**入口）—— 前端只发
+//   ④ 报工（自动或【完成】兜底）= `POST /api/worker/production/scan/complete`（**既有**入口）—— 前端只发
 //      token + 幂等键，工序/数量/身份全由服务端定；失败大字显式，不假装成功；
 //   ⑤ 401 ⇒ 大字回落「请先登录」（绝不静默重试、绝不按上一个人的身份读写）；
 //   ⑥ 报返工（issue #7992）= **既有** `reportRework`（`POST /api/worker/production/rework`）——
 //      与【完成】同屏但**次要**档；上下文 = 刚扫的那张码（工人不再选一次机器）。
 
 import { createApi, SESSION_EXPIRED } from './api.mjs'
+import { autoReportable } from './render.mjs'
 import { installFlexGapFallback } from './flex-gap.mjs'
 import { parseScanInput } from './scan-input.mjs'
 import { createScanBuffer, initialMachineState, MACHINE_LOGIN_HREF, machineBatchBlocked, machineBatchNo, machineBatchRequired, reduceMachine, renderMachine, resumePending } from './machine.mjs'
@@ -84,8 +85,13 @@ export function createMachineApp({ doc, api, location = globalThis.location, sto
     }
     try {
       const data = await api.readCuttingHeight(token)
-      // token 一并进状态：报工（【完成】）要用**这次扫到的那张码**去定位（前端不重解析）
+      // token 一并进状态：报工（自动 / 【完成】兜底）要用**这次扫到的那张码**去定位（前端不重解析）
       dispatch({ type: 'scanned', data, token })
+      // issue #10149：与报工页 #7845 复用同一份 autoReportable 判据（绑定工序唯一确定、非已完成、
+      // 非质检、批次可用）⇒ 扫码成功即自动提交一次；不满足时仍停在屏上，由工人手点【完成】。
+      if (autoReportable(state, state.data)) {
+        await reportWork()
+      }
     } catch (e) {
       if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
         dispatch({ type: 'failed', error: '登录已失效：请先用工号 + PIN 登录本台设备，再扫码' })
