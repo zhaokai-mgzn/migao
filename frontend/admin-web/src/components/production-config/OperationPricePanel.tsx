@@ -223,6 +223,11 @@ export function OperationPricePanel({
     row.cell != null && row.cell.variant_operation_id == null && entryOf(row) == null
   const isUnpriced = (row: MatrixRow) =>
     row.cell != null && row.cell.unit_price == null && !isDisabled(row.operation)
+  /**
+   * 抽屉当前这道工序是**残留状态**（已不在工序库、只剩单价行，issue #9830 / #10161）。
+   * 底部「删除」在这个状态下直接执行残留清理（没有工序可删，不应禁用成死按钮）。
+   */
+  const residualManaged = manageVariants.length === 0 && manageOpEntry == null && manageOpCells.length > 0
   const counts = {
     unpriced: operationsRows.filter(isUnpriced).length,
     disabled: operationsRows.filter((r) => isDisabled(r.operation)).length,
@@ -555,8 +560,9 @@ export function OperationPricePanel({
               size="sm"
               variant="secondary"
               data-testid="operations-manage-delete"
-              disabled={variantBusy || !manageTargetOp}
-              onClick={openDeleteOpByName}
+              disabled={variantBusy || (!manageTargetOp && !residualManaged)}
+              onClick={residualManaged ? () => void removeOrphanCell(manageOpCells[0]) : openDeleteOpByName}
+              title={residualManaged ? '删除这道工序残留的单价行' : undefined}
             >
               删除
             </Button>
@@ -605,7 +611,7 @@ export function OperationPricePanel({
           )}
           {manageVariants.length === 0 ? (
             <div className="py-4 text-center" data-testid="operations-manage-empty">
-              {manageOpEntry == null && manageOpCells.length > 0 ? (
+              {residualManaged ? (
                 /* 两种「没有变体」要分开说（issue #9830）：工序已删、只剩单价行 ≠ 工序在库里但没价目行 */
                 <>
                   <p className="text-sm text-neutral-600" data-testid="operations-manage-residual">
