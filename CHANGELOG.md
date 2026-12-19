@@ -1,5 +1,10 @@
 # 变更日志
 
+### 用料缺口视图 500 修复（2026-12-19，issue #10151）
+
+- `GET /api/admin/materials/shortage` 在 PostgreSQL 下把 `COUNT(*)` / `COUNT(DISTINCT …)` 返回的 bigint（`Long`）强转 `Integer` 抛 `ClassCastException` ⇒ 恒 500；RowMapper 改走 `rs.getInt(...)` 读整型计数（#10134 的 statuses 实参展开是同链路的先前修复）。
+- 判据：`MaterialShortageServiceTest`（RowMapper 的 Long 形态）、`MaterialShortageServiceRealDbTest`（PgCluster 真库有数据行）、`ResultSetNumericCastGuardTest`（类级守卫：admin-api 主代码不得 `(Integer|Long|Short|Byte) x.getObject(...)`）。
+
 ### 联合打印「开始联合打印 / 下一张」即自动开印（2026-12-19，issue #10147）
 
 - 修复联合打印点「开始联合打印」只停在「待出纸」、需再点一次「打印这一张」才开印的问题：进入任一张（开始 / 下一张）即开印（与 issue #7902 口径「第 i/N 张 → 直接出纸」一致），出纸后主按钮变「下一张」。
