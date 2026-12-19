@@ -374,6 +374,43 @@ describe('扫码报工页（issue #7812）', () => {
     expect(screen.getByTestId('worker-report-receipt').textContent).toContain('定型')
   })
 
+  it('④b 裁剪工序：分配批次预填，工人不改输入框也随提交发送（issue #10137）', async () => {
+    await bootLoggedIn()
+    const cuttingView: ReportView = {
+      ...MAIN_VIEW,
+      operation: { operation_id: 'op-cut', logical_name: '裁剪', qty: 11, unit: '米' },
+      batch_required: true,
+      batch_no: 'PC-ASSIGNED',
+    }
+    mockResolve.mockResolvedValue({ success: true, data: cuttingView })
+    await scanByManual('ab12cd34')
+
+    expect(screen.getByTestId('worker-report-batch').textContent).toContain('PC-ASSIGNED')
+    mockComplete.mockResolvedValue({ success: true, data: {} })
+    fireEvent.click(await screen.findByTestId('worker-report-submit'))
+    await waitFor(() => expect(mockComplete).toHaveBeenCalledTimes(1))
+    expect(mockComplete.mock.calls[0][3]).toEqual(expect.objectContaining({ batch_no: 'PC-ASSIGNED' }))
+  })
+
+  it('④c 裁剪工序：改实际批次 ⇒ 提示与分配批次不一致，提交实际值（issue #10137）', async () => {
+    await bootLoggedIn()
+    const cuttingView: ReportView = {
+      ...MAIN_VIEW,
+      operation: { operation_id: 'op-cut', logical_name: '裁剪', qty: 11, unit: '米' },
+      batch_required: true,
+      batch_no: 'PC-ASSIGNED',
+    }
+    mockResolve.mockResolvedValue({ success: true, data: cuttingView })
+    await scanByManual('ab12cd34')
+
+    fireEvent.change(screen.getByTestId('worker-report-batch-input'), { target: { value: 'PC-ACTUAL' } })
+    expect(screen.getByTestId('worker-report-batch-mismatch').textContent).toContain('PC-ACTUAL')
+    mockComplete.mockResolvedValue({ success: true, data: {} })
+    fireEvent.click(await screen.findByTestId('worker-report-submit'))
+    await waitFor(() => expect(mockComplete).toHaveBeenCalledTimes(1))
+    expect(mockComplete.mock.calls[0][3]).toEqual(expect.objectContaining({ batch_no: 'PC-ACTUAL' }))
+  })
+
   it('⑤ 401 ⇒ 回登录引导（不当作「没工序」）', async () => {
     await bootLoggedIn()
     mockResolve.mockResolvedValue({ success: false, statusCode: 401, message: '登录已失效' })

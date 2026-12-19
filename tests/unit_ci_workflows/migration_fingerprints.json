@@ -240,6 +240,7 @@
     "V243__rbac_v2_order_permissions.sql": "sha256:3814f43499bac5d1d90c175ea528aabd4dec23c88f80c2dfb076c64d65591009",
     "V244__rbac_v2_module_permissions.sql": "sha256:9c94a15f0ddbbe39a8f36a21cc47a7b276a0d463ff136014a4ed3b5a80bc2ac6",
     "V245__drop_stale_finished_goods_bin_unique_index.sql": "sha256:e1f16ba16f9af29120d2889ef72db692038e37608c749014f8ba3957ce2084c1",
+    "V246__add_work_log_cutting_batch_audit.sql": "sha256:3d2bc54f6ea8b42be4ffc04b9506ed9c6b5b114fcaff3336601fe874c748220d",
     "schema.sql": "sha256:4969edf0f90dd791033d7647332fa61f408f77e15e61d93bf599e351fd11a91d"
   }
 }
