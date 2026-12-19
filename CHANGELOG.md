@@ -1,5 +1,11 @@
 # 变更日志
 
+### 报工详情页恢复「本部位生产信息」：工艺规格与加工费组合（2026-12-20，issue #10194）
+
+- 工人扫码报工详情页（bmini/Taro，`pages/worker/report`）恢复旧 H5 报工屏的 **「本部位生产信息」** 块：商品名称 / 货号 / 颜色 / 门幅 / 宽高 / **加工费组合（加工项）** / 安装工艺 / 加工类型 / 开数 / 是否定型 / 款式 / 特殊选项 / 面料米数 / 加工费米数 / 算料公式 / 批号 / 指派米数 / 组件等；缺值行不渲染，单位与数值格式沿用旧 H5。
+- 当前部位显示在报工卡内；「本套工序」每个部位下也显示各自规格；同一部位在主卡已显示时不在本套工序重复；帘种由主卡单独的「帘种」行承担，不在规格块重复。
+- 旧 `/b/report/` H5 报工屏的同一块保持不变；Taro 报工页与 H5 的标签表由 `PositionDetailFieldsTest` 的键集守卫一起钉住。
+- 判据：`frontend/bmini-app/tests/worker-position-spec.test.ts`、`worker-report-page.test.tsx`、`report-overview.test.ts`、`backend/admin-api/src/test/java/com/migao/admin/service/PositionDetailFieldsTest.java`。
 ### 小程序扫码报工页恢复「扫码即自动报工」，与终端页对齐批次确认（2026-12-20，issue #10197）
 
 - 小程序报工页（`pages/worker/report/index`）恢复终端 H5 `/b/report/` 的扫码即自动报工（#7845）：工人档案绑定工序唯一确定、非已完成、非质检、批次已可用时，扫码解析成功即自动提交一次，不再停在「正常 / 返工 / 报废 + 报工」按钮；未满足条件（未绑定 / 批次未填等）仍停在屏上由工人手点【报工】。

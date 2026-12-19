@@ -2659,3 +2659,36 @@ cases:
         - bmini-app.yml
         - pr-check.yml
       verifies: []
+
+  - id: BM-080
+    legacy_id: ""
+    title: "报工详情页恢复「本部位生产信息」：商品/工艺规格/加工费组合（旧 H5 报工屏迁入 Taro）"
+    domains:
+      - bmini
+      - production
+      - ui
+    tier: normal
+    tags: [bmini, worker, report, spec, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "之前报工详情页还会展示工艺规格和加工项，现在都没了；就是那个旧 H5 页面，得迁移到现在的页面。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·旧 H5 的「本部位生产信息」整块迁到 Taro 报工详情页：当前部位显示商品名称、货号、颜色、门幅、宽/高、**加工费组合**（`fee_combination_items`，即加工项）、安装工艺、加工类型、开数、是否定型、款式、特殊选项、面料/加工费米数、算料公式、批号、指派米数、组件等行；标签 / 单位 / 数值格式沿用旧 H5（如 `3米`、`定型、韩褶、超高、倒幅`、`韩褶公式`）。执行点 = frontend/bmini-app/tests/worker-position-spec.test.ts + frontend/bmini-app/tests/worker-report-page.test.tsx"
+      - "判据 2·缺值整行不渲染，真实 0 保留；帘种 / 部位备注不在规格块重复。执行点 = frontend/bmini-app/tests/worker-position-spec.test.ts + frontend/bmini-app/tests/worker-report-page.test.tsx"
+      - "判据 3·本套工序每个部位下显示各自的规格；当前部位已在报工主卡显示时，本套工序同一部位不重复摆规格。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx + frontend/bmini-app/tests/report-overview.test.ts"
+      - "判据 4·跨端标签表覆盖守卫：Taro 报工页的 `POSITION_SPEC_KEYS` 与旧 H5 `position-spec.mjs` 都必须覆盖后端 `PositionDetailFields.DETAIL_KEYS`（后端加键任一端没跟上即红）。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/PositionDetailFieldsTest.java"
+      - "判据 5·不改写路径 / 后端：只消费既有 `set_overview.positions[]` 明细键；报工数量、身份、幂等键、计件口径一字未动。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx（既有 / 新增报工用例）"
+    skip_reason: "[frontend-contract] jest 渲染 / 纯函数 + JUnit 键集守卫（零 LLM / 零真机）；真机截图另见 issue #10194 验收记录"
+    merge_log: "2026-12-20 新增（issue #10194）：用户指出报工详情页丢了旧 H5 的「本部位生产信息」（工艺规格 / 加工项）⇒ 把旧 H5 的 positionSpecBlock/currentSpecBlock 口径迁入 Taro 报工页（当前部位 + 本套工序各部位，缺值不渲染，防重复），并加跨端标签表覆盖守卫。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/worker-position-spec.test.ts"
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
+        - "frontend/bmini-app/tests/report-overview.test.ts"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/PositionDetailFieldsTest.java"
+      ci:
+        - bmini-app.yml
+        - pr-check.yml
+      verifies: []
