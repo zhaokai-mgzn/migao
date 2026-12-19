@@ -152,10 +152,15 @@ class OrderVoidServiceTest {
         verify(orderStockService).restoreStockAndDecreaseSales(ORDER_ID);
         verify(orderFeeSupport).recordFinanceTransaction(any(Order.class), any(BigDecimal.class),
                 eq("refund"), anyString());
-        // 只打标记：没有删除调用
+        // 只打标记：没有删除调用（覆盖订单 / 加工单 / 套 / 工序 / 报工 / 质检 / 返工 / 结算）
         verify(orderMapper, never()).deleteById(anyString());
         verify(processingOrderMapper, never()).deleteById(anyString());
+        verify(processingOrderSetMapper, never()).deleteById(anyString());
+        verify(processingPositionOperationMapper, never()).deleteById(anyString());
         verify(productionWorkLogMapper, never()).deleteById(anyString());
+        verify(qualityCheckMapper, never()).deleteById(anyString());
+        verify(reworkOrderMapper, never()).deleteById(anyString());
+        verify(pieceworkSettlementMapper, never()).deleteById(anyString());
     }
 
     @Test

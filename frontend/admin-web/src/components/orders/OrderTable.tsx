@@ -219,8 +219,11 @@ export default function OrderTable({
 
     const actions: { key: string; label: string; onClick: () => void }[] = [
       { key: 'view', label: '查看详情', onClick: () => onView(order) },
-      { key: 'remark', label: '备注', onClick: () => onRemark(order) },
     ]
+    // 已作废订单仅展示：备注是写操作（后端 422），这里也不再给出可点入口。
+    if (!order.voidedAt) {
+      actions.push({ key: 'remark', label: '备注', onClick: () => onRemark(order) })
+    }
     if (displayStatus === 'pending_payment') {
       actions.push({ key: 'close', label: '关闭订单', onClick: () => onClose(order) })
     }

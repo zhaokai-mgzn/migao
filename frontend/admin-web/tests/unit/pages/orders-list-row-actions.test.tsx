@@ -1,4 +1,4 @@
-// case_ids: OR-001, OR-002, OR-003, OR-004, OR-005, UI-057, UI-058, UI-130
+// case_ids: OR-001, OR-002, OR-003, OR-004, OR-005, OR-078, UI-057, UI-058, UI-130
 /**
  * 销售订单列表 · 整行点击进详情 + 操作按钮平铺（2026-11-07 用户裁定）。
  *
@@ -428,6 +428,17 @@ describe('销售订单列表 · 整行点击 + 操作按钮平铺（2026-11-07 �
     // 已发货行可退 ⇒ 平铺可见，点击仍弹退款弹框
     fireEvent.click(actionButton('recv', '处理退款'))
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('已作废行仅展示：不再给出「备注」「作废订单」写操作（issue #10200）', async () => {
+    api.getOrders.mockResolvedValue({
+      data: { data: { items: [{ ...ROWS[0], id: 'voided', orderNo: 'MG-VOIDED-0001', status: 'cancelled', voidedAt: '2026-12-20T00:51:09+08:00', voidReason: '录错单' }], total: 1 } },
+    })
+    renderPage()
+    const cell = await screen.findByTestId('order-actions-voided')
+    expect(within(cell).getByRole('button', { name: '查看详情' })).toBeInTheDocument()
+    expect(within(cell).queryByRole('button', { name: '备注' })).toBeNull()
+    expect(within(cell).queryByRole('button', { name: '作废订单' })).toBeNull()
   })
 
   it('关闭订单只在待付款行平铺展示，点击仍走既有确认弹框', async () => {
