@@ -6,6 +6,11 @@
 - 裁高读面随工人绑定工序透传 `operation` / `completed` / `needs_selection`；自动报工请求仍只发 token（数量 / 工序 / 身份 / 幂等键全部沿用既有口径）。
 - 判据：`frontend/bmini-app/report-h5/tests/worker-h5-machine.test.mjs`（自动报工 / 不确定不自动 / 批次门禁）、`WorkerCuttingHeightServiceTest`、`WorkerProductionCuttingHeightTest`。
 
+### 联合打印「开始联合打印 / 下一张」即自动开印（2026-12-19，issue #10147）
+
+- 修复联合打印点「开始联合打印」只停在「待出纸」、需再点一次「打印这一张」才开印的问题：进入任一张（开始 / 下一张）即开印（与 issue #7902 口径「第 i/N 张 → 直接出纸」一致），出纸后主按钮变「下一张」。
+- 打印站通道仍走「打印站打印 → 选机 → 发送」（issue #9971）；单张打印行为不变。
+- 判据：`order-detail.test.tsx` 联合打印用例、e2e `print-preview.spec.ts`（联合打印自动开印）。
 
 ### 工人报工/质检页 UI 审查收口：返工表单按钮横排（2026-12-19，issue #10139）
 
