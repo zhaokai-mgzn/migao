@@ -648,6 +648,17 @@ export function batchBlocked(state, view) {
   return isBatchRequired(view) && currentBatchNo(state, view) === ''
 }
 
+/**
+ * 实际裁剪批次与分配批次不一致时的提示（issue #10155）：空串 = 一致 / 未分配（不渲染提示）。
+ * 文案与 Taro 小程序页同口径：工人改成了另一卷时必须明说「按实际批次记账并记录审计」，不能只在后台留痕。
+ */
+export function batchMismatch(state, view) {
+  const assigned = assignedBatchNo(view)
+  const actual = currentBatchNo(state, view)
+  if (!assigned || !actual || actual === assigned) return ''
+  return `与分配批次不一致：将按实际裁剪批次 ${actual} 记账并记录审计`
+}
+
 /** 候选批次（快捷项）：脏项（非字符串 / 空串）逐个丢掉；非裁剪工序 ⇒ 空数组（整块候选区不渲染）。 */
 export function batchCandidates(view) {
   if (!isBatchRequired(view)) return []
@@ -765,10 +776,12 @@ function reportButton(state, view) {
 function batchBlock(state, view) {
   if (!isBatchRequired(view)) return ''
   const value = currentBatchNo(state, view)
+  const assigned = assignedBatchNo(view)
   const cands = batchCandidates(view)
-  // 说明只承诺**屏上真有**的动作（没有候选就不提候选 —— 让工人去找一个不存在的按钮是坏出口）
-  const note = assignedBatchNo(view)
-    ? '派工指定了这一批：按实际裁的批次改一下（这次从哪一批裁，就填哪一批）。'
+  // 说明只承诺**屏上真有**的动作（没有候选就不提候选 —— 让工人去找一个不存在的按钮是坏出口）；
+  // 有分配批次时「只读分配批次 + 实际裁剪批次说明」已把话说完 ⇒ 不再重复一句说明（issue #10155）。
+  const note = assigned
+    ? ''
     : cands.length > 0
       ? '本单没有指派批次：这次从哪一批裁，就填哪一批（点下面的候选可直接填入）。'
       : '本单没有指派批次：这次从哪一批裁，就填哪一批（必填，不填不能报工）。'
@@ -786,11 +799,13 @@ function batchBlock(state, view) {
         })
         .join('')}</div>`
   return `<div class="wh5-batch" id="wh5-batch">
-      <label class="wh5-label">批次（这次从哪一批裁）
+      <p class="wh5-sub" id="wh5-batch-assigned">分配批次：${esc(assigned || '未分配（请照卷上批次填写）')}</p>
+      <label class="wh5-label">实际裁剪批次（默认按分配批次；实际用另一卷时改成实际批次再确认报工）
         <input id="wh5-batch-input" class="wh5-input" inputmode="text" autocomplete="off" placeholder="例如：PC-20261020-0007" value="${esc(value)}" />
       </label>
-      <p class="wh5-sub" id="wh5-batch-note">${esc(note)}</p>
+      ${note ? `<p class="wh5-sub" id="wh5-batch-note">${esc(note)}</p>` : ''}
       ${candHtml}
+      <p class="wh5-sub" id="wh5-batch-mismatch">${esc(batchMismatch(state, view))}</p>
       <p class="wh5-batch-hint" id="wh5-batch-hint">${batchBlocked(state, view) ? esc(BATCH_GATE_HINT) : ''}</p>
     </div>`
 }
