@@ -43,8 +43,9 @@ interface DraftLine {
   stock: number
   /**
    * 卷数（可选；issue #7644 / #7709）—— 与「卷长(米/卷)」一起构成**按卷录入**：
-   * 两者齐备 ⇒ 数量格只读，格下显示「卷数 × 卷长 = 米数」的换算供核对；
-   * 留空 ⇒ 回到「数量（米）」手填（散剪 / 尾料按米买走这条路）。
+   * 两者齐备 ⇒ 入库米数格只读，格下显示「卷数 × 卷长 = 米数」的换算供核对；
+   * 只填卷长（卷数留空）⇒ 按 1 卷自动带出入库米数（issue #10171）；
+   * 卷数留空仍可手填入库米数（散剪 / 尾料按米买走这条路）。
    *
    * 🔴 **本页不再负责乘**（issue #7709）：换算的唯一权威是服务端（`InboundOrderService.metersOfRolls`）——
    * 提交时把卷数原样带上（`rollCount`），由服务端算出 `inbound_order_items.quantity`（恒为米）。
@@ -88,19 +89,22 @@ function warehouseOptionLabel(w: Warehouse): string {
 }
 
 /**
- * 卷数 × 卷长 ⇒ 入库米数**预览**（商家端「按卷录入」的显示，issue #7709）。
+ * 卷数 × 卷长 ⇒ 入库米数**预览**（商家端「按卷录入」的显示，issue #7709 / #10171）。
  *
  * 🔴 它**只用于上屏核对**：真正的换算在服务端（`InboundOrderService.metersOfRolls`），
  * 提交时随行带的是 `rollCount` + `rollLengthM`，服务端据此算 `inbound_order_items.quantity`。
  * 改前这里是**权威换算**（#7646），客户端不乘就少记 70 倍
  * （实测 RK-20261024-0001：1 卷 × 70 米 ⇒ 库存 1 米，下单报「仅剩 1.0 米」）。
  *
+ * 卷数留空时按 **1 卷**理解（issue #10171 用户要求：输入每卷米数就自动填入库米数）——
+ * 这只影响上屏预览与按米提交的 `quantity`；`rollCount` 仍为 null，服务端按按米录入处理。
+ *
  * 不静默取整：`1 卷 × 67.25 米 = 67.25` 原样返回，交给 `checkStockQuantity` 显式拒绝
  * （0.1 米粒度）；只把浮点尾差（`3 × 0.1 = 0.30000000000000004`）按 2 位归一。
  */
 function metersFromRolls(rollCount: string, rollLengthM: string): string | null {
-  if (rollCount.trim() === '' || rollLengthM.trim() === '') return null
-  const count = Number(rollCount)
+  if (rollLengthM.trim() === '') return null
+  const count = rollCount.trim() === '' ? 1 : Number(rollCount)
   const len = Number(rollLengthM)
   if (!Number.isFinite(count) || !Number.isFinite(len) || count <= 0 || len <= 0) return null
   return String(Number((count * len).toFixed(2)))
@@ -209,11 +213,15 @@ export default function NewInboundOrderPage() {
       prev.map((l) => {
         if (l.skuId !== skuId) return l
         const next = { ...l, ...patch }
-        // 卷数/卷长任一变化 ⇒ 数量（米）由换算决定；卷数被清空 ⇒ 回到按米手填（issue #7644）
-        if (patch.rollCount !== undefined || patch.rollLengthM !== undefined) {
-          if (next.rollCount.trim() !== '') {
-            next.quantity = metersFromRolls(next.rollCount, next.rollLengthM) ?? ''
-          }
+        // 每卷米数变化 ⇒ 自动带出入库米数（卷数留空按 1 卷理解，issue #10171）；
+        // 卷数变化且非空 ⇒ 卷数 × 卷长；卷数被清空 ⇒ 回到按米手填（issue #7644）
+        if (patch.rollLengthM !== undefined) {
+          const computed = metersFromRolls(next.rollCount, next.rollLengthM)
+          // 卷数已填：沿用「换算不出就清空」；卷数留空：只在能按 1 卷算出时自动填，
+          // 避免卷长 0 / 被清空时把默认或手填的入库米数清掉（issue #10171）
+          if (next.rollCount.trim() !== '' || computed !== null) next.quantity = computed ?? ''
+        } else if (patch.rollCount !== undefined && next.rollCount.trim() !== '') {
+          next.quantity = metersFromRolls(next.rollCount, next.rollLengthM) ?? ''
         }
         return next
       }),
@@ -248,7 +256,7 @@ export default function NewInboundOrderPage() {
         const count = Number(l.rollCount)
         if (!Number.isInteger(count) || count <= 0) {
           toast.error(
-            `「${l.label}」的卷数必须是正整数（散剪 / 尾料按米入库：卷数留空，数量（米）直接填）`,
+            `「${l.label}」的卷数必须是正整数（散剪 / 尾料按米入库：卷数留空，入库米数（米）直接填）`,
           )
           return
         }
@@ -453,7 +461,7 @@ export default function NewInboundOrderPage() {
                       <th className="text-left px-3 py-2 font-medium whitespace-nowrap">货号 / 颜色 / 门幅</th>
                       <th className="text-right px-3 py-2 font-medium w-24 whitespace-nowrap">卷数</th>
                       <th className="text-right px-3 py-2 font-medium w-32 whitespace-nowrap">卷长(米/卷)</th>
-                      <th className="text-right px-3 py-2 font-medium w-28 whitespace-nowrap">数量（米）*</th>
+                      <th className="text-right px-3 py-2 font-medium w-36 whitespace-nowrap">入库米数（米）*</th>
                       <th className="text-right px-3 py-2 font-medium w-32 whitespace-nowrap">单价(元)</th>
                       <th className="text-left px-3 py-2 font-medium w-36 whitespace-nowrap">缸号</th>
                       {form.source === 'opening' && (
@@ -468,7 +476,7 @@ export default function NewInboundOrderPage() {
                       <tr key={l.skuId} className="border-t border-neutral-100">
                         <td className="px-3 py-2 text-neutral-700">{l.label}</td>
                         <td className="px-3 py-2">
-                          {/* 卷数（issue #7644）：填了它 + 卷长 ⇒ 数量（米）自动换算并只读 */}
+                          {/* 卷数（issue #7644）：填了它 + 卷长 ⇒ 入库米数自动换算并只读 */}
                           <Input
                             type="text"
                             inputMode="numeric"
@@ -494,7 +502,7 @@ export default function NewInboundOrderPage() {
                           <Input
                             type="text"
                             inputMode="decimal"
-                            aria-label={`${l.label} 数量（米）`}
+                            aria-label={`${l.label} 入库米数（米）`}
                             value={l.quantity}
                             readOnly={l.rollCount.trim() !== ''}
                             onChange={(e) => patchLine(l.skuId, { quantity: e.target.value })}
@@ -561,9 +569,10 @@ export default function NewInboundOrderPage() {
                 <p className="text-xs text-neutral-400 mt-2 leading-relaxed">
                   <strong className="text-neutral-500">按卷采购</strong>：填「卷数 + 卷长」⇒
                   <span className="font-mono">卷数 × 每卷米数</span> 就是入库米数（格下那行是算好的米数，
-                  过账后库存按这个数增加）；<strong className="text-neutral-500">散剪 / 尾料按米买</strong>：
-                  卷数留空，数量（米）直接填。数量按 0.1 米粒度、大于 0（0.5 米的尾料能登记；0 与 2.755 会被拒绝；
-                  超 1 位小数不会四舍五入）；单价留空 = 只加数量、不算成本（均价保持原值）；
+                  过账后库存按这个数增加）；只填卷长、卷数留空 ⇒ 按 1 卷自动带出入库米数，也可直接改；
+                  <strong className="text-neutral-500">散剪 / 尾料按米买</strong>：
+                  卷数留空，入库米数（米）直接填。入库米数按 0.1 米粒度、大于 0（0.5 米的尾料能登记；
+                  0 与 2.755 会被拒绝；超 1 位小数不会四舍五入）；单价留空 = 只加数量、不算成本（均价保持原值）；
                   缸号与旧系统批次号都是外部事实，与系统生成的批次号是三件不同的事。
                 </p>
               </div>
