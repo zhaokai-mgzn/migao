@@ -1,5 +1,12 @@
 # 变更日志
 
+### 工人端计件明细（今天 / 本月 / 上月）并可进报工详情；报工详情补回订单信息（2026-12-19，issue #10162）
+
+- 工人端「我的计件」升级为**计件明细**：顶部可切 **今天 / 本月 / 上月**（日期边界由服务端按业务时区 Asia/Shanghai 计算）；明细按天分组，每笔显示订单号、客户、加工单号、工序（逻辑名 · 部位）、数量 + 单位（米 / 套 / …）与计件工资；合计金额与按单位分组的数量只取服务端读数（`amount_total` / `qty_by_unit`），端侧不求和；未定价仍显式列出且不计入合计。
+- 每条明细可点「查看报工详情」，跳到该订单的报工详情页；报工详情页（bmini 小程序 + H5 静态页）补回**订单号 / 客户 / 加工单号**，本套工序列表保留。
+- `GET /api/worker/piecework` 新增 `range=today|this_month|last_month`，响应新增 `range` / `start_date` / `end_date` / `records[]` / `qty_by_unit[]`；既有 `month=YYYY-MM` 与 `amount_total` / `qty_total` / `lines` / `unpriced` / 期间切换字段保持兼容；作用域仍只认工人会话、路径保持只读 GET。
+- 判据：`ProductionServiceTest`（range 日期边界 / 明细字段与合计同源）、`WorkerPieceworkControllerTest`（range 透传 / 作用域 / 只读）、`ProductionScanServiceTest`（订单信息与软删守卫）、`worker-piecework-page.test.tsx`、`worker-report-page.test.tsx`、`worker-h5-piecework.test.mjs`、`worker-h5-page.test.mjs`。
+
 ### 终端工人报工页补齐分配批次与实际裁剪批次确认（2026-12-19，issue #10155）
 
 - `/b/report/`（report-h5，手持标签机 / 一体机加载的报工页）裁剪屏新增只读「分配批次：…」行（无派工批次时显示「未分配（请照卷上批次填写）」）；输入框标签改为「实际裁剪批次（默认按分配批次；实际用另一卷时改成实际批次再确认报工）」，默认仍预填分配批次、可改。

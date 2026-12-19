@@ -135,6 +135,24 @@
     color: $text-secondary;
   }
 
+  /* 订单信息（issue #10162）：订单号 / 客户 / 加工单号 —— 报工详情页恢复订单信息，不是只有工序列表 */
+  &__order {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: $bg-primary;
+    border: 1px solid $border-color;
+    border-radius: 20px;
+    padding: 18px 24px;
+    box-shadow: $shadow-card;
+  }
+
+  &__order-line {
+    font-size: 26px;
+    line-height: 1.5;
+    color: $text-secondary;
+  }
+
   &__set-title {
     display: block;
     font-size: 38px;

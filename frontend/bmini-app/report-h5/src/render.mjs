@@ -1047,6 +1047,24 @@ function scanView(state) {
   </section>`
 }
 
+/**
+ * 订单信息（issue #10162）：报工详情页此前只剩工序列表 —— 补回订单号 / 客户 / 加工单号。
+ * 缺值不渲染该行（不印「订单号 —」占位）；三行都缺 ⇒ 整块不出。`includeProcessingOrder=false`
+ * 用于旧码选择屏（那一屏已有「本单：加工单号」一行，不重复念）。
+ */
+function orderInfoBlock(v, includeProcessingOrder = true) {
+  const orderNo = typeof (v == null ? void 0 : v.order_no) === 'string' ? v.order_no.trim() : ''
+  const customer = typeof (v == null ? void 0 : v.customer_name) === 'string' ? v.customer_name.trim() : ''
+  const processingOrderNo = typeof (v == null ? void 0 : v.processing_order_no) === 'string' ? v.processing_order_no.trim() : ''
+  const processing = includeProcessingOrder ? processingOrderNo : ''
+  if (!orderNo && !customer && !processing) return ''
+  return `<div class="wh5-order" id="wh5-order-info">
+    ${orderNo ? `<p class="wh5-sub" id="wh5-order-no">订单号 ${esc(orderNo)}</p>` : ''}
+    ${customer ? `<p class="wh5-sub" id="wh5-customer-name">客户 ${esc(customer)}</p>` : ''}
+    ${processing ? `<p class="wh5-sub" id="wh5-processing-order-no">加工单 ${esc(processing)}</p>` : ''}
+  </div>`
+}
+
 function selectView(state) {
   const sets = (_v17 => _v17 != null ? _v17 : [])((state.view == null ? void 0 : state.view.selections))
   const set = findSet(state.view, state.selection.setId)
@@ -1063,6 +1081,7 @@ function selectView(state) {
   return `${header(state)}
   <section class="wh5-card">
     <h1 class="wh5-title">请选择套号与部位</h1>
+    ${orderInfoBlock(state.view, false)}
     ${state.notice ? `<p class="wh5-notice" id="wh5-notice">${esc(state.notice)}</p>` : ''}
     <p class="wh5-sub">这张是加工单上的码，只到加工单一级 —— 请选是哪一套、哪个部位（只有一套一个部位时系统会直接进，不用选）。</p>
     <div class="wh5-group"><span class="wh5-group-label">选套</span>${setsHtml}</div>
@@ -1452,6 +1471,7 @@ function mainView(state) {
     return `${header(state)}
     ${finishedInboundCard(state)}
   <section class="wh5-card">
+    ${orderInfoBlock(v)}
     <div class="wh5-set" id="wh5-set">第 ${esc(v.set_no)} 套 · ${esc((_v24 => _v24 != null ? _v24 : '')((v.position == null ? void 0 : v.position.position_name)))}</div>
     ${ternLine(v)}
     ${boundPicker}
@@ -1495,6 +1515,7 @@ function mainView(state) {
   return `${header(state)}
   ${finishedInboundCard(state)}
   <section class="wh5-card">
+    ${orderInfoBlock(v)}
     <div class="wh5-set" id="wh5-set">第 ${esc(v.set_no)} 套 · ${esc((_v25 => _v25 != null ? _v25 : '')((v.position == null ? void 0 : v.position.position_name)))}</div>
     ${ternLine(v)}
     ${workerOperationLine(v)}

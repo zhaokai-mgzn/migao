@@ -16,7 +16,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Map;
 
 /**
- * 工人端「我的计件」读面（issue #6767）：{@code GET /api/worker/piecework?month=YYYY-MM}。
+ * 工人端「我的计件」读面（issue #6767）：{@code GET /api/worker/piecework?month=YYYY-MM}；
+ * issue #10162 起另支持 {@code range=today|this_month|last_month} 返回计件明细。
  *
  * <p>口径真值源 = {@code docs/design/worker-home-menu.md} §6.3（2026-10-12 用户逐字「需要给工人看」）。</p>
  *
@@ -27,8 +28,8 @@ import java.util.Map;
  *       —— 本路径**只做**「当前工人 + 期间」的过滤投影，没有第二份求和
  *       （{@link ProductionService#workerPieceworkLedger}）。</li>
  *   <li><b>作用域只认会话</b>：{@code worker_id} 由 {@link WorkerSessionService#resolveIdentity} 从
- *       {@code X-Worker-Session-Id} 解出 —— 本方法**只**接收一个请求参数 {@code month}，
- *       请求里带 {@code worker_id} 连一个读取点都没有（想冒领的人改前端也没用）。</li>
+ *       {@code X-Worker-Session-Id} 解出 —— 本方法**只**接收 {@code month} / {@code range} 两个
+ *       期间参数，请求里带 {@code worker_id} 连一个读取点都没有（想冒领的人改前端也没用）。</li>
  *   <li><b>期间</b>：默认业务当前自然月（Asia/Shanghai，{@code BusinessClock}），可切上月；
  *       半开区间 {@code [月初, 次月初)}；{@code prev_period} / {@code next_period} / {@code can_prev} /
  *       {@code can_next} 由服务端算 ⇒ 端侧不做月份边界推算。</li>
@@ -60,6 +61,7 @@ public class WorkerPieceworkController {
     @GetMapping
     public ApiResponse<Map<String, Object>> piecework(
             @RequestParam(name = "month", required = false) String month,
+            @RequestParam(name = "range", required = false) String range,
             @RequestHeader(value = WorkerSessionService.SESSION_HEADER, required = false) String sessionId) {
         WorkerIdentity identity = workerSessionService.resolveIdentity(sessionId);
         if (identity == null) {
@@ -67,6 +69,6 @@ public class WorkerPieceworkController {
                     "尚未登录工人身份，请先用工号 + PIN 登录");
         }
         return ApiResponse.success(productionService.workerPieceworkLedger(
-                identity.workerId(), identity.workerName(), month, TenantContext.getTenantId()));
+                identity.workerId(), identity.workerName(), month, range, TenantContext.getTenantId()));
     }
 }
