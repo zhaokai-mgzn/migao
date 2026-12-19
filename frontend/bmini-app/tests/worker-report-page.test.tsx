@@ -88,6 +88,9 @@ const WORKER = { session_id: 's', worker_id: 'w-1', worker_no: 'G001', worker_na
 
 const MAIN_VIEW: ReportView = {
   granularity: 'set_position',
+  order_no: '1215-02374-3',
+  customer_name: '小丽',
+  processing_order_no: 'JG-20261009-0001',
   set_no: 2,
   position: { order_item_id: 'item-1', position_name: '布帘', position_kind: '布帘' },
   operation: { operation_id: 'op-1', logical_name: '车被', qty: 11, unit: '米' },
@@ -297,6 +300,39 @@ describe('扫码报工页（issue #7812）', () => {
 
     expect(await screen.findByTestId('worker-report-no-operation')).toBeTruthy()
     expect(screen.queryByTestId('worker-report-submit')).toBeNull()
+  })
+
+  it('#10162 类级守卫：两端报工详情都必须带订单信息（防止再退化成只剩工序列表）', () => {
+    const fs = require('fs')
+    const path = require('path')
+    const bminiRoot = path.resolve(__dirname, '..')
+    const bmini = fs.readFileSync(path.join(bminiRoot, 'src/pages/worker/report/index.tsx'), 'utf8')
+    const h5 = fs.readFileSync(path.join(bminiRoot, 'report-h5/src/render.mjs'), 'utf8')
+    for (const source of [bmini, h5]) {
+      expect(source).toContain('order_no')
+      expect(source).toContain('customer_name')
+      expect(source).toContain('processing_order_no')
+    }
+    expect(bmini).toContain('worker-report-order')
+    expect(h5).toContain('wh5-order-info')
+  })
+
+  it('#10162 报工详情带订单信息：订单号 / 客户 / 加工单号，且本套工序列表保留', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: {
+        ...MAIN_VIEW,
+        set_overview: OVERVIEW_VIEW.set_overview,
+      },
+    })
+    await scanByManual('ab12cd34')
+
+    expect((await screen.findByTestId('worker-report-order')).textContent).toContain('订单号：1215-02374-3')
+    expect(screen.getByTestId('worker-report-customer').textContent).toContain('客户：小丽')
+    expect(screen.getByTestId('worker-report-processing-order-no').textContent)
+      .toContain('加工单号：JG-20261009-0001')
+    expect(screen.getByTestId('worker-report-overview')).toBeTruthy()
   })
 
   it('②′ #9822 绑多道且都有活 ⇒ 显示「你的工序：A / B」+ **只列他绑定的**选择器，无报工按钮', async () => {

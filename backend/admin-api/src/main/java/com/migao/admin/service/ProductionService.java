@@ -2134,6 +2134,7 @@ public class ProductionService {
         // 未定价维度（issue #4696，P1）：未定价的报工**不进金额**（更不得按 0 计入），
         // 但数量必须被记下来 ⇒ 报表才能说清「哪道工序干了多少活、多少钱没算」。
         Map<String, BigDecimal> unpricedQty = new LinkedHashMap<>();
+        List<WorkerPieceworkLedgerSupport.Entry> entries = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
         for (ProductionWorkLog log : logs) {
             if (!"normal".equals(log.getWorkType())) {
@@ -2161,6 +2162,8 @@ public class ProductionService {
                     || (!hasSnapshot && op.getUnitPrice() == null);
             if (unpriced) {
                 unpricedQty.merge(operation, nz(log.getQualifiedQty()), BigDecimal::add);
+                entries.add(new WorkerPieceworkLedgerSupport.Entry(
+                        log, op, operation, true, null, nz(log.getQualifiedQty())));
                 continue;
             }
             BigDecimal unitPrice = hasSnapshot ? log.getUnitPrice() : op.getUnitPrice();
@@ -2173,6 +2176,8 @@ public class ProductionService {
             BigDecimal amount = money(nz(log.getQualifiedQty())
                     .multiply(nz(unitPrice))
                     .multiply(factor));
+            entries.add(new WorkerPieceworkLedgerSupport.Entry(
+                    log, op, operation, false, amount, nz(log.getQualifiedQty())));
             String worker = StringUtils.hasText(log.getWorkerName()) ? log.getWorkerName() : "未分配";
             // 部位维度：实例的 position_name（展示名）；无实例 ⇒ 「未知部位」（不猜、不跳过）
             String position = op == null || !StringUtils.hasText(op.getPositionName())
@@ -2193,7 +2198,7 @@ public class ProductionService {
             total = total.add(amount);
         }
         return new PieceworkTotals(total, workerAmount, workerQty, operationAmount, operationQty,
-                positionAmount, positionQty, setAmount, setQty, unpricedQty);
+                positionAmount, positionQty, setAmount, setQty, unpricedQty, entries);
     }
 
     /** 定位不到套时的占位（与「未知部位」同族：**不猜、不跳过** —— 跳过会让下钻合计 ≠ 总额）。 */
@@ -2292,7 +2297,9 @@ public class ProductionService {
                                    Map<String, BigDecimal> setAmount,
                                    Map<String, BigDecimal> setQty,
                                    /** 未定价工序 → 合格数量合计（issue #4696：**不进**任何金额维度）。 */
-                                   Map<String, BigDecimal> unpricedQty) {
+                                   Map<String, BigDecimal> unpricedQty,
+                                   /** 逐笔投影（issue #10162）：计价结果与合计同一遍算出。 */
+                                   List<WorkerPieceworkLedgerSupport.Entry> entries) {
     }
 
     /**
@@ -2490,9 +2497,9 @@ public class ProductionService {
      * 指定「看谁的计件」（请求里带 {@code worker_id} 不改变结果，判据见
      * {@code WorkerPieceworkControllerTest}）。</p>
      *
-     * <p><b>期间</b>：半开区间 {@code [月初 00:00, 次月初 00:00)}，按报工时间（{@code work_date}）归月；
-     * 月度算术全部在服务端（{@code prev_period} / {@code next_period} / {@code can_prev} / {@code can_next}
-     * 一并下发）⇒ 端侧不做月份边界计算。</p>
+     * <p><b>期间</b>：半开区间（按 {@code work_date}）；月度算术全部在服务端
+     * （{@code prev_period} / {@code next_period} / {@code can_prev} / {@code can_next} 一并下发）
+     * ⇒ 端侧不做月份边界计算。</p>
      *
      * <p><b>未定价</b>（issue #4696）：{@code unit_price IS NULL} 的行由 {@link #aggregate} 记进
      * {@code unpricedQty}（**绝不**按 0 计入金额）⇒ 本面原样透出「N 道未定价（未计入合计）」，
@@ -2500,53 +2507,46 @@ public class ProductionService {
      *
      * @param workerId   当前工人 id（**只能**来自工人会话）
      * @param workerName 当前工人姓名（仅用于回显与溯源，不参与过滤）
-     * @param period     {@code YYYY-MM}；{@code null} = 业务当前自然月（Asia/Shanghai）
+     * @param period     {@code YYYY-MM}；{@code null} = 按 {@code range}（缺省本月）；显式月份优先于 range
+     * @param range      {@code today} / {@code this_month} / {@code last_month}；空 = 本月
      */
     public Map<String, Object> workerPieceworkLedger(String workerId, String workerName, String period,
-                                                    Long tenantId) {
+                                                    String range, Long tenantId) {
         if (!StringUtils.hasText(workerId)) {
             // 工人路径上身份只有一个来源（session）—— 调用方已 401，这里是不可达的兜底
             throw BusinessException.validationError("worker_id 不能为空");
         }
-        YearMonth current = YearMonth.from(businessClock.today());
-        YearMonth month = StringUtils.hasText(period) ? parsePeriod(period, true) : current;
-        if (month.isAfter(current)) {
-            throw BusinessException.validationError("period 不得晚于当前月份（" + current + "）");
-        }
-
-        // 半开区间 [月初, 次月初)：与期间报表的「当月首末（含端点）」在 LocalDate 列上等价，
+        WorkerPieceworkLedgerSupport.Window window = WorkerPieceworkLedgerSupport.window(period, range, businessClock.today(), p -> parsePeriod(p, true));
+        // 半开区间 [from, toExclusive)：与期间报表的「当月首末（含端点）」在 LocalDate 列上等价，
         // 用半开写法把口径写死在 SQL 里（避免以后 work_date 变时间戳时静默变成开区间）。
-        YearMonth next = month.plusMonths(1);
         QueryWrapper<ProductionWorkLog> wrapper = new QueryWrapper<ProductionWorkLog>()
                 .eq("tenant_id", tenantId)
                 .eq("deleted", 0)
                 // 🔴 归属只认**会话带给报工行**的 worker_id（报工那一刻由服务端固化）：
                 // 按 worker_name 兜底会把同名的**另一个人**的计件读给这位工人（他人计件不可见 ⇒ 红）。
                 .eq("worker_id", workerId)
-                .ge("work_date", month.atDay(1))
-                .lt("work_date", next.atDay(1))
-                .orderByAsc("work_date");
+                .ge("work_date", window.from())
+                .lt("work_date", window.toExclusive())
+                .orderByAsc("work_date")
+                .orderByAsc("created_at");
 
         List<ProductionWorkLog> logs = list(wrapper);
         Map<String, ProcessingPositionOperation> instancesById =
                 activeOperationsById(tenantId, processingOrderIdsOf(logs));
-        PieceworkTotals totals = aggregate(logs, instancesById::get,
-                windowGroupKeyByItemId(logs, instancesById, tenantId));
-
+        Map<String, String> windowGroup = windowGroupKeyByItemId(logs, instancesById, tenantId);
+        PieceworkTotals totals = aggregate(logs, instancesById::get, windowGroup);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("worker_name", workerName == null ? null : workerName);
-        result.put("period", month.toString());
+        WorkerPieceworkLedgerSupport.putWindow(result, window);
         result.put("amount_total", money(totals.total()));
         result.put("qty_total", nz(totals.workerQty().get(workerName)));
-        // 逐笔 = 「按工序」明细行（与商家端**同一份**读时派生：逻辑名 + 部位 + 数量 + 金额）
+        result.put("qty_by_unit", WorkerPieceworkLedgerSupport.qtyByUnit(totals.entries()));
+        result.put("records", WorkerPieceworkLedgerSupport.records(totals.entries(),
+                processingOrderIdsOf(logs), tenantId, processingOrderMapper, orderMapper));
         result.put("lines", operationPieceworkRows(totals.operationAmount(), totals.operationQty(),
                 positionKindByOperationName(instancesById.values())));
         result.put("unpriced", unpricedBlock(totals.unpricedQty()));
-        // 期间可切（默认当前自然月，可切上月）—— 月度算术只在服务端一处
-        result.put("prev_period", month.minusMonths(1).toString());
-        result.put("next_period", month.isBefore(current) ? next.toString() : null);
-        result.put("can_prev", true);
-        result.put("can_next", month.isBefore(current));
+        WorkerPieceworkLedgerSupport.putNavigation(result, window);
         return result;
     }
 

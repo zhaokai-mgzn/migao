@@ -553,6 +553,9 @@ export default function WorkerReportPage() {
   const openRework = openReworkRecord(state.view)
   const reworkRows = reworkRecordRows(reworkRecords(state.view))
   const showReworkBlock = hasReworkRecords(state.view) && reworkHere
+  const orderNo = String(state.view?.order_no ?? '').trim()
+  const customerName = String(state.view?.customer_name ?? '').trim()
+  const processingOrderNo = String(state.view?.processing_order_no ?? '').trim()
 
   return (
     <View className='worker-report'>
@@ -640,6 +643,26 @@ export default function WorkerReportPage() {
           >
             确定
           </Button>
+        </View>
+      ) : null}
+
+      {state.view && (orderNo !== '' || customerName !== '' || processingOrderNo !== '') ? (
+        <View className='worker-report__order' data-testid='worker-report-order'>
+          {orderNo !== '' ? (
+            <Text className='worker-report__order-line' data-testid='worker-report-order-no'>
+              订单号：{orderNo}
+            </Text>
+          ) : null}
+          {customerName !== '' ? (
+            <Text className='worker-report__order-line' data-testid='worker-report-customer'>
+              客户：{customerName}
+            </Text>
+          ) : null}
+          {processingOrderNo !== '' ? (
+            <Text className='worker-report__order-line' data-testid='worker-report-processing-order-no'>
+              加工单号：{processingOrderNo}
+            </Text>
+          ) : null}
         </View>
       ) : null}
 

@@ -549,6 +549,13 @@ public class ProductionScanService {
         result.put("granularity", GRANULARITY_SET_POSITION);
         result.put("order_id", po.getOrderId());
         result.put("processing_order_no", po.getProcessingOrderNo());
+        // 订单信息（issue #10162）：报工详情页此前只剩工序列表 —— 补回订单号 / 客户（租户与软删同口径守卫）
+        Order order = po.getOrderId() == null ? null : orderMapper.selectById(po.getOrderId());
+        if (order != null && (!tenantId.equals(order.getTenantId())
+                || Integer.valueOf(1).equals(order.getDeleted()))) {
+            order = null;
+        }
+        putOrderInfo(result, order);
         result.put("set_no", set.getSetNo());
         result.put("set_index", set.getSetIndex());
         result.put("position",
@@ -594,6 +601,12 @@ public class ProductionScanService {
         result.put("completed_at", processingSetReadService.completedAt(setOperations));
         result.put("needs_selection", List.of());
         return result;
+    }
+
+    /** 订单信息（issue #10162）：报工详情页展示用；缺值键恒在且为 null（不编造）。 */
+    private static void putOrderInfo(Map<String, Object> result, Order order) {
+        result.put("order_no", order == null ? null : order.getOrderNo());
+        result.put("customer_name", order == null ? null : order.getCustomerName());
     }
 
     /** 套归属校验：必须同租户 + 未软删 + 与 token 的加工单一致（三任一条不成立 ⇒ 404，fail-closed）。 */
@@ -658,6 +671,7 @@ public class ProductionScanService {
         result.put("granularity", GRANULARITY_ORDER);
         result.put("order_id", order.getId());
         result.put("processing_order_no", po == null ? null : po.getProcessingOrderNo());
+        putOrderInfo(result, order);
         result.put("set_no", null);
         result.put("set_index", null);
         result.put("position", null);
