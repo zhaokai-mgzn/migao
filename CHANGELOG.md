@@ -1,5 +1,12 @@
 # 变更日志
 
+### 三份打印单据补齐水洗唛信息：尺寸列与褶法（折数）列（2026-12-19，issue #10166）
+
+- 销售单 / 加工单（含面料单）/ 报价单的明细表新增「尺寸」与「褶法」列：尺寸取值同水洗唛（`3.2×2.6米`，宽高任一缺值按各单据缺值口径处理）；褶法取值同水洗唛（`韩褶公式 52折` / `倍数法`，即折数所在字段），加工单优先取快照、缺快照回落订单行 `processingInfo`。
+- 「尺寸」单元格禁止换行（`whitespace-nowrap`），列宽按 11pt 下 `3.2×2.6米` 的宽度给足（销售单 11%、加工单 12%、报价单 12%）；报价单尺寸值与水洗唛一致补上「米」。
+- 取值统一复用 `lib/wash-label-content.ts` 的 `washLabelSize` / `washLabelPleats`；`washLabelPleats` 兼容订单侧 `formulaText` 键名。
+- 判据：`frontend/admin-web/tests/unit/components/{SalesDoc,ProcessingDoc,QuotationDoc}.test.tsx`、`tests/unit/lib/wash-label-content.test.ts`、`tests/unit_ci_workflows/test_print_media_matrix_guard.py`（C5 列清单元组）。
+
 ### 终端工人报工页补齐分配批次与实际裁剪批次确认（2026-12-19，issue #10155）
 
 - `/b/report/`（report-h5，手持标签机 / 一体机加载的报工页）裁剪屏新增只读「分配批次：…」行（无派工批次时显示「未分配（请照卷上批次填写）」）；输入框标签改为「实际裁剪批次（默认按分配批次；实际用另一卷时改成实际批次再确认报工）」，默认仍预填分配批次、可改。
