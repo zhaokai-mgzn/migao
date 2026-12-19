@@ -447,7 +447,13 @@ public class ProductionScanService {
                     tenantId, partToken.getToken(), workerId));
             // issue #7845：这张唛**已经入库**（打包报工那一下 / 商家打包动作）⇒ 把「入库单 + 仓位 + 标签 +
             // 质检结论」摆回屏上（刷新、回退、重复扫同一张码都不丢卡片）。未入库 ⇒ null（不编造）。
-            view.put("finished_inbound", finishedGoodsService.completedInboundView(tenantId, partToken.getToken()));
+            // 🔴 issue #10139：成品入库卡 / 打印入库标签**只给打包工序工人**（绑定含打包，或本加工单做过
+            // 打包报工）。下料等其它工人扫到同件时不下发 —— 本套工序总览照旧全量可见（不按工序收窄）。
+            boolean packWorker = finishedGoodsService.isPackWorker(
+                    tenantId, po.getId(), workerId, workerOperations);
+            view.put("finished_inbound", packWorker
+                    ? finishedGoodsService.completedInboundView(tenantId, partToken.getToken())
+                    : null);
         }
         return view;
     }

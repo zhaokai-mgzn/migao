@@ -315,6 +315,8 @@ export interface ScanResolveResult {
   selections?: import('../utils/reportState').ReportSelectionSet[] | null
   /** 成品入库块（issue #8287；服务端 `ProductionScanService` 注入）—— 没有 = 本次扫码不涉及成品入库 */
   finished_inbound?: FinishedInboundView | null
+  /** 本件返工记录（issue #7973 / #10139；对照组「返工记录（布料）」块） */
+  rework_records?: import('../utils/reportState').ReworkRecord[] | null
 }
 
 /** POST /scan/complete 的 data：既有报工结果 + 一屏闭环（套号/部位/进度/下一道） */

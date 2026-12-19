@@ -18,6 +18,9 @@
  *    键还在，只是这一页的**菜单入口**不在本菜单里；
  * 2. 🔴 **fail-open**：读不到（网络 / 5xx / 非数组）或读到了空数组 ⇒ **按全开渲染**。
  *    把「开关没读到」变成「活干不了」是更坏的失败（工人手上那台设备是他的生产工具）；
+ *    🔴 **例外：`inspect`（质检）不 fail-open**（issue #10139，用户裁定「拥有质检权限的工人才能看到
+ *    质检模块」）：它是逐人授予的能力页（同时是服务端准入）⇒ 未显式读到这个键就**不显示**，
+ *    绝不因为配置没读到把质检放给所有工人；
  * 3. **显隐 ≠ 访问拦截**：菜单藏起来只是不显示入口，直接打开页面照旧可用（2026-09-29 用户裁定）。
  *
  * ## 无键的入口
@@ -95,8 +98,11 @@ export const REPRINT_PAGE_KEY = 'reprint'
  */
 export function visibleMenuKeys(pages: string[] | null | undefined, unread = false): Set<string> {
   const all = new Set<string>(Object.values(WORKER_MENU_KEYS))
-  if (unread) return all
-  if (!Array.isArray(pages) || pages.length === 0) return all
+  if (unread || !Array.isArray(pages) || pages.length === 0) {
+    // issue #10139：失败/空配置只放默认菜单类入口；质检（inspect）必须显式授予。
+    all.delete(WORKER_MENU_KEYS.inspect)
+    return all
+  }
   return new Set(pages.filter((key) => typeof key === 'string'))
 }
 

@@ -27,19 +27,23 @@ import {
   applyOverviewRefresh,
   applyScan,
   canReport,
+  canReportRework,
   formatClock,
+  hasReworkRecords,
   initialState,
   isLegacyScan,
   isQualityOperation,
   kindText,
   legacySelection,
   legacySets,
+  openReworkRecord,
   operationName,
   pickPosition,
   pickSet,
   progressText,
   qtyText,
   receiptLine,
+  reworkRecordRows,
   signedIn,
   titleText,
   tokensFromScanResult,
@@ -385,6 +389,51 @@ describe('报工成功后的本套工序只读刷新（issue #10022）', () => {
       new Date(2026, 11, 17, 12, 4, 0),
     )
     expect(applyOverviewRefresh(before, null)).toBe(before)
+  })
+})
+
+describe('件级返工记录（issue #10139）', () => {
+  test('没有 rework_records 键 ⇒ 不渲染区块（与「空列表」是两件事）', () => {
+    expect(hasReworkRecords(MAIN_VIEW)).toBe(false)
+    expect(hasReworkRecords({ ...MAIN_VIEW, rework_records: [] })).toBe(true)
+  })
+
+  test('未完结返工单（draft / in_progress）⇒ 不能再报返工；已完成 / 已取消 ⇒ 可以再报', () => {
+    const open = { ...MAIN_VIEW, rework_records: [{ rework_no: 'FG-1', status: 'draft' }] }
+    expect(openReworkRecord(open)?.rework_no).toBe('FG-1')
+    expect(canReportRework(open)).toBe(false)
+    const closed = { ...MAIN_VIEW, rework_records: [{ rework_no: 'FG-1', status: 'done' }] }
+    expect(openReworkRecord(closed)).toBeNull()
+    expect(canReportRework(closed)).toBe(true)
+    // 未定位到件（旧码降级）⇒ 不能报返工
+    expect(canReportRework(LEGACY_VIEW)).toBe(false)
+  })
+
+  test('记录行原样取服务端字段：工序 ×数量 / 时间 / 原因 / 单号·报工人·状态；缺值不编造', () => {
+    const rows = reworkRecordRows([
+      {
+        rework_no: 'FG-2',
+        logical_name: '车被',
+        qty: 2,
+        reason: '布面污渍',
+        status: 'draft',
+        worker_name: '李四',
+        created_at: '2026-12-19T09:30:00+08:00',
+      },
+      { rework_no: null, operation_name: '定型', qty: null, status: 'done' },
+    ])
+    expect(rows[0]).toMatchObject({
+      title: '车被 ×2',
+      time: '2026-12-19 09:30',
+      reason: '布面污渍',
+      meta: '返工单 FG-2 · 李四 · 待处理',
+    })
+    expect(rows[1]).toMatchObject({
+      title: '定型',
+      time: '',
+      reason: null,
+      meta: '已完成',
+    })
   })
 })
 

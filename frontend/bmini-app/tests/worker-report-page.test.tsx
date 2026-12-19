@@ -42,6 +42,7 @@ jest.mock('@tarojs/taro', () => {
 
 jest.mock('../src/services/workerService', () => ({
   fetchCurrentWorker: jest.fn(),
+  fetchWorkerPages: jest.fn(),
   // issue #8194：未登录**就地**登录（表单组件负责调它；本文件的用例不提交登录，但导出处必须存在）
   workerLogin: jest.fn(),
 }))
@@ -50,6 +51,9 @@ jest.mock('../src/services/workerService', () => ({
 jest.mock('../src/services/productionService', () => ({
   scanResolve: jest.fn(),
   completeByScan: jest.fn(),
+}))
+jest.mock('../src/services/workerReworkService', () => ({
+  reportRework: jest.fn(),
 }))
 
 // 成品入库标签（issue #8287）：送打印只经 `printRowsLabel`（行式标签通道）；
@@ -71,8 +75,9 @@ jest.mock('../src/utils/inbound/printCapability', () => ({
 
 import Taro from '@tarojs/taro'
 import WorkerReportPage from '../src/pages/worker/report/index'
-import { fetchCurrentWorker } from '../src/services/workerService'
+import { fetchCurrentWorker, fetchWorkerPages } from '../src/services/workerService'
 import { completeByScan, scanResolve } from '../src/services/productionService'
+import { reportRework } from '../src/services/workerReworkService'
 import { printRowsLabel } from '../src/utils/inbound/labelPrint'
 import { createPrintTransport } from '../src/utils/inbound/terminalTransport'
 import { probePrintCapability } from '../src/utils/inbound/printCapability'
@@ -117,8 +122,10 @@ const LEGACY_VIEW: ReportView = {
 }
 
 const mockFetchWorker = fetchCurrentWorker as jest.Mock
+const mockFetchPages = fetchWorkerPages as jest.Mock
 const mockResolve = scanResolve as jest.Mock
 const mockComplete = completeByScan as jest.Mock
+const mockReportRework = reportRework as jest.Mock
 const mockPrintRows = printRowsLabel as jest.Mock
 const mockCreateTransport = createPrintTransport as jest.Mock
 const mockProbe = probePrintCapability as jest.Mock
@@ -237,6 +244,11 @@ describe('扫码报工页（issue #7812）', () => {
     jest.clearAllMocks()
     delete (window as any).migaoTerminal
     ;(Taro as any).__clearStorage()
+    mockFetchPages.mockResolvedValue({ pages: ['report'], unread: false, unauthorized: false })
+    mockReportRework.mockResolvedValue({
+      success: true,
+      data: { rework_no: 'FG-0001', status: 'draft' },
+    })
     mockCreateTransport.mockResolvedValue({
       id: 'fake-rows',
       label: '测试打印机',
@@ -561,5 +573,100 @@ describe('扫码报工页（issue #7812）', () => {
     )
     // 成功卡的事实源是写回执：读面刷新不得把它清掉
     expect(screen.getByTestId('worker-report-success')).toBeTruthy()
+  })
+
+  it('⑬ 返工记录入口按 `rework` 页面键显隐；报返工在已定位到件时出现（issue #10139）', async () => {
+    mockFetchPages.mockResolvedValue({ pages: ['report', 'rework'], unread: false, unauthorized: false })
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({ success: true, data: { ...MAIN_VIEW, rework_records: [] } })
+    await scanByManual('ab12cd34')
+
+    const entry = await screen.findByTestId('worker-report-rework-entry')
+    expect(entry.textContent).toContain('返工记录')
+    fireEvent.click(entry)
+    expect(Taro.navigateTo).toHaveBeenCalledWith({ url: '/pages/worker/rework/index' })
+    expect(screen.getByTestId('worker-report-rework-action').textContent).toContain('报返工')
+    expect(screen.getByTestId('worker-report-rework-empty').textContent).toContain('本件没有返工记录')
+  })
+
+  it('⑬′ 没有 `rework` 键 ⇒ 不显示返工记录入口；报返工仍可用（任一工序工人都能报）', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({ success: true, data: { ...MAIN_VIEW, rework_records: [] } })
+    await scanByManual('ab12cd34')
+
+    await screen.findByTestId('worker-report-card')
+    expect(screen.queryByTestId('worker-report-rework-entry')).toBeNull()
+    expect(screen.getByTestId('worker-report-rework-action')).toBeTruthy()
+  })
+
+  it('⑬″ 件级返工记录原样展示；有未完结返工单 ⇒ 只显示状态与处理中，不再给报返工', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: {
+        ...MAIN_VIEW,
+        rework_records: [
+          {
+            rework_no: 'FG-0002',
+            logical_name: '车被',
+            qty: 2,
+            reason: '布面污渍',
+            status: 'draft',
+            worker_name: '李四',
+            created_at: '2026-12-19T09:30:00+08:00',
+          },
+        ],
+      },
+    })
+    await scanByManual('ab12cd34')
+
+    const records = await screen.findByTestId('worker-report-rework-records')
+    expect(records.textContent).toContain('车被 ×2')
+    expect(records.textContent).toContain('布面污渍')
+    expect(records.textContent).toContain('返工单 FG-0002')
+    expect(records.textContent).toContain('2026-12-19 09:30')
+    expect(screen.getByTestId('worker-report-rework-state').textContent).toBe('待处理')
+    expect(screen.getByTestId('worker-report-rework-blocked').textContent).toContain('返工处理中')
+    expect(screen.queryByTestId('worker-report-rework-action')).toBeNull()
+    expect(screen.getByTestId('worker-report-rework-open').textContent).toContain('返工单 FG-0002')
+  })
+
+  it('⑬‴ 报返工：说明必填；提交成功后重解析同一张码并显示返工已登记', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValueOnce({ success: true, data: { ...MAIN_VIEW, rework_records: [] } })
+    await scanByManual('ab12cd34')
+
+    fireEvent.click(await screen.findByTestId('worker-report-rework-action'))
+    fireEvent.click(screen.getByTestId('worker-report-rework-submit'))
+    expect(screen.getByTestId('worker-report-rework-error').textContent).toContain('要写明问题')
+    expect(mockReportRework).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByTestId('worker-report-rework-reason'), {
+      target: { value: '缝线开裂' },
+    })
+    mockResolve.mockResolvedValueOnce({
+      success: true,
+      data: {
+        ...MAIN_VIEW,
+        rework_records: [
+          {
+            rework_no: 'FG-0003',
+            logical_name: '车被',
+            qty: 11,
+            reason: '缝线开裂',
+            status: 'draft',
+            worker_name: '张三',
+            created_at: '2026-12-19T10:00:00+08:00',
+          },
+        ],
+      },
+    })
+    fireEvent.click(screen.getByTestId('worker-report-rework-submit'))
+
+    await waitFor(() => expect(mockReportRework).toHaveBeenCalledWith('ab12cd34', '缝线开裂'))
+    const records = await screen.findByTestId('worker-report-rework-records')
+    expect(records.textContent).toContain('缝线开裂')
+    expect(screen.getByText('返工已登记')).toBeTruthy()
+    expect(screen.queryByTestId('worker-report-rework-form')).toBeNull()
   })
 })

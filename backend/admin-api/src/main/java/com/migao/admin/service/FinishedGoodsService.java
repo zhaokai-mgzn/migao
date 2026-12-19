@@ -398,6 +398,27 @@ public class FinishedGoodsService {
     }
 
     /**
+     * 是否「打包工序工人」（issue #10139）—— 成品入库卡 / 打印入库标签的可见性判据。
+     *
+     * <p>两个来源任一成立：工人档案绑定的工序里有打包（逻辑名含 {@code PACK_OPERATION_KEYWORD}），
+     * 或者他在本加工单有打包报工记录（与 {@link #washLabelView} 的出库授权同一判据）。
+     * 两者都不成立 ⇒ 非打包工人（下料 / 裁剪 / 熨烫…），不给他看成品入库与打印入库标签。</p>
+     */
+    public boolean isPackWorker(Long tenantId, String processingOrderId, String workerId,
+                                List<String> workerOperations) {
+        if (workerOperations != null) {
+            for (String name : workerOperations) {
+                if (isPackOperation(name)) {
+                    return true;
+                }
+            }
+        }
+        return StringUtils.hasText(workerId)
+                && StringUtils.hasText(processingOrderId)
+                && workLogMapper.countPackerLogs(tenantId, processingOrderId, workerId) > 0;
+    }
+
+    /**
      * 入库块（页面「成品入库」卡片的**唯一**数据源）。
      *
      * <p>质检结论随块下发：打包工人要在报工时「确认质检结果」，而质检读面对他们不一定开放
