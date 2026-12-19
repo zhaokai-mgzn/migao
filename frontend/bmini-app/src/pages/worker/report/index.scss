@@ -507,7 +507,26 @@
 
   &__rework-actions {
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
+    align-items: stretch;
     gap: 12px;
+
+    /* Taro <Button> 默认是块级 + 左右 margin:auto（会竖排居中）；与手持 H5 `.wh5-q-actions` 同口径：
+       主按钮吃剩余宽度、取消按内容宽度，两个按钮同高（issue #10139 截图返工）。 */
+    .worker-report__primary {
+      flex: 1 1 auto;
+      width: auto;
+      margin: 0;
+      padding: 0 24px;
+      box-sizing: border-box;
+    }
+
+    .worker-report__ghost {
+      flex: 0 0 auto;
+      width: auto;
+      margin: 0;
+      padding: 0 28px;
+      box-sizing: border-box;
+    }
   }
 }
