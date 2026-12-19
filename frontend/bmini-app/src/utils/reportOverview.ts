@@ -15,7 +15,7 @@
  * 判据在 `tests/report-overview.test.ts`（纯函数，零 DOM）。
  */
 import { MISSING, qtyText, type ReportView } from './reportState'
-import { positionSpecRows, type PositionSpecRow } from './workerPositionSpec'
+import { positionSpecRows, type PositionSpecRow } from './workerPositionInfo'
 
 /** 一行工序（展示用；字段名与后端 `set_overview` 的工序行同名） */
 export interface OverviewOperationRow {

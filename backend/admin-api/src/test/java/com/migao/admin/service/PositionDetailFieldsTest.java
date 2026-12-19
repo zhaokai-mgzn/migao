@@ -113,7 +113,7 @@ class PositionDetailFieldsTest {
 
     /** Taro 报工页的「本部位生产信息」标签表（issue #10194，从旧 H5 迁移）。 */
     private static final Path TARO_SPEC_MODULE =
-            Path.of("..", "..", "frontend", "bmini-app", "src", "utils", "workerPositionSpec.ts");
+            Path.of("..", "..", "frontend", "bmini-app", "src", "utils", "workerPositionInfo.ts");
 
     private static final Pattern FRONTEND_SPEC_ARRAY =
             Pattern.compile("POSITION_SPEC_KEYS(?:\\s*:\\s*[^=\\n]+)?\\s*=\\s*\\[(.*?)\\n\\]", Pattern.DOTALL);

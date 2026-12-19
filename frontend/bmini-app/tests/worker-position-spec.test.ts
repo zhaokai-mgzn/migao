@@ -5,7 +5,7 @@
  * 旧 H5 的标签 / 格式化口径在 `report-h5/src/position-spec.mjs`；本文件钉 Taro 迁移后的**同一份**口径：
  * 有值才上屏、缺值整行不渲染、帘种 / 部位备注由其它位置承担而不重复；加工项走 `fee_combination_items`。
  */
-import { currentPositionSpecRows, positionSpecRows } from '../src/utils/workerPositionSpec'
+import { currentPositionSpecRows, positionSpecRows } from '../src/utils/workerPositionInfo'
 
 const POSITION = {
   product_name: '遮光窗帘',

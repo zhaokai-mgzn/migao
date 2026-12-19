@@ -110,7 +110,7 @@ import {
 } from '../../../utils/labels/finishedInbound'
 // 本套工序（全量只读展示，issue #10022）：形状归一在自己的纯函数里，页面只摆
 import { overviewGroups, overviewTotalCount } from '../../../utils/reportOverview'
-import { currentPositionSpecRows } from '../../../utils/workerPositionSpec'
+import { currentPositionSpecRows } from '../../../utils/workerPositionInfo'
 import { ROWS_LABEL_MISSING, renderRowsLabel } from '../../../utils/labels/rowsLabel'
 import { createH5CanvasFactory, SDK_UNAVAILABLE_HINT } from '../../../utils/inbound/labelPageKit'
 import { printRowsLabel } from '../../../utils/inbound/labelPrint'
