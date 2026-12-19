@@ -11,8 +11,8 @@ const captureMocks = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/print-capture', () => captureMocks)
 
-import PrintDocPreview, { measureSheets, paperCaptureHeightPx } from '@/components/orders/PrintDocPreview'
-import { printBodyFontPt, printContentInsetMm, printPageBoxMm, printUsableBoxMm } from '@/lib/print-media'
+import PrintDocPreview, { measureSheets } from '@/components/orders/PrintDocPreview'
+import { paperCaptureHeightPx, printBodyFontPt, printContentInsetMm, printPageBoxMm, printUsableBoxMm } from '@/lib/print-media'
 import { PRINT_TARGET_SPECS } from '@/lib/print-doc'
 
 /**

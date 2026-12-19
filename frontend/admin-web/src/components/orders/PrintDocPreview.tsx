@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui'
-import { printBodyFontPt, printContentInsetMm, printPageBoxMm, type PrintMediaId } from '@/lib/print-media'
+import { paperCaptureHeightPx, printBodyFontPt, printContentInsetMm, printPageBoxMm, type PrintMediaId } from '@/lib/print-media'
 import { captureNodeToPngBlob, copyPngToClipboard, downloadPng } from '@/lib/print-capture'
 import { extractApiErrorMessage } from '@/lib/api-error'
 import type { PrintBatchController, PrintTarget } from '@/lib/print-doc'
@@ -63,18 +63,6 @@ const PX_PER_MM = 96 / 25.4
 
 function round1(value: number): number {
   return Math.round(value * 10) / 10
-}
-
-/**
- * 「复制截图」的截取高度（issue #10169）：**正文实际高度 + 纸框上下内边距**。
- *
- * 纸框的 `minHeight` 是纸型整幅高度（A4 = 297mm）；报价单只占上半页时，整张纸截出来
- * 底部是大片空白（用户 2026-12-19 报障）。复制截图是给人看的图片（不是上纸），
- * 只截到正文 + 正常页边距即可。`contentHeightPx <= 0`（没量到）⇒ 0，调用方退回整框高度。
- */
-export function paperCaptureHeightPx(contentHeightPx: number, insetYMm: number): number {
-  if (!(contentHeightPx > 0)) return 0
-  return Math.ceil(contentHeightPx + insetYMm * 2 * PX_PER_MM)
 }
 
 /**
