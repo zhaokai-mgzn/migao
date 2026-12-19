@@ -525,6 +525,42 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     // 起算点自证：销售单纸面确实渲染出来了（上面几条不是「预览层是空的」的空跑）
     await expect(preview.locator('[data-testid="sales-sheet"]')).toBeVisible()
   })
+
+  // issue #10147：联合打印点「开始联合打印」/「下一张」即自动开印，不再停在「待出纸」要再点「打印这一张」
+  test('⑥ 联合打印：开始 / 下一张即自动开印（issue #10147）', async ({ page }) => {
+    await mockProductionPrintApi(page, { scanUrl: null, shortCode: null })
+    await page.goto(`/orders/${ORDER_ID}`)
+    await expect(page.getByTestId('order-print-entry')).toBeVisible()
+    await page.evaluate(() => {
+      const w = window as unknown as { __printCalls: number }
+      w.__printCalls = 0
+      const orig = window.print.bind(window)
+      window.print = () => {
+        w.__printCalls += 1
+        orig()
+      }
+    })
+    await page.getByTestId('order-print-entry').click()
+    await expect(page.getByTestId('print-preview')).toBeVisible()
+    await page.getByTestId('print-batch-entry').click()
+    await page.getByTestId('print-batch-toggle-all').click()
+    // 只要 HTML 打印通道的两张：报价单 + 加工单（销售单走 PDF、水洗唛另有通道）
+    await page.getByTestId('print-batch-doc-sales').click()
+    await page.getByTestId('print-batch-doc-labels').click()
+    await page.getByTestId('print-batch-start').click()
+    await expect(page.getByTestId('print-batch-progress')).toContainText('联合打印 1/2')
+    // 开始即自动开印第 1 张（报价单）——不点「打印这一张」
+    await page.waitForFunction(() => (window as unknown as { __printCalls: number }).__printCalls === 1)
+    await expect(page.getByTestId('print-batch-next')).toBeVisible()
+    await page.getByTestId('print-batch-next').click()
+    await expect(page.getByTestId('print-batch-progress')).toContainText('联合打印 2/2')
+    // 下一张（加工单）同样自动开印
+    await page.waitForFunction(() => (window as unknown as { __printCalls: number }).__printCalls === 2)
+    const targets = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('[data-print-target]')).map((el) => el.getAttribute('data-print-target')),
+    )
+    expect(targets).toContain('processing')
+  })
 })
 
 /**

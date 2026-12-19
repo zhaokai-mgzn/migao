@@ -640,16 +640,21 @@ describe('OrderDetailPage', () => {
       for (const t of ['quotation', 'sales', 'processing', 'labels']) {
         expect(screen.getByTestId(`print-batch-doc-${t}`)).toHaveAttribute('aria-checked', 'true')
       }
+      // 销售单走 PDF 通道（判据在别处）⇒ 这里只留 HTML 打印通道的三份，避免下一张自动开印时进 PDF 通道
+      await user.click(screen.getByTestId('print-batch-doc-sales'))
 
       await user.click(screen.getByTestId('print-batch-start'))
-      // 进度行：第 1/4 张 = 报价单（顺序 = 候选顺序，不是点击顺序）
-      expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 1/4')
+      // 进度行：第 1/3 张 = 报价单（顺序 = 候选顺序，不是点击顺序）
+      expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 1/3')
 
-      // 出纸 → 按钮变「下一张」→ 进度走到 2/4
-      await user.click(screen.getByTestId('print-preview-print'))
-      expect(printSpy).toHaveBeenCalledTimes(1)
-      await user.click(await screen.findByTestId('print-batch-next'))
-      expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 2/4')
+      // issue #10147：点「开始联合打印」即自动开印第 1 张（不用再点「打印这一张」），出纸后主按钮变「下一张」
+      await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1))
+      expect(await screen.findByTestId('print-batch-next')).toBeInTheDocument()
+      expect(screen.queryByTestId('print-preview-print')).toBeNull()
+      // 点「下一张」进入第 2 张（加工单）⇒ 同样自动开印
+      await user.click(screen.getByTestId('print-batch-next'))
+      expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 2/3')
+      await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(2))
 
       // 结束 ⇒ 离开逐张引导，回到普通打印
       await user.click(screen.getByTestId('print-batch-stop'))
@@ -663,6 +668,8 @@ describe('OrderDetailPage', () => {
   })
 
   it('联合打印逐张引导中可用打印站发送当前这一张，发送成功即记为已出纸（issue #9971）', async () => {
+    // issue #10147：有在线打印站时联合打印开始不自动弹浏览器对话框（走打印站手动发送）
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
     const onlineStation = {
       id: 5,
       name: '客服6电脑',
@@ -688,6 +695,9 @@ describe('OrderDetailPage', () => {
     await user.click(screen.getByTestId('print-batch-toggle-all'))
     await user.click(screen.getByTestId('print-batch-start'))
     expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 1/2')
+    // 在线打印站 ⇒ 不自动弹浏览器对话框（不抢打印站通道）；打印站入口出现 = 在线状态已上报
+    expect(await screen.findByTestId('print-station-picker')).toBeInTheDocument()
+    expect(printSpy).not.toHaveBeenCalled()
 
     // 逐张引导里打印站入口仍在（不是只在普通预览里才有）
     expect(await screen.findByTestId('print-station-picker')).toBeInTheDocument()
@@ -723,6 +733,7 @@ describe('OrderDetailPage', () => {
         mediaId: 'a4',
       }),
     )
+    printSpy.mockRestore()
   })
 
   it('派单后（面料单 outbound）：有「面料单」但**没有**水洗唛（issue #7891 裁定）', async () => {
@@ -1049,13 +1060,11 @@ describe('OrderDetailPage', () => {
       await user.click(screen.getByTestId('print-batch-toggle-all'))
       await user.click(screen.getByTestId('print-batch-start'))
       expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 1/2')
-      // 第 1 张 = 报价单（HTML 打印）
-      await user.click(screen.getByTestId('print-preview-print'))
-      expect(printSpy).toHaveBeenCalledTimes(1)
+      // 第 1 张 = 报价单（HTML 打印）：issue #10147 开始即自动开印
+      await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1))
       await user.click(await screen.findByTestId('print-batch-next'))
-      // 第 2 张 = 销售单：PDF 纸型仍取当前选择的 A4
+      // 第 2 张 = 销售单（PDF）：进入即自动开印，PDF 纸型仍取当前选择的 A4
       expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 2/2')
-      await user.click(await screen.findByTestId('print-preview-print'))
       await waitFor(() => expect(mockBuildPdfFromPngBlob).toHaveBeenCalledTimes(1))
       expect(mockBuildPdfFromPngBlob.mock.calls[0][1]).toBe('a4')
     } finally {

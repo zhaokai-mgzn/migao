@@ -437,6 +437,23 @@ export default function OrderDetailPage() {
     if (batchCurrent) selectPreview(batchCurrent)
   }, [batchCurrent, selectPreview])
 
+  /** 有在线打印站时联合打印不自动弹浏览器对话框（打印站走「打印站打印 → 选机 → 发送」，issue #9971/#10147） */
+  const [printStationAvailable, setPrintStationAvailable] = useState(false)
+
+  /**
+   * 联合打印逐张引导自动开印（issue #10147）：点「开始联合打印」/「下一张」进入某一张即开印
+   * （issue #7902 口径「第 i/N 张 → 直接出纸」）；出纸后主按钮变「下一张」，商家按纸型换纸再点。
+   */
+  const autoPrintTarget =
+    batch.stage === 'running' && !batch.fired && !printStationAvailable ? batch.current : null
+  useEffect(() => {
+    if (!autoPrintTarget) return
+    printDoc(autoPrintTarget)
+    batch.markFired()
+    // printDoc 每次渲染都是新引用（依赖它 ⇒ 每次渲染重复开印）；只跟「该开印的那一张」走
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoPrintTarget])
+
   // 联合打印逐张引导中「当前要打的那一张」（打印站通道的目标位 / 纸型跟着它走，issue #9971）
   const stationTarget = batch.stage === 'running' ? batch.current : previewTarget
 
@@ -828,6 +845,7 @@ export default function OrderDetailPage() {
                   docTarget={stationTarget ?? previewTarget}
                   orderId={order.id}
                   mediaId={printMediaOf(stationTarget ?? previewTarget)}
+                  onAvailableChange={setPrintStationAvailable}
                   onSent={() => {
                     // 打印站下发成功 = 这一张已出纸 ⇒ 主按钮变「下一张」（只动联合打印态）
                     if (batch.stage === 'running') batch.markFired()

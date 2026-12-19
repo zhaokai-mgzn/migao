@@ -28,6 +28,8 @@ interface PrintStationPickerProps {
   mediaId: string
   /** 任务已下发（status=dispatched）后回调 —— 联合打印据此把「当前这一张」记为已出纸（issue #9971） */
   onSent?: (job: PrintStationJobView) => void
+  /** 是否有在线可选打印站（≥1 台在线且有打印机）—— 联合打印据此决定要不要自动弹浏览器对话框（issue #10147） */
+  onAvailableChange?: (available: boolean) => void
 }
 
 export default function PrintStationPicker({
@@ -35,6 +37,7 @@ export default function PrintStationPicker({
   orderId,
   mediaId,
   onSent,
+  onAvailableChange,
 }: PrintStationPickerProps) {
   const [stations, setStations] = useState<PrintStationView[] | null>(null)
   const [selected, setSelected] = useState('')
@@ -53,16 +56,22 @@ export default function PrintStationPicker({
     printStationApi
       .list()
       .then((res) => {
-        if (alive) setStations(res.data?.data ?? [])
+        if (!alive) return
+        const list = res.data?.data ?? []
+        setStations(list)
+        onAvailableChange?.(list.some((station) => station.online && station.printers.length > 0))
       })
       .catch(() => {
         // 读不到（无权限/网络）⇒ 当作没有打印站：不打扰商家（原打印路径照常可用）
-        if (alive) setStations([])
+        if (alive) {
+          setStations([])
+          onAvailableChange?.(false)
+        }
       })
     return () => {
       alive = false
     }
-  }, [])
+  }, [onAvailableChange])
 
   const options = useMemo(
     () =>
