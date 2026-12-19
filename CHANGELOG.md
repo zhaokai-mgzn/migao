@@ -1,5 +1,13 @@
 # 变更日志
 
+### 三份打印单据补齐水洗唛全部信息：加工方式 / 特殊选项 / 行级备注 / 布料批次 / 套序 / 加工单号（2026-12-19，issue #10183）
+
+- 销售单：新增全宽补充子行「第N套/共M套 · 加工方式 · 备注（行级） · 布料批次（`—` 占位）」；抬头在单号后补「加工单号」（有加工单时）。
+- 报价单：每套新增「加工方式 / 行级备注 / 布料批次」补充子行（缺值不印、全空不出行）；抬头补「加工单号」。
+- 加工单 / 面料单：每套新增「加工方式 / 特殊选项」补充子行（与水洗唛同读加工单快照，快照缺则不印）。
+- 全部复用 `lib/wash-label-content.ts` 的 `washLabelCraftMode` / `washLabelSpecialOptions` / `washLabelRemark` / 新增 `washLabelBatchNo` / `washLabelSnapshotIndex`；销售单、报价单新增可选 `processingOrder` prop（订单详情与打印页已传入），用于加工单号与快照 `batchNo`。
+- 判据：`frontend/admin-web/tests/unit/components/{SalesDoc,ProcessingDoc,QuotationDoc}.test.tsx` 的「水洗唛信息上单据（issue #10183）」组、`doc-table-integrity-guard.test.tsx`。
+
 ### 目录外工序按自己的库内单位计件（2026-12-19，issue #10175）
 
 - 「工序单价」里商家自建工序（如下料、外帘配料；名字不在算料目录）带库内单位 米/折/幅/孔/套/卷 时，派工应做数量按该单位取算料键（米→用料米数、折→褶数…），不再一律按 1 计；「数量按 1 计」告警也不再误报（下料就是下料，不改名、不做别名映射）。

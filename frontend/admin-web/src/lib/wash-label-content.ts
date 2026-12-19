@@ -305,6 +305,26 @@ export function washLabelRemark(item?: ProcessingOrderItem | null): string {
   return typeof item?.remark === 'string' ? item.remark.trim() : ''
 }
 
+/** 布料批次（快照键 `batchNo`；issue #10183 起三份单据也用它）—— 缺值 ⇒ 空串，占位由单据决定 */
+export function washLabelBatchNo(item?: { batchNo?: unknown } | null): string {
+  return typeof item?.batchNo === 'string' ? item.batchNo.trim() : ''
+}
+
+/**
+ * 加工单快照行按 `itemId` 索引（= `order_items.id`）—— 三份单据 + 水洗唛**同一份**对齐逻辑。
+ * 对不上 / 无快照 ⇒ 调用方按各单据缺值口径处理（不猜、不编造）。
+ */
+export function washLabelSnapshotIndex(
+  items?: readonly ProcessingOrderItem[] | null,
+): Map<string, ProcessingOrderItem> {
+  const index = new Map<string, ProcessingOrderItem>()
+  for (const row of items ?? []) {
+    const id = (row as ProcessingOrderItem & { itemId?: string }).itemId
+    if (id) index.set(id, row)
+  }
+  return index
+}
+
 /**
  * **褶法** = 是否采用韩褶公式 + 韩褶的折数（**一个字段**，用户 2026-10-26 逐字
  * 「要体现出是否采用的韩褶公式以及韩褶的折数，用一个字段表示即可」）。

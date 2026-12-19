@@ -266,8 +266,10 @@ export default function PrintPage() {
     <div data-testid="print-page" data-print-target-page={target} className="bg-white print-doc">
       {/* 纸型规则只从介质矩阵来（本页不写 mm 字面量） */}
       <style>{printPageRule(media)}</style>
-      {target === 'quotation' && <QuotationDoc order={order} printTarget="quotation" inline />}
-      {target === 'sales' && <SalesDoc order={order} shipments={shipments} media={media} />}
+      {target === 'quotation' && (
+        <QuotationDoc order={order} processingOrder={processingOrder} printTarget="quotation" inline />
+      )}
+      {target === 'sales' && <SalesDoc order={order} shipments={shipments} media={media} processingOrder={processingOrder} />}
       {target === 'processing' && processingOrder && (
         <ProcessingDoc order={order} processingOrder={processingOrder} printTarget="processing" inline />
       )}

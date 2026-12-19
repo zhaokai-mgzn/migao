@@ -9,7 +9,13 @@ import { orderItemCurtainType, orderItemQuantity, orderItemSku } from '@/lib/ord
 // 加工费组合（= `processingItems[].name` 的集合，超高/超宽/倒幅就在里面）—— 取值口径唯一一份，issue #7833
 import { processingComboText } from '@/lib/processing-combo'
 // 水洗唛同源的「尺寸 / 褶法」取值口（issue #10166）：单据只渲染它的结果，不另写推导
-import { washLabelPleats, washLabelSize } from '@/lib/wash-label-content'
+import {
+  washLabelCraftMode,
+  washLabelPleats,
+  washLabelSize,
+  washLabelSnapshotIndex,
+  washLabelSpecialOptions,
+} from '@/lib/wash-label-content'
 // 纸面标题按**作业单两型**（issue #7891）：真值只有一份（`lib/processing-order.ts`），本组件不另写映射
 import { orderKindOf, workOrderDocTitleOf } from '@/lib/processing-order'
 import { printBodyFontPt, printContentInsetCss, printPageRule } from '@/lib/print-media'
@@ -176,21 +182,6 @@ export const NOT_COLLECTED = '未采集'
  */
 export const PROCESSING_DOC_NOT_COLLECTED_FIELDS: readonly string[] = []
 
-/**
- * 快照行 id 的读取口（与洗水码**同一口径**）：后端 `buildSnapshot` 无条件落 `itemId`
- * （= `order_items.id`），用它把**快照行**与订单商品行对齐；对不上 ⇒ 该行不猜（印 `—`）。
- */
-type SnapshotRow = ProcessingOrderItem & { itemId?: string }
-
-function snapshotIndex(processingOrder?: ProcessingOrder | null): Map<string, ProcessingOrderItem> {
-  const index = new Map<string, ProcessingOrderItem>()
-  for (const row of processingOrder?.items ?? []) {
-    const id = (row as SnapshotRow).itemId
-    if (id) index.set(id, row)
-  }
-  return index
-}
-
 /** 纸面取文本：非空串 / 有限数 ⇒ 原样；其余 ⇒ `fallback`（缺省 `—`，绝不静默留空） */
 export function paperText(value: unknown, fallback: string = MISSING): string {
   if (typeof value === 'string' && value.trim() !== '') return value.trim()
@@ -221,7 +212,8 @@ export default function ProcessingDoc({
   // 制单人 = 服务端真值（`orders.created_by_name`）；缺值 = 存量单 / 匿名下单（**不是**「没这个字段」）
   const creator = paperText(order.createdByName)
   // 批号 = 加工单**快照**行的 `batchNo`（按 `itemId` 与商品行对齐；对不上 ⇒ 该行不猜）
-  const snapshots = snapshotIndex(processingOrder)
+  // 快照行对齐（itemId）走 wash-label-content 的同一份实现（issue #10183）
+  const snapshots = washLabelSnapshotIndex(processingOrder?.items)
   const docNo = paperText(processingOrder?.processingOrderNo ?? order.orderNo)
   // 纸面标题按作业单两型（issue #7891）：成品帘 ⇒「加工单」、面料单 ⇒「面料单」；
   // 缺键 / null ⇒ 加工单（存量单口径 = `orderKindOf` 同一把尺，不在本组件另写映射）
@@ -394,6 +386,16 @@ function SetBlock({
   // 快照有褶法优先用快照，缺快照才回落到订单行 `processingInfo`（不编造）。
   const size = washLabelSize(item.width, item.height)
   const pleats = washLabelPleats(snapshot) || washLabelPleats(item.processingInfo)
+  // 水洗唛其余信息（issue #10183）：加工方式 / 特殊选项 —— 与水洗唛同读**加工单快照**
+  // （快照行不存在 ⇒ 不猜、不印；加工单是快照单据，不回落到订单侧现值）
+  const craftMode = washLabelCraftMode(snapshot)
+  const specialOptions = washLabelSpecialOptions(snapshot)
+  const washLines = [
+    craftMode ? `加工方式：${craftMode}` : '',
+    specialOptions ? `特殊选项：${specialOptions}` : '',
+  ]
+    .filter((line) => line !== '')
+    .join('\n')
   // 列名按本行的单位：有单位 ⇒ `用料(米)`，没采集到 ⇒ 只写 `用料`（**不编「米」**；issue #10024 改名）
   const quantityLabel = quantity.unit
     ? `${PROCESSING_DOC_COLUMNS[COL_QUANTITY]}(${quantity.unit})`
@@ -455,6 +457,14 @@ function SetBlock({
             <tr data-testid={`processing-doc-install-room-${index}`}>
               <DocTd colSpan={PROCESSING_DOC_COLUMNS.length} className="text-[0.85em] text-neutral-700">
                 安装位置：{installRoom}
+              </DocTd>
+            </tr>
+          )}
+          {/* 水洗唛补充信息（issue #10183）：加工方式 / 特殊选项；缺值不印 & 全空不出行 */}
+          {washLines !== '' && (
+            <tr data-testid={`processing-doc-wash-${index}`}>
+              <DocTd colSpan={PROCESSING_DOC_COLUMNS.length} className="text-[0.85em] text-neutral-700">
+                {washLines}
               </DocTd>
             </tr>
           )}

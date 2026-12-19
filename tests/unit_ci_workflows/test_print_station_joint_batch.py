@@ -77,7 +77,9 @@ def _picker_problems(code: str) -> list[str]:
 
 
 def _print_page_problems(code: str) -> list[str]:
-    if "<SalesDoc order={order} shipments={shipments} media={media} />" not in code:
+    # issue #10183：SalesDoc 多收了 processingOrder prop ⇒ 用「含 media={media}」的形态判，
+    # 不要求它以 ` />` 收尾（否则每加一个 prop 都要改锚点）。
+    if not re.search(r"<SalesDoc[^>]*\bmedia=\{media\}", code):
         return ["打印站打印页的 SalesDoc 没收到任务纸型 `media={media}`（A4 会按 241×140 版面出纸）"]
     return []
 
