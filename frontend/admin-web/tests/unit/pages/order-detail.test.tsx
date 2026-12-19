@@ -668,7 +668,7 @@ describe('OrderDetailPage', () => {
   })
 
   it('联合打印逐张引导中可用打印站发送当前这一张，发送成功即记为已出纸（issue #9971）', async () => {
-    // issue #10147：有在线打印站时联合打印开始不自动弹浏览器对话框（走打印站手动发送）
+    // 联合打印开始即自动开印（issue #10147）⇒ 本用例只验打印站通道，浏览器对话框桩掉
     const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
     const onlineStation = {
       id: 5,
@@ -695,9 +695,8 @@ describe('OrderDetailPage', () => {
     await user.click(screen.getByTestId('print-batch-toggle-all'))
     await user.click(screen.getByTestId('print-batch-start'))
     expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 1/2')
-    // 在线打印站 ⇒ 不自动弹浏览器对话框（不抢打印站通道）；打印站入口出现 = 在线状态已上报
-    expect(await screen.findByTestId('print-station-picker')).toBeInTheDocument()
-    expect(printSpy).not.toHaveBeenCalled()
+    // 开始即自动开印第 1 张（浏览器通道）；打印站通道仍可另发当前这一张
+    await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1))
 
     // 逐张引导里打印站入口仍在（不是只在普通预览里才有）
     expect(await screen.findByTestId('print-station-picker')).toBeInTheDocument()

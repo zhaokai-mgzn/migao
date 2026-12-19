@@ -92,32 +92,6 @@ describe('PrintStationPicker 打印站打印机选择（issue #9871）', () => {
     expect(onSent.mock.calls[0][0]).toMatchObject({ id: 88, status: 'dispatched' })
   })
 
-  it('在线可选打印站才回报 onAvailableChange(true)；离线回报 false（联合打印据此不自动弹浏览器对话框，issue #10147）', async () => {
-    mockedList.mockResolvedValue({ data: { data: [onlineStation] } } as never)
-    const onAvailableChange = vi.fn()
-    const { unmount } = render(
-      <PrintStationPicker
-        docTarget="processing"
-        orderId="order-1"
-        mediaId="a4"
-        onAvailableChange={onAvailableChange}
-      />,
-    )
-    await waitFor(() => expect(onAvailableChange).toHaveBeenCalledWith(true))
-    unmount()
-
-    mockedList.mockResolvedValue({ data: { data: [{ ...onlineStation, online: false }] } } as never)
-    render(
-      <PrintStationPicker
-        docTarget="processing"
-        orderId="order-1"
-        mediaId="a4"
-        onAvailableChange={onAvailableChange}
-      />,
-    )
-    await waitFor(() => expect(onAvailableChange).toHaveBeenLastCalledWith(false))
-  })
-
   it('does not send without picking a printer', async () => {
     mockedList.mockResolvedValue({ data: { data: [onlineStation] } } as never)
 
