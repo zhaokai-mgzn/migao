@@ -1,5 +1,12 @@
 # 变更日志
 
+### 工序单价改用「工序定义」真值源：删除工序不再留下残留单价行（2026-12-19，issue #10181）
+
+- 「工序单价」页改为一道逻辑工序一行、一口价（读 V249 工序定义表），不再从旧部位价目矩阵折叠取行；删除 / 停用工序会同时让对应单价行消失，原先「工序已删除」的残留行不再由新读面产出。
+- 旧 `production_operations` 仍保留为工人端快照名 / 数量引擎变体名的执行兼容镜像（新增 / 修改 / 删除时同步），历史加工单 / 工序实例 / 报工 / 计件快照不变；页面交互与响应字段保持兼容。
+- 单价仍区分「未定价（null）」与「定价 0 元」；改价只影响之后新生成的加工单，既有实例价不变。
+- 判据：`ProductionOperationDefinitionServiceTest`、`ProductionRoutingReadServiceDefinitionTest`、`tests/unit_ci_workflows/test_operation_definition_price_source_guard.py`、`SecurityConfigTest`（全上下文装配）。
+
 ### 三份打印单据补齐水洗唛全部信息：加工方式 / 特殊选项 / 行级备注 / 布料批次 / 套序 / 加工单号（2026-12-19，issue #10183）
 
 - 销售单：新增全宽补充子行「第N套/共M套 · 加工方式 · 备注（行级） · 布料批次（`—` 占位）」；抬头在单号后补「加工单号」（有加工单时）。

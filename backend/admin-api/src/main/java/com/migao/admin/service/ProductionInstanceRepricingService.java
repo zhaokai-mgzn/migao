@@ -91,6 +91,10 @@ public class ProductionInstanceRepricingService {
     private final ProductionOperationQueryService productionOperationQueryService;
     private final ProductionInstanceRepricingLogMapper repricingLogMapper;
 
+    /** 新工序定义真值源（V249，#10181）；空=旧单测装配走旧矩阵（生产装配必非空）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionOperationDefinitionService operationDefinitionService;
+
     /**
      * 「按当前价重算未定价实例」：只补 {@code NULL}，已有价（含 0）一律不动。
      *
@@ -227,8 +231,10 @@ public class ProductionInstanceRepricingService {
      */
     private Map<String, BigDecimal> currentMatrixPrices(Long tenantId) {
         Map<String, BigDecimal> prices = new HashMap<>();
-        for (ProductionOperationPosition row : ProductionOperationQueryService.collapseToLogical(
-                productionOperationQueryService.operationPositions(tenantId))) {
+        List<ProductionOperationPosition> rows = operationDefinitionService != null
+                ? operationDefinitionService.priceRows(tenantId)
+                : productionOperationQueryService.operationPositions(tenantId);
+        for (ProductionOperationPosition row : ProductionOperationQueryService.collapseToLogical(rows)) {
             prices.put(row.getLogicalName(), row.getUnitPrice());
         }
         return prices;

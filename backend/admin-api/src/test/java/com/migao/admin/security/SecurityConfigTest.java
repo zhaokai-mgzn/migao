@@ -232,6 +232,12 @@ class SecurityConfigTest {
     @MockBean
     private com.migao.admin.mapper.PrintStationJobMapper printStationJobMapper;
 
+    /** 工序定义真值源两张表（V249，#10174 / #10181）：本上下文关闭 MyBatis 自动配置，必须 mock。 */
+    @MockBean
+    private com.migao.admin.mapper.ProductionOperationDefinitionMapper productionOperationDefinitionMapper;
+    @MockBean
+    private com.migao.admin.mapper.ProductionOperationDefinitionVersionMapper productionOperationDefinitionVersionMapper;
+
     /**
      * 微信客服媒体归档（issue #9200）：同上（本上下文排除 MyBatis 自动配置 ⇒ mapper 必须顶替；
      * 未顶替时**整棵上下文起不来**，实测 59 条全 ERROR）。

@@ -13,6 +13,7 @@ import com.migao.admin.service.OrderShipmentService;
 import com.migao.admin.service.OrderStatusTransitions;
 import com.migao.admin.service.ProcessingOrderService;
 import com.migao.admin.service.ProductionOperationCommandService;
+import com.migao.admin.service.ProductionOperationDefinitionService;
 import com.migao.admin.service.ProductionOperationPositionCommandService;
 import com.migao.admin.service.ProductionOperationQueryService;
 import com.migao.admin.service.ProductionInstanceRepricingService;
@@ -177,6 +178,13 @@ public class ProductionController {
      */
     @org.springframework.beans.factory.annotation.Autowired
     private ProductionOperationPositionCommandService productionOperationPositionCommandService;
+
+    /**
+     * 新工序定义读 / 写面（V249，issue #10181）：生产装配下所有工序目录与价目端点走它；
+     * 保留字段注入（required=false）以不扩既有 standalone 测试装配（Spring 生产装配必非 null）。
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionOperationDefinitionService productionOperationDefinitionService;
 
     /**
      * 扫码解析 + 工序推断（切片 ①，issue #4698）。
@@ -746,8 +754,9 @@ public class ProductionController {
     @RequirePermission("production:view")
     public ApiResponse<Map<String, Object>> operationsCatalog(
             @RequestParam(name = "include_disabled", defaultValue = "false") boolean includeDisabled) {
-        return ApiResponse.success(
-                productionOperationQueryService.catalog(TenantContext.getTenantId(), includeDisabled));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.catalog(TenantContext.getTenantId(), includeDisabled)
+                : productionOperationQueryService.catalog(TenantContext.getTenantId(), includeDisabled));
     }
 
     /**
@@ -792,8 +801,9 @@ public class ProductionController {
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> updateOperation(@PathVariable String id,
                                                             @RequestBody Map<String, Object> body) {
-        return ApiResponse.success(productionOperationCommandService.update(
-                id, body, TenantContext.getTenantId()));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.update(id, body, TenantContext.getTenantId())
+                : productionOperationCommandService.update(id, body, TenantContext.getTenantId()));
     }
 
     /**
@@ -812,8 +822,9 @@ public class ProductionController {
     @DeleteMapping("/operations/{id}")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> deleteOperation(@PathVariable String id) {
-        return ApiResponse.success(
-                productionOperationCommandService.delete(id, TenantContext.getTenantId()));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.delete(id, TenantContext.getTenantId(), false)
+                : productionOperationCommandService.delete(id, TenantContext.getTenantId()));
     }
 
     /**
@@ -837,8 +848,9 @@ public class ProductionController {
     @DeleteMapping("/operations/{id}/detach-and-delete")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> detachAndDeleteOperation(@PathVariable String id) {
-        return ApiResponse.success(
-                productionOperationCommandService.deleteDetaching(id, TenantContext.getTenantId()));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.delete(id, TenantContext.getTenantId(), true)
+                : productionOperationCommandService.deleteDetaching(id, TenantContext.getTenantId()));
     }
 
     /**
@@ -856,7 +868,9 @@ public class ProductionController {
     @PostMapping("/operations")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> createOperation(@RequestBody Map<String, Object> body) {
-        return ApiResponse.success(productionOperationCommandService.create(body, TenantContext.getTenantId()));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.create(body, TenantContext.getTenantId())
+                : productionOperationCommandService.create(body, TenantContext.getTenantId()));
     }
 
     // ══════════════════════════ 工艺路线写面（issue #4308 P1）══════════════════════════
@@ -1128,8 +1142,9 @@ public class ProductionController {
     @PostMapping("/operation-positions")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> createOperationPosition(@RequestBody Map<String, Object> body) {
-        return ApiResponse.success(productionOperationPositionCommandService.create(
-                body, TenantContext.getTenantId()));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.createPriceRow(body, TenantContext.getTenantId())
+                : productionOperationPositionCommandService.create(body, TenantContext.getTenantId()));
     }
 
     /**
@@ -1164,8 +1179,9 @@ public class ProductionController {
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> updateOperationPosition(@PathVariable String id,
                                                                     @RequestBody Map<String, Object> body) {
-        return ApiResponse.success(productionOperationPositionCommandService.update(
-                id, body, TenantContext.getTenantId()));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.updatePrice(id, body, TenantContext.getTenantId())
+                : productionOperationPositionCommandService.update(id, body, TenantContext.getTenantId()));
     }
 
     /**
@@ -1181,8 +1197,9 @@ public class ProductionController {
     @DeleteMapping("/operation-positions/{id}")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> deleteOperationPosition(@PathVariable String id) {
-        return ApiResponse.success(productionOperationPositionCommandService.deleteOrphan(
-                id, TenantContext.getTenantId()));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.deletePriceRow(id, TenantContext.getTenantId())
+                : productionOperationPositionCommandService.deleteOrphan(id, TenantContext.getTenantId()));
     }
 
     /**

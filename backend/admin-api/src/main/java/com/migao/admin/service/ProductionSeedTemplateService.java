@@ -85,6 +85,10 @@ public class ProductionSeedTemplateService {
     /** 单价版本账（V55 口径「当前价 = 最新版本行」）——不补 ⇒ 模板套出来的工序在改价/追溯面没有价。 */
     private final ProductionOperationPriceVersionMapper priceVersionMapper;
 
+    /** 新工序定义真值源（V249，#10181）；字段注入保留既有测试直接 new 的装配。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionOperationDefinitionService operationDefinitionService;
+
     /** 规范主线（**10 道** = 9 道 + `打包`，issue #4529；**不含**工艺槽位）；
      * 与 {@code routing.py::ROUTE_MAINLINE_STEPS} 逐字同源。 */
     private static final List<String> ROUTE_MAINLINE_STEPS = List.of(
@@ -442,6 +446,10 @@ public class ProductionSeedTemplateService {
 
         // 旧两表**不再写入**（P2b 起它们已退场：活跃行由 V73 软删，消费真值源 = 新结构）
         newPositions.forEach(productionOperationPositionMapper::insert);
+        // 开租播种同时生成本轮新真值源（定义表）：否则新租户在 P1b 读面（）下一道工序都看不到。
+        if (operationDefinitionService != null) {
+            operationDefinitionService.ensureDefinitions(tenantId);
+        }
         newTemplates.forEach(productionRouteTemplateMapper::insert);
         newRules.forEach(productionRouteRuleMapper::insert);
         newCrafts.forEach(productionCraftMapper::insert);
