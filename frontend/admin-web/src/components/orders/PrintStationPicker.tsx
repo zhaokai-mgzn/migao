@@ -1,163 +1,94 @@
 'use client'
 
 /**
- * 打印站打印机选择（issue #9871）—— 打印预览的**可选增强**入口。
+ * 打印出纸位置选择（issue #10157）—— 一个下拉，按「本机（这台电脑）/ 远程打印站」分组。
  *
- * 带打印机的电脑上「生意管家终端」内置打印站在线时，它的打印机出现在这里；
- * 选中 + 发送 ⇒ `POST /api/admin/print-stations/jobs`（服务器沿 SSE 长连接推给打印站、
- * 由打印站静默出纸）。**原来的「打印」按钮（window.print() 系统对话框）完全不动**。
+ * 打印站 = 装在带打印机那台电脑上的「生意管家终端」（已配对一次；之后开机自启托盘常驻）。
+ * 「本机」只是**这台电脑上那台打印站**的标签（由配对关系自动认出，判不出来不猜），
+ * 不是第二道配对。没有打印站 / 无权限 ⇒ 本组件不渲染，原系统打印路径照常可用。
  *
- * 没有打印站 / 全离线 ⇒ 本组件**不渲染**（不占位、不摆空下拉、不去装样子）。
- * 调用方负责按权限门控（本组件自己会发 `GET /api/admin/print-stations`，该面要求 system:manage）。
+ * 本组件只负责「选」：选中即写入按单据+纸型的记忆（调用方 `onChange` 负责落盘），
+ * 真正的出纸由主「打印」按钮触发（系统打印 → 原链路；打印站 → 服务器下发静默出纸）。
  */
-import { useEffect, useMemo, useState } from 'react'
-import { toast } from 'sonner'
-import { Button } from '@/components/ui'
 import { SELECT_CONTROL } from '@/components/ui/Select'
-import { extractApiErrorMessage } from '@/lib/api-error'
+import type { PrintStationView } from '@/lib/api-print-stations'
 import {
-  printStationApi,
-  type PrintStationDocTarget,
-  type PrintStationJobView,
-  type PrintStationView,
-} from '@/lib/api-print-stations'
+  destinationValue,
+  parseDestinationValue,
+  type PrintDestination,
+} from '@/lib/print-destination'
 
 interface PrintStationPickerProps {
-  docTarget: PrintStationDocTarget
-  orderId: string
-  mediaId: string
-  /** 任务已下发（status=dispatched）后回调 —— 联合打印据此把「当前这一张」记为已出纸（issue #9971） */
-  onSent?: (job: PrintStationJobView) => void
+  stations: readonly PrintStationView[]
+  /** 本机（这台电脑）的打印站 id；判不出来 ⇒ `null` */
+  localStationId: number | null
+  value: PrintDestination
+  onChange: (dest: PrintDestination) => void
 }
 
 export default function PrintStationPicker({
-  docTarget,
-  orderId,
-  mediaId,
-  onSent,
+  stations,
+  localStationId,
+  value,
+  onChange,
 }: PrintStationPickerProps) {
-  const [stations, setStations] = useState<PrintStationView[] | null>(null)
-  const [selected, setSelected] = useState('')
-  const [sending, setSending] = useState(false)
-  const [notice, setNotice] = useState('')
-  // 默认收起（2026-12-16 界面简化）：只露出「打印站打印」入口，点开才出现打印机下拉 + 发送。
-  const [open, setOpen] = useState(false)
+  const local = localStationId !== null ? stations.find((station) => station.id === localStationId) : undefined
+  const remote = stations.filter((station) => station.id !== local?.id)
+  const hasLocalPrinters = (local?.printers ?? []).length > 0
+  const hasRemotePrinters = remote.some((station) => (station.printers ?? []).length > 0)
+  if (!hasLocalPrinters && !hasRemotePrinters) return null
 
-  // 换单据（联合打印逐张 / 预览切换）⇒ 上一张的「已发送」回执不再对应当前这张
-  useEffect(() => {
-    setNotice('')
-  }, [docTarget, orderId])
-
-  useEffect(() => {
-    let alive = true
-    printStationApi
-      .list()
-      .then((res) => {
-        if (alive) setStations(res.data?.data ?? [])
-      })
-      .catch(() => {
-        // 读不到（无权限/网络）⇒ 当作没有打印站：不打扰商家（原打印路径照常可用）
-        if (alive) setStations([])
-      })
-    return () => {
-      alive = false
-    }
-  }, [])
-
-  const options = useMemo(
-    () =>
-      (stations ?? []).flatMap((station) =>
-        station.online
-          ? station.printers.map((printer) => ({
-              value: `${station.id}::${printer.name}`,
-              label: `${printer.name} · ${station.name}`,
-              stationId: station.id,
-              stationName: station.name,
-              printerName: printer.name,
-            }))
-          : [],
-      ),
-    [stations],
-  )
-
-  if (!stations || options.length === 0) {
-    return null
-  }
-
-  const send = async () => {
-    const picked = options.find((option) => option.value === selected)
-    if (!picked) {
-      toast.error('请先选择一台打印站打印机')
-      return
-    }
-    setSending(true)
-    setNotice('')
-    try {
-      const res = await printStationApi.createJob({
-        stationId: picked.stationId,
-        printerName: picked.printerName,
-        docTarget,
-        orderId,
-        mediaId,
-      })
-      const job = res.data?.data
-      if (job?.status === 'dispatched') {
-        toast.success(`已发送到「${picked.stationName}」的 ${picked.printerName}，请到那台打印机取纸`)
-        setNotice(`已发送（任务 #${job.id}）`)
-        onSent?.(job)
-      } else {
-        toast.error(job?.errorMessage || '打印任务未下发')
-      }
-    } catch (error) {
-      toast.error(extractApiErrorMessage(error, '发送到打印站失败'))
-    } finally {
-      setSending(false)
-    }
-  }
+  // 记忆里的目标此刻不可用（离线 / 已撤销）⇒ 显示回退后的值，不摆一个选不中的空选项
+  const known =
+    value.kind === 'system' ||
+    stations.some(
+      (station) =>
+        station.id === value.stationId &&
+        station.online &&
+        (station.printers ?? []).some((printer) => printer.name === value.printerName),
+    )
+  const selectValue = known ? destinationValue(value) : 'system'
 
   return (
-    <span className="inline-flex flex-wrap items-center gap-1" data-testid="print-station-picker">
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={() => setOpen((value) => !value)}
-        aria-expanded={open}
-        data-testid="print-station-toggle"
-      >
-        打印站打印
-      </Button>
-      {open && (
-        <>
-          <select
-            value={selected}
-            onChange={(event) => setSelected(event.target.value)}
-            data-testid="print-station-select"
-            aria-label="选择打印站打印机"
-            className={SELECT_CONTROL}
-          >
-            <option value="">选择打印机…</option>
-            {options.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
+    <select
+      data-testid="print-station-select"
+      aria-label="选择打印机"
+      className={SELECT_CONTROL}
+      value={selectValue}
+      onChange={(event) => {
+        const next = parseDestinationValue(event.target.value, stations)
+        if (next) onChange(next)
+      }}
+    >
+      <optgroup label="本机（这台电脑）">
+        <option value="system">系统打印…（弹出系统面板）</option>
+        {local &&
+          (local.printers ?? []).map((printer) => (
+            <option
+              key={`${local.id}::${printer.name}`}
+              value={`station:${local.id}::${printer.name}`}
+              disabled={!local.online}
+            >
+              {printer.name} · 本机打印站{local.online ? '' : ' · 离线'}
+            </option>
+          ))}
+      </optgroup>
+      {hasRemotePrinters && (
+        <optgroup label="远程打印站">
+          {remote.flatMap((station) =>
+            (station.printers ?? []).map((printer) => (
+              <option
+                key={`${station.id}::${printer.name}`}
+                value={`station:${station.id}::${printer.name}`}
+                disabled={!station.online}
+              >
+                {printer.name} · {station.name}
+                {station.online ? '' : ' · 离线'}
               </option>
-            ))}
-          </select>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void send()}
-            loading={sending}
-            data-testid="print-station-send"
-          >
-            发送
-          </Button>
-        </>
+            )),
+          )}
+        </optgroup>
       )}
-      {notice && (
-        <span className="text-xs text-neutral-500" data-testid="print-station-notice">
-          {notice}
-        </span>
-      )}
-    </span>
+    </select>
   )
 }

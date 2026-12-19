@@ -17,6 +17,12 @@ import { Button, EmptyState, PageCard, PageHeader } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
 import { extractApiErrorMessage } from '@/lib/api-error'
 import { printStationApi, type PrintStationView } from '@/lib/api-print-stations'
+import {
+  getLocalStationId,
+  markPairingStarted,
+  maybeBindLocalStation,
+  setLocalStationId,
+} from '@/lib/print-station-local'
 
 export default function PrintStationsPage() {
   const [stations, setStations] = useState<PrintStationView[] | null>(null)
@@ -24,12 +30,16 @@ export default function PrintStationsPage() {
   const [loading, setLoading] = useState(false)
   const [pairCode, setPairCode] = useState<{ code: string; expiresAt: string } | null>(null)
   const [creating, setCreating] = useState(false)
+  const [localStationId, setLocalStationIdState] = useState<number | null>(() => getLocalStationId())
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
       const res = await printStationApi.list()
-      setStations(res.data?.data ?? [])
+      const list = res.data?.data ?? []
+      setStations(list)
+      // 终端用本机生成的配对码上线后，新出现的那一台自动认领为「这台电脑」的打印站
+      setLocalStationIdState(maybeBindLocalStation(list))
       setLoadFailed(false)
     } catch (error) {
       toast.error(extractApiErrorMessage(error, '加载打印站失败'))
@@ -44,12 +54,28 @@ export default function PrintStationsPage() {
     void load()
   }, [load])
 
+  // 配对码生成后，终端一上线（列表里多出打印站）就自动认领为「本机」并停止轮询（issue #10157）
+  useEffect(() => {
+    if (!pairCode || localStationId !== null) return
+    const expiresAt = Date.parse(pairCode.expiresAt)
+    const timer = window.setInterval(() => {
+      if (Number.isFinite(expiresAt) && Date.now() > expiresAt) {
+        window.clearInterval(timer)
+        return
+      }
+      void load()
+    }, 3000)
+    return () => window.clearInterval(timer)
+  }, [pairCode, localStationId, load])
+
   const createPairCode = async () => {
     setCreating(true)
     try {
       const res = await printStationApi.createPairCode()
       const data = res.data?.data
       if (data?.code) {
+        // 记下这次配对的起点：终端用这个码上线后，列表里新出现的那一台就是「这台电脑」的打印站
+        markPairingStarted((stations ?? []).map((station) => station.id))
         setPairCode(data)
         toast.success('配对码已生成')
       } else {
@@ -193,6 +219,14 @@ export default function PrintStationsPage() {
                       <div className="min-w-0 space-y-2">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span className="text-sm font-semibold text-neutral-900">{station.name}</span>
+                          {station.id === localStationId && (
+                            <span
+                              className="rounded-full bg-primary-50 px-2 py-0.5 text-[11px] font-medium text-primary-700"
+                              data-testid={`print-station-local-badge-${station.id}`}
+                            >
+                              这台电脑
+                            </span>
+                          )}
                           <span className="inline-flex items-center gap-1.5 text-xs text-neutral-500">
                             <span className={`h-1.5 w-1.5 rounded-full ${station.online ? 'bg-green-500' : 'bg-neutral-300'}`} aria-hidden />
                             {station.online ? '在线' : '离线'}
@@ -220,16 +254,42 @@ export default function PrintStationsPage() {
                         </div>
                       </div>
                     </div>
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      onClick={() => void revoke(station)}
-                      icon={<Trash2 className="w-4 h-4" />}
-                      className="self-start"
-                      data-testid={`print-station-revoke-${station.id}`}
-                    >
-                      撤销
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2 self-start">
+                      {station.id === localStationId ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setLocalStationId(null)
+                            setLocalStationIdState(null)
+                          }}
+                          data-testid={`print-station-clear-local-${station.id}`}
+                        >
+                          取消本机标记
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setLocalStationId(station.id)
+                            setLocalStationIdState(station.id)
+                          }}
+                          data-testid={`print-station-set-local-${station.id}`}
+                        >
+                          设为本机
+                        </Button>
+                      )}
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        onClick={() => void revoke(station)}
+                        icon={<Trash2 className="w-4 h-4" />}
+                        data-testid={`print-station-revoke-${station.id}`}
+                      >
+                        撤销
+                      </Button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -240,8 +300,8 @@ export default function PrintStationsPage() {
             <h2 className="text-base font-semibold text-neutral-900">添加打印站</h2>
             <ol className="mt-3 list-decimal space-y-2 pl-4 text-sm leading-6 text-neutral-600">
               <li>在带打印机的那台电脑上装好并打开「生意管家终端」。</li>
-              <li>点「生成配对码」，到终端顶栏「打印站」里输入。</li>
-              <li>配对成功后，这台打印站的打印机出现在左侧列表里。</li>
+              <li>在带打印机的那台电脑上点「生成配对码」，到这台电脑的终端顶栏「打印站」里输入。</li>
+              <li>配对成功后会自动记作这台电脑的打印站；在别的设备生成码时，可在左侧点「设为本机」。</li>
             </ol>
             <Button
               onClick={() => void createPairCode()}
