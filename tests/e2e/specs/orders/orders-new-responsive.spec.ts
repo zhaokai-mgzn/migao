@@ -104,6 +104,12 @@ async function openOrderNew(page: Page) {
   await page.evaluate(() => document.fonts.ready.then(() => null))
 }
 
+/** 卡片几何必须真的拿到（缺失时直接抛，避免把「元素没渲染」降级成「存在性断言」） */
+function requireBox(card: { title: string; box: Box | null }): Box {
+  if (!card.box) throw new Error(`${card.title} 卡片未渲染（geometry probe 找不到元素）`)
+  return card.box
+}
+
 const FIT_VIEWPORTS = [
   { width: 1440, height: 700 }, // 本机 1440×900 逻辑屏，扣浏览器 chrome 后的内容区
   { width: 1280, height: 720 },
@@ -128,19 +134,21 @@ for (const viewport of FIT_VIEWPORTS) {
       ).toBeLessThanOrEqual(g.viewport.height + 1)
 
       expect(g.cards.map((c) => c.title)).toEqual(['商品信息', '收货信息', '加急 / 到货日'])
-      for (const card of g.cards) {
-        expect(card.box, `${card.title} 卡片未渲染`).not.toBeNull()
-        expect(card.box!.top).toBeGreaterThanOrEqual(0)
-        expect(card.box!.bottom, `${card.title} 被顶出视口`).toBeLessThanOrEqual(g.viewport.height + 1)
+      const cardBoxes = g.cards.map(requireBox)
+      for (const [i, card] of g.cards.entries()) {
+        const box = cardBoxes[i]
+        expect(box.top).toBeGreaterThanOrEqual(0)
+        expect(box.bottom, `${card.title} 被顶出视口`).toBeLessThanOrEqual(g.viewport.height + 1)
       }
 
-      expect(g.bar, '吸底汇总条未渲染').not.toBeNull()
-      const maxCardBottom = Math.max(...g.cards.map((c) => c.box!.bottom))
+      if (!g.bar) throw new Error('吸底汇总条未渲染（geometry probe 找不到 fee-summary-bar）')
+      const bar = g.bar
+      const maxCardBottom = Math.max(...cardBoxes.map((box) => box.bottom))
       expect(
         maxCardBottom,
-        `卡片底部 ${maxCardBottom.toFixed(1)} 与吸底条顶部 ${g.bar!.top.toFixed(1)} 重叠 —— 底部字段会被盖住`,
-      ).toBeLessThanOrEqual(g.bar!.top + 1)
-      expect(g.bar!.bottom).toBeLessThanOrEqual(g.viewport.height + 1)
+        `卡片底部 ${maxCardBottom.toFixed(1)} 与吸底条顶部 ${bar.top.toFixed(1)} 重叠 —— 底部字段会被盖住`,
+      ).toBeLessThanOrEqual(bar.top + 1)
+      expect(bar.bottom).toBeLessThanOrEqual(g.viewport.height + 1)
 
       await expect(page.getByRole('button', { name: '提交订单' })).toBeVisible()
       await expect(page.getByRole('button', { name: '费用明细' })).toBeVisible()
@@ -160,17 +168,19 @@ test.describe('新增订单宽屏 @1920×1080（issue #10170）', () => {
     expect(g.scrollWidth).toBeLessThanOrEqual(g.viewport.width + 1)
     expect(g.scrollHeight).toBeLessThanOrEqual(g.viewport.height + 1)
 
-    expect(g.pageCard, 'page-card 未渲染').not.toBeNull()
-    expect(g.layout, '下单页主栅格未渲染').not.toBeNull()
+    if (!g.pageCard) throw new Error('page-card 未渲染（geometry probe 找不到 page-card）')
+    if (!g.layout) throw new Error('下单页主栅格未渲染（geometry probe 找不到 orders-new-layout）')
+    const pageCard = g.pageCard
+    const layout = g.layout
     // 旧版 `max-w-[1280px] mx-auto` 会把主栅格卡在 ≤1280；现在应大于 1280 并贴合 page-card 内宽
-    expect(g.layout!.width, '宽屏下主区未铺满（旧版固定 1280 的回归）').toBeGreaterThan(1280)
+    expect(layout.width, '宽屏下主区未铺满（旧版固定 1280 的回归）').toBeGreaterThan(1280)
     // page-card 边框 2px + 根容器内边距（2xl：p-5 = 20×2 = 40）⇒ 允许 ≤ 48
-    expect(g.pageCard!.width - g.layout!.width, '主栅格与 page-card 内宽不一致').toBeLessThanOrEqual(48)
+    expect(pageCard.width - layout.width, '主栅格与 page-card 内宽不一致').toBeLessThanOrEqual(48)
 
     const [products, receiver, urgency] = g.cards
-    const p = products.box!
-    const r = receiver.box!
-    const u = urgency.box!
+    const p = requireBox(products)
+    const r = requireBox(receiver)
+    const u = requireBox(urgency)
     // 左列：商品在上、加急在下；右列：收货信息；两列顶部对齐
     expect(Math.abs(p.left - u.left), '商品与加急不在同一列').toBeLessThanOrEqual(1)
     expect(Math.abs(p.top - r.top), '左右两栏顶部不对齐').toBeLessThanOrEqual(1)
@@ -179,8 +189,8 @@ test.describe('新增订单宽屏 @1920×1080（issue #10170）', () => {
     expect(r.width, '右栏应比左侧主列窄').toBeLessThan(p.width)
 
     // 宽屏下底部操作条仍停在视口底部
-    expect(g.bar, '吸底汇总条未渲染').not.toBeNull()
-    expect(g.bar!.bottom).toBeLessThanOrEqual(g.viewport.height + 1)
-    expect(g.bar!.bottom).toBeGreaterThan(g.viewport.height - 100)
+    if (!g.bar) throw new Error('吸底汇总条未渲染（geometry probe 找不到 fee-summary-bar）')
+    expect(g.bar.bottom).toBeLessThanOrEqual(g.viewport.height + 1)
+    expect(g.bar.bottom).toBeGreaterThan(g.viewport.height - 100)
   })
 })
