@@ -336,7 +336,8 @@ public class WorkerCuttingHeightService {
         return processingOrderSetMapper.selectCount(new LambdaQueryWrapper<ProcessingOrderSet>()
                 .in(ProcessingOrderSet::getProcessingOrderId, ids)
                 .eq(ProcessingOrderSet::getTenantId, tenantId)
-                .eq(ProcessingOrderSet::getDeleted, 0));
+                .eq(ProcessingOrderSet::getDeleted, 0)
+                .isNull(ProcessingOrderSet::getVoidedAt));
     }
 
     /** 品牌（{@code product_attributes.attr_key='brand'}）；查不到 ⇒ 该商品没有品牌行，页面显示「—」。 */

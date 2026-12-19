@@ -815,3 +815,153 @@ describe('扫码报工页（issue #7812）', () => {
     expect(screen.queryByTestId('worker-report-rework-form')).toBeNull()
   })
 })
+
+describe('扫码即自动报工（issue #10197，对齐终端 H5 #7845）', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+    ;(Taro as any).__clearStorage()
+    mockFetchPages.mockResolvedValue({ pages: ['report'], unread: false, unauthorized: false })
+    mockReportRework.mockResolvedValue({
+      success: true,
+      data: { rework_no: 'FG-0001', status: 'draft' },
+    })
+    mockCreateTransport.mockResolvedValue({
+      id: 'fake-rows',
+      label: '测试打印机',
+      print: jest.fn(),
+    })
+    mockPrintRows.mockResolvedValue({ ok: true, transportId: 'fake-rows', transportLabel: '测试打印机' })
+    mockProbe.mockReturnValue({
+      ok: true,
+      readyHint: '本机可打印：点「打印标签」选好打印机',
+      hint: '',
+    })
+  })
+
+  const BOUND_VIEW: ReportView = {
+    ...MAIN_VIEW,
+    operation: { ...MAIN_VIEW.operation!, determined_by: 'worker' },
+  }
+  const RECEIPT = {
+    success: true,
+    data: {
+      next_operation: null,
+      next_alternatives: [],
+      set_completed: true,
+      set_progress: null,
+      finished_inbound: null,
+    },
+  }
+
+  it('⑭ 绑定工序扫码 ⇒ 自动 POST 恰好一次，屏上说「已自动报工」且不再出报工按钮', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({ success: true, data: BOUND_VIEW })
+    mockComplete.mockResolvedValue(RECEIPT)
+    await scanByManual('ab12cd34')
+
+    await waitFor(() => expect(mockComplete).toHaveBeenCalledTimes(1))
+    expect(mockComplete).toHaveBeenCalledWith(
+      'ab12cd34',
+      'op-1',
+      expect.any(String),
+      expect.objectContaining({ qty: 11 }),
+      null,
+    )
+    expect((await screen.findByTestId('worker-report-receipt')).textContent).toContain('已自动报工')
+    expect((await screen.findByTestId('worker-report-success')).textContent).toContain('自动报工成功')
+    expect(screen.queryByTestId('worker-report-submit')).toBeNull()
+    expect(screen.queryByTestId('worker-report-worktype')).toBeNull()
+    expect(Taro.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: '已自动报工' }))
+  })
+
+  it('⑭-a 未绑定工序 ⇒ 零自动写，保留【报工】按钮等工人手点', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({ success: true, data: MAIN_VIEW })
+    mockComplete.mockResolvedValue(RECEIPT)
+    await scanByManual('ab12cd34')
+
+    expect(await screen.findByTestId('worker-report-submit')).toBeTruthy()
+    await waitFor(() => expect(mockComplete).not.toHaveBeenCalled())
+  })
+
+  it('⑭-b 已完成 / 已报过的码 ⇒ 零自动写（刷新 / 重复落地不重复计件）', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: { ...BOUND_VIEW, operation: null, completed: true },
+    })
+    mockComplete.mockResolvedValue(RECEIPT)
+    await scanByManual('ab12cd34')
+
+    expect(await screen.findByTestId('worker-report-no-operation')).toBeTruthy()
+    expect(mockComplete).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('worker-report-submit')).toBeNull()
+  })
+
+  it('⑭-c 裁剪批次缺失 ⇒ 零自动写 + 按钮禁用；填上批次后可手点且请求体带 batch_no', async () => {
+    await bootLoggedIn()
+    const needBatch: ReportView = {
+      ...BOUND_VIEW,
+      operation: { ...BOUND_VIEW.operation!, logical_name: '裁剪' },
+      batch_required: true,
+      batch_no: null,
+    }
+    mockResolve.mockResolvedValue({ success: true, data: needBatch })
+    mockComplete.mockResolvedValue(RECEIPT)
+    await scanByManual('ab12cd34')
+
+    const button = await screen.findByTestId('worker-report-submit')
+    expect((button as any).disabled).toBe(true)
+    expect(screen.getByTestId('worker-report-batch-gate').textContent).toContain('请先填批次号')
+    expect(mockComplete).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByTestId('worker-report-batch-input'), {
+      target: { value: 'PC-0009' },
+    })
+    await waitFor(() =>
+      expect((screen.getByTestId('worker-report-submit') as any).disabled).not.toBe(true))
+    fireEvent.click(screen.getByTestId('worker-report-submit'))
+    await waitFor(() => expect(mockComplete).toHaveBeenCalledTimes(1))
+    expect(mockComplete.mock.calls[0][3]).toEqual(expect.objectContaining({ batch_no: 'PC-0009' }))
+  })
+
+  it('⑭-d 派工预填批次 ⇒ 自动报工一次且请求体带预填 batch_no', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: { ...BOUND_VIEW, batch_required: true, batch_no: 'PC-PRE-1' },
+    })
+    mockComplete.mockResolvedValue(RECEIPT)
+    await scanByManual('ab12cd34')
+
+    await waitFor(() => expect(mockComplete).toHaveBeenCalledTimes(1))
+    expect(mockComplete.mock.calls[0][3]).toEqual(
+      expect.objectContaining({ batch_no: 'PC-PRE-1' }),
+    )
+  })
+
+  it('⑭-e 工人手动改工序（operationId）⇒ 不自动写，仍等工人确认【报工】', async () => {
+    await bootLoggedIn()
+    const pickView: ReportView = {
+      ...MAIN_VIEW,
+      operation: { ...MAIN_VIEW.operation!, determined_by: 'only' },
+      alternatives: [{ operation_id: 'op-2', logical_name: '定型' }],
+    }
+    mockResolve.mockResolvedValueOnce({ success: true, data: pickView })
+    await scanByManual('ab12cd34')
+
+    mockResolve.mockResolvedValueOnce({
+      success: true,
+      data: {
+        ...BOUND_VIEW,
+        operation: { operation_id: 'op-2', logical_name: '定型', determined_by: 'picked', qty: 11 },
+      },
+    })
+    mockComplete.mockResolvedValue(RECEIPT)
+    fireEvent.click(await screen.findByTestId('worker-report-choice-1'))
+
+    await waitFor(() => expect(mockResolve).toHaveBeenCalledTimes(2))
+    expect(await screen.findByTestId('worker-report-submit')).toBeTruthy()
+    expect(mockComplete).not.toHaveBeenCalled()
+  })
+})

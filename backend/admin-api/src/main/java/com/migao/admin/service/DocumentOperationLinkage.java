@@ -130,6 +130,7 @@ public class DocumentOperationLinkage {
                 .eq(ProcessingPositionOperation::getProcessingOrderId, po.getId())
                 .eq(ProcessingPositionOperation::getTenantId, tenantId)
                 .eq(ProcessingPositionOperation::getDeleted, 0)
+                .isNull(ProcessingPositionOperation::getVoidedAt)
                 .orderByAsc(ProcessingPositionOperation::getSeq);
         int completed = 0;
         for (ProcessingPositionOperation op : positionOperationMapper.selectList(q)) {

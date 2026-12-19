@@ -6,6 +6,12 @@
 - 当前部位显示在报工卡内；「本套工序」每个部位下也显示各自规格；同一部位在主卡已显示时不在本套工序重复；帘种由主卡单独的「帘种」行承担，不在规格块重复。
 - 旧 `/b/report/` H5 报工屏的同一块保持不变；Taro 报工页与 H5 的标签表由 `PositionDetailFieldsTest` 的键集守卫一起钉住。
 - 判据：`frontend/bmini-app/tests/worker-position-spec.test.ts`、`worker-report-page.test.tsx`、`report-overview.test.ts`、`backend/admin-api/src/test/java/com/migao/admin/service/PositionDetailFieldsTest.java`。
+### 小程序扫码报工页恢复「扫码即自动报工」，与终端页对齐批次确认（2026-12-20，issue #10197）
+
+- 小程序报工页（`pages/worker/report/index`）恢复终端 H5 `/b/report/` 的扫码即自动报工（#7845）：工人档案绑定工序唯一确定、非已完成、非质检、批次已可用时，扫码解析成功即自动提交一次，不再停在「正常 / 返工 / 报废 + 报工」按钮；未满足条件（未绑定 / 批次未填等）仍停在屏上由工人手点【报工】。
+- 自动报工的回执与成功卡写明「已自动报工」；不再把「自动记得账」显示成需要再点一次的手动报工。
+- 裁剪批次的 `batch_no` 随 `scan/complete` 真正提交（此前封装层丢弃 payload 里的 `batch_no`），并补上「要批次却未填 ⇒ 按钮禁用、不自动报工」门禁；派工预填批次也随请求发送。
+- 判据：`frontend/bmini-app/tests/worker-report-page.test.tsx`（自动提交恰好一次 / 未绑定零自动写 / 批次缺失门禁 / 预填批次提交）、`tests/report-state.test.ts`、`tests/production-report-idempotency.test.ts`、`tests/worker-report-auto-parity.test.ts`（小程序页 × 终端 H5 的 autoReportable 同源守卫）。
 
 ### 新增订单：收货信息置顶、主区改上下区块，工艺规格 / 加工项不再被两栏压挤（2026-12-19，issue #10189）
 
@@ -20,6 +26,13 @@
 - 加工单 / 面料单：每套新增「加工方式 / 特殊选项」补充子行（与水洗唛同读加工单快照，快照缺则不印）。
 - 全部复用 `lib/wash-label-content.ts` 的 `washLabelCraftMode` / `washLabelSpecialOptions` / `washLabelRemark` / 新增 `washLabelBatchNo` / `washLabelSnapshotIndex`；销售单、报价单新增可选 `processingOrder` prop（订单详情与打印页已传入），用于加工单号与快照 `batchNo`。
 - 判据：`frontend/admin-web/tests/unit/components/{SalesDoc,ProcessingDoc,QuotationDoc}.test.tsx` 的「水洗唛信息上单据（issue #10183）」组、`doc-table-integrity-guard.test.tsx`。
+
+### 管理员订单作废（2026-12-19，issue #10182）
+
+- 销售订单详情 / 列表新增「作废订单」（仅企业管理员可见，服务端同样强制校验管理员）：填写原因后取消订单，并把关联的加工单、套、工序实例、报工记录（计件工资凭证）、质检记录、返工单和受影响的计件结算单一并打上作废标记（`voided_at` / `voided_by` / `void_reason`），**只标记不删除**。
+- 作废数据只展示、不参与任何真实业务计算 / 衍生 / 操作：计件报表、工人计件、返工 / 质量成本、打包授权、待办 / 卡点、统计与报表等读面均排除作废数据；已作废订单的写操作一律拒绝（仅供查看）。
+- 作废时按既有取消口径回补库存 / 销量、记录退款流水并对称回补批次库存；受影响的「期间 × 工人」计件结算单同步作废（重算前须作废重开的既有口径不变）。
+- 判据：`OrderVoidServiceTest`、`ProductionPieceworkSummaryTest`（作废报工不参与计件）、`VoidOrderModal.test.tsx`、`order-detail.test.tsx`（管理员入口 / 非管理员看不到）。
 
 ### 目录外工序按自己的库内单位计件（2026-12-19，issue #10175）
 

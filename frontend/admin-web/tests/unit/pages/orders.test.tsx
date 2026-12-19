@@ -105,6 +105,7 @@ vi.mock('@/components/orders', () => ({
     </div>
     )
   },
+  VoidOrderModal: () => null,
   CloseOrderModal: ({ open, onClose, onConfirm }: any) => (
     open ? <div data-testid="modal" role="dialog"><button onClick={() => onConfirm('缺货')}>确认关闭</button></div> : null
   ),

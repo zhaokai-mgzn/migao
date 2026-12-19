@@ -22,6 +22,8 @@ export { default as OrderFeeBreakdown } from './OrderFeeBreakdown'
 export { default as LogisticsInfo } from './LogisticsInfo'
 export { default as LogisticsForm } from './LogisticsForm'
 export { default as CloseOrderModal } from './CloseOrderModal'
+// 订单作废（issue #10182，管理员专用）
+export { default as VoidOrderModal } from './VoidOrderModal'
 export { default as RefundOrderModal } from './RefundOrderModal'
 export { default as RemarkModal } from './RemarkModal'
 export { default as ProcessingOrderBlock } from './ProcessingOrderBlock'

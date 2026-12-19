@@ -139,6 +139,15 @@ public class OrderDetailResponse {
      */
     private String closeReason;
 
+    /** 订单作废时刻（V250，issue #10182）；null = 未作废。作废数据仅展示。 */
+    private OffsetDateTime voidedAt;
+
+    /** 订单作废人（users.id）。 */
+    private String voidedBy;
+
+    /** 订单作废原因。 */
+    private String voidReason;
+
     /**
      * 订单级**加急标记**（V120，issue #5177）。恒有值（列 `NOT NULL DEFAULT FALSE`）
      * ⇒ `false` 是**真值**（明确不加急），不是「未填」。

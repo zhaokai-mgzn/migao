@@ -201,6 +201,8 @@ public class ProductionReworkService {
         int amended = workLogMapper.update(null, new LambdaUpdateWrapper<ProductionWorkLog>()
                 .eq(ProductionWorkLog::getId, normalLog.getId())
                 .eq(ProductionWorkLog::getTenantId, tenantId)
+                .eq(ProductionWorkLog::getDeleted, 0)
+                .isNull(ProductionWorkLog::getVoidedAt)
                 .eq(ProductionWorkLog::getWorkType, "normal")
                 .set(ProductionWorkLog::getWorkType, "rework")
                 .set(ProductionWorkLog::getQualifiedQty, BigDecimal.ZERO));
@@ -259,6 +261,7 @@ public class ProductionReworkService {
                 .eq(ProductionWorkLog::getTenantId, tenantId)
                 .eq(ProductionWorkLog::getWorkType, "rework")
                 .eq(ProductionWorkLog::getDeleted, 0)
+                .isNull(ProductionWorkLog::getVoidedAt)
                 .orderByDesc(ProductionWorkLog::getCreatedAt));
         Map<String, Map<String, Object>> byOrder = new LinkedHashMap<>();
         Map<String, Map<String, Map<String, Object>>> opsByOrder = new LinkedHashMap<>();
@@ -316,6 +319,7 @@ public class ProductionReworkService {
                     .eq(ReworkOrder::getTenantId, tenantId)
                     .eq(ReworkOrder::getSource, ReworkOrderService.SOURCE_WORKER)
                     .eq(ReworkOrder::getDeleted, 0)
+                    .isNull(ReworkOrder::getVoidedAt)
                     .in(ReworkOrder::getProcessingOrderId, byOrder.keySet())
                     .orderByDesc(ReworkOrder::getCreatedAt));
             for (ReworkOrder rework : reworks) {
@@ -351,6 +355,7 @@ public class ProductionReworkService {
                 .eq(ReworkOrder::getTenantId, tenantId)
                 .eq(ReworkOrder::getSource, ReworkOrderService.SOURCE_WORKER)
                 .eq(ReworkOrder::getDeleted, 0)
+                .isNull(ReworkOrder::getVoidedAt)
                 .eq(ReworkOrder::getOrderItemId, orderItemId.trim())
                 .orderByDesc(ReworkOrder::getCreatedAt);
         if (StringUtils.hasText(setNo)) {
@@ -392,6 +397,7 @@ public class ProductionReworkService {
                 .eq(ReworkOrder::getTenantId, tenantId)
                 .eq(ReworkOrder::getSource, ReworkOrderService.SOURCE_WORKER)
                 .eq(ReworkOrder::getDeleted, 0)
+                .isNull(ReworkOrder::getVoidedAt)
                 .eq(ReworkOrder::getSetNo, op.getSetNo())
                 .eq(ReworkOrder::getOrderItemId, op.getOrderItemId())
                 .in(ReworkOrder::getStatus, OPEN_STATUSES)
@@ -459,6 +465,7 @@ public class ProductionReworkService {
                 .eq(ProductionWorkLog::getWorkerId, identity.workerId())
                 .eq(ProductionWorkLog::getWorkType, "normal")
                 .eq(ProductionWorkLog::getDeleted, 0)
+                .isNull(ProductionWorkLog::getVoidedAt)
                 .orderByDesc(ProductionWorkLog::getCreatedAt));
         if (logs.isEmpty()) {
             return null;
@@ -468,7 +475,8 @@ public class ProductionReworkService {
                 new LambdaQueryWrapper<ProcessingPositionOperation>()
                         .eq(ProcessingPositionOperation::getTenantId, tenantId)
                         .eq(ProcessingPositionOperation::getProcessingOrderId, processingOrderId)
-                        .eq(ProcessingPositionOperation::getDeleted, 0))) {
+                        .eq(ProcessingPositionOperation::getDeleted, 0)
+                        .isNull(ProcessingPositionOperation::getVoidedAt))) {
             opById.put(row.getId(), row);
         }
         for (ProductionWorkLog logRow : logs) {
@@ -513,6 +521,7 @@ public class ProductionReworkService {
                 .eq(ProductionWorkLog::getWorkerId, workerId)
                 .eq(ProductionWorkLog::getWorkType, "normal")
                 .eq(ProductionWorkLog::getDeleted, 0)
+                .isNull(ProductionWorkLog::getVoidedAt)
                 .orderByDesc(ProductionWorkLog::getCreatedAt)
                 .last("LIMIT 1"));
         return rows.isEmpty() ? null : rows.get(0);

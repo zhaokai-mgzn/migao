@@ -828,7 +828,11 @@ CREATE TABLE orders (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     deleted INTEGER DEFAULT 0,
     -- 来自 V233__add_order_external_no.sql（issue #9761）：追加在末位，与 ALTER 的追加位一致
-    external_order_no VARCHAR(64)                   -- 旧系统订单号（迁移导入幂等键）；NULL=非迁移单（存量/正常建单，不回填、不猜）
+    external_order_no VARCHAR(64),                  -- 旧系统订单号（迁移导入幂等键）；NULL=非迁移单（存量/正常建单，不回填、不猜）
+    -- 订单作废标记（V250，issue #10182）：仅管理员可作废；作废数据只展示，不参与计算/衍生/操作
+    voided_at TIMESTAMP WITH TIME ZONE,             -- NULL = 生效
+    voided_by VARCHAR(64),                          -- 作废人 users.id
+    void_reason TEXT                                -- 作废原因（必填，留痕）
 );
 
 -- 订单明细表
@@ -945,7 +949,11 @@ CREATE TABLE IF NOT EXISTS processing_orders (
     deleted INT DEFAULT 0,
     order_kind VARCHAR(16) NOT NULL DEFAULT 'processing',  -- 单据类型（V159，issue #7079）：processing 加工（成品帘；混合单也在这一档）/ outbound 出库（卖布单：快照每一行 saleForm=布料）；生成时冻结、存量行不回填。列位 = ALTER … ADD COLUMN 的追加位（与存量库列序逐位相同）
     processor_supplier_id VARCHAR(64),                      -- 外发承接方档案引用（V193，issue #7723）：NULL = 本厂自做 / 存量单；名称快照仍在 processor 列。列位 = ALTER ADD COLUMN 的追加位
-    outbound_completed_at TIMESTAMP WITH TIME ZONE         -- 出库完成时刻（V246，issue #10135）：与加工完成时刻分开；列位 = ALTER ADD COLUMN 的追加位
+    outbound_completed_at TIMESTAMP WITH TIME ZONE,        -- 出库完成时刻（V246，issue #10135）：与加工完成时刻分开；列位 = ALTER ADD COLUMN 的追加位
+    -- 订单作废联动标记（V250，issue #10182）
+    voided_at TIMESTAMP WITH TIME ZONE,
+    voided_by VARCHAR(64),
+    void_reason TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uk_processing_orders_active
     ON processing_orders (order_id)
@@ -1389,7 +1397,11 @@ CREATE TABLE IF NOT EXISTS processing_position_operations (
     started_at TIMESTAMP WITH TIME ZONE,             -- 开工时刻（C 模式预留）
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted INTEGER NOT NULL DEFAULT 0
+    deleted INTEGER NOT NULL DEFAULT 0,
+    -- 订单作废联动标记（V250，issue #10182）：作废后仅展示，不参与进度/计件/操作
+    voided_at TIMESTAMP WITH TIME ZONE,
+    voided_by VARCHAR(64),
+    void_reason TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_position_operations_po
     ON processing_position_operations (processing_order_id, position_name, seq)
@@ -1414,7 +1426,11 @@ CREATE TABLE IF NOT EXISTS processing_order_sets (
     position_item_ids JSONB NOT NULL DEFAULT '[]',   -- 本套的部位行 order_items.id 数组（有序）
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted INTEGER NOT NULL DEFAULT 0
+    deleted INTEGER NOT NULL DEFAULT 0,
+    -- 订单作废联动标记（V250，issue #10182）
+    voided_at TIMESTAMP WITH TIME ZONE,
+    voided_by VARCHAR(64),
+    void_reason TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uk_processing_order_sets_index
     ON processing_order_sets (tenant_id, processing_order_id, set_index)
@@ -1512,7 +1528,11 @@ CREATE TABLE IF NOT EXISTS production_work_logs (
     work_type VARCHAR(16) NOT NULL DEFAULT 'normal', -- 报工三态：normal/rework/scrap
     work_date DATE NOT NULL DEFAULT CURRENT_DATE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted INTEGER NOT NULL DEFAULT 0
+    deleted INTEGER NOT NULL DEFAULT 0,
+    -- 订单作废联动标记（V250，issue #10182）：作废后仅供展示，不参与计件/工资/质量成本等任何计算
+    voided_at TIMESTAMP WITH TIME ZONE,
+    voided_by VARCHAR(64),
+    void_reason TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_work_logs_po
     ON production_work_logs (processing_order_id, operation_id)
@@ -4317,7 +4337,11 @@ CREATE TABLE IF NOT EXISTS quality_inspections (
     reason_code VARCHAR(32),
     inspected_at TIMESTAMP WITH TIME ZONE NOT NULL,    -- 检验时刻（业务时钟单点 BusinessClock）
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted INTEGER NOT NULL DEFAULT 0
+    deleted INTEGER NOT NULL DEFAULT 0,
+    -- 订单作废联动标记（V250，issue #10182）
+    voided_at TIMESTAMP WITH TIME ZONE,
+    voided_by VARCHAR(64),
+    void_reason TEXT
 );
 -- 读面主路径 = 「这件成品帘的质检记录」（时间倒序；同件可多条 = 返工后重检，**无**唯一约束是有意的）
 CREATE INDEX IF NOT EXISTS idx_quality_inspections_item
@@ -4674,6 +4698,10 @@ CREATE TABLE IF NOT EXISTS rework_orders (
     set_id VARCHAR(64),
     set_no VARCHAR(64),
     position_name VARCHAR(128),
+    -- 订单作废联动标记（V250，issue #10182）
+    voided_at TIMESTAMP WITH TIME ZONE,
+    voided_by VARCHAR(64),
+    void_reason TEXT,
     CONSTRAINT ck_rework_orders_status CHECK (status IN ('draft', 'in_progress', 'done', 'cancelled')),
     CONSTRAINT ck_rework_orders_source CHECK (source IN ('after_sales', 'worker'))
 );
