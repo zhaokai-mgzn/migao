@@ -1344,7 +1344,7 @@
       "symbol": "markProcessingOrders",
       "form": "lambda_set",
       "params": "List<String> poIds, String orderId, Long tenantId, String actorId, String reason, OffsetDateTime now",
-      "anchor": ".set(ProcessingOrder::getStatus, STATUS_CANCELLED) .set(ProcessingOrder::getCancelledAt, now)"
+      "anchor": ".set(ProcessingOrder::getStatus, OrderStatusTransitions.CANCELLED) .set(ProcessingOrder::getCancelledAt, now)"
     }
   ],
   "bare_literal_baseline": {
