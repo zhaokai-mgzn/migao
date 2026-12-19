@@ -529,7 +529,8 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     expect(shot.ok).toBe(true)
     if (!shot.ok) return
     // 3 倍放大：整张 A4 ≈ 297mm × 96/25.4 × 3 ≈ 3368px；正文 + 上下 12mm 边距应明显更短
-    expect(shot.width).toBeGreaterThan(2400)
+    // 横向宽 = 210mm × 96/25.4 × 3 ≈ 2382px（不是销售单 241mm 的 2733px）
+    expect(shot.width).toBeGreaterThan(2300)
     expect(shot.height).toBeLessThan(fullPaperHeight * 3 * 0.85)
     // 正文（页脚温馨提示）接近图底：只剩 12mm 页边距，不再是大片空白
     expect(shot.bottomBlankRatio).toBeGreaterThanOrEqual(0)
