@@ -72,6 +72,8 @@ _MAP = "backend/admin-api/src/test/java/com/migao/admin/mapper/"
 #                         issue #5146）—— 夹具内部收口，故这三个类**不直接**出现 `PgCluster`，
 #                         这就是本表要**显式登记**的例外（不登记 = 判据②会把它判红）。
 REALDB_FILES: dict[str, str] = {
+    # issue #10181：工序定义真值源（V249）的 MyBatis 映射 / 版本账 / 兼容镜像 —— 只有真 PG 能验列名与 NULL 语义。
+    _SVC + "ProductionOperationDefinitionRealDbTest.java": "direct",
     # issue #10151：用料缺口视图（/api/admin/materials/shortage）取数面在真 PG 上
     # COUNT(*) / COUNT(DISTINCT) 返回 bigint（getObject ⇒ Long），修复前 RowMapper 强转
     # Integer 抛 ClassCastException ⇒ 端点恒 500；Mockito 单测绕开 RowMapper ⇒ 只有真 PG 能现形。

@@ -177,6 +177,10 @@ public class ProcessingOrderService {
     private ProcessingRouteResolver routeResolver;
     private ProcessingPositionPayloadBuilder positionPayloadBuilder;
 
+    /** 新工序定义真值源（V249，#10181）；字段注入保留 16 处直接 new 的测试装配。 */
+    @Autowired(required = false)
+    private ProductionOperationDefinitionService operationDefinitionService;
+
     private ProcessingRouteResolver routeResolver() {
         if (routeResolver == null) {
             routeResolver = new ProcessingRouteResolver(productionOperationQueryService);
@@ -187,7 +191,8 @@ public class ProcessingOrderService {
     private ProcessingPositionPayloadBuilder positionPayloadBuilder() {
         if (positionPayloadBuilder == null) {
             positionPayloadBuilder = new ProcessingPositionPayloadBuilder(
-                    productionOperationQueryService, productionOperationQtyClient);
+                    productionOperationQueryService, productionOperationQtyClient,
+                    operationDefinitionService);
         }
         return positionPayloadBuilder;
     }
