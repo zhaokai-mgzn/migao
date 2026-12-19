@@ -1,5 +1,12 @@
 # 变更日志
 
+### 裁高计算页扫码后自动报工（2026-12-19，issue #10149）
+
+- 裁高计算页（一体机 / 手持标签机共用）在工人档案绑定工序唯一确定时，扫码解析成功即自动提交一次报工，不再停在需要手点【完成】；未绑定 / 工序不确定 / 裁剪批次未填 / 已完成 / 质检工序仍保留【完成】按钮与原有失败提示（与报工页 #7845 同一套 autoReportable 判据）。
+- 裁高读面随工人绑定工序透传 `operation` / `completed` / `needs_selection`；自动报工请求仍只发 token（数量 / 工序 / 身份 / 幂等键全部沿用既有口径）。
+- 判据：`frontend/bmini-app/report-h5/tests/worker-h5-machine.test.mjs`（自动报工 / 不确定不自动 / 批次门禁）、`WorkerCuttingHeightServiceTest`、`WorkerProductionCuttingHeightTest`。
+
+
 ### 工人报工/质检页 UI 审查收口：返工表单按钮横排（2026-12-19，issue #10139）
 
 - 返工表单「提交返工 / 取消」改为与手持 H5 `.wh5-q-actions` 同形：主按钮吃剩余宽度、取消按内容宽度、两个按钮同高；修复 Taro Button 默认块级 + 居中 margin 导致两个按钮竖排堆叠的明显样式错乱。
