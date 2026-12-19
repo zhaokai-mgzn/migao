@@ -1066,7 +1066,9 @@ function OperationSection({
   // （后端 `OrderShipGuard.needsWork` = 含加工项 **或** 有卖布行 —— 与 assertProcessingCompletedBeforeShip
   // 「countCompleted==0 拦截」同一份），不再按 `processingItems` 单侧推。
   const needsWorkOrder = workOrderKindOf(order) !== null
-  const processingBlocked = needsWorkOrder && processingOrder?.status !== 'completed'
+  const processingBlocked = needsWorkOrder
+    && processingOrder?.status !== 'completed'
+    && processingOrder?.status !== 'outbound_completed'
   // 退款展示不再依赖 'refund' 状态：refundAmount > 0 即视为已退款（订单保持原状态）
   const refunded = (order.refundAmount ?? 0) > 0
   // 状态 chip 与列表页同一份口径（producing / packed 的展示分支都在 `lib/status-chip.ts`）

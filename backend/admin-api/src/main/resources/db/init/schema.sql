@@ -923,7 +923,7 @@ CREATE TABLE IF NOT EXISTS processing_orders (
     processing_order_no VARCHAR(32) NOT NULL,
     processor VARCHAR(128),
     expected_delivery_date DATE,
-    status VARCHAR(32) NOT NULL DEFAULT 'generated',  -- generated/issued/in_processing/completed/cancelled
+    status VARCHAR(32) NOT NULL DEFAULT 'generated',  -- generated/issued/in_processing/completed/outbound_completed/cancelled（outbound_completed = 出库完成，V246 / issue #10135）
     items_snapshot JSONB NOT NULL DEFAULT '[]',
     remark TEXT,
     template_version INT DEFAULT 1,
@@ -932,6 +932,7 @@ CREATE TABLE IF NOT EXISTS processing_orders (
     issued_at TIMESTAMP WITH TIME ZONE,
     in_processing_at TIMESTAMP WITH TIME ZONE,
     completed_at TIMESTAMP WITH TIME ZONE,
+    outbound_completed_at TIMESTAMP WITH TIME ZONE,  -- 出库完成时刻（V246，issue #10135）：与加工完成时刻分开
     cancelled_at TIMESTAMP WITH TIME ZONE,
     cancelled_reason TEXT,
     print_count INT DEFAULT 0,
@@ -948,7 +949,7 @@ CREATE TABLE IF NOT EXISTS processing_orders (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uk_processing_orders_active
     ON processing_orders (order_id)
-    WHERE deleted = 0 AND status IN ('generated', 'issued', 'in_processing', 'completed');
+    WHERE deleted = 0 AND status IN ('generated', 'issued', 'in_processing', 'completed', 'outbound_completed');
 CREATE INDEX IF NOT EXISTS idx_processing_orders_tenant_status
     ON processing_orders (tenant_id, status);
 CREATE UNIQUE INDEX IF NOT EXISTS uk_processing_orders_no

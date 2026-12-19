@@ -82,6 +82,7 @@
         "issuedAt": "issuedAt",
         "inProcessingAt": "inProcessingAt",
         "completedAt": "completedAt",
+        "outboundCompletedAt": "outboundCompletedAt",
         "cancelledAt": "cancelledAt",
         "cancelledReason": "cancelledReason",
         "printCount": "printCount",

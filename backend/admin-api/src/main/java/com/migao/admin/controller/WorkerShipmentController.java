@@ -128,6 +128,24 @@ public class WorkerShipmentController {
     }
 
     /**
+     * 整单出库完成（issue #10135）：成品出库单预览里的「出库完成」按钮。
+     *
+     * <p>POST /api/worker/shipment/orders/{orderId}/outbound-complete</p>
+     *
+     * <p>同一事务：成品在库行出库 + 成品出库单 → 订单 {@code → shipped} → 加工单
+     * {@code → outbound_completed}（出库完成终态）。不要求运单号 / 照片 / 实发明细。</p>
+     */
+    @PostMapping("/orders/{orderId}/outbound-complete")
+    public ApiResponse<Map<String, Object>> completeOutbound(
+            @PathVariable String orderId,
+            @RequestHeader(value = WorkerSessionService.SESSION_HEADER, required = false) String sessionId,
+            @RequestHeader(value = ClientRequestIdService.HEADER, required = false) String clientRequestId) {
+        WorkerIdentity identity = requireWorker(sessionId);
+        return ApiResponse.success(orderShipmentService.completeOutbound(
+                orderId, TenantContext.getTenantId(), clientRequestId, identity));
+    }
+
+    /**
      * 撤销打包：{@code packed → producing}（**必带理由** + 留痕；商家侧无此入口）。
      *
      * <p>POST /api/worker/shipment/orders/{orderId}/unpack body {@code {reason}}</p>

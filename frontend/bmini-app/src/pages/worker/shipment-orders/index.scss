@@ -315,6 +315,22 @@
     border-radius: $radius-full;
   }
 
+  &__label-complete {
+    width: auto;
+    flex: 0 0 auto;
+    padding: 0 28px;
+    height: 72px;
+    line-height: 72px;
+    font-size: 26px;
+    color: $bg-primary;
+    background: #16a34a;
+    border-radius: $radius-full;
+  }
+
+  &__label-actions .shipment-orders__label-complete {
+    margin-left: 16px;
+  }
+
   &__label-notice {
     display: block;
     margin-top: 16px;
