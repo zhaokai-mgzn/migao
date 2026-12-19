@@ -1,5 +1,11 @@
 # 变更日志
 
+### 裁高计算页扫码后自动报工（2026-12-19，issue #10149）
+
+- 裁高计算页（一体机 / 手持标签机共用）在工人档案绑定工序唯一确定时，扫码解析成功即自动提交一次报工，不再停在需要手点【完成】；未绑定 / 工序不确定 / 裁剪批次未填 / 已完成 / 质检工序仍保留【完成】按钮与原有失败提示（与报工页 #7845 同一套 autoReportable 判据）。
+- 裁高读面随工人绑定工序透传 `operation` / `completed` / `needs_selection`；自动报工请求仍只发 token（数量 / 工序 / 身份 / 幂等键全部沿用既有口径）。
+- 判据：`frontend/bmini-app/report-h5/tests/worker-h5-machine.test.mjs`（自动报工 / 不确定不自动 / 批次门禁）、`WorkerCuttingHeightServiceTest`、`WorkerProductionCuttingHeightTest`。
+
 ### 联合打印「开始联合打印 / 下一张」即自动开印（2026-12-19，issue #10147）
 
 - 修复联合打印点「开始联合打印」只停在「待出纸」、需再点一次「打印这一张」才开印的问题：进入任一张（开始 / 下一张）即开印（与 issue #7902 口径「第 i/N 张 → 直接出纸」一致），出纸后主按钮变「下一张」。
