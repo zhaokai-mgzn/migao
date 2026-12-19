@@ -148,7 +148,8 @@ processing_items
 | 包 | 内容 | 行为变化 | 验收 |
 |---|---|---|---|
 | **P0** | 本设计文档 + 领域词表 + 子任务边界（本文件） | 无 | PR 合并、用户可回溯 |
-| **P1** | 新表 `production_operation_definitions` / `_definition_versions`；回填；切工序目录/单价读面与写面；`operation-positions` 保留为投影；旧矩阵不再作为价源 | **修复删除残留根因**；页面能力不变；`NULL` 语义保留 | 逐租户对照；删除工序后价目/路由读面不再出现；旧测试按新真值源更新；注入式红证 |
+| **P1a** | 新表 `production_operation_definitions` / `_definition_versions` + V249 幂等回填（本 PR；旧运行面一字不读） | 无运行时变化 | 真库两遍幂等、逐租户对照、旧表零改写（issue #10174） |
+| **P1b** | 切工序目录/单价读面与写面；`operation-positions` 保留为投影；旧矩阵不再作为价源；切换前再跑一次幂等回填 | **修复删除残留根因**；页面能力不变；`NULL` 语义保留 | 逐项对照；删除工序后价目/路由读面不再出现；旧测试按新真值源更新；注入式红证 |
 | **P2** | `production_operation_conditions` / `production_special_options` / `production_route_template_operations` / `route_template_positions` / `processing_items.craft_id`；回填；路线解析接新表；条件/选项/路线写面切 ID；`操作-positions` / `rules` API 投影兼容 | 条件按 ID 匹配；选项价迁出；部位条件保留；路线集合按 ID | 旧规则与新条件等价性逐项对照；韩折/韩褶别名场景；删除工序级联；特殊选项价不丢 |
 | **P3** | 清旧表/旧列（positions / route_rules / routing_versions / 旧变体名读路径）；移除只在旧模型成立的硬编码映射 | 无新功能；旧路径不可达时显式失败 | 无消费者证据 + 全量行为对照 + 一个发布周期后清理 |
 | **P4** | 执行侧可选收口：实例增加 nullable `operation_id`；数量引擎按 `unit`/ID 而非变体名；移除兼容名解析器 | 新实例可追溯配置身份；历史仍只读 | 计件金额逐项对照；数量引擎口径回归 |
