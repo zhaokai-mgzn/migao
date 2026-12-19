@@ -42,7 +42,22 @@ _DDL = """
 CREATE TABLE tenants (id BIGINT PRIMARY KEY);
 INSERT INTO tenants VALUES (1);
 CREATE TABLE production_operation_definitions (
-    id VARCHAR(64) PRIMARY KEY, tenant_id BIGINT NOT NULL, name VARCHAR(64) NOT NULL, deleted INT NOT NULL DEFAULT 0
+    id VARCHAR(64) PRIMARY KEY, tenant_id BIGINT NOT NULL, name VARCHAR(64) NOT NULL,
+    group_name VARCHAR(16) NOT NULL DEFAULT '其他', unit VARCHAR(16) NOT NULL DEFAULT '米',
+    scope VARCHAR(16) NOT NULL DEFAULT 'position', unit_price NUMERIC(10,2),
+    is_start_marker BOOLEAN NOT NULL DEFAULT FALSE, sort_order INT NOT NULL DEFAULT 0,
+    status VARCHAR(16) NOT NULL DEFAULT 'active', source VARCHAR(16),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(), updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    deleted INT NOT NULL DEFAULT 0
+);
+CREATE TABLE production_operation_definition_versions (
+    id VARCHAR(64) PRIMARY KEY, tenant_id BIGINT NOT NULL, operation_id VARCHAR(64) NOT NULL,
+    name VARCHAR(64) NOT NULL, group_name VARCHAR(16) NOT NULL DEFAULT '其他',
+    unit VARCHAR(16) NOT NULL DEFAULT '米', scope VARCHAR(16) NOT NULL DEFAULT 'position',
+    unit_price NUMERIC(10,2), is_start_marker BOOLEAN NOT NULL DEFAULT FALSE,
+    sort_order INT NOT NULL DEFAULT 0, status VARCHAR(16) NOT NULL DEFAULT 'active',
+    source VARCHAR(16), created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    deleted INT NOT NULL DEFAULT 0
 );
 CREATE TABLE production_crafts (
     id VARCHAR(64) PRIMARY KEY, tenant_id BIGINT NOT NULL, name VARCHAR(64) NOT NULL,
@@ -50,8 +65,21 @@ CREATE TABLE production_crafts (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(), updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     deleted INT NOT NULL DEFAULT 0
 );
+CREATE TABLE processing_categories (
+    id VARCHAR(64) PRIMARY KEY, tenant_id BIGINT NOT NULL, name VARCHAR(128) NOT NULL,
+    sort_order INT DEFAULT 0, status VARCHAR(32) DEFAULT 'active',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(), updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    deleted INT DEFAULT 0
+);
+INSERT INTO processing_categories (id, tenant_id, name, deleted) VALUES ('cat-1', 1, '加工费', 0);
 CREATE TABLE processing_items (
-    id VARCHAR(64) PRIMARY KEY, tenant_id BIGINT NOT NULL, name VARCHAR(64) NOT NULL, deleted INT NOT NULL DEFAULT 0
+    id VARCHAR(64) PRIMARY KEY, tenant_id BIGINT NOT NULL, name VARCHAR(128) NOT NULL,
+    category_id VARCHAR(64) NOT NULL REFERENCES processing_categories(id),
+    unit VARCHAR(16) DEFAULT '米', min_quantity INTEGER DEFAULT 1, max_quantity INTEGER DEFAULT 999,
+    description TEXT, options JSONB DEFAULT '[]', processing_days INTEGER DEFAULT 1,
+    ai_recommended BOOLEAN DEFAULT true, status VARCHAR(32) DEFAULT 'active',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(), updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    deleted INT DEFAULT 0
 );
 CREATE TABLE production_route_rules (
     id VARCHAR(64) PRIMARY KEY, tenant_id BIGINT NOT NULL,
@@ -65,7 +93,7 @@ INSERT INTO production_operation_definitions VALUES
   ('def-hz',1,'韩褶',0),('def-scb',1,'上车布',0),('def-cs',1,'裁纱',0),
   ('def-dj',1,'打卷',0),('def-pl',1,'配料',0);
 INSERT INTO production_crafts (id, tenant_id, name, deleted) VALUES ('craft-hz',1,'韩褶',0);
-INSERT INTO processing_items VALUES ('item-pj',1,'拼接',0);
+INSERT INTO processing_items (id, tenant_id, name, category_id, deleted) VALUES ('item-pj',1,'拼接','cat-1',0);
 INSERT INTO production_route_rules
   (id, tenant_id, trigger_kind, trigger_value, position, action, operation, customer_unit_price, status, created_at, updated_at, deleted)
 VALUES
@@ -156,3 +184,30 @@ def test_real_db_backfill_ids_prices_idempotent_and_old_rules_untouched(psql):
     assert psql("SELECT count(*) FROM production_operation_conditions;") == "7"
     assert psql("SELECT count(*) FROM production_special_options;") == "2"
     assert _fingerprint(psql, "production_route_rules") == old_fp
+
+
+def test_real_db_backfills_missing_route_rule_targets(psql):
+    """测试库存量（2026-12-20）：旧规则的目标定义/加工项缺失时，迁移补建而不是整条链失败。
+
+    真值：迁移前 `production_route_rules` 有 3 条悬空规则（tenant 1 裁剪定义缺失；
+    tenant 46/48 processing_item 接高缺失），V252 必须让存量数据可迁移；不发明价格、不改旧规则。
+    """
+    psql(_DDL)
+    psql("INSERT INTO production_route_rules "
+         "(id, tenant_id, trigger_kind, trigger_value, position, action, operation, status, deleted) VALUES "
+         "('r-missing-op',1,'sales_form','full_roll',NULL,'insert','缺失工序', 'active',0),"
+         "('r-missing-item',1,'processing_item','缺失加工项',NULL,'insert','韩褶', 'active',0);")
+    psql(MIGRATION.read_text(encoding="utf-8"))
+
+    assert psql("SELECT count(*) FROM production_operation_definitions WHERE name = '缺失工序';") == "1"
+    assert psql("SELECT count(*) FROM production_operation_definition_versions v "
+                "JOIN production_operation_definitions d ON d.id = v.operation_id "
+                "WHERE d.name = '缺失工序';") == "1"
+    assert psql("SELECT count(*) FROM production_operation_definitions WHERE name = '缺失工序' AND unit_price IS NULL;") == "1"
+    item = psql("SELECT id || '|' || category_id || '|' || COALESCE(unit,'') FROM processing_items "
+                "WHERE name = '缺失加工项';")
+    assert item.startswith("pi-v252-") and item.endswith("|cat-1|米"), item
+    assert psql("SELECT count(*) FROM production_operation_conditions "
+                "WHERE operation_id = (SELECT id FROM production_operation_definitions WHERE name = '缺失工序');") == "1"
+    assert psql("SELECT count(*) FROM production_operation_conditions "
+                "WHERE processing_item_id = (SELECT id FROM processing_items WHERE name = '缺失加工项');") == "1"

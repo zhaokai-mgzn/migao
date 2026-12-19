@@ -298,3 +298,5 @@
 {"id":"1797706644.55826.11057","ts":"2026-12-19T18:57:24Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10207-route-template-craft-id","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797706865.61488.13149","ts":"2026-12-19T19:01:05Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10207-route-template-craft-id","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797707152.67708.3817","ts":"2026-12-19T19:05:52Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10207-route-template-craft-id","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797713542.87532.18220","ts":"2026-12-19T20:52:23Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10214-testenv-migration-resilience","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797713709.93833.7553","ts":"2026-12-19T20:55:09Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10214-testenv-migration-resilience","why":"--allow-package-heavy（命令行显式）"}

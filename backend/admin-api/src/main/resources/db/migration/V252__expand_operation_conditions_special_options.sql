@@ -71,6 +71,92 @@ SELECT 'pc-v252-' || md5(r.tenant_id::text || '|' || r.trigger_value),
  GROUP BY r.tenant_id, r.trigger_value
 ON CONFLICT (id) DO NOTHING;
 
+-- 旧规则也可能引用了工序库里已不存在的工序名（如 V186 的 sales_form remove 裁剪）。
+-- 条件表用 operation_id（FK）⇒ 为这些目标补一条**未定价**活跃定义，不发明价格、不改旧规则；
+-- 同时补一条版本账，保证「一租户一工序一当前价」的定义链完整。只补规则真正引用的逻辑名。
+INSERT INTO production_operation_definitions
+    (id, tenant_id, name, group_name, unit, scope, unit_price,
+     is_start_marker, sort_order, status, source, created_at, updated_at)
+SELECT 'od-v252-' || md5(r.tenant_id::text || '|' || r.operation),
+       r.tenant_id, r.operation, '其他', '米', 'position', NULL,
+       FALSE, 0, 'active', 'route_rules', NOW(), NOW()
+  FROM (
+        SELECT DISTINCT tenant_id, operation
+          FROM production_route_rules
+         WHERE deleted = 0 AND action IN ('insert', 'remove')
+           AND NULLIF(BTRIM(operation), '') IS NOT NULL
+       ) r
+ WHERE NOT EXISTS (
+       SELECT 1 FROM production_operation_definitions d
+        WHERE d.tenant_id = r.tenant_id AND d.name = r.operation
+   )
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO production_operation_definition_versions
+    (id, tenant_id, operation_id, name, group_name, unit, scope, unit_price,
+     is_start_marker, sort_order, status, source, created_at, deleted)
+SELECT 'odv-v252-' || md5(d.tenant_id::text || '|' || d.name),
+       d.tenant_id, d.id, d.name, d.group_name, d.unit, d.scope, d.unit_price,
+       d.is_start_marker, d.sort_order, d.status, d.source, NOW(), 0
+  FROM production_operation_definitions d
+ WHERE d.id LIKE 'od-v252-%' AND d.deleted = 0
+   AND NOT EXISTS (
+       SELECT 1 FROM production_operation_definition_versions v
+        WHERE v.operation_id = d.id AND v.deleted = 0
+   )
+ON CONFLICT (id) DO NOTHING;
+
+-- 旧 processing_item 规则引用的目录项可能已从加工项目录删除（测试库存量：接高）。
+-- 条件表用 processing_item_id（FK）⇒ 补一条**不发明价格/不猜测工艺**的活跃目录项；
+-- 分类优先取同租户「加工费」，没有活跃分类才补一个「加工费」分类。只补规则真正引用的名字。
+INSERT INTO processing_categories
+    (id, tenant_id, name, sort_order, status, created_at, updated_at, deleted)
+SELECT 'pcat-v252-' || md5(r.tenant_id::text),
+       r.tenant_id, '加工费', 0, 'active', NOW(), NOW(), 0
+  FROM (
+        SELECT DISTINCT r.tenant_id
+          FROM production_route_rules r
+         WHERE r.deleted = 0 AND r.action IN ('insert', 'remove')
+           AND r.trigger_kind IN ('processing_item')
+           AND NULLIF(BTRIM(r.trigger_value), '') IS NOT NULL
+           AND NOT EXISTS (
+               SELECT 1 FROM processing_items pi
+                WHERE pi.tenant_id = r.tenant_id AND pi.name = r.trigger_value
+           )
+       ) r
+ WHERE NOT EXISTS (
+       SELECT 1 FROM processing_categories c
+        WHERE c.tenant_id = r.tenant_id AND c.deleted = 0
+   )
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO processing_items
+    (id, tenant_id, name, category_id, unit, min_quantity, max_quantity,
+     options, processing_days, ai_recommended, status, created_at, updated_at, deleted)
+SELECT 'pi-v252-' || md5(r.tenant_id::text || '|' || r.trigger_value),
+       r.tenant_id, r.trigger_value, c.id,
+       '米', 1, 999, '[]'::jsonb, 1, FALSE, 'active', NOW(), NOW(), 0
+  FROM (
+        SELECT DISTINCT tenant_id, trigger_value
+          FROM production_route_rules
+         WHERE deleted = 0 AND action IN ('insert', 'remove')
+           AND trigger_kind IN ('processing_item')
+           AND NULLIF(BTRIM(trigger_value), '') IS NOT NULL
+       ) r
+  JOIN LATERAL (
+        SELECT c.id
+          FROM processing_categories c
+         WHERE c.tenant_id = r.tenant_id AND c.deleted = 0
+         ORDER BY CASE WHEN c.name = '加工费' THEN 0 ELSE 1 END,
+                  c.sort_order, c.id
+         LIMIT 1
+       ) c ON TRUE
+ WHERE NOT EXISTS (
+       SELECT 1 FROM processing_items pi
+        WHERE pi.tenant_id = r.tenant_id AND pi.name = r.trigger_value
+   )
+ON CONFLICT (id) DO NOTHING;
+
 -- 特殊选项：从 trigger_kind='option' 规则拆出。同名多行时取「最近更新的非空价」（与旧读面最后写入者胜同口径）；
 -- 对客价 NULL 原样保留（未定价 ≠ 0）。id 用租户 + 名称的稳定哈希，迁移/服务/sync 三处同式。
 INSERT INTO production_special_options

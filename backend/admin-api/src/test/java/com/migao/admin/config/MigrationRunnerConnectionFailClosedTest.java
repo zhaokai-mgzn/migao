@@ -234,6 +234,8 @@ class MigrationRunnerConnectionFailClosedTest {
         verify(jdbc).update(anyString(), eq(V91));
         // ③ **不重试**：坏 SQL 重试一万次还是坏的；只有连接类才退避重试
         verify(jdbc, times(1)).execute(contains("-- " + V90));
+        // ④ 失败迁移必须结束中止事务，否则后续迁移全报 25P02（测试环境 2026-12-20 实测连带失败）
+        verify(jdbc).execute("ROLLBACK");
         assertThat(appender.list)
                 .as("内容类失败不得被当成连接类去重试（那会把坏迁移重放 N 次并最终拒启动）")
                 .noneMatch(e -> formatted(e).contains("重试"));
