@@ -30,6 +30,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.ResultSet;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -589,5 +590,31 @@ class MaterialShortageServiceTest {
         assertThat(view.rowsTotal()).isZero();
         assertThat(view.rows()).isEmpty();
         assertThat(view.nonComparable()).isEqualTo(new com.migao.admin.dto.MaterialShortageViews.NonComparable(0, 0));
+    }
+
+    @Test
+    @DisplayName("🔴 取数 RowMapper：PG 的 COUNT(...) 是 bigint，getObject 返回 Long —— 不得强转 Integer（issue #10151）")
+    void rowMappersReadBigintCountsAsInt() throws Exception {
+        ResultSet rs = mock(ResultSet.class);
+        when(rs.getString("product_id")).thenReturn("p-1");
+        when(rs.getString("product_name")).thenReturn("布艺遮光帘");
+        when(rs.getBigDecimal("demand_qty")).thenReturn(new BigDecimal("12.5"));
+        // 真实 PG JDBC 形态：COUNT(*) → getObject() 返回 java.lang.Long；修复前强转 Integer 抛 ClassCastException
+        when(rs.getObject("demand_lines")).thenReturn(3L);
+        when(rs.getObject("order_count")).thenReturn(2L);
+        when(rs.getInt("demand_lines")).thenReturn(3);
+        when(rs.getInt("order_count")).thenReturn(2);
+
+        DemandRow demandRow = MaterialShortageService.demandMapper.mapRow(rs, 0);
+        assertThat(demandRow.demandLines()).isEqualTo(3);
+        assertThat(demandRow.orderCount()).isEqualTo(2);
+
+        ResultSet his = mock(ResultSet.class);
+        when(his.getObject("first_at")).thenReturn(LocalDate.of(2026, 1, 5));
+        when(his.getObject("last_at")).thenReturn(LocalDate.of(2026, 10, 4));
+        when(his.getObject("active_weeks")).thenReturn(5L);
+        when(his.getInt("active_weeks")).thenReturn(5);
+        var historyRow = MaterialShortageService.historyMapper.mapRow(his, 0);
+        assertThat(historyRow.activeWeeks()).isEqualTo(5);
     }
 }

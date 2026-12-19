@@ -72,6 +72,10 @@ _MAP = "backend/admin-api/src/test/java/com/migao/admin/mapper/"
 #                         issue #5146）—— 夹具内部收口，故这三个类**不直接**出现 `PgCluster`，
 #                         这就是本表要**显式登记**的例外（不登记 = 判据②会把它判红）。
 REALDB_FILES: dict[str, str] = {
+    # issue #10151：用料缺口视图（/api/admin/materials/shortage）取数面在真 PG 上
+    # COUNT(*) / COUNT(DISTINCT) 返回 bigint（getObject ⇒ Long），修复前 RowMapper 强转
+    # Integer 抛 ClassCastException ⇒ 端点恒 500；Mockito 单测绕开 RowMapper ⇒ 只有真 PG 能现形。
+    _SVC + "MaterialShortageServiceRealDbTest.java": "direct",
     # issue #6302：商品文本入参**长度准入**的类级元守卫 —— 真值源是**现取**的
     # `information_schema.columns.character_maximum_length`（真 PG 跑 `schema.sql` 终态后读），
     # 再与「DTO 字段台账」和「ProductService 写面收口上限」三方对账（列长度改了而收口没跟 ⇒
