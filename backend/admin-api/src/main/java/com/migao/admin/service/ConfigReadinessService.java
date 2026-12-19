@@ -134,6 +134,10 @@ public class ConfigReadinessService {
     private final ProductionRoutingReadService productionRoutingReadService;
     /** 工序库目录 + 工艺路线（**既有读面**）。 */
     private final ProductionOperationQueryService productionOperationQueryService;
+
+    /** 新工序定义真值源（V249，#10181）；字段注入保留既有直接 new 的测试装配。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionOperationDefinitionService productionOperationDefinitionService;
     /** 加工费组合 / 缺口（**既有读面**）。 */
     private final ProcessingFeeQueryService processingFeeQueryService;
     /** 加工项目录分页读面（**既有读面**：`total` / 启用数各取一次分页的 `total`）。 */
@@ -210,7 +214,9 @@ public class ConfigReadinessService {
     private Map<String, Object> operationsFacts(Long tenantId) {
         List<Map<String, Object>> positions =
                 productionRoutingReadService.operationPositions(tenantId);
-        Map<String, Object> catalog = productionOperationQueryService.catalog(tenantId);
+        Map<String, Object> catalog = productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.catalog(tenantId, false)
+                : productionOperationQueryService.catalog(tenantId);
         Set<String> pricedOperations = new LinkedHashSet<>();
         Set<String> referencedIds = new LinkedHashSet<>();
         int unpriced = 0;

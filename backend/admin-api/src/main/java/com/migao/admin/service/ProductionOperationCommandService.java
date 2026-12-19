@@ -83,6 +83,10 @@ public class ProductionOperationCommandService {
     private final ProductionRouteRuleMapper productionRouteRuleMapper;
     private final ProductionOperationQueryService productionOperationQueryService;
 
+    /** P2a 条件真值源（V252，#10206）：删工序级联软删规则后同步条件（空 = 直接 new 单测）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteConditionService productionRouteConditionService;
+
     /**
      * 更新工序（部分更新：只写 body 里出现的字段；未出现的字段保持原值）。
      *
@@ -678,6 +682,7 @@ public class ProductionOperationCommandService {
         if (deletedRules > 0) {
             log.info("删除工序一并软删适用条件: tenantId={}, operationId={}, rules={}",
                     tenantId, id, deletedRules);
+            if (productionRouteConditionService != null) productionRouteConditionService.sync(tenantId);
         }
         // 一键摘格：**先判护栏、后摘格** ⇒ 被拦时一格都不摘。写形态复用矩阵写面同一份
         // （`updatePriceAndApplicable`：不做 ⇒ 价强制清空，与「明确不做 ⇒ 不报价」同口径）。

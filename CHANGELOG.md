@@ -5,6 +5,12 @@
 - 小程序 Taro 报工页的报工回执对齐终端 H5 `afterComplete`：报完绑定工序且服务端没有下一道时，将 `worker_operation_state` 记为 `done`，屏上显示「你的工序是…：本件的这道已经做完，不用报工。」，不再误说成「本件没有可报的这道工序」；同时保留终端 H5 的 `order_completed` / `next_batch_*` 回执状态，成功后报工类型复位为「正常」。
 - 去掉 Taro 成功卡自造的「下一道：…」一行；回执行沿用终端 H5 的「本单工序都报完了 / 本套工序都报完了 / 待报工序」口径，仅在服务端确实给出时显示（#9851 后不按顺序推断下一道）。
 - 判据：`frontend/bmini-app/tests/report-state.test.ts`、`worker-report-page.test.tsx`、`worker-report-auto-parity.test.ts`（与 H5 `afterComplete` 的绑定工序状态同源）。
+### 工序单价改用「工序定义」真值源：删除工序不再留下残留单价行（2026-12-19，issue #10181）
+
+- 「工序单价」页改为一道逻辑工序一行、一口价（读 V249 工序定义表），不再从旧部位价目矩阵折叠取行；删除 / 停用工序会同时让对应单价行消失，原先「工序已删除」的残留行不再由新读面产出。
+- 旧 `production_operations` 仍保留为工人端快照名 / 数量引擎变体名的执行兼容镜像（新增 / 修改 / 删除时同步），历史加工单 / 工序实例 / 报工 / 计件快照不变；页面交互与响应字段保持兼容。
+- 单价仍区分「未定价（null）」与「定价 0 元」；改价只影响之后新生成的加工单，既有实例价不变。
+- 判据：`ProductionOperationDefinitionServiceTest`、`ProductionRoutingReadServiceDefinitionTest`、`tests/unit_ci_workflows/test_operation_definition_price_source_guard.py`、`SecurityConfigTest`（全上下文装配）。
 
 ### 报工详情页恢复「本部位生产信息」：工艺规格与加工费组合（2026-12-20，issue #10194）
 
@@ -19,11 +25,17 @@
 - 裁剪批次的 `batch_no` 随 `scan/complete` 真正提交（此前封装层丢弃 payload 里的 `batch_no`），并补上「要批次却未填 ⇒ 按钮禁用、不自动报工」门禁；派工预填批次也随请求发送。
 - 判据：`frontend/bmini-app/tests/worker-report-page.test.tsx`（自动提交恰好一次 / 未绑定零自动写 / 批次缺失门禁 / 预填批次提交）、`tests/report-state.test.ts`、`tests/production-report-idempotency.test.ts`、`tests/worker-report-auto-parity.test.ts`（小程序页 × 终端 H5 的 autoReportable 同源守卫）。
 
+### 新增订单：订单级备注沉到最下面（加急 / 到货日之后）（2026-12-19，issue #10192）
+
+- 订单级「备注」从收货信息卡移到主区最后一张「备注」卡（加急 / 到货日之后、吸底汇总条之前）；收货信息卡不再放备注（高度 238→177px），识别徽标、placeholder、行数、提交字段不变。
+- 1440×700 首屏仍完整展示收货信息 + 商品信息（商品信息底 576 / 吸底条顶 646）；整页高 971px，加急 / 到货日与备注需向下滚动；1920×1080 下四块与吸底条全部在视口内。
+- 判据：`tests/e2e/specs/orders/orders-new-responsive.spec.ts`（四卡顺序 / 备注沉底 / 首屏两模块）、`frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx` 判据 32（备注字段在最后一张卡、收货信息不再留备注）、快照重生成；用例 UI-162 / UI-163、OR-052。
+
 ### 新增订单：收货信息置顶、主区改上下区块，工艺规格 / 加工项不再被两栏压挤（2026-12-19，issue #10189）
 
-- 新增订单主区取消左右两栏，改为上下区块：收货信息 → 商品信息 → 加急 / 到货日，三块同宽铺满；1440×700 首屏完整展示收货信息 + 商品信息（用户确认只要这两个模块一屏即可；加急 / 到货日需纵向滚动到下方）。
-- 收货信息在宽屏横向铺开：姓名 / 手机 / 地址 / 安装小区同排，常用物流与备注并排；展开「工艺规格」时 5 个下拉不再被左栏压窄，「加工项」列表保持全宽（1440×700 实测工艺下拉 184px、加工项列表约 968px）。
-- 判据：`tests/e2e/specs/orders/orders-new-responsive.spec.ts`（上下区块 / 首屏两模块 / 工艺下拉 ≥160px / 加工项列表 ≥900px）、`frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx`（快照重生成）；用例 UI-161 / UI-162、OR-052。
+- 新增订单主区取消左右两栏，改为上下区块：收货信息 → 商品信息 → 加急 / 到货日（订单级备注后按 #10192 沉到最下面，成为第四块），同宽铺满；1440×700 首屏完整展示收货信息 + 商品信息（用户确认只要这两个模块一屏即可；加急 / 到货日需纵向滚动到下方）。
+- 收货信息在宽屏横向铺开：姓名 / 手机 / 地址 / 安装小区同排，常用物流在卡内铺开（原与备注并排，备注按 #10192 沉底）；展开「工艺规格」时 5 个下拉不再被左栏压窄，「加工项」列表保持全宽（1440×700 实测工艺下拉 184px、加工项列表约 968px）。
+- 判据：`tests/e2e/specs/orders/orders-new-responsive.spec.ts`（上下区块 / 首屏两模块 / 工艺下拉 ≥160px / 加工项列表 ≥900px）、`frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx`（快照重生成）；用例 UI-161 / UI-162、OR-052（备注置底见 #10192 条目）。
 
 ### 三份打印单据补齐水洗唛全部信息：加工方式 / 特殊选项 / 行级备注 / 布料批次 / 套序 / 加工单号（2026-12-19，issue #10183）
 

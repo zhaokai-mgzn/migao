@@ -1345,6 +1345,102 @@
       "form": "lambda_set",
       "params": "List<String> poIds, String orderId, Long tenantId, String actorId, String reason, OffsetDateTime now",
       "anchor": ".set(ProcessingOrder::getStatus, OrderStatusTransitions.CANCELLED) .set(ProcessingOrder::getCancelledAt, now)"
+    },
+    {
+      "table": "production_operation_definition_versions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
+      "symbol": "appendVersion",
+      "form": "builder",
+      "params": "ProductionOperationDefinition def",
+      "anchor": "ProductionOperationDefinitionVersion.builder() .tenantId(def.getTenantId()) .operationId"
+    },
+    {
+      "table": "production_operation_definitions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
+      "symbol": "definitionWithLegacy",
+      "form": "builder",
+      "params": "ProductionOperationDefinition def, ProductionOperation legacy, boolean takePrice",
+      "anchor": "ProductionOperationDefinition.builder() .id(def.getId()) .tenantId(def.getTenantId())"
+    },
+    {
+      "table": "production_operation_definitions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
+      "symbol": "ensureDefinitions",
+      "form": "builder",
+      "params": "Long tenantId",
+      "anchor": "ProductionOperationDefinition.builder() .tenantId(tenantId) .name(entry.getKey()"
+    },
+    {
+      "table": "production_operation_definitions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
+      "symbol": "persistDefinition",
+      "form": "lambda_set",
+      "params": "ProductionOperationDefinition def",
+      "anchor": ".set(ProductionOperationDefinition::getStatus, def.getStatus()) .set(ProductionOperationDefinition::getS"
+    },
+    {
+      "table": "production_operations",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
+      "symbol": "insertLegacyMirror",
+      "form": "builder",
+      "params": "ProductionOperationDefinition def, Long tenantId",
+      "anchor": "ProductionOperation.builder() .tenantId(tenantId) .name(def.getName()) ."
+    },
+    {
+      "table": "production_operations",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
+      "symbol": "mirrorLegacy",
+      "form": "lambda_set",
+      "params": "ProductionOperationDefinition def, Long tenantId",
+      "anchor": ".set(ProductionOperation::getStatus, def.getStatus()) .set(ProductionOperation::getSource, def.getSo"
+    },
+    {
+      "table": "production_operation_conditions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
+      "symbol": "sync",
+      "form": "lambda_set",
+      "params": "Long tenantId",
+      "anchor": ".set(ProductionOperationCondition::getStatus, status) .set(ProductionOperationCondition::getUpda"
+    },
+    {
+      "table": "production_operation_conditions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
+      "symbol": "sync",
+      "form": "builder",
+      "params": "Long tenantId",
+      "anchor": "ProductionOperationCondition.builder() .id(rule.getId()).tenantId(tenantId).operationId(operatio"
+    },
+    {
+      "table": "production_route_rules",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
+      "symbol": "legacyRules",
+      "form": "builder",
+      "params": "Long tenantId",
+      "anchor": "ProductionRouteRule.builder() .id(condition.getId()) .tenantId(tenantId)"
+    },
+    {
+      "table": "production_special_options",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
+      "symbol": "sync",
+      "form": "lambda_set",
+      "params": "Long tenantId",
+      "anchor": ".set(ProductionOption::getStatus, status) .set(ProductionOption::getSortOrder, 0)"
+    },
+    {
+      "table": "production_special_options",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
+      "symbol": "sync",
+      "form": "builder",
+      "params": "Long tenantId",
+      "anchor": "ProductionOption.builder() .id(optionId).tenantId(tenantId).name(entry.getKey()).unit"
+    },
+    {
+      "table": "production_crafts",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
+      "symbol": "sync",
+      "form": "builder",
+      "params": "Long tenantId",
+      "anchor": "ProductionCraft.builder() .id(craftId).tenantId(tenantId).name(rule.getTriggerValue())"
     }
   ],
   "bare_literal_baseline": {
@@ -2364,6 +2460,24 @@
       ]
     },
     "production_operation_definition_versions": {
+      "authority": "schema_check",
+      "file": "backend/admin-api/src/main/resources/db/init/schema.sql",
+      "symbol": "CHECK (status IN (…))",
+      "values": [
+        "active",
+        "disabled"
+      ]
+    },
+    "production_operation_conditions": {
+      "authority": "schema_check",
+      "file": "backend/admin-api/src/main/resources/db/init/schema.sql",
+      "symbol": "CHECK (status IN (…))",
+      "values": [
+        "active",
+        "disabled"
+      ]
+    },
+    "production_special_options": {
       "authority": "schema_check",
       "file": "backend/admin-api/src/main/resources/db/init/schema.sql",
       "symbol": "CHECK (status IN (…))",

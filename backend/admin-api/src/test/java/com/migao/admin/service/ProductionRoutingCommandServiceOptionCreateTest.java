@@ -83,6 +83,8 @@ class ProductionRoutingCommandServiceOptionCreateTest {
     private ProductionRouteSignalMapper productionRouteSignalMapper;
     @Mock
     private ProcessingItemMapper processingItemMapper;
+    @Mock
+    private ProductionRouteConditionService productionRouteConditionService;
 
     private ProductionRoutingCommandService service;
     /**
@@ -141,6 +143,44 @@ class ProductionRoutingCommandServiceOptionCreateTest {
         ArgumentCaptor<ProductionRouteRule> captor = ArgumentCaptor.forClass(ProductionRouteRule.class);
         verify(productionRouteRuleMapper).insert(captor.capture());
         return captor.getValue();
+    }
+
+    @Test
+    @DisplayName("PG-032 改特殊选项对客价后同事务同步 P2a 条件/选项真值源（#10206）")
+    void updateCustomerPriceSyncsConditionTruthSource() {
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "productionRouteConditionService", productionRouteConditionService);
+        ProductionRouteRule rule = ProductionRouteRule.builder()
+                .id("r-price").tenantId(TENANT).triggerKind("option").triggerValue("加流苏")
+                .action("insert").operation("三边").status("active").deleted(0).build();
+        lenient().when(productionRouteRuleMapper.selectById("r-price")).thenReturn(rule);
+        service.updateRuleCustomerUnitPrice("r-price", body("customer_unit_price", "8.00"), TENANT);
+        verify(productionRouteConditionService).sync(TENANT);
+    }
+
+    @Test
+    @DisplayName("PG-032 删条件规则后同事务同步 P2a 条件/选项真值源（#10206）")
+    void deleteRuleSyncsConditionTruthSource() {
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "productionRouteConditionService", productionRouteConditionService);
+        ProductionRouteRule rule = ProductionRouteRule.builder()
+                .id("r-del").tenantId(TENANT).triggerKind("option").triggerValue("加流苏")
+                .action("insert").operation("三边").status("active").deleted(0).build();
+        lenient().when(productionRouteRuleMapper.selectById("r-del")).thenReturn(rule);
+        lenient().when(productionRouteRuleMapper.markDeletedByIdAndTenant("r-del", TENANT)).thenReturn(1);
+        service.deleteRouteRule("r-del", TENANT);
+        verify(productionRouteConditionService).sync(TENANT);
+    }
+
+    // ── 正常路径 ──────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("PG-032 新建特殊选项后同事务同步 P2a 条件/选项真值源（#10206）")
+    void createOptionRuleSyncsConditionTruthSource() {
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "productionRouteConditionService", productionRouteConditionService);
+        service.createOptionRule(body("trigger_value", "加流苏", "operation", "三边"), TENANT);
+        verify(productionRouteConditionService).sync(TENANT);
     }
 
     // ── 正常路径 ──────────────────────────────────────────────────────────

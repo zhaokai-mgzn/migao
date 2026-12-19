@@ -75,6 +75,17 @@ public class ProductionRoutingReadService {
      */
     private static final String SCOPE_SET = "set";
 
+    /**
+     * 新工序定义读面（V249，#10181）：生产装配下替代旧矩阵取价读面；
+     * 显式 required=false 以保留既有直接 new 的单元测试装配（与 ProductionController 同款）。
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionOperationDefinitionService productionOperationDefinitionService;
+
+    /** P2a 条件真值源（V252，#10206）；空 = 既有直接 new 的单元测试装配走旧规则表。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteConditionService productionRouteConditionService;
+
     private final ProductionOperationPositionMapper productionOperationPositionMapper;
     private final ProductionRouteRuleMapper productionRouteRuleMapper;
     /**
@@ -145,6 +156,9 @@ public class ProductionRoutingReadService {
      *         变体查不到 ⇒ 5 键全 `null`（**不猜**）
      */
     public List<Map<String, Object>> operationPositions(Long tenantId) {
+        if (productionOperationDefinitionService != null) {
+            return productionOperationDefinitionService.operationPositions(tenantId);
+        }
         List<ProductionOperationPosition> rows = productionOperationPositionMapper.selectList(
                 new LambdaQueryWrapper<ProductionOperationPosition>()
                         .eq(ProductionOperationPosition::getTenantId, tenantId)
@@ -197,7 +211,9 @@ public class ProductionRoutingReadService {
         List<Map<String, Object>> rows = operationPositions(tenantId);
         // 交付工序集合 = **工序库**的 `scope='set'` 行（归一为逻辑名 —— 与矩阵行键同一把尺）。
         // 一次取回、循环内复用（与 operationPositions 同一份目录读面，避免 N+1）。
-        Map<String, Map<String, Object>> catalog = productionOperationQueryService.operationsByName(tenantId);
+        Map<String, Map<String, Object>> catalog = productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.definitionsByName(tenantId)
+                : productionOperationQueryService.operationsByName(tenantId);
         Map<String, Map<String, Object>> deliveryCatalog = new LinkedHashMap<>();
         for (Map.Entry<String, Map<String, Object>> entry : catalog.entrySet()) {
             if (SCOPE_SET.equals(entry.getValue().get("scope"))) {
@@ -364,12 +380,19 @@ public class ProductionRoutingReadService {
      * @return 读面键见 {@link #ruleView}；规则之间无优先级（issue #9851），按 id 稳定排序只为响应可复现
      */
     public List<Map<String, Object>> routeRules(Long tenantId) {
-        List<ProductionRouteRule> rows = productionRouteRuleMapper.selectList(
-                new LambdaQueryWrapper<ProductionRouteRule>()
-                        .eq(ProductionRouteRule::getTenantId, tenantId)
-                        .eq(ProductionRouteRule::getDeleted, 0)
-                        .eq(ProductionRouteRule::getStatus, "active")
-                        .in(ProductionRouteRule::getAction, ROUTE_ACTIONS));
+        List<ProductionRouteRule> rows;
+        if (productionRouteConditionService != null) {
+            rows = productionRouteConditionService.legacyRules(tenantId).stream()
+                    .filter(row -> ROUTE_ACTIONS.contains(row.getAction()))
+                    .toList();
+        } else {
+            rows = productionRouteRuleMapper.selectList(
+                    new LambdaQueryWrapper<ProductionRouteRule>()
+                            .eq(ProductionRouteRule::getTenantId, tenantId)
+                            .eq(ProductionRouteRule::getDeleted, 0)
+                            .eq(ProductionRouteRule::getStatus, "active")
+                            .in(ProductionRouteRule::getAction, ROUTE_ACTIONS));
+        }
         List<ProductionRouteRule> ordered = rows == null ? new ArrayList<>() : new ArrayList<>(rows);
         ordered.sort(Comparator.comparing(row -> row.getId() == null ? "" : row.getId()));
         List<Map<String, Object>> items = new ArrayList<>();

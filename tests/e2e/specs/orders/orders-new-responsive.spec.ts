@@ -1,4 +1,4 @@
-// case_ids: UI-161, UI-162
+// case_ids: UI-161, UI-162, UI-163
 /**
  * 新增订单：1440×700 首屏（收货信息 + 商品信息完整可见）+ 上下区块响应式铺满
  * （issue #10170；issue #10189 用户改判：收货信息置顶、不再左右分栏）
@@ -8,10 +8,12 @@
  * 同日再反馈「工艺规格和加工项可能会出现拥挤」，并建议「把收货信息放到顶端，
  * 还是按上下区块排列展示，不要用左右区块排列」；确认「只要收货信息+商品信息两个模块
  * 能一屏展示也可以」（加急 / 到货日可落到首屏下方，需滚动）。
+ * 2026-12-19 再反馈「把备注信息放到最下面？」（issue #10192）：订单级「备注」从收货信息卡
+ * 移到加急 / 到货日之后的独立「备注」卡，成为主区最后一个区块。
  *
  * 判据（真实渲染的几何读数，jsdom 看不见）：
  * 1. 1440×700 / 1280×720 / 1366×768 / 1440×900：默认态主区为**上下区块**（收货信息 →
- *    商品信息 → 加急 / 到货日），三块同宽且不左右并排；**收货信息 + 商品信息**
+ *    商品信息 → 加急 / 到货日 → 备注），四块同宽且不左右并排；**收货信息 + 商品信息**
  *    完整位于首屏且不被吸底汇总条盖住；无横向溢出。（整页可纵向滚动，加急可落到首屏下方。）
  * 2. 1920×1080：根容器计算 `max-width: none`；主栅格铺满 page-card 内宽
  *    （旧版会在 1280 就被截断）；仍是上下区块、不再左右分栏。
@@ -147,19 +149,20 @@ for (const viewport of FIT_VIEWPORTS) {
 
       expect(
         g.cards.map((c) => c.title),
-        '主区应为上下区块：收货信息 → 商品信息 → 加急 / 到货日',
-      ).toEqual(['收货信息', '商品信息', '加急 / 到货日'])
+        '主区应为上下区块：收货信息 → 商品信息 → 加急 / 到货日 → 备注',
+      ).toEqual(['收货信息', '商品信息', '加急 / 到货日', '备注'])
       if (!g.layout) throw new Error('下单页主栅格未渲染（geometry probe 找不到 orders-new-layout）')
       const layout = g.layout
-      const [receiver, products, urgency] = g.cards.map(requireBox)
+      const [receiver, products, urgency, remark] = g.cards.map(requireBox)
 
-      // 三个区块都是单列全宽（不再 1.5fr / 1fr 左右并排）
-      for (const box of [receiver, products, urgency]) {
+      // 四个区块都是单列全宽（不再 1.5fr / 1fr 左右并排）
+      for (const box of [receiver, products, urgency, remark]) {
         expect(Math.abs(box.left - receiver.left), '区块没有左对齐（疑似左右分栏）').toBeLessThanOrEqual(1)
         expect(Math.abs(box.width - layout.width), '区块未铺满主栅格宽度').toBeLessThanOrEqual(1)
       }
       expect(receiver.bottom, '收货信息与商品信息上下重叠').toBeLessThanOrEqual(products.top)
       expect(products.bottom, '商品信息与加急卡上下重叠').toBeLessThanOrEqual(urgency.top)
+      expect(urgency.bottom, '加急卡与备注卡上下重叠').toBeLessThanOrEqual(remark.top)
 
       if (!g.bar) throw new Error('吸底汇总条未渲染（geometry probe 找不到 fee-summary-bar）')
       const bar = g.bar
@@ -189,7 +192,7 @@ test.describe('新增订单宽屏 @1920×1080（issue #10170 / #10189）', () =>
 
     expect(g.rootMaxWidth, '根容器仍被固定 max-width 卡住').toBe('none')
     expect(g.scrollWidth).toBeLessThanOrEqual(g.viewport.width + 1)
-    expect(g.cards.map((c) => c.title)).toEqual(['收货信息', '商品信息', '加急 / 到货日'])
+    expect(g.cards.map((c) => c.title)).toEqual(['收货信息', '商品信息', '加急 / 到货日', '备注'])
 
     if (!g.pageCard) throw new Error('page-card 未渲染（geometry probe 找不到 page-card）')
     if (!g.layout) throw new Error('下单页主栅格未渲染（geometry probe 找不到 orders-new-layout）')
@@ -200,13 +203,14 @@ test.describe('新增订单宽屏 @1920×1080（issue #10170 / #10189）', () =>
     // page-card 边框 2px + 根容器内边距（2xl：p-5 = 20×2 = 40）⇒ 允许 ≤ 48
     expect(pageCard.width - layout.width, '主栅格与 page-card 内宽不一致').toBeLessThanOrEqual(48)
 
-    const [receiver, products, urgency] = g.cards.map(requireBox)
-    for (const box of [receiver, products, urgency]) {
+    const [receiver, products, urgency, remark] = g.cards.map(requireBox)
+    for (const box of [receiver, products, urgency, remark]) {
       expect(Math.abs(box.left - receiver.left), '宽屏下区块没有左对齐（疑似左右分栏）').toBeLessThanOrEqual(1)
       expect(Math.abs(box.width - layout.width), '宽屏下区块未铺满主栅格宽度').toBeLessThanOrEqual(1)
     }
     expect(receiver.bottom).toBeLessThanOrEqual(products.top)
     expect(products.bottom).toBeLessThanOrEqual(urgency.top)
+    expect(urgency.bottom).toBeLessThanOrEqual(remark.top)
 
     if (!g.bar) throw new Error('吸底汇总条未渲染（geometry probe 找不到 fee-summary-bar）')
     expect(products.bottom, '宽屏下商品信息被顶出视口').toBeLessThanOrEqual(g.viewport.height + 1)
