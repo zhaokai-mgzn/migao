@@ -584,7 +584,9 @@ export default function WorkerReportPage() {
   // 本部位生产信息（issue #10194；旧 H5 报工屏迁移）：当前部位取 position 对应的 set_overview 行；
   // 本套工序里同一部位由下方按 currentItemId 排掉 —— 同一事实一屏只出现一次。
   const currentItemId = String(state.view?.position?.order_item_id ?? '')
-  const currentSpecRows = state.view?.operation ? currentPositionSpecRows(state.view) : []
+  // issue #10216：自动/手动报工成功后 operation 变为 null，但本部位规格仍在；
+  // 是否渲染只由规格行是否存在决定（终端 H5 也没有 operation 门禁）。
+  const currentSpecRows = currentPositionSpecRows(state.view)
   // 返工（issue #10139）：入口按 `rework` 页面键显隐；报返工任一工序工人可点（已定位到件 +
   // 没有未完结返工单时）；件级记录区块只在服务端给了 `rework_records` 时渲染。
   const showReworkEntry = menuVisible(pages, pagesUnread, REWORK_PAGE_KEY)

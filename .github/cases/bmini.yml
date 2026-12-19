@@ -2753,3 +2753,30 @@ cases:
         - worker-h5-tests.yml
         - pr-check.yml
       verifies: []
+  - id: BM-083
+    legacy_id: ""
+    title: "自动报工成功后仍显示「本部位生产信息」：Taro 与终端 H5 一致"
+    domains:
+      - bmini
+      - production
+      - ui
+    tier: normal
+    tags: [bmini, worker, report, spec, auto-report, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "之前报工详情页还会展示工艺规格和加工项，现在都没了；就是那个旧 H5 页面，得迁移到现在的页面。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·绑定工序自动报工成功（回执无下一道、operation=null）后，Taro 报工页仍渲染 `worker-report-current-spec`，显示商品名称 / 货号 / 加工费组合等本部位规格；不再因 operation 为空隐藏。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx"
+      - "判据 2·终端 H5 同单自动报工成功后同样显示本部位生产信息；两端口径一致（Taro 的 `currentSpecRows` 只按规格行是否存在决定渲染）。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx + 真机对照记录（issue #10216）"
+      - "判据 3·非自动场景与缺规格字段行为不变：缺 position / set_overview 时仍不渲染空规格块；手动报工成功后也保留规格。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx（#10194 既有判据）"
+    skip_reason: "[frontend-contract] jest 渲染 + 真机对照（零 LLM / 零真机自动执行）"
+    merge_log: "2026-12-20 新增（issue #10216）：真机测试环境发现自动报工成功后 Taro 报工页不显示「本部位生产信息」，同单终端 H5 正常。根因是 currentSpecRows 被 state.view?.operation 门禁；改为按规格行是否存在渲染，并补自动报工成功判据。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
+      ci:
+        - bmini-app.yml
+        - pr-check.yml
+      verifies: []
