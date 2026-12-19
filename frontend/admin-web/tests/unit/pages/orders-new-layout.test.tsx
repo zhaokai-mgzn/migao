@@ -1,4 +1,4 @@
-// case_ids: OR-052, OR-048, UI-162
+// case_ids: OR-052, OR-048, UI-162, UI-163
 // @vitest-environment jsdom
 /**
  * 下单页**版面重排**（2026-09-28 用户裁定，逐字见 `.github/cases/order.yml` 的 OR-052）。
@@ -889,10 +889,33 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
       .split(/\s+/)
       .filter((c) => /(?:^|:)grid-cols-(?:[2-9]|[1-9]\d+)/.test(c) || /(?:^|:)grid-cols-\[/.test(c))
     expect(columns, '主区出现多列栅格（会把工艺规格 / 加工项压窄）').toEqual([])
-    // DOM 顺序与视觉顺序一致：收货信息先于商品信息，加急 / 到货日最后。
+    // DOM 顺序与视觉顺序一致：收货信息 → 商品信息 → 加急 / 到货日 → 备注。
     const headings = within(layout)
       .getAllByRole('heading', { level: 2 })
       .map((el) => el.textContent?.trim())
-    expect(headings).toEqual(['收货信息', '商品信息', '加急 / 到货日'])
+    expect(headings).toEqual(['收货信息', '商品信息', '加急 / 到货日', '备注'])
+  })
+
+  it('判据 32（2026-12-19，issue #10192）：订单级备注沉到最下面，收货信息卡不再留备注', async () => {
+    render(<NewOrderPage />)
+    const layout = await screen.findByTestId('orders-new-layout')
+    const headings = within(layout).getAllByRole('heading', { level: 2 })
+    const cardOf = (title: string) => {
+      const heading = headings.find((el) => el.textContent?.trim() === title)
+      if (!heading) throw new Error(`缺少区块标题：${title}`)
+      const card = heading.closest('.shadow-card') as HTMLElement | null
+      if (!card) throw new Error(`找不到 ${title} 卡片`)
+      return card
+    }
+    const receiver = cardOf('收货信息')
+    const urgency = cardOf('加急 / 到货日')
+    const remark = cardOf('备注')
+    expect(appearsBefore(urgency, remark), '备注卡应排在加急 / 到货日之后').toBe(true)
+    // 备注字段在「备注」卡内（可访问名 = 备注），且只保留这一份。
+    const remarkField = within(remark).getByRole('textbox', { name: '备注' })
+    expect(remarkField.tagName).toBe('TEXTAREA')
+    if (within(receiver).queryByRole('textbox', { name: '备注' })) {
+      throw new Error('收货信息卡仍留着订单备注（重复渲染）')
+    }
   })
 })
