@@ -782,7 +782,6 @@ public class ProductionService {
                     ? log.getWorkerName() : ReportedWorkers.UNSIGNED_WORKER);
             view.put("qualified_qty", nz(log.getQualifiedQty()));
             view.put("work_type", log.getWorkType());
-            // 裁剪批次审计（issue #10137）：分配批次 vs 实际裁剪批次；非裁剪 / 存量行为 null
             view.put("assigned_batch_no", log.getAssignedBatchNo());
             view.put("actual_batch_no", log.getActualBatchNo());
             // 显式 ISO-8601（带秒）：`OffsetDateTime.toString()` 在秒为 0 时会**省略秒**
@@ -1328,7 +1327,7 @@ public class ProductionService {
         WorkerIdentity identity = workerIdentity != null
                 ? workerIdentity
                 : WorkerIdentity.fromClientBody(str(body.get("worker_id")), str(body.get("worker_name")));
-        return applyReport(order, po, op, qty, qualifiedQty, workType, identity, tenantId);
+        return applyReport(order, po, op, qty, qualifiedQty, workType, identity, tenantId, null, null);
     }
 
     /**
@@ -1567,7 +1566,7 @@ public class ProductionService {
         }
         if (identity != null) {
             // 工人端：复用唯一记账口径（计件 / 身份 / 完工判定都在里面，不另写第二份）
-            applyReport(order, po, op, qty, qty, "normal", identity, tenantId);
+            applyReport(order, po, op, qty, qty, "normal", identity, tenantId, null, null);
             return 1;
         }
         // 商家/生产端：只推进工序，不产生任何报工与计件（裁定：商家端不计件）
@@ -1598,12 +1597,6 @@ public class ProductionService {
      * @param identity 身份来源**由调用方决定**（工人 session = 权威；无 session 的商家侧 = 显式
      *                 {@code fromClientBody} 降级）。非 null（调用方已兜底）。
      */
-    private Map<String, Object> applyReport(Order order, ProcessingOrder po, ProcessingPositionOperation op,
-                                            BigDecimal qty, BigDecimal qualifiedQty, String workType,
-                                            WorkerIdentity identity, Long tenantId) {
-        return applyReport(order, po, op, qty, qualifiedQty, workType, identity, tenantId, null, null);
-    }
-
     /**
      * 报工明细落库（issue #10137 增补两个批次审计列）：{@code assignedBatchNo} = 分配批次，
      * {@code actualBatchNo} = 实际裁剪批次；非裁剪工序两者都为 {@code null}。
