@@ -572,7 +572,8 @@ public class FinishedGoodsService {
                 ? null : setMapper.selectById(token.getSetId());
         int setTotal = set == null ? 0 : setMapper.selectCount(new LambdaQueryWrapper<com.migao.admin.entity.ProcessingOrderSet>()
                 .eq(com.migao.admin.entity.ProcessingOrderSet::getProcessingOrderId, set.getProcessingOrderId())
-                .eq(com.migao.admin.entity.ProcessingOrderSet::getDeleted, 0)).intValue();
+                .eq(com.migao.admin.entity.ProcessingOrderSet::getDeleted, 0)
+                .isNull(com.migao.admin.entity.ProcessingOrderSet::getVoidedAt)).intValue();
 
         addRow(rows, "订单编号", order == null
                 ? (stock == null ? null : stock.getOrderNo()) : order.getOrderNo());

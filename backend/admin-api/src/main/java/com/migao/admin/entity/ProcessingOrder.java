@@ -126,6 +126,13 @@ public class ProcessingOrder {
      */
     private String routeSource;
 
+    /** 订单作废联动标记（V250，issue #10182）；null = 生效。 */
+    private OffsetDateTime voidedAt;
+
+    private String voidedBy;
+
+    private String voidReason;
+
     @TableField(fill = FieldFill.INSERT)
     private OffsetDateTime createdAt;
 

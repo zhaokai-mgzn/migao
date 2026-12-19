@@ -99,6 +99,15 @@ public class OrderListResponse {
      */
     private String closeReason;
 
+    /** 订单作废时刻（V250，issue #10182）；null = 未作废。 */
+    private OffsetDateTime voidedAt;
+
+    /** 订单作废人（users.id）。 */
+    private String voidedBy;
+
+    /** 订单作废原因。 */
+    private String voidReason;
+
     /**
      * 创建时间
      */

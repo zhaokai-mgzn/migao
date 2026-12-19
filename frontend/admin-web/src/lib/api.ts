@@ -841,8 +841,8 @@ export const orderApi = {
     request.put<ApiResponse<void>>(`/api/admin/orders/${id}/logistics`, buildLogisticsPayload(data)),
 
   // 关闭订单 → 后端实际为取消订单接口（无 body）
-  closeOrder: (id: string, data?: CloseOrderParams) =>
-    request.put<ApiResponse<void>>(`/api/admin/orders/${id}/cancel`, buildCloseOrderPayload(data)),
+  closeOrder: (id: string, data?: CloseOrderParams) => request.put<ApiResponse<void>>(`/api/admin/orders/${id}/cancel`, buildCloseOrderPayload(data)),
+  voidOrder: (id: string, data: { reason: string }) => request.post<ApiResponse<void>>(`/api/admin/orders/${id}/void`, data), // 管理员订单作废（issue #10182）
 
   // 确认付款
   confirmPayment: (id: string) =>

@@ -5089,3 +5089,40 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  # ==========================================================================
+  # OR-078（issue #10182，用户需求）：管理员订单作废 —— 取消订单并作废加工单 / 计件工资等衍生数据（只标记不删除）
+  # ==========================================================================
+  - id: OR-078
+    legacy_id: ""
+    title: "订单作废（issue #10182）：仅管理员可操作；取消订单并给加工单/报工/质检/返工/计件结算打作废标记（不删除）；作废数据只展示，不参与任何计算/衍生/操作"
+    domains:
+      - order
+      - backend
+      - frontend
+    tier: normal
+    tags:
+      - order
+      - void
+      - admin-only
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "加一个订单作废的功能，只有管理员可以操作，这个功能用来取消订单，并且废除加工单，计件工资等订单相关的衍生数据，这些数据都打上作废标记，不要删除"
+      - "作废数据展示即可，不能参与真实业务计算和衍生，操作等一切事物"
+    expectations: []
+    precondition: "[backend-contract] 纯后端 + 页面入口用例：前置 = 管理员权限集合（AdminGate 三码全持或 '*' 通配）由单测显式构造；非管理员/缺原因/已取消订单由 OrderVoidServiceTest 逐条判红。"
+    data_checks:
+      - "判据 1·仅管理员：`OrderVoidService.voidOrder` 以 `AdminGate.hasAllAdminPermissionCodes(roleService.getUserPermissions(actorId))` 判定，非管理员抛 PermissionDeniedException 且零写入；`/api/auth/me` 的 `capabilities.voidOrder` 同源，端侧只消费布尔位。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderVoidServiceTest.java 的 nonAdminIsRejected。"
+      - "判据 2·只标记不删除：订单置 cancelled + voided_at/voided_by/void_reason；加工单置 cancelled（含 cancelled_at/cancelled_reason）并落 void 三列；套/工序实例/报工/质检/返工/受影响计件结算单一并落作废标记；全程无 deleteById。执行点 = 同文件 adminVoidMarksEverythingWithoutDeleting。"
+      - "判据 3·作废数据不参与计算/操作：计件报表/工人计件/订单计件/返工/质量成本/打包授权/质检/进度/待办/卡点等读面按 voided_at IS NULL 过滤；已作废订单的写操作（改内容/删单/跟进/加急/备注）一律 422「订单已作废，仅供查看」。"
+      - "判据 4·重复作废 409、原因必填 422；作废前库存/财务逆操作（已扣库存的订单回补库存并记退款流水）与批次库存回补只做一次。"
+    skip_reason: "[backend-contract] 无 LLM 写路径（订单作废是管理员后台动作，不经生意管家 Agent 工具）；由 admin-api 单测 + 前端组件单测执行"
+    merge_log: "2026-12-19 新增（issue #10182）：管理员订单作废（取消订单 + 加工单/计件工资等衍生数据只标记不删除）；作废数据仅展示，不参与计算/衍生/操作。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderVoidServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionPieceworkSummaryTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []

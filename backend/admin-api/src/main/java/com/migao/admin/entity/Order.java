@@ -212,6 +212,15 @@ public class Order {
      */
     private OffsetDateTime receivedAt;
 
+    /** 订单作废时刻（V250，issue #10182）；null = 生效。作废数据仅展示，不参与计算/衍生/操作。 */
+    private OffsetDateTime voidedAt;
+
+    /** 订单作废人（users.id；无认证上下文为 null）。 */
+    private String voidedBy;
+
+    /** 订单作废原因（必填，留痕）。 */
+    private String voidReason;
+
     @TableField(fill = FieldFill.INSERT)
     private OffsetDateTime createdAt;
 

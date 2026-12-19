@@ -83,6 +83,15 @@ public class OrderController {
      */
     private final OrderEntityWriteService orderEntityWriteService;
 
+    /**
+     * 订单作废（issue #10182）：管理员专用；取消订单并作废全部衍生数据（只标记不删除）。
+     *
+     * <p>字段注入而不是构造注入：OrderController 的构造器被多处既有单测显式 {@code new}
+     * （参数表变动会让它们一并红），而本能力只在新增端点用 —— 不扩构造签名。</p>
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.service.OrderVoidService orderVoidService;
+
     // ==================== 字面路径（无路径变量） ====================
 
     /**
@@ -349,6 +358,27 @@ public class OrderController {
         String closeReason = (body != null && body.containsKey("closeReason")) ? body.get("closeReason") : null;
         log.info("取消订单: orderId={}, closeReason={}", id, closeReason);
         orderLifecycleService.cancelOrder(id, closeReason, orderSharedParts);
+        return ApiResponse.success();
+    }
+
+    /**
+     * 订单作废（issue #10182，**仅企业管理员**）。
+     *
+     * <p>POST /api/admin/orders/{id}/void　Body: {"reason": "..."}</p>
+     *
+     * <p>作废 = 取消订单 + 作废加工单 / 报工 / 质检 / 返工 / 计件结算等衍生数据（只打作废标记，不删除）。
+     * 真正的管理员校验在 {@code OrderVoidService}（{@code AdminGate.hasAllAdminPermissionCodes}）；
+     * 这里再挂 {@code order:manage} 是常规端点授权（管理员走通配）。</p>
+     */
+    @RequirePermission(value = "order:manage", legacy = {"order:update"})
+    @TenantOwnedResource("order")
+    @AuditLog(action = "void", resourceType = "order")
+    @PostMapping("/{id:[0-9a-fA-F-]+}/void")
+    public ApiResponse<Void> voidOrder(@PathVariable String id,
+                                       @RequestBody(required = false) Map<String, String> body) {
+        String reason = body != null && body.get("reason") != null ? body.get("reason") : null;
+        log.info("订单作废: orderId={}, reason={}", id, reason);
+        orderVoidService.voidOrder(id, reason, TenantContext.getTenantId(), currentUserId());
         return ApiResponse.success();
     }
 

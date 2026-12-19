@@ -390,6 +390,9 @@ public class AfterSalesTicketService extends ServiceImpl<AfterSalesTicketMapper,
             if (order == null) {
                 throw BusinessException.validationError("关联订单不存在");
             }
+            if (order.getVoidedAt() != null) {
+                throw BusinessException.validationError("订单已作废，仅供查看，不能创建售后工单");
+            }
 
             // 状态门禁：退款/退货工单仅允许在已确认及以上的订单创建（与 refundOrder 一致）
             boolean isRefundType = "refund".equals(request.getTicketType()) || "return".equals(request.getTicketType());
@@ -662,6 +665,11 @@ public class AfterSalesTicketService extends ServiceImpl<AfterSalesTicketMapper,
                     ticket.getTicketNo(), ticket.getOrderId());
             return;
         }
+        if (order.getVoidedAt() != null) {
+            log.warn("售后工单完结联动退款跳过：订单已作废, ticketNo={}, orderId={}",
+                    ticket.getTicketNo(), ticket.getOrderId());
+            return;
+        }
         BigDecimal effectiveActual = order.getActualAmount() != null ? order.getActualAmount() : order.getTotalAmount();
         BigDecimal existingRefund = order.getRefundAmount() != null ? order.getRefundAmount() : BigDecimal.ZERO;
         BigDecimal applied = ticket.getRefundAmount().min(effectiveActual.subtract(existingRefund));
@@ -710,6 +718,12 @@ public class AfterSalesTicketService extends ServiceImpl<AfterSalesTicketMapper,
      */
     private void maybeRestockOnReturn(AfterSalesTicket ticket) {
         if (!StringUtils.hasText(ticket.getOrderId())) {
+            return;
+        }
+        Order ticketOrder = orderMapper.selectById(ticket.getOrderId());
+        if (ticketOrder != null && ticketOrder.getVoidedAt() != null) {
+            log.info("售后工单完结跳过库存回补：订单已作废, ticketNo={}, orderId={}",
+                    ticket.getTicketNo(), ticket.getOrderId());
             return;
         }
         List<OrderItem> items;

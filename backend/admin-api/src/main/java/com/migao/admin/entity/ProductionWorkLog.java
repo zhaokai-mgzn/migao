@@ -89,6 +89,13 @@ public class ProductionWorkLog {
 
     private LocalDate workDate;
 
+    /** 订单作废联动标记（V250，issue #10182）；null = 生效。作废后只展示，不参与计件/工资等任何计算。 */
+    private OffsetDateTime voidedAt;
+
+    private String voidedBy;
+
+    private String voidReason;
+
     private OffsetDateTime createdAt;
 
     private Integer deleted;

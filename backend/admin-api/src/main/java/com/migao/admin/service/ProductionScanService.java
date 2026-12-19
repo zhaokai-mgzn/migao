@@ -614,6 +614,7 @@ public class ProductionScanService {
         ProcessingOrderSet set = orderSetMapper.selectById(partToken.getSetId());
         if (set == null || !tenantId.equals(set.getTenantId())
                 || !Integer.valueOf(0).equals(set.getDeleted())
+                || set.getVoidedAt() != null
                 || !partToken.getProcessingOrderId().equals(set.getProcessingOrderId())) {
             throw BusinessException.notFound("套", "该码指向的套不存在或已作废，请重新打印任务卡");
         }
@@ -716,6 +717,7 @@ public class ProductionScanService {
         ProcessingOrderSet set = orderSetMapper.selectById(setId);
         if (set == null || !tenantId.equals(set.getTenantId())
                 || !Integer.valueOf(0).equals(set.getDeleted())
+                || set.getVoidedAt() != null
                 || !po.getId().equals(set.getProcessingOrderId())) {
             throw new BusinessException("SCAN_SELECTION_NOT_IN_ORDER",
                     "所选的套（" + setId + "）不属于本次扫码的加工单 ⇒ 拒绝记账", 422,
@@ -752,6 +754,7 @@ public class ProductionScanService {
                         .eq(ProcessingOrderSet::getProcessingOrderId, po.getId())
                         .eq(ProcessingOrderSet::getTenantId, tenantId)
                         .eq(ProcessingOrderSet::getDeleted, 0)
+                        .isNull(ProcessingOrderSet::getVoidedAt)
                         .orderByAsc(ProcessingOrderSet::getSetIndex));
         List<ProcessingPositionOperation> operations = processingSetReadService.listOrderOperations(po.getId(), tenantId);
         Map<String, Map<String, Object>> specByItemId = specByItemIdOf(po, tenantId);

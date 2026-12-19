@@ -1138,6 +1138,7 @@ public class AuthService {
         return UserInfoResponse.Capabilities.builder()
                 .mibaoChat(AdminGate.canSummonMibao(permissions))
                 .aiService(tenantUsesAi)
+                .voidOrder(AdminGate.hasAllAdminPermissionCodes(permissions))
                 .build();
     }
 
