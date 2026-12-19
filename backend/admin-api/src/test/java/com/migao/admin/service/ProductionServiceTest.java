@@ -696,7 +696,7 @@ class ProductionServiceTest {
         when(workLogMapper.selectList(any())).thenReturn(thisMonth);
         when(positionOperationMapper.selectList(any())).thenReturn(List.of());
 
-        Map<String, Object> worker = service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-10", TENANT);
+        Map<String, Object> worker = service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-10", null, TENANT);
         Map<String, Object> merchant = service.pieceworkSummary("2026-10", LEDGER_NAME, TENANT);
         Map<String, Object> agentWorker = service.workerPiecework(LEDGER_NAME, "2026-10", TENANT);
 
@@ -719,7 +719,7 @@ class ProductionServiceTest {
         when(workLogMapper.selectList(any())).thenReturn(List.of());
         when(positionOperationMapper.selectList(any())).thenReturn(List.of());
 
-        service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, null, TENANT);
+        service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, null, null, TENANT);
 
         ArgumentCaptor<QueryWrapper<ProductionWorkLog>> captor =
                 ArgumentCaptor.forClass(QueryWrapper.class);
@@ -737,7 +737,7 @@ class ProductionServiceTest {
         when(workLogMapper.selectList(any())).thenReturn(List.of());
         when(positionOperationMapper.selectList(any())).thenReturn(List.of());
 
-        service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-10", TENANT);
+        service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-10", null, TENANT);
 
         ArgumentCaptor<QueryWrapper<ProductionWorkLog>> captor =
                 ArgumentCaptor.forClass(QueryWrapper.class);
@@ -780,7 +780,7 @@ class ProductionServiceTest {
                         .qty(new BigDecimal("5")).unitPrice(null).factor(BigDecimal.ONE)
                         .status("pending").doneQty(BigDecimal.ZERO).deleted(0).build()));
 
-        Map<String, Object> worker = service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-10", TENANT);
+        Map<String, Object> worker = service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-10", null, TENANT);
 
         assertThat((BigDecimal) worker.get("amount_total"))
                 .as("未定价的 5 件按 0 元计入 ⇒ 红；它必须完全在合计之外")
@@ -904,22 +904,22 @@ class ProductionServiceTest {
         when(workLogMapper.selectList(any())).thenReturn(List.of());
         when(positionOperationMapper.selectList(any())).thenReturn(List.of());
 
-        Map<String, Object> current = service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, null, TENANT);
+        Map<String, Object> current = service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, null, null, TENANT);
         assertThat(current.get("period")).isEqualTo("2026-10");
         assertThat(current.get("prev_period")).isEqualTo("2026-09");
         assertThat(current.get("can_prev")).isEqualTo(true);
         assertThat(current.get("can_next")).isEqualTo(false);
 
-        Map<String, Object> lastMonth = service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-09", TENANT);
+        Map<String, Object> lastMonth = service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-09", null, TENANT);
         assertThat(lastMonth.get("can_next")).isEqualTo(true);
         assertThat(lastMonth.get("next_period")).isEqualTo("2026-10");
 
-        assertThatThrownBy(() -> service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-11", TENANT))
+        assertThatThrownBy(() -> service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-11", null, TENANT))
                 .as("未来月份没有计件可言 ⇒ 422（不是静默回空合计）")
                 .hasMessageContaining("不得晚于当前月份");
-        assertThatThrownBy(() -> service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-13", TENANT))
+        assertThatThrownBy(() -> service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-13", null, TENANT))
                 .hasMessageContaining("period");
-        assertThatThrownBy(() -> service.workerPieceworkLedger("  ", LEDGER_NAME, "2026-10", TENANT))
+        assertThatThrownBy(() -> service.workerPieceworkLedger("  ", LEDGER_NAME, "2026-10", null, TENANT))
                 .hasMessageContaining("worker_id");
     }
 

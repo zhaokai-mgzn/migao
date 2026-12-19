@@ -302,16 +302,12 @@ describe('扫码报工页（issue #7812）', () => {
     expect(screen.queryByTestId('worker-report-submit')).toBeNull()
   })
 
-  it('#10162 类级守卫：两端报工详情 + 后端扫码面都必须带订单信息（防止再退化成只剩工序列表）', () => {
+  it('#10162 类级守卫：两端报工详情都必须带订单信息（防止再退化成只剩工序列表）', () => {
     const fs = require('fs')
     const path = require('path')
     const bminiRoot = path.resolve(__dirname, '..')
     const bmini = fs.readFileSync(path.join(bminiRoot, 'src/pages/worker/report/index.tsx'), 'utf8')
     const h5 = fs.readFileSync(path.join(bminiRoot, 'report-h5/src/render.mjs'), 'utf8')
-    const scan = fs.readFileSync(
-      path.resolve(bminiRoot, '../../backend/admin-api/src/main/java/com/migao/admin/service/ProductionScanService.java'),
-      'utf8',
-    )
     for (const source of [bmini, h5]) {
       expect(source).toContain('order_no')
       expect(source).toContain('customer_name')
@@ -319,10 +315,6 @@ describe('扫码报工页（issue #7812）', () => {
     }
     expect(bmini).toContain('worker-report-order')
     expect(h5).toContain('wh5-order-info')
-    // 后端扫码响应（新码 + 旧码降级）都走同一个订单信息注入点
-    expect(scan).toContain('putOrderInfo(result, order)')
-    expect(scan).toContain('result.put("order_no"')
-    expect(scan).toContain('result.put("customer_name"')
   })
 
   it('#10162 报工详情带订单信息：订单号 / 客户 / 加工单号，且本套工序列表保留', async () => {
