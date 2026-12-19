@@ -70,6 +70,8 @@ class PaymentQrcodeImageServiceTest {
         assertThat(service.dataUrl("https://evil.example.com/qr.png")).isNull();
         assertThat(service.dataUrl("http://bucket.oss-cn-hangzhou.aliyuncs.com/qr.png")).isNull();
         assertThat(service.dataUrl("http://169.254.169.254/latest/meta-data/")).isNull();
+        // 别的阿里云 OSS 桶也不行（不是本仓 endpoint / url-prefix ⇒ 不发请求）
+        assertThat(service.dataUrl("https://other-bucket.oss-cn-shanghai.aliyuncs.com/qr.png")).isNull();
         server.verify();
     }
 
