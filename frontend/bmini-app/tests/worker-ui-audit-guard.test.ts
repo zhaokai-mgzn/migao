@@ -8,6 +8,7 @@
  * | ② | 报工页标题与选套按钮不得共用 `worker-report__set`（按钮的 padding/背景/行高会把标题染成按钮块） | 把标题改回 `worker-report__set` ⇒ 红 |
  * | ③ | 工人端登录表单 / 读面共享件不得用 flex `gap`（WebView 83 不支持） | 加回 `gap` ⇒ 红 |
  * | ④ | 报工页返工表单操作区必须横排（与手持 H5 `.wh5-q-actions` 同形）：主按钮弹性、取消不被拉宽；Taro Button 默认块级 + 居中 margin 不得让它竖排堆叠 | 改回 `flex-direction: column` / 去掉 primary flex ⇒ 红 |
+ * | ⑤ | 机台页动作行按钮不得折行（issue #10153）：已报工 / 报返工 3 字同排 | 去掉 nowrap / flex ⇒ 红 |
  */
 import fs from 'fs'
 import path from 'path'
@@ -71,5 +72,13 @@ describe('bmini UI 审计守卫（issue #10115）', () => {
         .join('\n')
       expect(code).not.toMatch(/(^|[^-])\bgap\s*:/)
     }
+  })
+
+  it('⑤ 机台页动作行按钮不得折行（issue #10153）：已报工 / 报返工 3 字同排', () => {
+    const css = fs.readFileSync(path.join(ROOT, 'report-h5/src/styles.css'), 'utf8')
+    const block = css.match(/\.wh5-machine__actions\s*>\s*\.wh5-machine__cta,\s*\.wh5-machine__actions\s*>\s*\.wh5-machine__back\s*\{([^}]*)\}/)
+    expect(block).not.toBeNull()
+    expect(block?.[1]).toMatch(/white-space:\s*nowrap/)
+    expect(block?.[1]).toMatch(/flex:\s*0\s+0\s+auto/)
   })
 })

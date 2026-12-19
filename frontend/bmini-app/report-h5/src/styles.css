@@ -464,6 +464,14 @@ html, body {
 .wh5-machine__empty { color: var(--wh5-machine-muted); }
 
 .wh5-machine__actions { display: flex; gap: 16px; }
+/* issue #10153：机台页动作行（已报工 / 报返工 / 取消）在 360 CSS px 屏宽下不得把 3 字文案折成两行。
+   触屏目标高度仍由 .wh5-machine__cta/.wh5-machine__back 的 min-height:72px 保证。 */
+.wh5-machine__actions > .wh5-machine__cta,
+.wh5-machine__actions > .wh5-machine__back {
+  flex: 0 0 auto;
+  padding: 0 12px;
+  white-space: nowrap;
+}
 .wh5-machine__cta, .wh5-machine__back {
   min-height: 72px; padding: 0 28px; border-radius: 14px; border: 0;
   background: var(--wh5-brand); color: #fff; font-size: 24px; font-weight: 700;
