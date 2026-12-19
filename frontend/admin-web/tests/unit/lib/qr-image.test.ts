@@ -3,7 +3,15 @@
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 
-import { contentBoxRgba, trimWhiteMarginFile, QR_CONTENT_LUMINANCE } from '@/lib/qr-image'
+import qrcode from 'qrcode-generator'
+import {
+  contentBoxRgba,
+  qrCodeBoxRgba,
+  qrQuietZonePadding,
+  trimWhiteMarginFile,
+  QR_CONTENT_LUMINANCE,
+  QR_QUIET_ZONE_RATIO,
+} from '@/lib/qr-image'
 
 /**
  * 收款码**裁白边**（issue #7536）—— 用户 2026-10-23 逐字「我上传的二维码周围有白色区域，
@@ -39,15 +47,17 @@ const BOX = { x: 31, y: 17, width: 40, height: 55 }
 
 let restoreCanvas: (() => void) | null = null
 
-/** 让 jsdom 的 canvas 可用：getContext 直接返回合成像素，toDataURL 记下输出尺寸 */
-function stubCanvas(pixels: Uint8ClampedArray) {
+/** 让 jsdom 的 canvas 可用：getContext 直接返回合成像素，toBlob 记下输出尺寸 */
+function stubCanvas(pixels: Uint8ClampedArray, width = 100, height = 100) {
   const outSizes: Array<{ width: number; height: number }> = []
   const realGetContext = HTMLCanvasElement.prototype.getContext
   const realToBlob = HTMLCanvasElement.prototype.toBlob
   HTMLCanvasElement.prototype.getContext = function getContext() {
     return {
       drawImage: () => undefined,
-      getImageData: () => ({ data: pixels, width: 100, height: 100 }),
+      fillRect: () => undefined,
+      fillStyle: '',
+      getImageData: () => ({ data: pixels, width, height }),
     } as unknown as CanvasRenderingContext2D
   } as unknown as typeof HTMLCanvasElement.prototype.getContext
   HTMLCanvasElement.prototype.toBlob = function toBlob(callback: BlobCallback) {
@@ -62,11 +72,11 @@ function stubCanvas(pixels: Uint8ClampedArray) {
 }
 
 /** 让 `new Image()` 立刻成功（`width`×`height`）或立刻失败 */
-function stubImage(outcome: 'ok' | 'error') {
+function stubImage(outcome: 'ok' | 'error', width = 100, height = 100) {
   class FakeImage {
     crossOrigin = ''
-    naturalWidth = 100
-    naturalHeight = 100
+    naturalWidth = width
+    naturalHeight = height
     onload: (() => void) | null = null
     onerror: (() => void) | null = null
     set src(_value: string) {
@@ -136,7 +146,93 @@ describe('contentBoxRgba — 内容外接框（纯函数）', () => {
   })
 })
 
+/**
+ * 二维码本体定位（issue #10169）—— 整张收款海报里只有二维码该留。
+ */
+describe('qrCodeBoxRgba — 识别二维码本体（issue #10169）', () => {
+  it('① 整张收款海报（顶部 logo/商户名 + 二维码 + 底部支付图标）⇒ 只框出二维码本体', () => {
+    const poster = posterWithQr()
+    const box = qrCodeBoxRgba(poster.data, poster.width, poster.height)
+    expect(box).not.toBeNull()
+    // jsQR 的定位角 = 二维码本体四角（实测与模块外框逐像素一致；允许 ±1 取整误差）
+    expect(box!.x).toBeGreaterThanOrEqual(poster.symbolBox.x - 1)
+    expect(box!.y).toBeGreaterThanOrEqual(poster.symbolBox.y - 1)
+    expect(box!.width).toBeGreaterThanOrEqual(poster.symbolBox.width - 2)
+    expect(box!.width).toBeLessThanOrEqual(poster.symbolBox.width + 2)
+    expect(box!.height).toBeGreaterThanOrEqual(poster.symbolBox.height - 2)
+    expect(box!.height).toBeLessThanOrEqual(poster.symbolBox.height + 2)
+    // 反向对照：旧的「裁白边」口径会把整张海报框进来（顶部 logo 到 285+8 的支付图标）
+    const oldBox = contentBoxRgba(poster.data, poster.width, poster.height)
+    expect(oldBox!.y).toBeLessThan(poster.symbolBox.y)
+    expect(oldBox!.y + oldBox!.height).toBeGreaterThan(poster.symbolBox.y + poster.symbolBox.height)
+  })
+
+  it('② 没有二维码（只有深色块）⇒ null（调用方退回裁白边，不误把深色块当码）', () => {
+    expect(qrCodeBoxRgba(rgbaWithBox(BOX), 100, 100)).toBeNull()
+  })
+
+  it('③ 白色静区 = 二维码最长边的 10%（四舍五入）', () => {
+    expect(QR_QUIET_ZONE_RATIO).toBe(0.1)
+    expect(qrQuietZonePadding({ x: 0, y: 0, width: 116, height: 116 })).toBe(12)
+    expect(qrQuietZonePadding({ x: 0, y: 0, width: 100, height: 121 })).toBe(12)
+  })
+
+  it('④ 尺寸非法 / 像素不足 ⇒ null（不抛）', () => {
+    expect(qrCodeBoxRgba(new Uint8ClampedArray(4), 0, 0)).toBeNull()
+    expect(qrCodeBoxRgba(new Uint8ClampedArray(16), 100, 100)).toBeNull()
+  })
+})
+
 const makeFile = (name = 'qr.png') => new File(['original-bytes'], name, { type: 'image/png' })
+
+/**
+ * 造一张「银行收款海报」（issue #10169 的用户截图形态）：顶部 logo / 商户名深色块、
+ * 中间真二维码、底部「欢迎使用扫码支付」+ 支付图标深色块。二维码用 qrcode-generator
+ * 真编码，jsQR 能解 —— 检测逻辑不是替身对替身。
+ */
+function posterWithQr() {
+  const qr = qrcode(0, 'M')
+  qr.addData('weixin://wxpay/bizpayurl?pr=10169')
+  qr.make()
+  const modules = qr.getModuleCount()
+  const cell = 4
+  const quiet = 4
+  const width = 200
+  const height = 320
+  const data = new Uint8ClampedArray(width * height * 4).fill(255)
+  const fill = (x0: number, y0: number, w: number, h: number) => {
+    for (let y = y0; y < y0 + h; y += 1) {
+      for (let x = x0; x < x0 + w; x += 1) {
+        const i = (y * width + x) * 4
+        data[i] = 0
+        data[i + 1] = 0
+        data[i + 2] = 0
+        data[i + 3] = 255
+      }
+    }
+  }
+  const qrX = 40
+  const qrY = 80
+  const modX = qrX + quiet * cell
+  const modY = qrY + quiet * cell
+  for (let row = 0; row < modules; row += 1) {
+    for (let col = 0; col < modules; col += 1) {
+      if (qr.isDark(row, col)) fill(modX + col * cell, modY + row * cell, cell, cell)
+    }
+  }
+  fill(10, 10, 80, 20) // 银行 logo / 商户名
+  fill(10, 260, 160, 10) // 底部「欢迎使用扫码支付」
+  fill(20, 285, 100, 8) // 底部支付图标
+  fill(130, 50, 20, 20)
+  const symbolBox = { x: modX, y: modY, width: modules * cell, height: modules * cell }
+  return {
+    data,
+    width,
+    height,
+    symbolBox,
+    quietZone: Math.round(Math.max(symbolBox.width, symbolBox.height) * QR_QUIET_ZONE_RATIO),
+  }
+}
 
 describe('trimWhiteMarginFile — 上传前裁边（失败一律退回原文件）', () => {
   beforeEach(() => {
@@ -188,5 +284,21 @@ describe('trimWhiteMarginFile — 上传前裁边（失败一律退回原文件�
     const file = makeFile()
     await expect(trimWhiteMarginFile(file)).resolves.toBe(file)
     await expect(trimWhiteMarginFile(undefined as unknown as File)).resolves.toBeUndefined()
+  })
+
+  it('⑬ 收款海报 ⇒ 只输出「二维码本体 + 白色静区」（issue #10169）', async () => {
+    const poster = posterWithQr()
+    const outSizes = stubCanvas(poster.data, poster.width, poster.height)
+    stubImage('ok', poster.width, poster.height)
+    const out = await trimWhiteMarginFile(makeFile('wx-poster.jpg'))
+    expect(out.type).toBe('image/png')
+    expect(out.name).toBe('wx-poster.png')
+    // 尺寸 = 二维码本体（116×116）+ 两侧静区（12×2）⇒ 140×140，而不是整张海报 320×200（旧口径）
+    expect(outSizes).toEqual([
+      {
+        width: poster.symbolBox.width + poster.quietZone * 2,
+        height: poster.symbolBox.height + poster.quietZone * 2,
+      },
+    ])
   })
 })

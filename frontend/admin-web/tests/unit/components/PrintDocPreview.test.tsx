@@ -4,7 +4,14 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
 
-import PrintDocPreview, { measureSheets } from '@/components/orders/PrintDocPreview'
+const captureMocks = vi.hoisted(() => ({
+  captureNodeToPngBlob: vi.fn(),
+  copyPngToClipboard: vi.fn(),
+  downloadPng: vi.fn(),
+}))
+vi.mock('@/lib/print-capture', () => captureMocks)
+
+import PrintDocPreview, { measureSheets, paperCaptureHeightPx } from '@/components/orders/PrintDocPreview'
 import { printBodyFontPt, printContentInsetMm, printPageBoxMm, printUsableBoxMm } from '@/lib/print-media'
 import { PRINT_TARGET_SPECS } from '@/lib/print-doc'
 
@@ -496,6 +503,31 @@ describe('纸面自检层 PrintDocPreview（issue #5914）', () => {
     )
     expect(screen.getByTestId('print-preview-hint')).toHaveTextContent('生成 PDF 并在新标签页打开')
     expect(screen.getByTestId('print-preview-print')).toHaveTextContent('打印')
+  })
+
+  it('⑤b 复制截图只截到正文高度（issue #10169：不把 A4 纸型 minHeight 的底部留白截进去）', async () => {
+    captureMocks.captureNodeToPngBlob.mockReset()
+    captureMocks.copyPngToClipboard.mockReset()
+    captureMocks.captureNodeToPngBlob.mockResolvedValue({
+      blob: new Blob(['x'], { type: 'image/png' }),
+      skippedImages: 0,
+    })
+    captureMocks.copyPngToClipboard.mockResolvedValue(false)
+    captureMocks.downloadPng.mockImplementation(() => undefined)
+
+    render(
+      <PrintDocPreview target="quotation" title="报价单" media="a4" onPrint={() => {}} onClose={() => {}}>
+        <div>正文</div>
+      </PrintDocPreview>
+    )
+    const content = document.querySelector('.print-preview-doc') as HTMLElement
+    Object.defineProperty(content, 'offsetHeight', { value: 400, configurable: true })
+    fireEvent.click(screen.getByTestId('print-preview-capture'))
+
+    await waitFor(() => expect(captureMocks.captureNodeToPngBlob).toHaveBeenCalled())
+    const [, options] = captureMocks.captureNodeToPngBlob.mock.calls[0]
+    expect(paperCaptureHeightPx(400, 12)).toBe(Math.ceil(400 + 24 * (96 / 25.4)))
+    expect(options).toEqual({ heightPx: Math.ceil(400 + 24 * (96 / 25.4)) })
   })
 
   it('⑥ 单据级附加动作槽 `actions`（issue #7288）：渲在页脚**同一动作行**、「复制截图」**之前**；不传 ⇒ 槽位不渲染', () => {
