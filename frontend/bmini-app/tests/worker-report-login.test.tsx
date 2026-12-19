@@ -60,17 +60,19 @@ jest.mock('@tarojs/taro', () => {
 
 jest.mock('../src/services/workerService', () => ({
   fetchCurrentWorker: jest.fn(),
+  fetchWorkerPages: jest.fn(),
   workerLogin: jest.fn(),
 }))
 
 jest.mock('../src/services/productionService', () => ({
   scanResolve: jest.fn(),
   completeByScan: jest.fn(),
+  reportRework: jest.fn(),
 }))
 
 import Taro from '@tarojs/taro'
 import WorkerReportPage from '../src/pages/worker/report/index'
-import { fetchCurrentWorker, workerLogin } from '../src/services/workerService'
+import { fetchCurrentWorker, fetchWorkerPages, workerLogin } from '../src/services/workerService'
 import { scanResolve } from '../src/services/productionService'
 import { PENDING_REPORT_RETURN_KEY } from '../src/utils/reportEntry'
 import { WORKER_HOME_ROUTE, WORKER_TAB_LOGIN_ROUTE } from '../src/utils/inbound/gaps'
@@ -117,6 +119,7 @@ describe('扫码报工页 · 未登录就地登录（issue #8194）', () => {
     ;(Taro as any).__clearStorage()
     enterWithoutCode()
     mockFetchWorker.mockResolvedValue({ success: false, message: '尚未登录工人身份' })
+    ;(fetchWorkerPages as jest.Mock).mockResolvedValue({ pages: ['report'], unread: false, unauthorized: false })
     mockResolve.mockResolvedValue({ success: true, data: null })
   })
 

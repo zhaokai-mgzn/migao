@@ -39,8 +39,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Input, Text, View } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
-import { fetchCurrentWorker, workerLogin } from '../../../services/workerService'
+import { fetchCurrentWorker, fetchWorkerPages, workerLogin } from '../../../services/workerService'
 import { completeByScan, scanResolve } from '../../../services/productionService'
+import { reportRework } from '../../../services/workerReworkService'
 import {
   clearWorkerSession,
   hasWorkerSession,
@@ -54,22 +55,30 @@ import {
   applyOverviewRefresh,
   applyScan,
   canReport,
+  canReportRework,
+  hasReworkRecords,
   initialState,
   kindText,
   legacySelection,
   legacySets,
+  openReworkRecord,
   operationName,
   pickPosition,
   pickSet,
   progressText,
   qtyText,
+  REWORK_STATUS_LABELS,
+  reworkLocated,
+  reworkRecordRows,
+  reworkRecords,
   titleText,
   tokensFromScanResult,
   type ReportState,
   type ReportView,
   type WorkType,
 } from '../../../utils/reportState'
-import { WORKER_HOME_ROUTE } from '../../../utils/inbound/gaps'
+import { REWORK_PAGE_ROUTE, WORKER_HOME_ROUTE } from '../../../utils/inbound/gaps'
+import { menuVisible, REWORK_PAGE_KEY } from '../../../utils/workerMenu'
 // 🔴 入口参数的提取**不在本页判平台**（issue #7879）：h5 读 URL search、小程序读
 // `getEnterOptionsSync()` / 页面参数，两条都收口到 `utils/scanInput.ts` 的同一个解析器
 import {
@@ -171,6 +180,15 @@ export default function WorkerReportPage() {
   /** 入口本身不可用（未知 / 已撤销的码）：明确上屏，不进报工流程、不重试 */
   const [entryError, setEntryError] = useState('')
   const requestIdRef = useRef('')
+  /** 工人端页面集（issue #10139）：返工记录入口按 `rework` 键显隐（与工作台同一把尺子）。 */
+  const [pages, setPages] = useState<string[] | null>(null)
+  const [pagesUnread, setPagesUnread] = useState(false)
+  /** 报返工表单（展开中才非空；说明必填，提交在飞期间禁用防重复提交）。 */
+  const [reworkForm, setReworkForm] = useState<{
+    reason: string
+    submitting: boolean
+    error: string | null
+  } | null>(null)
 
   // ① 身份：本机没有工人身份 ⇒ 直接给登录引导（不出任何报工按钮）
   useEffect(() => {
@@ -189,6 +207,20 @@ export default function WorkerReportPage() {
       setState({ ...initialState(null), mode: 'unauthorized' })
     })
   }, [workerReady])
+
+  // 页面集：只决定「返工记录」入口显不显示（不是访问拦截）；读不到 ⇒ fail-open 全开 + 提示
+  useEffect(() => {
+    if (!state.worker) return
+    void fetchWorkerPages().then((res) => {
+      if (res.unauthorized) {
+        clearWorkerSession()
+        setState({ ...initialState(null), mode: 'unauthorized' })
+        return
+      }
+      setPages(res.pages)
+      setPagesUnread(res.unread)
+    })
+  }, [state.worker])
 
   useDidShow(
     useCallback(() => {
@@ -215,6 +247,7 @@ export default function WorkerReportPage() {
       setBusy(false)
       if (res.success && res.data) {
         setToken(code)
+        setReworkForm(null)
         setState((prev) => applyScan(prev, res.data as unknown as ReportView))
         return
       }
@@ -412,6 +445,49 @@ export default function WorkerReportPage() {
     setState((prev) => ({ ...prev, submitting: false, error: reason, submitError: reason }))
   }, [state, token])
 
+  /** 提交报返工（issue #10139）：与 H5 `/w/` 同一份写端点 + 成功后重解析同一张码刷新屏。 */
+  const submitRework = useCallback(async () => {
+    if (!reworkForm || reworkForm.submitting) return
+    const reason = reworkForm.reason.trim()
+    if (reason === '') {
+      setReworkForm((prev) => prev ? {
+        ...prev,
+        error: '报返工要写明问题（例如：布面污渍 / 尺寸偏差 / 缝线开裂）。',
+      } : prev)
+      return
+    }
+    const code = token.trim()
+    if (code === '') return
+    const selection = legacySelection(state)
+    setReworkForm((prev) => prev ? { ...prev, submitting: true, error: null } : prev)
+    const res = await reportRework(code, reason)
+    if (res.statusCode === 401) {
+      clearWorkerSession()
+      setReworkForm(null)
+      setState({ ...initialState(null), mode: 'unauthorized' })
+      return
+    }
+    if (!res.success) {
+      setReworkForm((prev) => prev ? {
+        ...prev,
+        submitting: false,
+        error: res.message || '报返工失败，请重试',
+      } : prev)
+      return
+    }
+    // 进度被服务端退回 ⇒ 用同一张码重解析一次，返工记录随之刷新；读失败不影响返工已成立。
+    const fresh = await scanResolve(code, undefined, selection)
+    if (fresh.success && fresh.data) {
+      setState((prev) => ({
+        ...applyScan(prev, fresh.data as unknown as ReportView),
+        notice: null,
+        error: null,
+      }))
+    }
+    setReworkForm(null)
+    setMessage('返工已登记')
+  }, [reworkForm, state, token])
+
   /** 打印能力（动手前就说清本机能不能打；不把"点了才知道失败"留给工人）。 */
   const printCapability = useMemo(() => probePrintCapability(), [])
 
@@ -470,6 +546,13 @@ export default function WorkerReportPage() {
   // 2026-12-17 用户裁定反转 —— 工人要看得到整套还有哪几道；能不能报仍由服务端决定。
   const overview = overviewGroups(state.view, boundNames)
   const overviewCount = overviewTotalCount(overview)
+  // 返工（issue #10139）：入口按 `rework` 页面键显隐；报返工任一工序工人可点（已定位到件 +
+  // 没有未完结返工单时）；件级记录区块只在服务端给了 `rework_records` 时渲染。
+  const showReworkEntry = menuVisible(pages, pagesUnread, REWORK_PAGE_KEY)
+  const reworkHere = reworkLocated(state.view)
+  const openRework = openReworkRecord(state.view)
+  const reworkRows = reworkRecordRows(reworkRecords(state.view))
+  const showReworkBlock = hasReworkRecords(state.view) && reworkHere
 
   return (
     <View className='worker-report'>
@@ -488,6 +571,39 @@ export default function WorkerReportPage() {
           ) : null}
         </View>
       )}
+
+      {/* 报工页入口栏（issue #10139，对齐手持标签机 /w/）：返工记录按 `rework` 键显隐；
+          报返工任一工序工人可点（已定位到件；本件有未完结返工单时只显示状态、不给再报）。 */}
+      {state.mode !== 'unauthorized' && state.worker && (showReworkEntry || reworkHere) ? (
+        <View className='worker-report__entries' data-testid='worker-report-entries'>
+          {showReworkEntry ? (
+            <Button
+              className='worker-report__entry'
+              data-testid='worker-report-rework-entry'
+              onClick={() => {
+                void Taro.navigateTo({ url: REWORK_PAGE_ROUTE })
+              }}
+            >
+              返工记录
+            </Button>
+          ) : null}
+          {reworkHere ? (
+            openRework ? (
+              <Text className='worker-report__entry is-blocked' data-testid='worker-report-rework-blocked'>
+                返工处理中
+              </Text>
+            ) : canReportRework(state.view) ? (
+              <Button
+                className='worker-report__entry'
+                data-testid='worker-report-rework-action'
+                onClick={() => setReworkForm({ reason: '', submitting: false, error: null })}
+              >
+                报返工
+              </Button>
+            ) : null
+          ) : null}
+        </View>
+      ) : null}
 
       {/* 🔴 入口本身不可用（issue #8196：未知 / 已撤销的短码）⇒ **明确**说清「码没了、下一步怎么办」。
           未登录时它与登录表单同屏（回到工人登录，不白屏）；登录后它与手输码同在（还能手输别的单号）。
@@ -796,6 +912,94 @@ export default function WorkerReportPage() {
                   ))}
                 </View>
               ))}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {/* 返工记录（布料）（issue #10139，对齐 H5 `/w/`）：任一工序工人的件级记录 + 报返工表单。 */}
+      {showReworkBlock ? (
+        <View className='worker-report__rework' data-testid='worker-report-rework'>
+          <View className='worker-report__rework-head'>
+            <Text className='worker-report__rework-title'>返工记录（布料）</Text>
+            {openRework ? (
+              <Text className='worker-report__rework-state' data-testid='worker-report-rework-state'>
+                {REWORK_STATUS_LABELS[String(openRework.status ?? '')] ?? ''}
+              </Text>
+            ) : null}
+          </View>
+          {reworkRows.length > 0 ? (
+            <View className='worker-report__rework-list' data-testid='worker-report-rework-records'>
+              {reworkRows.map((row) => (
+                <View key={row.key} className='worker-report__rework-record'>
+                  <View className='worker-report__rework-record-top'>
+                    <Text className='worker-report__rework-op'>{row.title}</Text>
+                    {row.time ? (
+                      <Text className='worker-report__rework-time'>{row.time}</Text>
+                    ) : null}
+                  </View>
+                  {row.reason ? (
+                    <Text className='worker-report__rework-reason'>{row.reason}</Text>
+                  ) : null}
+                  {row.meta ? (
+                    <Text className='worker-report__rework-meta'>{row.meta}</Text>
+                  ) : null}
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Text className='worker-report__hint' data-testid='worker-report-rework-empty'>
+              本件没有返工记录 · 布料/来料有问题点页头「报返工」
+            </Text>
+          )}
+          {openRework ? (
+            <Text className='worker-report__hint' data-testid='worker-report-rework-open'>
+              {String(openRework.rework_no ?? '').trim()
+                ? `返工单 ${String(openRework.rework_no).trim()}：`
+                : ''}
+              处理完后才能再报（车间在「返工单」里完成或取消）。
+            </Text>
+          ) : null}
+          {reworkForm ? (
+            <View className='worker-report__rework-form' data-testid='worker-report-rework-form'>
+              <Text className='worker-report__hint'>
+                写明问题（例如：布面污渍 / 尺寸偏差 / 缝线开裂）
+              </Text>
+              <Input
+                className='worker-report__input'
+                data-testid='worker-report-rework-reason'
+                value={reworkForm.reason}
+                placeholder='写清哪件、什么问题'
+                onInput={(event) => {
+                  const value = (event as any)?.detail?.value ?? ''
+                  setReworkForm((prev) => prev ? { ...prev, reason: String(value) } : prev)
+                }}
+              />
+              {reworkForm.error ? (
+                <Text className='worker-report__error' data-testid='worker-report-rework-error'>
+                  {reworkForm.error}
+                </Text>
+              ) : null}
+              <View className='worker-report__rework-actions'>
+                <Button
+                  className='worker-report__primary'
+                  data-testid='worker-report-rework-submit'
+                  disabled={reworkForm.submitting ? true : undefined}
+                  onClick={() => {
+                    void submitRework()
+                  }}
+                >
+                  {reworkForm.submitting ? '提交中…' : '提交返工'}
+                </Button>
+                <Button
+                  className='worker-report__ghost'
+                  data-testid='worker-report-rework-cancel'
+                  disabled={reworkForm.submitting ? true : undefined}
+                  onClick={() => setReworkForm(null)}
+                >
+                  取消
+                </Button>
+              </View>
             </View>
           ) : null}
         </View>

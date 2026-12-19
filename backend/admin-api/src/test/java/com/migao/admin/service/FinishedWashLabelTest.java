@@ -113,6 +113,18 @@ class FinishedWashLabelTest {
 
     // ── ① 允许出库：包装工序工人 + 在库
 
+    // ── issue #10139：成品入库卡 / 打印入库标签只给打包工序工人
+
+    @Test
+    @DisplayName("🔴 isPackWorker：绑定含打包 或 本加工单做过打包报工 ⇒ true；下料绑定且无打包记录 ⇒ false")
+    void isPackWorkerByBindingOrPackLog() {
+        assertThat(service.isPackWorker(TENANT, "po-1", "w-cut", List.of("下料"))).isFalse();
+        assertThat(service.isPackWorker(TENANT, "po-1", "w-pack", List.of("打包"))).isTrue();
+        when(workLogMapper.countPackerLogs(TENANT, "po-1", "w-log")).thenReturn(1);
+        assertThat(service.isPackWorker(TENANT, "po-1", "w-log", List.of("下料"))).isTrue();
+        assertThat(service.isPackWorker(TENANT, "po-1", null, List.of())).isFalse();
+    }
+
     @Test
     @DisplayName("打包工序工人扫在库唛 ⇒ allowed=true，标签「打包区域」= 仓位号、套数 = 第3套/共5套")
     void packerCanOutboundAndLabelCarriesBinAndSetNo() {
