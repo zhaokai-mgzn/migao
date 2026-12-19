@@ -1905,11 +1905,7 @@ export const settingsApi = {
    * 无码 ⇒ 空 map（调用方据此**整块不渲染**，不画假码）。
    */
   getPaymentQrcodes: (inlineImages = false) =>
-    request.get<ApiResponse<PaymentQrcodeMap>>('/api/admin/settings/payment-qrcodes', {
-      // 打印 / 截图取码时带 `inlineImages=true`（issue #10169）：服务端把 OSS 上的图内联成
-      // data URL，截图序列化进 SVG foreignObject 时不再依赖 OSS CORS；设置页默认不带。
-      params: inlineImages ? { inlineImages: true } : undefined,
-    }),
+    request.get<ApiResponse<PaymentQrcodeMap>>('/api/admin/settings/payment-qrcodes', { params: inlineImages ? { inlineImages: true } : undefined }),
 
   /**
    * 保存某类型收款码（issue #7219）：企业设置「收款码」上传后即时落库。
