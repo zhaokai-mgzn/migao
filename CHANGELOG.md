@@ -1,5 +1,11 @@
 # 变更日志
 
+### 直接开单（批量派单关闭）自动分配批次号（2026-12-19，issue #10136）
+
+- 批量派单关闭时，订单创建后直派生成的加工单不再出现「批号 — / 水洗唛布料批次 —」：直派腿按自动批次规则（默认 fifo / best_fit）把系统建议批次写入快照并扣批次账；无可用批次时沿用既有三级降级（逐单带规则 → 逐单不带规则），仍能正常派单。
+- 批量派单开启的成批路径不变。
+- 判据：`AutoBatchDispatchTest#tenantSwitchDefaultOffDispatchesDirectlyOnOrderCreated`、`#directDispatchFallsBackWithoutRuleWhenBatchAssignmentFails`、`#allAutoDispatchLegsPassPolicyRule`。
+
 ### 用料缺口视图恢复可用（2026-12-19，issue #10127）
 
 - 生产 `GET /api/admin/materials/shortage` 恒 500（把 `statuses.toArray()` 当 varargs 的单个实参 ⇒ PostgreSQL `Cannot cast an instance of [Ljava.lang.Object; to type Types.ARRAY`），管理端「缺料风险」页整页显示「加载失败：服务器内部错误」。
