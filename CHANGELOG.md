@@ -20,11 +20,17 @@
 - 裁剪批次的 `batch_no` 随 `scan/complete` 真正提交（此前封装层丢弃 payload 里的 `batch_no`），并补上「要批次却未填 ⇒ 按钮禁用、不自动报工」门禁；派工预填批次也随请求发送。
 - 判据：`frontend/bmini-app/tests/worker-report-page.test.tsx`（自动提交恰好一次 / 未绑定零自动写 / 批次缺失门禁 / 预填批次提交）、`tests/report-state.test.ts`、`tests/production-report-idempotency.test.ts`、`tests/worker-report-auto-parity.test.ts`（小程序页 × 终端 H5 的 autoReportable 同源守卫）。
 
+### 新增订单：订单级备注沉到最下面（加急 / 到货日之后）（2026-12-19，issue #10192）
+
+- 订单级「备注」从收货信息卡移到主区最后一张「备注」卡（加急 / 到货日之后、吸底汇总条之前）；收货信息卡不再放备注（高度 238→177px），识别徽标、placeholder、行数、提交字段不变。
+- 1440×700 首屏仍完整展示收货信息 + 商品信息（商品信息底 576 / 吸底条顶 646）；整页高 971px，加急 / 到货日与备注需向下滚动；1920×1080 下四块与吸底条全部在视口内。
+- 判据：`tests/e2e/specs/orders/orders-new-responsive.spec.ts`（四卡顺序 / 备注沉底 / 首屏两模块）、`frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx` 判据 32（备注字段在最后一张卡、收货信息不再留备注）、快照重生成；用例 UI-162 / UI-163、OR-052。
+
 ### 新增订单：收货信息置顶、主区改上下区块，工艺规格 / 加工项不再被两栏压挤（2026-12-19，issue #10189）
 
-- 新增订单主区取消左右两栏，改为上下区块：收货信息 → 商品信息 → 加急 / 到货日，三块同宽铺满；1440×700 首屏完整展示收货信息 + 商品信息（用户确认只要这两个模块一屏即可；加急 / 到货日需纵向滚动到下方）。
-- 收货信息在宽屏横向铺开：姓名 / 手机 / 地址 / 安装小区同排，常用物流与备注并排；展开「工艺规格」时 5 个下拉不再被左栏压窄，「加工项」列表保持全宽（1440×700 实测工艺下拉 184px、加工项列表约 968px）。
-- 判据：`tests/e2e/specs/orders/orders-new-responsive.spec.ts`（上下区块 / 首屏两模块 / 工艺下拉 ≥160px / 加工项列表 ≥900px）、`frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx`（快照重生成）；用例 UI-161 / UI-162、OR-052。
+- 新增订单主区取消左右两栏，改为上下区块：收货信息 → 商品信息 → 加急 / 到货日（订单级备注后按 #10192 沉到最下面，成为第四块），同宽铺满；1440×700 首屏完整展示收货信息 + 商品信息（用户确认只要这两个模块一屏即可；加急 / 到货日需纵向滚动到下方）。
+- 收货信息在宽屏横向铺开：姓名 / 手机 / 地址 / 安装小区同排，常用物流在卡内铺开（原与备注并排，备注按 #10192 沉底）；展开「工艺规格」时 5 个下拉不再被左栏压窄，「加工项」列表保持全宽（1440×700 实测工艺下拉 184px、加工项列表约 968px）。
+- 判据：`tests/e2e/specs/orders/orders-new-responsive.spec.ts`（上下区块 / 首屏两模块 / 工艺下拉 ≥160px / 加工项列表 ≥900px）、`frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx`（快照重生成）；用例 UI-161 / UI-162、OR-052（备注置底见 #10192 条目）。
 
 ### 三份打印单据补齐水洗唛全部信息：加工方式 / 特殊选项 / 行级备注 / 布料批次 / 套序 / 加工单号（2026-12-19，issue #10183）
 

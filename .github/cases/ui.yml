@@ -6241,8 +6241,8 @@ cases:
     expectations:
       - tool: direct_reply
     data_checks:
-      - "判据 1·新增订单 1440×700 首屏（会红；2026-12-19 issue #10189 改判）：主区为上下区块（收货信息 → 商品信息 → 加急 / 到货日），三块同宽单列；收货信息 + 商品信息完整位于首屏且商品信息底边不高于吸底条顶边；无横向溢出。加急 / 到货日可落到首屏下方（用户确认「只要收货信息+商品信息两个模块能一屏展示也可以」；整页可纵向滚动）。红证：恢复 #10170 的 1.5fr/1fr 两栏 ⇒ 区块宽度 < 主栅格宽度、上下不重叠断言红。执行点 = tests/e2e/specs/orders/orders-new-responsive.spec.ts"
-      - "判据 2·宽屏铺满 + 上下区块（会红；issue #10189 改判）：1920×1080 下新增订单根容器 computed max-width === none；主栅格宽 > 1280 并贴满 page-card 内宽（差值 ≤ 48px，含根内边距与边框）；三块仍同宽单列且按 收货信息 → 商品信息 → 加急 上下排列（不再左右分栏）；无横向溢出。旧 #10170 的 1.5fr/1fr 两栏版式下商品卡宽不足主栅格宽 ⇒ 红。执行点 = 同文件「宽屏 @1920×1080」"
+      - "判据 1·新增订单 1440×700 首屏（会红；2026-12-19 issue #10189 改判）：主区为上下区块（收货信息 → 商品信息 → 加急 / 到货日 → 备注），四块同宽单列；收货信息 + 商品信息完整位于首屏且商品信息底边不高于吸底条顶边；无横向溢出。加急 / 到货日与备注可落到首屏下方（用户确认「只要收货信息+商品信息两个模块能一屏展示也可以」；整页可纵向滚动）。红证：恢复 #10170 的 1.5fr/1fr 两栏 ⇒ 区块宽度 < 主栅格宽度、上下不重叠断言红。执行点 = tests/e2e/specs/orders/orders-new-responsive.spec.ts"
+      - "判据 2·宽屏铺满 + 上下区块（会红；issue #10189 改判）：1920×1080 下新增订单根容器 computed max-width === none；主栅格宽 > 1280 并贴满 page-card 内宽（差值 ≤ 48px，含根内边距与边框）；四块仍同宽单列且按 收货信息 → 商品信息 → 加急 / 到货日 → 备注 上下排列（不再左右分栏）；无横向溢出。旧 #10170 的 1.5fr/1fr 两栏版式下商品卡宽不足主栅格宽 ⇒ 红。执行点 = 同文件「宽屏 @1920×1080」"
       - "判据 3·同类页面收口（会红；入库单不在 #10189 改判范围，仍两栏）：新增入库单在 1440×700 / 1280×720 默认态一屏；1920×1080 主栅格宽 > 1280 且两栏并排（单据信息 3 列字段、入库明细在右）；共享 ProductForm 去掉 max-w-6xl 居中窄栏，根宽随 page-card 铺满。执行点 = tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts + frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts"
       - "判据 4·类级元守卫：dashboard 所有 page.tsx 与 ProductForm.tsx 内同一行不得同时出现「固定 max-w（px 任意值 / 2xl~7xl）」与 mx-auto；扫描面非空自证 + 订单新增页必在扫描面（防扫空集恒绿）。执行点 = frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts"
     skip_reason: "[backend-contract] 纯前端响应式版式（Playwright 几何 + vitest 源码守卫），非 LLM 行为，不进入 agent-eval 冒烟"
@@ -6282,16 +6282,53 @@ cases:
     expectations:
       - tool: direct_reply
     data_checks:
-      - "判据 1·收货信息置顶 + 上下区块（会红）：1440×700 / 1280×720 / 1366×768 / 1440×900 默认态主区只有一列；卡片顺序 = 收货信息 → 商品信息 → 加急 / 到货日；三块同宽左对齐；收货信息+商品信息完整位于首屏，商品信息底边不高于吸底条顶边；加急允许在首屏下方。红证：恢复 #10170 的 1.5fr/1fr 两栏 ⇒ 区块宽度 < 主栅格宽度，断言红。执行点 = tests/e2e/specs/orders/orders-new-responsive.spec.ts"
-      - "判据 2·宽屏仍上下区块（会红）：1920×1080 根容器 max-width === none；主栅格宽 > 1280 且贴 page-card 内宽（≤48px 差值）；三块同宽、按 收货信息 → 商品信息 → 加急 上下排列，不再左右分栏；无横向溢出。执行点 = 同文件宽屏组"
+      - "判据 1·收货信息置顶 + 上下区块（会红）：1440×700 / 1280×720 / 1366×768 / 1440×900 默认态主区只有一列；卡片顺序 = 收货信息 → 商品信息 → 加急 / 到货日 → 备注；四块同宽左对齐；收货信息+商品信息完整位于首屏，商品信息底边不高于吸底条顶边；加急允许在首屏下方。红证：恢复 #10170 的 1.5fr/1fr 两栏 ⇒ 区块宽度 < 主栅格宽度，断言红。执行点 = tests/e2e/specs/orders/orders-new-responsive.spec.ts"
+      - "判据 2·宽屏仍上下区块（会红）：1920×1080 根容器 max-width === none；主栅格宽 > 1280 且贴 page-card 内宽（≤48px 差值）；四块同宽、按 收货信息 → 商品信息 → 加急 / 到货日 → 备注 上下排列，不再左右分栏；无横向溢出。执行点 = 同文件宽屏组"
       - "判据 3·工艺规格 / 加工项不拥挤（会红）：1440×700 选中商品并展开后，5 个 craft-select-* 下拉每个宽度 ≥160px（当前实测 184px）；processing-item-list 宽 ≥900px（当前实测约 968px）；工艺下拉与加工项标签无横向文字溢出；无页面横向溢出。红证：两栏左列约 650px 时 5 下拉每个约 110px、加工项列表被压窄 ⇒ 红。执行点 = 同文件「新增订单商品展开…」"
-      - "判据 4·接受的高度折中：用户确认「只要收货信息+商品信息两个模块能一屏展示也可以」；1440×700 下整页可纵向滚动（实测约 884px），加急 / 到货日落到首屏下方；两个首屏模块完整可见。"
+      - "判据 4·接受的高度折中：用户确认「只要收货信息+商品信息两个模块能一屏展示也可以」；1440×700 下整页可纵向滚动（#10192 后实测约 971px），加急 / 到货日 + 备注落到首屏下方；两个首屏模块完整可见（备注置底见 UI-163）。"
     skip_reason: "[backend-contract] 纯前端版式（Playwright 几何），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-12-19 新增（issue #10189）：用户反馈两栏导致工艺规格/加工项拥挤，建议收货信息置顶、上下区块；已改为单列上下区块并保留首屏收货信息+商品信息，新增展开态宽度判据。"
+    merge_log: "2026-12-19 新增（issue #10189）：用户反馈两栏导致工艺规格/加工项拥挤，建议收货信息置顶、上下区块；已改为单列上下区块并保留首屏收货信息+商品信息，新增展开态宽度判据。 ｜ 2026-12-19（issue #10192）订单级备注再沉底为第四块（UI-163）。"
     traces:
       tests:
         - "tests/e2e/specs/orders/orders-new-responsive.spec.ts"
         - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-163
+    legacy_id: ""
+    title: "新增订单：订单级备注沉到最下面（加急 / 到货日之后、吸底条之前）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - order
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-19 反馈：把备注信息放到最下面？"
+    precondition: "Playwright 真浏览器 + mock 后端（products/processing/customers 夹具）与 vitest 页面渲染；不依赖真实服务"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·备注卡沉底（会红）：默认态主区四张卡按 收货信息 → 商品信息 → 加急 / 到货日 → 备注 排序；订单级备注 textarea（可访问名「备注」/ placeholder 可填写发货要求）在最后一张「备注」卡内；收货信息卡内不再有该 textarea（避免双份）；DOM 与视觉顺序一致。红证：把备注放回收货信息卡 / 去掉备注卡 ⇒ 单测判据 32（cardOf('备注') / 收货信息卡内 queryByRole）与 e2e 四卡顺序断言红（已实跑）。执行点 = frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx 判据 32 + tests/e2e/specs/orders/orders-new-responsive.spec.ts"
+      - "判据 2·首屏与高度（会红）：1440×700 首屏仍完整展示收货信息 + 商品信息（商品信息底 576 / 吸底条顶 646），整页高 971px，加急 / 到货日 + 备注落到首屏下方可滚动；1920×1080 下四块与吸底条全部在视口内（scrollHeight ≤ 1080）。执行点 = e2e 默认态组 / 宽屏组"
+      - "判据 3·备注字段不回归：识别结果写入 / 撤销 / 清空、提交 payload 仍走同一 remark 状态；原有以 placeholder 定位备注的 tests/unit/pages/orders-new-image-lines.test.tsx 等判据全部通过；识别徽标随备注卡移动。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-19 新增（issue #10192）：订单级备注从收货信息卡移到主区最后一张独立「备注」卡（加急 / 到货日之后、吸底条之前）；收货信息卡去掉旧备注；首屏两模块仍完整可见，1920×1080 四块 + 吸底条仍在视口内。"
+    traces:
+      tests:
+        - "tests/e2e/specs/orders/orders-new-responsive.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-image-lines.test.tsx"
       ci:
         - pr-check.yml
       verifies: []

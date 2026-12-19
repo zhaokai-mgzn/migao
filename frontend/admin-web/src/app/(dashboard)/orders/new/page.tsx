@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FONT_PX_11 } from '@/lib/design-tokens'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, MapPin, Package, Phone, Plus, Receipt, User, UserPlus, Zap } from 'lucide-react'
+import { ArrowLeft, MapPin, MessageSquare, Package, Phone, Plus, Receipt, User, UserPlus, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import { loadErrorMessage, toastRequestError } from '@/lib/api-error'
 import RequestApprovalModal from '@/components/approvals/RequestApprovalModal'
@@ -2015,6 +2015,8 @@ export default function NewOrderPage() {
           根容器去掉 `max-w-[1280px] mx-auto`（宽屏自动铺满可用宽度）。
           issue #10189（2026-12-19 用户改判）：原先的 ≥xl 左右两栏会把商品信息里的
           「工艺规格 / 加工项」压挤 ⇒ 主区按**上下区块**排列（收货信息置顶），不再左右分栏。
+          issue #10192（2026-12-19 用户建议）：订单级备注再沉到主区最后（加急 / 到货日之后），
+          收货信息卡不再保留备注。
           卡片内边距 24→16、间距 24→16；费用汇总条仍是 `sticky bottom-0`（明细内部自滚）。 */}
       {/* 加工项目录读失败（issue #6691）：常驻面**一行**（§31 P1），不随数据增长占屏 */}
       {processingCatalogFailed && (
@@ -2161,95 +2163,80 @@ export default function NewOrderPage() {
                   🔴 issue #6589（2026-10-09 用户逐字「订单这里折叠情况下应该要展示隐藏的具体信息」）：
                   **收起态**的 `<summary>` 直接把 `logisticsSummary`（已带出的具体物流）摆出来 ——
                   改前它与两个控件的值零绑定，收起时商家只能看见通用提示、看不出选了什么。 */}
-              <div className="mt-2 grid grid-cols-1 gap-3 xl:grid-cols-2">
-                <details
-                  data-testid="logistics-section"
-                  ref={logisticsRef}
-                  className="rounded border border-neutral-200 bg-neutral-50/40 px-3 py-1.5"
+              <details
+                data-testid="logistics-section"
+                ref={logisticsRef}
+                className="mt-2 rounded border border-neutral-200 bg-neutral-50/40 px-3 py-1.5"
+              >
+                <summary
+                  data-testid="logistics-summary"
+                  className="cursor-pointer text-xs text-neutral-500 hover:text-neutral-700"
                 >
-                  <summary
-                    data-testid="logistics-summary"
-                    className="cursor-pointer text-xs text-neutral-500 hover:text-neutral-700"
-                  >
-                    {logisticsSummary ? (
-                      <>
-                        常用物流：
-                        <span className="font-medium text-primary-700">{logisticsSummary}</span>
-                      </>
-                    ) : (
-                      '常用物流（必填 · 选客户时自动带出）'
-                    )}
-                  </summary>
-                  <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label
-                      htmlFor="order-logistics-type"
-                      className="block text-sm font-medium text-neutral-700 mb-1.5"
-                    >
-                      常用物流/快递
-                    </label>
-                    <select
-                      id="order-logistics-type"
-                      data-testid="order-logistics-type"
-                      value={logisticsType}
-                      onChange={(e) => setLogisticsType(e.target.value)}
-                      className={cn(SELECT_CONTROL, 'w-full')}
-                    >
-                      {/* 「未指定」是真值：客户没录过常用物流时**不编造**「快递」（#4419 口径） */}
-                      <option value="">未指定</option>
-                      {LOGISTICS_TYPES.map((t) => (
-                        <option key={t.value} value={t.value}>
-                          {t.label}
-                        </option>
-                      ))}
-                    </select>
-                    {errors.logisticsType && (
-                      <p className="mt-1 text-sm text-red-600">{errors.logisticsType}</p>
-                    )}
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="order-logistics-company"
-                      className="block text-sm font-medium text-neutral-700 mb-1.5"
-                    >
-                      常用物流公司
-                    </label>
-                    {/* 候选来自 `lib/logistics.ts` 并按「常用物流/快递」收敛（issue #8079），
-                        但**允许自定义**（词表只是候选，不是白名单） */}
-                    <input
-                      id="order-logistics-company"
-                      data-testid="order-logistics-company"
-                      list="order-logistics-company-options"
-                      placeholder="如 四季安物流"
-                      value={logisticsCompany}
-                      onChange={(e) => setLogisticsCompany(e.target.value)}
-                      className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                    />
-                    <datalist id="order-logistics-company-options">
-                      {logisticsCompaniesFor(logisticsType).map((c) => (
-                        <option key={c} value={c} />
-                      ))}
-                    </datalist>
-                    {errors.logisticsCompany && (
-                      <p className="mt-1 text-sm text-red-600">{errors.logisticsCompany}</p>
-                    )}
-                  </div>
-                  </div>
-                </details>
+                  {logisticsSummary ? (
+                    <>
+                      常用物流：
+                      <span className="font-medium text-primary-700">{logisticsSummary}</span>
+                    </>
+                  ) : (
+                    '常用物流（必填 · 选客户时自动带出）'
+                  )}
+                </summary>
+                <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-neutral-700 mb-1.5">
-                    备注
-                    {recognizedFields.includes('remark') && <RecognizedBadge fieldKey="remark" />}
+                  <label
+                    htmlFor="order-logistics-type"
+                    className="block text-sm font-medium text-neutral-700 mb-1.5"
+                  >
+                    常用物流/快递
                   </label>
-                  <textarea
-                    value={remark}
-                    onChange={(e) => setRemark(e.target.value)}
-                    placeholder="可填写发货要求、特殊说明等（选填）"
-                    rows={2}
-                    className="w-full px-3 py-2 rounded border border-neutral-300 text-sm resize-none focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                  />
+                  <select
+                    id="order-logistics-type"
+                    data-testid="order-logistics-type"
+                    value={logisticsType}
+                    onChange={(e) => setLogisticsType(e.target.value)}
+                    className={cn(SELECT_CONTROL, 'w-full')}
+                  >
+                    {/* 「未指定」是真值：客户没录过常用物流时**不编造**「快递」（#4419 口径） */}
+                    <option value="">未指定</option>
+                    {LOGISTICS_TYPES.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.logisticsType && (
+                    <p className="mt-1 text-sm text-red-600">{errors.logisticsType}</p>
+                  )}
                 </div>
-              </div>
+                <div>
+                  <label
+                    htmlFor="order-logistics-company"
+                    className="block text-sm font-medium text-neutral-700 mb-1.5"
+                  >
+                    常用物流公司
+                  </label>
+                  {/* 候选来自 `lib/logistics.ts` 并按「常用物流/快递」收敛（issue #8079），
+                      但**允许自定义**（词表只是候选，不是白名单） */}
+                  <input
+                    id="order-logistics-company"
+                    data-testid="order-logistics-company"
+                    list="order-logistics-company-options"
+                    placeholder="如 四季安物流"
+                    value={logisticsCompany}
+                    onChange={(e) => setLogisticsCompany(e.target.value)}
+                    className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                  />
+                  <datalist id="order-logistics-company-options">
+                    {logisticsCompaniesFor(logisticsType).map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                  {errors.logisticsCompany && (
+                    <p className="mt-1 text-sm text-red-600">{errors.logisticsCompany}</p>
+                  )}
+                </div>
+                </div>
+              </details>
             </div>
           </Card>
           {/* ============= 商品信息（多行项） ============= */}
@@ -2493,6 +2480,24 @@ export default function NewOrderPage() {
                   </p>
                 </div>
               </div>
+            </div>
+          </Card>
+
+          {/* ============= 备注（issue #10192：订单级备注沉底） ============= */}
+          <Card className="min-w-0">
+            <div className="p-4">
+              <div className="flex items-center gap-2 mb-2">
+                <SectionTitle icon={<MessageSquare className="w-4 h-4" />} title="备注" />
+                {recognizedFields.includes('remark') && <RecognizedBadge fieldKey="remark" />}
+              </div>
+              <textarea
+                value={remark}
+                onChange={(e) => setRemark(e.target.value)}
+                placeholder="可填写发货要求、特殊说明等（选填）"
+                rows={2}
+                aria-label="备注"
+                className="w-full px-3 py-2 rounded border border-neutral-300 text-sm resize-none focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+              />
             </div>
           </Card>
       </div>
