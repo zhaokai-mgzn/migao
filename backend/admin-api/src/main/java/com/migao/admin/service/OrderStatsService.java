@@ -36,19 +36,19 @@ public class OrderStatsService {
      */
     public OrderStatisticsResponse getOrderStatistics(Long tenantId) {
         long total = orderMapper.selectCount(new LambdaQueryWrapper<Order>()
-                .eq(Order::getTenantId, tenantId));
+                .eq(Order::getTenantId, tenantId).isNull(Order::getVoidedAt));
         long pending = orderMapper.selectCount(new LambdaQueryWrapper<Order>()
-                .eq(Order::getTenantId, tenantId).eq(Order::getStatus, OrderStatusTransitions.PENDING));
+                .eq(Order::getTenantId, tenantId).isNull(Order::getVoidedAt).eq(Order::getStatus, OrderStatusTransitions.PENDING));
         long confirmed = orderMapper.selectCount(new LambdaQueryWrapper<Order>()
-                .eq(Order::getTenantId, tenantId).eq(Order::getStatus, OrderStatusTransitions.CONFIRMED));
+                .eq(Order::getTenantId, tenantId).isNull(Order::getVoidedAt).eq(Order::getStatus, OrderStatusTransitions.CONFIRMED));
         long producing = orderMapper.selectCount(new LambdaQueryWrapper<Order>()
-                .eq(Order::getTenantId, tenantId).eq(Order::getStatus, OrderStatusTransitions.PRODUCING));
+                .eq(Order::getTenantId, tenantId).isNull(Order::getVoidedAt).eq(Order::getStatus, OrderStatusTransitions.PRODUCING));
         long shipped = orderMapper.selectCount(new LambdaQueryWrapper<Order>()
-                .eq(Order::getTenantId, tenantId).eq(Order::getStatus, OrderStatusTransitions.SHIPPED));
+                .eq(Order::getTenantId, tenantId).isNull(Order::getVoidedAt).eq(Order::getStatus, OrderStatusTransitions.SHIPPED));
         long completed = orderMapper.selectCount(new LambdaQueryWrapper<Order>()
-                .eq(Order::getTenantId, tenantId).eq(Order::getStatus, OrderStatusTransitions.COMPLETED));
+                .eq(Order::getTenantId, tenantId).isNull(Order::getVoidedAt).eq(Order::getStatus, OrderStatusTransitions.COMPLETED));
         long cancelled = orderMapper.selectCount(new LambdaQueryWrapper<Order>()
-                .eq(Order::getTenantId, tenantId).eq(Order::getStatus, OrderStatusTransitions.CANCELLED));
+                .eq(Order::getTenantId, tenantId).isNull(Order::getVoidedAt).eq(Order::getStatus, OrderStatusTransitions.CANCELLED));
 
         return OrderStatisticsResponse.builder()
                 .totalCount(total)
@@ -69,11 +69,11 @@ public class OrderStatsService {
      */
     public FollowStatusStatsResponse getFollowStatusStats(Long tenantId) {
         long total = orderMapper.selectCount(new LambdaQueryWrapper<Order>()
-                .eq(Order::getTenantId, tenantId));
+                .eq(Order::getTenantId, tenantId).isNull(Order::getVoidedAt));
         long following = orderMapper.selectCount(new LambdaQueryWrapper<Order>()
-                .eq(Order::getTenantId, tenantId).eq(Order::getFollowStatus, "following"));
+                .eq(Order::getTenantId, tenantId).isNull(Order::getVoidedAt).eq(Order::getFollowStatus, "following"));
         long completedFollow = orderMapper.selectCount(new LambdaQueryWrapper<Order>()
-                .eq(Order::getTenantId, tenantId).eq(Order::getFollowStatus, "completed"));
+                .eq(Order::getTenantId, tenantId).isNull(Order::getVoidedAt).eq(Order::getFollowStatus, "completed"));
         // pending = total - following - completed（含 null 值）
         long pendingFollow = total - following - completedFollow;
 

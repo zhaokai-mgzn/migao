@@ -674,6 +674,7 @@ public class ProcessingSetReadService {
                 new QueryWrapper<ProcessingPositionOperation>()
                         .eq("tenant_id", tenantId)
                         .eq("deleted", 0)
+                        .isNull("voided_at")
                         .eq("processing_order_id", processingOrderId)
                         .eq("set_id", setId)
                         .orderByAsc("position_name")
@@ -687,6 +688,7 @@ public class ProcessingSetReadService {
                 new QueryWrapper<ProcessingPositionOperation>()
                         .eq("tenant_id", tenantId)
                         .eq("deleted", 0)
+                        .isNull("voided_at")
                         .eq("processing_order_id", processingOrderId)
                         .orderByAsc("position_name")
                         .orderByAsc("id"));

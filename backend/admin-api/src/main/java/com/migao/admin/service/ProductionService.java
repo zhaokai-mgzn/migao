@@ -1361,6 +1361,7 @@ public class ProductionService {
         ProcessingPositionOperation op = positionOperationMapper.selectById(operationId);
         if (op == null || !tenantId.equals(op.getTenantId())
                 || !Integer.valueOf(0).equals(op.getDeleted())
+                || op.getVoidedAt() != null
                 || !processingOrderId.equals(op.getProcessingOrderId())) {
             throw BusinessException.notFound("工序");
         }
@@ -1971,7 +1972,8 @@ public class ProductionService {
                 new LambdaQueryWrapper<ProcessingPositionOperation>()
                         .in(ProcessingPositionOperation::getProcessingOrderId, poIds)
                         .eq(ProcessingPositionOperation::getTenantId, tenantId)
-                        .eq(ProcessingPositionOperation::getDeleted, 0))) {
+                        .eq(ProcessingPositionOperation::getDeleted, 0)
+                        .isNull(ProcessingPositionOperation::getVoidedAt))) {
             opsByPo.computeIfAbsent(op.getProcessingOrderId(), k -> new ArrayList<>()).add(op);
         }
         Map<String, List<ProductionWorkLog>> logsByPo = new HashMap<>();
@@ -1979,6 +1981,7 @@ public class ProductionService {
                 .in(ProductionWorkLog::getProcessingOrderId, poIds)
                 .eq(ProductionWorkLog::getTenantId, tenantId)
                 .eq(ProductionWorkLog::getDeleted, 0)
+                .isNull(ProductionWorkLog::getVoidedAt)
                 .orderByAsc(ProductionWorkLog::getCreatedAt))) {
             logsByPo.computeIfAbsent(log.getProcessingOrderId(), k -> new ArrayList<>()).add(log);
         }
@@ -2051,6 +2054,7 @@ public class ProductionService {
         QueryWrapper<ProductionWorkLog> wrapper = new QueryWrapper<ProductionWorkLog>()
                 .eq("tenant_id", tenantId)
                 .eq("deleted", 0)
+                .isNull("voided_at")
                 .ge("work_date", month.atDay(1))
                 .le("work_date", month.atEndOfMonth())
                 .orderByAsc("work_date");
@@ -2416,6 +2420,7 @@ public class ProductionService {
                 new QueryWrapper<ProcessingPositionOperation>()
                         .eq("tenant_id", tenantId)
                         .eq("deleted", 0)
+                        .isNull("voided_at")
                         .in("processing_order_id", processingOrderIds));
         Map<String, ProcessingPositionOperation> byId = new HashMap<>();
         if (rows != null) {
@@ -2451,6 +2456,7 @@ public class ProductionService {
                 .eq("tenant_id", tenantId)
                 .eq("worker_name", workerName.trim())
                 .eq("deleted", 0)
+                .isNull("voided_at")
                 .orderByAsc("work_date");
         if (month != null) {
             wrapper.ge("work_date", month.atDay(1))
@@ -2464,7 +2470,7 @@ public class ProductionService {
         Map<String, String> positionKindByName = new HashMap<>();
         PieceworkTotals totals = aggregate(list(wrapper), operationId -> {
             ProcessingPositionOperation op = positionOperationMapper.selectById(operationId);
-            if (op != null && StringUtils.hasText(op.getOperationName())
+            if (op != null && op.getVoidedAt() == null && StringUtils.hasText(op.getOperationName())
                     && StringUtils.hasText(op.getPositionKind())) {
                 positionKindByName.putIfAbsent(op.getOperationName(), op.getPositionKind());
             }
@@ -2522,6 +2528,7 @@ public class ProductionService {
         QueryWrapper<ProductionWorkLog> wrapper = new QueryWrapper<ProductionWorkLog>()
                 .eq("tenant_id", tenantId)
                 .eq("deleted", 0)
+                .isNull("voided_at")
                 // 🔴 归属只认**会话带给报工行**的 worker_id（报工那一刻由服务端固化）：
                 // 按 worker_name 兜底会把同名的**另一个人**的计件读给这位工人（他人计件不可见 ⇒ 红）。
                 .eq("worker_id", workerId)
@@ -2655,6 +2662,7 @@ public class ProductionService {
                         .eq(ProcessingPositionOperation::getProcessingOrderId, processingOrderId)
                         .eq(ProcessingPositionOperation::getTenantId, tenantId)
                         .eq(ProcessingPositionOperation::getDeleted, 0)
+                        .isNull(ProcessingPositionOperation::getVoidedAt)
                         .orderByAsc(ProcessingPositionOperation::getPositionName)
                         .orderByAsc(ProcessingPositionOperation::getId));
         return operations == null ? List.of() : operations;
@@ -2665,6 +2673,7 @@ public class ProductionService {
                 .eq(ProductionWorkLog::getProcessingOrderId, processingOrderId)
                 .eq(ProductionWorkLog::getTenantId, tenantId)
                 .eq(ProductionWorkLog::getDeleted, 0)
+                .isNull(ProductionWorkLog::getVoidedAt)
                 .orderByAsc(ProductionWorkLog::getCreatedAt));
     }
 

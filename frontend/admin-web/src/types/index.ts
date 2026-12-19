@@ -103,6 +103,11 @@ export interface User {
      * 端侧**不自己判权限码**（与 `mibaoChat` 同一范式）。
      */
     aiService?: boolean
+    /**
+     * 能否作废订单（issue #10182，管理员专用）—— 服务端 `AdminGate.hasAllAdminPermissionCodes` 单一真值。
+     * 端侧只消费这个布尔位决定是否展示「作废订单」入口，不自己判权限码。
+     */
+    voidOrder?: boolean
   }
 }
 
@@ -2254,6 +2259,10 @@ export interface Order {
   statusHistory?: StatusHistory[]
   remarks?: OrderRemark[]      // 备注列表
   closeReason?: string         // 关闭原因
+  /** 订单作废标记（issue #10182）：`voidedAt` 非空 = 已作废（仅展示，不参与任何业务计算/操作） */
+  voidedAt?: string
+  voidedBy?: string
+  voidReason?: string
   remark?: string              // 兼容旧字段
   createdAt?: string
   updatedAt?: string

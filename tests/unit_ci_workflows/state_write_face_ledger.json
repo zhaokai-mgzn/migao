@@ -1329,6 +1329,22 @@
       "form": "builder",
       "params": "Long tenantId, String createdBy, CreateLocalPrintPageRequest request",
       "anchor": "PrintStationJob.builder() .tenantId(tenantId) .stationId(null) .printerN"
+    },
+    {
+      "table": "orders",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/OrderVoidService.java",
+      "symbol": "voidOrder",
+      "form": "lambda_set",
+      "params": "String orderId, String reason, Long tenantId, String actorId",
+      "anchor": ".set(Order::getStatus, OrderStatusTransitions.CANCELLED) .set(Order::getCloseReason, trimmedReason)"
+    },
+    {
+      "table": "processing_orders",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/OrderVoidService.java",
+      "symbol": "markProcessingOrders",
+      "form": "lambda_set",
+      "params": "List<String> poIds, String orderId, Long tenantId, String actorId, String reason, OffsetDateTime now",
+      "anchor": ".set(ProcessingOrder::getStatus, STATUS_CANCELLED) .set(ProcessingOrder::getCancelledAt, now)"
     }
   ],
   "bare_literal_baseline": {

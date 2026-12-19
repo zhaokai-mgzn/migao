@@ -62,6 +62,8 @@ export interface OrderTableProps {
   onView: (order: OrderBrief) => void
   onRemark: (order: OrderBrief) => void
   onClose: (order: OrderBrief) => void
+  /** 订单作废（issue #10182）：管理员专用；缺省/无权限 ⇒ 不渲染入口 */
+  onVoid?: (order: OrderBrief) => void
   /**
    * 兜底路径：跳**既有**发货页 `/orders/{id}/ship`。
    *
@@ -139,6 +141,7 @@ export default function OrderTable({
   onView,
   onRemark,
   onClose,
+  onVoid,
   onShip,
   onToggleShip,
   shippingOrderId = null,
@@ -220,6 +223,9 @@ export default function OrderTable({
     ]
     if (displayStatus === 'pending_payment') {
       actions.push({ key: 'close', label: '关闭订单', onClick: () => onClose(order) })
+    }
+    if (onVoid && displayStatus !== 'closed' && displayStatus !== 'refund') {
+      actions.push({ key: 'void', label: '作废订单', onClick: () => onVoid(order) })
     }
     if (refundable && !alreadyRefunded && onRefund) {
       actions.push({ key: 'refund', label: '处理退款', onClick: () => onRefund(order) })
@@ -386,7 +392,7 @@ export default function OrderTable({
                   {/* 状态（issue #6717：决策列前置 —— 与表头同序） */}
                   <td className="px-4 py-4 whitespace-nowrap">
                     {/* 传原始后端状态（issue #3889）：producing 由 chip 展示为「生产中」而非归一为待发货 */}
-                    <OrderStatusBadge status={order.status} />
+                    <OrderStatusBadge status={order.status} voided={!!order.voidedAt} />
                   </td>
 
                   {/* 加急（issue #5177 / #6717：订单级真值，与售后工单的 priority **零联动**）
