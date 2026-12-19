@@ -116,6 +116,7 @@ export const PROCESSING_ORDER_STATUS_LABELS: Record<ProcessingOrder['status'], s
   issued: '已发加工',
   in_processing: '加工中',
   completed: '加工完成',
+  outbound_completed: '出库完成',
   cancelled: '已取消',
 }
 
@@ -130,6 +131,7 @@ export function processingOrderStatusChipFor(status?: string | null): StatusChip
     case 'in_processing':
       return { tone: 'info', label: PROCESSING_ORDER_STATUS_LABELS[status] }
     case 'completed':
+    case 'outbound_completed':
       return { tone: 'success', label: PROCESSING_ORDER_STATUS_LABELS[status] }
     case 'cancelled':
       return { tone: 'neutral', label: PROCESSING_ORDER_STATUS_LABELS[status] }
@@ -153,6 +155,7 @@ export const PROCESSING_ORDER_ACTIONS: Record<
   issued: ['start', 'cancel'],
   in_processing: ['complete', 'cancel'],
   completed: [],
+  outbound_completed: [],
   cancelled: [],
 }
 

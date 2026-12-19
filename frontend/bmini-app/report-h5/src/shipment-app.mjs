@@ -54,14 +54,19 @@ function loginFallback() {
 }
 
 /** 成品出库单（整套出库单）预览层（含唯一的打印入口）。 */
-function labelSheet(order) {
+function labelSheet(order, errorText = '') {
+  const error = errorText
+    ? `<p class="wh5-error" id="wh5-label-error">${esc(errorText)}</p>`
+    : ''
   return `<section class="wh5-label-sheet" id="wh5-ship-label-sheet" role="dialog" aria-modal="true"
       aria-label="成品出库单预览">
     <p class="wh5-sub" id="wh5-label-hint">核对无误后打印：50mm × 70mm 标签纸，整单一张（该订单全部套），贴在箱上</p>
     ${renderShipLabel(order)}
     ${renderFinishedCurtains(order)}
+    ${error}
     <div class="wh5-label-actions">
       <button type="button" class="wh5-entry" id="wh5-label-print">打印成品出库单</button>
+      <button type="button" class="wh5-entry" id="wh5-label-complete">出库完成</button>
       <button type="button" class="wh5-ghost" id="wh5-label-close">关闭</button>
     </div>
   </section>`
@@ -83,6 +88,8 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null }
   let orders = []
   /** 当前打开标签的那一单（`null` = 没开预览） */
   let labelOrderId = null
+  let labelError = ''
+  let completeBusy = false
   let html = '<p class="wh5-sub" id="wh5-ship-loading">正在读取待出库单…</p>'
 
   const draw = () => {
@@ -99,7 +106,7 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null }
   /** 列表 + （可能）标签预览：一次渲染，预览层只追加在列表之后 —— 列表本身不重排。 */
   const drawReady = () => {
     const open = labelOrderId == null ? null : orders.find((o) => (o == null ? void 0 : o.order_id) === labelOrderId)
-    html = `${renderReadyOrders({ items: orders })}${open ? labelSheet(open) : ''}`
+    html = `${renderReadyOrders({ items: orders })}${open ? labelSheet(open, labelError) : ''}`
     draw()
     // 🔴 预览层在列表**之后**（列表不重排）⇒ 单多时要滚下去才看得到。
     //    点了「成品出库单」却看不到纸面 = 工人以为没反应，会连点（真机现场最容易发生的一类）。
@@ -205,15 +212,40 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null }
       button.addEventListener('click', () => {
         if (!(order == null ? void 0 : order.order_id)) return
         labelOrderId = order.order_id
+        labelError = ''
         drawReady()
       })
     })
     const print = doc.querySelector('#wh5-label-print')
     if (print) print.addEventListener('click', printLabel)
+    const complete = doc.querySelector('#wh5-label-complete')
+    if (complete) {
+      complete.addEventListener('click', async () => {
+        if (completeBusy || labelOrderId == null) return
+        const orderId = labelOrderId
+        completeBusy = true
+        labelError = ''
+        try {
+          await api.completeOutboundOrder(orderId)
+          labelOrderId = null
+          await load()
+        } catch (e) {
+          if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
+            goLogin()
+            return
+          }
+          labelError = (e == null ? void 0 : e.message) || '出库失败，请重试'
+          drawReady()
+        } finally {
+          completeBusy = false
+        }
+      })
+    }
     const close = doc.querySelector('#wh5-label-close')
     if (close) {
       close.addEventListener('click', () => {
         labelOrderId = null
+        labelError = ''
         drawReady()
       })
     }

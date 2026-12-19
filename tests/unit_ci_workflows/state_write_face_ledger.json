@@ -669,6 +669,14 @@
     {
       "table": "processing_orders",
       "file": "backend/admin-api/src/main/java/com/migao/admin/mapper/ProcessingOrderMapper.java",
+      "symbol": "markOutboundCompletedByOrderId",
+      "form": "sql",
+      "params": "",
+      "anchor": "UPDATE processing_orders SET status = 'outbound_completed',"
+    },
+    {
+      "table": "processing_orders",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/mapper/ProcessingOrderMapper.java",
       "symbol": "markInProcessingIfFrom",
       "form": "sql",
       "params": "",

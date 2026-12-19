@@ -36,7 +36,7 @@ export default function ProcessingOrderActions({ po, onChanged }: Props) {
 
   // 缺键 = 存量单 ⇒ 按加工单处理（不把存量单读成出库）
   const outbound = orderKindOf(po) === 'outbound'
-  const canAct = !['completed', 'cancelled'].includes(po.status)
+  const canAct = !['completed', 'outbound_completed', 'cancelled'].includes(po.status)
 
   /** 取消（原因必填，涉及订单状态联动） */
   const handleCancel = async () => {

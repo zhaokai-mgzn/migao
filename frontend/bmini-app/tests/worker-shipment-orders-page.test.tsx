@@ -47,6 +47,7 @@ jest.mock('@tarojs/taro', () => {
 
 jest.mock('../src/services/workerShipmentOrdersService', () => ({
   listReadyShipmentOrders: jest.fn(),
+  completeOutboundOrder: jest.fn(),
 }))
 
 jest.mock('../src/services/workerService', () => ({
@@ -72,7 +73,7 @@ jest.mock('../src/utils/inbound/printCapability', () => ({
 import Taro from '@tarojs/taro'
 import WorkerShipmentOrdersPage, { EMPTY_HINT } from '../src/pages/worker/shipment-orders/index'
 import { buildShipLabelRows } from '../src/utils/labels/shipLabel'
-import { listReadyShipmentOrders } from '../src/services/workerShipmentOrdersService'
+import { completeOutboundOrder, listReadyShipmentOrders } from '../src/services/workerShipmentOrdersService'
 import { fetchCurrentWorker } from '../src/services/workerService'
 import { printRowsLabel } from '../src/utils/inbound/labelPrint'
 import { createPrintTransport } from '../src/utils/inbound/terminalTransport'
@@ -80,6 +81,7 @@ import { probePrintCapability } from '../src/utils/inbound/printCapability'
 import { WORKER_TAB_LOGIN_ROUTE } from '../src/utils/inbound/gaps'
 import { clearWorkerSession, getWorkerSessionId, setWorkerSessionId } from '../src/utils/workerSession'
 
+const mockComplete = completeOutboundOrder as jest.Mock
 const mockList = listReadyShipmentOrders as jest.Mock
 const mockFetch = fetchCurrentWorker as jest.Mock
 const mockPrintRows = printRowsLabel as jest.Mock
@@ -142,6 +144,7 @@ describe('WorkerShipmentOrdersPage 待出库单列表（issue #7806 P1a）', () 
     setWorkerSessionId(WORKER.session_id)
     mockFetch.mockResolvedValue({ success: true, data: WORKER })
     mockList.mockResolvedValue(okPage([READY_ROW]))
+    mockComplete.mockResolvedValue({ success: true, data: { status: 'shipped' } })
     mockCreateTransport.mockResolvedValue({
       id: 'fake-rows',
       label: '测试打印机',
@@ -342,6 +345,38 @@ describe('WorkerShipmentOrdersPage 待出库单列表（issue #7806 P1a）', () 
     await waitFor(() =>
       expect(screen.getByTestId('shipment-orders-label-notice').textContent).toContain('已送出打印'),
     )
+  })
+
+  it('⑪ 出库完成按钮：点击调用整单出库端点 → 收起预览并重读列表（该单消失）', async () => {
+    mockList.mockResolvedValueOnce(okPage([READY_ROW])).mockResolvedValueOnce(okPage([]))
+    renderPage()
+    await screen.findByTestId('shipment-orders-list')
+    fireEvent.click(screen.getByTestId('shipment-orders-label-0'))
+    await screen.findByTestId('shipment-orders-label-preview')
+
+    const button = screen.getByTestId('shipment-orders-label-complete')
+    expect(button.textContent).toContain('出库完成')
+    fireEvent.click(button)
+
+    await waitFor(() => expect(mockComplete).toHaveBeenCalledWith('o-1'))
+    await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2))
+    await screen.findByTestId('shipment-orders-empty')
+    expect(screen.queryByTestId('shipment-orders-label-preview')).toBeNull()
+  })
+
+  it('⑪ 出库完成失败：留在预览并显示服务端原因（不冒充成功）', async () => {
+    mockComplete.mockResolvedValueOnce({ success: false, message: '成品还没全部入库', statusCode: 422 })
+    renderPage()
+    await screen.findByTestId('shipment-orders-list')
+    fireEvent.click(screen.getByTestId('shipment-orders-label-0'))
+    await screen.findByTestId('shipment-orders-label-preview')
+
+    fireEvent.click(screen.getByTestId('shipment-orders-label-complete'))
+    await waitFor(() =>
+      expect(screen.getByTestId('shipment-orders-label-notice').textContent).toContain('成品还没全部入库'),
+    )
+    expect(screen.getByTestId('shipment-orders-label-preview')).toBeTruthy()
+    expect(mockList).toHaveBeenCalledTimes(1)
   })
 
   it('⑧ 成品出库单下单日期按 Asia/Shanghai 取日（16:30Z ⇒ 次日，不按 UTC 切）', async () => {

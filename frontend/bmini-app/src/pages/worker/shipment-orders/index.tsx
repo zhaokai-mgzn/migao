@@ -35,7 +35,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Taro from '@tarojs/taro'
 import { Button, Text, View } from '@tarojs/components'
 import { fetchCurrentWorker } from '../../../services/workerService'
-import { listReadyShipmentOrders } from '../../../services/workerShipmentOrdersService'
+import { completeOutboundOrder, listReadyShipmentOrders } from '../../../services/workerShipmentOrdersService'
 import { SHIPMENT_ORDERS_WORKER_LOGIN_REQUIRED, WORKER_TAB_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
 import { clearWorkerSession, hasWorkerSession, type CurrentWorker } from '../../../utils/workerSession'
 import type {
@@ -163,6 +163,7 @@ export default function WorkerShipmentOrdersPage() {
   /** 正在预览 / 待打印的那张成品出库单（`null` = 收起） */
   const [labelOrder, setLabelOrder] = useState<ReadyShipmentOrder | null>(null)
   const [printBusy, setPrintBusy] = useState(false)
+  const [completeBusy, setCompleteBusy] = useState(false)
   const [labelNotice, setLabelNotice] = useState('')
 
   const load = useCallback(async () => {
@@ -222,8 +223,8 @@ export default function WorkerShipmentOrdersPage() {
   /**
    * 打印成品出库单（50×70 整套出库单）。
    *
-   * 行清单只取本行服务端字段；版面 / 渲染 / 送打印走共享件。本页**不发货** ——
-   * 成品出库单是**出库单纸面**，不改库存、不调 ship 端点（写路径仍在拍照发货 / PC 发货）。
+   * 行清单只取本行服务端字段；版面 / 渲染 / 送打印走共享件。打印本身不写库 ——
+   * 出库写路径是预览里的「出库完成」按钮（issue #10135，`completeOutboundOrder`）。
    */
   const printShipLabel = useCallback(
     async (order: ReadyShipmentOrder) => {
@@ -253,6 +254,42 @@ export default function WorkerShipmentOrdersPage() {
       }
     },
     [printCapability],
+  )
+
+  /**
+   * 整单出库完成（issue #10135）：成品出库单预览里的「出库完成」按钮。
+   *
+   * 成功 ⇒ 收起预览并重读待出库单（该单已不在列表里，因为订单已 shipped）。
+   * 401 与列表读取同一口径：清本机工人身份并引导登录，不渲染成「失败」。
+   */
+  const completeOutbound = useCallback(
+    async (order: ReadyShipmentOrder) => {
+      if (completeBusy) return
+      setLabelNotice('')
+      setCompleteBusy(true)
+      try {
+        const res = await completeOutboundOrder(order.order_id)
+        if (res.success) {
+          setLabelOrder(null)
+          if (typeof Taro.showToast === 'function') {
+            Taro.showToast({ title: '已出库完成', icon: 'success' })
+          }
+          await load()
+          return
+        }
+        if (res.statusCode === 401) {
+          clearWorkerSession()
+          setWorker(null)
+          setLabelOrder(null)
+          setPhase('unauthorized')
+          return
+        }
+        setLabelNotice(res.message || '出库失败，请重试')
+      } finally {
+        setCompleteBusy(false)
+      }
+    },
+    [completeBusy, load],
   )
 
   const items = page?.items ?? []
@@ -397,6 +434,16 @@ export default function WorkerShipmentOrdersPage() {
                   }}
                 >
                   {printBusy ? '打印中…' : '打印成品出库单（50×70）'}
+                </Button>
+                <Button
+                  className='shipment-orders__label-complete'
+                  data-testid='shipment-orders-label-complete'
+                  disabled={completeBusy ? true : undefined}
+                  onClick={() => {
+                    void completeOutbound(labelOrder)
+                  }}
+                >
+                  {completeBusy ? '处理中…' : '出库完成'}
                 </Button>
                 <Button
                   className='shipment-orders__label-close'

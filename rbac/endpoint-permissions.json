@@ -3848,6 +3848,15 @@
         "imperative": []
       }
     ],
+    "POST /api/worker/shipment/orders/{}/outbound-complete": [
+      {
+        "controller": "com/migao/admin/controller/WorkerShipmentController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
     "POST /api/worker/shipment/orders/{}/pack": [
       {
         "controller": "com/migao/admin/controller/WorkerShipmentController.java",

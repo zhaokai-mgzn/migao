@@ -921,7 +921,7 @@ export interface ProcessingOrder {
   processorSupplierId?: string | null
   /** 回厂日（外发时由派单写入；任务卡「交期」读它）。 */
   expectedDeliveryDate?: string
-  status: 'generated' | 'issued' | 'in_processing' | 'completed' | 'cancelled'
+  status: 'generated' | 'issued' | 'in_processing' | 'completed' | 'outbound_completed' | 'cancelled'
   /**
    * 加工单级码的**人可读短码**（8 位，如 `7K3M9QP2`；键名**冻结**，issue #6867 设计 §11.9）
    * —— 扫码失败 / 相机权限被拒 / 手上没有扫码工具时，工人**手输它 = 扫码**（§11.7「不是可选项」）。
