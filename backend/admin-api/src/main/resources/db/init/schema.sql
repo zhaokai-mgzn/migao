@@ -1203,6 +1203,14 @@ COMMENT ON COLUMN production_crafts.is_default IS
     '不变式：每租户活跃工艺中**恰好一条**（部分唯一索引 uk_production_crafts_tenant_default 保证 ≤1）。'
     '⚠️ 缺默认工艺时**不得静默取常量**：要么 fail-closed，要么取种子默认值 + 在 route_source 上显式标记。';
 
+-- P2b（V253，issue #10207）：加工项声明工艺从名称串收成 craft_id；craft_hint 过渡期保留为读镜像。
+ALTER TABLE processing_items ADD COLUMN IF NOT EXISTS craft_id VARCHAR(64) REFERENCES production_crafts(id);
+CREATE INDEX IF NOT EXISTS idx_processing_items_craft
+    ON processing_items (tenant_id, craft_id)
+    WHERE craft_id IS NOT NULL;
+
+
+
 
 -- ── 算料公式**租户级配置**（V80，issue #4528 = 包 E；设计 docs/design/craft-calc-and-fabric-routing.md §4.2）──
 -- bootstrap 终态：本文件由 docker-entrypoint-initdb.d 执行，**迁移链不在该栈运行**
@@ -1724,6 +1732,21 @@ CREATE INDEX IF NOT EXISTS idx_operation_conditions_tenant_trigger
     ON production_operation_conditions (tenant_id, trigger_kind, position)
     WHERE deleted = 0;
 
+CREATE TABLE IF NOT EXISTS production_route_template_operations (
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    route_id VARCHAR(64) NOT NULL REFERENCES production_route_templates(id),
+    operation_id VARCHAR(64) NOT NULL REFERENCES production_operation_definitions(id),
+    PRIMARY KEY (route_id, operation_id)
+);
+CREATE INDEX IF NOT EXISTS idx_route_template_operations_operation
+    ON production_route_template_operations (operation_id);
+
+CREATE TABLE IF NOT EXISTS production_route_template_positions (
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    route_id VARCHAR(64) NOT NULL REFERENCES production_route_templates(id),
+    position VARCHAR(32) NOT NULL,
+    PRIMARY KEY (route_id, position)
+);
 -- 未定价实例的**显式补价**动作账（V94，issue #4709 C）
 -- 迁移链同款见 backend/admin-api/src/main/resources/db/migration/V94__create_instance_repricing_logs.sql
 -- 为什么两处都要：本文件是**全新库的一次性 bootstrap**（docker-entrypoint-initdb.d 执行），

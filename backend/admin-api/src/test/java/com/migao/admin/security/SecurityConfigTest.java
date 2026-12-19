@@ -653,6 +653,9 @@ class SecurityConfigTest {
 
     @MockBean
     private com.migao.admin.mapper.ProductionRouteTemplateMapper productionRouteTemplateMapper;
+    /** P2b（V253，#10207）：路线模板子表 mapper，本上下文关闭 MyBatis 自动配置 ⇒ 必须 mock。 */
+    @MockBean
+    private com.migao.admin.mapper.ProductionRouteTemplateLinksMapper productionRouteTemplateStructureMapper;
 
     @MockBean
     private com.migao.admin.mapper.ProductionRouteRuleMapper productionRouteRuleMapper;
