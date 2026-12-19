@@ -153,7 +153,8 @@ class ProcessingOrderAutoBatch {
             return new AutoBatchOutcome(false, trigger, null, List.of(), List.of(), List.of(),
                     List.of());
         }
-        String operator = AUTO_BATCH_OPERATOR_PREFIX + trigger + ":direct";
+        String rule = StockBatchConsumptionService.normalizeAssignmentRule(policy.assignmentRule());
+        String operator = AUTO_BATCH_OPERATOR_PREFIX + trigger + ":" + rule;
         List<String> reasons = new ArrayList<>();
         List<String> dispatched = new ArrayList<>();
         List<String> failedIds = new ArrayList<>();
@@ -163,10 +164,10 @@ class ProcessingOrderAutoBatch {
         for (Map.Entry<String, List<ProductionPoolViews.PoolLine>> entry : linesByOrder.entrySet()) {
             String orderId = entry.getKey();
             reasons.add("order=" + entry.getValue().get(0).orderNo() + ":direct_dispatch");
-            collect(dispatchAuto(List.of(orderId), List.of(), tenantId, operator, null, false),
+            collect(dispatchAuto(List.of(orderId), List.of(), tenantId, operator, rule, false),
                     trigger, dispatched, failedIds, failures);
         }
-        return new AutoBatchOutcome(true, trigger, null, List.copyOf(reasons),
+        return new AutoBatchOutcome(true, trigger, rule, List.copyOf(reasons),
                 List.copyOf(dispatched), List.copyOf(failedIds), List.copyOf(failures));
     }
 
