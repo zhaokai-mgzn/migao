@@ -1329,6 +1329,54 @@
       "form": "builder",
       "params": "Long tenantId, String createdBy, CreateLocalPrintPageRequest request",
       "anchor": "PrintStationJob.builder() .tenantId(tenantId) .stationId(null) .printerN"
+    },
+    {
+      "table": "production_operation_definition_versions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
+      "symbol": "appendVersion",
+      "form": "builder",
+      "params": "ProductionOperationDefinition def",
+      "anchor": "ProductionOperationDefinitionVersion.builder() .tenantId(def.getTenantId()) .operationId"
+    },
+    {
+      "table": "production_operation_definitions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
+      "symbol": "definitionWithLegacy",
+      "form": "builder",
+      "params": "ProductionOperationDefinition def, ProductionOperation legacy, boolean takePrice",
+      "anchor": "ProductionOperationDefinition.builder() .id(def.getId()) .tenantId(def.getTenantId())"
+    },
+    {
+      "table": "production_operation_definitions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
+      "symbol": "ensureDefinitions",
+      "form": "builder",
+      "params": "Long tenantId",
+      "anchor": "ProductionOperationDefinition.builder() .tenantId(tenantId) .name(entry.getKey()"
+    },
+    {
+      "table": "production_operation_definitions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
+      "symbol": "persistDefinition",
+      "form": "lambda_set",
+      "params": "ProductionOperationDefinition def",
+      "anchor": ".set(ProductionOperationDefinition::getStatus, def.getStatus()) .set(ProductionOperationDefinition::getS"
+    },
+    {
+      "table": "production_operations",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
+      "symbol": "insertLegacyMirror",
+      "form": "builder",
+      "params": "ProductionOperationDefinition def, Long tenantId",
+      "anchor": "ProductionOperation.builder() .tenantId(tenantId) .name(def.getName()) ."
+    },
+    {
+      "table": "production_operations",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
+      "symbol": "mirrorLegacy",
+      "form": "lambda_set",
+      "params": "ProductionOperationDefinition def, Long tenantId",
+      "anchor": ".set(ProductionOperation::getStatus, def.getStatus()) .set(ProductionOperation::getSource, def.getSo"
     }
   ],
   "bare_literal_baseline": {

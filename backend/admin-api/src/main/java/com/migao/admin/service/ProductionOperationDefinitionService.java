@@ -13,6 +13,7 @@ import com.migao.admin.mapper.ProductionOperationDefinitionVersionMapper;
 import com.migao.admin.mapper.ProductionOperationMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,6 +50,8 @@ public class ProductionOperationDefinitionService {
     private static final Set<String> PRICE_WRITABLE_KEYS = Set.of("unit_price");
     private static final Set<String> PRICE_RETIRED_KEYS = Set.of("applicable");
     private static final BigDecimal ZERO = BigDecimal.ZERO;
+    private static final String STATUS_ACTIVE = ProductionOperationDefinition.STATUS_ACTIVE;
+    private static final String STATUS_DISABLED = ProductionOperationDefinition.STATUS_DISABLED;
 
     private final ProductionOperationDefinitionMapper definitionMapper;
     private final ProductionOperationDefinitionVersionMapper versionMapper;
@@ -118,7 +121,6 @@ public class ProductionOperationDefinitionService {
                     .position(ProductionOperationQueryService.COLLAPSE_NEUTRAL_POSITION)
                     .unitPrice(def.getUnitPrice())
                     .applicable(true)
-                    .status(ProductionOperationPosition.STATUS_ACTIVE)
                     .createdAt(def.getCreatedAt())
                     .updatedAt(def.getUpdatedAt())
                     .deleted(0)
@@ -289,7 +291,7 @@ public class ProductionOperationDefinitionService {
         }
         throw BusinessException.validationError(
                 "补价目行已不适用（" + details.size() + " 条问题）", details,
-                "新模型每道工序自带唯一单价：改价用 PUT /operation-positions/{id}，新增工序用 POST /operations");
+                "新模型每道工序自带唯一单价：直接改该工序的计件单价即可；要新增工序，请先在工序设置里新增它");
     }
 
     /** 新模型下不存在独立单价行：残留清理入口显式拒绝，不静默写回旧矩阵。 */
@@ -297,9 +299,9 @@ public class ProductionOperationDefinitionService {
     public Map<String, Object> deletePriceRow(String id, Long tenantId) {
         List<ApiResponse.ErrorDetail> details = new ArrayList<>();
         details.add(BusinessException.detail("id",
-                "新模型每道工序自带唯一单价行，不存在可单独清理的残留行 —— 删除工序请用 DELETE /operations/{id}"));
+                "新模型每道工序自带唯一单价行，不存在可单独清理的残留行 —— 删除工序请到工序设置里删除该工序"));
         throw BusinessException.validationError("清理单价行已不适用（1 条问题）", details,
-                "要删除某道工序：用 DELETE /api/admin/production/operations/{id}；要改价：用 PUT /operation-positions/{id}");
+                "要删除某道工序，请到工序设置里删除；要改价，直接改该工序的计件单价");
     }
 
     /**
@@ -344,13 +346,19 @@ public class ProductionOperationDefinitionService {
                     .unitPrice(prices.get(entry.getKey()))
                     .isStartMarker(Boolean.TRUE.equals(rep.getIsStartMarker()))
                     .sortOrder(rep.getSortOrder() == null ? 0 : rep.getSortOrder())
-                    .status("active".equals(rep.getStatus()) ? "active" : "disabled")
+                    .status(STATUS_ACTIVE.equals(rep.getStatus()) ? STATUS_ACTIVE : STATUS_DISABLED)
                     .source(rep.getSource())
                     .createdAt(rep.getCreatedAt() == null ? OffsetDateTime.now() : rep.getCreatedAt())
                     .updatedAt(OffsetDateTime.now())
                     .deleted(0)
                     .build();
-            definitionMapper.insert(def);
+            try {
+                definitionMapper.insert(def);
+            } catch (DuplicateKeyException e) {
+                // 并发 / 重跑窗口：同名定义已由另一请求或 V250 插入 ⇒ 不重复造版本行
+                log.info("工序定义已存在，跳过补齐: tenantId={}, name={}", tenantId, def.getName());
+                continue;
+            }
             appendVersion(def);
             inserted++;
         }
@@ -505,7 +513,7 @@ public class ProductionOperationDefinitionService {
                 .unitPrice(takePrice && legacy.getUnitPrice() != null ? legacy.getUnitPrice() : def.getUnitPrice())
                 .isStartMarker(Boolean.TRUE.equals(legacy.getIsStartMarker()))
                 .sortOrder(legacy.getSortOrder() == null ? 0 : legacy.getSortOrder())
-                .status("active".equals(legacy.getStatus()) ? "active" : "disabled")
+                .status(STATUS_ACTIVE.equals(legacy.getStatus()) ? STATUS_ACTIVE : STATUS_DISABLED)
                 .source(legacy.getSource())
                 .createdAt(def.getCreatedAt())
                 .updatedAt(OffsetDateTime.now())
@@ -577,7 +585,8 @@ public class ProductionOperationDefinitionService {
 
     private void insertLegacyMirror(ProductionOperationDefinition def, Long tenantId) {
         OffsetDateTime now = OffsetDateTime.now();
-        legacyOperationMapper.insert(ProductionOperation.builder()
+        try {
+            legacyOperationMapper.insert(ProductionOperation.builder()
                 .tenantId(tenantId)
                 .name(def.getName())
                 .groupName(def.getGroupName() == null ? "其他" : def.getGroupName())
@@ -588,12 +597,16 @@ public class ProductionOperationDefinitionService {
                 .isMustFinish(false)
                 .isStartMarker(Boolean.TRUE.equals(def.getIsStartMarker()))
                 .sortOrder(def.getSortOrder() == null ? 0 : def.getSortOrder())
-                .status(def.getStatus() == null ? "active" : def.getStatus())
+                .status(def.getStatus() == null ? STATUS_ACTIVE : def.getStatus())
                 .source(def.getSource())
                 .createdAt(now)
                 .updatedAt(now)
                 .deleted(0)
                 .build());
+        } catch (DuplicateKeyException e) {
+            // 旧表兼容镜像的唯一键冲突：已有同名旧行即满足兼容寻址，不重复插
+            log.info("旧工序兼容镜像已存在: tenantId={}, name={}", tenantId, def.getName());
+        }
     }
 
     private void appendVersion(ProductionOperationDefinition def) {
