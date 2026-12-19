@@ -1,4 +1,4 @@
-// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078
+// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078, BM-080
 /**
  * 工人**扫码报工页**判据（issue #7812 P2a；页面 = `src/pages/worker/report/index.tsx`）。
  *
@@ -333,6 +333,78 @@ describe('扫码报工页（issue #7812）', () => {
     expect(screen.getByTestId('worker-report-processing-order-no').textContent)
       .toContain('加工单号：JG-20261009-0001')
     expect(screen.getByTestId('worker-report-overview')).toBeTruthy()
+  })
+
+  it('#10194 本部位生产信息：当前部位显示规格/加工项，本套工序里同一部位不重复', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: {
+        ...MAIN_VIEW,
+        set_overview: {
+          set_no: 2,
+          positions: [
+            {
+              order_item_id: 'item-1',
+              position_name: '布帘',
+              product_name: '遮光窗帘',
+              product_code: '2659',
+              color_name: '米白',
+              width: 3,
+              height: 2.8,
+              fee_combination_items: ['定型', '韩褶'],
+              craft: '韩褶',
+              special_options: ['余料带回-布'],
+              operations: [
+                { operation_id: 'op-1', logical_name: '车被', qty: 11, unit: '米', status: 'pending', done_qty: 0 },
+              ],
+            },
+            {
+              order_item_id: 'item-2',
+              position_name: '纱帘',
+              product_name: '纱帘布',
+              color_name: '白色',
+              fee_combination_items: ['定型'],
+              operations: [
+                { operation_id: 'op-3', logical_name: '精裁', qty: 2, unit: '片', status: 'pending', done_qty: 0 },
+              ],
+            },
+          ],
+        },
+      },
+    })
+    await scanByManual('ab12cd34')
+
+    const current = await screen.findByTestId('worker-report-current-spec')
+    expect(current.textContent).toContain('本部位生产信息')
+    expect(current.textContent).toContain('商品名称')
+    expect(current.textContent).toContain('遮光窗帘')
+    expect(current.textContent).toContain('加工费组合')
+    expect(current.textContent).toContain('定型、韩褶')
+    expect(current.textContent).toContain('特殊选项')
+    expect(current.textContent).toContain('余料带回')
+    expect(current.textContent).not.toContain('帘种')
+
+    // 当前部位已在主卡片显示 ⇒ 本套工序的同一部位不再重复摆一遍
+    expect(screen.queryByTestId('worker-report-overview-spec-0')).toBeNull()
+    const other = screen.getByTestId('worker-report-overview-spec-1')
+    expect(other.textContent).toContain('本部位生产信息')
+    expect(other.textContent).toContain('纱帘布')
+    expect(other.textContent).toContain('白色')
+  })
+
+  it('#10194 缺规格字段 ⇒ 不渲染空的「本部位生产信息」，本套工序照常显示', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: { ...MAIN_VIEW, set_overview: OVERVIEW_VIEW.set_overview },
+    })
+    await scanByManual('ab12cd34')
+
+    expect(await screen.findByTestId('worker-report-overview')).toBeTruthy()
+    expect(screen.queryByTestId('worker-report-current-spec')).toBeNull()
+    expect(screen.queryByTestId('worker-report-overview-spec-0')).toBeNull()
+    expect(screen.queryByTestId('worker-report-overview-spec-1')).toBeNull()
   })
 
   it('②′ #9822 绑多道且都有活 ⇒ 显示「你的工序：A / B」+ **只列他绑定的**选择器，无报工按钮', async () => {

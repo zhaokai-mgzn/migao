@@ -286,6 +286,7 @@
 {"id":"1797690727.19141.1507","ts":"2026-12-19T14:32:07Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10172-production-config-domain","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797686484.80380.8431","ts":"2026-12-19T13:21:24Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10170-viewport-fit","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1797694394.16639.22869","ts":"2026-12-19T15:33:15Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10189-order-vertical","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1797696345.88192.25611","ts":"2026-12-19T16:05:45Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10194-worker-report-position-spec","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1797695688.32952.10065","ts":"2026-12-19T15:54:49Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10181-operation-definitions-runtime","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797697508.62863.24124","ts":"2026-12-19T16:25:08Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10181-operation-definitions-runtime","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797699166.79147.16057","ts":"2026-12-19T16:52:47Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10181-operation-definitions-runtime","why":"--allow-package-heavy（命令行显式）"}
