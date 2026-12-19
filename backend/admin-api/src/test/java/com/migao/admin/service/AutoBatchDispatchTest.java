@@ -428,7 +428,7 @@ class AutoBatchDispatchTest {
     void allAutoDispatchLegsPassPolicyRule() {
         // 成批腿与直派腿的规则断言分别在 tenantSwitchOnKeepsBatchFlowAndCreationDoesNotAutoBatch /
         // tenantSwitchDefaultOffDispatchesDirectlyOnOrderCreated；这里补兜底腿，三条腿全覆盖。
-        stubPool(List.of(order("o-due", "ORD-DUE", 1, false, LocalDate.now())));
+        stubPool(List.of(order("o-due", "ORD-DUE", 1, false, LocalDate.of(2020, 1, 1))));
         stubGenerateOk();
 
         ProcessingOrderService.AutoBatchOutcome outcome =
