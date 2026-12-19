@@ -649,6 +649,22 @@ export function createApi(opts = {}) {
       })
     },
 
+    /**
+     * 整单出库完成（issue #10135）：成品出库单预览里的「出库完成」按钮。
+     * 与 shipOrder 同一套会话头 + 幂等键；无 session ⇒ 不发请求（fail-closed）。
+     */
+    async completeOutboundOrder(orderId, clientRequestId) {
+      if (!(session == null ? void 0 : session.sessionId)) {
+        const err = new Error('尚未登录工人身份，请先用工号 + PIN 登录')
+        err.code = SESSION_EXPIRED
+        throw err
+      }
+      return request(`/api/worker/shipment/orders/${encodeURIComponent(orderId)}/outbound-complete`, {
+        method: 'POST',
+        extraHeaders: clientRequestId ? { [CLIENT_REQUEST_ID_HEADER]: clientRequestId } : {},
+      })
+    },
+
     /** 撤销打包：`packed → producing`（**必带理由** —— 已打包是涉责任状态，不留痕不给撤）。 */
     async unpackOrder(orderId, reason, clientRequestId) {
       return request(`/api/worker/shipment/orders/${encodeURIComponent(orderId)}/unpack`, {

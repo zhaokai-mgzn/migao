@@ -57,7 +57,7 @@ import java.util.Set;
  *
  * 核心职责：
  * 1. 生成加工单（快照固化五要素 + options，不含销售价），**不**联动订单状态；
- * 2. 加工单状态机（generated→issued→in_processing→completed | cancelled），非法迁移拒绝；
+ * 2. 加工单状态机（generated→issued→in_processing→completed→outbound_completed | cancelled），非法迁移拒绝；
  * 3. 发加工（issue）联动订单 confirmed→producing（**唯一时点**，issue #4305：用户裁定
  *    「发加工 = 订单进入生产中」，时点从「生成加工单」挪到「发加工」）；
  * 4. 取消联动（issued 及之后取消 → 订单 producing→confirmed 回退；generated 取消时订单
@@ -743,19 +743,32 @@ public class ProcessingOrderService {
     static final String STATUS_IN_PROCESSING = "in_processing";
 
     /**
+     * 加工单状态：**出库完成**（issue #10135）。
+     *
+     * <p>与 {@code completed}（加工完成 = 全部活跃工序报满）区分：出库完成是**整单物理出库**后的
+     * 终态（订单已 shipped / 成品在库行已置 shipped）。成品帘允许在全部工序报满前按「全部成品入库」
+     * 出库（issue #10071），所以不能把出库直接写成 completed（那会谎称工序都做完了）。</p>
+     */
+    static final String STATUS_OUTBOUND_COMPLETED = "outbound_completed";
+
+    /**
      * 加工单状态机（与 OrderService.STATUS_TRANSITIONS 同模式）。
      *
      * <p>🔴 {@code generated → in_processing}（issue #7723，用户 2026-10-25 裁定 A，落 A6 后半）：
      * 「发加工」不再是必经动作 —— 批量派单排出作业单后，工人首工序报满即进「加工中」。
      * 消费者 = {@code ProductionService.startProcessingIfAllowed}（合法性取自本表，不另写一份）。
      * {@code issued} 保留给存量单与 agent 通道，不再是新单的必经态。</p>
+     *
+     * <p>🔴 {@code outbound_completed}（issue #10135）：整单出库完成 ⇒ 所有未取消状态都可收口到它；
+     * 它是终态（不再回加工中 / 取消）。出库动作走 {@code OrderShipmentService#completeOutbound}。</p>
      */
     private static final Map<String, Set<String>> STATUS_TRANSITIONS = Map.of(
-            "generated", Set.of("issued", STATUS_IN_PROCESSING, "cancelled"),
-            "issued", Set.of(STATUS_IN_PROCESSING, "cancelled"),
-            STATUS_IN_PROCESSING, Set.of("completed", "cancelled"),
-            "completed", Set.of(),
-            "cancelled", Set.of()
+            "generated", Set.of("issued", STATUS_IN_PROCESSING, OrderStatusTransitions.CANCELLED, STATUS_OUTBOUND_COMPLETED),
+            "issued", Set.of(STATUS_IN_PROCESSING, OrderStatusTransitions.CANCELLED, STATUS_OUTBOUND_COMPLETED),
+            STATUS_IN_PROCESSING, Set.of("completed", OrderStatusTransitions.CANCELLED, STATUS_OUTBOUND_COMPLETED),
+            "completed", Set.of(STATUS_OUTBOUND_COMPLETED),
+            STATUS_OUTBOUND_COMPLETED, Set.of(),
+            OrderStatusTransitions.CANCELLED, Set.of()
     );
 
     private static final Map<String, String> STATUS_LABELS = Map.of(
@@ -763,6 +776,7 @@ public class ProcessingOrderService {
             "issued", "已发加工",
             STATUS_IN_PROCESSING, "加工中",
             "completed", "加工完成",
+            STATUS_OUTBOUND_COMPLETED, "出库完成",
             "cancelled", "已取消"
     );
 

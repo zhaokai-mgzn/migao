@@ -5225,6 +5225,24 @@ class ProcessingOrderServiceTest {
                 .as("状态缺失（脏数据）⇒ fail-closed，不推进")
                 .isFalse();
     }
+
+    @Test
+    @DisplayName("outbound_completed 终态锚点：未取消加工单都可收口到出库完成，终态/取消/脏数据不可（#10135）")
+    void outboundCompletedIsTerminalAndReachableFromActiveStates() {
+        assertThat(ProcessingOrderService.STATUS_OUTBOUND_COMPLETED).isEqualTo("outbound_completed");
+        for (String from : List.of("generated", "issued", "in_processing", "completed")) {
+            assertThat(ProcessingOrderService.allowsTransition(from, ProcessingOrderService.STATUS_OUTBOUND_COMPLETED))
+                    .as("from=%s 可整单出库完成", from)
+                    .isTrue();
+        }
+        assertThat(ProcessingOrderService.allowsTransition("outbound_completed", ProcessingOrderService.STATUS_OUTBOUND_COMPLETED))
+                .as("已出库完成不得再次迁移").isFalse();
+        assertThat(ProcessingOrderService.allowsTransition("cancelled", ProcessingOrderService.STATUS_OUTBOUND_COMPLETED))
+                .as("已取消不得复活为出库完成").isFalse();
+        assertThat(ProcessingOrderService.allowsTransition("outbound_completed", "completed")).isFalse();
+        assertThat(ProcessingOrderService.allowsTransition("outbound_completed", "in_processing")).isFalse();
+        assertThat(ProcessingOrderService.allowsTransition(null, ProcessingOrderService.STATUS_OUTBOUND_COMPLETED)).isFalse();
+    }
     // ============================================================ 派单即生产 + 外发承接方（issue #7723）
 
     /** 承接方档案夹具（V193：type = material / processor）。 */

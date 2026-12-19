@@ -923,7 +923,7 @@ CREATE TABLE IF NOT EXISTS processing_orders (
     processing_order_no VARCHAR(32) NOT NULL,
     processor VARCHAR(128),
     expected_delivery_date DATE,
-    status VARCHAR(32) NOT NULL DEFAULT 'generated',  -- generated/issued/in_processing/completed/cancelled
+    status VARCHAR(32) NOT NULL DEFAULT 'generated',  -- generated/issued/in_processing/completed/outbound_completed/cancelled（outbound_completed = 出库完成，V246 / issue #10135）
     items_snapshot JSONB NOT NULL DEFAULT '[]',
     remark TEXT,
     template_version INT DEFAULT 1,
@@ -944,11 +944,12 @@ CREATE TABLE IF NOT EXISTS processing_orders (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     deleted INT DEFAULT 0,
     order_kind VARCHAR(16) NOT NULL DEFAULT 'processing',  -- 单据类型（V159，issue #7079）：processing 加工（成品帘；混合单也在这一档）/ outbound 出库（卖布单：快照每一行 saleForm=布料）；生成时冻结、存量行不回填。列位 = ALTER … ADD COLUMN 的追加位（与存量库列序逐位相同）
-    processor_supplier_id VARCHAR(64)                       -- 外发承接方档案引用（V193，issue #7723）：NULL = 本厂自做 / 存量单；名称快照仍在 processor 列。列位 = ALTER ADD COLUMN 的追加位
+    processor_supplier_id VARCHAR(64),                      -- 外发承接方档案引用（V193，issue #7723）：NULL = 本厂自做 / 存量单；名称快照仍在 processor 列。列位 = ALTER ADD COLUMN 的追加位
+    outbound_completed_at TIMESTAMP WITH TIME ZONE         -- 出库完成时刻（V246，issue #10135）：与加工完成时刻分开；列位 = ALTER ADD COLUMN 的追加位
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uk_processing_orders_active
     ON processing_orders (order_id)
-    WHERE deleted = 0 AND status IN ('generated', 'issued', 'in_processing', 'completed');
+    WHERE deleted = 0 AND status IN ('generated', 'issued', 'in_processing', 'completed', 'outbound_completed');
 CREATE INDEX IF NOT EXISTS idx_processing_orders_tenant_status
     ON processing_orders (tenant_id, status);
 CREATE UNIQUE INDEX IF NOT EXISTS uk_processing_orders_no

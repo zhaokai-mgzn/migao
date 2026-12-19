@@ -187,6 +187,7 @@
     "WorkerProductionController#report",
     "WorkerProductionController#reportRework",
     "WorkerQualityController#create",
+    "WorkerShipmentController#completeOutbound",
     "WorkerShipmentController#pack",
     "WorkerShipmentController#recognize",
     "WorkerShipmentController#ship",

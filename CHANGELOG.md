@@ -5,6 +5,12 @@
 - 裁剪工序扫码报工：页面只读显示「分配批次」，实际裁剪批次默认带出分配批次（工人不改输入框也随提交发送）；工人按实际用卷修改后确认报工，不一致时页面显式提示。
 - 系统在报工行记录 `assigned_batch_no`（分配批次）与 `actual_batch_no`（实际裁剪批次），报工回执返回两者，管理端报工明细可查；批次台账沿用 #7647 的纠偏（回补分配批次、扣实际批次）。
 - 判据：`ProductionScanCompleteServiceTest`、`worker-report-page.test.tsx`。
+### 成品出库单预览新增「出库完成」：整单出库并同步加工单/订单状态（2026-12-19，issue #10135）
+
+- 工人端待出库单的成品出库单预览（bmini 手持终端页 + H5 `/w/` 同面）新增「出库完成」按钮：点击后同一事务完成成品在库行出库（生成成品出库单）→ 订单 `shipped`（已发货，写 `shipped_at`）→ 本单未取消加工单收口到新终态 `outbound_completed`（出库完成），并从待出库单列表消失。
+- 加工单状态机新增 `outbound_completed`（出库完成）终态：`generated/issued/in_processing/completed → outbound_completed`，与 `completed`（加工完成 = 全部工序报满）区分（成品帘可按「全部成品入库」先出库，issue #10071）；订单状态机主链 `pending → confirmed → producing → packed → shipped → completed` 保持不变，订单 `shipped → completed` 仍按确认收货 / 发货后 N 天自动完成。
+- 出库完成同样走既有守卫（可发货状态 + 成品帘全部成品件在库）并带幂等键；未登录工人、非可发货状态、成品未全部在库均拒绝且零写入。
+- 判据：`OrderShipmentServiceTest`、`WorkerShipmentControllerTest`、`ProcessingOrderMapperTest`、`ProcessingOrderServiceTest#outboundCompletedIsTerminalAndReachableFromActiveStates`、`worker-shipment-orders-page.test.tsx`、`worker-h5-shipment-ready.test.mjs`、`processing-order.test.ts`。
 
 ### 工人报工页权限收口 + 小程序补齐返工记录/报返工 + 质检页重做（2026-12-19，issue #10139）
 

@@ -1,4 +1,4 @@
--- V246__add_work_log_cutting_batch_audit.sql
+-- V247__add_work_log_cutting_batch_audit.sql
 --
 -- 背景（issue #10137）：
 --   裁剪工序扫码报工确认「实际裁剪批次号」，系统同时记录「分配批次号」与「实际裁剪批次号」。

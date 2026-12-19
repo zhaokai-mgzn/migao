@@ -37,7 +37,7 @@ import {
   shipLabelLengthMm,
   shipLabelPageRule,
 } from '../src/shipment.mjs'
-import { createApi, SESSION_HEADER, STORAGE_KEY } from '../src/api.mjs'
+import { CLIENT_REQUEST_ID_HEADER, createApi, SESSION_HEADER, STORAGE_KEY } from '../src/api.mjs'
 import { createShipmentApp, SHIPMENT_LOGIN_HREF } from '../src/shipment-app.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -408,6 +408,53 @@ test('API：列表走 GET /api/worker/shipment/orders（身份只由会话头带
   assert.match(seen[0].url, /\/api\/worker\/shipment\/orders$/)
   assert.equal(seen[0].init?.method ?? 'GET', 'GET')
   assert.equal(seen[0].init.headers[SESSION_HEADER], 'sess-1')
+})
+
+test('API：整单出库完成走 POST /api/worker/shipment/orders/{id}/outbound-complete（会话头 + 幂等头）', async () => {
+  const seen = []
+  const api = createApi({
+    storage: memoryStorage(LOGGED_IN),
+    fetchImpl: async (url, init = {}) => {
+      seen.push({ url, init })
+      return { ok: true, status: 200, json: async () => ({ success: true, data: { status: 'shipped' } }) }
+    },
+  })
+  await api.completeOutboundOrder('o-1', 'req-1')
+  assert.match(seen[0].url, /\/api\/worker\/shipment\/orders\/o-1\/outbound-complete$/)
+  assert.equal(seen[0].init?.method, 'POST')
+  assert.equal(seen[0].init.headers[SESSION_HEADER], 'sess-1')
+  assert.equal(seen[0].init.headers[CLIENT_REQUEST_ID_HEADER], 'req-1')
+})
+
+test('装配层：成品出库单预览的「出库完成」→ 调端点 → 重读列表（该单消失）', async () => {
+  let listCalls = 0
+  let completed = null
+  const doc = fakeDoc()
+  const api = {
+    sessionId: () => 'sess-1',
+    currentWorker: async () => ({ workerName: '张三', workerNo: 'W-001' }),
+    listReadyShipments: async () => {
+      listCalls += 1
+      return {
+        items: listCalls === 1 ? [READY_ROW] : [],
+        scan: { limit: 200, truncated: false },
+      }
+    },
+    completeOutboundOrder: async (id) => {
+      completed = id
+      return { status: 'shipped' }
+    },
+  }
+  const app = createShipmentApp({ doc, api, win: { print: () => {} } })
+  await app.boot()
+  doc._fire('#wh5-label-0')
+  assert.match(doc._root.innerHTML, /id="wh5-label-complete"/)
+  doc._fire('#wh5-label-complete')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(completed, 'o-1')
+  assert.equal(app.labelOrderId, null)
+  assert.equal(listCalls, 2)
+  assert.ok(!doc._root.innerHTML.includes('id="wh5-ship-label"'))
 })
 
 test('装配层：列表 → 点「发货联」才出纸面 → 点「打印发货联」只调一次 window.print()', async () => {

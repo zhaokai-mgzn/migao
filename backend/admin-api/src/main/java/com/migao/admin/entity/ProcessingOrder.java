@@ -45,7 +45,7 @@ public class ProcessingOrder {
     /** 交期（手工填写，决策 3） */
     private LocalDate expectedDeliveryDate;
 
-    /** generated/issued/in_processing/completed/cancelled */
+    /** generated/issued/in_processing/completed/outbound_completed/cancelled */
     private String status;
 
     /** 生成时快照：不含销售价（决策 2），加工项含 options */
@@ -65,6 +65,9 @@ public class ProcessingOrder {
     private OffsetDateTime inProcessingAt;
 
     private OffsetDateTime completedAt;
+
+    /** 出库完成时刻（V246，issue #10135）：整单出库完成时写，与加工完成时刻分开。 */
+    private OffsetDateTime outboundCompletedAt;
 
     private OffsetDateTime cancelledAt;
 

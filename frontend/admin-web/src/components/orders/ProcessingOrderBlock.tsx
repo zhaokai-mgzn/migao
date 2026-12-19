@@ -75,7 +75,7 @@ interface Props {
   onReloadReady?: (reload: () => Promise<void>) => void
 }
 
-const STEP_ORDER: ProcessingOrder['status'][] = ['generated', 'issued', 'in_processing', 'completed']
+const STEP_ORDER: ProcessingOrder['status'][] = ['generated', 'issued', 'in_processing', 'completed', 'outbound_completed']
 
 function formatAmount(v?: number): string {
   if (v == null) return '—'
@@ -450,6 +450,9 @@ export default function ProcessingOrderBlock({
             </Button>
             {po.status === 'completed' && (
               <span className="text-xs text-green-600">加工已完成，可发货（发货需在订单物流中填写运单）</span>
+            )}
+            {po.status === 'outbound_completed' && (
+              <span className="text-xs text-green-600">已出库完成</span>
             )}
           </div>
 
