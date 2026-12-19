@@ -293,3 +293,4 @@
 {"id":"1797700960.1623.17837","ts":"2026-12-19T17:22:40Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10181-operation-definitions-runtime","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797702630.20257.1497","ts":"2026-12-19T17:50:31Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10206-operation-conditions","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797703000.27095.32105","ts":"2026-12-19T17:56:40Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10206-operation-conditions","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797703150.32677.14749","ts":"2026-12-19T17:59:10Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10206-operation-conditions","why":"--allow-package-heavy（命令行显式）"}

@@ -5,13 +5,13 @@ import com.migao.admin.entity.ProductionCraft;
 import com.migao.admin.entity.ProductionOperationCondition;
 import com.migao.admin.entity.ProductionOperationDefinition;
 import com.migao.admin.entity.ProductionRouteRule;
-import com.migao.admin.entity.ProductionSpecialOption;
+import com.migao.admin.entity.ProductionOption;
 import com.migao.admin.mapper.ProcessingItemMapper;
 import com.migao.admin.mapper.ProductionCraftMapper;
 import com.migao.admin.mapper.ProductionOperationConditionMapper;
 import com.migao.admin.mapper.ProductionOperationDefinitionMapper;
 import com.migao.admin.mapper.ProductionRouteRuleMapper;
-import com.migao.admin.mapper.ProductionSpecialOptionMapper;
+import com.migao.admin.mapper.ProductionOptionMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -43,7 +43,7 @@ class ProductionRouteConditionServiceTest {
     private static final Long TENANT = 1L;
 
     @Mock private ProductionOperationConditionMapper conditionMapper;
-    @Mock private ProductionSpecialOptionMapper specialOptionMapper;
+    @Mock private ProductionOptionMapper specialOptionMapper;
     @Mock private ProductionRouteRuleMapper routeRuleMapper;
     @Mock private ProductionOperationDefinitionMapper definitionMapper;
     @Mock private ProductionCraftMapper craftMapper;
@@ -93,8 +93,8 @@ class ProductionRouteConditionServiceTest {
         assertThat(byOperation.get("def-pl").getTriggerKind()).isEqualTo("processing_item");
         assertThat(byOperation.get("def-pl").getProcessingItemId()).isEqualTo("item-pj");
 
-        ArgumentCaptor<ProductionSpecialOption> option =
-                ArgumentCaptor.forClass(ProductionSpecialOption.class);
+        ArgumentCaptor<ProductionOption> option =
+                ArgumentCaptor.forClass(ProductionOption.class);
         verify(specialOptionMapper).insert(option.capture());
         assertThat(option.getValue().getName()).isEqualTo("绑带");
         assertThat(option.getValue().getCustomerUnitPrice()).isEqualByComparingTo("6.00");
@@ -124,12 +124,12 @@ class ProductionRouteConditionServiceTest {
 
         service.sync(TENANT);
 
-        ArgumentCaptor<ProductionSpecialOption> options =
-                ArgumentCaptor.forClass(ProductionSpecialOption.class);
+        ArgumentCaptor<ProductionOption> options =
+                ArgumentCaptor.forClass(ProductionOption.class);
         verify(specialOptionMapper, org.mockito.Mockito.times(2)).insert(options.capture());
-        ProductionSpecialOption bound = options.getAllValues().stream()
+        ProductionOption bound = options.getAllValues().stream()
                 .filter(o -> o.getName().equals("绑带")).findFirst().orElseThrow();
-        ProductionSpecialOption raised = options.getAllValues().stream()
+        ProductionOption raised = options.getAllValues().stream()
                 .filter(o -> o.getName().equals("接高")).findFirst().orElseThrow();
         assertThat(bound.getCustomerUnitPrice()).isEqualByComparingTo("7.50");
         assertThat(raised.getCustomerUnitPrice()).isNull();
@@ -150,7 +150,7 @@ class ProductionRouteConditionServiceTest {
                 ProductionCraft.builder().id("craft-hz").tenantId(TENANT).name("韩褶").build()));
         when(processingItemMapper.selectIdNameIncludingDeletedByTenant(TENANT)).thenReturn(List.of());
         when(specialOptionMapper.selectList(any())).thenReturn(List.of(
-                ProductionSpecialOption.builder().id("sp-1").tenantId(TENANT).name("绑带")
+                ProductionOption.builder().id("sp-1").tenantId(TENANT).name("绑带")
                         .customerUnitPrice(new BigDecimal("6.00")).status("active").deleted(0).build()));
 
         List<ProductionRouteRule> rules = service.legacyRules(TENANT);
@@ -177,9 +177,9 @@ class ProductionRouteConditionServiceTest {
     @DisplayName("optionPrices：只返回 active 且已定价；NULL 不折 0")
     void optionPricesSkipUnpriced() {
         when(specialOptionMapper.selectList(any())).thenReturn(List.of(
-                ProductionSpecialOption.builder().id("sp-1").tenantId(TENANT).name("绑带")
+                ProductionOption.builder().id("sp-1").tenantId(TENANT).name("绑带")
                         .customerUnitPrice(new BigDecimal("6.00")).status("active").deleted(0).build(),
-                ProductionSpecialOption.builder().id("sp-2").tenantId(TENANT).name("接高")
+                ProductionOption.builder().id("sp-2").tenantId(TENANT).name("接高")
                         .customerUnitPrice(null).status("active").deleted(0).build()));
         Map<String, BigDecimal> prices = service.optionPrices(TENANT);
         assertThat(prices).containsOnlyKeys("绑带");

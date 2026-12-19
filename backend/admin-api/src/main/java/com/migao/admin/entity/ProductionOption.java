@@ -20,7 +20,7 @@ import java.time.OffsetDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @TableName("production_special_options")
-public class ProductionSpecialOption {
+public class ProductionOption {
 
     @TableId(type = IdType.ASSIGN_UUID)
     private String id;

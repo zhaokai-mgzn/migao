@@ -150,7 +150,7 @@ class MoneyEntryPrecisionMetaGuardTest {
                         Admission.EQUIVALENT_GATED,
                         "部位计件单价走 price() 的 setScale(2, RoundingMode.UNNECESSARY)（填 6.005 直接抛）"),
                 site("com/migao/admin/service/ProductionRouteConditionService.java",
-                        "ProductionSpecialOption.builder()", Admission.NO_NEW_INPUT_SOURCE,
+                        "ProductionOption.builder()", Admission.NO_NEW_INPUT_SOURCE,
                         "P2a 特殊选项对客价是旧 route rules.customer_unit_price 的库列回读/拆出（NUMERIC(12,2)），"
                                 + "不新增输入源；NULL 仍为未定价"),
                 site("com/migao/admin/service/ProductionRouteConditionService.java",

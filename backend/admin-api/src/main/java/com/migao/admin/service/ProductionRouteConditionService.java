@@ -6,13 +6,13 @@ import com.migao.admin.entity.ProductionCraft;
 import com.migao.admin.entity.ProductionOperationCondition;
 import com.migao.admin.entity.ProductionOperationDefinition;
 import com.migao.admin.entity.ProductionRouteRule;
-import com.migao.admin.entity.ProductionSpecialOption;
+import com.migao.admin.entity.ProductionOption;
 import com.migao.admin.mapper.ProcessingItemMapper;
 import com.migao.admin.mapper.ProductionCraftMapper;
 import com.migao.admin.mapper.ProductionOperationConditionMapper;
 import com.migao.admin.mapper.ProductionOperationDefinitionMapper;
 import com.migao.admin.mapper.ProductionRouteRuleMapper;
-import com.migao.admin.mapper.ProductionSpecialOptionMapper;
+import com.migao.admin.mapper.ProductionOptionMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -40,7 +40,7 @@ import java.util.Set;
  *
  * <p>过渡形态（expand-contract）：旧 {@code production_route_rules} 仍是 API 写面的兼容镜像；
  * 每次旧写面落库后在**同一事务**里调 {@link #sync(Long)} 把规则映射成
- * {@link ProductionOperationCondition} / {@link ProductionSpecialOption}。运行面（路线解析、
+ * {@link ProductionOperationCondition} / {@link ProductionOption}。运行面（路线解析、
  * 对客价）改读本服务的投影，不再把旧名称字符串当条件身份；新表用定义/工艺/加工项/选项的 ID。
  * P3 清旧表时只需把写面切到这里，读面不再需要改。</p>
  *
@@ -61,7 +61,7 @@ public class ProductionRouteConditionService {
     private static final String UNIT_SET = "套";
 
     private final ProductionOperationConditionMapper conditionMapper;
-    private final ProductionSpecialOptionMapper specialOptionMapper;
+    private final ProductionOptionMapper specialOptionMapper;
     private final ProductionRouteRuleMapper routeRuleMapper;
     private final ProductionOperationDefinitionMapper definitionMapper;
     private final ProductionCraftMapper craftMapper;
@@ -124,9 +124,9 @@ public class ProductionRouteConditionService {
                 optionRulesByName.computeIfAbsent(rule.getTriggerValue(), k -> new ArrayList<>()).add(rule);
             }
         }
-        Map<String, ProductionSpecialOption> existingOptions = new LinkedHashMap<>();
-        for (ProductionSpecialOption option : specialOptionMapper.selectList(
-                new LambdaQueryWrapper<ProductionSpecialOption>().eq(ProductionSpecialOption::getTenantId, tenantId))) {
+        Map<String, ProductionOption> existingOptions = new LinkedHashMap<>();
+        for (ProductionOption option : specialOptionMapper.selectList(
+                new LambdaQueryWrapper<ProductionOption>().eq(ProductionOption::getTenantId, tenantId))) {
             existingOptions.put(option.getId(), option);
         }
         Set<String> desiredOptionIds = new LinkedHashSet<>();
@@ -150,10 +150,10 @@ public class ProductionRouteConditionService {
             boolean anyActive = !activeRules.isEmpty();
             String status = anyActive ? ProductionOperationDefinition.STATUS_ACTIVE
                     : ProductionOperationDefinition.STATUS_DISABLED;
-            ProductionSpecialOption existing = existingOptions.get(optionId);
+            ProductionOption existing = existingOptions.get(optionId);
             if (existing == null) {
                 try {
-                    specialOptionMapper.insert(ProductionSpecialOption.builder()
+                    specialOptionMapper.insert(ProductionOption.builder()
                             .id(optionId).tenantId(tenantId).name(entry.getKey()).unit(UNIT_SET)
                             .customerUnitPrice(price).status(status).sortOrder(0).source(SOURCE_ROUTE_RULES)
                             .createdAt(now).updatedAt(now).deleted(0).build());
@@ -161,28 +161,28 @@ public class ProductionRouteConditionService {
                     log.info("特殊选项已由并发同步创建，跳过重复插入: tenantId={}, name={}", tenantId, entry.getKey());
                 }
             } else {
-                specialOptionMapper.update(null, new LambdaUpdateWrapper<ProductionSpecialOption>()
-                        .eq(ProductionSpecialOption::getId, optionId)
-                        .eq(ProductionSpecialOption::getTenantId, tenantId)
-                        .set(ProductionSpecialOption::getName, entry.getKey())
-                        .set(ProductionSpecialOption::getUnit, UNIT_SET)
-                        .set(ProductionSpecialOption::getCustomerUnitPrice, price)
-                        .set(ProductionSpecialOption::getStatus, status)
-                        .set(ProductionSpecialOption::getSortOrder, 0)
-                        .set(ProductionSpecialOption::getSource, SOURCE_ROUTE_RULES)
-                        .set(ProductionSpecialOption::getUpdatedAt, now)
-                        .set(ProductionSpecialOption::getDeleted, 0));
+                specialOptionMapper.update(null, new LambdaUpdateWrapper<ProductionOption>()
+                        .eq(ProductionOption::getId, optionId)
+                        .eq(ProductionOption::getTenantId, tenantId)
+                        .set(ProductionOption::getName, entry.getKey())
+                        .set(ProductionOption::getUnit, UNIT_SET)
+                        .set(ProductionOption::getCustomerUnitPrice, price)
+                        .set(ProductionOption::getStatus, status)
+                        .set(ProductionOption::getSortOrder, 0)
+                        .set(ProductionOption::getSource, SOURCE_ROUTE_RULES)
+                        .set(ProductionOption::getUpdatedAt, now)
+                        .set(ProductionOption::getDeleted, 0));
             }
         }
-        for (ProductionSpecialOption existing : existingOptions.values()) {
+        for (ProductionOption existing : existingOptions.values()) {
             if (!desiredOptionIds.contains(existing.getId())
                     && Integer.valueOf(0).equals(existing.getDeleted())
                     && (existing.getSource() == null || SOURCE_ROUTE_RULES.equals(existing.getSource()))) {
-                specialOptionMapper.update(null, new LambdaUpdateWrapper<ProductionSpecialOption>()
-                        .eq(ProductionSpecialOption::getId, existing.getId())
-                        .eq(ProductionSpecialOption::getTenantId, tenantId)
-                        .set(ProductionSpecialOption::getDeleted, 1)
-                        .set(ProductionSpecialOption::getUpdatedAt, now));
+                specialOptionMapper.update(null, new LambdaUpdateWrapper<ProductionOption>()
+                        .eq(ProductionOption::getId, existing.getId())
+                        .eq(ProductionOption::getTenantId, tenantId)
+                        .set(ProductionOption::getDeleted, 1)
+                        .set(ProductionOption::getUpdatedAt, now));
             }
         }
 
@@ -317,9 +317,9 @@ public class ProductionRouteConditionService {
             Object id = item.get("id");
             if (name != null && id != null) itemNames.put(String.valueOf(id), String.valueOf(name));
         }
-        Map<String, ProductionSpecialOption> options = new HashMap<>();
-        for (ProductionSpecialOption option : specialOptionMapper.selectList(
-                new LambdaQueryWrapper<ProductionSpecialOption>().eq(ProductionSpecialOption::getTenantId, tenantId))) {
+        Map<String, ProductionOption> options = new HashMap<>();
+        for (ProductionOption option : specialOptionMapper.selectList(
+                new LambdaQueryWrapper<ProductionOption>().eq(ProductionOption::getTenantId, tenantId))) {
             options.put(option.getId(), option);
         }
         List<ProductionRouteRule> rows = new ArrayList<>();
@@ -347,7 +347,7 @@ public class ProductionRouteConditionService {
                 if (triggerValue == null) continue;
             } else if (ProductionOperationCondition.TRIGGER_SPECIAL_OPTION.equals(condition.getTriggerKind())) {
                 triggerKind = LEGACY_TRIGGER_OPTION;
-                ProductionSpecialOption option = options.get(condition.getSpecialOptionId());
+                ProductionOption option = options.get(condition.getSpecialOptionId());
                 if (option == null) continue;
                 triggerValue = option.getName();
                 customerPrice = option.getCustomerUnitPrice();
@@ -379,13 +379,13 @@ public class ProductionRouteConditionService {
     /** 特殊选项对客价（active + 已定价；NULL 不进 map，不折 0）。 */
     public Map<String, BigDecimal> optionPrices(Long tenantId) {
         Map<String, BigDecimal> out = new LinkedHashMap<>();
-        List<ProductionSpecialOption> rows = specialOptionMapper.selectList(
-                new LambdaQueryWrapper<ProductionSpecialOption>()
-                        .eq(ProductionSpecialOption::getTenantId, tenantId)
-                        .eq(ProductionSpecialOption::getDeleted, 0)
-                        .eq(ProductionSpecialOption::getStatus, ProductionOperationDefinition.STATUS_ACTIVE));
+        List<ProductionOption> rows = specialOptionMapper.selectList(
+                new LambdaQueryWrapper<ProductionOption>()
+                        .eq(ProductionOption::getTenantId, tenantId)
+                        .eq(ProductionOption::getDeleted, 0)
+                        .eq(ProductionOption::getStatus, ProductionOperationDefinition.STATUS_ACTIVE));
         if (rows != null) {
-            for (ProductionSpecialOption option : rows) {
+            for (ProductionOption option : rows) {
                 if (Integer.valueOf(0).equals(option.getDeleted())
                         && ProductionOperationDefinition.STATUS_ACTIVE.equals(option.getStatus())
                         && option.getName() != null && option.getCustomerUnitPrice() != null) {

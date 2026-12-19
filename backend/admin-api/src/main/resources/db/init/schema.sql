@@ -1707,13 +1707,13 @@ CREATE TABLE IF NOT EXISTS production_operation_conditions (
     CONSTRAINT chk_operation_condition_one_trigger CHECK (
         (trigger_kind IS NULL AND position IS NOT NULL
             AND craft_id IS NULL AND processing_item_id IS NULL AND special_option_id IS NULL AND sales_form IS NULL)
-        OR (trigger_kind = 'craft' AND craft_id IS NOT NULL
+        OR (trigger_kind IN ('craft') AND craft_id IS NOT NULL
             AND processing_item_id IS NULL AND special_option_id IS NULL AND sales_form IS NULL)
-        OR (trigger_kind = 'processing_item' AND processing_item_id IS NOT NULL
+        OR (trigger_kind IN ('processing_item') AND processing_item_id IS NOT NULL
             AND craft_id IS NULL AND special_option_id IS NULL AND sales_form IS NULL)
-        OR (trigger_kind = 'special_option' AND special_option_id IS NOT NULL
+        OR (trigger_kind IN ('special_option') AND special_option_id IS NOT NULL
             AND craft_id IS NULL AND processing_item_id IS NULL AND sales_form IS NULL)
-        OR (trigger_kind = 'sales_form' AND sales_form IS NOT NULL
+        OR (trigger_kind IN ('sales_form') AND sales_form IS NOT NULL
             AND craft_id IS NULL AND processing_item_id IS NULL AND special_option_id IS NULL)
     )
 );

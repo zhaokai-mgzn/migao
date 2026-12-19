@@ -245,8 +245,8 @@
     "V248__print_station_jobs_allow_local_pages.sql": "sha256:2d1c4ce32018290a43ac7e9d24881af93fda87193a9d74585b59eedd2869a84c",
     "V249__expand_operation_definitions.sql": "sha256:2cfd799a22291e21656161e5bebac9f42bbe2ceb7330b28603c7f21e23c40d22",
     "V250__add_order_void_marks.sql": "sha256:ab35d6e22a137b0441129312a4ae43fc16e87f49f7befecbc94dcfec2b7e175a",
-    "schema.sql": "sha256:01dc9a13ec23e0525016e537b51caadfcb262ea185fd0f97034fb736343d2b77",
+    "schema.sql": "sha256:d34281a9f199313bb67d9e461627a23efb0b27820500c19f889609520544c7bd",
     "V251__resync_operation_definitions.sql": "sha256:437f853b88c8c1b2912a5f26456b046060d094763b5b203a2b9499b7f87b6137",
-    "V252__expand_operation_conditions_special_options.sql": "sha256:5180f3d5a6e55a64a9e0cdb90a3b5bc0aef773f1749fe704cd0dbe7a680a6251"
+    "V252__expand_operation_conditions_special_options.sql": "sha256:d2c69ddce6ab0a357ce67bdd4fbe1931c48b23359fd8a92e693543a61f85d14b"
   }
 }

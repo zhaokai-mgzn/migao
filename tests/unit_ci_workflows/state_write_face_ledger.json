@@ -1424,7 +1424,7 @@
       "symbol": "sync",
       "form": "lambda_set",
       "params": "Long tenantId",
-      "anchor": ".set(ProductionSpecialOption::getStatus, status) .set(ProductionSpecialOption::getSortOrder, 0)"
+      "anchor": ".set(ProductionOption::getStatus, status) .set(ProductionOption::getSortOrder, 0)"
     },
     {
       "table": "production_special_options",
@@ -1432,7 +1432,7 @@
       "symbol": "sync",
       "form": "builder",
       "params": "Long tenantId",
-      "anchor": "ProductionSpecialOption.builder() .id(optionId).tenantId(tenantId).name(entry.getKey()).unit"
+      "anchor": "ProductionOption.builder() .id(optionId).tenantId(tenantId).name(entry.getKey()).unit"
     },
     {
       "table": "production_crafts",

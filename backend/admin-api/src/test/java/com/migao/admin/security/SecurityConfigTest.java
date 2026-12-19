@@ -242,7 +242,7 @@ class SecurityConfigTest {
     @MockBean
     private com.migao.admin.mapper.ProductionOperationConditionMapper productionOperationConditionMapper;
     @MockBean
-    private com.migao.admin.mapper.ProductionSpecialOptionMapper productionSpecialOptionMapper;
+    private com.migao.admin.mapper.ProductionOptionMapper productionSpecialOptionMapper;
 
     /**
      * 微信客服媒体归档（issue #9200）：同上（本上下文排除 MyBatis 自动配置 ⇒ mapper 必须顶替；

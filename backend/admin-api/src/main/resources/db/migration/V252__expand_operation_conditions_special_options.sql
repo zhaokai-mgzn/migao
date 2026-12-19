@@ -40,13 +40,13 @@ CREATE TABLE IF NOT EXISTS production_operation_conditions (
     CONSTRAINT chk_operation_condition_one_trigger CHECK (
         (trigger_kind IS NULL AND position IS NOT NULL
             AND craft_id IS NULL AND processing_item_id IS NULL AND special_option_id IS NULL AND sales_form IS NULL)
-        OR (trigger_kind = 'craft' AND craft_id IS NOT NULL
+        OR (trigger_kind IN ('craft') AND craft_id IS NOT NULL
             AND processing_item_id IS NULL AND special_option_id IS NULL AND sales_form IS NULL)
-        OR (trigger_kind = 'processing_item' AND processing_item_id IS NOT NULL
+        OR (trigger_kind IN ('processing_item') AND processing_item_id IS NOT NULL
             AND craft_id IS NULL AND special_option_id IS NULL AND sales_form IS NULL)
-        OR (trigger_kind = 'special_option' AND special_option_id IS NOT NULL
+        OR (trigger_kind IN ('special_option') AND special_option_id IS NOT NULL
             AND craft_id IS NULL AND processing_item_id IS NULL AND sales_form IS NULL)
-        OR (trigger_kind = 'sales_form' AND sales_form IS NOT NULL
+        OR (trigger_kind IN ('sales_form') AND sales_form IS NOT NULL
             AND craft_id IS NULL AND processing_item_id IS NULL AND special_option_id IS NULL)
     )
 );
@@ -63,7 +63,7 @@ INSERT INTO production_crafts (id, tenant_id, name, is_default, status, created_
 SELECT 'pc-v252-' || md5(r.tenant_id::text || '|' || r.trigger_value),
        r.tenant_id, r.trigger_value, FALSE, 'active', NOW(), NOW(), 0
   FROM production_route_rules r
- WHERE r.deleted = 0 AND r.trigger_kind = 'craft' AND NULLIF(r.trigger_value, '') IS NOT NULL
+ WHERE r.deleted = 0 AND r.trigger_kind IN ('craft') AND NULLIF(r.trigger_value, '') IS NOT NULL
    AND NOT EXISTS (
        SELECT 1 FROM production_crafts c
         WHERE c.tenant_id = r.tenant_id AND c.name = r.trigger_value AND c.deleted = 0
@@ -116,7 +116,7 @@ SELECT r.id,
        c.id,
        pi.id,
        sp.id,
-       CASE WHEN r.trigger_kind = 'sales_form' THEN r.trigger_value ELSE NULL END,
+       CASE WHEN r.trigger_kind IN ('sales_form') THEN r.trigger_value ELSE NULL END,
        CASE WHEN r.trigger_kind = 'position'
                  THEN COALESCE(NULLIF(r.position, ''), r.trigger_value)
             ELSE r.position END,
@@ -129,18 +129,18 @@ SELECT r.id,
   JOIN production_operation_definitions d
     ON d.tenant_id = r.tenant_id AND d.name = r.operation
   LEFT JOIN production_crafts c
-    ON r.trigger_kind = 'craft' AND c.tenant_id = r.tenant_id AND c.name = r.trigger_value
+    ON r.trigger_kind IN ('craft') AND c.tenant_id = r.tenant_id AND c.name = r.trigger_value
   LEFT JOIN processing_items pi
-    ON r.trigger_kind = 'processing_item' AND pi.tenant_id = r.tenant_id AND pi.name = r.trigger_value
+    ON r.trigger_kind IN ('processing_item') AND pi.tenant_id = r.tenant_id AND pi.name = r.trigger_value
   LEFT JOIN production_special_options sp
     ON r.trigger_kind = 'option' AND sp.tenant_id = r.tenant_id AND sp.name = r.trigger_value
  WHERE r.deleted = 0
    AND r.action IN ('insert', 'remove')
    AND (
-        (r.trigger_kind = 'craft' AND c.id IS NOT NULL)
-     OR (r.trigger_kind = 'processing_item' AND pi.id IS NOT NULL)
+        (r.trigger_kind IN ('craft') AND c.id IS NOT NULL)
+     OR (r.trigger_kind IN ('processing_item') AND pi.id IS NOT NULL)
      OR (r.trigger_kind = 'option' AND sp.id IS NOT NULL)
-     OR (r.trigger_kind = 'sales_form' AND NULLIF(r.trigger_value, '') IS NOT NULL)
+     OR (r.trigger_kind IN ('sales_form') AND NULLIF(r.trigger_value, '') IS NOT NULL)
      OR (r.trigger_kind = 'position'
          AND COALESCE(NULLIF(r.position, ''), r.trigger_value) IS NOT NULL)
    )
@@ -155,18 +155,18 @@ BEGIN
       LEFT JOIN production_operation_definitions d
         ON d.tenant_id = r.tenant_id AND d.name = r.operation
       LEFT JOIN production_crafts c
-        ON r.trigger_kind = 'craft' AND c.tenant_id = r.tenant_id AND c.name = r.trigger_value
+        ON r.trigger_kind IN ('craft') AND c.tenant_id = r.tenant_id AND c.name = r.trigger_value
       LEFT JOIN processing_items pi
-        ON r.trigger_kind = 'processing_item' AND pi.tenant_id = r.tenant_id AND pi.name = r.trigger_value
+        ON r.trigger_kind IN ('processing_item') AND pi.tenant_id = r.tenant_id AND pi.name = r.trigger_value
       LEFT JOIN production_special_options sp
         ON r.trigger_kind = 'option' AND sp.tenant_id = r.tenant_id AND sp.name = r.trigger_value
      WHERE r.deleted = 0
        AND r.action IN ('insert', 'remove')
        AND (d.id IS NULL
-            OR (r.trigger_kind = 'craft' AND c.id IS NULL)
-            OR (r.trigger_kind = 'processing_item' AND pi.id IS NULL)
+            OR (r.trigger_kind IN ('craft') AND c.id IS NULL)
+            OR (r.trigger_kind IN ('processing_item') AND pi.id IS NULL)
             OR (r.trigger_kind = 'option' AND sp.id IS NULL)
-            OR (r.trigger_kind = 'sales_form' AND NULLIF(r.trigger_value, '') IS NULL)
+            OR (r.trigger_kind IN ('sales_form') AND NULLIF(r.trigger_value, '') IS NULL)
             OR (r.trigger_kind = 'position'
                 AND COALESCE(NULLIF(r.position, ''), r.trigger_value) IS NULL)
             OR r.trigger_kind NOT IN ('craft', 'processing_item', 'option', 'sales_form', 'position'));
