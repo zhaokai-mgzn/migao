@@ -51,8 +51,6 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class OrderVoidService {
 
-    private static final String STATUS_CANCELLED = "cancelled";
-
     private final OrderMapper orderMapper;
     private final ProcessingOrderMapper processingOrderMapper;
     private final ProcessingOrderSetMapper processingOrderSetMapper;
@@ -95,7 +93,7 @@ public class OrderVoidService {
         if (order == null) {
             throw BusinessException.notFound("订单");
         }
-        if (order.getVoidedAt() != null || STATUS_CANCELLED.equals(order.getStatus())) {
+        if (order.getVoidedAt() != null || OrderStatusTransitions.CANCELLED.equals(order.getStatus())) {
             throw BusinessException.conflict("订单已取消或已作废，不能重复作废",
                     "请刷新订单列表查看最新状态");
         }
@@ -165,9 +163,9 @@ public class OrderVoidService {
                 .eq(ProcessingOrder::getOrderId, orderId)
                 .eq(ProcessingOrder::getTenantId, tenantId)
                 .eq(ProcessingOrder::getDeleted, 0)
-                .ne(ProcessingOrder::getStatus, STATUS_CANCELLED)
+                .ne(ProcessingOrder::getStatus, OrderStatusTransitions.CANCELLED)
                 .isNull(ProcessingOrder::getVoidedAt)
-                .set(ProcessingOrder::getStatus, STATUS_CANCELLED)
+                .set(ProcessingOrder::getStatus, OrderStatusTransitions.CANCELLED)
                 .set(ProcessingOrder::getCancelledAt, now)
                 .set(ProcessingOrder::getCancelledReason, cancelReason)
                 .set(ProcessingOrder::getVoidedAt, now)
@@ -179,7 +177,7 @@ public class OrderVoidService {
                 .eq(ProcessingOrder::getOrderId, orderId)
                 .eq(ProcessingOrder::getTenantId, tenantId)
                 .eq(ProcessingOrder::getDeleted, 0)
-                .eq(ProcessingOrder::getStatus, STATUS_CANCELLED)
+                .eq(ProcessingOrder::getStatus, OrderStatusTransitions.CANCELLED)
                 .isNull(ProcessingOrder::getVoidedAt)
                 .set(ProcessingOrder::getVoidedAt, now)
                 .set(ProcessingOrder::getVoidedBy, actorId)

@@ -103,10 +103,7 @@ export interface User {
      * 端侧**不自己判权限码**（与 `mibaoChat` 同一范式）。
      */
     aiService?: boolean
-    /**
-     * 能否作废订单（issue #10182，管理员专用）—— 服务端 `AdminGate.hasAllAdminPermissionCodes` 单一真值。
-     * 端侧只消费这个布尔位决定是否展示「作废订单」入口，不自己判权限码。
-     */
+    /** 能否作废订单（issue #10182，管理员专用）—— 服务端 `AdminGate.hasAllAdminPermissionCodes` 单一真值；端侧只消费布尔位 */
     voidOrder?: boolean
   }
 }

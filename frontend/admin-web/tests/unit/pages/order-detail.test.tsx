@@ -139,6 +139,7 @@ vi.mock('@/components/orders', async (importOriginal) => {
   return {
     ...actual,
   OrderProgressSteps: () => <div data-testid="order-progress">OrderProgressSteps</div>,
+  VoidOrderModal: actual.VoidOrderModal,
   // 加工单块替身（issue #7902）：页面用它上报**派单产物** ⇒ 打印层是否出现「加工单 / 水洗唛」
   // 全靠这个回调。替身读 hoisted 夹具（默认 null = 未派单），才能分别验两条分支。
   // 加工单纸面（issue #7902）：页面只在**派单后**挂它 ⇒ 替身成空壳即可

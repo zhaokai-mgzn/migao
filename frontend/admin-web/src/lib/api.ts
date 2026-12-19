@@ -841,12 +841,8 @@ export const orderApi = {
     request.put<ApiResponse<void>>(`/api/admin/orders/${id}/logistics`, buildLogisticsPayload(data)),
 
   // 关闭订单 → 后端实际为取消订单接口（无 body）
-  closeOrder: (id: string, data?: CloseOrderParams) =>
-    request.put<ApiResponse<void>>(`/api/admin/orders/${id}/cancel`, buildCloseOrderPayload(data)),
-
-  // 订单作废（issue #10182）：管理员专用；取消订单并作废加工单 / 计件工资等衍生数据（只标记不删除）
-  voidOrder: (id: string, data: { reason: string }) =>
-    request.post<ApiResponse<void>>(`/api/admin/orders/${id}/void`, data),
+  closeOrder: (id: string, data?: CloseOrderParams) => request.put<ApiResponse<void>>(`/api/admin/orders/${id}/cancel`, buildCloseOrderPayload(data)),
+  voidOrder: (id: string, data: { reason: string }) => request.post<ApiResponse<void>>(`/api/admin/orders/${id}/void`, data), // 管理员订单作废（issue #10182）
 
   // 确认付款
   confirmPayment: (id: string) =>
