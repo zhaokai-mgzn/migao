@@ -5,6 +5,10 @@
 - 机台页动作行（已报工 / 报返工 / 取消）在 360 CSS px 窄屏下单行显示，不再出现「已报 / 工」竖排；触屏高度不变。
 - 判据：`frontend/bmini-app/tests/worker-ui-audit-guard.test.ts` ⑤。
 
+### 用料缺口视图 500 修复（2026-12-19，issue #10151）
+
+- `GET /api/admin/materials/shortage` 在 PostgreSQL 下把 `COUNT(*)` / `COUNT(DISTINCT …)` 返回的 bigint（`Long`）强转 `Integer` 抛 `ClassCastException` ⇒ 恒 500；RowMapper 改走 `rs.getInt(...)` 读整型计数（#10134 的 statuses 实参展开是同链路的先前修复）。
+- 判据：`MaterialShortageServiceTest`（RowMapper 的 Long 形态）、`MaterialShortageServiceRealDbTest`（PgCluster 真库有数据行）、`ResultSetNumericCastGuardTest`（类级守卫：admin-api 主代码不得 `(Integer|Long|Short|Byte) x.getObject(...)`）。
 
 ### 裁高计算页扫码后自动报工（2026-12-19，issue #10149）
 

@@ -748,8 +748,8 @@ public class MaterialShortageService {
 
     static final RowMapper<DemandRow> demandMapper = (rs, i) -> new DemandRow(
             rs.getString("product_id"), rs.getString("product_name"),
-            rs.getBigDecimal("demand_qty"), (Integer) rs.getObject("demand_lines"),
-            (Integer) rs.getObject("order_count"));
+            rs.getBigDecimal("demand_qty"), rs.getInt("demand_lines"),
+            rs.getInt("order_count"));
 
     static final RowMapper<SupplyRow> supplyMapper = (rs, i) -> new SupplyRow(
             rs.getString("product_id"), rs.getString("product_name"), rs.getBigDecimal("stock_meters"));
@@ -767,5 +767,5 @@ public class MaterialShortageService {
 
     static final RowMapper<HistoryRow> historyMapper = (rs, i) -> new HistoryRow(
             toLocalDate(rs.getObject("first_at")), toLocalDate(rs.getObject("last_at")),
-            (Integer) rs.getObject("active_weeks"));
+            rs.getInt("active_weeks"));
 }
