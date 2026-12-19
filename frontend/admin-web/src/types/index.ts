@@ -2760,6 +2760,8 @@ export interface SystemSettings {
 export interface PaymentQrcode {
   paymentType?: string
   imageUrl?: string
+  /** 服务端内联的图片 data URL（issue #10169：纸面 / 截图直接用，不依赖 OSS CORS）；取不到则缺席 */
+  imageDataUrl?: string
   payeeName?: string
   remark?: string
   status?: string

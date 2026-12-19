@@ -929,6 +929,22 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(label.className).not.toContain('text-[10px]')
     })
 
+    it('有 imageDataUrl ⇒ 纸面直接用内联图（issue #10169：截图不依赖 OSS CORS）', () => {
+      render(
+        <QuotationDoc
+          order={buildOrder()}
+          paymentQrcodes={{
+            wechat: {
+              imageUrl: 'https://oss.example.com/wx.png',
+              imageDataUrl: 'data:image/png;base64,AAAA',
+              payeeName: '亿家纺织',
+            },
+          }}
+        />
+      )
+      expect(doc()?.querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,AAAA')
+    })
+
     it('表头印企业名称；收款码在**右上角**而不是页脚（issue #7219）', () => {
       render(
         <QuotationDoc

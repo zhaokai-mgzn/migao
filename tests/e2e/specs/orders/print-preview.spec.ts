@@ -1,4 +1,4 @@
-// case_ids: UI-027, UI-134, UI-062
+// case_ids: UI-027, UI-134, UI-062, UI-135
 /**
  * 打印链路（issue #5914）—— 真实浏览器判据。
  *
@@ -60,7 +60,11 @@ const baseOrder = (itemCount = 3) => ({
 })
 
 /** 订单详情所需的全部旁路接口（fixture 模式无后端） */
-async function mockOrderApi(page: any, order: Record<string, unknown>) {
+async function mockOrderApi(
+  page: any,
+  order: Record<string, unknown>,
+  paymentQrcodes: Record<string, unknown> = {}
+) {
   await page.route('**/api/admin/orders/**/shipments', (route: any) =>
     route.fulfill({
       status: 200,
@@ -82,7 +86,7 @@ async function mockOrderApi(page: any, order: Record<string, unknown>) {
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ success: true, data: {} }),
+      body: JSON.stringify({ success: true, data: paymentQrcodes }),
     })
   )
   await page.route('**/api/admin/notifications**', (route: any) =>
@@ -473,6 +477,112 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     // 纵向**只做下界限**：销售单单联固定 128mm，明细少的单子底部本来就是空白
     // （实测 2 行 ⇒ inkH≈0.64），拿它当「铺满」判据会假红；缩在左上角的截图会同时掉到 <0.55。
     expect(shot.inkHeightRatio).toBeGreaterThan(0.5)
+  })
+
+  test('④b 复制截图：报价单只截到正文高度（不把 A4 底部留白截进去，issue #10169）', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await mockOrderApi(page, baseOrder(2))
+    await page.goto(`/orders/${ORDER_ID}`)
+    await page.getByTestId('order-print-entry').click()
+    await expect(page.getByTestId('print-preview')).toBeVisible()
+    await page.getByTestId('print-preview-doc-quotation').click()
+    await expect(page.getByTestId('print-preview-paper')).toHaveAttribute('style', /width:\s*210mm/)
+    // 预览纸框的高度 = A4 整幅（297mm，屏幕 px，未乘截图倍数）
+    const fullPaperHeight = await page
+      .getByTestId('print-preview-paper')
+      .evaluate((el) => (el as HTMLElement).offsetHeight)
+
+    await page.getByTestId('print-preview-capture').click()
+    await expect(page.getByText(/已复制|已改为下载/)).toBeVisible()
+
+    const shot = await page.evaluate(async () => {
+      const items = await navigator.clipboard.read()
+      const png = items.find((item) => item.types.includes('image/png'))
+      if (!png) return { ok: false as const }
+      const blob = await png.getType('image/png')
+      const bitmap = await createImageBitmap(blob)
+      const canvas = document.createElement('canvas')
+      canvas.width = bitmap.width
+      canvas.height = bitmap.height
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(bitmap, 0, 0)
+      const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
+      // 最后一行有墨的位置（白底上的正文 / 边框）；底部留白 = 它到图底的比例
+      let lastInkRow = -1
+      for (let y = canvas.height - 1; y >= 0 && lastInkRow < 0; y -= 1) {
+        for (let x = 0; x < canvas.width; x += 2) {
+          const i = (y * canvas.width + x) * 4
+          if (data[i] < 235 || data[i + 1] < 235 || data[i + 2] < 235) {
+            lastInkRow = y
+            break
+          }
+        }
+      }
+      return {
+        ok: true as const,
+        width: bitmap.width,
+        height: bitmap.height,
+        bottomBlankRatio: lastInkRow < 0 ? 1 : (canvas.height - 1 - lastInkRow) / canvas.height,
+      }
+    })
+
+    expect(shot.ok).toBe(true)
+    if (!shot.ok) return
+    // 3 倍放大：整张 A4 ≈ 297mm × 96/25.4 × 3 ≈ 3368px；正文 + 上下 12mm 边距应明显更短
+    expect(shot.width).toBeGreaterThan(2400)
+    expect(shot.height).toBeLessThan(fullPaperHeight * 3 * 0.85)
+    // 正文（页脚温馨提示）接近图底：只剩 12mm 页边距，不再是大片空白
+    expect(shot.bottomBlankRatio).toBeGreaterThanOrEqual(0)
+    expect(shot.bottomBlankRatio).toBeLessThan(0.1)
+  })
+
+  test('④c 复制截图：收款码以 data URL 内联后截图里真的画出来（issue #10169）', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    // 8×8 纯黑 PNG：证明 data URL 的图真的进了截图（外链图在 SVG-as-image 里不会加载）
+    const BLACK_PNG =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAADElEQVR4nGNgGB4AAADIAAGtQHYiAAAAAElFTkSuQmCC'
+    await mockOrderApi(page, baseOrder(2), {
+      wechat: {
+        paymentType: 'wechat',
+        imageUrl: 'https://oss.example.com/qr.png',
+        imageDataUrl: BLACK_PNG,
+        payeeName: '亿家纺织',
+      },
+    })
+    await page.goto(`/orders/${ORDER_ID}`)
+    await page.getByTestId('order-print-entry').click()
+    await expect(page.getByTestId('print-preview')).toBeVisible()
+    await page.getByTestId('print-preview-doc-quotation').click()
+    const qr = page.locator('[data-testid="quotation-payment-qr"] img')
+    await expect(qr).toHaveAttribute('src', /^data:image\/png;base64,/)
+
+    await page.getByTestId('print-preview-capture').click()
+    await expect(page.getByText(/已复制|已改为下载/)).toBeVisible()
+
+    const hasQrInk = await page.evaluate(async () => {
+      const items = await navigator.clipboard.read()
+      const png = items.find((item) => item.types.includes('image/png'))
+      if (!png) return false
+      const bitmap = await createImageBitmap(await png.getType('image/png'))
+      const canvas = document.createElement('canvas')
+      canvas.width = bitmap.width
+      canvas.height = bitmap.height
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(bitmap, 0, 0)
+      // 收款码在右上角：只看右上 1/3 × 1/4 区域有没有深色像素（纯黑小图会被放大成一块黑）
+      const { data } = ctx.getImageData(
+        Math.floor(canvas.width * 2 / 3),
+        0,
+        canvas.width - Math.floor(canvas.width * 2 / 3),
+        Math.floor(canvas.height / 4)
+      )
+      let dark = 0
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] < 80 && data[i + 1] < 80 && data[i + 2] < 80) dark += 1
+      }
+      return dark > 200
+    })
+    expect(hasQrInk).toBe(true)
   })
 
   // 🔴 2026-12-18 用户裁定（issue #10087）：「要不直接移除掉加工单上的扫码报工二维码」——

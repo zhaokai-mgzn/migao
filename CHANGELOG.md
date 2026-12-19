@@ -1,5 +1,13 @@
 # 变更日志
 
+### 打印页复制截图去掉底部留白、收款码完整显示、上传收款码只裁二维码本体（2026-12-19，issue #10169）
+
+- 用户 2026-12-19 截图报障三处：报价单「复制截图」底部留白太多、右上角微信收款码在截图里不显示（只显示 alt 文字）、上传微信收款海报时只裁了白边没有裁掉周边银行 logo / 文字 / 支付图标。
+- **复制截图按正文高度**：预览纸框的 `minHeight`（A4 297mm）不再被整张截进去，按「正文实际高度 + 上下页边距」截取；保留正常页边距，底部不再是大片空白。销售单 PDF 通道与正常打印版面不变。
+- **截图里的收款码不再依赖 OSS CORS**：报价单取码接口（`GET /api/admin/settings/payment-qrcodes?inlineImages=true`）由 admin-api 从 OSS 取图并内联为 `imageDataUrl`（只允许本仓 OSS / CDN 域，失败保留原 URL），纸面优先用内联图，SVG `foreignObject` 截图可正常渲染。
+- **上传收款码只保留二维码本体**：`trimWhiteMarginFile` 先用 jsQR 识别二维码定位角，裁到二维码 + 10% 白色静区；识别不到二维码时退回原「裁白边」口径，上传不因裁图失败而失败。历史已上传的整张海报需重新上传一次。
+- 判据：`frontend/admin-web/tests/unit/lib/qr-image.test.ts`（真二维码海报识别/裁切）、`frontend/admin-web/tests/unit/lib/print-capture.test.ts`（截取高度）、`frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx`、`QuotationDoc.test.tsx`、`backend/admin-api/src/test/java/com/migao/admin/service/PaymentQrcodeImageServiceTest.java`、`SettingsControllerTest`、`tests/e2e/specs/orders/print-preview.spec.ts`（④b/④c）。
+
 ### 残留单价行清理一次清干净（2026-12-19，issue #10160）
 
 - 「工序单价」里「工序已删除」的残留行，点一次「清理这道工序的残留单价行」即把同一逻辑工序的全部同名残留单价行一起软删；此前只删收敛后的代表行，刷新后下一条同名行又顶上来，看起来永远删不干净。

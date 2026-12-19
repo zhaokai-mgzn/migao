@@ -212,7 +212,11 @@ export default function QuotationDoc({
     .map(([type, qr]) => ({
       type,
       label: PAYMENT_TYPE_LABELS[type] || type,
-      imageUrl: resolveImageUrl(qr?.imageUrl),
+      // 🔴 `imageDataUrl` 优先（issue #10169）：服务端把 OSS 上的收款码内联成 data URL 下发，
+      // 纸面「复制截图」把它序列化进 SVG foreignObject 时不再依赖 OSS 的 CORS（OSS 未开 CORS 时
+      // 外部 URL 的 <img> 在 SVG-as-image 里不加载 ⇒ 截图里只剩 alt 文本）；没有内联数据（老后端 /
+      // 取图失败）⇒ 照旧用 imageUrl，不因内联失败而整块不显示。
+      imageUrl: qr?.imageDataUrl || resolveImageUrl(qr?.imageUrl),
       payeeName: textOrNull(qr?.payeeName),
     }))
     .filter((entry) => entry.imageUrl !== '')

@@ -66,6 +66,18 @@ function round1(value: number): number {
 }
 
 /**
+ * 「复制截图」的截取高度（issue #10169）：**正文实际高度 + 纸框上下内边距**。
+ *
+ * 纸框的 `minHeight` 是纸型整幅高度（A4 = 297mm）；报价单只占上半页时，整张纸截出来
+ * 底部是大片空白（用户 2026-12-19 报障）。复制截图是给人看的图片（不是上纸），
+ * 只截到正文 + 正常页边距即可。`contentHeightPx <= 0`（没量到）⇒ 0，调用方退回整框高度。
+ */
+export function paperCaptureHeightPx(contentHeightPx: number, insetYMm: number): number {
+  if (!(contentHeightPx > 0)) return 0
+  return Math.ceil(contentHeightPx + insetYMm * 2 * PX_PER_MM)
+}
+
+/**
  * 一张纸**自己声明**的纸型（issue #8107）：`data-sheet-paper-mm="50x100"`（+ 可选 `data-sheet-note`）。
  *
  * 🔴 为什么要有这个：水洗唛同一份出纸里**两种纸长并存**，用文档级单一 limit 判溢出会把
@@ -350,7 +362,13 @@ export default function PrintDocPreview({
     if (!paper) return
     setCapturing(true)
     try {
-      const { blob, skippedImages } = await captureNodeToPngBlob(paper)
+      // issue #10169：只截到正文 + 上下页边距，不把纸型 minHeight 撑出来的底部留白截进去
+      const contentHeightPx = paper.querySelector<HTMLElement>('.print-preview-doc')?.offsetHeight ?? 0
+      const heightPx = paperCaptureHeightPx(contentHeightPx, margin.yMm)
+      const { blob, skippedImages } = await captureNodeToPngBlob(
+        paper,
+        heightPx > 0 ? { heightPx } : undefined
+      )
       const copied = await copyPngToClipboard(blob)
       const note =
         skippedImages > 0 ? `（${skippedImages} 张图片未取到，截图里可能缺失）` : ''
