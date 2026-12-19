@@ -21,7 +21,7 @@ import java.util.Locale;
  * Access-Control-Allow-Origin，2026-12-19 实测）。服务端取字节不受浏览器 CORS 约束，
  * 再用 data URL 回给前端 —— 截图与打印都不再依赖 OSS 的 CORS 配置。</p>
  *
- * <p>只允许取本仓 OSS（配置的 url-prefix / endpoint 域，或阿里云 OSS 域），其它地址一律
+ * <p>只允许取本仓 OSS（配置的 url-prefix 域 / endpoint 及其桶子域），其它地址一律
  * 返回 null（调用方保留原 imageUrl，不拦渲染也不发 SSRF 请求）。失败 / 非图片 / 过大 ⇒
  * null（收款码只是附件，不能因为取图失败让设置读面 500）。</p>
  */
@@ -90,7 +90,7 @@ public class PaymentQrcodeImageService {
         }
     }
 
-    /** 可信域：只用 https，且只能是配置的 OSS/CDN 域或阿里云 OSS 域。 */
+    /** 可信域：只用 https，且只能是配置的 OSS/CDN 域或配置 endpoint 下的桶子域（不做开放代理）。 */
     private boolean isTrustedOssUri(URI uri) {
         if (!"https".equalsIgnoreCase(uri.getScheme())) {
             return false;
@@ -112,7 +112,7 @@ public class PaymentQrcodeImageService {
                 return true;
             }
         }
-        return lower.endsWith(".aliyuncs.com");
+        return false;
     }
 
     private static String hostOf(String urlPrefix) {
