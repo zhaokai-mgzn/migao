@@ -110,6 +110,7 @@ import {
 } from '../../../utils/labels/finishedInbound'
 // 本套工序（全量只读展示，issue #10022）：形状归一在自己的纯函数里，页面只摆
 import { overviewGroups, overviewTotalCount } from '../../../utils/reportOverview'
+import { currentPositionSpecRows } from '../../../utils/workerPositionSpec'
 import { ROWS_LABEL_MISSING, renderRowsLabel } from '../../../utils/labels/rowsLabel'
 import { createH5CanvasFactory, SDK_UNAVAILABLE_HINT } from '../../../utils/inbound/labelPageKit'
 import { printRowsLabel } from '../../../utils/inbound/labelPrint'
@@ -546,6 +547,10 @@ export default function WorkerReportPage() {
   // 2026-12-17 用户裁定反转 —— 工人要看得到整套还有哪几道；能不能报仍由服务端决定。
   const overview = overviewGroups(state.view, boundNames)
   const overviewCount = overviewTotalCount(overview)
+  // 本部位生产信息（issue #10194；旧 H5 报工屏迁移）：当前部位取 position 对应的 set_overview 行；
+  // 本套工序里同一部位由下方按 currentItemId 排掉 —— 同一事实一屏只出现一次。
+  const currentItemId = String(state.view?.position?.order_item_id ?? '')
+  const currentSpecRows = state.view?.operation ? currentPositionSpecRows(state.view) : []
   // 返工（issue #10139）：入口按 `rework` 页面键显隐；报返工任一工序工人可点（已定位到件 +
   // 没有未完结返工单时）；件级记录区块只在服务端给了 `rework_records` 时渲染。
   const showReworkEntry = menuVisible(pages, pagesUnread, REWORK_PAGE_KEY)
@@ -748,6 +753,18 @@ export default function WorkerReportPage() {
             )
           )}
 
+          {currentSpecRows.length > 0 ? (
+            <View className='worker-report__spec' data-testid='worker-report-current-spec'>
+              <Text className='worker-report__spec-title'>本部位生产信息</Text>
+              {currentSpecRows.map((row) => (
+                <View className='worker-report__spec-row' key={row.key}>
+                  <Text className='worker-report__spec-label'>{row.label}</Text>
+                  <Text className='worker-report__spec-value'>{row.text}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+
           {state.receipt ? (
             <Text className='worker-report__receipt' data-testid='worker-report-receipt'>
               {state.receipt}
@@ -893,6 +910,20 @@ export default function WorkerReportPage() {
                   data-testid={`worker-report-overview-position-${groupIndex}`}
                 >
                   <Text className='worker-report__overview-position'>{group.name}</Text>
+                  {group.specs.length > 0 && !(currentItemId !== '' && group.key === currentItemId) ? (
+                    <View
+                      className='worker-report__spec'
+                      data-testid={`worker-report-overview-spec-${groupIndex}`}
+                    >
+                      <Text className='worker-report__spec-title'>本部位生产信息</Text>
+                      {group.specs.map((spec) => (
+                        <View className='worker-report__spec-row' key={spec.key}>
+                          <Text className='worker-report__spec-label'>{spec.label}</Text>
+                          <Text className='worker-report__spec-value'>{spec.text}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
                   {group.operations.map((row, rowIndex) => (
                     <View
                       className={

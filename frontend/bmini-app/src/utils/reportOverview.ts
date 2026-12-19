@@ -15,6 +15,7 @@
  * 判据在 `tests/report-overview.test.ts`（纯函数，零 DOM）。
  */
 import { MISSING, qtyText, type ReportView } from './reportState'
+import { positionSpecRows, type PositionSpecRow } from './workerPositionSpec'
 
 /** 一行工序（展示用；字段名与后端 `set_overview` 的工序行同名） */
 export interface OverviewOperationRow {
@@ -42,6 +43,8 @@ export interface OverviewOperationRow {
 export interface OverviewPositionGroup {
   key: string
   name: string
+  /** 该部位的「本部位生产信息」（issue #10194；旧 H5 报工屏迁移） */
+  specs: PositionSpecRow[]
   operations: OverviewOperationRow[]
 }
 
@@ -101,6 +104,7 @@ export function overviewGroups(
     groups.push({
       key: text(position?.order_item_id) || `position-${index}`,
       name,
+      specs: positionSpecRows(position),
       operations,
     })
   })

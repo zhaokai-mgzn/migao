@@ -1,5 +1,12 @@
 # 变更日志
 
+### 报工详情页恢复「本部位生产信息」：工艺规格与加工费组合（2026-12-20，issue #10194）
+
+- 工人扫码报工详情页（bmini/Taro，`pages/worker/report`）恢复旧 H5 报工屏的 **「本部位生产信息」** 块：商品名称 / 货号 / 颜色 / 门幅 / 宽高 / **加工费组合（加工项）** / 安装工艺 / 加工类型 / 开数 / 是否定型 / 款式 / 特殊选项 / 面料米数 / 加工费米数 / 算料公式 / 批号 / 指派米数 / 组件等；缺值行不渲染，单位与数值格式沿用旧 H5。
+- 当前部位显示在报工卡内；「本套工序」每个部位下也显示各自规格；同一部位在主卡已显示时不在本套工序重复；帘种由主卡单独的「帘种」行承担，不在规格块重复。
+- 旧 `/b/report/` H5 报工屏的同一块保持不变；Taro 报工页与 H5 的标签表由 `PositionDetailFieldsTest` 的键集守卫一起钉住。
+- 判据：`frontend/bmini-app/tests/worker-position-spec.test.ts`、`worker-report-page.test.tsx`、`report-overview.test.ts`、`backend/admin-api/src/test/java/com/migao/admin/service/PositionDetailFieldsTest.java`。
+
 ### 新增订单：收货信息置顶、主区改上下区块，工艺规格 / 加工项不再被两栏压挤（2026-12-19，issue #10189）
 
 - 新增订单主区取消左右两栏，改为上下区块：收货信息 → 商品信息 → 加急 / 到货日，三块同宽铺满；1440×700 首屏完整展示收货信息 + 商品信息（用户确认只要这两个模块一屏即可；加急 / 到货日需纵向滚动到下方）。

@@ -1,4 +1,4 @@
-// case_ids: BM-078
+// case_ids: BM-078, BM-080
 /**
  * 报工页「本套工序」的**只读展示口径**（issue #10022）。
  *
@@ -160,6 +160,41 @@ describe('报工页「本套工序」只读展示（issue #10022）', () => {
     const groups: OverviewPositionGroup[] = overviewGroups(VIEW, ['车被'])
     groups[0].operations.reverse()
     expect(JSON.stringify(VIEW)).toBe(snapshot)
+  })
+
+  it('⑦ 每个部位带「本部位生产信息」行（issue #10194；缺值不补）', () => {
+    const groups = overviewGroups(
+      {
+        ...VIEW,
+        set_overview: {
+          set_no: 2,
+          positions: [
+            {
+              order_item_id: 'item-1',
+              position_name: '布帘',
+              color_name: '米白',
+              fee_combination_items: ['定型', '韩褶'],
+              operations: [
+                { operation_id: 'op-1', logical_name: '车被', qty: 11, unit: '米', status: 'done', done_qty: 11 },
+              ],
+            },
+            {
+              order_item_id: 'item-2',
+              position_name: '纱帘',
+              operations: [
+                { operation_id: 'op-3', logical_name: '精裁', qty: 2, unit: '片', status: 'pending', done_qty: 0 },
+              ],
+            },
+          ],
+        },
+      } as unknown as ReportView,
+      ['车被'],
+    )
+    expect(groups[0].specs.map((row) => [row.label, row.text])).toEqual([
+      ['颜色', '米白'],
+      ['加工费组合', '定型、韩褶'],
+    ])
+    expect(groups[1].specs).toEqual([])
   })
 
   it('⑥ 报工人（issue #10070）：只透出服务端 workers，缺值 / 空白 ⇒ 空串（整行不渲染）', () => {

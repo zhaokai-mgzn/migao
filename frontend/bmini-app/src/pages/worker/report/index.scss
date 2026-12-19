@@ -153,6 +153,47 @@
     color: $text-secondary;
   }
 
+  /* 本部位生产信息（issue #10194）：从旧 H5 报工屏迁来的规格块 —— 缺值行不渲染，
+     长值折行（不省略），标签固定列、值吃剩余宽度。 */
+  &__spec {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding-top: 16px;
+    border-top: 1px solid $border-color;
+  }
+
+  &__spec-title {
+    font-size: 26px;
+    font-weight: 700;
+    color: $text-secondary;
+  }
+
+  &__spec-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  &__spec-label {
+    flex: 0 0 150px;
+    font-size: 26px;
+    line-height: 1.5;
+    color: $text-secondary;
+  }
+
+  &__spec-value {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 26px;
+    line-height: 1.5;
+    font-weight: 600;
+    color: $text-primary;
+    overflow-wrap: anywhere;
+    word-break: break-all;
+  }
+
   &__set-title {
     display: block;
     font-size: 38px;
