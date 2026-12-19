@@ -8,15 +8,18 @@
  * 键 = `migao.print.destination.<doc>.<media>`，存本机 localStorage（打印机是这台机器的
  * 外设事实，不是租户配置；A 店的打印机名不该出现在 B 店）。
  *
- * 记住的是**出纸位置**：系统打印（浏览器对话框）或某台打印站的某台打印机。
- * 浏览器 `window.print()` 读不到用户实际选了哪台 ⇒ 系统打印只记「系统打印」这个事实。
+ * 记住的是**出纸位置**：系统打印（浏览器对话框）、本机打印服务（终端自动发现，不需要配对）、
+ * 或某台远程打印站的某台打印机（已配对）。浏览器 `window.print()` 读不到用户实际选了哪台
+ * ⇒ 系统打印只记「系统打印」这个事实。
  *
  * 读不到 / 坏值 / localStorage 不可用 ⇒ 返回 `null`（回落默认），**不抛**。
  */
 import type { PrintStationView } from './api-print-stations'
+import type { LocalPrinter } from './local-print-agent'
 
 export type PrintDestination =
   | { kind: 'system' }
+  | { kind: 'local'; printerName: string }
   | { kind: 'station'; stationId: number; printerName: string; stationName?: string }
 
 const STORAGE_PREFIX = 'migao.print.destination.'
@@ -36,6 +39,9 @@ export function readPrintDestination(doc: string, media: string): PrintDestinati
     if (!value || typeof value !== 'object') return null
     const record = value as Record<string, unknown>
     if (record.kind === 'system') return { kind: 'system' }
+    if (record.kind === 'local' && typeof record.printerName === 'string' && record.printerName.trim()) {
+      return { kind: 'local', printerName: record.printerName }
+    }
     if (
       record.kind === 'station' &&
       typeof record.stationId === 'number' &&
@@ -66,17 +72,25 @@ export function savePrintDestination(doc: string, media: string, dest: PrintDest
   }
 }
 
-/** 下拉 option 的 value（`system` 或 `station:<id>::<printer>`） */
+/** 下拉 option 的 value（`system` / `local::<printer>` / `station:<id>::<printer>`） */
 export function destinationValue(dest: PrintDestination): string {
-  return dest.kind === 'system' ? 'system' : `station:${dest.stationId}::${dest.printerName}`
+  if (dest.kind === 'system') return 'system'
+  if (dest.kind === 'local') return `local::${dest.printerName}`
+  return `station:${dest.stationId}::${dest.printerName}`
 }
 
-/** 下拉选中的值 → 出纸位置；选中的打印站/打印机此刻不可用 ⇒ `null`（不造一个打不出来的目标） */
+/** 下拉选中的值 → 出纸位置；选中的目标此刻不可用 ⇒ `null`（不造一个打不出来的目标） */
 export function parseDestinationValue(
   value: string,
   stations: readonly PrintStationView[],
+  localPrinters: readonly LocalPrinter[] = [],
 ): PrintDestination | null {
   if (value === 'system') return { kind: 'system' }
+  if (value.startsWith('local::')) {
+    const printerName = value.slice('local::'.length)
+    if (!localPrinters.some((printer) => printer.name === printerName)) return null
+    return { kind: 'local', printerName }
+  }
   const match = /^station:(\d+)::(.+)$/.exec(value)
   if (!match) return null
   const stationId = Number(match[1])
@@ -89,38 +103,31 @@ export function parseDestinationValue(
 
 /**
  * 解析「这次该打到哪里」：
- * ① 记忆的出纸位置仍在且在线 ⇒ 用它（`fallback=false`）；
- * ② 没有记忆 ⇒ 本机在线打印站的默认打印机（首次默认，`fallback=false`）；没有 ⇒ 系统打印；
- * ③ 有记忆但打印站离线 / 打印机已不存在 ⇒ 回退到本机默认（或系统打印），`fallback=true`
- *    —— 调用方据此明确提示，**不静默换道**。
+ * ① 记忆的出纸位置仍可用 ⇒ 用它（`fallback=false`）；
+ * ② 没有记忆 ⇒ 本机打印服务的默认打印机（首次默认）；没有本机服务 ⇒ 系统打印；
+ * ③ 有记忆但不可用（本机服务没开 / 打印站离线 / 打印机不存在）⇒ 回退本机默认（或系统打印），
+ *    `fallback=true` —— 调用方据此明确提示，**不静默换道**。
  */
 export function resolvePrintDestination(
   stored: PrintDestination | null,
   stations: readonly PrintStationView[] | null,
-  localStationId: number | null,
+  localPrinters: readonly LocalPrinter[],
 ): { dest: PrintDestination; fallback: boolean } {
   if (stored?.kind === 'system') return { dest: stored, fallback: false }
+  if (stored?.kind === 'local') {
+    if (localPrinters.some((printer) => printer.name === stored.printerName)) {
+      return { dest: stored, fallback: false }
+    }
+  }
   if (stored?.kind === 'station' && stations) {
     const station = stations.find((item) => item.id === stored.stationId)
     if (station && station.online && (station.printers ?? []).some((p) => p.name === stored.printerName)) {
       return { dest: { ...stored, stationName: station.name }, fallback: false }
     }
   }
-  const local =
-    localStationId !== null
-      ? stations?.find((item) => item.id === localStationId && item.online)
-      : undefined
-  const printer = local?.printers?.find((item) => item.isDefault) ?? local?.printers?.[0]
-  if (local && printer) {
-    return {
-      dest: {
-        kind: 'station',
-        stationId: local.id,
-        printerName: printer.name,
-        stationName: local.name,
-      },
-      fallback: stored !== null,
-    }
+  const localDefault = localPrinters.find((printer) => printer.isDefault) ?? localPrinters[0]
+  if (localDefault) {
+    return { dest: { kind: 'local', printerName: localDefault.name }, fallback: stored !== null }
   }
   return { dest: { kind: 'system' }, fallback: stored !== null }
 }

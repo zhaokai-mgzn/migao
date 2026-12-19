@@ -4,35 +4,30 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import PrintStationPicker from '@/components/orders/PrintStationPicker'
 import type { PrintStationView } from '@/lib/api-print-stations'
-
-const localStation: PrintStationView = {
-  id: 5,
-  name: '客服6电脑',
-  platform: 'windows',
-  agentVersion: '1.0.0',
-  printers: [{ name: 'HP LaserJet Pro MFP M126a', isDefault: true }],
-  online: true,
-  lastSeenAt: null,
-  createdAt: null,
-}
+import type { LocalPrinter } from '@/lib/local-print-agent'
 
 const remoteStation: PrintStationView = {
   id: 7,
   name: '客服2电脑',
   platform: 'windows',
   agentVersion: '1.0.0',
-  printers: [{ name: 'TSC TTP-244 Pro', isDefault: true }],
+  printers: [{ name: 'HP LaserJet M404', isDefault: true }],
   online: true,
   lastSeenAt: null,
   createdAt: null,
 }
 
+const localPrinters: LocalPrinter[] = [
+  { name: 'TSC TTP-244 Pro', isDefault: true },
+  { name: 'HP LaserJet Pro MFP M126a' },
+]
+
 describe('PrintStationPicker 出纸位置选择（issue #10157）', () => {
-  it('按「本机（这台电脑）/ 远程打印站」分组，本机组始终带系统打印兜底', () => {
+  it('按「本机（这台电脑）/ 远程打印站」分组：本机打印机自动列出，不需要配对', () => {
     render(
       <PrintStationPicker
-        stations={[localStation, remoteStation]}
-        localStationId={5}
+        stations={[remoteStation]}
+        localPrinters={localPrinters}
         value={{ kind: 'system' }}
         onChange={vi.fn()}
       />,
@@ -44,16 +39,16 @@ describe('PrintStationPicker 出纸位置选择（issue #10157）', () => {
       '远程打印站',
     ])
     expect(screen.getByRole('option', { name: '系统打印…（弹出系统面板）' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: /HP LaserJet Pro MFP M126a · 本机打印站/ })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: /TSC TTP-244 Pro · 客服2电脑/ })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /TSC TTP-244 Pro · 本机打印机/ })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /HP LaserJet M404 · 客服2电脑/ })).toBeInTheDocument()
   })
 
-  it('选中打印站打印机 ⇒ onChange 给出带站点名的出纸位置', async () => {
+  it('选中本机打印机 ⇒ onChange 给出本机出纸位置', async () => {
     const onChange = vi.fn()
     render(
       <PrintStationPicker
-        stations={[localStation, remoteStation]}
-        localStationId={5}
+        stations={[]}
+        localPrinters={localPrinters}
         value={{ kind: 'system' }}
         onChange={onChange}
       />,
@@ -61,49 +56,54 @@ describe('PrintStationPicker 出纸位置选择（issue #10157）', () => {
 
     await userEvent.selectOptions(
       screen.getByTestId('print-station-select'),
-      'station:5::HP LaserJet Pro MFP M126a',
+      'local::TSC TTP-244 Pro',
     )
-    expect(onChange).toHaveBeenCalledWith({
-      kind: 'station',
-      stationId: 5,
-      printerName: 'HP LaserJet Pro MFP M126a',
-      stationName: '客服6电脑',
-    })
+    expect(onChange).toHaveBeenCalledWith({ kind: 'local', printerName: 'TSC TTP-244 Pro' })
   })
 
-  it('离线打印站仍然列出但置灰，不直接消失', () => {
-    render(
-      <PrintStationPicker
-        stations={[localStation, { ...remoteStation, online: false }]}
-        localStationId={5}
-        value={{ kind: 'system' }}
-        onChange={vi.fn()}
-      />,
-    )
-
-    expect(screen.getByRole('option', { name: /TSC TTP-244 Pro · 客服2电脑 · 离线/ })).toBeDisabled()
-  })
-
-  it('判不出本机（localStationId=null）时只给系统打印 + 远程，不猜', () => {
+  it('选中远程打印站打印机 ⇒ onChange 给出带站点名的出纸位置', async () => {
+    const onChange = vi.fn()
     render(
       <PrintStationPicker
         stations={[remoteStation]}
-        localStationId={null}
+        localPrinters={localPrinters}
+        value={{ kind: 'system' }}
+        onChange={onChange}
+      />,
+    )
+
+    await userEvent.selectOptions(
+      screen.getByTestId('print-station-select'),
+      'station:7::HP LaserJet M404',
+    )
+    expect(onChange).toHaveBeenCalledWith({
+      kind: 'station',
+      stationId: 7,
+      printerName: 'HP LaserJet M404',
+      stationName: '客服2电脑',
+    })
+  })
+
+  it('终端没开（本机打印机为空）⇒ 本机组只有系统打印；离线远程站置灰但仍列出', () => {
+    render(
+      <PrintStationPicker
+        stations={[{ ...remoteStation, online: false }]}
+        localPrinters={[]}
         value={{ kind: 'system' }}
         onChange={vi.fn()}
       />,
     )
 
     expect(screen.getByRole('option', { name: '系统打印…（弹出系统面板）' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: /TSC TTP-244 Pro · 客服2电脑/ })).toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: /本机打印站/ })).toBeNull()
+    expect(screen.getByRole('option', { name: /HP LaserJet M404 · 客服2电脑 · 离线/ })).toBeDisabled()
+    expect(screen.queryByRole('option', { name: /本机打印机/ })).toBeNull()
   })
 
-  it('没有打印站 / 没有任何打印机 ⇒ 不渲染', () => {
+  it('没有本机打印机也没有远程打印站 ⇒ 不渲染', () => {
     const { container } = render(
       <PrintStationPicker
-        stations={[{ ...localStation, printers: [] }]}
-        localStationId={5}
+        stations={[]}
+        localPrinters={[]}
         value={{ kind: 'system' }}
         onChange={vi.fn()}
       />,
@@ -116,9 +116,9 @@ describe('PrintStationPicker 出纸位置选择（issue #10157）', () => {
   it('记忆里的打印机已不可用 ⇒ 显示回退到系统打印，不摆一个选不中的空选项', () => {
     render(
       <PrintStationPicker
-        stations={[localStation]}
-        localStationId={5}
-        value={{ kind: 'station', stationId: 99, printerName: '已撤销的打印机' }}
+        stations={[remoteStation]}
+        localPrinters={[]}
+        value={{ kind: 'local', printerName: '已经拔掉的打印机' }}
         onChange={vi.fn()}
       />,
     )

@@ -20,6 +20,7 @@ import userEvent from '@testing-library/user-event'
 import dayjs from 'dayjs'
 import { markErrorToastShown } from '@/lib/api-error'
 import { printStationApi } from '@/lib/api-print-stations'
+import { fetchLocalPrinters, sendLocalPrint } from '@/lib/local-print-agent'
 
 // 打印设置（2026-12-16 简化）：技术参数/打印机登记默认收起 —— 读纸型明细前先展开。
 // 幂等：已展开时再点不会把它收起（设置面板跨单据切换保持展开）。
@@ -71,7 +72,14 @@ vi.mock('@/lib/api-print-stations', () => ({
   printStationApi: {
     list: vi.fn(async () => ({ data: { data: [] } })),
     createJob: vi.fn(),
+    createLocalPage: vi.fn(),
   },
+}))
+
+// 本机打印服务（issue #10157）：默认「终端没开」⇒ 本机打印机为空，用例自己覆盖成有打印机
+vi.mock('@/lib/local-print-agent', () => ({
+  fetchLocalPrinters: vi.fn(async () => []),
+  sendLocalPrint: vi.fn(async () => ({ ok: true })),
 }))
 
 // Mock useRouteId
@@ -231,6 +239,9 @@ describe('OrderDetailPage', () => {
     vi.clearAllMocks()
     // 打印站默认「没有在线打印站」（issue #9971：需要它的用例自己覆盖成在线）
     vi.mocked(printStationApi.list).mockResolvedValue({ data: { data: [] } } as never)
+    // 本机打印服务默认「终端没开」（issue #10157：需要它的用例自己覆盖成有打印机）
+    vi.mocked(fetchLocalPrinters).mockResolvedValue([])
+    vi.mocked(sendLocalPrint).mockResolvedValue({ ok: true })
     // 销售单 PDF 通道（issue #9864）：默认成功；需要失败/拦截的用例各自 mockRejectedValueOnce / mockImplementation
     mockCaptureNodeToPngBlob.mockReset().mockResolvedValue({
       blob: new Blob(['png'], { type: 'image/png' }),
@@ -662,6 +673,44 @@ describe('OrderDetailPage', () => {
       expect(screen.getByTestId('print-preview-print')).toHaveTextContent('打印')
       // 每条出纸都写了流水（step 1 至少一条）
       expect(mockRecordPrintLogs).toHaveBeenCalled()
+    } finally {
+      printSpy.mockRestore()
+    }
+  })
+
+  it('本机打印机自动列出（不需要配对），主「打印」走本机服务静默出纸并记住配置（issue #10157）', async () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
+    try {
+      vi.mocked(fetchLocalPrinters).mockResolvedValue([{ name: 'TSC TTP-244 Pro', isDefault: true }])
+      vi.mocked(printStationApi.createLocalPage).mockResolvedValue({
+        data: { data: { url: 'https://merchant.migaozn.com/print/tok-1' } },
+      } as never)
+      render(<OrderDetailPage />)
+      const user = userEvent.setup()
+      await screen.findAllByText(mockOrder.orderNo)
+      await user.click(screen.getByTestId('order-print-entry'))
+
+      // 打开预览即探测本机终端：默认出纸位置 = 本机默认打印机（没有任何配对）
+      expect(await screen.findByTestId('print-station-select')).toHaveValue('local::TSC TTP-244 Pro')
+      await user.click(screen.getByTestId('print-preview-print'))
+      await waitFor(() =>
+        expect(vi.mocked(printStationApi.createLocalPage)).toHaveBeenCalledWith({
+          printerName: 'TSC TTP-244 Pro',
+          docTarget: 'sales',
+          orderId: 'test-order-123',
+          mediaId: 'continuous-241x140',
+        }),
+      )
+      await waitFor(() =>
+        expect(vi.mocked(sendLocalPrint)).toHaveBeenCalledWith(
+          'https://merchant.migaozn.com/print/tok-1',
+          'TSC TTP-244 Pro',
+        ),
+      )
+      expect(printSpy).not.toHaveBeenCalled()
+      expect(
+        JSON.parse(localStorage.getItem('migao.print.destination.sales.continuous-241x140') ?? 'null'),
+      ).toMatchObject({ kind: 'local', printerName: 'TSC TTP-244 Pro' })
     } finally {
       printSpy.mockRestore()
     }

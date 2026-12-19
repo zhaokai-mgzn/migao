@@ -821,10 +821,10 @@ cases:
     expectations:
       - tool: direct_reply
     data_checks:
-      - "出纸位置下拉按「本机（这台电脑）」/「远程打印站」分组：本机组始终带「系统打印…（弹出系统面板）」兜底 + 本机打印站打印机；远程组每项带站点名；离线打印站仍列出但置灰；判不出本机时不猜"
-      - "选中打印站打印机后主「打印」调 POST /api/admin/print-stations/jobs（stationId/printerName/docTarget/orderId/mediaId 与当前单据一致）；没有打印站/打印机时组件不渲染任何 DOM；未选打印机不会发请求；下发成功显示站点名与打印机名，未下发显示错误原因"
+      - "出纸位置下拉按「本机（这台电脑）」/「远程打印站」分组：本机组始终带「系统打印…（弹出系统面板）」兜底 + 终端本机服务自动发现的本机打印机（不需要配对）；远程组 = 已配对打印站，每项带站点名，离线置灰仍列出；终端没开时本机组只剩系统打印"
+      - "选中本机打印机后主「打印」调 POST /api/admin/print/local-pages 取一次性打印页再交给本机服务静默出纸；选中远程打印站调 POST /api/admin/print-stations/jobs（stationId/printerName/docTarget/orderId/mediaId 与当前单据一致）；没有打印机时组件不渲染任何 DOM；下发成功/失败有提示"
     skip_reason: "[frontend-contract] 打印预览接入为前端组件（非 LLM 工具），由 vitest 组件测试验证（PrintStationPicker.test.tsx / order-detail.test.tsx），不进入 agent-eval 冒烟"
-    merge_log: "2026-12-15 新增（issue #9871 切片 3）：打印预览接入打印站 ｜ 2026-12-19（issue #10157）：用户要求「别的系统是直接在打印面板选择好打印机打印」「打印站要清晰区分本机和远程匹配的打印机」⇒ 折叠的「打印站打印」+发送 改为常驻出纸位置下拉（本机/远程分组、离线置灰），主「打印」按钮按选中目标走打印站静默出纸或原系统打印链路"
+    merge_log: "2026-12-15 新增（issue #9871 切片 3）：打印预览接入打印站 ｜ 2026-12-19（issue #10157）：用户要求「别的系统是直接在打印面板选择好打印机打印」「打印站要清晰区分本机和远程匹配的打印机」「本机打印机不应该需要先配对」⇒ 折叠的「打印站打印」+发送 改为常驻出纸位置下拉（本机/远程分组、离线置灰）；本机打印机由终端本机服务自动发现（不配对），远程打印站仍需配对；主「打印」按钮按选中目标走本机服务 / 打印站静默出纸或原系统打印链路"
     traces:
       tests:
         - "frontend/admin-web/tests/unit/components/PrintStationPicker.test.tsx"
@@ -850,9 +850,8 @@ cases:
     data_checks:
       - "列表显示设备名/在线态/打印机名/版本；空列表给可行动说明，且**顺序正确**（先在本页点「生成配对码」，再到那台电脑的「生意管家终端」顶栏「打印站」里输入）。副标题 / 空态 / 撤销等用户可见文案一律用中文产品名「生意管家」，不得写英文旧名 MIGAO（类级判据 = scripts/user-copy-scan.mjs 的 R13）"
       - "点「生成配对码」调 POST /api/admin/print-stations/pair-codes 并显示 6 位码 + 10 分钟有效；撤销调 DELETE /api/admin/print-stations/{id} 并重新加载列表"
-      - "本机打印站：在这台电脑上生成配对码后，终端上线出现的新打印站自动标为「这台电脑」（列表里带徽标）；判不出来不猜；每台打印站可手动「设为本机」/「取消本机标记」，标记存本机 localStorage（migao.print-station.local）"
     skip_reason: "[frontend-contract] 打印站设置页为前端页面（非 LLM 工具），由 vitest 页面测试验证（settings-print-stations.test.tsx），不进入 agent-eval 冒烟"
-    merge_log: "2026-12-15 新增（issue #9871 切片 3）：打印站设置页 ｜ 2026-12-16（issue #9949）：用户逐字「打印站里面还在叫migao，这个是不对的叫法」⇒ 副标题去掉「小程序」「MIGAO」，改成「生意管家终端」；空态纠正「先配对再回来生成码」的反序；打印页 3 条错误提示与加工单说明里的 MIGAO 同批改成「生意管家」；新增 R13 品牌名类级判据（全量扫描命中 0）。 ｜ 2026-12-19（issue #10157）：本机打印站自动识别（配对后新出现的站自动认领）+ 手动设为本机/取消 + 「这台电脑」徽标。"
+    merge_log: "2026-12-15 新增（issue #9871 切片 3）：打印站设置页 ｜ 2026-12-16（issue #9949）：用户逐字「打印站里面还在叫migao，这个是不对的叫法」⇒ 副标题去掉「小程序」「MIGAO」，改成「生意管家终端」；空态纠正「先配对再回来生成码」的反序；打印页 3 条错误提示与加工单说明里的 MIGAO 同批改成「生意管家」；新增 R13 品牌名类级判据（全量扫描命中 0）。 ｜ 2026-12-19（issue #10157）：页内补一句「本机打印不需要配对（终端在运行就会自动列出本机打印机）；这里的配对只用于把纸打到另一台电脑」。"
     traces:
       tests:
         - "frontend/admin-web/tests/unit/pages/settings-print-stations.test.tsx"
@@ -902,16 +901,16 @@ cases:
     expectations:
       - tool: direct_reply
     data_checks:
-      - "出纸位置按「单据 + 纸型」存本机 localStorage（键 migao.print.destination.<doc>.<media>）；系统打印与某打印站某打印机都记；销售单 A4 与 241×140 互不覆盖"
-      - "记忆的打印站离线/被撤销/打印机不存在 ⇒ 回退本机在线打印站默认打印机（没有则系统打印）并标 fallback，不静默换道；首次无记忆 ⇒ 本机默认，不猜远程"
-      - "本机打印站绑定：生成配对码后新出现一台打印站自动认领为「本机」；同时出现多台/过期不猜；设置页可手动设为本机/取消"
-      - "联合打印逐张自动开印时按该单据自己的记忆走（打印站 → createJob 静默出纸；否则原系统打印/PDF 链路），每张单据各记各的"
-    skip_reason: "[frontend-contract] 出纸位置记忆与本机绑定为前端本机状态（非 LLM 工具），由 vitest 单测/页面测试验证（print-destination.test.ts / print-station-local.test.ts / order-detail.test.tsx），不进入 agent-eval 冒烟"
-    merge_log: "2026-12-19 新增（issue #10157）：打印面板本机/远程分组 + 按单据+纸型记住出纸位置，联合打印逐张默认套用"
+      - "出纸位置按「单据 + 纸型」存本机 localStorage（键 migao.print.destination.<doc>.<media>）；系统打印 / 本机打印机 / 某远程打印站某打印机都记；销售单 A4 与 241×140 互不覆盖"
+      - "记忆的出纸位置不可用（本机服务没开 / 打印站离线 / 打印机不存在）⇒ 回退本机默认打印机（没有则系统打印）并标 fallback，不静默换道；首次无记忆 ⇒ 本机默认，不猜远程"
+      - "本机打印机由终端本机服务自动发现（不需要配对、不走服务器）；远程打印站仍需配对；终端没开时本机只给系统打印"
+      - "联合打印逐张自动开印时按该单据自己的记忆走（本机服务 / 打印站 → 静默出纸；否则原系统打印/PDF 链路），每张单据各记各的"
+    skip_reason: "[frontend-contract] 出纸位置记忆与本机打印机发现为前端本机状态（非 LLM 工具），由 vitest 单测/页面测试验证（print-destination.test.ts / local-print-agent.test.ts / order-detail.test.tsx），不进入 agent-eval 冒烟"
+    merge_log: "2026-12-19 新增（issue #10157）：打印面板本机/远程分组 + 按单据+纸型记住出纸位置，联合打印逐张默认套用；本机打印机由终端本机服务自动发现（不配对），远程打印站仍需配对"
     traces:
       tests:
         - "frontend/admin-web/tests/unit/lib/print-destination.test.ts"
-        - "frontend/admin-web/tests/unit/lib/print-station-local.test.ts"
+        - "frontend/admin-web/tests/unit/lib/local-print-agent.test.ts"
         - "frontend/admin-web/tests/unit/pages/order-detail.test.tsx"
       ci:
         - pr-check.yml

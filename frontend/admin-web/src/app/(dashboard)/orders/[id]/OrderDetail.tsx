@@ -41,6 +41,8 @@ import {
   type PrintDestination,
 } from '@/lib/print-destination'
 import { usePrintStations } from '@/lib/use-print-stations'
+import { useLocalPrinters } from '@/lib/use-local-printers'
+import { sendLocalPrint } from '@/lib/local-print-agent'
 import { toWashLabelInputs } from '@/lib/wash-label-content'
 import { useCompanyName } from '@/lib/use-company-name'
 import { usePermission } from '@/lib/permission'
@@ -264,8 +266,10 @@ export default function OrderDetailPage() {
   /** 联合打印状态机（issue #7902）：勾选 → 逐张引导；开印仍走 `usePrintDoc` 唯一入口 */
   const batch = usePrintBatch(printDocs)
 
-  /** 打印站列表 + 本机（这台电脑）绑定（issue #10157）：无权限 / 读不到 ⇒ 当作没有打印站 */
+  /** 远程打印站列表（已配对；issue #9871）—— 无权限 / 读不到 ⇒ 当作没有远程打印站 */
   const printStations = usePrintStations(hasPermission('system:manage'))
+  /** 本机打印机（终端本机服务自动发现；issue #10157）—— 不需要配对，终端没开 ⇒ 空 */
+  const localPrint = useLocalPrinters(Boolean(previewTarget))
   /**
    * 当前要打印的那一张（联合打印逐张引导中 = 当前这一张，否则 = 预览中的单据）。
    * 出纸位置按「单据 + 纸型」记（issue #10157）—— 每张单据各记各的，互不覆盖。
@@ -274,7 +278,7 @@ export default function OrderDetailPage() {
   const stationMedia = stationTarget ? printMediaOf(stationTarget) : 'a4'
   const [printDest, setPrintDest] = useState<PrintDestination>({ kind: 'system' })
 
-  // 换单据 / 换纸型 / 打印站列表回来 ⇒ 按记忆（或首次默认）解析这一张该打到哪里
+  // 换单据 / 换纸型 / 本机或远程打印机列表回来 ⇒ 按记忆（或首次默认）解析这一张该打到哪里
   useEffect(() => {
     if (!stationTarget) {
       setPrintDest({ kind: 'system' })
@@ -283,10 +287,10 @@ export default function OrderDetailPage() {
     const { dest } = resolvePrintDestination(
       readPrintDestination(stationTarget, stationMedia),
       printStations.stations,
-      printStations.localStationId,
+      localPrint.printers,
     )
     setPrintDest(dest)
-  }, [stationTarget, stationMedia, printStations.stations, printStations.localStationId])
+  }, [stationTarget, stationMedia, printStations.stations, localPrint.printers])
 
   const changePrintDest = useCallback(
     (dest: PrintDestination) => {
@@ -393,15 +397,43 @@ export default function OrderDetailPage() {
     const media = printMediaOf(target)
     const stored = readPrintDestination(target, media)
     let stations = printStations.stations
-    let localStationId = printStations.localStationId
     if (stations === null) {
       // 列表还没回来：等它（别把「还没读」误判成「没有打印站」而改走系统对话框）
-      const loaded = await printStations.ensureStations()
-      stations = loaded.stations
-      localStationId = loaded.localStationId
+      stations = await printStations.ensureStations()
     }
-    const { dest, fallback } = resolvePrintDestination(stored, stations, localStationId)
-    if (dest.kind === 'station') {
+    // 本机打印服务可能刚被打开（预览打开时探测为空）⇒ 为空时再探一次
+    const localPrinters =
+      localPrint.printers.length > 0 ? localPrint.printers : await localPrint.ensurePrinters()
+    const { dest, fallback } = resolvePrintDestination(stored, stations, localPrinters)
+    // 「上次打印的配置」= 这次真正用的出纸位置（首次默认 / 回退后也记下，下次直接沿用）
+    savePrintDestination(target, media, dest)
+    if (dest.kind === 'local') {
+      if (!order) return false
+      if (fallback) toast.info(`上次选的打印机不可用，已改用本机 ${dest.printerName}`)
+      try {
+        const page = await printStationApi.createLocalPage({
+          printerName: dest.printerName,
+          docTarget: target,
+          orderId: order.id,
+          mediaId: media,
+        })
+        const url = page.data?.data?.url
+        if (!url) {
+          toast.error('生成本机打印页失败，请重试')
+          return false
+        }
+        const result = await sendLocalPrint(url, dest.printerName)
+        if (result.ok) {
+          toast.success(`已发送到本机打印机：${dest.printerName}`)
+          return true
+        }
+        toast.warning(`${result.error}，已改用系统打印`)
+      } catch (error) {
+        toast.error(extractApiErrorMessage(error, '生成本机打印页失败'))
+        return false
+      }
+      // 本机服务不可用 ⇒ 落到下面的系统打印链路（不卡住）
+    } else if (dest.kind === 'station') {
       if (!order) return false
       if (fallback) {
         toast.info(
@@ -925,16 +957,17 @@ export default function OrderDetailPage() {
                   权限面 = 打印站管理面的 system:manage（无该码不发请求，避免 403 打扰）。
                   🔴 联合打印逐张引导中**也要留着**（issue #9971）：换纸时把「当前这一张」
                   送到那台打印机的通道就在这；目标位 / 纸型跟当前这张走（销售单跟纸型选择）。 */}
-              {hasPermission('system:manage') &&
-                printStations.stations &&
-                printStations.stations.length > 0 && (
-                  <PrintStationPicker
-                    stations={printStations.stations}
-                    localStationId={printStations.localStationId}
-                    value={printDest}
-                    onChange={changePrintDest}
-                  />
-                )}
+              {(localPrint.printers.length > 0 ||
+                (hasPermission('system:manage') &&
+                  !!printStations.stations &&
+                  printStations.stations.length > 0)) && (
+                <PrintStationPicker
+                  stations={printStations.stations ?? []}
+                  localPrinters={localPrint.printers}
+                  value={printDest}
+                  onChange={changePrintDest}
+                />
+              )}
               {/* 蓝牙直连水洗唛仍在逐张引导中退场（issue #7964：不打断正在换的那张纸） */}
               {previewTarget === 'labels' && batch.stage !== 'running' && (
                 <DirectLabelPrint

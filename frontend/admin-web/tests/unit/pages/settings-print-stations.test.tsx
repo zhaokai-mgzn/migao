@@ -4,7 +4,6 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import PrintStationsPage from '@/app/(dashboard)/settings/print-stations/page'
 import { printStationApi } from '@/lib/api-print-stations'
-import { markPairingStarted } from '@/lib/print-station-local'
 
 vi.mock('@/lib/api-print-stations', () => ({
   printStationApi: { list: vi.fn(), createPairCode: vi.fn(), revoke: vi.fn() },
@@ -32,7 +31,6 @@ const station = {
 describe('设置 → 打印站（issue #9871）', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    localStorage.clear()
   })
 
   it('lists stations with printers and online state; empty state explains what to do', async () => {
@@ -101,29 +99,6 @@ describe('设置 → 打印站（issue #9871）', () => {
 
     await waitFor(() => expect(screen.getByTestId('print-station-pair-code')).toHaveTextContent('ABC234'))
     expect(screen.getByTestId('print-station-pair-code')).toHaveTextContent('10 分钟内有效')
-  })
-
-  it('配对后新出现的打印站自动记作这台电脑的打印站（issue #10157）', async () => {
-    markPairingStarted([])
-    mockedList.mockResolvedValue({ data: { data: [station] } } as never)
-
-    render(<PrintStationsPage />)
-
-    expect(await screen.findByTestId('print-station-local-badge-5')).toHaveTextContent('这台电脑')
-    expect(localStorage.getItem('migao.print-station.local')).toBe('5')
-  })
-
-  it('本机打印站可手动设为这台电脑 / 取消标记（issue #10157）', async () => {
-    mockedList.mockResolvedValue({ data: { data: [station] } } as never)
-
-    render(<PrintStationsPage />)
-    await userEvent.click(await screen.findByTestId('print-station-set-local-5'))
-    expect(screen.getByTestId('print-station-local-badge-5')).toHaveTextContent('这台电脑')
-    expect(localStorage.getItem('migao.print-station.local')).toBe('5')
-
-    await userEvent.click(screen.getByTestId('print-station-clear-local-5'))
-    expect(screen.queryByTestId('print-station-local-badge-5')).toBeNull()
-    expect(localStorage.getItem('migao.print-station.local')).toBeNull()
   })
 
   it('revoke calls the API with the station id and reloads the list', async () => {
