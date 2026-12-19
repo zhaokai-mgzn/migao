@@ -240,7 +240,7 @@
     "V243__rbac_v2_order_permissions.sql": "sha256:3814f43499bac5d1d90c175ea528aabd4dec23c88f80c2dfb076c64d65591009",
     "V244__rbac_v2_module_permissions.sql": "sha256:9c94a15f0ddbbe39a8f36a21cc47a7b276a0d463ff136014a4ed3b5a80bc2ac6",
     "V245__drop_stale_finished_goods_bin_unique_index.sql": "sha256:e1f16ba16f9af29120d2889ef72db692038e37608c749014f8ba3957ce2084c1",
-    "schema.sql": "sha256:5a0a07adbe523c8320f188da563d567ec1a546c29e3951a5204f32d2c3a343b4",
+    "schema.sql": "sha256:312245aaf9528ad097eabace34de86ea00792adfb94780e2e539092442f9043e",
     "V246__add_processing_order_outbound_completed.sql": "sha256:54f81b0aff06b932c6745abe5f751292f204327d36932a4942c9561e79654f0e"
   }
 }
