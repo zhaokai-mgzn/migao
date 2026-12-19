@@ -222,9 +222,11 @@ test.describe('订单创建', () => {
       // 全页只有这一个入口，且它**不在**收货信息卡里
       await expect(page.getByTestId('image-recognize-button')).toHaveCount(1)
       await expect(page.getByTestId('image-recognize-button')).toBeVisible()
-      const receiverCard = page.locator('div.p-6', { hasText: '收货信息' }).last()
+      // 卡片定位用 Card 的阴影 token（`shadow-card`）—— 内边距可随版面收紧（p-6→p-4），
+      // 不能再把 `p-6` 当卡片标记（issue #10170 改版后这两个 locator 会命中 0 个）。
+      const receiverCard = page.locator('div.shadow-card', { hasText: '收货信息' }).last()
       await expect(receiverCard.getByTestId('image-recognize-button')).toHaveCount(0)
-      const goodsCard = page.locator('div.p-6', { hasText: '商品信息' }).last()
+      const goodsCard = page.locator('div.shadow-card', { hasText: '商品信息' }).last()
       await expect(goodsCard.getByTestId('image-recognize-button')).toHaveCount(1)
     })
 
