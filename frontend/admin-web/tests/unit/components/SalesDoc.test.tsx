@@ -3,7 +3,6 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, cleanup, screen, within } from '@testing-library/react'
-import type { ComponentProps } from 'react'
 
 // 销售单纸面**不再读企业收款码**（issue #7589）。两处替身都为此：
 // ① `usePaymentQrcodes` 是可观测桩，返回一张**真码** —— 谁把收款码块加回销售单，`⑥` 的两条（出图 / 零调用）
@@ -42,7 +41,7 @@ import {
   assertPaperKeepsMissingDistinct,
   paperNumericColumn,
 } from '@/lib/print-doc-paper'
-import type { Order, OrderItem } from '@/types'
+import type { Order, OrderItem, ProcessingOrder } from '@/types'
 
 /**
  * 销售单（**三联纸 241mm × 140mm**，issue #5651）—— 照客户现行实物制式（实证表 #4）。
@@ -677,35 +676,76 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
     expect(document.querySelectorAll('[data-testid="sales-work-order-qr"]')).toHaveLength(0)
   })
 
-  it('⑬ 组件签名里已没有 `processingOrder`（类型面：删 prop 才算迁完）', () => {
-    // 类型级红证：谁把 `processingOrder` 加回 props ⇒ 下面的 `false` 赋值当场 TS 报错。
-    type HasProcessingOrder = 'processingOrder' extends keyof ComponentProps<typeof SalesDoc>
-      ? true
-      : false
-    const hasProcessingOrder: HasProcessingOrder = false
-    expect(hasProcessingOrder).toBe(false)
-  })
-
-  it('⑬ 遗留调用点若仍传 `processingOrder` ⇒ 也不会把码带回来（防御）', () => {
-    // 组件签名已无该 prop（调用点那一包同批删掉了两处传参）。这里**从类型外**注入，
-    // 证明遗留 / 回退的调用点即使还传这个多余 prop，也**不会**复活那块码。
-    const staleProps = {
-      order: buildOrder(),
-      shipments: NO_SHIPMENT,
-      processingOrder: {
-        id: 'po-1',
-        orderId: 'order-1',
-        processingOrderNo: 'CK-20261023-0001',
-        short_code: '7K3M9QP2',
-        scan_url: 'https://print.example.test/o/7K3M9QP2',
-      },
-    } as unknown as ComponentProps<typeof SalesDoc>
-    render(<SalesDoc {...staleProps} />)
+  it('⑬ 传 `processingOrder` 只补加工单号 / 布料批次，不复活扫码报工码（issue #10183）', () => {
+    render(
+      <SalesDoc
+        order={buildOrder()}
+        shipments={NO_SHIPMENT}
+        processingOrder={
+          {
+            id: 'po-1',
+            orderId: 'order-1',
+            processingOrderNo: 'CK-20261023-0001',
+            short_code: '7K3M9QP2',
+            scan_url: 'https://print.example.test/o/7K3M9QP2',
+            status: 'issued',
+            items: [{ itemId: 'item-1', batchNo: 'PC-20261023-0001' }],
+          } as unknown as ProcessingOrder
+        }
+      />
+    )
     expect(workOrderQr()).toBeNull()
     expect(doc()?.querySelectorAll('svg')).toHaveLength(0)
-    // 短码 / 作业单号也不上纸（内部标识不上随货单据，issue #7608 的口径不变）
+    // 短码 / 作业单内码仍不上纸（内部标识不上随货单据，issue #7608 的口径不变）
     expect(doc()?.textContent).not.toContain('7K3M9QP2')
-    expect(doc()?.textContent).not.toContain('CK-20261023-0001')
+    // 加工单号 / 布料批次 = 水洗唛信息（issue #10183）⇒ 上纸
+    expect(doc()?.textContent).toContain('加工单号 CK-20261023-0001')
+    expect(doc()?.textContent).toContain('布料批次：PC-20261023-0001')
+  })
+
+  it('🔴 水洗唛信息上单据：套序 / 加工方式 / 行级备注 / 布料批次（issue #10183）', () => {
+    render(
+      <SalesDoc
+        order={buildOrder({
+          items: [
+            buildItem({
+              id: 'item-1',
+              processingInfo: {
+                colorName: '米白',
+                doorWidth: '2.8米',
+                craft: '韩褶',
+                openCount: 2,
+                isShaped: true,
+                processingItems: [{ name: '超高', quantity: 6.3 }],
+                specialOptions: ['余料带回-布'],
+                remark: '公式--48个折',
+              },
+            }),
+            buildItem({ id: 'item-2' }),
+          ],
+        })}
+        shipments={NO_SHIPMENT}
+        processingOrder={
+          {
+            id: 'po-1',
+            orderId: 'order-1',
+            processingOrderNo: 'JG-20261219-0001',
+            status: 'issued',
+            items: [{ itemId: 'item-1', batchNo: 'PC-20261219-0001' }],
+          } as unknown as ProcessingOrder
+        }
+      />
+    )
+    expect(screen.getByTestId('sales-wash-0').textContent).toContain('第1套/共2套')
+    expect(screen.getByTestId('sales-wash-0').textContent).toContain(
+      '加工方式：韩褶 · 超高 · 双开 · 定型'
+    )
+    expect(screen.getByTestId('sales-wash-0').textContent).toContain('备注：公式--48个折')
+    expect(screen.getByTestId('sales-wash-0').textContent).toContain('布料批次：PC-20261219-0001')
+    // 第 2 套无批次 ⇒ 显式占位 `—`（销售单缺值口径）
+    expect(screen.getByTestId('sales-wash-1').textContent).toContain('布料批次：—')
+    // 特殊选项仍由原有加工项子行承载（不重复）
+    expect(doc()?.textContent).toContain('特殊选项：余料带回')
   })
 
   // ══════════════════════════════════════════════════════════════════════════════
@@ -987,6 +1027,7 @@ describe('SalesDoc（销售单 · 三联纸 241mm × 140mm，issue #5651）', ()
       'sales-item-combo-fee-0',
       'sales-item-manual-fee-0-0',
       'sales-item-manual-fee-0-1',
+      'sales-wash-0',
     ])
     expect(screen.getByTestId('sales-item-combo-fee-0').textContent).toContain('加工费')
     expect(text('sales-combo-fee-qty-0')).toBe('13.3')

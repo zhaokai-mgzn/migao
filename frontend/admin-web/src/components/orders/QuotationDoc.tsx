@@ -14,13 +14,26 @@ import {
 // 加工项文案的**单一来源**（与销售单 / 发货单 / 加工单同一份构建器，issue #7891）
 import { processingPaperColumn } from '@/lib/processing-item-text'
 // 水洗唛同源的「尺寸 / 褶法」取值口（issue #10166）：单据只渲染它的结果，不另写推导
-import { washLabelPleats, washLabelSize } from '@/lib/wash-label-content'
+import {
+  washLabelBatchNo,
+  washLabelCraftMode,
+  washLabelPleats,
+  washLabelRemark,
+  washLabelSize,
+  washLabelSnapshotIndex,
+} from '@/lib/wash-label-content'
 import { usePaymentQrcodes } from '@/lib/use-payment-qrcodes'
 import { PaperDocTitle } from './PaperDocTitle'
 import { printBodyFontPt, printContentInsetCss, printPageRule } from '@/lib/print-media'
 import { resolveImageUrl } from '@/lib/utils'
 import type { PrintTarget } from './index'
-import type { Order, OrderItem, PaymentQrcodeMap } from '@/types'
+import type {
+  Order,
+  OrderItem,
+  PaymentQrcodeMap,
+  ProcessingOrder,
+  ProcessingOrderItem,
+} from '@/types'
 
 /**
  * 报价单（可打印纸质文档，issue #4965）—— 照真实报价单 A4 制式（亿家纺织 CSO260918-03182）。
@@ -142,6 +155,11 @@ interface QuotationDocProps {
    */
   inline?: boolean
   className?: string
+  /**
+   * 加工单（issue #10183）：用于展示水洗唛上的**加工单号**与**布料批次**（快照 `batchNo`）。
+   * 缺省 ⇒ 不印加工单号 / 布料批次（报价单「缺值不印」口径）。
+   */
+  processingOrder?: ProcessingOrder | null
 }
 
 /** 温馨提示常量（照参照物口径逐字，勿改写） */
@@ -194,6 +212,7 @@ export default function QuotationDoc({
   printTarget,
   inline,
   className,
+  processingOrder,
 }: QuotationDocProps) {
   // 打印只发生在客户端；SSR/首帧无 document，portal 前先等 mounted（未挂载返回 null）
   const [mounted, setMounted] = useState(false)
@@ -227,6 +246,9 @@ export default function QuotationDoc({
   const remark = textOrNull(order.remark)
   const installCommunity = installCommunityText(order.installCommunity)
   const hasDiscount = typeof order.discountAmount === 'number'
+  // 加工单号 / 快照索引（issue #10183）：加工单号上抬头；布料批次按 itemId 对齐快照行
+  const snapshots = washLabelSnapshotIndex(processingOrder?.items)
+  const processingNo = (processingOrder?.processingOrderNo ?? '').trim()
 
   const doc = (
     <div
@@ -272,7 +294,10 @@ export default function QuotationDoc({
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="min-w-0 flex-1">
           <PaperDocTitle title="报价单" className="mb-1" />
-          <div className="text-center text-xs text-neutral-500">{order.orderNo}</div>
+          <div className="text-center text-xs text-neutral-500">
+            {order.orderNo}
+            {processingNo ? ` · 加工单号 ${processingNo}` : ''}
+          </div>
         </div>
         {qrEntries.length > 0 && (
           <div className="flex items-end gap-2 shrink-0" data-testid="quotation-payment-qr">
@@ -342,7 +367,13 @@ export default function QuotationDoc({
 
       {/* ===== ② 正文：每个商品行自成一套（用户裁定 ②，不做樘窗分组） ===== */}
       {items.map((item: OrderItem, idx: number) => (
-        <SetBlock key={item.id || idx} item={item} index={idx} total={items.length} />
+        <SetBlock
+          key={item.id || idx}
+          item={item}
+          index={idx}
+          total={items.length}
+          snapshot={item.id ? snapshots.get(item.id) : undefined}
+        />
       ))}
 
       {/* ===== ③ 汇总：只读订单字段，不自己求和；金额集中在一行（issue #10006） ===== */}
@@ -387,7 +418,18 @@ export default function QuotationDoc({
 
 // ========== 每套（= 每个商品行）一段 ==========
 
-function SetBlock({ item, index, total }: { item: OrderItem; index: number; total: number }) {
+function SetBlock({
+  item,
+  index,
+  total,
+  snapshot,
+}: {
+  item: OrderItem
+  index: number
+  total: number
+  /** 该商品行对应的加工单快照行（issue #10183：布料批次从这里读） */
+  snapshot?: ProcessingOrderItem
+}) {
   // 商品身份（货号 / 颜色 / 门幅）—— **唯一**取值口，见文件头第 5 条
   // （品名不印：issue #7527；`sku.name` 仍由发货单 / 销售单等其它纸面消费）
   const sku = orderItemSku(item)
@@ -409,6 +451,17 @@ function SetBlock({ item, index, total }: { item: OrderItem; index: number; tota
   // 加工项列（issue #7891 → #9981）：文案**只**取 `lib/processing-item-text.ts` 的列形态
   // （只留加工项名称、不带数量；特殊选项同格但另起一行，issue #10004）；空串 = 本套没有加工项（布料行、存量单）⇒ 该格为空。
   const processingCell = processingPaperColumn(item.processingInfo)
+  // 水洗唛其余信息（issue #10183）：加工方式 / 行级备注 / 布料批次（快照）
+  const craftMode = washLabelCraftMode(item.processingInfo as never)
+  const itemRemark = washLabelRemark(item.processingInfo as never)
+  const batchNo = washLabelBatchNo(snapshot)
+  const washLines = [
+    craftMode ? `加工方式：${craftMode}` : '',
+    itemRemark ? `备注：${itemRemark}` : '',
+    batchNo ? `布料批次：${batchNo}` : '',
+  ]
+    .filter((line) => line !== '')
+    .join('\n')
   // 安装位置（件级，issue #10005）：与屏幕 / 其它单据同一读取口；缺值不印空行。
   const installRoom = installRoomText(item.installRoom)
   // 本单手工（自定义）加工费行（issue #9985）：与屏幕面同一份 `manualFeeRowsOf`；
@@ -510,6 +563,14 @@ function SetBlock({ item, index, total }: { item: OrderItem; index: number; tota
               </DocTd>
             </tr>
           ))}
+          {/* 水洗唛补充信息（issue #10183）：加工方式 / 行级备注 / 布料批次；缺值不印 & 全空不出行 */}
+          {washLines !== '' && (
+            <tr data-testid={`quotation-set-wash-${index}`}>
+              <DocTd colSpan={10} className="text-[0.9em] text-neutral-700">
+                {washLines}
+              </DocTd>
+            </tr>
+          )}
         </tbody>
       </table>
     </div>

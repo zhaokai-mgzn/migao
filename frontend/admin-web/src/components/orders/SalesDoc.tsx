@@ -15,7 +15,14 @@ import { manualFeeRowsOf, manualFeeTotalOf, readFeeDetail } from '@/lib/order-fe
 import { freightText } from '@/lib/logistics'
 import { installCommunityText, installRoomText } from '@/lib/install-info'
 // 水洗唛同源的「尺寸 / 褶法」取值口（issue #10166）：单据只渲染它的结果，不另写推导
-import { washLabelPleats, washLabelSize } from '@/lib/wash-label-content'
+import {
+  washLabelBatchNo,
+  washLabelCraftMode,
+  washLabelPleats,
+  washLabelRemark,
+  washLabelSize,
+  washLabelSnapshotIndex,
+} from '@/lib/wash-label-content'
 import { PaperDocTitle } from './PaperDocTitle'
 import {
   resolveSalesQuantity,
@@ -25,7 +32,7 @@ import {
 import { cn } from '@/lib/utils'
 // 页脚「温馨提示」与报价单**同一句**（#4965）—— 从既有那份 import，不复制一份会漂移的副本
 import { QUOTATION_FOOTER_NOTICE } from './QuotationDoc'
-import type { Order, OrderItem } from '@/types'
+import type { Order, OrderItem, ProcessingOrder } from '@/types'
 
 /**
  * 销售单（可打印纸质文档 · **三联纸 241mm × 140mm**，issue #5651）——
@@ -169,6 +176,11 @@ interface SalesDocProps {
    */
   media?: PrintMediaId
   className?: string
+  /**
+   * 加工单（issue #10183）：用于展示水洗唛上的**加工单号**与**布料批次**（快照 `batchNo`）。
+   * 缺省 ⇒ 不印加工单号、布料批次按缺值占位 `—`（销售单口径）。
+   */
+  processingOrder?: ProcessingOrder | null
 }
 
 /**
@@ -266,8 +278,11 @@ export default function SalesDoc({
   shipments,
   media = 'continuous-241x140',
   className,
+  processingOrder,
 }: SalesDocProps) {
   const items = order.items || []
+  const snapshots = washLabelSnapshotIndex(processingOrder?.items)
+  const processingNo = (processingOrder?.processingOrderNo ?? '').trim()
   // 🔴 数量列的口径判定（四态 + 逐行取值）全在 lib 里 —— 本组件只渲染结果、不自己判
   const qty = resolveSalesQuantity(items, shipments)
   const continuous = isContinuousFeed(media)
@@ -298,6 +313,7 @@ export default function SalesDoc({
           <PaperDocTitle title="销售单" className="mb-0.5 text-lg" />
           <div className="border-b border-neutral-400 pb-1 text-center text-[0.9em] text-neutral-600">
             单号 {docNo}
+            {processingNo ? ` · 加工单号 ${processingNo}` : ''}
             {date ? ` · ${date}` : ''}
           </div>
         </div>
@@ -389,6 +405,19 @@ export default function SalesDoc({
                 // 尺寸 / 褶法（issue #10166）：与水洗唛**同一取值口**（`washLabelSize` / `washLabelPleats`）
                 const size = washLabelSize(item.width, item.height)
                 const pleats = washLabelPleats(item.processingInfo)
+                // 水洗唛其余信息（issue #10183）：套序 / 加工方式 / 行级备注 / 布料批次（快照）
+                const snapshot = item.id ? snapshots.get(item.id) : undefined
+                const craftMode = washLabelCraftMode(item.processingInfo as never)
+                const itemRemark = washLabelRemark(item.processingInfo as never)
+                const batchNo = washLabelBatchNo(snapshot)
+                const washLines = [
+                  `第${idx + 1}套/共${items.length}套`,
+                  craftMode ? `加工方式：${craftMode}` : '',
+                  itemRemark ? `备注：${itemRemark}` : '',
+                  `布料批次：${batchNo || SALES_DOC_MISSING}`,
+                ]
+                  .filter((line) => line !== '')
+                  .join('\n')
                 // 自定义加工费（issue #9985）：与报价单 / 屏幕同一份解析；作为商品子行展示，
                 // 不新增列、不改商品行金额（本商品金额仍只取服务端 `item.amount`）。
                 const feeDetail = readFeeDetail(item.processingInfo)
@@ -508,6 +537,16 @@ export default function SalesDoc({
                         </td>
                       </tr>
                     ))}
+                    {/* 水洗唛补充信息（issue #10183）：套序 / 加工方式 / 行级备注 / 布料批次。
+                        用户逐字「至少要包含水洗唛上的信息」⇒ 不另起列（C5 列清单不动），走全宽子行。 */}
+                    <tr data-testid={`sales-wash-${idx}`}>
+                      <td
+                        colSpan={SALES_DOC_COLUMNS.length}
+                        className="border border-neutral-400 px-1.5 py-1 text-[0.85em] text-neutral-700 break-words whitespace-pre-line"
+                      >
+                        {washLines}
+                      </td>
+                    </tr>
                   </Fragment>
                 )
               })

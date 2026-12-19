@@ -875,7 +875,7 @@ export default function OrderDetailPage() {
       {/* 纸质报价单（issue #4965）：屏幕上隐藏，仅打印呈现；照真实报价单 A4 制式
           （每商品行一套 + 金额汇总 + 扫码支付）。页面级挂载一份 —— 与 ShipmentDoc 同范式
           （不进 Modal、每页只挂一份，见组件文件头 6 条约束）。 */}
-      <QuotationDoc order={order} printTarget={printTarget} />
+      <QuotationDoc order={order} processingOrder={processingOrder} printTarget={printTarget} />
 
       {/* 纸质加工单（A4，issue #5651）—— issue #7902 起**回到本页**（用户 2026-10-27 裁定
           「把加工单的打印按钮移除掉，最终效果是统一到销售单上打印」）：车间那张纸（成品帘 =
@@ -980,9 +980,16 @@ export default function OrderDetailPage() {
         }
       >
         {/* `inline` = 原地渲染进真尺寸纸框（不 portal 到 body，issue #5914） */}
-        {previewTarget === 'quotation' && <QuotationDoc order={order} inline />}
+        {previewTarget === 'quotation' && (
+          <QuotationDoc order={order} processingOrder={processingOrder} inline />
+        )}
         {previewTarget === 'sales' && (
-          <SalesDoc order={order} shipments={shipments} media={salesMedia} />
+          <SalesDoc
+            order={order}
+            shipments={shipments}
+            media={salesMedia}
+            processingOrder={processingOrder}
+          />
         )}
         {previewTarget === 'processing' && processingOrder && (
           <ProcessingDoc order={order} processingOrder={processingOrder} inline />

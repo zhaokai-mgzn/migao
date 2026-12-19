@@ -419,12 +419,36 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
       />
     )
     expect(document.querySelector('[data-testid="processing-doc-craft"]')).toBeNull()
-    // 快照行 / 订单行都带齐了工艺键，纸面仍一个字都不印
-    expect(doc()?.textContent).not.toContain('加工方式')
+    // 旧「工艺」行节点仍退场；issue #10183 起水洗唛同源的「加工方式」按快照上纸
+    expect(doc()?.textContent).toContain('加工方式：快照侧工艺')
+    // 快照行没带特殊选项 ⇒ 不印（水洗唛同读快照）
     expect(doc()?.textContent).not.toContain('特殊选项')
+    // 加工类型 / 订单侧工艺值仍不上纸（不混第二份真值）
     expect(doc()?.textContent).not.toContain('加工类型')
     expect(doc()?.textContent).not.toContain('韩褶')
-    expect(doc()?.textContent).not.toContain('快照侧工艺')
+  })
+
+  it('🔴 水洗唛补充行：加工方式 / 特殊选项（issue #10183，快照同源）', () => {
+    render(
+      <ProcessingDoc
+        order={buildOrder()}
+        processingOrder={buildProcessingOrder({
+          items: [
+            {
+              itemId: 'item-1',
+              craft: '韩褶',
+              openCount: 2,
+              isShaped: true,
+              processingItems: [{ name: '超高', quantity: 6.3 }],
+              specialOptions: ['余料带回-布', '布绑带'],
+            } as unknown as ProcessingOrderItem,
+          ],
+        })}
+      />
+    )
+    const wash = screen.getByTestId('processing-doc-wash-0')
+    expect(wash.textContent).toContain('加工方式：韩褶 · 超高 · 双开 · 定型')
+    expect(wash.textContent).toContain('特殊选项：余料带回、绑带')
   })
 
   it('② issue #6869：备注列 = 商家手写的行级备注（`processingInfo.remark`）', () => {

@@ -31,7 +31,7 @@ import {
 } from '@/lib/print-doc-paper'
 import { paperLineSubtotal } from '@/lib/order-amount'
 import { processingPaperColumn } from '@/lib/processing-item-text'
-import type { Order, OrderItem } from '@/types'
+import type { Order, OrderItem, ProcessingOrder } from '@/types'
 /**
  * 报价单（可打印纸质文档，issue #4965）—— 照真实报价单 A4 制式（亿家纺织 CSO260918-03182）。
  *
@@ -332,9 +332,9 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       )
       expect(craftRow).toBeUndefined()
       // 每一行的帘种格（第 1 格，index 0，issue #9981）—— 面料行与加工费行同属一块帘 ⇒ 逐字相同
-      const curtainCells = Array.from(doc()!.querySelectorAll('.quotation-set tbody tr')).map((tr) =>
-        tr.querySelectorAll('td')[0]?.textContent?.trim()
-      )
+      const curtainCells = Array.from(doc()!.querySelectorAll('.quotation-set tbody tr'))
+        .filter((tr) => tr.querySelectorAll('td').length > 1)
+        .map((tr) => tr.querySelectorAll('td')[0]?.textContent?.trim())
       expect(curtainCells).toEqual(['布帘'])
     })
 
@@ -389,13 +389,15 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
       expect(docText()).not.toContain('×2.6')
     })
 
-    it('工艺规格文案一律不上纸（工艺 / 加工类型 / 打开方式 / 是否定型 / 算料）—— issue #7527', () => {
+    it('旧「工艺」行/工艺规格文案仍不上纸；水洗唛同源的加工方式自 issue #10183 上纸', () => {
       render(<QuotationDoc order={buildOrder()} />)
       const text = docText()
       // ⚠️ 只列**工艺专属词**：`36` / `18` 这类纯数字会撞单号（`CSO260918-03182` 含 `18`）⇒ 假红
-      for (const absent of ['韩褶', '定高买宽', '双开', 'pleat', '工艺', '加工类型', '打开方式', '是否定型', '算料']) {
+      for (const absent of ['定高买宽', 'pleat', '加工类型', '打开方式', '是否定型', '算料', '部位：布帘']) {
         expect(text).not.toContain(absent)
       }
+      // issue #10183：水洗唛的「加工方式」= 工艺 · 组合项 · 打开方式 · 定型（复用 washLabelCraftMode）
+      expect(text).toContain('加工方式：韩褶 · 双开 · 定型')
     })
 
     it('缺工艺键 ⇒ 纸面照旧只有数据行（工艺行已退场，不因缺值多出空行）', () => {
@@ -642,6 +644,56 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
     })
   })
 
+  describe('⑭ 水洗唛信息上单据：加工方式 / 行级备注 / 布料批次 / 加工单号（issue #10183）', () => {
+    it('🔴 加工方式 / 行级备注 / 布料批次上纸；加工单号上抬头', () => {
+      render(
+        <QuotationDoc
+          order={buildOrder({
+            items: [
+              buildItem({
+                processingInfo: {
+                  colorName: '米白',
+                  doorWidth: '2.8米',
+                  craft: '韩褶',
+                  openCount: 2,
+                  isShaped: true,
+                  processingItems: [{ name: '超高', quantity: 6.3 }],
+                  specialOptions: ['余料带回-布'],
+                  remark: '公式--48个折',
+                },
+              }),
+            ],
+          })}
+          processingOrder={
+            {
+              id: 'po-1',
+              orderId: 'order-1',
+              processingOrderNo: 'JG-20261219-0001',
+              status: 'issued',
+              items: [{ itemId: 'item-1', batchNo: 'PC-20261219-0001' }],
+            } as unknown as ProcessingOrder
+          }
+        />
+      )
+      expect(docText()).toContain('加工单号 JG-20261219-0001')
+      const wash = screen.getByTestId('quotation-set-wash-0')
+      expect(wash.textContent).toContain('加工方式：韩褶 · 超高 · 双开 · 定型')
+      expect(wash.textContent).toContain('备注：公式--48个折')
+      expect(wash.textContent).toContain('布料批次：PC-20261219-0001')
+      // 特殊选项仍只在加工项列（不重复）
+      expect(screen.getByTestId('quotation-set-wash-0').textContent).not.toContain('特殊选项')
+    })
+
+    it('缺值不印：无加工方式 / 行级备注 / 布料批次 ⇒ 不产生水洗唛补充行', () => {
+      render(
+        <QuotationDoc
+          order={buildOrder({ items: [buildItem({ processingInfo: { colorName: '米白' } })] })}
+        />
+      )
+      expect(doc().querySelector('[data-testid="quotation-set-wash-0"]')).toBeNull()
+    })
+  })
+
   describe('⑫ 加工项独立成列：尺寸之后一列（issue #9981）', () => {
     /** 第 `index` 套面料行的加工项格（第 6 格，index 5；没有 ⇒ `null`） */
     const setProcessing = (index: number): Element | null =>
@@ -699,8 +751,8 @@ describe('QuotationDoc — 报价单纸面内容（issue #4965）', () => {
         />
       )
       const rows = Array.from(doc()!.querySelectorAll('.quotation-set tbody tr'))
-      // 只有面料行 + 加工费行两行（加工项不再是子行）
-      expect(rows).toHaveLength(2)
+      // 面料行 + 加工费行 + 水洗唛补充行（issue #10183：加工方式）
+      expect(rows).toHaveLength(3)
       const indexes = {
         fabric: rows.findIndex((tr) => tr.querySelectorAll('td')[1]?.textContent?.trim() === '0012'),
         fee: rows.findIndex((tr) => tr.querySelector('td')?.textContent?.trim() === '加工费'),
