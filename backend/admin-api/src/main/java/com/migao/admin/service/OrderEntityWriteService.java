@@ -177,6 +177,7 @@ public class OrderEntityWriteService {
         if (order == null) {
             throw BusinessException.notFound("订单");
         }
+        assertNotVoided(order);
         Long tenantId = order.getTenantId();
         // ① 状态闸门（唯一实现点 = OrderStatusTransitions；其余状态一律 422 + 中文文案）
         OrderStatusTransitions.assertContentEditable(order.getStatus());
@@ -387,6 +388,7 @@ public class OrderEntityWriteService {
         if (order == null) {
             throw BusinessException.notFound("订单");
         }
+        assertNotVoided(order);
 
         // 仅允许待确认状态的订单被删除
         if (!OrderStatusTransitions.PENDING.equals(order.getStatus())) {
@@ -434,6 +436,7 @@ public class OrderEntityWriteService {
         if (order == null) {
             throw BusinessException.notFound("订单");
         }
+        assertNotVoided(order);
         Set<String> validStatuses = Set.of("pending", "following", "completed");
         if (!validStatuses.contains(followStatus)) {
             throw BusinessException.validationError("无效的跟进状态: " + followStatus + "，可选值: pending/following/completed");
@@ -492,6 +495,7 @@ public class OrderEntityWriteService {
         if (order == null) {
             throw BusinessException.notFound("订单");
         }
+        assertNotVoided(order);
         LambdaUpdateWrapper<Order> update = new LambdaUpdateWrapper<Order>().eq(Order::getId, id);
         boolean changed = false;
         if (isUrgent != null) {
@@ -553,6 +557,7 @@ public class OrderEntityWriteService {
         if (order == null) {
             throw BusinessException.notFound("订单");
         }
+        assertNotVoided(order);
         if (content == null || content.isBlank()) {
             throw BusinessException.validationError("备注内容不能为空");
         }
@@ -570,5 +575,15 @@ public class OrderEntityWriteService {
                 .eq(Order::getId, order.getId())
                 .set(Order::getRemark, merged));
         log.info("添加订单备注成功: id={}", id);
+    }
+
+    /**
+     * 已作废订单仅可展示：任何写操作一律拒绝（issue #10182）。
+     * 口径 = orders.voided_at 非空；不依赖 status（status 可能同时是 cancelled）。
+     */
+    private static void assertNotVoided(Order order) {
+        if (order.getVoidedAt() != null) {
+            throw BusinessException.validationError("订单已作废，仅供查看，不能执行该操作");
+        }
     }
 }

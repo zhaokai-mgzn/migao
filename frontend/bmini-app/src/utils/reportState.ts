@@ -51,6 +51,11 @@ export type ReportMode = 'unauthorized' | 'scan' | 'select' | 'main'
 /** 工序（服务端下发的候选/当前工序）。字段名与后端逐字同名。 */
 export interface ReportOperation {
   operation_id: string
+  /**
+   * 这道工序由谁确定（issue #7749）：`worker` = 工人档案绑定唯一确定，
+   * 是「扫码即自动报工」（issue #7845）的准入条件之一。
+   */
+  determined_by?: string | null
   logical_name?: string | null
   /** 快照/变体名（`global_name` 缺失时的兜底显示名） */
   operation?: string | null
@@ -274,6 +279,8 @@ export function reworkRecordRows(records: ReworkRecord[] | null | undefined): Re
  * —— 前端不猜下一道。</p>
  */
 export interface ReportSuccessInfo {
+  /** 本笔是扫码自动报的（不是手点【报工】） */
+  auto: boolean
   /** 本笔报的工序名（显示名） */
   operationName: string
   /** 本笔数量（缺值 `—`，不印 0） */
@@ -441,6 +448,56 @@ export function canReport(state: ReportState, view: ReportView | null = state.vi
   return true
 }
 
+/** 裁剪批次是否必须确认（唯一判据 = 服务端 `batch_required === true`，与 H5 同款）。 */
+export function isBatchRequired(view: ReportView | null | undefined): boolean {
+  return view?.batch_required === true
+}
+
+/** 派工预填批次（缺键 / 非字符串 / 空串 ⇒ `''`）。 */
+export function assignedBatchNo(view: ReportView | null | undefined): string {
+  const raw = view?.batch_no
+  return typeof raw === 'string' ? raw.trim() : ''
+}
+
+/**
+ * 工人当前生效的批次值（渲染 / 门禁 / 提交共用这一份，与 H5 `currentBatchNo` 同口径）：
+ * 动过输入框 ⇒ 用输入值；否则用服务端预填的派工批次。
+ */
+export function currentBatchNo(
+  state: Pick<ReportState, 'batchNo'>,
+  view: ReportView | null | undefined,
+): string {
+  if (!isBatchRequired(view)) return ''
+  if (typeof state.batchNo === 'string') return state.batchNo.trim()
+  return assignedBatchNo(view)
+}
+
+/** 报工批次门禁：要批次却（trim 后）空着 ⇒ 按钮禁用 + 不自动报工。 */
+export function batchBlocked(
+  state: Pick<ReportState, 'batchNo'>,
+  view: ReportView | null | undefined,
+): boolean {
+  return isBatchRequired(view) && currentBatchNo(state, view) === ''
+}
+
+/** 批次门禁提示（与 H5 `BATCH_GATE_HINT` 逐字同源）。 */
+export const BATCH_GATE_HINT = '请先填批次号再报工（这次从哪一批裁，就填哪一批）。'
+
+/**
+ * **扫码即自动报工**的唯一判据（issue #7845；小程序页对齐终端 H5 的同一份口径，issue #10197）。
+ *
+ * 能报工 ≠ 能自动报：额外要求
+ * ① 工序由工人档案唯一确定（`operation.determined_by === 'worker'`）——
+ *    未绑定时服务端按顺序推断的那道未必是本次真正做的活，自动提交会记错计件；
+ * ② 裁剪批次必须已可用（派工预填 / 工人已填）—— 要批次却空着 ⇒ 服务端必 422。
+ */
+export function autoReportable(state: ReportState, view: ReportView | null = state.view): boolean {
+  if (!canReport(state, view)) return false
+  if (view?.operation?.determined_by !== 'worker') return false
+  if (batchBlocked(state, view)) return false
+  return true
+}
+
 /** 工序显示名（`logical_name` 优先，退化到快照名；都缺 ⇒ `—`）。 */
 export function operationName(operation: ReportOperation | null | undefined): string {
   const name = (operation?.logical_name ?? '').trim() || (operation?.operation ?? '').trim()
@@ -481,18 +538,22 @@ export function titleText(view: ReportView | null | undefined): string {
  *
  * 前端**不推**待报工序 —— 猜错的代价是把下一笔计件记到错的工序上（H5 #4792）。
  */
-export function receiptLine(receipt: {
-  nextOperation?: ReportOperation | null
-  nextAlternatives?: ReportOperation[] | null
-  setCompleted?: boolean | null
-}): string {
+export function receiptLine(
+  receipt: {
+    nextOperation?: ReportOperation | null
+    nextAlternatives?: ReportOperation[] | null
+    setCompleted?: boolean | null
+  },
+  options: { auto?: boolean } = {},
+): string {
+  const base = options.auto === true ? '已自动报工' : '已报工'
   const next = receipt?.nextOperation
-  if (next?.operation_id) return `已报工 · 待报工序：${operationName(next)}`
-  if (receipt?.setCompleted === true) return '已报工 · 本套工序已全部完成'
+  if (next?.operation_id) return `${base} · 待报工序：${operationName(next)}`
+  if (receipt?.setCompleted === true) return `${base} · 本套工序已全部完成`
   if (Array.isArray(receipt?.nextAlternatives) && receipt.nextAlternatives.length > 0) {
-    return '已报工 · 请在屏上选接下来要报的工序'
+    return `${base} · 请在屏上选接下来要报的工序`
   }
-  return '已报工'
+  return base
 }
 
 /** 本机时刻 `HH:mm`（强提示上的「刚报的」可见性；**不参与记账**） */
@@ -510,6 +571,8 @@ export interface SubmittedReport {
   qty?: number | string | null
   unit?: string | null
   workType?: WorkType
+  /** 扫码自动报工（回执与强提示据此写「已自动报工」，不让工人以为还要再点一下） */
+  auto?: boolean
 }
 
 /**
@@ -570,6 +633,7 @@ export function applyReceipt(
   }
   const lastSuccess: ReportSuccessInfo | null = submitted
     ? {
+      auto: submitted.auto === true,
       operationName: submitted.name,
       qtyText: qtyText(submitted.qty),
       unit: (submitted.unit ?? '').trim(),
@@ -590,11 +654,14 @@ export function applyReceipt(
     selection: { setId: null, orderItemId: null },
     mode: 'main',
     submitting: false,
-    receipt: receiptLine({
-      nextOperation: next,
-      nextAlternatives: alternatives,
-      setCompleted: receipt?.setCompleted,
-    }),
+    receipt: receiptLine(
+      {
+        nextOperation: next,
+        nextAlternatives: alternatives,
+        setCompleted: receipt?.setCompleted,
+      },
+      { auto: submitted?.auto === true },
+    ),
     notice: message ?? null,
     error: null,
     submitError: null,

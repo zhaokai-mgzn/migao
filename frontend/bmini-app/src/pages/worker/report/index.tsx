@@ -48,14 +48,18 @@ import {
   type CurrentWorker,
 } from '../../../utils/workerSession'
 import {
+  BATCH_GATE_HINT,
   MISSING,
   WORK_TYPE_LABELS,
   WORK_TYPES,
   applyReceipt,
   applyOverviewRefresh,
   applyScan,
+  autoReportable,
+  batchBlocked,
   canReport,
   canReportRework,
+  currentBatchNo,
   hasReworkRecords,
   initialState,
   kindText,
@@ -180,6 +184,8 @@ export default function WorkerReportPage() {
   /** 入口本身不可用（未知 / 已撤销的码）：明确上屏，不进报工流程、不重试 */
   const [entryError, setEntryError] = useState('')
   const requestIdRef = useRef('')
+  /** 扫码解析成功后待自动提交的一笔（issue #10197：对齐终端 H5 #7845 的扫码即自动报工）。 */
+  const autoReportPendingRef = useRef(false)
   /** 工人端页面集（issue #10139）：返工记录入口按 `rework` 键显隐（与工作台同一把尺子）。 */
   const [pages, setPages] = useState<string[] | null>(null)
   const [pagesUnread, setPagesUnread] = useState(false)
@@ -237,7 +243,10 @@ export default function WorkerReportPage() {
 
   /** 解析：token（+ 可选工序 / 旧码选择）→ 一屏。 */
   const resolve = useCallback(
-    async (value: string, options: { operationId?: string | null; selection?: any } = {}) => {
+    async (
+      value: string,
+      options: { operationId?: string | null; selection?: any; auto?: boolean } = {},
+    ) => {
       const code = String(value ?? '').trim()
       if (code === '') return
       setBusy(true)
@@ -248,7 +257,13 @@ export default function WorkerReportPage() {
       if (res.success && res.data) {
         setToken(code)
         setReworkForm(null)
-        setState((prev) => applyScan(prev, res.data as unknown as ReportView))
+        setState((prev) => {
+          const next = applyScan(prev, res.data as unknown as ReportView)
+          if (options.auto === true && autoReportable(next, next.view)) {
+            autoReportPendingRef.current = true
+          }
+          return next
+        })
         return
       }
       if (res.statusCode === 401) {
@@ -313,7 +328,7 @@ export default function WorkerReportPage() {
     if (entryCode === '') return
     if (state.mode === 'unauthorized' || !state.worker) return
     entryDoneRef.current = true
-    void resolve(entryCode)
+    void resolve(entryCode, { auto: true })
   }, [entryCode, state.mode, state.worker, resolve])
 
   /**
@@ -361,7 +376,7 @@ export default function WorkerReportPage() {
       // 上面那条入口 effect 不得再解析一次（同一个码只递一次服务端）
       entryDoneRef.current = true
       if (code) {
-        await resolve(code)
+        await resolve(code, { auto: true })
       } else {
         Taro.redirectTo({ url: WORKER_HOME_ROUTE })
       }
@@ -370,9 +385,9 @@ export default function WorkerReportPage() {
     [entryCode, resolve],
   )
 
-  const submit = useCallback(async () => {
+  const submit = useCallback(async (auto = false) => {
     const view = state.view
-    if (!canReport(state, view) || !view) return
+    if (state.submitting || !canReport(state, view) || !view) return
     // 🔴 同一次提交复用同一个幂等键（首次生成；成功/失败后由调用方决定是否换新）
     if (!requestIdRef.current) requestIdRef.current = newRequestId()
     const operation = view.operation!
@@ -380,14 +395,16 @@ export default function WorkerReportPage() {
     const qtyRaw = operation.qty
     const qty = qtyRaw === null || qtyRaw === undefined ? null : Number(qtyRaw)
     // issue #10137：工人没改输入框时也要提交服务端预填的分配批次（改前只在 state.batchNo 非空时带
-    // batch_no ⇒ 预填值不提交 ⇒ 裁剪报工 422 BATCH_REQUIRED）。
-    const batchNo = (state.batchNo ?? view.batch_no ?? '').trim()
+    // batch_no ⇒ 预填值不提交 ⇒ 裁剪报工 422 BATCH_REQUIRED）。issue #10197 起统一走
+    // `currentBatchNo`（与 H5 同一份），且 `completeByScan` 不再丢弃 payload.batch_no。
+    const batchNo = currentBatchNo(state, view)
     // 强提示要说的「这一笔报了什么」——在发请求前就定下来（回执里没有这些字段）
     const submitted = {
       name: operationName(operation),
       qty: operation.qty,
       unit: operation.unit,
       workType: state.workType,
+      auto,
     }
     setState((prev) => ({ ...prev, submitting: true, error: null, submitError: null }))
     // 🔴 单写入口复用：`completeByScan` 是 bmini 报工写面的**唯一实现**
@@ -401,7 +418,7 @@ export default function WorkerReportPage() {
         // 非「正常」一律显式 0 合格（服务端缺省 = qty，会把报废记成满额合格）
         ...(state.workType === 'normal' ? {} : { qualified_qty: 0, work_type: state.workType }),
         ...(batchNo !== '' ? { batch_no: batchNo } : {}),
-      } as any,
+      },
       selection,
     )
     if (res.success && res.data) {
@@ -424,7 +441,7 @@ export default function WorkerReportPage() {
       )
       setMessage('')
       // 大字成功卡在卡内（见 render），toast 只是第二提示 —— 工人一眼能判「报上了」
-      Taro.showToast({ title: '报工成功', icon: 'success' })
+      Taro.showToast({ title: auto ? '已自动报工' : '报工成功', icon: 'success' })
       // 🔴 回执里的 `set_overview` 是**写入前**那一份（后端正样透传）⇒ 若直接上屏，刚报的那道仍「待报工」。
       //    成功后再读一次（只读、幂等）合并进度；读不到就保留原样 —— 已报上的事实不被读面失败推翻。
       const submittedSetNo = view.set_no
@@ -444,6 +461,18 @@ export default function WorkerReportPage() {
     const reason = res.message || '报工失败，请重试'
     setState((prev) => ({ ...prev, submitting: false, error: reason, submitError: reason }))
   }, [state, token])
+
+  /**
+   * 扫码解析完成后**自动提交一次**（issue #10197：对齐终端 H5 #7845）。
+   * 准入判据全在 `autoReportable`（绑定工序唯一确定 / 非已完成 / 非质检 / 批次已可用）；
+   * 不满足时只清掉待办标记，保留【报工】按钮让工人手点。失败也不循环重试（避免弱网里反复写）。
+   */
+  useEffect(() => {
+    if (!autoReportPendingRef.current) return
+    autoReportPendingRef.current = false
+    if (!autoReportable(state, state.view)) return
+    void submit(true)
+  }, [state, submit])
 
   /** 提交报返工（issue #10139）：与 H5 `/w/` 同一份写端点 + 成功后重解析同一张码刷新屏。 */
   const submitRework = useCallback(async () => {
@@ -638,7 +667,7 @@ export default function WorkerReportPage() {
             data-testid='worker-report-manual-submit'
             disabled={busy || manual.trim() === '' ? true : undefined}
             onClick={() => {
-              void resolve(manual)
+              void resolve(manual, { auto: true })
             }}
           >
             确定
@@ -802,6 +831,11 @@ export default function WorkerReportPage() {
                   {(state.batchNo ?? state.view.batch_no ?? '').trim()} 记账并记录审计
                 </Text>
               ) : null}
+              {batchBlocked(state, state.view) ? (
+                <Text className='worker-report__hint' data-testid='worker-report-batch-gate'>
+                  {BATCH_GATE_HINT}
+                </Text>
+              ) : null}
             </View>
           ) : null}
 
@@ -830,7 +864,9 @@ export default function WorkerReportPage() {
               换一屏 / 再扫 ⇒ `lastSuccess` 归零（由状态机保证），不会把上一张的成功带到下一张。 */}
           {state.lastSuccess ? (
             <View className='worker-report__success' data-testid='worker-report-success'>
-              <Text className='worker-report__success-title'>✓ 报工成功</Text>
+              <Text className='worker-report__success-title'>
+                {state.lastSuccess.auto ? '✓ 自动报工成功' : '✓ 报工成功'}
+              </Text>
               <Text className='worker-report__success-main' data-testid='worker-report-success-main'>
                 {state.lastSuccess.workTypeLabel && state.lastSuccess.workTypeLabel !== '正常'
                   ? `${state.lastSuccess.workTypeLabel} · `
@@ -868,7 +904,7 @@ export default function WorkerReportPage() {
             <Button
               className='worker-report__primary'
               data-testid='worker-report-submit'
-              disabled={state.submitting ? true : undefined}
+              disabled={state.submitting || batchBlocked(state, state.view) ? true : undefined}
               onClick={() => {
                 void submit()
               }}

@@ -7,6 +7,19 @@
 - 单价仍区分「未定价（null）」与「定价 0 元」；改价只影响之后新生成的加工单，既有实例价不变。
 - 判据：`ProductionOperationDefinitionServiceTest`、`ProductionRoutingReadServiceDefinitionTest`、`tests/unit_ci_workflows/test_operation_definition_price_source_guard.py`、`SecurityConfigTest`（全上下文装配）。
 
+### 小程序扫码报工页恢复「扫码即自动报工」，与终端页对齐批次确认（2026-12-20，issue #10197）
+
+- 小程序报工页（`pages/worker/report/index`）恢复终端 H5 `/b/report/` 的扫码即自动报工（#7845）：工人档案绑定工序唯一确定、非已完成、非质检、批次已可用时，扫码解析成功即自动提交一次，不再停在「正常 / 返工 / 报废 + 报工」按钮；未满足条件（未绑定 / 批次未填等）仍停在屏上由工人手点【报工】。
+- 自动报工的回执与成功卡写明「已自动报工」；不再把「自动记得账」显示成需要再点一次的手动报工。
+- 裁剪批次的 `batch_no` 随 `scan/complete` 真正提交（此前封装层丢弃 payload 里的 `batch_no`），并补上「要批次却未填 ⇒ 按钮禁用、不自动报工」门禁；派工预填批次也随请求发送。
+- 判据：`frontend/bmini-app/tests/worker-report-page.test.tsx`（自动提交恰好一次 / 未绑定零自动写 / 批次缺失门禁 / 预填批次提交）、`tests/report-state.test.ts`、`tests/production-report-idempotency.test.ts`、`tests/worker-report-auto-parity.test.ts`（小程序页 × 终端 H5 的 autoReportable 同源守卫）。
+
+### 新增订单：收货信息置顶、主区改上下区块，工艺规格 / 加工项不再被两栏压挤（2026-12-19，issue #10189）
+
+- 新增订单主区取消左右两栏，改为上下区块：收货信息 → 商品信息 → 加急 / 到货日，三块同宽铺满；1440×700 首屏完整展示收货信息 + 商品信息（用户确认只要这两个模块一屏即可；加急 / 到货日需纵向滚动到下方）。
+- 收货信息在宽屏横向铺开：姓名 / 手机 / 地址 / 安装小区同排，常用物流与备注并排；展开「工艺规格」时 5 个下拉不再被左栏压窄，「加工项」列表保持全宽（1440×700 实测工艺下拉 184px、加工项列表约 968px）。
+- 判据：`tests/e2e/specs/orders/orders-new-responsive.spec.ts`（上下区块 / 首屏两模块 / 工艺下拉 ≥160px / 加工项列表 ≥900px）、`frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx`（快照重生成）；用例 UI-161 / UI-162、OR-052。
+
 ### 三份打印单据补齐水洗唛全部信息：加工方式 / 特殊选项 / 行级备注 / 布料批次 / 套序 / 加工单号（2026-12-19，issue #10183）
 
 - 销售单：新增全宽补充子行「第N套/共M套 · 加工方式 · 备注（行级） · 布料批次（`—` 占位）」；抬头在单号后补「加工单号」（有加工单时）。
@@ -15,18 +28,25 @@
 - 全部复用 `lib/wash-label-content.ts` 的 `washLabelCraftMode` / `washLabelSpecialOptions` / `washLabelRemark` / 新增 `washLabelBatchNo` / `washLabelSnapshotIndex`；销售单、报价单新增可选 `processingOrder` prop（订单详情与打印页已传入），用于加工单号与快照 `batchNo`。
 - 判据：`frontend/admin-web/tests/unit/components/{SalesDoc,ProcessingDoc,QuotationDoc}.test.tsx` 的「水洗唛信息上单据（issue #10183）」组、`doc-table-integrity-guard.test.tsx`。
 
+### 管理员订单作废（2026-12-19，issue #10182）
+
+- 销售订单详情 / 列表新增「作废订单」（仅企业管理员可见，服务端同样强制校验管理员）：填写原因后取消订单，并把关联的加工单、套、工序实例、报工记录（计件工资凭证）、质检记录、返工单和受影响的计件结算单一并打上作废标记（`voided_at` / `voided_by` / `void_reason`），**只标记不删除**。
+- 作废数据只展示、不参与任何真实业务计算 / 衍生 / 操作：计件报表、工人计件、返工 / 质量成本、打包授权、待办 / 卡点、统计与报表等读面均排除作废数据；已作废订单的写操作一律拒绝（仅供查看）。
+- 作废时按既有取消口径回补库存 / 销量、记录退款流水并对称回补批次库存；受影响的「期间 × 工人」计件结算单同步作废（重算前须作废重开的既有口径不变）。
+- 判据：`OrderVoidServiceTest`、`ProductionPieceworkSummaryTest`（作废报工不参与计件）、`VoidOrderModal.test.tsx`、`order-detail.test.tsx`（管理员入口 / 非管理员看不到）。
+
 ### 目录外工序按自己的库内单位计件（2026-12-19，issue #10175）
 
 - 「工序单价」里商家自建工序（如下料、外帘配料；名字不在算料目录）带库内单位 米/折/幅/孔/套/卷 时，派工应做数量按该单位取算料键（米→用料米数、折→褶数…），不再一律按 1 计；「数量按 1 计」告警也不再误报（下料就是下料，不改名、不做别名映射）。
 - 无单位 / 个 / 件 / 未知单位仍按 1 计并保留告警；目录内工序与逻辑名工序的既有口径不变。
 - 判据：`backend/ai-agent-service/tests/test_production/test_operation_qty.py`、`ProductionOperationQueryServiceTest`、`ProductionOperationCommandServiceTest`、`tests/unit_ci_workflows/test_production_catalog_seed.py`（跨端单位清单同源）。
 
-### 后台页面按 1440×700 可视区响应式适配：宽屏铺满/两栏，新增订单与新增入库单默认态一屏（2026-12-19，issue #10170）
+### 后台页面按 1440×700 可视区响应式适配：宽屏铺满、入库单默认态一屏（新增订单版式见 issue #10189）（2026-12-19，issue #10170）
 
 - 后台页面根容器去掉「固定最大宽度 + 居中」窄栏：新增订单 / 新增入库单不再锁在 1280px、商品新增/编辑表单不再锁在 1152px；页面宽度随窗口铺满，超宽屏两侧不再大片留白。
-- 新增订单在 ≥1280px 视口改为两栏（左：商品信息 + 加急/到货日；右：收货信息），卡片内边距与间距收紧；本机 1440×900 逻辑屏（浏览器可视区约 1440×700）默认态一屏展示商品信息、收货信息、加急/到货日与合计提交条，不用整页滚动；1280×720 / 1366×768 同样一屏。新增入库单在 1440×700 也一屏展示（≥1400px 时单据信息 3 列字段），宽屏两栏。
+- 新增订单 / 新增入库单去掉固定 1280px 居中窄栏，卡片内边距与间距收紧；新增入库单在 1440×700 也一屏展示（≥1400px 时单据信息 3 列字段），宽屏两栏。新增订单此版的两栏 / 一屏形态随后按 issue #10189 改为「收货信息置顶 + 上下区块」，见上方条目。
 - 后台共享外壳主区内边距收紧（垂直 24→12、左 24→16）；商品新增/编辑表单底部操作条由固定全屏条改为页内吸底条。
-- 判据：`tests/e2e/specs/orders/orders-new-responsive.spec.ts`、`tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts`（几何：整页不滚动 / 两栏 / 铺满宽度 / 吸底条不盖内容）、`frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts`（类级守卫：固定宽度居中的页面根回流即红）。
+- 判据：`tests/e2e/specs/orders/orders-new-responsive.spec.ts`（新增订单版式已随 issue #10189 更新）、`tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts`（几何：整页不滚动 / 两栏 / 铺满宽度 / 吸底条不盖内容）、`frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts`（类级守卫：固定宽度居中的页面根回流即红）。
 
 ### 残留单价行清理一次清干净（2026-12-19，issue #10160）
 

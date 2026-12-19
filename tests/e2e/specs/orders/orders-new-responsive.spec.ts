@@ -1,18 +1,22 @@
-// case_ids: UI-161
+// case_ids: UI-161, UI-162
 /**
- * 新增订单：1440×700 一屏完整展示 + 宽屏响应式铺满（issue #10170）
+ * 新增订单：1440×700 首屏（收货信息 + 商品信息完整可见）+ 上下区块响应式铺满
+ * （issue #10170；issue #10189 用户改判：收货信息置顶、不再左右分栏）
  *
  * 用户 2026-12-19 反馈：即使在非常大的屏幕上也要拖拉才能操作、浪费空间；
  * 本机 Apple M1 Retina 逻辑屏 1440×900，浏览器扣掉工具栏后内容区约 1440×700。
+ * 同日再反馈「工艺规格和加工项可能会出现拥挤」，并建议「把收货信息放到顶端，
+ * 还是按上下区块排列展示，不要用左右区块排列」；确认「只要收货信息+商品信息两个模块
+ * 能一屏展示也可以」（加急 / 到货日可落到首屏下方，需滚动）。
  *
  * 判据（真实渲染的几何读数，jsdom 看不见）：
- * 1. 1440×700 / 1280×720 / 1366×768 / 1440×900：默认态（1 个空商品行、物流折叠、
- *    费用明细未展开）整页不滚动；商品信息 / 收货信息 / 加急到货日 / 合计提交条都在视口内，
- *    且卡片与吸底条不重叠。
- * 2. 1920×1080：根容器计算 `max-width: none`（不是旧的 `max-w-[1280px]`），
- *    `orders-new-layout` 铺满 page-card 内宽（旧版会在 1280 就被截断）；
- *    ≥xl 两栏：商品 + 加急在左，收货信息在右，左右列顶部对齐。
- * 3. 始终无横向溢出。
+ * 1. 1440×700 / 1280×720 / 1366×768 / 1440×900：默认态主区为**上下区块**（收货信息 →
+ *    商品信息 → 加急 / 到货日），三块同宽且不左右并排；**收货信息 + 商品信息**
+ *    完整位于首屏且不被吸底汇总条盖住；无横向溢出。（整页可纵向滚动，加急可落到首屏下方。）
+ * 2. 1920×1080：根容器计算 `max-width: none`；主栅格铺满 page-card 内宽
+ *    （旧版会在 1280 就被截断）；仍是上下区块、不再左右分栏。
+ * 3. 选中商品并展开「工艺规格 / 加工项」后，主区仍为全宽：工艺下拉有可用宽度、
+ *    加工项列表不被压窄、标签不溢出（旧的两栏版式会把左列压到 ~650px ⇒ 红）。
  *
  * mock 数据复用 Record-Replay 夹具（products/processing/customers）；默认态不依赖真实后端。
  */
@@ -110,6 +114,18 @@ function requireBox(card: { title: string; box: Box | null }): Box {
   return card.box
 }
 
+const FIRST_PRODUCT_NAME = (productsListFixture as any).data?.items?.[0]?.name as string
+
+/** 选第一个商品，等组内的「用料与规格」步骤出现 */
+async function selectFirstProduct(page: Page) {
+  await page.getByText('点击搜索并选择商品').click()
+  const modal = page.locator('.fixed.inset-0.z-50').last()
+  await expect(modal).toBeVisible()
+  if (!FIRST_PRODUCT_NAME) throw new Error('fixture product name missing')
+  await modal.getByText(FIRST_PRODUCT_NAME).first().click()
+  await expect(page.getByTestId('wizard-step-1')).toBeVisible({ timeout: 15_000 })
+}
+
 const FIT_VIEWPORTS = [
   { width: 1440, height: 700 }, // 本机 1440×900 逻辑屏，扣浏览器 chrome 后的内容区
   { width: 1280, height: 720 },
@@ -118,36 +134,43 @@ const FIT_VIEWPORTS = [
 ] as const
 
 for (const viewport of FIT_VIEWPORTS) {
-  test.describe(`新增订单默认态 @${viewport.width}×${viewport.height}（issue #10170）`, () => {
+  test.describe(`新增订单默认态 @${viewport.width}×${viewport.height}（issue #10170 / #10189）`, () => {
     test.use({ viewport })
     test.setTimeout(180_000)
 
-    test('整页不滚动；四块内容与吸底条都在视口内且不重叠', async ({ page }) => {
+    test('收货信息+商品信息在首屏完整可见；主区上下排列、不左右分栏', async ({ page }) => {
       await openOrderNew(page)
       const g = await readGeometry(page)
 
       expect(g.rootMaxWidth, '根容器被固定 max-width 卡住（应无宽度上限）').toBe('none')
       expect(g.scrollWidth, '出现横向溢出').toBeLessThanOrEqual(g.viewport.width + 1)
-      expect(
-        g.scrollHeight,
-        `整页高 ${g.scrollHeight}px > 视口 ${g.viewport.height}px —— 默认态应一屏展示`,
-      ).toBeLessThanOrEqual(g.viewport.height + 1)
 
-      expect(g.cards.map((c) => c.title)).toEqual(['商品信息', '收货信息', '加急 / 到货日'])
-      const cardBoxes = g.cards.map(requireBox)
-      for (const [i, card] of g.cards.entries()) {
-        const box = cardBoxes[i]
-        expect(box.top).toBeGreaterThanOrEqual(0)
-        expect(box.bottom, `${card.title} 被顶出视口`).toBeLessThanOrEqual(g.viewport.height + 1)
+      expect(
+        g.cards.map((c) => c.title),
+        '主区应为上下区块：收货信息 → 商品信息 → 加急 / 到货日',
+      ).toEqual(['收货信息', '商品信息', '加急 / 到货日'])
+      if (!g.layout) throw new Error('下单页主栅格未渲染（geometry probe 找不到 orders-new-layout）')
+      const layout = g.layout
+      const [receiver, products, urgency] = g.cards.map(requireBox)
+
+      // 三个区块都是单列全宽（不再 1.5fr / 1fr 左右并排）
+      for (const box of [receiver, products, urgency]) {
+        expect(Math.abs(box.left - receiver.left), '区块没有左对齐（疑似左右分栏）').toBeLessThanOrEqual(1)
+        expect(Math.abs(box.width - layout.width), '区块未铺满主栅格宽度').toBeLessThanOrEqual(1)
       }
+      expect(receiver.bottom, '收货信息与商品信息上下重叠').toBeLessThanOrEqual(products.top)
+      expect(products.bottom, '商品信息与加急卡上下重叠').toBeLessThanOrEqual(urgency.top)
 
       if (!g.bar) throw new Error('吸底汇总条未渲染（geometry probe 找不到 fee-summary-bar）')
       const bar = g.bar
-      const maxCardBottom = Math.max(...cardBoxes.map((box) => box.bottom))
+      // 用户 2026-12-19 折中口径：只要「收货信息 + 商品信息」两个模块一屏完整展示；
+      // 加急 / 到货日允许落到首屏下方（需要滚动）。
+      expect(receiver.top).toBeGreaterThanOrEqual(0)
+      expect(products.bottom, '商品信息被顶出首屏').toBeLessThanOrEqual(g.viewport.height + 1)
       expect(
-        maxCardBottom,
-        `卡片底部 ${maxCardBottom.toFixed(1)} 与吸底条顶部 ${bar.top.toFixed(1)} 重叠 —— 底部字段会被盖住`,
-      ).toBeLessThanOrEqual(bar.top + 1)
+        products.bottom,
+        `商品信息底部 ${products.bottom.toFixed(1)} 被吸底条顶部 ${bar.top.toFixed(1)} 盖住`,
+      ).toBeLessThanOrEqual(bar.top)
       expect(bar.bottom).toBeLessThanOrEqual(g.viewport.height + 1)
 
       await expect(page.getByRole('button', { name: '提交订单' })).toBeVisible()
@@ -156,17 +179,17 @@ for (const viewport of FIT_VIEWPORTS) {
   })
 }
 
-test.describe('新增订单宽屏 @1920×1080（issue #10170）', () => {
+test.describe('新增订单宽屏 @1920×1080（issue #10170 / #10189）', () => {
   test.use({ viewport: { width: 1920, height: 1080 } })
   test.setTimeout(180_000)
 
-  test('主区铺满可用宽度；≥xl 两栏并排（不再固定 1280 居中）', async ({ page }) => {
+  test('主区铺满可用宽度；上下区块（不再固定 1280 居中、不再左右分栏）', async ({ page }) => {
     await openOrderNew(page)
     const g = await readGeometry(page)
 
     expect(g.rootMaxWidth, '根容器仍被固定 max-width 卡住').toBe('none')
     expect(g.scrollWidth).toBeLessThanOrEqual(g.viewport.width + 1)
-    expect(g.scrollHeight).toBeLessThanOrEqual(g.viewport.height + 1)
+    expect(g.cards.map((c) => c.title)).toEqual(['收货信息', '商品信息', '加急 / 到货日'])
 
     if (!g.pageCard) throw new Error('page-card 未渲染（geometry probe 找不到 page-card）')
     if (!g.layout) throw new Error('下单页主栅格未渲染（geometry probe 找不到 orders-new-layout）')
@@ -177,20 +200,92 @@ test.describe('新增订单宽屏 @1920×1080（issue #10170）', () => {
     // page-card 边框 2px + 根容器内边距（2xl：p-5 = 20×2 = 40）⇒ 允许 ≤ 48
     expect(pageCard.width - layout.width, '主栅格与 page-card 内宽不一致').toBeLessThanOrEqual(48)
 
-    const [products, receiver, urgency] = g.cards
-    const p = requireBox(products)
-    const r = requireBox(receiver)
-    const u = requireBox(urgency)
-    // 左列：商品在上、加急在下；右列：收货信息；两列顶部对齐
-    expect(Math.abs(p.left - u.left), '商品与加急不在同一列').toBeLessThanOrEqual(1)
-    expect(Math.abs(p.top - r.top), '左右两栏顶部不对齐').toBeLessThanOrEqual(1)
-    expect(p.right, '左右两栏发生重叠').toBeLessThanOrEqual(r.left + 1)
-    expect(u.top, '加急卡覆盖商品卡').toBeGreaterThanOrEqual(p.bottom - 1)
-    expect(r.width, '右栏应比左侧主列窄').toBeLessThan(p.width)
+    const [receiver, products, urgency] = g.cards.map(requireBox)
+    for (const box of [receiver, products, urgency]) {
+      expect(Math.abs(box.left - receiver.left), '宽屏下区块没有左对齐（疑似左右分栏）').toBeLessThanOrEqual(1)
+      expect(Math.abs(box.width - layout.width), '宽屏下区块未铺满主栅格宽度').toBeLessThanOrEqual(1)
+    }
+    expect(receiver.bottom).toBeLessThanOrEqual(products.top)
+    expect(products.bottom).toBeLessThanOrEqual(urgency.top)
 
-    // 宽屏下底部操作条仍停在视口底部
     if (!g.bar) throw new Error('吸底汇总条未渲染（geometry probe 找不到 fee-summary-bar）')
+    expect(products.bottom, '宽屏下商品信息被顶出视口').toBeLessThanOrEqual(g.viewport.height + 1)
+    expect(products.bottom, '宽屏下商品信息被吸底条盖住').toBeLessThanOrEqual(g.bar.top)
+    // 宽屏下底部操作条仍停在视口底部
     expect(g.bar.bottom).toBeLessThanOrEqual(g.viewport.height + 1)
     expect(g.bar.bottom).toBeGreaterThan(g.viewport.height - 100)
+  })
+})
+
+test.describe('新增订单商品展开：工艺规格 / 加工项不拥挤 @1440×700（issue #10189）', () => {
+  test.use({ viewport: { width: 1440, height: 700 } })
+  test.setTimeout(180_000)
+
+  test('全宽主区下，工艺下拉有可用宽度、加工项 chips 不溢出', async ({ page }) => {
+    await openOrderNew(page)
+    await selectFirstProduct(page)
+
+    // 步骤 1 默认展开；先确保「改工艺参数」展开（plan 未返回时也可能默认展开）
+    const step1 = page.getByTestId('wizard-step-1')
+    const step1Toggle = step1.getByRole('button').first()
+    if ((await step1Toggle.getAttribute('aria-expanded')) === 'false') {
+      await step1Toggle.click()
+    }
+    const craftEdit = page.getByTestId('craft-plan-edit')
+    await expect(craftEdit).toBeVisible({ timeout: 15_000 })
+    if ((await craftEdit.getAttribute('aria-expanded')) === 'false') {
+      await craftEdit.click()
+    }
+    await expect(page.getByTestId('craft-select-cutting-mode')).toBeVisible({ timeout: 10_000 })
+
+    const craft = await page.evaluate(() => {
+      const grid = document
+        .querySelector('[data-testid="craft-select-cutting-mode"]')
+        ?.closest('.grid') as HTMLElement | null
+      const selects = Array.from(document.querySelectorAll('[data-testid^="craft-select-"]')) as HTMLElement[]
+      return {
+        gridWidth: grid?.getBoundingClientRect().width ?? 0,
+        selectWidths: selects.map((el) => el.getBoundingClientRect().width),
+        overflowSelects: selects
+          .filter((el) => el.scrollWidth > el.clientWidth + 1)
+          .map((el) => el.getAttribute('data-testid')),
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }
+    })
+
+    // 5 个工艺下拉（加工类型 / 打开方式 / 款式 / 用料公式 / 是否对花）；旧两栏版式下左列仅 ~650px
+    // ⇒ 每个下拉约 110px，下面 160px 的下限会直接判红。
+    if (craft.selectWidths.length === 0) throw new Error('工艺规格下拉未渲染，无法判定宽度')
+    expect(craft.selectWidths).toHaveLength(5)
+    expect(Math.min(...craft.selectWidths), '工艺规格下拉被压窄（两栏版式回归）').toBeGreaterThanOrEqual(160)
+    expect(craft.overflowSelects, '工艺规格下拉出现横向文字溢出').toEqual([])
+    expect(craft.scrollWidth, '展开工艺规格后出现横向溢出').toBeLessThanOrEqual(craft.innerWidth + 1)
+
+    // 步骤 2：打开「加工项」，确认 chips 列表仍是全宽（不被左栏压窄）、标签不溢出
+    const step2 = page.getByTestId('wizard-step-2')
+    const step2Toggle = step2.getByRole('button').first()
+    if ((await step2Toggle.getAttribute('aria-expanded')) === 'false') {
+      await step2Toggle.click()
+    }
+    await expect(page.getByTestId('processing-item-list')).toBeVisible({ timeout: 15_000 })
+
+    const processing = await page.evaluate(() => {
+      const list = document.querySelector('[data-testid="processing-item-list"]') as HTMLElement | null
+      const labels = list ? Array.from(list.querySelectorAll('label')) : []
+      return {
+        listWidth: list?.getBoundingClientRect().width ?? 0,
+        labelCount: labels.length,
+        overflowLabels: labels
+          .filter((el) => el.scrollWidth > el.clientWidth + 1)
+          .map((el) => el.textContent?.trim().slice(0, 20)),
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }
+    })
+    if (processing.labelCount === 0) throw new Error('加工项列表为空，无法判定拥挤')
+    expect(processing.listWidth, '加工项列表被压窄（两栏版式回归）').toBeGreaterThanOrEqual(900)
+    expect(processing.overflowLabels, '加工项标签出现横向文字溢出').toEqual([])
+    expect(processing.scrollWidth, '展开加工项后出现横向溢出').toBeLessThanOrEqual(processing.innerWidth + 1)
   })
 })

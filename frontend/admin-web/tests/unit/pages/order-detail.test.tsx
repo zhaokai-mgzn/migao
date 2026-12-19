@@ -1,4 +1,4 @@
-// case_ids: OR-001, OR-002, OR-003, OR-046, OR-055, OR-067, OR-068, OR-070, UI-024, UI-040, UI-053, UI-076, UI-090, OR-072, UI-149, UI-151, UI-152
+// case_ids: OR-001, OR-002, OR-003, OR-046, OR-055, OR-067, OR-068, OR-070, UI-024, UI-040, UI-053, UI-076, UI-090, OR-072, UI-149, UI-151, UI-152, OR-078
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useEffect } from 'react'
 import { render, cleanup, screen, waitFor, fireEvent, within } from '@testing-library/react'
@@ -9,7 +9,11 @@ import { render, cleanup, screen, waitFor, fireEvent, within } from '@testing-li
 const poFixture = vi.hoisted(() => ({ current: null as any }))
 const authMock = vi.hoisted(() => ({
   state: {
-    user: { id: '1', username: 'tester', name: '测试账号', permissions: ['*'] as string[], roles: [] as string[] },
+    user: {
+      id: '1', username: 'tester', name: '测试账号',
+      permissions: ['*'] as string[], roles: [] as string[],
+      capabilities: { voidOrder: true } as { voidOrder?: boolean },
+    },
   },
 }))
 vi.mock('@/store/auth', () => ({
@@ -41,6 +45,7 @@ const mockGetOrderShipments = vi.fn()
 const mockGetOrderOperations = vi.fn()
 const mockConfirmPayment = vi.fn()
 const mockRefundOrder = vi.fn()
+const mockVoidOrder = vi.fn()
 // 打印流水（issue #7902）：写 / 读都要有替身 —— 页面与 `PrintLogPanel` 都会调它们，
 // 少一个就是渲染期 TypeError（本文件既有注释里登记过同款假绿形态）
 const mockRecordPrintLogs = vi.fn()
@@ -55,6 +60,7 @@ vi.mock('@/lib/api', () => ({
     getOrder: (...args: any[]) => mockGetOrder(...args),
     getOrderShipments: (...args: any[]) => mockGetOrderShipments(...args),
     closeOrder: vi.fn(),
+    voidOrder: (...args: any[]) => mockVoidOrder(...args),
     confirmPayment: (...args: any[]) => mockConfirmPayment(...args),
     updateOrderStatus: vi.fn(),
     updateLogistics: vi.fn(),
@@ -133,6 +139,7 @@ vi.mock('@/components/orders', async (importOriginal) => {
   return {
     ...actual,
   OrderProgressSteps: () => <div data-testid="order-progress">OrderProgressSteps</div>,
+  VoidOrderModal: actual.VoidOrderModal,
   // 加工单块替身（issue #7902）：页面用它上报**派单产物** ⇒ 打印层是否出现「加工单 / 水洗唛」
   // 全靠这个回调。替身读 hoisted 夹具（默认 null = 未派单），才能分别验两条分支。
   // 加工单纸面（issue #7902）：页面只在**派单后**挂它 ⇒ 替身成空壳即可
@@ -233,6 +240,8 @@ describe('OrderDetailPage', () => {
   beforeEach(() => {
   // 本机纸型偏好（issue #9868）落在 localStorage：每条用例从「没选过」开始，避免串味
   localStorage.clear()
+  // 订单作废入口默认按管理员能力位开启（issue #10182）；单条用例可临时改回 false 验隐藏
+  authMock.state.user.capabilities = { voidOrder: true }
   poFixture.current = null
   mockRecordPrintLogs.mockReset().mockResolvedValue({ data: { data: { ids: ['pl-1'], printedAt: '2026-10-27T15:22:00+08:00' } } })
   mockListPrintLogs.mockReset().mockResolvedValue({ data: { data: [] } })
@@ -1885,6 +1894,33 @@ describe('OrderDetailPage', () => {
       expect(within(primary).queryByRole('button')).toBeNull()
       expect(primary).toHaveTextContent('订单已完成')
       expect(within(secondary).getByRole('button', { name: '退款' })).toBeInTheDocument()
+    })
+
+    it('管理员可见「作废订单」：原因必填，提交调用 voidOrder 并带原因（issue #10182）', async () => {
+      mockGetOrder.mockResolvedValue({
+        data: { data: { ...mockOrder, status: 'confirmed', refundAmount: 0 } },
+      })
+      render(<OrderDetailPage />)
+
+      const operation = await screen.findByTestId('order-operation-region')
+      fireEvent.click(within(operation).getByTestId('void-order-entry'))
+      const modal = await screen.findByRole('dialog', { name: '作废订单' })
+      const confirm = within(modal).getByTestId('void-order-confirm')
+      expect(confirm).toBeDisabled()
+      fireEvent.change(within(modal).getByTestId('void-order-reason'), { target: { value: '录错单' } })
+      fireEvent.click(confirm)
+      await waitFor(() => expect(mockVoidOrder).toHaveBeenCalledWith('test-order-123', { reason: '录错单' }))
+    })
+
+    it('非管理员看不到「作废订单」入口（capabilities.voidOrder=false）', async () => {
+      authMock.state.user.capabilities = { voidOrder: false }
+      mockGetOrder.mockResolvedValue({
+        data: { data: { ...mockOrder, status: 'confirmed', refundAmount: 0 } },
+      })
+      render(<OrderDetailPage />)
+
+      const operation = await screen.findByTestId('order-operation-region')
+      expect(within(operation).queryByTestId('void-order-entry')).toBeNull()
     })
   })
 

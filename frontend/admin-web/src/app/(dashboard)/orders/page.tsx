@@ -9,11 +9,12 @@ import RequestApprovalModal from '@/components/approvals/RequestApprovalModal'
 import { approvalRequiredFromMessage, refundDraft, type ApprovalDraft } from '@/lib/approval-request'
 import { cn } from '@/lib/utils'
 import { orderApi } from '@/lib/api'
-import { OrderTable, CloseOrderModal, RemarkModal, RefundOrderModal } from '@/components/orders'
+import { OrderTable, CloseOrderModal, VoidOrderModal, RemarkModal, RefundOrderModal } from '@/components/orders'
 import { Button, Modal, PageHeader, SearchPanel, SELECT_CONTROL, TableSkeleton } from '@/components/ui'
 import type { SearchFieldSpec } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
 import { usePermission } from '@/lib/permission'
+import { useAuthStore } from '@/store/auth'
 import type { OrderBrief, OrderStatus, OrderStatusTab } from '@/types'
 import { FrontendToBackendStatus, OrderStatusTabs, ORDER_CATEGORIES, OrderStatusLabels, toBackendStatusParam } from '@/types'
 
@@ -197,6 +198,9 @@ export default function OrdersPage() {
 
   // 弹窗
   const [closeModalOpen, setCloseModalOpen] = useState(false)
+  // 订单作废（issue #10182）：仅管理员（服务端能力位 voidOrder）可见/可用
+  const canVoidOrder = useAuthStore((s) => s.user?.capabilities?.voidOrder) === true
+  const [voidModalOpen, setVoidModalOpen] = useState(false)
   const [remarkModalOpen, setRemarkModalOpen] = useState(false)
   const [refundModalOpen, setRefundModalOpen] = useState(false)
   // issue #10027：退款被审批闸门拦下时就地发起申请（ref = 订单号，与后端同码）
@@ -350,6 +354,11 @@ export default function OrdersPage() {
     setCloseModalOpen(true)
   }
 
+  const handleOpenVoid = (order: OrderBrief) => {
+    setSelectedOrder(order)
+    setVoidModalOpen(true)
+  }
+
   const handleOpenRefund = (order: OrderBrief) => {
     setSelectedOrder(order)
     setRefundModalOpen(true)
@@ -425,6 +434,23 @@ export default function OrdersPage() {
     } catch (e) {
       console.error(e)
       toastRequestError(e, '关闭订单失败')
+    } finally {
+      setActionLoading(false)
+    }
+  }
+
+  const handleConfirmVoid = async (reason: string) => {
+    if (!selectedOrder) return
+    setActionLoading(true)
+    try {
+      await orderApi.voidOrder(selectedOrder.id, { reason })
+      toast.success('订单已作废')
+      setVoidModalOpen(false)
+      setSelectedOrder(null)
+      loadOrders()
+    } catch (e) {
+      console.error(e)
+      toastRequestError(e, '作废订单失败')
     } finally {
       setActionLoading(false)
     }
@@ -674,6 +700,7 @@ export default function OrdersPage() {
           onView={handleView}
           onRemark={handleOpenRemark}
           onClose={handleOpenClose}
+          onVoid={canVoidOrder ? handleOpenVoid : undefined}
           /* issue #8013：列表即队列 —— 主行动「发货」**就地展开**录入区（不跳页）；
              兜底路径（既有整页发货表单）是操作列平铺的「去发货页」（2026-11-07 起不再收在菜单里）。 */
           shippingOrderId={shippingOrderId}
@@ -741,6 +768,17 @@ export default function OrdersPage() {
       </div>
 
       {/* 弹窗 */}
+      <VoidOrderModal
+        open={voidModalOpen}
+        onClose={() => {
+          if (!actionLoading) {
+            setVoidModalOpen(false)
+            setSelectedOrder(null)
+          }
+        }}
+        onConfirm={handleConfirmVoid}
+        loading={actionLoading}
+      />
       <CloseOrderModal
         open={closeModalOpen}
         onClose={() => {

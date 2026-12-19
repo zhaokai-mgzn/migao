@@ -217,6 +217,7 @@ public class ProductionInstanceRepricingService {
                         .eq(ProcessingPositionOperation::getTenantId, tenantId)
                         .eq(ProcessingPositionOperation::getProcessingOrderId, processingOrderId)
                         .eq(ProcessingPositionOperation::getDeleted, 0)
+                        .isNull(ProcessingPositionOperation::getVoidedAt)
                         .orderByAsc(ProcessingPositionOperation::getSeq));
         return rows == null ? List.of() : rows;
     }

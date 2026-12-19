@@ -245,6 +245,7 @@ public class ReworkOrderService {
     /** 列表（最新在前；可按售后单过滤）。 */
     public List<ReworkOrderView> list(String afterSalesTicketId) {
         LambdaQueryWrapper<ReworkOrder> wrapper = new LambdaQueryWrapper<ReworkOrder>()
+                .isNull(ReworkOrder::getVoidedAt)
                 .orderByDesc(ReworkOrder::getCreatedAt);
         if (afterSalesTicketId != null && !afterSalesTicketId.isBlank()) {
             wrapper.eq(ReworkOrder::getAfterSalesTicketId, afterSalesTicketId);
@@ -260,6 +261,7 @@ public class ReworkOrderService {
     private ReworkOrder findOpenForTicket(String ticketId) {
         List<ReworkOrder> rows = reworkOrderMapper.selectList(new LambdaQueryWrapper<ReworkOrder>()
                 .eq(ReworkOrder::getAfterSalesTicketId, ticketId)
+                .isNull(ReworkOrder::getVoidedAt)
                 .in(ReworkOrder::getStatus, ReworkState.DRAFT, ReworkState.IN_PROGRESS));
         return rows.isEmpty() ? null : rows.get(0);
     }
@@ -269,6 +271,7 @@ public class ReworkOrderService {
         LambdaUpdateWrapper<ReworkOrder> wrapper = new LambdaUpdateWrapper<ReworkOrder>()
                 .eq(ReworkOrder::getId, reworkId)
                 .eq(ReworkOrder::getStatus, from)
+                .isNull(ReworkOrder::getVoidedAt)
                 .set(ReworkOrder::getStatus, to)
                 .set(ReworkOrder::getUpdatedAt, OffsetDateTime.now());
         extras.accept(wrapper);

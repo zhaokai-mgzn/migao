@@ -185,6 +185,17 @@ export interface ReportPayload {
   work_type: 'normal' | 'rework' | 'scrap'
 }
 
+/**
+ * `scan/complete` 的可选请求字段（issue #7647：裁剪批次；issue #10197：小程序页此前把
+ * `batch_no` 传进 payload 又被本函数丢掉 ⇒ 只加不改地补上）。
+ */
+export interface ScanCompletePayload {
+  qty?: number
+  qualified_qty?: number
+  work_type?: 'normal' | 'rework' | 'scrap'
+  batch_no?: string | null
+}
+
 /** POST .../report 的 data（契约 2 + issue #4733 只加键） */
 export interface ReportResult {
   operation_id: string
@@ -507,7 +518,7 @@ export async function completeByScan(
   token: string,
   operationId: string,
   requestId?: string,
-  payload?: ReportPayload,
+  payload?: ScanCompletePayload,
   selection?: ScanSelection | null,
 ): Promise<ProductionResponse<ScanCompleteResult>> {
   const body: Record<string, unknown> = { token, operation_id: operationId }
@@ -515,6 +526,10 @@ export async function completeByScan(
     body.qty = payload.qty
     body.qualified_qty = payload.qualified_qty
     body.work_type = payload.work_type
+    // 裁剪批次（issue #7647）：只在工人 / 派工确认到批次时带；其余工序一个字节都不多
+    if (typeof payload.batch_no === 'string' && payload.batch_no.trim() !== '') {
+      body.batch_no = payload.batch_no.trim()
+    }
   }
   // 🔴 旧码收口（issue #7812，与 H5 `api.mjs::completeByScan` 同口径）：只在「套 + 部位」都齐时带
   if (selection?.setId && selection?.orderItemId) {

@@ -431,8 +431,9 @@ class WorkerCuttingHeightNullProductIdTest {
                                 + "2026-10-25（issue #7568）：建单补 SKU 归属校验后下移 15 行（187→202），判定依据未变")),
                 // ── 存量：读法本身与表可变性无关（getOrDefault / containsKey） ──
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/DailyBriefingService.java|skusByProduct",
-                        new IndexSite("skusByProduct", "costSkusByProduct", "line.getProductId()", "line.getProductId()", 1053,
-                                Verdict.READ_IS_NULL_TOLERANT, "getOrDefault(line.getProductId(), List.of()) ⇒ 空键安全")),
+                        new IndexSite("skusByProduct", "costSkusByProduct", "line.getProductId()", "line.getProductId()", 1054,
+                                Verdict.READ_IS_NULL_TOLERANT, "getOrDefault(line.getProductId(), List.of()) ⇒ 空键安全。"
+                                + "2026-12-19（issue #10182）：订单作废读面过滤新增一行（1053→1054），判定未变")),
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/FinanceService.java|refundMap",
                         new IndexSite("refundMap", "sumRefundByOrder", "o.getId()", "o.getId()", 323,
                                 Verdict.KEY_PROVABLY_NON_NULL,
@@ -445,7 +446,7 @@ class WorkerCuttingHeightNullProductIdTest {
                                 Verdict.READ_IS_NULL_TOLERANT, "getOrDefault(c.getId(), 0L) ⇒ 空键安全")),
                 // ── 存量：get + 可能为 null 的键 ⇒ 由调用点显式短路（本包不改这些文件，仅登记） ──
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionScanService.java|specByItemId",
-                        new IndexSite("specByItemId", "specByItemIdOf", "op.getOrderItemId()", "op.getOrderItemId()", 770,
+                        new IndexSite("specByItemId", "specByItemIdOf", "op.getOrderItemId()", "op.getOrderItemId()", 773,
                                 Verdict.KEY_NULLABLE,
                                 "调用点已 `specByItemId == null ? null : ...get(op.getOrderItemId())` 短路"
                                         + "（2026-10-24 / issue #7647：`resolve()` 追加批次三键后行号 594→603，判定未变）"
@@ -467,7 +468,9 @@ class WorkerCuttingHeightNullProductIdTest {
                                         // 2026-12-17 / issue #10022：删掉 onlyOperationPositions（展示全量工序），
                                         // 行号 749→750，判定（KEY_NULLABLE + 调用点短路）未变 ⇒ 只更行号。
                                         + "（2026-12-14 / issue #9851：去 seq 后行号 759→749）"
-                                        + "（2026-12-17 / issue #10022：删 onlyOperationPositions 后行号 749→750）")),
+                                        + "（2026-12-17 / issue #10022：删 onlyOperationPositions 后行号 749→750）"
+                                        // 2026-12-19 / issue #10182：订单作废读面过滤新增三行，行号 770→773，判定未变 ⇒ 只更行号。
+                                        + "（2026-12-19 / issue #10182：订单作废过滤后行号 770→773）")),
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java|itemGroupKey",
                         new IndexSite("itemGroupKey", "itemIdToGroupKey", "itemGroupKey.get(spec.orderItemId())",
                                 "spec.orderItemId()", 289,

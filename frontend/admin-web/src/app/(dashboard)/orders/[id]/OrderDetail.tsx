@@ -21,7 +21,7 @@ import { Button, Loading, Modal, PageHeader, StatusBadge } from '@/components/ui
 import ListLoadError from '@/components/common/ListLoadError'
 // 订单状态 chip 的单一真值（issue #8838：可操作区域卡头显示当前状态，与列表页同一口径）
 import { chipToneClasses, orderStatusChipFor } from '@/lib/status-chip'
-import { OrderProgressSteps, CloseOrderModal, LogisticsForm, RefundOrderModal, ProcessingOrderBlock, QuotationDoc, SalesDoc, ProcessingDoc, OrderUrgencyPanel, EditOrderContentModal, PrintDocPreview } from '@/components/orders'
+import { OrderProgressSteps, CloseOrderModal, VoidOrderModal, LogisticsForm, RefundOrderModal, ProcessingOrderBlock, QuotationDoc, SalesDoc, ProcessingDoc, OrderUrgencyPanel, EditOrderContentModal, PrintDocPreview } from '@/components/orders'
 import { PRINT_TARGET_SPECS, printTargetTitle, usePrintBatch, usePrintDoc, type PrintTarget } from '@/lib/print-doc'
 import type { PrintMediaId } from '@/lib/print-media'
 import { SALES_PRINT_MEDIA_CHOICES, readSalesPrintMedia, saveSalesPrintMedia } from '@/lib/sales-print-media'
@@ -46,6 +46,7 @@ import { sendLocalPrint } from '@/lib/local-print-agent'
 import { toWashLabelInputs } from '@/lib/wash-label-content'
 import { useCompanyName } from '@/lib/use-company-name'
 import { usePermission } from '@/lib/permission'
+import { useAuthStore } from '@/store/auth'
 // 「发货前要不要作业」的唯一读点 + 按型分岔的引导句（issue #7079 第 5 包）
 import { WORK_ORDER_NEEDED_COPY, orderKindOf, workOrderKindOf } from '@/lib/processing-order'
 // 费用构成（issue #5843）：详情页原先只算商品金额，与页脚订单级总额（**含**加工费）对不上
@@ -152,6 +153,10 @@ export default function OrderDetailPage() {
   const [shipmentsReadError, setShipmentsReadError] = useState(false)
   const [closeModalOpen, setCloseModalOpen] = useState(false)
   const [closeSubmitting, setCloseSubmitting] = useState(false)
+  // 订单作废（issue #10182）：仅管理员（服务端能力位 voidOrder）可见/可用
+  const [voidModalOpen, setVoidModalOpen] = useState(false)
+  const [voidSubmitting, setVoidSubmitting] = useState(false)
+  const canVoidOrder = useAuthStore((s) => s.user?.capabilities?.voidOrder) === true
 
   // 加工单（ProcessingOrderBlock 经 onStatusChange 上报；issue #3889 发货入口守卫用）
   const [processingOrder, setProcessingOrder] = useState<ProcessingOrder | null>(null)
@@ -587,6 +592,22 @@ export default function OrderDetailPage() {
     }
   }
 
+  // 订单作废（issue #10182）：取消订单并作废加工单/计件工资等衍生数据（只标记不删除）
+  const handleConfirmVoid = async (reason: string) => {
+    if (!order) return
+    setVoidSubmitting(true)
+    try {
+      await orderApi.voidOrder(order.id, { reason })
+      toast.success('订单已作废')
+      setVoidModalOpen(false)
+      loadOrder()
+    } catch (e) {
+      toastRequestError(e, '作废订单失败')
+    } finally {
+      setVoidSubmitting(false)
+    }
+  }
+
   // 确认付款
   const handleConfirmPayment = async () => {
     if (!order) return
@@ -745,6 +766,8 @@ export default function OrderDetailPage() {
       <OperationSection
         order={order}
         processingOrder={processingOrder}
+        canVoidOrder={canVoidOrder}
+        onVoid={() => setVoidModalOpen(true)}
         onClose={() => setCloseModalOpen(true)}
         onEditContent={() => setEditContentOpen(true)}
         onShip={() => router.push(`/orders/${order.id}/ship`)}
@@ -1022,6 +1045,14 @@ export default function OrderDetailPage() {
         />
       )}
 
+      {/* 订单作废弹窗（issue #10182，管理员专用） */}
+      <VoidOrderModal
+        open={voidModalOpen}
+        onClose={() => setVoidModalOpen(false)}
+        onConfirm={handleConfirmVoid}
+        loading={voidSubmitting}
+      />
+
       {/* 关闭订单弹窗 */}
       <CloseOrderModal
         open={closeModalOpen}
@@ -1160,6 +1191,9 @@ interface OperationSectionProps {
   order: Order
   /** 加工单（ProcessingOrderBlock 上报；null = 无加工单/未生成/查询失败） */
   processingOrder: ProcessingOrder | null
+  /** 是否展示「作废订单」（服务端能力位 voidOrder，仅管理员） */
+  canVoidOrder: boolean
+  onVoid: () => void
   onClose: () => void
   /** 修改订单内容（issue #5842）—— **只在「待付款」分支渲染入口**（见本组件的 pending 段） */
   onEditContent: () => void
@@ -1185,6 +1219,8 @@ interface OperationSectionProps {
 function OperationSection({
   order,
   processingOrder,
+  canVoidOrder,
+  onVoid,
   onClose,
   onEditContent,
   onShip,
@@ -1281,6 +1317,16 @@ function OperationSection({
           退款
         </Button>
       )}
+      {canVoidOrder && status !== 'closed' && status !== 'refund' && (
+        <Button
+          variant="secondary"
+          data-testid="void-order-entry"
+          onClick={onVoid}
+          className="w-full text-red-600"
+        >
+          作废订单
+        </Button>
+      )}
     </>
   )
 
@@ -1353,9 +1399,20 @@ function OperationSection({
 
       {status === 'closed' && (
         <div>
-          <div className="mb-2 text-2xl font-semibold text-neutral-700">已关闭</div>
-          {order.closeReason && (
-            <div className="text-sm text-neutral-500">关闭原因：{order.closeReason}</div>
+          <div className="mb-2 text-2xl font-semibold text-neutral-700">
+            {order.voidedAt ? '已作废' : '已关闭'}
+          </div>
+          {order.voidedAt ? (
+            <div className="space-y-1 text-sm text-neutral-500">
+              {order.voidReason && <div>作废原因：{order.voidReason}</div>}
+              <div>
+                作废时间：<DateTimeCell value={order.voidedAt} />
+              </div>
+            </div>
+          ) : (
+            order.closeReason && (
+              <div className="text-sm text-neutral-500">关闭原因：{order.closeReason}</div>
+            )
           )}
         </div>
       )}

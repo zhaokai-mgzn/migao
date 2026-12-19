@@ -4146,7 +4146,7 @@ cases:
       - "判据 11·**系统识别常态可见；人工加 / 改本期隐藏**（2026-09-29 新增；🔴 2026-09-30 第四批**改判**）：`craft-plan-edit` 处于**收起态**时，`auto-detected-features` 依然渲染（用户裁定「这两部分应该合并到用料与规格那里」）；而 `craft-plan-manual`（拼接档位 + 人工加接高 / 接宽）本期**隐藏** —— 形态 = `hidden`（`display:none`：屏幕与无障碍树上都不存在，**不是**「藏在折叠里还能展开」），**节点仍在 DOM**（11 条既有页面判据一条不降，铁律 8）；反向自证：同一收起态下 `craft-select-cutting-mode` **不在**（工艺参数下拉仍归「改工艺参数」这一层）。红证：① 去掉 `hidden`（入口重新露面）⇒ 第 1 条断言红；② 整块删掉（把接高 / 拼次 / 项级来源 / 引擎拒绝态那 11 条判据连根拔了）⇒ 第 2 条红。**旧口径留档（不再生效）**：`craft-plan-manual` 常态可见（2026-09-29 裁定）。重新启用 = `page.tsx::SHOW_MANUAL_OVERRIDES` 置 `true` 并同批改回本判据。"
       - "判据 12·**用料方案给结论句 + 逐项白话**（2026-09-29 第三次新增）：`craft-plan-headline` 一句话回答「到底要不要」（不要拼接 / 接高 / 接宽 ⇒ 逐字「整幅裁：不用拼接、不用接高接宽」；需要时 = 「需要：分 2 幅、拼2次、接高 0.05 米」）；`craft-plan-items` 逐项白话（工艺 / 门幅 / **分幅 整幅（不分幅）** / 拼接 不拼接 / 接高 不需要 / 接宽 不需要 —— 不再出现 `—` 与「（系统推导）」）；**已退场**：块级 `craft-plan-source`（来源汇总）与常态的 `craft-plan-mode-source` / `craft-plan-*-source`；**人工改过的那一项**仍标「（人工）」（issue #5287 ①b 的甲口径**收窄不取消**：判据要的是可归属，不是常显）。红证：把结论句删掉 ⇒ 判据 12 红；把「（人工）」标注删掉 ⇒「逐项归属」用例红。"
       - "判据 13·**工艺参数五组 = 原生下拉**（2026-09-29 第三次新增）：加工类型 / 打开方式 / 款式 / 用料公式 / 是否对花（以及条件出现的「档位」）由多行 chips 改**一行五个原生下拉**（`craft-select-*`，用户口径「这部分的控件和设计也比较占空间」）。**语义一条都没放宽**：三态字段（是否对花）仍是三档（未指定 / 是 / 否，`optionLabels` 逐字断言）；加工类型的「自动」标记 `cutting-mode-auto` 保留；选中态由 `<select>` 承载（判据从「一击即中」迁移为「**改一次即生效**」）。承载测试 = frontend/admin-web/tests/unit/components/OrderCraftFields.test.tsx + 四个页面测试的 `pickChip` 助手（dual-mode：下拉优先、页面侧 chips 组仍走 radiogroup）。"
-      - "判据 14·**费用明细 = 底部吸底汇总条**（2026-09-29 第三次新增）：主区改**单列全宽**（商品列表不再被右栏挤窄）；费用明细常态只占**一行**（`fee-summary-bar`：合计 `fee-summary-total` + 未定价提示 + 提交 / 取消），点 `fee-detail-toggle`（`aria-expanded`）才展开 `fee-detail-panel`（逐行构成 / 优惠 / 实收款，内部 `max-h-[60vh]` 自滚）。红证：把明细默认改成展开 ⇒ 用户口径的「占很大一块区域」原地复发（判据 14 的「常态一行」断言红）。 ｜ 🔴 2026-12-19（issue #10170）版式改判：≥xl 恢复**两栏**（左 = 商品信息 + 加急/到货日、右 = 收货信息；去掉固定 max-w-[1280px] 居中窄栏），用户逐字「如果是大屏，那应该做响应式的自动填充满吧？」；本判据的「费用明细 = 底部吸底条、常态一行、明细内部自滚」**一字不放宽**。新判据 = UI-161。"
+      - "判据 14·**费用明细 = 底部吸底汇总条**（2026-09-29 第三次新增）：主区改**单列全宽**（商品列表不再被右栏挤窄）；费用明细常态只占**一行**（`fee-summary-bar`：合计 `fee-summary-total` + 未定价提示 + 提交 / 取消），点 `fee-detail-toggle`（`aria-expanded`）才展开 `fee-detail-panel`（逐行构成 / 优惠 / 实收款，内部 `max-h-[60vh]` 自滚）。红证：把明细默认改成展开 ⇒ 用户口径的「占很大一块区域」原地复发（判据 14 的「常态一行」断言红）。 ｜ 🔴 2026-12-19（issue #10170）版式改判：≥xl 恢复**两栏**（左 = 商品信息 + 加急/到货日、右 = 收货信息；去掉固定 max-w-[1280px] 居中窄栏），用户逐字「如果是大屏，那应该做响应式的自动填充满吧？」；🔴 2026-12-19 再次改判（issue #10189）：用户反馈两栏把「工艺规格 / 加工项」压挤，建议把收货信息置顶、改回上下区块 ⇒ 新增订单主区取消左右分栏，顺序 = 收货信息 → 商品信息 → 加急 / 到货日；1440×700 首屏只要求收货信息+商品信息完整可见（用户逐字「只要收货信息+商品信息两个模块能一屏展示也可以」），加急可滚动到下方；本判据的「费用明细 = 底部吸底条、常态一行、明细内部自滚」**一字不放宽**。新判据 = UI-161 / UI-162。"
       - "判据 15·**收货信息以「选客户」为主路径**（2026-09-29 第三次新增）：标题行是**主按钮**「选择客户」+ 提示「选客户自动带出姓名 / 电话 / 地址 / 常用物流」；「常用物流 / 快递」与「常用物流公司」收进 `logistics-section` **折叠**（默认收起；真浏览器判据先展开再断言两个控件可见 —— 同一份断言，只多一步展开）；姓名 / 电话 / 地址三格保留在卡内（**新增客户 / 无档案时的兜底**，也是识别预填的落点）。⚠️ 口径不变：「未指定」是真值（不编造「快递」，#4419）；物流词表唯一真值仍在 `lib/logistics.ts`。"
       - "判据 16·**门幅依据与算料同一份用料口径 + 降级提示说人话**（2026-09-30 现取；来源 = 用户「你应该能通过多模态识别能力自己验证一轮吧？」后的多模态复核）：① 门幅方案请求（`doorWidthPlanApi.preview`）必须与算料请求（`craftCalcApi.preview`）带**同一份**用料口径键（`formula` / `craft` / `mounting` / `craft_tier`），且**不再**塞常量 `fullness` —— 修前线上实测**同屏两个数**：门幅依据「用料 6.4 米」（倍数法 2×3.2）vs 公式 / 摘要 / 算料「6.3 米」（韩褶公式 0.25×24+0.3）；② `craft-plan-unavailable` 文案不得出现内部字段名（`data.plan`）、不得说「服务未就绪」（真实原因常是规格 / 颜色还没选），且给出可行动指引；③ 后端 `backend/ai-agent-service/app/tools/curtain_calc.py` 的 **f-string 文案**不得含 markdown 强调（`**` —— 下单页按纯文本渲染 ⇒ 商家看到裸星号；修前现取 19 处 / 修后 0）。执行点 = `frontend/admin-web/tests/unit/pages/orders-new-plan.test.tsx`（判据 9 / 10）+ `backend/ai-agent-service/tests/test_craft_calc_copy_has_no_markdown.py`。红证：移除 `params.formula = calc.formula` ⇒ 判据 9 红（已实跑，1 failed / 42 skipped）。"
       - "判据 17·**组级输入行 = 售卖形态 + 帘体 + 净尺寸**（2026-09-30 第四批新增）：三者同处 `group-input-row` 一个行容器（`data-testid` 归属断言，不是「都在页面上」）；净尺寸两格 `size-row` + `窗宽 (米)` / `窗高 (米)` 两个输入框也在该容器内；净尺寸那句长说明进 `title`（悬浮可见，不占版面）。红证：把净尺寸放回独立卡片（改前形态）⇒ `group-input-row` 不含 `size-row` ⇒ 红（已实跑，单点变异 1 failed / 17 skipped）。"
@@ -5086,6 +5086,43 @@ cases:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/shipment/ShipmentNoticeNotifierTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/SmsServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  # ==========================================================================
+  # OR-078（issue #10182，用户需求）：管理员订单作废 —— 取消订单并作废加工单 / 计件工资等衍生数据（只标记不删除）
+  # ==========================================================================
+  - id: OR-078
+    legacy_id: ""
+    title: "订单作废（issue #10182）：仅管理员可操作；取消订单并给加工单/报工/质检/返工/计件结算打作废标记（不删除）；作废数据只展示，不参与任何计算/衍生/操作"
+    domains:
+      - order
+      - backend
+      - frontend
+    tier: normal
+    tags:
+      - order
+      - void
+      - admin-only
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "加一个订单作废的功能，只有管理员可以操作，这个功能用来取消订单，并且废除加工单，计件工资等订单相关的衍生数据，这些数据都打上作废标记，不要删除"
+      - "作废数据展示即可，不能参与真实业务计算和衍生，操作等一切事物"
+    expectations: []
+    precondition: "[backend-contract] 纯后端 + 页面入口用例：前置 = 管理员权限集合（AdminGate 三码全持或 '*' 通配）由单测显式构造；非管理员/缺原因/已取消订单由 OrderVoidServiceTest 逐条判红。"
+    data_checks:
+      - "判据 1·仅管理员：`OrderVoidService.voidOrder` 以 `AdminGate.hasAllAdminPermissionCodes(roleService.getUserPermissions(actorId))` 判定，非管理员抛 PermissionDeniedException 且零写入；`/api/auth/me` 的 `capabilities.voidOrder` 同源，端侧只消费布尔位。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderVoidServiceTest.java 的 nonAdminIsRejected。"
+      - "判据 2·只标记不删除：订单置 cancelled + voided_at/voided_by/void_reason；加工单置 cancelled（含 cancelled_at/cancelled_reason）并落 void 三列；套/工序实例/报工/质检/返工/受影响计件结算单一并落作废标记；全程无 deleteById。执行点 = 同文件 adminVoidMarksEverythingWithoutDeleting。"
+      - "判据 3·作废数据不参与计算/操作：计件报表/工人计件/订单计件/返工/质量成本/打包授权/质检/进度/待办/卡点等读面按 voided_at IS NULL 过滤；已作废订单的写操作（改内容/删单/跟进/加急/备注）一律 422「订单已作废，仅供查看」。"
+      - "判据 4·重复作废 409、原因必填 422；作废前库存/财务逆操作（已扣库存的订单回补库存并记退款流水）与批次库存回补只做一次。"
+    skip_reason: "[backend-contract] 无 LLM 写路径（订单作废是管理员后台动作，不经生意管家 Agent 工具）；由 admin-api 单测 + 前端组件单测执行"
+    merge_log: "2026-12-19 新增（issue #10182）：管理员订单作废（取消订单 + 加工单/计件工资等衍生数据只标记不删除）；作废数据仅展示，不参与计算/衍生/操作。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderVoidServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionPieceworkSummaryTest.java"
       ci:
         - pr-check.yml
       verifies: []

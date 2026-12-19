@@ -100,7 +100,7 @@ def _mapping_of(sql: str) -> dict:
     return maps[0]
 
 
-def test_v250_resync_mapping_matches_v249_and_java_truth_source():
+def test_v251_resync_mapping_matches_v249_and_java_truth_source():
     migration = REPO / "backend/admin-api/src/main/resources/db/migration"
     java = (JAVA / "service/ProductionOperationQueryService.java").read_text(encoding="utf-8")
     pairs = dict(re.findall(
@@ -111,5 +111,5 @@ def test_v250_resync_mapping_matches_v249_and_java_truth_source():
         java[java.index("private static Map<String, String> withSheerVariants("):]))
     expected = {**pairs, **sheer}
     v249 = _mapping_of((migration / "V249__expand_operation_definitions.sql").read_text(encoding="utf-8"))
-    v250 = _mapping_of((migration / "V250__resync_operation_definitions.sql").read_text(encoding="utf-8"))
+    v250 = _mapping_of((migration / "V251__resync_operation_definitions.sql").read_text(encoding="utf-8"))
     assert v249 == expected and v250 == expected
