@@ -232,6 +232,27 @@ describe('⑥ 未登录 ⇒ 没有任何动作', () => {
   })
 })
 
+describe('⑦ 质检页视觉重做（issue #10139）', () => {
+  test('状态徽标按服务端状态带颜色档类名；记录区有独立标题', async () => {
+    mockResolve.mockResolvedValue({ success: true, data: READY })
+    mockQuality.mockResolvedValue({
+      success: true,
+      data: {
+        order_item_id: 'item-3',
+        latest: { result: 'rework' },
+        records: [{ result: 'rework', reason_label: '布面污渍', inspected_at: '2026-12-19 09:30' }],
+      },
+    })
+    await mountLoggedIn()
+    await scanByManual('JG-001')
+
+    const state = await screen.findByTestId('worker-quality-state')
+    expect(state.className).toContain('worker-quality__state--warn')
+    expect(screen.getByText('检查记录')).toBeTruthy()
+    expect(screen.getByTestId('worker-quality-records').textContent).toContain('布面污渍')
+  })
+})
+
 describe('源码：只读面（出现写入口即红）', () => {
   test('页面与它的服务都不出现质检 / 报工的写调用', () => {
     const stripComments = (raw: string) =>

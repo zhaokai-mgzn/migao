@@ -1,5 +1,13 @@
 # 变更日志
 
+### 工人报工页权限收口 + 小程序补齐返工记录/报返工 + 质检页重做（2026-12-19，issue #10139）
+
+- **成品入库卡 / 打印入库标签只给打包工序工人**：服务端扫码视图仅在工人绑定工序含打包或本加工单做过打包报工时下发 `finished_inbound`；下料等其它工人扫到已入库件不再看到成品入库卡与打印按钮。「本套工序 · 共 N 道」保持全员全量可见（不做权限管控）。
+- **小程序报工页补齐手持标签机已有能力**：顶部增加「返工记录」入口（按工人档案 `rework` 页面键显隐）与「报返工」动作（任一工序工人、已定位到件即可报；本件有未完结返工单时显示「返工处理中」）；新增本件返工记录区块与提交表单，写端点复用既有 `POST /api/worker/production/rework`。
+- **质检模块权限收口**：`inspect`（质检）是逐人授予的能力页，小程序菜单在页面集为空 / 读不到时不再 fail-open 放出「质检记录」入口；只有档案显式勾选质检的工人才看得到。
+- **质检页视觉重做**：状态徽标按正常 / 待复检 / 已判报废 / 未读到分色，记录改为独立卡片列表，动作区与空态重排。
+- 判据：`ProductionScanServiceTest`（非打包工人 `finished_inbound` 为 null、本套工序仍可见）、`FinishedWashLabelTest::isPackWorkerByBindingOrPackLog`、`worker-report-page.test.tsx`（返工入口/记录/提交）、`report-state.test.ts`（件级返工判据）、`worker-home-menu.test.tsx`（质检不 fail-open）、`worker-quality-page.test.tsx`。
+
 ### 用料缺口视图恢复可用（2026-12-19，issue #10127）
 
 - 生产 `GET /api/admin/materials/shortage` 恒 500（把 `statuses.toArray()` 当 varargs 的单个实参 ⇒ PostgreSQL `Cannot cast an instance of [Ljava.lang.Object; to type Types.ARRAY`），管理端「缺料风险」页整页显示「加载失败：服务器内部错误」。

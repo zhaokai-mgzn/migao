@@ -173,6 +173,92 @@ export interface ReportView {
   set_completed?: boolean | null
   /** 成品入库块（issue #8287；服务端注入，端侧只渲染） */
   finished_inbound?: FinishedInboundView | null
+  /** 本件返工记录（issue #7973 / #10139；服务端 `rework_records`，键缺失 ⇒ 不渲染区块） */
+  rework_records?: ReworkRecord[] | null
+}
+
+/**
+ * 一件成品帘的返工记录（服务端 `ProductionReworkService#pieceRecords` 的字段；缺值不编造）。
+ * 字段名与 H5 `render.mjs` 的 `reworkRecordView` 消费的是同一份响应。
+ */
+export interface ReworkRecord {
+  rework_no?: string | null
+  operation_name?: string | null
+  logical_name?: string | null
+  qty?: number | string | null
+  reason?: string | null
+  /** draft 待处理 / in_progress 处理中 / done 已完成 / cancelled 已取消 */
+  status?: string | null
+  worker_name?: string | null
+  created_at?: string | null
+  position_name?: string | null
+}
+
+/** 返工单状态的人话（与 H5 `REWORK_STATUS_LABELS` 逐字同名）。 */
+export const REWORK_STATUS_LABELS: Record<string, string> = {
+  draft: '待处理',
+  in_progress: '处理中',
+  done: '已完成',
+  cancelled: '已取消',
+}
+
+/** 本件返工记录（服务端没给这个键 ⇒ 空数组，但页面用 `hasReworkRecords` 区分「没这个键」）。 */
+export function reworkRecords(view: ReportView | null | undefined): ReworkRecord[] {
+  return Array.isArray(view?.rework_records) ? (view?.rework_records ?? []) : []
+}
+
+/** 后端是否下发了 `rework_records` 键（旧后端 / 未接线 ⇒ 不摆空壳，不谎报「没有返工」）。 */
+export function hasReworkRecords(view: ReportView | null | undefined): boolean {
+  return Array.isArray(view?.rework_records)
+}
+
+/** 未完结返工单（draft / in_progress）：处理完之前不能再报返工（件级闭环，issue #7973）。 */
+export function openReworkRecord(view: ReportView | null | undefined): ReworkRecord | null {
+  return reworkRecords(view).find((row) => row?.status === 'draft' || row?.status === 'in_progress') ?? null
+}
+
+/** 这一屏是否定位到具体一件（水洗唛部位码 / 旧码选完套 + 部位）。 */
+export function reworkLocated(view: ReportView | null | undefined): boolean {
+  const itemId = view?.position?.order_item_id
+  return typeof itemId === 'string' && itemId.trim() !== ''
+}
+
+/** 报返工入口能不能点：定位到一件 + 本件没有未完结返工单（任一工序工人可报，不看页面键）。 */
+export function canReportRework(view: ReportView | null | undefined): boolean {
+  return reworkLocated(view) && openReworkRecord(view) === null
+}
+
+export interface ReworkRecordRow {
+  key: string
+  title: string
+  time: string
+  reason: string | null
+  meta: string | null
+}
+
+/** 返工记录 → 屏上每行（顺序 = 服务端下发顺序，最新在前；端侧不排序、不聚合）。 */
+export function reworkRecordRows(records: ReworkRecord[] | null | undefined): ReworkRecordRow[] {
+  return (Array.isArray(records) ? records : []).map((row, index) => {
+    const name = (String(row?.logical_name ?? '').trim() || String(row?.operation_name ?? '').trim())
+    const rawQty = row?.qty
+    const qty = rawQty === null || rawQty === undefined || rawQty === ''
+      ? ''
+      : (Number.isFinite(Number(rawQty)) ? String(Number(rawQty)) : '')
+    const rawTime = String(row?.created_at ?? '').trim()
+    const time = rawTime.length >= 16 ? rawTime.slice(0, 16).replace('T', ' ') : ''
+    const reason = String(row?.reason ?? '').trim()
+    const no = String(row?.rework_no ?? '').trim()
+    const who = String(row?.worker_name ?? '').trim()
+    const status = REWORK_STATUS_LABELS[String(row?.status ?? '')] ?? ''
+    const meta = [no ? `返工单 ${no}` : '', who, status].filter((part) => part !== '').join(' · ')
+    return {
+      key: `${String(row?.created_at ?? '')}-${index}`,
+      title: name ? `${name}${qty ? ` ×${qty}` : ''}` : '返工',
+      time,
+      reason: reason === '' ? null : reason,
+      meta: meta === '' ? null : meta,
+    }
+  })
 }
 
 /** 本页状态。 */
