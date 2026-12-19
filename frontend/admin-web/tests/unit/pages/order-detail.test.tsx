@@ -1912,6 +1912,18 @@ describe('OrderDetailPage', () => {
       await waitFor(() => expect(mockVoidOrder).toHaveBeenCalledWith('test-order-123', { reason: '录错单' }))
     })
 
+    it('已作废订单详情只读：不再渲染加急/到货日写控件（issue #10200）', async () => {
+      authMock.state.user.capabilities = { voidOrder: true }
+      mockGetOrder.mockResolvedValue({
+        data: { data: { ...mockOrder, status: 'cancelled', voidedAt: '2026-12-20T00:51:09+08:00', voidReason: '录错单', closeReason: '录错单' } },
+      })
+      render(<OrderDetailPage />)
+
+      expect(await screen.findByText('已作废')).toBeInTheDocument()
+      expect(screen.queryByTestId('order-urgency-panel')).toBeNull()
+      expect(screen.getByText(/已作废，仅供查看/)).toBeInTheDocument()
+    })
+
     it('非管理员看不到「作废订单」入口（capabilities.voidOrder=false）', async () => {
       authMock.state.user.capabilities = { voidOrder: false }
       mockGetOrder.mockResolvedValue({

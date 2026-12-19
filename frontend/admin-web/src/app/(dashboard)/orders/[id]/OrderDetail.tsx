@@ -1424,9 +1424,15 @@ function OperationSection({
       {/* 加急 / 要求到货日（issue #5177）：2026-11-09 用户口径 —— 从「基础信息」上收页面顶部，
           与「订单操作」合并为同一个模块。读写口径不变（PUT /api/admin/orders/{id}/urgency）；
           保存成功后父级 loadOrder 重新拉单，徽标刷新为服务端真值。 */}
-      <div className="mt-5 border-t border-neutral-100 pt-4">
-        <OrderUrgencyPanel order={order} onChanged={onUrgencyChanged} />
-      </div>
+      {order.voidedAt ? (
+        <div className="mt-5 border-t border-neutral-100 pt-4 text-sm text-neutral-500">
+          加急：{order.isUrgent ? '是' : '否'} · 要求到货日：{order.requiredDeliveryDate || '未指定'}（已作废，仅供查看）
+        </div>
+      ) : (
+        <div className="mt-5 border-t border-neutral-100 pt-4">
+          <OrderUrgencyPanel order={order} onChanged={onUrgencyChanged} />
+        </div>
+      )}
     </SectionCard>
   )
 }
