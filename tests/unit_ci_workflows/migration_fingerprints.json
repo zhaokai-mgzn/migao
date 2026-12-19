@@ -240,8 +240,9 @@
     "V243__rbac_v2_order_permissions.sql": "sha256:3814f43499bac5d1d90c175ea528aabd4dec23c88f80c2dfb076c64d65591009",
     "V244__rbac_v2_module_permissions.sql": "sha256:9c94a15f0ddbbe39a8f36a21cc47a7b276a0d463ff136014a4ed3b5a80bc2ac6",
     "V245__drop_stale_finished_goods_bin_unique_index.sql": "sha256:e1f16ba16f9af29120d2889ef72db692038e37608c749014f8ba3957ce2084c1",
-    "schema.sql": "sha256:cd61f327ed3edac6a3597568c2a0830ec12628f59274f318afbd6b88ec9efd3f",
     "V246__add_processing_order_outbound_completed.sql": "sha256:54f81b0aff06b932c6745abe5f751292f204327d36932a4942c9561e79654f0e",
-    "V247__add_work_log_cutting_batch_audit.sql": "sha256:da9d792343e6c2ec2c1f87bd621a58f05c74536f9f381ce924ae450f56546a7c"
+    "V247__add_work_log_cutting_batch_audit.sql": "sha256:da9d792343e6c2ec2c1f87bd621a58f05c74536f9f381ce924ae450f56546a7c",
+    "V248__print_station_jobs_allow_local_pages.sql": "sha256:2d1c4ce32018290a43ac7e9d24881af93fda87193a9d74585b59eedd2869a84c",
+    "schema.sql": "sha256:cd61f327ed3edac6a3597568c2a0830ec12628f59274f318afbd6b88ec9efd3f"
   }
 }

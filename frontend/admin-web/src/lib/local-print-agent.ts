@@ -35,7 +35,6 @@ export async function fetchLocalPrinters(timeoutMs = PROBE_TIMEOUT_MS): Promise<
   try {
     const res = await fetch(`${LOCAL_PRINT_AGENT_ORIGIN}/printers`, {
       method: 'GET',
-      headers: { 'X-Migao-Local': '1' },
       signal: controller.signal,
     })
     if (!res.ok) return []
@@ -56,7 +55,7 @@ export async function sendLocalPrint(
   try {
     const res = await fetch(`${LOCAL_PRINT_AGENT_ORIGIN}/print`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Migao-Local': '1' },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url, printerName }),
     })
     if (!res.ok) return { ok: false, error: `本机打印服务返回 ${res.status}` }

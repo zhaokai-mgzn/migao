@@ -1321,6 +1321,14 @@
       "form": "setStatus",
       "params": "PrintStation station, Long jobId, AgentJobResultRequest request",
       "anchor": ".setStatus(PrintStationJob.STATUS_PRINTING); job.setPrintingAt(now); }"
+    },
+    {
+      "table": "print_station_jobs",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/PrintStationJobService.java",
+      "symbol": "createLocalPrintPage",
+      "form": "builder",
+      "params": "Long tenantId, String createdBy, CreateLocalPrintPageRequest request",
+      "anchor": "PrintStationJob.builder() .tenantId(tenantId) .stationId(null) .printerN"
     }
   ],
   "bare_literal_baseline": {
