@@ -1,4 +1,4 @@
-// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078, BM-080
+// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078, BM-080, BM-081
 /**
  * 工人**扫码报工页**判据（issue #7812 P2a；页面 = `src/pages/worker/report/index.tsx`）。
  *
@@ -662,7 +662,7 @@ describe('扫码报工页（issue #7812）', () => {
     expect(text).not.toContain('未定价')
   })
 
-  it('⑪ 报工成功 ⇒ 大号成功卡：本笔是什么 / 记在谁名下 / 服务端给的下一道', async () => {
+  it('⑪ 报工成功 ⇒ 大号成功卡：本笔是什么 / 记在谁名下；不再自造「下一道」', async () => {
     await bootLoggedIn()
     mockResolve.mockResolvedValue({ success: true, data: MAIN_VIEW })
     await scanByManual('ab12cd34')
@@ -679,8 +679,8 @@ describe('扫码报工页（issue #7812）', () => {
     expect(text).toContain('车被')
     expect(text).toContain('11')
     expect(text).toContain('张三') // 记在谁名下（服务端身份）
-    expect(text).toContain('定型') // 下一道只来自服务端回执
-    expect(screen.getByTestId('worker-report-success-next').textContent).toContain('下一道：定型')
+    expect(text).not.toContain('下一道')
+    expect(screen.queryByTestId('worker-report-success-next')).toBeNull()
     // 第二提示（toast）也说成功
     expect(Taro.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: '报工成功' }))
   })
@@ -896,6 +896,37 @@ describe('扫码即自动报工（issue #10197，对齐终端 H5 #7845）', () =
     expect(await screen.findByTestId('worker-report-no-operation')).toBeTruthy()
     expect(mockComplete).not.toHaveBeenCalled()
     expect(screen.queryByTestId('worker-report-submit')).toBeNull()
+  })
+
+  it('⑭-e 绑定工序自动报工成功、无下一道 ⇒ 说「已经做完」，无报工按钮 / 无下一道提示', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: {
+        ...BOUND_VIEW,
+        operation: { ...BOUND_VIEW.operation!, logical_name: '车被', determined_by: 'worker' },
+        worker_operations: ['车被'],
+        worker_operation_state: null,
+      },
+    })
+    mockComplete.mockResolvedValue({
+      success: true,
+      data: {
+        next_operation: null,
+        next_alternatives: [],
+        set_completed: false,
+        set_progress: { done: 2, total: 3 },
+      },
+    })
+    await scanByManual('ab12cd34')
+
+    await waitFor(() => expect(mockComplete).toHaveBeenCalledTimes(1))
+    expect(await screen.findByTestId('worker-report-success')).toBeTruthy()
+    const noop = screen.getByTestId('worker-report-no-operation').textContent ?? ''
+    expect(noop).toContain('本件的这道已经做完')
+    expect(noop).not.toContain('没有可报')
+    expect(screen.queryByTestId('worker-report-submit')).toBeNull()
+    expect(screen.queryByTestId('worker-report-success-next')).toBeNull()
   })
 
   it('⑭-c 裁剪批次缺失 ⇒ 零自动写 + 按钮禁用；填上批次后可手点且请求体带 batch_no', async () => {

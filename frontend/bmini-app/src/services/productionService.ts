@@ -343,6 +343,10 @@ export interface ScanCompleteResult extends ReportResult {
   next_operation?: ScanOperationView | null
   /** 剩余待报的全部候选（issue #9851：多道时由工人显式选） */
   next_alternatives?: ScanAlternativeView[] | null
+  /** 下一屏的批次判据（与终端 H5 `afterComplete` 同源；缺键按不需要处理） */
+  next_batch_required?: boolean | null
+  next_batch_no?: string | null
+  next_batch_candidates?: Array<Record<string, unknown>> | null
   /** 成品入库块（issue #8287）：本套最后一道报工 ⇒ 服务端自动入库并随回执下发；缺 = 本笔不入库 */
   finished_inbound?: FinishedInboundView | null
 }

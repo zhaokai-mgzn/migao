@@ -1,4 +1,4 @@
-// case_ids: BM-014, BM-015, BM-025, BM-078
+// case_ids: BM-014, BM-015, BM-025, BM-078, BM-081
 /**
  * 小程序报工页 × 终端 H5 报工页：**扫码即自动报工**判据同源守卫（issue #10197）。
  *
@@ -16,6 +16,7 @@ import { execFileSync } from 'child_process'
 import { join } from 'path'
 import { pathToFileURL } from 'url'
 import {
+  applyReceipt,
   applyScan,
   autoReportable,
   initialState,
@@ -104,4 +105,26 @@ console.log(doneNotice({ setCompleted: true }, { auto: true }))
     }).trim()
     expect(h5Notice).toContain('已自动报工')
   })
+  it('绑定工序报完且无下一道：worker_operation_state 与终端 H5 同为 done', () => {
+    const view: ReportView = {
+      ...BOUND_VIEW,
+      worker_operations: ['车被'],
+      worker_operation_state: null,
+    }
+    const state = applyScan(signedIn(initialState(WORKER), WORKER), view)
+    const after = applyReceipt(state, { nextOperation: null, setCompleted: false })
+    expect(after.view?.worker_operation_state).toBe('done')
+
+    const script = `
+import { afterComplete } from ${JSON.stringify(pathToFileURL(H5_RENDER).href)}
+const view = ${JSON.stringify(view)}
+const receipt = { nextOperation: null, nextAlternatives: [], setCompleted: false }
+console.log(JSON.stringify(afterComplete(view, receipt).worker_operation_state))
+`
+    const h5State = JSON.parse(
+      execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' }),
+    )
+    expect(h5State).toBe('done')
+  })
+
 })
