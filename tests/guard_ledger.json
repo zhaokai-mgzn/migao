@@ -558,6 +558,12 @@
       "guards": "P2a 条件/特殊选项真值源接线（V252，#10206）：运行面路线/对客价必须优先读 ProductionRouteConditionService；旧 route rules 写面 create/delete/改价必须同事务 sync；删工序级联删规则后必须 sync；旧生产 route rules 只读 expand-only",
       "red_proof": "把 ProcessingFeeCalculator.optionPrices 的 conditionService 分支删掉或移到旧 routeRuleMapper 之后、或把 ProductionRoutingCommandService.createRouteRule 里 sync 调用删掉 ⇒ test_operation_condition_source_guard.py 具名红",
       "owner": "#10206"
+    },
+    {
+      "path": "tests/unit_ci_workflows/test_route_template_structure_source_guard.py",
+      "guards": "P2b 路线模板结构化 / craft_id 接线（V253，#10207）：运行面先读子表投影；路线 create/update/delete 与种子必须同事务同步子表；processing_items 写面 craft_hint→craft_id；旧 JSONB/craft_hint 只作镜像",
+      "red_proof": "删掉 ProductionOperationQueryService.routeTemplates 的 structureService 分支、或删掉 ProductionRoutingCommandService 任一路线写面的 sync、或去掉 ProcessingItemService.resolveCraftId ⇒ test_route_template_structure_source_guard.py 具名红",
+      "owner": "#10207"
     }
   ]
 }

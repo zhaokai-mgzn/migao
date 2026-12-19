@@ -114,6 +114,10 @@ public class ProductionRoutingCommandService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ProductionRouteConditionService productionRouteConditionService;
 
+    /** P2b 路线模板子表（V253，#10207）；空 = 既有直接 new 单测。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteTemplateLinksService productionRouteTemplateStructureService;
+
     // ══════════════════════════ 路线模板：新建 / 改 / 删（P2b，issue #4459）══════════════════════════
     //
     // 写面自 P2b 起落在 **production_route_templates**（新结构）：路线 = **一条具名主线**
@@ -173,6 +177,7 @@ public class ProductionRoutingCommandService {
                 .deleted(0)
                 .build();
         productionRouteTemplateMapper.insert(template);
+        if (productionRouteTemplateStructureService != null) productionRouteTemplateStructureService.sync(tenantId);
         appendVersion(template, tenantId, mainline);
         log.info("新建工艺路线: tenantId={}, name={}, 主线={} 道, isDefault={}",
                 tenantId, name, mainline.size(), isDefault);
@@ -267,6 +272,7 @@ public class ProductionRoutingCommandService {
         }
         template.setUpdatedAt(OffsetDateTime.now());
         productionRouteTemplateMapper.updateById(template);
+        if (productionRouteTemplateStructureService != null) productionRouteTemplateStructureService.sync(tenantId);
 
         List<String> after = normalizeMainline(stringList(template.getMainline()));
         if (!new LinkedHashSet<>(previous).equals(new LinkedHashSet<>(after))) {
@@ -318,6 +324,7 @@ public class ProductionRoutingCommandService {
                     "请刷新工艺路线列表后重试");
         }
         log.info("删除工艺路线: tenantId={}, routingId={}, name={}", tenantId, template.getId(), template.getName());
+        if (productionRouteTemplateStructureService != null) productionRouteTemplateStructureService.sync(tenantId);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", template.getId());
         result.put("deleted", true);

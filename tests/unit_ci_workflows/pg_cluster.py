@@ -107,6 +107,8 @@ REALDB_TEST_MODULES: frozenset[str] = frozenset({
     "test_production_operation_definitions_migration.py",
     # issue #10206：条件 / 特殊选项 expand 迁移（V252）—— 真库回填 ID 映射 + 两遍幂等 + 旧规则不动。
     "test_operation_conditions_migration.py",
+    # issue #10207：路线模板子表 + craft_id（V253）—— 真库回填 + 两遍幂等 + 旧 JSONB 不动。
+    "test_route_template_links_migration.py",
     "test_product_roll_length_migration.py",
     "test_restore_route_rule_positions_migration.py",
     "test_schema_bootstrap_order.py",

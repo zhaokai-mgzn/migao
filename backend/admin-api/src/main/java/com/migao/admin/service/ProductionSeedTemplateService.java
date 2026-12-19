@@ -93,6 +93,10 @@ public class ProductionSeedTemplateService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ProductionRouteConditionService productionRouteConditionService;
 
+    /** P2b 路线模板子表（V253，#10207）；空 = 既有直接 new 单测。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteTemplateLinksService productionRouteTemplateStructureService;
+
     /** 规范主线（**10 道** = 9 道 + `打包`，issue #4529；**不含**工艺槽位）；
      * 与 {@code routing.py::ROUTE_MAINLINE_STEPS} 逐字同源。 */
     private static final List<String> ROUTE_MAINLINE_STEPS = List.of(
@@ -458,6 +462,7 @@ public class ProductionSeedTemplateService {
         newRules.forEach(productionRouteRuleMapper::insert);
         newCrafts.forEach(productionCraftMapper::insert);
         if (productionRouteConditionService != null) productionRouteConditionService.sync(tenantId);
+        if (productionRouteTemplateStructureService != null) productionRouteTemplateStructureService.sync(tenantId);
 
         log.info("套用生产种子模板: templateId={}, tenantId={}, operations={}, "
                         + "新-部位价目={}, 新-路线模板={}, 新-规则={}, 新-工艺={}, skipped={}",

@@ -305,6 +305,10 @@ public class ProductionOperationQueryService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ProductionRouteConditionService productionRouteConditionService;
 
+    /** P2b 路线模板结构化真值源（V253，#10207）；空 = 既有直接 new 单测走旧 JSONB。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteTemplateLinksService productionRouteTemplateStructureService;
+
     /**
      * 工序库目录：按分组 → 排序位的稳定顺序返回全部活跃工序。
      *
@@ -1071,6 +1075,9 @@ public class ProductionOperationQueryService {
      * 在写面另拼一次查询就是第二份口径。</p>
      */
     public List<ProductionRouteTemplate> routeTemplates(Long tenantId) {
+        if (productionRouteTemplateStructureService != null) {
+            return productionRouteTemplateStructureService.activeTemplates(tenantId);
+        }
         List<ProductionRouteTemplate> rows = productionRouteTemplateMapper.selectList(
                 new LambdaQueryWrapper<ProductionRouteTemplate>()
                         .eq(ProductionRouteTemplate::getTenantId, tenantId)
