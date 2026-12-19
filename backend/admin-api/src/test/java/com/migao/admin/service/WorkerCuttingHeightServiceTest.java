@@ -336,6 +336,7 @@ class WorkerCuttingHeightServiceTest {
         Map<String, Object> out = service.read("7K3M9QP2", TENANT, List.of("裁剪"), "worker-zhang");
 
         assertThat(out.get("operation")).isEqualTo(operation);
+        assertThat(out.get("logical_name")).isEqualTo("裁剪");
         assertThat(out.get("completed")).isEqualTo(false);
         assertThat(out.get("needs_selection")).isEqualTo(List.of());
     }

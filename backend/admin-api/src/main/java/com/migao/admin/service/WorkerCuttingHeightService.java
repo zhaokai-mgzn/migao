@@ -164,7 +164,10 @@ public class WorkerCuttingHeightService {
         // issue #10149：机台页扫码后是否可自动报工，由前端用与报工页同一份 `autoReportable` 判据决定
         // （绑定工序唯一确定 / 非已完成 / 非质检 / 批次可用）⇒ 解析面必须把这三键一起带过来。
         if (workerOperations != null) {
+            Map<String, Object> operation = asMap(scan.get("operation"));
             out.put("operation", scan.get("operation"));
+            // issue #4626 读面成对契约：operation 是工人端快照名（变体名）⇒ 同文件/同响应必须给逻辑工序名。
+            out.put("logical_name", operation.get("logical_name"));
             out.put("completed", scan.get("completed"));
             out.put("needs_selection", scan.get("needs_selection"));
         }
