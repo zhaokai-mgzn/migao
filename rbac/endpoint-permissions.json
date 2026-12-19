@@ -3038,6 +3038,15 @@
         "imperative": []
       }
     ],
+    "POST /api/admin/print/local-pages": [
+      {
+        "controller": "com/migao/admin/controller/LocalPrintController.java",
+        "class": "order:detail",
+        "method": null,
+        "effective": "order:detail",
+        "imperative": []
+      }
+    ],
     "POST /api/admin/processing-categories": [
       {
         "controller": "com/migao/admin/controller/ProcessingCategoryController.java",
