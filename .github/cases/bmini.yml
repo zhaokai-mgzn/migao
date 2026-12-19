@@ -1835,7 +1835,7 @@ cases:
 
   - id: BM-054
     legacy_id: ""
-    title: "工人「我的计件」页（pages/worker/piecework/index）- 入口从报工详情页归位到工人菜单；金额只用服务端聚合（端侧不求和）、未定价显式列出且不计入合计、绝不印 0 元、只读"
+    title: "工人「我的计件」页（pages/worker/piecework/index）- 入口从报工详情页归位到工人菜单；金额只用服务端聚合（端侧不求和）、未定价显式列出且不计入合计、绝不印 0 元、只读；#10162 计件明细：今天/本月/上月，按天显示订单/工序/数量单位/工资并可进报工详情"
     domains:
       - bmini
       - worker
@@ -1849,26 +1849,30 @@ cases:
     truths_ref:
       - frontend-fix.no-api-change
     user_inputs:
-      - "工人从**工人菜单页**点「我的计件」：看到本月合计金额 + 件数 + 逐笔工序（本月，可切上月），只看到**自己的**计件；未定价的活显式列出「N 道未定价（未计入合计）」，不印 0 元；读不到时说「读取失败，请重试」（用户 2026-10-27 逐字「我的计件和发货…为什么做到报工详情页面？应该都作为工人菜单页面上的菜单」）"
+      - "工人从**工人菜单页**点「我的计件」：看到今天 / 本月 / 上月的计件明细（每笔订单号 + 客户 + 工序 + 数量 + 单位 + 工资，按天分组，可进报工详情），只看到**自己的**计件；未定价的活显式列出「N 道未定价（未计入合计）」，不印 0 元；读不到时说「读取失败，请重试」（用户 2026-10-27 逐字「我的计件和发货…为什么做到报工详情页面？应该都作为工人菜单页面上的菜单」；2026-12-19 issue #10162 扩展计件明细）"
     expectations:
       - tool: direct_reply
     data_checks:
       - "判据 1·🔴 **金额只有一份聚合**：合计逐值渲染服务端 `amount_total`（`GET /api/worker/piecework?month=YYYY-MM` 的实现 = `ProductionService.workerPieceworkLedger`，只是 `ProductionService.aggregate` 之上「按当前工人 + 期间」的过滤投影，与商家端计件报表 / H5 `/b/report/piecework.html` 同一份算法）—— 端侧**不**把 `lines[].amount` 加起来。红证（实跑）：夹具给 `amount_total=2000` 而两行之和 1234.5，端侧改成求和 ⇒ frontend/bmini-app/tests/worker-piecework-page.test.tsx 的 ① red（屏上出现 ¥1,234.50）"
-      - "判据 2·🔴 **作用域只认会话**：请求只带可选 `month`（首屏一个参数都不带），**绝不**带 `worker_id` / `worker_name` —— 身份只由 `X-Worker-Session-Id` 解（涉钱面：工资归属不能由前端自称）。红证（实跑）：给 `readWorkerPiecework` 加一个 worker_id 入参 ⇒ ⑥ red（`mockRead.mock.calls[0]` 不等于 `[undefined]`）"
+      - "判据 2·🔴 **作用域只认会话**：请求只带可选期间档位 `range`（首屏一个参数都不带），**绝不**带 `worker_id` / `worker_name` —— 身份只由 `X-Worker-Session-Id` 解（涉钱面：工资归属不能由前端自称）。红证（实跑）：给 `readWorkerPiecework` 加一个 worker_id 入参 ⇒ 期间按钮用例 red（调用参数多出身份参数）"
       - "判据 3·🔴 **未定价显式列出且不进合计**：`unpriced` 原样渲染成「N 道未定价（未计入合计）」+ 逐条工序名，合计仍是服务端值；**一整月都是未定价**时只出未定价块（不出合计），**绝不**印 ¥0.00（未定价 ≠ 0 元，V90 / #4696）。红证（实跑）：把 `hasPriced` 改成恒真 ⇒ ③ red（`document.body.textContent` 出现 ¥0.00）"
       - "判据 4·**空态 ≠ 读不到**：`amount_total=0` 且既无定价行也无未定价行 ⇒ 空态文案（「本月还没有计件…」）；读失败 / 形状不对（没有 `amount_total`）⇒ 「读取失败，请重试」+ 重试（再读一次），**不**冒充空态、不冒充 0 元。红证（实跑）：把 error 分支渲染成空态 ⇒ ⑤ red"
-      - "判据 5·**期间切换只按服务端给的 `can_prev` / `prev_period` / `can_next` / `next_period`**（端侧不推算月份边界）；401 ⇒ 清本机工人身份 + 引导去工人登录入口（`WORKER_TAB_LOGIN_ROUTE`）。红证（实跑）：端侧自己算上月（`new Date` 减一月）⇒ ⑦ red"
-      - "判据 6·**只读**：屏上只有 刷新 / 上月 / 下月 / 去登录 / 重试，没有任何写动作（不确认 / 不保存 / 不结算 / 不锁定 —— 用户 2026-09-19 裁定 2）。红证：加一个「确认」按钮 ⇒ ⑧ red"
+      - "判据 5·**期间 = 今天 / 本月 / 上月，日期边界只由服务端算**（`range` 只传档位；端侧不推算日期）；401 ⇒ 清本机工人身份 + 引导去工人登录入口（`WORKER_TAB_LOGIN_ROUTE`）。红证（实跑）：端侧自己算上月（`new Date` 减一月）⇒ ⑦ red"
+      - "判据 6·**只读**：屏上只有 刷新 / 今天 / 本月 / 上月 / 查看报工详情 / 去登录 / 重试，没有任何写动作（不确认 / 不保存 / 不结算 / 不锁定 —— 用户 2026-09-19 裁定 2）。红证：加一个「确认」按钮 ⇒ ⑨ red"
       - "判据 7·**入口归位 + 页在册**：本页在 `src/app.config.ts` 的 pages 里（`pages/worker/piecework/index`），入口 = 工人菜单页的「我的计件」行卡（静态字面锚点 `Taro.navigateTo({ url: PIECEWORK_PAGE_ROUTE })`），已登记进 `src/utils/pageEntries.ts` 的 `PAGE_ENTRY_LEDGER`（未登记即红 / 登记了没人指向也红）；**报工详情页不再发射这条入口**（反向钉住 = frontend/bmini-app/report-h5/tests/worker-h5-worker-entries.test.mjs）。红证（实跑）：把工人菜单页的行卡删掉 ⇒ frontend/bmini-app/tests/page-entry-reachability.test.ts 判红（「声明存在 ≠ 可达」并点名 route）；把 `<a href=\"./piecework.html\">我的计件</a>` 加回报工页页头 ⇒ worker-h5 两条判据各自具名红"
+      - "判据 8·#10162 计件明细：期间 = 今天 / 本月 / 上月（`range=today|this_month|last_month`，日期边界只由服务端按业务时区算）；明细逐笔显示订单号 / 客户 / 加工单号 / 工序（逻辑名 · 部位）/ 数量 + 单位 / 金额，按天分组，可点「查看报工详情」跳到该订单报工详情页；合计 `amount_total` 与按单位数量 `qty_by_unit` 只取服务端读数（端侧不求和）；报工详情页（bmini + H5）显示订单号 / 客户 / 加工单号且保留本套工序。证据：frontend/bmini-app/tests/worker-piecework-page.test.tsx + frontend/bmini-app/tests/worker-report-page.test.tsx + frontend/bmini-app/report-h5/tests/worker-h5-piecework.test.mjs + frontend/bmini-app/report-h5/tests/worker-h5-page.test.mjs；后端 ProductionServiceTest（range 边界 / 明细与合计同源）+ WorkerPieceworkControllerTest + ProductionScanServiceTest。"
     skip_reason: "[backend-contract] 确定性页面链路判据（jest: frontend/bmini-app/tests/worker-piecework-page.test.tsx + worker-home-page / worker-home-menu / page-entry-reachability；node --test: frontend/bmini-app/report-h5/tests/worker-h5-worker-entries.test.mjs），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-10-27 新增（issue #7934；用户逐字「我的计件和发货，还有裁高一体机为什么做到报工详情页面？应该都作为工人菜单页面上的菜单，工人页面有拍照发货了，可以把报工详情页面的发货功能移除掉」）。改动 = ① 端内新页 `pages/worker/piecework/index`（只读钱面：合计 + 件数 + 逐笔 + 未定价块 + 本月/上月），数据源 = `GET /api/worker/piecework`（#6767 上线，与 H5 那页同一个端点、同一份服务端聚合 ⇒ **零后端改动**）；② 工人菜单页新增「我的计件」行卡（显隐键 = 工人档案的 `piecework`）；③ 报工详情页撤「我的计件」「发货」两条入口（发货本来在工人菜单里已有「拍照发货」，属重复）。**口径（docs/design/worker-home-menu.md §6.3 六条）逐条落点**：单一真值（端侧只格式化，判据 1）/ 作用域只认会话（判据 2）/ 期间由服务端给（判据 5）/ 未定价显式列出且不印 0 元（判据 3）/ 只读（判据 6）/ 扣减口径同源（同一份 `aggregate`，端侧不碰）。**边界（照实登记）**：裁高计算入口**暂留**报工详情页（端内还没有裁高页，撤掉会让手机端彻底没有裁高入口；一体机屏用本机预设 `?page=cut_calc&keep=1` 直达，不受影响；端内裁高页另单并入 #7813）；`/b/report/piecework.html` / `shipment.html` 两张 H5 页保留可直连；底部 tabBar 与「扫码领活」主按钮未动；真机观感（§15.7 读图）不在本单。"
+    merge_log: "2026-10-27 新增（issue #7934；用户逐字「我的计件和发货，还有裁高一体机为什么做到报工详情页面？应该都作为工人菜单页面上的菜单，工人页面有拍照发货了，可以把报工详情页面的发货功能移除掉」）。改动 = ① 端内新页 `pages/worker/piecework/index`（只读钱面：合计 + 件数 + 逐笔 + 未定价块 + 本月/上月），数据源 = `GET /api/worker/piecework`（#6767 上线，与 H5 那页同一个端点、同一份服务端聚合 ⇒ **零后端改动**）；② 工人菜单页新增「我的计件」行卡（显隐键 = 工人档案的 `piecework`）；③ 报工详情页撤「我的计件」「发货」两条入口（发货本来在工人菜单里已有「拍照发货」，属重复）。**口径（docs/design/worker-home-menu.md §6.3 六条）逐条落点**：单一真值（端侧只格式化，判据 1）/ 作用域只认会话（判据 2）/ 期间由服务端给（判据 5）/ 未定价显式列出且不印 0 元（判据 3）/ 只读（判据 6）/ 扣减口径同源（同一份 `aggregate`，端侧不碰）。**边界（照实登记）**：裁高计算入口**暂留**报工详情页（端内还没有裁高页，撤掉会让手机端彻底没有裁高入口；一体机屏用本机预设 `?page=cut_calc&keep=1` 直达，不受影响；端内裁高页另单并入 #7813）；`/b/report/piecework.html` / `shipment.html` 两张 H5 页保留可直连；底部 tabBar 与「扫码领活」主按钮未动；真机观感（§15.7 读图）不在本单。 ｜ 2026-12-19（issue #10162）：本页扩展为计件明细 —— 期间 今天/本月/上月（`range=`）、按天列出订单号/客户/加工单号/工序/数量+单位/工资并可跳报工详情；合计与 `qty_by_unit` 仍只认服务端读数；报工详情页（bmini + H5）补回订单号/客户/加工单号。旧 `month` 与 `lines` / `unpriced` 字段保持兼容；`/api/worker/**` 仍只读 GET、作用域只认工人会话。判据见判据 8。"
     traces:
       tests:
         - "frontend/bmini-app/tests/worker-piecework-page.test.tsx"
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
         - "frontend/bmini-app/tests/worker-home-page.test.tsx"
         - "frontend/bmini-app/tests/worker-home-menu.test.tsx"
         - "frontend/bmini-app/tests/page-entry-reachability.test.ts"
         - "frontend/bmini-app/report-h5/tests/worker-h5-worker-entries.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-piecework.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-page.test.mjs"
       ci:
         - bmini-app.yml
       verifies: []

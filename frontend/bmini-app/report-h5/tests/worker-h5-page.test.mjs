@@ -85,6 +85,38 @@ test('一屏渲染：页头显示服务端带来的「当前工人」+ 第 N 套
   assert.match(html, /切换/) // 共用 PAD 一步切换入口常驻
 })
 
+test('#10162 报工详情带订单信息：订单号 / 客户 / 加工单号（缺值不印空占位）', () => {
+  const s = reduce(initialState(), { type: 'worker', worker: { worker_name: '张三' } })
+  const html = renderPage(s, {
+    granularity: 'set_position',
+    set_no: 14,
+    position: { order_item_id: 'oi-1', position_name: '布帘' },
+    order_no: '1215-02374-3',
+    customer_name: '小丽',
+    processing_order_no: 'JG-20261009-0001',
+    operation: { operation_id: 'op-1', logical_name: '定型', unit: '米', qty: 11.0 },
+    alternatives: [],
+    needs_selection: [],
+    completed: false,
+  })
+  assert.match(html, /id="wh5-order-info"/, '订单信息块要出现')
+  assert.match(html, /订单号 1215-02374-3/)
+  assert.match(html, /客户 小丽/)
+  assert.match(html, /加工单 JG-20261009-0001/)
+  assert.match(html, /id="wh5-set-overview"|id="wh5-set"/, '本套工序 / 部位信息保留')
+
+  const missing = renderPage(reduce(initialState(), { type: 'worker', worker: { worker_name: '张三' } }), {
+    granularity: 'set_position',
+    set_no: 14,
+    position: { order_item_id: 'oi-1', position_name: '布帘' },
+    operation: { operation_id: 'op-1', logical_name: '定型', unit: '米', qty: 11.0 },
+    alternatives: [],
+    needs_selection: [],
+    completed: false,
+  })
+  assert.ok(!missing.includes('id="wh5-order-info"'), '订单信息全缺 ⇒ 整块不渲染（不印空占位）')
+})
+
 test('🔴 工人报工页不展示计件单价（issue #10070）：有价与未定价都不渲染', () => {
   for (const unitPrice of [3.5, null]) {
     const html = renderPage(reduce(initialState(), { type: 'worker', worker: { worker_name: '张三' } }), {
