@@ -293,8 +293,6 @@ export interface ReportSuccessInfo {
   workerName: string
   /** 本机时刻 `HH:mm`（只做“刚报的”可见性，不参与记账） */
   reportedAt: string
-  /** 下一步（只来自服务端回执） */
-  nextText: string
   /** 本套是否已完成（回执） */
   setCompleted: boolean
 }
@@ -533,6 +531,33 @@ export function titleText(view: ReportView | null | undefined): string {
   return `第 ${setNo} 套${position ? ` · ${position}` : ''}`
 }
 
+function workerOperationNames(view: ReportView | null | undefined): string[] {
+  const list = (Array.isArray(view?.worker_operations) ? view.worker_operations : [])
+    .map((name) => (typeof name === 'string' ? name.trim() : ''))
+    .filter((name) => name !== '')
+  if (list.length > 0) return list
+  const single = (view?.worker_operation ?? '').trim()
+  return single === '' ? [] : [single]
+}
+
+/**
+ * 报工回执后的「绑定工序状态」——与终端 H5 `workerOperationStateAfterComplete` 同口径：
+ * 报的正是自己的工序且回执没有下一道 ⇒ `done`；有下一道时保持中性 `null`（屏上走下一道）。
+ */
+export function workerOperationStateAfterComplete(
+  view: ReportView | null | undefined,
+  receipt: { nextOperation?: ReportOperation | null } = {},
+): string | null {
+  const names = workerOperationNames(view)
+  if (names.length === 0) return view?.worker_operation_state ?? null
+  if (receipt.nextOperation) return null
+  if (view?.worker_operation_state === 'done') return 'done'
+  const reported = (view?.operation?.logical_name ?? '').trim()
+  return reported !== '' && names.includes(reported)
+    ? 'done'
+    : view?.worker_operation_state ?? null
+}
+
 /**
  * 🔴 硬约束 ④：回执文案**只**来自服务端（`next_operation` / `next_alternatives` / `set_completed`）。
  *
@@ -543,13 +568,16 @@ export function receiptLine(
     nextOperation?: ReportOperation | null
     nextAlternatives?: ReportOperation[] | null
     setCompleted?: boolean | null
+    orderCompleted?: boolean | null
   },
   options: { auto?: boolean } = {},
 ): string {
   const base = options.auto === true ? '已自动报工' : '已报工'
+  // 与终端 H5 `doneNoticeBase` 同顺序、同文案：本单完成 > 本套完成 > 待报工序 > 候选 > 仅记上。
+  if (receipt?.orderCompleted === true) return `${base} · 本单工序都报完了`
+  if (receipt?.setCompleted === true) return `${base} · 本套工序都报完了`
   const next = receipt?.nextOperation
   if (next?.operation_id) return `${base} · 待报工序：${operationName(next)}`
-  if (receipt?.setCompleted === true) return `${base} · 本套工序已全部完成`
   if (Array.isArray(receipt?.nextAlternatives) && receipt.nextAlternatives.length > 0) {
     return `${base} · 请在屏上选接下来要报的工序`
   }
@@ -576,25 +604,6 @@ export interface SubmittedReport {
 }
 
 /**
- * 强提示里的「下一步」——**只读服务端回执**（`next_operation` / `set_completed` / `next_alternatives`）。
- *
- * 与 {@link receiptLine} 同源、不同用途：回执行是卡内的一句状态，强提示需要在成功卡上大字说清
- * 「接下来做什么」。两边都**不猜下一道**（猜错 = 把下一笔计件记到错的工序上）。
- */
-export function successNextText(receipt: {
-  nextOperation?: ReportOperation | null
-  nextAlternatives?: ReportOperation[] | null
-  setCompleted?: boolean | null
-}): string {
-  const next = receipt?.nextOperation
-  if (next?.operation_id) return `下一道：${operationName(next)}`
-  if (receipt?.setCompleted === true) return '本套工序已全部报完'
-  const alternatives = Array.isArray(receipt?.nextAlternatives) ? receipt.nextAlternatives : []
-  if (alternatives.length > 0) return `本套还有 ${alternatives.length} 道可报，请在屏上选下一道`
-  return '这一笔已记上'
-}
-
-/**
  * 报工回执 → 新状态（**回执驱动**：屏上换成剩余待报候选 / 已完成）。
  *
  * @param view      回执里的 `next_operation` / `next_alternatives` / `set_completed`（不是重新扫码）
@@ -609,7 +618,13 @@ export function applyReceipt(
     nextOperation?: ReportOperation | null
     nextAlternatives?: ReportOperation[] | null
     setCompleted?: boolean | null
+    orderCompleted?: boolean | null
+    setNo?: number | string | null
+    position?: ReportPosition | null
     setProgress?: any
+    nextBatchRequired?: boolean | null
+    nextBatchNo?: string | null
+    nextBatchCandidates?: unknown[] | null
     /** 本笔的成品入库块（`null` / 缺省 ⇒ 保留上一屏的块，不因回执缺键而闪掉） */
     finishedInbound?: FinishedInboundView | null
   },
@@ -622,6 +637,8 @@ export function applyReceipt(
   const alternatives = Array.isArray(receipt?.nextAlternatives) ? receipt.nextAlternatives : []
   const view: ReportView = {
     ...base,
+    set_no: receipt?.setNo ?? base.set_no ?? null,
+    position: receipt?.position ?? base.position ?? null,
     operation: next,
     alternatives,
     needs_selection: [],
@@ -630,6 +647,9 @@ export function applyReceipt(
     next_operation: next,
     next_alternatives: alternatives,
     set_progress: receipt?.setProgress ?? base.set_progress ?? null,
+    worker_operation_state: workerOperationStateAfterComplete(base, { nextOperation: next }),
+    batch_required: receipt?.nextBatchRequired === true,
+    batch_no: typeof receipt?.nextBatchNo === 'string' ? receipt.nextBatchNo : null,
   }
   const lastSuccess: ReportSuccessInfo | null = submitted
     ? {
@@ -640,11 +660,6 @@ export function applyReceipt(
       workTypeLabel: WORK_TYPE_LABELS[submitted.workType ?? DEFAULT_WORK_TYPE] ?? '',
       workerName: (state.worker?.worker_name ?? '').trim(),
       reportedAt: formatClock(now),
-      nextText: successNextText({
-        nextOperation: next,
-        nextAlternatives: alternatives,
-        setCompleted: receipt?.setCompleted,
-      }),
       setCompleted: receipt?.setCompleted === true,
     }
     : null
@@ -659,6 +674,7 @@ export function applyReceipt(
         nextOperation: next,
         nextAlternatives: alternatives,
         setCompleted: receipt?.setCompleted,
+        orderCompleted: receipt?.orderCompleted,
       },
       { auto: submitted?.auto === true },
     ),
@@ -666,6 +682,7 @@ export function applyReceipt(
     error: null,
     submitError: null,
     lastSuccess: lastSuccess ?? state.lastSuccess,
+    workType: DEFAULT_WORK_TYPE,
     batchNo: null,
     finishedInbound: receipt?.finishedInbound ?? state.finishedInbound,
   }

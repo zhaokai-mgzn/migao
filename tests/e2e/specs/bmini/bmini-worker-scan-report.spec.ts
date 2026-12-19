@@ -1,4 +1,4 @@
-// case_ids: BM-078
+// case_ids: BM-078, BM-081
 /**
  * 工人端**全局悬浮「扫一扫」→ 报工页（全量工序 / 成功强提示）**的 H5 e2e 腿（issue #10022 → #10063）。
  *
@@ -11,7 +11,7 @@
  * 2. 点它 ⇒ `Taro.scanCode`（H5 走微信 JS-SDK，本腿用 `addInitScript` 垫一个 `wx.scanQRCode`
  *    返回纸上的 `/s/<短码>`）⇒ **端内**落到报工页（`?t=`），不是外跳浏览器；
  * 3. 报工页把 `set_overview` 的**全部**工序摆出来（含别人那道），只给绑定那道打「我的工序」；
- * 4. 点「报工」⇒ 绿色大号成功卡（本笔 / 工人 / 服务端回执的下一道）。
+ * 4. 点「报工」⇒ 绿色大号成功卡（本笔 / 工人）；#10203 起成功卡不再自造「下一道」提示。
  *
  * ## 边界（照实登记）
  *
@@ -210,7 +210,7 @@ test('① 工作台全局悬浮「扫一扫」⇒ 端内落到报工页；报工
   await page.screenshot({ path: 'test-results/bmini/worker-report-overview.png', fullPage: true })
 })
 
-test('② 报工成功 ⇒ 大号成功卡（本笔 / 工人 / 服务端回执的下一道）', async ({ page }) => {
+test('② 报工成功 ⇒ 大号成功卡（本笔 / 工人；不再自造「下一道」）', async ({ page }) => {
   await page.goto(REPORT)
   await expect(page.getByTestId('worker-report-submit')).toBeVisible()
 
@@ -221,7 +221,8 @@ test('② 报工成功 ⇒ 大号成功卡（本笔 / 工人 / 服务端回执�
   await expect(success).toContainText('报工成功')
   await expect(success).toContainText('车被')
   await expect(success).toContainText('裁布-娜娜')
-  await expect(page.getByTestId('worker-report-success-next')).toContainText('下一道：定型')
+  await expect(page.getByTestId('worker-report-success-next')).toHaveCount(0)
+  await expect(success).not.toContainText('下一道')
   await page.screenshot({ path: 'test-results/bmini/worker-report-success.png', fullPage: true })
 })
 

@@ -1,4 +1,4 @@
-// case_ids: BM-014, BM-015, BM-025, BM-078
+// case_ids: BM-014, BM-015, BM-025, BM-078, BM-081
 /**
  * 扫码报工的**状态机判据**（issue #7812 P2a；实现 = `src/utils/reportState.ts`）。
  *
@@ -251,7 +251,7 @@ describe('报工成功的强提示（issue #10022）', () => {
   const SUBMITTED = { name: '车被', qty: 11, unit: '米', workType: 'normal' as const }
   const NOW = new Date(2026, 11, 17, 12, 4, 0)
 
-  test('只组服务端回执 + 本笔提交内容：本笔是什么 / 记在谁名下 / 下一道', () => {
+  test('只组服务端回执 + 本笔提交内容：本笔是什么 / 记在谁名下；不自造下一步提示', () => {
     const before = applyScan(loggedIn(), MAIN_VIEW)
     const after = applyReceipt(
       before,
@@ -267,37 +267,75 @@ describe('报工成功的强提示（issue #10022）', () => {
       workTypeLabel: '正常',
       workerName: '张师傅',
       reportedAt: '12:04',
-      nextText: '下一道：定型',
       setCompleted: false,
     })
+    expect(after.lastSuccess).not.toHaveProperty('nextText')
     // 卡片里的回执行仍与服务端同源（没有被强提示另算一份）
     expect(after.receipt).toContain('定型')
   })
 
-  test('本套报完 / 多道待选 / 无候选：三种下一步文案各说各的（都不猜下一道）', () => {
-    const before = applyScan(loggedIn(), MAIN_VIEW)
-    const done = applyReceipt(before, { nextOperation: null, setCompleted: true }, undefined, SUBMITTED, NOW)
-    expect(done.lastSuccess?.nextText).toBe('本套工序已全部报完')
-    expect(done.lastSuccess?.setCompleted).toBe(true)
+  test('回执文案与终端 H5 同口径：本单 / 本套优先于待报工序', () => {
+    expect(
+      receiptLine(
+        {
+          orderCompleted: true,
+          nextOperation: { operation_id: 'op-9', logical_name: '定型' },
+          setCompleted: false,
+        },
+        { auto: true },
+      ),
+    ).toBe('已自动报工 · 本单工序都报完了')
+    expect(
+      receiptLine(
+        { setCompleted: true, nextOperation: { operation_id: 'op-9', logical_name: '定型' } },
+        { auto: true },
+      ),
+    ).toBe('已自动报工 · 本套工序都报完了')
+    expect(receiptLine({ nextOperation: null, setCompleted: false }, { auto: true })).toBe('已自动报工')
+  })
 
-    const alternatives = applyReceipt(
+  test('绑定工序报完后无下一道 ⇒ worker_operation_state=done（终端 H5 同口径）', () => {
+    const bound: ReportView = {
+      ...MAIN_VIEW,
+      operation: { ...MAIN_VIEW.operation!, determined_by: 'worker' },
+      worker_operations: ['车被'],
+      worker_operation_state: null,
+    }
+    const before = applyScan(loggedIn(), bound)
+    const after = applyReceipt(
+      before,
+      { nextOperation: null, nextAlternatives: [], setCompleted: false },
+      undefined,
+      { ...SUBMITTED, auto: true },
+      NOW,
+    )
+    expect(after.view?.worker_operation_state).toBe('done')
+    expect(after.receipt).toBe('已自动报工')
+  })
+
+  test('成功后按终端 H5 复位报工类型，并采用回执的下一屏批次判据', () => {
+    const before = {
+      ...applyScan(loggedIn(), MAIN_VIEW),
+      workType: 'scrap' as const,
+      batchNo: '用户填的旧批次',
+    }
+    const after = applyReceipt(
       before,
       {
         nextOperation: null,
+        nextAlternatives: [],
         setCompleted: false,
-        nextAlternatives: [
-          { operation_id: 'a', logical_name: '精裁' },
-          { operation_id: 'b', logical_name: '三边' },
-        ] as any,
+        nextBatchRequired: true,
+        nextBatchNo: 'PC-0001',
       },
       undefined,
       SUBMITTED,
       NOW,
     )
-    expect(alternatives.lastSuccess?.nextText).toContain('2 道')
-
-    const plain = applyReceipt(before, { nextOperation: null, setCompleted: false }, undefined, SUBMITTED, NOW)
-    expect(plain.lastSuccess?.nextText).toBe('这一笔已记上')
+    expect(after.workType).toBe(DEFAULT_WORK_TYPE)
+    expect(after.batchNo).toBeNull()
+    expect(after.view?.batch_required).toBe(true)
+    expect(after.view?.batch_no).toBe('PC-0001')
   })
 
   test('返工 / 报废带各自的标签（不把返工显示成正常）', () => {

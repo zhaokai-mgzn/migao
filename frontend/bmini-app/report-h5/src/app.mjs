@@ -594,14 +594,6 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       el.addEventListener('click', () => dispatch({ type: 'qualityReasonSelected', code: el.dataset.qualityReason }))
     }
 
-    // 报工三态（issue #5652 第二刀）：选择只落在 `state.view.work_type`（纯状态动作、**不发请求**）。
-    // 🔴 放在 in-flight 闸**之前**：正在提交时也能改选 —— 那一笔的 `workType` 在点【报工】那一刻
-    //    就已取值（下面的条件）⇒ 改选只影响**下一笔**，不会把这一笔改掉。
-    const dispatchWorkType = (raw) => {
-      if (normalizeWorkType(raw) === normalizeWorkType((state.view == null ? void 0 : state.view.work_type))) return // 已选中 ⇒ no-op（不无谓重绘）
-      dispatch({ type: 'workType', workType: raw })
-    }
-
     // 返回 Promise（不是 void）⇒ 测试/调用方 `await fire(...)` 能等到这一次提交**有结论**；
     // 浏览器里事件的返回值没有副作用（既有行为不变）。
     on('wh5-report', () => submitReport(false))
@@ -620,12 +612,6 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
         void doScan((_v20 => _v20 != null ? _v20 : '')((state.view == null ? void 0 : state.view.__token)), el.dataset.operationId, (state.view == null ? void 0 : state.view.__selection))
       })
     }
-    // 报工三态选择器（issue #5652 第二刀）：点一下就换选（纯状态、不发任何请求）。
-    // 形态与上面的工序选择器同一把（`data-*` 委派 + `is-on` 标记当前选中）。
-    for (const el of doc.querySelectorAll('[data-work-type]')) {
-      el.addEventListener('click', () => dispatchWorkType(el.dataset.workType))
-    }
-
     // ── 裁剪报工：确认批次（issue #7647）──
     // 🔴 **不整页重渲染**：每敲一个字就 `draw()` 会重建输入框 ⇒ 焦点丢失、光标跳走
     //    （现场表现为「批次号打不进字」）。⇒ `input` 事件只做两件事：把值记进状态 + **就地**同步

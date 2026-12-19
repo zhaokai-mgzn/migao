@@ -50,8 +50,6 @@ import {
 import {
   BATCH_GATE_HINT,
   MISSING,
-  WORK_TYPE_LABELS,
-  WORK_TYPES,
   applyReceipt,
   applyOverviewRefresh,
   applyScan,
@@ -79,7 +77,6 @@ import {
   tokensFromScanResult,
   type ReportState,
   type ReportView,
-  type WorkType,
 } from '../../../utils/reportState'
 import { REWORK_PAGE_ROUTE, WORKER_HOME_ROUTE } from '../../../utils/inbound/gaps'
 import { menuVisible, REWORK_PAGE_KEY } from '../../../utils/workerMenu'
@@ -433,7 +430,15 @@ export default function WorkerReportPage() {
               ? (res.data.next_alternatives as any)
               : [],
             setCompleted: res.data?.set_completed ?? null,
+            orderCompleted: res.data?.order_completed === true,
+            setNo: res.data?.set_no ?? null,
+            position: (res.data?.position as any) ?? null,
             setProgress: res.data?.set_progress ?? null,
+            nextBatchRequired: res.data?.next_batch_required === true,
+            nextBatchNo: typeof res.data?.next_batch_no === 'string' ? res.data.next_batch_no : null,
+            nextBatchCandidates: Array.isArray(res.data?.next_batch_candidates)
+              ? (res.data.next_batch_candidates as unknown[])
+              : [],
             finishedInbound: res.data?.finished_inbound ?? null,
           },
           undefined,
@@ -774,9 +779,9 @@ export default function WorkerReportPage() {
                 {state.view.completed
                   ? '本套工序都已报工'
                   : boundNames.length > 0
-                    ? `你的工序是「${boundNames.join(' / ')}」：本件没有可报的${
-                      boundNames.length > 1 ? '这几道' : '这道'
-                    }工序`
+                    ? `你的工序是「${boundNames.join(' / ')}」：本件的这道${
+                      state.view.worker_operation_state === 'done' ? '已经做完' : '没有这道工序'
+                    }，不用报工。`
                     : '没有待做工序（工序未确定 ⇒ 不得记账）'}
               </Text>
             )
@@ -856,29 +861,9 @@ export default function WorkerReportPage() {
             </View>
           ) : null}
 
-          {canReport(state) ? (
-            <View className='worker-report__worktype' data-testid='worker-report-worktype'>
-              <Text className='worker-report__hint'>这一笔</Text>
-              {WORK_TYPES.map((type) => (
-                <Button
-                  key={type}
-                  className={
-                    state.workType === type
-                      ? 'worker-report__choice is-on'
-                      : 'worker-report__choice'
-                  }
-                  data-testid={`worker-report-worktype-${type}`}
-                  onClick={() => setState((prev) => ({ ...prev, workType: type as WorkType }))}
-                >
-                  {WORK_TYPE_LABELS[type]}
-                </Button>
-              ))}
-            </View>
-          ) : null}
-
           {/* 🔴 报工成功的**强提示**（issue #10022，用户逐字「让工人一眼能知道是否报工成功了」）：
-              放在报工按钮上方（工人刚点完的位置），绿色大块 + 本笔内容 + 服务端给的下一步。
-              换一屏 / 再扫 ⇒ `lastSuccess` 归零（由状态机保证），不会把上一张的成功带到下一张。 */}
+              放在报工按钮上方（工人刚点完的位置），绿色大块 + 本笔内容 + 记在谁名下。
+              下一步不再自造（issue #10203；终端 H5 的回执行仍只来自服务端，且顺序已移除）。 */}
           {state.lastSuccess ? (
             <View className='worker-report__success' data-testid='worker-report-success'>
               <Text className='worker-report__success-title'>
@@ -893,9 +878,6 @@ export default function WorkerReportPage() {
               </Text>
               <Text className='worker-report__success-meta' data-testid='worker-report-success-meta'>
                 {state.lastSuccess.workerName || '当前工人'} · {state.lastSuccess.reportedAt} 已记上
-              </Text>
-              <Text className='worker-report__success-next' data-testid='worker-report-success-next'>
-                {state.lastSuccess.nextText}
               </Text>
             </View>
           ) : null}

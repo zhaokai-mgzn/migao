@@ -1,5 +1,16 @@
 # 变更日志
 
+### 报工页移除「正常 / 返工 / 报废」三态按钮（Taro + 终端 H5，2026-12-20，issue #10213）
+
+- 按用户裁定，小程序 Taro 报工页与终端 H5 `/b/report/` 都不再出现「正常 / 返工 / 报废」三态选择器；报工一律按正常提交，不再由工人选择报工类型；默认请求体与改前 normal 路径逐字节一致（只带 token 及既有必要字段）。
+- 后端 `work_type` 契约、质检区块、返工记录与返工单入口均保留；本次只移除两端的工人报工三态 UI。
+- 判据：`frontend/bmini-app/tests/worker-report-page.test.tsx`（`worker-report-worktype` 不再渲染、提交无 `work_type` / `qualified_qty`）、`frontend/bmini-app/report-h5/tests/worker-h5-report-work-type.test.mjs`（H5 反向守卫：无 `#wh5-work-type` / `data-work-type`，点【报工】仍只发 token）、`frontend/bmini-app/report-h5/tests/worker-h5-quality.test.mjs`。
+
+### 小程序报工回执按终端 H5 对齐：自动报工无下一道显示「已经做完」，不再自造下一道提示（2026-12-20，issue #10203）
+
+- 小程序 Taro 报工页的报工回执对齐终端 H5 `afterComplete`：报完绑定工序且服务端没有下一道时，将 `worker_operation_state` 记为 `done`，屏上显示「你的工序是…：本件的这道已经做完，不用报工。」，不再误说成「本件没有可报的这道工序」；同时保留终端 H5 的 `order_completed` / `next_batch_*` 回执状态，成功后报工类型复位为「正常」。
+- 去掉 Taro 成功卡自造的「下一道：…」一行；回执行沿用终端 H5 的「本单工序都报完了 / 本套工序都报完了 / 待报工序」口径，仅在服务端确实给出时显示（#9851 后不按顺序推断下一道）。
+- 判据：`frontend/bmini-app/tests/report-state.test.ts`、`worker-report-page.test.tsx`、`worker-report-auto-parity.test.ts`（与 H5 `afterComplete` 的绑定工序状态同源）。
 ### 工序单价改用「工序定义」真值源：删除工序不再留下残留单价行（2026-12-19，issue #10181）
 
 - 「工序单价」页改为一道逻辑工序一行、一口价（读 V249 工序定义表），不再从旧部位价目矩阵折叠取行；删除 / 停用工序会同时让对应单价行消失，原先「工序已删除」的残留行不再由新读面产出。
