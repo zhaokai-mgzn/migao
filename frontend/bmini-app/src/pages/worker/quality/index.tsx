@@ -188,6 +188,12 @@ export default function WorkerQualityPage() {
   const records = qualityRecordRows(quality?.records)
   const stateText = qualityStateText(quality)
   const operationHint = operationNotReadyHint(state.view)
+  // 状态词的颜色档（issue #10139 视觉重做）：颜色 + 字两重表达，车间弱光也分得清。
+  const stateTone =
+    stateText === '正常' ? 'ok'
+      : stateText === '待复检' ? 'warn'
+        : stateText === '已判报废' ? 'danger'
+          : 'muted'
 
   return (
     <View className='worker-quality'>
@@ -270,7 +276,10 @@ export default function WorkerQualityPage() {
             <Text className='worker-quality__piece' data-testid='worker-quality-piece'>
               {pieceText(state.view)}
             </Text>
-            <Text className='worker-quality__state' data-testid='worker-quality-state'>
+            <Text
+              className={`worker-quality__state worker-quality__state--${stateTone}`}
+              data-testid='worker-quality-state'
+            >
               {stateText}
             </Text>
           </View>
@@ -282,6 +291,11 @@ export default function WorkerQualityPage() {
               {operationHint}
             </Text>
           ) : null}
+
+          <View className='worker-quality__section'>
+            <Text className='worker-quality__section-title'>检查记录</Text>
+            <Text className='worker-quality__section-sub'>最近在前，按检查时间排列</Text>
+          </View>
 
           {records.length > 0 ? (
             <View className='worker-quality__records' data-testid='worker-quality-records'>
@@ -307,25 +321,31 @@ export default function WorkerQualityPage() {
               ))}
             </View>
           ) : quality?.error ? null : quality?.loading ? (
-            <Text className='worker-quality__hint' data-testid='worker-quality-loading'>
-              质检记录读取中…
-            </Text>
+            <View className='worker-quality__placeholder'>
+              <Text className='worker-quality__hint' data-testid='worker-quality-loading'>
+                质检记录读取中…
+              </Text>
+            </View>
           ) : (
-            <Text className='worker-quality__hint' data-testid='worker-quality-empty'>
-              {QUALITY_EMPTY_HINT}
-            </Text>
+            <View className='worker-quality__placeholder'>
+              <Text className='worker-quality__hint' data-testid='worker-quality-empty'>
+                {QUALITY_EMPTY_HINT}
+              </Text>
+            </View>
           )}
 
-          <Text className='worker-quality__hint'>{READ_ONLY_NOTICE}</Text>
-          <Button
-            className='worker-quality__action'
-            data-testid='worker-quality-report'
-            onClick={() => {
-              void Taro.navigateTo({ url: reportHandoffUrl(REPORT_PAGE_ROUTE, token) })
-            }}
-          >
-            去报工
-          </Button>
+          <View className='worker-quality__footer'>
+            <Text className='worker-quality__hint'>{READ_ONLY_NOTICE}</Text>
+            <Button
+              className='worker-quality__action'
+              data-testid='worker-quality-report'
+              onClick={() => {
+                void Taro.navigateTo({ url: reportHandoffUrl(REPORT_PAGE_ROUTE, token) })
+              }}
+            >
+              去报工
+            </Button>
+          </View>
         </View>
       ) : null}
       {/* 全局悬浮「扫一扫」（issue #10063） */}
