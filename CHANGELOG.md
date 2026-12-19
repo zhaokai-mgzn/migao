@@ -1,5 +1,12 @@
 # 变更日志
 
+### 工人端计件明细（今天 / 本月 / 上月）并可进报工详情；报工详情补回订单信息（2026-12-19，issue #10162）
+
+- 工人端「我的计件」升级为**计件明细**：顶部可切 **今天 / 本月 / 上月**（日期边界由服务端按业务时区 Asia/Shanghai 计算）；明细按天分组，每笔显示订单号、客户、加工单号、工序（逻辑名 · 部位）、数量 + 单位（米 / 套 / …）与计件工资；合计金额与按单位分组的数量只取服务端读数（`amount_total` / `qty_by_unit`），端侧不求和；未定价仍显式列出且不计入合计。
+- 每条明细可点「查看报工详情」，跳到该订单的报工详情页；报工详情页（bmini 小程序 + H5 静态页）补回**订单号 / 客户 / 加工单号**，本套工序列表保留。
+- `GET /api/worker/piecework` 新增 `range=today|this_month|last_month`，响应新增 `range` / `start_date` / `end_date` / `records[]` / `qty_by_unit[]`；既有 `month=YYYY-MM` 与 `amount_total` / `qty_total` / `lines` / `unpriced` / 期间切换字段保持兼容；作用域仍只认工人会话、路径保持只读 GET。
+- 判据：`ProductionServiceTest`（range 日期边界 / 明细字段与合计同源）、`WorkerPieceworkControllerTest`（range 透传 / 作用域 / 只读）、`ProductionScanServiceTest`（订单信息与软删守卫）、`worker-piecework-page.test.tsx`、`worker-report-page.test.tsx`、`worker-h5-piecework.test.mjs`、`worker-h5-page.test.mjs`。
+
 ### 残留单价行清理一次清干净（2026-12-19，issue #10160）
 
 - 「工序单价」里「工序已删除」的残留行，点一次「清理这道工序的残留单价行」即把同一逻辑工序的全部同名残留单价行一起软删；此前只删收敛后的代表行，刷新后下一条同名行又顶上来，看起来永远删不干净。

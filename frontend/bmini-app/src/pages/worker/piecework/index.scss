@@ -63,6 +63,39 @@
     display: block;
   }
 
+  // ── 期间档位（今天 / 本月 / 上月）：日期边界由服务端算，端侧只切档 ──
+  &__ranges {
+    display: flex;
+    align-items: center;
+    margin: 0 24px 20px;
+  }
+
+  &__range {
+    flex: 1 1 0;
+    width: auto;
+    white-space: nowrap;
+    margin: 0 12px 0 0;
+    padding: 0 20px;
+    height: 68px;
+    line-height: 68px;
+    font-size: 28px;
+    color: $text-secondary;
+    background: $bg-primary;
+    border: 1px solid $border-color;
+    border-radius: $radius-full;
+
+    &:last-child {
+      margin-right: 0;
+    }
+
+    &.is-on {
+      color: $bg-primary;
+      background: $primary-color;
+      border-color: $primary-color;
+      font-weight: 700;
+    }
+  }
+
   // ── 合计块：本页**唯一**的金额汇总（数字全来自服务端） ──
   &__summary {
     display: block;
@@ -125,6 +158,105 @@
     font-size: 28px;
     font-weight: 600;
     color: $text-primary;
+  }
+
+  // ── 计件明细：按天分组 + 每笔订单/工序/数量/金额 ──
+  &__days {
+    display: block;
+  }
+
+  &__day {
+    display: block;
+    margin-bottom: 8px;
+  }
+
+  &__day-title {
+    display: block;
+    margin: 0 24px 12px;
+    font-size: 26px;
+    font-weight: 600;
+    color: $text-secondary;
+  }
+
+  &__record {
+    display: block;
+    margin: 0 24px 16px;
+    padding: 24px 28px;
+    background: $bg-primary;
+    border: 1px solid $border-color;
+    border-radius: $radius-lg;
+    box-shadow: $shadow-card;
+  }
+
+  &__record-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  &__record-order {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 26px;
+    color: $text-secondary;
+    line-height: 1.4;
+  }
+
+  &__record-customer {
+    flex: 0 0 auto;
+    font-size: 26px;
+    color: $text-secondary;
+  }
+
+  &__record-main {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 14px;
+  }
+
+  &__record-process {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 30px;
+    font-weight: 600;
+    color: $text-primary;
+    line-height: 1.4;
+  }
+
+  &__record-qty {
+    flex: 0 0 auto;
+    margin: 0 20px;
+    font-size: 26px;
+    color: $text-secondary;
+  }
+
+  &__record-amount {
+    flex: 0 0 auto;
+    font-size: 30px;
+    font-weight: 700;
+    color: $text-primary;
+  }
+
+  &__record-time {
+    display: block;
+    margin-top: 10px;
+    font-size: 24px;
+    color: $text-secondary;
+  }
+
+  &__record-detail {
+    width: auto;
+    min-height: 64px;
+    line-height: 64px;
+    margin-top: 14px;
+    padding: 0 28px;
+    font-size: 26px;
+    color: $primary-color;
+    background: $bg-primary;
+    border: 1px solid $border-color;
+    border-radius: $radius-full;
   }
 
   // ── 未定价块（**不计入合计**；绝不印 0 元）：比合计块弱一档，但必须显眼可见 ──
