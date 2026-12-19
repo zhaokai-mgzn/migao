@@ -943,6 +943,31 @@ class ProductionScanServiceTest {
         }
     }
 
+    @Test
+    @DisplayName("类级守卫：扫码视图的 finished_inbound 只允许一处下发，且必须经 isPackWorker 门控")
+    void finishedInboundIsOnlyInjectedBehindPackWorkerGate() throws Exception {
+        java.nio.file.Path file = java.nio.file.Path.of(
+                "src/main/java/com/migao/admin/service/ProductionScanService.java");
+        java.util.List<String> code = java.nio.file.Files.readAllLines(file).stream()
+                .filter((line) -> {
+                    String trimmed = line.trim();
+                    return !trimmed.startsWith("//") && !trimmed.startsWith("*") && !trimmed.startsWith("/*");
+                })
+                .toList();
+        java.util.List<Integer> hits = new ArrayList<>();
+        for (int i = 0; i < code.size(); i++) {
+            if (code.get(i).contains("put(\"finished_inbound\"")) {
+                hits.add(i);
+            }
+        }
+        assertThat(hits).as("finished_inbound 只允许一处下发（新增第二处注入 ⇒ 权限面会绕开打包门控）")
+                .hasSize(1);
+        int at = hits.get(0);
+        String window = String.join("\n", code.subList(Math.max(0, at - 6), Math.min(code.size(), at + 2)));
+        assertThat(window).as("下发 finished_inbound 之前必须经过 isPackWorker 门控")
+                .contains("isPackWorker");
+    }
+
     /** 标准一套：布帘 3 道（1 已完成 / 2 待做）+ 纱帘 1 道（已完成）+ 套级「外帘打卷」待做。 */
     private List<ProcessingPositionOperation> standardOps() {
         return List.of(
