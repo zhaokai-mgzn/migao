@@ -278,15 +278,52 @@ class TestCriterion3UnknownOperation:
         assert pos["qty_by_operation"] == {"精裁-布": 1.0}
         assert pos["qty_source_by_operation"] == {"精裁-布": "fallback"}
 
-    def test_unknown_operation_keeps_fallback_despite_known_unit(self, client):
-        """#6117 口径保留：目录外工序（商家自建）即使带单位也仍兜底 1（写面/读面告警不变）。"""
+    def test_unknown_operation_uses_its_own_unit_for_quantity(self, client):
+        """issue #10175：目录外工序带库内单位 ⇒ 按该单位取数量；下料=米 取用料米数（不再按 1 计件）。"""
         pos = _first_position(_post(client, [{
             **POSITION,
-            "operations": ["烫金-布"],
-            "unit_by_operation": {"烫金-布": "米"},
+            "operations": ["下料"],
+            "unit_by_operation": {"下料": "米"},
         }]))
-        assert pos["qty_by_operation"] == {"烫金-布": 1.0}
-        assert pos["qty_source_by_operation"] == {"烫金-布": "fallback"}
+        assert pos["qty_by_operation"] == {"下料": 12.3}
+        assert pos["qty_source_by_operation"] == {"下料": "fabric_meters"}
+
+    def test_unknown_operation_without_unit_still_falls_back(self, client):
+        """目录外工序没带单位（旧调用方）⇒ 仍兜底 1 + fallback（兼容）。"""
+        pos = _first_position(_post(client, [{
+            **POSITION,
+            "operations": ["下料"],
+        }]))
+        assert pos["qty_by_operation"] == {"下料": 1.0}
+        assert pos["qty_source_by_operation"] == {"下料": "fallback"}
+
+    def test_unknown_operation_fixed_one_or_unknown_unit_still_falls_back(self, client):
+        """目录外工序 + 个 / 件 / 未知单位 ⇒ 仍兜底 1 + fallback（没有可用数量口径）。"""
+        for unit in ("个", "件", "打"):
+            pos = _first_position(_post(client, [{
+                **POSITION,
+                "operations": ["下料"],
+                "unit_by_operation": {"下料": unit},
+            }]))
+            assert pos["qty_by_operation"] == {"下料": 1.0}
+            assert pos["qty_source_by_operation"] == {"下料": "fallback"}
+
+    def test_qty_and_source_uses_explicit_unit_for_unknown_operation(self):
+        """同一目录外工序按自己的单位选口径（米/折/孔/幅/套/卷），不看名字像不像目录工序。"""
+        calc = {
+            "fabric_meters": 12.3, "pleat_count": 24, "holes": 72,
+            "panels": 2, "set_count": 2, "roll_count": 3,
+        }
+        assert qty_and_source("下料", calc, "米") == (12.3, "fabric_meters")
+        assert qty_and_source("下料", calc, "折") == (24.0, "pleat_count")
+        assert qty_and_source("下料", calc, "孔") == (72.0, "holes")
+        assert qty_and_source("下料", calc, "幅") == (2.0, "fallback")
+        assert qty_and_source("下料", calc, "套") == (2.0, "fallback")
+        assert qty_and_source("下料", calc, "卷") == (3.0, "roll_count")
+        # 没传单位 / 固定 1 的单位 / 未知单位 ⇒ 仍兜底 1（旧调用方兼容，绝不落 0）
+        assert qty_and_source("下料", calc) == (1.0, "fallback")
+        assert qty_and_source("下料", calc, "个") == (1.0, "fallback")
+        assert qty_and_source("下料", calc, "打") == (1.0, "fallback")
 
     def test_qty_and_source_accepts_unit_override_and_keeps_default(self):
         assert qty_and_source("精裁-布", CALC_INFO, "折") == (24.0, "pleat_count")

@@ -1,5 +1,11 @@
 # 变更日志
 
+### 目录外工序按自己的库内单位计件（2026-12-19，issue #10175）
+
+- 「工序单价」里商家自建工序（如下料、外帘配料；名字不在算料目录）带库内单位 米/折/幅/孔/套/卷 时，派工应做数量按该单位取算料键（米→用料米数、折→褶数…），不再一律按 1 计；「数量按 1 计」告警也不再误报（下料就是下料，不改名、不做别名映射）。
+- 无单位 / 个 / 件 / 未知单位仍按 1 计并保留告警；目录内工序与逻辑名工序的既有口径不变。
+- 判据：`backend/ai-agent-service/tests/test_production/test_operation_qty.py`、`ProductionOperationQueryServiceTest`、`ProductionOperationCommandServiceTest`、`tests/unit_ci_workflows/test_production_catalog_seed.py`（跨端单位清单同源）。
+
 ### 残留单价行清理一次清干净（2026-12-19，issue #10160）
 
 - 「工序单价」里「工序已删除」的残留行，点一次「清理这道工序的残留单价行」即把同一逻辑工序的全部同名残留单价行一起软删；此前只删收敛后的代表行，刷新后下一条同名行又顶上来，看起来永远删不干净。
