@@ -2718,6 +2718,7 @@ cases:
         - "frontend/bmini-app/tests/report-state.test.ts"
         - "frontend/bmini-app/tests/worker-report-page.test.tsx"
         - "frontend/bmini-app/tests/worker-report-auto-parity.test.ts"
+        - "tests/e2e/specs/bmini/bmini-worker-scan-report.spec.ts"
       ci:
         - bmini-app.yml
         - pr-check.yml
