@@ -38,6 +38,9 @@ WIRING = {
     "service/ProductionSeedTemplateService.java": (
         "operationDefinitionService.ensureDefinitions(tenantId)",
     ),
+    "service/ConfigReadinessService.java": (
+        "productionOperationDefinitionService.catalog(tenantId, false)",
+    ),
     "controller/ProductionController.java": (
         "private ProductionOperationDefinitionService productionOperationDefinitionService;",
         "productionOperationDefinitionService.catalog(",
