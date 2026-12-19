@@ -2337,6 +2337,24 @@
         "succeeded",
         "failed"
       ]
+    },
+    "production_operation_definitions": {
+      "authority": "schema_check",
+      "file": "backend/admin-api/src/main/resources/db/init/schema.sql",
+      "symbol": "CHECK (status IN (…))",
+      "values": [
+        "active",
+        "disabled"
+      ]
+    },
+    "production_operation_definition_versions": {
+      "authority": "schema_check",
+      "file": "backend/admin-api/src/main/resources/db/init/schema.sql",
+      "symbol": "CHECK (status IN (…))",
+      "values": [
+        "active",
+        "disabled"
+      ]
     }
   },
   "no_authority_baseline": {
