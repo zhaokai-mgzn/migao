@@ -2718,7 +2718,9 @@ public class ProductionService {
     /** 报工记录涉及的一批加工单（历史可见性：不按 deleted 过滤，只守租户）。 */
     private Map<String, ProcessingOrder> processingOrdersById(Set<String> ids, Long tenantId) {
         if (ids == null || ids.isEmpty()) {
-            return Collections.emptyMap();
+            // 返回**可变**空表：本方法的结果会被调用方 `.get(...)` 索引；不可变空表 + 外部键 = NPE
+            // （issue #6219 类级守卫 `WorkerCuttingHeightNullProductIdTest` 会要求登记调用点）。
+            return new LinkedHashMap<>();
         }
         List<ProcessingOrder> rows = processingOrderMapper.selectList(new QueryWrapper<ProcessingOrder>()
                 .eq("tenant_id", tenantId)
@@ -2745,7 +2747,8 @@ public class ProductionService {
             }
         }
         if (ids.isEmpty()) {
-            return Collections.emptyMap();
+            // 同 processingOrdersById：调用方会按 orderId 索引 ⇒ 返回可变空表（见 #6219 类级守卫）。
+            return new LinkedHashMap<>();
         }
         List<Order> rows = orderMapper.selectList(new QueryWrapper<Order>()
                 .eq("tenant_id", tenantId)
