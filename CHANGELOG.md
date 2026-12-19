@@ -1,5 +1,10 @@
 # 变更日志
 
+### 裁高计算页报工后按钮文案不再折行（2026-12-19，issue #10153）
+
+- 机台页动作行（已报工 / 报返工 / 取消）在 360 CSS px 窄屏下单行显示，不再出现「已报 / 工」竖排；触屏高度不变。
+- 判据：`frontend/bmini-app/tests/worker-ui-audit-guard.test.ts` ⑤。
+
 ### 用料缺口视图 500 修复（2026-12-19，issue #10151）
 
 - `GET /api/admin/materials/shortage` 在 PostgreSQL 下把 `COUNT(*)` / `COUNT(DISTINCT …)` 返回的 bigint（`Long`）强转 `Integer` 抛 `ClassCastException` ⇒ 恒 500；RowMapper 改走 `rs.getInt(...)` 读整型计数（#10134 的 statuses 实参展开是同链路的先前修复）。
