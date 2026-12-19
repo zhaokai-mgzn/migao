@@ -83,6 +83,9 @@ class ProductionRouteRuleWriteSurfaceMetaGuardTest {
         map.put("com/migao/admin/service/ProductionSeedTemplateService.java",
                 "POSITION_PINNED · 开租播种：规则行带显式部位常量（OPTION_OPERATION_POSITION / "
                         + "PROCESSING_ITEM_POSITION = 布帘，#6114/#6123），工序来源 = 租户工序库 ∩ 规范词表");
+        map.put("com/migao/admin/service/ProductionRouteConditionService.java",
+                "READ_PROJECTION · P2a（#10206）legacyRules 把新条件投影为旧 ProductionRouteRule 供既有解析器消费，"
+                        + "不写 production_route_rules；旧写面仍是镜像源到 P3");
         return Collections.unmodifiableMap(map);
     }
 

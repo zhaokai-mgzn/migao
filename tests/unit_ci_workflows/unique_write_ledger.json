@@ -295,6 +295,16 @@
       "table": "production_operations",
       "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationDefinitionService.java",
       "note": "insertLegacyMirror 对旧执行兼容镜像的唯一键冲突做 DuplicateKeyException 映射（同名旧行已存在即达标）"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java::specialOptionMapper": {
+      "table": "production_special_options",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
+      "note": "sync 对同名特殊选项的稳定 id 并发插入做 DuplicateKeyException 映射（唯一索引 tenant_id+name）"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java::craftMapper": {
+      "table": "production_crafts",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
+      "note": "sync 为旧 craft 触发值补非默认工艺；稳定 id + DuplicateKeyException 冲突映射（tenant_id+name 部分唯一索引）"
     }
   }
 }

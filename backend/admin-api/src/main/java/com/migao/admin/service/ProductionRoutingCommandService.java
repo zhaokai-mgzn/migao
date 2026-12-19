@@ -110,6 +110,10 @@ public class ProductionRoutingCommandService {
      */
     private final ProcessingItemMapper processingItemMapper;
 
+    /** P2a 条件真值源（V252，#10206）：旧写面落库后在同一事务同步条件/选项（空 = 既有直接 new 单测走旧表）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteConditionService productionRouteConditionService;
+
     // ══════════════════════════ 路线模板：新建 / 改 / 删（P2b，issue #4459）══════════════════════════
     //
     // 写面自 P2b 起落在 **production_route_templates**（新结构）：路线 = **一条具名主线**
@@ -347,6 +351,7 @@ public class ProductionRoutingCommandService {
         }
         log.info("软删条件工序规则: tenantId={}, ruleId={}, trigger={}",
                 tenantId, rule.getId(), rule.getTriggerValue());
+        if (productionRouteConditionService != null) productionRouteConditionService.sync(tenantId);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", rule.getId());
         result.put("deleted", true);
@@ -416,6 +421,7 @@ public class ProductionRoutingCommandService {
 
         productionRouteRuleMapper.updateCustomerUnitPrice(rule.getId(), tenantId, price);
         log.info("改特殊选项对客单价: tenantId={}, ruleId={}, value={}", tenantId, rule.getId(), price);
+        if (productionRouteConditionService != null) productionRouteConditionService.sync(tenantId);
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", rule.getId());
@@ -578,6 +584,7 @@ public class ProductionRoutingCommandService {
         productionRouteRuleMapper.insert(row);
         log.info("新建条件工序规则: tenantId={}, kind={}, value={}, action={}, operation={}, price={}",
                 tenantId, triggerKind, triggerValue, action, operation, price);
+        if (productionRouteConditionService != null) productionRouteConditionService.sync(tenantId);
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", row.getId());

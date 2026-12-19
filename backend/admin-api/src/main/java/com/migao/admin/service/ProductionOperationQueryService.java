@@ -301,6 +301,10 @@ public class ProductionOperationQueryService {
     /** 信号 → 路线键映射（issue #4308，V60；派生路线键的**唯一**数据源，不再是 Java 常量）。 */
     private final ProductionRouteSignalMapper productionRouteSignalMapper;
 
+    /** P2a 条件真值源（V252，#10206）；空 = 既有直接 new 的单元测试装配走旧规则表。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteConditionService productionRouteConditionService;
+
     /**
      * 工序库目录：按分组 → 排序位的稳定顺序返回全部活跃工序。
      *
@@ -673,6 +677,9 @@ public class ProductionOperationQueryService {
      * 按 id 排序只为结果可复现。</p>
      */
     public List<ProductionRouteRule> routeRules(Long tenantId) {
+        if (productionRouteConditionService != null) {
+            return productionRouteConditionService.legacyRules(tenantId);
+        }
         List<ProductionRouteRule> rows = productionRouteRuleMapper.selectList(
                 new LambdaQueryWrapper<ProductionRouteRule>()
                         .eq(ProductionRouteRule::getTenantId, tenantId)
