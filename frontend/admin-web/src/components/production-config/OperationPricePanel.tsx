@@ -609,8 +609,7 @@ export function OperationPricePanel({
                 /* 两种「没有变体」要分开说（issue #9830）：工序已删、只剩单价行 ≠ 工序在库里但没价目行 */
                 <>
                   <p className="text-sm text-neutral-600" data-testid="operations-manage-residual">
-                    「{manageOp}」<strong>已不在工序库里</strong>（可能已被删除），但单价表还留着
-                    {manageOpCells.length} 行 —— 它不再生效，也不会出现在加工单里。
+                    「{manageOp}」<strong>已不在工序库里</strong>（可能已被删除），但单价表里还留着残留行 —— 它不再生效，也不会出现在加工单里。
                   </p>
                   <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
                     <Button
@@ -619,7 +618,7 @@ export function OperationPricePanel({
                       disabled={variantBusy}
                       onClick={() => void removeOrphanCell(manageOpCells[0])}
                     >
-                      清理这条单价行
+                      清理这道工序的残留单价行
                     </Button>
                   </div>
                 </>
