@@ -188,8 +188,7 @@ export default function ShipOrder() {
       .detail(order.id)
       .then((res) => {
         if (cancelled) return
-        const status = res.data?.data?.status
-        setProcessingBlocked(status !== 'completed' && status !== 'outbound_completed')
+        setProcessingBlocked(res.data?.data?.status !== 'completed' && res.data?.data?.status !== 'outbound_completed')
         setPoChecked(true)
       })
       .catch(() => {

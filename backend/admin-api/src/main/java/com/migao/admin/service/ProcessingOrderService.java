@@ -763,12 +763,12 @@ public class ProcessingOrderService {
      * 它是终态（不再回加工中 / 取消）。出库动作走 {@code OrderShipmentService#completeOutbound}。</p>
      */
     private static final Map<String, Set<String>> STATUS_TRANSITIONS = Map.of(
-            "generated", Set.of("issued", STATUS_IN_PROCESSING, "cancelled", STATUS_OUTBOUND_COMPLETED),
-            "issued", Set.of(STATUS_IN_PROCESSING, "cancelled", STATUS_OUTBOUND_COMPLETED),
-            STATUS_IN_PROCESSING, Set.of("completed", "cancelled", STATUS_OUTBOUND_COMPLETED),
+            "generated", Set.of("issued", STATUS_IN_PROCESSING, OrderStatusTransitions.CANCELLED, STATUS_OUTBOUND_COMPLETED),
+            "issued", Set.of(STATUS_IN_PROCESSING, OrderStatusTransitions.CANCELLED, STATUS_OUTBOUND_COMPLETED),
+            STATUS_IN_PROCESSING, Set.of("completed", OrderStatusTransitions.CANCELLED, STATUS_OUTBOUND_COMPLETED),
             "completed", Set.of(STATUS_OUTBOUND_COMPLETED),
             STATUS_OUTBOUND_COMPLETED, Set.of(),
-            "cancelled", Set.of()
+            OrderStatusTransitions.CANCELLED, Set.of()
     );
 
     private static final Map<String, String> STATUS_LABELS = Map.of(
