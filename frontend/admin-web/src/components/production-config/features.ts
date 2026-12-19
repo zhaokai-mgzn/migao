@@ -651,7 +651,7 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
   }
 
   /**
-   * **残留价目行清理**（issue #9830 / #9837 / #10160）：工序已从工序库删除、只剩这张单价行。
+   * **残留价目行清理**（issue #9830 / #9837）：工序已从工序库删除、只剩这张单价行。
    *
    * 护栏不在前端：写面自己按读面同一把尺判（仍能解析到工序——含已停用——一律 422），
    * 前端把 422 的逐条理由就地显示，**不**静默吞掉、也**不**自己再判一遍（那就是第二份口径）。
@@ -662,7 +662,7 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     setOpLevelReasons(null)
     try {
       await deleteOperationPosition(String(cell.id))
-      toast.success('已清理这道工序的残留单价行')
+      toast.success('已清理这条残留单价行')
       setManageOp(null)
       await load()
     } catch (e) {
