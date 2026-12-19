@@ -33,6 +33,16 @@ import DirectLabelPrint from '@/components/production/DirectLabelPrint'
 // 不再常驻订单明细页（用户 2026-10-28 逐字「打印流水应该放到打印预览界面上……不要放到订单明细中」）
 import PrintLogPanel from '@/components/orders/PrintLogPanel'
 import PrintStationPicker from '@/components/orders/PrintStationPicker'
+import { printStationApi } from '@/lib/api-print-stations'
+import {
+  readPrintDestination,
+  resolvePrintDestination,
+  savePrintDestination,
+  type PrintDestination,
+} from '@/lib/print-destination'
+import { usePrintStations } from '@/lib/use-print-stations'
+import { useLocalPrinters } from '@/lib/use-local-printers'
+import { sendLocalPrint } from '@/lib/local-print-agent'
 import { toWashLabelInputs } from '@/lib/wash-label-content'
 import { useCompanyName } from '@/lib/use-company-name'
 import { usePermission } from '@/lib/permission'
@@ -256,6 +266,41 @@ export default function OrderDetailPage() {
   /** 联合打印状态机（issue #7902）：勾选 → 逐张引导；开印仍走 `usePrintDoc` 唯一入口 */
   const batch = usePrintBatch(printDocs)
 
+  /** 远程打印站列表（已配对；issue #9871）—— 无权限 / 读不到 ⇒ 当作没有远程打印站 */
+  const printStations = usePrintStations(hasPermission('system:manage'))
+  /** 本机打印机（终端本机服务自动发现；issue #10157）—— 不需要配对，终端没开 ⇒ 空 */
+  const localPrint = useLocalPrinters(Boolean(previewTarget))
+  /**
+   * 当前要打印的那一张（联合打印逐张引导中 = 当前这一张，否则 = 预览中的单据）。
+   * 出纸位置按「单据 + 纸型」记（issue #10157）—— 每张单据各记各的，互不覆盖。
+   */
+  const stationTarget = batch.stage === 'running' ? batch.current : previewTarget
+  const stationMedia = stationTarget ? printMediaOf(stationTarget) : 'a4'
+  const [printDest, setPrintDest] = useState<PrintDestination>({ kind: 'system' })
+
+  // 换单据 / 换纸型 / 本机或远程打印机列表回来 ⇒ 按记忆（或首次默认）解析这一张该打到哪里
+  useEffect(() => {
+    if (!stationTarget) {
+      setPrintDest({ kind: 'system' })
+      return
+    }
+    const { dest } = resolvePrintDestination(
+      readPrintDestination(stationTarget, stationMedia),
+      printStations.stations,
+      localPrint.printers,
+    )
+    setPrintDest(dest)
+  }, [stationTarget, stationMedia, printStations.stations, localPrint.printers])
+
+  const changePrintDest = useCallback(
+    (dest: PrintDestination) => {
+      if (!stationTarget) return
+      setPrintDest(dest)
+      savePrintDestination(stationTarget, stationMedia, dest)
+    },
+    [stationTarget, stationMedia],
+  )
+
   /**
    * 洗水唛的纸面行清单（issue #7902：从「加工单生产明细」页搬到本页，**同一份**映射
    * `toWashLabelInputs` —— 换入口不换字段口径）。系统打印（`TaskCardPrint`）与
@@ -348,13 +393,83 @@ export default function OrderDetailPage() {
    * 🔴 销售单自 issue #9864 起不走 `requestPrint`（`window.print()` 通道），改走 PDF 通道；
    * 其它 target 仍逐字走 `requestPrint` + `window.print()`。
    */
-  const printDoc = (target: PrintTarget) => {
+  const printDoc = async (target: PrintTarget): Promise<boolean> => {
+    const media = printMediaOf(target)
+    const stored = readPrintDestination(target, media)
+    let stations = printStations.stations
+    if (stations === null) {
+      // 列表还没回来：等它（别把「还没读」误判成「没有打印站」而改走系统对话框）
+      stations = await printStations.ensureStations()
+    }
+    // 本机打印服务可能刚被打开（预览打开时探测为空）⇒ 为空时再探一次
+    const localPrinters =
+      localPrint.printers.length > 0 ? localPrint.printers : await localPrint.ensurePrinters()
+    const { dest, fallback } = resolvePrintDestination(stored, stations, localPrinters)
+    // 「上次打印的配置」= 这次真正用的出纸位置（首次默认 / 回退后也记下，下次直接沿用）
+    savePrintDestination(target, media, dest)
+    if (dest.kind === 'local') {
+      if (!order) return false
+      if (fallback) toast.info(`上次选的打印机不可用，已改用本机 ${dest.printerName}`)
+      try {
+        const page = await printStationApi.createLocalPage({
+          printerName: dest.printerName,
+          docTarget: target,
+          orderId: order.id,
+          mediaId: media,
+        })
+        const url = page.data?.data?.url
+        if (!url) {
+          toast.error('生成本机打印页失败，请重试')
+          return false
+        }
+        const result = await sendLocalPrint(url, dest.printerName)
+        if (result.ok) {
+          toast.success(`已发送到本机打印机：${dest.printerName}`)
+          return true
+        }
+        toast.warning(`${result.error}，已改用系统打印`)
+      } catch (error) {
+        toast.error(extractApiErrorMessage(error, '生成本机打印页失败'))
+        return false
+      }
+      // 本机服务不可用 ⇒ 落到下面的系统打印链路（不卡住）
+    } else if (dest.kind === 'station') {
+      if (!order) return false
+      if (fallback) {
+        toast.info(
+          `上次选的打印机不可用，已改用「${dest.stationName ?? '打印站'}」的 ${dest.printerName}`,
+        )
+      }
+      try {
+        const res = await printStationApi.createJob({
+          stationId: dest.stationId,
+          printerName: dest.printerName,
+          docTarget: target,
+          orderId: order.id,
+          mediaId: media,
+        })
+        const job = res.data?.data
+        if (job?.status === 'dispatched') {
+          toast.success(
+            `已发送到「${dest.stationName ?? '打印站'}」的 ${dest.printerName}，请到那台打印机取纸`,
+          )
+          return true
+        }
+        toast.error(job?.errorMessage || '打印任务未下发')
+        return false
+      } catch (error) {
+        toast.error(extractApiErrorMessage(error, '发送到打印站失败'))
+        return false
+      }
+    }
+    if (fallback) toast.info('上次选的打印机不可用，已改用系统打印')
     recordPrintLogs([target])
     if (target === 'sales') {
       printSalesPdf()
-      return
+      return true
     }
     requestPrint(target)
+    return true
   }
 
   /**
@@ -444,14 +559,17 @@ export default function OrderDetailPage() {
   const autoPrintTarget = batch.stage === 'running' && !batch.fired ? batch.current : null
   useEffect(() => {
     if (!autoPrintTarget) return
-    printDoc(autoPrintTarget)
-    batch.markFired()
+    let cancelled = false
+    // 打印站通道是异步下发：成功才算「已出纸」（失败时主按钮留在「打印这一张」，可重试）
+    void printDoc(autoPrintTarget).then((ok) => {
+      if (ok && !cancelled) batch.markFired()
+    })
+    return () => {
+      cancelled = true
+    }
     // printDoc 每次渲染都是新引用（依赖它 ⇒ 每次渲染重复开印）；只跟「该开印的那一张」走
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoPrintTarget])
-
-  // 联合打印逐张引导中「当前要打的那一张」（打印站通道的目标位 / 纸型跟着它走，issue #9971）
-  const stationTarget = batch.stage === 'running' ? batch.current : previewTarget
 
   // 关闭订单
   const handleConfirmClose = async (reason: string) => {
@@ -800,11 +918,13 @@ export default function OrderDetailPage() {
         mediaOf={printMediaOf}
         // 销售单走 PDF 通道（issue #9864）：按钮旁事前说清两段式，避免「点了没反应」的错觉
         printHint={
-          previewTarget === 'sales'
+          previewTarget === 'sales' && printDest.kind === 'system'
             ? '销售单会生成 PDF 并在新标签页打开，再点新页面右上角打印即可'
             : undefined
         }
-        onPrint={() => previewTarget && printDoc(previewTarget)}
+        onPrint={() => {
+          if (previewTarget) void printDoc(previewTarget)
+        }}
         onClose={() => {
           // 关层 = 连带结束联合打印（否则下一次打开还在「第 2/3 张」里，商家会以为要接着打）
           batch.stop()
@@ -824,9 +944,10 @@ export default function OrderDetailPage() {
         sheetsOf={(target) => (target === 'labels' ? Math.max(1, washLabels.length) : 1)}
         onBatchPrintCurrent={() => {
           if (!batch.current) return
-          printDoc(batch.current)
-          // 出纸即推进到「下一张」（不改阶段：商家看到"已出纸"再点，符合换纸的真实节奏）
-          batch.markFired()
+          // 成功才推进到「下一张」；打印站下发失败时留在「打印这一张」可重试
+          void printDoc(batch.current).then((ok) => {
+            if (ok) batch.markFired()
+          })
         }}
         // 洗水唛除了系统打印还有第二条通道（免驱动蓝牙直连，issue #6439）：入口跟着这份纸走
         actions={
@@ -836,15 +957,15 @@ export default function OrderDetailPage() {
                   权限面 = 打印站管理面的 system:manage（无该码不发请求，避免 403 打扰）。
                   🔴 联合打印逐张引导中**也要留着**（issue #9971）：换纸时把「当前这一张」
                   送到那台打印机的通道就在这；目标位 / 纸型跟当前这张走（销售单跟纸型选择）。 */}
-              {hasPermission('system:manage') && (
+              {(localPrint.printers.length > 0 ||
+                (hasPermission('system:manage') &&
+                  !!printStations.stations &&
+                  printStations.stations.length > 0)) && (
                 <PrintStationPicker
-                  docTarget={stationTarget ?? previewTarget}
-                  orderId={order.id}
-                  mediaId={printMediaOf(stationTarget ?? previewTarget)}
-                  onSent={() => {
-                    // 打印站下发成功 = 这一张已出纸 ⇒ 主按钮变「下一张」（只动联合打印态）
-                    if (batch.stage === 'running') batch.markFired()
-                  }}
+                  stations={printStations.stations ?? []}
+                  localPrinters={localPrint.printers}
+                  value={printDest}
+                  onChange={changePrintDest}
                 />
               )}
               {/* 蓝牙直连水洗唛仍在逐张引导中退场（issue #7964：不打断正在换的那张纸） */}

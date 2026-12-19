@@ -93,6 +93,7 @@
     "KnowledgeDistillController#distillDocument",
     "KnowledgeGapController#ignore",
     "KnowledgeTemplateController#apply",
+    "LocalPrintController#create",
     "MigrationController#inventoryAnalyze",
     "MigrationController#inventoryCommit",
     "MigrationController#inventoryPreview",

@@ -57,7 +57,10 @@ def _fingerprint(text: str) -> str:
 
 def _print_doc_body(page_code: str) -> str:
     """取 `const printDoc = (target: PrintTarget) => { ... }` 函数体（缩进感知：收在 2 空格缩进的 `}`）。"""
-    match = re.search(r"const printDoc\s*=\s*\(target:\s*PrintTarget\)\s*=>\s*\{([\s\S]*?)\n  \}\n", page_code)
+    match = re.search(
+        r"const printDoc\s*=\s*(?:async\s*)?\(target:\s*PrintTarget\)(?:\s*:\s*Promise<boolean>)?\s*=>\s*\{([\s\S]*?)\n  \}\n",
+        page_code,
+    )
     if not match:
         raise AssertionError(f"{ORDER_PAGE} 里找不到 printDoc 函数 —— 判据 fail-closed")
     return match.group(1)

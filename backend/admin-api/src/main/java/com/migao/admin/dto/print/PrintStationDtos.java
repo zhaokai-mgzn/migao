@@ -52,6 +52,21 @@ public final class PrintStationDtos {
             String mediaId) {
     }
 
+    /**
+     * 本机直打（issue #10157）：生成一次性打印页，不绑定打印站 ——
+     * 由这台电脑上运行着的终端本机服务加载该 URL 出纸（不需要配对）。
+     */
+    public record CreateLocalPrintPageRequest(
+            String printerName,
+            String docTarget,
+            String orderId,
+            String mediaId) {
+    }
+
+    /** 本机直打的一次性打印页 URL + 过期时间。 */
+    public record LocalPrintPageResponse(String url, OffsetDateTime expiresAt) {
+    }
+
     /** 打印任务读面。 */
     public record PrintStationJobView(
             Long id,

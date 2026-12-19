@@ -1,10 +1,12 @@
-// case_ids: ST-019, ST-020
+// case_ids: ST-019, ST-020, ST-025
 package com.migao.admin.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.print.PrintStationDtos.AgentJobResultRequest;
 import com.migao.admin.dto.print.PrintStationDtos.CreateJobRequest;
+import com.migao.admin.dto.print.PrintStationDtos.CreateLocalPrintPageRequest;
+import com.migao.admin.dto.print.PrintStationDtos.LocalPrintPageResponse;
 import com.migao.admin.dto.print.PrintStationDtos.PrintPageInfo;
 import com.migao.admin.dto.print.PrintStationDtos.PrintStationJobView;
 import com.migao.admin.entity.PrintStation;
@@ -342,6 +344,42 @@ class PrintStationJobServiceTest {
 
         BusinessException error = assertError(() -> service.resolvePrintPage("used"), "PRINT_PAGE_TOKEN_USED");
         assertThat(error.getHttpStatus()).isEqualTo(410);
+    }
+
+    @Test
+    void createLocalPrintPage_insertsStationlessJobAndTokenResolves() {
+        doAnswer(invocation -> {
+            ((PrintStationJob) invocation.getArgument(0)).setId(88L);
+            return 1;
+        }).when(jobMapper).insert(any(PrintStationJob.class));
+
+        LocalPrintPageResponse page = service.createLocalPrintPage(1L, "u-1",
+                new CreateLocalPrintPageRequest("TSC TTP-244 Pro", "labels", "order-1", "label-50x140"));
+
+        String token = page.url().substring((BASE + "/").length());
+        ArgumentCaptor<PrintStationJob> captor = ArgumentCaptor.forClass(PrintStationJob.class);
+        verify(jobMapper).insert(captor.capture());
+        PrintStationJob inserted = captor.getValue();
+        assertThat(inserted.getStationId()).isNull();
+        assertThat(inserted.getPrinterName()).isEqualTo("TSC TTP-244 Pro");
+        assertThat(inserted.getDocTarget()).isEqualTo("labels");
+        assertThat(inserted.getPrintTokenHash()).isEqualTo(sha256Hex(token));
+        assertThat(inserted.getStatus()).isEqualTo("dispatched");
+        assertThat(inserted.getCreatedBy()).isEqualTo("u-1");
+        assertThat(page.expiresAt()).isNotNull();
+
+        // 同一个 token 走既有打印页入口：能换到单据描述（复用打印页渲染，不需要第二套模板）
+        when(jobMapper.selectByTokenHash(sha256Hex(token))).thenReturn(inserted);
+        when(jobMapper.consumePrintToken(sha256Hex(token))).thenReturn(1);
+        when(userMapper.selectById("u-1")).thenReturn(User.builder().id("u-1").tenantId(1L).username("yjfz02").build());
+        when(userService.getUserRoles(any())).thenReturn(List.of("admin"));
+        when(roleService.getUserPermissions("u-1")).thenReturn(List.of("order:detail"));
+        when(jwtTokenProvider.generateShortLivedAccessToken("u-1", 1L, "yjfz02", List.of("admin"),
+                List.of("order:detail"), 300L)).thenReturn("short-token");
+        PrintPageInfo info = service.resolvePrintPage(token);
+        assertThat(info.jobId()).isEqualTo(88L);
+        assertThat(info.docTarget()).isEqualTo("labels");
+        assertThat(info.accessToken()).isEqualTo("short-token");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

@@ -77,8 +77,7 @@ describe('bmini UI 审计守卫（issue #10115）', () => {
   it('⑤ 机台页动作行按钮不得折行（issue #10153）：已报工 / 报返工 3 字同排', () => {
     const css = fs.readFileSync(path.join(ROOT, 'report-h5/src/styles.css'), 'utf8')
     const block = css.match(/\.wh5-machine__actions\s*>\s*\.wh5-machine__cta,\s*\.wh5-machine__actions\s*>\s*\.wh5-machine__back\s*\{([^}]*)\}/)
-    expect(block).not.toBeNull()
-    expect(block?.[1]).toMatch(/white-space:\s*nowrap/)
-    expect(block?.[1]).toMatch(/flex:\s*0\s+0\s+auto/)
+    expect(block?.[1] ?? '').toMatch(/white-space:\s*nowrap/)
+    expect(block?.[1] ?? '').toMatch(/flex:\s*0\s+0\s+auto/)
   })
 })

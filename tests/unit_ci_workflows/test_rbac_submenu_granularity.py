@@ -223,6 +223,13 @@ WRITE_UNDER_READ_CODE: dict[str, tuple[str, str]] = {
         "**能看这张单就该能打**（另造 `order:print` 会让现网种子岗位全体 403，而那个失效不会有任何东西变红）。"
         "owner = 交易域读面 + 打印中心（issue #7902）+ 本台账",
     ),
+    "POST /api/admin/print/local-pages": (
+        "真写",
+        "本机直打打印页（`LocalPrintController`，issue #10157）：为这台电脑上的终端本机打印服务签发一次性打印页"
+        "（只往 print_station_jobs 落一行 token 记录，不改任何业务对象）；码沿用 `order:detail` 是**产品口径** ——"
+        "打印入口就在订单详情页，能看这张单就该能打（与 `POST /api/admin/orders/{}/print-logs` 同族）。"
+        "owner = 交易域读面 + 打印中心（issue #10157）+ 本台账",
+    ),
 }
 
 #: `WRITE_UNDER_READ_CODE` 的条数上限（**只许缩短**；现取出现未登记形态 ⇒ 红）。
@@ -244,7 +251,11 @@ WRITE_UNDER_READ_CODE: dict[str, tuple[str, str]] = {
 #: 🔴 **15 → 16**（issue #9628 图片消息，2026-12-05）：**新增**一个端点
 #: `POST /api/admin/kf/media/images` 命中本形态 —— 计数 +1 是**新端点**，**不是**有人把既有端点的码
 #: 从写码改回读码（后者仍会红：现取 > 上限即红）。码沿用 `agent:session` 与同面「发文本」一致。
-WRITE_UNDER_READ_CODE_CAP = 16
+#: 🔴 **16 → 17**（issue #10157 本机直打，2026-12-19）：**新增**一个端点
+#: `POST /api/admin/print/local-pages`（生成本机一次性打印页）命中本形态 —— 计数 +1 是**新端点**，
+#: **不是**有人把既有端点的码从写码改回读码（后者仍会红：现取 > 上限即红）。码沿用 `order:detail`
+#: 与同族 `POST /api/admin/orders/{}/print-logs` 一致：打印入口就在订单详情页，能看这张单就该能打。
+WRITE_UNDER_READ_CODE_CAP = 17
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -792,8 +803,9 @@ def test_p4_census_only_touches_read_endpoints():
     # 码沿 `order:detail` 是产品口径：打印入口在订单详情页、能看就能打；理由见台账该条）
     # ⇒ 14（issue #9414 新增「接管转人工」端点，码沿 `agent:session`，与同面开会话一致；理由见台账该条）
     # ⇒ 16（issue #9628 新增「坐席发图」端点，码沿 `agent:session`，与同面发文本一致；理由见台账该条）。
+    # ⇒ 17（issue #10157 新增「本机直打打印页」端点，码沿 `order:detail`，与同族打印流水登记一致；理由见台账该条）。
     live = write_under_read_code(load_parity_guard())
-    assert len(live) == WRITE_UNDER_READ_CODE_CAP == 16, (
+    assert len(live) == WRITE_UNDER_READ_CODE_CAP == 17, (
         f"写侧台账条数漂移（现取 {len(live)} / 上限 {WRITE_UNDER_READ_CODE_CAP}）⇒ "
         "要么有人改了写端点的码（本阶段射程外、须人裁），要么漏登记"
     )
