@@ -23,6 +23,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -41,8 +42,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -440,6 +443,48 @@ class MaterialShortageServiceTest {
     }
 
     @Test
+    @DisplayName("🔴 取数实参逐项展开：IN (?,?) 的每个状态各占一个占位符（数组整体传入会被当单个参数 ⇒ PG 500）")
+    void statusesArePassedAsSeparatePlaceholderArguments() {
+        TenantContext.setTenantId(1L);
+        List<Object[]> demandArgs = new ArrayList<>();
+        List<Object[]> deadlineArgs = new ArrayList<>();
+        List<Object[]> nonComparableArgs = new ArrayList<>();
+        when(jdbc.query(contains("SUM(oi.quantity)"), any(RowMapper.class), any(Object[].class)))
+                .thenAnswer(inv -> {
+                    demandArgs.add(varargs(inv, 2));
+                    return List.of();
+                });
+        when(jdbc.query(contains("SUM(sk.stock)"), any(RowMapper.class), any(Object[].class)))
+                .thenReturn(List.of());
+        when(jdbc.query(contains("SELECT id AS product_id"), any(RowMapper.class), any(Object[].class)))
+                .thenReturn(List.of());
+        when(jdbc.query(contains("MIN(o.required_delivery_date)"), any(RowMapper.class), any(Object[].class)))
+                .thenAnswer(inv -> {
+                    deadlineArgs.add(varargs(inv, 2));
+                    return List.of();
+                });
+        when(jdbc.queryForObject(contains("COUNT(*) AS lines"), eq(Integer.class), any(Object[].class)))
+                .thenAnswer(inv -> {
+                    nonComparableArgs.add(varargs(inv, 2));
+                    return 0;
+                });
+        when(jdbc.query(contains("stock_ledger_entries"), any(RowMapper.class), any(Object[].class)))
+                .thenReturn(List.of());
+
+        MaterialShortageService service = new MaterialShortageService(provider(jdbc), businessClock());
+        MaterialShortageView view = service.shortage("confirmed,producing", "50", "2026-10-04");
+
+        assertThat(view.rows()).isEmpty();
+        assertThat(demandArgs).hasSize(1);
+        assertThat(demandArgs.get(0)).containsExactly(1L, 1L, "confirmed", "producing", "米");
+        assertThat(deadlineArgs).hasSize(1);
+        assertThat(deadlineArgs.get(0)).containsExactly(1L, "confirmed", "producing");
+        assertThat(nonComparableArgs).hasSize(1);
+        assertThat(nonComparableArgs.get(0)).containsExactly(1L, 1L, "confirmed", "producing", "米");
+
+    }
+
+    @Test
     @DisplayName("🔴 未知订单状态 ⇒ 400（不静默忽略 —— 静默会让判据悄悄变松）；缺省 = confirmed,producing")
     void unknownStatusIsRejected() {
         assertThat(MaterialShortageService.parseStatuses(null))
@@ -468,6 +513,15 @@ class MaterialShortageServiceTest {
         // 供给缺失 = 0（**不是**「读不出」——SKU 表里没有该商品的 SKU 就是真没有库存）
         assertThat(view.rows().get(0).stockMeters()).isEqualByComparingTo("0");
         assertThat(view.rows().get(0).gapMeters()).isEqualByComparingTo("10.0");
+    }
+
+    /**
+     * Mockito 的 varargs 展开形态：`inv.getArguments()` 把 varargs 逐个摊开（不是整体一个数组）⇒
+     * 从第 from 个实参起截出来，得到 JdbcTemplate 实际收到的占位符实参序列。
+     */
+    private static Object[] varargs(org.mockito.invocation.InvocationOnMock inv, int from) {
+        Object[] all = inv.getArguments();
+        return java.util.Arrays.copyOfRange(all, from, all.length);
     }
 
     private static BusinessClock businessClock() {

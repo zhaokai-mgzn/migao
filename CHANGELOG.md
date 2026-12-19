@@ -1,5 +1,11 @@
 # 变更日志
 
+### 用料缺口视图恢复可用（2026-12-19，issue #10127）
+
+- 生产 `GET /api/admin/materials/shortage` 恒 500（把 `statuses.toArray()` 当 varargs 的单个实参 ⇒ PostgreSQL `Cannot cast an instance of [Ljava.lang.Object; to type Types.ARRAY`），管理端「缺料风险」页整页显示「加载失败：服务器内部错误」。
+- 需求 / 交期 / 不可比计数三处取数改为把订单状态逐个展开为占位符实参；视图口径、字段、排序与权限不变。
+- 判据：`MaterialShortageServiceTest`、`JdbcTemplateVarargsGuardTest`。
+
 ### 问黄金策回复中的订单卡片不再重复（2026-12-18，issue #10117）
 
 - 用户 2026-12-18 截图：AI 回复同一批 2 个订单卡片被渲染了两遍（共 4 张）。
