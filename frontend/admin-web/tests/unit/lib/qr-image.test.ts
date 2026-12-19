@@ -153,7 +153,7 @@ describe('qrCodeBoxRgba — 识别二维码本体（issue #10169）', () => {
   it('① 整张收款海报（顶部 logo/商户名 + 二维码 + 底部支付图标）⇒ 只框出二维码本体', () => {
     const poster = posterWithQr()
     const box = qrCodeBoxRgba(poster.data, poster.width, poster.height)
-    expect(box).not.toBeNull()
+    if (!box) throw new Error('jsQR 没有识别出海报里的二维码（本判据要求识别到）')
     // jsQR 的定位角 = 二维码本体四角（实测与模块外框逐像素一致；允许 ±1 取整误差）
     expect(box!.x).toBeGreaterThanOrEqual(poster.symbolBox.x - 1)
     expect(box!.y).toBeGreaterThanOrEqual(poster.symbolBox.y - 1)
