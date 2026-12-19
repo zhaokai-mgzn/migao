@@ -317,9 +317,9 @@ export default function NewInboundOrderPage() {
   }
 
   return (
-    <div className="p-6 max-w-[1280px] mx-auto pb-28">
+    <div className="flex w-full min-w-0 flex-1 flex-col gap-1.5 p-4 2xl:p-5">
       {/* 页头：返回 + 标题（版式同 /orders/new、/products/new） */}
-      <div className="mb-6 flex items-center gap-3">
+      <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={() => router.push('/inbound-orders')}
@@ -335,12 +335,16 @@ export default function NewInboundOrderPage() {
         />
       </div>
 
-      <div className="space-y-6">
+      {/* issue #10170：去掉 `max-w-[1280px]` 居中窄栏，宽屏把两栏铺开（≥xl）；短屏单列。 */}
+      <div
+        data-testid="inbound-new-layout"
+        className="grid flex-1 grid-cols-1 content-start items-start gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]"
+      >
         {/* ============= 单据信息 ============= */}
-        <PageCard padded={false}>
-          <div className="p-6">
+        <PageCard padded={false} className="min-w-0">
+          <div className="p-4">
             <SectionTitle icon={<FileText className="w-4 h-4" />} title="单据信息" />
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3 min-[1400px]:grid-cols-3">
               <Select
                 label="单据来源"
                 aria-label="单据来源"
@@ -399,7 +403,7 @@ export default function NewInboundOrderPage() {
             {/* 备注：**多行文本域**（issue #5912）—— 改前是单行 `Input`（备注天然是多行文本）。
                 类名与共享 `Input` 同族（同圆角 / 同 focus ring），并补 `htmlFor` + `id` 让 label
                 真关联到控件（`Input` 的 label 没有 htmlFor，是新写的这一处不必继承的缺口）。 */}
-            <div className="mt-4">
+            <div className="mt-2">
               <label
                 htmlFor="inbound-remark"
                 className="block text-sm font-medium text-neutral-700 mb-1.5"
@@ -415,7 +419,7 @@ export default function NewInboundOrderPage() {
                 className="w-full px-3 py-2 rounded-lg border border-neutral-300 bg-white text-sm leading-relaxed resize-none placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
               />
             </div>
-            <p className="mt-4 text-xs text-neutral-500 bg-neutral-50 border border-neutral-200 rounded-lg p-3 leading-relaxed">
+            <p className="mt-2 text-xs text-neutral-500 bg-neutral-50 border border-neutral-200 rounded-lg p-2.5 leading-relaxed">
               <strong>提交即入账</strong>：库存与成本当场写入；批次号由系统逐行自动生成
               （形如 <span className="font-mono">PC-20261001-0001</span>，一行 = 一个批次），
               提交后不可改：冲销须另开单据（不原地改历史）。
@@ -424,8 +428,8 @@ export default function NewInboundOrderPage() {
         </PageCard>
 
         {/* ============= 入库明细 ============= */}
-        <PageCard padded={false}>
-          <div className="p-6">
+        <PageCard padded={false} className="min-w-0">
+          <div className="p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <SectionTitle icon={<Package className="w-4 h-4" />} title="入库明细" />
               <span className="text-xs text-neutral-400">
@@ -435,10 +439,10 @@ export default function NewInboundOrderPage() {
 
             {/* 选品：公共件（issue #7567）—— 左「搜商品」/ 右「勾 SKU」，两栏各自滚动。
                 交互与读失败/空态的分离规则都收在 `SkuPicker` 里（采购单 / 价格本共用同一份）。 */}
-            <div className="mt-4">
+            <div className="mt-3">
               <SkuPicker
                 testIdPrefix="inbound"
-                title="选择入库 SKU（勾选即加入明细，一行 = 一个批次）"
+                title="勾选 SKU 加入明细"
                 selectedSkuIds={draftLines.map((l) => l.skuId)}
                 onToggle={toggleSku}
               />
@@ -446,7 +450,7 @@ export default function NewInboundOrderPage() {
 
             {/* 明细表 */}
             {draftLines.length > 0 ? (
-              <div className="mt-5 overflow-x-auto">
+              <div className="mt-3 overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="bg-neutral-50 text-neutral-600">
                     <tr>
@@ -568,7 +572,7 @@ export default function NewInboundOrderPage() {
                 </p>
               </div>
             ) : (
-              <p className="mt-5 text-sm text-neutral-400 text-center py-6 border border-dashed border-neutral-200 rounded-lg">
+              <p className="mt-3 text-sm text-neutral-400 text-center py-4 border border-dashed border-neutral-200 rounded-lg">
                 还没有明细：左侧搜商品 → 勾选 SKU 即加入（一行 = 一个批次）
               </p>
             )}
@@ -579,7 +583,7 @@ export default function NewInboundOrderPage() {
       {/* 底部吸底汇总条（同 /orders/new 的 fee-summary-bar：常态只占一行） */}
       <div
         data-testid="inbound-create-summary-bar"
-        className="sticky bottom-0 z-20 mt-6 rounded-xl border border-neutral-200 bg-white/95 px-4 py-3 backdrop-blur shadow-[0_-2px_12px_rgba(0,0,0,0.05)]"
+        className="sticky bottom-0 z-20 shrink-0 rounded-xl border border-neutral-200 bg-white/95 px-4 py-1.5 backdrop-blur shadow-[0_-2px_12px_rgba(0,0,0,0.05)]"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-baseline gap-2">

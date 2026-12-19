@@ -263,7 +263,10 @@ export default function DashboardLayout({
             判据钉的是「**所有断点下**右侧安全区 ≥ FAB 宽度 + 16px」（见同页测试），别随手改小。 */}
         <main
           className={cn(
-            'flex-1 flex flex-col px-4 sm:px-6 pr-20 sm:pr-20 pt-4 sm:pt-6 pb-4 sm:pb-6',
+            // issue #10170：外壳内边距按「14 寸笔记本 + 浏览器 chrome ≈ 1440×700 可视区」收紧
+            // （垂直 24→12、左侧 24→16；右侧 80px 是 FAB 安全区，不动）
+            // ⇒ 第一步给所有页面多释出约 24px 高度，表单页再把默认态收进一屏。
+            'flex-1 flex flex-col px-3 sm:px-4 pr-20 sm:pr-20 pt-3 pb-3',
             isFullHeightPage && 'min-h-0',
           )}
         >
