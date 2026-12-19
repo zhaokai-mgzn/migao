@@ -1,10 +1,12 @@
-// case_ids: QC-002
+// case_ids: QC-002, OR-078
 package com.migao.admin.service;
 
 import com.migao.admin.entity.AfterSalesTicket;
+import com.migao.admin.entity.Order;
 import com.migao.admin.entity.ReworkOrder;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.AfterSalesTicketMapper;
+import com.migao.admin.mapper.OrderMapper;
 import com.migao.admin.mapper.ReworkOrderMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -29,6 +31,7 @@ class ReworkOrderServiceTest {
 
     private ReworkOrderMapper reworkOrderMapper;
     private AfterSalesTicketMapper ticketMapper;
+    private OrderMapper orderMapper;
     private ReworkOrderService service;
 
     @BeforeEach
@@ -42,7 +45,8 @@ class ReworkOrderServiceTest {
                 AfterSalesTicket.class);
         reworkOrderMapper = Mockito.mock(ReworkOrderMapper.class);
         ticketMapper = Mockito.mock(AfterSalesTicketMapper.class);
-        service = new ReworkOrderService(reworkOrderMapper, ticketMapper,
+        orderMapper = Mockito.mock(OrderMapper.class);
+        service = new ReworkOrderService(reworkOrderMapper, ticketMapper, orderMapper,
                 new com.migao.admin.time.BusinessClock());
     }
 
@@ -68,6 +72,36 @@ class ReworkOrderServiceTest {
         assertThatThrownBy(() -> service.create("t-1", "补做", null, null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("已闭环");
+    }
+
+    @Test
+    @DisplayName("🔴 订单已作废 ⇒ 既有售后单不得再开返工（#10202）")
+    void voidedOrderCannotOpenRework() {
+        when(ticketMapper.selectById("t-1")).thenReturn(ticket("pending"));
+        Order order = new Order();
+        order.setId("o-1");
+        order.setVoidedAt(java.time.OffsetDateTime.now());
+        when(orderMapper.selectById("o-1")).thenReturn(order);
+
+        assertThatThrownBy(() -> service.create("t-1", "补做", null, null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("订单已作废");
+        Mockito.verify(reworkOrderMapper, Mockito.never()).insert(any(ReworkOrder.class));
+    }
+
+    @Test
+    @DisplayName("🔴 车间报返工：订单已作废 ⇒ 也拒开（#10202 纵深防御）")
+    void workerReworkOnVoidedOrderIsRejected() {
+        Order order = new Order();
+        order.setId("o-1");
+        order.setVoidedAt(java.time.OffsetDateTime.now());
+        when(orderMapper.selectById("o-1")).thenReturn(order);
+
+        assertThatThrownBy(() -> service.createWorkerRework(1L, "o-1", "po-1", "op-1", "车缝",
+                new java.math.BigDecimal("2"), "布面污渍", "worker-zhang", "张三", "log-1"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("订单已作废");
+        Mockito.verify(reworkOrderMapper, Mockito.never()).insert(any(ReworkOrder.class));
     }
 
     @Test
