@@ -46,6 +46,7 @@ import {
   hasWorkerSession,
   type CurrentWorker,
 } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 import { confirmActionResult } from '../../../utils/adminConfirm'
 import {
   CUT_CALC_PAGE_ROUTE,
@@ -89,6 +90,7 @@ import './index.scss'
 export default function WorkerHomePage() {
   const fontScale = useFontScale()
   /** 本机有没有工人身份（本地判据，只决定「渲染工人功能」还是「引导去登录」） */
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [worker, setWorker] = useState<CurrentWorker | null>(null)
   const [message, setMessage] = useState('')
@@ -175,7 +177,8 @@ export default function WorkerHomePage() {
     if (showToShip) {
       void listReadyShipmentOrders().then((res) => {
         if (!alive) return
-        setPendingToShip(res.success ? (res.data?.items ?? []).length : null)
+        // 服务端截断（scan.truncated）时不要显示偏小的精确数字；宁可不显示。
+        setPendingToShip(res.success && res.data?.scan?.truncated !== true ? (res.data?.items ?? []).length : null)
       })
     } else {
       setPendingToShip(null)

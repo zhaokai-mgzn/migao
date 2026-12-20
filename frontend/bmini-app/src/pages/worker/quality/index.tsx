@@ -38,6 +38,7 @@ import { scanResolve, type ScanSelection } from '../../../services/productionSer
 import { fetchQualityLatest } from '../../../services/workerQualityService'
 import { fetchCurrentWorker } from '../../../services/workerService'
 import { clearWorkerSession, hasWorkerSession } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 import {
   QUALITY_WORKER_LOGIN_REQUIRED,
   REPORT_PAGE_ROUTE,
@@ -86,6 +87,7 @@ export type QualityNotice = { kind: 'notEnabled' | 'failed'; text: string } | nu
 
 export default function WorkerQualityPage() {
   const fontScale = useFontScale()
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [state, setState] = useState<ReadFaceState>(() => readFaceInitial(null))
   const [manual, setManual] = useState('')

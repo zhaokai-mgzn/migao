@@ -18,7 +18,7 @@
  * | ⑥ | **内部值不上屏**：物流方式只显示 `logistics_type_label`（`express` / `logistics` 这类内部值一个都不许出现）；缺值印 `—` | 改印 `logistics_type` ⇒ 红 |
  */
 import React from 'react'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 jest.mock('@tarojs/taro', () => {
   // 真内存 storage：工人会话的**清除**必须能被读到（空实现会让「清了」与「没清」长得一样）
@@ -71,7 +71,7 @@ jest.mock('../src/utils/inbound/printCapability', () => ({
   printFailureHint: jest.fn((reason: string) => `打印失败：${reason}`),
 }))
 
-import Taro from '@tarojs/taro'
+import Taro, { useDidShow } from '@tarojs/taro'
 import WorkerShipmentOrdersPage, { EMPTY_HINT } from '../src/pages/worker/shipment-orders/index'
 import { buildShipLabelRows } from '../src/utils/labels/shipLabel'
 import { completeOutboundOrder, listReadyShipmentOrders } from '../src/services/workerShipmentOrdersService'
@@ -301,6 +301,17 @@ describe('WorkerShipmentOrdersPage 待出库单列表（issue #7806 P1a）', () 
 
     fireEvent.click(screen.getByTestId('shipment-orders-refresh'))
     await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2))
+  })
+
+  it('从子页返回自动重读列表（useDidShow，issue #10317）', async () => {
+    let onShow: (() => void) | null = null
+    ;(useDidShow as jest.Mock).mockImplementation((cb: () => void) => { onShow = cb })
+    mockList.mockResolvedValueOnce(okPage([READY_ROW])).mockResolvedValueOnce(okPage([HALF_ROW]))
+    renderPage()
+    await screen.findByTestId('shipment-orders-list')
+    await act(async () => { onShow?.() })
+    await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2))
+    expect(await screen.findByTestId('shipment-orders-row-0')).toBeTruthy()
   })
 
   it('⑦b 预览紧贴选中行（issue #10311）：点第一行插在 row-0 与 row-1 之间，点第二行移到 row-1 之后', async () => {

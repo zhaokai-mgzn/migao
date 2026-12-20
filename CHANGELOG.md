@@ -12,6 +12,11 @@
 - 修正 #10275：订单只有商品行 / 帘种，没有「部位」维度；待出库与发货判定改为按订单实际商品行（每行一套）——全部商品行都有在库成品行即放行，少一行即不可见/拦截，不再读 `processing_set_part_tokens` 或 `set_id`。
 - 撤销「同一套所有未在库部位一次性入库」：打包工序报工只入库当前扫到的那一件；扫码回执不再依赖 `scope` 驱动整套入库。
 - 判据：`FinishedGoodsReadinessServiceTest`（`allOrderItemsInStockIsReady` / `partialOrderItemsInStockIsNotReady` / `orderItemGranularityIsReadyOnlyWhenAllItemsInStock` / `finishedCurtainReadyIsTriState`）、`ProductionScanCompleteServiceTest#packReportAttachesFinishedInbound`（WH-012）。
+### 工人端体验补全：登录返回回读、列表回页刷新、H5 首屏加载与旧回执（2026-12-20，issue #10317）
+
+- 小程序：工人登录页返回原页后重算工人身份（`useWorkerReadyOnShow`，12 个工人页统一接入）；待出库单 / 返工记录 / 我的计件在 `useDidShow` 时重读列表；库存修正改输入后清掉上一笔回执；首页待出库数在服务端截断时不显示偏小的精确数字；拍照发货 summary 将订单状态显示为中文。
+- 终端 H5：5 个页面首屏先显示「正在读取…」占位，不再白屏。
+- 判据：bmini 全量 1600 passed；H5 全量 471 passed；`tsc --noEmit` 通过。
 
 ### 工人端第一批体验修补：报工按钮前置、登录保留、机台 401 出口、裁高 tab、发货幂等（2026-12-20，issue #10315）
 

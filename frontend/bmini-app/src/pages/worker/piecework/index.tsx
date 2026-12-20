@@ -27,7 +27,7 @@
  * 是两个事实；读失败**不冒充**空态、不冒充 ¥0.00。
  */
 import { useCallback, useEffect, useState } from 'react'
-import Taro from '@tarojs/taro'
+import Taro, { useDidShow } from '@tarojs/taro'
 import { Button, Text, View } from '@tarojs/components'
 import {
   readWorkerPiecework,
@@ -39,6 +39,9 @@ import { reportReturnUrl } from '../../../utils/reportEntry'
 import { clearWorkerSession, hasWorkerSession } from '../../../utils/workerSession'
 import { useFontScale } from '../../../hooks/useFontScale'
 import { fontScaleClass } from '../../../utils/fontScale'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
+
+const useDidShowSafe = typeof useDidShow === 'function' ? useDidShow : (_cb: () => void) => {}
 import './index.scss'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
 import { WorkerScanBar } from '../../../components/WorkerScanBar'
@@ -272,6 +275,7 @@ export type PieceworkPhase = 'loading' | 'error' | 'unauthorized' | 'ready'
 
 export default function WorkerPieceworkPage() {
   const fontScale = useFontScale()
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   /** 当前请求的期间（`''` = 服务端按本月）；切换期间只改它，请求由它带出 */
   const [range, setRange] = useState<PieceworkRange | ''>('')
@@ -312,6 +316,11 @@ export default function WorkerPieceworkPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  // 从其它页面发货 / 报工 / 报返工后返回本页时重读（weapp 页面栈不重挂）。
+  useDidShowSafe(useCallback(() => {
+    if (workerReady) void load()
+  }, [workerReady, load]))
 
   const goWorkerLogin = useCallback(() => {
     Taro.navigateTo({ url: WORKER_TAB_LOGIN_ROUTE })

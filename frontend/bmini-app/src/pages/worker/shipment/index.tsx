@@ -29,6 +29,7 @@ import { useCallback, useRef, useState } from 'react'
 import Taro from '@tarojs/taro'
 import { Button, Image, Input, ScrollView, Text, View } from '@tarojs/components'
 import { hasWorkerSession } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 import {
   buildShipBody,
   buildShipmentItem,
@@ -69,8 +70,19 @@ function textOrDash(value?: string | null): string {
   return text === '' ? '—' : text
 }
 
+const ORDER_STATUS_LABELS: Record<string, string> = {
+  pending: '待处理',
+  confirmed: '已确认',
+  producing: '生产中',
+  packed: '已打包',
+  shipped: '已发货',
+  completed: '已完成',
+  cancelled: '已取消',
+}
+
 export default function WorkerShipmentPage() {
   const fontScale = useFontScale()
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [phase, setPhase] = useState<Phase>('photo')
   const [photos, setPhotos] = useState<PendingPhoto[]>([])
@@ -477,7 +489,7 @@ export default function WorkerShipmentPage() {
         {phase === 'summary' && (
           <View className='admin-card' data-testid='shipment-summary'>
             <Text className='admin-card__title'>已提交发货</Text>
-            <Text className='admin-card__meta'>订单状态：{view?.status || '—'}</Text>
+            <Text className='admin-card__meta'>订单状态：{ORDER_STATUS_LABELS[String(view?.status ?? '')] || view?.status || '—'}</Text>
             {hasShipment ? (
               <>
                 <Text className='admin-card__totals' data-testid='shipment-totals'>

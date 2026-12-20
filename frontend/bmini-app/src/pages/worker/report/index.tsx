@@ -47,6 +47,7 @@ import {
   hasWorkerSession,
   type CurrentWorker,
 } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 import {
   BATCH_GATE_HINT,
   MISSING,
@@ -164,6 +165,7 @@ function boundOperationNames(view: ReportView | null): string[] {
 
 export default function WorkerReportPage() {
   const fontScale = useFontScale()
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const { terminalCamera } = useNativeScanState()
   const [state, setState] = useState<ReportState>(() =>

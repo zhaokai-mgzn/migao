@@ -29,6 +29,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { Image, Input, ScrollView, Text, View } from '@tarojs/components'
 import { hasWorkerSession } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 import {
   decodeBarcodeFromPhoto,
   type PendingPhoto,
@@ -97,6 +98,7 @@ export const REPRINT_SCAN_FAILED_HINT = '没能扫码，请重试；也可以手
 
 export default function WorkerReprintPage() {
   const fontScale = useFontScale()
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [step, setStep] = useState<Step>('photo')
   const [photo, setPhoto] = useState<PendingPhoto | null>(null)
