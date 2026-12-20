@@ -23,18 +23,17 @@ export type PrintDestination =
   | { kind: 'station'; stationId: number; printerName: string; stationName?: string }
 
 const STORAGE_PREFIX = 'migao.print.destination.'
+/** 全局「上一次默认打印机」（issue #10239）—— 联合打印整批统一用它，不按单据各记各的 */
+export const LAST_DESTINATION_STORAGE_KEY = 'migao.print.destination.last'
 
 /** 记忆键：单据 + 纸型（销售单切纸型后各记各的） */
 export function destinationStorageKey(doc: string, media: string): string {
   return `${STORAGE_PREFIX}${doc}.${media}`
 }
 
-/** 读上次的出纸位置；没记过 / 坏值 / 读不到 ⇒ `null` */
-export function readPrintDestination(doc: string, media: string): PrintDestination | null {
-  if (typeof window === 'undefined') return null
+function parsePrintDestination(raw: string | null): PrintDestination | null {
+  if (!raw) return null
   try {
-    const raw = window.localStorage.getItem(destinationStorageKey(doc, media))
-    if (!raw) return null
     const value = JSON.parse(raw) as unknown
     if (!value || typeof value !== 'object') return null
     const record = value as Record<string, unknown>
@@ -62,6 +61,16 @@ export function readPrintDestination(doc: string, media: string): PrintDestinati
   }
 }
 
+/** 读上次的出纸位置；没记过 / 坏值 / 读不到 ⇒ `null` */
+export function readPrintDestination(doc: string, media: string): PrintDestination | null {
+  if (typeof window === 'undefined') return null
+  try {
+    return parsePrintDestination(window.localStorage.getItem(destinationStorageKey(doc, media)))
+  } catch {
+    return null
+  }
+}
+
 /** 记住这次用的出纸位置（下次默认沿用）；写不进去 ⇒ 静默降级为「本次生效」 */
 export function savePrintDestination(doc: string, media: string, dest: PrintDestination): void {
   if (typeof window === 'undefined') return
@@ -70,6 +79,41 @@ export function savePrintDestination(doc: string, media: string, dest: PrintDest
   } catch {
     // 隐私模式 / 配额满 ⇒ 不记这次，页面照旧可打印
   }
+}
+
+/** 读「上一次默认打印机」（跨单据共用）；没记过 / 坏值 / 读不到 ⇒ `null` */
+export function readLastPrintDestination(): PrintDestination | null {
+  if (typeof window === 'undefined') return null
+  try {
+    return parsePrintDestination(window.localStorage.getItem(LAST_DESTINATION_STORAGE_KEY))
+  } catch {
+    return null
+  }
+}
+
+/** 记住「上一次默认打印机」（任何一次选打印机 / 打印成功都会更新它） */
+export function saveLastPrintDestination(dest: PrintDestination): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(LAST_DESTINATION_STORAGE_KEY, JSON.stringify(dest))
+  } catch {
+    // 隐私模式 / 配额满 ⇒ 不记这次，页面照旧可打印
+  }
+}
+
+/**
+ * 本次该用哪一份记忆（issue #10239）：
+ * - 联合打印（`preferLastUsed`）：整批用**同一台**上一次默认打印机，没有时回落该单据记忆；
+ * - 单张打印：先按「单据 + 纸型」记忆，没有时回落上一次默认打印机。
+ */
+export function readStoredDestination(
+  doc: string,
+  media: string,
+  preferLastUsed = false,
+): PrintDestination | null {
+  return preferLastUsed
+    ? readLastPrintDestination() ?? readPrintDestination(doc, media)
+    : readPrintDestination(doc, media) ?? readLastPrintDestination()
 }
 
 /** 下拉 option 的 value（`system` / `local::<printer>` / `station:<id>::<printer>`） */

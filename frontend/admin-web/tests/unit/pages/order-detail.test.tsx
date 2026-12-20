@@ -664,24 +664,15 @@ describe('OrderDetailPage', () => {
       await user.click(screen.getByTestId('print-batch-doc-sales'))
 
       await user.click(screen.getByTestId('print-batch-start'))
-      // 进度行：第 1/3 张 = 报价单（顺序 = 候选顺序，不是点击顺序）
-      expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 1/3')
 
-      // issue #10147：点「开始联合打印」即自动开印第 1 张（不用再点「打印这一张」），出纸后主按钮变「下一张」
-      await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1))
-      expect(await screen.findByTestId('print-batch-next')).toBeInTheDocument()
-      expect(screen.queryByTestId('print-preview-print')).toBeNull()
-      // 点「下一张」进入第 2 张（加工单）⇒ 同样自动开印
-      await user.click(screen.getByTestId('print-batch-next'))
-      expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 2/3')
-      await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(2))
-
-      // 结束 ⇒ 离开逐张引导，回到普通打印
-      await user.click(screen.getByTestId('print-batch-stop'))
-      expect(screen.queryByTestId('print-batch-progress')).toBeNull()
+      // issue #10239：开始后自动按顺序把 3 张全出完 —— 不用逐张点「下一张」，也没有「下一张」按钮
+      await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(3))
+      expect(screen.queryByTestId('print-batch-next')).toBeNull()
+      // 全部出完 ⇒ 回到普通打印
+      await waitFor(() => expect(screen.queryByTestId('print-batch-progress')).toBeNull())
       expect(screen.getByTestId('print-preview-print')).toHaveTextContent('打印')
-      // 每条出纸都写了流水（step 1 至少一条）
-      expect(mockRecordPrintLogs).toHaveBeenCalled()
+      // 每张出纸各写一条流水
+      expect(mockRecordPrintLogs).toHaveBeenCalledTimes(3)
     } finally {
       printSpy.mockRestore()
     }
@@ -770,7 +761,7 @@ describe('OrderDetailPage', () => {
     }
   })
 
-  it('联合打印每张单据默认用各自上次的打印站配置，不同单据各记各的（issue #10157）', async () => {
+  it('联合打印整批用同一台「上一次默认打印机」；没记过的单据不再逐张回退系统打印（issue #10239）', async () => {
     const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
     try {
     const onlineStation = {
@@ -793,26 +784,19 @@ describe('OrderDetailPage', () => {
     await screen.findAllByText(mockOrder.orderNo)
     await user.click(screen.getByTestId('order-print-entry'))
 
-    // 销售单（默认预览单据）：选 A4 + 打印站（按「单据+纸型」单独记）
-    await user.click(await screen.findByTestId('print-media-option-a4'))
+    // 只在销售单（当前预览单据）选一次打印站：记为「上一次默认打印机」
     await user.selectOptions(
       await screen.findByTestId('print-station-select'),
       'station:5::HP LaserJet Pro MFP M126a',
     )
-    // 报价单：切到报价单、选同一台打印站（各记各的）
-    await user.click(screen.getByTestId('print-preview-doc-quotation'))
-    await user.selectOptions(
-      screen.getByTestId('print-station-select'),
-      'station:5::HP LaserJet Pro MFP M126a',
-    )
 
-    // 联合打印：候选 = 报价单 → 销售单（顺序即出纸顺序）；开始即自动开印第 1 张
+    // 联合打印：候选 = 报价单 → 销售单（顺序即出纸顺序）；报价单此前没有任何记忆
     await user.click(screen.getByTestId('print-batch-entry'))
     await user.click(screen.getByTestId('print-batch-toggle-all'))
     await user.click(screen.getByTestId('print-batch-start'))
-    expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 1/2')
+    // 第 1 张 = 报价单：直接套用上一次默认打印机（不弹系统对话框）
     await waitFor(() =>
-      expect(vi.mocked(printStationApi.createJob)).toHaveBeenCalledWith({
+      expect(vi.mocked(printStationApi.createJob)).toHaveBeenNthCalledWith(1, {
         stationId: 5,
         printerName: 'HP LaserJet Pro MFP M126a',
         docTarget: 'quotation',
@@ -820,22 +804,69 @@ describe('OrderDetailPage', () => {
         mediaId: 'a4',
       }),
     )
-    // 报价单按记忆走打印站 ⇒ 不再弹系统对话框
-    expect(printSpy).not.toHaveBeenCalled()
-    expect(await screen.findByTestId('print-batch-next')).toBeInTheDocument()
-
-    await user.click(screen.getByTestId('print-batch-next'))
-    expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 2/2')
-    // 第 2 张 = 销售单：按销售单自己的记忆（A4 + 打印站）自动开印
+    // 第 2 张 = 销售单：自动接着打，仍是同一台打印机（不再手点「下一张」）
     await waitFor(() =>
-      expect(vi.mocked(printStationApi.createJob)).toHaveBeenLastCalledWith({
+      expect(vi.mocked(printStationApi.createJob)).toHaveBeenNthCalledWith(2, {
         stationId: 5,
         printerName: 'HP LaserJet Pro MFP M126a',
         docTarget: 'sales',
         orderId: 'test-order-123',
-        mediaId: 'a4',
+        mediaId: 'continuous-241x140',
       }),
     )
+    await waitFor(() => expect(vi.mocked(printStationApi.createJob)).toHaveBeenCalledTimes(2))
+    expect(printSpy).not.toHaveBeenCalled()
+    // 全局「上一次默认」已记住
+    expect(
+      JSON.parse(localStorage.getItem('migao.print.destination.last') ?? 'null'),
+    ).toMatchObject({ kind: 'station', stationId: 5, printerName: 'HP LaserJet Pro MFP M126a' })
+    } finally {
+      printSpy.mockRestore()
+    }
+  })
+
+  it('联合打印某张出纸失败 ⇒ 停在当张可重试，重试成功后自动接着出下一张（issue #10239）', async () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
+    try {
+      const onlineStation = {
+        id: 5,
+        name: '客服6电脑',
+        platform: 'windows',
+        agentVersion: '1.0.0',
+        printers: [{ name: 'HP LaserJet Pro MFP M126a', isDefault: true }],
+        online: true,
+        lastSeenAt: null,
+        createdAt: null,
+      }
+      vi.mocked(printStationApi.list).mockResolvedValue({ data: { data: [onlineStation] } } as never)
+      vi.mocked(printStationApi.createJob)
+        .mockResolvedValueOnce({
+          data: { data: { id: 1, status: 'pending', errorMessage: '打印机离线' } },
+        } as never)
+        .mockResolvedValue({ data: { data: { id: 2, status: 'dispatched' } } } as never)
+      mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
+      render(<OrderDetailPage />)
+      const user = userEvent.setup()
+      await screen.findAllByText(mockOrder.orderNo)
+      await user.click(screen.getByTestId('order-print-entry'))
+      await user.selectOptions(
+        await screen.findByTestId('print-station-select'),
+        'station:5::HP LaserJet Pro MFP M126a',
+      )
+
+      await user.click(screen.getByTestId('print-batch-entry'))
+      await user.click(screen.getByTestId('print-batch-toggle-all'))
+      await user.click(screen.getByTestId('print-batch-start'))
+
+      // 第 1 张（报价单）下发失败 ⇒ 停在当张，可重试；不得自动跳过
+      await waitFor(() => expect(vi.mocked(printStationApi.createJob)).toHaveBeenCalledTimes(1))
+      expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 1/2')
+      expect(screen.getByTestId('print-preview-print')).toHaveTextContent('打印这一张')
+
+      // 重试成功 ⇒ 自动接着出第 2 张（销售单），无需手点「下一张」
+      await user.click(screen.getByTestId('print-preview-print'))
+      await waitFor(() => expect(vi.mocked(printStationApi.createJob)).toHaveBeenCalledTimes(3))
+      await waitFor(() => expect(screen.queryByTestId('print-batch-progress')).toBeNull())
     } finally {
       printSpy.mockRestore()
     }
@@ -1164,12 +1195,9 @@ describe('OrderDetailPage', () => {
       await user.click(screen.getByTestId('print-batch-entry'))
       await user.click(screen.getByTestId('print-batch-toggle-all'))
       await user.click(screen.getByTestId('print-batch-start'))
-      expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 1/2')
-      // 第 1 张 = 报价单（HTML 打印）：issue #10147 开始即自动开印
+      // 第 1 张 = 报价单（HTML 打印）：开始即自动开印
       await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1))
-      await user.click(await screen.findByTestId('print-batch-next'))
-      // 第 2 张 = 销售单（PDF）：进入即自动开印，PDF 纸型仍取当前选择的 A4
-      expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 2/2')
+      // 第 2 张 = 销售单（PDF）：自动接着打（不用点「下一张」），PDF 纸型仍取当前选择的 A4
       await waitFor(() => expect(mockBuildPdfFromPngBlob).toHaveBeenCalledTimes(1))
       expect(mockBuildPdfFromPngBlob.mock.calls[0][1]).toBe('a4')
     } finally {

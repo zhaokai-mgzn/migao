@@ -768,11 +768,9 @@ export default function PrintDocPreview({
                   <Button variant="secondary" onClick={batch.stop} data-testid="print-batch-stop">
                     结束
                   </Button>
-                  {batch.fired ? (
-                    <Button onClick={batch.next} data-testid="print-batch-next">
-                      {batch.index + 1 >= batch.selected.length ? '完成' : '下一张'}
-                    </Button>
-                  ) : (
+                  {/* 自动连续出纸（issue #10239）：成功后直接进下一张、不再有「下一张」按钮；
+                      只有当前这张出纸失败（fired 仍为 false）才留在「打印这一张」重试 */}
+                  {!batch.fired && (
                     <Button onClick={() => onBatchPrintCurrent?.()} data-testid="print-preview-print">
                       打印这一张
                     </Button>

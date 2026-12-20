@@ -35,8 +35,9 @@ import PrintLogPanel from '@/components/orders/PrintLogPanel'
 import PrintStationPicker from '@/components/orders/PrintStationPicker'
 import { printStationApi } from '@/lib/api-print-stations'
 import {
-  readPrintDestination,
+  readStoredDestination,
   resolvePrintDestination,
+  saveLastPrintDestination,
   savePrintDestination,
   type PrintDestination,
 } from '@/lib/print-destination'
@@ -276,8 +277,9 @@ export default function OrderDetailPage() {
   /** 本机打印机（终端本机服务自动发现；issue #10157）—— 不需要配对，终端没开 ⇒ 空 */
   const localPrint = useLocalPrinters(Boolean(previewTarget))
   /**
-   * 当前要打印的那一张（联合打印逐张引导中 = 当前这一张，否则 = 预览中的单据）。
-   * 出纸位置按「单据 + 纸型」记（issue #10157）—— 每张单据各记各的，互不覆盖。
+   * 当前要打印的那一张（联合打印中 = 当前这一张，否则 = 预览中的单据）。
+   * 出纸位置：单张按「单据 + 纸型」记（issue #10157）；**联合打印整批统一用上一次默认打印机**
+   * （issue #10239）—— 否则第二张没记过的单据会回退系统对话框，每张都要重选打印机。
    */
   const stationTarget = batch.stage === 'running' ? batch.current : previewTarget
   const stationMedia = stationTarget ? printMediaOf(stationTarget) : 'a4'
@@ -290,18 +292,20 @@ export default function OrderDetailPage() {
       return
     }
     const { dest } = resolvePrintDestination(
-      readPrintDestination(stationTarget, stationMedia),
+      readStoredDestination(stationTarget, stationMedia, batch.stage === 'running'),
       printStations.stations,
       localPrint.printers,
     )
     setPrintDest(dest)
-  }, [stationTarget, stationMedia, printStations.stations, localPrint.printers])
+  }, [stationTarget, stationMedia, printStations.stations, localPrint.printers, batch.stage])
 
   const changePrintDest = useCallback(
     (dest: PrintDestination) => {
       if (!stationTarget) return
       setPrintDest(dest)
       savePrintDestination(stationTarget, stationMedia, dest)
+      // 用户这次选的 = 下一次（含联合打印整批）的默认打印机
+      saveLastPrintDestination(dest)
     },
     [stationTarget, stationMedia],
   )
@@ -360,35 +364,33 @@ export default function OrderDetailPage() {
    * → 新标签页打开 PDF，让用户用 Chrome PDF 预览的打印按钮打（那样不会带网址/日期页眉页脚，
    * 也不会退回 A4）。
    */
-  const printSalesPdf = () => {
+  const printSalesPdf = async () => {
     // 🔴 弹窗拦截：`window.open` 必须在点击事件的**同步阶段**先调用；异步生成完再导航到 blob URL。
     const pdfWindow = typeof window !== 'undefined' ? window.open('', '_blank') : null
     const paper = document.querySelector<HTMLElement>('[data-print-paper]')
     const fileName = `销售单-${order?.orderNo ?? Date.now()}.pdf`
     const hint = '不会带网址/日期页眉页脚'
-    void (async () => {
-      try {
-        if (!paper) throw new Error('打印预览的纸面还没渲染出来，无法生成销售单 PDF')
-        const { blob: png, skippedImages } = await captureNodeToPngBlob(paper, { scale: 3 })
-        // 纸型跟着预览层当前选择走（默认 241×140 / 可切 A4）—— 与预览纸框、SalesDoc 同源
-        const pdf = await buildPdfFromPngBlob(png, salesMedia)
-        const note = skippedImages > 0 ? `（${skippedImages} 张图片未取到，PDF 里可能缺失）` : ''
-        if (pdfWindow && !pdfWindow.closed) {
-          const url = URL.createObjectURL(pdf)
-          pdfWindow.location.href = url
-          toast.info(`已在新标签页打开销售单 PDF，点右上角打印即可（${hint}）${note}`)
-          // 🔴 别在用户的新标签页加载前 revoke：留足时间后释放 objectURL
-          window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
-        } else {
-          // 弹窗被拦截 / 空白页已被关掉 ⇒ 降级下载 PDF（不许静默失败）
-          downloadBlob(pdf, fileName)
-          toast.warning(`浏览器拦截了新标签页，已改为下载 PDF；打开后点打印即可（${hint}）${note}`)
-        }
-      } catch (error) {
-        if (pdfWindow && !pdfWindow.closed) pdfWindow.close()
-        toast.error(extractApiErrorMessage(error, '生成销售单 PDF 失败'))
+    try {
+      if (!paper) throw new Error('打印预览的纸面还没渲染出来，无法生成销售单 PDF')
+      const { blob: png, skippedImages } = await captureNodeToPngBlob(paper, { scale: 3 })
+      // 纸型跟着预览层当前选择走（默认 241×140 / 可切 A4）—— 与预览纸框、SalesDoc 同源
+      const pdf = await buildPdfFromPngBlob(png, salesMedia)
+      const note = skippedImages > 0 ? `（${skippedImages} 张图片未取到，PDF 里可能缺失）` : ''
+      if (pdfWindow && !pdfWindow.closed) {
+        const url = URL.createObjectURL(pdf)
+        pdfWindow.location.href = url
+        toast.info(`已在新标签页打开销售单 PDF，点右上角打印即可（${hint}）${note}`)
+        // 🔴 别在用户的新标签页加载前 revoke：留足时间后释放 objectURL
+        window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      } else {
+        // 弹窗被拦截 / 空白页已被关掉 ⇒ 降级下载 PDF（不许静默失败）
+        downloadBlob(pdf, fileName)
+        toast.warning(`浏览器拦截了新标签页，已改为下载 PDF；打开后点打印即可（${hint}）${note}`)
       }
-    })()
+    } catch (error) {
+      if (pdfWindow && !pdfWindow.closed) pdfWindow.close()
+      toast.error(extractApiErrorMessage(error, '生成销售单 PDF 失败'))
+    }
   }
 
   /**
@@ -398,9 +400,12 @@ export default function OrderDetailPage() {
    * 🔴 销售单自 issue #9864 起不走 `requestPrint`（`window.print()` 通道），改走 PDF 通道；
    * 其它 target 仍逐字走 `requestPrint` + `window.print()`。
    */
-  const printDoc = async (target: PrintTarget): Promise<boolean> => {
+  const printDoc = async (
+    target: PrintTarget,
+    options?: { preferLastUsed?: boolean },
+  ): Promise<boolean> => {
     const media = printMediaOf(target)
-    const stored = readPrintDestination(target, media)
+    const stored = readStoredDestination(target, media, options?.preferLastUsed)
     let stations = printStations.stations
     if (stations === null) {
       // 列表还没回来：等它（别把「还没读」误判成「没有打印站」而改走系统对话框）
@@ -412,6 +417,8 @@ export default function OrderDetailPage() {
     const { dest, fallback } = resolvePrintDestination(stored, stations, localPrinters)
     // 「上次打印的配置」= 这次真正用的出纸位置（首次默认 / 回退后也记下，下次直接沿用）
     savePrintDestination(target, media, dest)
+    // 全局上一次默认：只有真能静默出纸的目标才记（回退到系统对话框不覆盖掉可用的默认打印机）
+    if (dest.kind !== 'system') saveLastPrintDestination(dest)
     if (dest.kind === 'local') {
       if (!order) return false
       if (fallback) toast.info(`上次选的打印机不可用，已改用本机 ${dest.printerName}`)
@@ -470,10 +477,12 @@ export default function OrderDetailPage() {
     if (fallback) toast.info('上次选的打印机不可用，已改用系统打印')
     recordPrintLogs([target])
     if (target === 'sales') {
-      printSalesPdf()
+      // 等 PDF 抓取完成再返回：联合打印自动进下一张会切换预览纸面（issue #10239）
+      await printSalesPdf()
       return true
     }
-    requestPrint(target)
+    // 等 window.print() 真正调用后才算这一张出完（联合打印自动连打靠它按顺序排下一张）
+    await requestPrint(target)
     return true
   }
 
@@ -558,16 +567,20 @@ export default function OrderDetailPage() {
   }, [batchCurrent, selectPreview])
 
   /**
-   * 联合打印逐张引导自动开印（issue #10147）：点「开始联合打印」/「下一张」进入某一张即开印
-   * （issue #7902 口径「第 i/N 张 → 直接出纸」）；出纸后主按钮变「下一张」，商家按纸型换纸再点。
+   * 联合打印自动连续出纸（issue #10239）：点「开始联合打印」后按顺序把勾选的单据**全部出完**，
+   * 整批统一用上一次默认打印机（`preferLastUsed`）；成功一张即自动进入下一张，不再手点「下一张」。
+   * 某张失败 ⇒ `markFired` 不调用，停在当张的「打印这一张」可重试（不自动跳过）。
    */
   const autoPrintTarget = batch.stage === 'running' && !batch.fired ? batch.current : null
   useEffect(() => {
     if (!autoPrintTarget) return
     let cancelled = false
     // 打印站通道是异步下发：成功才算「已出纸」（失败时主按钮留在「打印这一张」，可重试）
-    void printDoc(autoPrintTarget).then((ok) => {
-      if (ok && !cancelled) batch.markFired()
+    void printDoc(autoPrintTarget, { preferLastUsed: true }).then((ok) => {
+      if (ok && !cancelled) {
+        batch.markFired()
+        batch.next()
+      }
     })
     return () => {
       cancelled = true
@@ -967,9 +980,12 @@ export default function OrderDetailPage() {
         sheetsOf={(target) => (target === 'labels' ? Math.max(1, washLabels.length) : 1)}
         onBatchPrintCurrent={() => {
           if (!batch.current) return
-          // 成功才推进到「下一张」；打印站下发失败时留在「打印这一张」可重试
-          void printDoc(batch.current).then((ok) => {
-            if (ok) batch.markFired()
+          // 失败重试：仍用整批的同一台「上一次默认打印机」；成功即自动推进到下一张
+          void printDoc(batch.current, { preferLastUsed: true }).then((ok) => {
+            if (ok) {
+              batch.markFired()
+              batch.next()
+            }
           })
         }}
         // 洗水唛除了系统打印还有第二条通道（免驱动蓝牙直连，issue #6439）：入口跟着这份纸走
