@@ -199,7 +199,7 @@ import type {
   // 库存明细（issue #6404）：`GET /api/admin/stock-ledger` 的行类型
   StockLedgerEntry,
 } from '@/types'
-import type { OrderContentUpdateParams } from '@/types'
+import type { OrderContentEditParams } from '@/types/order-content-edit'
 import type {
   QualityInspectionRecord,
   QualityInspectionResult,
@@ -857,9 +857,9 @@ export const orderApi = {
    * **修改待付款订单内容**（issue #5842）：收货信息 + 商品明细（商品/数量/单价/宽高）+ 加工项。
    *
    * `PUT /api/admin/orders/{id}/content`；**金额由服务端重算**（请求体里没有小计/总额字段，
-   * 见 `OrderContentUpdateParams`）。只有「待付款」的订单可改，其余状态后端返回 422 + 中文文案。
+   * 见 `OrderContentEditParams`）。只有「待付款」的订单可改，其余状态后端返回 422 + 中文文案。
    */
-  updateOrderContent: (id: string, data: OrderContentUpdateParams) =>
+  updateOrderContent: (id: string, data: OrderContentEditParams) =>
     request.put<ApiResponse<Order>>(`/api/admin/orders/${id}/content`, data),
 
   addRemark: (id: string, content: string) =>
