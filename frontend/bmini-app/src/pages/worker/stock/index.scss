@@ -223,6 +223,14 @@
     color: $text-primary;
   }
 
+  &__form-message {
+    display: block;
+    margin-top: 20px;
+    font-size: 26px;
+    line-height: 1.5;
+    color: $error-color;
+  }
+
   &__submit {
     width: 100%;
     margin: 32px 0 0;
