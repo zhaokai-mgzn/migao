@@ -1243,7 +1243,7 @@ const INBOUND = {
   quality: null,
   label: {
     short_code: 'ABCD1234',
-    qr_value: 'https://app.migaozn.com/s/ABCD1234',
+    qr_value: 'https://app.migaozn.com/b/report/shipment.html?order=order-1',
     rows: [
       { label: '订单编号', value: '0901-00084' },
       { label: '套数', value: '第3套/共5套' },

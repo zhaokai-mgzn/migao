@@ -249,19 +249,23 @@ class FinishedWashLabelTest {
         assertThat(((Map<?, ?>) byShort.get("label")).get("rows"))
                 .isEqualTo(((Map<?, ?>) byToken.get("label")).get("rows"));
         assertThat(((Map<?, ?>) byShort.get("label")).get("qr_value"))
-                .isEqualTo("https://app.migaozn.com/s/" + SHORT);
+                .isEqualTo("https://app.migaozn.com/b/report/shipment.html?order=order-1");
     }
 
     @Test
-    @DisplayName("入库标签二维码与水洗唛同码：{short-link-base-url}/s/{短码}；无短码不编造二维码")
-    void labelQrValueMatchesWashLabelScanUrl() {
+    @DisplayName("入库标签二维码指向出库页面（按订单打开详情/成品帘/仓位），不是水洗唛报工短链")
+    void labelQrValuePointsToOutboundPage() {
         org.springframework.test.util.ReflectionTestUtils.setField(
                 service, "shortLinkBaseUrl", "https://app.example.test/");
         Map<String, Object> label = service.labelOf(TENANT, token, stock);
-        assertThat(label).containsEntry("qr_value", "https://app.example.test/s/" + SHORT);
+        assertThat(label).containsEntry("qr_value",
+                "https://app.example.test/b/report/shipment.html?order=order-1");
 
+        // 与水洗唛短码无关：短码缺失 / token 撤销不影响出库码
         token.setShortCode(null);
+        token.setToken(null);
         Map<String, Object> noCode = service.labelOf(TENANT, token, stock);
-        assertThat(noCode.get("qr_value")).isNull();
+        assertThat(noCode.get("qr_value"))
+                .isEqualTo("https://app.example.test/b/report/shipment.html?order=order-1");
     }
 }

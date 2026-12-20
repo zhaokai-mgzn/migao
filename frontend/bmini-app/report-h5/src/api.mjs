@@ -680,5 +680,10 @@ export function createApi(opts = {}) {
     async readShipment(orderId) {
       return request(`/api/worker/shipment/orders/${encodeURIComponent(orderId)}`)
     },
+
+    /** 出库页面单订单详情（issue #10270）：订单详情 / 成品帘明细 + 仓位 / 已完成套数。 */
+    async readOutboundView(orderId) {
+      return request(`/api/worker/shipment/orders/${encodeURIComponent(orderId)}/outbound-view`)
+    },
   }
 }

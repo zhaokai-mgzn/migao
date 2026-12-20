@@ -35,6 +35,8 @@ import {
   renderFinishedCurtains,
   renderReadyOrders,
   renderShipLabel,
+  outboundOrderIdFromSearch,
+  renderOutboundOrderDetail,
   shipLabelLengthMm,
   shipLabelPageRule,
   syncFirstPageRule,
@@ -614,4 +616,67 @@ test('终端 PRINT_HOOK 只读第一个 @page：syncFirstPageRule 改写既有�
   }
   assert.equal(syncFirstPageRule({ styleSheets: [oldSheet] }, 106), true)
   assert.deepEqual(ops, [['delete', 0], ['insert', 0, '@page { size: 50mm 106mm; margin: 0; }']])
+})
+
+
+test('入库标签二维码 → 出库页面：查询串取 order；不在待出库列表的单也能看订单详情/成品帘/仓位', async () => {
+  assert.equal(outboundOrderIdFromSearch('?order=o-1'), 'o-1')
+  assert.equal(outboundOrderIdFromSearch('?foo=1&order=o%2D2'), 'o-2')
+  assert.equal(outboundOrderIdFromSearch(''), '')
+  assert.equal(outboundOrderIdFromSearch('?foo=1'), '')
+
+  const detail = renderOutboundOrderDetail({
+    order_no: '0901-000084',
+    customer_name: '张三',
+    status_label: '生产中',
+    total_sets: 2,
+    completed_sets: 1,
+    all_pieces_in_stock: false,
+    finished_curtains: [
+      { set_no: '1', product_name: '布帘', inbound_no: 'RK-001', bin_code: 'A-01' },
+    ],
+  })
+  assert.match(detail, /0901-000084/)
+  assert.match(detail, /已完成 1\/2 套/)
+  assert.match(detail, /该订单尚未全部成品入库，暂不能出库/)
+  assert.match(detail, /入库标签号：RK-001/)
+  assert.match(detail, /仓位号：A-01/)
+
+  // 不在待出库列表 ⇒ 走 outbound-view 详情
+  const doc = fakeDoc()
+  let detailCalls = 0
+  const api = {
+    sessionId: () => 'sess-1',
+    currentWorker: async () => ({ workerName: '张三' }),
+    listReadyShipments: async () => ({ items: [] }),
+    readOutboundView: async (id) => {
+      detailCalls += 1
+      assert.equal(id, 'o-1')
+      return {
+        order_no: '0901-000084', customer_name: '张三', status_label: '生产中',
+        total_sets: 2, completed_sets: 1, all_pieces_in_stock: false,
+        finished_curtains: [{ set_no: '1', product_name: '布帘', inbound_no: 'RK-001', bin_code: 'A-01' }],
+      }
+    },
+  }
+  const app = createShipmentApp({ doc, api, win: { print: () => {} }, search: '?order=o-1' })
+  await app.boot()
+  assert.equal(detailCalls, 1)
+  assert.match(doc._root.innerHTML, /id="wh5-outbound-detail"/)
+  assert.match(doc._root.innerHTML, /仓位号：A-01/)
+  assert.equal(app.labelOrderId, null)
+})
+
+test('扫码 ?order=... 命中待出库列表 ⇒ 自动打开该单成品出库单预览（成品帘详情含仓位）', async () => {
+  const doc = fakeDoc()
+  const api = {
+    sessionId: () => 'sess-1',
+    currentWorker: async () => ({ workerName: '张三' }),
+    listReadyShipments: async () => ({ items: [READY_ROW] }),
+  }
+  const app = createShipmentApp({ doc, api, win: { print: () => {} }, search: '?order=o-1' })
+  await app.boot()
+  assert.equal(app.labelOrderId, 'o-1')
+  assert.match(doc._root.innerHTML, /id="wh5-ship-label"/)
+  assert.match(doc._root.innerHTML, /id="wh5-curtains"/)
 })

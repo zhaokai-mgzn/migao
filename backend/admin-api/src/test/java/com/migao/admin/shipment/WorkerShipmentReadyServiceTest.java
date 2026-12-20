@@ -465,4 +465,36 @@ class WorkerShipmentReadyServiceTest {
                 .containsEntry("bin_code", "B-02-01");
     }
 
+
+    @Test
+    @DisplayName("🔴 #10270 出库页面单订单详情：未全部入库的单也能看订单/已完成套数/成品帘与仓位")
+    void outboundViewShowsOrderDetailEvenWhenNotReady() {
+        Order order = order("o-1", "SO-1");
+        when(orderMapper.selectOne(any())).thenReturn(order);
+        givenCompletion(Map.of("o-1", sets("PO-1", 3, 1, "in_processing")));
+        when(finishedGoodsStockMapper.selectInStockByOrderIds(any(), anyList())).thenReturn(List.of(
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").setNo("1").setIndex(1)
+                        .productName("布帘").inboundNo("RK-1").binCode("A-01")
+                        .status("in_stock").deleted(0).build()));
+        when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any(), anyList()))
+                .thenReturn(false);
+
+        Map<String, Object> view = service.orderOutboundView(TENANT, "o-1");
+
+        assertThat(view)
+                .containsEntry("order_id", "o-1")
+                .containsEntry("order_no", "SO-1")
+                .containsEntry("total_sets", 3)
+                .containsEntry("completed_sets", 1)
+                .containsEntry("all_pieces_in_stock", false);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> curtains = (List<Map<String, Object>>) view.get("finished_curtains");
+        assertThat(curtains).singleElement()
+                .satisfies(row -> assertThat(row)
+                        .containsEntry("inbound_no", "RK-1")
+                        .containsEntry("bin_code", "A-01"));
+
+        when(orderMapper.selectOne(any())).thenReturn(null);
+        assertThat(service.orderOutboundView(TENANT, "missing")).isNull();
+    }
 }

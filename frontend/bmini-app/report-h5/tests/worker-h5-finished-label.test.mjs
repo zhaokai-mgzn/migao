@@ -83,18 +83,19 @@ test('入库标签字号加大：正文 12pt、标签栏跟随字号（4.5em）�
   assert.match(key[0], /white-space:\s*nowrap/, '标签栏必须 nowrap（折行会把纸面撑高）')
   const val = /\.wh5-fl-v\s*\{[^}]*\}/.exec(css)
   assert.ok(val, 'wash-label.css 里找不到 .wh5-fl-v 规则')
-  assert.match(val[0], /white-space:\s*nowrap/, '值单行（与画布版 fitTextVisible 同口径）')
-  assert.match(val[0], /text-overflow:\s*ellipsis/, '超宽值可见省略号（清晰样本：2026122054…）')
+  assert.match(val[0], /overflow-wrap:\s*anywhere/, '值放不下必须换行印全文')
+  assert.doesNotMatch(val[0], /text-overflow:\s*ellipsis/, '值不得截断缩略（用户 2026-12-20 明确要求）')
+  assert.doesNotMatch(val[0], /white-space:\s*nowrap/, '值不得 nowrap（否则超宽被截）')
   assert.match(app, /shipLabelLengthMm/, '入库标签纸长按内容撑开（复用 50×70 同一套量高口径）')
   assert.match(app, /shipLabelPageRule/, '打印前按内容高度更新 @page（纸长与纸面同一个数）')
   assert.match(app, /wh5-wash-label-page-size/, '动态 @page 注入节点必须稳定复用')
   assert.match(app, /syncFirstPageRule/, '终端 PRINT_HOOK 只读第一个 @page ⇒ 必须同步改写既有 @page 规则')
 })
 
-test('入库标签底部居中二维码：取服务端 qr_value（水洗唛同码）；缺码不画假码', () => {
+test('入库标签底部居中二维码：取服务端 qr_value（出库页面码，不是水洗唛报工码）；缺码不画假码', () => {
   const withQr = washLabelSheet({
     label: {
-      qr_value: 'https://app.migaozn.com/s/ABCD1234',
+      qr_value: 'https://app.migaozn.com/b/report/shipment.html?order=order-1',
       rows: [{ label: '订单编号', value: '20261219015346001' }],
     },
   })
@@ -105,9 +106,10 @@ test('入库标签底部居中二维码：取服务端 qr_value（水洗唛同�
   assert.match(css, /\.wh5-fl-qr\s*\{[^}]*justify-content:\s*center/, '二维码必须水平居中')
 
   const other = washLabelSheet({
-    label: { qr_value: 'https://app.migaozn.com/s/ZZZZ9999', rows: [{ label: '订单编号', value: '1' }] },
+    label: { qr_value: 'https://app.migaozn.com/b/report/shipment.html?order=order-2', rows: [{ label: '订单编号', value: '1' }] },
   })
   assert.notEqual(other, withQr, '二维码内容必须来自服务端 qr_value（换码 ⇒ 换图）')
+  assert.doesNotMatch(withQr, /\/s\/ABCD1234/, '二维码不得再指向水洗唛报工短链')
   assert.equal(qrSvg(''), '', '缺码不画假码')
   assert.equal(qrSvg(null), '', '缺码不画假码')
   assert.doesNotMatch(washLabelSheet({ label: { rows: [{ label: '订单编号', value: '1' }] } }), /wh5-fl-qr/, '没有 qr_value 不渲染空位/假码')

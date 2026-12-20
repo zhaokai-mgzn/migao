@@ -158,6 +158,40 @@ public class WorkerShipmentReadyService {
     }
 
     /**
+     * 出库页面的**单订单详情**（issue #10270）：入库标签二维码扫进来后看这一单。
+     *
+     * <p>与待出库列表行**同一份 rowView**（订单详情 / 收货信息 / 成品帘明细含入库标签号与仓位号），
+     * 另带 {@code completed_sets}（已完成套数）与 {@code all_pieces_in_stock}（能否出库）。
+     * 不按「可发货状态 / 全部入库」过滤 —— 还没齐的单也要能看进度与在库位置。</p>
+     *
+     * @return 订单不存在（或不属于本租户）⇒ {@code null}
+     */
+    public Map<String, Object> orderOutboundView(Long tenantId, String orderId) {
+        if (tenantId == null || orderId == null || orderId.isBlank()) {
+            return null;
+        }
+        Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getId, orderId)
+                .eq(Order::getTenantId, tenantId)
+                .eq(Order::getDeleted, 0)
+                .last("LIMIT 1"));
+        if (order == null) {
+            return null;
+        }
+        Map<String, Map<String, Object>> completion = processingSetReadService.setCompletionByOrderIds(
+                List.of(orderId), tenantId);
+        Map<String, Object> sets = completion.getOrDefault(orderId, Map.of());
+        List<FinishedGoodsStock> stockRows = loadStockByOrder(List.of(orderId), tenantId)
+                .getOrDefault(orderId, List.of());
+        List<OrderItem> orderItems = loadOrderItemsByOrder(List.of(orderId), tenantId)
+                .getOrDefault(orderId, List.of());
+        Map<String, Object> row = rowView(order, sets, orderItems, stockRows);
+        row.put("completed_sets", sets.get("completed_sets"));
+        row.put("all_pieces_in_stock", allPiecesInStockForOutbound(order, sets, stockRows, tenantId));
+        return row;
+    }
+
+    /**
      * 出库判定（issue #10071）：本单全部成品件已完成打包入库（在库）。
      *
      * <p>列表只认这一条路径；工序是否报满 / 加工单是否 completed 不再影响出库判定。

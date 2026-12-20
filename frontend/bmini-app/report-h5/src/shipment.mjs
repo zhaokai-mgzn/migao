@@ -134,6 +134,20 @@ function esc(v) {
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 }
 
+/** 从查询串取 `order`（入库标签二维码扫进来时的订单 id；issue #10270）。缺 / 空 ⇒ '' */
+export function outboundOrderIdFromSearch(search) {
+  const raw = String(search == null ? '' : search).replace(/^\?/, '')
+  if (raw === '') return ''
+  for (const part of raw.split('&')) {
+    const at = part.indexOf('=')
+    const key = at < 0 ? part : part.slice(0, at)
+    if (decodeURIComponent(key) !== 'order') continue
+    const value = at < 0 ? '' : part.slice(at + 1)
+    return decodeURIComponent(value.replace(/\+/g, ' ')).trim()
+  }
+  return ''
+}
+
 /**
  * 渲染发货读面（`GET /api/worker/shipment/orders/{orderId}` 的返回体）。
  *
@@ -402,6 +416,28 @@ export function renderFinishedCurtains(order) {
   return `<section class="wh5-curtains" id="wh5-curtains">
     <p class="wh5-curtains-title">成品帘详情</p>
     ${rows}
+  </section>`
+}
+
+/**
+ * 出库页面单订单详情（issue #10270）：扫码进入（`?order=<orderId>`）时展示 ——
+ * 订单详情 / 全部成品帘明细（入库标签号 + 仓位号）/ 已完成套数 / 是否可出库。
+ * 数据全部来自服务端 `GET /api/worker/shipment/orders/{id}/outbound-view`，端侧不补算。
+ */
+export function renderOutboundOrderDetail(view) {
+  if (!view || typeof view !== 'object') return ''
+  const total = view.total_sets == null ? SHIP_LABEL_MISSING : String(view.total_sets)
+  const completed = view.completed_sets == null ? SHIP_LABEL_MISSING : String(view.completed_sets)
+  const ready = view.all_pieces_in_stock === true
+  const notice = ready ? '' : `<p class="wh5-error" id="wh5-outbound-not-ready">该订单尚未全部成品入库，暂不能出库</p>`
+  return `<section class="wh5-card wh5-outbound-detail" id="wh5-outbound-detail">
+    <h1 class="wh5-title">出库 · 订单详情</h1>
+    <p class="wh5-sub" id="wh5-outbound-order-no">订单号：${esc(labelText(view.order_no))}</p>
+    <p class="wh5-sub" id="wh5-outbound-customer">客户：${esc(labelText(view.customer_name))}</p>
+    <p class="wh5-sub" id="wh5-outbound-status">状态：${esc(labelText(view.status_label == null ? view.status : view.status_label))}</p>
+    <p class="wh5-sub" id="wh5-outbound-progress">已完成 ${esc(completed)}/${esc(total)} 套</p>
+    ${notice}
+    ${renderFinishedCurtains(view)}
   </section>`
 }
 

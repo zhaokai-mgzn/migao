@@ -76,6 +76,8 @@ export function finishedInboundRows(view: FinishedInboundView | null | undefined
       key: `server-${index}`,
       label: String(row?.label ?? '').trim(),
       value: String(row?.value ?? ''),
+      // 值放不下就换行印全文，**不截断缩略**（用户 2026-12-20 明确要求）
+      multiline: true,
     }))
     .filter((row) => row.label !== '')
 }

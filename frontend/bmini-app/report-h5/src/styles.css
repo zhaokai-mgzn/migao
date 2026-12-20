@@ -988,6 +988,8 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
 /* 入库标签底部居中二维码（#10270；打印态尺寸/位置见 wash-label.css） */
 .wh5-finished-label .wh5-fl-qr { display: flex; justify-content: center; }
 .wh5-finished-label .wh5-fl-qr svg { display: block; width: 21mm; height: 21mm; }
+/* 出库页面 · 扫码进入的订单详情（#10270） */
+.wh5-outbound-detail { display: flex; flex-direction: column; gap: 6px; }
 .wh5-finished-label .wh5-fl-v { flex: 1 1 auto; font-weight: 600; }
 .wh5-finished-label .wh5-fl-actions { display: flex; gap: 2mm; }
 

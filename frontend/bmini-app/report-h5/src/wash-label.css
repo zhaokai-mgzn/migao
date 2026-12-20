@@ -74,14 +74,14 @@ html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-k {
 }
 
 html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-v {
-  /* 与画布版（rowsLabel 的 fitTextVisible）同口径：值单行、超宽可见省略号
-     （用户 2026-12-20 的清晰样本：2026122054… / 真机验收3-…；折行会把纸面撑高并显得错乱） */
+  /* 值不截断、不缩略：放不下就换行印全文（用户 2026-12-20：「字体被缩略了，千万别截断缩略」）。
+     标签栏 nowrap 4.5em，只有值折行；纸长按内容撑开。 */
   flex: 1 1 auto;
   min-width: 0;
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 /* 底部居中二维码（#10270）：只印码、不印短码/说明文字（与水洗唛同口径）。 */

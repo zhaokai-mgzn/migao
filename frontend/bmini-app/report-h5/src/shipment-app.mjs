@@ -12,7 +12,7 @@
 
 import { createApi, SESSION_EXPIRED } from './api.mjs'
 import { installFlexGapFallback } from './flex-gap.mjs'
-import { renderFinishedCurtains, renderReadyOrders, renderShipLabel, shipLabelLengthMm, shipLabelPageRule, syncFirstPageRule } from './shipment.mjs'
+import { outboundOrderIdFromSearch, renderFinishedCurtains, renderOutboundOrderDetail, renderReadyOrders, renderShipLabel, shipLabelLengthMm, shipLabelPageRule, syncFirstPageRule } from './shipment.mjs'
 
 /** 登录页（同源静态页；本页未登录时的出口）。 */
 export const SHIPMENT_LOGIN_HREF = './'
@@ -80,9 +80,12 @@ function labelSheet(order, errorText = '') {
  * @param {object} deps.api
  * @param {object} [deps.win] 打印宿主（缺省 `globalThis`；测试注入替身即可断言「打印真的被调了一次」）
  * @param {Function} [deps.replace] 换页动作（缺省 `location.replace`）
+ * @param {string} [deps.search] 查询串（缺省取 `win.location.search`；入库标签二维码带 `?order=<id>`）
  */
-export function createShipmentApp({ doc, api, win = globalThis, replace = null }) {
+export function createShipmentApp({ doc, api, win = globalThis, replace = null, search = null }) {
   const root = doc.getElementById('shipment-root')
+  const querySearch = search != null ? search : ((win == null ? void 0 : win.location) == null ? '' : win.location.search)
+  const requestedOrderId = outboundOrderIdFromSearch(querySearch)
   let worker = null
   /** 服务端给的待发货行（**原样**持有；本页不再过滤/排序） */
   let orders = []
@@ -118,11 +121,47 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null }
     }
   }
 
+  /**
+   * 入库标签二维码扫进来的**出库订单详情**（issue #10270）：不在待出库列表里的单
+   * （还没全部成品入库）也要能看订单详情 / 成品帘明细与仓位 / 已完成套数。
+   */
+  async function openOutboundDetail(orderId) {
+    html = '<p class="wh5-sub" id="wh5-outbound-loading">正在读取订单详情…</p>'
+    draw()
+    try {
+      const view = await api.readOutboundView(orderId)
+      html = `${renderOutboundOrderDetail(view)}
+        <section class="wh5-card"><a class="wh5-ghost" id="wh5-outbound-back" href="./shipment.html">返回待出库单</a></section>`
+      draw()
+    } catch (e) {
+      if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
+        goLogin()
+        return
+      }
+      html = `<section class="wh5-card">
+        <h1 class="wh5-title">出库 · 订单详情</h1>
+        <p class="wh5-error" id="wh5-outbound-error">${esc((e == null ? void 0 : e.message) || '订单详情读取失败，请重试')}</p>
+        <button type="button" class="wh5-entry" id="wh5-outbound-retry">重新读取</button>
+      </section>`
+      draw()
+    }
+  }
+
   async function load() {
     try {
       const data = await api.listReadyShipments()
       orders = Array.isArray((data == null ? void 0 : data.items)) ? data.items : []
       labelOrderId = null
+      if (requestedOrderId) {
+        const matched = orders.find((o) => (o == null ? void 0 : o.order_id) === requestedOrderId)
+        if (matched) {
+          labelOrderId = requestedOrderId
+          drawReady()
+        } else {
+          await openOutboundDetail(requestedOrderId)
+        }
+        return
+      }
       drawReady()
     } catch (e) {
       if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
@@ -201,6 +240,10 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null }
   function bind() {
     const retry = doc.querySelector('#wh5-shipment-retry')
     if (retry) retry.addEventListener('click', () => { void load() })
+    const outboundRetry = doc.querySelector('#wh5-outbound-retry')
+    if (outboundRetry) {
+      outboundRetry.addEventListener('click', () => { void openOutboundDetail(requestedOrderId) })
+    }
     const login = doc.querySelector('#wh5-shipment-login')
     if (login && typeof replace === 'function') {
       login.addEventListener('click', (event) => {

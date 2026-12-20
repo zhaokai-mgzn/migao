@@ -123,15 +123,15 @@ describe('L2 成品入库标签：固定 70mm + 服务端字段原样', () => {
     expect(plan.warnings).toEqual([])
   })
 
-  it('成品入库标签底部居中二维码（水洗唛同码）：qr_value 来自服务端，缺码不画假码；纸长随之撑开', () => {
+  it('成品入库标签底部居中二维码（出库页面码）：qr_value 来自服务端，缺码不画假码；纸长随之撑开', () => {
     const withQr = layoutRowsLabel(
       finishedInboundSpec({
         ...FINISHED,
-        label: { ...FINISHED.label, qr_value: 'https://app.migaozn.com/s/ABCD1234' },
+        label: { ...FINISHED.label, qr_value: 'https://app.migaozn.com/b/report/shipment.html?order=order-1' },
       }),
     )
     expect(withQr.qr).not.toBeNull()
-    expect(withQr.qr?.payload).toBe('https://app.migaozn.com/s/ABCD1234')
+    expect(withQr.qr?.payload).toBe('https://app.migaozn.com/b/report/shipment.html?order=order-1')
     // 水平居中（取整误差 ≤ 1px）
     const horizontalSlack = withQr.widthPx - (withQr.qr!.x * 2 + withQr.qr!.sizePx)
     expect(Math.abs(horizontalSlack)).toBeLessThanOrEqual(1)
@@ -142,13 +142,24 @@ describe('L2 成品入库标签：固定 70mm + 服务端字段原样', () => {
     // 纸长必须给二维码留出高度（同一份行内容，有码 > 无码）
     const twelveRows = Array.from({ length: 12 }, (_, index) => ({ label: `行${index + 1}`, value: '内容' }))
     const withQrTall = layoutRowsLabel(
-      finishedInboundSpec({ ...FINISHED, label: { rows: twelveRows, qr_value: 'https://app.migaozn.com/s/ABCD1234' } }),
+      finishedInboundSpec({ ...FINISHED, label: { rows: twelveRows, qr_value: 'https://app.migaozn.com/b/report/shipment.html?order=order-1' } }),
     )
     const withoutQr = layoutRowsLabel(finishedInboundSpec({ ...FINISHED, label: { rows: twelveRows } }))
     expect(withQrTall.heightPx).toBeGreaterThan(withoutQr.heightPx)
     expect(withoutQr.qr).toBeNull()
     // 缺码不画假码
     expect(layoutRowsLabel(finishedInboundSpec({ ...FINISHED, label: { rows: [] } })).qr).toBeNull()
+  })
+
+  it('长字段值不截断缩略：换行印全文（用户 2026-12-20 明确要求）', () => {
+    const longNo = '202612205400000001'
+    const plan = layoutRowsLabel(
+      finishedInboundSpec({ ...FINISHED, label: { rows: [{ label: '订单编号', value: longNo }] } }),
+    )
+    const textOps = plan.ops.filter((op) => op.kind === 'text') as Array<{ text: string; truncated: boolean }>
+    expect(textOps.map((op) => op.text).join('')).toContain(longNo)
+    expect(textOps.some((op) => op.truncated)).toBe(false)
+    expect(textOps.some((op) => op.text.includes('…'))).toBe(false)
   })
 
   it('缺值印 —（不是 0、不是空串）', () => {
