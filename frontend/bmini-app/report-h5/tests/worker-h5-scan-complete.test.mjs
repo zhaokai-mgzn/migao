@@ -1,4 +1,4 @@
-// case_ids: PG-018, BM-006, DF-017, BM-084
+// case_ids: PG-018, BM-006, DF-017, BM-084, BM-085
 //
 // 工人端 H5 报工页 —— **扫码完成主闭环**（issue #4792）。
 //
@@ -1344,6 +1344,20 @@ test('🔴 ⑫-d′ 裁剪有分配批次也不自动报：先展示分配/实�
         { batch_no: 'PC-ASSIGNED', remaining_meters: 12, enough: true },
         { batch_no: 'PC-OTHER', remaining_meters: 1.5, enough: false },
       ],
+      set_overview: {
+        set_no: 14,
+        positions: [
+          {
+            order_item_id: 'oi-cloth',
+            position_name: '布帘',
+            product_name: '遮光窗帘',
+            color_name: '米白',
+            operations: [
+              { operation_id: 'op-cloth', logical_name: '裁剪', qty: 11, unit: '米', status: 'pending', done_qty: 0 },
+            ],
+          },
+        ],
+      },
     }),
     '/api/worker/production/scan/complete': receipt(),
   })
@@ -1356,6 +1370,8 @@ test('🔴 ⑫-d′ 裁剪有分配批次也不自动报：先展示分配/实�
   assert.match(doc.html, /id="wh5-batch-candidates"/, '候选批次要可点选')
   assert.match(doc.html, /data-batch-no="PC-OTHER"/, '另一批候选可点')
   assert.match(doc.html, /id="wh5-report"/, '必须由工人手点【报工】确认')
+  assert.ok(doc.html.indexOf('id="wh5-batch"') < doc.html.indexOf('本部位生产信息'),
+    '批次确认区块必须在「本部位生产信息」之前，工人第一屏可见（issue #10223）')
   app.destroy()
 })
 

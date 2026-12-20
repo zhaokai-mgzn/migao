@@ -1,4 +1,4 @@
-// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078, BM-080, BM-081, BM-082, BM-083, BM-084
+// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078, BM-080, BM-081, BM-082, BM-083, BM-084, BM-085
 /**
  * 工人**扫码报工页**判据（issue #7812 P2a；页面 = `src/pages/worker/report/index.tsx`）。
  *
@@ -1078,6 +1078,39 @@ describe('扫码即自动报工（issue #10197，对齐终端 H5 #7845）', () =
     expect(mockComplete.mock.calls[0][3]).toEqual(
       expect.objectContaining({ batch_no: 'PC-OTHER' }),
     )
+  })
+
+  it('⑭-h 裁剪批次确认区块在「本部位生产信息」之前，工人第一屏可见（issue #10223）', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: {
+        ...BOUND_VIEW,
+        operation: { ...BOUND_VIEW.operation!, logical_name: '裁剪' },
+        batch_required: true,
+        batch_no: 'PC-ASSIGNED',
+        batch_candidates: [{ batch_no: 'PC-ASSIGNED', remaining_meters: 10, enough: true }],
+        set_overview: {
+          set_no: 2,
+          positions: [
+            {
+              order_item_id: 'item-1',
+              position_name: '布帘',
+              product_name: '遮光窗帘',
+              color_name: '米白',
+              operations: [
+                { operation_id: 'op-1', logical_name: '裁剪', qty: 11, unit: '米', status: 'pending', done_qty: 0 },
+              ],
+            },
+          ],
+        },
+      },
+    })
+    await scanByManual('ab12cd34')
+    const batch = await screen.findByTestId('worker-report-batch')
+    const spec = await screen.findByTestId('worker-report-current-spec')
+    // DOCUMENT_POSITION_FOLLOWING = 4：批次区块在前，规格块在后
+    expect(batch.compareDocumentPosition(spec) & 4).toBe(4)
   })
 
   it('⑭-e 工人手动改工序（operationId）⇒ 不自动写，仍等工人确认【报工】', async () => {
