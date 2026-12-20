@@ -74,7 +74,7 @@ jest.mock('../src/services/workerReworkService', () => ({
   listWorkerReworkOrders: jest.fn(),
 }))
 
-import Taro from '@tarojs/taro'
+import Taro, { useDidShow } from '@tarojs/taro'
 import WorkerHomePage from '../src/pages/worker/home/index'
 import { fetchCurrentWorker, fetchWorkerPages, workerLogout } from '../src/services/workerService'
 import { ADMIN_SURFACES } from '../src/utils/adminPermission'
@@ -358,6 +358,25 @@ describe('WorkerHomePage 工人首页（issue #6467 判据 2）', () => {
 
     expect((await screen.findByTestId('worker-home-badge-to-ship')).textContent).toBe('2')
     expect((await screen.findByTestId('worker-home-badge-rework')).textContent).toBe('3')
+  })
+
+  it('🔴 从待出库单页返回首页（useDidShow）⇒ 重读待处理数，出库完成后红点随列表更新（issue #10289）', async () => {
+    let onShow: (() => void) | null = null
+    ;(useDidShow as jest.Mock).mockImplementation((cb: () => void) => {
+      onShow = cb
+    })
+    mockPages.mockResolvedValue({ pages: ['report', 'to_ship', 'rework'], unread: false, unauthorized: false })
+    mockShipmentOrders.mockResolvedValue({ success: true, data: { items: [{}, {}] }, message: '' })
+    await renderLoggedIn()
+    await act(async () => {})
+    expect((await screen.findByTestId('worker-home-badge-to-ship')).textContent).toBe('2')
+
+    // 工人在待出库单页点「出库完成」⇒ 返回首页时服务端列表已少一单/清空
+    mockShipmentOrders.mockResolvedValue({ success: true, data: { items: [] }, message: '' })
+    await act(async () => {
+      onShow?.()
+    })
+    await waitFor(() => expect(screen.queryByTestId('worker-home-badge-to-ship')).toBeNull())
   })
 
   it('🔴 读不到 / 没有待处理 ⇒ 不显示数字（绝不冒充 0）', async () => {
