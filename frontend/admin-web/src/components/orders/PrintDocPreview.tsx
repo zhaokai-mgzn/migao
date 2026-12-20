@@ -656,7 +656,7 @@ export default function PrintDocPreview({
             aria-label="联合打印"
           >
             <span className="text-sm font-medium text-neutral-900">联合打印</span>
-            <span className="hidden text-xs text-neutral-500 sm:inline">按顺序逐张出纸，每张记一条打印流水</span>
+            <span className="hidden text-xs text-neutral-500 sm:inline">按顺序逐张出纸，各用各的打印机</span>
             <span className="ml-auto text-xs tabular-nums text-neutral-500" data-testid="print-batch-summary">
               已选 {batch.selected.length} 份 · {totalSheets} 张纸
             </span>
