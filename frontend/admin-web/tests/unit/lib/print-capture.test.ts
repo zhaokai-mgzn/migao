@@ -17,6 +17,7 @@ import { captureNodeToPngBlob, copyPngToClipboard, downloadPng } from '@/lib/pri
 describe('单据截图 print-capture（issue #5914）', () => {
   afterEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 
   it('① 节点没有尺寸（没渲染出来）⇒ 抛出可行动的错误，绝不导出一张空图', async () => {
@@ -38,6 +39,42 @@ describe('单据截图 print-capture（issue #5914）', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { write }, configurable: true })
     await expect(copyPngToClipboard(new Blob())).resolves.toBe(false)
     expect(write).toHaveBeenCalledTimes(1)
+  })
+
+  it('④ 指定截取高度 ⇒ 画布按该高度出图（issue #10169：裁掉纸型 min-height 撑出的底部留白）', async () => {
+    const node = document.createElement('div')
+    Object.defineProperty(node, 'offsetWidth', { value: 100, configurable: true })
+    Object.defineProperty(node, 'offsetHeight', { value: 300, configurable: true })
+    node.textContent = '单据'
+
+    // jsdom 没有真实画布 / 图片解码：只记录出图画布尺寸
+    const sizes: Array<{ width: number; height: number }> = []
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: () => undefined,
+      fillRect: () => undefined,
+      fillStyle: '',
+    } as unknown as CanvasRenderingContext2D)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (
+      this: HTMLCanvasElement,
+      callback: BlobCallback
+    ) {
+      sizes.push({ width: this.width, height: this.height })
+      callback(new Blob(['png'], { type: 'image/png' }))
+    })
+    class FakeImage {
+      decoding = ''
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      set src(_value: string) {
+        queueMicrotask(() => this.onload?.())
+      }
+    }
+    vi.stubGlobal('Image', FakeImage)
+
+    await captureNodeToPngBlob(node, { scale: 2, heightPx: 80 })
+
+    // 宽度照旧 × 放大倍数；高度 = 传入高度 × 放大倍数（不是节点自身的 300）
+    expect(sizes).toEqual([{ width: 200, height: 160 }])
   })
 
   it('③ 降级下载：产出一个带文件名的 <a download> 并点击，objectURL **异步**释放', async () => {
