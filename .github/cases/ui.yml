@@ -6914,3 +6914,44 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: UI-177
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 10（#10261）：财务对账流水/对账两视图 1440×900 至少 10 行"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - finance
+      - responsive
+      - sticky-header
+      - density
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：页面还是看不了几行，最少要能看到20行吧；确认至少看到10行"
+      - "用户 2026-12-20：另外要保证屏幕越大能看到的越多，一定要做自适应"
+    precondition: "Playwright 真浏览器 + mock 后端（资金流水 20 条、应收对账 20 条、汇总 20 个支付方式 + 20 条日趋势）；1440×700 / 1440×900 / 1920×1080；三个页签都覆盖。日期筛选常驻单行、汇总卡片压缩。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·资金流水 1440×700 框架一屏（会红）：scrollHeight ≤ 701、scrollWidth ≤ 视口+1；标题/页签/表头/分页在首屏；finance-transactions-scroll 内部滚动、表头吸顶；改前红线为找不到滚动容器/页面非整屏。"
+      - "判据 2·应收对账同口径（会红）：切到应收对账后 finance-reconciliation-scroll 内部滚动、表头吸顶；20 行 fixture。"
+      - "判据 3·1440×900 至少 10 行：流水与对账两个视图完整可见 ≥10；1920×1080 严格更多；行高用 inline 日期 + py-1，日期筛选压缩为单行、汇总卡压缩（不缩字号）。执行点 = tests/e2e/specs/quality/finance-onescreen.spec.ts"
+      - "判据 4·收支汇总页签一屏：finance-summary-scroll 内部滚动，1440×700 整页不溢出；1920×1080 汇总区 height 严格增大。"
+      - "判据 5·不回归：现有 finance 单测 19 passed；不改接口、金额口径、收支登记、分页/筛选语义；短屏隐藏页头副标题（961px 以上恢复）仅视觉层级，不改数据。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10261）：/finance 接入整屏高度链；日期筛选压缩为单行、汇总卡压缩、三页签内容区弹性；流水/对账数据区内部滚动 + 表头吸顶 + 分页固定；1440×900 两列表视图完整可见 ≥10 行；汇总页签一屏内部滚动。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/finance-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/finance.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
