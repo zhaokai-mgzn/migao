@@ -72,6 +72,8 @@ import {
 } from '../../../utils/inbound/deepLink'
 import { getInboundLabel, recordInboundLabelPrint } from '../../../services/workerInboundService'
 import '../../../styles/admin-surfaces.scss'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 import { useNativeScanState } from '../../../utils/useNativeScanState'
 import { scanCode } from '../../../utils/nativeScan'
@@ -94,6 +96,7 @@ const BLOCKED_TEST_IDS: Record<LabelCodeSpace, string> = {
 export const REPRINT_SCAN_FAILED_HINT = '没能扫码，请重试；也可以手输标签编号。'
 
 export default function WorkerReprintPage() {
+  const fontScale = useFontScale()
   const workerReady = hasWorkerSession()
   const [step, setStep] = useState<Step>('photo')
   const [photo, setPhoto] = useState<PendingPhoto | null>(null)
@@ -293,7 +296,7 @@ export default function WorkerReprintPage() {
 
   if (!workerReady) {
     return (
-      <View className='admin-surface' data-testid='worker-reprint-page'>
+      <View className={`admin-surface ${fontScaleClass(fontScale)}`} data-testid='worker-reprint-page'>
         <View className='admin-surface__header'>
           <WorkerBackLink />
           <Text className='admin-surface__title'>拍照补打标签</Text>
@@ -315,7 +318,7 @@ export default function WorkerReprintPage() {
   }
 
   return (
-    <ScrollView scrollY className='admin-surface' data-testid='worker-reprint-page'>
+    <ScrollView scrollY className={`admin-surface ${fontScaleClass(fontScale)}`} data-testid='worker-reprint-page'>
       <View className='admin-surface__header'>
         <WorkerBackLink />
         <Text className='admin-surface__title'>拍照补打标签</Text>

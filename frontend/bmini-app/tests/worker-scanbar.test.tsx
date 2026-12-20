@@ -242,7 +242,8 @@ describe('工人端全局悬浮「扫一扫」（issue #10022 → #10063）', ()
     )
     expect(scss).toContain('min-width: 136px')
     expect(scss).toContain('min-height: 88px')
-    expect(scss).toContain('font-size: 26px')
+    // issue #10256：字号走可缩放混入（标准档仍 = 26 设计 px；编译后的三档逐值见 worker-font-scale-guard）
+    expect(scss).toContain('@include font-size-scaled(26);')
     expect(scss).toContain('touch-action: none')
   })
 
