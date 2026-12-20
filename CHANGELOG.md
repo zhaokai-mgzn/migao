@@ -5,7 +5,13 @@
 - 财务对账 `/finance` 接入整屏高度链：页头、日期筛选、汇总卡、页签固定；资金流水与应收对账表格数据区内部滚动，表头吸顶，分页固定；收支汇总区内部滚动。
 - 日期筛选压缩为单行控件、汇总卡片压缩为紧凑两行（金额字号不变），短屏隐藏页头副标题；1440×900 资金流水与应收对账完整可见 ≥10 行，1920×1080 展示更多；1440×700 保持一屏框架。
 - 不改接口、金额口径、登记收支、筛选/分页语义与全局字号 token；生产发布由用户执行，本会话不触发 release。
-- 判据：`tests/e2e/specs/quality/finance-onescreen.spec.ts`（UI-177）；现有 finance 单测 19 passed。
+- 判据：`tests/e2e/specs/quality/finance-onescreen.spec.ts`（UI-178）；现有 finance 单测 19 passed。
+
+### 库存修正页：修正面板紧跟所选批次 + 提交确认框不再「点了没反应」（2026-12-20，issue #10257）
+
+- 工人端库存修正（手机小程序 / 手持标签机 `/b/` 同一页）：选中某个批次号后，实盘米数 / 原因 / 备注与「提交修正」直接出现在**所选批次那一行下面**，不再排在列表末尾要滑到底；回执与错误提示也紧跟这一行。
+- 修「点击提交库存没有反应」：根因是提交前确认框的取消按钮文案 `再检查一下`（5 个汉字）超出 Taro H5 / 微信的 4 汉字上限，`showModal` 直接 reject 且页面未处理 ⇒ 静默不提交。改用共享 `confirmActionResult`（按钮文案「确认 / 取消」），区分取消 / 弹窗失联 / 提交失败，失败在面板内给出可见提示；实盘校验、幂等键、回执四数、列表余量回写语义不变。
+- 判据：`frontend/bmini-app/tests/worker-stock-page.test.tsx`（面板 DOM 位置 / 确认框文案限长 / Promise reject 可见错误）、新增类级守卫 `frontend/bmini-app/tests/modal-label-limit-guard.test.ts`（所有 Taro showModal 按钮文案按 Taro H5 口径限长）。
 
 ### 库存明细列表一屏自适应（Batch 9）：流水/批次两视图 + 1440×900 至少 10 行（2026-12-20，issue #10254）
 

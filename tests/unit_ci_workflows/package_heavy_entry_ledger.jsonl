@@ -307,3 +307,5 @@
 {"id":"1797749926.70386.9109","ts":"2026-12-20T06:58:46Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10247-worker-report-time","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1797749935.70542.2150","ts":"2026-12-20T06:58:55Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10247-worker-report-time","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797751536.92271.17053","ts":"2026-12-20T07:25:36Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10247-worker-report-time","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797753707.91957.25116","ts":"2026-12-20T08:01:48Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10257-stock-correction-panel","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1797753714.92316.27552","ts":"2026-12-20T08:01:54Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10257-stock-correction-panel","why":"--allow-package-heavy（命令行显式）"}
