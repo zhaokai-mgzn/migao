@@ -726,8 +726,8 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
   ]
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-4">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 items-center justify-between mb-4">
         <p className="text-sm text-neutral-500">
           工人用工号 + PIN 登录工人端扫码报工，不进入管理后台；绑一道工序 = 扫码直接报那一道，
           绑多道 = 扫码后只在这几道里选（系统不猜，避免计件记错人）。
@@ -743,7 +743,7 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
         )}
       </div>
 
-      <div className="bg-neutral-50 p-4 rounded-lg mb-4" data-testid="worker-search-area">
+      <div className="shrink-0 bg-neutral-50 p-4 rounded-lg mb-4" data-testid="worker-search-area">
         <div className="flex flex-wrap items-end gap-4">
           <div className="min-w-[200px]">
             <Input
@@ -780,20 +780,25 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
 
       {/* 🔴 issue #8063：读失败 ⇒ 常驻失败面 + 真重发（与「还没有工人档案」**互斥**） */}
       {loadFailed && (
-        <ListLoadError
-          testId="worker-profiles-load-failed"
-          message="工人档案加载失败 —— 不是没有工人，是没读到。请检查网络后重试"
-          onRetry={() => void loadWorkers()}
-          retrying={loading}
-        />
+        <div className="shrink-0">
+          <ListLoadError
+            testId="worker-profiles-load-failed"
+            message="工人档案加载失败 —— 不是没有工人，是没读到。请检查网络后重试"
+            onRetry={() => void loadWorkers()}
+            retrying={loading}
+          />
+        </div>
       )}
 
-      <div className="bg-white rounded-lg border border-neutral-200 shadow-card">
+      <div className="flex min-h-0 flex-1 flex-col bg-white rounded-lg border border-neutral-200 shadow-card">
         <Table<WorkerProfile>
           columns={columns}
           dataSource={workers}
           loading={loading}
           rowKey="id"
+          fill
+          stickyHeader
+          testId="worker-profiles-table-scroll"
           /* 🔴 issue #8063：失败时表体**不得**印空态文案（那是「没有工人」的事实性断言）——
              说清失败原因的是上面那个常驻失败面；读成功才印这句。 */
           emptyText={

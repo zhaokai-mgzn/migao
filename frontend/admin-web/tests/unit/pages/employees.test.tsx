@@ -1,4 +1,4 @@
-// case_ids: AU-007, HR-001, HR-002, UI-028, HR-013
+// case_ids: AU-007, HR-001, HR-002, UI-028, HR-013, UI-166
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
@@ -237,6 +237,7 @@ describe('EmployeesPage', () => {
 
   it('renders search filter labels', () => {
     render(<EmployeesPage />)
+    fireEvent.click(screen.getByTestId('search-panel-toggle'))
     expect(screen.getByText('姓名/手机号')).toBeInTheDocument()
     expect(screen.getByText('状态')).toBeInTheDocument()
     // #2946：列表页移除「角色/全部角色」筛选下拉（前端去角色化，仅岗位展示）
@@ -245,6 +246,7 @@ describe('EmployeesPage', () => {
 
   it('renders search and reset buttons', () => {
     render(<EmployeesPage />)
+    fireEvent.click(screen.getByTestId('search-panel-toggle'))
     expect(screen.getByText('查询')).toBeInTheDocument()
     expect(screen.getByText('重置')).toBeInTheDocument()
   })
@@ -262,6 +264,7 @@ describe('EmployeesPage', () => {
   it('#2946: 列表查询请求参数不含 role（列表页已移除角色筛选）', async () => {
     mockGetEmployees.mockClear()
     render(<EmployeesPage />)
+    fireEvent.click(screen.getByTestId('search-panel-toggle'))
     // 🔴 issue #7116：**先等挂载那次请求落地**，再做交互。
     // 本页是「草稿 state + 已提交 state」两段式（`keyword` → `handleSearch` → `searchKeyword` → `useEffect` 重发），
     // 挂载请求未落地时，`setSearchKeyword` 触发的重发**排在同一条微任务链后**，而断言在
@@ -285,6 +288,7 @@ describe('EmployeesPage', () => {
   it('空态分流（issue #8040）：真没有员工 ⇒ 说清去哪建；筛选下为空 ⇒ 说清换个条件', async () => {
     mockGetEmployees.mockResolvedValue({ data: { data: { items: [], total: 0 } } })
     render(<EmployeesPage />)
+    fireEvent.click(screen.getByTestId('search-panel-toggle'))
 
     // ① 真为空：说清下一步（去哪建员工）—— 不再是裸「暂无数据」
     const trulyEmpty = await screen.findByTestId('table-empty')
@@ -299,6 +303,22 @@ describe('EmployeesPage', () => {
       expect(mockGetEmployees).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: '不存在的人' })),
     )
     expect(screen.getByTestId('table-empty').textContent).toContain('没有符合筛选条件的员工')
+  })
+
+  it('页面根与筛选入口保留一屏高度链，摘要只读已提交条件（#10227）', async () => {
+    const { container } = render(<EmployeesPage />)
+    expect(container.firstChild).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col', 'overflow-hidden')
+    const toggle = screen.getByTestId('search-panel-toggle')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await screen.findByText('张三')
+
+    fireEvent.click(toggle)
+    fireEvent.change(screen.getByPlaceholderText('输入姓名或手机号搜索'), { target: { value: '张' } })
+    fireEvent.click(screen.getByRole('button', { name: '查询' }))
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(screen.getByTestId('search-panel-summary').textContent).toContain('姓名/手机号：张'),
+    )
   })
 
   it('renders pagination', async () => {
