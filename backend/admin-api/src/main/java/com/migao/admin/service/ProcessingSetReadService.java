@@ -22,7 +22,6 @@ import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -384,14 +383,8 @@ public class ProcessingSetReadService {
         // 部位间同样按报工时间升序（issue #10247）：取该部位最早一笔报工，无报工的按原序排最后。
         Map<String, OffsetDateTime> groupTimes = new LinkedHashMap<>();
         for (Map.Entry<String, List<ProcessingPositionOperation>> entry : byItem.entrySet()) {
-            OffsetDateTime earliest = null;
-            for (ProcessingPositionOperation op : entry.getValue()) {
-                OffsetDateTime reportTime = op.getId() == null ? null : reportTimes.get(op.getId());
-                if (reportTime != null && (earliest == null || reportTime.isBefore(earliest))) {
-                    earliest = reportTime;
-                }
-            }
-            groupTimes.put(entry.getKey(), earliest);
+            groupTimes.put(entry.getKey(),
+                    ReportedWorkers.earliestReportTime(entry.getValue(), reportTimes));
         }
         List<Map.Entry<String, List<ProcessingPositionOperation>>> groups = new ArrayList<>(byItem.entrySet());
         groups.sort(Comparator.comparing(entry -> groupTimes.get(entry.getKey()),
@@ -407,7 +400,7 @@ public class ProcessingSetReadService {
                     setOperations, tenantId).get("position_name"));
             // 部位级备注（issue #5685）：键**恒在**，未填 ⇒ null（不省键、也不造空串 —— 消费方不必写分支）
             view.put("remark", remarkOf(entry.getKey(), tenantId));
-            view.put("operations", sortByReportTime(ops, reportTimes).stream()
+            view.put("operations", ReportedWorkers.sortByReportTime(ops, reportTimes).stream()
                     .map(op -> overviewOperationView(op, workersOf(workers, op.getId()),
                             reportTimes.get(op.getId())))
                     .toList());
@@ -611,16 +604,6 @@ public class ProcessingSetReadService {
         return "用料米数不是正数：算不出来（不拿 0 顶）";
     }
 
-    /** 部位内按报工时间升序（issue #10247）：未报工（null）排最后；List.sort 稳定 ⇒ 同时间保持原序。 */
-    private static List<ProcessingPositionOperation> sortByReportTime(
-            List<ProcessingPositionOperation> ops, Map<String, OffsetDateTime> reportTimes) {
-        List<ProcessingPositionOperation> sorted = new ArrayList<>(ops);
-        sorted.sort(Comparator.comparing(
-                op -> op.getId() == null ? null : reportTimes.get(op.getId()),
-                Comparator.nullsLast(Comparator.naturalOrder())));
-        return sorted;
-    }
-
     private static List<String> workersOf(Map<String, List<String>> workers, String operationId) {
         List<String> names = workers == null || operationId == null ? null : workers.get(operationId);
         return names == null ? List.of() : names;
@@ -652,8 +635,7 @@ public class ProcessingSetReadService {
         view.put("workers", workers == null ? List.of() : workers);
         // 报工时间（issue #10247，只加不改）：最近一次 normal 报工的 createdAt（ISO-8601 带偏移）；
         // 无报工 ⇒ null（键恒在，消费方不必写分支）。
-        view.put("reported_at", reportedAt == null
-                ? null : reportedAt.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
+        view.put("reported_at", ReportedWorkers.reportedAtText(reportedAt));
         return view;
     }
 
