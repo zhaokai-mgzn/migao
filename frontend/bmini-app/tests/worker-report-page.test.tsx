@@ -23,6 +23,7 @@ jest.mock('@tarojs/taro', () => {
     __esModule: true,
     default: {
       showToast: jest.fn(),
+      pageScrollTo: jest.fn(),
       navigateTo: jest.fn(),
       scanCode: jest.fn(),
       getStorageSync: jest.fn((key: string) => (key in store ? store[key] : '')),
@@ -531,6 +532,31 @@ describe('扫码报工页（issue #7812）', () => {
     expect(mockComplete.mock.calls[0][3]).toEqual(expect.objectContaining({ batch_no: 'PC-ACTUAL' }))
   })
 
+  it('④-d 报工失败后改批次 ⇒ 重试必须换新幂等键（同输入重试才复用）', async () => {
+    await bootLoggedIn()
+    const cuttingView: ReportView = {
+      ...MAIN_VIEW,
+      operation: { operation_id: 'op-cut', logical_name: '裁剪', qty: 11, unit: '米' },
+      batch_required: true,
+      batch_no: 'PC-ASSIGNED',
+      batch_candidates: [{ batch_no: 'PC-ASSIGNED', remaining_meters: 20, enough: true }],
+    }
+    mockResolve.mockResolvedValue({ success: true, data: cuttingView })
+    await scanByManual('ab12cd34')
+
+    mockComplete.mockResolvedValueOnce({ success: false, message: '报工失败，请重试' })
+    mockComplete.mockResolvedValueOnce({ success: true, data: {} })
+    fireEvent.click(await screen.findByTestId('worker-report-submit'))
+    await waitFor(() => expect(mockComplete).toHaveBeenCalledTimes(1))
+    expect(screen.getByTestId('worker-report-submit')).toBeTruthy()
+
+    fireEvent.change(screen.getByTestId('worker-report-batch-input'), { target: { value: 'PC-ACTUAL' } })
+    fireEvent.click(screen.getByTestId('worker-report-submit'))
+    await waitFor(() => expect(mockComplete).toHaveBeenCalledTimes(2))
+    expect(mockComplete.mock.calls[1][2]).not.toBe(mockComplete.mock.calls[0][2])
+    expect(mockComplete.mock.calls[1][3]).toEqual(expect.objectContaining({ batch_no: 'PC-ACTUAL' }))
+  })
+
   it('⑤ 401 ⇒ 回登录引导（不当作「没工序」）', async () => {
     await bootLoggedIn()
     mockResolve.mockResolvedValue({ success: false, statusCode: 401, message: '登录已失效' })
@@ -826,6 +852,9 @@ describe('扫码报工页（issue #7812）', () => {
     await scanByManual('ab12cd34')
 
     fireEvent.click(await screen.findByTestId('worker-report-rework-action'))
+    expect(Taro.pageScrollTo).toHaveBeenCalledWith(expect.objectContaining({
+      selector: '#worker-report-rework-form',
+    }))
     fireEvent.click(screen.getByTestId('worker-report-rework-submit'))
     expect(screen.getByTestId('worker-report-rework-error').textContent).toContain('要写明问题')
     expect(mockReportRework).not.toHaveBeenCalled()

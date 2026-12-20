@@ -110,6 +110,7 @@ import {
   getInboundLabel,
   recognizeInbound,
   searchInboundSkus,
+  newInboundRequestId,
 } from '../src/services/workerInboundService'
 
 const mockHasWorkerSession = hasWorkerSession as jest.Mock
@@ -121,6 +122,7 @@ const mockPostDraft = postInboundDraft as jest.Mock
 const mockGetLabel = getInboundLabel as jest.Mock
 const mockRecognize = recognizeInbound as jest.Mock
 const mockSearchSkus = searchInboundSkus as jest.Mock
+const mockNewRequestId = newInboundRequestId as jest.Mock
 /** 本机解码（默认 mock 命中条码；C13 注入「这张图解不出来」） */
 const mockDecode = decodeBarcodeFromPhoto as jest.Mock
 
@@ -157,6 +159,8 @@ describe('工人拍照入库页', () => {
     jest.clearAllMocks()
     process.env.TARO_ENV = 'h5'
     mockHasWorkerSession.mockReturnValue(true)
+    mockNewRequestId.mockReset()
+    mockNewRequestId.mockReturnValue('req-1')
     mockShowModal.mockResolvedValue({ confirm: true, cancel: false })
     mockCreateDraft.mockResolvedValue({
       success: true,
@@ -242,6 +246,35 @@ describe('工人拍照入库页', () => {
     await waitFor(() => expect(mockShowModal).toHaveBeenCalled())
     expect(mockCreateDraft).not.toHaveBeenCalled()
     expect(mockPostDraft).not.toHaveBeenCalled()
+  })
+
+  it('C4-a 过账失败后同表单重试 ⇒ 复用同一个建单幂等键', async () => {
+    mockNewRequestId.mockReturnValueOnce('req-1').mockReturnValueOnce('req-2')
+    mockPostDraft.mockResolvedValueOnce({ success: false, message: '过账失败，请重试' })
+    render(<WorkerInboundPage />)
+    await driveToLabelStep()
+    await waitFor(() =>
+      expect(screen.getByTestId('inbound-submit-blocked').textContent).toContain('过账失败'),
+    )
+    fireEvent.click(screen.getByTestId('inbound-submit'))
+    await waitFor(() => expect(mockCreateDraft).toHaveBeenCalledTimes(2))
+    expect(mockCreateDraft.mock.calls[0][1]).toBe('req-1')
+    expect(mockCreateDraft.mock.calls[1][1]).toBe('req-1')
+  })
+
+  it('C4-b 过账失败后改卷数 ⇒ 重试必须换新建单幂等键（同一次输入重试才复用）', async () => {
+    mockNewRequestId.mockReturnValueOnce('req-1').mockReturnValueOnce('req-2')
+    mockPostDraft.mockResolvedValueOnce({ success: false, message: '过账失败，请重试' })
+    render(<WorkerInboundPage />)
+    await driveToLabelStep()
+    await waitFor(() =>
+      expect(screen.getByTestId('inbound-submit-blocked').textContent).toContain('过账失败'),
+    )
+    fireEvent.change(screen.getByTestId('inbound-quantity'), { target: { value: '2' } })
+    fireEvent.click(screen.getByTestId('inbound-submit'))
+    await waitFor(() => expect(mockCreateDraft).toHaveBeenCalledTimes(2))
+    expect(mockCreateDraft.mock.calls[0][1]).toBe('req-1')
+    expect(mockCreateDraft.mock.calls[1][1]).toBe('req-2')
   })
 
   it('C5 卷长留空 ⇒ 端侧先拦（不调建单端点），且文案说清缺的是哪一格', async () => {
