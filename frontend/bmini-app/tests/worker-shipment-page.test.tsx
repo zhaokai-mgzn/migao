@@ -265,7 +265,7 @@ describe('拍照发货页：生成发货单（判据 P5）', () => {
     mockShip.mockRejectedValueOnce(new Error('timeout'))
 
     fireEvent.click(screen.getByTestId('shipment-submit'))
-    await screen.findByTestId('shipment-error')
+    await screen.findByTestId('shipment-submit-error')
     fireEvent.click(screen.getByTestId('shipment-submit'))
     await screen.findByTestId('shipment-summary')
 
@@ -282,7 +282,7 @@ describe('拍照发货页：生成发货单（判据 P5）', () => {
     mockShip.mockRejectedValueOnce(new Error('timeout'))
 
     fireEvent.click(screen.getByTestId('shipment-submit'))
-    await screen.findByTestId('shipment-error')
+    await screen.findByTestId('shipment-submit-error')
     fireEvent.input(screen.getByTestId('shipment-tracking'), { target: { value: 'SF999999' } })
     fireEvent.click(screen.getByTestId('shipment-submit'))
     await screen.findByTestId('shipment-summary')
@@ -304,7 +304,7 @@ describe('拍照发货页：生成发货单（判据 P5）', () => {
     fireEvent.click(screen.getByTestId('shipment-submit'))
 
     expect(mockShip).not.toHaveBeenCalled()
-    expect(screen.getByTestId('shipment-error').textContent).toMatch(/实发/)
+    expect(screen.getByTestId('shipment-submit-error').textContent).toMatch(/实发/)
   })
 
   it('P5 服务端拒绝 ⇒ 原样上屏（不谎报已发货）', async () => {
@@ -316,7 +316,7 @@ describe('拍照发货页：生成发货单（判据 P5）', () => {
 
     fireEvent.click(screen.getByTestId('shipment-submit'))
 
-    const error = await screen.findByTestId('shipment-error')
+    const error = await screen.findByTestId('shipment-submit-error')
     expect(error.textContent).toContain('当前状态（已发货）不可发货')
     expect(screen.queryByTestId('shipment-summary')).toBeNull()
   })

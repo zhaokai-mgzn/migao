@@ -86,6 +86,8 @@ export default function WorkerShipmentPage() {
   const [logisticsType, setLogisticsType] = useState<LogisticsType>('express')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  /** 提交动作的错误贴在「生成发货单」正上方（顶部横幅在长表单里会滚出视口）。 */
+  const [submitError, setSubmitError] = useState('')
   const [view, setView] = useState<ShipmentView | null>(null)
   /** 幂等键：一次发货动作一把，重试**复用**（在 page 层持有 ⇒ 重渲染不换键）。 */
   const requestIdRef = useRef('')
@@ -195,22 +197,23 @@ export default function WorkerShipmentPage() {
 
   const onSubmit = useCallback(async () => {
     setError('')
+    setSubmitError('')
     if (!orderId) {
-      setError('请先「定位订单」—— 拿不到订单就不知道该发给谁。')
+      setSubmitError('请先「定位订单」—— 拿不到订单就不知道该发给谁。')
       return
     }
     const quantity = String(draft?.quantity || '').trim()
     const unit = String(draft?.unit || '').trim()
     if (!quantity || Number(quantity) <= 0) {
-      setError('请填写实发数量（系统不替你猜）。')
+      setSubmitError('请填写实发数量（系统不替你猜）。')
       return
     }
     if (!unit) {
-      setError('请选择实发单位（米 / 套 / 件）。')
+      setSubmitError('请选择实发单位（米 / 套 / 件）。')
       return
     }
     if (!trackingNo.trim()) {
-      setError('请填写货运单号（没有单号的"发货"在车间不可核对）。')
+      setSubmitError('请填写货运单号（没有单号的"发货"在车间不可核对）。')
       return
     }
     const body = buildShipBody({
@@ -243,7 +246,7 @@ export default function WorkerShipmentPage() {
       setView(detail.success && detail.data ? detail.data : { status: 'shipped' })
       setPhase('summary')
     } catch (e: any) {
-      setError(e?.message || '发货失败，请重试')
+      setSubmitError(e?.message || '发货失败，请重试')
     } finally {
       setBusy(false)
     }
@@ -453,6 +456,11 @@ export default function WorkerShipmentPage() {
                 </Text>
               )}
 
+              {submitError !== '' && (
+                <View className='admin-notice' data-testid='shipment-submit-error'>
+                  <Text className='admin-notice__text'>{submitError}</Text>
+                </View>
+              )}
               <View
                 className={`admin-action admin-action--gold${busy ? ' admin-action--disabled' : ''}`}
                 data-testid='shipment-submit'

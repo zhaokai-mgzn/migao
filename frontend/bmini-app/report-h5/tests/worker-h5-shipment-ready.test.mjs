@@ -617,6 +617,12 @@ test('装配层：读面失败**不冒充空态**（「没有单」≠「读不�
 //   ② `物流类` / `型` 折成两行 —— 字号 2026-10-25 从 8pt 提到 11pt（#7776）后，12mm 栏宽
 //      放不下四个字（11pt ≈ 3.9mm/字）。
 // 期望：订单号行可折行、订单号永不被省略号吃掉；标签栏宽 ≥ 16mm。
+test('收货人 / 物流公司长名称也不得被省略号截断（长姓名、长公司名要印全）', () => {
+  const rows = buildShipLabelRows(READY_ROW)
+  assert.equal(rows.find((r) => r.key === 'consignee').multiline, true, '收货人可能较长 ⇒ 允许折行')
+  assert.equal(rows.find((r) => r.key === 'logistics_company').multiline, true, '物流公司可能较长 ⇒ 允许折行')
+})
+
 test('订单号不得被省略号截断（真机：印成 20261101275210…）', () => {
   const row = buildShipLabelRows(READY_ROW).find((r) => r.key === 'order_no')
   assert.equal(row.multiline, true, '订单号行必须带 multiline（否则 nowrap+ellipsis 截断 17 位单号）')

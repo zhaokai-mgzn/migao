@@ -350,7 +350,7 @@ export function buildShipLabelRows(order) {
     // 订单号**必须可折行**（2026-11-01 商米 V2s 真机：17 位单号被 nowrap+ellipsis 截成
     // `20261101275210…` —— 纸上的单号是要拿去对单/查件的，截断等于没印）。
     { key: 'order_no', label: '订单号', value: labelText((order == null ? void 0 : order.order_no)), multiline: true },
-    { key: 'consignee', label: '收货人', value: labelText((order == null ? void 0 : order.customer_name)) },
+    { key: 'consignee', label: '收货人', value: labelText((order == null ? void 0 : order.customer_name)), multiline: true },
     { key: 'customer_phone', label: '电话', value: labelText((order == null ? void 0 : order.customer_phone)) },
     { key: 'customer_address', label: '地址', value: labelText((order == null ? void 0 : order.customer_address)), multiline: true },
   ]
@@ -374,7 +374,7 @@ export function buildShipLabelRows(order) {
     // 商家后台的「物流方式」= `shippingMethod`（物流发货 / 无需物流），同一个词两端口径不同
     // 会让工人与商家对不上话。逐字对齐商家发货页 / 行内快捷发货的「物流类型」。
     { key: 'logistics_type', label: '物流类型', value: logisticsText(order) },
-    { key: 'logistics_company', label: '物流公司', value: labelText((order == null ? void 0 : order.logistics_company)) },
+    { key: 'logistics_company', label: '物流公司', value: labelText((order == null ? void 0 : order.logistics_company)), multiline: true },
     { key: 'order_date', label: '下单日期', value: shipLabelDateText((order == null ? void 0 : order.created_at)) },
     { key: 'sets', label: '套数', value: setsText(order) },
   )

@@ -23,6 +23,7 @@ jest.mock('@tarojs/taro', () => {
     __esModule: true,
     default: {
       showToast: jest.fn(),
+      pageScrollTo: jest.fn(),
       navigateTo: jest.fn(),
       scanCode: jest.fn(),
       getStorageSync: jest.fn((key: string) => (key in store ? store[key] : '')),
@@ -851,6 +852,9 @@ describe('扫码报工页（issue #7812）', () => {
     await scanByManual('ab12cd34')
 
     fireEvent.click(await screen.findByTestId('worker-report-rework-action'))
+    expect(Taro.pageScrollTo).toHaveBeenCalledWith(expect.objectContaining({
+      selector: '#worker-report-rework-form',
+    }))
     fireEvent.click(screen.getByTestId('worker-report-rework-submit'))
     expect(screen.getByTestId('worker-report-rework-error').textContent).toContain('要写明问题')
     expect(mockReportRework).not.toHaveBeenCalled()
