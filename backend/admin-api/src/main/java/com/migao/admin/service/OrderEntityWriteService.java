@@ -145,7 +145,9 @@ public class OrderEntityWriteService {
     /**
      * **待付款订单内容编辑**（issue #5842；用户 2026-10-01 裁定「范围 = 全改」）。
      *
-     * <p>可改三面：收货信息 / 商品明细（商品·数量·单价·宽高）/ 加工项；金额**一律服务端重算**。</p>
+     * <p>可改三面：收货信息 / 商品明细（商品·数量·单价·宽高·售卖方式·卷数·卷长）/ 加工项；金额**一律服务端重算**。
+     * issue #10283 起补齐订单级全字段：常用物流 / 加急 / 外发加工 / 要求到货日 / 订单备注
+     * （三态口径与 {@code /urgency}、{@code installCommunity} 同源：未传 = 不改、空串 = 清空）。</p>
      *
      * <h3>六道判据（缺一条都会静默出错）</h3>
      * <ol>
@@ -231,15 +233,47 @@ public class OrderEntityWriteService {
         String installCommunity = resolveUpdatedInstallCommunity(request.getInstallCommunity(), existingItems);
         orderSharedParts.normalizeInstallRooms(items);
 
-        // ⑦ 落库：收货信息 + 三金额
-        orderMapper.update(null, new LambdaUpdateWrapper<Order>()
+        // ⑦ 落库：收货信息 + 三金额 + 订单级可编辑字段（issue #10283：修改订单补齐全字段）
+        //    到货日 / 备注长度在**任何写之前**准入（非法 ⇒ 422，不落半成品）
+        LocalDate requiredDeliveryDate = request.getRequiredDeliveryDate() == null
+                ? null : parseRequiredDeliveryDate(request.getRequiredDeliveryDate());
+        if (request.getRemark() != null && request.getRemark().length() > 2000) {
+            throw BusinessException.validationError("备注内容不能超过 2000 个字符");
+        }
+        LambdaUpdateWrapper<Order> orderUpdate = new LambdaUpdateWrapper<Order>()
                 .eq(Order::getId, order.getId())
                 .set(Order::getCustomerName, request.getCustomerName())
                 .set(Order::getCustomerPhone, request.getCustomerPhone())
                 .set(Order::getCustomerAddress, request.getCustomerAddress())
                 .set(Order::getTotalAmount, totalAmount)
                 .set(Order::getDiscountAmount, discountAmount)
-                .set(Order::getActualAmount, actualAmount));
+                .set(Order::getActualAmount, actualAmount);
+        // 三态口径（与 /urgency、installCommunity 同源）：未传 ⇒ 不改该列；空串 ⇒ 清空；其余 ⇒ 落库
+        if (request.getLogisticsType() != null) {
+            orderUpdate.set(Order::getLogisticsType, trimToNull(request.getLogisticsType()));
+        }
+        if (request.getLogisticsCompany() != null) {
+            orderUpdate.set(Order::getLogisticsCompany, trimToNull(request.getLogisticsCompany()));
+        }
+        if (request.getIsUrgent() != null) {
+            orderUpdate.set(Order::getIsUrgent, request.getIsUrgent());
+        }
+        if (request.getIsOutsourced() != null) {
+            orderUpdate.set(Order::getIsOutsourced, request.getIsOutsourced());
+        }
+        if (request.getRequiredDeliveryDate() != null) {
+            orderUpdate.set(Order::getRequiredDeliveryDate, requiredDeliveryDate);
+        }
+        if (request.getRemark() != null) {
+            orderUpdate.set(Order::getRemark, request.getRemark());
+        }
+        orderMapper.update(null, orderUpdate);
+        // 加急 / 外发 / 到货日变了 ⇒ 通知池化重算（与 updateUrgency 同一条挂载点，issue #5182）
+        if (request.getIsUrgent() != null || request.getIsOutsourced() != null
+                || request.getRequiredDeliveryDate() != null) {
+            PoolChangeNotifier.notifySafely(poolChangeNotifier, tenantId,
+                    PoolChangeNotifier.TRIGGER_ORDER_UPDATED);
+        }
 
         // ⑧ 明细整体替换：旧行**软删**（@TableLogic）后按新明细落库（与建单同一份 persistOrderItems）
         orderItemMapper.delete(new LambdaQueryWrapper<OrderItem>().eq(OrderItem::getOrderId, order.getId()));
@@ -281,6 +315,9 @@ public class OrderEntityWriteService {
             // 下游写面只有一份（persistOrderItems），两处各搬一遍迟早分叉。
             target.setInstallRoom(source.getInstallRoom());
             target.setSellingMethod(source.getSellingMethod());
+            // 整卷售卖（issue #10283）：卷数 / 每卷米数原样接到建单行类型 —— 下游分配逻辑只有一份
+            target.setRollCount(source.getRollCount());
+            target.setRollLengthM(source.getRollLengthM());
             if (source.getUnitPrice() != null && source.getQuantity() != null) {
                 target.setSubtotal(source.getUnitPrice().multiply(source.getQuantity()));
             }
@@ -329,6 +366,13 @@ public class OrderEntityWriteService {
         snapshot.put("totalAmount", order.getTotalAmount());
         snapshot.put("discountAmount", order.getDiscountAmount());
         snapshot.put("actualAmount", order.getActualAmount());
+        // issue #10283：改单补齐的订单级字段也进审计快照（改了什么，审计读面看得见）
+        snapshot.put("logisticsType", order.getLogisticsType());
+        snapshot.put("logisticsCompany", order.getLogisticsCompany());
+        snapshot.put("isUrgent", order.getIsUrgent());
+        snapshot.put("isOutsourced", order.getIsOutsourced());
+        snapshot.put("requiredDeliveryDate", order.getRequiredDeliveryDate());
+        snapshot.put("remark", order.getRemark());
         List<Map<String, Object>> lines = new ArrayList<>();
         for (OrderItem item : items) {
             Map<String, Object> line = new LinkedHashMap<>();
@@ -337,6 +381,9 @@ public class OrderEntityWriteService {
             line.put("unitPrice", item.getUnitPrice());
             line.put("width", item.getWidth());
             line.put("height", item.getHeight());
+            line.put("sellingMethod", item.getSellingMethod());
+            line.put("rollCount", item.getRollCount());
+            line.put("rollLengthM", item.getRollLengthM());
             line.put("processingItems", OrderShipGuard.extractProcessingItems(objectMapper, item.getProcessingInfo())
                     .stream().map(OrderDetailResponse.ProcessingItemBrief::getName).collect(Collectors.toList()));
             lines.add(line);
@@ -357,6 +404,11 @@ public class OrderEntityWriteService {
             return OrderInstallInfo.firstCommunity(existingItems, objectMapper);
         }
         return OrderInstallInfo.normalizeCommunity(requested);
+    }
+
+    /** 空白串 ⇒ null（三态口径的「清空」落 NULL，不落空串）；其余 ⇒ trim。 */
+    private static String trimToNull(String value) {
+        return StringUtils.hasText(value) ? value.trim() : null;
     }
 
     /**
