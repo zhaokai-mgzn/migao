@@ -78,7 +78,7 @@ import {
 } from '../src/services/workerShipmentService'
 import { uploadInboundPhotoSmart } from '../src/services/workerInboundService'
 import { scanResolve } from '../src/services/productionService'
-import { SHIPMENT_PAGE_ROUTE, WORKER_TAB_LOGIN_ROUTE } from '../src/utils/inbound/gaps'
+import { SHIPMENT_PAGE_ROUTE, WORKER_LOGIN_ROUTE } from '../src/utils/inbound/gaps'
 import { clearWorkerSession, setWorkerSessionId } from '../src/utils/workerSession'
 
 /** 后端 `ImageRecognitionClient.ImageRecognitionResult` 的形状（`target_type=shipment`） */
@@ -168,7 +168,7 @@ describe('拍照发货页：身份分流（issue #6761 判据 P1）', () => {
     expect(screen.queryByTestId('shipment-submit')).toBeNull()
 
     fireEvent.click(screen.getByTestId('shipment-go-worker-login'))
-    expect(Taro.navigateTo).toHaveBeenCalledWith({ url: WORKER_TAB_LOGIN_ROUTE })
+    expect(Taro.navigateTo).toHaveBeenCalledWith({ url: WORKER_LOGIN_ROUTE })
   })
 
   it('有工人 session ⇒ 渲染拍照入口（本页是工人写面）', () => {

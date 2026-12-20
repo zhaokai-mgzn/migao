@@ -38,7 +38,7 @@ import { fetchCurrentWorker } from '../../../services/workerService'
 import { completeOutboundOrder, listReadyShipmentOrders } from '../../../services/workerShipmentOrdersService'
 import { newShipmentRequestId } from '../../../services/workerShipmentService'
 import { confirmActionResult } from '../../../utils/adminConfirm'
-import { SHIPMENT_ORDERS_WORKER_LOGIN_REQUIRED, WORKER_TAB_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
+import { SHIPMENT_ORDERS_WORKER_LOGIN_REQUIRED, WORKER_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
 import { clearWorkerSession, hasWorkerSession, type CurrentWorker } from '../../../utils/workerSession'
 import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 
@@ -321,7 +321,7 @@ export default function WorkerShipmentOrdersPage() {
   }, [workerReady])
 
   const goWorkerLogin = useCallback(() => {
-    Taro.navigateTo({ url: WORKER_TAB_LOGIN_ROUTE })
+    Taro.navigateTo({ url: WORKER_LOGIN_ROUTE })
   }, [])
 
   /** 打印能力（动手前就说清本机能不能打）。 */

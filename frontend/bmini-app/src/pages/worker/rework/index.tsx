@@ -36,7 +36,7 @@ import {
   type WorkerReworkOrder,
   type WorkerReworkOrdersPage,
 } from '../../../services/workerReworkService'
-import { WORKER_TAB_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
+import { WORKER_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
 import { clearWorkerSession, hasWorkerSession, type CurrentWorker } from '../../../utils/workerSession'
 import { useFontScale } from '../../../hooks/useFontScale'
 import { fontScaleClass } from '../../../utils/fontScale'
@@ -210,7 +210,7 @@ export default function WorkerReworkPage() {
   }, [workerReady])
 
   const goWorkerLogin = useCallback(() => {
-    Taro.navigateTo({ url: WORKER_TAB_LOGIN_ROUTE })
+    Taro.navigateTo({ url: WORKER_LOGIN_ROUTE })
   }, [])
 
   const orders = page?.orders ?? []

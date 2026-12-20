@@ -34,7 +34,7 @@ import {
   type PieceworkRange,
   type WorkerPieceworkLedger,
 } from '../../../services/workerPieceworkService'
-import { WORKER_TAB_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
+import { WORKER_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
 import { reportReturnUrl } from '../../../utils/reportEntry'
 import { clearWorkerSession, hasWorkerSession } from '../../../utils/workerSession'
 import { useFontScale } from '../../../hooks/useFontScale'
@@ -323,7 +323,7 @@ export default function WorkerPieceworkPage() {
   }, [workerReady, load]))
 
   const goWorkerLogin = useCallback(() => {
-    Taro.navigateTo({ url: WORKER_TAB_LOGIN_ROUTE })
+    Taro.navigateTo({ url: WORKER_LOGIN_ROUTE })
   }, [])
 
   const activeRange = range || (model?.range === 'month' ? '' : model?.range) || 'this_month'

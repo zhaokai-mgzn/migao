@@ -14,7 +14,7 @@
  * | ② | **空态 = 可行动文案**（说清「怎么才会有单」），且有稳定 testID | 把空态文案换成空串 / 只写「暂无」⇒ 红 |
  * | ③ | 🔴 **读不到 ≠ 空态**：读面失败渲染「失败 + 重试」，**不得**出现空态；点「重试」会再读一次 | 把失败也渲染成空态 ⇒ 红 |
  * | ④ | **截断不静默**：`scan.truncated=true` ⇒ 出「还有更多单未列出」 | 忽略 `truncated` ⇒ 红 |
- * | ⑤ | 🔴 **401 单独一态**：无工人会话 / 会话失效 ⇒ 引导「去登录工人身份」（跳 `WORKER_TAB_LOGIN_ROUTE`），而不是空态 / 失败态 | 把 401 当空态 ⇒ 红；不引导登录 ⇒ 红 |
+ * | ⑤ | 🔴 **401 单独一态**：无工人会话 / 会话失效 ⇒ 引导「去登录工人身份」（跳 `WORKER_LOGIN_ROUTE`），而不是空态 / 失败态 | 把 401 当空态 ⇒ 红；不引导登录 ⇒ 红 |
  * | ⑥ | **内部值不上屏**：物流方式只显示 `logistics_type_label`（`express` / `logistics` 这类内部值一个都不许出现）；缺值印 `—` | 改印 `logistics_type` ⇒ 红 |
  */
 import React from 'react'
@@ -79,7 +79,7 @@ import { fetchCurrentWorker } from '../src/services/workerService'
 import { printRowsLabel } from '../src/utils/inbound/labelPrint'
 import { createPrintTransport } from '../src/utils/inbound/terminalTransport'
 import { probePrintCapability } from '../src/utils/inbound/printCapability'
-import { WORKER_TAB_LOGIN_ROUTE } from '../src/utils/inbound/gaps'
+import { WORKER_LOGIN_ROUTE } from '../src/utils/inbound/gaps'
 import { clearWorkerSession, getWorkerSessionId, setWorkerSessionId } from '../src/utils/workerSession'
 
 const mockComplete = completeOutboundOrder as jest.Mock
@@ -276,7 +276,7 @@ describe('WorkerShipmentOrdersPage 待出库单列表（issue #7806 P1a）', () 
     expect(mockList).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByTestId('shipment-orders-login'))
-    expect(Taro.navigateTo).toHaveBeenCalledWith({ url: WORKER_TAB_LOGIN_ROUTE })
+    expect(Taro.navigateTo).toHaveBeenCalledWith({ url: WORKER_LOGIN_ROUTE })
   })
 
   it('⑤ 读面回 401（会话失效）⇒ 清本机工人身份 + 引导登录，而不是空态 / 失败态', async () => {
@@ -289,7 +289,7 @@ describe('WorkerShipmentOrdersPage 待出库单列表（issue #7806 P1a）', () 
     expect(getWorkerSessionId()).toBeNull()
 
     fireEvent.click(screen.getByTestId('shipment-orders-login'))
-    expect(Taro.navigateTo).toHaveBeenCalledWith({ url: WORKER_TAB_LOGIN_ROUTE })
+    expect(Taro.navigateTo).toHaveBeenCalledWith({ url: WORKER_LOGIN_ROUTE })
   })
 
   it('页头：显示当前工人（取自服务端）+ 点「刷新」会再读一次', async () => {

@@ -48,7 +48,7 @@ import {
 } from '../../../services/workerShipmentService'
 import { uploadInboundPhotoSmart } from '../../../services/workerInboundService'
 import { scanResolve } from '../../../services/productionService'
-import { SHIPMENT_WORKER_LOGIN_REQUIRED, WORKER_TAB_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
+import { SHIPMENT_WORKER_LOGIN_REQUIRED, WORKER_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
 import { MAX_INBOUND_PHOTOS } from '../../../utils/inbound/recognizeFlow'
 import type { PendingPhoto } from '../../../utils/inbound/barcodeDecode'
 import '../../../styles/admin-surfaces.scss'
@@ -276,7 +276,7 @@ export default function WorkerShipmentPage() {
           <View
             className='admin-action admin-action--gold'
             data-testid='shipment-go-worker-login'
-            onClick={() => Taro.navigateTo({ url: WORKER_TAB_LOGIN_ROUTE })}
+            onClick={() => Taro.navigateTo({ url: WORKER_LOGIN_ROUTE })}
           >
             <Text>去登录工人身份</Text>
           </View>

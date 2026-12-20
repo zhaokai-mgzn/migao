@@ -57,7 +57,7 @@ import WorkerReworkPage, {
 } from '../src/pages/worker/rework/index'
 import { fetchCurrentWorker } from '../src/services/workerService'
 import { listWorkerReworkOrders } from '../src/services/workerReworkService'
-import { WORKER_TAB_LOGIN_ROUTE } from '../src/utils/inbound/gaps'
+import { WORKER_LOGIN_ROUTE } from '../src/utils/inbound/gaps'
 import { setWorkerSessionId } from '../src/utils/workerSession'
 
 const WORKER = { session_id: 's', worker_id: 'w-1', worker_no: 'G001', worker_name: '张三' }
@@ -143,7 +143,7 @@ describe('工人返工记录页（issue #7921）', () => {
 
     expect(await screen.findByTestId('worker-rework-login-required')).toBeTruthy()
     fireEvent.click(screen.getByTestId('worker-rework-login'))
-    expect(Taro.navigateTo).toHaveBeenCalledWith({ url: WORKER_TAB_LOGIN_ROUTE })
+    expect(Taro.navigateTo).toHaveBeenCalledWith({ url: WORKER_LOGIN_ROUTE })
   })
 
   it('④ 🔴 403 = 工人档案没开「返工记录」页 ⇒ 可行动提示（不冒充「没有返工」）', async () => {
