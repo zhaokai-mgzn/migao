@@ -16,7 +16,8 @@
 //      没打开预览时点不到打印（不出现「点一下打两张」）；
 //   ⑤ 未登录（401）⇒ 显式回落登录页；读面失败**不冒充空态**（「没有单」≠「读不到」）；
 //   ⑥ **纸长按内容撑开**（issue #7776）：`shipLabelLengthMm`/`shipLabelPageRule` 上取整 + 夹在
-//      `[70,150]mm`、宽度恒 50mm；预览打开与点打印都按**当前**纸面重量 ⇒ 屏幕上看到的纸 = 打出来的纸。
+//      `[70,150]mm`、宽度恒 50mm；预览打开与点打印都按**当前**纸面重量 ⇒ 屏幕上看到的纸 = 打出来的纸；
+//      🔴 终端 PRINT_HOOK 只读**第一个** @page ⇒ 还必须同步改写既有规则（`syncFirstPageRule`）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -36,6 +37,7 @@ import {
   renderShipLabel,
   shipLabelLengthMm,
   shipLabelPageRule,
+  syncFirstPageRule,
 } from '../src/shipment.mjs'
 import { CLIENT_REQUEST_ID_HEADER, createApi, SESSION_HEADER, STORAGE_KEY } from '../src/api.mjs'
 import { createShipmentApp, SHIPMENT_LOGIN_HREF } from '../src/shipment-app.mjs'
@@ -279,9 +281,12 @@ test('纸长按内容撑开：上取整到 1mm、夹在 [70,150]mm（量不到 �
 test('装配层：预览打开 / 点打印都按**当前**纸面定纸长（标签高度与 @page 同一个数）', async () => {
   const injected = []
   const label = { style: { height: '' }, scrollHeight: 400 }
+  // 终端 PRINT_HOOK 只读样式表里的**第一个** @page（静态 50×70）⇒ 动态纸长必须改到它身上
+  const pageRule = { type: 6, style: { size: '50mm 70mm' } }
   let injectedStyle = null  // 真 DOM：`getElementById('wh5-label-page-size')` 第 2 次起必须命中同一个节点
   const doc = {
     ...fakeDoc(),
+    styleSheets: [{ cssRules: [pageRule] }],
     getElementById: (id) => {
       if (id === 'wh5-ship-label') return label
       if (id === 'wh5-label-page-size') return injectedStyle
@@ -307,6 +312,8 @@ test('装配层：预览打开 / 点打印都按**当前**纸面定纸长（标�
   assert.equal(label.style.height, '106mm', '预览纸面高度 = 量到内容换算的纸长')
   assert.equal(injected.at(-1)?.textContent, '@page { size: 50mm 106mm; margin: 0; }',
     '`@page` 必须跟着同一个数改（否则预览与纸上对不上）')
+  assert.equal(pageRule.style.size, '50mm 106mm',
+    '既有第一个 @page 规则也必须同步（终端只看它；追加的 <style> 在末尾，看不到）')
   const count = injected.length
   doc._fire('#wh5-label-print')  // 打印前重量一次（字体 / 缩放可能变）
   assert.equal(injected.length, count, '已注入的 style 复用，不重复 append')
@@ -569,7 +576,7 @@ test('订单号不得被省略号截断（真机：印成 20261101275210…）',
   )
 })
 
-test('出库单字号 ≥ 12pt、栏宽 ≥ 18mm（正文放大后四字标签仍一行放得下）', () => {
+test('出库单字号 ≥ 12pt、栏宽跟随字号（4.5em）且 nowrap（四字标签永不折行）', () => {
   // 注释里有 `flex: 0 0 12mm` / 历史字号读数 ⇒ 先剥注释再取规则（避免读成"已修"）
   const css = fs.readFileSync(path.join(H5_SRC, 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   const rowRule = /\.wh5-label-row\s*\{[^}]*\}/.exec(css)
@@ -579,10 +586,32 @@ test('出库单字号 ≥ 12pt、栏宽 ≥ 18mm（正文放大后四字标签�
   assert.ok(Number(size[1]) >= 12, `正文只有 ${size[1]}pt：出库单字号需要加大到 ≥ 12pt`)
   const rule = /\.wh5-label-key\s*\{[^}]*\}/.exec(css)
   assert.ok(rule, 'styles.css 里找不到 .wh5-label-key 规则')
-  const basis = /flex:\s*0 0 ([\d.]+)mm/.exec(rule[0])
-  assert.ok(basis, '.wh5-label-key 必须用 flex: 0 0 <mm> 定栏宽')
+  const basis = /flex:\s*0 0 ([\d.]+)em/.exec(rule[0])
+  assert.ok(basis, '.wh5-label-key 必须用 flex: 0 0 <em> 定栏宽（跟随字号）')
   assert.ok(
-    Number(basis[1]) >= 18,
-    `栏宽只有 ${basis[1]}mm：12pt 的四字标签会折行（真机读数「物流类/型」）`,
+    Number(basis[1]) >= 4.5,
+    `栏宽只有 ${basis[1]}em：12pt 真机四字标签会折行（「物流类/型」）`,
   )
+  assert.match(rule[0], /white-space:\s*nowrap/, '标签栏必须 nowrap')
+})
+
+test('终端 PRINT_HOOK 只读第一个 @page：syncFirstPageRule 改写既有规则（不改写⇒内容被压回 70mm）', () => {
+  const rule = { type: 6, style: { size: '50mm 70mm' } }
+  assert.equal(syncFirstPageRule({ styleSheets: [{ cssRules: [rule] }] }, 106), true)
+  assert.equal(rule.style.size, '50mm 106mm', '第一个 @page 的纸长必须被改成量高结果')
+  assert.equal(syncFirstPageRule({ styleSheets: [{ cssRules: [rule] }] }, 10), true)
+  assert.equal(rule.style.size, '50mm 70mm', '纸长仍然夹在 [70,150]mm')
+  assert.equal(syncFirstPageRule({ styleSheets: [{ cssRules: [] }] }, 106), false, '没有 @page ⇒ 返回 false 走兜底注入')
+  assert.equal(syncFirstPageRule(null, 106), false)
+
+  // 老 WebView：style.size 赋值被静默忽略 ⇒ 整条规则替换（deleteRule + insertRule），仍落在第一个
+  const ops = []
+  const oldStyle = { get size() { return '50mm 70mm' }, set size(_v) {} }
+  const oldSheet = {
+    cssRules: [{ type: 6, style: oldStyle }],
+    deleteRule: (j) => ops.push(['delete', j]),
+    insertRule: (text, j) => ops.push(['insert', j, text]),
+  }
+  assert.equal(syncFirstPageRule({ styleSheets: [oldSheet] }, 106), true)
+  assert.deepEqual(ops, [['delete', 0], ['insert', 0, '@page { size: 50mm 106mm; margin: 0; }']])
 })

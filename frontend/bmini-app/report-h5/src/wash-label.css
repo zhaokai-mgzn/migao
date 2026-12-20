@@ -6,8 +6,10 @@
  * 终端打印 = 抓屏（PRINT_HOOK），所以用 `html.wh5-fi-printing` 把除纸面外的节点全部 display:none。
  * 撤 class 晚于 PixelCopy（约 120ms），由 app.mjs 的 printWashLabel 在 1200ms 后做。
  *
- * 字号（issue #10100）：正文 12pt、标签栏 18mm；纸长按内容撑开（50mm 连续卷，70~150mm），
- * 打印前由 app.mjs 量高后改写 @page 与纸面高度（这里的 70mm 只是静态兜底）。
+ * 字号（issue #10100 / #10270）：正文 12pt；标签栏宽 **4.5em**（跟随字号，真机四字不折行）+
+ * nowrap；纸长按内容撑开（50mm 连续卷，70~150mm），打印前由 app.mjs 量高后改写 @page 与纸面高度
+ * （这里的 70mm 只是静态兜底；终端 PRINT_HOOK 只读**第一个** @page，所以会同步改写这条规则）。
+ * 底部居中二维码（#10270）：内容 = 服务端 `label.qr_value`（与水洗唛同码）。
  */
 @page {
   size: 50mm 70mm;
@@ -63,14 +65,34 @@ html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-row {
 }
 
 html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-k {
-  flex: 0 0 18mm;
+  /* 12pt 的四字标签（订单编号 / 加工组合 / 安装小区…）在真机字体下略宽于 18mm ⇒ 折行撑高纸面。
+     4.5em 随字号伸缩 + nowrap：四字恒一行，换字号不会再挤折。 */
+  flex: 0 0 4.5em;
+  white-space: nowrap;
   color: #000;
   font-weight: 700;
 }
 
 html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-v {
+  /* 与画布版（rowsLabel 的 fitTextVisible）同口径：值单行、超宽可见省略号
+     （用户 2026-12-20 的清晰样本：2026122054… / 真机验收3-…；折行会把纸面撑高并显得错乱） */
   flex: 1 1 auto;
+  min-width: 0;
   font-weight: 600;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 底部居中二维码（#10270）：只印码、不印短码/说明文字（与水洗唛同口径）。 */
+html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-qr {
+  display: flex;
+  justify-content: center;
+  margin: 2mm 0 1mm;
+}
+
+html.wh5-fi-printing #wh5-wash-label-sheet .wh5-fl-qr svg {
+  display: block;
+  width: 21mm;
+  height: 21mm;
 }

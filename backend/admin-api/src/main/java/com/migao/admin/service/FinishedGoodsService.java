@@ -71,8 +71,13 @@ public class FinishedGoodsService {
     /** 业务时钟（issue #3802）：标签「下单日期」的 +08 口径唯一来源（不写时区字面量）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.migao.admin.time.BusinessClock businessClock = new com.migao.admin.time.BusinessClock();
-    /** 本页「出库标签」的短链前缀（与 `/s/{短码}` 公开入口同一份口径） */
-    private static final String SHORT_LINK_PREFIX = "/s/";
+    /**
+     * 短链基址（issue #10270）：入库标签底部二维码与水洗唛**同一枚码** = {@code {base}/s/{短码}}。
+     * 与 {@code ProductionService.shortLinkBaseUrl} 取自同一条既有配置（缺省生产域名）。
+     */
+    @org.springframework.beans.factory.annotation.Value(
+            "${migao.worker.short-link-base-url:https://app.migaozn.com}")
+    private String shortLinkBaseUrl = "https://app.migaozn.com";
     private final OrderItemMapper orderItemMapper;
     /** 加工单快照（issue #8673）：加工组合 / 特殊选项与水洗唛读同一份固化真相 */
     private final ProcessingOrderMapper processingOrderMapper;
@@ -609,10 +614,24 @@ public class FinishedGoodsService {
 
         label.put("rows", rows);
         label.put("short_code", token.getShortCode());
-        label.put("qr_value", token.getShortCode() == null
-                ? token.getToken() : SHORT_LINK_PREFIX + token.getShortCode());
+        label.put("qr_value", qrValueOf(token));
         label.put("bin_code", stock == null ? null : stock.getBinCode());
         return label;
+    }
+
+    /**
+     * 标签二维码内容（issue #10270）= 水洗唛印刷码同口径 {@code {base}/s/{短码}}。
+     * 短码为空（存量未分配）或 token 为空（已撤销）⇒ {@code null}（不编造可扫的假码）。
+     */
+    private String qrValueOf(ProcessingSetPartToken token) {
+        if (token == null || !StringUtils.hasText(token.getToken()) || !StringUtils.hasText(token.getShortCode())) {
+            return null;
+        }
+        String base = shortLinkBaseUrl == null ? "" : shortLinkBaseUrl.trim();
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        return base + "/s/" + token.getShortCode();
     }
 
     /** 开数行业词（与 frontend/admin-web/src/lib/craft-display.ts::openCount 同口径；纸面只做展示）。 */

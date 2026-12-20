@@ -12,7 +12,7 @@
 
 import { createApi, SESSION_EXPIRED } from './api.mjs'
 import { installFlexGapFallback } from './flex-gap.mjs'
-import { renderFinishedCurtains, renderReadyOrders, renderShipLabel, shipLabelLengthMm, shipLabelPageRule } from './shipment.mjs'
+import { renderFinishedCurtains, renderReadyOrders, renderShipLabel, shipLabelLengthMm, shipLabelPageRule, syncFirstPageRule } from './shipment.mjs'
 
 /** 登录页（同源静态页；本页未登录时的出口）。 */
 export const SHIPMENT_LOGIN_HREF = './'
@@ -162,6 +162,8 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null }
       ;(doc.head == null ? void 0 : (doc.head.appendChild == null ? void 0 : doc.head.appendChild(style)))
     }
     style.textContent = shipLabelPageRule(lengthMm)
+    // 终端 PRINT_HOOK 只读第一个 @page（静态 50×70）⇒ 同步改写它，否则内容被压回 70mm（#10270）
+    syncFirstPageRule(doc, lengthMm)
   }
 
   /** 打印**只有这一个调用点**（预览里的按钮）—— 别处再写一处就会出现「两次打印两张纸」。 */

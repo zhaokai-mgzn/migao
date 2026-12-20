@@ -15,6 +15,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
+import { qrSvg } from '../src/qr.mjs'
+import { washLabelSheet } from '../src/render.mjs'
+
 const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8')
 const render = read('render.mjs')
 const api = read('api.mjs')
@@ -71,11 +74,41 @@ test('数据来自报工回执 finished_inbound；工人页**不再有**出库�
   assert.match(app, /const w = state\.finishedInbound/)
 })
 
-test('入库标签字号加大：正文 12pt、标签栏 18mm，纸长按内容撑开（50mm 连续卷）', () => {
-  const css = readFileSync(new URL('../src/wash-label.css', import.meta.url), 'utf8')
+test('入库标签字号加大：正文 12pt、标签栏跟随字号（4.5em）且永不折行，纸长按内容撑开（50mm 连续卷）', () => {
+  const css = readFileSync(new URL('../src/wash-label.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   assert.match(css, /\.wh5-fl-row\s*\{[^}]*font-size:\s*12pt/, '入库标签正文必须 ≥ 12pt')
-  assert.match(css, /\.wh5-fl-k\s*\{[^}]*flex:\s*0 0 18mm/, '标签栏必须加宽到 18mm（四字标签不折行）')
+  const key = /\.wh5-fl-k\s*\{[^}]*\}/.exec(css)
+  assert.ok(key, 'wash-label.css 里找不到 .wh5-fl-k 规则')
+  assert.match(key[0], /flex:\s*0 0 4\.5em/, '标签栏宽必须跟随字号（4.5em），真机 12pt 四字不折行')
+  assert.match(key[0], /white-space:\s*nowrap/, '标签栏必须 nowrap（折行会把纸面撑高）')
+  const val = /\.wh5-fl-v\s*\{[^}]*\}/.exec(css)
+  assert.ok(val, 'wash-label.css 里找不到 .wh5-fl-v 规则')
+  assert.match(val[0], /white-space:\s*nowrap/, '值单行（与画布版 fitTextVisible 同口径）')
+  assert.match(val[0], /text-overflow:\s*ellipsis/, '超宽值可见省略号（清晰样本：2026122054…）')
   assert.match(app, /shipLabelLengthMm/, '入库标签纸长按内容撑开（复用 50×70 同一套量高口径）')
   assert.match(app, /shipLabelPageRule/, '打印前按内容高度更新 @page（纸长与纸面同一个数）')
   assert.match(app, /wh5-wash-label-page-size/, '动态 @page 注入节点必须稳定复用')
+  assert.match(app, /syncFirstPageRule/, '终端 PRINT_HOOK 只读第一个 @page ⇒ 必须同步改写既有 @page 规则')
+})
+
+test('入库标签底部居中二维码：取服务端 qr_value（水洗唛同码）；缺码不画假码', () => {
+  const withQr = washLabelSheet({
+    label: {
+      qr_value: 'https://app.migaozn.com/s/ABCD1234',
+      rows: [{ label: '订单编号', value: '20261219015346001' }],
+    },
+  })
+  assert.match(withQr, /class="wh5-fl-qr"/, '纸面必须有二维码块（底部居中）')
+  assert.match(withQr, /<svg[^>]*viewBox=/, '二维码必须是可打印的矢量位图（不依赖外网图片）')
+  assert.match(withQr, /<\/svg><\/div>\s*<\/section>/, '二维码必须排在标签行之后、纸面底部')
+  const css = readFileSync(new URL('../src/wash-label.css', import.meta.url), 'utf8')
+  assert.match(css, /\.wh5-fl-qr\s*\{[^}]*justify-content:\s*center/, '二维码必须水平居中')
+
+  const other = washLabelSheet({
+    label: { qr_value: 'https://app.migaozn.com/s/ZZZZ9999', rows: [{ label: '订单编号', value: '1' }] },
+  })
+  assert.notEqual(other, withQr, '二维码内容必须来自服务端 qr_value（换码 ⇒ 换图）')
+  assert.equal(qrSvg(''), '', '缺码不画假码')
+  assert.equal(qrSvg(null), '', '缺码不画假码')
+  assert.doesNotMatch(washLabelSheet({ label: { rows: [{ label: '订单编号', value: '1' }] } }), /wh5-fl-qr/, '没有 qr_value 不渲染空位/假码')
 })

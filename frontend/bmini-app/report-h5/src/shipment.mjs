@@ -227,6 +227,45 @@ export function shipLabelPageRule(lengthMm) {
   return `@page { size: ${SHIP_LABEL_WIDTH_MM}mm ${clampLabelLength(lengthMm)}mm; margin: 0; }`
 }
 
+/**
+ * 同步改写样式表里的**第一个** `@page` 规则（issue #10270）。
+ *
+ * 🔴 终端 `PRINT_HOOK`（`migao-terminal-repo` 的 `MainActivity.java`）只读样式表里**第一个**
+ * `type === 6` 的规则来定抓屏裁切后的点阵尺寸 ⇒ 只往末尾追加 `<style>` 时，终端看到的仍是
+ * 页面 CSS 里的静态 `50mm 70mm`，内容高于 70mm 就被等比压扁（真机 2026-12-20 报障）。
+ * 这里把既有规则就地改成量高结果；找不到（或跨源读不到 `cssRules`）⇒ 返回 false，调用方仍
+ * 追加动态 `<style>` 兜底浏览器打印。
+ */
+export function syncFirstPageRule(doc, lengthMm) {
+  const sheets = doc && doc.styleSheets
+  if (!sheets || typeof sheets.length !== 'number') return false
+  const size = `${SHIP_LABEL_WIDTH_MM}mm ${clampLabelLength(lengthMm)}mm`
+  for (let i = 0; i < sheets.length; i += 1) {
+    let rules
+    try { rules = sheets[i].cssRules } catch (e) { continue }
+    if (!rules) continue
+    for (let j = 0; j < rules.length; j += 1) {
+      const rule = rules[j]
+      if (!rule || rule.type !== 6 || !rule.style) continue
+      try {
+        rule.style.size = size
+        // 老 WebView 的 CSSPageRule 可能不认 size 描述符（赋值被静默忽略）⇒ 复核后才算成功
+        if (String(rule.style.size || '').replace(/\s+/g, '') === size.replace(/\s+/g, '')) return true
+      } catch (e) { /* 走下面的整条替换 */ }
+      try {
+        const sheet = sheets[i]
+        if (typeof sheet.deleteRule === 'function' && typeof sheet.insertRule === 'function') {
+          sheet.deleteRule(j)
+          sheet.insertRule(`@page { size: ${size}; margin: 0; }`, j)
+          return true
+        }
+      } catch (e) { /* 兜底：调用方追加 <style> */ }
+      return false
+    }
+  }
+  return false
+}
+
 /** 缺值占位符（与发货单纸面 `—` 同口径；**不是** 0、不是空串）。 */
 export const SHIP_LABEL_MISSING = '—'
 

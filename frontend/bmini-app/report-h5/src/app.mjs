@@ -13,7 +13,7 @@
 import { createApi, PAGES_UNREAD, SESSION_EXPIRED } from './api.mjs'
 import { isDesktopComputer, merchantLoginUrlFrom } from './desktop-entry.mjs'
 import { installFlexGapFallback } from './flex-gap.mjs'
-import { shipLabelLengthMm, shipLabelPageRule } from './shipment.mjs'
+import { shipLabelLengthMm, shipLabelPageRule, syncFirstPageRule } from './shipment.mjs'
 import { deviceHomeFromLocation, enterpriseCodeFromLocation, normalizeEnterpriseCode, parseScanInput } from './scan-input.mjs'
 import {
   afterComplete,
@@ -784,6 +784,8 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       doc.head.appendChild(style)
     }
     if (style) style.textContent = shipLabelPageRule(lengthMm)
+    // 终端 PRINT_HOOK 只读第一个 @page（静态 50×70）⇒ 同步改写它，否则内容被压回 70mm（#10270）
+    syncFirstPageRule(doc, lengthMm)
   }
 
   /** 打印**入库**标签（issue #7845 / #10075）：当前页抓屏隔离（`@page 50mm × 纸长`），不弹新窗口、不把报工页印上纸。 */

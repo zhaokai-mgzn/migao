@@ -123,6 +123,34 @@ describe('L2 成品入库标签：固定 70mm + 服务端字段原样', () => {
     expect(plan.warnings).toEqual([])
   })
 
+  it('成品入库标签底部居中二维码（水洗唛同码）：qr_value 来自服务端，缺码不画假码；纸长随之撑开', () => {
+    const withQr = layoutRowsLabel(
+      finishedInboundSpec({
+        ...FINISHED,
+        label: { ...FINISHED.label, qr_value: 'https://app.migaozn.com/s/ABCD1234' },
+      }),
+    )
+    expect(withQr.qr).not.toBeNull()
+    expect(withQr.qr?.payload).toBe('https://app.migaozn.com/s/ABCD1234')
+    // 水平居中（取整误差 ≤ 1px）
+    const horizontalSlack = withQr.widthPx - (withQr.qr!.x * 2 + withQr.qr!.sizePx)
+    expect(Math.abs(horizontalSlack)).toBeLessThanOrEqual(1)
+    // 底部：码下沿距纸边 ≥ 底部安全白边（5mm）
+    expect(withQr.heightPx - (withQr.qr!.y + withQr.qr!.sizePx)).toBeGreaterThanOrEqual(
+      Math.round(5 * GEOMETRY.dotsPerMm),
+    )
+    // 纸长必须给二维码留出高度（同一份行内容，有码 > 无码）
+    const twelveRows = Array.from({ length: 12 }, (_, index) => ({ label: `行${index + 1}`, value: '内容' }))
+    const withQrTall = layoutRowsLabel(
+      finishedInboundSpec({ ...FINISHED, label: { rows: twelveRows, qr_value: 'https://app.migaozn.com/s/ABCD1234' } }),
+    )
+    const withoutQr = layoutRowsLabel(finishedInboundSpec({ ...FINISHED, label: { rows: twelveRows } }))
+    expect(withQrTall.heightPx).toBeGreaterThan(withoutQr.heightPx)
+    expect(withoutQr.qr).toBeNull()
+    // 缺码不画假码
+    expect(layoutRowsLabel(finishedInboundSpec({ ...FINISHED, label: { rows: [] } })).qr).toBeNull()
+  })
+
   it('缺值印 —（不是 0、不是空串）', () => {
     const printed = texts({ rows: [{ key: 'remark', label: '备注', value: '' }] })
     expect(printed).toContain(ROWS_LABEL_MISSING)

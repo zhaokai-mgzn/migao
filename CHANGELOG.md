@@ -77,6 +77,13 @@
 - 三档只放大不缩小（1 / 1.25 / 1.5 倍），字号仍守既有 750 设计尺度 24px 下限；纯端侧显示偏好，零后端 / 零接口 / 零记账口径改动。
 - 判据：`frontend/bmini-app/tests/font-scale.test.ts`、`worker-font-scale.test.tsx`、`worker-font-scale-guard.test.ts`（BM-088）。
 
+### 成品入库标签不再挤压错乱：纸长按内容撑开 + 四字字段不折行，底部居中加印水洗唛同款二维码（2026-12-20，issue #10270）
+
+- 修「入库标签打印样式错乱挤压」：终端 `PRINT_HOOK` 只读样式表里第一个 `@page`（静态 50×70mm），动态纸长只追加了新 `<style>` ⇒ 内容高于 70mm 时被等比压回 70mm 压扁；现在打印前同步改写既有 `@page` 规则（`syncFirstPageRule`），纸面高度与 `@page` 同一份量高结果。
+- 恢复此前清晰样本的版面并统一两条打印链：标签栏宽改为随字号伸缩的 `4.5em` + `nowrap`，值单行、超宽可见省略号（H5 入库标签与成品出库单；bmini 画布 `rowsLabel` 同口径），12pt 下「订单编号 / 加工组合 / 安装小区」等四字字段不再折成两行。
+- 成品入库标签底部居中加印二维码（H5 `/b/report/` 抓屏打印 + bmini 画布），内容 = 水洗唛同款 `{short-link-base-url}/s/{短码}`；无短码 / 已撤销不画假码；纸长随之撑开。
+- 判据：`frontend/bmini-app/report-h5/tests/worker-h5-finished-label.test.mjs`、`worker-h5-shipment-ready.test.mjs`、`worker-h5-scan-complete.test.mjs`、`frontend/bmini-app/tests/rows-label-layout.test.ts`、`FinishedWashLabelTest`。
+
 ### 库存修正页：修正面板紧跟所选批次 + 提交确认框不再「点了没反应」（2026-12-20，issue #10257）
 
 - 工人端库存修正（手机小程序 / 手持标签机 `/b/` 同一页）：选中某个批次号后，实盘米数 / 原因 / 备注与「提交修正」直接出现在**所选批次那一行下面**，不再排在列表末尾要滑到底；回执与错误提示也紧跟这一行。

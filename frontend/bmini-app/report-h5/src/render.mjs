@@ -28,6 +28,8 @@ import { operationDisplayName } from './shared/operation-display.mjs'
 // 本部位生产信息（母单 #6901）的标签 / 单位 / 格式化走**唯一一份**（`position-spec.mjs`）——
 // 与机台屏（`machine.mjs`）共用；本文件**不**再写第二份标签表（那正是本单要治的形态）。
 import { specRows } from './position-spec.mjs'
+// 成品入库标签底部居中的二维码（内容 = 服务端 label.qr_value，与水洗唛同码）。
+import { qrSvg } from './qr.mjs'
 
 /** 初始态：未登录。 */
 export function initialState() {
@@ -1700,8 +1702,12 @@ export function washLabelSheet(w) {
   const rows = (Array.isArray(label.rows) ? label.rows : []).map((row) => (
     `<div class="wh5-fl-row"><span class="wh5-fl-k">${esc(row.label)}</span><span class="wh5-fl-v">${esc(row.value)}</span></div>`
   )).join('')
+  const qrValue = label.qr_value == null ? '' : String(label.qr_value).trim()
+  const qr = qrValue === ''
+    ? ''
+    : `<div class="wh5-fl-qr">${qrSvg(qrValue)}</div>`
   return `<section id="wh5-wash-label-sheet" class="wh5-finished-label wh5-label-sheet" data-print-root aria-hidden="true">
-    <div class="wh5-fl-rows">${rows}</div>
+    <div class="wh5-fl-rows">${rows}</div>${qr}
   </section>`
 }
 

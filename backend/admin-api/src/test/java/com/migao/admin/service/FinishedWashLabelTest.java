@@ -248,6 +248,20 @@ class FinishedWashLabelTest {
 
         assertThat(((Map<?, ?>) byShort.get("label")).get("rows"))
                 .isEqualTo(((Map<?, ?>) byToken.get("label")).get("rows"));
-        assertThat(((Map<?, ?>) byShort.get("label")).get("qr_value")).isEqualTo("/s/" + SHORT);
+        assertThat(((Map<?, ?>) byShort.get("label")).get("qr_value"))
+                .isEqualTo("https://app.migaozn.com/s/" + SHORT);
+    }
+
+    @Test
+    @DisplayName("入库标签二维码与水洗唛同码：{short-link-base-url}/s/{短码}；无短码不编造二维码")
+    void labelQrValueMatchesWashLabelScanUrl() {
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "shortLinkBaseUrl", "https://app.example.test/");
+        Map<String, Object> label = service.labelOf(TENANT, token, stock);
+        assertThat(label).containsEntry("qr_value", "https://app.example.test/s/" + SHORT);
+
+        token.setShortCode(null);
+        Map<String, Object> noCode = service.labelOf(TENANT, token, stock);
+        assertThat(noCode.get("qr_value")).isNull();
     }
 }

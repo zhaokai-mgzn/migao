@@ -1404,6 +1404,12 @@ test('🔴 ⑫-e 打包工序自动报工 ⇒ 屏上出「成品入库」卡（�
 
 test('🔴 ⑫-e2 入库标签打印走**当前页抓屏隔离**（不碰 window.open；WebView 禁多窗口也能打）', async () => {
   const doc = fakeDom()
+  // 终端 PRINT_HOOK 只读样式表里**第一个** @page（静态 50×70）⇒ 动态纸长必须改到它身上
+  const pageRule = { type: 6, style: { size: '50mm 70mm' } }
+  const sheet = { style: { height: '' }, scrollHeight: 400 }
+  const baseGet = doc.getElementById
+  doc.styleSheets = [{ cssRules: [pageRule] }]
+  doc.getElementById = (id) => (id === 'wh5-wash-label-sheet' ? sheet : baseGet(id))
   let printed = 0
   let classAtPrint = false
   doc.defaultView = {
@@ -1434,6 +1440,9 @@ test('🔴 ⑫-e2 入库标签打印走**当前页抓屏隔离**（不碰 window
     '调 win.print() 时必须已套上 wh5-fi-printing —— 终端打印 = 抓屏，不隔离会把卡片/页头印到纸上')
   assert.equal(doc.documentElement.classList.contains('wh5-fi-printing'), false,
     '抓屏结束后必须撤掉 class，否则页面停在「只有标签」的状态')
+  assert.equal(sheet.style.height, '106mm', '纸面高度按内容量高结果（400px ⇒ 106mm）')
+  assert.equal(pageRule.style.size, '50mm 106mm',
+    '既有第一个 @page 规则必须同步成同一个纸长 —— 终端只看它，追加的 <style> 看不懂')
   app.destroy()
 })
 
