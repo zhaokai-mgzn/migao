@@ -200,7 +200,7 @@ export default function DashboardLayout({
    * **整屏应用型**页面（issue #9793 / #10218）：
    * - 在线接待（左列表 + 右对话 + 固定输入框）必须夹在视口内；
    * - 列表页（issue #10218 起）：页面框架一屏、列表数据区内部滚动，屏幕越大数据区越高、可见行越多；
-   *   当前已接入售后、销售订单、商品管理（issue #10225）、客户管理、员工管理（issue #10227）。
+   *   当前已接入售后、销售订单、商品管理（issue #10225）、客户管理、员工管理（issue #10227）、作业单、发货单（issue #10229）。
    *
    * 为什么不能只改页面自己：布局外壳是 `min-h-screen`（**最小值**，不是定高）⇒ 内容比一屏高时
    * 外壳跟着长，页面根再怎么 `flex-1 min-h-0` 也解不出高度（实测 30 条消息时 `html` 高 2962px，
@@ -211,7 +211,7 @@ export default function DashboardLayout({
    */
   const isFullHeightPage =
     pathname.startsWith('/agent-workspace/human-sessions') ||
-    ['/after-sales', '/orders', '/products', '/customers', '/employees'].includes(pathname)
+    ['/after-sales', '/orders', '/products', '/customers', '/employees', '/production', '/shipments'].includes(pathname)
 
   return (
     <div className="min-h-screen bg-neutral-50">

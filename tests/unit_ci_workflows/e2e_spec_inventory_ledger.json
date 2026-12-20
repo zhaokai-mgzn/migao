@@ -11,6 +11,7 @@
   "_carrier_for_10170_specs": "`e2e/specs/orders/orders-new-responsive.spec.ts` + `e2e/specs/warehouse/inbound-new-responsive.spec.ts`（issue #10170 新增）的**每 PR** 载体 = 单元守卫 `frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts`（页面根禁固定宽度居中，改回即红）+ 既有订单/入库页单测；浏览器级几何判据（整页不滚动 / 两栏 / 铺满宽度 / 吸底条不重叠）本机已按 fixture 模式实跑（9 passed），PR CI 未逐字引用，等兜底腿恢复或并入显式列表。",
   "_carrier_for_10225_spec": "`e2e/specs/quality/core-lists-onescreen.spec.ts`（issue #10225 新增）的**每 PR**载体 = 页面判据 `frontend/admin-web/tests/unit/pages/orders.test.tsx`（页面根高度链）、`products.test.tsx`（页面根高度链 + 筛选默认收起/收起摘要）+ 组件判据 `components/Table.test.tsx` / `OrderTable.test.tsx` / `ProductTable.test.tsx`（数据区滚动容器 + 吸顶表头）+ pr-check E2E quality gate 的 `e2e/specs/quality/search-alignment.spec.ts`；浏览器级几何（订单/商品两页 1440×700 框架一屏 / 1920×1080 数据区更高 / 内部滚动 / 表头吸顶 / 筛选默认收起）本机已按 fixture 模式实跑（3 passed）。既有 `product-list.spec.ts` 34 passed；`order-list.spec.ts` 22 passed，余 5 条为与本批无关的历史断言失配（确认付款→收款、发货改行内、确认收货/关闭提示文案、刷新按钮在筛选展开区）。",
   "_carrier_for_10227_spec": "`e2e/specs/quality/customers-employees-onescreen.spec.ts`（issue #10227 新增）的**每 PR**载体 = 页面判据 `frontend/admin-web/tests/unit/pages/customers.test.tsx`（页面根高度链 + 筛选默认收起/摘要） + `employees.test.tsx`（同） + 组件判据 `components/WorkerProfilesPanel.test.tsx`（面板根 flex + Table 纵向滚动容器 + 吸顶表头） + pr-check E2E quality gate 的 `e2e/specs/quality/search-alignment.spec.ts`；浏览器级几何（客户/员工员工Tab/工人档案Tab 三配置 1440×700 框架一屏 / 1920×1080 数据区更高 / 内部滚动 / 表头吸顶 / 筛选默认收起）本机已按 fixture 模式实跑（3 passed）。既有 `customer-list.spec.ts` 全绿；`employees.spec.ts` 仅剩 1 条与本批无关的历史断言失配（创建员工用例未填登录用户名/密码）。",
+  "_carrier_for_10229_spec": "`e2e/specs/quality/production-shipments-onescreen.spec.ts`（issue #10229 新增）的**每 PR**载体 = 页面判据 `frontend/admin-web/tests/unit/pages/production-board.test.tsx`（页面根/筛选默认收起/摘要/滚动容器/吸顶表头 + 既有筛选/懒加载能力） + `shipments.test.tsx`（同 + 关键词筛选/空态分流） + 既有 `tests/e2e/specs/orders/processing-orders.spec.ts`（作业单既有旅程，已适配展开筛选）；浏览器级几何（作业单/发货单 1440×700 框架一屏 / 1920×1080 数据区更高 / 内部滚动 / 表头吸顶 / 筛选默认收起）本机已按 fixture 模式实跑（2 passed）。",
   "_carrier_for_10220_spec": "`e2e/specs/after-sales/after-sales-viewport-fit.spec.ts`（issue #10220 新增）的**每 PR** 载体 = 页面判据 `frontend/admin-web/tests/unit/pages/after-sales.test.tsx`（页面根/表格数据区高度链 + 筛选默认收起/收起摘要的静态 DOM 判据）+ pr-check E2E quality gate 的 `e2e/specs/quality/search-alignment.spec.ts`（售后搜索区左边界与订单页一致）；浏览器级几何（1440×700 框架一屏 / 1920×1080 可见行数更多 / 数据区内部滚动 / 筛选展开）本机已按 fixture 模式实跑，PR CI 未逐字引用，等兜底腿恢复或并入显式列表。",
   "specs": [
     "e2e/specs/admin/employees.spec.ts",
@@ -55,6 +56,7 @@
     "e2e/specs/products/product-list.spec.ts",
     "e2e/specs/quality/core-lists-onescreen.spec.ts",
     "e2e/specs/quality/customers-employees-onescreen.spec.ts",
+    "e2e/specs/quality/production-shipments-onescreen.spec.ts",
     "e2e/specs/settings/notifications.spec.ts",
     "e2e/specs/settings/settings.spec.ts",
     "e2e/specs/settings/toggle-geometry.spec.ts",

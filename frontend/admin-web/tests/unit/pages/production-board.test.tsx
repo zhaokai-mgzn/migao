@@ -1,4 +1,4 @@
-// case_ids: PP-014, PG-024, PG-038, PG-041, PR-106, PG-021, UI-094, UI-136, UI-147
+// case_ids: PP-014, PG-024, PG-038, PG-041, PR-106, PG-021, UI-094, UI-136, UI-147, UI-167
 //
 // PP-014（issue #4307 前端半边）：菜单组第 4 项「工艺路线」—— 页面存在但侧边栏进不去等于没交付；
 //   本文件的链接清单 + 权限码断言随加项改判（红证：加项后旧断言即红）。
@@ -453,12 +453,36 @@ describe('作业看板页 /production（作业单唯一入口，PG-038）', () =
     expect(findEmptyDataAssertions(document.body.textContent ?? '')).toEqual([])
   })
 
+  it('页面根 / 筛选入口 / 数据区保留一屏高度链（#10229）', async () => {
+    const { container } = render(<ProductionBoardPage />)
+    expect(container.firstChild).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col', 'overflow-hidden')
+    expect(screen.getByTestId('search-panel-toggle')).toHaveAttribute('aria-expanded', 'false')
+    await waitFor(() => expect(screen.getByTestId('production-row-po-1')).toBeInTheDocument())
+    expect(container.querySelector('[data-testid="production-table-scroll"]')?.className).toContain('min-h-0')
+    expect(container.querySelector('thead th')?.className).toContain('sticky')
+  })
+
+  it('收起摘要只读已提交筛选（#10229）', async () => {
+    render(<ProductionBoardPage />)
+    await waitFor(() => expect(screen.getByTestId('production-row-po-1')).toBeInTheDocument())
+    const user = userEvent.setup()
+    const toggle = screen.getByTestId('search-panel-toggle')
+    await user.click(toggle)
+    await user.type(screen.getByPlaceholderText('请输入作业单号或订单号'), 'JG-20260917-0002')
+    await user.click(screen.getByRole('button', { name: /查询/ }))
+    await user.click(toggle)
+    await waitFor(() =>
+      expect(screen.getByTestId('search-panel-summary').textContent).toContain('关键词：JG-20260917-0002'),
+    )
+  })
+
   // ── 合并能力（PG-038）：加工单列表页并入后，下列能力一条都不能丢 ──
 
   it('合并能力①关键词搜索：按单号筛选后**列表内容随之变化**（结果可见，非只断言 API 被调用）', async () => {
     mockList.mockResolvedValueOnce(ok(ORDERS)).mockResolvedValueOnce(ok([ORDERS[1]]))
     render(<ProductionBoardPage />)
     await waitFor(() => expect(screen.getByTestId('production-row-po-1')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('search-panel-toggle'))
 
     const user = userEvent.setup()
     await user.type(screen.getByPlaceholderText('请输入作业单号或订单号'), 'JG-20260917-0002{Enter}')
@@ -474,6 +498,7 @@ describe('作业看板页 /production（作业单唯一入口，PG-038）', () =
   it('合并能力②状态筛选：选「已发加工」后按 status 重新拉取', async () => {
     render(<ProductionBoardPage />)
     await waitFor(() => expect(screen.getByTestId('production-row-po-1')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('search-panel-toggle'))
 
     const user = userEvent.setup()
     await user.selectOptions(statusSelect(), 'issued')
@@ -485,6 +510,7 @@ describe('作业看板页 /production（作业单唯一入口，PG-038）', () =
   it('合并能力③重置：清空关键词与状态并恢复全量列表', async () => {
     render(<ProductionBoardPage />)
     await waitFor(() => expect(screen.getByTestId('production-row-po-1')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('search-panel-toggle'))
 
     const user = userEvent.setup()
     const keyword = screen.getByPlaceholderText('请输入作业单号或订单号')
@@ -648,6 +674,7 @@ describe('作业看板页 /production（作业单唯一入口，PG-038）', () =
 
     render(<ProductionBoardPage />)
     await waitFor(() => expect(tableText()).toContain('加工中'))
+    fireEvent.click(screen.getByTestId('search-panel-toggle'))
 
     const user = userEvent.setup()
     const keyword = screen.getByPlaceholderText('请输入作业单号或订单号')
