@@ -460,26 +460,26 @@ export default function FinancePage() {
                 ) : (
                   txns.map((t) => (
                     <tr key={t.id} className="hover:bg-neutral-50/50 transition-colors">
-                      <td className="px-4 py-1"><span className="font-mono text-sm text-neutral-900">{t.transactionNo}</span></td>
+                      <td className="whitespace-nowrap px-4 py-1"><span className="font-mono text-sm text-neutral-900">{t.transactionNo}</span></td>
                       <td className="px-4 py-1">
                         <Badge variant={t.type === 'income' ? 'success' : 'error'}>
                           {FinanceTransactionTypeLabels[t.type] || t.type}
                         </Badge>
                       </td>
-                      <td className={cn('px-4 py-1 text-right font-medium', t.type === 'income' ? 'text-green-600' : 'text-red-600')}>
+                      <td className={cn('whitespace-nowrap px-4 py-1 text-right font-medium', t.type === 'income' ? 'text-green-600' : 'text-red-600')}>
                         {t.type === 'income' ? '+' : '-'}{fmtMoney(t.amount)}
                       </td>
-                      <td className="px-4 py-1 text-sm text-neutral-700">
+                      <td className="whitespace-nowrap px-4 py-1 text-sm text-neutral-700">
                         {t.paymentMethod ? FinancePaymentMethodLabels[t.paymentMethod as FinancePaymentMethod] || t.paymentMethod : '-'}
                       </td>
-                      <td className="px-4 py-1"><span className="font-mono text-sm text-neutral-600">{t.orderNo || '-'}</span></td>
+                      <td className="whitespace-nowrap px-4 py-1"><span className="font-mono text-sm text-neutral-600">{t.orderNo || '-'}</span></td>
                       <td className="px-4 py-1">
                         <Badge variant={t.status === 'success' ? 'success' : t.status === 'failed' ? 'error' : 'default'}>
                           {FinanceTransactionStatusLabels[t.status] || t.status}
                         </Badge>
                       </td>
-                      <td className="px-4 py-1 text-sm text-neutral-600">{t.operator || '-'}</td>
-                      <td className="px-4 py-1 text-sm text-neutral-500"><DateTimeCell value={t.occurredAt || t.createdAt} inline /></td>
+                      <td className="whitespace-nowrap px-4 py-1 text-sm text-neutral-600">{t.operator || '-'}</td>
+                      <td className="whitespace-nowrap px-4 py-1 text-sm text-neutral-500"><DateTimeCell value={t.occurredAt || t.createdAt} inline /></td>
                       <td className="px-4 py-1 text-sm text-neutral-500 max-w-[200px] truncate">{t.remark || '-'}</td>
                     </tr>
                   ))
@@ -641,21 +641,21 @@ export default function FinancePage() {
                 ) : (
                   visibleRecs.map((r) => (
                     <tr key={r.orderId} className="hover:bg-neutral-50/50 transition-colors">
-                      <td className="px-4 py-1"><span className="font-mono text-sm text-neutral-900">{r.orderNo}</span></td>
-                      <td className="px-4 py-1 text-sm text-neutral-700">{r.customerName || '-'}</td>
+                      <td className="whitespace-nowrap px-4 py-1"><span className="font-mono text-sm text-neutral-900">{r.orderNo}</span></td>
+                      <td className="whitespace-nowrap px-4 py-1 text-sm text-neutral-700">{r.customerName || '-'}</td>
                       <td className="px-4 py-1">
                         <Badge variant="default">{ORDER_STATUS_LABELS[r.status] || r.status}</Badge>
                       </td>
-                      <td className="px-4 py-1 text-right text-sm text-neutral-700">{fmtMoney(r.receivableAmount)}</td>
-                      <td className="px-4 py-1 text-right text-sm text-neutral-700">{fmtMoney(r.receivedAmount)}</td>
-                      <td className="px-4 py-1 text-right text-sm text-red-600">{r.refundAmount > 0 ? fmtMoney(r.refundAmount) : '-'}</td>
-                      <td className={cn('px-4 py-1 text-right text-sm font-medium', r.difference === 0 ? 'text-neutral-500' : r.difference > 0 ? 'text-amber-600' : 'text-red-600')}>
+                      <td className="whitespace-nowrap px-4 py-1 text-right text-sm text-neutral-700">{fmtMoney(r.receivableAmount)}</td>
+                      <td className="whitespace-nowrap px-4 py-1 text-right text-sm text-neutral-700">{fmtMoney(r.receivedAmount)}</td>
+                      <td className="whitespace-nowrap px-4 py-1 text-right text-sm text-red-600">{r.refundAmount > 0 ? fmtMoney(r.refundAmount) : '-'}</td>
+                      <td className={cn('whitespace-nowrap px-4 py-1 text-right text-sm font-medium', r.difference === 0 ? 'text-neutral-500' : r.difference > 0 ? 'text-amber-600' : 'text-red-600')}>
                         {r.difference === 0 ? '0.00' : (r.difference > 0 ? '+' : '') + fmtMoney(r.difference)}
                       </td>
                       <td className="px-4 py-1">
                         <Badge variant={diffVariant(r)}>{diffLabel(r)}</Badge>
                       </td>
-                      <td className="px-4 py-1 text-sm text-neutral-500"><DateTimeCell value={r.createdAt} inline /></td>
+                      <td className="whitespace-nowrap px-4 py-1 text-sm text-neutral-500"><DateTimeCell value={r.createdAt} inline /></td>
                     </tr>
                   ))
                 )}
