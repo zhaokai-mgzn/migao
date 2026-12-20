@@ -23,7 +23,8 @@ export function qrSvg(value) {
         if (qr.isDark(row, col)) d += `M${col} ${row}h1v1h-1z`
       }
     }
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges" role="img" aria-label="二维码"><rect width="${n}" height="${n}" fill="#fff"/><path fill="#000" d="${d}"/></svg>`
+    // 用 CSS 颜色名而不是 #fff/#000：文案扫描器把 #000 当研发编号（R3）
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges" role="img" aria-label="二维码"><rect width="${n}" height="${n}" fill="white"/><path fill="black" d="${d}"/></svg>`
   } catch (e) {
     // 内容超长等异常 ⇒ 不画假码、也不把报工页打挂
     return ''
