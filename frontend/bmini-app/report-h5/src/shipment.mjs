@@ -426,8 +426,43 @@ export function renderFinishedCurtains(order) {
 }
 
 /**
+ * 订单内套数的商品摘要（issue #10270）：每套列出帘种 + 品名，并标出是否已入库；
+ * 未入库的套也列出来（后端按订单套/商品行补齐），便于一眼看出哪套还没完成。
+ */
+export function renderOrderSets(order) {
+  const sets = Array.isArray((order == null ? void 0 : order.order_sets)) ? order.order_sets : []
+  if (sets.length === 0) return ''
+  const rows = sets.map((set, index) => {
+    const setNo = (set == null ? void 0 : set.set_no) == null ? '' : String(set.set_no).trim()
+    const setIndex = Number(set == null ? void 0 : set.set_index)
+    const setText = (set != null && set.set_index != null && Number.isFinite(setIndex))
+      ? `第 ${setIndex} 套`
+      : (setNo !== '' ? `第 ${setNo} 套` : `第 ${index + 1} 套`)
+    const done = (set == null ? void 0 : set.all_in_stock) === true
+    const products = Array.isArray((set == null ? void 0 : set.products)) ? set.products : []
+    const productRows = products.map((product, productIndex) => {
+      const type = product == null || product.curtain_type == null ? '' : String(product.curtain_type).trim()
+      const name = product == null || product.product_name == null ? '' : String(product.product_name).trim()
+      const summary = [type, name].filter((part) => part !== '').join(' · ') || SHIP_LABEL_MISSING
+      const detail = (product == null ? void 0 : product.in_stock) === true
+        ? `入库标签号：${labelText(product.inbound_no)} · 仓位号：${labelText(product.bin_code)}`
+        : '未完成'
+      return `<p class="wh5-curtain-line" id="wh5-order-set-product-${index}-${productIndex}">${esc(summary)} · ${esc(detail)}</p>`
+    }).join('')
+    return `<div class="wh5-curtain-row" id="wh5-order-set-${index}">
+      <p class="wh5-curtain-title" id="wh5-order-set-title-${index}">${esc(setText)} · ${done ? '已入库' : '未完成'}</p>
+      ${productRows || `<p class="wh5-curtain-line">商品摘要：${SHIP_LABEL_MISSING}</p>`}
+    </div>`
+  }).join('')
+  return `<section class="wh5-curtains" id="wh5-order-sets">
+    <p class="wh5-curtains-title">套数商品摘要</p>
+    ${rows}
+  </section>`
+}
+
+/**
  * 出库页面单订单详情（issue #10270）：扫码进入（`?order=<orderId>`）时展示 ——
- * 订单详情 / 全部成品帘明细（入库标签号 + 仓位号）/ 已完成套数 / 是否可出库。
+ * 订单详情 / 套数商品摘要（每套商品与是否已入库）/ 已完成套数 / 是否可出库。
  * 数据全部来自服务端 `GET /api/worker/shipment/orders/{id}/outbound-view`，端侧不补算。
  */
 export function renderOutboundOrderDetail(view) {
@@ -443,7 +478,7 @@ export function renderOutboundOrderDetail(view) {
     <p class="wh5-sub" id="wh5-outbound-status">状态：${esc(labelText(view.status_label == null ? view.status : view.status_label))}</p>
     <p class="wh5-sub" id="wh5-outbound-progress">已完成 ${esc(completed)}/${esc(total)} 套</p>
     ${notice}
-    ${renderFinishedCurtains(view)}
+    ${renderOrderSets(view) || renderFinishedCurtains(view)}
   </section>`
 }
 

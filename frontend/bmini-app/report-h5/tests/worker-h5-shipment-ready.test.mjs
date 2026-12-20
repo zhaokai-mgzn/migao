@@ -1,4 +1,4 @@
-// case_ids: PG-018, BM-006, DF-017
+// case_ids: PG-018, BM-006, DF-017, WH-013
 //
 // 工人端 H5 **发货页**（issue #7761）：全完工待发货列表 + 50mm × 70mm 发货联（整套出库单，issue #7786）。
 //
@@ -33,6 +33,7 @@ import {
   SHIP_LABEL_WIDTH_MM,
   buildShipLabelRows,
   renderFinishedCurtains,
+  renderOrderSets,
   renderReadyOrders,
   renderShipLabel,
   outboundOrderIdFromSearch,
@@ -695,4 +696,34 @@ test('出库详情：all_pieces_in_stock=true 时显示可出库（不出现暂�
   assert.match(html, /已完成 2\/2 套/)
   assert.doesNotMatch(html, /暂不能出库/)
   assert.match(html, /仓位号：B-02/)
+})
+
+test('出库详情：订单套数商品摘要按套列出帘种 + 品名，未入库套也能看见', async () => {
+  const html = renderOutboundOrderDetail({
+    order_no: '0901-000086',
+    customer_name: '王五',
+    status_label: '生产中',
+    total_sets: 2,
+    completed_sets: 1,
+    all_pieces_in_stock: false,
+    order_sets: [
+      {
+        set_no: 'PO-1-001', set_index: 1, all_in_stock: true,
+        products: [{ product_name: '蜂巢帘', curtain_type: '布帘', in_stock: true, inbound_no: 'RK-1', bin_code: 'A-01' }],
+      },
+      {
+        set_no: 'PO-1-002', set_index: 2, all_in_stock: false,
+        products: [{ product_name: '蜂巢帘', curtain_type: '纱帘', in_stock: false }],
+      },
+    ],
+  })
+  assert.match(html, /id="wh5-order-sets"/)
+  assert.match(html, /第 1 套 · 已入库/)
+  assert.match(html, /布帘 · 蜂巢帘 · 入库标签号：RK-1 · 仓位号：A-01/)
+  assert.match(html, /第 2 套 · 未完成/)
+  assert.match(html, /纱帘 · 蜂巢帘 · 未完成/)
+  assert.doesNotMatch(html, /id="wh5-curtains"/)
+
+  // 直接渲染函数同源：没有 order_sets 时返回空串（调用方回落到旧成品帘明细）
+  assert.equal(renderOrderSets({ order_sets: [] }), '')
 })

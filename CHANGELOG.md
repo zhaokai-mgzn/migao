@@ -20,6 +20,14 @@
 - 1440×900 下 30 条 fixture 完整可见 ≥10 行（实测 18 行），1920×1080 更多；1440×700 保持一屏框架。不改接口、权限、价格口径、新增价格弹窗与改价审批语义。
 - 判据：`tests/e2e/specs/quality/price-books-onescreen.spec.ts`（UI-181）；现有 price-books 单测 12 passed；生产发布由用户执行，本会话不触发 release。
 
+### 成品入库标签不再挤压错乱：纸长按内容撑开 + 四字字段不折行，底部居中加印水洗唛同款二维码（2026-12-20，issue #10270）
+
+- 修「入库标签打印样式错乱挤压」：终端 `PRINT_HOOK` 只读样式表里第一个 `@page`（静态 50×70mm），动态纸长只追加了新 `<style>` ⇒ 内容高于 70mm 时被等比压回 70mm 压扁；现在打印前同步改写既有 `@page` 规则（`syncFirstPageRule`），纸面高度与 `@page` 同一份量高结果。
+- 恢复此前清晰样本的版面并统一两条打印链：标签栏宽改为随字号伸缩的 `4.5em` + `nowrap`（四字字段不折行），**值不截断缩略**、放不下换行印全文（H5 入库标签与成品出库单；bmini 画布 `rowsLabel` 同口径）。
+- 成品入库标签底部居中加印**出库页面二维码**（H5 `/b/report/` 抓屏打印 + bmini 画布）：扫码跳转到 `/b/report/shipment.html?order=<订单 id>`（待出库单按该订单自动展开；不在待出库列表的单走新读面 `/api/worker/shipment/orders/{id}/outbound-view` 展示订单详情、已完成套数、全部成品帘入库标签号与仓位号）；**不再**使用水洗唛报工短链；缺订单不画假码；纸长随之撑开。
+- 出库页订单详情增加「套数商品摘要」：按订单套数列出每套的帘种 + 品名，并标出「已入库 / 未完成」；未入库的套也列出（后端 `order_sets` 按订单套/商品行补齐），一眼知道哪套还没完成。
+- 判据：`frontend/bmini-app/report-h5/tests/worker-h5-finished-label.test.mjs`、`worker-h5-shipment-ready.test.mjs`、`worker-h5-scan-complete.test.mjs`、`frontend/bmini-app/tests/rows-label-layout.test.ts`、`FinishedWashLabelTest`。
+
 ### 知识库列表一屏自适应（Batch 11）：知识卡片 1440×900 至少 10 行（2026-12-20，issue #10263）
 
 - 知识库 `/knowledge` 接入整屏高度链：页头、页签栏固定；知识卡片页签的筛选条/筛选行固定，表格数据区内部滚动并保持表头吸顶、分页固定；待确认/行业模板/口径/知识缺口页签内容区内部滚动。
@@ -76,13 +84,6 @@
 - 生效范围为全部工人端页面（报工页、首页、计件、返工、待出库单、入库 / 补打 / 发货、裁高计算、库存修正、质检、登录页及工人共享组件）；商家端页面不变，默认标准档渲染逐字不变。
 - 三档只放大不缩小（1 / 1.25 / 1.5 倍），字号仍守既有 750 设计尺度 24px 下限；纯端侧显示偏好，零后端 / 零接口 / 零记账口径改动。
 - 判据：`frontend/bmini-app/tests/font-scale.test.ts`、`worker-font-scale.test.tsx`、`worker-font-scale-guard.test.ts`（BM-088）。
-
-### 成品入库标签不再挤压错乱：纸长按内容撑开 + 四字字段不折行，底部居中加印水洗唛同款二维码（2026-12-20，issue #10270）
-
-- 修「入库标签打印样式错乱挤压」：终端 `PRINT_HOOK` 只读样式表里第一个 `@page`（静态 50×70mm），动态纸长只追加了新 `<style>` ⇒ 内容高于 70mm 时被等比压回 70mm 压扁；现在打印前同步改写既有 `@page` 规则（`syncFirstPageRule`），纸面高度与 `@page` 同一份量高结果。
-- 恢复此前清晰样本的版面并统一两条打印链：标签栏宽改为随字号伸缩的 `4.5em` + `nowrap`（四字字段不折行），**值不截断缩略**、放不下换行印全文（H5 入库标签与成品出库单；bmini 画布 `rowsLabel` 同口径）。
-- 成品入库标签底部居中加印**出库页面二维码**（H5 `/b/report/` 抓屏打印 + bmini 画布）：扫码跳转到 `/b/report/shipment.html?order=<订单 id>`（待出库单按该订单自动展开；不在待出库列表的单走新读面 `/api/worker/shipment/orders/{id}/outbound-view` 展示订单详情、已完成套数、全部成品帘入库标签号与仓位号）；**不再**使用水洗唛报工短链；缺订单不画假码；纸长随之撑开。
-- 判据：`frontend/bmini-app/report-h5/tests/worker-h5-finished-label.test.mjs`、`worker-h5-shipment-ready.test.mjs`、`worker-h5-scan-complete.test.mjs`、`frontend/bmini-app/tests/rows-label-layout.test.ts`、`FinishedWashLabelTest`。
 
 ### 库存修正页：修正面板紧跟所选批次 + 提交确认框不再「点了没反应」（2026-12-20，issue #10257）
 
