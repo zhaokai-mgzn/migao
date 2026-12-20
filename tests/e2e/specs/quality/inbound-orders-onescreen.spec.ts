@@ -75,7 +75,7 @@ async function measure(page: Page) {
     const rows = Array.from(document.querySelectorAll('[data-testid="inbound-table-scroll"] tbody tr'))
     const scroller = document.querySelector('[data-testid="inbound-table-scroll"]')
     const sr = scroller ? scroller.getBoundingClientRect() : null
-    const actions = Array.from(document.querySelectorAll('[data-testid^="inbound-detail-"]'))
+    const actions = Array.from(document.querySelectorAll('[data-testid^="inbound-action-"]'))
     return {
       viewport: { width: window.innerWidth, height: window.innerHeight },
       scrollHeight: document.documentElement.scrollHeight,

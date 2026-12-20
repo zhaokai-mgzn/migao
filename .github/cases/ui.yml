@@ -6722,7 +6722,7 @@ cases:
     data_checks:
       - "判据 1·原料视图 1440×700 框架一屏（会红）：documentElement.scrollHeight ≤ 701、scrollWidth ≤ 视口宽+1、window.scrollY=0；标题/视图切换/筛选/表头在视口内；数据区 inbound-table-scroll 内部滚动；表头吸顶。红证：改前新 spec 首跑 2 failed（inbound-table-scroll 行选择器 0 行）。执行点 = tests/e2e/specs/quality/inbound-orders-onescreen.spec.ts"
       - "判据 2·成品视图 1440×700 同样一屏（会红）：切到 finished 后同口径；改前同 spec 两个视图均失败。"
-      - "判据 3·操作列可达：20 行的 inbound-detail-* 操作容器左右边界都在数据区滚动容器内；沿用既有右缘冻结，不新造实现。"
+      - "判据 3·操作列可达：20 行的 inbound-action-* 操作容器左右边界都在数据区滚动容器内；沿用既有右缘冻结，不新造实现。"
       - "判据 4·1920×1080 展示更多：同 20 行数据下两视图数据区 clientHeight 均比 1440 增大 >20px，完整可见行严格更多、行数不变。"
       - "判据 5·不回归：现有 inbound 单测 63 passed；既有 inbound table/button 几何 E2E 10 passed；不改筛选（关键词/状态/仓库）、业务视图切换、加载/失败/空态与操作语义；不改全局字号 token。"
     skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
