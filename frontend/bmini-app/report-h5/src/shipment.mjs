@@ -134,6 +134,26 @@ function esc(v) {
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 }
 
+/** 从查询串取 `order`（入库标签二维码扫进来时的订单 id；issue #10270）。缺 / 空 ⇒ '' */
+export function outboundOrderIdFromSearch(search) {
+  const raw = String(search == null ? '' : search).replace(/^\?/, '')
+  if (raw === '') return ''
+  for (const part of raw.split('&')) {
+    const at = part.indexOf('=')
+    const key = at < 0 ? part : part.slice(0, at)
+    let decodedKey = key
+    try { decodedKey = decodeURIComponent(key) } catch (e) { /* 保留原文 */ }
+    if (decodedKey !== 'order') continue
+    const value = at < 0 ? '' : part.slice(at + 1)
+    try {
+      return decodeURIComponent(value.replace(/\+/g, ' ')).trim()
+    } catch (e) {
+      return value.trim()
+    }
+  }
+  return ''
+}
+
 /**
  * 渲染发货读面（`GET /api/worker/shipment/orders/{orderId}` 的返回体）。
  *
@@ -227,6 +247,45 @@ export function shipLabelPageRule(lengthMm) {
   return `@page { size: ${SHIP_LABEL_WIDTH_MM}mm ${clampLabelLength(lengthMm)}mm; margin: 0; }`
 }
 
+/**
+ * 同步改写样式表里的**第一个** `@page` 规则（issue #10270）。
+ *
+ * 🔴 终端 `PRINT_HOOK`（`migao-terminal-repo` 的 `MainActivity.java`）只读样式表里**第一个**
+ * `type === 6` 的规则来定抓屏裁切后的点阵尺寸 ⇒ 只往末尾追加 `<style>` 时，终端看到的仍是
+ * 页面 CSS 里的静态 `50mm 70mm`，内容高于 70mm 就被等比压扁（真机 2026-12-20 报障）。
+ * 这里把既有规则就地改成量高结果；找不到（或跨源读不到 `cssRules`）⇒ 返回 false，调用方仍
+ * 追加动态 `<style>` 兜底浏览器打印。
+ */
+export function syncFirstPageRule(doc, lengthMm) {
+  const sheets = doc && doc.styleSheets
+  if (!sheets || typeof sheets.length !== 'number') return false
+  const size = `${SHIP_LABEL_WIDTH_MM}mm ${clampLabelLength(lengthMm)}mm`
+  for (let i = 0; i < sheets.length; i += 1) {
+    let rules
+    try { rules = sheets[i].cssRules } catch (e) { continue }
+    if (!rules) continue
+    for (let j = 0; j < rules.length; j += 1) {
+      const rule = rules[j]
+      if (!rule || rule.type !== 6 || !rule.style) continue
+      try {
+        rule.style.size = size
+        // 老 WebView 的 CSSPageRule 可能不认 size 描述符（赋值被静默忽略）⇒ 复核后才算成功
+        if (String(rule.style.size || '').replace(/\s+/g, '') === size.replace(/\s+/g, '')) return true
+      } catch (e) { /* 走下面的整条替换 */ }
+      try {
+        const sheet = sheets[i]
+        if (typeof sheet.deleteRule === 'function' && typeof sheet.insertRule === 'function') {
+          sheet.deleteRule(j)
+          sheet.insertRule(`@page { size: ${size}; margin: 0; }`, j)
+          return true
+        }
+      } catch (e) { /* 兜底：调用方追加 <style> */ }
+      return false
+    }
+  }
+  return false
+}
+
 /** 缺值占位符（与发货单纸面 `—` 同口径；**不是** 0、不是空串）。 */
 export const SHIP_LABEL_MISSING = '—'
 
@@ -291,7 +350,7 @@ export function buildShipLabelRows(order) {
     // 订单号**必须可折行**（2026-11-01 商米 V2s 真机：17 位单号被 nowrap+ellipsis 截成
     // `20261101275210…` —— 纸上的单号是要拿去对单/查件的，截断等于没印）。
     { key: 'order_no', label: '订单号', value: labelText((order == null ? void 0 : order.order_no)), multiline: true },
-    { key: 'consignee', label: '收货人', value: labelText((order == null ? void 0 : order.customer_name)) },
+    { key: 'consignee', label: '收货人', value: labelText((order == null ? void 0 : order.customer_name)), multiline: true },
     { key: 'customer_phone', label: '电话', value: labelText((order == null ? void 0 : order.customer_phone)) },
     { key: 'customer_address', label: '地址', value: labelText((order == null ? void 0 : order.customer_address)), multiline: true },
   ]
@@ -315,7 +374,7 @@ export function buildShipLabelRows(order) {
     // 商家后台的「物流方式」= `shippingMethod`（物流发货 / 无需物流），同一个词两端口径不同
     // 会让工人与商家对不上话。逐字对齐商家发货页 / 行内快捷发货的「物流类型」。
     { key: 'logistics_type', label: '物流类型', value: logisticsText(order) },
-    { key: 'logistics_company', label: '物流公司', value: labelText((order == null ? void 0 : order.logistics_company)) },
+    { key: 'logistics_company', label: '物流公司', value: labelText((order == null ? void 0 : order.logistics_company)), multiline: true },
     { key: 'order_date', label: '下单日期', value: shipLabelDateText((order == null ? void 0 : order.created_at)) },
     { key: 'sets', label: '套数', value: setsText(order) },
   )
@@ -367,13 +426,70 @@ export function renderFinishedCurtains(order) {
 }
 
 /**
+ * 订单内套数的商品摘要（issue #10270）：每套列出帘种 + 品名，并标出是否已入库；
+ * 未入库的套也列出来（后端按订单套/商品行补齐），便于一眼看出哪套还没完成。
+ */
+export function renderOrderSets(order) {
+  const sets = Array.isArray((order == null ? void 0 : order.order_sets)) ? order.order_sets : []
+  if (sets.length === 0) return ''
+  const rows = sets.map((set, index) => {
+    const setNo = (set == null ? void 0 : set.set_no) == null ? '' : String(set.set_no).trim()
+    const setIndex = Number(set == null ? void 0 : set.set_index)
+    const setText = (set != null && set.set_index != null && Number.isFinite(setIndex))
+      ? `第 ${setIndex} 套`
+      : (setNo !== '' ? `第 ${setNo} 套` : `第 ${index + 1} 套`)
+    const done = (set == null ? void 0 : set.all_in_stock) === true
+    const products = Array.isArray((set == null ? void 0 : set.products)) ? set.products : []
+    const productRows = products.map((product, productIndex) => {
+      const type = product == null || product.curtain_type == null ? '' : String(product.curtain_type).trim()
+      const name = product == null || product.product_name == null ? '' : String(product.product_name).trim()
+      const summary = [type, name].filter((part) => part !== '').join(' · ') || SHIP_LABEL_MISSING
+      const detail = (product == null ? void 0 : product.in_stock) === true
+        ? `入库标签号：${labelText(product.inbound_no)} · 仓位号：${labelText(product.bin_code)}`
+        : '未完成'
+      return `<p class="wh5-curtain-line" id="wh5-order-set-product-${index}-${productIndex}">${esc(summary)} · ${esc(detail)}</p>`
+    }).join('')
+    return `<div class="wh5-curtain-row" id="wh5-order-set-${index}">
+      <p class="wh5-curtain-title" id="wh5-order-set-title-${index}">${esc(setText)} · ${done ? '已入库' : '未完成'}</p>
+      ${productRows || `<p class="wh5-curtain-line">商品摘要：${SHIP_LABEL_MISSING}</p>`}
+    </div>`
+  }).join('')
+  return `<section class="wh5-curtains" id="wh5-order-sets">
+    <p class="wh5-curtains-title">套数商品摘要</p>
+    ${rows}
+  </section>`
+}
+
+/**
+ * 出库页面单订单详情（issue #10270）：扫码进入（`?order=<orderId>`）时展示 ——
+ * 订单详情 / 套数商品摘要（每套商品与是否已入库）/ 已完成套数 / 是否可出库。
+ * 数据全部来自服务端 `GET /api/worker/shipment/orders/{id}/outbound-view`，端侧不补算。
+ */
+export function renderOutboundOrderDetail(view) {
+  if (!view || typeof view !== 'object') return ''
+  const total = view.total_sets == null ? SHIP_LABEL_MISSING : String(view.total_sets)
+  const completed = view.completed_sets == null ? SHIP_LABEL_MISSING : String(view.completed_sets)
+  const ready = view.all_pieces_in_stock === true
+  const notice = ready ? '' : `<p class="wh5-error" id="wh5-outbound-not-ready">该订单尚未全部成品入库，暂不能出库</p>`
+  return `<section class="wh5-card wh5-outbound-detail" id="wh5-outbound-detail">
+    <h1 class="wh5-title">出库 · 订单详情</h1>
+    <p class="wh5-sub" id="wh5-outbound-order-no">订单号：${esc(labelText(view.order_no))}</p>
+    <p class="wh5-sub" id="wh5-outbound-customer">客户：${esc(labelText(view.customer_name))}</p>
+    <p class="wh5-sub" id="wh5-outbound-status">状态：${esc(labelText(view.status_label == null ? view.status : view.status_label))}</p>
+    <p class="wh5-sub" id="wh5-outbound-progress">已完成 ${esc(completed)}/${esc(total)} 套</p>
+    ${notice}
+    ${renderOrderSets(view) || renderFinishedCurtains(view)}
+  </section>`
+}
+
+/**
  * 待发货列表（`GET /api/worker/shipment/orders` 的返回体）。
  *
  * 三种状态互斥、各有稳定 id（判据按 id 取，不按文案）：列表 / 空态 / 截断提示。
  * 空态文案只说**事实 + 下一步**（「没有全部完工的订单 ⇒ 报完最后一道工序就会出现在这里」），
  * 不催促、不责备（§31 P4）。
  */
-export function renderReadyOrders(payload) {
+export function renderReadyOrders(payload, openOrderId = null, previewHtml = '', noticeHtml = '') {
   const items = Array.isArray((payload == null ? void 0 : payload.items)) ? payload.items : []
   const count = items.length
   // issue #10071：出库判定不再只按「全部套已完工」，不再下这句结论。
@@ -384,6 +500,7 @@ export function renderReadyOrders(payload) {
   if (count === 0) {
     return `<section class="wh5-ready" id="wh5-ready-orders">
       ${countLine}
+      ${noticeHtml}
       <p class="wh5-ready-empty" id="wh5-ready-empty">暂无待出库订单：全部成品打包入库后，这一单会自动出现在这里</p>
       ${truncated}
     </section>`
@@ -393,16 +510,23 @@ export function renderReadyOrders(payload) {
     const sets = setsText(order)
     const logistics = [logisticsText(order), labelText((order == null ? void 0 : order.logistics_company))]
       .filter((part) => part !== SHIP_LABEL_MISSING).join(' · ') || SHIP_LABEL_MISSING
-    return `<li class="wh5-ready-row" id="wh5-ready-${index}">
+    const row = `<li class="wh5-ready-row" id="wh5-ready-${index}">
       <p class="wh5-ready-no" id="wh5-ready-no-${index}">${esc(no)}</p>
       <p class="wh5-ready-sub">收货人：${esc(labelText((order == null ? void 0 : order.customer_name)))}　电话：${esc(labelText((order == null ? void 0 : order.customer_phone)))}</p>
       <p class="wh5-ready-sub wh5-ready-addr">地址：${esc(labelText((order == null ? void 0 : order.customer_address)))}</p>
       <p class="wh5-ready-sub">${esc(logistics)}　${esc(sets)}</p>
       <button type="button" class="wh5-entry" id="wh5-label-${index}" data-label-order="${esc((_v3 => _v3 != null ? _v3 : '')((order == null ? void 0 : order.order_id)))}">出库单</button>
     </li>`
+    // issue #10311：预览紧贴选中行，不再堆到整个列表末尾。
+    const preview = openOrderId != null && previewHtml
+      && (order == null ? void 0 : order.order_id) === openOrderId
+      ? `<li class="wh5-ready-preview" id="wh5-ready-preview-item">${previewHtml}</li>`
+      : ''
+    return row + preview
   }).join('')
   return `<section class="wh5-ready" id="wh5-ready-orders">
     ${countLine}
+    ${noticeHtml}
     <ul class="wh5-ready-list">${rows}</ul>
     ${truncated}
   </section>`

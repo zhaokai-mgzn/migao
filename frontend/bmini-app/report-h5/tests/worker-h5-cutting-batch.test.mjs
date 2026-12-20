@@ -282,6 +282,7 @@ async function pageFor({ view = VIEW_ASSIGNED, receiptBody = receipt() } = {}) {
 }
 
 const posts = (f) => f.calls.filter((c) => c.method === 'POST')
+const postsOf = (f) => f.calls.filter((c) => c.method === 'POST')
 const inputHtml = (html) => html.match(/<input id="wh5-batch-input"[^>]*>/)?.[0] ?? ''
 /** 屏上**文字**（去标签）—— 「不印 undefined」这类判据必须对着文字判，不能对着属性名判。 */
 const textOf = (html) => html.replace(/<[^>]*>/g, ' ')
@@ -357,6 +358,67 @@ test('🔴 ② 裁剪 + 没有派工批次 ⇒ 输入框为空，报工按钮不
 })
 
 // ============================================================ ③ 填入 ⇒ 可点 + 请求体带 batch_no
+
+test('🔴 ③-b 网络失败（无 HTTP 答复、pending 仍在）后改批次 ⇒ 也不得从 pending 捞回旧键', async () => {
+  const doc = fakeDom()
+  let attempt = 0
+  const f = routeFetch({
+    '/api/worker/production/scan?': resolveOk(VIEW_ASSIGNED),
+    '/api/worker/production/scan/complete': () => {
+      attempt += 1
+      if (attempt === 1) throw new Error('Failed to fetch')
+      return receipt()
+    },
+  })
+  const app = bootPage({ doc, f })
+  try {
+    await scan(doc)
+    await doc.fire('wh5-report')
+    await doc.type('wh5-batch-input', 'PC-20261020-0098')
+    await doc.fire('wh5-report')
+    const posts = f.calls.filter((c) => c.method === 'POST')
+    assert.equal(posts.length, 2)
+    assert.notEqual(
+      posts[0].headers['X-Client-Request-Id'],
+      posts[1].headers['X-Client-Request-Id'],
+      '改批次后不能从 pending 回放旧键（否则新批次没记上，旧结果被当成成功）',
+    )
+    assert.equal(posts[1].body.batch_no, 'PC-20261020-0098')
+  } finally {
+    app.destroy()
+  }
+})
+
+test('🔴 ③-a 报工失败后改批次 ⇒ 重试必须换新幂等键（旧键回放会把新批次当成已成功）', async () => {
+  const doc = fakeDom()
+  let attempt = 0
+  const f = routeFetch({
+    '/api/worker/production/scan?': resolveOk(VIEW_ASSIGNED),
+    '/api/worker/production/scan/complete': () => {
+      attempt += 1
+      return attempt === 1
+        ? { status: 500, body: { success: false, error: { message: '服务端开小差' } } }
+        : receipt()
+    },
+  })
+  const app = bootPage({ doc, f })
+  try {
+    await scan(doc)
+    await doc.fire('wh5-report')
+    await doc.type('wh5-batch-input', 'PC-20261020-0099')
+    await doc.fire('wh5-report')
+    const posts = postsOf(f)
+    assert.equal(posts.length, 2)
+    assert.notEqual(
+      posts[0].headers['X-Client-Request-Id'],
+      posts[1].headers['X-Client-Request-Id'],
+      '改了批次 = 新的一笔输入 ⇒ 不得复用旧幂等键（否则服务端回放旧批次结果，新批次没记上）',
+    )
+    assert.equal(posts[1].body.batch_no, 'PC-20261020-0099')
+  } finally {
+    app.destroy()
+  }
+})
 
 test('🔴 ③ 填入批次 ⇒ 按钮可用（**就地**更新、输入框实例不变）+ 提交体**含** `batch_no`', async () => {
   const { doc, f, app } = await pageFor({ view: VIEW_UNASSIGNED })

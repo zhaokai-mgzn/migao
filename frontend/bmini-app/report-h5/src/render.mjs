@@ -28,6 +28,8 @@ import { operationDisplayName } from './shared/operation-display.mjs'
 // 本部位生产信息（母单 #6901）的标签 / 单位 / 格式化走**唯一一份**（`position-spec.mjs`）——
 // 与机台屏（`machine.mjs`）共用；本文件**不**再写第二份标签表（那正是本单要治的形态）。
 import { specRows } from './position-spec.mjs'
+// 成品入库标签底部居中的二维码（内容 = 服务端 label.qr_value，与水洗唛同码）。
+import { qrSvg } from './qr.mjs'
 
 /** 初始态：未登录。 */
 export function initialState() {
@@ -44,6 +46,8 @@ export function initialState() {
     // 租户口径（issue #6564）：企业编码 —— 初值来自 URL 的 `?tenant_code=`（短链 302 带上），
     // 仍是普通可编辑输入框（打印的码可能没带、也可能看错）
     enterpriseCode: '',
+    // issue #10314：登录失败后不要清掉工人刚输入的企业编码 / 工号（PIN 仍清空）
+    loginWorkerNo: '',
     // 工人端页面权限（V141 母单 #5161）：`null` = **还没读到**（fail-open 的初值，见 `effectivePages`）
     pages: null,
     pagesUnread: false,
@@ -349,6 +353,15 @@ function pageNoticeBanner(state) {
   return ''
 }
 
+/** 改批次 / 改报工三态 = 这一笔的输入变了 ⇒ 丢掉旧幂等键（同输入重试才复用）。 */
+function withoutRequestId(view) {
+  if (!view) return view
+  const { __requestId: _requestId, ...rest } = view
+  // 同时禁止 submitReport 再从 localStorage 的 pending 里捞回旧键：
+  // 网络失败时 pending 还在，仅删 view 上的键不够（会按同一 token 回放旧输入的结果）。
+  return { ...rest, __requestIdDropped: true }
+}
+
 /**
  * 状态转移（纯函数）。
  *
@@ -382,7 +395,8 @@ export function reduce(state, action) {
         pagesUnread: action.pagesUnread === true,
       }
     case 'logout':
-      return { ...initialState() }
+      // 登录失败 / 登出：保留企业编码与工号（下一个人不用重抄），PIN 不落盘。
+      return { ...initialState(), enterpriseCode: state.enterpriseCode || '', loginWorkerNo: state.loginWorkerNo || '' }
     case 'resolved': {
       const view = action.view
       // 🔴 旧码降级 ⇒ 强制选套/选部位（needs_selection 非空）
@@ -449,12 +463,12 @@ export function reduce(state, action) {
     // 放 view 上的好处：`resolved` / `completed` 天然把它换掉 / 丢掉 ⇒ 不必额外写"复位"分支，
     // 「不把报废悄悄留给下一笔」是状态机自己保证的，不靠人记得清。
     case 'workType':
-      return { ...state, view: { ...((state.view != null ? state.view : {})), work_type: normalizeWorkType(action.workType) } }
+      return { ...state, view: withoutRequestId({ ...((state.view != null ? state.view : {})), work_type: normalizeWorkType(action.workType) }) }
     // 裁剪批次输入（issue #7647）：**纯状态**动作（不发请求）+ 由装配层**就地**同步按钮禁用态 ——
     // 刻意**不**走整页重渲染：那会重建输入框 ⇒ 焦点丢失、光标跳走（现场表现为「批次打不进字」）。
     // `null` = 回到「没动过输入框」（预填重新取服务端的派工批次）。
     case 'batch':
-      return { ...state, batchNo: action.batchNo === null ? null : String((action.batchNo != null ? action.batchNo : '')) }
+      return { ...state, batchNo: action.batchNo === null ? null : String((action.batchNo != null ? action.batchNo : '')), view: withoutRequestId(state.view) }
     // ── 质检（issue #7162）：读最新判定 / 录判定（生成质检单） ──
     // 🔴 「未检 ≠ 合格」：无记录 ⇒ latest=null，界面写「未检」，不折成「合格」。
     case 'qualityLoading':
@@ -999,7 +1013,7 @@ function loginView(state) {
     ${employeeEntry(state)}
     ${state.error ? `<p class="wh5-error" id="wh5-error">${esc(state.error)}</p>` : ''}
     <label class="wh5-label">企业编码（向商家索取）<input id="wh5-enterprise-code" class="wh5-input" inputmode="text" autocomplete="organization" value="${esc((state.enterpriseCode != null ? state.enterpriseCode : ''))}" /></label>
-    <label class="wh5-label">工号<input id="wh5-worker-no" class="wh5-input" inputmode="text" autocomplete="username" /></label>
+    <label class="wh5-label">工号<input id="wh5-worker-no" class="wh5-input" inputmode="text" autocomplete="username" value="${esc((state.loginWorkerNo != null ? state.loginWorkerNo : ''))}" /></label>
     <label class="wh5-label">PIN<input id="wh5-pin" class="wh5-input" type="password" inputmode="numeric" autocomplete="current-password" /></label>
     <button id="wh5-login" class="wh5-primary" type="button">登 录</button>
   </section>`
@@ -1497,15 +1511,15 @@ function mainView(state) {
     <div class="wh5-op" id="wh5-operation">${esc(operationDisplayName(op))}</div>
     <div class="wh5-qty" id="wh5-qty">应做 ${fmtQty(op.qty)} ${esc((op.unit != null ? op.unit : ''))}</div>
     ${batchBlock(state, v)}
-    ${currentSpecBlock(v)}
+    ${picker}
     ${v.completed === true ? '<p class="wh5-done" id="wh5-completed">本套工序都已报工</p>' : ''}
     ${state.notice ? `<p class="wh5-notice" id="wh5-notice">${esc(state.notice)}</p>` : ''}
     ${state.error ? `<p class="wh5-error" id="wh5-error">${esc(state.error)}</p>` : ''}
-    ${picker}
+    ${reportButton(state, v)}
+    ${currentSpecBlock(v)}
     ${qualityBlock(state, v)}
     ${reworkBlock(state, v)}
     ${qualityOnlyNote(state, v)}
-    ${reportButton(state, v)}
     ${overviewView(v, (_v26 => _v26 != null ? _v26 : null)((v.position == null ? void 0 : v.position.order_item_id)))}
     ${cutPlanView(v)}
   </section>`
@@ -1700,8 +1714,12 @@ export function washLabelSheet(w) {
   const rows = (Array.isArray(label.rows) ? label.rows : []).map((row) => (
     `<div class="wh5-fl-row"><span class="wh5-fl-k">${esc(row.label)}</span><span class="wh5-fl-v">${esc(row.value)}</span></div>`
   )).join('')
+  const qrValue = label.qr_value == null ? '' : String(label.qr_value).trim()
+  const qr = qrValue === ''
+    ? ''
+    : `<div class="wh5-fl-qr">${qrSvg(qrValue)}</div>`
   return `<section id="wh5-wash-label-sheet" class="wh5-finished-label wh5-label-sheet" data-print-root aria-hidden="true">
-    <div class="wh5-fl-rows">${rows}</div>
+    <div class="wh5-fl-rows">${rows}</div>${qr}
   </section>`
 }
 
