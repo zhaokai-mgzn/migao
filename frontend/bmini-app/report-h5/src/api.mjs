@@ -228,11 +228,20 @@ export function createApi(opts = {}) {
    * 其余失败 ⇒ 带服务端 `error.message` 的普通 Error（页面直接显示给工人）。
    */
   async function request(path, { method = 'GET', body, extraHeaders, credentials = false } = {}) {
-    const res = await fetchImpl(`${baseUrl}${path}`, {
-      method,
-      headers: headers(extraHeaders),
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
+    let res
+    try {
+      res = await fetchImpl(`${baseUrl}${path}`, {
+        method,
+        headers: headers(extraHeaders),
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+    } catch (cause) {
+      // 断网 / DNS / 连接被拒：fetch 抛的是 TypeError('Failed to fetch') 这类英文技术串，
+      // 工人看不懂。统一转人话；技术原因留在 cause 供排障。
+      const err = new Error('网络连不上，请检查网络后再试')
+      err.cause = cause
+      throw err
+    }
     let payload = null
     try {
       payload = await res.json()
