@@ -14,6 +14,12 @@ import RemarkPopover from './RemarkPopover'
 // 行内快捷发货录入区（issue #8013）：展开在该行**下方**，不跳页、不用遮罩模态
 import InlineShipForm from './InlineShipForm'
 import { printDocTypeLabel } from '@/lib/print-doc'
+import {
+  DEFAULT_ORDER_COLUMN_PREFS,
+  visibleOrderColumnKeys,
+  type OrderColumnKey,
+  type OrderColumnPrefs,
+} from './order-columns'
 
 /**
  * #1289: 获取备注列触发器的预览文本。
@@ -95,6 +101,11 @@ export interface OrderTableProps {
    * 计数「共 — 条」（不可知）+ 表体「暂无数据」（没有数据）+ 横幅「读失败」。
    */
   emptyText?: string
+  /**
+   * 列顺序 / 显隐（issue #10303）。缺省 = 默认列序（含全部 14 列，收货人信息在第 3 列）。
+   * 订单ID / 状态 / 操作三列固定，由 `visibleOrderColumnKeys` 归一化保证。
+   */
+  columnPrefs?: OrderColumnPrefs
 }
 
 function formatNumber(value: number | undefined): string {
@@ -156,7 +167,15 @@ export default function OrderTable({
   onConfirmPayment,
   onConfirmReceive,
   emptyText = '暂无数据',
+  columnPrefs,
 }: OrderTableProps) {
+  // 可见列（顺序 + 显隐）是表头 / 数据格 / 空态 colSpan 的唯一来源（issue #10303）。
+  // 订单ID / 状态固定在首、操作固定在末（归一化保证），只有中间列参与自定义。
+  const visibleColumnKeys = visibleOrderColumnKeys(columnPrefs ?? DEFAULT_ORDER_COLUMN_PREFS)
+  const visibleColumnCount = visibleColumnKeys.length
+  const middleColumnKeys = visibleColumnKeys.filter(
+    (key) => key !== 'orderNo' && key !== 'status' && key !== 'actions',
+  )
   /**
    * 焦点归位（issue #8027）：行内录入区**收起**后，把焦点还给触发它的那个「发货」按钮。
    *
@@ -302,40 +321,10 @@ export default function OrderTable({
                 ⚠️ 只改**顺序**，列**集合与数据口径一字未动**（判据 =
                 tests/e2e/specs/orders/key-columns-reachability.spec.ts 的列集合冻结断言）。 */}
             <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">状态</th>
-            {/* 加急 / 到货日（issue #5177）：列表面就能看出哪些单要插队、承诺哪天到。
-                🔴 显示的是**服务端值**（`isUrgent` 缺省即库列默认 FALSE）—— 不写死客户端默认。 */}
-            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">加急</th>
-            {/* 打印（issue #7902）：**这单打过没有**是列表要回答的问题（与状态/加急同属决策列）。
-                只读服务端按 print_logs 汇总的读数：已打印 ⇒ 勾 + 最近时间（悬浮显示次数与打过的单据）；
-                从未打印 ⇒ 灰字「未打印」。🔴 不用前端本地状态冒充 —— 换台电脑打过的纸也看得见。 */}
-            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">打印</th>
-            <th className="sticky top-0 z-10 bg-neutral-50 pl-0 pr-4 py-2 font-medium whitespace-nowrap">采购商品</th>
-            {/* 采购明细（issue #7138）：**表头必须与数据格共用同一宽度下限**。
-                改前表头没有 `min-w`、也不 nowrap，而这列的表头是全表**唯一**会换行的格 ——
-                `table-layout: auto` 在有数据时靠数据格的 `min-w-[280px]` 撑住，**空数据态**
-                （tbody 只有一条 `colSpan=14` 的空态行）时没有这个约束 ⇒ 列被压到 min-content
-                = 一个汉字宽 ⇒ 表头竖排、整行塌掉（用户 2026-10-17 截图）。 */}
-            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium min-w-[280px] whitespace-nowrap">
-              <div className="flex flex-col">
-                <span>采购明细</span>
-                <span className="text-xs font-normal text-neutral-400">(名称:单价×数量+加工费)</span>
-              </div>
-            </th>
-            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium text-right whitespace-nowrap">累计金额(元)</th>
-            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium text-right whitespace-nowrap">实收款(元)</th>
-            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">收货人信息</th>
-            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">
-              <span className="inline-flex items-center gap-1">
-                下单时间
-                <ArrowDown className="w-3.5 h-3.5 text-neutral-400" />
-              </span>
-            </th>
-            {/* 制单人（issue #5835）：建单的 B 端操作者（`orders.created_by_name` 快照）。
-                🔴 缺值渲染「—」—— 存量单 / 内部服务占位 / C 端自助下单从未采集过这个事实，
-                **不留空**（「没采集」也是一条要看得见的读数）。 */}
-            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">制单人</th>
-            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">到货日</th>
-            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">备注</th>
+            {/* 中间列（收货人信息 / 加急 / 打印 / 采购商品 / 采购明细 / 金额 / 下单时间 / 制单人 /
+                到货日 / 备注）：顺序与显隐来自列偏好（issue #10303），表头与数据格同源。
+                固定列（订单ID / 状态 / 操作）不参与自定义。各列口径注释随渲染函数保留在文件下方。 */}
+            {middleColumnKeys.map((key) => renderOrderColumnHeader(key))}
             {/* 操作（issue #6717）：**右缘冻结** —— 改前本列表头 left = 1929（容器右缘 2181），
                 宽表一律溢出 ⇒ 行操作（查看/备注/发货/处理退款…）够不到。
                 `sticky right-0` + **不透明背景**（表头取 50 灰阶，与既有一致；数据格用
@@ -349,13 +338,13 @@ export default function OrderTable({
         <tbody>
           {loading ? (
             <tr>
-              <td colSpan={14} className="px-4 py-16 text-center text-neutral-400">
+              <td colSpan={visibleColumnCount} className="px-4 py-16 text-center text-neutral-400">
                 加载中…
               </td>
             </tr>
           ) : orders.length === 0 ? (
             <tr>
-              <td data-testid="orders-empty" colSpan={14} className="px-4 py-16 text-center text-neutral-400">
+              <td data-testid="orders-empty" colSpan={visibleColumnCount} className="px-4 py-16 text-center text-neutral-400">
                 {/* 🔴 issue #6733：`emptyText` 由页面传入 —— 读失败时传空串（别把「读不到」说成「没有订单」）。 */}
                 {emptyText}
               </td>
@@ -403,130 +392,8 @@ export default function OrderTable({
                     <OrderStatusBadge status={order.status} voided={!!order.voidedAt} />
                   </td>
 
-                  {/* 加急（issue #5177 / #6717：订单级真值，与售后工单的 priority **零联动**）
-                      issue #8011：非加急 ⇒ **空单元格**（不再逐行印「不加急」—— 同屏零信息量重复，
-                      §31 P2）；加急 ⇒ 醒目徽标（同字号灰字扫视读不出来）。
-                      🔴 取值口径仍走 `urgentBadgeText`（唯一真值源，PR-079）—— 只改**渲染条件**，
-                      不改取值；「缺省 = 不加急」的语义因此一字未动。 */}
-                  <td className="px-4 py-1 whitespace-nowrap" data-testid={`order-urgent-${order.id}`}>
-                    {isUrgentFlag(order) && <Badge variant="warning">{urgentBadgeText(order)}</Badge>}
-                  </td>
-
-                  {/* 打印状态（issue #7902） */}
-                  <td className="px-4 py-1 whitespace-nowrap" data-testid={`order-printed-${order.id}`}>
-                    {order.printedAt ? (
-                      <span
-                        className="inline-flex items-center gap-1 text-neutral-700"
-                        title={printStatusTitle(order)}
-                      >
-                        <Check className="h-3.5 w-3.5 text-emerald-600" />
-                        已打印
-                        <span className="text-xs text-neutral-500">
-                          {formatPrintedAt(order.printedAt)}
-                        </span>
-                      </span>
-                    ) : (
-                      <span className="text-xs text-neutral-400">未打印</span>
-                    )}
-                  </td>
-
-                  {/* 采购商品（与「采购明细」同源：N 条明细 ⇒ N 组「名称 + 货号」；
-                      issue #4908：改前只渲染 items[0] ⇒ 多商品订单其余商品在列表上完全不可见） */}
-                  <td className="pl-0 pr-4 py-1 min-w-[160px]">
-                    {order.items?.length ? (
-                      <div
-                        className="flex max-w-[360px] flex-nowrap items-center gap-2 overflow-hidden whitespace-nowrap"
-                        title={order.items
-                          .map((item) => `${item.productName}（货号 ${item.productCode || '-'}）`)
-                          .join('\n')}
-                      >
-                        {order.items.map((item, itemIdx) => (
-                          // 行主键优先（issue #6883 起后端下发 `order_items.id`）；历史响应缺 id ⇒ 退回「订单 + 序号」
-                          <span
-                            key={item.id ?? `${order.id}-product-${itemIdx}`}
-                            className="inline-flex shrink-0 items-center gap-1"
-                          >
-                            <span className="text-neutral-900 font-medium">{item.productName}</span>
-                            <span className="text-xs text-neutral-500">货号 {item.productCode || '-'}</span>
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-neutral-400">暂无数据</span>
-                    )}
-                  </td>
-
-                  {/* 采购明细（名称 : 规格 : 单价 : 数量 : 加工费） */}
-                  <td className="px-4 py-1 min-w-[280px]">
-                    {order.items?.length || order.processingItems?.length ? (
-                      <div
-                        className="max-w-[360px] truncate text-xs text-neutral-700"
-                        title={order.items
-                          ?.map((item) => {
-                            const fee = processingFeeOf(item.processingInfo)
-                            return `${item.productName || item.productCode || '-'}: ${formatYuan(item.unitPrice)} × ${formatNumber(item.quantity)}米 = ${formatYuan(getItemAmount(item))}${fee > 0 ? ` + 加工费${formatYuan(fee)}` : ''}`
-                          })
-                          .join('\n')}
-                      >
-                        {order.items
-                          ?.map((item) => {
-                            const fee = processingFeeOf(item.processingInfo)
-                            return `${item.productName || item.productCode || '-'}: ${formatYuan(item.unitPrice)} × ${formatNumber(item.quantity)}米 = ${formatYuan(getItemAmount(item))}${fee > 0 ? ` + 加工费${formatYuan(fee)}` : ''}`
-                          })
-                          .join('；')}
-                      </div>
-                    ) : (
-                      <span className="text-neutral-400">暂无数据</span>
-                    )}
-                  </td>
-
-                  {/* 累计金额 */}
-                  <td className="px-4 py-1 text-right font-mono text-neutral-900 whitespace-nowrap">
-                    {formatNumber(order.totalAmount)}
-                  </td>
-
-                  {/* 实收款 */}
-                  <td className="px-4 py-1 text-right font-mono text-neutral-900 whitespace-nowrap">
-                    {formatNumber(order.actualAmount)}
-                  </td>
-
-                  {/* 收货人信息 */}
-                  <td className="px-4 py-1 min-w-[200px] max-w-[320px]">
-                    <div
-                      className="truncate text-neutral-700"
-                      title={`姓名：${order.customerName || '-'} 电话：${order.customerPhone || '-'} 地址：${order.customerAddress || '-'}`}
-                    >
-                      姓名：{order.customerName || '-'}{' '}电话：{order.customerPhone || '-'}{' '}地址：{order.customerAddress || '-'}
-                    </div>
-                  </td>
-
-                  {/* 下单时间 */}
-                  <td className="px-4 py-1 whitespace-nowrap">
-                    <DateTimeCell value={order.createdAt} />
-                  </td>
-
-                  {/* 制单人（issue #5835）：`null` = 未采集 ⇒ 渲染「—」（不静默留空） */}
-                  <td className="px-4 py-1 whitespace-nowrap text-neutral-700" data-testid={`order-creator-${order.id}`}>
-                    {order.createdByName || <span className="text-xs text-neutral-400">—</span>}
-                  </td>
-
-                  {/* 到货日（issue #5177）：`null` = 未指定（不猜、不写死默认） */}
-                  <td className="px-4 py-1 whitespace-nowrap text-neutral-700" data-testid={`order-delivery-${order.id}`}>
-                    {order.requiredDeliveryDate || <span className="text-xs text-neutral-400">未指定</span>}
-                  </td>
-
-                  {/* 备注预览 — #1289: 同时检查 remark 字符串和 remarks[] 数组 */}
-                  <td className="px-4 py-1 min-w-[100px] max-w-[160px]">
-                    <RemarkPopover remark={order.remark} remarks={order.remarks}>
-                      {order.remark || (order.remarks && order.remarks.length > 0) ? (
-                        <span className="text-xs text-neutral-500 truncate block">
-                          💬 {getRemarkPreview(order)}
-                        </span>
-                      ) : (
-                        <span className="text-xs text-neutral-300">-</span>
-                      )}
-                    </RemarkPopover>
-                  </td>
+                  {/* 中间列（顺序 / 显隐与表头同源 —— issue #10303） */}
+                  {middleColumnKeys.map((key) => renderOrderColumnCell(key, order))}
 
                   {/* 操作（issue #6717）：右缘冻结。`border-l` 与表头同位置，滚动时与左侧内容之间有分隔。
                       issue #6729（**#6717 的回归修复**）：原来写 `bg-inherit`，横滚时下层列的内容
@@ -550,7 +417,7 @@ export default function OrderTable({
                     data-testid={`ship-inline-row-${order.id}`}
                     className="border-b border-neutral-100 bg-neutral-50/60"
                   >
-                    <td colSpan={14} className="px-4 py-4">
+                    <td colSpan={visibleColumnCount} className="px-4 py-4">
                       <InlineShipForm
                         order={order}
                         onClose={() => onToggleShip?.(order)}
@@ -567,4 +434,257 @@ export default function OrderTable({
       </table>
     </div>
   )
+}
+
+/**
+ * 中间列的**表头**（issue #10303）：列序 / 显隐由 `columnPrefs` 决定，固定列（订单ID / 状态 / 操作）
+ * 不进这里 —— 它们保持静态渲染（首两列 / 末列）。
+ * 各列的表头口径注释随函数保留（issue #5177 加急、#7138 采购明细宽度契约、#7902 打印…）。
+ */
+function renderOrderColumnHeader(key: OrderColumnKey) {
+  switch (key) {
+    case 'customer':
+      return (
+        <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">
+          收货人信息
+        </th>
+      )
+    case 'urgent':
+      // 加急 / 到货日（issue #5177）：列表面就能看出哪些单要插队、承诺哪天到。
+      // 🔴 显示的是**服务端值**（`isUrgent` 缺省即库列默认 FALSE）—— 不写死客户端默认。
+      return (
+        <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">
+          加急
+        </th>
+      )
+    case 'print':
+      // 打印（issue #7902）：**这单打过没有**是列表要回答的问题（与状态/加急同属决策列）。
+      // 只读服务端按 print_logs 汇总的读数：已打印 ⇒ 勾 + 最近时间（悬浮显示次数与打过的单据）；
+      // 从未打印 ⇒ 灰字「未打印」。🔴 不用前端本地状态冒充 —— 换台电脑打过的纸也看得见。
+      return (
+        <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">
+          打印
+        </th>
+      )
+    case 'products':
+      return (
+        <th key={key} className="sticky top-0 z-10 bg-neutral-50 pl-0 pr-4 py-2 font-medium whitespace-nowrap">
+          采购商品
+        </th>
+      )
+    case 'items':
+      // 采购明细（issue #7138）：**表头必须与数据格共用同一宽度下限**。
+      // 改前表头没有 `min-w`、也不 nowrap，而这列的表头是全表**唯一**会换行的格 ——
+      // `table-layout: auto` 在有数据时靠数据格的 `min-w-[280px]` 撑住，**空数据态**
+      // （tbody 只有一条 colSpan 空态行）时没有这个约束 ⇒ 列被压到 min-content
+      // = 一个汉字宽 ⇒ 表头竖排、整行塌掉（用户 2026-10-17 截图）。
+      return (
+        <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium min-w-[280px] whitespace-nowrap">
+          <div className="flex flex-col">
+            <span>采购明细</span>
+            <span className="text-xs font-normal text-neutral-400">(名称:单价×数量+加工费)</span>
+          </div>
+        </th>
+      )
+    case 'totalAmount':
+      return (
+        <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium text-right whitespace-nowrap">
+          累计金额(元)
+        </th>
+      )
+    case 'actualAmount':
+      return (
+        <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium text-right whitespace-nowrap">
+          实收款(元)
+        </th>
+      )
+    case 'createdAt':
+      return (
+        <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">
+          <span className="inline-flex items-center gap-1">
+            下单时间
+            <ArrowDown className="w-3.5 h-3.5 text-neutral-400" />
+          </span>
+        </th>
+      )
+    case 'creator':
+      // 制单人（issue #5835）：建单的 B 端操作者（`orders.created_by_name` 快照）。
+      // 🔴 缺值渲染「—」—— 存量单 / 内部服务占位 / C 端自助下单从未采集过这个事实，
+      // **不留空**（「没采集」也是一条要看得见的读数）。
+      return (
+        <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">
+          制单人
+        </th>
+      )
+    case 'deliveryDate':
+      return (
+        <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">
+          到货日
+        </th>
+      )
+    case 'remark':
+      return (
+        <th key={key} className="sticky top-0 z-10 bg-neutral-50 px-4 py-2 font-medium whitespace-nowrap">
+          备注
+        </th>
+      )
+    default:
+      return null
+  }
+}
+
+/**
+ * 中间列的**数据格**（issue #10303）：与 `renderOrderColumnHeader` 同序；显示值 / 交互口径一字未动。
+ */
+function renderOrderColumnCell(key: OrderColumnKey, order: OrderBrief) {
+  switch (key) {
+    case 'customer':
+      return (
+        <td key={key} className="px-4 py-1 min-w-[200px] max-w-[320px]" data-testid={`order-customer-${order.id}`}>
+          <div
+            className="truncate text-neutral-700"
+            title={`姓名：${order.customerName || '-'} 电话：${order.customerPhone || '-'} 地址：${order.customerAddress || '-'}`}
+          >
+            姓名：{order.customerName || '-'}{' '}电话：{order.customerPhone || '-'}{' '}地址：{order.customerAddress || '-'}
+          </div>
+        </td>
+      )
+    case 'urgent':
+      // 加急（issue #5177 / #6717：订单级真值，与售后工单的 priority **零联动**）
+      // issue #8011：非加急 ⇒ **空单元格**（不再逐行印「不加急」—— 同屏零信息量重复，
+      // §31 P2）；加急 ⇒ 醒目徽标（同字号灰字扫视读不出来）。
+      // 🔴 取值口径仍走 `urgentBadgeText`（唯一真值源，PR-079）—— 只改**渲染条件**，
+      // 不改取值；「缺省 = 不加急」的语义因此一字未动。
+      return (
+        <td key={key} className="px-4 py-1 whitespace-nowrap" data-testid={`order-urgent-${order.id}`}>
+          {isUrgentFlag(order) && <Badge variant="warning">{urgentBadgeText(order)}</Badge>}
+        </td>
+      )
+    case 'print':
+      // 打印状态（issue #7902）
+      return (
+        <td key={key} className="px-4 py-1 whitespace-nowrap" data-testid={`order-printed-${order.id}`}>
+          {order.printedAt ? (
+            <span
+              className="inline-flex items-center gap-1 text-neutral-700"
+              title={printStatusTitle(order)}
+            >
+              <Check className="h-3.5 w-3.5 text-emerald-600" />
+              已打印
+              <span className="text-xs text-neutral-500">
+                {formatPrintedAt(order.printedAt)}
+              </span>
+            </span>
+          ) : (
+            <span className="text-xs text-neutral-400">未打印</span>
+          )}
+        </td>
+      )
+    case 'products':
+      // 采购商品（与「采购明细」同源：N 条明细 ⇒ N 组「名称 + 货号」；
+      // issue #4908：改前只渲染 items[0] ⇒ 多商品订单其余商品在列表上完全不可见）
+      return (
+        <td key={key} className="pl-0 pr-4 py-1 min-w-[160px]">
+          {order.items?.length ? (
+            <div
+              className="flex max-w-[360px] flex-nowrap items-center gap-2 overflow-hidden whitespace-nowrap"
+              title={order.items
+                .map((item) => `${item.productName}（货号 ${item.productCode || '-'}）`)
+                .join('\n')}
+            >
+              {order.items.map((item, itemIdx) => (
+                // 行主键优先（issue #6883 起后端下发 `order_items.id`）；历史响应缺 id ⇒ 退回「订单 + 序号」
+                <span
+                  key={item.id ?? `${order.id}-product-${itemIdx}`}
+                  className="inline-flex shrink-0 items-center gap-1"
+                >
+                  <span className="text-neutral-900 font-medium">{item.productName}</span>
+                  <span className="text-xs text-neutral-500">货号 {item.productCode || '-'}</span>
+                </span>
+              ))}
+            </div>
+          ) : (
+            <span className="text-neutral-400">暂无数据</span>
+          )}
+        </td>
+      )
+    case 'items':
+      // 采购明细（名称 : 规格 : 单价 : 数量 : 加工费）
+      return (
+        <td key={key} className="px-4 py-1 min-w-[280px]">
+          {order.items?.length || order.processingItems?.length ? (
+            <div
+              className="max-w-[360px] truncate text-xs text-neutral-700"
+              title={order.items
+                ?.map((item) => {
+                  const fee = processingFeeOf(item.processingInfo)
+                  return `${item.productName || item.productCode || '-'}: ${formatYuan(item.unitPrice)} × ${formatNumber(item.quantity)}米 = ${formatYuan(getItemAmount(item))}${fee > 0 ? ` + 加工费${formatYuan(fee)}` : ''}`
+                })
+                .join('\n')}
+            >
+              {order.items
+                ?.map((item) => {
+                  const fee = processingFeeOf(item.processingInfo)
+                  return `${item.productName || item.productCode || '-'}: ${formatYuan(item.unitPrice)} × ${formatNumber(item.quantity)}米 = ${formatYuan(getItemAmount(item))}${fee > 0 ? ` + 加工费${formatYuan(fee)}` : ''}`
+                })
+                .join('；')}
+            </div>
+          ) : (
+            <span className="text-neutral-400">暂无数据</span>
+          )}
+        </td>
+      )
+    case 'totalAmount':
+      // 累计金额
+      return (
+        <td key={key} className="px-4 py-1 text-right font-mono text-neutral-900 whitespace-nowrap">
+          {formatNumber(order.totalAmount)}
+        </td>
+      )
+    case 'actualAmount':
+      // 实收款
+      return (
+        <td key={key} className="px-4 py-1 text-right font-mono text-neutral-900 whitespace-nowrap">
+          {formatNumber(order.actualAmount)}
+        </td>
+      )
+    case 'createdAt':
+      // 下单时间
+      return (
+        <td key={key} className="px-4 py-1 whitespace-nowrap">
+          <DateTimeCell value={order.createdAt} />
+        </td>
+      )
+    case 'creator':
+      // 制单人（issue #5835）：`null` = 未采集 ⇒ 渲染「—」（不静默留空）
+      return (
+        <td key={key} className="px-4 py-1 whitespace-nowrap text-neutral-700" data-testid={`order-creator-${order.id}`}>
+          {order.createdByName || <span className="text-xs text-neutral-400">—</span>}
+        </td>
+      )
+    case 'deliveryDate':
+      // 到货日（issue #5177）：`null` = 未指定（不猜、不写死默认）
+      return (
+        <td key={key} className="px-4 py-1 whitespace-nowrap text-neutral-700" data-testid={`order-delivery-${order.id}`}>
+          {order.requiredDeliveryDate || <span className="text-xs text-neutral-400">未指定</span>}
+        </td>
+      )
+    case 'remark':
+      // 备注预览 — #1289: 同时检查 remark 字符串和 remarks[] 数组
+      return (
+        <td key={key} className="px-4 py-1 min-w-[100px] max-w-[160px]">
+          <RemarkPopover remark={order.remark} remarks={order.remarks}>
+            {order.remark || (order.remarks && order.remarks.length > 0) ? (
+              <span className="text-xs text-neutral-500 truncate block">
+                💬 {getRemarkPreview(order)}
+              </span>
+            ) : (
+              <span className="text-xs text-neutral-300">-</span>
+            )}
+          </RemarkPopover>
+        </td>
+      )
+    default:
+      return null
+  }
 }
