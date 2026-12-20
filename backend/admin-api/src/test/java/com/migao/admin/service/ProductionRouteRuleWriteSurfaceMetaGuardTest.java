@@ -70,7 +70,7 @@ class ProductionRouteRuleWriteSurfaceMetaGuardTest {
     private static final String GUARD_CALL = "unresolvedOperationReason(";
 
     /** 判据 3 核的**唯一**解析实现（写面不得另造第二份「理论变体名」）。 */
-    private static final String SINGLE_RESOLVER = "variantNameOf(";
+    private static final String SINGLE_RESOLVER = "compatibleVariantNameOf(";
 
     /** 写面台账（**冻结**：新增写面必须登记并写理由；空转条目由判据 2 抓）。 */
     private static final Map<String, String> REGISTRY = registry();

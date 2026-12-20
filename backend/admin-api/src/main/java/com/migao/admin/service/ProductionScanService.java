@@ -830,7 +830,7 @@ public class ProductionScanService {
      *
      * <p>🔴 2026-12-17（issue #10022，用户逐字「另外这个报工页面需要把所有工序都展示出来」）：
      * {@code positions[].operations[]} **不再**按工人绑定工序收窄 —— 工人要看得到整套还有哪几道；
-     * 「我的工序」标记由端侧按随响应下发的 {@code worker_operations} 打。
+     * 「我的报工」标记由端侧按随响应下发的 {@code worker_operations} 打（issue #10258 文案）。
      * 这**反转**了 2026-10-28 的 #7965（「绑定工人只摆他那道」），以用户新裁定为准。</p>
      *
      * <p>{@code cut_plan}（给裁床的「裁多长 × 几片」）仍只在**绑的就是裁剪**时下发（#7965 这一段

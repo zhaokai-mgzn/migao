@@ -207,8 +207,8 @@ class ProcessingOrderRouteCharacterizationTest {
         lenient().when(productionOperationQueryService.defaultCraft(TENANT)).thenReturn("韩褶");
         lenient().when(productionOperationQueryService.normalizeOperationName(anyString()))
                 .thenAnswer(inv -> RoutingModelFixture.logicalName(inv.getArgument(0)));
-        lenient().when(productionOperationQueryService.variantNameOf(anyString(), any(), any()))
-                .thenAnswer(inv -> RoutingModelFixture.variantNameOf(
+        lenient().when(productionOperationQueryService.compatibleVariantNameOf(anyString(), any(), any()))
+                .thenAnswer(inv -> RoutingModelFixture.compatibleVariantNameOf(
                         inv.getArgument(0), inv.getArgument(1), inv.getArgument(2)));
     }
 

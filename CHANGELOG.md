@@ -6,12 +6,26 @@
 - 修「点击提交库存没有反应」：根因是提交前确认框的取消按钮文案 `再检查一下`（5 个汉字）超出 Taro H5 / 微信的 4 汉字上限，`showModal` 直接 reject 且页面未处理 ⇒ 静默不提交。改用共享 `confirmActionResult`（按钮文案「确认 / 取消」），区分取消 / 弹窗失联 / 提交失败，失败在面板内给出可见提示；实盘校验、幂等键、回执四数、列表余量回写语义不变。
 - 判据：`frontend/bmini-app/tests/worker-stock-page.test.tsx`（面板 DOM 位置 / 确认框文案限长 / Promise reject 可见错误）、新增类级守卫 `frontend/bmini-app/tests/modal-label-limit-guard.test.ts`（所有 Taro showModal 按钮文案按 Taro H5 口径限长）。
 
+### 库存明细列表一屏自适应（Batch 9）：流水/批次两视图 + 1440×900 至少 10 行（2026-12-20，issue #10254）
+
+- 库存明细 `/stock-ledger` 接入整屏高度链：页头、视图切换、筛选固定在首屏；库存流水与批次余量两个表格数据区内部滚动并保持表头吸顶，分页与批次说明固定可见。
+- 继续沿用 1440×900 至少 10 行的密度口径：两个视图 20 行 fixture 完整可见 ≥10 行，1920×1080 展示更多；1440×700 保持一屏框架与内部滚动。
+- 既有商品搜索/候选点选、业务单据号/批次关键字查询、重置、分页、加载/失败/空态与批次剩余米数口径不变；不改接口、权限与全局字号 token。
+- 判据：`tests/e2e/specs/quality/stock-ledger-onescreen.spec.ts`（UI-176）；现有单测 22 passed、既有批次几何 E2E 6 passed；生产发布由用户执行，本会话不触发 release。
+
 ### 列表行高收紧，订单/商品/客户/员工/工人 1440×900 至少可见 10 行（2026-12-20，issue #10248）
 
 - 共享列表表格的行内边距收紧；订单表单独收紧行高，采购商品、采购明细、收货人信息改为单行展示（完整信息保留在标题/详情中），员工权限徽标不再换行。
 - 1440×900 下订单、商品、客户、员工、工人档案列表完整可见行达到至少 10 行；1440×700 仍保持一屏框架与数据区内部滚动、表头吸顶。
 - 既有订单行内动作、整行点击、商品名称/货号/加工费口径、员工/工人查询与分页语义不变；不改接口与全局字号 token。
 - 判据：`tests/e2e/specs/quality/core-lists-onescreen.spec.ts`、`customers-employees-onescreen.spec.ts`（UI-175）；现有相关单测 181 passed / 1 skipped；生产发布由用户执行，本会话不触发 release。
+
+### 工序单价的条件保存不再被旧「部位变体」校验误拦；工序列表直接显示适用条件（2026-12-20，issue #10251）
+
+- 「工序单价」里给工序加适用条件（如 接高：加工项 = 接高 → 做）不再因为旧工序库只存了布帘变体（接高-布）而 422；写面与实例化侧改用兼容名解析：先取部位变体，缺失时回退到同一逻辑工序在库里的代表行（布帘优先）。
+- 规则指向工序库里完全没有的工序仍 422；既有部位变体的解析结果不变。纱帘单命中「接高」这类条件时不再整单 fail-closed。
+- 工序单价表新增「适用条件」列，逐行直接显示该工序条件的人话（与设置抽屉同一份 conditionText）；无附加条件显示「无附加条件」，读失败显示「适用条件读取失败」。
+- 判据：PG-100（ProductionRoutingCommandServiceOptionCreateTest / ProductionOperationQueryServiceTest / ProcessingOrderServiceTest / ProductionRouteRuleWriteSurfaceMetaGuardTest）、UI-177（OperationPricePanel.test.tsx）。
 
 ### 工人档案筛选默认折叠，1440×700 列表可见行增加（2026-12-20，issue #10245）
 
@@ -962,6 +976,11 @@
 - 接受缺口：V235 回滚只能取数组首项 ⇒ **多值会丢**；重启条件写在迁移注释里。
 
 > **后续条目继续在本文件 `## [Unreleased]
+
+### 工人报工页绑定标记「我的工序」改为「我的报工」（2026-12-20，issue #10258）
+
+- 小程序报工页「本套工序」列表中，绑定工人那道工序的标记由「我的工序」改为「我的报工」；标记规则不变（仍由工人档案绑定工序决定，未绑定的道不显示）。
+- 判据：`frontend/bmini-app/tests/worker-report-page.test.tsx`（新文案 + 旧文案不得出现）、`tests/e2e/specs/bmini/bmini-worker-scan-report.spec.ts`。
 
 ### 报工页「本套工序」增加报工时间、报工人完整显示并按报工时间排列（2026-12-20，issue #10247）
 
