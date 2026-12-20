@@ -85,6 +85,29 @@ test('一屏渲染：页头显示服务端带来的「当前工人」+ 第 N 套
   assert.match(html, /切换/) // 共用 PAD 一步切换入口常驻
 })
 
+test('报工主按钮在长规格之前（第一屏可点，不被最多 27 行规格推走）', () => {
+  const s = reduce(initialState(), { type: 'worker', worker: { worker_name: '张三', worker_no: 'A017' } })
+  const html = renderPage(s, {
+    granularity: 'set_position',
+    set_no: 14,
+    set_index: 13,
+    position: { order_item_id: 'oi-1', position_name: '布帘' },
+    operation: { operation_id: 'op-1', logical_name: '定型', unit: '米', qty: 11.0 },
+    alternatives: [],
+    needs_selection: [],
+    completed: false,
+    set_overview: {
+      positions: [{
+        order_item_id: 'oi-1', position_kind: '布帘', position_name: '布帘',
+        product_name: '遮光布', width: 2.8, height: 2.6, operations: [],
+      }],
+    },
+  })
+  assert.match(html, /id="wh5-position-spec"/)
+  assert.ok(html.indexOf('id="wh5-report"') < html.indexOf('id="wh5-position-spec"'),
+    '报工按钮必须在规格前，否则每次手点都要滑过长规格')
+})
+
 test('#10162 报工详情带订单信息：订单号 / 客户 / 加工单号（缺值不印空占位）', () => {
   const s = reduce(initialState(), { type: 'worker', worker: { worker_name: '张三' } })
   const html = renderPage(s, {

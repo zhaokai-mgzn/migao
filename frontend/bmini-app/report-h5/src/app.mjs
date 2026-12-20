@@ -526,6 +526,8 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       // 🔴 提交前**归一为小写**（issue #6738 要求 1）：用户照屏把编码抄成大写是常见手误；
       //    只归一（小写 + 去空白），**不**重定义格式（字符集仍由服务端裁定）。
       const enterpriseCode = normalizeEnterpriseCode((_v10 => _v10 == null ? void 0 : _v10.value)(doc.getElementById('wh5-enterprise-code')))
+      // 登录请求发出前把两格记进状态：401 会 dispatch logout，需靠它把企业编码 / 工号带回登录表单。
+      state = { ...state, enterpriseCode, loginWorkerNo: workerNo }
       try {
         const s = await api.login({ workerNo, pin, enterpriseCode })
         // idleMinutes 一并进 state：前端定时器与服务端 `idle_expires_at` 用**同一个**数值

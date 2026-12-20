@@ -276,6 +276,24 @@ describe('拍照发货页：生成发货单（判据 P5）', () => {
     expect(mockNewKey).toHaveBeenCalledTimes(1)
   })
 
+  it('P5 🔴 改了运单号后重试 ⇒ 必须换新幂等键（不能回放旧单结果）', async () => {
+    mockNewKey.mockReturnValueOnce('key-a').mockReturnValueOnce('key-b')
+    await reachShipReady()
+    mockShip.mockRejectedValueOnce(new Error('timeout'))
+
+    fireEvent.click(screen.getByTestId('shipment-submit'))
+    await screen.findByTestId('shipment-error')
+    fireEvent.input(screen.getByTestId('shipment-tracking'), { target: { value: 'SF999999' } })
+    fireEvent.click(screen.getByTestId('shipment-submit'))
+    await screen.findByTestId('shipment-summary')
+
+    expect(mockShip).toHaveBeenCalledTimes(2)
+    const keys = mockShip.mock.calls.map((call) => call[2])
+    expect(keys[0]).toBe('key-a')
+    expect(keys[1]).toBe('key-b')
+    expect(mockShip.mock.calls[1][1].trackingNo).toBe('SF999999')
+  })
+
   it('P5 实发数量没给 ⇒ 端侧先拦住（不白跑一次 422）', async () => {
     render(<WorkerShipmentPage />)
     await reachReview()

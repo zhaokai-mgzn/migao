@@ -46,6 +46,8 @@ export function initialState() {
     // 租户口径（issue #6564）：企业编码 —— 初值来自 URL 的 `?tenant_code=`（短链 302 带上），
     // 仍是普通可编辑输入框（打印的码可能没带、也可能看错）
     enterpriseCode: '',
+    // issue #10314：登录失败后不要清掉工人刚输入的企业编码 / 工号（PIN 仍清空）
+    loginWorkerNo: '',
     // 工人端页面权限（V141 母单 #5161）：`null` = **还没读到**（fail-open 的初值，见 `effectivePages`）
     pages: null,
     pagesUnread: false,
@@ -393,7 +395,8 @@ export function reduce(state, action) {
         pagesUnread: action.pagesUnread === true,
       }
     case 'logout':
-      return { ...initialState() }
+      // 登录失败 / 登出：保留企业编码与工号（下一个人不用重抄），PIN 不落盘。
+      return { ...initialState(), enterpriseCode: state.enterpriseCode || '', loginWorkerNo: state.loginWorkerNo || '' }
     case 'resolved': {
       const view = action.view
       // 🔴 旧码降级 ⇒ 强制选套/选部位（needs_selection 非空）
@@ -1010,7 +1013,7 @@ function loginView(state) {
     ${employeeEntry(state)}
     ${state.error ? `<p class="wh5-error" id="wh5-error">${esc(state.error)}</p>` : ''}
     <label class="wh5-label">企业编码（向商家索取）<input id="wh5-enterprise-code" class="wh5-input" inputmode="text" autocomplete="organization" value="${esc((state.enterpriseCode != null ? state.enterpriseCode : ''))}" /></label>
-    <label class="wh5-label">工号<input id="wh5-worker-no" class="wh5-input" inputmode="text" autocomplete="username" /></label>
+    <label class="wh5-label">工号<input id="wh5-worker-no" class="wh5-input" inputmode="text" autocomplete="username" value="${esc((state.loginWorkerNo != null ? state.loginWorkerNo : ''))}" /></label>
     <label class="wh5-label">PIN<input id="wh5-pin" class="wh5-input" type="password" inputmode="numeric" autocomplete="current-password" /></label>
     <button id="wh5-login" class="wh5-primary" type="button">登 录</button>
   </section>`
@@ -1508,15 +1511,15 @@ function mainView(state) {
     <div class="wh5-op" id="wh5-operation">${esc(operationDisplayName(op))}</div>
     <div class="wh5-qty" id="wh5-qty">应做 ${fmtQty(op.qty)} ${esc((op.unit != null ? op.unit : ''))}</div>
     ${batchBlock(state, v)}
-    ${currentSpecBlock(v)}
+    ${picker}
     ${v.completed === true ? '<p class="wh5-done" id="wh5-completed">本套工序都已报工</p>' : ''}
     ${state.notice ? `<p class="wh5-notice" id="wh5-notice">${esc(state.notice)}</p>` : ''}
     ${state.error ? `<p class="wh5-error" id="wh5-error">${esc(state.error)}</p>` : ''}
-    ${picker}
+    ${reportButton(state, v)}
+    ${currentSpecBlock(v)}
     ${qualityBlock(state, v)}
     ${reworkBlock(state, v)}
     ${qualityOnlyNote(state, v)}
-    ${reportButton(state, v)}
     ${overviewView(v, (_v26 => _v26 != null ? _v26 : null)((v.position == null ? void 0 : v.position.order_item_id)))}
     ${cutPlanView(v)}
   </section>`

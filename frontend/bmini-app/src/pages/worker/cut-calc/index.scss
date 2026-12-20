@@ -85,6 +85,13 @@
     background: $bg-primary;
     border: 1px solid $border-color;
     border-radius: $radius-full;
+
+    &.is-on {
+      color: #fff;
+      background: $primary-color;
+      border-color: $primary-color;
+      font-weight: 600;
+    }
   }
 
   &__row {

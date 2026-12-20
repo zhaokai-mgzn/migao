@@ -89,6 +89,8 @@ export default function WorkerShipmentPage() {
   const [view, setView] = useState<ShipmentView | null>(null)
   /** 幂等键：一次发货动作一把，重试**复用**（在 page 层持有 ⇒ 重渲染不换键）。 */
   const requestIdRef = useRef('')
+  /** 幂等键对应的输入指纹：订单 / 数量 / 单位 / 运单号 / 物流 / 照片任一变化 ⇒ 换新键。 */
+  const requestKeyRef = useRef('')
   const hasShipment = (view?.shipments ?? []).length > 0
   const trackingMissing = trackingNo.trim() === ''
   const orderNoMissing = String(draft?.orderNo || '').trim() === ''
@@ -211,8 +213,6 @@ export default function WorkerShipmentPage() {
       setError('请填写货运单号（没有单号的"发货"在车间不可核对）。')
       return
     }
-    // 一次发货动作一把键：首次生成，重试复用（超时重发不许重复发货）
-    if (!requestIdRef.current) requestIdRef.current = newShipmentRequestId()
     const body = buildShipBody({
       trackingNo: trackingNo.trim(),
       logisticsCompany: company.trim(),
@@ -228,6 +228,13 @@ export default function WorkerShipmentPage() {
         }),
       ],
     })
+    // 同一次发货重试复用同一把键；改了订单/数量/单位/运单号/物流/照片后必须换新键
+    // （否则首投已成功但响应丢失时，改单重发会被服务端回放旧单结果）。
+    const requestKey = JSON.stringify([orderId, body])
+    if (!requestIdRef.current || requestKeyRef.current !== requestKey) {
+      requestIdRef.current = newShipmentRequestId()
+      requestKeyRef.current = requestKey
+    }
     setBusy(true)
     try {
       const res = await postWorkerShipment(orderId, body, requestIdRef.current)
@@ -527,6 +534,7 @@ export default function WorkerShipmentPage() {
                 setView(null)
                 setError('')
                 requestIdRef.current = ''
+                requestKeyRef.current = ''
               }}
             >
               再发一单
