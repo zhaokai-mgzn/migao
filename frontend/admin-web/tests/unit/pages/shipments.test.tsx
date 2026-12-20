@@ -1,4 +1,4 @@
-// case_ids: UI-078, OR-072
+// case_ids: UI-078, OR-072, UI-167
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
@@ -138,10 +138,31 @@ describe('发货单列表页（issue #5939 / UI-078）', () => {
     expect(shippedSummary({ itemCount: 0, shippedTotals: null } as any)).toBe('无实发明细')
   })
 
+  it('页面根 / 筛选入口 / 数据区保留一屏高度链（#10229）', async () => {
+    const { container } = render(<Shipments />)
+    expect(container.firstChild).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col', 'overflow-hidden')
+    expect(screen.getByTestId('search-panel-toggle')).toHaveAttribute('aria-expanded', 'false')
+    await waitFor(() => expect(mockList).toHaveBeenCalledWith({ keyword: undefined }))
+    expect(container.querySelector('[data-testid="shipments-table-scroll"]')?.className).toContain('min-h-0')
+    expect(container.querySelector('thead th')?.className).toContain('sticky')
+  })
+
+  it('收起摘要只读已提交关键词（#10229）', async () => {
+    const user = userEvent.setup()
+    render(<Shipments />)
+    await waitFor(() => expect(mockList).toHaveBeenCalledWith({ keyword: undefined }))
+    const toggle = screen.getByTestId('search-panel-toggle')
+    await user.click(toggle)
+    await user.type(screen.getByLabelText('搜索发货单'), 'CSO261002-0002')
+    await user.click(toggle)
+    expect(screen.getByTestId('search-panel-summary').textContent).toContain('关键词：CSO261002-0002')
+  })
+
   it('④ 关键词筛选：点「查询」按关键词取数；「重置」清空关键词', async () => {
     const user = userEvent.setup()
     render(<Shipments />)
     await waitFor(() => expect(mockList).toHaveBeenCalledWith({ keyword: undefined }))
+    await user.click(screen.getByTestId('search-panel-toggle'))
 
     await user.type(screen.getByLabelText('搜索发货单'), 'CSO261002-0002')
     await user.click(screen.getByRole('button', { name: '查询' }))
@@ -187,6 +208,7 @@ describe('发货单列表页（issue #5939 / UI-078）', () => {
     const user = userEvent.setup()
     mockList.mockResolvedValue({ data: { data: [] } })
     render(<Shipments />)
+    await user.click(screen.getByTestId('search-panel-toggle'))
 
     // ① 真为空：说清「在订单里点发货后自动生成」，而不是一句裸「暂无发货单」
     const trulyEmpty = await screen.findByText(/还没有发货单/)

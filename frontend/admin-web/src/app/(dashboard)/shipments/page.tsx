@@ -9,10 +9,12 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { RotateCcw, Search, Truck } from 'lucide-react'
+import { Truck } from 'lucide-react'
 import { orderApi, shipmentApi } from '@/lib/api'
 import { usePermission } from '@/lib/permission'
-import { Button, Input, PageCard, PageHeader, TableSkeleton } from '@/components/ui'
+import { Button, PageCard, PageHeader, SearchPanel, TableSkeleton } from '@/components/ui'
+import type { SearchFieldSpec } from '@/components/ui'
+import { SEARCH_CONTROL_CLASS } from '@/components/ui/SearchPanel'
 // 来源展示口径（内部键不上屏，issue #6664 第 5 条）：与判据同一份模块
 import { sourceLabel } from '@/components/orders/shipment-source'
 import type { ShipmentListRow } from '@/types'
@@ -85,10 +87,31 @@ export default function ShipmentsPage() {
     void load()
   }, [load])
 
+  // 发货单是「关键词即查」（onChange 触发 load），收起摘要读的就是当前已生效的 keyword。
+  const searchSummary = keyword ? `关键词：${keyword}` : ''
+
+  const searchPanelFields: SearchFieldSpec[] = [
+    {
+      key: 'keyword',
+      label: '关键词',
+      control: (
+        <input
+          aria-label="搜索发货单"
+          placeholder="发货单号 / 订单号 / 客户"
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && void load()}
+          className={SEARCH_CONTROL_CLASS}
+        />
+      ),
+    },
+  ]
+
   return (
-    <div className="p-6 space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
       {/* 页头 */}
       <PageHeader
+        className="shrink-0"
         title={
           <span className="flex items-center gap-2">
             <Truck className="w-5 h-5 text-primary-600" />
@@ -98,45 +121,40 @@ export default function ShipmentsPage() {
         subtitle={<>管理发货单：<strong>可按单号、订单号、客户检索</strong>，并补打纸质发货单</>}
       />
 
-      {/* 筛选 */}
-      <PageCard className="flex items-center gap-3">
-        <Input
-          aria-label="搜索发货单"
-          placeholder="发货单号 / 订单号 / 客户"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
-          className="max-w-xs"
-        />
-        <Button variant="secondary" onClick={() => void load()}>
-          <Search className="w-4 h-4 mr-1.5" />
-          查询
-        </Button>
-        <Button variant="ghost" onClick={() => setKeyword('')}>
-          <RotateCcw className="w-4 h-4 mr-1.5" />
-          重置
-        </Button>
-      </PageCard>
+      {/* 筛选（issue #10229：复用 SearchPanel collapsible，默认收起） */}
+      <SearchPanel
+        fields={searchPanelFields}
+        onSearch={() => void load()}
+        onReset={() => setKeyword('')}
+        loading={loading}
+        collapsible
+        summary={searchSummary}
+        className="shrink-0"
+      />
 
       {/* 列表 */}
-      <PageCard padded={false} className="overflow-hidden">
+      <PageCard padded={false} className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {/* issue #8048：加载态 = 通用表格骨架（#8036 口径：页面级三元），与 8 列对齐；
             不再在 tbody 里印裸「加载中…」+ 空白表体。
             🔴 只在**首次加载**（列表为空）出骨架：点「查询」会触发刷新，刷新时已有读数 ⇒
             表格照旧在场（同 `quality-inspections` 的 `recordsLoading && pagedRecords.length === 0` 口径）。 */}
         {loading && rows.length === 0 ? (
-          <TableSkeleton rows={8} columns={8} />
+          <div className="min-h-0 flex-1 overflow-auto">
+            <TableSkeleton rows={8} columns={8} />
+          </div>
         ) : (
+        <div data-testid="shipments-table-scroll" className="min-h-0 flex-1 overflow-auto">
         <table className="w-full text-sm">
           <thead className="bg-neutral-50 text-neutral-600">
             <tr>
-              <th className="text-left px-4 py-2.5 font-medium">发货单号</th>
-              <th className="text-left px-4 py-2.5 font-medium">订单号</th>
-              <th className="text-left px-4 py-2.5 font-medium">客户</th>
-              <th className="text-left px-4 py-2.5 font-medium">来源</th>
-              <th className="text-left px-4 py-2.5 font-medium">发货人</th>
-              <th className="text-left px-4 py-2.5 font-medium">发货时间</th>
-              <th className="text-left px-4 py-2.5 font-medium">实发</th>
-              <th className="text-right px-4 py-2.5 font-medium">操作</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2.5 font-medium">发货单号</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2.5 font-medium">订单号</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2.5 font-medium">客户</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2.5 font-medium">来源</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2.5 font-medium">发货人</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2.5 font-medium">发货时间</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2.5 font-medium">实发</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2.5 font-medium">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -205,6 +223,7 @@ export default function ShipmentsPage() {
             )}
           </tbody>
         </table>
+        </div>
         )}
       </PageCard>
 

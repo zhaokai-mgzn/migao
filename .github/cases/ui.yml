@@ -6477,3 +6477,47 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: UI-167
+    legacy_id: ""
+    title: "核心列表一屏自适应 Batch 3（#10218 / issue #10229）：作业单 + 发货单 1440×700 框架一屏、筛选默认收起，1920×1080 可见行更多"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - responsive
+      - production
+      - shipments
+      - search-panel
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：除了售后列表，其他商品，订单等列表都改了？"
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+      - "用户 2026-12-20：屏幕越大要保证展示的信息越多"
+      - "用户 2026-12-20：先暂停生产，推广完其它列表并验收后再发"
+    precondition: "Playwright 真浏览器 + mock 后端（/production 20 条作业单、/shipments 20 条发货单；生产详情接口返回空）；1440×700 与 1920×1080 两视口；不依赖真实服务。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·作业单 1440×700 框架一屏（会红）：documentElement.scrollHeight ≤ 701、scrollWidth ≤ 视口宽+1、window.scrollY=0；标题/筛选入口/表头/分页在视口内；数据区 production-table-scroll 内部滚动；筛选默认收起；表头吸顶。红证：改前同夹具 scrollHeight=1676；新 spec 首跑 production 失败。执行点 = tests/e2e/specs/quality/production-shipments-onescreen.spec.ts"
+      - "判据 2·发货单 1440×700 框架一屏（会红）：标题/筛选入口/表头在视口内；数据区 shipments-table-scroll 内部滚动；无整页纵向/横向溢出；筛选默认收起；表头吸顶。红证：改前新 spec 首跑 shipments 同断言失败（首跑 2 failed）。"
+      - "判据 3·1920×1080 展示更多（会红）：同一份 20 条数据下两页数据区 clientHeight 均比 1440 增大 >20px；完整可见行数严格更多，行数保持不变。"
+      - "判据 4·筛选与逐页隐藏能力：作业单关键词/状态/只看外发接 SearchPanel，收起摘要只读已提交 search；发货单关键词接 SearchPanel（onChange 即查，摘要读 keyword）；查询/重置/刷新/错误重试/分页/订单详情跳转等既有断言不回归。红证：生产/发货既有单测 6 条因字段收起失败，按新交互加展开步骤并补摘要断言后 production-board + shipments 共 44 passed。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10229）：/production 作业单与 /shipments 发货单纳入整屏高度链；两页筛选改接 SearchPanel collapsible（默认收起，摘要读已提交筛选）；自定义表改为数据区内部滚动 + 吸顶表头；发货单无分页保持无分页；既有 production-board / shipments 单测适配折叠并补 root/scroller 判据。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/production-shipments-onescreen.spec.ts"
+        - "tests/e2e/specs/orders/processing-orders.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/production-board.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/shipments.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
