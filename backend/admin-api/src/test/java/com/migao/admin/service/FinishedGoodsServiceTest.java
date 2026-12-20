@@ -1,4 +1,4 @@
-// case_ids: WH-005, WH-012
+// case_ids: WH-005
 package com.migao.admin.service;
 
 import com.migao.admin.entity.FinishedGoodsStock;
@@ -316,105 +316,6 @@ class FinishedGoodsServiceTest {
         assertThat(captor.getValue().get(0).getSetId()).isEqualTo("set-1");
         assertThat(captor.getValue().get(0).getOrderItemId()).isEqualTo("item-1");
         assertThat(captor.getValue().get(0).getShortCode()).isEqualTo("ABCD1234");
-    }
-
-    @Test
-    @DisplayName("🔴 套级打包报工：同套全部未在库部位一次性入库，同单其它套不动（issue #10275）")
-    void setLevelPackReportReceivesAllPartsOfSameSet() {
-        com.migao.admin.entity.ProcessingSetPartToken cloth = partToken("tok-1");
-        com.migao.admin.entity.ProcessingSetPartToken sheer =
-                com.migao.admin.entity.ProcessingSetPartToken.builder()
-                        .id("pt-2").tenantId(TENANT).processingOrderId("po-1")
-                        .setId("set-1").orderItemId("item-2").positionKind("纱帘")
-                        .token("tok-2").shortCode("EFGH5678").deleted(0).build();
-        com.migao.admin.entity.ProcessingSetPartToken otherSet =
-                com.migao.admin.entity.ProcessingSetPartToken.builder()
-                        .id("pt-3").tenantId(TENANT).processingOrderId("po-1")
-                        .setId("set-2").orderItemId("item-3").positionKind("布帘")
-                        .token("tok-3").shortCode("IJKL9012").deleted(0).build();
-        when(tokenMapper.selectByTokenOrShortCode(TENANT, "tok-1")).thenReturn(cloth);
-        when(tokenMapper.selectByOrderId(TENANT, "order-1")).thenReturn(List.of(cloth, sheer, otherSet));
-        when(stockMapper.selectInStockByWashLabel(TENANT, "tok-1"))
-                .thenReturn(null, inStock("item-1", "A-01", "rk-9"));
-        when(stockMapper.selectInStockByOrder(TENANT, "order-1")).thenReturn(List.of());
-        when(orderItemMapper.selectList(any())).thenReturn(List.of(
-                OrderItem.builder().id("item-1").productId("prod-1").productName("遮光布帘").build(),
-                OrderItem.builder().id("item-2").productId("prod-2").productName("纱帘").build()));
-        when(warehouseService.ensureFinishedWarehouse(TENANT)).thenReturn(finishedWarehouse());
-        when(inboundOrderService.receiveFinishedGoodsLines(eq(TENANT), any(Order.class), any(),
-                eq(9L), eq("成品仓"), eq("张三"))).thenReturn(new InboundOrderResponse());
-
-        Map<String, Object> out = service.receiveByScanReport(TENANT, order(), "tok-1", "张三", true);
-
-        assertThat(out).containsEntry("already", false);
-        @SuppressWarnings("unchecked")
-        org.mockito.ArgumentCaptor<List<com.migao.admin.entity.InboundOrderItem>> captor =
-                org.mockito.ArgumentCaptor.forClass(List.class);
-        verify(inboundOrderService).receiveFinishedGoodsLines(eq(TENANT), any(Order.class), captor.capture(),
-                eq(9L), eq("成品仓"), eq("张三"));
-        assertThat(captor.getValue()).extracting(com.migao.admin.entity.InboundOrderItem::getOrderItemId)
-                .containsExactly("item-1", "item-2");
-    }
-
-    @Test
-    @DisplayName("🔴 套级打包报工幂等：已在库的部位跳过，只补同套剩余部位（issue #10275）")
-    void setLevelPackReportSkipsPartsAlreadyInStock() {
-        com.migao.admin.entity.ProcessingSetPartToken cloth = partToken("tok-1");
-        com.migao.admin.entity.ProcessingSetPartToken sheer =
-                com.migao.admin.entity.ProcessingSetPartToken.builder()
-                        .id("pt-2").tenantId(TENANT).processingOrderId("po-1")
-                        .setId("set-1").orderItemId("item-2").positionKind("纱帘")
-                        .token("tok-2").shortCode("EFGH5678").deleted(0).build();
-        FinishedGoodsStock existingCloth = inStock("item-1", "A-01", "rk-9");
-        existingCloth.setSetId("set-1");
-        when(tokenMapper.selectByTokenOrShortCode(TENANT, "tok-1")).thenReturn(cloth);
-        when(tokenMapper.selectByOrderId(TENANT, "order-1")).thenReturn(List.of(cloth, sheer));
-        when(stockMapper.selectInStockByWashLabel(TENANT, "tok-1")).thenReturn(existingCloth, existingCloth);
-        when(stockMapper.selectInStockByOrder(TENANT, "order-1")).thenReturn(List.of(existingCloth));
-        when(orderItemMapper.selectList(any())).thenReturn(List.of(
-                OrderItem.builder().id("item-1").productId("prod-1").productName("遮光布帘").build(),
-                OrderItem.builder().id("item-2").productId("prod-2").productName("纱帘").build()));
-        when(warehouseService.ensureFinishedWarehouse(TENANT)).thenReturn(finishedWarehouse());
-        when(inboundOrderService.receiveFinishedGoodsLines(eq(TENANT), any(Order.class), any(),
-                eq(9L), eq("成品仓"), eq("张三"))).thenReturn(new InboundOrderResponse());
-
-        Map<String, Object> out = service.receiveByScanReport(TENANT, order(), "tok-1", "张三", true);
-
-        assertThat(out).containsEntry("already", true);
-        @SuppressWarnings("unchecked")
-        org.mockito.ArgumentCaptor<List<com.migao.admin.entity.InboundOrderItem>> captor =
-                org.mockito.ArgumentCaptor.forClass(List.class);
-        verify(inboundOrderService).receiveFinishedGoodsLines(eq(TENANT), any(Order.class), captor.capture(),
-                eq(9L), eq("成品仓"), eq("张三"));
-        assertThat(captor.getValue()).extracting(com.migao.admin.entity.InboundOrderItem::getOrderItemId)
-                .containsExactly("item-2");
-    }
-
-    @Test
-    @DisplayName("🔴 套级打包报工幂等：整套都已在库 ⇒ 不建第二张入库单（issue #10275）")
-    void setLevelPackReportAllInStockCreatesNoDoc() {
-        com.migao.admin.entity.ProcessingSetPartToken cloth = partToken("tok-1");
-        com.migao.admin.entity.ProcessingSetPartToken sheer =
-                com.migao.admin.entity.ProcessingSetPartToken.builder()
-                        .id("pt-2").tenantId(TENANT).processingOrderId("po-1")
-                        .setId("set-1").orderItemId("item-2").positionKind("纱帘")
-                        .token("tok-2").shortCode("EFGH5678").deleted(0).build();
-        FinishedGoodsStock existingCloth = inStock("item-1", "A-01", "rk-9");
-        existingCloth.setSetId("set-1");
-        FinishedGoodsStock existingSheer = inStock("item-2", "A-01", "rk-9");
-        existingSheer.setSetId("set-1");
-        when(tokenMapper.selectByTokenOrShortCode(TENANT, "tok-1")).thenReturn(cloth);
-        when(tokenMapper.selectByOrderId(TENANT, "order-1")).thenReturn(List.of(cloth, sheer));
-        when(stockMapper.selectInStockByWashLabel(TENANT, "tok-1")).thenReturn(existingCloth);
-        when(stockMapper.selectInStockByOrder(TENANT, "order-1"))
-                .thenReturn(List.of(existingCloth, existingSheer));
-
-        Map<String, Object> out = service.receiveByScanReport(TENANT, order(), "tok-1", "张三", true);
-
-        assertThat(out).containsEntry("already", true);
-        verify(inboundOrderService, never()).receiveFinishedGoodsLines(anyLong(), any(), any(), any(), anyString(),
-                anyString());
-        verify(warehouseService, never()).ensureFinishedWarehouse(anyLong());
     }
 
     /** 成品入库标签的公共夹具：订单 / 订单行 / 套 / 加工单快照（issue #8673）。 */

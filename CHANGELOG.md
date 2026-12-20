@@ -7,6 +7,12 @@
 - 不改接口、金额口径、登记收支、筛选/分页语义与全局字号 token；生产发布由用户执行，本会话不触发 release。
 - 判据：`tests/e2e/specs/quality/finance-onescreen.spec.ts`（UI-178）；现有 finance 单测 19 passed。
 
+### 待出库按订单商品行（每行一套）判定，撤销整套批量入库（2026-12-20，issue #10300）
+
+- 修正 #10275：订单只有商品行 / 帘种，没有「部位」维度；待出库与发货判定改为按订单实际商品行（每行一套）——全部商品行都有在库成品行即放行，少一行即不可见/拦截，不再读 `processing_set_part_tokens` 或 `set_id`。
+- 撤销「同一套所有未在库部位一次性入库」：打包工序报工只入库当前扫到的那一件；扫码回执不再依赖 `scope` 驱动整套入库。
+- 判据：`FinishedGoodsReadinessServiceTest`（`allOrderItemsInStockIsReady` / `partialOrderItemsInStockIsNotReady` / `orderItemGranularityIsReadyOnlyWhenAllItemsInStock` / `finishedCurtainReadyIsTriState`）、`ProductionScanCompleteServiceTest#packReportAttachesFinishedInbound`（WH-012）。
+
 ### 销售订单列表：收货人信息默认前置 + 列显示与顺序可自定义（2026-12-20，issue #10303）
 
 - 销售订单列表默认列序把「收货人信息」从第 9 列前置到第 3 列（订单ID / 状态之后）：不配置也能一眼看到客户姓名 / 电话 / 地址；默认仍是 14 列，列集合与数据口径不变。
