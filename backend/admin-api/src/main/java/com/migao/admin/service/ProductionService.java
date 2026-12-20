@@ -40,6 +40,7 @@ import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -728,6 +729,9 @@ public class ProductionService {
                 ? List.of()
                 : listWorkLogs(po.getId(), tenantId);
         Map<String, List<String>> workers = po == null ? Map.of() : ReportedWorkers.byOperation(logs);
+        // 报工时间（issue #10271）：与 set_overview（#10247）同一口径 —— 最近一次 normal 报工的 createdAt。
+        Map<String, OffsetDateTime> reportTimes = po == null
+                ? Map.of() : ReportedWorkers.latestReportTimeByOperation(logs);
         // 报工三态数量（issue #7140）：与 `worklog()` 读面的三键**同一口径**
         //（合格 = normal 的合格数；返工 / 报废 = 该笔报工数量）—— 只内存归集，不参与计价。
         Map<String, QtyByType> qtyByOp = qtyByOperation(logs);
@@ -741,7 +745,7 @@ public class ProductionService {
         result.put("qr_token", po == null ? null : po.getQrToken());
         // 樘窗组键（issue #4784）：**复用 #4725 的既有实现**（`windowGroupKeyByItemId` + `setKey`）
         // —— 套维口径只有一份；本参数只用于给每个部位**追加** `set_no`（不改分组）。
-        result.put("positions", buildPositions(operations, workers, specByItemId,
+        result.put("positions", buildPositions(operations, workers, reportTimes, specByItemId,
                 windowGroupKeyByItemId(order, tenantId), partTokensByItemId(po, tenantId), qtyByOp));
         result.put("progress", progressOf(operations));
         // 操作记录（issue #4347 §3.2）：**服务端**报工流水，不是本机缓存。
@@ -2699,25 +2703,28 @@ public class ProductionService {
      */
     private List<Map<String, Object>> buildPositions(List<ProcessingPositionOperation> operations,
                                                      Map<String, List<String>> workersByOperation,
+                                                     Map<String, OffsetDateTime> reportTimes,
                                                      Map<String, Map<String, Object>> specByItemId,
                                                      Map<String, String> windowGroupKeyByItemId,
                                                      Map<String, ProcessingSetPartToken> partTokensByItemId,
                                                      Map<String, QtyByType> qtyByOp) {
-        Map<String, List<Map<String, Object>>> grouped = new LinkedHashMap<>();
+        Map<String, List<ProcessingPositionOperation>> grouped = new LinkedHashMap<>();
         Map<String, ProcessingPositionOperation> headByKey = new LinkedHashMap<>();
-        Set<String> seen = new HashSet<>();
         for (ProcessingPositionOperation op : operations) {
             String key = StringUtils.hasText(op.getOrderItemId())
                     ? op.getOrderItemId()
                     : (op.getPositionName() == null ? "" : op.getPositionName());
-            seen.add(key);
             headByKey.putIfAbsent(key, op);
-            grouped.computeIfAbsent(key, k -> new ArrayList<>())
-                    .add(operationView(op, workersByOperation.getOrDefault(op.getId(), List.of()),
-                            qtyByOp.get(op.getId())));
+            grouped.computeIfAbsent(key, k -> new ArrayList<>()).add(op);
         }
+        // 部位间按各自最早报工时间升序（issue #10271，与 setOverview #10247 同一口径）；
+        // 无报工的部位按原序排最后（List.sort 稳定）。
+        List<String> keys = new ArrayList<>(grouped.keySet());
+        keys.sort(Comparator.comparing(
+                key -> ReportedWorkers.earliestReportTime(grouped.get(key), reportTimes),
+                Comparator.nullsLast(Comparator.naturalOrder())));
         List<Map<String, Object>> positions = new ArrayList<>();
-        for (String key : seen) {
+        for (String key : keys) {
             ProcessingPositionOperation head = headByKey.get(key);
             Map<String, Object> position = new LinkedHashMap<>();
             position.put("position_name", head.getPositionName() == null ? "" : head.getPositionName());
@@ -2743,7 +2750,12 @@ public class ProductionService {
             // 由**工人扫码面**（{@code ProductionScanService#withPositionDetail}）与**机台面**
             // （{@code WorkerCuttingHeightService#positionRow}）各自注入，键清单同源
             // （{@link PositionDetailFields}）。往本面加键 = 改商家读面契约（实证会红）。
-            position.put("operations", grouped.get(key));
+            // 部位内工序按报工时间升序（issue #10271）：未报工按原序排最后。
+            position.put("operations", ReportedWorkers.sortByReportTime(grouped.get(key), reportTimes)
+                    .stream()
+                    .map(op -> operationView(op, workersByOperation.getOrDefault(op.getId(), List.of()),
+                            qtyByOp.get(op.getId()), reportTimes.get(op.getId())))
+                    .toList());
             // 一部位一码（issue #4946）：该部位**自己**的码（`processing_set_part_tokens`，V92/V99）。
             // 生产按**单个商品行**推进 ⇒ 加工单级 `qr_token` 指不出部位；三键**追加在末尾**、
             // 键**恒在**（未知 ⇒ null），短码为空 ⇒ scan_url 为 null（**不编造**：没有可印刷的入口）。
@@ -2844,7 +2856,7 @@ public class ProductionService {
     }
 
     private Map<String, Object> operationView(ProcessingPositionOperation op, List<String> workers,
-                                              QtyByType qty) {
+                                              QtyByType qty, OffsetDateTime reportedAt) {
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("id", op.getId());
         // ⚠️ `operation` = **工人端快照名**（变体名 `精裁-布`）：历史数据与其它消费者仍要读它，
@@ -2879,6 +2891,9 @@ public class ProductionService {
         view.put("scrap_qty", qty == null ? BigDecimal.ZERO : qty.scrap);
         // 追加键（issue #4309）：既有键名/含义/顺序一字不改
         view.put("workers", workers);
+        // 报工时间（issue #10271，只加不改）：最近一次 normal 报工的 createdAt（ISO-8601 带偏移）；
+        // 无报工 ⇒ null（键恒在，消费方不必写分支）。
+        view.put("reported_at", ReportedWorkers.reportedAtText(reportedAt));
         return view;
     }
 

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// case_ids: PG-001, PG-005, PG-019, PG-090, PG-092, UI-019, UI-030, UI-094, PR-065, UI-115, UI-149
+// case_ids: PG-001, PG-005, PG-019, PG-090, PG-092, UI-019, UI-030, UI-094, PR-065, UI-115, UI-149, UI-181
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -743,6 +743,92 @@ describe('加工单块补货号与工序清单（issue #6901）', () => {
     // 🔴 工人端快照名（读面键 `operation`）**不得**进文本
     expect(text).not.toContain('精裁-布')
     expect(text).not.toMatch(/undefined|null|NaN/)
+  })
+
+  it('🔴 工序行显示报工人与报工时间（issue #10271）：缺值不渲染；行序按服务端返回（报工时间升序）', async () => {
+    const withReport = [
+      {
+        order_item_id: 'item-1',
+        position_name: '布帘',
+        operations: [
+          {
+            id: 'op-1',
+            operation: '精裁-布',
+            logical_name: '精裁',
+            unit: '米',
+            qty: 2.5,
+            status: 'done',
+            workers: ['李四', '张三'],
+            reported_at: '2026-12-20T09:00:00+08:00',
+          },
+          {
+            id: 'op-2',
+            operation: '韩褶-布',
+            logical_name: '韩褶',
+            unit: '折',
+            qty: 52,
+            status: 'pending',
+            workers: [],
+            reported_at: null,
+          },
+        ],
+      },
+    ]
+    mockedDetail.mockResolvedValueOnce({ data: { data: poWithSku } })
+    render(
+      <ProcessingOrderBlock
+        orderId="order-001"
+        orderStatus="producing"
+        workOrderKind="processing"
+        operations={withReport}
+      />
+    )
+    await screen.findByText('JG-20260912-0001')
+    const rows = screen.getAllByTestId('po-item-operation')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('精裁')
+    expect(rows[0]).toHaveTextContent('李四、张三')
+    expect(rows[0]).toHaveTextContent('2026-12-20 09:00')
+    expect(rows[1]).toHaveTextContent('韩褶')
+    expect(rows[1]).not.toHaveTextContent('2026-12-20')
+    expect(rows[1]).not.toHaveTextContent('李四')
+  })
+
+  it('🔴 「复制全部」文本同批带报工人与报工时间（与屏幕同一份 operationParts）', async () => {
+    const withReport = [
+      {
+        order_item_id: 'item-1',
+        position_name: '布帘',
+        operations: [
+          {
+            id: 'op-1',
+            operation: '精裁-布',
+            logical_name: '精裁',
+            unit: '米',
+            qty: 2.5,
+            status: 'done',
+            workers: ['李四'],
+            reported_at: '2026-12-20T09:00:00+08:00',
+          },
+        ],
+      },
+    ]
+    mockedDetail.mockResolvedValueOnce({ data: { data: poWithSku } })
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.assign(navigator, { clipboard: { writeText } })
+    render(
+      <ProcessingOrderBlock
+        orderId="order-001"
+        orderStatus="producing"
+        workOrderKind="processing"
+        operations={withReport}
+      />
+    )
+    await screen.findByText('JG-20260912-0001')
+    await userEvent.click(screen.getByText('复制全部'))
+    await waitFor(() => expect(writeText).toHaveBeenCalled())
+    const text = writeText.mock.calls[0][0] as string
+    expect(text).toContain('精裁：2.5 米  已完成  李四  2026-12-20 09:00')
   })
 
   it('🔴 屏幕块印工序清单（逐道逻辑名 + 应做 + 状态）；无工序 ⇒ 整块不出现', async () => {

@@ -1,4 +1,4 @@
-// case_ids: PG-018, PG-057, PG-060, PG-096, CH-039, CH-040
+// case_ids: PG-018, PG-057, PG-060, PG-096, CH-039, CH-040, UI-181
 package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
@@ -1444,6 +1444,74 @@ class ProductionServiceTest {
         service.getOperations(ORDER_ID, TENANT);
 
         verify(workLogMapper, times(1)).selectList(any());
+    }
+
+    @Test
+    @DisplayName("报工时间（issue #10271）：每道工序带最近一次 normal 报工时间；返工 / 报废不计；无报工 null（键恒在）")
+    void operationsCarryLatestReportedAt() {
+        twoOperations();
+        when(workLogMapper.selectList(any())).thenReturn(List.of(
+                workLog("op-1", "张三", "normal", "2026-09-18T09:00:00+08:00"),
+                workLog("op-1", "李四", "normal", "2026-09-18T09:30:00+08:00"),
+                workLog("op-1", "王五", "rework", "2026-09-18T10:00:00+08:00")));
+
+        Map<String, Object> result = service.getOperations(ORDER_ID, TENANT);
+
+        assertThat(operationViewOf(result, "op-1"))
+                .as("最近一次正常报工（不是首次，也不含返工）")
+                .containsEntry("reported_at", "2026-09-18T09:30:00+08:00");
+        assertThat(operationViewOf(result, "op-2"))
+                .as("无报工 ⇒ reported_at 恒在且为 null")
+                .containsEntry("reported_at", null);
+    }
+
+    @Test
+    @DisplayName("报工时间排序（issue #10271）：同部位工序按 reported_at 升序，未报工按原序排最后，同时间保持原序")
+    void operationsSortedByReportedAtWithUnreportedLast() {
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of(
+                op("op-a", "精裁-布", "10.00", false, "pending", "0.00", "1.00", "1.00"),
+                op("op-b", "定型-布", "10.00", false, "pending", "0.00", "1.00", "1.00"),
+                op("op-c", "复烫-布", "10.00", false, "pending", "0.00", "1.00", "1.00"),
+                op("op-d", "外帘打卷-布", "10.00", false, "pending", "0.00", "1.00", "1.00")));
+        when(workLogMapper.selectList(any())).thenReturn(List.of(
+                workLog("op-b", "张三", "normal", "2026-09-18T10:00:00+08:00"),
+                workLog("op-c", "李四", "normal", "2026-09-18T09:00:00+08:00")));
+
+        Map<String, Object> result = service.getOperations(ORDER_ID, TENANT);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> positions = (List<Map<String, Object>>) result.get("positions");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> ops = (List<Map<String, Object>>) positions.get(0).get("operations");
+        assertThat(ops).extracting(o -> o.get("id"))
+                .as("09:00 的 op-c → 10:00 的 op-b → 未报工的按原序（op-a / op-d）排最后")
+                .containsExactly("op-c", "op-b", "op-a", "op-d");
+    }
+
+    @Test
+    @DisplayName("报工时间排序（issue #10271）：部位之间按各自最早报工时间升序，无报工部位按原序排最后")
+    void positionsSortedByEarliestReportedAtWithUnreportedLast() {
+        ProcessingPositionOperation clothA = opWithPositionKind("op-a", "精裁-布", "布帘");
+        clothA.setOrderItemId("item-1");
+        ProcessingPositionOperation clothB = opWithPositionKind("op-b", "定型-布", "布帘");
+        clothB.setOrderItemId("item-1");
+        ProcessingPositionOperation gauze = opWithPositionKind("op-g", "精裁-纱", "纱帘");
+        gauze.setOrderItemId("item-2");
+        ProcessingPositionOperation head = opWithPositionKind("op-h", "外帘打卷-布", "帘头");
+        head.setOrderItemId("item-3");
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of(clothA, clothB, gauze, head));
+        when(workLogMapper.selectList(any())).thenReturn(List.of(
+                workLog("op-b", "张三", "normal", "2026-09-18T10:00:00+08:00"),
+                workLog("op-a", "李四", "normal", "2026-09-18T09:00:00+08:00"),
+                workLog("op-g", "王五", "normal", "2026-09-18T08:30:00+08:00")));
+
+        Map<String, Object> result = service.getOperations(ORDER_ID, TENANT);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> positions = (List<Map<String, Object>>) result.get("positions");
+        assertThat(positions).extracting(p -> p.get("order_item_id"))
+                .as("纱帘最早报工（08:30）→ 布帘（最早 09:00）→ 无报工帘头按原序最后")
+                .containsExactly("item-2", "item-1", "item-3");
     }
 
     // ══════════════════════════ §5 防呆（issue #4116 P0-3；② 越站已于 #4694 删除）══════════════════════════

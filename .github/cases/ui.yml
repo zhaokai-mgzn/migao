@@ -7105,3 +7105,40 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-181
+    legacy_id: ""
+    title: "订单详情/生产明细工序补报工时间：订单详情工序显示报工人+报工时间并按报工时间升序"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - production
+      - orders
+      - report-time
+    truths_ref:
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：「都缺了报工时间，订单详情里面加上报工人和报工时间，并且按报工时间生序排列」"
+    precondition: "vitest + mock @/lib/api：订单详情（ProcessingOrderBlock）带 order_item_id 的工序清单；生产明细工序进度表（ProductionProgressTable）带 workers / reported_at；后端 ProductionServiceTest mock work logs。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "**判据 1（会红）**：后端 GET /api/admin/production/orders/{orderId}/operations 的 positions[].operations[] 追加 reported_at（最近一次 normal 报工的 created_at，ISO-8601 带偏移；返工/报废不计；无报工 null 且键恒在）。执行点 = `backend/admin-api/src/test/java/com/migao/admin/service/ProductionServiceTest.java`（operationsCarryLatestReportedAt）。"
+      - "**判据 2（会红）**：同一部位内工序按 reported_at 升序、未报工按原序排最后、同时间保持原序；部位之间按各自最早报工时间升序、无报工部位按原序排最后（与 #10247 setOverview 同一口径，共用 ReportedWorkers 助手）。执行点 = 同文件 operationsSortedByReportedAtWithUnreportedLast / positionsSortedByEarliestReportedAtWithUnreportedLast。"
+      - "**判据 3（会红）**：订单详情「工序」清单每行显示报工人（多人「、」连接）与报工时间（`YYYY-MM-DD HH:mm`），缺值不渲染；行序按服务端返回；「复制全部」文本与屏幕共用 operationParts 同批带出。执行点 = `frontend/admin-web/tests/unit/components/ProcessingOrderBlock.test.tsx` 的 issue #10271 用例。"
+      - "**判据 4（会红）**：生产明细「工序进度」表新增「报工时间」列（表尾，报工人之后），显示 `YYYY-MM-DD HH:mm`，无报工/缺键渲染「—」。执行点 = `frontend/admin-web/tests/unit/components/ProductionProgressTable.test.tsx` 的 issue #10271 用例 + 表头顺序断言。"
+    skip_reason: "[backend-contract] 前端展示 + 后端读面单测（vitest / JUnit），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10271，用户截图报障）：订单详情工序清单补报工人+报工时间并按报工时间升序；生产明细工序进度表补报工时间列；后端 getOperations 复用 #10247 的 reported_at 口径与排序助手。取号 = UI-181（现取，178-180 已被并发 PR 占用）。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionServiceTest.java"
+        - "frontend/admin-web/tests/unit/components/ProcessingOrderBlock.test.tsx"
+        - "frontend/admin-web/tests/unit/components/ProductionProgressTable.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
