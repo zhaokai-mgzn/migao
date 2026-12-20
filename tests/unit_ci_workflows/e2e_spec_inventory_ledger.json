@@ -58,6 +58,7 @@
     "e2e/specs/quality/core-lists-onescreen.spec.ts",
     "e2e/specs/quality/customers-employees-onescreen.spec.ts",
     "e2e/specs/quality/inbound-orders-onescreen.spec.ts",
+    "e2e/specs/quality/notifications-onescreen.spec.ts",
     "e2e/specs/quality/outbound-orders-onescreen.spec.ts",
     "e2e/specs/quality/production-shipments-onescreen.spec.ts",
     "e2e/specs/quality/purchase-stocktakes-onescreen.spec.ts",
@@ -84,5 +85,6 @@
   "_carrier_for_10241_spec": "`e2e/specs/quality/inbound-orders-onescreen.spec.ts`（issue #10241 新增）的**每 PR**载体 = 页面判据 `frontend/admin-web/tests/unit/pages/inbound-orders.test.tsx`、`inbound-orders-decimal.test.tsx`、`inbound-orders-new.test.tsx`、`inbound-orders-opening.test.tsx` + 既有 `tests/e2e/specs/warehouse/inbound-orders-table-geometry.spec.ts` / `inbound-orders-button-geometry.spec.ts`；浏览器级几何（原料/成品两视图 20 行、1440×700 框架 / 数据区内部滚动 / 表头吸顶 / 操作列可视 / 1920 可见行更多）本机已按 fixture 模式实跑（2 passed）。本 spec 未逐字并入 pr-check 显式 E2E 列表。",
   "_carrier_for_10243_spec": "`e2e/specs/quality/outbound-orders-onescreen.spec.ts`（issue #10243 新增）的**每 PR**载体 = 页面/组件判据 `frontend/admin-web/tests/unit/pages/outbound-orders.test.tsx`、`components/WarehouseLocationPanel.test.tsx`、`components/WarehouseLocationWaterLevelBatch.test.tsx`；浏览器级几何（三个视图 20 行 fixture；1440×700 框架 / 数据区内部滚动 / 表头吸顶；1920×1080 可见行更多；仓位管理面板接入）本机已按 fixture 模式实跑（3 passed）。本 spec 未逐字并入 pr-check 显式 E2E 列表。",
   "_carrier_for_10254_spec": "`e2e/specs/quality/stock-ledger-onescreen.spec.ts`（issue #10254 新增）的**每 PR**载体 = 页面判据 `stock-ledger.test.tsx`、`stock-ledger-read-failure-attribution.test.tsx` + 既有 `tests/e2e/specs/warehouse/stock-ledger-batch-view.spec.ts`；浏览器级几何（流水/批次各 20 行；1440×700 框架 / 数据区内部滚动 / 表头吸顶；1440×900 ≥10 行；1920×1080 更多）本机已实跑（3 passed）。本 spec 未逐字并入 pr-check 显式 E2E 列表。",
+  "_carrier_for_10286_spec": "`e2e/specs/quality/notifications-onescreen.spec.ts`（issue #10286 新增）的**每 PR**载体 = 页面判据 `frontend/admin-web/tests/unit/pages/notifications.test.tsx`；浏览器级几何（20 条通知；1440×700 框架 / 内部滚动；1440×900 ≥10 行；1920×1080 更多）本机已实跑（2 passed）。本 spec 未逐字并入 pr-check 显式 E2E 列表。",
   "_carrier_for_10281_spec": "`e2e/specs/quality/roles-onescreen.spec.ts`（issue #10281 新增）的**每 PR**载体 = 页面判据 `frontend/admin-web/tests/unit/pages/roles.test.tsx`；浏览器级几何（30 张岗位卡；1440×700 框架 / 内部滚动；1440×900 ≥6 张完整卡；1920×1080 更多）本机已实跑（2 passed）。本 spec 未逐字并入 pr-check 显式 E2E 列表。"
 }
