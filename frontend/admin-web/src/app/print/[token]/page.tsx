@@ -16,8 +16,15 @@
  * 3. 页面只渲染**这一份**单据（复用现有 `*Doc` 组件与 `print-media.json`，不写第二份版面）。
  *
  * ## 就绪信号
- * 数据提交进 DOM + 字体就绪 + 两帧之后置 `window.__MIGAO_PRINT_READY__ = true`；
- * 失败时把原因写进页面文本（`data-testid="print-page-error"`），不白屏。
+ * 数据提交进 DOM + 字体就绪 + **纸面异步素材（收款码 + 图片）就绪** + 两帧之后置
+ * `window.__MIGAO_PRINT_READY__ = true`；失败时把原因写进页面文本
+ * （`data-testid="print-page-error"`），不白屏。
+ *
+ * 🔴 收款码（issue #9983）：`QuotationDoc` 的收款码走 axios（`settingsApi.getPaymentQrcodes`），
+ * 而 axios 的 Bearer 取自 `useAuthStore.accessToken`。本页没有 cookie，短时效 token 原先只传给了
+ * 本页自己的 `fetchJson` ⇒ 取码请求未带 Authorization ⇒ 401 ⇒ hook 按「无码」返回 ⇒ 报价单上
+ * 整块消失。⇒ 解析到 token 后**先写进 store**，再取单据数据。并且就绪信号必须等码取回、
+ * 图片已加载 —— PrintAsync 只截当时 DOM，不等就会打出「预览有码、纸上没码」。
  *
  * ⚠️ 本页在公开路由（`lib/auth-redirect.ts` 的 `PUBLIC_ROUTES` 有 `/print`）：
  * 打印站没有商家 cookie，AuthProvider 不执行会话恢复、401 也不会被跳登录页。
@@ -29,7 +36,8 @@ import { useRouteId } from '@/lib/use-route-id'
 import { toWashLabelInputs } from '@/lib/wash-label-content'
 import { useAuthStore } from '@/store/auth'
 import { printPageBoxMm, printPageRule, type PrintMediaId } from '@/lib/print-media'
-import type { PrintTarget } from '@/lib/print-doc'
+import { PRINT_ASSET_WAIT_MS, type PrintTarget } from '@/lib/print-doc'
+import { loadPaymentQrcodesOnce, peekPaymentQrcodes } from '@/lib/use-payment-qrcodes'
 import type { Order, ProcessingOrder, ProductionPosition, User } from '@/types'
 import type { OrderShipmentRead } from '@/lib/sales-shipment'
 
@@ -74,6 +82,31 @@ async function fetchJson<T>(url: string, token?: string | null): Promise<T | nul
   }
 }
 
+/** 等纸面图片加载完（load/error 都算结束）；超时不无限等，宁可出纸也不让页面卡死 */
+function waitForImages(timeoutMs: number): Promise<void> {
+  if (typeof document === 'undefined') return Promise.resolve()
+  const images = Array.from(document.querySelectorAll<HTMLImageElement>('img'))
+  if (images.length === 0) return Promise.resolve()
+  const settled = Promise.all(
+    images.map(
+      (img) =>
+        new Promise<void>((resolve) => {
+          if (img.complete) {
+            resolve()
+            return
+          }
+          const done = () => resolve()
+          img.addEventListener('load', done, { once: true })
+          img.addEventListener('error', done, { once: true })
+        })
+    )
+  ).then(() => undefined)
+  return Promise.race([
+    settled,
+    new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+  ])
+}
+
 export default function PrintPage() {
   const token = useRouteId('token')
   const [info, setInfo] = useState<PrintPageInfo | null>(null)
@@ -95,11 +128,16 @@ export default function PrintPage() {
         return
       }
       if (!pageInfo) {
-        setError('打印链接无效或已过期，请在 MIGAO 里重新打印')
+        setError('打印链接无效或已过期，请回生意管家重新打印')
         return
       }
       setInfo(pageInfo)
       const accessToken = pageInfo.accessToken
+      // 🔴 短时效会话要进 axios 的登录态（issue #9983）：纸面里走 axios 的读面（收款码）靠它带
+      // Authorization；只传给下面的 fetchJson 会让取码恒 401 ⇒ 纸上没有收款码。
+      if (accessToken) {
+        useAuthStore.setState({ accessToken })
+      }
 
       // 纸面表头（useCompanyName）读 store 的 tenantName；用短时效会话把发起人信息写进去。
       // 读不到不阻断打印（企业名缺值 ⇒ 纸面整行不渲染，这是既有口径）。
@@ -125,7 +163,7 @@ export default function PrintPage() {
         return
       }
       if (!orderData) {
-        setError('读取单据失败，请在 MIGAO 里重新打印')
+        setError('读取单据失败，请回生意管家重新打印')
         return
       }
       setOrder(orderData)
@@ -164,32 +202,44 @@ export default function PrintPage() {
     try {
       box = printPageBoxMm(info.mediaId as PrintMediaId)
     } catch {
-      setError(`纸型 ${info.mediaId} 没有登记版面尺寸，请在 MIGAO 里换一种纸张后重试`)
+      setError(`纸型 ${info.mediaId} 没有登记版面尺寸，请在生意管家里换一种纸张后重试`)
       return
     }
-    const markReady = () => {
-      if (cancelled) {
-        return
-      }
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          if (!cancelled) {
-            // 打印站读它来设 PrintAsync 的 PageWidth/PageHeight（纸型真值仍只在 print-media.json）
-            ;(window as unknown as { __MIGAO_PRINT_SPEC__?: unknown }).__MIGAO_PRINT_SPEC__ = {
-              mediaId: info.mediaId,
-              widthMm: box.widthMm,
-              heightMm: box.heightMm,
-            }
-            ;(window as unknown as { __MIGAO_PRINT_READY__?: boolean }).__MIGAO_PRINT_READY__ = true
-          }
-        })
+    const twoFrames = () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
       })
+    const markReady = async () => {
+      // 🔴 报价单的收款码是异步素材（issue #9983）：先等已发起的取码 Promise（上限同打印前
+      // 等码的 PRINT_ASSET_WAIT_MS），再等它提交进 DOM（两帧）与图片真正加载完，最后才置就绪。
+      // 不等的形态 = PrintAsync 截到「预览有码、纸上没码」的纸面。
+      if (info.docTarget === 'quotation') {
+        const pending = peekPaymentQrcodes() ?? loadPaymentQrcodesOnce()
+        await Promise.race([
+          pending.catch(() => undefined),
+          new Promise<void>((resolve) => setTimeout(resolve, PRINT_ASSET_WAIT_MS)),
+        ])
+        if (cancelled) return
+        await twoFrames()
+        if (cancelled) return
+      }
+      await waitForImages(PRINT_ASSET_WAIT_MS)
+      if (cancelled) return
+      if (typeof document !== 'undefined' && document.fonts?.ready) {
+        await document.fonts.ready.catch(() => undefined)
+        if (cancelled) return
+      }
+      await twoFrames()
+      if (cancelled) return
+      // 打印站读它来设 PrintAsync 的 PageWidth/PageHeight（纸型真值仍只在 print-media.json）
+      ;(window as unknown as { __MIGAO_PRINT_SPEC__?: unknown }).__MIGAO_PRINT_SPEC__ = {
+        mediaId: info.mediaId,
+        widthMm: box.widthMm,
+        heightMm: box.heightMm,
+      }
+      ;(window as unknown as { __MIGAO_PRINT_READY__?: boolean }).__MIGAO_PRINT_READY__ = true
     }
-    if (typeof document !== 'undefined' && document.fonts?.ready) {
-      void document.fonts.ready.then(markReady)
-    } else {
-      markReady()
-    }
+    void markReady()
     return () => {
       cancelled = true
     }
@@ -213,11 +263,13 @@ export default function PrintPage() {
   const target = info.docTarget
   const media = info.mediaId as PrintMediaId
   return (
-    <div data-testid="print-page" data-print-target-page={target} className="bg-white">
+    <div data-testid="print-page" data-print-target-page={target} className="bg-white print-doc">
       {/* 纸型规则只从介质矩阵来（本页不写 mm 字面量） */}
       <style>{printPageRule(media)}</style>
-      {target === 'quotation' && <QuotationDoc order={order} printTarget="quotation" inline />}
-      {target === 'sales' && <SalesDoc order={order} shipments={shipments} />}
+      {target === 'quotation' && (
+        <QuotationDoc order={order} processingOrder={processingOrder} printTarget="quotation" inline />
+      )}
+      {target === 'sales' && <SalesDoc order={order} shipments={shipments} media={media} processingOrder={processingOrder} />}
       {target === 'processing' && processingOrder && (
         <ProcessingDoc order={order} processingOrder={processingOrder} printTarget="processing" inline />
       )}

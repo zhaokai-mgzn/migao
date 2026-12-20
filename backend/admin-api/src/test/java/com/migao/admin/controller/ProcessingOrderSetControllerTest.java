@@ -1,4 +1,4 @@
-// case_ids: PG-011, PG-018, PG-058
+// case_ids: PG-011, PG-018, PG-058, BM-086
 package com.migao.admin.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -107,7 +107,7 @@ class ProcessingOrderSetControllerTest extends BaseControllerTest {
     private static final List<String> POSITION_KEYS =
             List.of("order_item_id", "position_kind", "position_name", "remark", "operations");
     private static final List<String> OPERATION_KEYS = List.of("operation_id", "logical_name", "position",
-            "qty", "unit", "unit_price", "status", "done_qty");
+            "qty", "unit", "unit_price", "status", "done_qty", "workers", "reported_at");
     private static final List<String> PROGRESS_KEYS = List.of("total", "done", "percent");
     private static final List<String> SCAN_PROGRESS_KEYS = List.of("order_id", "order_no",
             "processing_order_id", "processing_order_no", "total_sets", "completed_sets", "total_operations",

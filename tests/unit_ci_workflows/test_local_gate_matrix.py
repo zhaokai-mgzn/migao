@@ -78,7 +78,7 @@ _CLOSE_RE = re.compile(r"^\s*(?:fi|done)\b")
 #: 快循环档 fail-closed 三态读数用的变更集（命中 / 未命中 `frontend/ai-agent-service` 的触发面，
 #: 都由**脚本里真实的谓词**判定 —— 不是喂给判据的常量）。
 GATED_HIT_PATH = "backend/ai-agent-service/app/graph.py"
-GATED_MISS_PATH = "frontend/worker-h5/src/render.mjs"
+GATED_MISS_PATH = "frontend/bmini-app/report-h5/src/render.mjs"
 GATED_ENV = "ai-agent"
 GATED_FACE_FN = "ai_agent_face_paths"
 

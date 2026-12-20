@@ -1,5 +1,5 @@
 """
-商品 / 库存 / 工艺 Skill 节点（B 端黄金策，**查询/分析 + 改价 + 批量更新**）
+商品 / 库存 / 工艺 Skill 节点（B 端生意管家，**查询/分析 + 改价 + 批量更新**）
 
 处理商品检索与详情、库存（台账 / 实时 / 批次）、商品分类查询、加工项目录、
 工序库与工艺路线、算料配置的**查询与分析**，以及**改价 / 改名 / 批量改价 / 批量库存调整 /
@@ -26,10 +26,10 @@ PRODUCT_TOOLS = [
     "product_search",
     "product_detail",
     # 营销海报（issue #7351）：**只读** —— 查商品事实 + 回传操作员确认过的文案。
-    # 海报卡只由 B 端渲染（黄金策 product / general；米宝不绑）。
+    # 海报卡只由 B 端渲染（生意管家 product / general；米宝不绑）。
     "marketing_poster",
     # 商品图生成（issue #7541）：**只读** —— 取该商品主图做样图，交既有生图内核出图。
-    # 卡片只由 B 端渲染（黄金策 product / general；米宝不绑）。
+    # 卡片只由 B 端渲染（生意管家 product / general；米宝不绑）。
     "product_image_generate",
     "inventory_manage",        # 只读化后仅剩 query / low_stock_alert（#5247）
     # 批次账 / 省料度量只读（issue #5188）：商品/库存域的「哪些批次快用尽了 / 剩料分布 /
@@ -48,7 +48,7 @@ PRODUCT_TOOLS = [
     "inbound_order_query",       # 入库单 / 批次（GET /api/admin/inbound-orders* → inbound:view）
     "operation_catalog_query",   # 工序库 / 工艺路线（GET /api/admin/production/{operations-catalog,routings} → production:view，#5291）
     "craft_calc_config_query",   # 算料配置（GET /api/admin/production/craft-calc-config → production:view，#5291）
-    # 算料口径**变更**（issue #7514，用户 2026-10-23 裁定「黄金策要能支持算料配置的创建和变更」）：
+    # 算料口径**变更**（issue #7514，用户 2026-10-23 裁定「生意管家要能支持算料配置的创建和变更」）：
     # A 档可逆写（改单键/多键 + 确认卡逐键「改前 → 改后」）。补回域 = **本域** —— 写操作必须走
     # 领域 Skill 的确认链，而本域已有 `interact` + 改价确认卡的既有确认链（`general` 兜底
     # 保持零写工具，判据 = tests/test_skill_routing_integrity.py::test_general_has_only_read_tools）。

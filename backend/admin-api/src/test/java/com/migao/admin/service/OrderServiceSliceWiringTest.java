@@ -63,6 +63,8 @@ import static org.mockito.Mockito.when;
 class OrderServiceSliceWiringTest {
 
     @Mock
+    private ApprovalService approvalService;
+    @Mock
     private OrderStockService orderStockService;
     @Mock
     private OrderFeeSupport orderFeeSupport;
@@ -108,6 +110,9 @@ class OrderServiceSliceWiringTest {
         // 两个新服务是**字段注入**（本类构造签名被多处测试显式装配，加参数会把它们全改一遍）⇒
         // @InjectMocks 走构造注入后不再注入字段，必须显式装配（同 OrderServiceTest 的做法）。
         ReflectionTestUtils.setField(orderService, "orderStockService", orderStockService);
+        // issue #10027：退款前必须有一条已通过的管理员审批；本类测的是既有语义 ⇒ 一律放行。
+        ReflectionTestUtils.setField(orderService, "approvalService", approvalService);
+        when(approvalService.consumeOrThrow(any(), any(), any(), any(), any())).thenReturn("ap-test");
         ReflectionTestUtils.setField(orderService, "orderFeeSupport", orderFeeSupport);
         ReflectionTestUtils.setField(orderService, "businessClock",
                 new BusinessClock(Clock.fixed(Instant.parse("2026-11-04T02:00:00Z"), ZoneOffset.UTC)));

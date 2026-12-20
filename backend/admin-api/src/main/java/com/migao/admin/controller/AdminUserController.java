@@ -47,7 +47,7 @@ public class AdminUserController {
      * 权限：employee:list
      */
     @GetMapping
-    @RequirePermission("employee:list")
+    @RequirePermission(value = "employee:view", legacy = {"employee:list"})
     public ApiResponse<PageResponse<Map<String, Object>>> getUsers(
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "10") long size,
@@ -75,7 +75,7 @@ public class AdminUserController {
      * 权限：employee:list
      */
     @GetMapping("/{id}")
-    @RequirePermission("employee:list")
+    @RequirePermission(value = "employee:view", legacy = {"employee:list"})
     public ApiResponse<Map<String, Object>> getUser(@PathVariable String id) {
         log.info("查询用户详情: id={}", id);
         User user = userService.getUserDetail(id);
@@ -91,7 +91,7 @@ public class AdminUserController {
      */
     @AuditLog(action = "create", resourceType = "employee")
     @PostMapping
-    @RequirePermission("employee:create")
+    @RequirePermission(value = "employee:manage", legacy = {"employee:create"})
     public ApiResponse<User> createUser(@RequestBody Map<String, Object> body) {
         Long tenantId = TenantContext.getTenantId();
         // 手机号**选填**（2026-12-14 用户裁定「新增员工时手机号要改成选填，不能必填」）：
@@ -222,7 +222,7 @@ public class AdminUserController {
      */
     @AuditLog(action = "update", resourceType = "employee")
     @PutMapping("/{id}")
-    @RequirePermission("employee:create")
+    @RequirePermission(value = "employee:manage", legacy = {"employee:create"})
     public ApiResponse<User> updateUser(@PathVariable String id, @RequestBody Map<String, Object> body) {
         String name = (String) body.get("name");
         String avatar = (String) body.get("avatar");
@@ -233,7 +233,7 @@ public class AdminUserController {
 
         // 角色解析（issue #3550）：与 createUser 同语义 —— 显式 role 优先，否则 roleIds
         // （角色表主键 ID 列表）取首个解析角色 code。原先 updateUser 完全忽略 roleIds
-        // → 黄金策/前端「改成某角色」HTTP 200 假成功，user.role 与 user_roles 均未变。
+        // → 生意管家/前端「改成某角色」HTTP 200 假成功，user.role 与 user_roles 均未变。
         if (!org.springframework.util.StringUtils.hasText(role)
                 && body.get("roleIds") instanceof List<?> roleIdList && !roleIdList.isEmpty()) {
             String roleId = String.valueOf(roleIdList.get(0));
@@ -305,7 +305,7 @@ public class AdminUserController {
      */
     @AuditLog(action = "delete", resourceType = "employee")
     @DeleteMapping("/{id}")
-    @RequirePermission("employee:create")
+    @RequirePermission(value = "employee:manage", legacy = {"employee:create"})
     public ApiResponse<Void> deleteUser(@PathVariable String id) {
         log.info("删除用户: id={}", id);
         userService.deleteUser(id);
@@ -321,7 +321,7 @@ public class AdminUserController {
      */
     @AuditLog(action = "reset_password", resourceType = "employee")
     @PutMapping("/{id}/reset-password")
-    @RequirePermission("employee:create")
+    @RequirePermission(value = "employee:manage", legacy = {"employee:create"})
     public ApiResponse<Map<String, String>> resetPassword(@PathVariable String id,
                                                            @RequestBody(required = false) Map<String, String> body) {
         String newPassword = null;
@@ -349,7 +349,7 @@ public class AdminUserController {
      */
     @AuditLog(action = "toggle_status", resourceType = "employee")
     @PutMapping("/{id}/status")
-    @RequirePermission("employee:create")
+    @RequirePermission(value = "employee:manage", legacy = {"employee:create"})
     public ApiResponse<Void> toggleUserStatus(@PathVariable String id, @RequestBody Map<String, String> body) {
         String status = body.get("status");
         log.info("切换用户状态: id={}, status={}", id, status);

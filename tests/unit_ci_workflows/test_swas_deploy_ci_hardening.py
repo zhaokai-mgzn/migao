@@ -802,10 +802,6 @@ SVC_TO_DEPLOY_WORKFLOW = {
     "admin-api": "deploy-admin-api.yml",
     "ai-agent-service": "deploy-ai-agent-service.yml",
     "admin-web": "deploy-frontend.yml",
-    # worker-h5（issue #5001）：**静态落地面腿**（发布 `frontend/worker-h5/**` 到静态根 `w/`），
-    # 无镜像 ⇒ 对账走漂移判据 ②；它的触发面只有 `push: main` + `workflow_dispatch`，而被
-    # `GITHUB_TOKEN` 合并的 auto-merge **吞掉那个 push** ⇒ 缺了这条腿就等于「改动静默不发布」。
-    "worker-h5": "worker-h5-publish.yml",
     # bmini-h5-hosting（issue #5668）：第二条静态落地面腿（发布 `frontend/bmini-app/**` 的 h5 产物到
     # 静态根 `b/`），抑制与判定口径同 worker-h5（无镜像 ⇒ 漂移判据 ②）。
     # ⚠️ 腿名与发布腿的**传输镜像**名（`bmini-h5`）有意不同：同名会让判据 ①（镜像已存在）在
@@ -1096,17 +1092,16 @@ def test_reconcile_path_alignment_criterion_has_discriminating_power():
         check_reconcile_paths_match_deploy_triggers(broken)
 
 
-def test_reconcile_worker_h5_leg_criterion_has_discriminating_power():
-    """🔴 反向红证（issue #5001）：**删掉 worker-h5 那条对账腿** ⇒ 判据必红（防空断言）。
+def test_reconcile_static_leg_criterion_has_discriminating_power():
+    """🔴 反向红证（issue #5001 / #10043）：**删掉静态落地面那条对账腿** ⇒ 判据必红（防空断言）。
 
-    这是本单的**实例判据**：worker-h5 曾经落在 `SVC_TO_DEPLOY_WORKFLOW` 之外 ⇒ 改了
-    `frontend/worker-h5/**` 的 PR 经 auto-merge 合并后工人端**静默不发布**（线上文件仍是旧的，
-    无红无告警）。本判据把「腿必须存在」变成会红的断言 —— 它红时可归因到「登记册里的腿没接线」，
-    出口是可行动的（补回那一行，或从登记册里删掉该服务）。
+    这是 #5001 的**实例判据**：静态腿曾落在 `SVC_TO_DEPLOY_WORKFLOW` 之外 ⇒ 改了页面目录的 PR 经
+    auto-merge 合并后**静默不发布**（线上文件仍是旧的，无红无告警）。`/w/` 退役后只剩 bmini 这条
+    静态腿（issue #10043），判据继续把「腿必须存在」变成会红的断言。
     """
     real = reconcile_run()
     check_reconcile_paths_match_deploy_triggers(real)  # 前提：真文本先绿
-    broken = re.sub(r"^reconcile_one worker-h5 .*\n", "", real, flags=re.M)
+    broken = re.sub(r"^reconcile_one bmini-h5-hosting .*\n", "", real, flags=re.M)
     assert broken != real, "注入未生效（判据自证）"
     with pytest.raises(AssertionError):
         check_reconcile_paths_match_deploy_triggers(broken)

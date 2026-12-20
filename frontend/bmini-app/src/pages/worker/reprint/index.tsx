@@ -33,7 +33,7 @@ import {
   decodeBarcodeFromPhoto,
   type PendingPhoto,
 } from '../../../utils/inbound/barcodeDecode'
-import { classifyManualCode, type LabelCodeReading } from '../../../utils/inbound/codeSpace'
+import { classifyManualCode, classifyScannedCode, type LabelCodeReading } from '../../../utils/inbound/codeSpace'
 import type { InboundLabelView } from '../../../utils/inbound/labelLayout'
 import { renderInboundLabel } from '../../../utils/inbound/labelCanvas'
 import {
@@ -73,7 +73,10 @@ import {
 import { getInboundLabel, recordInboundLabelPrint } from '../../../services/workerInboundService'
 import '../../../styles/admin-surfaces.scss'
 import './index.scss'
+import { useNativeScanState } from '../../../utils/useNativeScanState'
+import { scanCode } from '../../../utils/nativeScan'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
+import { WorkerScanBar } from '../../../components/WorkerScanBar'
 import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
 
 type Step = 'photo' | 'manual' | 'detail'
@@ -86,6 +89,9 @@ const BLOCKED_TEST_IDS: Record<LabelCodeSpace, string> = {
   'invalid-input': 'reprint-manual-invalid',
   undecoded: 'reprint-undecoded',
 }
+
+/** 终端内原生扫码失败（非用户取消）时给工人的话（可行动：重试 / 手输） */
+export const REPRINT_SCAN_FAILED_HINT = '没能扫码，请重试；也可以手输标签编号。'
 
 export default function WorkerReprintPage() {
   const workerReady = hasWorkerSession()
@@ -104,6 +110,11 @@ export default function WorkerReprintPage() {
   const [previewHeightPx, setPreviewHeightPx] = useState(0)
   const [printState, setPrintState] = useState('')
 
+  // 生意管家 Android 终端：页面有原生实时扫码（桥 scanCode）就走它。
+  // 真机实测（SUNMI Qbao_h2，2026-12-18）：系统相机拍的静态照片上 jsQR 解不出卷曲/虚焦的 19mm 二维码
+  // （3 张实拍 0/3；同一批照片在 macOS Vision 里能解出 /i/<短码>）⇒ 终端内改用原生实时扫码
+  // （自动对焦 + 工人可当场展平标签），扫到的码仍走同一条码空间门禁。
+  const { terminalCamera } = useNativeScanState()
   // 能力探测**在动手前**做（照 P3：iOS / 非 HTTPS / 无蓝牙 / 非 h5 各有各的文案）
   const capability: PrintCapability = useMemo(() => probePrintCapability(), [])
   // 连接状态是**运行期事实**（与能力探测**是两件事**）：订阅传输层每次真实交互写的状态仓
@@ -220,6 +231,24 @@ export default function WorkerReprintPage() {
     await lookup(next)
   }, [manualCode, lookup])
 
+  const onScan = useCallback(async () => {
+    setError('')
+    setNotices([])
+    setDetailState(null)
+    setBusy(true)
+    try {
+      const res: any = await scanCode({ scanType: ['qrCode'] })
+      const next = classifyScannedCode(String(res?.result ?? ''))
+      setReading(next)
+      await lookup(next)
+    } catch (e: any) {
+      const message = String(e?.errMsg ?? '')
+      if (!message.includes('cancel')) setError(REPRINT_SCAN_FAILED_HINT)
+    } finally {
+      setBusy(false)
+    }
+  }, [lookup])
+
   const onPrint = useCallback(async () => {
     setError('')
     setPrintState('')
@@ -324,22 +353,42 @@ export default function WorkerReprintPage() {
 
         {step === 'photo' && (
           <View className='admin-card' data-testid='reprint-step-photo'>
-            <View className='admin-action' data-testid='reprint-pick' onClick={onPick}>
-              <Text>拍照（对着标签上的二维码）</Text>
-            </View>
-            <Text className='admin-card__meta'>
-              请把二维码拍清楚、拍完整；标签磨花认不出也可以手输编号
-            </Text>
-            <View
-              className={`admin-action admin-action--gold${busy || !photo ? ' admin-action--disabled' : ''}`}
-              data-testid='reprint-recognize'
-              onClick={() => {
-                if (busy || !photo) return
-                onRecognize()
-              }}
-            >
-              <Text>识别这张照片</Text>
-            </View>
+            {terminalCamera ? (
+              <>
+                <View
+                  className={`admin-action${busy ? ' admin-action--disabled' : ''}`}
+                  data-testid='reprint-scan'
+                  onClick={() => {
+                    if (busy) return
+                    onScan()
+                  }}
+                >
+                  <Text>扫一扫标签上的二维码</Text>
+                </View>
+                <Text className='admin-card__meta'>
+                  对准标签上的二维码扫一下；扫到后会自动读取单据详情
+                </Text>
+              </>
+            ) : (
+              <>
+                <View className='admin-action' data-testid='reprint-pick' onClick={onPick}>
+                  <Text>拍照（对着标签上的二维码）</Text>
+                </View>
+                <Text className='admin-card__meta'>
+                  请把二维码拍清楚、拍完整；标签磨花认不出也可以手输编号
+                </Text>
+                <View
+                  className={`admin-action admin-action--gold${busy || !photo ? ' admin-action--disabled' : ''}`}
+                  data-testid='reprint-recognize'
+                  onClick={() => {
+                    if (busy || !photo) return
+                    onRecognize()
+                  }}
+                >
+                  <Text>识别这张照片</Text>
+                </View>
+              </>
+            )}
             <View className='admin-action' data-testid='reprint-to-manual' onClick={() => setStep('manual')}>
               <Text>标签磨花了？手输编号</Text>
             </View>
@@ -435,6 +484,8 @@ export default function WorkerReprintPage() {
           </View>
         )}
       </View>
+      {/* 全局悬浮「扫一扫」（issue #10063） */}
+      <WorkerScanBar />
       {/* 微信隐私授权弹窗：本页会（直接或经工具模块）触发隐私接口，弹窗挂在本页才显示得出来 */}
       <PrivacyPopup />
     </ScrollView>

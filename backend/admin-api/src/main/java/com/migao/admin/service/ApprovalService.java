@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 具名审批（issue #7374，P1-2 段 1）：申请 / 通过 / 驳回 / 撤回 / **单次消费**。
@@ -96,8 +97,22 @@ public class ApprovalService {
             throw BusinessException.validationError(String.format(
                     "这条审批已经是「%s」，不能再裁决", statusLabel(approval.getStatus())));
         }
+        // issue #10027：退款 / 删单是破坏性动作 —— 裁决权收紧到企业管理员（岗位 `admin`）。
+        // 其余三类（改价 / 超授信 / 盘点差异）沿用既有审批权，不在此收紧。
+        // issue #10044：企业侧只有「管理员」这一个岗位（没有 super_admin）；平台管理员不走企业审批流。
+        boolean destructive = DESTRUCTIVE_TYPES.contains(approval.getObjectType());
+        boolean adminApprover = operator != null && operator.destructiveApprover();
+        if (destructive && !adminApprover) {
+            throw BusinessException.permissionDenied(
+                    "退款 / 删单的审批只能由企业管理员裁决",
+                    "请让企业管理员在「审批中心」处理这条申请。");
+        }
+        // 「不能自批」的唯一例外：**管理员本人发起**的退款 / 删单 —— 企业通常只有一名管理员，
+        // 若也禁止自批，这两类动作会变成「谁都批不了」（issue #10044 的裁定）。
+        // 其余类型（含管理员自己发起的改价 / 超授信 / 盘点差异）仍然禁止自批。
         if (operator != null && operator.userId() != null
-                && operator.userId().equals(approval.getRequestedBy())) {
+                && operator.userId().equals(approval.getRequestedBy())
+                && !(destructive && adminApprover)) {
             throw BusinessException.validationError("不能审批自己提交的申请（换一个有审批权的人）");
         }
         String status = approve ? ApprovalState.APPROVED : ApprovalState.REJECTED;
@@ -178,6 +193,27 @@ public class ApprovalService {
     }
 
     /**
+     * **破坏性动作的审批闸门**（issue #10027）：没有可用审批 ⇒ 409 + 可行动出口，且调用方**未做任何改动**。
+     *
+     * <p>金额门槛沿用 {@link #consume}：批了 5000 不能用来过 8000 的单；{@code requiredAmount = null}
+     * 表示该动作没有金额面（删单）。</p>
+     *
+     * @return 被消费的审批 id（调用方通常只用作用审计留痕）
+     */
+    @Transactional
+    public String consumeOrThrow(String objectType, String objectRef, BigDecimal requiredAmount,
+                                 String consumedRef, String actionLabel) {
+        String approvalId = consume(objectType, objectRef, requiredAmount, consumedRef);
+        if (approvalId == null) {
+            throw BusinessException.conflict(
+                    actionLabel + "需要企业管理员审批",
+                    String.format("请先在「审批中心」提交「%s」申请（对象 = %s），管理员通过后再执行；本次操作未做任何改动。",
+                            actionLabel, objectRef));
+        }
+        return approvalId;
+    }
+
+    /**
      * 回填「这条审批用在哪」（消费时业务对象可能还没 id —— 下单闸门在下单**之前**跑）。
      *
      * <p>只更新 {@code consumed_ref}，不动状态：消费已经发生，这里只是把去向补齐（留痕完整性）。</p>
@@ -229,11 +265,19 @@ public class ApprovalService {
         return approval;
     }
 
+    /**
+     * 破坏性动作（issue #10027）：退款 / 删单。这两类的**裁决**只能由企业管理员做，
+     * 且消费端必须显式过 {@link #consumeOrThrow}（没有审批 ⇒ 动作不执行）。
+     */
+    private static final Set<String> DESTRUCTIVE_TYPES =
+            Set.of(Approval.TYPE_REFUND, Approval.TYPE_ORDER_DELETE);
+
     private static void requireKnownType(String objectType) {
         if (!List.of(Approval.TYPE_CREDIT_OVERRIDE, Approval.TYPE_PRICE_CHANGE, Approval.TYPE_REFUND,
-                Approval.TYPE_PURCHASE_OVER, Approval.TYPE_STOCKTAKE_DIFF).contains(objectType)) {
+                Approval.TYPE_PURCHASE_OVER, Approval.TYPE_STOCKTAKE_DIFF,
+                Approval.TYPE_ORDER_DELETE).contains(objectType)) {
             throw BusinessException.validationError(
-                    "审批类型必须是 credit_override / price_change / refund / purchase_over / stocktake_diff 之一");
+                    "审批类型必须是 credit_override / price_change / refund / purchase_over / stocktake_diff / order_delete 之一");
         }
     }
 
@@ -247,7 +291,15 @@ public class ApprovalService {
         };
     }
 
-    /** 操作人（id + 显示名）：只从服务端安全上下文取，不接受客户端递交。 */
-    public record Operator(String userId, String displayName) {
+    /**
+     * 操作人（id + 显示名 + 破性动作的裁决权）：只从服务端安全上下文取，不接受客户端递交。
+     *
+     * <p>{@code destructiveApprover} = 企业管理员（岗位 `admin`，issue #10044：企业侧没有 super_admin）；
+     * 两名构造器保留给非破坏性审批的既有调用方（改价 / 盘点 / 返工）。</p>
+     */
+    public record Operator(String userId, String displayName, boolean destructiveApprover) {
+        public Operator(String userId, String displayName) {
+            this(userId, displayName, false);
+        }
     }
 }

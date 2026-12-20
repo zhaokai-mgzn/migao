@@ -1,4 +1,4 @@
-// case_ids: UI-027, UI-134, UI-062
+// case_ids: UI-027, UI-134, UI-062, UI-135
 /**
  * 打印链路（issue #5914）—— 真实浏览器判据。
  *
@@ -21,6 +21,12 @@
 import { test, expect } from '../../fixtures'
 
 const ORDER_ID = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'
+
+/** 打开「打印设置」（技术参数/打印机登记默认收起；2026-12-16 界面简化） */
+async function openPrintSettings(page: import('@playwright/test').Page) {
+  const toggle = page.getByTestId('print-settings-toggle')
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+}
 
 const buildItems = (count: number) =>
   Array.from({ length: count }, (_, i) => ({
@@ -54,7 +60,11 @@ const baseOrder = (itemCount = 3) => ({
 })
 
 /** 订单详情所需的全部旁路接口（fixture 模式无后端） */
-async function mockOrderApi(page: any, order: Record<string, unknown>) {
+async function mockOrderApi(
+  page: any,
+  order: Record<string, unknown>,
+  paymentQrcodes: Record<string, unknown> = {}
+) {
   await page.route('**/api/admin/orders/**/shipments', (route: any) =>
     route.fulfill({
       status: 200,
@@ -76,7 +86,7 @@ async function mockOrderApi(page: any, order: Record<string, unknown>) {
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ success: true, data: {} }),
+      body: JSON.stringify({ success: true, data: paymentQrcodes }),
     })
   )
   await page.route('**/api/admin/notifications**', (route: any) =>
@@ -230,6 +240,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
 
     await page.getByTestId('order-print-entry').click()
     await expect(page.getByTestId('print-preview')).toBeVisible()
+    await openPrintSettings(page)
     // 默认 = 针式连续纸 241×140（选择器可见、可点、文案不露介质 id）
     const choice = page.getByTestId('print-media-choice')
     await expect(choice).toBeVisible()
@@ -255,6 +266,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(page.getByTestId('order-print-entry')).toBeVisible()
     await page.getByTestId('order-print-entry').click()
     await expect(page.getByTestId('print-media-option-a4')).toHaveAttribute('aria-checked', 'true')
+    await openPrintSettings(page)
     await expect(page.getByTestId('print-preview-media')).toContainText('210mm × 297mm')
 
     // 点打印 ⇒ 新标签页 PDF 的 MediaBox 是 A4（595.28 × 841.89pt，/Count 1），不退回 241×140
@@ -324,6 +336,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(page.getByTestId('print-preview-doc-shipment')).toHaveCount(0)
     await expect(page.getByTestId('print-preview-doc-processing')).toHaveCount(0)
     await expect(page.getByTestId('print-preview-doc-labels')).toHaveCount(0)
+    await openPrintSettings(page)
 
     // 换单据 = 换预览：纸型读数跟着换（销售单三联纸 241×140 → 报价单 A4 210×297）
     await expect(page.getByTestId('print-preview-media')).toContainText('241mm × 140mm')
@@ -385,6 +398,7 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await mockOrderApi(page, baseOrder(8))
     await page.goto(`/orders/${ORDER_ID}`)
     await page.getByTestId('order-print-entry').click()
+    await openPrintSettings(page)
 
     const media = page.getByTestId('print-preview-media')
     await expect(media).toContainText('241mm × 140mm')
@@ -465,72 +479,151 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     expect(shot.inkHeightRatio).toBeGreaterThan(0.5)
   })
 
-  // 🔴 issue #7891（用户 2026-10-27 逐字「把销售单左上角的扫码报工二维码迁移到加工单打印上，
-  //    这样设计才是合理的」）：码从**销售单**搬到**加工单纸面**。jsdom 判得了「码值 / 位置 /
-  //    缺码不画」，判不了「真浏览器里它到底在不在纸框左上角」—— 这里用真 Chrome 量一遍相对
-  //    纸框的偏移并截图留证。
-  //    ⚠️ 加工单只在「加工单生产明细」页上纸（issue #7870）⇒ 本用例进那一页；销售单那边的
-  //    反向判据见 ⑤b。⚠️ 本机未执行（e2e 不进本地验证回路），首跑请留意 route 替身的字段面。
-  test('⑤ 加工单左上角：扫码报工码（有码 ⇒ 出图且贴左上角；无码 ⇒ 不画假码）', async ({ page }) => {
+  test('④b 复制截图：报价单只截到正文高度（不把 A4 底部留白截进去，issue #10169）', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await mockOrderApi(page, baseOrder(2))
+    await page.goto(`/orders/${ORDER_ID}`)
+    await page.getByTestId('order-print-entry').click()
+    await expect(page.getByTestId('print-preview')).toBeVisible()
+    await page.getByTestId('print-preview-doc-quotation').click()
+    await expect(page.getByTestId('print-preview-paper')).toHaveAttribute('style', /width:\s*210mm/)
+    // 预览纸框的高度 = A4 整幅（297mm，屏幕 px，未乘截图倍数）
+    const fullPaperHeight = await page
+      .getByTestId('print-preview-paper')
+      .evaluate((el) => (el as HTMLElement).offsetHeight)
+
+    await page.getByTestId('print-preview-capture').click()
+    await expect(page.getByText(/已复制|已改为下载/)).toBeVisible()
+
+    const shot = await page.evaluate(async () => {
+      const items = await navigator.clipboard.read()
+      const png = items.find((item) => item.types.includes('image/png'))
+      if (!png) return { ok: false as const }
+      const blob = await png.getType('image/png')
+      const bitmap = await createImageBitmap(blob)
+      const canvas = document.createElement('canvas')
+      canvas.width = bitmap.width
+      canvas.height = bitmap.height
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(bitmap, 0, 0)
+      const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
+      // 最后一行有墨的位置（白底上的正文 / 边框）；底部留白 = 它到图底的比例
+      let lastInkRow = -1
+      for (let y = canvas.height - 1; y >= 0 && lastInkRow < 0; y -= 1) {
+        for (let x = 0; x < canvas.width; x += 2) {
+          const i = (y * canvas.width + x) * 4
+          if (data[i] < 235 || data[i + 1] < 235 || data[i + 2] < 235) {
+            lastInkRow = y
+            break
+          }
+        }
+      }
+      return {
+        ok: true as const,
+        width: bitmap.width,
+        height: bitmap.height,
+        bottomBlankRatio: lastInkRow < 0 ? 1 : (canvas.height - 1 - lastInkRow) / canvas.height,
+      }
+    })
+
+    expect(shot.ok).toBe(true)
+    if (!shot.ok) return
+    // 3 倍放大：整张 A4 ≈ 297mm × 96/25.4 × 3 ≈ 3368px；正文 + 上下 12mm 边距应明显更短
+    // 横向宽 = 210mm × 96/25.4 × 3 ≈ 2382px（不是销售单 241mm 的 2733px）
+    expect(shot.width).toBeGreaterThan(2300)
+    expect(shot.height).toBeLessThan(fullPaperHeight * 3 * 0.85)
+    // 正文（页脚温馨提示）接近图底：只剩 12mm 页边距，不再是大片空白
+    expect(shot.bottomBlankRatio).toBeGreaterThanOrEqual(0)
+    expect(shot.bottomBlankRatio).toBeLessThan(0.1)
+  })
+
+  test('④c 复制截图：收款码以 data URL 内联后截图里真的画出来（issue #10169）', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    // 8×8 纯黑 PNG：证明 data URL 的图真的进了截图（外链图在 SVG-as-image 里不会加载）
+    const BLACK_PNG =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAADElEQVR4nGNgGB4AAADIAAGtQHYiAAAAAElFTkSuQmCC'
+    await mockOrderApi(page, baseOrder(2), {
+      wechat: {
+        paymentType: 'wechat',
+        imageUrl: 'https://oss.example.com/qr.png',
+        imageDataUrl: BLACK_PNG,
+        payeeName: '亿家纺织',
+      },
+    })
+    await page.goto(`/orders/${ORDER_ID}`)
+    await page.getByTestId('order-print-entry').click()
+    await expect(page.getByTestId('print-preview')).toBeVisible()
+    await page.getByTestId('print-preview-doc-quotation').click()
+    const qr = page.locator('[data-testid="quotation-payment-qr"] img')
+    await expect(qr).toHaveAttribute('src', /^data:image\/png;base64,/)
+
+    await page.getByTestId('print-preview-capture').click()
+    await expect(page.getByText(/已复制|已改为下载/)).toBeVisible()
+
+    const hasQrInk = await page.evaluate(async () => {
+      const items = await navigator.clipboard.read()
+      const png = items.find((item) => item.types.includes('image/png'))
+      if (!png) return false
+      const bitmap = await createImageBitmap(await png.getType('image/png'))
+      const canvas = document.createElement('canvas')
+      canvas.width = bitmap.width
+      canvas.height = bitmap.height
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(bitmap, 0, 0)
+      // 收款码在右上角：只看右上 1/3 × 1/4 区域有没有深色像素（纯黑小图会被放大成一块黑）
+      const { data } = ctx.getImageData(
+        Math.floor(canvas.width * 2 / 3),
+        0,
+        canvas.width - Math.floor(canvas.width * 2 / 3),
+        Math.floor(canvas.height / 4)
+      )
+      let dark = 0
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] < 80 && data[i + 1] < 80 && data[i + 2] < 80) dark += 1
+      }
+      return dark > 200
+    })
+    expect(hasQrInk).toBe(true)
+  })
+
+  // 🔴 2026-12-18 用户裁定（issue #10087）：「要不直接移除掉加工单上的扫码报工二维码」——
+  //    issue #7891 曾把码从销售单迁到加工单纸面；本用例改为**反向判据**：有 `scan_url` 也不出现。
+  //    ⚠️ 加工单打印入口在**销售订单详情**（issue #7902）；本机未执行（e2e 不进本地验证回路）。
+  test('⑤ 加工单纸面无扫码报工码（issue #10087：有 scan_url 也不出现）', async ({ page }) => {
     const scan: { scanUrl: string | null; shortCode: string | null } = {
       scanUrl: 'https://app.migaozn.com/o/7K3M9QP2',
       shortCode: '7K3M9QP2',
     }
     await mockProductionPrintApi(page, scan)
-    // 🔴 issue #7902：加工单的打印入口从「加工单生产明细」页搬回**销售订单详情**
-    // ⇒ 本用例进订单详情页；派单产物（processing-orders 读面）由下面的替身给。
     await page.goto(`/orders/${ORDER_ID}`)
     await expect(page.getByTestId('order-print-entry')).toBeVisible()
 
-    // 派单后打印层里多出两张纸（加工单 / 水洗唛）—— 码在**加工单**那一张上
     await page.getByTestId('order-print-entry').click()
     const preview = page.getByTestId('print-preview')
     await expect(preview).toBeVisible()
     await page.getByTestId('print-preview-doc-processing').click()
     await expect(page.getByTestId('print-preview-doc-processing')).toHaveAttribute('aria-pressed', 'true')
 
-    const qr = preview.locator('[data-testid="processing-doc-qr"]')
-    await expect(qr).toBeVisible()
-    // 码值**逐字** = 服务端下发值（qrcode.react 把 value 写进 `<svg><title>`；前端不拼域名 / 路径段）
-    await expect(qr.locator('svg title')).toHaveText(scan.scanUrl!)
-    // 纸面只留**竖排**「扫码报工」（横向只占一行字宽），8 位短码不上纸（issue #7608）
-    await expect(qr).toContainText('扫码报工')
-    await expect(qr.locator('[data-testid="processing-doc-qr-label"]')).toHaveCSS('writing-mode', 'vertical-rl')
-    // 纸面**可读文字**里没有短码（`<svg>` 不参与文本 —— 里面那串是码值本身，不是印出来的字）
-    const paperText = await preview.locator('.processing-print-area').evaluate((el) => {
+    // 起算点自证：加工单纸面真的渲染出来了（下面几条不是「页面上什么都没有」的空跑）
+    const paper = preview.locator('.processing-print-area')
+    await expect(paper).toContainText('加工单')
+    await expect(paper).toContainText('张三')
+    // 二维码 / 占位框 / 竖排文字全不存在；纸面可读文字里也没有「扫码报工」/ 短码
+    await expect(preview.locator('[data-testid="processing-doc-qr"]')).toHaveCount(0)
+    await expect(preview.locator('[data-testid="processing-doc-qr-svg"]')).toHaveCount(0)
+    await expect(preview.locator('[data-testid="processing-doc-qr-label"]')).toHaveCount(0)
+    await expect(preview.locator('[data-testid="processing-doc-qr-placeholder"]')).toHaveCount(0)
+    const paperText = await paper.evaluate((el) => {
       const clone = el.cloneNode(true) as Element
       clone.querySelectorAll('svg, style').forEach((node) => node.remove())
       return clone.textContent || ''
     })
-    expect(paperText).toContain('扫码报工')
+    expect(paperText).not.toContain('扫码报工')
     expect(paperText).not.toContain(scan.shortCode!)
-
-    // 位置 = 纸面**左上角**：码块相对纸框的左上偏移都在 20px 内（纸框本身是缩放适配的）
-    const paper = preview.locator('.processing-print-area')
-    const paperBox = (await paper.boundingBox())!
-    const qrBox = (await qr.boundingBox())!
-    expect(qrBox.x - paperBox.x).toBeLessThan(20)
-    expect(qrBox.y - paperBox.y).toBeLessThan(20)
-
-    // 多模态取证（真浏览器截图，人工读图用）
-    await preview.screenshot({ path: '/tmp/ui7891-processing-doc-qr.png' })
-
-    // 缺码**不画假码**：读面没有 scan_url ⇒ 整块不出现（不画占位框、不印短码、不回落加工单号）
-    scan.scanUrl = null
-    scan.shortCode = null
-    await page.reload()
-    await page.getByTestId('order-print-entry').click()
-    const preview2 = page.getByTestId('print-preview')
-    await expect(preview2).toBeVisible()
-    await preview2.getByTestId('print-preview-doc-processing').click()
-    await expect(preview2.locator('[data-testid="processing-doc-qr"]')).toHaveCount(0)
-    await expect(preview2.locator('[data-testid="processing-doc-qr-placeholder"]')).toHaveCount(0)
-    // 起算点自证：那张纸还在（上面两条不是「页面上什么都没有」的空跑）
-    await expect(preview2.locator('.processing-print-area')).toContainText('加工单')
   })
 
-  // 反向判据（issue #7891）：码**迁走**了 —— 同一次裁定是「搬」，不是「两边都印」
-  test('⑤b 销售单纸面无扫码块（码已迁到加工单，issue #7891）', async ({ page }) => {
+  // 反向判据（issue #10087）：销售单与加工单纸面**都不印**扫码码（issue #7891 的「迁到加工单」已作废）
+  test('⑤b 销售单纸面无扫码块（issue #10087 起加工单纸面也没有）', async ({ page }) => {
     await mockOrderApi(page, baseOrder(2))
     await page.goto(`/orders/${ORDER_ID}`)
     await page.getByTestId('order-print-entry').click()
@@ -542,6 +635,39 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(page.locator('.processing-print-area')).toHaveCount(0)
     // 起算点自证：销售单纸面确实渲染出来了（上面几条不是「预览层是空的」的空跑）
     await expect(preview.locator('[data-testid="sales-sheet"]')).toBeVisible()
+  })
+
+  // issue #10239：点「开始联合打印」后自动按顺序把所选单据全部出完，不再手点「下一张」
+  test('⑥ 联合打印：开始后自动连续出完（issue #10239）', async ({ page }) => {
+    await mockProductionPrintApi(page, { scanUrl: null, shortCode: null })
+    await page.goto(`/orders/${ORDER_ID}`)
+    await expect(page.getByTestId('order-print-entry')).toBeVisible()
+    await page.evaluate(() => {
+      const w = window as unknown as { __printCalls: number }
+      w.__printCalls = 0
+      const orig = window.print.bind(window)
+      window.print = () => {
+        w.__printCalls += 1
+        orig()
+      }
+    })
+    await page.getByTestId('order-print-entry').click()
+    await expect(page.getByTestId('print-preview')).toBeVisible()
+    await page.getByTestId('print-batch-entry').click()
+    await page.getByTestId('print-batch-toggle-all').click()
+    // 只要 HTML 打印通道的两张：报价单 + 加工单（销售单走 PDF、水洗唛另有通道）
+    await page.getByTestId('print-batch-doc-sales').click()
+    await page.getByTestId('print-batch-doc-labels').click()
+    await page.getByTestId('print-batch-start').click()
+    await expect(page.getByTestId('print-batch-progress')).toContainText('联合打印 1/2')
+    // 开始即自动连续出完两张（报价单 → 加工单）——不点「打印这一张」/「下一张」
+    await page.waitForFunction(() => (window as unknown as { __printCalls: number }).__printCalls === 2)
+    await expect(page.getByTestId('print-batch-next')).toHaveCount(0)
+    await expect(page.getByTestId('print-batch-progress')).toHaveCount(0)
+    const targets = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('[data-print-target]')).map((el) => el.getAttribute('data-print-target')),
+    )
+    expect(targets).toContain('processing')
   })
 })
 

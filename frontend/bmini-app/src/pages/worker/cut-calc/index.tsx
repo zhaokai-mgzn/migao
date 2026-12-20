@@ -46,6 +46,7 @@ import { resolveScanLanding } from '../../../utils/scanInput'
 // 🔴 h5 里没有原生扫码（Taro 侧只在微信内可用）⇒ 本文件必须有**显式平台分支**，
 // 否则「点了没反应」是静默失败（守卫 tests/h5-platform-api-guard.test.ts）。
 import { canUseNativeScan } from '../../../utils/platform'
+import { scanCode } from '../../../utils/nativeScan'
 import {
   READ_ONLY_NOTICE,
   cutBatchBlockedText,
@@ -137,7 +138,7 @@ export default function WorkerCutCalcPage() {
     // （按钮本身也不渲染，见 WorkerReadScanEntry），这里是第二道（fail-closed）。
     if (!canUseNativeScan()) return
     try {
-      const result = await Taro.scanCode({ scanType: ['qrCode', 'barCode'] })
+      const result = await scanCode({ scanType: ['qrCode', 'barCode'] })
       const code = resolveScanLanding({ text: (result as any)?.result }).code
       if (code) await load(code)
     } catch {

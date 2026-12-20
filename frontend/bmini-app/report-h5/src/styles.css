@@ -1,0 +1,1153 @@
+/* case_ids: PG-018, BM-006, DF-017 */
+/* 工人端 H5 报工页样式（issue #4716 §4.2 两断点）。
+   手机（<768px）：单手可操作、触控目标 ≥44px、【完成】底部固定。
+   PAD（≥768px）：**远距离可点** —— 主按钮 ≥88px、正文 ≥20px、一屏放下「工序 + 应做数量 + 完成」。
+   两断点由**纯 CSS** 做（无 JS 宽度分支）⇒ 同一份 HTML 在手机/PAD 都对。 */
+
+/* 🔴 调色板 = **商家端那一份**（issue #7237；用户 2026-10-18 逐字「整个工人页面都是这样的问题，
+   得和管理员登录的样式风格保持一致」）。
+   真值源 = `frontend/admin-web/tailwind.config.ts` 的 primary / neutral / accent 三组色阶
+   （+ `frontend/admin-web/src/app/globals.css` 的页面底）。工人端**不再自持**一套 Tailwind slate/teal：
+   逐值对账的守卫 = `tests/worker-h5-theme-parity.test.mjs`（商家端改一阶而这里没跟上 ⇒ 红；
+   这里自己发明一个近似色 ⇒ 也红；旧 hex 留一个 ⇒ 也红）。
+   ⚠️ 尺寸 / 触控目标（≥44px、PAD ≥88px）**不由调色板决定**，仍是车间口径（手套 + 弱光，issue #6667）。 */
+:root {
+  /* 底与面 */
+  --wh5-bg: #faf7f2;            /* neutral-50 米白 */
+  --wh5-bg-end: #f6f2ea;        /* 「略暖的亚麻」（admin globals.css 的 background-end 同值） */
+  --wh5-card: #ffffff;
+  --wh5-surface: #f2ede5;       /* neutral-100：悬停 / 已办底 / 分段容器 */
+  --wh5-surface-soft: #faf7f2;  /* neutral-50：行底（比卡片浅一档） */
+  /* 字 */
+  --wh5-ink: #312c26;           /* neutral-900 */
+  --wh5-ink-soft: #484036;      /* neutral-800：次要正文 */
+  --wh5-muted: #7e6f57;         /* neutral-600 */
+  /* 主色（= admin 主按钮 primary-600） */
+  --wh5-brand: #3a4e75;
+  --wh5-brand-strong: #2e3d5c;  /* primary-700：按下 / hover */
+  --wh5-brand-deep: #232e46;    /* primary-800 */
+  --wh5-brand-soft: #eef2f8;    /* primary-50：选中底 */
+  /* 语义色（= admin accent / danger） */
+  --wh5-warn: #a05531;          /* accent-600 */
+  --wh5-warn-soft: #faf0ea;     /* accent-50 */
+  --wh5-warn-line: #e7b99d;     /* accent-200 */
+  --wh5-danger: #b91c1c;
+  /* 线 / 禁用 / 阴影（阴影 = admin 的 shadow-card，暖中性，不是冷灰） */
+  --wh5-line: #e6dfd3;          /* neutral-200 */
+  --wh5-line-strong: #d4c9b8;   /* neutral-300：控件描边（= admin secondary 按钮的 border） */
+  --wh5-disabled: #b8aa94;      /* neutral-400 */
+  --wh5-shadow: 0 1px 2px rgba(36, 31, 24, .04), 0 4px 16px rgba(36, 31, 24, .06);
+  /* 一体机（机台深色屏）：品牌深色三阶 —— 机台仍是深底（车间反光/粉尘），但不再是 Tailwind slate */
+  --wh5-machine-bg: #191f31;    /* primary-900 */
+  --wh5-machine-surface: #232e46; /* primary-800 */
+  --wh5-machine-line: #2e3d5c;  /* primary-700 */
+  --wh5-machine-ink: #d9e2ef;   /* primary-100 */
+  --wh5-machine-muted: #8ba4c7; /* primary-300 */
+  --wh5-machine-accent: #b3c4de; /* primary-200 */
+  /* 圆角：与 admin `rounded-lg`（控件）/ `rounded-2xl`（卡片）同口径 */
+  --wh5-radius: 8px;
+  --wh5-radius-lg: 16px;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  /* 与商家端登录页同一块底：米白 → 略暖亚麻的竖向渐变（issue #7237） */
+  background: linear-gradient(180deg, var(--wh5-bg) 0%, var(--wh5-bg-end) 100%);
+  color: var(--wh5-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+  font-size: 16px;
+}
+
+.wh5-root { display: block; padding: 12px; max-width: 1200px; margin: 0 auto; }
+
+/* ---- 页头：当前工人常驻 + 一步切换（共用 PAD，设计 §3.1 / §3.2） ---- */
+.wh5-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 4px 12px;
+  border-bottom: 1px solid var(--wh5-line);
+  margin-bottom: 12px;
+}
+.wh5-worker { flex: 1 1 auto; font-weight: 600; font-size: 16px; }
+/* ---- 页头入口栏（issue #5052 → 2026-10-10 收敛成一条：裁高计算）----
+   工人一天扫几十次码，入口必须在他眼前那一页；触控目标与页头按钮同口径（≥44px）。
+   两条跨应用入口（拍照入库 / 补打入库标签）已移出本页（issue #6635）⇒ 那里样式也一并撤。 */
+.wh5-entries { display: flex; gap: 8px; margin: 0 0 12px; }
+.wh5-entry {
+  flex: 1 1 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--wh5-line-strong);
+  border-radius: var(--wh5-radius);
+  background: #fff;
+  color: var(--wh5-brand);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+/* 页头的「菜单/降级」常驻提示（两态共用一件：`report` 菜单未开 / 页面权限没读到；母单 #5161）
+   —— 与报错/通知**视觉可分**：它是"菜单现状 / 降级态"而不是"这一次操作失败"，所以用描边卡而不是红字。
+   🔴 两态都是**非阻断**语义：提示在 ≠ 页面被挡（2026-09-29 用户逐字改判，口径以 B 端 H5 为准）。 */
+.wh5-perm-notice {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--wh5-warn-line);
+  border-radius: var(--wh5-radius);
+  background: var(--wh5-warn-soft);
+  color: var(--wh5-warn);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.wh5-ghost {
+  /* issue #7232：本类**两种标签都在用**（`<button>` 9 处 + `<a>` 1 处「返回报工」）。
+     `<button>` 的文字天然垂直居中，而被 `.wh5-header` 块化的 `<a>` 不是 —— 不显式给 flex 对齐，
+     链接文字就贴在 44px 白框的上沿（用户 2026-10-18 逐字「返回报工按钮样式有问题」）。
+     同页 `.wh5-entry` 早就是 `display:flex + align-items:center` 的写法，这里与它对齐。 */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--wh5-line-strong);
+  border-radius: var(--wh5-radius);
+  background: #fff;
+  color: var(--wh5-ink);
+  font-size: 15px;
+  /* issue #6763：页头（`.wh5-header`）是 flex 行，默认 `flex: 0 1 auto` 让**按钮先被压缩**
+     —— 工人姓名一长（`当前工人：<名字>（工号 X）`，它是 `flex: 1 1 auto`），按钮被压到 50~55px，
+     小于内容宽度（2 字 × 15px + 左右 padding 14px×2 = 58px）⇒ 浏览器在字符间断行，
+     按钮里出现「切 / 换」。要压缩的是**名字**：按钮显式声明不可收缩 + 不折行。 */
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* ---- 现场触屏（issue #6667：手套 + 弱光下的点击反馈）----
+   🔴 `touch-action: manipulation`：双击缩放会把第二下点击"吃掉"（现场表现为**点不动**）——
+   工人戴手套按不准，于是反复按 ⇒ 更需要这一条。
+   🔴 `:active`：按下去必须**看得见**（车间的屏常有反光/粉尘，没反馈就以为没点上）。
+   逐个元素显式给（不合并成一条选择器列表：合并后改一处会静默覆盖另一处的口径）。 */
+.wh5-primary { touch-action: manipulation; }
+.wh5-ghost { touch-action: manipulation; }
+.wh5-choice { touch-action: manipulation; }
+.wh5-op-choice { touch-action: manipulation; }
+.wh5-entry { touch-action: manipulation; }
+.wh5-primary:active { background: var(--wh5-brand-strong); transform: translateY(1px); }
+.wh5-ghost:active { background: var(--wh5-surface); transform: translateY(1px); }
+.wh5-choice:active { background: var(--wh5-surface); transform: translateY(1px); }
+.wh5-op-choice:active { background: var(--wh5-surface); transform: translateY(1px); }
+
+/* 提交中（in-flight）：**视觉可分**，不只靠 `disabled` 属性 —— 弱网下这是唯一的反馈 */
+.wh5-primary[disabled] {
+  background: var(--wh5-disabled);
+  cursor: default;
+  transform: none;
+}
+
+/* ---- 卡片 ---- */
+.wh5-card {
+  background: var(--wh5-card);
+  border-radius: var(--wh5-radius-lg);
+  padding: 16px;
+  box-shadow: var(--wh5-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 16px;
+}
+.wh5-title { margin: 0; font-size: 20px; }
+.wh5-sub { margin: 0; color: var(--wh5-muted); font-size: 14px; line-height: 1.5; }
+/* ---- 桌面端（Windows / Mac）企业员工登录入口（issue #10010）----
+   只在登录卡渲染（移动端没有 URL 就不渲染）；目标 = 同环境商家后台登录页，新标签打开。 */
+.wh5-employee-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 12px 14px;
+  border: 1px solid var(--wh5-brand);
+  border-radius: 12px;
+  background: var(--wh5-brand-soft);
+  color: var(--wh5-brand);
+  text-decoration: none;
+  touch-action: manipulation;
+}
+.wh5-employee-entry:active { background: var(--wh5-brand); color: #fff; }
+.wh5-employee-entry-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.wh5-employee-entry-title { font-size: 16px; font-weight: 700; }
+.wh5-employee-entry-sub { font-size: 13px; line-height: 1.4; color: var(--wh5-muted); }
+.wh5-employee-entry-arrow { flex: 0 0 auto; font-size: 20px; font-weight: 700; }
+.wh5-label { display: flex; flex-direction: column; gap: 6px; font-size: 15px; color: var(--wh5-muted); }
+.wh5-input {
+  min-height: 48px;
+  padding: 10px 12px;
+  font-size: 18px;
+  border: 1px solid var(--wh5-line-strong);
+  border-radius: var(--wh5-radius);
+  background: #fff;
+  color: var(--wh5-ink);
+}
+
+/* ---- 主按钮（唯一的记账动作入口） ---- */
+.wh5-primary {
+  min-height: 44px;
+  width: 100%;
+  border: 0;
+  border-radius: 12px;
+  background: var(--wh5-brand);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: .2em;
+  cursor: pointer;
+}
+
+/* ---- 一屏内容 ---- */
+.wh5-set { font-size: 22px; font-weight: 700; }
+.wh5-op { font-size: 20px; font-weight: 600; }
+.wh5-qty { font-size: 20px; }
+.wh5-price-row { color: var(--wh5-muted); font-size: 15px; }
+.wh5-unpriced { color: var(--wh5-warn); font-weight: 700; }
+.wh5-notice { margin: 0; color: var(--wh5-brand); font-size: 15px; }
+.wh5-error { margin: 0; color: var(--wh5-danger); font-size: 15px; }
+.wh5-done { margin: 0; color: var(--wh5-brand); font-weight: 700; }
+.wh5-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wh5-group-label { color: var(--wh5-muted); font-size: 15px; }
+.wh5-choice {
+  min-height: 48px;
+  min-width: 88px;
+  padding: 0 14px;
+  border: 1px solid var(--wh5-line-strong);
+  border-radius: var(--wh5-radius);
+  background: #fff;
+  font-size: 17px;
+}
+.wh5-choice.is-on { border-color: var(--wh5-brand); background: var(--wh5-brand-soft); font-weight: 700; }
+.wh5-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 15px; }
+.wh5-pick-label { color: var(--wh5-muted); }
+
+/* ---- 裁剪报工：确认批次（issue #7647）----
+   只在「裁剪」工序出现（服务端 `batch_required` 为真）。输入框沿用 `.wh5-input`，候选沿用
+   `.wh5-choice` —— 这里只补「区块 / 候选行 / 门禁提示」三条版面规则，不新造设计语言。
+   门禁提示用 accent（`--wh5-warn`）：它是**待办**（先填批次），不是错误（红字会读成「这单做不了」）。
+   空串时整行不占位（`:empty`）—— `render` 恒渲染这个元素（就地更新要用它），没有内容就不许留个空洞。 */
+.wh5-batch { display: flex; flex-direction: column; gap: 8px; }
+.wh5-batch-cands { display: flex; flex-wrap: wrap; gap: 8px; }
+.wh5-batch-hint { margin: 0; color: var(--wh5-warn); font-size: 15px; line-height: 1.5; }
+.wh5-batch-hint:empty { display: none; }
+
+/* ---- 本部位生产信息（母单 #6901，工人诉求：「需要这些信息 + 商品信息来决定如何生产」）----
+   标签在左、值在右的紧凑网格；`overflow-wrap: anywhere` 让长公式串在窄屏折行（不撑破卡片）。
+   长自由文本（用料公式 / 算料公式）**全文**上屏 —— 截断成省略号 = 工人看不到完整依据。 */
+.wh5-spec { display: flex; flex-direction: column; gap: 4px; margin: 0; border-top: 1px solid var(--wh5-line); padding-top: 8px; }
+.wh5-spec-title { font-size: 16px; font-weight: 700; color: var(--wh5-muted); }
+.wh5-spec-row { display: flex; gap: 8px; align-items: baseline; font-size: 16px; }
+.wh5-spec-row dt { flex: 0 0 auto; min-width: 84px; color: var(--wh5-muted); }
+.wh5-spec-row dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+
+/* ---- 本套工序明细（issue #4967 交付物 2）----
+   工人一眼看到「这一套还有哪几道没做」；行高 ≥44px 保持可读、不挤压（PAD 断点正文 20px 见上）。 */
+/* 2026-12-18（issue #10073）：对齐报工成功页（小程序报工页）—— 分组卡 + 一行四列固定列：
+   工序名（弹性）/ 应做 / 状态 / 已报 + 报工人折到第二行。旧版五格 flex-wrap 在 360/390 窄屏
+   会把「已报工 / 已报数量」挤到下一行、各行高度参差，正是用户截图里的「排版乱」。 */
+.wh5-overview { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--wh5-line); padding-top: 12px; }
+.wh5-ov-title { font-size: 16px; font-weight: 700; color: var(--wh5-ink); }
+.wh5-ov-pos { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--wh5-line); border-radius: 12px; background: var(--wh5-surface-soft); }
+.wh5-ov-pos-name { font-size: 16px; font-weight: 700; color: var(--wh5-brand); }
+/* 部位级备注（issue #5685）：商家写的「这个数字怎么来的」。
+   工人手机上读 ⇒ 长备注必须**折行**（含无空格的长串），绝不 nowrap / 省略号 / 行数钳制。 */
+.wh5-ov-remark {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--wh5-warn);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.wh5-ov-ops { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+/* ---- 精裁输出清单（issue #5693）----
+   给裁床的「裁多长（米）× 几片」：数字要大（车间灯光/粉尘下要一眼看清），
+   长串（部位名 / 缺值原因）必须折行（含无空格的长串），绝不 nowrap / 省略号。 */
+.wh5-cutplan { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--wh5-line); padding-top: 10px; }
+.wh5-cut-title { font-size: 16px; font-weight: 700; color: var(--wh5-muted); }
+.wh5-cut-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.wh5-cut-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.wh5-cut-size { font-size: 20px; font-weight: 700; }
+.wh5-cut-name { font-size: 16px; }
+.wh5-cut-meters { font-size: 16px; color: var(--wh5-muted); }
+.wh5-cut-batch { font-size: 16px; font-weight: 600; }
+.wh5-cut-reason {
+  margin: 0;
+  width: 100%;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--wh5-warn);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+/* grid 的 gap 自 Chrome 57 就支持（WebView 83 也支持）⇒ 不需要 `.no-flex-gap` 兜底，
+   且四列**不允许换行**：数字列 nowrap，只有工序名可折行（长名折行但不挤压数字列）。 */
+.wh5-ov-op {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  column-gap: 4px;
+  row-gap: 4px;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--wh5-line);
+  background: transparent;
+  font-size: 15px;
+}
+.wh5-ov-op:last-child { border-bottom: none; }
+.wh5-ov-op.is-done { color: var(--wh5-muted); }
+.wh5-ov-name { min-width: 0; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.wh5-ov-qty,
+.wh5-ov-done {
+  color: var(--wh5-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+/* 状态用**字色 + 字重**表达，不再套胶囊（360 宽下胶囊的左右内边距会挤掉工序名一列，
+   「外帘发货」这类四字工序被折成两行 —— 与报工成功页的紧凑四列不一致）。 */
+.wh5-ov-status {
+  justify-self: end;
+  color: var(--wh5-muted);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.wh5-ov-op.is-done .wh5-ov-status { color: var(--wh5-brand); }
+/* 工人端不展示计件单价（issue #10070）；本行样式在过渡期先隐藏旧单价格，
+   保证四列网格不被第五格挤乱（#10070 落地后该 span 不再渲染，本规则自然失效）。 */
+.wh5-ov-price { display: none; }
+/* 报工人 / 报工时间（issue #10070 / #10247）：折到第二行、占满整行、完整显示不折叠；缺值由口径侧不渲染。 */
+.wh5-ov-workers { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; color: var(--wh5-muted); font-size: 14px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
+.wh5-ov-worker-names { min-width: 0; overflow-wrap: anywhere; }
+.wh5-ov-reported-at { white-space: nowrap; }
+.wh5-ov-worker-names + .wh5-ov-reported-at { margin-left: 8px; }
+/* 320dp 窄屏（issue #10269）：四列固定列在 320px 下三个 nowrap 数字列占掉 213/238px，
+   工序名只剩约 25px ⇒「打包」「熨烫」逐字竖排（真机截图 / Playwright 实测）。
+   窄屏改两行：第一行「工序名 / 状态」，第二行「应做 / 已报」，报工人（+报工时间）仍另起整行；
+   ≥360px 保持上面的四列单行，字号不缩小（不靠小字硬塞）。 */
+@media (max-width: 359px) {
+  .wh5-ov-op { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
+  .wh5-ov-name { grid-column: 1; grid-row: 1; }
+  .wh5-ov-status { grid-column: 2; grid-row: 1; }
+  .wh5-ov-qty { grid-column: 1; grid-row: 2; text-align: left; }
+  .wh5-ov-done { grid-column: 2; grid-row: 2; }
+  .wh5-ov-workers { grid-column: 1 / -1; grid-row: 3; }
+}
+/* 工序选择器（issue #6635）：候选是**正常动作**（点哪道就领哪道），所以是实线可点按钮，
+   不是改前那种"例外入口"的虚线小字；选中那道用 = 既有 .wh5-choice 的同一个品牌色口径。 */
+.wh5-op-choice {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--wh5-line-strong);
+  border-radius: var(--wh5-radius);
+  background: #fff;
+  font-size: 16px;
+}
+.wh5-op-choice.is-on { border-color: var(--wh5-brand); background: var(--wh5-brand-soft); font-weight: 700; }
+
+/* ---- PAD 断点（≥768px）：远距离可点（设计 §4.2 的下限建议） ---- */
+@media (min-width: 768px) {
+  .wh5-root { padding: 24px; }
+  .wh5-card {
+    font-size: 20px;
+  }
+  .wh5-card {
+    padding: 28px;
+    gap: 20px;
+  }
+  .wh5-worker { font-size: 24px; }
+  .wh5-title { font-size: 28px; }
+  .wh5-sub { font-size: 18px; }
+  .wh5-input { min-height: 64px; font-size: 24px; }
+  .wh5-primary {
+    height: 88px;
+    font-size: 28px;
+  }
+  .wh5-set { font-size: 30px; }
+  .wh5-op { font-size: 26px; }
+  .wh5-qty { font-size: 26px; }
+  .wh5-choice { min-height: 72px; min-width: 140px; font-size: 22px; }
+  .wh5-op-choice { min-height: 64px; font-size: 20px; }
+  .wh5-ghost { min-height: 64px; font-size: 20px; }
+  /* 门禁提示在 PAD 上要**远距离**可读（与 `.wh5-sub` 同阶；这条会让工人少走两步） */
+  .wh5-batch-hint { font-size: 18px; }
+  /* 本套工序（issue #10073）：PAD 上远距离可读 —— 与 `.wh5-card` 正文 20px 同阶。 */
+  .wh5-ov-op { column-gap: 14px; padding: 12px 0; font-size: 20px; }
+  .wh5-ov-name { font-size: 20px; }
+  .wh5-ov-qty,
+  .wh5-ov-status,
+  .wh5-ov-done,
+  .wh5-ov-workers { font-size: 18px; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   裁高计算（一体机 / PAD / 手持机**共用一页**，母单 #5161；设计 §2.6；文案 2026-10-10 起用
+   「裁高计算」，2026-11-05 issue #8683 去掉端名「（一体机）」—— 手持标签机也能进这页）
+   断点沿用上面**既有**的 ≥768px（PAD/一体机），手机窄屏只是同一份布局的缩水版。
+   🔴 本面**没有任何可编辑元素**（无 input）：中文输入法没有合成目标 ⇒ 扫码枪字符不被吃。
+   ══════════════════════════════════════════════════════════════════════════════ */
+/* 机台屏**自持深底**（issue #7983）：这里取全局页面底 `var(--wh5-bg)` 是错的 ——
+   2026-10-18 主题对齐把 `--wh5-bg` 从深色改成米白后，机台屏底色跟着变浅、而文字色仍是机台的
+   `--wh5-machine-ink`（浅色）⇒ 浅底浅字（真机实测对比度 1.22:1，「裁高计算」读不出来）。
+   机台屏的深底是设计意图（车间反光 / 粉尘），与工人端的页面底**不是同一件事**。
+   判据 = `tests/worker-h5-machine-screen-contrast.test.mjs`（对比度 ≥4.5:1 + 禁止引用全局页面底）。 */
+.wh5-machine-body { background: var(--wh5-machine-bg); }
+
+.wh5-machine {
+  display: block;
+  min-height: 100vh;
+  padding: 16px;
+  color: var(--wh5-machine-ink);
+  font-size: 18px;
+}
+
+.wh5-machine__panel { display: flex; flex-direction: column; gap: 16px; min-height: 80vh; }
+.wh5-machine__head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.wh5-machine__head h1 { margin: 0; font-size: 30px; letter-spacing: 1px; }
+.wh5-machine__worker { margin-left: auto; font-size: 20px; color: var(--wh5-machine-muted); }
+
+.wh5-machine__tabs { display: flex; gap: 12px; flex-wrap: wrap; }
+.wh5-machine__tab {
+  min-height: 56px;
+  padding: 0 20px;
+  border: 2px solid var(--wh5-machine-line);
+  border-radius: 12px;
+  background: var(--wh5-machine-surface);
+  color: var(--wh5-machine-ink);
+  font-size: 20px;
+}
+.wh5-machine__tab.is-active { border-color: var(--wh5-machine-accent); background: var(--wh5-brand-deep); color: #fff; }
+
+.wh5-machine__body { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+.wh5-machine__col { flex: 1 1 320px; min-width: 280px; display: flex; flex-direction: column; gap: 12px; }
+
+.wh5-machine__kv-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 0; }
+.wh5-machine__kv { background: var(--wh5-card); color: var(--wh5-ink); border-radius: 12px; padding: 12px 16px; }
+.wh5-machine__kv dt { font-size: 15px; color: var(--wh5-muted); }
+.wh5-machine__kv dd { margin: 4px 0 0; font-size: 24px; font-weight: 600; }
+
+.wh5-machine__hits { display: flex; flex-direction: column; gap: 10px; }
+.wh5-machine__hit {
+  display: flex; align-items: center; gap: 12px;
+  min-height: 64px; padding: 0 16px;
+  background: var(--wh5-card); color: var(--wh5-ink); border-radius: 12px;
+  font-size: 22px;
+}
+.wh5-machine__hit input { width: 28px; height: 28px; }
+.wh5-machine__hit.is-off { opacity: .45; text-decoration: line-through; }
+.wh5-machine__hit-value { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+.wh5-machine__warns { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+.wh5-machine__warn { color: #fde68a; background: #78350f; border-radius: 10px; padding: 10px 14px; font-size: 18px; list-style: none; }
+.wh5-machine__warn b { color: #fca5a5; }
+
+.wh5-machine__sum { margin: 0; background: var(--wh5-card); color: var(--wh5-ink); border-radius: 12px; padding: 12px 16px; }
+.wh5-machine__sum > div { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--wh5-line); }
+.wh5-machine__sum > div:last-child { border-bottom: 0; }
+.wh5-machine__sum dt { color: var(--wh5-muted); }
+.wh5-machine__sum dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.wh5-machine__big { margin: 0; font-size: 34px; line-height: 1.3; }
+.wh5-machine__big b { font-size: 1.6em; color: var(--wh5-machine-accent); font-variant-numeric: tabular-nums; }
+.wh5-machine__big--error { color: #fca5a5; }
+.wh5-machine__edited { margin: 0; color: #fde68a; font-size: 18px; }
+.wh5-machine__missing { margin: 0; color: #fde68a; font-size: 20px; }
+.wh5-machine__notice { margin: 0; color: #93c5fd; }
+.wh5-machine__hint { margin: 0; font-size: 20px; color: var(--wh5-machine-muted); }
+.wh5-machine__empty { color: var(--wh5-machine-muted); }
+
+.wh5-machine__actions { display: flex; gap: 16px; }
+/* issue #10153：机台页动作行（已报工 / 报返工 / 取消）在 360 CSS px 屏宽下不得把 3 字文案折成两行。
+   触屏目标高度仍由 .wh5-machine__cta/.wh5-machine__back 的 min-height:72px 保证。 */
+.wh5-machine__actions > .wh5-machine__cta,
+.wh5-machine__actions > .wh5-machine__back {
+  flex: 0 0 auto;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+.wh5-machine__cta, .wh5-machine__back {
+  min-height: 72px; padding: 0 28px; border-radius: 14px; border: 0;
+  background: var(--wh5-brand); color: #fff; font-size: 24px; font-weight: 700;
+}
+/* 机台那台屏同样是**触摸屏**（issue #6667）：手套 + 弱光 ⇒ 同一条触屏纪律。
+   🔴 `.wh5-machine__back` 既是**按钮**（切换工人 / ◀ 订单详情）也是**链接**（`.wh5-machine__back` 的包装）
+   ⇒ 两种形态都要覆盖（真浏览器探针实测：只给 `a.` 那条会漏掉按钮形态）。 */
+.wh5-machine__cta { touch-action: manipulation; }
+.wh5-machine__back { touch-action: manipulation; }
+.wh5-machine__tab { touch-action: manipulation; }
+.wh5-machine__hit { touch-action: manipulation; }
+.wh5-machine__cta:active { background: var(--wh5-brand-strong); }
+.wh5-machine__back:active { background: var(--wh5-machine-surface); }
+.wh5-machine__back { background: var(--wh5-machine-line); font-weight: 400; }
+/* 「去报工页」/「登录」出口（issue #6635 / #6667）：它们是**链接**、不是动作按钮 ⇒ 不套按钮底色
+   （套了在机台深色屏上就是"深底深字"= 读不出来，2026-10-10 真浏览器截图实测）—— 用与
+   `.wh5-machine__hint` 同族的浅色 + 下划线。
+   🔴 两条现场纪律（issue #6667 探针实测）：① 它必须**够大**（真浏览器读数 23px 的纯内联文字，
+   戴手套点不中）⇒ `inline-block` + `padding` 把命中区撑到 ≥44px；② 同为触屏目标 ⇒ `touch-action`。 */
+a.wh5-machine__back {
+  display: inline-block;
+  background: none; color: var(--wh5-machine-muted); text-decoration: underline;
+  font-size: 20px; font-weight: 400; padding: 10px 12px; min-height: 44px;
+  line-height: 1.4; box-sizing: border-box;
+  touch-action: manipulation;
+}
+a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
+
+/* 一体机 / PAD（≥768px，沿用既有断点）：远距离可读的大字 */
+@media (min-width: 768px) {
+  .wh5-machine { padding: 28px; font-size: 22px; }
+  .wh5-machine__head h1 { font-size: 40px; }
+  .wh5-machine__worker { font-size: 26px; }
+  .wh5-machine__tab { min-height: 72px; font-size: 26px; }
+  .wh5-machine__hit { min-height: 80px; font-size: 28px; }
+  .wh5-machine__kv dd { font-size: 30px; }
+  .wh5-machine__big { font-size: 36px; }
+  .wh5-machine__big b { font-size: 2em; }
+  .wh5-machine__cta, .wh5-machine__back { min-height: 72px; font-size: 24px; }
+}
+
+/* 报工区（与裁高值同屏）：大字值 + 【完成】+ 回执/报错 —— 报工失败必须一眼看到 */
+.wh5-machine__report { display: flex; flex-direction: column; gap: 12px; background: var(--wh5-machine-bg); border: 1px solid var(--wh5-machine-line); border-radius: var(--wh5-radius-lg); padding: 16px; }
+.wh5-machine__done { margin: 0; font-size: 26px; font-weight: 700; color: var(--wh5-machine-accent); }
+.wh5-machine__cta[disabled] { opacity: .5; }
+@media (min-width: 768px) {
+  .wh5-machine__done { font-size: 32px; }
+}
+
+/* 质检区块（issue #7162）：扫水洗唛后录判定 → 生成质检单（工人端） */
+.wh5-quality { display: flex; flex-direction: column; gap: 8px; }
+.wh5-q-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wh5-q-title { font-size: 18px; font-weight: 700; color: var(--wh5-ink); }
+.wh5-q-state { font-size: 14px; font-weight: 600; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--wh5-line-strong); color: var(--wh5-ink-soft); background: var(--wh5-surface-soft); white-space: nowrap; }
+.wh5-q-state.is-pending { color: #92400e; background: #fffbeb; border-color: #fde68a; }
+.wh5-q-state.is-pass { color: #065f46; background: #ecfdf5; border-color: #a7f3d0; }
+.wh5-q-state.is-rework { color: #9a3412; background: #faf0ea; border-color: #e7b99d; }
+.wh5-q-state.is-scrap { color: #991b1b; background: #fef2f2; border-color: #fecaca; }
+.wh5-q-meta, .wh5-q-reason { margin: 0; font-size: 13px; color: var(--wh5-muted); }
+.wh5-q-reason { color: var(--wh5-ink-soft); }
+.wh5-q-form { display: flex; flex-direction: column; gap: 10px; padding-top: 8px; border-top: 1px dashed var(--wh5-line); }
+.wh5-q-choices { display: flex; gap: 8px; flex-wrap: wrap; }
+.wh5-q-choice { flex: 1 1 0; min-height: 46px; border-radius: var(--wh5-radius); border: 1px solid var(--wh5-line-strong); background: #fff; color: var(--wh5-ink-soft); font-size: 16px; font-weight: 600; touch-action: manipulation; }
+.wh5-q-choice.is-on { border-color: var(--wh5-brand); background: var(--wh5-brand-soft); color: var(--wh5-brand-strong); }
+.wh5-q-actions { display: flex; gap: 10px; }
+.wh5-q-actions .wh5-primary { flex: 1 1 auto; }
+/* 问题类型短语（issue #7197 ①）：车间戴手套点一下就好 —— 触控目标 ≥44px、一行放不下就换行 */
+.wh5-q-reasons { display: flex; flex-wrap: wrap; gap: 8px; }
+.wh5-q-reason-chip { min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--wh5-line-strong); background: #fff; color: var(--wh5-ink-soft); font-size: 16px; font-weight: 600; touch-action: manipulation; }
+.wh5-q-reason-chip.is-on { border-color: var(--wh5-brand); background: var(--wh5-brand-soft); color: var(--wh5-brand-strong); }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   「我的计件」（issue #6767，**样式补齐** = issue #7232）
+   ════════════════════════════════════════════════════════════════════════════
+   病灶：本页下发的 12 个 `wh5-piecework-*` 类此前在 styles.css **一条规则都没有**
+   ⇒ 合计 / 件数 / 逐笔 / 未定价 / 月份切换全落回浏览器默认样式（`<dl>` 缩进、`<li>` 圆点、
+   默认外边距），用户 2026-10-18 读成「整页白色、没有样式」。
+   形态 = 一块**只读钱面**：合计是第一眼（金额用品牌色 + 大字号），逐笔是「哪道活 × 多少件 × 多少钱」。
+   数字列一律等宽（`tabular-nums`：同一列的小数点不会随数字跳行），金额右对齐。 */
+.wh5-piecework-summary {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  align-items: baseline;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--wh5-radius-lg);
+  background: var(--wh5-surface-soft);
+}
+.wh5-piecework-summary dt { font-size: 15px; color: var(--wh5-muted); }
+.wh5-piecework-summary dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* 合计 = 这一页的主角（工人扫一眼就要知道这个月多少钱） */
+#wh5-piecework-total { font-size: 30px; line-height: 1.15; color: var(--wh5-brand); }
+.wh5-piecework-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wh5-piecework-line {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 2px 12px;
+  align-items: baseline;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: var(--wh5-radius);
+  background: var(--wh5-surface-soft);
+  font-size: 15px;
+  /* 工序名是商家自由文本 ⇒ 长串必须折行（含无空格的长串），不撑破卡片、不省略号 */
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.wh5-piecework-line-name { font-weight: 600; }
+.wh5-piecework-line-qty { color: var(--wh5-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wh5-piecework-line-amount {
+  min-width: 5.5em;
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* 未定价（V90 口径：未定价 ≠ 0 元）—— 与报错**视觉可分**：它是「这笔还没算钱」，用描边卡不用红字 */
+.wh5-piecework-unpriced {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--wh5-warn-line);
+  border-radius: var(--wh5-radius);
+  background: var(--wh5-warn-soft);
+  color: var(--wh5-warn);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.wh5-piecework-unpriced-title { margin: 0; font-weight: 700; }
+.wh5-piecework-unpriced-detail { margin: 0; overflow-wrap: anywhere; word-break: break-word; }
+.wh5-piecework-unpriced-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+/* 空月：如实说「本月暂无计件」（不印 ¥0.00 充当读数） */
+.wh5-piecework-empty {
+  margin: 0;
+  padding: 28px 0;
+  text-align: center;
+  color: var(--wh5-muted);
+  font-size: 16px;
+}
+/* 期间切换（上/下月只按服务端 `can_prev` / `can_next` 出现） */
+.wh5-piecework-nav { display: flex; gap: 8px; }
+.wh5-piecework-nav .wh5-ghost { flex: 1 1 0; }
+/* 期间档位（issue #10162）：今天 / 本月 / 上月 —— 日期边界只由服务端算 */
+.wh5-piecework-ranges { display: flex; gap: 8px; margin: 0 0 12px; }
+.wh5-piecework-range {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--wh5-line-strong);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--wh5-ink-soft);
+  font-size: 16px;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+.wh5-piecework-range.is-on {
+  border-color: var(--wh5-brand);
+  background: var(--wh5-brand);
+  color: #fff;
+}
+/* 计件明细（issue #10162）：按天分组 + 每笔订单 / 工序 / 数量 + 单位 / 金额 + 报工详情入口 */
+.wh5-piecework-days { display: flex; flex-direction: column; gap: 10px; }
+.wh5-piecework-day { display: flex; flex-direction: column; gap: 6px; }
+.wh5-piecework-day-title { margin: 4px 0 6px; font-size: 15px; color: var(--wh5-muted); }
+.wh5-piecework-records { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.wh5-piecework-record {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--wh5-line);
+  border-radius: var(--wh5-radius-lg);
+  background: #fff;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.wh5-piecework-record-head { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--wh5-muted); font-size: 14px; }
+.wh5-piecework-order { font-weight: 600; }
+.wh5-piecework-customer { color: var(--wh5-muted); }
+.wh5-piecework-record-main { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 12px; align-items: baseline; }
+.wh5-piecework-op { font-weight: 600; }
+.wh5-piecework-record-qty { color: var(--wh5-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wh5-piecework-record-amount {
+  min-width: 5.5em;
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wh5-piecework-detail {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--wh5-line-strong);
+  border-radius: 999px;
+  color: var(--wh5-brand);
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+/* 报工详情页的订单信息（issue #10162）：订单号 / 客户 / 加工单号 */
+.wh5-order { display: flex; flex-direction: column; gap: 2px; margin: 0 0 10px; }
+.wh5-order .wh5-sub { margin: 0; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   发货面（`src/shipment.mjs`，**样式补齐** = issue #7232）
+   ════════════════════════════════════════════════════════════════════════════
+   一单一块：单号 / 承运商 / 经手各算一件事实（一行一件，不重复念）；撤销打包用警示色**另起一行**。 */
+.wh5-shipments { display: flex; flex-direction: column; gap: 10px; }
+.wh5-totals { margin: 0; font-size: 16px; font-variant-numeric: tabular-nums; }
+.wh5-shipment {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--wh5-line);
+  border-radius: var(--wh5-radius-lg);
+  background: #fff;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.wh5-shipment h3 { margin: 0; font-size: 17px; }
+.wh5-shipment p { margin: 0; line-height: 1.5; }
+.wh5-shipment p:not(.wh5-unpack) { color: var(--wh5-muted); }
+.wh5-shipment ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.wh5-unpack { color: var(--wh5-warn); font-size: 14px; }
+
+/* PAD（≥768px）：远距离可读 —— 与既有断点同口径（正文 ≥20px、金额更大） */
+@media (min-width: 768px) {
+  .wh5-piecework-summary dt { font-size: 18px; }
+  .wh5-piecework-summary dd { font-size: 26px; }
+  #wh5-piecework-total { font-size: 40px; }
+  .wh5-piecework-line { font-size: 20px; }
+  .wh5-piecework-line-qty, .wh5-piecework-line-amount { font-size: 20px; }
+  .wh5-piecework-unpriced { font-size: 18px; }
+  .wh5-piecework-empty { font-size: 20px; }
+  .wh5-piecework-range { font-size: 20px; }
+  .wh5-piecework-record { font-size: 20px; }
+  .wh5-piecework-record-head { font-size: 18px; }
+  .wh5-piecework-record-qty, .wh5-piecework-record-amount { font-size: 20px; }
+  .wh5-shipments { font-size: 20px; }
+  .wh5-shipment { font-size: 20px; }
+  .wh5-shipment h3 { font-size: 22px; }
+  .wh5-unpack { font-size: 18px; }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════════
+   发货页（issue #7761）—— **全完工待发货列表**
+   纸面样式不在这里（`src/ship-label.css`，只被 shipment.html 引入）：
+   `@page` 是文档级声明，混进本文件会把报工页也印成 50mm × 70mm。
+   ════════════════════════════════════════════════════════════════════════════════ */
+.wh5-ready { display: flex; flex-direction: column; gap: 10px; }
+
+.wh5-ready-count { margin: 0; color: var(--wh5-ink-soft); font-size: 15px; }
+
+.wh5-ready-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wh5-ready-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  background: var(--wh5-card);
+  border: 1px solid var(--wh5-line);
+  border-radius: var(--wh5-radius-lg);
+  box-shadow: var(--wh5-shadow);
+}
+
+.wh5-ready-no {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.wh5-ready-sub { margin: 0; color: var(--wh5-muted); font-size: 14px; line-height: 1.5; }
+
+/* 地址是本页最长的自由文本：折行而不是省略（省略 = 工人不知道发去哪） */
+.wh5-ready-addr { overflow-wrap: anywhere; word-break: break-word; }
+
+.wh5-ready-empty,
+.wh5-ready-more {
+  margin: 0;
+  padding: 12px;
+  border-radius: var(--wh5-radius-lg);
+  background: var(--wh5-surface-soft);
+  color: var(--wh5-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.wh5-ready-more { background: var(--wh5-warn-soft); color: var(--wh5-warn); }
+
+@media (min-width: 768px) {
+  /* 发货页（issue #7761）：PAD 上远距离可读 —— 单号 22px、正文 20px、按钮 ≥88px（由 .wh5-entry 给） */
+  .wh5-ready-count { font-size: 20px; }
+  .wh5-ready-no { font-size: 26px; }
+  .wh5-ready-sub { font-size: 20px; }
+  .wh5-ready-empty, .wh5-ready-more { font-size: 20px; }
+}
+
+/* ── 成品出库单（屏幕态；issue #7761）─────────────────────────────────────────────
+   纸型 / 打印隔离在 `src/ship-label.css`（`@page` 是文档级声明，只能由那一页引入）。
+   这里只负责「手机上看这张纸长什么样」：按真尺寸 50mm × 70mm 预览。 */.wh5-label-sheet {
+  background: var(--wh5-card);
+  border: 1px solid var(--wh5-line);
+  border-radius: var(--wh5-radius-lg);
+  box-shadow: var(--wh5-shadow);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* 成品帘详情（issue #10122）：屏幕态专用；打印隔离只留 #wh5-ship-label。 */
+.wh5-curtains {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--wh5-card);
+  border: 1px solid var(--wh5-line);
+  border-radius: var(--wh5-radius-lg);
+}
+
+.wh5-curtains-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--wh5-ink);
+}
+
+.wh5-curtain-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--wh5-line);
+}
+
+.wh5-curtain-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--wh5-ink);
+}
+
+.wh5-curtain-line {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--wh5-muted);
+}
+
+.wh5-label-actions { display: flex; gap: 10px; }
+.wh5-label-actions > * { flex: 1 1 0; }
+
+.wh5-ship-label {
+  /* 真尺寸：50mm × 70mm（屏幕上也照这个比例给，工人看到的就是纸上那一块） */
+  width: 50mm;
+  height: 70mm;
+  box-sizing: border-box;
+  padding: 1.5mm;
+  margin: 0 auto;
+  background: #fff;
+  color: #000;
+  border: 1px dashed var(--wh5-line-strong);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 1mm;
+  font-family: inherit;
+}
+
+.wh5-label-title {
+  margin: 0;
+  /* 抬头 15pt：纸面第一眼要认出「这是什么单」（2026-12-18 13pt → 15pt，issue #10100：用户要求字号加大） */
+  font-size: 15pt;
+  line-height: 1.2;
+  font-weight: 700;
+  text-align: center;
+  letter-spacing: .1em;
+}
+
+.wh5-label-rows {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: .4mm;
+  overflow: hidden;
+}
+
+.wh5-label-row {
+  display: flex;
+  gap: 1mm;
+  /* 12pt：贴到箱上要隔着 1 米核对收货人与电话 ⇒ 只印得下不算数（2026-12-18 11pt → 12pt，issue #10100） */
+  font-size: 12pt;
+  line-height: 1.25;
+}
+
+/* 单行行：值不折行（折行会把版面推高，把地址挤出纸外） */
+.wh5-label-row:not(.wh5-label-row-wrap) .wh5-label-value {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wh5-label-key {
+  /* 栏宽 18mm（2026-12-18，issue #10100）：12pt 下四个字「物流类型」需 ≈ 17mm；
+     18mm + 1mm 间距 + 值 28mm = 47mm 版心，仍装得下 11 位手机号。 */
+  flex: 0 0 18mm;
+  margin: 0;
+  font-weight: 700;
+  color: #000;
+}
+
+.wh5-label-value {
+  flex: 1 1 auto;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+
+
+/* ── 返工区块（issue #7860）：任一工序工人扫码后都能报返工 ── */
+.wh5-rework { border-color: #e7b99d; }
+.wh5-rework .wh5-q-head { display: flex; align-items: center; justify-content: space-between; }
+
+/* ── 问题记录列表（issue #7973）：返工 / 质检记录共用一套版式 ──
+   §31 P1 常驻面克制：记录再多也不吃掉整屏（封顶 + 内滚）；§31 P2 单号/时间只在记录里说一次。 */
+.wh5-record-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.wh5-record {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--wh5-line);
+  border-radius: var(--wh5-radius);
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wh5-record-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.wh5-record-title { font-size: 15px; font-weight: 600; color: var(--wh5-ink); }
+.wh5-record-time { font-size: 12px; color: var(--wh5-muted); white-space: nowrap; }
+/* 页头「返工处理中」= 不可点状态（不是死按钮：`.wh5-entry` 的按钮形态 + 虚线弱化） */
+.wh5-entry.is-blocked { color: var(--wh5-muted); border-style: dashed; background: var(--wh5-surface-soft); }
+
+/* ── 成品出库卡片（V197 / issue #7762）：扫水洗唛后的标签预览 ── */
+.wh5-finished-label .wh5-fl-rows { margin: 2mm 0; }
+.wh5-finished-label .wh5-fl-row { display: flex; gap: 2mm; font-size: 13px; line-height: 1.5; }
+.wh5-finished-label .wh5-fl-k { flex: 0 0 5.5em; color: #555; }
+.wh5-finished-label .wh5-fl-v { flex: 1 1 auto; font-weight: 600; }
+.wh5-finished-label .wh5-fl-actions { display: flex; gap: 2mm; }
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   机台屏「一屏放下」（issue #7990，2026-10-28 用户逐字「要一个屏幕把关键信息都放下」）
+
+   布局：左 = 4 列 × N 行关键信息（宽/高/用料放大）；右 = 参数 chips + 大字裁高值 + 动作。
+   判据：`tests/worker-h5-machine-single-screen.test.mjs`（结构）+ 真机 1024×768 无滚动（截图）。
+   ══════════════════════════════════════════════════════════════════════════════ */
+@media (min-width: 768px) {
+  .wh5-machine { padding: 12px 16px; }
+  .wh5-machine__body { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 14px; align-items: start; }
+  .wh5-machine__kv-list { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .wh5-machine__kv { padding: 5px 8px; border-radius: 10px; }
+  .wh5-machine__kv dt { font-size: 12px; }
+  .wh5-machine__kv dd { font-size: 17px; margin-top: 1px; line-height: 1.15; }
+  .wh5-machine__kv dd.is-key { font-size: 26px; font-weight: 800; }
+  .wh5-machine__head h1 { font-size: 26px; }
+  .wh5-machine__worker { font-size: 18px; }
+}
+
+.wh5-machine__chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.wh5-machine__chip {
+  display: flex; align-items: center; gap: 8px;
+  min-height: 46px; padding: 0 12px; border-radius: 12px;
+  border: 2px solid transparent;
+  background: var(--wh5-machine-surface); color: var(--wh5-machine-ink);
+  font-size: 16px; touch-action: manipulation;
+}
+.wh5-machine__chip input { width: 22px; height: 22px; }
+.wh5-machine__chip-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wh5-machine__chip-value { font-variant-numeric: tabular-nums; }
+.wh5-machine__chip.is-off { opacity: .5; }
+.wh5-machine__chip:not(.is-off) { border-color: var(--wh5-machine-accent); background: var(--wh5-brand); color: #fff; }
+
+/* ==== WebView 83 兜底：flex `gap` 在 Chrome 83 上被静默忽略（issue #8336 / UI-148）====
+   页面启动时 `flex-gap.mjs` 量一次真布局：量到「gap 没生效」才给 <html> 加 `.no-flex-gap`，
+   下面这些规则才生效；支持的浏览器（Chrome ≥84 / 现代手机 / PC）**不加类**，仍走上面的 `gap`，
+   视觉逐像素不变。真机读数：`裁剪 应做 1.00 米0.25 元/米待报工` 三列挤成一串就是这里缺的间距。
+   🔴 grid 容器不在兜底范围（grid 的 gap 自 Chrome 57 起就支持）。 */
+
+.no-flex-gap .wh5-spec > * + *,
+.no-flex-gap .wh5-ov-pos > * + *,
+.no-flex-gap .wh5-ov-ops > li + li,
+.no-flex-gap .wh5-cut-rows > li + li {
+  margin-top: 4px;
+}
+
+.no-flex-gap .wh5-label > * + *,
+.no-flex-gap .wh5-overview > * + *,
+.no-flex-gap .wh5-cutplan > * + *,
+.no-flex-gap .wh5-shipment > * + * {
+  margin-top: 6px;
+}
+
+.no-flex-gap .wh5-batch > * + *,
+.no-flex-gap .wh5-quality > * + * {
+  margin-top: 8px;
+}
+
+.no-flex-gap .wh5-q-form > * + *,
+.no-flex-gap .wh5-shipments > * + *,
+.no-flex-gap .wh5-ready > * + *,
+.no-flex-gap .wh5-machine__hits > * + * {
+  margin-top: 10px;
+}
+
+.no-flex-gap .wh5-card > * + *,
+.no-flex-gap .wh5-machine__col > * + *,
+.no-flex-gap .wh5-machine__report > * + * {
+  margin-top: 12px;
+}
+
+.no-flex-gap .wh5-machine__panel > * + * {
+  margin-top: 16px;
+}
+
+.no-flex-gap .wh5-shipment ul > li + li {
+  margin-top: 2px;
+}
+
+.no-flex-gap .wh5-header > * + *,
+.no-flex-gap .wh5-entries > * + *,
+.no-flex-gap .wh5-group > * + *,
+.no-flex-gap .wh5-pick > * + *,
+.no-flex-gap .wh5-batch-cands > * + *,
+.no-flex-gap .wh5-spec-row > * + *,
+.no-flex-gap .wh5-q-choices > * + *,
+.no-flex-gap .wh5-q-reasons > * + *,
+.no-flex-gap .wh5-q-head > * + *,
+.no-flex-gap .wh5-record-top > * + *,
+.no-flex-gap .wh5-piecework-nav > * + *,
+.no-flex-gap .wh5-piecework-ranges > * + * {
+  margin-left: 8px;
+}
+
+.no-flex-gap .wh5-piecework-days > * + * {
+  margin-top: 10px;
+}
+
+.no-flex-gap .wh5-piecework-records > * + *,
+.no-flex-gap .wh5-piecework-record > * + *,
+.no-flex-gap .wh5-order > * + * {
+  margin-top: 6px;
+}
+
+.no-flex-gap .wh5-q-actions > * + *,
+.no-flex-gap .wh5-label-actions > * + * {
+  margin-left: 10px;
+}
+
+.no-flex-gap .wh5-cut-row > * + * {
+  margin-left: 12px;
+}
+
+.no-flex-gap .wh5-machine__head > * + *,
+.no-flex-gap .wh5-machine__actions > * + * {
+  margin-left: 16px;
+}
+
+.no-flex-gap .wh5-machine__body > * + * {
+  margin-left: 24px;
+}
+
+/* 成品入库标签（50×70 联单）：label/value 两栏 gap 1mm ⇒ 兜底同样 1mm */
+.no-flex-gap .wh5-finished-label .wh5-fl-row > * + *,
+.no-flex-gap .wh5-finished-label .wh5-fl-actions > * + * {
+  margin-left: 1mm;
+}
+
+/* ── 打印一瞬：只留纸面（终端是**抓屏**打印，见 shipment-app.mjs 的 printLabel）───────────────
+   2026-11-01 商米 V2s 真机（v1.0.29）：打出来的纸上出现了**屏幕的卡片边框**，地址两行叠在一起。
+   根因：终端 `PagePrinter` 拿到的是「标签 scrollIntoView 之后、对窗口 PixelCopy 再裁剪」的画面
+   —— 也就是**屏幕**，不是 `@media print` 那套版面。抓屏时页面若还在滚动/重排，就会抓到跨两帧的画面。
+   ⇒ 调 `win.print()` 之前套上这个 class：纸面钉在视口左上角（不用滚）、白底无边框、其余元素
+   全部 `display:none`（不是 visibility：display:none 不占版面，也不会留下空白区域）。
+   撤 class 由 printLabel 在 1200ms 后做（必须晚于原生的那一次 PixelCopy）。 */
+html.wh5-printing,
+html.wh5-printing body {
+  background: #fff !important;
+}
+html.wh5-printing body > *:not(#shipment-root) {
+  display: none !important;
+}
+html.wh5-printing #shipment-root > *:not(#wh5-ship-label-sheet) {
+  display: none !important;
+}
+html.wh5-printing #wh5-ship-label-sheet {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 50mm;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+  z-index: 2147483647;
+}
+html.wh5-printing #wh5-ship-label-sheet > *:not(#wh5-ship-label) {
+  display: none !important;
+}
+html.wh5-printing #wh5-ship-label {
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+}

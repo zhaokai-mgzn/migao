@@ -8,6 +8,7 @@ import com.migao.admin.entity.OrderItem;
 import com.migao.admin.entity.ProcessingOrder;
 import com.migao.admin.entity.ProcessingOrderSet;
 import com.migao.admin.entity.ProcessingPositionOperation;
+import com.migao.admin.entity.ProductionWorkLog;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.OrderItemMapper;
 import com.migao.admin.mapper.OrderMapper;
@@ -21,7 +22,9 @@ import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -359,7 +362,8 @@ public class ProcessingSetReadService {
      * <p><b>口径</b>：① 列**全部**工序（不只是待做）—— 工人要一眼看到「这一套还有哪几道没做」
      * ⇒ 已完成的道必须也在（{@code status} / {@code done_qty} 让页面自己区分）；
      * ② {@code unit_price} 为 {@code null} = <b>未定价</b>（≠ 0 元，V90 / #4696），读面**不折 0**；
-     * ③ 排序沿用 {@link #listSetOperations} 的既有读面序（部位名 → seq），**不另排**；
+     * ③ 排序：部位内按报工时间（{@code reported_at}）升序 —— 已有报工的在先、未报工的按原序排最后
+     *    （issue #10247；同时间保持原序）；部位之间按各自最早报工时间升序、无报工的部位按原序排最后；
      * ④ 工序按 {@code order_item_id} 分组（缺值落「未归属部位」一组，**不丢行**）。</p>
      *
      * @param po 本套所属加工单 —— **派工指定批次**（{@code cut_plan[].batch_no}）的真值源要它的
@@ -371,8 +375,29 @@ public class ProcessingSetReadService {
                                            ProcessingOrder po,
                                            Long tenantId) {
         Map<String, List<ProcessingPositionOperation>> byItem = byOrderItem(setOperations);
-        List<Map<String, Object>> positions = new ArrayList<>();
+        // 报工人（issue #10070）+ 报工时间（issue #10247）：一次取回报工记录再内存分组
+        // （按工序逐个查 = N+1）；真值源 = ProductionService#workLogsOf（与商家端工序明细同一批行）。
+        List<ProductionWorkLog> workLogs = po == null
+                ? List.of() : productionService.workLogsOf(po.getId(), tenantId);
+        Map<String, List<String>> workers = ReportedWorkers.byOperation(workLogs);
+        Map<String, OffsetDateTime> reportTimes = ReportedWorkers.latestReportTimeByOperation(workLogs);
+        // 部位间同样按报工时间升序（issue #10247）：取该部位最早一笔报工，无报工的按原序排最后。
+        Map<String, OffsetDateTime> groupTimes = new LinkedHashMap<>();
         for (Map.Entry<String, List<ProcessingPositionOperation>> entry : byItem.entrySet()) {
+            OffsetDateTime earliest = null;
+            for (ProcessingPositionOperation op : entry.getValue()) {
+                OffsetDateTime reportTime = op.getId() == null ? null : reportTimes.get(op.getId());
+                if (reportTime != null && (earliest == null || reportTime.isBefore(earliest))) {
+                    earliest = reportTime;
+                }
+            }
+            groupTimes.put(entry.getKey(), earliest);
+        }
+        List<Map.Entry<String, List<ProcessingPositionOperation>>> groups = new ArrayList<>(byItem.entrySet());
+        groups.sort(Comparator.comparing(entry -> groupTimes.get(entry.getKey()),
+                Comparator.nullsLast(Comparator.naturalOrder())));
+        List<Map<String, Object>> positions = new ArrayList<>();
+        for (Map.Entry<String, List<ProcessingPositionOperation>> entry : groups) {
             List<ProcessingPositionOperation> ops = entry.getValue();
             ProcessingPositionOperation head = ops.get(0);
             Map<String, Object> view = new LinkedHashMap<>();
@@ -382,7 +407,10 @@ public class ProcessingSetReadService {
                     setOperations, tenantId).get("position_name"));
             // 部位级备注（issue #5685）：键**恒在**，未填 ⇒ null（不省键、也不造空串 —— 消费方不必写分支）
             view.put("remark", remarkOf(entry.getKey(), tenantId));
-            view.put("operations", ops.stream().map(ProcessingSetReadService::overviewOperationView).toList());
+            view.put("operations", sortByReportTime(ops, reportTimes).stream()
+                    .map(op -> overviewOperationView(op, workersOf(workers, op.getId()),
+                            reportTimes.get(op.getId())))
+                    .toList());
             positions.add(view);
         }
         Map<String, Object> overview = new LinkedHashMap<>();
@@ -583,6 +611,21 @@ public class ProcessingSetReadService {
         return "用料米数不是正数：算不出来（不拿 0 顶）";
     }
 
+    /** 部位内按报工时间升序（issue #10247）：未报工（null）排最后；List.sort 稳定 ⇒ 同时间保持原序。 */
+    private static List<ProcessingPositionOperation> sortByReportTime(
+            List<ProcessingPositionOperation> ops, Map<String, OffsetDateTime> reportTimes) {
+        List<ProcessingPositionOperation> sorted = new ArrayList<>(ops);
+        sorted.sort(Comparator.comparing(
+                op -> op.getId() == null ? null : reportTimes.get(op.getId()),
+                Comparator.nullsLast(Comparator.naturalOrder())));
+        return sorted;
+    }
+
+    private static List<String> workersOf(Map<String, List<String>> workers, String operationId) {
+        List<String> names = workers == null || operationId == null ? null : workers.get(operationId);
+        return names == null ? List.of() : names;
+    }
+
     /**
      * 总览里的一道工序（{@link #setOverview} 的元素）。
      *
@@ -590,7 +633,9 @@ public class ProcessingSetReadService {
      * **同一份**读时派生（{@code ProductionOperationQueryService} 的两个静态方法）—— 在这里再拼一份
      * 显示名就是第二份口径（#4621 / #4630 同族纪律）。</p>
      */
-    private static Map<String, Object> overviewOperationView(ProcessingPositionOperation op) {
+    private static Map<String, Object> overviewOperationView(ProcessingPositionOperation op,
+                                                             List<String> workers,
+                                                             OffsetDateTime reportedAt) {
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("operation_id", op.getId());
         view.put("logical_name",
@@ -602,6 +647,13 @@ public class ProcessingSetReadService {
         view.put("unit_price", op.getUnitPrice());
         view.put("status", op.getStatus());
         view.put("done_qty", nz(op.getDoneQty()));
+        // 报工人（issue #10070，只加不改）：normal 报工去重、首次报工时间序、空名「未署名」；
+        // 无报工 ⇒ 空数组（键恒在，消费方不必写分支）。
+        view.put("workers", workers == null ? List.of() : workers);
+        // 报工时间（issue #10247，只加不改）：最近一次 normal 报工的 createdAt（ISO-8601 带偏移）；
+        // 无报工 ⇒ null（键恒在，消费方不必写分支）。
+        view.put("reported_at", reportedAt == null
+                ? null : reportedAt.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
         return view;
     }
 
@@ -652,6 +704,7 @@ public class ProcessingSetReadService {
                 new QueryWrapper<ProcessingPositionOperation>()
                         .eq("tenant_id", tenantId)
                         .eq("deleted", 0)
+                        .isNull("voided_at")
                         .eq("processing_order_id", processingOrderId)
                         .eq("set_id", setId)
                         .orderByAsc("position_name")
@@ -665,6 +718,7 @@ public class ProcessingSetReadService {
                 new QueryWrapper<ProcessingPositionOperation>()
                         .eq("tenant_id", tenantId)
                         .eq("deleted", 0)
+                        .isNull("voided_at")
                         .eq("processing_order_id", processingOrderId)
                         .orderByAsc("position_name")
                         .orderByAsc("id"));

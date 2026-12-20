@@ -70,14 +70,26 @@ def _load_module():
 
 mod = _load_module()
 
-# 窗口 = **本地时间「3 小时前」起的 1 小时**：既与真实时钟脱钩（不写死日期），又与**时区无关**。
+# 窗口 = **最近一个完整的、同一天的过去小时**（`--date` + `HH:MM` 不支持跨日）。
 # ⚠️ 不能写死「今天 12:00 → 13:00」：CI 跑在 UTC，而脚本的 mtime 预筛只收「窗口之后还写过」的会话
 # ⇒ 在 UTC 的上午跑「12:00–13:00」这类**未来窗口**时，刚写出的夹具 mtime < lo 会被跳过 = 0 步 = exit 3
 # （实测 CI：3 条测试红，本地 CST 绿 —— 同一份代码两种结果）。
-BASE = _dt.datetime.now().replace(second=0, microsecond=0) - _dt.timedelta(hours=3)
+# 🔴 2026-12-16 修（PR #9950 实测）：原实现用「现在 − 3 小时」，在 UTC 00:00–03:00 会跨到**前一天**，
+# 而 `--until` 仍是同一天的时刻 ⇒ 脚本 `window()` 判 `until < since` ⇒ exit 2（6 条测试红）。
+# 现在显式取「最近一个完整小时」；00:xx 时退到**前一天的 23:00–23:59**（仍是完整窗口、不跨日）。
+def _window_base(now: _dt.datetime) -> _dt.datetime:
+    """返回一个**完整且不跨日**的过去小时起点。"""
+    hour = now.replace(minute=0, second=0, microsecond=0)
+    base = hour - _dt.timedelta(hours=1)
+    if base.date() != now.date():
+        base = (now - _dt.timedelta(days=1)).replace(hour=23, minute=0, second=0, microsecond=0)
+    return base
+
+
+BASE = _window_base(_dt.datetime.now())
 LO_MS = int(BASE.timestamp() * 1000)
 HI_MS = LO_MS + 60 * 60 * 1000
-_UNTIL_TIME = (BASE + _dt.timedelta(hours=1)).strftime("%H:%M")
+_UNTIL_TIME = (BASE + _dt.timedelta(minutes=59)).strftime("%H:%M")
 
 
 def _ms(seconds: float) -> int:
@@ -136,6 +148,17 @@ def _invoke(tmp_path: Path, *extra: str) -> tuple[int, str]:
 
 
 # ── 1. 三分法（`sleep N` / 盯 CI / 本地）──────────────────────────────────
+def test_window_base_is_a_complete_same_day_hour_even_around_midnight():
+    """窗口必须**完整且同一天**（脚本的 `--date` + `HH:MM` 不支持跨日）。"""
+    for hh, mm in ((0, 10), (0, 59), (1, 0), (12, 30), (23, 59)):
+        now = _dt.datetime(2026, 12, 16, hh, mm)
+        base = _window_base(now)
+        assert base < now, f"{now:%H:%M} 的窗口起点必须已经过去"
+        assert base.date() == (base + _dt.timedelta(minutes=59)).date(), (
+            f"{now:%H:%M} 的窗口跨日了（脚本会 exit 2）"
+        )
+
+
 def test_bash_classification_sleep_is_poll_and_sleepy_is_local():
     assert mod.classify_bash("sleep 540; curl -sS https://api.example.com/health") == "sleep_poll"
     assert mod.classify_bash("sleepy 5") == "local"  # 反例：卖萌不是轮询

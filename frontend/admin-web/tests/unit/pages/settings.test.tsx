@@ -298,7 +298,7 @@ function mockReadiness(mutate?: (steps: Record<string, ReadinessStepStub>) => vo
 /** 读面全绿（主线应判 7/7；不持 `processing:manage` 时 6/6） */
 function mockApiSuccess() {
   mockGetSettings.mockResolvedValue(
-    ok({ companyName: '测试企业', logo: '', notificationEnabled: true, code: 'migao' }),
+    ok({ companyName: '测试企业', logo: '', notificationEnabled: true, code: 'migao', batchDispatchEnabled: false }),
   )
   mockGetAiConfig.mockResolvedValue(ok({ botName: '智能客服', greetingTemplate: '您好' }))
   mockBriefingGetConfig.mockResolvedValue(ok({ enabled: false, generateTime: '06:00' }))
@@ -785,11 +785,11 @@ describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
     const name = await screen.findByLabelText('公司名称')
     expect(screen.queryByRole('button', { name: '保存' })).not.toBeInTheDocument()
     expect(screen.getByText(/修改后自动保存/)).toBeInTheDocument()
-    fireEvent.change(name, { target: { value: '观星台布艺' } })
+    fireEvent.change(name, { target: { value: '生意管家布艺' } })
     fireEvent.blur(name)
     await waitFor(() =>
       expect(mockUpdateSettings).toHaveBeenCalledWith(
-        expect.objectContaining({ companyName: '观星台布艺' }),
+        expect.objectContaining({ companyName: '生意管家布艺' }),
       ),
     )
     const code = screen.getByPlaceholderText('如 caiyuan')
@@ -802,6 +802,37 @@ describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
     )
   })
 
+  it('企业信息域：启用批量派单开关默认关闭，点击即保存（issue #10026）', async () => {
+    mockUpdateSettings.mockResolvedValue({ data: {} })
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=enterprise'))
+    render(<SettingsPage />)
+
+    const toggle = await screen.findByRole('switch', { name: '启用批量派单开关' })
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(mockUpdateSettings).toHaveBeenCalledWith({ batchDispatchEnabled: true }),
+    )
+    expect(toast.success).toHaveBeenCalledWith('已开启批量派单')
+  })
+
+  it('企业信息域：批量派单开关已开启时回填为开，点击关闭即保存', async () => {
+    mockGetSettings.mockResolvedValue(
+      ok({ companyName: '测试企业', logo: '', notificationEnabled: true, code: 'migao', batchDispatchEnabled: true }),
+    )
+    mockUpdateSettings.mockResolvedValue({ data: {} })
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=enterprise'))
+    render(<SettingsPage />)
+
+    const toggle = await screen.findByRole('switch', { name: '启用批量派单开关' })
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'))
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(mockUpdateSettings).toHaveBeenCalledWith({ batchDispatchEnabled: false }),
+    )
+    expect(toast.success).toHaveBeenCalledWith('已关闭批量派单')
+  })
+
   it('AI 客服域：名称 / 欢迎语 失焦即保存，回填服务端值', async () => {
     mockUpdateAiConfig.mockResolvedValue({ data: {} })
     const user = userEvent.setup()
@@ -809,11 +840,11 @@ describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
     render(<SettingsPage />)
     const input = await screen.findByDisplayValue('智能客服')
     await user.clear(input)
-    await user.type(input, '观星台助手')
+    await user.type(input, '生意管家助手')
     fireEvent.blur(input)
     await waitFor(() =>
       expect(mockUpdateAiConfig).toHaveBeenCalledWith(
-        expect.objectContaining({ botName: '观星台助手' }),
+        expect.objectContaining({ botName: '生意管家助手' }),
       ),
     )
     expect(toast.success).toHaveBeenCalledWith('AI 客服名称已保存')

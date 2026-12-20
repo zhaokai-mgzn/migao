@@ -90,7 +90,7 @@ public class Order {
      * **客户要求到货日**（V120，issue #5177；{@code orders.required_delivery_date DATE}）。
      *
      * <p>NULL = <b>未指定</b>（**不猜、不回填** —— 存量单从未采集过这个外部事实，
-     * 回填就是编一个日期）。消费者 = **智能派单的排序/筛选**（到货日升序、NULL 排**最后**，
+     * 回填就是编一个日期）。消费者 = **批量派单的排序/筛选**（到货日升序、NULL 排**最后**，
      * 不得当成「最紧急」）。它**不影响**对客价格、售价、成品、交期承诺（判据 6）。</p>
      */
     private LocalDate requiredDeliveryDate;
@@ -211,6 +211,15 @@ public class Order {
      * <p>NULL = 未采集（存量 completed 单不回填 —— 没有 durable 的完成时刻）⇒ 屏幕显示「-」。</p>
      */
     private OffsetDateTime receivedAt;
+
+    /** 订单作废时刻（V250，issue #10182）；null = 生效。作废数据仅展示，不参与计算/衍生/操作。 */
+    private OffsetDateTime voidedAt;
+
+    /** 订单作废人（users.id；无认证上下文为 null）。 */
+    private String voidedBy;
+
+    /** 订单作废原因（必填，留痕）。 */
+    private String voidReason;
 
     @TableField(fill = FieldFill.INSERT)
     private OffsetDateTime createdAt;

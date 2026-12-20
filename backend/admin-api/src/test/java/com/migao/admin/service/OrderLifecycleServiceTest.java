@@ -75,7 +75,9 @@ class OrderLifecycleServiceTest {
     private static final Instant FROZEN = Instant.parse("2026-11-04T02:00:00Z");
 
     // ── 门面侧：替身 + 构造依赖（@InjectMocks 走构造注入，缺一个参数就会构造失败）
-    @Mock
+        @Mock
+    private ApprovalService approvalService;
+@Mock
     private OrderLifecycleService orderLifecycleService;
 
     @Mock
@@ -115,6 +117,8 @@ class OrderLifecycleServiceTest {
     private OrderStockService orderStockService;
     @Mock
     private OrderFeeSupport orderFeeSupport;
+    @Mock
+    private FinishedGoodsReadinessService finishedGoodsReadinessService;
 
     @InjectMocks
     private OrderService orderService;
@@ -123,6 +127,8 @@ class OrderLifecycleServiceTest {
 
     @BeforeEach
     void setUp() {
+        // issue #10027：退款前必须有一条已通过的管理员审批；本类测的是退款语义本身 ⇒ 一律放行。
+        when(approvalService.consumeOrThrow(any(), any(), any(), any(), any())).thenReturn("ap-test");
         TenantContext.setTenantId(1L);
         BusinessClock clock = new BusinessClock(Clock.fixed(FROZEN, ZoneOffset.UTC));
         ReflectionTestUtils.setField(orderService, "orderLifecycleService", orderLifecycleService);
@@ -133,7 +139,7 @@ class OrderLifecycleServiceTest {
         TableInfoHelper.initTableInfo(assistant, OrderItem.class);
         lifecycle = new OrderLifecycleService(orderMapper, orderItemMapper, orderLogisticsMapper,
                 processingOrderMapper, objectMapper, notificationService, userService,
-                orderStockService, orderFeeSupport, clock);
+                orderStockService, orderFeeSupport, clock, approvalService);
     }
 
     @AfterEach
@@ -245,10 +251,26 @@ class OrderLifecycleServiceTest {
         assertThat(lifecycle.isProcessingReadyForShip(order("order-2", OrderStatusTransitions.CONFIRMED)))
                 .isFalse();
 
-        // ③ 作业单已完成 ⇒ 放行
+        // ③ 作业单已完成 ⇒ 放行（存量切片无 readiness 服务时走旧判据）
         when(processingOrderMapper.countCompletedByOrderId("order-2", 1L)).thenReturn(1L);
         assertThat(lifecycle.isProcessingReadyForShip(order("order-2", OrderStatusTransitions.CONFIRMED)))
                 .isTrue();
+    }
+
+    @Test
+    @DisplayName("🔴 成品帘订单未全部入库 ⇒ 即使加工单 completed 也拦住（发货守卫三态接线）")
+    void finishedCurtainRequiresAllFinishedGoodsInStock() {
+        ReflectionTestUtils.setField(lifecycle, "finishedGoodsReadinessService", finishedGoodsReadinessService);
+        when(orderItemMapper.selectList(any())).thenReturn(List.of(
+                OrderItem.builder().id("item-1").orderId("order-2").tenantId(1L).deleted(0)
+                        .processingInfo(Map.of("processingItems", List.of(Map.of("name", "打孔"))))
+                        .build()));
+        when(finishedGoodsReadinessService.finishedCurtainReady(any(Order.class), eq(1L))).thenReturn(false);
+        when(processingOrderMapper.countCompletedByOrderId("order-2", 1L)).thenReturn(1L);
+
+        assertThat(lifecycle.isProcessingReadyForShip(order("order-2", OrderStatusTransitions.CONFIRMED)))
+                .as("加工单 completed 不能绕过「成品帘全部成品入库」")
+                .isFalse();
     }
 
     @Test

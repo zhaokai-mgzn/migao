@@ -281,6 +281,7 @@ public class ProductionStuckPointService {
         List<ProcessingOrderSet> sets = orderSetMapper.selectList(new LambdaQueryWrapper<ProcessingOrderSet>()
                 .eq(ProcessingOrderSet::getTenantId, tenantId)
                 .eq(ProcessingOrderSet::getDeleted, 0)
+                .isNull(ProcessingOrderSet::getVoidedAt)
                 .eq(orderFilter != null, ProcessingOrderSet::getProcessingOrderId, orderFilter));
         Map<String, ProcessingOrderSet> liveSets = new LinkedHashMap<>();
         for (ProcessingOrderSet set : sets == null ? List.<ProcessingOrderSet>of() : sets) {
@@ -292,6 +293,7 @@ public class ProductionStuckPointService {
                 new LambdaQueryWrapper<ProcessingPositionOperation>()
                         .eq(ProcessingPositionOperation::getTenantId, tenantId)
                         .eq(ProcessingPositionOperation::getDeleted, 0)
+                        .isNull(ProcessingPositionOperation::getVoidedAt)
                         .isNotNull(ProcessingPositionOperation::getSetId)
                         .eq(orderFilter != null, ProcessingPositionOperation::getProcessingOrderId,
                                 orderFilter));

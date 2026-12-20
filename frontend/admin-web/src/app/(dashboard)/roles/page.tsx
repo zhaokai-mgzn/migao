@@ -1,5 +1,6 @@
 'use client'
 
+import { equivalentCodes } from '@/lib/permission-codes'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Plus, Pencil, Trash2, Shield, AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
@@ -259,10 +260,13 @@ export default function RolesPage() {
     [allPermissions, menuCodeSet]
   )
 
+  // RBAC v2（issue #10023）：节点码 `order:view` 与旧码 `order:list`/`order:detail` 等价显示
   const isCodeGranted = useCallback(
     (code: string) => {
-      const ids = codeIds[code] || []
-      return ids.length > 0 && ids.every(id => formData.permissionIds.includes(id))
+      return equivalentCodes(code).some(c => {
+        const ids = codeIds[c] || []
+        return ids.length > 0 && ids.every(id => formData.permissionIds.includes(id))
+      })
     },
     [codeIds, formData.permissionIds]
   )
@@ -270,12 +274,16 @@ export default function RolesPage() {
   const toggleCode = useCallback(
     (code: string) => {
       const ids = codeIds[code] || []
+      const equivIds = equivalentCodes(code).flatMap(c => codeIds[c] || [])
       setFormData(prev => {
-        const granted = ids.length > 0 && ids.every(id => prev.permissionIds.includes(id))
+        const granted = equivalentCodes(code).some(c => {
+          const cids = codeIds[c] || []
+          return cids.length > 0 && cids.every(id => prev.permissionIds.includes(id))
+        })
         return {
           ...prev,
           permissionIds: granted
-            ? prev.permissionIds.filter(id => !ids.includes(id))
+            ? prev.permissionIds.filter(id => !equivIds.includes(id))
             : [...new Set([...prev.permissionIds, ...ids])],
         }
       })

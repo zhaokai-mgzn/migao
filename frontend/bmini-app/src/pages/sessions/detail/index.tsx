@@ -447,9 +447,9 @@ export default function SessionDetailPage() {
       {/* 消息列表 */}
       <ScrollView scrollY className='detail-messages'>
         {loading ? (
-          <View className='detail-loading'><Text>加载会话中...</Text></View>
+          <View className='detail-loading'><Text className='detail-loading__text'>加载会话中...</Text></View>
         ) : !detail || detail.messages.length === 0 ? (
-          <View className='detail-loading'><Text>暂无消息</Text></View>
+          <View className='detail-loading'><Text className='detail-loading__text'>暂无消息</Text></View>
         ) : (
           detail.messages.map(renderMessage)
         )}
@@ -483,7 +483,7 @@ export default function SessionDetailPage() {
             confirmType='send'
             onConfirm={handleSend}
           />
-          <Button className='detail-input__send' size='mini' loading={sending} disabled={!replyText.trim()} onClick={handleSend}>
+          <Button className='detail-input__send' size='mini' loading={sending} disabled={!replyText.trim() ? true : undefined} onClick={handleSend}>
             发送
           </Button>
         </View>
@@ -547,9 +547,9 @@ function KfAiReadOnly({ sessionId, band }: { sessionId: string; band: string }) 
 
       <ScrollView scrollY className='detail-messages'>
         {loading ? (
-          <View className='detail-loading'><Text>加载会话中...</Text></View>
+          <View className='detail-loading'><Text className='detail-loading__text'>加载会话中...</Text></View>
         ) : messages.length === 0 ? (
-          <View className='detail-loading'><Text>暂无消息</Text></View>
+          <View className='detail-loading'><Text className='detail-loading__text'>暂无消息</Text></View>
         ) : (
           messages.map((m, idx) => (
             <View

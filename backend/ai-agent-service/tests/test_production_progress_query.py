@@ -44,7 +44,7 @@ def customer_context():
 
 @pytest.fixture
 def seller_context():
-    """B 端商户员工（黄金策）上下文 —— 查任意单"""
+    """B 端商户员工（生意管家）上下文 —— 查任意单"""
     return ToolContext(tenant_id=1, user_id="agent_001", session_id="sess_pp_2", role="agent")
 
 

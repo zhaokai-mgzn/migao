@@ -1,3 +1,5 @@
+@use "../../../styles/variables.scss" as *;
+
 .dashboard-page {
   min-height: 100vh;
   // 浮层底栏（MerchantTabBar 是 `position: fixed`）不占流内空间 ⇒ 页面必须自己按条高留位，
@@ -5,7 +7,7 @@
   // iPhone 安全区 34px 下整行不可见）。算式与 components/MerchantTabBar.scss 的条高**逐字同源**。
   box-sizing: border-box;
   padding-bottom: calc(50PX + env(safe-area-inset-bottom));
-  background: #faf7f2;
+  background: $bg-secondary;
 }
 
 .dashboard-header {
@@ -13,16 +15,16 @@
 
   &__greet {
     display: block;
-    font-size: 36px;
-    font-weight: 600;
-    color: #312c26;
+    font-size: 40px;
+    font-weight: 700;
+    color: $text-primary;
   }
 
   &__sub {
     display: block;
     margin-top: 8px;
     font-size: 24px;
-    color: #b8aa94;
+    color: $text-secondary;
   }
 }
 
@@ -40,14 +42,16 @@
   width: calc((100% - 48px) / 3);
   margin: 0 8px 16px;
   padding: 20px;
-  background: #ffffff;
-  border-radius: 16px;
+  background: $bg-primary;
+  border: 1px solid $border-color;
+  border-radius: $radius-lg;
+  box-shadow: $shadow-card;
   box-sizing: border-box;
 
   &__label {
     display: block;
     font-size: 24px;
-    color: #7e6f57;
+    color: $text-secondary;
   }
 
   &__value-row {
@@ -59,27 +63,27 @@
   &__value {
     font-size: 40px;
     font-weight: 600;
-    color: #312c26;
+    color: $text-primary;
   }
 
   &__unit {
     margin-left: 4px;
     font-size: 24px;
-    color: #7e6f57;
+    color: $text-secondary;
   }
 
   &__change {
     display: block;
     margin-top: 8px;
     font-size: 24px;
-    color: #7e6f57;
+    color: $text-secondary;
 
     &--up {
-      color: #059669;
+      color: $success-color;
     }
 
     &--down {
-      color: #dc2626;
+      color: $error-color;
     }
   }
 }
@@ -87,14 +91,16 @@
 .dashboard-section {
   margin: 8px 16px 0;
   padding: 24px;
-  background: #ffffff;
-  border-radius: 16px;
+  background: $bg-primary;
+  border: 1px solid $border-color;
+  border-radius: $radius-lg;
+  box-shadow: $shadow-card;
 
   &__title {
     display: block;
     font-size: 30px;
     font-weight: 600;
-    color: #312c26;
+    color: $text-primary;
     margin-bottom: 8px;
   }
 
@@ -102,14 +108,15 @@
     display: block;
     margin-top: 4px;
     font-size: 24px;
-    color: #7e6f57;
+    color: $text-secondary;
   }
 
   &__note {
     display: block;
     margin-top: 8px;
     font-size: 24px;
-    color: #b8aa94;
+    line-height: 1.5;
+    color: $text-secondary;
   }
 }
 
@@ -122,7 +129,7 @@
   &__item {
     margin-right: 24px;
     font-size: 24px;
-    color: #312c26;
+    color: $text-primary;
   }
 }
 
@@ -130,9 +137,9 @@
   padding: 32px 0;
   text-align: center;
 
-  > Text {
+  &__text {
     font-size: 24px;
-    color: #b8aa94;
+    color: $text-secondary;
   }
 }
 
@@ -140,7 +147,7 @@
   display: flex;
   align-items: center;
   padding: 20px 0;
-  border-bottom: 1px solid #f2ede5;
+  border-bottom: 1px solid $border-color;
 
   &:last-child {
     border-bottom: none;
@@ -158,12 +165,12 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #eef2f8;
+    background: $primary-light;
     flex-shrink: 0;
 
     &-text {
       font-size: 24px;
-      color: #3a4e75;
+      color: $primary-color;
       white-space: nowrap;
     }
   }
@@ -177,7 +184,7 @@
 
     > .task-item__title {
       font-size: 26px;
-      color: #312c26;
+      color: $text-primary;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -186,7 +193,7 @@
     > .task-item__time {
       margin-top: 4px;
       font-size: 24px;
-      color: #b8aa94;
+      color: $text-secondary;
     }
   }
 
@@ -195,7 +202,7 @@
 
     &-text {
       font-size: 24px;
-      color: #dc2626;
+      color: $error-color;
     }
   }
 }
@@ -206,8 +213,8 @@
   justify-content: center;
   height: 100vh;
 
-  > Text {
+  &__text {
     font-size: 26px;
-    color: #b8aa94;
+    color: $text-secondary;
   }
 }

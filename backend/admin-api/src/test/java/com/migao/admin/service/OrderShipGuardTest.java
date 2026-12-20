@@ -112,6 +112,32 @@ class OrderShipGuardTest {
     }
 
     @Test
+    @DisplayName("🔴 #10071 加工单未完成但全部成品已打包入库 ⇒ 放行")
+    void allFinishedGoodsInStockAllowsShip() {
+        givenItems(item(Map.of("processingItems", List.of(Map.of("id", "p1", "name", "韩褶-布")))));
+        when(processingOrderMapper.countCompletedByOrderId("o1", TENANT)).thenReturn(0L);
+
+        assertThat(OrderShipGuard.isProcessingReadyForShip(
+                orderItemMapper, processingOrderMapper, objectMapper, order(), true)).isTrue();
+        org.assertj.core.api.Assertions.assertThatCode(() -> OrderShipGuard.assertProcessingCompletedBeforeShip(
+                orderItemMapper, processingOrderMapper, objectMapper, order(), true)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("🔴 成品帘订单全部成品未在库 ⇒ 加工单 completed 也拦截")
+    void notAllFinishedGoodsInStockBlocksEvenWhenProcessingOrderCompleted() {
+        givenItems(item(Map.of("processingItems", List.of(Map.of("id", "p1", "name", "韩褶-布")))));
+        when(processingOrderMapper.countCompletedByOrderId("o1", TENANT)).thenReturn(1L);
+
+        assertThat(OrderShipGuard.isProcessingReadyForShip(
+                orderItemMapper, processingOrderMapper, objectMapper, order(), Boolean.FALSE)).isFalse();
+        assertThatThrownBy(() -> OrderShipGuard.assertProcessingCompletedBeforeShip(
+                orderItemMapper, processingOrderMapper, objectMapper, order(), Boolean.FALSE))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("成品");
+    }
+
+    @Test
     @DisplayName("🔴 processing_info 是 JSON **字符串** 时也认得出来（JacksonTypeHandler 缺失的老坑）")
     void jsonStringProcessingInfoIsStillDetected() {
         givenItems(item("{\"processingItems\":[{\"id\":\"p1\",\"name\":\"韩褶-布\",\"quantity\":3}]}"));

@@ -84,6 +84,10 @@ public class OrderShipmentService {
      */
     public static final String ENDPOINT_SHIP_ADMIN = "POST /api/admin/production/orders/{orderId}/ship";
 
+    /** 整单出库完成（issue #10135）：成品出库单预览里的「出库完成」按钮。 */
+    public static final String ENDPOINT_OUTBOUND_COMPLETE =
+            "POST /api/worker/shipment/orders/{orderId}/outbound-complete";
+
     /** 发货单来源：工人拍照识别生成。 */
     public static final String SOURCE_WORKER_PHOTO = "worker_photo";
     /** 发货单来源：工人手工录入（识别不确定/没拍照时的兜底，**不是降级**）。 */
@@ -194,6 +198,13 @@ public class OrderShipmentService {
      */
     @Autowired(required = false)
     private ShipmentNoticeNotifier shipmentNoticeNotifier;
+
+    /**
+     * 出库判定（issue #10071）：全部成品件已打包入库 ⇒ 可发货（即使工序没有全部报满）。
+     * 可选注入（不扩构造签名，既有装配的测试不受影响；{@code null} ⇒ 走旧判据）。
+     */
+    @Autowired(required = false)
+    private FinishedGoodsReadinessService finishedGoodsReadinessService;
 
     // ══════════════════════════════════════════════════════════════════════════════
     // 拍照识别（**不落库**，与 #5321 的页面快通道同一份内核）
@@ -374,8 +385,12 @@ public class OrderShipmentService {
         }
 
         // 🔴 加工单守卫（issue #3340）——**在任何写之前**。判定本体与商家侧那条路同一份实现。
+        // issue #10071 + 2026-12-18 口径修正：成品帘订单须本单全部成品件已在库；
+        // 卖布单 / 存量无部位码单（三态 null）保留既有作业单完成判定。
+        Boolean finishedCurtainReady = finishedGoodsReadinessService == null ? null
+                : finishedGoodsReadinessService.finishedCurtainReady(order, tenantId);
         OrderShipGuard.assertProcessingCompletedBeforeShip(
-                orderItemMapper, processingOrderMapper, objectMapper, order);
+                orderItemMapper, processingOrderMapper, objectMapper, order, finishedCurtainReady);
 
         OrderShipment shipment = activeShipment(orderId, tenantId)
                 .orElseGet(() -> newShipment(order, sourceOf(body)));
@@ -432,6 +447,89 @@ public class OrderShipmentService {
         Map<String, Object> result = resultOf(orderId, tenantId, OrderStatusTransitions.SHIPPED, shipment, details);
         // 仓位号用**出库前**的在库行（发货后它们已置 shipped，不再是 in_stock）
         result.put("finished_bins", finishedBins(issued.isEmpty() ? finished : issued));
+        return result;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════════
+    // 整单出库完成（工人，issue #10135）
+    // ══════════════════════════════════════════════════════════════════════════════
+
+    /**
+     * 整单出库完成（issue #10135）：成品出库单预览里「出库完成」按钮的唯一写面。
+     *
+     * <p>与 {@link #ship} 的分工：{@code ship} 是拍照发货（要求运单号 + 实发明细）；
+     * 本动作是**车间出库完成**——不要求运单号/照片/实发明细，但同样是一个原子动作：
+     * 校验可发货状态 + 出库守卫（成品帘须全部成品件在库）→ 成品在库行出库并生成成品出库单
+     * → 订单 {@code → shipped}（同写 {@code shipped_at}）→ 本单未取消加工单
+     * {@code → outbound_completed}（出库完成终态）。订单后续仍按 {@code shipped → completed}
+     * 走确认收货 / 发货后 N 天自动完成。</p>
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> completeOutbound(String orderId, Long tenantId,
+                                                String clientRequestId, WorkerIdentity identity) {
+        requireWorker(identity);
+        if (!clientRequestIdService.claim(tenantId, clientRequestId, ENDPOINT_OUTBOUND_COMPLETE)) {
+            return replay(tenantId, clientRequestId, orderId);
+        }
+        Map<String, Object> result = doCompleteOutbound(orderId, tenantId, identity);
+        clientRequestIdService.complete(tenantId, clientRequestId, result);
+        return result;
+    }
+
+    private Map<String, Object> doCompleteOutbound(String orderId, Long tenantId, WorkerIdentity identity) {
+        Order order = loadOrder(orderId, tenantId);
+        String current = order.getStatus();
+        if (!SHIPPABLE_FROM.contains(current)) {
+            throw BusinessException.validationError(String.format(
+                    "当前状态（%s）不可出库：仅 %s 可出库",
+                    OrderStatusTransitions.label(current),
+                    SHIPPABLE_FROM.stream().map(OrderStatusTransitions::label).toList()));
+        }
+        // 发货/出库工序联动（issue #7165）：人工「出库完成」= 发货工序完成，与 ship 共用同一份。
+        if (documentOperationLinkage != null) {
+            documentOperationLinkage.completeShippingOperations(order, identity, tenantId);
+        }
+        // 🔴 出库守卫在任何写之前（与 ship 同一份）：成品帘须全部成品件已在库；
+        // 卖布单 / 存量单保留作业单 completed 判定（issue #10071）。
+        Boolean finishedCurtainReady = finishedGoodsReadinessService == null ? null
+                : finishedGoodsReadinessService.finishedCurtainReady(order, tenantId);
+        OrderShipGuard.assertProcessingCompletedBeforeShip(
+                orderItemMapper, processingOrderMapper, objectMapper, order, finishedCurtainReady);
+
+        OffsetDateTime now = businessClock.nowOffset();
+        // 加工单收口到「出库完成」终态（未取消的活跃单；0 行 = 无加工单 / 已出库完成，幂等）。
+        processingOrderMapper.markOutboundCompletedByOrderId(orderId, tenantId, now);
+
+        // 发货单留痕：快速出库不要求运单号/照片/实发明细，但谁经手、何时出库必须可查。
+        OrderShipment shipment = activeShipment(orderId, tenantId)
+                .orElseGet(() -> newShipment(order, SOURCE_WORKER));
+        if (shipment.getPackedAt() == null) {
+            shipment.setPackedAt(now);
+            shipment.setPackedByWorkerId(identity.workerId());
+            shipment.setPackedByWorkerName(identity.workerName());
+        }
+        shipment.setShippedAt(now);
+        shipment.setShippedByWorkerId(identity.workerId());
+        shipment.setShippedByWorkerName(identity.workerName());
+        shipment.setLogisticsCompany(order.getLogisticsCompany());
+        persist(shipment);
+
+        // 成品出库：在库行置 shipped + 生成成品出库单（source=ship），与发货同一事务。
+        List<FinishedGoodsStock> issued = finishedGoodsService.issueOnShip(
+                order, tenantId, workerOperator(identity));
+
+        // 状态流转最后一步：失败 ⇒ 整笔回滚（不出现「库存出了、订单没变」）。
+        int rows = transition(orderId, current, OrderStatusTransitions.SHIPPED);
+        if (rows == 0) {
+            throw BusinessException.validationError("订单状态已并发变更，请刷新后重试");
+        }
+        log.info("[出库完成] tenant={}, orderId={}, worker={}, 加工单→{}, 成品仓位={}",
+                tenantId, orderId, identity.workerName(), ProcessingOrderService.STATUS_OUTBOUND_COMPLETED,
+                issued.stream().map(FinishedGoodsStock::getBinCode).toList());
+        Map<String, Object> result = resultOf(orderId, tenantId, OrderStatusTransitions.SHIPPED,
+                shipment, List.of());
+        result.put("processing_status", ProcessingOrderService.STATUS_OUTBOUND_COMPLETED);
+        result.put("finished_bins", finishedBins(issued));
         return result;
     }
 
@@ -736,6 +834,18 @@ public class OrderShipmentService {
         String storedType = (logisticsRows == null || logisticsRows.isEmpty())
                 ? null : logisticsRows.get(0).getLogisticsType();
         result.put("logistics_type", StringUtils.hasText(storedType) ? storedType : order.getLogisticsType());
+        // 收货与物流信息（issue #10104）：工人拍照发货页定位订单后**直接展示并可修改**。
+        // 全部来自订单既有数据（orders / order_logistics，loadOrder 已判租户），不失真、不编造；
+        // 缺值保持 null，由端侧显示「—」/提示手输（不在这里补默认值）。
+        com.migao.admin.entity.OrderLogistics latestLogistics =
+                (logisticsRows == null || logisticsRows.isEmpty()) ? null : logisticsRows.get(0);
+        String storedCompany = latestLogistics == null ? null : latestLogistics.getLogisticsCompany();
+        result.put("customer_name", order.getCustomerName());
+        result.put("customer_phone", order.getCustomerPhone());
+        result.put("customer_address", order.getCustomerAddress());
+        result.put("logistics_company", StringUtils.hasText(storedCompany)
+                ? storedCompany : order.getLogisticsCompany());
+        result.put("tracking_no", latestLogistics == null ? null : latestLogistics.getTrackingNo());
         result.put("shipments", shipmentViews);
         result.put("shipped_totals", totals(allItems));
         // 成品仓位（V196）：打包后货在哪一目了然（工人端/商家端读同一份）。

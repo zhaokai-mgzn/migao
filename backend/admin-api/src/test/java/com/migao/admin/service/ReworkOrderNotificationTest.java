@@ -56,6 +56,7 @@ class ReworkOrderNotificationTest {
         reworkOrderMapper = Mockito.mock(ReworkOrderMapper.class);
         notificationService = Mockito.mock(NotificationService.class);
         service = new ReworkOrderService(reworkOrderMapper, Mockito.mock(AfterSalesTicketMapper.class),
+                Mockito.mock(com.migao.admin.mapper.OrderMapper.class),
                 new com.migao.admin.time.BusinessClock());
         service.notificationService = notificationService;
         // MyBatis-Plus 的 ASSIGN_UUID 主键在 **insert 时**由框架回填 ⇒ 桩必须同款回填，
@@ -103,6 +104,7 @@ class ReworkOrderNotificationTest {
         AfterSalesTicketMapper ticketMapper = Mockito.mock(AfterSalesTicketMapper.class);
         Mockito.when(ticketMapper.selectById("t-1")).thenReturn(ticket);
         service = new ReworkOrderService(reworkOrderMapper, ticketMapper,
+                Mockito.mock(com.migao.admin.mapper.OrderMapper.class),
                 new com.migao.admin.time.BusinessClock());
         service.notificationService = notificationService;
 

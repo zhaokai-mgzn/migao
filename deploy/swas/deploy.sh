@@ -1255,8 +1255,11 @@ if [ "$_printed_domain_rc" -ne 0 ]; then
 fi
 
 # ── 1.3.1 微信「扫普通链接二维码打开小程序」校验文件落位（issue #8196）────────────
-# 微信后台生成的是一个**根下随机的 `<一串字符>.txt`**（文件名/内容都由微信给，仓库不编、不改）。
-# 它必须出现在 `https://app.migaozn.com/<名字>.txt` —— 也就是静态根的**根下**。
+# 微信后台生成的是一串随机 `<一串字符>.txt`（文件名/内容都由微信给，仓库不编、不改）：
+#   · **业务域名**的校验文件在静态根**根下**：`https://app.migaozn.com/<名字>.txt`；
+#   · **扫普通链接二维码**规则（前缀 `/s/`）的校验文件在规则前缀目录：
+#     `https://app.migaozn.com/s/<名字>.txt`（本次 issue #10022 补的第二个 URL）。
+# 两个 URL 都要能取到；同名同内容时本段把同一份文件**同时**落到根下与 `s/` 下。
 # 用户在微信后台下载后原样放进 `deploy/swas/wechat-verify/`（说明见该目录 README），本段负责落位。
 # 🔴 **必须放在取配置之后、C′ 构建之前**：源码树 `src/` 只在第 1 段存在（构建成功后按磁盘策略删掉，
 #    见 1.4 与 #5814）⇒ 放到 2.x 那一段时 `src/` 已不在，本段会永远「跳过」= 静默不落位。
@@ -1268,6 +1271,7 @@ fi
 # 任何跳过都**出声**且**不拖垮部署**（还没放文件是常态，不是故障）。
 # >>> wechat-verify
 MIGAO_VERIFY_STATIC_ROOT=${MIGAO_STATIC_ROOT:-/opt/migao-deploy/h5}
+MIGAO_VERIFY_S_DIR="${MIGAO_VERIFY_STATIC_ROOT}/s"
 MIGAO_VERIFY_SRC_DIR=${MIGAO_WECHAT_VERIFY_DIR:-}
 if [ -z "$MIGAO_VERIFY_SRC_DIR" ]; then
   # 默认取**本次解出来的源码树**（第 1 段的 `src/`）；从仓检出直接跑时退回 `deploy/…`。
@@ -1285,9 +1289,13 @@ elif [ ! -d "$MIGAO_VERIFY_STATIC_ROOT" ]; then
 else
   for _migao_verify_file in "$MIGAO_VERIFY_SRC_DIR"/*.txt; do
     [ -e "$_migao_verify_file" ] || continue
+    # 根下 = 业务域名校验；s/ 下 = 「扫普通链接二维码」规则前缀校验（issue #10022）。
+    # 只在确有文件时创建 s/；不删、不清空任何既有内容。
+    mkdir -p "$MIGAO_VERIFY_S_DIR"
     cp -f "$_migao_verify_file" "$MIGAO_VERIFY_STATIC_ROOT/$(basename "$_migao_verify_file")"
+    cp -f "$_migao_verify_file" "$MIGAO_VERIFY_S_DIR/$(basename "$_migao_verify_file")"
     MIGAO_VERIFY_COPIED=$((MIGAO_VERIFY_COPIED + 1))
-    echo "  微信校验文件：$(basename "$_migao_verify_file") → ${MIGAO_VERIFY_STATIC_ROOT}/"
+    echo "  微信校验文件：$(basename "$_migao_verify_file") → ${MIGAO_VERIFY_STATIC_ROOT}/ 与 ${MIGAO_VERIFY_S_DIR}/"
   done
   if [ "$MIGAO_VERIFY_COPIED" -eq 0 ]; then
     echo "  ℹ️ 微信校验文件：${MIGAO_VERIFY_SRC_DIR} 里还没有 *.txt（微信后台生成后原样放进来；**部署不受影响**）"
@@ -2786,7 +2794,7 @@ if [ -n "$_migao_ai_llm" ]; then
   _migao_ai_status="${_migao_ai_status}LLM_API_KEY:set,"
 else
   echo "  ::warning::.env.ai-agent 缺 **LLM_API_KEY**（PRIMARY_API_KEY / VISION_API_KEY 都未设置）"
-  echo "     影响：主推理 + 视觉全部不可用（C 端米宝 / B 端黄金策 / 入驻 AI 甄别都会失败）"
+  echo "     影响：主推理 + 视觉全部不可用（C 端米宝 / B 端生意管家 / 入驻 AI 甄别都会失败）"
   echo "     补法：在服务器 ${MIGAO_AI_ENV_FILE} 追加 PRIMARY_API_KEY=<DeepSeek key>（或 VISION_API_KEY=<同一把 key>）"
   _migao_ai_missing=$((_migao_ai_missing + 1))
   _migao_ai_status="${_migao_ai_status}LLM_API_KEY:missing,"

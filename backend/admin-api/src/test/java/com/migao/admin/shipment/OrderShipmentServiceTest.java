@@ -45,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
@@ -96,6 +97,8 @@ class OrderShipmentServiceTest {
     // 成品入/出库（V196，issue #7750）：打包 ⇒ 成品入库、发货 ⇒ 成品出库；纯 Mockito 测试里
     // 若不 mock，`@InjectMocks` 会给 null ⇒ 打包/发货路径直接 NPE（本文件 8 条用例会红）。
     @Mock private com.migao.admin.service.FinishedGoodsService finishedGoodsService;
+    /** 新出库判定（issue #10071）：全部成品件已打包入库 ⇒ 可发货。 */
+    @Mock private com.migao.admin.service.FinishedGoodsReadinessService finishedGoodsReadinessService;
 
     @InjectMocks private OrderShipmentService service;
 
@@ -409,6 +412,39 @@ class OrderShipmentServiceTest {
                 .isEqualTo("shipped");
     }
 
+    @Test
+    @DisplayName("🔴 #10071 工序未报满但全部成品已打包入库 ⇒ 可发货")
+    void shipAllowedWhenAllFinishedGoodsInStock() {
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order("packed"));
+        givenOrderItems(processingItem());
+        when(processingOrderMapper.countCompletedByOrderId(ORDER_ID, TENANT)).thenReturn(0L);
+        when(finishedGoodsReadinessService.finishedCurtainReady(any(Order.class), any())).thenReturn(true);
+        // @InjectMocks 走构造器注入时不会回填可选字段（字段注入）⇒ 测试自己接线。
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "finishedGoodsReadinessService", finishedGoodsReadinessService);
+        when(orderShipmentMapper.selectByOrderId(ORDER_ID, TENANT)).thenReturn(new ArrayList<>());
+
+        assertThat(service.ship(ORDER_ID, shipBody(), TENANT, KEY, worker()).get("status"))
+                .isEqualTo("shipped");
+    }
+
+    @Test
+    @DisplayName("🔴 成品帘订单未全部入库 ⇒ 加工单 completed 也拦截发货（与列表同一口径）")
+    void shipBlockedWhenFinishedCurtainNotAllInStockEvenIfProcessingOrderCompleted() {
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order("packed"));
+        givenOrderItems(processingItem());
+        when(processingOrderMapper.countCompletedByOrderId(ORDER_ID, TENANT)).thenReturn(1L);
+        when(finishedGoodsReadinessService.finishedCurtainReady(any(Order.class), any())).thenReturn(false);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "finishedGoodsReadinessService", finishedGoodsReadinessService);
+
+        assertThatThrownBy(() -> service.ship(ORDER_ID, shipBody(), TENANT, KEY, worker()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("成品");
+        verify(orderShipmentMapper, never()).insert(any(OrderShipment.class));
+        verify(orderMapper, never()).update(isNull(), any());
+    }
+
     // ══════════════════════════════════════════════════════════════════════════
     // ④b 发货写面不变式（issue #6157）：累计已发 ≤ 订单量 / 请求内聚合 / 精度
     //     （判定本体 = ShipmentInvariantsTest；这里钉**这条路的接线 + 拒绝即零写**）
@@ -519,9 +555,62 @@ class OrderShipmentServiceTest {
     // ══════════════════════════════════════════════════════════════════════════
 
     @Test
-    @DisplayName("🔴 原子性：pack/ship/unpack 各自是**一个** @Transactional(rollbackFor=Exception) 方法")
+    @DisplayName("🔴 整单出库完成：订单 → shipped + 加工单 → outbound_completed + 成品出库（issue #10135）")
+    void completeOutboundTransitionsOrderAndProcessingOrderTogether() {
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order("packed"));
+        givenOrderItems(plainItem());
+        when(orderShipmentMapper.selectByOrderId(ORDER_ID, TENANT)).thenReturn(new ArrayList<>());
+
+        Map<String, Object> result = service.completeOutbound(ORDER_ID, TENANT, KEY, worker());
+
+        assertThat(result.get("status")).isEqualTo("shipped");
+        assertThat(result.get("processing_status")).isEqualTo("outbound_completed");
+        verify(processingOrderMapper).markOutboundCompletedByOrderId(eq(ORDER_ID), eq(TENANT), any());
+        verify(finishedGoodsService).issueOnShip(any(Order.class), eq(TENANT), eq(WORKER_NAME));
+        verify(orderMapper).update(isNull(), any());
+        org.mockito.ArgumentCaptor<OrderShipment> captor =
+                org.mockito.ArgumentCaptor.forClass(OrderShipment.class);
+        verify(orderShipmentMapper).insert(captor.capture());
+        assertThat(captor.getValue().getShippedByWorkerName()).isEqualTo(WORKER_NAME);
+        assertThat(captor.getValue().getPackedByWorkerName())
+                .as("快速出库同样补记打包留痕（物理上货必然已经打包过）").isEqualTo(WORKER_NAME);
+    }
+
+    @Test
+    @DisplayName("🔴 成品未全部入库 ⇒ 整单出库完成被拒且零写入（守卫在任何写之前）")
+    void completeOutboundBlockedBeforeAnyWrite() {
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order("packed"));
+        givenOrderItems(processingItem());
+        when(finishedGoodsReadinessService.finishedCurtainReady(any(Order.class), any())).thenReturn(false);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "finishedGoodsReadinessService", finishedGoodsReadinessService);
+
+        assertThatThrownBy(() -> service.completeOutbound(ORDER_ID, TENANT, KEY, worker()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("成品");
+        verify(processingOrderMapper, never()).markOutboundCompletedByOrderId(any(), any(), any());
+        verify(finishedGoodsService, never()).issueOnShip(any(Order.class), any(), any());
+        verify(orderShipmentMapper, never()).insert(any(OrderShipment.class));
+        verify(orderMapper, never()).update(isNull(), any());
+    }
+
+    @Test
+    @DisplayName("🔴 已发货订单再点出库完成 ⇒ 拒绝（不出第二张出库单）")
+    void completeOutboundRejectedWhenAlreadyShipped() {
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order("shipped"));
+
+        assertThatThrownBy(() -> service.completeOutbound(ORDER_ID, TENANT, KEY, worker()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("不可出库");
+        verify(processingOrderMapper, never()).markOutboundCompletedByOrderId(any(), any(), any());
+        verify(finishedGoodsService, never()).issueOnShip(any(Order.class), any(), any());
+        verify(orderMapper, never()).update(isNull(), any());
+    }
+
+    @Test
+    @DisplayName("🔴 原子性：pack/ship/completeOutbound/unpack 各自是**一个** @Transactional(rollbackFor=Exception) 方法")
     void mutatingEntryPointsAreTransactional() throws Exception {
-        for (String name : List.of("pack", "ship", "unpack")) {
+        for (String name : List.of("pack", "ship", "completeOutbound", "unpack")) {
             java.lang.reflect.Method method = java.util.Arrays.stream(
                             OrderShipmentService.class.getDeclaredMethods())
                     .filter(m -> m.getName().equals(name) && !m.isSynthetic())
@@ -758,6 +847,40 @@ class OrderShipmentServiceTest {
         assertThat(byUnit.get("米")).isEqualByComparingTo("10.00");
         assertThat(byUnit.get("件")).isEqualByComparingTo("3.00");
         assertThat(read.get("shipments")).isNotNull();
+    }
+
+    @Test
+    @DisplayName("🔴 读面带出订单收货与物流信息（定位订单后展示/可修改；缺值不编造，issue #10104）")
+    void readShipmentCarriesOrderConsigneeAndLogistics() {
+        Order order = order("packed");
+        order.setCustomerName("李女士");
+        order.setCustomerPhone("13456800919");
+        order.setCustomerAddress("郑州市伊河湾6-2-2201");
+        order.setLogisticsCompany("订单默认物流");
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        when(orderLogisticsMapper.selectByOrderId(ORDER_ID, TENANT)).thenReturn(new ArrayList<>(List.of(
+                OrderLogistics.builder().tenantId(TENANT).orderId(ORDER_ID)
+                        .logisticsCompany("四季安物流").trackingNo("SA26121813107001")
+                        .logisticsType("logistics").build())));
+
+        Map<String, Object> read = service.readShipment(ORDER_ID, TENANT);
+
+        assertThat(read).containsEntry("customer_name", "李女士")
+                .containsEntry("customer_phone", "13456800919")
+                .containsEntry("customer_address", "郑州市伊河湾6-2-2201")
+                .containsEntry("logistics_company", "四季安物流")
+                .containsEntry("tracking_no", "SA26121813107001")
+                .containsEntry("logistics_type", "logistics");
+
+        // 没有物流行且订单没带公司/单号 ⇒ 原样 null（不编造默认值）
+        when(orderLogisticsMapper.selectByOrderId("order-2", TENANT)).thenReturn(new ArrayList<>());
+        Order bare = order("packed");
+        bare.setId("order-2");
+        when(orderMapper.selectById("order-2")).thenReturn(bare);
+        Map<String, Object> bareRead = service.readShipment("order-2", TENANT);
+        assertThat(bareRead.get("logistics_company")).isNull();
+        assertThat(bareRead.get("tracking_no")).isNull();
+        assertThat(bareRead.get("customer_name")).isNull();
     }
 
     // ══════════════════════════════════════════════════════════════════════════

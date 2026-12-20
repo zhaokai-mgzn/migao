@@ -7,10 +7,10 @@
     "`kind=boundary` = 派单边界：该用例块由别的 PR 收口，本包不动（改名留给承接方）",
     "**未登记即红**（live 面出现「米宝」且不在本台账 ⇒ 具名红）· **登记了却已无命中 ⇒ 红**（空豁免只许缩短）· `frozen_max` 与 `entries` 条数必须相等（删条目必须同批下调上限）",
     "**`merge_log` 不在扫描面**：审计记录 append-only，历史旧称一律照旧（判据 5 钉住这条排除是真的）",
-    "**`code_literal` 的代码侧已由 issue #9306 改名**（`[米宝解读]`→`[黄金策解读]`；设置页默认 `botName` / 副文案 → 智能客服）⇒ `product.yml` / `ui.yml` 里这几条的**用例侧字面量**待承接单同步；本单按边界不碰 `.github/cases/**`，条目原样保留、`frozen_max` 不动",
+    "**`code_literal` 的代码侧已由 issue #9306 改名**（`[米宝解读]`→`[生意管家解读]`；设置页默认 `botName` / 副文案 → 智能客服）⇒ `product.yml` / `ui.yml` 里这几条的**用例侧字面量**待承接单同步；本单按边界不碰 `.github/cases/**`，条目原样保留、`frozen_max` 不动",
     "2026-11-28 收口（PR #9304 代码侧同批改名完成后）**删掉 5 条**：AG-012 的 `display_name`、CH-013 / CH-014 的建议卡 label、CH-046 的 `DEFAULT_BOT_NAME`、UI-082 的品牌正向锚 —— 真值已改为「智能客服」⇒ 用例同步改口，豁免不再需要（`frozen_max` 同批 18→13）"
   ],
-  "frozen_max": 7,
+  "frozen_max": 6,
   "entries": [
     {
       "path": ".github/cases/agents.yml",
@@ -24,7 +24,7 @@
       "case_id": "AG-014",
       "anchor": "禁「米宝」",
       "kind": "forbidden_assertion",
-      "why": "身份层 data_check 必须点名禁词清单（禁「米宝」/「黄金策」/「商家后台助手」），否则判据面无法复核"
+      "why": "身份层 data_check 必须点名禁词清单（禁「米宝」/「观星台」/「黄金策」/「商家后台助手」），否则判据面无法复核"
     },
     {
       "path": ".github/cases/bmini.yml",
@@ -39,13 +39,6 @@
       "anchor": "米宝",
       "kind": "boundary",
       "why": "派单边界：CH-009 由 PR #9290 收口，本包按边界不动该用例块（残称留待承接方同批改名）"
-    },
-    {
-      "path": ".github/cases/misc.yml",
-      "case_id": "MC-016",
-      "anchor": "米宝智能助手",
-      "kind": "negative_anchor",
-      "why": "worker-h5 发布面的负断言：body **不得**含旧标题「米宝智能助手」（历史错误标题），必须点名该串才有判别力"
     },
     {
       "path": ".github/cases/order.yml",

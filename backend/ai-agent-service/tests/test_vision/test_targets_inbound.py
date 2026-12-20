@@ -67,7 +67,7 @@ class TestInboundSchema:
         assert inbound & set(field_keys("product")) == registered & set(field_keys("product"))
         assert inbound & set(field_keys("order")) == set()
         # 反向护栏：登记表不是空壳（否则上面第一条会退化成「什么都不检查」）——
-        # 与**前两个** target 共享的登记键只有 door_width（`product_name` 登记的是 shipment 那一条）
+        # 与**前两个** target 共享的登记键只有 door_width
         shared_with_first_two = registered & (set(field_keys("product")) | set(field_keys("order")))
         assert shared_with_first_two == {"door_width"}
 

@@ -36,6 +36,8 @@ class ProcessingPositionPayloadBuilder {
 
     private final ProductionOperationQueryService productionOperationQueryService;
     private final ProductionOperationQtyClient productionOperationQtyClient;
+    /** 新定义真值源（可空：既有直接 new 的本类单测走旧读面兼容分支；Spring 实例由 ProcessingOrderService 传入）。 */
+    private final ProductionOperationDefinitionService operationDefinitionService;
     /** 路线解析（无状态；本类只消费它的派生键与路线）。 */
     private final ProcessingRouteResolver routeResolver;
     /** 条件工序编织（无状态）。 */
@@ -43,8 +45,15 @@ class ProcessingPositionPayloadBuilder {
 
     ProcessingPositionPayloadBuilder(ProductionOperationQueryService productionOperationQueryService,
                                      ProductionOperationQtyClient productionOperationQtyClient) {
+        this(productionOperationQueryService, productionOperationQtyClient, null);
+    }
+
+    ProcessingPositionPayloadBuilder(ProductionOperationQueryService productionOperationQueryService,
+                                     ProductionOperationQtyClient productionOperationQtyClient,
+                                     ProductionOperationDefinitionService operationDefinitionService) {
         this.productionOperationQueryService = productionOperationQueryService;
         this.productionOperationQtyClient = productionOperationQtyClient;
+        this.operationDefinitionService = operationDefinitionService;
         this.routeResolver = new ProcessingRouteResolver(productionOperationQueryService);
         this.weaver = new ProcessingOperationWeaver(productionOperationQueryService);
     }
@@ -93,8 +102,9 @@ class ProcessingPositionPayloadBuilder {
         // 规则表里历史遗留的 `action='factor'` 计件系数档**已无消费者**（issue #4589：系数退场），
         // 新迁移已把它们软删；本方法只按 `insert`/`remove` 构造序列。
         List<ProductionRouteRule> rules = productionOperationQueryService.routeRules(tenantId);
-        List<ProductionOperationPosition> priceRows =
-                productionOperationQueryService.operationPositions(tenantId);
+        List<ProductionOperationPosition> priceRows = operationDefinitionService != null
+                ? operationDefinitionService.priceRows(tenantId)
+                : productionOperationQueryService.operationPositions(tenantId);
         Map<String, Map<String, Object>> catalog =
                 productionOperationQueryService.operationsByName(tenantId);
         // 樘窗绑组（issue #4354 引入，issue #4387 语义扩展）：组键 = `craftLineId`（缺省 ⇒ 本行 itemId ⇒ 各自成组）

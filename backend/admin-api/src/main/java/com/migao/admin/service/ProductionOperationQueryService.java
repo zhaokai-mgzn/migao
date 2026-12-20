@@ -117,9 +117,20 @@ public class ProductionOperationQueryService {
     }
 
     /**
+     * 引擎按**单位**选数量口径的单位集（= ai-agent `routing.py::KNOWN_QTY_UNITS`，issue #10175）。
+     *
+     * <p>目录外工序显式带这些单位 ⇒ 单位本身就是数量口径（米→用料米数 / 折→褶数 / 孔→孔数 /
+     * 幅→幅数 / 套→套数 / 卷→卷数）⇒ 不再算「缺口径」。「个 / 件」与未登记单位不在本表内：
+     * 引擎不产出该量 ⇒ 仍按 1 计并告警。与 Python 侧逐字一致由
+     * {@code test_production_catalog_seed.py::test_java_known_qty_units_match_engine_known_units} 钉住。</p>
+     */
+    public static final List<String> KNOWN_QTY_UNITS = List.of("米", "折", "幅", "孔", "套", "卷");
+
+    /**
      * 引擎数量目录的**读面字段名**（issue #6117）：读面（工序库目录 / 工艺项）与写面
      * （新增/更新工序的响应）**同一个键**—— 沿用既有读面形态，不新造第二套（用户裁定第 2 条）。
-     * 值语义：{@code true} = 该工序不在算料目录内 ⇒ 派工应做数量按 1 计。
+     * 值语义：{@code true} = 该工序**没有**可用的数量口径（目录外且单位不在
+     * {@link #KNOWN_QTY_UNITS}）⇒ 派工应做数量按 1 计（issue #10175）。
      */
     public static final String QTY_RULE_MISSING_KEY = "qty_rule_missing";
 
@@ -141,18 +152,25 @@ public class ProductionOperationQueryService {
     }
 
     /**
-     * 该工序名是否**缺**数量口径：{@code true} ⇒ 派工应做数量按 1 计（{@code qty_source=fallback}）。
+     * 该工序是否**缺**数量口径：{@code true} ⇒ 派工应做数量按 1 计（{@code qty_source=fallback}）。
      *
-     * <p>比 {@link #hasQtyRule} 宽一档的合理折衷：商家新建时可能直接填**逻辑工序名**
-     * （用户裁定举的「目录内」例子就是 {@code 韩褶}）—— 引擎侧的目录键是变体名 {@code 韩褶-布} /
-     * {@code 韩褶-纱}。只认变体名会把商家建的 {@code 韩褶} 误标成缺口径（误报 = 另一种误导），
-     * 故**逻辑名同样算「目录内」**（该逻辑名确实有变体在目录里 ⇒ 它的数量口径存在）。</p>
+     * <p>判定顺序：</p>
+     * <ol>
+     *   <li>名字在引擎目录（变体名）或是**逻辑工序名**（如 {@code 韩褶}）⇒ 有口径（issue #6117）；</li>
+     *   <li>目录外工序（商家自建，如下料 / 外帘配料）但库内单位属于 {@link #KNOWN_QTY_UNITS} ⇒
+     *       **单位即口径**（issue #10175：下料=米 ⇒ 取用料米数；不再因为名字不在目录就按 1 计件）；</li>
+     *   <li>其余（无单位 / 个 / 件 / 未知单位）⇒ 缺 ⇒ {@code true}。</li>
+     * </ol>
+     * <p>读面 {@link #operationView} 与写面共用本方法（判定只有一份）。</p>
      */
-    public static boolean qtyRuleMissing(String operationName) {
+    public static boolean qtyRuleMissing(String operationName, String unit) {
         if (operationName == null) {
             return true;
         }
-        return !hasQtyRule(operationName) && !OPERATION_LOGICAL_NAMES.containsValue(operationName);
+        if (hasQtyRule(operationName) || OPERATION_LOGICAL_NAMES.containsValue(operationName)) {
+            return false;
+        }
+        return unit == null || !KNOWN_QTY_UNITS.contains(unit);
     }
 
     /**
@@ -282,6 +300,14 @@ public class ProductionOperationQueryService {
     private final ProductionCraftMapper productionCraftMapper;
     /** 信号 → 路线键映射（issue #4308，V60；派生路线键的**唯一**数据源，不再是 Java 常量）。 */
     private final ProductionRouteSignalMapper productionRouteSignalMapper;
+
+    /** P2a 条件真值源（V252，#10206）；空 = 既有直接 new 的单元测试装配走旧规则表。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteConditionService productionRouteConditionService;
+
+    /** P2b 路线模板结构化真值源（V253，#10207）；空 = 既有直接 new 单测走旧 JSONB。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteTemplateLinksService productionRouteTemplateStructureService;
 
     /**
      * 工序库目录：按分组 → 排序位的稳定顺序返回全部活跃工序。
@@ -655,6 +681,9 @@ public class ProductionOperationQueryService {
      * 按 id 排序只为结果可复现。</p>
      */
     public List<ProductionRouteRule> routeRules(Long tenantId) {
+        if (productionRouteConditionService != null) {
+            return productionRouteConditionService.legacyRules(tenantId);
+        }
         List<ProductionRouteRule> rows = productionRouteRuleMapper.selectList(
                 new LambdaQueryWrapper<ProductionRouteRule>()
                         .eq(ProductionRouteRule::getTenantId, tenantId)
@@ -759,6 +788,49 @@ public class ProductionOperationQueryService {
         }
         // 部位无关的工序（帘头制作 / 外帘打卷 / 外帘装袋 / 外帘发货 / 质检 / 抱枕 / 腰靠垫）
         return catalogByName.containsKey(logicalName) ? logicalName : null;
+    }
+
+    /**
+     * **兼容名解析（P1b/P2 过渡，issue #10251）**：逻辑工序 + 部位 → 执行侧快照名。
+     *
+     * <p>新模型（issue #10172）里**一道逻辑工序一个身份**、没有部位变体；{@code production_operations}
+     * 只是执行侧兼容镜像。旧 {@link #variantNameOf} 仍按「逻辑名 × 部位」严格取变体，供依赖该语义的
+     * 存量判据使用；**写面与实例化侧**用本方法：先取该部位变体，取不到时只要该逻辑工序在库里
+     * **有任一库行**（定义在旧表的兼容镜像），就取一个确定性的代表行（优先取价同源的布帘变体）。</p>
+     *
+     * <p>为什么是「有任一库行即可」：P1b（#10181）后工序单价页只剩工序定义（无部位可补），
+     * 而旧变体表对「接高」这类工序只有 {@code 接高-布} 一行 ⇒ 旧严格判据会把「不限部位」的
+     * 正常条件（如加工项=接高 → 插 接高）误拦成 422，且错误文案指向页面上已不存在的「补部位变体」。
+     * 部位在现阶段只决定**命中**（规则级 {@code position}），不再决定「这道工序有没有库行」。
+     * 完全没有任何库行的工序仍返回 {@code null}（库是兼容镜像的唯一存在性来源）。</p>
+     *
+     * <p>确定性：先取显式逆索引里 {@link #COLLAPSE_PRICE_SOURCE_POSITION 布帘} 变体，再按逆索引
+     * 插入序取第一个在库的变体，最后按归一表在库名里 C 序取第一个（不依赖 DB / Map 遍历顺序）。</p>
+     */
+    public String compatibleVariantNameOf(String logicalName, String position,
+                                          Map<String, Map<String, Object>> catalogByName) {
+        String strict = variantNameOf(logicalName, position, catalogByName);
+        if (strict != null || logicalName == null || catalogByName == null) {
+            return strict;
+        }
+        Map<String, String> byPosition = VARIANT_NAMES.get(logicalName);
+        if (byPosition != null) {
+            String cloth = byPosition.get(COLLAPSE_PRICE_SOURCE_POSITION);
+            if (cloth != null && catalogByName.containsKey(cloth)) {
+                return cloth;
+            }
+            for (String variant : byPosition.values()) {
+                if (variant != null && catalogByName.containsKey(variant)) {
+                    return variant;
+                }
+            }
+        }
+        // 未登记的自定义逻辑名（不在逆索引里）：按既有归一表在库名里找确定性代表
+        return catalogByName.keySet().stream()
+                .filter(name -> logicalName.equals(normalizeOperationName(name)))
+                .sorted()
+                .findFirst()
+                .orElse(null);
     }
 
     /**
@@ -998,7 +1070,7 @@ public class ProductionOperationQueryService {
                 if (!producedAt(logical, mainline, rules, position)) {
                     continue;
                 }
-                if (variantName.equals(variantNameOf(logical, position, catalog))) {
+                if (variantName.equals(compatibleVariantNameOf(logical, position, catalog))) {
                     return true;
                 }
             }
@@ -1046,6 +1118,9 @@ public class ProductionOperationQueryService {
      * 在写面另拼一次查询就是第二份口径。</p>
      */
     public List<ProductionRouteTemplate> routeTemplates(Long tenantId) {
+        if (productionRouteTemplateStructureService != null) {
+            return productionRouteTemplateStructureService.activeTemplates(tenantId);
+        }
         List<ProductionRouteTemplate> rows = productionRouteTemplateMapper.selectList(
                 new LambdaQueryWrapper<ProductionRouteTemplate>()
                         .eq(ProductionRouteTemplate::getTenantId, tenantId)
@@ -1188,11 +1263,12 @@ public class ProductionOperationQueryService {
         // 停用标识（issue #9825）：目录默认只回活跃行；`include_disabled=true` 时停用行也回来，
         // 前端据此在表格 / 抽屉里显式标出「已停用」—— 没有这个键，停用行与活跃行在界面上无法区分。
         view.put("status", op.getStatus());
-        // 🔴 数量口径缺口的**读面标记**（issue #6117）：该工序不在算料目录内 ⇒ 派工应做数量走
-        // **兜底 1**（`qty_source=fallback`，额度按 1 计量 ⇒ 计件工资按 1 算）。改前这件事**完全静默**
-        // （商家侧看不到任何提示）。口径本身**一字不改**（保留兜底 1）；本键只让它可见。
-        // 判定 = `qtyRuleMissing(...)`（与写面告警**同一个方法**、同一份 `ENGINE_QTY_OPERATIONS`）。
-        view.put(QTY_RULE_MISSING_KEY, qtyRuleMissing(op.getName()));
+        // 🔴 数量口径缺口的**读面标记**（issue #6117）：该工序没有可用的数量口径（目录外且单位
+        // 不属米/折/幅/孔/套/卷）⇒ 派工应做数量走 **兜底 1**（`qty_source=fallback`）。
+        // issue #10175：目录外工序只要带了支持数量口径的库内单位（如下料=米），单位即口径 ⇒
+        // 不标缺口径（派工按单位取数，不再按 1 计件）。
+        // 判定 = `qtyRuleMissing(name, unit)`（与写面告警**同一个方法**）。
+        view.put(QTY_RULE_MISSING_KEY, qtyRuleMissing(op.getName(), op.getUnit()));
         return view;
     }
 

@@ -59,6 +59,15 @@
 --     processing_set_part_tokens,
 --     production_instance_repricing_logs,
 --     production_crafts,
+--     production_operation_definitions, production_operation_definition_versions
+--      生产配置域重构的工序定义 + 版本账（V249，issue #10174 —— 一租户一道逻辑工序一行、
+--      单一价源；旧变体工序库/价目矩阵仍在，切换后旧表才退场），
+--     production_operation_conditions, production_special_options
+--      生产配置域 P2a 条件（触发维 ID）+ 特殊选项（对客价）表（V252，issue #10206 ——
+--      旧 production_route_rules 过渡期仍作兼容镜像），
+--     production_route_template_operations, production_route_template_positions
+--      生产配置域 P2b 路线模板子表（V253，issue #10207 —— 主线/适用帘种关系化、无序集合；
+--      旧 JSONB 列过渡期仍作兼容镜像），
 --     production_operation_position_price_versions,
 --     production_operation_positions, production_operation_price_versions, production_operations,
 --     production_option_factors,

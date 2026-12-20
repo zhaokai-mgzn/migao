@@ -91,7 +91,24 @@ class ProcessingOperationWeaver {
      */
     static boolean conditionalRuleTriggers(ProductionRouteRule rule, List<String> options,
                                                    List<String> processingItems) {
+        return conditionalRuleTriggers(rule, options, processingItems, null);
+    }
+
+    /**
+     * 同上，带**实例化部位**（issue #10013）：布料形态只吃「显式绑定到 `布料`」的条件。
+     *
+     * <p>为什么需要它：`buildRoute` 早就按产品形态分派（布料单不套用窗帘规则），条件工序编织这一路
+     * 若不看形态，同一条**不限部位**的选项规则会从这一侧静默插进布料单的工序集 —— 与
+     * {@code buildRoute} 得到的两套结果（同一张单两条路径各说一套 = 车间按随机一套干）。</p>
+     */
+    static boolean conditionalRuleTriggers(ProductionRouteRule rule, List<String> options,
+                                                   List<String> processingItems, String position) {
         String kind = rule.getTriggerKind();
+        // 布料形态：非 `sales_form` 规则必须**显式绑定到 `布料`**（issue #10013）。
+        if (FABRIC_POSITION.equals(position) && !TRIGGER_KIND_SALES_FORM.equals(kind)
+                && !FABRIC_POSITION.equals(rule.getPosition())) {
+            return false;
+        }
         if ("craft".equals(kind)) {
             // `craft` 维的 insert/remove **由 `buildRoute` 统一处理**（它先跑，序列已定稿）；
             // 本方法只补「按**订单行**触发」的那两类（特殊选项 / 加工项）⇒ craft 规则在这里
@@ -100,7 +117,8 @@ class ProcessingOperationWeaver {
             return false;
         }
         if ("option".equals(kind)) {
-            return options.contains(rule.getTriggerValue());
+            // 🔴 issue #10013：按布/纱派生族匹配（唯一实现 = `OptionFamilyNames#ruleMatchesAny`）。
+            return OptionFamilyNames.ruleMatchesAny(rule.getTriggerValue(), options);
         }
         if ("processing_item".equals(kind)) {
             return processingItems.contains(rule.getTriggerValue());
@@ -164,7 +182,7 @@ class ProcessingOperationWeaver {
         List<ProductionRouteRule> applicable = new ArrayList<>();
         for (ProductionRouteRule rule : rules) {
             if (!"insert".equals(rule.getAction())
-                    || !conditionalRuleTriggers(rule, options, processingItems)) {
+                    || !conditionalRuleTriggers(rule, options, processingItems, position)) {
                 continue;
             }
             // 🔴 **规则级部位限定**（issue #4962 加回；#4937 / O2 曾整块退场）：`position` 为空 /
@@ -183,7 +201,7 @@ class ProcessingOperationWeaver {
         List<String> missing = new ArrayList<>();
         for (ProductionRouteRule rule : applicable) {
             String logicalName = rule.getOperation();
-            String operationName = productionOperationQueryService.variantNameOf(logicalName, position, catalog);
+            String operationName = productionOperationQueryService.compatibleVariantNameOf(logicalName, position, catalog);
             Map<String, Object> meta = operationName == null ? null : catalog.get(operationName);
             if (meta == null) {
                 // ⚠️ 只报**逻辑名**，**不得**拼期望的库内变体名（issue #4647 / D3(b)）：该 hint 经

@@ -56,8 +56,15 @@ def _fingerprint(text: str) -> str:
 
 
 def _print_doc_body(page_code: str) -> str:
-    """取 `const printDoc = (target: PrintTarget) => { ... }` 函数体（缩进感知：收在 2 空格缩进的 `}`）。"""
-    match = re.search(r"const printDoc\s*=\s*\(target:\s*PrintTarget\)\s*=>\s*\{([\s\S]*?)\n  \}\n", page_code)
+    """取 `const printDoc = (target: PrintTarget[, options]) => { ... }` 函数体（缩进感知：收在 2 空格缩进的 `}`）。
+
+    issue #10239 起 `printDoc` 多了可选的 `options?: { preferLastUsed?: boolean }`（联合打印整批用上次默认打印机），
+    签名不再只有 `(target: PrintTarget)` 一个参数 ⇒ 这里按「首个参数 target + 可选后续参数」判，不再锚死单参形态。
+    """
+    match = re.search(
+        r"const printDoc\s*=\s*(?:async\s*)?\(\s*target:\s*PrintTarget[^)]*\)(?:\s*:\s*Promise<boolean>)?\s*=>\s*\{([\s\S]*?)\n  \}\n",
+        page_code,
+    )
     if not match:
         raise AssertionError(f"{ORDER_PAGE} 里找不到 printDoc 函数 —— 判据 fail-closed")
     return match.group(1)

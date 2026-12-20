@@ -5,13 +5,16 @@
  *
  * 「车间今天能发哪些单」。数据源 = `GET /api/worker/shipment/orders`
  * （#7764 上线；`WorkerShipmentReadyService.listReadyOrders`）—— 服务端只回
- * **多套全部完工 + 可发货状态 + 作业单已完成**的订单，行内带收货信息与物流类型 / 公司。
+ * **本单全部成品已打包入库 + 可发货状态**的订单，**列表按订单粒度**一行（多套不拆行），
+ * 行内带收货信息与物流类型 / 公司；出库单预览另展示「成品帘详情」逐件列出入库标签号与仓位号
+ * （issue #10122），列表与 50×70 打印纸面仍只保留订单级信息。
  *
  * ## 四条纪律（每条都有对应断言，见 `tests/worker-shipment-orders-page.test.tsx`）
  *
- * 1. 🔴 **前端不筛、不补算**：服务端给几行就渲染几行；半完工行（`completed_sets < total_sets`）
- *    照实显示 `1/3 套`，**不得**显示成「全完工」，也**不得**被前端丢掉 ——
- *    前端自己再筛一遍就是第二份完工口径（与 H5 `/w/` 那一份迟早分叉）。
+ * 1. 🔴 **前端不筛、不补算**：服务端给几行就渲染几行；列表套数只显示订单总套数，
+ *    **不得**展示各套完工进度，也**不得**被前端丢掉；成品帘明细只来自服务端
+ *    `finished_curtains`（issue #10122）——
+ *    前端自己再筛一遍就是第二份出库口径（与 H5 `/w/` 那一份迟早分叉）。
  * 2. 🔴 **三态互斥、各有稳定 testID**：读取中 / 读不到（可重试）/ 没有单。
  *    「读不到」**不得**渲染成「暂无」—— 那是两个事实（前者可能只是网差，工人据此决定要不要等）。
  * 3. 🔴 **401 单独一态**：未登录 / 会话失效 ⇒ 引导去工人登录，不清商家态、不跳商家登录页
@@ -32,10 +35,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Taro from '@tarojs/taro'
 import { Button, Text, View } from '@tarojs/components'
 import { fetchCurrentWorker } from '../../../services/workerService'
-import { listReadyShipmentOrders } from '../../../services/workerShipmentOrdersService'
+import { completeOutboundOrder, listReadyShipmentOrders } from '../../../services/workerShipmentOrdersService'
 import { SHIPMENT_ORDERS_WORKER_LOGIN_REQUIRED, WORKER_TAB_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
 import { clearWorkerSession, hasWorkerSession, type CurrentWorker } from '../../../utils/workerSession'
-import type { ReadyShipmentOrder, ReadyShipmentOrdersPage } from '../../../services/workerShipmentOrdersService'
+import type {
+  ReadyShipmentFinishedCurtain,
+  ReadyShipmentOrder,
+  ReadyShipmentOrdersPage,
+} from '../../../services/workerShipmentOrdersService'
 // 成品出库单（50×70）预览 / 打印：行清单与 `/w/` 同源；送打印只走共享入口（不在页面里碰 transport）。
 import { buildShipLabelRows, shipLabelSpec } from '../../../utils/labels/shipLabel'
 import { renderRowsLabel } from '../../../utils/labels/rowsLabel'
@@ -45,12 +52,14 @@ import { probePrintCapability } from '../../../utils/inbound/printCapability'
 import { createPrintTransport } from '../../../utils/inbound/terminalTransport'
 import './index.scss'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
+import { WorkerScanBar } from '../../../components/WorkerScanBar'
+import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
 
 /** 缺值占位符（与 H5 发货页 / 发货单纸面同口径：**不是** 0、不是空串、不是「未知」）。 */
 export const MISSING = '—'
 
 /** 空态文案（含「怎么才会有单」——只说「没有」等于没说）。 */
-export const EMPTY_HINT = '暂无全部完工的订单：最后一道工序报完后，这一单会自动出现在这里'
+export const EMPTY_HINT = '暂无待出库订单：全部成品打包入库后，这一单会自动出现在这里'
 
 /** 读不到时的兜底文案（技术原文留在请求层，屏上只出现人话）。 */
 export const READ_FAILED_HINT = '读取失败，请重试'
@@ -65,20 +74,29 @@ export function textOrMissing(value: unknown): string {
 }
 
 /**
- * 套数文案（**只读服务端读数**，不在前端数）。
+ * 套数文案（**只读服务端读数**，订单粒度，不展示各套完工进度）。
  *
- * - `completed === total` ⇒ `N 套（全完工）`
- * - 否则 ⇒ `1/3 套`（半完工照实说 —— 服务端理论上不会给这种行，但前端不许把它"修好"）
+ * - `total` 有效 ⇒ `N 套`
  * - `total` 缺 / ≤0 ⇒ `—`
  */
 export function setsText(order: ReadyShipmentOrder | null | undefined): string {
   const total = Number(order?.total_sets)
-  const completed = Number(order?.completed_sets)
   if (!Number.isFinite(total) || total <= 0) return MISSING
-  // 完成数缺值 ⇒ 整格 `—`（**不许**补 0：「0/3」是在替服务端断言「一套都没做完」）
-  if (!Number.isFinite(completed)) return MISSING
-  if (completed === total) return `${total} 套（全完工）`
-  return `${completed}/${total} 套`
+  return `${total} 套`
+}
+
+/**
+ * 成品帘详情标题（issue #10122）：套号 + 品名；缺值不编造。
+ */
+export function curtainTitle(item: ReadyShipmentFinishedCurtain | null | undefined): string {
+  const setNo = item?.set_no == null ? '' : String(item.set_no).trim()
+  const setIndex = Number(item?.set_index)
+  const setText = setNo !== ''
+    ? `第 ${setNo} 套`
+    : (item?.set_index != null && Number.isFinite(setIndex) ? `第 ${setIndex} 套` : '')
+  const product = item?.product_name == null ? '' : String(item.product_name).trim()
+  const parts = [setText, product].filter((part) => part !== '')
+  return parts.length > 0 ? parts.join(' · ') : '成品帘'
 }
 
 /**
@@ -145,6 +163,7 @@ export default function WorkerShipmentOrdersPage() {
   /** 正在预览 / 待打印的那张成品出库单（`null` = 收起） */
   const [labelOrder, setLabelOrder] = useState<ReadyShipmentOrder | null>(null)
   const [printBusy, setPrintBusy] = useState(false)
+  const [completeBusy, setCompleteBusy] = useState(false)
   const [labelNotice, setLabelNotice] = useState('')
 
   const load = useCallback(async () => {
@@ -204,8 +223,8 @@ export default function WorkerShipmentOrdersPage() {
   /**
    * 打印成品出库单（50×70 整套出库单）。
    *
-   * 行清单只取本行服务端字段；版面 / 渲染 / 送打印走共享件。本页**不发货** ——
-   * 成品出库单是**出库单纸面**，不改库存、不调 ship 端点（写路径仍在拍照发货 / PC 发货）。
+   * 行清单只取本行服务端字段；版面 / 渲染 / 送打印走共享件。打印本身不写库 ——
+   * 出库写路径是预览里的「出库完成」按钮（issue #10135，`completeOutboundOrder`）。
    */
   const printShipLabel = useCallback(
     async (order: ReadyShipmentOrder) => {
@@ -235,6 +254,42 @@ export default function WorkerShipmentOrdersPage() {
       }
     },
     [printCapability],
+  )
+
+  /**
+   * 整单出库完成（issue #10135）：成品出库单预览里的「出库完成」按钮。
+   *
+   * 成功 ⇒ 收起预览并重读待出库单（该单已不在列表里，因为订单已 shipped）。
+   * 401 与列表读取同一口径：清本机工人身份并引导登录，不渲染成「失败」。
+   */
+  const completeOutbound = useCallback(
+    async (order: ReadyShipmentOrder) => {
+      if (completeBusy) return
+      setLabelNotice('')
+      setCompleteBusy(true)
+      try {
+        const res = await completeOutboundOrder(order.order_id)
+        if (res.success) {
+          setLabelOrder(null)
+          if (typeof Taro.showToast === 'function') {
+            Taro.showToast({ title: '已出库完成', icon: 'success' })
+          }
+          await load()
+          return
+        }
+        if (res.statusCode === 401) {
+          clearWorkerSession()
+          setWorker(null)
+          setLabelOrder(null)
+          setPhase('unauthorized')
+          return
+        }
+        setLabelNotice(res.message || '出库失败，请重试')
+      } finally {
+        setCompleteBusy(false)
+      }
+    },
+    [completeBusy, load],
   )
 
   const items = page?.items ?? []
@@ -301,10 +356,9 @@ export default function WorkerShipmentOrdersPage() {
       {phase === 'ready' ? (
         <View className='shipment-orders__body'>
           <Text className='shipment-orders__count' data-testid='shipment-orders-count'>
-            {/* 🔴 0 单时那句「（全部套已完工）」没有指代对象（真机读数 2026-11-01：
-                「待出库 0 单（全部套已完工）」自相矛盾）—— 括号是**结论**，只在有单时说。
+            {/* issue #10071：出库判定不再只按「全部套已完工」，不再下这句结论。
                 与 /w/ 发货页（`shipment.mjs` 的 countLine）逐字同口径。 */}
-            {count === 0 ? '待出库 0 单' : `待出库 ${count} 单（全部套已完工）`}
+            {`待出库 ${count} 单`}
           </Text>
           {count === 0 ? (
             <View className='shipment-orders__notice' data-testid='shipment-orders-empty'>
@@ -341,18 +395,27 @@ export default function WorkerShipmentOrdersPage() {
                   </View>
                 ))}
               </View>
-              {labelOrder.stock_bins && labelOrder.stock_bins.length > 0 ? (
-                <View className='shipment-orders__bins' data-testid='shipment-orders-label-bins'>
-                  <Text className='shipment-orders__bins-title'>仓位（只在屏幕上，不进纸）</Text>
-                  {(labelOrder.stock_bins ?? []).map((bin, index) => (
+              {labelOrder.finished_curtains && labelOrder.finished_curtains.length > 0 ? (
+                <View className='shipment-orders__curtains' data-testid='shipment-orders-label-curtains'>
+                  <Text className='shipment-orders__curtains-title'>成品帘详情</Text>
+                  {labelOrder.finished_curtains.map((item, index) => (
                     <View
-                      key={`${bin.bin_code ?? 'bin'}-${index}`}
-                      className='shipment-orders__bin-row'
-                      data-testid='shipment-orders-bin-row'
+                      key={`curtain-${index}`}
+                      className='shipment-orders__curtain-row'
+                      data-testid={`shipment-orders-curtain-${index}`}
                     >
-                      <Text className='shipment-orders__bin-code'>{textOrMissing(bin.bin_code)}</Text>
-                      <Text className='shipment-orders__bin-sets'>
-                        {bin.sets_text ? `第 ${bin.sets_text} 套` : `共 ${bin.set_count ?? 0} 套`}
+                      <Text className='shipment-orders__curtain-title'>{curtainTitle(item)}</Text>
+                      <Text
+                        className='shipment-orders__curtain-line'
+                        data-testid={`shipment-orders-curtain-inbound-${index}`}
+                      >
+                        入库标签号：{textOrMissing(item.inbound_no)}
+                      </Text>
+                      <Text
+                        className='shipment-orders__curtain-line'
+                        data-testid={`shipment-orders-curtain-bin-${index}`}
+                      >
+                        仓位号：{textOrMissing(item.bin_code)}
                       </Text>
                     </View>
                   ))}
@@ -365,12 +428,22 @@ export default function WorkerShipmentOrdersPage() {
                 <Button
                   className='shipment-orders__label-print'
                   data-testid='shipment-orders-label-print'
-                  disabled={!printCapability.ok || printBusy}
+                  disabled={!printCapability.ok || printBusy ? true : undefined}
                   onClick={() => {
                     void printShipLabel(labelOrder)
                   }}
                 >
                   {printBusy ? '打印中…' : '打印成品出库单（50×70）'}
+                </Button>
+                <Button
+                  className='shipment-orders__label-complete'
+                  data-testid='shipment-orders-label-complete'
+                  disabled={completeBusy ? true : undefined}
+                  onClick={() => {
+                    void completeOutbound(labelOrder)
+                  }}
+                >
+                  {completeBusy ? '处理中…' : '出库完成'}
                 </Button>
                 <Button
                   className='shipment-orders__label-close'
@@ -389,6 +462,10 @@ export default function WorkerShipmentOrdersPage() {
           ) : null}
         </View>
       ) : null}
+      {/* 全局悬浮「扫一扫」（issue #10063） */}
+      <WorkerScanBar />
+      {/* 本页扫码会触发隐私接口（摄像头）⇒ 弹窗必须挂在本页 */}
+      <PrivacyPopup />
     </View>
   )
 }

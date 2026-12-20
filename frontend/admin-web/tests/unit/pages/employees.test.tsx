@@ -1,4 +1,4 @@
-// case_ids: AU-007, HR-001, HR-002, UI-028, HR-013
+// case_ids: AU-007, HR-001, HR-002, UI-028, HR-013, UI-166
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
@@ -27,6 +27,8 @@ const mockCreateEmployee = vi.fn()
 const mockUpdateEmployee = vi.fn()
 const mockResetPassword = vi.fn()
 const mockGetAllRoles = vi.fn()
+// issue #10017：操作权限目录（GET /api/admin/permissions）
+const mockGetPermissions = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   employeeApi: {
@@ -40,6 +42,9 @@ vi.mock('@/lib/api', () => ({
   },
   roleApi: {
     getAllRoles: (...args: any[]) => mockGetAllRoles(...args),
+  },
+  permissionApi: {
+    getPermissions: (...args: any[]) => mockGetPermissions(...args),
   },
 }))
 
@@ -189,6 +194,16 @@ describe('EmployeesPage', () => {
     mockRequestGet.mockResolvedValue({
       data: { data: [{ code: 'products', label: '商品管理', children: [{ code: 'products:view', label: '查看商品' }] }] },
     })
+    // issue #10017：权限目录 —— 非菜单动作码（order:update =「订单操作」）必须能在员工弹窗里单独授予
+    mockGetPermissions.mockResolvedValue({
+      data: {
+        data: [
+          { id: 'perm-order-update', code: 'order:update', name: '订单操作' },
+          { id: 'perm-order-list', code: 'order:list', name: '订单列表' },
+          { id: 'perm-products-view', code: 'products:view', name: '查看商品' },
+        ],
+      },
+    })
     // #2969 岗位下拉数据源：角色体系即岗位，permissions 为岗位默认权限
     mockGetAllRoles.mockResolvedValue({
       data: {
@@ -222,6 +237,7 @@ describe('EmployeesPage', () => {
 
   it('renders search filter labels', () => {
     render(<EmployeesPage />)
+    fireEvent.click(screen.getByTestId('search-panel-toggle'))
     expect(screen.getByText('姓名/手机号')).toBeInTheDocument()
     expect(screen.getByText('状态')).toBeInTheDocument()
     // #2946：列表页移除「角色/全部角色」筛选下拉（前端去角色化，仅岗位展示）
@@ -230,6 +246,7 @@ describe('EmployeesPage', () => {
 
   it('renders search and reset buttons', () => {
     render(<EmployeesPage />)
+    fireEvent.click(screen.getByTestId('search-panel-toggle'))
     expect(screen.getByText('查询')).toBeInTheDocument()
     expect(screen.getByText('重置')).toBeInTheDocument()
   })
@@ -247,6 +264,7 @@ describe('EmployeesPage', () => {
   it('#2946: 列表查询请求参数不含 role（列表页已移除角色筛选）', async () => {
     mockGetEmployees.mockClear()
     render(<EmployeesPage />)
+    fireEvent.click(screen.getByTestId('search-panel-toggle'))
     // 🔴 issue #7116：**先等挂载那次请求落地**，再做交互。
     // 本页是「草稿 state + 已提交 state」两段式（`keyword` → `handleSearch` → `searchKeyword` → `useEffect` 重发），
     // 挂载请求未落地时，`setSearchKeyword` 触发的重发**排在同一条微任务链后**，而断言在
@@ -270,6 +288,7 @@ describe('EmployeesPage', () => {
   it('空态分流（issue #8040）：真没有员工 ⇒ 说清去哪建；筛选下为空 ⇒ 说清换个条件', async () => {
     mockGetEmployees.mockResolvedValue({ data: { data: { items: [], total: 0 } } })
     render(<EmployeesPage />)
+    fireEvent.click(screen.getByTestId('search-panel-toggle'))
 
     // ① 真为空：说清下一步（去哪建员工）—— 不再是裸「暂无数据」
     const trulyEmpty = await screen.findByTestId('table-empty')
@@ -284,6 +303,22 @@ describe('EmployeesPage', () => {
       expect(mockGetEmployees).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: '不存在的人' })),
     )
     expect(screen.getByTestId('table-empty').textContent).toContain('没有符合筛选条件的员工')
+  })
+
+  it('页面根与筛选入口保留一屏高度链，摘要只读已提交条件（#10227）', async () => {
+    const { container } = render(<EmployeesPage />)
+    expect(container.firstChild).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col', 'overflow-hidden')
+    const toggle = screen.getByTestId('search-panel-toggle')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await screen.findByText('张三')
+
+    fireEvent.click(toggle)
+    fireEvent.change(screen.getByPlaceholderText('输入姓名或手机号搜索'), { target: { value: '张' } })
+    fireEvent.click(screen.getByRole('button', { name: '查询' }))
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(screen.getByTestId('search-panel-summary').textContent).toContain('姓名/手机号：张'),
+    )
   })
 
   it('renders pagination', async () => {
@@ -591,6 +626,69 @@ describe('EmployeesPage', () => {
       .toEqual(expect.arrayContaining(['dashboard:view']))
   })
 
+  // ==================== issue #10017：操作权限（非菜单码）按人授予 ====================
+  //
+  // 背景：#9893 让「客服」岗位默认持有 `order:update`（= 确认收款），但员工权限是**快照式**
+  // （`users.permissions` = 最终权限）⇒ 保存过快照的历史客服账号仍没有该码；而员工页权限树只来自
+  // `GET /api/admin/menus`（无 `order:update`）⇒ 管理员无处可勾。本节的判据 = 「能勾 + 能存」。
+
+  it('#10017: 编辑员工可单独勾选「操作权限」（order:update）并写入权限快照', async () => {
+    mockUpdateEmployee.mockResolvedValue({ data: { data: {} } })
+    render(<EmployeesPage />)
+    await waitFor(() => expect(mockGetPermissions).toHaveBeenCalled())
+    fireEvent.click(screen.getByTestId('employee-edit-1'))
+    await waitFor(() => expect(screen.getByTestId('modal')).toBeInTheDocument())
+
+    const section = await screen.findByTestId('employees-action-permissions')
+    const orderUpdate = within(section).getByTestId('action-perm-order:update') as HTMLInputElement
+    // 存量快照（['products:view']）里没有 order:update ⇒ 默认未勾
+    expect(orderUpdate.checked).toBe(false)
+
+    fireEvent.click(orderUpdate)
+    expect(orderUpdate.checked).toBe(true)
+
+    fireEvent.click(within(screen.getByTestId('modal')).getByText('保存'))
+    await waitFor(() => expect(mockUpdateEmployee).toHaveBeenCalled())
+    const payload = mockUpdateEmployee.mock.calls[0][1]
+    expect(payload.permissions).toEqual(expect.arrayContaining(['products:view', 'order:update']))
+  })
+
+  it('#10017: 菜单树已承载的码不在「操作权限」重复出现（同码两处 = 口径混淆）', async () => {
+    mockRequestGet.mockResolvedValue({
+      data: { data: [{ code: 'orders', label: '订单/商品', children: [{ code: 'order:list', label: '销售订单' }] }] },
+    })
+    render(<EmployeesPage />)
+    await waitFor(() => expect(mockGetPermissions).toHaveBeenCalled())
+    fireEvent.click(screen.getByTestId('employee-edit-1'))
+    const section = await screen.findByTestId('employees-action-permissions')
+    // 目录里的 order:list 已在菜单树「销售订单」上 ⇒ 不得在操作权限节再出现一次
+    expect(within(section).queryByText('订单列表')).not.toBeInTheDocument()
+    expect(within(section).getByText('订单操作')).toBeInTheDocument()
+  })
+
+  it('#10017: 操作权限目录读失败 ⇒ 显式失败态 + 重试（失败 ≠「没有操作权限」）', async () => {
+    mockGetPermissions.mockRejectedValueOnce(new Error('boom'))
+    render(<EmployeesPage />)
+    fireEvent.click(await screen.findByTestId('employee-edit-1'))
+    const err = await screen.findByTestId('employees-action-permissions-error')
+    expect(within(err).getByText(/操作权限目录读取失败/)).toBeInTheDocument()
+
+    fireEvent.click(within(err).getByText('重新加载'))
+    await waitFor(() => expect(screen.getByText('订单操作')).toBeInTheDocument())
+    expect(screen.queryByTestId('employees-action-permissions-error')).not.toBeInTheDocument()
+  })
+
+  it('#10017: 无 system:view 的用户不请求权限目录、也不显示操作权限节（避免必然 403 的错误提示）', async () => {
+    mockUseAuthStore.mockReturnValue({
+      user: { id: '2', name: '运营', roles: ['operator'], permissions: ['employee:list', 'employee:create'] },
+    })
+    render(<EmployeesPage />)
+    fireEvent.click(await screen.findByTestId('employee-edit-1'))
+    await waitFor(() => expect(screen.getByTestId('modal')).toBeInTheDocument())
+    expect(mockGetPermissions).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('employees-action-permissions')).not.toBeInTheDocument()
+  })
+
   // ==================== 员工管理权限全链路（按钮级权限） ====================
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -609,7 +707,7 @@ describe('EmployeesPage', () => {
             label: '生产管理',
             children: [
               // 手机端有面 ⇒ 必须出现标注
-              { code: 'processing:view', label: '智能派单', mobileTitles: ['智能派单'] },
+              { code: 'processing:view', label: '批量派单', mobileTitles: ['批量派单'] },
               // 手机端没有面 ⇒ 不得出现标注（纯 PC 权限）
               { code: 'production:view', label: '作业单', mobileTitles: [] },
             ],
@@ -632,7 +730,7 @@ describe('EmployeesPage', () => {
 
     // ① 有手机端面的码 ⇒ 渲染「 · 手机端：X」标注（逐字）
     await waitFor(() => {
-      expect(screen.getByText('智能派单 · 手机端：智能派单')).toBeInTheDocument()
+      expect(screen.getByText('批量派单 · 手机端：批量派单')).toBeInTheDocument()
     })
     expect(screen.getByText('入库单 · 手机端：入库过账')).toBeInTheDocument()
 
@@ -652,7 +750,7 @@ describe('EmployeesPage', () => {
           {
             code: 'production-center',
             label: '生产管理',
-            children: [{ code: 'processing:view', label: '智能派单' }],
+            children: [{ code: 'processing:view', label: '批量派单' }],
           },
         ],
       },
@@ -660,7 +758,7 @@ describe('EmployeesPage', () => {
     render(<EmployeesPage />)
     fireEvent.click(screen.getByText('新增员工'))
     await waitFor(() => expect(screen.getByTestId('modal')).toBeInTheDocument())
-    expect(screen.getByText('智能派单')).toBeInTheDocument()
+    expect(screen.getByText('批量派单')).toBeInTheDocument()
     expect(screen.queryAllByText(/手机端：/)).toHaveLength(0)
   })
 
@@ -742,7 +840,7 @@ describe('EmployeesPage', () => {
             code: 'production-center',
             label: '生产管理',
             children: [
-              { code: 'processing:view', label: '智能派单', mobileTitles: ['智能派单'] },
+              { code: 'processing:view', label: '批量派单', mobileTitles: ['批量派单'] },
               { code: 'production:view', label: '作业单', mobileTitles: ['计件工资报表', '生产待办'] },
             ],
           },
@@ -755,7 +853,7 @@ describe('EmployeesPage', () => {
 
     const box = await screen.findByTestId('employees-mobile-menus')
     expect(within(box).getByText('数据')).toBeInTheDocument()
-    expect(within(box).getByText('智能派单')).toBeInTheDocument()
+    expect(within(box).getByText('批量派单')).toBeInTheDocument()
     // 多个面共用同一权限码 ⇒ 同一行展示（不拆成两个不能独立勾选的格子）
     expect(within(box).getByText('计件工资报表、生产待办')).toBeInTheDocument()
 

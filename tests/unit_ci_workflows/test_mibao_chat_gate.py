@@ -1,5 +1,5 @@
 # case_ids: BM-008
-"""黄金策唤出授权门的**机械判据**（issue #5642 功能⑤）。
+"""生意管家唤出授权门的**机械判据**（issue #5642 功能⑤）。
 
 ## 用户裁定（本守卫的唯一理由，2026-09-26）
 
@@ -7,7 +7,7 @@
 
 ## 为什么必须有机械判据（病根）
 
-「谁能唤出黄金策」改动前**没有任何权限码在管**（`backend/ai-agent-service/app/api/chat.py` 的
+「谁能唤出生意管家」改动前**没有任何权限码在管**（`backend/ai-agent-service/app/api/chat.py` 的
 `/api/chat/send` 无端点级码；`frontend/bmini-app/src/pages/chat/**` 零权限门）⇒ 本单新增码
 `agent:chat` 并给出**一处**判定（`AdminGate`）。若把这个集合抄到第二处（第二个 Java 常量、
 前端硬编码、第二份文档式约定），「改一处而另一端不同步」**不会有任何东西变红**
@@ -211,7 +211,7 @@ def landing_migrations(corpus: dict[str, str], code: str) -> dict[str, str]:
     """含授权码 `code` **落库**（有 `INSERT INTO`）的迁移 —— 判据 ④ 的**唯一**收集口径。
 
     为什么不是「提到即算」（issue #6525，2026-10-08）：
-    改名类迁移（`UPDATE permissions SET name = '黄金策对话' WHERE code = 'agent:chat'`）只改**展示名**，
+    改名类迁移（`UPDATE permissions SET name = '生意管家对话' WHERE code = 'agent:chat'`）只改**展示名**，
     既不落库也不授权；把它算进来，④ 就从「**防重复授权**」退化成「迁移里不许出现这个码」——
     而 ④ 的形态判据（`ON CONFLICT` / `WHERE NOT EXISTS` / 终态对账 `DO $$` / 回滚 SQL）只对**落库**成立。
     收紧的只有「谁来计数」，落库迁移出现两条仍**必红**（= ④ 的原意）。
@@ -389,7 +389,7 @@ def problems_server_wiring(corpus: dict[str, str]) -> list[str]:
     if "containsAll(ADMIN_PERMISSION_CODES)" not in gate:
         out.append("`AdminGate` 的判定不是 `containsAll(ADMIN_PERMISSION_CODES)` ⇒ 集合不再是「全持」语义")
     if not re.search(r"\bcanSummonMibao\s*\(", gate):
-        out.append("`AdminGate` 没有对外暴露黄金策唤出判定（`canSummonMibao`）")
+        out.append("`AdminGate` 没有对外暴露生意管家唤出判定（`canSummonMibao`）")
     # 能力位必须**由这一处**算出，且出现在两个 return 分支（平台超管 / 商户管理员）
     # ⚠️ 2026-09-29（issue #5792）：`capabilitiesOf` 增加了**租户级**参数
     #    （`aiService` 可插拔开关需要租户维度）⇒ 正则放宽为"任意实参"，但**分支数仍是 2** 的语义不变。
@@ -414,7 +414,7 @@ def problems_frontend_consumption(corpus: dict[str, str]) -> list[str]:
         if needle not in text:
             out.append(f"`{rel}` 没有消费服务端下发的 `{needle}`（端侧判定来源不是单一真值）")
         if "MibaoAccessGate" not in text:
-            out.append(f"`{rel}` 没有挂黄金策唤出授权门（未授权者会直接进对话）")
+            out.append(f"`{rel}` 没有挂生意管家唤出授权门（未授权者会直接进对话）")
 
     for rel in (BMINI_GATE, WEB_GATE):
         text = corpus.get(rel)
@@ -620,11 +620,11 @@ INJECTIONS: dict[str, tuple["callable", "callable"]] = {
 
 
 def test_every_judgement_is_green() -> None:
-    """全部判据在**当前仓库**上全绿（红 = 黄金策唤出授权门已经漂移，逐条问题见断言文案）。"""
+    """全部判据在**当前仓库**上全绿（红 = 生意管家唤出授权门已经漂移，逐条问题见断言文案）。"""
     corpus = load_corpus()
     problems = {label: fn(corpus) for label, fn in JUDGEMENTS.items()}
     bad = {label: p for label, p in problems.items() if p}
-    assert bad == {}, "黄金策唤出授权门判据未通过：\n" + "\n".join(
+    assert bad == {}, "生意管家唤出授权门判据未通过：\n" + "\n".join(
         f"  【{label}】\n    - " + "\n    - ".join(items[:12]) for label, items in bad.items()
     )
 
@@ -644,7 +644,7 @@ def test_rename_only_migration_is_not_counted_as_landing() -> None:
     base_mentioned = [r for r, text in parse_migrations(base).items() if "'agent:chat'" in text]
     mutated = {
         **base,
-        probe: "UPDATE permissions SET name = '黄金策对话' WHERE code = 'agent:chat';\n",
+        probe: "UPDATE permissions SET name = '生意管家对话' WHERE code = 'agent:chat';\n",
     }
     assert probe in parse_migrations(mutated), "探针没进语料（路径前缀失配）"
     mentioned = [r for r, text in parse_migrations(mutated).items() if "'agent:chat'" in text]

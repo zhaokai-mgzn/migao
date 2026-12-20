@@ -9,7 +9,7 @@
   （`maxAgeInSeconds(31536000).includeSubDomains(true)`），而线上
   `curl -sI https://api.migaozn.com/api/version | grep -i strict-transport` **无输出**。
   机制 = nginx 终止 TLS 后以 http 回源，Spring 默认不看 `X-Forwarded-Proto` ⇒ `isSecure()` 为假。
-- **P1-09 静态域零安全头**：`/w/`（工人端）、`/b/`（商家端）、官网 `/download` 都没有
+- **P1-09 静态域零安全头**：`/b/report/`（工人端，原 `/w/`）、`/b/`（商家端）、官网 `/download` 都没有
   nosniff / HSTS / CSP；两个前端都把会话摆在 localStorage ⇒ 一次 XSS 即可冒用工人身份报工/入库。
 
 ## 判据（每条都能单独变红）
@@ -20,9 +20,9 @@
 | 2 | `SecurityConfig` 仍声明 HSTS（`maxAgeInSeconds(31536000)`） | 删掉 ⇒ 红（判据 1 修的东西没有发射源了） |
 | 3 | nginx：**api 域不许**加 HSTS（避免与 Spring 重复 ⇒ RFC 6797 整条忽略） | 给 api 段加一条 ⇒ 红 |
 | 4 | nginx：ai-api 段、admin-web 段的 `location /`、app 段的 `location /` 都有 HSTS + nosniff | 删任一条 ⇒ 红 |
-| 5 | nginx：`/w/` `/b/` `/b/report/` 有 CSP + HSTS + nosniff；`/terminal/` 有 HSTS | 删任一条 ⇒ 红 |
+| 5 | nginx：`/b/` `/b/report/` 有 CSP + HSTS + nosniff；`/terminal/` 有 HSTS | 删任一条 ⇒ 红 |
 | 6 | CSP「最小」= 有 `default-src 'self'` + `script-src` + `frame-ancestors 'self'`；无 `*` 通配、无 `unsafe-eval` | 放宽成 `*` / `unsafe-eval` ⇒ 红 |
-| 7 | **CSP 与真实产物一致**：`/b/` 的 `script-src` 必须含 `'unsafe-inline'`（`frontend/bmini-app/src/index.html` 有两段内联脚本）；`/w/` 必须**不含**（`frontend/worker-h5/*.html` 没有内联脚本） | 收紧 `/b/` ⇒ 真白屏；给 `/w/` 放宽 ⇒ 削弱防护（两边都判红） |
+| 7 | **CSP 与真实产物一致**：`/b/` 的 `script-src` 必须含 `'unsafe-inline'`（`frontend/bmini-app/src/index.html` 有两段内联脚本）；`/b/report/` 必须**不含**（`frontend/bmini-app/report-h5/*.html` 没有内联脚本） | 收紧 `/b/` ⇒ 真白屏；给 `/w/` 放宽 ⇒ 削弱防护（两边都判红） |
 | 8 | 判据本体 `deploy/scripts/prod-security-headers.sh` 存在且**只读**（无 rm/POST/写盘动作） | 让它改东西 ⇒ 红 |
 | 9 | **执行式**：该脚本喂「带齐头的 stub server」⇒ rc=0；喂「缺 HSTS」⇒ rc=1 且指名 `strict-transport-security`；喂「连不上」⇒ rc=3（3 不当 0 读） | 三态退化（例如永远 0）⇒ 红 |
 | 10 | **接线**：`deploy-admin-api.yml` 真跑这个脚本，且排在那条腿的 served-sha 断言**之后**（部署后才判） | 删接线 ⇒ 红（判据存在但没人跑 = 假绿） |
@@ -208,7 +208,7 @@ def judge_nginx_headers(text: str) -> list[str]:
         for header in (HSTS_DIRECTIVE, "X-Content-Type-Options"):
             if not has_header(app_root, header):
                 v.append(f"app.migaozn.com 的 `location /` 缺 `add_header {header}`（C 端米宝页面面）")
-    for face in ("/w/", "/b/", "/b/report/"):
+    for face in ("/b/", "/b/report/"):
         loc = app_locations.get(face)
         if loc is None:
             v.append(f"app.migaozn.com 段没有 `location {face}`（判据坐标没了）")
@@ -225,7 +225,7 @@ def judge_nginx_headers(text: str) -> list[str]:
         v.append("`/terminal/` 缺 HSTS（该块自己写 add_header ⇒ 不继承 server 级，必须重新声明）")
 
     # 判据 6：CSP「最小」的可判定三条
-    for face in ("/w/", "/b/", "/b/report/"):
+    for face in ("/b/", "/b/report/"):
         loc = app_locations.get(face)
         if loc is None:
             continue
@@ -274,7 +274,7 @@ def judge_csp_source_compat(nginx_text: str, worker_htmls: list[str], bmini_html
         return ["nginx.conf 里找不到 app.migaozn.com 段（判据坐标没了）"]
     app_locations = locations(app)
 
-    worker_csp = resolve_csp(app, app_locations.get("/w/")) if app_locations.get("/w/") else ""
+    worker_csp = resolve_csp(app, app_locations.get("/b/report/")) if app_locations.get("/b/report/") else ""
     bmini_csp = resolve_csp(app, app_locations.get("/b/")) if app_locations.get("/b/") else ""
     worker_script = _csp_directive(worker_csp, "script-src")
     bmini_script = _csp_directive(bmini_csp, "script-src")
@@ -283,9 +283,9 @@ def judge_csp_source_compat(nginx_text: str, worker_htmls: list[str], bmini_html
     bmini_inline = has_inline_script(bmini_html)
 
     if worker_inline and "'unsafe-inline'" not in worker_script:
-        v.append("worker-h5 的 HTML 里有内联脚本，但 `/w/` 的 CSP `script-src` 没放 `'unsafe-inline'` ⇒ 整页脚本会被拦（白屏）")
+        v.append("worker-h5 的 HTML 里有内联脚本，但 `/b/report/` 的 CSP `script-src` 没放 `'unsafe-inline'` ⇒ 整页脚本会被拦（白屏）")
     if not worker_inline and "'unsafe-inline'" in worker_script:
-        v.append("worker-h5 的 HTML 里**没有**内联脚本，`/w/` 的 CSP `script-src` 却放了 `'unsafe-inline'` ⇒ 无谓放宽（可收紧）")
+        v.append("worker-h5 的 HTML 里**没有**内联脚本，`/b/report/` 的 CSP `script-src` 却放了 `'unsafe-inline'` ⇒ 无谓放宽（可收紧）")
     if bmini_inline and "'unsafe-inline'" not in bmini_script:
         v.append(
             "bmini h5 的 `src/index.html` 有内联脚本（`window.TARO_ENV` + 响应式根字号），"
@@ -355,7 +355,7 @@ class _StubHandler(BaseHTTPRequestHandler):
         status = 404 if self.path.startswith("/terminal/") else 200
         self.send_response(status)
         headers = dict(GOOD_HEADERS) if self.mode == "good" else {"X-Content-Type-Options": "nosniff"}
-        if self.path in ("/w/", "/b/"):
+        if self.path in ("/b/report/", "/b/"):
             headers.update(CSP_HEADERS)
         for key, value in headers.items():
             self.send_header(key, value)
@@ -462,18 +462,16 @@ def test_injection_missing_forward_headers_strategy_is_caught():
 
 
 def test_injection_hsts_removed_from_static_face_is_caught():
-    mutated = _inject(
-        _read(NGINX_CONF),
-        '        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;\n'
-        "        add_header X-Content-Type-Options nosniff always;\n"
-        "        add_header Content-Security-Policy $migao_csp_worker always;\n"
-        "        try_files $uri $uri/ /w/index.html;",
-        "        add_header X-Content-Type-Options nosniff always;\n"
-        "        add_header Content-Security-Policy $migao_csp_worker always;\n"
-        "        try_files $uri $uri/ /w/index.html;",
-    )
+    conf = _read(NGINX_CONF)
+    start = conf.index("    location /b/report/ {")
+    end = conf.index("    }", start)
+    block = conf[start:end]
+    hsts = '        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;\n'
+    idx = block.find(hsts)
+    assert idx >= 0, "红证锚点漂了：`/b/report/` 块里没有 HSTS 行"
+    mutated = conf[:start] + block[:idx] + block[idx + len(hsts):] + conf[end:]
     v = judge_nginx_headers(mutated)
-    assert any("/w/" in x and HSTS_DIRECTIVE in x for x in v), v
+    assert any("/b/report/" in x and HSTS_DIRECTIVE in x for x in v), v
 
 
 def test_injection_csp_removed_from_bmini_is_caught():

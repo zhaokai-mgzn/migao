@@ -316,7 +316,7 @@ public class OrderService extends ServiceImpl<OrderMapper, Order> {
         if (service == null) {
             service = new OrderLifecycleService(orderMapper, orderItemMapper, orderLogisticsMapper,
                     processingOrderMapper, objectMapper, notificationService, userService,
-                    stockService(), feeSupport(), businessClock);
+                    stockService(), feeSupport(), businessClock, approvalService);
             service.adoptOptionalCollaborators(poolChangeNotifier, documentOperationLinkage);
             this.orderLifecycleService = service;
         }
@@ -339,7 +339,7 @@ public class OrderService extends ServiceImpl<OrderMapper, Order> {
         OrderEntityWriteService service = this.orderEntityWriteService;
         if (service == null) {
             service = new OrderEntityWriteService(orderMapper, orderItemMapper, processingOrderMapper,
-                    objectMapper, userService, auditLogService, businessClock, queryService());
+                    objectMapper, userService, auditLogService, businessClock, queryService(), approvalService);
             service.adoptOptionalCollaborators(poolChangeNotifier);
             this.orderEntityWriteService = service;
         }

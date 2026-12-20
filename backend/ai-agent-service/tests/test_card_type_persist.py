@@ -17,7 +17,7 @@
 1. **事实驱动**：写入的卡型**只能**来自 `_card_payload` 真正下发的那一个值 ——
    落库集合必须与 SSE 上 `event: card` 的卡型集合**逐字相等**（本文 `test_persisted_types_equal_emitted_types`），
    不许出现「声称发卡但没发」（#3970 同族）或「发了却没记」。
-2. **只记真实使用**：B 端黄金策的 `product_list` 走**引用对齐**延迟发卡 ——
+2. **只记真实使用**：B 端生意管家的 `product_list` 走**引用对齐**延迟发卡 ——
    若最终文本没引用任何商品，卡片被**丢弃**（chat.py「宁可无卡，不误导」），
    此时**不得**记成一次 `product_list` 使用（否则用量统计被虚高的 pending 卡污染，
    而统计正是本项要支撑的产出）。
@@ -155,6 +155,57 @@ class TestCardTypePersisted:
         assert _persisted_cards(sm) == ["product_list"]
 
     @pytest.mark.asyncio
+    async def test_duplicate_identical_card_is_emitted_once(self):
+        """同轮重复的相同 tool_result 只下发一张卡（issue #10117：截图里两张订单卡各渲染两遍）。
+
+        事实：模型同轮重复发起相同的 order_query（或上游返回重复记录）时，
+        此前每个 tool_result 都无条件 yield 一张同载荷卡片，前端 append 两次 ⇒ 整卡重复。
+        """
+        orders = {"orders": [
+            {"id": "o-1", "orderNo": "ORD-001", "status": "confirmed", "totalAmount": 181.44},
+            {"id": "o-2", "orderNo": "ORD-002", "status": "pending", "totalAmount": 238.14},
+        ]}
+        events, sm = await _collect([
+            _tool_result("order_query", orders),
+            _tool_result("order_query", orders),
+        ])
+        assert _emitted_card_types(events) == ["order"], "同一载荷的卡只能下发一次"
+        assert _persisted_cards(sm) == ["order"]
+
+    @pytest.mark.asyncio
+    async def test_distinct_cards_are_both_emitted(self):
+        """负控：载荷不同的卡不得被误去重（issue #10117）。"""
+        events, sm = await _collect([
+            _tool_result("order_query", {"order": ORDER}),
+            _tool_result("order_query", {"order": {**ORDER, "id": "o-2", "orderNo": "ORD-002"}}),
+        ])
+        assert _emitted_card_types(events) == ["order", "order"]
+        assert _persisted_cards(sm) == ["order"]
+
+    def test_every_card_payload_call_site_passes_a_turn_dedupe_set(self):
+        """类级元守卫：chat.py 里每个 `_card_payload(...)` 调用都必须带 `seen=`。
+
+        新加发卡路径若漏传 ⇒ 该路径没有本轮去重 ⇒ 同类「同载荷重复发卡」回归。
+        """
+        import ast
+        import inspect
+        from app.api import chat as chat_api
+
+        tree = ast.parse(inspect.getsource(chat_api))
+        calls = [
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "_card_payload"
+        ]
+        assert calls, "前置：chat.py 应存在 _card_payload 调用点"
+        missing = [
+            node.lineno for node in calls
+            if "seen" not in {kw.arg for kw in node.keywords}
+        ]
+        assert missing == [], f"_card_payload 调用点漏传 seen（行号）：{missing}"
+
+    @pytest.mark.asyncio
     async def test_production_progress_card_emitted_and_persisted(self):
         """**端到端那一格**（#4016 P14 用户 2026-09-18 裁定「补发射点」）：
 
@@ -204,7 +255,7 @@ class TestCardTypePersisted:
     async def test_dropped_reference_aligned_card_is_not_counted(self):
         """只记**真实使用**：B 端引用对齐丢弃的 pending 卡不算一次 product_list 使用。
 
-        黄金策 `product_search` 走延迟发卡，最终文本未引用任何商品 ⇒ 卡片被丢弃
+        生意管家 `product_search` 走延迟发卡，最终文本未引用任何商品 ⇒ 卡片被丢弃
         （chat.py「未引用任何商品 → 不发卡（宁可无卡，不误导）」）。
         此时若把 pending 记成已用，用量统计就被「发了又被丢掉」的卡污染。
         """

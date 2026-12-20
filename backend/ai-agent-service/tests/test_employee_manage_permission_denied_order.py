@@ -81,7 +81,7 @@ class TestTwoLayerDenialIsDistinguishable:
         assert result.success is False
         assert result.error_code == "PERMISSION_DENIED"
         assert result.error_code != "VALIDATION_ERROR"
-        assert "缺少权限：employee:create" in result.message
+        assert "缺少权限：employee:manage" in result.message
         # 承重的一条：服务端（保留角色校验所在的那一层）**根本没被调用**
         assert client.post.await_count == 0
 

@@ -4,8 +4,15 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
 
+const captureMocks = vi.hoisted(() => ({
+  captureNodeToPngBlob: vi.fn(),
+  copyPngToClipboard: vi.fn(),
+  downloadPng: vi.fn(),
+}))
+vi.mock('@/lib/print-capture', () => captureMocks)
+
 import PrintDocPreview, { measureSheets } from '@/components/orders/PrintDocPreview'
-import { printBodyFontPt, printContentInsetMm, printPageBoxMm, printUsableBoxMm } from '@/lib/print-media'
+import { paperCaptureHeightPx, printBodyFontPt, printContentInsetMm, printPageBoxMm, printUsableBoxMm } from '@/lib/print-media'
 import { PRINT_TARGET_SPECS } from '@/lib/print-doc'
 
 /**
@@ -30,6 +37,11 @@ function stubSheet(scrollHeightPx: number, offsetHeightPx: number): HTMLElement 
 
 const MM_TO_PX = 96 / 25.4
 
+/** 打开「打印设置」面板（技术参数 / 打印机登记默认收起；2026-12-16 界面简化） */
+function openPrintSettings() {
+  fireEvent.click(screen.getByTestId('print-settings-toggle'))
+}
+
 describe('打印机引导与本机登记（issue #7957）', () => {
   afterEach(() => {
     cleanup()
@@ -53,6 +65,7 @@ describe('打印机引导与本机登记（issue #7957）', () => {
 
   it('① 未登记 ⇒ 显示**纸型对应的通用打印机类型** + 「登记本机名称」入口（不编型号）', () => {
     renderWith('a4')
+    openPrintSettings()
     const hint = screen.getByTestId('print-printer-hint')
     expect(hint).toHaveTextContent('打印机：A4 激光打印机')
     expect(screen.getByTestId('print-printer-edit')).toHaveTextContent('登记本机名称')
@@ -60,14 +73,35 @@ describe('打印机引导与本机登记（issue #7957）', () => {
 
   it('①b 连续纸 / 标签纸各给对应类型（不是同一句话）', () => {
     renderWith('continuous-241x140')
+    openPrintSettings()
     expect(screen.getByTestId('print-printer-hint')).toHaveTextContent('针式打印机（连续纸）')
     cleanup()
     renderWith('label-50x140')
+    openPrintSettings()
     expect(screen.getByTestId('print-printer-hint')).toHaveTextContent('标签打印机')
+  })
+
+  it('①c 主面不摆技术参数与打印机登记：默认收起，点「打印设置」才展开', () => {
+    renderWith('a4')
+    expect(screen.getByTestId('print-preview')).toHaveTextContent('加工单 · 打印预览')
+    expect(screen.queryByTestId('print-preview-media')).toBeNull()
+    expect(screen.queryByTestId('print-printer-hint')).toBeNull()
+    const toggle = screen.getByTestId('print-settings-toggle')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+    openPrintSettings()
+    expect(screen.getByTestId('print-preview-media')).toBeInTheDocument()
+    expect(screen.getByTestId('print-printer-hint')).toBeInTheDocument()
+    expect(screen.getByTestId('print-settings-toggle')).toHaveAttribute('aria-expanded', 'true')
+
+    openPrintSettings()
+    expect(screen.queryByTestId('print-preview-media')).toBeNull()
+    expect(screen.queryByTestId('print-printer-hint')).toBeNull()
   })
 
   it('② 登记后显示「打印机：<名>」，且**再渲染一次仍在**（真持久化，不是内存态）', () => {
     const first = renderWith('a4')
+    openPrintSettings()
     fireEvent.click(screen.getByTestId('print-printer-edit'))
     fireEvent.change(screen.getByTestId('print-printer-input'), { target: { value: ' HP LaserJet M404 ' } })
     fireEvent.click(screen.getByTestId('print-printer-save'))
@@ -75,6 +109,7 @@ describe('打印机引导与本机登记（issue #7957）', () => {
     first.unmount()
 
     renderWith('a4')
+    openPrintSettings()
     expect(screen.getByTestId('print-printer-hint')).toHaveTextContent('打印机：HP LaserJet M404')
     // 已登记 ⇒ 入口变成「更改」
     expect(screen.getByTestId('print-printer-edit')).toHaveTextContent('更改')
@@ -82,6 +117,7 @@ describe('打印机引导与本机登记（issue #7957）', () => {
 
   it('③ 空白名不保存（保存后仍是未登记态，入口仍是「登记本机名称」）', () => {
     renderWith('a4')
+    openPrintSettings()
     fireEvent.click(screen.getByTestId('print-printer-edit'))
     fireEvent.change(screen.getByTestId('print-printer-input'), { target: { value: '   ' } })
     fireEvent.click(screen.getByTestId('print-printer-save'))
@@ -163,7 +199,7 @@ describe('联合打印面板（issue #7941：去重复 / 份·张分读 / 勾选
     const row = screen.getByTestId('print-preview-docs')
     // 四个勾选项都是这一行的直接子级（= 同一行的 chip）
     for (const doc of ['quotation', 'sales', 'processing', 'labels']) {
-      const chip = screen.getByTestId(`print-batch-doc-${doc}`)
+      const chip = screen.getByTestId(`print-batch-chip-${doc}`)
       expect(chip.parentElement).toBe(row)
     }
     expect(row.className).toContain('flex-wrap')
@@ -179,14 +215,14 @@ describe('联合打印面板（issue #7941：去重复 / 份·张分读 / 勾选
       expect(panel.contains(screen.getByTestId(id))).toBe(true)
     }
     // 勾选项**不在**面板里（它们在上一行，与标签同一行）
-    expect(panel.contains(screen.getByTestId('print-batch-doc-sales'))).toBe(false)
+    expect(panel.contains(screen.getByTestId('print-batch-chip-sales'))).toBe(false)
   })
 
   it('⓪c 勾选 chip **保留序号数字**（用户 2026-10-27「数字仍然展示」）', () => {
     renderPanel(fakeBatch())
     const docs = ['quotation', 'sales', 'processing', 'labels']
     docs.forEach((doc, i) => {
-      const chip = screen.getByTestId(`print-batch-doc-${doc}`)
+      const chip = screen.getByTestId(`print-batch-chip-${doc}`)
       const text = chip.textContent ?? ''
       // 序号 = 真实出纸顺序，弱化成行内小字（仍可读、仍上屏）
       expect(text.trim().startsWith(String(i + 1))).toBe(true)
@@ -204,8 +240,8 @@ describe('联合打印面板（issue #7941：去重复 / 份·张分读 / 勾选
 
   it('② 行右侧只留**张数**（水洗唛 4 张 / 单据 1 张），数字等宽', () => {
     renderPanel(fakeBatch())
-    expect(screen.getByTestId('print-batch-doc-labels')).toHaveTextContent('4 张')
-    expect(screen.getByTestId('print-batch-doc-sales')).toHaveTextContent('1 张')
+    expect(screen.getByTestId('print-batch-chip-labels')).toHaveTextContent('4 张')
+    expect(screen.getByTestId('print-batch-chip-sales')).toHaveTextContent('1 张')
   })
 
   it('③ 面板给出「已选 N 份 · M 张纸」汇总读数，主按钮只说动作（不再把份数写成「张」）', () => {
@@ -233,8 +269,8 @@ describe('联合打印面板（issue #7941：去重复 / 份·张分读 / 勾选
 
   it('⑤ 当前正在预览的那一份带「当前」徽标（勾选态与预览态是两件事）', () => {
     renderPanel(fakeBatch(), 'sales')
-    expect(screen.getByTestId('print-batch-doc-sales')).toHaveTextContent('当前')
-    expect(screen.getByTestId('print-batch-doc-quotation')).not.toHaveTextContent('当前')
+    expect(screen.getByTestId('print-batch-chip-sales')).toHaveTextContent('当前')
+    expect(screen.getByTestId('print-batch-chip-quotation')).not.toHaveTextContent('当前')
   })
 
   it('⑥ 说明文案收敛为一句（17 字以内、无分号）', () => {
@@ -260,6 +296,7 @@ describe('纸面自检层 PrintDocPreview（issue #5914）', () => {
         <div>单据</div>
       </PrintDocPreview>
     )
+    openPrintSettings()
     const paper = screen.getByTestId('print-preview-paper')
     const box = printPageBoxMm('continuous-241x140')
     const usable = printUsableBoxMm('continuous-241x140')
@@ -277,6 +314,7 @@ describe('纸面自检层 PrintDocPreview（issue #5914）', () => {
         <div>单据</div>
       </PrintDocPreview>
     )
+    openPrintSettings()
     const paper = screen.getByTestId('print-preview-paper')
     // 纸型 = 矩阵里的 `label-50x140`（固定 50mm × 140mm，不再是"按内容撑开"的动态长度）
     expect(printPageBoxMm('label-50x140')).toEqual({ widthMm: 50, heightMm: 140 })
@@ -402,6 +440,7 @@ describe('纸面自检层 PrintDocPreview（issue #5914）', () => {
         </div>
       </PrintDocPreview>
     )
+    openPrintSettings()
     // 纸面自检异步量一次（重试窗口 1s）⇒ 等它落定，别断言首帧
     await waitFor(() => {
       expect(screen.getByTestId('print-preview-media').textContent).toContain('专属唛 50mm × 80mm')
@@ -447,6 +486,48 @@ describe('纸面自检层 PrintDocPreview（issue #5914）', () => {
     expect(screen.getByTestId('print-preview-capture')).toBeTruthy()
     fireEvent.click(screen.getByTestId('print-preview-print'))
     expect(onPrint).toHaveBeenCalledTimes(1)
+  })
+
+  it('⑤b 打印提示（销售单 PDF 两段式）显示在状态行、不占主按钮', () => {
+    render(
+      <PrintDocPreview
+        target="sales"
+        title="销售单"
+        media="continuous-241x140"
+        onPrint={() => {}}
+        onClose={() => {}}
+        printHint="点「打印」后会生成 PDF 并在新标签页打开，再点新页面右上角打印即可"
+      >
+        <div>单据</div>
+      </PrintDocPreview>
+    )
+    expect(screen.getByTestId('print-preview-hint')).toHaveTextContent('生成 PDF 并在新标签页打开')
+    expect(screen.getByTestId('print-preview-print')).toHaveTextContent('打印')
+  })
+
+  it('⑤b 复制截图只截到正文高度（issue #10169：不把 A4 纸型 minHeight 的底部留白截进去）', async () => {
+    captureMocks.captureNodeToPngBlob.mockReset()
+    captureMocks.copyPngToClipboard.mockReset()
+    captureMocks.captureNodeToPngBlob.mockResolvedValue({
+      blob: new Blob(['x'], { type: 'image/png' }),
+      skippedImages: 0,
+    })
+    captureMocks.copyPngToClipboard.mockResolvedValue(false)
+    captureMocks.downloadPng.mockImplementation(() => undefined)
+
+    render(
+      <PrintDocPreview target="quotation" title="报价单" media="a4" onPrint={() => {}} onClose={() => {}}>
+        <div>正文</div>
+      </PrintDocPreview>
+    )
+    const content = document.querySelector('.print-preview-doc') as HTMLElement
+    Object.defineProperty(content, 'offsetHeight', { value: 400, configurable: true })
+    fireEvent.click(screen.getByTestId('print-preview-capture'))
+
+    await waitFor(() => expect(captureMocks.captureNodeToPngBlob).toHaveBeenCalled())
+    const [, options] = captureMocks.captureNodeToPngBlob.mock.calls[0]
+    expect(paperCaptureHeightPx(400, 12)).toBe(Math.ceil(400 + 24 * (96 / 25.4)))
+    expect(options).toEqual({ heightPx: Math.ceil(400 + 24 * (96 / 25.4)) })
   })
 
   it('⑥ 单据级附加动作槽 `actions`（issue #7288）：渲在页脚**同一动作行**、「复制截图」**之前**；不传 ⇒ 槽位不渲染', () => {
@@ -731,6 +812,7 @@ describe('纸型选择槽与单据标签纸型读数（issue #9868）', () => {
         <div>单据</div>
       </PrintDocPreview>
     )
+    openPrintSettings()
     expect(screen.getByTestId('print-preview-media')).toHaveTextContent('241mm × 140mm')
     const paper = screen.getByTestId('print-preview-paper')
     expect(paper.style.width).toBe('241mm')
@@ -776,6 +858,7 @@ describe('纸型选择槽与单据标签纸型读数（issue #9868）', () => {
         <div data-print-sheet data-testid="tall-sheet" />
       </PrintDocPreview>
     )
+    openPrintSettings()
     // jsdom 没有排版：在自检的 setTimeout(0) 触底前给这张纸打桩「内容真实高度 = 280mm」
     const sheet = screen.getByTestId('tall-sheet')
     Object.defineProperty(sheet, 'scrollHeight', { value: 280 * MM_TO_PX, configurable: true })
@@ -783,6 +866,23 @@ describe('纸型选择槽与单据标签纸型读数（issue #9868）', () => {
     await waitFor(() => expect(screen.getByTestId('print-preview-check')).toHaveTextContent('超出'))
     expect(screen.getByTestId('print-preview-media')).toHaveTextContent('可用 186mm × 273mm')
     expect(screen.getByTestId('print-preview-check')).toHaveTextContent('超出纸长 7mm')
+  })
+
+  it('装得下时主面只报结论，不在首屏摆毫米读数；精确读数在「打印设置」里', async () => {
+    render(
+      <PrintDocPreview target="sales" title="销售单" media="continuous-241x140" onPrint={() => {}} onClose={() => {}}>
+        <div data-print-sheet data-testid="fit-sheet" />
+      </PrintDocPreview>
+    )
+    const sheet = screen.getByTestId('fit-sheet')
+    Object.defineProperty(sheet, 'scrollHeight', { value: 80 * MM_TO_PX, configurable: true })
+    Object.defineProperty(sheet, 'offsetHeight', { value: 80 * MM_TO_PX, configurable: true })
+    await waitFor(() => expect(screen.getByTestId('print-preview-check')).toHaveTextContent('装得下'))
+    const checkText = screen.getByTestId('print-preview-check').textContent ?? ''
+    expect(checkText).not.toMatch(/\d+(\.\d+)?mm/)
+    expect(checkText).not.toContain('可用')
+    openPrintSettings()
+    expect(screen.getByTestId('print-preview-measure')).toHaveTextContent('80mm')
   })
 
   it('mediaOf 让单据标签行的纸型读数跟当前选择走（销售单切 A4 后标签显示 210×297mm）', () => {

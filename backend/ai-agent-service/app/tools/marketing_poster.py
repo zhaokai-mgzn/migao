@@ -1,5 +1,5 @@
 """
-营销海报工具（B 端黄金策，只读）
+营销海报工具（B 端生意管家，只读）
 
 商家说「给这个商品做张海报 / 生成营销图 / 宣传图」时调用：把**商品事实**
 （主图 / 名称 / 价格 / 单位 / 规格）与**操作员确认过的文案**组装成卡载荷，
@@ -57,7 +57,7 @@ class MarketingPosterTool(BaseTool):
 
     # 与 `GET /api/admin/products/{id}` 的读码逐字同码（ProductController 的
     # `@RequirePermission("product:list")`，与 product_detail 同族）。
-    required_permissions = ["product:list"]
+    required_permissions = ["product:view"]
     read_only = True
     # 仅 B 端：海报是商家营销物料，米宝（顾客）没有这个面。
     c_end_reachable = False

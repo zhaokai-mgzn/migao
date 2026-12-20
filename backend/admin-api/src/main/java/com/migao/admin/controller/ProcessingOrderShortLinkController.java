@@ -30,7 +30,7 @@ import java.net.URI;
  *   <li>{@code /s/} 解「哪一张**部位**纸」（带套带部位 ⇒ 直进报工页）；{@code /i/} 解「哪一张**入库标签**」；
  *       本端点解「哪一张**加工单**纸」—— 加工单纸是**单级**的（一张纸 = 一整单）⇒ 它**结构上指不出部位**，
  *       落地必然是「**选套 → 选部位**」降级面（H5 已实现且已判据化：
- *       {@code frontend/worker-h5/src/render.mjs} 的 {@code needs_selection} 强制选，**绝不默认取第 1 套**）；</li>
+ *       {@code frontend/bmini-app/report-h5/src/render.mjs} 的 {@code needs_selection} 强制选，**绝不默认取第 1 套**）；</li>
  *   <li>三个码空间的短码规格**故意同款**（8 位 Crockford Base32）⇒ 承载表不同 +
  *       各自的部分唯一索引（{@code uk_processing_orders_short_code} vs {@code uk_set_part_tokens_short_code}）
  *       ⇒ **两边的短码可以重叠而不冲突**（同一个 8 位串在两张表里各指各的，路径段把它分开）；

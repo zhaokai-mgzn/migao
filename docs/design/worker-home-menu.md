@@ -26,6 +26,23 @@
 > （写侧超限 ⇒ 具名 422）」**已废** —— 每工人菜单项数上限整体移除（写侧不再校验项数、目录不再下发
 > `max_pages_per_worker`、前端勾能力页不再收窄基础页）；岗位默认菜单保留为**默认值**，不再是上限。
 > 现行真值链：`WorkerPages.java`（闭词表 + `positionDefaults()`，无项数上限）→ `GET /api/worker/me` 的 `pages` → 端侧门控。
+>
+> 🔴 **改判记录（2026-12-17，issue #10022；用户逐字「小程序里面要加一个扫码按钮放置到顶部常驻」）**：
+> §2 的「常驻主按钮（扫码领活）」**回到工作台顶部**，形态 = **页面顶部 sticky 的「扫一扫报工」主按钮**，
+> **不是**工人菜单里的一行卡 —— 2026-10-27（#7920）删掉的是**菜单行卡**，那一条仍然成立。
+> 扫码走 `Taro.scanCode` + 端内解析（`components/WorkerScanBar.tsx`），落点在**小程序内**的报工页 / 补打页，
+> 不再把工人交给 H5 浏览器页（2026-12-17 现场截图即「微信扫出来是浏览器页」）。
+>
+> 🔴 **改判记录（2026-12-18，issue #10063；用户逐字「这个按钮就改名叫扫一扫，最好是在任何页面都能看到……
+> 要所有工人页面都显示，只有裁高计算页面不展示」）**：上面的「顶部 sticky『扫一扫报工』」**已废**。
+> 现行形态 = **右下角固定悬浮胶囊「扫一扫」**（`position: fixed` + 底部安全区 + 文档流留白），
+> **全部工人页**都挂载（`pages/worker/cut-calc/index.tsx` 除外；商家页不挂），首页不再摆顶部条；
+> 报工页入口屏原有的「扫一扫」大按钮一并收口，**全站只留悬浮钮一个扫码入口**（报工页保留手输码）。
+> 终端（Android 生意管家）本就有固定扫码工具栏，小程序由此补齐同一件事。
+>
+> 🔴 **改判记录（2026-12-18，issue #10081）**：终端顶部工具栏已有扫码 ⇒ **终端 WebView 内不渲染悬浮钮**
+> （小程序与微信内置浏览器 H5 仍保留）；悬浮钮尺寸再缩小一档并支持按住拖拽移动（不越出视口、拖拽不误触发扫码）；
+> 报工页去掉与悬浮钮重复的「再扫一张」按钮。
 
 
 ---
@@ -68,12 +85,12 @@
 |---|---|---|---|---|
 | （常驻主按钮） | **扫码领活** | `pages/production/index`（报工页） | `report` | ✅ 已有 |
 | 干活 | **我的活** | 待建（订单 / 套号 / 还要做哪几道） | `order` | ⛔ **键已有、面无**（worker-h5 侧亦登记「暂无对应面」） |
-| 干活 | **裁高计算** | `/w/machine.html`（一体机那台屏同一份）或端内页 | `cut_calc` | ✅ 已有（`/w/` 侧）· bmini 侧需跨应用入口 |
+| 干活 | **裁高计算** | `/b/report/machine.html`（一体机那台屏同一份）或端内页 | `cut_calc` | ✅ 已有（`/b/report/` 侧）· bmini 侧需跨应用入口 |
 | 物料 | **拍照入库** | `pages/worker/inbound/index` | —（工人面固有） | ✅ 已有 |
 | 物料 | **补打入库标签** | `pages/worker/reprint/index` | —（工人面固有） | ✅ 已有 |
-| 物料 | **库存修正**（按批次把余量改成实盘米数） | bmini `pages/worker/stock/index`（issue #8104） | **`stock`**（issue #8104 新增；默认开、可逐人关） | ✅ 已落地（2026-10-29）· 端点 `GET/POST /api/worker/batch-stock/**`（复用按批次盘点的唯一写面）· **手机 `/b/` 与 APK 观星台终端同源**（同一份 `/b/` 页面） |
+| 物料 | **库存修正**（按批次把余量改成实盘米数） | bmini `pages/worker/stock/index`（issue #8104） | **`stock`**（issue #8104 新增；默认开、可逐人关） | ✅ 已落地（2026-10-29）· 端点 `GET/POST /api/worker/batch-stock/**`（复用按批次盘点的唯一写面）· **手机 `/b/` 与 APK 生意管家终端同源**（同一份 `/b/` 页面） |
 | 出货 | **拍照发货** | `pages/worker/shipment/index`（在飞） | `shipment` | 🚧 在飞（#6761） |
-| 出货 | **待出库单**（全完工订单列表 + 成品出库单） | `/w/shipment.html`（`/w/` 侧已落地，issue #7761）+ bmini `pages/worker/shipment-orders/index`（issue #7806 P1a） | **`to_ship`**（issue #7814 新增 —— 与 `shipment`=拍照发货的**写面**分开，商家可分别勾选） | ✅ `/w/` 侧已有（列表 + 50×70 成品出库单；端点 `GET /api/worker/shipment/orders`）· bmini 侧列表 + 成品出库单（整套出库单）预览 / 50×70 打印已上（issue #8287；#7803 通道已接） |
+| 出货 | **待出库单**（全完工订单列表 + 成品出库单） | `/b/report/shipment.html`（`/b/report/` 侧已落地，issue #7761）+ bmini `pages/worker/shipment-orders/index`（issue #7806 P1a） | **`to_ship`**（issue #7814 新增 —— 与 `shipment`=拍照发货的**写面**分开，商家可分别勾选） | ✅ `/b/report/` 侧已有（列表 + 50×70 成品出库单；端点 `GET /api/worker/shipment/orders`）· bmini 侧列表 + 成品出库单（整套出库单）预览 / 50×70 打印已上（issue #8287；#7803 通道已接） |
 | 我的 | **我的计件**（**含金额**） | bmini `pages/worker/piecework/index`（端内，issue #7934）· H5 `/b/report/piecework.html`（兼容期可直连） | `piecework` | ✅ 已上线（2026-10-27）· 端点 `GET /api/worker/piecework`（#6767 即已就绪，复用商家端同一份聚合）· 入口在**工人菜单**（报工详情页页头的那条已于 #7934 撤除） |
 | （页脚） | 切换工人 / 退出工人身份 | 既有 | — | ✅ 已有 |
 
@@ -100,7 +117,7 @@
 WorkerPages 闭词表 { report, piecework, order, cut_calc, shipment, to_ship, stock }  ← 全仓唯一真值（+ inspect / rework 逐人开）
         │  GET /api/worker/me → pages（+ labels）
         ▼
-工人端渲染 ──┬── worker-h5 `/w/`：`effectivePages()` 已消费（report / cut_calc）
+工人端渲染 ──┬── worker-h5 `/b/report/`：`effectivePages()` 已消费（report / cut_calc）
              └── bmini 工人工作台：**零消费**（3 条硬编码入口）  ← 本设计要补的这一半
 ```
 
@@ -167,7 +184,7 @@ WorkerPages 闭词表 { report, piecework, order, cut_calc, shipment, to_ship, s
 
 ```bash
 grep -rn "worker/me\|readMe\|pages" frontend/bmini-app/src | head      # 期望：0 命中（零消费）
-grep -rn "worker/me\|readMe\|pages" frontend/worker-h5/src/api.mjs     # 对照：worker-h5 侧有消费
+grep -rn "worker/me\|readMe\|pages" frontend/bmini-app/report-h5/src/api.mjs     # 对照：worker-h5 侧有消费
 ```
 
 ---

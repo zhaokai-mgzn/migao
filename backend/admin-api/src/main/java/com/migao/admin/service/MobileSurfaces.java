@@ -46,14 +46,14 @@ public final class MobileSurfaces {
      * @param title          中文名（端侧直接渲染，不再自造文案）
      * @param route          bmini 页面路由；{@code null} = 无独立页面（能力位）
      * @param readPermission 「能读这一面」的权限码（后端注解的逐字镜像）；
-     *                       {@code null} = **不需要任何码**（登录即可见的底栏项：问黄金策 / 我的）
+     *                       {@code null} = **不需要任何码**（登录即可见的底栏项：问黄金策 / 我的；小程序端本轮暂缓，issue #9993）
      */
     public record Surface(String key, String title, String route, String readPermission) {
     }
 
     /** 「我的」页入口 + 能力位（顺序 = 端侧渲染顺序）。 */
     public static final List<Surface> ALL = List.of(
-            new Surface("pool", "智能派单", "/pages/admin/pool/index", "processing:view"),
+            new Surface("pool", "批量派单", "/pages/admin/pool/index", "processing:view"),
             new Surface("inbound", "入库过账", "/pages/admin/inbound/index", "inbound:view"),
             new Surface("after-sales", "售后处理", "/pages/admin/after-sales/index", "after_sales:view"),
             new Surface("piecework", "计件工资报表", "/pages/admin/piecework/index", "production:view"),
@@ -71,7 +71,7 @@ public final class MobileSurfaces {
     public static final List<Surface> TABS = List.of(
             new Surface("chat", "问黄金策", "/pages/chat/index/index", null),
             new Surface("dashboard", "数据", "/pages/dashboard/index/index", "dashboard:view"),
-            new Surface("sessions", "坐席", "/pages/sessions/index/index", "agent:session"),
+            new Surface("sessions", "坐席", "/pages/sessions/index/index", "agent:session:view"),
             new Surface("profile", "我的", "/pages/profile/index/index", null));
 
     private MobileSurfaces() {

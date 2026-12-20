@@ -1,0 +1,296 @@
+// case_ids: PG-018, BM-006, DF-017
+//
+// 工人端 H5「发货」页 —— 装配层（列表 → 成品出库单预览 → 浏览器打印），issue #7761。
+//
+// 判据都在 `shipment.mjs` 的纯函数里（`node --test` 直接钉住，无需 DOM）；本文件只做接线：
+//   ① 首屏先拉 `GET /api/worker/me` 认身份（**页头常驻「当前工人」**：共用 PAD 的既有纪律
+//      —— 发货留痕记的是 session 里的那个人，屏上必须能看出是「谁」）；
+//   ② 列表**只**来自 `GET /api/worker/shipment/orders`（本页不筛、不排、不补算套数）；
+//   ③ 401 ⇒ 显式回落「请先登录」+ 登录页真链接（不静默重试、不按上一个人的身份发货）；
+//   ④ 打印**只有一个调用点**（`printLabel`）—— 预览里那个「打印标签」按钮，
+//      打印态由 `ship-label.css` 隔离（只有标签上纸）。
+
+import { createApi, SESSION_EXPIRED } from './api.mjs'
+import { installFlexGapFallback } from './flex-gap.mjs'
+import { renderFinishedCurtains, renderReadyOrders, renderShipLabel, shipLabelLengthMm, shipLabelPageRule } from './shipment.mjs'
+
+/** 登录页（同源静态页；本页未登录时的出口）。 */
+export const SHIPMENT_LOGIN_HREF = './'
+
+/** 读面失败时的兜底文案（技术原文留在 `err.technical`，屏上只出现人话）。 */
+export const SHIPMENT_UNREADABLE = '待出库单读取失败：请检查网络后刷新'
+
+/** 打印抓屏隔离的 class（`styles.css` 的 `html.wh5-printing` 规则；
+ *  终端打印 = 抓屏，见 printLabel 的注释）。 */
+const PRINT_CAPTURE_CLASS = 'wh5-printing'
+/** 撤 class 的延时：要**晚于**原生那次 PixelCopy（PRINT_HOOK 里 120ms），
+ *  否则抓屏抓到的是已经恢复成「列表 + 纸面」的画面。 */
+const PRINT_CAPTURE_RESTORE_MS = 1200
+
+/** HTML 转义（与 `render.mjs` / `shipment.mjs` 同口径）。 */
+function esc(value) {
+  return String((value != null ? value : '')).replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+}
+
+/** 页头「当前工人」（**服务端**来源；发货留痕记的是 session 里的人，屏上必须看得见）。 */
+function pageHeader(worker) {
+  const name = esc((_v1 => _v1 != null ? _v1 : '')((_v1 => _v1 != null ? _v1 : (worker == null ? void 0 : worker.worker_name))((worker == null ? void 0 : worker.workerName))))
+  const no = esc((_v2 => _v2 != null ? _v2 : '')((_v2 => _v2 != null ? _v2 : (worker == null ? void 0 : worker.worker_no))((worker == null ? void 0 : worker.workerNo))))
+  if (!name) return ''
+  return `<header class="wh5-header">
+    <span class="wh5-worker" id="wh5-current-worker">当前工人：${name}${no ? `（工号 ${no}）` : ''}</span>
+    <a class="wh5-ghost" id="wh5-shipment-back" href="./">返回报工</a>
+  </header>`
+}
+
+/** 「登录已失效」的显式文案 + 回登录页真链接（本页没有登录面）。 */
+function loginFallback() {
+  return `<section class="wh5-card">
+    <h1 class="wh5-title">待出库单</h1>
+    <p class="wh5-error" id="wh5-shipment-login-required">登录已失效：请先用工号 + PIN 登录，再查看待出库单。</p>
+    <a class="wh5-entry" id="wh5-shipment-login" href="${SHIPMENT_LOGIN_HREF}">去登录</a>
+  </section>`
+}
+
+/** 成品出库单（整套出库单）预览层（含唯一的打印入口）。 */
+function labelSheet(order, errorText = '') {
+  const error = errorText
+    ? `<p class="wh5-error" id="wh5-label-error">${esc(errorText)}</p>`
+    : ''
+  return `<section class="wh5-label-sheet" id="wh5-ship-label-sheet" role="dialog" aria-modal="true"
+      aria-label="成品出库单预览">
+    <p class="wh5-sub" id="wh5-label-hint">核对无误后打印：50mm × 70mm 标签纸，整单一张（该订单全部套），贴在箱上</p>
+    ${renderShipLabel(order)}
+    ${renderFinishedCurtains(order)}
+    ${error}
+    <div class="wh5-label-actions">
+      <button type="button" class="wh5-entry" id="wh5-label-print">打印成品出库单</button>
+      <button type="button" class="wh5-entry" id="wh5-label-complete">出库完成</button>
+      <button type="button" class="wh5-ghost" id="wh5-label-close">关闭</button>
+    </div>
+  </section>`
+}
+
+/**
+ * 装配「发货」页。
+ *
+ * @param {object} deps
+ * @param {Document} deps.doc
+ * @param {object} deps.api
+ * @param {object} [deps.win] 打印宿主（缺省 `globalThis`；测试注入替身即可断言「打印真的被调了一次」）
+ * @param {Function} [deps.replace] 换页动作（缺省 `location.replace`）
+ */
+export function createShipmentApp({ doc, api, win = globalThis, replace = null }) {
+  const root = doc.getElementById('shipment-root')
+  let worker = null
+  /** 服务端给的待发货行（**原样**持有；本页不再过滤/排序） */
+  let orders = []
+  /** 当前打开标签的那一单（`null` = 没开预览） */
+  let labelOrderId = null
+  let labelError = ''
+  let completeBusy = false
+  let html = '<p class="wh5-sub" id="wh5-ship-loading">正在读取待出库单…</p>'
+
+  const draw = () => {
+    if (root) root.innerHTML = `${pageHeader(worker)}${html}`
+    bind()
+  }
+
+  const goLogin = () => {
+    labelOrderId = null
+    html = loginFallback()
+    draw()
+  }
+
+  /** 列表 + （可能）标签预览：一次渲染，预览层只追加在列表之后 —— 列表本身不重排。 */
+  const drawReady = () => {
+    const open = labelOrderId == null ? null : orders.find((o) => (o == null ? void 0 : o.order_id) === labelOrderId)
+    html = `${renderReadyOrders({ items: orders })}${open ? labelSheet(open, labelError) : ''}`
+    draw()
+    // 🔴 预览层在列表**之后**（列表不重排）⇒ 单多时要滚下去才看得到。
+    //    点了「成品出库单」却看不到纸面 = 工人以为没反应，会连点（真机现场最容易发生的一类）。
+    if (open && typeof doc.getElementById === 'function') {
+      // 预览一打开就把纸长按内容定下来（屏幕上看到的纸 = 打出来的纸）
+      fitLabelToPaper()
+      const sheet = doc.getElementById('wh5-ship-label-sheet')
+      if (sheet && typeof sheet.scrollIntoView === 'function') sheet.scrollIntoView({ block: 'start' })
+    }
+  }
+
+  async function load() {
+    try {
+      const data = await api.listReadyShipments()
+      orders = Array.isArray((data == null ? void 0 : data.items)) ? data.items : []
+      labelOrderId = null
+      drawReady()
+    } catch (e) {
+      if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
+        goLogin()
+        return
+      }
+      // 读面失败**不冒充空态**（「没有待出库单」与「读不到」是两个事实，工人据此决定要不要等）
+      html = `<section class="wh5-card">
+        <h1 class="wh5-title">待出库单</h1>
+        <p class="wh5-error" id="wh5-shipment-error">${esc((_v3 => _v3 != null ? _v3 : SHIPMENT_UNREADABLE)((e == null ? void 0 : e.message)))}</p>
+        <button type="button" class="wh5-entry" id="wh5-shipment-retry">重新读取</button>
+      </section>`
+      draw()
+    }
+  }
+
+  /**
+   * 纸长按内容撑开（issue #7776）：量一次纸面高度 ⇒ 定纸长 ⇒ **同时**改标签高度与 `@page`。
+   *
+   * 🔴 预览与打印走**同一条**：屏幕上看到的纸就是打出来的纸（改前固定 70mm ⇒ 短标签下沿一大段空白）。
+   * 量高度前必须临时放开固定高（屏幕态也是 70mm），否则恒量到 70mm。
+   */
+  function fitLabelToPaper() {
+    if (typeof (doc == null ? void 0 : doc.getElementById) !== 'function') return
+    const label = doc.getElementById('wh5-ship-label')
+    if (!label) return
+    const previous = (_v4 => _v4 != null ? _v4 : '')((label.style == null ? void 0 : label.style.height))
+    if (label.style) label.style.height = 'auto'
+    const px = Number((label.scrollHeight != null ? label.scrollHeight : 0))
+    if (label.style) label.style.height = previous
+    const lengthMm = shipLabelLengthMm(px)
+    if (label.style) label.style.height = `${lengthMm}mm`
+    let style = doc.getElementById('wh5-label-page-size')
+    if (!style) {
+      style = doc.createElement('style')
+      style.id = 'wh5-label-page-size'
+      ;(doc.head == null ? void 0 : (doc.head.appendChild == null ? void 0 : doc.head.appendChild(style)))
+    }
+    style.textContent = shipLabelPageRule(lengthMm)
+  }
+
+  /** 打印**只有这一个调用点**（预览里的按钮）—— 别处再写一处就会出现「两次打印两张纸」。 */
+  function printLabel() {
+    // 打印前再量一次：字体 / 内容随设备与缩放变化，纸长每次都要按**当前**纸面算
+    fitLabelToPaper()
+    if (typeof (win == null ? void 0 : win.print) !== 'function') return
+    /**
+     * 🔴 打印这一瞬**只留纸面**（`html.wh5-printing` 见 styles.css）—— 终端打印是**抓屏**：
+     * `PagePrinter` 把标签 `scrollIntoView` 后对窗口做 PixelCopy，再按元素矩形裁剪。
+     * 2026-11-01 商米 V2s 真机实测：纸上出现了**屏幕的卡片边框**，地址两行还叠在一起
+     * （抓到的是一帧「还在滚动/重排」的画面）。把纸面钉在视口左上角（无需滚动）+
+     * 白底无边框 + 其余元素 display:none，抓屏就只有纸面这一层。
+     */
+    const htmlEl = (doc == null ? void 0 : doc.documentElement)
+    const canClass = typeof (htmlEl == null ? void 0 : (htmlEl.classList == null ? void 0 : htmlEl.classList.add)) === 'function'
+    if (canClass) htmlEl.classList.add(PRINT_CAPTURE_CLASS)
+    // 强制一次布局：让 class 的效果落到几何上，别让原生抓到上一帧
+    if (typeof (doc == null ? void 0 : doc.getElementById) === 'function') {
+      const label = doc.getElementById('wh5-ship-label')
+      if (label) void label.offsetHeight
+    }
+    try {
+      win.print()
+    } finally {
+      // 抓屏在原生侧是**异步**的（PRINT_HOOK → 约 120ms 后才 PixelCopy）⇒ 不能立刻撤 class
+      if (canClass) {
+        const restore = () => htmlEl.classList.remove(PRINT_CAPTURE_CLASS)
+        if (typeof (win == null ? void 0 : win.setTimeout) === 'function') win.setTimeout(restore, PRINT_CAPTURE_RESTORE_MS)
+        else setTimeout(restore, PRINT_CAPTURE_RESTORE_MS)
+      }
+    }
+  }
+
+  function bind() {
+    const retry = doc.querySelector('#wh5-shipment-retry')
+    if (retry) retry.addEventListener('click', () => { void load() })
+    const login = doc.querySelector('#wh5-shipment-login')
+    if (login && typeof replace === 'function') {
+      login.addEventListener('click', (event) => {
+        event.preventDefault()
+        replace(SHIPMENT_LOGIN_HREF)
+      })
+    }
+    orders.forEach((order, index) => {
+      const button = doc.querySelector(`#wh5-label-${index}`)
+      if (!button) return
+      button.addEventListener('click', () => {
+        if (!(order == null ? void 0 : order.order_id)) return
+        labelOrderId = order.order_id
+        labelError = ''
+        drawReady()
+      })
+    })
+    const print = doc.querySelector('#wh5-label-print')
+    if (print) print.addEventListener('click', printLabel)
+    const complete = doc.querySelector('#wh5-label-complete')
+    if (complete) {
+      complete.addEventListener('click', async () => {
+        if (completeBusy || labelOrderId == null) return
+        const orderId = labelOrderId
+        completeBusy = true
+        labelError = ''
+        try {
+          await api.completeOutboundOrder(orderId)
+          labelOrderId = null
+          await load()
+        } catch (e) {
+          if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
+            goLogin()
+            return
+          }
+          labelError = (e == null ? void 0 : e.message) || '出库失败，请重试'
+          drawReady()
+        } finally {
+          completeBusy = false
+        }
+      })
+    }
+    const close = doc.querySelector('#wh5-label-close')
+    if (close) {
+      close.addEventListener('click', () => {
+        labelOrderId = null
+        labelError = ''
+        drawReady()
+      })
+    }
+  }
+
+  return {
+    get worker() { return worker },
+    get orders() { return orders },
+    get labelOrderId() { return labelOrderId },
+    /**
+     * 首屏：先认身份，再拉列表。
+     *
+     * 🔴 身份读不到（401）⇒ 显式回落登录页；其它失败（网络 / 形状）⇒ **仍然尝试拉列表**
+     * （把「页头读不到」变成「活干不了」是更坏的失败 —— 与计件页同口径）。
+     */
+    async boot() {
+      if (!api.sessionId()) {
+        goLogin()
+        return
+      }
+      try {
+        worker = await api.currentWorker()
+      } catch (e) {
+        if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
+          goLogin()
+          return
+        }
+      }
+      await load()
+    },
+    reload: () => load(),
+    printLabel,
+  }
+}
+
+/** 浏览器入口（`shipment.html` 用 `<script type="module">` 直接加载，无构建步骤）。 */
+export async function boot() {
+  // WebView 83 没有 flex `gap`（issue #8336 / UI-148）⇒ 先量一次再上兜底类
+  installFlexGapFallback(globalThis.document)
+  const api = createApi({ storage: globalThis.localStorage, deviceLabel: 'H5' })
+  const app = createShipmentApp({ doc: globalThis.document, api })
+  await app.boot()
+  return app
+}
+
+if ((globalThis.document == null ? void 0 : (globalThis.document.getElementById == null ? void 0 : globalThis.document.getElementById('shipment-root')))) {
+  boot()
+}

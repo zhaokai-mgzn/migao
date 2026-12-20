@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 
 /**
- * 「黄金策 · 今日经营」合并卡（issue #8114）的**四态**判据。
+ * 「生意管家 · 今日经营」合并卡（issue #8114）的**四态**判据。
  *
  * 合并前的形态（用户 2026-10-29 截图圈出两块）：速览条 + 简报卡**各占一张卡**，
  * 都在说「订单 / 销售额 / 66 款商品库存偏低」—— 重复说同一件事（§31 P2）。
@@ -57,7 +57,7 @@ function mockBriefingWithData() {
   })
 }
 
-describe('DailyBusinessCard（黄金策 · 今日经营，issue #8114）', () => {
+describe('DailyBusinessCard（生意管家 · 今日经营，issue #8114）', () => {
   beforeEach(() => {
     getToday.mockReset()
     mockBriefingWithData()
@@ -67,7 +67,7 @@ describe('DailyBusinessCard（黄金策 · 今日经营，issue #8114）', () =>
     render(<DailyBusinessCard {...overview} briefingEnabled={false} />)
 
     expect(screen.getByTestId('today-overview-sentence').textContent).toContain('今日订单 10 单、销售额 ¥3.98万')
-    expect(screen.getByText(/黄金策 · 今日经营/)).toBeInTheDocument()
+    expect(screen.getByText(/生意管家 · 今日经营/)).toBeInTheDocument()
     expect(screen.getByText('AI 生成内容仅供参考')).toBeInTheDocument()
 
     const toggle = screen.getByTestId('briefing-toggle')

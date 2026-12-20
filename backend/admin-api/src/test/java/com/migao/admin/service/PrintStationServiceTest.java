@@ -152,6 +152,29 @@ class PrintStationServiceTest {
     }
 
     @Test
+    void pair_sameNameAndPlatform_reusesExistingStationAndRotatesToken() {
+        PrintStationPairCode row = pairCodeRow("ABC234", OffsetDateTime.now().plusMinutes(5), null);
+        when(pairCodeMapper.selectByCode("ABC234")).thenReturn(row);
+        when(pairCodeMapper.consume("ABC234")).thenReturn(1);
+        PrintStation existing = PrintStation.builder()
+                .id(42L).tenantId(7L).name("客服6电脑").platform("windows")
+                .tokenHash("old-hash").agentVersion("1.0.0").deleted(0).build();
+        when(stationMapper.selectOne(any())).thenReturn(existing);
+        when(stationMapper.updateById(existing)).thenReturn(1);
+
+        PairResponse response = service.pair(new PairRequest("ABC234", "客服6电脑", "windows", "1.0.1"));
+
+        assertThat(response.stationId()).isEqualTo(42L);
+        assertThat(response.token()).isNotBlank();
+        assertThat(existing.getTokenHash()).isEqualTo(sha256Hex(response.token()));
+        assertThat(existing.getTokenHash()).isNotEqualTo("old-hash");
+        assertThat(existing.getAgentVersion()).isEqualTo("1.0.1");
+        verify(stationMapper, never()).insert(any(PrintStation.class));
+        verify(stationMapper).updateById(existing);
+        assertThat(TenantContext.getTenantId()).isEqualTo(1L);
+    }
+
+    @Test
     void pair_blankName_fallsBackToDefaultStationName() {
         PrintStationPairCode row = pairCodeRow("ABC234", OffsetDateTime.now().plusMinutes(5), null);
         when(pairCodeMapper.selectByCode("ABC234")).thenReturn(row);
@@ -169,8 +192,12 @@ class PrintStationServiceTest {
     void pair_unknownCode_rejectedWithoutCreatingStation() {
         when(pairCodeMapper.selectByCode("ZZZZZZ")).thenReturn(null);
 
-        assertBusinessError(() -> service.pair(new PairRequest("ZZZZZZ", "x", null, null)),
+        BusinessException error = assertBusinessError(
+                () -> service.pair(new PairRequest("ZZZZZZ", "x", null, null)),
                 "PRINT_STATION_PAIR_CODE_INVALID");
+        assertThat(error.getMessage())
+                .doesNotContain("MIGAO")
+                .contains("企业基础设置 → 企业信息 → 打印站");
 
         verify(pairCodeMapper, never()).consume(anyString());
         verify(stationMapper, never()).insert(any(PrintStation.class));

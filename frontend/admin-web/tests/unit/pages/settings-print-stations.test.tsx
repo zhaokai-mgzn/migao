@@ -56,6 +56,37 @@ describe('设置 → 打印站（issue #9871）', () => {
     expect(screen.getByTestId('print-stations-empty')).not.toHaveTextContent('独立')
   })
 
+  it('🔴 文案用「生意管家」、空态引导顺序正确，且不出现旧英文名 MIGAO（issue #9949）', async () => {
+    mockedList.mockResolvedValue({ data: { data: [] } } as never)
+
+    render(<PrintStationsPage />)
+
+    // 副标题：说清是装在电脑上的「生意管家终端」，不再叫「小程序」、不再写 MIGAO
+    expect(
+      screen.getByText('装在带打印机的那台电脑上的「生意管家终端」；配对后，打印预览里可直接选它的打印机出纸'),
+    ).toBeInTheDocument()
+
+    // 空态：先在本页生成配对码，再去终端输入（改前顺序反了）
+    const empty = await screen.findByTestId('print-stations-empty')
+    expect(empty).toHaveTextContent('在右侧生成 6 位配对码')
+    expect(empty).toHaveTextContent('顶栏「打印站」里输入')
+    expect(empty).not.toHaveTextContent('再回来生成配对码')
+
+    // 类级口径由 scripts/user-copy-scan.mjs 的 R13 全量兜底；这里钉住这一页的可见文本
+    expect(document.body.textContent).not.toContain('MIGAO')
+  })
+
+  it('🔴 读失败 ⇒ 常驻失败面 + 重试，不冒充空态（issue #8200）', async () => {
+    mockedList.mockRejectedValue(new Error('network down'))
+
+    render(<PrintStationsPage />)
+
+    const error = await screen.findByTestId('print-stations-load-error')
+    expect(error).toHaveTextContent('打印站列表没读到')
+    expect(screen.queryByTestId('print-stations-empty')).toBeNull()
+    expect(screen.getByTestId('print-stations-metric-total')).toHaveTextContent('—')
+  })
+
   it('generates a one-time pairing code and shows it', async () => {
     mockedList.mockResolvedValue({ data: { data: [] } } as never)
     mockedCreatePairCode.mockResolvedValue({

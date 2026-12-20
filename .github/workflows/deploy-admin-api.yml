@@ -533,7 +533,7 @@ jobs:
       #     「合并了就判红、而部署还没跑完」的假红。⛔ 不新增 schedule（铁律 10）。
       #
       # 判据本体只有一份 = `deploy/scripts/prod-security-headers.sh`（**只读**，0/1/3 三态）。
-      # 红证（改前线上读数，2026-10-31）：7 个面**全部**缺头（api 缺 STS；/w/ /b/ 连 nosniff 与 CSP
+      # 红证（改前线上读数，2026-10-31）：7 个面**全部**缺头（api 缺 STS；/b/report/ /b/ 连 nosniff 与 CSP
       # 都没有）⇒ rc=1。绿 = 同一命令 rc=0（见该脚本输出的 `PROD-HEADERS-SUMMARY rc=0`）。
       # 判据 / 接线守卫 = tests/unit_ci_workflows/test_prod_security_headers.py
       # ══════════════════════════════════════════════════════════════════════════

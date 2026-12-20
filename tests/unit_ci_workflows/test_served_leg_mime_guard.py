@@ -21,7 +21,7 @@ r"""发布自检腿的 **MIME 判据** 类级守卫（issue #6293）—— 让�
 | 1 | **每条发布自检腿都带 MIME 判据**（现取 `deploy/scripts/*-verify-served.sh`，**不写死清单**）：① 声明 JS MIME 白名单 ② 声明有**判别力**（收下合法 JS MIME、拒掉 octet-stream/css/html）③ 真的**调用**了它 ④ 有「取不到就判红」的 fail-closed 分支 | 删掉调用 ⇒ 具名判红；把白名单写成恒真（`.*`）⇒ 判红；删掉空集分支 ⇒ 判红 |
 | 2 | **空集 fail-closed**：一条腿都取不到 ⇒ 判红（绝不静默通过） | 注入空腿集 ⇒ 判红 |
 | 3 | **nginx：`.mjs` 必须落在 JS MIME 上，且不许用 `types {}`** —— 该块在 nginx 里是**替换**而不是合并继承表 ⇒ 会一并冲掉 `text/css` / `application/javascript` | 删掉 `default_type` 那行 ⇒ 判红；改成 octet-stream ⇒ 判红；注入 `types {}` ⇒ 判红 |
-| 4 | **接线判据（覆盖）**：带 JS MIME 的 location 必须**真的覆盖**本仓 `frontend/worker-h5/src/*.mjs`（防「判据绿、规则没覆盖」） | 把 location 前缀 `/w/` 改成 `/x/` ⇒ 判红 |
+| 4 | **接线判据（覆盖）**：带 JS MIME 的 location 必须**真的覆盖**本仓 `frontend/bmini-app/report-h5/src/*.mjs`（防「判据绿、规则没覆盖」） | 把 location 前缀 `/w/` 改成 `/x/` ⇒ 判红 |
 | 5 | **域级兜底未被改**：`app.migaozn.com` 的 server 块**直接**指令里不得有 `default_type`（域级一改就波及**所有**未知扩展名） | 注入 server 级 `default_type` ⇒ 判红 |
 | 6 | **只改注释不动结论**（对照读数） | 真语料上加一行注释 ⇒ **不**红 |
 
@@ -43,8 +43,8 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = REPO_ROOT / "deploy" / "scripts"
 NGINX_CONF = REPO_ROOT / "deploy" / "swas" / "nginx.conf"
-WORKER_SRC = REPO_ROOT / "frontend" / "worker-h5" / "src"
-WORKER_PUBLISH_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "worker-h5-publish.yml"
+WORKER_SRC = REPO_ROOT / "frontend" / "bmini-app" / "report-h5" / "src"
+WORKER_PUBLISH_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "bmini-h5-publish.yml"
 APP_DOMAIN = "app.migaozn.com"
 
 #: WHATWG 认可的 JS MIME 家族（`text/javascript` 与 `application/javascript` 都合法 ⇒
@@ -167,7 +167,7 @@ def worker_mjs_urls() -> list[str]:
         return []
     if not mjs or sub is None:
         return []
-    return [f"/{sub.group('sub')}/src/{p.name}" for p in mjs]
+    return [f"/{sub.group('sub')}/report/src/{p.name}" for p in mjs]
 
 
 def app_server(conf: str) -> Block | None:
@@ -226,7 +226,7 @@ def nginx_problems(conf: str, mjs_urls: list[str]) -> list[str]:
         )
     elif not mjs_urls:
         bad.append(
-            "取不到工人端 module script 的线上路径（本仓 `frontend/worker-h5/src/*.mjs` 或发布腿的 "
+            "取不到工人端 module script 的线上路径（本仓 `frontend/bmini-app/report-h5/src/*.mjs` 或发布腿的 "
             "`H5_SUBDIR` 一侧缺失）⇒ 覆盖判据会空跑（fail-closed，不许当通过）"
         )
     else:
@@ -250,7 +250,7 @@ def test_real_repo_has_no_problems():
 
 def test_coordinates_are_live_not_scanning_air():
     """坐标自证：腿集合、`.mjs` 集合、app server 段、JS MIME location 都**真的**取到了。"""
-    assert len(leg_files()) >= 2, f"只取到 {len(leg_files())} 条发布自检腿（worker / bmini 两端；C 端 c-end 已随 issue #9233 下线）"
+    assert len(leg_files()) >= 1, f"只取到 {len(leg_files())} 条发布自检腿（/w/ 已于 issue #10043 退役，现只应剩 bmini 一条）"
     assert worker_mjs_urls(), "取不到工人端 module script 的线上路径 ⇒ 覆盖判据在扫空气"
     assert app_server(NGINX_CONF.read_text(encoding="utf-8")) is not None, "找不到 app.migaozn.com 的 443 server 段"
 
@@ -264,7 +264,7 @@ def test_every_leg_carries_a_working_mime_judgement(leg):
 # ── 注入式红证（全在内存里；每条都先自证「变异真的生效」）────────────────────────
 
 
-def _leg_text(name: str = "worker-h5-verify-served.sh") -> str:
+def _leg_text(name: str = "bmini-h5-verify-served.sh") -> str:
     return (SCRIPTS_DIR / name).read_text(encoding="utf-8")
 
 
@@ -273,7 +273,7 @@ def test_red_proof_leg_without_the_call_site_is_reported():
     mutated = re.sub(r'\n  if js_mime_ok "\$ct"; then.*?\n  fi\n', "\n", text, flags=re.S)
     assert mutated != text, "变异注入未生效（自证失败 ⇒ 下面的红证是空断言）"
     assert _JS_MIME_CALL_RE.search(mutated) is None, "注入后仍能搜到调用点 ⇒ 红证的前提不成立"
-    problems = leg_problems("worker-h5-verify-served.sh", mutated)
+    problems = leg_problems("bmini-h5-verify-served.sh", mutated)
     assert any("调用点" in p for p in problems), f"删掉调用点竟没判红：{problems}"
 
 
@@ -284,9 +284,9 @@ def test_red_proof_always_true_whitelist_is_reported():
 
 def test_red_proof_leg_without_fail_closed_branch_is_reported():
     text = _leg_text()
-    mutated = re.sub(r'if \[ -z "\$MJS_LOCAL" \]; then\s*\n\s*bad "[^"]*"\nfi\n', "", text)
+    mutated = re.sub(r'if \[ -z "\$ENTRY_REFS" \]; then\s*\n\s*bad "[^"]*"\nfi\n', "", text)
     assert mutated != text, "变异注入未生效（自证失败 ⇒ 下面的红证是空断言）"
-    problems = leg_problems("worker-h5-verify-served.sh", mutated)
+    problems = leg_problems("bmini-h5-verify-served.sh", mutated)
     assert any("fail-closed" in p for p in problems), f"删掉空集分支竟没判红：{problems}"
 
 
@@ -315,8 +315,8 @@ def test_red_proof_nginx_types_block_is_reported():
     """`types {}` 会**替换**继承表 ⇒ 一并冲掉 css/js —— 注入它必须红。"""
     conf = NGINX_CONF.read_text(encoding="utf-8")
     mutated = conf.replace(
-        "    location /w/ {\n",
-        "    types { application/javascript mjs; }\n    location /w/ {\n",
+        "    location /b/report/ {\n",
+        "    types { application/javascript mjs; }\n    location /b/report/ {\n",
         1,
     )
     assert mutated != conf, "变异注入未生效（自证失败 ⇒ 下面的红证是空断言）"
@@ -344,9 +344,9 @@ def test_red_proof_server_level_default_type_is_reported():
 
 
 def test_red_proof_js_location_not_covering_worker_src_is_reported():
-    """接线判据：location 前缀不再覆盖 `/w/src/**` ⇒ 红（判据绿但规则没覆盖）。"""
+    """接线判据：location 前缀不再覆盖 `/b/report/src/**` ⇒ 红（判据绿但规则没覆盖）。"""
     conf = NGINX_CONF.read_text(encoding="utf-8")
-    mutated = conf.replace("    location /w/ {\n", "    location /x/ {\n", 1)
+    mutated = conf.replace("    location /b/report/ {\n", "    location /x/ {\n", 1)
     assert mutated != conf, "变异注入未生效（自证失败 ⇒ 下面的红证是空断言）"
     problems = nginx_problems(mutated, worker_mjs_urls())
     assert any("覆盖范围内" in p for p in problems), f"location 不再覆盖 worker 模块脚本竟没判红：{problems}"
@@ -357,4 +357,4 @@ def test_control_comment_only_edit_does_not_turn_red():
     conf = NGINX_CONF.read_text(encoding="utf-8") + "\n# 只加一行注释（issue #6293 的对照读数）\n"
     assert nginx_problems(conf, worker_mjs_urls()) == []
     leg = _leg_text() + "\n# 只加一行注释（issue #6293 的对照读数）\n"
-    assert leg_problems("worker-h5-verify-served.sh", leg) == []
+    assert leg_problems("bmini-h5-verify-served.sh", leg) == []

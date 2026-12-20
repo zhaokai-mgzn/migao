@@ -176,7 +176,7 @@ export default function HumanAgentSessionsPage() {
   const [imageError, setImageError] = useState<string | null>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
   /**
-   * 「顾客信息」抽屉（issue #9606，用户口径：右侧信息默认隐藏，参考黄金策对话框那种按需展开的布局）。
+   * 「顾客信息」抽屉（issue #9606，用户口径：右侧信息默认隐藏，参考生意管家对话框那种按需展开的布局）。
    * 改前是常驻第三栏 `w-72`：1280–1500 宽下把中栏挤到 ~330px，会话头动作组只能 3+1 换行。
    * 现在默认不占位，点「顾客信息」以浮层展开（不挤压对话区），Esc / ✕ 关闭。
    */
@@ -2050,7 +2050,7 @@ export default function HumanAgentSessionsPage() {
           )}
         </div>
 
-        {/* 顾客与会话事实：**默认隐藏的浮层抽屉**（issue #9606；用户口径 = 参考黄金策对话框，
+        {/* 顾客与会话事实：**默认隐藏的浮层抽屉**（issue #9606；用户口径 = 参考生意管家对话框，
             按需展开、不常驻占位）。改前是 `hidden xl:flex w-72` 常驻第三栏，1280–1500 宽把中栏挤坏。 */}
         {(detail || aiSelectedId) && infoOpen && (
           <div className="flex w-80 shrink-0 flex-col py-2 pl-0 pr-2">

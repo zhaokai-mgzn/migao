@@ -115,7 +115,6 @@ public class ProductionService {
     public static final String REPLAYED_KEY = "replayed";
 
     /** 报工人姓名缺省文案（issue #4309）：与工人端报工明细 `log.worker_name || '未署名'` 同文案 */
-    private static final String UNSIGNED_WORKER = "未署名";
 
     private static final Map<String, String> ORDER_STATUS_LABELS = Map.of(
             OrderStatusTransitions.PENDING, "待付款",
@@ -728,7 +727,7 @@ public class ProductionService {
         List<ProductionWorkLog> logs = po == null
                 ? List.of()
                 : listWorkLogs(po.getId(), tenantId);
-        Map<String, List<String>> workers = po == null ? Map.of() : workersByOperation(logs);
+        Map<String, List<String>> workers = po == null ? Map.of() : ReportedWorkers.byOperation(logs);
         // 报工三态数量（issue #7140）：与 `worklog()` 读面的三键**同一口径**
         //（合格 = normal 的合格数；返工 / 报废 = 该笔报工数量）—— 只内存归集，不参与计价。
         Map<String, QtyByType> qtyByOp = qtyByOperation(logs);
@@ -780,9 +779,11 @@ public class ProductionService {
             view.put("position", ProductionOperationQueryService.displayPosition(
                     operationName, positionKindByName.get(operationName)));
             view.put("worker_name", StringUtils.hasText(log.getWorkerName())
-                    ? log.getWorkerName() : UNSIGNED_WORKER);
+                    ? log.getWorkerName() : ReportedWorkers.UNSIGNED_WORKER);
             view.put("qualified_qty", nz(log.getQualifiedQty()));
             view.put("work_type", log.getWorkType());
+            view.put("assigned_batch_no", log.getAssignedBatchNo());
+            view.put("actual_batch_no", log.getActualBatchNo());
             // 显式 ISO-8601（带秒）：`OffsetDateTime.toString()` 在秒为 0 时会**省略秒**
             // （`…T02:00Z`）⇒ 前端 `Date.parse` 与逐字断言都要处理两种形态。钉死格式更省事。
             view.put("created_at", log.getCreatedAt() == null
@@ -986,7 +987,7 @@ public class ProductionService {
     }
 
     /**
-     * 黄金策生产进度（冻结契约，并行包消费）：{order_no, status, status_text, progress_percent,
+     * 生意管家生产进度（冻结契约，并行包消费）：{order_no, status, status_text, progress_percent,
      * current_operation, pending_operations, total_operations, done_operations, expected_delivery_date}。
      * 无加工单/无实例时为「未开始」态而不是错误态（current_operation 为空串，交期为 null）。
      *
@@ -1048,7 +1049,7 @@ public class ProductionService {
     }
 
     /**
-     * 黄金策加工单「过程明细」（冻结契约，issue #4201）：{order_no, processing_order_no,
+     * 生意管家加工单「过程明细」（冻结契约，issue #4201）：{order_no, processing_order_no,
      * processing_status, operations:[...], work_logs:[...], totals:{...}}。
      *
      * <p>回答「下料（裁剪组）做到哪一步 / 谁报的 / 合格-返工-报废各多少」—— 用户裁定
@@ -1120,7 +1121,7 @@ public class ProductionService {
         }
         // 计件金额 = 与 /piecework 同一份聚合（不新造第二份计价口径）
         PieceworkTotals totals = aggregate(logs, instancesById::get, Map.of());
-        Map<String, List<String>> workers = workersByOperation(logs);
+        Map<String, List<String>> workers = ReportedWorkers.byOperation(logs);
 
         List<Map<String, Object>> operationRows = new ArrayList<>();
         for (ProcessingPositionOperation op : operations) {
@@ -1157,7 +1158,7 @@ public class ProductionService {
             row.put("position", ProductionOperationQueryService.displayPosition(
                     logRow.getOperationName(), positionKindByName.get(logRow.getOperationName())));
             row.put("worker_name", StringUtils.hasText(logRow.getWorkerName())
-                    ? logRow.getWorkerName() : UNSIGNED_WORKER);
+                    ? logRow.getWorkerName() : ReportedWorkers.UNSIGNED_WORKER);
             row.put("qty", nz(logRow.getQty()));
             row.put("qualified_qty", nz(logRow.getQualifiedQty()));
             row.put("work_type", logRow.getWorkType());
@@ -1326,7 +1327,7 @@ public class ProductionService {
         WorkerIdentity identity = workerIdentity != null
                 ? workerIdentity
                 : WorkerIdentity.fromClientBody(str(body.get("worker_id")), str(body.get("worker_name")));
-        return applyReport(order, po, op, qty, qualifiedQty, workType, identity, tenantId);
+        return applyReport(order, po, op, qty, qualifiedQty, workType, identity, tenantId, null, null);
     }
 
     /**
@@ -1359,7 +1360,7 @@ public class ProductionService {
                                                        Long tenantId) {
         ProcessingPositionOperation op = positionOperationMapper.selectById(operationId);
         if (op == null || !tenantId.equals(op.getTenantId())
-                || !Integer.valueOf(0).equals(op.getDeleted())
+                || !Integer.valueOf(0).equals(op.getDeleted()) || op.getVoidedAt() != null
                 || !processingOrderId.equals(op.getProcessingOrderId())) {
             throw BusinessException.notFound("工序");
         }
@@ -1427,8 +1428,20 @@ public class ProductionService {
         // 🔴 先校验再写：批次必填（422）发生在报工明细落库之前 —— 虽然同事务回滚也能保证干净，
         //    但先校验能让「没填批次」这种最常见的错**不白跑**一遍写路径。
         requireCuttingBatch(cuttingItem, cuttingBatchNo);
-        Map<String, Object> result = applyReport(order, po, op, qty, qualifiedQty, workType, identity, tenantId);
+        // 分配批次（issue #10137）：派工/自动分配写入快照的批次（与解析面 `batch_no` 同一条取值链）。
+        // 与工人确认的实际裁剪批次一起写进报工行 ⇒ 不一致时有结构化审计（允许不一致，但要留痕）。
+        String assignedBatchNo = null;
         if (cuttingItem != null) {
+            StockBatchConsumptionService.BatchAssignment assignment =
+                    batchAssignmentsOf(po, tenantId).get(cuttingItem.getId());
+            assignedBatchNo = assignment == null ? null : assignment.batchNo();
+        }
+        String actualBatchNo = cuttingItem == null ? null : ProductionService.str(cuttingBatchNo);
+        Map<String, Object> result = applyReport(order, po, op, qty, qualifiedQty, workType, identity, tenantId,
+                assignedBatchNo, actualBatchNo);
+        if (cuttingItem != null) {
+            result.put("assigned_batch_no", assignedBatchNo);
+            result.put("actual_batch_no", actualBatchNo);
             StockBatchConsumptionService.CuttingReportResult batch = stockBatchConsumptionService
                     .applyCuttingReport(tenantId, po.getProcessingOrderNo(), order.getOrderNo(),
                             op.getOrderItemId(), cuttingItem.getProductId(), cuttingItem.getSkuId(),
@@ -1454,7 +1467,7 @@ public class ProductionService {
         if (cuttingItem != null && !StringUtils.hasText(batchNo)) {
             throw new BusinessException(StockBatchConsumptionService.ERR_BATCH_REQUIRED,
                     "这道「" + OPERATION_CUTTING + "」要填这次裁的是哪一批（本次未记账）", 422,
-                    "请照卷上印的批次号填写（例如 PC-20261020-0007）；智能派单指定过批次的会预填，"
+                    "请照卷上印的批次号填写（例如 PC-20261020-0007）；批量派单指定过批次的会预填，"
                             + "按实际裁的那一卷改即可");
         }
     }
@@ -1535,7 +1548,7 @@ public class ProductionService {
      *   <li><b>有工人身份</b>（工人端发货 / 工人端质检）⇒ 走既有 {@link #applyReport} ——
      *       与扫码报工**同一份**记账口径（单价快照 / 完工时刻 / 报工身份 / 旁路账）⇒ 产生计件工资，
      *       记给该工人；</li>
-     *   <li><b>无工人身份</b>（商家/生产端发货、观星台员工录质检）⇒ 只推进工序
+     *   <li><b>无工人身份</b>（商家/生产端发货、生意管家员工录质检）⇒ 只推进工序
      *       （CAS + {@code done_at} + 加工单完工判定），**不写 {@code production_work_logs}、不计件**
      *       —— 「商家端不计件」是裁定，不是漏写。</li>
      * </ul>
@@ -1553,7 +1566,7 @@ public class ProductionService {
         }
         if (identity != null) {
             // 工人端：复用唯一记账口径（计件 / 身份 / 完工判定都在里面，不另写第二份）
-            applyReport(order, po, op, qty, qty, "normal", identity, tenantId);
+            applyReport(order, po, op, qty, qty, "normal", identity, tenantId, null, null);
             return 1;
         }
         // 商家/生产端：只推进工序，不产生任何报工与计件（裁定：商家端不计件）
@@ -1584,9 +1597,14 @@ public class ProductionService {
      * @param identity 身份来源**由调用方决定**（工人 session = 权威；无 session 的商家侧 = 显式
      *                 {@code fromClientBody} 降级）。非 null（调用方已兜底）。
      */
+    /**
+     * 报工明细落库（issue #10137 增补两个批次审计列）：{@code assignedBatchNo} = 分配批次，
+     * {@code actualBatchNo} = 实际裁剪批次；非裁剪工序两者都为 {@code null}。
+     */
     private Map<String, Object> applyReport(Order order, ProcessingOrder po, ProcessingPositionOperation op,
                                             BigDecimal qty, BigDecimal qualifiedQty, String workType,
-                                            WorkerIdentity identity, Long tenantId) {
+                                            WorkerIdentity identity, Long tenantId,
+                                            String assignedBatchNo, String actualBatchNo) {
         boolean advances = "normal".equals(workType) && qualifiedQty.signum() > 0;
 
         if (advances) {
@@ -1614,6 +1632,8 @@ public class ProductionService {
                 // 不能复用 ⇒ 只能显式标记。聚合据此**不按 0 计件**，并在报表上显式可见。
                 .priceState(op.getUnitPrice() == null ? PRICE_STATE_UNPRICED : PRICE_STATE_PRICED)
                 .workType(workType)
+                .assignedBatchNo(assignedBatchNo)
+                .actualBatchNo(actualBatchNo)
                 .workDate(businessClock.today())
                 .createdAt(OffsetDateTime.now())
                 .deleted(0)
@@ -1832,7 +1852,7 @@ public class ProductionService {
      *
      * <p>🔴 <b>不落报工、不计件</b>（与「不需要质检按钮」一致）：用户裁定质检默认合格 ⇒ 没有一位工人
      * 对这条完成动作负责，因此不写 {@code production_work_logs}、不产生计件金额。
-     * 观星台/质检员若照旧录「合格」判定，会走 {@code DocumentOperationLinkage#completeQualityOperation}
+     * 生意管家/质检员若照旧录「合格」判定，会走 {@code DocumentOperationLinkage#completeQualityOperation}
      * 的**既有**路径（那条路径有计件，本方法此时看到的已是做满行 ⇒ 幂等跳过）。</p>
      *
      * <p>只在 {@code done_qty < qty} 时推进；CAS（{@code advanceDoneQtyIfUnchanged}）兜并发
@@ -1951,14 +1971,14 @@ public class ProductionService {
                 new LambdaQueryWrapper<ProcessingPositionOperation>()
                         .in(ProcessingPositionOperation::getProcessingOrderId, poIds)
                         .eq(ProcessingPositionOperation::getTenantId, tenantId)
-                        .eq(ProcessingPositionOperation::getDeleted, 0))) {
+                        .eq(ProcessingPositionOperation::getDeleted, 0).isNull(ProcessingPositionOperation::getVoidedAt))) {
             opsByPo.computeIfAbsent(op.getProcessingOrderId(), k -> new ArrayList<>()).add(op);
         }
         Map<String, List<ProductionWorkLog>> logsByPo = new HashMap<>();
         for (ProductionWorkLog log : list(new LambdaQueryWrapper<ProductionWorkLog>()
                 .in(ProductionWorkLog::getProcessingOrderId, poIds)
                 .eq(ProductionWorkLog::getTenantId, tenantId)
-                .eq(ProductionWorkLog::getDeleted, 0)
+                .eq(ProductionWorkLog::getDeleted, 0).isNull(ProductionWorkLog::getVoidedAt)
                 .orderByAsc(ProductionWorkLog::getCreatedAt))) {
             logsByPo.computeIfAbsent(log.getProcessingOrderId(), k -> new ArrayList<>()).add(log);
         }
@@ -2030,7 +2050,7 @@ public class ProductionService {
         // 字符串列名（非 Lambda）：期间边界断言需要一个可被 Standalone 单测取 SQL 段的 wrapper
         QueryWrapper<ProductionWorkLog> wrapper = new QueryWrapper<ProductionWorkLog>()
                 .eq("tenant_id", tenantId)
-                .eq("deleted", 0)
+                .eq("deleted", 0).isNull("voided_at")
                 .ge("work_date", month.atDay(1))
                 .le("work_date", month.atEndOfMonth())
                 .orderByAsc("work_date");
@@ -2114,6 +2134,7 @@ public class ProductionService {
         // 未定价维度（issue #4696，P1）：未定价的报工**不进金额**（更不得按 0 计入），
         // 但数量必须被记下来 ⇒ 报表才能说清「哪道工序干了多少活、多少钱没算」。
         Map<String, BigDecimal> unpricedQty = new LinkedHashMap<>();
+        List<WorkerPieceworkLedgerSupport.Entry> entries = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
         for (ProductionWorkLog log : logs) {
             if (!"normal".equals(log.getWorkType())) {
@@ -2141,6 +2162,8 @@ public class ProductionService {
                     || (!hasSnapshot && op.getUnitPrice() == null);
             if (unpriced) {
                 unpricedQty.merge(operation, nz(log.getQualifiedQty()), BigDecimal::add);
+                entries.add(new WorkerPieceworkLedgerSupport.Entry(
+                        log, op, operation, true, null, nz(log.getQualifiedQty())));
                 continue;
             }
             BigDecimal unitPrice = hasSnapshot ? log.getUnitPrice() : op.getUnitPrice();
@@ -2153,6 +2176,8 @@ public class ProductionService {
             BigDecimal amount = money(nz(log.getQualifiedQty())
                     .multiply(nz(unitPrice))
                     .multiply(factor));
+            entries.add(new WorkerPieceworkLedgerSupport.Entry(
+                    log, op, operation, false, amount, nz(log.getQualifiedQty())));
             String worker = StringUtils.hasText(log.getWorkerName()) ? log.getWorkerName() : "未分配";
             // 部位维度：实例的 position_name（展示名）；无实例 ⇒ 「未知部位」（不猜、不跳过）
             String position = op == null || !StringUtils.hasText(op.getPositionName())
@@ -2173,7 +2198,7 @@ public class ProductionService {
             total = total.add(amount);
         }
         return new PieceworkTotals(total, workerAmount, workerQty, operationAmount, operationQty,
-                positionAmount, positionQty, setAmount, setQty, unpricedQty);
+                positionAmount, positionQty, setAmount, setQty, unpricedQty, entries);
     }
 
     /** 定位不到套时的占位（与「未知部位」同族：**不猜、不跳过** —— 跳过会让下钻合计 ≠ 总额）。 */
@@ -2272,7 +2297,9 @@ public class ProductionService {
                                    Map<String, BigDecimal> setAmount,
                                    Map<String, BigDecimal> setQty,
                                    /** 未定价工序 → 合格数量合计（issue #4696：**不进**任何金额维度）。 */
-                                   Map<String, BigDecimal> unpricedQty) {
+                                   Map<String, BigDecimal> unpricedQty,
+                                   /** 逐笔投影（issue #10162）：计价结果与合计同一遍算出。 */
+                                   List<WorkerPieceworkLedgerSupport.Entry> entries) {
     }
 
     /**
@@ -2388,7 +2415,7 @@ public class ProductionService {
                 // 取到 SQL 段（Lambda 列引用需要 MyBatis-Plus 的 lambda cache，纯单测里取不到）。
                 new QueryWrapper<ProcessingPositionOperation>()
                         .eq("tenant_id", tenantId)
-                        .eq("deleted", 0)
+                        .eq("deleted", 0).isNull("voided_at")
                         .in("processing_order_id", processingOrderIds));
         Map<String, ProcessingPositionOperation> byId = new HashMap<>();
         if (rows != null) {
@@ -2411,7 +2438,7 @@ public class ProductionService {
     }
 
     /**
-     * 工人计件（黄金策查询，冻结契约）：{worker_name, period, total, details:[{operation, qty, amount}]}。
+     * 工人计件（生意管家查询，冻结契约）：{worker_name, period, total, details:[{operation, qty, amount}]}。
      * period=YYYY-MM 时按 work_date 当月首末（含端点）过滤；返工/报废不计件。
      */
     public Map<String, Object> workerPiecework(String workerName, String period, Long tenantId) {
@@ -2423,7 +2450,7 @@ public class ProductionService {
         QueryWrapper<ProductionWorkLog> wrapper = new QueryWrapper<ProductionWorkLog>()
                 .eq("tenant_id", tenantId)
                 .eq("worker_name", workerName.trim())
-                .eq("deleted", 0)
+                .eq("deleted", 0).isNull("voided_at")
                 .orderByAsc("work_date");
         if (month != null) {
             wrapper.ge("work_date", month.atDay(1))
@@ -2437,7 +2464,7 @@ public class ProductionService {
         Map<String, String> positionKindByName = new HashMap<>();
         PieceworkTotals totals = aggregate(list(wrapper), operationId -> {
             ProcessingPositionOperation op = positionOperationMapper.selectById(operationId);
-            if (op != null && StringUtils.hasText(op.getOperationName())
+            if (op != null && op.getVoidedAt() == null && StringUtils.hasText(op.getOperationName())
                     && StringUtils.hasText(op.getPositionKind())) {
                 positionKindByName.putIfAbsent(op.getOperationName(), op.getPositionKind());
             }
@@ -2470,9 +2497,9 @@ public class ProductionService {
      * 指定「看谁的计件」（请求里带 {@code worker_id} 不改变结果，判据见
      * {@code WorkerPieceworkControllerTest}）。</p>
      *
-     * <p><b>期间</b>：半开区间 {@code [月初 00:00, 次月初 00:00)}，按报工时间（{@code work_date}）归月；
-     * 月度算术全部在服务端（{@code prev_period} / {@code next_period} / {@code can_prev} / {@code can_next}
-     * 一并下发）⇒ 端侧不做月份边界计算。</p>
+     * <p><b>期间</b>：半开区间（按 {@code work_date}）；月度算术全部在服务端
+     * （{@code prev_period} / {@code next_period} / {@code can_prev} / {@code can_next} 一并下发）
+     * ⇒ 端侧不做月份边界计算。</p>
      *
      * <p><b>未定价</b>（issue #4696）：{@code unit_price IS NULL} 的行由 {@link #aggregate} 记进
      * {@code unpricedQty}（**绝不**按 0 计入金额）⇒ 本面原样透出「N 道未定价（未计入合计）」，
@@ -2480,53 +2507,46 @@ public class ProductionService {
      *
      * @param workerId   当前工人 id（**只能**来自工人会话）
      * @param workerName 当前工人姓名（仅用于回显与溯源，不参与过滤）
-     * @param period     {@code YYYY-MM}；{@code null} = 业务当前自然月（Asia/Shanghai）
+     * @param period     {@code YYYY-MM}；{@code null} = 按 {@code range}（缺省本月）；显式月份优先于 range
+     * @param range      {@code today} / {@code this_month} / {@code last_month}；空 = 本月
      */
     public Map<String, Object> workerPieceworkLedger(String workerId, String workerName, String period,
-                                                    Long tenantId) {
+                                                    String range, Long tenantId) {
         if (!StringUtils.hasText(workerId)) {
             // 工人路径上身份只有一个来源（session）—— 调用方已 401，这里是不可达的兜底
             throw BusinessException.validationError("worker_id 不能为空");
         }
-        YearMonth current = YearMonth.from(businessClock.today());
-        YearMonth month = StringUtils.hasText(period) ? parsePeriod(period, true) : current;
-        if (month.isAfter(current)) {
-            throw BusinessException.validationError("period 不得晚于当前月份（" + current + "）");
-        }
-
-        // 半开区间 [月初, 次月初)：与期间报表的「当月首末（含端点）」在 LocalDate 列上等价，
+        WorkerPieceworkLedgerSupport.Window window = WorkerPieceworkLedgerSupport.window(period, range, businessClock.today(), p -> parsePeriod(p, true));
+        // 半开区间 [from, toExclusive)：与期间报表的「当月首末（含端点）」在 LocalDate 列上等价，
         // 用半开写法把口径写死在 SQL 里（避免以后 work_date 变时间戳时静默变成开区间）。
-        YearMonth next = month.plusMonths(1);
         QueryWrapper<ProductionWorkLog> wrapper = new QueryWrapper<ProductionWorkLog>()
                 .eq("tenant_id", tenantId)
-                .eq("deleted", 0)
+                .eq("deleted", 0).isNull("voided_at")
                 // 🔴 归属只认**会话带给报工行**的 worker_id（报工那一刻由服务端固化）：
                 // 按 worker_name 兜底会把同名的**另一个人**的计件读给这位工人（他人计件不可见 ⇒ 红）。
                 .eq("worker_id", workerId)
-                .ge("work_date", month.atDay(1))
-                .lt("work_date", next.atDay(1))
-                .orderByAsc("work_date");
+                .ge("work_date", window.from())
+                .lt("work_date", window.toExclusive())
+                .orderByAsc("work_date")
+                .orderByAsc("created_at");
 
         List<ProductionWorkLog> logs = list(wrapper);
         Map<String, ProcessingPositionOperation> instancesById =
                 activeOperationsById(tenantId, processingOrderIdsOf(logs));
-        PieceworkTotals totals = aggregate(logs, instancesById::get,
-                windowGroupKeyByItemId(logs, instancesById, tenantId));
-
+        Map<String, String> windowGroup = windowGroupKeyByItemId(logs, instancesById, tenantId);
+        PieceworkTotals totals = aggregate(logs, instancesById::get, windowGroup);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("worker_name", workerName == null ? null : workerName);
-        result.put("period", month.toString());
+        WorkerPieceworkLedgerSupport.putWindow(result, window);
         result.put("amount_total", money(totals.total()));
         result.put("qty_total", nz(totals.workerQty().get(workerName)));
-        // 逐笔 = 「按工序」明细行（与商家端**同一份**读时派生：逻辑名 + 部位 + 数量 + 金额）
+        result.put("qty_by_unit", WorkerPieceworkLedgerSupport.qtyByUnit(totals.entries()));
+        result.put("records", WorkerPieceworkLedgerSupport.records(totals.entries(),
+                processingOrderIdsOf(logs), tenantId, processingOrderMapper, orderMapper));
         result.put("lines", operationPieceworkRows(totals.operationAmount(), totals.operationQty(),
                 positionKindByOperationName(instancesById.values())));
         result.put("unpriced", unpricedBlock(totals.unpricedQty()));
-        // 期间可切（默认当前自然月，可切上月）—— 月度算术只在服务端一处
-        result.put("prev_period", month.minusMonths(1).toString());
-        result.put("next_period", month.isBefore(current) ? next.toString() : null);
-        result.put("can_prev", true);
-        result.put("can_next", month.isBefore(current));
+        WorkerPieceworkLedgerSupport.putNavigation(result, window);
         return result;
     }
 
@@ -2634,7 +2654,7 @@ public class ProductionService {
                 new LambdaQueryWrapper<ProcessingPositionOperation>()
                         .eq(ProcessingPositionOperation::getProcessingOrderId, processingOrderId)
                         .eq(ProcessingPositionOperation::getTenantId, tenantId)
-                        .eq(ProcessingPositionOperation::getDeleted, 0)
+                        .eq(ProcessingPositionOperation::getDeleted, 0).isNull(ProcessingPositionOperation::getVoidedAt)
                         .orderByAsc(ProcessingPositionOperation::getPositionName)
                         .orderByAsc(ProcessingPositionOperation::getId));
         return operations == null ? List.of() : operations;
@@ -2644,7 +2664,7 @@ public class ProductionService {
         return list(new LambdaQueryWrapper<ProductionWorkLog>()
                 .eq(ProductionWorkLog::getProcessingOrderId, processingOrderId)
                 .eq(ProductionWorkLog::getTenantId, tenantId)
-                .eq(ProductionWorkLog::getDeleted, 0)
+                .eq(ProductionWorkLog::getDeleted, 0).isNull(ProductionWorkLog::getVoidedAt)
                 .orderByAsc(ProductionWorkLog::getCreatedAt));
     }
 
@@ -2783,28 +2803,9 @@ public class ProductionService {
         return base + "/s/" + code;
     }
 
-    /**
-     * 报工人（issue #4309）：工序实例 → 报过工的人。
-     *
-     * <p>只取 {@code work_type='normal'}（与「已完成数量 / 计件」同源：返工/报废既不推进进度
-     * 也不计件，混进来会让相邻两列不同口径）；按**首次报工时间**升序去重 —— {@link #listWorkLogs}
-     * 已按 {@code created_at} 升序，故按遇到顺序去重即为首次报工序；{@code worker_name} 空/blank
-     * 统一「未署名」（与工人端报工明细同文案）。无 normal 报工 ⇒ 空数组（前端渲染「—」）。
-     */
-    private Map<String, List<String>> workersByOperation(List<ProductionWorkLog> logs) {
-        Map<String, LinkedHashSet<String>> grouped = new HashMap<>();
-        for (ProductionWorkLog log : logs) {
-            if (!"normal".equals(log.getWorkType()) || log.getOperationId() == null) {
-                continue;
-            }
-            String name = StringUtils.hasText(log.getWorkerName())
-                    ? log.getWorkerName().trim()
-                    : UNSIGNED_WORKER;
-            grouped.computeIfAbsent(log.getOperationId(), k -> new LinkedHashSet<>()).add(name);
-        }
-        Map<String, List<String>> result = new HashMap<>();
-        grouped.forEach((operationId, names) -> result.put(operationId, List.copyOf(names)));
-        return result;
+    /** 报工记录（issue #10247）：指定加工单的活跃报工流水（created_at 升序）；报工人/报工时间同一批行。 */
+    public List<ProductionWorkLog> workLogsOf(String processingOrderId, Long tenantId) {
+        return listWorkLogs(processingOrderId, tenantId);
     }
 
     /**
@@ -2871,7 +2872,7 @@ public class ProductionService {
         view.put("done_qty", nz(op.getDoneQty()));
         // 报工三态数量（issue #7140，**只加不改**）：合格 / 返工 / 报废。
         // 🔴 返工 / 报废**既不推进进度也不计件**（既有口径，一字未改）—— 但它们是**质量读数**：
-        // 此前只有米宝答得出（agent 的 worklog 读面），商家在观星台的生产明细上**看不到**。
+        // 此前只有米宝答得出（agent 的 worklog 读面），商家在生意管家的生产明细上**看不到**。
         // 缺报工 ⇒ 0（「没有这一笔」是真事实，与本面 `done_qty` 的既有读法一致）。
         view.put("qualified_qty", qty == null ? BigDecimal.ZERO : qty.qualified);
         view.put("rework_qty", qty == null ? BigDecimal.ZERO : qty.rework);

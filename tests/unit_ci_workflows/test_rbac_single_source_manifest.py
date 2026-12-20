@@ -107,7 +107,8 @@ LEDGER_CEILINGS = {
     # issue #9893（2026-12-15 人类裁定 B）：客服补 `order:update`（确认收款 = 客服本职）
     # ⇒ 该码**此前没有 census 条目** ⇒ census 新增一条（22 → 23）。同样是**显式放宽**：
     # 增长原因是「确实发生了一次人已批准的新增授权」（只客服一个岗位；运营在本基线里本来就有该码）。
-    "AUTHORIZATION_CENSUS": 23,
+    # RBAC v2（issue #10023）：订单两态码 order:view / order:manage 两条新授权 ⇒ 23 → 25。
+    "AUTHORIZATION_CENSUS": 34,  # RBAC v2（#10023）：其余模块两态码 10 条新授权 census ⇒ 25 → 34（employee:manage 无人默认，未登记）
     # issue #5980（2026-10-02）：`AdminRoleController` 的三条读端点补了 `@RequirePermission`
     # （`/roles`·`/roles/{id}` → `system:view`；`/roles/all` → `employee:list`）⇒ 未注解端点
     # 台账从 21 条**缩短**到 18 条。**这不是放宽而是收窄**（只许缩短的台账自然下落）——
@@ -424,7 +425,7 @@ UNCOVERED_FACES: tuple[dict[str, str], ...] = (
         "issue": "#5699",
     },
     {
-        "face": "frontend/worker-h5/**",
+        "face": "frontend/bmini-app/report-h5/**",
         "reason": "裁定 13（不重写工人端）；工人端不走 /api/admin/** ⇒ 不在本设计的四类事实内（设计 §2.9）",
         "owner": "裁定 13",
         "issue": "#5699",

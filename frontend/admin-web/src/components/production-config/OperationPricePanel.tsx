@@ -178,7 +178,7 @@ export function OperationPricePanel({
   const op = store ?? own
 
   const {
-    catalogError, matrixError, rulesError, loading, error, load,
+    catalogError, matrixError, rules, rulesError, loading, error, load,
     search, setSearch,
     cellEditing, setCellEditing, cellDraft, setCellDraft, cellBusy, cellReasons, setCellReasons,
     manageOp, openWorkshops, setOpenWorkshops, editingVariantId, setEditingVariantId,
@@ -223,6 +223,11 @@ export function OperationPricePanel({
     row.cell != null && row.cell.variant_operation_id == null && entryOf(row) == null
   const isUnpriced = (row: MatrixRow) =>
     row.cell != null && row.cell.unit_price == null && !isDisabled(row.operation)
+  /**
+   * 抽屉当前这道工序是**残留状态**（已不在工序库、只剩单价行，issue #9830 / #10161）。
+   * 底部「删除」在这个状态下直接执行残留清理（没有工序可删，不应禁用成死按钮）。
+   */
+  const residualManaged = manageVariants.length === 0 && manageOpEntry == null && manageOpCells.length > 0
   const counts = {
     unpriced: operationsRows.filter(isUnpriced).length,
     disabled: operationsRows.filter((r) => isDisabled(r.operation)).length,
@@ -387,13 +392,14 @@ export function OperationPricePanel({
                       <th className="py-2 pr-4 font-medium whitespace-nowrap">工序</th>
                       <th className="py-2 pr-4 font-medium whitespace-nowrap">单价</th>
                       <th className="py-2 pr-4 font-medium whitespace-nowrap">单位</th>
+                      <th className="py-2 pr-4 font-medium whitespace-nowrap">适用条件</th>
                       <th className="py-2 pr-4 font-medium whitespace-nowrap">操作</th>
                     </tr>
                   </thead>
                   {shownGroups.map((g) => (
                     <tbody key={g.group || '__ungrouped__'} data-testid={`matrix-workshop-${g.group || '未分组'}`}>
                       <tr className="border-b border-neutral-100 bg-neutral-50/60">
-                        <td colSpan={3} className="py-1.5 pr-4">
+                        <td colSpan={5} className="py-1.5 pr-4">
                           <button
                             type="button"
                             aria-expanded={openWorkshops[g.group || '__ungrouped__'] !== false}
@@ -493,6 +499,28 @@ export function OperationPricePanel({
                                   {units.length === 0 ? '—' : metaText(units)}
                                 </span>
                               </td>
+                              <td className="py-2.5 pr-4 align-top" data-testid={`matrix-conditions-${row.operation}`}>
+                                {rulesError ? (
+                                  <span className="text-xs text-red-600" title={rulesError}>
+                                    适用条件读取失败
+                                  </span>
+                                ) : (
+                                  (() => {
+                                    const conditions = rules.filter((r) => r.operation === row.operation)
+                                    return conditions.length === 0 ? (
+                                      <span className="text-xs text-neutral-400">无附加条件</span>
+                                    ) : (
+                                      <ul className="space-y-0.5 text-xs text-neutral-600">
+                                        {conditions.map((r) => (
+                                          <li key={r.id} data-testid={`matrix-condition-${row.operation}-${r.id}`}>
+                                            {op.conditionTextOf(r)}
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    )
+                                  })()
+                                )}
+                              </td>
                               <td className="py-2.5 pr-4 align-top">
                                 <button
                                   type="button"
@@ -555,8 +583,9 @@ export function OperationPricePanel({
               size="sm"
               variant="secondary"
               data-testid="operations-manage-delete"
-              disabled={variantBusy || !manageTargetOp}
-              onClick={openDeleteOpByName}
+              disabled={variantBusy || (!manageTargetOp && !residualManaged)}
+              onClick={residualManaged ? () => void removeOrphanCell(manageOpCells[0]) : openDeleteOpByName}
+              title={residualManaged ? '删除这道工序残留的单价行' : undefined}
             >
               删除
             </Button>
@@ -605,7 +634,7 @@ export function OperationPricePanel({
           )}
           {manageVariants.length === 0 ? (
             <div className="py-4 text-center" data-testid="operations-manage-empty">
-              {manageOpEntry == null && manageOpCells.length > 0 ? (
+              {residualManaged ? (
                 /* 两种「没有变体」要分开说（issue #9830）：工序已删、只剩单价行 ≠ 工序在库里但没价目行 */
                 <>
                   <p className="text-sm text-neutral-600" data-testid="operations-manage-residual">

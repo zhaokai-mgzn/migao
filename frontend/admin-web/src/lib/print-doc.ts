@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { peekPaymentQrcodes } from './use-payment-qrcodes'
 import { printPageBoxMm, type PrintMediaId } from './print-media'
 // 纸面标题按**作业单两型**给名（issue #7891）：真值在 `processing-order.ts`（只 import 类型 ⇒ 无循环）
@@ -123,8 +123,11 @@ export interface PrintDocController {
   printTarget: PrintTarget | null
   /** 预览层当前展示的单据；`null` = 预览层关闭 */
   previewTarget: PrintTarget | null
-  /** 点「打印」：置位目标 → **提交之后**才开印 */
-  requestPrint: (target: PrintTarget) => void
+  /**
+   * 点「打印」：置位目标 → **提交之后**才开印。
+   * 返回的 Promise 在 `window.print()` 真正被调用后 resolve（自动连续出纸按它排先后，issue #10239）。
+   */
+  requestPrint: (target: PrintTarget) => Promise<void>
   /** 点「预览」：置位目标 + 打开纸面自检层 */
   openPreview: (target: PrintTarget) => void
   /**
@@ -147,6 +150,8 @@ export function usePrintDoc(singleDocTarget?: PrintTarget): PrintDocController {
   const [previewTarget, setPreviewTarget] = useState<PrintTarget | null>(null)
   // 用**递增计数**而不是布尔：连点两次「打印」同一份单据时，effect 也必须再跑一次
   const [printNonce, setPrintNonce] = useState(0)
+  // `requestPrint` 的等待者：`window.print()` 真正被调用后一起 resolve（issue #10239）
+  const printResolvers = useRef<Array<() => void>>([])
 
   /**
    * 缺省目标**跟着数据变**（issue #7891）：加工单生产页的缺省纸是「洗水唛」，但面料单
@@ -167,8 +172,14 @@ export function usePrintDoc(singleDocTarget?: PrintTarget): PrintDocController {
     if (printNonce === 0) return
     // 没有异步素材在飞（发货单 / 洗水唛 / 没人要收款码的页面）⇒ **同步开印**，
     // 与 #5914 的行为一字不差（也保住既有判据的「同一段同步代码」读数）。
+    const flushPrintResolvers = () => {
+      const resolvers = printResolvers.current
+      printResolvers.current = []
+      resolvers.forEach((resolve) => resolve())
+    }
     if (!peekPaymentQrcodes()) {
       window.print()
+      flushPrintResolvers()
       return
     }
     let cancelled = false
@@ -179,7 +190,10 @@ export function usePrintDoc(singleDocTarget?: PrintTarget): PrintDocController {
       await waitForPendingPrintAssets()
       // 再让一帧：等 React 把取回来的码提交进 DOM（提交发生在 Promise 回调之后）
       await afterNextPaint()
-      if (!cancelled) window.print()
+      if (!cancelled) {
+        window.print()
+        flushPrintResolvers()
+      }
     })()
     return () => {
       cancelled = true
@@ -188,7 +202,11 @@ export function usePrintDoc(singleDocTarget?: PrintTarget): PrintDocController {
 
   const requestPrint = useCallback((target: PrintTarget) => {
     setPrintTarget(target)
+    const printed = new Promise<void>((resolve) => {
+      printResolvers.current.push(resolve)
+    })
     setPrintNonce((nonce) => nonce + 1)
+    return printed
   }, [])
 
   const openPreview = useCallback((target: PrintTarget) => {
@@ -221,13 +239,13 @@ export interface PrintBatchController {
   candidates: readonly PrintTarget[]
   /** 已勾选的单据（顺序 = 出纸顺序） */
   selected: PrintTarget[]
-  /** 逐张引导：当前第几张（0-based） */
+  /** 本次联合打印进行到第几张（0-based） */
   index: number
-  /** 当前这一张是否已经出过纸（出纸后主按钮变「下一张」） */
+  /** 当前这一张是否已经出过纸（出纸成功后调用方自动推进到下一张） */
   fired: boolean
   /** 本次联合打印的批次号（未开始 ⇒ `null`；写打印流水用） */
   batchId: string | null
-  /** 逐张引导时当前这份纸；`null` ⇒ 没在引导 */
+  /** 联合打印进行中当前这份纸；`null` ⇒ 没在联合打印 */
   current: PrintTarget | null
   /** 打开勾选面板；`preferred` = 当前正在看的那一份（默认勾它，缺省勾第一份） */
   openPanel: (preferred?: PrintTarget) => void
@@ -236,7 +254,7 @@ export interface PrintBatchController {
   /** 全选 / 全不选（当前全选 ⇒ 清空） */
   toggleAll: () => void
   start: () => void
-  /** 出纸后立刻记一笔（**不改阶段**，主按钮仍停在「下一张」） */
+  /** 出纸成功后立刻记一笔（**不改阶段**；调用方随即 `next()` 自动进下一张） */
   markFired: () => void
   /** 前进到下一张；最后一张 ⇒ 直接收尾 */
   next: () => void
@@ -246,14 +264,13 @@ export interface PrintBatchController {
 /**
  * 联合打印的状态机（**只做状态**，不碰 `window.print()` —— 开印仍由 `usePrintDoc` 的唯一入口负责）。
  *
- * ## 为什么是「逐张引导」而不是「连打 N 张」
+ * ## 一次勾选 → 自动连续出完（issue #10239；取代 #7902 的「出纸后手点下一张」）
  *
- * ① 浏览器**不保证** `window.print()` 会阻塞到出纸完成（`afterprint` 的时机在各驱动上不同），
- *    自动连打会在真机上变成「点了没反应」或「一次弹 N 个对话框」；
- * ② 四份单据的纸型不同（241×140 三联纸 / A4 / 50×150 标签）——**每份都要换纸/换驱动设置**，
- *    物理上就必须一张一张来；
- * ③ 商家要能中途停（少打一张标签纸 = 少浪费一张耗材）。
- * ⇒ 主按钮 = 「打印这一张」，出纸后变「下一张」，进度与顺序在屏上一直可见。
+ * ① 出纸成功一张 ⇒ 调用方 `markFired()` 后立即 `next()`，整批按顺序自动出完；
+ * ② `window.print()` 的先后由 `requestPrint` 返回的 Promise 保证（真调用后才轮到下一张）；
+ * ③ 某张失败 ⇒ 不 `markFired()`、停在当张可重试，**不自动跳过**；
+ * ④ 商家随时可「结束」（少打一张标签纸 = 少浪费一张耗材）。
+ * ⇒ 主按钮只在失败重试时出现（「打印这一张」）；进度与顺序在屏上一直可见。
  *
  * @param candidates 本次可联合打印的单据（页面给；顺序 = 出纸顺序）。集合变小（如作业单被取消）时，
  *   已勾选但不再可打印的项会被**静默剔除** —— 宁可少打一张，也不打一张数据已经没有的纸。

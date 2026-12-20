@@ -354,6 +354,14 @@ describe('washLabelPleats — 褶法 = 是否韩褶公式 + 折数（一个字�
     ).toBe('倍数法')
   })
 
+  it('订单侧 processingInfo 键名（`formulaText` + `pleat_count`）同样判得出（issue #10166）', () => {
+    const orderInfo = { formulaText: '韩褶公式：窗宽×褶倍−余量…', pleat_count: 52 }
+    expect(washLabelPleats(orderInfo as unknown as ProcessingOrderItem)).toBe('韩褶公式 52折')
+    expect(
+      washLabelPleats({ formulaText: '褶倍数公式：…', pleat_count: 12 } as unknown as ProcessingOrderItem),
+    ).toBe('倍数法')
+  })
+
   it('两样都判不出 / 无 item ⇒ 空串（该行不印：不猜「没采用」也不猜「采用了」）', () => {
     expect(washLabelPleats(null)).toBe('')
     expect(washLabelPleats(undefined)).toBe('')

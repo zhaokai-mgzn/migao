@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+  <defs>
+    <linearGradient id="ai-bg" x1="10" y1="6" x2="70" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6a84ac" />
+      <stop offset="0.55" stop-color="#48618f" />
+      <stop offset="1" stop-color="#2e3d5c" />
+    </linearGradient>
+    <linearGradient id="ai-face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" />
+      <stop offset="1" stop-color="#e6edf7" />
+    </linearGradient>
+    <linearGradient id="ai-visor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#232e46" />
+      <stop offset="1" stop-color="#191f31" />
+    </linearGradient>
+    <clipPath id="ai-clip">
+      <circle cx="40" cy="40" r="40" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#ai-clip)">
+    <circle cx="40" cy="40" r="40" fill="url(#ai-bg)" />
+    <ellipse cx="26" cy="12" rx="22" ry="9" fill="#ffffff" opacity="0.12" transform="rotate(-18 26 12)" />
+  </g>
+  <circle cx="40" cy="40" r="38" fill="none" stroke="#ffffff" stroke-opacity="0.32" stroke-width="2" />
+  <path d="M40 28V18" stroke="#dbe4f2" stroke-width="4" stroke-linecap="round" />
+  <circle cx="40" cy="13" r="5" fill="#f6d27a" />
+  <circle cx="38.5" cy="11.5" r="1.6" fill="#ffffff" opacity="0.9" />
+  <rect x="9" y="36" width="9" height="18" rx="4.5" fill="#8ba4c7" />
+  <rect x="62" y="36" width="9" height="18" rx="4.5" fill="#8ba4c7" />
+  <rect x="15" y="26" width="50" height="40" rx="18" fill="url(#ai-face)" />
+  <rect x="21" y="35" width="38" height="22" rx="11" fill="url(#ai-visor)" />
+  <circle cx="32" cy="44.5" r="5" fill="#f6d27a" />
+  <circle cx="30.5" cy="43" r="1.8" fill="#ffffff" />
+  <circle cx="48" cy="44.5" r="5" fill="#f6d27a" />
+  <circle cx="46.5" cy="43" r="1.8" fill="#ffffff" />
+  <path d="M36 50.5 Q40 54 44 50.5" stroke="#f6d27a" stroke-width="2.4" fill="none" stroke-linecap="round" />
+</svg>

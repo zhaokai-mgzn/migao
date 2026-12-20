@@ -467,8 +467,10 @@ def _iter_menu_controller(text: str):
 
 def _iter_menu_auth(text: str):
     """`AuthService.buildMenusByPermissions`：`permissions.contains("code")` + `menuItem(key, name, path)`。"""
+    # RBAC v2（#10023）：条件可以是 `permissions.contains("order:view") || permissions.contains("order:list")`
+    # （新码 + 旧码兼容）⇒ 允许 `|| permissions.contains("...")` 链，取**第一个**码为节点码。
     pattern = re.compile(
-        r'permissions\.contains\("([^"]+)"\)\)\s*\{\s*\n\s*\w+\.add\(\s*menuItem\("([^"]+)",\s*"([^"]+)"'
+        r'permissions\.contains\("([^"]+)"\)(?:\s*\|\|\s*permissions\.contains\("[^"]+"\))*\)\s*\{\s*\n\s*\w+\.add\(\s*menuItem\("([^"]+)",\s*"([^"]+)"'
     )
     for m in pattern.finditer(text):
         yield m.group(3), m.group(1)
@@ -869,28 +871,31 @@ TOOL_MENU_NODE: dict[str, str] = {
 #: 该菜单**页**允许的写码（判据 3 的「写工具可持页内写码」口径）：
 #: 页面读码 → 从该页发起的写动作所用的码。
 PAGE_WRITE_CODES: dict[str, frozenset[str]] = {
-    "product:list": frozenset({"product:create", "product:category"}),
+    "product:list": frozenset({"product:create", "product:category", "product:manage", "product:view"}),
+    "product:view": frozenset({"product:manage", "product:create", "product:category", "product:list", "product:category:view"}),
     # issue #5246 第二批（用户裁定本轮一并收口）：订单/客户/财务/会话四域**拆出真写码** ——
     # 此前写动作挂在读码上（只读持有者因此拿到写能力）。写码**没有菜单节点**（按钮级），
     # 故在此登记「它属于哪个页」；判据 4 会按所属页的读码反查岗位可见性。
-    "order:list": frozenset({"order:refund", "order:detail", "order:update", "order:create"}),
-    "after_sales:view": frozenset({"order:refund"}),
-    "customer:view": frozenset({"customer:create"}),
-    "finance:view": frozenset({"finance:create"}),
-    "agent:session": frozenset({"agent:session:manage"}),
+    "order:view": frozenset({"order:manage", "order:refund", "order:update", "order:create", "order:list"}),  # RBAC v2（#10023）：含旧码 order:list（工具过渡期仍声明它）
+    "after_sales:view": frozenset({"after_sales:manage", "order:refund"}),
+    "customer:view": frozenset({"customer:manage", "customer:create"}),
+    "finance:view": frozenset({"finance:manage", "finance:create"}),
+    "agent:session": frozenset({"agent:session:manage", "agent:session:view"}),
+    "agent:session:view": frozenset({"agent:session:manage", "agent:session"}),
     # issue #5291：生产域新增**读**码 `production:view` ⇒ 本键由 `processing:manage` 改名而来
     #（节点的读码变了，页内写码不变）：该页发起的写动作仍用 `processing:manage`（加工项 CRUD）
     # 与 `processing:update`（生成/改加工单）。
-    "production:view": frozenset({"processing:manage", "processing:update", "system:manage"}),
+    "production:view": frozenset({"processing:manage", "processing:update", "system:manage", "production:manage", "production:execute", "production:inspect"}),
     # 🔴 2026-10-09（issue #6580）：`system:manage` 并入本页写码 —— 合并后「企业基础设置」
     # （`/settings`）页内的**经营域**（企业信息 / AI 客服 / 工人端页面 / 通知设置）由该码把守，
     # 而页面 `gate` = 菜单节点码 = `production:view`（真实配置者 operator / product_manager 持它）。
     # ⇒ 「页内写码」这一栏必须显式登记该码：否则承载经营域的只读工具（如 `settings_manage`）
     # 会因「声明的码既不是任何菜单节点码、也不在 PAGE_WRITE_CODES 里」被判红。
     # ⚠️ 本键**不放宽**判据 4/5：`system:manage` 的持有者仍只有 admin（恒 `*`）⇒ 不新增任何可见面。
-    "employee:list": frozenset({"employee:create"}),
+    "employee:list": frozenset({"employee:create", "employee:view", "employee:manage"}),
+    "employee:view": frozenset({"employee:manage", "employee:create", "employee:list"}),
     "knowledge:view": frozenset({"knowledge:manage"}),
-    "inbound:view": frozenset({"inbound:create"}),
+    "inbound:view": frozenset({"inbound:manage", "inbound:create"}),
 }
 
 #: 页内**读**码（判据 3/4 的第三个落点，issue #5291）：某个**只读子面**没有独立侧边栏节点
@@ -903,6 +908,7 @@ PAGE_READ_CODES: dict[str, frozenset[str]] = {
     # 商品分类读码：`CategoryController.getCategoryTree` + 只读工具 `category_manage`
     # （分类管理没有独立侧边栏入口 ⇒ 归属「商品列表」页）。
     "product:list": frozenset({"product:category:view"}),
+    "product:view": frozenset({"product:category:view"}),
 }
 
 #: 纯本地工具（**无任何 admin-api HTTP 调用点** ⇒ 没有可对账的端点码）。
@@ -962,6 +968,8 @@ READ_WRITE_EXCEPTIONS_CEILING = 0
 #:   `code`（工具声明的码）· `diverges`（与声明码不同的端点路径，定界）· `live`（那些端点**现取**的
 #:   生效码，逐值冻结 ⇒ 端点侧一改就红）· `why`（为什么现在不动）· `where`（去向）。
 CODE_DIVERGENCE_EXCEPTIONS: dict[str, dict[str, object]] = {
+    # RBAC v2（#10023）P1c：菜单/端点先切 order:view，工具仍声明旧码 order:list —— 工具权限是 any，
+    # 旧码用户照旧可用；新码用户要等 P4 翻种子时把工具一并切到 order:view（届时删本条）。
     # ── issue #8618（2026-11-04，B 端工具缺口接回）：第四条／第五条 ─────────────────
     # 形态 = 「工具**必须**声明入口码，而它的端点在别的域」的既有结构性分歧（与上一条同族），
     # 不是新口径。两条都写清 why/where 与**重启条件**（陈旧即红，由 `_divergence_ledger_problems` 判）。
@@ -1057,14 +1065,14 @@ CODE_DIVERGENCE_EXCEPTIONS: dict[str, dict[str, object]] = {
     # ── issue #5980（第二条；上限同批显式 1 → 2）────────────────────────────────
     # 「同一条 API 被**两个守卫码不同的页面/消费者**共用」——这是**结构事实**，不是漂移：
     # `GET /api/admin/roles/all` 的唯一前端调用方是「员工管理」页岗位下拉
-    # （该页守卫码 `employee:list`），而黄金策 `role_manage` 工具（挂「岗位权限」页、声明
+    # （该页守卫码 `employee:list`），而生意管家 `role_manage` 工具（挂「岗位权限」页、声明
     # `system:view`）也消费它 —— 两个消费者对同一端点各有**正确但不同**的最小码。
     # 收敛到任意一侧都会**弄坏另一侧的既有功能**。
     "role_manage": {
         "code": "system:view",
         "diverges": ["/api/admin/roles/all"],
         "live": {
-            "/api/admin/roles/all": "employee:list",
+            "/api/admin/roles/all": "employee:view",
         },
         "why": (
             "issue #5980：`GET /api/admin/roles/all` 在修前**无任何 `@RequirePermission`**"
@@ -1094,11 +1102,11 @@ CODE_DIVERGENCE_EXCEPTIONS: dict[str, dict[str, object]] = {
         # 🔴 issue #8618：接回 `update` 后**入口码 = 读码 ∪ 写码**（粗筛并集，进入工具后按
         # action 逐端点复检）⇒ 登记为 `codes`（多个入口码）。写码 `customer:create` 的依据 =
         # `PUT /api/admin/customers/{id}` 的 `@RequirePermission`。
-        "codes": ["customer:view", "customer:create"],
+        "codes": ["customer:view", "customer:manage"],
         "diverges": ["/api/admin/after-sales", "/api/admin/orders"],
         "live": {
             "/api/admin/after-sales": "after_sales:view",
-            "/api/admin/orders": "order:list",
+            "/api/admin/orders": "order:view",
         },
         "why": (
             "issue #6217（族 3 包 4 / V1：客户价值分层 / 流失预警视图）：新增的"
@@ -1178,7 +1186,7 @@ UNANNOTATED_ENDPOINTS: dict[str, str] = {
     "GET /api/admin/user/info": "自助首屏：只返回当前用户自己的角色/权限/菜单（#4727 第 7 行）",
     # issue #5980：`GET /api/admin/roles` · `/roles/all` · `/roles/{id}` **三条已从本表删除**
     # （它们不再是「未注解端点」）—— 本守卫的「陈旧登记必须删除」面要求如此。
-    # 其中 `/roles`·`/roles/all` 与黄金策 `role_manage` 工具的跨码关系具名登记在
+    # 其中 `/roles`·`/roles/all` 与生意管家 `role_manage` 工具的跨码关系具名登记在
     # `CODE_DIVERGENCE_EXCEPTIONS['role_manage']`（那才是它们现在的正确登记处）。
     "PUT /api/admin/settings/password": "自助改密：只改当前认证用户自己的密码（#4727 部分覆盖表）",
     # issue #6951：**版本探针**——`GET /api/version`（`VersionController`）是部署腿的**只读、无鉴权**读面
@@ -1365,7 +1373,7 @@ REGISTERED_RESIDUALS: dict[str, dict[str, str]] = {
     # `test_every_grantable_code_has_a_server_side_enforcement_point`（可授予码必须有服务端强制点，
     # 台账 `CODE_WITHOUT_ENFORCEMENT` 现取 = 0）。
     "行为评测用例未补": {
-        "what": "本单未新增/修改 `.github/cases/**` 的行为用例（如「客服经黄金策查售后不再 403」的正向对照）",
+        "what": "本单未新增/修改 `.github/cases/**` 的行为用例（如「客服经生意管家查售后不再 403」的正向对照）",
         "why": "B 端 skill 工具绑定与提示词属 #5247（在其上 rebase），行为面用例应与绑定同批落地",
         "where": "去向：#5247（input 已写进 PR 说明）",
     },
@@ -2022,7 +2030,7 @@ READ_CODE_ANCHORS: dict[str, ReadCodeAnchor] = {
         # 分类管理**没有独立侧边栏节点**（入口在商品列表页内）⇒ 走 `PAGE_READ_CODES` 挂页。
         node_sources=(),
         legacy_code="product:category",
-        page_code="product:list",
+        page_code="product:view",
         endpoints=("GET /api/admin/categories/tree", "GET /api/admin/categories"),
         role_holders=("operator",),
     ),
@@ -2220,7 +2228,7 @@ ROUTE_MENU_ANCHORS: dict[str, str] = {
     # 该页重定向由 `/production/processing` 与 `/production/routings` 两条守卫前缀共同承接，
     # 两者**同一码** `production:view` ⇒ 不触发判据 11① 的遮蔽。
     "/processing": "企业基础设置",
-    "/production/pool": "智能派单",
+    "/production/pool": "批量派单",
     "/production/remnants": "余料台账",
     "/production/saving-board": "省料分析",
     "/production": "作业单",
@@ -2452,7 +2460,7 @@ MENU_READ_ENDPOINT_ANCHORS: dict[str, MenuReadAnchor] = {
     # 读端点（`approvalApi.list`，类级 `finance:view`）**不再有菜单节点可对**，本锚点同批销账。
     # 该页的读码仍由 `ROUTE_WITHOUT_MENU_NODE['/approvals']` 的理由承担（与 `/briefing` 同族形态）。
     "/production": MenuReadAnchor("作业单", "production/page.tsx", ("processingOrderApi.list",)),
-    "/production/pool": MenuReadAnchor("智能派单", "production/pool/page.tsx",
+    "/production/pool": MenuReadAnchor("批量派单", "production/pool/page.tsx",
                                        ("poolBoardApi.getBoard",)),
     # 计件工资（issue #5653 追加）：本页第一屏**两块读面** —— 报表（`summary`）+ 结算单列表
     # （`settlements`，两处都是 `production:view` ⇒ 码集仍是一个 ⇒ 不需要 `MULTI_READ_ENDPOINT_PAGES`）。
@@ -2980,13 +2988,6 @@ COMMENT_CLAIMS: tuple[CommentClaim, ...] = (
         why="同一份声明在 `ProductionController` 的类注记里也有一份（两处都得能被现取复核）",
     ),
     CommentClaim(
-        source="java:controller/ProductionController.java",
-        anchor="授了 4 个岗位",
-        kind="seed-role-count",
-        arg=("order:list", 4),
-        why="「打印计数沿用类级 order:list」的理由里那个岗位数（非 admin 的内置岗位）",
-    ),
-    CommentClaim(
         source="java:controller/StockBatchController.java",
         anchor="**8 个 GET 端点**",
         kind="get-endpoint-count",
@@ -3209,12 +3210,168 @@ class AuthorizationCensusEntry:
 #:   · 登记的岗位集必须 == 现取；列的端点必须真存在**且生效码就是本码**；菜单节点同理；工具同理。
 #: 于是「补码」这件事不可能悄悄发生 —— 每一个码都必须同时交代它打开了哪几扇门。
 AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
+    "product:view": AuthorizationCensusEntry(
+        roles=('customer_service', 'knowledge_editor', 'operator', 'product_manager', 'sales'),
+        endpoints=('GET /api/admin/materials/shortage', 'GET /api/admin/products', 'GET /api/admin/products/export', 'GET /api/admin/products/import-template', 'GET /api/admin/products/low-stock-by-color', 'GET /api/admin/products/{}'),
+        menu_nodes=('auth:商品管理', 'controller:商品管理', 'frontend:商品管理'),
+        tools=('inventory_manage', 'marketing_poster', 'order_create', 'product_detail', 'product_image_generate', 'product_search'),
+        reachable=('RBAC v2（issue #10023）：product:view 是两态模型的新码（新账号默认授予，旧码经 legacy 兼容继续放行）。'),
+    ),
+    "product:manage": AuthorizationCensusEntry(
+        roles=('customer_service', 'operator', 'product_manager'),
+        endpoints=('DELETE /api/admin/pricing/books/{}/{}', 'DELETE /api/admin/products/{}', 'GET /api/admin/agent/batches/{}', 'GET /api/admin/products/ai-images/estimate', 'PATCH /api/admin/agent/products/{}', 'PATCH /api/admin/agent/products/{}/skus/price', 'PATCH /api/admin/agent/products/{}/skus/{}', 'PATCH /api/admin/agent/products/{}/stock', 'POST /api/admin/agent/batches', 'POST /api/admin/agent/batches/{}/execute', 'POST /api/admin/agent/batches/{}/execute-async', 'POST /api/admin/agent/batches/{}/revert', 'POST /api/admin/agent/batches/{}/revert-async', 'POST /api/admin/agent/products', 'POST /api/admin/products', 'POST /api/admin/products/ai-images', 'POST /api/admin/products/batch/delete', 'POST /api/admin/products/batch/off-shelf', 'POST /api/admin/products/batch/on-shelf', 'POST /api/admin/products/import', 'PUT /api/admin/pricing/books/protocol', 'PUT /api/admin/pricing/books/tier', 'PUT /api/admin/pricing/books/vip-level', 'PUT /api/admin/products/{}', 'PUT /api/admin/products/{}/recommend', 'PUT /api/admin/products/{}/status'),
+        menu_nodes=(),
+        tools=('product_batch_update', 'product_manage', 'product_update', 'sku_update'),
+        reachable=('RBAC v2（issue #10023）：product:manage 是两态模型的新码（新账号默认授予，旧码经 legacy 兼容继续放行）。'),
+    ),
+    "customer:manage": AuthorizationCensusEntry(
+        roles=('operator',),
+        endpoints=('DELETE /api/admin/customer-tags/{}', 'DELETE /api/admin/customers/{}', 'DELETE /api/admin/customers/{}/tags/{}', 'POST /api/admin/customer-tags', 'POST /api/admin/customers/import/analyze', 'POST /api/admin/customers/import/commit', 'POST /api/admin/customers/import/preview', 'POST /api/admin/customers/{}/tags/{}', 'PUT /api/admin/customer-tags/{}', 'PUT /api/admin/customers/{}', 'PUT /api/admin/customers/{}/credit', 'PUT /api/admin/customers/{}/owner'),
+        menu_nodes=(),
+        tools=('customer_manage',),
+        reachable=('RBAC v2（issue #10023）：customer:manage 是两态模型的新码（新账号默认授予，旧码经 legacy 兼容继续放行）。'),
+    ),
+    "inbound:manage": AuthorizationCensusEntry(
+        roles=('operator',),
+        endpoints=('DELETE /api/admin/warehouse-locations/{}', 'GET /api/admin/inbound-orders/opening-template', 'PATCH /api/admin/inbound-orders/{}', 'PATCH /api/admin/warehouse-locations/{}', 'POST /api/admin/inbound-orders', 'POST /api/admin/inbound-orders/opening-import', 'POST /api/admin/outbound-orders', 'POST /api/admin/purchase-orders', 'POST /api/admin/purchase-orders/{}/close', 'POST /api/admin/purchase-orders/{}/receive', 'POST /api/admin/stock-transfers', 'POST /api/admin/stocktakes', 'POST /api/admin/stocktakes/{}/cancel', 'POST /api/admin/stocktakes/{}/complete', 'POST /api/admin/stocktakes/{}/count', 'POST /api/admin/suppliers', 'POST /api/admin/warehouse-locations', 'POST /api/admin/warehouse-locations/batch', 'POST /api/admin/warehouses', 'PUT /api/admin/suppliers/{}'),
+        menu_nodes=('controller:入库单操作',),
+        tools=(),
+        reachable=('RBAC v2（issue #10023）：inbound:manage 是两态模型的新码（新账号默认授予，旧码经 legacy 兼容继续放行）。'),
+    ),
+    "production:manage": AuthorizationCensusEntry(
+        roles=('customer_service', 'finance', 'operator', 'sales'),
+        endpoints=('POST /api/admin/production/orders/{}/instantiate', 'POST /api/admin/production/orders/{}/operations/{}/report', 'POST /api/admin/production/orders/{}/ship'),
+        menu_nodes=(),
+        tools=(),
+        reachable=('RBAC v2（issue #10023）：production:manage 是两态模型的新码（新账号默认授予，旧码经 legacy 兼容继续放行）。'),
+    ),
+    "finance:manage": AuthorizationCensusEntry(
+        roles=('finance', 'operator'),
+        endpoints=('POST /api/admin/finance/receipts/{}/allocations', 'POST /api/admin/finance/transactions', 'POST /api/admin/supplier-payments', 'POST /api/admin/supplier-payments/{}/void'),
+        menu_nodes=(),
+        tools=(),
+        reachable=('RBAC v2（issue #10023）：finance:manage 是两态模型的新码（新账号默认授予，旧码经 legacy 兼容继续放行）。'),
+    ),
+    "employee:view": AuthorizationCensusEntry(
+        roles=('operator',),
+        endpoints=('GET /api/admin/roles/all', 'GET /api/admin/users', 'GET /api/admin/users/{}', 'GET /api/admin/workers', 'GET /api/admin/workers/operations'),
+        menu_nodes=('auth:员工管理', 'controller:员工管理', 'frontend:员工管理'),
+        tools=('employee_manage',),
+        reachable=('RBAC v2（issue #10023）：employee:view 是两态模型的新码（新账号默认授予，旧码经 legacy 兼容继续放行）。'),
+    ),
+    "agent:session:view": AuthorizationCensusEntry(
+        roles=('customer_service', 'operator'),
+        endpoints=('GET /api/admin/agent-sessions', 'GET /api/admin/agent-sessions/agents', 'GET /api/admin/agent-sessions/me', 'GET /api/admin/agent-sessions/monitor', 'GET /api/admin/agent-sessions/{}', 'GET /api/admin/agent-sessions/{}/customer', 'GET /api/admin/agent-sessions/{}/customer/candidates', 'POST /api/admin/agent-sessions'),
+        menu_nodes=('auth:在线接待', 'controller:在线接待'),
+        tools=('session_manage',),
+        reachable=('RBAC v2（issue #10023）：agent:session:view 是两态模型的新码（新账号默认授予，旧码经 legacy 兼容继续放行）。'),
+    ),
+    "after_sales:manage": AuthorizationCensusEntry(
+        roles=('customer_service', 'operator'),
+        endpoints=('POST /api/admin/after-sales', 'POST /api/admin/agent/after-sales', 'PUT /api/admin/after-sales/{}/status'),
+        menu_nodes=(),
+        tools=(),
+        reachable=('RBAC v2（issue #10023）：after_sales:manage 是两态模型的新码（新账号默认授予，旧码经 legacy 兼容继续放行）。'),
+    ),
+    "order:list": AuthorizationCensusEntry(
+        roles=('customer_service', 'finance', 'sales'),
+        # 🔴 issue #7276：详情读面 `GET /api/admin/orders/{}` 与同页发货读面 `.../shipments`
+        # **移出**本码（改挂 `order:detail`）—— 本码从此只管「列表 + 统计 + 改单/建单的试算族」。
+        endpoints=('GET /api/admin/agent/payment-qrcodes', 'GET /api/admin/pricing/books', 'GET /api/admin/pricing/quote', 'GET /api/admin/production/orders/{}/operations', 'GET /api/admin/production/orders/{}/piecework', 'GET /api/admin/production/route-signals', 'GET /api/admin/production/routing-gaps', 'GET /api/admin/production/scan', 'GET /api/admin/production/stuck-points', 'GET /api/admin/settings/payment-qrcodes', 'GET /api/admin/shipments', 'POST /api/admin/orders/auto-features', 'POST /api/admin/orders/craft-calc', 'POST /api/admin/orders/door-width-plan', 'POST /api/admin/orders/fee-preview'),
+
+
+        menu_nodes=('auth:价格本', 'auth:发货单', 'controller:价格本', 'controller:发货单', 'frontend:价格本', 'frontend:发货单'),
+        tools=(),
+        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「销售订单」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；17 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/agent/orders/mine；GET /api/admin/agent/orders/resolve；GET /api/admin/agent/payment-qrcodes 等）；Agent 侧 1 个工具声明本码 ⇒ 生意管家对这批账号由「权限不足」变为可达（order_query）。'),
+    ),
+    "order:detail": AuthorizationCensusEntry(
+        roles=('customer_service', 'finance', 'sales'),
+        # 🔴 issue #7276（人类 2026-10-18 裁定「让订单详情这个码真正生效」）：本码此前是**零消费死码**
+        # RBAC v2（#10023）：两条读面已切到 order:view；本码暂只作菜单节点码（存量经端点 legacy 继续可用）。
+        endpoints=('GET /api/admin/orders/{}/print-logs', 'POST /api/admin/orders/{}/print-logs'),
+        menu_nodes=('controller:订单详情',),
+        # 无工具声明本码（原 `logistics_track` 随轨迹退场，#9570）。
+        tools=(),
+        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「订单详情」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**。'
+                   '🔴 issue #7276 起本码**真正拦得住人**：两条读面的生效码就是它 ⇒ 无本码的岗位读详情/发货明细一律 403（改前挂 `order:list`，'
+                   '「只勾订单列表」的岗位照样读得到详情 —— 这正是用户报的「提示没权限却仍能访问」）。'
+                   '页外消费方同批对齐：发货单页 / 发货操作页（前端读面）。'),
+    ),
+    "order:create": AuthorizationCensusEntry(
+        # issue #5988（2026-10-02 人类裁定「应允许」）：销售**下单**是本职。
+        roles=('sales',),
+        endpoints=('POST /api/admin/migration/orders/analyze', 'POST /api/admin/migration/orders/commit', 'POST /api/admin/migration/orders/preview'),
+
+        menu_nodes=(),
+        tools=(),
+        reachable=('issue #5988（人类 2026-10-02 裁定「应允许」）：销售此前持 `order:list`/`order:detail`'
+                   '（看得见订单）却没有 `order:create` ⇒ 建单 403（#5246 有意把写码只给运营）。'
+                   '本码不挂菜单节点（销售订单的节点码是 `order:list`）⇒ 补它**不改变任何菜单可见性**，'
+                   '只把「下单」这个动作打通：2 个端点的生效码就是本码 ⇒ 由 403 变为可写'
+                   '（POST /api/admin/agent/orders；POST /api/admin/orders）；'
+                   'Agent 侧 1 个工具声明本码 ⇒ 生意管家的建单工具对销售由「权限不足」变为可达（order_create）。'),
+    ),
+    "order:update": AuthorizationCensusEntry(
+        # 🔴 issue #9893（人类 2026-12-15 裁定 B）：客服**确认收款**是本职。
+        # 生产现场 kefu5（客服）点「收款 / 确认付款」⇒ 403「没有权限执行此操作」——
+        # 该端点的生效码 `PUT /api/admin/orders/{}/payment` 自 #5246 起就是本码，而本码只授给
+        # `admin`（`*`）与 `operator` ⇒ 客服必 403。用户逐字「这个不应该做权限拦截才对」，
+        # 追问中选定「B 给客服补 order:update（改动最小）」+ 可确认收款的岗位 = 客服 / 运营（已可）。
+        roles=('customer_service',),
+        endpoints=('POST /api/admin/logistics/orders/{}/waybill', 'POST /api/admin/logistics/waybills/batch'),
+
+        menu_nodes=(),
+        tools=(),
+        reachable=('issue #9893（人类 2026-12-15 裁定 B）：客服此前**没有** `order:update` ⇒ 订单的写动作'
+                   '（确认收款 / 改状态 / 取消 / 改备注 / 改物流 / 改跟进 / 改内容 / 删单 / 催单 / 取号）'
+                   '一律 403 —— 生产现场就是「kefu5 点确认收款提示没权限」。本码不挂菜单节点'
+                   '（「销售订单」节点码是读码 `order:list`）⇒ 补它**不改变任何菜单可见性**，'
+                   '只把 12 个写端点的生效码打通：由 403 变为可写（其中 '
+                   '`PUT /api/admin/orders/{}/payment` = 本单的直接病因）；Agent 侧 1 个工具声明本码'
+                   ' ⇒ 生意管家的订单写工具对客服由「权限不足」变为可达（order_manage）。'
+                   '🔴 census 的 `roles` 只列**新增**者：运营在本基线里本来就有该码。'),
+    ),
+    "order:refund": AuthorizationCensusEntry(
+        # issue #5988（2026-10-02 人类裁定「应允许」）：客服**处理售后**是本职（#5246 只给了读码）。
+        roles=('customer_service',),
+        endpoints=('POST /api/admin/rework-orders', 'POST /api/admin/rework-orders/{}/cancel', 'POST /api/admin/rework-orders/{}/complete', 'POST /api/admin/rework-orders/{}/start'),
+
+        menu_nodes=(),
+        tools=(),
+        reachable=('issue #5988（人类 2026-10-02 裁定「应允许」）：客服此前持读码 `after_sales:view`'
+                   '（#5246 补的）⇒ 「售后工单」菜单看得见，但**建单 / 改状态**仍要写码 `order:refund`'
+                   ' ⇒ 该岗位**做不了本职**（菜单看得见、动作做不了）。本码不挂菜单节点'
+                   '（「售后工单」节点码是 `after_sales:view`）⇒ 补它不改变任何菜单可见性，'
+                   '只把 4 个写端点打通：2 个 POST + 2 个 PUT 的生效码就是本码 ⇒ 由 403 变为可写'
+                   '（POST /api/admin/after-sales；POST /api/admin/agent/after-sales；'
+                   'PUT /api/admin/after-sales/{}/status；PUT /api/admin/orders/{}/refund）。'
+                   '🔴 无 Agent 工具声明本码：`after_sales_manage` 已于 issue #5247 收窄为只读'
+                   '（写 action 从工具删除）⇒ 本次补码**不**放宽任何 Agent 面。'),
+    ),
+    "order:view": AuthorizationCensusEntry(
+        # RBAC v2（issue #10023）P4：财务的回退从 order:list/order:detail 换成 order:view。
+        roles=('finance',),
+        endpoints=('GET /api/admin/agent/orders/funnel', 'GET /api/admin/agent/orders/funnel/sessions', 'GET /api/admin/agent/orders/mine', 'GET /api/admin/agent/orders/resolve', 'GET /api/admin/orders', 'GET /api/admin/orders/follow-status/stats', 'GET /api/admin/orders/statistics', 'GET /api/admin/orders/{}', 'GET /api/admin/orders/{}/follow-status', 'GET /api/admin/orders/{}/shipments'),
+        menu_nodes=('auth:销售订单', 'controller:销售订单', 'frontend:销售订单'),
+        tools=('order_query', 'sales_attribution'),
+        reachable=('RBAC v2 两态读码：订单读面（列表/详情/统计/发货明细…）对财务由「旧码集合」收敛为单一 order:view；'
+                   '旧码经 legacy 兼容继续放行（存量快照不重写）。'),
+    ),
+    "order:manage": AuthorizationCensusEntry(
+        # RBAC v2（issue #10023）P4：客服 / 运营 / 销售的回退从旧的 create/update/refund 集合收敛为 order:manage。
+        roles=('customer_service', 'operator', 'sales'),
+        endpoints=('DELETE /api/admin/orders/{}', 'PATCH /api/admin/agent/orders/{}', 'POST /api/admin/agent/orders', 'POST /api/admin/orders', 'POST /api/admin/orders/{}/remark', 'PUT /api/admin/orders/{}/cancel', 'PUT /api/admin/orders/{}/content', 'PUT /api/admin/orders/{}/follow-status', 'PUT /api/admin/orders/{}/logistics', 'PUT /api/admin/orders/{}/payment', 'PUT /api/admin/orders/{}/refund', 'PUT /api/admin/orders/{}/status', 'PUT /api/admin/orders/{}/urgency'),
+        menu_nodes=(),
+        tools=('order_create', 'order_manage'),
+        reachable=('RBAC v2 两态写码：订单全部写面（建单/改单/退款/删单/确认收款…）由单一 order:manage 把守；'
+                   '旧码 order:create/order:update/order:refund 经 legacy 兼容继续放行。'),
+    ),
     # 🔴 issue #8087（用户 2026-10-29 裁定 C）：`inbound:view` 上背着的三类负载拆成三把独立读码，
     # 运营（operator）是**唯一**新增持有者 —— 客服 / 销售 / 财务 / 商品管理员一律不回填，
     # 也就是「新的门只对运营开，其余岗位保持/收窄到他们本来该看的」。
     "supplier:view": AuthorizationCensusEntry(
         roles=('operator',),
-        endpoints=('GET /api/admin/suppliers', 'GET /api/admin/suppliers/payables'),
+        endpoints=('GET /api/admin/suppliers', 'GET /api/admin/suppliers/payables', 'GET /api/admin/suppliers/unassigned-inbound'),
         menu_nodes=('auth:供应商', 'controller:供应商', 'frontend:供应商'),
         tools=(),
         reachable=('拆码前「供应商」与入库单共用一个码 ⇒ 看不到供应商的岗位连入库单也看不到、反之亦然；'
@@ -3241,21 +3398,21 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
     ),
     "after_sales:view": AuthorizationCensusEntry(
         roles=('customer_service',),
-        endpoints=('GET /api/admin/after-sales', 'GET /api/admin/after-sales/{}', 'GET /api/admin/agent/after-sales/mine'),
-        menu_nodes=('auth:售后工单', 'controller:售后工单', 'frontend:售后工单'),
+        endpoints=('GET /api/admin/after-sales', 'GET /api/admin/after-sales/{}', 'GET /api/admin/agent/after-sales/mine', 'GET /api/admin/rework-orders', 'GET /api/admin/rework-orders/{}'),
+        menu_nodes=('auth:售后工单', 'auth:返工单', 'controller:售后工单', 'controller:返工单', 'frontend:售后工单', 'frontend:返工单'),
         tools=('after_sales_manage',),
-        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「售后工单」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；3 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/after-sales；GET /api/admin/after-sales/{}；GET /api/admin/agent/after-sales/mine）；Agent 侧 1 个工具声明本码 ⇒ 黄金策对这批账号由「权限不足」变为可达（after_sales_manage）。'),
+        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「售后工单」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；3 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/after-sales；GET /api/admin/after-sales/{}；GET /api/admin/agent/after-sales/mine）；Agent 侧 1 个工具声明本码 ⇒ 生意管家对这批账号由「权限不足」变为可达（after_sales_manage）。'),
     ),
     "agent:session": AuthorizationCensusEntry(
         roles=('customer_service',),
-        endpoints=('GET /api/admin/agent-sessions', 'GET /api/admin/agent-sessions/monitor', 'GET /api/admin/agent-sessions/{}', 'POST /api/admin/agent-sessions'),
-        menu_nodes=('auth:在线接待', 'controller:在线接待', 'frontend:在线接待'),
-        tools=('session_manage',),
-        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「在线接待」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；4 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/agent-sessions；GET /api/admin/agent-sessions/monitor；GET /api/admin/agent-sessions/{} 等）；Agent 侧 1 个工具声明本码 ⇒ 黄金策对这批账号由「权限不足」变为可达（session_manage）。'),
+        endpoints=('GET /api/admin/kf/media', 'GET /api/admin/kf/sessions/ai', 'GET /api/admin/kf/sessions/{}/messages', 'GET /api/admin/kf/stats', 'POST /api/admin/kf/media/images', 'POST /api/admin/kf/sessions/{}/return-to-ai', 'POST /api/admin/kf/sessions/{}/takeover'),
+        menu_nodes=(),
+        tools=(),
+        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「在线接待」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；4 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/agent-sessions；GET /api/admin/agent-sessions/monitor；GET /api/admin/agent-sessions/{} 等）；Agent 侧 1 个工具声明本码 ⇒ 生意管家对这批账号由「权限不足」变为可达（session_manage）。'),
     ),
     "agent:session:manage": AuthorizationCensusEntry(
         roles=('customer_service',),
-        endpoints=('POST /api/admin/agent-sessions/{}/assign', 'POST /api/admin/agent-sessions/{}/end', 'POST /api/admin/agent-sessions/{}/messages'),
+        endpoints=('POST /api/admin/agent-sessions/{}/assign', 'POST /api/admin/agent-sessions/{}/customer/bind', 'POST /api/admin/agent-sessions/{}/customer/create', 'POST /api/admin/agent-sessions/{}/end', 'POST /api/admin/agent-sessions/{}/messages', 'PUT /api/admin/agent-sessions/me/status'),
         menu_nodes=(),
         tools=(),
         reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：3 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（POST /api/admin/agent-sessions/{}/assign；POST /api/admin/agent-sessions/{}/end；POST /api/admin/agent-sessions/{}/messages）。'),
@@ -3263,36 +3420,36 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
     "customer:view": AuthorizationCensusEntry(
         # issue #5988（2026-10-02 人类裁定「应允许」）：财务对账要读客户 ⇒ 新增 `finance`。
         roles=('customer_service', 'finance', 'sales'),
-        endpoints=('GET /api/admin/customer-tags', 'GET /api/admin/customers', 'GET /api/admin/customers/profile-view', 'GET /api/admin/customers/{}'),
+        endpoints=('GET /api/admin/customer-tags', 'GET /api/admin/customers', 'GET /api/admin/customers/profile-view', 'GET /api/admin/customers/receivable-aging', 'GET /api/admin/customers/{}', 'GET /api/admin/customers/{}/credit'),
         menu_nodes=('auth:客户列表', 'controller:客户列表', 'frontend:客户列表'),
         tools=('customer_manage',),
-        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「客户列表」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；4 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/customer-tags；GET /api/admin/customers；GET /api/admin/customers/profile-view 等）；Agent 侧 1 个工具声明本码 ⇒ 黄金策对这批账号由「权限不足」变为可达（customer_manage）。'),
+        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「客户列表」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；4 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/customer-tags；GET /api/admin/customers；GET /api/admin/customers/profile-view 等）；Agent 侧 1 个工具声明本码 ⇒ 生意管家对这批账号由「权限不足」变为可达（customer_manage）。'),
     ),
     "dashboard:view": AuthorizationCensusEntry(
         roles=('customer_service', 'finance', 'sales'),
-        endpoints=('DELETE /api/admin/files/{}', 'DELETE /api/admin/upload/image', 'GET /api/admin/briefing/config', 'GET /api/admin/briefing/snapshot', 'GET /api/admin/briefing/today', 'GET /api/admin/dashboard/active-sessions', 'GET /api/admin/dashboard/order-status', 'GET /api/admin/dashboard/order-trend', 'GET /api/admin/dashboard/pending-shipment-count', 'GET /api/admin/dashboard/pending-tasks', 'GET /api/admin/dashboard/processing-shipment-count', 'GET /api/admin/dashboard/product-ranking', 'GET /api/admin/dashboard/recent-orders', 'GET /api/admin/dashboard/stats', 'POST /api/admin/files/upload', 'POST /api/admin/files/upload-batch', 'POST /api/admin/upload/image', 'POST /api/admin/upload/images'),
+        endpoints=('DELETE /api/admin/files/{}', 'DELETE /api/admin/upload/image', 'GET /api/admin/briefing/actions', 'GET /api/admin/briefing/config', 'GET /api/admin/briefing/history', 'GET /api/admin/briefing/snapshot', 'GET /api/admin/briefing/today', 'GET /api/admin/dashboard/active-sessions', 'GET /api/admin/dashboard/order-status', 'GET /api/admin/dashboard/order-trend', 'GET /api/admin/dashboard/pending-shipment-count', 'GET /api/admin/dashboard/pending-tasks', 'GET /api/admin/dashboard/processing-shipment-count', 'GET /api/admin/dashboard/product-ranking', 'GET /api/admin/dashboard/recent-orders', 'GET /api/admin/dashboard/stats', 'GET /api/admin/reports/inventory-aging', 'GET /api/admin/reports/order-margins', 'GET /api/admin/reports/quality-cost', 'GET /api/admin/reports/quality-cost/breakdown', 'GET /api/admin/reports/receivable-aging', 'GET /api/admin/reports/staff-performance', 'POST /api/admin/files/upload', 'POST /api/admin/files/upload-batch', 'POST /api/admin/upload/image', 'POST /api/admin/upload/images'),
         menu_nodes=('auth:经营报表', 'controller:经营报表', 'frontend:经营报表'),
         tools=('briefing_query', 'dashboard_stats'),
-        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「经营看板」菜单节点（三处菜单源一致；2026-10-17 issue #7087 起它是**最前席位**一级项，原并列的「每日简报」菜单项已删除）对这些岗位**由不可见变可见**；18 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（DELETE /api/admin/files/{}；DELETE /api/admin/upload/image；GET /api/admin/briefing/config 等）；Agent 侧 2 个工具声明本码 ⇒ 黄金策对这批账号由「权限不足」变为可达（briefing_query / dashboard_stats）。'),
+        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「经营看板」菜单节点（三处菜单源一致；2026-10-17 issue #7087 起它是**最前席位**一级项，原并列的「每日简报」菜单项已删除）对这些岗位**由不可见变可见**；18 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（DELETE /api/admin/files/{}；DELETE /api/admin/upload/image；GET /api/admin/briefing/config 等）；Agent 侧 2 个工具声明本码 ⇒ 生意管家对这批账号由「权限不足」变为可达（briefing_query / dashboard_stats）。'),
     ),
     "finance:create": AuthorizationCensusEntry(
         roles=('finance',),
-        endpoints=('POST /api/admin/finance/transactions',),
+        endpoints=('POST /api/admin/approvals', 'POST /api/admin/approvals/{}/approve', 'POST /api/admin/approvals/{}/reject', 'POST /api/admin/approvals/{}/withdraw'),
         menu_nodes=(),
         tools=(),
         reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：1 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（POST /api/admin/finance/transactions）。'),
     ),
     "finance:view": AuthorizationCensusEntry(
         roles=('finance',),
-        endpoints=('GET /api/admin/finance/reconciliation', 'GET /api/admin/finance/summary', 'GET /api/admin/finance/transactions'),
+        endpoints=('GET /api/admin/approvals', 'GET /api/admin/approvals/{}', 'GET /api/admin/finance/orders/{}/margin', 'GET /api/admin/finance/receipts/{}/allocations', 'GET /api/admin/finance/reconciliation', 'GET /api/admin/finance/summary', 'GET /api/admin/finance/transactions', 'GET /api/admin/supplier-payments'),
         menu_nodes=('auth:财务对账', 'controller:财务对账', 'frontend:财务对账'),
         tools=('finance_api',),
-        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「财务对账」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；3 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/finance/reconciliation；GET /api/admin/finance/summary；GET /api/admin/finance/transactions）；Agent 侧 1 个工具声明本码 ⇒ 黄金策对这批账号由「权限不足」变为可达（finance_api）。'),
+        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「财务对账」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；3 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/finance/reconciliation；GET /api/admin/finance/summary；GET /api/admin/finance/transactions）；Agent 侧 1 个工具声明本码 ⇒ 生意管家对这批账号由「权限不足」变为可达（finance_api）。'),
     ),
     "inbound:create": AuthorizationCensusEntry(
         roles=('operator',),
         # issue #7369：供应商建档/更新两个写端点复用本码（档案写面与入库单写面同群）。
-        endpoints=('GET /api/admin/inbound-orders/opening-template', 'PATCH /api/admin/inbound-orders/{}', 'POST /api/admin/inbound-orders', 'POST /api/admin/inbound-orders/opening-import', 'POST /api/admin/purchase-orders', 'POST /api/admin/purchase-orders/{}/close', 'POST /api/admin/purchase-orders/{}/receive', 'POST /api/admin/suppliers', 'PUT /api/admin/suppliers/{}'),
+        endpoints=('POST /api/admin/migration/inventory/analyze', 'POST /api/admin/migration/inventory/commit', 'POST /api/admin/migration/inventory/preview'),
         menu_nodes=(),
         tools=(),
         reachable=('建单 / 改单 / 期初导入三个写端点（外加期初模板读端点，注解口径如实照录）改用本码 ⇒ 补码前回退账号进得去「入库单」页（若已持 `inbound:view`）却**建不了单**；补码后与种子路径的运营同权。本码不挂菜单节点、无 Agent 工具声明它。'),
@@ -3301,7 +3458,7 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
         roles=('customer_service', 'finance', 'operator', 'sales'),
         # 🔴 issue #8087：供应商 / 采购单 / 盘点单 / 出库单 已从本码拆出（各自的独立读码见上面三条 census）
         # ⇒ 本码现在只承载入库单（及其批次/详情）三个读端点。
-        endpoints=('GET /api/admin/inbound-orders', 'GET /api/admin/inbound-orders/batches', 'GET /api/admin/inbound-orders/{}'),
+        endpoints=('GET /api/admin/finished-goods', 'GET /api/admin/inbound-orders', 'GET /api/admin/inbound-orders/batches', 'GET /api/admin/inbound-orders/{}', 'GET /api/admin/stock-transfers/{}', 'GET /api/admin/warehouse-locations', 'GET /api/admin/warehouses', 'GET /api/admin/warehouses/finished'),
         # issue #7369 / #8087：拆码后三处菜单源上只剩「入库单」与本码同码。
         menu_nodes=('auth:入库单', 'controller:入库单', 'frontend:入库单'),
         tools=('inbound_order_query',),
@@ -3313,86 +3470,15 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
         # ⇒ 它的 `knowledge:view` 同批被读成「新增」（见基线处说明）；而它在 #5683 前**根本没有 case**
         # （空表）⇒ 本码对它是**由不可见变可见**的真实授权变更，登记在此。
         roles=('customer_service', 'knowledge_editor'),
-        endpoints=('GET /api/admin/knowledge/candidates', 'GET /api/admin/knowledge/candidates/pending-count', 'GET /api/admin/knowledge/cards', 'GET /api/admin/knowledge/cards/search', 'GET /api/admin/knowledge/templates'),
+        endpoints=('GET /api/admin/knowledge/candidates', 'GET /api/admin/knowledge/candidates/pending-count', 'GET /api/admin/knowledge/cards', 'GET /api/admin/knowledge/cards/search', 'GET /api/admin/knowledge/gaps', 'GET /api/admin/knowledge/templates', 'GET /api/admin/playbooks', 'GET /api/admin/playbooks/stats'),
         menu_nodes=('auth:知识库', 'controller:知识库', 'frontend:知识库'),
         tools=('knowledge_search',),
-        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「知识库」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；5 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/knowledge/candidates；GET /api/admin/knowledge/candidates/pending-count；GET /api/admin/knowledge/cards 等）；Agent 侧 1 个工具声明本码 ⇒ 黄金策对这批账号由「权限不足」变为可达（knowledge_search）。'),
-    ),
-    "order:detail": AuthorizationCensusEntry(
-        roles=('customer_service', 'finance', 'sales'),
-        # 🔴 issue #7276（人类 2026-10-18 裁定「让订单详情这个码真正生效」）：本码此前是**零消费死码**
-        # （`endpoints=()`，只作菜单节点码）⇒ 岗位权限页里勾了不生效。现由**两条读面**承载：
-        # 详情 `GET /api/admin/orders/{id}` 与同页发货读面 `.../shipments`（改前这两条挂 `order:list`）。
-        endpoints=('GET /api/admin/orders/{}', 'GET /api/admin/orders/{}/shipments'),
-        menu_nodes=('controller:订单详情',),
-        # 无工具声明本码（原 `logistics_track` 随轨迹退场，#9570）。
-        tools=(),
-        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「订单详情」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**。'
-                   '🔴 issue #7276 起本码**真正拦得住人**：两条读面的生效码就是它 ⇒ 无本码的岗位读详情/发货明细一律 403（改前挂 `order:list`，'
-                   '「只勾订单列表」的岗位照样读得到详情 —— 这正是用户报的「提示没权限却仍能访问」）。'
-                   '页外消费方同批对齐：发货单页 / 发货操作页（前端读面）。'),
-    ),
-    "order:list": AuthorizationCensusEntry(
-        roles=('customer_service', 'finance', 'sales'),
-        # 🔴 issue #7276：详情读面 `GET /api/admin/orders/{}` 与同页发货读面 `.../shipments`
-        # **移出**本码（改挂 `order:detail`）—— 本码从此只管「列表 + 统计 + 改单/建单的试算族」。
-        endpoints=('GET /api/admin/agent/orders/mine', 'GET /api/admin/agent/orders/resolve', 'GET /api/admin/agent/payment-qrcodes', 'GET /api/admin/orders', 'GET /api/admin/orders/follow-status/stats', 'GET /api/admin/orders/statistics', 'GET /api/admin/orders/{}/follow-status', 'GET /api/admin/production/orders/{}/operations', 'GET /api/admin/production/orders/{}/piecework', 'GET /api/admin/production/route-signals', 'GET /api/admin/production/routing-gaps', 'GET /api/admin/production/scan', 'GET /api/admin/production/stuck-points', 'POST /api/admin/orders/auto-features', 'POST /api/admin/orders/craft-calc', 'POST /api/admin/orders/door-width-plan', 'POST /api/admin/orders/fee-preview'),
-        menu_nodes=('auth:销售订单', 'controller:销售订单', 'frontend:销售订单'),
-        tools=('order_query',),
-        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「销售订单」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；17 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/agent/orders/mine；GET /api/admin/agent/orders/resolve；GET /api/admin/agent/payment-qrcodes 等）；Agent 侧 1 个工具声明本码 ⇒ 黄金策对这批账号由「权限不足」变为可达（order_query）。'),
-    ),
-    "order:create": AuthorizationCensusEntry(
-        # issue #5988（2026-10-02 人类裁定「应允许」）：销售**下单**是本职。
-        roles=('sales',),
-        endpoints=('POST /api/admin/agent/orders', 'POST /api/admin/orders'),
-        menu_nodes=(),
-        tools=('order_create',),
-        reachable=('issue #5988（人类 2026-10-02 裁定「应允许」）：销售此前持 `order:list`/`order:detail`'
-                   '（看得见订单）却没有 `order:create` ⇒ 建单 403（#5246 有意把写码只给运营）。'
-                   '本码不挂菜单节点（销售订单的节点码是 `order:list`）⇒ 补它**不改变任何菜单可见性**，'
-                   '只把「下单」这个动作打通：2 个端点的生效码就是本码 ⇒ 由 403 变为可写'
-                   '（POST /api/admin/agent/orders；POST /api/admin/orders）；'
-                   'Agent 侧 1 个工具声明本码 ⇒ 黄金策的建单工具对销售由「权限不足」变为可达（order_create）。'),
-    ),
-    "order:update": AuthorizationCensusEntry(
-        # 🔴 issue #9893（人类 2026-12-15 裁定 B）：客服**确认收款**是本职。
-        # 生产现场 kefu5（客服）点「收款 / 确认付款」⇒ 403「没有权限执行此操作」——
-        # 该端点的生效码 `PUT /api/admin/orders/{}/payment` 自 #5246 起就是本码，而本码只授给
-        # `admin`（`*`）与 `operator` ⇒ 客服必 403。用户逐字「这个不应该做权限拦截才对」，
-        # 追问中选定「B 给客服补 order:update（改动最小）」+ 可确认收款的岗位 = 客服 / 运营（已可）。
-        roles=('customer_service',),
-        endpoints=('DELETE /api/admin/orders/{}', 'PATCH /api/admin/agent/orders/{}', 'POST /api/admin/logistics/orders/{}/waybill', 'POST /api/admin/logistics/waybills/batch', 'POST /api/admin/orders/{}/remark', 'PUT /api/admin/orders/{}/cancel', 'PUT /api/admin/orders/{}/content', 'PUT /api/admin/orders/{}/follow-status', 'PUT /api/admin/orders/{}/logistics', 'PUT /api/admin/orders/{}/payment', 'PUT /api/admin/orders/{}/status', 'PUT /api/admin/orders/{}/urgency'),
-        menu_nodes=(),
-        tools=('order_manage',),
-        reachable=('issue #9893（人类 2026-12-15 裁定 B）：客服此前**没有** `order:update` ⇒ 订单的写动作'
-                   '（确认收款 / 改状态 / 取消 / 改备注 / 改物流 / 改跟进 / 改内容 / 删单 / 催单 / 取号）'
-                   '一律 403 —— 生产现场就是「kefu5 点确认收款提示没权限」。本码不挂菜单节点'
-                   '（「销售订单」节点码是读码 `order:list`）⇒ 补它**不改变任何菜单可见性**，'
-                   '只把 12 个写端点的生效码打通：由 403 变为可写（其中 '
-                   '`PUT /api/admin/orders/{}/payment` = 本单的直接病因）；Agent 侧 1 个工具声明本码'
-                   ' ⇒ 黄金策的订单写工具对客服由「权限不足」变为可达（order_manage）。'
-                   '🔴 census 的 `roles` 只列**新增**者：运营在本基线里本来就有该码。'),
-    ),
-    "order:refund": AuthorizationCensusEntry(
-        # issue #5988（2026-10-02 人类裁定「应允许」）：客服**处理售后**是本职（#5246 只给了读码）。
-        roles=('customer_service',),
-        endpoints=('POST /api/admin/after-sales', 'POST /api/admin/agent/after-sales', 'PUT /api/admin/after-sales/{}/status', 'PUT /api/admin/orders/{}/refund'),
-        menu_nodes=(),
-        tools=(),
-        reachable=('issue #5988（人类 2026-10-02 裁定「应允许」）：客服此前持读码 `after_sales:view`'
-                   '（#5246 补的）⇒ 「售后工单」菜单看得见，但**建单 / 改状态**仍要写码 `order:refund`'
-                   ' ⇒ 该岗位**做不了本职**（菜单看得见、动作做不了）。本码不挂菜单节点'
-                   '（「售后工单」节点码是 `after_sales:view`）⇒ 补它不改变任何菜单可见性，'
-                   '只把 4 个写端点打通：2 个 POST + 2 个 PUT 的生效码就是本码 ⇒ 由 403 变为可写'
-                   '（POST /api/admin/after-sales；POST /api/admin/agent/after-sales；'
-                   'PUT /api/admin/after-sales/{}/status；PUT /api/admin/orders/{}/refund）。'
-                   '🔴 无 Agent 工具声明本码：`after_sales_manage` 已于 issue #5247 收窄为只读'
-                   '（写 action 从工具删除）⇒ 本次补码**不**放宽任何 Agent 面。'),
+        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「知识库」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；5 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/knowledge/candidates；GET /api/admin/knowledge/candidates/pending-count；GET /api/admin/knowledge/cards 等）；Agent 侧 1 个工具声明本码 ⇒ 生意管家对这批账号由「权限不足」变为可达（knowledge_search）。'),
     ),
     "knowledge:manage": AuthorizationCensusEntry(
         # issue #5979（2026-10-02 人类裁定「应允许」）：知识编辑**维护**知识库是本职（读码之外还要写码）。
         roles=('knowledge_editor',),
-        endpoints=('DELETE /api/admin/knowledge/cards/{}', 'POST /api/admin/knowledge/candidates/{}/adopt', 'POST /api/admin/knowledge/candidates/{}/adopt-edited', 'POST /api/admin/knowledge/candidates/{}/reject', 'POST /api/admin/knowledge/cards', 'POST /api/admin/knowledge/cards/{}/archive', 'POST /api/admin/knowledge/cards/{}/publish', 'POST /api/admin/knowledge/distill/conversations', 'POST /api/admin/knowledge/distill/documents', 'POST /api/admin/knowledge/templates/{}/apply', 'PUT /api/admin/knowledge/cards/{}'),
+        endpoints=('DELETE /api/admin/knowledge/cards/{}', 'POST /api/admin/knowledge/candidates/{}/adopt', 'POST /api/admin/knowledge/candidates/{}/adopt-edited', 'POST /api/admin/knowledge/candidates/{}/reject', 'POST /api/admin/knowledge/cards', 'POST /api/admin/knowledge/cards/{}/archive', 'POST /api/admin/knowledge/cards/{}/publish', 'POST /api/admin/knowledge/distill/conversations', 'POST /api/admin/knowledge/distill/documents', 'POST /api/admin/knowledge/gaps/{}/ignore', 'POST /api/admin/knowledge/templates/{}/apply', 'POST /api/admin/playbooks', 'POST /api/admin/playbooks/{}/activate', 'POST /api/admin/playbooks/{}/retire', 'PUT /api/admin/knowledge/cards/{}'),
         menu_nodes=(),
         tools=(),
         reachable=('issue #5979（人类 2026-10-02 裁定「应允许」）：知识编辑此前**一个 knowledge 码都没有**'
@@ -3404,31 +3490,31 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
     ),
     "production:execute": AuthorizationCensusEntry(
         roles=('customer_service', 'finance', 'operator', 'sales'),
-        endpoints=('POST /api/admin/production/orders/{}/instantiate', 'POST /api/admin/production/orders/{}/operations/{}/report', 'POST /api/admin/production/orders/{}/print', 'POST /api/admin/production/orders/{}/ship'),
+        endpoints=('POST /api/admin/production/orders/{}/print',),
         menu_nodes=(),
         tools=(),
         reachable=('issue #5699 的 **I4**（人类 2026-09-27 裁定选 A）：四个**真写**端点此前只由**类级读码** `order:list` 把守 ⇒ 改挂写码 `production:execute`，并同批授予**今日持 `order:list`** 的四个岗位（客服 · 运营 · 销售 · 财务；admin 恒 `*`）⇒ **有效权限集合逐值不变**（这四个端点改前就在这批岗位的放行集里）。新码**只**挂这四个端点（别处一律不挂）⇒ 没有多开任何一扇门：无菜单节点、无 Agent 工具。'),
     ),
     "processing:update": AuthorizationCensusEntry(
         roles=('operator',),
-        endpoints=('PATCH /api/admin/processing-orders/{}', 'POST /api/admin/processing-orders/generate', 'POST /api/admin/production/pool/dispatch'),
+        endpoints=('POST /api/admin/production/pool/dispatch',),
         menu_nodes=(),
-        tools=('processing_order_generate', 'processing_order_update'),
-        reachable=('加工单更新 / 生成、派单执行三个写端点改用本码判定 ⇒ 补码前回退账号在「加工项管理」与「智能派单」上**改不了单**（种子路径的新账号能改）；另有两个 B 端 Agent 工具（`processing_order_update` / `processing_order_generate`）声明本码 ⇒ Agent 面对回退账号由「拿不到权限」变为「可写」。'),
+        tools=(),
+        reachable=('加工单更新 / 生成、派单执行三个写端点改用本码判定 ⇒ 补码前回退账号在「加工项管理」与「批量派单」上**改不了单**（种子路径的新账号能改）；另有两个 B 端 Agent 工具（`processing_order_update` / `processing_order_generate`）声明本码 ⇒ Agent 面对回退账号由「拿不到权限」变为「可写」。'),
     ),
     "processing:view": AuthorizationCensusEntry(
         roles=('customer_service', 'finance', 'operator', 'product_manager', 'sales'),
-        endpoints=('GET /api/admin/production/pool', 'POST /api/admin/production/pool/preview'),
-        menu_nodes=(),
+        endpoints=('GET /api/admin/production/pool', 'GET /api/admin/production/pool/processors', 'POST /api/admin/production/pool/preview'),
+        menu_nodes=('auth:批量派单', 'controller:批量派单', 'frontend:批量派单'),
         tools=(),
-        reachable=('「智能派单」页（`/production/pool`）的第一屏读端点 `GET /api/admin/production/pool` 要本码，而**节点码是 `processing:manage`** ⇒ 补本码前：回退账号（持管理码）**菜单看得见、点进去 403**；补本码后该页可读。本码**不挂任何菜单节点**（`menu.ts` 里无节点用它）⇒ 补它**不改变任何菜单的可见性**，只把已有节点背后的 API 打通 —— 这正是「补读码」方向不需要连带改节点码的原因。'),
+        reachable=('「批量派单」页（`/production/pool`）的第一屏读端点 `GET /api/admin/production/pool` 要本码，而**节点码是 `processing:manage`** ⇒ 补本码前：回退账号（持管理码）**菜单看得见、点进去 403**；补本码后该页可读。本码**不挂任何菜单节点**（`menu.ts` 里无节点用它）⇒ 补它**不改变任何菜单的可见性**，只把已有节点背后的 API 打通 —— 这正是「补读码」方向不需要连带改节点码的原因。'),
     ),
     "product:list": AuthorizationCensusEntry(
         roles=('sales',),
-        endpoints=('GET /api/admin/batch-stock/batches', 'GET /api/admin/batch-stock/batches/page', 'GET /api/admin/batch-stock/candidates', 'GET /api/admin/batch-stock/consumptions', 'GET /api/admin/batch-stock/distribution', 'GET /api/admin/batch-stock/reconcile', 'GET /api/admin/batch-stock/saving-board', 'GET /api/admin/batch-stock/saving-trend', 'GET /api/admin/products', 'GET /api/admin/products/export', 'GET /api/admin/products/import-template', 'GET /api/admin/products/low-stock-by-color', 'GET /api/admin/products/{}', 'GET /api/admin/stock-ledger'),
-        menu_nodes=('auth:商品管理', 'controller:商品管理', 'frontend:商品管理'),
-        tools=('batch_stock_query', 'inventory_manage', 'order_create', 'product_detail', 'product_search', 'stock_ledger_query'),
-        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「商品管理」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；14 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/batch-stock/batches；GET /api/admin/batch-stock/batches/page；GET /api/admin/batch-stock/candidates；GET /api/admin/batch-stock/consumptions 等）；Agent 侧 6 个工具声明本码 ⇒ 黄金策对这批账号由「权限不足」变为可达（batch_stock_query / inventory_manage / order_create / product_detail / product_search / stock_ledger_query）。'),
+        endpoints=('GET /api/admin/batch-stock/batches', 'GET /api/admin/batch-stock/batches/page', 'GET /api/admin/batch-stock/candidates', 'GET /api/admin/batch-stock/consumptions', 'GET /api/admin/batch-stock/distribution', 'GET /api/admin/batch-stock/reconcile', 'GET /api/admin/batch-stock/saving-board', 'GET /api/admin/batch-stock/saving-trend', 'GET /api/admin/stock-ledger'),
+        menu_nodes=('auth:库存明细', 'auth:省料分析', 'controller:库存明细', 'controller:省料分析', 'frontend:库存明细', 'frontend:省料分析'),
+        tools=('batch_stock_query', 'stock_ledger_query'),
+        reachable=('补码前这三岗在回退路径上**零权限**（连「经营看板」都看不见）⇒ 补码后：「商品管理」菜单节点（三处菜单源一致）对这些岗位**由不可见变可见**；14 个端点的生效码就是本码 ⇒ 由 403 变可读/可写（GET /api/admin/batch-stock/batches；GET /api/admin/batch-stock/batches/page；GET /api/admin/batch-stock/candidates；GET /api/admin/batch-stock/consumptions 等）；Agent 侧 6 个工具声明本码 ⇒ 生意管家对这批账号由「权限不足」变为可达（batch_stock_query / inventory_manage / order_create / product_detail / product_search / stock_ledger_query）。'),
     ),
 }
 
@@ -3869,7 +3955,7 @@ def _injections() -> dict[str, tuple[str, "callable", "callable"]]:
             lambda s: s.replace('"customer:create"', '"customer:create-typo"', 1),
             problems_self_checks,
         ),
-        "⑫ 岗位只拿到页内写码、没有该页读码（operator 去掉 product:list）⇒ 判据 4 红": (
+        "⑫ 岗位只拿到页内写码、没有该页读码（operator 去掉 product:view）⇒ 判据 4 红": (
             # 锚点口径（issue #5247 改判）：被删的**读**码必须与一个**仍在 B 端声明面里**的
             # 页内写码同页 —— 原锚删 `customer:view` 靠的是 `customer:create`（随
             # `customer_manage` 收窄退出声明面 ⇒ 注入变空断言）。
@@ -3877,7 +3963,7 @@ def _injections() -> dict[str, tuple[str, "callable", "callable"]]:
             # ⇒ 删掉读码后它仍能用 `category_manage` 查分类，但「商品列表」页要的
             # `product:list` 它没有 = 「Agent 做得到、页面里看不到」。
             "java:service/RegistrationService.java",
-            lambda s: _drop_role_code(s, "operatorRole", "product:list"),
+            lambda s: _drop_role_code(_drop_role_code(_drop_role_code(s, "operatorRole", "product:view"), "operatorRole", "product:list"), "operatorRole", "product:manage"),
             problems_leakage,
         ),
         "⑬ 把生产读码从**前端菜单源**删掉（作业看板 → 无码）⇒ 判据 10 红": (
@@ -3990,7 +4076,7 @@ def _injections() -> dict[str, tuple[str, "callable", "callable"]]:
             ),
             problems_menu_read_parity,
         ),
-        "㉓ 改节点码（智能派单从**页面读码**改回独立码 `production:view`）⇒ 新增一处未登记的不一致 ⇒ 判据 12 红": (
+        "㉓ 改节点码（批量派单从**页面读码**改回独立码 `production:view`）⇒ 新增一处未登记的不一致 ⇒ 判据 12 红": (
             # issue #5699（P4）后该页节点码 = 该页唯一读码 `processing:view`；把它改成别的码
             # = 「新增一处未登记的不一致」（与 ⑲ 同类）。⚠️ P4 **之前**本注入测的是「陈旧」那一半
             #（把节点码改成读码让不一致消失）；P4 之后本注入的形态变了，陈旧那一半由 ㉓-bis 覆盖。
@@ -4092,11 +4178,6 @@ def _injections() -> dict[str, tuple[str, "callable", "callable"]]:
                 '    public ApiResponse<String> ghostReadFace() {\n        return ApiResponse.success("x");\n    }\n\n'
                 '    @RequirePermission("product:list")\n    @GetMapping("/saving-trend")',
             ),
-            problems_comment_claims,
-        ),
-        "㉜ 岗位权限变了而注释没跟（finance 去掉 `order:list` ⇒ 该码内置岗位 4→3）⇒ 判据 13 红（seed-role-count）": (
-            "java:service/RegistrationService.java",
-            lambda s: _drop_role_code(s, "financeRole", "order:list"),
             problems_comment_claims,
         ),
     }
@@ -4492,7 +4573,7 @@ def test_read_parity_victims_ack_is_load_bearing(monkeypatch) -> None:
     # ⚠️ 先留一份**未被 monkeypatch 过的**原表（下面每段都替换模块级名字）。
     pristine = dict(MENU_READ_PARITY_RESIDUALS)
 
-    # ② 🔴 **内存构造**坏形态（不落盘）：把「智能派单」的读端点码改成管理码
+    # ② 🔴 **内存构造**坏形态（不落盘）：把「批量派单」的读端点码改成管理码
     #    ⇒ 节点码（processing:view，menu.ts）≠ 端点码（processing:manage）
     #    ⇒ 持节点码而不持端点码的岗位重新变成真受害者。改磁盘的变异可能不被读到（见
     #    `docs/wiki/CI-CD.md`「红证机具的可靠性」），故本夹具**当场构造源码表**。

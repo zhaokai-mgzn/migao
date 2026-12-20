@@ -368,8 +368,9 @@ def test_real_repo_endpoints_are_attributed_by_form():
     eps = index.endpoints()
     update = eps[("PATCH", "/api/admin/agent/orders/{}")]
     assert len(update) == 1
-    assert update[0].permission == "order:update", "注解码（门槛码）被命令式码顶掉了"
-    assert update[0].imperative_permissions == frozenset({"order:refund"}), (
+    # RBAC v2（issue #10023）：写面切 order:manage（旧码 order:update / order:refund 走 legacy 兼容集）
+    assert update[0].permission == "order:manage", "注解码（门槛码）被命令式码顶掉了"
+    assert update[0].imperative_permissions == frozenset({"order:manage"}), (
         "退款 action 的命令式复检没被认出"
     )
     for key in (("POST", "/api/admin/image-recognition"), ("POST", "/api/admin/image-recognition/interpret")):

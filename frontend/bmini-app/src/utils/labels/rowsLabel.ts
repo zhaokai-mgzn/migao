@@ -43,7 +43,7 @@ export interface RowsLabelRow {
 /**
  * 一张 50×70 行式标签的**业务输入**。
  *
- * - `fixedLengthMm`：固定纸长（成品入库标签 = 70mm）；缺省 ⇒ 按内容撑开（成品出库单，70~150mm）；
+ * - `fixedLengthMm`：固定纸长（可选）；缺省 ⇒ 按内容撑开（成品入库标签 / 成品出库单均 70~150mm）；
  * - `shortCode`：纸面底部的人可读短码（成品入库标签有；成品出库单没有 ⇒ 不印）。
  */
 export interface RowsLabelSpec {
@@ -58,21 +58,21 @@ export const ROWS_LABEL_MISSING = '—'
 
 /** 版面常数（mm）—— 只描述版面，不是像素口径（像素一律从 `truth` 取）。 */
 const PADDING_MM = 1.5
-const TITLE_LINE_MM = 5.1
-const ROW_LINE_MM = 3.5
-const ROW_GAP_MM = 0.6
-const LABEL_COL_MM = 12
+const TITLE_LINE_MM = 6.5
+const ROW_LINE_MM = 5.2
+const ROW_GAP_MM = 0.4
+const LABEL_COL_MM = 18
 const COL_GAP_MM = 1
-const CODE_LINE_MM = 5
+const CODE_LINE_MM = 5.5
 /** 底部安全白边（mm）：标签末端（间隙/剥离区）印不出来 ⇒ 纸尾要留白，否则最后一行被切（真机实测 1.5mm 不够） */
 const BOTTOM_SAFE_MM = 5
 
-/** 字体（pt）—— 与 `frontend/worker-h5/src/ship-label.css` 的 8pt 正文同档（介质 `minFontPt` 是 9pt 下限值，见下）。 */
-const TITLE_PT = 8
-const ROW_PT = 8
-const CODE_PT = 9
+/** 字体（pt）—— 与 `frontend/bmini-app/report-h5/src/styles.css` 的 12pt 正文同档（介质 `minFontPt` 是 9pt 下限值，见下）。 */
+const TITLE_PT = 14
+const ROW_PT = 12
+const CODE_PT = 12
 
-/** pt ⇒ 点阵像素（203dpi 下 8pt ≈ 23px；不写死像素值，跟随介质 dpi）。 */
+/** pt ⇒ 点阵像素（203dpi 下 12pt ≈ 34px；不写死像素值，跟随介质 dpi）。 */
 function fontPxOf(pt: number, dpi: number): number {
   return Math.max(1, Math.round((pt * dpi) / 72))
 }

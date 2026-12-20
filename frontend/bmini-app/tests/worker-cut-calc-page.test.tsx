@@ -53,6 +53,8 @@ jest.mock('../src/services/workerCutService', () => ({
 // 扫码能力：本文件默认「小程序端可用」（`scanCode` 走得到）；另一条用例钉住「不可用 ⇒ 不摆按钮」
 jest.mock('../src/utils/platform', () => ({
   canUseNativeScan: jest.fn(() => true),
+  hasTerminalCameraScan: jest.fn(() => false),
+  isTerminalShell: () => false,
   isH5: () => false,
   isWeapp: () => true,
 }))
@@ -61,7 +63,7 @@ import Taro from '@tarojs/taro'
 import WorkerCutCalcPage from '../src/pages/worker/cut-calc/index'
 import { fetchCurrentWorker } from '../src/services/workerService'
 import { fetchCuttingHeight } from '../src/services/workerCutService'
-import { canUseNativeScan } from '../src/utils/platform'
+import { canUseNativeScan, hasTerminalCameraScan } from '../src/utils/platform'
 import { setWorkerSessionId } from '../src/utils/workerSession'
 import { CUT_CALC_PAGE_ROUTE, REPORT_PAGE_ROUTE, WORKER_LOGIN_ROUTE } from '../src/utils/inbound/gaps'
 
@@ -89,12 +91,14 @@ const DATA = {
 const mockWorker = fetchCurrentWorker as jest.Mock
 const mockCut = fetchCuttingHeight as jest.Mock
 const mockNative = canUseNativeScan as jest.Mock
+const mockTerminal = hasTerminalCameraScan as jest.Mock
 
 beforeEach(() => {
   jest.clearAllMocks()
   ;(Taro as any).__clearStorage?.()
   mockWorker.mockResolvedValue({ success: true, data: WORKER })
   mockNative.mockReturnValue(true)
+  mockTerminal.mockReturnValue(false)
 })
 
 const mountLoggedIn = async () => {
@@ -217,6 +221,15 @@ describe('扫码入口：没有原生扫码能力时不留死路', () => {
     expect(screen.queryByTestId('worker-cut-calc-scan-button')).toBeNull()
     expect(screen.getByTestId('worker-cut-calc-scan-entry-hint')).toBeTruthy()
     expect(screen.getByTestId('worker-cut-calc-manual')).toBeTruthy()
+  })
+})
+
+describe('终端内扫码（issue #10069）', () => {
+  test('终端有摄像头 + 页面扫码能力 ⇒ 只摆扫一扫，手输入口不渲染', async () => {
+    mockTerminal.mockReturnValue(true)
+    await mountLoggedIn()
+    expect(screen.getByTestId('worker-cut-calc-scan-button')).toBeTruthy()
+    expect(screen.queryByTestId('worker-cut-calc-manual')).toBeNull()
   })
 })
 

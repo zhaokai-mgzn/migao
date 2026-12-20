@@ -1,4 +1,4 @@
-// case_ids: BM-034, BM-057, MC-158
+// case_ids: BM-034, BM-057, MC-158, BM-078
 /**
  * 工人首页（issue #6467 切片 1，S2）：纯工人设备的落地页 —— **只**给工人面三件事，
  * 一件商家面东西都不出现。
@@ -14,15 +14,15 @@
  * ① **身份卡读服务端**：工号 + 姓名来自 `fetchCurrentWorker()`（服务端 session），
  *    不是前端 state 拼的（页头显示的正是「这笔活会记到谁头上」= 计件工资的凭证）；
  * ② **三件工人功能入口**各自跳对路由（入库 / 补打 / 发货，均走 `utils/inbound/gaps.ts` 的路由常量
- *    —— 单一真值，不写字面量）；🔴 原常驻主按钮「扫码报工」已随报工页下架删除
- *    （2026-10-14，issue #6868 实现包 D1）⇒ 本条**反向**钉住它不再出现（留着就是死链）；
+ *    —— 单一真值，不写字面量）；🔴 **全局悬浮「扫一扫」**（2026-12-18 / issue #10063）
+ *    —— 扫码在小程序内落地；菜单里**没有**「扫码报工」行卡（2026-10-27 #7920 的菜单收窄仍成立）；
  * ③ **不出现任何商家面入口**（问黄金策 / 数据 / 坐席 / 管理面 4 项）；
  * ④ **退出工人身份**（身份条里的「退出」）= `workerLogout()` + 清本机工人态 + 回登录页的工人入口。
  *
  * ## 红证（每条判据的失败形态）
  * - 身份卡改读 `getCachedWorker()` 而不调 `fetchCurrentWorker()` ⇒ ①红（服务端真值不取）。
  * - 把「拍照入库」入口指向别处 / 删掉 ⇒ ②红。
- * - 把「扫码报工」主按钮加回来（= 指向已删除的报工页）⇒ ②红（本文件的反向断言）。
+ * - 把悬浮扫码按钮删掉 / 让点击不跳报工页 ⇒ ②红（issue #10063）。
  * - 往页面加一行「问黄金策」⇒ ③红。
  * - 退出只清本机不调 `workerLogout()`（服务端 session 还活着 ⇒ 下一个人扫码记到上一个人头上）⇒ ④红。
  */
@@ -39,6 +39,8 @@ jest.mock('@tarojs/taro', () => {
       showToast: jest.fn(),
       navigateTo: jest.fn(),
       redirectTo: jest.fn(),
+      // issue #10063：悬浮「扫一扫」调它（扫到码在端内跳报工页）
+      scanCode: jest.fn(),
       getStorageSync: jest.fn((key: string) => (key in store ? store[key] : '')),
       setStorageSync: jest.fn((key: string, value: any) => {
         store[key] = value
@@ -80,6 +82,7 @@ import {
   INBOUND_PAGE_ROUTE,
   PIECEWORK_PAGE_ROUTE,
   REPRINT_PAGE_ROUTE,
+  REPORT_PAGE_ROUTE,
   REWORK_PAGE_ROUTE,
   SHIPMENT_ORDERS_PAGE_ROUTE,
   SHIPMENT_PAGE_ROUTE,
@@ -280,14 +283,23 @@ describe('WorkerHomePage 工人首页（issue #6467 判据 2）', () => {
     expect(getWorkerSessionId()).toBeNull()
   })
 
-  // ── issue #7920（2026-10-27 用户裁定）：工作台不再有「扫码报工」入口 ──
-  it('🔴 「扫码报工」入口已移除：扫码由微信 / 手机相机承担，本页不再发射报工页入口', async () => {
+  // ── issue #10022 → #10063（2026-12-18 用户裁定）：扫码入口 = 全局右下悬浮「扫一扫」 ──
+  it('🔴 悬浮「扫一扫」：工人页可见，扫到码在端内跳报工页（不是让工人去用微信扫）', async () => {
     await renderLoggedIn()
 
+    // ① 悬浮按钮在（固定定位 + safe-area 由 WorkerScanBar.scss 承担）
+    expect(screen.getByTestId('worker-scanbar')).toBeTruthy()
+    expect(screen.getByTestId('worker-scanbar-button').textContent).toBe('扫一扫')
+
+    // ② 它**不是**菜单行卡：2026-10-27 的「扫码报工菜单移除」仍成立
     expect(screen.queryByText('扫码报工')).toBeNull()
-    // 反向钉住：本页的跳转里**不许**再出现报工页（报工页只由外部扫码 302 → 启动器 redirectTo 到达）
-    const urls = (Taro.navigateTo as jest.Mock).mock.calls.map((call) => String(call[0]?.url ?? ''))
-    expect(urls.filter((url) => url.startsWith('/pages/worker/report/index'))).toEqual([])
+
+    // ③ 点它 ⇒ Taro.scanCode ⇒ 端内报工页（码原样进 ?t=，归一在服务端）
+    ;(Taro.scanCode as jest.Mock).mockResolvedValue({ result: 'https://app.cytda.com/s/ab12cd34' })
+    fireEvent.click(screen.getByTestId('worker-scanbar-button'))
+    await waitFor(() =>
+      expect(Taro.navigateTo).toHaveBeenCalledWith({ url: `${REPORT_PAGE_ROUTE}?t=ab12cd34` }),
+    )
   })
 
   // ── issue #7921：返工记录入口（工人档案的 `rework` 键） ──

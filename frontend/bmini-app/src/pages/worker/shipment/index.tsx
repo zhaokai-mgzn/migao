@@ -1,29 +1,29 @@
 /**
- * 工人**拍照发货**（issue #6761；#5648 的 UI 面收口）
+ * 工人**拍照发货**（issue #6761；2026-12-18 issue #10104 按真实现场重排）
  *
- * 一条链：**拍照 / 选图 → 识别候选 → 工人核对（不确定的格子留空、绝不预填）→ 用单号定位订单
- * → 生成发货单（实发明细 + 运单号）→ 实发读面（套 / 件 / 卷说人话）**。
+ * 一条链：**拍成品出库单 + 物流面单 → 识别订单号 / 货运单号 → 定位订单（带出收货与物流信息）
+ * → 核对实发（数量 / 单位）→ 生成发货单 → 实发读面**。
  *
- * ## 为什么这一页现在才存在
+ * ## 现场事实（2026-12-18 用户两张实拍）
  *
- * #5648 把**后端**（`WorkerShipmentController` 的 `/api/worker/shipment/**`）与**纯逻辑**都落了码，
- * 而 `gh pr view 5664` §9 逐字登记「**页面装配…未做**」⇒ 这是个半成品：商家端
- * `WorkerPageConfigPanel` 对商家承诺的「发货（工人拍照发货的那一面）」没有对应的页面。
- * 本页是那个缺口，**零后端改动**。
+ * 工人拍的是**成品出库单**（订单号 + 收货/物流信息）与**物流面单**（条码下的货运单号）。
+ * 旧版识别面要求商品名称 / 数量 / 宽 / 高，但这些在两张纸上根本不存在 ⇒ 一墙「没认出来」；
+ * 定位订单后只印内部 order_id，看不到订单的物流信息 —— 用户逐字「这完全不可用」。
+ * 现在：
+ * 1. 识别只认两张纸上真正有的两格：`order_no`（定位订单）与 `tracking_no`（货运单号）；
+ * 2. 定位订单后调发货读面，把**订单既有**的收货人 / 电话 / 地址 / 物流类型 / 物流公司 /
+ *    已有货运单号带出来，预填到可编辑表单（工人可改，不改也能直接提交）；
+ * 3. 货运单号没识别到 / 订单里没有 ⇒ 留空并在输入框下方提示「请照物流面单手输」；
+ * 4. 实发数量 / 单位永远由工人填（绝不从识别结果猜）；提交前缺项拦住。
  *
- * ## 页面上的四条纪律（都来自 #5648 已落码的口径）
+ * ## 四条既有纪律（都来自 #5648 已落码的口径，不放松）
  *
- * 1. **身份只由服务端解**：`X-Worker-Session-Id`；请求体里 `worker_id` / `worker_name` 一个字节都不进
- *    （发货留痕是**责任凭证** ⇒ 构造式白名单在 `src/utils/inbound/shipment.ts` 的 `buildShipBody`）；
- * 2. **识别只是候选**：`value` 为 null / 空串的格子**留空**，并逐格说清「这一格要手输」
- *    —— **绝不**预填 0 / 猜测值（服务端也会拒非正数，但前端不该先把脏值递上去）；
- * 3. **实发由人给**：识别只认得出一个总数、**不是**订单行的实发明细 ⇒ 数量/单位由工人填，
- *    缺了在提交前拦住（不白跑一次 422）；
- * 4. **幂等**：一次发货动作生成一把 `X-Client-Request-Id`，超时重发**复用同一把**
- *    ⇒ 服务端不重复发货（发货不可逆，重试必须安全）。
+ * 1. **身份只由服务端解**：`X-Worker-Session-Id`；请求体里 `worker_id` / `worker_name` 一个字节都不进；
+ * 2. **识别只是候选**：`value` 为 null / 空串的格子**留空**，并说清「这一格要手输」；
+ * 3. **实发由人给**：数量/单位由工人填，缺了在提交前拦住（不白跑一次 422）；
+ * 4. **幂等**：一次发货动作生成一把 `X-Client-Request-Id`，超时重发**复用同一把**。
  *
- * 身份分流照既有范式（入库页 / 工人首页）：**没有工人 session 就只渲染引导 + 去登录的按钮**，
- * 一个写入口都不渲染 —— 一台商家设备看到「发货」按钮只会 401。
+ * 身份分流照既有范式：**没有工人 session 就只渲染引导 + 去登录的按钮**，一个写入口都不渲染。
  */
 import { useCallback, useRef, useState } from 'react'
 import Taro from '@tarojs/taro'
@@ -44,7 +44,6 @@ import {
   type ShipmentDraft,
   type ShipmentRecognition,
   type ShipmentView,
-  type UncertainCell,
 } from '../../../services/workerShipmentService'
 import { uploadInboundPhotoSmart } from '../../../services/workerInboundService'
 import { scanResolve } from '../../../services/productionService'
@@ -54,6 +53,7 @@ import type { PendingPhoto } from '../../../utils/inbound/barcodeDecode'
 import '../../../styles/admin-surfaces.scss'
 import './index.scss'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
+import { WorkerScanBar } from '../../../components/WorkerScanBar'
 import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
 
 /** 物流单位三选一（与后端 `parseDetails` 的话术同名：米 / 套 / 件）。 */
@@ -61,27 +61,10 @@ const SHIPMENT_UNITS = ['米', '套', '件']
 
 type Phase = 'photo' | 'review' | 'summary'
 
-/**
- * 识别候选里 `value` 为 null / 空串的格子 —— **逐格**说清要手输（键 + 中文名 + 为什么）。
- *
- * 页面上要有一处能断言「这一格是空的、且说明了要手输」的落点（`data-testid` 逐格带上键）。
- */
-function UncertainHints({ cells }: { cells: UncertainCell[] }) {
-  if (cells.length === 0) return null
-  return (
-    <View className='shipment-uncertain' data-testid='shipment-uncertain'>
-      <Text className='shipment-uncertain__title'>这几格识别不确定，请手工填写：</Text>
-      {cells.map((cell) => (
-        <Text
-          className='shipment-uncertain__item'
-          key={`uncertain-${cell.key}`}
-          data-testid={`shipment-uncertain-${cell.key}`}
-        >
-          {cell.label}：{cell.reason}
-        </Text>
-      ))}
-    </View>
-  )
+/** 缺值占位（与待出库单 / 成品出库单同口径：不编 0、不编默认值）。 */
+function textOrDash(value?: string | null): string {
+  const text = value == null ? '' : String(value).trim()
+  return text === '' ? '—' : text
 }
 
 export default function WorkerShipmentPage() {
@@ -92,6 +75,8 @@ export default function WorkerShipmentPage() {
   const [recognition, setRecognition] = useState<ShipmentRecognition | null>(null)
   const [draft, setDraft] = useState<ShipmentDraft | null>(null)
   const [orderId, setOrderId] = useState('')
+  /** 定位订单后的发货读面（收货 / 物流信息；用于上屏与预填，不展示内部 id）。 */
+  const [locatedOrder, setLocatedOrder] = useState<ShipmentView | null>(null)
   const [trackingNo, setTrackingNo] = useState('')
   const [company, setCompany] = useState('')
   /** 物流类型（issue #8071）：默认 `express`，定位到订单后按**订单已带的**值预选。 */
@@ -102,6 +87,8 @@ export default function WorkerShipmentPage() {
   /** 幂等键：一次发货动作一把，重试**复用**（在 page 层持有 ⇒ 重渲染不换键）。 */
   const requestIdRef = useRef('')
   const hasShipment = (view?.shipments ?? []).length > 0
+  const trackingMissing = trackingNo.trim() === ''
+  const orderNoMissing = String(draft?.orderNo || '').trim() === ''
 
   const onPick = useCallback(async () => {
     setError('')
@@ -128,7 +115,7 @@ export default function WorkerShipmentPage() {
     }
   }, [])
 
-  /** 上传照片（**复用既有通道** `POST /api/worker/inbound/upload`，不新造第二条上传链）+ 识别 */
+  /** 上传照片（**复用既有通道** `POST /api/worker/inbound/upload`）+ 识别订单号 / 货运单号 */
   const onRecognize = useCallback(async () => {
     setError('')
     setBusy(true)
@@ -145,7 +132,10 @@ export default function WorkerShipmentPage() {
       if (!res.success || !res.data) throw new Error(res.message || '识别失败')
       setPhotoUrls(urls)
       setRecognition(res.data)
-      setDraft(prefillFromRecognition(res.data.fields))
+      const nextDraft = prefillFromRecognition(res.data.fields)
+      setDraft(nextDraft)
+      // 识别出的货运单号先填上（订单读面里没有时也有值；工人可改）
+      setTrackingNo(nextDraft.trackingNo)
       setPhase('review')
     } catch (e: any) {
       setError(e?.message || '识别失败，请重试或手工录入')
@@ -154,12 +144,12 @@ export default function WorkerShipmentPage() {
     }
   }, [photos])
 
-  /** 用识别出的单号（或工人手输）走**既有读面**定位订单 —— 拿 `order_id`，不新造后端端点 */
+  /** 用识别出的单号（或工人手输）走**既有读面**定位订单，并把订单的收货 / 物流信息带出来 */
   const onLocate = useCallback(async () => {
     setError('')
     const token = String(draft?.orderNo || '').trim()
     if (!token) {
-      setError('请先填写订单号（识别不到就照标签手输）。')
+      setError('请先填写订单号（识别不到就照成品出库单手输）。')
       return
     }
     setBusy(true)
@@ -168,17 +158,30 @@ export default function WorkerShipmentPage() {
       if (!res.success || !res.data?.order_id) {
         throw new Error(res.message || '没能定位到订单，请核对单号')
       }
-      setOrderId(String(res.data.order_id))
-      // 物流类型**默认取订单已带的**（读面同一份数据源 `logistics_type`；读不到 ⇒ 列默认 express）：
+      const locatedId = String(res.data.order_id)
+      setOrderId(locatedId)
+      // 订单读面同一份数据源（收货 / 物流类型 / 物流公司 / 已有运单号）：
       // 不预选就会把「物流专线」的单在屏上显示成快递 —— 工人顺手提交就记错了（issue #8071）。
       try {
-        const detail = await readWorkerShipment(String(res.data.order_id))
-        if (detail.success && detail.data) setLogisticsType(defaultLogisticsType(detail.data))
+        const detail = await readWorkerShipment(locatedId)
+        if (detail.success && detail.data) {
+          const data = detail.data
+          setLocatedOrder(data)
+          setLogisticsType(defaultLogisticsType(data))
+          const detailCompany = String(data.logistics_company ?? '').trim()
+          if (detailCompany) setCompany((prev) => (prev.trim() ? prev : detailCompany))
+          const detailTracking = String(data.tracking_no ?? '').trim()
+          if (detailTracking) setTrackingNo((prev) => (prev.trim() ? prev : detailTracking))
+        } else {
+          setLocatedOrder(null)
+        }
       } catch {
-        // 预选失败不挡住发货：屏上保持 express，工人仍可自己选
+        // 读不到订单信息不挡发货：订单号已定位，收货/物流信息由工人手填
+        setLocatedOrder(null)
       }
     } catch (e: any) {
       setOrderId('')
+      setLocatedOrder(null)
       setError(e?.message || '没能定位到订单，请核对单号')
     } finally {
       setBusy(false)
@@ -194,11 +197,11 @@ export default function WorkerShipmentPage() {
     const quantity = String(draft?.quantity || '').trim()
     const unit = String(draft?.unit || '').trim()
     if (!quantity || Number(quantity) <= 0) {
-      setError('请填写实发数量（识别不确定时手输，系统不替你猜）。')
+      setError('请填写实发数量（系统不替你猜）。')
       return
     }
     if (!unit) {
-      setError('请选择实发单位（米 / 套 / 件）—— 单位不从订单行推算，推错就是记错单位。')
+      setError('请选择实发单位（米 / 套 / 件）。')
       return
     }
     if (!trackingNo.trim()) {
@@ -263,7 +266,7 @@ export default function WorkerShipmentPage() {
         <WorkerBackLink />
         <Text className='admin-surface__title'>拍照发货</Text>
         <Text className='admin-surface__subtitle'>
-          拍订单行 / 商品标签 → 核对 → 定位订单 → 生成发货单（实发多少由你填）
+          拍成品出库单和物流面单 → 定位订单 → 核对发货
         </Text>
       </View>
 
@@ -276,11 +279,15 @@ export default function WorkerShipmentPage() {
 
         {phase === 'photo' && (
           <View className='admin-card' data-testid='shipment-step-photo'>
+            <Text className='admin-card__title'>① 拍照识别</Text>
+            <Text className='admin-card__meta'>
+              拍两张：成品出库单（带订单号）和物流面单（带货运单号），不清楚可以补拍。
+            </Text>
             <View className='admin-action' data-testid='shipment-pick' onClick={onPick}>
               <Text>拍照 / 选图（最多 {MAX_INBOUND_PHOTOS} 张）</Text>
             </View>
             <Text className='admin-card__meta' data-testid='shipment-photo-count'>
-              已选 {photos.length} 张 · 照片清楚、单号完整时识别更准
+              已选 {photos.length} 张
             </Text>
             <View
               className={`admin-action admin-action--gold${busy || photos.length === 0 ? ' admin-action--disabled' : ''}`}
@@ -290,148 +297,163 @@ export default function WorkerShipmentPage() {
                 onRecognize()
               }}
             >
-              <Text>识别</Text>
+              <Text>识别订单号和货运单号</Text>
             </View>
           </View>
         )}
 
         {phase === 'review' && draft && (
-          <View className='admin-card' data-testid='shipment-review'>
-            <Text className='admin-card__title'>识别完成，请核对</Text>
-            <UncertainHints cells={draft.uncertain} />
-
-            <Text className='admin-card__label'>订单号（定位订单用）</Text>
-            <Input
-              className='admin-input'
-              data-testid='shipment-order-no'
-              placeholder='订单号（识别不到就照标签抄）'
-              value={draft.orderNo}
-              onInput={(e: any) =>
-                setDraft((prev) => (prev ? { ...prev, orderNo: e?.detail?.value ?? '' } : prev))
-              }
-            />
-            <Text className='admin-card__label'>商品名称</Text>
-            <Input
-              className='admin-input'
-              data-testid='shipment-product-name'
-              placeholder='商品名称'
-              value={draft.productName}
-              onInput={(e: any) =>
-                setDraft((prev) => (prev ? { ...prev, productName: e?.detail?.value ?? '' } : prev))
-              }
-            />
-            <View className='shipment-pair'>
-              <Text className='admin-card__label'>宽</Text>
+          <>
+            <View className='admin-card' data-testid='shipment-review'>
+              <Text className='admin-card__title'>② 定位订单</Text>
+              <Text className='admin-card__label'>订单号</Text>
               <Input
                 className='admin-input'
-                data-testid='shipment-width'
-                placeholder='宽（米）'
-                value={draft.width}
-                onInput={(e: any) =>
-                  setDraft((prev) => (prev ? { ...prev, width: e?.detail?.value ?? '' } : prev))
-                }
+                data-testid='shipment-order-no'
+                placeholder='订单号（识别不到就照出库单手输）'
+                value={draft.orderNo}
+                onInput={(e: any) => {
+                  const value = e?.detail?.value ?? ''
+                  setDraft((prev) => (prev ? { ...prev, orderNo: value } : prev))
+                  // 订单号改了 ⇒ 之前定位的结果不再对应当前单号，清掉等重新定位
+                  if (orderId && value !== draft.orderNo) {
+                    setOrderId('')
+                    setLocatedOrder(null)
+                  }
+                }}
               />
-              <Text className='admin-card__label'>高</Text>
+              {orderNoMissing && (
+                <Text className='shipment-hint' data-testid='shipment-order-no-missing'>
+                  没识别到订单号，请照成品出库单手输。
+                </Text>
+              )}
+              <View
+                className={`admin-action${busy ? ' admin-action--disabled' : ''}`}
+                data-testid='shipment-locate'
+                onClick={() => {
+                  if (!busy) onLocate()
+                }}
+              >
+                <Text>{busy ? '定位中…' : '定位订单'}</Text>
+              </View>
+              {orderId !== '' && (
+                <View className='shipment-order-info' data-testid='shipment-located'>
+                  <Text className='shipment-order-info__title'>
+                    已定位订单：{locatedOrder?.order_no || draft.orderNo}
+                  </Text>
+                  {locatedOrder ? (
+                    <>
+                      <Text
+                        className='shipment-order-info__line'
+                        data-testid='shipment-located-consignee'
+                      >
+                        收货人：{textOrDash(locatedOrder.customer_name)}
+                      </Text>
+                      <Text className='shipment-order-info__line'>
+                        电话：{textOrDash(locatedOrder.customer_phone)}
+                      </Text>
+                      <Text className='shipment-order-info__line shipment-order-info__addr'>
+                        地址：{textOrDash(locatedOrder.customer_address)}
+                      </Text>
+                    </>
+                  ) : (
+                    <Text className='shipment-order-info__line'>
+                      没读到订单信息，请手工填写下方物流信息。
+                    </Text>
+                  )}
+                </View>
+              )}
+            </View>
+
+            <View className='admin-card' data-testid='shipment-fields'>
+              <Text className='admin-card__title'>③ 核对发货信息</Text>
+
+              <Text className='admin-card__label'>商品名称（可不填）</Text>
               <Input
                 className='admin-input'
-                data-testid='shipment-height'
-                placeholder='高（米）'
-                value={draft.height}
+                data-testid='shipment-product-name'
+                placeholder='商品名称'
+                value={draft.productName}
                 onInput={(e: any) =>
-                  setDraft((prev) => (prev ? { ...prev, height: e?.detail?.value ?? '' } : prev))
+                  setDraft((prev) => (prev ? { ...prev, productName: e?.detail?.value ?? '' } : prev))
                 }
               />
-            </View>
 
-            <View
-              className='admin-action'
-              data-testid='shipment-locate'
-              onClick={() => {
-                if (!busy) onLocate()
-              }}
-            >
-              <Text>定位订单</Text>
-            </View>
-            {orderId !== '' && (
-              <Text className='admin-card__meta' data-testid='shipment-located'>
-                已定位订单 {orderId}
-              </Text>
-            )}
+              <Text className='admin-card__label'>实发数量（必填）</Text>
+              <Input
+                className='admin-input'
+                data-testid='shipment-quantity'
+                type='digit'
+                placeholder='大于 0'
+                value={draft.quantity}
+                onInput={(e: any) =>
+                  setDraft((prev) => (prev ? { ...prev, quantity: e?.detail?.value ?? '' } : prev))
+                }
+              />
+              <Text className='admin-card__label'>实发单位（必选）</Text>
+              <View className='shipment-choices'>
+                {SHIPMENT_UNITS.map((unit) => (
+                  <View
+                    className={`shipment-choice${draft.unit === unit ? ' shipment-choice--active' : ''}`}
+                    data-testid={`shipment-unit-${unit}`}
+                    key={`unit-${unit}`}
+                    onClick={() => setDraft((prev) => (prev ? { ...prev, unit } : prev))}
+                  >
+                    <Text>{unit}</Text>
+                  </View>
+                ))}
+              </View>
 
-            <Text className='admin-card__label'>实发数量（识别给的是总数，实发由你填）</Text>
-            <Input
-              className='admin-input'
-              data-testid='shipment-quantity'
-              type='digit'
-              placeholder='实发数量（大于 0，识别不确定就手输）'
-              value={draft.quantity}
-              onInput={(e: any) =>
-                setDraft((prev) => (prev ? { ...prev, quantity: e?.detail?.value ?? '' } : prev))
-              }
-            />
-            <View className='shipment-units'>
-              {SHIPMENT_UNITS.map((unit) => (
-                <View
-                  className={`admin-action${draft.unit === unit ? ' admin-action--gold' : ''}`}
-                  data-testid={`shipment-unit-${unit}`}
-                  key={`unit-${unit}`}
-                  onClick={() => setDraft((prev) => (prev ? { ...prev, unit } : prev))}
-                >
-                  <Text>{unit}</Text>
-                </View>
-              ))}
-            </View>
-            {/* 单位也有一个输入落点：工人可以照标签写别的单位（识别面不认单位，端侧也不推） */}
-            <Input
-              className='admin-input'
-              data-testid='shipment-unit'
-              placeholder='实发单位（米 / 套 / 件）'
-              value={draft.unit}
-              onInput={(e: any) =>
-                setDraft((prev) => (prev ? { ...prev, unit: e?.detail?.value ?? '' } : prev))
-              }
-            />
+              <Text className='admin-card__label'>物流类型</Text>
+              <View className='shipment-choices'>
+                {LOGISTICS_TYPES.map((option) => (
+                  <View
+                    className={`shipment-choice${logisticsType === option.value ? ' shipment-choice--active' : ''}`}
+                    data-testid={`shipment-logistics-type-${option.value}`}
+                    key={`logistics-type-${option.value}`}
+                    onClick={() => setLogisticsType(option.value)}
+                  >
+                    <Text>{option.label}</Text>
+                  </View>
+                ))}
+              </View>
 
-            <Text className='admin-card__label'>物流类型（订单带了就按订单预选）</Text>
-            <View className='shipment-units'>
-              {LOGISTICS_TYPES.map((option) => (
-                <View
-                  className={`admin-action${logisticsType === option.value ? ' admin-action--gold' : ''}`}
-                  data-testid={`shipment-logistics-type-${option.value}`}
-                  key={`logistics-type-${option.value}`}
-                  onClick={() => setLogisticsType(option.value)}
-                >
-                  <Text>{option.label}</Text>
-                </View>
-              ))}
-            </View>
+              <Text className='admin-card__label'>物流公司</Text>
+              <Input
+                className='admin-input'
+                data-testid='shipment-company'
+                placeholder='物流公司 / 快递公司'
+                value={company}
+                onInput={(e: any) => setCompany(e?.detail?.value ?? '')}
+              />
 
-            <Text className='admin-card__label'>货运单号（必填）</Text>
-            <Input
-              className='admin-input'
-              data-testid='shipment-tracking'
-              placeholder='货运单号'
-              value={trackingNo}
-              onInput={(e: any) => setTrackingNo(e?.detail?.value ?? '')}
-            />
-            <Input
-              className='admin-input'
-              data-testid='shipment-company'
-              placeholder='承运商（可空）'
-              value={company}
-              onInput={(e: any) => setCompany(e?.detail?.value ?? '')}
-            />
+              <Text className='admin-card__label'>货运单号（必填）</Text>
+              <Input
+                className='admin-input'
+                data-testid='shipment-tracking'
+                placeholder='货运单号'
+                value={trackingNo}
+                onInput={(e: any) => setTrackingNo(e?.detail?.value ?? '')}
+              />
+              {trackingMissing && (
+                <Text className='shipment-hint' data-testid='shipment-tracking-missing'>
+                  {locatedOrder
+                    ? '订单里没有货运单号，请照物流面单手输。'
+                    : '没识别到货运单号，请照物流面单手输。'}
+                </Text>
+              )}
 
-            <View
-              className={`admin-action admin-action--gold${busy ? ' admin-action--disabled' : ''}`}
-              data-testid='shipment-submit'
-              onClick={() => {
-                if (!busy) onSubmit()
-              }}
-            >
-              <Text>生成发货单</Text>
+              <View
+                className={`admin-action admin-action--gold${busy ? ' admin-action--disabled' : ''}`}
+                data-testid='shipment-submit'
+                onClick={() => {
+                  if (!busy) onSubmit()
+                }}
+              >
+                <Text>生成发货单</Text>
+              </View>
             </View>
-          </View>
+          </>
         )}
 
         {phase === 'summary' && (
@@ -495,8 +517,10 @@ export default function WorkerShipmentPage() {
                 setRecognition(null)
                 setDraft(null)
                 setOrderId('')
+                setLocatedOrder(null)
                 setTrackingNo('')
                 setCompany('')
+                setLogisticsType('express')
                 setView(null)
                 setError('')
                 requestIdRef.current = ''
@@ -507,6 +531,8 @@ export default function WorkerShipmentPage() {
           </View>
         )}
       </View>
+      {/* 全局悬浮「扫一扫」（issue #10063） */}
+      <WorkerScanBar />
       {/* 微信隐私授权弹窗：本页会（直接或经工具模块）触发隐私接口，弹窗挂在本页才显示得出来 */}
       <PrivacyPopup />
     </ScrollView>

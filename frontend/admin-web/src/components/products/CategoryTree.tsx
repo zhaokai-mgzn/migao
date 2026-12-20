@@ -48,6 +48,7 @@ export default function CategoryTree({
         return (
           <div
             key={category.id}
+            data-testid={`category-row-${category.id}`}
             className={cn(
               'flex items-center gap-1.5 px-2 py-1.5 rounded-md cursor-pointer group transition-colors',
               isSelected ? 'bg-primary-50 text-primary-700' : 'hover:bg-neutral-50 text-neutral-700'

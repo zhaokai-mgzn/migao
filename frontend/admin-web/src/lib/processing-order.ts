@@ -116,6 +116,7 @@ export const PROCESSING_ORDER_STATUS_LABELS: Record<ProcessingOrder['status'], s
   issued: '已发加工',
   in_processing: '加工中',
   completed: '加工完成',
+  outbound_completed: '出库完成',
   cancelled: '已取消',
 }
 
@@ -130,6 +131,7 @@ export function processingOrderStatusChipFor(status?: string | null): StatusChip
     case 'in_processing':
       return { tone: 'info', label: PROCESSING_ORDER_STATUS_LABELS[status] }
     case 'completed':
+    case 'outbound_completed':
       return { tone: 'success', label: PROCESSING_ORDER_STATUS_LABELS[status] }
     case 'cancelled':
       return { tone: 'neutral', label: PROCESSING_ORDER_STATUS_LABELS[status] }
@@ -142,7 +144,7 @@ export function processingOrderStatusChipFor(status?: string | null): StatusChip
  * 状态 → 可执行动作（与后端 STATUS_TRANSITIONS 对齐；completed/cancelled 为终态）。
  *
  * 🔴 issue #7723（用户 2026-10-25 裁定 A）：`generated` **不再有 `issue`** —— 「发加工」从作业单
- * 上移除，外发（加工厂 + 回厂日）改在**智能派单**录入；作业单由首工序报工自动进「加工中」。
+ * 上移除，外发（加工厂 + 回厂日）改在**批量派单**录入；作业单由首工序报工自动进「加工中」。
  * `issue` 动作本身保留在 API 里（存量单 / agent 通道），只是不再是新单的必经步骤。
  */
 export const PROCESSING_ORDER_ACTIONS: Record<
@@ -153,6 +155,7 @@ export const PROCESSING_ORDER_ACTIONS: Record<
   issued: ['start', 'cancel'],
   in_processing: ['complete', 'cancel'],
   completed: [],
+  outbound_completed: [],
   cancelled: [],
 }
 

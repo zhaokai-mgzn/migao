@@ -40,7 +40,7 @@ import ts from 'typescript'
 export const SCAN_DIRS = ['src/app', 'src/components', 'src/lib']
 
 /**
- * **第二个用户可见面**：车间现场端 `frontend/worker-h5/**`（issue #6738）。
+ * **第二个用户可见面**：车间现场端 `frontend/bmini-app/report-h5/**`（issue #6738）。
  *
  * <p>判据源仍然是**这一份** `RULES` / `candidateStrings` / `toCandidate` —— 不新立第二把尺子
  * （「内部/开发口径字样不得上屏」这条纪律对两端同口径）。两端**布局不同**，所以扫描面分开声明：
@@ -50,7 +50,7 @@ export const SCAN_DIRS = ['src/app', 'src/components', 'src/lib']
  * <p>🔴 只在 `src/` 下扫：`tests/**` 里的断言消息**不上屏**（判据文案不是产品文案），
  * 两张 `.html` 是空壳（屏面全部由 `src/*.mjs` 渲染）⇒ 不纳入。</p>
  */
-export const WORKER_H5_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'worker-h5')
+export const WORKER_H5_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'bmini-app', 'report-h5')
 export const WORKER_H5_DIRS = ['src']
 const WORKER_H5_EXT = /\.mjs$/
 
@@ -72,10 +72,10 @@ export function scanWorkerH5(workerRoot = WORKER_H5_ROOT) {
   const all = []
   for (const f of files) {
     for (const item of candidateStrings(readFileSync(f, 'utf-8'), f)) {
-      all.push({ file: relative(resolve(workerRoot, '..', '..'), f), ...item })
+      all.push({ file: relative(resolve(workerRoot, '..', '..', '..'), f), ...item })
     }
   }
-  return { files: files.map((f) => relative(resolve(workerRoot, '..', '..'), f)), candidates: all }
+  return { files: files.map((f) => relative(resolve(workerRoot, '..', '..', '..'), f)), candidates: all }
 }
 
 /** worker-h5 面的命中清单（豁免后）。 */
@@ -375,6 +375,16 @@ export const RULES = [
       + '域 label 的逐字真值源 = `src/lib/config-center-domains.ts`（**别自造页名**）。'
       + '一句话里有两个动作 ⇒ **两个出口都要指对**。旧路径 `href`（机器跳转）允许保留。',
   },
+  {
+    id: 'R13',
+    name: '品牌名写成 MIGAO',
+    // 2026-12-16 用户逐字：「打印站里面还在叫migao，这个是不对的叫法」。商家可见处一律写中文产品名
+    // 「生意管家」（终端写「生意管家终端」）；MIGAO 只留在模块名 / 环境变量 / 协议标志里。
+    // 只认**独立大写词**：`zhangsan@migao` 这类邮箱、`__MIGAO_PRINT_READY__` 这类协议标志不算。
+    test: (t) => /\bMIGAO\b/.test(textOf(t)),
+    出口: '改成商家看得懂的产品名：商家后台写「生意管家」、车间终端写「生意管家终端」；'
+      + 'MIGAO 只留在代码标识符 / 环境变量 / 打印协议标志里（`__MIGAO_PRINT_READY__` 是协议，不上屏）。',
+  },
 ]
 
 /**
@@ -544,7 +554,7 @@ export const EXEMPT = [
   // 🔴 2026-11-06（issue #8802）：权限树按新 IA 拆两段渲染（`renderMenuSection` 抽成局部渲染函数）
   // ⇒ placeholder 由 646 推到 **680**，本条同步改号（同样是纯位置变更，豁免的「岗位编码示例」
   // 文案一字未动）。
-  'src/app/(dashboard)/roles/page.tsx:680',
+  'src/app/(dashboard)/roles/page.tsx:688',
 ]
 
 /**

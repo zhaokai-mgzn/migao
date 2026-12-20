@@ -1737,7 +1737,7 @@ async def _curtain_calc_dimension_block(tool_name: str, args: dict, tool_call: d
     """无窗户尺寸证据时拦下 `curtain_calc`（返回 3 元组），否则放行（None）。"""
     if tool_name != "curtain_calc":
         return None
-    # C 端专属：`curtain_calc` 是米宝（顾客自助）的报价能力；B 端黄金策有自己的算料链路。
+    # C 端专属：`curtain_calc` 是米宝（顾客自助）的报价能力；B 端生意管家有自己的算料链路。
     if not _is_customer_role(state):
         return None
     if _conversation_mentions_dimensions((state or {}).get("messages") or []):
@@ -1771,12 +1771,10 @@ async def _curtain_calc_dimension_block(tool_name: str, args: dict, tool_call: d
 # 名称不一致**都红**（并有"处方码"负例证明它会红）。目录外的码（租户自定义权限）
 # **不编名字**，原样回显码本身（详见 `_inject_permission_scope`）。
 PERMISSION_LABELS = {
-    "dashboard:view": "仪表板查看",
-    "product:list": "商品管理",
+    "dashboard:view": "仪表板查看", "product:list": "商品管理",
     "product:create": "新增商品",
     "product:category": "商品分类",
-    "processing:manage": "加工管理",
-    "processing:view": "加工单查看",
+    "processing:manage": "加工管理", "processing:view": "加工单查看",
     "processing:update": "加工单操作",
     # 生产执行**写**码（issue #5699 的 I4）：名称逐字取 admin-api `RegistrationService` 的同码条目
     "production:execute": "生产执行",
@@ -1787,10 +1785,8 @@ PERMISSION_LABELS = {
     "inbound:create": "入库单操作",
     # 🔴 issue #8087（用户 2026-10-29 裁定 C）：`inbound:view` 拆出的三把读码，名称逐字取
     # admin-api RegistrationService/PermissionService 的同码条目（两处目录必须逐值相等）。
-    "supplier:view": "供应商查看",
-    "purchase:view": "采购单查看",
-    "stock:view": "库存单证查看",
-    "knowledge:manage": "知识库管理",
+    "supplier:view": "供应商查看", "purchase:view": "采购单查看",
+    "stock:view": "库存单证查看", "knowledge:manage": "知识库管理",
     # issue #5246：售后 / 知识库拆出**读**码 —— 镜像必须与 admin-api 权限目录逐码对齐
     # （判据：tests/test_permission_scope_injection.py 的两条「目录 ⊆ 标签」）。
     "after_sales:view": "售后查看",
@@ -1802,19 +1798,24 @@ PERMISSION_LABELS = {
     # issue #5291：三个域新增**读**码（名称逐字取 admin-api RegistrationService 的同码条目）。
     "product:category:view": "商品分类查看",
     "production:view": "生产查看",
-    "system:view": "岗位权限查看",
-    "finance:create": "财务操作",
+    "system:view": "岗位权限查看", "finance:create": "财务操作",
     "agent:session:manage": "会话操作",
     "order:list": "订单列表",
     "order:detail": "订单详情",
+    "order:view": "订单查看", "order:manage": "订单管理",
+    "product:view": "商品查看", "product:manage": "商品维护",
+    "customer:manage": "客户维护", "inbound:manage": "入库单操作",
+    "production:manage": "生产执行", "finance:manage": "财务操作",
+    "employee:view": "员工列表", "employee:manage": "员工维护",
+    "agent:session:view": "会话监控", "after_sales:manage": "售后操作",
     "order:refund": "订单退款",
     "customer:view": "客户管理",
     "finance:view": "财务对账",
     "agent:session": "会话监控",
-    # 黄金策唤出码（issue #5642 功能⑤）：名称逐字取 admin-api `RegistrationService.defaultPermissions`
-    # 的同码条目（该行名称列 = 「黄金策对话」）。**只读镜像**：不改写、不润色；
+    # 生意管家唤出码（issue #5642 功能⑤）：名称逐字取 admin-api `RegistrationService.defaultPermissions`
+    # 的同码条目（该行名称列 = 「生意管家对话」）。**只读镜像**：不改写、不润色；
     # 缺标签 / 名称不一致由 `tests/test_permission_scope_injection.py` 的目录守卫机械判红。
-    "agent:chat": "黄金策对话",
+    "agent:chat": "生意管家对话",
     "employee:list": "员工列表",
     "employee:create": "新增员工",
     "system:manage": "系统管理",
@@ -1825,7 +1826,7 @@ _MAX_SCOPE_CODES = 20
 
 
 def _inject_permission_scope(system_prompt: str, state: AgentState) -> str:
-    """B 端（黄金策）**权限范围**注入（issue #4107 / 父单 #4103 的 F8）。
+    """B 端（生意管家）**权限范围**注入（issue #4107 / 父单 #4103 的 F8）。
 
     让模型知道「本会话人是谁、当前账号已开通哪些能力」，从而：权限拒绝不重试、
     如实说明缺哪项能力并给开通路径（对应 principles.md 的权限归因规则两半）。
@@ -1964,11 +1965,11 @@ def _sanitize_tool_args(tool, tool_args: dict) -> dict:
 # 见 test_graph_skills.py 的 test_unexpected_kwarg_dropped）；只读工具永远静默
 # （查询类模型爱带多余参数，不能因此失败）。
 _IMAGE_DROP_GUIDANCE = {
-    "images": "商品主图写入不在黄金策能力内（改图不代做）——请如实说明，并引导商家到"
+    "images": "商品主图写入不在生意管家能力内（改图不代做）——请如实说明，并引导商家到"
               "后台「商品管理」页面操作",
-    "detail_images": "商品详情图写入不在黄金策能力内（改图不代做）——请如实说明，并引导商家到"
+    "detail_images": "商品详情图写入不在生意管家能力内（改图不代做）——请如实说明，并引导商家到"
                      "后台「商品管理」页面操作",
-    "main_image": "商品主图写入不在黄金策能力内（改图不代做）——请如实说明，并引导商家到"
+    "main_image": "商品主图写入不在生意管家能力内（改图不代做）——请如实说明，并引导商家到"
                   "后台「商品管理」页面操作",
 }
 
@@ -2127,7 +2128,7 @@ async def _execute_tool_safe(tool, tool_args: dict, tool_context, state: dict) -
                     return cached["result"], cached["dict"]
 
     # 3. 执行 + 超时
-    # 写审计落库（issue #4039）：本函数是黄金策/米宝**真实写路径**（直调 tool.execute，
+    # 写审计落库（issue #4039）：本函数是生意管家/米宝**真实写路径**（直调 tool.execute，
     # 不经 ToolRegistry.execute_tool）⇒ hook 必须挂在这里，否则 audit_logs 恒 0 行。
     # 挂 finally：成功/超时/异常三条出口都留痕（失败也要可追溯）；只读工具不记。
     _audit_write = not tool.read_only

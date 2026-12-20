@@ -56,7 +56,7 @@ describe('ServicesPage（官网产品能力：浅色页头 + 场景分节 + 能�
     for (const domain of ['客户服务', '订单/商品', '生产管理', '质量管理', '仓储/物料', '财务', '供应链', '组织管理']) {
       expect(screen.getAllByText(domain).length).toBeGreaterThanOrEqual(1)
     }
-    for (const internalItem of ['在线接待', '售后工单', '价格本', '智能派单', '余料台账']) {
+    for (const internalItem of ['在线接待', '售后工单', '价格本', '批量派单', '余料台账']) {
       expect(screen.queryByText(internalItem)).not.toBeInTheDocument()
     }
   })
@@ -119,7 +119,7 @@ describe('ServicesPage（官网产品能力：浅色页头 + 场景分节 + 能�
     expect(findQuantifierRhetoric('一套经营平台，一次咨询，一张订单')).toEqual(['一套', '一次', '一张'])
     expect(findPersonifiedAi('两位 AI 助手')).toEqual(['两位 AI'])
     expect(findQuantifierRhetoric('六个能力域 · 4 个终端 · 至少10个字符')).toEqual([])
-    expect(findPersonifiedAi('智能客服与黄金策')).toEqual([])
+    expect(findPersonifiedAi('智能客服与生意管家')).toEqual([])
     expect(findQuantifierRhetoric(text)).toEqual([])
     expect(findPersonifiedAi(text)).toEqual([])
   })

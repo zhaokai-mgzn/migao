@@ -47,7 +47,7 @@ const ROUTE_BREADCRUMB_MAP: Array<{
   // 客户服务组（本轮 2026-09-29 用户裁定**新建**：原「智能客服」组 + 客户侧两项合并）
   // 🔴 首项 = 组名「客户服务」，与侧边栏 `config/menu.ts` 的 `customer-service` 组逐字一致
   // （判据 PG-038：末项 label == 菜单名）。
-  { match: (p) => p.startsWith('/chat'), crumbs: [{ label: '客户服务' }, { label: '黄金策 · 在线对话' }] },
+  { match: (p) => p.startsWith('/chat'), crumbs: [{ label: '客户服务' }, { label: '生意管家 · 在线对话' }] },
   { match: (p) => p.startsWith('/agent-workspace/human-sessions'), crumbs: [{ label: '客户服务' }, { label: '在线接待' }] },
   // 「会话监控」是**非菜单路由**（侧边栏无此项，属域内下钻）—— 首项仍取它所属的业务组名。
   { match: (p) => p.startsWith('/agent-workspace/sessions'), crumbs: [{ label: '客户服务' }, { label: '会话监控' }] },
@@ -83,10 +83,10 @@ const ROUTE_BREADCRUMB_MAP: Array<{
       p.startsWith('/production/processing') || p.startsWith('/production/routings') || p.startsWith('/processing'),
     crumbs: [{ label: '企业基础设置' }],
   },
-  // 智能派单（issue #5177）：**必须排在 `/production` 之前** —— 本表是 `find` 取**首个命中**，
+  // 批量派单（issue #5177）：**必须排在 `/production` 之前** —— 本表是 `find` 取**首个命中**，
   // `/production` 那条会抢走 `/production/pool`（面包屑会退化成「作业看板」= §15.2 不成立）。
   // 组名/菜单名与 `config/menu.ts` 的 `production-pool`、服务端两处菜单节点逐字一致。
-  { match: (p) => p.startsWith('/production/pool'), crumbs: [{ label: '生产管理' }, { label: '智能派单' }] },
+  { match: (p) => p.startsWith('/production/pool'), crumbs: [{ label: '生产管理' }, { label: '批量派单' }] },
   // 省料看板（issue #5159）：同样**必须排在 `/production` 之前**（本表 `find` 取首个命中，
   // `/production` 会抢走它 ⇒ 面包屑退化成「作业看板」= §15.2 不成立）。
   // 组名/菜单名与 `config/menu.ts` 的 `production-saving-board`、服务端两处菜单节点逐字一致。
@@ -341,7 +341,7 @@ export default function Header({ title, breadcrumbs, onOpenMobileNav }: HeaderPr
                 </div>
               </div>
 
-              {/* 关于观星台（issue #7491）：公司名 / 产品介绍的去处 —— 按需查看，不占租户工作台的常驻面。
+              {/* 关于生意管家（issue #7491）：公司名 / 产品介绍的去处 —— 按需查看，不占租户工作台的常驻面。
                   新标签页打开，不把商家从当前工作台带走（target=_blank + noopener）。 */}
               <a
                 href="/about"

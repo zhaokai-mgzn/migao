@@ -14,7 +14,7 @@
 | 面 | 命令（可复算） | 读数 | 结论 |
 |---|---|---|---|
 | B 端 H5 产物 | `curl -s https://app.cytda.com/b/js/app.js \| grep -c 'migaozn\.com'` | **0**（`app.cytda.com` 3 处） | 干净 |
-| 工人端 H5 基址 | `curl -s https://app.cytda.com/w/src/api.mjs \| grep -E 'baseUrl\|origin'` | `SAME_ORIGIN`（同源） | 干净 |
+| 工人端 H5 基址 | `curl -s https://app.cytda.com/b/report/src/api.mjs \| grep -E 'baseUrl\|origin'` | `SAME_ORIGIN`（同源） | 干净 |
 | 商家端页面 | `curl -s https://merchant.cytda.com/login \| grep -c migaozn` | **0** | 干净 |
 | 官网根 | `curl -s https://cytda.com/ \| grep -c migaozn` | **0** | 干净 |
 | admin-web static chunk | `curl -s https://merchant.cytda.com/_next/static/chunks/<hash>.js \| grep -c migaozn` | **0**（抽样 2 个） | 干净 |
@@ -33,11 +33,11 @@
 |---|---|---|---|
 | `rendered` | 2 | 渲染源与渲染逻辑（`nginx.conf` / `deploy.sh`），按站点域名 sed 重渲染 + 渲染后自证 | 用到，但**每次部署重渲染**且失败即中止 |
 | `derived` | 4 | 派生链上的缺省本身（`application.yml` / 两个 compose / `SecurityConfig` 兜底） | 用到，缺省是测试域但**派生自站点域名** |
-| `enforced` | 7 | 缺省=测试域，但构建/部署期有判据保证生产覆盖（`Dockerfile` ARG、`site-domain.ts`、`next.config`、两个 `@Value`、`bmini-assert-dist`、`bmini-golive-watch`） | 用到，覆盖失败会**中止部署**或**上线看守 fail** |
+| `enforced` | 8 | 缺省=测试域，但构建/部署期有判据保证生产覆盖（`Dockerfile` ARG、`site-domain.ts`、`next.config`、两个 `@Value`、`bmini-assert-dist`、`bmini-golive-watch`） | 用到，覆盖失败会**中止部署**或**上线看守 fail** |
 | `test-env` | 23 | **只服务测试环境**的腿/脚本（评测、post-merge、nightly、三条 deploy-* 测试腿、双档发布腿的 test 分支、verify/probe 脚本） | 不用到 |
 | `tooling` | 13 | 人跑的研发/运维工具缺省（`scripts/*`、`deploy/scripts/*probe*`、`.env.example`） | 不用到（见下面的假绿风险） |
 | `governance` | 1 | 作者白名单里的 bot 邮箱 | 不用到 |
-| `open` | **1** | 已确认缺口、尚未修（带 issue） | **可能用到** |
+| `open` | **0** | 已确认缺口、尚未修（带 issue） | **可能用到** |
 
 ## 三、本次修掉的（都是「缺省 = 测试域 + 生产会用到」）
 
@@ -56,9 +56,11 @@
    名字带 prod、缺省 URL 却是测试域。当前它们只被**测试实例腿**（`deploy-admin-api.yml` / `post-merge-verify.yml`）调用，
    所以没有泄漏；但将来若接到生产腿而忘记传 `PROD_HEADERS_*` / `PROD_5XX_URLS`，就会「测了测试机却报生产 OK」。
    **出口**：接线时显式传参（两个脚本都已支持注入），并在 PR 里写明目标环境。
-2. **B 端 H5 `/b/` 的生产发布没有自动腿**（台账里唯一的 `open`，`frontend/bmini-app/src/utils/inbound/truth.ts`）：
-   生产靠人工 `scripts/bmini-experience.sh build --env prod` + `deploy/scripts/bmini-assert-dist.sh --env prod`
-   （后者会断言产物里 `migaozn.com` 出现 0 次）。**人工步骤 = 有一天会被跳过** ⇒ 应补一条 prod 发布腿（#9809 已给 `/w/` 补过同款）。
+2. **B 端 H5 `/b/` 的生产发布**（issue #10012）：
+   原只有测试域发布腿，生产靠人工构建 + 断言。**2026-12-17 已补 `target=prod`**：
+   `.github/workflows/bmini-h5-publish.yml` 的 `workflow_dispatch` 可选 `target=prod`，走 production 环境保护 +
+   `PROD_*` 凭据 + 生产实例/域名/身份断言；`push` / `schedule` 仍缺省 test。
+   仍须显式 `gh workflow run bmini-h5-publish.yml -f target=prod` 发布并复验（本审计只登记发布面存在，不代替线上复验）。
 3. **已缝出去的纸**：见 #9888（测试域把未知生产短码 302 到生产）。
 4. **租户子域基域写死**：见 #9892（`TenantDomainResolver`）。
 5. **仓库外、但生产真的会用到**（本审计看不到，只能点名要人核一次）：

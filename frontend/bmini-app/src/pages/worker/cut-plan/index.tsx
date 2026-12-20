@@ -51,6 +51,7 @@ import { resolveScanLanding } from '../../../utils/scanInput'
 // 🔴 h5 里没有原生扫码（Taro 侧只在微信内可用）⇒ 本文件必须有**显式平台分支**，
 // 否则「点了没反应」是静默失败（守卫 tests/h5-platform-api-guard.test.ts）。
 import { canUseNativeScan } from '../../../utils/platform'
+import { scanCode } from '../../../utils/nativeScan'
 import {
   CUT_PLAN_EMPTY_HINT,
   READ_ONLY_NOTICE,
@@ -69,6 +70,7 @@ import {
 } from '../../../utils/workerReadFaces'
 import { WorkerReadLegacyPicker, WorkerReadScanEntry } from '../../../components/WorkerReadEntry'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
+import { WorkerScanBar } from '../../../components/WorkerScanBar'
 import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
 import './index.scss'
 
@@ -131,7 +133,7 @@ export default function WorkerCutPlanPage() {
     // （按钮本身也不渲染，见 WorkerReadScanEntry），这里是第二道（fail-closed）。
     if (!canUseNativeScan()) return
     try {
-      const result = await Taro.scanCode({ scanType: ['qrCode', 'barCode'] })
+      const result = await scanCode({ scanType: ['qrCode', 'barCode'] })
       const code = resolveScanLanding({ text: (result as any)?.result }).code
       if (code) await resolve(code)
     } catch {
@@ -268,6 +270,8 @@ export default function WorkerCutPlanPage() {
           </Button>
         </View>
       ) : null}
+      {/* 全局悬浮「扫一扫」（issue #10063） */}
+      <WorkerScanBar />
       {/* 微信隐私授权弹窗：本页会（直接或经工具模块）触发隐私接口，弹窗挂在本页才显示得出来 */}
       <PrivacyPopup />
     </View>

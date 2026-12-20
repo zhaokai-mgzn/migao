@@ -134,7 +134,7 @@ export const WORKER_HOME_PAGE_FILE = 'src/pages/worker/home/index.tsx'
 /**
  * 🔴 **报工页的起落（沿革不删，现状一句话）**：小程序报工页曾在 2026-10-14 按 issue #6868
  * 整页下架（用户逐字「没有用处的页面就直接删了」），报工的唯一实现当时收敛到
- * `frontend/worker-h5` 的 `/w/`；2026-10-26 用户**改判**（issue #7806「手机端收口到 bmini，
+ * `frontend/bmini-app/report-h5` 的 `/w/`；2026-10-26 用户**改判**（issue #7806「手机端收口到 bmini，
  * 未来都要进入小程序」）⇒ #7812 P2a 把这一页在 bmini 里重建为 {@link REPORT_PAGE_ROUTE}。
  *
  * **#7879 起它是扫码的落地面**：纸上的码（`/s/<短码>`、加工单级的 `/o/<短码>`）由服务端 302 到

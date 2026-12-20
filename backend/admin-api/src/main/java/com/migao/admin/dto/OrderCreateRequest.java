@@ -44,7 +44,7 @@ public class OrderCreateRequest {
      * <p>🔴 <b>为什么必填判在 Controller 而不是本 DTO 的 {@code @NotBlank}</b>（实测踩过）：
      * agent 路径（{@code createOrderForAgent}）是<b>手工 new 本类</b>再调 service，而
      * {@code OrderDtoContractTest}（「校验双写消除」）钉着一条契约 ——
-     * <b>「工具侧合法载荷在服务端必须零违规」</b>。C 端米宝/黄金策的自助下单<b>不采集</b>地址与物流
+     * <b>「工具侧合法载荷在服务端必须零违规」</b>。C 端米宝/生意管家的自助下单<b>不采集</b>地址与物流
      * （{@code order_create} 工具 schema 的 required 只有 name/phone/items）⇒ 在本 DTO 上加
      * {@code @NotBlank} 会让「合法 agent 载荷」当场变成非法（判据实跑：{@code legalAgentPayloadHasNoViolations}
      * 与 {@code legalWirePayloadFromToolDeserializesAndValidates} 双双判红，外加 12 条既有建单用例）。
@@ -116,7 +116,7 @@ public class OrderCreateRequest {
     /**
      * **客户要求到货日**（V120，issue #5177；{@code YYYY-MM-DD}）。
      * {@code null} / 不传 ⇒ **未指定**（不猜、不写列）—— NULL 才是「未指定」的真值，
-     * 不用今天/承诺交期顶替。消费者 = 智能派单排序（到货日升序、NULL 排最后）。
+     * 不用今天/承诺交期顶替。消费者 = 批量派单排序（到货日升序、NULL 排最后）。
      *
      * <p>⚠️ <b>单侧字段（wire 契约）</b>：同 {@link #isUrgent}（agent 工具 schema 不采集，
      * 单侧登记见 {@code OrderDtoContractTest}）。</p>

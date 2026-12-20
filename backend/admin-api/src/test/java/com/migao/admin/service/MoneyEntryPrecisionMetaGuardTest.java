@@ -149,6 +149,32 @@ class MoneyEntryPrecisionMetaGuardTest {
                 site("com/migao/admin/service/ProductionOperationPositionCommandService.java", "setUnitPrice",
                         Admission.EQUIVALENT_GATED,
                         "部位计件单价走 price() 的 setScale(2, RoundingMode.UNNECESSARY)（填 6.005 直接抛）"),
+                site("com/migao/admin/service/ProductionRouteConditionService.java",
+                        "ProductionOption.builder()", Admission.NO_NEW_INPUT_SOURCE,
+                        "P2a 特殊选项对客价是旧 route rules.customer_unit_price 的库列回读/拆出（NUMERIC(12,2)），"
+                                + "不新增输入源；NULL 仍为未定价"),
+                site("com/migao/admin/service/ProductionRouteConditionService.java",
+                        "ProductionRouteRule.builder()", Admission.NO_NEW_INPUT_SOURCE,
+                        "P2a legacyRules 兼容投影：customer_unit_price 取新特殊选项表的已拆出价（库列回读），"
+                                + "不引入新输入源"),
+                // issue #10181：工序定义真值源 —— 单价入口在 parsePrice() 走
+                // setScale(2, RoundingMode.UNNECESSARY)（外部输入超两位直接 422）；其余 builder/setter
+                // 写入的值是定义/库列已准入值或 0 常量（版本账与旧镜像均派生化，不引入新输入源）。
+                site("com/migao/admin/service/ProductionOperationDefinitionService.java", "setUnitPrice",
+                        Admission.EQUIVALENT_GATED,
+                        "改价入口 parsePrice() 用 setScale(2, RoundingMode.UNNECESSARY)；NULL 表示未定价"),
+                site("com/migao/admin/service/ProductionOperationDefinitionService.java",
+                        "ProductionOperationDefinition.builder()", Admission.EQUIVALENT_GATED,
+                        "定义行单价来自 parsePrice() 或旧矩阵/旧工序库列回读；同文件已有等价准入"),
+                site("com/migao/admin/service/ProductionOperationDefinitionService.java",
+                        "ProductionOperationDefinitionVersion.builder()", Admission.EQUIVALENT_GATED,
+                        "版本行单价 = 定义行已准入单价（同一笔价，派生化）"),
+                site("com/migao/admin/service/ProductionOperationDefinitionService.java",
+                        "ProductionOperationPosition.builder()", Admission.EQUIVALENT_GATED,
+                        "10 键投影行单价 = 定义行已准入单价（同一笔价，派生化）"),
+                site("com/migao/admin/service/ProductionOperationDefinitionService.java",
+                        "ProductionOperation.builder()", Admission.EQUIVALENT_GATED,
+                        "旧执行兼容镜像单价 = 定义行已准入单价；未定价写 0 只是旧 NOT NULL 兼容列，不参与取价"),
                 site("com/migao/admin/service/ProductionRoutingCommandService.java", "ProductionRouteRule.builder()",
                         Admission.EQUIVALENT_GATED,
                         "特殊选项对客单价经 optionalCustomerPrice 的 setScale(2, UNNECESSARY) 准入"),

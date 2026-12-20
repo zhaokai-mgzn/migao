@@ -1,5 +1,5 @@
 package com.migao.admin.service;
-// case_ids: PG-001, PG-002, PG-003, PG-004, PG-005, PG-006, PG-007, PG-008, PG-011, PG-018, PG-019, PG-022, PG-023, PG-025, PG-060, PG-069, PG-090, PG-094, PG-095, UI-030, PR-068, PR-069, PR-070, PR-077, PR-081
+// case_ids: PG-001, PG-002, PG-003, PG-004, PG-005, PG-006, PG-007, PG-008, PG-011, PG-018, PG-019, PG-022, PG-023, PG-025, PG-060, PG-069, PG-090, PG-094, PG-095, PG-100, UI-030, PR-068, PR-069, PR-070, PR-077, PR-081
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -290,8 +290,8 @@ class ProcessingOrderServiceTest {
         lenient().when(productionOperationQueryService.defaultCraft(TENANT)).thenReturn("韩褶");
         lenient().when(productionOperationQueryService.normalizeOperationName(anyString()))
                 .thenAnswer(inv -> RoutingModelFixture.logicalName(inv.getArgument(0)));
-        lenient().when(productionOperationQueryService.variantNameOf(anyString(), any(), any()))
-                .thenAnswer(inv -> RoutingModelFixture.variantNameOf(
+        lenient().when(productionOperationQueryService.compatibleVariantNameOf(anyString(), any(), any()))
+                .thenAnswer(inv -> RoutingModelFixture.compatibleVariantNameOf(
                         inv.getArgument(0), inv.getArgument(1), inv.getArgument(2)));
         // lenient：**直读**路径（订单带 curtainType + craft，issue #4354）根本不查信号映射表
         // ⇒ 该桩备而不用；Mockito 严格桩会把「备而不用」判为失败 —— 那是噪音，不是缺陷。
@@ -550,15 +550,15 @@ class ProcessingOrderServiceTest {
                 .apply(eq(TENANT), anyString(), eq("ORD-20260912-0001"), anyList());
     }
 
-    // ── 直派全关（issue #7507 → #7634）：作业单统一在智能派单页生成 ──────────────
+    // ── 直派全关（issue #7507 → #7634）：作业单统一在批量派单页生成 ──────────────
     //
-    // 用户 2026-10-23「为什么从订单可以直接生成加工单，而不是默认走智能派单流程？这里得限制下」
-    // ⇒ #7507 先关非加急单、给加急单留了例外；2026-10-24 用户裁定「一起收，也要统一走智能派单」
+    // 用户 2026-10-23「为什么从订单可以直接生成加工单，而不是默认走批量派单流程？这里得限制下」
+    // ⇒ #7507 先关非加急单、给加急单留了例外；2026-10-24 用户裁定「一起收，也要统一走批量派单」
     // ⇒ #7634 把例外也去掉：**所有订单**（含加急 / 待付款）都从派单页派。
     // 红证：把 `generateDirect` 的闸摘掉（或把加急例外加回去）⇒ 下面第二/第三条当场红。
 
     @Test
-    @DisplayName("🔴 #7507/#7634 直派关闸：任何订单直接生成 ⇒ 拒绝 + 指路智能派单（一行不写）")
+    @DisplayName("🔴 #7507/#7634 直派关闸：任何订单直接生成 ⇒ 拒绝 + 指路批量派单（一行不写）")
     void directGenerateRejectsOrderAndPointsToPool() {
         // 只走到「解析订单」这一步：被拒的单**连快照都不该准备**（更不该写库）
         when(orderMapper.selectById("order-001")).thenReturn(confirmedOrder);
@@ -568,9 +568,9 @@ class ProcessingOrderServiceTest {
         assertThat(results).hasSize(1);
         assertThat(results.get(0).isSuccess()).isFalse();
         assertThat(results.get(0).getCode())
-                .as("机器可判的拒绝码：调用方要能分辨「该走智能派单」而不是「生成失败」")
+                .as("机器可判的拒绝码：调用方要能分辨「该走批量派单」而不是「生成失败」")
                 .isEqualTo(ProcessingOrderService.ERR_DIRECT_DISPATCH_POOL_REQUIRED);
-        assertThat(results.get(0).getMessage()).contains("智能派单");
+        assertThat(results.get(0).getMessage()).contains("批量派单");
         assertThat(results.get(0).getSuggestion())
                 .as("建议里要同时说清「待付款 / 加急也去派单页」——不再有直派例外")
                 .contains("待付款")
@@ -2618,6 +2618,38 @@ class ProcessingOrderServiceTest {
     }
 
     @Test
+    @DisplayName("#10251 纱帘单 + 加工项「接高」规则（工序只有 接高-布 旧镜像）⇒ 兼容名解析成功实例化，不整单 fail-closed")
+    void sheerOrderWithJoinHeightProcessingItemInstantiatesViaCompatName() {
+        stubLibrary();
+        List<ProductionRouteRule> rows = new ArrayList<>(RoutingModelFixture.rulesWithFactors(TENANT));
+        rows.add(rule("rr-pi-join-height", "processing_item", "接高", "insert", "接高", "三边", 290));
+        when(productionOperationQueryService.routeRules(TENANT)).thenReturn(rows);
+        OrderItem item = processedItemWithSpec("item-1", "布艺遮光帘A", "米白",
+                List.of(Map.of("id", "p1", "name", "接高", "unitPrice", 3.0,
+                        "quantity", 2, "unit", "折")),
+                spec("curtainType", "纱帘", "craft", "韩褶"));
+        stubGenerate(List.of(item));
+        when(processingItemMapper.selectById("p1"))
+                .thenReturn(ProcessingItem.builder().id("p1").name("接高").unit("折").build());
+
+        var results = realChainService().generate(List.of("order-001"), TENANT, "u1");
+        assertThat(results.get(0).isSuccess())
+                .as("纱帘单里的「接高」只有旧镜像 接高-布 ⇒ 兼容名解析必须回退到它，不许整单 422：%s",
+                        results.get(0).getMessage())
+                .isTrue();
+
+        ArgumentCaptor<ProcessingPositionOperation> captor =
+                ArgumentCaptor.forClass(ProcessingPositionOperation.class);
+        verify(positionOperationMapper, atLeastOnce()).insert(captor.capture());
+        List<String> names = captor.getAllValues().stream()
+                .map(ProcessingPositionOperation::getOperationName).toList();
+        assertThat(names).as("加工项「接高」命中 ⇒ 纱帘单也实例化 接高（旧镜像名 接高-布）")
+                .contains("接高-布");
+        assertThat(names.stream().filter("接高-布"::equals).count())
+                .as("恰好一次").isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("#4230 不回归：无特殊选项 ⇒ 工序实例与 factor 与改动前逐值相同")
     void noSpecialOptionsKeepsRouteAndFactorUnchanged() {
         stubLibrary();
@@ -2688,11 +2720,12 @@ class ProcessingOrderServiceTest {
     @Test
     @DisplayName("#4116 切库负例②b：路线引用的工序在库中无活跃行 ⇒ 同样 fail-closed（指名报缺）")
     void generateFailsClosedWhenRouteCitesMissingOperation() {
-        // 库里这条路线存在，但主线引用的一道工序在该租户工序库里**没有行**（P2b：注入法 =
-        // 从工序库元数据里挖掉「韩褶-布」⇒ 变体名解析不到 ⇒ 登记进 missing_operations）
+        // 库里这条路线存在，但主线引用的一道工序在该租户工序库里**没有任何库行**
+        // （issue #10251 起执行名走兼容解析：挖掉 韩褶-布 仍有 韩褶-纱 代表 ⇒ 必须把
+        // 同一逻辑工序的所有旧镜像行都挖掉，才构成「库里没有这道工序」）
         stubLibrary();
         Map<String, Map<String, Object>> broken = RoutingModelFixture.catalog();
-        broken.remove("韩褶-布");
+        broken.keySet().removeIf(name -> name.startsWith("韩褶-") || "韩褶".equals(name));
         when(productionOperationQueryService.operationsByName(TENANT)).thenReturn(broken);
         when(orderMapper.selectById("order-001")).thenReturn(confirmedOrder);
         when(orderItemMapper.selectList(any())).thenReturn(List.of(orderItemHanzhe("米白")));
@@ -5224,6 +5257,24 @@ class ProcessingOrderServiceTest {
         assertThat(ProcessingOrderService.allowsTransition(null, ProcessingOrderService.STATUS_IN_PROCESSING))
                 .as("状态缺失（脏数据）⇒ fail-closed，不推进")
                 .isFalse();
+    }
+
+    @Test
+    @DisplayName("outbound_completed 终态锚点：未取消加工单都可收口到出库完成，终态/取消/脏数据不可（#10135）")
+    void outboundCompletedIsTerminalAndReachableFromActiveStates() {
+        assertThat(ProcessingOrderService.STATUS_OUTBOUND_COMPLETED).isEqualTo("outbound_completed");
+        for (String from : List.of("generated", "issued", "in_processing", "completed")) {
+            assertThat(ProcessingOrderService.allowsTransition(from, ProcessingOrderService.STATUS_OUTBOUND_COMPLETED))
+                    .as("from=%s 可整单出库完成", from)
+                    .isTrue();
+        }
+        assertThat(ProcessingOrderService.allowsTransition("outbound_completed", ProcessingOrderService.STATUS_OUTBOUND_COMPLETED))
+                .as("已出库完成不得再次迁移").isFalse();
+        assertThat(ProcessingOrderService.allowsTransition("cancelled", ProcessingOrderService.STATUS_OUTBOUND_COMPLETED))
+                .as("已取消不得复活为出库完成").isFalse();
+        assertThat(ProcessingOrderService.allowsTransition("outbound_completed", "completed")).isFalse();
+        assertThat(ProcessingOrderService.allowsTransition("outbound_completed", "in_processing")).isFalse();
+        assertThat(ProcessingOrderService.allowsTransition(null, ProcessingOrderService.STATUS_OUTBOUND_COMPLETED)).isFalse();
     }
     // ============================================================ 派单即生产 + 外发承接方（issue #7723）
 

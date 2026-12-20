@@ -147,7 +147,7 @@ export default function Sidebar({
   const pathname = usePathname()
   const { user } = useAuthStore()
 
-  // 企业 Logo 加载失败标记：URL 失效/过期时回退到观星台默认 Logo，避免空白
+  // 企业 Logo 加载失败标记：URL 失效/过期时回退到生意管家默认 Logo，避免空白
   const [logoFailed, setLogoFailed] = useState(false)
 
   // 企业 Logo 变化时重置失败标记
@@ -523,7 +523,7 @@ export default function Sidebar({
       {/* Logo 区域 */}
       <div className={cn('flex items-center border-b border-white/5', collapsed ? 'h-14 justify-center' : 'h-16 py-3 px-4')}>
         <div className="flex items-center gap-3 overflow-hidden">
-          {/* 企业 Logo（「企业基础信息」设置）优先，未设置或加载失败时回退观星台默认 Logo */}
+          {/* 企业 Logo（「企业基础信息」设置）优先，未设置或加载失败时回退生意管家默认 Logo */}
           {user?.tenantLogo && !logoFailed ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img

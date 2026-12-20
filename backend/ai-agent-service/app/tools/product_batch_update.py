@@ -396,7 +396,7 @@ class ProductBatchUpdateTool(BaseTool):
     # 逐条写的码 = `product_update.required_permissions` = admin-api `ProductController`
     # 的写码 `product:create`（「新增/编辑/上下架商品」，`RegistrationService` 权限目录；
     # 契约正文括注的 `product:update` 在目录里**不存在** ⇒ 取「同码」这一条更硬的判据）。
-    required_permissions = ["product:create"]
+    required_permissions = ["product:manage"]
     read_only = False
     requires_confirmation = True   # #3594：高风险非 destructive 写操作必须显式表态（走确认门禁）
     destructive = False            # 可撤销（revert 逐条还原），不是不可逆破坏

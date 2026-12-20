@@ -50,7 +50,7 @@ ASSERT="${ROOT}/deploy/scripts/bmini-assert-dist.sh"
 
 # 小程序 AppID（同一微信主体；appid 不是密钥）
 APPID="wx6ee2f682c1b4822c"
-DEVTOOLS_CLI="/Applications/wechatwebdevtools.app/Contents/MacOS/cli"
+DEVTOOLS_CLI="${MIGAO_BMINI_DEVTOOLS_CLI:-/Applications/wechatwebdevtools.app/Contents/MacOS/cli}"
 
 PROD_ORIGIN="https://app.cytda.com"
 TEST_ORIGIN="https://app.migaozn.com"
@@ -82,6 +82,7 @@ usage() {
 
 环境变量:
   MINIPROGRAM_UPLOAD_KEY   等价于 --key（有它就走 miniprogram-ci）
+  MIGAO_BMINI_DEVTOOLS_CLI 开发者工具 CLI 路径（缺省 macOS 安装路径；判据注入用）
 
 退出码: 0 成功 / 1 构建·断言·上传失败 / 2 用法错误
 USAGE
@@ -252,9 +253,14 @@ with open(dst, 'w', encoding='utf-8') as fh:
 PY
   echo "   通道：微信开发者工具 CLI（需该机 IDE 已登录本小程序开发者账号）"
   echo "   临时工程：${tmp}（含自动生成的 project.config.json，appid=${APPID}）"
-  if ! "$DEVTOOLS_CLI" upload --project "$tmp" --version "$VERSION" --desc "$DESC"; then
+  local log="${tmp}/upload.log"
+  "$DEVTOOLS_CLI" upload --project "$tmp" --version "$VERSION" --desc "$DESC" 2>&1 | tee "$log"
+  local rc=${PIPESTATUS[0]}
+  # CLI 业务失败（如未登录）时退出码仍可能为 0 ⇒ 结果以输出为准：非零退出、
+  # 出现 `✖ Upload` 失败标记、或缺少 `✔ upload` 成功标记 ⇒ 都判失败（issue #10125）。
+  if [ "$rc" -ne 0 ] || grep -Eq '✖[[:space:]]*[Uu]pload' "$log" || ! grep -Eq '✔[[:space:]]*[Uu]pload' "$log"; then
     rm -rf "$tmp"
-    die "微信开发者工具 CLI upload 失败（常见：IDE 未登录 / 端口未开 / 「安全设置」未开 CLI）"
+    die "微信开发者工具 CLI upload 失败（退出码=${rc}；常见：IDE 未登录 / 端口未开 / 「安全设置」未开 CLI）"
   fi
   rm -rf "$tmp"
 }

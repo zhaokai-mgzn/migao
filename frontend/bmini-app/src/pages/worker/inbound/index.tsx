@@ -45,10 +45,9 @@ import { renderInboundLabel } from '../../../utils/inbound/labelCanvas'
 import {
   evaluateSkuGate,
   prefillFromRecognize,
-  recognizedFieldRows,
+  skuChoiceText,
   checkDraftInput,
   type PrefillResult,
-  type RecognizeLike,
   type SkuMatch,
 } from '../../../utils/inbound/recognizeGate'
 import { MAX_INBOUND_PHOTOS, runInboundRecognize } from '../../../utils/inbound/recognizeFlow'
@@ -106,6 +105,7 @@ import {
 import '../../../styles/admin-surfaces.scss'
 import './index.scss'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
+import { WorkerScanBar } from '../../../components/WorkerScanBar'
 import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
 
 /** 画布工厂 / 组件缺失文案 / 预览渲染 = **共用件**（`utils/inbound/labelPageKit`）。
@@ -143,10 +143,10 @@ export default function WorkerInboundPage() {
   const [submitting, setSubmitting] = useState(false)
 
   const [prefill, setPrefill] = useState<PrefillResult | null>(null)
-  // 识别回执**原样**留一份：逐格结果（`fields`）由它派生，不在端侧重建字段表
-  const [recognized, setRecognized] = useState<RecognizeLike | null>(null)
   const [matches, setMatches] = useState<SkuMatch[]>([])
   const [chosenSku, setChosenSku] = useState<SkuMatch | null>(null)
+  /** 手动换货号的搜索面板（唯一/多命中时也能改选，issue #10096）；零命中默认展开 */
+  const [skuSearchOpen, setSkuSearchOpen] = useState(false)
   // 零命中时的**只读**货号搜索（issue #7759：原来这里没有出口，文案却叫工人「从已有商品里选」）
   // issue #7892：不是「点按钮再在整宽列表里找」，而是**边输边出候选、点一条即选中**（用户裁定）
   const [searchQuery, setSearchQuery] = useState('')
@@ -230,12 +230,13 @@ export default function WorkerInboundPage() {
       //    「要不要人工核对」由确认卡说清（`prefillFromRecognize().notice`），这里不接横幅。
       const next = prefillFromRecognize(result.response)
       setPrefill(next)
-      setRecognized(result.response)
       setMatches(result.response.skuMatches || [])
       setSearchQuery('')
       setSuggest({ q: '', rows: [], hint: '' })
       // 唯一命中时**预选**（仍要工人核对）；多命中/零命中都不替工人挑
       setChosenSku(next.gate.kind === 'matched' ? next.gate.match : null)
+      // 零命中没有任何候选 ⇒ 直接展开搜索；有候选时先给已选卡片 + 「换一个」入口
+      setSkuSearchOpen(next.gate.kind === 'none')
       setQuantity(next.quantity)
       setRollLengthM(next.rollLengthM)
       setStep('confirm')
@@ -292,6 +293,7 @@ export default function WorkerInboundPage() {
     setChosenSku(match)
     setSearchQuery('')
     setSuggest({ q: '', rows: [], hint: '' })
+    setSkuSearchOpen(false)
   }, [])
 
   const suggestQuery = suggestQueryOf(searchQuery)
@@ -333,7 +335,7 @@ export default function WorkerInboundPage() {
     //    端侧再算一份就是第二份会漂的口径（精度/粒度都可能有差）⇒ 只把两格原样念给工人听。
     const outcome = await confirmActionResult(
       '确认过账',
-      `${prefill?.productName || chosenSku?.skuCode || '这批货'} ${quantity} 卷 × ${rollLengthM} 米/卷过账后将立即加库存、生成批次号，且不可撤销`,
+      `${skuChoiceText(chosenSku)} ${quantity} 卷 × ${rollLengthM} 米/卷过账后将立即加库存、生成批次号，且不可撤销`,
     )
     // 取消 = 工人的选择（静默）；**弹窗失联**不是选择 ⇒ 必须说一句（issue #7822）
     if (outcome === 'cancelled') return
@@ -420,9 +422,6 @@ export default function WorkerInboundPage() {
   }, [label, capability])
 
   const gate = useMemo(() => evaluateSkuGate(matches), [matches])
-  /** 逐格识别结果（服务端 `fields` 原样派生；空 = 这次没回字段表 ⇒ 不渲染这一段） */
-  const fieldRows = useMemo(() => recognizedFieldRows(recognized), [recognized])
-  /** 纸面版心（与送打印同一份绘制计划；页面不另算一套像素） */
 
   if (!workerReady) {
     return (
@@ -509,38 +508,48 @@ export default function WorkerInboundPage() {
         {step === 'confirm' && prefill && (
           <View className='admin-card' data-testid='inbound-step-confirm'>
             <Text className='admin-card__title'>
-              {prefill.prefillUsed ? '识别完成，请核对' : '请手工录入（识别不确定）'}
-            </Text>
-            <Text className='admin-card__meta' data-testid='inbound-prefill-notice'>
-              {prefill.notice}
+              {chosenSku ? '识别完成，请核对' : '请核对实物后选择货号'}
             </Text>
 
-            {fieldRows.length > 0 && (
-              <View data-testid='inbound-recognized-fields'>
-                <Text className='admin-card__note'>系统读到的内容（核对一下；空着的格要自己填）</Text>
-                {fieldRows.map((row) => (
-                  <Text
-                    key={`field-${row.key}`}
-                    className='admin-card__meta'
-                    data-testid={`inbound-field-${row.key}`}
+            {/* 货号卡片（issue #10096）：操作员按「货号 / 颜色 / 门幅」三格核对，
+                不再显示裸 SKU 编码、也不摆逐格推导文字（信息不重复、常驻面克制）。 */}
+            <View className='admin-sku-card' data-testid='inbound-chosen-sku'>
+              {chosenSku ? (
+                <Text className='admin-card__title'>{skuChoiceText(chosenSku)}</Text>
+              ) : (
+                <Text className='admin-card__meta'>还没选货号（先搜一个已有货号）</Text>
+              )}
+            </View>
+            <View
+              className='admin-sku-change'
+              data-testid='inbound-sku-change'
+              onClick={() => setSkuSearchOpen(!skuSearchOpen)}
+            >
+              <Text>{skuSearchOpen ? '收起货号搜索' : chosenSku ? '不是这个？换一个货号' : '搜索已有货号'}</Text>
+            </View>
+
+            {gate.kind === 'none' && (
+              <Text className='admin-card__note' data-testid='inbound-sku-gate-none'>
+                {gate.message}
+              </Text>
+            )}
+            {gate.kind === 'ambiguous' && (
+              <View data-testid='inbound-sku-choices'>
+                <Text className='admin-card__note'>{gate.message}</Text>
+                {gate.matches.map((match) => (
+                  <View
+                    key={`sku-${match.skuId}`}
+                    className={`admin-action${chosenSku?.skuId === match.skuId ? ' admin-action--gold' : ''}`}
+                    data-testid={`inbound-sku-option-${match.skuId}`}
+                    onClick={() => setChosenSku(match)}
                   >
-                    {row.label}：{row.text}
-                  </Text>
+                    <Text>{skuChoiceText(match)}</Text>
+                  </View>
                 ))}
               </View>
             )}
-
-            {recognized?.doorWidthAssumed === true && (
-              <Text className='admin-card__note' data-testid='inbound-door-width-assumed'>
-                标签未印门幅，按行业标准 {recognized?.doorWidth} 米（如有其他门幅，标签上会写，请核对）
-              </Text>
-            )}
-
-            {gate.kind === 'none' && (
+            {skuSearchOpen && (
               <View data-testid='inbound-sku-search'>
-                <Text className='admin-card__note' data-testid='inbound-sku-gate-none'>
-                  {gate.message}
-                </Text>
                 <Text className='admin-card__meta'>按货号或色名搜已有货号（只查不改，选中后才入库）</Text>
                 <Input
                   className='admin-input'
@@ -559,10 +568,7 @@ export default function WorkerInboundPage() {
                         data-testid={`inbound-sku-found-${match.skuId}`}
                         onClick={() => onSuggestPick(match)}
                       >
-                        <Text>
-                          {match.skuCode || '未填货号'} · {match.colorName || '未填色号'}
-                          {match.doorWidth ? ` · 门幅 ${match.doorWidth}` : ''}
-                        </Text>
+                        <Text>{skuChoiceText(match)}</Text>
                       </View>
                     ))}
                   </View>
@@ -574,27 +580,6 @@ export default function WorkerInboundPage() {
                 )}
               </View>
             )}
-            {gate.kind === 'ambiguous' && (
-              <View data-testid='inbound-sku-choices'>
-                <Text className='admin-card__note'>{gate.message}</Text>
-                {gate.matches.map((match) => (
-                  <View
-                    key={`sku-${match.skuId}`}
-                    className={`admin-action${chosenSku?.skuId === match.skuId ? ' admin-action--gold' : ''}`}
-                    data-testid={`inbound-sku-option-${match.skuId}`}
-                    onClick={() => setChosenSku(match)}
-                  >
-                    <Text>
-                      {match.skuCode || '未填货号'} · {match.colorName || '未填色号'}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            )}
-
-            <Text className='admin-card__meta' data-testid='inbound-chosen-sku'>
-              已选货号：{chosenSku?.skuCode || '（未选，零命中时不能入库）'}
-            </Text>
             <Input
               className='admin-input'
               data-testid='inbound-quantity'
@@ -695,6 +680,8 @@ export default function WorkerInboundPage() {
           </View>
         )}
       </View>
+      {/* 全局悬浮「扫一扫」（issue #10063） */}
+      <WorkerScanBar />
       {/* 微信隐私授权弹窗：本页会（直接或经工具模块）触发隐私接口，弹窗挂在本页才显示得出来 */}
       <PrivacyPopup />
     </ScrollView>

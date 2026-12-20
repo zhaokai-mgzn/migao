@@ -33,7 +33,7 @@ class TestSchemas:
             "name", "color", "material", "craft", "door_width", "price",
             # 2026-10-05（issue #6362）：「商品描述」文案 —— 用户逐字「然后把商品描述的文案也要生成一份」。
             # 落点是建品页**既有**富文本区（`ProductFormData.description`）⇒ **不新增落库字段**；
-            # 该格只允许 `[黄金策解读]` 填值（见 `deep_channel.INTERPRETABLE_KEYS`）。
+            # 该格只允许 `[生意管家解读]` 填值（见 `deep_channel.INTERPRETABLE_KEYS`）。
             "description",
         )
         assert [f.label for f in TARGET_FIELDS["product"]] == [
@@ -56,18 +56,17 @@ class TestSchemas:
         ]
 
     def test_shipment_target_fields(self):
-        """发货侧字段面（issue #5648 用户裁定 2026-09-26：「识别订单行 / 商品标签」）。
+        """发货侧字段面（issue #10104 按真实现场重定）：工人拍的是**成品出库单 + 物流面单**。
 
-        键名**逐字取自既有列名**（`orders.order_no` / `order_items.product_name` /
-        `order_items.quantity` / `order_items.width` / `order_items.height`）——
-        自造字段名 = 第二套口径。机械判据见
-        `test_shipment_keys_are_existing_order_columns`。
+        原五格（商品名称 / 数量 / 宽 / 高）在这两张纸上不存在，识别结果是一墙「没认出来」——
+        用户 2026-12-18 截图逐字「这完全不可用」。收窄为两张纸上真正有、页面要用的两格：
+        `order_no`（定位订单）与 `tracking_no`（货运单号）；收货 / 物流类型 / 物流公司由
+        定位订单后的订单读面带出（不靠从纸上猜）。键名逐字取自既有列名
+        （`orders.order_no` / `order_logistics.tracking_no`），不造第二套口径。
         """
-        assert field_keys("shipment") == (
-            "order_no", "product_name", "quantity", "width", "height",
-        )
+        assert field_keys("shipment") == ("order_no", "tracking_no")
         assert [f.label for f in TARGET_FIELDS["shipment"]] == [
-            "订单号", "商品名称", "数量", "宽", "高",
+            "订单号", "货运单号",
         ]
 
     def test_shipment_keys_are_existing_order_columns(self):
@@ -75,12 +74,13 @@ class TestSchemas:
 
         判据读的是 Java 实体的**列声明**（真值源），不是本文件里的字符串常量 ——
         两边各写一份「字段名清单」正是本条要消灭的形态。
+        `tracking_no` 的列在 `order_logistics`（OrderLogistics.java），其余在 Order / OrderItem。
         """
         entity_dir = (REPO / "admin-api" / "src" / "main"
                       / "java" / "com" / "migao" / "admin" / "entity")
         assert entity_dir.is_dir(), f"读不到 Java 实体目录（判据不能空跑）：{entity_dir}"
         declared = set()
-        for name in ("Order.java", "OrderItem.java"):
+        for name in ("Order.java", "OrderItem.java", "OrderLogistics.java"):
             src = (entity_dir / name).read_text(encoding="utf-8")
             for field in re.findall(r"^\s*private\s+[\w<>.,\s]+?\s+(\w+);", src, re.M):
                 # Java 字段是驼峰、DB 列是蛇形 ⇒ 按同一套映射换算（`orderNo` → `order_no`）。

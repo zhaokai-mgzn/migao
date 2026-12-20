@@ -1,14 +1,26 @@
-import { useEffect, useRef, PropsWithChildren } from 'react'
+import { useEffect, useLayoutEffect, useRef, PropsWithChildren } from 'react'
 import Taro from '@tarojs/taro'
 import { useAuthStore } from './store/authStore'
 import { setupErrorHandler, setupNetworkListener } from './utils/errorHandler'
 import { setupPrivacyAuthorization } from './utils/privacy'
 import { reprintLandingUrl, reportLandingUrl } from './utils/inbound/deepLink'
 import { currentEntryLanding } from './utils/reportEntry'
+import { isH5 } from './utils/platform'
+import { h5BootLandingRoute, replaceH5Landing } from './utils/h5BootLanding'
 import './app.scss'
+
+/** H5 用 layout effect（首帧绘制前整页替换）；小程序没有 location/hash，沿用 useEffect。 */
+const useBootLandingEffect = isH5() ? useLayoutEffect : useEffect
 
 function App({ children }: PropsWithChildren) {
   const initialized = useRef(false)
+
+  // 🔴 issue #10078：H5 首屏扫码落地**不能**依赖 Taro.redirectTo（真机：只改 hash 不换页，
+  // 工人账号停在商家首页）。在首帧绘制前整页替换到 hash 路由；小程序仍走下面的 Taro.redirectTo。
+  useBootLandingEffect(() => {
+    const route = h5BootLandingRoute(typeof window === 'undefined' ? '' : window.location.search)
+    if (route) replaceH5Landing(route)
+  }, [])
 
   useEffect(() => {
     if (initialized.current) return
@@ -49,6 +61,10 @@ function App({ children }: PropsWithChildren) {
     // 平台分支只住在那儿）；一屏 / 报工 / 回执全在报工页与服务端。
     // `t`（报工）与 `code`（入库标签补打）按**参数名**分流、互不串道；两者同时出现时以 `t` 为准
     // （`t` 只由报工的 302 产出，指向一个部位；`code` 只由入库标签的 302 产出）。
+    if (isH5()) {
+      // H5 已在 useBootLandingEffect 里整页替换（issue #10078）；这里只给小程序做落地搬运。
+      return
+    }
     const landing = currentEntryLanding()
     if (landing.kind === 'report') {
       Taro.redirectTo({ url: reportLandingUrl(landing.code) })

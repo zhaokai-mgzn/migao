@@ -17,7 +17,7 @@
 > 设置页「工人端页面」域与 `WorkerPageConfigPanel` 一并退场）。逐人覆盖（`users.worker_pages`，V152）成为**唯一**一层：
 > 未收窄 ⇒ 全部页面；收窄 ⇒ 收窄到这几页。§2.8 与下表 P0-E 行按此阅读（历史文本保留）。
 > | ⑥ | 「机器支持**三位小数**，用 **2.935**」 | 取整默认 = **保留三位小数**（`rounding.digits=3`）；机器寄存器是整型 mm ⇒ 3 位小数恰好是 mm 精度 |
-> | ⑦ | 「我**没有命中规则表**，需要你去读壁达代码」 | 已读：壁达**没有**独立的命中规则表，命中由**三处触发源 + 表达式判定**构成（§1.5）；观星台侧**复用既有 `production_route_rules` 触发口径**，不另造 DSL（§2.2） |
+> | ⑦ | 「我**没有命中规则表**，需要你去读壁达代码」 | 已读：壁达**没有**独立的命中规则表，命中由**三处触发源 + 表达式判定**构成（§1.5）；生意管家侧**复用既有 `production_route_rules` 触发口径**，不另造 DSL（§2.2） |
 > | ⑧ | 计算器里的手改「**只读即可**」 | 手改**只改本次显示**、不落库、不留痕（§2.6） |
 >
 > 🔴 **2026-10-28 改判（issue #7997）**——用户逐字四句：「裁高参数是**根据工序来的**」「如果有**布绑带工序**，则需要根据
@@ -33,7 +33,7 @@
 >
 > **配套（上游，位于本仓库之外的调研工作区 `migao-device-integration/docs/`）**：
 > 《裁剪机接入（扫码 → 明细 → 算高 → 串口写入）》·《壁达「定高」算法调研 —— 裁剪高度口径的参照物》·
-> 《车间一体机装观星台（扫码枪 + 浏览器 + 小桥）》。
+> 《车间一体机装生意管家（扫码枪 + 浏览器 + 小桥）》。
 > **仓库内真值源**：[../curtain-production-rules.md](../curtain-production-rules.md)（生产/计件）·
 > [../curtain-fabric-quote-rules.md](../curtain-fabric-quote-rules.md)（算料）· [../wiki/RBAC.md](../wiki/RBAC.md)。
 
@@ -44,7 +44,7 @@
 本期只做**三件事**：
 
 1. **「裁高配置」tab** —— 把「裁高工序参数」集中成一处（`/production/routings` 的**第三个 tab**，与「算料配置」并列）；
-2. **一体机裁高计算器** —— 扫**观星台自己的水洗唛** ⇒ 出**订单详情 + 裁高计算器**（命中项预勾、可手改、大字给出要往机器里输的值）；
+2. **一体机裁高计算器** —— 扫**生意管家自己的水洗唛** ⇒ 出**订单详情 + 裁高计算器**（命中项预勾、可手改、大字给出要往机器里输的值）；
 3. **工人端页面开关** —— 手机 H5 与一体机共用一份**租户级**页面集。
 
 **不写机器、不建机台档案、不做手机↔一体机联动** —— 那三件归上游设计单，等口径与现场取证齐了再做。
@@ -79,7 +79,7 @@ PY
 |---|---|---|
 | **实体** | **`RECutHeightProcessParam`** | **「裁高工序参数」** —— 壁达里"裁高"是**有实体、有维护界面**的参数族（对应 `SaveCutHeightProcessParamView/ViewModel`） |
 | **表达式** | `HeightFormulaField` · `FixHeightExpressionField` · **`BodyFixHeightExpressionField`** · **`GauzeFixHeightExpressionField`** · `FixHeightQuotationQtyExpressionField` · `BodyFixWidthExpressionField` | **「定高表达式」按部位分设**（Body = 帘身 / Gauze = 纱） |
-| **加工类型** | `ProcessTypeFixHeight` | 加工类型 = 定高（对应观星台订单行 `cutting_mode`） |
+| **加工类型** | `ProcessTypeFixHeight` | 加工类型 = 定高（对应生意管家订单行 `cutting_mode`） |
 | **高度族** | `ItemHeightField` · `BlindsHeightField` · `FabricHeightField` · `DigitalHeightField` · `CheckHeightField` · `GauzeHeightField` · `BodyHeightField` | 高度是**分部位/分类**的量，不是一个标量 |
 | **取整** | `IsRoundingField` · `RoundingAmountField` · `SumRoundingAmountField`（客户端侧 `ChinaRound` / `CalculateRoundingAmount` / `SumRoundingAmount`） | **"是否取整"是开关，取整本身是算法** |
 | **机台参数** | `REPLCMachineParam`（`Address` / `AddressCode` / `AddressType` / `FuncCode` / `BaudRate` / `CustomParamList·Names·Id·Str·Controls`） | 地址与功能码**是配置项**；机型差异塞进 `CustomParam*`（上游 §1.8 已录） |
@@ -168,11 +168,11 @@ PY
 
 ---
 
-## 2. 对齐设计（观星台侧）
+## 2. 对齐设计（生意管家侧）
 
-### 2.1 壁达 → 观星台 对位表（**照抄形态，数据源用观星台**）
+### 2.1 壁达 → 生意管家 对位表（**照抄形态，数据源用生意管家**）
 
-| 壁达（§1 取证） | 观星台「裁高配置」 | 备注 |
+| 壁达（§1 取证） | 生意管家「裁高配置」 | 备注 |
 |---|---|---|
 | `RECutHeightProcessParam`（裁高工序参数） | 配置的**根对象**（租户级单行） | 术语对齐：对外叫「裁剪高度」，文档注明 = 壁达「定高」 |
 | `BodyFixHeightExpression` / `GauzeFixHeightExpression` / `FixHeightExpression` | `formulas[]`：**加工类型 × 部位** 各一条表达式 | 裁定④：部位级 |
@@ -181,7 +181,7 @@ PY
 | `IsExpandItemsManuallyEdited` | `items[].hit`（**复用既有触发口径，默认自动推导**）+ 计算器里手改**只读展示** | 人工勾选降级为**例外路径**（上游裁定②）；手改按裁定⑧**不落库** |
 | `ExpandDirection` | `items[].direction = add \| subtract` | 支持减项 |
 | `IsRounding` + `保留一位小数…` / `偶数取整` | `rounding { mode, digits }`（显式可配） | 机器寄存器是**整型 mm**，取整必须显式 |
-| 「常量：」变量字典 / `GetComponentPleatNumber` / `GetExpandNameExist` | `vars` 字典 + `has_item(key)` / `pleat_count` | **第一版只启用观星台能逐字供数的子集** |
+| 「常量：」变量字典 / `GetComponentPleatNumber` / `GetExpandNameExist` | `vars` 字典 + `has_item(key)` / `pleat_count` | **第一版只启用生意管家能逐字供数的子集** |
 | `GetPartCustomParamInputValue`（部位自定义参数） | `vars.part_custom[]`（**留位，第一版不启用**） | 壁达"逐台/逐部位可配"的入口 |
 | `REPLCMachineParam`（地址/功能码/波特率/CustomParam） | —— **本期不做**（裁定①） | 上游设计单已完整登记 |
 
@@ -256,7 +256,7 @@ PY
 | `butie` | 布贴 | 0.015 | fallback | 布帘 | 特殊选项=布贴 |
 | `shatie` | 纱贴 | 0.01 | fallback | 纱帘 | 特殊选项=纱贴 |
 
-- ⚠️ **兜底 6 项开箱不命中**（照实登记，不是缺陷）：那些名字不在观星台特殊选项词表里（真值源 `docs/curtain-production-rules.md`）⇒ 同名匹配开箱不命中；商家要生效就把条件改成自己词表里的名字 / 加工项 / 工艺（v2 已支持）。
+- ⚠️ **兜底 6 项开箱不命中**（照实登记，不是缺陷）：那些名字不在生意管家特殊选项词表里（真值源 `docs/curtain-production-rules.md`）⇒ 同名匹配开箱不命中；商家要生效就把条件改成自己词表里的名字 / 加工项 / 工艺（v2 已支持）。
 - ⚠️ **`纱绑带` 刻意不种值**：现场便签只给了布绑带；凭空编纱帘的值 = 给机器的值偏大是事故 ⇒ 商家自建或等现场取证（重启条件 = 拿到纱绑带现场值）。
 
 ⚠️ **现场便签的三个手写值不进默认种子**（裁定③）。需要时由商家在**同一份档案**里**自建条目**（schema 已支持 `direction` / `height_join` / `applies_to`），**不改代码**。
@@ -332,8 +332,8 @@ v2 命中：先求 scope=specific 的项；**只要有一项命中**（含「命
 - **桥**：`window.migaoTerminal.capabilities` —— **壳注入、页面只读**：
   `scan.hid` / `scan.camera` / `cut.link`（`serial:<port>` / `tcp:<host:port>` / `null`）/
   `print.label`（`ble` / `null`）/ `update.channel`（`exe` / `apk`）。
-- **唯一消费方** = `frontend/worker-h5/src/render.mjs` 的 `terminalCapabilities`（纯函数，读 `state.terminal`）；
-  装配层 `frontend/worker-h5/src/app.mjs` 从全局桥读**一次**并放进 state。
+- **唯一消费方** = `frontend/bmini-app/report-h5/src/render.mjs` 的 `terminalCapabilities`（纯函数，读 `state.terminal`）；
+  装配层 `frontend/bmini-app/report-h5/src/app.mjs` 从全局桥读**一次**并放进 state。
   🔴 壳**只报能力、不决定菜单**（边界三条：不把业务搬进壳 / 不新造第二份页面真值 / 不按工人账号拆菜单）。
 - **三态**（少一态就会出两个方向的事故）：
 
@@ -350,9 +350,9 @@ v2 命中：先求 scope=specific 的项；**只要有一项命中**（含「命
   「这台机器上有没有那台机器」—— 藏一个入口，不挡活。
 - **收敛**：`cut.link` 缺席 ⇒ 不渲染「裁高计算」入口；`print.label` 缺席 ⇒ 不渲染「打印入库标签」。
   （2026-11-05，issue #8683：入口与屏上标题都去掉端名「（一体机）」—— 手持标签机现在也能进这页，端名即错误陈述。）
-  **下发**：`/w/` 侧至今**没有任何下发动作面**（本次裁定①「下发先不做」，§7.1）⇒ 本单不新增下发；
+  **下发**：`/b/report/` 侧至今**没有任何下发动作面**（本次裁定①「下发先不做」，§7.1）⇒ 本单不新增下发；
   Android 侧串口下发属终端仓（issue #8609 的 A 包）。
-- **判据** = `frontend/worker-h5/tests/worker-h5-8609-capabilities.test.mjs`（四条判据 + 三条类级元守卫；
+- **判据** = `frontend/bmini-app/report-h5/tests/worker-h5-8609-capabilities.test.mjs`（四条判据 + 三条类级元守卫；
   用例 = `.github/cases/misc.yml` 的 MC-192）。
 
 ---
@@ -390,7 +390,7 @@ v2 命中：先求 scope=specific 的项；**只要有一项命中**（含「命
 |---|---|---|---|
 | 1 | ~~取整规则默认值~~ | ✅ **已裁定（⑥）**：保留三位小数（`2.935`） | — |
 | 2 | 每项**增量值的来源**（0.08 / 0.1 / 0.015 是租户级还是机型级） | 现场照片给出**本租户当前值**；层级未证；**客户端里查不到任何默认表**（§1.5）⇒ 只在它服务端 | 现场 / 壁达实施方 |
-| 3 | 「**选项/工艺 ↔ 增量项**」的对应行 | ✅ 机制已定位（§1.5/§1.6：壁达无独立表，靠特殊选项/附加工艺 + 部位 + 接高；观星台复用 `production_route_rules`）；**对应行本身**仍只有弹窗那一单的实证 | 现场对照几单反推（客户口径） |
+| 3 | 「**选项/工艺 ↔ 增量项**」的对应行 | ✅ 机制已定位（§1.5/§1.6：壁达无独立表，靠特殊选项/附加工艺 + 部位 + 接高；生意管家复用 `production_route_rules`）；**对应行本身**仍只有弹窗那一单的实证 | 现场对照几单反推（客户口径） |
 | 4 | ~~手改是否落库留痕~~ | ✅ **已裁定（⑧）**：只读，不落库 | — |
 | 5 | 一体机是否需要**工号 PIN 登录**（读面是否匿名） | 照抄上游「工号+PIN 一次性登录」 | 现场试用后定 |
 | 6 | **接高**（`height_join`）第一版是否启用 | ✅ **已作答（2026-10-28 裁定 ⑪）**：接高工序（特殊选项 `接高` / `双眼皮接高`）需要**画线**参数，种子值 0.145；`height_join` 字段仍保留、暂未参与计算 | — |
@@ -402,7 +402,7 @@ v2 命中：先求 scope=specific 的项；**只要有一项命中**（含「命
 | **P0-A** | 裁高配置：表 + service + controller + 默认种子 + 预览端点 | 后端新增文件（与 `CraftCalcConfig*` **同族不同文件**） |
 | **P0-B** | `routings/page.tsx` 新增第三 tab「裁高配置」（复用同一 tab/表单/预览范式） | 前端**单包独占**该文件 |
 | **P0-C** | 扫码响应补明细字段（**只加键**）+ 契约账本 | `ProductionScanService` + 契约账本 |
-| **P0-D** | 一体机页面（kiosk + 常驻扫码 + 裁高计算器） | `frontend/worker-h5` 新增文件 |
+| **P0-D** | 一体机页面（kiosk + 常驻扫码 + 裁高计算器） | `frontend/bmini-app/report-h5` 新增文件 |
 | **P0-E** | 工人端页面开关 + `/api/worker/me` + 前端守卫 + 同构判据 | worker 域 |
 | **P1（挂起）** | 下发链路（Modbus / 机台档案 / 小桥） | 见上游设计单 §3 P2/P4 |
 
@@ -441,7 +441,7 @@ v2 命中：先求 scope=specific 的项；**只要有一项命中**（含「命
   ① 闲置保护**不再生效**（一个月不碰也不过期；一周那次已经「基本不过期」，本次更远一档）
   ⇒ 共用屏上「上一个人没登出、下一个人的活记到上一个人头上」的
   **唯一护栏只剩手动「切换工人」**（`switchWorker` 仍立即失效旧会话）；
-  ② 因此一体机页面必须**常驻显示「当前工人：XXX」**、报工前身份显眼（落点 = `frontend/worker-h5`）。
+  ② 因此一体机页面必须**常驻显示「当前工人：XXX」**、报工前身份显眼（落点 = `frontend/bmini-app/report-h5`）。
 - ⚠️ **不放宽权限**：工人 session/JWT 的 `permissions` 仍恒为 `[]`，`/api/admin/**` 对 `worker` 仍 403。
 
 ### 7.3 独立验收复核（2026-09-29，复核者只读 `origin/main`，无我的结论）
@@ -453,7 +453,7 @@ v2 命中：先求 scope=specific 的项；**只要有一项命中**（含「命
 | 1 | 裁高配置：**可达** | 一致 | — |
 | 2 | 一体机机台模式：**可达** | 一致 | — |
 | 3 | 「扫码读面补明细键」判**部分可达**，理由 = `set_overview.positions[]` 里没有那 9 键 | 🔴 **误归因**：复核者查的是 `ProcessingSetReadService::setOverview`（**商家端** `processing-order-sets` 那条路径）；**扫码读面**的 `set_overview` 由 `ProductionScanService::scanDetailOverview` 装配（`withPositionDetail` 逐个部位追加，见该文件 `POSITION_DETAIL_KEYS` / `scanDetailOverview` / `withPositionDetail` 三处）⇒ **该路径确实带这 9 键**，与用例 PG-046 的判据同源 | 不解（复核者的**观察**正确、**对象指错**）；两读面形状不同这一点本就**有意**，已登记在 `https://github.com/zhaokai-mgzn/migao/wiki/CONTRACT-LEDGER` §九 |
-| 4 | 工人端页面开关判**部分可达**：后端齐，但 `/api/worker/me` **零消费方** ⇒ 开关不改变工人看到的任何东西 | 🔴 **成立，我认账**（这是我从 P0-E 划走、又还没做的那一半） | **补包**：`frontend/worker-h5` 消费 `/api/worker/me` —— 按 `report` 门控报工主流程、按 `cut_calc` 门控机台模式入口；**取不到页面集时 fail-open + 显式提示**（不把「开关没读到」变成「活干不了」）；`order` / `shipment` 在 `/w/` **暂无对应面** ⇒ 不为它们造 UI，只登记 |
+| 4 | 工人端页面开关判**部分可达**：后端齐，但 `/api/worker/me` **零消费方** ⇒ 开关不改变工人看到的任何东西 | 🔴 **成立，我认账**（这是我从 P0-E 划走、又还没做的那一半） | **补包**：`frontend/bmini-app/report-h5` 消费 `/api/worker/me` —— 按 `report` 门控报工主流程、按 `cut_calc` 门控机台模式入口；**取不到页面集时 fail-open + 显式提示**（不把「开关没读到」变成「活干不了」）；`order` / `shipment` 在 `/b/report/` **暂无对应面** ⇒ 不为它们造 UI，只登记 |
 | 5 | 会话超时一周：**可达**（🔴 2026-10-07 值改为 **30 天**，issue #6473 ⇒ 本行读数对应**改值前**的一周，形态未变） | 一致 | — |
 | a | 本文 §2.7「改 `ProductionScanService.resolve`」与实现形态的描述 | — | **本条更正**（见下） |
 | b | 本文 §2.8 声称「前端守卫 + 同构判据」已落地 | — | **确认未落地**（同第 4 条），补包后仍**不含**「未登记即红」的机械守卫 ⇒ 照实登记为缺口 |

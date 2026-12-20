@@ -45,7 +45,7 @@ class OrderLifecycleSliceSourceIdentityTest {
 
     /** 拆分前门面（2,268 行）的 sha256 —— 基线被改一个字符即红。 */
     private static final String BASELINE_SHA256 =
-            "acf0cae156dd37c8a0fab114c0699e0d40b0b40f78663a50b75d7b13b11a564b";
+            "157a388f49caecab5124b1b66138befc3bf15cf68b3331afdac770a6a242e820";
     private static final int BASELINE_LINES = 2268;
 
     /**
@@ -85,6 +85,30 @@ class OrderLifecycleSliceSourceIdentityTest {
         QUALIFICATIONS.put("shipWithLogistics(String orderId, String trackingNo, String logisticsCompany,",
                 Map.of("new OrderShipmentOutcome(result, transitioned);",
                         "new OrderService.OrderShipmentOutcome(result, transitioned);"));
+        // issue #10027：退款前必须先消费一条管理员审批（破坏性动作的第二道闸）。
+        // 这是**行为变更**，不是搬运改写 ⇒ 具名登记旧行 ← 新块；方法体其余部分仍逐字节相同。
+        QUALIFICATIONS.put("void refundOrder(", Map.of(
+                // 形态 = Map.of(基线文本, 载体文本)：基线的这一行在载体里被「闸门 + 原行」取代。
+                "        String reason = refundReason != null",
+                "        approvalService.consumeOrThrow(Approval.TYPE_REFUND, order.getOrderNo(), applied,\n"
+                        + "                \"order:\" + order.getId(), \"退款\");\n\n"
+                        + "        String reason = refundReason != null"));
+        // issue #10071：出库判定新增「全部成品已打包入库」路径（行为变更，不是搬运改写）⇒
+        // 具名登记这两处参数追加；方法体其余部分仍与基线逐字节相同。
+        QUALIFICATIONS.put("boolean isProcessingReadyForShip(", Map.of(
+                "        return OrderShipGuard.isProcessingReadyForShip(\n"
+                        + "                orderItemMapper, processingOrderMapper, objectMapper, order);",
+                "        return OrderShipGuard.isProcessingReadyForShip(\n"
+                        + "                orderItemMapper, processingOrderMapper, objectMapper, order,\n"
+                        + "                finishedGoodsReadinessService == null ? null\n"
+                        + "                        : finishedGoodsReadinessService.finishedCurtainReady(order, order.getTenantId()));"));
+        QUALIFICATIONS.put("void assertProcessingCompletedBeforeShip(", Map.of(
+                "        OrderShipGuard.assertProcessingCompletedBeforeShip(\n"
+                        + "                orderItemMapper, processingOrderMapper, objectMapper, order);",
+                "        OrderShipGuard.assertProcessingCompletedBeforeShip(\n"
+                        + "                orderItemMapper, processingOrderMapper, objectMapper, order,\n"
+                        + "                finishedGoodsReadinessService == null ? null\n"
+                        + "                        : finishedGoodsReadinessService.finishedCurtainReady(order, order.getTenantId()));"));
     }
 
     /** 事务注解必须逐字跟着方法走（搬走 5 条，一条不多一条不少）。 */

@@ -287,7 +287,7 @@ MAPPING_RULES = [
     #   = §13.3「修复必须重放」在**映射层**的漏洞（"修了却没人验"）。
     #
     # 两个文件为什么同一条规则：`customer_quote_skill` **就是**提供 `curtain_calc` 的 C 端入口
-    #   （PR-013 的 `persona: xiaobu` 说明即此 —— 黄金策工具集里没有该工具）⇒ 拆成两条只会让
+    #   （PR-013 的 `persona: xiaobu` 说明即此 —— 生意管家工具集里没有该工具）⇒ 拆成两条只会让
     #   "改入口 skill"漏掉另一端。它此前连同族一起漏掉是**文件名形态**所致：
     #   `customer_(manage|skill|general_skill)` 匹配不到 `customer_quote_skill`
     #   （#4454 给 `customer_order_skill.py` 补 OR-037 时**漏掉的同族一处**，本单按"同类扫描"一并补）。
@@ -323,7 +323,7 @@ MAPPING_RULES = [
     # **工序应做数量** ⇒ 改它就是改「算出来的米数怎么变成工序数量 / 单位」，行为面落在
     # 生产进度与计件问答（工序名 / 应做数量 / 单位 / 明细）。
     # 为什么是这三条（当下**唯一可跑**的承载面，逐条读过）：CH-039（米宝问生产进度，xiaobu）/
-    #   CH-040（黄金策问生产进度，mibao）/ CH-041（黄金策查计件明细 = 工序/数量/金额，mibao）——
+    #   CH-040（生意管家问生产进度，mibao）/ CH-041（生意管家查计件明细 = 工序/数量/金额，mibao）——
     #   `skip_reason` 全空，且分别是 `production_progress_query` / `piecework_query` 的
     #   **唯一**覆盖（覆盖门禁对"绑了却零用例"判阻塞）。
     # ⚠️ 它**不**锚 PR-013/PR-024/CH-043：那三条只看 `curtain_calc` 自身，`routing.py` 一行都

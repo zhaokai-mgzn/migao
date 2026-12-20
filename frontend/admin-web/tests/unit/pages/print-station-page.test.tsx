@@ -2,11 +2,21 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import PrintPage from '@/app/print/[token]/page'
+import { useAuthStore } from '@/store/auth'
+
+const { mockedPeekPaymentQrcodes } = vi.hoisted(() => ({ mockedPeekPaymentQrcodes: vi.fn() }))
+
+vi.mock('@/lib/use-payment-qrcodes', () => ({
+  peekPaymentQrcodes: mockedPeekPaymentQrcodes,
+  loadPaymentQrcodesOnce: vi.fn(async () => ({})),
+}))
 
 vi.mock('@/lib/use-route-id', () => ({ useRouteId: () => 'tok' }))
 vi.mock('@/components/orders', () => ({
   QuotationDoc: () => <div data-testid="quotation-doc" />,
-  SalesDoc: () => <div data-testid="sales-doc" />,
+  SalesDoc: ({ media }: { media?: string }) => (
+    <div data-testid="sales-doc" data-media={media ?? ''} />
+  ),
   ProcessingDoc: () => <div data-testid="processing-doc" />,
 }))
 vi.mock('@/components/production/TaskCardPrint', () => ({
@@ -34,6 +44,8 @@ function mockFetch(handlers: Record<string, unknown>) {
 describe('打印站打印页 /print/<token>（issue #9871）', () => {
   beforeEach(() => {
     ;(window as unknown as { __MIGAO_PRINT_READY__?: boolean }).__MIGAO_PRINT_READY__ = false
+    useAuthStore.setState({ accessToken: null, user: null })
+    mockedPeekPaymentQrcodes.mockReturnValue(null)
   })
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -64,6 +76,42 @@ describe('打印站打印页 /print/<token>（issue #9871）', () => {
       | [string, RequestInit]
       | undefined
     expect(orderCall?.[1]?.headers).toMatchObject({ Authorization: 'Bearer short-token' })
+    // issue #9983：短时效 token 必须进 axios 的登录态 —— 报价单收款码走 axios，否则 401 静默无码
+    await waitFor(() => expect(useAuthStore.getState().accessToken).toBe('short-token'))
+    await waitFor(() =>
+      expect((window as unknown as { __MIGAO_PRINT_READY__?: boolean }).__MIGAO_PRINT_READY__).toBe(true),
+    )
+  })
+
+  it('🔴 红证（issue #9983）：报价单收款码 Promise 未落地前不得置就绪', async () => {
+    let resolveQrcodes: (value: Record<string, unknown>) => void = () => {}
+    const pending = new Promise<Record<string, unknown>>((resolve) => {
+      resolveQrcodes = resolve
+    })
+    mockedPeekPaymentQrcodes.mockReturnValue(pending)
+    mockFetch({
+      '/api/print/pages/tok': {
+        jobId: 78,
+        docTarget: 'quotation',
+        orderId: 'order-1',
+        mediaId: 'a4',
+        printerName: 'HP',
+        accessToken: 'short-token',
+      },
+      '/api/auth/me': { user: { id: 'u-1', username: 'yjfz02', tenantName: '亿家纺织' }, roles: [], permissions: [] },
+      '/api/admin/orders/order-1': { id: 'order-1', customerName: '赵凯' },
+      '/api/admin/orders/order-1/shipments': null,
+      '/api/admin/production/orders/order-1/operations': { positions: [] },
+      '/api/admin/processing-orders/order-1': null,
+    })
+
+    render(<PrintPage />)
+
+    await waitFor(() => expect(screen.getByTestId('quotation-doc')).toBeInTheDocument())
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect((window as unknown as { __MIGAO_PRINT_READY__?: boolean }).__MIGAO_PRINT_READY__).toBe(false)
+
+    resolveQrcodes({ wechat: { imageUrl: 'https://oss.example.com/wx.png' } })
     await waitFor(() =>
       expect((window as unknown as { __MIGAO_PRINT_READY__?: boolean }).__MIGAO_PRINT_READY__).toBe(true),
     )
@@ -96,6 +144,63 @@ describe('打印站打印页 /print/<token>（issue #9871）', () => {
     const urls = fetchMock.mock.calls.map((call) => String(call[0]))
     expect(urls[0]).toBe('https://api.example.com/api/print/pages/tok')
     expect(urls.every((url) => url.startsWith('https://api.example.com/api/'))).toBe(true)
+  })
+
+  it.each([
+    ['quotation', 'a4'],
+    ['sales', 'a4'],
+    ['processing', 'a4'],
+    ['labels', 'label-50x140'],
+  ])(
+    '打印页容器必须带 print-doc（%s）：否则 @media print 的 body > *:not(.print-doc) 会把整页藏掉（空白纸）',
+    async (docTarget, mediaId) => {
+      // 红证（2026-12-16 真机）：水洗唛任务 succeeded 但纸面整页空白 ——
+      // 各单据组件的打印隔离规则是 `@media print { body > *:not(.print-doc) { display:none !important } }`，
+      // 而打印页把单据嵌在一个没有 print-doc 的容器里 ⇒ 打印媒体下容器被藏掉，单据本身 display:block 也没用。
+      mockFetch({
+        '/api/print/pages/tok': {
+          jobId: 88,
+          docTarget,
+          orderId: 'order-1',
+          mediaId,
+          printerName: 'TSC TTP-244 Pro',
+          accessToken: 'short-token',
+        },
+        '/api/auth/me': { user: { id: 'u-1', tenantName: '亿家纺织' }, roles: [], permissions: [] },
+        '/api/admin/orders/order-1': { id: 'order-1', customerName: '赵凯' },
+        '/api/admin/orders/order-1/shipments': null,
+        '/api/admin/production/orders/order-1/operations': { positions: [] },
+        '/api/admin/processing-orders/order-1': { processingOrderNo: 'JG-1', customerName: '赵凯', items: [] },
+      })
+
+      render(<PrintPage />)
+
+      const wrapper = await screen.findByTestId('print-page')
+      expect(wrapper).toHaveClass('print-doc')
+    },
+  )
+
+  it('sales job: SalesDoc 收到任务纸型（选 A4 就按 A4 版面出纸）', async () => {
+    mockFetch({
+      '/api/print/pages/tok': {
+        jobId: 78,
+        docTarget: 'sales',
+        orderId: 'order-1',
+        mediaId: 'a4',
+        printerName: 'HP LaserJet Pro MFP M126a',
+        accessToken: 'short-token',
+      },
+      '/api/auth/me': { user: { id: 'u-1', tenantName: '亿家纺织' }, roles: [], permissions: [] },
+      '/api/admin/orders/order-1': { id: 'order-1', customerName: '赵凯' },
+      '/api/admin/orders/order-1/shipments': null,
+      '/api/admin/production/orders/order-1/operations': { positions: [] },
+      '/api/admin/processing-orders/order-1': null,
+    })
+
+    render(<PrintPage />)
+
+    await waitFor(() => expect(screen.getByTestId('sales-doc')).toBeInTheDocument())
+    expect(screen.getByTestId('sales-doc')).toHaveAttribute('data-media', 'a4')
   })
 
   it('invalid/expired token: shows an actionable error instead of a blank page', async () => {

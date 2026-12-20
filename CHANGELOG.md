@@ -1,8 +1,737 @@
 # 变更日志
 
+### 知识库列表一屏自适应（Batch 11）：知识卡片 1440×900 至少 10 行（2026-12-20，issue #10263）
+
+- 知识库 `/knowledge` 接入整屏高度链：页头、页签栏固定；知识卡片页签的筛选条/筛选行固定，表格数据区内部滚动并保持表头吸顶、分页固定；待确认/行业模板/口径/知识缺口页签内容区内部滚动。
+- 继续沿用 1440×900 至少 10 行口径：20 行 fixture 完整可见 ≥10 行，1920×1080 更多；标题与常见问法同行、更新时间单行，行高收紧（不缩字号）。
+- 搜索/分类/来源/状态筛选、分页、新建/编辑/发布/归档、待确认审批与模板/口径/缺口语义不变；不改接口、权限与字号 token；生产发布由用户执行，本会话不触发 release。
+- 判据：`tests/e2e/specs/quality/knowledge-onescreen.spec.ts`（UI-179）；现有 knowledge 单测 19 passed。
+
+### 联合打印按单据各自绑定/选择的打印机出纸，不再整批统一用上一次默认（2026-12-20，issue #10291）
+
+- 联合打印每一张都读该单据 + 纸型自己的出纸位置绑定：销售单、报价单、加工单、水洗唛可以分别绑定不同打印机，各自从对应打印机出纸；只有从未绑定过的单据才回落「上一次默认打印机」。
+- 面板里点单据框切换预览（不改变勾选），再在打印机下拉里为该单据选打印机即完成绑定；联合打印开始时按各单据绑定逐张出纸。
+- 判据：`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`（两份单据绑定不同打印站 → 联合打印分别下发到各自站点）、`frontend/admin-web/tests/unit/lib/print-destination.test.ts`、`tests/unit_ci_workflows/test_print_station_joint_batch.py`（G5 改为按单据绑定，禁 `preferLastUsed`）。
+
+### 通知中心一屏自适应（Batch 15）：1440×900 至少 10 行（2026-12-20，issue #10286）
+
+- 通知中心 `/notifications` 接入整屏高度链：页头、状态 Tab/业务类型筛选、分页固定首屏；通知列表数据区内部滚动。
+- 通知项压缩为两行：第一行标题（超长省略）+ 渠道标签 + 相对时间 + 已读/删除操作；第二行正文单行省略（不缩字号）。失败态与空态保留原语义。
+- 1440×900 下 20 条 fixture 完整可见 ≥10 行，1920×1080 更多；1440×700 保持一屏框架。不改接口、权限、已读/删除/筛选/跳转语义。
+- 判据：`tests/e2e/specs/quality/notifications-onescreen.spec.ts`（UI-183）；现有 notifications 单测 11 passed；生产发布由用户执行，本会话不触发 release。
+
+### 联合打印面板：只有点方形勾选框才改选择/反选，点单据框只切换预览（2026-12-20，issue #10280）
+
+- 联合打印勾选面板里，方形勾选框与单据名拆成两个独立点击区：点勾选框只切换「这次打不打这一份」，点单据框（名称 / 纸型 / 张数）只切换预览，不再顺带改勾选；「当前」标记与已选顺序（序号）不变。
+- 判据：`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`（点单据框 → 勾选状态不变且预览切换；点勾选框 → 勾选切换）。
+
+### 手持标签机报工页「本套工序」320dp 窄屏工序名不再被挤成竖排（2026-12-20，issue #10269）
+
+- 终端 H5 `/b/report/` 的「本套工序」在 320 CSS px 窄屏（如部分 5.5" 以下手持标签机）上，三个 nowrap 数字列把工序名压到约 25px，出现「打 / 包」「熨 / 烫」逐字竖排；360px 屏正常，同版本两端看起来样式不一致。
+- 窄屏（`max-width: 359px`）改为两行网格：第一行工序名 + 状态，第二行应做 + 已报，报工人 / 报工时间仍另起整行；≥360px 保持原四列单行，字号与触控目标不变。
+- 判据：`frontend/bmini-app/tests/mobile-layout-contract.test.ts`（窄屏兜底缺失 / 位置错 ⇒ 红）；Playwright 实测 320px 工序名列由 24.8px 恢复到 180px+，360px 布局不变。
+
+### 库存修正页：修正面板紧跟所选批次 + 提交确认框不再「点了没反应」（2026-12-20，issue #10257）
+
+- 工人端库存修正（手机小程序 / 手持标签机 `/b/` 同一页）：选中某个批次号后，实盘米数 / 原因 / 备注与「提交修正」直接出现在**所选批次那一行下面**，不再排在列表末尾要滑到底；回执与错误提示也紧跟这一行。
+- 修「点击提交库存没有反应」：根因是提交前确认框的取消按钮文案 `再检查一下`（5 个汉字）超出 Taro H5 / 微信的 4 汉字上限，`showModal` 直接 reject 且页面未处理 ⇒ 静默不提交。改用共享 `confirmActionResult`（按钮文案「确认 / 取消」），区分取消 / 弹窗失联 / 提交失败，失败在面板内给出可见提示；实盘校验、幂等键、回执四数、列表余量回写语义不变。
+- 判据：`frontend/bmini-app/tests/worker-stock-page.test.tsx`（面板 DOM 位置 / 确认框文案限长 / Promise reject 可见错误）、新增类级守卫 `frontend/bmini-app/tests/modal-label-limit-guard.test.ts`（所有 Taro showModal 按钮文案按 Taro H5 口径限长）。
+
+### 库存明细列表一屏自适应（Batch 9）：流水/批次两视图 + 1440×900 至少 10 行（2026-12-20，issue #10254）
+
+- 库存明细 `/stock-ledger` 接入整屏高度链：页头、视图切换、筛选固定在首屏；库存流水与批次余量两个表格数据区内部滚动并保持表头吸顶，分页与批次说明固定可见。
+- 继续沿用 1440×900 至少 10 行的密度口径：两个视图 20 行 fixture 完整可见 ≥10 行，1920×1080 展示更多；1440×700 保持一屏框架与内部滚动。
+- 既有商品搜索/候选点选、业务单据号/批次关键字查询、重置、分页、加载/失败/空态与批次剩余米数口径不变；不改接口、权限与全局字号 token。
+- 判据：`tests/e2e/specs/quality/stock-ledger-onescreen.spec.ts`（UI-176）；现有单测 22 passed、既有批次几何 E2E 6 passed；生产发布由用户执行，本会话不触发 release。
+
+### 列表行高收紧，订单/商品/客户/员工/工人 1440×900 至少可见 10 行（2026-12-20，issue #10248）
+
+- 共享列表表格的行内边距收紧；订单表单独收紧行高，采购商品、采购明细、收货人信息改为单行展示（完整信息保留在标题/详情中），员工权限徽标不再换行。
+- 1440×900 下订单、商品、客户、员工、工人档案列表完整可见行达到至少 10 行；1440×700 仍保持一屏框架与数据区内部滚动、表头吸顶。
+- 既有订单行内动作、整行点击、商品名称/货号/加工费口径、员工/工人查询与分页语义不变；不改接口与全局字号 token。
+- 判据：`tests/e2e/specs/quality/core-lists-onescreen.spec.ts`、`customers-employees-onescreen.spec.ts`（UI-175）；现有相关单测 181 passed / 1 skipped；生产发布由用户执行，本会话不触发 release。
+
+### 工序单价的条件保存不再被旧「部位变体」校验误拦；工序列表直接显示适用条件（2026-12-20，issue #10251）
+
+- 「工序单价」里给工序加适用条件（如 接高：加工项 = 接高 → 做）不再因为旧工序库只存了布帘变体（接高-布）而 422；写面与实例化侧改用兼容名解析：先取部位变体，缺失时回退到同一逻辑工序在库里的代表行（布帘优先）。
+- 规则指向工序库里完全没有的工序仍 422；既有部位变体的解析结果不变。纱帘单命中「接高」这类条件时不再整单 fail-closed。
+- 工序单价表新增「适用条件」列，逐行直接显示该工序条件的人话（与设置抽屉同一份 conditionText）；无附加条件显示「无附加条件」，读失败显示「适用条件读取失败」。
+- 判据：PG-100（ProductionRoutingCommandServiceOptionCreateTest / ProductionOperationQueryServiceTest / ProcessingOrderServiceTest / ProductionRouteRuleWriteSurfaceMetaGuardTest）、UI-177（OperationPricePanel.test.tsx）。
+
+### 工人档案筛选默认折叠，1440×700 列表可见行增加（2026-12-20，issue #10245）
+
+- 员工管理「工人档案」页签的工号/姓名、状态筛选改用共享可折叠筛选区，默认收起；收起态摘要只显示已生效的筛选，展开后查询/重置语义不变。
+- 1440×700 下工人列表完整可见行从 2 行增至 3 行，1920×1080 展示更多；表头吸顶、数据区内部滚动、分页、行内编辑/重置 PIN/启停与空态/失败态保持不变。
+- 不改接口、权限与全局字号 token；生产发布由用户执行，本会话不触发 release。
+
+### 出库单列表一屏自适应（Batch 8）：三个视图框架一屏 + 数据区内部滚动（2026-12-20，issue #10243）
+
+- 出库单 `/outbound-orders` 接入 #10218 的整屏高度链：页头、视图切换固定在首屏；出库单、成品库存、仓位管理三个视图各自的数据区内部滚动并保持表头吸顶。
+- 出库单/成品库存复用共享表格的填充 + 吸顶能力；仓位管理面板接入同一高度链（仓位清单数据区内部滚动），仓位 CRUD 与权限语义不变。
+- 既有出库单关键词筛选保持常驻紧凑行；不改接口、权限、字段投影或全局字号 token。
+- 判据：`tests/e2e/specs/quality/outbound-orders-onescreen.spec.ts`（UI-173），现有单测 33 passed；生产发布由用户执行，本会话不触发 release。
+
+### 入库单列表一屏自适应（Batch 7）：原料/成品视图框架一屏 + 数据区内部滚动（2026-12-20，issue #10241）
+
+- 入库单 `/inbound-orders` 接入 #10218 的整屏高度链：页头、原料/成品视图切换、筛选行固定在首屏，列表卡填满剩余高度，表格数据区内部滚动并保持表头吸顶。
+- 原料仓与成品仓两个视图共用同一高度链；既有查询/重置/仓库筛选、详情、加载/失败/空态语义不变；筛选保持常驻紧凑行。
+- 不改接口、权限与字段投影，不改全局字号 token。
+- 判据：`tests/e2e/specs/quality/inbound-orders-onescreen.spec.ts`（UI-172），现有 inbound 单测 63 passed、既有 inbound table/button 几何 E2E 10 passed；生产发布由用户执行，本会话不触发 release。
+
+### 采购单 / 盘点单列表一屏自适应（Batch 6）：框架一屏 + 盘点明细双卡同屏（2026-12-20，issue #10237）
+
+- 采购单 `/purchase-orders` 与盘点单 `/stocktakes` 接入 #10218 的整屏高度链：页头、表头固定在首屏，采购/盘点列表在各自数据区内部滚动并支持表头吸顶。
+- 盘点单选中「查看明细」后，列表卡与明细卡都留在 1440×700 视口内（列表 flex-1、明细 flex-[2]），两个数据区各自内部滚动；明细表头吸顶、「保存实盘量/完成盘点/作废」等操作保持可达。
+- 不改采购建单/收货/关单或盘点出任务/录实盘/完成/作废语义，不改接口、权限或全局字号 token。
+- 判据：`tests/e2e/specs/quality/purchase-stocktakes-onescreen.spec.ts`（UI-171），现有单测 23 passed；生产发布由用户执行，本会话不触发 release。
+
+### 联合打印：开始后自动连续出完，整批统一用上一次默认打印机（2026-12-20，issue #10239）
+
+- 联合打印点「开始联合打印」后，按顺序**自动把勾选的单据全部出完**，不再每张出纸后手点「下一张」；「下一张」按钮已下线，某张失败时仍停在当张的「打印这一张」可重试，「结束」可随时中断。
+- 新增全局「上一次默认打印机」记忆（本机 localStorage）：选过一次打印机 / 打印成功后，联合打印整批（含没记过的单据）都直接用它，不再逐张弹系统对话框选打印机；没有全局记忆时依次回落该单据记忆 → 本机默认打印机 → 系统打印。单张打印仍优先按「单据 + 纸型」记忆。
+- 判据：`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`（自动连续出纸 + 整批同一台上一次默认打印机）、`frontend/admin-web/tests/unit/lib/print-destination.test.ts`、`tests/unit_ci_workflows/test_print_station_joint_batch.py`、e2e `tests/e2e/specs/orders/print-preview.spec.ts`。
+
+### 质检记录 / 分类管理列表一屏自适应（Batch 5）：框架一屏 + 短屏收纳质检详情（2026-12-20，issue #10235）
+
+- 质检记录 `/quality-inspections` 与分类管理 `/categories` 接入 #10218 的整屏高度链：页头、指标面板、表头、分页固定在首屏，流水/分类行在各自数据区内部滚动；质检流水表头吸顶。
+- 质检指标面板的次要详情（首检合格率趋势 / 分组 Top-5）在短屏（本机 700 高）默认收纳，可点击「展开趋势/分组」查看；1080 高长屏自动展示。指标核心（首检合格率/当前合格率/返工率/报废率/已检/待检积压）短屏仍可见。
+- 分类列表区内部滚动，上移/下移/编辑/删除等行操作保持可达；分页默认每页 10 条不变。不改接口、权限、质检统计口径或分类操作语义，不改全局字号 token。
+- 判据：`tests/e2e/specs/quality/quality-categories-onescreen.spec.ts`（UI-170），现有单测 51 passed；生产发布由用户执行，本会话不触发 release。
+
+### 审批中心 / 返工单列表一屏自适应（Batch 4）：框架一屏 + 数据区内部滚动（2026-12-20，issue #10233）
+
+- 审批中心 `/approvals` 与返工单 `/rework-orders` 接入 #10218 的整屏高度链：页头、计数/筛选、表头固定在首屏，数据行在各自数据区内部滚动；1440×700 下改前返工单整页高 1563px，超过视口。
+- 审批/返工的表格改为数据区内部滚动 + 表头吸顶；既有的「操作」列右缘冻结继续生效，操作按钮不被表内横向裁切。
+- 页内紧凑筛选（审批类型/状态、返工状态）与计数保持常驻且可达；不改接口、权限、状态筛选或裁决/开工/完工/取消语义，不改全局字号 token。
+- 判据：`tests/e2e/specs/quality/approvals-rework-onescreen.spec.ts`（UI-169），现有 `approvals.test.tsx` / `rework-orders.test.tsx` 27 passed；生产发布由用户执行，本会话不触发 release。
+
+### 员工列表操作列在 1440×700 保持可见（2026-12-20，issue #10231）
+
+- 员工管理列表的「操作」列（编辑 / 重置密码 / 删除）改为右缘冻结（复用 `Table` 的 `stickyRight`）：表内横向空间不足时操作列固定在可视右缘，不再出现「重置密码」被截断、删除在屏外的情况；表头同时保持吸顶。
+- 回归判据：`tests/e2e/specs/quality/customers-employees-onescreen.spec.ts` 的长姓名 / 长登录账号员工夹具验证操作列完全落在数据区可视范围内（改前 action.right 1327.78 > scroller.right 1314，判红）；`frontend/admin-web/tests/unit/pages/employees.test.tsx` 40 passed。
+
+### 作业单 / 发货单列表一屏自适应（Batch 3）：框架一屏 + 筛选默认收起，数据区内部滚动（2026-12-20，issue #10229）
+
+- 作业单 `/production` 与发货单 `/shipments` 接入 #10218 的整屏高度链：页头、筛选入口、表头、分页固定在首屏，数据行在列表区内部滚动；1440×700 下作业单页改前 `html` 高 1676px，超过视口。
+- 两页的自定义筛选改接 `SearchPanel` 的 `collapsible`（默认收起；作业单关键词/状态/只看外发，摘要只读已提交 `search`；发货单关键词摘要读当前已生效的 `keyword`）；查询/重置/刷新/错误重试/分页语义不变，发货单保持无分页。
+- 既有自定义表改为数据区滚动 + 吸顶表头；作业单右缘冻结操作列保持；字体 token（14px / 12px）未改。
+- 判据：`tests/e2e/specs/quality/production-shipments-onescreen.spec.ts`（UI-167），`frontend/admin-web/tests/unit/pages/production-board.test.tsx` / `shipments.test.tsx`；既有作业单 E2E 已适配折叠筛选。父单 #10218 继续推进其余列表；生产发布仍暂停，待全部列表验收后再发。
+
+### 客户管理 / 员工管理列表一屏自适应（Batch 2）：框架一屏 + 筛选默认收起，工人档案 Tab 不被裁切（2026-12-20，issue #10227）
+
+- 客户管理 / 员工管理（员工 Tab 与工人档案 Tab）接入 #10218 的整屏高度链：页头、员工/工人档案 Tab、筛选入口、表头、分页固定在首屏，数据行在各自列表区内部滚动；1440×700 下客户页改前 `html` 高 1980px、员工页 1230px，均超过视口。
+- 客户 / 员工的 `SearchPanel` 复用 `collapsible`（默认收起；摘要只读已提交的筛选条件，不读输入草稿）；员工页工人档案面板的列表也按同一原则处理，不被外层 `overflow-hidden` 裁掉。
+- 数据区滚动时表头吸顶；客户/POM 的搜索按钮与重置按钮定位同步到「查询 + 筛选区重置」，避免与行内「重置密码」冲突；字体 token（14px / 12px）未改。
+- 判据：`tests/e2e/specs/quality/customers-employees-onescreen.spec.ts`（UI-166），`frontend/admin-web/tests/unit/pages/customers.test.tsx`、`employees.test.tsx`、`components/WorkerProfilesPanel.test.tsx`；客户列表既有 E2E 全绿，员工列表仅剩 1 条与本批无关的历史断言失配。父单 #10218 继续推进其余列表；生产发布仍暂停，待全部列表验收后再发。
+
+### 销售订单 / 商品管理列表一屏自适应（首批）：框架一屏 + 筛选默认收起，大屏展示更多（2026-12-20，issue #10225）
+
+- 销售订单 / 商品管理列表接入 #10218 的整屏高度链：页头 / 状态 Tab（订单）/ 筛选入口 / 表头 / 分页固定在首屏，数据行在列表区内部滚动；20 条夹具下订单页改前 `html` 高 2222px，超过 1440×700 视口。
+- 商品管理筛选区复用 `SearchPanel` 的 `collapsible`（默认收起，摘要只读已提交的 URL 条件，不读输入草稿）；销售订单筛选保持收起并补同口径摘要；筛选字段与查询按钮不展开不进 DOM。
+- 数据区滚动时表头吸顶；商品表格的浮动全选复选框层级保持在吸顶表头之上；1920×1080 同一份数据下数据区自动变高、可见行更多；字体 token（14px / 12px）未改。
+- 判据：`tests/e2e/specs/quality/core-lists-onescreen.spec.ts`（UI-165，1440×700 / 1920×1080 几何、折叠、内部滚动与表头吸顶），`frontend/admin-web/tests/unit/pages/orders.test.tsx`、`products.test.tsx`，`components/Table.test.tsx` / `OrderTable.test.tsx` / `ProductTable.test.tsx`；商品列表既有 E2E 34 passed。这是父单 #10218 的第二批，其余列表继续按总账推进；生产发布仍暂停，待全部列表验收后再发。
+
+### 裁剪批次确认区块上移到报工页规格之前（2026-12-20，issue #10223）
+
+- 裁剪（`batch_required`）报工时，分配批次 / 实际裁剪批次 / 候选批次确认区块从「本部位生产信息」之后上移到之前，紧跟在工序与应做数量后；Taro 报工页与终端 H5 `/b/report/` 同步调整，避免 720px 手持机首屏看不到批次确认。
+- 交互不变：仍需工人核对/修改实际批次后手点【报工】确认（#10219），不自动报工。
+- 判据：`frontend/bmini-app/tests/worker-report-page.test.tsx`（批次块在规格块前）、`report-h5/tests/worker-h5-scan-complete.test.mjs`（`#wh5-batch` 在「本部位生产信息」前），用例 BM-085。
+
+### 裁剪工序报工必须确认实际裁剪批次：禁止自动报工，候选批次可选（2026-12-20，issue #10219）
+
+- 裁剪（`batch_required=true`）工序扫码后不再自动报工；即使派工已预填分配批次，也先在屏上展示分配批次 / 实际裁剪批次（默认带出分配批次，可改），工人核对后点【报工】确认，避免跳过 #10137 要求的实际批次确认。
+- Taro 报工页补齐服务端 `batch_candidates` 候选批次（显示余量 / 余量不足，点选填入实际批次）；终端 H5 既有候选批次与确认 UI 保留。与分配批次不一致时继续显示审计提示并提交实际批次。
+- 非裁剪/无需批次的绑定工序的扫码自动报工行为不变（#10198）。
+- 判据：`frontend/bmini-app/tests/report-state.test.ts`、`worker-report-page.test.tsx`、`report-h5/tests/worker-h5-scan-complete.test.mjs`，用例 BM-084。
+
+### 售后列表一屏自适应（首版）：1440×700 框架一屏、筛选默认收起，大屏展示更多行（2026-12-20，issue #10220）
+
+- 售后管理列表页改为整屏高度链：页头 / 状态 Tab / 筛选入口 / 表头 / 分页固定在首屏，数据行在列表区内部滚动，不再把窗口撑高（20 条夹具下改前 `html` 高 1758px，1440×700 不再出现整页滚动）。
+- 筛选区复用 `SearchPanel` 的 `collapsible`（#7388）：默认收起为一行「筛选」入口，展开后页面框架仍一屏；收起摘要只读已提交筛选，不读输入草稿；`?overdue=1` 下钻保持常开，保留 #5792 的可见超时指示与一键清除。
+- 1920×1080 同一份数据下数据区自动变高、完整可见行数更多；工单号 / 订单号 / 行操作不折行，单元格与 Tab 的 padding 收紧，字体 token（14px / 12px）未改。
+- 判据：`tests/e2e/specs/after-sales/after-sales-viewport-fit.spec.ts`（UI-164，1440×700 / 1920×1080 几何与折叠）、`frontend/admin-web/tests/unit/pages/after-sales.test.tsx`。这是父单 #10218 的首个页面，其它页面继续按总账推进。
+
+### 小程序报工自动成功后保留「本部位生产信息」（2026-12-20，issue #10216）
+
+- Taro 报工页的 `currentSpecRows` 不再以 `state.view.operation` 为门禁：自动/手动报工成功后 `operation` 变为 null，仍按当前部位存在规格行渲染「本部位生产信息」，与终端 H5 `/b/report/` 同单行为一致。
+- 缺 position / set_overview 时仍不渲染空规格块；报工数量、身份与计件口径未改。
+- 判据：`frontend/bmini-app/tests/worker-report-page.test.tsx`（自动报工成功 `operation=null` 仍显示 `worker-report-current-spec`），用例 BM-083。
+
+### 报工页移除「正常 / 返工 / 报废」三态按钮（Taro + 终端 H5，2026-12-20，issue #10213）
+
+- 按用户裁定，小程序 Taro 报工页与终端 H5 `/b/report/` 都不再出现「正常 / 返工 / 报废」三态选择器；报工一律按正常提交，不再由工人选择报工类型；默认请求体与改前 normal 路径逐字节一致（只带 token 及既有必要字段）。
+- 后端 `work_type` 契约、质检区块、返工记录与返工单入口均保留；本次只移除两端的工人报工三态 UI。
+- 判据：`frontend/bmini-app/tests/worker-report-page.test.tsx`（`worker-report-worktype` 不再渲染、提交无 `work_type` / `qualified_qty`）、`frontend/bmini-app/report-h5/tests/worker-h5-report-work-type.test.mjs`（H5 反向守卫：无 `#wh5-work-type` / `data-work-type`，点【报工】仍只发 token）、`frontend/bmini-app/report-h5/tests/worker-h5-quality.test.mjs`。
+
+### 小程序报工回执按终端 H5 对齐：自动报工无下一道显示「已经做完」，不再自造下一道提示（2026-12-20，issue #10203）
+
+- 小程序 Taro 报工页的报工回执对齐终端 H5 `afterComplete`：报完绑定工序且服务端没有下一道时，将 `worker_operation_state` 记为 `done`，屏上显示「你的工序是…：本件的这道已经做完，不用报工。」，不再误说成「本件没有可报的这道工序」；同时保留终端 H5 的 `order_completed` / `next_batch_*` 回执状态，成功后报工类型复位为「正常」。
+- 去掉 Taro 成功卡自造的「下一道：…」一行；回执行沿用终端 H5 的「本单工序都报完了 / 本套工序都报完了 / 待报工序」口径，仅在服务端确实给出时显示（#9851 后不按顺序推断下一道）。
+- 判据：`frontend/bmini-app/tests/report-state.test.ts`、`worker-report-page.test.tsx`、`worker-report-auto-parity.test.ts`（与 H5 `afterComplete` 的绑定工序状态同源）。
+### 工序单价改用「工序定义」真值源：删除工序不再留下残留单价行（2026-12-19，issue #10181）
+
+- 「工序单价」页改为一道逻辑工序一行、一口价（读 V249 工序定义表），不再从旧部位价目矩阵折叠取行；删除 / 停用工序会同时让对应单价行消失，原先「工序已删除」的残留行不再由新读面产出。
+- 旧 `production_operations` 仍保留为工人端快照名 / 数量引擎变体名的执行兼容镜像（新增 / 修改 / 删除时同步），历史加工单 / 工序实例 / 报工 / 计件快照不变；页面交互与响应字段保持兼容。
+- 单价仍区分「未定价（null）」与「定价 0 元」；改价只影响之后新生成的加工单，既有实例价不变。
+- 判据：`ProductionOperationDefinitionServiceTest`、`ProductionRoutingReadServiceDefinitionTest`、`tests/unit_ci_workflows/test_operation_definition_price_source_guard.py`、`SecurityConfigTest`（全上下文装配）。
+
+### 报工详情页恢复「本部位生产信息」：工艺规格与加工费组合（2026-12-20，issue #10194）
+
+- 工人扫码报工详情页（bmini/Taro，`pages/worker/report`）恢复旧 H5 报工屏的 **「本部位生产信息」** 块：商品名称 / 货号 / 颜色 / 门幅 / 宽高 / **加工费组合（加工项）** / 安装工艺 / 加工类型 / 开数 / 是否定型 / 款式 / 特殊选项 / 面料米数 / 加工费米数 / 算料公式 / 批号 / 指派米数 / 组件等；缺值行不渲染，单位与数值格式沿用旧 H5。
+- 当前部位显示在报工卡内；「本套工序」每个部位下也显示各自规格；同一部位在主卡已显示时不在本套工序重复；帘种由主卡单独的「帘种」行承担，不在规格块重复。
+- 旧 `/b/report/` H5 报工屏的同一块保持不变；Taro 报工页与 H5 的标签表由 `PositionDetailFieldsTest` 的键集守卫一起钉住。
+- 判据：`frontend/bmini-app/tests/worker-position-spec.test.ts`、`worker-report-page.test.tsx`、`report-overview.test.ts`、`backend/admin-api/src/test/java/com/migao/admin/service/PositionDetailFieldsTest.java`。
+### 小程序扫码报工页恢复「扫码即自动报工」，与终端页对齐批次确认（2026-12-20，issue #10197）
+
+- 小程序报工页（`pages/worker/report/index`）恢复终端 H5 `/b/report/` 的扫码即自动报工（#7845）：工人档案绑定工序唯一确定、非已完成、非质检、批次已可用时，扫码解析成功即自动提交一次，不再停在「正常 / 返工 / 报废 + 报工」按钮；未满足条件（未绑定 / 批次未填等）仍停在屏上由工人手点【报工】。
+- 自动报工的回执与成功卡写明「已自动报工」；不再把「自动记得账」显示成需要再点一次的手动报工。
+- 裁剪批次的 `batch_no` 随 `scan/complete` 真正提交（此前封装层丢弃 payload 里的 `batch_no`），并补上「要批次却未填 ⇒ 按钮禁用、不自动报工」门禁；派工预填批次也随请求发送。
+- 判据：`frontend/bmini-app/tests/worker-report-page.test.tsx`（自动提交恰好一次 / 未绑定零自动写 / 批次缺失门禁 / 预填批次提交）、`tests/report-state.test.ts`、`tests/production-report-idempotency.test.ts`、`tests/worker-report-auto-parity.test.ts`（小程序页 × 终端 H5 的 autoReportable 同源守卫）。
+
+### 新增订单：订单级备注沉到最下面（加急 / 到货日之后）（2026-12-19，issue #10192）
+
+- 订单级「备注」从收货信息卡移到主区最后一张「备注」卡（加急 / 到货日之后、吸底汇总条之前）；收货信息卡不再放备注（高度 238→177px），识别徽标、placeholder、行数、提交字段不变。
+- 1440×700 首屏仍完整展示收货信息 + 商品信息（商品信息底 576 / 吸底条顶 646）；整页高 971px，加急 / 到货日与备注需向下滚动；1920×1080 下四块与吸底条全部在视口内。
+- 判据：`tests/e2e/specs/orders/orders-new-responsive.spec.ts`（四卡顺序 / 备注沉底 / 首屏两模块）、`frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx` 判据 32（备注字段在最后一张卡、收货信息不再留备注）、快照重生成；用例 UI-162 / UI-163、OR-052。
+
+### 新增订单：收货信息置顶、主区改上下区块，工艺规格 / 加工项不再被两栏压挤（2026-12-19，issue #10189）
+
+- 新增订单主区取消左右两栏，改为上下区块：收货信息 → 商品信息 → 加急 / 到货日（订单级备注后按 #10192 沉到最下面，成为第四块），同宽铺满；1440×700 首屏完整展示收货信息 + 商品信息（用户确认只要这两个模块一屏即可；加急 / 到货日需纵向滚动到下方）。
+- 收货信息在宽屏横向铺开：姓名 / 手机 / 地址 / 安装小区同排，常用物流在卡内铺开（原与备注并排，备注按 #10192 沉底）；展开「工艺规格」时 5 个下拉不再被左栏压窄，「加工项」列表保持全宽（1440×700 实测工艺下拉 184px、加工项列表约 968px）。
+- 判据：`tests/e2e/specs/orders/orders-new-responsive.spec.ts`（上下区块 / 首屏两模块 / 工艺下拉 ≥160px / 加工项列表 ≥900px）、`frontend/admin-web/tests/unit/pages/orders-new-slice-characterization.test.tsx`（快照重生成）；用例 UI-161 / UI-162、OR-052（备注置底见 #10192 条目）。
+
+### 三份打印单据补齐水洗唛全部信息：加工方式 / 特殊选项 / 行级备注 / 布料批次 / 套序 / 加工单号（2026-12-19，issue #10183）
+
+- 销售单：新增全宽补充子行「第N套/共M套 · 加工方式 · 备注（行级） · 布料批次（`—` 占位）」；抬头在单号后补「加工单号」（有加工单时）。
+- 报价单：每套新增「加工方式 / 行级备注 / 布料批次」补充子行（缺值不印、全空不出行）；抬头补「加工单号」。
+- 加工单 / 面料单：每套新增「加工方式 / 特殊选项」补充子行（与水洗唛同读加工单快照，快照缺则不印）。
+- 全部复用 `lib/wash-label-content.ts` 的 `washLabelCraftMode` / `washLabelSpecialOptions` / `washLabelRemark` / 新增 `washLabelBatchNo` / `washLabelSnapshotIndex`；销售单、报价单新增可选 `processingOrder` prop（订单详情与打印页已传入），用于加工单号与快照 `batchNo`。
+- 判据：`frontend/admin-web/tests/unit/components/{SalesDoc,ProcessingDoc,QuotationDoc}.test.tsx` 的「水洗唛信息上单据（issue #10183）」组、`doc-table-integrity-guard.test.tsx`。
+
+### 管理员订单作废（2026-12-19，issue #10182）
+
+- 销售订单详情 / 列表新增「作废订单」（仅企业管理员可见，服务端同样强制校验管理员）：填写原因后取消订单，并把关联的加工单、套、工序实例、报工记录（计件工资凭证）、质检记录、返工单和受影响的计件结算单一并打上作废标记（`voided_at` / `voided_by` / `void_reason`），**只标记不删除**。
+- 作废数据只展示、不参与任何真实业务计算 / 衍生 / 操作：计件报表、工人计件、返工 / 质量成本、打包授权、待办 / 卡点、统计与报表等读面均排除作废数据；已作废订单的写操作一律拒绝（仅供查看）。
+- 作废时按既有取消口径回补库存 / 销量、记录退款流水并对称回补批次库存；受影响的「期间 × 工人」计件结算单同步作废（重算前须作废重开的既有口径不变）。
+- 判据：`OrderVoidServiceTest`、`ProductionPieceworkSummaryTest`（作废报工不参与计件）、`VoidOrderModal.test.tsx`、`order-detail.test.tsx`（管理员入口 / 非管理员看不到）。
+
+### 目录外工序按自己的库内单位计件（2026-12-19，issue #10175）
+
+- 「工序单价」里商家自建工序（如下料、外帘配料；名字不在算料目录）带库内单位 米/折/幅/孔/套/卷 时，派工应做数量按该单位取算料键（米→用料米数、折→褶数…），不再一律按 1 计；「数量按 1 计」告警也不再误报（下料就是下料，不改名、不做别名映射）。
+- 无单位 / 个 / 件 / 未知单位仍按 1 计并保留告警；目录内工序与逻辑名工序的既有口径不变。
+- 判据：`backend/ai-agent-service/tests/test_production/test_operation_qty.py`、`ProductionOperationQueryServiceTest`、`ProductionOperationCommandServiceTest`、`tests/unit_ci_workflows/test_production_catalog_seed.py`（跨端单位清单同源）。
+
+### 后台页面按 1440×700 可视区响应式适配：宽屏铺满、入库单默认态一屏（新增订单版式见 issue #10189）（2026-12-19，issue #10170）
+
+- 后台页面根容器去掉「固定最大宽度 + 居中」窄栏：新增订单 / 新增入库单不再锁在 1280px、商品新增/编辑表单不再锁在 1152px；页面宽度随窗口铺满，超宽屏两侧不再大片留白。
+- 新增订单 / 新增入库单去掉固定 1280px 居中窄栏，卡片内边距与间距收紧；新增入库单在 1440×700 也一屏展示（≥1400px 时单据信息 3 列字段），宽屏两栏。新增订单此版的两栏 / 一屏形态随后按 issue #10189 改为「收货信息置顶 + 上下区块」，见上方条目。
+- 后台共享外壳主区内边距收紧（垂直 24→12、左 24→16）；商品新增/编辑表单底部操作条由固定全屏条改为页内吸底条。
+- 判据：`tests/e2e/specs/orders/orders-new-responsive.spec.ts`（新增订单版式已随 issue #10189 更新）、`tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts`（几何：整页不滚动 / 两栏 / 铺满宽度 / 吸底条不盖内容）、`frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts`（类级守卫：固定宽度居中的页面根回流即红）。
+
+### 打印页复制截图去掉底部留白、收款码完整显示、上传收款码只裁二维码本体（2026-12-19，issue #10169）
+
+- 用户 2026-12-19 截图报障三处：报价单「复制截图」底部留白太多、右上角微信收款码在截图里不显示（只显示 alt 文字）、上传微信收款海报时只裁了白边没有裁掉周边银行 logo / 文字 / 支付图标。
+- **复制截图按正文高度**：预览纸框的 `minHeight`（A4 297mm）不再被整张截进去，按「正文实际高度 + 上下页边距」截取；保留正常页边距，底部不再是大片空白。销售单 PDF 通道与正常打印版面不变。
+- **截图里的收款码不再依赖 OSS CORS**：报价单取码接口（`GET /api/admin/settings/payment-qrcodes?inlineImages=true`）由 admin-api 从 OSS 取图并内联为 `imageDataUrl`（只允许本仓 OSS / CDN 域，失败保留原 URL），纸面优先用内联图，SVG `foreignObject` 截图可正常渲染。
+- **上传收款码只保留二维码本体**：`trimWhiteMarginFile` 先用 jsQR 识别二维码定位角，裁到二维码 + 10% 白色静区；识别不到二维码时退回原「裁白边」口径，上传不因裁图失败而失败。历史已上传的整张海报需重新上传一次。
+- 判据：`frontend/admin-web/tests/unit/lib/qr-image.test.ts`（真二维码海报识别/裁切）、`frontend/admin-web/tests/unit/lib/print-capture.test.ts`（截取高度）、`frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx`、`QuotationDoc.test.tsx`、`backend/admin-api/src/test/java/com/migao/admin/service/PaymentQrcodeImageServiceTest.java`、`SettingsControllerTest`、`tests/e2e/specs/orders/print-preview.spec.ts`（④b/④c）。
+
+### 残留单价行清理一次清干净（2026-12-19，issue #10160）
+
+- 「工序单价」里「工序已删除」的残留行，点一次「清理这道工序的残留单价行」即把同一逻辑工序的全部同名残留单价行一起软删；此前只删收敛后的代表行，刷新后下一条同名行又顶上来，看起来永远删不干净。
+- 仍在工序库（含已停用）能解析到的同名行一律保留（不误删活配置）；界面入口由 #10161 收口。
+
+### 「工序已删除」的残留单价行：底部「删除」按钮直接执行清理（2026-12-19，issue #10161）
+
+- 「工序单价」抽屉里，当这道工序已不在工序库、只剩残留单价行时，底部「删除」不再置灰：点它直接走与「清理这条单价行」同一个残留清理入口（清理范围见 #10160）；不打开「删除工序」确认弹窗（没有工序可删）。「停用」仍不可用。
+- 判据：`frontend/admin-web/tests/unit/components/OperationPricePanel.test.tsx` 的「⑨-2 …（issue #10161）」。
+
+### 三份打印单据补齐水洗唛信息：尺寸列与褶法（折数）列（2026-12-19，issue #10166）
+
+- 销售单 / 加工单（含面料单）/ 报价单的明细表新增「尺寸」与「褶法」列：尺寸取值同水洗唛（`3.2×2.6米`，宽高任一缺值按各单据缺值口径处理）；褶法取值同水洗唛（`韩褶公式 52折` / `倍数法`，即折数所在字段），加工单优先取快照、缺快照回落订单行 `processingInfo`。
+- 「尺寸」单元格禁止换行（`whitespace-nowrap`），列宽按 11pt 下 `3.2×2.6米` 的宽度给足（销售单 11%、加工单 12%、报价单 12%）；报价单尺寸值与水洗唛一致补上「米」。
+- 取值统一复用 `lib/wash-label-content.ts` 的 `washLabelSize` / `washLabelPleats`；`washLabelPleats` 兼容订单侧 `formulaText` 键名。
+- 判据：`frontend/admin-web/tests/unit/components/{SalesDoc,ProcessingDoc,QuotationDoc}.test.tsx`、`tests/unit/lib/wash-label-content.test.ts`、`tests/unit_ci_workflows/test_print_media_matrix_guard.py`（C5 列清单元组）。
+
+### 工人端计件明细（今天 / 本月 / 上月）并可进报工详情；报工详情补回订单信息（2026-12-19，issue #10162）
+
+- 工人端「我的计件」升级为**计件明细**：顶部可切 **今天 / 本月 / 上月**（日期边界由服务端按业务时区 Asia/Shanghai 计算）；明细按天分组，每笔显示订单号、客户、加工单号、工序（逻辑名 · 部位）、数量 + 单位（米 / 套 / …）与计件工资；合计金额与按单位分组的数量只取服务端读数（`amount_total` / `qty_by_unit`），端侧不求和；未定价仍显式列出且不计入合计。
+- 每条明细可点「查看报工详情」，跳到该订单的报工详情页；报工详情页（bmini 小程序 + H5 静态页）补回**订单号 / 客户 / 加工单号**，本套工序列表保留。
+- `GET /api/worker/piecework` 新增 `range=today|this_month|last_month`，响应新增 `range` / `start_date` / `end_date` / `records[]` / `qty_by_unit[]`；既有 `month=YYYY-MM` 与 `amount_total` / `qty_total` / `lines` / `unpriced` / 期间切换字段保持兼容；作用域仍只认工人会话、路径保持只读 GET。
+- 判据：`ProductionServiceTest`（range 日期边界 / 明细字段与合计同源）、`WorkerPieceworkControllerTest`（range 透传 / 作用域 / 只读）、`ProductionScanServiceTest`（订单信息与软删守卫）、`worker-piecework-page.test.tsx`、`worker-report-page.test.tsx`、`worker-h5-piecework.test.mjs`、`worker-h5-page.test.mjs`。
+
+### 终端工人报工页补齐分配批次与实际裁剪批次确认（2026-12-19，issue #10155）
+
+- `/b/report/`（report-h5，手持标签机 / 一体机加载的报工页）裁剪屏新增只读「分配批次：…」行（无派工批次时显示「未分配（请照卷上批次填写）」）；输入框标签改为「实际裁剪批次（默认按分配批次；实际用另一卷时改成实际批次再确认报工）」，默认仍预填分配批次、可改。
+- 工人改成与分配批次不同的批次时，屏上就地出现「与分配批次不一致：将按实际裁剪批次 X 记账并记录审计」（不整页重绘）；改回分配批次提示消失；没有分配批次时不出现该提示。与 Taro 小程序报工页同口径。
+- 判据：`frontend/bmini-app/report-h5/tests/worker-h5-cutting-batch.test.mjs` ①b / ①c（`# case_ids: UI-137`）。
+
+### 裁高计算页报工后按钮文案不再折行（2026-12-19，issue #10153）
+
+- 机台页动作行（已报工 / 报返工 / 取消）在 360 CSS px 窄屏下单行显示，不再出现「已报 / 工」竖排；触屏高度不变。
+- 判据：`frontend/bmini-app/tests/worker-ui-audit-guard.test.ts` ⑤。
+
+### 用料缺口视图 500 修复（2026-12-19，issue #10151）
+
+- `GET /api/admin/materials/shortage` 在 PostgreSQL 下把 `COUNT(*)` / `COUNT(DISTINCT …)` 返回的 bigint（`Long`）强转 `Integer` 抛 `ClassCastException` ⇒ 恒 500；RowMapper 改走 `rs.getInt(...)` 读整型计数（#10134 的 statuses 实参展开是同链路的先前修复）。
+- 判据：`MaterialShortageServiceTest`（RowMapper 的 Long 形态）、`MaterialShortageServiceRealDbTest`（PgCluster 真库有数据行）、`ResultSetNumericCastGuardTest`（类级守卫：admin-api 主代码不得 `(Integer|Long|Short|Byte) x.getObject(...)`）。
+
+### 裁高计算页扫码后自动报工（2026-12-19，issue #10149）
+
+- 裁高计算页（一体机 / 手持标签机共用）在工人档案绑定工序唯一确定时，扫码解析成功即自动提交一次报工，不再停在需要手点【完成】；未绑定 / 工序不确定 / 裁剪批次未填 / 已完成 / 质检工序仍保留【完成】按钮与原有失败提示（与报工页 #7845 同一套 autoReportable 判据）。
+- 裁高读面随工人绑定工序透传 `operation` / `completed` / `needs_selection`；自动报工请求仍只发 token（数量 / 工序 / 身份 / 幂等键全部沿用既有口径）。
+- 判据：`frontend/bmini-app/report-h5/tests/worker-h5-machine.test.mjs`（自动报工 / 不确定不自动 / 批次门禁）、`WorkerCuttingHeightServiceTest`、`WorkerProductionCuttingHeightTest`。
+
+### 联合打印「开始联合打印 / 下一张」即自动开印（2026-12-19，issue #10147）
+
+- 修复联合打印点「开始联合打印」只停在「待出纸」、需再点一次「打印这一张」才开印的问题：进入任一张（开始 / 下一张）即开印（与 issue #7902 口径「第 i/N 张 → 直接出纸」一致），出纸后主按钮变「下一张」。
+- 打印站通道仍走「打印站打印 → 选机 → 发送」（issue #9971）；单张打印行为不变。
+- 判据：`order-detail.test.tsx` 联合打印用例、e2e `print-preview.spec.ts`（联合打印自动开印）。
+
+### 工人报工/质检页 UI 审查收口：返工表单按钮横排（2026-12-19，issue #10139）
+
+- 返工表单「提交返工 / 取消」改为与手持 H5 `.wh5-q-actions` 同形：主按钮吃剩余宽度、取消按内容宽度、两个按钮同高；修复 Taro Button 默认块级 + 居中 margin 导致两个按钮竖排堆叠的明显样式错乱。
+- 同批复查本次新增的返工入口/记录/空态、质检状态徽标/记录卡片/空态与全宽动作区：除返工表单操作区外未发现其它同类按钮排版错乱；新增类级守卫锁住「小程序 ↔ 手持 H5」按钮行横排形态（`worker-ui-audit-guard.test.ts`）。
+
+### 裁剪报工确认实际裁剪批次并记录分配/实际批次审计（2026-12-19，issue #10137）
+
+- 裁剪工序扫码报工：页面只读显示「分配批次」，实际裁剪批次默认带出分配批次（工人不改输入框也随提交发送）；工人按实际用卷修改后确认报工，不一致时页面显式提示。
+- 系统在报工行记录 `assigned_batch_no`（分配批次）与 `actual_batch_no`（实际裁剪批次），报工回执返回两者，管理端报工明细可查；批次台账沿用 #7647 的纠偏（回补分配批次、扣实际批次）。
+- 判据：`ProductionScanCompleteServiceTest`、`worker-report-page.test.tsx`。
+### 成品出库单预览新增「出库完成」：整单出库并同步加工单/订单状态（2026-12-19，issue #10135）
+
+- 工人端待出库单的成品出库单预览（bmini 手持终端页 + H5 `/w/` 同面）新增「出库完成」按钮：点击后同一事务完成成品在库行出库（生成成品出库单）→ 订单 `shipped`（已发货，写 `shipped_at`）→ 本单未取消加工单收口到新终态 `outbound_completed`（出库完成），并从待出库单列表消失。
+- 加工单状态机新增 `outbound_completed`（出库完成）终态：`generated/issued/in_processing/completed → outbound_completed`，与 `completed`（加工完成 = 全部工序报满）区分（成品帘可按「全部成品入库」先出库，issue #10071）；订单状态机主链 `pending → confirmed → producing → packed → shipped → completed` 保持不变，订单 `shipped → completed` 仍按确认收货 / 发货后 N 天自动完成。
+- 出库完成同样走既有守卫（可发货状态 + 成品帘全部成品件在库）并带幂等键；未登录工人、非可发货状态、成品未全部在库均拒绝且零写入。
+- 判据：`OrderShipmentServiceTest`、`WorkerShipmentControllerTest`、`ProcessingOrderMapperTest`、`ProcessingOrderServiceTest#outboundCompletedIsTerminalAndReachableFromActiveStates`、`worker-shipment-orders-page.test.tsx`、`worker-h5-shipment-ready.test.mjs`、`processing-order.test.ts`。
+
+### 工人报工页权限收口 + 小程序补齐返工记录/报返工 + 质检页重做（2026-12-19，issue #10139）
+
+- **成品入库卡 / 打印入库标签只给打包工序工人**：服务端扫码视图仅在工人绑定工序含打包或本加工单做过打包报工时下发 `finished_inbound`；下料等其它工人扫到已入库件不再看到成品入库卡与打印按钮。「本套工序 · 共 N 道」保持全员全量可见（不做权限管控）。
+- **小程序报工页补齐手持标签机已有能力**：顶部增加「返工记录」入口（按工人档案 `rework` 页面键显隐）与「报返工」动作（任一工序工人、已定位到件即可报；本件有未完结返工单时显示「返工处理中」）；新增本件返工记录区块与提交表单，写端点复用既有 `POST /api/worker/production/rework`。
+- **质检模块权限收口**：`inspect`（质检）是逐人授予的能力页，小程序菜单在页面集为空 / 读不到时不再 fail-open 放出「质检记录」入口；只有档案显式勾选质检的工人才看得到。
+- **质检页视觉重做**：状态徽标按正常 / 待复检 / 已判报废 / 未读到分色，记录改为独立卡片列表，动作区与空态重排。
+- 判据：`ProductionScanServiceTest`（非打包工人 `finished_inbound` 为 null、本套工序仍可见）、`FinishedWashLabelTest::isPackWorkerByBindingOrPackLog`、`worker-report-page.test.tsx`（返工入口/记录/提交）、`report-state.test.ts`（件级返工判据）、`worker-home-menu.test.tsx`（质检不 fail-open）、`worker-quality-page.test.tsx`。
+
+### 直接开单（批量派单关闭）自动分配批次号（2026-12-19，issue #10136）
+
+- 批量派单关闭时，订单创建后直派生成的加工单不再出现「批号 — / 水洗唛布料批次 —」：直派腿按自动批次规则（默认 fifo / best_fit）把系统建议批次写入快照并扣批次账；无可用批次时沿用既有三级降级（逐单带规则 → 逐单不带规则），仍能正常派单。
+- 批量派单开启的成批路径不变。
+- 判据：`AutoBatchDispatchTest#tenantSwitchDefaultOffDispatchesDirectlyOnOrderCreated`、`#directDispatchFallsBackWithoutRuleWhenBatchAssignmentFails`、`#allAutoDispatchLegsPassPolicyRule`。
+
+### 用料缺口视图恢复可用（2026-12-19，issue #10127）
+
+- 生产 `GET /api/admin/materials/shortage` 恒 500（把 `statuses.toArray()` 当 varargs 的单个实参 ⇒ PostgreSQL `Cannot cast an instance of [Ljava.lang.Object; to type Types.ARRAY`），管理端「缺料风险」页整页显示「加载失败：服务器内部错误」。
+- 需求 / 交期 / 不可比计数三处取数改为把订单状态逐个展开为占位符实参；视图口径、字段、排序与权限不变。
+- 判据：`MaterialShortageServiceTest`、`JdbcTemplateVarargsGuardTest`。
+
+### 问黄金策回复中的订单卡片不再重复（2026-12-18，issue #10117）
+
+- 用户 2026-12-18 截图：AI 回复同一批 2 个订单卡片被渲染了两遍（共 4 张）。
+- 出站发卡（`app/api/chat.py`）改为每轮按「卡型 + 规范化载荷」去重，同轮重复的 tool_result 只下发一张同内容卡；`_normalize_order_card_data` 同时按订单 id / 订单号折叠订单列表内的重复项（保序，无身份字段的记录不误删）。
+- 不同载荷的卡片照常下发；bmini-app 与 admin-web 共用同一后端出站，两端同步生效。
+- 判据：`backend/ai-agent-service/tests/test_card_type_persist.py`、`test_api_chat_outbound.py`。
+
+### 成品帘待出库单预览展示全部成品帘的入库标签号与仓位号（2026-12-18，issue #10122）
+
+- 用户 2026-12-18 逐字：「出库订单对应的成品帘详情需要展示，要知道订单内所有成品帘的入库标签号，以及仓位号」。
+- 工人待出库单列表仍按订单粒度一行；点「出库单」后的预览新增「成品帘详情」，逐件列出本单全部成品帘（套号 + 品名），并显示每件的入库标签号（`inbound_no`）与仓位号（`bin_code`）；缺失值印 `—`。
+- 服务端 `GET /api/worker/shipment/orders` 行内新增 `finished_curtains` 明细数组（批量查询在库行并左连接 `inbound_orders` 取入库单号，不新增 N+1）；bmini 与 H5 `/w/` 预览同步展示。
+- 50×70 成品出库单 / 打印纸面不变，仍按订单粒度，不印各件明细。
+- 判据：`WorkerShipmentReadyServiceTest`、`FinishedGoodsStockMapperTest`、`worker-shipment-orders-page.test.tsx`、`worker-h5-shipment-ready.test.mjs`。
+
+### 微信端「问黄金策」AI 图标统一为新机器人（2026-12-18，issue #10116）
+
+- 用户 2026-12-18 逐字：「微信端的问黄金策的AI图标还是没统一成新的机器人图标」。
+- 小程序 / 商家 H5（bmini-app）问黄金策页的四处 AI 身份图标统一为与桌面端 #9994 同造型的新机器人：底栏「问黄金策」图标（81×81 单色形，未选灰 / 选中蓝，沿用底栏图标家族规格）、顶部品牌栏 logo、空态品牌位、AI 消息来源标识；旧对话气泡、金色方块白点、「布」字方块、🤖 emoji 退场。
+- 纯视觉改动：文案「AI 助手 · AI生成」、交互、权限与后端契约不变。
+- 判据：`frontend/bmini-app/tests/ai-robot-icon-unified.test.tsx`、`frontend/bmini-app/tests/tabbar-icons.test.ts`。
+
+### 微信小程序全量页面 UI 审计收口：返回按钮更醒目更大 + 一批明显排版/交互缺陷修复（2026-12-18，issue #10115）
+
+- **返回按钮**：工人子页共用 `WorkerBackLink` 改为白底 + 主色描边/主色字、88 设计 px 高（44 CSS px 可点）、CSS 箭头（不依赖字体字形），在深色渐变页头与浅色页头上都清晰可见；修掉报工页头把返回按钮横向拉满的问题。
+- **明显 UI 缺陷**（全量 27 页审计后修复高/中优先级项）：
+  - 移动坐席值班状态按钮在 H5 因 `disabled="false"` 命中 `[disabled]` 样式而白底白字不可见；所有 Taro `Button` 的 `disabled` 改为只在真禁用时传 `true`。
+  - 会话详情页头部「接管/结束/交还 AI」、快捷回复与发送按钮显式 `width:auto`，不再被 Taro 默认 100% 宽拉成整行；报工页标题与选套按钮类名拆开（标题不再被染成按钮块）、候选按钮改横排、长工序名截断不压数字列；报工/读面/登录表单/质检/裁高/待出库单等工人面 flex `gap` 改显式 margin（兼容手持终端 WebView 83）。
+  - 问黄金策自定义导航把状态栏高度铺到渐变头上，并按微信胶囊位置给右上折叠键让位；空态可滚动、输入条去掉 autoHeight 避免多行溢出；确认卡字段行改自适应高度不再压行；报价卡小字号提到 24 设计 px。
+  - 管理面卡片选中态不再因边框变宽而跳动；禁用态按钮改深字可读；底栏/页面补 iPhone 安全区；库存修正未登录态补返回入口；协议页正文/元信息对比度与底部安全区修正。
+- 判据：`frontend/bmini-app/tests/worker-back-link.test.tsx`（⑤⑥ 返回按钮尺寸/对比/页头不拉伸）、`worker-ui-audit-guard.test.ts`（Button disabled / 报工标题类名 / 共享件 gap 类级守卫）、`chat-header-collapse.test.tsx`（状态栏与胶囊让位），其余为既有 155 个测试套件全绿。
+
+### 单据抬头公司名称与单据名同字重同色（2026-12-18，issue #10109）
+
+- 用户 2026-12-18 逐字：「title的公司名称也要加黑加粗，和单据名保持一样」。
+- `PaperDocTitle` 的公司名称去掉 `font-medium text-neutral-500`，继承标题 `font-semibold` 与正文深色；报价单 / 加工单（含面料单）/ 销售单一起生效，字号、字距、对齐不改。
+- 判据：`frontend/admin-web/tests/unit/components/PaperDocTitle.test.tsx`。
+
+### 除水洗唛外的打印单据字体加大（2026-12-18，issue #10107）
+
+- 用户 2026-12-18 逐字：「除了水洗唛，其他单据的字体都需要增大」。
+- 报价单 / 加工单（含面料单）/ 销售单正文基准 9pt → **11pt**（介质矩阵 `minFontPt`，A4 与三联纸同一档）；抬头同比加大（A4 `text-xl` → `text-2xl`，销售单 `text-base` → `text-lg`），纸面固定 10px / 7pt 的小字改为随正文的 `em`。
+- 水洗唛（常规唛 / 专属唛）纸型与 11pt 正文不动；成品入库标签 / 成品出库单沿用 #10100 的 12pt。
+- 判据：`frontend/admin-web/tests/unit/lib/print-media.test.ts`、`PaperDocTitle.test.tsx`、`SalesDoc.test.tsx`。
+
+### 成品帘入库 / 出库标签字体加大（2026-12-18，issue #10100）
+
+- 用户 2026-12-18 逐字：「成品帘出入库标签字体太小，需要加大」。
+- 两条标签链一起放大：终端 `/b/report/` H5 的成品入库标签（原正文约 7.4pt）与成品出库单（原 11pt），以及 bmini 画布直连的成品入库标签 / 成品出库单（原 8pt）—— 统一为正文 **12pt**、抬头 **14/15pt**、标签栏 **18mm**。
+- 纸长随字号撑开：成品入库标签与成品出库单都走 50mm 连续卷、按内容量高后定 `@page` / 画布高（70~150mm，与出库单既有口径同一套），不靠裁内容迁就固定 70mm。
+- 判据：`frontend/bmini-app/tests/rows-label-layout.test.ts`（字号 / 栏宽 / 动态纸长）、`frontend/bmini-app/report-h5/tests/worker-h5-finished-label.test.mjs`、`frontend/bmini-app/report-h5/tests/worker-h5-shipment-ready.test.mjs`。
+
+
 > **2026-10-06 一次性轮转**：此前的全部历史条目已移入
 > [`acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md`](acceptance/2026-10-06-changelog-rotation/CHANGELOG-archive.md)（只读）。
 > 原因 = 单文件涨到 512KB 越过扫描上限，详见存档文件头与 issue #6404。
+
+### 手持终端「拍照补打标签」改为原生实时扫一扫（2026-12-18，issue #10106）
+
+- **现象**：手持标签机（SUNMI Qbao_h2 / WebView Chrome 83）上点「拍照」拍入库标签，再点「识别这张照片」⇒ 提示「这张照片里没找到二维码」。真机取出的 3 张原始照片（1920×2560）里二维码有效（macOS Vision 解出 `https://app.cytda.com/i/<短码>`），但 jsQR / ZXing / zbar / ML Kit 等均解不出（19mm 二维码 + 卷曲/虚焦/透视）。
+- **改后**：生意管家终端内（有原生实时扫码能力）该页主入口改为「扫一扫标签上的二维码」——走终端桥 `scanCode` 原生取景扫码（自动对焦、可当场展平标签），扫到的码仍走同一码空间门禁 → 查单据详情 → 补打；不再走系统相机静态照 + jsQR 这一步。非终端浏览器保持原照片路径与手输入口。
+- 判据：`frontend/bmini-app/tests/worker-reprint-page.test.tsx` T1~T4（旧页面代码下 4 条全红）；用例库 `.github/cases/bmini.yml` BM-078 判据 9。
+### 拍照入库确认页：已选货号按「货号 / 颜色 / 门幅」展示、可手动更换，去掉逐格推导文字（2026-12-18，issue #10096）
+
+- 现场（手持标签机）：确认页只写「已选货号：2659-08-28」，操作员看不懂也不确定对不对；上方「系统读到的内容」逐格列表与推导长句占掉大半屏。
+- 现在已选货号卡片按商品货号展示「货号 2659 · 颜色 月落雾灰 · 门幅 2.8」（不再是规格编码 2659-08-28），缺的字段写「未填」；服务端 `WorkerInboundSkuMatch` 同步补 `productCode`（products.sku_code）；唯一命中 / 多命中 / 零命中都可点「换一个货号 / 搜索已有货号」模糊搜索并改选（选中前不建单、不过账）。
+- 确认页不再渲染逐格识别字段、门幅推导长句与识别过程提示；标题只留「识别完成，请核对」，必要输入与「我确认」流程不变。
+- 判据：`frontend/bmini-app/tests/worker-inbound-page.test.tsx`（C10 / C12 / C13 / C19）、`frontend/bmini-app/tests/inbound-sku-gate.test.ts`、`frontend/bmini-app/tests/worker-copy-plain-text-guard.test.ts`。
+
+### 小程序补全《用户服务协议》《隐私政策》全文页，登录改为默认不勾选、主动同意（2026-12-18，issue #10097）
+
+- 微信小程序版本审核被驳回：协议/隐私政策页面只有一句话弹窗、且登录页用「登录即表示您同意」默认强制同意。
+- 现在新增《用户服务协议》《隐私政策》两个独立全文页，写明运营主体、收集的信息类型与使用目的/方式/用途、存储与保护、共享、用户权利和联系方式；隐私政策明确「仅在您主动勾选同意后，才收集和使用您的个人信息」。
+- 登录页移除「登录即表示同意」，改为**默认不勾选**的复选框：未勾选时三个登录入口与「获取验证码」均被拦截并提示，勾选后才能登录；「我的」页的协议入口也改为打开全文页。
+- 判据：`frontend/bmini-app/tests/legal-pages.test.tsx`、`login-page.test.tsx`、`profile-page.test.tsx`、`app-config-pages.test.ts`、`page-entry-reachability.test.ts`（用例 BM-079）。
+
+### 工人拍照发货页按现场重做：拍成品出库单 + 物流面单，定位订单后带出并可改物流信息（2026-12-18，issue #10104）
+
+- 识别面从五格（订单号 / 商品名称 / 数量 / 宽 / 高）收窄为成品出库单与物流面单上真正存在的两格：订单号、货运单号；原五格在工人实拍的两张纸上不存在，识别结果是一墙「没认出来」。
+- 定位订单后展示订单号与收货人 / 电话 / 地址（不再展示内部 order_id），自动带出订单的物流类型 / 物流公司 / 已有货运单号并预填为可编辑表单；货运单号没识别到或订单里没有时留空并明确提示工人照物流面单手输。
+- 页面按「① 定位订单 / ② 核对发货信息」重排：选项按钮不再挤成竖条（WebView 83 兼容的 margin 间距），实发数量 / 单位 / 物流类型 / 物流公司 / 货运单号分组显示；去掉无提交意义的宽 / 高输入框与重复的单位输入框。
+- 服务端读面 `readShipment`（工人与商家共用）追加 `customer_name` / `customer_phone` / `customer_address` / `logistics_company` / `tracking_no`，全部取自订单既有数据，缺值保持 null 不编造。
+- 判据：`backend/admin-api` `OrderShipmentServiceTest#readShipmentCarriesOrderConsigneeAndLogistics`、`backend/ai-agent-service` `TestExtractFieldsShipment` / `test_shipment_target_fields`、`frontend/bmini-app/tests/worker-shipment-page.test.tsx`（定位带出 / 缺失提示手输 / 可修改）与 `worker-shipment-service.test.ts`。
+### 成品帘待出库按订单粒度展示，全部套成品入库后才可出库（2026-12-18，issue #10112）
+
+- 单套窗帘完成打包并入库即算该成品入库（不看其他工序是否完成）；但**成品帘待出库列表只认「本单全部成品件已在库」**，不再被旧的「多套全完工 + 加工单 completed」条件放行。
+- 成品帘发货守卫同步收紧：有部位码的成品帘订单，加工单 completed 不能替代全部成品入库；卖布单 / 存量无部位码单保留既有作业单完成判定。
+- 待出库列表、出库单预览与打印标签统一按**订单粒度**：多套仍是一行；套数只显示订单总套数，不再下发/展示 `completed_sets` / `stock_bins` 等各套细节。
+- 判据：`WorkerShipmentReadyServiceTest`、`FinishedGoodsReadinessServiceTest`、`OrderShipGuardTest`、`OrderShipmentServiceTest`、`OrderLifecycleServiceTest`、`worker-shipment-orders-page.test.tsx`、`rows-label-layout.test.ts`、`worker-h5-shipment-ready.test.mjs`。
+
+### 工人端左上角「返回」按钮在手持标签机上不再挤在一起（2026-12-18，issue #10089）
+
+- 手持标签机（WebView Chrome 83）不支持 flex `gap`，`‹` 与「返回」挤在一起；改为 chevron 的 `margin-right: 4px` 兜底，并给两段文字固定 `display: block` / 行高，垂直对齐稳定。
+- 判据：`frontend/bmini-app/tests/worker-back-link.test.tsx` ④（只靠 gap ⇒ 红）。
+
+### 工人报工页本套工序显示报工人、不再展示计件单价（2026-12-18，issue #10070）
+
+- 用户 2026-12-18 截图：报工页「本套工序」看不出每道工序是谁报的，且每行带计件单价。
+- 现在每道工序行显示「报工人：张三、李四」——服务端 `set_overview.positions[].operations[]` 追加 `workers`（与商家端工序明细同一份口径：仅 normal 报工、按首次报工时间序去重、空名「未署名」、无报工空数组）；H5 报工页（`/b/report/`）与 bmini 报工页都不再渲染计件单价与「未定价」占位，计件页与商家端不变。
+- 判据：`ProcessingSetReadServiceTest#overviewCarriesWorkersWhoReportedEachOperation`、`worker-h5-page.test.mjs`（单价不渲染）、`worker-h5-scan-complete.test.mjs` ⑨/⑨-b/⑨-e（报工人展示与缺值不渲染）、`report-overview.test.ts` ⑥、`worker-report-page.test.tsx` ⑩。
+
+### 加工单纸面去掉扫码报工二维码：销售单与加工单都不再印该码（2026-12-18，issue #10087）
+
+- **改前**：A4 加工单表头左上角印 1 个扫码报工二维码（加工单级 `/o/<短码>`）与竖排「扫码报工」；多套订单也只有这一个码，用户认为与多套不符。
+- **改后**：用户裁定「要不直接移除掉加工单上的扫码报工二维码」⇒ 加工单纸面不再印该码（有 `scan_url` 也不出现二维码 / 占位框 / 「扫码报工」/ 短码）；销售单此前已不印；工人端扫码入口（输码 / 水洗唛部位码）不变。
+- 判据：`frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx`（反向用例）、`tests/e2e/specs/orders/print-preview.spec.ts` ⑤、用例 UI-061 判据 5 / UI-134 同步改判为反向。
+### 静态报工页入库标签打印补丁：纸面补 `data-print-root`，终端 PagePrinter 才能抓到（2026-12-18，issue #10075）
+
+- 真机复验发现第一版改法仍失败：终端 `PagePrinter` 只按 `#wh5-ship-label` / `.wh5-ship-label` / `[data-print-root]` 找纸面，报「没有找到可打印的标签」。
+- 现在 `washLabelSheet` 的纸面 `<section>` 带 `data-print-root`（终端既有通用选择器），不改终端；装配层抓屏隔离不变。
+- 判据：`frontend/bmini-app/report-h5/tests/worker-h5-finished-label.test.mjs` 增加 `data-print-root` 断言（缺则红）。
+
+### 工人扫水洗唛不再落到商家首页：H5 首屏落地改为整页跳到报工 hash 路由（2026-12-18，issue #10078）
+
+- 真机实测：在手持终端（worker 账号）扫水洗唛 / 顶栏扫码后，URL 已变成 `/b/?t=<token>#/pages/worker/report/index?t=<token>`，但页面仍停在商家首页（问黄金策/商家经营助手）—— H5 启动期 `Taro.redirectTo` 只改了 hash、没有把页面切过去；角色守卫又因存在落地意图而不抢路由。**工人账号不得出现在员工/管理员面**。
+- 现在 H5 首屏在 `useLayoutEffect` 里用 `location.replace` 整页替换到 hash 路由（`/b/#/pages/worker/report/index?t=…`；`?code=` 同理补打页），不再依赖 Taro 首次启动的 `redirectTo`；小程序（weapp）保持 `Taro.redirectTo`。
+- 判据：`frontend/bmini-app/tests/report-landing.test.ts`（B1/B2 改断言整页替换 + 小程序分支仍走 Taro）、`inbound-landing-deeplink.test.tsx`（D5 `?code=`）、`role-guard` / `page-entry-reachability` 既有守卫不放宽。
+### 手持终端静态报工页（`/b/report/`）的成品入库标签打印改为当前页抓屏隔离，并支持终端桥晚注入（2026-12-18，issue #10075）
+
+- 扫短链落地的静态 `/b/report/` 在商米手持机（WebView Chrome 83）上有两个问题：终端桥在 `onPageFinished` 才注入，页面启动时快照导致【打印入库标签】按钮不渲染；入库标签走 `window.open` 新窗口被 WebView 多窗口开关拦截。
+- 现在装配层每次渲染前重读 `window.migaoTerminal`；入库标签改为页面内隐藏纸面 + `html.wh5-fi-printing` 抓屏隔离 + 当前页 `window.print()`（与发货页同机制），不再弹窗，纸型 `@page 50mm 70mm` 由 `wash-label.css` 只在报工页声明。
+- 判据：`frontend/bmini-app/report-h5/tests/worker-h5-finished-label.test.mjs`（当前页抓屏隔离 + 不依赖 `window.open` + CSS 守卫）、`worker-h5-scan-complete.test.mjs` ⑫-e2、`worker-h5-8609-capabilities.test.mjs` 判据⑤（桥晚注入）。
+
+### 工人端悬浮「扫一扫」再缩小一档并可拖拽移动；报工页去掉重复的「再扫一张」按钮（2026-12-18，issue #10081）
+
+- 悬浮「扫一扫」按钮尺寸缩小（design 136×88，字号 26；原 192×112 / 字号 32），文档流底部净空同步收窄；仍固定右下角并保留底部安全区。
+- 悬浮钮支持按住拖拽移动（触摸/鼠标均可），拖拽松手不误触发扫码、轻点仍正常扫码；H5 按视口边界夹住，不把按钮拖出屏幕。
+- 报工页卡内移除与悬浮「扫一扫」重复的「再扫一张」按钮（`worker-report-rescan`），全站扫码入口只保留悬浮钮一个。
+- 生意管家终端顶部工具栏已有扫码功能 ⇒ 终端 WebView 内不再渲染悬浮「扫一扫」；小程序没有顶部工具栏扫码（及微信内置浏览器 H5，非终端）仍保留悬浮钮。
+- 判据：`frontend/bmini-app/tests/worker-scanbar.test.tsx` ⑫~⑫⁗（含终端不渲染 / 微信 H5 仍渲染）、`tests/e2e/specs/bmini/bmini-worker-scan-report.spec.ts` ①③。
+
+### 手持终端里的工人页「扫一扫」接通原生扫码，扫码报工与小程序统一、终端报工页去掉手输码（2026-12-18，issue #10069）
+
+- 生意管家 Android 终端（手持标签机）的 WebView 没有微信扫码能力：现在 `canUseNativeScan()` 会识别终端桥的原生 `scan.camera` 能力，工人页右下「扫一扫」与裁高计算/精裁/质检的扫一扫都显示并可用；点击走终端桥 `scanCode` 调本机相机，结果回传页面后仍走唯一解析器 `resolveScanLanding`，落到与小程序**同一份** bmini 报工详情页（`/b/?t=<码>`）。
+- 终端内报工页与裁高计算/精裁/质检读面**不再渲染手输码入口**（只能在终端扫一扫/顶栏扫码）；小程序保留既有形态。终端桥晚于首帧注入时，页面会随 `migao-terminal-ready` 事件/有限轮询重读能力，旧终端 APK 也能显示扫一扫。
+- 终端壳（migao-terminal #125）：扫码页移除「手动输码」按钮与兜底弹窗；裸 token 落点由旧静态 `/b/report/?t=` 改为 bmini `/b/?t=`；新增 `scanCode` 桥命令把原生扫码结果回传页面。
+- 判据：`frontend/bmini-app/tests/worker-scanbar.test.tsx` ⑬~⑯（终端桥扫码/取消/无摄像头/晚注入）、`worker-report-page.test.tsx` ⓪（终端内无手输码入口）、`tests/test_android_scan_page.py`（手输已移除 + `scanCode` 接线 + `/b/?t=` 落点）。
+
+### 报工详情与移动端页面视觉统一：本套工序改固定列 + 移动端统一暖色设计令牌（2026-12-18，issue #10073）
+
+- **报工详情对齐（终端 H5 + 小程序）**：「本套工序」每行改为固定四列（工序名弹性列 + 应做 / 状态 / 已报右对齐、数字列不换行），分组改为浅底卡片 + 蓝色部位名；360/390 窄屏不再把「已报工 / 已报数量」折到下一行、各行高度参差。报工人信息（issue #10070）作为整行第二行渲染，不挤占数字列。
+- **移动端细化**：工人端共享管理面（`admin-surfaces.scss`）、拍照入库 / 补打 / 发货、身份条、登录表单、README 读面，以及商家端看板 / 加工单详情 / 会话列表与会话详情统一走 `styles/variables.scss` 的暖色色板、圆角、阴影与 24 设计 px 字号地板；看板指标卡与加工单卡片补齐可见描边 / 阴影（台账例外清零）；会话列表修掉非法 9 位 hex 导致的紧急头像 / 徽标无底色。
+- **判据**：`frontend/bmini-app/tests/mobile-layout-contract.test.ts`（Taro / H5 固定列 + 非法 hex 类级守卫 + 页面接 variables 清单）、`worker-card-contrast-guard.test.ts`（台账清零）、既有 `worker-login-parity` / `input-*` / `worker-h5-*` 全绿。
+- 边界：报工人的字段口径与单价移除仍由 issue #10070 承担；本单只做版式与视觉统一，不改接口与记账口径。
+### 成品仓「一仓多件」迁移漂移自愈：V245 清理遗留的 bin 级唯一索引（2026-12-18，issue #10074）
+
+- 测试环境真机验证发现：同一成品仓位已有在库件时，第二件打包报工成功但 `finished_inbound_error`、不生成入库单/库存；空仓首件、新仓件正常。行为与 V196 的旧唯一索引 `uk_finished_goods_bin_in_stock` 仍在一致（疑似 V198 已被台账/旧快照跳过）。真机验证记录见 `acceptance/2026-12-18-handheld-finished-goods/REPORT.md`。
+- 新增迁移 `V245__drop_stale_finished_goods_bin_unique_index.sql`：再删已知旧索引，并扫描 `pg_indexes` 清理任何 `finished_goods_stock` 上以 `bin_code` 为键的唯一索引；确保非唯一 `idx_finished_goods_bin_in_stock` 存在，终态校验不允许 bin 级唯一索引残留（幂等）。
+- 判据：`tests/unit_ci_workflows/test_finished_goods_bin_unique_drift.py`（schema 不得有 bin 唯一索引；V198 之后必须有前向清理；之后不得重建）；本地 PG 16.15 实测 V245 删掉已知/自定义命名的旧索引且可重复执行。
+
+### 待出库判定改为「成品全部打包入库即可出库」（2026-12-18，issue #10071）
+
+- 成品入库仍按「打包」触发（该规则保留）；**出库判定**不再要求全部工序报满 / 加工单 completed —— 订单内全部成品件已打包入库（在库），即可进入待出库单列表并发货，即使仍有工序未报满。
+- 发货守卫（工人端 / 商家端 / 生产待办同一份判据）：有需要报工的订单，加工单 completed **或** 全部成品件已在库，任一成立即放行；两者都不满足（含只打包了一部分）仍拦截。
+- 待出库单页面计数与空态文案同步去掉「全部套已完工 / 最后一道工序报完」的说法，改为「全部成品打包入库后」。
+- 判据：`FinishedGoodsReadinessServiceTest`、`WorkerShipmentReadyServiceTest`、`OrderShipGuardTest`、`OrderShipmentServiceTest`；前端 `worker-shipment-orders-page.test.tsx`、`worker-h5-shipment-ready.test.mjs`。
+
+### bmini 报工页工序名与报工人之间补回间距（2026-12-18，issue #10094）
+
+- 现象（SUNMI Qbao_h2 / WebView 83）：#10092 后一行显示成「熨烫验收员」「打包验收员我的工序」，工序名与报工人紧贴。
+- 根因：name 单元格靠 flex `gap` 分隔子项，而 WebView 83 的 flexbox 不支持 `gap`（Chrome 84+ 才有），间距被静默忽略；grid 的 `column-gap` 仍可用，所以数字列正常。
+- 修法：name 单元格去掉 flex `gap`，工报人 / 「我的工序」改用显式 `margin-left`（不依赖 flex gap），仍保持同行一行、不换行。
+- 判据：`frontend/bmini-app/tests/mobile-layout-contract.test.ts`（name 单元格不得用 `gap`，报工人 / 我的工序必须有 `margin-left`）。
+
+### bmini 报工页本套工序的报工人并入同一行、去掉「报工人：」前缀（2026-12-18，issue #10091）
+
+- 用户 2026-12-18 裁定：后续以 bmini 报工页为准（静态 H5 `/b/report/` 保留不动）；本套工序每行需一行展示完整、不换行。
+- 每道工序的报工人直接显示名字（如 `熨烫 … 验收员`，无「报工人：」前缀），并入工序名单元格内、与「我的工序」标记同排；报工人缺失时该行不渲染占位。工序名/报工人/「我的工序」均 `white-space: nowrap`，状态与数量列保持不换行。
+- 判据：`frontend/bmini-app/tests/worker-report-page.test.tsx` ⑩（无「报工人：」前缀 + 报工人节点位于 name 单元格）；实机截图验收（SUNMI Qbao_h2）。
+
+### 工人端库存修正页去掉拍照识别入口，改为手动输入批次号模糊查询（2026-12-18，issue #10065）
+
+- 用户 2026-12-18 反馈手持标签机上「拍照识别批次号」按钮未渲染文案、看起来像空输入框，并裁定库存修正不再支持拍照输入，直接模糊查询批次号即可。
+- 现在页面只保留搜索框（批次号 / 货号 / 缸号 / 入库单号任一段，服务端 LIKE 模糊匹配）+ 查询；移除拍照按钮与提示、拍照/上传/vision 接线、相关纯函数与测试/调用台账。
+- 判据：`frontend/bmini-app/tests/worker-stock-page.test.tsx` ⑫（无拍照入口 + 片段关键词触发搜索）；模糊匹配沿用 `StockBatchConsumptionServiceTest` 的 keyword LIKE 断言。
+
+### 工人端扫码入口改为右下角悬浮「扫一扫」，覆盖全部工人页（裁高计算除外）（2026-12-18，issue #10063）
+
+- **形态**：取代 2026-12-17 的顶部 sticky「扫一扫报工」条 —— 现在是**右下角固定悬浮胶囊**（`position: fixed` + 底部安全区 + 文档流留白，不遮操作按钮），文案改成**「扫一扫」**。
+- **覆盖**：所有工人页面都显示（工作台 / 报工 / 入库 / 补打 / 发货 / 待出库单 / 返工记录 / 我的计件 / 精裁清单 / 质检 / 库存修正 / 工人登录），**只有裁高计算页不展示**；商家页面不展示。
+- **单一入口**：报工页入口屏原来的「扫一扫」大按钮收口（只留手输码），全站只保留悬浮钮一个扫码入口；已在报工页再扫码走 `redirectTo`，页面栈不叠加。
+- 扫码落地路径不变：`Taro.scanCode` → `resolveScanLanding` → 端内报工页（`?t=`）/ 补打页（`?code=`）；h5 非微信浏览器仍不渲染按钮（避免按不动），各页补挂 `PrivacyPopup`。
+- 判据：`frontend/bmini-app/tests/worker-scanbar.test.tsx`（含「全工人页都挂、裁高计算/商家页不挂」类级守卫）、`worker-home-page.test.tsx`、`privacy-authorization.test.tsx`、`tests/e2e/specs/bmini/bmini-worker-scan-report.spec.ts`。
+
+### RBAC v2 其余模块两态化：view / manage 两态权限覆盖商品/客户/入库/生产/财务/员工/会话/售后（2026-12-17，issue #10023）
+
+- 新增两态码：`product:view/manage`、`customer:manage`、`inbound:manage`、`production:manage`、`finance:manage`、`employee:view/manage`、`agent:session:view`、`after_sales:manage`；旧码保留为 legacy 兼容（存量快照不重写）。
+- 端点逐面切新码并写 `legacy = {旧码}`；岗位默认（四处真值源）与 `V244` 迁移给内置岗位（含 admin）幂等追加新码；**客服新账号按用户裁定 C 追加 `product:manage`**（可建商品）。
+- 菜单/路由/前端别名与 ai-agent 工具/别名表同批实现；旧码仍可授予、老快照经 legacy 继续可用。
+- 边界：旧码仍在岗位默认里（摘除属 P5）；`batch_stock_query` / `stock_ledger_query` 工具及其端点仍钉 `product:list`；`production:execute` 钉在打印计数端点。
+
+### 订单模块权限两态化（RBAC v2）：读 `order:view` / 写 `order:manage`，新账号默认授予、旧码保留兼容（2026-12-17，issue #10023）
+
+- **两态码**：订单模块收敛为两个权限码 —— 读 `order:view`（查列表/详情/统计/发货明细）与写 `order:manage`（建单/改单/退款/删单/确认收款等全部写动作，manage 隐含 view）。旧码 `order:list` / `order:detail` / `order:create` / `order:update` / `order:refund` 仍保留在目录里（可授予、作为 legacy 兼容继续放行存量快照）。
+- **岗位默认**（新账号）：客服 / 运营 / 销售 → `order:manage`；财务 → `order:view`（旧码暂时保留在默认表里，摘除留待下一阶段）。`V243` 迁移给存量租户的 `role_permissions` 幂等补新码（含 admin），**不改**任何 `users.permissions` 快照。
+- **端点 + 菜单 + 工具**：订单端点切 `order:view` / `order:manage` 并按端点声明显式 legacy 集；菜单节点「销售订单」切 `order:view`（三源 + 前端路由守卫 + 共享旧码别名表）；ai-agent 工具声明新码，工具层新增旧码别名（新码认旧码；退款 action 复检仍要 `order:refund`，由 `order:manage` 别名满足）。
+- 判据：RBAC 守卫全套 112 passed；`RoleServiceTest` / `SecurityConfigTest` / `MenuControllerTest` / `PermissionServiceTest` 等定向全绿；前端 Sidebar/菜单/订单页 316 passed；ai-agent 99 passed。
+
+### 退款 / 删除订单改为「先审批、后执行」：没有管理员审批的请求会被拒绝且不改任何数据（2026-12-17，issue #10027）
+
+- `PUT /api/admin/orders/{id}/refund` 与 `DELETE /api/admin/orders/{id}` 执行前必须存在一条**已通过、未被消费**的审批：退款 = `refund` 类型（审批金额必须 ≥ 本次实际退款额），删单 = `order_delete` 类型（新增）。没有审批 ⇒ 409 + 可行动文案，**订单与明细一个字都不改**。
+- 裁决权：这两类审批只能由**企业管理员**裁决（岗位 `admin`；企业侧没有 super_admin，后者是平台身份）；**管理员本人发起**退款 / 删单时允许自批（企业通常只有一名管理员，否则这两类动作无人可批），其余类型仍禁止自批。三类既有审批（改价 / 超授信 / 盘点差异）的审批权与语义不变。（issue #10044 订正）
+- 为什么：退款与删单是破坏性且不可逆；权限并进 `order:manage` 后（issue #10023 的 R2），护栏从权限层挪到审批层。
+- 边界：订单取消（`cancel`）自带的退款流水不走本闸（本单不扩面，已登记）；前端发起入口同批落地：订单列表 / 订单详情收到 409 时就地打开申请弹窗（ref = 订单号）。
+- 判据：`backend/admin-api/src/test/java/com/migao/admin/service/DestructiveApprovalGateTest.java`（没批 ⇒ 409 且不落库 / 批了 ⇒ 放行 / 非管理员裁决 ⇒ 403）。
+
+### 微信扫码校验文件支持规则前缀 `/s/`：业务域名根下 + 扫码规则 `/s/` 双落位（2026-12-17，issue #10022）
+
+- 微信「扫普通链接二维码打开小程序」的校验文件要求放在**规则前缀目录**：`https://app.cytda.com/s/<名字>.txt`；业务域名校验文件在根下 `https://app.cytda.com/<名字>.txt`。两者是两个 URL（实测微信可能给同一份 32 字节内容，但路径必须都能访问）。
+- `deploy/swas/deploy.sh` 现在把 `deploy/swas/wechat-verify/*.txt` **同时、幂等**拷到静态根根下与 `s/` 子目录；只增/覆盖 `.txt`，不删别的文件。
+- `deploy/swas/nginx.conf` 新增窄正则 `location ~ ^/s/[^/]+\.txt$ { try_files $uri =404; }`（不劫持 `/s/<短码>` 短链反代），缺失 404、不回落 HTML。
+- 判据：`tests/unit_ci_workflows/test_wechat_verify_route.py` 的 `/s/` 静态面与双落位用例；部署后两个 URL 的 `curl` 自证见 `deploy/swas/wechat-verify/README.md` 与 `docs/deployment/wechat-mini-program-qr.md`。
+
+### 工人端扫码回到小程序内：顶部常驻「扫一扫报工」+ 报工页展示本套全部工序 + 报工成功强提示（2026-12-17，issue #10022）
+
+- **扫码入口**：小程序工人工作台顶部新增**常驻**（sticky，不随菜单滚动消失）「扫一扫报工」主按钮；扫到纸上的码（`/s/` `/o/` 报工码、`/i/` 入库标签）**在小程序内**落到报工页 / 补打页，不再把人带进 H5 浏览器页。微信自带扫一扫要直开小程序仍需微信后台「扫普通链接二维码打开小程序」规则（文档已修正为生产域 `app.cytda.com`，并补 `/o/` 规则口径）。
+- **报工页全部工序**：本套 → 部位 → 每道工序的应做 / 已报 / 状态（已报工 / 待报工）全部上屏，不再按工人绑定工序收窄；工人绑定那道标「我的工序」。**能不能报**仍由服务端按绑定工序决定（写路径未变），精裁输出仍只给裁剪工。
+- **成功 / 失败一眼可判**：报工成功 ⇒ 报工按钮上方出现绿色大号成功卡（本笔工序 / 数量 / 记在谁名下 / 时刻 + 服务端回执给的「下一道 / 本套报完 / 多道待选」）；失败 ⇒ 红块「报工失败 · 这一笔没有记上」+ 原因 + 重试指引；换一张码即清空上一张的成功提示。
+- 判据：`frontend/bmini-app/tests/worker-scanbar.test.tsx`、`frontend/bmini-app/tests/report-overview.test.ts`、`frontend/bmini-app/tests/report-state.test.ts`、`frontend/bmini-app/tests/worker-report-page.test.tsx`、`frontend/bmini-app/tests/worker-home-page.test.tsx`、`frontend/bmini-app/tests/page-entry-reachability.test.ts`、`backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java`。
+- 用户侧未完成（照实登记）：微信后台 A 档规则 / 校验文件 / 服务器域名白名单（步骤见 `docs/deployment/wechat-mini-program-qr.md`）—— 未配时「微信自带扫一扫」仍会打开 H5，但**小程序内**顶部扫码不受影响。
+### 工人端 `/w/` 退役：页面原样迁进 bmini 的 `/b/report/`（2026-12-17，issue #10043）
+
+- **改前**：`/w/` 是工人端 H5（`frontend/worker-h5`）自己的命名空间；`/b/report/` 只是 nginx 内部 `rewrite` 到 `/w/` 的别名，`/w/` 另有独立的发布腿与自检脚本。
+- **改后**：五个页面（报工 / 机台 / 计件 / 发货 / 返工）**一字未改**，只换落地面 —— 目录迁到 `frontend/bmini-app/report-h5/`，由 bmini 的 `postbuild:h5`（`scripts/copy-report-h5.mjs`）拷进 `dist/report/`，随 bmini 发布腿落到 `/b/report/`；nginx 的 `location /b/report/` 直出这一份（`.mjs` MIME + 本命名空间 fallback），`/w/` 只保留一条 301 到 `/b/report/`，不再供应页面。
+- **终端**：Windows 一体机 / Android 手持机的 `WorkerUrl` / `MachineUrl` 改指 `/b/report/`（机台预设 `?page=cut_calc` 不变），需发一版终端；旧终端壳在新版发布前靠 301 继续可用。
+- **删除**：`frontend/worker-h5/`、`worker-h5-publish.yml`、`deploy/swas/h5-publish-remote.sh`、`deploy/scripts/swas-h5-publish-ci.sh`、`deploy/scripts/worker-h5-verify-served.sh`（线上身份断言并入 `bmini-h5-verify-served.sh` 的 ③b/④）；对账 / 值守 / 周期面台账同步销账。
+- **判据**：`tests/unit_ci_workflows/test_w_retired.py`（`/w/` 只 301、`/b/report/` 直出、module 闭包、生产代码零 `/w/` 跳转、发布链只剩 bmini）+ `frontend/bmini-app/report-h5/tests/*.test.mjs`（447 条原样通过）+ 线上 `bmini-h5-verify-served.sh` ③b/④。
+
+### 工人档案行内动作收成 3 个：编辑 / 重置 PIN / 停用（2026-12-17，issue #10037）
+
+- 工人档案列表「操作」列从 8 个平铺动作（改工序 / 改姓名 / 设岗位 / 改菜单 / 开·关质检 / 开·关返工记录 / 重置 PIN / 停用）收成 **3 个**：**编辑** / **重置 PIN** / **停用·启用**（用户 2026-12-17：「工人档案的操作按钮太多了，能否简化」）。
+- 「编辑」弹窗四节同屏：姓名、岗位、工序（可多选）、工人端菜单（含「单独开放」质检 / 返工记录）；与「新建工人档案」共用同一份分节渲染，不再各写一套。
+- 行内「开/关质检」「开返工记录」两个一键开关**删除** —— 它们与「改菜单」里的「单独开放」是同一功能的第二个入口；开关改到「编辑」弹窗内勾选，保存后同样立即生效。
+- 保存**只发真正改动过的那几节**（姓名 / 岗位 / 工序 / 菜单各一个端点）：没改就不发请求；岗位与菜单同时改时，菜单最后写，商家勾过的菜单不会被岗位带出的默认菜单盖掉。空页面集仍在弹窗内就地拦住（不发请求）。
+- 平铺口径不变（2026-11-09 裁定「操作列按钮逐条平铺、不收进「⋯」」）：本次是减少动作数量，不是折叠。
+- 判据：`frontend/admin-web/tests/unit/components/WorkerProfilesPanel.test.tsx` 的 #10037 组（行内只剩 3 个可点动作 / 编辑四节初值 = 当前档案 / 只发改动过的节 / 没改零请求 / 空页面集就地拦住 / 无写权限不可点 / 页面目录读不到则不显示菜单一节）、`frontend/admin-web/scripts/row-action-flat-scan.mjs`（折叠原语仍为零）。
+
+### 企业设置新增「启用批量派单」开关（默认关闭）：关闭时订单创建后直接下发加工；「智能派单」改名「批量派单」（2026-12-17，issue #10026）
+
+- 企业基础设置 → 企业信息新增「启用批量派单」开关（租户级，默认关闭；`GET/PUT /api/admin/settings` 读写 `batchDispatchEnabled`，迁移 V242 落 `tenants.batch_dispatch_enabled`）。开关关闭（默认）：订单创建成功后自动直接生成加工单（作业单）下发加工，不再需要商家到派单页操作；开关开启：订单先进入批量派单流程，沿用既有自动成批 / 页面手动合并派单。
+- 默认关闭时的直派复用既有自动派单池的唯一「哪些单该派」口径：无加工项的单不派；加急单照常立即派；外发单需选承接方，仍留在批量派单页处理；失败留痕且不影响建单主流程。开关关闭时到期扫描不再替商家做批量兜底。
+- 用户可见的「智能派单」统一改名为「批量派单」（侧边栏 / 面包屑 / 页面标题 / 提示文案 / 手机端 / 生意管家指引 / 权限菜单源）；路由 `/production/pool`、菜单 key `production-pool`、权限码 `processing:view`、接口路径与字段名保持不变。
+- 判据：`backend/admin-api/src/test/java/com/migao/admin/service/AutoBatchDispatchTest.java`（#10026 三条：开关关闭直派 / 开启先入池 / 关闭跳过到期扫描）、`SettingsControllerTest`（读写默认 false）、`OrderServiceTest#createOrder_Success`（建单发布池变化通知）、`frontend/admin-web/tests/unit/pages/settings.test.tsx`（开关默认关、点击落库、回填）；既有自动成批判据（PR-086/PR-087）不回退。
+
+### 报价单与加工单的明细列头「数量」改名「用料」（2026-12-17，issue #10024）
+
+- 报价单明细表第 7 列表头 `数量(米)` → `用料(米)`；加工单（含面料单）明细列表头 `数量` → `用料`，单位随行规则不变（快照有 `unit` ⇒ `用料(米)` / `用料(套)`，未采集 ⇒ `用料`）。
+- 只改列头文案：列序、列宽、取值与金额口径不变；销售单 / 发货单 / 水洗唛的「数量」不动。
+- 判据：`frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx`（9 列表头逐字）、`ProcessingDoc.test.tsx`（列清单与用料列单位）、`tests/unit_ci_workflows/test_print_media_matrix_guard.py` C5 元组。
+
+### 员工管理可按人补「操作权限」：有权限快照的历史客服账号能单独授予 order:update（确认收款）（2026-12-17，issue #10017）
+
+- 员工管理「新增/编辑」弹窗在「账号权限」树下方新增「操作权限」节（与「岗位权限」页同一节形态、同一份目录 `GET /api/admin/permissions`）：列出菜单树承载不到的动作码，含「订单操作」`order:update`（= 确认收款的生效码）。
+- 为什么需要：issue #9893 给内置「客服」岗位补了 `order:update`，但员工权限是**快照式**（`users.permissions` = 最终权限，V238 明确不回填快照）⇒ 保存过权限快照的历史客服账号仍没有该码；而员工页的权限树只来自 `GET /api/admin/menus`（没有该码），管理员此前无处可勾，只能切换岗位重置整个权限集或改库。
+- 边界：不自动回填任何历史快照（「快照 = 最终权限」不变）；菜单树已承载的码不在该节重复出现；无 `system:view` 的用户不请求目录、不显示该节（避免必然 403 的错误提示）；目录读失败 ⇒ 显式失败态 + 重试（失败 ≠「没有操作权限」）。
+- 判据：`frontend/admin-web/tests/unit/pages/employees.test.tsx` 的 #10017 组（勾选写入快照 / 菜单码不重复 / 失败态与重试 / 无 system:view 零请求）、`tests/e2e/specs/admin/employees.spec.ts`（编辑弹窗勾选 → 保存请求体含 `order:update`）。
+
+### 工艺路线「适用条件」真正生效：特殊选项按布/纱语义名命中，绑定「布料」的条件对卖布单生效（2026-12-17，issue #10013）
+
+- 路线条件里选「绑带」/「余料带回」（语义名）后，订单上按帘种落库的键（`布绑带` / `纱绑带` / `余料带回-布` / `-纱`）能被命中；此前逐字比对 ⇒ 商家配的条件**永不命中**、工序静默不插，与「忘了配」不可区分。反向仍逐字：`布绑带` 规则不命中纱帘单的 `纱绑带`（不跨材料）。
+- 显式绑定「布料」的路线条件（`trigger_kind=position, trigger_value=布料`，或其它类型带 `position=布料`）对卖布单生效；不限部位的窗帘工艺/选项条件仍不进卖布单（负控不变）。此前这类规则**写面收、消费面永不消费**。
+- 命中口径与裁高条件共用同一份 `OptionFamilyNames`（不新增第二份匹配实现）；计件/工资口径、路线集合语义、既有种子规则一字不动。
+- 判据：`ProductionRouteParityTest`（语义名命中派生键 / `余料带回` / 不跨材料反向护栏 / 布料绑定正负控）、`OptionFamilyNamesTest`、`CuttingHeightScenarioMatrixTest`。
+
+### 官网下载页的 Android 卡支持扫码下载安装包（2026-12-17，issue #10015）
+
+- 下载页 Android 卡在「下载 Android 安装包」按钮下方给一张二维码：在电脑上打开这一页，用手持机扫一下就能在手持机浏览器里直接下载安装包，不用在手持机上手输官网地址。
+- 码值 = 安装包地址（与按钮同一个链接；清单给站内相对路径时按本站域名补成绝对地址），不引短链、不接第三方二维码服务；Windows 一体机不摆码。
+- 二维码在**服务端**生成（与下载按钮同口径进初始 HTML，老浏览器 / 无 JS 也能看到）；没有正式版或读不到清单时不画码，与「不编造版本号」同口径。
+- 判据：`frontend/admin-web/tests/unit/pages/corporate-download.test.tsx` 的 #10015 组（码值逐字 = 安装包地址 / 进初始 HTML / 相对路径补全 / 无发布不画码 / 依赖入口不带 `'use client'`）。
+
+### 工人端登录页在 Windows/Mac 桌面端提供「企业员工登录 → 生意管家」入口（2026-12-17，issue #10010）
+
+- `/w/` 登录页在 Windows / Mac 桌面电脑（含终端内浏览器 / WebView）显示「企业员工登录」强引导入口：新标签打开同环境商家后台登录页 `merchant.<域>/login`（生产 `https://merchant.cytda.com/login`）；Android / iOS 不渲染。
+- 入口按设备 OS（Windows / Mac）和当前域名派生，无 URL 不渲染；手机 / 平板不显示；登出回登录页后入口仍保持。
+- 仅新增导航入口，不改工人登录 / 报工；Windows 终端顶栏的原生「员工登录」入口见终端仓 issue #101。
+- 判据：`frontend/worker-h5/tests/worker-h5-desktop-employee-entry.test.mjs`（OS 门控 / URL 派生 / 渲染 / 登出保持 / 移动端隐藏）。
+
+### 销售单打印预览简化：主面只留预览与主操作，技术参数收进「打印设置」（2026-12-16，issue #9991）
+
+- 订单详情 → 打印：单据标签与纸张选择合并成同一行；页头只留标题和「打印设置 / 打印流水 / 关闭」，不再常驻「可用 × 纸型 / 页边距 / 正文字号」长句与打印机登记行。
+- 打印机类型 / 本机名称登记、纸型尺寸 / 可用区域 / 页边距 / 正文字号、版面占用读数默认收在「打印设置」面板里，点开可查；装得下时主面只说「版面正常，内容装得下」，溢出仍保留精确超出量与可行动出口。
+- 销售单 PDF 两段式（点打印 → 新标签页再点打印）在页脚按钮旁事前说明；打印站选择默认收起为「打印站打印」按钮，点开才出现打印机下拉与发送；「复制截图」降为弱操作。
+- 纸面版式、PDF MediaBox、单据顺序、纸型记忆、联合打印逐张引导、打印流水、打印站下发全部保持原口径。
+- 判据：`PrintDocPreview.test.tsx`（设置默认收起 / 展开 / 正常态只报结论 / 溢出逐张具名）、`PrintStationPicker.test.tsx`（收起→展开→发送）、`order-detail.test.tsx`（销售单提示语 / 打印站逐张发送）、`tests/e2e/specs/orders/print-preview.spec.ts`（真实浏览器走查）。
+
+### 蓝牙无线打印只在测试环境暴露（2026-12-16，issue #9992）
+
+- 水洗唛打印预览页脚的「蓝牙无线打印」只在测试环境（站点域 `migaozn.com`，含本机缺省）渲染；生产域 `cytda.com` 不渲染入口、说明与隐藏二维码画布；未知域名按白名单 fail-closed 不渲染。
+- 环境判定复用站点域名唯一来源 `frontend/admin-web/src/lib/site-domain.ts`（构建期 `NEXT_PUBLIC_SITE_DOMAIN`），不新增散落开关；系统打印「打印」通道不受影响。
+- 判据：`capability.test.ts`（测试域暴露 / 生产域不暴露 / 未知域名 fail-closed）、`DirectLabelPrint.test.tsx`（生产域整块不渲染）。
+
+### 全产品统一称「生意管家」：移除「黄金策」/「观星台」称呼（终端等；小程序暂缓）（2026-12-16，issue #9993）
+
+- 用户裁定：「除了小程序暂时不动外，当前项目所有叫观星台的地方都需要改成生意管家，比如观星台终端就得改成生意管家终端」「黄金策的叫法也需要移除，以后我们整个产品只有一个名字就叫生意管家」。
+- 现行产品文案统一为「生意管家」：官网 / 后台 / worker-h5 / 终端下载页 / 后端 B 端 welcome、提示词、能力文案、权限目录与错误提示 / 图片识别来源标记 `[生意管家解读]` / 终端仓原生显示名（窗口标题、安装程序、快捷方式、Android 应用名、Release 标题与 notes）。B 端 agent 的 `display_name` 由「黄金策」改为「生意管家」（内部标识 `mibao` / `persona` / 文件名不变）。
+- 存量权限目录展示名由 V241 迁移回填（`黄金策对话` → `生意管家对话`，逐字旧值谓词；幂等）；历史迁移 V150 与 `schema.sql` 不动。小程序 `frontend/bmini-app` 本轮暂不动（含服务端下发的小程序底栏标签「问黄金策」）；内部技术标识、域名、历史迁移、历史记录与活环境数据名不改。
+- 判据：`tests/unit_ci_workflows/test_positioning_copy_terms.py`（旧称呼集合加入黄金策 + 小程序暂缓面声明 + 后端 B 端文案面守卫）；`test_agent_naming_source_of_truth.py` / `test_c_end_naming_no_persona.py` 锚同步；终端仓对应文案判据。
+
+### 三份单据信息规整：报价单费用并入主表、表头短字段并排、汇总压缩（2026-12-17，issue #10006）
+
+- 报价单：自定义加工费不再单起一张 4 列表 / 独立标题，改为并入主 9 列表的整行子行（`colSpan=9`，紧跟主加工费行，逐笔显示 `自定义加工费：名称 · 数量 × 单价 = 金额`）；每套只剩一张 9 列表。
+- 三份正文单据表头：安装小区与货运并排同一行（缺安装小区时货运独占整行，不印空标签）；报价单备注收进表头表最后一行，不再单独占一个边框块。
+- 汇总压缩：报价单 3 行变 1 行（总金额 / 优惠 / 应收同排，优惠缺值仍不印）；销售单 3 行变 2 行（金额三栏一行 + 未采集缺口三栏一行）；各套 / 表间距同步收窄。
+- 字段、列清单、金额口径、加工单不印金额均不变；判据 = `QuotationDoc.test.tsx` / `SalesDoc.test.tsx` / `ProcessingDoc.test.tsx` 的 #10006 组（确认表头同排、自定义费用无独立表、汇总行数、表格列数不变量）。
+
+### 单据打印补安装小区与安装位置（2026-12-16，issue #10005）
+
+- 报价单 / 销售单 / 加工单（含面料单）三份正文单据补上订单安装信息：表头地址之后印「安装小区」（订单级，有值才出，缺值不印空行），每套 / 每商品行印「安装位置」（件级，有值才出，缺值不印空行）。安装小区与收货地址不合并、不互填。
+- 取值统一走 `frontend/admin-web/src/lib/install-info.ts` 的 `installCommunityText()` / `installRoomText()`；加工单优先取加工单快照 `installRoom`，缺快照回落订单行。水洗唛等标签原有安装信息不变。
+- 判据：`install-info.test.ts`（取值 trim / 缺值空串）+ `QuotationDoc.test.tsx`、`SalesDoc.test.tsx`、`ProcessingDoc.test.tsx` 的 #10005 组 + 类级 `paper-doc-install-info-guard.test.ts`（三份正文单据都必须展示两个字段并共用读取口）。
+
+### 特殊选项另起一行，避免被误读为加工项（2026-12-16，issue #10004）
+
+- 报价单「加工项」列与销售单商品下的加工项子行：特殊选项不再用 ` · ` 与加工项拼在同一行，改为同一单元格 / 同一子行内**另起一行**（`whitespace-pre-line` 保留换行）。`定型、韩褶` / `特殊选项：余料带回、绑带` 分行后不再让人误以为「特殊选项」也是其中一项加工项。
+- 没有特殊选项时仍是一行；只有特殊选项时也不多出空行。加工单 / 面料单仍不印金额，版式不变。
+- 判据：`processing-item-text.test.ts`（按行拆分 / 只有特殊选项不补前导换行）+ `QuotationDoc.test.tsx`、`SalesDoc.test.tsx`（文本含换行 + 渲染容器 `whitespace-pre-line`）。
+
+### 销售单补主加工费计算，费用展示与报价单统一（2026-12-16，issue #10000）
+
+- 销售单在商品加工项子行之后、自定义加工费子行之前新增主「加工费」行：数量 / 单位 / 单价 / 金额；金额 = 该商品 `processingFee` − 自定义加工费合计，与报价单同一口径，不双算。数量取 `processingFeeDetail.meters`（缺失回落商品数量），单价取 `unit_price`（缺 detail 显式占位 `—`）。
+- 三份单据口径确认：报价单 / 销售单统一为「主加工费行（数量 / 单位 / 单价 / 金额）+ 自定义加工费逐行明细」；销售单自定义行显示「名称 · 数量 × 单价 = 金额」算式，报价单保持既有 4 列表（名称 / 数量 / 单价 / 小计）；加工单 / 面料单按用户 2026-12-16 确认完全不印金额（车间看不到价格），只保留加工项与数量；销售单加工项保持商品下子行，不挤占 241mm 三联纸列宽。
+- 判据：`SalesDoc.test.tsx`（主加工费行逐格 / 扣自定义不双算 / 纯自定义不出空行 / 缺 detail 回落）+ 类级 `paper-doc-fee-guard.test.ts`（报价单与销售单同一份 fee helper 与差减口径）；`QuotationDoc.test.tsx`、`ProcessingDoc.test.tsx` 原有金额判据不回退。
+
+### 黄金策机器人图标换新：浮球 / 浮窗头部 / 欢迎面板 / 消息头像 / 会话简报统一为新品牌机器人（2026-12-16，issue #9994）
+
+- 重设计 `MibaoLogo` 为圆形品牌底（靛蓝渐变 + 细环）＋机器人头像（金色天线 / 耳罩 / 深色面罩 / 双眼 / 微笑），20~64px 小尺寸可读；自带渐变与底色、不依赖外部资源。
+- 黄金策所有机器人图标统一使用它：右下角浮球（保持 40×40，去掉原 Lucide `Bot` 与渐变圆底的二次嵌套）、居中浮窗头部、最小化浮窗头部、欢迎面板、消息 AI 头像、会话简报身份区；原 🤖 emoji 退场。非黄金策页面（注册 / 设置等）的 `Bot` 图标不动。
+- 判据：`MibaoLogo.test.tsx`（渐变底 / 天线 / 面罩 / 双眼 / 微笑结构）、`floating-assistant.test.tsx`（浮球 / 浮窗 / 最小化三处用 MibaoLogo 且无 🤖）、`WelcomePanel.test.ts`、`MessageList.test.tsx`、`SessionInsight.test.tsx`；`check-ui-regression.sh` 无回退。
+
+### 所有打印单据标题去掉字距空格（2026-12-16，issue #9995）
+
+- 报价单 / 加工单（含面料单）/ 销售单的纸面标题统一改为正常字距：去掉 `PaperDocTitle` 的 0.5em 与销售单调用处的 0.3em，单据名内部不再出现「报 价 单」式空隙；仍保持「公司名称 + 单据名」同一行、居中。
+- 判据：`PaperDocTitle.test.tsx`（组件默认 `tracking-normal` / 无 em 字距）+ `paper-doc-title-guard.test.ts`（共享组件与三处调用方全量扫描，注入旧 `tracking-[…]` 必红）。
+
+### 自定义加工费可按单位 / 数量计费，报价单与销售单逐行展示（2026-12-16，issue #9985）
+
+- 新增订单页「加工费组合」块里的自定义加工费行改为：加工费名称、单价（元/单位）、单位（可改，默认米）、数量（默认本行用料米数，可改）；金额 = 单价 × 数量，不再固定按米数乘。非按米计费的组合（如 3 元/个 × 20 个、50 元/套 × 2 套）可直接录入。
+- 名称 / 单位必填、单价 ≥ 0、数量 > 0，缺失时拦提交并逐项提示；预览、提交载荷、订单详情费用明细与打印单据统一显示单位 / 数量 / 单价 / 小计。历史订单只有 `meters` 的仍按「米」回退展示。仍只改动本单，不写租户全局「加工费组合」。
+- 报价单新增「自定义加工费」逐行表（主加工费行先扣掉自定义部分，不双算）；销售单在对应商品下增加自定义加工费子行。加工单 / 面料单既有无金额版式不变。
+- 判据：`orders-new-fee-preview.test.tsx`（默认米数 / 改单位数量 / 校验 / 预览=提交）、`order-fee-display.test.ts`、`OrderFeeBreakdown.test.tsx`、`QuotationDoc.test.tsx`、`SalesDoc.test.tsx`、`ProcessingFeeCalculatorTest.java`、`OrderServiceTest.java`。
+
+### 销售单明细去掉「序号」列，把「帘种」放到第一列（2026-12-16，issue #9979）
+
+- 销售单明细列改为 `帘种 | 货号 | 颜色 | 门幅 | 数量 | 单位 | 单价 | 金额`（8 列）；原「序号」列退场、「帘种」由门幅之后移到第一列，表头与商品行同序，加工项子行 `colSpan` 仍取列数。
+- 判据：`SalesDoc.test.tsx`（列清单 / 首行逐格 / 帘种列 index 0 / 金额列 index 7）+ `test_print_media_matrix_guard.py` C5 销售单元组同步；打印介质文档与 UI-062 用例同步。
+
+### 销售单「订货电话」改为「货运」；去掉数量口径与未采集注释文案（2026-12-16，issue #9977）
+
+- 销售单表头第三行由「订货电话」改为「货运」：与加工单共用 `freightText(order.logisticsType, order.logisticsCompany)`（如「快递 · 顺丰速运」），两项都缺显式占位 `—`；客户电话仍在「电话」栏。
+- 移除两处纸面文案（用户截图红框）：数量列上方的口径说明行（如「未发货：数量列 = 订单数量（尚无可核的实发）」）与汇总表下的「注：上期余额 / 预存抵扣 / 账户余额 本系统未采集…」注释；数量列四态取值与三个「未采集」占位本身不变，「挂不到订单行的实发明细」提示仍保留（改为独立行）。
+- 判据：`SalesDoc.test.tsx`（⑮ 货运行 + ①~⑤⑧~⑫ 的移除/负向断言）；用例 UI-062 / UI-065 口径同步更新。
+
+### 加工单列头「加工费组合」改「加工项」，并加回「帘种」置第一列（2026-12-16，issue #9988 #9989）
+
+- 加工单（A4，两型同版式）明细列改为 `帘种 | 货号 | 颜色 | 门幅 | 加工项 | 数量 | 批号 | 备注`（8 列）：列头「加工费组合」改名「加工项」（位置、取值、加粗口径不变）；「帘种」加回并置第一列（布帘/纱帘，布料单占位 `—`）；列宽重分配（批号仍 ≥16%）。
+- 判据：`ProcessingDoc.test.tsx`（8 列表头逐格 / 帘种首列与取值 / 加工项列名与加粗 / 列数不变量）+ `test_print_media_matrix_guard.py` C5 元组同步；UI-061 用例与打印介质文档同步。
+
+### 加工单「加工费组合」改为独立列并加黑加粗（2026-12-16，issue #9986）
+
+- 加工单（A4，两型同版式）明细列改为 `货号 | 颜色 | 门幅 | 加工费组合 | 数量 | 批号 | 备注`（7 列）：原每套块内「加工费组合」补位行退场，值移到「门幅」之后的列（仍取加工单快照 `processingItems[].name`，顿号连接、只留名称），整格加粗；缺值（存量单）该格为空，不印占位。
+- 判据：`ProcessingDoc.test.tsx`（列清单 / 逐格 / 加工费组合列位置与加粗 / 缺值空 / 两型同版式 / 列数不变量）+ `test_print_media_matrix_guard.py` C5 元组同步；UI-061 用例与打印介质文档同步。
+
+### 报价单明细把「帘种」放到第一列、「加工项」独立成列放在尺寸后（2026-12-16，issue #9981）
+
+- 报价单（A4）明细列改为 `帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 加工项 | 数量(米) | 单价(元/米) | 小计`（9 列）；原商品行下方的「加工项」子行退场，加工项移入「加工项」列（`processingPaperColumn()`：只留加工项名称，不带「各 6.3」这类数量；特殊选项同格保留；整格加粗，用户 2026-12-16 补充）；加工费行标签改跨前五列。
+- 判据：`QuotationDoc.test.tsx`（9 列表头逐格列序 / 面料行逐格 / 加工项列只留名称且加粗 / 小计列 index 8）+ `processing-item-text.test.ts`（`processingPaperColumn`）；UI-053 / UI-138 用例与打印介质文档同步。销售单（三联纸）保持加工项子行不变。
+
+### 联合打印逐张引导中可以直接用打印站打印机出纸（2026-12-16，issue #9971）
+
+- 改前：打印预览点「联合打印」进入逐张引导后，页脚的打印站下拉/「发送」消失（`actions` 被 `batch.stage !== 'running'` 一并藏掉），只能走浏览器打印；销售单还被改成 PDF 新标签页，打印站那台打印机完全用不上。
+- 改后：逐张引导中打印站入口仍在，目标位 / 纸型跟着「当前这一张」走；发送成功（dispatched）即把这一张记为已出纸，主按钮变「下一张」。销售单发送时 `mediaId` 跟随纸型选择（选 A4 就按 A4 发），打印站打印页 `/print/<token>` 的 `SalesDoc` 也收任务纸型（A4 按 A4 版面）。
+- 未装打印站 / 全离线 / 无 `system:manage` 的行为不变（不占位、不打扰）。
+- 判据：`PrintStationPicker.test.tsx`（`onSent`）、`order-detail.test.tsx`（联合打印逐张里发送当前这一张 + 销售单 A4 纸型）、`print-station-page.test.tsx`（sales 任务纸型）。
+
+### 安卓 6 一体机点「首页」不再空白：/b/ H5 降到 Chrome 78 可执行（2026-12-16，issue #9969）
+
+- 现场：车间 Android 6.0.1 一体机（Allwinner YF_XXXG / WebView Chrome 78.0.3904.62）点终端顶栏「首页」
+  进入 `/b/` 工人首页时**整屏空白**。不是权限问题（裁高账号的「裁高计算」卡本来就在），
+  是生产 `/b/js/app.js` 仍含 `??` 20 处、`?.` 35 处（`/b/js/695.js` 另有 `?.` 2 处）——
+  ES2020 语法 Chrome 78 解析即 SyntaxError ⇒ 整包不执行 ⇒ 空白。
+- 修法：`/b/` H5 的老 WebView 门禁由「WebView 83 / ES2020」降到与 `/w/` 相同的 **Chrome 78（语言级 ≈ ES2019）**：
+  产物按 acorn `ecmaVersion: 2019` 逐文件判（`?.` / `??` / `??=` / `||=` / `&&=` 即红），
+  解析不了的用 esbuild `target: 'chrome78'` 降级后复核；仍不合格（含降不动）⇒ 非零退出并具名。
+  `String.prototype.replaceAll` 的 ES5 垫片保留，重复跑幂等。
+- 判据：`frontend/bmini-app/tests/h5-chrome78-guard.test.ts`（BM-019）—— `?.`/`??` 假产物 `--check` 必红、
+  降后按 ES2019 可解析且 AST 无禁用语法、干净产物逐字节不动、降完仍不合格必红。
+- 还原前科：worker-h5 `/w/` 已于 #9804 降到 Chrome 78；本次把 `/b/` 拉到同一条门槛。
+
+### 打印站界面改叫「生意管家」，空态引导顺序改对（2026-12-16，issue #9949）
+
+- 「设置 → 打印站」副标题不再写英文旧名 `MIGAO`、也不再叫「小程序」：改成「装在带打印机的那台电脑上的
+  「生意管家终端」；配对后，打印预览里可直接选它的打印机出纸」。
+- 空态原来写「先在终端完成配对，再回来生成配对码」（顺序反了）：改成「先在下面点『生成配对码』，
+  再到那台电脑的『生意管家终端』顶栏『打印站』里输入」。
+- 打印页 3 条错误提示与加工单「无需作业单」说明里的 `MIGAO` 一并改成「生意管家」。
+- 类级固化：`frontend/admin-web/scripts/user-copy-scan.mjs` 新增 R13「品牌名写成 MIGAO」，
+  全量扫描命中 0；改回任一处 ⇒ 具名红。
+
+### 观星台终端登录页的大标题改成「观星台终端」（2026-12-16，issue #9948）
+
+- `/w/` 未登录首屏登录卡的大字标题由「工人报工」改为产品名「观星台终端」；
+  `index.html` 的 `<title>` 同批，浏览器标签 / kiosk 标题栏不再与页面标题不一致。
+- 副标题 / 三个字段 / 「登 录」按钮 / 登录后的「扫码报工」页一字未动。
+- 小程序工人登录表单（issue #8194 的逐字同源守卫）同批改标题，两端仍逐字相等；
+  新增 `/w/` 侧独立判据 `frontend/worker-h5/tests/worker-h5-login-title.test.mjs`（BM-057），
+  防「两端一起改回旧标题」时 parity 仍绿。
 
 ### 手机坐席能看顾客档案、关联或新建顾客了（2026-12-16，issue #9760）
 
@@ -47,6 +776,19 @@
 - 客户端实现与判据在终端仓 `zhaokai-mgzn/migao-terminal#66`（`check-print-station.py` / `test_print_station_client.py`）；
   本仓判据：`settings-print-stations.test.tsx`（空态与步骤文案指向「生意管家终端」）。
 - 真机出纸（指定打印机 + A4 / 241×140 / 标签纸）仍待在带打印机的 Windows 电脑上验证。
+
+### 销售单纸面标题改为居中（2026-12-16，issue #9975）
+
+- 销售单标题与报价单一致：**公司名称 + 销售单**居中一行；「单号 · 日期」移到标题下方居中一行。
+- 共享标题组件 `PaperDocTitle` 的对齐**固定居中**，调用方 className 只覆盖字号 / 字距（不能再左对齐）。
+- 判据：`PaperDocTitle.test.tsx`（传 `text-left` 仍居中）+ `SalesDoc.test.tsx`（标题居中、单号日期居中另起一行）。
+
+### 纸面单据标题统一为「公司名称 + 单据名」（2026-12-16，issue #9972）
+
+- 报价单 / 加工单（含面料单）/ 销售单的纸面标题：**公司名称与单据名同一行**呈现
+  （改前企业名单独占一行、单据名另起一行）；公司名称缺值 ⇒ 只印单据名（不印空行、不编值）。
+- 三份单据共用一份共享标题组件（`PaperDocTitle`），不再各自拼一份；**不新增 logo 图片打印**、不新增接口。
+- 判据：`PaperDocTitle.test.tsx` + 三份单据单测的标题文本断言 + 类级守卫 `paper-doc-title-guard.test.ts`。
 
 ### 工人档案可以改姓名了（2026-12-15，issue #9911）
 
@@ -281,6 +1023,36 @@
 - 接受缺口：V235 回滚只能取数组首项 ⇒ **多值会丢**；重启条件写在迁移注释里。
 
 > **后续条目继续在本文件 `## [Unreleased]
+
+### 工人报工页绑定标记「我的工序」改为「我的报工」（2026-12-20，issue #10258）
+
+- 小程序报工页「本套工序」列表中，绑定工人那道工序的标记由「我的工序」改为「我的报工」；标记规则不变（仍由工人档案绑定工序决定，未绑定的道不显示）。
+- 判据：`frontend/bmini-app/tests/worker-report-page.test.tsx`（新文案 + 旧文案不得出现）、`tests/e2e/specs/bmini/bmini-worker-scan-report.spec.ts`。
+
+### 报工页「本套工序」增加报工时间、报工人完整显示并按报工时间排列（2026-12-20，issue #10247）
+
+- 工人报工页（小程序 + 终端 H5）的「本套工序」每道工序显示**报工时间**（最近一次正常报工的时刻，格式 `YYYY-MM-DD HH:mm`；未报工不显示），后端 `set_overview.operations[]` 追加 `reported_at`（只取 `normal` 报工；无报工为 null）。
+- **报工人不再折叠**：报工人与报工时间放在工序行下方整行显示，名字多时换行显示全部（不再用省略号截断）。
+- 每个部位内的工序按报工时间升序排列（早报的在前、未报工排最后，同时间保持原序）；有报工的部位按最早报工时间排在前面（无报工的部位维持原序）。排序在服务端同一份聚合里做，小程序与终端 H5 口径一致。
+
+### 打印站打印报价单不再丢右上角收款码：打印页接入短时效会话并等码就绪（2026-12-16，issue #9983）
+
+- 现象（2026-12-16 用户照片）：打印预览里的报价单能看到收款码，打印站出纸后右上角整块消失。
+- 根因：打印页把一次性 token 换来的 300 秒短时效 `accessToken` 只用于本页 `fetch`，没写进 axios 读取的登录态 ⇒ 收款码请求（`GET /api/admin/settings/payment-qrcodes`）无 Authorization ⇒ 401 被 hook 按「无码」处理；另外就绪信号不等码取回 / 图片加载，PrintAsync 会截到尚未出码的纸面。
+- 修法：解析到 token 后写入 auth store 再取单据数据；`__MIGAO_PRINT_READY__` 在报价单收款码 Promise 落地、图片加载完、字体就绪后再置位（取码 / 图片等待各有超时兜底）。
+- 口径不变：没有按订单收款状态隐藏收款码；唯一条件仍是企业配置了 imageUrl 且客户端取码成功（取不到整块不出现、不画假码）。
+- 判据：`frontend/admin-web/tests/unit/pages/print-station-page.test.tsx`（ST-021）断言打印页加载后 store 带短时效 token；新增红证「收款码 Promise 未落地前不得置就绪」。
+
+### 打印站打印页不再整页空白：容器补上 `print-doc`，打印媒体下不再被隔离规则藏掉（2026-12-16，issue #9952）
+
+- 现象（2026-12-16 测试环境真机）：水洗唛任务服务端/终端都 `succeeded`，纸面**整页空白**。
+- 根因：各单据组件用 `@media print { body > *:not(.print-doc) { display: none !important } }` 做打印隔离，
+  而 `/print/<token>` 把单据嵌在一个**没有** `print-doc` 的容器里 ⇒ 打印媒体下容器被藏掉，单据本身 `display:block` 也没用。
+  影响面是**全部**单据目标（报价单 / 销售单 / 加工单 / 水洗唛），不是水洗唛独有。
+- 修法：打印页容器补共享标记类 `print-doc`（与各单据组件注释约定的口径一致）。
+- 判据：`frontend/admin-web/tests/unit/pages/print-station-page.test.tsx`（ST-021）覆盖四种 docTarget；
+  去掉 `print-doc` ⇒ 单测红；Playwright print 媒体下改前 `body.scrollHeight=0`、改后正文完整渲染。
+
 
 ### 测试域可把「本库没有、形态合法」的已印短码 302 到生产（2026-12-16，issue #9888）
 
@@ -3394,6 +4166,20 @@ worker-h5 纯函数、承运商 4 条 × 两处入口 + 类级单一真值守卫
 
 
 ## [Unreleased]
+
+### 入库单「数量（米）」改名「入库米数（米）」，输入每卷米数自动带出米数（2026-12-19，issue #10171）
+
+- `/inbound-orders/new` 明细列头与无障碍标签由「数量（米）」改为「入库米数（米）」，避免被读成卷数（截图里默认值 1 更易误会成 1 卷）。
+- 只填「卷长(米/卷)」而卷数留空时，按 1 卷自动把每卷米数填入入库米数格（例：每卷米数 70 ⇒ 入库米数 70）；卷数已填仍按「卷数 × 每卷米数」；散剪 / 尾料仍可手改米数（卷数留空时米数格保持可编辑）。
+- 判据：`frontend/admin-web/tests/unit/pages/inbound-orders-new.test.tsx`（issue #10171 自动填充用例 + 类级表头守卫）、`frontend/admin-web/tests/unit/lib/number-input-ledger.ts`（锚点同步）。
+
+### 打印面板直接选打印机出纸：本机/远程分组 + 按单据记住上次配置（2026-12-19，issue #10157）
+
+- 打印预览里新增「出纸位置」下拉：本机（这台电脑）组 = 系统打印 + 终端本机服务自动发现的本机打印机（不需要配对）；远程打印站组 = 已配对站点（带站点名，离线置灰仍列出）。主「打印」按钮按选中目标执行：本机 / 远程 → 直接静默出纸（不再弹系统对话框）；系统打印 → 原链路（销售单仍走 PDF）。
+- 按「单据 + 纸型」记住上次出纸位置（本机 localStorage，切换即成为新默认）；联合打印逐张自动套用该单据自己的记忆，每张单据各记各的。
+- 本机打印机自动发现：这台电脑的「生意管家终端」在运行，打印面板就自动列出本机打印机（终端本机服务只监听 127.0.0.1、不走服务器、不需要配对）；终端没开时本机只显示系统打印。远程打印站仍需配对一次。后端加 `POST /api/admin/print/local-pages` 生成本机一次性打印页（不绑定打印站，复用打印页渲染）。
+- 记忆的出纸位置不可用（本机服务没开 / 远程站离线 / 打印机不存在）→ 回退本机默认（没有则系统打印）并提示，不静默换道；未装终端的门店行为不变（系统打印）。
+- 判据：`print-destination.test.ts` / `local-print-agent.test.ts`（ST-025）、`PrintStationPicker.test.tsx`（ST-022）、`order-detail.test.tsx`（本机 + 远程 + 联合打印逐张按单据记忆）、`PrintStationJobServiceTest`（本机打印页 token 复用打印页）。终端本机打印服务在终端仓另提（契约：`GET /printers`、`POST /print`）。
 
 ### 销售单打印改走 PDF 通道（241×140 两联针式纸）：去掉 Chrome 页眉页脚，不再按 A4 排版（2026-12-15，issue #9864）
 

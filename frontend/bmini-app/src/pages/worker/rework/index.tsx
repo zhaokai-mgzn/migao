@@ -40,6 +40,8 @@ import { WORKER_TAB_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
 import { clearWorkerSession, hasWorkerSession, type CurrentWorker } from '../../../utils/workerSession'
 import './index.scss'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
+import { WorkerScanBar } from '../../../components/WorkerScanBar'
+import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
 
 /** 页面标题（与商家后台「返工记录」同名 —— 工人与商家说同一件事用同一个词）。 */
 export const REWORK_TITLE = '返工记录'
@@ -287,6 +289,10 @@ export default function WorkerReworkPage() {
           )}
         </View>
       ) : null}
+      {/* 全局悬浮「扫一扫」（issue #10063） */}
+      <WorkerScanBar />
+      {/* 本页扫码会触发隐私接口（摄像头）⇒ 弹窗必须挂在本页 */}
+      <PrivacyPopup />
     </View>
   )
 }

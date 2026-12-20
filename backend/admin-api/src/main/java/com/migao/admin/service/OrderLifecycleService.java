@@ -1,6 +1,7 @@
 package com.migao.admin.service;
 
 import com.migao.admin.config.TenantContext;
+import com.migao.admin.entity.Approval;
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.OrderItem;
 import com.migao.admin.entity.OrderLogistics;
@@ -81,6 +82,9 @@ public class OrderLifecycleService {
     /** 业务时钟：{@code shipped_at / paid_at / received_at} 三个锚点的唯一时间源。 */
     private final BusinessClock businessClock;
 
+    /** 破坏性动作审批闸门（issue #10027）：退款必须先有企业管理员审批过的 `refund` 记录。 */
+    private final ApprovalService approvalService;
+
     /**
      * 池化事件通知点（issue #5182）：**既有业务完成之后**追加的一句 fail-soft 通知。
      *
@@ -95,6 +99,13 @@ public class OrderLifecycleService {
      */
     @Autowired(required = false)
     private DocumentOperationLinkage documentOperationLinkage;
+
+    /**
+     * 出库判定（issue #10071）：全部成品件已打包入库 ⇒ 可发货（即使工序没有全部报满）。
+     * 字段注入（不扩构造签名）；{@code null}（单测切片）⇒ 走旧判据。
+     */
+    @Autowired(required = false)
+    private FinishedGoodsReadinessService finishedGoodsReadinessService;
 
     /** 订单状态 → 中文业务术语（错误消息用）——**唯一取值载体**在 {@link OrderStatusTransitions}。 */
     private static final Map<String, String> ORDER_STATUS_LABELS = OrderStatusTransitions.ORDER_STATUS_LABELS;
@@ -346,7 +357,9 @@ public class OrderLifecycleService {
     public boolean isProcessingReadyForShip(Order order) {
         // #5648 合并后：本体在 OrderShipGuard（单一实现点）—— 工人发货路与生产待办读**同一份**判定。
         return OrderShipGuard.isProcessingReadyForShip(
-                orderItemMapper, processingOrderMapper, objectMapper, order);
+                orderItemMapper, processingOrderMapper, objectMapper, order,
+                finishedGoodsReadinessService == null ? null
+                        : finishedGoodsReadinessService.finishedCurtainReady(order, order.getTenantId()));
     }
 
 
@@ -360,7 +373,9 @@ public class OrderLifecycleService {
         // 合并 #5641 后：`hasProcessingItems` / `isProcessingReadyForShip` 同批改为委托
         // 同一个实现点 ⇒ 「发货前置判据只有一份」这件事在合并后仍然成立（不是两份各让一步）。
         OrderShipGuard.assertProcessingCompletedBeforeShip(
-                orderItemMapper, processingOrderMapper, objectMapper, order);
+                orderItemMapper, processingOrderMapper, objectMapper, order,
+                finishedGoodsReadinessService == null ? null
+                        : finishedGoodsReadinessService.finishedCurtainReady(order, order.getTenantId()));
     }
 
 
@@ -419,7 +434,7 @@ public class OrderLifecycleService {
                 if (poRows == 0) {
                     ProcessingOrder fresh = processingOrderMapper.selectById(activePo.getId());
                     throw BusinessException.conflict(String.format(
-                                    "订单已发加工（加工单 %s 状态：%s），请先在订单详情或让黄金策处理加工单后再取消订单",
+                                    "订单已发加工（加工单 %s 状态：%s），请先在订单详情或让生意管家处理加工单后再取消订单",
                                     activePo.getProcessingOrderNo(),
                                     fresh != null ? fresh.getStatus() : activePo.getStatus()),
                             "该加工单刚被另一个操作推进，请刷新后按当前状态重试");
@@ -432,7 +447,7 @@ public class OrderLifecycleService {
                         order.getOrderNo(), "订单取消，加工单自动作废，回补批次库存");
             } else {
                 throw BusinessException.validationError(String.format(
-                        "订单已发加工（加工单 %s 状态：%s），请先在订单详情或让黄金策处理加工单后再取消订单",
+                        "订单已发加工（加工单 %s 状态：%s），请先在订单详情或让生意管家处理加工单后再取消订单",
                         activePo.getProcessingOrderNo(), activePo.getStatus()));
             }
         }
@@ -461,7 +476,10 @@ public class OrderLifecycleService {
 
 
     /**
-     * 退款（财务叠加语义：不改订单状态、不恢复库存）
+     * 退款（财务叠加语义：不改订单状态、不恢复库存）。
+     *
+     * <p>🔴 破坏性动作的第二道闸（issue #10027）：必须先有一条企业管理员审批过的 {@code refund} 记录
+     * （{@link ApprovalService#consumeOrThrow}）；位置在「校验全过、即将落库」之前 ⇒ 没批 ⇒ 订单一个字都不改。</p>
      * 仅允许已确认/生产中/已发货/已完成状态的订单退款。
      * 落 refundAmount（累计，封顶实收款）+ refundAt，并登记退款流水。
      *
@@ -506,6 +524,9 @@ public class OrderLifecycleService {
         if (applied.compareTo(BigDecimal.ZERO) <= 0) {
             throw BusinessException.validationError("该订单已全额退款，无需重复退款");
         }
+
+        approvalService.consumeOrThrow(Approval.TYPE_REFUND, order.getOrderNo(), applied,
+                "order:" + order.getId(), "退款");
 
         String reason = refundReason != null && !refundReason.isBlank() ? refundReason : "退款";
         // 保持原状态，仅落退款金额与时间（前端"已退款"徽标由 refundAmount>0 判定）

@@ -51,7 +51,7 @@ describe('打印介质矩阵（issue #5651）', () => {
       // 2026-10-27（issue #7948，用户逐字「把水洗唛的尺寸改成50*110，现在偏长了」）：
       // 水洗唛介质 id 由 **`label-50x150` 改为 `label-50x140`**（纸型仍固定；#7816 的 150mm 作废）；
       // 🔴 `label-50x70` **仍在册** —— 它只服务**工人端成品出库单**（#7761/#7786，
-      // `frontend/worker-h5/src/shipment.mjs` 逐字指它），仍是「纸长按内容撑开」的那张纸。
+      // `frontend/bmini-app/report-h5/src/shipment.mjs` 逐字指它），仍是「纸长按内容撑开」的那张纸。
       'label-50x140',
       // 🔴 2026-10-29（issue #8107）立、**2026-10-30（issue #8163）纸长 100 → 80**：水洗唛**专属唛**
       // （余料带回 / 绑带，只印 5 行 + 二维码）的短纸型 —— 与 `label-50x140` 是同一台机、同一条 50mm 卷，
@@ -265,9 +265,22 @@ describe('打印介质矩阵（issue #5651）', () => {
     expect(printBodyFontPt('label-50x140')).toBe(11)
   })
 
+  it('④b 除水洗唛外三份单据正文加大：A4 / 三联纸 9pt → 11pt，水洗唛保持 11pt（issue #10107）', () => {
+    // 用户 2026-12-18 逐字：「除了水洗唛，其他单据的字体都需要增大」
+    // 正文基准由介质矩阵给（`minFontPt`）—— 报价单 / 加工单读 a4，销售单读 continuous-241x140
+    expect(printBodyFontPt('a4')).toBe(11)
+    expect(printBodyFontPt('continuous-241x140')).toBe(11)
+    // 负控：水洗唛（含专属唛短纸）一个字都不动
+    expect(printBodyFontPt('label-50x140')).toBe(11)
+    expect(printBodyFontPt('label-50x80-option')).toBe(11)
+    // 红证：把 A4 改回 9pt（修前口径）⇒ 上面的断言当场红
+    const before = structuredClone(PRINT_MEDIA_SPECS.a4) as PrintMediaSpec
+    expect({ ...before, minFontPt: 9 }.minFontPt).not.toBe(printBodyFontPt('a4'))
+  })
+
   it('⑤ 纸面不带**浏览器页眉页脚**：全矩阵 @page 边距为 0，版面内缩改由单据容器承担（issue #7309 → 2026-10-25 收口）', () => {
     // 用户 2026-10-19 逐字「我建议拿掉打印的页头和页脚」（附打印成品截图：顶部 `2026/10/19 10:52` +
-    // `观星台 - AI经营管理平台`，底部订单 URL + `1/1`）—— 那四样**都不是我们画的内容**，
+    // `生意管家 - AI经营管理平台`，底部订单 URL + `1/1`）—— 那四样**都不是我们画的内容**，
     // 是 Chrome 的打印页眉页脚。
     expect(printPageRule('a4')).toBe('@page { size: A4; margin: 0; }')
     // 版面内缩是**真值**（12mm）：改由单据容器 padding 承担，纸面观感与改前逐毫米一致

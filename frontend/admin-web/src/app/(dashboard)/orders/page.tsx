@@ -4,14 +4,17 @@ import { useEffect, useState, useCallback } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import { formatYmd, resolveOrderDateWindow } from '@/lib/order-search-window'
-import { toastRequestError } from '@/lib/api-error'
+import { extractApiErrorMessage, toastRequestError } from '@/lib/api-error'
+import RequestApprovalModal from '@/components/approvals/RequestApprovalModal'
+import { approvalRequiredFromMessage, refundDraft, type ApprovalDraft } from '@/lib/approval-request'
 import { cn } from '@/lib/utils'
 import { orderApi } from '@/lib/api'
-import { OrderTable, CloseOrderModal, RemarkModal, RefundOrderModal } from '@/components/orders'
+import { OrderTable, CloseOrderModal, VoidOrderModal, RemarkModal, RefundOrderModal } from '@/components/orders'
 import { Button, Modal, PageHeader, SearchPanel, SELECT_CONTROL, TableSkeleton } from '@/components/ui'
 import type { SearchFieldSpec } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
 import { usePermission } from '@/lib/permission'
+import { useAuthStore } from '@/store/auth'
 import type { OrderBrief, OrderStatus, OrderStatusTab } from '@/types'
 import { FrontendToBackendStatus, OrderStatusTabs, ORDER_CATEGORIES, OrderStatusLabels, toBackendStatusParam } from '@/types'
 
@@ -195,8 +198,14 @@ export default function OrdersPage() {
 
   // 弹窗
   const [closeModalOpen, setCloseModalOpen] = useState(false)
+  // 订单作废（issue #10182）：仅管理员（服务端能力位 voidOrder）可见/可用
+  const canVoidOrder = useAuthStore((s) => s.user?.capabilities?.voidOrder) === true
+  const [voidModalOpen, setVoidModalOpen] = useState(false)
   const [remarkModalOpen, setRemarkModalOpen] = useState(false)
   const [refundModalOpen, setRefundModalOpen] = useState(false)
+  // issue #10027：退款被审批闸门拦下时就地发起申请（ref = 订单号，与后端同码）
+  const [approvalDraft, setApprovalDraft] = useState<ApprovalDraft | null>(null)
+  const [approvalOpen, setApprovalOpen] = useState(false)
   const [selectedOrder, setSelectedOrder] = useState<OrderBrief | null>(null)
   const [actionLoading, setActionLoading] = useState(false)
   /**
@@ -345,6 +354,11 @@ export default function OrdersPage() {
     setCloseModalOpen(true)
   }
 
+  const handleOpenVoid = (order: OrderBrief) => {
+    setSelectedOrder(order)
+    setVoidModalOpen(true)
+  }
+
   const handleOpenRefund = (order: OrderBrief) => {
     setSelectedOrder(order)
     setRefundModalOpen(true)
@@ -425,6 +439,23 @@ export default function OrdersPage() {
     }
   }
 
+  const handleConfirmVoid = async (reason: string) => {
+    if (!selectedOrder) return
+    setActionLoading(true)
+    try {
+      await orderApi.voidOrder(selectedOrder.id, { reason })
+      toast.success('订单已作废')
+      setVoidModalOpen(false)
+      setSelectedOrder(null)
+      loadOrders()
+    } catch (e) {
+      console.error(e)
+      toastRequestError(e, '作废订单失败')
+    } finally {
+      setActionLoading(false)
+    }
+  }
+
   const handleConfirmRemark = async (content: string) => {
     if (!selectedOrder) return
     setActionLoading(true)
@@ -454,6 +485,11 @@ export default function OrdersPage() {
       loadOrders()
     } catch (e) {
       console.error(e)
+      // issue #10027：没有管理员审批 ⇒ 服务端 409「退款需要企业管理员审批」⇒ 就地发起申请
+      if (approvalRequiredFromMessage(extractApiErrorMessage(e, ''))) {
+        setApprovalDraft(refundDraft({ orderNo: selectedOrder.orderNo, amount: data.refundAmount ?? null }))
+        setApprovalOpen(true)
+      }
       toastRequestError(e, '退款失败')
     } finally {
       setActionLoading(false)
@@ -566,10 +602,11 @@ export default function OrdersPage() {
 
 
   return (
-    <div className="p-6 space-y-4">
-      {/* 标题 */}
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+      {/* 标题（issue #10225：订单列表纳入整屏高度链，框架一屏、数据区内部滚动） */}
       <PageHeader
         title="销售订单"
+        className="shrink-0"
         actions={
           canWrite && (
             <div className="flex gap-2">
@@ -609,13 +646,14 @@ export default function OrdersPage() {
         loading={loading}
         collapsible
         summary={summarizeSearch(search)}
+        className="shrink-0"
       />
 
       {/* 表格 + Tab */}
-      <div className="bg-white rounded-lg border border-neutral-200 shadow-card">
+      <div className="flex min-h-0 flex-1 flex-col bg-white rounded-lg border border-neutral-200 shadow-card">
         {loadError && (
           // 失败态 ≠ 空态（issue #6703 / #6691）：说清「不是今天没有订单，是没读到」+ 真重发出口
-          <div className="p-4 pb-0">
+          <div className="shrink-0 p-4 pb-0">
             <ListLoadError
               testId="orders-load-error"
               message="订单加载失败 —— 没读到数据，下面的条数与列表都不可信。请检查网络后重试。"
@@ -625,7 +663,7 @@ export default function OrdersPage() {
           </div>
         )}
         {/* Tab 栏 */}
-        <div className="flex items-center gap-6 px-5 pt-3 border-b border-neutral-200 overflow-x-auto">
+        <div className="flex shrink-0 items-center gap-6 px-5 pt-3 border-b border-neutral-200 overflow-x-auto">
           {OrderStatusTabs.map((tab) => {
             const active = activeTab === tab.key
             return (
@@ -656,7 +694,9 @@ export default function OrdersPage() {
             会因目标节点被卸载而丢焦点（CI 实测红：orders-inline-ship ⑥）。
             同 `quality-inspections` 的 `recordsLoading && pagedRecords.length === 0` 口径。 */}
         {loading && orders.length === 0 ? (
-          <TableSkeleton rows={pageSize} columns={14} />
+          <div className="min-h-0 flex-1 overflow-auto">
+            <TableSkeleton rows={pageSize} columns={14} />
+          </div>
         ) : (
         <OrderTable
           orders={orders}
@@ -664,6 +704,7 @@ export default function OrdersPage() {
           onView={handleView}
           onRemark={handleOpenRemark}
           onClose={handleOpenClose}
+          onVoid={canVoidOrder ? handleOpenVoid : undefined}
           /* issue #8013：列表即队列 —— 主行动「发货」**就地展开**录入区（不跳页）；
              兜底路径（既有整页发货表单）是操作列平铺的「去发货页」（2026-11-07 起不再收在菜单里）。 */
           shippingOrderId={shippingOrderId}
@@ -688,7 +729,7 @@ export default function OrdersPage() {
         )}
 
         {/* 分页 */}
-        <div className="flex items-center justify-end gap-2 px-5 py-4 border-t border-neutral-100">
+        <div data-testid="orders-pagination" className="flex shrink-0 items-center justify-end gap-2 px-5 py-4 border-t border-neutral-100">
           <span className="text-sm text-neutral-500 mr-2">共 {loadError ? '—' : total} 条</span>
           <button
             type="button"
@@ -731,6 +772,17 @@ export default function OrdersPage() {
       </div>
 
       {/* 弹窗 */}
+      <VoidOrderModal
+        open={voidModalOpen}
+        onClose={() => {
+          if (!actionLoading) {
+            setVoidModalOpen(false)
+            setSelectedOrder(null)
+          }
+        }}
+        onConfirm={handleConfirmVoid}
+        loading={actionLoading}
+      />
       <CloseOrderModal
         open={closeModalOpen}
         onClose={() => {
@@ -764,6 +816,15 @@ export default function OrdersPage() {
         }}
         onConfirm={handleConfirmRefund}
         loading={actionLoading}
+      />
+      <RequestApprovalModal
+        open={approvalOpen}
+        onClose={() => setApprovalOpen(false)}
+        draft={approvalDraft}
+        onSubmitted={() => {
+          setApprovalOpen(false)
+          toast.success('已提交审批：管理员通过后再点一次退款')
+        }}
       />
 
       {/* 确认动作弹框（issue #6664 第 4 条）：与仓内自研 Modal 同一世界观；

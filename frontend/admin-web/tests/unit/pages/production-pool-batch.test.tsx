@@ -1,6 +1,6 @@
 // case_ids: PR-081
 //
-// PR-081（issue #5177）：智能派单**成批区**（排序渲染、预览、一键成批派单 UI）的可执行判据。
+// PR-081（issue #5177）：批量派单**成批区**（排序渲染、预览、一键成批派单 UI）的可执行判据。
 //
 // 本文件的核心是**判据 5：排序是真实消费者** —— 服务端是排序的唯一口径
 // （到货日升序 null 最后 → waitHours 降序 → waitingSince 升序 → orderId 升序），
@@ -130,7 +130,7 @@ const renderedOrderNos = () =>
     screen.getByTestId('pool-groups-section').querySelectorAll('[data-testid^="pool-line-"]'),
   ).map((el) => el.getAttribute('data-testid')!.replace('pool-line-', ''))
 
-describe('智能派单 · 成批区（PR-081）', () => {
+describe('批量派单 · 成批区（PR-081）', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockGetBoard.mockResolvedValue(ok(board()))

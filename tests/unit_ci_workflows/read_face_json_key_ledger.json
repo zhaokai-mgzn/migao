@@ -82,6 +82,7 @@
         "issuedAt": "issuedAt",
         "inProcessingAt": "inProcessingAt",
         "completedAt": "completedAt",
+        "outboundCompletedAt": "outboundCompletedAt",
         "cancelledAt": "cancelledAt",
         "cancelledReason": "cancelledReason",
         "printCount": "printCount",
@@ -192,6 +193,9 @@
         "status": "status",
         "remark": "remark",
         "closeReason": "closeReason",
+        "voidedAt": "voidedAt",
+        "voidedBy": "voidedBy",
+        "voidReason": "voidReason",
         "isUrgent": "isUrgent",
         "isOutsourced": "isOutsourced",
         "requiredDeliveryDate": "requiredDeliveryDate",
@@ -214,7 +218,7 @@
         "work_order_kind"
       ],
       "contract_ledger_keys": [],
-      "contract_ledger_why": "订单详情（`GET /api/admin/orders/{id}`）在 docs/wiki/CONTRACT-LEDGER.md 里**没有逐键行**，而那份文件由 B2 独占写面（本包只读，issue #6890 台账 `what` 逐字写明）⇒ 账本侧判定**不可达**，如实登记、不新增账本行。本类其余 28 个键是**存量 camelCase 契约**（前端 `Order` 类型按 camelCase 消费 `orderNo` / `paidAt` / `shippedAt` 等，见 #7078），非本单引入；本单只把两个**新冻结键**钉进 判据 2/3（snake_case + 清单双向相等）与判据 6（可空形态）。"
+      "contract_ledger_why": "订单详情（`GET /api/admin/orders/{id}`）在 docs/wiki/CONTRACT-LEDGER.md 里**没有逐键行**，而那份文件由 B2 独占写面（本包只读，issue #6890 台账 `what` 逐字写明）⇒ 账本侧判定**不可达**，如实登记、不新增账本行。本类其余键是**存量 camelCase 契约**（前端 `Order` 类型按 camelCase 消费 `orderNo` / `paidAt` / `shippedAt` 等，见 #7078），非本单引入；本单只把两个**新冻结键**钉进 判据 2/3（snake_case + 清单双向相等）与判据 6（可空形态）。"
     }
   },
   "nullable_key_forms": {

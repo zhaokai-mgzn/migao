@@ -177,24 +177,24 @@ cases:
     expectations:
       - tool: direct_reply
     data_checks:
-      - "🔴 **本用例的承载体已改钉到工人端 H5 `/w/`**（2026-10-14，issue #6868 实现包 D1；逐字口径见 merge_log）：工人报工的唯一实现是 frontend/worker-h5（零构建原生 ESM 静态页）；小程序侧那**第二份实现**（frontend/bmini-app/src/pages/production/index/**）按用户裁定（「没有用处的页面就直接删了」）整页删除 ⇒ 本用例原挂在它上面的页面级断言随之改钉到 H5 面。**退休登记本身也有判据**（不留「描述了不存在的页面」的用例）：该页已不在 frontend/bmini-app/src/app.config.ts 的 pages 里、工人工作台也不再发射指向它的入口 —— 证据 frontend/bmini-app/tests/page-entry-reachability.test.ts（L0/L2 入口台账）+ frontend/bmini-app/tests/worker-home-page.test.tsx（「扫码报工」主按钮不渲染的反向断言）"
-      - "码的容错解析（H5 侧）：`/w/?t=<码>`（**2026-10-27 起 `/s/<短码>` 的 302 落点改成 `/b/?t=<token>`**，见 BM-053 issue #7879；`/w/` 转兼容期，解析面照旧认这种旧形态，判据 = frontend/worker-h5/tests/worker-h5-6866-scan-landing.test.mjs）在**装载时解析一次**并直接渲染解析结果 —— 已登录工人扫部位码不再停在「输码」空态（issue #6866）；旧码降级（`granularity=order`）⇒ 显式提示必须选部位、**不**出【开工】按钮（绝不默认取第 1 套）；解析失败 ⇒ 上屏服务端点名的原因。证据：frontend/worker-h5/tests/worker-h5-scan-complete.test.mjs + frontend/worker-h5/tests/worker-h5-legacy-code.test.mjs + frontend/worker-h5/tests/worker-h5-6866-scan-landing.test.mjs"
-      - "🔴 **扫码 = 开工 / 领活**（issue #4967，2026-09-21 用户逐字裁定①「工人都是先扫码报工后再真实进行生产」）：H5 一屏的大按钮文案 = **【报工】**（`id=wh5-report`；2026-10-14 用户逐字裁定②「工人屏全部统一到『报』」把工人可见面统一到「报」⇒ 由【开工】改钉为【报工】；**id 与动作一字未改**；改回【完成】或改回【开工】⇒ 必红）；点它只调一次 `POST /api/worker/production/scan/complete`（数量/身份都不传：数量缺省由服务端取剩余应做、身份由服务端从工人 session 解）；报工在飞期间按钮禁用 + 说「提交中」（issue #6667 第 4 条，涉计件正确性）；未确定工序（operation=null）⇒ 屏上**没有**【开工】按钮。记账口径（`started_at` / `done_at` / 一次事务）一字不动（见 PG-018）。证据：frontend/worker-h5/tests/worker-h5-scan-complete.test.mjs + frontend/worker-h5/tests/worker-h5-page.test.mjs"
-      - "🔴 **按套展示工序细节**（issue #4967 交付物 2）：扫码后（除「当前这道 + 按钮」外）列出**本套各部位的工序明细**（逻辑名 / 应做数量+单位 / 单价 / 状态 / 已报数量）。数据**只**来自服务端解析响应的 `set_overview`（聚合只有一份，见 PG-058）—— 页面**不**自己聚合、也**不**另拉 `GET /api/worker/production/orders/{orderId}/operations` 再按套重排（第二份口径）。🔴 **缺值不渲染**：`set_overview` 缺失 / `positions` 为空 ⇒ 明细块一个字节都不出现（不渲染 undefined 米 / ¥NaN）；`unit_price` 为 `null` = **未定价**（≠ 0 元，issue #4696）显式写「未定价」。证据：frontend/worker-h5/tests/worker-h5-scan-complete.test.mjs（⑨ / ⑨-b / ⑨-c / ⑩）"
-      - "🔴 **工序选择器**（issue #6635，2026-10-10 用户裁定 = 选项 A）：扫一次码后，解析响应的 `operation`（系统推断的那道）+ `alternatives`（其它待领工序）一起渲染成**正常的工序选择器**（稳定 id `wh5-op-picker`，标签「选工序（点哪道就领哪道）」，当前那道带 `is-on` + `aria-pressed=true`）；点别的候选 ⇒ 走既有**一键改**（`GET /scan?operation_id=…`，归属由服务端校验 = 防呆④）；点当前已选中那道 ⇒ **一个请求都不发**（no-op）。证据：frontend/worker-h5/tests/worker-h5-scan-complete.test.mjs（② / ②-b）+ frontend/worker-h5/tests/worker-h5-operation-display.test.mjs"
-      - "报工失败（success=false）⇒ 上屏服务端 message 且**不清空**工序列表（工人可继续）；弱网（传输层失败）⇒ 进本机补传队列并**复用同一幂等键**（补传不重复计件）。幂等键的服务端侧与网络层侧判据见 PG-018。证据：frontend/worker-h5/tests/worker-h5-scan-complete.test.mjs + frontend/worker-h5/tests/worker-h5-api.test.mjs + frontend/bmini-app/tests/production-report-idempotency.test.ts"
-      - "**本包删除的另两格（如实登记，不粉饰；判据没有被静默放宽）**：① 原「报工数量键盘 = 小数键位（`digit`）」是**小程序 `<Input>`** 的键盘面（h5 的 `type=digit` 无意义）⇒ 随页面退场；同一病灶在**商家面**的现役判据 = `.github/cases/ui.yml` 的 UI-055（frontend/bmini-app/tests/form-card.test.tsx + 类级键盘守卫）。② 原「非微信浏览器的扫码降级 = 拍照识别」是**页内扫一扫**的降级面；H5 `/w/` **没有页内扫码**（工人用微信 / 系统扫一扫打开页面）⇒ 该降级面在小程序侧只剩 frontend/bmini-app/src/utils/platform.ts 的常量与 frontend/bmini-app/tests/h5-platform-runtime.test.ts 的平台判据（`scanCode` 的 h5 台账条目随唯一用法一起删除，判据 = h5-platform-api-guard.test.ts 的「台账条目必须仍然活着」）。"
+      - "🔴 **本用例的承载体已改钉到工人端 H5 `/b/report/`**（2026-10-14，issue #6868 实现包 D1；逐字口径见 merge_log）：工人报工的唯一实现是 frontend/bmini-app/report-h5（零构建原生 ESM 静态页）；小程序侧那**第二份实现**（frontend/bmini-app/src/pages/production/index/**）按用户裁定（「没有用处的页面就直接删了」）整页删除 ⇒ 本用例原挂在它上面的页面级断言随之改钉到 H5 面。**退休登记本身也有判据**（不留「描述了不存在的页面」的用例）：该页已不在 frontend/bmini-app/src/app.config.ts 的 pages 里、工人工作台也不再发射指向它的入口 —— 证据 frontend/bmini-app/tests/page-entry-reachability.test.ts（L0/L2 入口台账）+ frontend/bmini-app/tests/worker-home-page.test.tsx（「扫码报工」主按钮不渲染的反向断言）"
+      - "码的容错解析（H5 侧）：`/b/report/?t=<码>`（**2026-10-27 起 `/s/<短码>` 的 302 落点改成 `/b/?t=<token>`**，见 BM-053 issue #7879；`/b/report/` 转兼容期，解析面照旧认这种旧形态，判据 = frontend/bmini-app/report-h5/tests/worker-h5-6866-scan-landing.test.mjs）在**装载时解析一次**并直接渲染解析结果 —— 已登录工人扫部位码不再停在「输码」空态（issue #6866）；旧码降级（`granularity=order`）⇒ 显式提示必须选部位、**不**出【开工】按钮（绝不默认取第 1 套）；解析失败 ⇒ 上屏服务端点名的原因。证据：frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs + frontend/bmini-app/report-h5/tests/worker-h5-legacy-code.test.mjs + frontend/bmini-app/report-h5/tests/worker-h5-6866-scan-landing.test.mjs"
+      - "🔴 **扫码 = 开工 / 领活**（issue #4967，2026-09-21 用户逐字裁定①「工人都是先扫码报工后再真实进行生产」）：H5 一屏的大按钮文案 = **【报工】**（`id=wh5-report`；2026-10-14 用户逐字裁定②「工人屏全部统一到『报』」把工人可见面统一到「报」⇒ 由【开工】改钉为【报工】；**id 与动作一字未改**；改回【完成】或改回【开工】⇒ 必红）；点它只调一次 `POST /api/worker/production/scan/complete`（数量/身份都不传：数量缺省由服务端取剩余应做、身份由服务端从工人 session 解）；报工在飞期间按钮禁用 + 说「提交中」（issue #6667 第 4 条，涉计件正确性）；未确定工序（operation=null）⇒ 屏上**没有**【开工】按钮。记账口径（`started_at` / `done_at` / 一次事务）一字不动（见 PG-018）。证据：frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs + frontend/bmini-app/report-h5/tests/worker-h5-page.test.mjs"
+      - "🔴 **按套展示工序细节**（issue #4967 交付物 2）：扫码后（除「当前这道 + 按钮」外）列出**本套各部位的工序明细**（逻辑名 / 应做数量+单位 / 单价 / 状态 / 已报数量）。数据**只**来自服务端解析响应的 `set_overview`（聚合只有一份，见 PG-058）—— 页面**不**自己聚合、也**不**另拉 `GET /api/worker/production/orders/{orderId}/operations` 再按套重排（第二份口径）。🔴 **缺值不渲染**：`set_overview` 缺失 / `positions` 为空 ⇒ 明细块一个字节都不出现（不渲染 undefined 米 / ¥NaN）；`unit_price` 为 `null` = **未定价**（≠ 0 元，issue #4696）显式写「未定价」。证据：frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs（⑨ / ⑨-b / ⑨-c / ⑩）"
+      - "🔴 **工序选择器**（issue #6635，2026-10-10 用户裁定 = 选项 A）：扫一次码后，解析响应的 `operation`（系统推断的那道）+ `alternatives`（其它待领工序）一起渲染成**正常的工序选择器**（稳定 id `wh5-op-picker`，标签「选工序（点哪道就领哪道）」，当前那道带 `is-on` + `aria-pressed=true`）；点别的候选 ⇒ 走既有**一键改**（`GET /scan?operation_id=…`，归属由服务端校验 = 防呆④）；点当前已选中那道 ⇒ **一个请求都不发**（no-op）。证据：frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs（② / ②-b）+ frontend/bmini-app/report-h5/tests/worker-h5-operation-display.test.mjs"
+      - "报工失败（success=false）⇒ 上屏服务端 message 且**不清空**工序列表（工人可继续）；弱网（传输层失败）⇒ 进本机补传队列并**复用同一幂等键**（补传不重复计件）。幂等键的服务端侧与网络层侧判据见 PG-018。证据：frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs + frontend/bmini-app/report-h5/tests/worker-h5-api.test.mjs + frontend/bmini-app/tests/production-report-idempotency.test.ts"
+      - "**本包删除的另两格（如实登记，不粉饰；判据没有被静默放宽）**：① 原「报工数量键盘 = 小数键位（`digit`）」是**小程序 `<Input>`** 的键盘面（h5 的 `type=digit` 无意义）⇒ 随页面退场；同一病灶在**商家面**的现役判据 = `.github/cases/ui.yml` 的 UI-055（frontend/bmini-app/tests/form-card.test.tsx + 类级键盘守卫）。② 原「非微信浏览器的扫码降级 = 拍照识别」是**页内扫一扫**的降级面；H5 `/b/report/` **没有页内扫码**（工人用微信 / 系统扫一扫打开页面）⇒ 该降级面在小程序侧只剩 frontend/bmini-app/src/utils/platform.ts 的常量与 frontend/bmini-app/tests/h5-platform-runtime.test.ts 的平台判据（`scanCode` 的 h5 台账条目随唯一用法一起删除，判据 = h5-platform-api-guard.test.ts 的「台账条目必须仍然活着」）。"
 
-    skip_reason: "[backend-contract] 纯前端单元测试（frontend/worker-h5/tests/*.mjs + frontend/bmini-app/tests/production-qr.test.ts / production-report-idempotency.test.ts / worker-home-page.test.tsx / page-entry-reachability.test.ts / h5-platform-runtime.test.ts / h5-platform-api-guard.test.ts），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-09-17 新增（issue #3997 M4-G-3）：消费 M4-G-2 冻结契约 GET/POST /api/admin/production/orders/{orderId}/operations[/{operationId}/report]；truths_ref 用 frontend-fix.no-api-change（本包不改后端 API；生产/扫码域暂无专属真值 key） ｜ 2026-09-21（issue #4961 用例库同步，配套 feat/4960-4961-integration）：第 3 条 data_check 补口径订正 —— 「✅ 订单生产完成」的触发键 `order_completed` 服务端改判为「**全部活跃工序实例报满**」（不再是「必完工序全绿」），页面渲染条件（`isCompleted`，同一门禁也决定「发货」入口是否出现）**一字未动**。⚠️ **按用例库纪律，`user_inputs` 一字未动**：其中「必完工序全绿显示「✅ 订单生产完成」」这句是 #4961 之前的工人口径描述，**保留原文**（改判说明只写在 data_checks / merge_log 里，不改 `user_inputs`）；`expectations` / `skip_reason` / `traces` 同样未动。**判据一格不放宽**。 ｜ 2026-09-21（issue #4967，**语义改判 + 判据改钉**）：扫码语义由「完工（做完扫一次）」改判为 **开工 / 领活**（用户逐字「工人都是先扫码报工后再真实进行生产，不是先生产再扫码报工」）⇒ A 模式一屏的按钮文案由【完成】改为【开工】（**改钉≠放宽**：判据对象不变，期望按用户裁定变更）；屏上「本套工序都已完成，无需再报工」改为「本套工序都已被领走，无需再领」。新增两条 data_check：① 开工语义（按钮文案 + 只调一次 completeByScan + 未确定工序/旧码降级两条**不出现**判据）；② **按套展示工序细节**（`set_overview` 消费 + 缺值不渲染 + 未定价不折 0）。**记账时点与端点一字未变**（仍是 `POST /api/worker/production/scan/complete`，一次事务）；边界登记见 PG-018 与 docs/design/set-code-and-scan-loop.md §4.1 改判块。 ｜ 2026-09-23（issue #5198）：第 5 条 data_check 新增「报工数量键盘 = 小数键位（`digit`）」—— 与 admin-web 侧数字输入框同一族病灶（打不出 0.x）；**判据一格不放宽**（数量校验 / 请求体 / 幂等键一字未动，只把键盘类型这一格钉死并给红证）。 ｜ 2026-09-28（issue #5750，**降级形态改钉**）：用户问「IOS端的扫一扫功能也提示浏览器不支持？」⇒ 现取确认那条提示判的是「在不在微信里」（`canUseNativeScan()` = UA 含 MicroMessenger 且 `window.wx.scanQRCode` 是函数），**与 iOS 无关**；而本仓拍照入库链路早已验证「拍照 + 本机 jsQR 解码」在任何浏览器都能走通 ⇒ 把纯浏览器的降级由「只能手输」改为**拍照识别**（复用 barcodeDecode，0 次 LLM），失败/取消再回落到手输。新增第 6 条 data_check；`user_inputs` / `expectations` / `precondition` 一字未动、**无放宽**（只换了降级路径，扫码后的三级优先与企业口径、报工请求体、幂等键全未变）。旧常量 `H5_SCAN_UNAVAILABLE_HINT` 由 `H5_SCAN_PHOTO_HINT` / `H5_SCAN_PHOTO_FAILED_HINT` 取代（不留死导出）。：用户逐字「**没有用处的页面就直接删了**，商家小程序壳保留」⇒ 小程序侧第二份实现 `frontend/bmini-app/src/pages/production/index/**` **整页删除**（页面注册 / 路由常量 / 入口台账 / 两份工人面台账 / 直接 import 该页的测试同批清理；工人工作台的「扫码报工」主按钮 = 删页后死链，一并删除，身份卡 + 入库 / 补打 / 发货三张行卡保留）。本用例的**断言对象随之改钉到 H5 面**（工人报工的唯一实现 = frontend/worker-h5 的 `/w/`）：原第 4 / 5 格的证据由 `frontend/bmini-app/tests/production-scan-complete.test.tsx` 换成 `frontend/worker-h5/tests/worker-h5-scan-complete.test.mjs`；原第 6 格（小程序 `<Input>` 键盘 digit）与原第 7 格（页内扫码降级）随页面退场（同病灶的现役判据 = UI-055 与 h5-platform-*.test.ts，见 data_checks 末格）。`user_inputs` / `expectations` / `title` / `persona` **一字未动**（冻结字段；且该流程串在 H5 上逐条仍成立：扫码 / 输码 → 一屏 →【报工】→ 本套工序明细）。 ｜ 2026-10-14（issue #6868 **文案口径统一包**，用户同日逐字裁定②「工人屏全部统一到『报』」，承接裁定①「扫码领活改成扫码报工」）：工人可见面的按钮 / 回执 / 状态列**统一到「报」**；**记账口径一字未动**（`started_at` / `done_at` / `done_qty` / 计件、端点 `POST /api/worker/production/scan/complete`、请求体、幂等键、`id=wh5-report` 及全部 DOM id / class 均未改）——只换词。**改钉**（期望值按新口径变，判据对象与断言强度**一格不放宽**）：① 第 3 条 data_check 「H5 一屏的大按钮文案」由 **【开工】⇒【报工】**；② 回执句尾由「本单/本套工序都**领完了**」⇒「…都**报完了**」（`doneNotice`）；③ 无工序说明「本部位推断不出**待领**工序」⇒「**待报**工序」；④ 本套明细状态列「**已领 / 待领**」⇒「**已报工 / 待报工**」（用户逐字选了这两个词）。判据载体 = frontend/worker-h5/tests/worker-h5-page.test.mjs（按钮）+ frontend/worker-h5/tests/worker-h5-operation-display.test.mjs（回执句尾）+ frontend/worker-h5/tests/worker-h5-scan-complete.test.mjs（状态列）+ frontend/bmini-app/tests/worker-scan-report-copy-same-source.test.ts（跨面同源守卫：**收掉旧白名单**并把这些词并入 BANNED，**判据强度只增不减**）。⚠️ `user_inputs` / `expectations` / `title` / `persona` **仍一字未动**（冻结字段，同本用例 2026-09-21 先例）—— 其中「点【开工】= 领活」是 #4967 当时的工人口径原文，**保留原文**，本次改判只写在 data_checks 与 merge_log 里。 ｜ 2026-10-14（issue #6868 **文案口径统一包**，集成侧追加授权）：**`user_inputs` 本刀改钉**（依据 = 用户 2026-10-14 逐字裁定②「工人屏全部统一到『报』」）。**为什么这次破例**：`user_inputs` 是**逐字搬运**字段（`render_cases.py` 的 VERBATIM_FIELDS）只说明「渲染不改写它」，**不说明「内容失真也不许修」** —— 它今天逐字写着「点【开工】= 领活」，而按钮已改判为【报工】且**就在本条用例的第 3 条 data_check 里被改钉**，「用例库自己描述一个不存在的按钮」比「动一次冻结字段」更危险（看用例的人会照旧词去找按钮）。**逐条（旧字面 → 新字面 + 为什么失真）**：① `点「完成报工」` → `点「报工」`（#4967 后按钮早已不叫「完成报工」）。② ⑦ `一个大按钮**【开工】**` → `**【报工】**`（本刀改判的正是这个按钮）。③ `点【开工】= 领活（先领活再生产，完工不扫）` → `点【报工】= 报工（先报工再生产，完工不扫）`（全句是**对这个按钮**的说明 ⇒ 随按钮改判；`先…再生产、完工不扫` 记的是**动力学语义**，**一字未动**）。④ 回执句尾「都**领完了**」/ 状态列「**待领 / 已领**」/ 「**待领**工序」：本刀已把可见文案改判为「都**报完了**」/「**待报工 / 已报工**」/「**待报**工序」，`user_inputs` 里若逐字复现旧词同样失真 ⇒ 同步。⚠️ **本刀只动「因按钮文案变更而失真的字面」**：场景语义、流程串、数量与工序描述**一字未动**；`title` / `persona` / `expectations` / `precondition` 亦**未动**（`title` 里的「扫码开工/领活」是**条目标题**、不是屏幕上的字面量，按集成侧口径不动）。**门禁读数**：重渲染 + 生成物新鲜度 + Case Trust / Case Contract 见本 PR body（本包已实跑）。"
+    skip_reason: "[backend-contract] 纯前端单元测试（frontend/bmini-app/report-h5/tests/*.mjs + frontend/bmini-app/tests/production-qr.test.ts / production-report-idempotency.test.ts / worker-home-page.test.tsx / page-entry-reachability.test.ts / h5-platform-runtime.test.ts / h5-platform-api-guard.test.ts），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-09-17 新增（issue #3997 M4-G-3）：消费 M4-G-2 冻结契约 GET/POST /api/admin/production/orders/{orderId}/operations[/{operationId}/report]；truths_ref 用 frontend-fix.no-api-change（本包不改后端 API；生产/扫码域暂无专属真值 key） ｜ 2026-09-21（issue #4961 用例库同步，配套 feat/4960-4961-integration）：第 3 条 data_check 补口径订正 —— 「✅ 订单生产完成」的触发键 `order_completed` 服务端改判为「**全部活跃工序实例报满**」（不再是「必完工序全绿」），页面渲染条件（`isCompleted`，同一门禁也决定「发货」入口是否出现）**一字未动**。⚠️ **按用例库纪律，`user_inputs` 一字未动**：其中「必完工序全绿显示「✅ 订单生产完成」」这句是 #4961 之前的工人口径描述，**保留原文**（改判说明只写在 data_checks / merge_log 里，不改 `user_inputs`）；`expectations` / `skip_reason` / `traces` 同样未动。**判据一格不放宽**。 ｜ 2026-09-21（issue #4967，**语义改判 + 判据改钉**）：扫码语义由「完工（做完扫一次）」改判为 **开工 / 领活**（用户逐字「工人都是先扫码报工后再真实进行生产，不是先生产再扫码报工」）⇒ A 模式一屏的按钮文案由【完成】改为【开工】（**改钉≠放宽**：判据对象不变，期望按用户裁定变更）；屏上「本套工序都已完成，无需再报工」改为「本套工序都已被领走，无需再领」。新增两条 data_check：① 开工语义（按钮文案 + 只调一次 completeByScan + 未确定工序/旧码降级两条**不出现**判据）；② **按套展示工序细节**（`set_overview` 消费 + 缺值不渲染 + 未定价不折 0）。**记账时点与端点一字未变**（仍是 `POST /api/worker/production/scan/complete`，一次事务）；边界登记见 PG-018 与 docs/design/set-code-and-scan-loop.md §4.1 改判块。 ｜ 2026-09-23（issue #5198）：第 5 条 data_check 新增「报工数量键盘 = 小数键位（`digit`）」—— 与 admin-web 侧数字输入框同一族病灶（打不出 0.x）；**判据一格不放宽**（数量校验 / 请求体 / 幂等键一字未动，只把键盘类型这一格钉死并给红证）。 ｜ 2026-09-28（issue #5750，**降级形态改钉**）：用户问「IOS端的扫一扫功能也提示浏览器不支持？」⇒ 现取确认那条提示判的是「在不在微信里」（`canUseNativeScan()` = UA 含 MicroMessenger 且 `window.wx.scanQRCode` 是函数），**与 iOS 无关**；而本仓拍照入库链路早已验证「拍照 + 本机 jsQR 解码」在任何浏览器都能走通 ⇒ 把纯浏览器的降级由「只能手输」改为**拍照识别**（复用 barcodeDecode，0 次 LLM），失败/取消再回落到手输。新增第 6 条 data_check；`user_inputs` / `expectations` / `precondition` 一字未动、**无放宽**（只换了降级路径，扫码后的三级优先与企业口径、报工请求体、幂等键全未变）。旧常量 `H5_SCAN_UNAVAILABLE_HINT` 由 `H5_SCAN_PHOTO_HINT` / `H5_SCAN_PHOTO_FAILED_HINT` 取代（不留死导出）。：用户逐字「**没有用处的页面就直接删了**，商家小程序壳保留」⇒ 小程序侧第二份实现 `frontend/bmini-app/src/pages/production/index/**` **整页删除**（页面注册 / 路由常量 / 入口台账 / 两份工人面台账 / 直接 import 该页的测试同批清理；工人工作台的「扫码报工」主按钮 = 删页后死链，一并删除，身份卡 + 入库 / 补打 / 发货三张行卡保留）。本用例的**断言对象随之改钉到 H5 面**（工人报工的唯一实现 = frontend/bmini-app/report-h5 的 `/b/report/`）：原第 4 / 5 格的证据由 `frontend/bmini-app/tests/production-scan-complete.test.tsx` 换成 `frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs`；原第 6 格（小程序 `<Input>` 键盘 digit）与原第 7 格（页内扫码降级）随页面退场（同病灶的现役判据 = UI-055 与 h5-platform-*.test.ts，见 data_checks 末格）。`user_inputs` / `expectations` / `title` / `persona` **一字未动**（冻结字段；且该流程串在 H5 上逐条仍成立：扫码 / 输码 → 一屏 →【报工】→ 本套工序明细）。 ｜ 2026-10-14（issue #6868 **文案口径统一包**，用户同日逐字裁定②「工人屏全部统一到『报』」，承接裁定①「扫码领活改成扫码报工」）：工人可见面的按钮 / 回执 / 状态列**统一到「报」**；**记账口径一字未动**（`started_at` / `done_at` / `done_qty` / 计件、端点 `POST /api/worker/production/scan/complete`、请求体、幂等键、`id=wh5-report` 及全部 DOM id / class 均未改）——只换词。**改钉**（期望值按新口径变，判据对象与断言强度**一格不放宽**）：① 第 3 条 data_check 「H5 一屏的大按钮文案」由 **【开工】⇒【报工】**；② 回执句尾由「本单/本套工序都**领完了**」⇒「…都**报完了**」（`doneNotice`）；③ 无工序说明「本部位推断不出**待领**工序」⇒「**待报**工序」；④ 本套明细状态列「**已领 / 待领**」⇒「**已报工 / 待报工**」（用户逐字选了这两个词）。判据载体 = frontend/bmini-app/report-h5/tests/worker-h5-page.test.mjs（按钮）+ frontend/bmini-app/report-h5/tests/worker-h5-operation-display.test.mjs（回执句尾）+ frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs（状态列）+ frontend/bmini-app/tests/worker-scan-report-copy-same-source.test.ts（跨面同源守卫：**收掉旧白名单**并把这些词并入 BANNED，**判据强度只增不减**）。⚠️ `user_inputs` / `expectations` / `title` / `persona` **仍一字未动**（冻结字段，同本用例 2026-09-21 先例）—— 其中「点【开工】= 领活」是 #4967 当时的工人口径原文，**保留原文**，本次改判只写在 data_checks 与 merge_log 里。 ｜ 2026-10-14（issue #6868 **文案口径统一包**，集成侧追加授权）：**`user_inputs` 本刀改钉**（依据 = 用户 2026-10-14 逐字裁定②「工人屏全部统一到『报』」）。**为什么这次破例**：`user_inputs` 是**逐字搬运**字段（`render_cases.py` 的 VERBATIM_FIELDS）只说明「渲染不改写它」，**不说明「内容失真也不许修」** —— 它今天逐字写着「点【开工】= 领活」，而按钮已改判为【报工】且**就在本条用例的第 3 条 data_check 里被改钉**，「用例库自己描述一个不存在的按钮」比「动一次冻结字段」更危险（看用例的人会照旧词去找按钮）。**逐条（旧字面 → 新字面 + 为什么失真）**：① `点「完成报工」` → `点「报工」`（#4967 后按钮早已不叫「完成报工」）。② ⑦ `一个大按钮**【开工】**` → `**【报工】**`（本刀改判的正是这个按钮）。③ `点【开工】= 领活（先领活再生产，完工不扫）` → `点【报工】= 报工（先报工再生产，完工不扫）`（全句是**对这个按钮**的说明 ⇒ 随按钮改判；`先…再生产、完工不扫` 记的是**动力学语义**，**一字未动**）。④ 回执句尾「都**领完了**」/ 状态列「**待领 / 已领**」/ 「**待领**工序」：本刀已把可见文案改判为「都**报完了**」/「**待报工 / 已报工**」/「**待报**工序」，`user_inputs` 里若逐字复现旧词同样失真 ⇒ 同步。⚠️ **本刀只动「因按钮文案变更而失真的字面」**：场景语义、流程串、数量与工序描述**一字未动**；`title` / `persona` / `expectations` / `precondition` 亦**未动**（`title` 里的「扫码开工/领活」是**条目标题**、不是屏幕上的字面量，按集成侧口径不动）。**门禁读数**：重渲染 + 生成物新鲜度 + Case Trust / Case Contract 见本 PR body（本包已实跑）。"
     traces:
       tests:
-        - "frontend/worker-h5/tests/worker-h5-scan-complete.test.mjs"
-        - "frontend/worker-h5/tests/worker-h5-page.test.mjs"
-        - "frontend/worker-h5/tests/worker-h5-operation-display.test.mjs"
-        - "frontend/worker-h5/tests/worker-h5-legacy-code.test.mjs"
-        - "frontend/worker-h5/tests/worker-h5-6866-scan-landing.test.mjs"
-        - "frontend/worker-h5/tests/worker-h5-api.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-page.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-operation-display.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-legacy-code.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-6866-scan-landing.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-api.test.mjs"
         - "frontend/bmini-app/tests/production-qr.test.ts"
         - "frontend/bmini-app/tests/production-report-idempotency.test.ts"
         - "frontend/bmini-app/tests/worker-home-page.test.tsx"
@@ -846,22 +846,22 @@ cases:
       - inbound-order-flow.worker-narrow-surface
       - inbound-label-flow.short-code-and-public-entry
     user_inputs:
-      - "工人要拍照入库 / 补打标签时，他必须有一条真的能走到的入口（2026-10-10 起由**工人工作台**承载，`/w/` 报工页不再发射）；而「路由常量被声明、被 app.config 比对过、却没有任何跳转用它」必须被判红"
+      - "工人要拍照入库 / 补打标签时，他必须有一条真的能走到的入口（2026-10-10 起由**工人工作台**承载，`/b/report/` 报工页不再发射）；而「路由常量被声明、被 app.config 比对过、却没有任何跳转用它」必须被判红"
     expectations:
       - tool: direct_reply
     data_checks:
       - "判据 1·🔴 **未登记即红**：`src/app.config.ts` 里每个**非 tabBar** 页面都必须在 `src/utils/pageEntries.ts` 的 `PAGE_ENTRY_LEDGER` 具名（tabBar 页面按 `tabBar.list` 机械豁免，且不许登记 —— 登记它 = 台账里躺着一条假入口）。红证：给 app.config 加一个页面而不登记 ⇒ 判红（证据：frontend/bmini-app/tests/page-entry-reachability.test.ts 的 L2）"
-      - "判据 2·🔴 **登记了没人指向也红**：每条登记都必须在 `from` 里找到真导航形态（`Taro.navigateTo/redirectTo/switchTab/reLaunch` 或跨应用 `href`）**且**跳转里带着目标记号。红证（变异注入实跑）：把入口换回「只声明」（`from` 指向只写着路由常量的 `src/utils/inbound/gaps.ts`）⇒ 判红点名「声明存在 ≠ 可达」；删掉 `/w/` 上的 `<a href>` ⇒ 判红。这是本单要治的形态本身：两条路由常量被声明、被 `tests/inbound-page-platform-gaps.test.ts` 的 G0 比对过 `app.config.ts`，却没有任何跳转用它们（证据：同文件 L3）"
+      - "判据 2·🔴 **登记了没人指向也红**：每条登记都必须在 `from` 里找到真导航形态（`Taro.navigateTo/redirectTo/switchTab/reLaunch` 或跨应用 `href`）**且**跳转里带着目标记号。红证（变异注入实跑）：把入口换回「只声明」（`from` 指向只写着路由常量的 `src/utils/inbound/gaps.ts`）⇒ 判红点名「声明存在 ≠ 可达」；删掉 `/b/report/` 上的 `<a href>` ⇒ 判红。这是本单要治的形态本身：两条路由常量被声明、被 `tests/inbound-page-platform-gaps.test.ts` 的 G0 比对过 `app.config.ts`，却没有任何跳转用它们（证据：同文件 L3）"
       - "判据 3·**台账只许缩短**：条目对应的页面从 `app.config.ts` 消失 ⇒ 判红（条目必须活着）；`via` 为动态记号时 `viaBinding` 必须钉住「记号 ⇒ 路由」的绑定。红证：从 app.config 删掉补打页 / 把 viaBinding 指向无关文件 ⇒ 各自判红（证据：同文件 L0 / L4）"
-      - "判据 4·**跨应用入口已收敛**（2026-10-10 用户逐字「移除拍照入库和补打入库标签」，issue #6635）：`/w/` 报工页**不再**承载入库两页的 `<a>`（反向钉住：本页再出现 `/b/#/pages/worker/inbound|reprint` ⇒ 红）—— 可达性**没有丢**：那两页由**工人工作台** `src/pages/worker/home/index.tsx` 承载（台账 `from` 逐值核 + `nav` 形态 + L3b「写了 ≠ 会被执行」），且台账里**不再有** `nav: 'href'` 条目。渲染面判据在 frontend/worker-h5/tests/worker-h5-worker-entries.test.mjs（`renderPage` 的渲染结果；本页只留「裁高计算」「返工记录」两条入口 —— 裁高那条的端名「（一体机）」已于 2026-11-05 去掉，issue #8683）+ 反向面在 frontend/bmini-app/tests/page-entry-reachability.test.ts 的 L5。🔴 **2026-10-27 再收窄（issue #7934）**：用户逐字「我的计件和发货…为什么做到报工详情页面？应该都作为工人菜单页面上的菜单」⇒ 本页连「我的计件」「发货」两条也撤除（反向钉住 `./piecework.html` / `./shipment.html` 出现即红，即使 `piecework` / `to_ship` 页面键开着）；两张静态页本身**保留可直连**（判据同文件 ④：文件 + 装配模块都在）。红证（实跑）：把 `<a href=\"./piecework.html\">` 加回 `workerEntriesBar` ⇒ 4 failed（worker-h5-worker-entries 的 ② 与 worker-h5-pages 的 ①′ 各自具名）。"
+      - "判据 4·**跨应用入口已收敛**（2026-10-10 用户逐字「移除拍照入库和补打入库标签」，issue #6635）：`/b/report/` 报工页**不再**承载入库两页的 `<a>`（反向钉住：本页再出现 `/b/#/pages/worker/inbound|reprint` ⇒ 红）—— 可达性**没有丢**：那两页由**工人工作台** `src/pages/worker/home/index.tsx` 承载（台账 `from` 逐值核 + `nav` 形态 + L3b「写了 ≠ 会被执行」），且台账里**不再有** `nav: 'href'` 条目。渲染面判据在 frontend/bmini-app/report-h5/tests/worker-h5-worker-entries.test.mjs（`renderPage` 的渲染结果；本页只留「裁高计算」「返工记录」两条入口 —— 裁高那条的端名「（一体机）」已于 2026-11-05 去掉，issue #8683）+ 反向面在 frontend/bmini-app/tests/page-entry-reachability.test.ts 的 L5。🔴 **2026-10-27 再收窄（issue #7934）**：用户逐字「我的计件和发货…为什么做到报工详情页面？应该都作为工人菜单页面上的菜单」⇒ 本页连「我的计件」「发货」两条也撤除（反向钉住 `./piecework.html` / `./shipment.html` 出现即红，即使 `piecework` / `to_ship` 页面键开着）；两张静态页本身**保留可直连**（判据同文件 ④：文件 + 装配模块都在）。红证（实跑）：把 `<a href=\"./piecework.html\">` 加回 `workerEntriesBar` ⇒ 4 failed（worker-h5-worker-entries 的 ② 与 worker-h5-pages 的 ①′ 各自具名）。"
       - "判据 5·**平台缺口必须有登记且被真的接线**：`/b/?code=` 是 h5 专有形态（小程序没有 URL query），登记在 `src/utils/inbound/gaps.ts` 的 `WORKER_SURFACE_PLATFORM_GAPS`，`wiredBy` 的文件**代码**里必须真的出现 `wiredToken`（只登记不接线 ⇒ 红）"
       - "判据 6·**两平台都要能编译**：`npm run build:h5` 与 `npm run build:weapp` 均退出 0（CI 的 `bmini-app build (h5 + weapp)` 腿）"
-    skip_reason: "[backend-contract] 确定性入口/台账判据（jest: frontend/bmini-app/tests/page-entry-reachability.test.ts + node --test: frontend/worker-h5/tests/worker-h5-worker-entries.test.mjs + 两平台构建腿），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-09-27 新增（issue #5052 实现 PR，设计 §5.4）：本单最值得固化的一类 —— 「交付物做完了、却没有任何入口能走到它」（验收协议 v1.11 交付物可达性三问之②），落成入口台账 + 语料内省式元守卫（未登记即红、登记了没人指向也红）。 ｜ 2026-10-10（issue #6635，用户逐字「移除拍照入库和补打入库标签」）：`/w/` 页头那两条跨应用 `href` 登记**已撤**（该页只留「裁高计算（一体机）」一条），可达性由工人工作台承接 ⇒ 判据 4 改判为**反向钉住 + 工作台 `from` 逐值核**，台账里不再有 `nav:'href'` 条目（`href` 判定分支由 L5 的合成样本自证）；L3 / L3b / L5 的红证注入点同步从 `render.mjs` 换到工人工作台（否则红证与判定对象脱钩 ⇒ 空断言）。判据一格不放宽。 ｜ 2026-10-27（issue #7934）：报工页再撤「我的计件」「发货」两条入口（改由工人菜单页承载）⇒ 判据 4 的反向锚从 2 条扩到 4 条，并追加「两张静态页仍在、可直连」的存活断言（入口搬走 ≠ 页面下线）；台账**增**一条 `PIECEWORK_PAGE_ROUTE`（工人首页行卡 → 新页），删除 0 条。"
+    skip_reason: "[backend-contract] 确定性入口/台账判据（jest: frontend/bmini-app/tests/page-entry-reachability.test.ts + node --test: frontend/bmini-app/report-h5/tests/worker-h5-worker-entries.test.mjs + 两平台构建腿），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-09-27 新增（issue #5052 实现 PR，设计 §5.4）：本单最值得固化的一类 —— 「交付物做完了、却没有任何入口能走到它」（验收协议 v1.11 交付物可达性三问之②），落成入口台账 + 语料内省式元守卫（未登记即红、登记了没人指向也红）。 ｜ 2026-10-10（issue #6635，用户逐字「移除拍照入库和补打入库标签」）：`/b/report/` 页头那两条跨应用 `href` 登记**已撤**（该页只留「裁高计算（一体机）」一条），可达性由工人工作台承接 ⇒ 判据 4 改判为**反向钉住 + 工作台 `from` 逐值核**，台账里不再有 `nav:'href'` 条目（`href` 判定分支由 L5 的合成样本自证）；L3 / L3b / L5 的红证注入点同步从 `render.mjs` 换到工人工作台（否则红证与判定对象脱钩 ⇒ 空断言）。判据一格不放宽。 ｜ 2026-10-27（issue #7934）：报工页再撤「我的计件」「发货」两条入口（改由工人菜单页承载）⇒ 判据 4 的反向锚从 2 条扩到 4 条，并追加「两张静态页仍在、可直连」的存活断言（入口搬走 ≠ 页面下线）；台账**增**一条 `PIECEWORK_PAGE_ROUTE`（工人首页行卡 → 新页），删除 0 条。"
     traces:
       tests:
         - "frontend/bmini-app/tests/page-entry-reachability.test.ts"
-        - "frontend/worker-h5/tests/worker-h5-worker-entries.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-worker-entries.test.mjs"
       ci:
         - bmini-app.yml
       verifies: []
@@ -997,12 +997,12 @@ cases:
     truths_ref:
       - frontend-fix.no-api-change
     user_inputs:
-      - "商家员工在 `/b/` 的「我的」页：菜单里只有商家面入口（管理面 4 项 + 关于我们 / 隐私协议）；工人三件功能（扫码报工 / 拍照入库 / 补打入库标签）**不在**商家菜单里 —— 它们在工人用「工号 + PIN」登录后的工作台；菜单文字在手机上清晰可读，不再是挤在一起的小字"
+      - "商家员工在 `/b/` 的「我的」页：菜单里只有商家面入口（管理面 4 项 + 关于我们 / 用户服务协议 / 隐私政策）；工人三件功能（扫码报工 / 拍照入库 / 补打入库标签）**不在**商家菜单里 —— 它们在工人用「工号 + PIN」登录后的工作台；菜单文字在手机上清晰可读，不再是挤在一起的小字"
     expectations:
       - tool: direct_reply
     data_checks:
       - "判据 1·🔴 商家「我的」页**取不到**工人三件功能（扫码报工 / 拍照入库 / 补打入库标签）：判据 = frontend/bmini-app/tests/profile-page.test.tsx 的渲染面反向断言（`queryByText` 三条全 null）+ 源码面（去注释）断言（页面源码不得出现这三条标签与 `PRODUCTION_PAGE_ROUTE` / `INBOUND_PAGE_ROUTE` / `REPRINT_PAGE_ROUTE` / `/pages/production/index/index` 任一记号）。红证（实跑）：把一条「扫码报工」菜单项注入回 frontend/bmini-app/src/pages/profile/index/index.tsx ⇒ 两条判据各自判红（2 failed / 13 passed，随后还原）。三件功能的**存活**判据在工人工作台：frontend/bmini-app/tests/worker-home-page.test.tsx（BM-034，一格未放宽）"
-      - "判据 2·入口台账同批**收缩**：frontend/bmini-app/src/utils/pageEntries.ts 撤掉 `from = 「我的」页` 的三条登记（扫码报工 / 拍照入库 / 补打入库标签）—— 三页仍各有其它真入口（工人工作台三条 / `/w/` 报工页页头两条 / 扫标签深链一条）⇒ 守卫 frontend/bmini-app/tests/page-entry-reachability.test.ts 的「未登记即红 / 登记了没人指向也红」双向仍绿，且登记总数只减不增"
+      - "判据 2·入口台账同批**收缩**：frontend/bmini-app/src/utils/pageEntries.ts 撤掉 `from = 「我的」页` 的三条登记（扫码报工 / 拍照入库 / 补打入库标签）—— 三页仍各有其它真入口（工人工作台三条 / `/b/report/` 报工页页头两条 / 扫标签深链一条）⇒ 守卫 frontend/bmini-app/tests/page-entry-reachability.test.ts 的「未登记即红 / 登记了没人指向也红」双向仍绿，且登记总数只减不增"
       - "判据 3·🔴 「我的」页 sub-floor 字号**清零**（修复前 `.menu-item__text` = `font-size: 15px` ⇒ 真机 ≈7.8 CSS px @390 宽，用户反馈「菜单列表字体太小」）：判据 = tests/unit_ci_workflows/test_bmini_mobile_typography_floor.py 的 test_profile_page_has_no_sub_floor_font_size（该页独立报红，不从台账里翻）+ 只许缩短台账全库读数 **85 → 68 → 0**（第二轮收口见 issue #5769：聊天卡片与各页共 68 处一并达标，台账已清零）。红证：把 15px 写回 ⇒ 该用例判红（实跑过）"
       - "判据 4·同批清掉从顾客端 profile 抄来、本页零引用的整块样式（CSS 尺度小字号的来源），菜单行高按手指命中区口径取 96 设计 px（≈50 CSS px，同 BM-027 的 ≥88 口径）"
     skip_reason: "[backend-contract] 确定性前端/结构判据（jest: frontend/bmini-app/tests/profile-page.test.tsx + pytest: tests/unit_ci_workflows/test_bmini_mobile_typography_floor.py），非 LLM 行为，不进入 agent-eval 冒烟"
@@ -1167,12 +1167,12 @@ cases:
       - "判据 1·**身份卡读服务端**：工号 + 姓名来自 `fetchCurrentWorker()`（服务端工人 session，页头显示的正是「这笔活会记到谁头上」= 计件工资凭证）；服务端读不到（session 失效）⇒ 回落成「未登录工人身份」并清本机工人态，**不**静默保留上一个人的名字。红证（实跑）：把身份卡改读 `getCachedWorker()`（不调服务端）⇒ 1 failed"
       - "判据 2·**工人功能入口各自跳对路由 + 扫码报工入口已移除**：拍照入库 → `INBOUND_PAGE_ROUTE`、补打入库标签 → `REPRINT_PAGE_ROUTE`、拍照发货 → `SHIPMENT_PAGE_ROUTE`、待出库单 → `SHIPMENT_ORDERS_PAGE_ROUTE`、返工记录 → `REWORK_PAGE_ROUTE`、**我的计件 → `PIECEWORK_PAGE_ROUTE`**（真值全在 frontend/bmini-app/src/utils/inbound/gaps.ts，页面不写第二份字面量；我的计件这条是 issue #7934 从**报工详情页**页头搬到本页的，worker-h5 侧同步反向钉住「报工页不得再渲染它」）。🔴 2026-10-27（issue #7920，用户逐字「把工人菜单页面的扫码报工菜单移除掉，直接用其他 app 的扫一扫功能替代」）：**该入口已删除**，并**反向钉住**「本页的 `Taro.navigateTo` 里不许再出现 `/pages/worker/report/index`」（报工页只由外部扫码 302 → 启动器 `redirectTo` 到达）。红证（实跑）：把「扫码报工」卡加回去 / 或把返工记录入口摘掉 ⇒ frontend/bmini-app/tests/worker-home-page.test.tsx 对应断言 red"
       - "判据 6·**待处理红色数字**（issue #7921）：待出库单 / 返工记录两条入口标题上显示服务端列表行数（`GET /api/worker/shipment/orders` 的 `items`、`GET /api/worker/production/rework-orders` 的 `orders`）；**只在这条入口可见时才请求**；`>0` 才显示、`0` 与读失败都**不显示**（读失败绝不回落成 0 —— 那是在替服务端断言「没有待处理的活」）。红证（实跑）：把读失败的 `null` 改成 0 ⇒ 徽标出现 ⇒ 断言 red"
-      - "判据 7·**返工记录页**（issue #7921，新页 pages/worker/rework/index）：数据 = `GET /api/worker/production/rework-orders`（与 H5 `/w/rework.html` 同一端点，端侧只渲染）；五态互斥 —— 读取中 / 读不到（可重试）/ 401（去登录）/ **403（工人档案没开「返工记录」页 ⇒ 可行动提示，不冒充「没有返工」）** / 读到了（空态或列表）。判据 = frontend/bmini-app/tests/worker-rework-page.test.tsx。红证（实跑）：把 403 归到 error / 把 `rework_count` 缺值补 0 ⇒ 对应断言 red"
+      - "判据 7·**返工记录页**（issue #7921，新页 pages/worker/rework/index）：数据 = `GET /api/worker/production/rework-orders`（与 H5 `/b/report/rework.html` 同一端点，端侧只渲染）；五态互斥 —— 读取中 / 读不到（可重试）/ 401（去登录）/ **403（工人档案没开「返工记录」页 ⇒ 可行动提示，不冒充「没有返工」）** / 读到了（空态或列表）。判据 = frontend/bmini-app/tests/worker-rework-page.test.tsx。红证（实跑）：把 403 归到 error / 把 `rework_count` 缺值补 0 ⇒ 对应断言 red"
       - "判据 3·🔴 **不出现任何商家面入口**：问黄金策 / 数据 / 坐席 / 我的 四个 tabBar 文案与管理面 4 项（标签取自 frontend/bmini-app/src/utils/adminPermission.ts 的 `ADMIN_SURFACES`）一个都不渲染 —— 工人零商家权限（`/api/admin/**` 拒绝集合含 `worker`），点了只会 403/空页。红证（实跑）：往页面混入一行「问黄金策」⇒ 1 failed"
       - "判据 4·**退出工人身份**：`workerLogout()`（服务端留 `end_reason=logout` 痕）+ `clearWorkerSession()` 清本机 ⇒ `redirectTo` 登录页的工人入口（共用 PAD 场景：下一个人接着用；只清本机会让下一个人记到上一个人头上）"
       - "判据 5·**新页必须在册**：`WORKER_HOME_ROUTE` / `REWORK_PAGE_ROUTE` / `PIECEWORK_PAGE_ROUTE` 逐字出现在 frontend/bmini-app/src/app.config.ts 的 pages 里（没登记 = 死链），并登记进 frontend/bmini-app/src/utils/pageEntries.ts 的入口台账（「登记了没人指向也红 / 没登记即红」）。🔴 2026-10-27 台账**缩表**：报工页的发射方由两条（端内点击 + 扫码落地）降为**一条**（扫码落地，`src/app.tsx`）—— 入口台账只许缩短。证据：frontend/bmini-app/tests/page-entry-reachability.test.ts + frontend/bmini-app/tests/report-landing.test.ts（B4）"
     skip_reason: "[backend-contract] 确定性页面链路判据（jest: frontend/bmini-app/tests/worker-home-page.test.tsx + tests/page-entry-reachability.test.ts），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-10-27 改钉（issue #7920 / #7921，用户同日逐字「把工人菜单页面的扫码报工菜单移除掉，直接用其他 app 的扫一扫功能替代」+「直接在列表上显示红色数字，方便在菜单上看到有待处理的单子」+「这两菜单要能在工人档案上设置菜单权限」）：① **「扫码报工」入口删除**（扫码由微信 / 手机相机扫纸上的码承担 ⇒ 服务端 302 → `/b/?t=` → 启动器 redirectTo 报工页），本页反向钉住「不再发射报工页」；② 新增「返工记录」入口（显隐键 = 工人档案的 `rework`，后端 `WorkerPages.optionalPages()` 早已下发，商家后台勾了才显示）+ 新页 pages/worker/rework/index（消费 `GET /api/worker/production/rework-orders`，403 = 档案没开该页 ⇒ 可行动提示）；③ 待出库单 / 返工记录两条入口加**红色待处理数**（服务端列表行数，>0 才显示、读失败不冒充 0）；④ `title` / `user_inputs` 同步改钉（旧文写的「四件功能：扫码报工 / …」已是用户裁掉的菜单，留着就是描述一个不存在的入口 —— 本用例 2026-10-14 已有同款破例先例）；判据 1 / 3 / 4 一字未动。 ｜ 2026-10-27（issue #7934）：本页**新增「我的计件」行卡**（显隐键 = 工人档案的 `piecework`，后端 `WorkerPages` 闭词表里本来就有；入口从**报工详情页**页头搬来，用户逐字「我的计件和发货…为什么做到报工详情页面？应该都作为工人菜单页面上的菜单」）⇒ 判据 2 / 5 与 `title` / `user_inputs` 同批改钉，行为面与显隐面判据 = worker-home-page / worker-home-menu（只开 `piecework` ⇒ 只多这一条），页面自身口径见 BM-054。判据 1 / 3 / 4 / 6 / 7 一字未动。 ｜ 2026-11-04（issue #8632，用户逐字「发货标签和待发货单应该做成一个菜单」）：**「发货标签」入口删除**（它打开的 /w/shipment.html 与本页是同一件事的两个壳：同一端点、同一份纸面，而本页每行早就能打这张纸）⇒ `shipment` 键只发射「拍照发货」一条；同时「待发货单」改名**待出库单**（行内「发货联」→「出库单」、纸面抬头 →「成品出库单」）。判据 2 的入口名与判据 6 的标题同步改钉，另加反向断言「queryByText(发货标签) 为空」。 ｜ 2026-10-07 新增（issue #6467 切片 1）：工人身份此前**没有落点** —— 登录后只能落商家 tabBar（问黄金策/数据/坐席/我的），而工人零商家权限 ⇒ 看见商家菜单只会 403/空页；且 `Taro.switchTab` 只能落 tabBar 页 ⇒ 工人登录成功只能 redirectTo 一个非 tabBar 的工人页。本页 = 工人面收口（身份卡 + 工人功能 + 退出）。 ｜ 2026-10-12 扩面（issue #6761）：**三件 → 四件** —— 补第 4 条「拍照发货」（`SHIPMENT_PAGE_ROUTE`，#5648 的 UI 面收口，页面行为见 BM-050）；判据 1/3/4/5 一字未动。"
+    merge_log: "2026-10-27 改钉（issue #7920 / #7921，用户同日逐字「把工人菜单页面的扫码报工菜单移除掉，直接用其他 app 的扫一扫功能替代」+「直接在列表上显示红色数字，方便在菜单上看到有待处理的单子」+「这两菜单要能在工人档案上设置菜单权限」）：① **「扫码报工」入口删除**（扫码由微信 / 手机相机扫纸上的码承担 ⇒ 服务端 302 → `/b/?t=` → 启动器 redirectTo 报工页），本页反向钉住「不再发射报工页」；② 新增「返工记录」入口（显隐键 = 工人档案的 `rework`，后端 `WorkerPages.optionalPages()` 早已下发，商家后台勾了才显示）+ 新页 pages/worker/rework/index（消费 `GET /api/worker/production/rework-orders`，403 = 档案没开该页 ⇒ 可行动提示）；③ 待出库单 / 返工记录两条入口加**红色待处理数**（服务端列表行数，>0 才显示、读失败不冒充 0）；④ `title` / `user_inputs` 同步改钉（旧文写的「四件功能：扫码报工 / …」已是用户裁掉的菜单，留着就是描述一个不存在的入口 —— 本用例 2026-10-14 已有同款破例先例）；判据 1 / 3 / 4 一字未动。 ｜ 2026-10-27（issue #7934）：本页**新增「我的计件」行卡**（显隐键 = 工人档案的 `piecework`，后端 `WorkerPages` 闭词表里本来就有；入口从**报工详情页**页头搬来，用户逐字「我的计件和发货…为什么做到报工详情页面？应该都作为工人菜单页面上的菜单」）⇒ 判据 2 / 5 与 `title` / `user_inputs` 同批改钉，行为面与显隐面判据 = worker-home-page / worker-home-menu（只开 `piecework` ⇒ 只多这一条），页面自身口径见 BM-054。判据 1 / 3 / 4 / 6 / 7 一字未动。 ｜ 2026-11-04（issue #8632，用户逐字「发货标签和待发货单应该做成一个菜单」）：**「发货标签」入口删除**（它打开的 /b/report/shipment.html 与本页是同一件事的两个壳：同一端点、同一份纸面，而本页每行早就能打这张纸）⇒ `shipment` 键只发射「拍照发货」一条；同时「待发货单」改名**待出库单**（行内「发货联」→「出库单」、纸面抬头 →「成品出库单」）。判据 2 的入口名与判据 6 的标题同步改钉，另加反向断言「queryByText(发货标签) 为空」。 ｜ 2026-10-07 新增（issue #6467 切片 1）：工人身份此前**没有落点** —— 登录后只能落商家 tabBar（问黄金策/数据/坐席/我的），而工人零商家权限 ⇒ 看见商家菜单只会 403/空页；且 `Taro.switchTab` 只能落 tabBar 页 ⇒ 工人登录成功只能 redirectTo 一个非 tabBar 的工人页。本页 = 工人面收口（身份卡 + 工人功能 + 退出）。 ｜ 2026-10-12 扩面（issue #6761）：**三件 → 四件** —— 补第 4 条「拍照发货」（`SHIPMENT_PAGE_ROUTE`，#5648 的 UI 面收口，页面行为见 BM-050）；判据 1/3/4/5 一字未动。"
     traces:
       tests:
         - "frontend/bmini-app/tests/worker-home-page.test.tsx"
@@ -1185,7 +1185,7 @@ cases:
 
   # 🔴 **退役（2026-10-14，issue #6868 实现包 D1）**：本用例原钉「**小程序报工页**在无工人身份时
   # 不渲染工人写入口 + 渲染去登录引导」。该页已整页删除 ⇒ 断言对象不存在；且「**商家身份与工人身份
-  # 共用同一个报工页**」这个形态在唯一实现（H5 `/w/`）上**不存在**（H5 只有工人身份：无 session ⇒
+  # 共用同一个报工页**」这个形态在唯一实现（H5 `/b/report/`）上**不存在**（H5 只有工人身份：无 session ⇒
   # 只渲染登录表单）⇒ 既非「改钉后逐条仍成立」，也不保留空壳。同一份「无工人身份 ⇒ 不给写入口」的
   # 口径由**保留的工人面**承担：`frontend/bmini-app/tests/worker-surface-ledger.test.ts`（类级台账，
   # 台账只许缩短）+ 各页实例判据；承接用例 = **PG-018**（同一条报工链的 H5 面）。
@@ -1290,7 +1290,7 @@ cases:
   # `frontend/bmini-app/tests/production-ship-endpoint-by-identity.test.ts` 一并退场 ⇒ 用例无对象、无通道。
   # 「工人发货必须走工人端点」这条真值**仍在**，承载面 = **工人拍照发货页**
   # （`frontend/bmini-app/src/pages/worker/shipment/index.tsx`，走 `/api/worker/shipment/**`）⇒ 承接用例 = **BM-050**
-  # （+ `frontend/worker-h5/src/shipment.mjs` 的纯逻辑判据）。
+  # （+ `frontend/bmini-app/report-h5/src/shipment.mjs` 的纯逻辑判据）。
 
   - id: BM-040
     legacy_id: ""
@@ -1485,9 +1485,9 @@ cases:
       - "判据 1·**租户解析优先级唯一实现点**（backend/admin-api/src/main/java/com/migao/admin/worker/WorkerTenantResolver.java）：域名/网关头 → body `enterpriseCode` → `工号@企业编码` → 兼容期 body `tenantId`（打 WARN）→ 四档都没有 ⇒ 422 可行动文案「无法识别租户：请填写企业编码（向商家索取，例如 migao）」。证据：backend/admin-api/src/test/java/com/migao/admin/controller/WorkerAuthControllerTest.java"
       - "判据 2·🔴 **反枚举与员工登录 #5485 同口径**：企业编码的存在性/可解析性有问题 ⇒ 与「工号不存在 / PIN 错」**同一个 401 同一文案**（`WorkerSessionService.AUTH_FAILED_MESSAGE` = 「工号或 PIN 不正确」），不得泄露企业是否存在；只有「完全没提供任何租户来源」才是 422。证据：backend/admin-api/src/test/java/com/migao/admin/controller/WorkerAuthControllerTest.java"
       - "判据 3·**工号原样、企业编码规整**：切分按最后一个 `@`、右侧走 `LoginIdentifiers` 的企业编码口径、左侧**不转小写**（`CY-1001@migao` ⇒ 传给服务层的工号逐字是 `CY-1001`）—— 工号无字符集约束且服务端按大小写敏感等值匹配，故**不得**整体复用 `LoginIdentifiers.split`（它按员工用户名正则校验并小写化）。证据：backend/admin-api/src/test/java/com/migao/admin/controller/WorkerAuthControllerTest.java"
-      - "判据 4·**前端请求体与租户解耦**（类级守卫）：frontend/bmini-app/src 与 frontend/worker-h5/src 的工人登录/切换请求体**不含** `tenantId`、`DEFAULT_TENANT_ID` 不出现在工人登录链路的文件里、且请求体**含** `enterpriseCode`。证据：frontend/bmini-app/tests/worker-login-tenant-source-guard.test.ts + frontend/worker-h5/tests/worker-h5-login-tenant-source-guard.test.mjs"
+      - "判据 4·**前端请求体与租户解耦**（类级守卫）：frontend/bmini-app/src 与 frontend/bmini-app/report-h5/src 的工人登录/切换请求体**不含** `tenantId`、`DEFAULT_TENANT_ID` 不出现在工人登录链路的文件里、且请求体**含** `enterpriseCode`。证据：frontend/bmini-app/tests/worker-login-tenant-source-guard.test.ts + frontend/bmini-app/report-h5/tests/worker-h5-login-tenant-source-guard.test.mjs"
       - "判据 5·**印刷品红线未动**：短链 `/s/{短码}` 的路径段与短码口径一字未改，302 的 `Location` 在既有 `&tenant_id=` 之后**追加** `&tenant_code=<企业编码>`（旧包继续可用；企业编码查不到就不带该参数）。证据：backend/admin-api/src/test/java/com/migao/admin/controller/WorkerShortLinkControllerTest.java"
-      - "判据 6·**工人端 H5 从 URL 取企业编码**：`?tenant_code=` 形态合法则**预填**登录表单（仍是可编辑输入框），不合法/缺失 ⇒ null。证据：frontend/worker-h5/tests/worker-h5-scan-input.test.mjs"
+      - "判据 6·**工人端 H5 从 URL 取企业编码**：`?tenant_code=` 形态合法则**预填**登录表单（仍是可编辑输入框），不合法/缺失 ⇒ null。证据：frontend/bmini-app/report-h5/tests/worker-h5-scan-input.test.mjs"
     skip_reason: "[backend-contract] 确定性前后端判据（Java 单测 + jest + node --test 源码守卫），非 LLM 行为，不进入 agent-eval 冒烟"
     merge_log: "2026-10-08 新增（issue #6564）：生产（阿里云 SWAS，租户 25 = 企业编码 migao）工人 cy-1001 在 B 端 H5 输正确 PIN 恒 401 —— 前端 `workerLogin` 默认发 `tenantId = DEFAULT_TENANT_ID = 1`，而 `/b/` 无租户子域/网关头 ⇒ 服务端按 body 租户 1 注入租户谓词 ⇒ 查不到租户 25 的工人行。修法 = 口径 B「工号 + 企业编码，租户只由服务端解析」；短链 302 追加 `tenant_code` 供工人端 H5 预填；兼容期仍接受 body `tenantId`（打 WARN）。"
     traces:
@@ -1496,8 +1496,8 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/controller/WorkerShortLinkControllerTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/WorkerShortLinkServiceTest.java"
         - "frontend/bmini-app/tests/worker-login-tenant-source-guard.test.ts"
-        - "frontend/worker-h5/tests/worker-h5-login-tenant-source-guard.test.mjs"
-        - "frontend/worker-h5/tests/worker-h5-scan-input.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-login-tenant-source-guard.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-scan-input.test.mjs"
       ci:
         - pr-check.yml
         - bmini-app.yml
@@ -1684,7 +1684,7 @@ cases:
     truths_ref:
       - frontend-fix.no-api-change
     user_inputs:
-      - "工人（工号 + PIN 登录后）在工人工作台点第 4 条「拍照发货」：拍订单行 / 商品标签 → 识别出订单号等候选 → 逐格核对（没认出来的格子是**空的**，并说清要手输）→ 用单号定位订单 → 填实发数量 / 单位 / 运单号 → 生成发货单 → 看到「实发多少」（米 / 套 / 卷 + 经手人 + 照片张数）"
+      - "工人（工号 + PIN 登录后）在工人工作台点第 4 条「拍照发货」：拍成品出库单 + 物流面单 → 识别订单号 / 货运单号（没认出来的格子是**空的**，并说清要手输）→ 用单号定位订单（自动带出订单的收货人 / 电话 / 地址 / 物流类型 / 物流公司 / 已有货运单号，界面可改）→ 填实发数量 / 单位 → 生成发货单 → 看到「实发多少」（米 / 套 / 卷 + 经手人 + 照片张数）"
     expectations:
       - tool: direct_reply
     data_checks:
@@ -1692,12 +1692,12 @@ cases:
       - "判据 2·🔴 **不预填**（#5648 已落码的既有判据，一格未放松）：识别回执里 `value` 为 null / 空串的格子 ⇒ 输入框**留空**（**不是** 0、不是猜测值），并逐格列出「这一格要手输」（键 + 中文名 + 为什么）。红证（实跑过）：把 frontend/bmini-app/src/utils/inbound/shipment.ts 的 `prefillFromRecognition` 里 null 折成 `'0'` ⇒ frontend/bmini-app/tests/worker-shipment-service.test.ts 的「null / 空串 ⇒ 空串」1 failed + frontend/bmini-app/tests/worker-shipment-page.test.tsx 的判据 P3 1 failed（`Expected: \"\" Received: \"0\"`）。证据：frontend/bmini-app/tests/worker-shipment-page.test.tsx + frontend/bmini-app/tests/worker-shipment-service.test.ts"
       - "判据 3·🔴 **请求体白名单**：`worker_id` / `worker_name` **一个字节都不进**发货 body（身份只由 `X-Worker-Session-Id` 解 —— 发货留痕是**责任凭证**）；白名单是**构造式**的（混入的额外键进不了 body）。红证（实跑过）：往 `buildShipBody` 里加一行 `worker_id: ...` ⇒ frontend/bmini-app/tests/worker-shipment-service.test.ts 的「请求体白名单」1 failed（Key 集合多出 `worker_id`）。证据：frontend/bmini-app/tests/worker-shipment-service.test.ts"
       - "判据 4·🔴 **幂等键 `X-Client-Request-Id` 重试复用同一把**（超时重发不许重复发货）：一次发货动作生成一把、重试**不换键**（页面在 ref 里持有）。红证（实跑过）：把页面里的键改成每次提交新生成（`newShipmentRequestId()` 移进 `onSubmit` 内）⇒ frontend/bmini-app/tests/worker-shipment-page.test.tsx 的判据 P5「重试复用同一把幂等键」1 failed。证据：同判据 3 + frontend/bmini-app/tests/worker-shipment-page.test.tsx"
-      - "判据 5·**端点与字段面照后端逐字同名（零后端改动）**：`/api/worker/shipment/recognize`（body 只有 `images`，**不落库、不提交**）/ `/api/worker/shipment/orders/{orderId}/ship` / `/api/worker/shipment/orders/{orderId}`；识别字段面 = `order_no / product_name / quantity / width / height`（= 后端 `backend/ai-agent-service/app/vision/targets.py` 的 shipment target）。🔴 **定位订单不新造端点**：识别出的单号直接当 token 走既有读面 `GET /api/worker/production/scan?token=` 拿 `order_id`。证据：frontend/bmini-app/tests/worker-shipment-service.test.ts（S1）+ frontend/bmini-app/tests/worker-shipment-page.test.tsx（P4）"
+      - "判据 5·**端点与字段面照后端逐字同名（零后端改动）**：`/api/worker/shipment/recognize`（body 只有 `images`，**不落库、不提交**）/ `/api/worker/shipment/orders/{orderId}/ship` / `/api/worker/shipment/orders/{orderId}`；识别字段面 = `order_no / tracking_no`（= 后端 `backend/ai-agent-service/app/vision/targets.py` 的 shipment target；2026-12-18 issue #10104 按「成品出库单 + 物流面单」真实现场收窄）；定位订单后读面带出收货 / 物流类型 / 物流公司 / 已有货运单号并预填为可编辑表单（缺值提示手输，不编造）。🔴 **定位订单不新造端点**：识别出的单号直接当 token 走既有读面 `GET /api/worker/production/scan?token=` 拿 `order_id`。证据：frontend/bmini-app/tests/worker-shipment-service.test.ts（S1）+ frontend/bmini-app/tests/worker-shipment-page.test.tsx（P4）"
       - "判据 6·**实发读面说人话**：单位 / 套 / 卷三样来自服务端 `shipped_totals`；`set_count` / `roll_count` 为 null（这一维不适用）⇒ **不印 0**（三样都空 ⇒ 「—」）；读面没有发货单 ⇒ **不渲染空壳**面板。红证（实跑过）：把 `formatShippedTotals` 里的 null 折成 0 并照印 ⇒ frontend/bmini-app/tests/worker-shipment-service.test.ts 的「全空 ⇒ —」1 failed（收到 `0套 / 0卷`）。证据：同判据 3"
       - "判据 7·**身份分流**：无工人 session ⇒ 只渲染引导（「请先用工号 + PIN 登录工人身份，再拍照发货」）+ 指向登录页工人入口的按钮，**一个发货写入口都不渲染**（商家设备点了只会 401）。红证（实跑过）：把页面的 `if (!workerReady)` 分支删掉 ⇒ frontend/bmini-app/tests/worker-shipment-page.test.tsx 的判据 P1 1 failed（`shipment-pick` 仍取得到）。证据：同判据 3"
       - "判据 8·**复用既有通道，不新造第二条链**：照片上传走既有 `POST /api/worker/inbound/upload`（`uploadInboundPhoto`，multipart）；识别只走 vision 的 `shipment` target（端侧**没有** target 参数 ⇒ 工人面开不出 product / order 识别入口）。证据：frontend/bmini-app/tests/worker-shipment-page.test.tsx（P2）"
     skip_reason: "[backend-contract] 确定性前端判据（jest: frontend/bmini-app/tests/worker-shipment-page.test.tsx + frontend/bmini-app/tests/worker-shipment-service.test.ts），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-10-12 新增（issue #6761）：用户 2026-10-12 逐字「缺少了拍照生成发货单的菜单&功能」⇒ 落点裁定 = bmini 的工人工作台。现场是 #5648 的**半成品**（`gh pr view 5664` §9 逐字：页面装配未做）——后端 `/api/worker/shipment/**` 与纯逻辑早已就绪且可用，缺的只是入口。本单**零后端改动**：工作台补第 4 条入口 + 新页（拍照 → 识别 → 核对 → 定位订单 → 发货 → 实发读面）。**未做 / 边界（照实登记）**：① 识别只认得出一个总数、**不是**订单行的实发明细 ⇒ 实发明细由工人填一行（不按部位分行，也不从「应做数量」冒充实发 —— 与报工页 `workerShipItems` 那条口径的差别登记在此）；② `shipped` 之后**无回退**、商家侧无撤销打包入口（#5648 的既有**有意**口径，本单不扩面）；③ 订单可发货状态（confirmed / producing / packed）由**服务端**把关，端侧不重复判（不可发货时原样上屏服务端文案）；④ 本单不含真机 / 线上几何读数（无新增几何判据）。"
+    merge_log: "2026-10-12 新增（issue #6761）：用户 2026-10-12 逐字「缺少了拍照生成发货单的菜单&功能」⇒ 落点裁定 = bmini 的工人工作台。现场是 #5648 的**半成品**（`gh pr view 5664` §9 逐字：页面装配未做）——后端 `/api/worker/shipment/**` 与纯逻辑早已就绪且可用，缺的只是入口。本单**零后端改动**：工作台补第 4 条入口 + 新页（拍照 → 识别 → 核对 → 定位订单 → 发货 → 实发读面）。**未做 / 边界（照实登记）**：① 识别只认得出一个总数、**不是**订单行的实发明细 ⇒ 实发明细由工人填一行（不按部位分行，也不从「应做数量」冒充实发 —— 与报工页 `workerShipItems` 那条口径的差别登记在此）；② `shipped` 之后**无回退**、商家侧无撤销打包入口（#5648 的既有**有意**口径，本单不扩面）；③ 订单可发货状态（confirmed / producing / packed）由**服务端**把关，端侧不重复判（不可发货时原样上屏服务端文案）；④ 本单不含真机 / 线上几何读数（无新增几何判据）。 ｜ 2026-12-18（issue #10104）：用户实拍成品出库单 + 物流面单后反馈「识别后的效果完全不可用」——原识别面要商品名称 / 数量 / 宽 / 高（两张纸上不存在）且定位后只显示内部 order_id。现在识别只认订单号 / 货运单号；读面（与商家面共用 readShipment）追加订单收货与物流字段；页面定位后展示订单信息并预填可编辑；货运单号缺失提示手输。"
     traces:
       tests:
         - "frontend/bmini-app/tests/worker-shipment-page.test.tsx"
@@ -1746,7 +1746,7 @@ cases:
 
   - id: BM-052
     legacy_id: ""
-    title: "供应商侧布料标签拍照入库 - 型号 2659-4 归一后命中货号 2659-04 + 门幅没印按行业标准 2.8 + 逐格结果上屏 + 只读货号搜索"
+    title: "供应商侧布料标签拍照入库 - 型号 2659-4 归一后命中货号 2659-04 + 门幅没印按行业标准 2.8 + 已选货号按货号/颜色/门幅展示并可手动更换 + 只读货号搜索"
     domains:
       - bmini
       - inbound
@@ -1761,7 +1761,7 @@ cases:
       - inbound-order-flow.worker-recognize-decoding-first
       - inbound-order-flow.worker-narrow-surface
     user_inputs:
-      - "工人拍一张供应商侧布料标签（型号：雪尼尔2659-4绵绵奶咖、52.4 米，**没有印门幅**）：页面先逐格显示系统读到的内容（型号 / 货号 / 品名 / 色号 / 门幅 / 米数，没认出来的那格明说要自己填），再说明「标签未印门幅，按行业标准 2.8 米」并预选出 2659-04-28；若标签印了门幅（3.2）则命中 2659-04-32；工人的出口除了核对还有只读的按货号 / 色名搜索"
+      - "工人拍一张供应商侧布料标签（型号：雪尼尔2659-4绵绵奶咖、52.4 米，**没有印门幅**）：确认页不展示逐格推导文字，只把已选货号按「货号 / 颜色 / 门幅」展示（商品货号 products.sku_code，例：货号 2659 · 颜色 绵绵奶咖 · 门幅 2.8；不拿规格编码 2659-04-28 当货号）并预选；若标签印了门幅（3.2）则命中 2659-04-32；无论是唯一命中、多命中还是零命中，工人都能点「换一个货号 / 搜索已有货号」按货号或色名搜索并改选（搜索只查不改，选中后才入库）"
     expectations:
       - tool: direct_reply
     data_checks:
@@ -1770,13 +1770,13 @@ cases:
       - "判据 3·**归一化是纯函数且不跨色号猜**：全角 / 分隔符（— · *）/ NO. 前缀 / 空白都归一到 2659-04；型号 2659-05 不得吃进 2659-04 的货号；型号只到 2659 时不去猜更细的 2659-04（商品侧更细 = 标签没说的信息，不补）。证据：同上（normalizationCollapsesEverySupplierSpelling / modelKeyDoesNotBleedAcrossColourNumbers）"
       - "判据 4·**红线不动**：三个键全对不上 ⇒ 空匹配 + requiresManualEntry + products/product_skus 的 insert 零调用、库存零变更（不建品、不猜）；型号命中但色名一条不中 ⇒ 回该型号下的全部货号（交工人选），不是零命中。证据：同上（nothingMatchesStillRefusesToCreateAnything / modelHitWithoutColorHitStillReturnsTheModelCandidates）"
       - "判据 5·**类级元守卫**：工人入库匹配面不得再出现「按商品名 / 色号精确相等匹配」（`.eq(Product::getName` / `.eq(ProductSku::getColorName`），且两条降级腿（sku_code 前缀 / color_name 包含）必须都在。红证（实跑过）：把其中任一句写回 backend/admin-api/src/main/java/com/migao/admin/service/WorkerInboundService.java ⇒ backend/admin-api/src/test/java/com/migao/admin/controller/WorkerInboundSurfaceGuardTest.java 判红。证据：同判据 5 的类"
-      - "判据 6·**零命中不再是无路可走（端侧）**：页面把服务端 fields 逐格上屏（空值那格写「没认出来（请自己填）」），并给只读的按货号 / 色名搜索入口 —— 搜到后点选即成为待入库货号，且搜索期间建单 / 过账零调用。issue #7892 起这个入口是**边输边出候选的下拉框**（满 2 字停手约 300ms 自动查，点一条即选中并收起；不足 2 字零请求 + 说明还差几个字），且旧查询的响应不得覆盖新查询的候选（先搜 26 慢、后搜 2659 快 ⇒ 面板只留 2659）。红证（实跑过）：页面不读 fields ⇒ inbound-field-* 一个都取不到；删掉搜索区 ⇒ inbound-sku-search 取不到、已选货号恒为「（未选）」；退回「输入 + 点按钮」⇒ 输入 2 字后取不到 inbound-sku-suggest（红）；去掉乱序守卫 ⇒ 慢响应把候选顶成 26 那批（红）。证据：frontend/bmini-app/tests/worker-inbound-page.test.tsx 的 C10 / C11 / C17 / C18 ＋ frontend/bmini-app/tests/inbound-sku-suggest.test.ts 的 C1~C6"
+      - "判据 6·**零命中不再是无路可走 + 任意命中都可手动换货号（端侧，issue #10096 改判）**：确认页不摆服务端 fields 逐格列表与推导长句（操作员不需要看）；已选货号卡片按「货号（商品货号 products.sku_code）/ 颜色 / 门幅」展示（服务端 WorkerInboundSkuMatch 补 productCode；缺的字段写未填）；唯一命中 / 多命中 / 零命中都提供「换一个货号 / 搜索已有货号」入口，按货号 / 色名搜索（只查不改，选中后才入库）并改选，提交用改选后的 skuId；搜索期间建单 / 过账零调用。issue #7892 起搜索是**边输边出候选的下拉框**（满 2 字停手约 300ms 自动查，点一条即选中并收起；不足 2 字零请求 + 说明还差几个字），且旧查询的响应不得覆盖新查询的候选（先搜 26 慢、后搜 2659 快 ⇒ 面板只留 2659）。红证（实跑过）：把逐格列表 / 推导长句加回页面 ⇒ inbound-recognized-fields / inbound-door-width-assumed 取得到（红）；删掉搜索区 ⇒ inbound-sku-search 取不到；只有零命中才给搜索入口 ⇒ 唯一命中时 inbound-sku-change 取不到 / 改选不生效（红）；退回「输入 + 点按钮」⇒ 输入 2 字后取不到 inbound-sku-suggest（红）；去掉乱序守卫 ⇒ 慢响应把候选顶成 26 那批（红）。证据：frontend/bmini-app/tests/worker-inbound-page.test.tsx 的 C10 / C11 / C12 / C17 / C18 / C19 ＋ frontend/bmini-app/tests/inbound-sku-gate.test.ts ＋ frontend/bmini-app/tests/inbound-sku-suggest.test.ts 的 C1~C6"
       - "判据 7·**只读搜索端点两侧一致**：GET /api/worker/inbound/skus 在后端存在、端侧有常量且方法对得上（端侧 7 个端点全登记）。红证：端侧漏登记 ⇒ frontend/bmini-app/tests/inbound-api-contract.test.ts 的 C2 反向判红；写成 POST ⇒ C3 判红。证据：同文件"
       - "判据 8·**门幅口径（来源：用户 2026-10-25 裁定）**：标签**没印门幅** ⇒ 取该商品 2.8 米那一档（唯一候选、预选，页面仍要工人勾「我确认」）；标签**写了 3.2** ⇒ 只取 3.2；标签写了库里**没有**的 3.5 ⇒ 零命中、**不回落** 2.8；该商品**没有 2.8 档** ⇒ 退回候选交工人选。归一：2.8 / 2.80 / 280 / 280cm 同一档。红证（实跑过）：把 selectByDoorWidth 里的默认门幅拿掉 ⇒ 默认门幅那两条用例当场红（命中数 1 → 2、doorWidthAssumed 恒 false）。证据：backend/admin-api/src/test/java/com/migao/admin/service/WorkerInboundServiceTest.java 的 DoorWidthRule 组"
       - "判据 9·**识别面只抄不推**：backend/ai-agent-service/app/vision/targets.py 的 inbound「门幅」格在图没印时必须留空（2.8 是匹配侧的业务默认值，不是图上的事实）。红证（实跑过）：在 extract_fields 里给门幅兜一个 2.8 ⇒ backend/ai-agent-service/tests/test_vision/test_targets_inbound.py 的 TestDoorWidth 判红。证据：同文件"
       - "判据 10·**默认值只在一处**：2.8 只出现在 WorkerInboundService.DEFAULT_DOOR_WIDTH（注释引用裁定），页面上的数字取服务端下发的 doorWidth。红证：页面写死 2.8 而服务端改值 ⇒ frontend/bmini-app/tests/worker-inbound-page.test.tsx 的 C12 断言数字对不上。证据：同文件"
     skip_reason: "[backend-contract] 确定性判据（pytest: backend/ai-agent-service/tests/test_vision/test_targets_inbound.py；maven: WorkerInboundServiceTest + WorkerInboundSurfaceGuardTest；jest: worker-inbound-page / inbound-api-contract），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-10-25 新增（issue #7759）：用户实测「商品有 sku 2659-04 绵绵奶咖，和图中的布料型号能对上，但拍照入库无法识别供应商侧的布料标签」。真因 = 匹配键用过内部商品名 + 色号且都是精确相等（供应商标签是它自己的型号命名空间），而图上唯一靠得住的 2659-4 没有任何字段可承载。修法：识别面补 model_no 一格、匹配面改「归一化 + 多级降级 + 仍绝不猜」、端侧补逐格结果上屏与只读货号搜索。**未做 / 边界**：供应商型号与内部货号的对应关系目前靠数据巧合（该商品货号恰好就是供应商型号），长远的「供应商货号对照表」不在本单；缸号仍只做「能识别 + 能预填」，不做校验。**追加（用户 2026-10-25 裁定，见 issue 评论）**：门幅按「标签没印 = 行业标准 2.8 米」处理（非标准门幅会印在标签上）—— 默认值只放服务端一处常量；标签写了库里没有的门幅 ⇒ 零命中、不回落；该商品没有 2.8 档 ⇒ 退回候选交工人选。 ｜ 2026-10-27 追加（issue #7892，用户逐字「手机端拍照入库如果未识别出商品&货号，要允许用户可以选择，通过输入模糊搜索下拉框来选中」）：端侧那个只读搜索从「输入 + 点按钮 + 整宽按钮列表」改成**边输边出候选的下拉框**（防抖 300ms / 最短 2 字不下发 / 旧响应不覆盖新查询 / 展示截断 ≤ 8 条要说清）；只读红线（不建品、不建单、不过账）与人工确认口径一字未动。**未做**：搜索面仍是货号 / 色名两条（不扩到商品名，服务端命中口径未动）。"
+    merge_log: "2026-10-25 新增（issue #7759）：用户实测「商品有 sku 2659-04 绵绵奶咖，和图中的布料型号能对上，但拍照入库无法识别供应商侧的布料标签」。真因 = 匹配键用过内部商品名 + 色号且都是精确相等（供应商标签是它自己的型号命名空间），而图上唯一靠得住的 2659-4 没有任何字段可承载。修法：识别面补 model_no 一格、匹配面改「归一化 + 多级降级 + 仍绝不猜」、端侧补逐格结果上屏与只读货号搜索。**未做 / 边界**：供应商型号与内部货号的对应关系目前靠数据巧合（该商品货号恰好就是供应商型号），长远的「供应商货号对照表」不在本单；缸号仍只做「能识别 + 能预填」，不做校验。**追加（用户 2026-10-25 裁定，见 issue 评论）**：门幅按「标签没印 = 行业标准 2.8 米」处理（非标准门幅会印在标签上）—— 默认值只放服务端一处常量；标签写了库里没有的门幅 ⇒ 零命中、不回落；该商品没有 2.8 档 ⇒ 退回候选交工人选。 ｜ 2026-10-27 追加（issue #7892，用户逐字「手机端拍照入库如果未识别出商品&货号，要允许用户可以选择，通过输入模糊搜索下拉框来选中」）：端侧那个只读搜索从「输入 + 点按钮 + 整宽按钮列表」改成**边输边出候选的下拉框**（防抖 300ms / 最短 2 字不下发 / 旧响应不覆盖新查询 / 展示截断 ≤ 8 条要说清）；只读红线（不建品、不建单、不过账）与人工确认口径一字未动。**未做**：搜索面仍是货号 / 色名两条（不扩到商品名，服务端命中口径未动）。 ｜ 2026-12-18（issue #10096，现场照片）：现场反馈「已选货号 2659-08-28 操作员看不懂、不知道对不对，要按货号/颜色/门幅展示并允许手动选择；上面的推导文字占太大空间，用户不需要看」。改法：确认页移除 fields 逐格列表与推导长句，已选货号改为「货号 / 颜色 / 门幅」卡片；唯一命中 / 多命中 / 零命中都可点「换一个货号」模糊搜索改选。判据：worker-inbound-page C10 / C12 / C19。"
     traces:
       tests:
         - "backend/ai-agent-service/tests/test_vision/test_targets_inbound.py"
@@ -1809,22 +1809,24 @@ cases:
       - tool: direct_reply
     data_checks:
       - "判据 9·🔴 **302 目标必须带 hash 路由**（issue #7889，2026-10-27 现场：第一次进报工页、**关闭后再扫地址栏对而页面渲染成商家首页**）：`Location` = `/b/?t=<token>&tenant_id=…&tenant_code=…#/pages/worker/report/index`（`/i/` 补打同理 `#/pages/worker/reprint/index?code=<短码>`）。理由 = 只给 search 段时 Taro 先起默认页再由启动器 `redirectTo` 补救，那一步与路由初始化**竞态**（缓存命中时必翻车）。判据 = WorkerShortLinkControllerTest / ProcessingOrderShortLinkControllerTest / InboundLabelShortLinkControllerTest 的 Location 逐字断言 + frontend/bmini-app/tests/report-landing.test.ts 的 B3c 漂移守卫（服务端 REPORT_ROUTE/LANDING_ROUTE ⇄ gaps.ts 逐字一致）。红证：把 hash 段删掉 ⇒ 三个 Java 类立红（实测 2 failures）+ B3c 红。"
-      - "判据 10·🔴 **整站五页都在 `/b/report/` 下、且页内无绝对 `/w/` 链接**（issue #7915，2026-10-27 用户逐字「所有 /w 页面都要迁移到 /b，统一成手机端/小程序」）：`deploy/scripts/bmini-h5-verify-served.sh` 的 ③b 段**逐页**断言 `/b/report/{index,machine,piecework,shipment,rework}.html` 各自与线上 `/w/<同名页>` **逐字节一致**；`frontend/worker-h5/tests/worker-h5-pages.test.mjs` 的类级守卫断言 `src/**.mjs` 里**不得**出现绝对 `/w/` 链接（LD 形态：从 `/b/report/` 点进机台/计件/发货/返工后地址栏仍留在 `/b`）。红证：模拟器新增 `no_report_rewrite` 形态（删掉 rewrite）⇒ 落点变成 bmini 产物 ⇒ 判红并指名；把任一绝对链接改回去 ⇒ 类级守卫红。"
-      - "判据 1·**302 目标逐字 = /b/report/?t=…**（issue #7906 终态：手机端只留 `/b` 命名空间；`/b/report/` 在 nginx 里 `rewrite ^/b/report/(.*)$ /w/$1 last;` **内部落到 `/w/`**（deploy/swas/nginx.conf），即 URL 在 `/b` 下、页面本体是经多轮现场测试的 worker-h5 **一字未改**）；历史：issue #7899 曾把落点直接改回 `/w/`（用户「仍然没有合并替代 /b 页面的扫码报工页面」⇒ 才有了这条 rewrite 层）（issue #7899，2026-10-27 15:16 用户逐字「需要用 /w 的页面替代 /b 的报工页面，/w 的页面是经过多轮测试过的」）：`GET /s/{短码}` 与 `GET /o/{短码}` 的 `Location` = `/w/?t=<token>&tenant_id=<id>&tenant_code=<code>`；拼装仍只有 `WorkerShortLinkService.reportPageLocation` 一份；未知短码 ⇒ 404、已撤销 ⇒ 410 一格未变。为什么回退：`/b/` 那页是 #7812 P2a 的 MVP（能力远少于 `/w/` 的报工 + 机台 + 计件 + 发货四页），且 SPA 落点依赖启动器补救跳转（#7889 的第二次扫码故障即源于此）⇒ 现场先用经多轮测试的静态多页 `/w/`；`/b/` 报工页保留为**小程序原生面**载体，切回只需改这一条常量。红证：把 `REPORT_PAGE_PATH` 改回 `/b/` ⇒ WorkerShortLinkControllerTest / ProcessingOrderShortLinkControllerTest / WorkerShortLinkServiceTest 的 Location 逐字断言红（实测过的同款命令见 #7879 的 PR）。"
-      - "判据 01·**302 目标逐字 = /b/?t=…**：`GET /s/{短码}` 与 `GET /o/{短码}` 的 `Location` = `/b/?t=<token>&tenant_id=<id>&tenant_code=<code>`（查询串口径一字未动，只换落地面），拼装仍只有 `WorkerShortLinkService.reportPageLocation` 一份；未知短码 ⇒ 404、已撤销 ⇒ 410 一格未变。红证（实跑过）：把 `REPORT_PAGE_PATH` 改回 `/w/` ⇒ WorkerShortLinkControllerTest / ProcessingOrderShortLinkControllerTest / SecurityConfigTest / WorkerShortLinkServiceTest 的逐字断言全红（读数见 issue #7879 的实现 PR）。证据：backend/admin-api/src/test/java/com/migao/admin/controller/WorkerShortLinkControllerTest.java + frontend/bmini-app/tests/report-landing.test.ts"
-      - "判据 2·**h5 启动器把 token 交给报工页，且与 `?code=` 支线不串道**：`/b/?t=<token>` ⇒ `Taro.redirectTo('/pages/worker/report/index?t=<token>')`；`/b/?code=<短码>` 仍走补打页（负控）；一个参数都没有 ⇒ 不动路由；两者同时出现 ⇒ 以 `t` 为准。红证（实跑过）：删掉 src/app.tsx 的 `t` 支线 ⇒ report-landing.test.ts 的 B1 判红（页面停在 chat/index，工人扫开纸上的码什么也没发生）。证据：frontend/bmini-app/tests/report-landing.test.ts"
+      - "判据 10·🔴 **整站五页都在 `/b/report/` 下、且页内无绝对 `/b/report/` 链接**（issue #7915，2026-10-27 用户逐字「所有 /w 页面都要迁移到 /b，统一成手机端/小程序」）：`deploy/scripts/bmini-h5-verify-served.sh` 的 ③b 段**逐页**断言 `/b/report/{index,machine,piecework,shipment,rework}.html` 各自与线上 `/b/report/<同名页>` **逐字节一致**；`frontend/bmini-app/report-h5/tests/worker-h5-pages.test.mjs` 的类级守卫断言 `src/**.mjs` 里**不得**出现绝对 `/b/report/` 链接（LD 形态：从 `/b/report/` 点进机台/计件/发货/返工后地址栏仍留在 `/b`）。红证：模拟器新增 `no_report_rewrite` 形态（删掉 rewrite）⇒ 落点变成 bmini 产物 ⇒ 判红并指名；把任一绝对链接改回去 ⇒ 类级守卫红。"
+      - "判据 1·**302 目标逐字 = /b/report/?t=…**（issue #7906 终态：手机端只留 `/b` 命名空间；`/b/report/` 在 nginx 里 `rewrite ^/b/report/(.*)$ /b/report/$1 last;` **内部落到 `/b/report/`**（deploy/swas/nginx.conf），即 URL 在 `/b` 下、页面本体是经多轮现场测试的 worker-h5 **一字未改**）；历史：issue #7899 曾把落点直接改回 `/b/report/`（用户「仍然没有合并替代 /b 页面的扫码报工页面」⇒ 才有了这条 rewrite 层）（issue #7899，2026-10-27 15:16 用户逐字「需要用 /w 的页面替代 /b 的报工页面，/w 的页面是经过多轮测试过的」）：`GET /s/{短码}` 与 `GET /o/{短码}` 的 `Location` = `/b/report/?t=<token>&tenant_id=<id>&tenant_code=<code>`；拼装仍只有 `WorkerShortLinkService.reportPageLocation` 一份；未知短码 ⇒ 404、已撤销 ⇒ 410 一格未变。为什么回退：`/b/` 那页是 #7812 P2a 的 MVP（能力远少于 `/b/report/` 的报工 + 机台 + 计件 + 发货四页），且 SPA 落点依赖启动器补救跳转（#7889 的第二次扫码故障即源于此）⇒ 现场先用经多轮测试的静态多页 `/b/report/`；`/b/` 报工页保留为**小程序原生面**载体，切回只需改这一条常量。红证：把 `REPORT_PAGE_PATH` 改回 `/b/` ⇒ WorkerShortLinkControllerTest / ProcessingOrderShortLinkControllerTest / WorkerShortLinkServiceTest 的 Location 逐字断言红（实测过的同款命令见 #7879 的 PR）。"
+      - "判据 01·**302 目标逐字 = /b/?t=…**：`GET /s/{短码}` 与 `GET /o/{短码}` 的 `Location` = `/b/?t=<token>&tenant_id=<id>&tenant_code=<code>`（查询串口径一字未动，只换落地面），拼装仍只有 `WorkerShortLinkService.reportPageLocation` 一份；未知短码 ⇒ 404、已撤销 ⇒ 410 一格未变。红证（实跑过）：把 `REPORT_PAGE_PATH` 改回 `/b/report/` ⇒ WorkerShortLinkControllerTest / ProcessingOrderShortLinkControllerTest / SecurityConfigTest / WorkerShortLinkServiceTest 的逐字断言全红（读数见 issue #7879 的实现 PR）。证据：backend/admin-api/src/test/java/com/migao/admin/controller/WorkerShortLinkControllerTest.java + frontend/bmini-app/tests/report-landing.test.ts"
+      - "判据 2·**h5 启动器把 token 交给报工页，且与 `?code=` 支线不串道**：`/b/?t=<token>` ⇒ **整页替换到** `/b/#/pages/worker/report/index?t=<token>`（issue #10078；不再用 Taro.redirectTo 首屏落地，真机实测它只改 hash 不换页）；`/b/?code=<短码>` 仍走补打页 hash 路由（负控）；一个参数都没有 ⇒ 不动路由；两者同时出现 ⇒ 以 `t` 为准；小程序分支继续走 `Taro.redirectTo`。红证（实跑过）：删掉 src/app.tsx 的 `t` 支线 ⇒ report-landing.test.ts 的 B1 判红（页面停在 chat/index，工人扫开纸上的码什么也没发生）。证据：frontend/bmini-app/tests/report-landing.test.ts + frontend/bmini-app/tests/inbound-landing-deeplink.test.tsx"
+      - "判据 11·**H5 首屏落地不得停在商家首页**（issue #10078，2026-12-18 真机：worker 账号扫水洗唛后 hash 已是报工页、DOM 仍是商家首页）：H5 在首帧绘制前用 `h5BootLandingRoute` + `replaceH5Landing` 整页替换到 hash 路由（`useLayoutEffect`，早于 Taro 路由初始化）；报工页/补打页/无参三条行为与小程序分支不变。红证：把 H5 改回只调 `Taro.redirectTo`（不整页替换）⇒ report-landing.test.ts B1/B2 与 inbound-landing-deeplink.test.tsx D5 判红。证据：frontend/bmini-app/src/utils/h5BootLanding.ts + frontend/bmini-app/src/app.tsx"
       - "判据 3·**商家首页不抢路由**：URL 上带 `?t=` 时 `src/pages/chat/index/index.tsx` 不排「未登录 ⇒ 600ms 去商家登录页」的定时器（与 `?code=` 同款守卫）。红证：去掉那道闸 ⇒ B3 行为面带码落地判红（工人被踢到商家登录页，且没有任何东西会报警）。证据：frontend/bmini-app/tests/report-landing.test.ts"
       - "判据 4·**报工页四条硬约束不因换落地面而放宽**：旧码（`granularity=order`）进选套态**绝不默认第 1 套**；`operation == null` ⇒ **不出报工按钮**；未登录 ⇒ 不出报工按钮且明说去哪登录；回执驱动下一屏（前端不猜）。红证（实跑过）：去掉「工序未确定不出现报工按钮」的判断 ⇒ worker-report-page.test.tsx 的 ② 判红。证据：frontend/bmini-app/tests/worker-report-page.test.tsx + frontend/bmini-app/tests/report-state.test.ts"
       - "判据 5·**入口可达（两条都要在册）**：报工页在 `src/app.config.ts` 的 pages 里，且入口台账有**两条**发射方（工人首页的「扫码报工」行卡 / h5 启动器的 `?t=` 深链）；未登记即红、登记了没人指向也红。证据：frontend/bmini-app/tests/page-entry-reachability.test.ts + frontend/bmini-app/tests/report-landing.test.ts 的 B4"
-      - "判据 6·**反向钉住（/w 不再是跳转生产者）**：`WorkerShortLinkService.REPORT_PAGE_PATH` == `/b/`，且 src/app.tsx / 工人首页 / 入口台账的**代码**里不再出现 `/w/`（兼容期只允许「静态面可直连」这一条历史陈述，写在注释里）。红证：把 REPORT_PAGE_PATH 换回 `/w/` ⇒ report-landing.test.ts 的 B4 判红 + Java 四个测试类红。证据：frontend/bmini-app/tests/report-landing.test.ts"
+      - "判据 6·**反向钉住（/w 不再是跳转生产者）**：`WorkerShortLinkService.REPORT_PAGE_PATH` == `/b/`，且 src/app.tsx / 工人首页 / 入口台账的**代码**里不再出现 `/b/report/`（兼容期只允许「静态面可直连」这一条历史陈述，写在注释里）。红证：把 REPORT_PAGE_PATH 换回 `/b/report/` ⇒ report-landing.test.ts 的 B4 判红 + Java 四个测试类红。证据：frontend/bmini-app/tests/report-landing.test.ts"
     skip_reason: "[backend-contract] 确定性判据（maven: WorkerShortLink* / ProcessingOrderShortLink* / SecurityConfigTest；jest: report-landing / worker-report-page / report-state / page-entry-reachability），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-10-27 新增（issue #7879；用户逐字「从加工单的二维码上扫码现在跳转的仍然是 /w 页面，这个页面为什么没有合并到 /b 页面？」「把跳转链接 /w 改成 /b，统一进手机端页面，不要再出现 /w 路径」）。改动 = ① `WorkerShortLinkService.REPORT_PAGE_PATH` 由 `/w/` 改 `/b/`（查询串口径一字未动 ⇒ 已印的码继续有效）；② bmini h5 启动器补 `?t=` 支线（`reportLandingUrl` → 报工页 `pages/worker/report/index`，该页 = #7812 P2a 已落地的报工面），与原 `?code=`（补打页）按参数名分流、不串道；③ 商家首页同款守卫不抢路由（带 `?t=` 时不让 600ms 定时器把人踢到商家登录页）；④ 入口台账补「扫码落地」一条（工人首页那条早在 #7812 就在册）。**边界（照实登记）**：`/w/` 静态面本期**保留可直连**（退役含 nginx / 发布腿 / worker-h5 判据，属 #7806 P3）；解析面照旧接受 `/w/?t=` 旧落地形态；小程序发版是人工环节（合并 ≠ 工人手机上是新版；`/b/` H5 腿自动发布）；真机验收（微信扫一扫 / 相册选码 / 弱网重试）需现场配合；记账口径一字不动（`done_at` / 计件单价固化 / 幂等键全在服务端）。"
+    merge_log: "2026-10-27 新增（issue #7879；用户逐字「从加工单的二维码上扫码现在跳转的仍然是 /w 页面，这个页面为什么没有合并到 /b 页面？」「把跳转链接 /w 改成 /b，统一进手机端页面，不要再出现 /w 路径」）。改动 = ① `WorkerShortLinkService.REPORT_PAGE_PATH` 由 `/b/report/` 改 `/b/`（查询串口径一字未动 ⇒ 已印的码继续有效）；② bmini h5 启动器补 `?t=` 支线（`reportLandingUrl` → 报工页 `pages/worker/report/index`，该页 = #7812 P2a 已落地的报工面），与原 `?code=`（补打页）按参数名分流、不串道；③ 商家首页同款守卫不抢路由（带 `?t=` 时不让 600ms 定时器把人踢到商家登录页）；④ 入口台账补「扫码落地」一条（工人首页那条早在 #7812 就在册）。**边界（照实登记）**：`/b/report/` 静态面本期**保留可直连**（退役含 nginx / 发布腿 / worker-h5 判据，属 #7806 P3）；解析面照旧接受 `/b/report/?t=` 旧落地形态；小程序发版是人工环节（合并 ≠ 工人手机上是新版；`/b/` H5 腿自动发布）；真机验收（微信扫一扫 / 相册选码 / 弱网重试）需现场配合；记账口径一字不动（`done_at` / 计件单价固化 / 幂等键全在服务端）。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/controller/WorkerShortLinkControllerTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/controller/ProcessingOrderShortLinkControllerTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/security/SecurityConfigTest.java"
         - "frontend/bmini-app/tests/report-landing.test.ts"
+        - "frontend/bmini-app/tests/inbound-landing-deeplink.test.tsx"
         - "frontend/bmini-app/tests/worker-report-page.test.tsx"
         - "frontend/bmini-app/tests/page-entry-reachability.test.ts"
       ci:
@@ -1833,7 +1835,7 @@ cases:
 
   - id: BM-054
     legacy_id: ""
-    title: "工人「我的计件」页（pages/worker/piecework/index）- 入口从报工详情页归位到工人菜单；金额只用服务端聚合（端侧不求和）、未定价显式列出且不计入合计、绝不印 0 元、只读"
+    title: "工人「我的计件」页（pages/worker/piecework/index）- 入口从报工详情页归位到工人菜单；金额只用服务端聚合（端侧不求和）、未定价显式列出且不计入合计、绝不印 0 元、只读；#10162 计件明细：今天/本月/上月，按天显示订单/工序/数量单位/工资并可进报工详情"
     domains:
       - bmini
       - worker
@@ -1847,26 +1849,30 @@ cases:
     truths_ref:
       - frontend-fix.no-api-change
     user_inputs:
-      - "工人从**工人菜单页**点「我的计件」：看到本月合计金额 + 件数 + 逐笔工序（本月，可切上月），只看到**自己的**计件；未定价的活显式列出「N 道未定价（未计入合计）」，不印 0 元；读不到时说「读取失败，请重试」（用户 2026-10-27 逐字「我的计件和发货…为什么做到报工详情页面？应该都作为工人菜单页面上的菜单」）"
+      - "工人从**工人菜单页**点「我的计件」：看到今天 / 本月 / 上月的计件明细（每笔订单号 + 客户 + 工序 + 数量 + 单位 + 工资，按天分组，可进报工详情），只看到**自己的**计件；未定价的活显式列出「N 道未定价（未计入合计）」，不印 0 元；读不到时说「读取失败，请重试」（用户 2026-10-27 逐字「我的计件和发货…为什么做到报工详情页面？应该都作为工人菜单页面上的菜单」；2026-12-19 issue #10162 扩展计件明细）"
     expectations:
       - tool: direct_reply
     data_checks:
       - "判据 1·🔴 **金额只有一份聚合**：合计逐值渲染服务端 `amount_total`（`GET /api/worker/piecework?month=YYYY-MM` 的实现 = `ProductionService.workerPieceworkLedger`，只是 `ProductionService.aggregate` 之上「按当前工人 + 期间」的过滤投影，与商家端计件报表 / H5 `/b/report/piecework.html` 同一份算法）—— 端侧**不**把 `lines[].amount` 加起来。红证（实跑）：夹具给 `amount_total=2000` 而两行之和 1234.5，端侧改成求和 ⇒ frontend/bmini-app/tests/worker-piecework-page.test.tsx 的 ① red（屏上出现 ¥1,234.50）"
-      - "判据 2·🔴 **作用域只认会话**：请求只带可选 `month`（首屏一个参数都不带），**绝不**带 `worker_id` / `worker_name` —— 身份只由 `X-Worker-Session-Id` 解（涉钱面：工资归属不能由前端自称）。红证（实跑）：给 `readWorkerPiecework` 加一个 worker_id 入参 ⇒ ⑥ red（`mockRead.mock.calls[0]` 不等于 `[undefined]`）"
+      - "判据 2·🔴 **作用域只认会话**：请求只带可选期间档位 `range`（首屏一个参数都不带），**绝不**带 `worker_id` / `worker_name` —— 身份只由 `X-Worker-Session-Id` 解（涉钱面：工资归属不能由前端自称）。红证（实跑）：给 `readWorkerPiecework` 加一个 worker_id 入参 ⇒ 期间按钮用例 red（调用参数多出身份参数）"
       - "判据 3·🔴 **未定价显式列出且不进合计**：`unpriced` 原样渲染成「N 道未定价（未计入合计）」+ 逐条工序名，合计仍是服务端值；**一整月都是未定价**时只出未定价块（不出合计），**绝不**印 ¥0.00（未定价 ≠ 0 元，V90 / #4696）。红证（实跑）：把 `hasPriced` 改成恒真 ⇒ ③ red（`document.body.textContent` 出现 ¥0.00）"
       - "判据 4·**空态 ≠ 读不到**：`amount_total=0` 且既无定价行也无未定价行 ⇒ 空态文案（「本月还没有计件…」）；读失败 / 形状不对（没有 `amount_total`）⇒ 「读取失败，请重试」+ 重试（再读一次），**不**冒充空态、不冒充 0 元。红证（实跑）：把 error 分支渲染成空态 ⇒ ⑤ red"
-      - "判据 5·**期间切换只按服务端给的 `can_prev` / `prev_period` / `can_next` / `next_period`**（端侧不推算月份边界）；401 ⇒ 清本机工人身份 + 引导去工人登录入口（`WORKER_TAB_LOGIN_ROUTE`）。红证（实跑）：端侧自己算上月（`new Date` 减一月）⇒ ⑦ red"
-      - "判据 6·**只读**：屏上只有 刷新 / 上月 / 下月 / 去登录 / 重试，没有任何写动作（不确认 / 不保存 / 不结算 / 不锁定 —— 用户 2026-09-19 裁定 2）。红证：加一个「确认」按钮 ⇒ ⑧ red"
-      - "判据 7·**入口归位 + 页在册**：本页在 `src/app.config.ts` 的 pages 里（`pages/worker/piecework/index`），入口 = 工人菜单页的「我的计件」行卡（静态字面锚点 `Taro.navigateTo({ url: PIECEWORK_PAGE_ROUTE })`），已登记进 `src/utils/pageEntries.ts` 的 `PAGE_ENTRY_LEDGER`（未登记即红 / 登记了没人指向也红）；**报工详情页不再发射这条入口**（反向钉住 = frontend/worker-h5/tests/worker-h5-worker-entries.test.mjs）。红证（实跑）：把工人菜单页的行卡删掉 ⇒ frontend/bmini-app/tests/page-entry-reachability.test.ts 判红（「声明存在 ≠ 可达」并点名 route）；把 `<a href=\"./piecework.html\">我的计件</a>` 加回报工页页头 ⇒ worker-h5 两条判据各自具名红"
-    skip_reason: "[backend-contract] 确定性页面链路判据（jest: frontend/bmini-app/tests/worker-piecework-page.test.tsx + worker-home-page / worker-home-menu / page-entry-reachability；node --test: frontend/worker-h5/tests/worker-h5-worker-entries.test.mjs），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-10-27 新增（issue #7934；用户逐字「我的计件和发货，还有裁高一体机为什么做到报工详情页面？应该都作为工人菜单页面上的菜单，工人页面有拍照发货了，可以把报工详情页面的发货功能移除掉」）。改动 = ① 端内新页 `pages/worker/piecework/index`（只读钱面：合计 + 件数 + 逐笔 + 未定价块 + 本月/上月），数据源 = `GET /api/worker/piecework`（#6767 上线，与 H5 那页同一个端点、同一份服务端聚合 ⇒ **零后端改动**）；② 工人菜单页新增「我的计件」行卡（显隐键 = 工人档案的 `piecework`）；③ 报工详情页撤「我的计件」「发货」两条入口（发货本来在工人菜单里已有「拍照发货」，属重复）。**口径（docs/design/worker-home-menu.md §6.3 六条）逐条落点**：单一真值（端侧只格式化，判据 1）/ 作用域只认会话（判据 2）/ 期间由服务端给（判据 5）/ 未定价显式列出且不印 0 元（判据 3）/ 只读（判据 6）/ 扣减口径同源（同一份 `aggregate`，端侧不碰）。**边界（照实登记）**：裁高计算入口**暂留**报工详情页（端内还没有裁高页，撤掉会让手机端彻底没有裁高入口；一体机屏用本机预设 `?page=cut_calc&keep=1` 直达，不受影响；端内裁高页另单并入 #7813）；`/b/report/piecework.html` / `shipment.html` 两张 H5 页保留可直连；底部 tabBar 与「扫码领活」主按钮未动；真机观感（§15.7 读图）不在本单。"
+      - "判据 5·**期间 = 今天 / 本月 / 上月，日期边界只由服务端算**（`range` 只传档位；端侧不推算日期）；401 ⇒ 清本机工人身份 + 引导去工人登录入口（`WORKER_TAB_LOGIN_ROUTE`）。红证（实跑）：端侧自己算上月（`new Date` 减一月）⇒ ⑦ red"
+      - "判据 6·**只读**：屏上只有 刷新 / 今天 / 本月 / 上月 / 查看报工详情 / 去登录 / 重试，没有任何写动作（不确认 / 不保存 / 不结算 / 不锁定 —— 用户 2026-09-19 裁定 2）。红证：加一个「确认」按钮 ⇒ ⑨ red"
+      - "判据 7·**入口归位 + 页在册**：本页在 `src/app.config.ts` 的 pages 里（`pages/worker/piecework/index`），入口 = 工人菜单页的「我的计件」行卡（静态字面锚点 `Taro.navigateTo({ url: PIECEWORK_PAGE_ROUTE })`），已登记进 `src/utils/pageEntries.ts` 的 `PAGE_ENTRY_LEDGER`（未登记即红 / 登记了没人指向也红）；**报工详情页不再发射这条入口**（反向钉住 = frontend/bmini-app/report-h5/tests/worker-h5-worker-entries.test.mjs）。红证（实跑）：把工人菜单页的行卡删掉 ⇒ frontend/bmini-app/tests/page-entry-reachability.test.ts 判红（「声明存在 ≠ 可达」并点名 route）；把 `<a href=\"./piecework.html\">我的计件</a>` 加回报工页页头 ⇒ worker-h5 两条判据各自具名红"
+      - "判据 8·#10162 计件明细：期间 = 今天 / 本月 / 上月（`range=today|this_month|last_month`，日期边界只由服务端按业务时区算）；明细逐笔显示订单号 / 客户 / 加工单号 / 工序（逻辑名 · 部位）/ 数量 + 单位 / 金额，按天分组，可点「查看报工详情」跳到该订单报工详情页；合计 `amount_total` 与按单位数量 `qty_by_unit` 只取服务端读数（端侧不求和）；报工详情页（bmini + H5）显示订单号 / 客户 / 加工单号且保留本套工序。证据：frontend/bmini-app/tests/worker-piecework-page.test.tsx + frontend/bmini-app/tests/worker-report-page.test.tsx + frontend/bmini-app/report-h5/tests/worker-h5-piecework.test.mjs + frontend/bmini-app/report-h5/tests/worker-h5-page.test.mjs；后端 ProductionServiceTest（range 边界 / 明细与合计同源）+ WorkerPieceworkControllerTest + ProductionScanServiceTest。"
+    skip_reason: "[backend-contract] 确定性页面链路判据（jest: frontend/bmini-app/tests/worker-piecework-page.test.tsx + worker-home-page / worker-home-menu / page-entry-reachability；node --test: frontend/bmini-app/report-h5/tests/worker-h5-worker-entries.test.mjs），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-10-27 新增（issue #7934；用户逐字「我的计件和发货，还有裁高一体机为什么做到报工详情页面？应该都作为工人菜单页面上的菜单，工人页面有拍照发货了，可以把报工详情页面的发货功能移除掉」）。改动 = ① 端内新页 `pages/worker/piecework/index`（只读钱面：合计 + 件数 + 逐笔 + 未定价块 + 本月/上月），数据源 = `GET /api/worker/piecework`（#6767 上线，与 H5 那页同一个端点、同一份服务端聚合 ⇒ **零后端改动**）；② 工人菜单页新增「我的计件」行卡（显隐键 = 工人档案的 `piecework`）；③ 报工详情页撤「我的计件」「发货」两条入口（发货本来在工人菜单里已有「拍照发货」，属重复）。**口径（docs/design/worker-home-menu.md §6.3 六条）逐条落点**：单一真值（端侧只格式化，判据 1）/ 作用域只认会话（判据 2）/ 期间由服务端给（判据 5）/ 未定价显式列出且不印 0 元（判据 3）/ 只读（判据 6）/ 扣减口径同源（同一份 `aggregate`，端侧不碰）。**边界（照实登记）**：裁高计算入口**暂留**报工详情页（端内还没有裁高页，撤掉会让手机端彻底没有裁高入口；一体机屏用本机预设 `?page=cut_calc&keep=1` 直达，不受影响；端内裁高页另单并入 #7813）；`/b/report/piecework.html` / `shipment.html` 两张 H5 页保留可直连；底部 tabBar 与「扫码领活」主按钮未动；真机观感（§15.7 读图）不在本单。 ｜ 2026-12-19（issue #10162）：本页扩展为计件明细 —— 期间 今天/本月/上月（`range=`）、按天列出订单号/客户/加工单号/工序/数量+单位/工资并可跳报工详情；合计与 `qty_by_unit` 仍只认服务端读数；报工详情页（bmini + H5）补回订单号/客户/加工单号。旧 `month` 与 `lines` / `unpriced` 字段保持兼容；`/api/worker/**` 仍只读 GET、作用域只认工人会话。判据见判据 8。"
     traces:
       tests:
         - "frontend/bmini-app/tests/worker-piecework-page.test.tsx"
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
         - "frontend/bmini-app/tests/worker-home-page.test.tsx"
         - "frontend/bmini-app/tests/worker-home-menu.test.tsx"
         - "frontend/bmini-app/tests/page-entry-reachability.test.ts"
-        - "frontend/worker-h5/tests/worker-h5-worker-entries.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-worker-entries.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-piecework.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-page.test.mjs"
       ci:
         - bmini-app.yml
       verifies: []
@@ -1908,7 +1914,7 @@ cases:
 
   - id: BM-056
     legacy_id: ""
-    title: "工人端库存修正 - 手机/APK 按批次把余量改成实盘米数（拍照识别批次号：标签码 0 次 LLM 优先 + OCR 兜底 + 手输；复用按批次盘点唯一写面 + 幂等 + 台账可答「谁/为什么」）"
+    title: "工人端库存修正 - 手机/APK 按批次把余量改成实盘米数（批次号模糊查询；复用按批次盘点唯一写面 + 幂等 + 台账可答「谁/为什么」）"
     domains:
       - bmini
       - product
@@ -1923,7 +1929,7 @@ cases:
     truths_ref:
       - batch-stocktake.worker-correction
     user_inputs:
-      - "工人（工号 + PIN 登录后）在工作台点「库存修正」→ 搜批次（批次号 / 货号 / 缸号 / 入库单号任一段，空关键词 = 最近入库）→ 或点「拍照识别批次号」（拍标签：有我们的二维码 ⇒ 本机解码按短码读批次号，0 次 LLM；只有批次号文字 ⇒ 走 OCR，取严档 0.90 且形状必须是 PC-yyyyMMdd-NNNN）→ 认出后自动定位到那一批 → 看到系统余量 → 选中该批 → 填实盘米数（例如系统说 45.5 米、实盘 42 米）+ 选原因（数量记错了 / 破损报废 / 报工选错批次 / 其他）→ 二次确认「系统 45.5 米 → 实盘 42 米」→ 提交 → 回执显示盘前 / 实盘 / 差异 / 盘后"
+      - "工人（工号 + PIN 登录后）在工作台点「库存修正」→ 搜批次（批次号支持模糊查询：输入任一段即可 / 货号 / 缸号 / 入库单号，空关键词 = 最近入库）→ 看到系统余量 → 选中该批 → 填实盘米数（例如系统说 45.5 米、实盘 42 米）+ 选原因（数量记错了 / 破损报废 / 报工选错批次 / 其他）→ 二次确认「系统 45.5 米 → 实盘 42 米」→ 提交 → 回执显示盘前 / 实盘 / 差异 / 盘后"
     expectations:
       - tool: direct_reply
     data_checks:
@@ -1936,10 +1942,11 @@ cases:
       - "判据 7·**端侧三态分开说 + 传输白名单**：applied / unchanged / replayed 三句互不相同（「已修正 / 与系统一致未写入 / 此前已记过账」）；提交体只有 `batch_id` / `actual_meters` / `reason` / `note` / `client_request_id`，**没有** worker_id / worker_name / tenant_id。红证：把身份字段塞进 body ⇒ `tests/worker-stock.test.ts` ③ 红"
       - "判据 8·**端侧幂等键语义**：同一份输入重试 ⇒ 复用同一个 `client_request_id`；改了米数 / 原因 / 备注 ⇒ 换新键（否则服务端按回放处理，静默不落账）。红证：每次提交都新生成 ⇒ `tests/worker-stock-page.test.tsx` ⑦ 红"
       - "判据 9·**入口可达 + 写入口台账 + 视觉形态**：`pages/worker/stock/index` 登记进 `app.config.ts` 且工人首页有**真导航**（漏登记 = 死链 ⇒ `page-entry-reachability` 红）；`submitBatchCorrection(` 登记进工人写入口台账（未登记即红，且必须命中身份分流 + 引导登录记号）；新页 `__gate` 卡片有可见边界、页面有非白底色（`worker-card-contrast-guard`）"
-      - "判据 10·**菜单开关可设**：`WorkerPages.STOCK = stock` 进闭词表与默认集合，商家后台「设置工人端菜单」能看到「库存修正」（目录端点 `labels.stock`）；`/w/` 的闭词表镜像同批更新（`worker-h5-pages` 逐值比对）。红证：只改后端不改镜像 ⇒ `frontend/worker-h5/tests/worker-h5-pages.test.mjs` 红"
-      - "判据 11·**拍照识别批次号（issue #8210）三段式**：① 标签二维码命中 ⇒ 本机解码 + 按短码读详情，**0 次 LLM**（`upload` / `recognize` 零调用）；② 解不出码 ⇒ 上传后走 ai-agent vision（target `batch`，阈值 0.90，批次号形状硬闸 `^PC-\\d{8}-\\d{4}$` 且日期成立）；③ 都失败 ⇒ **手输出路**（不静默）。认出后用**既有**搜索面按批次号**精确**定位（`PC-...-0001` 不得被 `PC-...-00011` 冒充）；同号多行交工人点选；0 行 ⇒ 明说「没找到批次 X」。识别**不落库、不提交**（提交仍是工人填实盘数 + 二次确认）。红证：把 vision 排到扫码前 ⇒ `frontend/bmini-app/tests/worker-stock-recognize.test.ts` ① 的假服务端计数红；放行坏形状 ⇒ `backend/ai-agent-service/tests/test_vision/test_recognizer.py::TestBatchNoHardGate` 红"
-    skip_reason: "[backend-contract] 确定性判据（maven: WorkerBatchStockControllerTest / WorkerBatchStockServiceTest / WorkerPagesTest / WorkerPageCatalogControllerTest；jest: worker-stock-page / worker-stock / worker-stock-recognize / page-entry-reachability / worker-surface-ledger / worker-card-contrast-guard；pytest: tests/test_vision/test_targets.py + test_recognizer.py；node: worker-h5-pages），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-10-29 新增（issue #8104）：用户逐字「手机端还要增加一个库存修正的功能，apk程序也要同步增加这个功能，允许工人对某个批次的布匹进行修正」。形态 = bmini 新页 `pages/worker/stock/index`（手机 `https://app.migaozn.com/b/` 与 APK 观星台终端加载的同一份 `/b/` 页面 ⇒ APK 无需重打包，菜单随页面发布出现）。服务端 = `/api/worker/batch-stock/{batches,correction}`，**复用**按批次盘点的唯一写面（不新造第二套库存逻辑、不新增迁移）。边界：不做盘点单（无单号/审批/打印）；一次提交只改一个批次；不新增批次来源 reason（工人修正 = 实盘为准，沿用 `reason=stocktake`，如需在台账上把「工人修正 / 商家盘点」分列 ⇒ 另开迁移单）；小程序发版是人工环节（#7806：合并 ≠ 用户手机已是新版，`/b/` H5 腿自动发布）。 2026-10-31 追加（issue #8210；用户逐字「移动端……通过拍照来识别批次号」）：加识别入口 `POST /api/worker/batch-stock/recognize`（工人 session，复用 `POST /api/worker/inbound/upload` 上传腿）+ ai-agent 新 vision target `batch`（一格 `batch_no`，阈值 0.90，形状硬闸在置信度闸之前）；端侧顺序 = 扫标签二维码（0 次 LLM）→ OCR 兜底 → 手输，认出后按批次号精确定位到**既有**修正页。边界：不新增库存写面 / 不新增 reason 族 / 不新增迁移；未过账标签**不退回 OCR 猜**；旧系统批次号不认（手输）。"
+      - "判据 10·**菜单开关可设**：`WorkerPages.STOCK = stock` 进闭词表与默认集合，商家后台「设置工人端菜单」能看到「库存修正」（目录端点 `labels.stock`）；`/b/report/` 的闭词表镜像同批更新（`worker-h5-pages` 逐值比对）。红证：只改后端不改镜像 ⇒ `frontend/bmini-app/report-h5/tests/worker-h5-pages.test.mjs` 红"
+      - "判据 12·**修正面板紧跟所选批次 + 提交确认框不再拒弹（2026-12-20，issue #10257）**：选中批次后，实盘输入 / 原因 / 备注 / 提交修正块紧跟在**该批次行下面**（DOM 顺序位于该行与下一行之间，不是列表末尾），面板内输入/点原因不重新选中清空已填内容；提交前确认框按钮文案在 Taro H5 / 微信限长内（汉字计 2、≤ 8），弹窗 Promise reject 不再静默——面板内显示可见错误且不发写请求；成功仍二次确认 → 提交 → 回执四数 + 列表余量回写。红证：把面板移回列表末尾 ⇒ `tests/worker-stock-page.test.tsx` ⑬ 红；把 cancelText 改回 5 个汉字 ⇒ ⑭ + `tests/modal-label-limit-guard.test.ts` 红；去掉弹窗失败处理 ⇒ ⑮ 红"
+      - "判据 11·**不再提供拍照识别入口（2026-12-18 用户裁定）**：库存修正页只保留手动输入 + 模糊搜索批次号（服务端 LIKE 任一段匹配）；拍照按钮 / 拍照上传 / vision 接线已移除。红证：把拍照入口加回来 ⇒ `frontend/bmini-app/tests/worker-stock-page.test.tsx` ⑫ 红；把 LIKE 改成等值 ⇒ `StockBatchConsumptionServiceTest` 的 keyword LIKE 断言红"
+    skip_reason: "[backend-contract] 确定性判据（maven: WorkerBatchStockControllerTest / WorkerBatchStockServiceTest / WorkerPagesTest / WorkerPageCatalogControllerTest；jest: worker-stock-page / worker-stock / page-entry-reachability / worker-surface-ledger / worker-card-contrast-guard；pytest: tests/test_vision/test_targets.py + test_recognizer.py；node: worker-h5-pages），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-10-29 新增（issue #8104）：用户逐字「手机端还要增加一个库存修正的功能，apk程序也要同步增加这个功能，允许工人对某个批次的布匹进行修正」。形态 = bmini 新页 `pages/worker/stock/index`（手机 `https://app.migaozn.com/b/` 与 APK 观星台终端加载的同一份 `/b/` 页面 ⇒ APK 无需重打包，菜单随页面发布出现）。服务端 = `/api/worker/batch-stock/{batches,correction}`，**复用**按批次盘点的唯一写面（不新造第二套库存逻辑、不新增迁移）。边界：不做盘点单（无单号/审批/打印）；一次提交只改一个批次；不新增批次来源 reason（工人修正 = 实盘为准，沿用 `reason=stocktake`，如需在台账上把「工人修正 / 商家盘点」分列 ⇒ 另开迁移单）；小程序发版是人工环节（#7806：合并 ≠ 用户手机已是新版，`/b/` H5 腿自动发布）。 2026-12-20 追加（issue #10257；用户逐字「选取某个批次号后需要拉到最底部才能输入然后提交，这个体验很不好，我的建议是直接在选择的批次号下面进行展示输入和提交区块，另外点击提交库存没有反应，没有修正」）：修正面板改为紧跟所选批次那一行（回执与错误也在该行下）；提交确认框改用共享 `confirmActionResult`（按钮文案「确认 / 取消」）并处理弹窗失联 ⇒ 面板内可见错误。根因 = 原内联 `Taro.showModal` 的 `cancelText: 再检查一下`（5 汉字）超过 Taro H5 / 微信 4 汉字上限，Promise reject 未被处理 ⇒ 点击提交零反馈。类级守卫 = `frontend/bmini-app/tests/modal-label-limit-guard.test.ts`（扫全部 Taro showModal 按钮文案，按 Taro H5 同款公式限长）。 2026-10-31 追加（issue #8210；用户逐字「移动端……通过拍照来识别批次号」）：加识别入口 `POST /api/worker/batch-stock/recognize`（工人 session，复用 `POST /api/worker/inbound/upload` 上传腿）+ ai-agent 新 vision target `batch`（一格 `batch_no`，阈值 0.90，形状硬闸在置信度闸之前）；端侧顺序 = 扫标签二维码（0 次 LLM）→ OCR 兜底 → 手输，认出后按批次号精确定位到**既有**修正页。边界：不新增库存写面 / 不新增 reason 族 / 不新增迁移；未过账标签**不退回 OCR 猜**；旧系统批次号不认（手输）。 2026-12-18 改判（issue #10065）：用户反馈手持标签机内拍照识别按钮未渲染文案、看起来像空输入框，并裁定库存修正不再支持拍照输入，直接模糊查询批次号即可 ⇒ 页面移除拍照识别入口及接线/样式/纯函数与测试，保留并明确服务端 LIKE 模糊查询（批次号 / 货号 / 缸号 / 入库单号任一段）。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/controller/WorkerBatchStockControllerTest.java"
@@ -1947,20 +1954,20 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/worker/WorkerPagesTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/controller/WorkerPageCatalogControllerTest.java"
         - "frontend/bmini-app/tests/worker-stock-page.test.tsx"
-        - "frontend/bmini-app/tests/worker-stock-recognize.test.ts"
+        - "frontend/bmini-app/tests/modal-label-limit-guard.test.ts"
         - "backend/ai-agent-service/tests/test_vision/test_targets.py"
         - "backend/ai-agent-service/tests/test_vision/test_recognizer.py"
         - "frontend/bmini-app/tests/worker-stock.test.ts"
         - "frontend/bmini-app/tests/page-entry-reachability.test.ts"
         - "frontend/bmini-app/tests/worker-surface-ledger.test.ts"
-        - "frontend/worker-h5/tests/worker-h5-pages.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-pages.test.mjs"
       ci:
         - pr-check.yml
         - bmini-app.yml
       verifies: []
   - id: BM-057
     legacy_id: ""
-    title: "小程序工人登录 = 终端 /w/ 同一份表单 - 扫码报工页未登录就地登录（不跳三角色登录页），工人首页入口复用同一组件"
+    title: "小程序工人登录 = 终端 /b/report/ 同一份表单 - 扫码报工页未登录就地登录（不跳三角色登录页），工人首页入口复用同一组件"
     domains:
       - bmini
       - auth
@@ -1974,20 +1981,21 @@ cases:
     truths_ref:
       - inbound-order-flow.worker-narrow-surface
     user_inputs:
-      - "新手机第一次扫纸上的码（GET /s/<短码> → 302 → /b/?t=<token>）⇒ 本机没有工人 session ⇒ 扫码报工页**就地**显示登录表单：标题「工人报工」/ 副标题「工号 + PIN 登录（手机 / PAD 均可，无需微信）」/ 企业编码（向商家索取）→ 工号 → PIN / 按钮「登 录」，与终端 /w/ 逐字一致；**没有**「设备标签」一格，也**没有**「去登录工人身份」跳转按钮；登录成功留在本页继续手里的那个码（无码则回工人首页）"
+      - "新手机第一次扫纸上的码（GET /s/<短码> → 302 → /b/?t=<token>）⇒ 本机没有工人 session ⇒ 扫码报工页**就地**显示登录表单：标题「观星台终端」/ 副标题「工号 + PIN 登录（手机 / PAD 均可，无需微信）」/ 企业编码（向商家索取）→ 工号 → PIN / 按钮「登 录」，与终端 /b/report/ 逐字一致；**没有**「设备标签」一格，也**没有**「去登录工人身份」跳转按钮；登录成功留在本页继续手里的那个码（无码则回工人首页）"
     expectations:
       - tool: direct_reply
     data_checks:
-      - "判据 1·**跨端逐字一致**（真值 = frontend/worker-h5/src/render.mjs 的 loginView()）：标题 / 副标题 / 三个字段标签**及顺序** / 按钮文案逐字相等，且不出现「设备标签」字段；渲染面同序（标题 → 副标题 → 企业编码 → 工号 → PIN → 按钮），错误位在字段**上方**（与 /w/ 的 .wh5-error 同位）。红证（实跑，真语料注入）：改一个标签 ⇒ 4 failed / 2 passed；把两个字段换顺序 ⇒ 3 failed / 3 passed。证据：frontend/bmini-app/tests/worker-login-parity.test.ts"
-      - "判据 2·**报工页未登录就地登录**：渲染三个输入 + 「登 录」，没有「去登录工人身份」跳转按钮、不导航去三角色登录页、不出报工按钮；🔴 未登录**不渲染页头**（`/w/` 的登录屏只有一张卡片 —— 用户 2026-10-31 裁定「不一致，需要收口」：否则「扫码报工」+「工人报工」两层标题），登录成功后才出现页头（含当前工人）。红证（实跑）：摘掉就地表单渲染（只留 import）⇒ 9 failed / 5 passed（台账具名「就地渲染工人登录表单」+ 页面 find 不到表单）；未登录态把页头加回来 ⇒ 2 failed / 9 passed（两条 ① 各自具名 `worker-report-header`）。证据：frontend/bmini-app/tests/worker-report-login.test.tsx + frontend/bmini-app/tests/worker-report-page.test.tsx"
+      - "判据 1·**跨端逐字一致**（真值 = frontend/bmini-app/report-h5/src/render.mjs 的 loginView()）：标题 / 副标题 / 三个字段标签**及顺序** / 按钮文案逐字相等，且不出现「设备标签」字段；渲染面同序（标题 → 副标题 → 企业编码 → 工号 → PIN → 按钮），错误位在字段**上方**（与 /b/report/ 的 .wh5-error 同位）。红证（实跑，真语料注入）：改一个标签 ⇒ 4 failed / 2 passed；把两个字段换顺序 ⇒ 3 failed / 3 passed。标题的品牌名另有 `/b/report/` 侧独立判据（`观星台终端`，防「两端一起改回旧标题」时 parity 仍绿）：证据：frontend/bmini-app/tests/worker-login-parity.test.ts + frontend/bmini-app/report-h5/tests/worker-h5-login-title.test.mjs"
+      - "判据 2·**报工页未登录就地登录**：渲染三个输入 + 「登 录」，没有「去登录工人身份」跳转按钮、不导航去三角色登录页、不出报工按钮；🔴 未登录**不渲染页头**（`/b/report/` 的登录屏只有一张卡片 —— 用户 2026-10-31 裁定「不一致，需要收口」：否则「扫码报工」+「观星台终端」两层标题），登录成功后才出现页头（含当前工人）。红证（实跑）：摘掉就地表单渲染（只留 import）⇒ 9 failed / 5 passed（台账具名「就地渲染工人登录表单」+ 页面 find 不到表单）；未登录态把页头加回来 ⇒ 2 failed / 9 passed（两条 ① 各自具名 `worker-report-header`）。证据：frontend/bmini-app/tests/worker-report-login.test.tsx + frontend/bmini-app/tests/worker-report-page.test.tsx"
       - "判据 3·**登录后接着报手里的码**：带码（/b/?t=<token>）⇒ 留在本页并 scanResolve 该码（不回首页、不跳走）；无码 ⇒ 回工人首页；失败 ⇒ 错误上屏、不解析码。跨登录那一步的码走 utils/reportEntry.ts 的既有一次性记录 rememberReportReturn / takeReportReturn（登录前 write、成功后 take 即清），不新造第二套「待报码」通道。证据：frontend/bmini-app/tests/worker-report-login.test.tsx"
       - "判据 4·**工人首页入口复用同一组件**（同一份表单的**第二个入口**，不是第二份实现）：「去登录工人身份」与「退出工人身份」都落 frontend/bmini-app/src/pages/worker/login/index.tsx（WORKER_LOGIN_ROUTE）；三角色登录页（/pages/auth/login/index?tab=worker）保留为常规入口、本单不改；该页重写成共享组件的一层壳（只负责调 workerLogin 与登录后去向：有 pending code 回报工页、从入库/补打/库存 navigateTo 过来则 navigateBack、页面栈只有自己则回工人首页）。证据：frontend/bmini-app/tests/worker-home-page.test.tsx + frontend/bmini-app/tests/login-identifier-split.test.tsx + frontend/bmini-app/tests/login-remember-account.test.tsx"
       - "判据 5·**台账同批更新（未登记即红 / 只许缩短）**：报工页新增 workerLogin( 写入口登记；其引导形态改成 login_in_place_token（认 JSX 渲染形态 <WorkerLoginForm，import 提及不算）；工人首页 login_route_token 改 WORKER_LOGIN_ROUTE；入口台账把「工人首页 → 三角色登录页」换成「工人首页 → 工人登录页」；输入面台账把 worker-login__input 换成共享组件的 worker-login-form__input。证据：frontend/bmini-app/tests/worker-surface-ledger.test.ts + frontend/bmini-app/tests/input-center-guard.test.ts + frontend/bmini-app/tests/page-entry-reachability.test.ts"
     skip_reason: "[backend-contract] 确定性跨端文案/装配判据（jest: worker-login-parity / worker-report-login / worker-report-page / worker-home-page / worker-surface-ledger / input-center-guard / page-entry-reachability），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-10-31 新增（issue #8194）：改前扫码报工页未登录把工人**踢到三角色登录页**（表单的标题 / 副标题 / 字段（还多一格「设备标签」）/ 配色都与终端 /w/ 不同，手里的码还要绕一圈才接着报）；改后未登录在报工页**就地**渲染与 /w/ 逐字一致的共享组件 WorkerLoginForm，登录成功留在本页继续那个码（无码回工人首页）。工人首页的「去登录工人身份」也改落同一份组件（pages/worker/login/index 重写为壳）。三角色登录页与 ?tab=worker **一字未动**（保留为常规入口）。卡片形态与 `/w/` 的 `.wh5-card` **同值**（padding 16 CSS px / 圆角 16 / 间距 12 / 同一条阴影，白卡落在 `#faf7f2` 页面底上）；未登录态**不渲染报工页页头**（用户同日裁定「不一致，需要收口」——`/w/` 的登录屏只有一张卡片，两层标题会读成两个页面）。视觉对比（/b/ vs /w/，390×844）留给多模态验收（migao-dev-flow §15.7）。"
+    merge_log: "2026-10-31 新增（issue #8194）：改前扫码报工页未登录把工人**踢到三角色登录页**（表单的标题 / 副标题 / 字段（还多一格「设备标签」）/ 配色都与终端 /b/report/ 不同，手里的码还要绕一圈才接着报）；改后未登录在报工页**就地**渲染与 /b/report/ 逐字一致的共享组件 WorkerLoginForm，登录成功留在本页继续那个码（无码回工人首页）。工人首页的「去登录工人身份」也改落同一份组件（pages/worker/login/index 重写为壳）。三角色登录页与 ?tab=worker **一字未动**（保留为常规入口）。卡片形态与 `/b/report/` 的 `.wh5-card` **同值**（padding 16 CSS px / 圆角 16 / 间距 12 / 同一条阴影，白卡落在 `#faf7f2` 页面底上）；未登录态**不渲染报工页页头**（用户同日裁定「不一致，需要收口」——`/b/report/` 的登录屏只有一张卡片，两层标题会读成两个页面）。视觉对比（/b/ vs /b/report/，390×844）留给多模态验收（migao-dev-flow §15.7）。 ｜ 2026-12-16（issue #9948）：登录页大字标题（`.wh5-title`）由「工人报工」改为产品名「观星台终端」，`index.html` 的 `<title>` 同批；副标题 / 字段 / 按钮 / 条件一字未动。两端同源照旧（bmini `WORKER_LOGIN_TITLE` 同批改）；新增 `/b/report/` 侧独立判据 frontend/bmini-app/report-h5/tests/worker-h5-login-title.test.mjs，防「两端一起改回旧标题」时 parity 仍绿。"
     traces:
       tests:
         - "frontend/bmini-app/tests/worker-login-parity.test.ts"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-login-title.test.mjs"
         - "frontend/bmini-app/tests/worker-report-login.test.tsx"
         - "frontend/bmini-app/tests/worker-report-page.test.tsx"
         - "frontend/bmini-app/tests/worker-home-page.test.tsx"
@@ -2028,7 +2036,7 @@ cases:
       - "判据 3·**A 档端侧四种落地**（frontend/bmini-app/tests/worker-report-wechat-qr.test.tsx）：q=/s/<短码> ⇒ 先 JSON 解析（只一次）再以 **token** 解析一屏（不是短码）；未登录 ⇒ 登录**前**就解析（无效码当场说清）、登录后接着报这个 token；q=…/b/report/?t= ⇒ 不调 JSON、直接用 t；页面参数 t 与无码直进行为不变（无码不发请求、不导航）；未知/撤销 ⇒ 明确错误上屏、只解析一次、不出报工入口、死码不跨登录带走；JSON 面读不到 ⇒ 退回「短码原样交给工人扫码端点」。"
       - "判据 4·**解码边界**（同文件）：q 里的链接 URL-encoded（中文 / 百分号 / `+` / 重复参数）都能取出同一个短码；非法百分号编码**不抛**（读参数不许变成白屏）；重复 t 取第一个；`/s/` 链接同时带 t 参数时以 t 为准（不再申请 JSON 解析）。"
       - "判据 5·**客户端请求形状**（frontend/bmini-app/tests/worker-short-link-service.test.ts）：GET …/s/<短码>/json、`Accept: application/json`、**不带**商家凭据（短码在纸上，这一跳不是身份入口）；404/410 不抛、状态码原样带回；200 无 token ⇒ 当成读不到（不把空 token 交给报工解析）。"
-      - "判据 6·**校验文件承接**（tests/unit_ci_workflows/test_wechat_verify_route.py）：`app.migaozn.com` 段有**唯一**一条窄正则 location（`^/[^/]+\\.txt$` + `try_files $uri =404`）⇒ 根下 .txt 缺失 **404**、绝不回落 index.html；不劫持 /b/ /w/ /terminal/ 与根级 SPA 路由；`deploy.sh` 的落位段**真跑**：只拷 *.txt、只增/覆盖、幂等、父目录 index.html 哈希不变、源空/缺目录时出声且退出 0；仓库不许预置假校验文件（README 写清「原样放入、别改名」）。"
+      - "判据 6·**校验文件承接**（tests/unit_ci_workflows/test_wechat_verify_route.py）：`app.migaozn.com` 段有**唯一**一条窄正则 location（`^/[^/]+\\.txt$` + `try_files $uri =404`）⇒ 根下 .txt 缺失 **404**、绝不回落 index.html；不劫持 /b/ /b/report/ /terminal/ 与根级 SPA 路由；`deploy.sh` 的落位段**真跑**：只拷 *.txt、只增/覆盖、幂等、父目录 index.html 哈希不变、源空/缺目录时出声且退出 0；仓库不许预置假校验文件（README 写清「原样放入、别改名」）。"
     skip_reason: "[backend-contract] 确定性前后端判据（Java MockMvc + jest + pytest 的 nginx 语义模拟/沙箱真跑），非 LLM 行为，不进入 agent-eval 冒烟"
     merge_log: "2026-10-31 新增（issue #8196）：A 档「扫普通链接二维码打开小程序」的**仓库侧**。小程序不能跟随 302 ⇒ 新增显式 JSON 面 `GET /s/{短码}/json`（旧 `/s/` 任何 Accept 仍 302，已印出去的码不受影响）；报工页从 `q` 取短码→token（未登录就地登录后继续）；微信校验文件的落位（`deploy/swas/wechat-verify/` + `deploy.sh` 幂等拷贝 + nginx 根下 `.txt` 显式面）。用户侧的 appid / 上传私钥 / 后台规则 / 提审未做 ⇒ **部分交付**（PR 不写关闭词）。"
     traces:
@@ -2061,7 +2069,7 @@ cases:
     expectations:
       - tool: direct_reply
     data_checks:
-      - "判据（frontend/bmini-app/tests/worker-menu-single-source.test.ts，**现取**两端源码、不做文本快照）：bmini `src/utils/workerMenu.ts` 的 `WORKER_MENU_KEYS` 每个值都必须在 `backend/admin-api/src/main/java/com/migao/admin/worker/WorkerPages.java` 的 `public static final String <键名> = <键值>;` 常量值里**逐字**找到（前端**不许发明**后端没有的键）；键值唯一（两个菜单名同一个键会互相影响显隐）；后端闭词表解析为空 / bmini 键集为空 ⇒ fail-closed；判别力自证 = 发明键（kitchen）/ 重复键 / 后端撤键（to_ship）各自判红。方向 = **只许缩小**：后端新增键**不**强制小程序加菜单（后端键还服务 /w/ 与工人档案配置）。"
+      - "判据（frontend/bmini-app/tests/worker-menu-single-source.test.ts，**现取**两端源码、不做文本快照）：bmini `src/utils/workerMenu.ts` 的 `WORKER_MENU_KEYS` 每个值都必须在 `backend/admin-api/src/main/java/com/migao/admin/worker/WorkerPages.java` 的 `public static final String <键名> = <键值>;` 常量值里**逐字**找到（前端**不许发明**后端没有的键）；键值唯一（两个菜单名同一个键会互相影响显隐）；后端闭词表解析为空 / bmini 键集为空 ⇒ fail-closed；判别力自证 = 发明键（kitchen）/ 重复键 / 后端撤键（to_ship）各自判红。方向 = **只许缩小**：后端新增键**不**强制小程序加菜单（后端键还服务 /b/report/ 与工人档案配置）。"
     skip_reason: "[backend-contract] 跨语言静态同源判据（jest 现取 Java 常量 + TS 常量），非 LLM 行为，不进入 agent-eval 冒烟"
     merge_log: "2026-10-31 新增（issue #8196 目标 ⑤）：收口「工人菜单有第二份映射」—— bmini 把后端页面键字面量抄了一份（WORKER_MENU_KEYS），两端之间原先**没有判据**（后端加键 / 前端拼错都不会红）。新增子集守卫（只许缩小）；菜单的标签与路由仍只在 bmini 一份（后端只下发可见页面键集合），故不另造标签映射。"
     traces:
@@ -2098,7 +2106,7 @@ cases:
       - "判据 3·🔴 送打印只走 printRowsLabel：顺序 = 能力探测 → 渲染 → 送打印机（这两类纸无服务端留痕端点）；能力不可用 ⇒ 按钮 disabled 且先给可行动文案。红证：把按钮改成点了才判 / 页面直连 .print ⇒ inbound-print-channel.test.ts 的 D7 红；worker-report-page.test.tsx 的 ⑨ 红"
       - "判据 4·小程序可打印：无 DOM 时画布工厂改用 Taro.createOffscreenCanvas（h5 仍用 DOM canvas）；取不到位图 ⇒ 渲染抛错（不静默打印白图）。红证：去掉离屏画布分支 ⇒ worker-report-page.test.tsx 的 ⑦ 渲染失败；去掉 requirePixels ⇒ rows-label-layout.test.ts 的 L5 红"
     skip_reason: "[frontend-contract] 确定性页面 / 版面判据（jest: rows-label-layout / worker-report-page / inbound-print-channel），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-10-31 新增（issue #8287：用户「打包的工人要在报工详情页面增加成品入库功能并打印入库标签」）。改动 = bmini 报工页渲染服务端随扫码 / 报工回执下发的 finished_inbound 卡（仓位 / 质检 / 入库单 / 标签行 / 短码），并接 50×70 行式标签打印；共用 rowsLabel 版面 + printRowsLabel 入口；小程序画布改走离屏画布（此前无 DOM 直接抛错 ⇒ 小程序打印实际不可用，本单一并修）。边界：这两类纸无服务端打印留痕端点（与 /w/ 一致），入库标签的必留痕红线仍只约束 printInboundLabel。 ｜ 2026-11-04（issue #8673）：卡片与成品入库标签纸面移除短码显示（水洗唛仍保留），标签行由服务端补「加工组合 / 特殊选项」、开数改印行业词。"
+    merge_log: "2026-10-31 新增（issue #8287：用户「打包的工人要在报工详情页面增加成品入库功能并打印入库标签」）。改动 = bmini 报工页渲染服务端随扫码 / 报工回执下发的 finished_inbound 卡（仓位 / 质检 / 入库单 / 标签行 / 短码），并接 50×70 行式标签打印；共用 rowsLabel 版面 + printRowsLabel 入口；小程序画布改走离屏画布（此前无 DOM 直接抛错 ⇒ 小程序打印实际不可用，本单一并修）。边界：这两类纸无服务端打印留痕端点（与 /b/report/ 一致），入库标签的必留痕红线仍只约束 printInboundLabel。 ｜ 2026-11-04（issue #8673）：卡片与成品入库标签纸面移除短码显示（水洗唛仍保留），标签行由服务端补「加工组合 / 特殊选项」、开数改印行业词。"
     traces:
       tests:
         - "frontend/bmini-app/tests/rows-label-layout.test.ts"
@@ -2110,7 +2118,7 @@ cases:
 
   - id: BM-061
     legacy_id: ""
-    title: "待出库单整套出库单（成品出库单）50×70 预览 + 打印 —— 行清单与 /w/ 同源，仍不新增发货写路径"
+    title: "待出库单整套出库单（成品出库单）50×70 预览 + 打印 —— 行清单与 /b/report/ 同源，仍不新增发货写路径"
     domains:
       - bmini
       - shipment
@@ -2125,16 +2133,18 @@ cases:
     truths_ref:
       - frontend-fix.no-api-change
     user_inputs:
-      - "工人在「待出库单」列表点某单「出库单」→ 屏上出现 50×70 纸面的行清单（订单号 / 收货人 / 电话 / 地址 / 帘种 / 安装小区 / 安装位置 / 物流类型 / 物流公司 / 下单日期 / 套数 / 备注）→ 点「打印成品出库单（50×70）」经共享行式标签通道打出整套出库单；缺值印 —、可选附注缺值整行不印；本页仍不发货。"
+      - "工人在「待出库单」列表点某单「出库单」→ 屏上出现 50×70 纸面的行清单（订单号 / 收货人 / 电话 / 地址 / 帘种 / 安装小区 / 安装位置 / 物流类型 / 物流公司 / 下单日期 / 套数 / 备注）→ 点「打印成品出库单（50×70）」经共享行式标签通道打出整套出库单；缺值印 —、可选附注缺值整行不印；列表与打印套数只显示订单总套数，预览另展示「成品帘详情」（本单全部件：套号 / 品名 / 入库标签号 / 仓位号，issue #10122）；本页仍不发货。"
     expectations:
       - tool: direct_reply
     data_checks:
-      - "判据 1·🔴 行清单与 /w/ 逐行等价：bmini buildShipLabelRows 与 frontend/worker-h5/src/shipment.mjs 的 buildShipLabelRows 对同一组 fixture（全字段 / 最小 / 可选全缺 / 时区 / 缺值）逐行相等。红证：任一侧改行序 / 缺值规则 / 日期 ⇒ frontend/bmini-app/tests/ship-label-rows-parity.test.ts 红（逐字段点名）"
+      - "判据 1·🔴 行清单与 /b/report/ 逐行等价：bmini buildShipLabelRows 与 frontend/bmini-app/report-h5/src/shipment.mjs 的 buildShipLabelRows 对同一组 fixture（全字段 / 最小 / 可选全缺 / 时区 / 缺值）逐行相等。红证：任一侧改行序 / 缺值规则 / 日期 ⇒ frontend/bmini-app/tests/ship-label-rows-parity.test.ts 红（逐字段点名）"
       - "判据 2·🔴 日期按 Asia/Shanghai：16:30Z ⇒ 次日；不按 UTC 切。红证：改成本地 / UTC 取日 ⇒ parity P4 与 worker-shipment-orders-page.test.tsx 的 ⑧ 红"
       - "判据 3·🔴 纸长按内容撑开 70~150mm、50mm 宽、像素口径只取介质矩阵；长内容可见省略 / 折行，超上限停止追加并给 warnings。红证：把纸长写死 / 删 warnings ⇒ rows-label-layout.test.ts 的 L3 红"
       - "判据 4·🔴 仍然不新增发货写路径：页面只读列表 + 打纸，不调 ship 端点；送打印只走 printRowsLabel（页面无 .print）。红证：页面里加 .print 直连 ⇒ inbound-print-channel 的 D7 红；加 ship 调用 ⇒ 现有测试的 mock 服务导出不存在即红"
+      - "判据 5·待出库单计数/空态文案（issue #10071）：计数只说「待出库 N 单」，空态说「全部成品打包入库后」；再出现「全部套已完工 / 最后一道工序报完」⇒ worker-shipment-orders-page.test.tsx ⓪/② 与 worker-h5-shipment-ready.test.mjs 红"
+      - "判据 6·订单粒度（issue #10112）+ 预览详情（issue #10122）：列表每单一行；套数只显示订单总套数（如 `3 套`），不出现「全完工」/「1/3 套」；预览另展示本单全部成品帘的套号 / 品名 / 入库标签号 / 仓位号（缺值印 —），打印仍不印明细；`buildShipLabelRows` 与 `/w/` 同步。红证：恢复 `completed_sets` 列表渲染 ⇒ worker-shipment-orders-page.test.tsx ①、rows-label-layout.test.ts L3、worker-h5-shipment-ready.test.mjs 红；预览不展示 `finished_curtains` ⇒ 同文件 ⑫ 红"
     skip_reason: "[frontend-contract] 确定性页面 / 跨端行清单判据（jest: ship-label-rows-parity / worker-shipment-orders-page / rows-label-layout），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-10-31 新增（issue #8287：用户「整单出库功能要能做成品出库，并打印标签」）。现状：成品出库写路径已存在（拍照发货 / PC 发货 → POST /api/worker/shipment/orders/{id}/ship；服务端已过账 outbound source=ship），本单补的是手机端整套出库单纸面：待出库单列表逐单「出库单」预览 + 50×70 打印（2026-11-04 / #8632 起纸面抬头 = 成品出库单），行清单与 /w/ 的 buildShipLabelRows 同源（parity 现取两侧比对）。明确不做第二条发货写路径（PR 写明）。"
+    merge_log: "2026-10-31 新增（issue #8287：用户「整单出库功能要能做成品出库，并打印标签」）。现状：成品出库写路径已存在（拍照发货 / PC 发货 → POST /api/worker/shipment/orders/{id}/ship；服务端已过账 outbound source=ship），本单补的是手机端整套出库单纸面：待出库单列表逐单「出库单」预览 + 50×70 打印（2026-11-04 / #8632 起纸面抬头 = 成品出库单），行清单与 /b/report/ 的 buildShipLabelRows 同源（parity 现取两侧比对）。明确不做第二条发货写路径（PR 写明）。 ｜ 2026-12-18（issue #10071）：出库判定改为「全部成品打包入库即可」，待出库单计数/空态文案同步去掉「全部套已完工 / 最后一道工序报完」的说法（判据 5），其余判据一字未动。 ｜ 2026-12-18（issue #10112）：待出库列表/出库单/打印标签统一按订单粒度，套数只显示订单总套数（不展示各套完工进度/仓位明细），新增判据 6。"
     traces:
       tests:
         - "frontend/bmini-app/tests/ship-label-rows-parity.test.ts"
@@ -2257,47 +2267,53 @@ cases:
     truths_ref:
       - frontend-fix.no-api-change
     user_inputs:
-      - "工人在手机上点进「待出库单」「拍照入库」「我的计件」等子页后，想回工作台：点页头左上角的「‹ 返回」就回去（不用靠手势、不用杀掉重进）。若是扫码/短链直接打开的子页（没有上一页），同一个按钮回到工人工作台。"
+      - "工人在手机上点进「待出库单」「拍照入库」「我的计件」等子页后，想回工作台：点页头左上角的「返回」按钮就回去（不用靠手势、不用杀掉重进）。若是扫码/短链直接打开的子页（没有上一页），同一个按钮回到工人工作台。"
     expectations:
       - tool: direct_reply
     data_checks:
       - "判据 1·有上一页 ⇒ Taro.navigateBack({delta:1})，且**不**调 reLaunch。红证：改成无条件 reLaunch ⇒ frontend/bmini-app/tests/worker-back-link.test.tsx 判据①红"
       - "判据 2·🔴 没有历史（扫码短链 / 直接打开子页 / 终端冷启动落到子页）⇒ reLaunch 到 /pages/worker/home/index，**不静默失败**。红证：去掉兜底只调 navigateBack ⇒ 判据②红"
       - "判据 3·🔴 类级：src/pages/worker/* 的每个子页（除 home / login）都必须挂 `<WorkerBackLink />` —— 新增子页忘挂 ⇒ 判据③红"
+      - "判据 4·**返回按钮更明显、稍大**（issue #10115）：白底 + 主色描边/主色字、min-height 88 设计 px、CSS 箭头 + 加粗文字；不得只靠 flex gap（WebView 83）；报工页头为 flex 列时必须 align-items:flex-start，不能把返回按钮横向拉满。红证：改回小胶囊/去掉描边/退回字体字形/去掉 align-items ⇒ frontend/bmini-app/tests/worker-back-link.test.tsx ④⑤⑥ 红"
+      - "判据 5·**全量 UI 审计类级守卫**（issue #10115）：Taro Button 的 disabled 只在真禁用时传 true（H5 的 disabled=\"false\" 会命中 [disabled] 样式导致白底白字）；报工页标题用 worker-report__set-title 不与选套按钮共用 worker-report__set；工人登录表单/读面共享件不用 flex gap。红证：改回 disabled={busy} / 标题类名 / gap ⇒ frontend/bmini-app/tests/worker-ui-audit-guard.test.ts 红"
     skip_reason: "[frontend-contract] 确定性导航判据（jest），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-11-04 新增（用户逐字「移动端缺乏返回上一页面的快捷方式，要加一个」，issue #8657）。载体 = 共用组件 src/components/WorkerBackLink.tsx；挂在工人 8 个子页的页头（inbound / reprint / stock / rework / piecework / report / shipment / shipment-orders），home 与 login 不挂（它们是根 / 入口）。"
+    merge_log: "2026-11-04 新增（用户逐字「移动端缺乏返回上一页面的快捷方式，要加一个」，issue #8657）。载体 = 共用组件 src/components/WorkerBackLink.tsx；挂在工人 8 个子页的页头（inbound / reprint / stock / rework / piecework / report / shipment / shipment-orders），home 与 login 不挂（它们是根 / 入口）。 ｜ 2026-12-18（issue #10115，用户逐字「全量的微信小程序前端页面审计」「把返回做的明显一点，可以稍微大点」）：返回按钮改为 88 设计 px 高白底主色描边按钮 + CSS 箭头；报工页头不拉伸；并做 27 页全量 UI 审计，修复移动坐席按钮白底白字、会话详情按钮整行宽、报工页标题类名串染/候选按钮竖排、问黄金策状态栏与胶囊遮挡、确认卡定高溢出、管理面安全区等明显缺陷。"
     traces:
       tests:
         - "frontend/bmini-app/tests/worker-back-link.test.tsx"
+        - "frontend/bmini-app/tests/worker-ui-audit-guard.test.ts"
       ci:
         - bmini-app.yml
       verifies: []
 
   - id: BM-066
     legacy_id: ""
-    title: "待出库单详情显示「套数所在仓位」（服务端 stock_bins）—— 只上屏，纸面一格都不印"
+    title: "成品帘待出库单按订单粒度展示，出库单预览展示全部成品帘的入库标签号与仓位号"
     domains:
       - bmini
       - worker
       - ship
     tier: normal
-    tags: [bmini, worker, ship, stock-bin, screen-only]
+    tags: [bmini, worker, ship, order-granularity]
     truths_ref: []
     user_inputs:
-      - "工人打开「待出库单 → 出库单」，除了行清单（订单号/收货人/电话/地址/物流/日期/套数），还要能看到这一单的成品分别在哪个仓位：如「A-01-03 第 1、2 套」「B-02-01 第 3 套」。这段只显示在屏幕上，打印出来的 50×70 成品出库单上不要有仓位。"
+      - "成品帘订单的待出库列表按订单粒度展示：订单内多套成品帘仍是一行，成品帘出库和打印标签都按订单粒度，不需要展示各套细节。"
+      - "出库订单对应的成品帘详情需要展示，要知道订单内所有成品帘的入库标签号，以及仓位号（issue #10122）。"
     expectations:
       - tool: direct_reply
     data_checks:
-      - "判据 1·服务端按仓位聚合：`finished_goods_stock`（status=in_stock）两箱三套 ⇒ `stock_bins` = [{bin_code:'A-01', sets_text:'1、2', set_count:2}, {bin_code:'B-02', sets_text:'3', set_count:1}]，且按 order_id 归组、其它订单的行不串。执行点 = backend/admin-api/.../WorkerShipmentReadyServiceTest#仓位按仓位聚合"
-      - "判据 2·缺值不编：没有在库行 / 仓位号为空 ⇒ **不下发** stock_bins（页面不渲染这一段）。执行点 = 同文件#没有在库行不下发仓位 / #空仓位号被丢弃"
-      - "判据 3·🔴 只上屏不入纸：`buildShipLabelRows(order)` 的行里出现「仓位」标签或仓位号 ⇒ 红（用户逐字「不需要打印在标签中」）。执行点 = frontend/bmini-app/tests/worker-shipment-orders-page.test.tsx#⑬"
-      - "判据 4·屏上有：详情块渲染 bin_code + 「第 1、2 套」；空数组不渲染这一段。执行点 = 同文件#⑫/#⑭"
+      - "判据 1·服务端按订单粒度返回：订单内多套仍一行，行内只有订单级 `total_sets`，不下发 `completed_sets` / `stock_bins` 等旧各套明细（issue #10112）；同时下发 `finished_curtains` 明细数组（每件 set_no / set_index / product_name / inbound_no / bin_code，issue #10122），批量查询在库行并带出入库单号。执行点 = backend/admin-api/.../WorkerShipmentReadyServiceTest#orderLevelRowDoesNotExposePerSetDetail、#orderDetailCarriesAllFinishedCurtainsWithInboundNoAndBinCode；FinishedGoodsStockMapperTest#batchInStockCarriesInboundNo"
+      - "判据 2·🔴 前端出库单预览展示成品帘详情：本单全部成品帘逐件显示套号 / 品名、入库标签号与仓位号，缺值印 —；列表仍订单粒度不拆行，`stock_bins` / 完工进度不渲染。执行点 = frontend/bmini-app/tests/worker-shipment-orders-page.test.tsx#①②⑫、worker-h5-shipment-ready.test.mjs"
+      - "判据 3·🔴 打印纸面仍不含成品帘明细：`buildShipLabelRows(order)` 不出现「入库标签号」「仓位号」或明细值；`renderShipLabel` 不含明细。执行点 = worker-shipment-orders-page.test.tsx#⑬、worker-h5-shipment-ready.test.mjs"
+    precondition: "本用例是 [backend-contract] 确定性服务层 + 前端渲染判据（不进 agent-eval 冒烟）：前置 = 单测自建的待出库订单夹具、成品在库行（set_no / set_index / inbound_no / bin_code）与 mapper 投影；服务端判据 mock mapper/readiness，前端判据 mock API，不依赖共享夹具与真实服务。前置不成立时对应单测直接红（字段缺失 / 接线断裂），不会表现为「agent 不干活」。"
     skip_reason: "[backend-contract] 确定性服务层 + 前端渲染判据（junit + jest），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-11-04 新增（issue #8678，用户逐字「待出库单详情缺乏订单内的套数所在仓位吧？可以显示在出库单详情上，不需要打印在标签中」）。数据源 = finished_goods_stock（status=in_stock，bin_code + set_no/set_index），服务端一次批量取、按 bin_code 聚合；纸面行清单不受影响。"
+    merge_log: "2026-11-04 新增（issue #8678，用户逐字「待出库单详情缺乏订单内的套数所在仓位吧？可以显示在出库单详情上，不需要打印在标签中」）。数据源 = finished_goods_stock（status=in_stock，bin_code + set_no/set_index），服务端一次批量取、按 bin_code 聚合；纸面行清单不受影响。 ｜ 2026-12-18（issue #10112，用户补充口径「成品帘订单的待出库列表得按订单粒度展示……成品帘出库和打印标签都是按订单粒度来的，不需要展示各套细节」）：**撤下旧各套仓位/完工进度明细**（`stock_bins` / `completed_sets` 不再下发与渲染），待出库列表/预览/打印只保留订单级信息与总套数。 ｜ 2026-12-18（issue #10122，用户补充「出库订单对应的成品帘详情需要展示，要知道订单内所有成品帘的入库标签号，以及仓位号」）：**仅详情恢复逐件明细** —— 新增 `finished_curtains`（套号 / 品名 / 入库标签号 inbound_no / 仓位号 bin_code），bmini 与 H5 `/w/` 预览展示；列表与 50×70 打印纸面仍订单粒度；`stock_bins` / `completed_sets` 继续保持不下发。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/shipment/WorkerShipmentReadyServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/mapper/FinishedGoodsStockMapperTest.java"
         - "frontend/bmini-app/tests/worker-shipment-orders-page.test.tsx"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-shipment-ready.test.mjs"
       ci:
         - deploy-admin-api.yml
         - bmini-app.yml
@@ -2374,7 +2390,7 @@ cases:
       - "判据 1·五个面各自一行 PASS/FAIL/SKIP：健康（5 个 B 端面 200）/ 版本身份（线上 sha == origin/release）/ 域名泄漏（migaozn 0 命中）/ 包体预算（最近生产域 dist 读数 ≤ 主包预算）/ 客户端错误（载体缺失 ⇒ SKIP）。执行点 = tests/unit_ci_workflows/test_bmini_golive_watch.py::test_full_run_is_honest_about_the_missing_client_error_carrier"
       - "判据 2·网络失败 ⇒ SKIP 不是 PASS：桩表摘掉 https://app.cytda.com/b/ ⇒ 该行 SKIP、无 PASS、rc=3。执行点 = 同文件::test_network_failure_is_skip_not_pass"
       - "判据 3·三态退出码：全绿子集 ⇒ 0 / 有 FAIL（优先于 SKIP）⇒ 1 / 只有 SKIP ⇒ 3；空面清单 / 未知面 ⇒ 3 + ::error::（空跑 = 假绿）。执行点 = 同文件::test_subset_four_faces_all_green_exits_zero / ::test_unknown_face_is_red_not_green"
-      - "判据 4·无 C 端面：脚本正文的 URL 字面量不得含 app.* 的 h5 根 / `/w/` / 测试域；行为侧 faces=health|leak 实际请求的 URL 集合逐值等于五个健康面 / 四个泄漏面。执行点 = 同文件::test_script_contains_no_c_end_url / ::test_behaviour_probes_only_b_end_faces"
+      - "判据 4·无 C 端面：脚本正文的 URL 字面量不得含 app.* 的 h5 根 / `/b/report/` / 测试域；行为侧 faces=health|leak 实际请求的 URL 集合逐值等于五个健康面 / 四个泄漏面。执行点 = 同文件::test_script_contains_no_c_end_url / ::test_behaviour_probes_only_b_end_faces"
       - "判据 5·复用既有判据本体（身份 = served-version-verify.sh + admin-web-version-probe.sh；泄漏 = prod-smoke.sh 的 SMOKE_ONLY=leak；预算 = bmini-dist-budget.json），脚本里不得出现第二份上限常量。执行点 = 同文件::test_reuses_existing_carriers_and_has_no_second_cap_constant"
       - "判据 6·改既有载体不许改部署腿语义：SMOKE_ONLY 缺省 = all（不传时身份段仍跑，缺 REL_SHA ⇒ 仍报不可判定 + rc=3）。执行点 = 同文件::test_prod_smoke_section_filter_keeps_default_semantics"
       - "判据 7·只读：静态禁令（无写盘工具 / 无定时排程 / 不变更 git / 不触发部署）+ 实跑后工作树逐字节不变。执行点 = 同文件::test_script_is_read_only_and_unscheduled"
@@ -2567,4 +2583,348 @@ cases:
         - "frontend/bmini-app/tests/seat-customer-profile.test.ts"
       ci:
         - bmini-app.yml
+      verifies: []
+  - id: BM-077
+    legacy_id: ""
+    title: "桌面端终端登录页强引导「企业员工登录 → 生意管家」；仅 Windows/Mac 可见，移动端不显示"
+    domains:
+      - bmini
+      - ui
+    tier: normal
+    tags: [worker-h5, desktop, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "企业员工希望在 Windows / Mac 电脑上从终端登录页直接进入生意管家商家后台；安卓 / 苹果手机不需要这个入口。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·OS 门控：Windows / Mac 桌面 UA（iPad 桌面 UA + 多点触控按移动端处理）渲染 `#wh5-employee-login`；Android / iPhone 不渲染。执行点 = frontend/bmini-app/report-h5/tests/worker-h5-desktop-employee-entry.test.mjs"
+      - "判据 2·链接目标 = 同环境商家后台登录页：`https://app.cytda.com/b/report/` → `https://merchant.cytda.com/login`，`https://app.migaozn.com/b/report/` → `https://merchant.migaozn.com/login`；`target=_blank` / `rel=noopener`；非 app.* 域 fail-closed 不渲染。执行点 = 同上"
+      - "判据 3·登出回登录页后桌面入口仍保持（设备环境字段不随会话重置丢失）。执行点 = 同上"
+    skip_reason: "[frontend-contract] node --test 纯函数 + 假 DOM（零 LLM / 零真机）"
+    merge_log: "2026-12-17 新增（issue #10010）：用户要求终端桌面端提供企业员工登录入口、移动端不显示；用户同日选定目标为商家后台 admin-web、系统默认浏览器打开、Mac 桌面浏览器可见即可。"
+    traces:
+      tests:
+        - "frontend/bmini-app/report-h5/tests/worker-h5-desktop-employee-entry.test.mjs"
+      ci:
+        - worker-h5-tests.yml
+      verifies: []
+
+  - id: BM-078
+    legacy_id: ""
+    title: "工人端全局悬浮「扫一扫」+ 报工页全量工序 + 报工成功强提示（扫码在小程序内落地）"
+    domains:
+      - bmini
+      - production
+      - ui
+    tier: normal
+    tags: [bmini, worker, scan, report, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "工人打开小程序任一工人页（如工作台 / 报工页；裁高计算页除外），点右下角悬浮「扫一扫」扫纸上的码 ⇒ 在小程序内落到报工页（不再落到 H5 浏览器页）；报工页能看到本套全部工序（含别人的活）与「我的工序」标记；报工成功 / 失败都有一眼可判的强提示。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·扫码在端内落地：`WorkerScanBar` 调统一入口 `scanCode`（小程序 / 微信内走 `Taro.scanCode`，生意管家终端走桥 `scanCode`），经唯一解析器 `resolveScanLanding` 分流——`/s/` `/o/` ⇒ `REPORT_PAGE_ROUTE?t=<码>`，`/i/` ⇒ `REPRINT_PAGE_ROUTE?code=<码>`，码原样交给服务端归一；空码 / 取消 / 失败各有明确分支。执行点 = frontend/bmini-app/tests/worker-scanbar.test.tsx"
+      - "判据 2·悬浮位置与覆盖范围：右下角固定悬浮（`position: fixed` + 底部安全区 + 文档流留白），全部工人页都挂（裁高计算页除外）、商家页不挂；报工页不再摆第二个扫码按钮（小程序保留手输码，终端内报工页不渲染手输码）；按钮不是菜单行卡（「扫码报工」菜单行卡仍不恢复）。执行点 = frontend/bmini-app/tests/worker-scanbar.test.tsx + frontend/bmini-app/tests/worker-home-page.test.tsx"
+      - "判据 3·报工页全量工序：`set_overview.positions[].operations[]` 全部上屏（不按绑定工序收窄），「我的报工」只标服务端 `worker_operations` 里的那几道；状态两态（已报工 / 待报工）。执行点 = frontend/bmini-app/tests/report-overview.test.ts + frontend/bmini-app/tests/worker-report-page.test.tsx"
+      - "判据 4·成功 / 失败强提示：成功卡含本笔工序 / 数量 / 工人 / 时刻 + **服务端回执**给的下一步（下一道 / 本套报完 / 多道待选）；失败红块写「这一笔没有记上」+ 原因；换一屏即清空；成功后再读一次服务端状态刷新「本套工序」（回执里的 `set_overview` 是写入前那一份，直接上屏会与成功卡矛盾）。执行点 = frontend/bmini-app/tests/report-state.test.ts + frontend/bmini-app/tests/worker-report-page.test.tsx"
+      - "判据 5·写路径不变：绑定工人的 `operation` / `alternatives` / `next_*` 仍只含其绑定工序（展示全量 ≠ 放开别人的活）；`cut_plan` 仍只下发给裁剪工。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java"
+      - "判据 6·入口台账：报工页两条真入口（外扫 frontend/bmini-app/src/app.tsx / 端内 frontend/bmini-app/src/components/WorkerScanBar.tsx）都登记且静态可证。执行点 = frontend/bmini-app/tests/page-entry-reachability.test.ts"
+      - "判据 7·终端统一扫码（issue #10069；issue #10081 起终端不摆悬浮扫一扫）：生意管家 Android 终端内 `canUseNativeScan()` 识别终端桥 `scan.camera`（含桥晚于首帧注入时的 `migao-terminal-ready` 重算），页面自有的扫一扫入口（裁高/精裁/质检）经桥 `scanCode` 调原生相机、结果回传后走同一 `resolveScanLanding` 落 `REPORT_PAGE_ROUTE?t=<码>`；终端顶部工具栏已有扫码 ⇒ 悬浮「扫一扫」在终端不渲染（见判据 8）；终端内报工页与裁高/精裁/质检读面不渲染手输码入口。执行点 = frontend/bmini-app/tests/worker-scanbar.test.tsx ⑬~⑰ + frontend/bmini-app/tests/worker-report-page.test.tsx ⓪ + frontend/bmini-app/tests/worker-cut-calc-page.test.tsx「终端内扫码」"
+      - "判据 8·悬浮「扫一扫」更小且可拖拽（issue #10081）：按钮尺寸小于旧版（136×88 设计 px）、按住可拖拽移动（鼠标/触摸）且不越出视口、拖拽松手不误触发扫码、轻点仍正常扫码；报工页不再渲染重复的「再扫一张」按钮（data-testid=worker-report-rescan 移除）；生意管家终端顶部工具栏已有扫码 ⇒ 终端内不渲染悬浮钮（小程序 / 微信 H5 非终端仍渲染）。执行点 = frontend/bmini-app/tests/worker-scanbar.test.tsx ⑫~⑰ + tests/e2e/specs/bmini/bmini-worker-scan-report.spec.ts ③"
+      - "判据 9·补打页终端内入口（issue #10106）：生意管家终端内「拍照补打标签」页的主入口 = 原生实时扫码（桥 `scanCode`，`hasTerminalCameraScan()` 为真，自动对焦 + 可当场展平标签）→ 扫到的文本走同一 `classifyScannedCode` 码空间门禁 → 查详情；不再渲染系统相机静态照 + jsQR 照片步骤（真机实测该路径 3/3 解不出卷曲/虚焦的 19mm 二维码）。非终端浏览器保持原照片路径与手输入口；扫到 `/s/` 洗水码不查入库详情；扫码取消静默、失败给可行动提示。执行点 = frontend/bmini-app/tests/worker-reprint-page.test.tsx T1~T4"
+    skip_reason: "[backend-contract] 确定性前端 / 后端契约（jest + JUnit），非 LLM 行为，不进入 agent-eval 冒烟；微信后台 A 档规则属用户侧配置，不在本用例内"
+    merge_log: "2026-12-17 新增（issue #10022）：用户现场截图（微信扫出来是 H5 浏览器页）⇒ 扫码收回小程序端内顶部常驻；报工页展示全量工序（反转 2026-10-28 #7965 的展示收窄）；报工成功 / 失败强提示；同时修正 A 档文档的生产域名（app.cytda.com）并补 /o/ 规则。2026-12-18 修订（issue #10063）：用户改判扫码入口为右下角悬浮「扫一扫」并覆盖全部工人页（裁高计算页除外），报工页入口屏的内置扫码按钮收口为单一悬浮入口。2026-12-18 修订（issue #10069）：终端 WebView 也接入统一扫码（终端桥 `scanCode`），终端内报工页去掉手输码。2026-12-18 修订（issue #10081）：悬浮「扫一扫」再缩小并支持拖拽移动，报工页移除与悬浮钮重复的「再扫一张」按钮。2026-12-18 修订（issue #10106）：拍照补打在终端内改走原生实时扫码（静态照 + jsQR 在真机卷曲/虚焦照片上全失败），非终端浏览器保持原照片路径。2026-12-20 修订（issue #10258）：用户要求把工人报工页「本套工序」的绑定标记文案「我的工序」改为「我的报工」——判据 3 的文案改判，判定口径不变。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/worker-scanbar.test.tsx"
+        - "frontend/bmini-app/tests/worker-reprint-page.test.tsx"
+        - "frontend/bmini-app/tests/report-overview.test.ts"
+        - "frontend/bmini-app/tests/report-state.test.ts"
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
+        - "frontend/bmini-app/tests/worker-home-page.test.tsx"
+        - "frontend/bmini-app/tests/page-entry-reachability.test.ts"
+        - "tests/e2e/specs/bmini/bmini-worker-scan-report.spec.ts"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java"
+      ci:
+        - bmini-app.yml
+        - pr-check.yml
+      verifies: []
+
+  - id: BM-079
+    legacy_id: ""
+    title: "微信审核整改：小程序提供完整《用户服务协议》《隐私政策》页面，登录前默认不勾选、主动同意后才能登录"
+    domains:
+      - bmini
+      - ui
+    tier: normal
+    tags: [bmini, auth, legal, privacy, consent, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "微信小程序版本审核被驳回：① 收集、使用和存储用户个人信息，但《用户服务协议》及《隐私政策》页面为空白或描述不清晰，需补充完整协议及隐私政策，明确告知收集用户信息的使用目的、方式和用途，并取得用户授权同意后才能获取用户信息；② 默认自动同意《用户服务协议》及《隐私政策》（「登录即表示您同意」）不合规，应由用户自主阅读后自行选择是否同意。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·完整协议与隐私政策独立页面：登录页《用户服务协议》《隐私政策》链接打开独立全文页（`/pages/legal/user-agreement/index`、`/pages/legal/privacy-policy/index`），不再用一句话弹窗；协议含运营主体（杭州词元通达科技有限公司）、服务范围、账号、使用规范、个人信息保护、争议解决、联系方式；隐私政策含收集的信息类型与目的/方式/范围（账号信息、业务数据、照片/摄像头/麦克风、日志）、授权与同意、存储与保护、共享/转让/披露、用户权利、未成年人保护、联系方式，并明确「仅在您主动勾选同意后，才收集和使用您的个人信息」。执行点 = frontend/bmini-app/tests/legal-pages.test.tsx"
+      - "判据 2·登录页显式同意：默认不勾选复选框（`role=checkbox` / `aria-checked=false`），文案「我已阅读并同意《用户服务协议》和《隐私政策》」，不存在「登录即表示同意」；未勾选时员工/管理员（含获取验证码）/工人登录均被本地拦截、不发请求、提示先同意；勾选后可正常登录；协议链接不触发 showModal。执行点 = frontend/bmini-app/tests/login-page.test.tsx"
+      - "判据 3·「我的」页入口统一到全文页：点击「用户服务协议」「隐私政策」走 `Taro.navigateTo` 全文页、不弹一句话弹窗。执行点 = frontend/bmini-app/tests/profile-page.test.tsx"
+      - "判据 4·页面在册且可达：两个路由登记在 `src/app.config.ts`（页面清单现取 27 条）、各自 `index.config.ts` / 页面文件存在、登录页有真导航形态并登记进 `src/utils/pageEntries.ts`（入口台账双向守卫）。执行点 = frontend/bmini-app/tests/legal-pages.test.tsx + frontend/bmini-app/tests/app-config-pages.test.ts + frontend/bmini-app/tests/page-entry-reachability.test.ts"
+      - "判据 5·微信隐私授权弹窗保留：相机/相册/麦克风的 `PrivacyPopup`（`openType=agreePrivacyAuthorization`）仍按原判据工作，不因本次整改回退。执行点 = frontend/bmini-app/tests/privacy-authorization.test.tsx"
+    skip_reason: "[frontend-contract] jest 渲染 / 导航断言 + 静态源码与路由清单判据（零 LLM / 零真机）；微信平台侧审核结果属用户侧提审读数，不在本用例内"
+    merge_log: "2026-12-18 新增（issue #10097）：用户反馈微信小程序审核被驳回（协议/隐私政策空白或描述不清 + 默认强制同意）⇒ 新增完整协议与隐私政策页面、登录前默认不勾选的主动同意闸门、协议入口改为全文页。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/legal-pages.test.tsx"
+        - "frontend/bmini-app/tests/login-page.test.tsx"
+        - "frontend/bmini-app/tests/profile-page.test.tsx"
+        - "frontend/bmini-app/tests/app-config-pages.test.ts"
+        - "frontend/bmini-app/tests/page-entry-reachability.test.ts"
+        - "frontend/bmini-app/tests/privacy-authorization.test.tsx"
+      ci:
+        - bmini-app.yml
+        - pr-check.yml
+      verifies: []
+
+  - id: BM-080
+    legacy_id: ""
+    title: "报工详情页恢复「本部位生产信息」：商品/工艺规格/加工费组合（旧 H5 报工屏迁入 Taro）"
+    domains:
+      - bmini
+      - production
+      - ui
+    tier: normal
+    tags: [bmini, worker, report, spec, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "之前报工详情页还会展示工艺规格和加工项，现在都没了；就是那个旧 H5 页面，得迁移到现在的页面。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·旧 H5 的「本部位生产信息」整块迁到 Taro 报工详情页：当前部位显示商品名称、货号、颜色、门幅、宽/高、**加工费组合**（`fee_combination_items`，即加工项）、安装工艺、加工类型、开数、是否定型、款式、特殊选项、面料/加工费米数、算料公式、批号、指派米数、组件等行；标签 / 单位 / 数值格式沿用旧 H5（如 `3米`、`定型、韩褶、超高、倒幅`、`韩褶公式`）。执行点 = frontend/bmini-app/tests/worker-position-spec.test.ts + frontend/bmini-app/tests/worker-report-page.test.tsx"
+      - "判据 2·缺值整行不渲染，真实 0 保留；帘种 / 部位备注不在规格块重复。执行点 = frontend/bmini-app/tests/worker-position-spec.test.ts + frontend/bmini-app/tests/worker-report-page.test.tsx"
+      - "判据 3·本套工序每个部位下显示各自的规格；当前部位已在报工主卡显示时，本套工序同一部位不重复摆规格。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx + frontend/bmini-app/tests/report-overview.test.ts"
+      - "判据 4·跨端标签表覆盖守卫：Taro 报工页的 `POSITION_SPEC_KEYS` 与旧 H5 `position-spec.mjs` 都必须覆盖后端 `PositionDetailFields.DETAIL_KEYS`（后端加键任一端没跟上即红）。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/PositionDetailFieldsTest.java"
+      - "判据 5·不改写路径 / 后端：只消费既有 `set_overview.positions[]` 明细键；报工数量、身份、幂等键、计件口径一字未动。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx（既有 / 新增报工用例）"
+    skip_reason: "[frontend-contract] jest 渲染 / 纯函数 + JUnit 键集守卫（零 LLM / 零真机）；真机截图另见 issue #10194 验收记录"
+    merge_log: "2026-12-20 新增（issue #10194）：用户指出报工详情页丢了旧 H5 的「本部位生产信息」（工艺规格 / 加工项）⇒ 把旧 H5 的 positionSpecBlock/currentSpecBlock 口径迁入 Taro 报工页（当前部位 + 本套工序各部位，缺值不渲染，防重复），并加跨端标签表覆盖守卫。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/worker-position-spec.test.ts"
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
+        - "frontend/bmini-app/tests/report-overview.test.ts"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/PositionDetailFieldsTest.java"
+      ci:
+        - bmini-app.yml
+        - pr-check.yml
+      verifies: []
+  - id: BM-081
+    legacy_id: ""
+    title: "小程序报工回执按终端 H5 对齐：自动报工无下一道显示「本件这道已经做完」，去掉自造「下一道」提示"
+    domains:
+      - bmini
+      - production
+      - ui
+    tier: normal
+    tags: [bmini, worker, report, receipt, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "工序的顺序早就移除了，不应该还有下一步的提示，你应该直接照搬终端的页面功能，那个页面是做过业务测试的符合预期"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·绑定工序扫码自动报工、服务端回执无下一道时，Taro 回执把 `worker_operation_state` 记为 `done`，屏上说「本件的这道已经做完，不用报工。」（不再说成「本件没有可报的这道工序」），无下一道提示、无报工按钮。执行点 = frontend/bmini-app/tests/report-state.test.ts + frontend/bmini-app/tests/worker-report-page.test.tsx + frontend/bmini-app/tests/worker-report-auto-parity.test.ts"
+      - "判据 2·回执文案与终端 H5 同口径：本单完成 > 本套完成 > 自动/手动「待报工序」；Taro 成功卡不再自造「下一道：…」一行。执行点 = frontend/bmini-app/tests/report-state.test.ts + frontend/bmini-app/tests/worker-report-page.test.tsx"
+      - "判据 3·报工成功后按终端 H5 复位报工类型（下一笔回到「正常」）并采用回执的 `next_batch_*` 批次判据。执行点 = frontend/bmini-app/tests/report-state.test.ts"
+      - "判据 4·跨端同源守卫：同一绑定工序/回执夹具下，Taro 与终端 H5 `afterComplete` 的 `worker_operation_state` / 自动报工判据逐项一致。执行点 = frontend/bmini-app/tests/worker-report-auto-parity.test.ts"
+    skip_reason: "[frontend-contract] jest 渲染 / 纯函数 + H5 同源对照（零 LLM / 零真机）"
+    merge_log: "2026-12-20 新增（issue #10203）：用户指出工序顺序已在 #9851 移除，不应再有下一步提示，要求直接照搬终端 H5 报工页。复现 Taro 在自动报工无下一道时误说「本件没有可报的这道工序」；按 H5 afterComplete 补 worker_operation_state / order_completed / next_batch_*、复位 workType，并移除成功卡自造的「下一道」提示。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/report-state.test.ts"
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
+        - "frontend/bmini-app/tests/worker-report-auto-parity.test.ts"
+        - "tests/e2e/specs/bmini/bmini-worker-scan-report.spec.ts"
+      ci:
+        - bmini-app.yml
+        - pr-check.yml
+      verifies: []
+  - id: BM-082
+    legacy_id: ""
+    title: "报工页移除「正常 / 返工 / 报废」三态按钮：Taro + 终端 H5 两端统一按正常提交"
+    domains:
+      - bmini
+      - production
+      - ui
+    tier: normal
+    tags: [bmini, worker, report, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "不需要正常 / 返工 / 报废 这三个按钮，这属于是功能回退了"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·Taro 报工页不再渲染 `worker-report-worktype` / 三态按钮；提交 payload 不带 `work_type` / `qualified_qty`。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx"
+      - "判据 2·终端 H5 报工页不再出现 `#wh5-work-type` / `[data-work-type]`；点【报工】的默认请求体仍只有 token（与改前逐字节相同）。执行点 = frontend/bmini-app/report-h5/tests/worker-h5-report-work-type.test.mjs"
+      - "判据 3·两端一致：旧三态选择器从 H5 / Taro 都移除；后端 `work_type` 契约不动，质检区块 / 返工记录 / 返工单入口不受影响。执行点 = frontend/bmini-app/report-h5/tests/worker-h5-quality.test.mjs + frontend/bmini-app/report-h5/tests/worker-h5-rework.test.mjs"
+    skip_reason: "[frontend-contract] jest 渲染 + H5 node --test（零 LLM / 零真机）"
+    merge_log: "2026-12-20 新增（issue #10213）：用户裁定不需要正常/返工/报废三态按钮（两端都移除）⇒ 删除 Taro 与终端 H5 的报工三态选择器，报工一律按正常提交；后端 work_type 契约与质检/返工记录入口保留。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-report-work-type.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-quality.test.mjs"
+      ci:
+        - bmini-app.yml
+        - worker-h5-tests.yml
+        - pr-check.yml
+      verifies: []
+  - id: BM-083
+    legacy_id: ""
+    title: "自动报工成功后仍显示「本部位生产信息」：Taro 与终端 H5 一致"
+    domains:
+      - bmini
+      - production
+      - ui
+    tier: normal
+    tags: [bmini, worker, report, spec, auto-report, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "之前报工详情页还会展示工艺规格和加工项，现在都没了；就是那个旧 H5 页面，得迁移到现在的页面。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·绑定工序自动报工成功（回执无下一道、operation=null）后，Taro 报工页仍渲染 `worker-report-current-spec`，显示商品名称 / 货号 / 加工费组合等本部位规格；不再因 operation 为空隐藏。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx"
+      - "判据 2·终端 H5 同单自动报工成功后同样显示本部位生产信息；两端口径一致（Taro 的 `currentSpecRows` 只按规格行是否存在决定渲染）。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx + 真机对照记录（issue #10216）"
+      - "判据 3·非自动场景与缺规格字段行为不变：缺 position / set_overview 时仍不渲染空规格块；手动报工成功后也保留规格。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx（#10194 既有判据）"
+    skip_reason: "[frontend-contract] jest 渲染 + 真机对照（零 LLM / 零真机自动执行）"
+    merge_log: "2026-12-20 新增（issue #10216）：真机测试环境发现自动报工成功后 Taro 报工页不显示「本部位生产信息」，同单终端 H5 正常。根因是 currentSpecRows 被 state.view?.operation 门禁；改为按规格行是否存在渲染，并补自动报工成功判据。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
+      ci:
+        - bmini-app.yml
+        - pr-check.yml
+      verifies: []
+  - id: BM-084
+    legacy_id: ""
+    title: "裁剪工序报工必须确认实际裁剪批次：禁止自动报工，候选批次可选"
+    domains:
+      - bmini
+      - production
+      - ui
+    tier: normal
+    tags: [bmini, worker, report, cutting, batch, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "裁剪工序的人进行报工时要多一个确认实际裁剪批次号选择吧？"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·裁剪/需批次工序（`batch_required=true`）无论是否已分配/预填批次，扫码后都不自动报工；必须由工人核对实际批次（默认带出分配批次，可改）后点【报工】确认。执行点 = frontend/bmini-app/tests/report-state.test.ts + frontend/bmini-app/tests/worker-report-page.test.tsx"
+      - "判据 2·Taro 页展示服务端 `batch_candidates` 候选批次（带余量/余量不足），点选填入实际批次；提交体带实际 `batch_no`，与分配批次不一致时展示审计提示。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx"
+      - "判据 3·终端 H5 `/b/report/` 同样不自动写，保留分配/实际批次确认 UI 与候选批次；工人点击【报工】后才提交。执行点 = frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs"
+      - "判据 4·非裁剪/无需批次的绑定工序仍保持扫码自动报工（不改变 #10198 口径）。执行点 = frontend/bmini-app/tests/report-state.test.ts + worker-report-page.test.tsx"
+    skip_reason: "[frontend-contract] jest 渲染 + report-h5 node --test（零 LLM / 零真机自动执行）"
+    merge_log: "2026-12-20 新增（issue #10219）：裁剪工序有分配批次时扫码自动报工，跳过 #10137 要求的实际裁剪批次确认。改为 batch_required 一律不自动写，Taro 补候选批次点选，终端 H5 同步；补真实裁剪数据验收。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/report-state.test.ts"
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs"
+      ci:
+        - bmini-app.yml
+        - worker-h5-tests.yml
+        - pr-check.yml
+      verifies: []
+  - id: BM-085
+    legacy_id: ""
+    title: "裁剪批次确认区块上移到「本部位生产信息」之前（第一屏可见）"
+    domains:
+      - bmini
+      - production
+      - ui
+    tier: normal
+    tags: [bmini, worker, report, cutting, batch, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "裁剪的区块要放到上面一些，放到下面工人看都看不到，或者做成弹框效果？"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·Taro 报工页的 `worker-report-batch`（分配批次/实际批次/候选批次/确认）必须出现在 `worker-report-current-spec`（本部位生产信息）之前，避免被长规格块挤到首屏之外。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx"
+      - "判据 2·终端 H5 `/b/report/` 的 `#wh5-batch` 同样在 `本部位生产信息` 之前；分配/实际批次与候选批次交互不变。执行点 = frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs"
+      - "判据 3·批次确认仍需工人手点【报工】（#10219），未改变不自动写与提交实际批次的行为。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx + report-h5/tests/worker-h5-scan-complete.test.mjs"
+    skip_reason: "[frontend-contract] jest 渲染 + report-h5 node --test（零 LLM / 零真机自动执行）"
+    merge_log: "2026-12-20 新增（issue #10223）：裁剪批次确认区块原先在规格块之后，手持机首屏看不到；上移到「本部位生产信息」之前，保留下方候选/门禁/确认逻辑。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs"
+      ci:
+        - bmini-app.yml
+        - worker-h5-tests.yml
+        - pr-check.yml
+      verifies: []
+  - id: BM-086
+    legacy_id: ""
+    title: "报工页「本套工序」增加报工时间、报工人不折叠、按报工时间升序排列"
+    domains:
+      - bmini
+      - production
+      - ui
+    tier: normal
+    tags: [bmini, worker, report, time, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "报工工序列表，要增加报工时间，报工人不要折叠，按报工时间顺序排列"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·后端 `set_overview.operations[]` 追加 `reported_at`（最近一次 normal 报工的 createdAt，ISO-8601 带偏移；rework / scrap 不计；无报工 null、键恒在）。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProcessingSetReadServiceTest.java + backend/admin-api/src/test/java/com/migao/admin/service/ReportedWorkersTest.java"
+      - "判据 2·部位内工序按 reported_at 升序，未报工排最后、同时间保持原序；部位之间按各自最早报工时间升序、无报工的部位按原序排最后（服务端唯一排序，两端口径一致）。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProcessingSetReadServiceTest.java"
+      - "判据 3·Taro 报工页：报工时间（`YYYY-MM-DD HH:mm`）与报工人同处整行 meta 行、完整显示不 ellipsis / 不截断、可换行；缺值整行不渲染。执行点 = frontend/bmini-app/tests/report-overview.test.ts + frontend/bmini-app/tests/worker-report-page.test.tsx + frontend/bmini-app/tests/mobile-layout-contract.test.ts"
+      - "判据 4·终端 H5 报工页：同一份 `reported_at` 渲染为 `报工时间：YYYY-MM-DD HH:mm`（无报工不渲染），报工人整行不折叠。执行点 = frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs + frontend/bmini-app/tests/mobile-layout-contract.test.ts"
+    skip_reason: "[frontend-contract] jest 渲染 + report-h5 node --test + JUnit（零 LLM / 零真机自动执行）"
+    merge_log: "2026-12-20 新增（issue #10247）：用户要求报工工序列表增加报工时间、报工人不折叠、按报工时间顺序排列；服务端 set_overview 追加 reported_at 并按之排序，Taro 与终端 H5 行下整行显示报工人与报工时间（可换行不截断）。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProcessingSetReadServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ReportedWorkersTest.java"
+        - "frontend/bmini-app/tests/report-overview.test.ts"
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
+        - "frontend/bmini-app/tests/mobile-layout-contract.test.ts"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs"
+      ci:
+        - bmini-app.yml
+        - worker-h5-tests.yml
+        - pr-check.yml
+      verifies: []
+  - id: BM-087
+    legacy_id: ""
+    title: "工人报工页「本套工序」绑定标记文案「我的工序」改为「我的报工」"
+    domains:
+      - bmini
+      - production
+      - ui
+    tier: normal
+    tags: [bmini, worker, report, copy, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "另外把我的工序改成我的报工，这个才是工人关心的"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·Taro 报工页「本套工序」里绑定工人的标记渲染为「我的报工」（旧文案「我的工序」不得出现）；标记仍只认服务端 `worker_operations`，未绑定的道不渲染该标记。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx + frontend/bmini-app/tests/report-overview.test.ts"
+      - "判据 2·e2e 断言同步：报工页绑定标记文案 = 「我的报工」（H5 不渲染该标记，H5 的「你的工序：…」行不在本次范围）。执行点 = tests/e2e/specs/bmini/bmini-worker-scan-report.spec.ts"
+    skip_reason: "[frontend-contract] jest 渲染 + playwright e2e（零 LLM / 零真机自动执行）"
+    merge_log: "2026-12-20 新增（issue #10258）：用户要求把工人报工页「本套工序」的「我的工序」标记改为「我的报工」；只改文案，不改数据/排版/判定口径；BM-078 判据 3 文案同步改判。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
+        - "frontend/bmini-app/tests/report-overview.test.ts"
+        - "tests/e2e/specs/bmini/bmini-worker-scan-report.spec.ts"
+      ci:
+        - bmini-app.yml
+        - pr-check.yml
       verifies: []

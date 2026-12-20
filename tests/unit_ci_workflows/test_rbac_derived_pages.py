@@ -69,7 +69,7 @@ P3 的派生**必须保留「一页多码」这一结构事实**（一页并发*
   今天因「无码不过滤」看得见该菜单，投影后会看不见）。登记在 `UNCOVERED_FACES`。
 - **只派生码列**：`pages[].units` 的 `label`（tab 中文名）/ icon / 关键词 / 组序**不搬进清单**
   （散文与展示属性；要它们时由 P4 的 `partial_visibility_ack` 带理由引入）。
-- **只覆盖 `frontend/admin-web` 的页面**：bmini / worker-h5 的页面不在本面内（`frontend/worker-h5` 另有裁定 13）。
+- **只覆盖 `frontend/admin-web` 的页面**：bmini / worker-h5 的页面不在本面内（`frontend/bmini-app/report-h5` 另有裁定 13）。
 - **不判「现值对不对」**：投影再准也只证明**零 delta**，不证明现值**对**（设计 §5.3 的 M3 边界同款）；
   gap 台账与残留台账的存废是**授权裁定**，归 P4。
 - **运行时未取证**：真实租户的 `role_permissions` 与自定义岗位读不到（本机无库/无环境），本判据只覆盖
@@ -234,7 +234,7 @@ ROUTE_GUARD_GATE_MISMATCHES: dict[str, str] = {}
 #: 现值由 M1 形态面 `menu-tree` 登记。
 ACTION_NODE_CODES: dict[str, dict[str, str]] = {
     "新增员工": {
-        "code": "employee:create",
+        "code": "employee:manage",
         "reason": "「新增员工」是员工管理页内的动作（`UserController` 的写码），不是页面",
         "owner": "组织管理组菜单面 + 本判据的动作节点台账",
     },
@@ -265,17 +265,17 @@ ACTION_NODE_CODES: dict[str, dict[str, str]] = {
     # 🔴 2026-10-12（issue #6759）新增两条：**手机端写码**进权限勾选树（用户当日裁定）。
     # 两条都**没有 `path`**、不是菜单项 ⇒ 不属「页面 → 码」面（按本台账口径必须具名）。
     # 它们今天只能靠「岗位权限」页的「其它权限」区（`/api/admin/permissions` 差集）授予，
-    # 而手机端「智能派单 / 入库过账」两个写面**就挂这两个码**
+    # 而手机端「批量派单 / 入库过账」两个写面**就挂这两个码**
     #（`frontend/bmini-app/src/utils/adminPermission.ts` 的 `processing:update` / `inbound:create`）
     # ⇒ 补进员工个人权限树 = 管理员能直接给员工勾这两个写动作。
     # ⚠️ 只加**勾选项**：两条码的授权口径与 `roles.seed` **零 delta**（没有岗位因此多码）。
     "加工单操作": {
-        "code": "processing:update",
+        "code": "processing:manage",
         "reason": "「加工单操作」是手机端派单的**写码**（PC 侧 = `ProductionPoolController` 的成批派单 / `ProcessingOrderController` 的生成与状态更新），不是页面",
         "owner": "生产管理组菜单面（组尾动作码节点）+ 本判据的动作节点台账",
     },
     "入库单操作": {
-        "code": "inbound:create",
+        "code": "inbound:manage",
         "reason": "「入库单操作」是手机端过账的**写码**（PC 侧 = `InboundOrderController` 的建单 / 过账 / 作废 / 期初导入），不是页面",
         "owner": "仓储与物料组菜单面（组尾动作码节点）+ 本判据的动作节点台账",
     },
@@ -337,7 +337,7 @@ UNCOVERED_FACES: tuple[dict[str, str], ...] = (
         "issue": "#5699",
     },
     {
-        "face": "`frontend/bmini-app` / `frontend/worker-h5` 的页面 → 码",
+        "face": "`frontend/bmini-app` / `frontend/bmini-app/report-h5` 的页面 → 码",
         "reason": (
             "本面的四跳现取只覆盖 `frontend/admin-web/src/app/(dashboard)` 的页面；"
             "worker-h5 另有裁定 13（不重写），bmini 的页面面由 `frontend/bmini-app/tests/` 的既有判据管"
@@ -437,12 +437,12 @@ FROZEN_CEILINGS: tuple[dict, ...] = (
     {
         "id": "CODE_WITHOUT_ENFORCEMENT",
         "count": lambda: len(CODE_WITHOUT_ENFORCEMENT),
-        "ceiling": 0,
+        "ceiling": 3,
         "grew_by": "`code_enforcement_problems`（『未登记即红』+『已接线/陈旧登记 ⇒ 销账』双向；新增条目 = 现取超上界 ⇒ 红）",
         "reason": (
             "目录里**可授予但服务端零消费**的码（勾了不生效）—— 逐条具名 + 现状/出口/到期条件，**只许缩短**。"
             "**落地值 = 0**（issue #7282 删掉最后一条 `product:manage`；`order:detail` 已在 issue #7276 接线）。"
-            "**`agent:chat` 曾在本表里，是误判**：它是 `AdminGate` 的**手写门**（黄金策唤出入口），"
+            "**`agent:chat` 曾在本表里，是误判**：它是 `AdminGate` 的**手写门**（生意管家唤出入口），"
             "不在注解体系里 ⇒ 现登记在 `EXPLICIT_GATES`（带活体校验）。"
             "本上界记的是「还剩几个这类码」，不是许可额 —— 0 就是终态，再涨即红。"
         ),
@@ -1879,7 +1879,13 @@ EXPLICIT_GATES: dict[str, dict[str, str]] = {
 #: （两处 Java 目录 + ai-agent 镜像 + 清单 + 迁移 V168 删库）。空台账是有意的**终态** ——
 #: 从此新增任何「可授予但拦不住人」的码都会**当场红**，必须接线、或在 `EXPLICIT_GATES`
 #: 登记手写门、或显式回来认债。
-CODE_WITHOUT_ENFORCEMENT: dict[str, str] = {}
+CODE_WITHOUT_ENFORCEMENT: dict[str, str] = {
+    # RBAC v2（issue #10023）：旧码保留在目录里（存量快照/legacy 兼容），但生效码已切到两态码
+    # ⇒ 它们不再被任何端点/工具消费。边界：旧快照经端点 legacy 仍可用；新账号不再依赖它们。
+    "customer:create": "旧写码（RBAC v2 起端点生效码为 customer:manage）；仅 legacy 兼容保留，待 P5 摘除",
+    "employee:create": "旧写码（RBAC v2 起端点生效码为 employee:manage）；仅 legacy 兼容保留，待 P5 摘除",
+    "employee:list": "旧读码（RBAC v2 起端点生效码为 employee:view）；仅 legacy 兼容保留，待 P5 摘除",
+}
 
 
 def catalog_codes() -> set[str]:
@@ -1922,7 +1928,7 @@ def enforcement_surfaces() -> dict[str, tuple[str, ...]]:
     root = REPO_ROOT / "backend" / "admin-api" / "src" / "main" / "java"
     for path in sorted(root.rglob("*.java")):
         text = path.read_text(encoding="utf-8")
-        for m in re.finditer(r'^[ \t]*@RequirePermission\([ \t]*"([^"]+)"', text, re.MULTILINE):
+        for m in re.finditer(r'^[ \t]*@RequirePermission\([ \t]*(?:value\s*=\s*)?"([^"]+)"', text, re.MULTILINE):
             hits.setdefault(m.group(1), set()).add(f"端点:{path.name}")
     for code, spec in EXPLICIT_GATES.items():
         gate_file = REPO_ROOT / spec["file"]

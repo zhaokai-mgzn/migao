@@ -17,8 +17,9 @@ r"""商家端 h5（`https://app.migaozn.com/b/`）**交付契约**常驻判据�
 
 ## 本守卫锁什么（每条都能单独变红）
 
-1. **发布腿的 API / AI 基址必须与落地面同源** —— 落地面取自同一条腿的发布后断言 step
-   （`deploy/scripts/bmini-h5-verify-served.sh <BASE_URL>`），不是写死的常量字面量；
+1. **发布腿的 API / AI 基址必须与各自落地面同源**（test / prod 两档，issue #10012）——
+   落地面取自同一条腿的发布后断言 step（`deploy/scripts/bmini-h5-verify-served.sh "$TARGET_ORIGIN"`），
+   不是写死的常量字面量；
 2. **h5 模板必须带响应式 root font-size 接线**：设置 `documentElement.style.fontSize`、
    监听 `resize`、有上下限，且 `DESIGN_WIDTH` 与 `frontend/bmini-app/config/index.ts` 的
    `designWidth` **相等**（两边各改各的 = 静默错位）；
@@ -89,15 +90,36 @@ def _workflow_env() -> dict:
     return env
 
 
-def _serving_origin() -> str:
-    """落地面 origin = 发布后断言 step 传给 verify 脚本的第一个参数（不写死常量）。"""
+_TARGET_CONDITIONAL_RE = re.compile(
+    r"^\$\{\{\s*inputs\.target\s*==\s*'prod'\s*&&\s*'([^']+)'\s*\|\|\s*'([^']+)'\s*\}\}$"
+)
+
+
+def _target_values(value) -> dict:
+    """把 `inputs.target == 'prod' ? prod : test` 条件式解析成两档；普通字面量两档同值。"""
+    text = str(value).strip()
+    match = _TARGET_CONDITIONAL_RE.fullmatch(text)
+    if match:
+        return {"prod": match.group(1), "test": match.group(2)}
+    return {"prod": text, "test": text}
+
+
+def _serving_origins() -> dict:
+    """落地面 origin 两档取值 = 发布后断言 step 传给 verify 的第一个参数（经 TARGET_ORIGIN 解析）。"""
     text = WORKFLOW_PATH.read_text(encoding="utf-8")
-    match = re.search(r"bmini-h5-verify-served\.sh\s+(https?://[^\s\"']+)", text)
+    match = re.search(
+        r"bmini-h5-verify-served\.sh\s+(\"[^\"]+\"|\S+)\s+frontend/bmini-app/dist", text
+    )
     assert match, (
-        f"{WORKFLOW_PATH} 里找不到 `bmini-h5-verify-served.sh <BASE_URL>` —— "
+        f"{WORKFLOW_PATH} 里找不到 `bmini-h5-verify-served.sh <BASE_URL> frontend/bmini-app/dist` —— "
         "没有落地面就没有『同源』的判据对象（判据不许自己编一个 origin）"
     )
-    return match.group(1)
+    arg = match.group(1).strip('"')
+    env = _workflow_env()
+    if arg in ("$TARGET_ORIGIN", "${TARGET_ORIGIN}", "${{ env.TARGET_ORIGIN }}"):
+        assert "TARGET_ORIGIN" in env, f"{WORKFLOW_PATH} 缺 env.TARGET_ORIGIN"
+        return _target_values(env["TARGET_ORIGIN"])
+    return _target_values(arg)
 
 
 @pytest.mark.parametrize("var", ["TARO_APP_API_URL", "TARO_APP_AI_API_URL", "TARO_APP_PUBLIC_APP_ORIGIN"])
@@ -112,37 +134,74 @@ def test_h5_api_base_is_same_origin_as_landing_surface(var: str) -> None:
         f"{WORKFLOW_PATH} 的 workflow env 缺少 {var} —— "
         f"未配置时 frontend/bmini-app/src/utils/constants.ts 会兜底到 localhost（真机必然失败）"
     )
-    api = str(env[var]).strip()
-    serving = _serving_origin()
+    values = _target_values(env[var])
+    origins = _serving_origins()
+    assert set(origins) == {"test", "prod"}, f"落地面两档解析不完整：{origins!r}"
 
-    api_parts = urlsplit(api)
-    serving_parts = urlsplit(serving)
-    assert api_parts.scheme in ("http", "https") and api_parts.netloc, (
-        f"{var}={api!r} 不是绝对 URL —— 相对路径在 h5 里会打到静态根（app.migaozn.com）上，"
-        "看似同源实则没经过 nginx 的 /api/ 代理"
-    )
-    assert (api_parts.scheme, api_parts.netloc) == (serving_parts.scheme, serving_parts.netloc), (
-        f"{var}={api!r} 与落地面 {serving!r} **不同源** ⇒ 浏览器要过一次 CORS 预检，"
-        "而 admin-api 的 CORS 白名单（backend/admin-api/src/main/java/com/migao/admin/security/SecurityConfig.java）"
-        "只列了 admin-web 的几个 origin —— 2026-09-27 线上实测就是被它 403 `Invalid CORS request` 拒掉、"
-        "登录页只显示 `Load failed`。落地面自己的 nginx 已代理 /api/ 与 /api/chat/ ⇒ 同源是唯一正确形态。"
-    )
+    for target in ("test", "prod"):
+        api = str(values[target]).strip()
+        serving = str(origins[target]).strip()
+
+        api_parts = urlsplit(api)
+        serving_parts = urlsplit(serving)
+        assert api_parts.scheme in ("http", "https") and api_parts.netloc, (
+            f"{var}（{target}）={api!r} 不是绝对 URL —— 相对路径在 h5 里会打到静态根上，"
+            "看似同源实则没经过 nginx 的 /api/ 代理"
+        )
+        assert (api_parts.scheme, api_parts.netloc) == (serving_parts.scheme, serving_parts.netloc), (
+            f"{var}（{target}）={api!r} 与落地面 {serving!r} **不同源** ⇒ 浏览器要过一次 CORS 预检，"
+            "而 admin-api 的 CORS 白名单（backend/admin-api/src/main/java/com/migao/admin/security/SecurityConfig.java）"
+            "只列了 admin-web 的几个 origin —— 2026-09-27 线上实测就是被它 403 `Invalid CORS request` 拒掉、"
+            "登录页只显示 `Load failed`。落地面自己的 nginx 已代理 /api/ 与 /api/chat/ ⇒ 同源是唯一正确形态。"
+        )
 
 
-def test_publish_leg_is_staging_only() -> None:
-    """这条腿**只发测试域**（issue #8963）：不含生产域名，落地面锚在测试实例。
+def test_publish_leg_targets_test_by_default_and_prod_only_when_requested() -> None:
+    """发布腿支持 test/prod 两档（issue #10012）：缺省 test；prod 才绑生产域/实例/凭据/审批环境。
 
-    为什么需要（issue #8963 的真实风险）：三个 `TARO_APP_*` 若被改成生产域，产物里 baked 的是
-    生产 API / 标签 origin，而字节仍落在**测试**静态根 ⇒ 比"指向测试域"更坏（生产用户被引到测试产物）。
-    把"它只发测试域"写成判据，比"记得别改"可靠。
-    红证（实跑过）：把任一 `TARO_APP_*` 改成 `https://app.cytda.com` ⇒ 本条红。
+    红证（注入式）：把任一 `TARO_APP_*` 的 prod 分支改成测试域、把缺省 target 改成 prod、
+    或 prod 分支不复用 production 环境/PROD 凭据 ⇒ 本条红。
     """
-    text = WORKFLOW_PATH.read_text(encoding="utf-8")
-    assert "cytda.com" not in text, (
-        f"{WORKFLOW_PATH} 出现了生产域名 —— 本腿的静态根与身份断言都锚在**测试实例**，"
-        "产物指生产而字节落测试是最坏形态。生产 h5 请走生产部署面（见本文件 workflow env 的注释）。"
+    data = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
+    assert isinstance(data, dict), f"{WORKFLOW_PATH} 解析不出 mapping"
+    on = data.get("on") if "on" in data else data.get(True)
+    dispatch = (on or {}).get("workflow_dispatch") or {}
+    target_input = (dispatch.get("inputs") or {}).get("target") or {}
+    assert target_input.get("default") == "test", (
+        f"workflow_dispatch.inputs.target.default 必须是 test，实际 {target_input.get('default')!r}"
     )
-    assert "app.migaozn.com" in _serving_origin(), f"落地面不是测试域：{_serving_origin()!r}"
+    options = list(target_input.get("options") or [])
+    assert options == ["test", "prod"], f"target 选项必须是 [test, prod]，实际 {options!r}"
+
+    env = _workflow_env()
+    origins = _target_values(env.get("TARGET_ORIGIN"))
+    assert origins == {
+        "test": "https://app.migaozn.com",
+        "prod": "https://app.cytda.com",
+    }, f"TARGET_ORIGIN 两档不对：{origins!r}"
+    for var in ("TARO_APP_API_URL", "TARO_APP_AI_API_URL", "TARO_APP_PUBLIC_APP_ORIGIN"):
+        assert _target_values(env.get(var)) == origins, (
+            f"{var} 的 test/prod 分支必须与 TARGET_ORIGIN 逐档一致，实际 {_target_values(env.get(var))!r}"
+        )
+    instances = _target_values(env.get("SWAS_INSTANCE_ID"))
+    assert instances == {
+        "test": "b23c69e599524b1da719734f72e6a0e3",
+        "prod": "c0080f77c8e24ad99f3eb3ebff753c18",
+    }, f"SWAS_INSTANCE_ID 两档不对：{instances!r}"
+
+    job = ((data.get("jobs") or {}).get("publish") or {})
+    assert _target_values(job.get("environment")) == {"test": "test", "prod": "production"}, (
+        f"job.environment 必须按 target 选择 test/production，实际 {job.get('environment')!r}"
+    )
+    text = WORKFLOW_PATH.read_text(encoding="utf-8")
+    for needle in (
+        "secrets.PROD_ALIYUN_ACCESS_KEY_ID",
+        "secrets.PROD_ALIYUN_ACCESS_KEY_SECRET",
+        "secrets.PROD_ACR_USERNAME",
+        "secrets.PROD_ACR_PASSWORD",
+        'bmini-h5-verify-served.sh "$TARGET_ORIGIN"',
+    ):
+        assert needle in text, f"{WORKFLOW_PATH} 的 prod 分档缺少 {needle!r}"
 
 
 # ══════════════════════════════════════════════════════════════════════════════

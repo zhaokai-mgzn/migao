@@ -15,7 +15,7 @@
   且只列 `["admin","agent","tenant_admin","customer"]` ⇒ 除 admin 外的**全部商户员工**
   （operator / product_manager / customer_service / sales / finance / 自定义岗位）调用
   一律「权限不足」。而本工具是**纯本地参数校验**（不读库、不写库、不调外部 API），
-  双端（米宝、黄金策）都要用，真正的授权在**目标写工具自己的 `required_permissions`** 上。
+  双端（米宝、生意管家）都要用，真正的授权在**目标写工具自己的 `required_permissions`** 上。
 - **G2** 工具层 `check_permission` 拒绝**从不带 `error_code`**（41 处
   `ToolResult(success=False, error="权限不足")` 里只有 2 处带码，且都在
   `admin_api_failure` 内）⇒ #4122 加的非重试闸门

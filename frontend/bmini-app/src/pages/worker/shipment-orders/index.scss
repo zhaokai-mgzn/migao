@@ -218,7 +218,6 @@
 
   &__label-row {
     display: flex;
-    gap: 16px;
     margin-top: 8px;
     font-size: 26px;
     line-height: 1.5;
@@ -226,6 +225,7 @@
 
   &__label-key {
     flex: 0 0 140px;
+    margin-right: 16px;
     color: $text-secondary;
   }
 
@@ -236,37 +236,41 @@
     word-break: break-all;
   }
 
-  &__bins {
+  // ── 成品帘详情（issue #10122）：只上屏，不印进 50×70 纸面 ──
+  &__curtains {
+    display: block;
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px dashed $border-color;
+  }
+
+  &__curtains-title {
+    display: block;
+    font-size: 28px;
+    font-weight: 700;
+    color: $text-primary;
+  }
+
+  &__curtain-row {
     display: block;
     margin-top: 12px;
     padding-top: 12px;
     border-top: 1px dashed $border-color;
   }
 
-  &__bins-title {
+  &__curtain-title {
     display: block;
-    font-size: 24px;
-    color: $text-secondary;
-  }
-
-  &__bin-row {
-    display: flex;
-    gap: 16px;
-    margin-top: 8px;
     font-size: 26px;
-    line-height: 1.5;
-  }
-
-  &__bin-code {
-    flex: 0 0 auto;
     font-weight: 700;
     color: $text-primary;
   }
 
-  &__bin-sets {
-    flex: 1 1 auto;
-    min-width: 0;
+  &__curtain-line {
+    display: block;
+    margin-top: 6px;
+    font-size: 25px;
     color: $text-secondary;
+    line-height: 1.5;
   }
 
   &__label-hint {
@@ -278,9 +282,12 @@
 
   &__label-actions {
     display: flex;
-    gap: 16px;
     margin-top: 20px;
     align-items: center;
+  }
+
+  &__label-actions .shipment-orders__label-close {
+    margin-left: 16px;
   }
 
   &__label-print {
@@ -306,6 +313,22 @@
     background: $bg-secondary;
     border: 1px solid $border-color;
     border-radius: $radius-full;
+  }
+
+  &__label-complete {
+    width: auto;
+    flex: 0 0 auto;
+    padding: 0 28px;
+    height: 72px;
+    line-height: 72px;
+    font-size: 26px;
+    color: $bg-primary;
+    background: $success-color;
+    border-radius: $radius-full;
+  }
+
+  &__label-actions .shipment-orders__label-complete {
+    margin-left: 16px;
   }
 
   &__label-notice {

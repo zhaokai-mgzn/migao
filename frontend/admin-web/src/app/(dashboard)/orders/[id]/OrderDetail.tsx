@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import { ChevronRight, Printer, Zap, AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
 import { extractApiErrorMessage, toastRequestError } from '@/lib/api-error'
+import RequestApprovalModal from '@/components/approvals/RequestApprovalModal'
+import { approvalRequiredFromMessage, refundDraft, type ApprovalDraft } from '@/lib/approval-request'
 import DateTimeCell from '@/components/common/DateTimeCell'
 // 页面码拒绝态（issue #7276）：无 `order:detail` ⇒ 本页直接给「无权访问」，与 layout 的
 // `ROUTE_PERMISSION_MAP` 拒绝态**同一个组件**（不新造第二套文案/样式）。
@@ -19,7 +21,7 @@ import { Button, Loading, Modal, PageHeader, StatusBadge } from '@/components/ui
 import ListLoadError from '@/components/common/ListLoadError'
 // 订单状态 chip 的单一真值（issue #8838：可操作区域卡头显示当前状态，与列表页同一口径）
 import { chipToneClasses, orderStatusChipFor } from '@/lib/status-chip'
-import { OrderProgressSteps, CloseOrderModal, LogisticsForm, RefundOrderModal, ProcessingOrderBlock, QuotationDoc, SalesDoc, ProcessingDoc, OrderUrgencyPanel, EditOrderContentModal, PrintDocPreview } from '@/components/orders'
+import { OrderProgressSteps, CloseOrderModal, VoidOrderModal, LogisticsForm, RefundOrderModal, ProcessingOrderBlock, QuotationDoc, SalesDoc, ProcessingDoc, OrderUrgencyPanel, EditOrderContentModal, PrintDocPreview } from '@/components/orders'
 import { PRINT_TARGET_SPECS, printTargetTitle, usePrintBatch, usePrintDoc, type PrintTarget } from '@/lib/print-doc'
 import type { PrintMediaId } from '@/lib/print-media'
 import { SALES_PRINT_MEDIA_CHOICES, readSalesPrintMedia, saveSalesPrintMedia } from '@/lib/sales-print-media'
@@ -31,9 +33,21 @@ import DirectLabelPrint from '@/components/production/DirectLabelPrint'
 // 不再常驻订单明细页（用户 2026-10-28 逐字「打印流水应该放到打印预览界面上……不要放到订单明细中」）
 import PrintLogPanel from '@/components/orders/PrintLogPanel'
 import PrintStationPicker from '@/components/orders/PrintStationPicker'
+import { printStationApi } from '@/lib/api-print-stations'
+import {
+  readStoredDestination,
+  resolvePrintDestination,
+  saveLastPrintDestination,
+  savePrintDestination,
+  type PrintDestination,
+} from '@/lib/print-destination'
+import { usePrintStations } from '@/lib/use-print-stations'
+import { useLocalPrinters } from '@/lib/use-local-printers'
+import { sendLocalPrint } from '@/lib/local-print-agent'
 import { toWashLabelInputs } from '@/lib/wash-label-content'
 import { useCompanyName } from '@/lib/use-company-name'
 import { usePermission } from '@/lib/permission'
+import { useAuthStore } from '@/store/auth'
 // 「发货前要不要作业」的唯一读点 + 按型分岔的引导句（issue #7079 第 5 包）
 import { WORK_ORDER_NEEDED_COPY, orderKindOf, workOrderKindOf } from '@/lib/processing-order'
 // 费用构成（issue #5843）：详情页原先只算商品金额，与页脚订单级总额（**含**加工费）对不上
@@ -140,6 +154,10 @@ export default function OrderDetailPage() {
   const [shipmentsReadError, setShipmentsReadError] = useState(false)
   const [closeModalOpen, setCloseModalOpen] = useState(false)
   const [closeSubmitting, setCloseSubmitting] = useState(false)
+  // 订单作废（issue #10182）：仅管理员（服务端能力位 voidOrder）可见/可用
+  const [voidModalOpen, setVoidModalOpen] = useState(false)
+  const [voidSubmitting, setVoidSubmitting] = useState(false)
+  const canVoidOrder = useAuthStore((s) => s.user?.capabilities?.voidOrder) === true
 
   // 加工单（ProcessingOrderBlock 经 onStatusChange 上报；issue #3889 发货入口守卫用）
   const [processingOrder, setProcessingOrder] = useState<ProcessingOrder | null>(null)
@@ -193,6 +211,9 @@ export default function OrderDetailPage() {
 
   // 退款
   const [refundModalOpen, setRefundModalOpen] = useState(false)
+  // issue #10027：退款被审批闸门拦下时就地发起申请（ref = 订单号，与后端同码）
+  const [approvalDraft, setApprovalDraft] = useState<ApprovalDraft | null>(null)
+  const [approvalOpen, setApprovalOpen] = useState(false)
   const [refundSubmitting, setRefundSubmitting] = useState(false)
 
   /**
@@ -251,6 +272,44 @@ export default function OrderDetailPage() {
   /** 联合打印状态机（issue #7902）：勾选 → 逐张引导；开印仍走 `usePrintDoc` 唯一入口 */
   const batch = usePrintBatch(printDocs)
 
+  /** 远程打印站列表（已配对；issue #9871）—— 无权限 / 读不到 ⇒ 当作没有远程打印站 */
+  const printStations = usePrintStations(hasPermission('system:manage'))
+  /** 本机打印机（终端本机服务自动发现；issue #10157）—— 不需要配对，终端没开 ⇒ 空 */
+  const localPrint = useLocalPrinters(Boolean(previewTarget))
+  /**
+   * 当前要打印的那一张（联合打印中 = 当前这一张，否则 = 预览中的单据）。
+   * 出纸位置：单张与联合打印都按「单据 + 纸型」各自记（issue #10157 / #10291），
+   * 联合打印每张从各自绑定的打印机出纸；没绑定过的单据才回落「上一次默认」。
+   */
+  const stationTarget = batch.stage === 'running' ? batch.current : previewTarget
+  const stationMedia = stationTarget ? printMediaOf(stationTarget) : 'a4'
+  const [printDest, setPrintDest] = useState<PrintDestination>({ kind: 'system' })
+
+  // 换单据 / 换纸型 / 本机或远程打印机列表回来 ⇒ 按记忆（或首次默认）解析这一张该打到哪里
+  useEffect(() => {
+    if (!stationTarget) {
+      setPrintDest({ kind: 'system' })
+      return
+    }
+    const { dest } = resolvePrintDestination(
+      readStoredDestination(stationTarget, stationMedia),
+      printStations.stations,
+      localPrint.printers,
+    )
+    setPrintDest(dest)
+  }, [stationTarget, stationMedia, printStations.stations, localPrint.printers])
+
+  const changePrintDest = useCallback(
+    (dest: PrintDestination) => {
+      if (!stationTarget) return
+      setPrintDest(dest)
+      savePrintDestination(stationTarget, stationMedia, dest)
+      // 用户这次选的 = 该单据+纸型的绑定；同时更新全局上一次默认（只作未绑定单据的回落）
+      saveLastPrintDestination(dest)
+    },
+    [stationTarget, stationMedia],
+  )
+
   /**
    * 洗水唛的纸面行清单（issue #7902：从「加工单生产明细」页搬到本页，**同一份**映射
    * `toWashLabelInputs` —— 换入口不换字段口径）。系统打印（`TaskCardPrint`）与
@@ -305,35 +364,33 @@ export default function OrderDetailPage() {
    * → 新标签页打开 PDF，让用户用 Chrome PDF 预览的打印按钮打（那样不会带网址/日期页眉页脚，
    * 也不会退回 A4）。
    */
-  const printSalesPdf = () => {
+  const printSalesPdf = async () => {
     // 🔴 弹窗拦截：`window.open` 必须在点击事件的**同步阶段**先调用；异步生成完再导航到 blob URL。
     const pdfWindow = typeof window !== 'undefined' ? window.open('', '_blank') : null
     const paper = document.querySelector<HTMLElement>('[data-print-paper]')
     const fileName = `销售单-${order?.orderNo ?? Date.now()}.pdf`
     const hint = '不会带网址/日期页眉页脚'
-    void (async () => {
-      try {
-        if (!paper) throw new Error('打印预览的纸面还没渲染出来，无法生成销售单 PDF')
-        const { blob: png, skippedImages } = await captureNodeToPngBlob(paper, { scale: 3 })
-        // 纸型跟着预览层当前选择走（默认 241×140 / 可切 A4）—— 与预览纸框、SalesDoc 同源
-        const pdf = await buildPdfFromPngBlob(png, salesMedia)
-        const note = skippedImages > 0 ? `（${skippedImages} 张图片未取到，PDF 里可能缺失）` : ''
-        if (pdfWindow && !pdfWindow.closed) {
-          const url = URL.createObjectURL(pdf)
-          pdfWindow.location.href = url
-          toast.info(`已在新标签页打开销售单 PDF，点右上角打印即可（${hint}）${note}`)
-          // 🔴 别在用户的新标签页加载前 revoke：留足时间后释放 objectURL
-          window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
-        } else {
-          // 弹窗被拦截 / 空白页已被关掉 ⇒ 降级下载 PDF（不许静默失败）
-          downloadBlob(pdf, fileName)
-          toast.warning(`浏览器拦截了新标签页，已改为下载 PDF；打开后点打印即可（${hint}）${note}`)
-        }
-      } catch (error) {
-        if (pdfWindow && !pdfWindow.closed) pdfWindow.close()
-        toast.error(extractApiErrorMessage(error, '生成销售单 PDF 失败'))
+    try {
+      if (!paper) throw new Error('打印预览的纸面还没渲染出来，无法生成销售单 PDF')
+      const { blob: png, skippedImages } = await captureNodeToPngBlob(paper, { scale: 3 })
+      // 纸型跟着预览层当前选择走（默认 241×140 / 可切 A4）—— 与预览纸框、SalesDoc 同源
+      const pdf = await buildPdfFromPngBlob(png, salesMedia)
+      const note = skippedImages > 0 ? `（${skippedImages} 张图片未取到，PDF 里可能缺失）` : ''
+      if (pdfWindow && !pdfWindow.closed) {
+        const url = URL.createObjectURL(pdf)
+        pdfWindow.location.href = url
+        toast.info(`已在新标签页打开销售单 PDF，点右上角打印即可（${hint}）${note}`)
+        // 🔴 别在用户的新标签页加载前 revoke：留足时间后释放 objectURL
+        window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      } else {
+        // 弹窗被拦截 / 空白页已被关掉 ⇒ 降级下载 PDF（不许静默失败）
+        downloadBlob(pdf, fileName)
+        toast.warning(`浏览器拦截了新标签页，已改为下载 PDF；打开后点打印即可（${hint}）${note}`)
       }
-    })()
+    } catch (error) {
+      if (pdfWindow && !pdfWindow.closed) pdfWindow.close()
+      toast.error(extractApiErrorMessage(error, '生成销售单 PDF 失败'))
+    }
   }
 
   /**
@@ -343,13 +400,87 @@ export default function OrderDetailPage() {
    * 🔴 销售单自 issue #9864 起不走 `requestPrint`（`window.print()` 通道），改走 PDF 通道；
    * 其它 target 仍逐字走 `requestPrint` + `window.print()`。
    */
-  const printDoc = (target: PrintTarget) => {
+  const printDoc = async (target: PrintTarget): Promise<boolean> => {
+    const media = printMediaOf(target)
+    const stored = readStoredDestination(target, media)
+    let stations = printStations.stations
+    if (stations === null) {
+      // 列表还没回来：等它（别把「还没读」误判成「没有打印站」而改走系统对话框）
+      stations = await printStations.ensureStations()
+    }
+    // 本机打印服务可能刚被打开（预览打开时探测为空）⇒ 为空时再探一次
+    const localPrinters =
+      localPrint.printers.length > 0 ? localPrint.printers : await localPrint.ensurePrinters()
+    const { dest, fallback } = resolvePrintDestination(stored, stations, localPrinters)
+    // 「上次打印的配置」= 这次真正用的出纸位置（首次默认 / 回退后也记下，下次直接沿用）
+    savePrintDestination(target, media, dest)
+    // 全局上一次默认：只有真能静默出纸的目标才记（回退到系统对话框不覆盖掉可用的默认打印机）
+    if (dest.kind !== 'system') saveLastPrintDestination(dest)
+    if (dest.kind === 'local') {
+      if (!order) return false
+      if (fallback) toast.info(`上次选的打印机不可用，已改用本机 ${dest.printerName}`)
+      try {
+        const page = await printStationApi.createLocalPage({
+          printerName: dest.printerName,
+          docTarget: target,
+          orderId: order.id,
+          mediaId: media,
+        })
+        const url = page.data?.data?.url
+        if (!url) {
+          toast.error('生成本机打印页失败，请重试')
+          return false
+        }
+        const result = await sendLocalPrint(url, dest.printerName)
+        if (result.ok) {
+          toast.success(`已发送到本机打印机：${dest.printerName}`)
+          return true
+        }
+        toast.warning(`${result.error}，已改用系统打印`)
+      } catch (error) {
+        toast.error(extractApiErrorMessage(error, '生成本机打印页失败'))
+        return false
+      }
+      // 本机服务不可用 ⇒ 落到下面的系统打印链路（不卡住）
+    } else if (dest.kind === 'station') {
+      if (!order) return false
+      if (fallback) {
+        toast.info(
+          `上次选的打印机不可用，已改用「${dest.stationName ?? '打印站'}」的 ${dest.printerName}`,
+        )
+      }
+      try {
+        const res = await printStationApi.createJob({
+          stationId: dest.stationId,
+          printerName: dest.printerName,
+          docTarget: target,
+          orderId: order.id,
+          mediaId: media,
+        })
+        const job = res.data?.data
+        if (job?.status === 'dispatched') {
+          toast.success(
+            `已发送到「${dest.stationName ?? '打印站'}」的 ${dest.printerName}，请到那台打印机取纸`,
+          )
+          return true
+        }
+        toast.error(job?.errorMessage || '打印任务未下发')
+        return false
+      } catch (error) {
+        toast.error(extractApiErrorMessage(error, '发送到打印站失败'))
+        return false
+      }
+    }
+    if (fallback) toast.info('上次选的打印机不可用，已改用系统打印')
     recordPrintLogs([target])
     if (target === 'sales') {
-      printSalesPdf()
-      return
+      // 等 PDF 抓取完成再返回：联合打印自动进下一张会切换预览纸面（issue #10239）
+      await printSalesPdf()
+      return true
     }
-    requestPrint(target)
+    // 等 window.print() 真正调用后才算这一张出完（联合打印自动连打靠它按顺序排下一张）
+    await requestPrint(target)
+    return true
   }
 
   /**
@@ -432,6 +563,29 @@ export default function OrderDetailPage() {
     if (batchCurrent) selectPreview(batchCurrent)
   }, [batchCurrent, selectPreview])
 
+  /**
+   * 联合打印自动连续出纸（issue #10239）：点「开始联合打印」后按顺序把勾选的单据**全部出完**；
+   * 每张按该单据自己的出纸位置绑定出纸（issue #10291）；成功一张即自动进入下一张，不再手点「下一张」。
+   * 某张失败 ⇒ `markFired` 不调用，停在当张的「打印这一张」可重试（不自动跳过）。
+   */
+  const autoPrintTarget = batch.stage === 'running' && !batch.fired ? batch.current : null
+  useEffect(() => {
+    if (!autoPrintTarget) return
+    let cancelled = false
+    // 打印站通道是异步下发：成功才算「已出纸」（失败时主按钮留在「打印这一张」，可重试）
+    void printDoc(autoPrintTarget).then((ok) => {
+      if (ok && !cancelled) {
+        batch.markFired()
+        batch.next()
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+    // printDoc 每次渲染都是新引用（依赖它 ⇒ 每次渲染重复开印）；只跟「该开印的那一张」走
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoPrintTarget])
+
   // 关闭订单
   const handleConfirmClose = async (reason: string) => {
     if (!order) return
@@ -445,6 +599,22 @@ export default function OrderDetailPage() {
       toastRequestError(e, '关闭订单失败')
     } finally {
       setCloseSubmitting(false)
+    }
+  }
+
+  // 订单作废（issue #10182）：取消订单并作废加工单/计件工资等衍生数据（只标记不删除）
+  const handleConfirmVoid = async (reason: string) => {
+    if (!order) return
+    setVoidSubmitting(true)
+    try {
+      await orderApi.voidOrder(order.id, { reason })
+      toast.success('订单已作废')
+      setVoidModalOpen(false)
+      loadOrder()
+    } catch (e) {
+      toastRequestError(e, '作废订单失败')
+    } finally {
+      setVoidSubmitting(false)
     }
   }
 
@@ -505,6 +675,11 @@ export default function OrderDetailPage() {
       loadOrder()
     } catch (e) {
       console.error(e)
+      // issue #10027：没有管理员审批 ⇒ 服务端 409「退款需要企业管理员审批」⇒ 就地发起申请
+      if (approvalRequiredFromMessage(extractApiErrorMessage(e, ''))) {
+        setApprovalDraft(refundDraft({ orderNo: order.orderNo, amount: data.refundAmount ?? null }))
+        setApprovalOpen(true)
+      }
       toastRequestError(e, '退款失败')
     } finally {
       setRefundSubmitting(false)
@@ -601,6 +776,8 @@ export default function OrderDetailPage() {
       <OperationSection
         order={order}
         processingOrder={processingOrder}
+        canVoidOrder={canVoidOrder}
+        onVoid={() => setVoidModalOpen(true)}
         onClose={() => setCloseModalOpen(true)}
         onEditContent={() => setEditContentOpen(true)}
         onShip={() => router.push(`/orders/${order.id}/ship`)}
@@ -699,7 +876,7 @@ export default function OrderDetailPage() {
 
       {/* ===== 作业单区域（issue #8838）=====
           「作业单」标题归区域卡头（块内不再重复同名 h3）；局部操作（复制全部 / 去生产明细 /
-          去智能派单）留在块内，贴着作业单信息。 */}
+          去批量派单）留在块内，贴着作业单信息。 */}
       {canViewProcessingOrder && (
         <SectionCard title="作业单" testId="order-work-order-region">
           {/* 工序清单读失败（issue #8066）：屏幕加工单块的工序来自它 —— 读不到时那块是零工序，
@@ -712,7 +889,7 @@ export default function OrderDetailPage() {
             />
           )}
           {/* 加工单（issue #3340）：订单 producing 阶段的子进度。
-              🔴 issue #7634：本块**只读** —— 派单在「智能派单」页、状态流转在生产明细页；
+              🔴 issue #7634：本块**只读** —— 派单在「批量派单」页、状态流转在生产明细页；
               订单详情不再传 isUrgent / items（不再直派、不再取批次候选）。 */}
           <ProcessingOrderBlock
             orderId={order.id}
@@ -731,7 +908,7 @@ export default function OrderDetailPage() {
       {/* 纸质报价单（issue #4965）：屏幕上隐藏，仅打印呈现；照真实报价单 A4 制式
           （每商品行一套 + 金额汇总 + 扫码支付）。页面级挂载一份 —— 与 ShipmentDoc 同范式
           （不进 Modal、每页只挂一份，见组件文件头 6 条约束）。 */}
-      <QuotationDoc order={order} printTarget={printTarget} />
+      <QuotationDoc order={order} processingOrder={processingOrder} printTarget={printTarget} />
 
       {/* 纸质加工单（A4，issue #5651）—— issue #7902 起**回到本页**（用户 2026-10-27 裁定
           「把加工单的打印按钮移除掉，最终效果是统一到销售单上打印」）：车间那张纸（成品帘 =
@@ -772,7 +949,15 @@ export default function OrderDetailPage() {
         onMediaChange={previewTarget === 'sales' ? selectSalesMedia : undefined}
         // 单据标签行的纸型读数跟当前选择走（销售单切 A4 后标签行也显示 210×297mm）
         mediaOf={printMediaOf}
-        onPrint={() => previewTarget && printDoc(previewTarget)}
+        // 销售单走 PDF 通道（issue #9864）：按钮旁事前说清两段式，避免「点了没反应」的错觉
+        printHint={
+          previewTarget === 'sales' && printDest.kind === 'system'
+            ? '销售单会生成 PDF 并在新标签页打开，再点新页面右上角打印即可'
+            : undefined
+        }
+        onPrint={() => {
+          if (previewTarget) void printDoc(previewTarget)
+        }}
         onClose={() => {
           // 关层 = 连带结束联合打印（否则下一次打开还在「第 2/3 张」里，商家会以为要接着打）
           batch.stop()
@@ -792,24 +977,35 @@ export default function OrderDetailPage() {
         sheetsOf={(target) => (target === 'labels' ? Math.max(1, washLabels.length) : 1)}
         onBatchPrintCurrent={() => {
           if (!batch.current) return
-          printDoc(batch.current)
-          // 出纸即推进到「下一张」（不改阶段：商家看到"已出纸"再点，符合换纸的真实节奏）
-          batch.markFired()
+          // 失败重试：仍按该单据自己的出纸位置绑定；成功即自动推进到下一张
+          void printDoc(batch.current).then((ok) => {
+            if (ok) {
+              batch.markFired()
+              batch.next()
+            }
+          })
         }}
         // 洗水唛除了系统打印还有第二条通道（免驱动蓝牙直连，issue #6439）：入口跟着这份纸走
         actions={
-          previewTarget && batch.stage !== 'running' ? (
+          previewTarget ? (
             <>
               {/* 生意管家打印站（issue #9871）：可选增强 —— 有在线打印站时才出现；
-                  权限面 = 打印站管理面的 system:manage（无该码不发请求，避免 403 打扰） */}
-              {hasPermission('system:manage') && (
+                  权限面 = 打印站管理面的 system:manage（无该码不发请求，避免 403 打扰）。
+                  🔴 联合打印逐张引导中**也要留着**（issue #9971）：换纸时把「当前这一张」
+                  送到那台打印机的通道就在这；目标位 / 纸型跟当前这张走（销售单跟纸型选择）。 */}
+              {(localPrint.printers.length > 0 ||
+                (hasPermission('system:manage') &&
+                  !!printStations.stations &&
+                  printStations.stations.length > 0)) && (
                 <PrintStationPicker
-                  docTarget={previewTarget}
-                  orderId={order.id}
-                  mediaId={PRINT_TARGET_SPECS[previewTarget].media}
+                  stations={printStations.stations ?? []}
+                  localPrinters={localPrint.printers}
+                  value={printDest}
+                  onChange={changePrintDest}
                 />
               )}
-              {previewTarget === 'labels' && (
+              {/* 蓝牙直连水洗唛仍在逐张引导中退场（issue #7964：不打断正在换的那张纸） */}
+              {previewTarget === 'labels' && batch.stage !== 'running' && (
                 <DirectLabelPrint
                   labels={washLabels}
                   onRecordPrint={() => recordPrintLogs(['labels'], 'ble')}
@@ -820,9 +1016,11 @@ export default function OrderDetailPage() {
         }
       >
         {/* `inline` = 原地渲染进真尺寸纸框（不 portal 到 body，issue #5914） */}
-        {previewTarget === 'quotation' && <QuotationDoc order={order} inline />}
+        {previewTarget === 'quotation' && (
+          <QuotationDoc order={order} processingOrder={processingOrder} inline />
+        )}
         {previewTarget === 'sales' && (
-          <SalesDoc order={order} shipments={shipments} media={salesMedia} />
+          <SalesDoc order={order} shipments={shipments} media={salesMedia} processingOrder={processingOrder} />
         )}
         {previewTarget === 'processing' && processingOrder && (
           <ProcessingDoc order={order} processingOrder={processingOrder} inline />
@@ -859,6 +1057,14 @@ export default function OrderDetailPage() {
           }}
         />
       )}
+
+      {/* 订单作废弹窗（issue #10182，管理员专用） */}
+      <VoidOrderModal
+        open={voidModalOpen}
+        onClose={() => setVoidModalOpen(false)}
+        onConfirm={handleConfirmVoid}
+        loading={voidSubmitting}
+      />
 
       {/* 关闭订单弹窗 */}
       <CloseOrderModal
@@ -916,6 +1122,16 @@ export default function OrderDetailPage() {
         }}
         onConfirm={handleConfirmRefund}
         loading={refundSubmitting}
+      />
+      {/* issue #10027：退款被审批闸门拦下时的就地申请入口 */}
+      <RequestApprovalModal
+        open={approvalOpen}
+        onClose={() => setApprovalOpen(false)}
+        draft={approvalDraft}
+        onSubmitted={() => {
+          setApprovalOpen(false)
+          toast.success('已提交审批：管理员通过后再点一次退款')
+        }}
       />
     </div>
   )
@@ -988,6 +1204,9 @@ interface OperationSectionProps {
   order: Order
   /** 加工单（ProcessingOrderBlock 上报；null = 无加工单/未生成/查询失败） */
   processingOrder: ProcessingOrder | null
+  /** 是否展示「作废订单」（服务端能力位 voidOrder，仅管理员） */
+  canVoidOrder: boolean
+  onVoid: () => void
   onClose: () => void
   /** 修改订单内容（issue #5842）—— **只在「待付款」分支渲染入口**（见本组件的 pending 段） */
   onEditContent: () => void
@@ -1013,6 +1232,8 @@ interface OperationSectionProps {
 function OperationSection({
   order,
   processingOrder,
+  canVoidOrder,
+  onVoid,
   onClose,
   onEditContent,
   onShip,
@@ -1030,7 +1251,9 @@ function OperationSection({
   // （后端 `OrderShipGuard.needsWork` = 含加工项 **或** 有卖布行 —— 与 assertProcessingCompletedBeforeShip
   // 「countCompleted==0 拦截」同一份），不再按 `processingItems` 单侧推。
   const needsWorkOrder = workOrderKindOf(order) !== null
-  const processingBlocked = needsWorkOrder && processingOrder?.status !== 'completed'
+  const processingBlocked = needsWorkOrder
+    && processingOrder?.status !== 'completed'
+    && processingOrder?.status !== 'outbound_completed'
   // 退款展示不再依赖 'refund' 状态：refundAmount > 0 即视为已退款（订单保持原状态）
   const refunded = (order.refundAmount ?? 0) > 0
   // 状态 chip 与列表页同一份口径（producing / packed 的展示分支都在 `lib/status-chip.ts`）
@@ -1107,6 +1330,16 @@ function OperationSection({
           退款
         </Button>
       )}
+      {canVoidOrder && status !== 'closed' && status !== 'refund' && (
+        <Button
+          variant="secondary"
+          data-testid="void-order-entry"
+          onClick={onVoid}
+          className="w-full text-red-600"
+        >
+          作废订单
+        </Button>
+      )}
     </>
   )
 
@@ -1179,9 +1412,20 @@ function OperationSection({
 
       {status === 'closed' && (
         <div>
-          <div className="mb-2 text-2xl font-semibold text-neutral-700">已关闭</div>
-          {order.closeReason && (
-            <div className="text-sm text-neutral-500">关闭原因：{order.closeReason}</div>
+          <div className="mb-2 text-2xl font-semibold text-neutral-700">
+            {order.voidedAt ? '已作废' : '已关闭'}
+          </div>
+          {order.voidedAt ? (
+            <div className="space-y-1 text-sm text-neutral-500">
+              {order.voidReason && <div>作废原因：{order.voidReason}</div>}
+              <div>
+                作废时间：<DateTimeCell value={order.voidedAt} />
+              </div>
+            </div>
+          ) : (
+            order.closeReason && (
+              <div className="text-sm text-neutral-500">关闭原因：{order.closeReason}</div>
+            )
           )}
         </div>
       )}
@@ -1193,9 +1437,15 @@ function OperationSection({
       {/* 加急 / 要求到货日（issue #5177）：2026-11-09 用户口径 —— 从「基础信息」上收页面顶部，
           与「订单操作」合并为同一个模块。读写口径不变（PUT /api/admin/orders/{id}/urgency）；
           保存成功后父级 loadOrder 重新拉单，徽标刷新为服务端真值。 */}
-      <div className="mt-5 border-t border-neutral-100 pt-4">
-        <OrderUrgencyPanel order={order} onChanged={onUrgencyChanged} />
-      </div>
+      {order.voidedAt ? (
+        <div className="mt-5 border-t border-neutral-100 pt-4 text-sm text-neutral-500">
+          加急：{order.isUrgent ? '是' : '否'} · 要求到货日：{order.requiredDeliveryDate || '未指定'}（已作废，仅供查看）
+        </div>
+      ) : (
+        <div className="mt-5 border-t border-neutral-100 pt-4">
+          <OrderUrgencyPanel order={order} onChanged={onUrgencyChanged} />
+        </div>
+      )}
     </SectionCard>
   )
 }

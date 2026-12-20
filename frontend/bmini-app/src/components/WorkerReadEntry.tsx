@@ -25,7 +25,7 @@ import {
   readSetChoices,
   type ReadFaceState,
 } from '../utils/workerReadFaces'
-import { canUseNativeScan } from '../utils/platform'
+import { useNativeScanState } from '../utils/useNativeScanState'
 import './WorkerReadEntry.scss'
 
 /** 手输提示（三个读面同一句）。 */
@@ -53,14 +53,14 @@ export function WorkerReadScanEntry({
   onResolve,
   busy,
 }: WorkerReadScanEntryProps) {
-  const nativeScan = canUseNativeScan()
+  const { nativeScan, terminalCamera } = useNativeScanState()
   return (
     <View className='worker-read' data-testid={`${prefix}-scan`}>
       {nativeScan ? (
         <Button
           className='worker-read__primary'
           data-testid={`${prefix}-scan-button`}
-          disabled={busy}
+          disabled={busy ? true : undefined}
           onClick={onScan}
         >
           {busy ? '读取中…' : '扫一扫'}
@@ -70,22 +70,26 @@ export function WorkerReadScanEntry({
           {READ_SCAN_ENTRY_HINT}
         </Text>
       )}
-      <Text className='worker-read__hint'>{READ_MANUAL_HINT}</Text>
-      <Input
-        className='worker-read__input'
-        data-testid={`${prefix}-manual`}
-        value={manual}
-        placeholder={READ_MANUAL_HINT}
-        onInput={(event) => onManualChange((event as any)?.detail?.value ?? '')}
-      />
-      <Button
-        className='worker-read__ghost'
-        data-testid={`${prefix}-manual-submit`}
-        disabled={busy || manual.trim() === ''}
-        onClick={onResolve}
-      >
-        确定
-      </Button>
+      {!terminalCamera ? (
+        <>
+          <Text className='worker-read__hint'>{READ_MANUAL_HINT}</Text>
+          <Input
+            className='worker-read__input'
+            data-testid={`${prefix}-manual`}
+            value={manual}
+            placeholder={READ_MANUAL_HINT}
+            onInput={(event) => onManualChange((event as any)?.detail?.value ?? '')}
+          />
+          <Button
+            className='worker-read__ghost'
+            data-testid={`${prefix}-manual-submit`}
+            disabled={busy || manual.trim() === '' ? true : undefined}
+            onClick={onResolve}
+          >
+            确定
+          </Button>
+        </>
+      ) : null}
     </View>
   )
 }

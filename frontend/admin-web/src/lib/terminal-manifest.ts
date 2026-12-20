@@ -1,5 +1,5 @@
 /**
- * 观星台终端的**发布清单**解析（issue #8195）—— 官网下载页与「暂未发布」判定的唯一真值源。
+ * 生意管家终端的**发布清单**解析（issue #8195）—— 官网下载页与「暂未发布」判定的唯一真值源。
  *
  * 清单由 `.github/workflows/terminal-publish.yml` → `deploy/scripts/terminal-publish-ci.sh prepare`
  * 生成并发布到 `app.migaozn.com/terminal/` 下：

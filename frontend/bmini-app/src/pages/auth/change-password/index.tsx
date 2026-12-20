@@ -97,7 +97,7 @@ export default function ChangePasswordPage() {
       <Button
         className={`cp-btn ${isLoading ? 'cp-btn--loading' : ''}`}
         loading={isLoading}
-        disabled={isLoading}
+        disabled={isLoading ? true : undefined}
         onClick={handleSubmit}
       >
         {isLoading ? '提交中...' : '确认修改'}

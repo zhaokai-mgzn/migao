@@ -62,7 +62,7 @@
  * - 算料域面板要**整份配置**（聚合端点只给 `source`）⇒ 那一个读面仍在本文（同一个码）。
  */
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { AlertCircle, ArrowRight, Bell, BookOpen, Bot, Brain, Building2, MessageSquare, Newspaper, Printer, QrCode } from 'lucide-react'
+import { AlertCircle, ArrowRight, Bell, BookOpen, Bot, Brain, Building2, Layers, MessageSquare, Newspaper, Printer, QrCode } from 'lucide-react'
 import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
@@ -535,6 +535,8 @@ function EnterpriseDomainPanel() {
     companyName: '',
     logo: '',
     notificationEnabled: false,
+    // 启用批量派单（issue #10026）：默认关闭 ⇒ 订单创建后直接下发加工
+    batchDispatchEnabled: false,
     // 企业编码（issue #5485）：员工登录用「用户名@企业编码」，改它会影响全员登录，故单独提示
     code: '',
   })
@@ -590,6 +592,8 @@ function EnterpriseDomainPanel() {
           companyName: res.data.data.companyName || '',
           logo: res.data.data.logo || '',
           notificationEnabled: !!res.data.data.notificationEnabled,
+          // issue #10026：未设置（null/缺字段）⇒ 默认关闭
+          batchDispatchEnabled: !!res.data.data.batchDispatchEnabled,
           // #5485：企业编码由既有 GET /api/admin/settings 下发（不新开端点）
           code: res.data.data.code || '',
         })
@@ -778,7 +782,7 @@ function EnterpriseDomainPanel() {
               onChange={(e) => setSettings({ ...settings, companyName: e.target.value })}
               onBlur={commitCompanyName}
             />
-            <p className="text-xs text-neutral-400 mt-1">将展示在后台侧边栏与黄金策的企业身份中</p>
+            <p className="text-xs text-neutral-400 mt-1">将展示在后台侧边栏与生意管家的企业身份中</p>
           </div>
 
           {/* 企业编码（issue #5485）：员工登录标识 `用户名@企业编码` 的后半段。
@@ -858,7 +862,8 @@ function EnterpriseDomainPanel() {
                 <h3 className="text-base font-semibold text-neutral-900">收款码</h3>
                 <p className="text-sm text-neutral-500 mt-0.5">
                   上传微信 / 支付宝收款码，打印报价单时自动印在右上角（顾客扫码直接付给企业，平台不经手资金）；
-                  图片四周的白边会在上传时自动裁掉 —— 之前上传的图如带白边，重新上传一次即可
+                  上传时会自动识别并只保留二维码本体（去掉海报上的文字、图标和多余白边）——
+                  之前上传的整张海报图，重新上传一次即可
                 </p>
               </div>
             </div>
@@ -904,6 +909,65 @@ function EnterpriseDomainPanel() {
                   </div>
                 )
               })}
+            </div>
+          </div>
+
+          {/* 启用批量派单（issue #10026）：默认关闭。关闭 ⇒ 订单创建后直接下发加工（跳过批量派单）；
+              开启 ⇒ 订单进入批量派单流程（自动成批 / 页面手动合并派单）。 */}
+          <div className="border-t border-neutral-100 pt-6" data-testid="settings-batch-dispatch">
+            <div className="flex items-start gap-3 mb-4">
+              <div className="w-9 h-9 rounded-lg bg-primary-50 flex items-center justify-center flex-shrink-0">
+                <Layers className="w-5 h-5 text-primary-600" />
+              </div>
+              <div>
+                <h3 className="text-base font-semibold text-neutral-900">批量派单</h3>
+                <p className="text-sm text-neutral-500 mt-0.5">
+                  关闭（默认）：订单创建后直接下发加工，无需再到批量派单页操作；
+                  开启：订单进入批量派单，由系统按批量条件或手动合并派单后下发加工
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-sm font-medium text-neutral-700">启用批量派单</div>
+                <div className="text-xs text-neutral-500">
+                  {settings.batchDispatchEnabled ? '当前开启：订单进入批量派单流程' : '当前关闭：订单创建后直接下发加工'}
+                </div>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-checked={!!settings.batchDispatchEnabled}
+                  aria-label="启用批量派单开关"
+                  data-testid="settings-batch-dispatch-toggle"
+                  checked={!!settings.batchDispatchEnabled}
+                  onChange={async (e) => {
+                    const next = e.target.checked
+                    const prev = settings
+                    setSettings((s) => ({ ...s, batchDispatchEnabled: next }))
+                    try {
+                      await settingsApi.updateSettings({ batchDispatchEnabled: next })
+                      toast.success(next ? '已开启批量派单' : '已关闭批量派单')
+                    } catch (error: any) {
+                      setSettings(prev)
+                      toast.error(error?.response?.data?.error?.message || '保存失败')
+                    }
+                  }}
+                  className="sr-only peer"
+                />
+                <span
+                  className={`relative w-11 h-6 shrink-0 rounded-full transition-colors ${
+                    settings.batchDispatchEnabled ? 'bg-primary-600' : 'bg-neutral-300'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition-transform shadow ${
+                      settings.batchDispatchEnabled ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </span>
+              </label>
             </div>
           </div>
 

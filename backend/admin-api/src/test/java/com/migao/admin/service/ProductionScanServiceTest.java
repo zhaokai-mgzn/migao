@@ -26,6 +26,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -37,6 +38,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -103,6 +105,8 @@ class ProductionScanServiceTest {
     private ProductionWorkLogMapper workLogMapper;
     @Mock
     private ClientRequestIdService clientRequestIdService;
+    @Mock
+    private FinishedGoodsService finishedGoodsService;
 
     private ProductionService productionService;
     private ProductionScanService service;
@@ -299,17 +303,26 @@ class ProductionScanServiceTest {
     }
 
     @Test
-    @DisplayName("#9822 多道绑定 ⇒ 本套工序总览只列他绑定的那几道（别人的活一条不列）")
-    void multiBoundOverviewOnlyListsHisOperations() {
+    @DisplayName("#10022 多道绑定 ⇒ 本套工序总览仍是**全量**（展示全部工序）；写面仍只认绑定的那几道")
+    void multiBoundOverviewListsAllOperationsButWritePathStaysBound() {
         stubNewTokenScan(ITEM_CLOTH, standardOps());
 
         Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT,
                 List.of("复烫", "打孔"));
 
-        assertThat(overviewPositions(result)).hasSize(1);
-        assertThat(overviewOperations(overviewPositions(result).get(0)))
-                .extracting(o -> String.valueOf(o.get("logical_name")))
-                .containsExactly("复烫");
+        assertThat(overviewPositions(result))
+                .as("全量部位（2026-12-17 用户裁定反转 #9822 / #7965 的展示收窄）")
+                .hasSize(2);
+        List<String> overviewNames = new ArrayList<>();
+        for (Map<String, Object> position : overviewPositions(result)) {
+            collectLogicalNames(position, overviewNames);
+        }
+        assertThat(overviewNames)
+                .as("本套工序里别人的活也要看得见")
+                .contains("精裁", "定型", "复烫");
+        assertThat(result.get("worker_operations"))
+                .as("写面（谁能报哪道）仍只认绑定集合 —— 展示全量不等于放开别人的活")
+                .isEqualTo(List.of("复烫", "打孔"));
     }
 
     @Test
@@ -327,30 +340,35 @@ class ProductionScanServiceTest {
                 .containsExactly("op-2", "op-3", "op-9");
     }
 
-    // ============================================================ ①″ 绑定工人只看自己的那道（issue #7965）
+    // ============================================================ ①″ 本套工序**全量**展示（issue #10022，反转 #7965）
 
     @Test
-    @DisplayName("#7965 绑定工人 ⇒ 本套工序只列他那一道（别人的活 / 没有这道工序的部位整行不出），精裁输出不出")
-    void boundWorkerOverviewListsOnlyHisOperation() {
+    @DisplayName("#10022 绑定工人 ⇒ 本套工序**全量**列出（别人的活也在）；精裁输出仍只给裁剪工")
+    void boundWorkerOverviewListsAllOperations() {
         stubNewTokenScan(ITEM_CLOTH, standardOps());
 
-        // 绑「复烫」：本套的复烫只在布帘（op-3）⇒ 纱帘那一行（精裁-纱）整行不出
+        // 绑「复烫」：写面仍只认他那道；读面（本套工序）必须把整套都摆出来
         Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, List.of("复烫"));
 
+        assertThat(operation(result).get("operation_id"))
+                .as("写面仍只给他自己的活（展示全量 ≠ 放开别人的活）")
+                .isEqualTo("op-3");
         List<Map<String, Object>> positions = overviewPositions(result);
-        assertThat(positions).as("没有这道工序的部位整行不出（不摆空分组）").hasSize(1);
-        assertThat(positions.get(0).get("order_item_id")).isEqualTo(ITEM_CLOTH);
+        assertThat(positions).as("两个部位都在（不再按绑定工序删部位）").hasSize(2);
         assertThat(overviewOperations(positions.get(0)))
-                .as("本套工序只剩他绑定的那道 —— 别人的活（精裁 / 定型 / 外帘打卷）一条都不列")
+                .as("布帘的**全部**工序都在 —— 精裁 / 定型 / 复烫 / 外帘打卷")
                 .extracting(o -> String.valueOf(o.get("operation_id")))
-                .containsExactly("op-3");
+                .containsExactly("op-1", "op-2", "op-3", "op-9");
+        assertThat(overviewOperations(positions.get(1)))
+                .extracting(o -> String.valueOf(o.get("operation_id")))
+                .containsExactly("op-4");
         assertThat(cutPlan(result))
-                .as("精裁输出是裁床的东西：绑的不是裁剪 ⇒ 不下发（页面据此不出区块）")
+                .as("精裁输出是裁床的东西：绑的不是裁剪 ⇒ 仍不下发（#7965 这一段未反转）")
                 .isEmpty();
     }
 
     @Test
-    @DisplayName("#7965 绑「裁剪」的工人 ⇒ 精裁输出照旧下发（本套工序只剩裁剪切的行）")
+    @DisplayName("#10022 绑「裁剪」的工人 ⇒ 精裁输出照旧下发，本套工序仍是全量")
     void boundCuttingWorkerStillSeesCutPlan() {
         List<ProcessingPositionOperation> ops = new ArrayList<>(standardOps());
         ops.add(op("op-0", ITEM_CLOTH, "布帘", "布艺遮光帘A", 0, "裁剪-布", "11", "0"));
@@ -363,14 +381,15 @@ class ProductionScanServiceTest {
         assertThat(cutPlan(result))
                 .as("裁床要「裁多长 × 几片」：绑定裁剪的工人必须看得到（本套两个部位各一行）")
                 .hasSize(2);
-        assertThat(overviewPositions(result)).hasSize(1);
+        assertThat(overviewPositions(result)).as("全量部位，不因绑定裁剪而只剩裁剪行").hasSize(2);
         assertThat(overviewOperations(overviewPositions(result).get(0)))
+                .as("op-0 是夹具里最后追加的 ⇒ 不与按 seq 排序的其它行比顺序")
                 .extracting(o -> String.valueOf(o.get("operation_id")))
-                .containsExactly("op-0");
+                .containsExactlyInAnyOrder("op-0", "op-1", "op-2", "op-3", "op-9");
     }
 
     @Test
-    @DisplayName("#7965 对照：不设工序 ⇒ 本套工序 / 精裁输出与改前逐字一致（零回归）")
+    @DisplayName("#10022 对照：不设工序 ⇒ 本套工序 / 精裁输出与改前逐字一致（零回归）")
     void unboundWorkerKeepsFullOverviewAndCutPlan() {
         stubNewTokenScan(ITEM_CLOTH, standardOps());
 
@@ -384,21 +403,32 @@ class ProductionScanServiceTest {
     }
 
     @Test
-    @DisplayName("#7965 类级：绑定工人的响应里**任何**带 logical_name 的行都只能是他那道（将来新增的键也逃不过）")
-    void boundWorkerResponseCarriesNoOtherOperationRows() {
+    @DisplayName("#10022 类级：绑定工人的**写面**（operation / alternatives / next_*）仍只含他绑定的那道")
+    void boundWorkerWritePathCarriesNoOtherOperationRows() {
         List<ProcessingPositionOperation> ops = new ArrayList<>(standardOps());
         ops.add(op("op-0", ITEM_CLOTH, "布帘", "布艺遮光帘A", 0, "裁剪-布", "11", "0"));
         stubNewTokenScan(ITEM_CLOTH, ops);
 
         Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, List.of("复烫"));
 
-        // 结构式判据（不点名具体键）：响应里所有「工序行」的 logical_name 必须只有他绑定的那道
-        // ⇒ 将来谁再往响应里塞一个新的工序清单键（候选 / 推荐 / 下一道…），只要带 logical_name 就会被这条抓住。
-        List<String> names = new ArrayList<>();
-        collectLogicalNames(result, names);
-        assertThat(names).as("防空跑：响应里确实有工序行").isNotEmpty();
-        assertThat(names)
-                .as("绑定工人不得在响应里看到别人的活（裁剪 / 精裁 / 定型 / 外帘打卷）")
+        // 正面证据：读面**确实**是全量（否则下面的“写面只有他”会退化成空断言）
+        List<String> overviewNames = new ArrayList<>();
+        for (Map<String, Object> position : overviewPositions(result)) {
+            collectLogicalNames(position, overviewNames);
+        }
+        assertThat(overviewNames)
+                .as("读面（本套工序）必须能看到别人的活 —— 用户 2026-12-17「把所有工序都展示出来」")
+                .contains("精裁", "定型", "复烫");
+
+        // 结构式判据（不点名具体键）：所有**可能被点成报工**的工序行只能是他那道
+        // ⇒ 将来谁再往写路径塞一个新的候选键，只要带 logical_name 就会被这条抓住。
+        List<String> writeNames = new ArrayList<>();
+        for (String key : List.of("operation", "next_operation", "alternatives", "next_alternatives")) {
+            collectLogicalNames(result.get(key), writeNames);
+        }
+        assertThat(writeNames).as("防空跑：写面确实有他这道").isNotEmpty();
+        assertThat(writeNames)
+                .as("绑定工人不得在写面看到别人的活（裁剪 / 精裁 / 定型 / 外帘打卷）")
                 .containsOnly("复烫");
     }
 
@@ -562,6 +592,43 @@ class ProductionScanServiceTest {
         assertThat(positionsOf(selections.get(1)))
                 .extracting(p -> String.valueOf(p.get("order_item_id")))
                 .containsExactly(ITEM_GAUZE);
+    }
+
+    @Test
+    @DisplayName("#10162 报工详情带订单信息：订单号 + 客户（软删/跨租户订单不下发）")
+    void newTokenViewCarriesOrderInfo() {
+        stubNewTokenScan(ITEM_CLOTH, standardOps());
+        Order live = order();
+        live.setCustomerName("小丽");
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(live);
+
+        Map<String, Object> result = service.resolve(NEW_CODE, null, TENANT);
+
+        assertThat(result.get("order_no")).isEqualTo("ORD-20260917-001");
+        assertThat(result.get("customer_name")).isEqualTo("小丽");
+
+        Order deleted = order();
+        deleted.setCustomerName("不该下发");
+        deleted.setDeleted(1);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(deleted);
+        Map<String, Object> hidden = service.resolve(NEW_CODE, null, TENANT);
+        assertThat(hidden.get("order_no")).isNull();
+        assertThat(hidden.get("customer_name")).isNull();
+    }
+
+    @Test
+    @DisplayName("#10162 旧码降级也带订单信息（选套前就能看到是哪张单）")
+    void legacyViewCarriesOrderInfo() {
+        stubLegacyQrTokenScan();
+        Order withCustomer = order();
+        withCustomer.setCustomerName("小丽");
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(withCustomer);
+
+        Map<String, Object> result = service.resolve(OLD_CODE, null, TENANT);
+
+        assertThat(result.get("granularity")).isEqualTo("order");
+        assertThat(result.get("order_no")).isEqualTo("ORD-20260917-001");
+        assertThat(result.get("customer_name")).isEqualTo("小丽");
     }
 
     @Test
@@ -873,6 +940,69 @@ class ProductionScanServiceTest {
                 .as("撤销 = 置 NULL ⇒ 解析不到（作废的纸不得还能报工）")
                 .isEqualTo("order");
         assertThat(result.get("position")).isNull();
+    }
+
+    // ============================================================ 成品入库可见性（issue #10139）
+
+    @Test
+    @DisplayName("🔴 非打包工人扫已入库件 ⇒ finished_inbound 为 null（不泄漏入库卡/打印标签），本套工序照旧全量")
+    void nonPackWorkerDoesNotSeeFinishedInbound() {
+        stubNewTokenScan(ITEM_CLOTH, standardOps());
+        when(finishedGoodsService.isPackWorker(TENANT, PO_ID, "w-cut", List.of("下料"))).thenReturn(false);
+        ReflectionTestUtils.setField(service, "finishedGoodsService", finishedGoodsService);
+        try {
+            Map<String, Object> result = service.resolve(
+                    NEW_CODE, null, null, null, TENANT, List.of("下料"), "w-cut");
+
+            assertThat(result.get("finished_inbound")).isNull();
+            assertThat(overview(result)).as("本套工序不做权限管控，仍要全量可见").isNotNull();
+            verify(finishedGoodsService, never()).completedInboundView(anyLong(), anyString());
+        } finally {
+            ReflectionTestUtils.setField(service, "finishedGoodsService", null);
+        }
+    }
+
+    @Test
+    @DisplayName("打包工序工人扫已入库件 ⇒ finished_inbound 照旧下发（入库单/仓位/标签）")
+    void packWorkerStillSeesFinishedInbound() {
+        stubNewTokenScan(ITEM_CLOTH, standardOps());
+        Map<String, Object> inbound = Map.of("bin_code", "A-01", "inbound_no", "RK-001");
+        when(finishedGoodsService.isPackWorker(TENANT, PO_ID, "w-pack", List.of("打包"))).thenReturn(true);
+        when(finishedGoodsService.completedInboundView(TENANT, NEW_CODE)).thenReturn(inbound);
+        ReflectionTestUtils.setField(service, "finishedGoodsService", finishedGoodsService);
+        try {
+            Map<String, Object> result = service.resolve(
+                    NEW_CODE, null, null, null, TENANT, List.of("打包"), "w-pack");
+
+            assertThat(result.get("finished_inbound")).isEqualTo(inbound);
+        } finally {
+            ReflectionTestUtils.setField(service, "finishedGoodsService", null);
+        }
+    }
+
+    @Test
+    @DisplayName("类级守卫：扫码视图的 finished_inbound 只允许一处下发，且必须经 isPackWorker 门控")
+    void finishedInboundIsOnlyInjectedBehindPackWorkerGate() throws Exception {
+        java.nio.file.Path file = java.nio.file.Path.of(
+                "src/main/java/com/migao/admin/service/ProductionScanService.java");
+        java.util.List<String> code = java.nio.file.Files.readAllLines(file).stream()
+                .filter((line) -> {
+                    String trimmed = line.trim();
+                    return !trimmed.startsWith("//") && !trimmed.startsWith("*") && !trimmed.startsWith("/*");
+                })
+                .toList();
+        java.util.List<Integer> hits = new ArrayList<>();
+        for (int i = 0; i < code.size(); i++) {
+            if (code.get(i).contains("put(\"finished_inbound\"")) {
+                hits.add(i);
+            }
+        }
+        assertThat(hits).as("finished_inbound 只允许一处下发（新增第二处注入 ⇒ 权限面会绕开打包门控）")
+                .hasSize(1);
+        int at = hits.get(0);
+        String window = String.join("\n", code.subList(Math.max(0, at - 6), Math.min(code.size(), at + 2)));
+        assertThat(window).as("下发 finished_inbound 之前必须经过 isPackWorker 门控")
+                .contains("isPackWorker");
     }
 
     /** 标准一套：布帘 3 道（1 已完成 / 2 待做）+ 纱帘 1 道（已完成）+ 套级「外帘打卷」待做。 */

@@ -1,31 +1,45 @@
-/* 工人端子页「返回」入口（issue #8659）：一枚小尺寸 Chevron + 文案，
-   放在页头最左侧，不抢标题权重（设计 §31：常驻面克制）。
-   ⚠️ 颜色**必须**走语义 token（issue #8600 的调色板同源判据）：手写 slate-600 冷灰是
-   **冷灰**，与 bmini 的暖色中性阶 `$text-secondary`（neutral-600）不是同一个值，且不在 PC 调色板
-   白名单里 ⇒ `tests/bmini-pc-palette-parity.test.ts::②` 判红（实测 offenders = 2 处）。
-   📐 `@use` 路径**相对本文件**：本文件在 `src/components/` ⇒ `../styles/variables.scss` 才是
-   `src/styles/variables.scss`；写成 `../../styles/…` 会解析到 `frontend/bmini-app/styles/…`（不存在）
-   ⇒ sass-loader `ModuleBuildError: Can't find stylesheet to import`（我在 PR #8658 里写错过一次，
-   合进 main 后红掉所有 PR 的 bmini 腿，已在此修正）。 */
+/* 工人端子页「返回」入口（issue #8657；2026-12-18 issue #10115 做得更明显、稍大）
+   放在页头最左侧，可点面积按 750 设计尺度 = 88px（44 CSS px，戴手套也点得中）。
+   🔴 颜色走语义 token（issue #8600 调色板同源判据）：白底 + 主色描边/主色字，
+      在**深色渐变页头**（admin-surface）与**浅色页头**（计件 / 返工 / 待出库单等）上都足够醒目。
+   🔴 不用 `gap`：手持标签机 WebView Chrome 83 不支持 flex gap（issue #10089），
+      横向间距由 __chevron 的 margin-right 兜底。
+   🔴 箭头用 CSS 边框画（View + rotate），不依赖字体字形 `‹`（各端字形粗细/基线不一致）。
+   📐 `@use` 路径相对本文件（src/components/ ⇒ ../styles/variables.scss）。 */
 @use '../styles/variables.scss' as *;
+
 .worker-back {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 10px 4px 4px;
-  margin-right: 8px;
+  justify-content: center;
+  align-self: flex-start;
   flex: none;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.04);
+  min-height: 88px;
+  padding: 0 32px 0 24px;
+  margin-right: 8px;
+  box-sizing: border-box;
+  border: 2px solid $primary-color;
+  border-radius: $radius-full;
+  background: $bg-primary;
+  box-shadow: $shadow-card;
 }
 
 .worker-back__chevron {
-  font-size: 34px;
-  line-height: 1;
-  color: $text-secondary;
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-right: 12px;
+  border-left: 4px solid $primary-color;
+  border-bottom: 4px solid $primary-color;
+  transform: rotate(45deg);
 }
 
 .worker-back__text {
-  font-size: 26px;
-  color: $text-secondary;
+  display: block;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+  color: $primary-color;
+  white-space: nowrap;
 }

@@ -36,7 +36,7 @@ class OrderServiceSliceSourceIdentityTest {
 
     /** 拆分前 {@code OrderService.java}（origin/main）的 sha256 —— 基线被改动即判红。 */
     private static final String BASELINE_SHA256 =
-            "2fe075fd5cb33a45a8f1fa90ea167f535aa258037a214ba3e401abde23bd5a60";
+            "ae83d13a7ca5083223e0535535aa114fced4b0ec2a7a7d2d546e7d3fdf60b6cc";
 
     private static final String SERVICE_DIR = "src/main/java/com/migao/admin/service/";
 

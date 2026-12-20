@@ -187,7 +187,7 @@ export default function SessionsPage() {
       <>
         <ScrollView scrollY className='sessions-page'>
           <View className='sessions-empty' data-testid='sessions-error' onClick={load}>
-            <Text>坐席队列加载失败，点此重试</Text>
+            <Text className='sessions-empty__text'>坐席队列加载失败，点此重试</Text>
           </View>
         </ScrollView>
         <MerchantTabBar current='sessions' />
@@ -210,7 +210,7 @@ export default function SessionsPage() {
             key={value}
             className={`sessions-seat__btn${seatStatus === value ? ' sessions-seat__btn--active' : ''}`}
             data-testid={`seat-status-${value}`}
-            disabled={switchingSeat}
+            disabled={switchingSeat ? true : undefined}
             onClick={() => switchSeat(value)}
           >
             {label}
@@ -269,7 +269,7 @@ export default function SessionsPage() {
         <Text className='sessions-section__title'>待接管</Text>
         {status === 'ok' && !loading && waiting.length === 0 ? (
           <View className='sessions-empty'>
-            <Text>队列空闲，AI 正在处理中</Text>
+            <Text className='sessions-empty__text'>队列空闲，AI 正在处理中</Text>
           </View>
         ) : (
           waiting.map(item => <SessionItem key={item.id} item={item} />)
@@ -286,7 +286,7 @@ export default function SessionsPage() {
 
       {loading && (
         <View className='sessions-loading'>
-          <Text>加载坐席队列...</Text>
+          <Text className='sessions-loading__text'>加载坐席队列...</Text>
         </View>
       )}
     </ScrollView>
