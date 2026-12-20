@@ -525,7 +525,10 @@ users (role='worker', permissions=[], worker_no=<工号>, password_hash=<PIN 的
 🔴 **缺值不渲染**：`set_overview` 缺失 / `positions` 为空 / 工序缺 `operation_id` ⇒ 整块（或该行）不出现
 （绝不渲染「undefined 米 / ¥NaN」）。`unit_price` 读面仍保留（`null` = 未定价 ≠ 0 元，issue #4696，供商家/agent），
 但**工人报工页不展示计件单价**（issue #10070：既不渲染 `unit_price`，也不渲染「未定价」占位）；
-每道工序行追加展示服务端 `workers`（报工人：normal 报工去重、首次报工时间序、空名「未署名」，缺值不渲染该行）。
+每道工序行追加展示服务端 `workers`（报工人：normal 报工去重、首次报工时间序、空名「未署名」，缺值不渲染该行）
+与 `reported_at`（issue #10247：该工序最近一次 normal 报工的 `created_at`，缺值不渲染）；报工人与报工时间占工序行下方的整行
+（可换行、**不折叠 / 不截断**，名字多时完整显示）；部位内工序按 `reported_at` 升序排列（未报工排最后、同时间保持原序），部位之间按各自最早报工时间升序
+（无报工的部位按原序排最后）；排序在服务端 `setOverview` 唯一一份里做。
 
 ### 5.2 **一次事务**（#4687 §4.2 方案 A，**逐条落**）
 

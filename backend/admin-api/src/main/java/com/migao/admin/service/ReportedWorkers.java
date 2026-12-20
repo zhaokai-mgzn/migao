@@ -3,6 +3,7 @@ package com.migao.admin.service;
 import com.migao.admin.entity.ProductionWorkLog;
 import org.springframework.util.StringUtils;
 
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -24,6 +25,25 @@ final class ReportedWorkers {
     static final String UNSIGNED_WORKER = "未署名";
 
     private ReportedWorkers() {
+    }
+
+    /**
+     * 工序实例 id → 最近一次正常报工时间（issue #10247）。
+     *
+     * <p>与 {@link #byOperation} 同一口径：只取 {@code work_type='normal'}（返工/报废不算报工时间），
+     * 取 {@code created_at} 最晚的一笔；无正常报工（或时间缺失）⇒ 键缺席（消费方读 null，不编造）。</p>
+     */
+    static Map<String, OffsetDateTime> latestReportTimeByOperation(List<ProductionWorkLog> logs) {
+        Map<String, OffsetDateTime> result = new HashMap<>();
+        for (ProductionWorkLog log : logs) {
+            if (!"normal".equals(log.getWorkType()) || log.getOperationId() == null
+                    || log.getCreatedAt() == null) {
+                continue;
+            }
+            result.merge(log.getOperationId(), log.getCreatedAt(),
+                    (current, candidate) -> candidate.isAfter(current) ? candidate : current);
+        }
+        return result;
     }
 
     /** 工序实例 id → 报过工的人（按首次报工时间序去重）。 */

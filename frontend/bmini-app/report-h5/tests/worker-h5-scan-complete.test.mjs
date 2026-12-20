@@ -1,4 +1,4 @@
-// case_ids: PG-018, BM-006, DF-017, BM-084, BM-085
+// case_ids: PG-018, BM-006, DF-017, BM-086, BM-084, BM-085
 //
 // 工人端 H5 报工页 —— **扫码完成主闭环**（issue #4792）。
 //
@@ -213,7 +213,7 @@ const CLOTH_VIEW = {
         position_kind: '纱帘',
         position_name: '纱帘',
         operations: [
-          { operation_id: 'op-gauze', logical_name: '定型', position: '纱帘', qty: 4, unit: '米', unit_price: 2, status: 'done', done_qty: 4, workers: ['李四'] },
+          { operation_id: 'op-gauze', logical_name: '定型', position: '纱帘', qty: 4, unit: '米', unit_price: 2, status: 'done', done_qty: 4, workers: ['李四'], reported_at: '2026-12-20T14:20:00+08:00' },
         ],
       },
     ],
@@ -709,6 +709,9 @@ test('🔴 ⑨ 扫码后按套展示工序细节：本套各部位的工序明�
   // ③ 报工人（issue #10070）：只显示服务端给的 workers，没报工的工序不渲染该行
   assert.match(doc.html, /报工人：李四/, '已报工的那道必须显示是谁报的工')
   assert.equal((doc.html.match(/报工人：/g) ?? []).length, 1, '没有 workers 的工序不得渲染空「报工人」行')
+  // ⑤ 报工时间（issue #10247）：最近一次正常报工的 reported_at ⇒ YYYY-MM-DD HH:mm；缺值不渲染
+  assert.match(doc.html, /报工时间：2026-12-20 14:20/, '已报工的那道必须显示报工时间')
+  assert.equal((doc.html.match(/报工时间：/g) ?? []).length, 1, '没有报工时间的工序不得渲染空行')
   // ④ 不展示计件单价（issue #10070）：有价 / 未定价都不渲染
   assert.ok(!/元\//.test(doc.html), '本套工序不得渲染计件单价')
   assert.ok(!/未定价/.test(doc.html), '也不得渲染「未定价」占位')

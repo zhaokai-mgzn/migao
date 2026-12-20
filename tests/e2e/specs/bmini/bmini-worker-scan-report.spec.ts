@@ -1,4 +1,4 @@
-// case_ids: BM-078, BM-081
+// case_ids: BM-078, BM-081, BM-086
 /**
  * 工人端**全局悬浮「扫一扫」→ 报工页（全量工序 / 成功强提示）**的 H5 e2e 腿（issue #10022 → #10063）。
  *
@@ -11,7 +11,8 @@
  * 2. 点它 ⇒ `Taro.scanCode`（H5 走微信 JS-SDK，本腿用 `addInitScript` 垫一个 `wx.scanQRCode`
  *    返回纸上的 `/s/<短码>`）⇒ **端内**落到报工页（`?t=`），不是外跳浏览器；
  * 3. 报工页把 `set_overview` 的**全部**工序摆出来（含别人那道），只给绑定那道打「我的工序」；
- * 4. 点「报工」⇒ 绿色大号成功卡（本笔 / 工人）；#10203 起成功卡不再自造「下一道」提示。
+ * 4. 点「报工」⇒ 绿色大号成功卡（本笔 / 工人）；#10203 起成功卡不再自造「下一道」提示；
+ * 5. 本套工序显示报工时间，报工人整行完整显示（不折叠、不截断——issue #10247）。
  *
  * ## 边界（照实登记）
  *
@@ -48,6 +49,11 @@ const SET_OVERVIEW = {
       order_item_id: 'item-1',
       position_name: '布帘',
       operations: [
+        // 已报工的那道排在最前（服务端按 reported_at 升序）：多名报工人 + 报工时间（issue #10247）
+        {
+          operation_id: 'op-4', logical_name: '量尺', qty: 11, unit: '米', status: 'done', done_qty: 11,
+          workers: ['李师傅', '王师傅', '赵师傅'], reported_at: '2026-12-20T09:05:00+08:00',
+        },
         { operation_id: 'op-1', logical_name: '车被', qty: 11, unit: '米', status: 'pending', done_qty: 0 },
         { operation_id: 'op-2', logical_name: '定型', qty: 11, unit: '米', status: 'pending', done_qty: 0 },
       ],
@@ -200,10 +206,37 @@ test('① 工作台全局悬浮「扫一扫」⇒ 端内落到报工页；报工
 
   const overview = page.getByTestId('worker-report-overview')
   await expect(overview).toBeVisible()
-  await expect(overview).toContainText('本套工序 · 共 3 道')
+  await expect(overview).toContainText('本套工序 · 共 4 道')
   await expect(overview).toContainText('定型') // 别人那道也在
   await expect(overview).toContainText('精裁')
-  await expect(page.getByTestId('worker-report-overview-mine-0-0')).toContainText('我的工序')
+  await expect(page.getByTestId('worker-report-overview-mine-0-1')).toContainText('我的工序')
+  // issue #10247：报工时间 + 报工人完整显示（整行 meta、不折叠、不省略号截断）
+  const workers = page.getByTestId('worker-report-overview-workers-0-0')
+  await expect(workers).toHaveText('李师傅、王师傅、赵师傅')
+  await expect(page.getByTestId('worker-report-overview-time-0-0')).toHaveText(
+    '报工时间：2026-12-20 09:05',
+  )
+  const metaReadout = await page.getByTestId('worker-report-overview-meta-0-0').evaluate((el) => {
+    const names = el.querySelector('[data-testid="worker-report-overview-workers-0-0"]') as HTMLElement | null
+    const cs = names ? getComputedStyle(names) : null
+    const meta = el.getBoundingClientRect()
+    const row = el.parentElement?.getBoundingClientRect()
+    return {
+      whiteSpace: cs?.whiteSpace ?? '',
+      textOverflow: cs?.textOverflow ?? '',
+      overflow: cs?.overflow ?? '',
+      scrollWidth: names?.scrollWidth ?? 0,
+      clientWidth: names?.clientWidth ?? 0,
+      metaWidth: meta.width,
+      rowWidth: row?.width ?? 0,
+    }
+  })
+  expect(metaReadout.whiteSpace).toBe('normal')
+  expect(metaReadout.textOverflow).not.toBe('ellipsis')
+  expect(metaReadout.overflow).not.toBe('hidden')
+  expect(metaReadout.scrollWidth).toBeLessThanOrEqual(metaReadout.clientWidth + 1)
+  // 报工人/报工时间独占工序行下方的整行（不是被挤在工序名单元格里）
+  expect(metaReadout.metaWidth).toBeGreaterThan(metaReadout.rowWidth * 0.9)
   // issue #10081：报工页不再有与悬浮「扫一扫」重复的「再扫一张」按钮
   await expect(page.getByTestId('worker-report-rescan')).toHaveCount(0)
   // 截图（人工 / AI 读图复核观感；不做像素基线）

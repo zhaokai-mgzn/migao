@@ -338,8 +338,11 @@ html, body {
 /* 工人端不展示计件单价（issue #10070）；本行样式在过渡期先隐藏旧单价格，
    保证四列网格不被第五格挤乱（#10070 落地后该 span 不再渲染，本规则自然失效）。 */
 .wh5-ov-price { display: none; }
-/* 报工人（issue #10070）：折到第二行、占满整行；缺值由口径侧不渲染。 */
-.wh5-ov-workers { grid-column: 1 / -1; color: var(--wh5-muted); font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+/* 报工人 / 报工时间（issue #10070 / #10247）：折到第二行、占满整行、完整显示不折叠；缺值由口径侧不渲染。 */
+.wh5-ov-workers { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; color: var(--wh5-muted); font-size: 14px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
+.wh5-ov-worker-names { min-width: 0; overflow-wrap: anywhere; }
+.wh5-ov-reported-at { white-space: nowrap; }
+.wh5-ov-worker-names + .wh5-ov-reported-at { margin-left: 8px; }
 /* 工序选择器（issue #6635）：候选是**正常动作**（点哪道就领哪道），所以是实线可点按钮，
    不是改前那种"例外入口"的虚线小字；选中那道用 = 既有 .wh5-choice 的同一个品牌色口径。 */
 .wh5-op-choice {
