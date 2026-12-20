@@ -34,7 +34,7 @@
  * 能力缺口**动手前**说清楚：打印区在任何操作之前就先渲染 `probePrintCapability()` 的结论
  * （iOS / 非 HTTPS / 无蓝牙 / 非 h5 各有各的文案），而不是等点了打印才失败。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Taro from '@tarojs/taro'
 import { Image, Input, ScrollView, Text, View } from '@tarojs/components'
 import { confirmActionResult } from '../../../utils/adminConfirm'
@@ -161,6 +161,9 @@ export default function WorkerInboundPage() {
   const [supplierDocNo, setSupplierDocNo] = useState('')
   const [remark, setRemark] = useState('')
   const [confirmed, setConfirmed] = useState(false)
+  /** 同一次表单的建单/过账重试必须复用幂等键；内容改动才换新键，成功进入标签步后清掉。 */
+  const draftRequestIdRef = useRef('')
+  const draftRequestKeyRef = useRef('')
 
   const [label, setLabel] = useState<InboundLabelView | null>(null)
   const [previewUrl, setPreviewUrl] = useState('')
@@ -346,24 +349,29 @@ export default function WorkerInboundPage() {
       setSubmitError('这张单没有提交：确认框没能弹出来。请再点一次「提交过账」。')
       return
     }
+    // 同一次表单的建单/过账重试复用幂等键；表单内容变化才换新键（否则响应丢失后
+    // 重试会新建草稿、再过账一次 ⇒ 重复入库）。
+    const draftPayload = {
+      productId: String(chosenSku?.productId || ''),
+      // 🔴 雪花号 id **原样字符串**回传：Number() 会丢精度（> 2^53），服务端查不到该 SKU（issue #6340）
+      skuId: String(chosenSku?.skuId),
+      quantity,
+      // 空字符串 ⇒ null（与 dyeLot / supplier 同款写法）
+      rollLengthM: rollLengthM || null,
+      dyeLot: dyeLot || null,
+      supplier: supplier || null,
+      supplierDocNo: supplierDocNo || null,
+      remark: remark || null,
+    }
+    const draftKey = JSON.stringify([draftPayload, confirmed])
+    if (!draftRequestIdRef.current || draftRequestKeyRef.current !== draftKey) {
+      draftRequestIdRef.current = newInboundRequestId()
+      draftRequestKeyRef.current = draftKey
+    }
+    const draftRequestId = draftRequestIdRef.current
     setSubmitting(true)
-    const draftRequestId = newInboundRequestId()
     try {
-      const draft = await createInboundDraft(
-        {
-          productId: String(chosenSku?.productId || ''),
-          // 🔴 雪花号 id **原样字符串**回传：Number() 会丢精度（> 2^53），服务端查不到该 SKU（issue #6340）
-          skuId: String(chosenSku?.skuId),
-          quantity,
-          // 空字符串 ⇒ null（与 dyeLot / supplier 同款写法）
-          rollLengthM: rollLengthM || null,
-          dyeLot: dyeLot || null,
-          supplier: supplier || null,
-          supplierDocNo: supplierDocNo || null,
-          remark: remark || null,
-        },
-        draftRequestId,
-      )
+      const draft = await createInboundDraft(draftPayload, draftRequestId)
       if (!draft.success || !draft.data?.draftId) throw new Error(draft.message || '建单失败')
       const posted = await postInboundDraft(draft.data.draftId, `${draftRequestId}-post`)
       if (!posted.success || !posted.data) throw new Error(posted.message || '过账失败')
@@ -371,6 +379,9 @@ export default function WorkerInboundPage() {
       const detail = await getInboundLabel(shortCode)
       if (!detail.success || !detail.data) throw new Error(detail.message || '读标签详情失败')
       setLabel(detail.data)
+      // 成功进入标签步才清键；标签读取失败仍保留，重试不会重复过账。
+      draftRequestIdRef.current = ''
+      draftRequestKeyRef.current = ''
       setStep('label')
       // 出图（预览）：与送打印**同一份**绘制计划（不另写一份版面，也不各写一份画布工厂）
       const preview = renderLabelPreview(detail.data)

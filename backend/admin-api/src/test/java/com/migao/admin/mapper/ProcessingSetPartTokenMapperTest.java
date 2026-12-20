@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.migao.admin.entity.ProcessingSetPartToken;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -80,6 +81,22 @@ class ProcessingSetPartTokenMapperTest {
         InterceptorIgnore ignore = lookup.getAnnotation(InterceptorIgnore.class);
         assertThat(ignore).as("selectByShortCode 缺 @InterceptorIgnore ⇒ 公开短链路径必 500").isNotNull();
         assertThat(ignore.tenantLine()).isEqualTo("true");
+    }
+
+    @Test
+    @DisplayName("🔴 selectByOrderId — 只取活跃加工单的部位码（取消旧单的 token 不得拖死可出库判定）")
+    void selectByOrderId_onlyActiveProcessingOrders() throws Exception {
+        Method method = ProcessingSetPartTokenMapper.class.getMethod(
+                "selectByOrderId", Long.class, String.class);
+        Select select = method.getAnnotation(Select.class);
+        assertThat(select).as("必须是 @Select 注解式 SQL").isNotNull();
+        String sql = String.join(" ", select.value());
+        assertThat(sql).as("旧加工单取消后重派：旧 token 仍非空，必须按加工单状态排除")
+                .contains("po.status IN ('generated','issued','in_processing','completed','outbound_completed')")
+                .contains("po.deleted = 0");
+        assertThat(sql).as("仍要保留部位码自身的软删与 token 非空守卫")
+                .contains("t.deleted = 0")
+                .contains("t.token IS NOT NULL");
     }
 
     @Test

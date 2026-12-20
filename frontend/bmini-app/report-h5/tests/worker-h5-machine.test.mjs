@@ -648,6 +648,7 @@ test('⑥⁗‴ 未登录（401）⇒ 大字回落「登录已失效」，零写
 
   assert.equal(app.state.mode, 'error')
   assert.match(doc.root.innerHTML, /登录已失效/)
+  assert.match(doc.root.innerHTML, /id="wh5-machine-login"/, '401 后必须给「去登录」入口，不能只让工人反复重扫')
   assert.deepEqual(calls.map((c) => c.method), ['GET'])
 })
 

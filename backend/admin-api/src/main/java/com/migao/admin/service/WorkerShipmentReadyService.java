@@ -6,9 +6,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.entity.FinishedGoodsStock;
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.OrderItem;
+import com.migao.admin.entity.ProcessingOrderSet;
 import com.migao.admin.mapper.FinishedGoodsStockMapper;
 import com.migao.admin.mapper.OrderItemMapper;
 import com.migao.admin.mapper.OrderMapper;
+import com.migao.admin.mapper.ProcessingOrderSetMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -77,6 +79,8 @@ public class WorkerShipmentReadyService {
 
     private final OrderMapper orderMapper;
     private final ProcessingSetReadService processingSetReadService;
+    /** 出库页面「套数商品摘要」（issue #10270）：按 processing_order_sets 列出本单全部套及其商品。 */
+    private final ProcessingOrderSetMapper processingOrderSetMapper;
     /**
      * 订单明细（issue #7856）：50×70 发货标签要印**帘种**与**安装信息**，两者都是**部位级**事实
      * （一行 = 一扇窗）⇒ 必须取明细；与 {@code ProcessingOrderService} / {@code OrderShipGuard}
@@ -155,6 +159,133 @@ public class WorkerShipmentReadyService {
         result.put("items", items);
         result.put("scan", scan);
         return result;
+    }
+
+    /**
+     * 出库页面的**单订单详情**（issue #10270）：入库标签二维码扫进来后看这一单。
+     *
+     * <p>与待出库列表行**同一份 rowView**（订单详情 / 收货信息 / 成品帘明细含入库标签号与仓位号），
+     * 另带 {@code completed_sets}（已完成套数）与 {@code all_pieces_in_stock}（能否出库）。
+     * 不按「可发货状态 / 全部入库」过滤 —— 还没齐的单也要能看进度与在库位置。</p>
+     *
+     * @return 订单不存在（或不属于本租户）⇒ {@code null}
+     */
+    public Map<String, Object> orderOutboundView(Long tenantId, String orderId) {
+        if (tenantId == null || orderId == null || orderId.isBlank()) {
+            return null;
+        }
+        Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getId, orderId)
+                .eq(Order::getTenantId, tenantId)
+                .eq(Order::getDeleted, 0)
+                .last("LIMIT 1"));
+        if (order == null) {
+            return null;
+        }
+        Map<String, Map<String, Object>> completion = processingSetReadService.setCompletionByOrderIds(
+                List.of(orderId), tenantId);
+        Map<String, Object> sets = completion.getOrDefault(orderId, Map.of());
+        List<FinishedGoodsStock> stockRows = loadStockByOrder(List.of(orderId), tenantId)
+                .getOrDefault(orderId, List.of());
+        List<OrderItem> orderItems = loadOrderItemsByOrder(List.of(orderId), tenantId)
+                .getOrDefault(orderId, List.of());
+        Map<String, Object> row = rowView(order, sets, orderItems, stockRows);
+        row.put("completed_sets", sets.get("completed_sets"));
+        row.put("all_pieces_in_stock", allPiecesInStockForOutbound(order, sets, stockRows, tenantId));
+        row.put("order_sets", orderSetsOf(tenantId, sets, orderItems, stockRows));
+        return row;
+    }
+
+    /**
+     * 订单内套数的商品摘要（issue #10270）：每套列出商品（帘种 + 品名）与是否已入库；
+     * 未入库的套同样列出（由订单商品行补齐），便于一眼看出哪套还没完成。
+     */
+    private List<Map<String, Object>> orderSetsOf(Long tenantId, Map<String, Object> sets,
+                                                  List<OrderItem> orderItems,
+                                                  List<FinishedGoodsStock> stockRows) {
+        Map<String, OrderItem> itemById = new LinkedHashMap<>();
+        if (orderItems != null) {
+            for (OrderItem item : orderItems) {
+                if (item != null && item.getId() != null) {
+                    itemById.put(item.getId(), item);
+                }
+            }
+        }
+        Map<String, FinishedGoodsStock> stockByItem = new LinkedHashMap<>();
+        if (stockRows != null) {
+            for (FinishedGoodsStock stock : stockRows) {
+                if (stock != null && stock.getOrderItemId() != null) {
+                    stockByItem.putIfAbsent(stock.getOrderItemId(), stock);
+                }
+            }
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        Object processingOrderId = sets == null ? null : sets.get("processing_order_id");
+        List<ProcessingOrderSet> setRows = processingOrderId == null ? List.of()
+                : processingOrderSetMapper.selectList(new LambdaQueryWrapper<ProcessingOrderSet>()
+                        .eq(ProcessingOrderSet::getTenantId, tenantId)
+                        .eq(ProcessingOrderSet::getProcessingOrderId, String.valueOf(processingOrderId))
+                        .eq(ProcessingOrderSet::getDeleted, 0)
+                        .orderByAsc(ProcessingOrderSet::getSetNo)
+                        .orderByAsc(ProcessingOrderSet::getId));
+        if (setRows != null) {
+            for (ProcessingOrderSet set : setRows) {
+                if (set == null) {
+                    continue;
+                }
+                List<Map<String, Object>> products = new ArrayList<>();
+                boolean allInStock = true;
+                List<String> itemIds = set.getPositionItemIds();
+                if (itemIds != null) {
+                    for (String itemId : itemIds) {
+                        OrderItem item = itemById.get(itemId);
+                        FinishedGoodsStock stock = stockByItem.get(itemId);
+                        if (item == null && stock == null) {
+                            continue;
+                        }
+                        products.add(productSummary(itemId, item, stock));
+                        if (stock == null) {
+                            allInStock = false;
+                        }
+                    }
+                }
+                Map<String, Object> one = new LinkedHashMap<>();
+                one.put("set_no", set.getSetNo());
+                one.put("set_index", set.getSetIndex());
+                one.put("products", products);
+                one.put("all_in_stock", !products.isEmpty() && allInStock);
+                out.add(one);
+            }
+        }
+        if (out.isEmpty()) {
+            // 无加工单/无套的订单也给出商品摘要：按订单商品行列出（不因没有套数据就整块消失）。
+            int index = 1;
+            for (OrderItem item : orderItems == null ? List.<OrderItem>of() : orderItems) {
+                if (item == null) {
+                    continue;
+                }
+                FinishedGoodsStock stock = stockByItem.get(item.getId());
+                Map<String, Object> one = new LinkedHashMap<>();
+                one.put("set_no", null);
+                one.put("set_index", index++);
+                one.put("products", List.of(productSummary(item.getId(), item, stock)));
+                one.put("all_in_stock", stock != null);
+                out.add(one);
+            }
+        }
+        return out;
+    }
+
+    private static Map<String, Object> productSummary(String itemId, OrderItem item, FinishedGoodsStock stock) {
+        Map<String, Object> product = new LinkedHashMap<>();
+        product.put("order_item_id", itemId);
+        product.put("product_name", item != null && item.getProductName() != null
+                ? item.getProductName() : (stock == null ? null : stock.getProductName()));
+        product.put("curtain_type", item == null ? null : item.getCurtainType());
+        product.put("in_stock", stock != null);
+        product.put("inbound_no", stock == null ? null : stock.getInboundNo());
+        product.put("bin_code", stock == null ? null : stock.getBinCode());
+        return product;
     }
 
     /**

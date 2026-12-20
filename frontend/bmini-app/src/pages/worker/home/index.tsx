@@ -46,6 +46,7 @@ import {
   hasWorkerSession,
   type CurrentWorker,
 } from '../../../utils/workerSession'
+import { confirmActionResult } from '../../../utils/adminConfirm'
 import {
   CUT_CALC_PAGE_ROUTE,
   CUT_PLAN_PAGE_ROUTE,
@@ -208,6 +209,18 @@ export default function WorkerHomePage() {
   }, [])
 
   const exitWorker = useCallback(async () => {
+    // 共用 PAD 上退出 = 下一位要重新输工号 + PIN，先确认；弹窗失联必须说出来。
+    const outcome = await confirmActionResult(
+      '退出工人身份',
+      '退出后需重新用工号 + PIN 登录（下一位工人接着用这台设备）',
+    )
+    if (outcome === 'cancelled') return
+    if (outcome === 'failed') {
+      if (typeof Taro.showToast === 'function') {
+        Taro.showToast({ title: '确认框没有弹出来，请再点一次', icon: 'none' })
+      }
+      return
+    }
     // 先结束服务端 session（幂等），再清本机 —— 只清本机会让下一个人记到上一个人头上
     await workerLogout()
     clearWorkerSession()
