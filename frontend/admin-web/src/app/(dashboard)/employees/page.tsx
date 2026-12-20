@@ -491,7 +491,7 @@ export default function EmployeesPage() {
         }
         const labels = codes.map(c => permissionLabelMap[c] || c).slice(0, 3)
         return (
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-nowrap gap-1 overflow-hidden" title={labels.join('、')}>
             {labels.map((l, i) => <Badge key={i} variant="info">{l}</Badge>)}
             {codes.length > 3 && <span className="text-xs text-neutral-400">+{codes.length - 3}</span>}
           </div>

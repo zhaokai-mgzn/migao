@@ -108,7 +108,7 @@ function Table<T extends Record<string, any>>({
                 key={column.key}
                 title={column.title}
                 className={cn(
-                  'px-4 py-3 text-left text-sm font-semibold text-neutral-600',
+                  'px-4 py-2 text-left text-sm font-semibold text-neutral-600',
                   'whitespace-nowrap',
                   column.align === 'center' && 'text-center',
                   column.align === 'right' && 'text-right',
@@ -167,7 +167,7 @@ function Table<T extends Record<string, any>>({
                   <td
                     key={`${getRowKey(record)}-${column.key}`}
                     className={cn(
-                      'px-4 py-4 text-sm text-neutral-700',
+                      'px-4 py-0.5 text-sm text-neutral-700',
                       !column.wrap && 'whitespace-nowrap',
                       column.align === 'center' && 'text-center',
                       column.align === 'right' && 'text-right',
