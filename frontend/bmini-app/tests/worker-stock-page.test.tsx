@@ -218,6 +218,17 @@ it('④ 提交前二次确认：文案同时含系统读数与实盘读数；确
   expect(screen.getByTestId('worker-stock-receipt-after').textContent).toContain('42')
 })
 
+it('④-b 拿到回执后再改输入 ⇒ 上一笔回执必须消失（不冒充新结果，issue #10317）', async () => {
+  await renderLoggedIn()
+  await selectAndFill('42.5')
+  fireEvent.click(screen.getByTestId('worker-stock-reason-damaged'))
+  fireEvent.click(screen.getByTestId('worker-stock-submit'))
+  await screen.findByTestId('worker-stock-receipt')
+
+  fireEvent.input(screen.getByTestId('worker-stock-meters'), { target: { value: '41' } })
+  await waitFor(() => expect(screen.queryByTestId('worker-stock-receipt')).toBeNull())
+})
+
 it('⑤ 确认框点「再检查一下」⇒ 一个写请求都不发', async () => {
   await renderLoggedIn()
   await selectAndFill('42')

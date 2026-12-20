@@ -7180,6 +7180,42 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: UI-185
+    legacy_id: ""
+    title: "移除页面标题块（#10304）：PageHeader 标题/副标题仅 sr-only，动作区保留，列表空间释放"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - page-header
+      - density
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20 截图（商品管理 / 价格本）：每个页面都有个页面标题浪费了很多空间，我觉得应该移除这种设计，把空间省出来"
+    precondition: "Playwright 真浏览器 + mock 后端（/price-books）；1440×900；PageHeader 标题/副标题/动作区。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·页面标题不再占视觉高度（会红）：主内容区 h1 的 sr-only 容器高度 ≤ 2px；改前为 61px。红证：改前 failed（Received 61）。"
+      - "判据 2·首张卡片不被标题块下推：首张 .shadow-card 顶部距顶栏底部 ≤ 80px（改前 ~92px）。执行点 = tests/e2e/specs/quality/page-title-compact.spec.ts"
+      - "判据 3·不回归：标题/副标题仍在 DOM（读屏大纲 + 页面单测可查）；有动作区时保留一行右对齐动作区；PageHeader 单测 17 passed（含类级守卫）；页面单测 193 passed；整屏几何 E2E（知识库/价格本）3 passed。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10304）：PageHeader 标题/副标题改 sr-only（顶栏面包屑已显示页面名），无动作区不占位、有动作区只留一行；全部使用该原语的页面统一生效；空间让给列表。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/page-title-compact.spec.ts"
+        - "frontend/admin-web/tests/unit/components/PageHeader.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []
   - id: UI-180
     legacy_id: ""
     title: "列表一屏自适应 Batch 12（#10266）：供应商主列表 1440×900 至少 10 行；待指派/应付卡折叠为摘要"

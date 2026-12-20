@@ -63,6 +63,7 @@
     "e2e/specs/quality/knowledge-onescreen.spec.ts",
     "e2e/specs/quality/notifications-onescreen.spec.ts",
     "e2e/specs/quality/outbound-orders-onescreen.spec.ts",
+    "e2e/specs/quality/page-title-compact.spec.ts",
     "e2e/specs/quality/price-books-onescreen.spec.ts",
     "e2e/specs/quality/production-shipments-onescreen.spec.ts",
     "e2e/specs/quality/purchase-stocktakes-onescreen.spec.ts",
@@ -95,6 +96,7 @@
   "_carrier_for_10272_spec": "`e2e/specs/quality/price-books-onescreen.spec.ts`（issue #10272 新增）的**每 PR**载体 = 页面判据 `frontend/admin-web/tests/unit/pages/price-books.test.tsx`；浏览器级几何（30 条三层价；1440×700 框架 / 列表内部滚动 / 层标题固定；1440×900 ≥10 行；1920×1080 更多）本机已实跑（2 passed）。本 spec 未逐字并入 pr-check 显式 E2E 列表。",
   "_carrier_for_10261_spec": "`e2e/specs/quality/finance-onescreen.spec.ts`（issue #10261 新增）的**每 PR**载体 = 页面判据 `frontend/admin-web/tests/unit/pages/finance.test.tsx`；浏览器级几何（资金流水/应收对账各 20 行；1440×700 框架 / 内部滚动 / 吸顶；1440×900 ≥10 行；1920×1080 更多；汇总页签一屏）本机已实跑（4 passed）。本 spec 未逐字并入 pr-check 显式 E2E 列表。",
   "_carrier_for_10256_spec": "`e2e/specs/bmini/bmini-worker-font-scale.spec.ts`（issue #10256 新增）—— workflow 未逐字引用（`bmini H5 tabBar geometry (e2e)` 跑的是 `specs/bmini/` 目录），但该 job **实跑本 spec**（CI 已 2 passed）；浏览器级判据 = 工人首页 / 报工页三档字号计算值 ×1.25 / ×1.5、localStorage 写入、390 宽无横向溢出、特大档工序名不被挤没；静态/状态判据 = `frontend/bmini-app/tests/font-scale.test.ts` / `worker-font-scale.test.tsx` / `worker-font-scale-guard.test.ts`。",
-  "_carrier_for_10313_spec": "`e2e/specs/quality/remnants-onescreen.spec.ts`（issue #10313 新增）的**每 PR**载体 = 页面判据 `frontend/admin-web/tests/unit/pages/production-remnants.test.tsx`、`production-remnants-paging.test.tsx`、`production-remnants-read-failure.test.tsx`；浏览器级几何（20 行余料台账；1440×700 框架 / 内部滚动 / 表头吸顶；1440×900 ≥10 行；1920×1080 更多）本机已实跑（2 passed）。本 spec 未逐字并入 pr-check 显式 E2E 列表。",
-  "_carrier_for_10266_spec": "`e2e/specs/quality/suppliers-onescreen.spec.ts`（issue #10266 新增）的**每 PR**载体 = 页面判据 `frontend/admin-web/tests/unit/pages/suppliers.test.tsx`；浏览器级几何（供应商 20 行；1440×700 框架 / 内部滚动 / 吸顶；1440×900 ≥10 行；1920×1080 更多）本机已实跑（2 passed）。本 spec 未逐字并入 pr-check 显式 E2E 列表。"
+  "_carrier_for_10304_spec": "`e2e/specs/quality/page-title-compact.spec.ts`（issue #10304 新增）的**每 PR**载体 = 组件判据 `frontend/admin-web/tests/unit/components/PageHeader.test.ts` + 类级守卫 `page-header-single-source-guard.test.ts`；浏览器级几何（sr-only 容器高度 ≤2px、首卡不被标题块下推）本机已实跑（2 passed）。本 spec 未逐字并入 pr-check 显式 E2E 列表。",
+  "_carrier_for_10266_spec": "`e2e/specs/quality/suppliers-onescreen.spec.ts`（issue #10266 新增）的**每 PR**载体 = 页面判据 `frontend/admin-web/tests/unit/pages/suppliers.test.tsx`；浏览器级几何（供应商 20 行；1440×700 框架 / 内部滚动 / 吸顶；1440×900 ≥10 行；1920×1080 更多）本机已实跑（2 passed）。本 spec 未逐字并入 pr-check 显式 E2E 列表。",
+  "_carrier_for_10313_spec": "`e2e/specs/quality/remnants-onescreen.spec.ts`（issue #10313 新增）的**每 PR**载体 = 页面判据 `frontend/admin-web/tests/unit/pages/production-remnants.test.tsx`、`production-remnants-paging.test.tsx`、`production-remnants-read-failure.test.tsx`；浏览器级几何（20 行余料台账；1440×700 框架 / 内部滚动 / 表头吸顶；1440×900 ≥10 行；1920×1080 更多）本机已实跑（2 passed）。本 spec 未逐字并入 pr-check 显式 E2E 列表。"
 }

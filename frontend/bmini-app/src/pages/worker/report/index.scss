@@ -359,7 +359,7 @@
     grid-template-columns: minmax(0, 1fr) auto auto auto;
     column-gap: 8px;
     align-items: center;
-    min-height: 72px;
+    min-height: 88px;
     padding: 12px 0;
     border-top: 1px solid $border-color;
     @include font-size-scaled(26);
@@ -400,10 +400,9 @@
     @include font-size-scaled(28);
     font-weight: 600;
     line-height: 1.35;
-    white-space: nowrap;
-    // 长工序名截断而不是溢出压到数字列（issue #10115 审计）
-    overflow: hidden;
-    text-overflow: ellipsis;
+    // 长工序名允许折行（issue #10317：截断后工人无法核对整套还有哪几道）
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   &__overview-mine {
@@ -488,8 +487,8 @@
     width: auto;
     flex: 0 0 auto;
     margin: 0 12px 12px 0;
-    min-height: 72px;
-    line-height: 72px;
+    min-height: 88px;
+    line-height: 88px;
     padding: 0 28px;
     @include font-size-scaled(26);
     font-weight: 600;

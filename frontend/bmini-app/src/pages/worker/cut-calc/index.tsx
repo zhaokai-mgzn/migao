@@ -37,6 +37,7 @@ import { Button, Text, View } from '@tarojs/components'
 import { fetchCuttingHeight } from '../../../services/workerCutService'
 import { fetchCurrentWorker } from '../../../services/workerService'
 import { clearWorkerSession, hasWorkerSession } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 import {
   CUT_CALC_WORKER_LOGIN_REQUIRED,
   REPORT_PAGE_ROUTE,
@@ -80,6 +81,7 @@ export type CutCalcPhase = 'unauthorized' | 'scan' | 'loading' | 'error' | 'read
 
 export default function WorkerCutCalcPage() {
   const fontScale = useFontScale()
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [worker, setWorker] = useState<ReadFaceWorker | null>(null)
   const [phase, setPhase] = useState<CutCalcPhase>('unauthorized')
@@ -289,6 +291,20 @@ export default function WorkerCutCalcPage() {
             }}
           >
             去报工
+          </Button>
+          <Button
+            className='worker-cut-calc__action'
+            data-testid='worker-cut-calc-rescan'
+            onClick={() => {
+              setPhase('scan')
+              setData(null)
+              setPositionIndex(0)
+              setToken('')
+              setManual('')
+              setMessage('')
+            }}
+          >
+            再扫一个
           </Button>
         </View>
       ) : null}
