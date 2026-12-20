@@ -26,6 +26,7 @@
 - 恢复此前清晰样本的版面并统一两条打印链：标签栏宽改为随字号伸缩的 `4.5em` + `nowrap`（四字字段不折行），**值不截断缩略**、放不下换行印全文（H5 入库标签与成品出库单；bmini 画布 `rowsLabel` 同口径）。
 - 成品入库标签底部居中加印**出库页面二维码**（H5 `/b/report/` 抓屏打印 + bmini 画布）：扫码跳转到 `/b/report/shipment.html?order=<订单 id>`（待出库单按该订单自动展开；不在待出库列表的单走新读面 `/api/worker/shipment/orders/{id}/outbound-view` 展示订单详情、已完成套数、全部成品帘入库标签号与仓位号）；**不再**使用水洗唛报工短链；缺订单不画假码；纸长随之撑开。
 - 出库页订单详情增加「套数商品摘要」：按订单套数列出每套的帘种 + 品名，并标出「已入库 / 未完成」；未入库的套也列出（后端 `order_sets` 按订单套/商品行补齐），一眼知道哪套还没完成。
+- 修「可出库状态仍看不到」：`ProcessingSetPartTokenMapper.selectByOrderId` 只取**活跃加工单**的部位码（取消旧加工单的 token 不再参与「本单全部部位码」）；否则取消旧单并重派后，待出库判定永远缺旧 token、打包还会因补旧 token 撞在库唯一索引而 409（issue #10299）。
 - 判据：`frontend/bmini-app/report-h5/tests/worker-h5-finished-label.test.mjs`、`worker-h5-shipment-ready.test.mjs`、`worker-h5-scan-complete.test.mjs`、`frontend/bmini-app/tests/rows-label-layout.test.ts`、`FinishedWashLabelTest`。
 
 ### 知识库列表一屏自适应（Batch 11）：知识卡片 1440×900 至少 10 行（2026-12-20，issue #10263）
