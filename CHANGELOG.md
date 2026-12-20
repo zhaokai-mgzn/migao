@@ -67,7 +67,7 @@
 
 - 销售订单详情的「工序」清单每行显示**报工人**与**报工时间**（`YYYY-MM-DD HH:mm`，最近一次正常报工；未报工不显示），工序行按报工时间升序排列（早报在前、未报工按原序排最后、同时间保持原序）；「复制全部」文本同步带出这两项。
 - 生产明细的「工序进度」表新增「报工时间」列（无报工显示「—」）；后端 `GET /api/admin/production/orders/{orderId}/operations` 的工序行追加 `reported_at`（只取 normal 报工、无报工为 null），排序口径与工人报工页 #10247 共用同一份聚合助手；部位之间按最早报工时间升序、无报工部位按原序排最后。
-- 判据：`ProductionServiceTest`（报工时间与排序）、`ProcessingOrderBlock.test.tsx`、`ProductionProgressTable.test.tsx`（UI-181）。
+- 判据：`ProductionServiceTest`（报工时间与排序）、`ProcessingOrderBlock.test.tsx`、`ProductionProgressTable.test.tsx`（UI-185）。
 
 ### 套级「打包」工序报工完成 ⇒ 同一套全部部位成品一次性入库，完工后的订单可正常出现在待出库单（2026-12-20，issue #10275）
 
