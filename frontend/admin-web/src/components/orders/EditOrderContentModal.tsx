@@ -32,19 +32,19 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { X, Plus, Trash2, Info, User, Phone, MapPin } from 'lucide-react'
+import { X, Plus, Trash2, Info } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import Button from '@/components/ui/Button'
-import Modal from '@/components/ui/Modal'
 import DecimalInput, { useDecimalValidity } from '@/components/ui/DecimalInput'
-import { customerApi, orderApi, processingItemApi } from '@/lib/api'
+import { orderApi, processingItemApi } from '@/lib/api'
 import { toastRequestError } from '@/lib/api-error'
 import type { Customer, Order, OrderContentUpdateItem, ProcessingItem } from '@/types'
 import OrderExtraOptions from './OrderExtraOptions'
 import InstallRoomChips from './InstallRoomChips'
+import EditOrderCustomerPicker from './EditOrderCustomerPicker'
+import EditOrderMetaFields from './EditOrderMetaFields'
 import { INSTALL_COMMUNITY_MAX_LENGTH, INSTALL_ROOM_MAX_LENGTH } from '@/lib/install-info'
-import { LOGISTICS_TYPES, logisticsCompaniesFor } from '@/lib/logistics'
 
 export interface EditOrderContentModalProps {
   open: boolean
@@ -212,9 +212,6 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
   const [remark, setRemark] = useState('')
   /** 选择客户弹窗（带出收货信息 + 常用物流；不写 userId，与新增订单页同口径） */
   const [customerModalOpen, setCustomerModalOpen] = useState(false)
-  const [customerKeyword, setCustomerKeyword] = useState('')
-  const [customerResults, setCustomerResults] = useState<Customer[]>([])
-  const [customerSearchLoading, setCustomerSearchLoading] = useState(false)
   /** 涉钱 / 数量格是否都合法：`DecimalInput` 不回调非法值 ⇒ 保存必须一起禁用（否则提交的是上一个有效值） */
   const { track: trackValidity, hasInvalid } = useDecimalValidity()
   const [lines, setLines] = useState<EditableLine[]>([])
@@ -239,32 +236,9 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
     setRequiredDeliveryDate(order.requiredDeliveryDate ?? '')
     setRemark(order.remark ?? '')
     setCustomerModalOpen(false)
-    setCustomerKeyword('')
-    setCustomerResults([])
     setLines((order.items ?? []).map(toLine))
     setSaving(false)
   }, [open, order])
-
-  // 客户搜索（复用 `customerApi.getCustomers`，与新增订单页同一读面）
-  const searchCustomers = useCallback(async () => {
-    setCustomerSearchLoading(true)
-    try {
-      const res = await customerApi.getCustomers({
-        keyword: customerKeyword.trim() || undefined,
-        page: 1,
-        size: 30,
-      })
-      setCustomerResults(res.data?.data?.items || [])
-    } catch (e) {
-      toastRequestError(e, '搜索客户失败')
-    } finally {
-      setCustomerSearchLoading(false)
-    }
-  }, [customerKeyword])
-
-  useEffect(() => {
-    if (customerModalOpen) searchCustomers()
-  }, [customerModalOpen, searchCustomers])
 
   /** 选中客户 ⇒ 带出收货信息 + 常用物流（仍可手动改；不写 userId —— 与新增页同口径） */
   const handlePickCustomer = (c: Customer) => {
@@ -278,8 +252,6 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
     setLogisticsType(c.defaultLogisticsType ?? '')
     setLogisticsCompany(c.defaultLogisticsCompany ?? '')
     setCustomerModalOpen(false)
-    setCustomerKeyword('')
-    setCustomerResults([])
   }
 
   // 加工项目录（勾选项的来源）；取不到 ⇒ 显式提示且**不**让"勾选区"看起来是空的
@@ -524,105 +496,20 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
               </div>
             </section>
 
-            {/* 常用物流（issue #10283）：与新增订单页同一份词表（lib/logistics.ts） */}
-            <section>
-              <div className="text-sm font-medium text-neutral-900 mb-3">常用物流</div>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="text-sm text-neutral-700">
-                  常用物流/快递
-                  <select
-                    data-testid="edit-logistics-type"
-                    value={logisticsType}
-                    onChange={(e) => setLogisticsType(e.target.value)}
-                    className={inputClass}
-                  >
-                    <option value="">未指定</option>
-                    {LOGISTICS_TYPES.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="text-sm text-neutral-700">
-                  常用物流公司
-                  <input
-                    data-testid="edit-logistics-company"
-                    list="edit-logistics-company-options"
-                    value={logisticsCompany}
-                    onChange={(e) => setLogisticsCompany(e.target.value)}
-                    className={inputClass}
-                    placeholder="如 四季安物流"
-                  />
-                  <datalist id="edit-logistics-company-options">
-                    {logisticsCompaniesFor(logisticsType).map((c) => (
-                      <option key={c} value={c} />
-                    ))}
-                  </datalist>
-                </label>
-              </div>
-            </section>
-
-            {/* 加急 / 外发加工 / 要求到货日（issue #10283；与 /urgency 通道同口径） */}
-            <section>
-              <div className="text-sm font-medium text-neutral-900 mb-3">加急 / 到货日</div>
-              <div className="flex flex-wrap items-end gap-4">
-                <div className="flex items-center gap-2 h-9">
-                  <button
-                    type="button"
-                    role="switch"
-                    data-testid="edit-urgent"
-                    aria-checked={isUrgent}
-                    aria-label="加急"
-                    onClick={() => setIsUrgent((v) => !v)}
-                    className={cn(
-                      'inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors',
-                      isUrgent ? 'bg-primary-600' : 'bg-neutral-300',
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'ml-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
-                        isUrgent && 'translate-x-4',
-                      )}
-                    />
-                  </button>
-                  <span className="text-sm text-neutral-700">加急（插队）</span>
-                </div>
-                <div className="flex items-center gap-2 h-9">
-                  <button
-                    type="button"
-                    role="switch"
-                    data-testid="edit-outsourced"
-                    aria-checked={isOutsourced}
-                    aria-label="外发加工"
-                    onClick={() => setIsOutsourced((v) => !v)}
-                    className={cn(
-                      'inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors',
-                      isOutsourced ? 'bg-primary-600' : 'bg-neutral-300',
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'ml-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform',
-                        isOutsourced && 'translate-x-4',
-                      )}
-                    />
-                  </button>
-                  <span className="text-sm text-neutral-700">外发加工</span>
-                </div>
-                <label className="text-sm text-neutral-700">
-                  要求到货日
-                  <input
-                    type="date"
-                    data-testid="edit-required-delivery-date"
-                    value={requiredDeliveryDate}
-                    onChange={(e) => setRequiredDeliveryDate(e.target.value)}
-                    className={inputClass}
-                  />
-                </label>
-              </div>
-            </section>
+            <EditOrderMetaFields
+              logisticsType={logisticsType}
+              onLogisticsTypeChange={setLogisticsType}
+              logisticsCompany={logisticsCompany}
+              onLogisticsCompanyChange={setLogisticsCompany}
+              isUrgent={isUrgent}
+              onToggleUrgent={() => setIsUrgent((v) => !v)}
+              isOutsourced={isOutsourced}
+              onToggleOutsourced={() => setIsOutsourced((v) => !v)}
+              requiredDeliveryDate={requiredDeliveryDate}
+              onRequiredDeliveryDateChange={setRequiredDeliveryDate}
+              remark={remark}
+              onRemarkChange={setRemark}
+            />
 
             {/* 商品明细 */}
             <section>
@@ -818,19 +705,6 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
               </div>
             </section>
 
-            {/* 订单备注（issue #10283）：直接编辑整段文本（空串 = 清空） */}
-            <section>
-              <div className="text-sm font-medium text-neutral-900 mb-3">订单备注</div>
-              <textarea
-                data-testid="edit-remark"
-                rows={3}
-                value={remark}
-                onChange={(e) => setRemark(e.target.value)}
-                className={cn(inputClass, 'resize-y')}
-                placeholder="可填写发货要求、特殊说明等（选填）"
-              />
-            </section>
-
             {/* 金额 */}
             <section>
               <div className="text-sm font-medium text-neutral-900 mb-3">金额</div>
@@ -889,85 +763,11 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
       </div>
     </div>
 
-    {/* 选择客户（issue #10283）：选已有客户 ⇒ 带出收货信息 + 常用物流（仍可手动改） */}
-    <Modal
+    <EditOrderCustomerPicker
       open={customerModalOpen}
       onClose={() => setCustomerModalOpen(false)}
-      title="选择客户"
-      width={560}
-      footer={
-        <Button variant="secondary" onClick={() => setCustomerModalOpen(false)}>
-          关闭
-        </Button>
-      }
-    >
-      <div className="space-y-4">
-        <div className="flex items-center gap-2">
-          <input
-            data-testid="edit-customer-keyword"
-            placeholder="搜索客户姓名 / 手机号"
-            value={customerKeyword}
-            onChange={(e) => setCustomerKeyword(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && searchCustomers()}
-            className={inputClass}
-          />
-          <Button
-            data-testid="edit-customer-search"
-            onClick={searchCustomers}
-            loading={customerSearchLoading}
-            className="shrink-0"
-          >
-            搜索
-          </Button>
-        </div>
-        <div className="max-h-[380px] overflow-y-auto -mx-2 px-2">
-          {customerSearchLoading ? (
-            <p className="text-center text-neutral-400 py-8 text-sm">加载中…</p>
-          ) : customerResults.length === 0 ? (
-            <p className="text-center text-neutral-400 py-8 text-sm">
-              {customerKeyword ? '未找到相关客户，可关闭后手动填写收货信息' : '暂无可选客户'}
-            </p>
-          ) : (
-            <div className="space-y-2">
-              {customerResults.map((c) => {
-                const name = c.defaultReceiverName || c.wechatNickname || c.name || c.nickname || '未命名客户'
-                const region = [c.regionProvince, c.regionCity, c.regionDistrict].filter(Boolean).join(' ')
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    data-testid={`edit-customer-option-${c.id}`}
-                    onClick={() => handlePickCustomer(c)}
-                    className="flex w-full items-center gap-3 p-3 rounded-lg border border-neutral-200 bg-white hover:border-primary-400 hover:bg-primary-50/40 transition-colors text-left"
-                  >
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-50 text-primary-600">
-                      <User className="h-4 w-4" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm font-medium text-neutral-900 truncate">{name}</div>
-                      <div className="text-xs text-neutral-400 mt-0.5 flex items-center gap-3">
-                        {c.phone && (
-                          <span className="inline-flex items-center gap-1">
-                            <Phone className="w-3 h-3" />
-                            {c.phone}
-                          </span>
-                        )}
-                        {region && (
-                          <span className="inline-flex items-center gap-1 truncate">
-                            <MapPin className="w-3 h-3 shrink-0" />
-                            {region}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-          )}
-        </div>
-      </div>
-    </Modal>
+      onPick={handlePickCustomer}
+    />
     </>
   )
 }

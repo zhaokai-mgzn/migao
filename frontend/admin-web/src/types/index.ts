@@ -2389,18 +2389,6 @@ export interface OrderContentUpdateParams {
   installCommunity?: string
   discountAmount?: number
   actualAmount?: number
-  /** 常用物流/快递（issue #10283）：未传 = 不改；空串 = 清空；express / logistics */
-  logisticsType?: string
-  /** 常用物流公司（issue #10283）：未传 = 不改；空串 = 清空 */
-  logisticsCompany?: string
-  /** 加急（issue #10283）：未传 = 不改 */
-  isUrgent?: boolean
-  /** 外发加工（issue #10283）：未传 = 不改 */
-  isOutsourced?: boolean
-  /** 要求到货日（issue #10283）：未传 = 不改；空串 = 清空；YYYY-MM-DD = 设置 */
-  requiredDeliveryDate?: string
-  /** 订单备注（issue #10283）：未传 = 不改；空串 = 清空 */
-  remark?: string
   items: OrderContentUpdateItem[]
 }
 
@@ -2415,10 +2403,6 @@ export interface OrderContentUpdateItem {
   processingInfo?: Record<string, unknown>
   /** 本行售卖方式偏好：`bulk_cut` 散剪 / `full_roll` 整卷；缺省 = 未指定（不猜） */
   sellingMethod?: string
-  /** 整卷数（issue #10283）：缺省 = 服务端按商品卷长派生 */
-  rollCount?: number
-  /** 每卷实际米数（issue #10283）：缺省 = 回落商品卷长 */
-  rollLengthM?: number
 }
 
 // 订单明细表单
