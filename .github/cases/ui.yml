@@ -6649,3 +6649,47 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: UI-171
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 6（#10237）：采购单 + 盘点单 1440×700 框架一屏，盘点双卡同屏各自滚动"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - purchase-orders
+      - stocktakes
+      - responsive
+      - sticky-header
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+      - "用户 2026-12-20：屏幕越大要保证展示的信息越多"
+      - "用户 2026-12-20：先暂停生产，推广完其它列表并验收后再发"
+    precondition: "Playwright 真浏览器 + mock 后端（采购单 20 条 + 供应商列表；盘点单 20 条列表 + 20 条明细 + 仓库列表）；1440×700 与 1920×1080 两视口；不依赖真实服务。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·采购单 1440×700 框架一屏（会红）：documentElement.scrollHeight ≤ 701、scrollWidth ≤ 视口宽+1、window.scrollY=0；标题/表头在视口内；数据区 purchase-table-scroll 内部滚动；表头吸顶。红证：改前新 spec 首跑 2 failed；purchase-table-scroll 行选择器 0 行。执行点 = tests/e2e/specs/quality/purchase-stocktakes-onescreen.spec.ts"
+      - "判据 2·采购单 1920×1080 展示更多：同一份 20 行数据下数据区 clientHeight 比 1440 增大 >20px，完整可见行严格更多、行数不变。"
+      - "判据 3·盘点单未选明细 1440×700 框架一屏（会红）：列表 20 行、数据区 stocktakes-table-scroll 内部滚动；改前 stocktakes-table-scroll 行选择器 0 行，spec 首跑失败。"
+      - "判据 4·盘点单选中明细后双卡同屏（会红）：1440×700 列表卡与明细卡都在首屏内；列表/明细数据区各自内部滚动；明细表头吸顶；列表与明细各至少 2 行完整可见。实现上列表卡 flex-1、明细卡 flex-[2]；改前明细无独立滚动容器，spec 首跑失败。"
+      - "判据 5·1920×1080 展示更多：列表卡与明细卡的数据区 clientHeight 均比 1440 增大 >20px；两侧完整可见行数都严格更多、行数不变。"
+      - "判据 6·不回归：现有 purchase-orders / stocktakes 单测 23 passed；不改采购建单/收货/关单、盘点出任务/录实盘/完成/作废语义；不改全局字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10237）：/purchase-orders 与 /stocktakes 接入整屏高度链；采购单表数据区内部滚动 + th 吸顶；盘点单列表与明细双卡同屏（flex-1 / flex-[2]）、各自数据区滚动 + th 吸顶；既有单测零改动通过。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/purchase-stocktakes-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/purchase-orders.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/stocktakes.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

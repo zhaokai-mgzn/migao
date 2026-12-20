@@ -263,8 +263,9 @@ export default function StocktakesPage() {
   }
 
   return (
-    <div className="p-6">
+    <div data-testid="stocktakes-page" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
       <PageHeader
+        className="shrink-0"
         title="盘点单"
         subtitle="按仓出一张盘点任务，逐批次录实盘；有差异要先走「盘点差异」审批才能完成。"
         actions={
@@ -280,7 +281,7 @@ export default function StocktakesPage() {
         }
       />
 
-      <PageCard className="mt-4">
+      <PageCard testId="stocktakes-list-card" className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {loadError && (
           <ListLoadError
             testId="stocktakes-load-error"
@@ -308,16 +309,16 @@ export default function StocktakesPage() {
             }
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div data-testid="stocktakes-table-scroll" className="min-h-0 flex-1 overflow-auto">
             <table className="w-full text-sm" data-testid="stocktakes-table">
               <thead>
                 <tr className="text-left text-xs text-neutral-500 border-b border-neutral-200">
-                  <th className="py-2 whitespace-nowrap">盘点单号</th>
-                  <th className="py-2 whitespace-nowrap">仓库</th>
-                  <th className="py-2 whitespace-nowrap">状态</th>
-                  <th className="py-2 whitespace-nowrap">备注</th>
-                  <th className="py-2 whitespace-nowrap">完成时间</th>
-                  <th className="py-2 text-right whitespace-nowrap sticky right-0 bg-white">操作</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">盘点单号</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">仓库</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">状态</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">备注</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">完成时间</th>
+                  <th className="sticky top-0 right-0 z-30 border-l border-neutral-200 bg-neutral-50 py-2 text-right whitespace-nowrap">操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -358,8 +359,8 @@ export default function StocktakesPage() {
       </PageCard>
 
       {selectedId && (
-        <PageCard className="mt-4">
-          <div className="flex items-center justify-between gap-3 mb-3">
+        <PageCard testId="stocktake-detail-card" className="flex min-h-0 flex-[2] flex-col overflow-hidden">
+          <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
             <div className="min-w-0">
               <h2 className="text-base font-semibold text-neutral-900" data-testid="stocktake-detail-title">
                 {selectedRow?.stocktakeNo ?? detail?.stocktakeNo ?? '盘点明细'}
@@ -417,7 +418,7 @@ export default function StocktakesPage() {
             <div className="py-8 text-center text-sm text-neutral-500">加载明细...</div>
           ) : detailError ? null : (
             <>
-              <p className="mb-3 text-sm text-neutral-600" data-testid="stocktake-total-diff">
+              <p className="mb-3 shrink-0 text-sm text-neutral-600" data-testid="stocktake-total-diff">
                 {detail && detail.items.length === 0
                   ? '这次盘点没有可盘的批次（出任务时该仓没有库存）。'
                   : total === null
@@ -428,15 +429,15 @@ export default function StocktakesPage() {
                 )}
               </p>
 
-              <div className="overflow-x-auto">
+              <div data-testid="stocktake-lines-scroll" className="min-h-0 flex-1 overflow-auto">
                 <table className="w-full text-sm" data-testid="stocktake-lines">
                   <thead>
                     <tr className="text-left text-xs text-neutral-500 border-b border-neutral-200">
-                      <th className="py-2 whitespace-nowrap">批次号</th>
-                      <th className="py-2 whitespace-nowrap">SKU</th>
-                      <th className="py-2 whitespace-nowrap">账面剩余</th>
-                      <th className="py-2 whitespace-nowrap">实盘量</th>
-                      <th className="py-2 whitespace-nowrap">差异</th>
+                      <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">批次号</th>
+                      <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">SKU</th>
+                      <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">账面剩余</th>
+                      <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">实盘量</th>
+                      <th className="sticky top-0 z-10 bg-neutral-50 py-2 whitespace-nowrap">差异</th>
                     </tr>
                   </thead>
                   <tbody>
