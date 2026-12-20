@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronDown, ChevronUp, GripVertical, SlidersHorizontal } from 'lucide-react'
 import { Button, Modal } from '@/components/ui'
 import { cn } from '@/lib/utils'
@@ -108,123 +109,131 @@ export default function OrderColumnSettings({ prefs, onChange }: OrderColumnSett
       >
         显示列
       </Button>
-      <Modal
-        open={open}
-        onClose={() => setOpen(false)}
-        title="显示列"
-        width={420}
-        footer={
-          <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
-            完成
-          </Button>
-        }
-      >
-        <div className="space-y-3">
-          <p className="text-xs leading-5 text-neutral-500">
-            拖动调整顺序，勾选控制显示。订单ID、状态、操作列固定显示；偏好仅在本机保存。
-          </p>
-          <ul
-            data-testid="order-column-list"
-            className="divide-y divide-neutral-100 rounded-lg border border-neutral-200"
-          >
-            {middle.map((key, index) => {
-              const label = ORDER_COLUMN_LABELS[key]
-              const visible = !prefs.hidden.includes(key)
-              return (
-                <li
-                  key={key}
-                  data-testid={`order-column-item-${key}`}
-                  className={cn(
-                    'flex items-center gap-2 bg-white px-3 py-2',
-                    draggingKey === key && 'opacity-50',
-                  )}
-                  onDragOver={(e) => {
-                    if (draggingKey) e.preventDefault()
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault()
-                    const fromKey =
-                      draggingKey ??
-                      (e.dataTransfer?.getData('text/plain') as OrderColumnKey | undefined)
-                    setDraggingKey(null)
-                    if (fromKey) moveTo(fromKey, key)
-                  }}
-                >
-                  <span
-                    draggable
-                    aria-hidden="true"
-                    title="拖动调整顺序"
-                    data-testid={`order-column-drag-${key}`}
-                    className="inline-flex shrink-0 cursor-grab items-center justify-center text-neutral-400 active:cursor-grabbing"
-                    onDragStart={(e) => {
-                      setDraggingKey(key)
-                      e.dataTransfer?.setData('text/plain', key)
-                      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
-                    }}
-                    onDragEnd={() => setDraggingKey(null)}
-                  >
-                    <GripVertical className="h-4 w-4" />
-                  </span>
-                  <input
-                    id={`order-column-toggle-${key}`}
-                    type="checkbox"
-                    checked={visible}
-                    onChange={() => toggleVisible(key)}
-                    data-testid={`order-column-toggle-${key}`}
-                    className="h-4 w-4 shrink-0 cursor-pointer accent-primary-600"
-                  />
-                  <label
-                    htmlFor={`order-column-toggle-${key}`}
-                    className="flex-1 cursor-pointer text-sm text-neutral-800"
-                  >
-                    {label}
-                  </label>
-                  <button
-                    type="button"
-                    aria-label={`上移 ${label}`}
-                    disabled={index === 0}
-                    onClick={() => moveBy(key, -1)}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 disabled:cursor-not-allowed disabled:opacity-30"
-                    data-testid={`order-column-up-${key}`}
-                  >
-                    <ChevronUp className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`下移 ${label}`}
-                    disabled={index === middle.length - 1}
-                    onClick={() => moveBy(key, 1)}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 disabled:cursor-not-allowed disabled:opacity-30"
-                    data-testid={`order-column-down-${key}`}
-                  >
-                    <ChevronDown className="h-4 w-4" />
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs text-neutral-400">
-              固定列：{FIXED_COLUMN_KEYS.map((key) => ORDER_COLUMN_LABELS[key]).join(' / ')}
-            </span>
-            <button
-              type="button"
-              onClick={() =>
-                onChange(
-                  normalizeOrderColumnPrefs({
-                    order: DEFAULT_ORDER_COLUMN_PREFS.order,
-                    hidden: DEFAULT_ORDER_COLUMN_PREFS.hidden,
-                  }),
-                )
+      {/* 🔴 挂到 body（portal）：入口在 Tab 栏的 `sticky` 容器里，sticky 会新建层叠上下文 ⇒
+          内联的 Modal（fixed z-50）会被表头的 sticky z-10 盖住（真机 e2e 实测：表头横穿弹窗、
+          拖拽目标被拦截）。portal 后弹窗在 body 层叠上下文里，永远压住表格。 */}
+      {open && typeof document !== 'undefined'
+        ? createPortal(
+            <Modal
+              open={open}
+              onClose={() => setOpen(false)}
+              title="显示列"
+              width={420}
+              footer={
+                <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
+                  完成
+                </Button>
               }
-              data-testid="order-column-reset"
-              className="shrink-0 text-sm text-primary-600 hover:underline"
             >
-              恢复默认
-            </button>
-          </div>
-        </div>
-      </Modal>
+              <div className="space-y-3">
+                <p className="text-xs leading-5 text-neutral-500">
+                  拖动调整顺序，勾选控制显示。订单ID、状态、操作列固定显示；偏好仅在本机保存。
+                </p>
+                <ul
+                  data-testid="order-column-list"
+                  className="divide-y divide-neutral-100 rounded-lg border border-neutral-200"
+                >
+                  {middle.map((key, index) => {
+                    const label = ORDER_COLUMN_LABELS[key]
+                    const visible = !prefs.hidden.includes(key)
+                    return (
+                      <li
+                        key={key}
+                        data-testid={`order-column-item-${key}`}
+                        className={cn(
+                          'flex items-center gap-2 bg-white px-3 py-2',
+                          draggingKey === key && 'opacity-50',
+                        )}
+                        onDragOver={(e) => {
+                          if (draggingKey) e.preventDefault()
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault()
+                          const fromKey =
+                            draggingKey ??
+                            (e.dataTransfer?.getData('text/plain') as OrderColumnKey | undefined)
+                          setDraggingKey(null)
+                          if (fromKey) moveTo(fromKey, key)
+                        }}
+                      >
+                        <span
+                          draggable
+                          aria-hidden="true"
+                          title="拖动调整顺序"
+                          data-testid={`order-column-drag-${key}`}
+                          className="inline-flex shrink-0 cursor-grab items-center justify-center text-neutral-400 active:cursor-grabbing"
+                          onDragStart={(e) => {
+                            setDraggingKey(key)
+                            e.dataTransfer?.setData('text/plain', key)
+                            if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+                          }}
+                          onDragEnd={() => setDraggingKey(null)}
+                        >
+                          <GripVertical className="h-4 w-4" />
+                        </span>
+                        <input
+                          id={`order-column-toggle-${key}`}
+                          type="checkbox"
+                          checked={visible}
+                          onChange={() => toggleVisible(key)}
+                          data-testid={`order-column-toggle-${key}`}
+                          className="h-4 w-4 shrink-0 cursor-pointer accent-primary-600"
+                        />
+                        <label
+                          htmlFor={`order-column-toggle-${key}`}
+                          className="flex-1 cursor-pointer text-sm text-neutral-800"
+                        >
+                          {label}
+                        </label>
+                        <button
+                          type="button"
+                          aria-label={`上移 ${label}`}
+                          disabled={index === 0}
+                          onClick={() => moveBy(key, -1)}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 disabled:cursor-not-allowed disabled:opacity-30"
+                          data-testid={`order-column-up-${key}`}
+                        >
+                          <ChevronUp className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`下移 ${label}`}
+                          disabled={index === middle.length - 1}
+                          onClick={() => moveBy(key, 1)}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 disabled:cursor-not-allowed disabled:opacity-30"
+                          data-testid={`order-column-down-${key}`}
+                        >
+                          <ChevronDown className="h-4 w-4" />
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs text-neutral-400">
+                    固定列：{FIXED_COLUMN_KEYS.map((key) => ORDER_COLUMN_LABELS[key]).join(' / ')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChange(
+                        normalizeOrderColumnPrefs({
+                          order: DEFAULT_ORDER_COLUMN_PREFS.order,
+                          hidden: DEFAULT_ORDER_COLUMN_PREFS.hidden,
+                        }),
+                      )
+                    }
+                    data-testid="order-column-reset"
+                    className="shrink-0 text-sm text-primary-600 hover:underline"
+                  >
+                    恢复默认
+                  </button>
+                </div>
+              </div>
+            </Modal>,
+            document.body,
+          )
+        : null}
     </>
   )
 }

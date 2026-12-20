@@ -60,13 +60,8 @@ test.describe.configure({ timeout: 180_000 })
 
 test.describe('/orders 列自定义（issue #10303）', () => {
   test('默认收货人第 3 列 + 隐藏 / 拖动 / 刷新保留 / 恢复默认', async ({ page }, testInfo) => {
-    await page.addInitScript(() => {
-      try {
-        window.localStorage.clear()
-      } catch {
-        /* ignore */
-      }
-    })
+    // ⚠️ 不要 addInitScript(clear)：它在**每次导航**（含 reload）都执行 ⇒ 刷新会把偏好清掉，
+    // 把「刷新保留」测成「刷新回默认」。Playwright 每个 test 自带全新 context ⇒ 初始 storage 本就是空的。
     await stubOtherApis(page)
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/orders', { waitUntil: 'domcontentloaded', timeout: 120_000 })
@@ -110,7 +105,11 @@ test.describe('/orders 列自定义（issue #10303）', () => {
     await expect(page.getByTestId('order-column-item-urgent')).toBeVisible()
 
     await page.screenshot({ path: testInfo.outputPath('order-columns-settings.png'), fullPage: false })
-    await page.getByRole('button', { name: '完成' }).click()
+    // 状态 Tab 里还有「已完成」⇒ 必须 exact（否则 strict mode 命中两个按钮）
+    await page
+      .getByRole('dialog', { name: '显示列' })
+      .getByRole('button', { name: '完成', exact: true })
+      .click()
     await expect(page.getByRole('dialog', { name: '显示列' })).toHaveCount(0)
     await page.screenshot({ path: testInfo.outputPath('order-columns-after.png'), fullPage: false })
 
