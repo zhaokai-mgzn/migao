@@ -641,7 +641,7 @@ export default function WorkerInboundPage() {
               onInput={(e: any) => setRemark(e?.detail?.value ?? '')}
             />
             <View
-              className='admin-card__note'
+              className='admin-card__note worker-inbound__confirm'
               data-testid='inbound-confirm-toggle'
               onClick={() => setConfirmed(!confirmed)}
             >
