@@ -51,24 +51,29 @@ describe('打印出纸位置记忆（issue #10157）', () => {
     expect(readPrintDestination('processing', 'a4')).toBeNull()
   })
 
-  it('全局「上一次默认打印机」跨单据共用：联合打印优先它、单张单据记忆优先（issue #10239）', () => {
+  it('单张与联合打印都按单据各自绑定；没绑定过的才回落「上一次默认」（issue #10157 / #10291）', () => {
     savePrintDestination('quotation', 'a4', { kind: 'local', printerName: 'TSC TTP-244 Pro' })
-    saveLastPrintDestination(remoteDest)
+    savePrintDestination('sales', 'continuous-241x140', remoteDest)
+    saveLastPrintDestination({ kind: 'local', printerName: 'HP LaserJet Pro MFP M126a' })
 
-    // 单张：本单据记忆优先
+    // 每份单据各用各的绑定（联合打印也从不同打印机出纸）
     expect(readStoredDestination('quotation', 'a4')).toEqual({
       kind: 'local',
       printerName: 'TSC TTP-244 Pro',
     })
+    expect(readStoredDestination('sales', 'continuous-241x140')).toEqual(remoteDest)
     // 没记过的单据 ⇒ 回落上一次默认
-    expect(readStoredDestination('processing', 'a4')).toEqual(remoteDest)
-    // 联合打印（preferLastUsed）⇒ 整批统一用上一次默认
-    expect(readStoredDestination('quotation', 'a4', true)).toEqual(remoteDest)
-    expect(readStoredDestination('sales', 'continuous-241x140', true)).toEqual(remoteDest)
-    expect(readLastPrintDestination()).toEqual(remoteDest)
+    expect(readStoredDestination('processing', 'a4')).toEqual({
+      kind: 'local',
+      printerName: 'HP LaserJet Pro MFP M126a',
+    })
+    expect(readLastPrintDestination()).toEqual({
+      kind: 'local',
+      printerName: 'HP LaserJet Pro MFP M126a',
+    })
     expect(
       JSON.parse(localStorage.getItem(LAST_DESTINATION_STORAGE_KEY) ?? 'null'),
-    ).toEqual(remoteDest)
+    ).toEqual({ kind: 'local', printerName: 'HP LaserJet Pro MFP M126a' })
   })
 
   it('全局「上一次默认打印机」坏值 / 不可读 ⇒ 当作没记过（不抛）', () => {
