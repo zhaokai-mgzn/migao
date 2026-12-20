@@ -58,6 +58,7 @@
     "e2e/specs/quality/core-lists-onescreen.spec.ts",
     "e2e/specs/quality/customers-employees-onescreen.spec.ts",
     "e2e/specs/quality/production-shipments-onescreen.spec.ts",
+    "e2e/specs/quality/purchase-stocktakes-onescreen.spec.ts",
     "e2e/specs/quality/quality-categories-onescreen.spec.ts",
     "e2e/specs/settings/notifications.spec.ts",
     "e2e/specs/settings/settings.spec.ts",
@@ -74,5 +75,6 @@
   "_carrier_for_9574_spec": "e2e/specs/agent-workspace/human-sessions-lane.spec.ts（issue #9574 新增）的浏览器级载体 = nightly-verification.yml 的 fixture 全量跑（当前仅 workflow_dispatch，schedule 停用）；每 PR 载体 = jsdom 判据 human-sessions-v2.test.tsx「切到 AI 段必须清掉人工会话详情」。",
   "_carrier_for_9793_spec": "`e2e/specs/agent-workspace/human-sessions-fixed-height.spec.ts`（issue #9793 新增）的**每 PR**载体 = 前端单测 `human-sessions-v2.test.tsx`（左栏拖动/键盘/夹紧/记忆 + 进待接待段即清角标）+ `kf-waiting-badge.test.ts`（未读集合语义）+ `Sidebar.test.tsx`（两处红数字 / 查看后消失 / 新会话重亮）+ 静态几何守卫 `floating-assistant-safe-zone.test.ts`（layout 高度链）；浏览器级判据（页面不滚动、消息区内滚动、输入框固定、拖拽改变宽度）本机已按 fixture 模式实跑并做了改前改后对照，PR CI 未逐字引用，等兜底腿恢复或并入显式列表。",
   "_carrier_for_10233_spec": "`e2e/specs/quality/approvals-rework-onescreen.spec.ts`（issue #10233 新增）的**每 PR**载体 = 页面判据 `frontend/admin-web/tests/unit/pages/approvals.test.tsx` + `rework-orders.test.tsx`（现有筛选/动作/错误态回归），浏览器级几何（审批中心/返工单 20 行 fixture 1440×700 框架一屏 / 1920×1080 数据区更高 / 内部滚动 / 表头吸顶 / 操作列可视）本机已按 fixture 模式实跑（2 passed）。本 spec 未逐字并入 pr-check 显式 E2E 列表。",
-  "_carrier_for_10235_spec": "`e2e/specs/quality/quality-categories-onescreen.spec.ts`（issue #10235 新增）的**每 PR**载体 = 页面判据 `frontend/admin-web/tests/unit/pages/quality-inspections.test.tsx`、`categories.test.tsx`、`components/CategoryTree.test.tsx`、`components/QualityMetricsPanel.test.tsx`；浏览器级几何（质检 20 条记录 + 指标/分页/吸顶表头/短屏详情收纳与展开；分类 30 条分类行内部滚动；两页 1440×700 框架 / 1920×1080 更高数据区与更多可见行）本机已按 fixture 模式实跑（2 passed）。本 spec 未逐字并入 pr-check 显式 E2E 列表。"
+  "_carrier_for_10235_spec": "`e2e/specs/quality/quality-categories-onescreen.spec.ts`（issue #10235 新增）的**每 PR**载体 = 页面判据 `frontend/admin-web/tests/unit/pages/quality-inspections.test.tsx`、`categories.test.tsx`、`components/CategoryTree.test.tsx`、`components/QualityMetricsPanel.test.tsx`；浏览器级几何（质检 20 条记录 + 指标/分页/吸顶表头/短屏详情收纳与展开；分类 30 条分类行内部滚动；两页 1440×700 框架 / 1920×1080 更高数据区与更多可见行）本机已按 fixture 模式实跑（2 passed）。本 spec 未逐字并入 pr-check 显式 E2E 列表。",
+  "_carrier_for_10237_spec": "`e2e/specs/quality/purchase-stocktakes-onescreen.spec.ts`（issue #10237 新增）的**每 PR**载体 = 页面判据 `frontend/admin-web/tests/unit/pages/purchase-orders.test.tsx`、`stocktakes.test.tsx`；浏览器级几何（采购单 20 行 + 盘点单 20 行列表/20 行明细；1440×700 框架 / 数据区内部滚动 / 表头吸顶；1920×1080 可见行更多；盘点选中明细后双卡同屏各自滚动）本机已按 fixture 模式实跑（2 passed）。本 spec 未逐字并入 pr-check 显式 E2E 列表。"
 }
