@@ -87,7 +87,7 @@
     border-radius: $radius-full;
 
     &.is-on {
-      color: #fff;
+      color: $bg-primary;
       background: $primary-color;
       border-color: $primary-color;
       font-weight: 600;
