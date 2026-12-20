@@ -776,6 +776,13 @@ export default function WorkerReportPage() {
                   {position.position_name || position.position_kind || MISSING}
                 </Button>
               ))}
+              <Button
+                className='worker-report__set'
+                data-testid='worker-report-reset-set'
+                onClick={() => setState((prev) => ({ ...prev, selection: { setId: null, orderItemId: null } }))}
+              >
+                换一套
+              </Button>
             </View>
           )}
         </View>
