@@ -103,6 +103,8 @@ import {
   newInboundRequestId,
 } from '../../../services/workerInboundService'
 import '../../../styles/admin-surfaces.scss'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
 import { WorkerScanBar } from '../../../components/WorkerScanBar'
@@ -128,6 +130,7 @@ interface SuggestView {
 }
 
 export default function WorkerInboundPage() {
+  const fontScale = useFontScale()
   const workerReady = hasWorkerSession()
   const [step, setStep] = useState<Step>('photo')
   const [photos, setPhotos] = useState<PendingPhoto[]>([])
@@ -425,7 +428,7 @@ export default function WorkerInboundPage() {
 
   if (!workerReady) {
     return (
-      <View className='admin-surface' data-testid='worker-inbound-page'>
+      <View className={`admin-surface ${fontScaleClass(fontScale)}`} data-testid='worker-inbound-page'>
         <View className='admin-surface__header'>
           <WorkerBackLink />
           <Text className='admin-surface__title'>拍照入库</Text>
@@ -445,7 +448,7 @@ export default function WorkerInboundPage() {
   }
 
   return (
-    <ScrollView scrollY className='admin-surface' data-testid='worker-inbound-page'>
+    <ScrollView scrollY className={`admin-surface ${fontScaleClass(fontScale)}`} data-testid='worker-inbound-page'>
       <View className='admin-surface__header'>
         <WorkerBackLink />
         <Text className='admin-surface__title'>拍照入库</Text>

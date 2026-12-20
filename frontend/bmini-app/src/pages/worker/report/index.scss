@@ -20,10 +20,18 @@
     align-items: flex-start;
   }
 
+  /* 页头第一行：返回（左）+ 字体大小入口（右，issue #10256）——两件都点得到，不与标题挤一行 */
+  &__topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+  }
+
   &__title {
     display: block;
     margin-top: 12px;
-    font-size: 40px;
+    @include font-size-scaled(40);
     font-weight: 700;
     color: $text-primary;
   }
@@ -31,7 +39,7 @@
   &__worker {
     display: block;
     margin-top: 4px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
   }
 
@@ -78,7 +86,7 @@
   &__label-row {
     display: flex;
     gap: 16px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     line-height: 1.4;
   }
 
@@ -99,7 +107,7 @@
     min-height: 96px;
     line-height: 96px;
     border-radius: 16px;
-    font-size: 32px;
+    @include font-size-scaled(32);
     text-align: center;
   }
 
@@ -124,14 +132,14 @@
     padding: 0 20px;
     border: 1px solid $border-color;
     border-radius: $radius-lg;
-    font-size: 30px;
+    @include font-size-scaled(30);
     background: $bg-primary;
     color: $text-primary;
     box-sizing: border-box;
   }
 
   &__hint {
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: $text-secondary;
   }
 
@@ -148,7 +156,7 @@
   }
 
   &__order-line {
-    font-size: 26px;
+    @include font-size-scaled(26);
     line-height: 1.5;
     color: $text-secondary;
   }
@@ -165,7 +173,7 @@
   }
 
   &__spec-title {
-    font-size: 26px;
+    @include font-size-scaled(26);
     font-weight: 700;
     color: $text-secondary;
   }
@@ -178,7 +186,7 @@
 
   &__spec-label {
     flex: 0 0 150px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     line-height: 1.5;
     color: $text-secondary;
   }
@@ -186,7 +194,7 @@
   &__spec-value {
     flex: 1 1 auto;
     min-width: 0;
-    font-size: 26px;
+    @include font-size-scaled(26);
     line-height: 1.5;
     font-weight: 600;
     color: $text-primary;
@@ -196,25 +204,25 @@
 
   &__set-title {
     display: block;
-    font-size: 38px;
+    @include font-size-scaled(38);
     font-weight: 700;
     color: $text-primary;
   }
 
   &__op {
-    font-size: 40px;
+    @include font-size-scaled(40);
     font-weight: 700;
     color: $brand-navy;
   }
 
   &__line {
-    font-size: 28px;
+    @include font-size-scaled(28);
     color: #484036;
   }
 
   &__notice,
   &__receipt {
-    font-size: 26px;
+    @include font-size-scaled(26);
     line-height: 1.5;
     color: $text-secondary;
   }
@@ -225,7 +233,7 @@
   }
 
   &__error {
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $error-color;
   }
 
@@ -250,7 +258,7 @@
     border-radius: $radius-lg;
     background: #f2ede5;
     color: $text-primary;
-    font-size: 30px;
+    @include font-size-scaled(30);
   }
 
   &__choice.is-on {
@@ -273,19 +281,19 @@
   }
 
   &__success-title {
-    font-size: 40px;
+    @include font-size-scaled(40);
     font-weight: 800;
     color: #047857;
   }
 
   &__success-main {
-    font-size: 32px;
+    @include font-size-scaled(32);
     font-weight: 700;
     color: #047857;
   }
 
   &__success-meta {
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: #059669;
   }
 
@@ -300,13 +308,13 @@
   }
 
   &__failure-title {
-    font-size: 34px;
+    @include font-size-scaled(34);
     font-weight: 800;
     color: #b91c1c;
   }
 
   &__failure-hint {
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: #b91c1c;
   }
 
@@ -324,7 +332,7 @@
   }
 
   &__overview-title {
-    font-size: 30px;
+    @include font-size-scaled(30);
     font-weight: 700;
     color: $text-primary;
   }
@@ -341,7 +349,7 @@
 
   &__overview-position {
     padding-bottom: 12px;
-    font-size: 28px;
+    @include font-size-scaled(28);
     font-weight: 700;
     color: $primary-color;
   }
@@ -354,7 +362,7 @@
     min-height: 72px;
     padding: 12px 0;
     border-top: 1px solid $border-color;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-primary;
   }
 
@@ -371,10 +379,25 @@
     // WebView 83（Chrome 83）的 flex 不支持 gap ⇒ 子项间距用显式 margin-left（#10094）。
   }
 
+  /* 大 / 特大档（issue #10256，390 宽 e2e 实测）：固定四列会让「应做 / 状态 / 已报」三列吃掉整行，
+     工序名被挤成 0 宽、与「我的工序」徽标重叠。放大档改为「工序名独占一行 + 三个数字一行」
+     （标准档保持原四列，逐字不变）。 */
+  .font-scale--large &__overview-row,
+  .font-scale--xlarge &__overview-row {
+    grid-template-columns: auto auto auto;
+    justify-content: space-between;
+    row-gap: 6px;
+  }
+
+  .font-scale--large &__overview-name,
+  .font-scale--xlarge &__overview-name {
+    grid-column: 1 / -1;
+  }
+
   &__overview-op {
     flex: 0 1 auto;
     min-width: 0;
-    font-size: 28px;
+    @include font-size-scaled(28);
     font-weight: 600;
     line-height: 1.35;
     white-space: nowrap;
@@ -391,7 +414,7 @@
     background: $primary-color;
     color: $bg-primary;
     // 字号下限判据（tests/unit_ci_workflows/test_bmini_mobile_typography_floor.py）：≥ 24 设计 px
-    font-size: 24px;
+    @include font-size-scaled(24);
     line-height: 36px;
   }
 
@@ -400,7 +423,7 @@
   &__overview-done {
     justify-self: end;
     white-space: nowrap;
-    font-size: 24px;
+    @include font-size-scaled(24);
     font-variant-numeric: tabular-nums;
   }
 
@@ -419,7 +442,7 @@
     flex: 0 1 auto;
     min-width: 0;
     color: $text-secondary;
-    font-size: 24px;
+    @include font-size-scaled(24);
     line-height: 1.35;
     white-space: normal;
     overflow-wrap: anywhere;
@@ -429,7 +452,7 @@
     flex: 0 0 auto;
     margin-left: 12px;
     color: $text-secondary;
-    font-size: 24px;
+    @include font-size-scaled(24);
     line-height: 1.35;
     white-space: nowrap;
   }
@@ -468,7 +491,7 @@
     min-height: 72px;
     line-height: 72px;
     padding: 0 28px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     font-weight: 600;
     text-align: center;
     color: $primary-color;
@@ -501,7 +524,7 @@
   &__rework-title {
     flex: 1 1 auto;
     min-width: 0;
-    font-size: 30px;
+    @include font-size-scaled(30);
     font-weight: 700;
     color: $text-primary;
   }
@@ -513,7 +536,7 @@
     border-radius: $radius-full;
     background: #fef3c7;
     color: $warning-color;
-    font-size: 24px;
+    @include font-size-scaled(24);
     font-weight: 600;
     line-height: 36px;
   }
@@ -539,7 +562,7 @@
   &__rework-op {
     flex: 1 1 auto;
     min-width: 0;
-    font-size: 28px;
+    @include font-size-scaled(28);
     font-weight: 600;
     color: $text-primary;
   }
@@ -547,14 +570,14 @@
   &__rework-time {
     flex: 0 0 auto;
     margin-left: 16px;
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: $text-secondary;
   }
 
   &__rework-reason {
     display: block;
     margin-top: 6px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     line-height: 1.5;
     color: $text-primary;
   }
@@ -562,7 +585,7 @@
   &__rework-meta {
     display: block;
     margin-top: 6px;
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: $text-secondary;
   }
 

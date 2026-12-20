@@ -124,7 +124,8 @@ describe('工人子页返回入口（issue #8657）', () => {
     expect(chevronBlock).toMatch(/border-left:\s*4px\s+solid\s+\$primary-color/)
     expect(chevronBlock).toMatch(/border-bottom:\s*4px\s+solid\s+\$primary-color/)
     expect(chevronBlock).toMatch(/transform:\s*rotate\(45deg\)/)
-    expect(textBlock).toMatch(/font-size:\s*30px/)
+    // issue #10256：字号走可缩放混入（标准档仍 = 30 设计 px；编译后的三档逐值见 worker-font-scale-guard）
+    expect(textBlock).toMatch(/@include\s+font-size-scaled\(30\)/)
     expect(textBlock).toMatch(/font-weight:\s*700/)
   })
 })

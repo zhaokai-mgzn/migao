@@ -72,6 +72,8 @@ import { WorkerReadLegacyPicker, WorkerReadScanEntry } from '../../../components
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
 import { WorkerScanBar } from '../../../components/WorkerScanBar'
 import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 
 /** 页面标题（与商家端「精裁清单」同一件事，工人这里说的是同一句话）。 */
@@ -81,6 +83,7 @@ export const CUT_PLAN_TITLE = '精裁清单'
 export const CUT_PLAN_READ_FAILED_HINT = '读取精裁清单失败，请重试'
 
 export default function WorkerCutPlanPage() {
+  const fontScale = useFontScale()
   const workerReady = hasWorkerSession()
   const [state, setState] = useState<ReadFaceState>(() => readFaceInitial(null))
   const [manual, setManual] = useState('')
@@ -146,7 +149,7 @@ export default function WorkerCutPlanPage() {
   const unauthorized = state.mode === 'unauthorized'
 
   return (
-    <View className='worker-cut-plan'>
+    <View className={`worker-cut-plan ${fontScaleClass(fontScale)}`}>
       <View className='worker-cut-plan__header'>
         <WorkerBackLink />
         <Text className='worker-cut-plan__title'>{CUT_PLAN_TITLE}</Text>

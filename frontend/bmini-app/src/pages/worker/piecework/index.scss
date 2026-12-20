@@ -31,7 +31,7 @@
 
   &__title {
     display: block;
-    font-size: 40px;
+    @include font-size-scaled(40);
     font-weight: 700;
     color: $text-primary;
   }
@@ -40,7 +40,7 @@
   &__period {
     display: block;
     margin-top: 6px;
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: $text-secondary;
   }
 
@@ -52,7 +52,7 @@
     padding: 0 28px;
     height: 64px;
     line-height: 64px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $primary-color;
     background: $bg-primary;
     border: 1px solid $border-color;
@@ -78,7 +78,7 @@
     padding: 0 20px;
     height: 68px;
     line-height: 68px;
-    font-size: 28px;
+    @include font-size-scaled(28);
     color: $text-secondary;
     background: $bg-primary;
     border: 1px solid $border-color;
@@ -109,7 +109,7 @@
 
   &__total {
     display: block;
-    font-size: 44px;
+    @include font-size-scaled(44);
     font-weight: 700;
     color: $text-primary;
   }
@@ -117,7 +117,7 @@
   &__qty {
     display: block;
     margin-top: 8px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
   }
 
@@ -141,7 +141,7 @@
   &__row-name {
     flex: 1 1 auto;
     min-width: 0;
-    font-size: 28px;
+    @include font-size-scaled(28);
     color: $text-primary;
     line-height: 1.4;
   }
@@ -149,13 +149,13 @@
   &__row-qty {
     flex: 0 0 auto;
     margin: 0 20px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
   }
 
   &__row-amount {
     flex: 0 0 auto;
-    font-size: 28px;
+    @include font-size-scaled(28);
     font-weight: 600;
     color: $text-primary;
   }
@@ -173,7 +173,7 @@
   &__day-title {
     display: block;
     margin: 0 24px 12px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     font-weight: 600;
     color: $text-secondary;
   }
@@ -198,14 +198,14 @@
   &__record-order {
     flex: 1 1 auto;
     min-width: 0;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
     line-height: 1.4;
   }
 
   &__record-customer {
     flex: 0 0 auto;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
   }
 
@@ -219,7 +219,7 @@
   &__record-process {
     flex: 1 1 auto;
     min-width: 0;
-    font-size: 30px;
+    @include font-size-scaled(30);
     font-weight: 600;
     color: $text-primary;
     line-height: 1.4;
@@ -228,13 +228,13 @@
   &__record-qty {
     flex: 0 0 auto;
     margin: 0 20px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
   }
 
   &__record-amount {
     flex: 0 0 auto;
-    font-size: 30px;
+    @include font-size-scaled(30);
     font-weight: 700;
     color: $text-primary;
   }
@@ -242,7 +242,7 @@
   &__record-time {
     display: block;
     margin-top: 10px;
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: $text-secondary;
   }
 
@@ -252,7 +252,7 @@
     line-height: 64px;
     margin-top: 14px;
     padding: 0 28px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $primary-color;
     background: $bg-primary;
     border: 1px solid $border-color;
@@ -272,7 +272,7 @@
 
   &__unpriced-title {
     display: block;
-    font-size: 28px;
+    @include font-size-scaled(28);
     font-weight: 600;
     color: $text-primary;
   }
@@ -280,7 +280,7 @@
   &__unpriced-detail {
     display: block;
     margin-top: 10px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
     line-height: 1.6;
   }
@@ -288,7 +288,7 @@
   &__unpriced-row {
     display: block;
     margin-top: 8px;
-    font-size: 25px;
+    @include font-size-scaled(25);
     color: $text-secondary;
   }
 
@@ -307,7 +307,7 @@
     padding: 0 32px;
     height: 64px;
     line-height: 64px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $primary-color;
     background: $bg-primary;
     border: 1px solid $border-color;
@@ -327,7 +327,7 @@
 
   &__notice-text {
     display: block;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
     line-height: 1.6;
   }
@@ -340,7 +340,7 @@
     padding: 0 32px;
     height: 64px;
     line-height: 64px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $bg-primary;
     background: $primary-color;
     border-radius: $radius-full;
@@ -358,7 +358,7 @@
 
   &__gate-text {
     display: block;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
     line-height: 1.6;
   }
@@ -369,7 +369,7 @@
     margin-top: 24px;
     height: 88px;
     line-height: 88px;
-    font-size: 30px;
+    @include font-size-scaled(30);
     color: $bg-primary;
     background: $primary-color;
     border-radius: $radius-full;
