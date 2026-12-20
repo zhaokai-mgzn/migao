@@ -791,6 +791,49 @@ public class ProductionOperationQueryService {
     }
 
     /**
+     * **兼容名解析（P1b/P2 过渡，issue #10251）**：逻辑工序 + 部位 → 执行侧快照名。
+     *
+     * <p>新模型（issue #10172）里**一道逻辑工序一个身份**、没有部位变体；{@code production_operations}
+     * 只是执行侧兼容镜像。旧 {@link #variantNameOf} 仍按「逻辑名 × 部位」严格取变体，供依赖该语义的
+     * 存量判据使用；**写面与实例化侧**用本方法：先取该部位变体，取不到时只要该逻辑工序在库里
+     * **有任一库行**（定义在旧表的兼容镜像），就取一个确定性的代表行（优先取价同源的布帘变体）。</p>
+     *
+     * <p>为什么是「有任一库行即可」：P1b（#10181）后工序单价页只剩工序定义（无部位可补），
+     * 而旧变体表对「接高」这类工序只有 {@code 接高-布} 一行 ⇒ 旧严格判据会把「不限部位」的
+     * 正常条件（如加工项=接高 → 插 接高）误拦成 422，且错误文案指向页面上已不存在的「补部位变体」。
+     * 部位在现阶段只决定**命中**（规则级 {@code position}），不再决定「这道工序有没有库行」。
+     * 完全没有任何库行的工序仍返回 {@code null}（库是兼容镜像的唯一存在性来源）。</p>
+     *
+     * <p>确定性：先取显式逆索引里 {@link #COLLAPSE_PRICE_SOURCE_POSITION 布帘} 变体，再按逆索引
+     * 插入序取第一个在库的变体，最后按归一表在库名里 C 序取第一个（不依赖 DB / Map 遍历顺序）。</p>
+     */
+    public String compatibleVariantNameOf(String logicalName, String position,
+                                          Map<String, Map<String, Object>> catalogByName) {
+        String strict = variantNameOf(logicalName, position, catalogByName);
+        if (strict != null || logicalName == null || catalogByName == null) {
+            return strict;
+        }
+        Map<String, String> byPosition = VARIANT_NAMES.get(logicalName);
+        if (byPosition != null) {
+            String cloth = byPosition.get(COLLAPSE_PRICE_SOURCE_POSITION);
+            if (cloth != null && catalogByName.containsKey(cloth)) {
+                return cloth;
+            }
+            for (String variant : byPosition.values()) {
+                if (variant != null && catalogByName.containsKey(variant)) {
+                    return variant;
+                }
+            }
+        }
+        // 未登记的自定义逻辑名（不在逆索引里）：按既有归一表在库名里找确定性代表
+        return catalogByName.keySet().stream()
+                .filter(name -> logicalName.equals(normalizeOperationName(name)))
+                .sorted()
+                .findFirst()
+                .orElse(null);
+    }
+
+    /**
      * **矩阵行 → 变体名**（读面 / 删工序的命中格判据共用这一份，issue #5008 / #4672）。
      *
      * <p>🔴 V102 把矩阵按 {@code (租户, 逻辑工序)} 塌缩成一行，幸存行的 {@code position}
@@ -1027,7 +1070,7 @@ public class ProductionOperationQueryService {
                 if (!producedAt(logical, mainline, rules, position)) {
                     continue;
                 }
-                if (variantName.equals(variantNameOf(logical, position, catalog))) {
+                if (variantName.equals(compatibleVariantNameOf(logical, position, catalog))) {
                     return true;
                 }
             }

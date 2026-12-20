@@ -339,7 +339,7 @@ class ProcessingRouteResolver {
                 missing.add(logicalName);
                 continue;
             }
-            String variant = productionOperationQueryService.variantNameOf(logicalName, position, catalog);
+            String variant = productionOperationQueryService.compatibleVariantNameOf(logicalName, position, catalog);
             Map<String, Object> meta = variant == null ? null : catalog.get(variant);
             if (meta == null) {
                 missing.add(logicalName);

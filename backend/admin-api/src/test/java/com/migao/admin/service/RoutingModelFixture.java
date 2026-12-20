@@ -742,6 +742,28 @@ public final class RoutingModelFixture {
         return catalogByName.containsKey(logicalName) ? logicalName : null;
     }
 
+    /**
+     * 兼容名解析（issue #10251）：与生产 {@code ProductionOperationQueryService#compatibleVariantNameOf}
+     * 同口径 —— 先严格按部位取；取不到时只要同一逻辑工序（按归一表）在库里有任一库行，取确定性代表
+     * （布帘变体优先，其次 C 序第一个）。
+     */
+    public static String compatibleVariantNameOf(String logicalName, String position,
+                                                 Map<String, Map<String, Object>> catalogByName) {
+        String strict = variantNameOf(logicalName, position, catalogByName);
+        if (strict != null || logicalName == null || catalogByName == null) {
+            return strict;
+        }
+        String cloth = variantNameOf(logicalName, "布帘", catalogByName);
+        if (cloth != null) {
+            return cloth;
+        }
+        return catalogByName.keySet().stream()
+                .filter(name -> logicalName.equals(logicalName(name)))
+                .sorted()
+                .findFirst()
+                .orElse(null);
+    }
+
     /** 工艺词表行（默认工艺桩用）。 */
     public static ProductionCraft defaultCraft(Long tenantId, String name) {
         return ProductionCraft.builder()

@@ -21,6 +21,13 @@
 - 既有订单行内动作、整行点击、商品名称/货号/加工费口径、员工/工人查询与分页语义不变；不改接口与全局字号 token。
 - 判据：`tests/e2e/specs/quality/core-lists-onescreen.spec.ts`、`customers-employees-onescreen.spec.ts`（UI-175）；现有相关单测 181 passed / 1 skipped；生产发布由用户执行，本会话不触发 release。
 
+### 工序单价的条件保存不再被旧「部位变体」校验误拦；工序列表直接显示适用条件（2026-12-20，issue #10251）
+
+- 「工序单价」里给工序加适用条件（如 接高：加工项 = 接高 → 做）不再因为旧工序库只存了布帘变体（接高-布）而 422；写面与实例化侧改用兼容名解析：先取部位变体，缺失时回退到同一逻辑工序在库里的代表行（布帘优先）。
+- 规则指向工序库里完全没有的工序仍 422；既有部位变体的解析结果不变。纱帘单命中「接高」这类条件时不再整单 fail-closed。
+- 工序单价表新增「适用条件」列，逐行直接显示该工序条件的人话（与设置抽屉同一份 conditionText）；无附加条件显示「无附加条件」，读失败显示「适用条件读取失败」。
+- 判据：PG-100（ProductionRoutingCommandServiceOptionCreateTest / ProductionOperationQueryServiceTest / ProcessingOrderServiceTest / ProductionRouteRuleWriteSurfaceMetaGuardTest）、UI-177（OperationPricePanel.test.tsx）。
+
 ### 工人档案筛选默认折叠，1440×700 列表可见行增加（2026-12-20，issue #10245）
 
 - 员工管理「工人档案」页签的工号/姓名、状态筛选改用共享可折叠筛选区，默认收起；收起态摘要只显示已生效的筛选，展开后查询/重置语义不变。

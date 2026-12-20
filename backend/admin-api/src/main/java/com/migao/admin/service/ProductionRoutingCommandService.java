@@ -743,7 +743,7 @@ public class ProductionRoutingCommandService {
      * 目标工序在该规则的**每个生效部位**上都解析得到库行吗（issue #6428）？返回 {@code null} =
      * 都解析得到（或该规则不会在任何部位生效），否则返回**可行动的**逐条理由。
      *
-     * <p>解析判据 = {@link ProductionOperationQueryService#variantNameOf}（**唯一一份**）—— 与实例化侧
+     * <p>解析判据 = {@link ProductionOperationQueryService#compatibleVariantNameOf}（**唯一一份**）—— 与实例化侧
      * {@code ProcessingOrderService#buildRoute} / {@code insertConditionalOperations} 逐字同一调用。
      * 在这里另写一份「理论上的变体名」就是**第二份口径**：它一旦漂移，写面放行、运行期照样 fail-closed，
      * 而没有任何东西会变红。</p>
@@ -752,7 +752,7 @@ public class ProductionRoutingCommandService {
                                              Map<String, Map<String, Object>> catalog) {
         List<String> unresolved = new ArrayList<>();
         for (String position : effectivePositionsOf(triggerKind, rulePosition)) {
-            if (productionOperationQueryService.variantNameOf(operation, position, catalog) == null) {
+            if (productionOperationQueryService.compatibleVariantNameOf(operation, position, catalog) == null) {
                 unresolved.add(position);
             }
         }
