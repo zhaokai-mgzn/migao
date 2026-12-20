@@ -790,47 +790,6 @@ export default function WorkerReportPage() {
             )
           )}
 
-          {currentSpecRows.length > 0 ? (
-            <View className='worker-report__spec' data-testid='worker-report-current-spec'>
-              <Text className='worker-report__spec-title'>本部位生产信息</Text>
-              {currentSpecRows.map((row) => (
-                <View className='worker-report__spec-row' key={row.key}>
-                  <Text className='worker-report__spec-label'>{row.label}</Text>
-                  <Text className='worker-report__spec-value'>{row.text}</Text>
-                </View>
-              ))}
-            </View>
-          ) : null}
-
-          {state.receipt ? (
-            <Text className='worker-report__receipt' data-testid='worker-report-receipt'>
-              {state.receipt}
-            </Text>
-          ) : null}
-
-          {showPicker ? (
-            <View className='worker-report__picker' data-testid='worker-report-picker'>
-              <Text className='worker-report__hint'>选工序（点哪道就报哪道）</Text>
-              {candidates.map((candidate, index) => (
-                <Button
-                  key={candidate!.operation_id}
-                  className={
-                    candidate!.operation_id === state.view?.operation?.operation_id
-                      ? 'worker-report__choice is-on'
-                      : 'worker-report__choice'
-                  }
-                  data-testid={`worker-report-choice-${index}`}
-                  onClick={() => {
-                    if (candidate!.operation_id === state.view?.operation?.operation_id) return
-                    void resolve(token, { operationId: candidate!.operation_id })
-                  }}
-                >
-                  {operationName(candidate!)}
-                </Button>
-              ))}
-            </View>
-          ) : null}
-
           {state.view.batch_required ? (
             <View className='worker-report__batch' data-testid='worker-report-batch'>
               <Text className='worker-report__hint'>
@@ -889,6 +848,47 @@ export default function WorkerReportPage() {
                   {BATCH_GATE_HINT}
                 </Text>
               ) : null}
+            </View>
+          ) : null}
+
+          {currentSpecRows.length > 0 ? (
+            <View className='worker-report__spec' data-testid='worker-report-current-spec'>
+              <Text className='worker-report__spec-title'>本部位生产信息</Text>
+              {currentSpecRows.map((row) => (
+                <View className='worker-report__spec-row' key={row.key}>
+                  <Text className='worker-report__spec-label'>{row.label}</Text>
+                  <Text className='worker-report__spec-value'>{row.text}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+
+          {state.receipt ? (
+            <Text className='worker-report__receipt' data-testid='worker-report-receipt'>
+              {state.receipt}
+            </Text>
+          ) : null}
+
+          {showPicker ? (
+            <View className='worker-report__picker' data-testid='worker-report-picker'>
+              <Text className='worker-report__hint'>选工序（点哪道就报哪道）</Text>
+              {candidates.map((candidate, index) => (
+                <Button
+                  key={candidate!.operation_id}
+                  className={
+                    candidate!.operation_id === state.view?.operation?.operation_id
+                      ? 'worker-report__choice is-on'
+                      : 'worker-report__choice'
+                  }
+                  data-testid={`worker-report-choice-${index}`}
+                  onClick={() => {
+                    if (candidate!.operation_id === state.view?.operation?.operation_id) return
+                    void resolve(token, { operationId: candidate!.operation_id })
+                  }}
+                >
+                  {operationName(candidate!)}
+                </Button>
+              ))}
             </View>
           ) : null}
 

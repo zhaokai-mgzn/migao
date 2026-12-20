@@ -2811,3 +2811,32 @@ cases:
         - worker-h5-tests.yml
         - pr-check.yml
       verifies: []
+  - id: BM-085
+    legacy_id: ""
+    title: "裁剪批次确认区块上移到「本部位生产信息」之前（第一屏可见）"
+    domains:
+      - bmini
+      - production
+      - ui
+    tier: normal
+    tags: [bmini, worker, report, cutting, batch, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "裁剪的区块要放到上面一些，放到下面工人看都看不到，或者做成弹框效果？"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·Taro 报工页的 `worker-report-batch`（分配批次/实际批次/候选批次/确认）必须出现在 `worker-report-current-spec`（本部位生产信息）之前，避免被长规格块挤到首屏之外。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx"
+      - "判据 2·终端 H5 `/b/report/` 的 `#wh5-batch` 同样在 `本部位生产信息` 之前；分配/实际批次与候选批次交互不变。执行点 = frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs"
+      - "判据 3·批次确认仍需工人手点【报工】（#10219），未改变不自动写与提交实际批次的行为。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx + report-h5/tests/worker-h5-scan-complete.test.mjs"
+    skip_reason: "[frontend-contract] jest 渲染 + report-h5 node --test（零 LLM / 零真机自动执行）"
+    merge_log: "2026-12-20 新增（issue #10223）：裁剪批次确认区块原先在规格块之后，手持机首屏看不到；上移到「本部位生产信息」之前，保留下方候选/门禁/确认逻辑。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs"
+      ci:
+        - bmini-app.yml
+        - worker-h5-tests.yml
+        - pr-check.yml
+      verifies: []

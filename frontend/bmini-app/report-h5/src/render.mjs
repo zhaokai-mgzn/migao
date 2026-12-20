@@ -1496,6 +1496,7 @@ function mainView(state) {
     ${workerOperationLine(v)}
     <div class="wh5-op" id="wh5-operation">${esc(operationDisplayName(op))}</div>
     <div class="wh5-qty" id="wh5-qty">应做 ${fmtQty(op.qty)} ${esc((op.unit != null ? op.unit : ''))}</div>
+    ${batchBlock(state, v)}
     ${currentSpecBlock(v)}
     ${v.completed === true ? '<p class="wh5-done" id="wh5-completed">本套工序都已报工</p>' : ''}
     ${state.notice ? `<p class="wh5-notice" id="wh5-notice">${esc(state.notice)}</p>` : ''}
@@ -1504,7 +1505,6 @@ function mainView(state) {
     ${qualityBlock(state, v)}
     ${reworkBlock(state, v)}
     ${qualityOnlyNote(state, v)}
-    ${batchBlock(state, v)}
     ${reportButton(state, v)}
     ${overviewView(v, (_v26 => _v26 != null ? _v26 : null)((v.position == null ? void 0 : v.position.order_item_id)))}
     ${cutPlanView(v)}
