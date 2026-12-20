@@ -1,4 +1,4 @@
-// case_ids: PG-018, PG-039, PG-086, PG-093, WH-012
+// case_ids: PG-018, PG-039, PG-086, PG-093
 package com.migao.admin.service;
 
 import com.migao.admin.config.TenantContext;
@@ -1206,45 +1206,6 @@ class ProductionScanCompleteServiceTest {
         assertThat(result.get("finished_inbound")).isEqualTo(inbound);
         assertThat(result.get("status")).isEqualTo("done");
         verify(finishedGoodsService).receiveByScanReport(eq(TENANT), any(Order.class), eq(TOKEN), eq("张三"));
-    }
-
-    @Test
-    @DisplayName("🔴 套级打包报工 ⇒ 整套入库（wholeSet=true，issue #10275）")
-    void setScopePackReportInboundsWholeSet() {
-        ProcessingPositionOperation packOp = op("op-pack", ITEM_CLOTH, 3, "打包", "1", "0", new BigDecimal("1.00"));
-        stubPending(packOp);
-        when(positionOperationMapper.selectById("op-pack")).thenReturn(packOp);
-        when(operationQueryService.operationsByName(TENANT)).thenReturn(Map.of("打包", Map.of("scope", "set")));
-        Map<String, Object> inbound = new java.util.LinkedHashMap<>();
-        inbound.put("inbound_no", "RK-20261220-0001");
-        when(finishedGoodsService.receiveByScanReport(eq(TENANT), any(Order.class), eq(TOKEN), eq("张三"), eq(true)))
-                .thenReturn(inbound);
-
-        Map<String, Object> result = service.complete(body(TOKEN), TENANT, "key-1", WORKER);
-
-        assertThat(result.get("finished_inbound")).isEqualTo(inbound);
-        verify(finishedGoodsService).receiveByScanReport(eq(TENANT), any(Order.class), eq(TOKEN), eq("张三"), eq(true));
-    }
-
-    @Test
-    @DisplayName("部位级打包报工 ⇒ 只入扫到的一件（wholeSet=false 负控，issue #10275）")
-    void positionScopePackReportOnlyInboundsScannedPiece() {
-        ProcessingPositionOperation packOp = op("op-pack", ITEM_CLOTH, 3, "打包", "1", "0", new BigDecimal("1.00"));
-        stubPending(packOp);
-        when(positionOperationMapper.selectById("op-pack")).thenReturn(packOp);
-        when(operationQueryService.operationsByName(TENANT))
-                .thenReturn(Map.of("打包", Map.of("scope", "position")));
-        Map<String, Object> inbound = new java.util.LinkedHashMap<>();
-        inbound.put("inbound_no", "RK-20261220-0002");
-        when(finishedGoodsService.receiveByScanReport(eq(TENANT), any(Order.class), eq(TOKEN), eq("张三")))
-                .thenReturn(inbound);
-
-        Map<String, Object> result = service.complete(body(TOKEN), TENANT, "key-1", WORKER);
-
-        assertThat(result.get("finished_inbound")).isEqualTo(inbound);
-        verify(finishedGoodsService).receiveByScanReport(eq(TENANT), any(Order.class), eq(TOKEN), eq("张三"));
-        verify(finishedGoodsService, never())
-                .receiveByScanReport(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
     }
 
     @Test

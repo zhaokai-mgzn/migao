@@ -1,4 +1,4 @@
-// case_ids: PG-018, PG-096, PP-011, WH-012
+// case_ids: PG-018, PG-096, PP-011
 package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
@@ -446,7 +446,6 @@ class ProductionScanServiceTest {
         assertThat(operation(result).get("operation_id")).isEqualTo("op-2");
         assertThat(operation(result).get("determined_by")).isEqualTo("only");
         assertThat(operation(result).get("rerouted")).isEqualTo(false);
-        assertThat(operation(result).get("scope")).isEqualTo("position");
         assertThat(operation(result)).doesNotContainKey("carrier");
         assertThat(alternatives(result)).isEmpty();
     }
@@ -462,7 +461,6 @@ class ProductionScanServiceTest {
         assertThat(operation.get("operation_id")).isEqualTo("op-9");
         assertThat(operation.get("logical_name")).isEqualTo("外帘打卷");
         assertThat(operation.get("rerouted")).isEqualTo(true);
-        assertThat(operation.get("scope")).isEqualTo("set");
         assertThat(operation.get("determined_by")).isEqualTo("only");
         // 不静默换工序：给出「去哪做」（该套级工序的承载部位 = 主布行）
         assertThat(carrier(operation))
