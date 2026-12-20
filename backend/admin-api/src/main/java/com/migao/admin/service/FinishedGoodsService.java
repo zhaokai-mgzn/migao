@@ -21,10 +21,12 @@ import org.springframework.util.StringUtils;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * 成品库存（V196，issue #7750）—— 打包入库 / 发货出库 / 撤销打包三个时点的唯一编排点。
@@ -352,11 +354,25 @@ public class FinishedGoodsService {
      */
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> receiveByScanReport(Long tenantId, Order order, String key, String operator) {
+        return receiveByScanReport(tenantId, order, key, operator, false);
+    }
+
+    /**
+     * 打包工序报工即入库（issue #10275）：{@code wholeSet=true} 表示本次报的是**套级**打包工序
+     * （一樘窗打包完成）⇒ 同一套下所有部位 token 一起入库，不只扫到的那一件；已在库的部位跳过，
+     * 同单其它套不受影响。{@code false} 维持 issue #7845 的单件口径。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> receiveByScanReport(Long tenantId, Order order, String key, String operator,
+                                                   boolean wholeSet) {
         com.migao.admin.entity.ProcessingSetPartToken token = StringUtils_resolveToken(tenantId, key);
         if (token == null) {
             return null;
         }
         FinishedGoodsStock existing = stockMapper.selectInStockByWashLabel(tenantId, token.getToken());
+        if (wholeSet && token.getSetId() != null) {
+            return receiveByScanReportWholeSet(tenantId, order, token, existing, operator);
+        }
         if (existing != null) {
             log.info("[成品入库] 扫码报工：这件已在库，返回既有入库单: tenant={}, bin={}, inboundNo={}",
                     tenantId, existing.getBinCode(), existing.getInboundNo());
@@ -381,6 +397,53 @@ public class FinishedGoodsService {
         log.info("[成品入库] 扫码报工入库完成: tenant={}, orderNo={}, bin={}, inboundNo={}",
                 tenantId, order.getOrderNo(), row.getBinCode(), row.getInboundNo());
         return inboundView(tenantId, token, row, false);
+    }
+
+    /**
+     * 套级打包报工 ⇒ 同一套所有未在库部位入库（issue #10275）。
+     * 返回块仍以扫到的那一件为准（该件已在库则 {@code already=true}）。
+     */
+    private Map<String, Object> receiveByScanReportWholeSet(Long tenantId, Order order,
+                                                            ProcessingSetPartToken token,
+                                                            FinishedGoodsStock existing, String operator) {
+        Set<String> inStock = new HashSet<>();
+        for (FinishedGoodsStock row : stockMapper.selectInStockByOrder(tenantId, order.getId())) {
+            if (row != null && row.getSetId() != null && row.getOrderItemId() != null) {
+                inStock.add(row.getSetId() + "|" + row.getOrderItemId());
+            }
+        }
+        List<com.migao.admin.entity.InboundOrderItem> lines = new ArrayList<>();
+        List<ProcessingSetPartToken> parts = tokenMapper.selectByOrderId(tenantId, order.getId());
+        int already = 0;
+        for (ProcessingSetPartToken part : parts == null ? List.<ProcessingSetPartToken>of() : parts) {
+            if (part == null || part.getOrderItemId() == null
+                    || !Objects.equals(token.getSetId(), part.getSetId())) {
+                continue;
+            }
+            if (inStock.contains(token.getSetId() + "|" + part.getOrderItemId())) {
+                already++;
+                continue;
+            }
+            OrderItem item = orderItemMapper.selectById(part.getOrderItemId());
+            if (item != null) {
+                lines.add(inboundLineOf(order, part, item));
+            }
+        }
+        if (lines.isEmpty()) {
+            return existing == null ? null : inboundView(tenantId, token, existing, true);
+        }
+        Warehouse warehouse = warehouseService.ensureFinishedWarehouse(tenantId);
+        com.migao.admin.dto.InboundOrderResponse doc = inboundOrderService.receiveFinishedGoodsLines(
+                tenantId, order, lines, warehouse.getId(), warehouse.getName(), operator);
+        FinishedGoodsStock row = stockMapper.selectInStockByWashLabel(tenantId, token.getToken());
+        if (row == null) {
+            log.warn("[成品入库] 扫码报工整套：入库单已建但没查到当前件在库行: tenant={}, inboundNo={}, set={}",
+                    tenantId, doc == null ? null : doc.getInboundNo(), token.getSetId());
+            return null;
+        }
+        log.info("[成品入库] 扫码报工整套入库完成: tenant={}, orderNo={}, set={}, lines={}, already={}, bin={}",
+                tenantId, order.getOrderNo(), token.getSetId(), lines.size(), already, row.getBinCode());
+        return inboundView(tenantId, token, row, existing != null);
     }
 
     /**

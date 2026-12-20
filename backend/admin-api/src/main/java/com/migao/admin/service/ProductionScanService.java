@@ -571,7 +571,7 @@ public class ProductionScanService {
                 .setOverview(set, setOperations, po, tenantId), tenantId, bound));
         result.put("operation", chosen == null
                 ? null
-                : operationView(chosen, determinedBy, rerouted));
+                : operationView(chosen, determinedBy, rerouted, scopeOf(chosen, catalog)));
         // 裁剪报工确认批次（issue #7647，**只加三个键**）：`batch_required` / `batch_no`（派工预填）/
         // `batch_candidates`。判定与记账面**同一个** `ProductionService#cuttingBatchItem`（不在解析面
         // 按工序名重写一套）；非「裁剪」/ 零批次入库的 SKU ⇒ false / null / []（键恒在）。
@@ -933,9 +933,12 @@ public class ProductionScanService {
      * <p>{@code unit_price} 为 {@code null} = <b>未定价</b>（≠ 0 元，V90 / issue #4696）——
      * 读面**不折 0**；{@code rerouted=true} = 本部位已干完、系统换到了**套级工序**（§3.2 ②），
      * 此时额外给 {@code carrier}（该套级工序的承载部位）⇒ 工人知道去哪做，**不静默换工序**。</p>
+     *
+     * <p>{@code scope} 逐字取工序库（{@code set} / {@code position}）：报工写面据此决定「套级打包」
+     * 是否整套入库（issue #10275），不在写面再猜一套判据。</p>
      */
     private static Map<String, Object> operationView(ProcessingPositionOperation op, String determinedBy,
-                                                     boolean rerouted) {
+                                                     boolean rerouted, String scope) {
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("operation_id", op.getId());
         view.put("logical_name",
@@ -948,6 +951,7 @@ public class ProductionScanService {
         view.put("qty_source", op.getQtySource());
         view.put("unit_price", op.getUnitPrice());
         view.put("status", op.getStatus());
+        view.put("scope", scope);
         view.put("determined_by", determinedBy);
         view.put("rerouted", rerouted);
         if (rerouted) {

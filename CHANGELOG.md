@@ -51,6 +51,12 @@
 - 窄屏（`max-width: 359px`）改为两行网格：第一行工序名 + 状态，第二行应做 + 已报，报工人 / 报工时间仍另起整行；≥360px 保持原四列单行，字号与触控目标不变。
 - 判据：`frontend/bmini-app/tests/mobile-layout-contract.test.ts`（窄屏兜底缺失 / 位置错 ⇒ 红）；Playwright 实测 320px 工序名列由 24.8px 恢复到 180px+，360px 布局不变。
 
+### 套级「打包」工序报工完成 ⇒ 同一套全部部位成品一次性入库，完工后的订单可正常出现在待出库单（2026-12-20，issue #10275）
+
+- 修「完成打包工序后待出库单仍看不到」：套级打包工序实例化时只挂在主布行，扫码报工原先只入库扫到的那一个「套 × 部位」token，同套的纱帘 / 帘头等部位永远没有入库时机 ⇒ 待出库判定要求全部 token 在库，订单被永久挡住。
+- 现在扫码解析回执带出工序库的 `scope`，`scope='set'` 的打包报工会把同一套下所有未在库部位一次性入库（已在库的跳过、同单其它套不动、仍走同单同仓）；部位级打包工序维持只入当前一件。手工「订单打包」动作与既有待出库/出库判据不变。
+- 判据：`FinishedGoodsServiceTest#setLevelPackReportReceivesAllPartsOfSameSet` / `#setLevelPackReportSkipsPartsAlreadyInStock`、`ProductionScanCompleteServiceTest#setScopePackReportInboundsWholeSet` / `#positionScopePackReportOnlyInboundsScannedPiece`、`ProductionScanServiceTest` 的 `scope` 断言（WH-012）。
+
 ### 库存修正页：修正面板紧跟所选批次 + 提交确认框不再「点了没反应」（2026-12-20，issue #10257）
 
 - 工人端库存修正（手机小程序 / 手持标签机 `/b/` 同一页）：选中某个批次号后，实盘米数 / 原因 / 备注与「提交修正」直接出现在**所选批次那一行下面**，不再排在列表末尾要滑到底；回执与错误提示也紧跟这一行。
