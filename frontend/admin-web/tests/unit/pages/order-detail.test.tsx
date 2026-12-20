@@ -660,8 +660,14 @@ describe('OrderDetailPage', () => {
       for (const t of ['quotation', 'sales', 'processing', 'labels']) {
         expect(screen.getByTestId(`print-batch-doc-${t}`)).toHaveAttribute('aria-checked', 'true')
       }
+      // issue #10280：点单据框只切换预览、不改勾选；勾选只能点方形勾选框
+      await user.click(screen.getByTestId('print-batch-switch-sales'))
+      expect(screen.getByTestId('print-batch-doc-sales')).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByTestId('print-batch-switch-sales')).toHaveAttribute('aria-pressed', 'true')
       // 销售单走 PDF 通道（判据在别处）⇒ 这里只留 HTML 打印通道的三份，避免下一张自动开印时进 PDF 通道
       await user.click(screen.getByTestId('print-batch-doc-sales'))
+      expect(screen.getByTestId('print-batch-doc-sales')).toHaveAttribute('aria-checked', 'false')
+      expect(screen.getByTestId('print-batch-switch-processing')).toHaveAttribute('aria-pressed', 'false')
 
       await user.click(screen.getByTestId('print-batch-start'))
 

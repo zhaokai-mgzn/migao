@@ -538,19 +538,9 @@ export default function PrintDocPreview({
                     const sheets = Math.max(1, sheetsOf?.(doc) ?? 1)
                     const checked = !!batch && batch.selected.includes(doc)
                     return (
-                      <button
+                      <div
                         key={doc}
-                        type="button"
-                        // 面板态 = 多选框语义；常态 = 单选（换单据看）
-                        role={selecting ? 'checkbox' : undefined}
-                        aria-checked={selecting ? checked : undefined}
-                        aria-pressed={selecting ? undefined : active}
-                        data-testid={selecting ? `print-batch-doc-${doc}` : `print-preview-doc-${doc}`}
-                        onClick={() => {
-                          if (selecting && batch) batch.toggle(doc)
-                          onSelect(doc)
-                        }}
-                        className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-sm transition-colors ${
+                        className={`inline-flex h-8 items-center whitespace-nowrap rounded-lg border text-sm transition-colors ${
                           selecting
                             ? checked
                               ? 'border-primary-200 bg-primary-50/60 font-medium text-neutral-900'
@@ -560,45 +550,65 @@ export default function PrintDocPreview({
                               : 'border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50'
                         }`}
                       >
+                        {/* 勾选只由方形勾选框触发（issue #10280）；点单据名只切换预览，不改勾选 */}
                         {selecting && (
-                          <span
-                            aria-hidden="true"
-                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
-                              checked
-                                ? 'border-primary-500 bg-primary-500 text-white'
-                                : 'border-neutral-300 bg-white text-transparent'
-                            }`}
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={checked}
+                            aria-label={`选择${label}`}
+                            data-testid={`print-batch-doc-${doc}`}
+                            onClick={() => batch?.toggle(doc)}
+                            className="flex h-full items-center pl-3 pr-1.5"
                           >
-                            <svg viewBox="0 0 12 12" className="h-3 w-3" fill="none" aria-hidden="true">
-                              <path
-                                d="M2.5 6.5 5 9l4.5-5.5"
-                                stroke="currentColor"
-                                strokeWidth="1.6"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              />
-                            </svg>
-                          </span>
+                            <span
+                              aria-hidden="true"
+                              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
+                                checked
+                                  ? 'border-primary-500 bg-primary-500 text-white'
+                                  : 'border-neutral-300 bg-white text-transparent'
+                              }`}
+                            >
+                              <svg viewBox="0 0 12 12" className="h-3 w-3" fill="none" aria-hidden="true">
+                                <path
+                                  d="M2.5 6.5 5 9l4.5-5.5"
+                                  stroke="currentColor"
+                                  strokeWidth="1.6"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                />
+                              </svg>
+                            </span>
+                          </button>
                         )}
-                        {/* 序号 = 真实出纸顺序（用户 2026-10-27「数字仍然展示」）—— 弱化成行内小字，
-                            不占独立列宽；左→右读序与序号同向，两者互为校验 */}
-                        {selecting && (
-                          <span className="text-xs tabular-nums text-neutral-400">{i + 1}</span>
-                        )}
-                        {label}
-                        {/* 纸型**从介质矩阵取**（不是标签自带的第二份字面量）—— 换纸后这里跟着变 */}
-                        <span
-                          className={`hidden text-xs font-normal sm:inline ${selecting && checked ? 'text-neutral-500' : 'text-neutral-400'}`}
+                        <button
+                          type="button"
+                          // 面板态 = 换预览单据；常态 = 单选（换单据看）
+                          aria-pressed={active}
+                          data-testid={selecting ? `print-batch-switch-${doc}` : `print-preview-doc-${doc}`}
+                          onClick={() => onSelect(doc)}
+                          className={`flex h-full items-center gap-1.5 ${selecting ? 'pl-0.5 pr-3' : 'px-3'}`}
                         >
-                          {docBox.widthMm}×{docBox.heightMm}mm
-                        </span>
-                        {selecting && (
-                          <span className="text-xs tabular-nums text-neutral-500">{sheets} 张</span>
-                        )}
-                        {active && (
-                          <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-500">当前</span>
-                        )}
-                      </button>
+                          {/* 序号 = 真实出纸顺序（用户 2026-10-27「数字仍然展示」）—— 弱化成行内小字，
+                              不占独立列宽；左→右读序与序号同向，两者互为校验 */}
+                          {selecting && (
+                            <span className="text-xs tabular-nums text-neutral-400">{i + 1}</span>
+                          )}
+                          {label}
+                          {/* 纸型**从介质矩阵取**（不是标签自带的第二份字面量）—— 换纸后这里跟着变 */}
+                          <span
+                            className={`hidden text-xs font-normal sm:inline ${selecting && checked ? 'text-neutral-500' : 'text-neutral-400'}`}
+                          >
+                            {docBox.widthMm}×{docBox.heightMm}mm
+                          </span>
+                          {selecting && (
+                            <span className="text-xs tabular-nums text-neutral-500">{sheets} 张</span>
+                          )}
+                          {active && (
+                            <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-500">当前</span>
+                          )}
+                        </button>
+                      </div>
                     )
                   })}
                 </div>
