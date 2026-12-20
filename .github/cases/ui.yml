@@ -6739,6 +6739,50 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: UI-173
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 8（#10243）：出库单三个视图（出库单/成品库存/仓位管理）1440×700 框架一屏"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - outbound-orders
+      - warehouse-locations
+      - responsive
+      - sticky-header
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+      - "用户 2026-12-20：屏幕越大要保证展示的信息越多"
+      - "用户 2026-12-20：先暂停生产，推广完其它列表并验收后再发"
+    precondition: "Playwright 真浏览器 + mock 后端（出库单 20 条、成品库存 20 条、仓位 20 条、仓库 1 个）；1440×700 与 1920×1080 两视口；覆盖出库单/成品库存/仓位管理三个视图。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·出库单视图 1440×700 框架一屏（会红）：documentElement.scrollHeight ≤ 701、scrollWidth ≤ 视口宽+1、window.scrollY=0；标题/视图切换/表头在视口内；数据区 outbound-table-scroll 内部滚动；表头吸顶；筛选行保持常驻。红证：改前新 spec 首跑 3 failed（三个视图数据区选择器 0 行）。执行点 = tests/e2e/specs/quality/outbound-orders-onescreen.spec.ts"
+      - "判据 2·成品库存视图 1440×700 框架一屏（会红）：数据区 outbound-finished-table-scroll 内部滚动、表头吸顶，同 20 行 fixture。"
+      - "判据 3·仓位管理视图 1440×700 框架一屏（会红）：WarehouseLocationPanel 接入高度链，数据区 warehouse-locations-table-scroll 内部滚动、表头吸顶；仓位 CRUD 行为不变。"
+      - "判据 4·1920×1080 展示更多：三个视图数据区 clientHeight 均比 1440 增大 >20px；完整可见行严格更多、行数不变。"
+      - "判据 5·不回归：现有 outbound 单测 33 passed（含 WarehouseLocationPanel / WaterLevelBatch）；复用共享 Table 的 fill + stickyHeader；不改接口、权限、建单/只读/CRUD 语义与全局字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10243）：/outbound-orders 纳入整屏高度链；出库单/成品库存 Table 使用共享 fill + stickyHeader + 稳定 testId；仓位管理 WarehouseLocationPanel 根/卡片接入 flex 高度链并使 Table 填满数据区；三视图 1440×700 一屏、1920 可见行更多。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/outbound-orders-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/outbound-orders.test.tsx"
+        - "frontend/admin-web/tests/unit/components/WarehouseLocationPanel.test.tsx"
+        - "frontend/admin-web/tests/unit/components/WarehouseLocationWaterLevelBatch.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
   - id: UI-174
     legacy_id: ""
     title: "员工管理补充（#10245）：工人档案筛选默认折叠，1440×700 可见行从 2 增到 3"
