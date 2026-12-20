@@ -680,3 +680,19 @@ test('扫码 ?order=... 命中待出库列表 ⇒ 自动打开该单成品出库
   assert.match(doc._root.innerHTML, /id="wh5-ship-label"/)
   assert.match(doc._root.innerHTML, /id="wh5-curtains"/)
 })
+
+test('出库详情：all_pieces_in_stock=true 时显示可出库（不出现暂不能出库）', async () => {
+  const { renderOutboundOrderDetail } = await import('../src/shipment.mjs')
+  const html = renderOutboundOrderDetail({
+    order_no: '0901-000085',
+    customer_name: '李四',
+    status_label: '已打包',
+    total_sets: 2,
+    completed_sets: 2,
+    all_pieces_in_stock: true,
+    finished_curtains: [{ set_no: '1', product_name: '布帘', inbound_no: 'RK-002', bin_code: 'B-02' }],
+  })
+  assert.match(html, /已完成 2\/2 套/)
+  assert.doesNotMatch(html, /暂不能出库/)
+  assert.match(html, /仓位号：B-02/)
+})

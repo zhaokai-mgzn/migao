@@ -467,6 +467,25 @@ class WorkerShipmentReadyServiceTest {
 
 
     @Test
+    @DisplayName("🔴 #10270/#10299 出库页面可出库状态与待出库列表同一判据：全部成品在库才 true")
+    void outboundViewReportsReadyWhenAllPiecesInStock() {
+        Order order = order("o-1", "SO-1");
+        when(orderMapper.selectOne(any())).thenReturn(order);
+        givenCompletion(Map.of("o-1", sets("PO-1", 3, 2, "in_processing")));
+        when(finishedGoodsStockMapper.selectInStockByOrderIds(any(), anyList())).thenReturn(List.of(
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").setNo("1").setIndex(1)
+                        .productName("布帘").inboundNo("RK-1").binCode("A-01")
+                        .status("in_stock").deleted(0).build()));
+
+        Map<String, Object> view = service.orderOutboundView(TENANT, "o-1");
+
+        assertThat(view)
+                .containsEntry("total_sets", 3)
+                .containsEntry("completed_sets", 2)
+                .containsEntry("all_pieces_in_stock", true);
+    }
+
+    @Test
     @DisplayName("🔴 #10270 出库页面单订单详情：未全部入库的单也能看订单/已完成套数/成品帘与仓位")
     void outboundViewShowsOrderDetailEvenWhenNotReady() {
         Order order = order("o-1", "SO-1");
