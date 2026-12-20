@@ -2,7 +2,7 @@
  * OrderTable 组件测试
  * 覆盖：基本渲染、采购商品列、采购明细列、加工项计费、空状态、加载状态
  */
-// case_ids: UI-002, UI-020, UI-019, UI-030, OR-072
+// case_ids: UI-002, UI-020, UI-019, UI-030, OR-072, UI-165
 import { render, screen, within } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import OrderTable from '@/components/orders/OrderTable'
@@ -478,5 +478,20 @@ describe('打印列（issue #7902）', () => {
     const cell = screen.getByTestId('order-printed-order-fresh')
     expect(cell).toHaveTextContent('未打印')
     expect(cell).not.toHaveTextContent('已打印')
+  })
+})
+
+describe('OrderTable 一屏数据区（issue #10225）', () => {
+  it('根节点是内部滚动容器，表头吸顶', () => {
+    const { container } = render(
+      <OrderTable orders={[mockOrder]} loading={false} onView={vi.fn()} onRemark={vi.fn()} onClose={vi.fn()} />
+    )
+    const scroller = container.firstChild as HTMLElement
+    expect(scroller).toHaveAttribute('data-testid', 'orders-table-scroll')
+    expect(scroller.className).toMatch(/\bmin-h-0\b/)
+    expect(scroller.className).toMatch(/\boverflow-auto\b/)
+    const header = container.querySelector('thead th') as HTMLElement
+    expect(header.className).toMatch(/\bsticky\b/)
+    expect(header.className).toMatch(/\btop-0\b/)
   })
 })

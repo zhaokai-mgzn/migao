@@ -44,6 +44,16 @@ interface TableProps<T> {
   minWidth?: number
   /** 高亮定位指定行（如写操作后的成果物），匹配行加 primary 底色（#3080） */
   highlightRowKey?: string | null
+  /**
+   * 让表格自己承担列表数据区的纵向滚动（issue #10225）：
+   * 外层 flex-col 的剩余高度由 wrapper 吃掉并 `overflow-auto`；表头配合 `stickyHeader` 吸顶。
+   * 不传 = 存量行为（只 `overflow-x-auto`），其它消费方零变化。
+   */
+  fill?: boolean
+  /** 数据区纵向滚动时表头保持可见（配合 fill；独立开关以便逐页灰度）。 */
+  stickyHeader?: boolean
+  /** 透传 wrapper 的 data-testid（列表一屏几何判据定位滚动容器用） */
+  testId?: string
 }
 
 function Table<T extends Record<string, any>>({
@@ -58,6 +68,9 @@ function Table<T extends Record<string, any>>({
   emptyText = '暂无数据',
   minWidth,
   highlightRowKey,
+  fill = false,
+  stickyHeader = false,
+  testId,
 }: TableProps<T>) {
   const data = dataSource || []
 
@@ -80,7 +93,10 @@ function Table<T extends Record<string, any>>({
   }
 
   return (
-    <div className="w-full overflow-x-auto">
+    <div
+      data-testid={testId}
+      className={cn('w-full', fill ? 'min-h-0 flex-1 overflow-auto' : 'overflow-x-auto')}
+    >
       <table
         className="w-full border-collapse"
         style={minWidth ? { minWidth: `${minWidth}px` } : undefined}
@@ -96,8 +112,12 @@ function Table<T extends Record<string, any>>({
                   'whitespace-nowrap',
                   column.align === 'center' && 'text-center',
                   column.align === 'right' && 'text-right',
+                  // 数据区滚动时表头吸顶（issue #10225）；背景必须不透明，否则行内容会穿透。
+                  stickyHeader && !column.stickyRight && 'sticky top-0 z-10 bg-neutral-50',
                   // 右缘冻结列：不透明背景 must（否则横滚时下层内容穿透），左分隔线给出边界
-                  column.stickyRight && 'sticky right-0 z-20 border-l border-neutral-200 bg-neutral-50',
+                  column.stickyRight && !stickyHeader && 'sticky right-0 z-20 border-l border-neutral-200 bg-neutral-50',
+                  // 同时需要「纵向吸顶 + 右缘冻结」时两个方向都 sticky，层级高于普通吸顶列。
+                  column.stickyRight && stickyHeader && 'sticky top-0 right-0 z-30 border-l border-neutral-200 bg-neutral-50',
                   column.sortable && 'cursor-pointer select-none hover:bg-neutral-100'
                 )}
                 style={{ width: column.width }}
