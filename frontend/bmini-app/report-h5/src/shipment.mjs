@@ -141,9 +141,15 @@ export function outboundOrderIdFromSearch(search) {
   for (const part of raw.split('&')) {
     const at = part.indexOf('=')
     const key = at < 0 ? part : part.slice(0, at)
-    if (decodeURIComponent(key) !== 'order') continue
+    let decodedKey = key
+    try { decodedKey = decodeURIComponent(key) } catch (e) { /* 保留原文 */ }
+    if (decodedKey !== 'order') continue
     const value = at < 0 ? '' : part.slice(at + 1)
-    return decodeURIComponent(value.replace(/\+/g, ' ')).trim()
+    try {
+      return decodeURIComponent(value.replace(/\+/g, ' ')).trim()
+    } catch (e) {
+      return value.trim()
+    }
   }
   return ''
 }
