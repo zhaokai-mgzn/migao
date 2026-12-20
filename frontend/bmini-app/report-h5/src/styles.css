@@ -1164,3 +1164,20 @@ html.wh5-printing #wh5-ship-label {
   border: 0;
   box-shadow: none;
 }
+
+
+/* 窄屏（手持机 / 手机宽度）：机台屏先把「裁高值 + 完成」所在列提到前面，
+   不让 15 张信息卡把唯一主操作压到屏底（issue #10317）。 */
+@media (max-width: 767px) {
+  .wh5-machine__body { flex-direction: column; }
+  .wh5-machine__col { order: -1; width: 100%; min-width: 0; }
+}
+
+
+/* 首屏读取失败的可重试入口（issue #10315）：链接不能因 .wh5-primary 的按钮样式丢失居中。 */
+.wh5-boot-retry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}

@@ -38,6 +38,7 @@ import { scanResolve, type ScanSelection } from '../../../services/productionSer
 import { fetchQualityLatest } from '../../../services/workerQualityService'
 import { fetchCurrentWorker } from '../../../services/workerService'
 import { clearWorkerSession, hasWorkerSession } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 import {
   QUALITY_WORKER_LOGIN_REQUIRED,
   REPORT_PAGE_ROUTE,
@@ -86,6 +87,7 @@ export type QualityNotice = { kind: 'notEnabled' | 'failed'; text: string } | nu
 
 export default function WorkerQualityPage() {
   const fontScale = useFontScale()
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [state, setState] = useState<ReadFaceState>(() => readFaceInitial(null))
   const [manual, setManual] = useState('')
@@ -263,6 +265,7 @@ export default function WorkerQualityPage() {
           prefix='worker-quality'
           state={state}
           onPickSet={(setId, setNo) => setState((prev) => readPickSet(prev, setId, setNo))}
+          onResetSet={() => setState((prev) => ({ ...prev, selection: { setId: null, orderItemId: null } }))}
           onPickPosition={(orderItemId, positionName) => {
             const next = readPickPosition(state, orderItemId, positionName)
             setState(next)
@@ -347,6 +350,19 @@ export default function WorkerQualityPage() {
               }}
             >
               去报工
+            </Button>
+            <Button
+              className='worker-quality__action'
+              data-testid='worker-quality-rescan'
+              onClick={() => {
+                setState(readFaceInitial(state.worker))
+                setManual('')
+                setToken('')
+                setNotice(null)
+                setQuality(null)
+              }}
+            >
+              再查一个
             </Button>
           </View>
         </View>

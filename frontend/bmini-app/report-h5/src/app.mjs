@@ -187,6 +187,14 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
   const root = doc.getElementById('worker-h5-root')
   // 打印窗口的宿主（`createApp` 只拿到 doc；`defaultView` 是同一份 window，jsdom 也有）
   const win = (doc.defaultView != null ? doc.defaultView : globalThis)
+  /** 共用 PAD 上登出/切换会清身份；先问一句，确认框不可用就 fail-closed。 */
+  const confirmAction = (message) => {
+    const ask = win != null && typeof win.confirm === 'function'
+      ? win.confirm.bind(win)
+      : (typeof globalThis.confirm === 'function' ? globalThis.confirm.bind(globalThis) : null)
+    if (!ask) return 'failed'
+    try { return ask(message) ? 'confirmed' : 'cancelled' } catch { return 'failed' }
+  }
   // 壳注入的本机桥（**第三轴**，issue #8609）：`window.migaoTerminal`，**全仓只在这里读**。
   // 🔴 壳在 `onPageFinished` 才注入桥（晚于页面脚本）⇒ 不能只在启动时快照一次；每次渲染前重读，
   // 读不到就按 `null` fail-closed（见 render.mjs 的「第三轴」节）。`terminal` 入参只为测试注入
@@ -551,12 +559,24 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     })
 
     on('wh5-logout', async () => {
+      const outcome = confirmAction('确认登出当前工人？扫码上下文会清空，下一位需要重新用工号 + PIN 登录。')
+      if (outcome === 'cancelled') return
+      if (outcome === 'failed') {
+        dispatch({ type: 'error', error: '登出没有执行：确认框没能弹出来，请再点一次' })
+        return
+      }
       await api.logout()
       dispatch({ type: 'logout' })
     })
 
     on('wh5-switch', async () => {
       // 一步切换：**保留** state.view（不丢扫码上下文）—— 只把身份换掉
+      const outcome = confirmAction('切换到另一位工人？当前扫码结果会保留，手输批次会清空。')
+      if (outcome === 'cancelled') return
+      if (outcome === 'failed') {
+        dispatch({ type: 'error', error: '切换没有执行：确认框没能弹出来，请再点一次' })
+        return
+      }
       await api.logout()
       // 换人 ⇒ 上一班手输的批次**不带走**（批次归属涉钱：绝不能把 A 的批次留给 B 报工）
       state = { ...state, worker: null, mode: 'login', batchNo: null, notice: '请登录要切换到的工人（扫码结果已保留）' }
@@ -892,8 +912,10 @@ export async function boot() {
       //    仍只在工人点【完成】时发生（`wh5-report`）。
       // 失败已由 `doScan` 落到既有错误面（服务端点名的原因逐字上屏）⇒ 无需在此另加一层。
       await app.scanFromUrl()
-    } catch {
-      app.dispatch({ type: 'logout' })
+    } catch (e) {
+      // 只有会话真的过期才登出；网络/服务端瞬时失败保留本地 session，给可重试面（issue #10315）。
+      if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) app.dispatch({ type: 'logout' })
+      else app.dispatch({ type: 'bootError', error: (e == null ? void 0 : e.message) || '读不到当前工人，请检查网络后重试' })
     }
   } else {
     app.dispatch({ type: 'worker', worker: null })

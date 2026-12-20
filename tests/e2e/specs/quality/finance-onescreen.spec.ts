@@ -38,8 +38,8 @@ function makeSummary() {
 function makeTransactions(count = ROW_COUNT) {
   return Array.from({ length: count }, (_, i) => ({
     id: `txn-${i + 1}`,
-    transactionNo: `LS-20261220-${String(i + 1).padStart(4, '0')}`,
-    orderNo: `DD-20261220-${String(i + 1).padStart(4, '0')}`,
+    transactionNo: `FIN-20261220-${String(i + 1).padStart(4, '0')}`,
+    orderNo: `202612205204${String(i + 1).padStart(5, '0')}`,
     type: i % 2 === 0 ? 'income' : 'refund',
     amount: 1000 + i,
     paymentMethod: i % 3 === 0 ? 'wechat' : i % 3 === 1 ? 'alipay' : 'cash',
@@ -54,7 +54,7 @@ function makeTransactions(count = ROW_COUNT) {
 function makeReconciliation(count = ROW_COUNT) {
   return Array.from({ length: count }, (_, i) => ({
     orderId: `order-${i + 1}`,
-    orderNo: `DD-20261220-${String(i + 1).padStart(4, '0')}`,
+    orderNo: `202612205204${String(i + 1).padStart(5, '0')}`,
     customerName: `客户${String(i + 1).padStart(2, '0')}`,
     customerPhone: '13900000000',
     status: 'completed',

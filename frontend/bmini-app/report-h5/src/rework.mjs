@@ -45,7 +45,7 @@ export const REWORK_LOGIN_REQUIRED = '登录已失效：请先用工号 + PIN �
  *
  * 🔴 必须**可行动**（找谁、做什么、之后怎么办）：这句文案对应的现场是「这个人本来该有这页」。
  */
-export const REWORK_FORBIDDEN = '本机未开「返工记录」页：请让管理员在工人档案的页面里勾选「返工记录」，回来刷新即可'
+export const REWORK_FORBIDDEN = '你的账号未开通「返工记录」页：请让管理员在工人档案的页面里勾选「返工记录」，回来刷新即可'
 
 /** 极简 HTML 转义（与 `render.mjs` / `shipment.mjs` 同口径）。 */
 function esc(value) {
