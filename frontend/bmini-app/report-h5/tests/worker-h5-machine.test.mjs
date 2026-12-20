@@ -681,7 +681,8 @@ test('失败：缺成品高 ⇒ 指名报缺、**不算数**（页面不出现�
   const { doc, app } = machineApp({ screenData: data })
   await scan(app, doc)
 
-  assert.match(doc.root.innerHTML, /finished_height/, '缺项必须指名')
+  assert.match(doc.root.innerHTML, /成品高/, '缺项必须用工人看得懂的名字指名')
+  assert.ok(!doc.root.innerHTML.includes('finished_height'), '不得把内部字段名 finished_height 印给工人')
   assert.ok(!/请在机器屏输入/.test(doc.root.innerHTML), '屏一缺值 ⇒ 不给「输入 X 米」（那会诱导工人照一个假数输入）')
 
   app.dispatch({ type: 'openCalc' })

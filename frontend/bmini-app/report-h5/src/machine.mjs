@@ -491,9 +491,30 @@ function noticeBlock(notice) {
   return notice ? `<p class="wh5-machine__notice">${esc(notice)}</p>` : ''
 }
 
-/** 缺项 → 一句人话（指名，不含糊：「缺少 finished_height」而不是「数据异常」）。 */
+/** 机台读面缺项的内部字段名 → 工人看得懂的名字（issue #10315；未知字段原样保留）。 */
+const MISSING_FIELD_LABELS = {
+  position: '部位',
+  finished_height: '成品高',
+  cutting_height: '裁高值',
+}
+
+function missingFieldLabel(field) {
+  const key = dataOr(field)
+  return MISSING_FIELD_LABELS[key] || key
+}
+
+/** 服务端 missing_reason 里可能带内部字段名，一并换成人话。 */
+function missingReasonText(reason) {
+  let text = dataOr(reason)
+  for (const [key, label] of Object.entries(MISSING_FIELD_LABELS)) {
+    text = text.split(key).join(label)
+  }
+  return text
+}
+
+/** 缺项 → 一句人话（不印 finished_height 这类内部字段名）。 */
 function missingText(missing) {
-  const fields = (Array.isArray(missing) ? missing : []).map((m) => dataOr(m))
+  const fields = (Array.isArray(missing) ? missing : []).map(missingFieldLabel)
   return fields.length ? `缺少${fields.join(' / ')}` : '缺少必需取值'
 }
 
@@ -682,7 +703,7 @@ export function renderDetail(state) {
   const position = selectedPosition(state)
   if (!position) return renderError('这次扫码没有解析出任何部位：请重新扫码')
   const missing = Array.isArray((position == null ? void 0 : position.missing)) && position.missing.length
-    ? `<p class="wh5-machine__missing">⚠ 本部位缺 ${esc(position.missing.join(' / '))}：${esc(dataOr(position.missing_reason))}</p>`
+    ? `<p class="wh5-machine__missing">⚠ 本部位缺 ${esc(position.missing.map(missingFieldLabel).join(' / '))}：${esc(missingReasonText(position.missing_reason))}</p>`
     : ''
   return `
     <section class="wh5-machine__panel" data-machine-screen="detail">
