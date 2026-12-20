@@ -912,8 +912,10 @@ export async function boot() {
       //    仍只在工人点【完成】时发生（`wh5-report`）。
       // 失败已由 `doScan` 落到既有错误面（服务端点名的原因逐字上屏）⇒ 无需在此另加一层。
       await app.scanFromUrl()
-    } catch {
-      app.dispatch({ type: 'logout' })
+    } catch (e) {
+      // 只有会话真的过期才登出；网络/服务端瞬时失败保留本地 session，给可重试面（issue #10315）。
+      if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) app.dispatch({ type: 'logout' })
+      else app.dispatch({ type: 'bootError', error: (e == null ? void 0 : e.message) || '读不到当前工人，请检查网络后重试' })
     }
   } else {
     app.dispatch({ type: 'worker', worker: null })

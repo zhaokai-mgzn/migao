@@ -471,6 +471,17 @@ describe('扫码报工页（issue #7812）', () => {
     )
   })
 
+  it('③-b 选错套点「换一套」回到套号清单（issue #10315）', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({ success: true, data: LEGACY_VIEW })
+    await scanByManual('LEGACY-1')
+    fireEvent.click(await screen.findByTestId('worker-report-set-1'))
+    expect(screen.getByTestId('worker-report-positions')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('worker-report-reset-set'))
+    expect(await screen.findByTestId('worker-report-sets')).toBeTruthy()
+    expect(screen.queryByTestId('worker-report-positions')).toBeNull()
+  })
+
   it('④ 报工 ⇒ 提交体正确，回执只显示服务端给的下一道', async () => {
     await bootLoggedIn()
     mockResolve.mockResolvedValue({ success: true, data: MAIN_VIEW })

@@ -1172,3 +1172,12 @@ html.wh5-printing #wh5-ship-label {
   .wh5-machine__body { flex-direction: column; }
   .wh5-machine__col { order: -1; width: 100%; min-width: 0; }
 }
+
+
+/* 首屏读取失败的可重试入口（issue #10315）：链接不能因 .wh5-primary 的按钮样式丢失居中。 */
+.wh5-boot-retry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}

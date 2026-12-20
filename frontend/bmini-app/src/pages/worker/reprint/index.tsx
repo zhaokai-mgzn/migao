@@ -115,6 +115,23 @@ export default function WorkerReprintPage() {
   const [previewHeightPx, setPreviewHeightPx] = useState(0)
   const [printState, setPrintState] = useState('')
 
+  /** 补打完成后回到拍照步，接着补下一张（issue #10315）；不退出页面、不重新登录。 */
+  const startNextLabel = () => {
+    if (busy) return
+    setStep('photo')
+    setPhoto(null)
+    setManualCode('')
+    setNotices([])
+    setError('')
+    setReading(null)
+    setDetailState(null)
+    setLabel(null)
+    setPreviewUrl('')
+    setPreviewWidthPx(0)
+    setPreviewHeightPx(0)
+    setPrintState('')
+  }
+
   // 生意管家 Android 终端：页面有原生实时扫码（桥 scanCode）就走它。
   // 真机实测（SUNMI Qbao_h2，2026-12-18）：系统相机拍的静态照片上 jsQR 解不出卷曲/虚焦的 19mm 二维码
   // （3 张实拍 0/3；同一批照片在 macOS Vision 里能解出 /i/<短码>）⇒ 终端内改用原生实时扫码
@@ -486,6 +503,9 @@ export default function WorkerReprintPage() {
                 {printState}
               </Text>
             )}
+            <View className='admin-action' data-testid='reprint-next' onClick={startNextLabel}>
+              <Text>继续补打</Text>
+            </View>
           </View>
         )}
       </View>

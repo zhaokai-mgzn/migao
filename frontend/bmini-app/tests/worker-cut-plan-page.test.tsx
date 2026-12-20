@@ -178,6 +178,19 @@ describe('ready 后可继续扫下一件（issue #10317）', () => {
   })
 })
 
+describe('旧码选错套可换一套（issue #10315）', () => {
+  test('选套后点「换一套」回到套号清单，不重新扫码', async () => {
+    mockResolve.mockResolvedValue({ success: true, data: LEGACY })
+    await mountLoggedIn()
+    await scanByManual('LEGACY-1')
+    fireEvent.click(await screen.findByTestId('worker-cut-plan-set-1'))
+    expect(screen.getByTestId('worker-cut-plan-positions')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('worker-cut-plan-reset-set'))
+    expect(await screen.findByTestId('worker-cut-plan-sets')).toBeTruthy()
+    expect(screen.queryByTestId('worker-cut-plan-positions')).toBeNull()
+  })
+})
+
 describe('② 裁片逐条搬：裁多长 × 几片 / 用料 / 批次', () => {
   test('新码 ⇒ 直接出这一套的裁片行', async () => {
     mockResolve.mockResolvedValue({ success: true, data: READY })
