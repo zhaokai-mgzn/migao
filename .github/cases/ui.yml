@@ -6824,3 +6824,51 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: UI-175
+    legacy_id: ""
+    title: "列表行高紧凑化（#10248）：订单/商品/客户/员工/工人 1440×900 至少 10 行可见"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - density
+      - orders
+      - employees
+      - worker-profiles
+      - products
+      - customers
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：页面还是看不了几行，最少要能看到20行吧"
+      - "用户确认（2026-12-20）：那就至少能看到10行"
+    precondition: "Playwright 真浏览器 + mock 后端（订单/商品/客户/员工/工人各 20 行）；1440×900 与 1440×700 / 1920×1080。目标视口 = 1440×900（对应用户截图约 930 高窗口）；1440×700 仍按一屏内部滚动。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·订单列表 1440×900 完整可见 ≥10 行（会红）：改前订单约 3 行；行/表头 padding 收紧 + 采购商品/采购明细/收货人行内单行，`OrderTable` 结构保留（名称/货号/加工费仍在 DOM），商品列改为横向 inline 不换行。执行点 = tests/e2e/specs/quality/core-lists-onescreen.spec.ts"
+      - "判据 2·商品列表 1440×900 完整可见 ≥10 行：共享 Table 行 padding 收紧后 20 行 fixture 达标；表头吸顶、数据区内部滚动不回归。"
+      - "判据 3·客户/员工/工人档案 1440×900 完整可见 ≥10 行：共享 Table 收紧行高；员工权限徽标单行；工人档案筛选默认折叠（#10245）后达标。执行点 = tests/e2e/specs/quality/customers-employees-onescreen.spec.ts"
+      - "判据 4·不回归：1440×700 框架一屏/1920 可见行更多原判据保持；订单/商品/客户/员工/工人单测 181 passed 1 skipped（含 OrderTable 商品名称+货号 3 条全渲染、加工费口径）；不改接口/权限/字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10248，父单 #10218）：共享 Table 行 padding 收紧（py-0.5，表头 py-2）；OrderTable 行 padding 收紧 + 商品/明细/收货人单行展示；员工权限徽标单行；订单/商品/客户/员工/工人 1440×900 至少 10 行。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/core-lists-onescreen.spec.ts"
+        - "tests/e2e/specs/quality/customers-employees-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/components/OrderTable.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/products.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/customers.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/employees.test.tsx"
+        - "frontend/admin-web/tests/unit/components/WorkerProfilesPanel.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

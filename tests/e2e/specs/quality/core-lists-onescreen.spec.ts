@@ -231,6 +231,7 @@ for (const key of ['orders', 'products'] as const) {
       await page.waitForTimeout(600)
       await page.evaluate(() => window.scrollTo(0, 0))
       const m900 = await measure(page, key)
+      await page.screenshot({ path: test.info().outputPath(`${key}-1440x900.png`) })
       expect(m900.visibleRows, `${key} 1440×900 完整可见行不足 10 行`).toBeGreaterThanOrEqual(10)
 
       await page.setViewportSize({ width: 1920, height: 1080 })
