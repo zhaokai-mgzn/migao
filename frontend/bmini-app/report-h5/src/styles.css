@@ -343,6 +343,18 @@ html, body {
 .wh5-ov-worker-names { min-width: 0; overflow-wrap: anywhere; }
 .wh5-ov-reported-at { white-space: nowrap; }
 .wh5-ov-worker-names + .wh5-ov-reported-at { margin-left: 8px; }
+/* 320dp 窄屏（issue #10269）：四列固定列在 320px 下三个 nowrap 数字列占掉 213/238px，
+   工序名只剩约 25px ⇒「打包」「熨烫」逐字竖排（真机截图 / Playwright 实测）。
+   窄屏改两行：第一行「工序名 / 状态」，第二行「应做 / 已报」，报工人（+报工时间）仍另起整行；
+   ≥360px 保持上面的四列单行，字号不缩小（不靠小字硬塞）。 */
+@media (max-width: 359px) {
+  .wh5-ov-op { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
+  .wh5-ov-name { grid-column: 1; grid-row: 1; }
+  .wh5-ov-status { grid-column: 2; grid-row: 1; }
+  .wh5-ov-qty { grid-column: 1; grid-row: 2; text-align: left; }
+  .wh5-ov-done { grid-column: 2; grid-row: 2; }
+  .wh5-ov-workers { grid-column: 1 / -1; grid-row: 3; }
+}
 /* 工序选择器（issue #6635）：候选是**正常动作**（点哪道就领哪道），所以是实线可点按钮，
    不是改前那种"例外入口"的虚线小字；选中那道用 = 既有 .wh5-choice 的同一个品牌色口径。 */
 .wh5-op-choice {
