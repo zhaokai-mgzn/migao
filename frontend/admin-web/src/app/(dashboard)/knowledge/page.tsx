@@ -408,9 +408,16 @@ export default function KnowledgePage() {
       // 长文本列（标题 / 常见问法）显式允许折行；其余列由 Table 原语默认 nowrap（issue #7217）
       wrap: true,
       render: (entry) => (
-        <div className="min-w-[220px]">
-          <div className="font-medium">{entry.title}</div>
-          {entry.question && <div className="text-xs text-muted-foreground mt-0.5">常见问法：{entry.question}</div>}
+        <div
+          className="min-w-[220px] max-w-[520px]"
+          title={entry.question ? `${entry.title} · 常见问法：${entry.question}` : entry.title}
+        >
+          <div className="flex min-w-0 items-center gap-2 whitespace-nowrap">
+            <span className="truncate font-medium">{entry.title}</span>
+            {entry.question && (
+              <span className="truncate text-xs text-muted-foreground">常见问法：{entry.question}</span>
+            )}
+          </div>
         </div>
       ),
     },
@@ -448,7 +455,7 @@ export default function KnowledgePage() {
       key: 'updatedAt',
       title: '更新时间',
       width: '150px',
-      render: (entry) => <DateTimeCell value={entry.updatedAt} />,
+      render: (entry) => <DateTimeCell value={entry.updatedAt} inline />,
     },
     {
       key: 'actions',
@@ -496,9 +503,10 @@ export default function KnowledgePage() {
   ]
 
   return (
-    <div className="p-6 space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
       {/* 页面标题（与全局产品样式对齐） */}
       <PageHeader
+        className="shrink-0"
         title="知识库"
         subtitle={<>管理 AI 客服的知识卡片 —— <strong>发布后优先用于回答顾客问题</strong></>}
         actions={
@@ -514,9 +522,9 @@ export default function KnowledgePage() {
       />
 
       {/* Tab + 内容卡片（与订单/客户页同构：border 卡片内 Tab 栏 + 内容） */}
-      <div className="bg-white rounded-lg border border-neutral-200 shadow-card">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-card">
         {/* Tab 栏 */}
-        <div className="flex items-center gap-6 px-5 pt-3 border-b border-neutral-200 overflow-x-auto">
+        <div className="flex shrink-0 items-center gap-6 overflow-x-auto border-b border-neutral-200 px-5 pt-3">
           {([
             { key: 'cards', label: '知识卡片' },
             { key: 'candidates', label: pendingCount > 0 ? `待确认 (${pendingCount})` : '待确认' },
@@ -526,6 +534,7 @@ export default function KnowledgePage() {
           ] as const).map((tab) => (
             <button
               key={tab.key}
+              data-testid={`knowledge-tab-${tab.key}`}
               onClick={() => setActiveTab(tab.key)}
               className={cn(
                 'relative pb-3 text-sm whitespace-nowrap transition-colors',
@@ -541,16 +550,19 @@ export default function KnowledgePage() {
         </div>
 
         {activeTab === 'cards' && (
-          <div className="p-5 space-y-4">
-            <SearchBar
-              fields={[
-                { key: 'keyword', label: '关键词', type: 'input', placeholder: '搜索标题 / 关键词 / 常见问法 / 回答内容' },
-              ]}
-              onSearch={(values) => { setKeyword(values.keyword ?? ''); setCurrent(1); loadEntries() }}
-              onReset={() => { setKeyword(''); setCurrent(1); loadEntries() }}
-            />
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3">
+            <div className="shrink-0">
+              <SearchBar
+                className="p-2"
+                fields={[
+                  { key: 'keyword', label: '关键词', type: 'input', placeholder: '搜索标题 / 关键词 / 常见问法 / 回答内容' },
+                ]}
+                onSearch={(values) => { setKeyword(values.keyword ?? ''); setCurrent(1); loadEntries() }}
+                onReset={() => { setKeyword(''); setCurrent(1); loadEntries() }}
+              />
+            </div>
 
-            <div data-testid="knowledge-filter-row" className="flex flex-wrap items-center gap-3">
+            <div data-testid="knowledge-filter-row" className="flex shrink-0 flex-wrap items-center gap-3">
               <select
                 className={cn(SELECT_CONTROL, 'min-w-[9rem]')}
                 value={category}
@@ -602,6 +614,9 @@ export default function KnowledgePage() {
               rowKey="id"
               emptyText={entriesError ? '知识卡片没读到 —— 见上方失败提示' : '暂无知识卡片，点击「新建知识卡片」或从行业模板一键套用'}
               highlightRowKey={highlightCardId}
+              fill
+              stickyHeader
+              testId="knowledge-table-scroll"
             />
 
             <Pagination
@@ -616,7 +631,7 @@ export default function KnowledgePage() {
 
       {/* ===== 待确认队列（LLM WIKI P5）===== */}
       {activeTab === 'candidates' && (
-        <div className="p-5 space-y-3">
+        <div className="min-h-0 flex-1 overflow-auto p-5 space-y-3">
           <p className="text-sm text-neutral-500">AI 从客服会话/文档中提炼的候选知识卡片，采纳后立即发布为知识卡片并跳转列表顶部（可直接编辑，AI 只产生候选，发布权在您）。人工客服会话结束后自动提炼（纯 AI 接待不提炼）</p>
           <div className="divide-y">
             {candidatesError && (
@@ -667,7 +682,7 @@ export default function KnowledgePage() {
 
       {/* ===== 行业模板（LLM WIKI P3）===== */}
       {activeTab === 'templates' && (
-        <div className="p-5 space-y-3">
+        <div className="min-h-0 flex-1 overflow-auto p-5 space-y-3">
           <p className="text-sm text-neutral-500">平台预置行业知识模板，一键套用自动获得该行业的预置知识卡片（可编辑）；套用后自动跳转「知识卡片」并筛选来源=模板，便于核对</p>
           <div className="divide-y">
             {templatesError && (
@@ -706,15 +721,21 @@ export default function KnowledgePage() {
       )}
 
       {/* ===== 口径（B 端「纠正即口径」，issue #9517）===== */}
-      {activeTab === 'playbooks' && <PlaybookPanel canWrite={canWrite} />}
+      {activeTab === 'playbooks' && (
+        <div className="min-h-0 flex-1 overflow-auto">
+          <PlaybookPanel canWrite={canWrite} />
+        </div>
+      )}
 
       {/* ===== 知识缺口（C 端「问过但没答上」，issue #9523）===== */}
       {activeTab === 'gaps' && (
-        <KnowledgeGapPanel
-          key={gapsRefreshKey}
-          canWrite={canWrite}
-          onCreateCard={openCardFromGap}
-        />
+        <div className="min-h-0 flex-1 overflow-auto">
+          <KnowledgeGapPanel
+            key={gapsRefreshKey}
+            canWrite={canWrite}
+            onCreateCard={openCardFromGap}
+          />
+        </div>
       )}
       </div>
 
