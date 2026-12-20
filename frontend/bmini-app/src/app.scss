@@ -20,6 +20,17 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+// 工人端字体大小（issue #10256）：页面根挂 `.font-scale--large` / `.font-scale--xlarge`
+// （类名由 `utils/fontScale.ts` 产出、只挂工人页）时，**继承基准**也随档位放大；
+// 显式字号由 `variables.scss` 的 `font-size-scaled()` 混入逐条放大（标准档 = 原值）。
+.font-scale--large {
+  font-size: 35px;
+}
+
+.font-scale--xlarge {
+  font-size: 42px;
+}
+
 // 通用工具类
 .text-ellipsis {
   overflow: hidden;

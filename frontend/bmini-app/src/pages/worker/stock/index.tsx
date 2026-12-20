@@ -50,6 +50,8 @@ import {
   type CorrectionReceipt,
   type StockBatchRow,
 } from '../../../utils/workerStock'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
 import { WorkerScanBar } from '../../../components/WorkerScanBar'
@@ -77,6 +79,7 @@ export function confirmText(row: StockBatchRow, actualMeters: number): string {
 }
 
 export default function WorkerStockPage() {
+  const fontScale = useFontScale()
   /** 本机有没有工人身份（本地判据，只决定「渲染功能」还是「先引导登录」） */
   const workerReady = hasWorkerSession()
   const [worker, setWorker] = useState<CurrentWorker | null>(null)
@@ -237,7 +240,7 @@ export default function WorkerStockPage() {
 
   if (!workerReady || phase === 'unauthorized') {
     return (
-      <View className='worker-stock'>
+      <View className={`worker-stock ${fontScaleClass(fontScale)}`}>
         <View className='worker-stock__header'>
           <WorkerBackLink />
           <View className='worker-stock__heading'>
@@ -258,7 +261,7 @@ export default function WorkerStockPage() {
   }
 
   return (
-    <View className='worker-stock'>
+    <View className={`worker-stock ${fontScaleClass(fontScale)}`}>
       <View className='worker-stock__header'>
         <WorkerBackLink />
         <View className='worker-stock__heading'>
