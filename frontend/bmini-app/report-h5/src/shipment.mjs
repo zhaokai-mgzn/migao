@@ -489,7 +489,7 @@ export function renderOutboundOrderDetail(view) {
  * 空态文案只说**事实 + 下一步**（「没有全部完工的订单 ⇒ 报完最后一道工序就会出现在这里」），
  * 不催促、不责备（§31 P4）。
  */
-export function renderReadyOrders(payload, openOrderId = null, previewHtml = '') {
+export function renderReadyOrders(payload, openOrderId = null, previewHtml = '', noticeHtml = '') {
   const items = Array.isArray((payload == null ? void 0 : payload.items)) ? payload.items : []
   const count = items.length
   // issue #10071：出库判定不再只按「全部套已完工」，不再下这句结论。
@@ -500,6 +500,7 @@ export function renderReadyOrders(payload, openOrderId = null, previewHtml = '')
   if (count === 0) {
     return `<section class="wh5-ready" id="wh5-ready-orders">
       ${countLine}
+      ${noticeHtml}
       <p class="wh5-ready-empty" id="wh5-ready-empty">暂无待出库订单：全部成品打包入库后，这一单会自动出现在这里</p>
       ${truncated}
     </section>`
@@ -525,6 +526,7 @@ export function renderReadyOrders(payload, openOrderId = null, previewHtml = '')
   }).join('')
   return `<section class="wh5-ready" id="wh5-ready-orders">
     ${countLine}
+    ${noticeHtml}
     <ul class="wh5-ready-list">${rows}</ul>
     ${truncated}
   </section>`

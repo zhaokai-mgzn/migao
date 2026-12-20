@@ -54,7 +54,7 @@ function loginFallback() {
 }
 
 /** 成品出库单（整套出库单）预览层（含唯一的打印入口）。 */
-function labelSheet(order, errorText = '') {
+function labelSheet(order, errorText = '', busy = false) {
   const error = errorText
     ? `<p class="wh5-error" id="wh5-label-error">${esc(errorText)}</p>`
     : ''
@@ -66,7 +66,7 @@ function labelSheet(order, errorText = '') {
     ${error}
     <div class="wh5-label-actions">
       <button type="button" class="wh5-entry" id="wh5-label-print">打印成品出库单</button>
-      <button type="button" class="wh5-entry" id="wh5-label-complete">出库完成</button>
+      <button type="button" class="wh5-entry" id="wh5-label-complete"${busy ? ' disabled' : ''}>${busy ? '出库中…' : '出库完成'}</button>
       <button type="button" class="wh5-ghost" id="wh5-label-close">关闭</button>
     </div>
   </section>`
@@ -93,6 +93,10 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null, 
   let labelOrderId = null
   let labelError = ''
   let completeBusy = false
+  /** 本次进入页面后每单的出库完成幂等键：同单重试必须复用，成功后清掉。 */
+  const completeRequestIds = new Map()
+  /** 成功出库后的持久提示（不让单据只是「凭空消失」）。 */
+  let pageNotice = ''
   let html = '<p class="wh5-sub" id="wh5-ship-loading">正在读取待出库单…</p>'
 
   const draw = () => {
@@ -109,8 +113,9 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null, 
   /** 列表 + （可能）标签预览：预览紧贴选中行（issue #10311），不重排列表。 */
   const drawReady = () => {
     const open = labelOrderId == null ? null : orders.find((o) => (o == null ? void 0 : o.order_id) === labelOrderId)
-    const preview = open ? labelSheet(open, labelError) : ''
-    html = renderReadyOrders({ items: orders }, labelOrderId, preview)
+    const preview = open ? labelSheet(open, labelError, completeBusy) : ''
+    const notice = pageNotice ? `<p class="wh5-notice" id="wh5-ready-notice" role="status">${esc(pageNotice)}</p>` : ''
+    html = renderReadyOrders({ items: orders }, labelOrderId, preview, notice)
     draw()
     if (open && typeof doc.getElementById === 'function') {
       // 预览一打开就把纸长按内容定下来（屏幕上看到的纸 = 打出来的纸）
@@ -146,7 +151,8 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null, 
     }
   }
 
-  async function load() {
+  async function load(notice = '') {
+    pageNotice = notice
     try {
       const data = await api.listReadyShipments()
       orders = Array.isArray((data == null ? void 0 : data.items)) ? data.items : []
@@ -267,17 +273,46 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null, 
       complete.addEventListener('click', async () => {
         if (completeBusy || labelOrderId == null) return
         const orderId = labelOrderId
+        const order = orders.find((o) => (o == null ? void 0 : o.order_id) === orderId)
+        const orderNo = (order == null ? void 0 : order.order_no) || orderId
+        // 出库完成 = 订单 shipped / 加工单终态，不可撤销。先确认，且把订单号念出来。
+        const ask = win != null && typeof win.confirm === 'function'
+          ? win.confirm.bind(win)
+          : (typeof globalThis.confirm === 'function' ? globalThis.confirm.bind(globalThis) : null)
+        if (!ask) {
+          labelError = '出库完成没有提交：确认框没能弹出来，请再点一次。'
+          drawReady()
+          return
+        }
+        let confirmed = false
+        try {
+          confirmed = ask(`确认完成出库？\n订单：${orderNo}\n成品出库、订单置为已发货，不可撤销。`) === true
+        } catch {
+          labelError = '出库完成没有提交：确认框没能弹出来，请再点一次。'
+          drawReady()
+          return
+        }
+        if (!confirmed) return
+        if (!completeRequestIds.has(orderId)) {
+          const rid = globalThis.crypto != null && typeof globalThis.crypto.randomUUID === 'function'
+            ? `outbound-${globalThis.crypto.randomUUID()}`
+            : `outbound-${Date.now()}-${Math.random().toString(36).slice(2)}`
+          completeRequestIds.set(orderId, rid)
+        }
         completeBusy = true
         labelError = ''
+        drawReady()
         try {
-          await api.completeOutboundOrder(orderId)
+          await api.completeOutboundOrder(orderId, completeRequestIds.get(orderId))
+          completeRequestIds.delete(orderId)
           labelOrderId = null
-          await load()
+          await load(`订单 ${orderNo} 已出库完成`)
         } catch (e) {
           if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
             goLogin()
             return
           }
+          completeBusy = false
           labelError = (e == null ? void 0 : e.message) || '出库失败，请重试'
           drawReady()
         } finally {

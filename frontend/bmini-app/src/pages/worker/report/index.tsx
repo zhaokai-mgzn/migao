@@ -186,6 +186,8 @@ export default function WorkerReportPage() {
   /** 入口本身不可用（未知 / 已撤销的码）：明确上屏，不进报工流程、不重试 */
   const [entryError, setEntryError] = useState('')
   const requestIdRef = useRef('')
+  /** 幂等键对应的输入指纹：批次 / 工序 / 三态 / 数量 / 选择任一变化 ⇒ 必须换新键。 */
+  const requestKeyRef = useRef('')
   /** 扫码解析成功后待自动提交的一笔（issue #10197：对齐终端 H5 #7845 的扫码即自动报工）。 */
   const autoReportPendingRef = useRef(false)
   /** 工人端页面集（issue #10139）：返工记录入口按 `rework` 键显隐（与工作台同一把尺子）。 */
@@ -390,8 +392,6 @@ export default function WorkerReportPage() {
   const submit = useCallback(async (auto = false) => {
     const view = state.view
     if (state.submitting || !canReport(state, view) || !view) return
-    // 🔴 同一次提交复用同一个幂等键（首次生成；成功/失败后由调用方决定是否换新）
-    if (!requestIdRef.current) requestIdRef.current = newRequestId()
     const operation = view.operation!
     const selection = legacySelection(state)
     const qtyRaw = operation.qty
@@ -400,6 +400,13 @@ export default function WorkerReportPage() {
     // batch_no ⇒ 预填值不提交 ⇒ 裁剪报工 422 BATCH_REQUIRED）。issue #10197 起统一走
     // `currentBatchNo`（与 H5 同一份），且 `completeByScan` 不再丢弃 payload.batch_no。
     const batchNo = currentBatchNo(state, view)
+    // 🔴 幂等键只服务「同一输入的重试」：改批次 / 换工序 / 改三态 / 改数量 / 改选择 ⇒ 换新键。
+    //    否则首次已成功但响应丢失时，改完输入再提交会被服务端回放旧结果（显示成功、新输入没记上）。
+    const requestKey = JSON.stringify([token, operation.operation_id, qty, batchNo, state.workType, selection])
+    if (!requestIdRef.current || requestKeyRef.current !== requestKey) {
+      requestIdRef.current = newRequestId()
+      requestKeyRef.current = requestKey
+    }
     // 强提示要说的「这一笔报了什么」——在发请求前就定下来（回执里没有这些字段）
     const submitted = {
       name: operationName(operation),
@@ -425,6 +432,7 @@ export default function WorkerReportPage() {
     )
     if (res.success && res.data) {
       requestIdRef.current = ''
+      requestKeyRef.current = ''
       setState((prev) =>
         applyReceipt(
           prev,
@@ -463,6 +471,8 @@ export default function WorkerReportPage() {
       return
     }
     if (res.statusCode === 401) {
+      requestIdRef.current = ''
+      requestKeyRef.current = ''
       clearWorkerSession()
       setState({ ...initialState(null), mode: 'unauthorized' })
       return

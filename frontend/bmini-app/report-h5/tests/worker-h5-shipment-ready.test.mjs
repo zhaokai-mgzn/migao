@@ -451,9 +451,11 @@ test('API：整单出库完成走 POST /api/worker/shipment/orders/{id}/outbound
   assert.equal(seen[0].init.headers[CLIENT_REQUEST_ID_HEADER], 'req-1')
 })
 
-test('装配层：成品出库单预览的「出库完成」→ 调端点 → 重读列表（该单消失）', async () => {
+test('装配层：成品出库单预览的「出库完成」→ 先确认 → 调端点 → 重读列表（该单消失）', async () => {
   let listCalls = 0
   let completed = null
+  let requestId = null
+  const confirmMessages = []
   const doc = fakeDoc()
   const api = {
     sessionId: () => 'sess-1',
@@ -465,21 +467,52 @@ test('装配层：成品出库单预览的「出库完成」→ 调端点 → �
         scan: { limit: 200, truncated: false },
       }
     },
-    completeOutboundOrder: async (id) => {
+    completeOutboundOrder: async (id, rid) => {
       completed = id
+      requestId = rid
       return { status: 'shipped' }
     },
   }
-  const app = createShipmentApp({ doc, api, win: { print: () => {} } })
+  const app = createShipmentApp({
+    doc,
+    api,
+    win: { print: () => {}, confirm: (message) => { confirmMessages.push(message); return true } },
+  })
   await app.boot()
   doc._fire('#wh5-label-0')
   assert.match(doc._root.innerHTML, /id="wh5-label-complete"/)
   doc._fire('#wh5-label-complete')
   await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(confirmMessages.length, 1, '不可逆出库必须先弹一次确认')
+  assert.match(confirmMessages[0], /0901-000084/, '确认框要念出订单号，防选错单')
+  assert.match(confirmMessages[0], /不可撤销/, '必须说明不可撤销')
   assert.equal(completed, 'o-1')
+  assert.match(String(requestId), /^outbound-/, '出库完成必须带幂等键')
   assert.equal(app.labelOrderId, null)
   assert.equal(listCalls, 2)
   assert.ok(!doc._root.innerHTML.includes('id="wh5-ship-label"'))
+  assert.match(doc._root.innerHTML, /id="wh5-ready-notice"[^>]*>订单 0901-000084 已出库完成/, '成功后要有结果提示，不能只让单据消失')
+})
+
+test('装配层：出库完成确认框点取消 ⇒ 零请求，预览仍在', async () => {
+  let completed = 0
+  const doc = fakeDoc()
+  const api = {
+    sessionId: () => 'sess-1',
+    currentWorker: async () => ({ workerName: '张三', workerNo: 'W-001' }),
+    listReadyShipments: async () => ({ items: [READY_ROW], scan: { limit: 200, truncated: false } }),
+    completeOutboundOrder: async () => {
+      completed += 1
+      return { status: 'shipped' }
+    },
+  }
+  const app = createShipmentApp({ doc, api, win: { print: () => {}, confirm: () => false } })
+  await app.boot()
+  doc._fire('#wh5-label-0')
+  doc._fire('#wh5-label-complete')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(completed, 0, '取消确认不得发出出库请求')
+  assert.match(doc._root.innerHTML, /id="wh5-ship-label"/, '取消后预览必须还在')
 })
 
 test('装配层：列表 → 点「发货联」才出纸面 → 点「打印发货联」只调一次 window.print()', async () => {

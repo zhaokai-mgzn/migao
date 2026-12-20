@@ -351,6 +351,15 @@ function pageNoticeBanner(state) {
   return ''
 }
 
+/** 改批次 / 改报工三态 = 这一笔的输入变了 ⇒ 丢掉旧幂等键（同输入重试才复用）。 */
+function withoutRequestId(view) {
+  if (!view) return view
+  const { __requestId: _requestId, ...rest } = view
+  // 同时禁止 submitReport 再从 localStorage 的 pending 里捞回旧键：
+  // 网络失败时 pending 还在，仅删 view 上的键不够（会按同一 token 回放旧输入的结果）。
+  return { ...rest, __requestIdDropped: true }
+}
+
 /**
  * 状态转移（纯函数）。
  *
@@ -451,12 +460,12 @@ export function reduce(state, action) {
     // 放 view 上的好处：`resolved` / `completed` 天然把它换掉 / 丢掉 ⇒ 不必额外写"复位"分支，
     // 「不把报废悄悄留给下一笔」是状态机自己保证的，不靠人记得清。
     case 'workType':
-      return { ...state, view: { ...((state.view != null ? state.view : {})), work_type: normalizeWorkType(action.workType) } }
+      return { ...state, view: withoutRequestId({ ...((state.view != null ? state.view : {})), work_type: normalizeWorkType(action.workType) }) }
     // 裁剪批次输入（issue #7647）：**纯状态**动作（不发请求）+ 由装配层**就地**同步按钮禁用态 ——
     // 刻意**不**走整页重渲染：那会重建输入框 ⇒ 焦点丢失、光标跳走（现场表现为「批次打不进字」）。
     // `null` = 回到「没动过输入框」（预填重新取服务端的派工批次）。
     case 'batch':
-      return { ...state, batchNo: action.batchNo === null ? null : String((action.batchNo != null ? action.batchNo : '')) }
+      return { ...state, batchNo: action.batchNo === null ? null : String((action.batchNo != null ? action.batchNo : '')), view: withoutRequestId(state.view) }
     // ── 质检（issue #7162）：读最新判定 / 录判定（生成质检单） ──
     // 🔴 「未检 ≠ 合格」：无记录 ⇒ latest=null，界面写「未检」，不折成「合格」。
     case 'qualityLoading':

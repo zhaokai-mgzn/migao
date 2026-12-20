@@ -31,11 +31,13 @@
  *   （`POST /api/worker/shipment/orders/{id}/ship`）；本页**不**新增第二条发货写路径。
  * - 列表没有关键词筛选 / 分页：服务端按最新在前截断并回 `scan.truncated`，本页只负责把它说出来。
  */
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Taro from '@tarojs/taro'
 import { Button, Text, View } from '@tarojs/components'
 import { fetchCurrentWorker } from '../../../services/workerService'
 import { completeOutboundOrder, listReadyShipmentOrders } from '../../../services/workerShipmentOrdersService'
+import { newShipmentRequestId } from '../../../services/workerShipmentService'
+import { confirmActionResult } from '../../../utils/adminConfirm'
 import { SHIPMENT_ORDERS_WORKER_LOGIN_REQUIRED, WORKER_TAB_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
 import { clearWorkerSession, hasWorkerSession, type CurrentWorker } from '../../../utils/workerSession'
 import type {
@@ -266,6 +268,10 @@ export default function WorkerShipmentOrdersPage() {
   const [labelOrder, setLabelOrder] = useState<ReadyShipmentOrder | null>(null)
   const [printBusy, setPrintBusy] = useState(false)
   const [completeBusy, setCompleteBusy] = useState(false)
+  /** 同单重试复用同一个出库幂等键；成功后清掉。 */
+  const completeRequestIdsRef = useRef<Record<string, string>>({})
+  /** 弹确认框期间也要防重复进入（setState 尚未生效时）。 */
+  const completeBusyRef = useRef(false)
   const [labelNotice, setLabelNotice] = useState('')
 
   const load = useCallback(async () => {
@@ -366,12 +372,28 @@ export default function WorkerShipmentOrdersPage() {
    */
   const completeOutbound = useCallback(
     async (order: ReadyShipmentOrder) => {
-      if (completeBusy) return
+      if (completeBusy || completeBusyRef.current) return
+      completeBusyRef.current = true
       setLabelNotice('')
-      setCompleteBusy(true)
       try {
-        const res = await completeOutboundOrder(order.order_id)
+        const orderId = order.order_id
+        const outcome = await confirmActionResult(
+          '确认出库完成',
+          `订单 ${order.order_no || orderId}：成品出库、订单置为已发货，不可撤销`,
+        )
+        // 取消是工人的选择（静默）；弹窗失联必须说出来，且不得发写请求。
+        if (outcome === 'cancelled') return
+        if (outcome === 'failed') {
+          setLabelNotice('出库完成没有提交：确认框没能弹出来，请再点一次。')
+          return
+        }
+        if (!completeRequestIdsRef.current[orderId]) {
+          completeRequestIdsRef.current[orderId] = newShipmentRequestId()
+        }
+        setCompleteBusy(true)
+        const res = await completeOutboundOrder(orderId, completeRequestIdsRef.current[orderId])
         if (res.success) {
+          delete completeRequestIdsRef.current[orderId]
           setLabelOrder(null)
           if (typeof Taro.showToast === 'function') {
             Taro.showToast({ title: '已出库完成', icon: 'success' })
@@ -380,6 +402,7 @@ export default function WorkerShipmentOrdersPage() {
           return
         }
         if (res.statusCode === 401) {
+          delete completeRequestIdsRef.current[orderId]
           clearWorkerSession()
           setWorker(null)
           setLabelOrder(null)
@@ -388,6 +411,7 @@ export default function WorkerShipmentOrdersPage() {
         }
         setLabelNotice(res.message || '出库失败，请重试')
       } finally {
+        completeBusyRef.current = false
         setCompleteBusy(false)
       }
     },
