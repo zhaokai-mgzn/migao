@@ -1,5 +1,5 @@
 # case_ids: OR-072, ST-022
-"""联合打印 × 出纸位置（issue #9971 → #10157 → #10239 改判）—— 开始后自动连续出完、整批同一台默认打印机。
+"""联合打印 × 出纸位置（issue #9971 → #10157 → #10239 → #10291 改判）—— 开始后自动连续出完、按单据各自绑定出纸。
 
 用户 2026-12-16 截图 + 原话「使用打印站的联合打印功能不能用了」；
 2026-12-19（issue #10157）打印面板改成「一个出纸位置下拉 + 一个主『打印』按钮」：
@@ -8,7 +8,9 @@
 - 下发成功才把当前这一张记为已出纸（自动开印 / 「打印这一张」都走 `printDoc` 的返回值）。
 2026-12-20（issue #10239）用户的验收口径：
 - 点「开始联合打印」后按顺序自动出完所选单据，**不再手点「下一张」**；
-- 整批统一用「上一次默认打印机」（全局记忆，不按单据各记各的）；没有时才回落该单据记忆。
+2026-12-20（issue #10291）用户改判：
+- 每张单据按**自己的绑定/选择**出纸（不同单据可以从不同打印机出纸）；
+- 「上一次默认打印机」只作未绑定单据的回落，不得整批覆盖各自绑定。
 
 ## 冻结判据（每条可单独变红；见 `test_discriminating_power`）
 
@@ -18,7 +20,7 @@
 | G2 | 出纸位置跟「当前这一张」走：`stationTarget` 取 `batch.current`、选择器绑定 `printDest`、打印时 `media = printMediaOf(target)` | 把 `value={printDest}` 改回系统打印 / 去掉 `stationTarget` ⇒ 红 |
 | G3 | 打印站任务 dispatched / 自动开印成功才 `batch.markFired()` 且**随即 `batch.next()` 自动进下一张**（picker 不再有 onSent/发送按钮） | 去掉 markFired+next 或去掉 `job?.status === 'dispatched'` ⇒ 红 |
 | G4 | 打印站打印页的 `SalesDoc` 收任务纸型 `media={media}` | 去掉 `media={media}` ⇒ 红 |
-| G5 | 联合打印整批用上一次默认：`printDoc(..., { preferLastUsed: true })` + `readStoredDestination(..., batch.stage === 'running')` + 选择时 `saveLastPrintDestination`（#10239） | 去掉 `preferLastUsed` / 去掉全局记忆落盘 ⇒ 红 |
+| G5 | 联合打印按单据各自绑定：`readStoredDestination(stationTarget, stationMedia)`（不带整批覆盖）+ `printDoc(autoPrintTarget)` + 选择时 `savePrintDestination(stationTarget, stationMedia, dest)`（#10291） | 注入 `preferLastUsed` / 按 running 覆盖成全局默认 / 去掉单据绑定落盘 ⇒ 红 |
 | G6 | 联合打印界面不再有手点「下一张」按钮（`print-batch-next` / `batch.next`）（#10239） | 把 `print-batch-next` 摆回去 ⇒ 红 |
 
 ⚠️ 判据按**去注释后的代码**判定（注释里会写出反例，不能按原文判）。
@@ -72,13 +74,19 @@ def _order_problems(code: str) -> list[str]:
         problems.append(
             "「打印这一张」重试成功后没有自动进下一张（`batch.markFired()` + `batch.next()`，issue #10239）"
         )
-    if "printDoc(autoPrintTarget, { preferLastUsed: true })" not in code:
-        problems.append("联合打印没有整批统一用「上一次默认打印机」（缺 preferLastUsed；issue #10239）")
-    if "readStoredDestination(stationTarget, stationMedia, batch.stage === 'running')" not in code:
-        problems.append("出纸位置解析没有在联合打印中切到「上一次默认打印机」（issue #10239）")
+    if "preferLastUsed" in code:
+        problems.append("联合打印不得整批统一用「上一次默认打印机」（issue #10291：按单据各自绑定）")
+    if "readStoredDestination(stationTarget, stationMedia, batch.stage === 'running')" in code:
+        problems.append("联合打印期间出纸位置被整批覆盖成全局默认（issue #10291）")
+    if "readStoredDestination(stationTarget, stationMedia)" not in code:
+        problems.append("缺少按当前单据+纸型读取绑定的出纸位置（issue #10291）")
+    if "printDoc(autoPrintTarget)" not in code:
+        problems.append("自动开印没有按当前单据自己的出纸位置解析（issue #10291）")
+    if "printDoc(batch.current)" not in code:
+        problems.append("「打印这一张」重试没有按当前单据自己的出纸位置解析（issue #10291）")
     change_block = re.search(r"const changePrintDest = useCallback\([\s\S]*?\n  \)", code)
-    if not change_block or "saveLastPrintDestination(dest)" not in change_block.group(0):
-        problems.append("选中的出纸位置没有记为全局「上一次默认打印机」（issue #10239）")
+    if not change_block or "savePrintDestination(stationTarget, stationMedia, dest)" not in change_block.group(0):
+        problems.append("选中的出纸位置没有记为该单据+纸型的绑定（issue #10157 / #10291）")
     return problems
 
 
@@ -165,15 +173,24 @@ def test_discriminating_power():
     assert no_dispatch != order, "G3 注入未生效（dispatched 锚点漂移）"
     assert _order_problems(no_dispatch), "未 dispatched 也当已出纸却没判红 ⇒ G3 是空判据"
 
-    # G5 红证：联合打印不再用「上一次默认打印机」⇒ 红
-    no_last = order.replace("printDoc(autoPrintTarget, { preferLastUsed: true })", "printDoc(autoPrintTarget)", 1)
-    assert no_last != order, "G5 注入未生效（preferLastUsed 锚点漂移）"
-    assert _order_problems(no_last), "联合打印不套上一次默认却没判红 ⇒ G5 是空判据"
+    # G5 红证：联合打印又整批套用「上一次默认打印机」⇒ 红
+    no_last = order.replace("printDoc(autoPrintTarget)", "printDoc(autoPrintTarget, { preferLastUsed: true })", 1)
+    assert no_last != order, "G5 注入未生效（printDoc(autoPrintTarget) 锚点漂移）"
+    assert _order_problems(no_last), "联合打印整批套上一次默认却没判红 ⇒ G5 是空判据"
 
-    # G5 红证：选中打印机不落全局记忆 ⇒ 红
-    no_save_last = order.replace("      saveLastPrintDestination(dest)\n", "", 1)
-    assert no_save_last != order, "G5 注入未生效（saveLastPrintDestination 锚点漂移）"
-    assert _order_problems(no_save_last), "选中打印机不记全局默认却没判红 ⇒ G5 是空判据"
+    # G5 红证：联合打印期间出纸位置读取按 running 覆盖成全局默认 ⇒ 红
+    no_bind = order.replace(
+        "readStoredDestination(stationTarget, stationMedia)",
+        "readStoredDestination(stationTarget, stationMedia, batch.stage === 'running')",
+        1,
+    )
+    assert no_bind != order, "G5 注入未生效（readStoredDestination 锚点漂移）"
+    assert _order_problems(no_bind), "联合打印绕过单据绑定却没判红 ⇒ G5 是空判据"
+
+    # G5 红证：选中打印机不落该单据绑定 ⇒ 红
+    no_save_dest = order.replace("      savePrintDestination(stationTarget, stationMedia, dest)\n", "", 1)
+    assert no_save_dest != order, "G5 注入未生效（savePrintDestination 锚点漂移）"
+    assert _order_problems(no_save_dest), "选中打印机不记单据绑定却没判红 ⇒ G5 是空判据"
 
     # picker 红证：去掉 onChange 回传 ⇒ 红
     no_change = picker.replace("onChange: (dest: PrintDestination) => void", "onChangeX: (dest: PrintDestination) => void", 1)
