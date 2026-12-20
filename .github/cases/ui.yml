@@ -7105,6 +7105,45 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: UI-187
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 17（#10313）：余料台账 1440×900 至少 10 行，小件匹配面板默认折叠"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - remnants
+      - responsive
+      - sticky-header
+      - density
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：页面还是看不了几行，最少要能看到20行吧；确认至少看到10行"
+      - "用户 2026-12-20：另外要保证屏幕越大能看到的越多，一定要做自适应"
+    precondition: "Playwright 真浏览器 + mock 后端（20 行余料台账）；1440×700 / 1440×900 / 1920×1080；/production/remnants。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·余料台账 1440×700 框架一屏（会红）：scrollHeight ≤ 701、scrollWidth ≤ 视口+1；标题/汇总卡/小件匹配折叠条/分页在首屏；remnant-table-scroll 内部滚动、表头吸顶。红证：改前 scrollHeight=1408。"
+      - "判据 2·1440×900 至少 10 行、1920×1080 严格更多：20 行 fixture；汇总卡收紧、小件优先匹配面板默认折叠为一行摘要（展开后原搜索/选行/查匹配/回收入口不变）、表格行高收紧（不缩字号）。执行点 = tests/e2e/specs/quality/remnants-onescreen.spec.ts"
+      - "判据 3·不回归：现有 remnants 单测 11 passed；小件匹配搜索/选行/查匹配/回收、报废、状态筛选、分页语义不变；不改接口、字段、口径与字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10313）：/production/remnants 接入整屏高度链；汇总卡收紧、小件优先匹配默认折叠、状态筛选固定；余料表 flex-1 + 内部滚动 + 表头吸顶、分页固定；1440×900 完整可见 ≥10 行。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/remnants-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/production-remnants.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
   - id: UI-188
     legacy_id: ""
     title: "订单详情/生产明细工序补报工时间：订单详情工序显示报工人+报工时间并按报工时间升序"
