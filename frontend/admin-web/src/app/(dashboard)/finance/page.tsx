@@ -259,12 +259,13 @@ export default function FinancePage() {
   const visibleRecs = onlyDiff ? recs.filter((r) => r.difference !== 0) : recs
 
   return (
-    <div className="p-6">
+    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-6 py-3">
       {/* 页面标题 */}
-      <div className="mb-6">
+      <div className="shrink-0">
         <PageHeader
+          className="shrink-0"
           title="财务对账"
-          subtitle="资金流水、收支汇总与应收对账"
+          subtitle={<span className="hidden [@media(min-height:961px)]:inline">资金流水、收支汇总与应收对账</span>}
           actions={canWrite && (
             <Button onClick={() => setCreateOpen(true)}>
               <Plus className="w-4 h-4 mr-1.5" />
@@ -274,25 +275,23 @@ export default function FinancePage() {
         />
       </div>
 
-      {/* 时间范围筛选 */}
-      <PageCard className="mb-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[160px]">
-            <Input
-              label="开始日期"
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-            />
-          </div>
-          <div className="min-w-[160px]">
-            <Input
-              label="结束日期"
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-            />
-          </div>
+      {/* 时间范围筛选（紧凑单行：不占标题行高度；aria-label 保留可访问名） */}
+      <PageCard padded={false} className="shrink-0">
+        <div className="flex flex-wrap items-center gap-3 p-2">
+          <input
+            aria-label="开始日期"
+            type="date"
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+            className="h-9 w-[170px] rounded border border-neutral-300 bg-white px-3 text-sm text-neutral-900 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+          />
+          <input
+            aria-label="结束日期"
+            type="date"
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            className="h-9 w-[170px] rounded border border-neutral-300 bg-white px-3 text-sm text-neutral-900 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+          />
           <div className="flex items-center gap-2">
             <Button variant="secondary" onClick={resetRange}>
               <RotateCcw className="w-4 h-4 mr-1" />
@@ -307,8 +306,8 @@ export default function FinancePage() {
       </PageCard>
 
       {/* 汇总卡片 */}
-      <PageCard className="mb-6">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <PageCard padded={false} className="shrink-0">
+        <div className="grid grid-cols-1 gap-2 p-1 sm:grid-cols-2 lg:grid-cols-4">
         <SummaryCard
           title="本期收入"
           icon={<ArrowDownCircle className="w-5 h-5 text-green-600" />}
@@ -353,14 +352,15 @@ export default function FinancePage() {
       </PageCard>
 
       {/* Tab 栏 + 内容卡片（与订单/知识库页同构） */}
-      <PageCard padded={false}>
-      <div className="flex items-center gap-0 border-b border-neutral-200 overflow-x-auto">
+      <PageCard padded={false} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="flex shrink-0 items-center gap-0 overflow-x-auto border-b border-neutral-200">
         {tabs.map((t) => (
           <button
             key={t.key}
+            data-testid={`finance-tab-${t.key}`}
             onClick={() => setTab(t.key)}
             className={cn(
-              'relative px-4 py-3 text-sm font-medium whitespace-nowrap transition-colors',
+              'relative px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors',
               tab === t.key
                 ? 'text-primary-600'
                 : 'text-neutral-500 hover:text-neutral-700'
@@ -376,8 +376,8 @@ export default function FinancePage() {
 
       {/* ===== 资金流水 ===== */}
       {tab === 'transactions' && (
-        <div className="border-neutral-200">
-          <div className="flex flex-wrap items-end gap-3 p-4 border-b border-neutral-100">
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex shrink-0 flex-wrap items-end gap-3 border-b border-neutral-100 p-4">
             <div className="min-w-[140px]">
               <Select
                 label="收支类型"
@@ -415,7 +415,7 @@ export default function FinancePage() {
 
           {txnError && (
             // 失败态 ≠ 空态（issue #6703）：说清「不是没有流水，是没读到」+ 真重发出口
-            <div className="px-4 pt-4">
+            <div className="shrink-0 px-4 pt-4">
               <ListLoadError
                 testId="finance-load-error"
                 message="资金流水加载失败 —— 没读到数据，下面的条数不可信。请检查网络后重试。"
@@ -432,19 +432,19 @@ export default function FinancePage() {
           {txnLoading && txns.length === 0 ? (
             <TableSkeleton rows={txnSize} columns={9} />
           ) : (
-          <div className="overflow-x-auto">
+          <div data-testid="finance-transactions-scroll" className="min-h-0 flex-1 overflow-auto">
             <table className="w-full">
               <thead>
                 <tr className="border-b border-neutral-200 bg-neutral-50/50">
-                  <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">流水号</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">类型</th>
-                  <th className="text-right px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">金额</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">支付方式</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">关联订单</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">状态</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">操作人</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">交易时间</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">备注</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">流水号</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">类型</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">金额</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">支付方式</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">关联订单</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">状态</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">操作人</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">交易时间</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">备注</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100">
@@ -460,27 +460,27 @@ export default function FinancePage() {
                 ) : (
                   txns.map((t) => (
                     <tr key={t.id} className="hover:bg-neutral-50/50 transition-colors">
-                      <td className="px-4 py-3"><span className="font-mono text-sm text-neutral-900">{t.transactionNo}</span></td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-1"><span className="font-mono text-sm text-neutral-900">{t.transactionNo}</span></td>
+                      <td className="px-4 py-1">
                         <Badge variant={t.type === 'income' ? 'success' : 'error'}>
                           {FinanceTransactionTypeLabels[t.type] || t.type}
                         </Badge>
                       </td>
-                      <td className={cn('px-4 py-3 text-right font-medium', t.type === 'income' ? 'text-green-600' : 'text-red-600')}>
+                      <td className={cn('px-4 py-1 text-right font-medium', t.type === 'income' ? 'text-green-600' : 'text-red-600')}>
                         {t.type === 'income' ? '+' : '-'}{fmtMoney(t.amount)}
                       </td>
-                      <td className="px-4 py-3 text-sm text-neutral-700">
+                      <td className="px-4 py-1 text-sm text-neutral-700">
                         {t.paymentMethod ? FinancePaymentMethodLabels[t.paymentMethod as FinancePaymentMethod] || t.paymentMethod : '-'}
                       </td>
-                      <td className="px-4 py-3"><span className="font-mono text-sm text-neutral-600">{t.orderNo || '-'}</span></td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-1"><span className="font-mono text-sm text-neutral-600">{t.orderNo || '-'}</span></td>
+                      <td className="px-4 py-1">
                         <Badge variant={t.status === 'success' ? 'success' : t.status === 'failed' ? 'error' : 'default'}>
                           {FinanceTransactionStatusLabels[t.status] || t.status}
                         </Badge>
                       </td>
-                      <td className="px-4 py-3 text-sm text-neutral-600">{t.operator || '-'}</td>
-                      <td className="px-4 py-3 text-sm text-neutral-500"><DateTimeCell value={t.occurredAt || t.createdAt} /></td>
-                      <td className="px-4 py-3 text-sm text-neutral-500 max-w-[200px] truncate">{t.remark || '-'}</td>
+                      <td className="px-4 py-1 text-sm text-neutral-600">{t.operator || '-'}</td>
+                      <td className="px-4 py-1 text-sm text-neutral-500"><DateTimeCell value={t.occurredAt || t.createdAt} inline /></td>
+                      <td className="px-4 py-1 text-sm text-neutral-500 max-w-[200px] truncate">{t.remark || '-'}</td>
                     </tr>
                   ))
                 )}
@@ -501,16 +501,16 @@ export default function FinancePage() {
 
       {/* ===== 收支汇总 ===== */}
       {tab === 'summary' && (
-        <div className="p-6 border-neutral-200">
+        <div data-testid="finance-summary-scroll" className="min-h-0 flex-1 overflow-auto border-neutral-200 p-6">
           <h3 className="text-sm font-semibold text-neutral-900 mb-3">按支付方式</h3>
           <div className="overflow-x-auto mb-6">
             <table className="w-full">
               <thead>
                 <tr className="border-b border-neutral-200 bg-neutral-50/50">
-                  <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider">支付方式</th>
-                  <th className="text-right px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider">收入</th>
-                  <th className="text-right px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider">退款</th>
-                  <th className="text-right px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider">净额</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">支付方式</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">收入</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">退款</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">净额</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100">
@@ -525,10 +525,10 @@ export default function FinancePage() {
                 ) : (
                   (summary?.byPaymentMethod ?? []).map((m) => (
                     <tr key={m.paymentMethod} className="hover:bg-neutral-50/50">
-                      <td className="px-4 py-3 text-sm text-neutral-900">{FinancePaymentMethodLabels[m.paymentMethod as FinancePaymentMethod] || m.paymentMethod}</td>
-                      <td className="px-4 py-3 text-right text-sm text-green-600">{fmtMoney(m.income)}</td>
-                      <td className="px-4 py-3 text-right text-sm text-red-600">{fmtMoney(m.refund)}</td>
-                      <td className="px-4 py-3 text-right text-sm font-medium text-neutral-900">{fmtMoney(m.net)}</td>
+                      <td className="px-4 py-1 text-sm text-neutral-900">{FinancePaymentMethodLabels[m.paymentMethod as FinancePaymentMethod] || m.paymentMethod}</td>
+                      <td className="px-4 py-1 text-right text-sm text-green-600">{fmtMoney(m.income)}</td>
+                      <td className="px-4 py-1 text-right text-sm text-red-600">{fmtMoney(m.refund)}</td>
+                      <td className="px-4 py-1 text-right text-sm font-medium text-neutral-900">{fmtMoney(m.net)}</td>
                     </tr>
                   ))
                 )}
@@ -541,10 +541,10 @@ export default function FinancePage() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-neutral-200 bg-neutral-50/50">
-                  <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider">日期</th>
-                  <th className="text-right px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider">收入</th>
-                  <th className="text-right px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider">退款</th>
-                  <th className="text-right px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider">净额</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">日期</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">收入</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">退款</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider">净额</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100">
@@ -559,10 +559,10 @@ export default function FinancePage() {
                 ) : (
                   (summary?.dailyTrend ?? []).map((d) => (
                     <tr key={d.date} className="hover:bg-neutral-50/50">
-                      <td className="px-4 py-3 text-sm text-neutral-900">{d.date || '-'}</td>
-                      <td className="px-4 py-3 text-right text-sm text-green-600">{fmtMoney(d.income)}</td>
-                      <td className="px-4 py-3 text-right text-sm text-red-600">{fmtMoney(d.refund)}</td>
-                      <td className="px-4 py-3 text-right text-sm font-medium text-neutral-900">{fmtMoney(d.net)}</td>
+                      <td className="px-4 py-1 text-sm text-neutral-900">{d.date || '-'}</td>
+                      <td className="px-4 py-1 text-right text-sm text-green-600">{fmtMoney(d.income)}</td>
+                      <td className="px-4 py-1 text-right text-sm text-red-600">{fmtMoney(d.refund)}</td>
+                      <td className="px-4 py-1 text-right text-sm font-medium text-neutral-900">{fmtMoney(d.net)}</td>
                     </tr>
                   ))
                 )}
@@ -574,8 +574,8 @@ export default function FinancePage() {
 
       {/* ===== 应收对账 ===== */}
       {tab === 'reconciliation' && (
-        <div className="border-neutral-200">
-          <div className="flex flex-wrap items-end gap-3 p-4 border-b border-neutral-100">
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex shrink-0 flex-wrap items-end gap-3 border-b border-neutral-100 p-4">
             <div className="min-w-[220px]">
               <Input
                 label="关键词"
@@ -599,7 +599,7 @@ export default function FinancePage() {
 
           {recError && (
             // 失败态 ≠ 空态（issue #6703）
-            <div className="px-4 pt-4">
+            <div className="shrink-0 px-4 pt-4">
               <ListLoadError
                 testId="finance-reconciliation-load-error"
                 message="应收对账加载失败 —— 没读到数据，下面的条数不可信。请检查网络后重试。"
@@ -613,19 +613,19 @@ export default function FinancePage() {
           {recLoading && recs.length === 0 ? (
             <TableSkeleton rows={recSize} columns={9} />
           ) : (
-          <div className="overflow-x-auto">
+          <div data-testid="finance-reconciliation-scroll" className="min-h-0 flex-1 overflow-auto">
             <table className="w-full">
               <thead>
                 <tr className="border-b border-neutral-200 bg-neutral-50/50">
-                  <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">订单号</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">客户</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">状态</th>
-                  <th className="text-right px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">应收</th>
-                  <th className="text-right px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">实收</th>
-                  <th className="text-right px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">已退</th>
-                  <th className="text-right px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">差额</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">对账</th>
-                  <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">下单时间</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">订单号</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">客户</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">状态</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">应收</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">实收</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">已退</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">差额</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">对账</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-4 py-2 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">下单时间</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100">
@@ -641,21 +641,21 @@ export default function FinancePage() {
                 ) : (
                   visibleRecs.map((r) => (
                     <tr key={r.orderId} className="hover:bg-neutral-50/50 transition-colors">
-                      <td className="px-4 py-3"><span className="font-mono text-sm text-neutral-900">{r.orderNo}</span></td>
-                      <td className="px-4 py-3 text-sm text-neutral-700">{r.customerName || '-'}</td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-1"><span className="font-mono text-sm text-neutral-900">{r.orderNo}</span></td>
+                      <td className="px-4 py-1 text-sm text-neutral-700">{r.customerName || '-'}</td>
+                      <td className="px-4 py-1">
                         <Badge variant="default">{ORDER_STATUS_LABELS[r.status] || r.status}</Badge>
                       </td>
-                      <td className="px-4 py-3 text-right text-sm text-neutral-700">{fmtMoney(r.receivableAmount)}</td>
-                      <td className="px-4 py-3 text-right text-sm text-neutral-700">{fmtMoney(r.receivedAmount)}</td>
-                      <td className="px-4 py-3 text-right text-sm text-red-600">{r.refundAmount > 0 ? fmtMoney(r.refundAmount) : '-'}</td>
-                      <td className={cn('px-4 py-3 text-right text-sm font-medium', r.difference === 0 ? 'text-neutral-500' : r.difference > 0 ? 'text-amber-600' : 'text-red-600')}>
+                      <td className="px-4 py-1 text-right text-sm text-neutral-700">{fmtMoney(r.receivableAmount)}</td>
+                      <td className="px-4 py-1 text-right text-sm text-neutral-700">{fmtMoney(r.receivedAmount)}</td>
+                      <td className="px-4 py-1 text-right text-sm text-red-600">{r.refundAmount > 0 ? fmtMoney(r.refundAmount) : '-'}</td>
+                      <td className={cn('px-4 py-1 text-right text-sm font-medium', r.difference === 0 ? 'text-neutral-500' : r.difference > 0 ? 'text-amber-600' : 'text-red-600')}>
                         {r.difference === 0 ? '0.00' : (r.difference > 0 ? '+' : '') + fmtMoney(r.difference)}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-1">
                         <Badge variant={diffVariant(r)}>{diffLabel(r)}</Badge>
                       </td>
-                      <td className="px-4 py-3 text-sm text-neutral-500"><DateTimeCell value={r.createdAt} /></td>
+                      <td className="px-4 py-1 text-sm text-neutral-500"><DateTimeCell value={r.createdAt} inline /></td>
                     </tr>
                   ))
                 )}
@@ -772,16 +772,18 @@ function SummaryCard({ title, icon, value, hint, accent }: {
   accent?: string
 }) {
   return (
-    <div className="bg-white rounded-lg border border-neutral-200 shadow-card p-4">
-      <div className="flex items-center justify-between mb-2">
+    <div className="rounded-lg border border-neutral-200 bg-white p-1 shadow-card">
+      <div className="flex items-center justify-between">
         <span className="text-sm text-neutral-500">{title}</span>
         {icon}
       </div>
-      <div className={cn('text-2xl font-semibold', accent ?? 'text-neutral-900')}>
-        {/* `undefined` = 读面失败（issue #6703）⇒ 印 `—`，不印 ¥0.00（那是「本期没进账」的假读数） */}
-        {value === undefined ? '—' : value === null ? '...' : fmtMoney(value)}
+      <div className="flex items-baseline justify-between gap-2">
+        <div className={cn('text-2xl font-semibold', accent ?? 'text-neutral-900')}>
+          {/* `undefined` = 读面失败（issue #6703）⇒ 印 `—`，不印 ¥0.00（那是「本期没进账」的假读数） */}
+          {value === undefined ? '—' : value === null ? '...' : fmtMoney(value)}
+        </div>
+        {hint && <span className="whitespace-nowrap text-xs text-neutral-400">{hint}</span>}
       </div>
-      {hint && <div className="text-xs text-neutral-400 mt-1">{hint}</div>}
     </div>
   )
 }
