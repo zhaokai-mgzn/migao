@@ -285,7 +285,7 @@ export async function getSessionCustomer(sessionId: string): Promise<AgentSessio
       `/api/admin/agent-sessions/${encodeURIComponent(sessionId)}/customer`,
       { baseURL: API_BASE_URL },
     )
-    return res?.success && res.data ? res.data : null
+    return res?.success ? (res.data ?? null) : null
   } catch (e) {
     console.error('读取顾客档案失败:', e)
     return null

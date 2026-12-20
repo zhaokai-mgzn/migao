@@ -6011,7 +6011,7 @@ cases:
 
   - id: WH-012
     legacy_id: ""
-    title: "套级打包工序报工 ⇒ 同一套全部部位一次性成品入库（issue #10275）"
+    title: "待出库/发货判定按订单商品行（每行一套），不按套×部位 token；打包报工只入当前件（issue #10275 / #10300）"
     domains:
       - misc
       - backend
@@ -6020,19 +6020,20 @@ cases:
     truths_ref: []
     user_inputs:
       - "用户（2026-12-20）：「完成打包工序后，在待出库单仍然看不到，这个之前改过的，还是不符合预期」"
+      - "用户（2026-12-20）：「不能固定死判定套 × 部位，而是要根据订单内实际的套数来判定」「同一套中所有未在库部位一次性入库 这个规则是不对的」「订单中根本没有展示部位信息，只有帘种的概念」"
     expectations: []
     data_checks:
-      - "**判据 1（套级打包报工入库整套）**：scope='set' 的「打包」工序报工 ⇒ 同一套（set_id）下所有未在库的部位 token（布帘 / 纱帘 / 帘头…）一次性生成成品入库明细并入库（同单同仓），已在库 token 跳过；同单其它套不受影响。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/FinishedGoodsServiceTest.java 的 `setLevelPackReportReceivesAllPartsOfSameSet` / `setLevelPackReportSkipsPartsAlreadyInStock`。红证：去掉 wholeSet 整套路径（改回只入扫到的一件）⇒ 前者只生成 1 行（应为 2 行）判红。"
-      - "**判据 2（扫码回执带 scope 并驱动 wholeSet）**：扫码解析 response.operation 带 scope（逐字取工序库）；ProductionScanCompleteService 仅在 scope='set' 的打包报工调用整套入库，position 级打包仍只入当前一件。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanCompleteServiceTest.java 的 `setScopePackReportInboundsWholeSet` / `positionScopePackReportOnlyInboundsScannedPiece` + ProductionScanServiceTest 的 `setLevelFallbackReroutesWhenPositionDone` / `positionLevelWinsOverSetLevelWhilePositionPending`。"
-      - "**判据 3（待出库判定不变）**：仍由 FinishedGoodsReadinessService 要求本单全部 token 在库；本修复只补齐套级打包报工漏入库的同套其它部位。"
-    precondition: "本用例是 [backend-contract]：前置 = processing_set_part_tokens（套 × 部位码）+ production_operations.scope='set' 的「打包」工序 + 工人扫码报工写入口（/api/worker/production/scan/complete）。零网络、零 LLM。"
-    skip_reason: "[backend-contract] 套级打包报工整套入库由 Java 单测验证，非 LLM 行为，不进 agent-eval 冒烟"
-    merge_log: "2026-12-20 新增（issue #10275）：完成打包工序后待出库单看不到 —— 套级打包工序只入扫到的一个部位，同套其它部位永远不入库；修复 = 扫码回执带 scope，套级打包报工整套入库（wholeSet），部位级维持单件。"
+      - "**判据 1（按订单商品行判定）**：订单活跃商品行全部有在库成品行 ⇒ 就绪；少一行 ⇒ 不可出库。不读 processing_set_part_tokens / set_id，不看套×部位。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/FinishedGoodsReadinessServiceTest.java 的 `allOrderItemsInStockIsReady` / `partialOrderItemsInStockIsNotReady` / `orderItemGranularityIsReadyOnlyWhenAllItemsInStock`。红证：把全匹配改成任意一件在库即通过 ⇒ partial 用例红。"
+      - "**判据 2（撤销整套批量入库）**：打包工序报工只入库当前扫到的那一件；不再按 scope 自动带入同套其它 token（wholeSet 分支与 scope 回执均已移除）。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanCompleteServiceTest.java 的 `packReportAttachesFinishedInbound`（只调用单件入库）。"
+      - "**判据 3（守卫三态）**：有商品行且全部在库 true / 有商品行但未全部在库 false / 无商品行 null（走既有守卫）。执行点 = FinishedGoodsReadinessServiceTest#finishedCurtainReadyIsTriState。"
+    precondition: "本用例是 [backend-contract]：前置 = 订单商品行 + 成品在库行 + 工人扫码报工写入口（/api/worker/production/scan/complete）。零网络、零 LLM。"
+    skip_reason: "[backend-contract] 订单商品行判定与打包报工单件入库由 Java 单测验证，非 LLM 行为，不进 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10275）：完成打包工序后待出库单看不到 —— 修复初版按套级打包整套入库（wholeSet）；2026-12-20 用户口径修正（issue #10300）：订单只有商品行/帘种，没有部位维度，不能按套×部位 token 固定死判定 ⇒ 撤销整套批量入库，改为按订单活跃商品行（每行一套）全部在库判定。"
     traces:
       tests:
-        - "backend/admin-api/src/test/java/com/migao/admin/service/FinishedGoodsServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/FinishedGoodsReadinessServiceTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanCompleteServiceTest.java"
-        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/shipment/WorkerShipmentReadyServiceTest.java"
       ci:
         - pr-check.yml
       verifies: []
