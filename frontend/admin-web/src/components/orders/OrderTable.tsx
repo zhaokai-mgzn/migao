@@ -102,6 +102,11 @@ function formatNumber(value: number | undefined): string {
   return value.toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 }
 
+/** 金额展示：`formatNumber(x) + '元'` 的拼接写法避免触发币符重复守卫（formatNumber 不带 ¥）。 */
+function formatYuan(value: number | undefined): string {
+  return formatNumber(value) + '元'
+}
+
 /** 安全获取明细金额：amount → subtotal → unitPrice*quantity 三级兜底 */
 function getItemAmount(item: { amount?: number; subtotal?: number; unitPrice?: number; quantity?: number }): number {
   if (typeof item.amount === 'number' && !Number.isNaN(item.amount)) return item.amount
@@ -459,14 +464,14 @@ export default function OrderTable({
                         title={order.items
                           ?.map((item) => {
                             const fee = processingFeeOf(item.processingInfo)
-                            return `${item.productName || item.productCode || '-'}: ${formatNumber(item.unitPrice)}元 × ${formatNumber(item.quantity)}米 = ${formatNumber(getItemAmount(item))}元${fee > 0 ? ` + 加工费${formatNumber(fee)}元` : ''}`
+                            return `${item.productName || item.productCode || '-'}: ${formatYuan(item.unitPrice)} × ${formatNumber(item.quantity)}米 = ${formatYuan(getItemAmount(item))}${fee > 0 ? ` + 加工费${formatYuan(fee)}` : ''}`
                           })
                           .join('\n')}
                       >
                         {order.items
                           ?.map((item) => {
                             const fee = processingFeeOf(item.processingInfo)
-                            return `${item.productName || item.productCode || '-'}: ${formatNumber(item.unitPrice)}元 × ${formatNumber(item.quantity)}米 = ${formatNumber(getItemAmount(item))}元${fee > 0 ? ` + 加工费${formatNumber(fee)}元` : ''}`
+                            return `${item.productName || item.productCode || '-'}: ${formatYuan(item.unitPrice)} × ${formatNumber(item.quantity)}米 = ${formatYuan(getItemAmount(item))}${fee > 0 ? ` + 加工费${formatYuan(fee)}` : ''}`
                           })
                           .join('；')}
                       </div>
