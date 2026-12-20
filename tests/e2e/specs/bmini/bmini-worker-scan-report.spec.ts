@@ -1,4 +1,4 @@
-// case_ids: BM-078, BM-081, BM-086
+// case_ids: BM-078, BM-081, BM-086, BM-087
 /**
  * 工人端**全局悬浮「扫一扫」→ 报工页（全量工序 / 成功强提示）**的 H5 e2e 腿（issue #10022 → #10063）。
  *
@@ -10,7 +10,7 @@
  * 1. 工人页右下角显示固定悬浮「扫一扫」（不是菜单行卡、不是顶部 sticky 条）；
  * 2. 点它 ⇒ `Taro.scanCode`（H5 走微信 JS-SDK，本腿用 `addInitScript` 垫一个 `wx.scanQRCode`
  *    返回纸上的 `/s/<短码>`）⇒ **端内**落到报工页（`?t=`），不是外跳浏览器；
- * 3. 报工页把 `set_overview` 的**全部**工序摆出来（含别人那道），只给绑定那道打「我的工序」；
+ * 3. 报工页把 `set_overview` 的**全部**工序摆出来（含别人那道），只给绑定那道打「我的报工」；
  * 4. 点「报工」⇒ 绿色大号成功卡（本笔 / 工人）；#10203 起成功卡不再自造「下一道」提示；
  * 5. 本套工序显示报工时间，报工人整行完整显示（不折叠、不截断——issue #10247）。
  *
@@ -167,7 +167,7 @@ async function waitForPageSettled(page: Page): Promise<void> {
   })
 }
 
-test('① 工作台全局悬浮「扫一扫」⇒ 端内落到报工页；报工页展示全部工序 + 我的工序', async ({ page }) => {
+test('① 工作台全局悬浮「扫一扫」⇒ 端内落到报工页；报工页展示全部工序 + 我的报工', async ({ page }) => {
   await page.goto(HOME)
 
   const scanbar = page.getByTestId('worker-scanbar')
@@ -209,7 +209,7 @@ test('① 工作台全局悬浮「扫一扫」⇒ 端内落到报工页；报工
   await expect(overview).toContainText('本套工序 · 共 4 道')
   await expect(overview).toContainText('定型') // 别人那道也在
   await expect(overview).toContainText('精裁')
-  await expect(page.getByTestId('worker-report-overview-mine-0-1')).toContainText('我的工序')
+  await expect(page.getByTestId('worker-report-overview-mine-0-1')).toContainText('我的报工')
   // issue #10247：报工时间 + 报工人完整显示（整行 meta、不折叠、不省略号截断）
   const workers = page.getByTestId('worker-report-overview-workers-0-0')
   await expect(workers).toHaveText('李师傅、王师傅、赵师傅')

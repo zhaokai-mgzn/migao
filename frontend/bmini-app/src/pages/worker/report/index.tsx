@@ -944,7 +944,7 @@ export default function WorkerReportPage() {
           ) : null}
 
           {/* 本套工序（issue #10022）：**全量**只读展示（本套 → 部位 → 每道工序的应做 / 已报 / 状态），
-              「我的工序」= 工人档案绑定的那几道（服务端 `worker_operations`）。
+              「我的报工」= 工人档案绑定的那几道（服务端 `worker_operations`；issue #10258 文案改判）。
               放在动作区**之后**：先把这一笔报完，再看整套还有哪几道 —— 不抢主按钮的位置。
               旧码降级 / 服务端没给 `set_overview` ⇒ 整块不渲染（不摆空壳）。 */}
           {overviewCount > 0 ? (
@@ -990,7 +990,7 @@ export default function WorkerReportPage() {
                             className='worker-report__overview-mine'
                             data-testid={`worker-report-overview-mine-${groupIndex}-${rowIndex}`}
                           >
-                            我的工序
+                            我的报工
                           </Text>
                         ) : null}
                       </View>

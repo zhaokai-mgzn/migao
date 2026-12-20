@@ -2601,7 +2601,7 @@ cases:
     data_checks:
       - "判据 1·扫码在端内落地：`WorkerScanBar` 调统一入口 `scanCode`（小程序 / 微信内走 `Taro.scanCode`，生意管家终端走桥 `scanCode`），经唯一解析器 `resolveScanLanding` 分流——`/s/` `/o/` ⇒ `REPORT_PAGE_ROUTE?t=<码>`，`/i/` ⇒ `REPRINT_PAGE_ROUTE?code=<码>`，码原样交给服务端归一；空码 / 取消 / 失败各有明确分支。执行点 = frontend/bmini-app/tests/worker-scanbar.test.tsx"
       - "判据 2·悬浮位置与覆盖范围：右下角固定悬浮（`position: fixed` + 底部安全区 + 文档流留白），全部工人页都挂（裁高计算页除外）、商家页不挂；报工页不再摆第二个扫码按钮（小程序保留手输码，终端内报工页不渲染手输码）；按钮不是菜单行卡（「扫码报工」菜单行卡仍不恢复）。执行点 = frontend/bmini-app/tests/worker-scanbar.test.tsx + frontend/bmini-app/tests/worker-home-page.test.tsx"
-      - "判据 3·报工页全量工序：`set_overview.positions[].operations[]` 全部上屏（不按绑定工序收窄），「我的工序」只标服务端 `worker_operations` 里的那几道；状态两态（已报工 / 待报工）。执行点 = frontend/bmini-app/tests/report-overview.test.ts + frontend/bmini-app/tests/worker-report-page.test.tsx"
+      - "判据 3·报工页全量工序：`set_overview.positions[].operations[]` 全部上屏（不按绑定工序收窄），「我的报工」只标服务端 `worker_operations` 里的那几道；状态两态（已报工 / 待报工）。执行点 = frontend/bmini-app/tests/report-overview.test.ts + frontend/bmini-app/tests/worker-report-page.test.tsx"
       - "判据 4·成功 / 失败强提示：成功卡含本笔工序 / 数量 / 工人 / 时刻 + **服务端回执**给的下一步（下一道 / 本套报完 / 多道待选）；失败红块写「这一笔没有记上」+ 原因；换一屏即清空；成功后再读一次服务端状态刷新「本套工序」（回执里的 `set_overview` 是写入前那一份，直接上屏会与成功卡矛盾）。执行点 = frontend/bmini-app/tests/report-state.test.ts + frontend/bmini-app/tests/worker-report-page.test.tsx"
       - "判据 5·写路径不变：绑定工人的 `operation` / `alternatives` / `next_*` 仍只含其绑定工序（展示全量 ≠ 放开别人的活）；`cut_plan` 仍只下发给裁剪工。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java"
       - "判据 6·入口台账：报工页两条真入口（外扫 frontend/bmini-app/src/app.tsx / 端内 frontend/bmini-app/src/components/WorkerScanBar.tsx）都登记且静态可证。执行点 = frontend/bmini-app/tests/page-entry-reachability.test.ts"
@@ -2609,7 +2609,7 @@ cases:
       - "判据 8·悬浮「扫一扫」更小且可拖拽（issue #10081）：按钮尺寸小于旧版（136×88 设计 px）、按住可拖拽移动（鼠标/触摸）且不越出视口、拖拽松手不误触发扫码、轻点仍正常扫码；报工页不再渲染重复的「再扫一张」按钮（data-testid=worker-report-rescan 移除）；生意管家终端顶部工具栏已有扫码 ⇒ 终端内不渲染悬浮钮（小程序 / 微信 H5 非终端仍渲染）。执行点 = frontend/bmini-app/tests/worker-scanbar.test.tsx ⑫~⑰ + tests/e2e/specs/bmini/bmini-worker-scan-report.spec.ts ③"
       - "判据 9·补打页终端内入口（issue #10106）：生意管家终端内「拍照补打标签」页的主入口 = 原生实时扫码（桥 `scanCode`，`hasTerminalCameraScan()` 为真，自动对焦 + 可当场展平标签）→ 扫到的文本走同一 `classifyScannedCode` 码空间门禁 → 查详情；不再渲染系统相机静态照 + jsQR 照片步骤（真机实测该路径 3/3 解不出卷曲/虚焦的 19mm 二维码）。非终端浏览器保持原照片路径与手输入口；扫到 `/s/` 洗水码不查入库详情；扫码取消静默、失败给可行动提示。执行点 = frontend/bmini-app/tests/worker-reprint-page.test.tsx T1~T4"
     skip_reason: "[backend-contract] 确定性前端 / 后端契约（jest + JUnit），非 LLM 行为，不进入 agent-eval 冒烟；微信后台 A 档规则属用户侧配置，不在本用例内"
-    merge_log: "2026-12-17 新增（issue #10022）：用户现场截图（微信扫出来是 H5 浏览器页）⇒ 扫码收回小程序端内顶部常驻；报工页展示全量工序（反转 2026-10-28 #7965 的展示收窄）；报工成功 / 失败强提示；同时修正 A 档文档的生产域名（app.cytda.com）并补 /o/ 规则。2026-12-18 修订（issue #10063）：用户改判扫码入口为右下角悬浮「扫一扫」并覆盖全部工人页（裁高计算页除外），报工页入口屏的内置扫码按钮收口为单一悬浮入口。2026-12-18 修订（issue #10069）：终端 WebView 也接入统一扫码（终端桥 `scanCode`），终端内报工页去掉手输码。2026-12-18 修订（issue #10081）：悬浮「扫一扫」再缩小并支持拖拽移动，报工页移除与悬浮钮重复的「再扫一张」按钮。2026-12-18 修订（issue #10106）：拍照补打在终端内改走原生实时扫码（静态照 + jsQR 在真机卷曲/虚焦照片上全失败），非终端浏览器保持原照片路径。"
+    merge_log: "2026-12-17 新增（issue #10022）：用户现场截图（微信扫出来是 H5 浏览器页）⇒ 扫码收回小程序端内顶部常驻；报工页展示全量工序（反转 2026-10-28 #7965 的展示收窄）；报工成功 / 失败强提示；同时修正 A 档文档的生产域名（app.cytda.com）并补 /o/ 规则。2026-12-18 修订（issue #10063）：用户改判扫码入口为右下角悬浮「扫一扫」并覆盖全部工人页（裁高计算页除外），报工页入口屏的内置扫码按钮收口为单一悬浮入口。2026-12-18 修订（issue #10069）：终端 WebView 也接入统一扫码（终端桥 `scanCode`），终端内报工页去掉手输码。2026-12-18 修订（issue #10081）：悬浮「扫一扫」再缩小并支持拖拽移动，报工页移除与悬浮钮重复的「再扫一张」按钮。2026-12-18 修订（issue #10106）：拍照补打在终端内改走原生实时扫码（静态照 + jsQR 在真机卷曲/虚焦照片上全失败），非终端浏览器保持原照片路径。2026-12-20 修订（issue #10258）：用户要求把工人报工页「本套工序」的绑定标记文案「我的工序」改为「我的报工」——判据 3 的文案改判，判定口径不变。"
     traces:
       tests:
         - "frontend/bmini-app/tests/worker-scanbar.test.tsx"
@@ -2872,5 +2872,33 @@ cases:
       ci:
         - bmini-app.yml
         - worker-h5-tests.yml
+        - pr-check.yml
+      verifies: []
+  - id: BM-087
+    legacy_id: ""
+    title: "工人报工页「本套工序」绑定标记文案「我的工序」改为「我的报工」"
+    domains:
+      - bmini
+      - production
+      - ui
+    tier: normal
+    tags: [bmini, worker, report, copy, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "另外把我的工序改成我的报工，这个才是工人关心的"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·Taro 报工页「本套工序」里绑定工人的标记渲染为「我的报工」（旧文案「我的工序」不得出现）；标记仍只认服务端 `worker_operations`，未绑定的道不渲染该标记。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx + frontend/bmini-app/tests/report-overview.test.ts"
+      - "判据 2·e2e 断言同步：报工页绑定标记文案 = 「我的报工」（H5 不渲染该标记，H5 的「你的工序：…」行不在本次范围）。执行点 = tests/e2e/specs/bmini/bmini-worker-scan-report.spec.ts"
+    skip_reason: "[frontend-contract] jest 渲染 + playwright e2e（零 LLM / 零真机自动执行）"
+    merge_log: "2026-12-20 新增（issue #10258）：用户要求把工人报工页「本套工序」的「我的工序」标记改为「我的报工」；只改文案，不改数据/排版/判定口径；BM-078 判据 3 文案同步改判。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
+        - "frontend/bmini-app/tests/report-overview.test.ts"
+        - "tests/e2e/specs/bmini/bmini-worker-scan-report.spec.ts"
+      ci:
+        - bmini-app.yml
         - pr-check.yml
       verifies: []
