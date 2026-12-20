@@ -6559,3 +6559,47 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: UI-169
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 4（#10233）：审批中心 + 返工单 1440×700 框架一屏、数据区内部滚动，操作列可达"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - approvals
+      - rework-orders
+      - responsive
+      - sticky-header
+      - sticky-column
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+      - "用户 2026-12-20：屏幕越大要保证展示的信息越多"
+      - "用户 2026-12-20：把已经优化的先合并到主干，我现在去发布到生产，剩下的你慢慢推进"
+    precondition: "Playwright 真浏览器 + mock 后端（/approvals 20 条待审、/rework-orders 20 条待开工/返工中）；1440×700 与 1920×1080 两视口；审批/返工页面使用真实组件与布局外壳，不依赖真实服务。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·1440×700 两页框架一屏（会红）：documentElement.scrollHeight ≤ 701、scrollWidth ≤ 视口宽+1、window.scrollY=0；标题、计数/筛选、表头均在视口内；数据区 approvals-table-scroll / rework-table-scroll overflowY=auto 且内部可滚。红证：改前新 spec 首跑 2 failed；返工单实测 scrollHeight=1563（>701），审批中心同断言失败。执行点 = tests/e2e/specs/quality/approvals-rework-onescreen.spec.ts"
+      - "判据 2·操作列可达（回归守卫）：两页所有行的 approval-actions-* / rework-actions-* 左右边界落在各自数据区滚动容器内；沿用既有 sticky right 操作列，未新造冻结实现。此项在同一 test 内，与判据 1 同跑；红证由改前整页/数据区未接入高度链的失败给出。"
+      - "判据 3·表头吸顶：数据区滚动后 thead 首个 th 仍可见，且 top 与容器顶差 ≤2px；两页表头 th 粘 top-0，操作 th 同时 sticky top/right。"
+      - "判据 4·1920×1080 更多行：同一份 20 行数据下两页数据区 clientHeight 均比 1440 增大 >20px，完整可见行数严格更多，行数保持不变。"
+      - "判据 5·不回归：现有 approvals / rework-orders 单测 27 passed；不改接口、权限、状态筛选/裁决/开工/完工/取消语义，不改全局字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10233）：/approvals 与 /rework-orders 纳入整屏高度链；两页列表卡改 flex 高度链、表格数据区内部滚动 + th 吸顶；保留页内紧凑筛选与既有 sticky right 操作列；现有审批/返工单测零改动通过。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/approvals-rework-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/approvals.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/rework-orders.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
