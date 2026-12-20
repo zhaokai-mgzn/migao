@@ -6603,3 +6603,49 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: UI-170
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 5（#10235）：质检记录 + 分类管理 1440×700 框架一屏，质检指标次要详情短屏收纳"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - quality-inspections
+      - categories
+      - responsive
+      - sticky-header
+      - collapsible-details
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+      - "用户 2026-12-20：屏幕越大要保证展示的信息越多"
+      - "用户 2026-12-20：先暂停生产，推广完其它列表并验收后再发"
+    precondition: "Playwright 真浏览器 + mock 后端（/quality-inspections 20 条记录 + 指标统计；/categories 30 条分类）；1440×700 与 1920×1080 两视口。质检页把每页条数切到 20；不依赖真实服务。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·质检 1440×700 框架一屏（会红）：documentElement.scrollHeight ≤ 701、scrollWidth ≤ 视口宽+1、window.scrollY=0；标题/指标面板/表头/分页在视口内；数据区 quality-table-scroll 内部滚动；质检表头吸顶。红证：改前新 spec 首跑 2 failed；反证（reapply 旧版代码、固定 stats mock 后）quality 行选择器 0 行，新几何 spec 失败。执行点 = tests/e2e/specs/quality/quality-categories-onescreen.spec.ts"
+      - "判据 2·短屏收纳/长屏展示（会红）：1440×700 下 quality-metrics-details 隐藏、展开按钮可见；点击后 details 可见；1920×1080 下 details 自动可见、按钮隐藏。指标核心（首检合格率/当前合格率/返工率/报废率/已检/待检积压）两视口均可见。"
+      - "判据 3·分类 1440×700 框架一屏（会红）：标题在视口内，categories-scroll 内部分类行可滚；30 条分类行全部渲染，无整页纵向/横向溢出。红证：改前 category-row-* 为 0 行（分类页未接入滚动容器 testid），spec 首跑失败。"
+      - "判据 4·1920×1080 展示更多：质检与分类两页数据区 clientHeight 均比 1440 增大 >20px；完整可见行数严格更多，行数不变。"
+      - "判据 5·不回归：现有 quality-inspections / categories / CategoryTree 单测 44 passed、QualityMetricsPanel 单测 7 passed；分页默认页大小 10 不改（测试仅切到 20）；不改接口、权限、质检统计口径、分类移动/删除语义；不缩全局字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10235）：/quality-inspections 与 /categories 纳入整屏高度链；质检指标面板在 700 高短屏默认收纳趋势/分组并可点击展开、1080 高自动展示；质检流水表数据区内滚 + th 吸顶 + 分页固定；分类列表区内部滚动，分类行数据 testid 供几何判据；分页默认页大小 10 保持不变。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/quality-categories-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/quality-inspections.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/categories.test.tsx"
+        - "frontend/admin-web/tests/unit/components/CategoryTree.test.tsx"
+        - "frontend/admin-web/tests/unit/components/QualityMetricsPanel.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
