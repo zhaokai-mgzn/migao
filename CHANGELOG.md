@@ -964,6 +964,11 @@
 
 > **后续条目继续在本文件 `## [Unreleased]
 
+### 工人报工页绑定标记「我的工序」改为「我的报工」（2026-12-20，issue #10258）
+
+- 小程序报工页「本套工序」列表中，绑定工人那道工序的标记由「我的工序」改为「我的报工」；标记规则不变（仍由工人档案绑定工序决定，未绑定的道不显示）。
+- 判据：`frontend/bmini-app/tests/worker-report-page.test.tsx`（新文案 + 旧文案不得出现）、`tests/e2e/specs/bmini/bmini-worker-scan-report.spec.ts`。
+
 ### 报工页「本套工序」增加报工时间、报工人完整显示并按报工时间排列（2026-12-20，issue #10247）
 
 - 工人报工页（小程序 + 终端 H5）的「本套工序」每道工序显示**报工时间**（最近一次正常报工的时刻，格式 `YYYY-MM-DD HH:mm`；未报工不显示），后端 `set_overview.operations[]` 追加 `reported_at`（只取 `normal` 报工；无报工为 null）。

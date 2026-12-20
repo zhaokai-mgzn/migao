@@ -1101,7 +1101,7 @@ grep -rn "deleted = 1" backend/admin-api/src/main/java/com/migao/admin/service/P
 
 > 🔴 **2026-12-17 改判（issue #10022）**：上表 `set_overview.positions[].operations[]` 那一行**已反转**
 > —— 用户逐字「另外这个报工页面需要把所有工序都展示出来」⇒ 扫码读面**恢复全量工序**（含别人的活），
-> 工人绑定那道改由端侧打「我的工序」标记（`worker_operations` 随响应下发）。
+> 工人绑定那道改由端侧打「我的报工」标记（`worker_operations` 随响应下发；issue #10258 由「我的工序」改文案）。
 > `cut_plan` 那一行**不变**（精裁输出仍只给裁剪工）；**写路径不变**：`operation` / `alternatives` /
 > `next_*` 仍按绑定工序收窄（展示全量 ≠ 放开别人的活）。判据 =
 > `ProductionScanServiceTest` 的 `#10022` 组（读面全量 + 写面只含绑定那道）。

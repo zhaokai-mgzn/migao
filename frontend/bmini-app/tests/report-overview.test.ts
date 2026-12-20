@@ -1,4 +1,4 @@
-// case_ids: BM-078, BM-080, BM-086
+// case_ids: BM-078, BM-080, BM-086, BM-087
 /**
  * 报工页「本套工序」的**只读展示口径**（issue #10022）。
  *
@@ -13,7 +13,7 @@
  * | # | 判据 | 红证 |
  * |---|---|---|
  * | ① | 本套 → 部位 → 全部工序：不筛、不按工人绑定收窄 | 只保留 `mine` 的行 ⇒ 红 |
- * | ② | 「我的工序」标记只来自 `worker_operations` / `worker_operation`（服务端给的名字） | 前端按“当前 operation”猜 ⇒ 红 |
+ * | ② | 「我的报工」标记只来自 `worker_operations` / `worker_operation`（服务端给的名字） | 前端按“当前 operation”猜 ⇒ 红 |
  * | ③ | 状态文案只有两态：`done` ⇒ 已报工，其余 ⇒ 待报工；缺 `operation_id` 的行整行不出 | 把 undefined 印成“待报工” ⇒ 红 |
  * | ④ | 缺值不编造：`qty` / `done_qty` 缺 ⇒ `—`；空部位 / 空套 ⇒ 整组不出，不摆空壳 | 印 0 / 空组 ⇒ 红 |
  * | ⑤ | 不改入参（页面别处的状态读同一份 response） | 就地 `sort` / 删键 ⇒ 红 |
@@ -90,11 +90,11 @@ describe('报工页「本套工序」只读展示（issue #10022）', () => {
     expect(overviewTotalCount(groups)).toBe(3)
   })
 
-  it('② 「我的工序」只认服务端给的绑定名，不按当前 operation 猜', () => {
+  it('② 「我的报工」只认服务端给的绑定名，不按当前 operation 猜', () => {
     const groups = overviewGroups(VIEW, ['车被'])
     expect(groups[0].operations[0].mine).toBe(true)
     expect(groups[0].operations[1].mine).toBe(false)
-    // 未绑定（空集合）⇒ 一行都不标「我的工序」（当前 operation 不是“我的”承诺）
+    // 未绑定（空集合）⇒ 一行都不标「我的报工」（当前 operation 不是“我的”承诺）
     expect(overviewGroups(VIEW, [])[0].operations.every((row) => row.mine === false)).toBe(true)
     // 绑了两道 ⇒ 两道都标
     expect(overviewGroups(VIEW, ['车被', '定型'])[0].operations.map((row) => row.mine)).toEqual([

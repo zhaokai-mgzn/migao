@@ -11,7 +11,7 @@
  *
  * 2026-10-28（#7965）曾让服务端把 `set_overview` 按工人绑定工序收窄；2026-12-17 用户改判
  * 「报工页面需要把所有工序都展示出来」⇒ 展示层回到全量，但**能不能报**仍由服务端
- * 的 `operation` / `alternatives` 决定（写路径不变）。本模块只做「形状归一 + 我的工序标记」，
+ * 的 `operation` / `alternatives` 决定（写路径不变）。本模块只做「形状归一 + 我的报工标记」，
  * 判据在 `tests/report-overview.test.ts`（纯函数，零 DOM）。
  */
 import { MISSING, qtyText, type ReportView } from './reportState'
@@ -90,7 +90,7 @@ function operationRow(raw: any, mineNames: Set<string>): OverviewOperationRow | 
  *
  * @param view      扫码解析的一屏（`set_overview` 缺失 / 旧码降级 ⇒ 返回空数组，整块不渲染）
  * @param mineNames 工人档案上绑定的工序名（`worker_operations` / 兼容期 `worker_operation`）；
- *                  空集合 = 不标注「我的工序」（不拿当前 `operation` 冒充“我的”）
+ *                  空集合 = 不标注「我的报工」（不拿当前 `operation` 冒充“我的”）
  */
 export function overviewGroups(
   view: ReportView | null | undefined,

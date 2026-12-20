@@ -1,4 +1,4 @@
-// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078, BM-080, BM-081, BM-082, BM-086, BM-083, BM-084, BM-085
+// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078, BM-080, BM-081, BM-082, BM-086, BM-087, BM-083, BM-084, BM-085
 /**
  * 工人**扫码报工页**判据（issue #7812 P2a；页面 = `src/pages/worker/report/index.tsx`）。
  *
@@ -151,7 +151,7 @@ const FINISHED_INBOUND = {
 /**
  * 本套工序的**全量**展示面（issue #10022）：两个部位、三道工序，其中「车被」是工人绑定的那道。
  * 🔴 2026-10-28 的 #7965 曾让服务端只下发绑定那道；2026-12-17 用户改判 ⇒ 页面必须把「定型 / 精裁」
- * （别人那道）也显示出来，同时仍只给「我的工序」打标。
+ * （别人那道）也显示出来，同时仍只给「我的报工」打标。
  */
 const OVERVIEW_VIEW: ReportView = {
   ...MAIN_VIEW,
@@ -627,7 +627,7 @@ describe('扫码报工页（issue #7812）', () => {
     expect(mockPrintRows).not.toHaveBeenCalled()
   })
 
-  it('⑩ 本套工序**全部**上屏（含别人那道 / 状态 / 我的工序标记）—— 不按绑定工序收窄', async () => {
+  it('⑩ 本套工序**全部**上屏（含别人那道 / 状态 / 我的报工标记）—— 不按绑定工序收窄', async () => {
     await bootLoggedIn()
     mockResolve.mockResolvedValue({ success: true, data: OVERVIEW_VIEW })
     await scanByManual('ab12cd34')
@@ -644,8 +644,9 @@ describe('扫码报工页（issue #7812）', () => {
     // 状态两态都在（已报 = 车被；待报 = 定型 / 精裁）
     expect(text).toContain('已报工')
     expect(text).toContain('待报工')
-    // 「我的工序」只标在绑定的那道（服务端 worker_operations）
-    expect(screen.getByTestId('worker-report-overview-mine-0-0').textContent).toContain('我的工序')
+    // 「我的报工」只标在绑定的那道（服务端 worker_operations；issue #10258 文案改判，旧文案「我的工序」不得复现）
+    expect(screen.getByTestId('worker-report-overview-mine-0-0').textContent).toContain('我的报工')
+    expect(text).not.toContain('我的工序')
     expect(screen.queryByTestId('worker-report-overview-mine-0-1')).toBeNull()
     expect(screen.queryByTestId('worker-report-overview-mine-1-0')).toBeNull()
     // 报工人 / 报工时间（issue #10070 / #10247）：报工人直接显示名字（无「报工人：」前缀），
