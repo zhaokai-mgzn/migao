@@ -13,6 +13,12 @@
 - 面板里点单据框切换预览（不改变勾选），再在打印机下拉里为该单据选打印机即完成绑定；联合打印开始时按各单据绑定逐张出纸。
 - 判据：`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`（两份单据绑定不同打印站 → 联合打印分别下发到各自站点）、`frontend/admin-web/tests/unit/lib/print-destination.test.ts`、`tests/unit_ci_workflows/test_print_station_joint_batch.py`（G5 改为按单据绑定，禁 `preferLastUsed`）。
 
+### 工人首页「待出库单」红点数字随出库完成刷新（2026-12-20，issue #10289）
+
+- 修「出库单列表点完成出库后，返回待出库单菜单数字没变」：工人首页的待处理数原本只在组件挂载/菜单变化时读一次；从待出库单页 `navigateBack` 返回时页面不重挂，红点停在旧值。现在首页每次重新显示（`useDidShow`）都会重读待出库单 / 返工记录行数，出库完成后红点随之减少/消失。
+- 计数仍等菜单开关落定且入口可见时才请求（不向无权限工人打 403）；读失败仍不显示数字，不冒充 0。入口显隐、路由与点击行为不变。
+- 判据：`frontend/bmini-app/tests/worker-home-page.test.tsx`（返回首页重读待处理数用例，BM-034 判据 8）。
+
 ### 通知中心一屏自适应（Batch 15）：1440×900 至少 10 行（2026-12-20，issue #10286）
 
 - 通知中心 `/notifications` 接入整屏高度链：页头、状态 Tab/业务类型筛选、分页固定首屏；通知列表数据区内部滚动。
