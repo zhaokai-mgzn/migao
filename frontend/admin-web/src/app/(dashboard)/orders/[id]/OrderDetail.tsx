@@ -278,8 +278,8 @@ export default function OrderDetailPage() {
   const localPrint = useLocalPrinters(Boolean(previewTarget))
   /**
    * 当前要打印的那一张（联合打印中 = 当前这一张，否则 = 预览中的单据）。
-   * 出纸位置：单张按「单据 + 纸型」记（issue #10157）；**联合打印整批统一用上一次默认打印机**
-   * （issue #10239）—— 否则第二张没记过的单据会回退系统对话框，每张都要重选打印机。
+   * 出纸位置：单张与联合打印都按「单据 + 纸型」各自记（issue #10157 / #10291），
+   * 联合打印每张从各自绑定的打印机出纸；没绑定过的单据才回落「上一次默认」。
    */
   const stationTarget = batch.stage === 'running' ? batch.current : previewTarget
   const stationMedia = stationTarget ? printMediaOf(stationTarget) : 'a4'
@@ -292,19 +292,19 @@ export default function OrderDetailPage() {
       return
     }
     const { dest } = resolvePrintDestination(
-      readStoredDestination(stationTarget, stationMedia, batch.stage === 'running'),
+      readStoredDestination(stationTarget, stationMedia),
       printStations.stations,
       localPrint.printers,
     )
     setPrintDest(dest)
-  }, [stationTarget, stationMedia, printStations.stations, localPrint.printers, batch.stage])
+  }, [stationTarget, stationMedia, printStations.stations, localPrint.printers])
 
   const changePrintDest = useCallback(
     (dest: PrintDestination) => {
       if (!stationTarget) return
       setPrintDest(dest)
       savePrintDestination(stationTarget, stationMedia, dest)
-      // 用户这次选的 = 下一次（含联合打印整批）的默认打印机
+      // 用户这次选的 = 该单据+纸型的绑定；同时更新全局上一次默认（只作未绑定单据的回落）
       saveLastPrintDestination(dest)
     },
     [stationTarget, stationMedia],
@@ -400,12 +400,9 @@ export default function OrderDetailPage() {
    * 🔴 销售单自 issue #9864 起不走 `requestPrint`（`window.print()` 通道），改走 PDF 通道；
    * 其它 target 仍逐字走 `requestPrint` + `window.print()`。
    */
-  const printDoc = async (
-    target: PrintTarget,
-    options?: { preferLastUsed?: boolean },
-  ): Promise<boolean> => {
+  const printDoc = async (target: PrintTarget): Promise<boolean> => {
     const media = printMediaOf(target)
-    const stored = readStoredDestination(target, media, options?.preferLastUsed)
+    const stored = readStoredDestination(target, media)
     let stations = printStations.stations
     if (stations === null) {
       // 列表还没回来：等它（别把「还没读」误判成「没有打印站」而改走系统对话框）
@@ -567,8 +564,8 @@ export default function OrderDetailPage() {
   }, [batchCurrent, selectPreview])
 
   /**
-   * 联合打印自动连续出纸（issue #10239）：点「开始联合打印」后按顺序把勾选的单据**全部出完**，
-   * 整批统一用上一次默认打印机（`preferLastUsed`）；成功一张即自动进入下一张，不再手点「下一张」。
+   * 联合打印自动连续出纸（issue #10239）：点「开始联合打印」后按顺序把勾选的单据**全部出完**；
+   * 每张按该单据自己的出纸位置绑定出纸（issue #10291）；成功一张即自动进入下一张，不再手点「下一张」。
    * 某张失败 ⇒ `markFired` 不调用，停在当张的「打印这一张」可重试（不自动跳过）。
    */
   const autoPrintTarget = batch.stage === 'running' && !batch.fired ? batch.current : null
@@ -576,7 +573,7 @@ export default function OrderDetailPage() {
     if (!autoPrintTarget) return
     let cancelled = false
     // 打印站通道是异步下发：成功才算「已出纸」（失败时主按钮留在「打印这一张」，可重试）
-    void printDoc(autoPrintTarget, { preferLastUsed: true }).then((ok) => {
+    void printDoc(autoPrintTarget).then((ok) => {
       if (ok && !cancelled) {
         batch.markFired()
         batch.next()
@@ -980,8 +977,8 @@ export default function OrderDetailPage() {
         sheetsOf={(target) => (target === 'labels' ? Math.max(1, washLabels.length) : 1)}
         onBatchPrintCurrent={() => {
           if (!batch.current) return
-          // 失败重试：仍用整批的同一台「上一次默认打印机」；成功即自动推进到下一张
-          void printDoc(batch.current, { preferLastUsed: true }).then((ok) => {
+          // 失败重试：仍按该单据自己的出纸位置绑定；成功即自动推进到下一张
+          void printDoc(batch.current).then((ok) => {
             if (ok) {
               batch.markFired()
               batch.next()
