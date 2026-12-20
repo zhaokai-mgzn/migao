@@ -602,10 +602,11 @@ export default function OrdersPage() {
 
 
   return (
-    <div className="p-6 space-y-4">
-      {/* 标题 */}
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+      {/* 标题（issue #10225：订单列表纳入整屏高度链，框架一屏、数据区内部滚动） */}
       <PageHeader
         title="销售订单"
+        className="shrink-0"
         actions={
           canWrite && (
             <div className="flex gap-2">
@@ -645,13 +646,14 @@ export default function OrdersPage() {
         loading={loading}
         collapsible
         summary={summarizeSearch(search)}
+        className="shrink-0"
       />
 
       {/* 表格 + Tab */}
-      <div className="bg-white rounded-lg border border-neutral-200 shadow-card">
+      <div className="flex min-h-0 flex-1 flex-col bg-white rounded-lg border border-neutral-200 shadow-card">
         {loadError && (
           // 失败态 ≠ 空态（issue #6703 / #6691）：说清「不是今天没有订单，是没读到」+ 真重发出口
-          <div className="p-4 pb-0">
+          <div className="shrink-0 p-4 pb-0">
             <ListLoadError
               testId="orders-load-error"
               message="订单加载失败 —— 没读到数据，下面的条数与列表都不可信。请检查网络后重试。"
@@ -661,7 +663,7 @@ export default function OrdersPage() {
           </div>
         )}
         {/* Tab 栏 */}
-        <div className="flex items-center gap-6 px-5 pt-3 border-b border-neutral-200 overflow-x-auto">
+        <div className="flex shrink-0 items-center gap-6 px-5 pt-3 border-b border-neutral-200 overflow-x-auto">
           {OrderStatusTabs.map((tab) => {
             const active = activeTab === tab.key
             return (
@@ -692,7 +694,9 @@ export default function OrdersPage() {
             会因目标节点被卸载而丢焦点（CI 实测红：orders-inline-ship ⑥）。
             同 `quality-inspections` 的 `recordsLoading && pagedRecords.length === 0` 口径。 */}
         {loading && orders.length === 0 ? (
-          <TableSkeleton rows={pageSize} columns={14} />
+          <div className="min-h-0 flex-1 overflow-auto">
+            <TableSkeleton rows={pageSize} columns={14} />
+          </div>
         ) : (
         <OrderTable
           orders={orders}
@@ -725,7 +729,7 @@ export default function OrdersPage() {
         )}
 
         {/* 分页 */}
-        <div className="flex items-center justify-end gap-2 px-5 py-4 border-t border-neutral-100">
+        <div data-testid="orders-pagination" className="flex shrink-0 items-center justify-end gap-2 px-5 py-4 border-t border-neutral-100">
           <span className="text-sm text-neutral-500 mr-2">共 {loadError ? '—' : total} 条</span>
           <button
             type="button"

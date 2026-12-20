@@ -282,13 +282,13 @@ export default function OrderTable({
   }
 
   return (
-    <div className="overflow-x-auto">
+    <div data-testid="orders-table-scroll" className="min-h-0 flex-1 overflow-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="bg-neutral-50 text-neutral-600 text-left">
             {/* 选择列（表头全选框 + 每行勾选框）已移除（issue #8052）：选完没有任何批量动作
                 消费它 = 假动作（§31 P1：常驻控件必须真的能做事）。等真有批量能力时再连动作一起设计。 */}
-            <th className="pl-0 pr-4 py-3 font-medium whitespace-nowrap">订单ID</th>
+            <th className="sticky top-0 z-10 bg-neutral-50 pl-0 pr-4 py-3 font-medium whitespace-nowrap">订单ID</th>
             {/* 状态 / 加急（issue #6717）：**决策列前置**。改前它们在第 10、11 位（真机实测
                 1440×980 下「状态」表头 left = 1542，而容器右缘 2181、横向可视区只有 1044px
                 ⇒ 出屏）—— 商家要横滚 791px 才看得到「这单什么状态、要不要插队」。
@@ -296,30 +296,30 @@ export default function OrderTable({
                 远小于可视区 ⇒ 1440×980 与 1280×800 两档实测都在可视区内。
                 ⚠️ 只改**顺序**，列**集合与数据口径一字未动**（判据 =
                 tests/e2e/specs/orders/key-columns-reachability.spec.ts 的列集合冻结断言）。 */}
-            <th className="px-4 py-3 font-medium whitespace-nowrap">状态</th>
+            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">状态</th>
             {/* 加急 / 到货日（issue #5177）：列表面就能看出哪些单要插队、承诺哪天到。
                 🔴 显示的是**服务端值**（`isUrgent` 缺省即库列默认 FALSE）—— 不写死客户端默认。 */}
-            <th className="px-4 py-3 font-medium whitespace-nowrap">加急</th>
+            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">加急</th>
             {/* 打印（issue #7902）：**这单打过没有**是列表要回答的问题（与状态/加急同属决策列）。
                 只读服务端按 print_logs 汇总的读数：已打印 ⇒ 勾 + 最近时间（悬浮显示次数与打过的单据）；
                 从未打印 ⇒ 灰字「未打印」。🔴 不用前端本地状态冒充 —— 换台电脑打过的纸也看得见。 */}
-            <th className="px-4 py-3 font-medium whitespace-nowrap">打印</th>
-            <th className="pl-0 pr-4 py-3 font-medium whitespace-nowrap">采购商品</th>
+            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">打印</th>
+            <th className="sticky top-0 z-10 bg-neutral-50 pl-0 pr-4 py-3 font-medium whitespace-nowrap">采购商品</th>
             {/* 采购明细（issue #7138）：**表头必须与数据格共用同一宽度下限**。
                 改前表头没有 `min-w`、也不 nowrap，而这列的表头是全表**唯一**会换行的格 ——
                 `table-layout: auto` 在有数据时靠数据格的 `min-w-[280px]` 撑住，**空数据态**
                 （tbody 只有一条 `colSpan=14` 的空态行）时没有这个约束 ⇒ 列被压到 min-content
                 = 一个汉字宽 ⇒ 表头竖排、整行塌掉（用户 2026-10-17 截图）。 */}
-            <th className="px-4 py-3 font-medium min-w-[280px] whitespace-nowrap">
+            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium min-w-[280px] whitespace-nowrap">
               <div className="flex flex-col">
                 <span>采购明细</span>
                 <span className="text-xs font-normal text-neutral-400">(名称:单价×数量+加工费)</span>
               </div>
             </th>
-            <th className="px-4 py-3 font-medium text-right whitespace-nowrap">累计金额(元)</th>
-            <th className="px-4 py-3 font-medium text-right whitespace-nowrap">实收款(元)</th>
-            <th className="px-4 py-3 font-medium whitespace-nowrap">收货人信息</th>
-            <th className="px-4 py-3 font-medium whitespace-nowrap">
+            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium text-right whitespace-nowrap">累计金额(元)</th>
+            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium text-right whitespace-nowrap">实收款(元)</th>
+            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">收货人信息</th>
+            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">
               <span className="inline-flex items-center gap-1">
                 下单时间
                 <ArrowDown className="w-3.5 h-3.5 text-neutral-400" />
@@ -328,9 +328,9 @@ export default function OrderTable({
             {/* 制单人（issue #5835）：建单的 B 端操作者（`orders.created_by_name` 快照）。
                 🔴 缺值渲染「—」—— 存量单 / 内部服务占位 / C 端自助下单从未采集过这个事实，
                 **不留空**（「没采集」也是一条要看得见的读数）。 */}
-            <th className="px-4 py-3 font-medium whitespace-nowrap">制单人</th>
-            <th className="px-4 py-3 font-medium whitespace-nowrap">到货日</th>
-            <th className="px-4 py-3 font-medium whitespace-nowrap">备注</th>
+            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">制单人</th>
+            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">到货日</th>
+            <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">备注</th>
             {/* 操作（issue #6717）：**右缘冻结** —— 改前本列表头 left = 1929（容器右缘 2181），
                 宽表一律溢出 ⇒ 行操作（查看/备注/发货/处理退款…）够不到。
                 `sticky right-0` + **不透明背景**（表头取 50 灰阶，与既有一致；数据格用
@@ -338,7 +338,7 @@ export default function OrderTable({
                 sticky 格必须挡住在它下面横向滚过的单元格，透明就是「穿透」的假修）。
                 `z-20` / 数据格 `z-10`：都在表内内容之上。左分隔线 `border-l`：滚动时与左侧
                 内容之间有一条缝（否则会看成两列粘在一起）。 */}
-            <th className="sticky right-0 z-20 border-l border-neutral-200 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">操作</th>
+            <th className="sticky top-0 right-0 z-30 border-l border-neutral-200 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">操作</th>
           </tr>
         </thead>
         <tbody>

@@ -1,4 +1,4 @@
-// case_ids: OR-001, OR-002, OR-003, OR-004, OR-005, UI-057, UI-058, UI-130
+// case_ids: OR-001, OR-002, OR-003, OR-004, OR-005, UI-057, UI-058, UI-130, UI-165
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
@@ -219,6 +219,11 @@ describe('OrdersPage', () => {
   it('should render page title', () => {
     render(<OrdersPage />)
     expect(screen.getByText('销售订单')).toBeInTheDocument()
+  })
+
+  it('页面根保留一屏高度链（#10225）', () => {
+    const { container } = render(<OrdersPage />)
+    expect(container.firstChild).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col', 'overflow-hidden')
   })
 
   it('should render create order button', () => {

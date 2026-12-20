@@ -6377,3 +6377,53 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: UI-165
+    legacy_id: ""
+    title: "核心列表一屏自适应首批（#10218 / issue #10225）：销售订单 + 商品管理 1440×700 框架一屏、筛选默认收起，1920×1080 可见行更多"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - responsive
+      - orders
+      - products
+      - search-panel
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：除了售后列表，其他商品，订单等列表都改了？"
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+      - "用户 2026-12-20：屏幕越大要保证展示的信息越多"
+      - "用户 2026-12-20：先暂停生产，推广完其它列表并验收后再发"
+    precondition: "Playwright 真浏览器 + mock 后端（/orders 与 /products?size=20 各 20 条夹具，同一页 size=20）；1440×700 与 1920×1080 两视口；不依赖真实服务。商品筛选默认收起与销售订单原有折叠由页面单测 + 既有 E2E 覆盖。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·1440×700 两页框架一屏（会红）：documentElement.scrollHeight ≤ 701、scrollWidth ≤ 视口宽+1、window.scrollY=0；标题、销售订单状态 Tab、筛选入口、表头、分页均在视口内；数据区（orders-table-scroll / products-table-scroll）overflowY=auto 且 scrollHeight > clientHeight，内部可滚。红证：改前同夹具订单页 scrollHeight=2222、商品页同断言失败（新 spec 首跑 2 failed）。执行点 = tests/e2e/specs/quality/core-lists-onescreen.spec.ts"
+      - "判据 2·1920×1080 展示更多（会红）：同一批 20 条数据下两页数据区 clientHeight 比 1440×700 增大 >20px，完整可见行数严格更多；两视口均无整页横向/纵向溢出。红证：若把数据区定死高度或继续让页面撑高，该比较判红。执行点 = 同文件。"
+      - "判据 3·表头吸顶与全选层（会红）：数据区滚动 220px 后 thead 表头仍在滚动区顶部（误差 ≤2px）；ProductTable 的浮动全选复选框必须压过吸顶表头（z-40）。红证：表头吸顶接入后，既有 product-list「全选当页」被 sticky th 截获点击（1 failed），加 z-40 后 34 passed。"
+      - "判据 4·筛选入口可达（会红）：两页默认 collapsed（search-panel-toggle aria-expanded=false、筛选字段与查询按钮不进 DOM），点击后可展开；商品页收起摘要只读已提交 URL 条件（商品标题/货号/状态/创建时间/低库存），不读输入草稿。红证：商品页接入 SearchPanel 前 10 条既有单测因字段常显/直接可查失败；更新既有用例先展开后 137 passed。执行点 = products.test.tsx、orders.test.tsx。"
+      - "判据 5·既有行为不回归：商品列表既有 E2E 34 passed；销售订单既有 E2E 22 passed（另 5 条为与本批无关的历史断言失配：确认付款→收款、发货改行内、确认收货/关闭提示文案、刷新按钮在筛选展开区，已记录不在本批修）；商品页全选 / 行点击 / 行内动作 / 编辑/查看/上下架/删除均通过；全站搜索区左对齐（quality/search-alignment.spec.ts，容差 2px）通过；字体 token 未改。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10225）：/orders 与 /products 纳入整屏高度链，数据区内滚 + 表头吸顶 + 分页固定；商品页筛选复用 SearchPanel.collapsible（默认收起，摘要读 URL），订单页保持原折叠并补摘要；Table 增加 fill/stickyHeader 可选能力（其它消费方零变化）；修复商品全选框被 sticky 表头遮挡。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/core-lists-onescreen.spec.ts"
+        - "tests/e2e/specs/products/product-list.spec.ts"
+        - "tests/e2e/specs/orders/order-list.spec.ts"
+        - "tests/e2e/specs/quality/search-alignment.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/orders.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/products.test.tsx"
+        - "frontend/admin-web/tests/unit/components/Table.test.tsx"
+        - "frontend/admin-web/tests/unit/components/OrderTable.test.tsx"
+        - "frontend/admin-web/tests/unit/components/ProductTable.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
