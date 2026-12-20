@@ -102,18 +102,12 @@ export function saveLastPrintDestination(dest: PrintDestination): void {
 }
 
 /**
- * 本次该用哪一份记忆（issue #10239）：
- * - 联合打印（`preferLastUsed`）：整批用**同一台**上一次默认打印机，没有时回落该单据记忆；
- * - 单张打印：先按「单据 + 纸型」记忆，没有时回落上一次默认打印机。
+ * 本次该用哪一份记忆（issue #10157 / #10291）：
+ * 单张与联合打印都先按「单据 + 纸型」各自的绑定，没绑定过才回落「上一次默认打印机」。
+ * 联合打印**不整批统一**——每张单据从自己绑定的打印机出纸。
  */
-export function readStoredDestination(
-  doc: string,
-  media: string,
-  preferLastUsed = false,
-): PrintDestination | null {
-  return preferLastUsed
-    ? readLastPrintDestination() ?? readPrintDestination(doc, media)
-    : readPrintDestination(doc, media) ?? readLastPrintDestination()
+export function readStoredDestination(doc: string, media: string): PrintDestination | null {
+  return readPrintDestination(doc, media) ?? readLastPrintDestination()
 }
 
 /** 下拉 option 的 value（`system` / `local::<printer>` / `station:<id>::<printer>`） */
