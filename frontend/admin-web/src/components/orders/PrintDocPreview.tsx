@@ -537,19 +537,18 @@ export default function PrintDocPreview({
                     const label = titleOf ? titleOf(doc) : spec.title
                     const sheets = Math.max(1, sheetsOf?.(doc) ?? 1)
                     const checked = !!batch && batch.selected.includes(doc)
+                    const chipTone = selecting
+                      ? checked
+                        ? 'border-primary-200 bg-primary-50/60 font-medium text-neutral-900'
+                        : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-300 hover:bg-neutral-50'
+                      : active
+                        ? 'border-primary-500 bg-primary-50 font-medium text-primary-700'
+                        : 'border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50'
                     return (
                       <div
                         key={doc}
                         data-testid={selecting ? `print-batch-chip-${doc}` : undefined}
-                        className={`inline-flex h-8 items-center whitespace-nowrap rounded-lg border text-sm transition-colors ${
-                          selecting
-                            ? checked
-                              ? 'border-primary-200 bg-primary-50/60 font-medium text-neutral-900'
-                              : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-300 hover:bg-neutral-50'
-                            : active
-                              ? 'border-primary-500 bg-primary-50 font-medium text-primary-700'
-                              : 'border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50'
-                        }`}
+                        className={`inline-flex h-8 items-center whitespace-nowrap rounded-lg border text-sm transition-colors ${chipTone}`}
                       >
                         {/* 勾选只由方形勾选框触发（issue #10280）；点单据名只切换预览，不改勾选 */}
                         {selecting && (
@@ -571,13 +570,7 @@ export default function PrintDocPreview({
                               }`}
                             >
                               <svg viewBox="0 0 12 12" className="h-3 w-3" fill="none" aria-hidden="true">
-                                <path
-                                  d="M2.5 6.5 5 9l4.5-5.5"
-                                  stroke="currentColor"
-                                  strokeWidth="1.6"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                />
+                                <path d="M2.5 6.5 5 9l4.5-5.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
                               </svg>
                             </span>
                           </button>
@@ -597,9 +590,7 @@ export default function PrintDocPreview({
                           )}
                           {label}
                           {/* 纸型**从介质矩阵取**（不是标签自带的第二份字面量）—— 换纸后这里跟着变 */}
-                          <span
-                            className={`hidden text-xs font-normal sm:inline ${selecting && checked ? 'text-neutral-500' : 'text-neutral-400'}`}
-                          >
+                          <span className={`hidden text-xs font-normal sm:inline ${selecting && checked ? 'text-neutral-500' : 'text-neutral-400'}`}>
                             {docBox.widthMm}×{docBox.heightMm}mm
                           </span>
                           {selecting && (
