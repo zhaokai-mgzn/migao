@@ -1,4 +1,4 @@
-// case_ids: BM-014, BM-015, BM-025, BM-078, BM-081
+// case_ids: BM-014, BM-015, BM-025, BM-078, BM-081, BM-084
 /**
  * 扫码报工的**状态机判据**（issue #7812 P2a；实现 = `src/utils/reportState.ts`）。
  *
@@ -528,17 +528,17 @@ describe('扫码即自动报工判据（issue #10197，对齐终端 H5 #7845）'
     expect(autoReportable({ ...applyScan(loggedIn(), bound()), worker: null })).toBe(false)
   })
 
-  test('裁剪批次：缺批次 ⇒ 不自动报；派工预填 / 工人已填 ⇒ 自动报', () => {
+  test('裁剪批次：缺批次 / 派工预填 / 工人已填 ⇒ 都不自动报，必须确认后手点【报工】', () => {
     const needBatch = bound({ batch_required: true, batch_no: null })
     expect(autoReportable(applyScan(loggedIn(), needBatch))).toBe(false)
     expect(batchBlocked(applyScan(loggedIn(), needBatch), needBatch)).toBe(true)
 
     const prefilled = bound({ batch_required: true, batch_no: 'PC-0001' })
-    expect(autoReportable(applyScan(loggedIn(), prefilled), prefilled)).toBe(true)
+    expect(autoReportable(applyScan(loggedIn(), prefilled), prefilled)).toBe(false)
 
     const typed = { ...applyScan(loggedIn(), needBatch), batchNo: 'PC-0002' }
     expect(currentBatchNo(typed, needBatch)).toBe('PC-0002')
-    expect(autoReportable(typed, needBatch)).toBe(true)
+    expect(autoReportable(typed, needBatch)).toBe(false)
   })
 
   test('isBatchRequired 只看服务端 batch_required === true', () => {
