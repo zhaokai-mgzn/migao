@@ -1,4 +1,4 @@
-// case_ids: UI-166, UI-168, UI-175
+// case_ids: UI-166, UI-168, UI-174, UI-175
 /**
  * 核心列表一屏自适应 Batch 2（issue #10227，父单 #10218）。
  *
@@ -159,7 +159,7 @@ const CONFIGS: Config[] = [
     rowCount: WORKER_COUNT,
     scrollerSelector: '[data-testid="worker-profiles-table-scroll"]',
     hasTabs: true,
-    hasSearchPanel: false,
+    hasSearchPanel: true,
     tab: '工人档案',
   },
 ]
@@ -283,6 +283,10 @@ for (const c of CONFIGS) {
         )
       }
       expect(m1440.visibleRows).toBeGreaterThanOrEqual(2)
+      if (c.key === 'employees-workers') {
+        // issue #10245：工人档案筛选默认收起后，1440×700 至少露出 3 行（改前常驻筛选只露 2 行）。
+        expect(m1440.visibleRows, '工人档案筛选收起后 1440 可见行仍只有 2 行').toBeGreaterThanOrEqual(3)
+      }
 
       if (c.key === 'employees') {
         const action = await page.evaluate(() => {
