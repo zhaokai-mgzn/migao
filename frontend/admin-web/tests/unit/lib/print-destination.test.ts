@@ -3,11 +3,15 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { PrintStationView } from '@/lib/api-print-stations'
 import type { LocalPrinter } from '@/lib/local-print-agent'
 import {
+  LAST_DESTINATION_STORAGE_KEY,
   destinationStorageKey,
   destinationValue,
   parseDestinationValue,
+  readLastPrintDestination,
   readPrintDestination,
+  readStoredDestination,
   resolvePrintDestination,
+  saveLastPrintDestination,
   savePrintDestination,
   type PrintDestination,
 } from '@/lib/print-destination'
@@ -45,6 +49,33 @@ describe('打印出纸位置记忆（issue #10157）', () => {
     expect(readPrintDestination('sales', 'a4')).toEqual({ kind: 'system' })
     expect(readPrintDestination('sales', 'continuous-241x140')).toEqual(remoteDest)
     expect(readPrintDestination('processing', 'a4')).toBeNull()
+  })
+
+  it('全局「上一次默认打印机」跨单据共用：联合打印优先它、单张单据记忆优先（issue #10239）', () => {
+    savePrintDestination('quotation', 'a4', { kind: 'local', printerName: 'TSC TTP-244 Pro' })
+    saveLastPrintDestination(remoteDest)
+
+    // 单张：本单据记忆优先
+    expect(readStoredDestination('quotation', 'a4')).toEqual({
+      kind: 'local',
+      printerName: 'TSC TTP-244 Pro',
+    })
+    // 没记过的单据 ⇒ 回落上一次默认
+    expect(readStoredDestination('processing', 'a4')).toEqual(remoteDest)
+    // 联合打印（preferLastUsed）⇒ 整批统一用上一次默认
+    expect(readStoredDestination('quotation', 'a4', true)).toEqual(remoteDest)
+    expect(readStoredDestination('sales', 'continuous-241x140', true)).toEqual(remoteDest)
+    expect(readLastPrintDestination()).toEqual(remoteDest)
+    expect(
+      JSON.parse(localStorage.getItem(LAST_DESTINATION_STORAGE_KEY) ?? 'null'),
+    ).toEqual(remoteDest)
+  })
+
+  it('全局「上一次默认打印机」坏值 / 不可读 ⇒ 当作没记过（不抛）', () => {
+    localStorage.setItem(LAST_DESTINATION_STORAGE_KEY, '{not json')
+    expect(readLastPrintDestination()).toBeNull()
+    localStorage.setItem(LAST_DESTINATION_STORAGE_KEY, JSON.stringify({ kind: 'station' }))
+    expect(readLastPrintDestination()).toBeNull()
   })
 
   it('坏值 / 非对象 / 缺字段 ⇒ 当作没记过（不抛）', () => {

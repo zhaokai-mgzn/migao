@@ -7,6 +7,12 @@
 - 不改采购建单/收货/关单或盘点出任务/录实盘/完成/作废语义，不改接口、权限或全局字号 token。
 - 判据：`tests/e2e/specs/quality/purchase-stocktakes-onescreen.spec.ts`（UI-171），现有单测 23 passed；生产发布由用户执行，本会话不触发 release。
 
+### 联合打印：开始后自动连续出完，整批统一用上一次默认打印机（2026-12-20，issue #10239）
+
+- 联合打印点「开始联合打印」后，按顺序**自动把勾选的单据全部出完**，不再每张出纸后手点「下一张」；「下一张」按钮已下线，某张失败时仍停在当张的「打印这一张」可重试，「结束」可随时中断。
+- 新增全局「上一次默认打印机」记忆（本机 localStorage）：选过一次打印机 / 打印成功后，联合打印整批（含没记过的单据）都直接用它，不再逐张弹系统对话框选打印机；没有全局记忆时依次回落该单据记忆 → 本机默认打印机 → 系统打印。单张打印仍优先按「单据 + 纸型」记忆。
+- 判据：`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`（自动连续出纸 + 整批同一台上一次默认打印机）、`frontend/admin-web/tests/unit/lib/print-destination.test.ts`、`tests/unit_ci_workflows/test_print_station_joint_batch.py`、e2e `tests/e2e/specs/orders/print-preview.spec.ts`。
+
 ### 质检记录 / 分类管理列表一屏自适应（Batch 5）：框架一屏 + 短屏收纳质检详情（2026-12-20，issue #10235）
 
 - 质检记录 `/quality-inspections` 与分类管理 `/categories` 接入 #10218 的整屏高度链：页头、指标面板、表头、分页固定在首屏，流水/分类行在各自数据区内部滚动；质检流水表头吸顶。

@@ -526,8 +526,8 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await expect(preview.locator('[data-testid="sales-sheet"]')).toBeVisible()
   })
 
-  // issue #10147：联合打印点「开始联合打印」/「下一张」即自动开印，不再停在「待出纸」要再点「打印这一张」
-  test('⑥ 联合打印：开始 / 下一张即自动开印（issue #10147）', async ({ page }) => {
+  // issue #10239：点「开始联合打印」后自动按顺序把所选单据全部出完，不再手点「下一张」
+  test('⑥ 联合打印：开始后自动连续出完（issue #10239）', async ({ page }) => {
     await mockProductionPrintApi(page, { scanUrl: null, shortCode: null })
     await page.goto(`/orders/${ORDER_ID}`)
     await expect(page.getByTestId('order-print-entry')).toBeVisible()
@@ -549,13 +549,10 @@ test.describe('商家后台打印链路（UI-026 / issue #5914）', () => {
     await page.getByTestId('print-batch-doc-labels').click()
     await page.getByTestId('print-batch-start').click()
     await expect(page.getByTestId('print-batch-progress')).toContainText('联合打印 1/2')
-    // 开始即自动开印第 1 张（报价单）——不点「打印这一张」
-    await page.waitForFunction(() => (window as unknown as { __printCalls: number }).__printCalls === 1)
-    await expect(page.getByTestId('print-batch-next')).toBeVisible()
-    await page.getByTestId('print-batch-next').click()
-    await expect(page.getByTestId('print-batch-progress')).toContainText('联合打印 2/2')
-    // 下一张（加工单）同样自动开印
+    // 开始即自动连续出完两张（报价单 → 加工单）——不点「打印这一张」/「下一张」
     await page.waitForFunction(() => (window as unknown as { __printCalls: number }).__printCalls === 2)
+    await expect(page.getByTestId('print-batch-next')).toHaveCount(0)
+    await expect(page.getByTestId('print-batch-progress')).toHaveCount(0)
     const targets = await page.evaluate(() =>
       Array.from(document.querySelectorAll('[data-print-target]')).map((el) => el.getAttribute('data-print-target')),
     )

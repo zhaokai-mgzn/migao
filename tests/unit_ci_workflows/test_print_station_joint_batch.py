@@ -1,11 +1,14 @@
 # case_ids: OR-072, ST-022
-"""联合打印 × 出纸位置（issue #9971 → #10157 改判）—— 逐张引导里出纸入口不许被藏掉。
+"""联合打印 × 出纸位置（issue #9971 → #10157 → #10239 改判）—— 开始后自动连续出完、整批同一台默认打印机。
 
 用户 2026-12-16 截图 + 原话「使用打印站的联合打印功能不能用了」；
 2026-12-19（issue #10157）打印面板改成「一个出纸位置下拉 + 一个主『打印』按钮」：
 - 选择器只负责选（`onChange` 回传出纸位置），发送由主「打印」按钮统一触发；
 - 本机打印机由终端本机服务自动发现（不配对），远程打印站仍配对；
 - 下发成功才把当前这一张记为已出纸（自动开印 / 「打印这一张」都走 `printDoc` 的返回值）。
+2026-12-20（issue #10239）用户的验收口径：
+- 点「开始联合打印」后按顺序自动出完所选单据，**不再手点「下一张」**；
+- 整批统一用「上一次默认打印机」（全局记忆，不按单据各记各的）；没有时才回落该单据记忆。
 
 ## 冻结判据（每条可单独变红；见 `test_discriminating_power`）
 
@@ -13,8 +16,10 @@
 |---|---|---|
 | G1 | `OrderDetail` 的 `actions` 不再以 `batch.stage !== 'running'` 当门（出纸位置入口在逐张引导中仍在） | 改回 `previewTarget && batch.stage !== 'running' ?` ⇒ 红 |
 | G2 | 出纸位置跟「当前这一张」走：`stationTarget` 取 `batch.current`、选择器绑定 `printDest`、打印时 `media = printMediaOf(target)` | 把 `value={printDest}` 改回系统打印 / 去掉 `stationTarget` ⇒ 红 |
-| G3 | 打印站任务 dispatched / 自动开印成功才 `batch.markFired()`（picker 不再有 onSent/发送按钮） | 去掉 `if (ok && !cancelled) batch.markFired()` 或去掉 `job?.status === 'dispatched'` ⇒ 红 |
+| G3 | 打印站任务 dispatched / 自动开印成功才 `batch.markFired()` 且**随即 `batch.next()` 自动进下一张**（picker 不再有 onSent/发送按钮） | 去掉 markFired+next 或去掉 `job?.status === 'dispatched'` ⇒ 红 |
 | G4 | 打印站打印页的 `SalesDoc` 收任务纸型 `media={media}` | 去掉 `media={media}` ⇒ 红 |
+| G5 | 联合打印整批用上一次默认：`printDoc(..., { preferLastUsed: true })` + `readStoredDestination(..., batch.stage === 'running')` + 选择时 `saveLastPrintDestination`（#10239） | 去掉 `preferLastUsed` / 去掉全局记忆落盘 ⇒ 红 |
+| G6 | 联合打印界面不再有手点「下一张」按钮（`print-batch-next` / `batch.next`）（#10239） | 把 `print-batch-next` 摆回去 ⇒ 红 |
 
 ⚠️ 判据按**去注释后的代码**判定（注释里会写出反例，不能按原文判）。
 """
@@ -26,6 +31,7 @@ from unit_ci_workflows._source_parsing import java_code
 
 ORDER_PAGE = "frontend/admin-web/src/app/(dashboard)/orders/[id]/OrderDetail.tsx"
 PICKER = "frontend/admin-web/src/components/orders/PrintStationPicker.tsx"
+PREVIEW = "frontend/admin-web/src/components/orders/PrintDocPreview.tsx"
 PRINT_PAGE = "frontend/admin-web/src/app/print/[token]/page.tsx"
 
 
@@ -56,10 +62,23 @@ def _order_problems(code: str) -> list[str]:
         problems.append("打印时 mediaId 没跟当前单据 / 纸型选择走")
     if "if (job?.status === 'dispatched')" not in code:
         problems.append("打印站任务下发成功分支缺失（未 dispatched 不得当作已出纸）")
-    if "if (ok && !cancelled) batch.markFired()" not in code:
-        problems.append("自动开印成功后没有把当前这一张记为已出纸（`batch.markFired()`）")
-    if "if (ok) batch.markFired()" not in code:
-        problems.append("「打印这一张」成功后没有把当前这一张记为已出纸（`batch.markFired()`）")
+    if not re.search(
+        r"if \(ok && !cancelled\) \{\s*batch\.markFired\(\)\s*batch\.next\(\)", code
+    ):
+        problems.append(
+            "自动开印成功后没有把当前这一张记为已出纸并自动进下一张（`batch.markFired()` + `batch.next()`，issue #10239）"
+        )
+    if not re.search(r"if \(ok\) \{\s*batch\.markFired\(\)\s*batch\.next\(\)", code):
+        problems.append(
+            "「打印这一张」重试成功后没有自动进下一张（`batch.markFired()` + `batch.next()`，issue #10239）"
+        )
+    if "printDoc(autoPrintTarget, { preferLastUsed: true })" not in code:
+        problems.append("联合打印没有整批统一用「上一次默认打印机」（缺 preferLastUsed；issue #10239）")
+    if "readStoredDestination(stationTarget, stationMedia, batch.stage === 'running')" not in code:
+        problems.append("出纸位置解析没有在联合打印中切到「上一次默认打印机」（issue #10239）")
+    change_block = re.search(r"const changePrintDest = useCallback\([\s\S]*?\n  \)", code)
+    if not change_block or "saveLastPrintDestination(dest)" not in change_block.group(0):
+        problems.append("选中的出纸位置没有记为全局「上一次默认打印机」（issue #10239）")
     return problems
 
 
@@ -76,6 +95,12 @@ def _picker_problems(code: str) -> list[str]:
     return problems
 
 
+def _preview_problems(code: str) -> list[str]:
+    if "print-batch-next" in code or "batch.next" in code:
+        return ["联合打印界面还存在需要手点的「下一张」（issue #10239 已改为自动连续出纸）"]
+    return []
+
+
 def _print_page_problems(code: str) -> list[str]:
     # issue #10183：SalesDoc 多收了 processingOrder prop ⇒ 用「含 media={media}」的形态判，
     # 不要求它以 ` />` 收尾（否则每加一个 prop 都要改锚点）。
@@ -86,7 +111,7 @@ def _print_page_problems(code: str) -> list[str]:
 
 def test_g1_g3_order_page_keeps_print_station_in_joint_print_and_marks_fired():
     problems = _order_problems(java_code(_read(ORDER_PAGE)))
-    assert problems == [], "联合打印 × 出纸位置接线不合格（issue #10157）：\n  " + "\n  ".join(problems)
+    assert problems == [], "联合打印 × 出纸位置接线不合格（issue #10239）：\n  " + "\n  ".join(problems)
 
 
 def test_g3_picker_is_a_pure_selector_without_send_button():
@@ -99,14 +124,21 @@ def test_g4_print_page_sales_doc_receives_task_media():
     assert problems == [], "打印站打印页纸型不合格（issue #9971）：\n  " + "\n  ".join(problems)
 
 
+def test_g6_joint_print_ui_has_no_manual_next_button():
+    problems = _preview_problems(java_code(_read(PREVIEW)))
+    assert problems == [], "联合打印界面不合格（issue #10239）：\n  " + "\n  ".join(problems)
+
+
 def test_discriminating_power():
     """注入式红证（内存变异，不写盘）：每组坏形态都必须判红，原文不红。"""
     order = java_code(_read(ORDER_PAGE))
     picker = java_code(_read(PICKER))
+    preview = java_code(_read(PREVIEW))
     page = java_code(_read(PRINT_PAGE))
 
     assert _order_problems(order) == []
     assert _picker_problems(picker) == []
+    assert _preview_problems(preview) == []
     assert _print_page_problems(page) == []
 
     # G1 红证：把 actions 的门改回 batch.stage !== 'running' ⇒ 红
@@ -123,20 +155,35 @@ def test_discriminating_power():
     assert wrong_dest != order, "G2 注入未生效（锚点漂移）"
     assert _order_problems(wrong_dest), "出纸位置不跟当前单据走却没判红 ⇒ G2 是空判据"
 
-    # G3 红证：自动开印成功不记为已出纸 ⇒ 红
-    no_fired = order.replace("if (ok && !cancelled) batch.markFired()", "if (ok) void 0", 1)
-    assert no_fired != order, "G3 注入未生效（锚点漂移）"
-    assert _order_problems(no_fired), "下发成功不记已出纸却没判红 ⇒ G3 是空判据"
+    # G3 红证：自动开印成功后不自动进下一张 ⇒ 红（issue #10239）
+    no_next = order.replace("batch.markFired()\n        batch.next()", "batch.markFired()", 1)
+    assert no_next != order, "G3 注入未生效（markFired+next 锚点漂移）"
+    assert _order_problems(no_next), "自动出纸成功后不推进下一张却没判红 ⇒ G3 是空判据"
 
     # G3 红证：打印站下发成功分支缺失 ⇒ 红
     no_dispatch = order.replace("if (job?.status === 'dispatched')", "if (job)", 1)
     assert no_dispatch != order, "G3 注入未生效（dispatched 锚点漂移）"
     assert _order_problems(no_dispatch), "未 dispatched 也当已出纸却没判红 ⇒ G3 是空判据"
 
+    # G5 红证：联合打印不再用「上一次默认打印机」⇒ 红
+    no_last = order.replace("printDoc(autoPrintTarget, { preferLastUsed: true })", "printDoc(autoPrintTarget)", 1)
+    assert no_last != order, "G5 注入未生效（preferLastUsed 锚点漂移）"
+    assert _order_problems(no_last), "联合打印不套上一次默认却没判红 ⇒ G5 是空判据"
+
+    # G5 红证：选中打印机不落全局记忆 ⇒ 红
+    no_save_last = order.replace("      saveLastPrintDestination(dest)\n", "", 1)
+    assert no_save_last != order, "G5 注入未生效（saveLastPrintDestination 锚点漂移）"
+    assert _order_problems(no_save_last), "选中打印机不记全局默认却没判红 ⇒ G5 是空判据"
+
     # picker 红证：去掉 onChange 回传 ⇒ 红
     no_change = picker.replace("onChange: (dest: PrintDestination) => void", "onChangeX: (dest: PrintDestination) => void", 1)
     assert no_change != picker, "picker 注入未生效（锚点漂移）"
     assert _picker_problems(no_change), "选择器不回传出纸位置却没判红 ⇒ 选择器判据是空判据"
+
+    # G6 红证：把「下一张」按钮摆回去 ⇒ 红
+    preview_with_next = preview + "\nconst fake = 'print-batch-next'\n"
+    assert "print-batch-next" not in preview
+    assert _preview_problems(preview_with_next), "联合打印界面有手点下一张却没判红 ⇒ G6 是空判据"
 
     # G4 红证：打印页 SalesDoc 不传 media ⇒ 红
     no_media = page.replace(" shipments={shipments} media={media}", " shipments={shipments}", 1)
