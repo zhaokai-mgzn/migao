@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// case_ids: UI-107
+// case_ids: UI-107, UI-185
 /**
  * `PageHeader` 原语判据（issue #7007）。
  *
@@ -77,21 +77,31 @@ describe('PageHeader —— 页面头共享原语（issue #7007）', () => {
     expect(screen.getByRole('button', { name: '新增员工' })).toBeTruthy()
     unmount()
 
-    // 红证：去掉 `actions &&` 的条件 ⇒ 会留下一个空的 flex 容器，把标题的可用宽度挤掉。
+    // 2026-12-20 起标题只保留 sr-only 语义：无 actions 时整块不占位（只有一个 sr-only 容器，没有空 flex 壳）。
     const { container } = render(h(PageHeader, { title: '员工管理' }))
-    // 只有外层那一个 div（`flex items-start justify-between gap-4`）+ 标题容器
-    expect(container.querySelectorAll('div')).toHaveLength(2)
+    const divs = container.querySelectorAll('div')
+    expect(divs).toHaveLength(1)
+    expect(divs[0].className).toContain('sr-only')
   })
 
-  it('动作区与标题的纵向对齐用 items-start —— 有无副标题时按钮不上下跳', () => {
-    // 口径：`items-start`（标题行高对齐）而不是 `items-center`（居中）——
-    // 居中会让「有副标题」时按钮下沉、「无副标题」时上跳，同一批页面里按钮位置不一致。
-    // ⚠️ 如实登记：这条**只钉类名**；真实几何（两态下按钮 y 坐标是否一致）jsdom 量不到，
-    //    由 `migao-dev-flow` §15.7 的真浏览器读图覆盖（本包 ACCEPTANCE.md 的 12-employees 等）。
-    const { container } = render(h(PageHeader, { title: '发货单' }))
+  it('标题/副标题只保留 sr-only 语义；有动作区时只留一行右对齐动作区', () => {
+    // 2026-12-20 用户裁定：页面标题块浪费空间，移除视觉标题（顶栏面包屑已显示页面名）。
+    // 红证：把标题容器改回可见（去掉 sr-only）⇒ 这里当场红。
+    const { container } = render(h(PageHeader, { title: '发货单', subtitle: '管理发货单' }))
     const root = container.firstElementChild as HTMLElement
-    expect(root.className).toContain('items-start')
-    expect(root.className).toContain('justify-between')
+    expect(root.className).toContain('sr-only')
+    expect(root.querySelector('h1')?.textContent).toBe('发货单')
+    expect(root.querySelector('p')?.textContent).toBe('管理发货单')
+
+    const { container: withActions } = render(
+      h(PageHeader, { title: '员工管理', actions: h('button', { type: 'button' }, '新增员工') }),
+    )
+    const actionRoot = withActions.firstElementChild as HTMLElement
+    expect(actionRoot.className).toContain('justify-end')
+    expect(actionRoot.className).toContain('items-center')
+    // 标题仍在 DOM（sr-only），只是视觉上不占位
+    expect(actionRoot.querySelector('div.sr-only h1')?.textContent).toBe('员工管理')
+    expect(screen.getByRole('button', { name: '新增员工' })).toBeTruthy()
   })
 
   it('原语不吃权限码：`canWrite` 类门留在调用方（结构上没有回显权限码的入口）', () => {

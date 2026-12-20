@@ -374,6 +374,14 @@ describe('WorkerHomePage 工人首页（issue #6467 判据 2）', () => {
     expect((await screen.findByTestId('worker-home-badge-rework')).textContent).toBe('3')
   })
 
+  it('待出库列表被服务端截断 ⇒ 不显示偏小的精确数字（issue #10317）', async () => {
+    mockPages.mockResolvedValue({ pages: ['report', 'to_ship'], unread: false, unauthorized: false })
+    mockShipmentOrders.mockResolvedValue({ success: true, data: { items: [{}, {}], scan: { truncated: true } }, message: '' })
+    await renderLoggedIn()
+    await act(async () => {})
+    expect(screen.queryByTestId('worker-home-badge-to-ship')).toBeNull()
+  })
+
   it('🔴 从待出库单页返回首页（useDidShow）⇒ 重读待处理数，出库完成后红点随列表更新（issue #10289）', async () => {
     let onShow: (() => void) | null = null
     ;(useDidShow as jest.Mock).mockImplementation((cb: () => void) => {

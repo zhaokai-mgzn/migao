@@ -12,44 +12,34 @@ interface PageHeaderProps {
 }
 
 /**
- * 页面头（标题 + 可选副标题 + 右侧动作区）。
+ * 页面头（issue #7007；2026-12-20 用户裁定「每个页面都有个页面标题浪费了很多空间，
+ * 应该移除这种设计，把空间省出来」）。
  *
- * ## 为什么要有这个原语（issue #7007）
+ * 顶栏面包屑已经显示当前页面名（`components/layout/Header.tsx` 的 `h1`）⇒ 这里**不再视觉渲染**
+ * 标题/副标题，只保留 `sr-only` 语义（读屏大纲与页面单测仍可查到），把垂直空间让给列表。
+ * 有动作区时只渲染一行右对齐的动作区；没有动作区时整块不占位（`sr-only` 是绝对定位，不参与 flex 间距）。
  *
- * 用户 2026-10-16 反馈「只有订单管理的设计精美」。诊断到的可归因差异之一：全仓**没有**页面头共享件，
- * **26 处 `h1` 手写**，长出三种形态 ——
- *
- * - 标题 + 右侧主按钮同一行（`flex items-center justify-between`）：订单 / 知识库 / 发货；
- * - 只有标题、主按钮掉到下面的工具栏行：商品 / 入库单 —— 同一屏里「新增」的位置换了地方；
- * - 字重两支：`font-bold`（分类）vs `font-semibold`（其余 25 处）。
- *
- * 而字号更根本：**26 处全写 `text-xl`（20px）**，而 `frontend/admin-web/src/lib/design-tokens.ts` 的
- * `TYPE_SCALE` **规定 `text-2xl`（24px）才是「页面标题（h1）」，`text-xl` 是「区块标题（h2）」**
- * ⇒ 页面标题与页内区块标题**同档**，层级读不出来。这正是「不够精美」最结构性的一处：
- * 不是缺装饰，是**视觉层级没有建立**。
- *
- * ## 用到哪些 token（真值源 = design-tokens.ts / tailwind.config.ts，不在这里复制值）
- *
- * - 标题：`text-2xl`（24px / 行高 36px / 600）= `TYPE_SCALE` 的 h1 档；色 `text-neutral-900`
- * - 副标题：`text-sm` `text-neutral-500`
- * - 动作区纵向对齐到标题**基线附近**（`items-start` + 标题行高对齐），避免动作按钮在有无副标题时上下跳
- *
- * ## 边界（照实登记，§19.1）
- *
- * - 原语**不吃权限码**：`canWrite ? <Button/> : null` 留在调用方（与 `AccessDenied` 同族口径 ——
- *   原语结构上就没有回显权限码的入口）；
+ * 边界（照实登记，§19.1）：
+ * - 原语**不吃权限码**：`canWrite ? <Button/> : null` 留在调用方（与 `AccessDenied` 同族口径）；
  * - 它不决定「这一页该不该有副标题」；副标题的文案口径见
- *   `docs/design/user-facing-copy-standard.md` 与 `frontend/admin-web/tests/unit/user-copy-jargon-guard.test.ts`；
+ *   `docs/design/user-facing-copy-standard.md` 与
+ *   `frontend/admin-web/tests/unit/user-copy-jargon-guard.test.ts`；
  * - 纯展示、无状态 ⇒ 非 `'use client'`。
  */
 export default function PageHeader({ title, subtitle, actions, className }: PageHeaderProps) {
+  const heading = (
+    <>
+      <h1 className="text-2xl font-semibold text-neutral-900">{title}</h1>
+      {subtitle && <p className="mt-1 text-sm text-neutral-500">{subtitle}</p>}
+    </>
+  )
+  if (!actions) {
+    return <div className={cn('sr-only', className)}>{heading}</div>
+  }
   return (
-    <div className={cn('flex items-start justify-between gap-4', className)}>
-      <div className="min-w-0">
-        <h1 className="text-2xl font-semibold text-neutral-900">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-neutral-500">{subtitle}</p>}
-      </div>
-      {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+    <div className={cn('flex items-center justify-end gap-4', className)}>
+      <div className="sr-only">{heading}</div>
+      <div className="flex shrink-0 items-center gap-2">{actions}</div>
     </div>
   )
 }

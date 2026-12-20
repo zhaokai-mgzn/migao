@@ -31,7 +31,7 @@
 .shipment-choice {
   flex: 1 1 0;
   min-width: 140px;
-  min-height: 80px;
+  min-height: 88px;
   margin: 0 12px 12px 0;
   padding: 0 16px;
   box-sizing: border-box;
@@ -40,7 +40,7 @@
   background: $bg-primary;
   color: $text-primary;
   @include font-size-scaled(28);
-  line-height: 80px;
+  line-height: 88px;
   text-align: center;
 
   &--active {

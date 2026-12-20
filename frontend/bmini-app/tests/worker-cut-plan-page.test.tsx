@@ -167,6 +167,17 @@ describe('① 旧码 ⇒ 先选套再选部位，绝不默认取第 1 套', () =
   })
 })
 
+describe('ready 后可继续扫下一件（issue #10317）', () => {
+  test('点「再扫一个」回到扫码入口', async () => {
+    mockResolve.mockResolvedValue({ success: true, data: READY })
+    await mountLoggedIn()
+    await scanByManual('JG-001')
+    await screen.findByTestId('worker-cut-plan-card')
+    fireEvent.click(screen.getByTestId('worker-cut-plan-rescan'))
+    expect(await screen.findByTestId('worker-cut-plan-scan')).toBeTruthy()
+  })
+})
+
 describe('② 裁片逐条搬：裁多长 × 几片 / 用料 / 批次', () => {
   test('新码 ⇒ 直接出这一套的裁片行', async () => {
     mockResolve.mockResolvedValue({ success: true, data: READY })
