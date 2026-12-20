@@ -260,6 +260,92 @@ export async function returnKfSessionToAi(sessionId: string): Promise<SeatAction
   }
 }
 
+/** 工作台「顾客档案」（issue #9760）：stage new（没档案）/ old（已绑定）。 */
+export interface AgentSessionCustomerView {
+  customerId?: string | null
+  name?: string | null
+  phone?: string | null
+  stage?: string | null
+  totalOrders?: number | null
+  ownerName?: string | null
+}
+
+/** 可关联的已有客户候选。 */
+export interface KfCustomerCandidate {
+  customerId?: string | null
+  id?: string | null
+  name?: string | null
+  phone?: string | null
+}
+
+/** 读这条会话的顾客档案（端点与 PC 同一个：`GET /api/admin/agent-sessions/{id}/customer`）。 */
+export async function getSessionCustomer(sessionId: string): Promise<AgentSessionCustomerView | null> {
+  try {
+    const res = await get<ApiResponse<AgentSessionCustomerView>>(
+      `/api/admin/agent-sessions/${encodeURIComponent(sessionId)}/customer`,
+      { baseURL: API_BASE_URL },
+    )
+    return res?.success && res.data ? res.data : null
+  } catch (e) {
+    console.error('读取顾客档案失败:', e)
+    return null
+  }
+}
+
+/** 关联已有顾客的候选（手机号精确 / 姓名或手机号模糊；必须人工确认）。 */
+export async function listSessionCustomerCandidates(
+  sessionId: string,
+  keyword: string,
+): Promise<KfCustomerCandidate[]> {
+  try {
+    const res = await get<ApiResponse<KfCustomerCandidate[]>>(
+      `/api/admin/agent-sessions/${encodeURIComponent(sessionId)}/customer/candidates`,
+      { baseURL: API_BASE_URL, params: { keyword } },
+    )
+    return res?.success && res.data ? res.data : []
+  } catch (e) {
+    console.error('搜索顾客候选失败:', e)
+    return []
+  }
+}
+
+/** 关联已有客户档案（写）。 */
+export async function bindSessionCustomer(sessionId: string, customerId: string): Promise<SeatActionResult> {
+  const fallback = '关联顾客失败，请重试'
+  try {
+    const res = await post<ApiResponse<AgentSessionCustomerView>>(
+      `/api/admin/agent-sessions/${encodeURIComponent(sessionId)}/customer/bind`,
+      { customerId },
+      { baseURL: API_BASE_URL },
+    )
+    if (!res?.success) return { ok: false, message: res?.error?.message || fallback }
+    return { ok: true }
+  } catch (e) {
+    console.error('关联顾客失败:', e)
+    return { ok: false, message: serverMessageOf(e, fallback) }
+  }
+}
+
+/** 新建客户档案并绑定（新客户的唯一入口，写）。 */
+export async function createSessionCustomer(
+  sessionId: string,
+  payload: { name: string; phone?: string },
+): Promise<SeatActionResult> {
+  const fallback = '新建顾客档案失败，请重试'
+  try {
+    const res = await post<ApiResponse<AgentSessionCustomerView>>(
+      `/api/admin/agent-sessions/${encodeURIComponent(sessionId)}/customer/create`,
+      payload,
+      { baseURL: API_BASE_URL },
+    )
+    if (!res?.success) return { ok: false, message: res?.error?.message || fallback }
+    return { ok: true }
+  } catch (e) {
+    console.error('新建顾客档案失败:', e)
+    return { ok: false, message: serverMessageOf(e, fallback) }
+  }
+}
+
 export async function assignAgentSession(id: string): Promise<SeatActionResult> {
   const fallback = '接管失败，可能已被其他客服接管'
   try {
