@@ -51,6 +51,20 @@ const SEARCH_CONTROL =
   'focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 ' +
   'placeholder:text-neutral-400'
 
+/**
+ * 筛选区收起时的一行摘要（issue #10218）：只读**已提交**的搜索条件，不读输入草稿
+ * （还没点「查询」的草稿写进摘要会骗人，与订单页 `summarizeSearch` 同口径）。
+ */
+function summarizeSearch(search: { keyword: string; status: AfterSalesStatus | '' }): string {
+  const parts: string[] = []
+  if (search.keyword) parts.push(`关键词：${search.keyword}`)
+  if (search.status) {
+    const label = statusTabs.find((tab) => tab.key === search.status)?.label
+    parts.push(`状态：${label || search.status}`)
+  }
+  return parts.join(' · ')
+}
+
 export default function AfterSalesPage() {
   const router = useRouter()
   const [tickets, setTickets] = useState<AfterSalesTicket[]>([])
@@ -274,11 +288,12 @@ export default function AfterSalesPage() {
 
 
   return (
-    <div className="p-6 space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4">
       {/* 页面标题 */}
       <PageHeader
         title="售后管理"
         subtitle="管理客户售后工单：退货、换货、维修等"
+        className="shrink-0"
         actions={
           <Button onClick={() => setCreateModalOpen(true)}>
             <Plus className="w-4 h-4 mr-1.5" />
@@ -289,15 +304,15 @@ export default function AfterSalesPage() {
 
       {/* 工单列表：Tab 栏 / 筛选栏 / 表格 / 分页脚原为**连成一体的整宽卡片**（Tab 圆上角、
           表格圆下角）⇒ 用 `padded={false}` 保持内部版式与边到边结构不变（issue #7007）。 */}
-      <PageCard padded={false}>
+      <PageCard padded={false} className="flex min-h-0 flex-1 flex-col">
       {/* 状态 Tab 栏 */}
-      <div className="flex items-center gap-0 bg-white border border-neutral-200 rounded-t-lg overflow-x-auto">
+      <div className="flex shrink-0 items-center gap-0 overflow-x-auto rounded-t-lg border border-neutral-200 bg-white">
         {statusTabs.map((tab) => (
           <button
             key={tab.key}
             onClick={() => handleTabChange(tab.key as AfterSalesStatus | '')}
             className={cn(
-              'relative px-4 py-3 text-sm font-medium whitespace-nowrap transition-colors border-b-2',
+              'relative px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors border-b-2',
               searchParams.status === tab.key
                 ? 'text-primary-600 border-primary-600 bg-primary-50/50'
                 : 'text-neutral-500 border-transparent hover:text-neutral-700 hover:bg-neutral-50'
@@ -308,15 +323,19 @@ export default function AfterSalesPage() {
         ))}
       </div>
 
-      {/* 搜索筛选栏 */}
+      {/* 搜索筛选栏（issue #10218）：默认收起，把 1440×700 首屏的高度留给数据区；
+          收起态只读已提交筛选。`?overdue=1` 下钻时保持常开，保住 #5792 的「可见指示 + 一键清除」。 */}
       <SearchPanel
         fields={searchPanelFields}
         onSearch={handleSearch}
         onReset={handleReset}
         loading={loading}
+        collapsible={!overdueOnly}
+        summary={summarizeSearch(searchParams)}
+        className="shrink-0"
       />
       {/* 数据表格 */}
-      <div className="bg-white rounded-b-lg border border-t-0 border-neutral-200">
+      <div className="flex min-h-0 flex-1 flex-col rounded-b-lg border border-t-0 border-neutral-200 bg-white">
         {/* 失败态 ≠ 空态（issue #6703）：说清「不是没有工单，是没读到」+ 真重发出口 */}
         {loadError && (
           <div className="p-4 pb-0">
@@ -333,21 +352,26 @@ export default function AfterSalesPage() {
             🔴 只在**首次加载**（列表为空）出骨架：建单 / 查询会触发刷新，刷新时已有读数 ⇒
             表格照旧在场（同 `quality-inspections` 的 `recordsLoading && pagedRecords.length === 0` 口径）。 */}
         {loading && tickets.length === 0 ? (
-          <TableSkeleton rows={pageSize} columns={9} />
+          <div className="min-h-0 flex-1 overflow-auto">
+            <TableSkeleton rows={pageSize} columns={9} />
+          </div>
         ) : (
-        <div className="overflow-x-auto">
+        <div
+          data-testid="after-sales-table-scroll"
+          className="min-h-0 flex-1 overflow-auto"
+        >
           <table className="w-full">
             <thead>
               <tr className="border-b border-neutral-200 bg-neutral-50/50">
-                <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">工单号</th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">关联订单</th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">客户</th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">售后类型</th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">状态</th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">优先级</th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">创建时间</th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">更新时间</th>
-                <th className="text-left px-4 py-3 text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">操作</th>
+                <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">工单号</th>
+                <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">关联订单</th>
+                <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">客户</th>
+                <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">售后类型</th>
+                <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">状态</th>
+                <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">优先级</th>
+                <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">创建时间</th>
+                <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">更新时间</th>
+                <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider whitespace-nowrap">操作</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100">
@@ -375,27 +399,27 @@ export default function AfterSalesPage() {
                     className="hover:bg-neutral-50/50 cursor-pointer transition-colors"
                     onClick={() => router.push(`/after-sales/${ticket.id}`)}
                   >
-                    <td className="px-4 py-3">
-                      <span className="font-mono text-sm text-neutral-900">{ticket.ticketNo}</span>
+                    <td className="px-3 py-2">
+                      <span className="whitespace-nowrap font-mono text-sm text-neutral-900">{ticket.ticketNo}</span>
                     </td>
-                    <td className="px-4 py-3">
-                      <span className="font-mono text-sm text-neutral-600">{ticket.orderNo || '-'}</span>
+                    <td className="px-3 py-2">
+                      <span className="whitespace-nowrap font-mono text-sm text-neutral-600">{ticket.orderNo || '-'}</span>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-2">
                       <span className="text-sm text-neutral-900">{ticket.customerName || '-'}</span>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-2">
                       <Badge variant={getTypeVariant(ticket.ticketType)}>
                         {AfterSalesTypeLabels[ticket.ticketType] || ticket.ticketType}
                       </Badge>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-2">
                       {(() => {
                         const chip = afterSalesStatusChipFor(ticket.status)
                         return <StatusBadge label={chip.label} color={chipToneClasses[chip.tone]} />
                       })()}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-2">
                       {ticket.priority ? (
                         <Badge variant={ticket.priority === 'critical' ? 'error' : ticket.priority === 'urgent' ? 'warning' : 'default'}>
                           {AfterSalesPriorityLabels[ticket.priority]}
@@ -404,13 +428,13 @@ export default function AfterSalesPage() {
                         <span className="text-sm text-neutral-400">-</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-sm text-neutral-500">
+                    <td className="px-3 py-2 text-sm text-neutral-500">
                       <DateTimeCell value={ticket.createdAt} />
                     </td>
-                    <td className="px-4 py-3 text-sm text-neutral-500">
+                    <td className="px-3 py-2 text-sm text-neutral-500">
                       <DateTimeCell value={ticket.updatedAt} />
                     </td>
-                    <td className="px-4 py-3 text-left">
+                    <td className="whitespace-nowrap px-3 py-2 text-left">
                       {/* 行内动作 = 共享原语（issue #7082）：本处改前是**手抄的一份 class 串**
                           （`text-primary-600 … transition-colors text-sm`）⇒ 第二份会漂的口径。
                           外观逐字不变：原语的 token 串 + `size="sm"`（= 原 `text-sm`）；
