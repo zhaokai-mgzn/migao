@@ -78,7 +78,7 @@ import {
 } from '../src/services/workerShipmentService'
 import { uploadInboundPhotoSmart } from '../src/services/workerInboundService'
 import { scanResolve } from '../src/services/productionService'
-import { SHIPMENT_PAGE_ROUTE, WORKER_TAB_LOGIN_ROUTE } from '../src/utils/inbound/gaps'
+import { SHIPMENT_PAGE_ROUTE, WORKER_LOGIN_ROUTE } from '../src/utils/inbound/gaps'
 import { clearWorkerSession, setWorkerSessionId } from '../src/utils/workerSession'
 
 /** 后端 `ImageRecognitionClient.ImageRecognitionResult` 的形状（`target_type=shipment`） */
@@ -168,7 +168,7 @@ describe('拍照发货页：身份分流（issue #6761 判据 P1）', () => {
     expect(screen.queryByTestId('shipment-submit')).toBeNull()
 
     fireEvent.click(screen.getByTestId('shipment-go-worker-login'))
-    expect(Taro.navigateTo).toHaveBeenCalledWith({ url: WORKER_TAB_LOGIN_ROUTE })
+    expect(Taro.navigateTo).toHaveBeenCalledWith({ url: WORKER_LOGIN_ROUTE })
   })
 
   it('有工人 session ⇒ 渲染拍照入口（本页是工人写面）', () => {
@@ -239,6 +239,14 @@ describe('拍照发货页：生成发货单（判据 P5）', () => {
     fireEvent.click(screen.getByTestId('shipment-unit-米'))
     fireEvent.input(screen.getByTestId('shipment-tracking'), { target: { value: 'SF123456' } })
   }
+
+  it('P5 summary 的订单状态显示中文，不回显英文 shipped（issue #10317）', async () => {
+    await reachShipReady()
+    fireEvent.click(screen.getByTestId('shipment-submit'))
+    const summary = await screen.findByTestId('shipment-summary')
+    expect(summary.textContent).toContain('已发货')
+    expect(summary.textContent).not.toContain('shipped')
+  })
 
   it('P5 发货请求 = 运单号 + 实发明细 + 照片引用 + 识别留痕（识别本身不落库）', async () => {
     await reachShipReady()
@@ -373,7 +381,7 @@ describe('拍照发货页：实发读面说人话（判据 P6）', () => {
     await reachSummary()
 
     expect(screen.queryByTestId('shipment-totals')).toBeNull()
-    expect(screen.getByTestId('shipment-summary').textContent).toContain('shipped')
+    expect(screen.getByTestId('shipment-summary').textContent).toContain('已发货')
   })
 })
 

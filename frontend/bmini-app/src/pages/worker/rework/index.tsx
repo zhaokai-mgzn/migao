@@ -27,7 +27,7 @@
  * 直接打开本页照旧可用，服务端仍按同一套页面集准入（403 由本页呈现）。
  */
 import { useCallback, useEffect, useState } from 'react'
-import Taro from '@tarojs/taro'
+import Taro, { useDidShow } from '@tarojs/taro'
 import { Button, Text, View } from '@tarojs/components'
 import { fetchCurrentWorker } from '../../../services/workerService'
 import {
@@ -36,10 +36,13 @@ import {
   type WorkerReworkOrder,
   type WorkerReworkOrdersPage,
 } from '../../../services/workerReworkService'
-import { WORKER_TAB_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
+import { WORKER_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
 import { clearWorkerSession, hasWorkerSession, type CurrentWorker } from '../../../utils/workerSession'
 import { useFontScale } from '../../../hooks/useFontScale'
 import { fontScaleClass } from '../../../utils/fontScale'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
+
+const useDidShowSafe = typeof useDidShow === 'function' ? useDidShow : (_cb: () => void) => {}
 import './index.scss'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
 import { WorkerScanBar } from '../../../components/WorkerScanBar'
@@ -153,6 +156,7 @@ function ReworkRow({ order, index }: { order: WorkerReworkOrder; index: number }
 
 export default function WorkerReworkPage() {
   const fontScale = useFontScale()
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [worker, setWorker] = useState<CurrentWorker | null>(null)
   const [phase, setPhase] = useState<ReworkPhase>(workerReady ? 'loading' : 'unauthorized')
@@ -192,6 +196,11 @@ export default function WorkerReworkPage() {
     void load()
   }, [load])
 
+  // 从其它页面发货 / 报工 / 报返工后返回本页时重读（weapp 页面栈不重挂）。
+  useDidShowSafe(useCallback(() => {
+    if (workerReady) void load()
+  }, [workerReady, load]))
+
   useEffect(() => {
     if (!workerReady) return
     // 页头「当前工人」取自服务端（与工作台同源）；读不到不阻塞列表
@@ -201,7 +210,7 @@ export default function WorkerReworkPage() {
   }, [workerReady])
 
   const goWorkerLogin = useCallback(() => {
-    Taro.navigateTo({ url: WORKER_TAB_LOGIN_ROUTE })
+    Taro.navigateTo({ url: WORKER_LOGIN_ROUTE })
   }, [])
 
   const orders = page?.orders ?? []

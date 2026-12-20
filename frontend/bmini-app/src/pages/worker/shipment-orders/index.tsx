@@ -32,14 +32,17 @@
  * - 列表没有关键词筛选 / 分页：服务端按最新在前截断并回 `scan.truncated`，本页只负责把它说出来。
  */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import Taro from '@tarojs/taro'
+import Taro, { useDidShow } from '@tarojs/taro'
 import { Button, Text, View } from '@tarojs/components'
 import { fetchCurrentWorker } from '../../../services/workerService'
 import { completeOutboundOrder, listReadyShipmentOrders } from '../../../services/workerShipmentOrdersService'
 import { newShipmentRequestId } from '../../../services/workerShipmentService'
 import { confirmActionResult } from '../../../utils/adminConfirm'
-import { SHIPMENT_ORDERS_WORKER_LOGIN_REQUIRED, WORKER_TAB_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
+import { SHIPMENT_ORDERS_WORKER_LOGIN_REQUIRED, WORKER_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
 import { clearWorkerSession, hasWorkerSession, type CurrentWorker } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
+
+const useDidShowSafe = typeof useDidShow === 'function' ? useDidShow : (_cb: () => void) => {}
 import type {
   ReadyShipmentFinishedCurtain,
   ReadyShipmentOrder,
@@ -259,6 +262,7 @@ function LabelPreview({
 export default function WorkerShipmentOrdersPage() {
   const fontScale = useFontScale()
   /** 本机有没有工人身份（本地判据，只决定「去读」还是「先引导登录」） */
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [worker, setWorker] = useState<CurrentWorker | null>(null)
   const [phase, setPhase] = useState<ShipmentOrdersPhase>(workerReady ? 'loading' : 'unauthorized')
@@ -303,6 +307,11 @@ export default function WorkerShipmentOrdersPage() {
     void load()
   }, [load])
 
+  // 从其它页面发货 / 报工 / 报返工后返回本页时重读（weapp 页面栈不重挂）。
+  useDidShowSafe(useCallback(() => {
+    if (workerReady) void load()
+  }, [workerReady, load]))
+
   useEffect(() => {
     if (!workerReady) return
     // 页头「当前工人」取自服务端（与工作台同源）；读不到不阻塞列表（列表才是本页的正事）
@@ -312,7 +321,7 @@ export default function WorkerShipmentOrdersPage() {
   }, [workerReady])
 
   const goWorkerLogin = useCallback(() => {
-    Taro.navigateTo({ url: WORKER_TAB_LOGIN_ROUTE })
+    Taro.navigateTo({ url: WORKER_LOGIN_ROUTE })
   }, [])
 
   /** 打印能力（动手前就说清本机能不能打）。 */
