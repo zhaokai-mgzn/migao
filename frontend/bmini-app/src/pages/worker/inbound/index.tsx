@@ -696,6 +696,9 @@ export default function WorkerInboundPage() {
             >
               <Text>{submitting ? '提交中…' : '提交过账'}</Text>
             </View>
+            <View className='admin-action' data-testid='inbound-retake' onClick={startNextInbound}>
+              <Text>重新拍照</Text>
+            </View>
           </View>
         )}
 

@@ -1492,7 +1492,7 @@ function mainView(state) {
         ? ''
         : boundNames.length > 0
           ? `<p class="wh5-sub" id="wh5-no-operation">你的工序是「${esc(boundNames.join(' / '))}」：本件${v.worker_operation_state === 'done' ? '的这道已经做完' : '没有这道工序'}，不用报工。</p>`
-          : '<p class="wh5-sub" id="wh5-no-operation">没有待做工序（工序未确定 ⇒ 不得记账）</p>'}
+          : '<p class="wh5-sub" id="wh5-no-operation">这道工序还没确定，先找车间主管确认由谁做（现在不会记账）。</p>'}
     ${workerOperationLine(v)}
     ${qualityBlock(state, v)}
     ${reworkBlock(state, v)}

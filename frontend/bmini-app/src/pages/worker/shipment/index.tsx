@@ -264,6 +264,27 @@ export default function WorkerShipmentPage() {
     }
   }, [orderId, draft, trackingNo, company, logisticsType, photoUrls, recognition])
 
+
+  /** 识别后重新拍照（issue #10315）：清掉这一轮识别结果，回到拍照步；不退出页面。 */
+  const retakeShipmentPhotos = () => {
+    if (busy) return
+    setPhase('photo')
+    setPhotos([])
+    setPhotoUrls([])
+    setRecognition(null)
+    setDraft(null)
+    setOrderId('')
+    setLocatedOrder(null)
+    setTrackingNo('')
+    setCompany('')
+    setLogisticsType('express')
+    setView(null)
+    setError('')
+    setSubmitError('')
+    requestIdRef.current = ''
+    requestKeyRef.current = ''
+  }
+
   if (!workerReady) {
     return (
       <View className={`admin-surface ${fontScaleClass(fontScale)}`} data-testid='worker-shipment-page'>
@@ -484,6 +505,12 @@ export default function WorkerShipmentPage() {
               </View>
             </View>
           </>
+        )}
+
+        {phase === 'review' && draft && (
+          <View className='admin-action' data-testid='shipment-retake' onClick={retakeShipmentPhotos}>
+            <Text>重新拍照</Text>
+          </View>
         )}
 
         {phase === 'summary' && (
