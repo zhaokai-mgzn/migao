@@ -692,7 +692,7 @@ test('🔴 ⑦ 工序未确定（operation == null 且未完工）⇒ 页面不�
   assert.ok(!/id="wh5-report"/.test(doc.html), '工序未确定不得出现报工按钮（防呆⑤）')
   // issue #7845：底部「重扫」按钮已按用户口径撤下 ⇒ 判据换成「屏上把为什么不能报说清了」（不是死屏）
   assert.match(doc.html, /id="wh5-no-operation"/, '页面必须仍可用并把原因说清（改前这里 TypeError：mainView 直接读 operation.unit_price）')
-  assert.match(doc.html, /没有待做工序（工序未确定 ⇒ 不得记账）/, '无候选且未绑定 ⇒ 如实说明没有待做工序（不得记账）')
+  assert.match(doc.html, /这道工序还没确定，先找车间主管确认由谁做（现在不会记账）/, '无候选且未绑定 ⇒ 如实说明工序未确定（不得记账）')
   app.destroy()
 })
 

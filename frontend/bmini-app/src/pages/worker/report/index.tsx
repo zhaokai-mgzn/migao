@@ -825,7 +825,7 @@ export default function WorkerReportPage() {
                     ? `你的工序是「${boundNames.join(' / ')}」：本件的这道${
                       state.view.worker_operation_state === 'done' ? '已经做完' : '没有这道工序'
                     }，不用报工。`
-                    : '没有待做工序（工序未确定 ⇒ 不得记账）'}
+                    : '这道工序还没确定，先找车间主管确认由谁做（现在不会记账）'}
               </Text>
             )
           )}

@@ -496,6 +496,13 @@ describe('工人拍照入库页', () => {
     await waitFor(() => expect(screen.getByTestId('inbound-step-confirm')).toBeTruthy())
   }
 
+  it('C10-a 确认步可重新拍照回拍照步（issue #10315）', async () => {
+    await driveToZeroHitConfirmStep()
+    fireEvent.click(screen.getByTestId('inbound-retake'))
+    expect(await screen.findByTestId('inbound-step-photo')).toBeTruthy()
+    expect(screen.queryByTestId('inbound-step-confirm')).toBeNull()
+  })
+
   it('C10 不摆逐格推导文字：服务端回 fields 也不逐格上屏（issue #10096）', async () => {
     await driveToZeroHitConfirmStep()
 
