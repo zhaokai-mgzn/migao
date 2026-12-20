@@ -45,7 +45,8 @@ export function loadPaymentQrcodesOnce(): Promise<PaymentQrcodeMap> {
   if (!cached) {
     cached = (async () => {
       try {
-        const res = await settingsApi.getPaymentQrcodes()
+        // issue #10169：打印 / 预览取码要带内联图（data URL）—— 「复制截图」不依赖 OSS CORS
+        const res = await settingsApi.getPaymentQrcodes(true)
         const raw = (res?.data?.data ?? {}) as PaymentQrcodeMap
         const entries = Object.entries(raw).map(
           ([type, qr]) => [type, { ...qr, imageUrl: resolveImageUrl(qr?.imageUrl) }] as const
