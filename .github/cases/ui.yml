@@ -6739,3 +6739,44 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: UI-174
+    legacy_id: ""
+    title: "员工管理补充（#10245）：工人档案筛选默认折叠，1440×700 可见行从 2 增到 3"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - employees
+      - worker-profiles
+      - search-panel
+      - responsive
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20 反馈：「员工管理这里 优化没，已经在列表上完全看不全了」（截图：工人档案筛选常驻、1440×700 只露 2 行）"
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+    precondition: "Playwright 真浏览器 + mock 后端（员工 20 条、工人 20 条）；1440×700 与 1920×1080；工人档案页签复用 SearchPanel 默认折叠。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·工人档案筛选默认折叠（会红）：页面出现 search-panel-toggle 且 aria-expanded=false；改前搜索区是常驻 div（无折叠入口），旧 spec 在 hasSearchPanel=true 下红线于「筛选入口未渲染」。"
+      - "判据 2·1440×700 框架一屏 + 数据区内部滚动：scrollHeight ≤ 701、scrollWidth ≤ 视口+1、标题/Tab/筛选入口/表头/分页在首屏；worker-profiles-table-scroll overflow-y auto。"
+      - "判据 3·列表露出更多：1440 完整可见行 ≥ 3（改前实测 2 行；筛选折叠释放高度），1920 可见行严格更多、行数不变。执行点 = tests/e2e/specs/quality/customers-employees-onescreen.spec.ts（UI-166/168/174）。"
+      - "判据 4·不回归：WorkerProfilesPanel/员工页单测 97 passed；查询仍写已提交 searchKeyword/searchStatus，重置清空；行内 3 动作与空态/失败态语义不变；不改接口/权限/字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10245，父单 #10218 / 原批 #10227）：工人档案筛选从常驻区改为共享 SearchPanel（默认折叠，摘要只读已提交值），1440×700 可见工人行由 2 增至 3。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/customers-employees-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/components/WorkerProfilesPanel.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/employees.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
