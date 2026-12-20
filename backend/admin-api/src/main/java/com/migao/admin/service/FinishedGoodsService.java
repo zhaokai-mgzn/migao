@@ -75,9 +75,8 @@ public class FinishedGoodsService {
      * 短链基址（issue #10270）：入库标签底部二维码与水洗唛**同一枚码** = {@code {base}/s/{短码}}。
      * 与 {@code ProductionService.shortLinkBaseUrl} 取自同一条既有配置（缺省生产域名）。
      */
-    @org.springframework.beans.factory.annotation.Value(
-            "${migao.worker.short-link-base-url:https://app.migaozn.com}")
-    private String shortLinkBaseUrl = "https://app.migaozn.com";
+    @org.springframework.beans.factory.annotation.Value("${migao.worker.short-link-base-url:}")
+    private String shortLinkBaseUrl = "";
     private final OrderItemMapper orderItemMapper;
     /** 加工单快照（issue #8673）：加工组合 / 特殊选项与水洗唛读同一份固化真相 */
     private final ProcessingOrderMapper processingOrderMapper;
@@ -633,6 +632,9 @@ public class FinishedGoodsService {
         String base = shortLinkBaseUrl == null ? "" : shortLinkBaseUrl.trim();
         while (base.endsWith("/")) {
             base = base.substring(0, base.length() - 1);
+        }
+        if (base.isEmpty()) {
+            return null;
         }
         return base + "/b/report/shipment.html?order="
                 + java.net.URLEncoder.encode(orderId, java.nio.charset.StandardCharsets.UTF_8);

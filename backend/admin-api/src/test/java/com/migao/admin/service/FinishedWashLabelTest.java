@@ -94,6 +94,8 @@ class FinishedWashLabelTest {
         item = OrderItem.builder().id("item-cloth").tenantId(TENANT).skuCode("2706-03")
                 .productName("布帘").width(new BigDecimal("3.00")).height(new BigDecimal("2.70")).openCount(2).build();
 
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "shortLinkBaseUrl", "https://app.migaozn.com");
         when(tokenMapper.selectByTokenOrShortCode(TENANT, TOKEN)).thenReturn(token);
         when(tokenMapper.selectByTokenOrShortCode(TENANT, SHORT)).thenReturn(token);
         when(stockMapper.selectInStockByWashLabel(TENANT, TOKEN)).thenReturn(stock);
