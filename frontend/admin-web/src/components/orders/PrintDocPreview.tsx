@@ -540,6 +540,7 @@ export default function PrintDocPreview({
                     return (
                       <div
                         key={doc}
+                        data-testid={selecting ? `print-batch-chip-${doc}` : undefined}
                         className={`inline-flex h-8 items-center whitespace-nowrap rounded-lg border text-sm transition-colors ${
                           selecting
                             ? checked
