@@ -292,6 +292,20 @@ export default function WorkerCutCalcPage() {
           >
             去报工
           </Button>
+          <Button
+            className='worker-cut-calc__action'
+            data-testid='worker-cut-calc-rescan'
+            onClick={() => {
+              setPhase('scan')
+              setData(null)
+              setPositionIndex(0)
+              setToken('')
+              setManual('')
+              setMessage('')
+            }}
+          >
+            再扫一个
+          </Button>
         </View>
       ) : null}
       {/* 微信隐私授权弹窗：本页会（直接或经工具模块）触发隐私接口，弹窗挂在本页才显示得出来 */}

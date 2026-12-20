@@ -119,6 +119,18 @@ const scanByManual = async (code: string) => {
   fireEvent.click(screen.getByTestId('worker-quality-manual-submit'))
 }
 
+describe('ready 后可继续查下一件（issue #10317）', () => {
+  test('点「再查一个」回到扫码入口', async () => {
+    mockResolve.mockResolvedValue({ success: true, data: READY })
+    mockQuality.mockResolvedValue({ success: true, data: { order_item_id: 'item-3', latest: null, records: [] } })
+    await mountLoggedIn()
+    await scanByManual('JG-001')
+    await screen.findByTestId('worker-quality-state')
+    fireEvent.click(screen.getByTestId('worker-quality-rescan'))
+    expect(await screen.findByTestId('worker-quality-scan')).toBeTruthy()
+  })
+})
+
 describe('② 状态词只认服务端：读失败绝不说「正常」', () => {
   test('读到「没有记录」⇒ 正常 + 空态说明', async () => {
     mockResolve.mockResolvedValue({ success: true, data: READY })

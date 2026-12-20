@@ -273,6 +273,18 @@ export default function WorkerCutPlanPage() {
           >
             去报工
           </Button>
+          <Button
+            className='worker-cut-plan__action'
+            data-testid='worker-cut-plan-rescan'
+            onClick={() => {
+              setState(readFaceInitial(state.worker))
+              setManual('')
+              setToken('')
+              setMessage('')
+            }}
+          >
+            再扫一个
+          </Button>
         </View>
       ) : null}
       {/* 全局悬浮「扫一扫」（issue #10063） */}
