@@ -6872,3 +6872,45 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: UI-176
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 9（#10254）：库存明细流水/批次两视图 1440×900 至少 10 行"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - stock-ledger
+      - responsive
+      - sticky-header
+      - density
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：页面还是看不了几行，最少要能看到20行吧；确认至少看到10行"
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+    precondition: "Playwright 真浏览器 + mock 后端（库存流水 20 条、批次 20 条、商品 1 个）；1440×700 / 1440×900 / 1920×1080；覆盖库存流水（默认）与批次余量两个视图。筛选保持常驻紧凑。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·库存流水 1440×700 框架一屏（会红）：scrollHeight ≤ 701、scrollWidth ≤ 视口+1；标题/视图切换/筛选/表头/分页在首屏；数据区 stock-ledger-flow-scroll 内部滚动；表头吸顶。红证：改前页面未接入高度链，scrollHeight=1252。执行点 = tests/e2e/specs/quality/stock-ledger-onescreen.spec.ts"
+      - "判据 2·批次余量 1440×700 同口径（会红）：切到 batch 后 stock-ledger-batch-scroll 内部滚动、表头吸顶、底部说明与分页固定；改前 scrollHeight=1252。"
+      - "判据 3·1440×900 至少 10 行：两个视图 20 行 fixture 完整可见 ≥10；1920×1080 严格更多；数据区高度随视口增长。"
+      - "判据 4·不回归：现有 stock-ledger 单测 22 passed；既有 stock-ledger-batch-view E2E 6 passed；横向逃逸口/表头单行/批次剩余米数口径未变；不改接口、权限、字段与字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10254）：/stock-ledger 接入整屏高度链；流水/批次两个数据区内部滚动 + 表头吸顶；筛选/分页/批次说明固定；两个视图 1440×900 完整可见 ≥10 行。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/stock-ledger-onescreen.spec.ts"
+        - "tests/e2e/specs/warehouse/stock-ledger-batch-view.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/stock-ledger.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/stock-ledger-read-failure-attribution.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
