@@ -3376,10 +3376,11 @@ describe('工序单价表：一道工序一行（issue #4886 去部位化）', (
     expect(screen.queryByTestId(/^matrix-cell-/)).toBeNull()
     expect(screen.queryByTestId(/^matrix-applicable-/)).toBeNull()
     expect(screen.queryByTestId(/^drawer-applicable-/)).toBeNull()
-    // ④ 列头 = 工序 / 单价 / 单位 / 操作（⚠️ #4961 起「必完」退场；#9837 起分组由段标题承担、不再逐列）
+    // ④ 列头 = 工序 / 单价 / 单位 / 适用条件 / 操作（⚠️ #4961 起「必完」退场；
+    //    #9837 起分组由段标题承担、不再逐列；#10251 起适用条件直接上列表）
     const table = screen.getByTestId('operation-workshop-table')
     const heads = within(table).getAllByRole('columnheader').map((th) => th.textContent)
-    expect(heads).toEqual(['工序', '单价', '单位', '操作'])
+    expect(heads).toEqual(['工序', '单价', '单位', '适用条件', '操作'])
   })
 
   it('收敛规则：按 `position` 字典序 → `id` 升序（与后端 `collapseToLogical` 同口径）⇒ 保留其 id 作改价寻址', async () => {
@@ -3764,16 +3765,17 @@ describe('#4677 工艺项两层改造（【工序】按车间分组 + 【打包�
     expect(screen.getByTestId('craft-operations-panel')).not.toHaveTextContent('槽位')
   })
 
-  it('B3 这张表 = **一道工序一个价**（列头恰三列 + 行尾单位逐字取后端）', async () => {
+  it('B3 这张表 = **一道工序一个价**（列头含适用条件 + 行尾单位逐字取后端）', async () => {
     await renderOperations()
     const delivery = screen.getByTestId('operation-price-matrix')
 
-    // 列头**恰四列**（工序 / 单价 / 单位 / 操作）—— 不是「工序 + 4 个部位」；
-    // ⚠️ #4961 起「必完」退场；#9837 起分组由段标题承担、不再逐列
+    // 列头**恰五列**（工序 / 单价 / 单位 / 适用条件 / 操作）—— 不是「工序 + 4 个部位」；
+    // ⚠️ #4961 起「必完」退场；#9837 起分组由段标题承担、不再逐列；#10251 起适用条件直接上列表
     expect(within(delivery).getAllByRole('columnheader').map((c) => c.textContent)).toEqual([
       '工序',
       '单价',
       '单位',
+      '适用条件',
       '操作',
     ])
     // 一道工序**恰好一个**价节点（改前是「一个部位一个格」）
