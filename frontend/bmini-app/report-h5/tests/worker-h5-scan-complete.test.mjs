@@ -27,7 +27,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 import { createApi, STORAGE_KEY } from '../src/api.mjs'
-import { createApp, PENDING_REQUEST_KEY } from '../src/app.mjs'
+import { createApp, PENDING_REQUEST_KEY, PENDING_REWORK_REQUEST_KEY } from '../src/app.mjs'
 
 // 本页用 `setTimeout` 做「闲置登出」定时器（15 分钟）。生产里它由 `app.destroy()` 清掉，
 // 但**断言失败**的用例会在 destroy 之前抛 ⇒ 定时器留在事件循环 ⇒ `node --test` 不退出
@@ -457,6 +457,37 @@ test('🔴 ②-b 点**当前已选中**那道工序 ⇒ 一个请求都不发（
 })
 
 // ============================================================ ③ 幂等键
+
+test('🔴 ③-a 报返工断网后重试：同输入复用同一个请求键（issue #10315）', async () => {
+  const doc = fakeDom()
+  let reworkAttempts = 0
+  const f = routeFetch({
+    '/api/worker/production/scan?': resolveOk({ ...CLOTH_VIEW, rework_records: [] }),
+    '/api/worker/production/rework': () => {
+      reworkAttempts += 1
+      if (reworkAttempts === 1) throw new Error('网络断开')
+      return { status: 200, body: { success: true, data: { rework_no: 'RG1', operation_name: '定型', qty: 1, done_qty: 0, status: 'draft', order_completed: false } } }
+    },
+  })
+  const storage = memStorage({ [STORAGE_KEY]: JSON.stringify(SESSION) })
+  const app = bootPage({ doc, f, storage })
+  await scan(doc, 'tok-cloth')
+  await doc.fire('wh5-rework-action')
+  doc.getElementById('wh5-rework-reason').value = '布面污渍'
+  await doc.fire('wh5-rework-submit')
+  await waitFor(() => f.calls.filter((c) => c.url.includes('/rework')).length === 1, '第一次返工请求')
+  await waitFor(() => doc.getElementById('wh5-rework-form-error'), '返工失败提示')
+  const firstKey = f.calls.find((c) => c.url.includes('/rework')).headers['X-Client-Request-Id']
+  assert.ok(firstKey, '返工写请求必须带幂等键')
+
+  doc.getElementById('wh5-rework-reason').value = '布面污渍'
+  await doc.fire('wh5-rework-submit')
+  await waitFor(() => f.calls.filter((c) => c.url.includes('/rework')).length === 2, '第二次返工请求')
+  const secondKey = f.calls.filter((c) => c.url.includes('/rework'))[1].headers['X-Client-Request-Id']
+  assert.equal(secondKey, firstKey, '断网后同一原因重试必须复用同一个键')
+  await waitFor(() => storage.getItem(PENDING_REWORK_REQUEST_KEY) === null, '成功后清掉返工 pending')
+  app.destroy()
+})
 
 test('🔴 ③ 幂等：同一屏重试**复用同一个** X-Client-Request-Id（重试=回放，绝不重复计件）', async () => {
   const doc = fakeDom()
