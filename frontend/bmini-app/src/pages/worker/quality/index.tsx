@@ -71,6 +71,8 @@ import { WorkerReadLegacyPicker, WorkerReadScanEntry } from '../../../components
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
 import { WorkerScanBar } from '../../../components/WorkerScanBar'
 import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 
 /** 页面标题（工人这里说的是「质检记录」：这一件做过什么，不是「质量判定」这个研发词）。 */
@@ -83,6 +85,7 @@ export const QUALITY_READ_FAILED_HINT = '读取质检记录失败，请重试'
 export type QualityNotice = { kind: 'notEnabled' | 'failed'; text: string } | null
 
 export default function WorkerQualityPage() {
+  const fontScale = useFontScale()
   const workerReady = hasWorkerSession()
   const [state, setState] = useState<ReadFaceState>(() => readFaceInitial(null))
   const [manual, setManual] = useState('')
@@ -196,7 +199,7 @@ export default function WorkerQualityPage() {
           : 'muted'
 
   return (
-    <View className='worker-quality'>
+    <View className={`worker-quality ${fontScaleClass(fontScale)}`}>
       <View className='worker-quality__header'>
         <WorkerBackLink />
         <Text className='worker-quality__title'>{QUALITY_TITLE}</Text>

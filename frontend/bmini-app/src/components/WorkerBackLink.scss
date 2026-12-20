@@ -37,7 +37,7 @@
 
 .worker-back__text {
   display: block;
-  font-size: 30px;
+  @include font-size-scaled(30);
   font-weight: 700;
   line-height: 1;
   color: $primary-color;
