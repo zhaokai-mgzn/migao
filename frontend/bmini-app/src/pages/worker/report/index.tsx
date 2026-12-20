@@ -985,14 +985,6 @@ export default function WorkerReportPage() {
                     >
                       <View className='worker-report__overview-name'>
                         <Text className='worker-report__overview-op'>{row.name}</Text>
-                        {row.workersText ? (
-                          <Text
-                            className='worker-report__overview-workers'
-                            data-testid={`worker-report-overview-workers-${groupIndex}-${rowIndex}`}
-                          >
-                            {row.workersText}
-                          </Text>
-                        ) : null}
                         {row.mine ? (
                           <Text
                             className='worker-report__overview-mine'
@@ -1011,6 +1003,31 @@ export default function WorkerReportPage() {
                         已报 {row.doneQtyText}
                         {row.unit ? ` ${row.unit}` : ''}
                       </Text>
+                      {/* 报工人 / 报工时间（issue #10247）：整行（grid-column: 1 / -1）完整显示，
+                          不折叠、不截断 —— 报工人名字多也换行显示全；两者都缺 ⇒ 整行不渲染。 */}
+                      {row.workersText || row.reportedAtText ? (
+                        <View
+                          className='worker-report__overview-meta'
+                          data-testid={`worker-report-overview-meta-${groupIndex}-${rowIndex}`}
+                        >
+                          {row.workersText ? (
+                            <Text
+                              className='worker-report__overview-workers'
+                              data-testid={`worker-report-overview-workers-${groupIndex}-${rowIndex}`}
+                            >
+                              {row.workersText}
+                            </Text>
+                          ) : null}
+                          {row.reportedAtText ? (
+                            <Text
+                              className='worker-report__overview-time'
+                              data-testid={`worker-report-overview-time-${groupIndex}-${rowIndex}`}
+                            >
+                              {`报工时间：${row.reportedAtText}`}
+                            </Text>
+                          ) : null}
+                        </View>
+                      ) : null}
                     </View>
                   ))}
                 </View>

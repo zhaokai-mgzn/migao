@@ -1,4 +1,4 @@
-// case_ids: BM-078, BM-080
+// case_ids: BM-078, BM-080, BM-086
 /**
  * 报工页「本套工序」的**只读展示口径**（issue #10022）。
  *
@@ -17,6 +17,7 @@
  * | ③ | 状态文案只有两态：`done` ⇒ 已报工，其余 ⇒ 待报工；缺 `operation_id` 的行整行不出 | 把 undefined 印成“待报工” ⇒ 红 |
  * | ④ | 缺值不编造：`qty` / `done_qty` 缺 ⇒ `—`；空部位 / 空套 ⇒ 整组不出，不摆空壳 | 印 0 / 空组 ⇒ 红 |
  * | ⑤ | 不改入参（页面别处的状态读同一份 response） | 就地 `sort` / 删键 ⇒ 红 |
+ * | ⑥ | 报工时间（issue #10247）：透出服务端 `reported_at` ⇒ `YYYY-MM-DD HH:mm`，缺值 ⇒ `''`；顺序按服务端 | 印原串 / 自造时间 / 端侧重排 ⇒ 红 |
  */
 import {
   overviewGroups,
@@ -195,6 +196,36 @@ describe('报工页「本套工序」只读展示（issue #10022）', () => {
       ['加工费组合', '定型、韩褶'],
     ])
     expect(groups[1].specs).toEqual([])
+  })
+
+  it('⑧ 报工时间（issue #10247）：透出服务端 reported_at（YYYY-MM-DD HH:mm），缺值 ⇒ 空串；顺序按服务端', () => {
+    const groups = overviewGroups(
+      {
+        ...VIEW,
+        set_overview: {
+          set_no: 2,
+          positions: [{
+            order_item_id: 'item-1',
+            position_name: '布帘',
+            operations: [
+              { operation_id: 'op-1', logical_name: '车被', qty: 11, unit: '米', status: 'done', done_qty: 11, workers: ['张三', '李四'], reported_at: '2026-12-20T09:00:00+08:00' },
+              { operation_id: 'op-2', logical_name: '定型', qty: 11, unit: '米', status: 'done', done_qty: 11, reported_at: '2026-12-20T10:00:00+08:00' },
+              { operation_id: 'op-3', logical_name: '精裁', qty: 2, unit: '片', status: 'pending', done_qty: 0, reported_at: '  ' },
+            ],
+          }],
+        },
+      },
+      ['车被'],
+    )
+    expect(groups[0].operations.map((row) => row.reportedAtText)).toEqual([
+      '2026-12-20 09:00',
+      '2026-12-20 10:00',
+      '',
+    ])
+    // 排序归服务端（setOverview 唯一一份）：端侧按下发顺序摆放，不另排
+    expect(groups[0].operations.map((row) => row.key)).toEqual(['op-1', 'op-2', 'op-3'])
+    // 报工人名单完整透出（多人用「、」连接；截断属版面面，由移动端版面契约钉）
+    expect(groups[0].operations[0].workersText).toBe('张三、李四')
   })
 
   it('⑥ 报工人（issue #10070）：只透出服务端 workers，缺值 / 空白 ⇒ 空串（整行不渲染）', () => {

@@ -35,6 +35,8 @@ export interface OverviewOperationRow {
   done: boolean
   /** 报工人（服务端 `workers`：normal 报工去重、首次报工时间序；空 ⇒ `''`，整行不渲染） */
   workersText: string
+  /** 报工时间（服务端 `reported_at`：最近一次 normal 报工；ISO ⇒ `YYYY-MM-DD HH:mm`；缺值 ⇒ `''`） */
+  reportedAtText: string
   /** 是不是工人档案上绑定的那道（由调用方传入服务端给的名字集合） */
   mine: boolean
 }
@@ -51,6 +53,12 @@ export interface OverviewPositionGroup {
 /** 文本化：`null` / 空串 / 纯空白 ⇒ `''`（缺值不编造） */
 function text(value: unknown): string {
   return value == null ? '' : String(value).trim()
+}
+
+/** 报工时间：`2026-12-20T14:20:00+08:00` ⇒ `2026-12-20 14:20`（只切不改；缺值 / 太短 ⇒ `''`）。 */
+function reportTimeText(value: unknown): string {
+  const raw = text(value)
+  return raw.length >= 16 ? raw.slice(0, 16).replace('T', ' ') : ''
 }
 
 /** 工序行（缺 `operation_id` 的脏行 → `null`，整行不出） */
@@ -72,6 +80,7 @@ function operationRow(raw: any, mineNames: Set<string>): OverviewOperationRow | 
     statusText: done ? '已报工' : '待报工',
     done,
     workersText: workers.join('、'),
+    reportedAtText: reportTimeText(raw?.reported_at),
     mine: logical !== '' && mineNames.has(logical),
   }
 }

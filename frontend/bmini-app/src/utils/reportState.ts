@@ -122,6 +122,8 @@ export interface ScanOverviewOperation {
   done_qty?: number | string | null
   /** 报工人（issue #10070；normal 报工去重、首次报工时间序；空 ⇒ 不渲染报工人行） */
   workers?: string[] | null
+  /** 报工时间（issue #10247；最近一次 normal 报工的 ISO-8601 时间；无报工 ⇒ null / 缺键，不渲染） */
+  reported_at?: string | null
 }
 
 /** 本套工序总览里的**一个部位**（`set_overview.positions[]`）。 */

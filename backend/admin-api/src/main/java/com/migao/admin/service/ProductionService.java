@@ -2803,12 +2803,9 @@ public class ProductionService {
         return base + "/s/" + code;
     }
 
-    /**
-     * 报工人（issue #10070）：指定加工单 →「工序实例 id → 报过工的人」。
-     * 口径/分组在 {@link ReportedWorkers}（全仓唯一一份）；这里只负责取该加工单的报工记录。
-     */
-    public Map<String, List<String>> workersByOperationOf(String processingOrderId, Long tenantId) {
-        return ReportedWorkers.byOperation(listWorkLogs(processingOrderId, tenantId));
+    /** 报工记录（issue #10247）：指定加工单的活跃报工流水（created_at 升序）；报工人/报工时间同一批行。 */
+    public List<ProductionWorkLog> workLogsOf(String processingOrderId, Long tenantId) {
+        return listWorkLogs(processingOrderId, tenantId);
     }
 
     /**

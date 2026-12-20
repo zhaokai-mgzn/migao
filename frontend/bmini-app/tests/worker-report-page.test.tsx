@@ -1,4 +1,4 @@
-// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078, BM-080, BM-081, BM-082, BM-083, BM-084, BM-085
+// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078, BM-080, BM-081, BM-082, BM-086, BM-083, BM-084, BM-085
 /**
  * 工人**扫码报工页**判据（issue #7812 P2a；页面 = `src/pages/worker/report/index.tsx`）。
  *
@@ -163,7 +163,7 @@ const OVERVIEW_VIEW: ReportView = {
         order_item_id: 'item-1',
         position_name: '布帘',
         operations: [
-          { operation_id: 'op-1', logical_name: '车被', qty: 11, unit: '米', status: 'done', done_qty: 11, workers: ['张三'] },
+          { operation_id: 'op-1', logical_name: '车被', qty: 11, unit: '米', status: 'done', done_qty: 11, workers: ['张三'], reported_at: '2026-12-20T14:20:00+08:00' },
           { operation_id: 'op-2', logical_name: '定型', qty: 11, unit: '米', status: 'pending', done_qty: 0 },
         ],
       },
@@ -648,18 +648,61 @@ describe('扫码报工页（issue #7812）', () => {
     expect(screen.getByTestId('worker-report-overview-mine-0-0').textContent).toContain('我的工序')
     expect(screen.queryByTestId('worker-report-overview-mine-0-1')).toBeNull()
     expect(screen.queryByTestId('worker-report-overview-mine-1-0')).toBeNull()
-    // 报工人（issue #10070/#10091）：有 workers 的行直接显示名字（无「报工人：」前缀，
-    // 且与工序名同处 name 单元格 ⇒ 同行一行展示）；没有的行整行不渲染
+    // 报工人 / 报工时间（issue #10070 / #10247）：报工人直接显示名字（无「报工人：」前缀），
+    // 与报工时间同在工序行下的整行 meta 行（不再挤进工序名单元格、不折叠）；没有的行整行不渲染
     const workers = screen.getByTestId('worker-report-overview-workers-0-0')
     expect(workers.textContent).toBe('张三')
-    // 强断言（issue #10096 顺带修复 #10092 留下的弱断言）：报工人确实渲染在工序名的同一单元格里
-    expect(workers.closest('.worker-report__overview-name')?.textContent).toContain('张三')
+    expect(workers.closest('.worker-report__overview-meta')?.textContent).toContain('张三')
+    // 报工时间（issue #10247）：已报工行显示最近一次报工时间；待报工行不渲染
+    expect(screen.getByTestId('worker-report-overview-time-0-0').textContent).toBe(
+      '报工时间：2026-12-20 14:20',
+    )
+    expect(screen.queryByTestId('worker-report-overview-time-0-1')).toBeNull()
     expect(text).not.toContain('报工人：')
     expect(screen.queryByTestId('worker-report-overview-workers-0-1')).toBeNull()
     expect(screen.queryByTestId('worker-report-overview-workers-1-0')).toBeNull()
     // 工人报工页不展示计件单价（issue #10070）
     expect(text).not.toContain('元/')
     expect(text).not.toContain('未定价')
+  })
+
+  it('⑩′ 报工人多人完整上屏（不折叠）+ 报工时间（issue #10247）', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: {
+        ...OVERVIEW_VIEW,
+        set_overview: {
+          set_no: 2,
+          positions: [
+            {
+              order_item_id: 'item-1',
+              position_name: '布帘',
+              operations: [
+                {
+                  operation_id: 'op-1',
+                  logical_name: '车被',
+                  qty: 11,
+                  unit: '米',
+                  status: 'done',
+                  done_qty: 11,
+                  workers: ['张三', '李四', '王五', '赵六'],
+                  reported_at: '2026-12-20T14:20:00+08:00',
+                },
+                { operation_id: 'op-2', logical_name: '定型', qty: 11, unit: '米', status: 'pending', done_qty: 0 },
+              ],
+            },
+          ],
+        },
+      },
+    })
+    await scanByManual('ab12cd34')
+
+    // 全部名字都在 DOM 里（「折叠/截断」发生在版面层，由 mobile-layout-contract 钉住不再 ellipsis）
+    expect(screen.getByTestId('worker-report-overview-workers-0-0').textContent).toBe('张三、李四、王五、赵六')
+    const meta = screen.getByTestId('worker-report-overview-meta-0-0')
+    expect(meta.textContent).toContain('报工时间：2026-12-20 14:20')
+    expect(screen.queryByTestId('worker-report-overview-meta-0-1')).toBeNull()
   })
 
   it('⑪ 报工成功 ⇒ 大号成功卡：本笔是什么 / 记在谁名下；不再自造「下一道」', async () => {

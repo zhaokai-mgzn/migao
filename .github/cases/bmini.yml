@@ -2840,3 +2840,37 @@ cases:
         - worker-h5-tests.yml
         - pr-check.yml
       verifies: []
+  - id: BM-086
+    legacy_id: ""
+    title: "报工页「本套工序」增加报工时间、报工人不折叠、按报工时间升序排列"
+    domains:
+      - bmini
+      - production
+      - ui
+    tier: normal
+    tags: [bmini, worker, report, time, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "报工工序列表，要增加报工时间，报工人不要折叠，按报工时间顺序排列"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·后端 `set_overview.operations[]` 追加 `reported_at`（最近一次 normal 报工的 createdAt，ISO-8601 带偏移；rework / scrap 不计；无报工 null、键恒在）。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProcessingSetReadServiceTest.java + backend/admin-api/src/test/java/com/migao/admin/service/ReportedWorkersTest.java"
+      - "判据 2·部位内工序按 reported_at 升序，未报工排最后、同时间保持原序（服务端唯一排序，两端口径一致）。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProcessingSetReadServiceTest.java"
+      - "判据 3·Taro 报工页：报工时间（`YYYY-MM-DD HH:mm`）与报工人同处整行 meta 行、完整显示不 ellipsis / 不截断、可换行；缺值整行不渲染。执行点 = frontend/bmini-app/tests/report-overview.test.ts + frontend/bmini-app/tests/worker-report-page.test.tsx + frontend/bmini-app/tests/mobile-layout-contract.test.ts"
+      - "判据 4·终端 H5 报工页：同一份 `reported_at` 渲染为 `报工时间：YYYY-MM-DD HH:mm`（无报工不渲染），报工人整行不折叠。执行点 = frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs + frontend/bmini-app/tests/mobile-layout-contract.test.ts"
+    skip_reason: "[frontend-contract] jest 渲染 + report-h5 node --test + JUnit（零 LLM / 零真机自动执行）"
+    merge_log: "2026-12-20 新增（issue #10247）：用户要求报工工序列表增加报工时间、报工人不折叠、按报工时间顺序排列；服务端 set_overview 追加 reported_at 并按之排序，Taro 与终端 H5 行下整行显示报工人与报工时间（可换行不截断）。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProcessingSetReadServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ReportedWorkersTest.java"
+        - "frontend/bmini-app/tests/report-overview.test.ts"
+        - "frontend/bmini-app/tests/worker-report-page.test.tsx"
+        - "frontend/bmini-app/tests/mobile-layout-contract.test.ts"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs"
+      ci:
+        - bmini-app.yml
+        - worker-h5-tests.yml
+        - pr-check.yml
+      verifies: []

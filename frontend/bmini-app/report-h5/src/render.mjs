@@ -1569,12 +1569,17 @@ function overviewView(v, excludeOrderItemId = null) {
       const rows = ops
         .map((o) => {
           // 报工人（issue #10070）：只显示服务端给的 workers（normal 报工去重、首次报工时间序）；
-          // 缺值 / 空数组 ⇒ 不渲染该行（不摆空占位、不猜）。
+          // 报工时间（issue #10247）：最近一次 normal 报工的 reported_at；
+          // 缺值 / 空数组 ⇒ 不渲染（不摆空占位、不猜）。整行完整显示，不折叠。
           const workers = (Array.isArray(o.workers) ? o.workers : [])
             .filter((n) => typeof n === 'string' && n.trim() !== '')
             .map((n) => n.trim())
-          const workersLine = workers.length > 0
-            ? `<span class="wh5-ov-workers">报工人：${esc(workers.join('、'))}</span>`
+          const reportedAt = recordTime(o.reported_at)
+          const metaParts = []
+          if (workers.length > 0) metaParts.push(`<span class="wh5-ov-worker-names">报工人：${esc(workers.join('、'))}</span>`)
+          if (reportedAt !== '') metaParts.push(`<span class="wh5-ov-reported-at">报工时间：${esc(reportedAt)}</span>`)
+          const workersLine = metaParts.length > 0
+            ? `<div class="wh5-ov-workers">${metaParts.join('')}</div>`
             : ''
           // 状态与已报数量让工人区分「还没报 / 已报过」——两者都要看得见
           const claimed = o.status === 'done'

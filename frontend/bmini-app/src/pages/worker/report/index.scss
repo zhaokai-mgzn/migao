@@ -404,16 +404,34 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* 报工人 / 报工时间（issue #10247）：整行完整显示，不折叠、不截断（名字多就换行）。 */
+  &__overview-meta {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   &__overview-workers {
     flex: 0 1 auto;
     min-width: 0;
-    margin-left: 8px;
+    color: $text-secondary;
+    font-size: 24px;
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  &__overview-time {
+    flex: 0 0 auto;
+    margin-left: 12px;
     color: $text-secondary;
     font-size: 24px;
     line-height: 1.35;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   &__overview-qty,
