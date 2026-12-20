@@ -28,6 +28,7 @@ import { readFileSync } from 'node:fs'
 
 import { CLIENT_REQUEST_ID_HEADER, createApi, SESSION_HEADER, STORAGE_KEY } from '../src/api.mjs'
 import { createMachineApp } from '../src/machine-app.mjs'
+import { PENDING_REWORK_REQUEST_KEY } from '../src/app.mjs'
 import { MACHINE_REWORK_REASONS, reduceMachine, renderMachine, renderScan } from '../src/machine.mjs'
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -160,7 +161,8 @@ function reworkReceipt(overrides = {}) {
  * @param {object} [opts]
  * @param {object} [opts.rework] 报返工结果：缺省成功；`{fail:true, status, code, message}` = 失败
  */
-function machineApp({ screenData = screen(), rework = null } = {}) {
+function machineApp({ screenData = screen(), rework = null, reworkThrows = 0 } = {}) {
+  let reworkThrowCount = reworkThrows
   const doc = fakeDoc()
   const storage = fakeStorage({ [STORAGE_KEY]: SESSION })
   const calls = []
@@ -172,6 +174,10 @@ function machineApp({ screenData = screen(), rework = null } = {}) {
       headers: opts?.headers ?? {},
     })
     if (url.startsWith('/api/worker/production/rework')) {
+      if (reworkThrowCount > 0) {
+        reworkThrowCount -= 1
+        throw new Error('网络断开')
+      }
       if (rework?.fail) {
         return {
           status: rework.status ?? 422,
@@ -260,6 +266,26 @@ test('② 点原因按钮 ⇒ 恰好一次 POST /api/worker/production/rework（
   assert.equal(posts[0].body.reason, MACHINE_REWORK_REASONS[0])
   assert.equal(posts[0].headers[SESSION_HEADER], 'sess-1', '身份载体 = 服务端解的 session 头')
   assert.equal(app.state.reworkSubmitting, false)
+})
+
+test('②-a 断网后同一原因重试复用同一个幂等键（issue #10315）', async () => {
+  const { doc, app, calls, storage } = machineApp({ reworkThrows: 1 })
+  await scan(app, doc)
+
+  doc.click('[data-machine-rework]')
+  doc.click(`data-machine-rework-reason:${MACHINE_REWORK_REASONS[0]}`)
+  await once()
+  const first = calls.find((c) => c.method === 'POST')
+  assert.ok(first, '第一次返工必须发出请求')
+  assert.ok(first.headers[CLIENT_REQUEST_ID_HEADER], '返工写请求必须带幂等键')
+
+  doc.click(`data-machine-rework-reason:${MACHINE_REWORK_REASONS[0]}`)
+  await once()
+  const posts = calls.filter((c) => c.method === 'POST')
+  assert.equal(posts.length, 2, '同原因重试应再发一次（服务端回放）')
+  assert.equal(posts[1].headers[CLIENT_REQUEST_ID_HEADER], first.headers[CLIENT_REQUEST_ID_HEADER], '断网重试必须复用同一个键')
+  await once()
+  assert.equal(storage.getItem(PENDING_REWORK_REQUEST_KEY), null, '成功后清掉返工 pending')
 })
 
 test('②′ 装配层调的是既有 `api.reportRework(`（本页不重写写面、不出现端点字面量）', () => {
