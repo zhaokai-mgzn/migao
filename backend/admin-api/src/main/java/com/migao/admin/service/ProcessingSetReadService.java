@@ -363,7 +363,7 @@ public class ProcessingSetReadService {
      * ⇒ 已完成的道必须也在（{@code status} / {@code done_qty} 让页面自己区分）；
      * ② {@code unit_price} 为 {@code null} = <b>未定价</b>（≠ 0 元，V90 / #4696），读面**不折 0**；
      * ③ 排序：部位内按报工时间（{@code reported_at}）升序 —— 已有报工的在先、未报工的按原序排最后
-     *    （issue #10247；同时间保持原序）；部位之间仍按 {@link #listSetOperations} 的读面序；
+     *    （issue #10247；同时间保持原序）；部位之间按各自最早报工时间升序、无报工的部位按原序排最后；
      * ④ 工序按 {@code order_item_id} 分组（缺值落「未归属部位」一组，**不丢行**）。</p>
      *
      * @param po 本套所属加工单 —— **派工指定批次**（{@code cut_plan[].batch_no}）的真值源要它的
@@ -381,8 +381,23 @@ public class ProcessingSetReadService {
                 ? List.of() : productionService.workLogsOf(po.getId(), tenantId);
         Map<String, List<String>> workers = ReportedWorkers.byOperation(workLogs);
         Map<String, OffsetDateTime> reportTimes = ReportedWorkers.latestReportTimeByOperation(workLogs);
-        List<Map<String, Object>> positions = new ArrayList<>();
+        // 部位间同样按报工时间升序（issue #10247）：取该部位最早一笔报工，无报工的按原序排最后。
+        Map<String, OffsetDateTime> groupTimes = new LinkedHashMap<>();
         for (Map.Entry<String, List<ProcessingPositionOperation>> entry : byItem.entrySet()) {
+            OffsetDateTime earliest = null;
+            for (ProcessingPositionOperation op : entry.getValue()) {
+                OffsetDateTime reportTime = op.getId() == null ? null : reportTimes.get(op.getId());
+                if (reportTime != null && (earliest == null || reportTime.isBefore(earliest))) {
+                    earliest = reportTime;
+                }
+            }
+            groupTimes.put(entry.getKey(), earliest);
+        }
+        List<Map.Entry<String, List<ProcessingPositionOperation>>> groups = new ArrayList<>(byItem.entrySet());
+        groups.sort(Comparator.comparing(entry -> groupTimes.get(entry.getKey()),
+                Comparator.nullsLast(Comparator.naturalOrder())));
+        List<Map<String, Object>> positions = new ArrayList<>();
+        for (Map.Entry<String, List<ProcessingPositionOperation>> entry : groups) {
             List<ProcessingPositionOperation> ops = entry.getValue();
             ProcessingPositionOperation head = ops.get(0);
             Map<String, Object> view = new LinkedHashMap<>();

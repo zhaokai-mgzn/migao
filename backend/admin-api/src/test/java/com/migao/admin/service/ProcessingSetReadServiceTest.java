@@ -289,18 +289,25 @@ class ProcessingSetReadServiceTest {
                 op("op-a", ITEM_CLOTH, "布帘", 1, "精裁-布", "裁剪", "米", "12.30", "0", "3.50", "pending"),
                 op("op-b", ITEM_CLOTH, "布帘", 2, "定型-布", "车位", "米", "11.00", "0", null, "pending"),
                 op("op-c", ITEM_CLOTH, "布帘", 3, "复烫-布", "车位", "米", "11.00", "0", null, "pending"),
-                op("op-d", ITEM_CLOTH, "布帘", 4, "外帘打卷-布", "后道", "套", "1.00", "0", null, "pending")));
+                op("op-d", ITEM_CLOTH, "布帘", 4, "外帘打卷-布", "后道", "套", "1.00", "0", null, "pending"),
+                op("op-e", ITEM_GAUZE, "纱帘", 1, "精裁-纱", "裁剪", "米", "8.00", "0", "2.00", "pending")));
         when(workLogMapper.selectList(any())).thenReturn(List.of(
                 ProductionWorkLog.builder().id("l1").tenantId(TENANT).processingOrderId(PO_ID)
                         .operationId("op-b").workerName("张三").workType("normal")
                         .createdAt(OffsetDateTime.parse("2026-09-23T10:00:00+08:00")).build(),
                 ProductionWorkLog.builder().id("l2").tenantId(TENANT).processingOrderId(PO_ID)
                         .operationId("op-c").workerName("李四").workType("normal")
-                        .createdAt(OffsetDateTime.parse("2026-09-23T09:00:00+08:00")).build()));
+                        .createdAt(OffsetDateTime.parse("2026-09-23T09:00:00+08:00")).build(),
+                ProductionWorkLog.builder().id("l3").tenantId(TENANT).processingOrderId(PO_ID)
+                        .operationId("op-e").workerName("王五").workType("normal")
+                        .createdAt(OffsetDateTime.parse("2026-09-23T08:30:00+08:00")).build()));
 
         Map<String, Object> detail = service.setDetail(SET_ID, TENANT);
         @SuppressWarnings("unchecked")
         Map<String, Object> overview = (Map<String, Object>) detail.get("set_overview");
+        assertThat(positionsOf(overview)).extracting(p -> String.valueOf(p.get("order_item_id")))
+                .as("纱帘最早报工（08:30）⇒ 排在布帘（最早 09:00）之前")
+                .containsExactly(ITEM_GAUZE, ITEM_CLOTH);
         List<Map<String, Object>> operations = operationsOf(positionOf(overview, ITEM_CLOTH));
 
         assertThat(operations).extracting(o -> String.valueOf(o.get("operation_id")))

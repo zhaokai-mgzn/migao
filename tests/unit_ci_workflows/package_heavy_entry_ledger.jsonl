@@ -304,3 +304,4 @@
 {"id":"1797745065.33658.5714","ts":"2026-12-20T05:37:45Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10239-joint-print-auto","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797749926.70386.9109","ts":"2026-12-20T06:58:46Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10247-worker-report-time","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1797749935.70542.2150","ts":"2026-12-20T06:58:55Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10247-worker-report-time","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797751536.92271.17053","ts":"2026-12-20T07:25:36Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10247-worker-report-time","why":"--allow-package-heavy（命令行显式）"}
