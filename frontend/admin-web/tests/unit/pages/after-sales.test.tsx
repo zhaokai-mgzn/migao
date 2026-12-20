@@ -190,6 +190,14 @@ describe('AfterSalesPage', () => {
     expect(screen.queryByText(/加载中/)).not.toBeInTheDocument()
   })
 
+  it('页面根与表格数据区保留一屏高度链（#10218）', async () => {
+    const { container } = render(<AfterSalesPage />)
+    const root = container.firstChild as HTMLElement
+    expect(root).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col', 'overflow-hidden')
+    await screen.findByText('AS20260001')
+    expect(screen.getByTestId('after-sales-table-scroll')).toHaveClass('min-h-0', 'flex-1', 'overflow-auto')
+  })
+
   it('筛选入口默认收起，展开后渲染筛选字段（#10218）', async () => {
     render(<AfterSalesPage />)
     expect(screen.getByTestId('search-panel-toggle')).toHaveAttribute('aria-expanded', 'false')
