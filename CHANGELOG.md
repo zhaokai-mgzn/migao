@@ -1,5 +1,12 @@
 # 变更日志
 
+### 裁剪工序报工必须确认实际裁剪批次：禁止自动报工，候选批次可选（2026-12-20，issue #10219）
+
+- 裁剪（`batch_required=true`）工序扫码后不再自动报工；即使派工已预填分配批次，也先在屏上展示分配批次 / 实际裁剪批次（默认带出分配批次，可改），工人核对后点【报工】确认，避免跳过 #10137 要求的实际批次确认。
+- Taro 报工页补齐服务端 `batch_candidates` 候选批次（显示余量 / 余量不足，点选填入实际批次）；终端 H5 既有候选批次与确认 UI 保留。与分配批次不一致时继续显示审计提示并提交实际批次。
+- 非裁剪/无需批次的绑定工序的扫码自动报工行为不变（#10198）。
+- 判据：`frontend/bmini-app/tests/report-state.test.ts`、`worker-report-page.test.tsx`、`report-h5/tests/worker-h5-scan-complete.test.mjs`，用例 BM-084。
+
 ### 小程序报工自动成功后保留「本部位生产信息」（2026-12-20，issue #10216）
 
 - Taro 报工页的 `currentSpecRows` 不再以 `state.view.operation` 为门禁：自动/手动报工成功后 `operation` 变为 null，仍按当前部位存在规格行渲染「本部位生产信息」，与终端 H5 `/b/report/` 同单行为一致。

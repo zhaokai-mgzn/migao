@@ -708,7 +708,9 @@ export function canReport(state, view) {
 export function autoReportable(state, view) {
   if (!canReport(state, view)) return false
   if (view.operation.determined_by !== 'worker') return false
-  if (isBatchRequired(view) && batchBlocked(state, view)) return false
+  // issue #10219：裁剪（batch_required）必须让工人核对/修改实际批次后再点【报工】确认，
+  // 即使派工已预填分配批次也不自动写。
+  if (isBatchRequired(view)) return false
   return true
 }
 

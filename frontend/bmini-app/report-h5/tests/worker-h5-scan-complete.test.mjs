@@ -1,4 +1,4 @@
-// case_ids: PG-018, BM-006, DF-017
+// case_ids: PG-018, BM-006, DF-017, BM-084
 //
 // 工人端 H5 报工页 —— **扫码完成主闭环**（issue #4792）。
 //
@@ -1329,6 +1329,33 @@ test('🔴 ⑫-d 裁剪批次没填 ⇒ **零**自动写（服务端必 422，�
   for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r))
   assert.deepEqual(f.calls.filter((c) => c.method === 'POST'), [], '要批次却没填 ⇒ 一个写请求都不发')
   assert.match(doc.html, /id="wh5-batch-input"/, '批次输入框照旧在（工人填完再点【报工】）')
+  app.destroy()
+})
+
+test('🔴 ⑫-d′ 裁剪有分配批次也不自动报：先展示分配/实际批次与候选，工人确认后点【报工】才提交', async () => {
+  const doc = fakeDom()
+  const f = routeFetch({
+    '/api/worker/production/scan?': resolveOk({
+      ...BOUND_VIEW,
+      operation: { ...BOUND_VIEW.operation, logical_name: '裁剪' },
+      batch_required: true,
+      batch_no: 'PC-ASSIGNED',
+      batch_candidates: [
+        { batch_no: 'PC-ASSIGNED', remaining_meters: 12, enough: true },
+        { batch_no: 'PC-OTHER', remaining_meters: 1.5, enough: false },
+      ],
+    }),
+    '/api/worker/production/scan/complete': receipt(),
+  })
+  const app = bootPage({ doc, f })
+  await scan(doc, 'tok-cloth')
+  for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r))
+  assert.deepEqual(f.calls.filter((c) => c.method === 'POST'), [], '有分配批次也不得自动写（必须确认实际裁剪批次）')
+  assert.match(doc.html, /id="wh5-batch-input"/, '实际裁剪批次输入框要在')
+  assert.match(doc.html, /id="wh5-batch-input"[^>]*value="PC-ASSIGNED"/, '默认带出分配批次')
+  assert.match(doc.html, /id="wh5-batch-candidates"/, '候选批次要可点选')
+  assert.match(doc.html, /data-batch-no="PC-OTHER"/, '另一批候选可点')
+  assert.match(doc.html, /id="wh5-report"/, '必须由工人手点【报工】确认')
   app.destroy()
 })
 

@@ -470,7 +470,7 @@ export default function WorkerReportPage() {
 
   /**
    * 扫码解析完成后**自动提交一次**（issue #10197：对齐终端 H5 #7845）。
-   * 准入判据全在 `autoReportable`（绑定工序唯一确定 / 非已完成 / 非质检 / 批次已可用）；
+   * 准入判据全在 `autoReportable`（绑定工序唯一确定 / 非已完成 / 非质检 / 需批次的裁剪由工人确认）；
    * 不满足时只清掉待办标记，保留【报工】按钮让工人手点。失败也不循环重试（避免弱网里反复写）。
    */
   useEffect(() => {
@@ -587,6 +587,7 @@ export default function WorkerReportPage() {
   // issue #10216：自动/手动报工成功后 operation 变为 null，但本部位规格仍在；
   // 是否渲染只由规格行是否存在决定（终端 H5 也没有 operation 门禁）。
   const currentSpecRows = currentPositionSpecRows(state.view)
+  const batchCandidates = state.view?.batch_candidates ?? []
   // 返工（issue #10139）：入口按 `rework` 页面键显隐；报返工任一工序工人可点（已定位到件 +
   // 没有未完结返工单时）；件级记录区块只在服务端给了 `rework_records` 时渲染。
   const showReworkEntry = menuVisible(pages, pagesUnread, REWORK_PAGE_KEY)
@@ -847,6 +848,34 @@ export default function WorkerReportPage() {
                   setState((prev) => ({ ...prev, batchNo: String(value) }))
                 }}
               />
+              {batchCandidates.length > 0 ? (
+                <View
+                  className='worker-report__picker'
+                  data-testid='worker-report-batch-candidates'
+                >
+                  <Text className='worker-report__hint'>候选批次（点选填入实际批次）：</Text>
+                  {batchCandidates.map((candidate, index) => {
+                    const batchNo = String(candidate?.batch_no ?? '').trim()
+                    if (batchNo === '') return null
+                    const selected = (state.batchNo ?? state.view?.batch_no ?? '').trim() === batchNo
+                    const remaining = typeof candidate.remaining_meters === 'number'
+                      && Number.isFinite(candidate.remaining_meters)
+                      ? ` · 余 ${candidate.remaining_meters.toFixed(2)} 米`
+                      : ''
+                    const short = candidate.enough === false ? ' · 余量不足' : ''
+                    return (
+                      <Button
+                        key={`${batchNo}-${index}`}
+                        className={selected ? 'worker-report__choice is-on' : 'worker-report__choice'}
+                        data-testid={`worker-report-batch-candidate-${index}`}
+                        onClick={() => setState((prev) => ({ ...prev, batchNo }))}
+                      >
+                        {batchNo}{remaining}{short}
+                      </Button>
+                    )
+                  })}
+                </View>
+              ) : null}
               {(state.view.batch_no ?? '').trim() !== '' &&
               (state.batchNo ?? state.view.batch_no ?? '').trim() !== '' &&
               (state.batchNo ?? state.view.batch_no ?? '').trim() !== (state.view.batch_no ?? '').trim() ? (

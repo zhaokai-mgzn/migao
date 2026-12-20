@@ -132,6 +132,13 @@ export interface ScanOverviewPosition {
   operations?: ScanOverviewOperation[] | null
 }
 
+/** 裁剪候选批次（`ProductionService#cuttingBatchView` 的 `batch_candidates[]`）。 */
+export interface ReportBatchCandidate {
+  batch_no?: string | null
+  remaining_meters?: number | null
+  enough?: boolean | null
+}
+
 /** 扫码解析的一屏（`GET /api/worker/production/scan` 的 `data`；只声明本页用到的键）。 */
 export interface ReportView {
   granularity?: string | null
@@ -176,6 +183,8 @@ export interface ReportView {
   /** 裁剪工序必须给批次（服务端 422 硬闸） */
   batch_required?: boolean | null
   batch_no?: string | null
+  /** 裁剪工序的候选批次（服务端下发，带余量；issue #10219） */
+  batch_candidates?: ReportBatchCandidate[] | null
   /** 报工回执带回来的剩余待报候选 /「本套是否已完成」（issue #9851：不再按顺序推下一道） */
   next_operation?: ReportOperation | null
   next_alternatives?: ReportOperation[] | null
@@ -487,12 +496,15 @@ export const BATCH_GATE_HINT = '请先填批次号再报工（这次从哪一批
  * 能报工 ≠ 能自动报：额外要求
  * ① 工序由工人档案唯一确定（`operation.determined_by === 'worker'`）——
  *    未绑定时服务端按顺序推断的那道未必是本次真正做的活，自动提交会记错计件；
- * ② 裁剪批次必须已可用（派工预填 / 工人已填）—— 要批次却空着 ⇒ 服务端必 422。
+ * ② 裁剪（`batch_required`）必须由工人确认实际裁剪批次后手点【报工】——
+ *    即使派工已预填分配批次也不自动写（issue #10219）。
  */
 export function autoReportable(state: ReportState, view: ReportView | null = state.view): boolean {
   if (!canReport(state, view)) return false
   if (view?.operation?.determined_by !== 'worker') return false
-  if (batchBlocked(state, view)) return false
+  // issue #10219：要确认实际裁剪批次的工序（裁剪）一律不自动写 ——
+  // 即使派工已预填分配批次，也必须让工人先核对/修改实际批次、再点【报工】确认。
+  if (isBatchRequired(view)) return false
   return true
 }
 

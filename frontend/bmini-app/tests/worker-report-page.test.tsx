@@ -1,4 +1,4 @@
-// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078, BM-080, BM-081, BM-082, BM-083
+// case_ids: BM-014, BM-015, BM-025, BM-057, BM-060, BM-078, BM-080, BM-081, BM-082, BM-083, BM-084
 /**
  * 工人**扫码报工页**判据（issue #7812 P2a；页面 = `src/pages/worker/report/index.tsx`）。
  *
@@ -1025,7 +1025,7 @@ describe('扫码即自动报工（issue #10197，对齐终端 H5 #7845）', () =
     expect(mockComplete.mock.calls[0][3]).toEqual(expect.objectContaining({ batch_no: 'PC-0009' }))
   })
 
-  it('⑭-d 派工预填批次 ⇒ 自动报工一次且请求体带预填 batch_no', async () => {
+  it('⑭-d 派工预填批次 ⇒ 不自动报；必须核对后手点【报工】确认，提交预填 batch_no（issue #10219）', async () => {
     await bootLoggedIn()
     mockResolve.mockResolvedValue({
       success: true,
@@ -1034,9 +1034,49 @@ describe('扫码即自动报工（issue #10197，对齐终端 H5 #7845）', () =
     mockComplete.mockResolvedValue(RECEIPT)
     await scanByManual('ab12cd34')
 
+    expect(await screen.findByTestId('worker-report-batch')).toBeTruthy()
+    expect(screen.getByTestId('worker-report-batch-input')).toBeTruthy()
+    expect(mockComplete).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByTestId('worker-report-submit'))
     await waitFor(() => expect(mockComplete).toHaveBeenCalledTimes(1))
     expect(mockComplete.mock.calls[0][3]).toEqual(
       expect.objectContaining({ batch_no: 'PC-PRE-1' }),
+    )
+  })
+
+  it('⑭-g 裁剪候选批次可点选实际批次；选中后仍等【报工】确认并提交实际 batch_no', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: {
+        ...BOUND_VIEW,
+        operation: { ...BOUND_VIEW.operation!, logical_name: '裁剪' },
+        batch_required: true,
+        batch_no: 'PC-ASSIGNED',
+        batch_candidates: [
+          { batch_no: 'PC-ASSIGNED', remaining_meters: 12, enough: true },
+          { batch_no: 'PC-OTHER', remaining_meters: 1.5, enough: false },
+        ],
+      },
+    })
+    mockComplete.mockResolvedValue(RECEIPT)
+    await scanByManual('ab12cd34')
+
+    expect(await screen.findByTestId('worker-report-batch-candidates')).toBeTruthy()
+    expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('PC-ASSIGNED')
+    expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('余 12.00 米')
+    expect(screen.getByTestId('worker-report-batch-candidates').textContent).toContain('余量不足')
+    expect(mockComplete).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByTestId('worker-report-batch-candidate-1'))
+    await waitFor(() =>
+      expect((screen.getByTestId('worker-report-batch-input') as any).value).toBe('PC-OTHER'))
+    expect(screen.getByTestId('worker-report-batch-mismatch').textContent).toContain('PC-OTHER')
+    expect(mockComplete).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('worker-report-submit'))
+    await waitFor(() => expect(mockComplete).toHaveBeenCalledTimes(1))
+    expect(mockComplete.mock.calls[0][3]).toEqual(
+      expect.objectContaining({ batch_no: 'PC-OTHER' }),
     )
   })
 
