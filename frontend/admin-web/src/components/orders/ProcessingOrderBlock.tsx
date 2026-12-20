@@ -13,7 +13,7 @@ import { craftRowsWithoutDoorWidth, quantityWithUnit } from '@/lib/order-item-sk
 // 工序清单的索引 / 状态文案（issue #6901）：唯一实现 = `lib/operation-list.ts`
 // （🔴 纸面自 issue #7274 起**不印工序** ⇒ 屏幕块直接走这一份，不再经 `./ProcessingDoc` 转出）；
 // 显示名一律走仓内**唯一**口径 `lib/operation-display.ts`（issue #4621）
-import { operationsByItem, operationStatusText } from '@/lib/operation-list'
+import { operationsByItem, operationStatusText, reportTimeText } from '@/lib/operation-list'
 import { operationDisplayName } from '@/lib/operation-display'
 // 状态文案单一来源：与列表页共用（加工单状态机语义见 lib/processing-order.ts）；
 // issue #7079：作业单两型（加工单 / 出库作业单）的中文业务名与判定也取同一份 ——
@@ -130,13 +130,19 @@ export function snapshotAttrParts(
 }
 
 /**
- * 一道工序的**片段**（应做数量+单位、状态）—— 屏幕块与「复制全部」文本共用。
+ * 一道工序的**片段**（应做数量+单位、状态、报工人、报工时间）—— 屏幕块与「复制全部」文本共用。
  * 显示名一律走仓内唯一口径 `operationDisplayName()`（`@/lib/operation-display`）；
  * 🔴 纸面自 issue #7274 起不再消费工序清单。
  */
 export function operationParts(op: ProductionOperation): string[] {
   const qty = quantityWithUnit({ quantity: op.qty, unit: op.unit })
-  return [qty, operationStatusText(op.status)].filter((part) => part !== '')
+  const workers = (op.workers ?? []).filter((name) => name.trim() !== '').join('、')
+  return [
+    qty,
+    operationStatusText(op.status),
+    workers,
+    reportTimeText(op.reported_at),
+  ].filter((part) => part !== '')
 }
 
 /**

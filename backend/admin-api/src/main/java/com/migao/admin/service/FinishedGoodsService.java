@@ -71,8 +71,13 @@ public class FinishedGoodsService {
     /** 业务时钟（issue #3802）：标签「下单日期」的 +08 口径唯一来源（不写时区字面量）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.migao.admin.time.BusinessClock businessClock = new com.migao.admin.time.BusinessClock();
-    /** 本页「出库标签」的短链前缀（与 `/s/{短码}` 公开入口同一份口径） */
-    private static final String SHORT_LINK_PREFIX = "/s/";
+    /**
+     * 短链基址（issue #10270）：入库标签底部二维码指向**工人端 H5 出库页面**
+     * {@code {base}/b/report/shipment.html?order=<订单id>}（不是水洗唛报工短链）。
+     * 与 {@code ProductionService.shortLinkBaseUrl} 取自同一条既有配置（缺省生产域名）。
+     */
+    @org.springframework.beans.factory.annotation.Value("${migao.worker.short-link-base-url:}")
+    private String shortLinkBaseUrl = "";
     private final OrderItemMapper orderItemMapper;
     /** 加工单快照（issue #8673）：加工组合 / 特殊选项与水洗唛读同一份固化真相 */
     private final ProcessingOrderMapper processingOrderMapper;
@@ -609,10 +614,31 @@ public class FinishedGoodsService {
 
         label.put("rows", rows);
         label.put("short_code", token.getShortCode());
-        label.put("qr_value", token.getShortCode() == null
-                ? token.getToken() : SHORT_LINK_PREFIX + token.getShortCode());
+        label.put("qr_value", outboundQrValueOf(order, stock));
         label.put("bin_code", stock == null ? null : stock.getBinCode());
         return label;
+    }
+
+    /**
+     * 标签二维码内容（issue #10270）= 出库页面（待出库单按该订单自动展开：
+     * 订单详情 / 所有成品帘完成情况 / 仓库仓位）。**不是**水洗唛报工短链（用户 2026-12-20 明确）。
+     * 订单缺失 ⇒ {@code null}（不编造可扫的假码）。
+     */
+    private String outboundQrValueOf(Order order, FinishedGoodsStock stock) {
+        String orderId = order != null && StringUtils.hasText(order.getId())
+                ? order.getId() : (stock == null ? null : stock.getOrderId());
+        if (!StringUtils.hasText(orderId)) {
+            return null;
+        }
+        String base = shortLinkBaseUrl == null ? "" : shortLinkBaseUrl.trim();
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        if (base.isEmpty()) {
+            return null;
+        }
+        return base + "/b/report/shipment.html?order="
+                + java.net.URLEncoder.encode(orderId, java.nio.charset.StandardCharsets.UTF_8);
     }
 
     /** 开数行业词（与 frontend/admin-web/src/lib/craft-display.ts::openCount 同口径；纸面只做展示）。 */

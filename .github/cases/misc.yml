@@ -6038,6 +6038,35 @@ cases:
         - pr-check.yml
       verifies: []
 
+  - id: WH-013
+    legacy_id: ""
+    title: "成品入库标签二维码 → 出库页：订单套数商品摘要 + 未完成套可见（issue #10270）"
+    domains:
+      - misc
+      - backend
+      - frontend
+    tier: normal
+    tags: [backend-contract, worker-h5, shipment, finished-goods, qr, red-proof]
+    truths_ref: []
+    user_inputs:
+      - "用户（2026-12-20）：「扫描入库二维码后展示的出库单信息，可以把订单内套数的商品摘要信息展示出来，这样一目了然知道是哪套没有完成」"
+    expectations: []
+    data_checks:
+      - "**判据 1（二维码 → 出库页）**：成品入库标签 `label.qr_value` 指向 `/b/report/shipment.html?order=<订单 id>`；扫码后出库页按 `order` 读该单，不在待出库列表的单走 `/api/worker/shipment/orders/{id}/outbound-view`，不因未齐而看不到。执行点 = `frontend/bmini-app/report-h5/tests/worker-h5-shipment-ready.test.mjs` 的 `入库标签二维码 → 出库页面`。"
+      - "**判据 2（按套商品摘要）**：`outbound-view` 的 `order_sets` 列出订单全部套（含未完成套）；每套含 `set_no/set_index/products/all_in_stock`，商品含 `product_name/curtain_type/in_stock/inbound_no/bin_code`；未入库套也由订单商品行补齐。执行点 = `backend/admin-api/src/test/java/com/migao/admin/shipment/WorkerShipmentReadyServiceTest.java` 的 `outboundViewListsOrderSetsWithProductSummary`。"
+      - "**判据 3（页面显示）**：出库详情按套渲染「套数商品摘要」——已完成套显示 `已入库` 与入库标签号/仓位号，未完成套显示 `未完成`；无 `order_sets` 时回落到原成品帘详情。执行点 = `worker-h5-shipment-ready.test.mjs` 的 `出库详情：订单套数商品摘要按套列出帘种 + 品名，未入库套也能看见`。"
+    precondition: "本用例是 [backend-contract]：前置 = 成品入库标签 `label.qr_value` + `GET /api/worker/shipment/orders/{id}/outbound-view` + 工人端 H5 出库页。零网络、零 LLM。"
+    skip_reason: "[backend-contract] 二维码跳转 / 套数摘要由 Java 单测 + H5 纯函数单测验证，非 LLM 行为"
+    merge_log: "2026-12-20 新增（issue #10270）：出库页增加订单套数商品摘要（帘种 + 品名 + 已入库/未完成），未完成套也列出，便于一眼看出哪套未完成。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/shipment/WorkerShipmentReadyServiceTest.java"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-shipment-ready.test.mjs"
+      ci:
+        - pr-check.yml
+        - worker-h5-tests.yml
+      verifies: []
+
   - id: MC-120
     legacy_id: ""
     title: "页面动作登记表 → 步骤级教学（F6 / P2-1，承接 #5989）：how_to 命中逐字返回登记表、未登记如实说没有步骤级指引"
