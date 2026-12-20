@@ -130,7 +130,6 @@ describe('L2 成品入库标签：固定 70mm + 服务端字段原样', () => {
         label: { ...FINISHED.label, qr_value: 'https://app.migaozn.com/b/report/shipment.html?order=order-1' },
       }),
     )
-    expect(withQr.qr).not.toBeNull()
     expect(withQr.qr?.payload).toBe('https://app.migaozn.com/b/report/shipment.html?order=order-1')
     // 水平居中（取整误差 ≤ 1px）
     const horizontalSlack = withQr.widthPx - (withQr.qr!.x * 2 + withQr.qr!.sizePx)
