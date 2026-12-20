@@ -70,6 +70,13 @@
 - 现在扫码解析回执带出工序库的 `scope`，`scope='set'` 的打包报工会把同一套下所有未在库部位一次性入库（已在库的跳过、同单其它套不动、仍走同单同仓）；部位级打包工序维持只入当前一件。手工「订单打包」动作与既有待出库/出库判据不变。
 - 判据：`FinishedGoodsServiceTest#setLevelPackReportReceivesAllPartsOfSameSet` / `#setLevelPackReportSkipsPartsAlreadyInStock`、`ProductionScanCompleteServiceTest#setScopePackReportInboundsWholeSet` / `#positionScopePackReportOnlyInboundsScannedPiece`、`ProductionScanServiceTest` 的 `scope` 断言（WH-012）。
 
+### 工人端字体大小可调：报工页等工人页面支持标准 / 大 / 特大三档（2026-12-20，issue #10256）
+
+- 工人反馈报工页字号偏小：小程序工人端新增「字体大小」入口（工人首页、扫码报工页页头各一个），点开可选标准 / 大 / 特大，选完立即生效并本机记忆（设备级，默认标准）。
+- 生效范围为全部工人端页面（报工页、首页、计件、返工、待出库单、入库 / 补打 / 发货、裁高计算、库存修正、质检、登录页及工人共享组件）；商家端页面不变，默认标准档渲染逐字不变。
+- 三档只放大不缩小（1 / 1.25 / 1.5 倍），字号仍守既有 750 设计尺度 24px 下限；纯端侧显示偏好，零后端 / 零接口 / 零记账口径改动。
+- 判据：`frontend/bmini-app/tests/font-scale.test.ts`、`worker-font-scale.test.tsx`、`worker-font-scale-guard.test.ts`（BM-088）。
+
 ### 库存修正页：修正面板紧跟所选批次 + 提交确认框不再「点了没反应」（2026-12-20，issue #10257）
 
 - 工人端库存修正（手机小程序 / 手持标签机 `/b/` 同一页）：选中某个批次号后，实盘米数 / 原因 / 备注与「提交修正」直接出现在**所选批次那一行下面**，不再排在列表末尾要滑到底；回执与错误提示也紧跟这一行。
