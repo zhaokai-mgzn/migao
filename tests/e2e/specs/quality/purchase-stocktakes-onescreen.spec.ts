@@ -231,8 +231,8 @@ for (const pageName of ['purchase', 'stocktakes'] as const) {
         if (!m1440.scroller) throw new Error('采购单没有数据区滚动容器')
         expect(m1440.scroller.overflowY).toMatch(/auto|scroll/)
         expect(m1440.visibleRows).toBeGreaterThanOrEqual(2)
-        expect(m1440.head).not.toBeNull()
-        expect(m1440.head!.y).toBeGreaterThanOrEqual(0)
+        if (!m1440.head) throw new Error('采购单表头未渲染，无法判定吸顶')
+        expect(m1440.head.y).toBeGreaterThanOrEqual(0)
         expect(m1440.head!.y + m1440.head!.height).toBeLessThanOrEqual(700 + 1)
 
         const sticky = await stickyHeaderCheck(page, '[data-testid="purchase-table-scroll"]')
