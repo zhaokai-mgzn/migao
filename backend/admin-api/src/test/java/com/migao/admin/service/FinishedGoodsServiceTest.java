@@ -337,10 +337,9 @@ class FinishedGoodsServiceTest {
         when(stockMapper.selectInStockByWashLabel(TENANT, "tok-1"))
                 .thenReturn(null, inStock("item-1", "A-01", "rk-9"));
         when(stockMapper.selectInStockByOrder(TENANT, "order-1")).thenReturn(List.of());
-        when(orderItemMapper.selectById("item-1")).thenReturn(
-                OrderItem.builder().id("item-1").productId("prod-1").productName("遮光布帘").build());
-        when(orderItemMapper.selectById("item-2")).thenReturn(
-                OrderItem.builder().id("item-2").productId("prod-2").productName("纱帘").build());
+        when(orderItemMapper.selectList(any())).thenReturn(List.of(
+                OrderItem.builder().id("item-1").productId("prod-1").productName("遮光布帘").build(),
+                OrderItem.builder().id("item-2").productId("prod-2").productName("纱帘").build()));
         when(warehouseService.ensureFinishedWarehouse(TENANT)).thenReturn(finishedWarehouse());
         when(inboundOrderService.receiveFinishedGoodsLines(eq(TENANT), any(Order.class), any(),
                 eq(9L), eq("成品仓"), eq("张三"))).thenReturn(new InboundOrderResponse());
@@ -372,8 +371,9 @@ class FinishedGoodsServiceTest {
         when(tokenMapper.selectByOrderId(TENANT, "order-1")).thenReturn(List.of(cloth, sheer));
         when(stockMapper.selectInStockByWashLabel(TENANT, "tok-1")).thenReturn(existingCloth, existingCloth);
         when(stockMapper.selectInStockByOrder(TENANT, "order-1")).thenReturn(List.of(existingCloth));
-        when(orderItemMapper.selectById("item-2")).thenReturn(
-                OrderItem.builder().id("item-2").productId("prod-2").productName("纱帘").build());
+        when(orderItemMapper.selectList(any())).thenReturn(List.of(
+                OrderItem.builder().id("item-1").productId("prod-1").productName("遮光布帘").build(),
+                OrderItem.builder().id("item-2").productId("prod-2").productName("纱帘").build()));
         when(warehouseService.ensureFinishedWarehouse(TENANT)).thenReturn(finishedWarehouse());
         when(inboundOrderService.receiveFinishedGoodsLines(eq(TENANT), any(Order.class), any(),
                 eq(9L), eq("成品仓"), eq("张三"))).thenReturn(new InboundOrderResponse());
