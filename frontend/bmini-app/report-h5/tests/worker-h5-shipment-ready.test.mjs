@@ -239,6 +239,21 @@ test('成品出库单 HTML：抬头 + 每行稳定 data-label-key（纸面判据
   assert.ok(!html.includes('express') && !html.includes('logistics"'), '内部键不得上纸')
 })
 
+test('issue #10311：点第一行，预览紧贴第一行；点第二行，预览移到第二行之后', () => {
+  const preview = '<section id="preview">出库单预览</section>'
+  const first = renderReadyOrders({ items: [READY_ROW, HALF_ROW] }, 'o-1', preview)
+  const i0 = first.indexOf('id="wh5-ready-0"')
+  const ip = first.indexOf('id="preview"')
+  const i1 = first.indexOf('id="wh5-ready-1"')
+  assert.ok(i0 >= 0 && ip > i0 && ip < i1, '第一行选中后，预览应插入 row-0 与 row-1 之间，不在列表末尾')
+
+  const second = renderReadyOrders({ items: [READY_ROW, HALF_ROW] }, 'o-2', preview)
+  const j1 = second.indexOf('id="wh5-ready-1"')
+  const jp = second.indexOf('id="preview"')
+  assert.ok(jp > j1, '第二行选中后，预览应在 row-1 之后')
+  assert.equal((second.match(/id="preview"/g) || []).length, 1, '只有一个选中行预览')
+})
+
 test('列表行内动作叫「出库单」，纸面 = 整套出库单（一单一张，覆盖该订单全部套）', () => {
   const html = renderReadyOrders({ items: [READY_ROW] })
   assert.match(html, /id="wh5-label-0"[^>]*>出库单</, '行内动作要叫「出库单」（不是副标题名「成品出库单」）')

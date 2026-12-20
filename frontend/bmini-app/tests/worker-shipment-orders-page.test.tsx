@@ -301,6 +301,30 @@ describe('WorkerShipmentOrdersPage 待出库单列表（issue #7806 P1a）', () 
     await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2))
   })
 
+  it('⑦b 预览紧贴选中行（issue #10311）：点第一行插在 row-0 与 row-1 之间，点第二行移到 row-1 之后', async () => {
+    mockList.mockResolvedValue(okPage([READY_ROW, HALF_ROW]))
+    renderPage()
+    await screen.findByTestId('shipment-orders-list')
+    const list = screen.getByTestId('shipment-orders-list')
+
+    fireEvent.click(screen.getByTestId('shipment-orders-label-0'))
+    await screen.findByTestId('shipment-orders-label-preview')
+    let html = list.innerHTML
+    const i0 = html.indexOf('shipment-orders-row-0')
+    const ip = html.indexOf('shipment-orders-label-preview')
+    const i1 = html.indexOf('shipment-orders-row-1')
+    expect(i0).toBeGreaterThanOrEqual(0)
+    expect(ip).toBeGreaterThan(i0)
+    expect(ip).toBeLessThan(i1)
+
+    fireEvent.click(screen.getByTestId('shipment-orders-label-1'))
+    await waitFor(() => {
+      html = list.innerHTML
+      expect(html.indexOf('shipment-orders-label-preview')).toBeGreaterThan(html.indexOf('shipment-orders-row-1'))
+    })
+    expect((html.match(/shipment-orders-label-preview/g) || []).length).toBe(1)
+  })
+
   it('⑦ 成品出库单：预览 = /w/ 同一份行清单（含随货标识），打印走 printRowsLabel（50×70）', async () => {
     renderPage()
     await screen.findByTestId('shipment-orders-list')
@@ -471,8 +495,8 @@ describe('WorkerShipmentOrdersPage 待出库单列表（issue #7806 P1a）', () 
     expect(second).toContain('第 2 套 · 纱帘')
     expect(second).toContain('入库标签号：—')
     expect(second).toContain('仓位号：B-02-01')
-    // 列表仍是订单粒度：不把明细拆成列表行
-    expect(screen.getByTestId('shipment-orders-list').textContent).not.toContain('RK-20261218-0001')
+    // 列表行仍是订单粒度：明细只在选中行下方的预览里（issue #10311）
+    expect(screen.getByTestId('shipment-orders-row-0').textContent).not.toContain('RK-20261218-0001')
   })
 
   it('⑬ 打印纸面仍不出现成品帘明细（入库标签号 / 仓位号 / 套号）', () => {

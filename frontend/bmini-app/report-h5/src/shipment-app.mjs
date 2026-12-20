@@ -106,18 +106,17 @@ export function createShipmentApp({ doc, api, win = globalThis, replace = null, 
     draw()
   }
 
-  /** 列表 + （可能）标签预览：一次渲染，预览层只追加在列表之后 —— 列表本身不重排。 */
+  /** 列表 + （可能）标签预览：预览紧贴选中行（issue #10311），不重排列表。 */
   const drawReady = () => {
     const open = labelOrderId == null ? null : orders.find((o) => (o == null ? void 0 : o.order_id) === labelOrderId)
-    html = `${renderReadyOrders({ items: orders })}${open ? labelSheet(open, labelError) : ''}`
+    const preview = open ? labelSheet(open, labelError) : ''
+    html = renderReadyOrders({ items: orders }, labelOrderId, preview)
     draw()
-    // 🔴 预览层在列表**之后**（列表不重排）⇒ 单多时要滚下去才看得到。
-    //    点了「成品出库单」却看不到纸面 = 工人以为没反应，会连点（真机现场最容易发生的一类）。
     if (open && typeof doc.getElementById === 'function') {
       // 预览一打开就把纸长按内容定下来（屏幕上看到的纸 = 打出来的纸）
       fitLabelToPaper()
       const sheet = doc.getElementById('wh5-ship-label-sheet')
-      if (sheet && typeof sheet.scrollIntoView === 'function') sheet.scrollIntoView({ block: 'start' })
+      if (sheet && typeof sheet.scrollIntoView === 'function') sheet.scrollIntoView({ block: 'nearest' })
     }
   }
 

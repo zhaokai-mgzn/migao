@@ -777,6 +777,12 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
   gap: 10px;
 }
 
+/* 预览紧贴选中行（issue #10311）：仍是列表项，不改变列表顺序。 */
+.wh5-ready-preview {
+  list-style: none;
+  margin: 0;
+}
+
 .wh5-ready-row {
   display: flex;
   flex-direction: column;

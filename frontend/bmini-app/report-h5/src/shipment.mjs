@@ -489,7 +489,7 @@ export function renderOutboundOrderDetail(view) {
  * 空态文案只说**事实 + 下一步**（「没有全部完工的订单 ⇒ 报完最后一道工序就会出现在这里」），
  * 不催促、不责备（§31 P4）。
  */
-export function renderReadyOrders(payload) {
+export function renderReadyOrders(payload, openOrderId = null, previewHtml = '') {
   const items = Array.isArray((payload == null ? void 0 : payload.items)) ? payload.items : []
   const count = items.length
   // issue #10071：出库判定不再只按「全部套已完工」，不再下这句结论。
@@ -509,13 +509,19 @@ export function renderReadyOrders(payload) {
     const sets = setsText(order)
     const logistics = [logisticsText(order), labelText((order == null ? void 0 : order.logistics_company))]
       .filter((part) => part !== SHIP_LABEL_MISSING).join(' · ') || SHIP_LABEL_MISSING
-    return `<li class="wh5-ready-row" id="wh5-ready-${index}">
+    const row = `<li class="wh5-ready-row" id="wh5-ready-${index}">
       <p class="wh5-ready-no" id="wh5-ready-no-${index}">${esc(no)}</p>
       <p class="wh5-ready-sub">收货人：${esc(labelText((order == null ? void 0 : order.customer_name)))}　电话：${esc(labelText((order == null ? void 0 : order.customer_phone)))}</p>
       <p class="wh5-ready-sub wh5-ready-addr">地址：${esc(labelText((order == null ? void 0 : order.customer_address)))}</p>
       <p class="wh5-ready-sub">${esc(logistics)}　${esc(sets)}</p>
       <button type="button" class="wh5-entry" id="wh5-label-${index}" data-label-order="${esc((_v3 => _v3 != null ? _v3 : '')((order == null ? void 0 : order.order_id)))}">出库单</button>
     </li>`
+    // issue #10311：预览紧贴选中行，不再堆到整个列表末尾。
+    const preview = openOrderId != null && previewHtml
+      && (order == null ? void 0 : order.order_id) === openOrderId
+      ? `<li class="wh5-ready-preview" id="wh5-ready-preview-item">${previewHtml}</li>`
+      : ''
+    return row + preview
   }).join('')
   return `<section class="wh5-ready" id="wh5-ready-orders">
     ${countLine}
