@@ -20,6 +20,7 @@ import userEvent from '@testing-library/user-event'
 
 const mockUpdateOrderContent = vi.fn()
 const mockGetProcessingItems = vi.fn()
+const mockGetCustomers = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   orderApi: {
@@ -27,6 +28,9 @@ vi.mock('@/lib/api', () => ({
   },
   processingItemApi: {
     getProcessingItems: (...args: any[]) => mockGetProcessingItems(...args),
+  },
+  customerApi: {
+    getCustomers: (...args: any[]) => mockGetCustomers(...args),
   },
 }))
 
@@ -48,6 +52,13 @@ const order: any = {
   totalAmount: 599,
   discountAmount: 0,
   actualAmount: 599,
+  // 订单级全字段（issue #10283）
+  logisticsType: 'logistics',
+  logisticsCompany: '四季安物流',
+  isUrgent: true,
+  isOutsourced: false,
+  requiredDeliveryDate: '2026-12-25',
+  remark: '原备注',
   items: [
     {
       id: 'item-1',
@@ -57,6 +68,9 @@ const order: any = {
       unitPrice: 299.5,
       width: 2.8,
       height: 3,
+      sellingMethod: 'full_roll',
+      rollCount: 2,
+      rollLengthM: 50,
       processingInfo: {
         craftLineId: 'L1',
         processingMeters: 6,
@@ -91,6 +105,7 @@ describe('EditOrderContentModal（修改订单 · 待付款内容编辑）', () 
       data: { data: { items: [{ id: 'pi-1', name: '韩褶' }, { id: 'pi-2', name: '定型' }] } },
     })
     mockUpdateOrderContent.mockResolvedValue({ data: { data: order } })
+    mockGetCustomers.mockResolvedValue({ data: { data: { items: [] } } })
   })
 
   it('① 打开即带出订单真值（收货三件套 + 每行数量/单价）', async () => {
@@ -230,5 +245,118 @@ describe('EditOrderContentModal（修改订单 · 待付款内容编辑）', () 
     expect(screen.getByTestId('edit-install-room-0')).toHaveValue('阳台')
     await user.click(screen.getByTestId('install-room-chip-阳台'))
     expect(screen.getByTestId('edit-install-room-0')).toHaveValue('')
+  })
+
+  // ===== 全字段修改（issue #10283）=====
+
+  it('⑩ 打开即带出物流 / 加急 / 外发 / 到货日 / 备注 / 售卖方式 / 卷数 / 每卷米数', async () => {
+    renderModal()
+    expect(screen.getByTestId('edit-logistics-type')).toHaveValue('logistics')
+    expect(screen.getByTestId('edit-logistics-company')).toHaveValue('四季安物流')
+    expect(screen.getByTestId('edit-urgent')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('edit-outsourced')).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByTestId('edit-required-delivery-date')).toHaveValue('2026-12-25')
+    expect(screen.getByTestId('edit-remark')).toHaveValue('原备注')
+    expect(screen.getByTestId('edit-line-selling-method-0')).toHaveValue('full_roll')
+    expect(screen.getByTestId('edit-line-roll-count-0')).toHaveValue('2')
+    expect(screen.getByTestId('edit-line-roll-length-0')).toHaveValue('50')
+  })
+
+  it('⑪ 改订单级字段与明细售卖字段 ⇒ 请求体全部带上新值', async () => {
+    const user = userEvent.setup()
+    renderModal()
+    await user.selectOptions(screen.getByTestId('edit-logistics-type'), 'express')
+    await user.clear(screen.getByTestId('edit-logistics-company'))
+    await user.type(screen.getByTestId('edit-logistics-company'), '顺丰速运')
+    await user.click(screen.getByTestId('edit-urgent'))
+    await user.click(screen.getByTestId('edit-outsourced'))
+    await user.clear(screen.getByTestId('edit-required-delivery-date'))
+    await user.type(screen.getByTestId('edit-required-delivery-date'), '2026-12-30')
+    await user.clear(screen.getByTestId('edit-remark'))
+    await user.type(screen.getByTestId('edit-remark'), '新备注')
+    await user.selectOptions(screen.getByTestId('edit-line-selling-method-0'), 'bulk_cut')
+    await user.clear(screen.getByTestId('edit-line-roll-count-0'))
+    await user.type(screen.getByTestId('edit-line-roll-count-0'), '3')
+    await user.clear(screen.getByTestId('edit-line-roll-length-0'))
+    await user.type(screen.getByTestId('edit-line-roll-length-0'), '20')
+    await user.click(screen.getByTestId('edit-submit'))
+
+    await waitFor(() => expect(mockUpdateOrderContent).toHaveBeenCalledTimes(1))
+    const payload = mockUpdateOrderContent.mock.calls[0][1]
+    expect(payload.logisticsType).toBe('express')
+    expect(payload.logisticsCompany).toBe('顺丰速运')
+    expect(payload.isUrgent).toBe(false)
+    expect(payload.isOutsourced).toBe(true)
+    expect(payload.requiredDeliveryDate).toBe('2026-12-30')
+    expect(payload.remark).toBe('新备注')
+    expect(payload.items[0].sellingMethod).toBe('bulk_cut')
+    expect(payload.items[0].rollCount).toBe(3)
+    expect(payload.items[0].rollLengthM).toBe(20)
+  })
+
+  it('⑫ 清空物流公司 / 到货日 / 备注 / 售卖方式 ⇒ 显式空串或不传，不残留旧值', async () => {
+    const user = userEvent.setup()
+    renderModal()
+    await user.clear(screen.getByTestId('edit-logistics-company'))
+    await user.clear(screen.getByTestId('edit-required-delivery-date'))
+    await user.clear(screen.getByTestId('edit-remark'))
+    await user.selectOptions(screen.getByTestId('edit-line-selling-method-0'), '')
+    await user.click(screen.getByTestId('edit-submit'))
+
+    await waitFor(() => expect(mockUpdateOrderContent).toHaveBeenCalledTimes(1))
+    const payload = mockUpdateOrderContent.mock.calls[0][1]
+    expect(payload.logisticsCompany).toBe('')
+    expect(payload.requiredDeliveryDate).toBe('')
+    expect(payload.remark).toBe('')
+    expect(payload.items[0].sellingMethod).toBeUndefined()
+    expect(payload.items[0].processingInfo).not.toHaveProperty('sellingMethod')
+  })
+
+  it('⑬ 选择客户 ⇒ 带出收货信息与常用物流（仍可手动改）', async () => {
+    const user = userEvent.setup()
+    mockGetCustomers.mockResolvedValue({
+      data: {
+        data: {
+          items: [
+            {
+              id: 'c-1',
+              name: '王五',
+              defaultReceiverName: '王五',
+              defaultReceiverPhone: '13700137000',
+              defaultReceiverAddress: '杭州市西湖区',
+              defaultLogisticsType: 'express',
+              defaultLogisticsCompany: '中通快递',
+            },
+          ],
+        },
+      },
+    })
+    renderModal()
+    await user.click(screen.getByTestId('edit-pick-customer'))
+    await waitFor(() => expect(screen.getByTestId('edit-customer-option-c-1')).toBeInTheDocument())
+    await user.click(screen.getByTestId('edit-customer-option-c-1'))
+    expect(screen.getByTestId('edit-customer-name')).toHaveValue('王五')
+    expect(screen.getByTestId('edit-customer-phone')).toHaveValue('13700137000')
+    expect(screen.getByTestId('edit-customer-address')).toHaveValue('杭州市西湖区')
+    expect(screen.getByTestId('edit-logistics-type')).toHaveValue('express')
+    expect(screen.getByTestId('edit-logistics-company')).toHaveValue('中通快递')
+  })
+
+  it('⑭ 卷数非整数 / 每卷米数 ≤ 0 ⇒ 客户端拦住不发请求', async () => {
+    const user = userEvent.setup()
+    renderModal()
+    await user.clear(screen.getByTestId('edit-line-roll-count-0'))
+    await user.type(screen.getByTestId('edit-line-roll-count-0'), '1.5')
+    await user.click(screen.getByTestId('edit-submit'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('第 1 行的卷数必须是非负整数'))
+    expect(mockUpdateOrderContent).not.toHaveBeenCalled()
+
+    await user.clear(screen.getByTestId('edit-line-roll-count-0'))
+    await user.type(screen.getByTestId('edit-line-roll-count-0'), '2')
+    await user.clear(screen.getByTestId('edit-line-roll-length-0'))
+    await user.type(screen.getByTestId('edit-line-roll-length-0'), '0')
+    await user.click(screen.getByTestId('edit-submit'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('第 1 行的每卷米数必须大于 0'))
+    expect(mockUpdateOrderContent).not.toHaveBeenCalled()
   })
 })

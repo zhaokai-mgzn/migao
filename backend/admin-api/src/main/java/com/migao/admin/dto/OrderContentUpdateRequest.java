@@ -80,6 +80,30 @@ public class OrderContentUpdateRequest {
     /** 实收款；未传 ⇒ 沿用订单原值（见类注释） */
     private BigDecimal actualAmount;
 
+    /**
+     * **常用物流/快递**（issue #10283）：`express` 快递 / `logistics` 物流专线。
+     * 三态口径：未传（{@code null}）⇒ 不改；空串/空白 ⇒ 清空（落 NULL = 未指定）；其余 ⇒ trim 后落库。
+     */
+    private String logisticsType;
+
+    /** **常用物流公司**（issue #10283）：自由文本；未传 ⇒ 不改；空串 ⇒ 清空。 */
+    private String logisticsCompany;
+
+    /** **加急**（issue #10283）：未传 ⇒ 不改；否则显式设值（{@code false} = 取消加急）。 */
+    private Boolean isUrgent;
+
+    /** **外发加工**（issue #10283）：未传 ⇒ 不改；否则显式设值。 */
+    private Boolean isOutsourced;
+
+    /**
+     * **要求到货日**（issue #10283）：三态同 {@code /urgency} 通道 ——
+     * 未传（{@code null}）⇒ 不改；空串 ⇒ 清空；{@code YYYY-MM-DD} ⇒ 设置；其它 ⇒ 422。
+     */
+    private String requiredDeliveryDate;
+
+    /** **订单备注**（issue #10283）：未传 ⇒ 不改；字符串 ⇒ 直接覆盖（空串 = 清空）；≤2000 字。 */
+    private String remark;
+
     /** 订单明细（**整体替换**语义：提交什么就是改后的全部明细） */
     @NotEmpty(message = "订单明细不能为空")
     @Valid
@@ -131,5 +155,13 @@ public class OrderContentUpdateRequest {
 
         /** 本行售卖方式偏好（{@code bulk_cut} / {@code full_roll}；{@code null} = 未指定，不猜） */
         private String sellingMethod;
+
+        /** 整卷数（issue #10283）：未传 ⇒ 走服务端派生（与建单同口径，不猜） */
+        @DecimalMin(value = "0", message = "卷数不能为负数")
+        private BigDecimal rollCount;
+
+        /** 每卷实际米数（issue #10283）：未传 ⇒ 回落商品卷长；给了 ⇒ 作为快照落库 */
+        @DecimalMin(value = "0", inclusive = false, message = "每卷米数必须大于 0")
+        private BigDecimal rollLengthM;
     }
 }

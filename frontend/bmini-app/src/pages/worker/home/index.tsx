@@ -39,7 +39,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { View, Text, Button } from '@tarojs/components'
-import Taro from '@tarojs/taro'
+import Taro, { useDidShow } from '@tarojs/taro'
 import { fetchCurrentWorker, workerLogout } from '../../../services/workerService'
 import {
   clearWorkerSession,
@@ -160,7 +160,7 @@ export default function WorkerHomePage() {
   // （真机读数 2026-11-01：王建国 W2005 首页 `GET /api/worker/production/rework-orders` 403）。
   // 计数只是**补充信息**，等菜单落定再取 —— 不是把入口挡掉（显隐仍按 fail-open 显示）。
   const pagesSettled = pages !== null || pagesUnread
-  useEffect(() => {
+  const refreshPending = useCallback(() => {
     if (!worker || !pagesSettled) {
       setPendingToShip(null)
       setPendingRework(null)
@@ -187,6 +187,12 @@ export default function WorkerHomePage() {
       alive = false
     }
   }, [worker, pagesSettled, showToShip, showRework])
+  useEffect(() => refreshPending(), [refreshPending])
+  // issue #10289：从待出库单页返回时首页不会重挂 ⇒ useEffect 不重跑，红点数字停在旧值；
+  // 每次页面重新显示都补读一次（仍等菜单落定，避免给无权限工人打 403）。
+  useDidShow(useCallback(() => {
+    refreshPending()
+  }, [refreshPending]))
 
   /**
    * 引导去**工人登录页**（issue #8194）：落在 `pages/worker/login/index` —— 它渲染的是与终端
