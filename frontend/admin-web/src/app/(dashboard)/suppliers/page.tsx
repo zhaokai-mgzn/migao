@@ -269,7 +269,7 @@ export default function SuppliersPage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-6">
       <PageHeader
         className="shrink-0"
         title="供应商"
