@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui'
-import { printBodyFontPt, printContentInsetMm, printPageBoxMm, type PrintMediaId } from '@/lib/print-media'
+import { paperCaptureHeightPx, printBodyFontPt, printContentInsetMm, printPageBoxMm, type PrintMediaId } from '@/lib/print-media'
 import { captureNodeToPngBlob, copyPngToClipboard, downloadPng } from '@/lib/print-capture'
 import { extractApiErrorMessage } from '@/lib/api-error'
 import type { PrintBatchController, PrintTarget } from '@/lib/print-doc'
@@ -350,7 +350,13 @@ export default function PrintDocPreview({
     if (!paper) return
     setCapturing(true)
     try {
-      const { blob, skippedImages } = await captureNodeToPngBlob(paper)
+      // issue #10169：只截到正文 + 上下页边距，不把纸型 minHeight 撑出来的底部留白截进去
+      const contentHeightPx = paper.querySelector<HTMLElement>('.print-preview-doc')?.offsetHeight ?? 0
+      const heightPx = paperCaptureHeightPx(contentHeightPx, margin.yMm)
+      const { blob, skippedImages } = await captureNodeToPngBlob(
+        paper,
+        heightPx > 0 ? { heightPx } : undefined
+      )
       const copied = await copyPngToClipboard(blob)
       const note =
         skippedImages > 0 ? `（${skippedImages} 张图片未取到，截图里可能缺失）` : ''

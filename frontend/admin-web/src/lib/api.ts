@@ -1904,8 +1904,8 @@ export const settingsApi = {
    * 后端 `SettingsController.getPaymentQrcodes` 按 `payment_type` 分组返回；
    * 无码 ⇒ 空 map（调用方据此**整块不渲染**，不画假码）。
    */
-  getPaymentQrcodes: () =>
-    request.get<ApiResponse<PaymentQrcodeMap>>('/api/admin/settings/payment-qrcodes'),
+  getPaymentQrcodes: (inlineImages = false) =>
+    request.get<ApiResponse<PaymentQrcodeMap>>('/api/admin/settings/payment-qrcodes', { params: inlineImages ? { inlineImages: true } : undefined }),
 
   /**
    * 保存某类型收款码（issue #7219）：企业设置「收款码」上传后即时落库。
