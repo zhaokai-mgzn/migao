@@ -20,7 +20,7 @@
 - 拍照发货：提交校验/服务端失败错误改贴在「生成发货单」正上方，不再只显示在长表单顶部。
 - 成品出库单：收货人 / 物流公司长名称允许折行，不再被省略号截断。
 - 终端所有页面断网时不再显示浏览器英文错误（`Failed to fetch`），统一转成「网络连不上，请检查网络后再试」。
-- 判据：H5 全量 469 passed；bmini 定向 115 passed；`check-ui-regression.sh`、`contract-check.sh` 通过。
+- 判据：H5 全量 470 passed；bmini 定向 139 passed；`check-ui-regression.sh`、`contract-check.sh` 通过。
 
 ### 工人端出库/报工/入库的误触与幂等护栏（2026-12-20，issue #10314）
 
