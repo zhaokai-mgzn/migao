@@ -40,6 +40,8 @@ export function initialState() {
     selection: { setId: null, orderItemId: null },
     notice: null,
     error: null,
+    // 首屏读「当前工人」失败（非会话过期）：本地 session 保留，给可重试面，绝不静默登出。
+    bootError: null,
     // 报工 in-flight（issue #6667 第 4 条，**涉计件正确性**）：置真期间【开工】禁用 + 说「提交中」，
     // 且装配层的 handler 直接 return —— 车间戴手套连点两下不再变成两笔提交。
     reporting: false,
@@ -370,6 +372,12 @@ function withoutRequestId(view) {
  */
 export function reduce(state, action) {
   switch (action.type) {
+    case 'bootError': {
+      return {
+        ...state,
+        bootError: (action.error != null ? action.error : '读不到当前工人，请检查网络后重试'),
+      }
+    }
     case 'worker': {
       const worker = (action.worker != null ? action.worker : null)
       // 🔴 **成功迁移必须清错误位**（issue #6749）：登录成功（worker 非空）⇒ 屏上那句
@@ -383,6 +391,7 @@ export function reduce(state, action) {
         ...state,
         worker,
         mode: worker ? (state.view ? state.mode : 'scan') : 'login',
+        bootError: null,
         ...(worker ? { error: null } : {}),
       }
     }
@@ -1016,6 +1025,19 @@ function loginView(state) {
     <label class="wh5-label">工号<input id="wh5-worker-no" class="wh5-input" inputmode="text" autocomplete="username" value="${esc((state.loginWorkerNo != null ? state.loginWorkerNo : ''))}" /></label>
     <label class="wh5-label">PIN<input id="wh5-pin" class="wh5-input" type="password" inputmode="numeric" autocomplete="current-password" /></label>
     <button id="wh5-login" class="wh5-primary" type="button">登 录</button>
+  </section>`
+}
+
+/**
+ * 首屏读取当前工人失败（非 SESSION_EXPIRED）：会话还留着，只给「重新加载」；
+ * 不再把网络/服务端瞬时失败当成登出（issue #10315）。
+ */
+function bootErrorView(state) {
+  return `<section class="wh5-card" id="wh5-boot-error">
+    <h1 class="wh5-title">读不到当前工人</h1>
+    <p class="wh5-error" id="wh5-boot-error-text">${esc(state.bootError || '读不到当前工人，请检查网络后重试')}</p>
+    <p class="wh5-sub">本地登录状态还在，不会被退出；网络恢复后点下面按钮重试即可。</p>
+    <a class="wh5-primary wh5-boot-retry" href="">重新加载</a>
   </section>`
 }
 
@@ -1725,6 +1747,7 @@ export function washLabelSheet(w) {
 
 export function renderPage(state, view = state.view) {
   const s = { ...state, view: (view != null ? view : state.view) }
+  if (s.bootError) return bootErrorView(s)
   if (!s.worker) return loginView(s)
   // 🔴 **不硬拦截**（2026-09-29 用户逐字改判，口径以 B 端 H5 为准）：
   // `report` ∉ `pages` **不再**挡页面 —— 页面照旧渲染、照旧可用（扫水洗唛 / 报工都能用），

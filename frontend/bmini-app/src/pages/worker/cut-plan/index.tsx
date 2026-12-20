@@ -213,6 +213,7 @@ export default function WorkerCutPlanPage() {
           prefix='worker-cut-plan'
           state={state}
           onPickSet={(setId, setNo) => setState((prev) => readPickSet(prev, setId, setNo))}
+          onResetSet={() => setState((prev) => ({ ...prev, selection: { setId: null, orderItemId: null } }))}
           onPickPosition={(orderItemId, positionName) => {
             const next = readPickPosition(state, orderItemId, positionName)
             setState(next)

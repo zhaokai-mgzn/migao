@@ -288,3 +288,24 @@ test('④ 无效码 / 已撤销 / 跨租户 ⇒ 落到既有错误面（不白�
   assert.equal(app.state.view, null, '失败不得留一个半截解析结果')
   assert.equal(html.includes('id="wh5-scan-hint"'), true, '失败后面仍可用（扫码指路还在 ⇒ 没白屏、没把工人锁在外面）')
 })
+
+// ── 判据 ⑤：非会话过期的当前工人读取失败 ⇒ 不静默登出，给可重试面（issue #10315）──
+
+test('⑤ 网络/服务端读当前工人失败 ⇒ 保留本地 session，显示重新加载而不是登录页', async () => {
+  const fetchImpl = stubFetch({
+    '/api/worker/production/current-worker': {
+      status: 500,
+      body: { success: false, error: { code: 'INTERNAL_ERROR', message: '服务开小差了' } },
+    },
+  })
+  const storage = loggedInStorage()
+
+  const { app, html } = await loadPage({ href: LANDING, storage, fetchImpl })
+
+  assert.equal(html.includes('id="wh5-boot-error"'), true, '必须出现「读不到当前工人」的可重试面')
+  assert.match(html, /重新加载/, '必须明确告诉工人可以重试')
+  assert.equal(html.includes('id="wh5-login"'), false, '瞬时失败不能把人退回登录页')
+  assert.notEqual(storage.getItem(STORAGE_KEY), null, '本地会话不得被清掉')
+  assert.deepEqual(fetchImpl.hits(SCAN_PATH), [], '当前工人未读到前不得解析 URL 里的码')
+  assert.equal(app.state.worker, null, '未读到服务端身份前，屏上不冒充已登录')
+})
