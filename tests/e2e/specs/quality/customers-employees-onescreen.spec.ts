@@ -1,4 +1,4 @@
-// case_ids: UI-166, UI-168
+// case_ids: UI-166, UI-168, UI-175
 /**
  * 核心列表一屏自适应 Batch 2（issue #10227，父单 #10218）。
  *
@@ -304,6 +304,13 @@ for (const c of CONFIGS) {
         expect(sticky.headerVisible, `${c.key} 滚动后表头不可见`).toBe(true)
         expect(Math.abs(sticky.headerTop), `${c.key} 表头未吸顶`).toBeLessThanOrEqual(2)
       }
+
+      // issue #10248：至少 10 行可见（1440×900）。改前客户/员工/工人均不足 10 行。
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.waitForTimeout(600)
+      await page.evaluate(() => window.scrollTo(0, 0))
+      const m900 = await measure(page, c)
+      expect(m900.visibleRows, `${c.key} 1440×900 完整可见行不足 10 行`).toBeGreaterThanOrEqual(10)
 
       await page.setViewportSize({ width: 1920, height: 1080 })
       await page.waitForTimeout(600)
