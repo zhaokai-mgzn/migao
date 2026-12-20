@@ -7141,6 +7141,7 @@ cases:
     traces:
       tests:
         - "frontend/admin-web/tests/unit/components/order-columns.test.ts"
+        - "frontend/admin-web/tests/unit/components/OrderColumnSettings.test.tsx"
         - "frontend/admin-web/tests/unit/pages/orders-column-settings.test.tsx"
         - "frontend/admin-web/tests/unit/orders-key-column-geometry-guard.test.tsx"
         - "tests/e2e/specs/orders/key-columns-reachability.spec.ts"
