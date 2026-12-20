@@ -20,7 +20,7 @@
   &__title {
     display: block;
     margin-top: 8px;
-    font-size: 40px;
+    @include font-size-scaled(40);
     font-weight: 700;
     color: $text-primary;
   }
@@ -28,7 +28,7 @@
   &__worker {
     display: block;
     margin-top: 6px;
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: $text-secondary;
   }
 
@@ -45,14 +45,14 @@
   &__notice,
   &__hint {
     display: block;
-    font-size: 24px;
+    @include font-size-scaled(24);
     line-height: 1.5;
     color: $text-secondary;
   }
 
   &__order {
     display: block;
-    font-size: 28px;
+    @include font-size-scaled(28);
     font-weight: 600;
     color: $text-primary;
   }
@@ -61,7 +61,7 @@
   &__big {
     display: block;
     margin: 16px 0;
-    font-size: 44px;
+    @include font-size-scaled(44);
     font-weight: 700;
     line-height: 1.35;
     color: $brand-navy;
@@ -79,7 +79,7 @@
     min-height: 72px;
     line-height: 72px;
     padding: 0 24px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     text-align: center;
     color: $text-primary;
     background: $bg-primary;
@@ -91,7 +91,7 @@
     display: flex;
     align-items: flex-start;
     padding: 6px 0;
-    font-size: 26px;
+    @include font-size-scaled(26);
     line-height: 1.5;
   }
 
@@ -111,7 +111,7 @@
   &__section {
     display: block;
     margin: 12px 0 4px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     font-weight: 600;
     color: $text-primary;
   }
@@ -119,7 +119,7 @@
   &__warn {
     display: block;
     margin-top: 12px;
-    font-size: 24px;
+    @include font-size-scaled(24);
     line-height: 1.5;
     color: $warning-color;
   }
@@ -130,7 +130,7 @@
     margin-top: 16px;
     line-height: 88px;
     padding: 0 32px;
-    font-size: 30px;
+    @include font-size-scaled(30);
     font-weight: 600;
     text-align: center;
     color: #ffffff;

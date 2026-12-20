@@ -27,9 +27,12 @@ import { reportReturnUrl, takeReportReturn } from '../../../utils/reportEntry'
 import { WORKER_HOME_ROUTE } from '../../../utils/inbound/gaps'
 import { WorkerScanBar } from '../../../components/WorkerScanBar'
 import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 
 export default function WorkerLoginPage() {
+  const fontScale = useFontScale()
   const submit = useCallback(
     async (values: WorkerLoginValues): Promise<WorkerLoginSubmitResult> => {
       // 设备标签**不传**：`/w/` 没有那一格（它只在三角色登录页的工人 tab，本链路不再收集）
@@ -67,7 +70,7 @@ export default function WorkerLoginPage() {
   }, [])
 
   return (
-    <View className='worker-login'>
+    <View className={`worker-login ${fontScaleClass(fontScale)}`}>
       <WorkerLoginForm onSubmit={submit} onSuccess={done} />
       {/* 全局悬浮「扫一扫」（issue #10063）：登录页也显示 */}
       <WorkerScanBar />

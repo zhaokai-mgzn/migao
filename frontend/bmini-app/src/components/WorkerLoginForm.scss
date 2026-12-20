@@ -28,7 +28,7 @@
 
   &__title {
     display: block;
-    font-size: 40px;
+    @include font-size-scaled(40);
     font-weight: 700;
     color: $text-primary;
   }
@@ -37,7 +37,7 @@
   &__sub {
     display: block;
     margin-top: 24px;
-    font-size: 28px;
+    @include font-size-scaled(28);
     line-height: 1.5;
     color: $text-secondary;
     /* 长中文/括号不许把卡片撑宽；宁可换行 */
@@ -48,7 +48,7 @@
   &__error {
     display: block;
     margin-top: 24px;
-    font-size: 30px;
+    @include font-size-scaled(30);
     color: $error-color;
   }
 
@@ -62,7 +62,7 @@
   &__label {
     display: block;
     margin-bottom: 12px;
-    font-size: 30px;
+    @include font-size-scaled(30);
     color: $text-secondary;
   }
 
@@ -79,7 +79,7 @@
     box-sizing: border-box;
     height: 96px;
     padding: 0 24px;
-    font-size: 36px;
+    @include font-size-scaled(36);
     border: 1px solid $border-color;
     border-radius: $radius-lg;
     background: $bg-primary;
@@ -97,7 +97,7 @@
     border-radius: $radius-xl;
     background: $primary-color;
     color: $bg-primary;
-    font-size: 36px;
+    @include font-size-scaled(36);
     font-weight: 700;
     letter-spacing: 0.2em;
   }

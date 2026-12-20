@@ -50,6 +50,8 @@ import { createH5CanvasFactory, SDK_UNAVAILABLE_HINT } from '../../../utils/inbo
 import { printRowsLabel } from '../../../utils/inbound/labelPrint'
 import { probePrintCapability } from '../../../utils/inbound/printCapability'
 import { createPrintTransport } from '../../../utils/inbound/terminalTransport'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
 import { WorkerScanBar } from '../../../components/WorkerScanBar'
@@ -154,6 +156,7 @@ function OrderRow({
 }
 
 export default function WorkerShipmentOrdersPage() {
+  const fontScale = useFontScale()
   /** 本机有没有工人身份（本地判据，只决定「去读」还是「先引导登录」） */
   const workerReady = hasWorkerSession()
   const [worker, setWorker] = useState<CurrentWorker | null>(null)
@@ -297,7 +300,7 @@ export default function WorkerShipmentOrdersPage() {
   const truncated = page?.scan?.truncated === true
 
   return (
-    <View className='shipment-orders'>
+    <View className={`shipment-orders ${fontScaleClass(fontScale)}`}>
       <View className='shipment-orders__header'>
         <WorkerBackLink />
         <View className='shipment-orders__heading'>

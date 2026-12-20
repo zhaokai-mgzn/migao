@@ -37,6 +37,8 @@ import {
 import { WORKER_TAB_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
 import { reportReturnUrl } from '../../../utils/reportEntry'
 import { clearWorkerSession, hasWorkerSession } from '../../../utils/workerSession'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
 import { WorkerScanBar } from '../../../components/WorkerScanBar'
@@ -269,6 +271,7 @@ export function pieceworkModel(data: WorkerPieceworkLedger | null | undefined): 
 export type PieceworkPhase = 'loading' | 'error' | 'unauthorized' | 'ready'
 
 export default function WorkerPieceworkPage() {
+  const fontScale = useFontScale()
   const workerReady = hasWorkerSession()
   /** 当前请求的期间（`''` = 服务端按本月）；切换期间只改它，请求由它带出 */
   const [range, setRange] = useState<PieceworkRange | ''>('')
@@ -317,7 +320,7 @@ export default function WorkerPieceworkPage() {
   const activeRange = range || (model?.range === 'month' ? '' : model?.range) || 'this_month'
 
   return (
-    <View className='worker-piecework'>
+    <View className={`worker-piecework ${fontScaleClass(fontScale)}`}>
       <View className='worker-piecework__header'>
         <WorkerBackLink />
         <View className='worker-piecework__heading'>
