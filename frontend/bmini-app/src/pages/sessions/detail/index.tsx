@@ -436,7 +436,7 @@ export default function SessionDetailPage() {
                 onInput={e => setCustomerNewPhone(e.detail.value)}
                 placeholder='手机号（可选）'
               />
-              <Button size='mini' loading={customerBusy} disabled={!customerNewName.trim()} onClick={handleCreateCustomer}>
+              <Button size='mini' loading={customerBusy} disabled={!customerNewName.trim() ? true : undefined} onClick={handleCreateCustomer}>
                 保存
               </Button>
             </View>
