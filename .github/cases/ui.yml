@@ -7105,8 +7105,7 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
-
-  - id: UI-181
+  - id: UI-185
     legacy_id: ""
     title: "订单详情/生产明细工序补报工时间：订单详情工序显示报工人+报工时间并按报工时间升序"
     domains:
@@ -7133,7 +7132,7 @@ cases:
       - "**判据 3（会红）**：订单详情「工序」清单每行显示报工人（多人「、」连接）与报工时间（`YYYY-MM-DD HH:mm`），缺值不渲染；行序按服务端返回；「复制全部」文本与屏幕共用 operationParts 同批带出。执行点 = `frontend/admin-web/tests/unit/components/ProcessingOrderBlock.test.tsx` 的 issue #10271 用例。"
       - "**判据 4（会红）**：生产明细「工序进度」表新增「报工时间」列（表尾，报工人之后），显示 `YYYY-MM-DD HH:mm`，无报工/缺键渲染「—」。执行点 = `frontend/admin-web/tests/unit/components/ProductionProgressTable.test.tsx` 的 issue #10271 用例 + 表头顺序断言。"
     skip_reason: "[backend-contract] 前端展示 + 后端读面单测（vitest / JUnit），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-12-20 新增（issue #10271，用户截图报障）：订单详情工序清单补报工人+报工时间并按报工时间升序；生产明细工序进度表补报工时间列；后端 getOperations 复用 #10247 的 reported_at 口径与排序助手。取号 = UI-181（现取，178-180 已被并发 PR 占用）。"
+    merge_log: "2026-12-20 新增（issue #10271，用户截图报障）：订单详情工序清单补报工人+报工时间并按报工时间升序；生产明细工序进度表补报工时间列；后端 getOperations 复用 #10247 的 reported_at 口径与排序助手。取号 = UI-185（现取；178-184 已被并发 PR 占用）。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionServiceTest.java"
