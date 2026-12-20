@@ -76,7 +76,7 @@ import { fetchCurrentWorker, fetchWorkerPages, workerLogin } from '../src/servic
 import { scanResolve } from '../src/services/productionService'
 import { PENDING_REPORT_RETURN_KEY } from '../src/utils/reportEntry'
 import { WORKER_HOME_ROUTE, WORKER_TAB_LOGIN_ROUTE } from '../src/utils/inbound/gaps'
-import { clearWorkerSession } from '../src/utils/workerSession'
+import { clearWorkerSession, setWorkerSessionId } from '../src/utils/workerSession'
 import { WORKER_LOGIN_SUBMIT_TEXT } from '../src/components/WorkerLoginForm'
 
 const WORKER = { session_id: 's', worker_id: 'w-1', worker_no: 'G001', worker_name: '张三' }
@@ -170,6 +170,27 @@ describe('扫码报工页 · 未登录就地登录（issue #8194）', () => {
     expect(screen.getByTestId('worker-report-worker').textContent).toContain('张三')
     // 判据 5：一次性记录被读走（读到即清）—— 不会把上一次的码带给下一次登录
     expect(Taro.getStorageSync(PENDING_REPORT_RETURN_KEY)).toBe('')
+  })
+
+  it('手输码解析遇 401 ⇒ 就地登录后继续解析该码（不丢回首页，issue #10317）', async () => {
+    setWorkerSessionId('sess-1')
+    mockFetchWorker.mockResolvedValue({ success: true, data: WORKER })
+    ;(fetchWorkerPages as jest.Mock).mockResolvedValue({ pages: ['report'], unread: false, unauthorized: false })
+    mockResolve
+      .mockResolvedValueOnce({ success: false, statusCode: 401, message: '登录已失效' })
+      .mockResolvedValueOnce({ success: true, data: { granularity: 'set_position', operation: null } })
+    render(<WorkerReportPage />)
+
+    const manual = await screen.findByTestId('worker-report-manual')
+    fireEvent.change(manual, { target: { value: 'ab12cd34' } })
+    fireEvent.click(screen.getByTestId('worker-report-manual-submit'))
+    await screen.findByTestId('worker-login-form')
+
+    mockWorkerLogin.mockResolvedValue({ success: true, data: WORKER })
+    mockFetchWorker.mockResolvedValue({ success: true, data: WORKER })
+    await submitLogin()
+    await waitFor(() => expect(mockResolve).toHaveBeenCalledWith('ab12cd34', undefined, null))
+    expect(Taro.redirectTo).not.toHaveBeenCalled()
   })
 
   it('③ 无码登录成功 ⇒ 回工人首页（不解析任何码）', async () => {

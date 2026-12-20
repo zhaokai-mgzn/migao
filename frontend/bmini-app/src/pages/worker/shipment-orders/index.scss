@@ -53,8 +53,8 @@
     white-space: nowrap;
     margin: 0 0 0 16px;
     padding: 0 28px;
-    height: 64px;
-    line-height: 64px;
+    height: 88px;
+    line-height: 88px;
     @include font-size-scaled(26);
     color: $primary-color;
     background: $bg-primary;
@@ -133,8 +133,8 @@
     display: inline-block;
     margin-top: 20px;
     padding: 0 32px;
-    height: 64px;
-    line-height: 64px;
+    height: 88px;
+    line-height: 88px;
     @include font-size-scaled(26);
     color: $bg-primary;
     background: $primary-color;
@@ -184,8 +184,8 @@
     flex: 0 0 auto;
     margin-top: 18px;
     padding: 0 28px;
-    height: 64px;
-    line-height: 64px;
+    height: 88px;
+    line-height: 88px;
     @include font-size-scaled(26);
     color: $primary-color;
     background: $bg-primary;
@@ -282,6 +282,7 @@
 
   &__label-actions {
     display: flex;
+    flex-wrap: wrap;
     margin-top: 20px;
     align-items: center;
   }
@@ -294,8 +295,8 @@
     width: auto;
     flex: 0 0 auto;
     padding: 0 28px;
-    height: 72px;
-    line-height: 72px;
+    height: 88px;
+    line-height: 88px;
     @include font-size-scaled(26);
     color: $bg-primary;
     background: $primary-color;
@@ -306,8 +307,8 @@
     width: auto;
     flex: 0 0 auto;
     padding: 0 28px;
-    height: 72px;
-    line-height: 72px;
+    height: 88px;
+    line-height: 88px;
     @include font-size-scaled(26);
     color: $primary-color;
     background: $bg-secondary;
@@ -319,8 +320,8 @@
     width: auto;
     flex: 0 0 auto;
     padding: 0 28px;
-    height: 72px;
-    line-height: 72px;
+    height: 88px;
+    line-height: 88px;
     @include font-size-scaled(26);
     color: $bg-primary;
     background: $success-color;

@@ -42,6 +42,7 @@ import { Button, Text, View } from '@tarojs/components'
 import { scanResolve, type ScanSelection } from '../../../services/productionService'
 import { fetchCurrentWorker } from '../../../services/workerService'
 import { clearWorkerSession, hasWorkerSession } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 import {
   CUT_PLAN_WORKER_LOGIN_REQUIRED,
   REPORT_PAGE_ROUTE,
@@ -84,6 +85,7 @@ export const CUT_PLAN_READ_FAILED_HINT = '读取精裁清单失败，请重试'
 
 export default function WorkerCutPlanPage() {
   const fontScale = useFontScale()
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [state, setState] = useState<ReadFaceState>(() => readFaceInitial(null))
   const [manual, setManual] = useState('')
@@ -270,6 +272,18 @@ export default function WorkerCutPlanPage() {
             }}
           >
             去报工
+          </Button>
+          <Button
+            className='worker-cut-plan__action'
+            data-testid='worker-cut-plan-rescan'
+            onClick={() => {
+              setState(readFaceInitial(state.worker))
+              setManual('')
+              setToken('')
+              setMessage('')
+            }}
+          >
+            再扫一个
           </Button>
         </View>
       ) : null}

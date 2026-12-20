@@ -31,6 +31,13 @@ test('红证①：页面存在且可加载（改前整目录不存在）', () =>
   assert.match(read('src/styles.css'), /@media\s*\(min-width:\s*768px\)/, 'styles.css 缺 PAD 断点')
 })
 
+test('已登录首屏先有「正在读取…」占位，不白屏（issue #10317）', () => {
+  for (const f of ['index.html', 'machine.html', 'shipment.html', 'piecework.html', 'rework.html']) {
+    const html = read(f)
+    assert.match(html, /<main[^>]*>[^<]*<p class="wh5-sub">正在读取…<\/p>/, `${f} 首屏必须有加载占位`)
+  }
+})
+
 test('🔴 零 wx.*（裁定③）：源码与产物不含 wx. / WeixinJSBridge / jweixin', () => {
   // 判据形态：`wx` 必须是**独立标识符**（前一个字符不是 [A-Za-z0-9_$.]）—— 否则 `view.` / `window.`
   // 里的 `w`+`x` 子串会误报（实证：`view.` 命中 `wx.`）。这是**防误伤**，不是放宽：

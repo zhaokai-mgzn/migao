@@ -52,7 +52,7 @@
   &__input {
     flex: 1 1 auto;
     min-width: 0;
-    height: 76px;
+    height: 88px;
     padding: 0 24px;
     @include font-size-scaled(28);
     color: $text-primary;
@@ -68,8 +68,8 @@
     white-space: nowrap;
     margin: 0 0 0 16px;
     padding: 0 28px;
-    height: 76px;
-    line-height: 76px;
+    height: 88px;
+    line-height: 88px;
     @include font-size-scaled(26);
     color: $bg-primary;
     background: $primary-color;
@@ -107,8 +107,8 @@
     width: auto;
     margin: 24px 0 0;
     padding: 0 28px;
-    height: 64px;
-    line-height: 64px;
+    height: 88px;
+    line-height: 88px;
     @include font-size-scaled(26);
     color: $primary-color;
     background: $bg-primary;

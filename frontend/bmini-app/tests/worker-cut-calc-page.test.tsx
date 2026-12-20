@@ -208,6 +208,17 @@ describe('多樘窗：选中的部位 tab 有可见状态', () => {
   })
 })
 
+describe('ready 后可继续扫下一件（issue #10317）', () => {
+  test('点「再扫一个」回到扫码入口', async () => {
+    mockCut.mockResolvedValue({ success: true, data: DATA })
+    await mountLoggedIn()
+    await scanByManual('JG-001')
+    await screen.findByTestId('worker-cut-calc-card')
+    fireEvent.click(screen.getByTestId('worker-cut-calc-rescan'))
+    expect(await screen.findByTestId('worker-cut-calc-scan')).toBeTruthy()
+  })
+})
+
 describe('④ 去报工只交这次扫到的码', () => {
   test('URL 带 t=<码>，不带套号 / 工序', async () => {
     mockCut.mockResolvedValue({ success: true, data: DATA })
