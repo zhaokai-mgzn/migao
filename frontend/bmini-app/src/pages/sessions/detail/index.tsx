@@ -9,6 +9,12 @@ import {
   sendAgentReply,
   endAgentSession,
   returnKfSessionToAi,
+  getSessionCustomer,
+  listSessionCustomerCandidates,
+  bindSessionCustomer,
+  createSessionCustomer,
+  type AgentSessionCustomerView,
+  type KfCustomerCandidate,
   fetchKfImageDataUrl,
   type AgentSessionDetail,
   type AgentSessionMessage,
@@ -95,12 +101,22 @@ export default function SessionDetailPage() {
   const [operating, setOperating] = useState(false)
   /** 操作失败的可读原因（横幅，不自动消失：坐席常常低头再抬头） */
   const [actionError, setActionError] = useState<string | null>(null)
+  /** 顾客档案（issue #9760）：stage=old 显示「老客户 · 姓名」；new 可关联 / 新建。 */
+  const [customerView, setCustomerView] = useState<AgentSessionCustomerView | null>(null)
+  const [customerMode, setCustomerMode] = useState<'none' | 'bind' | 'create'>('none')
+  const [customerKeyword, setCustomerKeyword] = useState('')
+  const [customerCandidates, setCustomerCandidates] = useState<KfCustomerCandidate[]>([])
+  const [customerNewName, setCustomerNewName] = useState('')
+  const [customerNewPhone, setCustomerNewPhone] = useState('')
+  const [customerBusy, setCustomerBusy] = useState(false)
   const scrollRef = useRef<any>(null)
 
   const load = useCallback(async () => {
     if (!sessionId) return
     const d = await getAgentSessionDetail(sessionId)
     if (d) setDetail(d)
+    const cv = await getSessionCustomer(sessionId)
+    if (cv) setCustomerView(cv)
     setLoading(false)
   }, [sessionId])
 
@@ -117,6 +133,56 @@ export default function SessionDetailPage() {
       setTimeout(() => scrollRef.current?.scrollIntoView?.({ block: 'end' }), 100)
     }
   }, [detail?.messages?.length])
+
+  /** 搜索可关联的已有顾客（必须有输入）。 */
+  const handleSearchCustomer = useCallback(async () => {
+    const kw = customerKeyword.trim()
+    if (!kw || customerBusy || !sessionId) return
+    setCustomerBusy(true)
+    try {
+      setCustomerCandidates(await listSessionCustomerCandidates(sessionId, kw))
+    } finally {
+      setCustomerBusy(false)
+    }
+  }, [customerKeyword, customerBusy, sessionId])
+
+  /** 关联已有顾客（写）→ 成功后回读（列表标题随之变化 = 老客户 · 姓名）。 */
+  const handleBindCustomer = useCallback(async (c: KfCustomerCandidate) => {
+    const cid = c.customerId || c.id || ''
+    if (!cid || customerBusy || !sessionId) return
+    setCustomerBusy(true)
+    const r = await bindSessionCustomer(sessionId, cid)
+    setCustomerBusy(false)
+    if (r.ok) {
+      Taro.showToast({ title: '已关联顾客', icon: 'success' })
+      setCustomerMode('none')
+      setCustomerCandidates([])
+      await load()
+    } else {
+      setActionError(r.message || '关联顾客失败，请重试')
+    }
+  }, [customerBusy, sessionId, load])
+
+  /** 新建顾客档案并绑定（写）。 */
+  const handleCreateCustomer = useCallback(async () => {
+    const name = customerNewName.trim()
+    if (!name || customerBusy || !sessionId) return
+    setCustomerBusy(true)
+    const r = await createSessionCustomer(sessionId, {
+      name,
+      ...(customerNewPhone.trim() ? { phone: customerNewPhone.trim() } : {}),
+    })
+    setCustomerBusy(false)
+    if (r.ok) {
+      Taro.showToast({ title: '已新建顾客档案', icon: 'success' })
+      setCustomerMode('none')
+      setCustomerNewName('')
+      setCustomerNewPhone('')
+      await load()
+    } else {
+      setActionError(r.message || '新建顾客档案失败，请重试')
+    }
+  }, [customerNewName, customerNewPhone, customerBusy, sessionId, load])
 
   // 接管会话：先取坐席身份（懒开通），再带 employeeId 分配给自己
   const handleAssign = useCallback(async () => {
@@ -240,7 +306,11 @@ export default function SessionDetailPage() {
       {/* 会话头 */}
       <View className='detail-header'>
         <View className='detail-header__info'>
-          <Text className='detail-header__name'>{detail ? customerDisplayName(detail) : '匿名客户'}</Text>
+          <Text className='detail-header__name'>
+            {customerView?.stage === 'old' && customerView.name
+              ? customerView.name
+              : detail ? customerDisplayName(detail) : '匿名客户'}
+          </Text>
           {/* 🔴 模板串必须用**反引号**（issue #6666 判据 2）：写在单引号里 ⇒ 类名是字面量，
               `index.scss` 的 waiting/active/ended 三套配色**一次都不会生效**（且页面上看不出来）。 */}
           <Text className={`detail-header__status detail-header__status--${detail?.status}`}>
@@ -289,6 +359,88 @@ export default function SessionDetailPage() {
       {actionError && (
         <View className='detail-notice detail-notice--error' data-testid='seat-action-error'>
           <Text className='detail-notice__text'>{actionError}</Text>
+        </View>
+      )}
+
+      {/* 顾客档案（issue #9760）：新客户 = 无档案；绑定后标题变「老客户 · 姓名」 */}
+      {detail && (
+        <View className='detail-customer' data-testid='customer-bar'>
+          <View className='detail-customer__row'>
+            <Text className='detail-customer__label'>顾客档案</Text>
+            <Text className='detail-customer__value' data-testid='customer-stage'>
+              {customerView?.stage === 'old'
+                ? `老客户 · ${customerView.name || '（未命名）'}`
+                : '新客户（未建档案）'}
+            </Text>
+            {customerView?.stage !== 'old' && (
+              <View className='detail-customer__actions'>
+                <Button
+                  size='mini'
+                  data-testid='customer-open-bind'
+                  onClick={() => { setCustomerMode('bind'); setCustomerCandidates([]) }}
+                >
+                  关联顾客
+                </Button>
+                <Button
+                  size='mini'
+                  data-testid='customer-open-create'
+                  onClick={() => setCustomerMode('create')}
+                >
+                  新建顾客
+                </Button>
+              </View>
+            )}
+          </View>
+
+          {customerMode === 'bind' && (
+            <View className='detail-customer__panel'>
+              <Input
+                className='detail-input__field'
+                data-testid='customer-keyword'
+                value={customerKeyword}
+                onInput={e => setCustomerKeyword(e.detail.value)}
+                placeholder='输入手机号或姓名搜索'
+                confirmType='search'
+                onConfirm={handleSearchCustomer}
+              />
+              <Button size='mini' loading={customerBusy} onClick={handleSearchCustomer}>搜索</Button>
+              {customerCandidates.map((c, idx) => (
+                <Button
+                  key={(c.customerId || c.id || '') + idx}
+                  size='mini'
+                  data-testid={`customer-candidate-${idx}`}
+                  onClick={() => handleBindCustomer(c)}
+                >
+                  {c.name || '未命名'} {c.phone || ''}
+                </Button>
+              ))}
+              {customerCandidates.length === 0 && (
+                <Text className='detail-customer__hint'>输入手机号或姓名后搜索，选一位关联</Text>
+              )}
+            </View>
+          )}
+
+          {customerMode === 'create' && (
+            <View className='detail-customer__panel'>
+              <Input
+                className='detail-input__field'
+                data-testid='customer-new-name'
+                value={customerNewName}
+                onInput={e => setCustomerNewName(e.detail.value)}
+                placeholder='顾客姓名'
+              />
+              <Input
+                className='detail-input__field'
+                data-testid='customer-new-phone'
+                value={customerNewPhone}
+                onInput={e => setCustomerNewPhone(e.detail.value)}
+                placeholder='手机号（可选）'
+              />
+              <Button size='mini' loading={customerBusy} disabled={!customerNewName.trim() ? true : undefined} onClick={handleCreateCustomer}>
+                保存
+              </Button>
+            </View>
+          )}
         </View>
       )}
 

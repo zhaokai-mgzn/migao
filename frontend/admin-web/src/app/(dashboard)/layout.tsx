@@ -211,7 +211,7 @@ export default function DashboardLayout({
    */
   const isFullHeightPage =
     pathname.startsWith('/agent-workspace/human-sessions') ||
-    ['/after-sales', '/orders', '/products', '/customers', '/employees', '/production', '/shipments', '/approvals', '/rework-orders', '/quality-inspections', '/categories', '/purchase-orders', '/stocktakes', '/inbound-orders', '/outbound-orders', '/stock-ledger', '/notifications', '/knowledge', '/price-books'].includes(pathname)
+    ['/after-sales', '/orders', '/products', '/customers', '/employees', '/production', '/shipments', '/approvals', '/rework-orders', '/quality-inspections', '/categories', '/purchase-orders', '/stocktakes', '/inbound-orders', '/outbound-orders', '/stock-ledger', '/notifications', '/knowledge', '/price-books', '/finance'].includes(pathname)
 
   return (
     <div className="min-h-screen bg-neutral-50">
