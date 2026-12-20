@@ -79,10 +79,14 @@ export const PAGES_UNREAD_NOTICE = '未能读取本机菜单开关，已按全�
 // 要所有工人页面都显示，只有裁高计算页面不展示」）：全局右下角悬浮「扫一扫」（不是菜单行卡，
 // 不受工人端菜单开关门控）；扫到的码在端内落到报工页 / 补打页（见 components/WorkerScanBar.tsx）。
 import { WorkerScanBar } from '../../../components/WorkerScanBar'
+import { FontScaleButton } from '../../../components/FontScaleButton'
 import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 
 export default function WorkerHomePage() {
+  const fontScale = useFontScale()
   /** 本机有没有工人身份（本地判据，只决定「渲染工人功能」还是「引导去登录」） */
   const workerReady = hasWorkerSession()
   const [worker, setWorker] = useState<CurrentWorker | null>(null)
@@ -206,7 +210,7 @@ export default function WorkerHomePage() {
   }, [])
 
   return (
-    <View className='worker-home'>
+    <View className={`worker-home ${fontScaleClass(fontScale)}`}>
       {/* 身份条：谁在干活（姓名 / 工号读服务端 = 计件归属的可见面）+ 退出 */}
       <View className='worker-home__card'>
         <View className='worker-home__who'>
@@ -220,6 +224,8 @@ export default function WorkerHomePage() {
             {worker ? '本机登录中' : '本机没有工人身份'}
           </Text>
         </View>
+        {/* 字体大小（issue #10256）：报工页字号偏小 ⇒ 工人可在本机自选标准 / 大 / 特大 */}
+        <FontScaleButton testId='worker-home-font-scale' />
         {worker ? (
           <Button className='worker-home__ghost' onClick={exitWorker}>
             退出

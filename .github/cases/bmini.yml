@@ -2904,3 +2904,36 @@ cases:
         - bmini-app.yml
         - pr-check.yml
       verifies: []
+  - id: BM-088
+    legacy_id: ""
+    title: "工人端字体大小可调：报工页等全部工人页面支持标准 / 大 / 特大三档字号（本机记忆）"
+    domains:
+      - bmini
+      - worker
+      - ui
+    tier: normal
+    tags: [bmini, worker, typography, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "工人反馈报工页面字体太小了，能否可以让工人设置小程序页面字体"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·三档偏好与持久化：默认「标准」；标准 / 大 / 特大 label 与页面根类名（空 / font-scale--large / font-scale--xlarge）映射正确；写入本机 Taro storage 后可读回；非法存储值回落标准且不崩；写入通知已挂载页面即时刷新。执行点 = frontend/bmini-app/tests/font-scale.test.ts"
+      - "判据 2·工人首页与扫码报工页装配：已保存档位 ⇒ 页面根挂对应缩放类、入口显示当前档；入口点开系统单选（标准 / 大 / 特大），选完立即写入存储并即时切换根类与文案；取消选择不改档位、不写存储。执行点 = frontend/bmini-app/tests/worker-font-scale.test.tsx"
+      - "判据 3·类级守卫：每个工人页根节点都消费 useFontScale() + fontScaleClass()（新增工人页漏接 ⇒ 红）；页面根类名不再写死；工人端样式无写死 font-size，统一走 font-size-scaled() 混入且参数 ≥ 24px。执行点 = frontend/bmini-app/tests/worker-font-scale-guard.test.ts"
+      - "判据 4·字号确实放大：Sass 真编译后报工页标题 standard / large / xlarge = 40 / 50 / 60 设计 px，共享扫一扫文字 = 26 / 32.5 / 39；页面根继承基准 = 28 / 35 / 42。执行点 = frontend/bmini-app/tests/worker-font-scale-guard.test.ts"
+      - "判据 5·零后端 / 零记账改动：纯端侧显示偏好（Taro 本地存储键 ui_font_scale），不改任何接口、报工写入、计件口径；商家端页面不挂缩放类、渲染不变。"
+      - "判据 6·真机多模态验收：390×844 扫码报工页「标准 / 大 / 特大」三档真实截图 + AI 读图判定（文字不裁切、不横向溢出、入口与主操作可点）。"
+    skip_reason: "[frontend-contract] jest 渲染 / 纯函数 / Sass 编译判据（零 LLM / 零真机自动执行）；真机读图记录见 PR"
+    merge_log: "2026-12-20 新增（issue #10256）：工人反馈报工页字体太小 ⇒ 工人端全部页面支持标准 / 大 / 特大三档字号，报工页页头与工人首页提供入口，设备级本机记忆，只放大不缩小且默认标准档逐字不变。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/font-scale.test.ts"
+        - "frontend/bmini-app/tests/worker-font-scale.test.tsx"
+        - "frontend/bmini-app/tests/worker-font-scale-guard.test.ts"
+        - "tests/e2e/specs/bmini/bmini-worker-font-scale.spec.ts"
+      ci:
+        - bmini-app.yml
+        - pr-check.yml
+      verifies: []
