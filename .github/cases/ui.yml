@@ -6990,3 +6990,42 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: UI-184
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 16（#10292）：省料分析批次趋势 1440×900 至少 10 行"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - saving-board
+      - responsive
+      - sticky-header
+      - density
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：页面还是看不了几行，最少要能看到20行吧；确认至少看到10行"
+      - "用户 2026-12-20：另外要保证屏幕越大能看到的越多，一定要做自适应"
+    precondition: "Playwright 真浏览器 + mock 后端（20 行批次趋势）；1440×700 / 1440×900 / 1920×1080；/production/saving-board。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·省料分析 1440×700 框架一屏（会红）：scrollHeight ≤ 701、scrollWidth ≤ 视口+1；标题/指标卡/口径折叠卡在首屏；saving-batch-trend-scroll 内部滚动、表头吸顶。红证：改前 scrollHeight=1476。"
+      - "判据 2·1440×900 至少 10 行、1920×1080 严格更多：20 行 fixture；指标卡与折叠卡收紧内边距（不缩字号），批次趋势表弹性。执行点 = tests/e2e/specs/quality/saving-board-onescreen.spec.ts"
+      - "判据 3·不回归：现有 saving-board 单测 5 passed；时间粒度切换、刷新、指标/对比/累计、趋势/省料明细/合计、口径折叠语义不变；不改接口、字段、算料口径与字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10292）：/production/saving-board 接入整屏高度链；指标卡/省料明细/口径卡固定，批次趋势表 flex-1 + 内部滚动 + 表头吸顶；1440×900 完整可见 ≥10 行。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/saving-board-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/saving-board-copy.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
