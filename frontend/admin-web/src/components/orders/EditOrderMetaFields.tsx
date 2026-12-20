@@ -8,6 +8,7 @@
 
 import { cn } from '@/lib/utils'
 import { LOGISTICS_TYPES, logisticsCompaniesFor } from '@/lib/logistics'
+import { SELECT_CONTROL } from '@/components/ui/Select'
 
 export interface EditOrderMetaFieldsProps {
   logisticsType: string
@@ -53,7 +54,7 @@ function Switch({
         onClick={onToggle}
         className={cn(
           'inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors',
-          checked ? 'bg-primary-600' : 'bg-neutral-300',
+          checked ? 'bg-primary-500' : 'bg-neutral-300',
         )}
       >
         <span
@@ -95,7 +96,7 @@ export default function EditOrderMetaFields(props: EditOrderMetaFieldsProps) {
               data-testid="edit-logistics-type"
               value={logisticsType}
               onChange={(e) => onLogisticsTypeChange(e.target.value)}
-              className={inputClass}
+              className={SELECT_CONTROL}
             >
               <option value="">未指定</option>
               {LOGISTICS_TYPES.map((t) => (

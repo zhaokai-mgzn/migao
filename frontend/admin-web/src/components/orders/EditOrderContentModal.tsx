@@ -37,6 +37,7 @@ import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import Button from '@/components/ui/Button'
 import DecimalInput, { useDecimalValidity } from '@/components/ui/DecimalInput'
+import { SELECT_CONTROL } from '@/components/ui/Select'
 import { orderApi, processingItemApi } from '@/lib/api'
 import { toastRequestError } from '@/lib/api-error'
 import type { Customer, Order, OrderContentUpdateItem, ProcessingItem } from '@/types'
@@ -601,7 +602,7 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
                           data-testid={`edit-line-selling-method-${index}`}
                           value={line.sellingMethod}
                           onChange={(e) => patchLine(line.key, { sellingMethod: e.target.value })}
-                          className={inputClass}
+                          className={SELECT_CONTROL}
                         >
                           <option value="">未指定</option>
                           <option value="bulk_cut">散剪</option>
