@@ -777,6 +777,12 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
   gap: 10px;
 }
 
+/* 预览紧贴选中行（issue #10311）：仍是列表项，不改变列表顺序。 */
+.wh5-ready-preview {
+  list-style: none;
+  margin: 0;
+}
+
 .wh5-ready-row {
   display: flex;
   flex-direction: column;
@@ -929,9 +935,11 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
 }
 
 .wh5-label-key {
-  /* 栏宽 18mm（2026-12-18，issue #10100）：12pt 下四个字「物流类型」需 ≈ 17mm；
-     18mm + 1mm 间距 + 值 28mm = 47mm 版心，仍装得下 11 位手机号。 */
-  flex: 0 0 18mm;
+  /* 栏宽 4.5em（2026-12-20，issue #10270）：12pt 下四个字「物流类型 / 订单编号」在真机字体里
+     略宽于 18mm ⇒ 折行把纸面撑高。4.5em 随字号伸缩 + nowrap：四字恒一行。
+     4.5em(≈19mm) + 1mm 间距 + 值 ≈27mm = 47mm 版心，仍装得下 11 位手机号。 */
+  flex: 0 0 4.5em;
+  white-space: nowrap;
   margin: 0;
   font-weight: 700;
   color: #000;
@@ -983,6 +991,11 @@ a.wh5-machine__back:active { color: var(--wh5-machine-ink); }
 .wh5-finished-label .wh5-fl-rows { margin: 2mm 0; }
 .wh5-finished-label .wh5-fl-row { display: flex; gap: 2mm; font-size: 13px; line-height: 1.5; }
 .wh5-finished-label .wh5-fl-k { flex: 0 0 5.5em; color: #555; }
+/* 入库标签底部居中二维码（#10270；打印态尺寸/位置见 wash-label.css） */
+.wh5-finished-label .wh5-fl-qr { display: flex; justify-content: center; }
+.wh5-finished-label .wh5-fl-qr svg { display: block; width: 21mm; height: 21mm; }
+/* 出库页面 · 扫码进入的订单详情（#10270） */
+.wh5-outbound-detail { display: flex; flex-direction: column; gap: 6px; }
 .wh5-finished-label .wh5-fl-v { flex: 1 1 auto; font-weight: 600; }
 .wh5-finished-label .wh5-fl-actions { display: flex; gap: 2mm; }
 

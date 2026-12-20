@@ -95,6 +95,7 @@ export function createMachineApp({ doc, api, location = globalThis.location, sto
     } catch (e) {
       if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
         dispatch({ type: 'failed', error: '登录已失效：请先用工号 + PIN 登录本台设备，再扫码' })
+        dispatch({ type: 'worker', worker: null })
         return
       }
       dispatch({ type: 'failed', error: (_v2 => _v2 != null ? _v2 : String(e))((e == null ? void 0 : e.message)) })
@@ -205,6 +206,7 @@ export function createMachineApp({ doc, api, location = globalThis.location, sto
       if ((e == null ? void 0 : e.status) !== undefined) clearPending()
       if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
         dispatch({ type: 'failed', error: '登录已失效：请先用工号 + PIN 登录本台设备，再扫码报工' })
+        dispatch({ type: 'worker', worker: null })
         return
       }
       dispatch({ type: 'reportFailed', error: (_v4 => _v4 != null ? _v4 : String(e))((e == null ? void 0 : e.message)) })
@@ -234,6 +236,7 @@ export function createMachineApp({ doc, api, location = globalThis.location, sto
     } catch (e) {
       if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) {
         dispatch({ type: 'failed', error: '登录已失效：请先用工号 + PIN 登录本台设备，再扫码报返工' })
+        dispatch({ type: 'worker', worker: null })
         return
       }
       dispatch({ type: 'reworkFailed', error: (_v5 => _v5 != null ? _v5 : String(e))((e == null ? void 0 : e.message)) })

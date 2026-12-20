@@ -180,6 +180,34 @@ describe('① 旧码（加工单级）不猜部位：服务端拒绝 ⇒ 屏上�
   })
 })
 
+describe('多樘窗：选中的部位 tab 有可见状态', () => {
+  test('点第 2 个部位后，只有第 2 个 tab 高亮，且大字换成对应裁高', async () => {
+    mockCut.mockResolvedValue({
+      success: true,
+      data: {
+        ...DATA,
+        positions: [
+          { ...DATA.positions[0], order_item_id: 'item-2', position_name: '纱帘', scanned: true, cutting_height: 3.028 },
+          { ...DATA.positions[0], order_item_id: 'item-3', position_name: '布帘', scanned: false, cutting_height: 2.8 },
+        ],
+      },
+    })
+    await mountLoggedIn()
+    await scanByManual('JG-001')
+
+    const tab0 = await screen.findByTestId('worker-cut-calc-tab-0')
+    const tab1 = screen.getByTestId('worker-cut-calc-tab-1')
+    expect(tab0.className).toContain('is-on')
+    expect(tab1.className).not.toContain('is-on')
+    expect(screen.getByTestId('worker-cut-calc-height').textContent).toContain('3.028')
+
+    fireEvent.click(tab1)
+    expect(screen.getByTestId('worker-cut-calc-tab-0').className).not.toContain('is-on')
+    expect(screen.getByTestId('worker-cut-calc-tab-1').className).toContain('is-on')
+    expect(screen.getByTestId('worker-cut-calc-height').textContent).toContain('2.800')
+  })
+})
+
 describe('④ 去报工只交这次扫到的码', () => {
   test('URL 带 t=<码>，不带套号 / 工序', async () => {
     mockCut.mockResolvedValue({ success: true, data: DATA })
