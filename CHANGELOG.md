@@ -19,6 +19,18 @@
 - 修正 #10275：订单只有商品行 / 帘种，没有「部位」维度；待出库与发货判定改为按订单实际商品行（每行一套）——全部商品行都有在库成品行即放行，少一行即不可见/拦截，不再读 `processing_set_part_tokens` 或 `set_id`。
 - 撤销「同一套所有未在库部位一次性入库」：打包工序报工只入库当前扫到的那一件；扫码回执不再依赖 `scope` 驱动整套入库。
 - 判据：`FinishedGoodsReadinessServiceTest`（`allOrderItemsInStockIsReady` / `partialOrderItemsInStockIsNotReady` / `orderItemGranularityIsReadyOnlyWhenAllItemsInStock` / `finishedCurtainReadyIsTriState`）、`ProductionScanCompleteServiceTest#packReportAttachesFinishedInbound`（WH-012）。
+### 工人端体验补全：登录返回回读、列表回页刷新、H5 首屏加载与旧回执（2026-12-20，issue #10317）
+
+- 小程序：工人登录页返回原页后重算工人身份（`useWorkerReadyOnShow`，12 个工人页统一接入）；待出库单 / 返工记录 / 我的计件在 `useDidShow` 时重读列表；库存修正改输入后清掉上一笔回执；首页待出库数在服务端截断时不显示偏小的精确数字；拍照发货 summary 将订单状态显示为中文。
+- 终端 H5：5 个页面首屏先显示「正在读取…」占位，不再白屏。
+- 判据：bmini 全量 1604 passed；H5 全量 472 passed；`tsc --noEmit` 通过。
+- 登录入口统一：待出库单 / 拍照发货 / 返工记录 / 我的计件改走独立工人登录页（登录后回原页），不再把工人带到三角色商家登录页。
+- 小程序报工手输码遇 401 后就地登录，登录后继续解析刚才的码，不再丢回首页。
+- 次级操作点击区统一抬到 44 CSS px（88 设计 px）；待出库单预览底部按钮允许换行；报工「本套工序」长工序名允许折行。
+- 终端返工记录 403 文案改为「你的账号未开通」，不再误说「本机未开」。
+- 终端页头「登出 / 切换」增加确认；确认框不可用时明确说没有执行、不发清身份请求。
+- 小程序裁高计算 / 精裁清单 / 质检记录的正读结果卡增加「再扫一个/再查一个」入口，连续作业不必退回首页。
+- 终端机台屏窄屏把「裁高值 + 完成」所在列提到信息卡之前；小程序拍照入库的「我确认」改为整行 88 设计 px 点击区。
 
 ### 工人端第一批体验修补：报工按钮前置、登录保留、机台 401 出口、裁高 tab、发货幂等（2026-12-20，issue #10315）
 

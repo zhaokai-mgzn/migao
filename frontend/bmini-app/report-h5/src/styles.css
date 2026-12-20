@@ -1164,3 +1164,11 @@ html.wh5-printing #wh5-ship-label {
   border: 0;
   box-shadow: none;
 }
+
+
+/* 窄屏（手持机 / 手机宽度）：机台屏先把「裁高值 + 完成」所在列提到前面，
+   不让 15 张信息卡把唯一主操作压到屏底（issue #10317）。 */
+@media (max-width: 767px) {
+  .wh5-machine__body { flex-direction: column; }
+  .wh5-machine__col { order: -1; width: 100%; min-width: 0; }
+}

@@ -62,7 +62,7 @@ import WorkerPieceworkPage, {
   unpricedNotice,
 } from '../src/pages/worker/piecework/index'
 import { readWorkerPiecework } from '../src/services/workerPieceworkService'
-import { WORKER_TAB_LOGIN_ROUTE } from '../src/utils/inbound/gaps'
+import { WORKER_LOGIN_ROUTE } from '../src/utils/inbound/gaps'
 import { REPORT_PAGE_ROUTE } from '../src/utils/inbound/gaps'
 import {
   clearWorkerSession,
@@ -280,7 +280,7 @@ describe('工人「我的计件明细」页（issue #10162）', () => {
     )
     expect(getWorkerSessionId()).toBeNull()
     fireEvent.click(screen.getByTestId('worker-piecework-login'))
-    expect(Taro.navigateTo).toHaveBeenCalledWith({ url: WORKER_TAB_LOGIN_ROUTE })
+    expect(Taro.navigateTo).toHaveBeenCalledWith({ url: WORKER_LOGIN_ROUTE })
   })
 
   it('⑨ 只读：屏上只有 刷新 / 今天 / 本月 / 上月 / 查看报工详情 / 扫一扫（没有任何写动作）', async () => {

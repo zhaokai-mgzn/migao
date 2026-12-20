@@ -37,6 +37,7 @@ import { searchStockBatches, submitBatchCorrection } from '../../../services/wor
 import type { StockBatchPage } from '../../../services/workerStockService'
 import { STOCK_WORKER_LOGIN_REQUIRED, WORKER_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
 import { clearWorkerSession, hasWorkerSession, type CurrentWorker } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 import {
   MAX_NOTE_LENGTH,
   buildCorrectionBody,
@@ -81,6 +82,7 @@ export function confirmText(row: StockBatchRow, actualMeters: number): string {
 export default function WorkerStockPage() {
   const fontScale = useFontScale()
   /** 本机有没有工人身份（本地判据，只决定「渲染功能」还是「先引导登录」） */
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [worker, setWorker] = useState<CurrentWorker | null>(null)
   const [phase, setPhase] = useState<StockPhase>(workerReady ? 'loading' : 'unauthorized')
@@ -178,6 +180,8 @@ export default function WorkerStockPage() {
   const touched = useCallback(() => {
     requestIdRef.current = ''
     setFormMessage('')
+    // 改输入 = 下一次提交；上一笔的回执不能再挂着冒充新结果（issue #10317）。
+    setReceipt(null)
   }, [])
 
   const submit = useCallback(async () => {

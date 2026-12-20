@@ -47,6 +47,7 @@ import {
   hasWorkerSession,
   type CurrentWorker,
 } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 import {
   BATCH_GATE_HINT,
   MISSING,
@@ -164,6 +165,7 @@ function boundOperationNames(view: ReportView | null): string[] {
 
 export default function WorkerReportPage() {
   const fontScale = useFontScale()
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const { terminalCamera } = useNativeScanState()
   const [state, setState] = useState<ReportState>(() =>
@@ -376,7 +378,8 @@ export default function WorkerReportPage() {
       setState(initialState(current.data as CurrentWorker))
       // 一次性记录读回（读到即清）；存储写失败时退回入口解码后的码（码不能因为记不住就丢）
       const back = takeReportReturn()
-      const code = back.code || entryCode
+      // 手输码在解析前遇 401 时 token 还没落 state ⇒ 退回 manual，登录后继续手里的码（#10317）。
+      const code = back.code || entryCode || token || manual.trim()
       // 上面那条入口 effect 不得再解析一次（同一个码只递一次服务端）
       entryDoneRef.current = true
       if (code) {
@@ -386,7 +389,7 @@ export default function WorkerReportPage() {
       }
       return { ok: true, workerName: res.data?.worker_name ?? null }
     },
-    [entryCode, resolve],
+    [entryCode, manual, resolve, token],
   )
 
   const submit = useCallback(async (auto = false) => {
