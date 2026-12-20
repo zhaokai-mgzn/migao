@@ -60,8 +60,8 @@ class ProcessingPositionPayloadBuilderTest {
         lenient().when(query.defaultCraft(TENANT)).thenReturn("韩褶");
         lenient().when(query.normalizeOperationName(anyString()))
                 .thenAnswer(inv -> RoutingModelFixture.logicalName(inv.getArgument(0)));
-        lenient().when(query.variantNameOf(anyString(), any(), any()))
-                .thenAnswer(inv -> RoutingModelFixture.variantNameOf(
+        lenient().when(query.compatibleVariantNameOf(anyString(), any(), any()))
+                .thenAnswer(inv -> RoutingModelFixture.compatibleVariantNameOf(
                         inv.getArgument(0), inv.getArgument(1), inv.getArgument(2)));
         lenient().when(query.routeSignals(TENANT)).thenReturn(List.of());
         stubQtyOne();

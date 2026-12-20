@@ -201,7 +201,7 @@ class ProcessingOperationWeaver {
         List<String> missing = new ArrayList<>();
         for (ProductionRouteRule rule : applicable) {
             String logicalName = rule.getOperation();
-            String operationName = productionOperationQueryService.variantNameOf(logicalName, position, catalog);
+            String operationName = productionOperationQueryService.compatibleVariantNameOf(logicalName, position, catalog);
             Map<String, Object> meta = operationName == null ? null : catalog.get(operationName);
             if (meta == null) {
                 // ⚠️ 只报**逻辑名**，**不得**拼期望的库内变体名（issue #4647 / D3(b)）：该 hint 经

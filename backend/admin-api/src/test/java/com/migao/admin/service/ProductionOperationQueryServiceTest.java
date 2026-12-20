@@ -1,4 +1,4 @@
-// case_ids: PG-018, PG-032, PG-035, PG-039, PP-012
+// case_ids: PG-018, PG-032, PG-035, PG-039, PG-100, PP-012
 package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -661,6 +661,38 @@ class ProductionOperationQueryServiceTest {
 
         assertThat(service().variantNameOf("帘头制作", "帘头", catalog)).isEqualTo("帘头制作");
         assertThat(service().variantNameOf("外帘打卷", "布帘", catalog)).isEqualTo("外帘打卷");
+    }
+
+    @Test
+    @DisplayName("compatibleVariantNameOf / #10251：缺部位变体时回退同一逻辑工序的代表库行（接高 × 纱帘 → 接高-布）")
+    void compatibleVariantNameFallsBackToAMirrorRowOfTheSameLogicalOperation() {
+        Map<String, Map<String, Object>> catalog = new LinkedHashMap<>();
+        catalog.put("接高-布", Map.of());
+        // 严格解析（旧口径）仍然部位敏感 ⇒ 纱帘没有 接高-纱
+        assertThat(service().variantNameOf("接高", "纱帘", catalog)).isNull();
+        // 兼容解析（写面 + 实例化侧）：取价同源（布帘）的代表行
+        assertThat(service().compatibleVariantNameOf("接高", "纱帘", catalog)).isEqualTo("接高-布");
+        assertThat(service().compatibleVariantNameOf("接高", "布帘", catalog)).isEqualTo("接高-布");
+        assertThat(service().compatibleVariantNameOf("接高", "帘头", catalog)).isEqualTo("接高-布");
+        assertThat(service().compatibleVariantNameOf("接高", "布料", catalog)).isEqualTo("接高-布");
+    }
+
+    @Test
+    @DisplayName("compatibleVariantNameOf / #10251：有部位变体时优先用部位变体（兼容回退不覆盖既有解析）")
+    void compatibleVariantNamePrefersThePositionVariant() {
+        Map<String, Map<String, Object>> catalog = new LinkedHashMap<>();
+        catalog.put("精裁-布", Map.of());
+        catalog.put("精裁-纱", Map.of());
+        assertThat(service().compatibleVariantNameOf("精裁", "纱帘", catalog)).isEqualTo("精裁-纱");
+        assertThat(service().compatibleVariantNameOf("精裁", "布帘", catalog)).isEqualTo("精裁-布");
+    }
+
+    @Test
+    @DisplayName("compatibleVariantNameOf / #10251：库里没有任何该逻辑工序的库行 ⇒ null（不发明执行名）")
+    void compatibleVariantNameReturnsNullWhenNoMirrorRowExists() {
+        assertThat(service().compatibleVariantNameOf("接高", "纱帘", Map.of("韩褶-布", Map.of()))).isNull();
+        assertThat(service().compatibleVariantNameOf("不存在的自定义工序", "布帘",
+                Map.of("韩褶-布", Map.of()))).isNull();
     }
 
     @Test

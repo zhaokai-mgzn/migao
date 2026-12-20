@@ -178,7 +178,7 @@ export function OperationPricePanel({
   const op = store ?? own
 
   const {
-    catalogError, matrixError, rulesError, loading, error, load,
+    catalogError, matrixError, rules, rulesError, loading, error, load,
     search, setSearch,
     cellEditing, setCellEditing, cellDraft, setCellDraft, cellBusy, cellReasons, setCellReasons,
     manageOp, openWorkshops, setOpenWorkshops, editingVariantId, setEditingVariantId,
@@ -392,13 +392,14 @@ export function OperationPricePanel({
                       <th className="py-2 pr-4 font-medium whitespace-nowrap">工序</th>
                       <th className="py-2 pr-4 font-medium whitespace-nowrap">单价</th>
                       <th className="py-2 pr-4 font-medium whitespace-nowrap">单位</th>
+                      <th className="py-2 pr-4 font-medium whitespace-nowrap">适用条件</th>
                       <th className="py-2 pr-4 font-medium whitespace-nowrap">操作</th>
                     </tr>
                   </thead>
                   {shownGroups.map((g) => (
                     <tbody key={g.group || '__ungrouped__'} data-testid={`matrix-workshop-${g.group || '未分组'}`}>
                       <tr className="border-b border-neutral-100 bg-neutral-50/60">
-                        <td colSpan={3} className="py-1.5 pr-4">
+                        <td colSpan={5} className="py-1.5 pr-4">
                           <button
                             type="button"
                             aria-expanded={openWorkshops[g.group || '__ungrouped__'] !== false}
@@ -497,6 +498,28 @@ export function OperationPricePanel({
                                 <span className="text-xs text-neutral-500">
                                   {units.length === 0 ? '—' : metaText(units)}
                                 </span>
+                              </td>
+                              <td className="py-2.5 pr-4 align-top" data-testid={`matrix-conditions-${row.operation}`}>
+                                {rulesError ? (
+                                  <span className="text-xs text-red-600" title={rulesError}>
+                                    适用条件读取失败
+                                  </span>
+                                ) : (
+                                  (() => {
+                                    const conditions = rules.filter((r) => r.operation === row.operation)
+                                    return conditions.length === 0 ? (
+                                      <span className="text-xs text-neutral-400">无附加条件</span>
+                                    ) : (
+                                      <ul className="space-y-0.5 text-xs text-neutral-600">
+                                        {conditions.map((r) => (
+                                          <li key={r.id} data-testid={`matrix-condition-${row.operation}-${r.id}`}>
+                                            {op.conditionTextOf(r)}
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    )
+                                  })()
+                                )}
                               </td>
                               <td className="py-2.5 pr-4 align-top">
                                 <button
