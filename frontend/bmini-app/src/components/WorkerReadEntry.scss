@@ -19,7 +19,7 @@
   &__notice {
     display: block;
     margin-top: 16px;
-    font-size: 24px;
+    @include font-size-scaled(24);
     line-height: 1.5;
     color: $text-secondary;
   }
@@ -28,7 +28,7 @@
     margin-top: 16px;
     min-height: 88px;
     padding: 0 20px;
-    font-size: 30px;
+    @include font-size-scaled(30);
     color: $text-primary;
     background: $bg-primary;
     border: 1px solid $border-color;
@@ -42,7 +42,7 @@
     min-height: 88px;
     line-height: 88px;
     border-radius: $radius-md;
-    font-size: 30px;
+    @include font-size-scaled(30);
     text-align: center;
   }
 
@@ -79,7 +79,7 @@
     border-radius: $radius-full;
     background: $bg-primary;
     color: $text-primary;
-    font-size: 28px;
+    @include font-size-scaled(28);
     text-align: center;
   }
 }

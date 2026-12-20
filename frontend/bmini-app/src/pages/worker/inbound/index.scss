@@ -15,7 +15,7 @@
   padding: 0 24px;
   border: 1px solid $border-color;
   border-radius: $radius-md;
-  font-size: 30px;
+  @include font-size-scaled(30);
   color: $text-primary;
   background: $bg-primary;
   box-sizing: border-box;
@@ -61,7 +61,7 @@
     padding: 0 24px;
     min-height: 88px;
     box-sizing: border-box;
-    font-size: 30px;
+    @include font-size-scaled(30);
     line-height: 1.4;
     color: $text-primary;
     border-top: 1px solid $border-color;
@@ -87,6 +87,6 @@
   align-items: center;
   min-height: 72px;
   margin: 0 0 8px;
-  font-size: 28px;
+  @include font-size-scaled(28);
   color: $primary-color;
 }

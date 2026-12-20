@@ -1,3 +1,5 @@
+@use "../styles/variables.scss" as *;
+
 @use './variables.scss' as *;
 
 /**
@@ -28,7 +30,7 @@
 
 .admin-surface__title {
   display: block;
-  font-size: 40px;
+  @include font-size-scaled(40);
   font-weight: 700;
   color: $bg-primary;
 }
@@ -36,7 +38,7 @@
 .admin-surface__subtitle {
   display: block;
   margin-top: 8px;
-  font-size: 24px;
+  @include font-size-scaled(24);
   line-height: 1.5;
   color: rgba($bg-primary, 0.82);
 }
@@ -79,7 +81,7 @@
   }
 
   &__title {
-    font-size: 30px;
+    @include font-size-scaled(30);
     font-weight: 600;
     color: $text-primary;
   }
@@ -87,7 +89,7 @@
   &__meta {
     display: block;
     margin-top: 8px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     line-height: 1.5;
     color: $text-secondary;
   }
@@ -95,13 +97,13 @@
   &__note {
     display: block;
     margin-top: 8px;
-    font-size: 24px;
+    @include font-size-scaled(24);
     line-height: 1.5;
     color: $text-secondary;
   }
 
   &__amount {
-    font-size: 32px;
+    @include font-size-scaled(32);
     font-weight: 700;
     color: $brand-gold;
   }
@@ -113,7 +115,7 @@
   align-items: center;
   padding: 4px 14px;
   border-radius: $radius-full;
-  font-size: 24px;
+  @include font-size-scaled(24);
   line-height: 36px;
 
   &--draft,
@@ -166,7 +168,7 @@
   border-radius: $radius-full;
   background: $bg-primary;
   border: 1px solid $border-color;
-  font-size: 26px;
+  @include font-size-scaled(26);
   color: $text-secondary;
 
   &--active {
@@ -186,7 +188,7 @@
   box-sizing: border-box;
   text-align: center;
   border-radius: $radius-lg;
-  font-size: 30px;
+  @include font-size-scaled(30);
   font-weight: 600;
   background: $primary-color;
   color: $bg-primary;
@@ -210,7 +212,7 @@
     padding: 0 28px;
     min-height: 72px;
     line-height: 72px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     border-radius: $radius-md;
   }
 
@@ -242,7 +244,7 @@
   }
 
   &__text {
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
     line-height: 40px;
   }
@@ -257,7 +259,7 @@
   border: 1px solid $brand-gold-light;
 
   &__text {
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: #b45309;
     line-height: 38px;
   }
@@ -276,7 +278,7 @@
 .admin-section-title {
   display: block;
   margin: 24px 0 12px;
-  font-size: 30px;
+  @include font-size-scaled(30);
   font-weight: 600;
   color: $text-primary;
 }
@@ -284,7 +286,7 @@
 .admin-hint {
   display: block;
   margin-top: 8px;
-  font-size: 24px;
+  @include font-size-scaled(24);
   color: $text-secondary;
   line-height: 36px;
 }
@@ -308,14 +310,14 @@
 
   &__label {
     display: block;
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: $text-secondary;
   }
 
   &__value {
     display: block;
     margin-top: 6px;
-    font-size: 32px;
+    @include font-size-scaled(32);
     font-weight: 600;
     color: $text-primary;
   }
@@ -333,7 +335,7 @@
 
   &__count {
     display: block;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
     margin-bottom: 12px;
   }

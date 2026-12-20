@@ -23,7 +23,7 @@
   &__title {
     display: block;
     margin-top: 12px;
-    font-size: 40px;
+    @include font-size-scaled(40);
     font-weight: 700;
     color: $text-primary;
   }
@@ -31,7 +31,7 @@
   &__worker {
     display: block;
     margin-top: 6px;
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: $text-secondary;
   }
 
@@ -47,14 +47,14 @@
 
   &__notice {
     display: block;
-    font-size: 26px;
+    @include font-size-scaled(26);
     line-height: 1.6;
     color: $text-secondary;
   }
 
   &__hint {
     display: block;
-    font-size: 24px;
+    @include font-size-scaled(24);
     line-height: 1.55;
     color: $text-secondary;
   }
@@ -67,7 +67,7 @@
   &__piece {
     flex: 1 1 auto;
     min-width: 0;
-    font-size: 34px;
+    @include font-size-scaled(34);
     font-weight: 700;
     line-height: 1.35;
     color: $text-primary;
@@ -80,7 +80,7 @@
     border: 1px solid $border-color;
     border-radius: $radius-full;
     background: $bg-secondary;
-    font-size: 24px;
+    @include font-size-scaled(24);
     font-weight: 700;
     line-height: 36px;
     color: $text-secondary;
@@ -109,7 +109,7 @@
   &__line {
     display: block;
     margin-top: 10px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     line-height: 1.5;
     color: $text-secondary;
   }
@@ -121,7 +121,7 @@
     border-left: 6px solid $warning-color;
     border-radius: $radius-sm;
     background: $bg-secondary;
-    font-size: 24px;
+    @include font-size-scaled(24);
     line-height: 1.5;
     color: $warning-color;
   }
@@ -134,7 +134,7 @@
 
   &__section-title {
     display: block;
-    font-size: 28px;
+    @include font-size-scaled(28);
     font-weight: 700;
     color: $text-primary;
   }
@@ -142,7 +142,7 @@
   &__section-sub {
     display: block;
     margin-top: 4px;
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: $text-secondary;
   }
 
@@ -168,7 +168,7 @@
   &__label {
     flex: 1 1 auto;
     min-width: 0;
-    font-size: 28px;
+    @include font-size-scaled(28);
     font-weight: 700;
     color: $text-primary;
   }
@@ -176,14 +176,14 @@
   &__time {
     flex: 0 0 auto;
     margin-left: 16px;
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: $text-secondary;
   }
 
   &__reason {
     display: block;
     margin-top: 6px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     line-height: 1.55;
     color: $text-primary;
   }
@@ -191,7 +191,7 @@
   &__meta {
     display: block;
     margin-top: 6px;
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: $text-secondary;
   }
 
@@ -215,7 +215,7 @@
     margin-top: 16px;
     line-height: 88px;
     padding: 0 32px;
-    font-size: 30px;
+    @include font-size-scaled(30);
     font-weight: 600;
     text-align: center;
     color: #ffffff;

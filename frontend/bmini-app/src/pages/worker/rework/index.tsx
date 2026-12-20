@@ -38,6 +38,8 @@ import {
 } from '../../../services/workerReworkService'
 import { WORKER_TAB_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
 import { clearWorkerSession, hasWorkerSession, type CurrentWorker } from '../../../utils/workerSession'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
 import { WorkerScanBar } from '../../../components/WorkerScanBar'
@@ -150,6 +152,7 @@ function ReworkRow({ order, index }: { order: WorkerReworkOrder; index: number }
 }
 
 export default function WorkerReworkPage() {
+  const fontScale = useFontScale()
   const workerReady = hasWorkerSession()
   const [worker, setWorker] = useState<CurrentWorker | null>(null)
   const [phase, setPhase] = useState<ReworkPhase>(workerReady ? 'loading' : 'unauthorized')
@@ -205,7 +208,7 @@ export default function WorkerReworkPage() {
   const count = orders.length
 
   return (
-    <View className='worker-rework'>
+    <View className={`worker-rework ${fontScaleClass(fontScale)}`}>
       <View className='worker-rework__header'>
         <WorkerBackLink />
         <View className='worker-rework__heading'>
