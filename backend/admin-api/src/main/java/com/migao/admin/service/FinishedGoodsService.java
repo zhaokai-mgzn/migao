@@ -352,11 +352,36 @@ public class FinishedGoodsService {
      */
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> receiveByScanReport(Long tenantId, Order order, String key, String operator) {
+        return receiveByScanReport(tenantId, order, key, operator, false);
+    }
+
+    /**
+     * 打包工序报工即入库（issue #10275）：{@code wholeSet=true} 表示本次报的是**套级**打包工序
+     * （一樘窗打包完成）⇒ 同一套下所有部位 token 一起入库，不只扫到的那一件；已在库的部位跳过，
+     * 同单其它套不受影响。{@code false} 维持 issue #7845 的单件口径。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> receiveByScanReport(Long tenantId, Order order, String key, String operator,
+                                                   boolean wholeSet) {
         com.migao.admin.entity.ProcessingSetPartToken token = StringUtils_resolveToken(tenantId, key);
         if (token == null) {
             return null;
         }
         FinishedGoodsStock existing = stockMapper.selectInStockByWashLabel(tenantId, token.getToken());
+        if (wholeSet && token.getSetId() != null) {
+            List<ProcessingSetPartToken> parts = tokenMapper.selectByOrderId(tenantId, order.getId()).stream()
+                    .filter(part -> part != null && part.getOrderItemId() != null
+                            && Objects.equals(token.getSetId(), part.getSetId()))
+                    .toList();
+            if (!parts.isEmpty()) {
+                receiveOnPackByTokens(order, tenantId, operator, parts);
+                FinishedGoodsStock row = stockMapper.selectInStockByWashLabel(tenantId, token.getToken());
+                if (row != null) {
+                    return inboundView(tenantId, token, row, existing != null);
+                }
+            }
+            return existing == null ? null : inboundView(tenantId, token, existing, true);
+        }
         if (existing != null) {
             log.info("[成品入库] 扫码报工：这件已在库，返回既有入库单: tenant={}, bin={}, inboundNo={}",
                     tenantId, existing.getBinCode(), existing.getInboundNo());
