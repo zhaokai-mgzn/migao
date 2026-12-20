@@ -294,8 +294,7 @@ public class ProductionScanCompleteService {
         enrichRemainingOperations(result, token, setId, orderItemId, tenantId, workerOperations);
         // ④ 打包工序 ⇒ 成品入库（issue #7845）：用户 2026-10-26 逐字「只有打包工序绑定了成品帘入库…
         //    扫码后除了自动报工，还需要生成成品入库单」「打包扫码报工时就需要确认质检结果和成品入库&打入库标签」。
-        String scope = operationView.get("scope") == null ? null : String.valueOf(operationView.get("scope"));
-        attachFinishedInbound(result, order, op, scan, token, identity, tenantId, workType, scope);
+        attachFinishedInbound(result, order, op, scan, token, identity, tenantId, workType);
         return result;
     }
 
@@ -313,8 +312,7 @@ public class ProductionScanCompleteService {
      */
     private void attachFinishedInbound(Map<String, Object> result, Order order,
                                        ProcessingPositionOperation op, Map<String, Object> scan,
-                                       String token, WorkerIdentity identity, Long tenantId, String workType,
-                                       String scope) {
+                                       String token, WorkerIdentity identity, Long tenantId, String workType) {
         result.put("finished_inbound", null);
         if (finishedGoodsService == null || !FinishedGoodsService.isPackOperation(op.getOperationName())) {
             return;
@@ -334,11 +332,7 @@ public class ProductionScanCompleteService {
         String operator = identity == null ? null
                 : (StringUtils.hasText(identity.workerName()) ? identity.workerName() : identity.workerId());
         try {
-            // issue #10275：套级「打包」代表整樘窗打包完成 ⇒ 同一套所有部位 token 一起入库；
-            // 部位级「打包」仍只入库扫到的这一件。
-            Map<String, Object> inbound = "set".equals(scope)
-                    ? finishedGoodsService.receiveByScanReport(tenantId, order, token, operator, true)
-                    : finishedGoodsService.receiveByScanReport(tenantId, order, token, operator);
+            Map<String, Object> inbound = finishedGoodsService.receiveByScanReport(tenantId, order, token, operator);
             result.put("finished_inbound", inbound);
             if (inbound == null) {
                 result.put("finished_inbound_error", "这件没有可入库的成品码（没有生成成品入库单）");
