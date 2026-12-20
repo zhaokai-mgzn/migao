@@ -533,6 +533,7 @@ export default function EmployeesPage() {
       key: 'actions',
       title: '操作',
       width: '200px',
+      stickyRight: true,
       render: (record) =>
         canWrite ? (
           // 行内动作（2026-11-09 用户裁定：**逐条平铺**，不再收进「⋯」）。

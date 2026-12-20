@@ -6521,3 +6521,41 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: UI-168
+    legacy_id: ""
+    title: "员工列表 1440×700 操作列保持可见（#10231）：操作列 right 冻结，不再被表内横向裁切"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - employees
+      - responsive
+      - sticky-column
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+      - "用户 2026-12-20：先暂停生产，推广完其它列表并验收后再发"
+    precondition: "Playwright 真浏览器 + mock（/employees 10 条员工，长姓名 + 长 employeeUsername 以复现真实环境表格宽于数据区）。1440×700 下 scroller 宽 1012px 时，操作列原本会越出右缘。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据·1440×700 操作列完整可见（会红）：`employee-actions-1` 的左右边界都必须落在 employees-table-scroll 的左右边界内（误差 ≤1px），「编辑 / 重置密码 / 删除」不被表内裁切。红证：未加 stickyRight 时同夹具实测 action.right=1327.78 > scroller.right=1314，E2E 判红；真实环境复核（sha b3b7b4a）记录员工表宽 1073.03px > 数据区 1012px，删除完全在屏外、重置密码被截断。"
+      - "判据·复用共享原语：修复只给员工「操作」列加 `stickyRight: true`，复用 `Table` 已有的右缘冻结（含 stickyHeader 时 top/right 同时 sticky、z-index 分层）；不新造第二套滚动/冻结实现。"
+      - "判据·不回归：客户 / 员工员工 Tab / 工人档案 Tab 三配置仍通过（4 passed）；employees.test.tsx 40 passed；1920×1080 操作列与数据仍完整；不改接口/权限/行操作文案/字号。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 验收发现 #10231）：员工表 1440×700 操作列加 stickyRight，避免表内横向裁切；几何夹具改用长姓名/长登录账号复现，并把操作容器可见性纳入 E2E 判据（红证 1327.78 > 1314）。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/customers-employees-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/employees.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

@@ -1,5 +1,10 @@
 # 变更日志
 
+### 员工列表操作列在 1440×700 保持可见（2026-12-20，issue #10231）
+
+- 员工管理列表的「操作」列（编辑 / 重置密码 / 删除）改为右缘冻结（复用 `Table` 的 `stickyRight`）：表内横向空间不足时操作列固定在可视右缘，不再出现「重置密码」被截断、删除在屏外的情况；表头同时保持吸顶。
+- 回归判据：`tests/e2e/specs/quality/customers-employees-onescreen.spec.ts` 的长姓名 / 长登录账号员工夹具验证操作列完全落在数据区可视范围内（改前 action.right 1327.78 > scroller.right 1314，判红）；`frontend/admin-web/tests/unit/pages/employees.test.tsx` 40 passed。
+
 ### 作业单 / 发货单列表一屏自适应（Batch 3）：框架一屏 + 筛选默认收起，数据区内部滚动（2026-12-20，issue #10229）
 
 - 作业单 `/production` 与发货单 `/shipments` 接入 #10218 的整屏高度链：页头、筛选入口、表头、分页固定在首屏，数据行在列表区内部滚动；1440×700 下作业单页改前 `html` 高 1676px，超过视口。
