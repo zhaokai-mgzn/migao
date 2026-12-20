@@ -69,6 +69,22 @@ describe('移动端版面契约（issue #10073）', () => {
     expect(css).not.toMatch(/\.wh5-ov-reported-at\s*\{[^}]*text-overflow:\s*ellipsis/)
   })
 
+  it('320dp 窄屏：本套工序退两行网格，工序名不再被三个 nowrap 列挤成竖排（#10269）', () => {
+    const css = stripComments(read('report-h5/src/styles.css'))
+    expect(css).toMatch(/@media\s*\(max-width:\s*359px\)/)
+    const narrow = css.slice(css.indexOf('@media (max-width: 359px)'))
+    expect(narrow).toMatch(/\.wh5-ov-op\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto/)
+    expect(narrow).toMatch(/\.wh5-ov-name\s*\{[^}]*grid-column:\s*1[^;]*;\s*grid-row:\s*1/)
+    expect(narrow).toMatch(/\.wh5-ov-status\s*\{[^}]*grid-column:\s*2[^;]*;\s*grid-row:\s*1/)
+    expect(narrow).toMatch(/\.wh5-ov-qty\s*\{[^}]*grid-column:\s*1[^;]*;\s*grid-row:\s*2/)
+    expect(narrow).toMatch(/\.wh5-ov-done\s*\{[^}]*grid-column:\s*2[^;]*;\s*grid-row:\s*2/)
+    expect(narrow).toMatch(/\.wh5-ov-workers\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/)
+    // 窄屏兜底必须真的在四列基础规则之后（后写才能覆盖）；缺失/被挪到前面 ⇒ 红
+    expect(css.indexOf('@media (max-width: 359px)')).toBeGreaterThan(
+      css.indexOf('grid-template-columns: minmax(0, 1fr) auto auto auto'),
+    )
+  })
+
   it('全部 scss 不含非法长度的 hex 色值（3 / 6 / 8 位之外）', () => {
     const offenders: string[] = []
     const walk = (dir: string): void => {
