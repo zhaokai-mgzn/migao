@@ -7,6 +7,12 @@
 - 不改接口、金额口径、登记收支、筛选/分页语义与全局字号 token；生产发布由用户执行，本会话不触发 release。
 - 判据：`tests/e2e/specs/quality/finance-onescreen.spec.ts`（UI-178）；现有 finance 单测 19 passed。
 
+### 待出库按订单商品行（每行一套）判定，撤销整套批量入库（2026-12-20，issue #10300）
+
+- 修正 #10275：订单只有商品行 / 帘种，没有「部位」维度；待出库与发货判定改为按订单实际商品行（每行一套）——全部商品行都有在库成品行即放行，少一行即不可见/拦截，不再读 `processing_set_part_tokens` 或 `set_id`。
+- 撤销「同一套所有未在库部位一次性入库」：打包工序报工只入库当前扫到的那一件；扫码回执不再依赖 `scope` 驱动整套入库。
+- 判据：`FinishedGoodsReadinessServiceTest`（`allOrderItemsInStockIsReady` / `partialOrderItemsInStockIsNotReady` / `orderItemGranularityIsReadyOnlyWhenAllItemsInStock` / `finishedCurtainReadyIsTriState`）、`ProductionScanCompleteServiceTest#packReportAttachesFinishedInbound`（WH-012）。
+
 ### 价格本一屏自适应（Batch 13）：三层价 1440×900 至少 10 行（2026-12-20，issue #10272）
 
 - 价格本 `/price-books` 接入整屏高度链：页头、客户筛选与已选 SKU 摘要固定在首屏；三层价格卡（协议价 / 等级价 / 阶梯价）各自弹性并内部滚动，层标题固定、行高收紧。
