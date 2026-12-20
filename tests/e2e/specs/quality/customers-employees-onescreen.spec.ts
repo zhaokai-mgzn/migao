@@ -1,4 +1,4 @@
-// case_ids: UI-166
+// case_ids: UI-166, UI-168
 /**
  * 核心列表一屏自适应 Batch 2（issue #10227，父单 #10218）。
  *
@@ -28,13 +28,14 @@ function makeCustomers(count = CUSTOMER_COUNT) {
 function makeEmployees(count = EMPLOYEE_COUNT) {
   return Array.from({ length: count }, (_, i) => ({
     id: i + 1,
-    name: `员工${String(i + 1).padStart(2, '0')}`,
+    // 长姓名 / 长登录账号用于复现真实环境 1440×700 下表格宽于数据区（#10231）。
+    name: `冒烟员工${179278234800 + i}`,
     phone: `1390000${String(i + 1).padStart(4, '0')}`,
     position: '客服',
     status: i % 2 === 0 ? 'active' : 'disabled',
     permissions: ['orders:view'],
     createdAt: '2026-12-20 09:00',
-    username: `employee${i + 1}`,
+    employeeUsername: `smoke${782352300 + i}`,
   }))
 }
 
@@ -282,6 +283,20 @@ for (const c of CONFIGS) {
         )
       }
       expect(m1440.visibleRows).toBeGreaterThanOrEqual(2)
+
+      if (c.key === 'employees') {
+        const action = await page.evaluate(() => {
+          const sc = document.querySelector('[data-testid="employees-table-scroll"]') as HTMLElement | null
+          const box = document.querySelector('[data-testid="employee-actions-1"]') as HTMLElement | null
+          if (!sc || !box) return null
+          const sr = sc.getBoundingClientRect()
+          const br = box.getBoundingClientRect()
+          return { left: br.left, right: br.right, scrollerLeft: sr.left, scrollerRight: sr.right }
+        })
+        if (!action) throw new Error('employees 行操作未渲染，无法判定操作列可见性')
+        expect(action.left, 'employees 操作列左侧被表内裁切').toBeGreaterThanOrEqual(action.scrollerLeft - 1)
+        expect(action.right, 'employees 操作列右侧被表内裁切').toBeLessThanOrEqual(action.scrollerRight + 1)
+      }
 
       const sticky = await stickyHeaderCheck(page, c)
       if (!sticky) throw new Error(`${c.key} 找不到表头，无法判定吸顶`)
