@@ -228,7 +228,7 @@ export default function WorkerCutCalcPage() {
               {positions.map((item, index) => (
                 <Button
                   key={String(item.order_item_id ?? index)}
-                  className='worker-cut-calc__tab'
+                  className={`worker-cut-calc__tab${index === positionIndex ? ' is-on' : ''}`}
                   data-testid={`worker-cut-calc-tab-${index}`}
                   onClick={() => setPositionIndex(index)}
                 >

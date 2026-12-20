@@ -20,6 +20,8 @@ export interface FinishedInboundLabelRow {
 /** 服务端下发的标签块（`FinishedGoodsService#labelOf`）。 */
 export interface FinishedInboundLabel {
   rows?: FinishedInboundLabelRow[] | null
+  /** 二维码内容（服务端 `labelOf` 下发；与水洗唛同一枚码，`{short-link-base-url}/s/{短码}`） */
+  qr_value?: string | null
 }
 
 /** 质检结论（`QualityCheckService#latest` 的投影；无记录 = `null` = 正常，不是「未检」）。 */
@@ -74,13 +76,17 @@ export function finishedInboundRows(view: FinishedInboundView | null | undefined
       key: `server-${index}`,
       label: String(row?.label ?? '').trim(),
       value: String(row?.value ?? ''),
+      // 值放不下就换行印全文，**不截断缩略**（用户 2026-12-20 明确要求）
+      multiline: true,
     }))
     .filter((row) => row.label !== '')
 }
 
-/** 纸面输入：纸长按内容撑开（50mm 连续卷，70~150mm）；**不印短码**（issue #8673）。 */
+/** 纸面输入：纸长按内容撑开（50mm 连续卷，70~150mm）；**不印短码**（issue #8673）；底部居中二维码（#10270）。 */
 export function finishedInboundSpec(view: FinishedInboundView | null | undefined): RowsLabelSpec {
+  const qrValue = view?.label?.qr_value == null ? '' : String(view.label.qr_value).trim()
   return {
     rows: finishedInboundRows(view),
+    qrValue: qrValue === '' ? null : qrValue,
   }
 }

@@ -13,7 +13,7 @@
 import { createApi, PAGES_UNREAD, SESSION_EXPIRED } from './api.mjs'
 import { isDesktopComputer, merchantLoginUrlFrom } from './desktop-entry.mjs'
 import { installFlexGapFallback } from './flex-gap.mjs'
-import { shipLabelLengthMm, shipLabelPageRule } from './shipment.mjs'
+import { shipLabelLengthMm, shipLabelPageRule, syncFirstPageRule } from './shipment.mjs'
 import { deviceHomeFromLocation, enterpriseCodeFromLocation, normalizeEnterpriseCode, parseScanInput } from './scan-input.mjs'
 import {
   afterComplete,
@@ -245,9 +245,11 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
    * 跨工人复用会把**上一个人的报工**回放给当前工人 ⇒ 两人的计件都错。
    * 任一条件不成立（含 workerId 取不到）⇒ null（fail-closed，退回新键）。
    */
-  const resumedRequestId = (token) => {
+  const resumedRequestId = (token, fingerprint = null) => {
     const me = (_v6 => _v6 != null ? _v6 : null)((_v1 => _v1 == null ? void 0 : _v1.workerId)(api.worker()))
     const p = readPending()
+    // 旧版 pending 没有 fingerprint：保留旧口径；新版必须同输入才回放（改批次/换工序 = 新键）。
+    if (fingerprint != null && p != null && p.fingerprint != null && p.fingerprint !== fingerprint) return null
     return me && p && p.token === token && p.workerId === me ? p.requestId : null
   }
 
@@ -524,6 +526,8 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       // 🔴 提交前**归一为小写**（issue #6738 要求 1）：用户照屏把编码抄成大写是常见手误；
       //    只归一（小写 + 去空白），**不**重定义格式（字符集仍由服务端裁定）。
       const enterpriseCode = normalizeEnterpriseCode((_v10 => _v10 == null ? void 0 : _v10.value)(doc.getElementById('wh5-enterprise-code')))
+      // 登录请求发出前把两格记进状态：401 会 dispatch logout，需靠它把企业编码 / 工号带回登录表单。
+      state = { ...state, enterpriseCode, loginWorkerNo: workerNo }
       try {
         const s = await api.login({ workerNo, pin, enterpriseCode })
         // idleMinutes 一并进 state：前端定时器与服务端 `idle_expires_at` 用**同一个**数值
@@ -700,11 +704,22 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     // 刻意**不**每次点击都新造一个：那样「第一次其实成功了、响应丢了，工人再点一次」= 第二笔报工。
     // 🔴 跨刷新（#4814）：屏上的键随刷新消失 ⇒ 补第二条通道 —— 上次**没收到服务端答复**的那一次
     //    提交已落盘，同一工人 + 同一张码 ⇒ 复用同一个键（服务端回放，不会二次记账）。
-    const clientRequestId = (_v21 => _v21 != null ? _v21 : newRequestId())((v.__requestId != null ? v.__requestId : resumedRequestId(v.__token)))
-    state = { ...state, view: { ...v, __requestId: clientRequestId } }
+    const requestFingerprint = JSON.stringify([
+      v.__token,
+      v.operation.operation_id,
+      v.operation.determined_by === 'picked' ? v.operation.operation_id : null,
+      batchNo,
+      workType,
+      v.__selection ?? null,
+    ])
+    const clientRequestId = v.__requestId != null
+      ? v.__requestId
+      : (v.__requestIdDropped === true ? newRequestId() : (resumedRequestId(v.__token, requestFingerprint) ?? newRequestId()))
+    const { __requestIdDropped: _requestIdDropped, ...viewWithoutDrop } = v
+    state = { ...state, view: { ...viewWithoutDrop, __requestId: clientRequestId } }
     dispatch({ type: 'reportStart' }) // 置 in-flight 闸 + 重绘（按钮变 `disabled` + 「提交中…」）
     // 发出**之前**落盘：否则「已发出、答复丢了」这段窗口在刷新后无据可查
-    writePending({ token: v.__token, workerId: (_v22 => _v22 != null ? _v22 : null)((_v11 => _v11 == null ? void 0 : _v11.workerId)(api.worker())), requestId: clientRequestId })
+    writePending({ token: v.__token, workerId: (_v22 => _v22 != null ? _v22 : null)((_v11 => _v11 == null ? void 0 : _v11.workerId)(api.worker())), requestId: clientRequestId, fingerprint: requestFingerprint })
     try {
       const r = await api.completeByScan({
         token: v.__token,
@@ -784,6 +799,8 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       doc.head.appendChild(style)
     }
     if (style) style.textContent = shipLabelPageRule(lengthMm)
+    // 终端 PRINT_HOOK 只读第一个 @page（静态 50×70）⇒ 同步改写它，否则内容被压回 70mm（#10270）
+    syncFirstPageRule(doc, lengthMm)
   }
 
   /** 打印**入库**标签（issue #7845 / #10075）：当前页抓屏隔离（`@page 50mm × 纸长`），不弹新窗口、不把报工页印上纸。 */
