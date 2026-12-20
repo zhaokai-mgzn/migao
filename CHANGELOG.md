@@ -51,6 +51,12 @@
 - 窄屏（`max-width: 359px`）改为两行网格：第一行工序名 + 状态，第二行应做 + 已报，报工人 / 报工时间仍另起整行；≥360px 保持原四列单行，字号与触控目标不变。
 - 判据：`frontend/bmini-app/tests/mobile-layout-contract.test.ts`（窄屏兜底缺失 / 位置错 ⇒ 红）；Playwright 实测 320px 工序名列由 24.8px 恢复到 180px+，360px 布局不变。
 
+### 套级「打包」工序报工完成 ⇒ 同一套全部部位成品一次性入库，完工后的订单可正常出现在待出库单（2026-12-20，issue #10275）
+
+- 修「完成打包工序后待出库单仍看不到」：套级打包工序实例化时只挂在主布行，扫码报工原先只入库扫到的那一个「套 × 部位」token，同套的纱帘 / 帘头等部位永远没有入库时机 ⇒ 待出库判定要求全部 token 在库，订单被永久挡住。
+- 现在扫码解析回执带出工序库的 `scope`，`scope='set'` 的打包报工会把同一套下所有未在库部位一次性入库（已在库的跳过、同单其它套不动、仍走同单同仓）；部位级打包工序维持只入当前一件。手工「订单打包」动作与既有待出库/出库判据不变。
+- 判据：`FinishedGoodsServiceTest#setLevelPackReportReceivesAllPartsOfSameSet` / `#setLevelPackReportSkipsPartsAlreadyInStock`、`ProductionScanCompleteServiceTest#setScopePackReportInboundsWholeSet` / `#positionScopePackReportOnlyInboundsScannedPiece`、`ProductionScanServiceTest` 的 `scope` 断言（WH-012）。
+
 ### 工人端字体大小可调：报工页等工人页面支持标准 / 大 / 特大三档（2026-12-20，issue #10256）
 
 - 工人反馈报工页字号偏小：小程序工人端新增「字体大小」入口（工人首页、扫码报工页页头各一个），点开可选标准 / 大 / 特大，选完立即生效并本机记忆（设备级，默认标准）。

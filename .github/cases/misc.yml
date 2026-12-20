@@ -6009,6 +6009,34 @@ cases:
         - pr-check.yml
       verifies: []
 
+  - id: WH-012
+    legacy_id: ""
+    title: "套级打包工序报工 ⇒ 同一套全部部位一次性成品入库（issue #10275）"
+    domains:
+      - misc
+      - backend
+    tier: normal
+    tags: [backend-contract, inventory, finished-goods, shipment, scan-report, red-proof]
+    truths_ref: []
+    user_inputs:
+      - "用户（2026-12-20）：「完成打包工序后，在待出库单仍然看不到，这个之前改过的，还是不符合预期」"
+    expectations: []
+    data_checks:
+      - "**判据 1（套级打包报工入库整套）**：scope='set' 的「打包」工序报工 ⇒ 同一套（set_id）下所有未在库的部位 token（布帘 / 纱帘 / 帘头…）一次性生成成品入库明细并入库（同单同仓），已在库 token 跳过；同单其它套不受影响。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/FinishedGoodsServiceTest.java 的 `setLevelPackReportReceivesAllPartsOfSameSet` / `setLevelPackReportSkipsPartsAlreadyInStock`。红证：去掉 wholeSet 整套路径（改回只入扫到的一件）⇒ 前者只生成 1 行（应为 2 行）判红。"
+      - "**判据 2（扫码回执带 scope 并驱动 wholeSet）**：扫码解析 response.operation 带 scope（逐字取工序库）；ProductionScanCompleteService 仅在 scope='set' 的打包报工调用整套入库，position 级打包仍只入当前一件。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanCompleteServiceTest.java 的 `setScopePackReportInboundsWholeSet` / `positionScopePackReportOnlyInboundsScannedPiece` + ProductionScanServiceTest 的 `setLevelFallbackReroutesWhenPositionDone` / `positionLevelWinsOverSetLevelWhilePositionPending`。"
+      - "**判据 3（待出库判定不变）**：仍由 FinishedGoodsReadinessService 要求本单全部 token 在库；本修复只补齐套级打包报工漏入库的同套其它部位。"
+    precondition: "本用例是 [backend-contract]：前置 = processing_set_part_tokens（套 × 部位码）+ production_operations.scope='set' 的「打包」工序 + 工人扫码报工写入口（/api/worker/production/scan/complete）。零网络、零 LLM。"
+    skip_reason: "[backend-contract] 套级打包报工整套入库由 Java 单测验证，非 LLM 行为，不进 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10275）：完成打包工序后待出库单看不到 —— 套级打包工序只入扫到的一个部位，同套其它部位永远不入库；修复 = 扫码回执带 scope，套级打包报工整套入库（wholeSet），部位级维持单件。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/FinishedGoodsServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanCompleteServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
   - id: MC-120
     legacy_id: ""
     title: "页面动作登记表 → 步骤级教学（F6 / P2-1，承接 #5989）：how_to 命中逐字返回登记表、未登记如实说没有步骤级指引"
