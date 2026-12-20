@@ -163,6 +163,25 @@ public class WorkerShipmentController {
     }
 
     /**
+     * 出库页面单订单详情（issue #10270）：入库标签二维码扫进来后看这一单 ——
+     * 订单详情 / 全部成品帘明细（入库标签号 + 仓位号）/ 已完成套数 / 是否可出库。
+     *
+     * <p>GET /api/worker/shipment/orders/{orderId}/outbound-view</p>
+     */
+    @GetMapping("/orders/{orderId}/outbound-view")
+    public ApiResponse<Map<String, Object>> outboundView(
+            @PathVariable String orderId,
+            @RequestHeader(value = WorkerSessionService.SESSION_HEADER, required = false) String sessionId) {
+        requireWorker(sessionId);
+        Map<String, Object> view = workerShipmentReadyService.orderOutboundView(
+                TenantContext.getTenantId(), orderId);
+        if (view == null) {
+            throw BusinessException.notFound("订单不存在或不属于当前企业");
+        }
+        return ApiResponse.success(view);
+    }
+
+    /**
      * 发货读面：状态 + 发货单（照片引用 / 识别留痕 / 撤销留痕）+ **实发套/件/卷**。
      *
      * <p>GET /api/worker/shipment/orders/{orderId}</p>

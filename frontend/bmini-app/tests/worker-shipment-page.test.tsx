@@ -265,7 +265,7 @@ describe('拍照发货页：生成发货单（判据 P5）', () => {
     mockShip.mockRejectedValueOnce(new Error('timeout'))
 
     fireEvent.click(screen.getByTestId('shipment-submit'))
-    await screen.findByTestId('shipment-error')
+    await screen.findByTestId('shipment-submit-error')
     fireEvent.click(screen.getByTestId('shipment-submit'))
     await screen.findByTestId('shipment-summary')
 
@@ -274,6 +274,24 @@ describe('拍照发货页：生成发货单（判据 P5）', () => {
     expect(keys[0]).toBe(keys[1])
     // 键由服务层生成一次（页面不每点一次换一把）
     expect(mockNewKey).toHaveBeenCalledTimes(1)
+  })
+
+  it('P5 🔴 改了运单号后重试 ⇒ 必须换新幂等键（不能回放旧单结果）', async () => {
+    mockNewKey.mockReturnValueOnce('key-a').mockReturnValueOnce('key-b')
+    await reachShipReady()
+    mockShip.mockRejectedValueOnce(new Error('timeout'))
+
+    fireEvent.click(screen.getByTestId('shipment-submit'))
+    await screen.findByTestId('shipment-submit-error')
+    fireEvent.input(screen.getByTestId('shipment-tracking'), { target: { value: 'SF999999' } })
+    fireEvent.click(screen.getByTestId('shipment-submit'))
+    await screen.findByTestId('shipment-summary')
+
+    expect(mockShip).toHaveBeenCalledTimes(2)
+    const keys = mockShip.mock.calls.map((call) => call[2])
+    expect(keys[0]).toBe('key-a')
+    expect(keys[1]).toBe('key-b')
+    expect(mockShip.mock.calls[1][1].trackingNo).toBe('SF999999')
   })
 
   it('P5 实发数量没给 ⇒ 端侧先拦住（不白跑一次 422）', async () => {
@@ -286,7 +304,7 @@ describe('拍照发货页：生成发货单（判据 P5）', () => {
     fireEvent.click(screen.getByTestId('shipment-submit'))
 
     expect(mockShip).not.toHaveBeenCalled()
-    expect(screen.getByTestId('shipment-error').textContent).toMatch(/实发/)
+    expect(screen.getByTestId('shipment-submit-error').textContent).toMatch(/实发/)
   })
 
   it('P5 服务端拒绝 ⇒ 原样上屏（不谎报已发货）', async () => {
@@ -298,7 +316,7 @@ describe('拍照发货页：生成发货单（判据 P5）', () => {
 
     fireEvent.click(screen.getByTestId('shipment-submit'))
 
-    const error = await screen.findByTestId('shipment-error')
+    const error = await screen.findByTestId('shipment-submit-error')
     expect(error.textContent).toContain('当前状态（已发货）不可发货')
     expect(screen.queryByTestId('shipment-summary')).toBeNull()
   })
