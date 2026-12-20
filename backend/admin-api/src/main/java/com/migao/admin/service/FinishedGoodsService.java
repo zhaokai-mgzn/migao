@@ -72,7 +72,8 @@ public class FinishedGoodsService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.migao.admin.time.BusinessClock businessClock = new com.migao.admin.time.BusinessClock();
     /**
-     * 短链基址（issue #10270）：入库标签底部二维码与水洗唛**同一枚码** = {@code {base}/s/{短码}}。
+     * 短链基址（issue #10270）：入库标签底部二维码指向**工人端 H5 出库页面**
+     * {@code {base}/b/report/shipment.html?order=<订单id>}（不是水洗唛报工短链）。
      * 与 {@code ProductionService.shortLinkBaseUrl} 取自同一条既有配置（缺省生产域名）。
      */
     @org.springframework.beans.factory.annotation.Value("${migao.worker.short-link-base-url:}")
