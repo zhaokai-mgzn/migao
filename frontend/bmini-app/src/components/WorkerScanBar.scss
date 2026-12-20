@@ -45,7 +45,7 @@
 
   &__text {
     color: $bg-primary;
-    font-size: 26px;
+    @include font-size-scaled(26);
     font-weight: 700;
   }
 }

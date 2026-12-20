@@ -51,6 +51,8 @@ import { SHIPMENT_WORKER_LOGIN_REQUIRED, WORKER_TAB_LOGIN_ROUTE } from '../../..
 import { MAX_INBOUND_PHOTOS } from '../../../utils/inbound/recognizeFlow'
 import type { PendingPhoto } from '../../../utils/inbound/barcodeDecode'
 import '../../../styles/admin-surfaces.scss'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
 import { WorkerScanBar } from '../../../components/WorkerScanBar'
@@ -68,6 +70,7 @@ function textOrDash(value?: string | null): string {
 }
 
 export default function WorkerShipmentPage() {
+  const fontScale = useFontScale()
   const workerReady = hasWorkerSession()
   const [phase, setPhase] = useState<Phase>('photo')
   const [photos, setPhotos] = useState<PendingPhoto[]>([])
@@ -241,7 +244,7 @@ export default function WorkerShipmentPage() {
 
   if (!workerReady) {
     return (
-      <View className='admin-surface' data-testid='worker-shipment-page'>
+      <View className={`admin-surface ${fontScaleClass(fontScale)}`} data-testid='worker-shipment-page'>
         <View className='admin-surface__header'>
           <WorkerBackLink />
           <Text className='admin-surface__title'>拍照发货</Text>
@@ -261,7 +264,7 @@ export default function WorkerShipmentPage() {
   }
 
   return (
-    <ScrollView scrollY className='admin-surface' data-testid='worker-shipment-page'>
+    <ScrollView scrollY className={`admin-surface ${fontScaleClass(fontScale)}`} data-testid='worker-shipment-page'>
       <View className='admin-surface__header'>
         <WorkerBackLink />
         <Text className='admin-surface__title'>拍照发货</Text>

@@ -65,6 +65,8 @@ import {
 import { WorkerReadScanEntry } from '../../../components/WorkerReadEntry'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
 import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 
 /** 页面标题（与 `/w/` 机台屏同一句话：2026-10-10 用户裁定「屏上/入口一律叫『裁高计算』」）。 */
@@ -77,6 +79,7 @@ export const CUT_CALC_READ_FAILED_HINT = '读取裁高失败，请重试'
 export type CutCalcPhase = 'unauthorized' | 'scan' | 'loading' | 'error' | 'ready'
 
 export default function WorkerCutCalcPage() {
+  const fontScale = useFontScale()
   const workerReady = hasWorkerSession()
   const [worker, setWorker] = useState<ReadFaceWorker | null>(null)
   const [phase, setPhase] = useState<CutCalcPhase>('unauthorized')
@@ -154,7 +157,7 @@ export default function WorkerCutCalcPage() {
   const hits = cutHitRows(position)
 
   return (
-    <View className='worker-cut-calc'>
+    <View className={`worker-cut-calc ${fontScaleClass(fontScale)}`}>
       <View className='worker-cut-calc__header'>
         <WorkerBackLink />
         <Text className='worker-cut-calc__title'>{CUT_CALC_TITLE}</Text>
