@@ -199,7 +199,7 @@ describe('联合打印面板（issue #7941：去重复 / 份·张分读 / 勾选
     const row = screen.getByTestId('print-preview-docs')
     // 四个勾选项都是这一行的直接子级（= 同一行的 chip）
     for (const doc of ['quotation', 'sales', 'processing', 'labels']) {
-      const chip = screen.getByTestId(`print-batch-doc-${doc}`)
+      const chip = screen.getByTestId(`print-batch-chip-${doc}`)
       expect(chip.parentElement).toBe(row)
     }
     expect(row.className).toContain('flex-wrap')
@@ -215,14 +215,14 @@ describe('联合打印面板（issue #7941：去重复 / 份·张分读 / 勾选
       expect(panel.contains(screen.getByTestId(id))).toBe(true)
     }
     // 勾选项**不在**面板里（它们在上一行，与标签同一行）
-    expect(panel.contains(screen.getByTestId('print-batch-doc-sales'))).toBe(false)
+    expect(panel.contains(screen.getByTestId('print-batch-chip-sales'))).toBe(false)
   })
 
   it('⓪c 勾选 chip **保留序号数字**（用户 2026-10-27「数字仍然展示」）', () => {
     renderPanel(fakeBatch())
     const docs = ['quotation', 'sales', 'processing', 'labels']
     docs.forEach((doc, i) => {
-      const chip = screen.getByTestId(`print-batch-doc-${doc}`)
+      const chip = screen.getByTestId(`print-batch-chip-${doc}`)
       const text = chip.textContent ?? ''
       // 序号 = 真实出纸顺序，弱化成行内小字（仍可读、仍上屏）
       expect(text.trim().startsWith(String(i + 1))).toBe(true)
@@ -240,8 +240,8 @@ describe('联合打印面板（issue #7941：去重复 / 份·张分读 / 勾选
 
   it('② 行右侧只留**张数**（水洗唛 4 张 / 单据 1 张），数字等宽', () => {
     renderPanel(fakeBatch())
-    expect(screen.getByTestId('print-batch-doc-labels')).toHaveTextContent('4 张')
-    expect(screen.getByTestId('print-batch-doc-sales')).toHaveTextContent('1 张')
+    expect(screen.getByTestId('print-batch-chip-labels')).toHaveTextContent('4 张')
+    expect(screen.getByTestId('print-batch-chip-sales')).toHaveTextContent('1 张')
   })
 
   it('③ 面板给出「已选 N 份 · M 张纸」汇总读数，主按钮只说动作（不再把份数写成「张」）', () => {
@@ -269,8 +269,8 @@ describe('联合打印面板（issue #7941：去重复 / 份·张分读 / 勾选
 
   it('⑤ 当前正在预览的那一份带「当前」徽标（勾选态与预览态是两件事）', () => {
     renderPanel(fakeBatch(), 'sales')
-    expect(screen.getByTestId('print-batch-doc-sales')).toHaveTextContent('当前')
-    expect(screen.getByTestId('print-batch-doc-quotation')).not.toHaveTextContent('当前')
+    expect(screen.getByTestId('print-batch-chip-sales')).toHaveTextContent('当前')
+    expect(screen.getByTestId('print-batch-chip-quotation')).not.toHaveTextContent('当前')
   })
 
   it('⑥ 说明文案收敛为一句（17 字以内、无分号）', () => {

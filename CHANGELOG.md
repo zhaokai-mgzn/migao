@@ -7,12 +7,23 @@
 - 搜索/分类/来源/状态筛选、分页、新建/编辑/发布/归档、待确认审批与模板/口径/缺口语义不变；不改接口、权限与字号 token；生产发布由用户执行，本会话不触发 release。
 - 判据：`tests/e2e/specs/quality/knowledge-onescreen.spec.ts`（UI-179）；现有 knowledge 单测 19 passed。
 
+### 联合打印按单据各自绑定/选择的打印机出纸，不再整批统一用上一次默认（2026-12-20，issue #10291）
+
+- 联合打印每一张都读该单据 + 纸型自己的出纸位置绑定：销售单、报价单、加工单、水洗唛可以分别绑定不同打印机，各自从对应打印机出纸；只有从未绑定过的单据才回落「上一次默认打印机」。
+- 面板里点单据框切换预览（不改变勾选），再在打印机下拉里为该单据选打印机即完成绑定；联合打印开始时按各单据绑定逐张出纸。
+- 判据：`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`（两份单据绑定不同打印站 → 联合打印分别下发到各自站点）、`frontend/admin-web/tests/unit/lib/print-destination.test.ts`、`tests/unit_ci_workflows/test_print_station_joint_batch.py`（G5 改为按单据绑定，禁 `preferLastUsed`）。
+
 ### 通知中心一屏自适应（Batch 15）：1440×900 至少 10 行（2026-12-20，issue #10286）
 
 - 通知中心 `/notifications` 接入整屏高度链：页头、状态 Tab/业务类型筛选、分页固定首屏；通知列表数据区内部滚动。
 - 通知项压缩为两行：第一行标题（超长省略）+ 渠道标签 + 相对时间 + 已读/删除操作；第二行正文单行省略（不缩字号）。失败态与空态保留原语义。
 - 1440×900 下 20 条 fixture 完整可见 ≥10 行，1920×1080 更多；1440×700 保持一屏框架。不改接口、权限、已读/删除/筛选/跳转语义。
 - 判据：`tests/e2e/specs/quality/notifications-onescreen.spec.ts`（UI-183）；现有 notifications 单测 11 passed；生产发布由用户执行，本会话不触发 release。
+
+### 联合打印面板：只有点方形勾选框才改选择/反选，点单据框只切换预览（2026-12-20，issue #10280）
+
+- 联合打印勾选面板里，方形勾选框与单据名拆成两个独立点击区：点勾选框只切换「这次打不打这一份」，点单据框（名称 / 纸型 / 张数）只切换预览，不再顺带改勾选；「当前」标记与已选顺序（序号）不变。
+- 判据：`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`（点单据框 → 勾选状态不变且预览切换；点勾选框 → 勾选切换）。
 
 ### 手持标签机报工页「本套工序」320dp 窄屏工序名不再被挤成竖排（2026-12-20，issue #10269）
 
