@@ -65,6 +65,16 @@ final class ReportedWorkers {
         return sorted;
     }
 
+    /** 部位键按各自最早报工时间升序（issue #10271）：无报工的部位按原序排最后。 */
+    static List<String> sortKeysByEarliestReportTime(
+            Map<String, List<ProcessingPositionOperation>> grouped,
+            Map<String, OffsetDateTime> reportTimes) {
+        List<String> keys = new ArrayList<>(grouped.keySet());
+        keys.sort(Comparator.comparing(key -> earliestReportTime(grouped.get(key), reportTimes),
+                Comparator.nullsLast(Comparator.naturalOrder())));
+        return keys;
+    }
+
     /** 部位的最早报工时间（issue #10247 / #10271）：无报工 ⇒ null（调用方按 nullsLast 排最后）。 */
     static OffsetDateTime earliestReportTime(
             List<ProcessingPositionOperation> ops, Map<String, OffsetDateTime> reportTimes) {

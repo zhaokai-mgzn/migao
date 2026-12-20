@@ -1057,12 +1057,7 @@ export interface ProductionOperation {
    * 后端已去重、按首次报工时间升序、只取 `work_type='normal'`、空名折「未署名」；
    * 无报工 = 空数组 ⇒ 表格渲染「—」。**商家侧**生产明细专用，不得进顾客面卡片。
    */
-  workers?: string[]
-  /**
-   * 报工时间（issue #10271）：该工序实例最近一次 `work_type='normal'` 报工的 `created_at`
-   * （ISO-8601 带偏移，与 worker 页 `set_overview.reported_at` 同一口径；无报工 ⇒ null）。
-   */
-  reported_at?: string | null
+  workers?: string[]; reported_at?: string | null // 报工时间：最近一次 normal 报工 createdAt（ISO-8601）；无报工 null
 }
 
 /** 按部位（布帘/纱帘/帘头…）分组的工序实例 */
