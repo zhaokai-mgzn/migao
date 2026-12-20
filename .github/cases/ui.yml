@@ -6914,7 +6914,7 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
-  - id: UI-177
+  - id: UI-178
     legacy_id: ""
     title: "列表一屏自适应 Batch 10（#10261）：财务对账流水/对账两视图 1440×900 至少 10 行"
     domains:
