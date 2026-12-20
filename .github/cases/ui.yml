@@ -6990,6 +6990,46 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: UI-179
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 11（#10263）：知识库知识卡片 1440×900 至少 10 行，其它页签内部滚动"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - knowledge
+      - responsive
+      - sticky-header
+      - density
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：页面还是看不了几行，最少要能看到20行吧；确认至少看到10行"
+      - "用户 2026-12-20：另外要保证屏幕越大能看到的越多，一定要做自适应"
+    precondition: "Playwright 真浏览器 + mock 后端（知识卡片 20 条）；1440×700 / 1440×900 / 1920×1080；知识卡片页签。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·知识卡片 1440×700 框架一屏（会红）：scrollHeight ≤ 701、scrollWidth ≤ 视口+1；标题/页签/表头/分页在首屏；knowledge-table-scroll 内部滚动、表头吸顶。红证：改前红线为找不到 knowledge-table-scroll / 页面溢出。"
+      - "判据 2·1440×900 至少 10 行、1920×1080 严格更多：20 行 fixture；标题/常见问法同行单行（完整内容在 title）、更新时间 inline，行高收紧。执行点 = tests/e2e/specs/quality/knowledge-onescreen.spec.ts"
+      - "判据 3·其它页签一屏：待确认/行业模板/口径/知识缺口容器均改为内部滚动，页签栏固定；不改各页签数据/动作语义。"
+      - "判据 4·不回归：现有 knowledge 单测 19 passed；搜索/分类/来源/状态筛选、分页、新建/编辑/发布/归档、待确认审批与模板/口径/缺口语义不变；不改接口、权限与字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10263）：/knowledge 接入整屏高度链；卡片页签 SearchBar/筛选固定、Table fill + stickyHeader + 分页固定；其它页签内容区内部滚动；标题/常见问法单行展示、更新时间 inline；1440×900 完整可见 ≥10 行。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/knowledge-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/knowledge.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
   - id: UI-182
     legacy_id: ""
     title: "列表一屏自适应 Batch 14（#10281）：岗位权限卡片网格 1440×900 可见卡片达标，1920×1080 更多"
