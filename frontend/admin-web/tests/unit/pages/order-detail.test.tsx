@@ -660,8 +660,14 @@ describe('OrderDetailPage', () => {
       for (const t of ['quotation', 'sales', 'processing', 'labels']) {
         expect(screen.getByTestId(`print-batch-doc-${t}`)).toHaveAttribute('aria-checked', 'true')
       }
+      // issue #10280：点单据框只切换预览、不改勾选；勾选只能点方形勾选框
+      await user.click(screen.getByTestId('print-batch-switch-sales'))
+      expect(screen.getByTestId('print-batch-doc-sales')).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByTestId('print-batch-switch-sales')).toHaveAttribute('aria-pressed', 'true')
       // 销售单走 PDF 通道（判据在别处）⇒ 这里只留 HTML 打印通道的三份，避免下一张自动开印时进 PDF 通道
       await user.click(screen.getByTestId('print-batch-doc-sales'))
+      expect(screen.getByTestId('print-batch-doc-sales')).toHaveAttribute('aria-checked', 'false')
+      expect(screen.getByTestId('print-batch-switch-processing')).toHaveAttribute('aria-pressed', 'false')
 
       await user.click(screen.getByTestId('print-batch-start'))
 
@@ -761,65 +767,83 @@ describe('OrderDetailPage', () => {
     }
   })
 
-  it('联合打印整批用同一台「上一次默认打印机」；没记过的单据不再逐张回退系统打印（issue #10239）', async () => {
+  it('联合打印按单据各自绑定出纸：报价单/销售单绑定不同打印站，各自从自己的打印机出纸（issue #10291）', async () => {
     const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
     try {
-    const onlineStation = {
-      id: 5,
-      name: '客服6电脑',
-      platform: 'windows',
-      agentVersion: '1.0.0',
-      printers: [{ name: 'HP LaserJet Pro MFP M126a', isDefault: true }],
-      online: true,
-      lastSeenAt: null,
-      createdAt: null,
-    }
-    vi.mocked(printStationApi.list).mockResolvedValue({ data: { data: [onlineStation] } } as never)
-    vi.mocked(printStationApi.createJob).mockResolvedValue({
-      data: { data: { id: 77, status: 'dispatched' } },
-    } as never)
-    mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
-    render(<OrderDetailPage />)
-    const user = userEvent.setup()
-    await screen.findAllByText(mockOrder.orderNo)
-    await user.click(screen.getByTestId('order-print-entry'))
+      const stationA = {
+        id: 5,
+        name: '客服6电脑',
+        platform: 'windows',
+        agentVersion: '1.0.0',
+        printers: [{ name: 'HP LaserJet Pro MFP M126a', isDefault: true }],
+        online: true,
+        lastSeenAt: null,
+        createdAt: null,
+      }
+      const stationB = {
+        id: 6,
+        name: '客服7电脑',
+        platform: 'windows',
+        agentVersion: '1.0.0',
+        printers: [{ name: 'TSC TTP-244 Pro', isDefault: true }],
+        online: true,
+        lastSeenAt: null,
+        createdAt: null,
+      }
+      vi.mocked(printStationApi.list).mockResolvedValue({ data: { data: [stationA, stationB] } } as never)
+      vi.mocked(printStationApi.createJob).mockResolvedValue({
+        data: { data: { id: 77, status: 'dispatched' } },
+      } as never)
+      mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
+      render(<OrderDetailPage />)
+      const user = userEvent.setup()
+      await screen.findAllByText(mockOrder.orderNo)
+      await user.click(screen.getByTestId('order-print-entry'))
 
-    // 只在销售单（当前预览单据）选一次打印站：记为「上一次默认打印机」
-    await user.selectOptions(
-      await screen.findByTestId('print-station-select'),
-      'station:5::HP LaserJet Pro MFP M126a',
-    )
+      // 销售单绑定打印站 A
+      await user.selectOptions(
+        await screen.findByTestId('print-station-select'),
+        'station:5::HP LaserJet Pro MFP M126a',
+      )
+      // 打开联合打印面板：点单据框只切换预览，给报价单绑定打印站 B
+      await user.click(screen.getByTestId('print-batch-entry'))
+      await user.click(screen.getByTestId('print-batch-switch-quotation'))
+      expect(screen.getByTestId('print-batch-doc-quotation')).toHaveAttribute('aria-checked', 'false')
+      await user.selectOptions(
+        await screen.findByTestId('print-station-select'),
+        'station:6::TSC TTP-244 Pro',
+      )
 
-    // 联合打印：候选 = 报价单 → 销售单（顺序即出纸顺序）；报价单此前没有任何记忆
-    await user.click(screen.getByTestId('print-batch-entry'))
-    await user.click(screen.getByTestId('print-batch-toggle-all'))
-    await user.click(screen.getByTestId('print-batch-start'))
-    // 第 1 张 = 报价单：直接套用上一次默认打印机（不弹系统对话框）
-    await waitFor(() =>
-      expect(vi.mocked(printStationApi.createJob)).toHaveBeenNthCalledWith(1, {
-        stationId: 5,
-        printerName: 'HP LaserJet Pro MFP M126a',
-        docTarget: 'quotation',
-        orderId: 'test-order-123',
-        mediaId: 'a4',
-      }),
-    )
-    // 第 2 张 = 销售单：自动接着打，仍是同一台打印机（不再手点「下一张」）
-    await waitFor(() =>
-      expect(vi.mocked(printStationApi.createJob)).toHaveBeenNthCalledWith(2, {
-        stationId: 5,
-        printerName: 'HP LaserJet Pro MFP M126a',
-        docTarget: 'sales',
-        orderId: 'test-order-123',
-        mediaId: 'continuous-241x140',
-      }),
-    )
-    await waitFor(() => expect(vi.mocked(printStationApi.createJob)).toHaveBeenCalledTimes(2))
-    expect(printSpy).not.toHaveBeenCalled()
-    // 全局「上一次默认」已记住
-    expect(
-      JSON.parse(localStorage.getItem('migao.print.destination.last') ?? 'null'),
-    ).toMatchObject({ kind: 'station', stationId: 5, printerName: 'HP LaserJet Pro MFP M126a' })
+      await user.click(screen.getByTestId('print-batch-toggle-all'))
+      await user.click(screen.getByTestId('print-batch-start'))
+      // 第 1 张 = 报价单 → 站 B；第 2 张 = 销售单 → 站 A（不被「上一次默认」覆盖）
+      await waitFor(() =>
+        expect(vi.mocked(printStationApi.createJob)).toHaveBeenNthCalledWith(1, {
+          stationId: 6,
+          printerName: 'TSC TTP-244 Pro',
+          docTarget: 'quotation',
+          orderId: 'test-order-123',
+          mediaId: 'a4',
+        }),
+      )
+      await waitFor(() =>
+        expect(vi.mocked(printStationApi.createJob)).toHaveBeenNthCalledWith(2, {
+          stationId: 5,
+          printerName: 'HP LaserJet Pro MFP M126a',
+          docTarget: 'sales',
+          orderId: 'test-order-123',
+          mediaId: 'continuous-241x140',
+        }),
+      )
+      await waitFor(() => expect(vi.mocked(printStationApi.createJob)).toHaveBeenCalledTimes(2))
+      expect(printSpy).not.toHaveBeenCalled()
+      // 各自绑定落盘
+      expect(
+        JSON.parse(localStorage.getItem('migao.print.destination.sales.continuous-241x140') ?? 'null'),
+      ).toMatchObject({ kind: 'station', stationId: 5, printerName: 'HP LaserJet Pro MFP M126a' })
+      expect(
+        JSON.parse(localStorage.getItem('migao.print.destination.quotation.a4') ?? 'null'),
+      ).toMatchObject({ kind: 'station', stationId: 6, printerName: 'TSC TTP-244 Pro' })
     } finally {
       printSpy.mockRestore()
     }
