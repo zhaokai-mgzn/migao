@@ -6332,3 +6332,48 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-164
+    legacy_id: ""
+    title: "售后列表一屏自适应（#10218 首版 / issue #10220）：1440×700 框架一屏、筛选默认收起，1920×1080 可见行数更多"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - responsive
+      - after-sales
+      - search-panel
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：如果我们的页面的字体都小一点，会不会空间更大一些"
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+      - "用户 2026-12-20：屏幕越大要保证展示的信息越多"
+      - "用户 2026-12-20：弄完后在测试环境进行真机验证，截图给我看看效果，我希望我们页面的整体设计都保持这样的设计原则，当前的信息都是一个屏幕都展示不下，给人的体验很差"
+    precondition: "Playwright 真浏览器 + mock 后端（20 条售后工单夹具，同一页 pageSize=20）；1440×700 与 1920×1080 两视口；不依赖真实服务。筛选默认收起场景与 `?overdue=1` 常开场景由单测/既有回归覆盖"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·1440×700 整页框架一屏（会红）：documentElement.scrollHeight ≤ 701、scrollWidth ≤ 1441，window.scrollY=0；页头、状态 Tab、筛选入口、表头、分页均完整位于视口内；表格数据区（after-sales-table-scroll）overflowY=auto/scroll 且 scrollHeight > clientHeight（内部滚动）；工单号单行不折行。红证：改前同夹具 scrollHeight=1758、分页被顶到视口外 ⇒ 判红（已实跑）。执行点 = tests/e2e/specs/after-sales/after-sales-viewport-fit.spec.ts"
+      - "判据 2·1920×1080 展示更多（会红）：同一批 20 条数据下数据区 clientHeight 比 1440×700 增大 >20px，且完整可见行数严格更多；两视口均无整页纵向/横向溢出。红证：若把页面根/数据区定死高度或仍让窗口滚动，数据区高度与可见行数不增 ⇒ 判红。执行点 = 同文件。"
+      - "判据 3·筛选可折叠且入口可达（会红）：默认 collapsed（search-panel-toggle aria-expanded=false、fields 不进 DOM），展开后 1440×700 仍无整页滚动且框架/入口/表头/分页都在首屏，再收起恢复；收起态摘要只读已提交筛选、不读草稿。红证：未接 SearchPanel.collapsible 前 toggle 不存在、新判据 2 failed（已实跑）；展开/收起后汇总口径由 frontend/admin-web/tests/unit/pages/after-sales.test.tsx 与 tests/unit/pages/search-alignment.test.tsx 钉住。"
+      - "判据 4·既有行为不回归：`?overdue=1` 下钻保持常开，after-sales-overdue-chip 仍在（#5792）；after-sales-list.spec.ts 17 条既有交互通过；dashboard/layout-height-geometry.spec.ts 通过；全站搜索区左对齐（quality/search-alignment.spec.ts，容差 2px）通过 —— 售后页根横向保持 px-6，首次用 p-4 时被该门禁实测左偏 7px 判红，已修正。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10220）：售后列表按视口高度分配整页框架，1440×700 整页一屏 + 表格数据区内部滚动（表头吸顶、分页固定）；筛选区默认收起为一行入口并可展开（沿用 #7388 原语，收起摘要只读已提交筛选）；1920×1080 数据区更高、可见行更多；字体 token 未改。"
+    traces:
+      tests:
+        - "tests/e2e/specs/after-sales/after-sales-viewport-fit.spec.ts"
+        - "tests/e2e/specs/after-sales/after-sales-list.spec.ts"
+        - "tests/e2e/specs/quality/search-alignment.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/after-sales.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/search-alignment.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

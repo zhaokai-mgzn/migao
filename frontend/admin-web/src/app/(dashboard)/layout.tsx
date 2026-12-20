@@ -197,15 +197,18 @@ export default function DashboardLayout({
   }
 
   /**
-   * **整屏应用型**页面（issue #9793）：在线接待是「左列表 + 右对话 + 固定输入框」的工作台，
-   * 它的高度必须**夹在视口内**（消息区内部滚动），不能像列表页那样让窗口跟着内容长高。
+   * **整屏应用型**页面（issue #9793 / #10218）：
+   * - 在线接待（左列表 + 右对话 + 固定输入框）必须夹在视口内；
+   * - 售后列表（issue #10218 起）：页面框架一屏、列表数据区内部滚动，屏幕越大数据区越高、可见行越多。
    *
    * 为什么不能只改页面自己：布局外壳是 `min-h-screen`（**最小值**，不是定高）⇒ 内容比一屏高时
    * 外壳跟着长，页面根再怎么 `flex-1 min-h-0` 也解不出高度（实测 30 条消息时 `html` 高 2962px，
    * 输入框被顶到视口外 —— 正是用户报的「会话框没有固定高度」）。
-   * 因此只对这一条路由把外壳改成 `h-dvh + overflow-hidden`：其它页的窗口滚动行为一字不动。
+   * 因此只对下面这些路由把外壳改成 `h-dvh + overflow-hidden`：其它页的窗口滚动行为一字不动。
+   * `/after-sales` 用精确匹配，避免连带把 `/after-sales/[id]` 详情页也变成整屏布局。
    */
-  const isFullHeightPage = pathname.startsWith('/agent-workspace/human-sessions')
+  const isFullHeightPage =
+    pathname.startsWith('/agent-workspace/human-sessions') || pathname === '/after-sales'
 
   return (
     <div className="min-h-screen bg-neutral-50">
@@ -231,7 +234,7 @@ export default function DashboardLayout({
       <div
         className={cn(
           'transition-all duration-300 flex flex-col',
-          // issue #9793：整屏工作台（在线接待）用 `h-dvh` 定高 + 隐藏窗口滚动；
+          // issue #9793 / #10218：整屏工作台 / 列表页用 `h-dvh` 定高 + 隐藏窗口滚动；
           // 其它页保持 `min-h-screen`（窗口随内容滚动，行为不变）。
           isFullHeightPage ? 'h-dvh overflow-hidden' : 'min-h-screen',
           collapsed ? 'lg:ml-16' : 'lg:ml-60'

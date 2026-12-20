@@ -13,6 +13,13 @@
 - 非裁剪/无需批次的绑定工序的扫码自动报工行为不变（#10198）。
 - 判据：`frontend/bmini-app/tests/report-state.test.ts`、`worker-report-page.test.tsx`、`report-h5/tests/worker-h5-scan-complete.test.mjs`，用例 BM-084。
 
+### 售后列表一屏自适应（首版）：1440×700 框架一屏、筛选默认收起，大屏展示更多行（2026-12-20，issue #10220）
+
+- 售后管理列表页改为整屏高度链：页头 / 状态 Tab / 筛选入口 / 表头 / 分页固定在首屏，数据行在列表区内部滚动，不再把窗口撑高（20 条夹具下改前 `html` 高 1758px，1440×700 不再出现整页滚动）。
+- 筛选区复用 `SearchPanel` 的 `collapsible`（#7388）：默认收起为一行「筛选」入口，展开后页面框架仍一屏；收起摘要只读已提交筛选，不读输入草稿；`?overdue=1` 下钻保持常开，保留 #5792 的可见超时指示与一键清除。
+- 1920×1080 同一份数据下数据区自动变高、完整可见行数更多；工单号 / 订单号 / 行操作不折行，单元格与 Tab 的 padding 收紧，字体 token（14px / 12px）未改。
+- 判据：`tests/e2e/specs/after-sales/after-sales-viewport-fit.spec.ts`（UI-164，1440×700 / 1920×1080 几何与折叠）、`frontend/admin-web/tests/unit/pages/after-sales.test.tsx`。这是父单 #10218 的首个页面，其它页面继续按总账推进。
+
 ### 小程序报工自动成功后保留「本部位生产信息」（2026-12-20，issue #10216）
 
 - Taro 报工页的 `currentSpecRows` 不再以 `state.view.operation` 为门禁：自动/手动报工成功后 `operation` 变为 null，仍按当前部位存在规格行渲染「本部位生产信息」，与终端 H5 `/b/report/` 同单行为一致。
