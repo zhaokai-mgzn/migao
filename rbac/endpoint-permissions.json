@@ -237,6 +237,15 @@
         "imperative": []
       }
     ],
+    "DELETE /api/admin/settings/doc-headers/{}": [
+      {
+        "controller": "com/migao/admin/controller/DocHeaderController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
     "DELETE /api/admin/settings/memories/{}": [
       {
         "controller": "com/migao/admin/controller/MemoryAdminController.java",
@@ -747,6 +756,15 @@
         "class": "dashboard:view",
         "method": null,
         "effective": "dashboard:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/doc-headers": [
+      {
+        "controller": "com/migao/admin/controller/DocHeaderController.java",
+        "class": null,
+        "method": "order:view",
+        "effective": "order:view",
         "imperative": []
       }
     ],
@@ -1725,6 +1743,15 @@
     "GET /api/admin/settings/audit-logs": [
       {
         "controller": "com/migao/admin/controller/SettingsController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/settings/doc-headers": [
+      {
+        "controller": "com/migao/admin/controller/DocHeaderController.java",
         "class": null,
         "method": "system:manage",
         "effective": "system:manage",
@@ -3416,6 +3443,15 @@
         "imperative": []
       }
     ],
+    "POST /api/admin/settings/doc-headers": [
+      {
+        "controller": "com/migao/admin/controller/DocHeaderController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
     "POST /api/admin/stock-transfers": [
       {
         "controller": "com/migao/admin/controller/WarehouseController.java",
@@ -4319,6 +4355,15 @@
     "PUT /api/admin/settings": [
       {
         "controller": "com/migao/admin/controller/SettingsController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/settings/doc-headers/{}": [
+      {
+        "controller": "com/migao/admin/controller/DocHeaderController.java",
         "class": null,
         "method": "system:manage",
         "effective": "system:manage",

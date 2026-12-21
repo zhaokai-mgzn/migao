@@ -15,6 +15,69 @@ import PrintDocPreview, { measureSheets } from '@/components/orders/PrintDocPrev
 import { paperCaptureHeightPx, printBodyFontPt, printContentInsetMm, printPageBoxMm, printUsableBoxMm } from '@/lib/print-media'
 import { PRINT_TARGET_SPECS } from '@/lib/print-doc'
 
+describe('单据抬头选择（issue #10373）', () => {
+  function renderWithHeaders(extra: Record<string, unknown> = {}) {
+    return render(
+      <PrintDocPreview
+        target="processing"
+        title="加工单"
+        media="a4"
+        onPrint={() => {}}
+        onClose={() => {}}
+        headerOptions={[
+          { id: 1, label: '总店', isDefault: true },
+          { id: 2, label: '分店', isDefault: false },
+        ]}
+        headerValue={1}
+        onHeaderChange={() => {}}
+        {...extra}
+      >
+        <div>单据</div>
+      </PrintDocPreview>
+    )
+  }
+
+  it('渲染「单据抬头」选择器，默认选中项带（默认）标记', () => {
+    renderWithHeaders()
+    const select = screen.getByTestId('print-header-select') as HTMLSelectElement
+    expect(screen.getByTestId('print-header-choice')).toHaveTextContent('单据抬头')
+    expect(select.value).toBe('1')
+    expect(select.options[0]).toHaveTextContent('总店（默认）')
+    expect(select.options[1]).toHaveTextContent('分店')
+  })
+
+  it('切换抬头只回调 id（不自己改状态 / 不回写默认）', () => {
+    const onHeaderChange = vi.fn()
+    renderWithHeaders({ onHeaderChange })
+    fireEvent.change(screen.getByTestId('print-header-select'), { target: { value: '2' } })
+    expect(onHeaderChange).toHaveBeenCalledWith(2)
+  })
+
+  it('不传 headerOptions ⇒ 不出现选择器；读取失败 ⇒ 如实提示本次按企业名称打印', () => {
+    const { rerender } = render(
+      <PrintDocPreview target="processing" title="加工单" media="a4" onPrint={() => {}} onClose={() => {}}>
+        <div>单据</div>
+      </PrintDocPreview>
+    )
+    expect(screen.queryByTestId('print-header-choice')).toBeNull()
+    expect(screen.queryByTestId('print-header-error')).toBeNull()
+
+    rerender(
+      <PrintDocPreview
+        target="processing"
+        title="加工单"
+        media="a4"
+        onPrint={() => {}}
+        onClose={() => {}}
+        headerError
+      >
+        <div>单据</div>
+      </PrintDocPreview>
+    )
+    expect(screen.getByTestId('print-header-error')).toHaveTextContent('本次按企业名称打印')
+  })
+})
+
 /**
  * 打印前的**纸面自检层**（issue #5914）—— 判据三件事：
  *

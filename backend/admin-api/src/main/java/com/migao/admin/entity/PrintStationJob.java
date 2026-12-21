@@ -79,4 +79,7 @@ public class PrintStationJob {
     private OffsetDateTime finishedAt;
 
     private Integer deleted;
+
+    /** 本次打印所用的单据抬头 id（V255，issue #10373）；NULL ⇒ 打印页按默认抬头回落 */
+    private Long docHeaderId;
 }

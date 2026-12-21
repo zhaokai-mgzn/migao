@@ -1,6 +1,8 @@
 // case_ids: ST-019, ST-020, ST-025
 package com.migao.admin.service;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.print.PrintStationDtos.AgentJobResultRequest;
@@ -11,13 +13,17 @@ import com.migao.admin.dto.print.PrintStationDtos.PrintPageInfo;
 import com.migao.admin.dto.print.PrintStationDtos.PrintStationJobView;
 import com.migao.admin.entity.PrintStation;
 import com.migao.admin.entity.PrintStationJob;
+import com.migao.admin.entity.TenantDocHeader;
 import com.migao.admin.entity.User;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.PrintStationJobMapper;
 import com.migao.admin.mapper.PrintStationMapper;
+import com.migao.admin.mapper.TenantDocHeaderMapper;
 import com.migao.admin.mapper.UserMapper;
 import com.migao.admin.security.JwtTokenProvider;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -58,6 +64,13 @@ class PrintStationJobServiceTest {
 
     private static final String BASE = "https://merchant.migaozn.com/print";
 
+    @BeforeAll
+    static void initLambdaCache() {
+        // 单据抬头校验用 LambdaQueryWrapper（单测没有 MyBatis 容器）
+        TableInfoHelper.initTableInfo(
+                new MapperBuilderAssistant(new MybatisConfiguration(), ""), TenantDocHeader.class);
+    }
+
     private PrintStationJobMapper jobMapper;
     private PrintStationMapper stationMapper;
     private PrintStationChannel channel;
@@ -65,6 +78,7 @@ class PrintStationJobServiceTest {
     private UserService userService;
     private RoleService roleService;
     private JwtTokenProvider jwtTokenProvider;
+    private TenantDocHeaderMapper docHeaderMapper;
     private PrintStationJobService service;
 
     @BeforeEach
@@ -76,8 +90,9 @@ class PrintStationJobServiceTest {
         userService = mock(UserService.class);
         roleService = mock(RoleService.class);
         jwtTokenProvider = mock(JwtTokenProvider.class);
+        docHeaderMapper = mock(TenantDocHeaderMapper.class);
         service = new PrintStationJobService(jobMapper, stationMapper, channel, new ObjectMapper(),
-                userMapper, userService, roleService, jwtTokenProvider, BASE + "/");
+                userMapper, userService, roleService, jwtTokenProvider, docHeaderMapper, BASE + "/");
         TenantContext.setTenantId(1L);
     }
 
@@ -263,6 +278,34 @@ class PrintStationJobServiceTest {
                 "PRINT_STATION_JOB_INVALID");
     }
 
+    // ── 单据抬头（V255，issue #10373）────────────────────────────────────────
+
+    @Test
+    void createJob_withDocHeader_storesHeaderIdOnJob() {
+        when(stationMapper.selectById(5L)).thenReturn(station("HP LaserJet Pro MFP M126a"));
+        when(channel.isOnline(5L)).thenReturn(true);
+        when(channel.dispatch(eq(5L), eq("job"), any())).thenReturn(true);
+        when(docHeaderMapper.selectOne(any())).thenReturn(TenantDocHeader.builder()
+                .id(9L).tenantId(1L).companyName("门店 A").isDefault(true).build());
+
+        service.createJob(1L, "u-1", new CreateJobRequest(
+                5L, "HP LaserJet Pro MFP M126a", "sales", "order-1", "a4", 9L));
+
+        ArgumentCaptor<PrintStationJob> captor = ArgumentCaptor.forClass(PrintStationJob.class);
+        verify(jobMapper).insert(captor.capture());
+        assertThat(captor.getValue().getDocHeaderId()).isEqualTo(9L);
+    }
+
+    @Test
+    void createJob_unknownDocHeader_rejected422() {
+        when(docHeaderMapper.selectOne(any())).thenReturn(null);
+
+        BusinessException error = assertError(() -> service.createJob(1L, "u-1",
+                new CreateJobRequest(5L, "HP", "sales", "order-1", "a4", 404L)), "PRINT_STATION_JOB_INVALID");
+        assertThat(error.getHttpStatus()).isEqualTo(422);
+        verify(jobMapper, never()).insert(any(PrintStationJob.class));
+    }
+
     // ── 打印页 token ────────────────────────────────────────────────────────
 
     @Test
@@ -272,6 +315,7 @@ class PrintStationJobServiceTest {
         job.setOrderId("order-1");
         job.setMediaId("label-50x140");
         job.setPrinterName("TSC TTP-244 Pro");
+        job.setDocHeaderId(9L);
         when(jobMapper.selectByTokenHash(sha256Hex("tok-123"))).thenReturn(job);
         when(jobMapper.consumePrintToken(sha256Hex("tok-123"))).thenReturn(1);
         when(userMapper.selectById("u-1")).thenReturn(User.builder().id("u-1").tenantId(1L).username("yjfz02").build());
@@ -288,6 +332,7 @@ class PrintStationJobServiceTest {
         assertThat(info.mediaId()).isEqualTo("label-50x140");
         assertThat(info.printerName()).isEqualTo("TSC TTP-244 Pro");
         assertThat(info.accessToken()).isEqualTo("short-token");
+        assertThat(info.docHeaderId()).isEqualTo(9L);
         verify(jobMapper).consumePrintToken(sha256Hex("tok-123"));
         verify(jwtTokenProvider).generateShortLivedAccessToken("u-1", 1L, "yjfz02", List.of("admin"),
                 List.of("order:detail"), 300L);

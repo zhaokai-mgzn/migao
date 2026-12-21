@@ -230,6 +230,13 @@ vi.mock('@/components/production-config/FeeCombinationsPanel', () => ({
     <div data-testid="stub-fee-combinations" data-embedded={String(!!embedded)} />
   ),
 }))
+// 单据抬头管理（issue #10373）：面板自身行为由 DocHeadersPanel.test.tsx 覆盖；
+// 本文件只判「企业信息域里挂上了它、并把当前公司名称作为新增时的默认值传下去」。
+vi.mock('@/components/settings/DocHeadersPanel', () => ({
+  default: ({ defaultCompanyName }: { defaultCompanyName?: string }) => (
+    <div data-testid="stub-doc-headers" data-company={defaultCompanyName ?? ''} />
+  ),
+}))
 // v2（#6585）：生产执行三个域各自挂**独立面板**（不再整块挂自带页签的 board）
 vi.mock('@/components/production-config/OperationPricePanel', () => ({
   OperationPricePanel: ({ embedded }: { embedded?: boolean }) => (
@@ -800,6 +807,13 @@ describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
         expect.objectContaining({ code: 'caiyuan_home' }),
       ),
     )
+  })
+
+  it('企业信息域：挂上「单据抬头」管理面板（issue #10373），并传入当前公司名称作为新增默认值', async () => {
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=enterprise'))
+    render(<SettingsPage />)
+    const panel = await screen.findByTestId('stub-doc-headers')
+    expect(panel).toHaveAttribute('data-company', '测试企业')
   })
 
   it('企业信息域：启用批量派单开关默认关闭，点击即保存（issue #10026）', async () => {

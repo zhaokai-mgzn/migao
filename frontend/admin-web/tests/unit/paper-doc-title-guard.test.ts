@@ -36,6 +36,9 @@ export function titleBypassFindings(source: string): string[] {
   if (!/<PaperDocTitle\b/.test(code)) hits.push('未渲染 <PaperDocTitle>')
   if (/\buseCompanyName\b/.test(code)) hits.push('仍在单据里自读 useCompanyName')
   if (code.includes('doc-company-name')) hits.push('仍在单据里自印 doc-company-name')
+  // issue #10373：单据抬头的地址 / 电话也只允许由共享组件从 context 读，三份单据不得自印
+  if (/\buseDocHeader\b/.test(code)) hits.push('仍在单据里自读 useDocHeader')
+  if (code.includes('doc-header-meta')) hits.push('仍在单据里自印 doc-header-meta')
   return hits
 }
 
@@ -61,6 +64,8 @@ describe('纸面标题单源守卫（issue #9972）', () => {
     expect(code).toContain('data-testid="doc-title"')
     expect(code).toContain('data-testid="doc-company-name"')
     expect(code).toContain('useCompanyName()')
+    expect(code).toContain('useDocHeader()')
+    expect(code).toContain('data-testid="doc-header-meta"')
     expect(code).toContain('{companyName}')
     expect(code).toContain('{title}')
   })

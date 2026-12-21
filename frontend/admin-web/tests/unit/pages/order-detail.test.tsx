@@ -82,6 +82,19 @@ vi.mock('@/lib/api-print-stations', () => ({
   },
 }))
 
+// 单据抬头（issue #10373）：打印预览打开时读 `GET /api/admin/doc-headers`。
+// 默认「没有抬头」⇒ 纸面回落登录态企业名，既有用例零变化；需要抬头的用例自己覆盖。
+const mockDocHeaders = vi.fn()
+vi.mock('@/lib/api-doc-headers', () => ({
+  docHeaderApi: {
+    list: (...args: any[]) => mockDocHeaders(...args),
+    listManage: vi.fn(async () => ({ data: { data: [] } })),
+    create: vi.fn(),
+    update: vi.fn(),
+    remove: vi.fn(),
+  },
+}))
+
 // 本机打印服务（issue #10157）：默认「终端没开」⇒ 本机打印机为空，用例自己覆盖成有打印机
 vi.mock('@/lib/local-print-agent', () => ({
   fetchLocalPrinters: vi.fn(async () => []),
@@ -243,6 +256,7 @@ describe('OrderDetailPage', () => {
   // 订单作废入口默认按管理员能力位开启（issue #10182）；单条用例可临时改回 false 验隐藏
   authMock.state.user.capabilities = { voidOrder: true }
   poFixture.current = null
+  mockDocHeaders.mockReset().mockResolvedValue({ data: { data: [] } })
   mockRecordPrintLogs.mockReset().mockResolvedValue({ data: { data: { ids: ['pl-1'], printedAt: '2026-10-27T15:22:00+08:00' } } })
   mockListPrintLogs.mockReset().mockResolvedValue({ data: { data: [] } })
     vi.clearAllMocks()
@@ -679,6 +693,43 @@ describe('OrderDetailPage', () => {
       expect(screen.getByTestId('print-preview-print')).toHaveTextContent('打印')
       // 每张出纸各写一条流水
       expect(mockRecordPrintLogs).toHaveBeenCalledTimes(3)
+    } finally {
+      printSpy.mockRestore()
+    }
+  })
+
+  it('打印预览单据抬头（issue #10373）：默认选中默认抬头，可切换；本机打印 payload 带所选抬头 id', async () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
+    try {
+      mockDocHeaders.mockResolvedValue({
+        data: {
+          data: [
+            { id: 1, companyName: '总店', address: '总店地址', phone: '0571-1', isDefault: true },
+            { id: 2, companyName: '分店', address: '分店地址', phone: '0571-2', isDefault: false },
+          ],
+        },
+      })
+      vi.mocked(fetchLocalPrinters).mockResolvedValue([{ name: 'TSC TTP-244 Pro', isDefault: true }])
+      vi.mocked(printStationApi.createLocalPage).mockResolvedValue({
+        data: { data: { url: 'https://merchant.migaozn.com/print/tok-1' } },
+      } as never)
+      render(<OrderDetailPage />)
+      const user = userEvent.setup()
+      await screen.findAllByText(mockOrder.orderNo)
+      await user.click(screen.getByTestId('order-print-entry'))
+
+      const select = await screen.findByTestId('print-header-select')
+      expect(select).toHaveValue('1')
+      // 切换抬头（只影响本次打印，不回写默认）
+      fireEvent.change(select, { target: { value: '2' } })
+      expect(select).toHaveValue('2')
+
+      await user.click(screen.getByTestId('print-preview-print'))
+      await waitFor(() =>
+        expect(vi.mocked(printStationApi.createLocalPage)).toHaveBeenCalledWith(
+          expect.objectContaining({ docHeaderId: 2 }),
+        ),
+      )
     } finally {
       printSpy.mockRestore()
     }

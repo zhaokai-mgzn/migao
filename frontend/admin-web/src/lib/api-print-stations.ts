@@ -33,6 +33,8 @@ export interface PrintStationJobRequest {
   docTarget: PrintStationDocTarget
   orderId: string
   mediaId: string
+  /** 本次打印所用的单据抬头（issue #10373）；缺省 ⇒ 打印页按默认抬头回落 */
+  docHeaderId?: number | null
 }
 
 export interface PrintStationJobView {

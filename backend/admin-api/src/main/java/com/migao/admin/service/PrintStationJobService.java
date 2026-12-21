@@ -13,10 +13,12 @@ import com.migao.admin.dto.print.PrintStationDtos.PrintPageInfo;
 import com.migao.admin.dto.print.PrintStationDtos.PrintStationJobView;
 import com.migao.admin.entity.PrintStation;
 import com.migao.admin.entity.PrintStationJob;
+import com.migao.admin.entity.TenantDocHeader;
 import com.migao.admin.entity.User;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.PrintStationJobMapper;
 import com.migao.admin.mapper.PrintStationMapper;
+import com.migao.admin.mapper.TenantDocHeaderMapper;
 import com.migao.admin.mapper.UserMapper;
 import com.migao.admin.security.JwtTokenProvider;
 import lombok.extern.slf4j.Slf4j;
@@ -70,6 +72,7 @@ public class PrintStationJobService {
     private final UserService userService;
     private final RoleService roleService;
     private final JwtTokenProvider jwtTokenProvider;
+    private final TenantDocHeaderMapper docHeaderMapper;
     private final String pageBaseUrl;
 
     public PrintStationJobService(
@@ -81,6 +84,7 @@ public class PrintStationJobService {
             UserService userService,
             RoleService roleService,
             JwtTokenProvider jwtTokenProvider,
+            TenantDocHeaderMapper docHeaderMapper,
             @Value("${print.station.page-base-url:}") String pageBaseUrl) {
         this.jobMapper = jobMapper;
         this.stationMapper = stationMapper;
@@ -90,6 +94,7 @@ public class PrintStationJobService {
         this.userService = userService;
         this.roleService = roleService;
         this.jwtTokenProvider = jwtTokenProvider;
+        this.docHeaderMapper = docHeaderMapper;
         this.pageBaseUrl = stripTrailingSlash(pageBaseUrl);
     }
 
@@ -101,6 +106,7 @@ public class PrintStationJobService {
             throw new BusinessException("PRINT_STATION_TENANT_REQUIRED", "缺少租户上下文");
         }
         ValidatedJobRequest valid = validate(request);
+        requireDocHeader(tenantId, valid.docHeaderId());
         PrintStation station = stationMapper.selectById(valid.stationId());
         if (station == null || !tenantId.equals(station.getTenantId()) || station.getRevokedAt() != null) {
             throw new BusinessException("PRINT_STATION_NOT_FOUND", "打印站不存在或已撤销", 404);
@@ -127,6 +133,7 @@ public class PrintStationJobService {
                 .printTokenExpiresAt(now.plus(TOKEN_TTL))
                 .status(PrintStationJob.STATUS_PENDING)
                 .createdBy(createdBy)
+                .docHeaderId(valid.docHeaderId())
                 .build();
         jobMapper.insert(job);
 
@@ -168,7 +175,9 @@ public class PrintStationJobService {
             throw new BusinessException("PRINT_STATION_JOB_INVALID", "缺少打印请求", 422);
         }
         ValidatedJobRequest valid = validateTargets(
-                null, request.printerName(), request.docTarget(), request.orderId(), request.mediaId());
+                null, request.printerName(), request.docTarget(), request.orderId(), request.mediaId(),
+                request.docHeaderId());
+        requireDocHeader(tenantId, valid.docHeaderId());
         String token = randomToken();
         OffsetDateTime now = OffsetDateTime.now();
         PrintStationJob job = PrintStationJob.builder()
@@ -182,6 +191,7 @@ public class PrintStationJobService {
                 .printTokenExpiresAt(now.plus(TOKEN_TTL))
                 .status(PrintStationJob.STATUS_DISPATCHED)
                 .createdBy(createdBy)
+                .docHeaderId(valid.docHeaderId())
                 .build();
         jobMapper.insert(job);
         log.info("本机直打打印页: tenantId={} orderId={} doc={} printer={}",
@@ -276,7 +286,7 @@ public class PrintStationJobService {
             throw new BusinessException("PRINT_PAGE_TOKEN_USED", "打印页链接已使用", 410);
         }
         return new PrintPageInfo(job.getId(), job.getDocTarget(), job.getOrderId(),
-                job.getMediaId(), job.getPrinterName(), issuePrintAccessToken(job));
+                job.getMediaId(), job.getPrinterName(), issuePrintAccessToken(job), job.getDocHeaderId());
     }
 
     /**
@@ -325,12 +335,17 @@ public class PrintStationJobService {
             throw new BusinessException("PRINT_STATION_JOB_INVALID", "缺少打印站", 422);
         }
         return validateTargets(
-                request.stationId(), request.printerName(), request.docTarget(), request.orderId(), request.mediaId());
+                request.stationId(), request.printerName(), request.docTarget(), request.orderId(),
+                request.mediaId(), request.docHeaderId());
     }
 
-    /** 单据位 / 订单 / 纸型 / 打印机名的共同校验（打印站任务与本机直打共用）。 */
+    /**
+     * 单据位 / 订单 / 纸型 / 打印机名的共同校验（打印站任务与本机直打共用）。
+     * {@code docHeaderId} 可省略（null ⇒ 打印页按默认抬头回落）；有值则必须属于本租户且未删除。
+     */
     private ValidatedJobRequest validateTargets(
-            Long stationId, String printerNameRaw, String docTargetRaw, String orderIdRaw, String mediaIdRaw) {
+            Long stationId, String printerNameRaw, String docTargetRaw, String orderIdRaw,
+            String mediaIdRaw, Long docHeaderId) {
         String printerName = trimToNull(printerNameRaw);
         if (printerName == null || printerName.length() > 200) {
             throw new BusinessException("PRINT_STATION_JOB_INVALID", "缺少打印机", 422);
@@ -347,7 +362,23 @@ public class PrintStationJobService {
         if (mediaId == null || !MEDIA_ID.matcher(mediaId).matches()) {
             throw new BusinessException("PRINT_STATION_JOB_INVALID", "纸型不合法", 422);
         }
-        return new ValidatedJobRequest(stationId, printerName, docTarget, orderId, mediaId);
+        return new ValidatedJobRequest(stationId, printerName, docTarget, orderId, mediaId, docHeaderId);
+    }
+
+    /** 指定了抬头 id ⇒ 该抬头必须存在、属于本租户、未删除。 */
+    private void requireDocHeader(Long tenantId, Long docHeaderId) {
+        if (docHeaderId == null) {
+            return;
+        }
+        TenantDocHeader header = docHeaderMapper.selectOne(
+                new LambdaQueryWrapper<TenantDocHeader>()
+                        .eq(TenantDocHeader::getId, docHeaderId)
+                        .eq(TenantDocHeader::getTenantId, tenantId)
+                        .eq(TenantDocHeader::getDeleted, 0)
+                        .last("LIMIT 1"));
+        if (header == null) {
+            throw new BusinessException("PRINT_STATION_JOB_INVALID", "单据抬头不存在或已删除", 422);
+        }
     }
 
     private boolean stationHasPrinter(PrintStation station, String printerName) {
@@ -421,6 +452,6 @@ public class PrintStationJobService {
     }
 
     private record ValidatedJobRequest(Long stationId, String printerName, String docTarget,
-                                       String orderId, String mediaId) {
+                                       String orderId, String mediaId, Long docHeaderId) {
     }
 }

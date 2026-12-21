@@ -1,5 +1,12 @@
 # 变更日志
 
+### 企业信息支持多单据抬头，打印单据默认用默认抬头并可切换（2026-12-21，issue #10373）
+
+- 企业基础设置 → 企业信息新增「单据抬头」管理：可维护多条「企业名称 / 地址 / 电话」，设为默认、增删改；至少保留一条，删除默认抬头时自动提升下一条。
+- 打印预览新增「单据抬头」选择器：默认选中默认抬头，可在本次打印内切换；打印站 / 本机直打任务记录所选抬头，打印页按所选抬头渲染。
+- 纸面企业信息：报价单 / 销售单 / 加工单标题下方印当前抬头的地址与电话（有值才印，缺值不印空行）；水洗唛沿用所选抬头的企业名称。
+- 判据：`DocHeaderControllerTest` / `DocHeaderServiceTest` / `PrintStationJobServiceTest`；前端 `DocHeadersPanel.test.tsx` / `PaperDocTitle.test.tsx` / `PrintDocPreview.test.tsx` / `order-detail.test.tsx` / `print-station-page.test.tsx` / `doc-header.test.ts` / `api-doc-headers.test.ts`。
+
 ### 生产验收修复包：免选成品入库 / 财务方式 / 报工时间 / 打印流水 / 本机网络提示 / 窄屏排版（2026-12-21，issues #10364–#10369）
 
 - 成品入库（#10365）：旧码（加工单级 `/o/`）且整单只有一套×一个部位时，扫码会「免选」直接出部位级视图（不带 `set_id`）；打包报工现在按 `set_no` 反查 `setId` 再换部位码入库，不再把加工单级 token 拿去入库。H5 同时展示回执的 `finished_inbound_error`。
