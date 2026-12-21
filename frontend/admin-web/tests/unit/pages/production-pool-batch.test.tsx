@@ -166,7 +166,9 @@ describe('批量派单 · 成批区（PR-081）', () => {
     // 加急 / 外发区的承接方行也必须允许换行（否则「还没有加工厂」入口把页面撑宽）
     expect(screen.getByTestId('pool-consignee').firstElementChild!.className).toContain('flex-wrap')
     // 料组明细表：390 下表体保持最小宽度并在卡片内滚动，单号不再逐字竖排（issue #10399）
-    expect(screen.getByTestId('pool-group-0').querySelector('table')!.className).toContain('min-w-[900px]')
+    const poolTable = screen.getByTestId('pool-group-0').querySelector('table')!
+    expect(poolTable.className).toContain('min-w-[900px]')
+    expect(poolTable.parentElement!.className).toContain('overflow-x-auto')
     expect(screen.getByTestId('pool-line-o1').querySelectorAll('td')[1].className).toContain('whitespace-nowrap')
   })
 
