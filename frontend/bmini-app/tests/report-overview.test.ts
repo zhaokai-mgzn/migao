@@ -250,3 +250,26 @@ describe('报工页「本套工序」只读展示（issue #10022）', () => {
     expect(groups[0].operations.map((row) => row.workersText)).toEqual(['张三、李四', '', ''])
   })
 })
+
+
+describe('F-06 续 报工时间时区（issue #10345）', () => {
+  it('UTC（…Z）换算为 Asia/Shanghai', () => {
+    const groups = overviewGroups(
+      {
+        ...VIEW,
+        set_overview: {
+          set_no: 2,
+          positions: [{
+            order_item_id: 'item-1',
+            position_name: '布帘',
+            operations: [
+              { operation_id: 'op-1', logical_name: '车被', qty: 11, unit: '米', status: 'done', done_qty: 11, reported_at: '2026-12-21T05:09:00Z' },
+            ],
+          }],
+        },
+      },
+      ['车被'],
+    )
+    expect(groups[0].operations[0].reportedAtText).toBe('2026-12-21 13:09')
+  })
+})
