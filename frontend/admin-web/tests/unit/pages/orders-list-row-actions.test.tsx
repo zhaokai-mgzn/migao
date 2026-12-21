@@ -338,8 +338,9 @@ describe('销售订单列表 · 整行点击 + 操作按钮平铺（2026-11-07 �
     renderPage()
     await waitForRows()
 
-    // 收货人单元格（非操作区域；第 9 格，0 起 = 8）
-    fireEvent.click(screen.getByTestId('order-row-ship').querySelectorAll('td')[8])
+    // 收货人单元格（非操作区域）—— issue #10303 起收货人信息前置到第 3 列，
+    // 用该格的 data-testid 定位，不再绑死列下标。
+    fireEvent.click(screen.getByTestId('order-customer-ship'))
     expect(routerMock.push).toHaveBeenCalledWith('/orders/ship')
 
     // 状态单元格（非操作区域）—— 再点另一行，证明不是「只对第一行生效」。

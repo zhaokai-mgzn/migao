@@ -12,6 +12,8 @@ export { PRINT_TARGETS, PRINT_TARGET_SPECS, usePrintDoc } from '@/lib/print-doc'
 export { default as PrintDocPreview } from './PrintDocPreview'
 
 export { default as OrderTable } from './OrderTable'
+// 销售订单列表「显示列」入口 + 本机列偏好 hook（issue #10303）
+export { default as OrderColumnSettings, useOrderColumnPrefs } from './OrderColumnSettings'
 export { default as RemarkPopover } from './RemarkPopover'
 export { default as OrderStatusBadge } from './OrderStatusBadge'
 export { default as OrderTimeline } from './OrderTimeline'

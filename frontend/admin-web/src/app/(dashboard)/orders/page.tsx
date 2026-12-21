@@ -10,6 +10,8 @@ import { approvalRequiredFromMessage, refundDraft, type ApprovalDraft } from '@/
 import { cn } from '@/lib/utils'
 import { orderApi } from '@/lib/api'
 import { OrderTable, CloseOrderModal, VoidOrderModal, RemarkModal, RefundOrderModal } from '@/components/orders'
+import OrderColumnSettings, { useOrderColumnPrefs } from '@/components/orders/OrderColumnSettings'
+import { visibleOrderColumnKeys } from '@/components/orders/order-columns'
 import { Button, Modal, PageHeader, SearchPanel, SELECT_CONTROL, TableSkeleton } from '@/components/ui'
 import type { SearchFieldSpec } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
@@ -124,6 +126,8 @@ export default function OrdersPage() {
   // ⇒ 无码时若把按钮渲染出来，用户点进去、填完表单才吃 403（"白点一下"）。
   const { has: hasPermission } = usePermission()
   const canWrite = hasPermission('order:create')
+  // 列顺序 / 显隐（issue #10303）：本机偏好，页面级持有 —— 表格与加载骨架共用同一份可见列数。
+  const { prefs: columnPrefs, setPrefs: setColumnPrefs } = useOrderColumnPrefs()
 
   // 从 URL 读取初始参数（#387: Dashboard 卡片跳转）
   const urlCategory = searchParams.get('category')
@@ -683,24 +687,29 @@ export default function OrdersPage() {
               </button>
             )
           })}
+          {/* 显示列（issue #10303）：放在 Tab 栏右缘，不额外占一行高度；窄屏时随 Tab 栏横向滚动。 */}
+          <div className="sticky right-0 ml-auto shrink-0 bg-white pl-2">
+            <OrderColumnSettings prefs={columnPrefs} onChange={setColumnPrefs} />
+          </div>
         </div>
 
         {/* 表格 */}
         {/* issue #8048：加载态 = **通用表格骨架**（#8036 已验收口径：页面级三元），与 `OrderTable`
-            的 15 列对齐；不再让表格组件内部印裸「加载中…」+ 空白表体。只改加载分支 ——
-            取数 / 分页 / 筛选 / 组件 props 一字未动。
+            的可见列数对齐（issue #10303：隐藏列后骨架不许多出占位格）；不再让表格组件内部印
+            裸「加载中…」+ 空白表体。只改加载分支 —— 取数 / 分页 / 筛选 / 组件 props 一字未动。
             🔴 **只在首次加载**（`orders.length === 0`）出骨架：行内发货 / 确认收款等动作会触发刷新，
             刷新时已有读数 ⇒ 表格照旧在场（不换骨架、行按钮不被摘掉）。否则 #8027 的焦点归位
             会因目标节点被卸载而丢焦点（CI 实测红：orders-inline-ship ⑥）。
             同 `quality-inspections` 的 `recordsLoading && pagedRecords.length === 0` 口径。 */}
         {loading && orders.length === 0 ? (
           <div className="min-h-0 flex-1 overflow-auto">
-            <TableSkeleton rows={pageSize} columns={14} />
+            <TableSkeleton rows={pageSize} columns={visibleOrderColumnKeys(columnPrefs).length} />
           </div>
         ) : (
         <OrderTable
           orders={orders}
           loading={loading}
+          columnPrefs={columnPrefs}
           onView={handleView}
           onRemark={handleOpenRemark}
           onClose={handleOpenClose}

@@ -45,6 +45,9 @@ import {
  */
 export const PENDING_REQUEST_KEY = 'migao:worker-h5:pending-report'
 
+/** 报返工的未确认提交（独立键：不能与报工的 pending 互相回放，issue #10315）。 */
+export const PENDING_REWORK_REQUEST_KEY = 'migao:worker-h5:pending-rework'
+
 /**
  * **本机默认页**（设备级预设，issue #6635；用户 2026-10-10 裁定 = 设备级、零后端改动）。
  *
@@ -246,6 +249,40 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     }
   }
 
+  const readReworkPending = () => {
+    try {
+      return JSON.parse((_v6 => _v6 != null ? _v6 : 'null')((storage == null ? void 0 : storage.getItem(PENDING_REWORK_REQUEST_KEY))))
+    } catch {
+      return null
+    }
+  }
+  const writeReworkPending = (p) => {
+    try {
+      (storage == null ? void 0 : storage.setItem(PENDING_REWORK_REQUEST_KEY, JSON.stringify(p)))
+    } catch {
+      /* 存不下 ⇒ 退化为改前行为（跨刷新不做去重） */
+    }
+  }
+  const clearReworkPending = () => {
+    try {
+      (storage == null ? void 0 : storage.removeItem(PENDING_REWORK_REQUEST_KEY))
+    } catch {
+      /* 同上 */
+    }
+  }
+
+  /**
+   * 报返工可复用的键：同一工人 + 同一张码 + 同一道工序 + 同一原因才回放；
+   * 任一输入变了 = 新的一笔（issue #10315）。
+   */
+  const resumedReworkRequestId = (token, fingerprint) => {
+    const me = (_v7 => _v7 != null ? _v7 : null)((_v2 => _v2 == null ? void 0 : _v2.workerId)(api.worker()))
+    const p = readReworkPending()
+    if (!me || !p || p.token !== token || p.workerId !== me) return null
+    if (p.fingerprint !== undefined && p.fingerprint !== fingerprint) return null
+    return p.requestId
+  }
+
   /**
    * 本次提交可复用的键 = 上次**未确认**提交的那把（服务端会回放，不再记账）。
    *
@@ -286,6 +323,11 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     state = { ...reduce(state, action), employeeLoginUrl }
     if (action.type === 'resolved') armIdle((state.view == null ? void 0 : state.view.idle_minutes))
     draw()
+    // 结果/错误在整页重绘后可能落在视口外（报工按钮在长规格之后）⇒ 把结论带回视野（issue #10315）。
+    if (action.type === 'completed' || action.type === 'error' || action.type === 'reworkSubmitted' || action.type === 'qualitySubmitted' || action.type === 'bootError') {
+      const target = doc.getElementById('wh5-notice') || doc.getElementById('wh5-error') || doc.getElementById('wh5-boot-error')
+      if (target != null && target.id) revealForm(target.id)
+    }
   }
 
   /**
@@ -409,9 +451,20 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       dispatch({ type: 'reworkFormError', error: '报返工要写明问题（例如：布面污渍 / 尺寸偏差 / 缝线开裂）。' })
       return
     }
+    const operationId = (state.view == null ? void 0 : state.view.operation == null ? void 0 : state.view.operation.operation_id) || null
+    // 工人位置/原因变了 = 新一笔；同输入重试才复用服务端幂等键（issue #10315）。
+    const fingerprint = JSON.stringify([token, operationId, reason])
+    const clientRequestId = resumedReworkRequestId(token, fingerprint) ?? newRequestId()
     dispatch({ type: 'reworkSubmitting' })
+    writeReworkPending({
+      token,
+      workerId: (_v3 => _v3 != null ? _v3 : null)((_v1 => _v1 == null ? void 0 : _v1.workerId)(api.worker())),
+      requestId: clientRequestId,
+      fingerprint,
+    })
     try {
-      await api.reportRework({ token, reason })
+      await api.reportRework({ token, reason, clientRequestId })
+      clearReworkPending()
       // 进度被服务端退回了 ⇒ 用同一张码重解析一次，屏上回到真实读数（**记录也随之刷新**）。
       // 读失败**不影响**返工已成立（写面已返回成功）—— 保持原屏，只少一次刷新。
       let view = state.view
@@ -424,6 +477,8 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       // 单号不再由 notice 重复念（记录卡里已有；§31 P2）
       dispatch({ type: 'reworkSubmitted', view, notice: '返工已登记' })
     } catch (e) {
+      // 服务端答复过（有 HTTP 状态）才算这一笔有结论；纯网络失败保留键，重试回放同一次返工。
+      if ((e == null ? void 0 : e.status) !== undefined) clearReworkPending()
       // 服务端下发的业务文案原样显示（不把 HTTP 状态码当工人文案）
       dispatch({ type: 'reworkFormError', error: (_v18 => _v18 != null ? _v18 : String(e))((e == null ? void 0 : e.message)) })
     }
