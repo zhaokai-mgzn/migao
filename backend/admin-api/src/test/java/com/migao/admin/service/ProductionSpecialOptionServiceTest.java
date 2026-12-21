@@ -135,6 +135,10 @@ class ProductionSpecialOptionServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("校验未通过");
         assertThatThrownBy(() -> service.update(TENANT, "加花边",
+                Map.of("customer_unit_price", "1.005")))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("校验未通过");
+        assertThatThrownBy(() -> service.update(TENANT, "加花边",
                 Map.of("order_enabled", "yes")))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("校验未通过");
