@@ -420,6 +420,16 @@ describe('工人拍照入库页', () => {
     expect((screen.getByTestId('inbound-quantity') as HTMLInputElement).value).toBe('1')
   })
 
+  it('C4-a 打过标签后可继续拍下一张（issue #10315）', async () => {
+    render(<WorkerInboundPage />)
+    await driveToLabelStep()
+    await waitFor(() => expect(screen.getByTestId('inbound-step-label')).toBeTruthy())
+    fireEvent.click(screen.getByTestId('inbound-next'))
+    expect(await screen.findByTestId('inbound-step-photo')).toBeTruthy()
+    expect(screen.queryByTestId('inbound-step-label')).toBeNull()
+    expect(screen.queryByTestId('inbound-step-confirm')).toBeNull()
+  })
+
   it('C4 确认过账 ⇒ 建单 + 过账 + 出标签；打印组件缺失时给专属文案', async () => {
     render(<WorkerInboundPage />)
     await driveToLabelStep()
@@ -485,6 +495,13 @@ describe('工人拍照入库页', () => {
     fireEvent.click(screen.getByTestId('inbound-recognize'))
     await waitFor(() => expect(screen.getByTestId('inbound-step-confirm')).toBeTruthy())
   }
+
+  it('C10-a 确认步可重新拍照回拍照步（issue #10315）', async () => {
+    await driveToZeroHitConfirmStep()
+    fireEvent.click(screen.getByTestId('inbound-retake'))
+    expect(await screen.findByTestId('inbound-step-photo')).toBeTruthy()
+    expect(screen.queryByTestId('inbound-step-confirm')).toBeNull()
+  })
 
   it('C10 不摆逐格推导文字：服务端回 fields 也不逐格上屏（issue #10096）', async () => {
     await driveToZeroHitConfirmStep()

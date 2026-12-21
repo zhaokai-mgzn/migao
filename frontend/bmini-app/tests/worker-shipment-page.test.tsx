@@ -229,6 +229,16 @@ describe('拍照发货页：拍照 → 识别 → 核对（判据 P2 / P3）', (
   })
 })
 
+describe('拍照发货页：识别后可重新拍照（issue #10315）', () => {
+  it('核对步点「重新拍照」回拍照步并清掉上一轮识别', async () => {
+    render(<WorkerShipmentPage />)
+    await reachReview()
+    fireEvent.click(screen.getByTestId('shipment-retake'))
+    expect(await screen.findByTestId('shipment-step-photo')).toBeTruthy()
+    expect(screen.queryByTestId('shipment-review')).toBeNull()
+  })
+})
+
 describe('拍照发货页：生成发货单（判据 P5）', () => {
   async function reachShipReady() {
     render(<WorkerShipmentPage />)

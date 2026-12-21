@@ -460,6 +460,39 @@ export default function WorkerInboundPage() {
     )
   }
 
+
+  /** 打过标签后接着拍下一张（issue #10315）：清掉上一张表的全部输入，不退出页面。 */
+  const startNextInbound = () => {
+    if (busy || submitting) return
+    setStep('photo')
+    setPhotos([])
+    setNotices([])
+    setError('')
+    setProgress('')
+    setSubmitError('')
+    setSubmitting(false)
+    setPrefill(null)
+    setMatches([])
+    setChosenSku(null)
+    setSkuSearchOpen(false)
+    setSearchQuery('')
+    setSuggest({ q: '', rows: [], hint: '' })
+    setQuantity('1')
+    setRollLengthM('')
+    setDyeLot('')
+    setSupplier('')
+    setSupplierDocNo('')
+    setRemark('')
+    setConfirmed(false)
+    setLabel(null)
+    setPreviewUrl('')
+    setPreviewWidthPx(0)
+    setPreviewHeightPx(0)
+    setPrintState('')
+    draftRequestIdRef.current = ''
+    draftRequestKeyRef.current = ''
+  }
+
   return (
     <ScrollView scrollY className={`admin-surface ${fontScaleClass(fontScale)}`} data-testid='worker-inbound-page'>
       <View className='admin-surface__header'>
@@ -663,6 +696,9 @@ export default function WorkerInboundPage() {
             >
               <Text>{submitting ? '提交中…' : '提交过账'}</Text>
             </View>
+            <View className='admin-action' data-testid='inbound-retake' onClick={startNextInbound}>
+              <Text>重新拍照</Text>
+            </View>
           </View>
         )}
 
@@ -693,6 +729,9 @@ export default function WorkerInboundPage() {
                 {printState}
               </Text>
             )}
+            <View className='admin-action' data-testid='inbound-next' onClick={startNextInbound}>
+              <Text>继续拍下一张</Text>
+            </View>
           </View>
         )}
       </View>
