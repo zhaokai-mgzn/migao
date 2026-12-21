@@ -227,10 +227,11 @@ public class ProductionStuckPointService {
             return view;
         }
         double stalledHours = hoursBetween(op.getCreatedAt(), now);
-        view.put("stalled_hours", stalledHours);
+        // 阈值判断用原始小时数；对外读数统一 1 位小数（与 admin-web / 小程序的展示口径一致）。
         if (stalledHours > waitThresholdHours) {
             view.put("kind", KIND_NOT_STARTED);
         }
+        view.put("stalled_hours", displayStalledHours(stalledHours));
         return view;
     }
 
@@ -325,9 +326,12 @@ public class ProductionStuckPointService {
             }
             stuck.add(stuckRow(op, liveSets.get(op.getSetId()), stalledHours));
         }
-        // §6.3：`ORDER BY stalled_hours DESC`
+        // §6.3：`ORDER BY stalled_hours DESC`（排序用原始小时数）
         stuck.sort(Comparator.comparingDouble(
                 (Map<String, Object> row) -> (Double) row.get("stalled_hours")).reversed());
+        // 对外读数统一 1 位小数；排序仍按原始值（避免舍入改变排序）。
+        stuck.forEach(row -> row.put("stalled_hours",
+                displayStalledHours((Double) row.get("stalled_hours"))));
 
         Map<String, Object> report = new LinkedHashMap<>();
         report.put("mode", MODE_A);
@@ -381,5 +385,10 @@ public class ProductionStuckPointService {
     /** 等待时长（小时）= {@code (now - since) / 3600}。 */
     private static double hoursBetween(OffsetDateTime since, OffsetDateTime now) {
         return Duration.between(since, now).toMillis() / 3_600_000.0;
+    }
+
+    /** 等待时长对外读数：1 位小数（阈值判断仍使用 {@link #hoursBetween} 的原始值）。 */
+    private static double displayStalledHours(double hours) {
+        return Math.round(hours * 10.0) / 10.0;
     }
 }
