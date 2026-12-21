@@ -489,3 +489,40 @@ def test_build_route_v2_processing_item_rule_inserts_once(monkeypatch):
 
     miss = routing.build_route_v2({"curtain_type": "布帘", "craft": "韩褶"})
     assert "花边" not in miss, "未命中 ⇒ 不插（缺 `processing_items` 键 = 不命中，不猜）"
+
+
+def test_build_route_v2_position_only_condition_filters_mainline_operation(monkeypatch):
+    """issue #10342：主线工序只配「部位=纱帘 → 做」⇒ 仅纱帘做（条件即充分必要条件）。"""
+    import app.production.routing as routing
+
+    rule = {"trigger_kind": "position", "trigger_value": "纱帘", "position": "纱帘",
+            "action": "insert", "operation": "熨烫", "after_operation": None, "priority": 1000}
+    monkeypatch.setattr(routing, "ROUTE_RULES", routing.ROUTE_RULES + [rule])
+
+    assert "熨烫" in routing.build_route_v2({"curtain_type": "纱帘", "craft": "韩褶"})
+    assert "熨烫" not in routing.build_route_v2({"curtain_type": "布帘", "craft": "韩褶"})
+    assert "熨烫" not in routing.build_route_v2({"curtain_type": "帘头", "craft": "平幔"})
+
+
+def test_build_route_v2_triggers_are_or_but_position_conditions_are_and(monkeypatch):
+    """issue #10342：工艺/特殊选项触发彼此 OR，部位条件 AND 过滤。"""
+    import app.production.routing as routing
+
+    rules = routing.ROUTE_RULES + [
+        {"trigger_kind": "craft", "trigger_value": "韩褶", "position": None,
+         "action": "insert", "operation": "熨烫", "after_operation": None, "priority": 1000},
+        {"trigger_kind": "option", "trigger_value": "加花边", "position": None,
+         "action": "insert", "operation": "熨烫", "after_operation": None, "priority": 1010},
+        {"trigger_kind": "position", "trigger_value": "纱帘", "position": "纱帘",
+         "action": "insert", "operation": "熨烫", "after_operation": None, "priority": 1020},
+    ]
+    monkeypatch.setattr(routing, "ROUTE_RULES", rules)
+
+    assert "熨烫" in routing.build_route_v2(
+        {"curtain_type": "纱帘", "craft": "韩褶", "special_options": []})
+    assert "熨烫" in routing.build_route_v2(
+        {"curtain_type": "纱帘", "craft": "打孔", "special_options": ["加花边"]})
+    assert "熨烫" not in routing.build_route_v2(
+        {"curtain_type": "纱帘", "craft": "打孔", "special_options": []})
+    assert "熨烫" not in routing.build_route_v2(
+        {"curtain_type": "布帘", "craft": "韩褶", "special_options": ["加花边"]})
