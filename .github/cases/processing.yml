@@ -1692,3 +1692,27 @@ cases:
       ci:
         - agent-eval.yml
       verifies: []
+  - id: PP-024
+    legacy_id: ""
+    title: "后台加工单/订单展示裁剪批次变更（分配批次 → 实际裁剪批次）"
+    domains:
+      - processing
+      - ui
+    tier: normal
+    tags: [processing, ui, cutting, batch, no-llm]
+    truths_ref: []
+    user_inputs:
+      - "工人更换批次号后，在加工单或者订单中是否能看到两个批次号不一致，最好有一个提示批次号更改了"
+    expectations: []
+    data_checks:
+      - "判据 1·分配批次 ≠ 实际裁剪批次（报工流水 `assigned_batch_no` / `actual_batch_no` 两键都在且不等）⇒ 加工单生产明细页页头与订单详情「作业单」块都渲染 `batch-change-notice`，逐条显示「分配批次 X → 实际裁剪批次 Y」、工序显示名与报工人；两批一致 / 缺审计键 ⇒ 不渲染（不制造噪音）；同一变更的重复报工只显示一行。执行点 = frontend/admin-web/tests/unit/components/BatchChangeNotice.test.tsx + tests/unit/pages/processing-orders-production.test.tsx + tests/unit/pages/order-detail.test.tsx"
+    skip_reason: "[frontend-contract] admin-web vitest 渲染（零 LLM 自动执行）"
+    merge_log: "2026-12-22 新增（issue #10385）：工人换批后报工流水已落分配/实际批次审计（#10137），后台两页此前无消费者 ⇒ 商家只看得到实际批次、看不出「派工指定 A 被换成 B」。新增纯函数 `lib/batch-change.ts` + 组件 `BatchChangeNotice`，两页同源渲染；不新增接口、不重算米数。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/BatchChangeNotice.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/processing-orders-production.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/order-detail.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

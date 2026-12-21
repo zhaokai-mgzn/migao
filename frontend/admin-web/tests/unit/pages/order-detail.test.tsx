@@ -1,4 +1,4 @@
-// case_ids: OR-001, OR-002, OR-003, OR-046, OR-055, OR-067, OR-068, OR-070, UI-024, UI-040, UI-053, UI-076, UI-090, OR-072, UI-149, UI-151, UI-152, OR-078, OR-079
+// case_ids: OR-001, OR-002, OR-003, OR-046, OR-055, OR-067, OR-068, OR-070, UI-024, UI-040, UI-053, UI-076, UI-090, OR-072, UI-149, UI-151, UI-152, OR-078, OR-079, PP-024
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useEffect } from 'react'
 import { render, cleanup, screen, waitFor, fireEvent, within } from '@testing-library/react'
@@ -1363,6 +1363,40 @@ describe('OrderDetailPage', () => {
     //    （issue #7544 起加工单块不再自带打印按钮 —— 打印统一走页面级入口，故锚点换回页面事实）
     expect(screen.getByTestId('po-block')).toBeInTheDocument()
     expect(container.textContent).not.toContain('加载订单详情失败')
+  })
+
+  // issue #10385：工人换批后，订单详情的「作业单」块要能看到分配批 ≠ 实际裁剪批
+  it('🔴 裁剪批次已变更（issue #10385）：作业单块展示分配批 → 实际裁剪批提示', async () => {
+    mockGetOrderOperations.mockResolvedValue({
+      data: {
+        data: {
+          positions: [],
+          work_logs: [
+            {
+              operation_name: '裁剪',
+              logical_name: '裁剪',
+              position: '布帘',
+              worker_name: '验收裁剪',
+              qualified_qty: 1,
+              work_type: 'normal',
+              assigned_batch_no: 'PC-20261220-0001',
+              actual_batch_no: 'PC-20261222-0001',
+              created_at: '2026-12-22T00:08:25+08:00',
+            },
+          ],
+        },
+      },
+    })
+    mockGetOrder.mockResolvedValue({
+      data: { data: { ...mockOrder, status: 'producing', processingItems: [{ id: 'pi-1', name: '打孔', quantity: 2 }] } },
+    })
+
+    render(<OrderDetailPage />)
+    await screen.findAllByText(mockOrder.orderNo)
+
+    const notice = await screen.findByTestId('batch-change-notice')
+    expect(notice).toHaveTextContent('PC-20261220-0001')
+    expect(notice).toHaveTextContent('PC-20261222-0001')
   })
 
   // 缺值面：读面失败 ⇒ 工序块**不出现**（不印空表），且**不拖垮**订单详情（同页其它读面照常）。

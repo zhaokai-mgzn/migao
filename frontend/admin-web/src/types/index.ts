@@ -1283,6 +1283,23 @@ export interface UnpricedRepricingResult {
   hint?: string
 }
 
+/**
+ * 报工流水一行（`GET /api/admin/production/orders/{orderId}/operations` 的 `work_logs[]`）。
+ * 分配/实际批次两键由 issue #10137 追加：仅裁剪报工写入，一致也算一次确认（不一致 = 换批审计）。
+ */
+export interface ProductionWorkLog {
+  /** 工人端快照名（变体名，web 不直接渲染；显示名走 `operationDisplayName`） */
+  operation_name?: string | null
+  logical_name?: string | null
+  position?: string | null
+  worker_name?: string | null
+  qualified_qty?: number | null
+  work_type?: string | null
+  assigned_batch_no?: string | null
+  actual_batch_no?: string | null
+  created_at?: string | null
+}
+
 /** GET /api/admin/production/orders/{orderId}/operations */
 export interface ProductionOperations {
   order_id?: string
@@ -1290,6 +1307,8 @@ export interface ProductionOperations {
   qr_token?: string | null
   positions?: ProductionPosition[]
   progress?: ProductionProgress
+  /** 报工流水（含裁剪批次审计两键）；缺键 = 老读面 / 无报工 */
+  work_logs?: ProductionWorkLog[]
 }
 
 export interface PieceworkOperationAmount {
