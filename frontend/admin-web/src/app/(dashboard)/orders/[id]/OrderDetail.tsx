@@ -61,7 +61,8 @@ import { WORK_ORDER_NEEDED_COPY, orderKindOf, workOrderKindOf } from '@/lib/proc
 // ⚠️ 直连组件路径（不走 `@/components/orders` 桶）：订单详情页单测把桶整体替身，
 // 直连才能让**真组件**参与渲染（否则「等式可见」这类判据测的是替身 = 空断言）。
 import OrderFeeBreakdown from '@/components/orders/OrderFeeBreakdown'
-import type { Order, OrderItem, LogisticsFormData, ProcessingOrder, ProductionPosition, ProductionWorkLog } from '@/types'
+import type { Order, OrderItem, LogisticsFormData, ProcessingOrder, ProductionPosition } from '@/types'
+import type { ProductionOperationsWithWorkLogs, ProductionWorkLog } from '@/lib/batch-change'
 import { normalizeOrderStatus } from '@/types'
 import { craftRowsWithoutDoorWidth } from '@/lib/order-item-sku'
 // 整卷售卖的分配文案（issue #5846）：**同一份**渲染实现（含负差额告警）——
@@ -541,8 +542,9 @@ export default function OrderDetailPage() {
     setOrderOperationsReadError(false)
     try {
       const res = await productionApi.getOrderOperations(orderId)
-      setOrderOperations(res.data?.data?.positions ?? [])
-      setOrderWorkLogs(res.data?.data?.work_logs ?? [])
+      const data = res.data?.data as ProductionOperationsWithWorkLogs | undefined
+      setOrderOperations(data?.positions ?? [])
+      setOrderWorkLogs(data?.work_logs ?? [])
     } catch (e) {
       // issue #8066：读失败**不许**清空成「没有工序」（那是业务结论）—— 保留已有读数，只标失败态
       console.error('加载工序清单失败:', e)

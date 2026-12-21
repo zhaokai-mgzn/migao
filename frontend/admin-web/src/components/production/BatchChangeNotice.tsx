@@ -2,7 +2,7 @@
 
 import { AlertCircle } from 'lucide-react'
 import { batchChangeRows } from '@/lib/batch-change'
-import type { ProductionWorkLog } from '@/types'
+import type { ProductionWorkLog } from '@/lib/batch-change'
 
 /**
  * 「裁剪批次已变更」提示（issue #10385）。

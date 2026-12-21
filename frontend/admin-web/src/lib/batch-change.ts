@@ -1,5 +1,28 @@
 import { operationDisplayName } from '@/lib/operation-display'
-import type { ProductionWorkLog } from '@/types'
+import type { ProductionOperations } from '@/types'
+
+/**
+ * 报工流水一行（`GET /api/admin/production/orders/{orderId}/operations` 的 `work_logs[]`）。
+ * 分配/实际批次两键由 issue #10137 追加：仅裁剪报工写入，一致也算一次确认（不一致 = 换批审计）。
+ * 独立于此（types/index.ts 已 LOC 冻结，不再往上加类型）。
+ */
+export interface ProductionWorkLog {
+  /** 工人端快照名（变体名，web 不直接渲染；显示名走 `operationDisplayName`） */
+  operation_name?: string | null
+  logical_name?: string | null
+  position?: string | null
+  worker_name?: string | null
+  qualified_qty?: number | null
+  work_type?: string | null
+  assigned_batch_no?: string | null
+  actual_batch_no?: string | null
+  created_at?: string | null
+}
+
+/** `/operations` 读面 + 报工流水（`ProductionOperations` 不含 `work_logs`，见 `types/index.ts`） */
+export type ProductionOperationsWithWorkLogs = ProductionOperations & {
+  work_logs?: ProductionWorkLog[] | null
+}
 
 /**
  * 裁剪批次变更（issue #10385）—— 分配批次 ≠ 实际裁剪批次的一行。
