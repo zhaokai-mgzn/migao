@@ -1491,3 +1491,53 @@ test('🔴 ⑫-f 质检无记录 ⇒ 卡片写「正常」（合格是默认态�
   assert.match(doc.html, /质检：正常/, '无记录 = 正常（与质检块的默认口径同一份）')
   app.destroy()
 })
+
+// ============================================================ ⑩/⑪ 报工后本套工序刷新 + 报工时间时区（issue #10337 F-05/F-06）
+
+test('🔴 ⑩ 报工回执携带最新 set_overview ⇒ 「本套工序」行立即刷新为已报工（issue #10337 F-05）', async () => {
+  const doc = fakeDom()
+  const updatedOverview = {
+    set_no: 14, set_index: 13,
+    positions: [
+      { order_item_id: 'oi-cloth', position_kind: '布帘', position_name: '布帘', operations: [
+        { operation_id: 'op-cloth', logical_name: '定型', position: '布帘', qty: 11, unit: '米', unit_price: 3.5, status: 'done', done_qty: 11, workers: ['张三'], reported_at: '2026-12-21T11:32:00+08:00' },
+        { operation_id: 'op-cloth-3', logical_name: '打卷', position: '布帘', qty: 1, unit: '套', unit_price: null, status: 'pending', done_qty: 0, workers: [] },
+      ] },
+    ],
+  }
+  const f = routeFetch({
+    '/api/worker/production/scan?': resolveOk(CLOTH_VIEW),
+    '/api/worker/production/scan/complete': receipt({ set_overview: updatedOverview, set_completed: false, next_operation: { operation_id: 'op-cloth-3', logical_name: '打卷', position: '布帘', qty: 1, unit: '套' }, set_progress: { total: 3, done: 2, percent: 66 } }),
+  })
+  const app = bootPage({ doc, f })
+  await scan(doc, 'tok-cloth')
+  // 报工前：本套工序行是 pending
+  assert.match(doc.html, /待报工/)
+  await doc.fire('wh5-report')
+  // 报工后：本套工序行必须用回执里的最新 set_overview（已报 11.00 米 / 报工人 张三），
+  // 不能页头说「本套工序都已报工」而列表行还停在「待报工 / 已报 0」
+  assert.match(doc.html, /已报\s*11\.00\s*米/, '报工后本套工序行必须刷新为已报 11.00 米')
+  assert.match(doc.html, /报工人：张三/, '报工后本套工序行必须显示报工人')
+  assert.match(doc.html, /报工时间：2026-12-21 11:32/, '报工后本套工序行必须显示报工时间')
+  app.destroy()
+})
+
+test('🔴 ⑪ 报工时间为 UTC（…Z）时按业务时区 Asia/Shanghai 落文本（issue #10337 F-06）', async () => {
+  const doc = fakeDom()
+  const view = {
+    ...CLOTH_VIEW,
+    set_overview: {
+      set_no: 14, set_index: 13,
+      positions: [
+        { order_item_id: 'oi-gauze', position_kind: '纱帘', position_name: '纱帘', operations: [
+          { operation_id: 'op-gauze', logical_name: '定型', position: '纱帘', qty: 4, unit: '米', unit_price: 2, status: 'done', done_qty: 4, workers: ['李四'], reported_at: '2026-12-21T03:32:00Z' },
+        ] },
+      ],
+    },
+  }
+  const f = routeFetch({ '/api/worker/production/scan?': resolveOk(view) })
+  const app = bootPage({ doc, f })
+  await scan(doc, 'tok-cloth')
+  assert.match(doc.html, /报工时间：2026-12-21 11:32/, 'UTC 03:32 必须显示为本地 11:32，不得显示 UTC 03:32')
+  app.destroy()
+})
