@@ -5,6 +5,37 @@
 - `reportOverview.ts` 的 `reportTimeText` 对带时区（`Z` / `±HH:MM`）的服务端 `reported_at` 先换算到业务时区 Asia/Shanghai 再落文本（13:09 不再显示成 05:09）；不带时区保持原样。
 - 与终端 H5 的 #10338 修复同口径。判据：`frontend/bmini-app/tests/report-overview.test.ts` 新增 UTC→本地用例；9 passed。
 
+### 存量工序单位 折/孔/卷 统一显示为「幅」并按幅计件（2026-12-21，issue #10351）
+
+- 工序设置、生产进度、工人端等读面把存量 `折 / 孔 / 卷` 统一归一为 `幅`；新生成工序实例的单位快照也写 `幅`。
+- 算料层同步归一：`折 / 孔 / 卷` 的应做数量按幅口径取 `set_count`（缺键 / 非正数兜底 1），不再读 `pleat_count` / `holes` / `roll_count`；`米` 仍取用料量，历史已生成报工的金额不回算。
+- 判据：`test_operation_qty.py` / `test_routing.py`（折/孔/卷归一为幅）、`ProductionOperationQueryServiceTest` 与 `ProcessingOrderServiceTest`（读面单位=幅）、`ProductionOperationCommandServiceTest`（写入归一）。
+
+### 打包完成即该套完工；移除整单打包入库（2026-12-21，issue #10348）
+
+- 成品入库只来自打包工序报工（当前扫到的这一件）；移除整单打包入库：订单打包、工人发货、商家发货都不再把整单成品一次性入库。
+- 套完工口径改为「打包工序报满」（打包是最后一道工序）：套详情 / 套列表 / 扫码进度 / 订单套完成度按此判定；打包完成即可出库，无打包工序不算完工。
+- 判据：`ProcessingSetReadServiceTest`（打包完工 3 条）、`OrderShipmentServiceTest`（pack / ship 不再整单入库）、`MerchantShipmentAtomicityTest`、`FinishedGoodsServiceTest`（扫码报工只入当前件）。
+
+### 工序适用条件改为充分必要条件：工艺/特殊选项触发 OR，部位条件 AND（2026-12-21，issue #10342）
+
+- 一道工序配置了「做」条件后，条件全部满足才做；任一不满足即使它在路线主线里也不做。单条「部位=纱帘 → 做」即表示只在纱帘做，无需再配布帘/帘头不做。
+- 工艺、特殊选项、加工项、售卖方式等触发条件之间是 OR（任一命中即可，特殊选项视为特殊工艺）；部位条件是必要过滤，全部满足才做（AND）。「不做」条件维持命中即不做；同时命中 insert/remove 时沿用 insert 胜。
+- 实例化侧不再二次编织条件工序（避免把被条件排除的主线工序重新插回）；Python 真值源 `build_route_v2` 同步同一口径。
+- 判据：`ProductionRouteParityTest`（单条部位条件过滤主线/非主线、触发 OR + 部位 AND、帘头制作 工艺/选项 OR）、`ProcessingOrderServiceTest`、Python `test_routing.py`。
+
+### 工序计件单位：米按用料量、幅按套（1 套成品帘 = 数量 1），工序单位默认只提供「米/幅」（2026-12-21，issue #10347）
+
+- 工序单位「幅」的原应做数量取 `panels`（幅数）→ 改为按套计：取 `set_count`，缺键 / 非正数兜底 1（与「套」同口径）；**米**仍取订单行算料输出 `fabric_meters`（用料量）。
+- 工序设置页「单位」默认只给「米 / 幅」两个选项，默认米；存量 `折/孔/卷/套/个/件` 旧值在编辑时保留，不静默改口径。
+- 判据：`backend/ai-agent-service/tests/test_production/test_operation_qty.py`（幅在 `{panels:2,set_count:1}` 下取 1）、`test_routing.py`（目录「幅」类按套）、`frontend/admin-web/tests/unit/components/OperationPricePanel.test.tsx`（单位选项 = 米/幅、默认米）。
+
+### 销售订单列表「备注」列不再省略号截断（2026-12-21，issue #10343）
+
+- 订单列表备注列由 `truncate` 改为在列宽内换行显示全文（`whitespace-normal break-words`），保留 RemarkPopover 看完整备注；为备注格补 `data-testid="order-remark-<id>"`。
+- 判据：`frontend/admin-web/tests/unit/components/OrderTable.test.tsx`（F-02 备注列用例）；OrderTable 36 passed。
+- 复测：1440×900 截断审计 /orders 剩余 7 处（备注列）→ 修后应为 0。
+
 ### 报工回执的「本套工序」总览改为报工后的最新一份（2026-12-21，issue #10340）
 
 - 报工成功后回执里的 `set_overview` 由报工前快照改为报工后重解析的最新总览；配合 #10338 的终端 H5，报工后「本套工序」行立即显示已报数量/报工人/报工时间，不再出现页头「都已报工」而列表行仍「待报工」。

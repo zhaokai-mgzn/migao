@@ -278,7 +278,7 @@ class ProductionOperationCommandServiceTest {
 
         for (String unit : List.of("米", "折", "幅", "孔", "套", "卷", "个", "件")) {
             Map<String, Object> view = service().update("op-v54-07", Map.of("unit", unit), TENANT);
-            assertThat(view.get("unit")).isEqualTo(unit);
+            assertThat(view.get("unit")).isEqualTo(ProductionOperationQueryService.displayUnit(unit));
         }
     }
 

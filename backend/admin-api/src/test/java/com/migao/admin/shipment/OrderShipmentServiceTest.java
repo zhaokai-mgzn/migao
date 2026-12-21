@@ -1,4 +1,4 @@
-// case_ids: OR-045, OR-046, OR-049, DF-017
+// case_ids: OR-045, OR-046, OR-049, DF-017, WH-014
 package com.migao.admin.shipment;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
@@ -45,11 +45,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -219,6 +222,17 @@ class OrderShipmentServiceTest {
     }
 
     @Test
+    @DisplayName("🔴 整单打包不再生成成品入库（issue #10348）")
+    void packDoesNotReceiveFinishedGoods() {
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order("confirmed"));
+        when(orderShipmentMapper.selectByOrderId(ORDER_ID, TENANT)).thenReturn(new ArrayList<>());
+
+        service.pack(ORDER_ID, TENANT, KEY, worker());
+
+        verifyNoInteractions(finishedGoodsService);
+    }
+
+    @Test
     @DisplayName("🔴 非法流转仍被拒：pending → packed 必须拒绝（状态机不许被绕过）")
     void packRejectsIllegalTransition() {
         when(orderMapper.selectById(ORDER_ID)).thenReturn(order("pending"));
@@ -357,6 +371,19 @@ class OrderShipmentServiceTest {
         verify(orderLogisticsMapper, never())
                 .updateShippingDetails(any(), any(), any(), any(), any(), any(), any());
         verify(orderMapper, never()).update(isNull(), any());
+    }
+
+    @Test
+    @DisplayName("🔴 工人发货只出库已在库成品，不再补整单入库（issue #10348）")
+    void shipDoesNotReceiveWholeOrderInbound() {
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order("packed"));
+        givenOrderItems(plainItem());
+        when(orderShipmentMapper.selectByOrderId(ORDER_ID, TENANT)).thenReturn(new ArrayList<>());
+
+        service.ship(ORDER_ID, shipBody(), TENANT, KEY, worker());
+
+        verify(finishedGoodsService).issueOnShip(any(Order.class), eq(TENANT), anyString());
+        verifyNoMoreInteractions(finishedGoodsService);
     }
 
     @Test

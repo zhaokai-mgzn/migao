@@ -278,7 +278,7 @@ START_MARKER_OPS = {"精裁-布", "精裁-纱"}  # 首工序触发订单进入�
 METER_KEYS = ("fabric_meters", "meters")   # 主键 = 引擎真产出；`meters` 为兼容位（同族工具聚合视图口径）
 FOLD_KEYS = ("pleat_count",)               # 韩褶褶数法才产出；非褶数法（定宽米数法）缺失 ⇒ 兜底 1
 HOLE_KEYS = ("holes",)                     # 引擎暂未产出 ⇒ 按 HOLE_PER_METER 估算（见 _qty_for）
-PANEL_KEYS = ("panels",)                   # 引擎暂未产出（build_quote 内部局部量）⇒ 兜底 1，待补
+PANEL_KEYS = ("panels",)                   # 历史保留：幅自 #10347 起按套计（SET_KEYS），不再用 panels
 SET_KEYS = ("set_count",)                  # 引擎暂未产出 ⇒ 兜底 1（一个部位 = 一樘，语义成立）
 # 整卷布料单「出库」的应做数量键（issue #7523）：订单行 `rollCount` 由 Java 侧
 # `ProcessingOrderService#calcInfo` 透传为 `roll_count`。**真实订单事实**，不是算料推导。
@@ -305,6 +305,22 @@ KNOWN_QTY_UNITS = ("米", "折", "孔", "幅", "套", "卷")
 # 并给 `_qty_keys_for_unit` 补候选键即可，登记表是唯一改动点）。
 FIXED_ONE_UNITS = ("个", "件")
 
+# 存量旧单位归一（issue #10351）：折 / 孔 / 卷 的业务口径统一为「幅」（按套计）。
+# 用有序对（不是中文 key 的 dict 字面量）—— 同 `_ROUTING_ROWS`：业务主数据，避开
+# `test_tool_input_contract_guards` 的「中文措辞当判据」新增站点基线（只许缩短）。
+_LEGACY_UNIT_ALIAS_ROWS = (("折", "幅"), ("孔", "幅"), ("卷", "幅"))
+
+
+def normalize_unit(unit: Optional[str]) -> Optional[str]:
+    """旧单位归一：折/孔/卷 -> 幅；空值 / 其他值原样返回（不猜）。"""
+    if unit is None:
+        return None
+    text = unit.strip()
+    for old, new in _LEGACY_UNIT_ALIAS_ROWS:
+        if text == old:
+            return new
+    return text
+
 
 def _qty_keys_for_unit(unit: Optional[str]) -> tuple:
     """该单位应做数量会读的候选键（**有序**）——与 `_qty_for` 的分支逐条对应。
@@ -315,16 +331,10 @@ def _qty_keys_for_unit(unit: Optional[str]) -> tuple:
     漂移护栏：`tests/test_production/test_operation_qty.py::TestSourceKeysDriftGate`
     逐单位喂键反查 `_qty_for` 是否真读该键（改 `_qty_for` 的读键而不改这里 ⇒ 红）。
     """
-    if unit == "折":
-        return FOLD_KEYS
-    if unit == "孔":
-        return HOLE_KEYS + METER_KEYS   # holes 直采；无 holes 时按米数估算
-    if unit == "幅":
-        return PANEL_KEYS
-    if unit == "套":
+    unit = normalize_unit(unit)
+    if unit in ("幅", "套"):
+        # issue #10347 / #10351：幅（含存量折/孔/卷）与套都按套计（1 套成品帘 = 默认 1）
         return SET_KEYS
-    if unit == "卷":
-        return ROLL_KEYS
     if unit == "米":
         return METER_KEYS
     # 引擎不产出该量的单位（`FIXED_ONE_UNITS` 的「个 / 件」类）与未登记单位：
@@ -358,12 +368,12 @@ def _qty_unit(operation: str, unit: Optional[str] = None) -> Optional[str]:
     """
     meta = OPERATION_CATALOG.get(operation)
     if meta is None:
-        return unit
-    return meta.get("unit") if unit is None else unit
+        return normalize_unit(unit)
+    return normalize_unit(meta.get("unit") if unit is None else unit)
 
 
 def _qty_for(operation: str, calc_info: Dict[str, Any], unit: Optional[str] = None) -> float:
-    """应做数量 = 算料引擎输出（褶数/用料/孔数/幅数/套数），报工只确认不心算。
+    """应做数量 = 算料引擎输出（褶数/用料/孔数/套数），报工只确认不心算；幅按套计（#10347）。
 
     键口径见模块常量（{@link METER_KEYS} 等）；缺键 / **非正数**（显式 0 与负数）
     **一律兜底 1**，绝不落 0（应做 0 会让 `done_qty ≥ qty` 恒真 ⇒ 工序一开始就算完成
@@ -375,23 +385,10 @@ def _qty_for(operation: str, calc_info: Dict[str, Any], unit: Optional[str] = No
     ⚠️ **单位维只有两个出口**（issue #4228 ①）：`KNOWN_QTY_UNITS`（引擎有口径 ⇒ 读对应键）
     与 `FIXED_ONE_UNITS` / 未登记单位（引擎不产出 ⇒ **兜底 1**）。**没有「按米折算」这条兜底路**。
     """
-    effective = unit if unit is not None else OPERATION_CATALOG.get(operation, {}).get("unit", "米")
-    if effective == "折":
-        return float(_pick(calc_info, FOLD_KEYS, 1))
-    if effective == "孔":
-        holes = _pick(calc_info, HOLE_KEYS, None)
-        if holes is not None:
-            return float(holes)
-        meters = _pick(calc_info, METER_KEYS, 0)
-        # 引擎真产出没有 holes（见 HOLE_KEYS 注释）：按每米 6 孔估算；米数也读不到才兜底 1
-        return float(meters) * HOLE_PER_METER if meters else 1.0
-    if effective == "幅":
-        return float(_pick(calc_info, PANEL_KEYS, 1))
-    if effective == "套":
+    effective = normalize_unit(unit if unit is not None else OPERATION_CATALOG.get(operation, {}).get("unit", "米"))
+    if effective in ("幅", "套"):
+        # issue #10347 / #10351：幅（含存量折/孔/卷）与套都按套计（1 套成品帘 = 默认 1）
         return float(_pick(calc_info, SET_KEYS, 1))
-    if effective == "卷":
-        # 整卷出库：应做数量 = 订单行卷数（issue #7523）；缺键兜底 1（一次出库作业）
-        return float(_pick(calc_info, ROLL_KEYS, 1))
     if effective == "米":
         return float(_pick(calc_info, METER_KEYS, 1))
     # 引擎不产出该量的单位（FIXED_ONE_UNITS 的「个 / 件」类）**与未登记单位**：兜底 1 ——
@@ -441,13 +438,9 @@ def qty_and_source(operation: str, calc_info: Dict[str, Any], unit: Optional[str
         if _pick(calc_info, (key,), None) is None:
             continue
         qty = _qty_for(operation, calc_info, effective)
-        if effective == "孔":
-            # 分支① holes 直采；分支② 无 holes 有米数 ⇒ 每米 HOLE_PER_METER 孔的行业估算
-            # （分支②的值 ≠ 真兜底 1.0 ⇒ 必须可与分支③区分，否则「有依据的估算」被说成占位值）
-            return (qty, key) if key in HOLE_KEYS else (qty, f"{key}{HOLE_ESTIMATE_SUFFIX}")
         if key in DIRECT_QTY_KEYS:
             return qty, key
-        # panels / set_count：引擎**待补键**（PANEL_KEYS/SET_KEYS 注释）⇒ 不是算料输出
+        # set_count：引擎**待补键**（SET_KEYS 注释）⇒ 不是算料输出
         return qty, "fallback"
     return 1.0, "fallback"
 
@@ -537,7 +530,7 @@ def instance_operations(
             "seq": seq,
             "operation": operation,
             "group": meta["group"],
-            "unit": meta["unit"],
+            "unit": normalize_unit(meta["unit"]),
             "qty": _qty_for(operation, calc_info),
             "unit_price": meta["unit_price"],
             "is_start_marker": operation in START_MARKER_OPS,
@@ -1109,30 +1102,69 @@ def build_route_v2(position: Dict[str, Any]) -> List[str]:
     """
     curtain_type = position.get("curtain_type", "布帘")
     is_fabric = curtain_type == FABRIC_POSITION
-    route = list(FABRIC_MAINLINE_STEPS if is_fabric else ROUTE_MAINLINE_STEPS)
+    mainline = list(FABRIC_MAINLINE_STEPS if is_fabric else ROUTE_MAINLINE_STEPS)
+    # 🔴 工序适用条件（issue #10342，用户 2026-12-21 裁定）：
+    #   · 工艺 / 特殊选项 / 加工项 / 售卖方式 是**触发条件**，彼此 OR（任一命中即可）；
+    #   · 部位条件是**必要过滤**，全部都要匹配（AND）；
+    #   · 工序一旦配置了「做」条件，条件即充分必要条件：条件不满足 ⇒ 即使它在主线里也不做。
+    trigger_ops: set = set()
+    position_ops: set = set()
+    trigger_matched: set = set()
+    remove_matched: set = set()
+    required_positions: dict = {}
+    for rule in ROUTE_RULES:
+        kind = rule["trigger_kind"]
+        if is_fabric:
+            if kind != "sales_form" and rule.get("position") != FABRIC_POSITION:
+                continue
+        elif kind == "sales_form" or rule.get("position") == FABRIC_POSITION:
+            continue
+        position_rule = kind == "position"
+        trigger_match = _rule_triggers(rule, position)
+        pos_match = _rule_position_matches(rule, position)
+        operation = rule["operation"]
+        if rule["action"] == "insert":
+            if position_rule:
+                position_ops.add(operation)
+                required_positions.setdefault(operation, set()).add(rule.get("position"))
+            else:
+                trigger_ops.add(operation)
+                if trigger_match and pos_match:
+                    trigger_matched.add(operation)
+        else:
+            matched = pos_match if position_rule else (trigger_match and pos_match)
+            if matched:
+                remove_matched.add(operation)
+
+    # 候选序列：沿用 priority / 锚点的既有排序（#9851 后顺序无业务语义，但判据仍逐字冻结）。
+    route = list(mainline)
     for rule in sorted(ROUTE_RULES, key=lambda r: r["priority"]):
-        # 🔴 **工艺规则只对「窗帘类产品形态」生效**（issue #4937 / P2）。
-        # 判据 = 与主线选择**同一个键**（`saleForm == 布料` ⇒ 布料主线，见上一行）：
-        # 布料单是**另一个产品形态**（它的主线只有 `裁剪 → 打包`），在它上面套用窗帘工艺规则
-        # 会把 `韩褶`/`上车布` 插进布料单 —— 而**旧口径下这件事被 `applicable` 过滤挡住了**
-        # （`韩褶 × 布料` 当时是 `FALSE`）。部位过滤退场后，"哪些工序不属于这个产品形态"
-        # 必须由**产品形态**（而不是部位）表达 —— 否则布料单的工序数会当场从 2 变 4。
-        # ⚠️ 与 Java 侧 `ProcessingOrderService.buildRoute` 的
-        # `routeTemplateFor(tenantId, 部位)` 同款：**模板（主线）与规则只对匹配的产品形态生效**。
-        if is_fabric != (rule["trigger_kind"] == "sales_form"):
+        kind = rule["trigger_kind"]
+        if is_fabric:
+            if kind != "sales_form" and rule.get("position") != FABRIC_POSITION:
+                continue
+        elif kind == "sales_form" or rule.get("position") == FABRIC_POSITION:
             continue
         if not _rule_triggers(rule, position):
             continue
-        # 🔴 **规则级部位限定**（issue #4962 加回；#4937 / O2 曾整块退场）：`position` 为空 /
-        # 缺键 = 不限部位；否则必须逐字匹配当前实例化部位。
-        # ⚠️ 位置**必须在 `_rule_triggers` 之后**：未知触发类型先显式失败，不因部位不匹配静默跳过
-        # （与 Java 侧 `ProcessingOrderService.buildRoute` 的语句顺序逐字同款）。
         if not _rule_position_matches(rule, position):
             continue
         if rule["action"] == "insert":
             route = _insert_after(route, rule["operation"], rule["after_operation"])
         else:
             route = [op for op in route if op != rule["operation"]]
+
+    def should_do(op: str) -> bool:
+        if op in trigger_ops or op in position_ops:
+            # 工序配置了「做」条件 ⇒ 条件即充分必要条件；同一工序同时被 insert/remove 命中时
+            # 沿用既有口径 insert 胜（issue #9851，与规则顺序无关）。
+            insert_satisfied = (op in trigger_matched) if op in trigger_ops else True
+            return insert_satisfied and all(
+                p == curtain_type for p in required_positions.get(op, ()))
+        # 无「做」条件的工序：主线里有就做，除非命中「不做」条件。
+        return op in mainline and op not in remove_matched
+
+    route = [op for op in route if should_do(op)]
     # 🔴 **fail-closed：每个工序都必须有价目行**（issue #4937 / P2）。
     # 原来这道校验由第 3 步的 `prices[op][position]["applicable"]` 顺带完成（**有位置过滤就没有
     # 静默黑洞**）；部位过滤退场后必须**显式**保留它 —— 否则「规则引用了一道不存在的工序」

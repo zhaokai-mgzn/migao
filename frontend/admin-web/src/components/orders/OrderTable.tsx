@@ -673,10 +673,11 @@ function renderOrderColumnCell(key: OrderColumnKey, order: OrderBrief) {
     case 'remark':
       // 备注预览 — #1289: 同时检查 remark 字符串和 remarks[] 数组
       return (
-        <td key={key} className="px-4 py-1 min-w-[100px] max-w-[160px]">
+        <td key={key} className="px-4 py-1 min-w-[100px] max-w-[160px]" data-testid={`order-remark-${order.id}`}>
           <RemarkPopover remark={order.remark} remarks={order.remarks}>
+            {/* issue #10343：备注不再省略号截断——在列宽内换行显示全文（RemarkPopover 仍可看完整备注） */}
             {order.remark || (order.remarks && order.remarks.length > 0) ? (
-              <span className="text-xs text-neutral-500 truncate block">
+              <span className="text-xs text-neutral-500 block whitespace-normal break-words">
                 💬 {getRemarkPreview(order)}
               </span>
             ) : (

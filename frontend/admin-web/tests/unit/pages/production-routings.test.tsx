@@ -1738,11 +1738,10 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     await userEvent.clear(groupInput)
     await userEvent.type(groupInput, '后道2')
     const unitInput = screen.getByTestId(`variant-unit-input-${id}`)
-    await userEvent.clear(unitInput)
-    await userEvent.type(unitInput, '个')
+    await userEvent.selectOptions(unitInput, '幅')
     await userEvent.click(screen.getByTestId(`variant-meta-save-${id}`))
     await waitFor(() =>
-      expect(mockUpdateOperation).toHaveBeenCalledWith(id, { group_name: '后道2', unit: '个' }),
+      expect(mockUpdateOperation).toHaveBeenCalledWith(id, { group_name: '后道2', unit: '幅' }),
     )
     expect(Object.keys(mockUpdateOperation.mock.calls[0][1] as object)).toEqual(['group_name', 'unit'])
 
@@ -2713,7 +2712,7 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     await waitFor(() => expect(screen.getByTestId('create-kind-operation')).toBeInTheDocument())
     await userEvent.type(screen.getByTestId('routings-create-op-name'), '罗马帘-穿杆')
     await userEvent.type(screen.getByTestId('routings-create-op-group_name'), '车位')
-    await userEvent.type(screen.getByTestId('routings-create-op-unit'), '套')
+    await userEvent.selectOptions(screen.getByTestId('routings-create-op-unit'), '幅')
     await userEvent.type(screen.getByTestId('routings-create-op-unit_price'), '4.5')
     await userEvent.click(screen.getByTestId('routings-create-operation-submit'))
 
@@ -2721,7 +2720,7 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
       expect(mockCreateOperation).toHaveBeenCalledWith({
         name: '罗马帘-穿杆',
         group_name: '车位',
-        unit: '套',
+        unit: '幅',
         unit_price: 4.5,
         // issue #4886：请求体**不再带 `positions`**（「适用部位」已随部位从配置面退场）
       }),
@@ -3565,7 +3564,7 @@ describe('「新增」对话框：工序 / 特殊选项 类型二选一（issue 
 
     await userEvent.type(screen.getByTestId('routings-create-op-name'), '罗马帘-穿杆')
     await userEvent.type(screen.getByTestId('routings-create-op-group_name'), '车位')
-    await userEvent.type(screen.getByTestId('routings-create-op-unit'), '套')
+    await userEvent.selectOptions(screen.getByTestId('routings-create-op-unit'), '幅')
     await userEvent.type(screen.getByTestId('routings-create-op-unit_price'), '4.5')
     await userEvent.click(screen.getByTestId('routings-create-operation-submit'))
 
@@ -3573,7 +3572,7 @@ describe('「新增」对话框：工序 / 特殊选项 类型二选一（issue 
       expect(mockCreateOperation).toHaveBeenCalledWith({
         name: '罗马帘-穿杆',
         group_name: '车位',
-        unit: '套',
+        unit: '幅',
         unit_price: 4.5,
       }),
     )

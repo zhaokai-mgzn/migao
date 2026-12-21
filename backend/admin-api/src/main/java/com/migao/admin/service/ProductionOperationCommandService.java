@@ -973,7 +973,7 @@ public class ProductionOperationCommandService {
      * 非法值拒绝并给可读理由（与 status / scope 同口径）。
      */
     private static String requireUnit(Object value) {
-        String text = requiredText(value, "unit");
+        String text = ProductionOperationQueryService.displayUnit(requiredText(value, "unit"));
         if (!SUPPORTED_UNITS.contains(text)) {
             throw BusinessException.validationError(
                     "unit 仅支持 " + String.join("/", SUPPORTED_UNITS) + "（与算料引擎的数量口径一致）");
