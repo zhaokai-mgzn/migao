@@ -339,7 +339,8 @@ public class OrderService extends ServiceImpl<OrderMapper, Order> {
         OrderEntityWriteService service = this.orderEntityWriteService;
         if (service == null) {
             service = new OrderEntityWriteService(orderMapper, orderItemMapper, processingOrderMapper,
-                    objectMapper, userService, auditLogService, businessClock, queryService(), approvalService);
+                    objectMapper, userService, auditLogService, businessClock, queryService(), approvalService,
+                    lifecycleService());
             service.adoptOptionalCollaborators(poolChangeNotifier);
             this.orderEntityWriteService = service;
         }

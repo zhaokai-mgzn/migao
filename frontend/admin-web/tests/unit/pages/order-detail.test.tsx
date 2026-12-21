@@ -1,4 +1,4 @@
-// case_ids: OR-001, OR-002, OR-003, OR-046, OR-055, OR-067, OR-068, OR-070, UI-024, UI-040, UI-053, UI-076, UI-090, OR-072, UI-149, UI-151, UI-152, OR-078, OR-079, PP-024
+// case_ids: OR-001, OR-002, OR-003, OR-046, OR-055, OR-067, OR-068, OR-070, OR-080, UI-024, UI-040, UI-053, UI-076, UI-090, OR-072, UI-149, UI-151, UI-152, OR-078, OR-079, PP-024
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useEffect } from 'react'
 import { render, cleanup, screen, waitFor, fireEvent, within } from '@testing-library/react'
@@ -7,6 +7,7 @@ import { render, cleanup, screen, waitFor, fireEvent, within } from '@testing-li
 // ⇒ 本文件渲染的是「有权限的商家」形态，必须给登录态一份 `*` 权限；否则页面走拒绝态，
 // 本文件的全部断言会凭空变红（那不是被测行为）。
 const poFixture = vi.hoisted(() => ({ current: null as any }))
+const mockPush = vi.hoisted(() => vi.fn())
 const authMock = vi.hoisted(() => ({
   state: {
     user: {
@@ -106,6 +107,23 @@ vi.mock('@/lib/use-route-id', () => ({
   useRouteId: () => 'test-order-123',
 }))
 
+// 「修改订单」入口跳转（issue #10387：不再是弹框）
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: mockPush,
+    replace: vi.fn(),
+    back: vi.fn(),
+    forward: vi.fn(),
+    refresh: vi.fn(),
+    prefetch: vi.fn(),
+  }),
+  usePathname: () => '/',
+  useSearchParams: () => new URLSearchParams(),
+  useParams: () => ({}),
+  redirect: vi.fn(),
+  notFound: vi.fn(),
+}))
+
 // 销售单 PDF 通道（issue #9864）：真实现依赖 canvas/foreignObject（jsdom 没有），
 // 这里只验证**路由**（抓哪个节点、纸型传什么、开窗/降级下载/流水）
 vi.mock('@/lib/print-capture', async (importOriginal) => {
@@ -190,9 +208,8 @@ vi.mock('@/components/orders', async (importOriginal) => {
         </button>
       </div>
     ) : null,
-  // 修改订单（issue #5842）：本文件只验**入口**（哪个状态显示按钮、点开是否挂载弹窗）；
-  // 弹窗自身的判据（改明细 / 加工项 / 金额服务端重算）在
-  // tests/unit/components/EditOrderContentModal.test.tsx。
+  // 修改订单（issue #5842 / #10387）：入口跳转到 /orders/{id}/edit（复用建单表单）；
+  // 表单自身判据在 orders-new*.test.tsx / order-edit-*.test.tsx。
   // 打印层（issue #5914 / #7544）：**走真货**，不替身 —— 本文件要验的正是
   // 「页面唯一入口 → 预览层的单据标签（`docs` / `onSelect` 接线）→ 打印」这条链，
   // 替身成壳会让「选单据」变成空断言（几何自检那半边由 PrintDocPreview.test.tsx 负责）。
@@ -200,8 +217,6 @@ vi.mock('@/components/orders', async (importOriginal) => {
   // 「页面 import 的桶组件在 mock 里都有键」（它不解析 `...actual` 的展开）—— 写在这里既满足
   // 该守卫，又保住「不替身」这一点。
   PrintDocPreview: actual.PrintDocPreview,
-  EditOrderContentModal: ({ open }: any) =>
-    open ? <div data-testid="edit-order-content-modal">EditOrderContentModal</div> : null,
   }
 })
 
@@ -253,6 +268,7 @@ describe('OrderDetailPage', () => {
   beforeEach(() => {
   // 本机纸型偏好（issue #9868）落在 localStorage：每条用例从「没选过」开始，避免串味
   localStorage.clear()
+  mockPush.mockClear()
   // 订单作废入口默认按管理员能力位开启（issue #10182）；单条用例可临时改回 false 验隐藏
   authMock.state.user.capabilities = { voidOrder: true }
   poFixture.current = null
@@ -1571,7 +1587,7 @@ describe('OrderDetailPage', () => {
 
   // ===== 修改订单入口（issue #5842：买家未付款 = 待付款，商家可改内容） =====
 
-  it('待付款订单：显示「修改订单」入口，点击后挂载修改弹窗', async () => {
+  it('待付款订单：显示「修改订单」入口，点击后跳转到修改订单页（不再是弹框）', async () => {
     const user = userEvent.setup()
     mockGetOrder.mockResolvedValue({
       data: { data: { ...mockOrder, status: 'pending', refundAmount: 0 } },
@@ -1583,16 +1599,51 @@ describe('OrderDetailPage', () => {
 
     const entry = screen.getByTestId('edit-order-content')
     expect(entry).toHaveTextContent('修改订单')
-    // 入口挂载 ≠ 弹窗打开（两件事分开判：点击前弹窗不存在）
-    expect(screen.queryByTestId('edit-order-content-modal')).not.toBeInTheDocument()
-
     await user.click(entry)
-    await waitFor(() => {
-      expect(screen.getByTestId('edit-order-content-modal')).toBeInTheDocument()
-    })
+    expect(mockPush).toHaveBeenCalledWith('/orders/test-order-123/edit')
   })
 
-  it('非待付款订单（已确认待发货）：**不**显示「修改订单」入口（后端只有 pending 可改，界面不给死路）', async () => {
+  it('已确认订单且关联加工单仍是「已生成」（初始化）⇒ 显示「修改订单」入口（issue #10387）', async () => {
+    const user = userEvent.setup()
+    poFixture.current = {
+      id: 'po-1',
+      orderId: 'test-order-123',
+      processingOrderNo: 'JG-2026-0001',
+      orderNo: mockOrder.orderNo,
+      customerName: mockOrder.customerName,
+      status: 'generated',
+      order_kind: 'processing',
+      items: [],
+    }
+    mockGetOrder.mockResolvedValue({
+      data: { data: { ...mockOrder, status: 'confirmed', refundAmount: 0 } },
+    })
+    render(<OrderDetailPage />)
+    const entry = await screen.findByTestId('edit-order-content')
+    await user.click(entry)
+    expect(mockPush).toHaveBeenCalledWith('/orders/test-order-123/edit')
+  })
+
+  it('已确认订单且加工单已发加工 ⇒ **不**显示「修改订单」入口', async () => {
+    poFixture.current = {
+      id: 'po-1',
+      orderId: 'test-order-123',
+      processingOrderNo: 'JG-2026-0001',
+      orderNo: mockOrder.orderNo,
+      customerName: mockOrder.customerName,
+      status: 'issued',
+      order_kind: 'processing',
+      items: [],
+    }
+    mockGetOrder.mockResolvedValue({
+      data: { data: { ...mockOrder, status: 'confirmed', refundAmount: 0 } },
+    })
+    render(<OrderDetailPage />)
+    await waitFor(() => expect(screen.getByText('商品信息')).toBeInTheDocument())
+    expect(screen.queryByTestId('edit-order-content')).not.toBeInTheDocument()
+  })
+
+  it('非待付款订单（已确认待发货）且无加工单：**不**显示「修改订单」入口（界面不给死路）', async () => {
     mockGetOrder.mockResolvedValue({
       data: { data: { ...mockOrder, status: 'confirmed', paidAt: '2026-06-20T10:30:00Z' } },
     })

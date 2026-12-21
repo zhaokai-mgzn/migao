@@ -54,7 +54,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /**
  * `processingInfo` 的**读入归一**：对象直接用；JSON 字符串先解析（历史/自定义查询路径会下发串，
- * 见 `EditOrderContentModal` 的同一处理）；解析不了 ⇒ `null`（**不猜**，当没有加工项信息）。
+ * 见 `order-edit-prefill` 的同一处理）；解析不了 ⇒ `null`（**不猜**，当没有加工项信息）。
  */
 function asInfoRecord(info: unknown): Record<string, unknown> | null {
   if (typeof info === 'string') {

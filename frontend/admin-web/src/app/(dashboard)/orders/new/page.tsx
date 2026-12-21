@@ -47,7 +47,7 @@ import {
 } from '@/lib/api'
 import { cn, resolveImageUrl } from '@/lib/utils'
 import { useOrderAmounts } from '@/hooks/useOrderAmounts'
-import { Button, Card, Input, Modal, PageHeader, SELECT_CONTROL } from '@/components/ui'
+import { Button, Card, Input, Loading, Modal, PageHeader, SELECT_CONTROL } from '@/components/ui'
 import { INSTALL_COMMUNITY_MAX_LENGTH } from '@/lib/install-info'
 import {
   METERS_SOURCE_FORMULA,
@@ -74,10 +74,12 @@ import { buildFeeDetailDisplay } from '@/lib/order-fee-display'
 import {
   type CraftCalcConfig,
   type Customer,
+  type Order,
   type OrderItemFormData,
   type ProcessingItem,
   type Product,
 } from '@/types'
+import { orderToEditLines, mergeProcessingInfoForEdit } from '@/lib/order-edit-prefill'
 import {
   SALE_FORM_FABRIC,
   type AutoFeatureDecision,
@@ -124,6 +126,13 @@ import { ProductGroupBlock } from '@/components/orders/order-create/ProductGroup
 import { LineItemBlock } from '@/components/orders/order-create/LineItemBlock'
 import { CostRow, Row, SectionTitle } from '@/components/orders/order-create/primitives'
 
+/** 订单明细行（新增用建单 DTO；修改用同一形状去掉 subtotal 后交 updateOrderContent） */
+type OrderItemPayload = OrderItemFormData & {
+  sellingMethod?: string
+  rollCount?: number
+  rollLengthM?: number
+}
+
 /**
  * 「撤销本次识别」的记录（issue #9678）—— 只记**这次写了什么 + 写之前的值**，
  * 不记整份表单（撤销只回滚仍等于识别写入值的部分，手改过的一律不动）。
@@ -139,9 +148,15 @@ interface RecognizeUndo {
   line: LineUndoSnapshot | null
 }
 
-export default function NewOrderPage() {
+export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } = {}) {
   const router = useRouter()
+  /** 修改订单（issue #10387）：与新增订单共用本页；有 `initialOrder` = 编辑模式 */
+  const isEdit = Boolean(initialOrder)
   const [submitting, setSubmitting] = useState(false)
+  /** 编辑回填中（拉商品详情 + 翻译订单行）；新增模式恒 false */
+  const [editHydrating, setEditHydrating] = useState(isEdit)
+  /** 编辑模式的金额只回填一次（等行项与算料到达后再写，避免被 useOrderAmounts 的初始联动冲掉） */
+  const editAmountsHydratedRef = useRef(false)
   // 超授信被拦时就地开一张授信审批（issue #7374 段 4）：ref = 客户手机号，金额 = 本次超出额
   const [approvalDraft, setApprovalDraft] = useState<ApprovalDraft | null>(null)
 
@@ -515,21 +530,21 @@ export default function NewOrderPage() {
   // 🔴 订单侧**只收识别来源**（`[图片识别]`）：生意管家的解读在订单侧**只解释、一格都不填**
   // （客户信息错 ⇒ 货发错人）—— 内核已保证这类格子 `value` 为空，这里因此自然排除。
   // 填表口径与快通道**完全同一条**（复用 `handleRecognized`：只填空字段、不覆盖已输入内容）。
-  useEffect(
-    () =>
-      subscribePageFill('order', (plan) => {
-        // 有值的识别格进表单；「参考格」（图上读到、没采纳，issue #6529）**只随行带去查目录**
-        // —— 它的 `value` 为空，任何映射函数都写不进表单。
-        handleRecognized(
-          [
-            ...fieldsOfSource(plan, PAGE_FILL_SOURCE_RECOGNIZED),
-            ...referenceFields(plan.fields),
-          ],
-          { lineItems: plan.line_items ?? [] },
-        )
-      }),
-    [handleRecognized]
-  )
+  useEffect(() => {
+    // 修改订单（issue #10387）不接受识别/生意管家的自动填表：编辑的是一张既有单
+    if (isEdit) return
+    return subscribePageFill('order', (plan) => {
+      // 有值的识别格进表单；「参考格」（图上读到、没采纳，issue #6529）**只随行带去查目录**
+      // —— 它的 `value` 为空，任何映射函数都写不进表单。
+      handleRecognized(
+        [
+          ...fieldsOfSource(plan, PAGE_FILL_SOURCE_RECOGNIZED),
+          ...referenceFields(plan.fields),
+        ],
+        { lineItems: plan.line_items ?? [] },
+      )
+    })
+  }, [handleRecognized, isEdit])
 
   // ===== 客户选择弹窗（#3102：选已有客户快捷回填收货信息，保留手动兜底）=====
   const [customerModalOpen, setCustomerModalOpen] = useState(false)
@@ -745,8 +760,13 @@ export default function NewOrderPage() {
     if (processingCatalogLoading) return
     setLineItems((prev) =>
       prev.map((it) => {
-        if (it.processingItems === processingCatalog) return it
-        const next: OrderLineItem = { ...it, processingItems: processingCatalog }
+        // 修改订单回填（issue #10387）：原单选中但目录里已不存在的项也要保留
+        const extras = (it.extraProcessingItems ?? []).filter(
+          (extra) => !processingCatalog.some((entry) => entry.id === extra.id),
+        )
+        const merged = extras.length === 0 ? processingCatalog : [...processingCatalog, ...extras]
+        if (it.processingItems === merged) return it
+        const next: OrderLineItem = { ...it, processingItems: merged }
         // 目录到达 ⇒ 补**推荐组合**的默认勾选（定型 #4566 + 韩褶，2026-09-28；商家手改过的不覆盖）
         return { ...next, selectedProcessing: withRecommendedItemDefaults(next) }
       })
@@ -777,6 +797,71 @@ export default function NewOrderPage() {
       cancelled = true
     }
   }, [])
+
+  /**
+   * **修改订单回填**（issue #10387）：订单已落库真值 → 本页表单状态。
+   * 订单级字段直接回填；明细先拉商品详情（颜色 / 门幅 / 商品名），再由
+   * `orderToEditLines` 翻译（加工项 / 特殊选项 / 加工费改价等以 `processingInfo` 为准）。
+   */
+  useEffect(() => {
+    if (!initialOrder) return
+    let alive = true
+    setCustomerName(initialOrder.customerName ?? '')
+    setCustomerPhone(initialOrder.customerPhone ?? '')
+    setCustomerAddress(initialOrder.customerAddress ?? '')
+    setInstallCommunity(initialOrder.installCommunity ?? '')
+    setRemark(initialOrder.remark ?? '')
+    setLogisticsType(initialOrder.logisticsType ?? '')
+    setLogisticsCompany(initialOrder.logisticsCompany ?? '')
+    setIsUrgent(initialOrder.isUrgent === true)
+    setIsOutsourced(initialOrder.isOutsourced === true)
+    setRequiredDeliveryDate(initialOrder.requiredDeliveryDate ?? '')
+    void (async () => {
+      const productIds = Array.from(
+        new Set(
+          (initialOrder.items ?? [])
+            .map((item) => item.productId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      )
+      const entries = await Promise.all(
+        productIds.map(async (productId) => {
+          try {
+            const res = await productApi.getProduct(productId)
+            return [productId, res.data?.data as unknown as ProductDetail] as const
+          } catch (e) {
+            // 商品详情失败 ⇒ 用订单行里的快照字段兜底（仍可编辑；不阻断改单）
+            toastRequestError(e, '加载商品详情失败')
+            return [productId, undefined] as const
+          }
+        }),
+      )
+      if (!alive) return
+      const products: Record<string, ProductDetail | undefined> = Object.fromEntries(entries)
+      const lines = orderToEditLines(initialOrder, products, processingCatalog)
+      setLineItems(lines.length > 0 ? lines : [createEmptyLineItem()])
+      setEditHydrating(false)
+    })()
+    return () => {
+      alive = false
+    }
+    // 目录到达不需要重新回填：`orderToEditLines` 用目录只做加工项名称匹配，
+    // 目录同步 effect 会把目录合并进行项（含原单已停用项的保留）。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialOrder])
+
+  /**
+   * 一行的 `processingInfo`（预览与提交**同一份**；issue #10387 起编辑模式会合并
+   * 订单原有但不属于表单的键 —— 未知扩展字段不因改单而丢失）。
+   */
+  const processingInfoOfLine = useCallback(
+    (line: OrderLineItem) => {
+      const built = buildLineProcessingInfo(line, calcConfig)
+      if (!isEdit) return built
+      return mergeProcessingInfoForEdit(line.persistedProcessingInfo, built, line.calc !== null)
+    },
+    [calcConfig, isEdit],
+  )
 
   // ===== 行项更新工具 =====
   const updateLineItem = useCallback(
@@ -1339,7 +1424,8 @@ export default function NewOrderPage() {
   useEffect(() => {
     const targets: Array<{ id: string; params: CraftCalcParams }> = []
     for (const line of lineItems) {
-      if (line.metersSource !== METERS_SOURCE_FORMULA) continue
+      // 修改订单（issue #10387）：已固化的数量不跟随试算，但仍要拿回公式串 / 算料输出
+      if (line.metersSource !== METERS_SOURCE_FORMULA && !isEdit) continue
       const params = craftCalcParamsOf(calcInputOf(line, calcConfig))
       if (params) targets.push({ id: line.id, params })
     }
@@ -1364,6 +1450,10 @@ export default function NewOrderPage() {
           const hit = results.find((r) => r.id === it.id)
           if (!hit) return it
           if (hit.error) return { ...it, calcError: hit.error }
+          // 修改订单：数量是订单已固化事实 ⇒ 只回填算料输出，不覆盖数量 / 加工项数量
+          if (isEdit && it.metersSource !== METERS_SOURCE_FORMULA) {
+            return { ...it, calc: hit.calc, calcError: null }
+          }
           const meters = Number(hit.calc?.fabric_meters)
           if (!Number.isFinite(meters) || meters <= 0) {
             return {
@@ -1401,7 +1491,6 @@ export default function NewOrderPage() {
         .join(';'),
     // ⚠️ `calcConfig` 必须进依赖：两个**企业阈值**是判定入参的一部分（issue #5130）——
     // 漏了它 ⇒ 商家改完算料配置存盘后，页面**停在旧判定**上（可配却不生效的静默形态）。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [lineItems, calcConfig]
   )
 
@@ -1554,10 +1643,10 @@ export default function NewOrderPage() {
   const feePreviewPayload = useMemo(
     () => ({
       items: pricedLines.map((l) => ({
-        processingInfo: buildLineProcessingInfo(l, calcConfig),
+        processingInfo: processingInfoOfLine(l),
       })),
     }),
-    [pricedLines, calcConfig]
+    [pricedLines, processingInfoOfLine]
   )
 
   /** 行 id → 取价行下标（`pricedLines` 与 `feePreview.items` 同序） */
@@ -1712,6 +1801,28 @@ export default function NewOrderPage() {
     return Number.isNaN(num) || num < 0 ? totals.total : num
   })()
 
+  /**
+   * 修改订单（issue #10387）：等行项与加工费试算就绪后，回填订单原有的优惠 / 实收。
+   * 只做一次；实收最后写（`useOrderAmounts` 以「最后编辑」为准）⇒ 后续总额修正时保留实收、
+   * 反算优惠（与建单页同一联动）。
+   */
+  useEffect(() => {
+    if (!isEdit || !initialOrder || editHydrating || editAmountsHydratedRef.current) return
+    if (pricedLines.length > 0 && feePreview === null && feePreviewError === null) return
+    editAmountsHydratedRef.current = true
+    setDiscountAmount(String(initialOrder.discountAmount ?? 0))
+    setActualAmount(String(initialOrder.actualAmount ?? initialOrder.totalAmount ?? 0))
+  }, [
+    isEdit,
+    initialOrder,
+    editHydrating,
+    pricedLines.length,
+    feePreview,
+    feePreviewError,
+    setDiscountAmount,
+    setActualAmount,
+  ])
+
   // ===== 校验 =====
   const validate = (): Record<string, string> => {
     const e: Record<string, string> = {}
@@ -1865,27 +1976,31 @@ export default function NewOrderPage() {
 
     // 套窗跨行分组已移除（issue #4486）；`craftLineId` 仍由 `buildLineProcessingInfo`
     // 按**本行自指**写入，供 §4.8 配布边行被主布行吸收（不是跨行分组）。
-    const items: OrderItemFormData[] = pricedLines.flatMap((line, lineIndex) => {
+    const items: OrderItemPayload[] = pricedLines.flatMap((line, lineIndex) => {
       // 加工费 = **服务端取价结果**（issue #4450）：页面显示 === 落库。
       // 预览行与 `pricedLines` **同序**（服务端按下标一一对应）。
       const lineFee = Number(feePreview?.items[lineIndex]?.processingFee) || 0
 
-      // `processingInfo` 由**同一个** `buildLineProcessingInfo` 构造（预览也是它）
-      const baseInfo = buildLineProcessingInfo(line, calcConfig)
+      // `processingInfo` 由**同一个** `processingInfoOfLine` 构造（预览也是它）
+      const baseInfo = processingInfoOfLine(line)
       const productSub = (Number(line.quantity) || 0) * (Number(line.unitPrice) || 0)
       const edgePrice = edgeUnitPriceOf(line)
       const pairKey = line.id
 
-      const rows: OrderItemFormData[] = [
+      const rows: OrderItemPayload[] = [
         {
-          productId: line.product!.id,
-          productName: line.product!.name,
+          // 改单回填的无产品行（productId 为空）不发虚构 id —— 服务端按「未挂货号」处理
+          productId: line.product!.id || undefined,
+          // 修改订单优先用订单行商品名快照（改地址不顺手把历史商品名改成当前目录名）
+          productName: line.persistedProductName || line.product!.name,
           quantity: Number(line.quantity),
           unitPrice: Number(line.unitPrice),
           // 整卷售卖（issue #5846）：**成对**进 payload，且**只在卷数填了**时进 ——
           // 卷数留空 ⇒ 两个键都不出现（服务端按货号卷长派生，请求体与改造前**逐字节相同**）。
           // ⚠️ 半对（只有卷数）在这里就**不发**：服务端会 422，但那是兜底；能拦住就别发一份必被拒的单。
           ...rollFieldsOf(line),
+          // 修改订单保留原单的售卖方式偏好（下单页没有该录入面；不传会被服务端清空）
+          ...(line.sellingMethod ? { sellingMethod: line.sellingMethod } : {}),
           // 宽 / 高（issue #4420）：`order_items.width/height` 是**部位级**原生列，
           // 后端 DTO 已带 `@DecimalMin(0)`（#4089 A17）。此前这页一个都不写 ⇒
           // 订单详情 / 加工单 / 任务卡的宽高渲染永远拿不到值（#4403 的根因）。
@@ -1895,9 +2010,10 @@ export default function NewOrderPage() {
           processingInfo: baseInfo
             ? // `processingFee` 用**服务端试算值**；`processingFeeDetail` **不送** ——
               // 服务端创建时按同一份取价写入权威构成，送一份客户端副本只会多一个可漂移的面。
-              { ...baseInfo, processingFee: lineFee }
+              // 修改订单（issue #10387）：金额仍由服务端重算，不送客户端副本。
+              isEdit ? baseInfo : { ...baseInfo, processingFee: lineFee }
             : undefined,
-        } as OrderItemFormData,
+        } as OrderItemPayload,
       ]
 
       // 配布边行（§4.8 一套窗 = 主布行 + 配布边行）：
@@ -1926,7 +2042,7 @@ export default function NewOrderPage() {
               line.edgeMeters === null ? METERS_SOURCE_FOLLOW : METERS_SOURCE_MANUAL
             ),
           },
-        } as OrderItemFormData)
+        } as OrderItemPayload)
       }
 
       // ⚠️ issue #4874：原「纱帘行」（`布帘+纱帘` 档的第二条明细行，携带同一份工艺规格、
@@ -1937,13 +2053,47 @@ export default function NewOrderPage() {
     })
     const actual = actualNumber
     let finalRemark = remark.trim()
-    if (Math.abs(actual - totals.total) > 0.001) {
+    // 建单页的「实收≠应收」自动补备注只属于建单；改单保持原备注，不偷偷追加一行
+    if (!isEdit && Math.abs(actual - totals.total) > 0.001) {
       const note = `实收款：¥${actual.toFixed(2)}（订单总额 ¥${totals.total.toFixed(2)}，优惠 ¥${discountNumber.toFixed(2)}）`
       finalRemark = finalRemark ? `${finalRemark}\n${note}` : note
     }
 
     setSubmitting(true)
     try {
+      if (initialOrder) {
+        // 修改订单（issue #10387）：同一界面、同一份明细构造，只是走 updateOrderContent；
+        // 金额仍由服务端重算（不送 subtotal），字段三态（未传/空串）与建单页的默认值一致。
+        await orderApi.updateOrderContent(initialOrder.id, {
+          customerName: customerName.trim(),
+          customerPhone: customerPhone.trim(),
+          customerAddress: customerAddress.trim(),
+          installCommunity: installCommunity.trim(),
+          actualAmount: actual,
+          discountAmount: discountNumber,
+          logisticsType,
+          logisticsCompany: logisticsCompany.trim(),
+          isUrgent,
+          isOutsourced,
+          requiredDeliveryDate,
+          remark: remark.trim(),
+          items: items.map((row) => ({
+            productId: row.productId,
+            productName: row.productName,
+            quantity: row.quantity,
+            unitPrice: row.unitPrice,
+            width: row.width,
+            height: row.height,
+            sellingMethod: row.sellingMethod,
+            ...(row.rollCount !== undefined ? { rollCount: row.rollCount } : {}),
+            ...(row.rollLengthM !== undefined ? { rollLengthM: row.rollLengthM } : {}),
+            processingInfo: row.processingInfo,
+          })),
+        })
+        toast.success('订单已修改')
+        router.push(`/orders/${initialOrder.id}`)
+        return
+      }
       const payload = {
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
@@ -1969,6 +2119,11 @@ export default function NewOrderPage() {
       toast.success('订单创建成功')
       router.push('/orders')
     } catch (err) {
+      if (isEdit) {
+        // 后端中文文案原样弹出（状态不可改 / 加工单已开工 / 库存不足 / 实收不一致 …）
+        toastRequestError(err, '保存订单失败')
+        return
+      }
       toastRequestError(err, '创建订单失败')
       // 🔴 授信闸门拒时，服务端原文里带「尚缺 ¥X」——就地开出申请入口，
       //    金额预填「尚缺」那个数（不是订单总额：批多了会白占额度），拿不到就退回订单总额。
@@ -1986,6 +2141,16 @@ export default function NewOrderPage() {
   }
 
   // ====== 渲染 ======
+  if (isEdit && editHydrating) {
+    return (
+      <div
+        data-testid="order-edit-loading"
+        className="flex items-center justify-center py-20"
+      >
+        <Loading size="lg" text="加载订单中…" />
+      </div>
+    )
+  }
   return (
     <div data-testid="orders-new-root" className="flex w-full min-w-0 flex-1 flex-col gap-1.5 p-4 2xl:p-5">
       {/* 授信审批弹窗（issue #7374 段 4）：被「超出客户授信额度」拒时就地申请，
@@ -1998,7 +2163,7 @@ export default function NewOrderPage() {
       {/* 顶部：返回 + 标题 */}
       <div className="flex items-center gap-3">
         <button
-          onClick={() => router.push('/orders')}
+          onClick={() => router.push(initialOrder ? `/orders/${initialOrder.id}` : '/orders')}
           className="p-2 rounded-lg border border-neutral-200 hover:bg-neutral-50 transition-colors"
           aria-label="返回"
         >
@@ -2006,8 +2171,14 @@ export default function NewOrderPage() {
         </button>
         <div className="flex-1">
           <PageHeader
-            title="新增订单"
-            subtitle={<>填写新订单：<strong>可添加多个商品，每个商品单独配加工项</strong></>}
+            title={initialOrder ? '修改订单' : '新增订单'}
+            subtitle={
+              initialOrder ? (
+                <>修改订单：保存后金额由系统按新明细与加工费重新计算</>
+              ) : (
+                <>填写新订单：<strong>可添加多个商品，每个商品单独配加工项</strong></>
+              )
+            }
           />
         </div>
       </div>
@@ -2265,7 +2436,9 @@ export default function NewOrderPage() {
                   {/* issue #6530：与建品页**同一个入口形态** —— 「拍照 / 上传识别」+「补充一句（可选）」，
                       走同一条一次性推理链（不经过生意管家对话窗口）。订单侧的解读仍然**一格都不填**
                       （客户信息错 ⇒ 货发错人）：那句话只用来消歧与给依据，值一律由 `[图片识别]` 来。 */}
-                  <ImageRecognizeButton targetType="order" interpret onRecognized={handleRecognized} />
+                  {!isEdit && (
+                    <ImageRecognizeButton targetType="order" interpret onRecognized={handleRecognized} />
+                  )}
                   <span className="text-xs text-neutral-400">
                     共 {lineItems.length} 个商品
                   </span>
@@ -2539,11 +2712,11 @@ export default function NewOrderPage() {
                   {feeDetailOpen ? '收起明细' : '费用明细'}
                 </button>
                 <Button onClick={handleSubmit} loading={submitting} size="lg">
-                  提交订单
+                  {initialOrder ? '保存修改' : '提交订单'}
                 </Button>
                 <Button
                   variant="secondary"
-                  onClick={() => router.push('/orders')}
+                  onClick={() => router.push(initialOrder ? `/orders/${initialOrder.id}` : '/orders')}
                   size="lg"
                   disabled={submitting}
                 >

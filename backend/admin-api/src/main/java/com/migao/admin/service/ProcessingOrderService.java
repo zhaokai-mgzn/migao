@@ -738,6 +738,14 @@ public class ProcessingOrderService {
             COMPONENT_ROLE_EDGE, CURTAIN_TYPE_CLOTH);
 
     /**
+     * 加工单状态：**已生成**（初始化态 —— 尚未下发/开工，订单内容仍可修改）。
+     *
+     * <p>它是加工单状态机的入口态，也是 {@code OrderEntityWriteService} 判定「订单内容可编辑」
+     * 的唯一加工单状态（单点常量，避免两处各写一个字面量）。</p>
+     */
+    static final String STATUS_GENERATED = "generated";
+
+    /**
      * 加工单状态：**加工中**。
      *
      * <p>它是 `issued → in_processing` 这条迁移的唯一目标态，**手工与自动两条路径共用同一个字符串**：
