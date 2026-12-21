@@ -143,7 +143,13 @@ public class OrderLifecycleService {
     }
 
     private void recordFinanceTransaction(Order order, BigDecimal amount, String type, String remark) {
-        orderFeeSupport.recordFinanceTransaction(order, amount, type, remark);
+        // issue #10367：退款走专用入口写 paymentMethod；冻结的 cancelOrder/refundOrder 方法体不能改，
+        // 由这层委托按类型分流（income 仍走原入口，保持既有口径）。
+        if ("refund".equals(type)) {
+            orderFeeSupport.recordRefundFinanceTransaction(order, amount, type, remark);
+        } else {
+            orderFeeSupport.recordFinanceTransaction(order, amount, type, remark);
+        }
     }
 
 

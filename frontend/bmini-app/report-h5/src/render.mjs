@@ -69,6 +69,8 @@ export function initialState() {
     // 成品入库块（issue #7845）：服务端给的 `finished_inbound`（入库单号 / 仓位 / 标签 / 质检结论）；
     // `null` = 这张码还没入库 / 不是打包工序 ⇒ 整块卡片不渲染（不摆空壳）。
     finishedInbound: null,
+    // 成品入库失败原因（issue #10365）：报工已成功但入库没生成时，工人屏上要说清
+    finishedInboundError: null,
     // 报返工（issue #7860 / #7973）：`reworkForm` = 展开中的表单；**记录本身在 `view.rework_records`**
     // （服务端下发 ⇒ 重扫 / 刷新 / 换设备都还在）。一次性回执已撤：它一刷新就消失，正是用户问的
     // 「报返工的操作记录没有体现在扫码页面上」。
@@ -428,6 +430,7 @@ export function reduce(state, action) {
         // 🔴 换成**这一张码**的成品入库块（issue #7845）：服务端随扫码视图下发已入库的那一件；
         //    没入库 ⇒ null（**不沿用**上一件——那会把 A 的仓位/入库单画到 B 的码上）。
         finishedInbound: (_v1 => _v1 != null ? _v1 : null)((action.finishedInbound != null ? action.finishedInbound : (view == null ? void 0 : view.finished_inbound))),
+        finishedInboundError: null,
         // 🔴 新的一屏 = 新的一件（issue #7973）：上一件的质检判定/记录、返工/质检表单**一律不带走**
         //    （否则扫下一张码时，A 的「待复检」会先画到 B 上，直到读面返回才纠正）。
         quality: null,
@@ -466,6 +469,7 @@ export function reduce(state, action) {
         // 打包工序的成品入库块（issue #7845）：回执带 `finished_inbound` ⇒ 换成它；
         // 没带（非打包 / 入库失败 / 已在库未回传）⇒ 保留屏上既有的那一块（同一张码，不清空）。
         finishedInbound: (_v3 => _v3 != null ? _v3 : null)((action.finishedInbound != null ? action.finishedInbound : state.finishedInbound)),
+        finishedInboundError: (action.finishedInboundError != null ? action.finishedInboundError : null),
       }
     // 报工三态选择（issue #5652 第二刀）：**只记在 view 上**（不进 `state.selection` ——
     // 那个键是**旧码的套 / 部位**选择，语义不同，混用会让"半截选择"判据失真）。
@@ -1298,6 +1302,20 @@ function qualityFormView(state) {
 }
 
 /**
+ * 成品入库失败提示（issue #10365）：报工已成功、但入库单没生成时，工人屏上不能只显示「已报工」。
+ * 只由回执的 finished_inbound_error 触发；文案来自服务端，不猜原因。
+ */
+function finishedInboundErrorCard(state) {
+  const message = state.finishedInboundError
+  if (!message) return ''
+  return `<section class="wh5-card" id="wh5-finished-inbound-error" role="status">
+    <div class="wh5-set">成品入库没生成</div>
+    <p class="wh5-sub" id="wh5-fi-error">${esc(message)}</p>
+    <p class="wh5-sub">报工已成功，不影响计件；请把这条错误发给管理员核对成品入库。</p>
+  </section>`
+}
+
+/**
  * 「成品入库」卡片（issue #7845）：**打包工序**扫码报工成功后出现在报工页顶部。
  *
  * <p>用户 2026-10-26 逐字：「只有打包工序绑定了成品帘入库，如果是打包工人，那扫码后除了自动报工，
@@ -1493,6 +1511,7 @@ function mainView(state) {
       : ''
     return `${header(state)}
     ${finishedInboundCard(state)}
+    ${finishedInboundErrorCard(state)}
   <section class="wh5-card">
     ${orderInfoBlock(v)}
     <div class="wh5-set" id="wh5-set">第 ${esc(v.set_no)} 套 · ${esc((_v24 => _v24 != null ? _v24 : '')((v.position == null ? void 0 : v.position.position_name)))}</div>
@@ -1537,6 +1556,7 @@ function mainView(state) {
     : ''
   return `${header(state)}
   ${finishedInboundCard(state)}
+  ${finishedInboundErrorCard(state)}
   <section class="wh5-card">
     ${orderInfoBlock(v)}
     <div class="wh5-set" id="wh5-set">第 ${esc(v.set_no)} 套 · ${esc((_v25 => _v25 != null ? _v25 : '')((v.position == null ? void 0 : v.position.position_name)))}</div>

@@ -228,19 +228,19 @@ export default function DashboardLayout({
       {mobileOpen && (
         <div
           data-testid="sidebar-mask"
-          className="fixed inset-0 z-[45] bg-black/45 lg:hidden"
+          className="fixed inset-0 z-[45] bg-black/45 xl:hidden"
           onClick={() => setMobileOpen(false)}
         />
       )}
 
-      {/* 主内容区 —— ⚠️ 边距只在 lg+ 生效：小屏侧边栏是浮层，不占内容宽度（issue #5271） */}
+      {/* 主内容区 —— ⚠️ 边距只在 xl+ 生效：1024~1279 侧边栏是抽屉，不占内容宽度（issue #5271 / #10364） */}
       <div
         className={cn(
           'transition-all duration-300 flex flex-col',
           // issue #9793 / #10218：整屏工作台 / 列表页用 `h-dvh` 定高 + 隐藏窗口滚动；
           // 其它页保持 `min-h-screen`（窗口随内容滚动，行为不变）。
           isFullHeightPage ? 'h-dvh overflow-hidden' : 'min-h-screen',
-          collapsed ? 'lg:ml-16' : 'lg:ml-60'
+          collapsed ? 'xl:ml-16' : 'xl:ml-60'
         )}
       >
         {/* 顶部 Header */}

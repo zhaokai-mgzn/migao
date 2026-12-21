@@ -162,7 +162,7 @@ class OrderLifecycleServiceTest {
         when(orderMapper.selectById("order-a")).thenReturn(order("order-a", OrderStatusTransitions.CONFIRMED));
         lifecycle.cancelOrder("order-a", "客户不要了", orderService.sharedParts());
         verify(orderStockService).restoreStockAndDecreaseSales("order-a");
-        verify(orderFeeSupport).recordFinanceTransaction(any(), eq(new BigDecimal("600.00")),
+        verify(orderFeeSupport).recordRefundFinanceTransaction(any(), eq(new BigDecimal("600.00")),
                 eq("refund"), eq("订单取消退款"));
 
         // ② 确认支付：库存前置校验 + 原子流转 + 扣减库存 + 收款流水
@@ -180,7 +180,7 @@ class OrderLifecycleServiceTest {
         // ④ 退款：按传入金额封顶实收并登记退款流水（不改订单状态）
         when(orderMapper.selectById("order-d")).thenReturn(order("order-d", OrderStatusTransitions.CONFIRMED));
         lifecycle.refundOrder("order-d", new BigDecimal("30.00"), "少发一件");
-        verify(orderFeeSupport).recordFinanceTransaction(any(), eq(new BigDecimal("30.00")),
+        verify(orderFeeSupport).recordRefundFinanceTransaction(any(), eq(new BigDecimal("30.00")),
                 eq("refund"), eq("订单退款: 少发一件"));
 
         // ⑤ 回退（producing → confirmed）：作废加工单联动的回退边同样落库
@@ -330,7 +330,7 @@ class OrderLifecycleServiceTest {
         lifecycle.cancelOrder("order-1", "客户不要了", orderService.sharedParts());
 
         verify(orderStockService).restoreStockAndDecreaseSales("order-1");
-        verify(orderFeeSupport).recordFinanceTransaction(
+        verify(orderFeeSupport).recordRefundFinanceTransaction(
                 same(order), eq(new BigDecimal("600.00")), eq("refund"), eq("订单取消退款"));
     }
 

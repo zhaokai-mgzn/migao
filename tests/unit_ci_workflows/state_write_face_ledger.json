@@ -283,6 +283,14 @@
       "anchor": "FinanceTransaction.builder() .tenantId(order.getTenantId()) .transactionNo(gener"
     },
     {
+      "table": "finance_transactions",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/OrderFeeSupport.java",
+      "symbol": "recordRefundFinanceTransaction",
+      "form": "builder",
+      "params": "Order order, BigDecimal amount, String type, String remark",
+      "anchor": "FinanceTransaction.builder() .tenantId(order.getTenantId()) .transactionNo(gener"
+    },
+    {
       "table": "finished_goods_stock",
       "file": "backend/admin-api/src/main/java/com/migao/admin/mapper/FinishedGoodsStockMapper.java",
       "symbol": "markShippedById",

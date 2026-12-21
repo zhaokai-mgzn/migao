@@ -312,7 +312,7 @@ export default function OrderTable({
           <tr className="bg-neutral-50 text-neutral-600 text-left">
             {/* 选择列（表头全选框 + 每行勾选框）已移除（issue #8052）：选完没有任何批量动作
                 消费它 = 假动作（§31 P1：常驻控件必须真的能做事）。等真有批量能力时再连动作一起设计。 */}
-            <th className="sticky top-0 z-10 bg-neutral-50 pl-0 pr-4 py-2 font-medium whitespace-nowrap">订单ID</th>
+            <th className="sticky top-0 z-10 bg-neutral-50 pl-4 pr-4 py-2 font-medium whitespace-nowrap">订单ID</th>
             {/* 状态 / 加急（issue #6717）：**决策列前置**。改前它们在第 10、11 位（真机实测
                 1440×980 下「状态」表头 left = 1542，而容器右缘 2181、横向可视区只有 1044px
                 ⇒ 出屏）—— 商家要横滚 791px 才看得到「这单什么状态、要不要插队」。
@@ -366,7 +366,7 @@ export default function OrderTable({
                   onClick={() => onView(order)}
                 >
                   {/* 订单ID（issue #8011：17 位纯数字手抄必错 ⇒ 单元格内给复制入口） */}
-                  <td className="pl-0 pr-4 py-1 font-mono text-neutral-800 whitespace-nowrap">
+                  <td className="pl-4 pr-4 py-1 font-mono text-neutral-800 whitespace-nowrap">
                     <span className="inline-flex items-center gap-1">
                       {order.orderNo || order.id}
                       <Button

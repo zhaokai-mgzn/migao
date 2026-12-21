@@ -486,6 +486,9 @@ export function createApi(opts = {}) {
         // 打包工序的成品入库块（issue #7845）：服务端随回执下发（入库单 / 仓位 / 标签 / 质检结论）；
         // 缺键（非打包工序 / 未接线）⇒ null（页面按「没有入库卡」处理，不编造）。
         finishedInbound: (data.finished_inbound != null ? data.finished_inbound : null),
+        // issue #10365：入库失败的原因也要透出来（旧版只映射 finished_inbound ⇒ 工人只看到「已报工」）
+        finishedInboundError: (typeof data.finished_inbound_error === 'string' && data.finished_inbound_error)
+          ? data.finished_inbound_error : null,
         // 下一屏的批次判据（issue #7647）：服务端已经用**同一次重解析**算好（报「裁剪」后下一道通常是
         // 「打包」⇒ 不需要批次；报废不推进进度 ⇒ 下一道仍是「裁剪」⇒ 仍需要）。页面据此渲染下一屏，
         // **不沿用上一屏的旧值**（那会让打包屏多出输入框、或让裁剪屏填不了批次）。缺键 ⇒ false/null/[]。

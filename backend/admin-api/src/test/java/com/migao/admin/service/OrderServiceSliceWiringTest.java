@@ -195,7 +195,7 @@ class OrderServiceSliceWiringTest {
         verify(orderStockService).restoreStockAndDecreaseSales("order-8191");
         verify(orderStockService, never()).deductStockAndIncreaseSales(anyString());
         verify(orderFeeSupport).effectiveActualAmount(order);
-        verify(orderFeeSupport).recordFinanceTransaction(
+        verify(orderFeeSupport).recordRefundFinanceTransaction(
                 eq(order), eq(new BigDecimal("100.00")), eq("refund"), eq("订单取消退款"));
     }
 
@@ -209,7 +209,7 @@ class OrderServiceSliceWiringTest {
         lifecycle().refundOrder("order-8191", new BigDecimal("30.00"), "少发一件");
 
         verify(orderFeeSupport).effectiveActualAmount(order);
-        verify(orderFeeSupport).recordFinanceTransaction(
+        verify(orderFeeSupport).recordRefundFinanceTransaction(
                 eq(order), eq(new BigDecimal("30.00")), eq("refund"), eq("订单退款: 少发一件"));
         // 退款不改订单状态、不动库存 —— 切片没有把这条语义挪进库存族
         verify(orderStockService, never()).restoreStockAndDecreaseSales(anyString());

@@ -714,12 +714,23 @@ describe('OrderDetailPage', () => {
         ),
       )
       expect(printSpy).not.toHaveBeenCalled()
+      // issue #10368：本机打印成功也要写订单打印流水
+      await waitFor(() => expect(mockRecordPrintLogs).toHaveBeenCalledTimes(1))
+      expect(mockRecordPrintLogs.mock.calls[0][1].docs[0]).toMatchObject({ docType: 'sales' })
       expect(
         JSON.parse(localStorage.getItem('migao.print.destination.sales.continuous-241x140') ?? 'null'),
       ).toMatchObject({ kind: 'local', printerName: 'TSC TTP-244 Pro' })
     } finally {
       printSpy.mockRestore()
     }
+  })
+
+  it('本机/远程打印机都没有时给出可行动的本机网络提示（issue #10369）', async () => {
+    render(<OrderDetailPage />)
+    const user = userEvent.setup()
+    await screen.findAllByText(mockOrder.orderNo)
+    await user.click(screen.getByTestId('order-print-entry'))
+    expect(await screen.findByTestId('local-print-hint')).toHaveTextContent('访问本机网络')
   })
 
   it('打印面板选好打印站打印机后，主「打印」直接下发静默出纸并记住该单据配置（issue #10157）', async () => {
@@ -759,6 +770,9 @@ describe('OrderDetailPage', () => {
       }),
     )
     expect(printSpy).not.toHaveBeenCalled()
+    // issue #10368：打印站下发成功也要写订单打印流水
+    await waitFor(() => expect(mockRecordPrintLogs).toHaveBeenCalledTimes(1))
+    expect(mockRecordPrintLogs.mock.calls[0][1].docs[0]).toMatchObject({ docType: 'sales' })
     expect(
       JSON.parse(localStorage.getItem('migao.print.destination.sales.continuous-241x140') ?? 'null'),
     ).toMatchObject({ kind: 'station', stationId: 5, printerName: 'HP LaserJet Pro MFP M126a' })

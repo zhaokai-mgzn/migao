@@ -1,8 +1,11 @@
 package com.migao.admin.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.ProcessingOrder;
+import com.migao.admin.entity.ProcessingOrderSet;
 import com.migao.admin.entity.ProcessingPositionOperation;
+import com.migao.admin.mapper.ProcessingOrderSetMapper;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.worker.WorkerIdentity;
 import lombok.RequiredArgsConstructor;
@@ -116,6 +119,10 @@ public class ProductionScanCompleteService {
      */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.migao.admin.mapper.ProcessingSetPartTokenMapper setPartTokenMapper;
+
+    /** 套件 Mapper（issue #10365）：旧码免选时用 scan 的套号反查 setId，再用 setId+部位换部位码入库。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProcessingOrderSetMapper orderSetMapper;
 
     /**
      * 扫码<b>开工（领活）</b>—— A 模式闭环的唯一写入口（issue #4967 起语义 = 开工 / 领活，
@@ -301,8 +308,33 @@ public class ProductionScanCompleteService {
         enrichRemainingOperations(result, token, setId, orderItemId, tenantId, workerOperations);
         // ④ 打包工序 ⇒ 成品入库（issue #7845）：用户 2026-10-26 逐字「只有打包工序绑定了成品帘入库…
         //    扫码后除了自动报工，还需要生成成品入库单」「打包扫码报工时就需要确认质检结果和成品入库&打入库标签」。
-        attachFinishedInbound(result, order, op, scan, token, setId, identity, tenantId, workType);
+        // issue #10365：旧码「整单只有一套×一个部位」时，resolve() 会免选直接给部位级视图（H5 不带
+        // set_id）⇒ 成品入库要从 scan 的套号反查这一件的部位码，不能只认请求体里的 setId。
+        String finishedSetId = StringUtils.hasText(setId) ? setId
+                : resolveSetIdFromScan(po, scan, tenantId);
+        attachFinishedInbound(result, order, op, scan, token, finishedSetId, identity, tenantId, workType);
         return result;
+    }
+
+    /**
+     * 从已解析的 scan 反查这一件的 setId（issue #10365）：只认「当前活跃加工单 + 套号 + 未删」。
+     * 查不到/映射未接线 ⇒ null（保持旧行为，不猜）。
+     */
+    private String resolveSetIdFromScan(ProcessingOrder po, Map<String, Object> scan, Long tenantId) {
+        if (orderSetMapper == null || po == null || scan == null) {
+            return null;
+        }
+        String setNo = ProductionService.str(scan.get("set_no"));
+        if (!StringUtils.hasText(setNo)) {
+            return null;
+        }
+        ProcessingOrderSet set = orderSetMapper.selectOne(new LambdaQueryWrapper<ProcessingOrderSet>()
+                .eq(ProcessingOrderSet::getTenantId, tenantId)
+                .eq(ProcessingOrderSet::getProcessingOrderId, po.getId())
+                .eq(ProcessingOrderSet::getSetNo, setNo)
+                .eq(ProcessingOrderSet::getDeleted, 0)
+                .last("LIMIT 1"));
+        return set == null ? null : set.getId();
     }
 
     /**

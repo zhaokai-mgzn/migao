@@ -216,7 +216,7 @@ export default function Header({ title, breadcrumbs, onOpenMobileNav }: HeaderPr
             aria-label="打开菜单"
             data-testid="mobile-nav-trigger"
             onClick={onOpenMobileNav}
-            className="mr-2 flex h-8 w-8 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700 lg:hidden"
+            className="mr-2 flex h-8 w-8 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700 xl:hidden"
           >
             <Menu className="h-5 w-5" />
           </button>
