@@ -46,7 +46,9 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -1235,5 +1237,29 @@ class ProductionScanCompleteServiceTest {
         assertThat(result.get("finished_inbound")).isNull();
         assertThat((String) result.get("finished_inbound_error")).contains("入库");
         verify(clientRequestIdService).complete(eq(TENANT), eq("key-1"), any());
+    }
+
+    @Test
+    @DisplayName("🔴 报工回执里的 set_overview 是报工后的最新总览（issue #10337 F-05）")
+    void completeReceiptCarriesPostCompletionSetOverview() {
+        stubPending(Set_OP_CLOTH_DONE_0);
+        ProductionScanService spied = spy(scanService);
+        // 同一 6 参 resolve 被调两次（报工前扫描 / 报工后重解析）⇒ 第 1 次走真实结果（pending），
+        // 第 2 次在真实结果上把总览换成带标记的「报工后最新一份」
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        doAnswer(inv -> {
+            Map<String, Object> real = (Map<String, Object>) inv.callRealMethod();
+            if (calls.getAndIncrement() == 0) return real;
+            Map<String, Object> copy = new java.util.LinkedHashMap<>(real);
+            copy.put("set_overview", Map.of("marker", "post-completion"));
+            return copy;
+        }).when(spied).resolve(any(), any(), any(), any(), any(), any());
+        ProductionScanCompleteService svc = new ProductionScanCompleteService(spied, productionService,
+                clientRequestIdService, workerAdminService);
+        ReflectionTestUtils.setField(svc, "finishedGoodsService", finishedGoodsService);
+        Map<String, Object> result = svc.complete(body(TOKEN), TENANT, "key-ov", WORKER);
+        Object overview = result.get("set_overview");
+        assertThat(overview).isInstanceOf(Map.class);
+        assertThat(((Map<?, ?>) overview).get("marker")).isEqualTo("post-completion");
     }
 }

@@ -365,6 +365,9 @@ public class ProductionScanCompleteService {
             result.put("next_batch_required", Boolean.TRUE.equals(next.get("batch_required")));
             result.put("next_batch_no", next.get("batch_no"));
             result.put("next_batch_candidates", next.get("batch_candidates"));
+            // 报工后的本套工序总览（issue #10337 F-05）：上面的「透传解析面那一份」是**报工前**的快照，
+            // 工人报完后页头已说「都已报工」而列表行仍是「待报工」——回执必须以这次重解析的为准。
+            result.put("set_overview", next.get("set_overview"));
         } catch (RuntimeException e) {
             log.warn("[扫码完成] 剩余待报候选解析失败（本次报工已成功落库，仅缺该提示）: error={}",
                     e.getMessage());
