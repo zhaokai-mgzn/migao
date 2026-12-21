@@ -7,6 +7,13 @@
 - 小程序/H5 加工单详情等待时长统一保留 1 位小数（卡点 API 的 `stalled_hours` 也按 1 位小数返回，旧版小程序/H5 同样生效；阈值判断仍用原始小时数）；计件工资报表未定价提示去掉 Markdown 星号。
 - 判据：`ProductionTodoServiceTest` / `ProductionServiceTest` / `ProductionStuckPointServiceTest`；`production-pool-batch.test.tsx` / `BusinessReportsSection.test.tsx` / `Header.test.tsx` / `OrderProgressSteps.test.tsx`；`processing-order-detail-stuck.test.tsx`。
 
+### 主数据档案字段统一为可选择：入库供应商 + 工人端供应商 + 发货人员工候选（2026-12-22，issue #10388）
+
+- 新增入库单页「供应商」由自由文本改为从供应商档案选择：只列在用采购供应商（加工厂不出现、停用不可选），支持现场新增并自动选中；提交带 `supplierId` 与 `supplier` 名称快照；清单读取失败有可见失败态 + 重试，空清单给新增引导。
+- 工人端拍照入库「供应商」同样改为从档案选择（走工人可达的只读选项端点，只回 id + 名称，不暴露联系人/账期）；仍可留空。
+- 发货页、行内快捷发货、编辑物流弹窗的「发货人」补在用员工姓名候选（datalist，仍可手填实际经手人）；员工名单读取失败时明确提示可直接填写。
+- 判据：`frontend/admin-web/tests/unit/pages/inbound-orders-new.test.tsx`、`frontend/bmini-app/tests/worker-inbound-page.test.tsx`、`frontend/admin-web/tests/unit/lib/use-employee-name-options.test.tsx` 与发货人相关组件测；后端 `WorkerInboundControllerTest` / `WorkerInboundSurfaceGuardTest` / `SupplierServiceTest` / `WorkerInboundServiceTest`。
+
 ### 后台加工单 / 订单显示裁剪批次变更提示（2026-12-22，issue #10385）
 
 - 工人扫码确认的实际裁剪批次与派工指定批次不一致时，加工单生产明细页页头与订单详情「作业单」块显示提示：「裁剪批次已变更：分配批次 X → 实际裁剪批次 Y」（含工序与报工人）；两批一致不显示。

@@ -3947,6 +3947,8 @@ export interface InboundOrderItemInput {
 /** 建单输入（草稿态，**不动库存**） */
 export interface InboundOrderCreateParams {
   supplier?: string | null
+  /** 选中的供应商档案 id（issue #10388）：与 `supplier` 名称快照同一次选择一起写入 */
+  supplierId?: string | null
   supplierDocNo?: string | null
   /** 仓名文本快照（列表 / 详情按它显示） */
   warehouse?: string | null

@@ -28,6 +28,7 @@ import { WORK_ORDER_NEEDED_COPY, workOrderKindOf } from '@/lib/processing-order'
 // 不按端、不按承运商名硬编码（`@/lib/waybill` 是唯一判定处）。
 import { waybillApi } from '@/lib/api-waybill'
 import { waybillCapabilityFor } from '@/lib/waybill'
+import { useEmployeeNameOptions } from '@/lib/use-employee-name-options'
 import type { WaybillCapabilities } from '@/types/waybill'
 
 // 可发货订单状态（后端枚举：pending/confirmed/producing/shipped/completed/cancelled；
@@ -78,6 +79,7 @@ export default function ShipOrder() {
   // 留空时后端还会用 SecurityUser.userId 再兜一次（issue #3768）。
   const currentUser = useAuthStore((s) => s.user)
   const defaultShipperName = currentUser?.name || currentUser?.nickname || currentUser?.username || ''
+  const { names: shipperNameOptions, failed: shipperOptionsFailed } = useEmployeeNameOptions()
 
   const [order, setOrder] = useState<Order | null>(null)
   const [loading, setLoading] = useState(true)
@@ -516,6 +518,7 @@ export default function ShipOrder() {
             </span>
             <input
               value={shipperName}
+              list="ship-shipper-options"
               onChange={(e) => {
                 setShipperName(e.target.value)
                 setShipperTouched(true)
@@ -527,7 +530,16 @@ export default function ShipOrder() {
                 'focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15'
               )}
             />
-            <span className="text-xs text-neutral-400">默认当前登录人，按实际经手人修改</span>
+            <datalist id="ship-shipper-options">
+              {shipperNameOptions.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+            <span className="text-xs text-neutral-400">
+              {shipperOptionsFailed
+                ? '员工档案读取失败，可直接填写实际经手人'
+                : '默认当前登录人，按实际经手人修改'}
+            </span>
           </div>
 
           {/* 发货方式 */}
@@ -582,6 +594,7 @@ export default function ShipOrder() {
                 </span>
                 <div>
                   <select
+                    aria-label="物流公司"
                     value={logisticsCompany}
                     onChange={(e) => {
                       setLogisticsCompany(e.target.value)

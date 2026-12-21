@@ -11,7 +11,9 @@
 //
 // 🔴 版式与入口不改建单契约：提交 payload 逐字段与改造前一致
 //   （`source` / `items[]` 的 productId,skuId,quantity,unitCost,dyeLot,legacyBatchNo,rollLengthM）。
-//   issue #7799 唯一新增的字段是 `warehouseId`（仓库由自由文本改成**选真仓**）—— 见下面「仓库候选」：
+//   issue #7799 新增 `warehouseId`（仓库由自由文本改成**选真仓**）—— 见下面「仓库候选」；
+//   issue #10388 新增 `supplierId`（供应商由自由文本改成**选档案 + 现场新增**，名称快照 `supplier` 仍在）。
+//   下面「仓库候选」：
 //   成品仓排除、默认仓预选、读不到列表时给可行动提示（**不**退回自由文本，那是第二套口径）。
 //   数量口径仍是「大于 0 且最多 1 位小数」（issue #5063 / #5153）—— 与后端**同一判据**，
 //   见 lib/stock-quantity.ts；超 1 位小数**显式拒绝**（不静默取整）。
@@ -21,13 +23,17 @@
 //   草稿**不发号**（批次号 = 「真的收货了」的标识）⇒ 本页明细列的批次号恒为「过账后生成」，
 //   列在这里是为了让商家建单时就知道「这批货将来靠哪个号追溯」。
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, FileText, Package } from 'lucide-react'
 import { toast } from 'sonner'
-import { inboundOrderApi, warehouseApi } from '@/lib/api'
+import { inboundOrderApi, supplierApi, warehouseApi } from '@/lib/api'
+import { extractApiErrorMessage } from '@/lib/api-error'
+import type { Supplier } from '@/types'
 import type { Warehouse } from '@/types/stocktake'
-import { Button, DecimalInput, PageCard, PageHeader, Input, Select } from '@/components/ui'
+import { Button, DecimalInput, PageCard, PageHeader, Input, Select, Modal } from '@/components/ui'
+import ListLoadError from '@/components/common/ListLoadError'
+import { SELECT_CONTROL_FIELD } from '@/components/ui/Select'
 import { useDecimalValidity } from '@/components/ui/DecimalInput'
 import SkuPicker, { type SkuPickerChoice, skuLineLabel } from '@/components/products/SkuPicker'
 import { cn } from '@/lib/utils'
@@ -132,6 +138,7 @@ export default function NewInboundOrderPage() {
   const [draftLines, setDraftLines] = useState<DraftLine[]>([])
   const [form, setForm] = useState({
     supplier: '',
+    supplierId: '',
     supplierDocNo: '',
     // 仓库（issue #7799）：`warehouseId` = 选中的**真仓**（提交体带数字 id）；
     // `warehouse` = 仓名文本快照（列表 / 详情仍按文本显示，两个字段同一次选择一起写）
@@ -143,6 +150,13 @@ export default function NewInboundOrderPage() {
   })
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [warehouseLoadFailed, setWarehouseLoadFailed] = useState(false)
+  const [suppliers, setSuppliers] = useState<Supplier[]>([])
+  const [supplierLoading, setSupplierLoading] = useState(true)
+  const [supplierLoadFailed, setSupplierLoadFailed] = useState(false)
+  const [supplierModalOpen, setSupplierModalOpen] = useState(false)
+  const [newSupplierName, setNewSupplierName] = useState('')
+  const [newSupplierSaving, setNewSupplierSaving] = useState(false)
+  const [newSupplierError, setNewSupplierError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   // 仓库候选（issue #7799）：**只列能收布料的仓** —— 成品仓装的是打包后的成品帘，不能收布料。
@@ -178,6 +192,65 @@ export default function NewInboundOrderPage() {
     () => warehouses.map((w) => ({ value: String(w.id), label: warehouseOptionLabel(w) })),
     [warehouses],
   )
+
+  // 供应商档案（issue #10388）：入库单只选**采购供应商**（加工厂档案不混进收货单）。
+  // 选项读失败必须可见（不画成「没有供应商」）；新增后立即选中，提交带 supplierId + 名称快照。
+  const loadSuppliers = useCallback(async () => {
+    setSupplierLoading(true)
+    setSupplierLoadFailed(false)
+    try {
+      const res = await supplierApi.list(undefined, 'material')
+      setSuppliers(((res.data?.data ?? []) as Supplier[]).filter((s) => s.type !== 'processor'))
+    } catch (error) {
+      setSupplierLoadFailed(true)
+      console.error('加载供应商失败:', error)
+    } finally {
+      setSupplierLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadSuppliers()
+  }, [loadSuppliers])
+
+  const openNewSupplier = () => {
+    setNewSupplierName('')
+    setNewSupplierError('')
+    setSupplierModalOpen(true)
+  }
+
+  const submitNewSupplier = async () => {
+    const name = newSupplierName.trim()
+    if (!name) {
+      setNewSupplierError('请填写供应商名称')
+      return
+    }
+    setNewSupplierSaving(true)
+    setNewSupplierError('')
+    try {
+      const res = await supplierApi.create({ name, type: 'material', status: 'active' })
+      const created = res.data?.data
+      if (!created?.id) throw new Error('新增供应商失败')
+      setSuppliers((prev) =>
+        [...prev.filter((s) => s.id !== created.id), created].sort((a, b) =>
+          a.status === b.status ? a.name.localeCompare(b.name) : a.status === 'active' ? -1 : 1,
+        ),
+      )
+      setForm((prev) => ({ ...prev, supplierId: created.id, supplier: created.name }))
+      setSupplierModalOpen(false)
+    } catch (error) {
+      setNewSupplierError(extractApiErrorMessage(error, '新增供应商失败，请重试'))
+    } finally {
+      setNewSupplierSaving(false)
+    }
+  }
+
+  /**
+   * 旧请求只有 `supplier` 文本；现在选择档案时必须同时带 `supplierId` 与名称快照 ——
+   * 前者用于应收/对账聚合，后者用于列表与历史留痕（档案改名不回溯历史单）。
+   */
+  const setSupplierChoice = (supplierId: string, supplier: string) =>
+    setForm((prev) => ({ ...prev, supplierId, supplier }))
 
   /** 勾选 SKU ⇒ 加入/移出草稿行（勾选器只报「哪个商品的哪个 SKU」，留不留原文不动） */
   const toggleSku = ({ product, sku }: SkuPickerChoice) => {
@@ -287,6 +360,7 @@ export default function NewInboundOrderPage() {
     try {
       await inboundOrderApi.create({
         supplier: form.supplier || null,
+        supplierId: form.supplierId || null,
         supplierDocNo: form.supplierDocNo || null,
         // 真仓 id + 仓名快照（issue #7799）：服务端据此落 `warehouse_id` 并校验（成品仓会被 422 拒）
         warehouseId: chosenWarehouse ? chosenWarehouse.id : null,
@@ -360,12 +434,58 @@ export default function NewInboundOrderPage() {
                 onChange={(e) => setForm({ ...form, source: e.target.value as 'purchase' | 'opening' })}
                 options={SOURCE_OPTIONS}
               />
-              <Input
-                label="供应商"
-                value={form.supplier}
-                onChange={(e) => setForm({ ...form, supplier: e.target.value })}
-                placeholder="如：柯桥××布行"
-              />
+              <div data-testid="inbound-supplier-field">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label
+                    htmlFor="inbound-supplier"
+                    className="block text-sm font-medium text-neutral-700"
+                  >
+                    供应商
+                  </label>
+                  <button
+                    type="button"
+                    data-testid="inbound-supplier-create"
+                    className="text-xs text-primary-600 hover:underline"
+                    onClick={openNewSupplier}
+                  >
+                    ＋ 新增供应商
+                  </button>
+                </div>
+                <select
+                  id="inbound-supplier"
+                  aria-label="供应商"
+                  className={SELECT_CONTROL_FIELD}
+                  value={form.supplierId}
+                  disabled={supplierLoading && suppliers.length === 0}
+                  onChange={(e) => {
+                    const picked = suppliers.find((s) => s.id === e.target.value)
+                    setSupplierChoice(e.target.value, picked?.name ?? '')
+                  }}
+                >
+                  <option value="">未选择（可留空）</option>
+                  {suppliers.map((s) => (
+                    <option key={s.id} value={s.id} disabled={s.status === 'inactive'}>
+                      {s.name}
+                      {s.status === 'inactive' ? '（已停用）' : ''}
+                    </option>
+                  ))}
+                </select>
+                {supplierLoadFailed && (
+                  <div className="mt-1.5">
+                    <ListLoadError
+                      testId="inbound-supplier-error"
+                      message="供应商清单读取失败 —— 选项为空不是「没有供应商」，请重新加载后再建单"
+                      onRetry={() => void loadSuppliers()}
+                      retrying={supplierLoading}
+                    />
+                  </div>
+                )}
+                {!supplierLoading && !supplierLoadFailed && suppliers.length === 0 && (
+                  <p className="mt-1.5 text-xs text-neutral-500" data-testid="inbound-supplier-empty">
+                    还没有供应商档案 —— 点「新增供应商」建档，建档后会自动选中
+                  </p>
+                )}
+              </div>
               <Input
                 label="供应商送货单号"
                 value={form.supplierDocNo}
@@ -617,6 +737,53 @@ export default function NewInboundOrderPage() {
           </div>
         </div>
       </div>
+
+      <Modal
+        open={supplierModalOpen}
+        onClose={() => {
+          if (!newSupplierSaving) setSupplierModalOpen(false)
+        }}
+        title="新增供应商"
+        width={460}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                if (!newSupplierSaving) setSupplierModalOpen(false)
+              }}
+              disabled={newSupplierSaving}
+            >
+              取消
+            </Button>
+            <Button
+              data-testid="inbound-new-supplier-save"
+              onClick={() => void submitNewSupplier()}
+              loading={newSupplierSaving}
+            >
+              保存并选中
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Input
+            label="供应商名称"
+            data-testid="inbound-new-supplier-name"
+            value={newSupplierName}
+            onChange={(e) => {
+              setNewSupplierError('')
+              setNewSupplierName(e.target.value)
+            }}
+            placeholder="如：柯桥××布行"
+            error={newSupplierError}
+            autoFocus
+          />
+          <p className="text-xs text-neutral-500">
+            这里先建基础档案并自动选中；联系人、账期等资料可稍后在「供应商」页补充。
+          </p>
+        </div>
+      </Modal>
     </div>
   )
 }

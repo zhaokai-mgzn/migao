@@ -618,8 +618,9 @@ cases:
       - "判据 3·**服务端 400 的文案原样上屏**（数量口径真值在服务端）：建单被拒 ⇒ 屏上逐字出现服务端 message，且**不继续过账**（不产生半张单）。"
       - "判据 4·**h5 下不调 `Taro.login`**（工人身份走工号 + PIN）。"
       - "判据 5·过账后短码上屏（工人可抄），标签步渲染 50×30mm 版心（= 有效打宽 × 纸高）。"
+      - "🔴 **2026-12-22 追加（issue #10388）**：工人端入库「供应商」从供应商档案选择（只列在用采购供应商，走 `/api/worker/inbound/suppliers` 只读端点；选中后建单带 supplierId + 名称快照）；清单读取失败显示失败态并可重试，不冒充「没有供应商」；端点常量与后端结构守卫同步登记。判据 = frontend/bmini-app/tests/worker-inbound-page.test.tsx 的 C20/C21 + frontend/bmini-app/tests/inbound-api-contract.test.ts + backend WorkerInboundSurfaceGuardTest / WorkerInboundControllerTest。"
     skip_reason: "[backend-contract] 确定性页面链路判据（jest: frontend/bmini-app/tests/worker-inbound-page.test.tsx），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-09-27 新增（issue #5052 P3）：拍照入库页端到端链路（身份分流 / 二次确认 / 服务端文案上屏 / 短码上屏）。"
+    merge_log: "2026-09-27 新增（issue #5052 P3）：拍照入库页端到端链路（身份分流 / 二次确认 / 服务端文案上屏 / 短码上屏）。 ｜ 2026-12-22 追加（issue #10388）：工人端供应商改选档案（只读选项端点 + supplierId 透传）。"
     traces:
       tests:
         - "frontend/bmini-app/tests/worker-inbound-page.test.tsx"
