@@ -1810,16 +1810,18 @@ def test_route_template_converges_across_three_sources(schema_sql):
         f"迁移侧的具名路线不是 2 行（窗帘默认 + 布料）：{len(migration)} —— "
         f"每租户恰好两条基础路线（issue #4529）"
     )
-    # ⚠️ 迁移链的**终态** = 字面量种子 + V79 的手术式 `打包` 插入（V71 已发布 ⇒ 不可改，
-    #    窗帘路线的 10 道只能由新迁移补）。这里按 V79 的语义把字面量升到终态再比对真值源。
-    assert [r for r in migration if r["is_default"]][0]["mainline"] == \
-        tuple(s for s in mainline if s != "打包"), (
-        "窗帘路线的**字面量**种子漂移（V71 的 9 道）—— 第 10 道 `打包` 由 V79 的 UPDATE 追加，"
-        "两处都要与真值源一致"
+    # ⚠️ 迁移链的**终态** = 字面量种子 + V79 的手术式 `打包` 插入 + V255 的定型移除
+    #    （V71 已发布 ⇒ 不可改）。字面量仍需保留定型（历史种子），所以先按 V255 前态比对。
+    literal_expected = list(s for s in mainline if s != "打包")
+    literal_expected.insert(literal_expected.index("复烫"), "定型")
+    assert [r for r in migration if r["is_default"]][0]["mainline"] == tuple(literal_expected), (
+        "窗帘路线的**字面量**种子漂移（V71 的 9 道，含定型）—— 打包由 V79 追加、定型由 V255 移除，"
+        "字面量与真值源都要对得上"
     )
-    terminal = _with_v88_fabric_mainline_rewrite(_with_packing_on_default_route(migration))
+    terminal = _with_dingxing_removed(
+        _with_v88_fabric_mainline_rewrite(_with_packing_on_default_route(migration)))
     assert terminal == truth, (
-        f"具名路线（迁移链终态 = V71 字面量 + V79 的打包插入 + V88 ③ 的 `配料` → `裁剪`）"
+        f"具名路线（迁移链终态 = V71 字面量 + V79 的打包插入 + V88 ③ 的 `配料` → `裁剪` + V255 去定型）"
         f"≠ routing.py：{terminal} ≠ {truth}"
     )
     # 🔴 **口径折算已撤（issue #4952）**：真值源 `routing.py::FABRIC_MAINLINE_STEPS` 已改判为
@@ -1829,6 +1831,23 @@ def test_route_template_converges_across_three_sources(schema_sql):
     assert route_template_rows(schema_sql) == truth, (
         f"具名路线：schema.sql 终态 ≠ routing.py（bootstrap 库与迁移库路线不同）："
         f"{route_template_rows(schema_sql)} ≠ {truth}")
+
+
+def _with_dingxing_removed(rows: list) -> list:
+    """把迁移链升到 V255 终态：默认路线去掉定型（issue #10372）。
+
+    V71 字面量是已发布迁移、必须保留定型；V255 是移除它的那一笔。缺 V255 或它不再移除定型 ⇒ 红。
+    """
+    hits = [path for path in sorted(_LIVE_MIGRATION_DIR.glob("V*.sql"))
+            if re.search(r"mainline\s*=\s*t\.mainline\s*-\s*'定型'", path.read_text(encoding="utf-8"))]
+    assert hits, "活迁移目录里找不到「默认路线 mainline 去定型」的迁移（V255 / issue #10372）"
+    out = []
+    for row in rows:
+        if row["is_default"]:
+            out.append({**row, "mainline": tuple(s for s in row["mainline"] if s != "定型")})
+        else:
+            out.append(row)
+    return out
 
 
 def _with_v88_fabric_mainline_rewrite(rows: list) -> list:

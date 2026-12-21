@@ -9,7 +9,7 @@
 --     kf_send_budget, kf_outbox, kf_policies, kf_agents, kf_media,
 --     kf_customer_link, kf_handoff, kf_customer_bindings
 --     tenant_doc_headers
---      单据抬头（V255，issue #10373 —— 企业信息里管理多条「企业名称 / 地址 / 电话」，
+--      单据抬头（V256，issue #10373 —— 企业信息里管理多条「企业名称 / 地址 / 电话」，
 --      打印单据默认用默认抬头并可切换；缺这张表，「多抬头」只能退回企业名一份）。
 --      企微顾客 ↔ 客户档案绑定（V227，issue #9574 —— 新客户 = 没有客户档案；
 --      绑定后回填该身份下所有会话的 customer_id，老客户可带出订单/售后）。

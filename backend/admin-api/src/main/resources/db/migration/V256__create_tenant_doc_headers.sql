@@ -1,4 +1,4 @@
--- V255 / issue #10373：单据抬头（企业信息支持多个「企业名称 / 地址 / 电话」组合）
+-- V256 / issue #10373：单据抬头（企业信息支持多个「企业名称 / 地址 / 电话」组合）
 --
 -- 需求：企业信息里管理多个 title（抬头）；打印单据时默认用默认抬头，可在打印预览里切换。
 --
@@ -27,11 +27,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_tenant_doc_headers_default
     ON tenant_doc_headers (tenant_id) WHERE is_default AND deleted = 0;
 
 COMMENT ON TABLE tenant_doc_headers IS
-    '单据抬头（V255，issue #10373）：企业信息里可维护多条（企业名称 / 地址 / 电话），打印单据默认用默认抬头并可切换。';
+    '单据抬头（V256，issue #10373）：企业信息里可维护多条（企业名称 / 地址 / 电话），打印单据默认用默认抬头并可切换。';
 COMMENT ON COLUMN tenant_doc_headers.is_default IS
     '是否默认抬头：一个租户至多一条（uk_tenant_doc_headers_default 兜底）；打印预览默认选中它。';
 
--- 打印任务记录本次所用的单据抬头（V255，issue #10373）：打印页据此渲染所选抬头的企业名称 / 地址 / 电话。
+-- 打印任务记录本次所用的单据抬头（V256，issue #10373）：打印页据此渲染所选抬头的企业名称 / 地址 / 电话。
 ALTER TABLE print_station_jobs ADD COLUMN IF NOT EXISTS doc_header_id BIGINT;
 
 COMMENT ON COLUMN print_station_jobs.doc_header_id IS

@@ -35,16 +35,6 @@
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
-        "operation" : "定型-布",
-        "logical_name" : "定型",
-        "position" : "布帘",
-        "group" : "后道",
-        "unit" : "米",
-        "unit_price" : 0.4,
-        "is_start_marker" : false,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
         "operation" : "复烫-布",
         "logical_name" : "复烫",
         "position" : "布帘",
@@ -169,16 +159,6 @@
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
-        "operation" : "定型-布",
-        "logical_name" : "定型",
-        "position" : "布帘",
-        "group" : "后道",
-        "unit" : "米",
-        "unit_price" : 0.4,
-        "is_start_marker" : false,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
         "operation" : "复烫-布",
         "logical_name" : "复烫",
         "position" : "布帘",
@@ -299,16 +279,6 @@
         "group" : "后道",
         "unit" : "米",
         "unit_price" : 0.35,
-        "is_start_marker" : false,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "定型-布",
-        "logical_name" : "定型",
-        "position" : "布帘",
-        "group" : "后道",
-        "unit" : "米",
-        "unit_price" : 0.4,
         "is_start_marker" : false,
         "qty" : 1,
         "qty_source" : "fallback"
@@ -551,16 +521,6 @@
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
-        "operation" : "定型-布",
-        "logical_name" : "定型",
-        "position" : "布帘",
-        "group" : "后道",
-        "unit" : "米",
-        "unit_price" : 0.4,
-        "is_start_marker" : false,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
         "operation" : "复烫-布",
         "logical_name" : "复烫",
         "position" : "布帘",
@@ -685,16 +645,6 @@
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
-        "operation" : "定型-布",
-        "logical_name" : "定型",
-        "position" : "布帘",
-        "group" : "后道",
-        "unit" : "米",
-        "unit_price" : 0.4,
-        "is_start_marker" : false,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
         "operation" : "复烫-布",
         "logical_name" : "复烫",
         "position" : "布帘",
@@ -810,16 +760,6 @@
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
-        "operation" : "定型-纱",
-        "logical_name" : "定型",
-        "position" : "纱帘",
-        "group" : "后道",
-        "unit" : "米",
-        "unit_price" : 0.4,
-        "is_start_marker" : false,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
         "operation" : "复烫-纱",
         "logical_name" : "复烫",
         "position" : "纱帘",
@@ -915,16 +855,6 @@
         "group" : "后道",
         "unit" : "米",
         "unit_price" : 0.35,
-        "is_start_marker" : false,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "定型-布",
-        "logical_name" : "定型",
-        "position" : "布帘",
-        "group" : "后道",
-        "unit" : "米",
-        "unit_price" : 0.4,
         "is_start_marker" : false,
         "qty" : 1,
         "qty_source" : "fallback"
@@ -1053,16 +983,6 @@
         "qty" : 1,
         "qty_source" : "fallback"
       }, {
-        "operation" : "定型-布",
-        "logical_name" : "定型",
-        "position" : "布帘",
-        "group" : "后道",
-        "unit" : "米",
-        "unit_price" : 0.4,
-        "is_start_marker" : false,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
         "operation" : "复烫-布",
         "logical_name" : "复烫",
         "position" : "布帘",
@@ -1174,16 +1094,6 @@
         "group" : "后道",
         "unit" : "米",
         "unit_price" : 0.35,
-        "is_start_marker" : false,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "定型-布",
-        "logical_name" : "定型",
-        "position" : "布帘",
-        "group" : "后道",
-        "unit" : "米",
-        "unit_price" : 0.4,
         "is_start_marker" : false,
         "qty" : 1,
         "qty_source" : "fallback"
@@ -1308,16 +1218,6 @@
         "group" : "后道",
         "unit" : "米",
         "unit_price" : 0.35,
-        "is_start_marker" : false,
-        "qty" : 1,
-        "qty_source" : "fallback"
-      }, {
-        "operation" : "定型-布",
-        "logical_name" : "定型",
-        "position" : "布帘",
-        "group" : "后道",
-        "unit" : "米",
-        "unit_price" : 0.4,
         "is_start_marker" : false,
         "qty" : 1,
         "qty_source" : "fallback"

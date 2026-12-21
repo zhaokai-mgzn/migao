@@ -921,7 +921,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_payment_qrcode_tenant_type
 COMMENT ON TABLE tenant_payment_qrcodes IS '企业收款二维码（微信/支付宝）：顾客扫码直接付给商家，平台不经手资金（二清规避，issue #3990）';
 
 -- ================================================
--- 9.4c 单据抬头（V255，issue #10373）：企业信息支持多个「企业名称 / 地址 / 电话」，
+-- 9.4c 单据抬头（V256，issue #10373）：企业信息支持多个「企业名称 / 地址 / 电话」，
 -- 打印单据默认用默认抬头，可在打印预览里切换。
 -- ================================================
 CREATE TABLE IF NOT EXISTS tenant_doc_headers (
@@ -940,7 +940,7 @@ CREATE INDEX IF NOT EXISTS idx_tenant_doc_headers_tenant
 CREATE UNIQUE INDEX IF NOT EXISTS uk_tenant_doc_headers_default
     ON tenant_doc_headers (tenant_id) WHERE is_default AND deleted = 0;
 COMMENT ON TABLE tenant_doc_headers IS
-    '单据抬头（V255，issue #10373）：企业信息里可维护多条（企业名称 / 地址 / 电话），打印单据默认用默认抬头并可切换。';
+    '单据抬头（V256，issue #10373）：企业信息里可维护多条（企业名称 / 地址 / 电话），打印单据默认用默认抬头并可切换。';
 COMMENT ON COLUMN tenant_doc_headers.is_default IS
     '是否默认抬头：一个租户至多一条（uk_tenant_doc_headers_default 兜底）；打印预览默认选中它。';
 
@@ -3778,7 +3778,7 @@ INSERT INTO production_route_templates
 VALUES
   ('rt-v70-01', 1, '窗帘工序路线（默认）', TRUE,
    '["布帘", "纱帘", "帘头"]'::jsonb,
-   '["精裁", "三边", "熨烫", "定型", "复烫", "车被", "外帘打卷", "打包", "外帘装袋", "外帘发货"]'::jsonb,
+   '["精裁", "三边", "熨烫", "复烫", "车被", "外帘打卷", "打包", "外帘装袋", "外帘发货"]'::jsonb,
    'active'),
   -- 第 2 条基础路线（V79，issue #4529 包 F）：布料单专用，`is_default=FALSE`
   -- （每租户**恰好一条**默认 —— 部分唯一索引 uk_production_route_templates_tenant_default 保证）。
@@ -3888,7 +3888,7 @@ SELECT 'rt-v72-' || t.id, t.id, '窗帘工序路线（默认）', TRUE,
        '["布帘", "纱帘", "帘头"]'::jsonb,
        COALESCE(
            (SELECT jsonb_agg(s.step ORDER BY s.ord)
-              FROM unnest(ARRAY['精裁', '三边', '熨烫', '定型', '复烫', '车被',
+              FROM unnest(ARRAY['精裁', '三边', '熨烫', '复烫', '车被',
                                 '外帘打卷', '外帘装袋', '外帘发货']) WITH ORDINALITY AS s(step, ord)
              WHERE s.step IN (
                  SELECT CASE
@@ -3903,7 +3903,7 @@ SELECT 'rt-v72-' || t.id, t.id, '窗帘工序路线（默认）', TRUE,
                      ELSE o.name END
                    FROM production_operations o
                   WHERE o.tenant_id = t.id AND o.deleted = 0 AND o.status = 'active')),
-           '["精裁", "三边", "熨烫", "定型", "复烫", "车被", "外帘打卷", "外帘装袋", "外帘发货"]'::jsonb),
+           '["精裁", "三边", "熨烫", "复烫", "车被", "外帘打卷", "外帘装袋", "外帘发货"]'::jsonb),
        'active'
   FROM tenants t
  WHERE t.deleted = 0

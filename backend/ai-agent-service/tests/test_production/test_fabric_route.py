@@ -146,10 +146,11 @@ def test_curtain_routes_do_not_get_material_prep():
 # 判据 2：成品帘主线 9 + 打包 = 10 道，且 `打包` 只出现 1 行
 # ══════════════════════════════════════════════════════════════════════════════════
 
-def test_curtain_mainline_is_nine_steps_plus_packing():
-    """主线 10 道，`打包` 恰好 1 行，且落在 `外帘打卷` 与 `外帘装袋` **之间**。"""
-    assert len(ROUTE_MAINLINE_STEPS) == 10, (
-        f"窗帘主线应为 9 + 打包 = 10 道，实测 {len(ROUTE_MAINLINE_STEPS)}：{ROUTE_MAINLINE_STEPS}")
+def test_curtain_mainline_is_eight_steps_plus_packing():
+    """主线 9 道（定型 issue #10372 已移出默认主线），`打包` 恰好 1 行，且落在 `外帘打卷` 与 `外帘装袋` **之间**。"""
+    assert len(ROUTE_MAINLINE_STEPS) == 9, (
+        f"窗帘主线应为 8 + 打包 = 9 道，实测 {len(ROUTE_MAINLINE_STEPS)}：{ROUTE_MAINLINE_STEPS}")
+    assert "定型" not in ROUTE_MAINLINE_STEPS, "定型不应在默认主线（issue #10372：改由 加工项=定型 衍生）"
     assert ROUTE_MAINLINE_STEPS.count("打包") == 1, "`打包` 在主线上必须恰好 1 行"
     assert ROUTE_MAINLINE_STEPS.index("打包") == ROUTE_MAINLINE_STEPS.index("外帘打卷") + 1, (
         "`打包` 不在 `外帘打卷` 与 `外帘装袋` 之间 ⇒ 与 ERP 实证顺序不符")

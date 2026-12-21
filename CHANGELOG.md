@@ -6,6 +6,17 @@
 - 打印预览新增「单据抬头」选择器：默认选中默认抬头，可在本次打印内切换；打印站 / 本机直打任务记录所选抬头，打印页按所选抬头渲染。
 - 纸面企业信息：报价单 / 销售单 / 加工单标题下方印当前抬头的地址与电话（有值才印，缺值不印空行）；水洗唛沿用所选抬头的企业名称。
 - 判据：`DocHeaderControllerTest` / `DocHeaderServiceTest` / `PrintStationJobServiceTest`；前端 `DocHeadersPanel.test.tsx` / `PaperDocTitle.test.tsx` / `PrintDocPreview.test.tsx` / `order-detail.test.tsx` / `print-station-page.test.tsx` / `doc-header.test.ts` / `api-doc-headers.test.ts`。
+### 定型不再放默认路线主线，改由「加工项=定型」触发（2026-12-21，issue #10372）
+
+- 默认窗帘主线 9 道（精裁/三边/熨烫/复烫/车被/外帘打卷/打包/外帘装袋/外帘发货）；`定型` 不再默认出现在加工单，只有订单带了 `加工项=定型` 时才由适用条件 `processing_item=定型 → insert 定型` 插入。
+- 存量租户由 V255 迁移：默认路线 mainline（JSONB 兼容镜像 + 关系表 `production_route_template_operations`）移除定型，并给有活跃定型加工项的租户补 `production_route_rules` 与 `production_operation_conditions`（运行面真值源）同源规则；新租户开租种子直接同终态。
+- 判据：Java `ProductionSeedProcessingItemRulePositionTest` / `ProductionSeedTemplateServiceTest` / 路线快照测试；Python `test_route_model_v2.py` 与 `test_dingxing_processing_item_migration.py`（真库跑 V255 两遍幂等）。
+
+### 订单收款方式只在确认付款时选择（新增/修改订单不再重复录入）（2026-12-21，issue #10371）
+
+- 新增订单页与修改订单弹窗移除「收款方式」字段（与确认付款入口重复）；建单 / 改单请求不再提交收款方式。
+- 收款方式保留在订单列表「收款」弹窗与订单详情「确认付款」弹窗（含银行/其他备注与历史候选）；订单详情的只读「收款方式」展示保留；确认收款仍同步写入资金流水支付方式。
+- 判据：`orders-new.test.tsx` / `EditOrderContentModal.test.tsx` / `EditOrderMetaFields.test.tsx`（字段不得出现、载荷不带两键）、`orders-new-slice-characterization.golden.json` 同步重录。
 
 ### 生产验收修复包：免选成品入库 / 财务方式 / 报工时间 / 打印流水 / 本机网络提示 / 窄屏排版（2026-12-21，issues #10364–#10369）
 
