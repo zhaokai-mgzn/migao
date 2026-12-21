@@ -823,6 +823,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
         notice: doneNotice(r, { auto }),
         // 打包工序的成品入库块（issue #7845）：服务端随回执下发 ⇒ 这一屏立刻有「入库单/仓位/标签」
         finishedInbound: (_v23 => _v23 != null ? _v23 : null)((r.finishedInbound != null ? r.finishedInbound : state.finishedInbound)),
+        finishedInboundError: (r.finishedInboundError != null ? r.finishedInboundError : null),
       })
     } catch (e) {
       // 只有「服务端答复过」才算有结论（`err.status` 缺失 = 无 HTTP 响应：断网/超时）

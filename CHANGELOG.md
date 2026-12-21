@@ -1,5 +1,15 @@
 # 变更日志
 
+### 生产验收修复包：免选成品入库 / 财务方式 / 报工时间 / 打印流水 / 本机网络提示 / 窄屏排版（2026-12-21，issues #10364–#10369）
+
+- 成品入库（#10365）：旧码（加工单级 `/o/`）且整单只有一套×一个部位时，扫码会「免选」直接出部位级视图（不带 `set_id`）；打包报工现在按 `set_no` 反查 `setId` 再换部位码入库，不再把加工单级 token 拿去入库。H5 同时展示回执的 `finished_inbound_error`。
+- 财务（#10367）：订单退款/作废退款流水沿用原订单的收款方式，按支付方式汇总不再落进「其他」。
+- 报工时间（#10366）：后台订单详情 / 生产进度的 `reportTimeText` 对 UTC `Z` 时间换算到 Asia/Shanghai 展示。
+- 打印流水（#10368）：本机打印成功、打印站下发成功也写订单打印流水（此前只有系统/蓝牙通道写）。
+- 本机网络（#10369）：打印预览在没有任何本机/远程打印机时提示确认终端运行并允许浏览器访问本机网络。
+- 排版（#10364）：1024 宽（xl 以下）侧边栏改为抽屉，内容区不再被 240px 常驻栏挤压；设置页配置域在窄屏上下排；订单列表第一列留左边距；财务流水金额字号统一为 14px、备注列最小 160px。
+- 判据：`ProductionScanCompleteServiceTest#legacyPackReportWithSinglePositionAutoSelectionResolvesPartToken`、`OrderFeeSupportTest#refundInheritsOrderPaymentMethod`、`operation-list.test.ts`、`order-detail.test.tsx`、`OrderTable.test.tsx`、`SidebarRedesign.test.tsx`、`worker-h5-finished-label.test.mjs`。
+
 ### 旧码（加工单级 /o/）打包报工也能入成品库并出「打印入库标签」（2026-12-21，issue #10352）
 
 - 旧码选完套 + 部位后，打包报工按「套 × 部位」解析该件的部位码再入库（不再拿加工单级 token 去解析，之前解析不到 ⇒ 无成品入库卡、无打印入库标签按钮、无成品入库单）。

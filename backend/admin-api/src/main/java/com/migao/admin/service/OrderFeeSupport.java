@@ -74,6 +74,8 @@ public class OrderFeeSupport {
                     .operator("系统")
                     .occurredAt(OffsetDateTime.now())
                     .remark(remark)
+                    // issue #10367：退款/作废退款沿用原订单的收款方式，按支付方式汇总才不落进「其他」
+                    .paymentMethod(order.getPaymentMethod())
                     .build();
             financeTransactionMapper.insert(txn);
             log.info("登记资金流水: transactionNo={}, type={}, amount={}, orderNo={}",

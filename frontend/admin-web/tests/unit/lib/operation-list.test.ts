@@ -142,6 +142,16 @@ describe('reportTimeText — 报工时间展示（issue #10271）', () => {
     expect(reportTimeText(' 2026-12-20T14:20:00+08:00 ')).toBe('2026-12-20 14:20')
   })
 
+  it('不带时区的服务端本地时间保持原样（不按浏览器时区漂移）', () => {
+    expect(reportTimeText('2026-12-20T14:20:00')).toBe('2026-12-20 14:20')
+    expect(reportTimeText('2026-12-20 14:20:00')).toBe('2026-12-20 14:20')
+  })
+
+  it('🔴 UTC `...Z` ⇒ 按 Asia/Shanghai 展示（issue #10366：不能少 8 小时）', () => {
+    expect(reportTimeText('2026-12-21T10:19:41.400284Z')).toBe('2026-12-21 18:19')
+    expect(reportTimeText('2026-12-20T06:20:00Z')).toBe('2026-12-20 14:20')
+  })
+
   it('缺值 / 空串 / 太短 ⇒ 空串（不编造时间，不印 Invalid Date）', () => {
     for (const value of [null, undefined, '', '   ', '2026-12-20', 'not-a-date']) {
       expect(reportTimeText(value)).toBe('')

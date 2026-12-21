@@ -85,6 +85,23 @@ class OrderFeeSupportTest {
     }
 
     @Test
+    @DisplayName("退款流水沿用原订单的收款方式（issue #10367）")
+    void refundInheritsOrderPaymentMethod() {
+        when(financeTransactionMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
+        Order refunded = Order.builder()
+                .id("order-1").tenantId(1L).orderNo("ORD-1")
+                .totalAmount(new BigDecimal("754.00")).actualAmount(new BigDecimal("754.00"))
+                .paymentMethod("bank_transfer").build();
+
+        feeSupport.recordFinanceTransaction(refunded, new BigDecimal("754.00"), "refund", "订单退款: 质量问题");
+
+        ArgumentCaptor<FinanceTransaction> captor = ArgumentCaptor.forClass(FinanceTransaction.class);
+        verify(financeTransactionMapper).insert(captor.capture());
+        assertThat(captor.getValue().getType()).isEqualTo("refund");
+        assertThat(captor.getValue().getPaymentMethod()).isEqualTo("bank_transfer");
+    }
+
+    @Test
     @DisplayName("不落流水的两种情形：订单为空 / 金额为 0 或负")
     void skipsWhenOrderMissingOrAmountNotPositive() {
         // 4 参重载才是「订单为空就返回」的那条守卫（3 参重载会先取实收，对空订单本就 NPE —— 既有行为不变）

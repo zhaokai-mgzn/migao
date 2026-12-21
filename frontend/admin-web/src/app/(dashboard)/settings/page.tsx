@@ -407,9 +407,9 @@ export default function SettingsPage() {
         />
       )}
 
-      <div className="flex gap-6">
-        {/* ── 左栏：四区 + 八个域（**唯一真值源** = @/lib/config-center-domains） ── */}
-        <nav className="w-56 flex-shrink-0 space-y-5" aria-label="配置域">
+      <div className="flex flex-col gap-4 xl:flex-row xl:gap-6">
+        {/* ── 左栏：四区 + 八个域（issue #10364：窄屏上下排，别让 224px 导航吃掉内容宽度）（**唯一真值源** = @/lib/config-center-domains） ── */}
+        <nav className="w-full space-y-5 xl:w-56 xl:flex-shrink-0" aria-label="配置域">
           {CONFIG_ZONES.map((zone, zoneIndex) => {
             const zoneDomains = domainsOfZone(zone.key).filter(domainVisible)
             // 本区一个域都看不见（不持码）⇒ 整区不渲染（不摆一个空壳区）
