@@ -127,7 +127,8 @@ public class ProductionOperationQueryService {
     public static final List<String> KNOWN_QTY_UNITS = List.of("米", "折", "幅", "孔", "套", "卷");
 
     /**
-     * 存量单位归一（issue #10351）：旧单位 `折 / 孔 / 卷` 在显示与计件口径上统一为 `幅`。
+     * 存量单位归一（issue #10351）：成品帘的旧单位 `折 / 孔` 在显示与计件口径上统一为 `幅`。
+     * 面料单的 `卷` 属于卷数口径（issue #10402），必须原样保留——卷 ≠ 幅。
      * 读面与写面共用本方法；未知 / 空值原样返回（不猜）。
      */
     public static String displayUnit(String unit) {
@@ -135,7 +136,7 @@ public class ProductionOperationQueryService {
             return null;
         }
         String text = unit.trim();
-        return ("折".equals(text) || "孔".equals(text) || "卷".equals(text)) ? "幅" : text;
+        return ("折".equals(text) || "孔".equals(text)) ? "幅" : text;
     }
 
     /**

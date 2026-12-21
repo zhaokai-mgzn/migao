@@ -1687,7 +1687,7 @@ class ProcessingOrderServiceTest {
         //    本断言的红证：把 buildPositionPayload 改回 positionQty(entry) ⇒ 逐条必红（12.3 ≠ 2）。
         assertThat(instances).allSatisfy(instance -> {
             String unit = instance.getUnit();
-            // 存量折/孔/卷归一为幅（#10351）⇒ 非米类一律按套（缺键兜底 1）
+            // 存量折/孔归一为幅（#10351）；卷另按卷数（#10402）⇒ 本测试无卷工序，非米类按套（缺键兜底 1）
             String expected = "米".equals(unit) ? ORDER_QUANTITY : "1";
             assertThat(instance.getQty()).as("应做数量（%s 类）", unit).isEqualByComparingTo(expected);
         });
@@ -4558,7 +4558,7 @@ class ProcessingOrderServiceTest {
         assertThat(cut.get("qty_source")).isEqualTo("fabric_meters");
         Map<String, Object> pleat = operationNamed(operations, "韩褶-布");
         assertThat((BigDecimal) pleat.get("qty"))
-                .as("存量折/孔/卷归一为幅（#10351）：按套计，1 套成品帘 = 1")
+                .as("存量折/孔归一为幅（#10351）：按套计，1 套成品帘 = 1")
                 .isEqualByComparingTo("1");
         assertThat(pleat.get("qty_source")).isEqualTo("fallback");
         // 🔴 issue #4937 / O4：`打包` 进路线集合；套类 = 引擎待补键 ⇒ 显式标注 fallback（不静默）

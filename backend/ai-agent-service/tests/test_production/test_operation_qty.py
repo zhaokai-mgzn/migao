@@ -321,7 +321,7 @@ class TestCriterion3UnknownOperation:
             assert pos["qty_source_by_operation"] == {"下料": "fallback"}
 
     def test_qty_and_source_uses_explicit_unit_for_unknown_operation(self):
-        """同一目录外工序按自己的单位选口径（米/幅/套；存量折/孔/卷 归一为幅）。"""
+        """同一目录外工序按自己的单位选口径（米/幅/套/卷；折/孔 归一为幅，卷按卷数）。"""
         calc = {
             "fabric_meters": 12.3, "pleat_count": 24, "holes": 72,
             "panels": 2, "set_count": 2, "roll_count": 3,
@@ -331,7 +331,7 @@ class TestCriterion3UnknownOperation:
         assert qty_and_source("下料", calc, "孔") == (2.0, "fallback")
         assert qty_and_source("下料", calc, "幅") == (2.0, "fallback")
         assert qty_and_source("下料", calc, "套") == (2.0, "fallback")
-        assert qty_and_source("下料", calc, "卷") == (2.0, "fallback")
+        assert qty_and_source("下料", calc, "卷") == (3.0, "roll_count")
         # 没传单位 / 固定 1 的单位 / 未知单位 ⇒ 仍兜底 1（旧调用方兼容，绝不落 0）
         assert qty_and_source("下料", calc) == (1.0, "fallback")
         assert qty_and_source("下料", calc, "个") == (1.0, "fallback")
@@ -422,14 +422,14 @@ class TestSourceKeysDriftGate:
                 f"已声明单位 {unit} 没有候选键 ⇒ qty_source 会静默错报 fallback"
             )
 
-    def test_roll_outbound_qty_comes_from_set_count(self):
-        """整卷出库旧单位「卷」归一为「幅」（issue #10351）：按套计，缺键兜底 1。"""
+    def test_roll_outbound_qty_comes_from_roll_count(self):
+        """整卷出库单位「卷」按卷数计件（issue #10402）：卷 ≠ 幅，缺键兜底 1。"""
         from app.production.routing import qty_and_source
 
-        assert _qty_for("出库", {"roll_count": 3}) == 1.0
-        assert qty_and_source("出库", {"roll_count": 3}) == (1.0, "fallback")
-        assert _qty_for("出库", {"set_count": 3}) == 3.0
-        assert qty_and_source("出库", {"set_count": 3}) == (3.0, "fallback")
+        assert _qty_for("出库", {"roll_count": 3}) == 3.0
+        assert qty_and_source("出库", {"roll_count": 3}) == (3.0, "roll_count")
+        assert _qty_for("出库", {"set_count": 3}) == 1.0
+        assert qty_and_source("出库", {"set_count": 3}) == (1.0, "fallback")
         assert _qty_for("出库", {}) == 1.0
         assert qty_and_source("出库", {}) == (1.0, "fallback")
         assert _qty_for("出库", {"roll_count": 0}) == 1.0

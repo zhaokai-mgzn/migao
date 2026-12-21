@@ -6,6 +6,13 @@
 - 订单详情会显示新生成的初始化态加工单；该单仍为初始化态时「修改订单」入口重新出现，「去批量派单」不再误提示。
 - 判据：`ProcessingOrderServiceTest#detailResolvesOrderIdToActiveProcessingOrder`（旧实现返回旧 cancelled 单、修复后返回活跃 generated 单）。
 
+### 面料单单位 卷/米 与成品帘 幅 分开：卷不再归一为幅（2026-12-22，issue #10402）
+
+- 纠正 #10351：只保留 `折 / 孔 → 幅`（成品帘旧单位）；**卷保持 `卷`**。凡单位=卷的工序实例应做数量取订单行 `roll_count`（缺键/非正数兜底 1，`qty_source=roll_count`），不再被归一成 `幅` 后按 `set_count` 计件。整卷面料单按 #10408 不进入生产，该口径主要覆盖存量出库配置与单位配置面。
+- 工序单位下拉恢复「卷」（面料单：卷/米；成品帘：幅）；新增工序仍默认选中米，提示文案按两类单区分。
+- 存量配置修复：V259 把 `出库` 已存成 `幅` 的 definition / legacy 行恢复为 `卷`；历史报工、工资快照与已生成实例不回算。
+- 判据：`test_operation_qty.py` / `test_operation_qty_unit_fallback.py`、`ProcessingOrderServiceTest` / `ProductionOperationQueryServiceTest`、`OperationPricePanel.test.tsx`、`test_production_operation_definitions_migration.py`（V259 真库幂等）。
+
 ### 整卷面料单不进入生产：无加工单/工序；发货时补关联订单的原料出库单（2026-12-22，issue #10408）
 
 - 整卷（full_roll）面料行**不再生成加工单**，没有裁剪/出库/打包工序；订单详情/生产待办/派单池不再把它当生产任务，发货守卫直接放行。

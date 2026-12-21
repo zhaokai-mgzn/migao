@@ -1011,7 +1011,7 @@ export interface ProductionOperation {
   position?: string | null
   /** 工序分组：裁剪 / 车位 / 后道 / 其他 */
   group?: string | null
-  /** 单位：默认米/幅（存量兼容 套/件/个/折） */
+  /** 单位：提供米/幅/卷（面料单 卷·米、成品帘 幅；存量兼容 套/件/个/折/孔） */
   unit?: string | null
   /** 应做数量 */
   qty?: number
@@ -1471,7 +1471,7 @@ export interface CatalogOperation {
   position?: string | null
   /** 作用域：部位级 / 套级（每樘窗一次；缺省按部位级渲染，见 `ProductionScope`） */
   scope?: ProductionScope | null
-  /** 单位：默认米/幅（存量兼容 套/件/个/折） */
+  /** 单位：提供米/幅/卷（面料单 卷·米、成品帘 幅；存量兼容 套/件/个/折/孔） */
   unit?: string | null
   unit_price: number
   /**

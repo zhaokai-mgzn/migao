@@ -309,14 +309,15 @@ KNOWN_QTY_UNITS = ("米", "折", "孔", "幅", "套", "卷")
 # 并给 `_qty_keys_for_unit` 补候选键即可，登记表是唯一改动点）。
 FIXED_ONE_UNITS = ("个", "件")
 
-# 存量旧单位归一（issue #10351）：折 / 孔 / 卷 的业务口径统一为「幅」（按套计）。
+# 存量旧单位归一（issue #10351）：成品帘的折 / 孔 归一为「幅」（按套计）。
+# 面料单的「卷」不是幅（issue #10402）：卷保持卷，按 roll_count 计件，绝不并入幅。
 # 用有序对（不是中文 key 的 dict 字面量）—— 同 `_ROUTING_ROWS`：业务主数据，避开
 # `test_tool_input_contract_guards` 的「中文措辞当判据」新增站点基线（只许缩短）。
-_LEGACY_UNIT_ALIAS_ROWS = (("折", "幅"), ("孔", "幅"), ("卷", "幅"))
+_LEGACY_UNIT_ALIAS_ROWS = (("折", "幅"), ("孔", "幅"))
 
 
 def normalize_unit(unit: Optional[str]) -> Optional[str]:
-    """旧单位归一：折/孔/卷 -> 幅；空值 / 其他值原样返回（不猜）。"""
+    """旧单位归一：折/孔 -> 幅；卷等其它值原样返回（不猜）。"""
     if unit is None:
         return None
     text = unit.strip()
@@ -337,10 +338,13 @@ def _qty_keys_for_unit(unit: Optional[str]) -> tuple:
     """
     unit = normalize_unit(unit)
     if unit in ("幅", "套"):
-        # issue #10347 / #10351：幅（含存量折/孔/卷）与套都按套计（1 套成品帘 = 默认 1）
+        # issue #10347 / #10351：幅（含存量折/孔）与套都按套计（1 套成品帘 = 默认 1）
         return SET_KEYS
     if unit == "米":
         return METER_KEYS
+    if unit == "卷":
+        # issue #10402：面料单整卷出库按卷数计件（不是成品帘的「幅」）
+        return ROLL_KEYS
     # 引擎不产出该量的单位（`FIXED_ONE_UNITS` 的「个 / 件」类）与未登记单位：
     # 引擎不产出该量 ⇒ 无候选键 ⇒ 兜底 1 + fallback（见 `_qty_for` 的收尾分支）
     return ()
@@ -391,10 +395,13 @@ def _qty_for(operation: str, calc_info: Dict[str, Any], unit: Optional[str] = No
     """
     effective = normalize_unit(unit if unit is not None else OPERATION_CATALOG.get(operation, {}).get("unit", "米"))
     if effective in ("幅", "套"):
-        # issue #10347 / #10351：幅（含存量折/孔/卷）与套都按套计（1 套成品帘 = 默认 1）
+        # issue #10347 / #10351：幅（含存量折/孔）与套都按套计（1 套成品帘 = 默认 1）
         return float(_pick(calc_info, SET_KEYS, 1))
     if effective == "米":
         return float(_pick(calc_info, METER_KEYS, 1))
+    if effective == "卷":
+        # issue #10402：面料单整卷出库按卷数计件（卷 ≠ 幅）
+        return float(_pick(calc_info, ROLL_KEYS, 1))
     # 引擎不产出该量的单位（FIXED_ONE_UNITS 的「个 / 件」类）**与未登记单位**：兜底 1 ——
     # **不再静默落到「米」分支**（issue #4228 ①；未登记单位也走这里 ⇒ 判据不依赖登记，登记只为可区分）
     return 1.0

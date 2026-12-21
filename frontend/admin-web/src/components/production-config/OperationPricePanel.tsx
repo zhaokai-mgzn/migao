@@ -38,10 +38,11 @@ import { useOperationFeature, type OperationFeature } from '@/components/product
 import { cn } from '@/lib/utils'
 import type { OperationPosition } from '@/types'
 
-/** 工序单位默认只提供「米 / 幅」（issue #10347）；存量旧单位在编辑时保留为可选项，避免静默改口径。 */
+/** 工序单位提供「米 / 幅 / 卷」（#10347 / #10402）：面料单用卷·米，成品帘用幅；存量旧单位编辑时保留。 */
 const DEFAULT_UNIT_OPTIONS = [
   { value: '米', label: '米' },
   { value: '幅', label: '幅' },
+  { value: '卷', label: '卷' },
 ]
 const unitOptionsFor = (current?: string | null) => {
   const value = current?.trim()
@@ -1083,7 +1084,7 @@ export function OperationPricePanel({
                   onChange={(e) => setNewOp({ ...newOp, unit: e.target.value })}
                 />
                 <p className="mt-1 text-xs text-neutral-400" data-testid="routings-create-op-unit-hint">
-                  米＝按用料量计件；幅＝按套计（1 套成品帘＝数量 1）
+                  面料单：卷＝按卷数计件、米＝按用料量计件；成品帘：幅＝按套计（1 套＝数量 1）
                 </p>
               </div>
               <div>
