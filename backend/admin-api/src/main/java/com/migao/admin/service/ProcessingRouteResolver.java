@@ -383,7 +383,7 @@ class ProcessingRouteResolver {
             step.put("logical_name", logicalName);
             step.put("position", ProductionOperationQueryService.displayPosition(variant, position));
             step.put("group", meta.get("group"));
-            step.put("unit", meta.get("unit"));
+            step.put("unit", ProductionOperationQueryService.displayUnit(meta.get("unit") == null ? null : String.valueOf(meta.get("unit"))));
             // 🔴 未定价（格价 NULL）**不得**回落工序库行价（issue #4696，P1）：工序库行价是
             // `NOT NULL DEFAULT 0` ⇒ 回落就把「未定价」变成「真 0 元」（工人白干且无人知道），
             // 且与「显式定价 0 元」不可区分。读面（V88 `GET /operation-layers`）不回落 ⇒

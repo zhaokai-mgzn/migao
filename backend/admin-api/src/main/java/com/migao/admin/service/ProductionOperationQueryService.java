@@ -127,6 +127,18 @@ public class ProductionOperationQueryService {
     public static final List<String> KNOWN_QTY_UNITS = List.of("米", "折", "幅", "孔", "套", "卷");
 
     /**
+     * 存量单位归一（issue #10351）：旧单位 `折 / 孔 / 卷` 在显示与计件口径上统一为 `幅`。
+     * 读面与写面共用本方法；未知 / 空值原样返回（不猜）。
+     */
+    public static String displayUnit(String unit) {
+        if (unit == null) {
+            return null;
+        }
+        String text = unit.trim();
+        return ("折".equals(text) || "孔".equals(text) || "卷".equals(text)) ? "幅" : text;
+    }
+
+    /**
      * 引擎数量目录的**读面字段名**（issue #6117）：读面（工序库目录 / 工艺项）与写面
      * （新增/更新工序的响应）**同一个键**—— 沿用既有读面形态，不新造第二套（用户裁定第 2 条）。
      * 值语义：{@code true} = 该工序**没有**可用的数量口径（目录外且单位不在
@@ -170,7 +182,10 @@ public class ProductionOperationQueryService {
         if (hasQtyRule(operationName) || OPERATION_LOGICAL_NAMES.containsValue(operationName)) {
             return false;
         }
-        return unit == null || !KNOWN_QTY_UNITS.contains(unit);
+        if (unit == null) {
+            return true;
+        }
+        return !KNOWN_QTY_UNITS.contains(displayUnit(unit));
     }
 
     /**
@@ -975,7 +990,7 @@ public class ProductionOperationQueryService {
             entry.put("name", logical);
             entry.put("library_name", op.getName());
             entry.put("group_name", op.getGroupName());
-            entry.put("unit", op.getUnit());
+            entry.put("unit", displayUnit(op.getUnit()));
             entry.put("unit_price", nz(op.getUnitPrice()));
             entry.put("pending_confirmation", isPending);
             // 两类的出口不同：`no_consumer` = 没人消费它（可行动：挂进路线或停用）；
@@ -1251,7 +1266,7 @@ public class ProductionOperationQueryService {
         // 作用域（V67，issue #4384 A1）：部位级 / 套级（每樘窗一次）。**逐字取库**（与 unit/unit_price 同级）——
         // 前端靠它渲染可改的下拉，实例化侧（A2）靠它判「每樘窗只做一次」。写死常量即第二份口径。
         view.put("scope", op.getScope());
-        view.put("unit", op.getUnit());
+        view.put("unit", displayUnit(op.getUnit()));
         view.put("unit_price", nz(op.getUnitPrice()));
         // 🔴 历史载体，**恒 false**（#4961）：`is_must_finish` 已退场（完工口径 = 全部活跃工序实例完成），
         // 键保留只为不破冻结契约（工序目录/工艺项读面的既有消费者按固定键集取值）。
@@ -1281,7 +1296,7 @@ public class ProductionOperationQueryService {
         // id：矩阵读面要用它当 `variant_operation_id`（issue #4587 ①「该格实际落到工人端那道工序」）
         view.put("id", op == null ? null : op.getId());
         view.put("group", op == null ? null : op.getGroupName());
-        view.put("unit", op == null ? null : op.getUnit());
+        view.put("unit", op == null ? null : displayUnit(op.getUnit()));
         view.put("unit_price", op == null ? null : nz(op.getUnitPrice()));
         // 🔴 历史载体，**恒 false**（#4961）：概念退场，键保留（路线步骤/实例化 payload 的键集契约）。
         view.put("is_must_finish", false);

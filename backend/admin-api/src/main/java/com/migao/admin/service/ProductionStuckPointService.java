@@ -363,7 +363,7 @@ public class ProductionStuckPointService {
                 ProductionOperationQueryService.logicalOperationName(op.getOperationName()));
         operation.put("position", ProductionOperationQueryService.displayPosition(
                 op.getOperationName(), op.getPositionKind()));
-        operation.put("unit", op.getUnit());
+        operation.put("unit", ProductionOperationQueryService.displayUnit(op.getUnit()));
         operation.put("qty", op.getQty());
         operation.put("done_qty", op.getDoneQty());
         operation.put("state", stateOf(op));

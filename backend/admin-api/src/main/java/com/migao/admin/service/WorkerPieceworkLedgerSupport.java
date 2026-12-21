@@ -136,7 +136,7 @@ final class WorkerPieceworkLedgerSupport {
         if (op == null || !StringUtils.hasText(op.getUnit())) {
             return null;
         }
-        return op.getUnit().trim();
+        return ProductionOperationQueryService.displayUnit(op.getUnit().trim());
     }
 
     /**

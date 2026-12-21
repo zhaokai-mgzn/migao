@@ -339,7 +339,7 @@ class ProcessingOrderServiceTest {
                 Map<String, String> source = new LinkedHashMap<>();
                 for (Object raw : (List<?>) position.get("operations")) {
                     String operation = String.valueOf(raw);
-                    String unit = unitOfOperation(operation);
+                    String unit = ProductionOperationQueryService.displayUnit(unitOfOperation(operation));
                     if ("米".equals(unit)) {
                         // #4337：读**该部位自己的** `calc_info`（端点 METER_KEYS 直采）；缺键 ⇒ 兜底 1 + fallback
                         Object meters = calcInfoOf(position).get("fabric_meters");
@@ -350,12 +350,6 @@ class ProcessingOrderServiceTest {
                             qty.put(operation, new BigDecimal(String.valueOf(meters)));
                             source.put(operation, "fabric_meters");
                         }
-                    } else if ("折".equals(unit)) {
-                        qty.put(operation, new BigDecimal(CALC_PLEAT_COUNT));
-                        source.put(operation, "pleat_count");
-                    } else if ("孔".equals(unit)) {
-                        qty.put(operation, new BigDecimal(CALC_HOLES_ESTIMATE));
-                        source.put(operation, "fabric_meters_x6");
                     } else {
                         qty.put(operation, BigDecimal.ONE);
                         source.put(operation, "fallback");
@@ -1665,7 +1659,7 @@ class ProcessingOrderServiceTest {
             ProcessingPositionOperation instance = instanceNamed(instances, row[0]);
             String where = "工序 " + row[0];
             assertThat(instance.getGroupName()).as(where + " 分组").isEqualTo(row[1]);
-            assertThat(instance.getUnit()).as(where + " 单位").isEqualTo(row[2]);
+            assertThat(instance.getUnit()).as(where + " 单位").isEqualTo(ProductionOperationQueryService.displayUnit(row[2]));
             if ("打包".equals(row[0])) {
                 // 🔴 issue #4937 / O4：`打包` 的**矩阵价是 NULL**（未定价 ≠ 0 元）
                 assertThat(instance.getUnitPrice())
@@ -1690,22 +1684,20 @@ class ProcessingOrderServiceTest {
         assertThat(instances).extracting(ProcessingPositionOperation::getOperationName)
                 .contains("打包", "外帘发货");
 
-        // ② 应做数量 = **算料引擎输出**（issue #4208 接线）：米类 12.3、折类 24、套类兜底 1
+        // ② 应做数量 = **算料引擎输出**（issue #4208 接线）：米类 12.3、幅/套类兜底 1
         //    —— 此前取该部位订单数量（2）⇒ 11 道工序全 2.00，正是走查实测「韩褶-布 显示 3 折」的形态。
         //    本断言的红证：把 buildPositionPayload 改回 positionQty(entry) ⇒ 逐条必红（12.3 ≠ 2）。
         assertThat(instances).allSatisfy(instance -> {
             String unit = instance.getUnit();
-            // 米类 = 该行 calc_info.fabric_meters = 订单行 quantity（#4337：改前钉的是共用桩的
-            // 平行真值 12.3 ⇒ 与「按米/按套」的实际口径不一致）；折/幅/套/孔 三轴取值不变。
-            String expected = "折".equals(unit) ? CALC_PLEAT_COUNT : ("米".equals(unit) ? ORDER_QUANTITY : "1");
+            // 存量折/孔/卷归一为幅（#10351）⇒ 非米类一律按套（缺键兜底 1）
+            String expected = "米".equals(unit) ? ORDER_QUANTITY : "1";
             assertThat(instance.getQty()).as("应做数量（%s 类）", unit).isEqualByComparingTo(expected);
         });
         assertThat(instances).allSatisfy(instance ->
                 assertThat(instance.getQty()).as("绝不落 0（应做 0 ⇒ done_qty ≥ qty 恒真 ⇒ 假完工）")
                         .isNotEqualByComparingTo(BigDecimal.ZERO));
-        assertThat(instances).filteredOn(instance -> "折".equals(instance.getUnit()))
-                .singleElement()
-                .satisfies(instance -> assertThat(instance.getQtySource()).isEqualTo("pleat_count"));
+        assertThat(instances).filteredOn(instance -> "幅".equals(instance.getUnit()))
+                .allSatisfy(instance -> assertThat(instance.getQtySource()).isEqualTo("fallback"));
         assertThat(instances).filteredOn(instance -> "套".equals(instance.getUnit()))
                 .allSatisfy(instance -> assertThat(instance.getQtySource()).isEqualTo("fallback"));
         assertThat(instances).filteredOn(instance -> "米".equals(instance.getUnit()))
@@ -1772,7 +1764,7 @@ class ProcessingOrderServiceTest {
         assertThat((List<?>) sent.get("operations")).hasSize(V54_BULIAN_HANZHE.length);
         Map<String, Object> expectedUnits = new LinkedHashMap<>();
         for (String[] row : V54_BULIAN_HANZHE) {
-            expectedUnits.put(row[0], row[2]);
+            expectedUnits.put(row[0], ProductionOperationQueryService.displayUnit(row[2]));
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> sentUnits = (Map<String, Object>) sent.get("unit_by_operation");
@@ -1798,8 +1790,8 @@ class ProcessingOrderServiceTest {
                         .as("非米类（%s）应做数量不得等于订单行数量 %s", instance.getUnit(), ORDER_QUANTITY)
                         .isNotEqualByComparingTo(ORDER_QUANTITY));
         assertThat(instanceNamed(instances, "韩褶-布").getQty())
-                .as("折类 = 褶数（端点 FOLD_KEYS）")
-                .isEqualByComparingTo(CALC_PLEAT_COUNT);
+                .as("存量折归一为幅（#10351）：按套计")
+                .isEqualByComparingTo("1");
         assertThat(instanceNamed(instances, "精裁-布").getQty())
                 .as("米类应做数量 = 请求体里的 calc_info.fabric_meters（端点 METER_KEYS 直采）")
                 .isEqualByComparingTo(fabricMetersOf(calcInfo));
@@ -2889,7 +2881,7 @@ class ProcessingOrderServiceTest {
                 .containsExactlyInAnyOrderElementsOf(
                         java.util.Arrays.stream(V54_BULIAN_DAKONG).map(row -> row[0]).toList());
         ProcessingPositionOperation punched = instanceNamed(opCaptor.getAllValues(), "打孔-布");
-        assertThat(punched.getUnit()).isEqualTo("孔");
+        assertThat(punched.getUnit()).isEqualTo("幅");
         assertThat(punched.getUnitPrice()).isEqualByComparingTo("0.15");
     }
 
@@ -3819,8 +3811,8 @@ class ProcessingOrderServiceTest {
                 .isEqualTo("fabric_meters");
         assertThat(cut.getQty()).isEqualByComparingTo(CALC_FABRIC_METERS);
         ProcessingPositionOperation pleat = instanceNamed(instances, "韩褶-布");
-        assertThat(pleat.getQtySource()).isEqualTo("pleat_count");
-        assertThat(pleat.getQty()).isEqualByComparingTo(CALC_PLEAT_COUNT);
+        assertThat(pleat.getQtySource()).isEqualTo("fallback");
+        assertThat(pleat.getQty()).isEqualByComparingTo("1");
     }
 
     @Test
@@ -4547,9 +4539,9 @@ class ProcessingOrderServiceTest {
         assertThat(cut.get("qty_source")).isEqualTo("fabric_meters");
         Map<String, Object> pleat = operationNamed(operations, "韩褶-布");
         assertThat((BigDecimal) pleat.get("qty"))
-                .as("折类 = 褶数（走查实测的红证形态：韩褶-布 曾显示 3 折）")
-                .isEqualByComparingTo(CALC_PLEAT_COUNT);
-        assertThat(pleat.get("qty_source")).isEqualTo("pleat_count");
+                .as("存量折/孔/卷归一为幅（#10351）：按套计，1 套成品帘 = 1")
+                .isEqualByComparingTo("1");
+        assertThat(pleat.get("qty_source")).isEqualTo("fallback");
         // 🔴 issue #4937 / O4：`打包` 进路线集合；套类 = 引擎待补键 ⇒ 显式标注 fallback（不静默）
         Map<String, Object> packing = operationNamed(operations, "打包");
         assertThat(packing.get("qty_source")).isEqualTo("fallback");

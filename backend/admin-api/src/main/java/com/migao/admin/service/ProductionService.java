@@ -640,7 +640,7 @@ public class ProductionService {
                         str(position.get("position_kind")),
                         operationName,
                         str(op.get("group")),
-                        str(op.get("unit")),
+                        ProductionOperationQueryService.displayUnit(str(op.get("unit"))),
                         bd(op.get("qty"), BigDecimal.ZERO),
                         // 未定价（payload 里 unit_price 为 null）必须**原样保留**（issue #4696，P1）：
                         // 折成 0 ⇒ 实例快照 0 元 ⇒ 报工即按 0 计件，且与「显式定价 0 元」不可区分。
@@ -664,7 +664,7 @@ public class ProductionService {
         for (ProcessingPositionOperation op : operations) {
             specs.add(new OpSpec(op.getPositionName(),
                     op.getOrderItemId(), op.getPositionKind(),
-                    op.getOperationName(), op.getGroupName(), op.getUnit(),
+                    op.getOperationName(), op.getGroupName(), ProductionOperationQueryService.displayUnit(op.getUnit()),
                     op.getQty(), op.getUnitPrice(), op.getFactor(), op.getQtySource(),
                     Boolean.TRUE.equals(op.getIsStartMarker())));
         }
@@ -2856,7 +2856,7 @@ public class ProductionService {
         view.put("position", ProductionOperationQueryService.displayPosition(
                 op.getOperationName(), op.getPositionKind()));
         view.put("group", op.getGroupName());
-        view.put("unit", op.getUnit());
+        view.put("unit", ProductionOperationQueryService.displayUnit(op.getUnit()));
         view.put("qty", nz(op.getQty()));
         view.put("qty_source", op.getQtySource());
         // 未定价（NULL）**不得**折成 0（issue #4696，P1）：折 0 ⇒ 界面显示「¥0.00」，
