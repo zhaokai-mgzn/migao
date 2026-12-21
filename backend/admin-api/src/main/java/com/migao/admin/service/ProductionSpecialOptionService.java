@@ -25,7 +25,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 特殊选项目录的配置面（V255，issue #10393）。
+ * 特殊选项目录的配置面（V257，issue #10393）。
  *
  * <p>目录真值源仍是 {@code production_special_options}（V252，#10206）——本类不造第二份目录，
  * 只把前端一直写死的「固定词表 + 余料带回/绑带专属唛」做成租户级配置：对客价、下单可选、
@@ -166,7 +166,7 @@ public class ProductionSpecialOptionService {
     }
 
     /**
-     * 开租补齐内置目录（幂等）。新租户由 {@code RegistrationService} 调用；历史租户由 V255 迁移补齐。
+     * 开租补齐内置目录（幂等）。新租户由 {@code RegistrationService} 调用；历史租户由 V257 迁移补齐。
      * 不覆盖已存在行的开关/单价（那是商家配置）。
      */
     public int ensureBuiltinCatalog(Long tenantId) {

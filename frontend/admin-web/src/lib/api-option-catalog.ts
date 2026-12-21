@@ -2,7 +2,7 @@ import request from './request'
 import type { ApiResponse } from '@/types'
 
 /**
- * 特殊选项配置接口（V255，issue #10393）。
+ * 特殊选项配置接口（V257，issue #10393）。
  *
  * 目录真值源 = 后端 `production_special_options`；本模块只声明请求，不藏业务口径。
  * 读面 `production:view`，写面 `processing:manage`（与「工序单价」域同码）。

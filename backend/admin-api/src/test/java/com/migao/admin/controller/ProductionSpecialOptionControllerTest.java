@@ -40,7 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 特殊选项配置端点（V255，issue #10393）：路径、信封、权限码与 body 透传。
+ * 特殊选项配置端点（V257，issue #10393）：路径、信封、权限码与 body 透传。
  */
 @DisplayName("特殊选项配置端点（#10393）")
 class ProductionSpecialOptionControllerTest {

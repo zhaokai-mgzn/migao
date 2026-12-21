@@ -107,7 +107,7 @@ public class RegistrationService {
     private final WarehouseSeedService warehouseSeedService;
 
     /**
-     * 特殊选项目录补齐（V255，issue #10393）：新租户也需要 17 个语义项（19 个 join key），
+     * 特殊选项目录补齐（V257，issue #10393）：新租户也需要 17 个语义项（19 个 join key），
      * 否则升级后置的「下单可选」过滤会把内置选项全部藏掉。字段注入：既有直接 new 的单测装配不动。
      */
     @Autowired(required = false)

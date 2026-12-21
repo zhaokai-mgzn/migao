@@ -102,7 +102,7 @@ public class ProductionController {
     /** 生命周期族的实现点（issue #8681，P2-1e 第六批）：门面 {@code shipWithLogistics} 转发已退休，本控制器直连实现点。 */
     private final OrderLifecycleService orderLifecycleService;
 
-    /** 特殊选项目录配置面（V255，issue #10393）：字段注入，既有 standalone 测试装配不动。 */
+    /** 特殊选项目录配置面（V257，issue #10393）：字段注入，既有 standalone 测试装配不动。 */
     @org.springframework.beans.factory.annotation.Autowired
     private ProductionSpecialOptionService productionSpecialOptionService;
 
@@ -1290,7 +1290,7 @@ public class ProductionController {
     }
 
     /**
-     * 特殊选项配置列表（V255，issue #10393）：按语义名合并布/纱派生族。
+     * 特殊选项配置列表（V257，issue #10393）：按语义名合并布/纱派生族。
      * GET /api/admin/production/special-options
      *
      * <p>每项：{@code key}（展示名）/ {@code names}（全部 join key）/ {@code customer_unit_price}
@@ -1305,7 +1305,7 @@ public class ProductionController {
     }
 
     /**
-     * 改特殊选项配置（部分更新，V255，issue #10393）
+     * 改特殊选项配置（部分更新，V257，issue #10393）
      * PUT /api/admin/production/special-options/{key}
      *
      * <p>{@code key} 是语义名（如「余料带回」），整组一起改。可写字段：

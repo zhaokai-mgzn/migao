@@ -84,7 +84,7 @@ CUSTOMER_PRICE_READ_ALLOWLIST = {
     # P2a（issue #10206）：特殊选项对客价从 route rules 拆到 production_special_options 的
     # sync / 投影读取点（配置面，不是计件；计件路径仍不读该列）。
     "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
-    # V255（issue #10393）：企业基础设置「特殊选项」配置面的读写（分组透出对客价 + 改价写回
+    # V257（issue #10393）：企业基础设置「特殊选项」配置面的读写（分组透出对客价 + 改价写回
     # 目录/路线规则；配置面，不是计件路径）。
     "backend/admin-api/src/main/java/com/migao/admin/service/ProductionSpecialOptionService.java",
     # 写面的单列更新语句（`updateCustomerUnitPrice`：set 该列 + 租户隔离条件）

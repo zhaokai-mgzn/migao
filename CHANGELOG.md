@@ -38,8 +38,8 @@
 
 - 企业基础设置新增「特殊选项」域：按语义名列出本企业特殊选项（余料带回、绑带合并布/纱派生键），可修改对客单价（空 = 未定价）、切换是否下单可选、切换是否打印专属水洗唛；改动即时保存。新增选项与适用工序仍走「工序单价」。
 - 下单页只显示「下单可选」的选项（存量订单已选但后来被隐藏的选项仍显示可取消）；水洗唛专属唛改用租户配置，默认仍是余料带回 / 绑带，订单详情、打印站与直连打印同一份配置；未读到配置时回落既有内置口径。
-- 后端 V255 扩列并给所有租户补齐内置 19 个 join key 目录，新租户开租同步补齐；新增 `GET /api/admin/production/special-options`（`production:view`）与 `PUT /api/admin/production/special-options/{key}`（`processing:manage`）。
-- 判据：`ProductionSpecialOptionServiceTest` / `ProductionSpecialOptionControllerTest` / `test_operation_condition_source_guard.py`；前端 `OptionCatalogPanel.catalog.test.tsx` / `OrderExtraOptions.catalog.test.tsx` / `wash-label-content.test.ts` / `TaskCardPrint.test.tsx` / `config-center-domains.test.ts` / `domain-write-surface.test.tsx` / `settings.test.tsx`。
+- 后端 V257 扩列并给所有租户补齐内置 19 个 join key 目录，新租户开租同步补齐；新增 `GET /api/admin/production/special-options`（`production:view`）与 `PUT /api/admin/production/special-options/{key}`（`processing:manage`）。
+- 判据：`ProductionSpecialOptionServiceTest` / `ProductionSpecialOptionControllerTest` / `test_operation_condition_source_guard.py`；前端 `OptionCatalogPanel.test.tsx` / `OrderExtraOptions.catalog.test.tsx` / `api-option-catalog.test.ts` / `option-catalog.test.ts` / `wash-label-content.test.ts` / `TaskCardPrint.test.tsx` / `config-center-domains.test.ts` / `domain-write-surface.test.tsx` / `settings.test.tsx`。
 
 ### 后台加工单 / 订单显示裁剪批次变更提示（2026-12-22，issue #10385）
 

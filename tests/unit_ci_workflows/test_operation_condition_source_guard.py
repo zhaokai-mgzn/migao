@@ -76,10 +76,10 @@ def test_v252_migration_and_schema_both_carry_condition_truth_tables():
     assert not re.search(r"\b(?:UPDATE|DELETE\s+FROM|ALTER\s+TABLE)\s+production_route_rules\b", stripped, re.I)
 
 
-def test_v255_special_option_management_columns_and_builtin_catalog_match_frontend():
-    """V255 / issue #10393：配置列、内置 19 项目录、默认专属水洗唛口径与开租补齐三源一致。"""
+def test_v257_special_option_management_columns_and_builtin_catalog_match_frontend():
+    """V257 / issue #10393：配置列、内置 19 项目录、默认专属水洗唛口径与开租补齐三源一致。"""
     migration = (REPO / "backend/admin-api/src/main/resources/db/migration"
-                 / "V255__manage_special_options.sql").read_text(encoding="utf-8")
+                 / "V257__manage_special_options.sql").read_text(encoding="utf-8")
     schema = (REPO / "backend/admin-api/src/main/resources/db/init/schema.sql").read_text(encoding="utf-8")
     service = (REPO / "backend/admin-api/src/main/java/com/migao/admin/service"
                / "ProductionSpecialOptionService.java").read_text(encoding="utf-8")
@@ -90,7 +90,7 @@ def test_v255_special_option_management_columns_and_builtin_catalog_match_fronte
                / "ProductionRouteConditionService.java").read_text(encoding="utf-8")
 
     for column in ("order_enabled", "wash_label_print"):
-        assert column in migration and column in schema, f"V255 与 schema.sql 都要有 {column}"
+        assert column in migration and column in schema, f"V257 与 schema.sql 都要有 {column}"
     assert "ensureBuiltinCatalog" in registration, "新租户开租必须补齐特殊选项目录"
     assert "ProductionSpecialOptionService.defaultWashLabelPrint(entry.getKey())" in routing, \
         "旧写面首次同步特殊选项时也要落默认专属水洗唛口径"
@@ -104,7 +104,7 @@ def test_v255_special_option_management_columns_and_builtin_catalog_match_fronte
     assert java_names == front_names, "Java 内置目录与前端 join key 词表必须逐字同序"
     assert len(java_names) == 19
     for name in java_names:
-        assert f"('{name}')" in migration, f"V255 缺少内置特殊选项「{name}」的历史租户补齐"
+        assert f"('{name}')" in migration, f"V257 缺少内置特殊选项「{name}」的历史租户补齐"
     for name in ("余料带回-布", "余料带回-纱", "布绑带", "纱绑带"):
         assert name in migration
     assert "wash_label_print = TRUE" in migration

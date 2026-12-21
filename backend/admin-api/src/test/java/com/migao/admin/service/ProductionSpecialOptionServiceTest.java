@@ -32,7 +32,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 特殊选项目录配置面（V255，issue #10393）：分组、开关、对客价写回规则、内置目录补齐。
+ * 特殊选项目录配置面（V257，issue #10393）：分组、开关、对客价写回规则、内置目录补齐。
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("特殊选项配置服务（#10393）")

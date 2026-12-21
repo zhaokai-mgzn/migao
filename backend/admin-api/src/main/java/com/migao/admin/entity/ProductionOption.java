@@ -38,10 +38,10 @@ public class ProductionOption {
 
     private Integer sortOrder;
 
-    /** 是否在下单页作为可选项（V255，issue #10393）；默认 true。 */
+    /** 是否在下单页作为可选项（V257，issue #10393）；默认 true。 */
     private Boolean orderEnabled;
 
-    /** 选中后是否每套额外打印一张专属水洗唛（V255，issue #10393）；默认 false（余料带回/绑带默认 true）。 */
+    /** 选中后是否每套额外打印一张专属水洗唛（V257，issue #10393）；默认 false（余料带回/绑带默认 true）。 */
     private Boolean washLabelPrint;
 
     private String source;
