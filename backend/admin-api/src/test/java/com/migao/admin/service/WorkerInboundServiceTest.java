@@ -670,6 +670,23 @@ class WorkerInboundServiceTest {
         }
 
         @Test
+        @DisplayName("工人端选择供应商档案 ⇒ 请求的 supplierId 落库，同时保留名称快照")
+        void chosenSupplierIdIsCarriedIntoTheInboundOrder() {
+            when(inboundOrderMapper.selectSupplierStatusInTenant(TENANT, "sup-1")).thenReturn("active");
+            WorkerInboundDraftRequest req = draftRequest("60.5");
+            req.setSupplierId("sup-1");
+            req.setSupplier("柯桥××布行");
+
+            service.createDraft(req, TENANT, WORKER_ID, null);
+
+            org.mockito.ArgumentCaptor<com.migao.admin.entity.InboundOrder> cap =
+                    org.mockito.ArgumentCaptor.forClass(com.migao.admin.entity.InboundOrder.class);
+            verify(inboundOrderMapper).insertIgnoreInboundNoConflict(cap.capture());
+            assertThat(cap.getValue().getSupplierId()).isEqualTo("sup-1");
+            assertThat(cap.getValue().getSupplier()).isEqualTo("柯桥××布行");
+        }
+
+        @Test
         @DisplayName("🔴 负数 / 0 / 超 1 位小数 ⇒ 400（#5063 判据：> 0 且最多 1 位小数），一行都不落库")
         void quantityAdmissionIsEnforcedWithCarrierStatus() {
             for (String bad : List.of("-1", "0", "2.755")) {

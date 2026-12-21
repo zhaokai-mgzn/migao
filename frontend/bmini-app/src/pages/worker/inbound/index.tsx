@@ -100,8 +100,10 @@ import {
   recognizeInbound,
   recordInboundLabelPrint,
   searchInboundSkus,
+  listInboundSuppliers,
   uploadInboundPhotoSmart,
   newInboundRequestId,
+  type WorkerInboundSupplierOption,
 } from '../../../services/workerInboundService'
 import '../../../styles/admin-surfaces.scss'
 import { useFontScale } from '../../../hooks/useFontScale'
@@ -160,6 +162,11 @@ export default function WorkerInboundPage() {
   const [rollLengthM, setRollLengthM] = useState('')
   const [dyeLot, setDyeLot] = useState('')
   const [supplier, setSupplier] = useState('')
+  const [supplierId, setSupplierId] = useState('')
+  const [supplierOptions, setSupplierOptions] = useState<WorkerInboundSupplierOption[]>([])
+  const [supplierLoading, setSupplierLoading] = useState(workerReady)
+  const [supplierLoadFailed, setSupplierLoadFailed] = useState(false)
+  const [supplierOpen, setSupplierOpen] = useState(false)
   const [supplierDocNo, setSupplierDocNo] = useState('')
   const [remark, setRemark] = useState('')
   const [confirmed, setConfirmed] = useState(false)
@@ -310,6 +317,29 @@ export default function WorkerInboundPage() {
   const suggestText = suggest.q === suggestQuery ? suggest.hint : ''
   const suggestTooShort = suggestQuery !== '' && !canSuggest(suggestQuery)
 
+  /** 供应商档案下拉（issue #10388）：先拉在用采购供应商，选中后提交档案 id + 名称快照。 */
+  const loadSuppliers = useCallback(async () => {
+    setSupplierLoading(true)
+    setSupplierLoadFailed(false)
+    const res = await listInboundSuppliers()
+    if (res.success) {
+      setSupplierOptions(res.data ?? [])
+    } else {
+      setSupplierLoadFailed(true)
+    }
+    setSupplierLoading(false)
+  }, [])
+
+  useEffect(() => {
+    if (workerReady) void loadSuppliers()
+  }, [workerReady, loadSuppliers])
+
+  const pickSupplier = useCallback((id: string, name: string) => {
+    setSupplierId(id)
+    setSupplier(name)
+    setSupplierOpen(false)
+  }, [])
+
   /**
    * 建单准入的**实时**结论（勾「我确认」/ 填卷长 / 选货号 三件事）。
    * 渲染在「提交过账」**正上方** ⇒ 缺什么当场看得见（issue #7822），不靠点完之后去页面顶部找横幅
@@ -362,6 +392,7 @@ export default function WorkerInboundPage() {
       rollLengthM: rollLengthM || null,
       dyeLot: dyeLot || null,
       supplier: supplier || null,
+      supplierId: supplierId || null,
       supplierDocNo: supplierDocNo || null,
       remark: remark || null,
     }
@@ -397,7 +428,7 @@ export default function WorkerInboundPage() {
     } finally {
       setSubmitting(false)
     }
-  }, [draftCheck, chosenSku, quantity, rollLengthM, prefill, dyeLot, supplier, supplierDocNo, remark])
+  }, [draftCheck, chosenSku, quantity, rollLengthM, prefill, dyeLot, supplier, supplierId, supplierDocNo, remark])
 
   const onPrint = useCallback(async () => {
     setError('')
@@ -481,6 +512,8 @@ export default function WorkerInboundPage() {
     setRollLengthM('')
     setDyeLot('')
     setSupplier('')
+    setSupplierId('')
+    setSupplierOpen(false)
     setSupplierDocNo('')
     setRemark('')
     setConfirmed(false)
@@ -652,13 +685,55 @@ export default function WorkerInboundPage() {
               value={dyeLot}
               onInput={(e: any) => setDyeLot(e?.detail?.value ?? '')}
             />
-            <Input
-              className='admin-input'
+            <View className='admin-card__label'>供应商（可空）</View>
+            <View
+              className='admin-input admin-supplier-select'
               data-testid='inbound-supplier'
-              placeholder='供应商（可空）'
-              value={supplier}
-              onInput={(e: any) => setSupplier(e?.detail?.value ?? '')}
-            />
+              onClick={() => setSupplierOpen((open) => !open)}
+            >
+              <Text className='admin-supplier-select__value'>{supplier || '选择供应商（可留空）'}</Text>
+              <Text className='admin-supplier-select__arrow'>{supplierOpen ? '▲' : '▼'}</Text>
+            </View>
+            {supplierOpen && (
+              <View className='admin-suggest admin-suggest--scroll' data-testid='inbound-supplier-options'>
+                <View
+                  className='admin-suggest__row'
+                  data-testid='inbound-supplier-option-none'
+                  onClick={() => pickSupplier('', '')}
+                >
+                  <Text>不填供应商</Text>
+                </View>
+                {supplierOptions.map((s) => (
+                  <View
+                    key={s.id}
+                    className='admin-suggest__row'
+                    data-testid={`inbound-supplier-option-${s.id}`}
+                    onClick={() => pickSupplier(s.id, s.name)}
+                  >
+                    <Text>{s.name}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+            {supplierLoading && (
+              <Text className='admin-card__note' data-testid='inbound-supplier-loading'>
+                供应商加载中…
+              </Text>
+            )}
+            {supplierLoadFailed && (
+              <Text
+                className='admin-card__note'
+                data-testid='inbound-supplier-error'
+                onClick={() => void loadSuppliers()}
+              >
+                供应商清单读取失败，点此重试（本次可先留空）
+              </Text>
+            )}
+            {!supplierLoading && !supplierLoadFailed && supplierOptions.length === 0 && (
+              <Text className='admin-card__note' data-testid='inbound-supplier-empty'>
+                还没有供应商档案，请商家在后台新增（本次可先留空）
+              </Text>
+            )}
             <Input
               className='admin-input'
               data-testid='inbound-docno'

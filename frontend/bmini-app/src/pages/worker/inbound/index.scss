@@ -55,6 +55,11 @@
   background: $bg-primary;
   overflow: hidden;
 
+  &--scroll {
+    max-height: 528px;
+    overflow-y: auto;
+  }
+
   &__row {
     display: flex;
     align-items: center;
@@ -69,6 +74,27 @@
     &:first-child {
       border-top: none;
     }
+  }
+}
+
+/* 供应商选择面（issue #10388）：点开从档案里选，不再让工人手打供应商名 */
+.admin-supplier-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  &__value {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__arrow {
+    flex-shrink: 0;
+    margin-left: 16px;
+    color: $text-secondary;
   }
 }
 
