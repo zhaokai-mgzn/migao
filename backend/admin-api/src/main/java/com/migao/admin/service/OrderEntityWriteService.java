@@ -93,6 +93,12 @@ public class OrderEntityWriteService {
     private final ApprovalService approvalService;
 
     /**
+     * 生命周期族（issue #10387）：内容编辑自动作废初始化态加工单后，需要把订单
+     * {@code producing → confirmed} 回退 —— 复用既有唯一状态流转实现点，不在此直写状态列。
+     */
+    private final OrderLifecycleService orderLifecycleService;
+
+    /**
      * 池化事件通知点（issue #5182 挂载点 ③-a）：{@code updateUrgency} 完成之后的一句 fail-soft 通知。
      *
      * <p>字段注入（不扩构造签名），理由同门面 / {@link OrderLifecycleService}：
@@ -143,34 +149,30 @@ public class OrderEntityWriteService {
     }
 
     /**
-     * **待付款订单内容编辑**（issue #5842；用户 2026-10-01 裁定「范围 = 全改」）。
+     * **订单内容编辑**（issue #5842 起；issue #10387 起放宽可编辑范围）。
      *
      * <p>可改三面：收货信息 / 商品明细（商品·数量·单价·宽高·售卖方式·卷数·卷长）/ 加工项；金额**一律服务端重算**。
      * issue #10283 起补齐订单级全字段：常用物流 / 加急 / 外发加工 / 要求到货日 / 订单备注
      * （三态口径与 {@code /urgency}、{@code installCommunity} 同源：未传 = 不改、空串 = 清空）。</p>
      *
-     * <h3>六道判据（缺一条都会静默出错）</h3>
-     * <ol>
-     *   <li><b>状态闸门</b>：只有 {@code pending} 可改，其余 **422** —— 判定走
-     *       {@link OrderStatusTransitions#assertContentEditable}（状态机唯一实现点）；</li>
-     *   <li><b>已有加工单 ⇒ 拒绝</b>：内容已固化进加工单快照，改订单会让快照漂移。
-     *       （发货侧还有第二道 —— {@link OrderShipGuard#hasProcessingDrift} —— 两处都留，
-     *       因为"编辑与生成不会同时发生"是一个**没有判据的时序假设**。）</li>
-     *   <li><b>金额重算</b>：{@code totalAmount} 由服务端按新明细 + 新加工项重算
-     *       （{@link #computeItemsTotal}），随后照建单同口径校验
-     *       「应收 − 优惠 ≈ 实收（容差 0.01）」；</li>
-     *   <li><b>库存前置校验按新明细重跑</b>（{@code validateStockSufficientForItems}，与确认支付同一套
-     *       SKU 匹配）：{@code pending} 单**尚未扣库存**（扣减发生在确认支付）⇒
-     *       <b>不回滚库存</b>，但必须保证「改完仍买得起」；</li>
-     *   <li><b>明细整体替换</b>：旧行软删（{@code @TableLogic}）+ 新行落库，落库走与建单**同一份**
-     *       {@link #persistOrderItems}；</li>
-     *   <li><b>审计留痕</b>：前后快照（{@link #contentSnapshot}）写 {@code audit_logs}
-     *       （{@code action=update_content} / {@code resourceType=order}）。</li>
-     * </ol>
+     * <h3>可编辑范围（issue #10387，用户 2026-12-22 裁定）</h3>
+     * <ul>
+     *   <li>没有活跃加工单 ⇒ 仅 {@code pending} 可改（既有口径）；</li>
+     *   <li>活跃加工单状态为 {@code generated}（初始化态）⇒ 订单在待付款 / 已确认 / 生产中 /
+     *       已打包时可改（已发货 / 已完成 / 已取消仍拒绝）；</li>
+     *   <li>活跃加工单已发加工/加工中/完成/出库完成 ⇒ 拒绝（内容已固化，须先作废加工单）。</li>
+     * </ul>
      *
-     * <p>⚠️ <b>不回滚库存这件事的前提**在本方法内被显式保证**</b>：状态闸门只放 {@code pending}，
-     * 而扣减只发生在 {@code pending → confirmed}（{@link OrderLifecycleService#confirmPayment}）⇒ 走到这里时该单一定没扣过。
-     * 若将来放宽可编辑状态，回滚/重算库存必须同批补上（本注释就是那件事的坐标）。</p>
+     * <h3>副作用</h3>
+     * <ol>
+     *   <li><b>初始化态加工单自动作废</b>：内容改了，旧快照不再成立 ⇒ 同批 CAS 置
+     *       {@code generated → cancelled}、回补批次库存，原为 {@code producing} 的订单回退到
+     *       {@code confirmed}；商家按新内容重新生成/派单（不留下漂移快照）。</li>
+     *   <li><b>库存/销量（已确认及之后）</b>：这些状态已扣过库存 ⇒ 改明细先按旧明细回补、
+     *       再按新明细校验并重新扣减（与确认付款同一套 {@code OrderStockService} 口径）；
+     *       {@code pending} 未扣库存 ⇒ 只做前置校验（既有行为）。</li>
+     *   <li><b>金额重算 / 明细整体替换 / 审计留痕</b>：与改前逐字相同。</li>
+     * </ol>
      */
     @Transactional(rollbackFor = Exception.class)
     public OrderDetailResponse updatePendingOrderContent(String id, OrderContentUpdateRequest request,
@@ -181,15 +183,21 @@ public class OrderEntityWriteService {
         }
         assertNotVoided(order);
         Long tenantId = order.getTenantId();
-        // ① 状态闸门（唯一实现点 = OrderStatusTransitions；其余状态一律 422 + 中文文案）
-        OrderStatusTransitions.assertContentEditable(order.getStatus());
-        // ② 已生成活跃加工单 ⇒ 内容已固化进快照，拒绝（发货侧另有漂移守卫兜底）
+        String previousStatus = order.getStatus();
+        // ① 活跃加工单门禁：非初始化态 ⇒ 内容已固化进快照，拒绝（发货侧另有漂移守卫兜底）
         ProcessingOrder active = processingOrderMapper.selectActiveByOrderId(order.getId(), tenantId);
-        if (active != null) {
+        if (active != null && !ProcessingOrderService.STATUS_GENERATED.equals(active.getStatus())) {
             throw BusinessException.validationError(String.format(
                     "订单已生成加工单（%s），内容不能再修改；如需改内容请先作废该加工单",
                     active.getProcessingOrderNo()));
         }
+        // ② 订单状态闸门（唯一实现点 = OrderStatusTransitions；待付款，或加工单仍是初始化态）
+        OrderStatusTransitions.assertContentEditable(previousStatus,
+                active == null ? null : active.getStatus());
+        // 已确认/生产中/已打包已扣过库存与销量 ⇒ 保存时对称回补 + 重扣；待付款未扣过 ⇒ 只校验
+        boolean stockApplied = OrderStatusTransitions.CONFIRMED.equals(previousStatus)
+                || OrderStatusTransitions.PRODUCING.equals(previousStatus)
+                || OrderStatusTransitions.PACKED.equals(previousStatus);
 
         // ③ 新明细：服务端闸门 → 加工费取价 → 总额重算（**不信客户端任何金额**）
         List<OrderCreateRequest.OrderItemRequest> items = toCreateItems(request.getItems());
@@ -221,8 +229,11 @@ public class OrderEntityWriteService {
                     totalAmount, discountAmount, expected, actualAmount));
         }
 
-        // ⑤ 前置库存校验**按新明细重跑**（与建单/确认支付共用 validateStockSufficientForItems）。
-        //    `pending` 未扣库存 ⇒ 无需回滚，但"改完还买得起"必须现在成立。
+        // ⑤ 库存：已扣过的先按旧明细回补（供新明细校验拿到完整余量），再按新明细校验；
+        //    pending 未扣过 ⇒ 只校验"改完还买得起"（既有行为）。
+        if (stockApplied) {
+            orderSharedParts.restoreStockAndDecreaseSales(order.getId());
+        }
         orderSharedParts.validateStockSufficientForItems(draftItems(items), "修改订单");
 
         // ⑥ 审计留痕：改动前快照（下一行起 order 对象就被就地改写了）
@@ -244,6 +255,11 @@ public class OrderEntityWriteService {
         OrderPaymentMethod.Value paymentMethod = request.getPaymentMethod() == null
                 ? null
                 : OrderPaymentMethod.normalize(request.getPaymentMethod(), request.getPaymentMethodRemark());
+        // 初始化态加工单（issue #10387）：订单内容一旦改了，旧快照不再成立 ⇒ 自动作废并回补批次库存；
+        // 原为生产中的订单回退到已确认，由商家按新内容重新生成/派单（不留下漂移快照）。
+        if (active != null) {
+            cancelInitialProcessingOrderForContentEdit(active, order, tenantId, previousStatus, orderSharedParts);
+        }
         LambdaUpdateWrapper<Order> orderUpdate = new LambdaUpdateWrapper<Order>()
                 .eq(Order::getId, order.getId())
                 .set(Order::getCustomerName, request.getCustomerName())
@@ -290,12 +306,46 @@ public class OrderEntityWriteService {
         // 与 discountAmount / actualAmount 的「未传 = 不改、不猜、不清零」同一口径
         // （明细被**整体替换** ⇒ 不沿用就会在「只想改收货地址」时静默抹掉安装小区）。
         orderSharedParts.persistOrderItems(order, items, itemFees, tenantId, null, installCommunity);
+        // ⑨ 已扣过库存/销量的订单：按新明细重新扣减（与确认付款同一套口径；回补已在 ⑤ 完成）
+        if (stockApplied) {
+            orderSharedParts.deductStockAndIncreaseSales(order.getId());
+        }
 
         recordContentEditAudit(order, before,
                 contentSnapshot(orderMapper.selectById(order.getId()), loadOrderItems(order.getId(), tenantId)));
         log.info("订单内容已修改: id={}, orderNo={}, totalAmount={}, 明细 {} 行",
                 order.getId(), order.getOrderNo(), totalAmount, items.size());
         return orderQueryService.getOrderById(order.getId());
+    }
+
+    /**
+     * 订单内容编辑时自动作废初始化态加工单（issue #10387）。
+     *
+     * <p>只做三件事，且顺序即安全顺序：① CAS {@code generated → cancelled}（并发推进 ⇒ 409、
+     * 本事务回滚）；② 回补派单扣减过的批次库存（同一实现点）；③ 订单原为 {@code producing}
+     * 时回退到 {@code confirmed}（复用生命周期族唯一状态流转）。</p>
+     */
+    private void cancelInitialProcessingOrderForContentEdit(ProcessingOrder active, Order order, Long tenantId,
+                                                            String previousStatus,
+                                                            OrderSharedParts orderSharedParts) {
+        OffsetDateTime now = OffsetDateTime.now();
+        int poRows = processingOrderMapper.markStatusIfFrom(active.getId(), tenantId,
+                ProcessingOrderService.STATUS_GENERATED, OrderStatusTransitions.CANCELLED,
+                null, null, null, null, null, now, "订单内容修改，原加工单自动作废", now);
+        if (poRows == 0) {
+            ProcessingOrder fresh = processingOrderMapper.selectById(active.getId());
+            throw BusinessException.conflict(String.format(
+                            "加工单（%s）状态刚被其他操作推进（当前：%s），订单内容未修改，请刷新后重试",
+                            active.getProcessingOrderNo(),
+                            fresh != null ? fresh.getStatus() : active.getStatus()),
+                    "请刷新订单详情后重试");
+        }
+        orderSharedParts.batchStock().reverse(tenantId, active.getProcessingOrderNo(),
+                order.getOrderNo(), "订单内容修改，原加工单自动作废，回补批次库存");
+        if (OrderStatusTransitions.PRODUCING.equals(previousStatus)) {
+            orderLifecycleService.revertProducingToConfirmed(order.getId(),
+                    "订单内容修改，原加工单自动作废");
+        }
     }
 
     /**

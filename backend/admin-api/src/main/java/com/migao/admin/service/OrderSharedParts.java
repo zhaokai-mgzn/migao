@@ -634,6 +634,19 @@ public class OrderSharedParts {
     }
 
     /**
+     * 内容编辑（issue #10387）：已扣过库存/销量的订单按旧明细回补，保存新明细后再扣回。
+     * 唯一实现点仍是 {@link OrderStockService}，本处只做转发（与上面的库存校验同口径）。
+     */
+    void restoreStockAndDecreaseSales(String orderId) {
+        orderStockService.restoreStockAndDecreaseSales(orderId);
+    }
+
+    /** 内容编辑（issue #10387）：按新明细扣减库存/增加销量（同确认付款口径）。 */
+    void deductStockAndIncreaseSales(String orderId) {
+        orderStockService.deductStockAndIncreaseSales(orderId);
+    }
+
+    /**
      * validateStockSufficientForItems（issue #8191，P2-1c）：实现点已搬到 {@link StockService}，本方法只留门面委托。
      */
     void validateStockSufficientForItems(List<OrderItem> items, String actionLabel) {

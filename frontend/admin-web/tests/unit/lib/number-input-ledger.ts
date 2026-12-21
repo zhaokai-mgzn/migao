@@ -48,9 +48,6 @@ export interface MigratedField {
 export const MIGRATED_FIELDS: readonly MigratedField[] = [
   // ── 涉钱面
   { file: 'frontend/admin-web/src/components/orders/RefundOrderModal.tsx', anchor: 'data-testid="refund-amount"', field: '退款金额', kind: 'money' },
-  { file: 'frontend/admin-web/src/components/orders/EditOrderContentModal.tsx', anchor: 'edit-line-price-', field: '明细单价', kind: 'money' },
-  { file: 'frontend/admin-web/src/components/orders/EditOrderContentModal.tsx', anchor: 'data-testid="edit-discount"', field: '优惠金额', kind: 'money' },
-  { file: 'frontend/admin-web/src/components/orders/EditOrderContentModal.tsx', anchor: 'data-testid="edit-actual"', field: '实收款', kind: 'money' },
   { file: 'frontend/admin-web/src/app/(dashboard)/finance/page.tsx', anchor: 'data-testid="finance-form-amount"', field: '财务登记金额', kind: 'money' },
   { file: 'frontend/admin-web/src/app/(dashboard)/purchase-orders/page.tsx', anchor: 'purchase-form-price-', field: '采购单价', kind: 'money' },
   { file: 'frontend/admin-web/src/app/(dashboard)/inbound-orders/new/page.tsx', anchor: '单价`}', field: '入库单价', kind: 'money' },
@@ -64,7 +61,6 @@ export const MIGRATED_FIELDS: readonly MigratedField[] = [
   { file: 'frontend/admin-web/src/app/(dashboard)/inbound-orders/new/page.tsx', anchor: '入库米数（米）`}', field: '入库米数（米）', kind: 'quantity' },
   { file: 'frontend/admin-web/src/app/(dashboard)/inbound-orders/new/page.tsx', anchor: '卷数`}', field: '入库卷数（整数）', kind: 'quantity' },
   { file: 'frontend/admin-web/src/app/(dashboard)/outbound-orders/page.tsx', anchor: 'placeholder="如 12.5"', field: '出库数量（米）', kind: 'quantity' },
-  { file: 'frontend/admin-web/src/components/orders/EditOrderContentModal.tsx', anchor: 'edit-line-quantity-', field: '明细数量（整数）', kind: 'quantity' },
   { file: 'frontend/admin-web/src/components/stock/WarehouseLocationPanel.tsx', anchor: 'data-testid="warehouse-capacity-input"', field: '每仓容量（件）', kind: 'quantity' },
   { file: 'frontend/admin-web/src/components/stock/WarehouseLocationPanel.tsx', anchor: 'data-testid="warehouse-batch-capacity"', field: '批量每仓容量（件）', kind: 'quantity' },
   { file: 'frontend/admin-web/src/components/products/BatchStocktakeForm.tsx', anchor: '实盘米数`}', field: '实盘米数（0.1 米刻度）', kind: 'quantity' },

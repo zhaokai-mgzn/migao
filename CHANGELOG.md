@@ -21,6 +21,13 @@
 - 发货守卫提示与待办说明同步从「裁剪与打包报工」改为「裁剪报工」（行为不放宽：仍须作业单 completed 才能发货）。
 - 判据：Java `ProductionRouteParityTest` / `ProductionSeedTemplateServiceTest` / `ProductionTodoServiceTest`；Python `test_fabric_route.py` / `test_route_model_v2.py` / `test_routing.py`；CI `test_fabric_route_seed.py` / `test_public_ops_v88_migration.py` / `test_production_catalog_seed.py`。
 
+### 修改订单改为复用「新增订单」页面；关联加工单仍是初始化态时允许改全部字段（2026-12-22，issue #10387）
+
+- 订单详情「修改订单」不再弹框：跳转到 `/orders/[id]/edit`，直接复用新增订单页的同一套表单（收货信息、安装小区、商品明细、加工项、特殊选项、加工费组合本单改价、优惠/实收、物流、加急/外发/到货日、备注）；`EditOrderContentModal` 等弹框组件与测试整体删除。
+- 可编辑范围：待付款订单保持可改；只要订单关联的活跃加工单仍是初始化态（已生成 `generated`），订单在待付款 / 已确认 / 生产中 / 已打包时都可修改全部字段；加工单已发加工/加工中/完成或订单已发货/已完成/已取消仍拒绝。
+- 修改带初始化态加工单的订单并保存时，原加工单自动作废并回补其派工批次库存（原为生产中的订单回退到已确认），需按新内容重新生成/派单；已确认及之后订单修改明细时，商品库存/销量按旧明细回补后按新明细重新扣减；金额仍由服务端重算。
+- 判据：`OrderContentEditTest`（状态闸门 / 自动作废加工单 / 库存回补重扣）；前端 `orders-new-edit.test.tsx` / `order-edit-page.test.tsx` / `order-detail.test.tsx` / `order-edit-prefill.test.ts`。
+
 ### 后台加工单 / 订单显示裁剪批次变更提示（2026-12-22，issue #10385）
 
 - 工人扫码确认的实际裁剪批次与派工指定批次不一致时，加工单生产明细页页头与订单详情「作业单」块显示提示：「裁剪批次已变更：分配批次 X → 实际裁剪批次 Y」（含工序与报工人）；两批一致不显示。

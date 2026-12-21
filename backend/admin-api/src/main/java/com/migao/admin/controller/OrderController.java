@@ -189,15 +189,17 @@ public class OrderController {
     }
 
     /**
-     * **修改待付款订单内容**（issue #5842；用户 2026-10-01 裁定「买家未付款的订单要允许修改」）。
+     * **修改订单内容**（issue #5842 起；issue #10387 起放宽到「关联加工单仍是初始化态」也可改）。
      *
      * <pre>PUT /api/admin/orders/{id}/content</pre>
      *
-     * <p>改三面：收货信息（姓名/电话/地址）+ 商品明细（商品/数量/单价/宽高）+ 加工项；
-     * 金额**服务端重算**（请求体里根本没有小计/总额字段 —— 见 {@link OrderContentUpdateRequest}）。</p>
+     * <p>改三面：收货信息（姓名/电话/地址）+ 商品明细（商品/数量/单价/宽高）+ 加工项 +
+     * 订单级字段（物流 / 加急 / 外发 / 到货日 / 备注 / 安装小区）；金额**服务端重算**
+     * （请求体里根本没有小计/总额字段 —— 见 {@link OrderContentUpdateRequest}）。</p>
      *
-     * <p>🔴 <b>只有 {@code pending}（待付款）可改，其余状态 422 + 中文文案</b>
-     * （判定 = {@code OrderStatusTransitions.assertContentEditable}，状态机唯一实现点）。
+     * <p>🔴 <b>待付款可改；活跃加工单为 {@code generated}（初始化态）且订单未到已发货/已完成/已取消
+     * 时也可改</b>，其余 422 + 中文文案（判定 = {@code OrderStatusTransitions.assertContentEditable}，
+     * 状态机唯一实现点）。初始化态加工单会在改单同事务自动作废并回补批次库存。
      * 权限码复用既有写码 {@code order:update}（与 status / payment / cancel / remark 同码，
      * 不新造权限）；{@code order:create} 是**建单**粒度，改单属于"改"。</p>
      */

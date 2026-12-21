@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// case_ids: PG-001, PG-005, PG-019, PG-090, PG-092, UI-019, UI-030, UI-094, PR-065, UI-115, UI-149, UI-188
+// case_ids: PG-001, PG-005, PG-019, PG-090, PG-092, UI-019, UI-030, UI-094, PR-065, UI-115, UI-149, UI-188, OR-080
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -939,6 +939,16 @@ describe('ProcessingOrderBlock 只读（issue #7634）', () => {
     await userEvent.click(await screen.findByTestId('po-go-production'))
     expect(routerPush).toHaveBeenCalledWith('/processing-orders/JG-20260912-0001/production')
     expectNoWriteActions()
+  })
+
+  it('原初始化态作业单因改单被自动作废 ⇒ 订单仍可派单时重新给出「去批量派单」入口（issue #10387）', async () => {
+    mockedDetail.mockResolvedValueOnce({
+      data: { data: { ...poIssued, status: 'cancelled', cancelledReason: '订单内容修改，原加工单自动作废' } },
+    })
+    render(<ProcessingOrderBlock orderId="order-001" orderStatus="confirmed" workOrderKind="processing" />)
+    await userEvent.click(await screen.findByTestId('po-go-pool'))
+    expect(routerPush).toHaveBeenCalledWith('/production/pool')
+    expect(await screen.findByText(/原加工单自动作废/)).toBeInTheDocument()
   })
 
   it('🔴 待付款单也走批量派单：直派生成入口已收走（#7626 的入口不再出现在订单页）', async () => {

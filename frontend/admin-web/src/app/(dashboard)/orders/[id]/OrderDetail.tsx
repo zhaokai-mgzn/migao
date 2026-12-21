@@ -21,7 +21,8 @@ import { Button, Loading, Modal, PageHeader, StatusBadge } from '@/components/ui
 import ListLoadError from '@/components/common/ListLoadError'
 // 订单状态 chip 的单一真值（issue #8838：可操作区域卡头显示当前状态，与列表页同一口径）
 import { chipToneClasses, orderStatusChipFor } from '@/lib/status-chip'
-import { OrderProgressSteps, CloseOrderModal, VoidOrderModal, LogisticsForm, RefundOrderModal, ProcessingOrderBlock, QuotationDoc, SalesDoc, ProcessingDoc, OrderUrgencyPanel, EditOrderContentModal, PrintDocPreview } from '@/components/orders'
+import { OrderProgressSteps, CloseOrderModal, VoidOrderModal, LogisticsForm, RefundOrderModal, ProcessingOrderBlock, QuotationDoc, SalesDoc, ProcessingDoc, OrderUrgencyPanel, PrintDocPreview } from '@/components/orders'
+import { canEditOrderContent } from '@/lib/order-edit-access'
 import { PRINT_TARGET_SPECS, printTargetTitle, usePrintBatch, usePrintDoc, type PrintTarget } from '@/lib/print-doc'
 import type { PrintMediaId } from '@/lib/print-media'
 import { SALES_PRINT_MEDIA_CHOICES, readSalesPrintMedia, saveSalesPrintMedia } from '@/lib/sales-print-media'
@@ -217,12 +218,6 @@ export default function OrderDetailPage() {
   const [confirmReceiveOpen, setConfirmReceiveOpen] = useState(false)
   const [receiveSubmitting, setReceiveSubmitting] = useState(false)
   const [showEditLogistics, setShowEditLogistics] = useState(false)
-
-  /**
-   * 修改订单内容（issue #5842）：**仅「待付款」**显示入口（与后端
-   * `OrderStatusTransitions.assertContentEditable` 同一口径 —— 只有 pending 可改，其余 422）。
-   */
-  const [editContentOpen, setEditContentOpen] = useState(false)
 
   // 退款
   const [refundModalOpen, setRefundModalOpen] = useState(false)
@@ -811,7 +806,7 @@ export default function OrderDetailPage() {
         canVoidOrder={canVoidOrder}
         onVoid={() => setVoidModalOpen(true)}
         onClose={() => setCloseModalOpen(true)}
-        onEditContent={() => setEditContentOpen(true)}
+        onEditContent={() => router.push(`/orders/${order.id}/edit`)}
         onShip={() => router.push(`/orders/${order.id}/ship`)}
         onConfirmPayment={() => {
           const payment = order as Order & OrderPaymentMethodFields
@@ -1120,19 +1115,6 @@ export default function OrderDetailPage() {
         </SectionCard>
       )}
 
-      {/* 修改订单内容（issue #5842）：仅「待付款」显示入口（后端也只有 pending 可改） */}
-      {editContentOpen && order && (
-        <EditOrderContentModal
-          open={editContentOpen}
-          order={order}
-          onClose={() => setEditContentOpen(false)}
-          onSaved={() => {
-            setEditContentOpen(false)
-            loadOrder()
-          }}
-        />
-      )}
-
       {/* 订单作废弹窗（issue #10182，管理员专用） */}
       <VoidOrderModal
         open={voidModalOpen}
@@ -1296,7 +1278,7 @@ interface OperationSectionProps {
   canVoidOrder: boolean
   onVoid: () => void
   onClose: () => void
-  /** 修改订单内容（issue #5842）—— **只在「待付款」分支渲染入口**（见本组件的 pending 段） */
+  /** 修改订单内容（issue #5842）：跳转到 /orders/{id}/edit（issue #10387 起复用建单页） */
   onEditContent: () => void
   onShip: () => void
   onConfirmPayment: () => void
@@ -1395,23 +1377,22 @@ function OperationSection({
 
   const secondaryActions = (
     <>
+      {/* 修改订单（issue #5842 / #10387）：待付款，或关联加工单仍是初始化态（已生成）时可改。
+          入口跳转到 /orders/{id}/edit —— 与新增订单共用同一套表单，不再弹框。 */}
+      {canEditOrderContent(order, processingOrder) && (
+        <Button
+          variant="secondary"
+          data-testid="edit-order-content"
+          onClick={onEditContent}
+          className="w-full gap-1.5"
+        >
+          修改订单
+        </Button>
+      )}
       {status === 'pending_payment' && (
-        <>
-          {/* 修改订单（issue #5842）：买家未付款（待付款）时的内容编辑入口 ——
-              收货信息 / 商品明细 / 加工项；金额保存时由服务端重算。
-              只在 pending_payment 分支出现：其余状态后端一律 422，界面不给死路。 */}
-          <Button
-            variant="secondary"
-            data-testid="edit-order-content"
-            onClick={onEditContent}
-            className="w-full gap-1.5"
-          >
-            修改订单
-          </Button>
-          <Button variant="secondary" onClick={onClose} className="w-full gap-1.5">
-            关闭订单
-          </Button>
-        </>
+        <Button variant="secondary" onClick={onClose} className="w-full gap-1.5">
+          关闭订单
+        </Button>
       )}
       {(status === 'pending_shipment' || status === 'shipped' || status === 'completed') && !refunded && (
         <Button variant="secondary" onClick={onRefund} className="w-full">

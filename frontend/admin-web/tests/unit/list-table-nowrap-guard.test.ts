@@ -99,9 +99,8 @@ const TABLE_BASELINE = 17
  */
 const FROZEN_PILLS: string[] = [
   'src/app/(dashboard)/after-sales/page.tsx::className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-100"',
-  'src/components/orders/EditOrderContentModal.tsx::\'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs cursor-pointer\',',
 ]
-const PILL_BASELINE = 2
+const PILL_BASELINE = 1
 
 const stripTags = (s: string): string =>
   s

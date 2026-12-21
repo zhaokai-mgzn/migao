@@ -290,6 +290,23 @@ export interface OrderLineItem {
   doorWidthPlan?: DoorWidthPlanResult | null
   /** 规则失败原因（行内显式提示；**不回落任何本地规则**） */
   doorWidthPlanError?: string | null
+  /**
+   * **修改订单回填**（issue #10387）：原订单行的 `sellingMethod` 列（散剪 / 整卷偏好）。
+   * 下单页本就没有该录入面，但改单保存必须原样保留（不传 = 服务端会清掉旧值）。
+   */
+  sellingMethod?: string
+  /**
+   * **修改订单回填**（issue #10387）：原订单行 `processing_info` 原文。
+   * 保存时由 `mergeProcessingInfoForEdit` 合并回表单不认识的键（不丢历史单的扩展字段）。
+   */
+  persistedProcessingInfo?: Record<string, unknown>
+  /**
+   * **修改订单回填**（issue #10387）：原单选中、但当前加工项目录里已不存在的加工项。
+   * 目录到达时与目录合并，避免保存时把已停用/删除的项静默丢掉。
+   */
+  extraProcessingItems?: ProcessingItem[]
+  /** 修改订单回填：原订单行的商品名快照（保存时优先于当前商品名，避免改地址顺手改名） */
+  persistedProductName?: string
 }
 
 /**

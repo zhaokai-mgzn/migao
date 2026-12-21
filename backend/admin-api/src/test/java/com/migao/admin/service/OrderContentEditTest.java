@@ -1,4 +1,4 @@
-// case_ids: OR-055, OR-079
+// case_ids: OR-055, OR-079, OR-080
 
 package com.migao.admin.service;
 
@@ -350,18 +350,63 @@ class OrderContentEditTest {
     // ──────────────────────────── 判据 ②：已有加工单 ────────────────────────────
 
     @Test
-    @DisplayName("② 已生成活跃加工单 ⇒ 422（内容已固化进快照，改订单会造成漂移）")
+    @DisplayName("② 活跃加工单已发加工/加工中 ⇒ 422（内容已固化进快照，改订单会造成漂移）")
     void editRejectedWhenProcessingOrderExists() {
         when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
         when(processingOrderMapper.selectActiveByOrderId(ORDER_ID, TENANT)).thenReturn(
                 ProcessingOrder.builder().id("po-1").orderId(ORDER_ID).tenantId(TENANT)
-                        .processingOrderNo("JG-20261001-0001").status("generated").build());
+                        .processingOrderNo("JG-20261001-0001").status("issued").build());
 
         assertThatThrownBy(() -> orderEntityWriteService.updatePendingOrderContent(ORDER_ID, request("3", "50", "150"), orderService.sharedParts()))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("已生成加工单")
                 .hasMessageContaining("JG-20261001-0001");
         verify(orderMapper, never()).updateById(any(Order.class));
+        verify(orderMapper, never()).update(isNull(), any());
+    }
+
+    @Test
+    @DisplayName("② 关联加工单仍是初始化态（generated）⇒ 允许改单；自动作废加工单并回补批次库存（issue #10387）")
+    void generatedProcessingOrderAllowsEditAndIsAutoCancelled() {
+        order.setStatus("confirmed");
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        when(processingOrderMapper.selectActiveByOrderId(ORDER_ID, TENANT)).thenReturn(
+                ProcessingOrder.builder().id("po-1").orderId(ORDER_ID).tenantId(TENANT)
+                        .processingOrderNo("JG-20261001-0001").status("generated").build());
+        when(processingOrderMapper.markStatusIfFrom(any(), any(), eq("generated"), eq("cancelled"),
+                any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
+        givenOrderItems(oldItem);
+        // 旧/新明细都不声明 SKU 身份 ⇒ 只走商品级销量，不引入 SKU 扣减桩
+        OrderContentUpdateRequest req = request("3", "50", "150");
+        req.getItems().get(0).setProcessingInfo(null);
+        when(orderMapper.update(isNull(), any())).thenReturn(1);
+
+        OrderDetailResponse detail = orderEntityWriteService.updatePendingOrderContent(
+                ORDER_ID, req, orderService.sharedParts());
+
+        assertThat(detail).isNotNull();
+        verify(processingOrderMapper).markStatusIfFrom(any(), any(), eq("generated"), eq("cancelled"),
+                any(), any(), any(), any(), any(), any(), any(), any());
+        verify(stockBatchConsumptionService).reverse(
+                eq(TENANT), eq("JG-20261001-0001"), eq("ORD-20261001-0001"), anyString());
+        // 已确认订单已扣过库存/销量 ⇒ 先回补旧明细、再按新明细重扣
+        verify(productMapper).decreaseSales(eq("prod-1"), any(), any());
+        verify(productMapper).increaseSales(eq("prod-1"), any(), any());
+    }
+
+    @Test
+    @DisplayName("② 关联加工单仍是初始化态，但订单已发货 ⇒ 仍 422（已发货及之后不可改，issue #10387）")
+    void generatedProcessingOrderDoesNotAllowEditAfterShip() {
+        order.setStatus("shipped");
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        when(processingOrderMapper.selectActiveByOrderId(ORDER_ID, TENANT)).thenReturn(
+                ProcessingOrder.builder().id("po-1").orderId(ORDER_ID).tenantId(TENANT)
+                        .processingOrderNo("JG-20261001-0001").status("generated").build());
+
+        assertThatThrownBy(() -> orderEntityWriteService.updatePendingOrderContent(
+                ORDER_ID, request("3", "50", "150"), orderService.sharedParts()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("已发货及之后");
         verify(orderMapper, never()).update(isNull(), any());
     }
 
