@@ -146,6 +146,11 @@ public class OrderLifecycleService {
         orderFeeSupport.recordFinanceTransaction(order, amount, type, remark);
     }
 
+    /** 退款登记走专用入口（issue #10367）：沿用订单收款方式，不改冻结的 recordFinanceTransaction 方法体。 */
+    private void recordRefundFinanceTransaction(Order order, BigDecimal amount, String type, String remark) {
+        orderFeeSupport.recordRefundFinanceTransaction(order, amount, type, remark);
+    }
+
 
     /**
      * <b>测试探针</b>（issue #6955，生产恒为 {@code 0}）：在 {@link #cancelOrder} 的「读判加工单为
@@ -464,7 +469,7 @@ public class OrderLifecycleService {
             BigDecimal remainingRefund = effectiveActualAmount(order).subtract(
                     order.getRefundAmount() != null ? order.getRefundAmount() : BigDecimal.ZERO);
             if (remainingRefund.compareTo(BigDecimal.ZERO) > 0) {
-                recordFinanceTransaction(order, remainingRefund, "refund", "订单取消退款");
+                recordRefundFinanceTransaction(order, remainingRefund, "refund", "订单取消退款");
             }
         }
         log.info("取消订单成功: id={}, reason={}", id, closeReason);
@@ -549,7 +554,7 @@ public class OrderLifecycleService {
         order.setRefundAt(refundAt);
 
         // 登记资金流水（退款，金额=本次实际退款额）——失败不影响订单主流程
-        recordFinanceTransaction(order, applied, "refund", "订单退款: " + reason);
+        recordRefundFinanceTransaction(order, applied, "refund", "订单退款: " + reason);
         log.info("退款成功: id={}, previousStatus={}, refundAmount={}, refundReason={}",
                 id, previousStatus, applied, refundReason);
     }

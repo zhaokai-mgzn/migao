@@ -93,12 +93,24 @@ class OrderFeeSupportTest {
                 .totalAmount(new BigDecimal("754.00")).actualAmount(new BigDecimal("754.00"))
                 .paymentMethod("bank_transfer").build();
 
-        feeSupport.recordFinanceTransaction(refunded, new BigDecimal("754.00"), "refund", "订单退款: 质量问题");
+        feeSupport.recordRefundFinanceTransaction(refunded, new BigDecimal("754.00"), "refund", "订单退款: 质量问题");
 
         ArgumentCaptor<FinanceTransaction> captor = ArgumentCaptor.forClass(FinanceTransaction.class);
         verify(financeTransactionMapper).insert(captor.capture());
         assertThat(captor.getValue().getType()).isEqualTo("refund");
         assertThat(captor.getValue().getPaymentMethod()).isEqualTo("bank_transfer");
+    }
+
+    @Test
+    @DisplayName("退款专用入口同样遵守空订单 / 非正金额早退（issue #10367）")
+    void refundEntrypointSkipsInvalidInputs() {
+        feeSupport.recordRefundFinanceTransaction(null, new BigDecimal("1.00"), "refund", "空订单");
+        feeSupport.recordRefundFinanceTransaction(order(new BigDecimal("100.00"), new BigDecimal("88.00")),
+                BigDecimal.ZERO, "refund", "零金额");
+        feeSupport.recordRefundFinanceTransaction(order(new BigDecimal("100.00"), new BigDecimal("88.00")),
+                new BigDecimal("-1.00"), "refund", "负数");
+
+        verify(financeTransactionMapper, never()).insert(any(FinanceTransaction.class));
     }
 
     @Test
