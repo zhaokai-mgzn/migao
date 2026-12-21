@@ -245,10 +245,7 @@ export default function NewInboundOrderPage() {
     }
   }
 
-  /**
-   * 旧请求只有 `supplier` 文本；现在选择档案时必须同时带 `supplierId` 与名称快照 ——
-   * 前者用于应收/对账聚合，后者用于列表与历史留痕（档案改名不回溯历史单）。
-   */
+  // 选择档案时同时带 supplierId（对账聚合）与名称快照（列表/历史留痕；档案改名不回溯）。
   const setSupplierChoice = (supplierId: string, supplier: string) =>
     setForm((prev) => ({ ...prev, supplierId, supplier }))
 
@@ -358,7 +355,7 @@ export default function NewInboundOrderPage() {
     // 源码守卫 `tests/unit/lib/snowflake-id-not-number.test.ts` 会当场判红）
     const chosenWarehouse = warehouses.find((w) => String(w.id) === form.warehouseId)
     try {
-      await inboundOrderApi.create({
+      const payload = {
         supplier: form.supplier || null,
         supplierId: form.supplierId || null,
         supplierDocNo: form.supplierDocNo || null,
@@ -382,7 +379,8 @@ export default function NewInboundOrderPage() {
           // —— 换算的唯一权威在服务端，本页只是把商家填的卷数原样带上
           rollCount: l.rollCount === '' ? null : Number(l.rollCount),
         })),
-      })
+      }
+      await inboundOrderApi.create(payload)
       // V194（issue #7750，用户 2026-10-25 逐字「做成入库即过账，不要单独再点击过账了」）：
       // 建单这一次请求里已经完成过账（批次号已生成、库存已加、成本已重算）—— 没有「再点一下过账」这一步。
       toast.success(

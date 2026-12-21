@@ -2100,6 +2100,15 @@
         "imperative": []
       }
     ],
+    "GET /api/worker/inbound/suppliers": [
+      {
+        "controller": "com/migao/admin/controller/WorkerInboundController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
     "GET /api/worker/me": [
       {
         "controller": "com/migao/admin/controller/WorkerProfileController.java",
