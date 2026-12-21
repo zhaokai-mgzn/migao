@@ -1,4 +1,4 @@
-// case_ids: OR-055
+// case_ids: OR-055, OR-079
 /**
  * 「修改订单」弹窗的订单级字段区（issue #10283，从 EditOrderContentModal 拆出）：
  * 常用物流 / 加急 / 外发加工 / 要求到货日 / 订单备注。
@@ -23,6 +23,10 @@ function setup(overrides: Partial<React.ComponentProps<typeof EditOrderMetaField
     onRequiredDeliveryDateChange: vi.fn(),
     remark: '原备注',
     onRemarkChange: vi.fn(),
+    paymentMethod: 'other',
+    onPaymentMethodChange: vi.fn(),
+    paymentMethodRemark: '承兑汇票',
+    onPaymentMethodRemarkChange: vi.fn(),
     ...overrides,
   }
   render(<EditOrderMetaFields {...props} />)
@@ -38,6 +42,8 @@ describe('EditOrderMetaFields（修改订单 · 订单级字段）', () => {
     expect(screen.getByTestId('edit-outsourced')).toHaveAttribute('aria-checked', 'false')
     expect(screen.getByTestId('edit-required-delivery-date')).toHaveValue('2026-12-25')
     expect(screen.getByTestId('edit-remark')).toHaveValue('原备注')
+    expect(screen.getByTestId('edit-payment-method')).toHaveValue('other')
+    expect(screen.getByTestId('edit-payment-method-remark')).toHaveValue('承兑汇票')
   })
 
   it('② 每个控件变更 ⇒ 回调对应 handler（受控组件）', async () => {
@@ -53,5 +59,15 @@ describe('EditOrderMetaFields（修改订单 · 订单级字段）', () => {
     expect(props.onToggleOutsourced).toHaveBeenCalled()
     await user.type(screen.getByTestId('edit-remark'), '新')
     expect(props.onRemarkChange).toHaveBeenCalled()
+    await user.selectOptions(screen.getByTestId('edit-payment-method'), 'wechat')
+    expect(props.onPaymentMethodChange).toHaveBeenCalledWith('wechat')
+    await user.type(screen.getByTestId('edit-payment-method-remark'), '票')
+    expect(props.onPaymentMethodRemarkChange).toHaveBeenCalled()
+  })
+
+  it('③ 非「其他」不渲染自定义名称输入框', () => {
+    setup({ paymentMethod: 'alipay', paymentMethodRemark: '' })
+    expect(screen.getByTestId('edit-payment-method')).toHaveValue('alipay')
+    expect(screen.queryByTestId('edit-payment-method-remark')).toBeNull()
   })
 })

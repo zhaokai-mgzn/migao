@@ -104,6 +104,18 @@ public class OrderContentUpdateRequest {
     /** **订单备注**（issue #10283）：未传 ⇒ 不改；字符串 ⇒ 直接覆盖（空串 = 清空）；≤2000 字。 */
     private String remark;
 
+    /**
+     * **收款方式**（issue #10357）：三态同其他可编辑字段 —— 未传 ⇒ 不改；空串 ⇒ 清空；
+     * 其余 ⇒ 复用财务支付方式词表（{@code wechat / alipay / bank_transfer / cash / other}），非法值 422。
+     */
+    private String paymentMethod;
+
+    /**
+     * **收款方式备注**（issue #10357）：仅 {@code bank_transfer}（哪家银行）/ {@code other}（自定义说明）保留（≤64 字）；
+     * 其余方式服务端清空该列。{@code paymentMethod} 未传时本字段被忽略。
+     */
+    private String paymentMethodRemark;
+
     /** 订单明细（**整体替换**语义：提交什么就是改后的全部明细） */
     @NotEmpty(message = "订单明细不能为空")
     @Valid

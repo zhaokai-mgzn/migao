@@ -20,5 +20,8 @@ export interface OrderContentEditParams extends Omit<OrderContentUpdateParams, '
   isOutsourced?: boolean
   requiredDeliveryDate?: string
   remark?: string
+  /** 收款方式（issue #10357）：未传 = 不改、空串 = 清空 */
+  paymentMethod?: string
+  paymentMethodRemark?: string
   items: OrderContentEditItem[]
 }

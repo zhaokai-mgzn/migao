@@ -133,6 +133,8 @@
       "logisticsType",
       "orderNo",
       "page",
+      "paymentMethod",
+      "paymentMethodRemark",
       "printCount",
       "printedAt",
       "printedDocTypes",

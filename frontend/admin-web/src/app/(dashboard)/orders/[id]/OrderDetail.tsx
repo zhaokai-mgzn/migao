@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback, useMemo } from 'react'
+import { useEffect, useState, useCallback, useMemo, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChevronRight, Printer, Zap, AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
@@ -77,6 +77,10 @@ import { buildPdfFromPngBlob } from '@/lib/pdf-print'
 // `logisticsTypeLabel()`：后者是**表单**口径（缺值回落「快递」，下拉框需要一个可选中的值），
 // 印在只读面上会把「未登记」变成「快递」= 编值（#4419 既有裁定 / #6869 同族）。
 import { logisticsTypeText } from '@/lib/logistics'
+// 订单收款方式（issue #10357）：详情只读展示 + 确认付款弹窗选择
+import PaymentMethodField from '@/components/orders/PaymentMethodField'
+import { paymentMethodNeedsRemark, paymentMethodText, type OrderPaymentMethodFields } from '@/lib/payment-method'
+import { useOrderPaymentMethodOptions } from '@/lib/use-payment-method-options'
 
 // 格式化金额（含千分位+两位小数）
 function formatAmount(amount?: number): string {
@@ -199,6 +203,9 @@ export default function OrderDetailPage() {
   // 确认付款 / 确认收货 / 编辑物流
   const [confirmPaymentOpen, setConfirmPaymentOpen] = useState(false)
   const [paymentSubmitting, setPaymentSubmitting] = useState(false)
+  const [confirmPaymentMethod, setConfirmPaymentMethod] = useState('')
+  const [confirmPaymentMethodRemark, setConfirmPaymentMethodRemark] = useState('')
+  const paymentMethodHistory = useOrderPaymentMethodOptions()
   const [confirmReceiveOpen, setConfirmReceiveOpen] = useState(false)
   const [receiveSubmitting, setReceiveSubmitting] = useState(false)
   const [showEditLogistics, setShowEditLogistics] = useState(false)
@@ -623,7 +630,12 @@ export default function OrderDetailPage() {
     if (!order) return
     setPaymentSubmitting(true)
     try {
-      await orderApi.confirmPayment(order.id)
+      await orderApi.confirmPayment(order.id, {
+        paymentMethod: confirmPaymentMethod,
+        paymentMethodRemark: paymentMethodNeedsRemark(confirmPaymentMethod)
+          ? confirmPaymentMethodRemark.trim()
+          : '',
+      })
       toast.success('已确认收款')
       setConfirmPaymentOpen(false)
       loadOrder()
@@ -781,7 +793,12 @@ export default function OrderDetailPage() {
         onClose={() => setCloseModalOpen(true)}
         onEditContent={() => setEditContentOpen(true)}
         onShip={() => router.push(`/orders/${order.id}/ship`)}
-        onConfirmPayment={() => setConfirmPaymentOpen(true)}
+        onConfirmPayment={() => {
+          const payment = order as Order & OrderPaymentMethodFields
+          setConfirmPaymentMethod(payment.paymentMethod ?? '')
+          setConfirmPaymentMethodRemark(payment.paymentMethodRemark ?? '')
+          setConfirmPaymentOpen(true)
+        }}
         onConfirmReceive={() => setConfirmReceiveOpen(true)}
         onRefund={() => setRefundModalOpen(true)}
         onPrint={() => openPreview(DEFAULT_ORDER_PRINT_DOC)}
@@ -807,6 +824,15 @@ export default function OrderDetailPage() {
               )}
               <InfoRow label="下单时间" value={<DateTimeCell value={order.createdAt} inline />} />
               <InfoRow label="支付时间" value={<DateTimeCell value={order.paidAt} inline />} />
+              <InfoRow
+                label="收款方式"
+                value={
+                  paymentMethodText(
+                    (order as Order & OrderPaymentMethodFields).paymentMethod,
+                    (order as Order & OrderPaymentMethodFields).paymentMethodRemark,
+                  ) ?? '-'
+                }
+              />
               {/* issue #7078：原「支付交易号」行已**撤下** —— 系统不走在线支付渠道，没有交易号的真值源，
                   建了也是恒 "-"（#6882「屏幕面读后端未下发的字段」同类）。前端类型面的 `paymentNo`
                   一并删除（编译器成为类级守卫，防再读）。 */}
@@ -1082,7 +1108,18 @@ export default function OrderDetailPage() {
         loading={paymentSubmitting}
         onClose={() => setConfirmPaymentOpen(false)}
         onConfirm={handleConfirmPayment}
-      />
+      >
+        <div className="mt-3">
+          <PaymentMethodField
+            idPrefix="confirm-payment"
+            paymentMethod={confirmPaymentMethod}
+            onPaymentMethodChange={setConfirmPaymentMethod}
+            paymentMethodRemark={confirmPaymentMethodRemark}
+            onPaymentMethodRemarkChange={setConfirmPaymentMethodRemark}
+            historyOptions={paymentMethodHistory}
+          />
+        </div>
+      </ConfirmModal>
 
       {/* 确认收货弹窗 */}
       <ConfirmModal
@@ -1145,9 +1182,10 @@ interface ConfirmModalProps {
   loading?: boolean
   onClose: () => void
   onConfirm: () => void
+  children?: ReactNode
 }
 
-function ConfirmModal({ open, title, message, loading, onClose, onConfirm }: ConfirmModalProps) {
+function ConfirmModal({ open, title, message, loading, onClose, onConfirm, children }: ConfirmModalProps) {
   return (
     <Modal
       open={open}
@@ -1169,6 +1207,7 @@ function ConfirmModal({ open, title, message, loading, onClose, onConfirm }: Con
         <AlertTriangle className="w-5 h-5 text-amber-500 mt-0.5 flex-shrink-0" />
         <p className="text-sm text-neutral-700 leading-relaxed">{message}</p>
       </div>
+      {children}
     </Modal>
   )
 }

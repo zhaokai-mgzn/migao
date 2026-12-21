@@ -1,4 +1,4 @@
-// case_ids: OR-061
+// case_ids: OR-061, OR-079
 package com.migao.admin.service;
 
 import com.migao.admin.dto.OrderCreateRequest;
@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -158,6 +159,30 @@ class OrderCreationServiceTest {
 
         verify(facadeSharedParts).assertItemAmountsValid(anyList());
         verify(orderMapper, never()).insert(any(Order.class));
+    }
+
+    // ──────────────────────── 收款方式（issue #10357）
+
+    @Test
+    @DisplayName("🔴 #10357 建单：收款方式随请求落库（其他 + 自定义名称）")
+    void paymentMethodIsPersistedOnCreate() {
+        OrderCreateRequest request = requestWithOneItem();
+        request.setCustomerName("张三");
+        request.setCustomerPhone("13800138000");
+        request.setPaymentMethod("other");
+        request.setPaymentMethodRemark(" 承兑汇票 ");
+        when(facadeSharedParts.priceItems(anyList(), eq(7L))).thenReturn(List.of());
+        when(facadeSharedParts.computeItemsTotal(anyList(), anyList())).thenReturn(new BigDecimal("100.00"));
+        when(facadeSharedParts.generateOrderNo()).thenReturn("MG-TEST-10357");
+        when(orderPricingService.applyServerPrices(any(), any(), eq(7L))).thenReturn(List.of());
+        when(orderQueryService.getOrderById(any())).thenReturn(new OrderDetailResponse());
+
+        creationService.createOrder(request, 7L, facadeSharedParts);
+
+        ArgumentCaptor<Order> captor = ArgumentCaptor.forClass(Order.class);
+        verify(orderMapper).insert(captor.capture());
+        assertThat(captor.getValue().getPaymentMethod()).isEqualTo("other");
+        assertThat(captor.getValue().getPaymentMethodRemark()).isEqualTo("承兑汇票");
     }
 
     // ──────────────────────── 夹具

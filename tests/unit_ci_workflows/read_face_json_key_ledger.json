@@ -184,6 +184,8 @@
         "customerAddress": "customerAddress",
         "logisticsType": "logisticsType",
         "logisticsCompany": "logisticsCompany",
+        "paymentMethod": "paymentMethod",
+        "paymentMethodRemark": "paymentMethodRemark",
         "totalAmount": "totalAmount",
         "actualAmount": "actualAmount",
         "discountAmount": "discountAmount",

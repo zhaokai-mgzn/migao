@@ -245,9 +245,10 @@
     "V248__print_station_jobs_allow_local_pages.sql": "sha256:2d1c4ce32018290a43ac7e9d24881af93fda87193a9d74585b59eedd2869a84c",
     "V249__expand_operation_definitions.sql": "sha256:2cfd799a22291e21656161e5bebac9f42bbe2ceb7330b28603c7f21e23c40d22",
     "V250__add_order_void_marks.sql": "sha256:ab35d6e22a137b0441129312a4ae43fc16e87f49f7befecbc94dcfec2b7e175a",
-    "schema.sql": "sha256:96836343422b8d92e41ce39e788037dcbee5d2a96f01629b2d02b43b28b70210",
     "V251__resync_operation_definitions.sql": "sha256:437f853b88c8c1b2912a5f26456b046060d094763b5b203a2b9499b7f87b6137",
     "V252__expand_operation_conditions_special_options.sql": "sha256:80f7bbade4d4c5abd587f2f1f03a89f95a258cc687a7d34b711669af66cd364f",
-    "V253__normalize_route_template_links.sql": "sha256:010f8f1d1a77de5fe631fa55485a4fb087e6582ff97ee43631e2cd2cf94e2570"
+    "V253__normalize_route_template_links.sql": "sha256:010f8f1d1a77de5fe631fa55485a4fb087e6582ff97ee43631e2cd2cf94e2570",
+    "V254__add_order_payment_method.sql": "sha256:61c718308e3b2fa3739584f40c013d478ee63e3d97a030edcfd4d20be08510dd",
+    "schema.sql": "sha256:2b4ff6389d8c33df368af8660834b7d906f44290c243491246f8c43df7a7adf0"
   }
 }

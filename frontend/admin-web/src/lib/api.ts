@@ -844,10 +844,10 @@ export const orderApi = {
   closeOrder: (id: string, data?: CloseOrderParams) => request.put<ApiResponse<void>>(`/api/admin/orders/${id}/cancel`, buildCloseOrderPayload(data)),
   voidOrder: (id: string, data: { reason: string }) => request.post<ApiResponse<void>>(`/api/admin/orders/${id}/void`, data), // 管理员订单作废（issue #10182）
 
-  // 确认付款
-  confirmPayment: (id: string) =>
-    request.put<ApiResponse<void>>(`/api/admin/orders/${id}/payment`),
-
+  // 确认付款（可选收款方式，issue #10357）
+  confirmPayment: (id: string, data?: { paymentMethod?: string; paymentMethodRemark?: string }) =>
+    request.put<ApiResponse<void>>(`/api/admin/orders/${id}/payment`, data),
+  getPaymentMethodOptions: () => request.get<ApiResponse<Array<{ method: string; remark?: string | null }>>>('/api/admin/orders/payment-method-options'),
   // 退款
   // 后端 PUT /api/admin/orders/{id}/refund，body: { refund_reason, refund_amount }（refund_amount 缺省=全额）
   refundOrder: (id: string, data?: RefundOrderParams) =>

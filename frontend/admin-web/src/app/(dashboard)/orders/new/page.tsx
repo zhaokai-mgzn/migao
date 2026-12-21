@@ -70,6 +70,9 @@ import {
   type CurtainBody,
 } from '@/lib/order-craft-fields'
 import { LOGISTICS_TYPES, describeLogisticsProfile, logisticsCompaniesFor } from '@/lib/logistics'
+import PaymentMethodField from '@/components/orders/PaymentMethodField'
+import { PAYMENT_METHOD_REMARK_MAX_LENGTH, paymentMethodNeedsRemark } from '@/lib/payment-method'
+import { useOrderPaymentMethodOptions } from '@/lib/use-payment-method-options'
 import { buildFeeDetailDisplay } from '@/lib/order-fee-display'
 import {
   type CraftCalcConfig,
@@ -546,6 +549,10 @@ export default function NewOrderPage() {
    */
   const [logisticsType, setLogisticsType] = useState('')
   const [logisticsCompany, setLogisticsCompany] = useState('')
+  /** 收款方式（issue #10357）：缺省 '' = 未指定；选「其他」时才填自定义名称 */
+  const [paymentMethod, setPaymentMethod] = useState('')
+  const [paymentMethodRemark, setPaymentMethodRemark] = useState('')
+  const paymentMethodHistory = useOrderPaymentMethodOptions()
   /**
    * **折叠态下要能看出「现在带出的是哪一家」**（issue #6589，用户 2026-10-09 逐字：「订单这里
    * 折叠情况下应该要展示隐藏的具体信息」）。
@@ -594,6 +601,7 @@ export default function NewOrderPage() {
       ['line_', true],
       ['customer', true],
       ['logistics', true],
+      ['paymentMethod', true],
       ['processingFee', false],
       ['feePreview', false],
     ]
@@ -629,6 +637,10 @@ export default function NewOrderPage() {
     if (key === 'logisticsType' || key === 'logisticsCompany') {
       if (logisticsRef.current) logisticsRef.current.open = true
       logisticsRef.current?.scrollIntoView?.({ block: 'center' })
+      return
+    }
+    if (key === 'paymentMethodRemark') {
+      document.getElementById('order-payment-method-remark')?.scrollIntoView?.({ block: 'center' })
       return
     }
     if (key === 'processingFee' || key === 'feePreview') {
@@ -1841,6 +1853,13 @@ export default function NewOrderPage() {
     // 「未指定 ≠ 快递」（缺省值不变、不编造），改的是**准入** —— 建单必须显式给出这两项。
     if (!logisticsType) e.logisticsType = '请选择常用物流/快递'
     if (!logisticsCompany.trim()) e.logisticsCompany = '请填写常用物流公司'
+    // 收款方式（issue #10357）：选填；银行 / 其他备注可选，≤64 字
+    if (
+      paymentMethodNeedsRemark(paymentMethod) &&
+      paymentMethodRemark.trim().length > PAYMENT_METHOD_REMARK_MAX_LENGTH
+    ) {
+      e.paymentMethodRemark = '收款备注不能超过 64 个字符'
+    }
 
     setErrors(e)
     return e
@@ -1944,7 +1963,7 @@ export default function NewOrderPage() {
 
     setSubmitting(true)
     try {
-      await orderApi.createOrder({
+      const payload = {
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
         customerAddress: customerAddress.trim(),
@@ -1962,9 +1981,15 @@ export default function NewOrderPage() {
         // 「没填」与「显式不加急」在请求体上必须能区分（后端库列 NOT NULL DEFAULT FALSE / NULL）。
         // 不写死默认值（#4419 同族口径）；与售后 priority 零联动。
         ...urgencyRequestFields(isUrgent, requiredDeliveryDate, isOutsourced),
+        // 收款方式（issue #10357）：未指定 ⇒ 不写键；其他 ⇒ 带自定义名称
+        paymentMethod: paymentMethod || undefined,
+        paymentMethodRemark: paymentMethodNeedsRemark(paymentMethod)
+          ? paymentMethodRemark.trim() || undefined
+          : undefined,
         remark: finalRemark || undefined,
         items,
-      })
+      }
+      await orderApi.createOrder(payload)
       toast.success('订单创建成功')
       router.push('/orders')
     } catch (err) {
@@ -2237,6 +2262,18 @@ export default function NewOrderPage() {
                 </div>
                 </div>
               </details>
+              {/* 收款方式（issue #10357）：订单级；选「其他」时可自定义名称 */}
+              <div className="mt-3 max-w-xs">
+                <PaymentMethodField
+                  idPrefix="order-payment"
+                  paymentMethod={paymentMethod}
+                  onPaymentMethodChange={setPaymentMethod}
+                  paymentMethodRemark={paymentMethodRemark}
+                  onPaymentMethodRemarkChange={setPaymentMethodRemark}
+                  historyOptions={paymentMethodHistory}
+                  error={errors.paymentMethodRemark}
+                />
+              </div>
             </div>
           </Card>
           {/* ============= 商品信息（多行项） ============= */}

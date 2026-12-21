@@ -15,6 +15,9 @@ import { visibleOrderColumnKeys } from '@/components/orders/order-columns'
 import { Button, Modal, PageHeader, SearchPanel, SELECT_CONTROL, TableSkeleton } from '@/components/ui'
 import type { SearchFieldSpec } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
+import PaymentMethodField from '@/components/orders/PaymentMethodField'
+import { paymentMethodNeedsRemark, type OrderPaymentMethodFields } from '@/lib/payment-method'
+import { useOrderPaymentMethodOptions } from '@/lib/use-payment-method-options'
 import { usePermission } from '@/lib/permission'
 import { useAuthStore } from '@/store/auth'
 import type { OrderBrief, OrderStatus, OrderStatusTab } from '@/types'
@@ -219,6 +222,9 @@ export default function OrdersPage() {
    */
   const [confirmAction, setConfirmAction] = useState<{ kind: 'payment' | 'receive'; order: OrderBrief } | null>(null)
   const [confirming, setConfirming] = useState(false)
+  const [confirmPaymentMethod, setConfirmPaymentMethod] = useState('')
+  const [confirmPaymentMethodRemark, setConfirmPaymentMethodRemark] = useState('')
+  const paymentMethodHistory = useOrderPaymentMethodOptions()
 
   const loadOrders = useCallback(async (pageOverride?: number) => {
     const pageNum = pageOverride ?? current
@@ -395,6 +401,9 @@ export default function OrdersPage() {
   }
 
   const handleConfirmPayment = (order: OrderBrief) => {
+    const payment = order as OrderBrief & OrderPaymentMethodFields
+    setConfirmPaymentMethod(payment.paymentMethod ?? '')
+    setConfirmPaymentMethodRemark(payment.paymentMethodRemark ?? '')
     setConfirmAction({ kind: 'payment', order })
   }
 
@@ -410,7 +419,12 @@ export default function OrdersPage() {
     const toastId = toast.loading('操作中…')
     try {
       if (kind === 'payment') {
-        await orderApi.confirmPayment(order.id)
+        await orderApi.confirmPayment(order.id, {
+          paymentMethod: confirmPaymentMethod,
+          paymentMethodRemark: paymentMethodNeedsRemark(confirmPaymentMethod)
+            ? confirmPaymentMethodRemark.trim()
+            : '',
+        })
         toast.success('付款已确认', { id: toastId })
       } else {
         await orderApi.updateOrderStatus(order.id, { status: 'completed' })
@@ -863,6 +877,18 @@ export default function OrdersPage() {
         <p className="mt-2 text-sm text-neutral-500">
           该动作会写入订单状态、不可撤销，请确认后再提交。
         </p>
+        {confirmAction?.kind === 'payment' && (
+          <div className="mt-3">
+            <PaymentMethodField
+              idPrefix="confirm-payment"
+              paymentMethod={confirmPaymentMethod}
+              onPaymentMethodChange={setConfirmPaymentMethod}
+              paymentMethodRemark={confirmPaymentMethodRemark}
+              onPaymentMethodRemarkChange={setConfirmPaymentMethodRemark}
+              historyOptions={paymentMethodHistory}
+            />
+          </div>
+        )}
       </Modal>
     </div>
   )
