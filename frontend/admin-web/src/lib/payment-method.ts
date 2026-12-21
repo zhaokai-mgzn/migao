@@ -1,18 +1,17 @@
 /**
  * 订单收款方式**唯一词表**（issue #10357）：建单 / 改单 / 确认收款 / 详情展示共用。
  *
- * 直接复用财务流水的支付方式词表（`FinancePaymentMethodLabels`）；银行转账 / 其他允许带备注
- * （哪家银行 / 自定义说明）。NULL / 空 = 未采集（不猜、不补默认）。
+ * 值与财务流水的支付方式词表一致（wechat / alipay / bank_transfer / cash / other）；
+ * 银行转账 / 其他允许带备注（哪家银行 / 自定义说明）。NULL / 空 = 未采集（不猜、不补默认）。
  * 后端同名词表 = backend/admin-api/src/main/java/com/migao/admin/service/OrderPaymentMethod.java。
  */
-import { FinancePaymentMethodLabels } from '@/types'
 
 export const ORDER_PAYMENT_METHODS = [
-  { value: 'wechat', label: FinancePaymentMethodLabels.wechat },
-  { value: 'alipay', label: FinancePaymentMethodLabels.alipay },
-  { value: 'bank_transfer', label: FinancePaymentMethodLabels.bank_transfer },
-  { value: 'cash', label: FinancePaymentMethodLabels.cash },
-  { value: 'other', label: FinancePaymentMethodLabels.other },
+  { value: 'wechat', label: '微信' },
+  { value: 'alipay', label: '支付宝' },
+  { value: 'bank_transfer', label: '银行转账' },
+  { value: 'cash', label: '现金' },
+  { value: 'other', label: '其他' },
 ] as const
 
 export type OrderPaymentMethod = (typeof ORDER_PAYMENT_METHODS)[number]['value']
@@ -52,10 +51,11 @@ export function paymentMethodText(
 ): string | null {
   const value = (method || '').trim()
   if (!value) return null
+  const label = ORDER_PAYMENT_METHODS.find((m) => m.value === value)?.label
   const r = (remark || '').trim()
   if (value === 'bank_transfer') {
-    return r ? `${FinancePaymentMethodLabels.bank_transfer}（${r}）` : FinancePaymentMethodLabels.bank_transfer
+    return r ? `${label}（${r}）` : (label ?? value)
   }
-  if (value === 'other') return r || FinancePaymentMethodLabels.other
-  return ORDER_PAYMENT_METHODS.find((m) => m.value === value)?.label ?? value
+  if (value === 'other') return r || (label ?? value)
+  return label ?? value
 }
