@@ -198,7 +198,7 @@ public class ProcessingSetReadService {
         result.put("processing_order_no", po.getProcessingOrderNo());
         result.put("order_id", po.getOrderId());
         result.put("order_no", orderNoOf(po.getOrderId(), tenantId));
-        result.put("completed", isCompleted(progress));
+        result.put("completed", isCompleted(setOperations));
         result.put("completed_at", completedAt(setOperations));
         result.put("set_overview", setOverview(set, setOperations, po, tenantId));
         result.put("progress", progress);
@@ -249,7 +249,7 @@ public class ProcessingSetReadService {
             List<ProcessingPositionOperation> setOperations =
                     operationsBySet.getOrDefault(set.getId(), List.of());
             Map<String, Object> progress = productionService.progressOf(setOperations);
-            boolean completed = isCompleted(progress);
+            boolean completed = isCompleted(setOperations);
             if (completed) {
                 completedSets++;
             }
@@ -291,8 +291,8 @@ public class ProcessingSetReadService {
      * 「**还有一套没完工的订单出现在可发货列表里**」（= 把半成品发出去，涉客户与钱）。</p>
      *
      * <p>口径与本类既有读面**逐字同源**（{@link #scanProgress}）：套 = {@code processing_order_sets} 行，
-     * 完工 = 该套**全部**活跃工序实例报满（空套不算完工）；只算该订单的**活跃加工单**
-     * （{@code selectActiveByOrderIds}：非取消态 + 未软删，与单条版同白名单）。</p>
+     * 完工 = 该套的**打包工序**报满（打包是最后一道工序，用户口径 2026-12-21；无打包工序 / 打包未满都不算完工）；
+     * 只算该订单的**活跃加工单**（{@code selectActiveByOrderIds}：非取消态 + 未软删，与单条版同白名单）。</p>
      *
      * @param orderIds 订单 id 集合（空集 ⇒ 空 Map，不查库）
      * @param tenantId 租户（null ⇒ 空 Map；每个查询显式带 {@code tenant_id} + {@code deleted = 0}）
@@ -321,8 +321,7 @@ public class ProcessingSetReadService {
                     groupBySet(listOrderOperations(po.getId(), tenantId));
             int completedSets = 0;
             for (ProcessingOrderSet set : setsByProcessingOrder.getOrDefault(po.getId(), List.of())) {
-                if (isCompleted(productionService.progressOf(
-                        operationsBySet.getOrDefault(set.getId(), List.of())))) {
+                if (isCompleted(operationsBySet.getOrDefault(set.getId(), List.of()))) {
                     completedSets++;
                 }
             }
@@ -818,7 +817,7 @@ public class ProcessingSetReadService {
         view.put("total_operations", progress.get("total"));
         view.put("done_operations", progress.get("done"));
         view.put("progress_percent", progress.get("percent"));
-        view.put("completed", isCompleted(progress));
+        view.put("completed", isCompleted(operationsBySet.getOrDefault(set.getId(), List.of())));
         // 精裁输出清单（issue #5693）：与套件详情 `set_overview.cut_plan` **同一个**
         // {@link #cutPlan}（同一份分解、同一份取值口径）⇒ 列表行与详情行逐字段一致。
         // 批次指派（issue #6754）按加工单缓存：同一张单的套共用一次台账查询。
@@ -954,14 +953,24 @@ public class ProcessingSetReadService {
     }
 
     /**
-     * 套是否已做完 = **全部**活跃工序实例报满（{@code done_qty ≥ qty}，issue #4961 的完工口径）。
+     * 套是否已完工 = **打包工序**报满（{@code done_qty ≥ qty}；用户口径 2026-12-21：
+     * 「只要打包完成就表示该套数已完工了，因为打包就是最后一道工序」）。
      *
-     * <p>🔴 空套（一道活跃工序实例都没有，通常 = 实例化没跑 / 存量脏数据）⇒ {@code false}：
-     * 不把「无事可做」说成「已完成」（那正是本仓最忌的静默错误）。</p>
+     * <p>不再要求全部活跃工序报满：打包之后的工序即使未报，也不影响该套完工；
+     * 但**无打包工序**（空套 / 存量脏数据 / 未实例化）⇒ {@code false}，不把「无事可做」说成「已完成」。</p>
      */
-    private static boolean isCompleted(Map<String, Object> progress) {
-        Object total = progress.get("total");
-        return total instanceof Integer count && count > 0 && total.equals(progress.get("done"));
+    private boolean isCompleted(List<ProcessingPositionOperation> operations) {
+        boolean hasPack = false;
+        for (ProcessingPositionOperation op : operations) {
+            if (op == null || !FinishedGoodsService.isPackOperation(op.getOperationName())) {
+                continue;
+            }
+            hasPack = true;
+            if (!productionService.isDone(op)) {
+                return false;
+            }
+        }
+        return hasPack;
     }
 
     private static BigDecimal nz(BigDecimal value) {

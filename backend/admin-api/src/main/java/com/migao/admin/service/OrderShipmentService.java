@@ -280,17 +280,11 @@ public class OrderShipmentService {
         if (rows == 0) {
             throw BusinessException.validationError("订单状态已并发变更，请刷新后重试");
         }
-        // 成品入库（V196）：打包 = 成品成型 ⇒ 自动分配成品仓仓位号并生成已过账的成品入库单。
-        // 在状态迁移**之后**调用：迁移是幂等闸（只成功一次）⇒ 不会重复入库；
-        // 这里失败 ⇒ 整个打包事务回滚（不留「已打包但没有入库单」的半成品）。
-        List<FinishedGoodsStock> finished = finishedGoodsService.receiveOnPack(
-                order, tenantId, workerOperator(identity));
-        log.info("[发货] 打包完成: orderId={}, shipmentNo={}, worker={}, 成品仓位={}",
-                orderId, shipment.getShipmentNo(), identity.workerName(),
-                finished.stream().map(FinishedGoodsStock::getBinCode).toList());
-        Map<String, Object> result = resultOf(orderId, tenantId, OrderStatusTransitions.PACKED, shipment, List.of());
-        result.put("finished_bins", finishedBins(finished));
-        return result;
+        // 成品入库不在这里做（issue #10348）：整单打包不得把全单成品一次性入库；
+        // 成品入库只来自「打包工序报工」（按当前扫到的套/件入库，见 FinishedGoodsService#receiveByScanReport）。
+        log.info("[发货] 订单打包状态已流转: orderId={}, shipmentNo={}, worker={}",
+                orderId, shipment.getShipmentNo(), identity.workerName());
+        return resultOf(orderId, tenantId, OrderStatusTransitions.PACKED, shipment, List.of());
     }
 
     // ══════════════════════════════════════════════════════════════════════════════
@@ -425,10 +419,8 @@ public class OrderShipmentService {
                         StringUtils.hasText(logisticsType) ? logisticsType.trim() : null, null),
                 () -> identity.workerName());
 
-        // 成品入/出库（V196）：一步发货（未打包）时先补入库（分配仓位），再把在库行出库。
-        // 两件事与发货**同一事务** —— 任一步失败都整体回滚，不会出现「货发了但成品账没动」。
-        List<FinishedGoodsStock> finished = finishedGoodsService.receiveOnPack(
-                order, tenantId, workerOperator(identity));
+        // 成品出库（V196）：只把**已在库**的成品行出库；不在发货时补整单入库（issue #10348：
+        // 成品入库只来自打包工序报工，发货不能绕过逐套打包工序）。
         List<FinishedGoodsStock> issued = finishedGoodsService.issueOnShip(
                 order, tenantId, workerOperator(identity));
 
@@ -446,7 +438,7 @@ public class OrderShipmentService {
         ShipmentNoticeNotifier.notifySafely(shipmentNoticeNotifier, order, shipment, orderItems);
         Map<String, Object> result = resultOf(orderId, tenantId, OrderStatusTransitions.SHIPPED, shipment, details);
         // 仓位号用**出库前**的在库行（发货后它们已置 shipped，不再是 in_stock）
-        result.put("finished_bins", finishedBins(issued.isEmpty() ? finished : issued));
+        result.put("finished_bins", finishedBins(issued));
         return result;
     }
 
@@ -724,12 +716,10 @@ public class OrderShipmentService {
             detail.setShipmentId(shipment.getId());
             orderShipmentItemMapper.insert(detail);
         }
-        // 成品出库（V196 / issue #7750）：商家发货路同样要出库 —— 否则工人打好包、商家在后台点发货的订单
-        // 会永久留在成品仓「在库」，而货已经发走了。未打包就发的单先补入库（幂等）再出库，
-        // 与工人「一步发货」同一条口径（都保证发走的成品能追到仓位）。
+        // 成品出库（V196 / issue #7750）：商家发货路同样把**已在库**的成品行出库 —— 否则工人打包后、
+        // 商家在后台点发货的订单会永久留在成品仓「在库」。不再在发货时补整单入库（issue #10348）。
         // 操作人 = 当前登录用户（StockLedgerService.resolveOperator 的既有口径：无认证上下文 = system）。
         String operator = StockLedgerService.resolveOperator();
-        finishedGoodsService.receiveOnPack(order, tenantId, operator);
         finishedGoodsService.issueOnShip(order, tenantId, operator);
         log.info("[发货] 商家路落发货单: orderId={}, shipmentNo={}, trackingNo={}, 明细行={}",
                 orderId, shipment.getShipmentNo(), trackingNo, details.size());
