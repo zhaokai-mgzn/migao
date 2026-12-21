@@ -22,7 +22,7 @@
  */
 import { useState } from 'react'
 import { Check, Pencil, Plus, RefreshCw, AlertCircle, X } from 'lucide-react'
-import { Button, Modal, SELECT_CONTROL } from '@/components/ui'
+import { Button, Modal, Select, SELECT_CONTROL } from '@/components/ui'
 import {
   inputCls,
   metaTextOf as metaText,
@@ -37,6 +37,18 @@ import {
 import { useOperationFeature, type OperationFeature } from '@/components/production-config/features'
 import { cn } from '@/lib/utils'
 import type { OperationPosition } from '@/types'
+
+/** 工序单位默认只提供「米 / 幅」（issue #10347）；存量旧单位在编辑时保留为可选项，避免静默改口径。 */
+const DEFAULT_UNIT_OPTIONS = [
+  { value: '米', label: '米' },
+  { value: '幅', label: '幅' },
+]
+const unitOptionsFor = (current?: string | null) => {
+  const value = current?.trim()
+  return value && !DEFAULT_UNIT_OPTIONS.some((o) => o.value === value)
+    ? [...DEFAULT_UNIT_OPTIONS, { value, label: `${value}（存量）` }]
+    : DEFAULT_UNIT_OPTIONS
+}
 
 /** 单价格（就地可改）：`noPriceRow` = 工序库里有、价目行没有（**不可定价**，与「未定价」不同态） */
 function OperationPriceCell({
@@ -728,13 +740,16 @@ export function OperationPricePanel({
                               value={variantDraft.group_name}
                               onChange={(e) => setVariantDraft({ ...variantDraft, group_name: e.target.value })}
                             />
-                            <input
-                              aria-label="单位"
-                              data-testid={`variant-unit-input-${v.id}`}
-                              className={cn(inputCls, 'h-8 w-24')}
-                              value={variantDraft.unit}
-                              onChange={(e) => setVariantDraft({ ...variantDraft, unit: e.target.value })}
-                            />
+                            <div className="w-24">
+                              <Select
+                                aria-label="单位"
+                                data-testid={`variant-unit-input-${v.id}`}
+                                value={variantDraft.unit}
+                                placeholder="请选择"
+                                options={unitOptionsFor(v.unit)}
+                                onChange={(e) => setVariantDraft({ ...variantDraft, unit: e.target.value })}
+                              />
+                            </div>
                             <Button
                               size="sm"
                               data-testid={`variant-meta-save-${v.id}`}
@@ -1024,7 +1039,7 @@ export function OperationPricePanel({
             ))}
           </div>
           <p className="text-neutral-600" data-testid="create-kind-two-ledgers">
-            工序的价是<strong>给工人的计件</strong>（元/件·米·折）；特殊选项的价是
+            工序的价是<strong>给工人的计件</strong>（元/米·幅）；特殊选项的价是
             <strong>对顾客的按套</strong>（元/套）。两者是两本账，互不换算。
           </p>
 
@@ -1036,7 +1051,6 @@ export function OperationPricePanel({
               {([
                 { key: 'name', label: '工序名称', ph: '如 罗马帘穿杆', hint: '工序名只写这道活本身（如「精裁」「三边」），不要带任何前缀或后缀' },
                 { key: 'group_name', label: '分组', ph: '裁剪 / 车位 / 后道 / 其他' },
-                { key: 'unit', label: '单位', ph: '米 / 套 / 件 / 个 / 折' },
               ] as { key: string; label: string; ph: string; hint?: string }[]).map((f) => (
                 <div key={f.key}>
                   <label className="mb-1 block text-neutral-600" htmlFor={`new-op-${f.key}`}>
@@ -1057,6 +1071,21 @@ export function OperationPricePanel({
                   )}
                 </div>
               ))}
+              <div>
+                <label className="mb-1 block text-neutral-600" htmlFor="new-op-unit">
+                  单位
+                </label>
+                <Select
+                  id="new-op-unit"
+                  data-testid="routings-create-op-unit"
+                  value={newOp.unit}
+                  options={DEFAULT_UNIT_OPTIONS}
+                  onChange={(e) => setNewOp({ ...newOp, unit: e.target.value })}
+                />
+                <p className="mt-1 text-xs text-neutral-400" data-testid="routings-create-op-unit-hint">
+                  米＝按用料量计件；幅＝按套计（1 套成品帘＝数量 1）
+                </p>
+              </div>
               <div>
                 <label className="mb-1 block text-neutral-600" htmlFor="new-op-unit_price">
                   计件单价（元）

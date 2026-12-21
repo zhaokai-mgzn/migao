@@ -6,6 +6,19 @@
 - 套完工口径改为「打包工序报满」（打包是最后一道工序）：套详情 / 套列表 / 扫码进度 / 订单套完成度按此判定；打包完成即可出库，无打包工序不算完工。
 - 判据：`ProcessingSetReadServiceTest`（打包完工 3 条）、`OrderShipmentServiceTest`（pack / ship 不再整单入库）、`MerchantShipmentAtomicityTest`、`FinishedGoodsServiceTest`（扫码报工只入当前件）。
 
+### 工序适用条件改为充分必要条件：工艺/特殊选项触发 OR，部位条件 AND（2026-12-21，issue #10342）
+
+- 一道工序配置了「做」条件后，条件全部满足才做；任一不满足即使它在路线主线里也不做。单条「部位=纱帘 → 做」即表示只在纱帘做，无需再配布帘/帘头不做。
+- 工艺、特殊选项、加工项、售卖方式等触发条件之间是 OR（任一命中即可，特殊选项视为特殊工艺）；部位条件是必要过滤，全部满足才做（AND）。「不做」条件维持命中即不做；同时命中 insert/remove 时沿用 insert 胜。
+- 实例化侧不再二次编织条件工序（避免把被条件排除的主线工序重新插回）；Python 真值源 `build_route_v2` 同步同一口径。
+- 判据：`ProductionRouteParityTest`（单条部位条件过滤主线/非主线、触发 OR + 部位 AND、帘头制作 工艺/选项 OR）、`ProcessingOrderServiceTest`、Python `test_routing.py`。
+
+### 工序计件单位：米按用料量、幅按套（1 套成品帘 = 数量 1），工序单位默认只提供「米/幅」（2026-12-21，issue #10347）
+
+- 工序单位「幅」的原应做数量取 `panels`（幅数）→ 改为按套计：取 `set_count`，缺键 / 非正数兜底 1（与「套」同口径）；**米**仍取订单行算料输出 `fabric_meters`（用料量）。
+- 工序设置页「单位」默认只给「米 / 幅」两个选项，默认米；存量 `折/孔/卷/套/个/件` 旧值在编辑时保留，不静默改口径。
+- 判据：`backend/ai-agent-service/tests/test_production/test_operation_qty.py`（幅在 `{panels:2,set_count:1}` 下取 1）、`test_routing.py`（目录「幅」类按套）、`frontend/admin-web/tests/unit/components/OperationPricePanel.test.tsx`（单位选项 = 米/幅、默认米）。
+
 ### 销售订单列表「备注」列不再省略号截断（2026-12-21，issue #10343）
 
 - 订单列表备注列由 `truncate` 改为在列宽内换行显示全文（`whitespace-normal break-words`），保留 RemarkPopover 看完整备注；为备注格补 `data-testid="order-remark-<id>"`。

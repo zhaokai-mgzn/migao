@@ -416,6 +416,10 @@ class ProcessingOrderServiceTest {
                 .thenReturn(RoutingModelFixture.rulesWithFactors(TENANT));
         lenient().when(productionOperationQueryService.operationsByName(TENANT))
                 .thenReturn(RoutingModelFixture.catalog());
+        // 条件工序的单价来自价目矩阵（`buildRoute` 按逻辑工序取价，不再走 weaver 的 catalog 元数据）
+        // ⇒ 用完整 84 行矩阵，否则 `拼1次` 这类不在旧路线序列里的工序价为空。
+        lenient().when(productionOperationQueryService.operationPositions(TENANT))
+                .thenReturn(RoutingModelFixture.canonicalPositions84(TENANT));
     }
 
     /** 带特殊选项的订单明细（布帘×韩褶路线，与 orderItemHanzhe 同源，只多 specialOptions）。 */
@@ -2793,19 +2797,19 @@ class ProcessingOrderServiceTest {
     }
 
     @Test
-    @DisplayName("🔴 新判据（#4937）：`帘头制作` **不再**被「部位适用性」滤掉 —— 它按主线照常落实例")
+    @DisplayName("🔴 新判据（#4937）：主线工序不再被「部位适用性」滤掉 —— 按主线照常落实例")
     void curtainHeadOperationIsNoLongerFilteredByApplicability() {
         // ⚠️ **本判据取代已退休的 `notApplicableOperationsAreStillFilteredSilently`**：
         // 后者的判据是「`帘头制作 × 布帘` 是 applicable=false ⇒ 该道**静默滤掉**」——
         // 用户 2026-09-21 裁定（母单 #4936「我们移除了部位的设计，不计成本的改」）把那条过滤
         // **整块删除** ⇒ 旧判据的前提消失，**退休**。
-        // 新判据 = **同一份桩、相反的期望**：`帘头制作` 必须**出现在实例里**（部位不再参与取路）
-        // —— 守卫强度不降（它照样钉住「过滤真的退场了」，只是方向反过来）。
+        // issue #10342 起「工序有适用条件」时条件即充分必要条件（`帘头制作` 有 平幔/余料做帘头
+        // 两条条件，韩褶单本就不该做）⇒ 本判据改用**无条件**的主线工序 `熨烫` 钉「过滤退场」。
         stubLibrary();
         when(productionOperationQueryService.operationPositions(TENANT))
                 .thenReturn(RoutingModelFixture.canonicalPositions84(TENANT));
         ProductionRouteTemplate withCurtainHead = RoutingModelFixture.defaultTemplate(TENANT);
-        withCurtainHead.setMainline(new ArrayList<>(List.of("精裁", "帘头制作", "外帘装袋")));
+        withCurtainHead.setMainline(new ArrayList<>(List.of("精裁", "熨烫", "外帘装袋")));
         lenient().when(productionOperationQueryService.defaultRouteTemplate(TENANT)).thenReturn(withCurtainHead);
         when(productionOperationQueryService.routeTemplateFor(eq(TENANT), anyString())).thenReturn(withCurtainHead);
         stubGenerate(List.of(orderItemHanzhe("米白")));
@@ -2819,8 +2823,8 @@ class ProcessingOrderServiceTest {
                 ArgumentCaptor.forClass(ProcessingPositionOperation.class);
         verify(positionOperationMapper, atLeastOnce()).insert(captor.capture());
         assertThat(captor.getAllValues()).extracting(ProcessingPositionOperation::getOperationName)
-                .as("`帘头制作` 必须落实例（部位适用性过滤已退场 ⇒ 主线里的每一道都实例化）")
-                .contains("帘头制作")
+                .as("主线里的无条件工序必须落实例（部位适用性过滤已退场）")
+                .contains("熨烫-布")
                 .contains("精裁-布");
     }
 

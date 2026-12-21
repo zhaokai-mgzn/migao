@@ -7,6 +7,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -136,5 +139,26 @@ class ProcessingOperationWeaverTest {
                 ProductionRouteRule.builder().id("r3").position("纱帘").build(), "纱帘")).isTrue();
         assertThat(ProcessingOperationWeaver.rulePositionMatches(
                 ProductionRouteRule.builder().id("r4").position("纱帘").build(), "布帘")).isFalse();
+    }
+
+    @Test
+    @DisplayName("类级守卫：生产代码不得再调用 insertConditionalOperations（条件工序只由 buildRoute 一处计算）")
+    void noProductionCallerOfSecondConditionWeavingPath() throws Exception {
+        List<String> offenders = new ArrayList<>();
+        Path sourceRoot = Path.of("src/main/java");
+        try (var walk = Files.walk(sourceRoot)) {
+            for (Path file : (Iterable<Path>) walk::iterator) {
+                if (!file.toString().endsWith(".java")
+                        || file.getFileName().toString().equals("ProcessingOperationWeaver.java")) {
+                    continue;
+                }
+                if (Files.readString(file).contains("insertConditionalOperations(")) {
+                    offenders.add(file.toString());
+                }
+            }
+        }
+        assertThat(offenders)
+                .as("条件工序若被第二处再次编织，会把被「部位条件」排除的主线工序重新插回（issue #10342）")
+                .isEmpty();
     }
 }
