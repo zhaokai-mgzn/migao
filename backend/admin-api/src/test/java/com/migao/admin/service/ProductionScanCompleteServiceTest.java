@@ -1292,4 +1292,31 @@ class ProductionScanCompleteServiceTest {
         verify(finishedGoodsService).receiveByScanReport(eq(TENANT), any(Order.class), eq(TOKEN), eq("张三"));
         verify(finishedGoodsService, never()).receiveByScanReport(eq(TENANT), any(Order.class), eq(OLD_CODE), any());
     }
+
+    @Test
+    @DisplayName("🔴 旧码（加工单级 /o/）免选（整单只有一套×一个部位，body 不带 set_id）打包报工 ⇒ 仍按部位码入库（issue #10352）")
+    void legacyPackReportWithoutSelectionResolvesPartTokenForFinishedInbound() {
+        ProcessingPositionOperation packOp = op("op-pack", ITEM_CLOTH, 3, "打包", "1", "0", new BigDecimal("1.00"));
+        when(setPartTokenMapper.selectOne(any())).thenReturn(null);
+        when(orderMapper.selectById(OLD_CODE)).thenReturn(order());
+        when(processingOrderMapper.selectActiveByOrderId(ORDER_ID, TENANT)).thenReturn(processingOrder());
+        when(orderSetMapper.selectById(SET_ID)).thenReturn(orderSet());
+        // 免选判据（solePositionOf）：该单恰好 1 套 × 1 部位
+        when(orderSetMapper.selectList(any())).thenReturn(List.of(orderSet()));
+        stubPending(packOp);
+        when(positionOperationMapper.selectById("op-pack")).thenReturn(packOp);
+        // 免选路径 body 只有 token ⇒ 从该订单活跃加工单的部位码按部位取
+        when(setPartTokenMapper.selectByOrderId(TENANT, ORDER_ID)).thenReturn(List.of(partToken(TOKEN)));
+        Map<String, Object> inbound = new java.util.LinkedHashMap<>();
+        inbound.put("inbound_no", "RK-20261221-0002");
+        when(finishedGoodsService.receiveByScanReport(eq(TENANT), any(Order.class), eq(TOKEN), eq("张三")))
+                .thenReturn(inbound);
+
+        Map<String, Object> result = service.complete(body(OLD_CODE), TENANT, "key-10352b", WORKER);
+
+        assertThat(result.get("status")).isEqualTo("done");
+        assertThat(result.get("finished_inbound")).isEqualTo(inbound);
+        verify(finishedGoodsService).receiveByScanReport(eq(TENANT), any(Order.class), eq(TOKEN), eq("张三"));
+        verify(finishedGoodsService, never()).receiveByScanReport(eq(TENANT), any(Order.class), eq(OLD_CODE), any());
+    }
 }

@@ -342,9 +342,17 @@ public class ProductionScanCompleteService {
         // 旧码（加工单级 token）+ 选套选部位（issue #10352）：加工单级 token 不是部位码，
         // 直接拿它入库会解析不到 → 成品入库卡不出现；按「套 × 部位」换成这一件的部位码再入库。
         String inboundKey = token;
-        if (StringUtils.hasText(setId) && setPartTokenMapper != null) {
-            com.migao.admin.entity.ProcessingSetPartToken part =
-                    setPartTokenMapper.selectBySetPart(tenantId, setId, itemId);
+        if (setPartTokenMapper != null) {
+            com.migao.admin.entity.ProcessingSetPartToken part = null;
+            if (StringUtils.hasText(setId)) {
+                part = setPartTokenMapper.selectBySetPart(tenantId, setId, itemId);
+            } else if (order != null && StringUtils.hasText(order.getId())) {
+                // 旧码免选（整单只有一套 × 一个部位，body 不带 set_id，issue #10352 真机复验补）：
+                // 从该订单活跃加工单的部位码里按部位取（该形态唯一，不会歧义）。
+                part = setPartTokenMapper.selectByOrderId(tenantId, order.getId()).stream()
+                        .filter(t -> itemId.equals(t.getOrderItemId()) && StringUtils.hasText(t.getToken()))
+                        .findFirst().orElse(null);
+            }
             if (part != null && StringUtils.hasText(part.getToken())) {
                 inboundKey = part.getToken();
             }
