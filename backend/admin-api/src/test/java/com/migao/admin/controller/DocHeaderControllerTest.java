@@ -102,6 +102,21 @@ class DocHeaderControllerTest extends BaseControllerTest {
     }
 
     @Test
+    void defaultConflictReceiptIs422Not500() throws Exception {
+        // 端点级回执语义（issue #10373）：并发设默认撞部分唯一索引 ⇒ 服务层映射成 VALIDATION_ERROR
+        // → 端点必须回 422 + 可读文案，**不是** 500（GlobalExceptionHandler 对裸异常给 500）。
+        org.mockito.Mockito.doThrow(BusinessException.validationError("默认抬头刚被其他操作修改，请刷新后重试"))
+                .when(service).create(eq(TEST_TENANT_ID), any());
+
+        mockMvc.perform(post("/api/admin/settings/doc-headers")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"companyName\":\"门店 A\",\"isDefault\":true}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.error.message").value("默认抬头刚被其他操作修改，请刷新后重试"));
+    }
+
+    @Test
     void delete_reportsValidationErrorAs422() throws Exception {
         org.mockito.Mockito.doThrow(BusinessException.validationError("至少保留一个单据抬头"))
                 .when(service).delete(TEST_TENANT_ID, 3L);

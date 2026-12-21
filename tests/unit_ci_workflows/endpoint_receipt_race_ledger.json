@@ -32,6 +32,16 @@
       "level": "endpoint",
       "case_ids": "KF-057",
       "note": "issue #9574：原子闸 = KfCustomerBindingMapper#insertIfAbsent（ON CONFLICT (tenant_id, open_kfid, external_userid) DO NOTHING）。端点级判据断言重复关联返回 200 + 同一档案（幂等回执）；冲突改绑由服务层拒绝（422）。"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/DocHeaderService.java::docHeaderMapper": {
+      "table": "tenant_doc_headers",
+      "endpoint": "POST /api/admin/settings/doc-headers",
+      "criterion": "backend/admin-api/src/test/java/com/migao/admin/controller/DocHeaderControllerTest.java::defaultConflictReceiptIs422Not500",
+      "log_criterion": "",
+      "red_proof": "backend/admin-api/src/test/java/com/migao/admin/controller/DocHeaderControllerTest.java::defaultConflictReceiptIs422Not500（服务层把 DuplicateKeyException 冲突映射成 VALIDATION_ERROR ⇒ 端点 422；若改回裸抛 ⇒ GlobalExceptionHandler 给 500，本判据红）",
+      "level": "endpoint",
+      "case_ids": "ST-026",
+      "note": "issue #10373：原子闸 = TenantDocHeaderMapper#insertDefaultIfAbsent（ON CONFLICT DO NOTHING，惰性补齐默认抬头）；其余写点（create / update / 删除提升）在服务层 catch DuplicateKeyException 映射为 422。默认抬头唯一性 = 部分唯一索引 uk_tenant_doc_headers_default。端点级判据驱动 MockMvc + GlobalExceptionHandler，断言冲突回执是 422 而非 500。"
     }
   },
   "deferred": {

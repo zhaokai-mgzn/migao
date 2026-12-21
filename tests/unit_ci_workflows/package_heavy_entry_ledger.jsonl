@@ -328,3 +328,4 @@
 {"id":"1797861874.5406.15002","ts":"2026-12-21T14:04:34Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/doc-headers","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1797861899.5752.3325","ts":"2026-12-21T14:04:59Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/doc-headers","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797862168.26259.4810","ts":"2026-12-21T14:09:28Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/doc-headers","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797863700.39060.11935","ts":"2026-12-21T14:35:00Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/doc-headers","why":"--allow-package-heavy（命令行显式）"}
