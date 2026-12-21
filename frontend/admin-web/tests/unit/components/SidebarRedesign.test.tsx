@@ -13,7 +13,7 @@
  *   ③ **折叠态（`collapsed=true`）分组可见** —— 渲染 `data-testid="sidebar-group-anchor-<key>"`
  *      （`title` = 组名）+ 组图标；**组名文本不渲染**；此态下**所有组**的项都渲染（图标栏）；
  *   ④ **移动端抽屉** —— `<aside>` 恒 `w-60`；`mobileOpen=false` ⇒ `-translate-x-full`（桌面端
- *      `lg:translate-x-0`）；`mobileOpen=true` ⇒ `translate-x-0`；
+ *      `xl:translate-x-0`）；`mobileOpen=true` ⇒ `translate-x-0`；
  *   ⑤ 侧边栏的 `sidebar-search-trigger` 点击 ⇒ 调用 `onOpenSearch`（接通 ⌘K 面板）。
  *
  * 判据落在**具体 testid / 具体类名 / 具体 `data-menu-key` 序列**上，不用存在性断言。
@@ -380,29 +380,29 @@ describe('Sidebar 重设计 · 新交互（issue #5271 / UI-028）', () => {
 
   // ── ④ 移动端抽屉 ──
 
-  it('④ 抽屉类名：恒 `w-60`；关闭态 `-translate-x-full` + 桌面 `lg:translate-x-0`；打开态 `translate-x-0`', () => {
+  it('④ 抽屉类名：恒 `w-60`；关闭态 `-translate-x-full` + 桌面 `xl:translate-x-0`；打开态 `translate-x-0`', () => {
     const { rerender } = render(<Sidebar collapsed={false} onToggle={() => {}} mobileOpen={false} />)
     const aside = screen.getByTestId('sidebar')
     expect(aside.tagName).toBe('ASIDE')
     expect(aside.className).toContain('w-60')
     expect(aside.className).toContain('-translate-x-full')
-    expect(aside.className).toContain('lg:translate-x-0')
+    expect(aside.className).toContain('xl:translate-x-0')
     expect(aside.className).not.toContain(' translate-x-0')
 
     rerender(<Sidebar collapsed={false} onToggle={() => {}} mobileOpen />)
     expect(aside.className).toContain('translate-x-0')
     expect(aside.className).not.toContain('-translate-x-full')
-    expect(aside.className).not.toContain('lg:translate-x-0')
-    // 恒宽（移动端不因 collapsed 缩窄 —— 缩窄只在 lg+ 生效）
+    expect(aside.className).not.toContain('xl:translate-x-0')
+    // 恒宽（移动端不因 collapsed 缩窄 —— 缩窄只在 xl+ 生效）
     expect(aside.className).toContain('w-60')
-    expect(aside.className).toContain('lg:w-60')
+    expect(aside.className).toContain('xl:w-60')
   })
 
-  it('④ 抽屉与折叠正交：collapsed=true 时仍是 `w-60`（移动端满宽）+ `lg:w-16`（桌面图标栏）', () => {
+  it('④ 抽屉与折叠正交：collapsed=true 时仍是 `w-60`（移动端满宽）+ `xl:w-16`（桌面图标栏）', () => {
     render(<Sidebar collapsed onToggle={() => {}} mobileOpen />)
     const aside = screen.getByTestId('sidebar')
     expect(aside.className).toContain('w-60')
-    expect(aside.className).toContain('lg:w-16')
+    expect(aside.className).toContain('xl:w-16')
     expect(aside.className).toContain('translate-x-0')
   })
 

@@ -147,7 +147,7 @@ public class OrderVoidService {
             BigDecimal alreadyRefunded = order.getRefundAmount() != null ? order.getRefundAmount() : BigDecimal.ZERO;
             BigDecimal remainingRefund = actual == null ? BigDecimal.ZERO : actual.subtract(alreadyRefunded);
             if (remainingRefund.compareTo(BigDecimal.ZERO) > 0) {
-                orderFeeSupport.recordFinanceTransaction(order, remainingRefund, "refund",
+                orderFeeSupport.recordRefundFinanceTransaction(order, remainingRefund, "refund",
                         "订单作废退款：" + trimmedReason);
             }
         }

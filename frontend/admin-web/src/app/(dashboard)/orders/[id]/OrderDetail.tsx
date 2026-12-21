@@ -440,6 +440,8 @@ export default function OrderDetailPage() {
         }
         const result = await sendLocalPrint(url, dest.printerName)
         if (result.ok) {
+          // issue #10368：本机打印也是「真的开印」⇒ 必须写订单打印流水（否则列表一直显示未打印）
+          recordPrintLogs([target])
           toast.success(`已发送到本机打印机：${dest.printerName}`)
           return true
         }
@@ -466,6 +468,8 @@ export default function OrderDetailPage() {
         })
         const job = res.data?.data
         if (job?.status === 'dispatched') {
+          // issue #10368：打印站下发成功同样记一条订单打印流水
+          recordPrintLogs([target])
           toast.success(
             `已发送到「${dest.stationName ?? '打印站'}」的 ${dest.printerName}，请到那台打印机取纸`,
           )
@@ -1030,6 +1034,17 @@ export default function OrderDetailPage() {
                   onChange={changePrintDest}
                 />
               )}
+              {/* issue #10369：本机打印服务探测失败（终端没开 / 浏览器 Local Network Access 被拒）时
+                  不能只留一个「系统打印…」让用户猜；给一句可行动的提示。 */}
+              {localPrint.printers.length === 0 &&
+                (printStations.stations ?? []).every((s) => (s.printers ?? []).length === 0) && (
+                  <span
+                    data-testid="local-print-hint"
+                    className="text-xs leading-snug text-neutral-400"
+                  >
+                    本机打印机没出现？请确认生意管家终端在运行；首次使用请在浏览器地址栏允许「访问本机网络」
+                  </span>
+                )}
               {/* 蓝牙直连水洗唛仍在逐张引导中退场（issue #7964：不打断正在换的那张纸） */}
               {previewTarget === 'labels' && batch.stage !== 'running' && (
                 <DirectLabelPrint

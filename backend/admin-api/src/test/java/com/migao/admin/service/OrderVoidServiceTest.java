@@ -150,7 +150,7 @@ class OrderVoidServiceTest {
                 eq("20261219000000001"), anyString());
         verify(pieceworkSettlementMapper).voidActive(eq("st-1"), eq(TENANT), eq(ACTOR), anyString(), any());
         verify(orderStockService).restoreStockAndDecreaseSales(ORDER_ID);
-        verify(orderFeeSupport).recordFinanceTransaction(any(Order.class), any(BigDecimal.class),
+        verify(orderFeeSupport).recordRefundFinanceTransaction(any(Order.class), any(BigDecimal.class),
                 eq("refund"), anyString());
         // 只打标记：没有删除调用（覆盖订单 / 加工单 / 套 / 工序 / 报工 / 质检 / 返工 / 结算）
         verify(orderMapper, never()).deleteById(anyString());

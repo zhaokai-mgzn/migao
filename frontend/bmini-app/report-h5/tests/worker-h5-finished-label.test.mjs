@@ -37,6 +37,14 @@ test('成品入库卡片的每一行都来自服务端（label.rows / inbound_no
   assert.doesNotMatch(card, /order_no|customer_name|sku_code/)
 })
 
+test('成品入库失败回执在工人屏上显示（issue #10365）', () => {
+  assert.match(api, /finishedInboundError:/, 'API 必须映射 finished_inbound_error')
+  assert.match(render, /finishedInboundErrorCard/, '页面必须有入库失败提示卡')
+  assert.match(render, /finishedInboundError/, '失败原因必须进状态')
+  assert.match(app, /finishedInboundError: \(r\.finishedInboundError/, '报工成功回执必须带失败原因')
+  assert.equal((render.match(/\$\{finishedInboundErrorCard\(state\)\}/g) || []).length, 2, '两个报工视图各渲染一次（防重复插入）')
+})
+
 test('打印走当前页抓屏隔离：@page 50mm × 70mm，纸面只含标签行（不印短码，issue #8673）', () => {
   const start = render.indexOf('export function washLabelSheet')
   assert.ok(start > 0, '缺少 washLabelSheet')
