@@ -492,6 +492,8 @@ export function createApi(opts = {}) {
         nextBatchRequired: data.next_batch_required === true,
         nextBatchNo: typeof data.next_batch_no === 'string' ? data.next_batch_no : null,
         nextBatchCandidates: Array.isArray(data.next_batch_candidates) ? data.next_batch_candidates : [],
+        // 本套工序明细（回执里的最新一份，issue #10337 F-05）：报工后列表行必须跟着刷新
+        setOverview: (data.set_overview != null ? data.set_overview : null),
       }
     },
 

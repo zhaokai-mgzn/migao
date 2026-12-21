@@ -840,6 +840,9 @@ export function afterComplete(view, receipt) {
     alternatives: Array.isArray(receipt.nextAlternatives) ? receipt.nextAlternatives : [],
     needs_selection: [],
     completed: receipt.setCompleted === true,
+    // 报工后「本套工序」明细以回执里的最新一份为准（issue #10337 F-05：旧实现沿用扫码时的旧快照，
+    // 页头已说「本套工序都已报工」而列表行仍写「待报工 / 已报 0」）。回执缺键 ⇒ 保留旧值（老后端兼容）。
+    set_overview: (receipt != null && receipt.setOverview != null ? receipt.setOverview : view != null ? view.set_overview : undefined),
     // 绑定工序的工人（issue #7749；2026-11-01 商米 V2s 真机）：这一笔报的就是他那道 ⇒ 回执后
     // 必须把状态说成「已经做完」。改前只清 `operation`、不动 `worker_operation_state`
     // ⇒ 渲染层落到 `!== 'done'` 分支，屏上写「本件没有这道工序，不用报工」——与事实相反
@@ -1386,7 +1389,16 @@ function qualityPending(state) {
 /** 记录时刻：`2026-10-27T14:32:00+08:00` ⇒ `2026-10-27 14:32`（只切不改；缺值 / 太短 ⇒ ''）。 */
 function recordTime(value) {
   const raw = typeof value === 'string' ? value.trim() : ''
-  return raw.length >= 16 ? raw.slice(0, 16).replace('T', ' ') : ''
+  if (raw.length < 16) return ''
+  // 带时区（Z / ±HH:MM）⇒ 先换算到业务时区 Asia/Shanghai（+08:00）再落文本（issue #10337 F-06：
+  // 服务端 reported_at 可能是 UTC 的 `…Z`，直接切片会把本地 11:32 显示成 03:32）。
+  // 不带时区的老形态保持「只切不改」，既有读面输出逐字不变。
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
+    const ms = Date.parse(raw)
+    if (Number.isNaN(ms)) return ''
+    return new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ')
+  }
+  return raw.slice(0, 16).replace('T', ' ')
 }
 
 /** 记录数量写法：`2.00` ⇒ `2`（记录行只做「数字本身的写法」，不做任何聚合）。 */

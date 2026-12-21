@@ -7,6 +7,12 @@
 - 判据：`frontend/admin-web/tests/unit/components/OrderTable.test.tsx`、`tests/unit/pages/finance.test.tsx` 新增 F-02/F-03 用例；两文件 55 passed。
 - 账本密度：1440×900 行数需复测（行高可能随换行增加）。
 
+### 工人端报工页：报工回执带回最新「本套工序」明细 + 报工时间按 Asia/Shanghai 显示（2026-12-21，issue #10337）
+
+- 报工成功后页头「本套工序都已报工」与列表行不再矛盾：回执里的 `set_overview` 直接刷新「本套工序」行（已报数量/报工人/报工时间），不用刷新页面。
+- 报工时间 / 质检 / 返工记录里的带时区时间戳（如 UTC `…Z`）统一换算到业务时区 Asia/Shanghai 再落文本（11:32 不再显示成 03:32）。
+- 判据：`frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs`（⑩/⑪ 用例）；H5 全量 477 passed。
+
 ### 工人端 P1 收口（六）：机台缺项文案改人话（2026-12-21，issue #10315）
 
 - 机台页缺项不再把 `finished_height` / `cutting_height` 等内部字段名印给工人，映射为「成品高 / 裁高值」；服务端 `missing_reason` 里的同名字段也一并替换，未知字段原样保留。
