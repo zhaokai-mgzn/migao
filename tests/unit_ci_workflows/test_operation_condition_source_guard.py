@@ -86,7 +86,7 @@ def test_v252_migration_and_schema_both_carry_condition_truth_tables():
     assert not re.search(r"\b(?:UPDATE|DELETE\s+FROM|ALTER\s+TABLE)\s+production_route_rules\b", stripped, re.I)
 
 
-def test_v257_special_option_management_columns_and_builtin_catalog_match_frontend():
+def test_v258_special_option_management_columns_and_builtin_catalog_match_frontend():
     """V258 / issue #10393：配置列、内置 19 项目录、默认专属水洗唛口径与开租补齐三源一致。"""
     migration = (REPO / "backend/admin-api/src/main/resources/db/migration"
                  / "V258__manage_special_options.sql").read_text(encoding="utf-8")
