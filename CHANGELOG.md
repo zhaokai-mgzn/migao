@@ -1,5 +1,11 @@
 # 变更日志
 
+### 工序计件单位：米按用料量、幅按套（1 套成品帘 = 数量 1），工序单位默认只提供「米/幅」（2026-12-21，issue #10347）
+
+- 工序单位「幅」的原应做数量取 `panels`（幅数）→ 改为按套计：取 `set_count`，缺键 / 非正数兜底 1（与「套」同口径）；**米**仍取订单行算料输出 `fabric_meters`（用料量）。
+- 工序设置页「单位」默认只给「米 / 幅」两个选项，默认米；存量 `折/孔/卷/套/个/件` 旧值在编辑时保留，不静默改口径。
+- 判据：`backend/ai-agent-service/tests/test_production/test_operation_qty.py`（幅在 `{panels:2,set_count:1}` 下取 1）、`test_routing.py`（目录「幅」类按套）、`frontend/admin-web/tests/unit/components/OperationPricePanel.test.tsx`（单位选项 = 米/幅、默认米）。
+
 ### 销售订单列表「备注」列不再省略号截断（2026-12-21，issue #10343）
 
 - 订单列表备注列由 `truncate` 改为在列宽内换行显示全文（`whitespace-normal break-words`），保留 RemarkPopover 看完整备注；为备注格补 `data-testid="order-remark-<id>"`。

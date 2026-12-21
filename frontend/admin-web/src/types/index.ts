@@ -1011,7 +1011,7 @@ export interface ProductionOperation {
   position?: string | null
   /** 工序分组：裁剪 / 车位 / 后道 / 其他 */
   group?: string | null
-  /** 单位：米/套/件/个/折 */
+  /** 单位：默认米/幅（存量兼容 套/件/个/折） */
   unit?: string | null
   /** 应做数量 */
   qty?: number
@@ -1471,7 +1471,7 @@ export interface CatalogOperation {
   position?: string | null
   /** 作用域：部位级 / 套级（每樘窗一次；缺省按部位级渲染，见 `ProductionScope`） */
   scope?: ProductionScope | null
-  /** 单位：米/套/件/个/折 */
+  /** 单位：默认米/幅（存量兼容 套/件/个/折） */
   unit?: string | null
   unit_price: number
   /**
@@ -1808,7 +1808,7 @@ export interface RouteRuleCustomerPriceParams {
  *
  * 用户裁定：「只要能新增工序项就行了，并可以设置为特殊选项或者工序，也支持设置单价」。
  * ⚠️ **两本账**：这里的 `customer_unit_price` 是**对客元/套**（`production_route_rules`），
- * 与工序库 `POST /operations` 的 `unit_price`（**计件**，元/件·米·折，给工人）**互不换算**
+ * 与工序库 `POST /operations` 的 `unit_price`（**计件**，元/米·幅，给工人）**互不换算**
  * ⇒ 本 body **不带** `name` / `group_name` / `unit` / `unit_price` 那套工序字段。
  */
 export interface RouteRuleCreateParams {

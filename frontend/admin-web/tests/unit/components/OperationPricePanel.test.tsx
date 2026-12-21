@@ -100,6 +100,14 @@ describe('OperationPricePanel（工序单价域，issue #6585）', () => {
     expect(btn.className).not.toContain('bg-white')
   })
 
+  it('③-2 新增工序：单位默认只提供「米 / 幅」，默认选中米（issue #10347）', async () => {
+    render(<OperationPricePanel />)
+    await userEvent.click(await screen.findByTestId('routings-new-operation'))
+    const unit = (await screen.findByTestId('routings-create-op-unit')) as HTMLSelectElement
+    expect(Array.from(unit.options).map((o) => o.value)).toEqual(['米', '幅'])
+    expect(unit.value).toBe('米')
+  })
+
   it('④ 停用工序：表格显式标「已停用」，抽屉不再说「查不到」且可启用/删除（issue #9825）', async () => {
     // 读面带回停用行（`include_disabled=true` 的目录）—— 没有这行数据，界面就无法分辨停用
     vi.mocked(productionApi.getOperationsCatalog).mockResolvedValue(
