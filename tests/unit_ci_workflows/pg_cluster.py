@@ -145,6 +145,9 @@ REALDB_TEST_MODULES: frozenset[str] = frozenset({
     # 保护面 = 「词元小助手」这类含旧名子串的**商户自定义名**，只有**真行**上才分得清逐字相等与模糊匹配；
     # 缺 PG ⇒ CI 判红（不是静默跳过）。
     "test_v222_bot_name_cyyuan_backfill.py",
+    # issue #10372：定型去默认主线 + V255 补 加工项=定型 规则/条件 —— 真库两遍幂等 +
+    # 有/无加工项/已有规则租户的终态；缺 PG ⇒ CI 判红（不是静默跳过）。
+    "test_dingxing_processing_item_migration.py",
     # issue #4945（处 2）：加工单过程明细三段夹具（`production_work_logs`）—— 在**全新库**上按
     # 评测栈的建库顺序跑 schema + 两个 seed（`ON_ERROR_STOP=1`，含幂等二跑），再核 PG-057 声明的
     # 数值与真库读数逐值相等。缺 PG ⇒ CI 判红（不是静默跳过）——「本机无 docker」不构成理由：

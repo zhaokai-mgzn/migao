@@ -68,8 +68,16 @@ CRAFTS = ("韩褶", "打孔", "穿杆", "平幔")
 LEGACY_ROUTING_CRAFTS = ("韩褶", "打孔", "四爪钩", "穿杆", "平幔")
 
 # ── ① 主线 ──
-#: 窗帘主线（落库的 **10** 道；`打包` 由 issue #4529 插在 `外帘打卷` 与 `外帘装袋` 之间）。
-MAINLINE = ["精裁", "三边", "熨烫", "定型", "复烫", "车被", "外帘打卷", "打包", "外帘装袋", "外帘发货"]
+#: 窗帘主线（落库的 **9** 道；`打包` 由 issue #4529 插在 `外帘打卷` 与 `外帘装袋` 之间；
+#: 定型由 issue #10372 改为 `加工项=定型` 触发，不再在主线）。
+MAINLINE = ["精裁", "三边", "熨烫", "复烫", "车被", "外帘打卷", "打包", "外帘装袋", "外帘发货"]
+
+def test_dingxing_is_not_in_the_default_mainline():
+    """用户 2026-12-21 裁定：定型不应默认出现在主线，只通过 `加工项=定型` 触发。"""
+    assert "定型" not in MAINLINE
+    assert "定型" not in build_route_v2({"curtain_type": "布帘", "craft": "韩褶"})
+    assert "定型" not in build_route_v2({"curtain_type": "纱帘", "craft": "打孔"})
+
 
 #: 🔴 **部位限定（issue #4962 加回）**：规则种子里**唯一**一条带 `position` 的是
 #: `韩褶 → insert 上车布`（`position='布帘'`）⇒ **只有「布帘」**的韩褶路线带 `上车布`。
@@ -81,12 +89,12 @@ POSITION_LIMIT_RULE = ("craft", "韩褶", "insert", "上车布", POSITION_LIMIT_
 # ── ② 冻结序列（#4937 部位无关基线 ∩ #4962 部位限定规则）──
 #: **布帘列**的冻结序列（= `position` 为空的规则 + 那唯一一条 `position='布帘'` 的规则）。
 EXPECTED_BY_CRAFT = {
-    "韩褶": ["精裁", "三边", "韩褶", "上车布", "熨烫", "定型", "复烫", "车被",
+    "韩褶": ["精裁", "三边", "韩褶", "上车布", "熨烫", "复烫", "车被",
              "外帘打卷", "打包", "外帘装袋", "外帘发货"],
-    "打孔": ["精裁", "三边", "打孔", "熨烫", "定型", "复烫", "车被",
+    "打孔": ["精裁", "三边", "打孔", "熨烫", "复烫", "车被",
              "外帘打卷", "打包", "外帘装袋", "外帘发货"],
     "穿杆": ["精裁", "三边", "熨烫", "车被", "外帘打卷", "打包", "外帘装袋", "外帘发货"],
-    "平幔": ["精裁", "三边", "帘头制作", "熨烫", "定型", "车被",
+    "平幔": ["精裁", "三边", "帘头制作", "熨烫", "车被",
              "外帘打卷", "打包", "外帘装袋", "外帘发货"],
 }
 
@@ -113,14 +121,14 @@ EXPECTED_REBUILT = {(ct, craft): _expected_for(ct, craft)
                     for ct in CURTAIN_TYPES for craft in EXPECTED_BY_CRAFT}
 
 #: 道数**逐条硬编码**（不从上面的序列推导 —— 独立判据才有判别力）。
-#: 唯一分叉 = `韩褶`（布帘 12 / 非布帘 11，差的正是部位限定的那条 `上车布`）。
+#: 唯一分叉 = `韩褶`（布帘 11 / 非布帘 10，差的正是部位限定的那条 `上车布`）。
 EXPECTED_COUNTS = {
-    ("布帘", "韩褶"): 12, ("布帘", "打孔"): 11,
-    ("布帘", "穿杆"): 8, ("布帘", "平幔"): 10,
-    ("纱帘", "韩褶"): 11, ("纱帘", "打孔"): 11,
-    ("纱帘", "穿杆"): 8, ("纱帘", "平幔"): 10,
-    ("帘头", "韩褶"): 11, ("帘头", "打孔"): 11,
-    ("帘头", "穿杆"): 8, ("帘头", "平幔"): 10,
+    ("布帘", "韩褶"): 11, ("布帘", "打孔"): 10,
+    ("布帘", "穿杆"): 8, ("布帘", "平幔"): 9,
+    ("纱帘", "韩褶"): 10, ("纱帘", "打孔"): 10,
+    ("纱帘", "穿杆"): 8, ("纱帘", "平幔"): 9,
+    ("帘头", "韩褶"): 10, ("帘头", "打孔"): 10,
+    ("帘头", "穿杆"): 8, ("帘头", "平幔"): 9,
 }
 #: 布料单（`saleForm=布料`）走**独立主线**（「产品形态」分支，与部位维无关）。
 #: 🔴 **issue #4952 口径改判**：字面量已从 `配料 → 打包`（V88 之前的旧口径）改为
@@ -238,7 +246,7 @@ class TestPositionFreeRebuild:
 
     @pytest.mark.parametrize("curtain_type,craft", sorted(EXPECTED_REBUILT))
     def test_rebuild_sequence_length(self, curtain_type, craft):
-        """道数逐条钉死（布帘 12/11/8/10；非布帘的韩褶少一道 = 部位限定的 `上车布`）。"""
+        """道数逐条钉死（布帘 11/10/8/9；非布帘的韩褶少一道 = 部位限定的 `上车布`）。"""
         got = build_route_v2({"curtain_type": curtain_type, "craft": craft})
         assert len(got) == EXPECTED_COUNTS[(curtain_type, craft)], (
             f"{curtain_type}×{craft} 道数 {len(got)} ≠ {EXPECTED_COUNTS[(curtain_type, craft)]}")
@@ -448,8 +456,8 @@ class TestPositionPrices:
             assert rule["after_operation"] is None or rule["after_operation"] in logical_set, \
                 f"规则锚点不是逻辑工序名：{rule}"
 
-    def test_mainline_is_the_frozen_ten(self):
-        """主线 = 落库的 **10** 道（9 道 + `打包`，issue #4529）；模板名 = 用户可命名的默认名。"""
+    def test_mainline_is_the_frozen_nine(self):
+        """主线 = 落库的 **9** 道（8 道 + `打包`，issue #4529；定型改加工项触发，issue #10372）；模板名 = 用户可命名的默认名。"""
         assert ROUTE_MAINLINE_STEPS == MAINLINE
         assert ROUTE_MAINLINE_STEPS.count("打包") == 1, "`打包` 在主线上必须恰好 1 行"
         assert ROUTE_TEMPLATE_NAME_DEFAULT == "窗帘工序路线（默认）"
@@ -611,6 +619,8 @@ class TestSpecialOptionsRebuild:
         if "打包" not in old and "外帘装袋" in old:
             idx = old.index("外帘装袋")
             old = old[:idx] + ["打包"] + old[idx:]
+        # issue #10372：旧 9 条快照仍含默认主线定型（历史），新模型主线不再含 ⇒ 只剔除这一道再比落位
+        old = [op for op in old if op != "定型"]
         assert new == old, f"选项「{option}」的条件工序位置与旧实现不一致：\n  新 = {new}\n  旧 = {old}"
 
     def test_yield_curtain_head_option_is_no_longer_filtered(self):

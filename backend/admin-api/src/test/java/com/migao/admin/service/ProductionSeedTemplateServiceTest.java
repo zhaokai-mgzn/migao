@@ -228,10 +228,11 @@ class ProductionSeedTemplateServiceTest {
                     .containsExactlyInAnyOrder("布帘", "布料", "纱帘", "帘头");
             // 规则表：工艺变体 **7**（原 10 条里 `craft='四爪钩'` 的 3 条随 issue #4365 退场 ——
             // 四爪钩是加工项/配件、不是工艺；存量库由 V135__retire_craft_sig_hook.sql 软删）
-            // + 特殊选项 16 + 加工项触发 3（issue #4577）+ 售卖方式 2（issue #7523）+ 计件系数档 1 = **29**（逐条按该租户工序库过滤）
+            // + 特殊选项 16 + 加工项触发 3（issue #4577）+ 定型 1（issue #10372）
+            // + 售卖方式 2（issue #7523）+ 计件系数档 1 = **30**（逐条按该租户工序库过滤）
             ArgumentCaptor<com.migao.admin.entity.ProductionRouteRule> ruleCaptor =
                     ArgumentCaptor.forClass(com.migao.admin.entity.ProductionRouteRule.class);
-            verify(productionRouteRuleMapper, times(29)).insert(ruleCaptor.capture());
+            verify(productionRouteRuleMapper, times(30)).insert(ruleCaptor.capture());
             assertThat(ruleCaptor.getAllValues())
                     .allSatisfy(rule -> {
                         assertThat(rule.getAfterOperation())
@@ -251,8 +252,8 @@ class ProductionSeedTemplateServiceTest {
                     .filter(r -> "processing_item".equals(r.getTriggerKind()))
                     .map(r -> r.getTriggerValue() + "→" + r.getOperation())
                     .toList())
-                    .as("恰 3 条 processing_item 规则（花边/扣环/接高），`拼接`/`双眼皮` 刻意不建行")
-                    .containsExactlyInAnyOrder("花边→花边", "扣环→扣环", "接高→接高");
+                    .as("4 条 processing_item 规则（花边/扣环/接高 + issue #10372 定型），`拼接`/`双眼皮` 刻意不建行")
+                    .containsExactlyInAnyOrder("花边→花边", "扣环→扣环", "接高→接高", "定型→定型");
             // 旧两表**不再写入**（P2b 起它们已退场：活跃行由 V73 软删；#5245 A4 起**表已 DROP**
             // ⇒ 连可写入的对象都没有 —— 实体与 Mapper 已删，这条「不写」由编译期保证）
             verify(productionRoutingMapper, never()).insert(org.mockito.ArgumentMatchers.<ProductionRouting>any());

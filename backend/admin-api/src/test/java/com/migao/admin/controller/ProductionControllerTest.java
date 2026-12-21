@@ -1068,7 +1068,6 @@ class ProductionControllerTest {
             {"韩褶-布", "车位", "折", "0.4", "false", "false"},
             {"上车布-布", "车位", "米", "0.5", "false", "false"},
             {"熨烫-布", "后道", "米", "0.35", "false", "false"},
-            {"定型-布", "后道", "米", "0.4", "false", "false"},
             {"复烫-布", "后道", "米", "0.35", "false", "false"},
             {"布帘车被", "后道", "米", "0.4", "false", "false"},
             {"外帘打卷", "后道", "套", "1.0", "false", "false"},
@@ -1174,18 +1173,18 @@ class ProductionControllerTest {
                         .contentType("application/json").content("{}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.operation_count").value(12))
+                .andExpect(jsonPath("$.data.operation_count").value(11))
                 .andExpect(jsonPath("$.data.qr_token").value(matchesPattern("[0-9a-f]{32}")));
 
         // 效果层：派生的 11 道工序逐字落库（部位/序号/工序名/应做数量/单价/必完标记）
         ArgumentCaptor<ProcessingPositionOperation> captor =
                 ArgumentCaptor.forClass(ProcessingPositionOperation.class);
-        verify(positionOperationMapper, times(12)).insert(captor.capture());
+        verify(positionOperationMapper, times(11)).insert(captor.capture());
         List<ProcessingPositionOperation> inserted = captor.getAllValues();
         assertThat(inserted).extracting(ProcessingPositionOperation::getOperationName)
                 .as("issue #9851：路线是无序工序集合 ⇒ 按集合/成员断言（不钉顺序）")
                 .containsExactlyInAnyOrder("精裁-布", "布三边", "韩褶-布", "上车布-布", "熨烫-布",
-                        "定型-布", "复烫-布", "布帘车被", "外帘打卷", "打包", "外帘装袋", "外帘发货");
+                        "复烫-布", "布帘车被", "外帘打卷", "打包", "外帘装袋", "外帘发货");
         assertThat(inserted).allSatisfy(instance -> assertThat(instance.getSeq())
                 .as("issue #9851：实例化不再写 seq（DB 列只作历史载体）").isNull());
         ProcessingPositionOperation first = inserted.stream()
@@ -1216,9 +1215,9 @@ class ProductionControllerTest {
         mockMvc.perform(post("/api/admin/production/orders/" + ORDER_ID + "/instantiate")
                         .contentType("application/json").content("{\"positions\":[]}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.operation_count").value(12));
+                .andExpect(jsonPath("$.data.operation_count").value(11));
 
-        verify(positionOperationMapper, times(12)).insert(any(ProcessingPositionOperation.class));
+        verify(positionOperationMapper, times(11)).insert(any(ProcessingPositionOperation.class));
     }
 
     @Test
@@ -1236,7 +1235,7 @@ class ProductionControllerTest {
                         .contentType("application/json").content("{}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.qr_token").value(existingToken))
-                .andExpect(jsonPath("$.data.operation_count").value(12));
+                .andExpect(jsonPath("$.data.operation_count").value(11));
 
         // 一行都不碰：不重插、不软删（软删走 update）、不清零报工进度
         verify(positionOperationMapper, never()).insert(any(ProcessingPositionOperation.class));
@@ -1387,11 +1386,11 @@ class ProductionControllerTest {
         mockMvc.perform(post("/api/admin/production/orders/" + ORDER_ID + "/instantiate")
                         .contentType("application/json").content("{}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.operation_count").value(12));
+                .andExpect(jsonPath("$.data.operation_count").value(11));
 
         // 签名不同 ⇒ 软删旧实例（软删走 update）+ 重插 12 道 ⇒ 旧实例上的 done_qty 再也读不到
         verify(positionOperationMapper).update(any(), any());
-        verify(positionOperationMapper, times(12)).insert(any(ProcessingPositionOperation.class));
+        verify(positionOperationMapper, times(11)).insert(any(ProcessingPositionOperation.class));
     }
 
     @Test
