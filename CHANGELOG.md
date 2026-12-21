@@ -1,5 +1,10 @@
 # 变更日志
 
+### 小程序/Taro H5 报工页「报工时间」按 Asia/Shanghai 显示（2026-12-21，issue #10345）
+
+- `reportOverview.ts` 的 `reportTimeText` 对带时区（`Z` / `±HH:MM`）的服务端 `reported_at` 先换算到业务时区 Asia/Shanghai 再落文本（13:09 不再显示成 05:09）；不带时区保持原样。
+- 与终端 H5 的 #10338 修复同口径。判据：`frontend/bmini-app/tests/report-overview.test.ts` 新增 UTC→本地用例；9 passed。
+
 ### 报工回执的「本套工序」总览改为报工后的最新一份（2026-12-21，issue #10340）
 
 - 报工成功后回执里的 `set_overview` 由报工前快照改为报工后重解析的最新总览；配合 #10338 的终端 H5，报工后「本套工序」行立即显示已报数量/报工人/报工时间，不再出现页头「都已报工」而列表行仍「待报工」。
