@@ -301,7 +301,7 @@ class ProcessingOrderRouteCharacterizationTest {
                 item("item-8", "纱帘F", f3, "纱帘", "韩褶"))));
 
         // ⑦ 卖布行（saleForm=布料）⇒ 布料路线；与多部位混单的 roll-up 一起冻结
-        Map<String, Object> g1 = info("米白", "full_roll");
+        Map<String, Object> g1 = info("米白", "bulk_cut");
         g1.put("saleForm", "布料");
         Map<String, Object> g2 = info("米白", "散剪");
         g2.put("processingItems", List.of(processingItem("p-9", "韩褶")));

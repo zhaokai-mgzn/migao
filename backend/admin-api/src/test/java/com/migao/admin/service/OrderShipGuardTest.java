@@ -253,7 +253,7 @@ class OrderShipGuardTest {
     // ──────────── issue #7222：客户端漏写 saleForm（API / 米宝 / 回归脚本建单） ────────────
 
     @Test
-    @DisplayName("🔴 缺 saleForm 但有 sellingMethod=full_roll ⇒ 仍判卖布行（整卷是布料专属事实）")
+    @DisplayName("🔴 缺 saleForm 但 sellingMethod=full_roll ⇒ 识别为卖布行，整卷不进入生产/可直接发货（#10408）")
     void fabricSaleLineWithoutSaleFormIsRecognizedBySellingMethod() {
         givenItems(OrderItem.builder().id("i-roll").orderId("o1").tenantId(TENANT)
                 .quantity(new BigDecimal("12")).sellingMethod("full_roll")
@@ -261,12 +261,32 @@ class OrderShipGuardTest {
         when(processingOrderMapper.countCompletedByOrderId("o1", TENANT)).thenReturn(0L);
 
         assertThat(OrderShipGuard.hasFabricSaleLine(orderItemMapper, objectMapper, order())).isTrue();
+        assertThat(OrderShipGuard.needsWork(orderItemMapper, objectMapper, order()))
+                .as("整卷面料单不进入生产（#10408）")
+                .isFalse();
         assertThat(OrderShipGuard.requiredOrderKind(orderItemMapper, objectMapper, order()))
-                .as("API 建的卖布单也必须拿到「生成出库作业单」出口（否则作业链静默消失）")
+                .as("整卷无加工单；不得再要求生成出库作业单")
+                .isNull();
+        assertThat(OrderShipGuard.isProcessingReadyForShip(
+                orderItemMapper, processingOrderMapper, objectMapper, order()))
+                .as("整卷可直接发货（库存已在确认支付扣减，发货只留原料出库单）")
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName("🔴 缺 saleForm、sellingMethod=bulk_cut ⇒ 仍判卖布行 → 出库作业单（散剪只保留裁剪）")
+    void fabricBulkCutWithoutSaleFormStillNeedsOutboundKind() {
+        givenItems(OrderItem.builder().id("i-cut").orderId("o1").tenantId(TENANT)
+                .quantity(new BigDecimal("12")).sellingMethod("bulk_cut")
+                .processingInfo(Map.of("sellingMethod", "bulk_cut")).deleted(0).build());
+        when(processingOrderMapper.countCompletedByOrderId("o1", TENANT)).thenReturn(0L);
+
+        assertThat(OrderShipGuard.hasFabricSaleLine(orderItemMapper, objectMapper, order())).isTrue();
+        assertThat(OrderShipGuard.needsWork(orderItemMapper, objectMapper, order())).isTrue();
+        assertThat(OrderShipGuard.requiredOrderKind(orderItemMapper, objectMapper, order()))
                 .isEqualTo(ProcessingOrderService.ORDER_KIND_OUTBOUND);
         assertThat(OrderShipGuard.isProcessingReadyForShip(
                 orderItemMapper, processingOrderMapper, objectMapper, order()))
-                .as("卖布单一道工序没报工 ⇒ 不许直接发货")
                 .isFalse();
     }
 

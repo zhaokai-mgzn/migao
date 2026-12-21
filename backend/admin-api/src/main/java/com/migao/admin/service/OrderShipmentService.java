@@ -189,6 +189,13 @@ public class OrderShipmentService {
     private final FinishedGoodsService finishedGoodsService;
 
     /**
+     * 原料出库单（issue #10408）：整卷面料单发货时留痕（**不重复扣库存**——订单确认支付时已扣）。
+     * 可选注入，理由同 {@link #productMapper}：本类构造签名被多处测试显式装配；生产装配时一定注入。
+     */
+    @Autowired(required = false)
+    private OutboundOrderService outboundOrderService;
+
+    /**
      * 发货单落成后的**客户告知短信**通知点（issue #9889）。
      *
      * <p>可选注入（{@code @Autowired(required = false)}）的理由同 {@link #productMapper}：
@@ -423,6 +430,8 @@ public class OrderShipmentService {
         // 成品入库只来自打包工序报工，发货不能绕过逐套打包工序）。
         List<FinishedGoodsStock> issued = finishedGoodsService.issueOnShip(
                 order, tenantId, workerOperator(identity));
+        // 整卷面料单（issue #10408）：无加工单，发货时补一张关联销售订单的原料出库单（只留痕，不扣库存）。
+        recordFullRollOutbound(order, orderItems, workerOperator(identity));
 
         // 🔴 状态流转是**最后一步**：失败（并发变更）⇒ 抛 ⇒ 整笔回滚 ⇒
         // 「明细写了但状态没变」这个形态在结构上不可能出现。
@@ -440,6 +449,26 @@ public class OrderShipmentService {
         // 仓位号用**出库前**的在库行（发货后它们已置 shipped，不再是 in_stock）
         result.put("finished_bins", finishedBins(issued));
         return result;
+    }
+
+    /**
+     * 整卷面料单发货：只为**整卷面料行**生成原料出库单（issue #10408）。
+     *
+     * <p>库存已在订单确认支付时扣减（{@code OrderStockService}），这里**不再扣**；若出库服务未装配，
+     * fail-closed —— 不能把「整卷已发货但没有任何出库单」留成静默缺口。</p>
+     */
+    private void recordFullRollOutbound(Order order, List<OrderItem> orderItems, String operator) {
+        List<OrderItem> fullRollItems = orderItems.stream()
+                .filter(item -> OrderShipGuard.isFullRollFabricItem(objectMapper, item))
+                .toList();
+        if (fullRollItems.isEmpty()) {
+            return;
+        }
+        if (outboundOrderService == null) {
+            throw new IllegalStateException(
+                    "整卷面料单发货必须生成原料出库单，但 OutboundOrderService 未装配（拒绝静默跳过）");
+        }
+        outboundOrderService.recordFullRollShipment(order, fullRollItems, operator);
     }
 
     // ══════════════════════════════════════════════════════════════════════════════
@@ -509,6 +538,10 @@ public class OrderShipmentService {
         // 成品出库：在库行置 shipped + 生成成品出库单（source=ship），与发货同一事务。
         List<FinishedGoodsStock> issued = finishedGoodsService.issueOnShip(
                 order, tenantId, workerOperator(identity));
+        // 整卷面料单（issue #10408）：无加工单，发货时补一张关联销售订单的原料出库单（只留痕，不扣库存）。
+        recordFullRollOutbound(order,
+                OrderShipGuard.loadOrderItems(orderItemMapper, orderId, tenantId),
+                workerOperator(identity));
 
         // 状态流转最后一步：失败 ⇒ 整笔回滚（不出现「库存出了、订单没变」）。
         int rows = transition(orderId, current, OrderStatusTransitions.SHIPPED);
@@ -721,6 +754,8 @@ public class OrderShipmentService {
         // 操作人 = 当前登录用户（StockLedgerService.resolveOperator 的既有口径：无认证上下文 = system）。
         String operator = StockLedgerService.resolveOperator();
         finishedGoodsService.issueOnShip(order, tenantId, operator);
+        // 整卷面料单（issue #10408）：商家发货路同样补原料出库单（只留痕，库存已在确认支付扣减）。
+        recordFullRollOutbound(order, orderItems, operator);
         log.info("[发货] 商家路落发货单: orderId={}, shipmentNo={}, trackingNo={}, 明细行={}",
                 orderId, shipment.getShipmentNo(), trackingNo, details.size());
         // 发货单已落库 ⇒ 通知点（issue #9889）：与工人路**同一份**（事件 AFTER_COMMIT 才发短信）。

@@ -506,22 +506,14 @@ class ProductionRouteParityTest {
     }
 
     @Test
-    @DisplayName("#10390 整卷面料单 = 只有裁剪（不再有出库/打包）")
-    @SuppressWarnings("unchecked")
-    void fabricFullRollIsCuttingOnly() {
+    @DisplayName("#10408 整卷面料单不进入生产 = 不生成任何部位/工序（无加工单）")
+    void fabricFullRollIsNotProduced() {
         List<Map<String, Object>> positions = instantiateFabric("full_roll", 2);
-        org.mockito.ArgumentCaptor<List<Map<String, Object>>> captor =
-                org.mockito.ArgumentCaptor.forClass(List.class);
-        org.mockito.Mockito.verify(productionOperationQtyClient).resolve(captor.capture());
-        assertThat((Map<String, Object>) captor.getValue().get(0).get("calc_info"))
-                .as("算料输入必须带订单行卷数（键 = routing.py::ROLL_KEYS）")
-                .containsEntry("roll_count", 2);
-        assertThat(positions).hasSize(1);
-        List<Map<String, Object>> operations =
-                (List<Map<String, Object>>) positions.get(0).get("operations");
-        assertThat(operations).extracting(op -> op.get("logical_name"))
-                .as("整卷面料单 = 只有裁剪（#10390：不消费售卖方式规则 ⇒ 不出现 出库/打包）")
-                .containsExactly("裁剪");
+        assertThat(positions)
+                .as("整卷面料单 = 无工序（不生成裁剪/出库/打包，也不需要加工单）")
+                .isEmpty();
+        org.mockito.Mockito.verify(productionOperationQtyClient,
+                org.mockito.Mockito.never()).resolve(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
