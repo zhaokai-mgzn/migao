@@ -77,7 +77,7 @@ export interface OrderColumnPrefs {
   hidden: OrderColumnKey[]
 }
 
-export const ORDER_COLUMN_STORAGE_KEY = 'migao.orders.columns.v1'
+export const ORDER_COLUMN_STORAGE_KEY = 'migao.orders.columns.v1' // gitleaks:allow — localStorage 键名，非凭据
 
 export const DEFAULT_ORDER_COLUMN_PREFS: OrderColumnPrefs = {
   order: [...ORDER_COLUMN_ORDER],
