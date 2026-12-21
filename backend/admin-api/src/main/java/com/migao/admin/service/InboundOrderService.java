@@ -397,49 +397,10 @@ public class InboundOrderService {
     }
 
     /**
-     * **成品打包入库**（V196）：由 {@code FinishedGoodsService#receiveOnPack} 在**打包动作**的事务里调用。
-     *
-     * <p>单据形态与布料单一致（同表、同号段、同状态机），区别只在过账语义：
-     * {@code biz_category=finished} ⇒ 过账时**分配仓位**并写 {@code finished_goods_stock}，
-     * 不碰 SKU 米数库存、不建批次、不算移动加权成本。</p>
-     *
-     * <p>🔴 数量恒为 1（一件成品 = 一个订单行）：订单行的 {@code quantity} 是**计价数量**
-     * （per_meter 是米数、per_area 是 ㎡），拿它当件数会把「8.4 ㎡」记成 8 件。
-     * 一个订单行对应一件要打包/发走的成品 —— 这也是仓位的载体（见 {@link FinishedGoodsStock}）。</p>
-     *
-     * @return 已过账的入库单（明细行带分配好的 {@code binCode}）
-     */
-    @Transactional(rollbackFor = Exception.class)
-    public InboundOrderResponse receiveFinishedGoods(Long tenantId, Order order, List<OrderItem> items,
-                                                     Long warehouseId, String warehouseText, String operator) {
-        if (items == null || items.isEmpty()) {
-            throw BusinessException.validationError("订单没有成品行，无法生成成品入库单");
-        }
-        // 变量名刻意不叫 `item`：`OrderRollAllocationAuthorityTest` 按「本文件里有没有
-        // `OrderItem <名>` 声明」判定写面归属，同名会让别处的 `item.setRollCount(...)`
-        // 被误判成在写 OrderItem 实体（成品入库路径只读订单行、不写整卷两列）。
-        List<InboundOrderItem> lines = new ArrayList<>();
-        for (OrderItem orderItem : items) {
-            lines.add(InboundOrderItem.builder()
-                    .tenantId(tenantId)
-                    .productId(orderItem.getProductId())
-                    .productName(orderItem.getProductName())
-                    .orderId(order.getId())
-                    .orderNo(order.getOrderNo())
-                    .orderItemId(orderItem.getId())
-                    .quantity(BigDecimal.ONE)
-                    .unit(FinishedGoodsStock.UNIT_SET)
-                    .remark("打包")
-                    .build());
-        }
-        return receiveFinishedGoodsLines(tenantId, order, lines, warehouseId, warehouseText, operator);
-    }
-
-    /**
      * **成品入库（按调用方给的逐行原型建单 + 过账）**（V197 / issue #7762）。
      *
-     * <p>与 {@link #receiveFinishedGoods(Long, Order, List, Long, String, String)} 的差别只在
-     * 「行从哪来」：本重载由 {@code FinishedGoodsService} 按**套 × 部位**逐 token 组装
+     * <p>本方法是成品入库的**唯一入口**（issue #10348 起不再有整单打包入库）：
+     * 行由 {@code FinishedGoodsService} 按**套 × 部位**逐 token 组装
      * （一行 = 一张水洗唛 = 一个仓位），并已在原型上填好 {@code set_id / set_no / short_code}。
      * 单据本身仍是同一张表、同一号段、同一状态机（建单即过账）。</p>
      */

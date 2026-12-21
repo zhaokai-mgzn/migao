@@ -51,7 +51,7 @@ public class InboundOrder {
      * 成品**打包入库**（V196 / issue #7750）：打包动作自动建单，`biz_category=finished`。
      *
      * <p>与 fabric 的来源并列而不是另开一张表：单据生命周期只有一套（见 V196 头注）。
-     * 该来源的单据**只由** {@code FinishedGoodsService#receiveOnPack} 写 —— 商家手建单不接受它。</p>
+     * 该来源的单据**只由** {@code FinishedGoodsService#receiveByScanReport}（打包工序报工）写 —— 商家手建单不接受它。</p>
      */
     public static final String SOURCE_PACKING = "packing";
 

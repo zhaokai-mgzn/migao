@@ -332,14 +332,6 @@
     },
     {
       "table": "inbound_orders",
-      "file": "backend/admin-api/src/main/java/com/migao/admin/service/FinishedGoodsService.java",
-      "symbol": "toOrder",
-      "form": "builder",
-      "params": "com.migao.admin.dto.InboundOrderResponse response",
-      "anchor": "InboundOrder.builder() .id(response.getId()) .inboundNo(response.getInboundNo())"
-    },
-    {
-      "table": "inbound_orders",
       "file": "backend/admin-api/src/main/java/com/migao/admin/service/InboundOrderService.java",
       "symbol": "cancel",
       "form": "setStatus",
