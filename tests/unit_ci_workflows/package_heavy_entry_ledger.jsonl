@@ -315,3 +315,6 @@
 {"id":"1797754658.82416.22016","ts":"2026-12-20T08:17:39Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/worker-font-scale-10256","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1797754667.82919.25245","ts":"2026-12-20T08:17:47Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/worker-font-scale-10256","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797755233.24112.26149","ts":"2026-12-20T08:27:13Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/worker-font-scale-10256","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797774986.29769.2969","ts":"2026-12-20T13:56:27Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10303-order-columns","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1797774989.29871.1519","ts":"2026-12-20T13:56:30Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10303-order-columns","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797776761.62981.21690","ts":"2026-12-20T14:26:01Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10303-order-columns","why":"--allow-package-heavy（命令行显式）"}

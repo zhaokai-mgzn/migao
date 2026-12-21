@@ -7105,6 +7105,50 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: UI-186
+    legacy_id: ""
+    title: "销售订单列表：收货人信息默认前置 + 列显示/顺序可自定义（本机偏好，固定列保护）"
+    domains:
+      - ui
+      - frontend
+      - orders
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - orders
+      - table
+      - columns
+      - customization
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+      - frontend-fix.e2e
+    user_inputs:
+      - "用户 2026-12-20（附订单列表截图）：订单列表的列能否让用户拖拽顺序，用户反馈希望能一眼看到客户信息，所以我建议是允许客户自定义展示列是不是就一劳永逸了？"
+    precondition: "vitest 页面集成（真 OrdersPage + 真 OrderTable；mock orderApi / 登录态 / 路由）+ jsdom 列偏好纯函数；Playwright 几何判据 = mock 后端订单 2 行、/orders、1440×980 与 1280×800 两档。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·默认列序（会红）：14 列、订单ID / 状态 / 收货人信息为前三列、操作末列；列宽模型下 1440 与 1280 两档「状态」「收货人信息」都在默认可视区内。执行点 = frontend/admin-web/tests/unit/orders-key-column-geometry-guard.test.tsx + tests/e2e/specs/orders/key-columns-reachability.spec.ts"
+      - "判据 2·列自定义入口：未打开时面板不进 DOM（整页零 checkbox）且清单 11 个可自定义列；勾选隐藏「制单人」后表头 / 数据格同步少一列；拖动（dragstart→dragover→drop）与上移 / 下移按钮均可换序；「恢复默认」回到 14 列默认序。执行点 = frontend/admin-web/tests/unit/pages/orders-column-settings.test.tsx"
+      - "判据 3·固定列与容错：订单ID / 状态 / 操作不可隐藏、不可移动；未知列名 / 重复列 / 缺列 / 坏 JSON / 读写抛错都归一化为默认（不丢列、不白屏）且不抛异常；偏好 localStorage round-trip 后重新挂载仍生效。执行点 = frontend/admin-web/tests/unit/components/order-columns.test.ts"
+      - "判据 4·不改口径：14 列默认集合不变（不删列）；接口 / 权限 / 表单筛选 / 分页语义不变；空态与展开行 colSpan 随可见列数（默认 14、隐藏 1 列 = 13）。"
+      - "红证（可复算）：改前 main 上收货人信息在第 9 列、无「显示列」入口（按 1440/1280 列宽模型算，前 8 列累积宽度 > 可视区）；新判据在旧列序 / 无入口形态下会直接红（清单断言 + 交互入口找不到）。"
+    skip_reason: "[backend-contract] 纯前端列表布局与交互（vitest 页面集成 + Playwright 几何），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10303）：默认列序把「收货人信息」前置到第 3 列（一眼看到客户信息）；新增「显示列」面板（勾选显隐 + 拖动 / 上下移排序 + 恢复默认，本机 localStorage），订单ID / 状态 / 操作固定；空态 / 骨架 / 展开行 colSpan 随可见列数；不改接口 / 权限 / 数据口径。取号 UI-186（scripts/case_id_lease.py reserve UI）。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/order-columns.test.ts"
+        - "frontend/admin-web/tests/unit/components/OrderColumnSettings.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-column-settings.test.tsx"
+        - "frontend/admin-web/tests/unit/orders-key-column-geometry-guard.test.tsx"
+        - "tests/e2e/specs/orders/key-columns-reachability.spec.ts"
+        - "tests/e2e/specs/orders/order-column-settings.spec.ts"
+      ci:
+        - pr-check.yml
+      verifies: []
   - id: UI-187
     legacy_id: ""
     title: "列表一屏自适应 Batch 17（#10313）：余料台账 1440×900 至少 10 行，小件匹配面板默认折叠"

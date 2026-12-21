@@ -99,6 +99,13 @@
 - 修拍照入库每次提交都新建幂等键：同表单重试复用建单/过账键，表单内容变化才换新键，成功进入标签步后清空。
 - 判据：`frontend/bmini-app/report-h5/tests/worker-h5-shipment-ready.test.mjs`、`worker-h5-cutting-batch.test.mjs`、`frontend/bmini-app/tests/worker-shipment-orders-page.test.tsx`、`worker-report-page.test.tsx`、`worker-inbound-page.test.tsx`。
 
+### 销售订单列表：收货人信息默认前置 + 列显示与顺序可自定义（2026-12-20，issue #10303）
+
+- 销售订单列表默认列序把「收货人信息」从第 9 列前置到第 3 列（订单ID / 状态之后）：不配置也能一眼看到客户姓名 / 电话 / 地址；默认仍是 14 列，列集合与数据口径不变。
+- 表格上方新增「显示列」：勾选控制列显隐，拖动（或上移 / 下移按钮）调整顺序，「恢复默认」回到默认列序与全显；订单ID / 状态 / 操作三列固定显示、不可移动（操作列继续右缘冻结）。
+- 偏好保存在本机（localStorage），刷新 / 重新进入页面保留；换设备不同步。存储损坏或含已下线列名时自动回退默认，不白屏、不丢列。隐藏列后空态 / 加载骨架 / 行内发货展开行的 `colSpan` 随可见列数同步。
+- 判据：`frontend/admin-web/tests/unit/components/order-columns.test.ts`、`frontend/admin-web/tests/unit/pages/orders-column-settings.test.tsx`（UI-186）；既有列几何判据升级为同时守「状态」「收货人信息」在默认视口内；不改接口、权限、筛选与分页语义。
+
 ### 价格本一屏自适应（Batch 13）：三层价 1440×900 至少 10 行（2026-12-20，issue #10272）
 
 - 价格本 `/price-books` 接入整屏高度链：页头、客户筛选与已选 SKU 摘要固定在首屏；三层价格卡（协议价 / 等级价 / 阶梯价）各自弹性并内部滚动，层标题固定、行高收紧。
