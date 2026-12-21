@@ -290,12 +290,18 @@ public class ProductionSpecialOptionService {
         }
         try {
             BigDecimal price = new BigDecimal(String.valueOf(raw).trim());
-            if (price.signum() < 0 || price.stripTrailingZeros().scale() > 2) {
+            if (price.signum() < 0) {
                 details.add(BusinessException.detail("customer_unit_price",
                         "对客单价必须是 ≥ 0 且最多两位小数的数字（元/套）；空 = 未定价（≠ 0 元）"));
                 return null;
             }
-            return price;
+            try {
+                // 金额精度唯一准入点（issue #6221）：超两位直接拒绝，不静默四舍五入。
+                return MoneyScale.requireTwoDecimalsOrNull(price, "对客单价");
+            } catch (BusinessException e) {
+                details.add(BusinessException.detail("customer_unit_price", e.getMessage()));
+                return null;
+            }
         } catch (NumberFormatException e) {
             details.add(BusinessException.detail("customer_unit_price",
                     "对客单价必须是数字（元/套）；空 = 未定价（≠ 0 元）"));
