@@ -1058,17 +1058,16 @@ export default function OrderDetailPage() {
                   onChange={changePrintDest}
                 />
               )}
-              {/* issue #10369：本机打印服务探测失败（终端没开 / 浏览器 Local Network Access 被拒）时
-                  不能只留一个「系统打印…」让用户猜；给一句可行动的提示。 */}
-              {localPrint.printers.length === 0 &&
-                (printStations.stations ?? []).every((s) => (s.printers ?? []).length === 0) && (
-                  <span
-                    data-testid="local-print-hint"
-                    className="text-xs leading-snug text-neutral-400"
-                  >
-                    本机打印机没出现？请确认生意管家终端在运行；首次使用请在浏览器地址栏允许「访问本机网络」
-                  </span>
-                )}
+              {/* issue #10369 / #10383：本机打印服务探测失败（终端没开 / 浏览器 Local Network Access 被拒）时
+                  不能只留一个「系统打印…」让用户猜；有远程打印站也不能掩盖本机打印机缺失，照常给提示。 */}
+              {localPrint.printers.length === 0 && (
+                <span
+                  data-testid="local-print-hint"
+                  className="text-xs leading-snug text-neutral-400"
+                >
+                  本机打印机没出现？请确认生意管家终端在运行；首次使用请在浏览器地址栏允许「访问本机网络」
+                </span>
+              )}
               {/* 蓝牙直连水洗唛仍在逐张引导中退场（issue #7964：不打断正在换的那张纸） */}
               {previewTarget === 'labels' && batch.stage !== 'running' && (
                 <DirectLabelPrint

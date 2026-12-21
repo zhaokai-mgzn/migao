@@ -784,6 +784,30 @@ describe('OrderDetailPage', () => {
     expect(await screen.findByTestId('local-print-hint')).toHaveTextContent('访问本机网络')
   })
 
+  it('有远程打印站打印机但本机打印机为空时仍给出本机网络提示（issue #10383）', async () => {
+    vi.mocked(printStationApi.list).mockResolvedValue({
+      data: {
+        data: [
+          {
+            id: 5,
+            name: '客服6电脑',
+            platform: 'windows',
+            agentVersion: '1.0.0',
+            printers: [{ name: 'HP LaserJet Pro MFP M126a', isDefault: true }],
+            online: true,
+            lastSeenAt: null,
+            createdAt: null,
+          },
+        ],
+      },
+    } as never)
+    render(<OrderDetailPage />)
+    const user = userEvent.setup()
+    await screen.findAllByText(mockOrder.orderNo)
+    await user.click(screen.getByTestId('order-print-entry'))
+    expect(await screen.findByTestId('local-print-hint')).toHaveTextContent('访问本机网络')
+  })
+
   it('打印面板选好打印站打印机后，主「打印」直接下发静默出纸并记住该单据配置（issue #10157）', async () => {
     const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
     try {
