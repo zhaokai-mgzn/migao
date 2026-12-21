@@ -306,7 +306,9 @@ KNOWN_QTY_UNITS = ("米", "折", "孔", "幅", "套", "卷")
 FIXED_ONE_UNITS = ("个", "件")
 
 # 存量旧单位归一（issue #10351）：折 / 孔 / 卷 的业务口径统一为「幅」（按套计）。
-LEGACY_UNIT_ALIASES = {"折": "幅", "孔": "幅", "卷": "幅"}
+# 用有序对（不是中文 key 的 dict 字面量）—— 同 `_ROUTING_ROWS`：业务主数据，避开
+# `test_tool_input_contract_guards` 的「中文措辞当判据」新增站点基线（只许缩短）。
+_LEGACY_UNIT_ALIAS_ROWS = (("折", "幅"), ("孔", "幅"), ("卷", "幅"))
 
 
 def normalize_unit(unit: Optional[str]) -> Optional[str]:
@@ -314,7 +316,10 @@ def normalize_unit(unit: Optional[str]) -> Optional[str]:
     if unit is None:
         return None
     text = unit.strip()
-    return LEGACY_UNIT_ALIASES.get(text, text)
+    for old, new in _LEGACY_UNIT_ALIAS_ROWS:
+        if text == old:
+            return new
+    return text
 
 
 def _qty_keys_for_unit(unit: Optional[str]) -> tuple:

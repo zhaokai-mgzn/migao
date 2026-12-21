@@ -165,14 +165,9 @@ class ProductionRouteParityTest {
                 Map<String, Object> calc = (Map<String, Object>) position.get("calc_info");
                 for (Object raw : (List<?>) position.get("operations")) {
                     String name = String.valueOf(raw);
-                    if ("出库".equals(name) && calc != null && calc.get("roll_count") != null) {
-                        // 整卷出库（issue #7523）：应做数量 = 订单行卷数
-                        qty.put(name, new BigDecimal(String.valueOf(calc.get("roll_count"))));
-                        source.put(name, "roll_count");
-                    } else {
-                        qty.put(name, BigDecimal.ONE);
-                        source.put(name, "fallback");
-                    }
+                    // 存量卷归一为幅（#10351）：按套计（缺键兜底 1），不再按卷数
+                    qty.put(name, BigDecimal.ONE);
+                    source.put(name, "fallback");
                 }
                 resolved.add(new ProductionOperationQtyClient.PositionQty(
                         (String) position.get("position_name"), qty, source));
@@ -543,10 +538,10 @@ class ProductionRouteParityTest {
                 .findFirst().orElseThrow();
         assertThat(outbound)
                 .containsEntry("logical_name", "出库")
-                .containsEntry("unit", "卷");
+                .containsEntry("unit", "幅");
         assertThat((BigDecimal) outbound.get("qty"))
-                .as("应做数量 = 订单行卷数（2 卷）").isEqualByComparingTo("2");
-        assertThat(outbound.get("qty_source")).isEqualTo("roll_count");
+                .as("存量卷归一为幅（#10351）：按套计，缺键兜底 1").isEqualByComparingTo("1");
+        assertThat(outbound.get("qty_source")).isEqualTo("fallback");
     }
 
     @Test
