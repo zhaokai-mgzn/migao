@@ -143,12 +143,13 @@ public class OrderLifecycleService {
     }
 
     private void recordFinanceTransaction(Order order, BigDecimal amount, String type, String remark) {
-        orderFeeSupport.recordFinanceTransaction(order, amount, type, remark);
-    }
-
-    /** 退款登记走专用入口（issue #10367）：沿用订单收款方式，不改冻结的 recordFinanceTransaction 方法体。 */
-    private void recordRefundFinanceTransaction(Order order, BigDecimal amount, String type, String remark) {
-        orderFeeSupport.recordRefundFinanceTransaction(order, amount, type, remark);
+        // issue #10367：退款走专用入口写 paymentMethod；冻结的 cancelOrder/refundOrder 方法体不能改，
+        // 由这层委托按类型分流（income 仍走原入口，保持既有口径）。
+        if ("refund".equals(type)) {
+            orderFeeSupport.recordRefundFinanceTransaction(order, amount, type, remark);
+        } else {
+            orderFeeSupport.recordFinanceTransaction(order, amount, type, remark);
+        }
     }
 
 
@@ -469,7 +470,7 @@ public class OrderLifecycleService {
             BigDecimal remainingRefund = effectiveActualAmount(order).subtract(
                     order.getRefundAmount() != null ? order.getRefundAmount() : BigDecimal.ZERO);
             if (remainingRefund.compareTo(BigDecimal.ZERO) > 0) {
-                recordRefundFinanceTransaction(order, remainingRefund, "refund", "订单取消退款");
+                recordFinanceTransaction(order, remainingRefund, "refund", "订单取消退款");
             }
         }
         log.info("取消订单成功: id={}, reason={}", id, closeReason);
@@ -554,7 +555,7 @@ public class OrderLifecycleService {
         order.setRefundAt(refundAt);
 
         // 登记资金流水（退款，金额=本次实际退款额）——失败不影响订单主流程
-        recordRefundFinanceTransaction(order, applied, "refund", "订单退款: " + reason);
+        recordFinanceTransaction(order, applied, "refund", "订单退款: " + reason);
         log.info("退款成功: id={}, previousStatus={}, refundAmount={}, refundReason={}",
                 id, previousStatus, applied, refundReason);
     }

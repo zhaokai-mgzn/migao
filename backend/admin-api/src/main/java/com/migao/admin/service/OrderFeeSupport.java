@@ -32,6 +32,9 @@ import java.time.format.DateTimeFormatter;
 @RequiredArgsConstructor
 public class OrderFeeSupport {
 
+    /** 资金流水成功状态（issue #10367）：新增写面用常量；既有冻结方法体仍保留其基线字面量。 */
+    private static final String STATUS_SUCCESS = "success";
+
     private final FinanceTransactionMapper financeTransactionMapper;
     private final BusinessClock businessClock;
 
@@ -106,7 +109,7 @@ public class OrderFeeSupport {
                     .orderNo(order.getOrderNo())
                     .type(type)
                     .amount(amount)
-                    .status("success")
+                    .status(STATUS_SUCCESS)
                     .operator("系统")
                     .occurredAt(OffsetDateTime.now())
                     .remark(remark)
