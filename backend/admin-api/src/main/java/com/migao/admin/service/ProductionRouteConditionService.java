@@ -157,7 +157,7 @@ public class ProductionRouteConditionService {
                             .id(optionId).tenantId(tenantId).name(entry.getKey()).unit(UNIT_SET)
                             .customerUnitPrice(price).status(status).sortOrder(0)
                             .orderEnabled(true)
-                            .washLabelPrint(ProductionSpecialOptionService.defaultWashLabelPrint(entry.getKey()))
+                            .washLabelPrint(ProductionOptionCatalogService.defaultWashLabelPrint(entry.getKey()))
                             .source(SOURCE_ROUTE_RULES)
                             .createdAt(now).updatedAt(now).deleted(0).build());
                 } catch (DuplicateKeyException e) {

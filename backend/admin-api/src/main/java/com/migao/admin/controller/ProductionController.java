@@ -4,6 +4,7 @@ import com.migao.admin.audit.AuditLog;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.security.RequirePermission;
+import com.migao.admin.security.TenantOwnedResource;
 import com.migao.admin.worker.WorkerIdentity;
 import com.migao.admin.service.ClientRequestIdService;
 import com.migao.admin.service.OrderLogisticsWriter;
@@ -22,7 +23,7 @@ import com.migao.admin.service.ProcessingFeeQueryService;
 import com.migao.admin.service.ProductionRoutingCommandService;
 import com.migao.admin.service.ProductionRoutingReadService;
 import com.migao.admin.service.ProductionScanService;
-import com.migao.admin.service.ProductionSpecialOptionService;
+import com.migao.admin.service.ProductionOptionCatalogService;
 import com.migao.admin.service.ProductionService;
 import com.migao.admin.service.ProductionStuckPointService;
 import com.migao.admin.service.ProductionTodoService;
@@ -102,9 +103,9 @@ public class ProductionController {
     /** 生命周期族的实现点（issue #8681，P2-1e 第六批）：门面 {@code shipWithLogistics} 转发已退休，本控制器直连实现点。 */
     private final OrderLifecycleService orderLifecycleService;
 
-    /** 特殊选项目录配置面（V257，issue #10393）：字段注入，既有 standalone 测试装配不动。 */
+    /** 特殊选项目录配置面（V258，issue #10393）：字段注入，既有 standalone 测试装配不动。 */
     @org.springframework.beans.factory.annotation.Autowired
-    private ProductionSpecialOptionService productionSpecialOptionService;
+    private ProductionOptionCatalogService productionSpecialOptionService;
 
     /**
      * 幂等键单一实现（issue #6157）：本控制器的 {@code /ship} 与工人侧三条写面**共用**它
@@ -1290,7 +1291,7 @@ public class ProductionController {
     }
 
     /**
-     * 特殊选项配置列表（V257，issue #10393）：按语义名合并布/纱派生族。
+     * 特殊选项配置列表（V258，issue #10393）：按语义名合并布/纱派生族。
      * GET /api/admin/production/special-options
      *
      * <p>每项：{@code key}（展示名）/ {@code names}（全部 join key）/ {@code customer_unit_price}
@@ -1305,19 +1306,21 @@ public class ProductionController {
     }
 
     /**
-     * 改特殊选项配置（部分更新，V257，issue #10393）
-     * PUT /api/admin/production/special-options/{key}
+     * 改特殊选项配置（部分更新，V258，issue #10393）
+     * PUT /api/admin/production/special-options/{id}（{@code id} = 语义名，如「余料带回」）
      *
-     * <p>{@code key} 是语义名（如「余料带回」），整组一起改。可写字段：
+     * <p>{@code id} 是语义名，整组一起改。可写字段：
      * {@code order_enabled} / {@code wash_label_print}（布尔）、{@code customer_unit_price}
      * （≥ 0 且最多两位小数，null/空串 = 未定价）。对客价会同步写回该选项的全部现存路线规则，
      * 避免下一次规则同步用旧价覆盖；不存在/跨租户 ⇒ 404；非法字段/值 ⇒ 422 逐条理由。</p>
      */
-    @PutMapping("/special-options/{key}")
+    @AuditLog(action = "update_special_option", resourceType = "production")
+    @PutMapping("/special-options/{id}")
     @RequirePermission("processing:manage")
-    public ApiResponse<Map<String, Object>> updateSpecialOption(@PathVariable String key,
+    @TenantOwnedResource("special-option")
+    public ApiResponse<Map<String, Object>> updateSpecialOption(@PathVariable String id,
                                                                 @RequestBody Map<String, Object> body) {
         return ApiResponse.success(productionSpecialOptionService.update(
-                TenantContext.getTenantId(), key, body));
+                TenantContext.getTenantId(), id, body));
     }
 }

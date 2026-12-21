@@ -32,18 +32,18 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 特殊选项目录配置面（V257，issue #10393）：分组、开关、对客价写回规则、内置目录补齐。
+ * 特殊选项目录配置面（V258，issue #10393）：分组、开关、对客价写回规则、内置目录补齐。
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("特殊选项配置服务（#10393）")
-class ProductionSpecialOptionServiceTest {
+class ProductionOptionCatalogServiceTest {
 
     private static final Long TENANT = 1L;
 
     @Mock private ProductionOptionMapper optionMapper;
     @Mock private ProductionRouteRuleMapper routeRuleMapper;
 
-    @InjectMocks private ProductionSpecialOptionService service;
+    @InjectMocks private ProductionOptionCatalogService service;
 
     @BeforeAll
     static void initTableInfo() {
@@ -156,13 +156,13 @@ class ProductionSpecialOptionServiceTest {
 
         int inserted = service.ensureBuiltinCatalog(TENANT);
 
-        assertThat(inserted).isEqualTo(ProductionSpecialOptionService.BUILTIN_OPTION_NAMES.size());
+        assertThat(inserted).isEqualTo(ProductionOptionCatalogService.BUILTIN_OPTION_NAMES.size());
         assertThat(inserted).isEqualTo(19);
         ArgumentCaptor<ProductionOption> captor = ArgumentCaptor.forClass(ProductionOption.class);
         verify(optionMapper, times(19)).insert(captor.capture());
         List<ProductionOption> rows = captor.getAllValues();
         assertThat(rows).extracting(ProductionOption::getName)
-                .containsExactlyElementsOf(ProductionSpecialOptionService.BUILTIN_OPTION_NAMES);
+                .containsExactlyElementsOf(ProductionOptionCatalogService.BUILTIN_OPTION_NAMES);
         assertThat(rows).allMatch(o -> Boolean.TRUE.equals(o.getOrderEnabled()));
         assertThat(rows.stream().filter(o -> Boolean.TRUE.equals(o.getWashLabelPrint())))
                 .extracting(ProductionOption::getName)

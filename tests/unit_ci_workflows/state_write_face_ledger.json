@@ -1436,7 +1436,7 @@
     },
     {
       "table": "production_special_options",
-      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionSpecialOptionService.java",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java",
       "symbol": "ensureBuiltinCatalog",
       "form": "lambda_set",
       "params": "Long tenantId",
@@ -1444,7 +1444,7 @@
     },
     {
       "table": "production_special_options",
-      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionSpecialOptionService.java",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java",
       "symbol": "ensureBuiltinCatalog",
       "form": "builder",
       "params": "Long tenantId",

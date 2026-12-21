@@ -160,7 +160,7 @@ export const CONFIG_DOMAINS: readonly ConfigDomain[] = [
     label: '特殊选项',
     zone: 'quote',
     summary: '客户下单能加选的选项：对客价、是否可选、选中后是否打印专属水洗唛',
-    // `GET /api/admin/production/special-options`（V257，issue #10393；写面 processing:manage）
+    // `GET /api/admin/production/special-options`（V258，issue #10393；写面 processing:manage）
     requiredCode: 'production:view',
     // 配置主线暂无特殊选项步骤（不编读数 ⇒ 不显示徽标）
     mainlineSteps: [],

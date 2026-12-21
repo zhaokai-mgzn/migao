@@ -18,6 +18,16 @@ def _src(name: str) -> str:
     return (JAVA / name).read_text(encoding="utf-8")
 
 
+def _comma_quoted_values(block: str, quote: str) -> list[str]:
+    """常量清单里的字符串字面量：按逗号切分、逐项校验引号；不复用「按引号扫原文」的正则口径。"""
+    values: list[str] = []
+    for part in block.replace("\r", "\n").replace("\n", " ").split(","):
+        token = part.strip()
+        if len(token) >= 2 and token.startswith(quote) and token.endswith(quote):
+            values.append(token[1:-1])
+    return values
+
+
 def test_runtime_route_reads_use_condition_projection_first():
     query = _src("ProductionOperationQueryService.java")
     read = _src("ProductionRoutingReadService.java")
@@ -77,12 +87,12 @@ def test_v252_migration_and_schema_both_carry_condition_truth_tables():
 
 
 def test_v257_special_option_management_columns_and_builtin_catalog_match_frontend():
-    """V257 / issue #10393：配置列、内置 19 项目录、默认专属水洗唛口径与开租补齐三源一致。"""
+    """V258 / issue #10393：配置列、内置 19 项目录、默认专属水洗唛口径与开租补齐三源一致。"""
     migration = (REPO / "backend/admin-api/src/main/resources/db/migration"
-                 / "V257__manage_special_options.sql").read_text(encoding="utf-8")
+                 / "V258__manage_special_options.sql").read_text(encoding="utf-8")
     schema = (REPO / "backend/admin-api/src/main/resources/db/init/schema.sql").read_text(encoding="utf-8")
     service = (REPO / "backend/admin-api/src/main/java/com/migao/admin/service"
-               / "ProductionSpecialOptionService.java").read_text(encoding="utf-8")
+               / "ProductionOptionCatalogService.java").read_text(encoding="utf-8")
     frontend = (REPO / "frontend/admin-web/src/lib/order-craft-fields.ts").read_text(encoding="utf-8")
     registration = (REPO / "backend/admin-api/src/main/java/com/migao/admin/service"
                     / "RegistrationService.java").read_text(encoding="utf-8")
@@ -90,21 +100,21 @@ def test_v257_special_option_management_columns_and_builtin_catalog_match_fronte
                / "ProductionRouteConditionService.java").read_text(encoding="utf-8")
 
     for column in ("order_enabled", "wash_label_print"):
-        assert column in migration and column in schema, f"V257 与 schema.sql 都要有 {column}"
+        assert column in migration and column in schema, f"V258 与 schema.sql 都要有 {column}"
     assert "ensureBuiltinCatalog" in registration, "新租户开租必须补齐特殊选项目录"
-    assert "ProductionSpecialOptionService.defaultWashLabelPrint(entry.getKey())" in routing, \
+    assert "ProductionOptionCatalogService.defaultWashLabelPrint(entry.getKey())" in routing, \
         "旧写面首次同步特殊选项时也要落默认专属水洗唛口径"
 
     java_block = re.search(r"BUILTIN_OPTION_NAMES\s*=\s*List\.of\((.*?)\);", service, re.S)
-    assert java_block, "ProductionSpecialOptionService 必须维护内置 19 项 join key 清单"
-    java_names = re.findall(r'"([^"]+)"', java_block.group(1))
+    assert java_block, "ProductionOptionCatalogService 必须维护内置 19 项 join key 清单"
+    java_names = _comma_quoted_values(java_block.group(1), '"')
     front_block = re.search(r"export const SPECIAL_OPTIONS\s*=\s*\[(.*?)\]\s*as const", frontend, re.S)
     assert front_block, "前端 SPECIAL_OPTIONS 清单必须可读"
-    front_names = re.findall(r"'([^']+)'", front_block.group(1))
+    front_names = _comma_quoted_values(front_block.group(1), "'")
     assert java_names == front_names, "Java 内置目录与前端 join key 词表必须逐字同序"
     assert len(java_names) == 19
     for name in java_names:
-        assert f"('{name}')" in migration, f"V257 缺少内置特殊选项「{name}」的历史租户补齐"
+        assert f"('{name}')" in migration, f"V258 缺少内置特殊选项「{name}」的历史租户补齐"
     for name in ("余料带回-布", "余料带回-纱", "布绑带", "纱绑带"):
         assert name in migration
     assert "wash_label_print = TRUE" in migration

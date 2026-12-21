@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * 企业基础设置 →「特殊选项」域面板（V257，issue #10393）。
+ * 企业基础设置 →「特殊选项」域面板（V258，issue #10393）。
  *
  * 一处管理租户维护的特殊选项目录：
  * - 对客价（元/套；空 = 未定价，≠ 0 元）
@@ -15,6 +15,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import { usePermission } from '@/lib/permission'
+import { FIELD_CONTROL } from '@/components/ui/FormPanel'
 import { useOptionCatalog, updateOptionGroup } from '@/lib/option-catalog'
 import type { SpecialOptionGroup } from '@/lib/api-option-catalog'
 
@@ -160,7 +161,7 @@ export default function OptionCatalogPanel() {
           <table className="w-full text-sm" data-testid="option-catalog-table">
             <thead>
               <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
-                <th className="py-2 pr-4 font-medium">特殊选项</th>
+                <th className="py-2 pr-4 font-medium whitespace-nowrap">特殊选项</th>
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">对客单价（元/套）</th>
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">下单可选</th>
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">专属水洗唛</th>
@@ -170,6 +171,7 @@ export default function OptionCatalogPanel() {
               {groups.map((group) => {
                 const busy = busyKey === group.key
                 const editing = editingKey === group.key
+                const label = group.key
                 return (
                   <tr
                     key={group.key}
@@ -177,7 +179,7 @@ export default function OptionCatalogPanel() {
                     className="border-b border-neutral-100 align-top"
                   >
                     <td className="py-3 pr-4">
-                      <div className="font-medium text-neutral-900">{group.key}</div>
+                      <div className="font-medium text-neutral-900">{label}</div>
                       {group.names.length > 1 && (
                         <div className="mt-0.5 text-[11px] text-neutral-400">
                           布帘 / 纱帘自动跟随（{group.names.join('、')}）
@@ -188,22 +190,24 @@ export default function OptionCatalogPanel() {
                       {editing ? (
                         <div className="space-y-1">
                           <div className="flex items-center gap-1.5">
-                            <input
-                              value={priceDraft}
-                              inputMode="decimal"
-                              aria-label={`${group.key} 对客单价（元/套）`}
-                              data-testid={`option-catalog-price-input-${group.key}`}
-                              disabled={busy}
-                              onChange={(e) => {
-                                setPriceDraft(e.target.value)
-                                setPriceReason('')
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') void savePrice(group)
-                              }}
-                              placeholder="未定价"
-                              className="h-9 w-32 rounded-lg border border-neutral-300 bg-white px-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/15"
-                            />
+                            <div className="w-32 shrink-0">
+                              <input
+                                value={priceDraft}
+                                inputMode="decimal"
+                                aria-label={`${group.key} 对客单价（元/套）`}
+                                data-testid={`option-catalog-price-input-${group.key}`}
+                                disabled={busy}
+                                onChange={(e) => {
+                                  setPriceDraft(e.target.value)
+                                  setPriceReason('')
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') void savePrice(group)
+                                }}
+                                placeholder="未定价"
+                                className={FIELD_CONTROL}
+                              />
+                            </div>
                             <button
                               type="button"
                               aria-label={`保存「${group.key}」对客单价`}

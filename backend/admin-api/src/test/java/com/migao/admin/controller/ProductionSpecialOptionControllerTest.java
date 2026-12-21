@@ -12,7 +12,7 @@ import com.migao.admin.service.ProductionOperationCommandService;
 import com.migao.admin.service.ProductionOperationQueryService;
 import com.migao.admin.service.ProductionRoutingCommandService;
 import com.migao.admin.service.ProductionService;
-import com.migao.admin.service.ProductionSpecialOptionService;
+import com.migao.admin.service.ProductionOptionCatalogService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -40,7 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 特殊选项配置端点（V257，issue #10393）：路径、信封、权限码与 body 透传。
+ * 特殊选项配置端点（V258，issue #10393）：路径、信封、权限码与 body 透传。
  */
 @DisplayName("特殊选项配置端点（#10393）")
 class ProductionSpecialOptionControllerTest {
@@ -48,12 +48,12 @@ class ProductionSpecialOptionControllerTest {
     private static final Long TENANT = 1L;
 
     private MockMvc mockMvc;
-    private ProductionSpecialOptionService specialOptionService;
+    private ProductionOptionCatalogService specialOptionService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @BeforeEach
     void setUp() {
-        specialOptionService = mock(ProductionSpecialOptionService.class);
+        specialOptionService = mock(ProductionOptionCatalogService.class);
         ProductionController controller = new ProductionController(
                 mock(ProductionService.class),
                 mock(ProductionOperationQueryService.class),

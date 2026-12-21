@@ -2,6 +2,7 @@ package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.entity.ProductionOperationDefinition;
 import com.migao.admin.entity.ProductionOption;
@@ -25,7 +26,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 特殊选项目录的配置面（V257，issue #10393）。
+ * 特殊选项目录的配置面（V258，issue #10393）。
  *
  * <p>目录真值源仍是 {@code production_special_options}（V252，#10206）——本类不造第二份目录，
  * 只把前端一直写死的「固定词表 + 余料带回/绑带专属唛」做成租户级配置：对客价、下单可选、
@@ -39,7 +40,7 @@ import java.util.Set;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class ProductionSpecialOptionService {
+public class ProductionOptionCatalogService {
 
     /**
      * 平台内置的 19 个 join key（与前端 {@code SPECIAL_OPTIONS} / Python 真值源逐字同源）。
@@ -165,8 +166,19 @@ public class ProductionSpecialOptionService {
         return groupView(displayKey, rows);
     }
 
+    /** 当前租户是否存在该语义名的有效特殊选项；供写端点归属认定前置复用同一份查询。 */
+    public boolean existsForCurrentTenant(String key) {
+        Long tenantId = TenantContext.getTenantId();
+        if (tenantId == null || key == null || key.isBlank()) {
+            return false;
+        }
+        String displayKey = key.trim();
+        return activeRows(tenantId).stream()
+                .anyMatch(row -> displayKey.equals(OptionFamilyNames.displayName(row.getName())));
+    }
+
     /**
-     * 开租补齐内置目录（幂等）。新租户由 {@code RegistrationService} 调用；历史租户由 V257 迁移补齐。
+     * 开租补齐内置目录（幂等）。新租户由 {@code RegistrationService} 调用；历史租户由 V258 迁移补齐。
      * 不覆盖已存在行的开关/单价（那是商家配置）。
      */
     public int ensureBuiltinCatalog(Long tenantId) {

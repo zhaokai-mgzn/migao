@@ -301,9 +301,9 @@
       "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
       "note": "sync 对同名特殊选项的稳定 id 并发插入做 DuplicateKeyException 映射（唯一索引 tenant_id+name）"
     },
-    "backend/admin-api/src/main/java/com/migao/admin/service/ProductionSpecialOptionService.java::optionMapper": {
+    "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java::optionMapper": {
       "table": "production_special_options",
-      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionSpecialOptionService.java",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java",
       "note": "issue #10393：开租补齐内置特殊选项时，先按名字查缺再插（稳定 id），并发插入撞唯一索引时 catch DuplicateKeyException 跳过"
     },
     "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java::craftMapper": {
