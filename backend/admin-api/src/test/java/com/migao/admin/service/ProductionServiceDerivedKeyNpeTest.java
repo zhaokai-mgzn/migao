@@ -347,8 +347,8 @@ class ProductionServiceDerivedKeyNpeTest {
         List<String> lines = real.get(path);
         assertThat(lines).as("扫描面里必须真有 " + path).isNotNull();
 
-        int siteA = 290;   // 外层取值行；issue #10070 下沉报工人聚合后 291→290（历史：issue #7647 281→291；#7945 309→291）
-        int keyA = 289;    // 派生键行；issue #10070 同步 290→289
+        int siteA = 290;   // 外层取值行；issue #10271 压缩改动后 291→290
+        int keyA = 289;    // 派生键行；issue #10271 同步 290→289
         assertThat(lines.get(siteA - 1)).as("站点 A 行号自证").contains("setByGroup.get(derivedKey)");
         assertThat(lines.get(keyA - 1)).as("站点 A 派生键行号自证").contains("itemGroupKey.get(spec.orderItemId())");
 
@@ -443,7 +443,7 @@ class ProductionServiceDerivedKeyNpeTest {
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java|setByGroup|419",
                         new LedgerRow("setByGroup", "itemGroupKey.get(itemId)", "itemId",
                                 "站点 B（ensurePartTokens；issue #6878；外层取值在第 419 行，派生键第 418 行先落局部变量）。"
-                                        + "（issue #9851 去 seq 后两行各 −1，issue #10070 下沉报工人聚合后再各 −1，判定未变 ⇒ 只更行号）"
+                                        + "（issue #9851 去 seq 后两行各 −1，issue #10070 下沉报工人聚合后再各 −1，issue #10271 追加 Comparator import 后再各 +1，判定未变 ⇒ 只更行号）"
                                         + "改前是 `setByGroup.get(itemGroupKey.get(itemId))` —— **完全没有判空**的单键读法；"
                                         + "旧变量级判据（#6219）每个变量只取首个命中 / 窗口 200 行 ⇒ 站点 B 整条扫不到"
                                         + "（它的盲区）。")));

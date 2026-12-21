@@ -20,13 +20,13 @@
   }
 
   &__label {
-    font-size: 28px;
+    @include font-size-scaled(28);
     font-weight: 600;
     color: $text-primary;
   }
 
   &__no {
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: $text-secondary;
   }
 
@@ -40,7 +40,7 @@
     border-radius: $radius-full;
     background: $primary-color;
     color: $bg-primary;
-    font-size: 24px;
+    @include font-size-scaled(24);
     font-weight: 600;
   }
 
@@ -63,7 +63,7 @@
     background: $bg-primary;
     border: 1px solid $border-color;
     border-radius: $radius-md;
-    font-size: 28px;
+    @include font-size-scaled(28);
     color: $text-primary;
     box-sizing: border-box;
   }
@@ -75,14 +75,14 @@
   &__message {
     display: block;
     margin-top: 8px;
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: $error-color;
   }
 
   &__hint {
     display: block;
     margin-top: 8px;
-    font-size: 24px;
+    @include font-size-scaled(24);
     line-height: 1.5;
     color: $text-secondary;
   }

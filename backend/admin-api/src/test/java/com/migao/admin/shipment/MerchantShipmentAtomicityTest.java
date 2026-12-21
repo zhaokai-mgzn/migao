@@ -1,4 +1,4 @@
-// case_ids: OR-045, OR-046, OR-049, DF-017
+// case_ids: OR-045, OR-046, OR-049, DF-017, WH-014
 package com.migao.admin.shipment;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
@@ -228,14 +228,11 @@ class MerchantShipmentAtomicityTest {
         assertThat(txManager.rolledBack).isZero();
         assertThat(order.getStatus()).isEqualTo("shipped");
         assertThat(store.shipmentRows).as("成功路径真的建了一张发货单").hasSize(1);
-        // 🔴 V194（issue #7750）：商家发货路同样要成品出/入库 —— 否则「工人打包 → 商家后台发货」的订单
-        // 会永久留在成品仓「在库」，而货已经发走了。顺序 = 先补入库（幂等）再出库。
-        org.mockito.Mockito.verify(finishedGoodsService)
-                .receiveOnPack(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(TENANT),
-                        org.mockito.ArgumentMatchers.anyString());
+        // issue #10348：商家发货路只把**已在库**成品出库，不再补整单入库。
         org.mockito.Mockito.verify(finishedGoodsService)
                 .issueOnShip(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(TENANT),
                         org.mockito.ArgumentMatchers.anyString());
+        org.mockito.Mockito.verifyNoMoreInteractions(finishedGoodsService);
     }
 
     @Test

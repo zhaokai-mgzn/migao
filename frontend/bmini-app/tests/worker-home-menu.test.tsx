@@ -221,6 +221,8 @@ describe('工人工作台入口按「工人端菜单」显隐（issue #7812）',
     expect(screen.getByText('我的计件')).toBeTruthy()
     // 空数组 = 全开，但**没有**「扫码报工」这条入口（它已从菜单移除，不是被收窄）
     expect(screen.queryByText('扫码报工')).toBeNull()
+    // 🔴 issue #10139：质检是逐人授予的能力页（同时是服务端准入）⇒ fail-open **不包括**它
+    expect(screen.queryByText('质检记录')).toBeNull()
   })
 
   it('③ 读不到 ⇒ 全开 + 一句显式提示（不说话的全开等于静默降级）', async () => {
@@ -229,6 +231,8 @@ describe('工人工作台入口按「工人端菜单」显隐（issue #7812）',
     expect(screen.getByTestId('worker-home-pages-unread')).toBeTruthy()
     // 文案是人话：不摆内部键
     expect(screen.queryByText(/report|shipment|页面键/)).toBeNull()
+    // 🔴 issue #10139：读不到页面集时也不能放出质检入口（否则没有质检权限的工人也看得到）
+    expect(screen.queryByText('质检记录')).toBeNull()
   })
 
   it('④ 401 ⇒ 回未登录态，不渲染任何功能卡', async () => {

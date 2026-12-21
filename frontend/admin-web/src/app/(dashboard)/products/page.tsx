@@ -2,8 +2,10 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { AlertTriangle, Plus, RotateCcw, Search, Calendar } from 'lucide-react'
-import { Button, Modal, PageHeader, PageCard, TableSkeleton, SELECT_CONTROL } from '@/components/ui'
+import { AlertTriangle, Plus, Calendar } from 'lucide-react'
+import { Button, Modal, PageHeader, PageCard, SearchPanel, TableSkeleton, SELECT_CONTROL } from '@/components/ui'
+import type { SearchFieldSpec } from '@/components/ui'
+import { SEARCH_CONTROL_CLASS } from '@/components/ui/SearchPanel'
 import ProductTable, { ProductSortField, ProductSortOrder } from '@/components/products/ProductTable'
 import { productApi } from '@/lib/api'
 import { toast } from 'sonner'
@@ -467,129 +469,135 @@ export default function ProductsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [batchAction, singleConfirm, selectedIds.length])
 
-  return (
-    <div className="p-6 space-y-4">
-      {/* 页面标题（#5877：与侧边栏菜单名 / 顶栏面包屑同名 —— 此前一页三名：侧边栏+顶栏「商品管理」、
-          正文「商品列表」；用户 2026-10-01 裁定「商品管理页面本体也要改」） */}
-      <PageHeader title="商品管理" />
-
-      {/* 搜索区 */}
-      <PageCard testId="search-area">
-        {/* 第一行：商品标题 / 商品货号
-            🔴 #5877（用户 2026-10-01 追加裁定）：**「商品ID」筛选整条移除** —— 不是隐藏。
-            · 连带清理：state / `syncUrl.merged` / `handleExport` 入参 / `loadProducts` 请求参数 /
-              `handleReset` / `syncUrl` 的 useCallback 依赖数组，**一处不留**；
-            · URL 里的 `?productId=` **不再被消费**（已 grep 确认无深链依赖：看板只传 `low_stock`）；
-            · `productApi.getProducts` 的入参类型与后端能力**不动**（只停用前端入口 —— 最少改动）。
-            · 留 2 列（原 3 列）＝ 剩下的两个筛选各占一半，不再是「两格 + 一个空位」。 */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
-          <FormField label="商品标题">
+  const searchPanelFields: SearchFieldSpec[] = [
+    {
+      key: 'name',
+      label: '商品标题',
+      control: (
+        <input
+          type="text"
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value)
+            debouncedSyncUrl({ name: e.target.value || undefined, page: 1 })
+          }}
+          onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+          placeholder="请输入商品标题"
+          className={SEARCH_CONTROL_CLASS}
+        />
+      ),
+    },
+    {
+      key: 'skuCode',
+      label: '商品货号',
+      control: (
+        <input
+          type="text"
+          value={skuCode}
+          onChange={(e) => {
+            setSkuCode(e.target.value)
+            debouncedSyncUrl({ skuCode: e.target.value || undefined, page: 1 })
+          }}
+          onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+          placeholder="请输入商品货号"
+          className={SEARCH_CONTROL_CLASS}
+        />
+      ),
+    },
+    {
+      key: 'status',
+      label: '状态',
+      control: (
+        <select
+          value={status}
+          onChange={(e) => {
+            const v = e.target.value as '' | ProductStatus
+            setStatus(v)
+            syncUrl({ status: v || undefined, page: 1 })
+          }}
+          className={cn(SELECT_CONTROL, 'w-full')}
+        >
+          {STATUS_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>{opt.label}</option>
+          ))}
+        </select>
+      ),
+    },
+    {
+      key: 'createdAt',
+      label: '创建时间',
+      span: 2,
+      control: (
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Calendar className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400 pointer-events-none" />
             <input
-              type="text"
-              value={name}
+              type="date"
+              value={createdFrom}
               onChange={(e) => {
-                setName(e.target.value)
-                debouncedSyncUrl({ name: e.target.value || undefined, page: 1 })
+                setCreatedFrom(e.target.value)
+                syncUrl({ createdFrom: e.target.value || undefined, page: 1 })
               }}
-              onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-              placeholder="请输入商品标题"
-              className="w-full h-9 px-3 rounded border border-neutral-300 bg-white text-sm placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+              placeholder="开始日期"
+              className="w-full h-9 pl-8 pr-3 rounded border border-neutral-300 bg-white text-sm text-neutral-700 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
             />
-          </FormField>
-          <FormField label="商品货号">
+          </div>
+          <span className="text-neutral-400 text-sm">至</span>
+          <div className="relative flex-1">
+            <Calendar className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400 pointer-events-none" />
             <input
-              type="text"
-              value={skuCode}
+              type="date"
+              value={createdTo}
               onChange={(e) => {
-                setSkuCode(e.target.value)
-                debouncedSyncUrl({ skuCode: e.target.value || undefined, page: 1 })
+                setCreatedTo(e.target.value)
+                syncUrl({ createdTo: e.target.value || undefined, page: 1 })
               }}
-              onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-              // #5877：本格是**商品货号**，placeholder 此前是「请输入商品ID」（从上一格复制粘贴的残留）
-              placeholder="请输入商品货号"
-              className="w-full h-9 px-3 rounded border border-neutral-300 bg-white text-sm placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+              placeholder="结束日期"
+              className="w-full h-9 pl-8 pr-3 rounded border border-neutral-300 bg-white text-sm text-neutral-700 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
             />
-          </FormField>
-        </div>
-
-        {/* 第二行：状态 / 创建时间 / 按钮 */}
-        <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-x-8 gap-y-4 mt-4 items-end">
-          <FormField label="状态">
-            <div className="relative">
-              <select
-                value={status}
-                onChange={(e) => {
-                  const v = e.target.value as '' | ProductStatus
-                  setStatus(v)
-                  syncUrl({ status: v || undefined, page: 1 })
-                }}
-                className={cn(SELECT_CONTROL, 'w-full')}
-              >
-                {STATUS_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-              <svg
-                className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400 pointer-events-none"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </div>
-          </FormField>
-          <FormField label="创建时间">
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <Calendar className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400 pointer-events-none" />
-                <input
-                  type="date"
-                  value={createdFrom}
-                  onChange={(e) => {
-                    setCreatedFrom(e.target.value)
-                    syncUrl({ createdFrom: e.target.value || undefined, page: 1 })
-                  }}
-                  placeholder="开始日期"
-                  className="w-full h-9 pl-8 pr-3 rounded border border-neutral-300 bg-white text-sm text-neutral-700 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                />
-              </div>
-              <span className="text-neutral-400 text-sm">至</span>
-              {/* #5877：结束格补上与起始格**同款**的日历图标 + `pl-8` —— 此前只有起始格有图标，
-                  左右不对称（同一个「创建时间」区间，两格长得不一样）。 */}
-              <div className="relative flex-1">
-                <Calendar className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400 pointer-events-none" />
-                <input
-                  type="date"
-                  value={createdTo}
-                  onChange={(e) => {
-                    setCreatedTo(e.target.value)
-                    syncUrl({ createdTo: e.target.value || undefined, page: 1 })
-                  }}
-                  placeholder="结束日期"
-                  className="w-full h-9 pl-8 pr-3 rounded border border-neutral-300 bg-white text-sm text-neutral-700 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                />
-              </div>
-            </div>
-          </FormField>
-          <div className="flex items-center gap-3">
-            <Button onClick={handleSearch}>
-              <Search className="w-4 h-4 mr-1.5" />
-              查询
-            </Button>
-            <Button variant="secondary" onClick={handleReset}>
-              <RotateCcw className="w-4 h-4 mr-1.5" />
-              重置
-            </Button>
           </div>
         </div>
-      </PageCard>
+      ),
+    },
+  ]
+
+  const searchSummary = (() => {
+    const parts: string[] = []
+    if (lowStockOnly) parts.push('低库存')
+    const appliedName = searchParams.get('name')
+    if (appliedName) parts.push(`商品标题：${appliedName}`)
+    const appliedSku = searchParams.get('skuCode')
+    if (appliedSku) parts.push(`商品货号：${appliedSku}`)
+    const appliedStatus = searchParams.get('status') as ProductStatus | null
+    if (appliedStatus) {
+      const label = STATUS_OPTIONS.find((opt) => opt.value === appliedStatus)?.label
+      parts.push(`状态：${label || appliedStatus}`)
+    }
+    const from = searchParams.get('createdFrom')
+    const to = searchParams.get('createdTo')
+    if (from || to) parts.push(`${from || '不限'} 至 ${to || '不限'}`)
+    return parts.join(' · ')
+  })()
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+      {/* 页面标题（#5877：与侧边栏菜单名 / 顶栏面包屑同名 —— 此前一页三名：侧边栏+顶栏「商品管理」、
+          正文「商品列表」；用户 2026-10-01 裁定「商品管理页面本体也要改」） */}
+      <PageHeader title="商品管理" className="shrink-0" />
+
+      {/* 搜索区（issue #10225：复用 SearchPanel 的 collapsible，默认收起；摘要只读已提交 URL 条件） */}
+      <SearchPanel
+        fields={searchPanelFields}
+        onSearch={handleSearch}
+        onReset={handleReset}
+        loading={loading}
+        collapsible
+        summary={searchSummary}
+        className="shrink-0"
+      />
 
       {/* 工具栏 */}
-      <div className="flex items-center justify-between">
+      <div className="flex shrink-0 items-center justify-between">
         <div className="flex items-center gap-2">
           {/* #5877：未选中任何行 ⇒ **不渲染**这两枚按钮（改前是两枚常驻 `disabled` 按钮 =
               纯视觉噪音：既点不动、又占住工具栏最显眼的两个位置）。
@@ -643,7 +651,7 @@ export default function ProductsPage() {
         <div
           data-testid="products-load-failed"
           role="alert"
-          className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 mb-4 text-sm text-red-700"
+          className="flex shrink-0 items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 mb-4 text-sm text-red-700"
         >
           <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
           <span className="flex-1">商品加载失败 —— 不是没有商品，是没读到。请检查网络后重试</span>
@@ -659,12 +667,14 @@ export default function ProductsPage() {
       )}
 
       {/* 表格 */}
-      <PageCard padded={false} testId="products-empty">
+      <PageCard padded={false} testId="products-empty" className="flex min-h-0 flex-1 flex-col">
         {/* issue #8036：加载态渲染**通用表格骨架**（灰底 + 脉冲），不再让共享 `Table` 印出裸「加载中...」
             + 空白表体 —— 2026-10-24 真栈截图里那形态会被商家读成「这个店没有商品」。
             `columns` 与 `ProductTable` 的 10 列对齐（骨架是纯布局，不参与取数 / 分页 / 筛选）。 */}
         {loading ? (
-          <TableSkeleton rows={pageSize} columns={10} />
+          <div className="min-h-0 flex-1 overflow-auto">
+            <TableSkeleton rows={pageSize} columns={10} />
+          </div>
         ) : (
       <ProductTable
         products={products}
@@ -785,13 +795,3 @@ export default function ProductsPage() {
 }
 
 // 表单字段（label 在左/上）
-function FormField({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-center gap-3">
-      <label className="text-sm text-neutral-700 whitespace-nowrap min-w-[64px] text-right">
-        {label}
-      </label>
-      <div className="flex-1 min-w-0">{children}</div>
-    </div>
-  )
-}

@@ -1,4 +1,4 @@
-// case_ids: OR-001, OR-002, OR-003, OR-046, OR-055, OR-067, OR-068, OR-070, UI-024, UI-040, UI-053, UI-076, UI-090, OR-072, UI-149, UI-151, UI-152
+// case_ids: OR-001, OR-002, OR-003, OR-046, OR-055, OR-067, OR-068, OR-070, UI-024, UI-040, UI-053, UI-076, UI-090, OR-072, UI-149, UI-151, UI-152, OR-078, OR-079
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useEffect } from 'react'
 import { render, cleanup, screen, waitFor, fireEvent, within } from '@testing-library/react'
@@ -9,7 +9,11 @@ import { render, cleanup, screen, waitFor, fireEvent, within } from '@testing-li
 const poFixture = vi.hoisted(() => ({ current: null as any }))
 const authMock = vi.hoisted(() => ({
   state: {
-    user: { id: '1', username: 'tester', name: '测试账号', permissions: ['*'] as string[], roles: [] as string[] },
+    user: {
+      id: '1', username: 'tester', name: '测试账号',
+      permissions: ['*'] as string[], roles: [] as string[],
+      capabilities: { voidOrder: true } as { voidOrder?: boolean },
+    },
   },
 }))
 vi.mock('@/store/auth', () => ({
@@ -20,6 +24,7 @@ import userEvent from '@testing-library/user-event'
 import dayjs from 'dayjs'
 import { markErrorToastShown } from '@/lib/api-error'
 import { printStationApi } from '@/lib/api-print-stations'
+import { fetchLocalPrinters, sendLocalPrint } from '@/lib/local-print-agent'
 
 // 打印设置（2026-12-16 简化）：技术参数/打印机登记默认收起 —— 读纸型明细前先展开。
 // 幂等：已展开时再点不会把它收起（设置面板跨单据切换保持展开）。
@@ -40,6 +45,7 @@ const mockGetOrderShipments = vi.fn()
 const mockGetOrderOperations = vi.fn()
 const mockConfirmPayment = vi.fn()
 const mockRefundOrder = vi.fn()
+const mockVoidOrder = vi.fn()
 // 打印流水（issue #7902）：写 / 读都要有替身 —— 页面与 `PrintLogPanel` 都会调它们，
 // 少一个就是渲染期 TypeError（本文件既有注释里登记过同款假绿形态）
 const mockRecordPrintLogs = vi.fn()
@@ -54,6 +60,7 @@ vi.mock('@/lib/api', () => ({
     getOrder: (...args: any[]) => mockGetOrder(...args),
     getOrderShipments: (...args: any[]) => mockGetOrderShipments(...args),
     closeOrder: vi.fn(),
+    voidOrder: (...args: any[]) => mockVoidOrder(...args),
     confirmPayment: (...args: any[]) => mockConfirmPayment(...args),
     updateOrderStatus: vi.fn(),
     updateLogistics: vi.fn(),
@@ -71,7 +78,14 @@ vi.mock('@/lib/api-print-stations', () => ({
   printStationApi: {
     list: vi.fn(async () => ({ data: { data: [] } })),
     createJob: vi.fn(),
+    createLocalPage: vi.fn(),
   },
+}))
+
+// 本机打印服务（issue #10157）：默认「终端没开」⇒ 本机打印机为空，用例自己覆盖成有打印机
+vi.mock('@/lib/local-print-agent', () => ({
+  fetchLocalPrinters: vi.fn(async () => []),
+  sendLocalPrint: vi.fn(async () => ({ ok: true })),
 }))
 
 // Mock useRouteId
@@ -125,6 +139,7 @@ vi.mock('@/components/orders', async (importOriginal) => {
   return {
     ...actual,
   OrderProgressSteps: () => <div data-testid="order-progress">OrderProgressSteps</div>,
+  VoidOrderModal: actual.VoidOrderModal,
   // 加工单块替身（issue #7902）：页面用它上报**派单产物** ⇒ 打印层是否出现「加工单 / 水洗唛」
   // 全靠这个回调。替身读 hoisted 夹具（默认 null = 未派单），才能分别验两条分支。
   // 加工单纸面（issue #7902）：页面只在**派单后**挂它 ⇒ 替身成空壳即可
@@ -225,12 +240,17 @@ describe('OrderDetailPage', () => {
   beforeEach(() => {
   // 本机纸型偏好（issue #9868）落在 localStorage：每条用例从「没选过」开始，避免串味
   localStorage.clear()
+  // 订单作废入口默认按管理员能力位开启（issue #10182）；单条用例可临时改回 false 验隐藏
+  authMock.state.user.capabilities = { voidOrder: true }
   poFixture.current = null
   mockRecordPrintLogs.mockReset().mockResolvedValue({ data: { data: { ids: ['pl-1'], printedAt: '2026-10-27T15:22:00+08:00' } } })
   mockListPrintLogs.mockReset().mockResolvedValue({ data: { data: [] } })
     vi.clearAllMocks()
     // 打印站默认「没有在线打印站」（issue #9971：需要它的用例自己覆盖成在线）
     vi.mocked(printStationApi.list).mockResolvedValue({ data: { data: [] } } as never)
+    // 本机打印服务默认「终端没开」（issue #10157：需要它的用例自己覆盖成有打印机）
+    vi.mocked(fetchLocalPrinters).mockResolvedValue([])
+    vi.mocked(sendLocalPrint).mockResolvedValue({ ok: true })
     // 销售单 PDF 通道（issue #9864）：默认成功；需要失败/拦截的用例各自 mockRejectedValueOnce / mockImplementation
     mockCaptureNodeToPngBlob.mockReset().mockResolvedValue({
       blob: new Blob(['png'], { type: 'image/png' }),
@@ -640,29 +660,71 @@ describe('OrderDetailPage', () => {
       for (const t of ['quotation', 'sales', 'processing', 'labels']) {
         expect(screen.getByTestId(`print-batch-doc-${t}`)).toHaveAttribute('aria-checked', 'true')
       }
+      // issue #10280：点单据框只切换预览、不改勾选；勾选只能点方形勾选框
+      await user.click(screen.getByTestId('print-batch-switch-sales'))
+      expect(screen.getByTestId('print-batch-doc-sales')).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByTestId('print-batch-switch-sales')).toHaveAttribute('aria-pressed', 'true')
+      // 销售单走 PDF 通道（判据在别处）⇒ 这里只留 HTML 打印通道的三份，避免下一张自动开印时进 PDF 通道
+      await user.click(screen.getByTestId('print-batch-doc-sales'))
+      expect(screen.getByTestId('print-batch-doc-sales')).toHaveAttribute('aria-checked', 'false')
+      expect(screen.getByTestId('print-batch-switch-processing')).toHaveAttribute('aria-pressed', 'false')
 
       await user.click(screen.getByTestId('print-batch-start'))
-      // 进度行：第 1/4 张 = 报价单（顺序 = 候选顺序，不是点击顺序）
-      expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 1/4')
 
-      // 出纸 → 按钮变「下一张」→ 进度走到 2/4
-      await user.click(screen.getByTestId('print-preview-print'))
-      expect(printSpy).toHaveBeenCalledTimes(1)
-      await user.click(await screen.findByTestId('print-batch-next'))
-      expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 2/4')
-
-      // 结束 ⇒ 离开逐张引导，回到普通打印
-      await user.click(screen.getByTestId('print-batch-stop'))
-      expect(screen.queryByTestId('print-batch-progress')).toBeNull()
+      // issue #10239：开始后自动按顺序把 3 张全出完 —— 不用逐张点「下一张」，也没有「下一张」按钮
+      await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(3))
+      expect(screen.queryByTestId('print-batch-next')).toBeNull()
+      // 全部出完 ⇒ 回到普通打印
+      await waitFor(() => expect(screen.queryByTestId('print-batch-progress')).toBeNull())
       expect(screen.getByTestId('print-preview-print')).toHaveTextContent('打印')
-      // 每条出纸都写了流水（step 1 至少一条）
-      expect(mockRecordPrintLogs).toHaveBeenCalled()
+      // 每张出纸各写一条流水
+      expect(mockRecordPrintLogs).toHaveBeenCalledTimes(3)
     } finally {
       printSpy.mockRestore()
     }
   })
 
-  it('联合打印逐张引导中可用打印站发送当前这一张，发送成功即记为已出纸（issue #9971）', async () => {
+  it('本机打印机自动列出（不需要配对），主「打印」走本机服务静默出纸并记住配置（issue #10157）', async () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
+    try {
+      vi.mocked(fetchLocalPrinters).mockResolvedValue([{ name: 'TSC TTP-244 Pro', isDefault: true }])
+      vi.mocked(printStationApi.createLocalPage).mockResolvedValue({
+        data: { data: { url: 'https://merchant.migaozn.com/print/tok-1' } },
+      } as never)
+      render(<OrderDetailPage />)
+      const user = userEvent.setup()
+      await screen.findAllByText(mockOrder.orderNo)
+      await user.click(screen.getByTestId('order-print-entry'))
+
+      // 打开预览即探测本机终端：默认出纸位置 = 本机默认打印机（没有任何配对）
+      expect(await screen.findByTestId('print-station-select')).toHaveValue('local::TSC TTP-244 Pro')
+      await user.click(screen.getByTestId('print-preview-print'))
+      await waitFor(() =>
+        expect(vi.mocked(printStationApi.createLocalPage)).toHaveBeenCalledWith({
+          printerName: 'TSC TTP-244 Pro',
+          docTarget: 'sales',
+          orderId: 'test-order-123',
+          mediaId: 'continuous-241x140',
+        }),
+      )
+      await waitFor(() =>
+        expect(vi.mocked(sendLocalPrint)).toHaveBeenCalledWith(
+          'https://merchant.migaozn.com/print/tok-1',
+          'TSC TTP-244 Pro',
+        ),
+      )
+      expect(printSpy).not.toHaveBeenCalled()
+      expect(
+        JSON.parse(localStorage.getItem('migao.print.destination.sales.continuous-241x140') ?? 'null'),
+      ).toMatchObject({ kind: 'local', printerName: 'TSC TTP-244 Pro' })
+    } finally {
+      printSpy.mockRestore()
+    }
+  })
+
+  it('打印面板选好打印站打印机后，主「打印」直接下发静默出纸并记住该单据配置（issue #10157）', async () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
+    try {
     const onlineStation = {
       id: 5,
       name: '客服6电脑',
@@ -677,52 +739,161 @@ describe('OrderDetailPage', () => {
     vi.mocked(printStationApi.createJob).mockResolvedValue({
       data: { data: { id: 77, status: 'dispatched' } },
     } as never)
-    mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
     render(<OrderDetailPage />)
     const user = userEvent.setup()
     await screen.findAllByText(mockOrder.orderNo)
     await user.click(screen.getByTestId('order-print-entry'))
 
-    // 联合打印：候选 = 报价单 → 销售单（顺序即出纸顺序）
-    await user.click(screen.getByTestId('print-batch-entry'))
-    await user.click(screen.getByTestId('print-batch-toggle-all'))
-    await user.click(screen.getByTestId('print-batch-start'))
-    expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 1/2')
-
-    // 逐张引导里打印站入口仍在（不是只在普通预览里才有）
-    expect(await screen.findByTestId('print-station-picker')).toBeInTheDocument()
-    await user.click(await screen.findByTestId('print-station-toggle'))
     await user.selectOptions(
-      screen.getByTestId('print-station-select'),
-      '5::HP LaserJet Pro MFP M126a',
+      await screen.findByTestId('print-station-select'),
+      'station:5::HP LaserJet Pro MFP M126a',
     )
-    await user.click(screen.getByTestId('print-station-send'))
+    await user.click(screen.getByTestId('print-preview-print'))
     await waitFor(() =>
       expect(vi.mocked(printStationApi.createJob)).toHaveBeenCalledWith({
         stationId: 5,
         printerName: 'HP LaserJet Pro MFP M126a',
-        docTarget: 'quotation',
-        orderId: 'test-order-123',
-        mediaId: 'a4',
-      }),
-    )
-    // 打印站下发成功 = 这一张已出纸 ⇒ 主按钮变「下一张」
-    expect(await screen.findByTestId('print-batch-next')).toBeInTheDocument()
-    await user.click(screen.getByTestId('print-batch-next'))
-    expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 2/2')
-
-    // 第 2 张 = 销售单：选 A4 后发送，mediaId 跟着当前纸型选择（不是写死的 241×140）
-    await user.click(await screen.findByTestId('print-media-option-a4'))
-    await user.click(await screen.findByTestId('print-station-send'))
-    await waitFor(() =>
-      expect(vi.mocked(printStationApi.createJob)).toHaveBeenLastCalledWith({
-        stationId: 5,
-        printerName: 'HP LaserJet Pro MFP M126a',
         docTarget: 'sales',
         orderId: 'test-order-123',
-        mediaId: 'a4',
+        mediaId: 'continuous-241x140',
       }),
     )
+    expect(printSpy).not.toHaveBeenCalled()
+    expect(
+      JSON.parse(localStorage.getItem('migao.print.destination.sales.continuous-241x140') ?? 'null'),
+    ).toMatchObject({ kind: 'station', stationId: 5, printerName: 'HP LaserJet Pro MFP M126a' })
+    } finally {
+      printSpy.mockRestore()
+    }
+  })
+
+  it('联合打印按单据各自绑定出纸：报价单/销售单绑定不同打印站，各自从自己的打印机出纸（issue #10291）', async () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
+    try {
+      const stationA = {
+        id: 5,
+        name: '客服6电脑',
+        platform: 'windows',
+        agentVersion: '1.0.0',
+        printers: [{ name: 'HP LaserJet Pro MFP M126a', isDefault: true }],
+        online: true,
+        lastSeenAt: null,
+        createdAt: null,
+      }
+      const stationB = {
+        id: 6,
+        name: '客服7电脑',
+        platform: 'windows',
+        agentVersion: '1.0.0',
+        printers: [{ name: 'TSC TTP-244 Pro', isDefault: true }],
+        online: true,
+        lastSeenAt: null,
+        createdAt: null,
+      }
+      vi.mocked(printStationApi.list).mockResolvedValue({ data: { data: [stationA, stationB] } } as never)
+      vi.mocked(printStationApi.createJob).mockResolvedValue({
+        data: { data: { id: 77, status: 'dispatched' } },
+      } as never)
+      mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
+      render(<OrderDetailPage />)
+      const user = userEvent.setup()
+      await screen.findAllByText(mockOrder.orderNo)
+      await user.click(screen.getByTestId('order-print-entry'))
+
+      // 销售单绑定打印站 A
+      await user.selectOptions(
+        await screen.findByTestId('print-station-select'),
+        'station:5::HP LaserJet Pro MFP M126a',
+      )
+      // 打开联合打印面板：点单据框只切换预览，给报价单绑定打印站 B
+      await user.click(screen.getByTestId('print-batch-entry'))
+      await user.click(screen.getByTestId('print-batch-switch-quotation'))
+      expect(screen.getByTestId('print-batch-doc-quotation')).toHaveAttribute('aria-checked', 'false')
+      await user.selectOptions(
+        await screen.findByTestId('print-station-select'),
+        'station:6::TSC TTP-244 Pro',
+      )
+
+      await user.click(screen.getByTestId('print-batch-toggle-all'))
+      await user.click(screen.getByTestId('print-batch-start'))
+      // 第 1 张 = 报价单 → 站 B；第 2 张 = 销售单 → 站 A（不被「上一次默认」覆盖）
+      await waitFor(() =>
+        expect(vi.mocked(printStationApi.createJob)).toHaveBeenNthCalledWith(1, {
+          stationId: 6,
+          printerName: 'TSC TTP-244 Pro',
+          docTarget: 'quotation',
+          orderId: 'test-order-123',
+          mediaId: 'a4',
+        }),
+      )
+      await waitFor(() =>
+        expect(vi.mocked(printStationApi.createJob)).toHaveBeenNthCalledWith(2, {
+          stationId: 5,
+          printerName: 'HP LaserJet Pro MFP M126a',
+          docTarget: 'sales',
+          orderId: 'test-order-123',
+          mediaId: 'continuous-241x140',
+        }),
+      )
+      await waitFor(() => expect(vi.mocked(printStationApi.createJob)).toHaveBeenCalledTimes(2))
+      expect(printSpy).not.toHaveBeenCalled()
+      // 各自绑定落盘
+      expect(
+        JSON.parse(localStorage.getItem('migao.print.destination.sales.continuous-241x140') ?? 'null'),
+      ).toMatchObject({ kind: 'station', stationId: 5, printerName: 'HP LaserJet Pro MFP M126a' })
+      expect(
+        JSON.parse(localStorage.getItem('migao.print.destination.quotation.a4') ?? 'null'),
+      ).toMatchObject({ kind: 'station', stationId: 6, printerName: 'TSC TTP-244 Pro' })
+    } finally {
+      printSpy.mockRestore()
+    }
+  })
+
+  it('联合打印某张出纸失败 ⇒ 停在当张可重试，重试成功后自动接着出下一张（issue #10239）', async () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
+    try {
+      const onlineStation = {
+        id: 5,
+        name: '客服6电脑',
+        platform: 'windows',
+        agentVersion: '1.0.0',
+        printers: [{ name: 'HP LaserJet Pro MFP M126a', isDefault: true }],
+        online: true,
+        lastSeenAt: null,
+        createdAt: null,
+      }
+      vi.mocked(printStationApi.list).mockResolvedValue({ data: { data: [onlineStation] } } as never)
+      vi.mocked(printStationApi.createJob)
+        .mockResolvedValueOnce({
+          data: { data: { id: 1, status: 'pending', errorMessage: '打印机离线' } },
+        } as never)
+        .mockResolvedValue({ data: { data: { id: 2, status: 'dispatched' } } } as never)
+      mockGetOrder.mockResolvedValue({ data: { data: { ...mockOrder, status: 'shipped', refundAmount: 0 } } })
+      render(<OrderDetailPage />)
+      const user = userEvent.setup()
+      await screen.findAllByText(mockOrder.orderNo)
+      await user.click(screen.getByTestId('order-print-entry'))
+      await user.selectOptions(
+        await screen.findByTestId('print-station-select'),
+        'station:5::HP LaserJet Pro MFP M126a',
+      )
+
+      await user.click(screen.getByTestId('print-batch-entry'))
+      await user.click(screen.getByTestId('print-batch-toggle-all'))
+      await user.click(screen.getByTestId('print-batch-start'))
+
+      // 第 1 张（报价单）下发失败 ⇒ 停在当张，可重试；不得自动跳过
+      await waitFor(() => expect(vi.mocked(printStationApi.createJob)).toHaveBeenCalledTimes(1))
+      expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 1/2')
+      expect(screen.getByTestId('print-preview-print')).toHaveTextContent('打印这一张')
+
+      // 重试成功 ⇒ 自动接着出第 2 张（销售单），无需手点「下一张」
+      await user.click(screen.getByTestId('print-preview-print'))
+      await waitFor(() => expect(vi.mocked(printStationApi.createJob)).toHaveBeenCalledTimes(3))
+      await waitFor(() => expect(screen.queryByTestId('print-batch-progress')).toBeNull())
+    } finally {
+      printSpy.mockRestore()
+    }
   })
 
   it('派单后（面料单 outbound）：有「面料单」但**没有**水洗唛（issue #7891 裁定）', async () => {
@@ -1048,14 +1219,9 @@ describe('OrderDetailPage', () => {
       await user.click(screen.getByTestId('print-batch-entry'))
       await user.click(screen.getByTestId('print-batch-toggle-all'))
       await user.click(screen.getByTestId('print-batch-start'))
-      expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 1/2')
-      // 第 1 张 = 报价单（HTML 打印）
-      await user.click(screen.getByTestId('print-preview-print'))
-      expect(printSpy).toHaveBeenCalledTimes(1)
-      await user.click(await screen.findByTestId('print-batch-next'))
-      // 第 2 张 = 销售单：PDF 纸型仍取当前选择的 A4
-      expect(screen.getByTestId('print-batch-progress')).toHaveTextContent('联合打印 2/2')
-      await user.click(await screen.findByTestId('print-preview-print'))
+      // 第 1 张 = 报价单（HTML 打印）：开始即自动开印
+      await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1))
+      // 第 2 张 = 销售单（PDF）：自动接着打（不用点「下一张」），PDF 纸型仍取当前选择的 A4
       await waitFor(() => expect(mockBuildPdfFromPngBlob).toHaveBeenCalledTimes(1))
       expect(mockBuildPdfFromPngBlob.mock.calls[0][1]).toBe('a4')
     } finally {
@@ -1189,6 +1355,41 @@ describe('OrderDetailPage', () => {
     })
   })
 
+  // ===== 收款方式（issue #10357）：详情展示 + 确认付款弹窗选择 =====
+
+  it('确认付款弹窗：可选收款方式（其他 + 自定义名称），随确认请求提交；详情顶部展示收款方式', async () => {
+    const user = userEvent.setup()
+    mockGetOrder.mockResolvedValue({
+      data: {
+        data: {
+          ...mockOrder,
+          status: 'pending',
+          refundAmount: 0,
+          paymentMethod: 'wechat',
+        },
+      },
+    })
+    mockConfirmPayment.mockResolvedValue({ data: { success: true } })
+    render(<OrderDetailPage />)
+    await waitFor(() => expect(screen.getByText('待买家付款')).toBeInTheDocument())
+    expect(screen.getByText('微信')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '确认付款' }))
+    const dialog = await screen.findByRole('dialog')
+    const select = within(dialog).getByTestId('confirm-payment-method')
+    expect(select).toHaveValue('wechat')
+    await user.selectOptions(select, 'other')
+    await user.type(within(dialog).getByTestId('confirm-payment-method-remark'), '承兑汇票')
+    await user.click(within(dialog).getByRole('button', { name: '确定' }))
+
+    await waitFor(() => {
+      expect(mockConfirmPayment).toHaveBeenCalledWith('test-order-123', {
+        paymentMethod: 'other',
+        paymentMethodRemark: '承兑汇票',
+      })
+    })
+  })
+
   // ===== 确认付款失败：错误提示去重（issue #2923，case UI-019） =====
 
   it('确认付款失败：拦截器已提示具体错误 → 页面不再重复弹通用提示、弹窗保持打开', async () => {
@@ -1206,7 +1407,10 @@ describe('OrderDetailPage', () => {
     await user.click(screen.getByRole('button', { name: '确认付款' }))
     await user.click(screen.getByRole('button', { name: '确定' }))
     await waitFor(() => {
-      expect(mockConfirmPayment).toHaveBeenCalledWith('test-order-123')
+      expect(mockConfirmPayment).toHaveBeenCalledWith('test-order-123', {
+        paymentMethod: '',
+        paymentMethodRemark: '',
+      })
     })
     // 拦截器已提示 → 页面不叠加通用错误
     expect(toast.error).not.toHaveBeenCalledWith('确认付款失败')
@@ -1780,6 +1984,45 @@ describe('OrderDetailPage', () => {
       expect(within(primary).queryByRole('button')).toBeNull()
       expect(primary).toHaveTextContent('订单已完成')
       expect(within(secondary).getByRole('button', { name: '退款' })).toBeInTheDocument()
+    })
+
+    it('管理员可见「作废订单」：原因必填，提交调用 voidOrder 并带原因（issue #10182）', async () => {
+      mockGetOrder.mockResolvedValue({
+        data: { data: { ...mockOrder, status: 'confirmed', refundAmount: 0 } },
+      })
+      render(<OrderDetailPage />)
+
+      const operation = await screen.findByTestId('order-operation-region')
+      fireEvent.click(within(operation).getByTestId('void-order-entry'))
+      const modal = await screen.findByRole('dialog', { name: '作废订单' })
+      const confirm = within(modal).getByTestId('void-order-confirm')
+      expect(confirm).toBeDisabled()
+      fireEvent.change(within(modal).getByTestId('void-order-reason'), { target: { value: '录错单' } })
+      fireEvent.click(confirm)
+      await waitFor(() => expect(mockVoidOrder).toHaveBeenCalledWith('test-order-123', { reason: '录错单' }))
+    })
+
+    it('已作废订单详情只读：不再渲染加急/到货日写控件（issue #10200）', async () => {
+      authMock.state.user.capabilities = { voidOrder: true }
+      mockGetOrder.mockResolvedValue({
+        data: { data: { ...mockOrder, status: 'cancelled', voidedAt: '2026-12-20T00:51:09+08:00', voidReason: '录错单', closeReason: '录错单' } },
+      })
+      render(<OrderDetailPage />)
+
+      expect(await screen.findByText('已作废')).toBeInTheDocument()
+      expect(screen.queryByTestId('order-urgency-panel')).toBeNull()
+      expect(screen.getByText(/已作废，仅供查看/)).toBeInTheDocument()
+    })
+
+    it('非管理员看不到「作废订单」入口（capabilities.voidOrder=false）', async () => {
+      authMock.state.user.capabilities = { voidOrder: false }
+      mockGetOrder.mockResolvedValue({
+        data: { data: { ...mockOrder, status: 'confirmed', refundAmount: 0 } },
+      })
+      render(<OrderDetailPage />)
+
+      const operation = await screen.findByTestId('order-operation-region')
+      expect(within(operation).queryByTestId('void-order-entry')).toBeNull()
     })
   })
 

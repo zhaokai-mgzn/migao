@@ -14,6 +14,15 @@ import { processingPaperLine } from '@/lib/processing-item-text'
 import { manualFeeRowsOf, manualFeeTotalOf, readFeeDetail } from '@/lib/order-fee-display'
 import { freightText } from '@/lib/logistics'
 import { installCommunityText, installRoomText } from '@/lib/install-info'
+// 水洗唛同源的「尺寸 / 褶法」取值口（issue #10166）：单据只渲染它的结果，不另写推导
+import {
+  washLabelBatchNo,
+  washLabelCraftMode,
+  washLabelPleats,
+  washLabelRemark,
+  washLabelSize,
+  washLabelSnapshotIndex,
+} from '@/lib/wash-label-content'
 import { PaperDocTitle } from './PaperDocTitle'
 import {
   resolveSalesQuantity,
@@ -23,7 +32,7 @@ import {
 import { cn } from '@/lib/utils'
 // 页脚「温馨提示」与报价单**同一句**（#4965）—— 从既有那份 import，不复制一份会漂移的副本
 import { QUOTATION_FOOTER_NOTICE } from './QuotationDoc'
-import type { Order, OrderItem } from '@/types'
+import type { Order, OrderItem, ProcessingOrder } from '@/types'
 
 /**
  * 销售单（可打印纸质文档 · **三联纸 241mm × 140mm**，issue #5651）——
@@ -56,7 +65,7 @@ import type { Order, OrderItem } from '@/types'
  *
  * ① 表头：公司名称 + 销售单（**居中标题**）/ 单号 · 日期（居中一行）+ 客户 / 电话 / 地址 / 货运 ——
  *    左上角那块作业单扫码报工码自 issue #7891 起**迁到加工单**纸面、issue #10087 起两纸面都不再印；
- * ② 明细：{@link SALES_DOC_COLUMNS}（帘种 | 货号 | 颜色 | 门幅 | 数量 | 单位 | 单价 | 金额）——
+ * ② 明细：{@link SALES_DOC_COLUMNS}（帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 褶法 | 数量 | 单位 | 单价 | 金额）——
  *    **商品行粒度**（与报价单的「按套」粒度**不是同一个数据投影**，不许互套）；
  *    每个商品行之后依次可跟：**加工项子行**（issue #7891：加工项**绑商品**，见下同名一节）→
  *    **主「加工费」行**（issue #10000：数量 / 单位 / 单价 / 金额，与报价单同口径）→
@@ -167,6 +176,11 @@ interface SalesDocProps {
    */
   media?: PrintMediaId
   className?: string
+  /**
+   * 加工单（issue #10183）：用于展示水洗唛上的**加工单号**与**布料批次**（快照 `batchNo`）。
+   * 缺省 ⇒ 不印加工单号、布料批次按缺值占位 `—`（销售单口径）。
+   */
+  processingOrder?: ProcessingOrder | null
 }
 
 /**
@@ -191,7 +205,7 @@ interface SalesDocProps {
  * （同一次裁定另一半的左上角扫码报工码，issue #7891 起已**迁到加工单**、issue #10087 起加工单也不再印，见文件头）。
  * issue #7625 又把「帘种」补进门幅之后（8 列变 9 列）。
  * 🔴 issue #9979（用户 2026-12-16 截图 + 逐字「移除序号这一列，把帘种放到第一列」）：
- * 「序号」列退场、「帘种」置首列 ⇒ 8 列（帘种 | 货号 | 颜色 | 门幅 | 数量 | 单位 | 单价 | 金额）。
+ * 「序号」列退场、「帘种」置首列 ⇒ 8 列；issue #10166 补「尺寸」「褶法」⇒ 10 列（帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 褶法 | 数量 | 单位 | 单价 | 金额）。
  * 加工项走**子行**（`colSpan` = 本列清单长度），⛔ 不为它动这份清单。
  */
 export const SALES_DOC_COLUMNS = [
@@ -200,6 +214,9 @@ export const SALES_DOC_COLUMNS = [
   '货号',
   '颜色',
   '门幅',
+  // 尺寸（宽高，与水洗唛同一取值口）/ 褶法（公式 + 折数）—— issue #10166 补上水洗唛纸面信息
+  '尺寸',
+  '褶法',
   '数量',
   '单位',
   '单价',
@@ -261,8 +278,11 @@ export default function SalesDoc({
   shipments,
   media = 'continuous-241x140',
   className,
+  processingOrder,
 }: SalesDocProps) {
   const items = order.items || []
+  const snapshots = washLabelSnapshotIndex(processingOrder?.items)
+  const processingNo = (processingOrder?.processingOrderNo ?? '').trim()
   // 🔴 数量列的口径判定（四态 + 逐行取值）全在 lib 里 —— 本组件只渲染结果、不自己判
   const qty = resolveSalesQuantity(items, shipments)
   const continuous = isContinuousFeed(media)
@@ -293,6 +313,7 @@ export default function SalesDoc({
           <PaperDocTitle title="销售单" className="mb-0.5 text-lg" />
           <div className="border-b border-neutral-400 pb-1 text-center text-[0.9em] text-neutral-600">
             单号 {docNo}
+            {processingNo ? ` · 加工单号 ${processingNo}` : ''}
             {date ? ` · ${date}` : ''}
           </div>
         </div>
@@ -327,7 +348,7 @@ export default function SalesDoc({
           </tbody>
         </table>
 
-        {/* ===== ② 明细：商品行粒度（帘种|货号|颜色|门幅|数量|单位|单价|金额；「品名」自 #7530 退场、帘种自 #7625 加入并自 #9979 置首列、序号自 #9979 退场） ===== */}
+        {/* ===== ② 明细：商品行粒度（帘种|货号|颜色|门幅|尺寸|褶法|数量|单位|单价|金额；「品名」自 #7530 退场、帘种自 #7625 加入并自 #9979 置首列、序号自 #9979 退场） ===== */}
         {/* issue #9977（用户 2026-12-16 截图）：数量列上方的口径说明行已移除；
             但「挂不到订单行的实发行」仍必须显式提示（不静默丢，issue #5651 硬约束）。 */}
         {qty.unmatchedShippedLines > 0 && (
@@ -338,20 +359,23 @@ export default function SalesDoc({
         <table className="sales-doc-table w-full border-collapse mb-1" style={{ tableLayout: 'fixed' }}>
           <thead>
             <tr>
-              {/* issue #9979：8 列（帘种 | 货号 | 颜色 | 门幅 | 数量 | 单位 | 单价 | 金额） */}
-              <DocTh className="w-[8%]">{SALES_DOC_COLUMNS[0]}</DocTh>
-              <DocTh className="w-[15%]">{SALES_DOC_COLUMNS[1]}</DocTh>
-              <DocTh className="w-[15%]">{SALES_DOC_COLUMNS[2]}</DocTh>
-              <DocTh className="w-[12%]">{SALES_DOC_COLUMNS[3]}</DocTh>
-              <DocTh align="right" className="w-[9%]">
-                {SALES_DOC_COLUMNS[4]}
-              </DocTh>
-              <DocTh className="w-[8%]">{SALES_DOC_COLUMNS[5]}</DocTh>
-              <DocTh align="right" className="w-[13%]">
+              {/* issue #10166：10 列（帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 褶法 | 数量 | 单位 | 单价 | 金额）；
+                  尺寸列 ≥11%（11pt 下放得下 `3.2×2.6米`，且该格 whitespace-nowrap 不换行） */}
+              <DocTh className="w-[7%]">{SALES_DOC_COLUMNS[0]}</DocTh>
+              <DocTh className="w-[12%]">{SALES_DOC_COLUMNS[1]}</DocTh>
+              <DocTh className="w-[12%]">{SALES_DOC_COLUMNS[2]}</DocTh>
+              <DocTh className="w-[8%]">{SALES_DOC_COLUMNS[3]}</DocTh>
+              <DocTh className="w-[11%]">{SALES_DOC_COLUMNS[4]}</DocTh>
+              <DocTh className="w-[11%]">{SALES_DOC_COLUMNS[5]}</DocTh>
+              <DocTh align="right" className="w-[8%]">
                 {SALES_DOC_COLUMNS[6]}
               </DocTh>
-              <DocTh align="right" className="w-[20%]">
-                {SALES_DOC_COLUMNS[7]}
+              <DocTh className="w-[6%]">{SALES_DOC_COLUMNS[7]}</DocTh>
+              <DocTh align="right" className="w-[12%]">
+                {SALES_DOC_COLUMNS[8]}
+              </DocTh>
+              <DocTh align="right" className="w-[13%]">
+                {SALES_DOC_COLUMNS[9]}
               </DocTh>
             </tr>
           </thead>
@@ -378,6 +402,22 @@ export default function SalesDoc({
                 const processingLine = processingPaperLine(item.processingInfo)
                 // 安装位置（件级，issue #10005）：缺值不印空行；与加工项 / 费用子行分离。
                 const installRoom = installRoomText(item.installRoom)
+                // 尺寸 / 褶法（issue #10166）：与水洗唛**同一取值口**（`washLabelSize` / `washLabelPleats`）
+                const size = washLabelSize(item.width, item.height)
+                const pleats = washLabelPleats(item.processingInfo)
+                // 水洗唛其余信息（issue #10183）：套序 / 加工方式 / 行级备注 / 布料批次（快照）
+                const snapshot = item.id ? snapshots.get(item.id) : undefined
+                const craftMode = washLabelCraftMode(item.processingInfo as never)
+                const itemRemark = washLabelRemark(item.processingInfo as never)
+                const batchNo = washLabelBatchNo(snapshot)
+                const washLines = [
+                  `第${idx + 1}套/共${items.length}套`,
+                  craftMode ? `加工方式：${craftMode}` : '',
+                  itemRemark ? `备注：${itemRemark}` : '',
+                  `布料批次：${batchNo || SALES_DOC_MISSING}`,
+                ]
+                  .filter((line) => line !== '')
+                  .join('\n')
                 // 自定义加工费（issue #9985）：与报价单 / 屏幕同一份解析；作为商品子行展示，
                 // 不新增列、不改商品行金额（本商品金额仍只取服务端 `item.amount`）。
                 const feeDetail = readFeeDetail(item.processingInfo)
@@ -406,6 +446,15 @@ export default function SalesDoc({
                       </DocTd>
                       <DocTd testId={`sales-door-width-${idx}`}>
                         {sku.doorWidth || SALES_DOC_MISSING}
+                      </DocTd>
+                      {/* 尺寸（issue #10166）：宽高，与水洗唛同值（`3.2×2.6米`）；
+                          `nowrap` = 尺寸不许折成两行（用户逐字「尺寸不能换行，确保给予足够的宽度展示」） */}
+                      <DocTd nowrap testId={`sales-size-${idx}`}>
+                        {size || SALES_DOC_MISSING}
+                      </DocTd>
+                      {/* 褶法（issue #10166）：`韩褶公式 52折` / `倍数法`，与水洗唛同一取值口 */}
+                      <DocTd testId={`sales-pleats-${idx}`}>
+                        {pleats || SALES_DOC_MISSING}
                       </DocTd>
                       {/* 数量：**实发**（后端 admin 读面；真值 owner = `order_shipment_items`）。
                           未发行 ⇒ 显式「未发」；未发货 / 读面没取到 ⇒ 订单数量（四态判定见 lib）。
@@ -488,6 +537,16 @@ export default function SalesDoc({
                         </td>
                       </tr>
                     ))}
+                    {/* 水洗唛补充信息（issue #10183）：套序 / 加工方式 / 行级备注 / 布料批次。
+                        用户逐字「至少要包含水洗唛上的信息」⇒ 不另起列（C5 列清单不动），走全宽子行。 */}
+                    <tr data-testid={`sales-wash-${idx}`}>
+                      <td
+                        colSpan={SALES_DOC_COLUMNS.length}
+                        className="border border-neutral-400 px-1.5 py-1 text-[0.85em] text-neutral-700 break-words whitespace-pre-line"
+                      >
+                        {washLines}
+                      </td>
+                    </tr>
                   </Fragment>
                 )
               })
@@ -608,16 +667,20 @@ function DocTd({
   children,
   align = 'left',
   testId,
+  nowrap = false,
 }: {
   children: React.ReactNode
   align?: 'left' | 'right'
   testId?: string
+  /** 不许折行（尺寸列：用户要求「尺寸不能换行」） */
+  nowrap?: boolean
 }) {
   return (
     <td
       data-testid={testId}
       className={cn(
-        'border border-neutral-400 px-1.5 py-1 align-top break-words',
+        'border border-neutral-400 px-1.5 py-1 align-top',
+        nowrap ? 'whitespace-nowrap' : 'break-words',
         align === 'right' ? 'text-right' : 'text-left'
       )}
     >

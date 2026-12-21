@@ -185,6 +185,17 @@ export interface ReportPayload {
   work_type: 'normal' | 'rework' | 'scrap'
 }
 
+/**
+ * `scan/complete` 的可选请求字段（issue #7647：裁剪批次；issue #10197：小程序页此前把
+ * `batch_no` 传进 payload 又被本函数丢掉 ⇒ 只加不改地补上）。
+ */
+export interface ScanCompletePayload {
+  qty?: number
+  qualified_qty?: number
+  work_type?: 'normal' | 'rework' | 'scrap'
+  batch_no?: string | null
+}
+
 /** POST .../report 的 data（契约 2 + issue #4733 只加键） */
 export interface ReportResult {
   operation_id: string
@@ -315,6 +326,8 @@ export interface ScanResolveResult {
   selections?: import('../utils/reportState').ReportSelectionSet[] | null
   /** 成品入库块（issue #8287；服务端 `ProductionScanService` 注入）—— 没有 = 本次扫码不涉及成品入库 */
   finished_inbound?: FinishedInboundView | null
+  /** 本件返工记录（issue #7973 / #10139；对照组「返工记录（布料）」块） */
+  rework_records?: import('../utils/reportState').ReworkRecord[] | null
 }
 
 /** POST /scan/complete 的 data：既有报工结果 + 一屏闭环（套号/部位/进度/下一道） */
@@ -330,6 +343,10 @@ export interface ScanCompleteResult extends ReportResult {
   next_operation?: ScanOperationView | null
   /** 剩余待报的全部候选（issue #9851：多道时由工人显式选） */
   next_alternatives?: ScanAlternativeView[] | null
+  /** 下一屏的批次判据（与终端 H5 `afterComplete` 同源；缺键按不需要处理） */
+  next_batch_required?: boolean | null
+  next_batch_no?: string | null
+  next_batch_candidates?: Array<Record<string, unknown>> | null
   /** 成品入库块（issue #8287）：本套最后一道报工 ⇒ 服务端自动入库并随回执下发；缺 = 本笔不入库 */
   finished_inbound?: FinishedInboundView | null
 }
@@ -505,7 +522,7 @@ export async function completeByScan(
   token: string,
   operationId: string,
   requestId?: string,
-  payload?: ReportPayload,
+  payload?: ScanCompletePayload,
   selection?: ScanSelection | null,
 ): Promise<ProductionResponse<ScanCompleteResult>> {
   const body: Record<string, unknown> = { token, operation_id: operationId }
@@ -513,6 +530,10 @@ export async function completeByScan(
     body.qty = payload.qty
     body.qualified_qty = payload.qualified_qty
     body.work_type = payload.work_type
+    // 裁剪批次（issue #7647）：只在工人 / 派工确认到批次时带；其余工序一个字节都不多
+    if (typeof payload.batch_no === 'string' && payload.batch_no.trim() !== '') {
+      body.batch_no = payload.batch_no.trim()
+    }
   }
   // 🔴 旧码收口（issue #7812，与 H5 `api.mjs::completeByScan` 同口径）：只在「套 + 部位」都齐时带
   if (selection?.setId && selection?.orderItemId) {

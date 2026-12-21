@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.print.PrintStationDtos.AgentJobResultRequest;
 import com.migao.admin.dto.print.PrintStationDtos.CreateJobRequest;
+import com.migao.admin.dto.print.PrintStationDtos.CreateLocalPrintPageRequest;
+import com.migao.admin.dto.print.PrintStationDtos.LocalPrintPageResponse;
 import com.migao.admin.dto.print.PrintStationDtos.PrinterInfo;
 import com.migao.admin.dto.print.PrintStationDtos.PrintPageInfo;
 import com.migao.admin.dto.print.PrintStationDtos.PrintStationJobView;
@@ -152,12 +154,48 @@ public class PrintStationJobService {
         return toView(job);
     }
 
-    /** 本租户的打印任务列表（新→旧，最多 100 条）。 */
+    /**
+     * 本机直打（issue #10157）：生成一次性打印页，**不绑定打印站、不经 SSE**。
+     * 页面 URL 交给这台电脑上运行着的终端本机服务加载并静默出纸 —— 本机不需要配对。
+     * 复用打印页 token（一次性、10 分钟）与打印页渲染，不新造模板。
+     */
+    public LocalPrintPageResponse createLocalPrintPage(
+            Long tenantId, String createdBy, CreateLocalPrintPageRequest request) {
+        if (tenantId == null) {
+            throw new BusinessException("PRINT_STATION_TENANT_REQUIRED", "缺少租户上下文");
+        }
+        if (request == null) {
+            throw new BusinessException("PRINT_STATION_JOB_INVALID", "缺少打印请求", 422);
+        }
+        ValidatedJobRequest valid = validateTargets(
+                null, request.printerName(), request.docTarget(), request.orderId(), request.mediaId());
+        String token = randomToken();
+        OffsetDateTime now = OffsetDateTime.now();
+        PrintStationJob job = PrintStationJob.builder()
+                .tenantId(tenantId)
+                .stationId(null)
+                .printerName(valid.printerName())
+                .docTarget(valid.docTarget())
+                .orderId(valid.orderId())
+                .mediaId(valid.mediaId())
+                .printTokenHash(sha256Hex(token))
+                .printTokenExpiresAt(now.plus(TOKEN_TTL))
+                .status(PrintStationJob.STATUS_DISPATCHED)
+                .createdBy(createdBy)
+                .build();
+        jobMapper.insert(job);
+        log.info("本机直打打印页: tenantId={} orderId={} doc={} printer={}",
+                tenantId, valid.orderId(), valid.docTarget(), valid.printerName());
+        return new LocalPrintPageResponse(pageBaseUrl + "/" + token, job.getPrintTokenExpiresAt());
+    }
+
+    /** 本租户的打印任务列表（新→旧，最多 100 条；本机直打页面不混进打印站任务列表）。 */
     public List<PrintStationJobView> list(Long tenantId, Long stationId, Integer limit) {
         int size = limit == null ? DEFAULT_JOBS : Math.max(1, Math.min(limit, MAX_JOBS));
         LambdaQueryWrapper<PrintStationJob> query = new LambdaQueryWrapper<PrintStationJob>()
                 .eq(PrintStationJob::getTenantId, tenantId)
                 .eq(PrintStationJob::getDeleted, 0)
+                .isNotNull(PrintStationJob::getStationId)
                 .orderByDesc(PrintStationJob::getId)
                 .last("LIMIT " + size);
         if (stationId != null) {
@@ -286,23 +324,30 @@ public class PrintStationJobService {
         if (request.stationId() == null) {
             throw new BusinessException("PRINT_STATION_JOB_INVALID", "缺少打印站", 422);
         }
-        String printerName = trimToNull(request.printerName());
+        return validateTargets(
+                request.stationId(), request.printerName(), request.docTarget(), request.orderId(), request.mediaId());
+    }
+
+    /** 单据位 / 订单 / 纸型 / 打印机名的共同校验（打印站任务与本机直打共用）。 */
+    private ValidatedJobRequest validateTargets(
+            Long stationId, String printerNameRaw, String docTargetRaw, String orderIdRaw, String mediaIdRaw) {
+        String printerName = trimToNull(printerNameRaw);
         if (printerName == null || printerName.length() > 200) {
             throw new BusinessException("PRINT_STATION_JOB_INVALID", "缺少打印机", 422);
         }
-        String docTarget = trimToNull(request.docTarget());
+        String docTarget = trimToNull(docTargetRaw);
         if (docTarget == null || !DOC_TARGETS.contains(docTarget)) {
             throw new BusinessException("PRINT_STATION_JOB_INVALID", "不支持的单据类型", 422);
         }
-        String orderId = trimToNull(request.orderId());
+        String orderId = trimToNull(orderIdRaw);
         if (orderId == null || orderId.length() > MAX_ORDER_ID_CHARS) {
             throw new BusinessException("PRINT_STATION_JOB_INVALID", "缺少订单", 422);
         }
-        String mediaId = trimToNull(request.mediaId());
+        String mediaId = trimToNull(mediaIdRaw);
         if (mediaId == null || !MEDIA_ID.matcher(mediaId).matches()) {
             throw new BusinessException("PRINT_STATION_JOB_INVALID", "纸型不合法", 422);
         }
-        return new ValidatedJobRequest(request.stationId(), printerName, docTarget, orderId, mediaId);
+        return new ValidatedJobRequest(stationId, printerName, docTarget, orderId, mediaId);
     }
 
     private boolean stationHasPrinter(PrintStation station, String printerName) {

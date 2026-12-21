@@ -68,12 +68,14 @@ jest.mock('@tarojs/taro', () => {
 
 jest.mock('../src/services/workerService', () => ({
   fetchCurrentWorker: jest.fn(),
+  fetchWorkerPages: jest.fn(),
   workerLogin: jest.fn(),
 }))
 
 jest.mock('../src/services/productionService', () => ({
   scanResolve: jest.fn(),
   completeByScan: jest.fn(),
+  reportRework: jest.fn(),
 }))
 
 // 短链 JSON 解析面（`GET /s/<短码>/json`）—— 本文件只判页面怎么用它；请求形状在
@@ -88,7 +90,7 @@ import React from 'react'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import Taro from '@tarojs/taro'
 import WorkerReportPage from '../src/pages/worker/report/index'
-import { fetchCurrentWorker, workerLogin } from '../src/services/workerService'
+import { fetchCurrentWorker, fetchWorkerPages, workerLogin } from '../src/services/workerService'
 import { scanResolve } from '../src/services/productionService'
 import { resolveWorkerShortLink } from '../src/services/workerShortLinkService'
 import { PENDING_REPORT_RETURN_KEY } from '../src/utils/reportEntry'
@@ -163,6 +165,7 @@ describe('微信 A 档（扫普通链接二维码打开小程序）⇒ 报工页
       data: { reportPath: '/b/report/', token: TOKEN },
     })
     mockFetchWorker.mockResolvedValue({ success: false, message: '尚未登录工人身份' })
+    ;(fetchWorkerPages as jest.Mock).mockResolvedValue({ pages: ['report'], unread: false, unauthorized: false })
   })
 
   it('① q=…/s/<短码> + 已登录 ⇒ 先 JSON 解析拿 token，再用 token 解析一屏（不是短码）', async () => {

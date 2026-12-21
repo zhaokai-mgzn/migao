@@ -37,12 +37,17 @@ import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import Button from '@/components/ui/Button'
 import DecimalInput, { useDecimalValidity } from '@/components/ui/DecimalInput'
+import { SELECT_CONTROL } from '@/components/ui/Select'
 import { orderApi, processingItemApi } from '@/lib/api'
 import { toastRequestError } from '@/lib/api-error'
-import type { Order, OrderContentUpdateItem, ProcessingItem } from '@/types'
+import type { Customer, Order, OrderContentUpdateItem, ProcessingItem } from '@/types'
 import OrderExtraOptions from './OrderExtraOptions'
 import InstallRoomChips from './InstallRoomChips'
+import EditOrderCustomerPicker from './EditOrderCustomerPicker'
+import EditOrderMetaFields from './EditOrderMetaFields'
 import { INSTALL_COMMUNITY_MAX_LENGTH, INSTALL_ROOM_MAX_LENGTH } from '@/lib/install-info'
+import { paymentMethodNeedsRemark, type OrderPaymentMethodFields } from '@/lib/payment-method'
+import { useOrderPaymentMethodOptions } from '@/lib/use-payment-method-options'
 
 export interface EditOrderContentModalProps {
   open: boolean
@@ -77,6 +82,11 @@ interface EditableLine {
    * 弹窗不改帘种，只把它原样喂给特殊选项选择器；缺省 = 布帘。
    */
   curtainType?: string
+  /** 本行售卖方式（issue #10283）：'' = 未指定；bulk_cut 散剪 / full_roll 整卷 */
+  sellingMethod: string
+  /** 整卷数 / 每卷米数（issue #10283，字符串存以保留输入中途的空值） */
+  rollCount: string
+  rollLengthM: string
   /** 原样带回的加工项其它键（工艺规格 / 算料输出 / 樘窗组键 …） */
   rest: Record<string, unknown>
   /** 原有加工项的数量与目录 id（按名字索引，勾选态来回切不丢） */
@@ -135,6 +145,11 @@ function toLine(item: NonNullable<Order['items']>[number]): EditableLine {
   // 安装位置由**本组件的输入框**承载（初值取自这一行）⇒ 从「其余键」里摘掉，避免两处各写一份
   const installRoom = typeof info.installRoom === 'string' ? info.installRoom : ''
   delete rest.installRoom
+  // 售卖方式（issue #10283）：列优先、历史单回落到 processingInfo.sellingMethod；由本行 select 承载
+  const sellingMethod =
+    (typeof item.sellingMethod === 'string' && item.sellingMethod) ||
+    (typeof info.sellingMethod === 'string' ? info.sellingMethod : '')
+  delete rest.sellingMethod
   return {
     key: nextKey(),
     productId: item.productId,
@@ -148,6 +163,9 @@ function toLine(item: NonNullable<Order['items']>[number]): EditableLine {
     specialOptions: namesOf(info.specialOptions),
     // 帘种住在 `processingInfo.curtainType`（写侧同口径；纱帘行显式写、主帘缺省即布帘）
     curtainType: typeof info.curtainType === 'string' && info.curtainType ? info.curtainType : undefined,
+    sellingMethod,
+    rollCount: num(item.rollCount),
+    rollLengthM: num(item.rollLengthM),
     rest,
     keptItems,
   }
@@ -188,6 +206,18 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
   const [installCommunity, setInstallCommunity] = useState('')
   const [discount, setDiscount] = useState('')
   const [actual, setActual] = useState('')
+  /** 订单级可编辑字段（issue #10283：修改订单补齐全字段） */
+  const [logisticsType, setLogisticsType] = useState('')
+  const [logisticsCompany, setLogisticsCompany] = useState('')
+  const [isUrgent, setIsUrgent] = useState(false)
+  const [isOutsourced, setIsOutsourced] = useState(false)
+  const [requiredDeliveryDate, setRequiredDeliveryDate] = useState('')
+  const [remark, setRemark] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState('')
+  const [paymentMethodRemark, setPaymentMethodRemark] = useState('')
+  const paymentMethodHistory = useOrderPaymentMethodOptions()
+  /** 选择客户弹窗（带出收货信息 + 常用物流；不写 userId，与新增订单页同口径） */
+  const [customerModalOpen, setCustomerModalOpen] = useState(false)
   /** 涉钱 / 数量格是否都合法：`DecimalInput` 不回调非法值 ⇒ 保存必须一起禁用（否则提交的是上一个有效值） */
   const { track: trackValidity, hasInvalid } = useDecimalValidity()
   const [lines, setLines] = useState<EditableLine[]>([])
@@ -205,9 +235,33 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
     setInstallCommunity(order.installCommunity ?? '')
     setDiscount(num(order.discountAmount ?? 0))
     setActual(num(order.actualAmount ?? 0))
+    setLogisticsType(order.logisticsType ?? '')
+    setLogisticsCompany(order.logisticsCompany ?? '')
+    setIsUrgent(order.isUrgent === true)
+    setIsOutsourced(order.isOutsourced === true)
+    setRequiredDeliveryDate(order.requiredDeliveryDate ?? '')
+    setRemark(order.remark ?? '')
+    const payment = order as Order & OrderPaymentMethodFields
+    setPaymentMethod(payment.paymentMethod ?? '')
+    setPaymentMethodRemark(payment.paymentMethodRemark ?? '')
+    setCustomerModalOpen(false)
     setLines((order.items ?? []).map(toLine))
     setSaving(false)
   }, [open, order])
+
+  /** 选中客户 ⇒ 带出收货信息 + 常用物流（仍可手动改；不写 userId —— 与新增页同口径） */
+  const handlePickCustomer = (c: Customer) => {
+    const name = c.defaultReceiverName || c.wechatNickname || c.name || c.nickname || ''
+    const phone = c.defaultReceiverPhone || c.phone || ''
+    const region = [c.regionProvince, c.regionCity, c.regionDistrict].filter(Boolean).join(' ')
+    const address = c.defaultReceiverAddress || region
+    if (name) setCustomerName(name)
+    if (phone) setCustomerPhone(phone)
+    if (address) setCustomerAddress(address)
+    setLogisticsType(c.defaultLogisticsType ?? '')
+    setLogisticsCompany(c.defaultLogisticsCompany ?? '')
+    setCustomerModalOpen(false)
+  }
 
   // 加工项目录（勾选项的来源）；取不到 ⇒ 显式提示且**不**让"勾选区"看起来是空的
   useEffect(() => {
@@ -288,6 +342,9 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
         installRoom: '',
         processingNames: [],
         specialOptions: [],
+        sellingMethod: '',
+        rollCount: '',
+        rollLengthM: '',
         rest: {},
         keptItems: {},
       },
@@ -309,6 +366,14 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
       if (!Number.isFinite(quantity) || quantity < 1) return `第 ${i + 1} 行的数量不能小于 1`
       const unitPrice = Number(line.unitPrice)
       if (!Number.isFinite(unitPrice) || unitPrice <= 0) return `第 ${i + 1} 行的单价必须大于 0`
+      if (line.rollCount !== '') {
+        const rollCount = Number(line.rollCount)
+        if (!Number.isInteger(rollCount) || rollCount < 0) return `第 ${i + 1} 行的卷数必须是非负整数`
+      }
+      if (line.rollLengthM !== '') {
+        const rollLengthM = Number(line.rollLengthM)
+        if (!Number.isFinite(rollLengthM) || rollLengthM <= 0) return `第 ${i + 1} 行的每卷米数必须大于 0`
+      }
     }
     return null
   }
@@ -329,6 +394,15 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
         installCommunity: installCommunity.trim(),
         discountAmount: Number(discount || 0),
         actualAmount: Number(actual || 0),
+        // 订单级全字段（issue #10283）：空串 = 显式清空；加急/外发是布尔真值
+        logisticsType,
+        logisticsCompany: logisticsCompany.trim(),
+        isUrgent,
+        isOutsourced,
+        requiredDeliveryDate,
+        remark: remark.trim(),
+        paymentMethod,
+        paymentMethodRemark: paymentMethodNeedsRemark(paymentMethod) ? paymentMethodRemark.trim() : '',
         items: lines.map<OrderContentUpdateItem>((line) => ({
           productId: line.productId,
           productName: line.productName.trim(),
@@ -336,6 +410,9 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
           unitPrice: Number(line.unitPrice),
           width: line.width === '' ? undefined : Number(line.width),
           height: line.height === '' ? undefined : Number(line.height),
+          sellingMethod: line.sellingMethod || undefined,
+          rollCount: line.rollCount === '' ? undefined : Number(line.rollCount),
+          rollLengthM: line.rollLengthM === '' ? undefined : Number(line.rollLengthM),
           processingInfo: buildProcessingInfo(line),
         })),
       }
@@ -353,6 +430,7 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
   if (!open) return null
 
   return (
+    <>
     <div className="fixed inset-0 z-50" data-testid="edit-order-content-modal">
       <div className="absolute inset-0 bg-black/45" onClick={saving ? undefined : onClose} />
       <div className="absolute inset-0 flex items-center justify-center p-4 overflow-y-auto">
@@ -375,7 +453,17 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
           <div className="px-6 py-5 space-y-6 max-h-[70vh] overflow-y-auto">
             {/* 收货信息 */}
             <section>
-              <div className="text-sm font-medium text-neutral-900 mb-3">收货信息</div>
+              <div className="flex items-center justify-between mb-3">
+                <div className="text-sm font-medium text-neutral-900">收货信息</div>
+                <button
+                  type="button"
+                  data-testid="edit-pick-customer"
+                  onClick={() => setCustomerModalOpen(true)}
+                  className="text-sm text-primary-600 hover:text-primary-700"
+                >
+                  选择客户
+                </button>
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <label className="text-sm text-neutral-700">
                   收货人
@@ -418,6 +506,26 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
                 </label>
               </div>
             </section>
+
+            <EditOrderMetaFields
+              logisticsType={logisticsType}
+              onLogisticsTypeChange={setLogisticsType}
+              logisticsCompany={logisticsCompany}
+              onLogisticsCompanyChange={setLogisticsCompany}
+              isUrgent={isUrgent}
+              onToggleUrgent={() => setIsUrgent((v) => !v)}
+              isOutsourced={isOutsourced}
+              onToggleOutsourced={() => setIsOutsourced((v) => !v)}
+              requiredDeliveryDate={requiredDeliveryDate}
+              onRequiredDeliveryDateChange={setRequiredDeliveryDate}
+              remark={remark}
+              onRemarkChange={setRemark}
+              paymentMethod={paymentMethod}
+              onPaymentMethodChange={setPaymentMethod}
+              paymentMethodRemark={paymentMethodRemark}
+              onPaymentMethodRemarkChange={setPaymentMethodRemark}
+              historyOptions={paymentMethodHistory}
+            />
 
             {/* 商品明细 */}
             <section>
@@ -499,6 +607,47 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
                           删除
                         </button>
                       </div>
+                    </div>
+
+                    {/* 售卖方式 / 整卷数 / 每卷米数（issue #10283）：与建单行同口径 */}
+                    <div className="mt-2 grid grid-cols-12 gap-2 items-end">
+                      <label className="text-xs text-neutral-600 col-span-4">
+                        售卖方式
+                        <select
+                          data-testid={`edit-line-selling-method-${index}`}
+                          value={line.sellingMethod}
+                          onChange={(e) => patchLine(line.key, { sellingMethod: e.target.value })}
+                          className={SELECT_CONTROL}
+                        >
+                          <option value="">未指定</option>
+                          <option value="bulk_cut">散剪</option>
+                          <option value="full_roll">整卷</option>
+                        </select>
+                      </label>
+                      <label className="text-xs text-neutral-600 col-span-4">
+                        卷数
+                        <input
+                          data-testid={`edit-line-roll-count-${index}`}
+                          type="text"
+                          inputMode="numeric"
+                          value={line.rollCount}
+                          onChange={(e) => patchLine(line.key, { rollCount: e.target.value })}
+                          className={inputClass}
+                          placeholder="留空自动分配"
+                        />
+                      </label>
+                      <label className="text-xs text-neutral-600 col-span-4">
+                        每卷米数
+                        <input
+                          data-testid={`edit-line-roll-length-${index}`}
+                          type="text"
+                          inputMode="decimal"
+                          value={line.rollLengthM}
+                          onChange={(e) => patchLine(line.key, { rollLengthM: e.target.value })}
+                          className={inputClass}
+                          placeholder="留空回落商品卷长"
+                        />
+                      </label>
                     </div>
 
                     {/* **安装位置**（issue #7856）：件级（一行 = 一扇窗）—— 这一扇窗装在哪。
@@ -629,6 +778,13 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
         </div>
       </div>
     </div>
+
+    <EditOrderCustomerPicker
+      open={customerModalOpen}
+      onClose={() => setCustomerModalOpen(false)}
+      onPick={handlePickCustomer}
+    />
+    </>
   )
 }
 

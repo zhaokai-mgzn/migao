@@ -117,14 +117,14 @@ afterEach(() => {
 const localDayOf = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
-/** 建单页走法：选商品 → 勾 SKU → 返回四格（卷数 / 数量（米） / 单价 / 卷长） */
+/** 建单页走法：选商品 → 勾 SKU → 返回四格（卷数 / 入库米数（米） / 单价 / 卷长） */
 async function openWithLine() {
   fireEvent.change(screen.getByPlaceholderText('商品名称 / 货号'), { target: { value: '遮光' } })
   fireEvent.click(await screen.findByRole('button', { name: /遮光窗帘布/ }))
   fireEvent.click(await screen.findByRole('checkbox'))
   return {
     rolls: (await screen.findByLabelText(/卷数$/)) as HTMLInputElement,
-    qty: (await screen.findByLabelText(/数量（米）$/)) as HTMLInputElement,
+    qty: (await screen.findByLabelText(/入库米数（米）$/)) as HTMLInputElement,
     cost: screen.getByLabelText(/单价$/) as HTMLInputElement,
     roll: screen.getByLabelText(/卷长$/) as HTMLInputElement,
   }
@@ -553,7 +553,28 @@ describe('按卷录入：卷数 × 卷长 ⇒ 入库米数（issue #7644 / #7709
     expect(qty.value).toBe('180')
   })
 
-  it('卷数留空 ⇒ 数量（米）可手填，payload 与改前逐字一致（负控）', async () => {
+  it('卷数留空 + 只填每卷米数 70 ⇒ 入库米数自动填 70，按 1 卷提交（issue #10171）', async () => {
+    mockCreate.mockResolvedValue({ data: { data: createdOrder } })
+    render(<NewInboundOrderPage />)
+    const { qty, roll } = await openWithLine()
+
+    // 用户原话：输入每卷米数后自动填充到数量那一栏（卷数留空时按 1 卷理解）
+    fireEvent.change(roll, { target: { value: '70' } })
+
+    expect(qty.value).toBe('70')
+    // 卷数留空仍可手填（散剪 / 尾料按米录入的出口不堵）
+    expect(qty.readOnly).toBe(false)
+
+    fireEvent.click(screen.getByRole('button', { name: '确认入库' }))
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
+    expect(mockCreate.mock.calls[0][0].items[0]).toMatchObject({
+      quantity: 70,
+      rollLengthM: 70,
+      rollCount: null,
+    })
+  })
+
+  it('卷数留空 ⇒ 入库米数（米）可手填，payload 与改前逐字一致（负控）', async () => {
     mockCreate.mockResolvedValue({ data: { data: createdOrder } })
     render(<NewInboundOrderPage />)
     const { qty } = await openWithLine()
@@ -597,17 +618,19 @@ describe('按卷录入：卷数 × 卷长 ⇒ 入库米数（issue #7644 / #7709
     expect(mockCreate).not.toHaveBeenCalled()
   })
 
-  // 类级守卫（issue #7644）：本页的「数量」输入**必须带单位** —— 裸「数量」正是这次踩坑的形态
-  // （商家无从知道它按米还是按卷）。将来谁再加一格不带单位的数量/米数输入 ⇒ 红。
-  it('类级守卫：明细表头写明单位，页面里不存在裸的「数量」输入', async () => {
+  // 类级守卫（issue #7644 / #10171）：本页的米数输入**必须写明是入库米数** ——
+  // 裸「数量」正是这次踩坑的形态（商家会读成卷数）。将来谁再把它改回「数量」⇒ 红。
+  it('类级守卫：明细表头写明「入库米数（米）」，页面里不存在裸的「数量」表头/输入', async () => {
     render(<NewInboundOrderPage />)
     await openWithLine()
     const headers = Array.from(screen.getByRole('table').querySelectorAll('thead th')).map(
       (th) => th.textContent,
     )
-    expect(headers).toContain('数量（米）*')
+    expect(headers).toContain('入库米数（米）*')
     expect(headers).toContain('卷长(米/卷)')
+    expect(headers.some((h) => h?.includes('数量'))).toBe(false)
     expect(screen.queryByLabelText(/ 数量$/)).toBeNull()
+    expect(screen.queryByLabelText(/ 数量（米）$/)).toBeNull()
   })
 })
 

@@ -14,8 +14,6 @@ import java.util.Set;
 import com.migao.admin.service.ProcessingRouteResolver.RouteKey;
 import com.migao.admin.service.ProcessingRouteResolver.RouteResolution;
 
-import static com.migao.admin.service.ProcessingOperationWeaver.processingItemNames;
-import static com.migao.admin.service.ProcessingOperationWeaver.specialOptions;
 import static com.migao.admin.service.ProcessingOrderService.*;
 
 /**
@@ -36,17 +34,23 @@ class ProcessingPositionPayloadBuilder {
 
     private final ProductionOperationQueryService productionOperationQueryService;
     private final ProductionOperationQtyClient productionOperationQtyClient;
+    /** 新定义真值源（可空：既有直接 new 的本类单测走旧读面兼容分支；Spring 实例由 ProcessingOrderService 传入）。 */
+    private final ProductionOperationDefinitionService operationDefinitionService;
     /** 路线解析（无状态；本类只消费它的派生键与路线）。 */
     private final ProcessingRouteResolver routeResolver;
-    /** 条件工序编织（无状态）。 */
-    private final ProcessingOperationWeaver weaver;
 
     ProcessingPositionPayloadBuilder(ProductionOperationQueryService productionOperationQueryService,
                                      ProductionOperationQtyClient productionOperationQtyClient) {
+        this(productionOperationQueryService, productionOperationQtyClient, null);
+    }
+
+    ProcessingPositionPayloadBuilder(ProductionOperationQueryService productionOperationQueryService,
+                                     ProductionOperationQtyClient productionOperationQtyClient,
+                                     ProductionOperationDefinitionService operationDefinitionService) {
         this.productionOperationQueryService = productionOperationQueryService;
         this.productionOperationQtyClient = productionOperationQtyClient;
+        this.operationDefinitionService = operationDefinitionService;
         this.routeResolver = new ProcessingRouteResolver(productionOperationQueryService);
-        this.weaver = new ProcessingOperationWeaver(productionOperationQueryService);
     }
 
 
@@ -93,8 +97,9 @@ class ProcessingPositionPayloadBuilder {
         // 规则表里历史遗留的 `action='factor'` 计件系数档**已无消费者**（issue #4589：系数退场），
         // 新迁移已把它们软删；本方法只按 `insert`/`remove` 构造序列。
         List<ProductionRouteRule> rules = productionOperationQueryService.routeRules(tenantId);
-        List<ProductionOperationPosition> priceRows =
-                productionOperationQueryService.operationPositions(tenantId);
+        List<ProductionOperationPosition> priceRows = operationDefinitionService != null
+                ? operationDefinitionService.priceRows(tenantId)
+                : productionOperationQueryService.operationPositions(tenantId);
         Map<String, Map<String, Object>> catalog =
                 productionOperationQueryService.operationsByName(tenantId);
         // 樘窗绑组（issue #4354 引入，issue #4387 语义扩展）：组键 = `craftLineId`（缺省 ⇒ 本行 itemId ⇒ 各自成组）
@@ -155,17 +160,9 @@ class ProcessingPositionPayloadBuilder {
                         productionOperationQueryService.normalizeOperationName(
                                 String.valueOf(operation.get("operation")))));
             }
-            // 特殊选项（issue #4230）/ 加工项（issue #4577）：按规则集合增删工序（无顺序语义，issue #9851）
-            List<String> options = specialOptions(entry);
-            List<String> processingItems = processingItemNames(entry);
-            // ⚠️ 部位取**实际使用路线**的部位（`route.curtain_type`），不是 `entry.curtainType`：
-            // 派生路径下 entry 可能没有该键（存量单），而 T2 回落时实际部位是默认模板的部位
-            // ⇒ 拿 entry 的值会让「逻辑名 → 变体名」解析不到（部位为 null）⇒ 条件工序误判为缺工序。
-            String routePositionOfEntry = str(route.get("curtain_type"));
-            if (!options.isEmpty() || !processingItems.isEmpty()) {
-                weaver.insertConditionalOperations(operations, options, processingItems, rules, tenantId, entry,
-                        catalog, routePositionOfEntry);
-            }
+            // 条件工序（特殊选项 / 加工项 / 部位等）已由 `buildRoute` 按「触发条件 OR、部位条件 AND」
+            // 统一算进 `route.operations`（issue #10342）；此处不再二次编织，避免把被条件排除的
+            // 工序（如「部位=纱帘」限定下的布帘单）重新插回来。
             String productName = str(entry.get("productName"));
             String colorName = str(entry.get("colorName"));
             String positionName = productName == null ? "未命名部位"

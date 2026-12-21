@@ -305,6 +305,26 @@ export function washLabelRemark(item?: ProcessingOrderItem | null): string {
   return typeof item?.remark === 'string' ? item.remark.trim() : ''
 }
 
+/** 布料批次（快照键 `batchNo`；issue #10183 起三份单据也用它）—— 缺值 ⇒ 空串，占位由单据决定 */
+export function washLabelBatchNo(item?: { batchNo?: unknown } | null): string {
+  return typeof item?.batchNo === 'string' ? item.batchNo.trim() : ''
+}
+
+/**
+ * 加工单快照行按 `itemId` 索引（= `order_items.id`）—— 三份单据 + 水洗唛**同一份**对齐逻辑。
+ * 对不上 / 无快照 ⇒ 调用方按各单据缺值口径处理（不猜、不编造）。
+ */
+export function washLabelSnapshotIndex(
+  items?: readonly ProcessingOrderItem[] | null,
+): Map<string, ProcessingOrderItem> {
+  const index = new Map<string, ProcessingOrderItem>()
+  for (const row of items ?? []) {
+    const id = (row as ProcessingOrderItem & { itemId?: string }).itemId
+    if (id) index.set(id, row)
+  }
+  return index
+}
+
 /**
  * **褶法** = 是否采用韩褶公式 + 韩褶的折数（**一个字段**，用户 2026-10-26 逐字
  * 「要体现出是否采用的韩褶公式以及韩褶的折数，用一个字段表示即可」）。
@@ -332,8 +352,21 @@ function positiveInt(value: unknown): number | null {
   return Number.isFinite(n) && n >= 1 ? Math.floor(n) : null
 }
 
-export function washLabelPleats(item?: ProcessingOrderItem | null): string {
-  const formulaText = typeof item?.formula_text === 'string' ? item.formula_text.trim() : ''
+/**
+ * 褶法的**取值源**（issue #10166）：水洗唛读加工单快照（`formula_text` / `pleat_count`），
+ * 销售单 / 报价单只有订单行 `processingInfo`（`formulaText` / `pleat_count`）⇒ 两个键名
+ * 都登记，调用方不各自翻译（第二处翻译 = 改一处另一处静默不一致）。
+ */
+export interface WashLabelPleatSource {
+  formula_text?: unknown
+  formulaText?: unknown
+  pleat_count?: unknown
+}
+
+export function washLabelPleats(item?: WashLabelPleatSource | null): string {
+  const formulaText =
+    (typeof item?.formula_text === 'string' ? item.formula_text.trim() : '') ||
+    (typeof item?.formulaText === 'string' ? item.formulaText.trim() : '')
   const count = positiveInt(item?.pleat_count)
   if (formulaText.startsWith('褶倍数')) return '倍数法'
   if (formulaText.startsWith('韩褶') || count !== null) {

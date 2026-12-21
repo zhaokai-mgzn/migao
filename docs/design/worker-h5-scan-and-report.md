@@ -525,7 +525,10 @@ users (role='worker', permissions=[], worker_no=<工号>, password_hash=<PIN 的
 🔴 **缺值不渲染**：`set_overview` 缺失 / `positions` 为空 / 工序缺 `operation_id` ⇒ 整块（或该行）不出现
 （绝不渲染「undefined 米 / ¥NaN」）。`unit_price` 读面仍保留（`null` = 未定价 ≠ 0 元，issue #4696，供商家/agent），
 但**工人报工页不展示计件单价**（issue #10070：既不渲染 `unit_price`，也不渲染「未定价」占位）；
-每道工序行追加展示服务端 `workers`（报工人：normal 报工去重、首次报工时间序、空名「未署名」，缺值不渲染该行）。
+每道工序行追加展示服务端 `workers`（报工人：normal 报工去重、首次报工时间序、空名「未署名」，缺值不渲染该行）
+与 `reported_at`（issue #10247：该工序最近一次 normal 报工的 `created_at`，缺值不渲染）；报工人与报工时间占工序行下方的整行
+（可换行、**不折叠 / 不截断**，名字多时完整显示）；部位内工序按 `reported_at` 升序排列（未报工排最后、同时间保持原序），部位之间按各自最早报工时间升序
+（无报工的部位按原序排最后）；排序在服务端 `setOverview` 唯一一份里做。
 
 ### 5.2 **一次事务**（#4687 §4.2 方案 A，**逐条落**）
 
@@ -1098,7 +1101,7 @@ grep -rn "deleted = 1" backend/admin-api/src/main/java/com/migao/admin/service/P
 
 > 🔴 **2026-12-17 改判（issue #10022）**：上表 `set_overview.positions[].operations[]` 那一行**已反转**
 > —— 用户逐字「另外这个报工页面需要把所有工序都展示出来」⇒ 扫码读面**恢复全量工序**（含别人的活），
-> 工人绑定那道改由端侧打「我的工序」标记（`worker_operations` 随响应下发）。
+> 工人绑定那道改由端侧打「我的报工」标记（`worker_operations` 随响应下发；issue #10258 由「我的工序」改文案）。
 > `cut_plan` 那一行**不变**（精裁输出仍只给裁剪工）；**写路径不变**：`operation` / `alternatives` /
 > `next_*` 仍按绑定工序收窄（展示全量 ≠ 放开别人的活）。判据 =
 > `ProductionScanServiceTest` 的 `#10022` 组（读面全量 + 写面只含绑定那道）。

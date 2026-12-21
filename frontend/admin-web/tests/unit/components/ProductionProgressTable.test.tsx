@@ -1,4 +1,4 @@
-// case_ids: PP-011
+// case_ids: PP-011, UI-188
 // PP-011（issue #4000，M4-H 按需单据渲染）：加工单生产明细 —— 工序进度表按部位分组渲染、
 // 状态（待做/已完成）与空态。
 // ⚠️ 原「必完工序标记（is_must_finish）」已随 issue #4961 退场（完工口径 = 全部工序实例全绿）
@@ -235,8 +235,26 @@ describe('ProductionProgressTable', () => {
     // issue #4910：第 4 列由「单价」改判为「计件单价」（值本来就是计件单价，列宽/顺序一字未动）
     expect(headers).toEqual([
       '工序', '分组', '应做数量', '计件单价', '状态', '已完成数量',
-      '合格', '返工', '报废', '报工人',
+      '合格', '返工', '报废', '报工人', '报工时间',
     ])
+  })
+
+  it('报工时间列（issue #10271）：显示 reported_at（YYYY-MM-DD HH:mm）；无报工 / 缺键渲染「—」', () => {
+    const withReport: ProductionPosition[] = positions.map((p) => ({
+      ...p,
+      operations: (p.operations ?? []).map((op) =>
+        op.id === 'op-1'
+          ? { ...op, reported_at: '2026-12-20T14:20:00+08:00' }
+          : { ...op, reported_at: null },
+      ),
+    }))
+    render(<ProductionProgressTable positions={withReport} />)
+
+    expect(within(screen.getByTestId('operation-row-op-1')).getByTestId('op-reported-at')).toHaveTextContent(
+      '2026-12-20 14:20',
+    )
+    expect(within(screen.getByTestId('operation-row-op-2')).getByTestId('op-reported-at')).toHaveTextContent('—')
+    expect(within(screen.getByTestId('operation-row-op-3')).getByTestId('op-reported-at')).toHaveTextContent('—')
   })
 
   // ── 套口径（issue #4686，用户裁定 2026-09-20「一樘窗 = 一套」）──

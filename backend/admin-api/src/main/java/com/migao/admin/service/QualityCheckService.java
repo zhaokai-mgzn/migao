@@ -317,6 +317,7 @@ public class QualityCheckService {
         LambdaQueryWrapper<QualityCheck> q = new LambdaQueryWrapper<QualityCheck>()
                 .eq(QualityCheck::getTenantId, tenantId)
                 .eq(QualityCheck::getDeleted, 0)
+                .isNull(QualityCheck::getVoidedAt)
                 .orderByDesc(QualityCheck::getInspectedAt)
                 .orderByDesc(QualityCheck::getCreatedAt);
         if (StringUtils.hasText(processingOrderId)) {
@@ -474,6 +475,7 @@ public class QualityCheckService {
         List<QualityCheck> rows = qualityInspectionMapper.selectList(new LambdaQueryWrapper<QualityCheck>()
                 .eq(QualityCheck::getTenantId, tenantId)
                 .eq(QualityCheck::getDeleted, 0)
+                .isNull(QualityCheck::getVoidedAt)
                 .orderByAsc(QualityCheck::getInspectedAt)
                 .orderByAsc(QualityCheck::getCreatedAt));
 
@@ -856,6 +858,7 @@ public class QualityCheckService {
         LambdaQueryWrapper<QualityCheck> q = new LambdaQueryWrapper<QualityCheck>()
                 .eq(QualityCheck::getTenantId, tenantId)
                 .eq(QualityCheck::getDeleted, 0)
+                .isNull(QualityCheck::getVoidedAt)
                 .in(QualityCheck::getProcessingOrderId, processingOrderIds)
                 .orderByDesc(QualityCheck::getInspectedAt)
                 .orderByDesc(QualityCheck::getCreatedAt);
@@ -925,6 +928,7 @@ public class QualityCheckService {
                         .eq(ProcessingOrderSet::getTenantId, po.getTenantId())
                         .eq(ProcessingOrderSet::getProcessingOrderId, po.getId())
                         .eq(ProcessingOrderSet::getDeleted, 0)
+                        .isNull(ProcessingOrderSet::getVoidedAt)
                         .orderByAsc(ProcessingOrderSet::getSetIndex));
         if (sets == null || sets.isEmpty()) {
             return null;
@@ -977,6 +981,7 @@ public class QualityCheckService {
         List<ProcessingOrderSet> sets = processingOrderSetMapper.selectList(
                 new LambdaQueryWrapper<ProcessingOrderSet>()
                         .eq(ProcessingOrderSet::getDeleted, 0)
+                        .isNull(ProcessingOrderSet::getVoidedAt)
                         .in(ProcessingOrderSet::getProcessingOrderId, ids)
                         .orderByAsc(ProcessingOrderSet::getSetIndex));
         if (sets != null) {
@@ -1088,6 +1093,7 @@ public class QualityCheckService {
         LambdaQueryWrapper<QualityCheck> wrapper = new LambdaQueryWrapper<QualityCheck>()
                 .eq(QualityCheck::getTenantId, tenantId)
                 .eq(QualityCheck::getDeleted, 0)
+                .isNull(QualityCheck::getVoidedAt)
                 .eq(QualityCheck::getOrderItemId, orderItemId.trim())
                 .orderByDesc(QualityCheck::getInspectedAt)
                 .orderByDesc(QualityCheck::getCreatedAt);

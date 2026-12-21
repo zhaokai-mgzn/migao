@@ -60,6 +60,7 @@ export default function QualityMetricsPanel({
   const [groupKey, setGroupKey] = useState<'by_processing_order' | 'by_product' | 'by_inspector'>(
     'by_processing_order',
   );
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const groups: QualityStatsGroup[] = stats ? stats[groupKey] ?? [] : [];
   const trend = stats ? stats.trend.slice(-TREND_MAX_POINTS) : [];
@@ -70,23 +71,34 @@ export default function QualityMetricsPanel({
     <PageCard testId="quality-metrics-panel" padded={false}>
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-neutral-100 px-5 py-3">
         <h2 className="text-base font-medium text-neutral-900">质检指标</h2>
-        <div className="flex items-center gap-1" role="group" aria-label="指标时间范围">
-          {STATS_WINDOW_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              data-testid={`quality-metrics-window-${option.value}`}
-              aria-pressed={activeWindow === option.value}
-              onClick={() => onWindowChange(option.value)}
-              className={
-                activeWindow === option.value
-                  ? 'rounded-md bg-neutral-900 px-2.5 py-1 text-xs text-white'
-                  : 'rounded-md px-2.5 py-1 text-xs text-neutral-500 hover:bg-neutral-50'
-              }
-            >
-              {option.label}
-            </button>
-          ))}
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1" role="group" aria-label="指标时间范围">
+            {STATS_WINDOW_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                data-testid={`quality-metrics-window-${option.value}`}
+                aria-pressed={activeWindow === option.value}
+                onClick={() => onWindowChange(option.value)}
+                className={
+                  activeWindow === option.value
+                    ? 'rounded-md bg-neutral-900 px-2.5 py-1 text-xs text-white'
+                    : 'rounded-md px-2.5 py-1 text-xs text-neutral-500 hover:bg-neutral-50'
+                }
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            data-testid="quality-metrics-details-toggle"
+            aria-expanded={detailsOpen}
+            onClick={() => setDetailsOpen((v) => !v)}
+            className="rounded-md border border-neutral-200 px-2.5 py-1 text-xs text-neutral-600 hover:bg-neutral-50 [@media(min-height:761px)]:hidden"
+          >
+            {detailsOpen ? '收起趋势/分组' : '展开趋势/分组'}
+          </button>
         </div>
       </div>
 
@@ -148,6 +160,10 @@ export default function QualityMetricsPanel({
             {formatHours(stats.backlog.oldest_pending_hours)}（近似：按加工单生成时刻起算）
           </p>
 
+          <div
+            data-testid="quality-metrics-details"
+            className={detailsOpen ? 'block' : 'hidden [@media(min-height:761px)]:block'}
+          >
           {/* 趋势（最近 N 个桶；固定高度） */}
           <div className="mt-4" data-testid="quality-trend">
             <div className="text-xs text-neutral-500">首检合格率趋势</div>
@@ -228,6 +244,7 @@ export default function QualityMetricsPanel({
                 </table>
               </div>
             )}
+          </div>
           </div>
         </div>
       ) : null}

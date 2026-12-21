@@ -222,6 +222,35 @@ test('🔴 ③ 失败迁移仍把红字放上屏（本单只清"成功之后"的
   assert.equal(errorText(doc.html), PREVIOUS_FAILURE, '失败面的红字照旧上屏（#6747 的文案一字不动）')
 })
 
+test('共用 PAD 点「登出」先确认：取消不结束登录（issue #10317）', async () => {
+  const doc = makeDom('worker-h5-root')
+  doc.defaultView = { confirm: () => false }
+  const f = makeFetch({})
+  const api = createApi({ storage: makeStorage(), fetchImpl: f })
+  const app = createApp({ doc, api, location: { href: 'https://app.migaozn.com/w/', replace() {} }, storage: makeStorage() })
+  app.dispatch({ type: 'worker', worker: { workerName: '张三', workerNo: 'A017' } })
+  await doc.click('#wh5-logout')
+  assert.match(doc.html, /当前工人：张三/, '取消确认后必须仍是当前工人')
+  app.destroy()
+})
+
+test('登录失败一次 ⇒ 企业编码 / 工号保留，PIN 清空（不用重抄三格）', async () => {
+  const f = makeFetch({ login: { status: 401, body: FAILED_LOGIN_BODY } })
+  const doc = makeDom('worker-h5-root')
+  const api = createApi({ storage: makeStorage(), fetchImpl: f })
+  const app = createApp({ doc, api, location: { href: 'https://app.migaozn.com/w/', replace() {} }, storage: makeStorage() })
+  app.dispatch({ type: 'notice', notice: null })
+  doc.setValue('wh5-worker-no', 'wuitest')
+  doc.setValue('wh5-pin', 'wrongpin')
+  doc.setValue('wh5-enterprise-code', 'migao')
+  await doc.click('#wh5-login')
+
+  assert.match(doc.html, /id="wh5-enterprise-code"[^>]*value="migao"/, '企业编码失败后必须保留')
+  assert.match(doc.html, /id="wh5-worker-no"[^>]*value="wuitest"/, '工号失败后必须保留')
+  assert.ok(!doc.html.includes('wrongpin'), 'PIN 不得回填')
+  app.destroy()
+})
+
 test('🔴 ③ 登出后错误位仍是初值（清得掉、也回得来；不许把 state.error 变成永久 null）', () => {
   const failed = reduce({ ...initialState(), mode: 'login' }, { type: 'error', error: PREVIOUS_FAILURE })
   const out = reduce(failed, { type: 'logout' })

@@ -26,6 +26,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -37,6 +38,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -103,6 +105,8 @@ class ProductionScanServiceTest {
     private ProductionWorkLogMapper workLogMapper;
     @Mock
     private ClientRequestIdService clientRequestIdService;
+    @Mock
+    private FinishedGoodsService finishedGoodsService;
 
     private ProductionService productionService;
     private ProductionScanService service;
@@ -591,6 +595,43 @@ class ProductionScanServiceTest {
     }
 
     @Test
+    @DisplayName("#10162 报工详情带订单信息：订单号 + 客户（软删/跨租户订单不下发）")
+    void newTokenViewCarriesOrderInfo() {
+        stubNewTokenScan(ITEM_CLOTH, standardOps());
+        Order live = order();
+        live.setCustomerName("小丽");
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(live);
+
+        Map<String, Object> result = service.resolve(NEW_CODE, null, TENANT);
+
+        assertThat(result.get("order_no")).isEqualTo("ORD-20260917-001");
+        assertThat(result.get("customer_name")).isEqualTo("小丽");
+
+        Order deleted = order();
+        deleted.setCustomerName("不该下发");
+        deleted.setDeleted(1);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(deleted);
+        Map<String, Object> hidden = service.resolve(NEW_CODE, null, TENANT);
+        assertThat(hidden.get("order_no")).isNull();
+        assertThat(hidden.get("customer_name")).isNull();
+    }
+
+    @Test
+    @DisplayName("#10162 旧码降级也带订单信息（选套前就能看到是哪张单）")
+    void legacyViewCarriesOrderInfo() {
+        stubLegacyQrTokenScan();
+        Order withCustomer = order();
+        withCustomer.setCustomerName("小丽");
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(withCustomer);
+
+        Map<String, Object> result = service.resolve(OLD_CODE, null, TENANT);
+
+        assertThat(result.get("granularity")).isEqualTo("order");
+        assertThat(result.get("order_no")).isEqualTo("ORD-20260917-001");
+        assertThat(result.get("customer_name")).isEqualTo("小丽");
+    }
+
+    @Test
     @DisplayName("旧码四形态**一字不动**：order_id / order_no / qr_token / processing_order_no 全部解析成功")
     void legacyFourFormsAllStillResolve() {
         // ① 内部 order_id
@@ -899,6 +940,69 @@ class ProductionScanServiceTest {
                 .as("撤销 = 置 NULL ⇒ 解析不到（作废的纸不得还能报工）")
                 .isEqualTo("order");
         assertThat(result.get("position")).isNull();
+    }
+
+    // ============================================================ 成品入库可见性（issue #10139）
+
+    @Test
+    @DisplayName("🔴 非打包工人扫已入库件 ⇒ finished_inbound 为 null（不泄漏入库卡/打印标签），本套工序照旧全量")
+    void nonPackWorkerDoesNotSeeFinishedInbound() {
+        stubNewTokenScan(ITEM_CLOTH, standardOps());
+        when(finishedGoodsService.isPackWorker(TENANT, PO_ID, "w-cut", List.of("下料"))).thenReturn(false);
+        ReflectionTestUtils.setField(service, "finishedGoodsService", finishedGoodsService);
+        try {
+            Map<String, Object> result = service.resolve(
+                    NEW_CODE, null, null, null, TENANT, List.of("下料"), "w-cut");
+
+            assertThat(result.get("finished_inbound")).isNull();
+            assertThat(overview(result)).as("本套工序不做权限管控，仍要全量可见").isNotNull();
+            verify(finishedGoodsService, never()).completedInboundView(anyLong(), anyString());
+        } finally {
+            ReflectionTestUtils.setField(service, "finishedGoodsService", null);
+        }
+    }
+
+    @Test
+    @DisplayName("打包工序工人扫已入库件 ⇒ finished_inbound 照旧下发（入库单/仓位/标签）")
+    void packWorkerStillSeesFinishedInbound() {
+        stubNewTokenScan(ITEM_CLOTH, standardOps());
+        Map<String, Object> inbound = Map.of("bin_code", "A-01", "inbound_no", "RK-001");
+        when(finishedGoodsService.isPackWorker(TENANT, PO_ID, "w-pack", List.of("打包"))).thenReturn(true);
+        when(finishedGoodsService.completedInboundView(TENANT, NEW_CODE)).thenReturn(inbound);
+        ReflectionTestUtils.setField(service, "finishedGoodsService", finishedGoodsService);
+        try {
+            Map<String, Object> result = service.resolve(
+                    NEW_CODE, null, null, null, TENANT, List.of("打包"), "w-pack");
+
+            assertThat(result.get("finished_inbound")).isEqualTo(inbound);
+        } finally {
+            ReflectionTestUtils.setField(service, "finishedGoodsService", null);
+        }
+    }
+
+    @Test
+    @DisplayName("类级守卫：扫码视图的 finished_inbound 只允许一处下发，且必须经 isPackWorker 门控")
+    void finishedInboundIsOnlyInjectedBehindPackWorkerGate() throws Exception {
+        java.nio.file.Path file = java.nio.file.Path.of(
+                "src/main/java/com/migao/admin/service/ProductionScanService.java");
+        java.util.List<String> code = java.nio.file.Files.readAllLines(file).stream()
+                .filter((line) -> {
+                    String trimmed = line.trim();
+                    return !trimmed.startsWith("//") && !trimmed.startsWith("*") && !trimmed.startsWith("/*");
+                })
+                .toList();
+        java.util.List<Integer> hits = new ArrayList<>();
+        for (int i = 0; i < code.size(); i++) {
+            if (code.get(i).contains("put(\"finished_inbound\"")) {
+                hits.add(i);
+            }
+        }
+        assertThat(hits).as("finished_inbound 只允许一处下发（新增第二处注入 ⇒ 权限面会绕开打包门控）")
+                .hasSize(1);
+        int at = hits.get(0);
+        String window = String.join("\n", code.subList(Math.max(0, at - 6), Math.min(code.size(), at + 2)));
+        assertThat(window).as("下发 finished_inbound 之前必须经过 isPackWorker 门控")
+                .contains("isPackWorker");
     }
 
     /** 标准一套：布帘 3 道（1 已完成 / 2 待做）+ 纱帘 1 道（已完成）+ 套级「外帘打卷」待做。 */

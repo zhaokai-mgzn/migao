@@ -31,6 +31,13 @@ test('红证①：页面存在且可加载（改前整目录不存在）', () =>
   assert.match(read('src/styles.css'), /@media\s*\(min-width:\s*768px\)/, 'styles.css 缺 PAD 断点')
 })
 
+test('已登录首屏先有「正在读取…」占位，不白屏（issue #10317）', () => {
+  for (const f of ['index.html', 'machine.html', 'shipment.html', 'piecework.html', 'rework.html']) {
+    const html = read(f)
+    assert.match(html, /<main[^>]*>[^<]*<p class="wh5-sub">正在读取…<\/p>/, `${f} 首屏必须有加载占位`)
+  }
+})
+
 test('🔴 零 wx.*（裁定③）：源码与产物不含 wx. / WeixinJSBridge / jweixin', () => {
   // 判据形态：`wx` 必须是**独立标识符**（前一个字符不是 [A-Za-z0-9_$.]）—— 否则 `view.` / `window.`
   // 里的 `w`+`x` 子串会误报（实证：`view.` 命中 `wx.`）。这是**防误伤**，不是放宽：
@@ -83,6 +90,61 @@ test('一屏渲染：页头显示服务端带来的「当前工人」+ 第 N 套
   assert.match(html, /id="wh5-report"[^>]*>\s*报\s*工\s*</)
   assert.ok(!/完\s*成/.test(html.replace(/本套工序都已报工/g, '')), '【完成】文案不得再出现（改回 ⇒ 必红）')
   assert.match(html, /切换/) // 共用 PAD 一步切换入口常驻
+})
+
+test('报工主按钮在长规格之前（第一屏可点，不被最多 27 行规格推走）', () => {
+  const s = reduce(initialState(), { type: 'worker', worker: { worker_name: '张三', worker_no: 'A017' } })
+  const html = renderPage(s, {
+    granularity: 'set_position',
+    set_no: 14,
+    set_index: 13,
+    position: { order_item_id: 'oi-1', position_name: '布帘' },
+    operation: { operation_id: 'op-1', logical_name: '定型', unit: '米', qty: 11.0 },
+    alternatives: [],
+    needs_selection: [],
+    completed: false,
+    set_overview: {
+      positions: [{
+        order_item_id: 'oi-1', position_kind: '布帘', position_name: '布帘',
+        product_name: '遮光布', width: 2.8, height: 2.6, operations: [],
+      }],
+    },
+  })
+  assert.match(html, /id="wh5-position-spec"/)
+  assert.ok(html.indexOf('id="wh5-report"') < html.indexOf('id="wh5-position-spec"'),
+    '报工按钮必须在规格前，否则每次手点都要滑过长规格')
+})
+
+test('#10162 报工详情带订单信息：订单号 / 客户 / 加工单号（缺值不印空占位）', () => {
+  const s = reduce(initialState(), { type: 'worker', worker: { worker_name: '张三' } })
+  const html = renderPage(s, {
+    granularity: 'set_position',
+    set_no: 14,
+    position: { order_item_id: 'oi-1', position_name: '布帘' },
+    order_no: '1215-02374-3',
+    customer_name: '小丽',
+    processing_order_no: 'JG-20261009-0001',
+    operation: { operation_id: 'op-1', logical_name: '定型', unit: '米', qty: 11.0 },
+    alternatives: [],
+    needs_selection: [],
+    completed: false,
+  })
+  assert.match(html, /id="wh5-order-info"/, '订单信息块要出现')
+  assert.match(html, /订单号 1215-02374-3/)
+  assert.match(html, /客户 小丽/)
+  assert.match(html, /加工单 JG-20261009-0001/)
+  assert.match(html, /id="wh5-set-overview"|id="wh5-set"/, '本套工序 / 部位信息保留')
+
+  const missing = renderPage(reduce(initialState(), { type: 'worker', worker: { worker_name: '张三' } }), {
+    granularity: 'set_position',
+    set_no: 14,
+    position: { order_item_id: 'oi-1', position_name: '布帘' },
+    operation: { operation_id: 'op-1', logical_name: '定型', unit: '米', qty: 11.0 },
+    alternatives: [],
+    needs_selection: [],
+    completed: false,
+  })
+  assert.ok(!missing.includes('id="wh5-order-info"'), '订单信息全缺 ⇒ 整块不渲染（不印空占位）')
 })
 
 test('🔴 工人报工页不展示计件单价（issue #10070）：有价与未定价都不渲染', () => {

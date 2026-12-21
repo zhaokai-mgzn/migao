@@ -78,6 +78,7 @@ public class ReportService {
      */
     public OrderMarginReportView orderMargins(String startDate, String endDate, String scopeOwnerId) {
         LambdaQueryWrapper<Order> wrapper = new LambdaQueryWrapper<Order>()
+                .isNull(Order::getVoidedAt)
                 .orderByDesc(Order::getCreatedAt)
                 .last("LIMIT " + MAX_ROWS);
         if (StringUtils.hasText(scopeOwnerId)) {
@@ -256,6 +257,7 @@ public class ReportService {
     public com.migao.admin.dto.StaffPerformanceView staffPerformance(String startDate, String endDate,
                                                                     String scopeOwnerId) {
         LambdaQueryWrapper<Order> wrapper = new LambdaQueryWrapper<Order>()
+                .isNull(Order::getVoidedAt)
                 .orderByDesc(Order::getCreatedAt)
                 .last("LIMIT " + MAX_ROWS);
         if (StringUtils.hasText(scopeOwnerId)) {
@@ -336,6 +338,7 @@ public class ReportService {
         List<com.migao.admin.entity.ProductionWorkLog> scrapLogs = new ArrayList<>();
         for (com.migao.admin.entity.ProductionWorkLog log : productionWorkLogMapper.selectList(
                 new LambdaQueryWrapper<com.migao.admin.entity.ProductionWorkLog>()
+                        .isNull(com.migao.admin.entity.ProductionWorkLog::getVoidedAt)
                         .in(com.migao.admin.entity.ProductionWorkLog::getWorkType, "rework", "scrap"))) {
             if (!inWindow(workDay(log), from, to)) {
                 continue;
@@ -494,6 +497,7 @@ public class ReportService {
         java.util.List<com.migao.admin.entity.ProductionWorkLog> logs =
                 productionWorkLogMapper.selectList(
                         new LambdaQueryWrapper<com.migao.admin.entity.ProductionWorkLog>()
+                                .isNull(com.migao.admin.entity.ProductionWorkLog::getVoidedAt)
                                 .in(com.migao.admin.entity.ProductionWorkLog::getWorkType, "rework", "scrap"));
         java.util.List<com.migao.admin.entity.FinanceTransaction> refunds =
                 financeTransactionMapper.selectList(

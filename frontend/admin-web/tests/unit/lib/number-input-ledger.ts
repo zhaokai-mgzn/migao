@@ -61,7 +61,7 @@ export const MIGRATED_FIELDS: readonly MigratedField[] = [
   // ── 涉数量面（**text 形态**：去掉 `type="number"`，口径与话术仍由各页既有校验承担）
   { file: 'frontend/admin-web/src/app/(dashboard)/purchase-orders/page.tsx', anchor: 'purchase-form-qty-', field: '采购数量（米）', kind: 'quantity' },
   { file: 'frontend/admin-web/src/app/(dashboard)/inbound-orders/new/page.tsx', anchor: '卷长`}', field: '入库卷长（米）', kind: 'quantity' },
-  { file: 'frontend/admin-web/src/app/(dashboard)/inbound-orders/new/page.tsx', anchor: '数量（米）`}', field: '入库数量（米）', kind: 'quantity' },
+  { file: 'frontend/admin-web/src/app/(dashboard)/inbound-orders/new/page.tsx', anchor: '入库米数（米）`}', field: '入库米数（米）', kind: 'quantity' },
   { file: 'frontend/admin-web/src/app/(dashboard)/inbound-orders/new/page.tsx', anchor: '卷数`}', field: '入库卷数（整数）', kind: 'quantity' },
   { file: 'frontend/admin-web/src/app/(dashboard)/outbound-orders/page.tsx', anchor: 'placeholder="如 12.5"', field: '出库数量（米）', kind: 'quantity' },
   { file: 'frontend/admin-web/src/components/orders/EditOrderContentModal.tsx', anchor: 'edit-line-quantity-', field: '明细数量（整数）', kind: 'quantity' },

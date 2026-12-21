@@ -218,6 +218,17 @@ it('④ 提交前二次确认：文案同时含系统读数与实盘读数；确
   expect(screen.getByTestId('worker-stock-receipt-after').textContent).toContain('42')
 })
 
+it('④-b 拿到回执后再改输入 ⇒ 上一笔回执必须消失（不冒充新结果，issue #10317）', async () => {
+  await renderLoggedIn()
+  await selectAndFill('42.5')
+  fireEvent.click(screen.getByTestId('worker-stock-reason-damaged'))
+  fireEvent.click(screen.getByTestId('worker-stock-submit'))
+  await screen.findByTestId('worker-stock-receipt')
+
+  fireEvent.input(screen.getByTestId('worker-stock-meters'), { target: { value: '41' } })
+  await waitFor(() => expect(screen.queryByTestId('worker-stock-receipt')).toBeNull())
+})
+
 it('⑤ 确认框点「再检查一下」⇒ 一个写请求都不发', async () => {
   await renderLoggedIn()
   await selectAndFill('42')
@@ -282,12 +293,12 @@ it.each([
   ['', '请填实盘米数'],
   ['-1', '只能填数字'],
   ['42.55', '1 位小数'],
-])('⑧ 实盘米数 = %s ⇒ 不发写请求，提示「%s」', async (meters, hint) => {
+])('⑧ 实盘米数 = %s ⇒ 不发写请求，**面板内**提示「%s」', async (meters, hint) => {
   await renderLoggedIn()
   await selectAndFill(meters)
   fireEvent.click(screen.getByTestId('worker-stock-submit'))
 
-  await waitFor(() => expect(screen.getByTestId('worker-stock-message').textContent).toContain(hint))
+  await waitFor(() => expect(screen.getByTestId('worker-stock-form-message').textContent).toContain(hint))
   expect(mockShowModal).not.toHaveBeenCalled()
   expect(mockSubmit).not.toHaveBeenCalled()
 })
@@ -350,4 +361,69 @@ it('⑫ 页面不再渲染拍照识别入口；输入批次号片段即可模糊
   })
   fireEvent.click(screen.getByTestId('worker-stock-search'))
   await waitFor(() => expect(mockSearch).toHaveBeenCalledWith('1214-000'))
+})
+
+// ═══════════════════════════════════════════════════ ⑬ 面板紧跟所选批次（issue #10257）
+
+it('⑬ 选中批次 ⇒ 修正面板就在这一行下面（不是列表末尾）；点面板里的输入/原因不会重新选中把已填内容清空', async () => {
+  setWorkerSessionId('sess-worker-1')
+  const rows = [
+    ROW,
+    { ...ROW, batch_id: 8, batch_no: 'PC-20261020-0008', remaining_meters: 12 },
+    { ...ROW, batch_id: 9, batch_no: 'PC-20261020-0009', remaining_meters: 3.5 },
+  ]
+  mockSearch.mockResolvedValue({ success: true, data: { items: rows, total: 3, page: 1, size: 20, reasons: REASONS } })
+
+  render(<WorkerStockPage />)
+  await screen.findByTestId('worker-stock-row-2')
+
+  fireEvent.click(screen.getByTestId('worker-stock-row-0'))
+  const panel = await screen.findByTestId('worker-stock-panel')
+  const row0 = screen.getByTestId('worker-stock-row-0')
+  const row1 = screen.getByTestId('worker-stock-row-1')
+  expect(row0.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(panel.compareDocumentPosition(row1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+  fireEvent.change(screen.getByTestId('worker-stock-meters'), { target: { value: '33' } })
+  fireEvent.click(screen.getByTestId('worker-stock-reason-damaged'))
+  expect((screen.getByTestId('worker-stock-meters') as HTMLInputElement).value).toBe('33')
+
+  // 换选下一批 ⇒ 面板跟着移到那一行下面
+  fireEvent.click(row1)
+  await waitFor(() => {
+    const moved = screen.getByTestId('worker-stock-panel')
+    const row2 = screen.getByTestId('worker-stock-row-2')
+    expect(row1.compareDocumentPosition(moved) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(moved.compareDocumentPosition(row2) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+// ═══════════════════════════════════════════════════ ⑭ 确认框按钮文案在 Taro/微信限制内（issue #10257）
+
+it('⑭ 提交前确认框的 confirmText / cancelText 符合 Taro H5 口径（汉字计 2、总长 ≤ 8）', async () => {
+  await renderLoggedIn()
+  await selectAndFill('42')
+  fireEvent.click(screen.getByTestId('worker-stock-submit'))
+
+  await waitFor(() => expect(mockShowModal).toHaveBeenCalledTimes(1))
+  const options = mockShowModal.mock.calls[0][0]
+  for (const key of ['confirmText', 'cancelText']) {
+    const label = String(options[key] ?? '')
+    expect(label.length).toBeGreaterThan(0)
+    // 与 @tarojs/taro-h5 showModal 的准入公式逐字同源：汉字按 2 计、上限 8
+    expect(label.replace(/[\u0391-\uFFE5]/g, 'aa').length).toBeLessThanOrEqual(8)
+  }
+})
+
+// ═══════════════════════════════════════════════════ ⑮ 确认框失联不再静默（issue #10257）
+
+it('⑮ 确认框 Promise reject ⇒ 面板内有可见错误、不发写请求（不静默）', async () => {
+  mockShowModal.mockRejectedValueOnce({ errMsg: 'showModal:fail' })
+  await renderLoggedIn()
+  await selectAndFill('42')
+  fireEvent.click(screen.getByTestId('worker-stock-submit'))
+
+  const error = await screen.findByTestId('worker-stock-form-message')
+  expect(error.textContent).toContain('确认框')
+  expect(mockSubmit).not.toHaveBeenCalled()
 })

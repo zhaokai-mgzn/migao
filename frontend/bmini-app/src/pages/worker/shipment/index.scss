@@ -16,7 +16,7 @@
 .admin-card__label {
   display: block;
   margin-top: 16px;
-  font-size: 26px;
+  @include font-size-scaled(26);
   line-height: 1.5;
   color: $text-secondary;
 }
@@ -31,7 +31,7 @@
 .shipment-choice {
   flex: 1 1 0;
   min-width: 140px;
-  min-height: 80px;
+  min-height: 88px;
   margin: 0 12px 12px 0;
   padding: 0 16px;
   box-sizing: border-box;
@@ -39,8 +39,8 @@
   border-radius: $radius-md;
   background: $bg-primary;
   color: $text-primary;
-  font-size: 28px;
-  line-height: 80px;
+  @include font-size-scaled(28);
+  line-height: 88px;
   text-align: center;
 
   &--active {
@@ -62,7 +62,7 @@
 
   &__title {
     display: block;
-    font-size: 28px;
+    @include font-size-scaled(28);
     font-weight: 600;
     color: $text-primary;
     line-height: 1.5;
@@ -71,7 +71,7 @@
   &__line {
     display: block;
     margin-top: 8px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
     line-height: 1.5;
   }
@@ -85,7 +85,7 @@
 .shipment-hint {
   display: block;
   margin: 4px 0 0;
-  font-size: 24px;
+  @include font-size-scaled(24);
   line-height: 1.5;
   color: #b45309;
 }
@@ -100,7 +100,7 @@
 
   &__title {
     display: block;
-    font-size: 30px;
+    @include font-size-scaled(30);
     font-weight: 600;
     color: $text-primary;
     margin-bottom: 6px;
@@ -108,7 +108,7 @@
 
   &__item {
     display: block;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
     line-height: 1.6;
   }

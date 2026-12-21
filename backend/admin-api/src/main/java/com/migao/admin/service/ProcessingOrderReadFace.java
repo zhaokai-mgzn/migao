@@ -200,6 +200,7 @@ class ProcessingOrderReadFace {
         resp.setIssuedAt(po.getIssuedAt());
         resp.setInProcessingAt(po.getInProcessingAt());
         resp.setCompletedAt(po.getCompletedAt());
+        resp.setOutboundCompletedAt(po.getOutboundCompletedAt());
         resp.setCancelledAt(po.getCancelledAt());
         resp.setCancelledReason(po.getCancelledReason());
         resp.setPrintCount(po.getPrintCount());

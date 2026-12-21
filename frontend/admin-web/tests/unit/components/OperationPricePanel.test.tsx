@@ -1,4 +1,4 @@
-// case_ids: UI-054
+// case_ids: UI-054, UI-177
 /**
  * `OperationPricePanel` 的**两种挂载形态**判据（issue #6585 P1）。
  *
@@ -9,7 +9,7 @@
  * ⚠️ mock 一律**显式具名导出**（不用 Proxy 兜底）：vitest 的 ESM mock 兜不住 Proxy，
  * 兜不住会让组件在「一切报错」的状态下渲染，那种断言是弱断言。
  */
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -62,6 +62,12 @@ import { productionApi } from '@/lib/api'
 import { createOperationPosition, deleteOperationPosition } from '@/lib/api-operation-positions'
 
 describe('OperationPricePanel（工序单价域，issue #6585）', () => {
+  // #10251：新增的「适用条件」列让这些用例会改写 getRouteRules 的返回值 —— 用例之间必须还原
+  // （本文件其余 mock 一度依赖「每个用例自己重设」的惯例；条件列是跨用例可见的共享状态，不能沿用它）。
+  afterEach(() => {
+    vi.mocked(productionApi.getRouteRules).mockResolvedValue(ok([]) as never)
+  })
+
   it('① 自包含：单独挂载即发起自己的读面，并渲染价目矩阵', async () => {
     render(<OperationPricePanel />)
     // 它自己发起的读面（**不靠父组件传数据**）
@@ -92,6 +98,14 @@ describe('OperationPricePanel（工序单价域，issue #6585）', () => {
     const btn = await screen.findByTestId('routings-new-operation')
     expect(btn.className).toContain('bg-primary-600')
     expect(btn.className).not.toContain('bg-white')
+  })
+
+  it('③-2 新增工序：单位默认只提供「米 / 幅」，默认选中米（issue #10347）', async () => {
+    render(<OperationPricePanel />)
+    await userEvent.click(await screen.findByTestId('routings-new-operation'))
+    const unit = (await screen.findByTestId('routings-create-op-unit')) as HTMLSelectElement
+    expect(Array.from(unit.options).map((o) => o.value)).toEqual(['米', '幅'])
+    expect(unit.value).toBe('米')
   })
 
   it('④ 停用工序：表格显式标「已停用」，抽屉不再说「查不到」且可启用/删除（issue #9825）', async () => {
@@ -187,7 +201,7 @@ describe('OperationPricePanel（工序单价域，issue #6585）', () => {
    * issue #9837（用户 2026-12-14：「极其难用…逻辑混乱」，要求「保留有用的，移除无用的」）：
    * 一屏只讲一件事 —— **一道工序一个价**。下面是这次重构的四条形态判据。
    */
-  it('⑦ 四列可扫读：工序 / 单价 / 单位 / 操作（不再把「分组 · 单位 · 操作」挤成一列）', async () => {
+  it('⑦ 可扫读：工序 / 单价 / 单位 / 适用条件 / 操作（不再把「分组 · 单位 · 操作」挤成一列）', async () => {
     vi.mocked(productionApi.getOperationsCatalog).mockResolvedValue(
       ok({
         total: 1,
@@ -214,9 +228,89 @@ describe('OperationPricePanel（工序单价域，issue #6585）', () => {
 
     const row = await screen.findByTestId('matrix-row-三边')
     const heads = [...screen.getByTestId('operation-workshop-table').querySelectorAll('th')].map((th) => th.textContent)
-    expect(heads).toEqual(['工序', '单价', '单位', '操作'])
+    expect(heads).toEqual(['工序', '单价', '单位', '适用条件', '操作'])
     // 单位是单价的量纲，必须**行内可见**（改前要进抽屉才看得到）
     expect(within(row).getByTestId('matrix-meta-三边')).toHaveTextContent('米')
+  })
+
+  it('⑦-2 #10251 适用条件直接在工序列表里展示（与抽屉同一人话）；无附加条件显式说「无附加条件」', async () => {
+    vi.mocked(productionApi.getOperationsCatalog).mockResolvedValue(
+      ok({
+        total: 3,
+        groups: [
+          {
+            group: '车位',
+            operations: [
+              { id: 'op-1', name: '接高', group: '车位', unit: '幅' },
+              { id: 'op-2', name: '三边', group: '车位', unit: '米' },
+              { id: 'op-3', name: '打孔', group: '车位', unit: '孔' },
+            ],
+          },
+        ],
+      }) as never,
+    )
+    vi.mocked(productionApi.getOperationPositions).mockResolvedValue(
+      ok([
+        { id: 'c1', operation: '接高', position: '通用', unit_price: 1, variant_operation_id: 'op-1' },
+        { id: 'c2', operation: '三边', position: '通用', unit_price: 0.4, variant_operation_id: 'op-2' },
+        { id: 'c3', operation: '打孔', position: '通用', unit_price: 0.3, variant_operation_id: 'op-3' },
+      ]) as never,
+    )
+    vi.mocked(productionApi.getRouteRules).mockResolvedValue(
+      ok([
+        {
+          id: 1,
+          trigger_kind: 'processing_item',
+          trigger_value: '接高',
+          action: 'insert',
+          operation: '接高',
+          position: null,
+        },
+        {
+          id: 2,
+          trigger_kind: 'option',
+          trigger_value: '加花边',
+          action: 'remove',
+          operation: '三边',
+          position: '布帘',
+        },
+      ]) as never,
+    )
+
+    render(<OperationPricePanel />)
+
+    const joinRow = await screen.findByTestId('matrix-row-接高')
+    expect(within(joinRow).getByTestId('matrix-conditions-接高')).toHaveTextContent('加工项 = 接高 时做')
+    expect(within(joinRow).getByTestId('matrix-condition-接高-1')).toHaveTextContent('加工项 = 接高 时做')
+    // 部位限定 + 不做 ⇒ 同一份 conditionText 人话（与抽屉一致）
+    expect(within(screen.getByTestId('matrix-row-三边')).getByTestId('matrix-conditions-三边'))
+      .toHaveTextContent('部位 = 布帘、特殊选项 = 加花边 时不做')
+    // 没条件也要有个明确说法（不能空着让人以为是没加载）
+    expect(within(screen.getByTestId('matrix-row-打孔')).getByTestId('matrix-conditions-打孔'))
+      .toHaveTextContent('无附加条件')
+
+    // 与抽屉是同一份人话（不是列表另写一套文案）
+    await userEvent.click(screen.getByTestId('matrix-manage-接高'))
+    await screen.findByTestId('operation-conditions')
+    expect(screen.getByTestId('operation-condition-text-1')).toHaveTextContent('加工项 = 接高 时做')
+  })
+
+  it('⑦-3 #10251 适用条件读不到 ⇒ 列表不谎称「无附加条件」，显式报读取失败', async () => {
+    vi.mocked(productionApi.getOperationsCatalog).mockResolvedValue(
+      ok({ total: 1, groups: [{ group: '车位', operations: [{ id: 'op-1', name: '三边', group: '车位', unit: '米' }] }] }) as never,
+    )
+    vi.mocked(productionApi.getOperationPositions).mockResolvedValue(
+      ok([{ id: 'c1', operation: '三边', position: '通用', unit_price: 0.4, variant_operation_id: 'op-1' }]) as never,
+    )
+    vi.mocked(productionApi.getRouteRules).mockRejectedValue(new Error('boom'))
+
+    render(<OperationPricePanel />)
+
+    const row = await screen.findByTestId('matrix-row-三边')
+    await waitFor(() =>
+      expect(within(row).getByTestId('matrix-conditions-三边')).toHaveTextContent('适用条件读取失败'),
+    )
+    expect(within(row).getByTestId('matrix-conditions-三边')).not.toHaveTextContent('无附加条件')
   })
 
   it('⑧ 「未定价」从死数字变成可点筛选：点它只留没定价的那几道（issue #9837）', async () => {
@@ -280,6 +374,33 @@ describe('OperationPricePanel（工序单价域，issue #6585）', () => {
     // ② 有出口：清理这条残留单价行（后端自带护栏，仍在库里的工序一律 422）
     await userEvent.click(screen.getByTestId('operations-manage-clean-orphan'))
     await waitFor(() => expect(deleteOperationPosition).toHaveBeenCalledWith('cell-old'))
+  })
+
+  it('⑨-2 残留状态下底部「删除」不再禁用：直接清理残留单价行，不打开删除工序弹窗（issue #10161）', async () => {
+    vi.mocked(productionApi.getOperationsCatalog).mockResolvedValue(
+      ok({
+        total: 1,
+        groups: [{ group: '车位', operations: [{ id: 'op-1', name: '三边', group: '车位', unit: '米' }] }],
+      }) as never,
+    )
+    vi.mocked(productionApi.getOperationPositions).mockResolvedValue(
+      ok([{ id: 'cell-old', operation: '已删工序', position: '通用', unit_price: 0.5, variant_operation_id: null }]) as never,
+    )
+    vi.mocked(deleteOperationPosition).mockClear()
+    vi.mocked(productionApi.deleteOperation).mockClear()
+
+    render(<OperationPricePanel />)
+    await screen.findByTestId('matrix-row-已删工序')
+    await userEvent.click(screen.getByTestId('matrix-manage-已删工序'))
+    await screen.findByTestId('operations-manage-residual')
+
+    const del = screen.getByTestId('operations-manage-delete')
+    expect(del).not.toBeDisabled()
+    await userEvent.click(del)
+
+    await waitFor(() => expect(deleteOperationPosition).toHaveBeenCalledWith('cell-old'))
+    expect(productionApi.deleteOperation).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('operations-manage-delete-modal')).toBeNull()
   })
 
   /**

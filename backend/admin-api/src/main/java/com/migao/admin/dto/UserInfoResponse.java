@@ -110,6 +110,13 @@ public class UserInfoResponse {
          * {@link com.migao.admin.security.AdminGate#tenantUsesAiService}。</p>
          */
         private Boolean aiService;
+
+        /**
+         * 能否作废订单（issue #10182）—— 仅企业管理员。
+         * 判定真值 = {@code AdminGate.hasAllAdminPermissionCodes}（与 mibaoChat 同一套管理员口径）；
+         * 端侧只读本布尔位决定是否展示「作废订单」入口，数据面仍由服务端强制校验。
+         */
+        private Boolean voidOrder;
     }
 
     /**

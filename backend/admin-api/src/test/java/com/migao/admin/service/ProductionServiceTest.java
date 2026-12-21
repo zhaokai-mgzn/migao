@@ -1,4 +1,4 @@
-// case_ids: PG-018, PG-057, PG-060, PG-096, CH-039, CH-040
+// case_ids: PG-018, PG-057, PG-060, PG-096, CH-039, CH-040, UI-188
 package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
@@ -696,7 +696,7 @@ class ProductionServiceTest {
         when(workLogMapper.selectList(any())).thenReturn(thisMonth);
         when(positionOperationMapper.selectList(any())).thenReturn(List.of());
 
-        Map<String, Object> worker = service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-10", TENANT);
+        Map<String, Object> worker = service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-10", null, TENANT);
         Map<String, Object> merchant = service.pieceworkSummary("2026-10", LEDGER_NAME, TENANT);
         Map<String, Object> agentWorker = service.workerPiecework(LEDGER_NAME, "2026-10", TENANT);
 
@@ -719,7 +719,7 @@ class ProductionServiceTest {
         when(workLogMapper.selectList(any())).thenReturn(List.of());
         when(positionOperationMapper.selectList(any())).thenReturn(List.of());
 
-        service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, null, TENANT);
+        service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, null, null, TENANT);
 
         ArgumentCaptor<QueryWrapper<ProductionWorkLog>> captor =
                 ArgumentCaptor.forClass(QueryWrapper.class);
@@ -737,7 +737,7 @@ class ProductionServiceTest {
         when(workLogMapper.selectList(any())).thenReturn(List.of());
         when(positionOperationMapper.selectList(any())).thenReturn(List.of());
 
-        service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-10", TENANT);
+        service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-10", null, TENANT);
 
         ArgumentCaptor<QueryWrapper<ProductionWorkLog>> captor =
                 ArgumentCaptor.forClass(QueryWrapper.class);
@@ -780,7 +780,7 @@ class ProductionServiceTest {
                         .qty(new BigDecimal("5")).unitPrice(null).factor(BigDecimal.ONE)
                         .status("pending").doneQty(BigDecimal.ZERO).deleted(0).build()));
 
-        Map<String, Object> worker = service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-10", TENANT);
+        Map<String, Object> worker = service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-10", null, TENANT);
 
         assertThat((BigDecimal) worker.get("amount_total"))
                 .as("未定价的 5 件按 0 元计入 ⇒ 红；它必须完全在合计之外")
@@ -793,28 +793,133 @@ class ProductionServiceTest {
     }
 
     @Test
+    @DisplayName("#10162 期间档位 today / this_month / last_month 的日期边界由服务端算（含跨年）")
+    void workerLedgerRangeBoundariesAreServerComputed() {
+        pinBusinessToday(2026, 1, 5);
+        when(workLogMapper.selectList(any())).thenReturn(List.of());
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of());
+
+        Map<String, Object> today =
+                service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, null, "today", TENANT);
+        Map<String, Object> thisMonth =
+                service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, null, "this_month", TENANT);
+        Map<String, Object> lastMonth =
+                service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, null, "last_month", TENANT);
+
+        assertThat(today.get("range")).isEqualTo("today");
+        assertThat(today.get("period")).isEqualTo("2026-01");
+        assertThat(today.get("start_date")).isEqualTo("2026-01-05");
+        assertThat(today.get("end_date")).isEqualTo("2026-01-05");
+
+        assertThat(thisMonth.get("range")).isEqualTo("this_month");
+        assertThat(thisMonth.get("start_date")).isEqualTo("2026-01-01");
+        assertThat(thisMonth.get("end_date")).isEqualTo("2026-01-31");
+
+        assertThat(lastMonth.get("range")).isEqualTo("last_month");
+        assertThat(lastMonth.get("period")).isEqualTo("2025-12");
+        assertThat(lastMonth.get("start_date")).isEqualTo("2025-12-01");
+        assertThat(lastMonth.get("end_date")).isEqualTo("2025-12-31");
+
+        ArgumentCaptor<QueryWrapper<ProductionWorkLog>> captor =
+                ArgumentCaptor.forClass(QueryWrapper.class);
+        verify(workLogMapper, org.mockito.Mockito.times(3)).selectList(captor.capture());
+        List<QueryWrapper<ProductionWorkLog>> queries = captor.getAllValues();
+        queries.forEach(q -> assertThat(q.getSqlSegment()).contains("worker_id").contains("work_date"));
+        assertThat(queries.get(0).getParamNameValuePairs().values())
+                .as("今天 = 半开区间 [2026-01-05, 2026-01-06)")
+                .contains(LocalDate.of(2026, 1, 5), LocalDate.of(2026, 1, 6));
+        assertThat(queries.get(1).getParamNameValuePairs().values())
+                .as("本月 = 半开区间 [2026-01-01, 2026-02-01)")
+                .contains(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 2, 1));
+        assertThat(queries.get(2).getParamNameValuePairs().values())
+                .as("上月跨年 = 半开区间 [2025-12-01, 2026-01-01)")
+                .contains(LocalDate.of(2025, 12, 1), LocalDate.of(2026, 1, 1));
+
+        assertThatThrownBy(() -> service.workerPieceworkLedger(
+                LEDGER_WORKER, LEDGER_NAME, null, "last_week", TENANT))
+                .hasMessageContaining("range");
+    }
+
+    @Test
+    @DisplayName("#10162 计件明细：订单号 / 客户 / 加工单号 / 工序 / 单位 / 金额逐笔下发，金额与合计同源")
+    void workerLedgerRecordsCarryOrderInfoAndUnit() {
+        pinBusinessToday(2026, 10, 16);
+        ProductionWorkLog log = ProductionWorkLog.builder()
+                .id("log-record-1").tenantId(TENANT).processingOrderId(PO_ID)
+                .operationId("op-record").operationName("精裁-布")
+                .workerId(LEDGER_WORKER).workerName(LEDGER_NAME)
+                .qty(new BigDecimal("7.6")).qualifiedQty(new BigDecimal("7.6"))
+                .unitPrice(new BigDecimal("0.40")).priceState(ProductionService.PRICE_STATE_PRICED)
+                .workType("normal").workDate(LocalDate.of(2026, 10, 9)).deleted(0).build();
+        ProcessingPositionOperation op = ProcessingPositionOperation.builder()
+                .id("op-record").tenantId(TENANT).processingOrderId(PO_ID)
+                .operationName("精裁-布").positionKind("布帘").positionName("布艺遮光帘A")
+                .unit("米").setNo("JG-20261009-0001-001").qty(new BigDecimal("7.6"))
+                .unitPrice(new BigDecimal("0.40")).factor(BigDecimal.ONE)
+                .status("done").doneQty(new BigDecimal("7.6")).deleted(0).build();
+        ProcessingOrder po = new ProcessingOrder();
+        po.setId(PO_ID);
+        po.setTenantId(TENANT);
+        po.setOrderId(ORDER_ID);
+        po.setProcessingOrderNo("JG-20261009-0001");
+        po.setDeleted(0);
+        Order order = order("producing");
+        order.setCustomerName("小丽");
+
+        when(workLogMapper.selectList(any())).thenReturn(List.of(log));
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of(op));
+        when(processingOrderMapper.selectList(any())).thenReturn(List.of(po));
+        when(orderMapper.selectList(any())).thenReturn(List.of(order));
+
+        Map<String, Object> worker =
+                service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, null, "this_month", TENANT);
+
+        assertThat(worker.get("range")).isEqualTo("this_month");
+        assertThat(worker.get("start_date")).isEqualTo("2026-10-01");
+        assertThat(worker.get("end_date")).isEqualTo("2026-10-31");
+        List<Map<String, Object>> records = (List<Map<String, Object>>) worker.get("records");
+        assertThat(records).hasSize(1);
+        Map<String, Object> record = records.get(0);
+        assertThat(record.get("order_no")).isEqualTo("ORD-20260917-001");
+        assertThat(record.get("customer_name")).isEqualTo("小丽");
+        assertThat(record.get("processing_order_no")).isEqualTo("JG-20261009-0001");
+        assertThat(record.get("operation")).isEqualTo("精裁-布");
+        assertThat(record.get("logical_name")).isEqualTo("精裁");
+        assertThat(record.get("position")).isEqualTo("布帘");
+        assertThat(record.get("unit")).isEqualTo("米");
+        assertThat((BigDecimal) record.get("qty")).isEqualByComparingTo("7.6");
+        assertThat((BigDecimal) record.get("amount")).isEqualByComparingTo("3.04");
+        assertThat(record.get("date")).isEqualTo("2026-10-09");
+        assertThat((BigDecimal) worker.get("amount_total")).isEqualByComparingTo("3.04");
+        List<Map<String, Object>> units = (List<Map<String, Object>>) worker.get("qty_by_unit");
+        assertThat(units).hasSize(1);
+        assertThat(units.get(0).get("unit")).isEqualTo("米");
+        assertThat((BigDecimal) units.get(0).get("qty")).isEqualByComparingTo("7.6");
+    }
+
+    @Test
     @DisplayName("期间：缺省 = 业务当前自然月；未来月份 / 缺 worker_id ⇒ 422")
     void workerLedgerValidatesPeriodAndWorker() {
         pinBusinessToday(2026, 10, 16);
         when(workLogMapper.selectList(any())).thenReturn(List.of());
         when(positionOperationMapper.selectList(any())).thenReturn(List.of());
 
-        Map<String, Object> current = service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, null, TENANT);
+        Map<String, Object> current = service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, null, null, TENANT);
         assertThat(current.get("period")).isEqualTo("2026-10");
         assertThat(current.get("prev_period")).isEqualTo("2026-09");
         assertThat(current.get("can_prev")).isEqualTo(true);
         assertThat(current.get("can_next")).isEqualTo(false);
 
-        Map<String, Object> lastMonth = service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-09", TENANT);
+        Map<String, Object> lastMonth = service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-09", null, TENANT);
         assertThat(lastMonth.get("can_next")).isEqualTo(true);
         assertThat(lastMonth.get("next_period")).isEqualTo("2026-10");
 
-        assertThatThrownBy(() -> service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-11", TENANT))
+        assertThatThrownBy(() -> service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-11", null, TENANT))
                 .as("未来月份没有计件可言 ⇒ 422（不是静默回空合计）")
                 .hasMessageContaining("不得晚于当前月份");
-        assertThatThrownBy(() -> service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-13", TENANT))
+        assertThatThrownBy(() -> service.workerPieceworkLedger(LEDGER_WORKER, LEDGER_NAME, "2026-13", null, TENANT))
                 .hasMessageContaining("period");
-        assertThatThrownBy(() -> service.workerPieceworkLedger("  ", LEDGER_NAME, "2026-10", TENANT))
+        assertThatThrownBy(() -> service.workerPieceworkLedger("  ", LEDGER_NAME, "2026-10", null, TENANT))
                 .hasMessageContaining("worker_id");
     }
 
@@ -1339,6 +1444,74 @@ class ProductionServiceTest {
         service.getOperations(ORDER_ID, TENANT);
 
         verify(workLogMapper, times(1)).selectList(any());
+    }
+
+    @Test
+    @DisplayName("报工时间（issue #10271）：每道工序带最近一次 normal 报工时间；返工 / 报废不计；无报工 null（键恒在）")
+    void operationsCarryLatestReportedAt() {
+        twoOperations();
+        when(workLogMapper.selectList(any())).thenReturn(List.of(
+                workLog("op-1", "张三", "normal", "2026-09-18T09:00:00+08:00"),
+                workLog("op-1", "李四", "normal", "2026-09-18T09:30:00+08:00"),
+                workLog("op-1", "王五", "rework", "2026-09-18T10:00:00+08:00")));
+
+        Map<String, Object> result = service.getOperations(ORDER_ID, TENANT);
+
+        assertThat(operationViewOf(result, "op-1"))
+                .as("最近一次正常报工（不是首次，也不含返工）")
+                .containsEntry("reported_at", "2026-09-18T09:30:00+08:00");
+        assertThat(operationViewOf(result, "op-2"))
+                .as("无报工 ⇒ reported_at 恒在且为 null")
+                .containsEntry("reported_at", null);
+    }
+
+    @Test
+    @DisplayName("报工时间排序（issue #10271）：同部位工序按 reported_at 升序，未报工按原序排最后，同时间保持原序")
+    void operationsSortedByReportedAtWithUnreportedLast() {
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of(
+                op("op-a", "精裁-布", "10.00", false, "pending", "0.00", "1.00", "1.00"),
+                op("op-b", "定型-布", "10.00", false, "pending", "0.00", "1.00", "1.00"),
+                op("op-c", "复烫-布", "10.00", false, "pending", "0.00", "1.00", "1.00"),
+                op("op-d", "外帘打卷-布", "10.00", false, "pending", "0.00", "1.00", "1.00")));
+        when(workLogMapper.selectList(any())).thenReturn(List.of(
+                workLog("op-b", "张三", "normal", "2026-09-18T10:00:00+08:00"),
+                workLog("op-c", "李四", "normal", "2026-09-18T09:00:00+08:00")));
+
+        Map<String, Object> result = service.getOperations(ORDER_ID, TENANT);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> positions = (List<Map<String, Object>>) result.get("positions");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> ops = (List<Map<String, Object>>) positions.get(0).get("operations");
+        assertThat(ops).extracting(o -> o.get("id"))
+                .as("09:00 的 op-c → 10:00 的 op-b → 未报工的按原序（op-a / op-d）排最后")
+                .containsExactly("op-c", "op-b", "op-a", "op-d");
+    }
+
+    @Test
+    @DisplayName("报工时间排序（issue #10271）：部位之间按各自最早报工时间升序，无报工部位按原序排最后")
+    void positionsSortedByEarliestReportedAtWithUnreportedLast() {
+        ProcessingPositionOperation clothA = opWithPositionKind("op-a", "精裁-布", "布帘");
+        clothA.setOrderItemId("item-1");
+        ProcessingPositionOperation clothB = opWithPositionKind("op-b", "定型-布", "布帘");
+        clothB.setOrderItemId("item-1");
+        ProcessingPositionOperation gauze = opWithPositionKind("op-g", "精裁-纱", "纱帘");
+        gauze.setOrderItemId("item-2");
+        ProcessingPositionOperation head = opWithPositionKind("op-h", "外帘打卷-布", "帘头");
+        head.setOrderItemId("item-3");
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of(clothA, clothB, gauze, head));
+        when(workLogMapper.selectList(any())).thenReturn(List.of(
+                workLog("op-b", "张三", "normal", "2026-09-18T10:00:00+08:00"),
+                workLog("op-a", "李四", "normal", "2026-09-18T09:00:00+08:00"),
+                workLog("op-g", "王五", "normal", "2026-09-18T08:30:00+08:00")));
+
+        Map<String, Object> result = service.getOperations(ORDER_ID, TENANT);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> positions = (List<Map<String, Object>>) result.get("positions");
+        assertThat(positions).extracting(p -> p.get("order_item_id"))
+                .as("纱帘最早报工（08:30）→ 布帘（最早 09:00）→ 无报工帘头按原序最后")
+                .containsExactly("item-2", "item-1", "item-3");
     }
 
     // ══════════════════════════ §5 防呆（issue #4116 P0-3；② 越站已于 #4694 删除）══════════════════════════

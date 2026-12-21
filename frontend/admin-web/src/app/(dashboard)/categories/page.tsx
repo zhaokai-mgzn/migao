@@ -105,9 +105,10 @@ export default function CategoriesPage() {
   }
 
   return (
-    <div className="p-6 space-y-4">
+    <div data-testid="categories-page" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
       {/* Header */}
       <PageHeader
+        className="shrink-0"
         title="分类管理"
         subtitle="管理商品分类：新增、编辑、删除和排序"
         actions={
@@ -119,7 +120,7 @@ export default function CategoriesPage() {
       />
 
       {/* Category list — 全宽，扁平结构 */}
-      <PageCard>
+      <PageCard className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {/* 🔴 issue #8200 · P1-06：读失败的**常驻**出口（`role="alert"` + 真重发）。
             与下方空态**互斥**：失败时「还没有商品分类」一句都不渲染。 */}
         {categoriesLoadFailed && (
@@ -147,13 +148,15 @@ export default function CategoriesPage() {
             />
           )
         ) : (
-          <CategoryTree
-            categories={categories}
-            onEdit={handleEdit}
-            onDelete={setDeleteTarget}
-            onMoveUp={handleMoveUp}
-            onMoveDown={handleMoveDown}
-          />
+          <div data-testid="categories-scroll" className="min-h-0 flex-1 overflow-auto">
+            <CategoryTree
+              categories={categories}
+              onEdit={handleEdit}
+              onDelete={setDeleteTarget}
+              onMoveUp={handleMoveUp}
+              onMoveDown={handleMoveDown}
+            />
+          </div>
         )}
       </PageCard>
 

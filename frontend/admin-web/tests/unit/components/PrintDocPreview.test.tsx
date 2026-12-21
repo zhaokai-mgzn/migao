@@ -4,8 +4,15 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
 
+const captureMocks = vi.hoisted(() => ({
+  captureNodeToPngBlob: vi.fn(),
+  copyPngToClipboard: vi.fn(),
+  downloadPng: vi.fn(),
+}))
+vi.mock('@/lib/print-capture', () => captureMocks)
+
 import PrintDocPreview, { measureSheets } from '@/components/orders/PrintDocPreview'
-import { printBodyFontPt, printContentInsetMm, printPageBoxMm, printUsableBoxMm } from '@/lib/print-media'
+import { paperCaptureHeightPx, printBodyFontPt, printContentInsetMm, printPageBoxMm, printUsableBoxMm } from '@/lib/print-media'
 import { PRINT_TARGET_SPECS } from '@/lib/print-doc'
 
 /**
@@ -192,7 +199,7 @@ describe('联合打印面板（issue #7941：去重复 / 份·张分读 / 勾选
     const row = screen.getByTestId('print-preview-docs')
     // 四个勾选项都是这一行的直接子级（= 同一行的 chip）
     for (const doc of ['quotation', 'sales', 'processing', 'labels']) {
-      const chip = screen.getByTestId(`print-batch-doc-${doc}`)
+      const chip = screen.getByTestId(`print-batch-chip-${doc}`)
       expect(chip.parentElement).toBe(row)
     }
     expect(row.className).toContain('flex-wrap')
@@ -208,14 +215,14 @@ describe('联合打印面板（issue #7941：去重复 / 份·张分读 / 勾选
       expect(panel.contains(screen.getByTestId(id))).toBe(true)
     }
     // 勾选项**不在**面板里（它们在上一行，与标签同一行）
-    expect(panel.contains(screen.getByTestId('print-batch-doc-sales'))).toBe(false)
+    expect(panel.contains(screen.getByTestId('print-batch-chip-sales'))).toBe(false)
   })
 
   it('⓪c 勾选 chip **保留序号数字**（用户 2026-10-27「数字仍然展示」）', () => {
     renderPanel(fakeBatch())
     const docs = ['quotation', 'sales', 'processing', 'labels']
     docs.forEach((doc, i) => {
-      const chip = screen.getByTestId(`print-batch-doc-${doc}`)
+      const chip = screen.getByTestId(`print-batch-chip-${doc}`)
       const text = chip.textContent ?? ''
       // 序号 = 真实出纸顺序，弱化成行内小字（仍可读、仍上屏）
       expect(text.trim().startsWith(String(i + 1))).toBe(true)
@@ -233,8 +240,8 @@ describe('联合打印面板（issue #7941：去重复 / 份·张分读 / 勾选
 
   it('② 行右侧只留**张数**（水洗唛 4 张 / 单据 1 张），数字等宽', () => {
     renderPanel(fakeBatch())
-    expect(screen.getByTestId('print-batch-doc-labels')).toHaveTextContent('4 张')
-    expect(screen.getByTestId('print-batch-doc-sales')).toHaveTextContent('1 张')
+    expect(screen.getByTestId('print-batch-chip-labels')).toHaveTextContent('4 张')
+    expect(screen.getByTestId('print-batch-chip-sales')).toHaveTextContent('1 张')
   })
 
   it('③ 面板给出「已选 N 份 · M 张纸」汇总读数，主按钮只说动作（不再把份数写成「张」）', () => {
@@ -262,8 +269,8 @@ describe('联合打印面板（issue #7941：去重复 / 份·张分读 / 勾选
 
   it('⑤ 当前正在预览的那一份带「当前」徽标（勾选态与预览态是两件事）', () => {
     renderPanel(fakeBatch(), 'sales')
-    expect(screen.getByTestId('print-batch-doc-sales')).toHaveTextContent('当前')
-    expect(screen.getByTestId('print-batch-doc-quotation')).not.toHaveTextContent('当前')
+    expect(screen.getByTestId('print-batch-chip-sales')).toHaveTextContent('当前')
+    expect(screen.getByTestId('print-batch-chip-quotation')).not.toHaveTextContent('当前')
   })
 
   it('⑥ 说明文案收敛为一句（17 字以内、无分号）', () => {
@@ -496,6 +503,31 @@ describe('纸面自检层 PrintDocPreview（issue #5914）', () => {
     )
     expect(screen.getByTestId('print-preview-hint')).toHaveTextContent('生成 PDF 并在新标签页打开')
     expect(screen.getByTestId('print-preview-print')).toHaveTextContent('打印')
+  })
+
+  it('⑤b 复制截图只截到正文高度（issue #10169：不把 A4 纸型 minHeight 的底部留白截进去）', async () => {
+    captureMocks.captureNodeToPngBlob.mockReset()
+    captureMocks.copyPngToClipboard.mockReset()
+    captureMocks.captureNodeToPngBlob.mockResolvedValue({
+      blob: new Blob(['x'], { type: 'image/png' }),
+      skippedImages: 0,
+    })
+    captureMocks.copyPngToClipboard.mockResolvedValue(false)
+    captureMocks.downloadPng.mockImplementation(() => undefined)
+
+    render(
+      <PrintDocPreview target="quotation" title="报价单" media="a4" onPrint={() => {}} onClose={() => {}}>
+        <div>正文</div>
+      </PrintDocPreview>
+    )
+    const content = document.querySelector('.print-preview-doc') as HTMLElement
+    Object.defineProperty(content, 'offsetHeight', { value: 400, configurable: true })
+    fireEvent.click(screen.getByTestId('print-preview-capture'))
+
+    await waitFor(() => expect(captureMocks.captureNodeToPngBlob).toHaveBeenCalled())
+    const [, options] = captureMocks.captureNodeToPngBlob.mock.calls[0]
+    expect(paperCaptureHeightPx(400, 12)).toBe(Math.ceil(400 + 24 * (96 / 25.4)))
+    expect(options).toEqual({ heightPx: Math.ceil(400 + 24 * (96 / 25.4)) })
   })
 
   it('⑥ 单据级附加动作槽 `actions`（issue #7288）：渲在页脚**同一动作行**、「复制截图」**之前**；不传 ⇒ 槽位不渲染', () => {

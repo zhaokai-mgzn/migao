@@ -43,8 +43,9 @@ interface DraftLine {
   stock: number
   /**
    * 卷数（可选；issue #7644 / #7709）—— 与「卷长(米/卷)」一起构成**按卷录入**：
-   * 两者齐备 ⇒ 数量格只读，格下显示「卷数 × 卷长 = 米数」的换算供核对；
-   * 留空 ⇒ 回到「数量（米）」手填（散剪 / 尾料按米买走这条路）。
+   * 两者齐备 ⇒ 入库米数格只读，格下显示「卷数 × 卷长 = 米数」的换算供核对；
+   * 只填卷长（卷数留空）⇒ 按 1 卷自动带出入库米数（issue #10171）；
+   * 卷数留空仍可手填入库米数（散剪 / 尾料按米买走这条路）。
    *
    * 🔴 **本页不再负责乘**（issue #7709）：换算的唯一权威是服务端（`InboundOrderService.metersOfRolls`）——
    * 提交时把卷数原样带上（`rollCount`），由服务端算出 `inbound_order_items.quantity`（恒为米）。
@@ -88,19 +89,22 @@ function warehouseOptionLabel(w: Warehouse): string {
 }
 
 /**
- * 卷数 × 卷长 ⇒ 入库米数**预览**（商家端「按卷录入」的显示，issue #7709）。
+ * 卷数 × 卷长 ⇒ 入库米数**预览**（商家端「按卷录入」的显示，issue #7709 / #10171）。
  *
  * 🔴 它**只用于上屏核对**：真正的换算在服务端（`InboundOrderService.metersOfRolls`），
  * 提交时随行带的是 `rollCount` + `rollLengthM`，服务端据此算 `inbound_order_items.quantity`。
  * 改前这里是**权威换算**（#7646），客户端不乘就少记 70 倍
  * （实测 RK-20261024-0001：1 卷 × 70 米 ⇒ 库存 1 米，下单报「仅剩 1.0 米」）。
  *
+ * 卷数留空时按 **1 卷**理解（issue #10171 用户要求：输入每卷米数就自动填入库米数）——
+ * 这只影响上屏预览与按米提交的 `quantity`；`rollCount` 仍为 null，服务端按按米录入处理。
+ *
  * 不静默取整：`1 卷 × 67.25 米 = 67.25` 原样返回，交给 `checkStockQuantity` 显式拒绝
  * （0.1 米粒度）；只把浮点尾差（`3 × 0.1 = 0.30000000000000004`）按 2 位归一。
  */
 function metersFromRolls(rollCount: string, rollLengthM: string): string | null {
-  if (rollCount.trim() === '' || rollLengthM.trim() === '') return null
-  const count = Number(rollCount)
+  if (rollLengthM.trim() === '') return null
+  const count = rollCount.trim() === '' ? 1 : Number(rollCount)
   const len = Number(rollLengthM)
   if (!Number.isFinite(count) || !Number.isFinite(len) || count <= 0 || len <= 0) return null
   return String(Number((count * len).toFixed(2)))
@@ -209,11 +213,15 @@ export default function NewInboundOrderPage() {
       prev.map((l) => {
         if (l.skuId !== skuId) return l
         const next = { ...l, ...patch }
-        // 卷数/卷长任一变化 ⇒ 数量（米）由换算决定；卷数被清空 ⇒ 回到按米手填（issue #7644）
-        if (patch.rollCount !== undefined || patch.rollLengthM !== undefined) {
-          if (next.rollCount.trim() !== '') {
-            next.quantity = metersFromRolls(next.rollCount, next.rollLengthM) ?? ''
-          }
+        // 每卷米数变化 ⇒ 自动带出入库米数（卷数留空按 1 卷理解，issue #10171）；
+        // 卷数变化且非空 ⇒ 卷数 × 卷长；卷数被清空 ⇒ 回到按米手填（issue #7644）
+        if (patch.rollLengthM !== undefined) {
+          const computed = metersFromRolls(next.rollCount, next.rollLengthM)
+          // 卷数已填：沿用「换算不出就清空」；卷数留空：只在能按 1 卷算出时自动填，
+          // 避免卷长 0 / 被清空时把默认或手填的入库米数清掉（issue #10171）
+          if (next.rollCount.trim() !== '' || computed !== null) next.quantity = computed ?? ''
+        } else if (patch.rollCount !== undefined && next.rollCount.trim() !== '') {
+          next.quantity = metersFromRolls(next.rollCount, next.rollLengthM) ?? ''
         }
         return next
       }),
@@ -248,7 +256,7 @@ export default function NewInboundOrderPage() {
         const count = Number(l.rollCount)
         if (!Number.isInteger(count) || count <= 0) {
           toast.error(
-            `「${l.label}」的卷数必须是正整数（散剪 / 尾料按米入库：卷数留空，数量（米）直接填）`,
+            `「${l.label}」的卷数必须是正整数（散剪 / 尾料按米入库：卷数留空，入库米数（米）直接填）`,
           )
           return
         }
@@ -317,9 +325,9 @@ export default function NewInboundOrderPage() {
   }
 
   return (
-    <div className="p-6 max-w-[1280px] mx-auto pb-28">
+    <div className="flex w-full min-w-0 flex-1 flex-col gap-1.5 p-4 2xl:p-5">
       {/* 页头：返回 + 标题（版式同 /orders/new、/products/new） */}
-      <div className="mb-6 flex items-center gap-3">
+      <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={() => router.push('/inbound-orders')}
@@ -335,12 +343,16 @@ export default function NewInboundOrderPage() {
         />
       </div>
 
-      <div className="space-y-6">
+      {/* issue #10170：去掉 `max-w-[1280px]` 居中窄栏，宽屏把两栏铺开（≥xl）；短屏单列。 */}
+      <div
+        data-testid="inbound-new-layout"
+        className="grid flex-1 grid-cols-1 content-start items-start gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]"
+      >
         {/* ============= 单据信息 ============= */}
-        <PageCard padded={false}>
-          <div className="p-6">
+        <PageCard padded={false} className="min-w-0">
+          <div className="p-4">
             <SectionTitle icon={<FileText className="w-4 h-4" />} title="单据信息" />
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3 min-[1400px]:grid-cols-3">
               <Select
                 label="单据来源"
                 aria-label="单据来源"
@@ -399,7 +411,7 @@ export default function NewInboundOrderPage() {
             {/* 备注：**多行文本域**（issue #5912）—— 改前是单行 `Input`（备注天然是多行文本）。
                 类名与共享 `Input` 同族（同圆角 / 同 focus ring），并补 `htmlFor` + `id` 让 label
                 真关联到控件（`Input` 的 label 没有 htmlFor，是新写的这一处不必继承的缺口）。 */}
-            <div className="mt-4">
+            <div className="mt-2">
               <label
                 htmlFor="inbound-remark"
                 className="block text-sm font-medium text-neutral-700 mb-1.5"
@@ -415,7 +427,7 @@ export default function NewInboundOrderPage() {
                 className="w-full px-3 py-2 rounded-lg border border-neutral-300 bg-white text-sm leading-relaxed resize-none placeholder:text-neutral-400 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
               />
             </div>
-            <p className="mt-4 text-xs text-neutral-500 bg-neutral-50 border border-neutral-200 rounded-lg p-3 leading-relaxed">
+            <p className="mt-2 text-xs text-neutral-500 bg-neutral-50 border border-neutral-200 rounded-lg p-2.5 leading-relaxed">
               <strong>提交即入账</strong>：库存与成本当场写入；批次号由系统逐行自动生成
               （形如 <span className="font-mono">PC-20261001-0001</span>，一行 = 一个批次），
               提交后不可改：冲销须另开单据（不原地改历史）。
@@ -424,8 +436,8 @@ export default function NewInboundOrderPage() {
         </PageCard>
 
         {/* ============= 入库明细 ============= */}
-        <PageCard padded={false}>
-          <div className="p-6">
+        <PageCard padded={false} className="min-w-0">
+          <div className="p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <SectionTitle icon={<Package className="w-4 h-4" />} title="入库明细" />
               <span className="text-xs text-neutral-400">
@@ -435,10 +447,10 @@ export default function NewInboundOrderPage() {
 
             {/* 选品：公共件（issue #7567）—— 左「搜商品」/ 右「勾 SKU」，两栏各自滚动。
                 交互与读失败/空态的分离规则都收在 `SkuPicker` 里（采购单 / 价格本共用同一份）。 */}
-            <div className="mt-4">
+            <div className="mt-3">
               <SkuPicker
                 testIdPrefix="inbound"
-                title="选择入库 SKU（勾选即加入明细，一行 = 一个批次）"
+                title="勾选 SKU 加入明细"
                 selectedSkuIds={draftLines.map((l) => l.skuId)}
                 onToggle={toggleSku}
               />
@@ -446,14 +458,14 @@ export default function NewInboundOrderPage() {
 
             {/* 明细表 */}
             {draftLines.length > 0 ? (
-              <div className="mt-5 overflow-x-auto">
+              <div className="mt-3 overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="bg-neutral-50 text-neutral-600">
                     <tr>
                       <th className="text-left px-3 py-2 font-medium whitespace-nowrap">货号 / 颜色 / 门幅</th>
                       <th className="text-right px-3 py-2 font-medium w-24 whitespace-nowrap">卷数</th>
                       <th className="text-right px-3 py-2 font-medium w-32 whitespace-nowrap">卷长(米/卷)</th>
-                      <th className="text-right px-3 py-2 font-medium w-28 whitespace-nowrap">数量（米）*</th>
+                      <th className="text-right px-3 py-2 font-medium w-36 whitespace-nowrap">入库米数（米）*</th>
                       <th className="text-right px-3 py-2 font-medium w-32 whitespace-nowrap">单价(元)</th>
                       <th className="text-left px-3 py-2 font-medium w-36 whitespace-nowrap">缸号</th>
                       {form.source === 'opening' && (
@@ -468,7 +480,7 @@ export default function NewInboundOrderPage() {
                       <tr key={l.skuId} className="border-t border-neutral-100">
                         <td className="px-3 py-2 text-neutral-700">{l.label}</td>
                         <td className="px-3 py-2">
-                          {/* 卷数（issue #7644）：填了它 + 卷长 ⇒ 数量（米）自动换算并只读 */}
+                          {/* 卷数（issue #7644）：填了它 + 卷长 ⇒ 入库米数自动换算并只读 */}
                           <Input
                             type="text"
                             inputMode="numeric"
@@ -494,7 +506,7 @@ export default function NewInboundOrderPage() {
                           <Input
                             type="text"
                             inputMode="decimal"
-                            aria-label={`${l.label} 数量（米）`}
+                            aria-label={`${l.label} 入库米数（米）`}
                             value={l.quantity}
                             readOnly={l.rollCount.trim() !== ''}
                             onChange={(e) => patchLine(l.skuId, { quantity: e.target.value })}
@@ -561,14 +573,15 @@ export default function NewInboundOrderPage() {
                 <p className="text-xs text-neutral-400 mt-2 leading-relaxed">
                   <strong className="text-neutral-500">按卷采购</strong>：填「卷数 + 卷长」⇒
                   <span className="font-mono">卷数 × 每卷米数</span> 就是入库米数（格下那行是算好的米数，
-                  过账后库存按这个数增加）；<strong className="text-neutral-500">散剪 / 尾料按米买</strong>：
-                  卷数留空，数量（米）直接填。数量按 0.1 米粒度、大于 0（0.5 米的尾料能登记；0 与 2.755 会被拒绝；
-                  超 1 位小数不会四舍五入）；单价留空 = 只加数量、不算成本（均价保持原值）；
+                  过账后库存按这个数增加）；只填卷长、卷数留空 ⇒ 按 1 卷自动带出入库米数，也可直接改；
+                  <strong className="text-neutral-500">散剪 / 尾料按米买</strong>：
+                  卷数留空，入库米数（米）直接填。入库米数按 0.1 米粒度、大于 0（0.5 米的尾料能登记；
+                  0 与 2.755 会被拒绝；超 1 位小数不会四舍五入）；单价留空 = 只加数量、不算成本（均价保持原值）；
                   缸号与旧系统批次号都是外部事实，与系统生成的批次号是三件不同的事。
                 </p>
               </div>
             ) : (
-              <p className="mt-5 text-sm text-neutral-400 text-center py-6 border border-dashed border-neutral-200 rounded-lg">
+              <p className="mt-3 text-sm text-neutral-400 text-center py-4 border border-dashed border-neutral-200 rounded-lg">
                 还没有明细：左侧搜商品 → 勾选 SKU 即加入（一行 = 一个批次）
               </p>
             )}
@@ -579,7 +592,7 @@ export default function NewInboundOrderPage() {
       {/* 底部吸底汇总条（同 /orders/new 的 fee-summary-bar：常态只占一行） */}
       <div
         data-testid="inbound-create-summary-bar"
-        className="sticky bottom-0 z-20 mt-6 rounded-xl border border-neutral-200 bg-white/95 px-4 py-3 backdrop-blur shadow-[0_-2px_12px_rgba(0,0,0,0.05)]"
+        className="sticky bottom-0 z-20 shrink-0 rounded-xl border border-neutral-200 bg-white/95 px-4 py-1.5 backdrop-blur shadow-[0_-2px_12px_rgba(0,0,0,0.05)]"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-baseline gap-2">

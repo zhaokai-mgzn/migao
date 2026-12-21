@@ -277,9 +277,10 @@ export default function InboundOrdersPage() {
   )
 
   return (
-    <div className="p-6 space-y-4">
+    <div data-testid="inbound-orders-page" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
       {/* 页头 */}
       <PageHeader
+        className="shrink-0"
         title={
           <span className="flex items-center gap-2">
             <PackageOpen className="w-5 h-5 text-primary-600" />
@@ -320,7 +321,7 @@ export default function InboundOrdersPage() {
 
       {/* 视图切换（issue #7794）：原料仓入库 = biz_category=fabric（默认）/ 成品仓入库 = finished。
           药丸形态与出库单页 `outbound-tab-*` 同族（不引入新的 UI 原语）。 */}
-      <div className="flex gap-2" role="tablist" aria-label="入库单视图">
+      <div data-testid="inbound-tabs" className="flex shrink-0 gap-2" role="tablist" aria-label="入库单视图">
         {(
           [
             ['fabric', '原料仓入库'],
@@ -355,7 +356,7 @@ export default function InboundOrdersPage() {
       </div>
 
       {/* 筛选 */}
-      <PageCard className="flex items-center gap-3">
+      <PageCard testId="inbound-filter-card" className="flex shrink-0 items-center gap-3">
         <Input
           // 成品单没有供应商 / 送货单号（这两列对其恒空）⇒ 占位提示随视图变，别让商家去搜一个不存在的字段
           placeholder={view === 'finished' ? '入库单号' : '入库单号 / 供应商 / 送货单号'}
@@ -403,7 +404,7 @@ export default function InboundOrdersPage() {
       </PageCard>
 
       {/* 列表 */}
-      <PageCard padded={false} className="overflow-hidden">
+      <PageCard padded={false} className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {/* issue #6398：`w-full` 会把列压到 CJK min-content（一个汉字）⇒ 必须给横向逃逸口 +
             `whitespace-nowrap`（否则表头折行、状态药丸竖排）。同省料看板 / 工艺路线的既有范式。 */}
         {/* issue #8048：加载态 = 通用表格骨架（#8036 口径：页面级三元），列数随视图（原料 9 / 成品 7）；
@@ -413,38 +414,38 @@ export default function InboundOrdersPage() {
         {loading && rows.length === 0 ? (
           <TableSkeleton rows={8} columns={view === 'fabric' ? 9 : 7} />
         ) : (
-        <div className="overflow-x-auto">
+        <div data-testid="inbound-table-scroll" className="min-h-0 flex-1 overflow-auto">
         <table className="w-full text-sm">
           <thead className="bg-neutral-50 text-neutral-600">
             <tr>
-              <th className="text-left px-3 py-2.5 font-medium whitespace-nowrap">入库单号</th>
-              <th className="text-left px-3 py-2.5 font-medium whitespace-nowrap">入库日期</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-3 py-2.5 font-medium whitespace-nowrap">入库单号</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-3 py-2.5 font-medium whitespace-nowrap">入库日期</th>
               {/* 列随视图变（issue #7794）：成品单的 供应商 / 批次号 / 金额 恒空
                   （成品不建批次、没有成本口径）⇒ 成品视图不渲染这几列（§31 P2 信息不重复）。
                   原料仓视图的列**一字不动**（零回归）。 */}
               {view === 'fabric' && (
-                <th className="text-left px-3 py-2.5 font-medium whitespace-nowrap">供应商</th>
+                <th className="sticky top-0 z-10 bg-neutral-50 text-left px-3 py-2.5 font-medium whitespace-nowrap">供应商</th>
               )}
-              <th className="text-left px-3 py-2.5 font-medium whitespace-nowrap">仓库</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-3 py-2.5 font-medium whitespace-nowrap">仓库</th>
               {view === 'fabric' ? (
-                <th className="text-right px-3 py-2.5 font-medium whitespace-nowrap">行数 / 总数量</th>
+                <th className="sticky top-0 z-10 bg-neutral-50 text-right px-3 py-2.5 font-medium whitespace-nowrap">行数 / 总数量</th>
               ) : (
                 <>
-                  <th className="text-right px-3 py-2.5 font-medium whitespace-nowrap">明细行数</th>
-                  <th className="text-right px-3 py-2.5 font-medium whitespace-nowrap">套数合计</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-3 py-2.5 font-medium whitespace-nowrap">明细行数</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-3 py-2.5 font-medium whitespace-nowrap">套数合计</th>
                 </>
               )}
               {view === 'fabric' && (
                 <>
-                  <th className="text-left px-3 py-2.5 font-medium whitespace-nowrap">批次号</th>
-                  <th className="text-right px-3 py-2.5 font-medium whitespace-nowrap">金额</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-left px-3 py-2.5 font-medium whitespace-nowrap">批次号</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 text-right px-3 py-2.5 font-medium whitespace-nowrap">金额</th>
                 </>
               )}
-              <th className="text-left px-3 py-2.5 font-medium whitespace-nowrap">状态</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 text-left px-3 py-2.5 font-medium whitespace-nowrap">状态</th>
               {/* 操作（issue #6717）：右缘冻结 —— 改前 1280×800 实测本列表头 left = 1317
                   （容器右缘 1280）⇒ 出屏，「详情」按钮够不到。`bg-neutral-50` 与 `thead` 同色
                   （不透明，横向滚过的内容不会穿透）；数据格用 `bg-inherit` 随 `<tr>` 的 hover 变色。 */}
-              <th className="sticky right-0 z-20 border-l border-neutral-200 bg-neutral-50 text-right px-3 py-2.5 font-medium whitespace-nowrap">操作</th>
+              <th className="sticky top-0 right-0 z-30 border-l border-neutral-200 bg-neutral-50 text-right px-3 py-2.5 font-medium whitespace-nowrap">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -504,7 +505,7 @@ export default function InboundOrdersPage() {
                     而本表行底色含**半透明** hover（`hover:bg-neutral-50/60`）⇒ 横滚时下层列内容穿透。
                     修法 = 用「行底色叠在卡片白底上」的**等效不透明色**：`#faf7f2`（实测同值）
                     ⇒ alpha=1，且与行底色在同一像素上等色（观感不变）。 */}
-                <td className="sticky right-0 z-10 border-l border-neutral-100 bg-[#faf7f2] px-3 py-2.5 text-right whitespace-nowrap">
+                <td data-testid={`inbound-action-${row.id}`} className="sticky right-0 z-10 border-l border-neutral-100 bg-[#faf7f2] px-3 py-2.5 text-right whitespace-nowrap">
                   <Button variant="ghost" size="sm" onClick={() => void openDetail(row.id)}>
                     详情
                   </Button>

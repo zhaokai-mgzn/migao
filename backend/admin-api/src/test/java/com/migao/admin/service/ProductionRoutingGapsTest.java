@@ -194,12 +194,16 @@ class ProductionRoutingGapsTest {
     @Test
     @DisplayName("判据3 note 建议不得有害：由规则消费的工序**绝不**再出现「加进某条路线」")
     void ruleConsumedOperationNeverGetsTheAddToRouteAdvice() {
-        // 规则消费 + **不可达**（insert 立边 限部位 布料，而立边只有布帘变体）—— 这一格
-        // 正是「照旧建议加进路线」最危险的地方：加的是条件工序，代价是每张单都出。
+        // 规则消费 + **不可达**（insert 立边 限部位 帘头，而唯一活跃路线只覆盖 布料，
+        // 且 立边 只有布帘变体）—— 这一格正是「照旧建议加进路线」最危险的地方：
+        // 加的是条件工序，代价是每张单都出。
+        // 注（issue #10251）：执行名改兼容解析后，仅「某部位没有旧变体」不再是不可达
+        // （有同逻辑代表库行即可实例化）⇒ 这里改用**规则的部位限定不被任何活跃路线覆盖**
+        // 构造「规则消费但任何单都取不到」的不可达形态。
         when(productionRouteTemplateMapper.selectList(any())).thenReturn(List.of(
                 template("rt-v79-20", "布料工序路线", false, List.of("布料"), List.of("裁剪", "打包"))));
         when(productionRouteRuleMapper.selectList(any())).thenReturn(List.of(
-                rule("rr-01", "加立边", "布料", "insert", "立边", 240)));
+                rule("rr-01", "加立边", "帘头", "insert", "立边", 240)));
         when(productionOperationMapper.selectList(any())).thenReturn(List.of(op("op-01", "立边-布", 1)));
         when(productionRouteSignalMapper.selectList(any())).thenReturn(List.of());
 

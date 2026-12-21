@@ -198,6 +198,20 @@ export function printNamedPageRule(name: string, media: PrintMediaId): string {
 }
 
 /** 正文基准字号（pt）：介质决定版面预算，单据只读它、不自己定字号 */
+const PX_PER_MM = 96 / 25.4
+
+/**
+ * 「复制截图」的截取高度（issue #10169）：**正文实际高度 + 纸框上下内边距**。
+ *
+ * 纸框的 `minHeight` 是纸型整幅高度（A4 = 297mm）；报价单只占上半页时，整张纸截出来
+ * 底部是大片空白（用户 2026-12-19 报障）。复制截图是给人看的图片（不是上纸），
+ * 只截到正文 + 正常页边距即可。`contentHeightPx <= 0`（没量到）⇒ 0，调用方退回整框高度。
+ */
+export function paperCaptureHeightPx(contentHeightPx: number, insetYMm: number): number {
+  if (!(contentHeightPx > 0)) return 0
+  return Math.ceil(contentHeightPx + insetYMm * 2 * PX_PER_MM)
+}
+
 export function printBodyFontPt(media: PrintMediaId): number {
   return printMediaSpec(media).minFontPt
 }

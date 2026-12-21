@@ -217,14 +217,15 @@ export default function ApprovalsPage() {
   }
 
   return (
-    <div className="p-6">
+    <div data-testid="approvals-page" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
       <PageHeader
+        className="shrink-0"
         title="审批中心"
         subtitle="改价、超授信、退款、采购超量、盘点差异都在这裁决；通过后业务用一次就失效，不会重复放行。"
       />
 
-      <PageCard className="mt-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <PageCard className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-neutral-600" data-testid="approvals-counts">
             待审 {counts.pending} 条 · 已通过 {counts.approved} 条 · 已驳回 {counts.rejected} 条 · 已撤回{' '}
             {counts.withdrawn} 条
@@ -298,18 +299,18 @@ export default function ApprovalsPage() {
             }
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div data-testid="approvals-table-scroll" className="min-h-0 flex-1 overflow-auto">
             <table className="w-full text-sm" data-testid="approvals-table">
               <thead>
                 <tr className="text-left text-xs text-neutral-500 border-b border-neutral-200">
-                  <th className="py-2 pr-4 whitespace-nowrap">类型</th>
-                  <th className="py-2 pr-4 whitespace-nowrap">对象</th>
-                  <th className="py-2 pr-4 whitespace-nowrap">金额</th>
-                  <th className="py-2 pr-4 whitespace-nowrap">申请人</th>
-                  <th className="py-2 pr-4 whitespace-nowrap">申请时间</th>
-                  <th className="py-2 pr-4 whitespace-nowrap">状态</th>
-                  <th className="py-2 pr-4 whitespace-nowrap">裁决</th>
-                  <th className="py-2 pl-2 pr-3 text-right whitespace-nowrap sticky right-0 bg-white">操作</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 pr-4 whitespace-nowrap">类型</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 pr-4 whitespace-nowrap">对象</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 pr-4 whitespace-nowrap">金额</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 pr-4 whitespace-nowrap">申请人</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 pr-4 whitespace-nowrap">申请时间</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 pr-4 whitespace-nowrap">状态</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 py-2 pr-4 whitespace-nowrap">裁决</th>
+                  <th className="sticky top-0 right-0 z-30 border-l border-neutral-200 bg-neutral-50 py-2 pl-2 pr-3 text-right whitespace-nowrap">操作</th>
                 </tr>
               </thead>
               <tbody>

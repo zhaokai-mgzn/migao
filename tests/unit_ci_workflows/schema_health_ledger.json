@@ -11,6 +11,16 @@
       "columns": 32,
       "why": "一行要同时承载「卖的是什么（商品+工艺规格）/ 怎么卖（售卖方式、整卷分配）/ 定价依据（V180：sku_id/sku_code/price_source/price_client_unit_price）」三类事实 —— 见 docs/wiki/Domain-Modeling.md §二",
       "plan": "定价依据 → 拆到 order_item_pricing_events（与改价审批 P1-2 同批）；工艺规格 → 版本化 JSONB（issue #7359 承接，未排期）"
+    },
+    "processing_orders": {
+      "columns": 32,
+      "why": "订单作废联动（V250，issue #10182）：加工单需要与订单/报工共用同一组作废三列（voided_at / voided_by / void_reason），同时保留既有 cancelled_at / cancelled_reason 取消失败语义；三列均为幂等追加",
+      "plan": "作废元数据 → 独立 order_void_marks（order_id 主键）或统一复用 cancelled_* 字段（issue #10182 承接，未排期）"
+    },
+    "orders": {
+      "columns": 32,
+      "why": "订单收款方式（V254，issue #10357）：orders 加 payment_method / payment_method_remark 两列（复用财务支付方式词表 + 银行/其他备注）—— 同宽超预算，按台账具名例外登记",
+      "plan": "收款方式 → 独立 order_payment_methods（order_id 主键）或并入财务流水支付方式（issue #10357 承接，未排期）"
     }
   },
   "orphan_columns": [],
