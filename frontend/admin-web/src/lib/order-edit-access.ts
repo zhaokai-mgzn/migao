@@ -20,16 +20,28 @@ const EDITABLE_WITH_INITIAL_WORK_ORDER = new Set([
   'packed',
 ])
 
+/** 活跃作业单状态（与后端 `selectActiveByOrderId` 的活跃集同口径；cancelled 不算活跃） */
+const ACTIVE_WORK_ORDER_STATUSES = new Set([
+  'generated',
+  'issued',
+  'in_processing',
+  'completed',
+  'outbound_completed',
+])
+
 export function canEditOrderContent(
   order: Pick<Order, 'status' | 'voidedAt'> | null | undefined,
   processingOrder: Pick<ProcessingOrder, 'status'> | null | undefined,
 ): boolean {
   if (!order || order.voidedAt) return false
   const status = String(order.status ?? '').toLowerCase()
+  const activeWorkOrder =
+    processingOrder && ACTIVE_WORK_ORDER_STATUSES.has(processingOrder.status)
+      ? processingOrder.status
+      : null
   if (PENDING.has(status)) {
-    return !processingOrder || processingOrder.status === 'generated'
+    // 已取消的加工单不算活跃 ⇒ 待付款单无活跃作业单时可改（既有口径）
+    return activeWorkOrder === null || activeWorkOrder === 'generated'
   }
-  return (
-    processingOrder?.status === 'generated' && EDITABLE_WITH_INITIAL_WORK_ORDER.has(status)
-  )
+  return activeWorkOrder === 'generated' && EDITABLE_WITH_INITIAL_WORK_ORDER.has(status)
 }
