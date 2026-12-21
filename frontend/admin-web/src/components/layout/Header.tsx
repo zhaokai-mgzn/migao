@@ -206,7 +206,7 @@ export default function Header({ title, breadcrumbs, onOpenMobileNav }: HeaderPr
   return (
     <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-neutral-200/80 bg-white/85 px-6 backdrop-blur-sm">
       {/* 左侧：面包屑 / 页面标题 */}
-      <div className="flex items-center">
+      <div className="flex min-w-0 items-center">
         {/* 移动端抽屉开关（issue #5271）：小屏下侧边栏是浮层（默认藏在屏外），需要一个入口。
             ⚠️ 用 <button> 而不是 <nav> —— 本页首个 <nav> 必须仍是面包屑容器
             （menu-breadcrumb-coverage.test.tsx 靠 container.querySelector('nav') 取面包屑）。 */}
@@ -222,13 +222,17 @@ export default function Header({ title, breadcrumbs, onOpenMobileNav }: HeaderPr
           </button>
         )}
         {resolvedBreadcrumbs ? (
-          <nav className="flex items-center text-sm">
+          <nav className="flex min-w-0 items-center text-sm">
             {resolvedBreadcrumbs.map((crumb, index) => {
               const isLast = index === resolvedBreadcrumbs.length - 1
               return (
-                <div key={`${crumb.label}-${index}`} className="flex items-center">
+                // 窄屏只保留当前页末项，避免多级面包屑一字一行把顶栏撑破（390 验收 UI-03）。
+                <div
+                  key={`${crumb.label}-${index}`}
+                  className={cn('flex min-w-0 items-center', !isLast && 'hidden sm:flex')}
+                >
                   {index > 0 && (
-                    <span className="mx-2 text-neutral-300">/</span>
+                    <span className="mx-2 hidden text-neutral-300 sm:inline">/</span>
                   )}
                   {crumb.href && !isLast ? (
                     <a
@@ -241,7 +245,7 @@ export default function Header({ title, breadcrumbs, onOpenMobileNav }: HeaderPr
                     <span
                       className={cn(
                         isLast
-                          ? 'font-medium text-neutral-900'
+                          ? 'truncate font-medium text-neutral-900'
                           : 'text-neutral-500'
                       )}
                     >
@@ -258,7 +262,7 @@ export default function Header({ title, breadcrumbs, onOpenMobileNav }: HeaderPr
       </div>
 
       {/* 右侧：手机端入口 + 待审批 + 通知 + 用户信息 */}
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-3">
         {/* 手机端入口（issue #7198）：扫码是**跨设备交接的工具**（不是一条配置）⇒ 常驻面只占
             一个图标，点开才画码（§31 P1 常驻面克制；旧落位埋在设置页 3~4 步深处）。 */}
         <MobileEntryHeader />

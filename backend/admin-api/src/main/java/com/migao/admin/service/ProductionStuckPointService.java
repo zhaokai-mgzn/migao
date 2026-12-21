@@ -92,7 +92,8 @@ import java.util.Objects;
  * <p>⇒ 本片只落 <b>S3</b>（「<b>全局默认常量</b>（如 {@code T_wait = 4h}）…<b>可配</b>」，
  * §6.4 表格逐字），且按设计的建议<b>响应里带 {@code threshold_source}</b>：今天恒为
  * {@code "default"}（S3）—— S1 落码时才会出现 {@code "history"}。**口径可解释**：
- * 「这道活等了 X 小时，超过阈值 Y 小时（来源：default）」。</p>
+ * {@code evidence.threshold_source} 保留机器值；面向商家的提示用可读标签
+ * （「系统兜底默认值」/「历史中位数」），不把内部标识直接上屏。</p>
  *
  * <h2>与设计的偏离（照实登记）</h2>
  * <ul>

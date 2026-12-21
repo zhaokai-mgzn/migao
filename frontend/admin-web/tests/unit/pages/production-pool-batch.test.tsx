@@ -151,6 +151,22 @@ describe('批量派单 · 成批区（PR-081）', () => {
     expect(screen.getByTestId('pool-line-o5')).toHaveTextContent('未指定')
   })
 
+  it('390 成批区：组头在窄屏上下排列，按钮不被挤进文字列（UI-01）', async () => {
+    render(<ProductionPoolPage />)
+    await waitFor(() => expect(screen.getByTestId('pool-groups-header')).toBeInTheDocument())
+
+    const header = screen.getByTestId('pool-groups-header')
+    expect(header.className).toContain('flex-col')
+    expect(header.className).toContain('sm:flex-row')
+    const left = header.firstElementChild!
+    expect(left.className).toContain('min-w-0')
+    expect(left.className).toContain('flex-wrap')
+    const groupHeader = screen.getByTestId('pool-group-0').firstElementChild!
+    expect(groupHeader.className).toContain('flex-wrap')
+    // 加急 / 外发区的承接方行也必须允许换行（否则「还没有加工厂」入口把页面撑宽）
+    expect(screen.getByTestId('pool-consignee').firstElementChild!.className).toContain('flex-wrap')
+  })
+
   it('分料组标题渲染**展示名**（服务端 materialLabel；不含机器键的 `|` 与 UUID）+ 订单数 + 需求米数', async () => {
     render(<ProductionPoolPage />)
     await waitFor(() => expect(screen.getByTestId('pool-group-0')).toBeInTheDocument())

@@ -764,21 +764,21 @@ export default function OrderDetailPage() {
 
   return (
     <div className="p-6">
-      {/* 面包屑 */}
-      <div className="flex items-center gap-1.5 text-sm text-neutral-500 mb-3">
-        <button onClick={() => router.push('/')} className="hover:text-primary-600 transition-colors">
+      {/* 面包屑（窄屏允许按面包屑边界换行，但不把单段文字拆成一字一行） */}
+      <div className="mb-3 flex flex-wrap items-center gap-1.5 text-sm text-neutral-500">
+        <button onClick={() => router.push('/')} className="shrink-0 whitespace-nowrap hover:text-primary-600 transition-colors">
           首页
         </button>
-        <ChevronRight className="w-3.5 h-3.5" />
+        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
         {/* 组名随侧边栏 IA 改判（「交易管理」→「订单/商品」，2026-11-06）—— 页内面包屑必须
             与 Header 的 `ROUTE_BREADCRUMB_MAP`、与真实侧边栏组名一致，否则同屏出现两个组名 */}
-        <span>订单/商品</span>
-        <ChevronRight className="w-3.5 h-3.5" />
-        <button onClick={() => router.push('/orders')} className="hover:text-primary-600 transition-colors">
+        <span className="whitespace-nowrap">订单/商品</span>
+        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+        <button onClick={() => router.push('/orders')} className="shrink-0 whitespace-nowrap hover:text-primary-600 transition-colors">
           销售订单
         </button>
-        <ChevronRight className="w-3.5 h-3.5" />
-        <span className="text-neutral-900">订单详情</span>
+        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+        <span className="whitespace-nowrap text-neutral-900">订单详情</span>
       </div>
 
       {/* 页面标题统一走 PageHeader 原语（issue #7065 迁移；本页不再手写 h1）。
@@ -837,7 +837,7 @@ export default function OrderDetailPage() {
               2026-11-11 用户口径（issue #8897）：时间按「年月日 时分」单行展示、不换行。 */}
           <section data-testid="order-basic-info">
             <SubSectionTitle>基础信息</SubSectionTitle>
-            <div className="grid grid-cols-3 gap-y-4 gap-x-8 text-sm">
+            <div className="grid grid-cols-1 gap-y-4 gap-x-8 text-sm sm:grid-cols-2 lg:grid-cols-3">
               <InfoRow label="订单编号" value={order.orderNo} />
               {externalOrderNo && (
                 <InfoRow label="旧系统单号" value={externalOrderNo} />
@@ -896,15 +896,15 @@ export default function OrderDetailPage() {
                 </Button>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-y-4 gap-x-8 text-sm">
+            <div className="grid grid-cols-1 gap-y-4 gap-x-8 text-sm sm:grid-cols-2">
               <InfoRow label="收货人" value={order.customerName} />
               <InfoRow label="联系电话" value={order.customerPhone} />
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <InfoRow label="收货地址" value={order.customerAddress || '-'} />
               </div>
               {/* **安装小区**（issue #7856）：与收货地址**并列**（两个事实：货发窗帘店 / 帘子装进客户家）。
                   缺值 `-` —— 与相邻行同口径（这一片是「读得全」的信息面，不是纸面）。 */}
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <InfoRow label="安装小区" value={order.installCommunity || '-'} />
               </div>
               {/* 物流类型 / 物流公司（issue #7850）：下单页自 #5840 起把这两项当必填，服务端落在

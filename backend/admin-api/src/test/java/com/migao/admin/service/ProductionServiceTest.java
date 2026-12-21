@@ -790,6 +790,9 @@ class ProductionServiceTest {
         assertThat((BigDecimal) unpricedBlock.get("qty")).isEqualByComparingTo("5");
         assertThat((List<?>) unpricedBlock.get("operations")).hasSize(1);
         assertThat(unpricedBlock.get("hint")).isNotNull();
+        assertThat(String.valueOf(unpricedBlock.get("hint")))
+                .contains("未定价")
+                .doesNotContain("**");
     }
 
     @Test
