@@ -185,9 +185,18 @@ class ProductionTodoServiceTest {
                 .doesNotContain("上道");
         assertThat(String.valueOf(todo.get("reason")))
                 .contains("工序实例创建后已等待 6.0 小时")
-                .doesNotContain("上一道");
+                .contains("来源：系统兜底默认值")
+                .doesNotContain("上一道")
+                .doesNotContain("来源：default");
         // 可点即办：落到该订单（挂到对象上，不是死链）
         assertThat(todo.get("link")).isEqualTo("/pages/production/order-detail/index?orderId=" + ORDER_ID);
+    }
+
+    @Test
+    @DisplayName("阈值来源标签：机器值只留在 evidence，面向商家的 reason 用人话")
+    void thresholdSourceLabelsAreHumanReadable() {
+        assertThat(ProductionTodoService.thresholdSourceLabel("default")).isEqualTo("系统兜底默认值");
+        assertThat(ProductionTodoService.thresholdSourceLabel("history")).isEqualTo("历史中位数");
     }
 
     @Test

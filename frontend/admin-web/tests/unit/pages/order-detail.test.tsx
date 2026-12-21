@@ -306,6 +306,8 @@ describe('OrderDetailPage', () => {
       expect(screen.getByText('首页')).toBeInTheDocument()
       expect(screen.getByText('销售订单')).toBeInTheDocument()
     })
+    // UI-03：页内面包屑按面包屑边界换行，不把单段文字挤成一字一行
+    expect(screen.getByText('首页').parentElement?.className).toContain('flex-wrap')
   })
 
   it('should render basic info section', async () => {
@@ -314,6 +316,10 @@ describe('OrderDetailPage', () => {
       expect(screen.getByText('基础信息')).toBeInTheDocument()
       expect(screen.getByText('MG202606001')).toBeInTheDocument()
     })
+    // UI-03：基础信息三列网格在窄屏回到单列，避免时间列撑破页面
+    const basicGrid = screen.getByTestId('order-basic-info').querySelector('.grid')!
+    expect(basicGrid.className).toContain('grid-cols-1')
+    expect(basicGrid.className).toContain('lg:grid-cols-3')
   })
 
   it('should render customer info section', async () => {
@@ -322,6 +328,10 @@ describe('OrderDetailPage', () => {
       expect(screen.getByText('收货信息')).toBeInTheDocument()
       expect(screen.getByText('张三')).toBeInTheDocument()
     })
+    // UI-03：收货信息两列网格在窄屏回到单列
+    const receivingGrid = screen.getByTestId('order-receiving-info').querySelector('.grid')!
+    expect(receivingGrid.className).toContain('grid-cols-1')
+    expect(receivingGrid.className).toContain('sm:grid-cols-2')
   })
 
   it('should render product info section', async () => {

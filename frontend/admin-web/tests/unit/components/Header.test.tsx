@@ -249,6 +249,33 @@ describe('Header', () => {
     expect(screen.queryByText('工作台')).not.toBeInTheDocument()
   })
 
+  it('390 顶栏：多级面包屑在窄屏只保留当前页末项，避免一字一行（UI-03）', async () => {
+    await act(async () => {
+      render(
+        <Header
+          breadcrumbs={[
+            { label: '首页', href: '/dashboard' },
+            { label: '订单/商品', href: '/orders' },
+            { label: '销售订单', href: '/orders' },
+            { label: '订单详情' },
+          ]}
+        />
+      )
+    })
+    const firstCrumb = screen.getByText('首页').closest('div')!
+    expect(firstCrumb.className).toContain('hidden')
+    expect(firstCrumb.className).toContain('sm:flex')
+    const lastCrumb = screen.getByText('订单详情').closest('span')!
+    expect(lastCrumb.className).toContain('truncate')
+    const nav = document.querySelector('nav')!
+    expect(nav.className).toContain('min-w-0')
+    // 分隔符在窄屏一并隐藏（否则只剩末项时会出现孤立的 `/`）
+    screen.queryAllByText('/').forEach((separator) => {
+      expect(separator.className).toContain('hidden')
+      expect(separator.className).toContain('sm:inline')
+    })
+  })
+
   it('breadcrumbs 中包含 href 的项应为可点击链接', async () => {
     await act(async () => {
       render(

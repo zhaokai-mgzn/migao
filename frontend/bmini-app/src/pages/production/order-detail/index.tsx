@@ -51,6 +51,15 @@ import './index.scss'
 
 type PageState = 'loading' | 'ok' | 'missing-id' | 'forbidden' | 'no-processing-order' | 'error'
 
+/**
+ * 卡点等待时长展示（与 admin-web 同口径：1 位小数）。
+ *
+ * <p>只做**展示格式**，不参与阈值比较、不重算卡点判据；判据本体仍在服务端。</p>
+ */
+function formatStalledHours(value: number | null | undefined): string {
+  return (value ?? 0).toFixed(1)
+}
+
 /** 权限文案与电脑端同口径（权限码真值在后端 `@RequirePermission`） */
 const PERMISSION_TEXT = '无「作业看板」查看权限（需要权限码 production:view）'
 
@@ -350,7 +359,7 @@ export default function ProcessingOrderDetailPage() {
                   <Text className='order-detail__stuck-op'>
                     {operationDisplayName(row.operation) || '这道工序'}
                   </Text>
-                  <Text className='order-detail__stuck-wait'>{`已等待 ${row.stalled_hours} 小时未开工`}</Text>
+                  <Text className='order-detail__stuck-wait'>{`已等待 ${formatStalledHours(row.stalled_hours)} 小时未开工`}</Text>
                 </View>
               ))}
             </View>

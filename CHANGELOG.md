@@ -1,5 +1,12 @@
 # 变更日志
 
+### UI 风格验收修复：移动端排版与小程序/H5 文案格式（2026-12-22，issue #10389）
+
+- admin-web 390：批量派单组头改为窄屏上下排列；经营报表五卡改为窄屏单列且卡片可收缩；订单详情顶栏面包屑窄屏只保留当前页，四步进度条不再被完整时间戳撑破。
+- 数据页待办原因中的 `来源：default` / `来源：history` 改为「系统兜底默认值」/「历史中位数」；API 的 `evidence.threshold_source` 继续保留机器值。
+- 小程序/H5 加工单详情等待时长统一保留 1 位小数（卡点 API 的 `stalled_hours` 也按 1 位小数返回，旧版小程序/H5 同样生效；阈值判断仍用原始小时数）；计件工资报表未定价提示去掉 Markdown 星号。
+- 判据：`ProductionTodoServiceTest` / `ProductionServiceTest` / `ProductionStuckPointServiceTest`；`production-pool-batch.test.tsx` / `BusinessReportsSection.test.tsx` / `Header.test.tsx` / `OrderProgressSteps.test.tsx`；`processing-order-detail-stuck.test.tsx`。
+
 ### 后台加工单 / 订单显示裁剪批次变更提示（2026-12-22，issue #10385）
 
 - 工人扫码确认的实际裁剪批次与派工指定批次不一致时，加工单生产明细页页头与订单详情「作业单」块显示提示：「裁剪批次已变更：分配批次 X → 实际裁剪批次 Y」（含工序与报工人）；两批一致不显示。
