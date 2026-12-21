@@ -29,6 +29,8 @@ import { SALES_PRINT_MEDIA_CHOICES, readSalesPrintMedia, saveSalesPrintMedia } f
 // （`toWashLabelInputs` + `TaskCardPrint`）—— 换入口不换字段口径，两条打印通道（系统 / 蓝牙）也照旧。
 import TaskCardPrint from '@/components/production/TaskCardPrint'
 import DirectLabelPrint from '@/components/production/DirectLabelPrint'
+// 裁剪批次变更提示（issue #10385）：分配批次 ≠ 实际裁剪批次时在作业单块显示
+import BatchChangeNotice from '@/components/production/BatchChangeNotice'
 // 打印流水（issue #7902 建面，issue #7964 搬进打印层）：本单的留痕视图 —— 入口在打印预览表头，
 // 不再常驻订单明细页（用户 2026-10-28 逐字「打印流水应该放到打印预览界面上……不要放到订单明细中」）
 import PrintLogPanel from '@/components/orders/PrintLogPanel'
@@ -60,6 +62,7 @@ import { WORK_ORDER_NEEDED_COPY, orderKindOf, workOrderKindOf } from '@/lib/proc
 // 直连才能让**真组件**参与渲染（否则「等式可见」这类判据测的是替身 = 空断言）。
 import OrderFeeBreakdown from '@/components/orders/OrderFeeBreakdown'
 import type { Order, OrderItem, LogisticsFormData, ProcessingOrder, ProductionPosition } from '@/types'
+import type { ProductionOperationsWithWorkLogs, ProductionWorkLog } from '@/lib/batch-change'
 import { normalizeOrderStatus } from '@/types'
 import { craftRowsWithoutDoorWidth } from '@/lib/order-item-sku'
 // 整卷售卖的分配文案（issue #5846）：**同一份**渲染实现（含负差额告警）——
@@ -181,6 +184,8 @@ export default function OrderDetailPage() {
    */
   const [orderOperations, setOrderOperations] = useState<ProductionPosition[]>([])
   const [orderOperationsReadError, setOrderOperationsReadError] = useState(false)
+  /** 报工流水（含裁剪分配/实际批次审计，issue #10385）—— 与工序清单同一轮读面取回 */
+  const [orderWorkLogs, setOrderWorkLogs] = useState<ProductionWorkLog[]>([])
 
   const { has: hasPermission } = usePermission()
   /**
@@ -537,7 +542,9 @@ export default function OrderDetailPage() {
     setOrderOperationsReadError(false)
     try {
       const res = await productionApi.getOrderOperations(orderId)
-      setOrderOperations(res.data?.data?.positions ?? [])
+      const data = res.data?.data as ProductionOperationsWithWorkLogs | undefined
+      setOrderOperations(data?.positions ?? [])
+      setOrderWorkLogs(data?.work_logs ?? [])
     } catch (e) {
       // issue #8066：读失败**不许**清空成「没有工序」（那是业务结论）—— 保留已有读数，只标失败态
       console.error('加载工序清单失败:', e)
@@ -927,6 +934,8 @@ export default function OrderDetailPage() {
               onRetry={() => void loadOperations()}
             />
           )}
+          {/* 裁剪批次变更提示（issue #10385）：只读展示报工流水的分配/实际批次差异 */}
+          <BatchChangeNotice workLogs={orderWorkLogs} />
           {/* 加工单（issue #3340）：订单 producing 阶段的子进度。
               🔴 issue #7634：本块**只读** —— 派单在「批量派单」页、状态流转在生产明细页；
               订单详情不再传 isUrgent / items（不再直派、不再取批次候选）。 */}

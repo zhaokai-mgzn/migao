@@ -1,4 +1,4 @@
-// case_ids: PP-011, PG-019, PP-014, OR-072
+// case_ids: PP-011, PG-019, PP-014, OR-072, PP-024
 // PP-011（issue #4000，M4-H 按需单据渲染）：加工单生产明细页 /processing-orders/{id}/production
 // —— 头部（加工单号/订单号/状态/进度/交期）+ 工序进度表 + 计件汇总 + 打印任务卡入口，
 // 接口失败要有友好错误提示与重试（不白屏）。
@@ -1009,5 +1009,57 @@ describe('加工单生产明细页 — 路线来源提示（PP-014）', () => {
 
     await waitFor(() => expect(screen.getByTestId('production-header')).toBeInTheDocument())
     expect(screen.queryByTestId('production-reprice-button')).not.toBeInTheDocument()
+  })
+
+  // issue #10385：工人换批后，报工流水的分配批/实际批要让商家在加工单上看得见
+  it('裁剪批次已变更（issue #10385）：分配批 ≠ 实际批 ⇒ 页头提示两个批次号', async () => {
+    mockGetOrderOperations.mockReset().mockResolvedValue(
+      ok({
+        ...OPERATIONS,
+        work_logs: [
+          {
+            operation_name: '裁剪',
+            logical_name: '裁剪',
+            position: '布帘',
+            worker_name: '验收裁剪',
+            qualified_qty: 1,
+            work_type: 'normal',
+            assigned_batch_no: 'PC-20261220-0001',
+            actual_batch_no: 'PC-20261222-0001',
+            created_at: '2026-12-22T00:08:25+08:00',
+          },
+        ],
+      }),
+    )
+    render(<ProductionDetailPage />)
+
+    const notice = await screen.findByTestId('batch-change-notice')
+    expect(notice).toHaveTextContent('PC-20261220-0001')
+    expect(notice).toHaveTextContent('PC-20261222-0001')
+  })
+
+  it('无批次变更（分配批 = 实际批）⇒ 不渲染批次变更提示', async () => {
+    mockGetOrderOperations.mockReset().mockResolvedValue(
+      ok({
+        ...OPERATIONS,
+        work_logs: [
+          {
+            operation_name: '裁剪',
+            logical_name: '裁剪',
+            position: '布帘',
+            worker_name: '验收裁剪',
+            qualified_qty: 1,
+            work_type: 'normal',
+            assigned_batch_no: 'PC-20261220-0001',
+            actual_batch_no: 'PC-20261220-0001',
+            created_at: '2026-12-22T00:08:25+08:00',
+          },
+        ],
+      }),
+    )
+    render(<ProductionDetailPage />)
+
+    await waitFor(() => expect(screen.getByTestId('production-header')).toBeInTheDocument())
+    expect(screen.queryByTestId('batch-change-notice')).not.toBeInTheDocument()
   })
 })

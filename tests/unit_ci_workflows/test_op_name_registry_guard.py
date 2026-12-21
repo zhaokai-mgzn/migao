@@ -208,6 +208,9 @@ MANAGED_FACES: tuple[str, ...] = (
     # issue #6901：商家端**加工单块**（屏幕明细块 + 「复制全部」纯文本两个渲染面）补工序清单 ——
     # 显示名同样走 `operationDisplayName()`（两处与纸面共用 `lib/operation-list.ts` 的索引/状态口径）。
     "frontend/admin-web/src/components/orders/ProcessingOrderBlock.tsx",
+    # issue #10385：裁剪批次变更提示（分配批 → 实际批）的行标题来自报工流水 `work_logs[]` 的
+    # 工序名 —— 统一走 `operationDisplayName()`（本文件不裸渲染 `operation_name`）。
+    "frontend/admin-web/src/lib/batch-change.ts",
 )
 
 #: **豁免面**（文件, 理由）—— 逐条登记；**过期即红**（只许缩短）。
