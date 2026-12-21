@@ -128,6 +128,8 @@ FACES: tuple[str, ...] = (
     # `MANAGED_FACES` 同步退役 ⇒ 两处清单仍双向一致）。
     # issue #6901：商家端**加工单块**（屏幕明细块 + 「复制全部」纯文本）工序清单 —— 同上。
     "frontend/admin-web/src/components/orders/ProcessingOrderBlock.tsx",
+    # issue #10385：裁剪批次变更提示的行标题 = 报工流水的工序显示名（`operationDisplayName`）。
+    "frontend/admin-web/src/lib/batch-change.ts",
 )
 
 #: **已退役面**（issue #4964）：曾在 `FACES` 里、现在**明确不得**再渲染工序的界面
