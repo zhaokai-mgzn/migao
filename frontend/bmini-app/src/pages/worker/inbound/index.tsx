@@ -340,6 +340,13 @@ export default function WorkerInboundPage() {
     setSupplierOpen(false)
   }, [])
 
+  // 手持机 H5 真机验收（issue #10405）：字段靠近首屏底部，展开列表在视口外 —— 箭头变了却看不到选项。
+  // 与工人报工页返工表单同款：打开后把列表滚入视口。
+  useEffect(() => {
+    if (!supplierOpen || typeof Taro.pageScrollTo !== 'function') return
+    void Taro.pageScrollTo({ selector: '#inbound-supplier-options', duration: 200 })
+  }, [supplierOpen])
+
   /**
    * 建单准入的**实时**结论（勾「我确认」/ 填卷长 / 选货号 三件事）。
    * 渲染在「提交过账」**正上方** ⇒ 缺什么当场看得见（issue #7822），不靠点完之后去页面顶部找横幅
@@ -695,7 +702,7 @@ export default function WorkerInboundPage() {
               <Text className='admin-supplier-select__arrow'>{supplierOpen ? '▲' : '▼'}</Text>
             </View>
             {supplierOpen && (
-              <View className='admin-suggest admin-suggest--scroll' data-testid='inbound-supplier-options'>
+              <View id='inbound-supplier-options' className='admin-suggest admin-suggest--scroll' data-testid='inbound-supplier-options'>
                 <View
                   className='admin-suggest__row'
                   data-testid='inbound-supplier-option-none'

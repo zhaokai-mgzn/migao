@@ -19,6 +19,11 @@
 - 「超时未派」告警摘要允许窄屏换行，「查看明细」按钮 `shrink-0 whitespace-nowrap`，不再被挤成一字一行。
 - 判据：`production-pool-batch.test.tsx`（UI-01 用例新增表格最小宽度/单号不换行断言；超时告警用例新增摘要 `flex-wrap` 与按钮不收缩断言）。
 
+### 工人端入库供应商下拉打开即滚入视口（2026-12-22，issue #10405）
+
+- 手持标签机 WebView（Chrome 83）真机验收发现：核对步点开「供应商（可空）」时，选项列表落在首屏视口下方，箭头已变「▲」却看不到选项，需要额外下滑才出现。现在点开时自动把列表滚入视口（`Taro.pageScrollTo` 指向 `#inbound-supplier-options`）；后端与提交数据不变。
+- 判据：`frontend/bmini-app/tests/worker-inbound-page.test.tsx` 的 C22（打开时列表有 id 且触发滚动）。
+
 ### UI 风格验收修复：移动端排版与小程序/H5 文案格式（2026-12-22，issue #10389）
 
 - admin-web 390：批量派单组头改为窄屏上下排列；经营报表五卡改为窄屏单列且卡片可收缩；订单详情顶栏面包屑窄屏只保留当前页，四步进度条不再被完整时间戳撑破。
