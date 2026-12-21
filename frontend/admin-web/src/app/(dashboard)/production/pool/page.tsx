@@ -488,7 +488,9 @@ export default function ProductionPoolPage() {
                         </span>
                       </div>
                       <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
+                        {/* 390 下 7 列不能靠 w-full 硬挤：表格保持最小宽度，在卡片内横向滚动
+                            （issue #10399）；页面级 scrollWidth 仍不变。 */}
+                        <table className="w-full min-w-[900px] text-sm">
                           <thead className="text-neutral-500">
                             <tr>
                               <th className="w-10 px-3 py-2" />
@@ -526,7 +528,7 @@ export default function ProductionPoolPage() {
                                     className="w-4 h-4 rounded border-neutral-300 text-primary-600 focus:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
                                   />
                                 </td>
-                                <td className="px-3 py-2 font-mono text-neutral-900">{line.orderNo}</td>
+                                <td className="px-3 py-2 font-mono text-neutral-900 whitespace-nowrap">{line.orderNo}</td>
                                 <td className="px-3 py-2 text-neutral-700">
                                   {line.productName}
                                   <span className="text-neutral-400 ml-1.5">{line.skuCode || '-'}</span>
