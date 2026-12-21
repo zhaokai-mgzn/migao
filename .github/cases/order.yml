@@ -5215,6 +5215,7 @@ cases:
         - "frontend/admin-web/tests/unit/pages/order-edit-page.test.tsx"
         - "frontend/admin-web/tests/unit/lib/order-edit-prefill.test.ts"
         - "frontend/admin-web/tests/unit/lib/order-edit-access.test.ts"
+        - "frontend/admin-web/tests/unit/components/ProcessingOrderBlock.test.tsx"
         - "frontend/admin-web/tests/unit/pages/order-detail.test.tsx"
       ci:
         - pr-check.yml

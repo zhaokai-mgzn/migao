@@ -355,8 +355,8 @@ export default function ProcessingOrderBlock({
   // 状态流转只在生产明细页做 —— 这里既不发 POST /generate，也不发 PATCH 状态。
   // 「能不能派单」= 派单池的收单口径（待付款也在池里，issue #7634）；终态/已取消单不进池。
   const canDispatch = ['pending', 'pending_payment', 'confirmed', 'producing'].includes(orderStatus)
-  /** 需要作业单但还没有 ⇒ 只给「去批量派单」入口 */
-  const needsWorkOrder = notFound && neededKind !== null
+  /** 需要作业单但还没有（含原初始化态作业单因改单被自动作废）⇒ 只给「去批量派单」入口 */
+  const needsWorkOrder = (notFound || (po?.status === 'cancelled' && canDispatch)) && neededKind !== null
   // 工序清单按 `order_item_id` 索引一次（issue #6901；与洗水码/批号同一把钥匙）
   const operationsIndex = operationsByItem(operations)
 
