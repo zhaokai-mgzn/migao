@@ -480,6 +480,44 @@ class ProductionOperationPositionCommandServiceTest {
     }
 
     @Test
+    @DisplayName("同一逻辑工序有多条残留价目行：清理一次全部软删（issue #10160）")
+    void cleaningOrphanRemovesAllPhysicalRowsOfSameLogicalOperation() {
+        ProductionOperationPosition target = rowAt("已删工序", "通用", "0.50", true);
+        ProductionOperationPosition sibling1 = rowAt("已删工序", "布帘", "0.30", true);
+        ProductionOperationPosition sibling2 = rowAt("已删工序", "纱帘", null, true);
+        when(productionOperationPositionMapper.selectById(target.getId())).thenReturn(target);
+        when(productionOperationMapper.selectList(any())).thenReturn(List.of());
+        when(productionOperationPositionMapper.selectList(any())).thenReturn(List.of(target, sibling1, sibling2));
+        when(productionOperationPositionMapper.softDelete(any(), eq(TENANT), any())).thenReturn(1);
+
+        Map<String, Object> out = service().deleteOrphan(target.getId(), TENANT);
+
+        assertThat(out).containsEntry("id", target.getId())
+                .containsEntry("deleted", true)
+                .containsEntry("deleted_rows", 3);
+        verify(productionOperationPositionMapper).softDelete(eq(target.getId()), eq(TENANT), any());
+        verify(productionOperationPositionMapper).softDelete(eq(sibling1.getId()), eq(TENANT), any());
+        verify(productionOperationPositionMapper).softDelete(eq(sibling2.getId()), eq(TENANT), any());
+    }
+
+    @Test
+    @DisplayName("同逻辑工序里仍有能解析到工序的行：只删残留行，不删活配置（issue #10160 负向判据）")
+    void cleaningOrphanSkipsSiblingStillBoundToOperation() {
+        ProductionOperationPosition orphan = rowAt("三边", "纱帘", "0.40", true);
+        ProductionOperationPosition live = rowAt("三边", "布帘", "0.40", true);
+        when(productionOperationPositionMapper.selectById(orphan.getId())).thenReturn(orphan);
+        stubCatalog();
+        when(productionOperationPositionMapper.selectList(any())).thenReturn(List.of(orphan, live));
+        when(productionOperationPositionMapper.softDelete(any(), eq(TENANT), any())).thenReturn(1);
+
+        Map<String, Object> out = service().deleteOrphan(orphan.getId(), TENANT);
+
+        assertThat(out).containsEntry("deleted_rows", 1);
+        verify(productionOperationPositionMapper).softDelete(eq(orphan.getId()), eq(TENANT), any());
+        verify(productionOperationPositionMapper, never()).softDelete(eq(live.getId()), eq(TENANT), any());
+    }
+
+    @Test
     @DisplayName("🔴 仍在库里的工序 ⇒ 422 拒绝清理（负向判据：不许把活配置当残留行删掉）")
     void liveOperationPriceRowCannotBeCleanedAsOrphan() {
         when(productionOperationPositionMapper.selectById(ROW_ID)).thenReturn(row("0.40", true, 0));

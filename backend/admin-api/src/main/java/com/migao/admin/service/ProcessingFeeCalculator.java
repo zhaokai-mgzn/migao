@@ -173,6 +173,10 @@ public class ProcessingFeeCalculator {
     /** 特殊选项对客单价（{@code production_route_rules.customer_unit_price}，V77）。 */
     private final ProductionRouteRuleMapper routeRuleMapper;
 
+    /** P2a 特殊选项对客价真值源（V252，#10206）；空 = 既有直接 new 单测走旧规则表。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteConditionService productionRouteConditionService;
+
     // ══════════════════════════════ 对外结果 ══════════════════════════════
 
     /**
@@ -1019,6 +1023,9 @@ public class ProcessingFeeCalculator {
      * （给工人付的计件系数）—— 两套账不互读（设计 §4.1 / 判据 10）。</p>
      */
     private Map<String, BigDecimal> optionPrices(Long tenantId) {
+        if (productionRouteConditionService != null) {
+            return productionRouteConditionService.optionPrices(tenantId);
+        }
         List<ProductionRouteRule> rows = routeRuleMapper.selectList(
                 new LambdaQueryWrapper<ProductionRouteRule>()
                         .eq(ProductionRouteRule::getTenantId, tenantId)

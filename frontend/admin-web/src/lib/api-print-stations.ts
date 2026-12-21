@@ -61,6 +61,9 @@ export const printStationApi = {
   /** 发起打印（打印站离线 / 打印机不在清单 ⇒ 409，不排队） */
   createJob: (data: PrintStationJobRequest) =>
     request.post<ApiResponse<PrintStationJobView>>('/api/admin/print-stations/jobs', data),
+  /** 本机直打：生成一次性打印页（不绑定打印站；由终端本机服务加载出纸，issue #10157） */
+  createLocalPage: (data: Omit<PrintStationJobRequest, 'stationId'>) =>
+    request.post<ApiResponse<{ url: string; expiresAt?: string }>>('/api/admin/print/local-pages', data),
   /** 近期打印任务（新→旧，最多 100 条） */
   listJobs: (params?: { stationId?: number; limit?: number }) =>
     request.get<ApiResponse<PrintStationJobView[]>>('/api/admin/print-stations/jobs', { params }),

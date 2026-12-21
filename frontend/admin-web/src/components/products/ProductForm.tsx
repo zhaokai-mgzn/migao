@@ -576,7 +576,7 @@ export default function ProductForm({
   }
 
   return (
-    <div ref={formRef} className="max-w-6xl mx-auto pb-28">
+    <div ref={formRef} className="w-full min-w-0 p-4 2xl:p-5">
       {/* ============ 顶部标题栏 ============ */}
       <div
         data-testid="pf-title-card"
@@ -920,9 +920,11 @@ export default function ProductForm({
         </div>
       </Section>
 
-      {/* ============ 底部固定操作栏 ============ */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur border-t border-neutral-200 shadow-[0_-4px_12px_rgba(0,0,0,0.04)]">
-        <div className="max-w-6xl mx-auto flex items-center justify-between gap-3 px-6 py-3">
+      {/* ============ 底部吸底操作条 ============ */}
+      {/* issue #10170：固定全屏条改为页内吸底条 —— 与内容同宽、不再盖住侧边栏/左侧「重置」，
+          也不再用 `max-w-6xl` 把宽屏内容锁在 1152px 窄栏里。 */}
+      <div className="sticky bottom-0 z-20 mt-4 rounded-xl border border-neutral-200 bg-white/95 px-4 py-1.5 backdrop-blur shadow-[0_-2px_12px_rgba(0,0,0,0.05)]">
+        <div className="flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={handleReset}

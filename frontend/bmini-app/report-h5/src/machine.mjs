@@ -8,7 +8,7 @@
 //
 // 形态（用户 2026-09-29 逐字裁定）：机器旁一块屏 + 一把**有线扫码枪**（= HID 键盘楔）。
 //   扫生意管家自己的水洗唛（部位级码 `/s/<短码>` 或 token）⇒ **同一屏**给出
-//   ①订单详情 ②裁高值大字「请在机器屏输入 X.XXX 米」③【完成】按钮（点它 = 报工）；
+//   ①订单详情 ②裁高值大字「请在机器屏输入 X.XXX 米」③ 扫码自动报工（不满足自动条件时保留【完成】手点）；
 //   另可进「裁高计算器」看命中项明细并手改**本次显示**。
 //
 // 🔴 本包**不写机器**（裁定①「下发先不做」）：不开串口、不发 Modbus、不写下发 —— 任何路径都不
@@ -18,7 +18,7 @@
 //    本文件只做「渲染 + 本次显示的手改合计」，**不重算命中**（命中口径只有服务端一份）。
 //    手改按裁定⑧**只改本次显示**：不落库、不留痕，刷新即回规则值。
 // 🔴 **报工**（2026-09-29 追加裁定「一体机本期要做报工，且是一条链」）：扫水洗唛 ⇒ 同一屏出
-//    ①订单详情 ②裁高值（大字）③【完成】按钮 —— 点【完成】= 报工。落法**照既有实现**：
+//    ①订单详情 ②裁高值（大字）③ 满足 #7845 判据时扫码自动报工；否则保留【完成】手点。落法**照既有实现**：
 //    调既有 `POST /api/worker/production/scan/complete`（工人页现用入口），**工序由服务端推断**。
 //    前端**只发 token + 幂等键**：数量 / 工序 / 身份（计件归属）一律由服务端定 ——
 //    手改的裁高取舍**不进**报工请求（报工与「给机器输值」是两件事）。
@@ -243,7 +243,7 @@ export function initialMachineState() {
 }
 
 /**
- * 状态转移。`mode`：`scan`（等扫码）· `detail`（屏一 订单详情 + 裁高值 + 【完成】）·
+ * 状态转移。`mode`：`scan`（等扫码）· `detail`（屏一 订单详情 + 裁高值 + 自动报工/【完成】兜底）·
  * `calc`（屏二 裁高计算器）· `error`。
  */
 export function reduceMachine(state, action) {
@@ -491,9 +491,30 @@ function noticeBlock(notice) {
   return notice ? `<p class="wh5-machine__notice">${esc(notice)}</p>` : ''
 }
 
-/** 缺项 → 一句人话（指名，不含糊：「缺少 finished_height」而不是「数据异常」）。 */
+/** 机台读面缺项的内部字段名 → 工人看得懂的名字（issue #10315；未知字段原样保留）。 */
+const MISSING_FIELD_LABELS = {
+  position: '部位',
+  finished_height: '成品高',
+  cutting_height: '裁高值',
+}
+
+function missingFieldLabel(field) {
+  const key = dataOr(field)
+  return MISSING_FIELD_LABELS[key] || key
+}
+
+/** 服务端 missing_reason 里可能带内部字段名，一并换成人话。 */
+function missingReasonText(reason) {
+  let text = dataOr(reason)
+  for (const [key, label] of Object.entries(MISSING_FIELD_LABELS)) {
+    text = text.split(key).join(label)
+  }
+  return text
+}
+
+/** 缺项 → 一句人话（不印 finished_height 这类内部字段名）。 */
 function missingText(missing) {
-  const fields = (Array.isArray(missing) ? missing : []).map((m) => dataOr(m))
+  const fields = (Array.isArray(missing) ? missing : []).map(missingFieldLabel)
   return fields.length ? `缺少${fields.join(' / ')}` : '缺少必需取值'
 }
 
@@ -568,7 +589,7 @@ function reworkBlock(state) {
 /**
  * 报工区（**与裁高值同屏**，但两件事）：
  *   ① 大字「请在机器屏输入 X.XXX 米」（值 = 调用方给的显示值：屏一 = 服务端规则值；屏二 = 本次合计）
- *   ② 【完成】= 报工（`POST /api/worker/production/scan/complete`）：**工序由服务端推断**，
+ *   ② 报工（满足自动条件时扫码即提交，否则【完成】手点；`POST /api/worker/production/scan/complete`）：**工序由服务端推断**，
  *      前端只发 token + 幂等键 ⇒ 屏上这个数**不会**被写进报工请求（给机器的值与报工是两件事）
  *   ③ 失败**大字显式**（不假装成功）；成功 ⇒「已报工 · 下一道 = X」（下一道也由服务端给）
  *   ④ 🔴 裁剪批次（issue #7647）：后端对「裁剪」缺 `batch_no` 一律 422 ⇒ 有派工批次就**自动带**
@@ -682,7 +703,7 @@ export function renderDetail(state) {
   const position = selectedPosition(state)
   if (!position) return renderError('这次扫码没有解析出任何部位：请重新扫码')
   const missing = Array.isArray((position == null ? void 0 : position.missing)) && position.missing.length
-    ? `<p class="wh5-machine__missing">⚠ 本部位缺 ${esc(position.missing.join(' / '))}：${esc(dataOr(position.missing_reason))}</p>`
+    ? `<p class="wh5-machine__missing">⚠ 本部位缺 ${esc(position.missing.map(missingFieldLabel).join(' / '))}：${esc(missingReasonText(position.missing_reason))}</p>`
     : ''
   return `
     <section class="wh5-machine__panel" data-machine-screen="detail">

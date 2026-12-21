@@ -1,4 +1,4 @@
-// case_ids: OR-052, OR-048
+// case_ids: OR-052, OR-048, UI-162, UI-163
 // @vitest-environment jsdom
 /**
  * 下单页**版面重排**（2026-09-28 用户裁定，逐字见 `.github/cases/order.yml` 的 OR-052）。
@@ -330,7 +330,9 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
   it('判据 2：识别入口挂在**商品信息**卡标题行（不再挂在收货信息卡里）', async () => {
     render(<NewOrderPage />)
     const button = await screen.findByTestId('image-recognize-button')
-    const cardOf = (title: string) => screen.getByText(title).closest('.p-6') as HTMLElement
+    // 用 Card 的阴影 token 定位（`shadow-card`）—— 卡内边距可随版面收紧（p-6→p-4），
+    // 不能再把 `p-6` 当卡片标记（issue #10170 改版时这里曾被判成「卡不存在」）。
+    const cardOf = (title: string) => screen.getByText(title).closest('.shadow-card') as HTMLElement
     // 前置自证：两张卡都在（否则「不在收货信息卡里」是空断言）
     expect(cardOf('商品信息')).toBeTruthy()
     expect(cardOf('收货信息')).toBeTruthy()
@@ -878,4 +880,42 @@ describe('#OR-052 下单页版面重排（2026-09-29 两步化：尺寸优先 / 
     const line = await submittedLine()
     expect(line.processingInfo.specialOptions).toContain('拼1次')
   }, 30000)
+
+  it('判据 31（2026-12-19，issue #10189）：主区上下区块、收货信息置顶，不再左右分栏', async () => {
+    render(<NewOrderPage />)
+    const layout = await screen.findByTestId('orders-new-layout')
+    // 顶部主栅格只允许单列；`xl:grid-cols-[1.5fr_1fr]` 之类的两栏写法回流即红。
+    const columns = layout.className
+      .split(/\s+/)
+      .filter((c) => /(?:^|:)grid-cols-(?:[2-9]|[1-9]\d+)/.test(c) || /(?:^|:)grid-cols-\[/.test(c))
+    expect(columns, '主区出现多列栅格（会把工艺规格 / 加工项压窄）').toEqual([])
+    // DOM 顺序与视觉顺序一致：收货信息 → 商品信息 → 加急 / 到货日 → 备注。
+    const headings = within(layout)
+      .getAllByRole('heading', { level: 2 })
+      .map((el) => el.textContent?.trim())
+    expect(headings).toEqual(['收货信息', '商品信息', '加急 / 到货日', '备注'])
+  })
+
+  it('判据 32（2026-12-19，issue #10192）：订单级备注沉到最下面，收货信息卡不再留备注', async () => {
+    render(<NewOrderPage />)
+    const layout = await screen.findByTestId('orders-new-layout')
+    const headings = within(layout).getAllByRole('heading', { level: 2 })
+    const cardOf = (title: string) => {
+      const heading = headings.find((el) => el.textContent?.trim() === title)
+      if (!heading) throw new Error(`缺少区块标题：${title}`)
+      const card = heading.closest('.shadow-card') as HTMLElement | null
+      if (!card) throw new Error(`找不到 ${title} 卡片`)
+      return card
+    }
+    const receiver = cardOf('收货信息')
+    const urgency = cardOf('加急 / 到货日')
+    const remark = cardOf('备注')
+    expect(appearsBefore(urgency, remark), '备注卡应排在加急 / 到货日之后').toBe(true)
+    // 备注字段在「备注」卡内（可访问名 = 备注），且只保留这一份。
+    const remarkField = within(remark).getByRole('textbox', { name: '备注' })
+    expect(remarkField.tagName).toBe('TEXTAREA')
+    if (within(receiver).queryByRole('textbox', { name: '备注' })) {
+      throw new Error('收货信息卡仍留着订单备注（重复渲染）')
+    }
+  })
 })

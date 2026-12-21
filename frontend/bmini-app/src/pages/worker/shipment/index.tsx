@@ -29,6 +29,7 @@ import { useCallback, useRef, useState } from 'react'
 import Taro from '@tarojs/taro'
 import { Button, Image, Input, ScrollView, Text, View } from '@tarojs/components'
 import { hasWorkerSession } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 import {
   buildShipBody,
   buildShipmentItem,
@@ -47,10 +48,12 @@ import {
 } from '../../../services/workerShipmentService'
 import { uploadInboundPhotoSmart } from '../../../services/workerInboundService'
 import { scanResolve } from '../../../services/productionService'
-import { SHIPMENT_WORKER_LOGIN_REQUIRED, WORKER_TAB_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
+import { SHIPMENT_WORKER_LOGIN_REQUIRED, WORKER_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
 import { MAX_INBOUND_PHOTOS } from '../../../utils/inbound/recognizeFlow'
 import type { PendingPhoto } from '../../../utils/inbound/barcodeDecode'
 import '../../../styles/admin-surfaces.scss'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
 import { WorkerScanBar } from '../../../components/WorkerScanBar'
@@ -67,7 +70,19 @@ function textOrDash(value?: string | null): string {
   return text === '' ? '—' : text
 }
 
+const ORDER_STATUS_LABELS: Record<string, string> = {
+  pending: '待处理',
+  confirmed: '已确认',
+  producing: '生产中',
+  packed: '已打包',
+  shipped: '已发货',
+  completed: '已完成',
+  cancelled: '已取消',
+}
+
 export default function WorkerShipmentPage() {
+  const fontScale = useFontScale()
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [phase, setPhase] = useState<Phase>('photo')
   const [photos, setPhotos] = useState<PendingPhoto[]>([])
@@ -83,9 +98,13 @@ export default function WorkerShipmentPage() {
   const [logisticsType, setLogisticsType] = useState<LogisticsType>('express')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  /** 提交动作的错误贴在「生成发货单」正上方（顶部横幅在长表单里会滚出视口）。 */
+  const [submitError, setSubmitError] = useState('')
   const [view, setView] = useState<ShipmentView | null>(null)
   /** 幂等键：一次发货动作一把，重试**复用**（在 page 层持有 ⇒ 重渲染不换键）。 */
   const requestIdRef = useRef('')
+  /** 幂等键对应的输入指纹：订单 / 数量 / 单位 / 运单号 / 物流 / 照片任一变化 ⇒ 换新键。 */
+  const requestKeyRef = useRef('')
   const hasShipment = (view?.shipments ?? []).length > 0
   const trackingMissing = trackingNo.trim() === ''
   const orderNoMissing = String(draft?.orderNo || '').trim() === ''
@@ -190,26 +209,25 @@ export default function WorkerShipmentPage() {
 
   const onSubmit = useCallback(async () => {
     setError('')
+    setSubmitError('')
     if (!orderId) {
-      setError('请先「定位订单」—— 拿不到订单就不知道该发给谁。')
+      setSubmitError('请先「定位订单」—— 拿不到订单就不知道该发给谁。')
       return
     }
     const quantity = String(draft?.quantity || '').trim()
     const unit = String(draft?.unit || '').trim()
     if (!quantity || Number(quantity) <= 0) {
-      setError('请填写实发数量（系统不替你猜）。')
+      setSubmitError('请填写实发数量（系统不替你猜）。')
       return
     }
     if (!unit) {
-      setError('请选择实发单位（米 / 套 / 件）。')
+      setSubmitError('请选择实发单位（米 / 套 / 件）。')
       return
     }
     if (!trackingNo.trim()) {
-      setError('请填写货运单号（没有单号的"发货"在车间不可核对）。')
+      setSubmitError('请填写货运单号（没有单号的"发货"在车间不可核对）。')
       return
     }
-    // 一次发货动作一把键：首次生成，重试复用（超时重发不许重复发货）
-    if (!requestIdRef.current) requestIdRef.current = newShipmentRequestId()
     const body = buildShipBody({
       trackingNo: trackingNo.trim(),
       logisticsCompany: company.trim(),
@@ -225,6 +243,13 @@ export default function WorkerShipmentPage() {
         }),
       ],
     })
+    // 同一次发货重试复用同一把键；改了订单/数量/单位/运单号/物流/照片后必须换新键
+    // （否则首投已成功但响应丢失时，改单重发会被服务端回放旧单结果）。
+    const requestKey = JSON.stringify([orderId, body])
+    if (!requestIdRef.current || requestKeyRef.current !== requestKey) {
+      requestIdRef.current = newShipmentRequestId()
+      requestKeyRef.current = requestKey
+    }
     setBusy(true)
     try {
       const res = await postWorkerShipment(orderId, body, requestIdRef.current)
@@ -233,15 +258,36 @@ export default function WorkerShipmentPage() {
       setView(detail.success && detail.data ? detail.data : { status: 'shipped' })
       setPhase('summary')
     } catch (e: any) {
-      setError(e?.message || '发货失败，请重试')
+      setSubmitError(e?.message || '发货失败，请重试')
     } finally {
       setBusy(false)
     }
   }, [orderId, draft, trackingNo, company, logisticsType, photoUrls, recognition])
 
+
+  /** 识别后重新拍照（issue #10315）：清掉这一轮识别结果，回到拍照步；不退出页面。 */
+  const retakeShipmentPhotos = () => {
+    if (busy) return
+    setPhase('photo')
+    setPhotos([])
+    setPhotoUrls([])
+    setRecognition(null)
+    setDraft(null)
+    setOrderId('')
+    setLocatedOrder(null)
+    setTrackingNo('')
+    setCompany('')
+    setLogisticsType('express')
+    setView(null)
+    setError('')
+    setSubmitError('')
+    requestIdRef.current = ''
+    requestKeyRef.current = ''
+  }
+
   if (!workerReady) {
     return (
-      <View className='admin-surface' data-testid='worker-shipment-page'>
+      <View className={`admin-surface ${fontScaleClass(fontScale)}`} data-testid='worker-shipment-page'>
         <View className='admin-surface__header'>
           <WorkerBackLink />
           <Text className='admin-surface__title'>拍照发货</Text>
@@ -251,7 +297,7 @@ export default function WorkerShipmentPage() {
           <View
             className='admin-action admin-action--gold'
             data-testid='shipment-go-worker-login'
-            onClick={() => Taro.navigateTo({ url: WORKER_TAB_LOGIN_ROUTE })}
+            onClick={() => Taro.navigateTo({ url: WORKER_LOGIN_ROUTE })}
           >
             <Text>去登录工人身份</Text>
           </View>
@@ -261,7 +307,7 @@ export default function WorkerShipmentPage() {
   }
 
   return (
-    <ScrollView scrollY className='admin-surface' data-testid='worker-shipment-page'>
+    <ScrollView scrollY className={`admin-surface ${fontScaleClass(fontScale)}`} data-testid='worker-shipment-page'>
       <View className='admin-surface__header'>
         <WorkerBackLink />
         <Text className='admin-surface__title'>拍照发货</Text>
@@ -443,6 +489,11 @@ export default function WorkerShipmentPage() {
                 </Text>
               )}
 
+              {submitError !== '' && (
+                <View className='admin-notice' data-testid='shipment-submit-error'>
+                  <Text className='admin-notice__text'>{submitError}</Text>
+                </View>
+              )}
               <View
                 className={`admin-action admin-action--gold${busy ? ' admin-action--disabled' : ''}`}
                 data-testid='shipment-submit'
@@ -456,10 +507,16 @@ export default function WorkerShipmentPage() {
           </>
         )}
 
+        {phase === 'review' && draft && (
+          <View className='admin-action' data-testid='shipment-retake' onClick={retakeShipmentPhotos}>
+            <Text>重新拍照</Text>
+          </View>
+        )}
+
         {phase === 'summary' && (
           <View className='admin-card' data-testid='shipment-summary'>
             <Text className='admin-card__title'>已提交发货</Text>
-            <Text className='admin-card__meta'>订单状态：{view?.status || '—'}</Text>
+            <Text className='admin-card__meta'>订单状态：{ORDER_STATUS_LABELS[String(view?.status ?? '')] || view?.status || '—'}</Text>
             {hasShipment ? (
               <>
                 <Text className='admin-card__totals' data-testid='shipment-totals'>
@@ -524,6 +581,7 @@ export default function WorkerShipmentPage() {
                 setView(null)
                 setError('')
                 requestIdRef.current = ''
+                requestKeyRef.current = ''
               }}
             >
               再发一单

@@ -81,6 +81,9 @@ CUSTOMER_PRICE_READ_ALLOWLIST = {
     # 配置写面（issue #4567）：把商家填的「单价（元/套）」**原样写入**该列（含 422 逐条理由）。
     # 只写这一列，**不碰** `factor`（计件系数）—— 两套账不互读。
     "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRoutingCommandService.java",
+    # P2a（issue #10206）：特殊选项对客价从 route rules 拆到 production_special_options 的
+    # sync / 投影读取点（配置面，不是计件；计件路径仍不读该列）。
+    "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
     # 写面的单列更新语句（`updateCustomerUnitPrice`：set 该列 + 租户隔离条件）
     "backend/admin-api/src/main/java/com/migao/admin/mapper/ProductionRouteRuleMapper.java",
     # 端点 javadoc 说明该键语义（无任何逻辑读取）

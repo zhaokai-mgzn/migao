@@ -163,12 +163,39 @@ public interface ProcessingSetPartTokenMapper extends BaseMapper<ProcessingSetPa
             """)
     ProcessingSetPartToken selectByTokenOrShortCode(@Param("tenantId") Long tenantId, @Param("key") String key);
 
-    /** 某订单的全部部位码（打包时按「套 × 部位」逐行入库；按套序、部位序稳定排列）。 */
+    /**
+     * 按「套 × 部位」取部位码行（issue #10352）：旧码（加工单级 {@code /o/}）选完套 + 部位后，
+     * 报工请求里只有加工单级 token，需要用它解析出真正要入库的那一件的部位码。
+     *
+     * <p>唯一键 {@code uk_set_part_tokens_part (tenant_id, set_id, order_item_id)} ⇒ 一行；只取
+     * {@code token IS NOT NULL}（已撤销的码不入库）。</p>
+     */
+    @InterceptorIgnore(tenantLine = "true")
+    @Select("""
+            SELECT * FROM processing_set_part_tokens
+             WHERE tenant_id = #{tenantId} AND set_id = #{setId} AND order_item_id = #{orderItemId}
+               AND deleted = 0 AND token IS NOT NULL
+             ORDER BY id DESC LIMIT 1
+            """)
+    ProcessingSetPartToken selectBySetPart(@Param("tenantId") Long tenantId, @Param("setId") String setId,
+                                           @Param("orderItemId") String orderItemId);
+
+    /**
+     * 某订单**当前活跃加工单**的全部部位码（打包时按「套 × 部位」逐行入库；按套序、部位序稳定排列）。
+     *
+     * <p>🔴 只取活跃加工单（与 {@link ProcessingOrderMapper#selectActiveByOrderIds} 同一状态白名单）：
+     * 订单取消旧加工单并重新派工时，旧单的 token 仍留在表里（{@code token IS NOT NULL}）。
+     * 若这里把它们也算进「本单全部部位码」⇒ 待出库判定永远少这些旧 token、打包也会去补它们
+     * （撞上同一订单行的在库唯一索引 ⇒ 409「这件成品已在库」）。#10270 真机复现：一条订单同时有
+     * 取消的 JG-0012 和活跃的 JG-0013，完成打包工序后待出库单仍看不到。</p>
+     */
     @InterceptorIgnore(tenantLine = "true")
     @Select("""
             SELECT t.* FROM processing_set_part_tokens t
               JOIN processing_orders po ON po.id = t.processing_order_id
              WHERE t.tenant_id = #{tenantId} AND po.order_id = #{orderId}
+               AND po.deleted = 0
+               AND po.status IN ('generated','issued','in_processing','completed','outbound_completed')
                AND t.deleted = 0 AND t.token IS NOT NULL
              ORDER BY t.set_id, t.order_item_id
             """)

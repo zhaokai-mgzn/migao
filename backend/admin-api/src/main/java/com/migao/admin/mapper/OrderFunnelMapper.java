@@ -20,18 +20,18 @@ public interface OrderFunnelMapper {
     @InterceptorIgnore(tenantLine = "true")
     @Select("SELECT COUNT(*) FROM orders "
             + "WHERE tenant_id = #{tenantId} AND created_at >= #{since} "
-            + "AND COALESCE(deleted, 0) = 0 AND source = 'ai'")
+            + "AND COALESCE(deleted, 0) = 0 AND voided_at IS NULL AND source = 'ai'")
     long countAiOrders(@Param("tenantId") Long tenantId, @Param("since") OffsetDateTime since);
 
     @InterceptorIgnore(tenantLine = "true")
     @Select("SELECT COUNT(*) FROM orders "
             + "WHERE tenant_id = #{tenantId} AND created_at >= #{since} "
-            + "AND COALESCE(deleted, 0) = 0 AND source = 'ai' AND paid_at IS NOT NULL")
+            + "AND COALESCE(deleted, 0) = 0 AND voided_at IS NULL AND source = 'ai' AND paid_at IS NOT NULL")
     long countAiPaidOrders(@Param("tenantId") Long tenantId, @Param("since") OffsetDateTime since);
 
     @InterceptorIgnore(tenantLine = "true")
     @Select("SELECT COUNT(*) FROM orders "
             + "WHERE tenant_id = #{tenantId} AND created_at >= #{since} "
-            + "AND COALESCE(deleted, 0) = 0 AND source IS NULL")
+            + "AND COALESCE(deleted, 0) = 0 AND voided_at IS NULL AND source IS NULL")
     long countUnattributedOrders(@Param("tenantId") Long tenantId, @Param("since") OffsetDateTime since);
 }

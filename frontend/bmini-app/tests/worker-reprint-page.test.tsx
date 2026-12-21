@@ -326,6 +326,15 @@ describe('工人拍照补打页', () => {
     expect(mockGetLabel).not.toHaveBeenCalled()
   })
 
+  it('P8 补打后可继续补打下一张（issue #10315）', async () => {
+    render(<WorkerReprintPage />)
+    await shootAndRecognize()
+    await waitFor(() => expect(screen.getByTestId('reprint-step-detail')).toBeTruthy())
+    fireEvent.click(screen.getByTestId('reprint-next'))
+    expect(await screen.findByTestId('reprint-step-photo')).toBeTruthy()
+    expect(screen.queryByTestId('reprint-step-detail')).toBeNull()
+  })
+
   it('P7 打印：**先留痕后送数据**，屏上显示服务端读数（前端不 +1）', async () => {
     render(<WorkerReprintPage />)
     await shootAndRecognize()

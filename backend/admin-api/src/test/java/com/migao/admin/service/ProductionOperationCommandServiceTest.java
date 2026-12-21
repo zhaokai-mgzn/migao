@@ -278,7 +278,7 @@ class ProductionOperationCommandServiceTest {
 
         for (String unit : List.of("米", "折", "幅", "孔", "套", "卷", "个", "件")) {
             Map<String, Object> view = service().update("op-v54-07", Map.of("unit", unit), TENANT);
-            assertThat(view.get("unit")).isEqualTo(unit);
+            assertThat(view.get("unit")).isEqualTo(ProductionOperationQueryService.displayUnit(unit));
         }
     }
 
@@ -354,19 +354,33 @@ class ProductionOperationCommandServiceTest {
     // ⚠️ 两条用例**必须能分别变红**（把告警判定摘掉 ⇒ 各自红）：改前两条都红（键根本不存在）。
 
     @Test
-    @DisplayName("#6117 写面告警：目录外工序（商家自建）⇒ qty_rule_missing=true + 可读文案")
+    @DisplayName("#6117 / #10175 写面告警：目录外工序 + 无数量口径的单位（个）⇒ qty_rule_missing=true + 可读文案")
     void createWarnsWhenOperationIsOutsideTheQtyCatalog() {
         when(productionOperationMapper.selectCount(any())).thenReturn(0L);
 
         Map<String, Object> result = service().create(Map.of(
-                "name", "验收探针工序-6117", "group_name", "其他", "unit", "米", "unit_price", 0.9), TENANT);
+                "name", "验收探针工序-6117", "group_name", "其他", "unit", "个", "unit_price", 0.9), TENANT);
 
         assertThat(result.get(ProductionOperationQueryService.QTY_RULE_MISSING_KEY))
-                .as("目录外 ⇒ 写面必须告警（改前该键不存在 ⇒ 建完完全静默）")
+                .as("目录外且单位「个」无数量口径 ⇒ 写面必须告警（改前该键不存在 ⇒ 建完完全静默）")
                 .isEqualTo(true);
         assertThat(result.get("qty_rule_hint"))
                 .as("可读文案必须逐字可用（商家据此知道派工数量会按 1 计）")
                 .isEqualTo(ProductionOperationQueryService.QTY_RULE_MISSING_HINT);
+    }
+
+    @Test
+    @DisplayName("#10175 写面不误报：目录外工序带数量单位（米）⇒ qty_rule_missing=false 且无告警文案")
+    void createDoesNotWarnForCustomOperationWithQtyUnit() {
+        when(productionOperationMapper.selectCount(any())).thenReturn(0L);
+
+        Map<String, Object> result = service().create(Map.of(
+                "name", "下料", "group_name", "其他", "unit", "米", "unit_price", 0.35), TENANT);
+
+        assertThat(result.get(ProductionOperationQueryService.QTY_RULE_MISSING_KEY))
+                .as("下料是独立工序，带单位米 ⇒ 按米取数，不得再告警「数量按 1 计」")
+                .isEqualTo(false);
+        assertThat(result).as("有数量口径的目录外工序 ⇒ 不得出现告警文案").doesNotContainKey("qty_rule_hint");
     }
 
     @Test

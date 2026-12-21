@@ -2572,7 +2572,7 @@ def test_java_engine_qty_catalog_matches_python_catalog():
 #: 「判定被消费」的两条接线锚（`<仓库相对路径>::<可检索文本>`）—— `view.put` 摘掉 ⇒ 判据红。
 QTY_RULE_WIRING = (
     ("backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationQueryService.java",
-     "view.put(QTY_RULE_MISSING_KEY, qtyRuleMissing(op.getName()));"),
+     "view.put(QTY_RULE_MISSING_KEY, qtyRuleMissing(op.getName(), op.getUnit()));"),
     ("backend/admin-api/src/main/java/com/migao/admin/service/ProductionOperationCommandService.java",
      'view.put("qty_rule_hint", ProductionOperationQueryService.QTY_RULE_MISSING_HINT);'),
 )
@@ -2650,6 +2650,25 @@ def test_java_supported_units_match_engine_qty_units():
     engine_units = set(KNOWN_QTY_UNITS) | set(FIXED_ONE_UNITS)
     assert java_units == engine_units, (
         "Java 单位白名单 ≠ ai-agent 数量口径单位集："
+        f"Java 多出 {sorted(java_units - engine_units)}；Java 缺 {sorted(engine_units - java_units)}")
+
+
+def test_java_known_qty_units_match_engine_known_units():
+    """issue #10175：Java 侧「单位即口径」清单必须逐字等于引擎 KNOWN_QTY_UNITS。
+
+    该清单决定「目录外工序带这个单位时 qty_rule_missing=false」；少一个 ⇒ 合法单位仍被告警
+    「数量按 1 计」；多一个 ⇒ 引擎其实不认的单位被当成有口径（静默按 1 计）。
+    """
+    sys.path.insert(0, str(ROUTING_PY_DIR))
+    try:
+        from app.production.routing import KNOWN_QTY_UNITS
+    finally:
+        sys.path.pop(0)
+    source = OPERATION_QUERY_SERVICE_JAVA.read_text(encoding="utf-8")
+    java_units = _java_string_list(source, "KNOWN_QTY_UNITS")
+    engine_units = set(KNOWN_QTY_UNITS)
+    assert java_units == engine_units, (
+        "Java 侧 KNOWN_QTY_UNITS ≠ ai-agent KNOWN_QTY_UNITS："
         f"Java 多出 {sorted(java_units - engine_units)}；Java 缺 {sorted(engine_units - java_units)}")
 
 

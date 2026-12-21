@@ -68,6 +68,15 @@ test('① 登录：工号 + PIN ⇒ /api/worker/login，并把 session_id / 工�
   assert.ok(store.getItem(STORAGE_KEY), '登录态必须落本地（设备记住登录）')
 })
 
+test('断网 ⇒ 不上屏 Failed to fetch，统一说「网络连不上」', async () => {
+  const f = async () => { throw new TypeError('Failed to fetch') }
+  const api = createApi({ fetchImpl: f, storage: memStorage(), baseUrl: 'https://app.migaozn.com' })
+  await assert.rejects(
+    () => api.login({ workerNo: 'A017', pin: '1234', enterpriseCode: 'migao' }),
+    (e) => e.message === '网络连不上，请检查网络后再试',
+  )
+})
+
 test('① 手持机：/w/ 登录也写 /b/ 的 worker_session_id（Taro H5 形态），切页不用再登', async () => {
   const f = stubFetch([LOGIN_OK])
   const store = memStorage()

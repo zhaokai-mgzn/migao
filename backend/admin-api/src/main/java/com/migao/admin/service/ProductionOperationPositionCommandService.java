@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -281,7 +282,12 @@ public class ProductionOperationPositionCommandService {
      * **不按 status 过滤** ⇒ 已停用的工序同样解析得到）。解析得到 ⇒ 这道工序**还在**
      * （哪怕已停用）⇒ <b>422 拒绝</b>，绝不许把活配置当残留行删掉；解析不到 ⇒ 才是孤儿。</p>
      *
-     * @return {@code {id, deleted:true}}；行不存在 / 跨租户 / 已软删 ⇒ 404
+     * <p>🔴 同一逻辑工序在库里可能有多条物理价目行（V70/V102 存量：通用 / 布帘 / 纱帘 / 帘头…），
+     * 而读面 {@code collapseToLogical} 只展示其中一条代表行。只软删这一条会让刷新后的下一条
+     * **顶上来继续显示** ⇒ 商家看到「删不干净」（issue #10160）。⇒ 本方法把**同一
+     * {@code logical_name} 的全部残留行**一起软删；仍能解析到工序的 sibling 行一律跳过（不删活配置）。</p>
+     *
+     * @return {@code {id, deleted:true, deleted_rows}}；行不存在 / 跨租户 / 已软删 ⇒ 404
      */
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> deleteOrphan(String id, Long tenantId) {
@@ -301,13 +307,44 @@ public class ProductionOperationPositionCommandService {
                     "只有「工序已从工序库删除、只剩这张单价行」的行才允许从这里清理；"
                             + "仍在库里的工序请用工序上的停用 / 删除（删除会一并清掉它的单价行）");
         }
-        int rows = productionOperationPositionMapper.softDelete(id, tenantId, OffsetDateTime.now());
-        if (rows == 0) {
-            throw BusinessException.notFound("工序单价行");
+        // 同逻辑工序的 physical 行（读面只收敛出代表行；其余行必须一起清，否则刷新后「换一条」继续显示）
+        List<ProductionOperationPosition> sameLogical = productionOperationPositionMapper.selectList(
+                new LambdaQueryWrapper<ProductionOperationPosition>()
+                        .eq(ProductionOperationPosition::getTenantId, tenantId)
+                        .eq(ProductionOperationPosition::getLogicalName, row.getLogicalName())
+                        .eq(ProductionOperationPosition::getDeleted, 0)
+                        .eq(ProductionOperationPosition::getStatus, "active"));
+        Map<String, ProductionOperationPosition> candidates = new LinkedHashMap<>();
+        candidates.put(row.getId(), row);
+        if (sameLogical != null) {
+            for (ProductionOperationPosition sibling : sameLogical) {
+                if (sibling != null && sibling.getId() != null) {
+                    candidates.putIfAbsent(sibling.getId(), sibling);
+                }
+            }
         }
-        log.info("清理残留价目行: tenantId={}, rowId={}, logicalName={}, position={}",
-                tenantId, id, row.getLogicalName(), row.getPosition());
-        return Map.of("id", id, "deleted", true);
+        OffsetDateTime now = OffsetDateTime.now();
+        int rows = 0;
+        for (ProductionOperationPosition candidate : candidates.values()) {
+            // 与读面同一把尺：仍能解析到工序（含已停用）的 sibling 不是残留行，不动它
+            Map<String, Object> candidateView = candidate.getId().equals(id)
+                    ? view : productionRoutingReadService.positionRowView(tenantId, candidate);
+            if (candidateView.get("variant_operation_id") != null) {
+                continue;
+            }
+            int deleted = productionOperationPositionMapper.softDelete(candidate.getId(), tenantId, now);
+            if (candidate.getId().equals(id) && deleted == 0) {
+                throw BusinessException.notFound("工序单价行");
+            }
+            rows += deleted;
+        }
+        log.info("清理残留价目行: tenantId={}, rowId={}, logicalName={}, position={}, deletedRows={}",
+                tenantId, id, row.getLogicalName(), row.getPosition(), rows);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("id", id);
+        result.put("deleted", true);
+        result.put("deleted_rows", rows);
+        return result;
     }
 
     /**

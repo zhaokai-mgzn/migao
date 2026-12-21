@@ -445,9 +445,15 @@ public class ProductionScanService {
         if (finishedGoodsService != null) {
             view.put("finished_outbound", finishedGoodsService.washLabelView(
                     tenantId, partToken.getToken(), workerId));
-            // issue #7845：这张唛**已经入库**（打包报工那一下 / 商家打包动作）⇒ 把「入库单 + 仓位 + 标签 +
+            // issue #7845：这张唛**已经入库**（打包工序报工那一下）⇒ 把「入库单 + 仓位 + 标签 +
             // 质检结论」摆回屏上（刷新、回退、重复扫同一张码都不丢卡片）。未入库 ⇒ null（不编造）。
-            view.put("finished_inbound", finishedGoodsService.completedInboundView(tenantId, partToken.getToken()));
+            // 🔴 issue #10139：成品入库卡 / 打印入库标签**只给打包工序工人**（绑定含打包，或本加工单做过
+            // 打包报工）。下料等其它工人扫到同件时不下发 —— 本套工序总览照旧全量可见（不按工序收窄）。
+            boolean packWorker = finishedGoodsService.isPackWorker(
+                    tenantId, po.getId(), workerId, workerOperations);
+            view.put("finished_inbound", packWorker
+                    ? finishedGoodsService.completedInboundView(tenantId, partToken.getToken())
+                    : null);
         }
         return view;
     }
@@ -543,6 +549,13 @@ public class ProductionScanService {
         result.put("granularity", GRANULARITY_SET_POSITION);
         result.put("order_id", po.getOrderId());
         result.put("processing_order_no", po.getProcessingOrderNo());
+        // 订单信息（issue #10162）：报工详情页此前只剩工序列表 —— 补回订单号 / 客户（租户与软删同口径守卫）
+        Order order = po.getOrderId() == null ? null : orderMapper.selectById(po.getOrderId());
+        if (order != null && (!tenantId.equals(order.getTenantId())
+                || Integer.valueOf(1).equals(order.getDeleted()))) {
+            order = null;
+        }
+        putOrderInfo(result, order);
         result.put("set_no", set.getSetNo());
         result.put("set_index", set.getSetIndex());
         result.put("position",
@@ -590,11 +603,18 @@ public class ProductionScanService {
         return result;
     }
 
+    /** 订单信息（issue #10162）：报工详情页展示用；缺值键恒在且为 null（不编造）。 */
+    private static void putOrderInfo(Map<String, Object> result, Order order) {
+        result.put("order_no", order == null ? null : order.getOrderNo());
+        result.put("customer_name", order == null ? null : order.getCustomerName());
+    }
+
     /** 套归属校验：必须同租户 + 未软删 + 与 token 的加工单一致（三任一条不成立 ⇒ 404，fail-closed）。 */
     private ProcessingOrderSet requireSet(ProcessingSetPartToken partToken, Long tenantId) {
         ProcessingOrderSet set = orderSetMapper.selectById(partToken.getSetId());
         if (set == null || !tenantId.equals(set.getTenantId())
                 || !Integer.valueOf(0).equals(set.getDeleted())
+                || set.getVoidedAt() != null
                 || !partToken.getProcessingOrderId().equals(set.getProcessingOrderId())) {
             throw BusinessException.notFound("套", "该码指向的套不存在或已作废，请重新打印任务卡");
         }
@@ -652,6 +672,7 @@ public class ProductionScanService {
         result.put("granularity", GRANULARITY_ORDER);
         result.put("order_id", order.getId());
         result.put("processing_order_no", po == null ? null : po.getProcessingOrderNo());
+        putOrderInfo(result, order);
         result.put("set_no", null);
         result.put("set_index", null);
         result.put("position", null);
@@ -696,6 +717,7 @@ public class ProductionScanService {
         ProcessingOrderSet set = orderSetMapper.selectById(setId);
         if (set == null || !tenantId.equals(set.getTenantId())
                 || !Integer.valueOf(0).equals(set.getDeleted())
+                || set.getVoidedAt() != null
                 || !po.getId().equals(set.getProcessingOrderId())) {
             throw new BusinessException("SCAN_SELECTION_NOT_IN_ORDER",
                     "所选的套（" + setId + "）不属于本次扫码的加工单 ⇒ 拒绝记账", 422,
@@ -732,6 +754,7 @@ public class ProductionScanService {
                         .eq(ProcessingOrderSet::getProcessingOrderId, po.getId())
                         .eq(ProcessingOrderSet::getTenantId, tenantId)
                         .eq(ProcessingOrderSet::getDeleted, 0)
+                        .isNull(ProcessingOrderSet::getVoidedAt)
                         .orderByAsc(ProcessingOrderSet::getSetIndex));
         List<ProcessingPositionOperation> operations = processingSetReadService.listOrderOperations(po.getId(), tenantId);
         Map<String, Map<String, Object>> specByItemId = specByItemIdOf(po, tenantId);
@@ -807,7 +830,7 @@ public class ProductionScanService {
      *
      * <p>🔴 2026-12-17（issue #10022，用户逐字「另外这个报工页面需要把所有工序都展示出来」）：
      * {@code positions[].operations[]} **不再**按工人绑定工序收窄 —— 工人要看得到整套还有哪几道；
-     * 「我的工序」标记由端侧按随响应下发的 {@code worker_operations} 打。
+     * 「我的报工」标记由端侧按随响应下发的 {@code worker_operations} 打（issue #10258 文案）。
      * 这**反转**了 2026-10-28 的 #7965（「绑定工人只摆他那道」），以用户新裁定为准。</p>
      *
      * <p>{@code cut_plan}（给裁床的「裁多长 × 几片」）仍只在**绑的就是裁剪**时下发（#7965 这一段
@@ -920,7 +943,7 @@ public class ProductionScanService {
         view.put("position", ProductionOperationQueryService.displayPosition(
                 op.getOperationName(), op.getPositionKind()));
         view.put("group_name", op.getGroupName());
-        view.put("unit", op.getUnit());
+        view.put("unit", ProductionOperationQueryService.displayUnit(op.getUnit()));
         view.put("qty", nz(op.getQty()));
         view.put("qty_source", op.getQtySource());
         view.put("unit_price", op.getUnitPrice());
@@ -961,7 +984,7 @@ public class ProductionScanService {
         view.put("position", ProductionOperationQueryService.displayPosition(
                 op.getOperationName(), op.getPositionKind()));
         view.put("qty", nz(op.getQty()));
-        view.put("unit", op.getUnit());
+        view.put("unit", ProductionOperationQueryService.displayUnit(op.getUnit()));
         return view;
     }
 

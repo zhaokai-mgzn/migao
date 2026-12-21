@@ -14,12 +14,13 @@ import {
 } from '@/lib/processing-order'
 
 describe('lib/processing-order — 加工单状态机单一来源', () => {
-  it('状态文案覆盖全部 5 个状态', () => {
+  it('状态文案覆盖全部 6 个状态', () => {
     expect(PROCESSING_ORDER_STATUS_LABELS).toEqual({
       generated: '已生成',
       issued: '已发加工',
       in_processing: '加工中',
       completed: '加工完成',
+      outbound_completed: '出库完成',
       cancelled: '已取消',
     })
   })
@@ -29,6 +30,7 @@ describe('lib/processing-order — 加工单状态机单一来源', () => {
     expect(processingOrderStatusChipFor('issued')).toEqual({ tone: 'warning', label: '已发加工' })
     expect(processingOrderStatusChipFor('in_processing')).toEqual({ tone: 'info', label: '加工中' })
     expect(processingOrderStatusChipFor('completed')).toEqual({ tone: 'success', label: '加工完成' })
+    expect(processingOrderStatusChipFor('outbound_completed')).toEqual({ tone: 'success', label: '出库完成' })
     expect(processingOrderStatusChipFor('cancelled')).toEqual({ tone: 'neutral', label: '已取消' })
     // 未知/空状态回退 neutral 且 label 恒为「暂无数据」（与订单 chips 同口径）
     expect(processingOrderStatusChipFor('bogus')).toEqual({ tone: 'neutral', label: '暂无数据' })
@@ -42,6 +44,7 @@ describe('lib/processing-order — 加工单状态机单一来源', () => {
     expect(PROCESSING_ORDER_ACTIONS.issued).toEqual(['start', 'cancel'])
     expect(PROCESSING_ORDER_ACTIONS.in_processing).toEqual(['complete', 'cancel'])
     expect(PROCESSING_ORDER_ACTIONS.completed).toEqual([])
+    expect(PROCESSING_ORDER_ACTIONS.outbound_completed).toEqual([])
     expect(PROCESSING_ORDER_ACTIONS.cancelled).toEqual([])
   })
 

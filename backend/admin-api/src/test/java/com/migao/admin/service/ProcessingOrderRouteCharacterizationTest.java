@@ -63,6 +63,8 @@ import static org.mockito.Mockito.when;
  *
  * <p>golden 录制于**切片前**的代码（{@code -Dpos.slice.golden.update=true} 生成），
  * 切片后**不带**该开关复跑必须逐字节相同。</p>
+ * <p>2026-12-21 issue #10351 重新录制：仅存量 `折 / 孔 / 卷` 归一为 `幅` 的 `unit` 值更新
+ * （用户意图变更，不是切片行为漂移）；其余键与值逐字节不变。</p>
  *
  * <h2>红证（注入式，逐条见 PR body）</h2>
  * 改 {@code severity} 的档位顺序 / 把 {@code renumberSeq} 摘掉 / 把
@@ -207,8 +209,8 @@ class ProcessingOrderRouteCharacterizationTest {
         lenient().when(productionOperationQueryService.defaultCraft(TENANT)).thenReturn("韩褶");
         lenient().when(productionOperationQueryService.normalizeOperationName(anyString()))
                 .thenAnswer(inv -> RoutingModelFixture.logicalName(inv.getArgument(0)));
-        lenient().when(productionOperationQueryService.variantNameOf(anyString(), any(), any()))
-                .thenAnswer(inv -> RoutingModelFixture.variantNameOf(
+        lenient().when(productionOperationQueryService.compatibleVariantNameOf(anyString(), any(), any()))
+                .thenAnswer(inv -> RoutingModelFixture.compatibleVariantNameOf(
                         inv.getArgument(0), inv.getArgument(1), inv.getArgument(2)));
     }
 

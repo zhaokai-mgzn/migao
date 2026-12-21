@@ -51,6 +51,11 @@ export type ReportMode = 'unauthorized' | 'scan' | 'select' | 'main'
 /** 工序（服务端下发的候选/当前工序）。字段名与后端逐字同名。 */
 export interface ReportOperation {
   operation_id: string
+  /**
+   * 这道工序由谁确定（issue #7749）：`worker` = 工人档案绑定唯一确定，
+   * 是「扫码即自动报工」（issue #7845）的准入条件之一。
+   */
+  determined_by?: string | null
   logical_name?: string | null
   /** 快照/变体名（`global_name` 缺失时的兜底显示名） */
   operation?: string | null
@@ -117,6 +122,8 @@ export interface ScanOverviewOperation {
   done_qty?: number | string | null
   /** 报工人（issue #10070；normal 报工去重、首次报工时间序；空 ⇒ 不渲染报工人行） */
   workers?: string[] | null
+  /** 报工时间（issue #10247；最近一次 normal 报工的 ISO-8601 时间；无报工 ⇒ null / 缺键，不渲染） */
+  reported_at?: string | null
 }
 
 /** 本套工序总览里的**一个部位**（`set_overview.positions[]`）。 */
@@ -127,9 +134,20 @@ export interface ScanOverviewPosition {
   operations?: ScanOverviewOperation[] | null
 }
 
+/** 裁剪候选批次（`ProductionService#cuttingBatchView` 的 `batch_candidates[]`）。 */
+export interface ReportBatchCandidate {
+  batch_no?: string | null
+  remaining_meters?: number | null
+  enough?: boolean | null
+}
+
 /** 扫码解析的一屏（`GET /api/worker/production/scan` 的 `data`；只声明本页用到的键）。 */
 export interface ReportView {
   granularity?: string | null
+  /** 订单信息（issue #10162）：报工详情页此前只剩工序列表 —— 服务端随扫码/选择响应下发 */
+  order_no?: string | null
+  customer_name?: string | null
+  processing_order_no?: string | null
   set_no?: number | string | null
   position?: ReportPosition | null
   operation?: ReportOperation | null
@@ -167,12 +185,100 @@ export interface ReportView {
   /** 裁剪工序必须给批次（服务端 422 硬闸） */
   batch_required?: boolean | null
   batch_no?: string | null
+  /** 裁剪工序的候选批次（服务端下发，带余量；issue #10219） */
+  batch_candidates?: ReportBatchCandidate[] | null
   /** 报工回执带回来的剩余待报候选 /「本套是否已完成」（issue #9851：不再按顺序推下一道） */
   next_operation?: ReportOperation | null
   next_alternatives?: ReportOperation[] | null
   set_completed?: boolean | null
   /** 成品入库块（issue #8287；服务端注入，端侧只渲染） */
   finished_inbound?: FinishedInboundView | null
+  /** 本件返工记录（issue #7973 / #10139；服务端 `rework_records`，键缺失 ⇒ 不渲染区块） */
+  rework_records?: ReworkRecord[] | null
+}
+
+/**
+ * 一件成品帘的返工记录（服务端 `ProductionReworkService#pieceRecords` 的字段；缺值不编造）。
+ * 字段名与 H5 `render.mjs` 的 `reworkRecordView` 消费的是同一份响应。
+ */
+export interface ReworkRecord {
+  rework_no?: string | null
+  operation_name?: string | null
+  logical_name?: string | null
+  qty?: number | string | null
+  reason?: string | null
+  /** draft 待处理 / in_progress 处理中 / done 已完成 / cancelled 已取消 */
+  status?: string | null
+  worker_name?: string | null
+  created_at?: string | null
+  position_name?: string | null
+}
+
+/** 返工单状态的人话（与 H5 `REWORK_STATUS_LABELS` 逐字同名）。 */
+export const REWORK_STATUS_LABELS: Record<string, string> = {
+  draft: '待处理',
+  in_progress: '处理中',
+  done: '已完成',
+  cancelled: '已取消',
+}
+
+/** 本件返工记录（服务端没给这个键 ⇒ 空数组，但页面用 `hasReworkRecords` 区分「没这个键」）。 */
+export function reworkRecords(view: ReportView | null | undefined): ReworkRecord[] {
+  return Array.isArray(view?.rework_records) ? (view?.rework_records ?? []) : []
+}
+
+/** 后端是否下发了 `rework_records` 键（旧后端 / 未接线 ⇒ 不摆空壳，不谎报「没有返工」）。 */
+export function hasReworkRecords(view: ReportView | null | undefined): boolean {
+  return Array.isArray(view?.rework_records)
+}
+
+/** 未完结返工单（draft / in_progress）：处理完之前不能再报返工（件级闭环，issue #7973）。 */
+export function openReworkRecord(view: ReportView | null | undefined): ReworkRecord | null {
+  return reworkRecords(view).find((row) => row?.status === 'draft' || row?.status === 'in_progress') ?? null
+}
+
+/** 这一屏是否定位到具体一件（水洗唛部位码 / 旧码选完套 + 部位）。 */
+export function reworkLocated(view: ReportView | null | undefined): boolean {
+  const itemId = view?.position?.order_item_id
+  return typeof itemId === 'string' && itemId.trim() !== ''
+}
+
+/** 报返工入口能不能点：定位到一件 + 本件没有未完结返工单（任一工序工人可报，不看页面键）。 */
+export function canReportRework(view: ReportView | null | undefined): boolean {
+  return reworkLocated(view) && openReworkRecord(view) === null
+}
+
+export interface ReworkRecordRow {
+  key: string
+  title: string
+  time: string
+  reason: string | null
+  meta: string | null
+}
+
+/** 返工记录 → 屏上每行（顺序 = 服务端下发顺序，最新在前；端侧不排序、不聚合）。 */
+export function reworkRecordRows(records: ReworkRecord[] | null | undefined): ReworkRecordRow[] {
+  return (Array.isArray(records) ? records : []).map((row, index) => {
+    const name = (String(row?.logical_name ?? '').trim() || String(row?.operation_name ?? '').trim())
+    const rawQty = row?.qty
+    const qty = rawQty === null || rawQty === undefined || rawQty === ''
+      ? ''
+      : (Number.isFinite(Number(rawQty)) ? String(Number(rawQty)) : '')
+    const rawTime = String(row?.created_at ?? '').trim()
+    const time = rawTime.length >= 16 ? rawTime.slice(0, 16).replace('T', ' ') : ''
+    const reason = String(row?.reason ?? '').trim()
+    const no = String(row?.rework_no ?? '').trim()
+    const who = String(row?.worker_name ?? '').trim()
+    const status = REWORK_STATUS_LABELS[String(row?.status ?? '')] ?? ''
+    const meta = [no ? `返工单 ${no}` : '', who, status].filter((part) => part !== '').join(' · ')
+    return {
+      key: `${String(row?.created_at ?? '')}-${index}`,
+      title: name ? `${name}${qty ? ` ×${qty}` : ''}` : '返工',
+      time,
+      reason: reason === '' ? null : reason,
+      meta: meta === '' ? null : meta,
+    }
+  })
 }
 
 /** 本页状态。 */
@@ -184,6 +290,8 @@ export interface ReportView {
  * —— 前端不猜下一道。</p>
  */
 export interface ReportSuccessInfo {
+  /** 本笔是扫码自动报的（不是手点【报工】） */
+  auto: boolean
   /** 本笔报的工序名（显示名） */
   operationName: string
   /** 本笔数量（缺值 `—`，不印 0） */
@@ -196,8 +304,6 @@ export interface ReportSuccessInfo {
   workerName: string
   /** 本机时刻 `HH:mm`（只做“刚报的”可见性，不参与记账） */
   reportedAt: string
-  /** 下一步（只来自服务端回执） */
-  nextText: string
   /** 本套是否已完成（回执） */
   setCompleted: boolean
 }
@@ -351,6 +457,59 @@ export function canReport(state: ReportState, view: ReportView | null = state.vi
   return true
 }
 
+/** 裁剪批次是否必须确认（唯一判据 = 服务端 `batch_required === true`，与 H5 同款）。 */
+export function isBatchRequired(view: ReportView | null | undefined): boolean {
+  return view?.batch_required === true
+}
+
+/** 派工预填批次（缺键 / 非字符串 / 空串 ⇒ `''`）。 */
+export function assignedBatchNo(view: ReportView | null | undefined): string {
+  const raw = view?.batch_no
+  return typeof raw === 'string' ? raw.trim() : ''
+}
+
+/**
+ * 工人当前生效的批次值（渲染 / 门禁 / 提交共用这一份，与 H5 `currentBatchNo` 同口径）：
+ * 动过输入框 ⇒ 用输入值；否则用服务端预填的派工批次。
+ */
+export function currentBatchNo(
+  state: Pick<ReportState, 'batchNo'>,
+  view: ReportView | null | undefined,
+): string {
+  if (!isBatchRequired(view)) return ''
+  if (typeof state.batchNo === 'string') return state.batchNo.trim()
+  return assignedBatchNo(view)
+}
+
+/** 报工批次门禁：要批次却（trim 后）空着 ⇒ 按钮禁用 + 不自动报工。 */
+export function batchBlocked(
+  state: Pick<ReportState, 'batchNo'>,
+  view: ReportView | null | undefined,
+): boolean {
+  return isBatchRequired(view) && currentBatchNo(state, view) === ''
+}
+
+/** 批次门禁提示（与 H5 `BATCH_GATE_HINT` 逐字同源）。 */
+export const BATCH_GATE_HINT = '请先填批次号再报工（这次从哪一批裁，就填哪一批）。'
+
+/**
+ * **扫码即自动报工**的唯一判据（issue #7845；小程序页对齐终端 H5 的同一份口径，issue #10197）。
+ *
+ * 能报工 ≠ 能自动报：额外要求
+ * ① 工序由工人档案唯一确定（`operation.determined_by === 'worker'`）——
+ *    未绑定时服务端按顺序推断的那道未必是本次真正做的活，自动提交会记错计件；
+ * ② 裁剪（`batch_required`）必须由工人确认实际裁剪批次后手点【报工】——
+ *    即使派工已预填分配批次也不自动写（issue #10219）。
+ */
+export function autoReportable(state: ReportState, view: ReportView | null = state.view): boolean {
+  if (!canReport(state, view)) return false
+  if (view?.operation?.determined_by !== 'worker') return false
+  // issue #10219：要确认实际裁剪批次的工序（裁剪）一律不自动写 ——
+  // 即使派工已预填分配批次，也必须让工人先核对/修改实际批次、再点【报工】确认。
+  if (isBatchRequired(view)) return false
+  return true
+}
+
 /** 工序显示名（`logical_name` 优先，退化到快照名；都缺 ⇒ `—`）。 */
 export function operationName(operation: ReportOperation | null | undefined): string {
   const name = (operation?.logical_name ?? '').trim() || (operation?.operation ?? '').trim()
@@ -386,23 +545,57 @@ export function titleText(view: ReportView | null | undefined): string {
   return `第 ${setNo} 套${position ? ` · ${position}` : ''}`
 }
 
+function workerOperationNames(view: ReportView | null | undefined): string[] {
+  const list = (Array.isArray(view?.worker_operations) ? view.worker_operations : [])
+    .map((name) => (typeof name === 'string' ? name.trim() : ''))
+    .filter((name) => name !== '')
+  if (list.length > 0) return list
+  const single = (view?.worker_operation ?? '').trim()
+  return single === '' ? [] : [single]
+}
+
+/**
+ * 报工回执后的「绑定工序状态」——与终端 H5 `workerOperationStateAfterComplete` 同口径：
+ * 报的正是自己的工序且回执没有下一道 ⇒ `done`；有下一道时保持中性 `null`（屏上走下一道）。
+ */
+export function workerOperationStateAfterComplete(
+  view: ReportView | null | undefined,
+  receipt: { nextOperation?: ReportOperation | null } = {},
+): string | null {
+  const names = workerOperationNames(view)
+  if (names.length === 0) return view?.worker_operation_state ?? null
+  if (receipt.nextOperation) return null
+  if (view?.worker_operation_state === 'done') return 'done'
+  const reported = (view?.operation?.logical_name ?? '').trim()
+  return reported !== '' && names.includes(reported)
+    ? 'done'
+    : view?.worker_operation_state ?? null
+}
+
 /**
  * 🔴 硬约束 ④：回执文案**只**来自服务端（`next_operation` / `next_alternatives` / `set_completed`）。
  *
  * 前端**不推**待报工序 —— 猜错的代价是把下一笔计件记到错的工序上（H5 #4792）。
  */
-export function receiptLine(receipt: {
-  nextOperation?: ReportOperation | null
-  nextAlternatives?: ReportOperation[] | null
-  setCompleted?: boolean | null
-}): string {
+export function receiptLine(
+  receipt: {
+    nextOperation?: ReportOperation | null
+    nextAlternatives?: ReportOperation[] | null
+    setCompleted?: boolean | null
+    orderCompleted?: boolean | null
+  },
+  options: { auto?: boolean } = {},
+): string {
+  const base = options.auto === true ? '已自动报工' : '已报工'
+  // 与终端 H5 `doneNoticeBase` 同顺序、同文案：本单完成 > 本套完成 > 待报工序 > 候选 > 仅记上。
+  if (receipt?.orderCompleted === true) return `${base} · 本单工序都报完了`
+  if (receipt?.setCompleted === true) return `${base} · 本套工序都报完了`
   const next = receipt?.nextOperation
-  if (next?.operation_id) return `已报工 · 待报工序：${operationName(next)}`
-  if (receipt?.setCompleted === true) return '已报工 · 本套工序已全部完成'
+  if (next?.operation_id) return `${base} · 待报工序：${operationName(next)}`
   if (Array.isArray(receipt?.nextAlternatives) && receipt.nextAlternatives.length > 0) {
-    return '已报工 · 请在屏上选接下来要报的工序'
+    return `${base} · 请在屏上选接下来要报的工序`
   }
-  return '已报工'
+  return base
 }
 
 /** 本机时刻 `HH:mm`（强提示上的「刚报的」可见性；**不参与记账**） */
@@ -420,25 +613,8 @@ export interface SubmittedReport {
   qty?: number | string | null
   unit?: string | null
   workType?: WorkType
-}
-
-/**
- * 强提示里的「下一步」——**只读服务端回执**（`next_operation` / `set_completed` / `next_alternatives`）。
- *
- * 与 {@link receiptLine} 同源、不同用途：回执行是卡内的一句状态，强提示需要在成功卡上大字说清
- * 「接下来做什么」。两边都**不猜下一道**（猜错 = 把下一笔计件记到错的工序上）。
- */
-export function successNextText(receipt: {
-  nextOperation?: ReportOperation | null
-  nextAlternatives?: ReportOperation[] | null
-  setCompleted?: boolean | null
-}): string {
-  const next = receipt?.nextOperation
-  if (next?.operation_id) return `下一道：${operationName(next)}`
-  if (receipt?.setCompleted === true) return '本套工序已全部报完'
-  const alternatives = Array.isArray(receipt?.nextAlternatives) ? receipt.nextAlternatives : []
-  if (alternatives.length > 0) return `本套还有 ${alternatives.length} 道可报，请在屏上选下一道`
-  return '这一笔已记上'
+  /** 扫码自动报工（回执与强提示据此写「已自动报工」，不让工人以为还要再点一下） */
+  auto?: boolean
 }
 
 /**
@@ -456,7 +632,13 @@ export function applyReceipt(
     nextOperation?: ReportOperation | null
     nextAlternatives?: ReportOperation[] | null
     setCompleted?: boolean | null
+    orderCompleted?: boolean | null
+    setNo?: number | string | null
+    position?: ReportPosition | null
     setProgress?: any
+    nextBatchRequired?: boolean | null
+    nextBatchNo?: string | null
+    nextBatchCandidates?: unknown[] | null
     /** 本笔的成品入库块（`null` / 缺省 ⇒ 保留上一屏的块，不因回执缺键而闪掉） */
     finishedInbound?: FinishedInboundView | null
   },
@@ -469,6 +651,8 @@ export function applyReceipt(
   const alternatives = Array.isArray(receipt?.nextAlternatives) ? receipt.nextAlternatives : []
   const view: ReportView = {
     ...base,
+    set_no: receipt?.setNo ?? base.set_no ?? null,
+    position: receipt?.position ?? base.position ?? null,
     operation: next,
     alternatives,
     needs_selection: [],
@@ -477,20 +661,19 @@ export function applyReceipt(
     next_operation: next,
     next_alternatives: alternatives,
     set_progress: receipt?.setProgress ?? base.set_progress ?? null,
+    worker_operation_state: workerOperationStateAfterComplete(base, { nextOperation: next }),
+    batch_required: receipt?.nextBatchRequired === true,
+    batch_no: typeof receipt?.nextBatchNo === 'string' ? receipt.nextBatchNo : null,
   }
   const lastSuccess: ReportSuccessInfo | null = submitted
     ? {
+      auto: submitted.auto === true,
       operationName: submitted.name,
       qtyText: qtyText(submitted.qty),
       unit: (submitted.unit ?? '').trim(),
       workTypeLabel: WORK_TYPE_LABELS[submitted.workType ?? DEFAULT_WORK_TYPE] ?? '',
       workerName: (state.worker?.worker_name ?? '').trim(),
       reportedAt: formatClock(now),
-      nextText: successNextText({
-        nextOperation: next,
-        nextAlternatives: alternatives,
-        setCompleted: receipt?.setCompleted,
-      }),
       setCompleted: receipt?.setCompleted === true,
     }
     : null
@@ -500,15 +683,20 @@ export function applyReceipt(
     selection: { setId: null, orderItemId: null },
     mode: 'main',
     submitting: false,
-    receipt: receiptLine({
-      nextOperation: next,
-      nextAlternatives: alternatives,
-      setCompleted: receipt?.setCompleted,
-    }),
+    receipt: receiptLine(
+      {
+        nextOperation: next,
+        nextAlternatives: alternatives,
+        setCompleted: receipt?.setCompleted,
+        orderCompleted: receipt?.orderCompleted,
+      },
+      { auto: submitted?.auto === true },
+    ),
     notice: message ?? null,
     error: null,
     submitError: null,
     lastSuccess: lastSuccess ?? state.lastSuccess,
+    workType: DEFAULT_WORK_TYPE,
     batchNo: null,
     finishedInbound: receipt?.finishedInbound ?? state.finishedInbound,
   }

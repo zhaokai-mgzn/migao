@@ -1056,6 +1056,15 @@
         "imperative": []
       }
     ],
+    "GET /api/admin/orders/payment-method-options": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:view",
+        "effective": "order:view",
+        "imperative": []
+      }
+    ],
     "GET /api/admin/orders/statistics": [
       {
         "controller": "com/migao/admin/controller/OrderController.java",
@@ -2154,6 +2163,15 @@
         "imperative": []
       }
     ],
+    "GET /api/worker/shipment/orders/{}/outbound-view": [
+      {
+        "controller": "com/migao/admin/controller/WorkerShipmentController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
     "GET /api/worker/stock/wash-label": [
       {
         "controller": "com/migao/admin/controller/WorkerFinishedStockController.java",
@@ -2984,6 +3002,15 @@
         "imperative": []
       }
     ],
+    "POST /api/admin/orders/{}/void": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:manage",
+        "effective": "order:manage",
+        "imperative": []
+      }
+    ],
     "POST /api/admin/outbound-orders": [
       {
         "controller": "com/migao/admin/controller/OutboundOrderController.java",
@@ -3035,6 +3062,15 @@
         "class": "system:manage",
         "method": null,
         "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/print/local-pages": [
+      {
+        "controller": "com/migao/admin/controller/LocalPrintController.java",
+        "class": "order:detail",
+        "method": null,
+        "effective": "order:detail",
         "imperative": []
       }
     ],
@@ -3842,6 +3878,15 @@
     "POST /api/worker/session/switch": [
       {
         "controller": "com/migao/admin/controller/WorkerAuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/shipment/orders/{}/outbound-complete": [
+      {
+        "controller": "com/migao/admin/controller/WorkerShipmentController.java",
         "class": null,
         "method": null,
         "effective": null,

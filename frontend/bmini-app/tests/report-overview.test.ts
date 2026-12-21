@@ -1,4 +1,4 @@
-// case_ids: BM-078
+// case_ids: BM-078, BM-080, BM-086, BM-087
 /**
  * 报工页「本套工序」的**只读展示口径**（issue #10022）。
  *
@@ -13,10 +13,11 @@
  * | # | 判据 | 红证 |
  * |---|---|---|
  * | ① | 本套 → 部位 → 全部工序：不筛、不按工人绑定收窄 | 只保留 `mine` 的行 ⇒ 红 |
- * | ② | 「我的工序」标记只来自 `worker_operations` / `worker_operation`（服务端给的名字） | 前端按“当前 operation”猜 ⇒ 红 |
+ * | ② | 「我的报工」标记只来自 `worker_operations` / `worker_operation`（服务端给的名字） | 前端按“当前 operation”猜 ⇒ 红 |
  * | ③ | 状态文案只有两态：`done` ⇒ 已报工，其余 ⇒ 待报工；缺 `operation_id` 的行整行不出 | 把 undefined 印成“待报工” ⇒ 红 |
  * | ④ | 缺值不编造：`qty` / `done_qty` 缺 ⇒ `—`；空部位 / 空套 ⇒ 整组不出，不摆空壳 | 印 0 / 空组 ⇒ 红 |
  * | ⑤ | 不改入参（页面别处的状态读同一份 response） | 就地 `sort` / 删键 ⇒ 红 |
+ * | ⑥ | 报工时间（issue #10247）：透出服务端 `reported_at` ⇒ `YYYY-MM-DD HH:mm`，缺值 ⇒ `''`；顺序按服务端 | 印原串 / 自造时间 / 端侧重排 ⇒ 红 |
  */
 import {
   overviewGroups,
@@ -89,11 +90,11 @@ describe('报工页「本套工序」只读展示（issue #10022）', () => {
     expect(overviewTotalCount(groups)).toBe(3)
   })
 
-  it('② 「我的工序」只认服务端给的绑定名，不按当前 operation 猜', () => {
+  it('② 「我的报工」只认服务端给的绑定名，不按当前 operation 猜', () => {
     const groups = overviewGroups(VIEW, ['车被'])
     expect(groups[0].operations[0].mine).toBe(true)
     expect(groups[0].operations[1].mine).toBe(false)
-    // 未绑定（空集合）⇒ 一行都不标「我的工序」（当前 operation 不是“我的”承诺）
+    // 未绑定（空集合）⇒ 一行都不标「我的报工」（当前 operation 不是“我的”承诺）
     expect(overviewGroups(VIEW, [])[0].operations.every((row) => row.mine === false)).toBe(true)
     // 绑了两道 ⇒ 两道都标
     expect(overviewGroups(VIEW, ['车被', '定型'])[0].operations.map((row) => row.mine)).toEqual([
@@ -162,6 +163,71 @@ describe('报工页「本套工序」只读展示（issue #10022）', () => {
     expect(JSON.stringify(VIEW)).toBe(snapshot)
   })
 
+  it('⑦ 每个部位带「本部位生产信息」行（issue #10194；缺值不补）', () => {
+    const groups = overviewGroups(
+      {
+        ...VIEW,
+        set_overview: {
+          set_no: 2,
+          positions: [
+            {
+              order_item_id: 'item-1',
+              position_name: '布帘',
+              color_name: '米白',
+              fee_combination_items: ['定型', '韩褶'],
+              operations: [
+                { operation_id: 'op-1', logical_name: '车被', qty: 11, unit: '米', status: 'done', done_qty: 11 },
+              ],
+            },
+            {
+              order_item_id: 'item-2',
+              position_name: '纱帘',
+              operations: [
+                { operation_id: 'op-3', logical_name: '精裁', qty: 2, unit: '片', status: 'pending', done_qty: 0 },
+              ],
+            },
+          ],
+        },
+      } as unknown as ReportView,
+      ['车被'],
+    )
+    expect(groups[0].specs.map((row) => [row.label, row.text])).toEqual([
+      ['颜色', '米白'],
+      ['加工费组合', '定型、韩褶'],
+    ])
+    expect(groups[1].specs).toEqual([])
+  })
+
+  it('⑧ 报工时间（issue #10247）：透出服务端 reported_at（YYYY-MM-DD HH:mm），缺值 ⇒ 空串；顺序按服务端', () => {
+    const groups = overviewGroups(
+      {
+        ...VIEW,
+        set_overview: {
+          set_no: 2,
+          positions: [{
+            order_item_id: 'item-1',
+            position_name: '布帘',
+            operations: [
+              { operation_id: 'op-1', logical_name: '车被', qty: 11, unit: '米', status: 'done', done_qty: 11, workers: ['张三', '李四'], reported_at: '2026-12-20T09:00:00+08:00' },
+              { operation_id: 'op-2', logical_name: '定型', qty: 11, unit: '米', status: 'done', done_qty: 11, reported_at: '2026-12-20T10:00:00+08:00' },
+              { operation_id: 'op-3', logical_name: '精裁', qty: 2, unit: '片', status: 'pending', done_qty: 0, reported_at: '  ' },
+            ],
+          }],
+        },
+      },
+      ['车被'],
+    )
+    expect(groups[0].operations.map((row) => row.reportedAtText)).toEqual([
+      '2026-12-20 09:00',
+      '2026-12-20 10:00',
+      '',
+    ])
+    // 排序归服务端（setOverview 唯一一份）：端侧按下发顺序摆放，不另排
+    expect(groups[0].operations.map((row) => row.key)).toEqual(['op-1', 'op-2', 'op-3'])
+    // 报工人名单完整透出（多人用「、」连接；截断属版面面，由移动端版面契约钉）
+    expect(groups[0].operations[0].workersText).toBe('张三、李四')
+  })
+
   it('⑥ 报工人（issue #10070）：只透出服务端 workers，缺值 / 空白 ⇒ 空串（整行不渲染）', () => {
     const groups = overviewGroups(
       {
@@ -182,5 +248,28 @@ describe('报工页「本套工序」只读展示（issue #10022）', () => {
       ['车被'],
     )
     expect(groups[0].operations.map((row) => row.workersText)).toEqual(['张三、李四', '', ''])
+  })
+})
+
+
+describe('F-06 续 报工时间时区（issue #10345）', () => {
+  it('UTC（…Z）换算为 Asia/Shanghai', () => {
+    const groups = overviewGroups(
+      {
+        ...VIEW,
+        set_overview: {
+          set_no: 2,
+          positions: [{
+            order_item_id: 'item-1',
+            position_name: '布帘',
+            operations: [
+              { operation_id: 'op-1', logical_name: '车被', qty: 11, unit: '米', status: 'done', done_qty: 11, reported_at: '2026-12-21T05:09:00Z' },
+            ],
+          }],
+        },
+      },
+      ['车被'],
+    )
+    expect(groups[0].operations[0].reportedAtText).toBe('2026-12-21 13:09')
   })
 })

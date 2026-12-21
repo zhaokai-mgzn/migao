@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// case_ids: PG-072, PG-096, HR-001, HR-002, UI-024, UI-091, UI-121
+// case_ids: PG-072, PG-096, HR-001, HR-002, UI-024, UI-091, UI-121, UI-166
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
@@ -1112,4 +1112,28 @@ describe('WorkerProfilesPanel（issue #4869）', () => {
     expect(screen.queryByTestId('worker-profiles-load-failed')).not.toBeInTheDocument()
   })
 
+})
+
+describe('WorkerProfilesPanel 一屏数据区（issue #10227）', () => {
+  beforeEach(() => {
+    mockListWorkers.mockReset()
+    mockGetWorkerPageCatalog.mockReset()
+    mockListWorkerOperations.mockReset()
+    mockListWorkers.mockResolvedValue(okPage([worker()]))
+    mockGetWorkerPageCatalog.mockResolvedValue(catalog())
+    mockListWorkerOperations.mockResolvedValue({ data: { data: { total: 0, operations: [] } } })
+  })
+
+  it('面板占满父容器剩余高度，表格成为纵向滚动容器且表头吸顶', async () => {
+    const { container } = render(<WorkerProfilesPanel canWrite />)
+    expect(await screen.findByText('W-1001')).toBeInTheDocument()
+    expect(container.firstChild).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col')
+    const scroller = container.querySelector('[data-testid="worker-profiles-table-scroll"]') as HTMLElement
+    expect(scroller).toBeTruthy()
+    expect(scroller.className).toMatch(/\bmin-h-0\b/)
+    expect(scroller.className).toContain('overflow-auto')
+    const header = container.querySelector('thead th') as HTMLElement
+    expect(header.className).toContain('sticky')
+    expect(header.className).toContain('top-0')
+  })
 })

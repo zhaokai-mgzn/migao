@@ -491,7 +491,7 @@ export default function EmployeesPage() {
         }
         const labels = codes.map(c => permissionLabelMap[c] || c).slice(0, 3)
         return (
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-nowrap gap-1 overflow-hidden" title={labels.join('、')}>
             {labels.map((l, i) => <Badge key={i} variant="info">{l}</Badge>)}
             {codes.length > 3 && <span className="text-xs text-neutral-400">+{codes.length - 3}</span>}
           </div>
@@ -533,6 +533,7 @@ export default function EmployeesPage() {
       key: 'actions',
       title: '操作',
       width: '200px',
+      stickyRight: true,
       render: (record) =>
         canWrite ? (
           // 行内动作（2026-11-09 用户裁定：**逐条平铺**，不再收进「⋯」）。
@@ -600,12 +601,19 @@ export default function EmployeesPage() {
   ]
 
 
+  // 收起摘要只读已提交的 searchKeyword / searchStatus（草稿 keyword / statusFilter 不参与）。
+  const searchSummary = [
+    searchKeyword ? `姓名/手机号：${searchKeyword}` : '',
+    searchStatus ? `状态：${searchStatus === 'active' ? '启用' : '禁用'}` : '',
+  ].filter(Boolean).join(' · ')
+
   return (
-    <div className="p-6 space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
       {/* 页面标题 */}
       <PageHeader
         title="员工管理"
         subtitle="管理系统用户和员工账号"
+        className="shrink-0"
         actions={activeTab === 'employee' && (canWrite ? (
           <Button onClick={handleAdd}>
             <Plus className="w-4 h-4 mr-1.5" />
@@ -617,7 +625,7 @@ export default function EmployeesPage() {
       />
 
       {/* 两个面分开（issue #4869）：工人不是员工 —— 各有各的列表与入口 */}
-      <PageCard padded={false}>
+      <PageCard padded={false} testId="employees-tabs" className="shrink-0">
       <div className="flex items-center gap-1 border-b border-neutral-200 px-2">
         <button
           type="button"
@@ -645,17 +653,20 @@ export default function EmployeesPage() {
       </PageCard>
 
       {activeTab === 'worker' ? (
-        <PageCard>
+        <PageCard className="flex min-h-0 flex-1 flex-col">
           <WorkerProfilesPanel canWrite={canWrite} />
         </PageCard>
       ) : (
-      <div className="space-y-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
       {/* 搜索筛选栏 */}
       <SearchPanel
         fields={searchPanelFields}
         onSearch={handleSearch}
         onReset={handleReset}
         loading={loading}
+        collapsible
+        summary={searchSummary}
+        className="shrink-0"
       />
 
       {/* 🔴 issue #6714：读失败 ⇒ 常驻失败面 + 真重发（与表格的「暂无数据」**互斥**）。
@@ -664,7 +675,7 @@ export default function EmployeesPage() {
         <div
           data-testid="employees-load-failed"
           role="alert"
-          className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 mb-4 text-sm text-red-700"
+          className="flex shrink-0 items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 mb-4 text-sm text-red-700"
         >
           <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
           <span className="flex-1">员工加载失败 —— 不是没有员工，是没读到。请检查网络后重试</span>
@@ -680,20 +691,25 @@ export default function EmployeesPage() {
       )}
 
       {/* 表格 */}
-      <PageCard testId="employees-empty">
+      <PageCard testId="employees-empty" className="flex min-h-0 flex-1 flex-col">
         {/* issue #8048：加载态 = 通用表格骨架（#8036 口径：页面级三元），与 9 列对齐；
             不再让共享 `Table` 的 loading 分支印裸「加载中…」+ 空白表体。
             🔴 只在**首次加载**（列表为空）出骨架：新建 / 编辑 / 删除 / 重置密码会触发刷新，
             刷新时已有读数 ⇒ 表格照旧在场（同 `quality-inspections` 的
             `recordsLoading && pagedRecords.length === 0` 口径）。 */}
         {loading && employees.length === 0 ? (
-          <TableSkeleton rows={pageSize} columns={9} />
+          <div className="min-h-0 flex-1 overflow-auto">
+            <TableSkeleton rows={pageSize} columns={9} />
+          </div>
         ) : (
         <Table<Employee>
           columns={columns}
           dataSource={employees}
           loading={loading}
           rowKey="id"
+          fill
+          stickyHeader
+          testId="employees-table-scroll"
           /* 🔴 issue #6728：读失败 ⇒ 表体**不得**印空态文案（那是「没有员工」的事实性断言，
              而真相是**没读到**）。共享 `frontend/admin-web/src/components/ui/Table.tsx` 的默认
              `emptyText = '暂无数据'` 是**全站默认值**（改它会波及几十张表）⇒ 本单只在**页面级**覆盖：

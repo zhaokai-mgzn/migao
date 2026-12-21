@@ -1810,7 +1810,7 @@ cases:
 
   - id: UI-053
     legacy_id: ""
-    title: "订单详情页「打印报价单」A4 — 按商品行成套 + 帘种/货号/颜色/门幅/尺寸/加工项/用料(米)/单价(元/米)/小计 + 金额汇总 + 扫码支付（issue #4965 / #7527 / #9981 / #10024）"
+    title: "订单详情页「打印报价单」A4 — 按商品行成套 + 帘种/货号/颜色/门幅/尺寸/加工项/褶法/用料(米)/单价(元/米)/小计 + 金额汇总 + 扫码支付（issue #4965 / #7527 / #9981 / #10024 / #10166）"
     domains:
       - ui
       - frontend
@@ -1832,9 +1832,9 @@ cases:
       - tool: direct_reply
     data_checks:
       - "订单详情页点页面级唯一「打印」入口 → 在打印层里选**报价单**标签，先看纸面预览再出纸（`window.print()` 仍只在 `usePrintDoc` 一处；issue #7544 起入口与订单状态无关，任何状态都能补打）—— 改前是 shipped/completed 操作区的「打印报价单」按钮（issue #4965 的形态，2026-10-23 改判）；`QuotationDoc` 在**页面级**挂载一份（不进 Modal、每页只挂一份）"
-      - "纸面四段齐全（A4，`@page { size: A4 }`）：① 表头 = 报价单 / 单号 `orderNo` / 货运（`logisticsType` + `logisticsCompany`，两者都缺 ⇒ 该栏不印）/ 客户·电话·地址 / 备注；② 正文 = **每个商品行自成一套**（用户裁定：不做樘窗分组），段头 `第N套/共M套` + `本套金额`，每段一张 9 列表 `帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 加工项 | 用料(米) | 单价(元/米) | 小计`（🔴 issue #7527：**品名列与工艺行不印** —— 用户 2026-10-23 逐字「报价单不要品名列和工艺行」；issue #9981：帘种置首列、加工项独立成列放在尺寸后；issue #10024：第 7 列「数量(米)」改「用料(米)」）；③ 汇总 = 本单总金额 / 优惠金额 / 本单应收；④ 页脚 = 温馨提示常量 + 扫码支付码"
+      - "纸面四段齐全（A4，`@page { size: A4 }`）：① 表头 = 报价单 / 单号 `orderNo` / 货运（`logisticsType` + `logisticsCompany`，两者都缺 ⇒ 该栏不印）/ 客户·电话·地址 / 备注；② 正文 = **每个商品行自成一套**（用户裁定：不做樘窗分组），段头 `第N套/共M套` + `本套金额`，每段一张 9 列表 `帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 加工项 | 褶法 | 用料(米) | 单价(元/米) | 小计`（🔴 issue #7527：**品名列与工艺行不印** —— 用户 2026-10-23 逐字「报价单不要品名列和工艺行」；issue #9981：帘种置首列、加工项独立成列放在尺寸后；issue #10024：第 7 列「数量(米)」改「用料(米)」）；③ 汇总 = 本单总金额 / 优惠金额 / 本单应收；④ 页脚 = 温馨提示常量 + 扫码支付码"
       - "逐列映射（issue #9981 后 9 列）：帘种 = `lib/order-item-sku.ts::orderItemCurtainType()`（布帘 / 纱帘；布料单空串，不冒充布帘）；货号 = `skuCode`（经 `lib/order-item-sku.ts::orderItemSku()` 唯一取值口；原读的 `productCode` 不在响应里 ⇒ 纸面恒空，issue #6869）；颜色 = `processingInfo.colorName`；门幅 = `processingInfo.doorWidth`（同一取值口格式化为 `2.8米`）；尺寸 = `width`×`height`（米，任一缺 ⇒ 不印）；加工项 = `lib/processing-item-text.ts::processingPaperColumn(item.processingInfo)`（**只留加工项名称**、不带「各 6.3」这类数量；特殊选项同格另起一行（issue #10004；`特殊选项：…`）；整格加粗；空串 ⇒ 该格为空）；用料 / 单价 / 小计 = 面料行 `quantity`（米）/`unitPrice`/`amount`（= 单价×数量，经 `lib/order-amount.ts::fabricSubtotal()` 取 —— 🔴 **不许直读 `subtotal`**：它的语义二义，「新增订单」页落的 subtotal 已含加工费，再单列加工费行 = 双算，issue #7724）、加工费行 `processingFeeDetail.meters`（加工费米数，缺 ⇒ 回落 `quantity`）/`processingFeeDetail.unit_price`（组合价 元/米，缺 ⇒ `—`）/`processingFee`（整笔，仍并进「本套金额」）。🔴 **加工费行的单价格不得取 `processingFee`**（issue #7716，用户 2026-10-25 截图：「这里加工费的单价没有取对数据」—— 修前单价 = 小计 = 51.10，而真单价 = 51.10 ÷ 7.3 = 7.00 元/米）；边界：`processingFee` 含按套选项 / 拼色加价时 `单价 × 数量 ≠ 小计`，纸面**不摊平均价**。**品名与工艺文案都不上纸**（issue #7527）：品名在面料行 / 加工费行连印两遍（产品设计原则 P2「信息不重复」），工艺（部位 / 加工类型 / 用料公式 / 算料）属生产侧信息，留在订单详情页与 `ProcessingDoc`"
-      - "判据（issue #9981，用户 2026-12-16 截图 + 逐字「把帘种放到第一列,加工项作为一列展示，放置到尺寸后面」）：报价单明细 9 列表头与面料行逐格同序 = `帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 加工项 | 用料(米) | 单价(元/米) | 小计`；帘种列 index 0、加工项列 index 5（尺寸列 index 4 之后）、小计列 index 8；加工项子行（`quotation-set-processing-*`）退场；加工费行标签 `colSpan=5`（前五列）且加工项格留空；无加工项的套该格为空（不印占位）。加工项列内容 = `processingPaperColumn()`：**只留加工项名称**（`定型、韩褶`，不带数量文案）、特殊选项同格另起一行（issue #10004）、整格 `font-bold`（用户 2026-12-16 补充「加工项里面的内容都加黑加粗，移除各6.3这种文字，只保留加工项名称」）。🔴 issue #10024（用户 2026-12-17 逐字「报价单和加工单上的数量改成用料」）：表头第 7 列「数量(米)」改「用料(米)」，列序 / 列宽 / 取值不变。执行点 = frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx 的「9 列表头齐全且列序…」「面料行逐格…」「加工项独立成列…」一组 + frontend/admin-web/tests/unit/lib/processing-item-text.test.ts 的「processingPaperColumn…」"
+      - "判据（issue #9981，用户 2026-12-16 截图 + 逐字「把帘种放到第一列,加工项作为一列展示，放置到尺寸后面」）：报价单明细 9 列表头与面料行逐格同序 = `帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 加工项 | 褶法 | 用料(米) | 单价(元/米) | 小计`；帘种列 index 0、加工项列 index 5（尺寸列 index 4 之后）、小计列 index 8；加工项子行（`quotation-set-processing-*`）退场；加工费行标签 `colSpan=5`（前五列）且加工项格留空；无加工项的套该格为空（不印占位）。加工项列内容 = `processingPaperColumn()`：**只留加工项名称**（`定型、韩褶`，不带数量文案）、特殊选项同格另起一行（issue #10004）、整格 `font-bold`（用户 2026-12-16 补充「加工项里面的内容都加黑加粗，移除各6.3这种文字，只保留加工项名称」）。🔴 issue #10024（用户 2026-12-17 逐字「报价单和加工单上的数量改成用料」）：表头第 7 列「数量(米)」改「用料(米)」，列序 / 列宽 / 取值不变。执行点 = frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx 的「9 列表头齐全且列序…」「面料行逐格…」「加工项独立成列…」一组 + frontend/admin-web/tests/unit/lib/processing-item-text.test.ts 的「processingPaperColumn…」"
       - "加工费**单独成行**（`processingFee > 0` 才出）：与参照物的一处**有意差异** —— 参照物把加工费并进面料单价，而我们 `unitPrice` 与 `processingFee` 是两笔真实金额，必须分别列示，否则商家对不上账"
       - "金额口径单一真值：行小计（本套金额）= `lib/order-amount.ts` 的 `paperLineSubtotal(item)` = `fabricSubtotal(item) + processingFee`（`fabricSubtotal` = 服务端 `amount`（单价×数量）优先、`subtotal` 仅兜底），与 `OrderItemList` 的明细行小计**同一份**实现（不各算一套，issue #4965）；🔴 issue #7724（用户 2026-10-25 同一张截图）：同一张纸出现过「本套金额 327.04」而「本单应收 275.94」——加工费被算两遍（`subtotal` 已含费 + 又加 `processingFee`）⇒ 面料金额一律走 `fabricSubtotal`；汇总三个数字只读订单字段 `totalAmount` / `discountAmount` / `actualAmount`，**不自己求和**"
       - "缺值不渲染（用户裁定 ①）：上期余额 / 预存抵扣 / 账户余额 / 交付日期 / 制单人一律不印；键缺席 / null / 空串 / 空数组 ⇒ 该行不出现；纸面绝不出现 `undefined` / `null` / `NaN`（含整单缺值扫描）"
@@ -1844,6 +1844,8 @@ cases:
       - "打印隔离沿用 `components/orders/ShipmentDoc.tsx` 的范式 6 条：portal 到 `document.body` 直接子级 + 容器自身 class `quotation-print-area` + `display:none` 与 `@media print` 显形 + `body > *:not(.quotation-print-area){display:none!important}` + visibility 防御 + 不进 Modal + 每页只挂一份"
       - "安装信息（issue #10005）：表头地址之后印「安装小区」（订单级，有值才整行；缺值不印空行、不并进收货地址）；每套面料行之后印「安装位置：…」（件级，有值才出，缺值不印空行）；取值统一走 `frontend/admin-web/src/lib/install-info.ts::installCommunityText()` / `installRoomText()`。执行点 = frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx 的「报价单安装信息」组 + frontend/admin-web/tests/unit/paper-doc-install-info-guard.test.ts。"
       - "信息规整（issue #10006）：自定义加工费并入主 9 列表整行子行（`colSpan=9`，不再有独立 4 列表 / 独立标题）；表头安装小区与货运同排一行（缺安装小区时货运独占整行）；备注收进表头表；汇总压成一行（优惠缺值仍不印）；每套只剩一张 9 列表。执行点 = QuotationDoc.test.tsx 的 #10006 组。"
+      - "issue #10166：三份打印单据补齐水洗唛信息 —— 明细表新增「尺寸」（同水洗唛 `3.2×2.6米`，单元格 whitespace-nowrap 不换行，列宽 ≥11%）与「褶法」（同水洗唛 `韩褶公式 52折` / `倍数法`）两列；取值复用 `lib/wash-label-content.ts` 的 `washLabelSize` / `washLabelPleats`；执行点 = frontend/admin-web/tests/unit/components/{SalesDoc,ProcessingDoc,QuotationDoc}.test.tsx 的「水洗唛信息上单据：尺寸 / 褶法（issue #10166）」一组 + tests/unit_ci_workflows/test_print_media_matrix_guard.py 的 C5 列清单元组。"
+      - "issue #10183：逐单补齐水洗唛全部信息 —— 销售单补 套序 / 加工方式 / 行级备注 / 布料批次 + 抬头加工单号；报价单补 加工方式 / 行级备注 / 布料批次 + 抬头加工单号；加工单（含面料单）补 加工方式 / 特殊选项（快照同源）；全部复用 lib/wash-label-content.ts 取值口；执行点 = frontend/admin-web/tests/unit/components/{SalesDoc,ProcessingDoc,QuotationDoc}.test.tsx 的「水洗唛信息上单据（issue #10183）」组。"
     skip_reason: "[backend-contract] 纯前端打印纸面 + 既有端点只读（无 LLM 环节，不进 agent-eval 冒烟）：断言由 frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx、tests/unit/pages/order-detail.test.tsx、tests/unit/lib/logistics.test.ts 执行"
     precondition: "本用例是 [backend-contract] 纯前端纸面用例：前置（订单对象含明细/物流/备注、收款码 map）由单测自建（frontend/admin-web/tests/unit/components/QuotationDoc.test.tsx 直接构造 Order/OrderItem 并注入 paymentQrcodes；tests/unit/pages/order-detail.test.tsx mock `orderApi.getOrder`；`settingsApi.getPaymentQrcodes` 打桩），不依赖共享夹具 ⇒ 前置不成立时单测直接红；agent-eval 栈不跑它"
     merge_log: "2026-09-21 新增（issue #4965）：订单详情页新增「打印报价单」A4 —— 照真实报价单制式（按商品行成套 + 10 列明细 + 金额汇总 + 页脚扫码支付）；缺值不印（我们没有的字段一律不印）、加工费单独成行（与参照物的有意差异）、行小计与 OrderItemList 同源（`lib/order-amount.ts`）。｜2026-12-16（issue #9981，用户截图逐字）：明细列改为 9 列 `帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 加工项 | 数量(米) | 单价(元/米) | 小计` —— 帘种置首列、加工项由商品行下子行改为独立成列放在尺寸后（加工项列文案走 `processingPaperColumn`：只留名称、特殊选项同格另起一行（issue #10004）、整格加粗）；加工费行标签改跨前五列。2026-10-23（issue #7527）纸面收窄：撤「品名」列（9 列 → 8 列，列宽重新归一）+ 撤整条「工艺」行（部位 / 算料不再上纸）—— 用户逐字「报价单不要品名列和工艺行」  ｜ 2026-10-24（issue #7605）：收款码 caption 由 `微信` 改为 `微信支付`、`alt` 改 `微信支付收款码`（白纸上「二维码 + 微信」默认被读成「加微信好友」；支付宝仍不加「支付」），并把 `toContain('微信')` 这条零判别力的断言收紧为逐字断言。  ｜ 2026-10-25（issue #7716）：加工费行的**单价**改取 `processingFeeDetail.unit_price`（组合价 元/米）、数量取 `processingFeeDetail.meters` —— 修前两个格子都印 `processingFee`（总额冒充单价，用户逐字「这里加工费的单价没有取对数据」）；类级守卫 = tests/unit/paper-doc-money-cells-guard.test.ts（同一行同一金额表达式占两格 ⇒ 五份单据逐份现取判红）。  ｜ 2026-10-25（issue #7724）：同一张纸上「本套金额 327.04」与「本单应收 275.94」并存 —— 加工费被算两遍；改法 = 面料金额一律经 `fabricSubtotal`（服务端 `amount` 优先，`subtotal` 仅兜底），纸面面料行小计 / 本套金额与屏幕行小计 / 合计同源；类级守卫 = tests/unit/paper-doc-fabric-amount-guard.test.ts（纸面 / 明细行直读 `.subtotal` 当钱印 ⇒ 现取判红）。 ｜ 2026-12-16（issue #9972）：纸面标题统一为「公司名称 + 单据名」（同一标题行，三份单据共用 `PaperDocTitle`；缺公司名时只印单据名）；判据 = 组件单测 + 类级守卫 `frontend/admin-web/tests/unit/paper-doc-title-guard.test.ts`。 ｜ 2026-12-16（issue #9986，用户截图逐字「加工单的加工费组合也要和报价单一样变成列展示，并加黑加粗」）：加工费组合由每套块内补位行改为独立列（门幅之后、数量之前）并整格加粗，缺值该格为空；列清单 6 → 7，C5 元组同步。｜ 2026-12-16（issue #9988，用户逐字「加工费组合改成加工项」）：列头改名「加工项」（位置/取值/加粗口径不变，内部 `processing-doc-combo` / `processingComboText` 标识不改）。｜ 2026-12-16（issue #9989，用户逐字「加工单也加一个帘种 放到第一列」）：加回「帘种」并置首列（取值 `orderItemCurtainType()`，布帘/纱帘，布料单占位 `—`）⇒ 列清单 7 → 8，列宽重分配（批号仍 ≥16%）；品名 / 尺寸 / 工艺行仍不上纸。｜ 2026-12-17（issue #10024，用户逐字「报价单和加工单上的数量改成用料」）：报价单第 7 列表头「数量(米)」改「用料(米)」、加工单列头「数量」改「用料」（单位随行规则不变）；C5 元组 / 组件单测 / visual-check 同步。"
@@ -2152,7 +2154,7 @@ cases:
 
   - id: UI-061
     legacy_id: ""
-    title: "A4 加工单打印：表头九栏（订单日期/客户/电话/地址/备注/制单人/单号/交付日期/货运）；按套分块，每块 8 列 帘种|货号|颜色|门幅|加工项|用料|批号|备注（🔴 纸面不印工序清单；纸面标题按作业单两型「加工单 / 面料单」；🔴 两型同版式 —— 品名/尺寸两列与工艺行都不上纸，issue #7901 → #7909；加工项自 issue #9986 独立成列并加粗、#9988 改名；帘种自 issue #9989 置首列；列头「数量」自 issue #10024 改「用料」；2026-12-18 起不印扫码报工码，issue #10087）；@page A4 + 分页不裁切 + 表头重复（issue #5651 / #6901 / #7274 / #7891 / #7901 / #7909 / #9986 / #9988 / #9989 / #10024 / #10087）"
+    title: "A4 加工单打印：表头九栏（订单日期/客户/电话/地址/备注/制单人/单号/交付日期/货运）；按套分块，每块 10 列 帘种|货号|颜色|门幅|尺寸|加工项|褶法|用料|批号|备注（🔴 纸面不印工序清单；纸面标题按作业单两型「加工单 / 面料单」；🔴 两型同版式 —— 品名列与工艺行不上纸，issue #7901 → #7909；尺寸/褶法自 issue #10166 随水洗唛补齐；加工项自 issue #9986 独立成列并加粗、#9988 改名；帘种自 issue #9989 置首列；列头「数量」自 issue #10024 改「用料」；2026-12-18 起不印扫码报工码，issue #10087）；@page A4 + 分页不裁切 + 表头重复（issue #5651 / #6901 / #7274 / #7891 / #7901 / #7909 / #9986 / #9988 / #9989 / #10024 / #10087）"
     domains:
       - ui
       - frontend
@@ -2174,19 +2176,21 @@ cases:
       - tool: direct_reply
     data_checks:
       - "判据 1·**表头九栏逐条命中实证 #3**：订单日期 / 客户 / 电话 / 地址 / 备注 / 制单人 / 单号 / 交付日期 / 货运 九栏全部渲染，取值取服务端字段（订单日期 = order.createdAt；单号 = 加工单号、缺则回落订单号；交付日期 = 加工单交期、缺则回落订单「要求到货日」；货运 = logisticsType · logisticsCompany）。执行点 = frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx 的「① 表头九栏逐条命中实证 #3 的制式」+「① 交付日期回落链」+「① 加工单缺失 ⇒ 单号回落订单号」。"
-      - "判据 2·**按套分块**：N 个商品行 ⇒ N 块，每块段头 `第N套/共M套`，块内一张 **8 列表**，列序逐字等于 PROCESSING_DOC_COLUMNS = ['帘种','货号','颜色','门幅','加工项','用料','批号','备注']。🔴 2026-10-14 同批纠正一处**散文漂移**（非本批引入）：本条此前写的是「8 列表 = ['部位','部位信息','尺寸','组件','货号','用料','批号','备注']」，与真值（代码常量 + CI 守卫 C5 的钉住元组）**早已不符** —— 该判据执行点断言的本来就是当前版式，故不构成假绿，但散文必须与真值对齐。🔴 2026-10-27 再改判（issue #7901 面料单 → #7909 加工单）：品名 / 帘种 / 尺寸三列退场 ⇒ 9 列变 6 列，**两型同一套列**（真值同步进 CI 守卫 C5 的钉住元组）。🔴 2026-12-16（issue #9986，用户逐字「加工单的加工费组合也要和报价单一样变成列展示，并加黑加粗」）：加工费组合由补位行改为独立列（门幅之后）⇒ 6 列变 7 列；issue #9988 列头改「加工项」；issue #9989（用户逐字「加工单也加一个帘种 放到第一列」）加回帘种并置首列 ⇒ 7 列变 8 列（C5 元组同步）。🔴 2026-12-17（issue #10024，用户逐字「报价单和加工单上的数量改成用料」）：列头「数量」改「用料」（C5 元组同步）。执行点 = 同文件「② 按套分块：3 个商品行 ⇒ 3 块」+「纸面列收敛：两型同版式」。"
+      - "判据 2·**按套分块**：N 个商品行 ⇒ N 块，每块段头 `第N套/共M套`，块内一张 **10 列表**，列序逐字等于 PROCESSING_DOC_COLUMNS = ['帘种','货号','颜色','门幅','尺寸','加工项','褶法','用料','批号','备注']。🔴 2026-10-14 同批纠正一处**散文漂移**（非本批引入）：本条此前写的是「8 列表 = ['部位','部位信息','尺寸','组件','货号','用料','批号','备注']」，与真值（代码常量 + CI 守卫 C5 的钉住元组）**早已不符** —— 该判据执行点断言的本来就是当前版式，故不构成假绿，但散文必须与真值对齐。🔴 2026-10-27 再改判（issue #7901 面料单 → #7909 加工单）：品名 / 帘种 / 尺寸三列退场 ⇒ 9 列变 6 列，**两型同一套列**（真值同步进 CI 守卫 C5 的钉住元组）。🔴 2026-12-16（issue #9986，用户逐字「加工单的加工费组合也要和报价单一样变成列展示，并加黑加粗」）：加工费组合由补位行改为独立列（门幅之后）⇒ 6 列变 7 列；issue #9988 列头改「加工项」；issue #9989（用户逐字「加工单也加一个帘种 放到第一列」）加回帘种并置首列 ⇒ 7 列变 8 列（C5 元组同步）。🔴 2026-12-17（issue #10024，用户逐字「报价单和加工单上的数量改成用料」）：列头「数量」改「用料」（C5 元组同步）。执行点 = 同文件「② 按套分块：3 个商品行 ⇒ 3 块」+「纸面列收敛：两型同版式」。"
       - "判据 3·**A4 版面与分页不裁切**：样式里 `@page { size: A4; margin: 0; }`（由 `lib/print-media.ts` 的 printPageRule('a4') 生成，本组件不自写纸型；🔴 issue #7309：边距 0 = 浏览器页眉页脚无处可画，版面内缩 12mm 由容器 padding + `box-decoration-break: clone` 承担）；`.processing-set { break-inside: avoid }` + `.processing-doc-table thead { display: table-header-group }`（长单跨页时表头重复）。执行点 = 同文件「③ 版面：@page A4（由介质矩阵生成）+ 分页不裁切 + 表头重复」。"
       - "判据 4·**缺值不许静默留空**：客户名 / 电话 / 地址缺失 ⇒ 单元格为显式占位 `—`（不是空串）；本系统**未采集**的字段（制单人 / 批号）标「未采集」并出脚注 —— 二者必须可区分。执行点 = 同文件「🔴 ④ 缺字段可见」+「🔴 ④ 本系统未采集的字段必须显式标注」。"
       - "判据 5·🔴 **纸面不印扫码报工码**（2026-12-18 用户裁定「要不直接移除掉加工单上的扫码报工二维码」，issue #10087；原 issue #7891 的「左上角码」判据已改判为反向）：无论 `processingOrder.scan_url` 有无（含 `processingOrder=null`），纸面**零**二维码 / 占位框 / 「扫码报工」文字 / 短码行（`processing-doc-qr*` 取不到，纸面可读文本不含「扫码报工」与 `short_code` 取值；类级 C11/C12 仍适用）。执行点 = `frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx` 的 #10087 反向用例组 + `tests/e2e/specs/orders/print-preview.spec.ts` ⑤。"
       - "判据 6·**加工单不印金额**（实证 #3 无金额列）⇒ 天然没有第二份金额真值：纸面文本不含「本单应收 / 单价 / 金额 / 小计」。执行点 = 同文件「⑥ 加工单不印金额」。"
       - "判据 7·🔴 **纸面不印工序清单**（issue #7274，用户 2026-10-18 逐字「工序细节不用在打印单上，移除掉工序相关的表格信息」）：加工单纸面**零**工序节点 —— 即使按旧调用方形态（issue #6901 的 `operations` prop）传入工序实例，也不得出现 `processing-doc-operations` / `processing-doc-operation`，纸面文本不含「工序 / 精裁 / 应做 / 待做」。工序信息改在**屏幕**加工单块（`frontend/admin-web/src/components/orders/ProcessingOrderBlock.tsx`）与工人扫码面呈现（读面 / 显示名口径不变）。执行点 = `frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx` 的「ProcessingDoc 纸面不印工序（issue #7274）」；类级判据 = `tests/unit_ci_workflows/test_print_media_matrix_guard.py::test_c8_paper_must_not_carry_the_operation_list`。红证（实跑）：把 `ProcessingDoc.tsx` **与** `ShipmentDoc.tsx` 一起换回 origin/main 版（测试留本分支版本）⇒ 组件用例 **2 failed / 49 passed**（两个文件各挂 1 条）、C8/C9 守卫 **2 failed / 7 passed"
       - "判据 8·**用料列名按本行单位**（issue #10024 列名改名）：快照行 `unit` 有 ⇒ `用料(套)`；**没采集到单位 ⇒ 只写「用料」**（不编「米」）；列名与值**同出** `frontend/admin-web/src/lib/order-item-sku.ts::orderItemQuantity()`。红证 = 把 CI 守卫 C5 的元组改回 `数量`（或把组件列头改回 `数量`）⇒ C5 / 组件单测必红"
-      - "判据 9·🔴 **两型同版式：8 列、无工艺行**（issue #7901 面料单 → issue #7909 加工单，用户 2026-10-27 逐字「面料单移除红框的行列」+「加工单也要移除」；issue #9986 加加工项列、#9988 改名、#9989 加回帘种置首列）：正文表**恰 8 列**（`帘种 | 货号 | 颜色 | 门幅 | 加工项 | 用料 | 批号 | 备注`），品名 / 尺寸**取不到节点**（不是样式藏起来），「工艺」行整行不渲染；`order_kind` 为 `processing` / `outbound` / 缺键（存量单）三种形态**列清单一致**（不随作业单类型分叉）；每行 `Σ(colSpan)` = 8；8 列宽度 Σ = 100% 且 `批号` ≥16%。执行点 = `frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx` 的「纸面列收敛：两型同版式（issue #7901 / #7909）」+「🔴 帘种加回并置第一列」+「🔴 纸面不印「工艺」行」。🔴 仍有意接受的信息收敛（issue #7909）：加工单纸面没有尺寸 / 工艺规格，车间看水洗唛或屏幕。"
+      - "判据 9·🔴 **两型同版式：10 列、无工艺行**（issue #7901 面料单 → issue #7909 加工单，用户 2026-10-27 逐字「面料单移除红框的行列」+「加工单也要移除」；issue #9986 加加工项列、#9988 改名、#9989 加回帘种置首列）：正文表**恰 10 列**（`帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 加工项 | 褶法 | 用料 | 批号 | 备注`），品名**取不到节点**（不是样式藏起来；尺寸/褶法自 issue #10166 起按水洗唛同源补齐），「工艺」行整行不渲染；`order_kind` 为 `processing` / `outbound` / 缺键（存量单）三种形态**列清单一致**（不随作业单类型分叉）；每行 `Σ(colSpan)` = 10；10 列宽度 Σ = 100% 且 `批号` ≥16%。执行点 = `frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx` 的「纸面列收敛：两型同版式（issue #7901 / #7909）」+「🔴 帘种加回并置第一列」+「🔴 纸面不印「工艺」行」。🔴 仍有意接受的信息收敛（issue #7909）：加工单纸面不印完整工艺规格，车间看水洗唛或屏幕。"
       - "🔴 红证（注入式，随测试文件常驻）：把 `.processing-set` 的 break-inside 与 thead 的 table-header-group 抹掉 ⇒ 判据 3 必须红（同文件「③ 分页判据可红」）；把占位换回 `value || ''` 的静默留空 ⇒ 判据 4 必须红（同文件「④ 缺字段判据可红」）；把工序块接回纸面 ⇒ 判据 7 必须红（同文件「ProcessingDoc 纸面不印工序」）。⚠️ 取不到真机读数（针打/三联纸）的部分不在本用例的判据里，如实登记在 docs/design/print-media-matrix.md 的待实测清单。"
       - "🔴 **加工项独立列（issue #7833 → #9986 → #9988）**：issue #7833 用户 2026-10-26 逐字「JG-20261026-8172 这个加工单有超高倒幅，但是在加工单的各个环节都没有体现出来」引入；issue #9986 用户 2026-12-16 逐字「加工单的加工费组合也要和报价单一样变成列展示，并加黑加粗」改判为独立列；issue #9988 用户逐字「加工费组合改成加工项」列头改名「加工项」。位置：帘种之后（门幅之后、用料之前，第 5 列）；值 = 加工单**快照**行的 `processingItems[].name` 用顿号连接（如 `韩褶、超高、倒幅、定型`，只留名称；取值口 `lib/processing-combo.ts`，不另写推导）；缺该键（存量单）⇒ 该格为空（不印占位、不另起补位行）；整格 `font-bold` 加粗，长值走 `DocTd` 的 `break-words` 折行印全文（不裁切）；表头与数据行同属 8 列栅格（Σ(colSpan) 不变量由类级判据钉住）。判据 = `frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx`。"
       - "纸面标题 = **公司名称 + 单据名**，同一标题行（issue #9972）：`data-testid=\"doc-title\"` 的文本 = `公司名称 + 加工单` 或 `公司名称 + 面料单`（两型标题沿用既有口径），企业名不再单独成行；公司名称缺值 ⇒ 只印单据名。执行点 = frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx 的「纸面标题 = 公司名称 + 单据名，同一行」+ frontend/admin-web/tests/unit/components/PaperDocTitle.test.tsx。"
       - "安装信息（issue #10005）：表头地址之后印「安装小区」；每套商品行之后印「安装位置：…」（快照 `installRoom` 优先，缺快照回落订单行）；缺值不印空行；仍不印金额。执行点 = ProcessingDoc.test.tsx 的 #10005 组 + install-info guard。"
       - "信息规整（issue #10006）：表头安装小区与货运并排同一行（缺安装小区时货运独占整行）；套 / 表间距同步收窄；字段、列清单、不印金额口径不变。执行点 = ProcessingDoc.test.tsx 的 #10006 组。"
+      - "issue #10166：三份打印单据补齐水洗唛信息 —— 明细表新增「尺寸」（同水洗唛 `3.2×2.6米`，单元格 whitespace-nowrap 不换行，列宽 ≥11%）与「褶法」（同水洗唛 `韩褶公式 52折` / `倍数法`）两列；取值复用 `lib/wash-label-content.ts` 的 `washLabelSize` / `washLabelPleats`；执行点 = frontend/admin-web/tests/unit/components/{SalesDoc,ProcessingDoc,QuotationDoc}.test.tsx 的「水洗唛信息上单据：尺寸 / 褶法（issue #10166）」一组 + tests/unit_ci_workflows/test_print_media_matrix_guard.py 的 C5 列清单元组。"
+      - "issue #10183：逐单补齐水洗唛全部信息 —— 销售单补 套序 / 加工方式 / 行级备注 / 布料批次 + 抬头加工单号；报价单补 加工方式 / 行级备注 / 布料批次 + 抬头加工单号；加工单（含面料单）补 加工方式 / 特殊选项（快照同源）；全部复用 lib/wash-label-content.ts 取值口；执行点 = frontend/admin-web/tests/unit/components/{SalesDoc,ProcessingDoc,QuotationDoc}.test.tsx 的「水洗唛信息上单据（issue #10183）」组。"
     skip_reason: "[backend-contract] 纯前端打印版式（无 LLM 环节，不进 agent-eval 冒烟）：断言由 frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx 执行"
     merge_log: "2026-09-26 新增（issue #5651）：补客户现行四张单据里的 A4 加工单 —— 表头九栏 + 右上 QR + 按套分块 8 列 + 分页不裁切/表头重复 + 缺值显式占位（制单人/批号为本系统未采集，标「未采集」不编值）。 ｜ 2026-10-14 追加（母单 #6901）：① 补**每套工序块**（取数走既有读面 `GET /api/admin/production/orders/{id}/operations`；纸面**不取数**，由调用方按 `order_item_id` 对齐后向下传）；② 数量列名不再写死单位（`数量` / `数量(米)` 按本行 `unit`）；③ 同批纠正判据 2 的**散文漂移**（旧 8 列 → 真值 9 列，非本批引入）。 ｜ 2026-10-18（issue #7274，用户逐字「工序细节不用在打印单上，移除掉工序相关的表格信息」）：**工序块整块移除**（`OPERATIONS_DOC_COLUMNS` / `operations` prop / 纸面节点一并退场）；工序信息改由屏幕加工单块与工人扫码面承载。判据 7 改判为「纸面零工序节点」回归探针 + 类级守卫 C8。 ｜ 2026-10-18 同批收口 **#7219 遗留**：`qrValue` 死 prop 与旧 QR 用例退场，判据 5 改判「纸面不印 QR」（原「缺码不画假码」随码一起退场）；title 去掉「右上 QR」并补 issue #7219。 ｜ 2026-10-26（issue #7833）：每套块内新增「加工费组合」行（快照 `processingItems[].name`，顿号连接）—— 用户逐字「加工单有超高倒幅，但是在加工单的各个环节都没有体现出来」；缺键整行不渲染；9 列不变量与「纸面不藏字」口径不变。 ｜ 2026-10-27（issue #7891）：① 纸面标题按作业单两型（成品帘=「加工单」/ 面料单=「面料单」，用户逐字「面料单就叫面料单，不要叫裁剪单」）；② 左上角**迁入**扫码报工码（由销售单来，用户逐字「把销售单左上角的扫码报工二维码迁移到加工单打印上」）⇒ #7219 的「纸面不印 QR」判据 5 改判为「码在左上角、码值逐字取 scan_url、无码不画、短码不上纸」；③ 每套块内「工艺」由一整串 `；` 连接改为水洗唛式多行 `标签 值`（`加工方式` 复用 washLabelCraftMode + `特殊选项` 独立一行 + 其余工艺规格逐行，用户逐字「加工单打印的工艺也参考水洗唛上的加工和特殊选项的展示方式」）。 ｜ 2026-10-27（issue #7901）：**面料单**纸面去掉「品名」列 +「帘种」「尺寸」列 +「工艺」行（用户截图三处红框 + 逐字「面料单移除红框的行列」）⇒ 面料单 6 列、列宽重新分配（批号仍 ≥16%）、不印工艺行。 ｜ 2026-10-27（issue #7909）：用户逐字「加工单也要移除」⇒ **两型同版式**（成品帘加工单也 6 列、也无工艺行），列清单真值同步进 `test_print_media_matrix_guard.py` 的 C5 元组、C1 非空下限随真值 7 → 6；原「帘种列印布帘/纱帘」「工艺行一行一条」「特殊选项独立一行」「取值源优先快照」四条**正面**判据改判为**反向**（那四条会变成缺陷的守护者）。 ｜ 2026-12-16（issue #9972）：纸面标题统一为「公司名称 + 单据名」（同一标题行，三份单据共用 `PaperDocTitle`；缺公司名时只印单据名）；判据 = 组件单测 + 类级守卫 `frontend/admin-web/tests/unit/paper-doc-title-guard.test.ts`。 ｜ 2026-12-16（issue #9986，用户截图逐字「加工单的加工费组合也要和报价单一样变成列展示，并加黑加粗」）：加工费组合由每套块内补位行改为独立列（门幅之后、数量之前）并整格加粗，缺值该格为空；列清单 6 → 7，C5 元组同步。｜ 2026-12-16（issue #9988，用户逐字「加工费组合改成加工项」）：列头改名「加工项」（位置/取值/加粗口径不变，内部 `processing-doc-combo` / `processingComboText` 标识不改）。｜ 2026-12-16（issue #9989，用户逐字「加工单也加一个帘种 放到第一列」）：加回「帘种」并置首列（取值 `orderItemCurtainType()`，布帘/纱帘，布料单占位 `—`）⇒ 列清单 7 → 8，列宽重分配（批号仍 ≥16%）；品名 / 尺寸 / 工艺行仍不上纸。｜ 2026-12-17（issue #10024，用户逐字「报价单和加工单上的数量改成用料」）：报价单第 7 列表头「数量(米)」改「用料(米)」、加工单列头「数量」改「用料」（单位随行规则不变）；C5 元组 / 组件单测 / visual-check 同步。 ｜ 2026-12-18（issue #10087，用户逐字「要不直接移除掉加工单上的扫码报工二维码」）：判据 5 由「左上角码存在」改判为反向（有 `scan_url` 也不印；纸面零 `processing-doc-qr*` / 「扫码报工」/ 短码），title 同步。"
     traces:
@@ -2203,7 +2207,7 @@ cases:
 
   - id: UI-062
     legacy_id: ""
-    title: "销售单打印（三联纸 241mm × 140mm 两等分）：@page 241mm 140mm + 只渲染一页（复写由压感纸承担）+ 明细 帘种|货号|颜色|门幅|数量|单位|单价|金额（「品名」列自 issue #7530 退场、「序号」列自 issue #9979 退场且「帘种」置首列）+ 金额一律取服务端字段 + 缺口金额栏不编数 + 长文本折行印全文不缩略（issue #5651 / #7715）"
+    title: "销售单打印（三联纸 241mm × 140mm 两等分）：@page 241mm 140mm + 只渲染一页（复写由压感纸承担）+ 明细 帘种|货号|颜色|门幅|尺寸|褶法|数量|单位|单价|金额（「品名」列自 issue #7530 退场、「序号」列自 issue #9979 退场且「帘种」置首列；issue #10166 补尺寸与褶法列）+ 金额一律取服务端字段 + 缺口金额栏不编数 + 长文本折行印全文不缩略（issue #5651 / #7715）"
     domains:
       - ui
       - frontend
@@ -2227,8 +2231,8 @@ cases:
     data_checks:
       - "判据 1·**三联纸纸型**：样式里 `@page { size: 241mm 140mm; margin: 6mm 12mm; }`（由 printPageRule('continuous-241x140') 生成），容器带 data-print-media='continuous-241x140'。执行点 = frontend/admin-web/tests/unit/components/SalesDoc.test.tsx 的「① 介质：@page 241mm × 140mm（两等分）」。"
       - "判据 2·🔴 **只渲染一页**（复写是纸的特性，不是软件的事）：DOM 里 `.sales-sheet` **恰好一份**；容器高度 = printUsableHeightMm('continuous-241x140') = 128mm（页长 140 − 上下边距 12）且 overflow: hidden ⇒ 浏览器不会再分页（跨联 = 纸面与账目对不上）。执行点 = 同文件「① 介质」+「① 红证：改坏只渲染一页 ⇒ 必红」。"
-      - "判据 3·**介质是参数不是副本**：`media` 是 prop，切到 'a4' 后 @page 变 A4，而**逐格取值（帘种/货号/颜色/门幅/数量/单位/单价/金额）、表头、金额汇总、扫码报工码值逐字不变** —— 复制一份字段映射给 A4 版本 ⇒ 必红。执行点 = 同文件「② 介质是参数不是副本：切 A4 后 @page 变、而逐格取值逐字不变」+「② 列清单 = SALES_DOC_COLUMNS」。"
-      - "判据 9·**明细列清单（issue #9979，用户 2026-12-16 截图 + 逐字「移除序号这一列，把帘种放到第一列」）**：销售单明细 = `帘种 | 货号 | 颜色 | 门幅 | 数量 | 单位 | 单价 | 金额`（8 列），表头与商品行同序、不再有「序号」列（也不输出自增序号格）；帘种列 index 0、金额列 index 7。类级守卫 = `tests/unit_ci_workflows/test_print_media_matrix_guard.py` C5 销售单元组同步为同一串。执行点 = 同文件「② 列清单 = SALES_DOC_COLUMNS」+「帘种列（issue #7625）」+「类级不变量（issue #6720）」。"
+      - "判据 3·**介质是参数不是副本**：`media` 是 prop，切到 'a4' 后 @page 变 A4，而**逐格取值（帘种/货号/颜色/门幅/尺寸/褶法/数量/单位/单价/金额）、表头、金额汇总、扫码报工码值逐字不变** —— 复制一份字段映射给 A4 版本 ⇒ 必红。执行点 = 同文件「② 介质是参数不是副本：切 A4 后 @page 变、而逐格取值逐字不变」+「② 列清单 = SALES_DOC_COLUMNS」。"
+      - "判据 9·**明细列清单（issue #9979，用户 2026-12-16 截图 + 逐字「移除序号这一列，把帘种放到第一列」）**：销售单明细 = `帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 褶法 | 数量 | 单位 | 单价 | 金额`（8 列），表头与商品行同序、不再有「序号」列（也不输出自增序号格）；帘种列 index 0、金额列 index 7。类级守卫 = `tests/unit_ci_workflows/test_print_media_matrix_guard.py` C5 销售单元组同步为同一串。执行点 = 同文件「② 列清单 = SALES_DOC_COLUMNS」+「帘种列（issue #7625）」+「类级不变量（issue #6720）」。"
       - "判据 4·🔴 **金额一律取服务端字段**（前端现算 = 第二份真值）：构造的服务端值与前端求和**故意不同**（行 unitPrice×quantity = 30 而服务端 amount = 500；行金额之和 = 500 而 actualAmount = 888.88）⇒ 纸面必须印 500.00 / 888.88 / 999.99 / 111.11。执行点 = 同文件「🔴 ③ 金额取服务端字段」+「🔴 ③ 红证：让前端现算 ⇒ 必红」。"
       - "判据 5·🔴 **缺口金额栏不编数**：上期余额 / 预存抵扣 / 账户余额 服务端无字段（Order DTO 与 SystemSettings 均无余额面）⇒ 纸面标「未采集」，**不含任何数字**（印 0.00 = 把「没有这个数」画成「余额为零」）；issue #9977 起汇总表下的「注：…本系统未采集…」注释行移除（三格「未采集」仍在）。执行点 = 同文件「🔴 ④ 缺口金额栏标未采集且不含数字」+「🔴 ④ 红证：编成 0.00 ⇒ 必红」。"
       - "判据 8·**表头「货运」**（issue #9977，用户 2026-12-16 截图 + 逐字）：销售单原「订货电话」行改为「货运」，取 `freightText(order.logisticsType, order.logisticsCompany)`（与加工单同一实现；枚举转中文 + 承运商，如「快递 · 顺丰速运」）；两项都缺 ⇒ 显式占位 `—`（不回落客户电话）；「订货电话」不再出现在纸面，客户电话仍在「电话」栏。执行点 = 同文件「⑮ 表头「货运」…」+「⑮ 缺值…」+「⑮ 红证…」。"
@@ -2239,6 +2243,8 @@ cases:
       - "纸面标题 = **公司名称 + 单据名**，同一标题行且**居中**（issue #9972 / #9975，用户 2026-12-16 逐字「销售单的title为什么不居中，和报价单一样」）：`data-testid=\"doc-title\"` 的文本 = `公司名称 + 销售单`，企业名不再单独成行；公司名称缺值 ⇒ 只印「销售单」；标题对齐固定居中（`text-center`、不得 `text-left`），「单号 · 日期」在标题下方居中一行。执行点 = frontend/admin-web/tests/unit/components/SalesDoc.test.tsx 的「纸面标题 = 公司名称 + 单据名，同一行」「销售单标题居中，和报价单一致」+ frontend/admin-web/tests/unit/components/PaperDocTitle.test.tsx（传 `text-left` 仍居中）。"
       - "安装信息（issue #10005）：表头地址之后印「安装小区」（订单级，有值才整行）；商品行之后、加工项子行之前印「安装位置：…」子行（件级，有值才出）；缺值不印空行、不并进收货地址。执行点 = SalesDoc.test.tsx 的 #10005 组 + install-info guard。"
       - "信息规整（issue #10006）：表头安装小区与货运并排同一行（缺安装小区时货运独占整行）；汇总压成两行（总金额/优惠/应收一行 + 未采集三格一行）；列清单与金额口径不变。执行点 = SalesDoc.test.tsx 的 #10006 组。"
+      - "issue #10166：三份打印单据补齐水洗唛信息 —— 明细表新增「尺寸」（同水洗唛 `3.2×2.6米`，单元格 whitespace-nowrap 不换行，列宽 ≥11%）与「褶法」（同水洗唛 `韩褶公式 52折` / `倍数法`）两列；取值复用 `lib/wash-label-content.ts` 的 `washLabelSize` / `washLabelPleats`；执行点 = frontend/admin-web/tests/unit/components/{SalesDoc,ProcessingDoc,QuotationDoc}.test.tsx 的「水洗唛信息上单据：尺寸 / 褶法（issue #10166）」一组 + tests/unit_ci_workflows/test_print_media_matrix_guard.py 的 C5 列清单元组。"
+      - "issue #10183：逐单补齐水洗唛全部信息 —— 销售单补 套序 / 加工方式 / 行级备注 / 布料批次 + 抬头加工单号；报价单补 加工方式 / 行级备注 / 布料批次 + 抬头加工单号；加工单（含面料单）补 加工方式 / 特殊选项（快照同源）；全部复用 lib/wash-label-content.ts 取值口；执行点 = frontend/admin-web/tests/unit/components/{SalesDoc,ProcessingDoc,QuotationDoc}.test.tsx 的「水洗唛信息上单据（issue #10183）」组。"
     skip_reason: "[backend-contract] 纯前端打印版式与金额取值（无 LLM 环节，不进 agent-eval 冒烟）：断言由 frontend/admin-web/tests/unit/components/SalesDoc.test.tsx 执行"
     merge_log: "2026-09-26 新增（issue #5651）：补客户现行四张单据里的销售单 —— 三联纸 241mm × 140mm（针式 + 连续纸 + 压感复写，全仓此前零支持）；介质做成 prop（切 A4 不产生第二份字段映射）；金额一律取服务端字段；上期余额/预存抵扣/账户余额 服务端无字段 ⇒ 标「未采集」不编数；挂发货链待 order_shipment_items（#5648/#5664）落地。｜2026-10-23 更新（issue #7530）：用户逐字「销售单不要品名」⇒ 列清单 9 → 8（撤「品名」，列宽重分配）；「品名」不再出现在纸面任何位置（去表头却留单元格 = 串列 ⇒ 必红）。｜2026-10-24 更新（issue #7589）：用户逐字「销售单打印处右下角的二维码移除掉」⇒ 页脚收款码整块移除（销售单不再读收款码；报价单的收款码保留）—— 类级守卫 = test_print_doc_convention_guard.py 的 C6。｜2026-10-25 更新（issue #7715）：用户逐字「这里打印预览的文字要打印全，不能缩略」⇒ 推翻 #5651 的「长名截断可见」口径 —— 纸面长值（颜色 / 货号 / 客户 / 地址）一律折行印全文（`break-words`），省略号 / `truncate` / `line-clamp` 进类级守卫 test_print_paper_full_text_guard.py。 ｜ 2026-10-26（issue #7833）：「打印全」的射程**扩到洗水唛**（原边界写「固定几何标签不在射程」被用户逐字推翻：「打印后的结果出现了文字缩写…自动去换行打印」）⇒ 新增 C4 与注入式红证 / 注释负控；原有三形态判据与其余纸面单据口径不变。 ｜ 2026-12-16（issue #9972）：纸面标题统一为「公司名称 + 单据名」（同一标题行，三份单据共用 `PaperDocTitle`；缺公司名时只印单据名）；判据 = 组件单测 + 类级守卫 `frontend/admin-web/tests/unit/paper-doc-title-guard.test.ts`。 ｜ 2026-12-16（issue #9975）：销售单标题改回**居中**（与报价单一致）——共享组件对齐固定居中、单号 · 日期另起一行居中；判据 = `SalesDoc.test.tsx` 居中用例 + `PaperDocTitle.test.tsx`（传 `text-left` 仍居中） ｜2026-12-16（issue #9977，用户截图逐字）：销售单「订货电话」行改为加工单同一口径的「货运」（freightText）；移除汇总表下的「注：…本系统未采集…」注释行（三格「未采集」仍在）；移除数量列上方的口径说明行（四态判定仍在 lib；挂不到订单行的提示保留为独立行）。 ｜2026-12-16 更新（issue #9979，用户截图逐字）：明细移除「序号」列、把「帘种」放到第一列 ⇒ 8 列 `帘种/货号/颜色/门幅/数量/单位/单价/金额`；C5 元组同步。"
     traces:
@@ -6202,6 +6208,1171 @@ cases:
       tests:
         - "frontend/admin-web/tests/unit/pages/knowledge.test.tsx"
         - "frontend/admin-web/tests/unit/components/KnowledgeGapPanel.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-161
+    legacy_id: ""
+    title: "全站页面按 1440×700 可视区响应式适配：宽屏铺满 + 新增订单收货信息置顶上下区块 + 页面根禁固定窄栏（issue #10170 / #10189）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - responsive
+      - viewport
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-19 反馈：页面的分辨率大小设置很不合理；今天在非常大的屏幕上展示也需要拖拉才能操作，浪费了极大的空间；正常电脑屏幕上需要把完整的页面展示出来"
+      - "用户补充：如果是大屏，那应该做响应式的自动填充满吧？"
+      - "用户选定范围：全站页面布局；目标：本机的屏幕就要能展示全（本机逻辑屏 1440×900，浏览器内容区约 1440×700）"
+      - "用户 2026-12-19 反馈（issue #10189）：你这样改完之后，工艺规格和加工项可能会出现拥挤"
+      - "用户建议：把收货信息放到顶端，还是按上下区块排列展示，不要用左右区块排列"
+      - "用户确认折中口径：只要收货信息+商品信息两个模块能一屏展示也可以（加急/到货日可落到首屏下方）"
+    precondition: "Playwright 真浏览器 + mock 后端（products/processing/customers/warehouses 夹具）与 vitest 源码守卫；不依赖真实服务"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·新增订单 1440×700 首屏（会红；2026-12-19 issue #10189 改判）：主区为上下区块（收货信息 → 商品信息 → 加急 / 到货日 → 备注），四块同宽单列；收货信息 + 商品信息完整位于首屏且商品信息底边不高于吸底条顶边；无横向溢出。加急 / 到货日与备注可落到首屏下方（用户确认「只要收货信息+商品信息两个模块能一屏展示也可以」；整页可纵向滚动）。红证：恢复 #10170 的 1.5fr/1fr 两栏 ⇒ 区块宽度 < 主栅格宽度、上下不重叠断言红。执行点 = tests/e2e/specs/orders/orders-new-responsive.spec.ts"
+      - "判据 2·宽屏铺满 + 上下区块（会红；issue #10189 改判）：1920×1080 下新增订单根容器 computed max-width === none；主栅格宽 > 1280 并贴满 page-card 内宽（差值 ≤ 48px，含根内边距与边框）；四块仍同宽单列且按 收货信息 → 商品信息 → 加急 / 到货日 → 备注 上下排列（不再左右分栏）；无横向溢出。旧 #10170 的 1.5fr/1fr 两栏版式下商品卡宽不足主栅格宽 ⇒ 红。执行点 = 同文件「宽屏 @1920×1080」"
+      - "判据 3·同类页面收口（会红；入库单不在 #10189 改判范围，仍两栏）：新增入库单在 1440×700 / 1280×720 默认态一屏；1920×1080 主栅格宽 > 1280 且两栏并排（单据信息 3 列字段、入库明细在右）；共享 ProductForm 去掉 max-w-6xl 居中窄栏，根宽随 page-card 铺满。执行点 = tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts + frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts"
+      - "判据 4·类级元守卫：dashboard 所有 page.tsx 与 ProductForm.tsx 内同一行不得同时出现「固定 max-w（px 任意值 / 2xl~7xl）」与 mx-auto；扫描面非空自证 + 订单新增页必在扫描面（防扫空集恒绿）。执行点 = frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts"
+    skip_reason: "[backend-contract] 纯前端响应式版式（Playwright 几何 + vitest 源码守卫），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-19 新增（issue #10170）：用户本机 1440×900（可视区约 1440×700）全站适配 —— 新增订单/新增入库单/ProductForm 去掉固定窄栏居中，改为流体铺满；卡片/间距按视口收紧；入库单默认态一屏；类级守卫阻止固定宽度居中页面根回流。 ｜ 2026-12-19 改判（issue #10189）：用户反馈两栏把工艺规格/加工项压挤，新增订单改为上下区块（收货信息置顶，不再左右分栏）；1440×700 首屏只需收货信息+商品信息完整可见（加急可滚动到下方）；入库单两栏不变。"
+    traces:
+      tests:
+        - "tests/e2e/specs/orders/orders-new-responsive.spec.ts"
+        - "tests/e2e/specs/warehouse/inbound-new-responsive.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/page-root-fluid-guard.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-162
+    legacy_id: ""
+    title: "新增订单收货信息置顶、上下区块（取消左右分栏）：首屏两模块 + 工艺规格/加工项不拥挤（issue #10189）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - responsive
+      - order
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-19 反馈：你这样改完之后，工艺规格和加工项可能会出现拥挤"
+      - "用户建议：把收货信息放到顶端，还是按上下区块排列展示，不要用左右区块排列"
+      - "用户确认：只要收货信息+商品信息两个模块能一屏展示也可以"
+    precondition: "Playwright 真浏览器 + mock 后端（products/processing/customers 夹具）；不依赖真实服务"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·收货信息置顶 + 上下区块（会红）：1440×700 / 1280×720 / 1366×768 / 1440×900 默认态主区只有一列；卡片顺序 = 收货信息 → 商品信息 → 加急 / 到货日 → 备注；四块同宽左对齐；收货信息+商品信息完整位于首屏，商品信息底边不高于吸底条顶边；加急允许在首屏下方。红证：恢复 #10170 的 1.5fr/1fr 两栏 ⇒ 区块宽度 < 主栅格宽度，断言红。执行点 = tests/e2e/specs/orders/orders-new-responsive.spec.ts"
+      - "判据 2·宽屏仍上下区块（会红）：1920×1080 根容器 max-width === none；主栅格宽 > 1280 且贴 page-card 内宽（≤48px 差值）；四块同宽、按 收货信息 → 商品信息 → 加急 / 到货日 → 备注 上下排列，不再左右分栏；无横向溢出。执行点 = 同文件宽屏组"
+      - "判据 3·工艺规格 / 加工项不拥挤（会红）：1440×700 选中商品并展开后，5 个 craft-select-* 下拉每个宽度 ≥160px（当前实测 184px）；processing-item-list 宽 ≥900px（当前实测约 968px）；工艺下拉与加工项标签无横向文字溢出；无页面横向溢出。红证：两栏左列约 650px 时 5 下拉每个约 110px、加工项列表被压窄 ⇒ 红。执行点 = 同文件「新增订单商品展开…」"
+      - "判据 4·接受的高度折中：用户确认「只要收货信息+商品信息两个模块能一屏展示也可以」；1440×700 下整页可纵向滚动（#10192 后实测约 971px），加急 / 到货日 + 备注落到首屏下方；两个首屏模块完整可见（备注置底见 UI-163）。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-19 新增（issue #10189）：用户反馈两栏导致工艺规格/加工项拥挤，建议收货信息置顶、上下区块；已改为单列上下区块并保留首屏收货信息+商品信息，新增展开态宽度判据。 ｜ 2026-12-19（issue #10192）订单级备注再沉底为第四块（UI-163）。"
+    traces:
+      tests:
+        - "tests/e2e/specs/orders/orders-new-responsive.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-163
+    legacy_id: ""
+    title: "新增订单：订单级备注沉到最下面（加急 / 到货日之后、吸底条之前）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - order
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-19 反馈：把备注信息放到最下面？"
+    precondition: "Playwright 真浏览器 + mock 后端（products/processing/customers 夹具）与 vitest 页面渲染；不依赖真实服务"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·备注卡沉底（会红）：默认态主区四张卡按 收货信息 → 商品信息 → 加急 / 到货日 → 备注 排序；订单级备注 textarea（可访问名「备注」/ placeholder 可填写发货要求）在最后一张「备注」卡内；收货信息卡内不再有该 textarea（避免双份）；DOM 与视觉顺序一致。红证：把备注放回收货信息卡 / 去掉备注卡 ⇒ 单测判据 32（cardOf('备注') / 收货信息卡内 queryByRole）与 e2e 四卡顺序断言红（已实跑）。执行点 = frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx 判据 32 + tests/e2e/specs/orders/orders-new-responsive.spec.ts"
+      - "判据 2·首屏与高度（会红）：1440×700 首屏仍完整展示收货信息 + 商品信息（商品信息底 576 / 吸底条顶 646），整页高 971px，加急 / 到货日 + 备注落到首屏下方可滚动；1920×1080 下四块与吸底条全部在视口内（scrollHeight ≤ 1080）。执行点 = e2e 默认态组 / 宽屏组"
+      - "判据 3·备注字段不回归：识别结果写入 / 撤销 / 清空、提交 payload 仍走同一 remark 状态；原有以 placeholder 定位备注的 tests/unit/pages/orders-new-image-lines.test.tsx 等判据全部通过；识别徽标随备注卡移动。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-19 新增（issue #10192）：订单级备注从收货信息卡移到主区最后一张独立「备注」卡（加急 / 到货日之后、吸底条之前）；收货信息卡去掉旧备注；首屏两模块仍完整可见，1920×1080 四块 + 吸底条仍在视口内。"
+    traces:
+      tests:
+        - "tests/e2e/specs/orders/orders-new-responsive.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/orders-new-layout.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-image-lines.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-164
+    legacy_id: ""
+    title: "售后列表一屏自适应（#10218 首版 / issue #10220）：1440×700 框架一屏、筛选默认收起，1920×1080 可见行数更多"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - responsive
+      - after-sales
+      - search-panel
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：如果我们的页面的字体都小一点，会不会空间更大一些"
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+      - "用户 2026-12-20：屏幕越大要保证展示的信息越多"
+      - "用户 2026-12-20：弄完后在测试环境进行真机验证，截图给我看看效果，我希望我们页面的整体设计都保持这样的设计原则，当前的信息都是一个屏幕都展示不下，给人的体验很差"
+    precondition: "Playwright 真浏览器 + mock 后端（20 条售后工单夹具，同一页 pageSize=20）；1440×700 与 1920×1080 两视口；不依赖真实服务。筛选默认收起场景与 `?overdue=1` 常开场景由单测/既有回归覆盖"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·1440×700 整页框架一屏（会红）：documentElement.scrollHeight ≤ 701、scrollWidth ≤ 1441，window.scrollY=0；页头、状态 Tab、筛选入口、表头、分页均完整位于视口内；表格数据区（after-sales-table-scroll）overflowY=auto/scroll 且 scrollHeight > clientHeight（内部滚动）；工单号单行不折行。红证：改前同夹具 scrollHeight=1758、分页被顶到视口外 ⇒ 判红（已实跑）。执行点 = tests/e2e/specs/after-sales/after-sales-viewport-fit.spec.ts"
+      - "判据 2·1920×1080 展示更多（会红）：同一批 20 条数据下数据区 clientHeight 比 1440×700 增大 >20px，且完整可见行数严格更多；两视口均无整页纵向/横向溢出。红证：若把页面根/数据区定死高度或仍让窗口滚动，数据区高度与可见行数不增 ⇒ 判红。执行点 = 同文件。"
+      - "判据 3·筛选可折叠且入口可达（会红）：默认 collapsed（search-panel-toggle aria-expanded=false、fields 不进 DOM），展开后 1440×700 仍无整页滚动且框架/入口/表头/分页都在首屏，再收起恢复；收起态摘要只读已提交筛选、不读草稿。红证：未接 SearchPanel.collapsible 前 toggle 不存在、新判据 2 failed（已实跑）；展开/收起后汇总口径由 frontend/admin-web/tests/unit/pages/after-sales.test.tsx 与 tests/unit/pages/search-alignment.test.tsx 钉住。"
+      - "判据 4·既有行为不回归：`?overdue=1` 下钻保持常开，after-sales-overdue-chip 仍在（#5792）；after-sales-list.spec.ts 17 条既有交互通过；dashboard/layout-height-geometry.spec.ts 通过；全站搜索区左对齐（quality/search-alignment.spec.ts，容差 2px）通过 —— 售后页根横向保持 px-6，首次用 p-4 时被该门禁实测左偏 7px 判红，已修正。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10220）：售后列表按视口高度分配整页框架，1440×700 整页一屏 + 表格数据区内部滚动（表头吸顶、分页固定）；筛选区默认收起为一行入口并可展开（沿用 #7388 原语，收起摘要只读已提交筛选）；1920×1080 数据区更高、可见行更多；字体 token 未改。"
+    traces:
+      tests:
+        - "tests/e2e/specs/after-sales/after-sales-viewport-fit.spec.ts"
+        - "tests/e2e/specs/after-sales/after-sales-list.spec.ts"
+        - "tests/e2e/specs/quality/search-alignment.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/after-sales.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/search-alignment.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-165
+    legacy_id: ""
+    title: "核心列表一屏自适应首批（#10218 / issue #10225）：销售订单 + 商品管理 1440×700 框架一屏、筛选默认收起，1920×1080 可见行更多"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - responsive
+      - orders
+      - products
+      - search-panel
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：除了售后列表，其他商品，订单等列表都改了？"
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+      - "用户 2026-12-20：屏幕越大要保证展示的信息越多"
+      - "用户 2026-12-20：先暂停生产，推广完其它列表并验收后再发"
+    precondition: "Playwright 真浏览器 + mock 后端（/orders 与 /products?size=20 各 20 条夹具，同一页 size=20）；1440×700 与 1920×1080 两视口；不依赖真实服务。商品筛选默认收起与销售订单原有折叠由页面单测 + 既有 E2E 覆盖。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·1440×700 两页框架一屏（会红）：documentElement.scrollHeight ≤ 701、scrollWidth ≤ 视口宽+1、window.scrollY=0；标题、销售订单状态 Tab、筛选入口、表头、分页均在视口内；数据区（orders-table-scroll / products-table-scroll）overflowY=auto 且 scrollHeight > clientHeight，内部可滚。红证：改前同夹具订单页 scrollHeight=2222、商品页同断言失败（新 spec 首跑 2 failed）。执行点 = tests/e2e/specs/quality/core-lists-onescreen.spec.ts"
+      - "判据 2·1920×1080 展示更多（会红）：同一批 20 条数据下两页数据区 clientHeight 比 1440×700 增大 >20px，完整可见行数严格更多；两视口均无整页横向/纵向溢出。红证：若把数据区定死高度或继续让页面撑高，该比较判红。执行点 = 同文件。"
+      - "判据 3·表头吸顶与全选层（会红）：数据区滚动 220px 后 thead 表头仍在滚动区顶部（误差 ≤2px）；ProductTable 的浮动全选复选框必须压过吸顶表头（z-40）。红证：表头吸顶接入后，既有 product-list「全选当页」被 sticky th 截获点击（1 failed），加 z-40 后 34 passed。"
+      - "判据 4·筛选入口可达（会红）：两页默认 collapsed（search-panel-toggle aria-expanded=false、筛选字段与查询按钮不进 DOM），点击后可展开；商品页收起摘要只读已提交 URL 条件（商品标题/货号/状态/创建时间/低库存），不读输入草稿。红证：商品页接入 SearchPanel 前 10 条既有单测因字段常显/直接可查失败；更新既有用例先展开后 137 passed。执行点 = products.test.tsx、orders.test.tsx。"
+      - "判据 5·既有行为不回归：商品列表既有 E2E 34 passed；销售订单既有 E2E 22 passed（另 5 条为与本批无关的历史断言失配：确认付款→收款、发货改行内、确认收货/关闭提示文案、刷新按钮在筛选展开区，已记录不在本批修）；商品页全选 / 行点击 / 行内动作 / 编辑/查看/上下架/删除均通过；全站搜索区左对齐（quality/search-alignment.spec.ts，容差 2px）通过；字体 token 未改。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10225）：/orders 与 /products 纳入整屏高度链，数据区内滚 + 表头吸顶 + 分页固定；商品页筛选复用 SearchPanel.collapsible（默认收起，摘要读 URL），订单页保持原折叠并补摘要；Table 增加 fill/stickyHeader 可选能力（其它消费方零变化）；修复商品全选框被 sticky 表头遮挡。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/core-lists-onescreen.spec.ts"
+        - "tests/e2e/specs/products/product-list.spec.ts"
+        - "tests/e2e/specs/orders/order-list.spec.ts"
+        - "tests/e2e/specs/quality/search-alignment.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/orders.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/products.test.tsx"
+        - "frontend/admin-web/tests/unit/components/Table.test.tsx"
+        - "frontend/admin-web/tests/unit/components/OrderTable.test.tsx"
+        - "frontend/admin-web/tests/unit/components/ProductTable.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-166
+    legacy_id: ""
+    title: "核心列表一屏自适应 Batch 2（#10218 / issue #10227）：客户管理 + 员工管理（含工人档案 Tab）1440×700 框架一屏、筛选默认收起，1920×1080 可见行更多"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - responsive
+      - customers
+      - employees
+      - worker-profiles
+      - search-panel
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：除了售后列表，其他商品，订单等列表都改了？"
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+      - "用户 2026-12-20：屏幕越大要保证展示的信息越多"
+      - "用户 2026-12-20：先暂停生产，推广完其它列表并验收后再发"
+    precondition: "Playwright 真浏览器 + mock 后端（/customers 20 条、/employees 员工 10 条、工人档案 10 条；员工/工人档案走同一页面两个 Tab）；1440×700 与 1920×1080 两视口；不依赖真实服务。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·客户列表 1440×700 框架一屏（会红）：documentElement.scrollHeight ≤ 701、scrollWidth ≤ 视口宽+1、window.scrollY=0；标题/筛选入口/表头/分页在视口内；数据区 customers-table-scroll 可纵向滚动且有内部滚动；表头吸顶。红证：改前同夹具 scrollHeight=1980；新 spec 首跑 customers 失败。执行点 = tests/e2e/specs/quality/customers-employees-onescreen.spec.ts"
+      - "判据 2·员工列表（员工 Tab）1440×700 框架一屏（会红）：标题/员工Tab/筛选入口/表头/分页在视口内；数据区 employees-table-scroll 内部滚动；筛选默认 collapsed；表头吸顶。红证：改前同夹具 scrollHeight=1230；新 spec 首跑 employees 失败。"
+      - "判据 3·工人档案 Tab 不被根高度链裁切（会红）：切到「工人档案」后 worker-profiles-table-scroll 内部滚动、表头吸顶、分页在首屏，整页仍无纵向/横向溢出。红证：改前新 spec 首跑 workers 同样失败（3 failed）；WorkerProfilesPanel 单测钉住根 flex 链 + Table fill/sticky。"
+      - "判据 4·1920×1080 展示更多（会红）：同一份数据下客户/员工/工人档案的 scroller clientHeight 均比 1440 增大 >20px；1920 完整可见行数严格更多，行数保持不变。"
+      - "判据 5·筛选与既有行为不回归：客户/员工 SearchPanel 默认收起，摘要只读已提交条件（客户 searchParams、员工 searchKeyword/searchStatus；草稿不参与），展开后仍一屏；客户列表既有 E2E 全绿；员工列表既有 E2E 仅剩 1 条与本批无关的既有断言失配（创建员工用例未填登录用户名/密码），其余通过；search-alignment 通过。红证：商品/订单批次同型单测 7 条因字段收起失败，已按新交互加展开步骤后 107 passed（4 files）。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10227）：/customers 与 /employees（员工 + 工人档案）纳入整屏高度链；客户/员工 SearchPanel 默认收起并提供只读已提交条件的摘要；Table 复用 fill/stickyHeader 内部滚动与吸顶表头；工人档案面板在员工页根 overflow 下保持完整可滚；修复客户 POM 搜索按钮文案与重置按钮严格定位。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/customers-employees-onescreen.spec.ts"
+        - "tests/e2e/specs/customers/customer-list.spec.ts"
+        - "tests/e2e/specs/admin/employees.spec.ts"
+        - "tests/e2e/specs/quality/search-alignment.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/customers.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/employees.test.tsx"
+        - "frontend/admin-web/tests/unit/components/WorkerProfilesPanel.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/search-alignment.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-167
+    legacy_id: ""
+    title: "核心列表一屏自适应 Batch 3（#10218 / issue #10229）：作业单 + 发货单 1440×700 框架一屏、筛选默认收起，1920×1080 可见行更多"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - responsive
+      - production
+      - shipments
+      - search-panel
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：除了售后列表，其他商品，订单等列表都改了？"
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+      - "用户 2026-12-20：屏幕越大要保证展示的信息越多"
+      - "用户 2026-12-20：先暂停生产，推广完其它列表并验收后再发"
+    precondition: "Playwright 真浏览器 + mock 后端（/production 20 条作业单、/shipments 20 条发货单；生产详情接口返回空）；1440×700 与 1920×1080 两视口；不依赖真实服务。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·作业单 1440×700 框架一屏（会红）：documentElement.scrollHeight ≤ 701、scrollWidth ≤ 视口宽+1、window.scrollY=0；标题/筛选入口/表头/分页在视口内；数据区 production-table-scroll 内部滚动；筛选默认收起；表头吸顶。红证：改前同夹具 scrollHeight=1676；新 spec 首跑 production 失败。执行点 = tests/e2e/specs/quality/production-shipments-onescreen.spec.ts"
+      - "判据 2·发货单 1440×700 框架一屏（会红）：标题/筛选入口/表头在视口内；数据区 shipments-table-scroll 内部滚动；无整页纵向/横向溢出；筛选默认收起；表头吸顶。红证：改前新 spec 首跑 shipments 同断言失败（首跑 2 failed）。"
+      - "判据 3·1920×1080 展示更多（会红）：同一份 20 条数据下两页数据区 clientHeight 均比 1440 增大 >20px；完整可见行数严格更多，行数保持不变。"
+      - "判据 4·筛选与逐页隐藏能力：作业单关键词/状态/只看外发接 SearchPanel，收起摘要只读已提交 search；发货单关键词接 SearchPanel（onChange 即查，摘要读 keyword）；查询/重置/刷新/错误重试/分页/订单详情跳转等既有断言不回归。红证：生产/发货既有单测 6 条因字段收起失败，按新交互加展开步骤并补摘要断言后 production-board + shipments 共 44 passed。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10229）：/production 作业单与 /shipments 发货单纳入整屏高度链；两页筛选改接 SearchPanel collapsible（默认收起，摘要读已提交筛选）；自定义表改为数据区内部滚动 + 吸顶表头；发货单无分页保持无分页；既有 production-board / shipments 单测适配折叠并补 root/scroller 判据。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/production-shipments-onescreen.spec.ts"
+        - "tests/e2e/specs/orders/processing-orders.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/production-board.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/shipments.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-168
+    legacy_id: ""
+    title: "员工列表 1440×700 操作列保持可见（#10231）：操作列 right 冻结，不再被表内横向裁切"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - employees
+      - responsive
+      - sticky-column
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+      - "用户 2026-12-20：先暂停生产，推广完其它列表并验收后再发"
+    precondition: "Playwright 真浏览器 + mock（/employees 10 条员工，长姓名 + 长 employeeUsername 以复现真实环境表格宽于数据区）。1440×700 下 scroller 宽 1012px 时，操作列原本会越出右缘。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据·1440×700 操作列完整可见（会红）：`employee-actions-1` 的左右边界都必须落在 employees-table-scroll 的左右边界内（误差 ≤1px），「编辑 / 重置密码 / 删除」不被表内裁切。红证：未加 stickyRight 时同夹具实测 action.right=1327.78 > scroller.right=1314，E2E 判红；真实环境复核（sha b3b7b4a）记录员工表宽 1073.03px > 数据区 1012px，删除完全在屏外、重置密码被截断。"
+      - "判据·复用共享原语：修复只给员工「操作」列加 `stickyRight: true`，复用 `Table` 已有的右缘冻结（含 stickyHeader 时 top/right 同时 sticky、z-index 分层）；不新造第二套滚动/冻结实现。"
+      - "判据·不回归：客户 / 员工员工 Tab / 工人档案 Tab 三配置仍通过（4 passed）；employees.test.tsx 40 passed；1920×1080 操作列与数据仍完整；不改接口/权限/行操作文案/字号。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 验收发现 #10231）：员工表 1440×700 操作列加 stickyRight，避免表内横向裁切；几何夹具改用长姓名/长登录账号复现，并把操作容器可见性纳入 E2E 判据（红证 1327.78 > 1314）。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/customers-employees-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/employees.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-169
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 4（#10233）：审批中心 + 返工单 1440×700 框架一屏、数据区内部滚动，操作列可达"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - approvals
+      - rework-orders
+      - responsive
+      - sticky-header
+      - sticky-column
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+      - "用户 2026-12-20：屏幕越大要保证展示的信息越多"
+      - "用户 2026-12-20：把已经优化的先合并到主干，我现在去发布到生产，剩下的你慢慢推进"
+    precondition: "Playwright 真浏览器 + mock 后端（/approvals 20 条待审、/rework-orders 20 条待开工/返工中）；1440×700 与 1920×1080 两视口；审批/返工页面使用真实组件与布局外壳，不依赖真实服务。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·1440×700 两页框架一屏（会红）：documentElement.scrollHeight ≤ 701、scrollWidth ≤ 视口宽+1、window.scrollY=0；标题、计数/筛选、表头均在视口内；数据区 approvals-table-scroll / rework-table-scroll overflowY=auto 且内部可滚。红证：改前新 spec 首跑 2 failed；返工单实测 scrollHeight=1563（>701），审批中心同断言失败。执行点 = tests/e2e/specs/quality/approvals-rework-onescreen.spec.ts"
+      - "判据 2·操作列可达（回归守卫）：两页所有行的 approval-actions-* / rework-actions-* 左右边界落在各自数据区滚动容器内；沿用既有 sticky right 操作列，未新造冻结实现。此项在同一 test 内，与判据 1 同跑；红证由改前整页/数据区未接入高度链的失败给出。"
+      - "判据 3·表头吸顶：数据区滚动后 thead 首个 th 仍可见，且 top 与容器顶差 ≤2px；两页表头 th 粘 top-0，操作 th 同时 sticky top/right。"
+      - "判据 4·1920×1080 更多行：同一份 20 行数据下两页数据区 clientHeight 均比 1440 增大 >20px，完整可见行数严格更多，行数保持不变。"
+      - "判据 5·不回归：现有 approvals / rework-orders 单测 27 passed；不改接口、权限、状态筛选/裁决/开工/完工/取消语义，不改全局字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10233）：/approvals 与 /rework-orders 纳入整屏高度链；两页列表卡改 flex 高度链、表格数据区内部滚动 + th 吸顶；保留页内紧凑筛选与既有 sticky right 操作列；现有审批/返工单测零改动通过。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/approvals-rework-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/approvals.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/rework-orders.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-170
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 5（#10235）：质检记录 + 分类管理 1440×700 框架一屏，质检指标次要详情短屏收纳"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - quality-inspections
+      - categories
+      - responsive
+      - sticky-header
+      - collapsible-details
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+      - "用户 2026-12-20：屏幕越大要保证展示的信息越多"
+      - "用户 2026-12-20：先暂停生产，推广完其它列表并验收后再发"
+    precondition: "Playwright 真浏览器 + mock 后端（/quality-inspections 20 条记录 + 指标统计；/categories 30 条分类）；1440×700 与 1920×1080 两视口。质检页把每页条数切到 20；不依赖真实服务。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·质检 1440×700 框架一屏（会红）：documentElement.scrollHeight ≤ 701、scrollWidth ≤ 视口宽+1、window.scrollY=0；标题/指标面板/表头/分页在视口内；数据区 quality-table-scroll 内部滚动；质检表头吸顶。红证：改前新 spec 首跑 2 failed；反证（reapply 旧版代码、固定 stats mock 后）quality 行选择器 0 行，新几何 spec 失败。执行点 = tests/e2e/specs/quality/quality-categories-onescreen.spec.ts"
+      - "判据 2·短屏收纳/长屏展示（会红）：1440×700 下 quality-metrics-details 隐藏、展开按钮可见；点击后 details 可见；1920×1080 下 details 自动可见、按钮隐藏。指标核心（首检合格率/当前合格率/返工率/报废率/已检/待检积压）两视口均可见。"
+      - "判据 3·分类 1440×700 框架一屏（会红）：标题在视口内，categories-scroll 内部分类行可滚；30 条分类行全部渲染，无整页纵向/横向溢出。红证：改前 category-row-* 为 0 行（分类页未接入滚动容器 testid），spec 首跑失败。"
+      - "判据 4·1920×1080 展示更多：质检与分类两页数据区 clientHeight 均比 1440 增大 >20px；完整可见行数严格更多，行数不变。"
+      - "判据 5·不回归：现有 quality-inspections / categories / CategoryTree 单测 44 passed、QualityMetricsPanel 单测 7 passed；分页默认页大小 10 不改（测试仅切到 20）；不改接口、权限、质检统计口径、分类移动/删除语义；不缩全局字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10235）：/quality-inspections 与 /categories 纳入整屏高度链；质检指标面板在 700 高短屏默认收纳趋势/分组并可点击展开、1080 高自动展示；质检流水表数据区内滚 + th 吸顶 + 分页固定；分类列表区内部滚动，分类行数据 testid 供几何判据；分页默认页大小 10 保持不变。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/quality-categories-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/quality-inspections.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/categories.test.tsx"
+        - "frontend/admin-web/tests/unit/components/CategoryTree.test.tsx"
+        - "frontend/admin-web/tests/unit/components/QualityMetricsPanel.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-171
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 6（#10237）：采购单 + 盘点单 1440×700 框架一屏，盘点双卡同屏各自滚动"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - purchase-orders
+      - stocktakes
+      - responsive
+      - sticky-header
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+      - "用户 2026-12-20：屏幕越大要保证展示的信息越多"
+      - "用户 2026-12-20：先暂停生产，推广完其它列表并验收后再发"
+    precondition: "Playwright 真浏览器 + mock 后端（采购单 20 条 + 供应商列表；盘点单 20 条列表 + 20 条明细 + 仓库列表）；1440×700 与 1920×1080 两视口；不依赖真实服务。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·采购单 1440×700 框架一屏（会红）：documentElement.scrollHeight ≤ 701、scrollWidth ≤ 视口宽+1、window.scrollY=0；标题/表头在视口内；数据区 purchase-table-scroll 内部滚动；表头吸顶。红证：改前新 spec 首跑 2 failed；purchase-table-scroll 行选择器 0 行。执行点 = tests/e2e/specs/quality/purchase-stocktakes-onescreen.spec.ts"
+      - "判据 2·采购单 1920×1080 展示更多：同一份 20 行数据下数据区 clientHeight 比 1440 增大 >20px，完整可见行严格更多、行数不变。"
+      - "判据 3·盘点单未选明细 1440×700 框架一屏（会红）：列表 20 行、数据区 stocktakes-table-scroll 内部滚动；改前 stocktakes-table-scroll 行选择器 0 行，spec 首跑失败。"
+      - "判据 4·盘点单选中明细后双卡同屏（会红）：1440×700 列表卡与明细卡都在首屏内；列表/明细数据区各自内部滚动；明细表头吸顶；列表与明细各至少 2 行完整可见。实现上列表卡 flex-1、明细卡 flex-[2]；改前明细无独立滚动容器，spec 首跑失败。"
+      - "判据 5·1920×1080 展示更多：列表卡与明细卡的数据区 clientHeight 均比 1440 增大 >20px；两侧完整可见行数都严格更多、行数不变。"
+      - "判据 6·不回归：现有 purchase-orders / stocktakes 单测 23 passed；不改采购建单/收货/关单、盘点出任务/录实盘/完成/作废语义；不改全局字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10237）：/purchase-orders 与 /stocktakes 接入整屏高度链；采购单表数据区内部滚动 + th 吸顶；盘点单列表与明细双卡同屏（flex-1 / flex-[2]）、各自数据区滚动 + th 吸顶；既有单测零改动通过。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/purchase-stocktakes-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/purchase-orders.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/stocktakes.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-172
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 7（#10241）：入库单原料/成品两个视图 1440×700 框架一屏，数据区内部滚动"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - inbound-orders
+      - responsive
+      - sticky-header
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+      - "用户 2026-12-20：屏幕越大要保证展示的信息越多"
+      - "用户 2026-12-20：先暂停生产，推广完其它列表并验收后再发"
+    precondition: "Playwright 真浏览器 + mock 后端（/inbound-orders 20 条、/warehouses 3 个仓）；1440×700 与 1920×1080 两视口；覆盖原料仓（默认）与成品仓两个视图。筛选行本批保持常驻紧凑行。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·原料视图 1440×700 框架一屏（会红）：documentElement.scrollHeight ≤ 701、scrollWidth ≤ 视口宽+1、window.scrollY=0；标题/视图切换/筛选/表头在视口内；数据区 inbound-table-scroll 内部滚动；表头吸顶。红证：改前新 spec 首跑 2 failed（inbound-table-scroll 行选择器 0 行）。执行点 = tests/e2e/specs/quality/inbound-orders-onescreen.spec.ts"
+      - "判据 2·成品视图 1440×700 同样一屏（会红）：切到 finished 后同口径；改前同 spec 两个视图均失败。"
+      - "判据 3·操作列可达：20 行的 inbound-action-* 操作容器左右边界都在数据区滚动容器内；沿用既有右缘冻结，不新造实现。"
+      - "判据 4·1920×1080 展示更多：同 20 行数据下两视图数据区 clientHeight 均比 1440 增大 >20px，完整可见行严格更多、行数不变。"
+      - "判据 5·不回归：现有 inbound 单测 63 passed；既有 inbound table/button 几何 E2E 10 passed；不改筛选（关键词/状态/仓库）、业务视图切换、加载/失败/空态与操作语义；不改全局字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10241）：/inbound-orders 纳入整屏高度链；页头/视图切换/筛选固定，列表卡 flex-1，表格数据区内部滚动 + th 吸顶；原料/成品两个视图共用；筛选保留常驻行。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/inbound-orders-onescreen.spec.ts"
+        - "tests/e2e/specs/warehouse/inbound-orders-table-geometry.spec.ts"
+        - "tests/e2e/specs/warehouse/inbound-orders-button-geometry.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/inbound-orders.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/inbound-orders-decimal.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/inbound-orders-new.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/inbound-orders-opening.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-173
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 8（#10243）：出库单三个视图（出库单/成品库存/仓位管理）1440×700 框架一屏"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - outbound-orders
+      - warehouse-locations
+      - responsive
+      - sticky-header
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+      - "用户 2026-12-20：屏幕越大要保证展示的信息越多"
+      - "用户 2026-12-20：先暂停生产，推广完其它列表并验收后再发"
+    precondition: "Playwright 真浏览器 + mock 后端（出库单 20 条、成品库存 20 条、仓位 20 条、仓库 1 个）；1440×700 与 1920×1080 两视口；覆盖出库单/成品库存/仓位管理三个视图。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·出库单视图 1440×700 框架一屏（会红）：documentElement.scrollHeight ≤ 701、scrollWidth ≤ 视口宽+1、window.scrollY=0；标题/视图切换/表头在视口内；数据区 outbound-table-scroll 内部滚动；表头吸顶；筛选行保持常驻。红证：改前新 spec 首跑 3 failed（三个视图数据区选择器 0 行）。执行点 = tests/e2e/specs/quality/outbound-orders-onescreen.spec.ts"
+      - "判据 2·成品库存视图 1440×700 框架一屏（会红）：数据区 outbound-finished-table-scroll 内部滚动、表头吸顶，同 20 行 fixture。"
+      - "判据 3·仓位管理视图 1440×700 框架一屏（会红）：WarehouseLocationPanel 接入高度链，数据区 warehouse-locations-table-scroll 内部滚动、表头吸顶；仓位 CRUD 行为不变。"
+      - "判据 4·1920×1080 展示更多：三个视图数据区 clientHeight 均比 1440 增大 >20px；完整可见行严格更多、行数不变。"
+      - "判据 5·不回归：现有 outbound 单测 33 passed（含 WarehouseLocationPanel / WaterLevelBatch）；复用共享 Table 的 fill + stickyHeader；不改接口、权限、建单/只读/CRUD 语义与全局字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10243）：/outbound-orders 纳入整屏高度链；出库单/成品库存 Table 使用共享 fill + stickyHeader + 稳定 testId；仓位管理 WarehouseLocationPanel 根/卡片接入 flex 高度链并使 Table 填满数据区；三视图 1440×700 一屏、1920 可见行更多。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/outbound-orders-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/outbound-orders.test.tsx"
+        - "frontend/admin-web/tests/unit/components/WarehouseLocationPanel.test.tsx"
+        - "frontend/admin-web/tests/unit/components/WarehouseLocationWaterLevelBatch.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-174
+    legacy_id: ""
+    title: "员工管理补充（#10245）：工人档案筛选默认折叠，1440×700 可见行从 2 增到 3"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - employees
+      - worker-profiles
+      - search-panel
+      - responsive
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20 反馈：「员工管理这里 优化没，已经在列表上完全看不全了」（截图：工人档案筛选常驻、1440×700 只露 2 行）"
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+    precondition: "Playwright 真浏览器 + mock 后端（员工 20 条、工人 20 条）；1440×700 与 1920×1080；工人档案页签复用 SearchPanel 默认折叠。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·工人档案筛选默认折叠（会红）：页面出现 search-panel-toggle 且 aria-expanded=false；改前搜索区是常驻 div（无折叠入口），旧 spec 在 hasSearchPanel=true 下红线于「筛选入口未渲染」。"
+      - "判据 2·1440×700 框架一屏 + 数据区内部滚动：scrollHeight ≤ 701、scrollWidth ≤ 视口+1、标题/Tab/筛选入口/表头/分页在首屏；worker-profiles-table-scroll overflow-y auto。"
+      - "判据 3·列表露出更多：1440 完整可见行 ≥ 3（改前实测 2 行；筛选折叠释放高度），1920 可见行严格更多、行数不变。执行点 = tests/e2e/specs/quality/customers-employees-onescreen.spec.ts（UI-166/168/174）。"
+      - "判据 4·不回归：WorkerProfilesPanel/员工页单测 97 passed；查询仍写已提交 searchKeyword/searchStatus，重置清空；行内 3 动作与空态/失败态语义不变；不改接口/权限/字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10245，父单 #10218 / 原批 #10227）：工人档案筛选从常驻区改为共享 SearchPanel（默认折叠，摘要只读已提交值），1440×700 可见工人行由 2 增至 3。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/customers-employees-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/components/WorkerProfilesPanel.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/employees.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-177
+    legacy_id: ""
+    title: "工序单价·工序列表直接展示「适用条件」列（与设置抽屉同一人话；无附加条件 / 读取失败各有显式态）"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - production
+      - operation-prices
+      - conditions
+    truths_ref:
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：「另外这个试用条件再工序列表上不能直接展示，应该需要显示出来」"
+    precondition: "vitest + mock @/lib/api：工序目录 3 道（接高 / 三边 / 打孔）、价目 3 行、/route-rules 2 条（加工项 = 接高 → 做；部位 = 布帘 + 特殊选项 = 加花边 → 不做），另有 1 条无附加条件的工序。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "**判据 1（会红）**：工序单价表新增「适用条件」列（表头 = 工序 / 单价 / 单位 / 适用条件 / 操作）；每条条件用人话显示（`加工项 = 接高 时做`、`部位 = 布帘、特殊选项 = 加花边 时不做`），且与设置抽屉同一份 `conditionTextOf`（不是列表另写一套文案）。执行点 = `frontend/admin-web/tests/unit/components/OperationPricePanel.test.tsx` 的 `⑦-2`。"
+      - "**判据 2（不许空着骗人）**：无附加条件的工序显示「无附加条件」；`/route-rules` 读失败显示「适用条件读取失败」，且**不得**显示「无附加条件」。执行点 = 同文件 `⑦-2` / `⑦-3`。"
+      - "**判据 3（不回归）**：表头列数、车间分组行 `colSpan` 随列数更新；旧「可扫读」用例的表头断言同步改准；测试间还原 getRouteRules 桩（afterEach）。"
+    skip_reason: "[backend-contract] 纯前端展示（vitest mock），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10251，用户报障）：适用条件此前只在「设置」抽屉里；现工序列表每行直接展示同一份 conditionText。取号 = `python3 scripts/next_case_id.py UI` 现取 UI-177（当时 main 已占 UI-176，被并发 PR 先落）。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/OperationPricePanel.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-175
+    legacy_id: ""
+    title: "列表行高紧凑化（#10248）：订单/商品/客户/员工/工人 1440×900 至少 10 行可见"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - density
+      - orders
+      - employees
+      - worker-profiles
+      - products
+      - customers
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：页面还是看不了几行，最少要能看到20行吧"
+      - "用户确认（2026-12-20）：那就至少能看到10行"
+    precondition: "Playwright 真浏览器 + mock 后端（订单/商品/客户/员工/工人各 20 行）；1440×900 与 1440×700 / 1920×1080。目标视口 = 1440×900（对应用户截图约 930 高窗口）；1440×700 仍按一屏内部滚动。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·订单列表 1440×900 完整可见 ≥10 行（会红）：改前订单约 3 行；行/表头 padding 收紧 + 采购商品/采购明细/收货人行内单行，`OrderTable` 结构保留（名称/货号/加工费仍在 DOM），商品列改为横向 inline 不换行。执行点 = tests/e2e/specs/quality/core-lists-onescreen.spec.ts"
+      - "判据 2·商品列表 1440×900 完整可见 ≥10 行：共享 Table 行 padding 收紧后 20 行 fixture 达标；表头吸顶、数据区内部滚动不回归。"
+      - "判据 3·客户/员工/工人档案 1440×900 完整可见 ≥10 行：共享 Table 收紧行高；员工权限徽标单行；工人档案筛选默认折叠（#10245）后达标。执行点 = tests/e2e/specs/quality/customers-employees-onescreen.spec.ts"
+      - "判据 4·不回归：1440×700 框架一屏/1920 可见行更多原判据保持；订单/商品/客户/员工/工人单测 181 passed 1 skipped（含 OrderTable 商品名称+货号 3 条全渲染、加工费口径）；不改接口/权限/字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10248，父单 #10218）：共享 Table 行 padding 收紧（py-0.5，表头 py-2）；OrderTable 行 padding 收紧 + 商品/明细/收货人单行展示；员工权限徽标单行；订单/商品/客户/员工/工人 1440×900 至少 10 行。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/core-lists-onescreen.spec.ts"
+        - "tests/e2e/specs/quality/customers-employees-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/components/OrderTable.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/products.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/customers.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/employees.test.tsx"
+        - "frontend/admin-web/tests/unit/components/WorkerProfilesPanel.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-176
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 9（#10254）：库存明细流水/批次两视图 1440×900 至少 10 行"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - stock-ledger
+      - responsive
+      - sticky-header
+      - density
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：页面还是看不了几行，最少要能看到20行吧；确认至少看到10行"
+      - "用户 2026-12-20：我希望的效果是，本机操作时，页面都尽量一屏幕能展示全"
+    precondition: "Playwright 真浏览器 + mock 后端（库存流水 20 条、批次 20 条、商品 1 个）；1440×700 / 1440×900 / 1920×1080；覆盖库存流水（默认）与批次余量两个视图。筛选保持常驻紧凑。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·库存流水 1440×700 框架一屏（会红）：scrollHeight ≤ 701、scrollWidth ≤ 视口+1；标题/视图切换/筛选/表头/分页在首屏；数据区 stock-ledger-flow-scroll 内部滚动；表头吸顶。红证：改前页面未接入高度链，scrollHeight=1252。执行点 = tests/e2e/specs/quality/stock-ledger-onescreen.spec.ts"
+      - "判据 2·批次余量 1440×700 同口径（会红）：切到 batch 后 stock-ledger-batch-scroll 内部滚动、表头吸顶、底部说明与分页固定；改前 scrollHeight=1252。"
+      - "判据 3·1440×900 至少 10 行：两个视图 20 行 fixture 完整可见 ≥10；1920×1080 严格更多；数据区高度随视口增长。"
+      - "判据 4·不回归：现有 stock-ledger 单测 22 passed；既有 stock-ledger-batch-view E2E 6 passed；横向逃逸口/表头单行/批次剩余米数口径未变；不改接口、权限、字段与字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10254）：/stock-ledger 接入整屏高度链；流水/批次两个数据区内部滚动 + 表头吸顶；筛选/分页/批次说明固定；两个视图 1440×900 完整可见 ≥10 行。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/stock-ledger-onescreen.spec.ts"
+        - "tests/e2e/specs/warehouse/stock-ledger-batch-view.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/stock-ledger.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/stock-ledger-read-failure-attribution.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-178
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 10（#10261）：财务对账流水/对账两视图 1440×900 至少 10 行"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - finance
+      - responsive
+      - sticky-header
+      - density
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：页面还是看不了几行，最少要能看到20行吧；确认至少看到10行"
+      - "用户 2026-12-20：另外要保证屏幕越大能看到的越多，一定要做自适应"
+    precondition: "Playwright 真浏览器 + mock 后端（资金流水 20 条、应收对账 20 条、汇总 20 个支付方式 + 20 条日趋势）；1440×700 / 1440×900 / 1920×1080；三个页签都覆盖。日期筛选常驻单行、汇总卡片压缩。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·资金流水 1440×700 框架一屏（会红）：scrollHeight ≤ 701、scrollWidth ≤ 视口+1；标题/页签/表头/分页在首屏；finance-transactions-scroll 内部滚动、表头吸顶；改前红线为找不到滚动容器/页面非整屏。"
+      - "判据 2·应收对账同口径（会红）：切到应收对账后 finance-reconciliation-scroll 内部滚动、表头吸顶；20 行 fixture。"
+      - "判据 3·1440×900 至少 10 行：流水与对账两个视图完整可见 ≥10；1920×1080 严格更多；行高用 inline 日期 + py-1，日期筛选压缩为单行、汇总卡压缩（不缩字号）。执行点 = tests/e2e/specs/quality/finance-onescreen.spec.ts"
+      - "判据 4·收支汇总页签一屏：finance-summary-scroll 内部滚动，1440×700 整页不溢出；1920×1080 汇总区 height 严格增大。"
+      - "判据 5·不回归：现有 finance 单测 19 passed；不改接口、金额口径、收支登记、分页/筛选语义；短屏隐藏页头副标题（961px 以上恢复）仅视觉层级，不改数据。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10261）：/finance 接入整屏高度链；日期筛选压缩为单行、汇总卡压缩、三页签内容区弹性；流水/对账数据区内部滚动 + 表头吸顶 + 分页固定；1440×900 两列表视图完整可见 ≥10 行；汇总页签一屏内部滚动。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/finance-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/finance.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-183
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 15（#10286）：通知中心 1440×900 至少 10 行，通知项两行紧凑展示"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - notifications
+      - responsive
+      - density
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：页面还是看不了几行，最少要能看到20行吧；确认至少看到10行"
+      - "用户 2026-12-20：另外要保证屏幕越大能看到的越多，一定要做自适应"
+    precondition: "Playwright 真浏览器 + mock 后端（20 条通知）；1440×700 / 1440×900 / 1920×1080；/notifications。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·通知中心 1440×700 框架一屏（会红）：scrollHeight ≤ 701、scrollWidth ≤ 视口+1；标题/分页在首屏；notifications-list-scroll 内部滚动。红证：改前 scrollHeight=2546。"
+      - "判据 2·1440×900 至少 10 行、1920×1080 严格更多：20 条 fixture；通知项压缩为两行（标题+渠道/时间/操作一行、正文单行省略），不缩字号。执行点 = tests/e2e/specs/quality/notifications-onescreen.spec.ts"
+      - "判据 3·不回归：现有 notifications 单测 11 passed；全部标记已读、单条已读、删除、业务类型筛选、点击跳转、失败/空态语义不变；不改接口、权限、字段与字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10286）：/notifications 接入整屏高度链；状态 Tab/筛选、分页固定；通知列表内部滚动；通知项两行紧凑展示（正文单行省略），1440×900 完整可见 ≥10 行。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/notifications-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/notifications.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-179
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 11（#10263）：知识库知识卡片 1440×900 至少 10 行，其它页签内部滚动"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - knowledge
+      - responsive
+      - sticky-header
+      - density
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：页面还是看不了几行，最少要能看到20行吧；确认至少看到10行"
+      - "用户 2026-12-20：另外要保证屏幕越大能看到的越多，一定要做自适应"
+    precondition: "Playwright 真浏览器 + mock 后端（知识卡片 20 条）；1440×700 / 1440×900 / 1920×1080；知识卡片页签。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·知识卡片 1440×700 框架一屏（会红）：scrollHeight ≤ 701、scrollWidth ≤ 视口+1；标题/页签/表头/分页在首屏；knowledge-table-scroll 内部滚动、表头吸顶。红证：改前红线为找不到 knowledge-table-scroll / 页面溢出。"
+      - "判据 2·1440×900 至少 10 行、1920×1080 严格更多：20 行 fixture；标题/常见问法同行单行（完整内容在 title）、更新时间 inline，行高收紧。执行点 = tests/e2e/specs/quality/knowledge-onescreen.spec.ts"
+      - "判据 3·其它页签一屏：待确认/行业模板/口径/知识缺口容器均改为内部滚动，页签栏固定；不改各页签数据/动作语义。"
+      - "判据 4·不回归：现有 knowledge 单测 19 passed；搜索/分类/来源/状态筛选、分页、新建/编辑/发布/归档、待确认审批与模板/口径/缺口语义不变；不改接口、权限与字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10263）：/knowledge 接入整屏高度链；卡片页签 SearchBar/筛选固定、Table fill + stickyHeader + 分页固定；其它页签内容区内部滚动；标题/常见问法单行展示、更新时间 inline；1440×900 完整可见 ≥10 行。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/knowledge-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/knowledge.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-181
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 13（#10272）：价格本三层价 1440×900 至少 10 行；选中 SKU 后选品器收起"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - price-books
+      - responsive
+      - density
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：页面还是看不了几行，最少要能看到20行吧；确认至少看到10行"
+      - "用户 2026-12-20：另外要保证屏幕越大能看到的越多，一定要做自适应"
+    precondition: "Playwright 真浏览器 + mock 后端（30 条协议价/等级价/阶梯价）；1440×700 / 1440×900 / 1920×1080；/price-books 选中 SKU 后。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·价格本 1440×700 框架一屏（会红）：scrollHeight ≤ 701、scrollWidth ≤ 视口+1；标题/已选摘要/三层价卡都在首屏；协议价列表内部滚动、层标题固定不随滚动移动。红证：改前 scrollHeight=1462。"
+      - "判据 2·1440×900 至少 10 行、1920×1080 严格更多：30 条 fixture，协议价列表完整可见行随视口高度增长（实测 900 可见 18 行）；选中 SKU 后选品器收起为「正在维护 + 更换 SKU」，仍可重新展开。执行点 = tests/e2e/specs/quality/price-books-onescreen.spec.ts"
+      - "判据 3·不回归：现有 price-books 单测 12 passed；客户筛选、SKU 单选（雪花号字符串原样提交）、新增价格弹窗三层平铺/各自保存、改价审批、停用语义不变；不改接口、权限、字段与字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10272）：/price-books 接入整屏高度链；选中 SKU 后两栏选品器收起为摘要 +「更换 SKU」；三层价格卡 flex-1 + 列表内部滚动、层标题固定、行高收紧；1440×900 完整可见 ≥10 行。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/price-books-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/price-books.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: UI-186
+    legacy_id: ""
+    title: "销售订单列表：收货人信息默认前置 + 列显示/顺序可自定义（本机偏好，固定列保护）"
+    domains:
+      - ui
+      - frontend
+      - orders
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - orders
+      - table
+      - columns
+      - customization
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.vitest
+      - frontend-fix.e2e
+    user_inputs:
+      - "用户 2026-12-20（附订单列表截图）：订单列表的列能否让用户拖拽顺序，用户反馈希望能一眼看到客户信息，所以我建议是允许客户自定义展示列是不是就一劳永逸了？"
+    precondition: "vitest 页面集成（真 OrdersPage + 真 OrderTable；mock orderApi / 登录态 / 路由）+ jsdom 列偏好纯函数；Playwright 几何判据 = mock 后端订单 2 行、/orders、1440×980 与 1280×800 两档。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·默认列序（会红）：14 列、订单ID / 状态 / 收货人信息为前三列、操作末列；列宽模型下 1440 与 1280 两档「状态」「收货人信息」都在默认可视区内。执行点 = frontend/admin-web/tests/unit/orders-key-column-geometry-guard.test.tsx + tests/e2e/specs/orders/key-columns-reachability.spec.ts"
+      - "判据 2·列自定义入口：未打开时面板不进 DOM（整页零 checkbox）且清单 11 个可自定义列；勾选隐藏「制单人」后表头 / 数据格同步少一列；拖动（dragstart→dragover→drop）与上移 / 下移按钮均可换序；「恢复默认」回到 14 列默认序。执行点 = frontend/admin-web/tests/unit/pages/orders-column-settings.test.tsx"
+      - "判据 3·固定列与容错：订单ID / 状态 / 操作不可隐藏、不可移动；未知列名 / 重复列 / 缺列 / 坏 JSON / 读写抛错都归一化为默认（不丢列、不白屏）且不抛异常；偏好 localStorage round-trip 后重新挂载仍生效。执行点 = frontend/admin-web/tests/unit/components/order-columns.test.ts"
+      - "判据 4·不改口径：14 列默认集合不变（不删列）；接口 / 权限 / 表单筛选 / 分页语义不变；空态与展开行 colSpan 随可见列数（默认 14、隐藏 1 列 = 13）。"
+      - "红证（可复算）：改前 main 上收货人信息在第 9 列、无「显示列」入口（按 1440/1280 列宽模型算，前 8 列累积宽度 > 可视区）；新判据在旧列序 / 无入口形态下会直接红（清单断言 + 交互入口找不到）。"
+    skip_reason: "[backend-contract] 纯前端列表布局与交互（vitest 页面集成 + Playwright 几何），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10303）：默认列序把「收货人信息」前置到第 3 列（一眼看到客户信息）；新增「显示列」面板（勾选显隐 + 拖动 / 上下移排序 + 恢复默认，本机 localStorage），订单ID / 状态 / 操作固定；空态 / 骨架 / 展开行 colSpan 随可见列数；不改接口 / 权限 / 数据口径。取号 UI-186（scripts/case_id_lease.py reserve UI）。"
+    traces:
+      tests:
+        - "frontend/admin-web/tests/unit/components/order-columns.test.ts"
+        - "frontend/admin-web/tests/unit/components/OrderColumnSettings.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-column-settings.test.tsx"
+        - "frontend/admin-web/tests/unit/orders-key-column-geometry-guard.test.tsx"
+        - "tests/e2e/specs/orders/key-columns-reachability.spec.ts"
+        - "tests/e2e/specs/orders/order-column-settings.spec.ts"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-187
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 17（#10313）：余料台账 1440×900 至少 10 行，小件匹配面板默认折叠"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - remnants
+      - responsive
+      - sticky-header
+      - density
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：页面还是看不了几行，最少要能看到20行吧；确认至少看到10行"
+      - "用户 2026-12-20：另外要保证屏幕越大能看到的越多，一定要做自适应"
+    precondition: "Playwright 真浏览器 + mock 后端（20 行余料台账）；1440×700 / 1440×900 / 1920×1080；/production/remnants。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·余料台账 1440×700 框架一屏（会红）：scrollHeight ≤ 701、scrollWidth ≤ 视口+1；标题/汇总卡/小件匹配折叠条/分页在首屏；remnant-table-scroll 内部滚动、表头吸顶。红证：改前 scrollHeight=1408。"
+      - "判据 2·1440×900 至少 10 行、1920×1080 严格更多：20 行 fixture；汇总卡收紧、小件优先匹配面板默认折叠为一行摘要（展开后原搜索/选行/查匹配/回收入口不变）、表格行高收紧（不缩字号）。执行点 = tests/e2e/specs/quality/remnants-onescreen.spec.ts"
+      - "判据 3·不回归：现有 remnants 单测 11 passed；小件匹配搜索/选行/查匹配/回收、报废、状态筛选、分页语义不变；不改接口、字段、口径与字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10313）：/production/remnants 接入整屏高度链；汇总卡收紧、小件优先匹配默认折叠、状态筛选固定；余料表 flex-1 + 内部滚动 + 表头吸顶、分页固定；1440×900 完整可见 ≥10 行。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/remnants-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/production-remnants.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-188
+    legacy_id: ""
+    title: "订单详情/生产明细工序补报工时间：订单详情工序显示报工人+报工时间并按报工时间升序"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - production
+      - orders
+      - report-time
+    truths_ref:
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：「都缺了报工时间，订单详情里面加上报工人和报工时间，并且按报工时间生序排列」"
+    precondition: "vitest + mock @/lib/api：订单详情（ProcessingOrderBlock）带 order_item_id 的工序清单；生产明细工序进度表（ProductionProgressTable）带 workers / reported_at；后端 ProductionServiceTest mock work logs。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "**判据 1（会红）**：后端 GET /api/admin/production/orders/{orderId}/operations 的 positions[].operations[] 追加 reported_at（最近一次 normal 报工的 created_at，ISO-8601 带偏移；返工/报废不计；无报工 null 且键恒在）。执行点 = `backend/admin-api/src/test/java/com/migao/admin/service/ProductionServiceTest.java`（operationsCarryLatestReportedAt）。"
+      - "**判据 2（会红）**：同一部位内工序按 reported_at 升序、未报工按原序排最后、同时间保持原序；部位之间按各自最早报工时间升序、无报工部位按原序排最后（与 #10247 setOverview 同一口径，共用 ReportedWorkers 助手）。执行点 = 同文件 operationsSortedByReportedAtWithUnreportedLast / positionsSortedByEarliestReportedAtWithUnreportedLast。"
+      - "**判据 3（会红）**：订单详情「工序」清单每行显示报工人（多人「、」连接）与报工时间（`YYYY-MM-DD HH:mm`），缺值不渲染；行序按服务端返回；「复制全部」文本与屏幕共用 operationParts 同批带出。执行点 = `frontend/admin-web/tests/unit/components/ProcessingOrderBlock.test.tsx` 的 issue #10271 用例。"
+      - "**判据 4（会红）**：生产明细「工序进度」表新增「报工时间」列（表尾，报工人之后），显示 `YYYY-MM-DD HH:mm`，无报工/缺键渲染「—」。执行点 = `frontend/admin-web/tests/unit/components/ProductionProgressTable.test.tsx` 的 issue #10271 用例 + 表头顺序断言。"
+    skip_reason: "[backend-contract] 前端展示 + 后端读面单测（vitest / JUnit），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10271，用户截图报障）：订单详情工序清单补报工人+报工时间并按报工时间升序；生产明细工序进度表补报工时间列；后端 getOperations 复用 #10247 的 reported_at 口径与排序助手。取号 = UI-188（现取；178-187 已被并发 PR 占用）。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionServiceTest.java"
+        - "frontend/admin-web/tests/unit/components/ProcessingOrderBlock.test.tsx"
+        - "frontend/admin-web/tests/unit/components/ProductionProgressTable.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-184
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 16（#10292）：省料分析批次趋势 1440×900 至少 10 行"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - saving-board
+      - responsive
+      - sticky-header
+      - density
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：页面还是看不了几行，最少要能看到20行吧；确认至少看到10行"
+      - "用户 2026-12-20：另外要保证屏幕越大能看到的越多，一定要做自适应"
+    precondition: "Playwright 真浏览器 + mock 后端（20 行批次趋势）；1440×700 / 1440×900 / 1920×1080；/production/saving-board。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·省料分析 1440×700 框架一屏（会红）：scrollHeight ≤ 701、scrollWidth ≤ 视口+1；标题/指标卡/口径折叠卡在首屏；saving-batch-trend-scroll 内部滚动、表头吸顶。红证：改前 scrollHeight=1476。"
+      - "判据 2·1440×900 至少 10 行、1920×1080 严格更多：20 行 fixture；指标卡与折叠卡收紧内边距（不缩字号），批次趋势表弹性。执行点 = tests/e2e/specs/quality/saving-board-onescreen.spec.ts"
+      - "判据 3·不回归：现有 saving-board 单测 5 passed；时间粒度切换、刷新、指标/对比/累计、趋势/省料明细/合计、口径折叠语义不变；不改接口、字段、算料口径与字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10292）：/production/saving-board 接入整屏高度链；指标卡/省料明细/口径卡固定，批次趋势表 flex-1 + 内部滚动 + 表头吸顶；1440×900 完整可见 ≥10 行。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/saving-board-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/saving-board-copy.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-182
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 14（#10281）：岗位权限卡片网格 1440×900 可见卡片达标，1920×1080 更多"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - roles
+      - responsive
+      - density
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：页面还是看不了几行，最少要能看到20行吧；确认至少看到10行"
+      - "用户 2026-12-20：另外要保证屏幕越大能看到的越多，一定要做自适应"
+    precondition: "Playwright 真浏览器 + mock 后端（30 张岗位卡 + 工人端页面目录）；1440×700 / 1440×900 / 1920×1080；/roles。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·岗位权限 1440×700 框架一屏（会红）：scrollHeight ≤ 701、scrollWidth ≤ 视口+1；标题与工人端只读卡在首屏；roles-grid-scroll 内部滚动。红证：改前 scrollHeight=2571。"
+      - "判据 2·1440×900 至少 6 张完整卡片（两行）、1920×1080 严格更多：30 张岗位卡 fixture；卡片 p-3、行高与间距收紧（不缩字号），工人端只读卡压缩固定在底部。执行点 = tests/e2e/specs/quality/roles-onescreen.spec.ts"
+      - "判据 3·不回归：现有 roles 单测 26 passed；岗位新增/编辑/删除、描述展开、默认菜单展开、权限树、工人端菜单只读语义不变；不改接口、权限、字段与字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10281）：/roles 接入整屏高度链；岗位卡网格 flex-1 + 内部滚动、卡片收紧；工人端只读卡压缩固定；1440×900 可见 ≥6 张完整卡片、1920×1080 更多。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/roles-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/roles.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-185
+    legacy_id: ""
+    title: "移除页面标题块（#10304）：PageHeader 标题/副标题仅 sr-only，动作区保留，列表空间释放"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - page-header
+      - density
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20 截图（商品管理 / 价格本）：每个页面都有个页面标题浪费了很多空间，我觉得应该移除这种设计，把空间省出来"
+    precondition: "Playwright 真浏览器 + mock 后端（/price-books）；1440×900；PageHeader 标题/副标题/动作区。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·页面标题不再占视觉高度（会红）：主内容区 h1 的 sr-only 容器高度 ≤ 2px；改前为 61px。红证：改前 failed（Received 61）。"
+      - "判据 2·首张卡片不被标题块下推：首张 .shadow-card 顶部距顶栏底部 ≤ 80px（改前 ~92px）。执行点 = tests/e2e/specs/quality/page-title-compact.spec.ts"
+      - "判据 3·不回归：标题/副标题仍在 DOM（读屏大纲 + 页面单测可查）；有动作区时保留一行右对齐动作区；PageHeader 单测 17 passed（含类级守卫）；页面单测 193 passed；整屏几何 E2E（知识库/价格本）3 passed。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10304）：PageHeader 标题/副标题改 sr-only（顶栏面包屑已显示页面名），无动作区不占位、有动作区只留一行；全部使用该原语的页面统一生效；空间让给列表。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/page-title-compact.spec.ts"
+        - "frontend/admin-web/tests/unit/components/PageHeader.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []
+  - id: UI-180
+    legacy_id: ""
+    title: "列表一屏自适应 Batch 12（#10266）：供应商主列表 1440×900 至少 10 行；待指派/应付卡折叠为摘要"
+    domains:
+      - ui
+      - frontend
+    tier: normal
+    tags:
+      - ui
+      - admin-web
+      - layout
+      - suppliers
+      - responsive
+      - sticky-header
+      - density
+    truths_ref:
+      - frontend-fix.no-api-change
+      - frontend-fix.e2e
+      - frontend-fix.layout
+      - frontend-fix.vitest
+    user_inputs:
+      - "用户 2026-12-20：页面还是看不了几行，最少要能看到20行吧；确认至少看到10行"
+      - "用户 2026-12-20：另外要保证屏幕越大能看到的越多，一定要做自适应"
+    precondition: "Playwright 真浏览器 + mock 后端（20 行供应商 + 3 条待指派 + 5 条应付）；1440×700 / 1440×900 / 1920×1080；/suppliers。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·供应商 1440×700 框架一屏（会红）：scrollHeight ≤ 701、scrollWidth ≤ 视口+1；标题/待指派摘要/应付摘要/表头都在首屏；suppliers-table-scroll 内部滚动、表头吸顶。红证：改前失败于找不到 suppliers-table-scroll。"
+      - "判据 2·1440×900 至少 10 行、1920×1080 严格更多：20 行 fixture，待指派/应付对账卡默认折叠为一行摘要（展开后原内容/登记付款/建档入口不变），主表数据区随高度增长。执行点 = tests/e2e/specs/quality/suppliers-onescreen.spec.ts"
+      - "判据 3·不回归：现有 suppliers 单测 15 passed；待指派建档、应付对账/登记付款、搜索/新建/编辑/停用语义不变；不改接口、权限、字段与字号 token。"
+    skip_reason: "[backend-contract] 纯前端版式（Playwright 几何 + vitest），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10218 / 子单 #10266）：/suppliers 接入整屏高度链；待指派/应付对账卡默认折叠为摘要（仍可展开）并限制卡内高度，主卡片 flex-1 + 数据区内部滚动 + 表头吸顶；1440×900 完整可见 ≥10 行。"
+    traces:
+      tests:
+        - "tests/e2e/specs/quality/suppliers-onescreen.spec.ts"
+        - "frontend/admin-web/tests/unit/pages/suppliers.test.tsx"
       ci:
         - pr-check.yml
       verifies: []

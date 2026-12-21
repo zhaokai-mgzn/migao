@@ -1,4 +1,4 @@
-// case_ids: OR-045, OR-046, OR-049, DF-017
+// case_ids: OR-045, OR-046, OR-049, DF-017, WH-014
 package com.migao.admin.shipment;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
@@ -45,10 +45,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -218,6 +222,17 @@ class OrderShipmentServiceTest {
     }
 
     @Test
+    @DisplayName("🔴 整单打包不再生成成品入库（issue #10348）")
+    void packDoesNotReceiveFinishedGoods() {
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order("confirmed"));
+        when(orderShipmentMapper.selectByOrderId(ORDER_ID, TENANT)).thenReturn(new ArrayList<>());
+
+        service.pack(ORDER_ID, TENANT, KEY, worker());
+
+        verifyNoInteractions(finishedGoodsService);
+    }
+
+    @Test
     @DisplayName("🔴 非法流转仍被拒：pending → packed 必须拒绝（状态机不许被绕过）")
     void packRejectsIllegalTransition() {
         when(orderMapper.selectById(ORDER_ID)).thenReturn(order("pending"));
@@ -356,6 +371,19 @@ class OrderShipmentServiceTest {
         verify(orderLogisticsMapper, never())
                 .updateShippingDetails(any(), any(), any(), any(), any(), any(), any());
         verify(orderMapper, never()).update(isNull(), any());
+    }
+
+    @Test
+    @DisplayName("🔴 工人发货只出库已在库成品，不再补整单入库（issue #10348）")
+    void shipDoesNotReceiveWholeOrderInbound() {
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order("packed"));
+        givenOrderItems(plainItem());
+        when(orderShipmentMapper.selectByOrderId(ORDER_ID, TENANT)).thenReturn(new ArrayList<>());
+
+        service.ship(ORDER_ID, shipBody(), TENANT, KEY, worker());
+
+        verify(finishedGoodsService).issueOnShip(any(Order.class), eq(TENANT), anyString());
+        verifyNoMoreInteractions(finishedGoodsService);
     }
 
     @Test
@@ -554,9 +582,62 @@ class OrderShipmentServiceTest {
     // ══════════════════════════════════════════════════════════════════════════
 
     @Test
-    @DisplayName("🔴 原子性：pack/ship/unpack 各自是**一个** @Transactional(rollbackFor=Exception) 方法")
+    @DisplayName("🔴 整单出库完成：订单 → shipped + 加工单 → outbound_completed + 成品出库（issue #10135）")
+    void completeOutboundTransitionsOrderAndProcessingOrderTogether() {
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order("packed"));
+        givenOrderItems(plainItem());
+        when(orderShipmentMapper.selectByOrderId(ORDER_ID, TENANT)).thenReturn(new ArrayList<>());
+
+        Map<String, Object> result = service.completeOutbound(ORDER_ID, TENANT, KEY, worker());
+
+        assertThat(result.get("status")).isEqualTo("shipped");
+        assertThat(result.get("processing_status")).isEqualTo("outbound_completed");
+        verify(processingOrderMapper).markOutboundCompletedByOrderId(eq(ORDER_ID), eq(TENANT), any());
+        verify(finishedGoodsService).issueOnShip(any(Order.class), eq(TENANT), eq(WORKER_NAME));
+        verify(orderMapper).update(isNull(), any());
+        org.mockito.ArgumentCaptor<OrderShipment> captor =
+                org.mockito.ArgumentCaptor.forClass(OrderShipment.class);
+        verify(orderShipmentMapper).insert(captor.capture());
+        assertThat(captor.getValue().getShippedByWorkerName()).isEqualTo(WORKER_NAME);
+        assertThat(captor.getValue().getPackedByWorkerName())
+                .as("快速出库同样补记打包留痕（物理上货必然已经打包过）").isEqualTo(WORKER_NAME);
+    }
+
+    @Test
+    @DisplayName("🔴 成品未全部入库 ⇒ 整单出库完成被拒且零写入（守卫在任何写之前）")
+    void completeOutboundBlockedBeforeAnyWrite() {
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order("packed"));
+        givenOrderItems(processingItem());
+        when(finishedGoodsReadinessService.finishedCurtainReady(any(Order.class), any())).thenReturn(false);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                service, "finishedGoodsReadinessService", finishedGoodsReadinessService);
+
+        assertThatThrownBy(() -> service.completeOutbound(ORDER_ID, TENANT, KEY, worker()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("成品");
+        verify(processingOrderMapper, never()).markOutboundCompletedByOrderId(any(), any(), any());
+        verify(finishedGoodsService, never()).issueOnShip(any(Order.class), any(), any());
+        verify(orderShipmentMapper, never()).insert(any(OrderShipment.class));
+        verify(orderMapper, never()).update(isNull(), any());
+    }
+
+    @Test
+    @DisplayName("🔴 已发货订单再点出库完成 ⇒ 拒绝（不出第二张出库单）")
+    void completeOutboundRejectedWhenAlreadyShipped() {
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order("shipped"));
+
+        assertThatThrownBy(() -> service.completeOutbound(ORDER_ID, TENANT, KEY, worker()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("不可出库");
+        verify(processingOrderMapper, never()).markOutboundCompletedByOrderId(any(), any(), any());
+        verify(finishedGoodsService, never()).issueOnShip(any(Order.class), any(), any());
+        verify(orderMapper, never()).update(isNull(), any());
+    }
+
+    @Test
+    @DisplayName("🔴 原子性：pack/ship/completeOutbound/unpack 各自是**一个** @Transactional(rollbackFor=Exception) 方法")
     void mutatingEntryPointsAreTransactional() throws Exception {
-        for (String name : List.of("pack", "ship", "unpack")) {
+        for (String name : List.of("pack", "ship", "completeOutbound", "unpack")) {
             java.lang.reflect.Method method = java.util.Arrays.stream(
                             OrderShipmentService.class.getDeclaredMethods())
                     .filter(m -> m.getName().equals(name) && !m.isSynthetic())

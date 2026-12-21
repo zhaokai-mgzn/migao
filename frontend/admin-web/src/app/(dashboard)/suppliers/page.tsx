@@ -269,8 +269,9 @@ export default function SuppliersPage() {
   }
 
   return (
-    <div className="p-6">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-6">
       <PageHeader
+        className="shrink-0"
         title="供应商"
         subtitle="谁在供货、账期几天、还收不收货 —— 一处维护，单据侧引用（采购/收货）随后接上"
         actions={
@@ -295,15 +296,17 @@ export default function SuppliersPage() {
       )}
 
       {unassigned.length > 0 && (
-        <PageCard className="mt-4">
-          <div data-testid="supplier-unassigned">
-          <div className="text-sm text-neutral-700 mb-1">
-            有 <strong>{unassigned.length}</strong> 个入库单上的供应商名还没建档（这些单据暂按名字统计不到供应商）
-          </div>
-          <div className="text-xs text-neutral-500 mb-3">
-            按名称精确匹配能对上的已自动挂上；对不上或同名多家的一律不猜，留给你决定（历史单据的文本一字未改）。
-          </div>
-          <ul className="divide-y divide-neutral-100">
+        <PageCard className="shrink-0">
+          <details data-testid="supplier-unassigned">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm text-neutral-700 [&::-webkit-details-marker]:hidden">
+              <span>待指派 <strong>{unassigned.length}</strong> 个入库单上的供应商名还没建档</span>
+              <span className="shrink-0 text-xs text-primary-600">展开查看</span>
+            </summary>
+            <div className="pt-2">
+            <div className="text-xs text-neutral-500 mb-2">
+              按名称精确匹配能对上的已自动挂上；对不上或同名多家的一律不猜，留给你决定（历史单据的文本一字未改）。
+            </div>
+            <ul className="max-h-24 divide-y divide-neutral-100 overflow-auto">
             {unassigned.map((u) => (
               <li key={u.supplierName} className="py-2 flex items-center justify-between text-sm" data-testid={`unassigned-${u.supplierName}`}>
                 <span className="text-neutral-900">
@@ -322,7 +325,8 @@ export default function SuppliersPage() {
               </li>
             ))}
           </ul>
-          </div>
+            </div>
+          </details>
         </PageCard>
       )}
 
@@ -338,8 +342,20 @@ export default function SuppliersPage() {
       )}
 
       {payables && payables.suppliers.length > 0 && (
-        <PageCard className="mt-4">
-          <div data-testid="supplier-payables">
+        <PageCard className="shrink-0">
+          <details data-testid="supplier-payables">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm text-neutral-700 [&::-webkit-details-marker]:hidden">
+              <span>
+                应付对账 · 合计 <strong>¥{formatAmount(payables.totalReceived)}</strong>
+                <span className="ml-2 text-xs text-neutral-500">
+                  {payables.paymentsRecorded
+                    ? `尚欠合计 ¥${formatAmount(payables.totalOutstanding)}`
+                    : '付款未登记'}
+                </span>
+              </span>
+              <span className="shrink-0 text-xs text-primary-600">展开查看</span>
+            </summary>
+            <div className="pt-2">
             <div className="flex items-center justify-between mb-1">
               <div className="text-sm text-neutral-700">
                 按供应商累计收货额（应付对账）
@@ -348,12 +364,12 @@ export default function SuppliersPage() {
                 合计 <span className="font-medium">¥{formatAmount(payables.totalReceived)}</span>
               </div>
             </div>
-            <div className="text-xs text-neutral-500 mb-3">
+            <div className="text-xs text-neutral-500 mb-2">
               {payables.paymentsRecorded
                 ? `尚欠合计 ¥${formatAmount(payables.totalOutstanding)}`
                 : '付款登记还没做：这里给出的是累计收货额（应付发生额），不是「尚欠」'}
             </div>
-            <div className="overflow-x-auto">
+            <div className="max-h-40 overflow-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-left text-neutral-500 border-b border-neutral-100">
@@ -397,12 +413,13 @@ export default function SuppliersPage() {
                 </tbody>
               </table>
             </div>
-          </div>
+            </div>
+          </details>
         </PageCard>
       )}
 
-      <PageCard className="mt-4">
-        <div className="flex items-center gap-2 mb-4">
+      <PageCard className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="flex shrink-0 items-center gap-2 mb-2">
           <input
             data-testid="supplier-keyword"
             value={keyword}
@@ -441,17 +458,17 @@ export default function SuppliersPage() {
             {keyword ? '没有匹配的供应商' : canWrite ? '还没有供应商档案 —— 点右上角「新建供应商」开始' : '还没有供应商档案'}
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div data-testid="suppliers-table-scroll" className="min-h-0 flex-1 overflow-auto">
           <table className="w-full text-sm" data-testid="supplier-table">
             <thead>
               <tr className="text-left text-xs text-neutral-500 border-b border-neutral-200">
-                <th className="py-2 whitespace-nowrap">名称</th>
-                <th className="py-2 whitespace-nowrap">类型</th>
-                <th className="py-2 whitespace-nowrap">联系人</th>
-                <th className="py-2 whitespace-nowrap">电话</th>
-                <th className="py-2 whitespace-nowrap">账期</th>
-                <th className="py-2 whitespace-nowrap">状态</th>
-                <th className="py-2 text-right whitespace-nowrap sticky right-0 bg-white">操作</th>
+                <th className="sticky top-0 z-10 bg-white py-2 whitespace-nowrap">名称</th>
+                <th className="sticky top-0 z-10 bg-white py-2 whitespace-nowrap">类型</th>
+                <th className="sticky top-0 z-10 bg-white py-2 whitespace-nowrap">联系人</th>
+                <th className="sticky top-0 z-10 bg-white py-2 whitespace-nowrap">电话</th>
+                <th className="sticky top-0 z-10 bg-white py-2 whitespace-nowrap">账期</th>
+                <th className="sticky top-0 z-10 bg-white py-2 whitespace-nowrap">状态</th>
+                <th className="sticky top-0 right-0 z-30 bg-white py-2 text-right whitespace-nowrap">操作</th>
               </tr>
             </thead>
             <tbody>

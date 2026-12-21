@@ -14,6 +14,7 @@ import com.migao.admin.mapper.TenantMapper;
 import com.migao.admin.mapper.UserMapper;
 import com.migao.admin.security.SecurityUser;
 import com.migao.admin.service.AuditLogService;
+import com.migao.admin.service.PaymentQrcodeImageService;
 import com.migao.admin.security.RequirePermission;
 import com.migao.admin.support.LoginIdentifiers;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -54,6 +55,7 @@ public class SettingsController {
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final com.migao.admin.mapper.TenantPaymentQrcodeMapper paymentQrcodeMapper;
+    private final PaymentQrcodeImageService paymentQrcodeImageService;
 
     // ==================== 基本设置 ====================
 
@@ -458,14 +460,40 @@ public class SettingsController {
     // ⚠️ 写端点（PUT）仍 = `system:manage`：只有管理员能上传/更换。
     @RequirePermission("order:list")
     @GetMapping("/api/admin/settings/payment-qrcodes")
-    public ApiResponse<Map<String, Object>> getPaymentQrcodes() {
+    public ApiResponse<Map<String, Object>> getPaymentQrcodes(
+            @RequestParam(name = "inlineImages", defaultValue = "false") boolean inlineImages) {
         Long tenantId = TenantContext.getTenantId();
         var wrapper = new LambdaQueryWrapper<com.migao.admin.entity.TenantPaymentQrcode>()
                 .eq(com.migao.admin.entity.TenantPaymentQrcode::getTenantId, tenantId)
                 .eq(com.migao.admin.entity.TenantPaymentQrcode::getDeleted, 0);
         Map<String, Object> result = new HashMap<>();
         for (com.migao.admin.entity.TenantPaymentQrcode q : paymentQrcodeMapper.selectList(wrapper)) {
-            result.put(q.getPaymentType(), q);
+            if (!inlineImages) {
+                // 默认口径与改前逐字一致（设置页只要 URL，不把 base64 塞进每次页面加载）
+                result.put(q.getPaymentType(), q);
+                continue;
+            }
+            // 🔴 issue #10169：打印 / 截图的取码口带 `inlineImages=true` ⇒ 额外带上
+            // `imageDataUrl`（服务端从 OSS 取字节转 data URL）。纸面「复制截图」把这些图
+            // 序列化进 SVG foreignObject，外链图在 SVG-as-image 里不会加载；而 OSS 未开
+            // CORS ⇒ 前端 fetch 也拿不到。失败 / 非本仓 OSS ⇒ 缺席，前端仍按原 imageUrl
+            // 渲染（不因内联失败而少一块）。
+            Map<String, Object> item = new HashMap<>();
+            item.put("id", q.getId());
+            item.put("tenantId", q.getTenantId());
+            item.put("paymentType", q.getPaymentType());
+            item.put("imageUrl", q.getImageUrl());
+            item.put("payeeName", q.getPayeeName());
+            item.put("remark", q.getRemark());
+            item.put("status", q.getStatus());
+            item.put("createdAt", q.getCreatedAt());
+            item.put("updatedAt", q.getUpdatedAt());
+            item.put("deleted", q.getDeleted());
+            String imageDataUrl = paymentQrcodeImageService.dataUrl(q.getImageUrl());
+            if (imageDataUrl != null) {
+                item.put("imageDataUrl", imageDataUrl);
+            }
+            result.put(q.getPaymentType(), item);
         }
         return ApiResponse.success(result);
     }

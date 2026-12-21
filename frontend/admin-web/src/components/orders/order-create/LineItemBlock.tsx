@@ -1568,7 +1568,7 @@ export function LineItemBlock({
                   )}
 
                   {/* #4566：手选列表 = 目录**滤掉自动推导特征**后的清单（超高/超宽/倒幅不出控件） */}
-                  <div className="flex flex-wrap gap-2">
+                  <div data-testid="processing-item-list" className="flex flex-wrap gap-2">
                     {visibleProcessingItems.map((pi) => {
                       const cfg = line.selectedProcessing[pi.id] || { selected: false, qty: 1 }
                       return (

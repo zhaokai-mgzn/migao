@@ -232,6 +232,18 @@ class SecurityConfigTest {
     @MockBean
     private com.migao.admin.mapper.PrintStationJobMapper printStationJobMapper;
 
+    /** 工序定义真值源两张表（V249，#10174 / #10181）：本上下文关闭 MyBatis 自动配置，必须 mock。 */
+    @MockBean
+    private com.migao.admin.mapper.ProductionOperationDefinitionMapper productionOperationDefinitionMapper;
+    @MockBean
+    private com.migao.admin.mapper.ProductionOperationDefinitionVersionMapper productionOperationDefinitionVersionMapper;
+
+    /** P2a 条件/特殊选项表（V252，#10206）：同因必须 mock。 */
+    @MockBean
+    private com.migao.admin.mapper.ProductionOperationConditionMapper productionOperationConditionMapper;
+    @MockBean
+    private com.migao.admin.mapper.ProductionOptionMapper productionSpecialOptionMapper;
+
     /**
      * 微信客服媒体归档（issue #9200）：同上（本上下文排除 MyBatis 自动配置 ⇒ mapper 必须顶替；
      * 未顶替时**整棵上下文起不来**，实测 59 条全 ERROR）。
@@ -641,6 +653,9 @@ class SecurityConfigTest {
 
     @MockBean
     private com.migao.admin.mapper.ProductionRouteTemplateMapper productionRouteTemplateMapper;
+    /** P2b（V253，#10207）：路线模板子表 mapper，本上下文关闭 MyBatis 自动配置 ⇒ 必须 mock。 */
+    @MockBean
+    private com.migao.admin.mapper.ProductionRouteTemplateLinksMapper productionRouteTemplateStructureMapper;
 
     @MockBean
     private com.migao.admin.mapper.ProductionRouteRuleMapper productionRouteRuleMapper;

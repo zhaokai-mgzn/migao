@@ -264,8 +264,9 @@ export default function StockLedgerPage() {
   const batchTotalPages = Math.max(1, Math.ceil(batchTotal / PAGE_SIZE))
 
   return (
-    <div data-testid="stock-ledger-page" className="p-6 space-y-4">
+    <div data-testid="stock-ledger-page" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
       <PageHeader
+        className="shrink-0"
         title={
           <span className="flex items-center gap-2">
             <ClipboardList className="w-5 h-5 text-primary-600" />
@@ -290,7 +291,7 @@ export default function StockLedgerPage() {
       />
 
       {/* 视图切换：两个读面回答不同问题（流水 × 批次），标签写清口径，别让人猜 */}
-      <div className="flex gap-2" role="tablist" aria-label="库存明细视图">
+      <div className="flex shrink-0 gap-2" role="tablist" aria-label="库存明细视图">
         <button
           type="button"
           role="tab"
@@ -325,7 +326,7 @@ export default function StockLedgerPage() {
       </div>
 
       {/* 筛选：商品（两步走，批次视图下为**可选**收窄）+ 各视图自己的关键字 */}
-      <div className="bg-neutral-50 rounded-lg p-4 space-y-3">
+      <div className="shrink-0 space-y-3 rounded-lg bg-neutral-50 p-4">
         <div className="flex flex-wrap items-end gap-3">
           <div>
             <label htmlFor="ledger-product" className="block text-xs text-neutral-500 mb-1">
@@ -464,22 +465,22 @@ export default function StockLedgerPage() {
               不再在表体下方印裸「库存明细加载中…」+ 空白表。
               🔴 闸门 = `loading && 列表为空`：查询 / 翻页 / 切视图都会触发刷新，刷新时已有读数 ⇒
               表格照旧在场（不换骨架、行内按钮与焦点不被摘掉 —— #8048 直出 `loading` 踩过的回归）。 */}
-          <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+          <div data-testid="stock-ledger-flow-scroll" className="min-h-0 flex-1 overflow-auto rounded-lg border border-neutral-200 bg-white">
             {loading && rows.length === 0 ? (
               <TableSkeleton rows={PAGE_SIZE} columns={9} />
             ) : (
             <table className="min-w-full text-sm">
               <thead className="bg-neutral-50 text-neutral-500">
                 <tr>
-                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">时间</th>
-                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">货号 / SKU</th>
-                  <th className="px-3 py-2 text-right font-medium whitespace-nowrap">变动(米)</th>
-                  <th className="px-3 py-2 text-right font-medium whitespace-nowrap">变动前(米)</th>
-                  <th className="px-3 py-2 text-right font-medium whitespace-nowrap">变动后(米)</th>
-                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">原因</th>
-                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">单据号</th>
-                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">操作人</th>
-                  <th className="px-3 py-2 text-right font-medium whitespace-nowrap">成本金额</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium whitespace-nowrap">时间</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium whitespace-nowrap">货号 / SKU</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-right font-medium whitespace-nowrap">变动(米)</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-right font-medium whitespace-nowrap">变动前(米)</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-right font-medium whitespace-nowrap">变动后(米)</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium whitespace-nowrap">原因</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium whitespace-nowrap">单据号</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium whitespace-nowrap">操作人</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-right font-medium whitespace-nowrap">成本金额</th>
                 </tr>
               </thead>
               <tbody>
@@ -530,7 +531,7 @@ export default function StockLedgerPage() {
           </div>
 
           {/* 分页 */}
-          <div className="flex items-center justify-between text-sm text-neutral-500">
+          <div className="flex shrink-0 items-center justify-between text-sm text-neutral-500">
             <span data-testid="ledger-total">共 {error ? '—' : total} 条</span>
             <div className="flex items-center gap-2">
               <Button
@@ -561,21 +562,21 @@ export default function StockLedgerPage() {
       {view === 'batch' && (
         <>
           {/* issue #8056：与流水视图同一口径，与本表 8 列对齐（同一个 `PAGE_SIZE` 分页）。 */}
-          <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+          <div data-testid="stock-ledger-batch-scroll" className="min-h-0 flex-1 overflow-auto rounded-lg border border-neutral-200 bg-white">
             {batchLoading && batches.length === 0 ? (
               <TableSkeleton rows={PAGE_SIZE} columns={8} />
             ) : (
             <table className="min-w-full text-sm">
               <thead className="bg-neutral-50 text-neutral-500">
                 <tr>
-                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">批次号</th>
-                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">货号 / SKU</th>
-                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">缸号</th>
-                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">入库单</th>
-                  <th className="px-3 py-2 text-right font-medium whitespace-nowrap">入库米数</th>
-                  <th className="px-3 py-2 text-right font-medium whitespace-nowrap">已消耗</th>
-                  <th className="px-3 py-2 text-right font-medium whitespace-nowrap">剩余米数</th>
-                  <th className="px-3 py-2 text-left font-medium whitespace-nowrap">收货日期</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium whitespace-nowrap">批次号</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium whitespace-nowrap">货号 / SKU</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium whitespace-nowrap">缸号</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium whitespace-nowrap">入库单</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-right font-medium whitespace-nowrap">入库米数</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-right font-medium whitespace-nowrap">已消耗</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-right font-medium whitespace-nowrap">剩余米数</th>
+                  <th className="sticky top-0 z-10 bg-neutral-50 px-3 py-2 text-left font-medium whitespace-nowrap">收货日期</th>
                 </tr>
               </thead>
               <tbody>
@@ -626,7 +627,7 @@ export default function StockLedgerPage() {
           </div>
 
           {/* 分页（职责同流水视图：计数 + 翻页；读失败时计数印 `—`，不印 0） */}
-          <div className="flex items-center justify-between text-sm text-neutral-500">
+          <div className="flex shrink-0 items-center justify-between text-sm text-neutral-500">
             <span data-testid="batch-total">共 {batchError ? '—' : batchTotal} 条</span>
             <div className="flex items-center gap-2">
               <Button
@@ -651,7 +652,7 @@ export default function StockLedgerPage() {
             </div>
           </div>
 
-          <p className="text-xs text-neutral-400">
+          <p className="shrink-0 text-xs text-neutral-400">
             「剩余米数」= 入库米数 − 已派工消耗：入库时按批次记账，派加工单指定批次时扣减、作废时回补。
             它不是另一份库存数 —— 与商品详情 →「批次账」是同一个口径、同一个数。
           </p>

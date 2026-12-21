@@ -98,6 +98,19 @@ public class OrderCreateRequest {
     private BigDecimal discountAmount;
 
     /**
+     * 收款方式（V254，issue #10357）：复用财务支付方式词表（{@code wechat} 微信 / {@code alipay} 支付宝 /
+     * {@code bank_transfer} 银行转账 / {@code cash} 现金 / {@code other} 其他）。
+     * 不传 / 空白 ⇒ 不写列（NULL = 未采集、不猜）。
+     *
+     * <p>⚠️ 单侧字段（wire 契约）：ai-agent 的 {@code order_create} 工具 schema 不采集它，
+     * 登记见 {@code OrderDtoContractTest} 的 {@code REGISTERED_SINGLE_SIDED_FIELDS}。</p>
+     */
+    private String paymentMethod;
+
+    /** 银行转账（哪家银行）/ 其他（自定义说明）的备注（≤64 字；其余方式忽略）。 */
+    private String paymentMethodRemark;
+
+    /**
      * 订单级**加急标记**（V120，issue #5177）。
      *
      * <p>{@code null} / 不传 ⇒ <b>不加急</b>（服务器**不写该列** ⇒ 落列默认 {@code FALSE}）

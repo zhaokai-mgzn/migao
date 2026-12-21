@@ -199,7 +199,7 @@ import type {
   // 库存明细（issue #6404）：`GET /api/admin/stock-ledger` 的行类型
   StockLedgerEntry,
 } from '@/types'
-import type { OrderContentUpdateParams } from '@/types'
+import type { OrderContentEditParams } from '@/types/order-content-edit'
 import type {
   QualityInspectionRecord,
   QualityInspectionResult,
@@ -841,13 +841,13 @@ export const orderApi = {
     request.put<ApiResponse<void>>(`/api/admin/orders/${id}/logistics`, buildLogisticsPayload(data)),
 
   // 关闭订单 → 后端实际为取消订单接口（无 body）
-  closeOrder: (id: string, data?: CloseOrderParams) =>
-    request.put<ApiResponse<void>>(`/api/admin/orders/${id}/cancel`, buildCloseOrderPayload(data)),
+  closeOrder: (id: string, data?: CloseOrderParams) => request.put<ApiResponse<void>>(`/api/admin/orders/${id}/cancel`, buildCloseOrderPayload(data)),
+  voidOrder: (id: string, data: { reason: string }) => request.post<ApiResponse<void>>(`/api/admin/orders/${id}/void`, data), // 管理员订单作废（issue #10182）
 
-  // 确认付款
-  confirmPayment: (id: string) =>
-    request.put<ApiResponse<void>>(`/api/admin/orders/${id}/payment`),
-
+  // 确认付款（可选收款方式，issue #10357）
+  confirmPayment: (id: string, data?: { paymentMethod?: string; paymentMethodRemark?: string }) =>
+    request.put<ApiResponse<void>>(`/api/admin/orders/${id}/payment`, data),
+  getPaymentMethodOptions: () => request.get<ApiResponse<Array<{ method: string; remark?: string | null }>>>('/api/admin/orders/payment-method-options'),
   // 退款
   // 后端 PUT /api/admin/orders/{id}/refund，body: { refund_reason, refund_amount }（refund_amount 缺省=全额）
   refundOrder: (id: string, data?: RefundOrderParams) =>
@@ -857,9 +857,9 @@ export const orderApi = {
    * **修改待付款订单内容**（issue #5842）：收货信息 + 商品明细（商品/数量/单价/宽高）+ 加工项。
    *
    * `PUT /api/admin/orders/{id}/content`；**金额由服务端重算**（请求体里没有小计/总额字段，
-   * 见 `OrderContentUpdateParams`）。只有「待付款」的订单可改，其余状态后端返回 422 + 中文文案。
+   * 见 `OrderContentEditParams`）。只有「待付款」的订单可改，其余状态后端返回 422 + 中文文案。
    */
-  updateOrderContent: (id: string, data: OrderContentUpdateParams) =>
+  updateOrderContent: (id: string, data: OrderContentEditParams) =>
     request.put<ApiResponse<Order>>(`/api/admin/orders/${id}/content`, data),
 
   addRemark: (id: string, content: string) =>
@@ -1904,8 +1904,8 @@ export const settingsApi = {
    * 后端 `SettingsController.getPaymentQrcodes` 按 `payment_type` 分组返回；
    * 无码 ⇒ 空 map（调用方据此**整块不渲染**，不画假码）。
    */
-  getPaymentQrcodes: () =>
-    request.get<ApiResponse<PaymentQrcodeMap>>('/api/admin/settings/payment-qrcodes'),
+  getPaymentQrcodes: (inlineImages = false) =>
+    request.get<ApiResponse<PaymentQrcodeMap>>('/api/admin/settings/payment-qrcodes', { params: inlineImages ? { inlineImages: true } : undefined }),
 
   /**
    * 保存某类型收款码（issue #7219）：企业设置「收款码」上传后即时落库。

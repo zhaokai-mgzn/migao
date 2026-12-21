@@ -78,7 +78,7 @@ import {
 } from '../src/services/workerShipmentService'
 import { uploadInboundPhotoSmart } from '../src/services/workerInboundService'
 import { scanResolve } from '../src/services/productionService'
-import { SHIPMENT_PAGE_ROUTE, WORKER_TAB_LOGIN_ROUTE } from '../src/utils/inbound/gaps'
+import { SHIPMENT_PAGE_ROUTE, WORKER_LOGIN_ROUTE } from '../src/utils/inbound/gaps'
 import { clearWorkerSession, setWorkerSessionId } from '../src/utils/workerSession'
 
 /** 后端 `ImageRecognitionClient.ImageRecognitionResult` 的形状（`target_type=shipment`） */
@@ -168,7 +168,7 @@ describe('拍照发货页：身份分流（issue #6761 判据 P1）', () => {
     expect(screen.queryByTestId('shipment-submit')).toBeNull()
 
     fireEvent.click(screen.getByTestId('shipment-go-worker-login'))
-    expect(Taro.navigateTo).toHaveBeenCalledWith({ url: WORKER_TAB_LOGIN_ROUTE })
+    expect(Taro.navigateTo).toHaveBeenCalledWith({ url: WORKER_LOGIN_ROUTE })
   })
 
   it('有工人 session ⇒ 渲染拍照入口（本页是工人写面）', () => {
@@ -229,6 +229,16 @@ describe('拍照发货页：拍照 → 识别 → 核对（判据 P2 / P3）', (
   })
 })
 
+describe('拍照发货页：识别后可重新拍照（issue #10315）', () => {
+  it('核对步点「重新拍照」回拍照步并清掉上一轮识别', async () => {
+    render(<WorkerShipmentPage />)
+    await reachReview()
+    fireEvent.click(screen.getByTestId('shipment-retake'))
+    expect(await screen.findByTestId('shipment-step-photo')).toBeTruthy()
+    expect(screen.queryByTestId('shipment-review')).toBeNull()
+  })
+})
+
 describe('拍照发货页：生成发货单（判据 P5）', () => {
   async function reachShipReady() {
     render(<WorkerShipmentPage />)
@@ -239,6 +249,14 @@ describe('拍照发货页：生成发货单（判据 P5）', () => {
     fireEvent.click(screen.getByTestId('shipment-unit-米'))
     fireEvent.input(screen.getByTestId('shipment-tracking'), { target: { value: 'SF123456' } })
   }
+
+  it('P5 summary 的订单状态显示中文，不回显英文 shipped（issue #10317）', async () => {
+    await reachShipReady()
+    fireEvent.click(screen.getByTestId('shipment-submit'))
+    const summary = await screen.findByTestId('shipment-summary')
+    expect(summary.textContent).toContain('已发货')
+    expect(summary.textContent).not.toContain('shipped')
+  })
 
   it('P5 发货请求 = 运单号 + 实发明细 + 照片引用 + 识别留痕（识别本身不落库）', async () => {
     await reachShipReady()
@@ -265,7 +283,7 @@ describe('拍照发货页：生成发货单（判据 P5）', () => {
     mockShip.mockRejectedValueOnce(new Error('timeout'))
 
     fireEvent.click(screen.getByTestId('shipment-submit'))
-    await screen.findByTestId('shipment-error')
+    await screen.findByTestId('shipment-submit-error')
     fireEvent.click(screen.getByTestId('shipment-submit'))
     await screen.findByTestId('shipment-summary')
 
@@ -274,6 +292,24 @@ describe('拍照发货页：生成发货单（判据 P5）', () => {
     expect(keys[0]).toBe(keys[1])
     // 键由服务层生成一次（页面不每点一次换一把）
     expect(mockNewKey).toHaveBeenCalledTimes(1)
+  })
+
+  it('P5 🔴 改了运单号后重试 ⇒ 必须换新幂等键（不能回放旧单结果）', async () => {
+    mockNewKey.mockReturnValueOnce('key-a').mockReturnValueOnce('key-b')
+    await reachShipReady()
+    mockShip.mockRejectedValueOnce(new Error('timeout'))
+
+    fireEvent.click(screen.getByTestId('shipment-submit'))
+    await screen.findByTestId('shipment-submit-error')
+    fireEvent.input(screen.getByTestId('shipment-tracking'), { target: { value: 'SF999999' } })
+    fireEvent.click(screen.getByTestId('shipment-submit'))
+    await screen.findByTestId('shipment-summary')
+
+    expect(mockShip).toHaveBeenCalledTimes(2)
+    const keys = mockShip.mock.calls.map((call) => call[2])
+    expect(keys[0]).toBe('key-a')
+    expect(keys[1]).toBe('key-b')
+    expect(mockShip.mock.calls[1][1].trackingNo).toBe('SF999999')
   })
 
   it('P5 实发数量没给 ⇒ 端侧先拦住（不白跑一次 422）', async () => {
@@ -286,7 +322,7 @@ describe('拍照发货页：生成发货单（判据 P5）', () => {
     fireEvent.click(screen.getByTestId('shipment-submit'))
 
     expect(mockShip).not.toHaveBeenCalled()
-    expect(screen.getByTestId('shipment-error').textContent).toMatch(/实发/)
+    expect(screen.getByTestId('shipment-submit-error').textContent).toMatch(/实发/)
   })
 
   it('P5 服务端拒绝 ⇒ 原样上屏（不谎报已发货）', async () => {
@@ -298,7 +334,7 @@ describe('拍照发货页：生成发货单（判据 P5）', () => {
 
     fireEvent.click(screen.getByTestId('shipment-submit'))
 
-    const error = await screen.findByTestId('shipment-error')
+    const error = await screen.findByTestId('shipment-submit-error')
     expect(error.textContent).toContain('当前状态（已发货）不可发货')
     expect(screen.queryByTestId('shipment-summary')).toBeNull()
   })
@@ -355,7 +391,7 @@ describe('拍照发货页：实发读面说人话（判据 P6）', () => {
     await reachSummary()
 
     expect(screen.queryByTestId('shipment-totals')).toBeNull()
-    expect(screen.getByTestId('shipment-summary').textContent).toContain('shipped')
+    expect(screen.getByTestId('shipment-summary').textContent).toContain('已发货')
   })
 })
 

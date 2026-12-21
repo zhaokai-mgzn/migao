@@ -71,8 +71,8 @@ def test_instance_operations_qty_from_calc():
     """应做数量=算料引擎输出：韩褶-布按褶数 48、米工序按用料 12.3、套工序=1"""
     insts = instance_operations(POSITION, CALC)
     by_op = {i["operation"]: i for i in insts}
-    assert by_op["韩褶-布"]["qty"] == 48
-    assert by_op["韩褶-布"]["unit"] == "折"
+    assert by_op["韩褶-布"]["qty"] == 1  # 存量折 -> 幅：按套计
+    assert by_op["韩褶-布"]["unit"] == "幅"
     assert by_op["精裁-布"]["qty"] == 12.3
     assert by_op["外帘装袋"]["qty"] == 1
     assert by_op["精裁-布"]["is_start_marker"] is True
@@ -188,12 +188,22 @@ def test_qty_for_falls_back_to_one_not_zero():
     assert by_op["韩褶-布"]["qty"] == 1  # 折（缺 pleat_count）
 
 
-def test_qty_for_hole_fallback_uses_meter_key():
-    """孔类：引擎无 holes ⇒ 按米数 × HOLE_PER_METER 估算；米数也缺才兜底 1"""
+def test_fu_unit_counts_by_set_not_panels():
+    """issue #10347：目录里的「幅」类工序也按套计（1 套成品帘 = 默认 1），不是 panels。"""
+    insts = instance_operations({**POSITION, "special_options": ["拼2次"]}, CALC)
+    by_op = {i["operation"]: i for i in insts}
+    assert by_op["拼2次-布"]["unit"] == "幅"
+    # CALC: panels=4、set_count=1 ⇒ 改前（读 panels）是 4，现在按套是 1
+    assert by_op["拼2次-布"]["qty"] == 1
+
+
+def test_legacy_hole_unit_now_counts_by_set():
+    """存量「孔」归一为「幅」（issue #10351）：按套计，不再按孔数/米数估算。"""
     from app.production.routing import _qty_for
 
-    assert _qty_for("打孔-布", {"fabric_meters": 12.3}) == 12.3 * HOLE_PER_METER
-    assert _qty_for("打孔-布", {"holes": 72}) == 72
+    assert _qty_for("打孔-布", {"fabric_meters": 12.3}) == 1.0
+    assert _qty_for("打孔-布", {"holes": 72}) == 1.0
+    assert _qty_for("打孔-布", {"set_count": 2}) == 2.0
     assert _qty_for("打孔-布", {}) == 1.0
 
 
@@ -204,8 +214,9 @@ def test_qty_keys_are_declared():
     from app.production import routing
 
     body = inspect.getsource(routing._qty_for)
-    assert "METER_KEYS" in body and "HOLE_KEYS" in body and "PANEL_KEYS" in body
-    assert "FOLD_KEYS" in body and "SET_KEYS" in body
+    assert "METER_KEYS" in body and "SET_KEYS" in body
+    for legacy in ("FOLD_KEYS", "HOLE_KEYS", "PANEL_KEYS", "ROLL_KEYS"):
+        assert legacy not in body, f"存量单位归一为幅（#10351）⇒ _qty_for 不得再读 {legacy}"
     # 引擎侧已知待补键（引擎暂未产出，属**显式登记**的缺口，不是静默兜底）
     for keys in (HOLE_KEYS, PANEL_KEYS, SET_KEYS):
         assert isinstance(keys, tuple) and keys, "待补键清单不得为空"
@@ -479,3 +490,40 @@ def test_build_route_v2_processing_item_rule_inserts_once(monkeypatch):
 
     miss = routing.build_route_v2({"curtain_type": "布帘", "craft": "韩褶"})
     assert "花边" not in miss, "未命中 ⇒ 不插（缺 `processing_items` 键 = 不命中，不猜）"
+
+
+def test_build_route_v2_position_only_condition_filters_mainline_operation(monkeypatch):
+    """issue #10342：主线工序只配「部位=纱帘 → 做」⇒ 仅纱帘做（条件即充分必要条件）。"""
+    import app.production.routing as routing
+
+    rule = {"trigger_kind": "position", "trigger_value": "纱帘", "position": "纱帘",
+            "action": "insert", "operation": "熨烫", "after_operation": None, "priority": 1000}
+    monkeypatch.setattr(routing, "ROUTE_RULES", routing.ROUTE_RULES + [rule])
+
+    assert "熨烫" in routing.build_route_v2({"curtain_type": "纱帘", "craft": "韩褶"})
+    assert "熨烫" not in routing.build_route_v2({"curtain_type": "布帘", "craft": "韩褶"})
+    assert "熨烫" not in routing.build_route_v2({"curtain_type": "帘头", "craft": "平幔"})
+
+
+def test_build_route_v2_triggers_are_or_but_position_conditions_are_and(monkeypatch):
+    """issue #10342：工艺/特殊选项触发彼此 OR，部位条件 AND 过滤。"""
+    import app.production.routing as routing
+
+    rules = routing.ROUTE_RULES + [
+        {"trigger_kind": "craft", "trigger_value": "韩褶", "position": None,
+         "action": "insert", "operation": "熨烫", "after_operation": None, "priority": 1000},
+        {"trigger_kind": "option", "trigger_value": "加花边", "position": None,
+         "action": "insert", "operation": "熨烫", "after_operation": None, "priority": 1010},
+        {"trigger_kind": "position", "trigger_value": "纱帘", "position": "纱帘",
+         "action": "insert", "operation": "熨烫", "after_operation": None, "priority": 1020},
+    ]
+    monkeypatch.setattr(routing, "ROUTE_RULES", rules)
+
+    assert "熨烫" in routing.build_route_v2(
+        {"curtain_type": "纱帘", "craft": "韩褶", "special_options": []})
+    assert "熨烫" in routing.build_route_v2(
+        {"curtain_type": "纱帘", "craft": "打孔", "special_options": ["加花边"]})
+    assert "熨烫" not in routing.build_route_v2(
+        {"curtain_type": "纱帘", "craft": "打孔", "special_options": []})
+    assert "熨烫" not in routing.build_route_v2(
+        {"curtain_type": "布帘", "craft": "韩褶", "special_options": ["加花边"]})

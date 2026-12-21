@@ -165,14 +165,9 @@ class ProductionRouteParityTest {
                 Map<String, Object> calc = (Map<String, Object>) position.get("calc_info");
                 for (Object raw : (List<?>) position.get("operations")) {
                     String name = String.valueOf(raw);
-                    if ("出库".equals(name) && calc != null && calc.get("roll_count") != null) {
-                        // 整卷出库（issue #7523）：应做数量 = 订单行卷数
-                        qty.put(name, new BigDecimal(String.valueOf(calc.get("roll_count"))));
-                        source.put(name, "roll_count");
-                    } else {
-                        qty.put(name, BigDecimal.ONE);
-                        source.put(name, "fallback");
-                    }
+                    // 存量卷归一为幅（#10351）：按套计（缺键兜底 1），不再按卷数
+                    qty.put(name, BigDecimal.ONE);
+                    source.put(name, "fallback");
                 }
                 resolved.add(new ProductionOperationQtyClient.PositionQty(
                         (String) position.get("position_name"), qty, source));
@@ -543,10 +538,10 @@ class ProductionRouteParityTest {
                 .findFirst().orElseThrow();
         assertThat(outbound)
                 .containsEntry("logical_name", "出库")
-                .containsEntry("unit", "卷");
+                .containsEntry("unit", "幅");
         assertThat((BigDecimal) outbound.get("qty"))
-                .as("应做数量 = 订单行卷数（2 卷）").isEqualByComparingTo("2");
-        assertThat(outbound.get("qty_source")).isEqualTo("roll_count");
+                .as("存量卷归一为幅（#10351）：按套计，缺键兜底 1").isEqualByComparingTo("1");
+        assertThat(outbound.get("qty_source")).isEqualTo("fallback");
     }
 
     @Test
@@ -655,6 +650,80 @@ class ProductionRouteParityTest {
                 .triggerKind("option").triggerValue(triggerValue).position(position)
                 .action("insert").operation(operation)
                 .status("active").deleted(0).build();
+    }
+
+    @Test
+    @DisplayName("issue #10342：主线工序只配「部位=纱帘 → 做」⇒ 仅纱帘做")
+    void positionOnlyConditionFiltersMainlineOperation() {
+        ProductionRouteRule rule = ProductionRouteRule.builder()
+                .id("rr-10342-pos-iron").tenantId(TENANT)
+                .triggerKind("position").triggerValue("纱帘").position("纱帘")
+                .action("insert").operation("熨烫")
+                .status("active").deleted(0).build();
+        when(productionRouteRuleMapper.selectList(any())).thenReturn(withExtraRules(rule));
+
+        assertThat(logicalOf(instantiate("纱帘", "韩褶")))
+                .as("部位=纱帘 → 做 必须让纱帘单做这道主线工序").contains("熨烫");
+        assertThat(logicalOf(instantiate("布帘", "韩褶")))
+                .as("部位条件即必要条件：布帘单不得做").doesNotContain("熨烫");
+        assertThat(logicalOf(instantiate("帘头", "平幔")))
+                .as("部位条件即必要条件：帘头单不得做").doesNotContain("熨烫");
+    }
+
+    @Test
+    @DisplayName("issue #10342：非主线工序只配「部位=纱帘 → 做」⇒ 仅纱帘插入")
+    void positionOnlyConditionInsertsNonMainlineOperationOnlyOnItsPosition() {
+        ProductionRouteRule rule = ProductionRouteRule.builder()
+                .id("rr-10342-pos-qc").tenantId(TENANT)
+                .triggerKind("position").triggerValue("纱帘").position("纱帘")
+                .action("insert").operation("质检")
+                .status("active").deleted(0).build();
+        when(productionRouteRuleMapper.selectList(any())).thenReturn(withExtraRules(rule));
+
+        assertThat(logicalOf(instantiate("纱帘", "韩褶"))).contains("质检");
+        assertThat(logicalOf(instantiate("布帘", "韩褶"))).doesNotContain("质检");
+        assertThat(logicalOf(instantiate("帘头", "平幔"))).doesNotContain("质检");
+    }
+
+    @Test
+    @DisplayName("issue #10342：触发条件（工艺/特殊选项）彼此 OR，部位条件 AND 过滤")
+    void triggerConditionsOrWhilePositionConditionsAnd() {
+        ProductionRouteRule craftRule = ProductionRouteRule.builder()
+                .id("rr-10342-craft-iron").tenantId(TENANT)
+                .triggerKind("craft").triggerValue("韩褶").position(null)
+                .action("insert").operation("熨烫")
+                .status("active").deleted(0).build();
+        ProductionRouteRule optionTrigger = optionRule("rr-10342-option-iron", "加花边", "熨烫", null);
+        ProductionRouteRule positionRule = ProductionRouteRule.builder()
+                .id("rr-10342-pos-iron2").tenantId(TENANT)
+                .triggerKind("position").triggerValue("纱帘").position("纱帘")
+                .action("insert").operation("熨烫")
+                .status("active").deleted(0).build();
+        when(productionRouteRuleMapper.selectList(any()))
+                .thenReturn(withExtraRules(craftRule, optionTrigger, positionRule));
+
+        assertThat(logicalOf(instantiateWithOptions("纱帘", "韩褶", List.of())))
+                .as("工艺触发 + 部位过滤").contains("熨烫");
+        assertThat(logicalOf(instantiateWithOptions("纱帘", "打孔", List.of("加花边"))))
+                .as("特殊选项触发 + 部位过滤").contains("熨烫");
+        assertThat(logicalOf(instantiateWithOptions("纱帘", "打孔", List.of())))
+                .as("所有触发条件都不命中 ⇒ 不做").doesNotContain("熨烫");
+        assertThat(logicalOf(instantiateWithOptions("布帘", "韩褶", List.of("加花边"))))
+                .as("部位条件不满足 ⇒ 即使触发条件命中也不做").doesNotContain("熨烫");
+    }
+
+    @Test
+    @DisplayName("issue #10342：帘头制作 的 工艺=平幔 与 特殊选项=余料做帘头 是 OR（特殊选项视为特殊工艺）")
+    void curtainHeadCraftAndOptionTriggersAreOr() {
+        assertThat(logicalOf(instantiate("帘头", "平幔"))).contains("帘头制作");
+        assertThat(logicalOf(instantiateWithOptions("布帘", "韩褶", List.of("余料做帘头"))))
+                .contains("帘头制作");
+        assertThat(logicalOf(instantiateWithOptions("布帘", "韩褶", List.of())))
+                .doesNotContain("帘头制作");
+    }
+
+    private static List<String> logicalOf(List<String> operationNames) {
+        return operationNames.stream().map(RoutingModelFixture::logicalName).toList();
     }
 
     /** 规范种子 − 指定触发值的种子规则 + 本用例追加的规则（防「种子规则替被测规则说话」的空断言）。 */
