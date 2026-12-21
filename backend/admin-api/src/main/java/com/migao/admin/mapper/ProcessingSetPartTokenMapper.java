@@ -164,6 +164,23 @@ public interface ProcessingSetPartTokenMapper extends BaseMapper<ProcessingSetPa
     ProcessingSetPartToken selectByTokenOrShortCode(@Param("tenantId") Long tenantId, @Param("key") String key);
 
     /**
+     * 按「套 × 部位」取部位码行（issue #10352）：旧码（加工单级 {@code /o/}）选完套 + 部位后，
+     * 报工请求里只有加工单级 token，需要用它解析出真正要入库的那一件的部位码。
+     *
+     * <p>唯一键 {@code uk_set_part_tokens_part (tenant_id, set_id, order_item_id)} ⇒ 一行；只取
+     * {@code token IS NOT NULL}（已撤销的码不入库）。</p>
+     */
+    @InterceptorIgnore(tenantLine = "true")
+    @Select("""
+            SELECT * FROM processing_set_part_tokens
+             WHERE tenant_id = #{tenantId} AND set_id = #{setId} AND order_item_id = #{orderItemId}
+               AND deleted = 0 AND token IS NOT NULL
+             ORDER BY id DESC LIMIT 1
+            """)
+    ProcessingSetPartToken selectBySetPart(@Param("tenantId") Long tenantId, @Param("setId") String setId,
+                                           @Param("orderItemId") String orderItemId);
+
+    /**
      * 某订单**当前活跃加工单**的全部部位码（打包时按「套 × 部位」逐行入库；按套序、部位序稳定排列）。
      *
      * <p>🔴 只取活跃加工单（与 {@link ProcessingOrderMapper#selectActiveByOrderIds} 同一状态白名单）：
