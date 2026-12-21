@@ -11,6 +11,7 @@ import com.migao.admin.mapper.SupplierPaymentMapper;
 import com.migao.admin.mapper.ProcessingCategoryMapper;
 import com.migao.admin.mapper.ProcessingItemMapper;
 import com.migao.admin.mapper.ProductMapper;
+import com.migao.admin.mapper.TenantDocHeaderMapper;
 import com.migao.admin.mapper.WarehouseLocationMapper;
 import com.migao.admin.service.NotificationRuleService;
 import com.migao.admin.service.NotificationTemplateService;
@@ -86,6 +87,9 @@ public class TenantResourceOwnership {
 
     /** 成品仓仓位的归属认定（issue #7785）：改号 / 启停前先判「这个仓位在本租户可见吗」。 */
     private final WarehouseLocationMapper warehouseLocationMapper;
+
+    /** 单据抬头的归属认定（issue #10373）：改 / 删前先判「这条抬头在本租户可见吗」。 */
+    private final TenantDocHeaderMapper tenantDocHeaderMapper;
 
     /**
      * 资源键 → 归属认定（认定不过 ⇒ 抛 {@code NOT_FOUND}，与既有 404 路径同一份异常与文案）。
@@ -171,6 +175,13 @@ public class TenantResourceOwnership {
         checks.put("warehouse-location", id -> {
             if (warehouseLocationMapper.selectById(id) == null) {
                 throw BusinessException.notFound("仓位");
+            }
+        });
+        // 单据抬头（issue #10373）：写端点带 @TenantOwnedResource("docHeader")；只判本租户可见性，
+        // 「至少保留一条 / 删除默认自动提升」的业务闸门仍只在 DocHeaderService 执行一份。
+        checks.put("docHeader", id -> {
+            if (tenantDocHeaderMapper.selectById(id) == null) {
+                throw BusinessException.notFound("单据抬头");
             }
         });
         // 订单 `/content`：只判「这个订单在当前租户下可见吗」——**不**顺手带状态闸门

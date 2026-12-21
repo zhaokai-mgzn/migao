@@ -6,6 +6,7 @@ import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.dto.DocHeaderDtos.DocHeaderRequest;
 import com.migao.admin.dto.DocHeaderDtos.DocHeaderView;
 import com.migao.admin.security.RequirePermission;
+import com.migao.admin.security.TenantOwnedResource;
 import com.migao.admin.service.DocHeaderService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -19,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 单据抬头（V255，issue #10373）—— 企业信息里管理多条抬头 + 打印预览读取。
+ * 单据抬头（V256，issue #10373）—— 企业信息里管理多条抬头 + 打印预览读取。
  *
  * <p>两个读面刻意分开：</p>
  * <ul>
@@ -58,6 +59,7 @@ public class DocHeaderController {
 
     @PutMapping("/api/admin/settings/doc-headers/{id}")
     @RequirePermission("system:manage")
+    @TenantOwnedResource("docHeader")
     @AuditLog(action = "update", resourceType = "doc_header")
     public ApiResponse<DocHeaderView> update(@PathVariable("id") Long id,
                                             @RequestBody DocHeaderRequest request) {
@@ -66,6 +68,7 @@ public class DocHeaderController {
 
     @DeleteMapping("/api/admin/settings/doc-headers/{id}")
     @RequirePermission("system:manage")
+    @TenantOwnedResource("docHeader")
     @AuditLog(action = "delete", resourceType = "doc_header")
     public ApiResponse<Void> delete(@PathVariable("id") Long id) {
         docHeaderService.delete(TenantContext.getTenantId(), id);

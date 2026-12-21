@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui'
+import { SELECT_CONTROL } from '@/components/ui/Select'
 import { paperCaptureHeightPx, printBodyFontPt, printContentInsetMm, printPageBoxMm, type PrintMediaId } from '@/lib/print-media'
 import { captureNodeToPngBlob, copyPngToClipboard, downloadPng } from '@/lib/print-capture'
 import { extractApiErrorMessage } from '@/lib/api-error'
@@ -672,7 +673,7 @@ export default function PrintDocPreview({
               data-testid="print-header-select"
               value={headerValue ?? headerOptions[0].id}
               onChange={(e) => onHeaderChange(Number(e.target.value))}
-              className="h-8 max-w-full rounded-lg border border-neutral-300 bg-white px-2 text-sm text-neutral-800 focus:border-primary-400 focus:outline-none"
+              className={`${SELECT_CONTROL} max-w-full`}
             >
               {headerOptions.map((option) => (
                 <option key={option.id} value={option.id}>
