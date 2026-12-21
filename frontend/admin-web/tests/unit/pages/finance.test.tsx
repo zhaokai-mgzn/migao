@@ -432,3 +432,24 @@ describe('FinancePage', () => {
     expect(mockCreateTransaction).not.toHaveBeenCalled()
   })
 })
+
+describe('F-03 流水备注不截断（issue #10335）', () => {
+  beforeEach(() => {
+    vi.setSystemTime(FROZEN_NOW)
+    vi.clearAllMocks()
+    mockGetSummary.mockResolvedValue({ data: { data: mockSummary } })
+    mockGetTransactions.mockResolvedValue({
+      data: { data: { items: [{ ...mockTxns[0], remark: '订单作废退款：测试环境 #10175 计件单位验收数据清理（完整备注，不省略）' }], total: 1 } },
+    })
+    mockGetReconciliation.mockResolvedValue({ data: { data: { items: [], total: 0 } } })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+  it('长备注完整留在格内并允许换行（无 truncate）', async () => {
+    render(<FinancePage />)
+    const cell = await screen.findByText(/订单作废退款：测试环境 #10175/)
+    expect(cell.className).not.toMatch(/\btruncate\b/)
+    expect(cell.className).toMatch(/whitespace-normal/)
+  })
+})

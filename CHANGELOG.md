@@ -1,5 +1,12 @@
 # 变更日志
 
+### 销售订单列表收货人信息、财务流水备注不再省略号截断（2026-12-21，issue #10335）
+
+- 销售订单列表「收货人信息」列：姓名/电话/地址在列宽内换行完整显示（原 `truncate` 会把电话、地址截成省略号）。
+- 财务对账·资金流水备注：长备注在列宽内换行完整显示（原来 200px + `truncate`）。
+- 判据：`frontend/admin-web/tests/unit/components/OrderTable.test.tsx`、`tests/unit/pages/finance.test.tsx` 新增 F-02/F-03 用例；两文件 55 passed。
+- 账本密度：1440×900 行数需复测（行高可能随换行增加）。
+
 ### 工人端 P1 收口（六）：机台缺项文案改人话（2026-12-21，issue #10315）
 
 - 机台页缺项不再把 `finished_height` / `cutting_height` 等内部字段名印给工人，映射为「成品高 / 裁高值」；服务端 `missing_reason` 里的同名字段也一并替换，未知字段原样保留。
