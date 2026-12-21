@@ -12,7 +12,7 @@
  *   `mergeProcessingInfoForEdit` 合并回去（未知键不丢）。
  */
 import type { Order, OrderItem, ProcessingItem } from '@/types'
-import type { OrderLineItem, OrderProductSku, ProductDetail } from '@/lib/order-create/types'
+import type { OrderLineItem, OrderProductSku, ProductDetail, SaleForm } from '@/lib/order-create/types'
 import { SALE_FORM_FABRIC, SALE_FORM_FINISHED } from '@/lib/order-create/types'
 import { createEmptyLineItem } from '@/lib/order-create/calc'
 import { craftItemKeyOf, type CraftSpecInput } from '@/lib/order-craft-fields'
@@ -62,7 +62,7 @@ function craftLineIdOf(info: Record<string, unknown>): string | undefined {
 }
 
 /** 兼容旧订单（无 `saleForm`）：有加工项 = 成品帘；否则按布料处理 */
-function saleFormOf(info: Record<string, unknown>): '布料' | '成品帘' {
+function saleFormOf(info: Record<string, unknown>): SaleForm {
   if (info.saleForm === SALE_FORM_FABRIC) return SALE_FORM_FABRIC
   if (info.saleForm === SALE_FORM_FINISHED) return SALE_FORM_FINISHED
   const rows = Array.isArray(info.processingItems) ? info.processingItems : []
