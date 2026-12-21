@@ -5,6 +5,13 @@
 - 报工成功后回执里的 `set_overview` 由报工前快照改为报工后重解析的最新总览；配合 #10338 的终端 H5，报工后「本套工序」行立即显示已报数量/报工人/报工时间，不再出现页头「都已报工」而列表行仍「待报工」。
 - 判据：`ProductionScanCompleteServiceTest.completeReceiptCarriesPostCompletionSetOverview`；本类 45 tests 全绿。
 
+### 销售订单列表收货人信息、财务流水备注不再省略号截断（2026-12-21，issue #10335）
+
+- 销售订单列表「收货人信息」列：姓名/电话/地址在列宽内换行完整显示（原 `truncate` 会把电话、地址截成省略号）。
+- 财务对账·资金流水备注：长备注在列宽内换行完整显示（原来 200px + `truncate`）。
+- 判据：`frontend/admin-web/tests/unit/components/OrderTable.test.tsx`、`tests/unit/pages/finance.test.tsx` 新增 F-02/F-03 用例；两文件 55 passed。
+- 账本密度：1440×900 行数需复测（行高可能随换行增加）。
+
 ### 工人端报工页：报工回执带回最新「本套工序」明细 + 报工时间按 Asia/Shanghai 显示（2026-12-21，issue #10337）
 
 - 报工成功后页头「本套工序都已报工」与列表行不再矛盾：回执里的 `set_overview` 直接刷新「本套工序」行（已报数量/报工人/报工时间），不用刷新页面。

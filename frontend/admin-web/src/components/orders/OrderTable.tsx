@@ -541,8 +541,9 @@ function renderOrderColumnCell(key: OrderColumnKey, order: OrderBrief) {
     case 'customer':
       return (
         <td key={key} className="px-4 py-1 min-w-[200px] max-w-[320px]" data-testid={`order-customer-${order.id}`}>
+          {/* issue #10335：收货人信息不再省略号截断（电话/地址被截断后看不到全貌）—— 允许在列宽内换行 */}
           <div
-            className="truncate text-neutral-700"
+            className="whitespace-normal break-words leading-snug text-neutral-700"
             title={`姓名：${order.customerName || '-'} 电话：${order.customerPhone || '-'} 地址：${order.customerAddress || '-'}`}
           >
             姓名：{order.customerName || '-'}{' '}电话：{order.customerPhone || '-'}{' '}地址：{order.customerAddress || '-'}
