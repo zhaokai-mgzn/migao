@@ -29,6 +29,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { Image, Input, ScrollView, Text, View } from '@tarojs/components'
 import { hasWorkerSession } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 import {
   decodeBarcodeFromPhoto,
   type PendingPhoto,
@@ -72,6 +73,8 @@ import {
 } from '../../../utils/inbound/deepLink'
 import { getInboundLabel, recordInboundLabelPrint } from '../../../services/workerInboundService'
 import '../../../styles/admin-surfaces.scss'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 import { useNativeScanState } from '../../../utils/useNativeScanState'
 import { scanCode } from '../../../utils/nativeScan'
@@ -94,6 +97,8 @@ const BLOCKED_TEST_IDS: Record<LabelCodeSpace, string> = {
 export const REPRINT_SCAN_FAILED_HINT = '没能扫码，请重试；也可以手输标签编号。'
 
 export default function WorkerReprintPage() {
+  const fontScale = useFontScale()
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [step, setStep] = useState<Step>('photo')
   const [photo, setPhoto] = useState<PendingPhoto | null>(null)
@@ -109,6 +114,23 @@ export default function WorkerReprintPage() {
   const [previewWidthPx, setPreviewWidthPx] = useState(0)
   const [previewHeightPx, setPreviewHeightPx] = useState(0)
   const [printState, setPrintState] = useState('')
+
+  /** 补打完成后回到拍照步，接着补下一张（issue #10315）；不退出页面、不重新登录。 */
+  const startNextLabel = () => {
+    if (busy) return
+    setStep('photo')
+    setPhoto(null)
+    setManualCode('')
+    setNotices([])
+    setError('')
+    setReading(null)
+    setDetailState(null)
+    setLabel(null)
+    setPreviewUrl('')
+    setPreviewWidthPx(0)
+    setPreviewHeightPx(0)
+    setPrintState('')
+  }
 
   // 生意管家 Android 终端：页面有原生实时扫码（桥 scanCode）就走它。
   // 真机实测（SUNMI Qbao_h2，2026-12-18）：系统相机拍的静态照片上 jsQR 解不出卷曲/虚焦的 19mm 二维码
@@ -293,7 +315,7 @@ export default function WorkerReprintPage() {
 
   if (!workerReady) {
     return (
-      <View className='admin-surface' data-testid='worker-reprint-page'>
+      <View className={`admin-surface ${fontScaleClass(fontScale)}`} data-testid='worker-reprint-page'>
         <View className='admin-surface__header'>
           <WorkerBackLink />
           <Text className='admin-surface__title'>拍照补打标签</Text>
@@ -315,7 +337,7 @@ export default function WorkerReprintPage() {
   }
 
   return (
-    <ScrollView scrollY className='admin-surface' data-testid='worker-reprint-page'>
+    <ScrollView scrollY className={`admin-surface ${fontScaleClass(fontScale)}`} data-testid='worker-reprint-page'>
       <View className='admin-surface__header'>
         <WorkerBackLink />
         <Text className='admin-surface__title'>拍照补打标签</Text>
@@ -481,6 +503,9 @@ export default function WorkerReprintPage() {
                 {printState}
               </Text>
             )}
+            <View className='admin-action' data-testid='reprint-next' onClick={startNextLabel}>
+              <Text>继续补打</Text>
+            </View>
           </View>
         )}
       </View>

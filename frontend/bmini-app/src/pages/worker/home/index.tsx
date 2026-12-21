@@ -39,13 +39,15 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { View, Text, Button } from '@tarojs/components'
-import Taro from '@tarojs/taro'
+import Taro, { useDidShow } from '@tarojs/taro'
 import { fetchCurrentWorker, workerLogout } from '../../../services/workerService'
 import {
   clearWorkerSession,
   hasWorkerSession,
   type CurrentWorker,
 } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
+import { confirmActionResult } from '../../../utils/adminConfirm'
 import {
   CUT_CALC_PAGE_ROUTE,
   CUT_PLAN_PAGE_ROUTE,
@@ -79,11 +81,16 @@ export const PAGES_UNREAD_NOTICE = '未能读取本机菜单开关，已按全�
 // 要所有工人页面都显示，只有裁高计算页面不展示」）：全局右下角悬浮「扫一扫」（不是菜单行卡，
 // 不受工人端菜单开关门控）；扫到的码在端内落到报工页 / 补打页（见 components/WorkerScanBar.tsx）。
 import { WorkerScanBar } from '../../../components/WorkerScanBar'
+import { FontScaleButton } from '../../../components/FontScaleButton'
 import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 
 export default function WorkerHomePage() {
+  const fontScale = useFontScale()
   /** 本机有没有工人身份（本地判据，只决定「渲染工人功能」还是「引导去登录」） */
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [worker, setWorker] = useState<CurrentWorker | null>(null)
   const [message, setMessage] = useState('')
@@ -160,7 +167,7 @@ export default function WorkerHomePage() {
   // （真机读数 2026-11-01：王建国 W2005 首页 `GET /api/worker/production/rework-orders` 403）。
   // 计数只是**补充信息**，等菜单落定再取 —— 不是把入口挡掉（显隐仍按 fail-open 显示）。
   const pagesSettled = pages !== null || pagesUnread
-  useEffect(() => {
+  const refreshPending = useCallback(() => {
     if (!worker || !pagesSettled) {
       setPendingToShip(null)
       setPendingRework(null)
@@ -170,7 +177,8 @@ export default function WorkerHomePage() {
     if (showToShip) {
       void listReadyShipmentOrders().then((res) => {
         if (!alive) return
-        setPendingToShip(res.success ? (res.data?.items ?? []).length : null)
+        // 服务端截断（scan.truncated）时不要显示偏小的精确数字；宁可不显示。
+        setPendingToShip(res.success && res.data?.scan?.truncated !== true ? (res.data?.items ?? []).length : null)
       })
     } else {
       setPendingToShip(null)
@@ -187,6 +195,12 @@ export default function WorkerHomePage() {
       alive = false
     }
   }, [worker, pagesSettled, showToShip, showRework])
+  useEffect(() => refreshPending(), [refreshPending])
+  // issue #10289：从待出库单页返回时首页不会重挂 ⇒ useEffect 不重跑，红点数字停在旧值；
+  // 每次页面重新显示都补读一次（仍等菜单落定，避免给无权限工人打 403）。
+  useDidShow(useCallback(() => {
+    refreshPending()
+  }, [refreshPending]))
 
   /**
    * 引导去**工人登录页**（issue #8194）：落在 `pages/worker/login/index` —— 它渲染的是与终端
@@ -198,6 +212,18 @@ export default function WorkerHomePage() {
   }, [])
 
   const exitWorker = useCallback(async () => {
+    // 共用 PAD 上退出 = 下一位要重新输工号 + PIN，先确认；弹窗失联必须说出来。
+    const outcome = await confirmActionResult(
+      '退出工人身份',
+      '退出后需重新用工号 + PIN 登录（下一位工人接着用这台设备）',
+    )
+    if (outcome === 'cancelled') return
+    if (outcome === 'failed') {
+      if (typeof Taro.showToast === 'function') {
+        Taro.showToast({ title: '确认框没有弹出来，请再点一次', icon: 'none' })
+      }
+      return
+    }
     // 先结束服务端 session（幂等），再清本机 —— 只清本机会让下一个人记到上一个人头上
     await workerLogout()
     clearWorkerSession()
@@ -206,7 +232,7 @@ export default function WorkerHomePage() {
   }, [])
 
   return (
-    <View className='worker-home'>
+    <View className={`worker-home ${fontScaleClass(fontScale)}`}>
       {/* 身份条：谁在干活（姓名 / 工号读服务端 = 计件归属的可见面）+ 退出 */}
       <View className='worker-home__card'>
         <View className='worker-home__who'>
@@ -220,6 +246,8 @@ export default function WorkerHomePage() {
             {worker ? '本机登录中' : '本机没有工人身份'}
           </Text>
         </View>
+        {/* 字体大小（issue #10256）：报工页字号偏小 ⇒ 工人可在本机自选标准 / 大 / 特大 */}
+        <FontScaleButton testId='worker-home-font-scale' />
         {worker ? (
           <Button className='worker-home__ghost' onClick={exitWorker}>
             退出

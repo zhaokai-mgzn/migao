@@ -103,6 +103,8 @@ export interface User {
      * 端侧**不自己判权限码**（与 `mibaoChat` 同一范式）。
      */
     aiService?: boolean
+    /** 能否作废订单（issue #10182，管理员专用）—— 服务端 `AdminGate.hasAllAdminPermissionCodes` 单一真值；端侧只消费布尔位 */
+    voidOrder?: boolean
   }
 }
 
@@ -921,7 +923,7 @@ export interface ProcessingOrder {
   processorSupplierId?: string | null
   /** 回厂日（外发时由派单写入；任务卡「交期」读它）。 */
   expectedDeliveryDate?: string
-  status: 'generated' | 'issued' | 'in_processing' | 'completed' | 'cancelled'
+  status: 'generated' | 'issued' | 'in_processing' | 'completed' | 'outbound_completed' | 'cancelled'
   /**
    * 加工单级码的**人可读短码**（8 位，如 `7K3M9QP2`；键名**冻结**，issue #6867 设计 §11.9）
    * —— 扫码失败 / 相机权限被拒 / 手上没有扫码工具时，工人**手输它 = 扫码**（§11.7「不是可选项」）。
@@ -1009,7 +1011,7 @@ export interface ProductionOperation {
   position?: string | null
   /** 工序分组：裁剪 / 车位 / 后道 / 其他 */
   group?: string | null
-  /** 单位：米/套/件/个/折 */
+  /** 单位：默认米/幅（存量兼容 套/件/个/折） */
   unit?: string | null
   /** 应做数量 */
   qty?: number
@@ -1055,7 +1057,7 @@ export interface ProductionOperation {
    * 后端已去重、按首次报工时间升序、只取 `work_type='normal'`、空名折「未署名」；
    * 无报工 = 空数组 ⇒ 表格渲染「—」。**商家侧**生产明细专用，不得进顾客面卡片。
    */
-  workers?: string[]
+  workers?: string[]; reported_at?: string | null // 报工时间：最近一次 normal 报工 createdAt（ISO-8601）；无报工 null
 }
 
 /** 按部位（布帘/纱帘/帘头…）分组的工序实例 */
@@ -1469,7 +1471,7 @@ export interface CatalogOperation {
   position?: string | null
   /** 作用域：部位级 / 套级（每樘窗一次；缺省按部位级渲染，见 `ProductionScope`） */
   scope?: ProductionScope | null
-  /** 单位：米/套/件/个/折 */
+  /** 单位：默认米/幅（存量兼容 套/件/个/折） */
   unit?: string | null
   unit_price: number
   /**
@@ -1806,7 +1808,7 @@ export interface RouteRuleCustomerPriceParams {
  *
  * 用户裁定：「只要能新增工序项就行了，并可以设置为特殊选项或者工序，也支持设置单价」。
  * ⚠️ **两本账**：这里的 `customer_unit_price` 是**对客元/套**（`production_route_rules`），
- * 与工序库 `POST /operations` 的 `unit_price`（**计件**，元/件·米·折，给工人）**互不换算**
+ * 与工序库 `POST /operations` 的 `unit_price`（**计件**，元/米·幅，给工人）**互不换算**
  * ⇒ 本 body **不带** `name` / `group_name` / `unit` / `unit_price` 那套工序字段。
  */
 export interface RouteRuleCreateParams {
@@ -2254,6 +2256,10 @@ export interface Order {
   statusHistory?: StatusHistory[]
   remarks?: OrderRemark[]      // 备注列表
   closeReason?: string         // 关闭原因
+  /** 订单作废标记（issue #10182）：`voidedAt` 非空 = 已作废（仅展示，不参与任何业务计算/操作） */
+  voidedAt?: string
+  voidedBy?: string
+  voidReason?: string
   remark?: string              // 兼容旧字段
   createdAt?: string
   updatedAt?: string
@@ -2760,6 +2766,8 @@ export interface SystemSettings {
 export interface PaymentQrcode {
   paymentType?: string
   imageUrl?: string
+  /** 服务端内联的图片 data URL（issue #10169：纸面 / 截图直接用，不依赖 OSS CORS）；取不到则缺席 */
+  imageDataUrl?: string
   payeeName?: string
   remark?: string
   status?: string

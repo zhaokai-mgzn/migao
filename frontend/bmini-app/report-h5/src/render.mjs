@@ -28,6 +28,8 @@ import { operationDisplayName } from './shared/operation-display.mjs'
 // 本部位生产信息（母单 #6901）的标签 / 单位 / 格式化走**唯一一份**（`position-spec.mjs`）——
 // 与机台屏（`machine.mjs`）共用；本文件**不**再写第二份标签表（那正是本单要治的形态）。
 import { specRows } from './position-spec.mjs'
+// 成品入库标签底部居中的二维码（内容 = 服务端 label.qr_value，与水洗唛同码）。
+import { qrSvg } from './qr.mjs'
 
 /** 初始态：未登录。 */
 export function initialState() {
@@ -38,12 +40,16 @@ export function initialState() {
     selection: { setId: null, orderItemId: null },
     notice: null,
     error: null,
+    // 首屏读「当前工人」失败（非会话过期）：本地 session 保留，给可重试面，绝不静默登出。
+    bootError: null,
     // 报工 in-flight（issue #6667 第 4 条，**涉计件正确性**）：置真期间【开工】禁用 + 说「提交中」，
     // 且装配层的 handler 直接 return —— 车间戴手套连点两下不再变成两笔提交。
     reporting: false,
     // 租户口径（issue #6564）：企业编码 —— 初值来自 URL 的 `?tenant_code=`（短链 302 带上），
     // 仍是普通可编辑输入框（打印的码可能没带、也可能看错）
     enterpriseCode: '',
+    // issue #10314：登录失败后不要清掉工人刚输入的企业编码 / 工号（PIN 仍清空）
+    loginWorkerNo: '',
     // 工人端页面权限（V141 母单 #5161）：`null` = **还没读到**（fail-open 的初值，见 `effectivePages`）
     pages: null,
     pagesUnread: false,
@@ -349,6 +355,15 @@ function pageNoticeBanner(state) {
   return ''
 }
 
+/** 改批次 / 改报工三态 = 这一笔的输入变了 ⇒ 丢掉旧幂等键（同输入重试才复用）。 */
+function withoutRequestId(view) {
+  if (!view) return view
+  const { __requestId: _requestId, ...rest } = view
+  // 同时禁止 submitReport 再从 localStorage 的 pending 里捞回旧键：
+  // 网络失败时 pending 还在，仅删 view 上的键不够（会按同一 token 回放旧输入的结果）。
+  return { ...rest, __requestIdDropped: true }
+}
+
 /**
  * 状态转移（纯函数）。
  *
@@ -357,6 +372,12 @@ function pageNoticeBanner(state) {
  */
 export function reduce(state, action) {
   switch (action.type) {
+    case 'bootError': {
+      return {
+        ...state,
+        bootError: (action.error != null ? action.error : '读不到当前工人，请检查网络后重试'),
+      }
+    }
     case 'worker': {
       const worker = (action.worker != null ? action.worker : null)
       // 🔴 **成功迁移必须清错误位**（issue #6749）：登录成功（worker 非空）⇒ 屏上那句
@@ -370,6 +391,7 @@ export function reduce(state, action) {
         ...state,
         worker,
         mode: worker ? (state.view ? state.mode : 'scan') : 'login',
+        bootError: null,
         ...(worker ? { error: null } : {}),
       }
     }
@@ -382,7 +404,8 @@ export function reduce(state, action) {
         pagesUnread: action.pagesUnread === true,
       }
     case 'logout':
-      return { ...initialState() }
+      // 登录失败 / 登出：保留企业编码与工号（下一个人不用重抄），PIN 不落盘。
+      return { ...initialState(), enterpriseCode: state.enterpriseCode || '', loginWorkerNo: state.loginWorkerNo || '' }
     case 'resolved': {
       const view = action.view
       // 🔴 旧码降级 ⇒ 强制选套/选部位（needs_selection 非空）
@@ -449,12 +472,12 @@ export function reduce(state, action) {
     // 放 view 上的好处：`resolved` / `completed` 天然把它换掉 / 丢掉 ⇒ 不必额外写"复位"分支，
     // 「不把报废悄悄留给下一笔」是状态机自己保证的，不靠人记得清。
     case 'workType':
-      return { ...state, view: { ...((state.view != null ? state.view : {})), work_type: normalizeWorkType(action.workType) } }
+      return { ...state, view: withoutRequestId({ ...((state.view != null ? state.view : {})), work_type: normalizeWorkType(action.workType) }) }
     // 裁剪批次输入（issue #7647）：**纯状态**动作（不发请求）+ 由装配层**就地**同步按钮禁用态 ——
     // 刻意**不**走整页重渲染：那会重建输入框 ⇒ 焦点丢失、光标跳走（现场表现为「批次打不进字」）。
     // `null` = 回到「没动过输入框」（预填重新取服务端的派工批次）。
     case 'batch':
-      return { ...state, batchNo: action.batchNo === null ? null : String((action.batchNo != null ? action.batchNo : '')) }
+      return { ...state, batchNo: action.batchNo === null ? null : String((action.batchNo != null ? action.batchNo : '')), view: withoutRequestId(state.view) }
     // ── 质检（issue #7162）：读最新判定 / 录判定（生成质检单） ──
     // 🔴 「未检 ≠ 合格」：无记录 ⇒ latest=null，界面写「未检」，不折成「合格」。
     case 'qualityLoading':
@@ -544,8 +567,6 @@ export const WORK_TYPES = ['normal', 'rework', 'scrap']
 
 /** 默认 = 正常（缺省 / 非法值都归到它 ⇒ 老行为一字不变：body 里**没有** `work_type` 键）。 */
 export const DEFAULT_WORK_TYPE = 'normal'
-
-const WORK_TYPE_LABELS = { normal: '正常', rework: '返工', scrap: '报废' }
 
 /**
  * 质检**只有一个**录入动作 = 返工（issue #7749，用户 2026-10-25 逐字：
@@ -648,6 +669,17 @@ export function batchBlocked(state, view) {
   return isBatchRequired(view) && currentBatchNo(state, view) === ''
 }
 
+/**
+ * 实际裁剪批次与分配批次不一致时的提示（issue #10155）：空串 = 一致 / 未分配（不渲染提示）。
+ * 文案与 Taro 小程序页同口径：工人改成了另一卷时必须明说「按实际批次记账并记录审计」，不能只在后台留痕。
+ */
+export function batchMismatch(state, view) {
+  const assigned = assignedBatchNo(view)
+  const actual = currentBatchNo(state, view)
+  if (!assigned || !actual || actual === assigned) return ''
+  return `与分配批次不一致：将按实际裁剪批次 ${actual} 记账并记录审计`
+}
+
 /** 候选批次（快捷项）：脏项（非字符串 / 空串）逐个丢掉；非裁剪工序 ⇒ 空数组（整块候选区不渲染）。 */
 export function batchCandidates(view) {
   if (!isBatchRequired(view)) return []
@@ -699,7 +731,9 @@ export function canReport(state, view) {
 export function autoReportable(state, view) {
   if (!canReport(state, view)) return false
   if (view.operation.determined_by !== 'worker') return false
-  if (isBatchRequired(view) && batchBlocked(state, view)) return false
+  // issue #10219：裁剪（batch_required）必须让工人核对/修改实际批次后再点【报工】确认，
+  // 即使派工已预填分配批次也不自动写。
+  if (isBatchRequired(view)) return false
   return true
 }
 
@@ -719,31 +753,6 @@ export function autoReportable(state, view) {
  * 「提交中…」—— 车间里戴手套、弱网下答复要等好几秒，**没有反馈就会被反复按**；
  * 与机台页 `machine.mjs::reportBlock` 同一把闸（同一份形态，两页两处）。
  */
-/**
- * 报工三态选择器（issue #5652 第二刀）—— 正常 / 返工 / 报废。
- *
- * 🔴 **只报数量，不报判定**：这是**工人**对自己这道活的数量归属（正常做出来的 / 返工的 / 报废的）。
- *    「质检结论」（这块布合不合格）由**另一个角色**在**另一个面**（商家侧质量检验）记录 ——
- *    工人屏**不得**出现任何质检判定控件（用户裁定：本单不是检验帘的那个面）。
- *
- * 🔴 出现条件与报工按钮**同一把**判据（`canReport`）⇒ 两者同生同灭，不会有
- *    「按钮没有、选择器还在」这种半截形态（那道判据在 `canReport` 一处，不复制第二份）。
- *
- * 形态抄既有约定（issue #6635 的工序选择器）：实线可点按钮 + `data-*` 委派 + 选中项
- * `is-on` + `aria-pressed`（选中态**看得见**，不是"记在内存里"）。
- */
-function workTypePicker(state, view) {
-  if (!canReport(state, view)) return ''
-  const current = normalizeWorkType((view == null ? void 0 : view.work_type))
-  const choices = WORK_TYPES.map((t) => {
-    const on = t === current
-    return `<button data-work-type="${t}" class="wh5-choice${on ? ' is-on' : ''}" aria-pressed="${on}" type="button">${WORK_TYPE_LABELS[t]}</button>`
-  }).join('')
-  return `<div class="wh5-group" id="wh5-work-type" role="group" aria-label="报工类型">
-      <span class="wh5-group-label">报工类型</span>${choices}
-    </div>`
-}
-
 function reportButton(state, view) {
   if (!canReport(state, view)) return ''
   if (state.reporting) return '<button id="wh5-report" class="wh5-primary" type="button" disabled>提交中…</button>'
@@ -765,10 +774,12 @@ function reportButton(state, view) {
 function batchBlock(state, view) {
   if (!isBatchRequired(view)) return ''
   const value = currentBatchNo(state, view)
+  const assigned = assignedBatchNo(view)
   const cands = batchCandidates(view)
-  // 说明只承诺**屏上真有**的动作（没有候选就不提候选 —— 让工人去找一个不存在的按钮是坏出口）
-  const note = assignedBatchNo(view)
-    ? '派工指定了这一批：按实际裁的批次改一下（这次从哪一批裁，就填哪一批）。'
+  // 说明只承诺**屏上真有**的动作（没有候选就不提候选 —— 让工人去找一个不存在的按钮是坏出口）；
+  // 有分配批次时「只读分配批次 + 实际裁剪批次说明」已把话说完 ⇒ 不再重复一句说明（issue #10155）。
+  const note = assigned
+    ? ''
     : cands.length > 0
       ? '本单没有指派批次：这次从哪一批裁，就填哪一批（点下面的候选可直接填入）。'
       : '本单没有指派批次：这次从哪一批裁，就填哪一批（必填，不填不能报工）。'
@@ -786,11 +797,13 @@ function batchBlock(state, view) {
         })
         .join('')}</div>`
   return `<div class="wh5-batch" id="wh5-batch">
-      <label class="wh5-label">批次（这次从哪一批裁）
+      <p class="wh5-sub" id="wh5-batch-assigned">分配批次：${esc(assigned || '未分配（请照卷上批次填写）')}</p>
+      <label class="wh5-label">实际裁剪批次（默认按分配批次；实际用另一卷时改成实际批次再确认报工）
         <input id="wh5-batch-input" class="wh5-input" inputmode="text" autocomplete="off" placeholder="例如：PC-20261020-0007" value="${esc(value)}" />
       </label>
-      <p class="wh5-sub" id="wh5-batch-note">${esc(note)}</p>
+      ${note ? `<p class="wh5-sub" id="wh5-batch-note">${esc(note)}</p>` : ''}
       ${candHtml}
+      <p class="wh5-sub" id="wh5-batch-mismatch">${esc(batchMismatch(state, view))}</p>
       <p class="wh5-batch-hint" id="wh5-batch-hint">${batchBlocked(state, view) ? esc(BATCH_GATE_HINT) : ''}</p>
     </div>`
 }
@@ -827,6 +840,9 @@ export function afterComplete(view, receipt) {
     alternatives: Array.isArray(receipt.nextAlternatives) ? receipt.nextAlternatives : [],
     needs_selection: [],
     completed: receipt.setCompleted === true,
+    // 报工后「本套工序」明细以回执里的最新一份为准（issue #10337 F-05：旧实现沿用扫码时的旧快照，
+    // 页头已说「本套工序都已报工」而列表行仍写「待报工 / 已报 0」）。回执缺键 ⇒ 保留旧值（老后端兼容）。
+    set_overview: (receipt != null && receipt.setOverview != null ? receipt.setOverview : view != null ? view.set_overview : undefined),
     // 绑定工序的工人（issue #7749；2026-11-01 商米 V2s 真机）：这一笔报的就是他那道 ⇒ 回执后
     // 必须把状态说成「已经做完」。改前只清 `operation`、不动 `worker_operation_state`
     // ⇒ 渲染层落到 `!== 'done'` 分支，屏上写「本件没有这道工序，不用报工」——与事实相反
@@ -1009,9 +1025,22 @@ function loginView(state) {
     ${employeeEntry(state)}
     ${state.error ? `<p class="wh5-error" id="wh5-error">${esc(state.error)}</p>` : ''}
     <label class="wh5-label">企业编码（向商家索取）<input id="wh5-enterprise-code" class="wh5-input" inputmode="text" autocomplete="organization" value="${esc((state.enterpriseCode != null ? state.enterpriseCode : ''))}" /></label>
-    <label class="wh5-label">工号<input id="wh5-worker-no" class="wh5-input" inputmode="text" autocomplete="username" /></label>
+    <label class="wh5-label">工号<input id="wh5-worker-no" class="wh5-input" inputmode="text" autocomplete="username" value="${esc((state.loginWorkerNo != null ? state.loginWorkerNo : ''))}" /></label>
     <label class="wh5-label">PIN<input id="wh5-pin" class="wh5-input" type="password" inputmode="numeric" autocomplete="current-password" /></label>
     <button id="wh5-login" class="wh5-primary" type="button">登 录</button>
+  </section>`
+}
+
+/**
+ * 首屏读取当前工人失败（非 SESSION_EXPIRED）：会话还留着，只给「重新加载」；
+ * 不再把网络/服务端瞬时失败当成登出（issue #10315）。
+ */
+function bootErrorView(state) {
+  return `<section class="wh5-card" id="wh5-boot-error">
+    <h1 class="wh5-title">读不到当前工人</h1>
+    <p class="wh5-error" id="wh5-boot-error-text">${esc(state.bootError || '读不到当前工人，请检查网络后重试')}</p>
+    <p class="wh5-sub">本地登录状态还在，不会被退出；网络恢复后点下面按钮重试即可。</p>
+    <a class="wh5-primary wh5-boot-retry" href="">重新加载</a>
   </section>`
 }
 
@@ -1032,6 +1061,24 @@ function scanView(state) {
   </section>`
 }
 
+/**
+ * 订单信息（issue #10162）：报工详情页此前只剩工序列表 —— 补回订单号 / 客户 / 加工单号。
+ * 缺值不渲染该行（不印「订单号 —」占位）；三行都缺 ⇒ 整块不出。`includeProcessingOrder=false`
+ * 用于旧码选择屏（那一屏已有「本单：加工单号」一行，不重复念）。
+ */
+function orderInfoBlock(v, includeProcessingOrder = true) {
+  const orderNo = typeof (v == null ? void 0 : v.order_no) === 'string' ? v.order_no.trim() : ''
+  const customer = typeof (v == null ? void 0 : v.customer_name) === 'string' ? v.customer_name.trim() : ''
+  const processingOrderNo = typeof (v == null ? void 0 : v.processing_order_no) === 'string' ? v.processing_order_no.trim() : ''
+  const processing = includeProcessingOrder ? processingOrderNo : ''
+  if (!orderNo && !customer && !processing) return ''
+  return `<div class="wh5-order" id="wh5-order-info">
+    ${orderNo ? `<p class="wh5-sub" id="wh5-order-no">订单号 ${esc(orderNo)}</p>` : ''}
+    ${customer ? `<p class="wh5-sub" id="wh5-customer-name">客户 ${esc(customer)}</p>` : ''}
+    ${processing ? `<p class="wh5-sub" id="wh5-processing-order-no">加工单 ${esc(processing)}</p>` : ''}
+  </div>`
+}
+
 function selectView(state) {
   const sets = (_v17 => _v17 != null ? _v17 : [])((state.view == null ? void 0 : state.view.selections))
   const set = findSet(state.view, state.selection.setId)
@@ -1048,6 +1095,7 @@ function selectView(state) {
   return `${header(state)}
   <section class="wh5-card">
     <h1 class="wh5-title">请选择套号与部位</h1>
+    ${orderInfoBlock(state.view, false)}
     ${state.notice ? `<p class="wh5-notice" id="wh5-notice">${esc(state.notice)}</p>` : ''}
     <p class="wh5-sub">这张是加工单上的码，只到加工单一级 —— 请选是哪一套、哪个部位（只有一套一个部位时系统会直接进，不用选）。</p>
     <div class="wh5-group"><span class="wh5-group-label">选套</span>${setsHtml}</div>
@@ -1341,7 +1389,16 @@ function qualityPending(state) {
 /** 记录时刻：`2026-10-27T14:32:00+08:00` ⇒ `2026-10-27 14:32`（只切不改；缺值 / 太短 ⇒ ''）。 */
 function recordTime(value) {
   const raw = typeof value === 'string' ? value.trim() : ''
-  return raw.length >= 16 ? raw.slice(0, 16).replace('T', ' ') : ''
+  if (raw.length < 16) return ''
+  // 带时区（Z / ±HH:MM）⇒ 先换算到业务时区 Asia/Shanghai（+08:00）再落文本（issue #10337 F-06：
+  // 服务端 reported_at 可能是 UTC 的 `…Z`，直接切片会把本地 11:32 显示成 03:32）。
+  // 不带时区的老形态保持「只切不改」，既有读面输出逐字不变。
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
+    const ms = Date.parse(raw)
+    if (Number.isNaN(ms)) return ''
+    return new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ')
+  }
+  return raw.slice(0, 16).replace('T', ' ')
 }
 
 /** 记录数量写法：`2.00` ⇒ `2`（记录行只做「数字本身的写法」，不做任何聚合）。 */
@@ -1437,6 +1494,7 @@ function mainView(state) {
     return `${header(state)}
     ${finishedInboundCard(state)}
   <section class="wh5-card">
+    ${orderInfoBlock(v)}
     <div class="wh5-set" id="wh5-set">第 ${esc(v.set_no)} 套 · ${esc((_v24 => _v24 != null ? _v24 : '')((v.position == null ? void 0 : v.position.position_name)))}</div>
     ${ternLine(v)}
     ${boundPicker}
@@ -1446,7 +1504,7 @@ function mainView(state) {
         ? ''
         : boundNames.length > 0
           ? `<p class="wh5-sub" id="wh5-no-operation">你的工序是「${esc(boundNames.join(' / '))}」：本件${v.worker_operation_state === 'done' ? '的这道已经做完' : '没有这道工序'}，不用报工。</p>`
-          : '<p class="wh5-sub" id="wh5-no-operation">没有待做工序（工序未确定 ⇒ 不得记账）</p>'}
+          : '<p class="wh5-sub" id="wh5-no-operation">这道工序还没确定，先找车间主管确认由谁做（现在不会记账）。</p>'}
     ${workerOperationLine(v)}
     ${qualityBlock(state, v)}
     ${reworkBlock(state, v)}
@@ -1480,22 +1538,22 @@ function mainView(state) {
   return `${header(state)}
   ${finishedInboundCard(state)}
   <section class="wh5-card">
+    ${orderInfoBlock(v)}
     <div class="wh5-set" id="wh5-set">第 ${esc(v.set_no)} 套 · ${esc((_v25 => _v25 != null ? _v25 : '')((v.position == null ? void 0 : v.position.position_name)))}</div>
     ${ternLine(v)}
     ${workerOperationLine(v)}
     <div class="wh5-op" id="wh5-operation">${esc(operationDisplayName(op))}</div>
     <div class="wh5-qty" id="wh5-qty">应做 ${fmtQty(op.qty)} ${esc((op.unit != null ? op.unit : ''))}</div>
-    ${currentSpecBlock(v)}
+    ${batchBlock(state, v)}
+    ${picker}
     ${v.completed === true ? '<p class="wh5-done" id="wh5-completed">本套工序都已报工</p>' : ''}
     ${state.notice ? `<p class="wh5-notice" id="wh5-notice">${esc(state.notice)}</p>` : ''}
     ${state.error ? `<p class="wh5-error" id="wh5-error">${esc(state.error)}</p>` : ''}
-    ${picker}
+    ${reportButton(state, v)}
+    ${currentSpecBlock(v)}
     ${qualityBlock(state, v)}
     ${reworkBlock(state, v)}
     ${qualityOnlyNote(state, v)}
-    ${workTypePicker(state, v)}
-    ${batchBlock(state, v)}
-    ${reportButton(state, v)}
     ${overviewView(v, (_v26 => _v26 != null ? _v26 : null)((v.position == null ? void 0 : v.position.order_item_id)))}
     ${cutPlanView(v)}
   </section>`
@@ -1559,12 +1617,17 @@ function overviewView(v, excludeOrderItemId = null) {
       const rows = ops
         .map((o) => {
           // 报工人（issue #10070）：只显示服务端给的 workers（normal 报工去重、首次报工时间序）；
-          // 缺值 / 空数组 ⇒ 不渲染该行（不摆空占位、不猜）。
+          // 报工时间（issue #10247）：最近一次 normal 报工的 reported_at；
+          // 缺值 / 空数组 ⇒ 不渲染（不摆空占位、不猜）。整行完整显示，不折叠。
           const workers = (Array.isArray(o.workers) ? o.workers : [])
             .filter((n) => typeof n === 'string' && n.trim() !== '')
             .map((n) => n.trim())
-          const workersLine = workers.length > 0
-            ? `<span class="wh5-ov-workers">报工人：${esc(workers.join('、'))}</span>`
+          const reportedAt = recordTime(o.reported_at)
+          const metaParts = []
+          if (workers.length > 0) metaParts.push(`<span class="wh5-ov-worker-names">报工人：${esc(workers.join('、'))}</span>`)
+          if (reportedAt !== '') metaParts.push(`<span class="wh5-ov-reported-at">报工时间：${esc(reportedAt)}</span>`)
+          const workersLine = metaParts.length > 0
+            ? `<div class="wh5-ov-workers">${metaParts.join('')}</div>`
             : ''
           // 状态与已报数量让工人区分「还没报 / 已报过」——两者都要看得见
           const claimed = o.status === 'done'
@@ -1685,13 +1748,18 @@ export function washLabelSheet(w) {
   const rows = (Array.isArray(label.rows) ? label.rows : []).map((row) => (
     `<div class="wh5-fl-row"><span class="wh5-fl-k">${esc(row.label)}</span><span class="wh5-fl-v">${esc(row.value)}</span></div>`
   )).join('')
+  const qrValue = label.qr_value == null ? '' : String(label.qr_value).trim()
+  const qr = qrValue === ''
+    ? ''
+    : `<div class="wh5-fl-qr">${qrSvg(qrValue)}</div>`
   return `<section id="wh5-wash-label-sheet" class="wh5-finished-label wh5-label-sheet" data-print-root aria-hidden="true">
-    <div class="wh5-fl-rows">${rows}</div>
+    <div class="wh5-fl-rows">${rows}</div>${qr}
   </section>`
 }
 
 export function renderPage(state, view = state.view) {
   const s = { ...state, view: (view != null ? view : state.view) }
+  if (s.bootError) return bootErrorView(s)
   if (!s.worker) return loginView(s)
   // 🔴 **不硬拦截**（2026-09-29 用户逐字改判，口径以 B 端 H5 为准）：
   // `report` ∉ `pages` **不再**挡页面 —— 页面照旧渲染、照旧可用（扫水洗唛 / 报工都能用），

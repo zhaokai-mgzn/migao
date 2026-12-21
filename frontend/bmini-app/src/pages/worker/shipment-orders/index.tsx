@@ -31,13 +31,18 @@
  *   （`POST /api/worker/shipment/orders/{id}/ship`）；本页**不**新增第二条发货写路径。
  * - 列表没有关键词筛选 / 分页：服务端按最新在前截断并回 `scan.truncated`，本页只负责把它说出来。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import Taro from '@tarojs/taro'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Taro, { useDidShow } from '@tarojs/taro'
 import { Button, Text, View } from '@tarojs/components'
 import { fetchCurrentWorker } from '../../../services/workerService'
-import { listReadyShipmentOrders } from '../../../services/workerShipmentOrdersService'
-import { SHIPMENT_ORDERS_WORKER_LOGIN_REQUIRED, WORKER_TAB_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
+import { completeOutboundOrder, listReadyShipmentOrders } from '../../../services/workerShipmentOrdersService'
+import { newShipmentRequestId } from '../../../services/workerShipmentService'
+import { confirmActionResult } from '../../../utils/adminConfirm'
+import { SHIPMENT_ORDERS_WORKER_LOGIN_REQUIRED, WORKER_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
 import { clearWorkerSession, hasWorkerSession, type CurrentWorker } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
+
+const useDidShowSafe = typeof useDidShow === 'function' ? useDidShow : (_cb: () => void) => {}
 import type {
   ReadyShipmentFinishedCurtain,
   ReadyShipmentOrder,
@@ -50,6 +55,8 @@ import { createH5CanvasFactory, SDK_UNAVAILABLE_HINT } from '../../../utils/inbo
 import { printRowsLabel } from '../../../utils/inbound/labelPrint'
 import { probePrintCapability } from '../../../utils/inbound/printCapability'
 import { createPrintTransport } from '../../../utils/inbound/terminalTransport'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
 import { WorkerScanBar } from '../../../components/WorkerScanBar'
@@ -153,8 +160,109 @@ function OrderRow({
   )
 }
 
+function LabelPreview({
+  order,
+  printCapability,
+  printBusy,
+  completeBusy,
+  labelNotice,
+  onPrint,
+  onComplete,
+  onClose,
+}: {
+  order: ReadyShipmentOrder
+  printCapability: ReturnType<typeof probePrintCapability>
+  printBusy: boolean
+  completeBusy: boolean
+  labelNotice: string
+  onPrint: (order: ReadyShipmentOrder) => void
+  onComplete: (order: ReadyShipmentOrder) => void
+  onClose: () => void
+}) {
+  return (
+        <View className='shipment-orders__label' data-testid='shipment-orders-label-preview'>
+          <Text className='shipment-orders__label-title' data-testid='shipment-orders-label-title'>
+            成品出库单 · {textOrMissing(order.order_no)}
+          </Text>
+          <View className='shipment-orders__label-rows' data-testid='shipment-orders-label-rows'>
+            {buildShipLabelRows(order).map((row) => (
+              <View key={row.key} className='shipment-orders__label-row'>
+                <Text className='shipment-orders__label-key'>{row.label}</Text>
+                <Text className='shipment-orders__label-value'>{row.value}</Text>
+              </View>
+            ))}
+          </View>
+          {order.finished_curtains && order.finished_curtains.length > 0 ? (
+            <View className='shipment-orders__curtains' data-testid='shipment-orders-label-curtains'>
+              <Text className='shipment-orders__curtains-title'>成品帘详情</Text>
+              {order.finished_curtains.map((item, index) => (
+                <View
+                  key={`curtain-${index}`}
+                  className='shipment-orders__curtain-row'
+                  data-testid={`shipment-orders-curtain-${index}`}
+                >
+                  <Text className='shipment-orders__curtain-title'>{curtainTitle(item)}</Text>
+                  <Text
+                    className='shipment-orders__curtain-line'
+                    data-testid={`shipment-orders-curtain-inbound-${index}`}
+                  >
+                    入库标签号：{textOrMissing(item.inbound_no)}
+                  </Text>
+                  <Text
+                    className='shipment-orders__curtain-line'
+                    data-testid={`shipment-orders-curtain-bin-${index}`}
+                  >
+                    仓位号：{textOrMissing(item.bin_code)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+          <Text className='shipment-orders__label-hint' data-testid='shipment-orders-label-capability'>
+            {printCapability.ok ? printCapability.readyHint : printCapability.hint}
+          </Text>
+          <View className='shipment-orders__label-actions'>
+            <Button
+              className='shipment-orders__label-print'
+              data-testid='shipment-orders-label-print'
+              disabled={!printCapability.ok || printBusy ? true : undefined}
+              onClick={() => {
+                void onPrint(order)
+              }}
+            >
+              {printBusy ? '打印中…' : '打印成品出库单（50×70）'}
+            </Button>
+            <Button
+              className='shipment-orders__label-complete'
+              data-testid='shipment-orders-label-complete'
+              disabled={completeBusy ? true : undefined}
+              onClick={() => {
+                void onComplete(order)
+              }}
+            >
+              {completeBusy ? '处理中…' : '出库完成'}
+            </Button>
+            <Button
+              className='shipment-orders__label-close'
+              data-testid='shipment-orders-label-close'
+              onClick={onClose}
+            >
+              收起
+            </Button>
+          </View>
+          {labelNotice ? (
+            <Text className='shipment-orders__label-notice' data-testid='shipment-orders-label-notice'>
+              {labelNotice}
+            </Text>
+          ) : null}
+        </View>
+  )
+}
+
 export default function WorkerShipmentOrdersPage() {
+  const fontScale = useFontScale()
   /** 本机有没有工人身份（本地判据，只决定「去读」还是「先引导登录」） */
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [worker, setWorker] = useState<CurrentWorker | null>(null)
   const [phase, setPhase] = useState<ShipmentOrdersPhase>(workerReady ? 'loading' : 'unauthorized')
@@ -163,6 +271,11 @@ export default function WorkerShipmentOrdersPage() {
   /** 正在预览 / 待打印的那张成品出库单（`null` = 收起） */
   const [labelOrder, setLabelOrder] = useState<ReadyShipmentOrder | null>(null)
   const [printBusy, setPrintBusy] = useState(false)
+  const [completeBusy, setCompleteBusy] = useState(false)
+  /** 同单重试复用同一个出库幂等键；成功后清掉。 */
+  const completeRequestIdsRef = useRef<Record<string, string>>({})
+  /** 弹确认框期间也要防重复进入（setState 尚未生效时）。 */
+  const completeBusyRef = useRef(false)
   const [labelNotice, setLabelNotice] = useState('')
 
   const load = useCallback(async () => {
@@ -194,6 +307,11 @@ export default function WorkerShipmentOrdersPage() {
     void load()
   }, [load])
 
+  // 从其它页面发货 / 报工 / 报返工后返回本页时重读（weapp 页面栈不重挂）。
+  useDidShowSafe(useCallback(() => {
+    if (workerReady) void load()
+  }, [workerReady, load]))
+
   useEffect(() => {
     if (!workerReady) return
     // 页头「当前工人」取自服务端（与工作台同源）；读不到不阻塞列表（列表才是本页的正事）
@@ -203,7 +321,7 @@ export default function WorkerShipmentOrdersPage() {
   }, [workerReady])
 
   const goWorkerLogin = useCallback(() => {
-    Taro.navigateTo({ url: WORKER_TAB_LOGIN_ROUTE })
+    Taro.navigateTo({ url: WORKER_LOGIN_ROUTE })
   }, [])
 
   /** 打印能力（动手前就说清本机能不能打）。 */
@@ -222,8 +340,8 @@ export default function WorkerShipmentOrdersPage() {
   /**
    * 打印成品出库单（50×70 整套出库单）。
    *
-   * 行清单只取本行服务端字段；版面 / 渲染 / 送打印走共享件。本页**不发货** ——
-   * 成品出库单是**出库单纸面**，不改库存、不调 ship 端点（写路径仍在拍照发货 / PC 发货）。
+   * 行清单只取本行服务端字段；版面 / 渲染 / 送打印走共享件。打印本身不写库 ——
+   * 出库写路径是预览里的「出库完成」按钮（issue #10135，`completeOutboundOrder`）。
    */
   const printShipLabel = useCallback(
     async (order: ReadyShipmentOrder) => {
@@ -255,12 +373,66 @@ export default function WorkerShipmentOrdersPage() {
     [printCapability],
   )
 
+  /**
+   * 整单出库完成（issue #10135）：成品出库单预览里的「出库完成」按钮。
+   *
+   * 成功 ⇒ 收起预览并重读待出库单（该单已不在列表里，因为订单已 shipped）。
+   * 401 与列表读取同一口径：清本机工人身份并引导登录，不渲染成「失败」。
+   */
+  const completeOutbound = useCallback(
+    async (order: ReadyShipmentOrder) => {
+      if (completeBusy || completeBusyRef.current) return
+      completeBusyRef.current = true
+      setLabelNotice('')
+      try {
+        const orderId = order.order_id
+        const outcome = await confirmActionResult(
+          '确认出库完成',
+          `订单 ${order.order_no || orderId}：成品出库、订单置为已发货，不可撤销`,
+        )
+        // 取消是工人的选择（静默）；弹窗失联必须说出来，且不得发写请求。
+        if (outcome === 'cancelled') return
+        if (outcome === 'failed') {
+          setLabelNotice('出库完成没有提交：确认框没能弹出来，请再点一次。')
+          return
+        }
+        if (!completeRequestIdsRef.current[orderId]) {
+          completeRequestIdsRef.current[orderId] = newShipmentRequestId()
+        }
+        setCompleteBusy(true)
+        const res = await completeOutboundOrder(orderId, completeRequestIdsRef.current[orderId])
+        if (res.success) {
+          delete completeRequestIdsRef.current[orderId]
+          setLabelOrder(null)
+          if (typeof Taro.showToast === 'function') {
+            Taro.showToast({ title: '已出库完成', icon: 'success' })
+          }
+          await load()
+          return
+        }
+        if (res.statusCode === 401) {
+          delete completeRequestIdsRef.current[orderId]
+          clearWorkerSession()
+          setWorker(null)
+          setLabelOrder(null)
+          setPhase('unauthorized')
+          return
+        }
+        setLabelNotice(res.message || '出库失败，请重试')
+      } finally {
+        completeBusyRef.current = false
+        setCompleteBusy(false)
+      }
+    },
+    [completeBusy, load],
+  )
+
   const items = page?.items ?? []
   const count = items.length
   const truncated = page?.scan?.truncated === true
 
   return (
-    <View className='shipment-orders'>
+    <View className={`shipment-orders ${fontScaleClass(fontScale)}`}>
       <View className='shipment-orders__header'>
         <WorkerBackLink />
         <View className='shipment-orders__heading'>
@@ -330,12 +502,25 @@ export default function WorkerShipmentOrdersPage() {
           ) : (
             <View className='shipment-orders__list' data-testid='shipment-orders-list'>
               {items.map((order, index) => (
-                <OrderRow
-                  key={order.order_id || `row-${index}`}
-                  order={order}
-                  index={index}
-                  onPreview={openLabel}
-                />
+                <Fragment key={order.order_id || `row-${index}`}>
+                  <OrderRow
+                    order={order}
+                    index={index}
+                    onPreview={openLabel}
+                  />
+                  {labelOrder && labelOrder.order_id === order.order_id ? (
+                    <LabelPreview
+                      order={labelOrder}
+                      printCapability={printCapability}
+                      printBusy={printBusy}
+                      completeBusy={completeBusy}
+                      labelNotice={labelNotice}
+                      onPrint={(o) => { void printShipLabel(o) }}
+                      onComplete={(o) => { void completeOutbound(o) }}
+                      onClose={closeLabel}
+                    />
+                  ) : null}
+                </Fragment>
               ))}
             </View>
           )}
@@ -345,74 +530,6 @@ export default function WorkerShipmentOrdersPage() {
             </Text>
           ) : null}
 
-          {labelOrder ? (
-            <View className='shipment-orders__label' data-testid='shipment-orders-label-preview'>
-              <Text className='shipment-orders__label-title' data-testid='shipment-orders-label-title'>
-                成品出库单 · {textOrMissing(labelOrder.order_no)}
-              </Text>
-              <View className='shipment-orders__label-rows' data-testid='shipment-orders-label-rows'>
-                {buildShipLabelRows(labelOrder).map((row) => (
-                  <View key={row.key} className='shipment-orders__label-row'>
-                    <Text className='shipment-orders__label-key'>{row.label}</Text>
-                    <Text className='shipment-orders__label-value'>{row.value}</Text>
-                  </View>
-                ))}
-              </View>
-              {labelOrder.finished_curtains && labelOrder.finished_curtains.length > 0 ? (
-                <View className='shipment-orders__curtains' data-testid='shipment-orders-label-curtains'>
-                  <Text className='shipment-orders__curtains-title'>成品帘详情</Text>
-                  {labelOrder.finished_curtains.map((item, index) => (
-                    <View
-                      key={`curtain-${index}`}
-                      className='shipment-orders__curtain-row'
-                      data-testid={`shipment-orders-curtain-${index}`}
-                    >
-                      <Text className='shipment-orders__curtain-title'>{curtainTitle(item)}</Text>
-                      <Text
-                        className='shipment-orders__curtain-line'
-                        data-testid={`shipment-orders-curtain-inbound-${index}`}
-                      >
-                        入库标签号：{textOrMissing(item.inbound_no)}
-                      </Text>
-                      <Text
-                        className='shipment-orders__curtain-line'
-                        data-testid={`shipment-orders-curtain-bin-${index}`}
-                      >
-                        仓位号：{textOrMissing(item.bin_code)}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              ) : null}
-              <Text className='shipment-orders__label-hint' data-testid='shipment-orders-label-capability'>
-                {printCapability.ok ? printCapability.readyHint : printCapability.hint}
-              </Text>
-              <View className='shipment-orders__label-actions'>
-                <Button
-                  className='shipment-orders__label-print'
-                  data-testid='shipment-orders-label-print'
-                  disabled={!printCapability.ok || printBusy ? true : undefined}
-                  onClick={() => {
-                    void printShipLabel(labelOrder)
-                  }}
-                >
-                  {printBusy ? '打印中…' : '打印成品出库单（50×70）'}
-                </Button>
-                <Button
-                  className='shipment-orders__label-close'
-                  data-testid='shipment-orders-label-close'
-                  onClick={closeLabel}
-                >
-                  收起
-                </Button>
-              </View>
-              {labelNotice ? (
-                <Text className='shipment-orders__label-notice' data-testid='shipment-orders-label-notice'>
-                  {labelNotice}
-                </Text>
-              ) : null}
-            </View>
-          ) : null}
         </View>
       ) : null}
       {/* 全局悬浮「扫一扫」（issue #10063） */}

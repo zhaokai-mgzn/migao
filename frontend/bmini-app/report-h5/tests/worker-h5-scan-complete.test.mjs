@@ -1,4 +1,4 @@
-// case_ids: PG-018, BM-006, DF-017
+// case_ids: PG-018, BM-006, DF-017, BM-086, BM-084, BM-085
 //
 // 工人端 H5 报工页 —— **扫码完成主闭环**（issue #4792）。
 //
@@ -27,7 +27,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 import { createApi, STORAGE_KEY } from '../src/api.mjs'
-import { createApp, PENDING_REQUEST_KEY } from '../src/app.mjs'
+import { createApp, PENDING_REQUEST_KEY, PENDING_REWORK_REQUEST_KEY } from '../src/app.mjs'
 
 // 本页用 `setTimeout` 做「闲置登出」定时器（15 分钟）。生产里它由 `app.destroy()` 清掉，
 // 但**断言失败**的用例会在 destroy 之前抛 ⇒ 定时器留在事件循环 ⇒ `node --test` 不退出
@@ -213,7 +213,7 @@ const CLOTH_VIEW = {
         position_kind: '纱帘',
         position_name: '纱帘',
         operations: [
-          { operation_id: 'op-gauze', logical_name: '定型', position: '纱帘', qty: 4, unit: '米', unit_price: 2, status: 'done', done_qty: 4, workers: ['李四'] },
+          { operation_id: 'op-gauze', logical_name: '定型', position: '纱帘', qty: 4, unit: '米', unit_price: 2, status: 'done', done_qty: 4, workers: ['李四'], reported_at: '2026-12-20T14:20:00+08:00' },
         ],
       },
     ],
@@ -458,6 +458,37 @@ test('🔴 ②-b 点**当前已选中**那道工序 ⇒ 一个请求都不发（
 
 // ============================================================ ③ 幂等键
 
+test('🔴 ③-a 报返工断网后重试：同输入复用同一个请求键（issue #10315）', async () => {
+  const doc = fakeDom()
+  let reworkAttempts = 0
+  const f = routeFetch({
+    '/api/worker/production/scan?': resolveOk({ ...CLOTH_VIEW, rework_records: [] }),
+    '/api/worker/production/rework': () => {
+      reworkAttempts += 1
+      if (reworkAttempts === 1) throw new Error('网络断开')
+      return { status: 200, body: { success: true, data: { rework_no: 'RG1', operation_name: '定型', qty: 1, done_qty: 0, status: 'draft', order_completed: false } } }
+    },
+  })
+  const storage = memStorage({ [STORAGE_KEY]: JSON.stringify(SESSION) })
+  const app = bootPage({ doc, f, storage })
+  await scan(doc, 'tok-cloth')
+  await doc.fire('wh5-rework-action')
+  doc.getElementById('wh5-rework-reason').value = '布面污渍'
+  await doc.fire('wh5-rework-submit')
+  await waitFor(() => f.calls.filter((c) => c.url.includes('/rework')).length === 1, '第一次返工请求')
+  await waitFor(() => doc.getElementById('wh5-rework-form-error'), '返工失败提示')
+  const firstKey = f.calls.find((c) => c.url.includes('/rework')).headers['X-Client-Request-Id']
+  assert.ok(firstKey, '返工写请求必须带幂等键')
+
+  doc.getElementById('wh5-rework-reason').value = '布面污渍'
+  await doc.fire('wh5-rework-submit')
+  await waitFor(() => f.calls.filter((c) => c.url.includes('/rework')).length === 2, '第二次返工请求')
+  const secondKey = f.calls.filter((c) => c.url.includes('/rework'))[1].headers['X-Client-Request-Id']
+  assert.equal(secondKey, firstKey, '断网后同一原因重试必须复用同一个键')
+  await waitFor(() => storage.getItem(PENDING_REWORK_REQUEST_KEY) === null, '成功后清掉返工 pending')
+  app.destroy()
+})
+
 test('🔴 ③ 幂等：同一屏重试**复用同一个** X-Client-Request-Id（重试=回放，绝不重复计件）', async () => {
   const doc = fakeDom()
   let attempt = 0
@@ -661,7 +692,7 @@ test('🔴 ⑦ 工序未确定（operation == null 且未完工）⇒ 页面不�
   assert.ok(!/id="wh5-report"/.test(doc.html), '工序未确定不得出现报工按钮（防呆⑤）')
   // issue #7845：底部「重扫」按钮已按用户口径撤下 ⇒ 判据换成「屏上把为什么不能报说清了」（不是死屏）
   assert.match(doc.html, /id="wh5-no-operation"/, '页面必须仍可用并把原因说清（改前这里 TypeError：mainView 直接读 operation.unit_price）')
-  assert.match(doc.html, /没有待做工序（工序未确定 ⇒ 不得记账）/, '无候选且未绑定 ⇒ 如实说明没有待做工序（不得记账）')
+  assert.match(doc.html, /这道工序还没确定，先找车间主管确认由谁做（现在不会记账）/, '无候选且未绑定 ⇒ 如实说明工序未确定（不得记账）')
   app.destroy()
 })
 
@@ -709,6 +740,9 @@ test('🔴 ⑨ 扫码后按套展示工序细节：本套各部位的工序明�
   // ③ 报工人（issue #10070）：只显示服务端给的 workers，没报工的工序不渲染该行
   assert.match(doc.html, /报工人：李四/, '已报工的那道必须显示是谁报的工')
   assert.equal((doc.html.match(/报工人：/g) ?? []).length, 1, '没有 workers 的工序不得渲染空「报工人」行')
+  // ⑤ 报工时间（issue #10247）：最近一次正常报工的 reported_at ⇒ YYYY-MM-DD HH:mm；缺值不渲染
+  assert.match(doc.html, /报工时间：2026-12-20 14:20/, '已报工的那道必须显示报工时间')
+  assert.equal((doc.html.match(/报工时间：/g) ?? []).length, 1, '没有报工时间的工序不得渲染空行')
   // ④ 不展示计件单价（issue #10070）：有价 / 未定价都不渲染
   assert.ok(!/元\//.test(doc.html), '本套工序不得渲染计件单价')
   assert.ok(!/未定价/.test(doc.html), '也不得渲染「未定价」占位')
@@ -1240,7 +1274,7 @@ const INBOUND = {
   quality: null,
   label: {
     short_code: 'ABCD1234',
-    qr_value: 'https://app.migaozn.com/s/ABCD1234',
+    qr_value: 'https://app.migaozn.com/b/report/shipment.html?order=order-1',
     rows: [
       { label: '订单编号', value: '0901-00084' },
       { label: '套数', value: '第3套/共5套' },
@@ -1332,6 +1366,49 @@ test('🔴 ⑫-d 裁剪批次没填 ⇒ **零**自动写（服务端必 422，�
   app.destroy()
 })
 
+test('🔴 ⑫-d′ 裁剪有分配批次也不自动报：先展示分配/实际批次与候选，工人确认后点【报工】才提交', async () => {
+  const doc = fakeDom()
+  const f = routeFetch({
+    '/api/worker/production/scan?': resolveOk({
+      ...BOUND_VIEW,
+      operation: { ...BOUND_VIEW.operation, logical_name: '裁剪' },
+      batch_required: true,
+      batch_no: 'PC-ASSIGNED',
+      batch_candidates: [
+        { batch_no: 'PC-ASSIGNED', remaining_meters: 12, enough: true },
+        { batch_no: 'PC-OTHER', remaining_meters: 1.5, enough: false },
+      ],
+      set_overview: {
+        set_no: 14,
+        positions: [
+          {
+            order_item_id: 'oi-cloth',
+            position_name: '布帘',
+            product_name: '遮光窗帘',
+            color_name: '米白',
+            operations: [
+              { operation_id: 'op-cloth', logical_name: '裁剪', qty: 11, unit: '米', status: 'pending', done_qty: 0 },
+            ],
+          },
+        ],
+      },
+    }),
+    '/api/worker/production/scan/complete': receipt(),
+  })
+  const app = bootPage({ doc, f })
+  await scan(doc, 'tok-cloth')
+  for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r))
+  assert.deepEqual(f.calls.filter((c) => c.method === 'POST'), [], '有分配批次也不得自动写（必须确认实际裁剪批次）')
+  assert.match(doc.html, /id="wh5-batch-input"/, '实际裁剪批次输入框要在')
+  assert.match(doc.html, /id="wh5-batch-input"[^>]*value="PC-ASSIGNED"/, '默认带出分配批次')
+  assert.match(doc.html, /id="wh5-batch-candidates"/, '候选批次要可点选')
+  assert.match(doc.html, /data-batch-no="PC-OTHER"/, '另一批候选可点')
+  assert.match(doc.html, /id="wh5-report"/, '必须由工人手点【报工】确认')
+  assert.ok(doc.html.indexOf('id="wh5-batch"') < doc.html.indexOf('本部位生产信息'),
+    '批次确认区块必须在「本部位生产信息」之前，工人第一屏可见（issue #10223）')
+  app.destroy()
+})
+
 test('🔴 ⑫-e 打包工序自动报工 ⇒ 屏上出「成品入库」卡（质检结果 / 入库单号 / 仓位 / 打印入库标签），**没有**出库按钮', async () => {
   const doc = fakeDom()
   const f = routeFetch({
@@ -1358,6 +1435,12 @@ test('🔴 ⑫-e 打包工序自动报工 ⇒ 屏上出「成品入库」卡（�
 
 test('🔴 ⑫-e2 入库标签打印走**当前页抓屏隔离**（不碰 window.open；WebView 禁多窗口也能打）', async () => {
   const doc = fakeDom()
+  // 终端 PRINT_HOOK 只读样式表里**第一个** @page（静态 50×70）⇒ 动态纸长必须改到它身上
+  const pageRule = { type: 6, style: { size: '50mm 70mm' } }
+  const sheet = { style: { height: '' }, scrollHeight: 400 }
+  const baseGet = doc.getElementById
+  doc.styleSheets = [{ cssRules: [pageRule] }]
+  doc.getElementById = (id) => (id === 'wh5-wash-label-sheet' ? sheet : baseGet(id))
   let printed = 0
   let classAtPrint = false
   doc.defaultView = {
@@ -1388,6 +1471,9 @@ test('🔴 ⑫-e2 入库标签打印走**当前页抓屏隔离**（不碰 window
     '调 win.print() 时必须已套上 wh5-fi-printing —— 终端打印 = 抓屏，不隔离会把卡片/页头印到纸上')
   assert.equal(doc.documentElement.classList.contains('wh5-fi-printing'), false,
     '抓屏结束后必须撤掉 class，否则页面停在「只有标签」的状态')
+  assert.equal(sheet.style.height, '106mm', '纸面高度按内容量高结果（400px ⇒ 106mm）')
+  assert.equal(pageRule.style.size, '50mm 106mm',
+    '既有第一个 @page 规则必须同步成同一个纸长 —— 终端只看它，追加的 <style> 看不懂')
   app.destroy()
 })
 
@@ -1403,5 +1489,55 @@ test('🔴 ⑫-f 质检无记录 ⇒ 卡片写「正常」（合格是默认态�
   await scan(doc, 'tok-cloth')
   await waitFor(() => /id="wh5-finished-inbound"/.test(doc.html), '成品入库卡')
   assert.match(doc.html, /质检：正常/, '无记录 = 正常（与质检块的默认口径同一份）')
+  app.destroy()
+})
+
+// ============================================================ ⑩/⑪ 报工后本套工序刷新 + 报工时间时区（issue #10337 F-05/F-06）
+
+test('🔴 ⑩ 报工回执携带最新 set_overview ⇒ 「本套工序」行立即刷新为已报工（issue #10337 F-05）', async () => {
+  const doc = fakeDom()
+  const updatedOverview = {
+    set_no: 14, set_index: 13,
+    positions: [
+      { order_item_id: 'oi-cloth', position_kind: '布帘', position_name: '布帘', operations: [
+        { operation_id: 'op-cloth', logical_name: '定型', position: '布帘', qty: 11, unit: '米', unit_price: 3.5, status: 'done', done_qty: 11, workers: ['张三'], reported_at: '2026-12-21T11:32:00+08:00' },
+        { operation_id: 'op-cloth-3', logical_name: '打卷', position: '布帘', qty: 1, unit: '套', unit_price: null, status: 'pending', done_qty: 0, workers: [] },
+      ] },
+    ],
+  }
+  const f = routeFetch({
+    '/api/worker/production/scan?': resolveOk(CLOTH_VIEW),
+    '/api/worker/production/scan/complete': receipt({ set_overview: updatedOverview, set_completed: false, next_operation: { operation_id: 'op-cloth-3', logical_name: '打卷', position: '布帘', qty: 1, unit: '套' }, set_progress: { total: 3, done: 2, percent: 66 } }),
+  })
+  const app = bootPage({ doc, f })
+  await scan(doc, 'tok-cloth')
+  // 报工前：本套工序行是 pending
+  assert.match(doc.html, /待报工/)
+  await doc.fire('wh5-report')
+  // 报工后：本套工序行必须用回执里的最新 set_overview（已报 11.00 米 / 报工人 张三），
+  // 不能页头说「本套工序都已报工」而列表行还停在「待报工 / 已报 0」
+  assert.match(doc.html, /已报\s*11\.00\s*米/, '报工后本套工序行必须刷新为已报 11.00 米')
+  assert.match(doc.html, /报工人：张三/, '报工后本套工序行必须显示报工人')
+  assert.match(doc.html, /报工时间：2026-12-21 11:32/, '报工后本套工序行必须显示报工时间')
+  app.destroy()
+})
+
+test('🔴 ⑪ 报工时间为 UTC（…Z）时按业务时区 Asia/Shanghai 落文本（issue #10337 F-06）', async () => {
+  const doc = fakeDom()
+  const view = {
+    ...CLOTH_VIEW,
+    set_overview: {
+      set_no: 14, set_index: 13,
+      positions: [
+        { order_item_id: 'oi-gauze', position_kind: '纱帘', position_name: '纱帘', operations: [
+          { operation_id: 'op-gauze', logical_name: '定型', position: '纱帘', qty: 4, unit: '米', unit_price: 2, status: 'done', done_qty: 4, workers: ['李四'], reported_at: '2026-12-21T03:32:00Z' },
+        ] },
+      ],
+    },
+  }
+  const f = routeFetch({ '/api/worker/production/scan?': resolveOk(view) })
+  const app = bootPage({ doc, f })
+  await scan(doc, 'tok-cloth')
+  assert.match(doc.html, /报工时间：2026-12-21 11:32/, 'UTC 03:32 必须显示为本地 11:32，不得显示 UTC 03:32')
   app.destroy()
 })

@@ -1,4 +1,4 @@
-// case_ids: OR-055
+// case_ids: OR-055, OR-079
 
 package com.migao.admin.service;
 
@@ -38,6 +38,7 @@ import org.mockito.quality.Strictness;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -51,6 +52,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -109,6 +111,8 @@ class OrderContentEditTest {
     @Mock private StockBatchConsumptionService stockBatchConsumptionService;
     /** 审计留痕（issue #5842）：内容编辑必须留下前后差异（字段注入，见 OrderService 的字段注释）。 */
     @Mock private AuditLogService auditLogService;
+    /** 池化通知点（issue #10283）：加急 / 外发 / 到货日变化后必须通知池重算。 */
+    @Mock private PoolChangeNotifier poolChangeNotifier;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -556,6 +560,209 @@ class OrderContentEditTest {
         assertThat((Map<String, Object>) captor.getValue().getProcessingInfo())
                 .as("空串 = 明确清空 ⇒ 不落键（缺值不落键，纸面不印）")
                 .doesNotContainKey("installCommunity");
+    }
+
+    // ──────────────────────────── 全字段修改（issue #10283） ────────────────────────────
+
+    @Test
+    @DisplayName("🔴 #10283 订单级全字段：物流 / 加急 / 外发 / 到货日 / 备注 都进 SET 且实参正确")
+    void orderLevelFieldsAreEditable() {
+        givenSkuStock("999");
+        givenOrderItems(oldItem);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        OrderContentUpdateRequest update = request("3", "50", "150");
+        update.setLogisticsType("logistics");
+        update.setLogisticsCompany(" 四季安物流 ");
+        update.setIsUrgent(true);
+        update.setIsOutsourced(true);
+        update.setRequiredDeliveryDate("2026-12-25");
+        update.setRemark("客户要求周五前到货");
+
+        orderEntityWriteService.updatePendingOrderContent(ORDER_ID, update, orderService.sharedParts());
+
+        ArgumentCaptor<LambdaUpdateWrapper<Order>> wrapper = captorOfWrapper();
+        verify(orderMapper).update(isNull(), wrapper.capture());
+        assertThat(wrapper.getValue().getSqlSet())
+                .as("订单级字段必须进 SET（否则改了静默无效）")
+                .contains("logistics_type", "logistics_company", "is_urgent", "is_outsourced",
+                        "required_delivery_date", "remark");
+        assertThat(wrapper.getValue().getParamNameValuePairs().values())
+                .as("SET 实参 = 请求里的新值（物流公司去空白、到货日解析为 LocalDate）")
+                .contains("logistics", "四季安物流", true, LocalDate.of(2026, 12, 25), "客户要求周五前到货");
+    }
+
+    @Test
+    @DisplayName("#10283 三态：订单级字段未传 ⇒ 不改（SET 里不出现这些列）")
+    void omittedOrderLevelFieldsAreNotTouched() {
+        givenSkuStock("999");
+        givenOrderItems(oldItem);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+
+        orderEntityWriteService.updatePendingOrderContent(ORDER_ID, request("3", "50", "150"), orderService.sharedParts());
+
+        ArgumentCaptor<LambdaUpdateWrapper<Order>> wrapper = captorOfWrapper();
+        verify(orderMapper).update(isNull(), wrapper.capture());
+        assertThat(wrapper.getValue().getSqlSet())
+                .doesNotContain("logistics_type", "logistics_company", "is_urgent", "is_outsourced",
+                        "required_delivery_date", "remark");
+    }
+
+    @Test
+    @DisplayName("#10283 三态：空串 ⇒ 清空（物流类型/公司/到货日落 NULL，备注落空串）")
+    void blankOrderLevelFieldsClearThem() {
+        givenSkuStock("999");
+        givenOrderItems(oldItem);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        OrderContentUpdateRequest update = request("3", "50", "150");
+        update.setLogisticsType("");
+        update.setLogisticsCompany("  ");
+        update.setRequiredDeliveryDate("");
+        update.setRemark("");
+
+        orderEntityWriteService.updatePendingOrderContent(ORDER_ID, update, orderService.sharedParts());
+
+        ArgumentCaptor<LambdaUpdateWrapper<Order>> wrapper = captorOfWrapper();
+        verify(orderMapper).update(isNull(), wrapper.capture());
+        assertThat(wrapper.getValue().getSqlSet())
+                .contains("logistics_type", "logistics_company", "required_delivery_date", "remark");
+        assertThat(wrapper.getValue().getParamNameValuePairs().values())
+                .as("清空必须显式落 NULL / 空串（不是「不改」）")
+                .containsNull()
+                .contains("");
+    }
+
+    @Test
+    @DisplayName("#10283 准入：到货日格式非法 / 备注超 2000 字 ⇒ 422 且不写任何数据")
+    void invalidOrderLevelFieldsAreRejected() {
+        givenSkuStock("999");
+        givenOrderItems(oldItem);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+
+        OrderContentUpdateRequest badDate = request("3", "50", "150");
+        badDate.setRequiredDeliveryDate("2026/12/25");
+        assertThatThrownBy(() -> orderEntityWriteService.updatePendingOrderContent(ORDER_ID, badDate, orderService.sharedParts()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("到货日格式不正确");
+
+        OrderContentUpdateRequest longRemark = request("3", "50", "150");
+        longRemark.setRemark("长".repeat(2001));
+        assertThatThrownBy(() -> orderEntityWriteService.updatePendingOrderContent(ORDER_ID, longRemark, orderService.sharedParts()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("备注内容不能超过 2000 个字符");
+
+        verify(orderMapper, never()).update(isNull(), any());
+        verify(orderItemMapper, never()).insert(any(OrderItem.class));
+    }
+
+    @Test
+    @DisplayName("#10283 明细行：售卖方式 / 卷数 / 每卷米数 随改单落库（与建单同一份分配逻辑）")
+    void itemSellingMethodAndRollFieldsAreEditable() {
+        givenSkuStock("999");
+        givenOrderItems(oldItem);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        OrderContentUpdateRequest update = request("3", "50", "150");
+        OrderContentUpdateRequest.Item item = update.getItems().get(0);
+        item.setSellingMethod("full_roll");
+        item.setRollCount(new BigDecimal("2"));
+        item.setRollLengthM(new BigDecimal("50"));
+
+        orderEntityWriteService.updatePendingOrderContent(ORDER_ID, update, orderService.sharedParts());
+
+        ArgumentCaptor<OrderItem> captor = ArgumentCaptor.forClass(OrderItem.class);
+        verify(orderItemMapper).insert(captor.capture());
+        assertThat(captor.getValue().getSellingMethod()).isEqualTo("full_roll");
+        assertThat(captor.getValue().getRollCount()).isEqualTo(2);
+        assertThat(captor.getValue().getRollLengthM()).isEqualByComparingTo("50");
+    }
+
+    @Test
+    @DisplayName("#10283 加急 / 外发 / 到货日变化 ⇒ 通知池化重算（与 updateUrgency 同一挂载点）")
+    void productionFlagChangeNotifiesPool() {
+        givenSkuStock("999");
+        givenOrderItems(oldItem);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        ReflectionTestUtils.setField(orderEntityWriteService, "poolChangeNotifier", poolChangeNotifier);
+        OrderContentUpdateRequest update = request("3", "50", "150");
+        update.setIsUrgent(true);
+
+        orderEntityWriteService.updatePendingOrderContent(ORDER_ID, update, orderService.sharedParts());
+
+        verify(poolChangeNotifier).notify(TENANT, PoolChangeNotifier.TRIGGER_ORDER_UPDATED);
+    }
+
+    // ──────────────────────────── 收款方式（issue #10357） ────────────────────────────
+
+    @Test
+    @DisplayName("🔴 #10357 收款方式：预设值 / 其他+自定义名称进 SET 且实参正确")
+    void paymentMethodIsEditable() {
+        givenSkuStock("999");
+        givenOrderItems(oldItem);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        OrderContentUpdateRequest update = request("3", "50", "150");
+        update.setPaymentMethod("other");
+        update.setPaymentMethodRemark(" 承兑汇票 ");
+
+        orderEntityWriteService.updatePendingOrderContent(ORDER_ID, update, orderService.sharedParts());
+
+        ArgumentCaptor<LambdaUpdateWrapper<Order>> wrapper = captorOfWrapper();
+        verify(orderMapper).update(isNull(), wrapper.capture());
+        assertThat(wrapper.getValue().getSqlSet())
+                .as("收款方式两列必须进 SET（否则改了静默无效）")
+                .contains("payment_method", "payment_method_remark");
+        assertThat(wrapper.getValue().getParamNameValuePairs().values())
+                .as("收款方式落枚举值、自定义名称去空白")
+                .contains("other", "承兑汇票");
+    }
+
+    @Test
+    @DisplayName("#10357 收款方式三态：未传 ⇒ 不改；空串 ⇒ 两列清空")
+    void paymentMethodIsThreeState() {
+        givenSkuStock("999");
+        givenOrderItems(oldItem);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+
+        orderEntityWriteService.updatePendingOrderContent(ORDER_ID, request("3", "50", "150"), orderService.sharedParts());
+        ArgumentCaptor<LambdaUpdateWrapper<Order>> omitted = captorOfWrapper();
+        verify(orderMapper).update(isNull(), omitted.capture());
+        assertThat(omitted.getValue().getSqlSet())
+                .as("未传收款方式 ⇒ SET 里不出现这两列")
+                .doesNotContain("payment_method", "payment_method_remark");
+
+        OrderContentUpdateRequest clear = request("3", "50", "150");
+        clear.setPaymentMethod("");
+        orderEntityWriteService.updatePendingOrderContent(ORDER_ID, clear, orderService.sharedParts());
+        ArgumentCaptor<LambdaUpdateWrapper<Order>> cleared = captorOfWrapper();
+        verify(orderMapper, times(2)).update(isNull(), cleared.capture());
+        assertThat(cleared.getValue().getSqlSet())
+                .as("空串 = 明确清空 ⇒ 两列都进 SET")
+                .contains("payment_method", "payment_method_remark");
+        assertThat(cleared.getValue().getParamNameValuePairs().values())
+                .as("清空必须显式落 NULL（不是「不改」）")
+                .containsNull();
+    }
+
+    @Test
+    @DisplayName("#10357 收款方式准入：非法值 / 选其他不填自定义 ⇒ 422 且不写任何数据")
+    void invalidPaymentMethodIsRejected() {
+        givenSkuStock("999");
+        givenOrderItems(oldItem);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+
+        OrderContentUpdateRequest bad = request("3", "50", "150");
+        bad.setPaymentMethod("logistics_collect");
+        assertThatThrownBy(() -> orderEntityWriteService.updatePendingOrderContent(ORDER_ID, bad, orderService.sharedParts()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("收款方式");
+
+        OrderContentUpdateRequest longRemark = request("3", "50", "150");
+        longRemark.setPaymentMethod("bank_transfer");
+        longRemark.setPaymentMethodRemark("长".repeat(65));
+        assertThatThrownBy(() -> orderEntityWriteService.updatePendingOrderContent(ORDER_ID, longRemark, orderService.sharedParts()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("64");
+
+        verify(orderMapper, never()).update(isNull(), any());
+        verify(orderItemMapper, never()).insert(any(OrderItem.class));
     }
 
     // ──────────────────────────── 条件更新的断言夹具（issue #6955） ────────────────────────────

@@ -32,7 +32,7 @@
 
   &__title {
     display: block;
-    font-size: 40px;
+    @include font-size-scaled(40);
     font-weight: 700;
     color: $text-primary;
   }
@@ -40,7 +40,7 @@
   &__worker {
     display: block;
     margin-top: 6px;
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: $text-secondary;
   }
 
@@ -53,9 +53,9 @@
     white-space: nowrap;
     margin: 0 0 0 16px;
     padding: 0 28px;
-    height: 64px;
-    line-height: 64px;
-    font-size: 26px;
+    height: 88px;
+    line-height: 88px;
+    @include font-size-scaled(26);
     color: $primary-color;
     background: $bg-primary;
     border: 1px solid $border-color;
@@ -69,7 +69,7 @@
   &__count {
     display: block;
     margin: 0 24px 12px;
-    font-size: 25px;
+    @include font-size-scaled(25);
     color: $text-secondary;
   }
 
@@ -90,7 +90,7 @@
 
   &__no {
     display: block;
-    font-size: 36px;
+    @include font-size-scaled(36);
     font-weight: 700;
     color: $text-primary;
     // 订单号是最强的定位线索：不折行（折了会被读成两个号）
@@ -100,7 +100,7 @@
   &__line {
     display: block;
     margin-top: 10px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
     line-height: 1.5;
   }
@@ -124,7 +124,7 @@
 
   &__notice-text {
     display: block;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
     line-height: 1.6;
   }
@@ -133,9 +133,9 @@
     display: inline-block;
     margin-top: 20px;
     padding: 0 32px;
-    height: 64px;
-    line-height: 64px;
-    font-size: 26px;
+    height: 88px;
+    line-height: 88px;
+    @include font-size-scaled(26);
     color: $bg-primary;
     background: $primary-color;
     border-radius: $radius-full;
@@ -144,7 +144,7 @@
   &__truncated {
     display: block;
     margin: 0 24px 20px;
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: $warning-color;
   }
 
@@ -160,7 +160,7 @@
 
   &__gate-text {
     display: block;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
     line-height: 1.6;
   }
@@ -169,7 +169,7 @@
     margin-top: 24px;
     height: 88px;
     line-height: 88px;
-    font-size: 30px;
+    @include font-size-scaled(30);
     color: $bg-primary;
     background: $primary-color;
     border-radius: $radius-full;
@@ -184,9 +184,9 @@
     flex: 0 0 auto;
     margin-top: 18px;
     padding: 0 28px;
-    height: 64px;
-    line-height: 64px;
-    font-size: 26px;
+    height: 88px;
+    line-height: 88px;
+    @include font-size-scaled(26);
     color: $primary-color;
     background: $bg-primary;
     border: 1px solid $border-color;
@@ -204,7 +204,7 @@
 
   &__label-title {
     display: block;
-    font-size: 32px;
+    @include font-size-scaled(32);
     font-weight: 700;
     color: $text-primary;
   }
@@ -219,7 +219,7 @@
   &__label-row {
     display: flex;
     margin-top: 8px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     line-height: 1.5;
   }
 
@@ -246,7 +246,7 @@
 
   &__curtains-title {
     display: block;
-    font-size: 28px;
+    @include font-size-scaled(28);
     font-weight: 700;
     color: $text-primary;
   }
@@ -260,7 +260,7 @@
 
   &__curtain-title {
     display: block;
-    font-size: 26px;
+    @include font-size-scaled(26);
     font-weight: 700;
     color: $text-primary;
   }
@@ -268,7 +268,7 @@
   &__curtain-line {
     display: block;
     margin-top: 6px;
-    font-size: 25px;
+    @include font-size-scaled(25);
     color: $text-secondary;
     line-height: 1.5;
   }
@@ -276,12 +276,13 @@
   &__label-hint {
     display: block;
     margin-top: 16px;
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: $text-secondary;
   }
 
   &__label-actions {
     display: flex;
+    flex-wrap: wrap;
     margin-top: 20px;
     align-items: center;
   }
@@ -294,9 +295,9 @@
     width: auto;
     flex: 0 0 auto;
     padding: 0 28px;
-    height: 72px;
-    line-height: 72px;
-    font-size: 26px;
+    height: 88px;
+    line-height: 88px;
+    @include font-size-scaled(26);
     color: $bg-primary;
     background: $primary-color;
     border-radius: $radius-full;
@@ -306,19 +307,35 @@
     width: auto;
     flex: 0 0 auto;
     padding: 0 28px;
-    height: 72px;
-    line-height: 72px;
-    font-size: 26px;
+    height: 88px;
+    line-height: 88px;
+    @include font-size-scaled(26);
     color: $primary-color;
     background: $bg-secondary;
     border: 1px solid $border-color;
     border-radius: $radius-full;
   }
 
+  &__label-complete {
+    width: auto;
+    flex: 0 0 auto;
+    padding: 0 28px;
+    height: 88px;
+    line-height: 88px;
+    @include font-size-scaled(26);
+    color: $bg-primary;
+    background: $success-color;
+    border-radius: $radius-full;
+  }
+
+  &__label-actions .shipment-orders__label-complete {
+    margin-left: 16px;
+  }
+
   &__label-notice {
     display: block;
     margin-top: 16px;
-    font-size: 25px;
+    @include font-size-scaled(25);
     color: $text-secondary;
     line-height: 1.5;
   }

@@ -37,6 +37,7 @@ import { Button, Text, View } from '@tarojs/components'
 import { fetchCuttingHeight } from '../../../services/workerCutService'
 import { fetchCurrentWorker } from '../../../services/workerService'
 import { clearWorkerSession, hasWorkerSession } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 import {
   CUT_CALC_WORKER_LOGIN_REQUIRED,
   REPORT_PAGE_ROUTE,
@@ -65,6 +66,8 @@ import {
 import { WorkerReadScanEntry } from '../../../components/WorkerReadEntry'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
 import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 
 /** 页面标题（与 `/w/` 机台屏同一句话：2026-10-10 用户裁定「屏上/入口一律叫『裁高计算』」）。 */
@@ -77,6 +80,8 @@ export const CUT_CALC_READ_FAILED_HINT = '读取裁高失败，请重试'
 export type CutCalcPhase = 'unauthorized' | 'scan' | 'loading' | 'error' | 'ready'
 
 export default function WorkerCutCalcPage() {
+  const fontScale = useFontScale()
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [worker, setWorker] = useState<ReadFaceWorker | null>(null)
   const [phase, setPhase] = useState<CutCalcPhase>('unauthorized')
@@ -154,7 +159,7 @@ export default function WorkerCutCalcPage() {
   const hits = cutHitRows(position)
 
   return (
-    <View className='worker-cut-calc'>
+    <View className={`worker-cut-calc ${fontScaleClass(fontScale)}`}>
       <View className='worker-cut-calc__header'>
         <WorkerBackLink />
         <Text className='worker-cut-calc__title'>{CUT_CALC_TITLE}</Text>
@@ -225,7 +230,7 @@ export default function WorkerCutCalcPage() {
               {positions.map((item, index) => (
                 <Button
                   key={String(item.order_item_id ?? index)}
-                  className='worker-cut-calc__tab'
+                  className={`worker-cut-calc__tab${index === positionIndex ? ' is-on' : ''}`}
                   data-testid={`worker-cut-calc-tab-${index}`}
                   onClick={() => setPositionIndex(index)}
                 >
@@ -286,6 +291,20 @@ export default function WorkerCutCalcPage() {
             }}
           >
             去报工
+          </Button>
+          <Button
+            className='worker-cut-calc__action'
+            data-testid='worker-cut-calc-rescan'
+            onClick={() => {
+              setPhase('scan')
+              setData(null)
+              setPositionIndex(0)
+              setToken('')
+              setManual('')
+              setMessage('')
+            }}
+          >
+            再扫一个
           </Button>
         </View>
       ) : null}

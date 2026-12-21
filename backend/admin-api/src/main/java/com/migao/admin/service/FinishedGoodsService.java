@@ -3,7 +3,6 @@ package com.migao.admin.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.migao.admin.dto.FinishedGoodsView;
 import com.migao.admin.entity.FinishedGoodsStock;
-import com.migao.admin.entity.InboundOrder;
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.OrderItem;
 import com.migao.admin.entity.OutboundOrder;
@@ -31,28 +30,18 @@ import java.util.Objects;
  *
  * <h3>时点（与工人实际动作对齐）</h3>
  * <ul>
- *   <li><b>扫码报「打包」工序</b>（issue #7845，2026-10-26 用户裁定）⇒ 成品入库：这张水洗唛
- *       （套 × 部位）建成品入库单（{@code source=packing}，立即过账、分配仓位）；
- *       报工页据此显示「质检结果 + 入库单号 + 仓位 + 打印入库标签」；</li>
- *   <li><b>打包</b>（{@code packed}）⇒ 成品入库：自动建成品入库单 + 分配仓位号
- *       （扫码已入过的部位跳过、只补剩余，见 {@link #receiveOnPackByTokens}）；</li>
- *   <li><b>发货</b>（{@code shipped}）⇒ 成品出库：自动建成品出库单（{@code source=ship}，立即过账）
+ *   <li><b>扫码报「打包」工序</b>（issue #7845 / #10348）⇒ 成品入库：这张水洗唛（套 × 部位）建成品入库单
+ *       （{@code source=packing}，立即过账、分配仓位）；报工页据此显示「质检结果 + 入库单号 + 仓位 + 打印入库标签」；</li>
+ *   <li><b>发货</b>（{@code shipped}）⇒ 成品出库：只把**已在库**的成品行出库（{@code source=ship}，立即过账）
  *       + 在库行置 shipped（释放仓位）；</li>
  *   <li><b>撤销打包</b>（{@code packed → producing}）⇒ 冲销：入库单作废 + 在库行置 unpacked（释放仓位）。</li>
  * </ul>
  *
- * <p>🔴 <b>入库时点为什么从「订单打包动作」扩到「扫码报打包工序」（沿革 + 取舍）</b>：
- * 改前（#7750）只挂在 {@code OrderShipmentService#pack}，理由是「扫码在本仓的语义是领活」
- * —— 但 #7845 用户改判「只有打包工序绑定了成品帘入库…扫码后除了自动报工，还需要生成成品入库单」
- * （车间里打包这道活干完，这一件就已经装袋、贴唛、可上架了）。两个时点现在**并存且幂等**：
- * 谁先到谁入库，后到的一侧跳过已在库的那一件（不会一件两仓）。一步发货
- * （{@code producing → shipped}，跳过打包）仍由 {@link #issueOnShip} 先补一次入库再出库。</p>
+ * <p>🔴 <b>没有整单打包入库</b>（issue #10348）：成品入库**只**来自打包工序报工（按当前扫到的套/件入库），
+ * 打包状态流转不把整单所有部位一次性入库，发货时也不补入库。</p>
  *
  * <h3>幂等</h3>
- * <p>四个入口都以**订单状态迁移 / 在库行存在**为前置（pack / ship / unpack 的 CAS，以及
- * 「这张唛已在库 ⇒ 直接返回既有单据」）⇒ 同一件成品不会重复入库/重复出库。
- * {@link #receiveOnPack} 另外再按 token 判一次「哪些已在库」，让「扫码先入 + 订单后打包」的
- * 重入场景**补剩余**而非重复（不会建第二张同件入库单）。</p>
+ * <p>入口以「这张唛已在库 ⇒ 直接返回既有单据」为前置 ⇒ 同一件成品不会重复入库/重复出库。</p>
  */
 @Slf4j
 @Service
@@ -71,8 +60,13 @@ public class FinishedGoodsService {
     /** 业务时钟（issue #3802）：标签「下单日期」的 +08 口径唯一来源（不写时区字面量）。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.migao.admin.time.BusinessClock businessClock = new com.migao.admin.time.BusinessClock();
-    /** 本页「出库标签」的短链前缀（与 `/s/{短码}` 公开入口同一份口径） */
-    private static final String SHORT_LINK_PREFIX = "/s/";
+    /**
+     * 短链基址（issue #10270）：入库标签底部二维码指向**工人端 H5 出库页面**
+     * {@code {base}/b/report/shipment.html?order=<订单id>}（不是水洗唛报工短链）。
+     * 与 {@code ProductionService.shortLinkBaseUrl} 取自同一条既有配置（缺省生产域名）。
+     */
+    @org.springframework.beans.factory.annotation.Value("${migao.worker.short-link-base-url:}")
+    private String shortLinkBaseUrl = "";
     private final OrderItemMapper orderItemMapper;
     /** 加工单快照（issue #8673）：加工组合 / 特殊选项与水洗唛读同一份固化真相 */
     private final ProcessingOrderMapper processingOrderMapper;
@@ -93,48 +87,6 @@ public class FinishedGoodsService {
     /** 读 `processing_info` 里安装信息用（issue #7856）；同样走字段注入，原因见 {@link #qualityCheckService}。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
-
-    // ============================================================ 打包入库
-
-    /**
-     * 打包 ⇒ 成品入库（分配仓位号）。
-     *
-     * @return 本单当前在库的成品行（含 {@code binCode}）；订单没有明细行 ⇒ 空列表（不造假单）
-     */
-    @Transactional(rollbackFor = Exception.class)
-    public List<FinishedGoodsStock> receiveOnPack(Order order, Long tenantId, String operator) {
-        List<FinishedGoodsStock> existing = stockMapper.selectInStockByOrder(tenantId, order.getId());
-        // 🔴 V197（issue #7762）：有部位码 ⇒ 按「套 × 部位」逐行入库（5 套 × 布帘 = 5 行；issue #8103 起
-        // 同一订单固定同一个仓位，不再一行一个仓位）；
-        // 没有码（布料单 / 未印码的历史单）⇒ 退回 V196 的订单行粒度（不造空行）。
-        // 🔴 issue #7845：**先判有没有部位码，再判"是否已有在库行"** —— 打包工人扫码报工已经按件入过库的
-        // 那些 token 必须跳过、**剩余部位照常补入**；改前「只要有一行在库就整单返回」会让其余部位永远不入库。
-        List<com.migao.admin.entity.ProcessingSetPartToken> tokens =
-                tokenMapper.selectByOrderId(tenantId, order.getId());
-        if (!tokens.isEmpty()) {
-            return receiveOnPackByTokens(order, tenantId, operator, tokens);
-        }
-        if (!existing.isEmpty()) {
-            log.info("[成品入库] 本单已有在库成品行（无部位码），跳过重复入库: tenant={}, orderNo={}, bins={}",
-                    tenantId, order.getOrderNo(), binsOf(existing));
-            return existing;
-        }
-        List<OrderItem> items = orderItemMapper.selectList(new LambdaQueryWrapper<OrderItem>()
-                .eq(OrderItem::getTenantId, tenantId)
-                .eq(OrderItem::getOrderId, order.getId())
-                .orderByAsc(OrderItem::getId));
-        if (items.isEmpty()) {
-            log.warn("[成品入库] 订单没有成品行，跳过成品入库: tenant={}, orderNo={}", tenantId, order.getOrderNo());
-            return List.of();
-        }
-        Warehouse warehouse = warehouseService.ensureFinishedWarehouse(tenantId);
-        InboundOrder doc = toOrder(inboundOrderService.receiveFinishedGoods(tenantId, order, items,
-                warehouse.getId(), warehouse.getName(), operator));
-        List<FinishedGoodsStock> rows = stockMapper.selectInStockByOrder(tenantId, order.getId());
-        log.info("[成品入库] 打包入库完成: tenant={}, orderNo={}, inboundNo={}, bins={}",
-                tenantId, order.getOrderNo(), doc == null ? null : doc.getInboundNo(), binsOf(rows));
-        return rows;
-    }
 
     // ============================================================ 发货出库
 
@@ -226,66 +178,7 @@ public class FinishedGoodsService {
         return assignments;
     }
 
-    /**
-     * 打包入库（套 × 部位粒度，V197 / issue #7762）。
-     *
-     * <p>每张水洗唛（部位码）一行：一个套的布帘 / 纱帘各有自己的仓位与标签 —— 工人扫哪张码就出哪一件。
-     * 订单行仍是「成本/计价」载体，这里只把**可搬运的一件成品**当作仓位载体。</p>
-     */
-    private List<FinishedGoodsStock> receiveOnPackByTokens(Order order, Long tenantId, String operator,
-                                                           List<com.migao.admin.entity.ProcessingSetPartToken> tokens) {
-        Map<String, OrderItem> itemById = new LinkedHashMap<>();
-        for (OrderItem item : orderItemMapper.selectList(new LambdaQueryWrapper<OrderItem>()
-                .eq(OrderItem::getTenantId, tenantId)
-                .eq(OrderItem::getOrderId, order.getId()))) {
-            itemById.put(item.getId(), item);
-        }
-        // 🔴 issue #7845：扫码报工**已按件入过库**的那些 token 跳过（只补剩余部位），否则订单打包动作
-        // 会因为「已有在库行」而整单跳过 ⇒ 其余部位永远不入库（一单只进一件，库存与标签都对不上）。
-        java.util.Set<String> inStock = new java.util.HashSet<>();
-        for (FinishedGoodsStock row : stockMapper.selectInStockByOrder(tenantId, order.getId())) {
-            if (row.getSetId() != null && row.getOrderItemId() != null) {
-                inStock.add(row.getSetId() + "|" + row.getOrderItemId());
-            }
-        }
-        List<com.migao.admin.entity.InboundOrderItem> lines = new ArrayList<>();
-        int skipped = 0;
-        int already = 0;
-        for (com.migao.admin.entity.ProcessingSetPartToken token : tokens) {
-            if (inStock.contains(token.getSetId() + "|" + token.getOrderItemId())) {
-                already++;
-                continue;
-            }
-            OrderItem item = itemById.get(token.getOrderItemId());
-            if (item == null) {
-                skipped++;
-                continue;
-            }
-            lines.add(inboundLineOf(order, token, item));
-        }
-        if (lines.isEmpty()) {
-            if (already > 0) {
-                // 全部已在库（扫码先入）⇒ 不建第二张单，如实返回既有在库行
-                List<FinishedGoodsStock> rows = stockMapper.selectInStockByOrder(tenantId, order.getId());
-                log.info("[成品入库] 部位码全部已在库（扫码先入），跳过重复入库: tenant={}, orderNo={}, already={}, bins={}",
-                        tenantId, order.getOrderNo(), already, binsOf(rows));
-                return rows;
-            }
-            // 码全是陈旧引用（订单行已删）⇒ 不造假单，退回订单行粒度
-            log.warn("[成品入库] 部位码全部挂不到订单行，退回订单行粒度: tenant={}, orderNo={}, skipped={}",
-                    tenantId, order.getOrderNo(), skipped);
-            return receiveOnPackByItems(order, tenantId, operator);
-        }
-        Warehouse warehouse = warehouseService.ensureFinishedWarehouse(tenantId);
-        inboundOrderService.receiveFinishedGoodsLines(tenantId, order, lines,
-                warehouse.getId(), warehouse.getName(), operator);
-        List<FinishedGoodsStock> rows = stockMapper.selectInStockByOrder(tenantId, order.getId());
-        log.info("[成品入库] 打包入库（套×部位）完成: tenant={}, orderNo={}, tokens={}, already={}, skipped={}, bins={}",
-                tenantId, order.getOrderNo(), lines.size(), already, skipped, binsOf(rows));
-        return rows;
-    }
-
-    /** 一条「套 × 部位」入库明细（**唯一**构造点：订单打包入库与扫码报工入库共用一份字段口径）。 */
+    /** 一条「套 × 部位」入库明细（**唯一**构造点：打包工序报工入库用这一份字段口径）。 */
     private com.migao.admin.entity.InboundOrderItem inboundLineOf(Order order,
                                                                   com.migao.admin.entity.ProcessingSetPartToken token,
                                                                   OrderItem item) {
@@ -304,21 +197,6 @@ public class FinishedGoodsService {
                 .unit(FinishedGoodsStock.UNIT_SET)
                 .remark("打包（套×部位）")
                 .build();
-    }
-
-    /** V196 的订单行粒度入库（无部位码的兜底形态）。 */
-    private List<FinishedGoodsStock> receiveOnPackByItems(Order order, Long tenantId, String operator) {
-        List<OrderItem> items = orderItemMapper.selectList(new LambdaQueryWrapper<OrderItem>()
-                .eq(OrderItem::getTenantId, tenantId)
-                .eq(OrderItem::getOrderId, order.getId())
-                .orderByAsc(OrderItem::getId));
-        if (items.isEmpty()) {
-            return List.of();
-        }
-        Warehouse warehouse = warehouseService.ensureFinishedWarehouse(tenantId);
-        inboundOrderService.receiveFinishedGoods(tenantId, order, items,
-                warehouse.getId(), warehouse.getName(), operator);
-        return stockMapper.selectInStockByOrder(tenantId, order.getId());
     }
 
     // ============================================================ 扫码报工 ⇒ 成品入库（issue #7845）
@@ -342,8 +220,7 @@ public class FinishedGoodsService {
      * 打包工序**报工即入库**（issue #7845）：这一件（套 × 部位）进成品仓、分配仓位、生成成品入库单。
      *
      * <p>幂等：这张唛已有在库行 ⇒ 直接返回它（{@code already=true}），**不建第二张单**、不重复占仓位。
-     * 与订单打包动作（{@link #receiveOnPack}）共用同一条明细构造（{@link #inboundLineOf}）与同一张表/号段；
-     * 订单打包时由 {@code receiveOnPackByTokens} 跳过已入的 token 只补剩余。</p>
+     * 这是成品入库的**唯一入口**（issue #10348：不再有整单打包入库）；只入库当前扫到的这一件。</p>
      *
      * @param order 业务订单（报工侧已解析好，避免这里再查一次）
      * @param key   扫到的码（token / 短码 / 整条印刷 URL 均可）
@@ -395,6 +272,27 @@ public class FinishedGoodsService {
         }
         FinishedGoodsStock stock = stockMapper.selectInStockByWashLabel(tenantId, token.getToken());
         return stock == null ? null : inboundView(tenantId, token, stock, true);
+    }
+
+    /**
+     * 是否「打包工序工人」（issue #10139）—— 成品入库卡 / 打印入库标签的可见性判据。
+     *
+     * <p>两个来源任一成立：工人档案绑定的工序里有打包（逻辑名含 {@code PACK_OPERATION_KEYWORD}），
+     * 或者他在本加工单有打包报工记录（与 {@link #washLabelView} 的出库授权同一判据）。
+     * 两者都不成立 ⇒ 非打包工人（下料 / 裁剪 / 熨烫…），不给他看成品入库与打印入库标签。</p>
+     */
+    public boolean isPackWorker(Long tenantId, String processingOrderId, String workerId,
+                                List<String> workerOperations) {
+        if (workerOperations != null) {
+            for (String name : workerOperations) {
+                if (isPackOperation(name)) {
+                    return true;
+                }
+            }
+        }
+        return StringUtils.hasText(workerId)
+                && StringUtils.hasText(processingOrderId)
+                && workLogMapper.countPackerLogs(tenantId, processingOrderId, workerId) > 0;
     }
 
     /**
@@ -551,7 +449,8 @@ public class FinishedGoodsService {
                 ? null : setMapper.selectById(token.getSetId());
         int setTotal = set == null ? 0 : setMapper.selectCount(new LambdaQueryWrapper<com.migao.admin.entity.ProcessingOrderSet>()
                 .eq(com.migao.admin.entity.ProcessingOrderSet::getProcessingOrderId, set.getProcessingOrderId())
-                .eq(com.migao.admin.entity.ProcessingOrderSet::getDeleted, 0)).intValue();
+                .eq(com.migao.admin.entity.ProcessingOrderSet::getDeleted, 0)
+                .isNull(com.migao.admin.entity.ProcessingOrderSet::getVoidedAt)).intValue();
 
         addRow(rows, "订单编号", order == null
                 ? (stock == null ? null : stock.getOrderNo()) : order.getOrderNo());
@@ -587,10 +486,31 @@ public class FinishedGoodsService {
 
         label.put("rows", rows);
         label.put("short_code", token.getShortCode());
-        label.put("qr_value", token.getShortCode() == null
-                ? token.getToken() : SHORT_LINK_PREFIX + token.getShortCode());
+        label.put("qr_value", outboundQrValueOf(order, stock));
         label.put("bin_code", stock == null ? null : stock.getBinCode());
         return label;
+    }
+
+    /**
+     * 标签二维码内容（issue #10270）= 出库页面（待出库单按该订单自动展开：
+     * 订单详情 / 所有成品帘完成情况 / 仓库仓位）。**不是**水洗唛报工短链（用户 2026-12-20 明确）。
+     * 订单缺失 ⇒ {@code null}（不编造可扫的假码）。
+     */
+    private String outboundQrValueOf(Order order, FinishedGoodsStock stock) {
+        String orderId = order != null && StringUtils.hasText(order.getId())
+                ? order.getId() : (stock == null ? null : stock.getOrderId());
+        if (!StringUtils.hasText(orderId)) {
+            return null;
+        }
+        String base = shortLinkBaseUrl == null ? "" : shortLinkBaseUrl.trim();
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        if (base.isEmpty()) {
+            return null;
+        }
+        return base + "/b/report/shipment.html?order="
+                + java.net.URLEncoder.encode(orderId, java.nio.charset.StandardCharsets.UTF_8);
     }
 
     /** 开数行业词（与 frontend/admin-web/src/lib/craft-display.ts::openCount 同口径；纸面只做展示）。 */
@@ -722,19 +642,5 @@ public class FinishedGoodsService {
         return view;
     }
 
-    /**
-     * 入库单响应 → 实体（只为拿单号/仓位做日志；响应与实体同名字段，取需要的两项即可）。
-     *
-     * <p>这里不引入第二套 DTO 映射：调用方只需要 {@code inboundNo} 落日志。</p>
-     */
-    private static InboundOrder toOrder(com.migao.admin.dto.InboundOrderResponse response) {
-        if (response == null) {
-            return null;
-        }
-        return InboundOrder.builder()
-                .id(response.getId())
-                .inboundNo(response.getInboundNo())
-                .status(response.getStatus())
-                .build();
-    }
+
 }

@@ -1,4 +1,4 @@
-// case_ids: ST-001, ST-003
+// case_ids: ST-001, ST-003, UI-135
 package com.migao.admin.controller;
 
 import com.migao.admin.config.TenantContext;
@@ -72,6 +72,9 @@ class SettingsControllerTest {
 
     @Mock
     private com.migao.admin.mapper.TenantPaymentQrcodeMapper paymentQrcodeMapper;
+
+    @Mock
+    private com.migao.admin.service.PaymentQrcodeImageService paymentQrcodeImageService;
 
     @InjectMocks
     private SettingsController settingsController;
@@ -695,7 +698,7 @@ class SettingsControllerTest {
         @Test
         @DisplayName("读 = order:list（销售可打印带码报价单）；写 = system:manage（仅管理员可改，issue #7225）")
         void permissions_readForSales_writeForAdminOnly() throws Exception {
-            var read = SettingsController.class.getMethod("getPaymentQrcodes");
+            var read = SettingsController.class.getMethod("getPaymentQrcodes", boolean.class);
             var write = SettingsController.class.getMethod("upsertPaymentQrcode", String.class, Map.class);
             assertThat(read.getAnnotation(com.migao.admin.security.RequirePermission.class).value())
                     .as("销售持 order:list 而不是 system:manage ⇒ 读码必须是 order:list")
@@ -717,7 +720,41 @@ class SettingsControllerTest {
             mockMvc.perform(get("/api/admin/settings/payment-qrcodes"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success").value(true))
-                    .andExpect(jsonPath("$.data.wechat.payeeName").value("亿家纺织"));
+                    .andExpect(jsonPath("$.data.wechat.payeeName").value("亿家纺织"))
+                    .andExpect(jsonPath("$.data.wechat.imageDataUrl").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("GET 收款二维码带回 imageDataUrl（issue #10169：纸面截图不依赖 OSS CORS）")
+        void getIncludesInlineImageDataUrl() throws Exception {
+            var q = com.migao.admin.entity.TenantPaymentQrcode.builder()
+                    .id("qr-1").tenantId(1L).paymentType("wechat")
+                    .imageUrl("https://bucket.oss-cn-hangzhou.aliyuncs.com/qr.png")
+                    .payeeName("亿家纺织").status("active").deleted(0)
+                    .build();
+            when(paymentQrcodeMapper.selectList(any())).thenReturn(List.of(q));
+            when(paymentQrcodeImageService.dataUrl(q.getImageUrl())).thenReturn("data:image/png;base64,AAA");
+
+            mockMvc.perform(get("/api/admin/settings/payment-qrcodes").param("inlineImages", "true"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.wechat.imageDataUrl").value("data:image/png;base64,AAA"));
+        }
+
+        @Test
+        @DisplayName("内联失败 ⇒ 不写 imageDataUrl，仍返回原 imageUrl / payeeName（不因取图失败少数据）")
+        void getKeepsOriginalWhenInlineUnavailable() throws Exception {
+            var q = com.migao.admin.entity.TenantPaymentQrcode.builder()
+                    .id("qr-1").tenantId(1L).paymentType("wechat")
+                    .imageUrl("https://img/wechat.png").payeeName("亿家纺织").status("active").deleted(0)
+                    .build();
+            when(paymentQrcodeMapper.selectList(any())).thenReturn(List.of(q));
+            when(paymentQrcodeImageService.dataUrl(q.getImageUrl())).thenReturn(null);
+
+            mockMvc.perform(get("/api/admin/settings/payment-qrcodes").param("inlineImages", "true"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.wechat.imageUrl").value("https://img/wechat.png"))
+                    .andExpect(jsonPath("$.data.wechat.payeeName").value("亿家纺织"))
+                    .andExpect(jsonPath("$.data.wechat.imageDataUrl").doesNotExist());
         }
 
         @Test

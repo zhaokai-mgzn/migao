@@ -30,7 +30,7 @@ public interface QualityCheckMapper extends BaseMapper<QualityCheck> {
      */
     @Select("<script>"
             + "SELECT DISTINCT ON (order_item_id) * FROM quality_inspections "
-            + "WHERE deleted = 0 AND order_item_id IN "
+            + "WHERE deleted = 0 AND voided_at IS NULL AND order_item_id IN "
             + "<foreach item='id' collection='orderItemIds' open='(' separator=',' close=')'>#{id}</foreach> "
             + "ORDER BY order_item_id, inspected_at DESC, created_at DESC"
             + "</script>")

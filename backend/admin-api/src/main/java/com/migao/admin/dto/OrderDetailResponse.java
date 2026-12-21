@@ -80,6 +80,12 @@ public class OrderDetailResponse {
      */
     private String logisticsCompany;
 
+    /** 收款方式（V254，issue #10357）；NULL = 未采集（不猜）。 */
+    private String paymentMethod;
+
+    /** 银行转账（哪家银行）/ 其他（自定义说明）的备注（V254，issue #10357）；其余方式为 NULL。 */
+    private String paymentMethodRemark;
+
     /**
      * **安装小区**（issue #7856）：这批帘子最终装进的那一户人家所在的小区（可带楼栋/单元/门牌）。
      *
@@ -138,6 +144,15 @@ public class OrderDetailResponse {
      * 关闭/取消原因
      */
     private String closeReason;
+
+    /** 订单作废时刻（V250，issue #10182）；null = 未作废。作废数据仅展示。 */
+    private OffsetDateTime voidedAt;
+
+    /** 订单作废人（users.id）。 */
+    private String voidedBy;
+
+    /** 订单作废原因。 */
+    private String voidReason;
 
     /**
      * 订单级**加急标记**（V120，issue #5177）。恒有值（列 `NOT NULL DEFAULT FALSE`）

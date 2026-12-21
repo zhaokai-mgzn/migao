@@ -5033,7 +5033,7 @@ cases:
 
   - id: WH-005
     legacy_id: ""
-    title: "成品帘入/出库闭环：打包 ⇒ 成品入库（分仓位）+ 发货 ⇒ 成品出库 + 撤销打包冲销（issue #7750）"
+    title: "成品帘入/出库闭环：打包工序报工 ⇒ 成品入库（分仓位）+ 发货 ⇒ 成品出库 + 撤销打包冲销（issue #7750 / #10348）"
     domains:
       - misc
       - backend
@@ -5042,20 +5042,21 @@ cases:
     truths_ref: []
     user_inputs:
       - "用户（2026-10-25，逐字）：「要对成品帘进行入库出库」「对成品帘打包扫码时要自动给当前的成品进行成品仓区域分配仓位号」。"
+      - "用户（2026-12-21）：「我们不应该有整单打包的入库」"
     expectations: []
     data_checks:
-      - "**判据 1（打包 = 入库）**：打包动作给每个成品订单行分配一个成品仓仓位号，并自动生成一张 `source=packing`、`biz_category=finished` 的**已过账**成品入库单。判据 = `FinishedGoodsServiceTest#packReceivesFinishedGoodsWithBins` + `InboundStockDocumentTest#finishedPostAllocatesBinsOnly`。"
-      - "**判据 2（🔴 幂等）**：已有在库行 ⇒ 不重复入库（不建第二张单）；订单没有成品行 ⇒ 不造假单。判据 = `#packIsIdempotent` + `#packWithoutItemsCreatesNothing`。"
-      - "**判据 3（发货 = 出库）**：发货 ⇒ 生成 `source=ship` 的已过账成品出库单 + 在库行置 `shipped`（释放仓位）；**没有在库行（一步发货）⇒ 不造空出库单**。判据 = `#shipIssuesFinishedGoods` + `#shipWithoutStockCreatesNoDoc`。"
-      - "**判据 4（撤销打包 = 冲销）**：入库单作废 + 在库行置 `unpacked`；同一张入库单只冲一次（两行同一单 ⇒ 一次调用）。判据 = `#unpackReversesInboundOnce` + `#unpackWithoutStockIsNoop`。"
-      - "**判据 5（并发显式失败）**：出库时在库行已被并发改掉 ⇒ 409 + 整笔回滚（不静默成功）。判据 = `#shipConcurrentChangeConflicts`。"
+      - "**判据 1（打包工序报工 = 入库）**：打包工序报工扫码 ⇒ 只把当前扫到的这一件（套 × 部位）建成品入库单（`source=packing`、`biz_category=finished`、立即过账、分配仓位）。判据 = `FinishedGoodsServiceTest#scanReportReceivesOnePiece`。**没有整单打包入库**（issue #10348）：`OrderShipmentService#pack` 不再生成成品入库。判据 = `OrderShipmentServiceTest#packDoesNotReceiveFinishedGoods`。"
+      - "**判据 2（🔴 幂等）**：同一张唛已在库 ⇒ 不重复入库（不建第二张单），返回既有入库单与仓位。判据 = `FinishedGoodsServiceTest#scanReportIsIdempotent`。"
+      - "**判据 3（发货 = 出库）**：发货只把**已在库**的成品行出库（`source=ship`、已过账、在库行置 shipped 释放仓位）；没有在库行（一步发货）⇒ 不造空出库单；发货时**不补整单入库**。判据 = `FinishedGoodsServiceTest#shipIssuesFinishedGoods` + `#shipWithoutStockCreatesNoDoc` + `OrderShipmentServiceTest#shipDoesNotReceiveWholeOrderInbound`。"
+      - "**判据 4（撤销打包 = 冲销）**：入库单作废 + 在库行置 unpacked；同一张入库单只冲一次（两行同一单 ⇒ 一次调用）。判据 = `FinishedGoodsServiceTest#unpackReversesInboundOnce` + `#unpackWithoutStockIsNoop`。"
+      - "**判据 5（并发显式失败）**：出库时在库行已被并发改掉 ⇒ 409 + 整笔回滚（不静默成功）。判据 = `FinishedGoodsServiceTest#shipConcurrentChangeConflicts`。"
       - "**判据 6（工人端可见）**：发货读面带 `finished_bins`（仓位号），工人端拍照发货汇总必须上屏。判据 = `frontend/bmini-app/tests/worker-shipment-page.test.tsx`「成品仓位（V196）」。"
-      - "**判据 7（🔴 商家发货路同样出库）**：商家/生产发货路（`OrderShipmentService#recordMerchantShipment`，由 `OrderService#shipWithLogistics` 调）也必须先补入库再出库 —— 否则「工人打包 → 商家后台发货」的订单会永久留在成品仓「在库」，而货已经发走了。判据 = `MerchantShipmentAtomicityTest#happyPathCommitsTheTransaction`（`verify(receiveOnPack|issueOnShip)`）。"
-      - "**判据 8（商家面可见）**：出库单页「成品库存」页签显示仓位号 / 品名 / 订单号（打包自动分配的成品仓仓位）。判据 = `frontend/admin-web/tests/unit/pages/outbound-orders.test.tsx`「成品库存页签」。"
-      - "**边界（照实登记）**：① 入库时点 = **订单打包动作**（`packed`），**不是**扫码报「打包」工序 —— 报工在本仓的语义是领活（#4967），那一刻货还没打包好；② 一个成品订单行 = 一个在库行（不按套拆，与「一个 SKU 行 = 一个批次」同源）；③ 成品无成本口径（`unit_cost`/`amount` 留 NULL，不伪造 0）。"
+      - "**判据 7（🔴 商家发货路同样只出库）**：商家/生产发货路（`OrderShipmentService#recordMerchantShipment`，由 `OrderService#shipWithLogistics` 调）只把已在库成品出库，**不再先补整单入库**（issue #10348）。判据 = `MerchantShipmentAtomicityTest#happyPathCommitsTheTransaction`（`verify(issueOnShip)` + `verifyNoMoreInteractions(finishedGoodsService)`）。"
+      - "**判据 8（商家面可见）**：出库单页「成品库存」页签显示仓位号 / 品名 / 订单号（打包工序报工自动分配的成品仓仓位）。判据 = `frontend/admin-web/tests/unit/pages/outbound-orders.test.tsx`「成品库存页签」。"
+      - "**边界（照实登记）**：① 入库时点 = **打包工序报工**（不是订单打包动作，也不是发货；issue #10348 移除整单打包入库）；② 一个成品订单行 = 一个在库行（按套 × 部位由打包报工写入）；③ 成品无成本口径（`unit_cost`/`amount` 留 NULL，不伪造 0）。"
     precondition: "本用例是 [backend-contract]：前置 = `finished_goods_stock` / `warehouse_locations`（V196）+ `inbound_orders.biz_category=finished` + 打包/发货/撤销三个状态迁移。零网络、零 LLM。"
     skip_reason: "[backend-contract] 成品入出库编排由 Java 单测 + bmini 页面单测验证，非 LLM 行为"
-    merge_log: "2026-10-25 新增（issue #7750）。落码 = `FinishedGoodsStock`/`FinishedGoodsStockMapper`（原子占位 / markShipped / markUnpacked）+ `FinishedGoodsService`（三个时点）+ `InboundOrderService.receiveFinishedGoods` / `post` 的 finished 分支 / `cancelFinishedPosting` + `OrderShipmentService` 的 pack/ship/unpack 挂钩 + `FinishedGoodsController` + bmini 仓位上屏。"
+    merge_log: "2026-10-25 新增（issue #7750）。落码 = `FinishedGoodsStock`/`FinishedGoodsStockMapper`（原子占位 / markShipped / markUnpacked）+ `FinishedGoodsService`（三个时点）+ `InboundOrderService.receiveFinishedGoods` / `post` 的 finished 分支 / `cancelFinishedPosting` + `OrderShipmentService` 的 pack/ship/unpack 挂钩 + `FinishedGoodsController` + bmini 仓位上屏。 ｜ 2026-12-21（issue #10348）：用户口径「我们不应该有整单打包的入库」⇒ 移除 `FinishedGoodsService.receiveOnPack` 及其 pack / 工人 ship / 商家 ship 调用；成品入库只来自打包工序报工；`InboundOrderService.receiveFinishedGoods` 整单入口一并移除。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/FinishedGoodsServiceTest.java"
@@ -6005,6 +6006,96 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/service/WarehouseLocationAllocationRealDbTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/InboundStockDocumentTest.java"
         - "frontend/admin-web/tests/unit/components/WarehouseLocationWaterLevelBatch.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: WH-012
+    legacy_id: ""
+    title: "待出库/发货判定按订单商品行（每行一套），不按套×部位 token；打包报工只入当前件（issue #10275 / #10300）"
+    domains:
+      - misc
+      - backend
+    tier: normal
+    tags: [backend-contract, inventory, finished-goods, shipment, scan-report, red-proof]
+    truths_ref: []
+    user_inputs:
+      - "用户（2026-12-20）：「完成打包工序后，在待出库单仍然看不到，这个之前改过的，还是不符合预期」"
+      - "用户（2026-12-20）：「不能固定死判定套 × 部位，而是要根据订单内实际的套数来判定」「同一套中所有未在库部位一次性入库 这个规则是不对的」「订单中根本没有展示部位信息，只有帘种的概念」"
+    expectations: []
+    data_checks:
+      - "**判据 1（按订单商品行判定）**：订单活跃商品行全部有在库成品行 ⇒ 就绪；少一行 ⇒ 不可出库。不读 processing_set_part_tokens / set_id，不看套×部位。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/FinishedGoodsReadinessServiceTest.java 的 `allOrderItemsInStockIsReady` / `partialOrderItemsInStockIsNotReady` / `orderItemGranularityIsReadyOnlyWhenAllItemsInStock`。红证：把全匹配改成任意一件在库即通过 ⇒ partial 用例红。"
+      - "**判据 2（撤销整套批量入库）**：打包工序报工只入库当前扫到的那一件；不再按 scope 自动带入同套其它 token（wholeSet 分支与 scope 回执均已移除）。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanCompleteServiceTest.java 的 `packReportAttachesFinishedInbound`（只调用单件入库）。"
+      - "**判据 3（守卫三态）**：有商品行且全部在库 true / 有商品行但未全部在库 false / 无商品行 null（走既有守卫）。执行点 = FinishedGoodsReadinessServiceTest#finishedCurtainReadyIsTriState。"
+    precondition: "本用例是 [backend-contract]：前置 = 订单商品行 + 成品在库行 + 工人扫码报工写入口（/api/worker/production/scan/complete）。零网络、零 LLM。"
+    skip_reason: "[backend-contract] 订单商品行判定与打包报工单件入库由 Java 单测验证，非 LLM 行为，不进 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10275）：完成打包工序后待出库单看不到 —— 修复初版按套级打包整套入库（wholeSet）；2026-12-20 用户口径修正（issue #10300）：订单只有商品行/帘种，没有部位维度，不能按套×部位 token 固定死判定 ⇒ 撤销整套批量入库，改为按订单活跃商品行（每行一套）全部在库判定。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/FinishedGoodsReadinessServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanCompleteServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/shipment/WorkerShipmentReadyServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: WH-013
+    legacy_id: ""
+    title: "成品入库标签二维码 → 出库页：订单套数商品摘要 + 未完成套可见（issue #10270）"
+    domains:
+      - misc
+      - backend
+      - frontend
+    tier: normal
+    tags: [backend-contract, worker-h5, shipment, finished-goods, qr, red-proof]
+    truths_ref: []
+    user_inputs:
+      - "用户（2026-12-20）：「扫描入库二维码后展示的出库单信息，可以把订单内套数的商品摘要信息展示出来，这样一目了然知道是哪套没有完成」"
+    expectations: []
+    data_checks:
+      - "**判据 1（二维码 → 出库页）**：成品入库标签 `label.qr_value` 指向 `/b/report/shipment.html?order=<订单 id>`；扫码后出库页按 `order` 读该单，不在待出库列表的单走 `/api/worker/shipment/orders/{id}/outbound-view`，不因未齐而看不到。执行点 = `frontend/bmini-app/report-h5/tests/worker-h5-shipment-ready.test.mjs` 的 `入库标签二维码 → 出库页面`。"
+      - "**判据 2（按套商品摘要）**：`outbound-view` 的 `order_sets` 列出订单全部套（含未完成套）；每套含 `set_no/set_index/products/all_in_stock`，商品含 `product_name/curtain_type/in_stock/inbound_no/bin_code`；未入库套也由订单商品行补齐。执行点 = `backend/admin-api/src/test/java/com/migao/admin/shipment/WorkerShipmentReadyServiceTest.java` 的 `outboundViewListsOrderSetsWithProductSummary`。"
+      - "**判据 3（页面显示）**：出库详情按套渲染「套数商品摘要」——已完成套显示 `已入库` 与入库标签号/仓位号，未完成套显示 `未完成`；无 `order_sets` 时回落到原成品帘详情。执行点 = `worker-h5-shipment-ready.test.mjs` 的 `出库详情：订单套数商品摘要按套列出帘种 + 品名，未入库套也能看见`。"
+    precondition: "本用例是 [backend-contract]：前置 = 成品入库标签 `label.qr_value` + `GET /api/worker/shipment/orders/{id}/outbound-view` + 工人端 H5 出库页。零网络、零 LLM。"
+    skip_reason: "[backend-contract] 二维码跳转 / 套数摘要由 Java 单测 + H5 纯函数单测验证，非 LLM 行为"
+    merge_log: "2026-12-20 新增（issue #10270）：出库页增加订单套数商品摘要（帘种 + 品名 + 已入库/未完成），未完成套也列出，便于一眼看出哪套未完成。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/shipment/WorkerShipmentReadyServiceTest.java"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-shipment-ready.test.mjs"
+      ci:
+        - pr-check.yml
+        - worker-h5-tests.yml
+      verifies: []
+
+  - id: WH-014
+    legacy_id: ""
+    title: "打包完成即该套完工 + 移除整单打包入库（issue #10348）"
+    domains:
+      - misc
+      - backend
+    tier: normal
+    tags: [backend-contract, production, shipment, finished-goods, red-proof]
+    truths_ref: []
+    user_inputs:
+      - "用户（2026-12-21）：「我们不应该有整单打包的入库」"
+      - "用户（2026-12-21）：「只要打包完成就表示该套数已完工了，因为打包就是最后一道工序」"
+      - "用户（2026-12-21）：「订单里面不会有配布边行的概念，如果需要布边行，那就是订单内的另一套窗帘，不需要有这样衍生关系」"
+    expectations: []
+    data_checks:
+      - "**判据 1（套完工 = 打包工序报满）**：套详情 / 套列表 / 扫码进度 / 订单级套完成度里的 `completed` 与 `completed_sets` 以该套打包工序（`FinishedGoodsService.isPackOperation`）是否报满为准；打包报满后其它工序未报满也 `completed=true`，打包未满或没有打包工序则 `false`（不把空集说成完工）。执行点 = `ProcessingSetReadServiceTest#completedWhenPackingDoneEvenIfOtherOperationsPending` / `#packingPendingIsNotCompleted` / `#noPackingOperationIsNotCompleted`。红证：把 `isCompleted` 改回「全部活跃工序实例报满」⇒ 第一条红。"
+      - "**判据 2（无整单打包入库）**：`OrderShipmentService#pack` 不再调用成品入库；工人 `ship` 与商家 `recordMerchantShipment` 只对已在库成品行调用 `issueOnShip`，不再补整单入库。执行点 = `OrderShipmentServiceTest#packDoesNotReceiveFinishedGoods` / `#shipDoesNotReceiveWholeOrderInbound` + `MerchantShipmentAtomicityTest#happyPathCommitsTheTransaction`（`verifyNoMoreInteractions(finishedGoodsService)`）。"
+      - "**判据 3（打包报工入库只入当前件）**：打包工序报工仍只入库当前扫到的那一件（套 × 部位），不整单、不整套批量。执行点 = `ProductionScanCompleteServiceTest#packReportAttachesFinishedInbound` + `FinishedGoodsServiceTest#scanReportReceivesOnePiece`。"
+      - "**判据 4（出库判定）**：订单全部活跃商品行都有在库成品行才可出库（WH-012）；在移除整单入库后，等价于 10 套全部打包完成 ⇒ 待出库可见 / 发货放行，少一套 ⇒ 不可见 / 拦截。"
+    precondition: "本用例是 [backend-contract]：前置 = 打包工序报工入库 + 套件只读面 + 工人/商家发货写面。零网络、零 LLM。"
+    skip_reason: "[backend-contract] 套完工口径与整单入库移除由 Java 单测验证，非 LLM 行为，不进 agent-eval 冒烟"
+    merge_log: "2026-12-21 新增（issue #10348）：用户口径「不应该有整单打包的入库」「只要打包完成就表示该套数已完工了，因为打包就是最后一道工序」⇒ 移除 `FinishedGoodsService.receiveOnPack` 及 pack / 工人 ship / 商家 ship 的整单入库调用；`ProcessingSetReadService.isCompleted` 改为按套内打包工序报满判定（无打包工序 ⇒ 未完工）。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProcessingSetReadServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/shipment/OrderShipmentServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/shipment/MerchantShipmentAtomicityTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/FinishedGoodsServiceTest.java"
       ci:
         - pr-check.yml
       verifies: []

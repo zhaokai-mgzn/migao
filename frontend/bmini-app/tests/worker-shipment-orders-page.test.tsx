@@ -14,11 +14,11 @@
  * | ② | **空态 = 可行动文案**（说清「怎么才会有单」），且有稳定 testID | 把空态文案换成空串 / 只写「暂无」⇒ 红 |
  * | ③ | 🔴 **读不到 ≠ 空态**：读面失败渲染「失败 + 重试」，**不得**出现空态；点「重试」会再读一次 | 把失败也渲染成空态 ⇒ 红 |
  * | ④ | **截断不静默**：`scan.truncated=true` ⇒ 出「还有更多单未列出」 | 忽略 `truncated` ⇒ 红 |
- * | ⑤ | 🔴 **401 单独一态**：无工人会话 / 会话失效 ⇒ 引导「去登录工人身份」（跳 `WORKER_TAB_LOGIN_ROUTE`），而不是空态 / 失败态 | 把 401 当空态 ⇒ 红；不引导登录 ⇒ 红 |
+ * | ⑤ | 🔴 **401 单独一态**：无工人会话 / 会话失效 ⇒ 引导「去登录工人身份」（跳 `WORKER_LOGIN_ROUTE`），而不是空态 / 失败态 | 把 401 当空态 ⇒ 红；不引导登录 ⇒ 红 |
  * | ⑥ | **内部值不上屏**：物流方式只显示 `logistics_type_label`（`express` / `logistics` 这类内部值一个都不许出现）；缺值印 `—` | 改印 `logistics_type` ⇒ 红 |
  */
 import React from 'react'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 jest.mock('@tarojs/taro', () => {
   // 真内存 storage：工人会话的**清除**必须能被读到（空实现会让「清了」与「没清」长得一样）
@@ -27,6 +27,7 @@ jest.mock('@tarojs/taro', () => {
     __esModule: true,
     default: {
       showToast: jest.fn(),
+      showModal: jest.fn(),
       navigateTo: jest.fn(),
       redirectTo: jest.fn(),
       getStorageSync: jest.fn((key: string) => (key in store ? store[key] : '')),
@@ -47,6 +48,7 @@ jest.mock('@tarojs/taro', () => {
 
 jest.mock('../src/services/workerShipmentOrdersService', () => ({
   listReadyShipmentOrders: jest.fn(),
+  completeOutboundOrder: jest.fn(),
 }))
 
 jest.mock('../src/services/workerService', () => ({
@@ -69,17 +71,18 @@ jest.mock('../src/utils/inbound/printCapability', () => ({
   printFailureHint: jest.fn((reason: string) => `打印失败：${reason}`),
 }))
 
-import Taro from '@tarojs/taro'
+import Taro, { useDidShow } from '@tarojs/taro'
 import WorkerShipmentOrdersPage, { EMPTY_HINT } from '../src/pages/worker/shipment-orders/index'
 import { buildShipLabelRows } from '../src/utils/labels/shipLabel'
-import { listReadyShipmentOrders } from '../src/services/workerShipmentOrdersService'
+import { completeOutboundOrder, listReadyShipmentOrders } from '../src/services/workerShipmentOrdersService'
 import { fetchCurrentWorker } from '../src/services/workerService'
 import { printRowsLabel } from '../src/utils/inbound/labelPrint'
 import { createPrintTransport } from '../src/utils/inbound/terminalTransport'
 import { probePrintCapability } from '../src/utils/inbound/printCapability'
-import { WORKER_TAB_LOGIN_ROUTE } from '../src/utils/inbound/gaps'
+import { WORKER_LOGIN_ROUTE } from '../src/utils/inbound/gaps'
 import { clearWorkerSession, getWorkerSessionId, setWorkerSessionId } from '../src/utils/workerSession'
 
+const mockComplete = completeOutboundOrder as jest.Mock
 const mockList = listReadyShipmentOrders as jest.Mock
 const mockFetch = fetchCurrentWorker as jest.Mock
 const mockPrintRows = printRowsLabel as jest.Mock
@@ -142,6 +145,8 @@ describe('WorkerShipmentOrdersPage 待出库单列表（issue #7806 P1a）', () 
     setWorkerSessionId(WORKER.session_id)
     mockFetch.mockResolvedValue({ success: true, data: WORKER })
     mockList.mockResolvedValue(okPage([READY_ROW]))
+    mockComplete.mockResolvedValue({ success: true, data: { status: 'shipped' } })
+    ;(Taro.showModal as jest.Mock).mockResolvedValue({ confirm: true, cancel: false })
     mockCreateTransport.mockResolvedValue({
       id: 'fake-rows',
       label: '测试打印机',
@@ -271,7 +276,7 @@ describe('WorkerShipmentOrdersPage 待出库单列表（issue #7806 P1a）', () 
     expect(mockList).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByTestId('shipment-orders-login'))
-    expect(Taro.navigateTo).toHaveBeenCalledWith({ url: WORKER_TAB_LOGIN_ROUTE })
+    expect(Taro.navigateTo).toHaveBeenCalledWith({ url: WORKER_LOGIN_ROUTE })
   })
 
   it('⑤ 读面回 401（会话失效）⇒ 清本机工人身份 + 引导登录，而不是空态 / 失败态', async () => {
@@ -284,7 +289,7 @@ describe('WorkerShipmentOrdersPage 待出库单列表（issue #7806 P1a）', () 
     expect(getWorkerSessionId()).toBeNull()
 
     fireEvent.click(screen.getByTestId('shipment-orders-login'))
-    expect(Taro.navigateTo).toHaveBeenCalledWith({ url: WORKER_TAB_LOGIN_ROUTE })
+    expect(Taro.navigateTo).toHaveBeenCalledWith({ url: WORKER_LOGIN_ROUTE })
   })
 
   it('页头：显示当前工人（取自服务端）+ 点「刷新」会再读一次', async () => {
@@ -296,6 +301,41 @@ describe('WorkerShipmentOrdersPage 待出库单列表（issue #7806 P1a）', () 
 
     fireEvent.click(screen.getByTestId('shipment-orders-refresh'))
     await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2))
+  })
+
+  it('从子页返回自动重读列表（useDidShow，issue #10317）', async () => {
+    let onShow: (() => void) | null = null
+    ;(useDidShow as jest.Mock).mockImplementation((cb: () => void) => { onShow = cb })
+    mockList.mockResolvedValueOnce(okPage([READY_ROW])).mockResolvedValueOnce(okPage([HALF_ROW]))
+    renderPage()
+    await screen.findByTestId('shipment-orders-list')
+    await act(async () => { onShow?.() })
+    await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2))
+    expect(await screen.findByTestId('shipment-orders-row-0')).toBeTruthy()
+  })
+
+  it('⑦b 预览紧贴选中行（issue #10311）：点第一行插在 row-0 与 row-1 之间，点第二行移到 row-1 之后', async () => {
+    mockList.mockResolvedValue(okPage([READY_ROW, HALF_ROW]))
+    renderPage()
+    await screen.findByTestId('shipment-orders-list')
+    const list = screen.getByTestId('shipment-orders-list')
+
+    fireEvent.click(screen.getByTestId('shipment-orders-label-0'))
+    await screen.findByTestId('shipment-orders-label-preview')
+    let html = list.innerHTML
+    const i0 = html.indexOf('shipment-orders-row-0')
+    const ip = html.indexOf('shipment-orders-label-preview')
+    const i1 = html.indexOf('shipment-orders-row-1')
+    expect(i0).toBeGreaterThanOrEqual(0)
+    expect(ip).toBeGreaterThan(i0)
+    expect(ip).toBeLessThan(i1)
+
+    fireEvent.click(screen.getByTestId('shipment-orders-label-1'))
+    await waitFor(() => {
+      html = list.innerHTML
+      expect(html.indexOf('shipment-orders-label-preview')).toBeGreaterThan(html.indexOf('shipment-orders-row-1'))
+    })
+    expect((html.match(/shipment-orders-label-preview/g) || []).length).toBe(1)
   })
 
   it('⑦ 成品出库单：预览 = /w/ 同一份行清单（含随货标识），打印走 printRowsLabel（50×70）', async () => {
@@ -342,6 +382,92 @@ describe('WorkerShipmentOrdersPage 待出库单列表（issue #7806 P1a）', () 
     await waitFor(() =>
       expect(screen.getByTestId('shipment-orders-label-notice').textContent).toContain('已送出打印'),
     )
+  })
+
+  it('⑪ 出库完成按钮：点击调用整单出库端点 → 收起预览并重读列表（该单消失）', async () => {
+    mockList.mockResolvedValueOnce(okPage([READY_ROW])).mockResolvedValueOnce(okPage([]))
+    renderPage()
+    await screen.findByTestId('shipment-orders-list')
+    fireEvent.click(screen.getByTestId('shipment-orders-label-0'))
+    await screen.findByTestId('shipment-orders-label-preview')
+
+    const button = screen.getByTestId('shipment-orders-label-complete')
+    expect(button.textContent).toContain('出库完成')
+    fireEvent.click(button)
+
+    await waitFor(() => expect(mockComplete).toHaveBeenCalledWith('o-1', expect.any(String)))
+    expect(Taro.showModal).toHaveBeenCalledWith(expect.objectContaining({
+      title: '确认出库完成',
+      content: expect.stringContaining('0901-000084'),
+    }))
+    await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2))
+    await screen.findByTestId('shipment-orders-empty')
+    expect(screen.queryByTestId('shipment-orders-label-preview')).toBeNull()
+  })
+
+  it('⑪ 出库完成失败：留在预览并显示服务端原因（不冒充成功）', async () => {
+    mockComplete.mockResolvedValueOnce({ success: false, message: '成品还没全部入库', statusCode: 422 })
+    renderPage()
+    await screen.findByTestId('shipment-orders-list')
+    fireEvent.click(screen.getByTestId('shipment-orders-label-0'))
+    await screen.findByTestId('shipment-orders-label-preview')
+
+    fireEvent.click(screen.getByTestId('shipment-orders-label-complete'))
+    await waitFor(() =>
+      expect(screen.getByTestId('shipment-orders-label-notice').textContent).toContain('成品还没全部入库'),
+    )
+    expect(screen.getByTestId('shipment-orders-label-preview')).toBeTruthy()
+    expect(mockList).toHaveBeenCalledTimes(1)
+  })
+
+  it('⑪-a 出库完成确认框点取消 ⇒ 零请求、预览仍在', async () => {
+    ;(Taro.showModal as jest.Mock).mockResolvedValueOnce({ confirm: false, cancel: true })
+    renderPage()
+    await screen.findByTestId('shipment-orders-list')
+    fireEvent.click(screen.getByTestId('shipment-orders-label-0'))
+    await screen.findByTestId('shipment-orders-label-preview')
+
+    fireEvent.click(screen.getByTestId('shipment-orders-label-complete'))
+    await waitFor(() => expect(Taro.showModal).toHaveBeenCalled())
+    expect(mockComplete).not.toHaveBeenCalled()
+    expect(screen.getByTestId('shipment-orders-label-preview')).toBeTruthy()
+  })
+
+  it('⑪-b 出库完成失败后重试 ⇒ 同一单复用同一个幂等键（服务端回放，不重复出库）', async () => {
+    mockComplete.mockResolvedValueOnce({ success: false, message: '出库失败，请重试' })
+    mockComplete.mockResolvedValueOnce({ success: true, data: { status: 'shipped' } })
+    mockList.mockResolvedValueOnce(okPage([READY_ROW])).mockResolvedValueOnce(okPage([]))
+    renderPage()
+    await screen.findByTestId('shipment-orders-list')
+    fireEvent.click(screen.getByTestId('shipment-orders-label-0'))
+    await screen.findByTestId('shipment-orders-label-preview')
+
+    fireEvent.click(screen.getByTestId('shipment-orders-label-complete'))
+    await waitFor(() => expect(mockComplete).toHaveBeenCalledTimes(1))
+    expect(screen.getByTestId('shipment-orders-label-preview')).toBeTruthy()
+    expect((Taro.showModal as jest.Mock).mock.calls.length).toBeGreaterThanOrEqual(1)
+
+    fireEvent.click(screen.getByTestId('shipment-orders-label-complete'))
+    await waitFor(() => expect(mockComplete).toHaveBeenCalledTimes(2))
+    const firstKey = mockComplete.mock.calls[0][1]
+    const secondKey = mockComplete.mock.calls[1][1]
+    expect(firstKey).toBeTruthy()
+    expect(secondKey).toBe(firstKey)
+  })
+
+  it('⑪-c 出库完成确认框失联 ⇒ 明确说没提交、零请求（不静默）', async () => {
+    ;(Taro.showModal as jest.Mock).mockRejectedValueOnce(new Error('modal unavailable'))
+    renderPage()
+    await screen.findByTestId('shipment-orders-list')
+    fireEvent.click(screen.getByTestId('shipment-orders-label-0'))
+    await screen.findByTestId('shipment-orders-label-preview')
+
+    fireEvent.click(screen.getByTestId('shipment-orders-label-complete'))
+    await waitFor(() =>
+      expect(screen.getByTestId('shipment-orders-label-notice').textContent).toContain('确认框没能弹出来'),
+    )
+    expect(mockComplete).not.toHaveBeenCalled()
+    expect(screen.getByTestId('shipment-orders-label-preview')).toBeTruthy()
   })
 
   it('⑧ 成品出库单下单日期按 Asia/Shanghai 取日（16:30Z ⇒ 次日，不按 UTC 切）', async () => {
@@ -436,8 +562,8 @@ describe('WorkerShipmentOrdersPage 待出库单列表（issue #7806 P1a）', () 
     expect(second).toContain('第 2 套 · 纱帘')
     expect(second).toContain('入库标签号：—')
     expect(second).toContain('仓位号：B-02-01')
-    // 列表仍是订单粒度：不把明细拆成列表行
-    expect(screen.getByTestId('shipment-orders-list').textContent).not.toContain('RK-20261218-0001')
+    // 列表行仍是订单粒度：明细只在选中行下方的预览里（issue #10311）
+    expect(screen.getByTestId('shipment-orders-row-0').textContent).not.toContain('RK-20261218-0001')
   })
 
   it('⑬ 打印纸面仍不出现成品帘明细（入库标签号 / 仓位号 / 套号）', () => {

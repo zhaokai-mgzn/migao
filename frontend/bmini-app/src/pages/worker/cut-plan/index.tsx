@@ -42,6 +42,7 @@ import { Button, Text, View } from '@tarojs/components'
 import { scanResolve, type ScanSelection } from '../../../services/productionService'
 import { fetchCurrentWorker } from '../../../services/workerService'
 import { clearWorkerSession, hasWorkerSession } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 import {
   CUT_PLAN_WORKER_LOGIN_REQUIRED,
   REPORT_PAGE_ROUTE,
@@ -72,6 +73,8 @@ import { WorkerReadLegacyPicker, WorkerReadScanEntry } from '../../../components
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
 import { WorkerScanBar } from '../../../components/WorkerScanBar'
 import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 
 /** 页面标题（与商家端「精裁清单」同一件事，工人这里说的是同一句话）。 */
@@ -81,6 +84,8 @@ export const CUT_PLAN_TITLE = '精裁清单'
 export const CUT_PLAN_READ_FAILED_HINT = '读取精裁清单失败，请重试'
 
 export default function WorkerCutPlanPage() {
+  const fontScale = useFontScale()
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [state, setState] = useState<ReadFaceState>(() => readFaceInitial(null))
   const [manual, setManual] = useState('')
@@ -146,7 +151,7 @@ export default function WorkerCutPlanPage() {
   const unauthorized = state.mode === 'unauthorized'
 
   return (
-    <View className='worker-cut-plan'>
+    <View className={`worker-cut-plan ${fontScaleClass(fontScale)}`}>
       <View className='worker-cut-plan__header'>
         <WorkerBackLink />
         <Text className='worker-cut-plan__title'>{CUT_PLAN_TITLE}</Text>
@@ -208,6 +213,7 @@ export default function WorkerCutPlanPage() {
           prefix='worker-cut-plan'
           state={state}
           onPickSet={(setId, setNo) => setState((prev) => readPickSet(prev, setId, setNo))}
+          onResetSet={() => setState((prev) => ({ ...prev, selection: { setId: null, orderItemId: null } }))}
           onPickPosition={(orderItemId, positionName) => {
             const next = readPickPosition(state, orderItemId, positionName)
             setState(next)
@@ -267,6 +273,18 @@ export default function WorkerCutPlanPage() {
             }}
           >
             去报工
+          </Button>
+          <Button
+            className='worker-cut-plan__action'
+            data-testid='worker-cut-plan-rescan'
+            onClick={() => {
+              setState(readFaceInitial(state.worker))
+              setManual('')
+              setToken('')
+              setMessage('')
+            }}
+          >
+            再扫一个
           </Button>
         </View>
       ) : null}

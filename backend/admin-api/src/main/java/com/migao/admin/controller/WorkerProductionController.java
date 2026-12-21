@@ -289,8 +289,9 @@ public class WorkerProductionController {
     public ApiResponse<Map<String, Object>> cuttingHeight(
             @RequestParam(name = "token") String token,
             @RequestHeader(value = WorkerSessionService.SESSION_HEADER, required = false) String sessionId) {
-        requireWorker(sessionId);
-        return ApiResponse.success(workerCuttingHeightService.read(token, TenantContext.getTenantId()));
+        WorkerIdentity identity = requireWorker(sessionId);
+        return ApiResponse.success(workerCuttingHeightService.read(token, TenantContext.getTenantId(),
+                boundOperationsOf(identity), identity.workerId()));
     }
 
     /**

@@ -9,11 +9,17 @@ import RequestApprovalModal from '@/components/approvals/RequestApprovalModal'
 import { approvalRequiredFromMessage, refundDraft, type ApprovalDraft } from '@/lib/approval-request'
 import { cn } from '@/lib/utils'
 import { orderApi } from '@/lib/api'
-import { OrderTable, CloseOrderModal, RemarkModal, RefundOrderModal } from '@/components/orders'
+import { OrderTable, CloseOrderModal, VoidOrderModal, RemarkModal, RefundOrderModal } from '@/components/orders'
+import OrderColumnSettings, { useOrderColumnPrefs } from '@/components/orders/OrderColumnSettings'
+import { visibleOrderColumnKeys } from '@/components/orders/order-columns'
 import { Button, Modal, PageHeader, SearchPanel, SELECT_CONTROL, TableSkeleton } from '@/components/ui'
 import type { SearchFieldSpec } from '@/components/ui'
 import ListLoadError from '@/components/common/ListLoadError'
+import PaymentMethodField from '@/components/orders/PaymentMethodField'
+import { paymentMethodNeedsRemark, type OrderPaymentMethodFields } from '@/lib/payment-method'
+import { useOrderPaymentMethodOptions } from '@/lib/use-payment-method-options'
 import { usePermission } from '@/lib/permission'
+import { useAuthStore } from '@/store/auth'
 import type { OrderBrief, OrderStatus, OrderStatusTab } from '@/types'
 import { FrontendToBackendStatus, OrderStatusTabs, ORDER_CATEGORIES, OrderStatusLabels, toBackendStatusParam } from '@/types'
 
@@ -123,6 +129,8 @@ export default function OrdersPage() {
   // ⇒ 无码时若把按钮渲染出来，用户点进去、填完表单才吃 403（"白点一下"）。
   const { has: hasPermission } = usePermission()
   const canWrite = hasPermission('order:create')
+  // 列顺序 / 显隐（issue #10303）：本机偏好，页面级持有 —— 表格与加载骨架共用同一份可见列数。
+  const { prefs: columnPrefs, setPrefs: setColumnPrefs } = useOrderColumnPrefs()
 
   // 从 URL 读取初始参数（#387: Dashboard 卡片跳转）
   const urlCategory = searchParams.get('category')
@@ -197,6 +205,9 @@ export default function OrdersPage() {
 
   // 弹窗
   const [closeModalOpen, setCloseModalOpen] = useState(false)
+  // 订单作废（issue #10182）：仅管理员（服务端能力位 voidOrder）可见/可用
+  const canVoidOrder = useAuthStore((s) => s.user?.capabilities?.voidOrder) === true
+  const [voidModalOpen, setVoidModalOpen] = useState(false)
   const [remarkModalOpen, setRemarkModalOpen] = useState(false)
   const [refundModalOpen, setRefundModalOpen] = useState(false)
   // issue #10027：退款被审批闸门拦下时就地发起申请（ref = 订单号，与后端同码）
@@ -211,6 +222,9 @@ export default function OrdersPage() {
    */
   const [confirmAction, setConfirmAction] = useState<{ kind: 'payment' | 'receive'; order: OrderBrief } | null>(null)
   const [confirming, setConfirming] = useState(false)
+  const [confirmPaymentMethod, setConfirmPaymentMethod] = useState('')
+  const [confirmPaymentMethodRemark, setConfirmPaymentMethodRemark] = useState('')
+  const paymentMethodHistory = useOrderPaymentMethodOptions()
 
   const loadOrders = useCallback(async (pageOverride?: number) => {
     const pageNum = pageOverride ?? current
@@ -350,6 +364,11 @@ export default function OrdersPage() {
     setCloseModalOpen(true)
   }
 
+  const handleOpenVoid = (order: OrderBrief) => {
+    setSelectedOrder(order)
+    setVoidModalOpen(true)
+  }
+
   const handleOpenRefund = (order: OrderBrief) => {
     setSelectedOrder(order)
     setRefundModalOpen(true)
@@ -382,6 +401,9 @@ export default function OrdersPage() {
   }
 
   const handleConfirmPayment = (order: OrderBrief) => {
+    const payment = order as OrderBrief & OrderPaymentMethodFields
+    setConfirmPaymentMethod(payment.paymentMethod ?? '')
+    setConfirmPaymentMethodRemark(payment.paymentMethodRemark ?? '')
     setConfirmAction({ kind: 'payment', order })
   }
 
@@ -397,7 +419,12 @@ export default function OrdersPage() {
     const toastId = toast.loading('操作中…')
     try {
       if (kind === 'payment') {
-        await orderApi.confirmPayment(order.id)
+        await orderApi.confirmPayment(order.id, {
+          paymentMethod: confirmPaymentMethod,
+          paymentMethodRemark: paymentMethodNeedsRemark(confirmPaymentMethod)
+            ? confirmPaymentMethodRemark.trim()
+            : '',
+        })
         toast.success('付款已确认', { id: toastId })
       } else {
         await orderApi.updateOrderStatus(order.id, { status: 'completed' })
@@ -425,6 +452,23 @@ export default function OrdersPage() {
     } catch (e) {
       console.error(e)
       toastRequestError(e, '关闭订单失败')
+    } finally {
+      setActionLoading(false)
+    }
+  }
+
+  const handleConfirmVoid = async (reason: string) => {
+    if (!selectedOrder) return
+    setActionLoading(true)
+    try {
+      await orderApi.voidOrder(selectedOrder.id, { reason })
+      toast.success('订单已作废')
+      setVoidModalOpen(false)
+      setSelectedOrder(null)
+      loadOrders()
+    } catch (e) {
+      console.error(e)
+      toastRequestError(e, '作废订单失败')
     } finally {
       setActionLoading(false)
     }
@@ -576,10 +620,11 @@ export default function OrdersPage() {
 
 
   return (
-    <div className="p-6 space-y-4">
-      {/* 标题 */}
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
+      {/* 标题（issue #10225：订单列表纳入整屏高度链，框架一屏、数据区内部滚动） */}
       <PageHeader
         title="销售订单"
+        className="shrink-0"
         actions={
           canWrite && (
             <div className="flex gap-2">
@@ -619,13 +664,14 @@ export default function OrdersPage() {
         loading={loading}
         collapsible
         summary={summarizeSearch(search)}
+        className="shrink-0"
       />
 
       {/* 表格 + Tab */}
-      <div className="bg-white rounded-lg border border-neutral-200 shadow-card">
+      <div className="flex min-h-0 flex-1 flex-col bg-white rounded-lg border border-neutral-200 shadow-card">
         {loadError && (
           // 失败态 ≠ 空态（issue #6703 / #6691）：说清「不是今天没有订单，是没读到」+ 真重发出口
-          <div className="p-4 pb-0">
+          <div className="shrink-0 p-4 pb-0">
             <ListLoadError
               testId="orders-load-error"
               message="订单加载失败 —— 没读到数据，下面的条数与列表都不可信。请检查网络后重试。"
@@ -635,7 +681,7 @@ export default function OrdersPage() {
           </div>
         )}
         {/* Tab 栏 */}
-        <div className="flex items-center gap-6 px-5 pt-3 border-b border-neutral-200 overflow-x-auto">
+        <div className="flex shrink-0 items-center gap-6 px-5 pt-3 border-b border-neutral-200 overflow-x-auto">
           {OrderStatusTabs.map((tab) => {
             const active = activeTab === tab.key
             return (
@@ -655,25 +701,33 @@ export default function OrdersPage() {
               </button>
             )
           })}
+          {/* 显示列（issue #10303）：放在 Tab 栏右缘，不额外占一行高度；窄屏时随 Tab 栏横向滚动。 */}
+          <div className="sticky right-0 ml-auto shrink-0 bg-white pl-2">
+            <OrderColumnSettings prefs={columnPrefs} onChange={setColumnPrefs} />
+          </div>
         </div>
 
         {/* 表格 */}
         {/* issue #8048：加载态 = **通用表格骨架**（#8036 已验收口径：页面级三元），与 `OrderTable`
-            的 15 列对齐；不再让表格组件内部印裸「加载中…」+ 空白表体。只改加载分支 ——
-            取数 / 分页 / 筛选 / 组件 props 一字未动。
+            的可见列数对齐（issue #10303：隐藏列后骨架不许多出占位格）；不再让表格组件内部印
+            裸「加载中…」+ 空白表体。只改加载分支 —— 取数 / 分页 / 筛选 / 组件 props 一字未动。
             🔴 **只在首次加载**（`orders.length === 0`）出骨架：行内发货 / 确认收款等动作会触发刷新，
             刷新时已有读数 ⇒ 表格照旧在场（不换骨架、行按钮不被摘掉）。否则 #8027 的焦点归位
             会因目标节点被卸载而丢焦点（CI 实测红：orders-inline-ship ⑥）。
             同 `quality-inspections` 的 `recordsLoading && pagedRecords.length === 0` 口径。 */}
         {loading && orders.length === 0 ? (
-          <TableSkeleton rows={pageSize} columns={14} />
+          <div className="min-h-0 flex-1 overflow-auto">
+            <TableSkeleton rows={pageSize} columns={visibleOrderColumnKeys(columnPrefs).length} />
+          </div>
         ) : (
         <OrderTable
           orders={orders}
           loading={loading}
+          columnPrefs={columnPrefs}
           onView={handleView}
           onRemark={handleOpenRemark}
           onClose={handleOpenClose}
+          onVoid={canVoidOrder ? handleOpenVoid : undefined}
           /* issue #8013：列表即队列 —— 主行动「发货」**就地展开**录入区（不跳页）；
              兜底路径（既有整页发货表单）是操作列平铺的「去发货页」（2026-11-07 起不再收在菜单里）。 */
           shippingOrderId={shippingOrderId}
@@ -698,7 +752,7 @@ export default function OrdersPage() {
         )}
 
         {/* 分页 */}
-        <div className="flex items-center justify-end gap-2 px-5 py-4 border-t border-neutral-100">
+        <div data-testid="orders-pagination" className="flex shrink-0 items-center justify-end gap-2 px-5 py-4 border-t border-neutral-100">
           <span className="text-sm text-neutral-500 mr-2">共 {loadError ? '—' : total} 条</span>
           <button
             type="button"
@@ -741,6 +795,17 @@ export default function OrdersPage() {
       </div>
 
       {/* 弹窗 */}
+      <VoidOrderModal
+        open={voidModalOpen}
+        onClose={() => {
+          if (!actionLoading) {
+            setVoidModalOpen(false)
+            setSelectedOrder(null)
+          }
+        }}
+        onConfirm={handleConfirmVoid}
+        loading={actionLoading}
+      />
       <CloseOrderModal
         open={closeModalOpen}
         onClose={() => {
@@ -812,6 +877,18 @@ export default function OrdersPage() {
         <p className="mt-2 text-sm text-neutral-500">
           该动作会写入订单状态、不可撤销，请确认后再提交。
         </p>
+        {confirmAction?.kind === 'payment' && (
+          <div className="mt-3">
+            <PaymentMethodField
+              idPrefix="confirm-payment"
+              paymentMethod={confirmPaymentMethod}
+              onPaymentMethodChange={setConfirmPaymentMethod}
+              paymentMethodRemark={confirmPaymentMethodRemark}
+              onPaymentMethodRemarkChange={setConfirmPaymentMethodRemark}
+              historyOptions={paymentMethodHistory}
+            />
+          </div>
+        )}
       </Modal>
     </div>
   )

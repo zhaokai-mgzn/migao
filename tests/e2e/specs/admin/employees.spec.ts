@@ -101,6 +101,8 @@ test.describe('员工管理页面', () => {
 
     await page.goto('/employees')
     await page.waitForLoadState('load')
+    // issue #10227：员工筛选默认收起；既有功能用例先展开筛选入口。
+    await page.getByTestId('search-panel-toggle').click()
   })
 
   test('页面标题正确显示', async () => {
@@ -208,8 +210,9 @@ test.describe('员工管理页面', () => {
   test('重置按钮清空搜索条件', async () => {
     const searchInput = page.locator('input[placeholder*="搜索"]')
     await searchInput.fill('测试')
-    await expect(page.getByRole('button', { name: /重置/ })).toBeVisible({ timeout: 5000 });
-    await page.getByRole('button', { name: /重置/ }).click()
+    // issue #10227：筛选展开后行内「重置密码」也会匹配 /重置/，这里限定筛选区的「重置」。
+    await expect(page.getByRole('button', { name: '重置', exact: true })).toBeVisible({ timeout: 5000 });
+    await page.getByRole('button', { name: '重置', exact: true }).click()
     await expect(searchInput).toHaveValue('')
   })
   test('创建员工 - 岗位下拉选岗位自动带默认权限，payload 提交岗位名与权限（#2969）', async ({ page: p }) => {

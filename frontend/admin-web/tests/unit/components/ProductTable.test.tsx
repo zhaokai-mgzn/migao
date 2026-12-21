@@ -1,4 +1,4 @@
-// case_ids: PR-001, PR-002, PR-010, UI-055
+// case_ids: PR-001, PR-002, PR-010, UI-055, UI-165
 // 追加（issue #6669 追加任务 3）：「销售额」列小数位唯一口径。
 /**
  * ProductTable 组件测试
@@ -428,5 +428,18 @@ describe('ProductTable (#646 — 移除 in_warehouse)', () => {
       )
       expect(stockCell).toBeTruthy()
     })
+  })
+})
+
+describe('ProductTable 一屏数据区（issue #10225）', () => {
+  it('Table 成为内部滚动容器，表头吸顶', () => {
+    const { container } = render(<ProductTable {...defaultProps} />)
+    const scroller = container.querySelector('[data-testid="products-table-scroll"]') as HTMLElement
+    expect(scroller).toBeTruthy()
+    expect(scroller.className).toMatch(/\bmin-h-0\b/)
+    expect(scroller.className).toMatch(/\boverflow-auto\b/)
+    const header = container.querySelector('thead th') as HTMLElement
+    expect(header.className).toMatch(/\bsticky\b/)
+    expect(header.className).toMatch(/\btop-0\b/)
   })
 })

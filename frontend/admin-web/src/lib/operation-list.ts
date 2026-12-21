@@ -43,3 +43,12 @@ export function operationsByItem(
 export function operationStatusText(status?: string | null): string {
   return status === 'done' ? '已完成' : '待做'
 }
+
+/**
+ * 报工时间展示（issue #10271）：`2026-12-20T14:20:00+08:00` ⇒ `2026-12-20 14:20`
+ * （与工人端 `reportOverview.ts` 同一份只切不改口径；缺值 / 太短 ⇒ `''`，不编造）。
+ */
+export function reportTimeText(value?: string | null): string {
+  const raw = (value ?? '').trim()
+  return raw.length >= 16 ? raw.slice(0, 16).replace('T', ' ') : ''
+}

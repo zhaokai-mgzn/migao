@@ -4,6 +4,14 @@ import { test, expect } from '../../fixtures'
 
 // ========== Mock Data ==========
 
+// 订单列表默认按「最近一个月」筛日期；夹具日期必须跟随当天，否则整页会按空表渲染。
+function daysAgoLocalDate(daysAgo: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() - daysAgo)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
 const MOCK_ORDERS = [
   {
     id: 'o001',
@@ -14,7 +22,7 @@ const MOCK_ORDERS = [
     totalAmount: 1280.5,
     actualAmount: 1280.5,
     status: 'pending_payment',
-    createdAt: '2026-06-01T10:30:00Z',
+    createdAt: `${daysAgoLocalDate(0)}T10:30:00Z`,
     items: [
       {
         id: 'i1',
@@ -40,7 +48,7 @@ const MOCK_ORDERS = [
     totalAmount: 3560.0,
     actualAmount: 3560.0,
     status: 'pending_shipment',
-    createdAt: '2026-06-01T09:15:00Z',
+    createdAt: `${daysAgoLocalDate(0)}T09:15:00Z`,
     items: [
       {
         id: 'i2',
@@ -74,7 +82,7 @@ const MOCK_ORDERS = [
     totalAmount: 890.0,
     actualAmount: 890.0,
     status: 'shipped',
-    createdAt: '2026-05-31T14:20:00Z',
+    createdAt: `${daysAgoLocalDate(1)}T14:20:00Z`,
     items: [
       {
         id: 'i3',
@@ -100,7 +108,7 @@ const MOCK_ORDERS = [
     totalAmount: 5600.0,
     actualAmount: 5600.0,
     status: 'completed',
-    createdAt: '2026-05-30T16:45:00Z',
+    createdAt: `${daysAgoLocalDate(2)}T16:45:00Z`,
     items: [
       {
         id: 'i4',
@@ -219,6 +227,8 @@ test.describe('订单列表页面', () => {
     // 等待表格数据加载完成（"加载中…" 消失）
     await expect(page.getByText('加载中…')).not.toBeVisible({ timeout: 10_000 })
     await page.waitForTimeout(300)
+    // issue #10225：订单列表筛选默认收起；既有功能用例先展开筛选入口。
+    await page.getByTestId('search-panel-toggle').click()
   })
 
   // ========== 搜索 (1-9) ==========
@@ -258,13 +268,14 @@ test.describe('订单列表页面', () => {
 
   test('按下单日期搜索 — 应筛选出指定日期的订单', async ({ page }) => {
     const dateInputs = page.locator('input[type="date"]')
-    await dateInputs.first().fill('2026-06-01')
-    await dateInputs.last().fill('2026-06-01')
+    const today = daysAgoLocalDate(0)
+    await dateInputs.first().fill(today)
+    await dateInputs.last().fill(today)
 
     await page.getByRole('button', { name: '查询' }).click()
     await page.waitForTimeout(500)
 
-    // 应只显示 6/1 的订单，不应显示其他日期的
+    // 应只显示今天的订单，不应显示更早日期的
     await expect(page.getByText('YK20260601001')).toBeVisible()
     await expect(page.getByText('YK20260530004')).not.toBeVisible()
   })

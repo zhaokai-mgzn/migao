@@ -24,6 +24,7 @@ export class AfterSalesListPage extends BasePage {
   readonly closedTab: Locator
 
   // ─── Search ──────────────────────────────────────────────────
+  readonly filterToggle: Locator
   readonly keywordInput: Locator
   readonly statusSelect: Locator
   readonly searchButton: Locator
@@ -63,10 +64,11 @@ export class AfterSalesListPage extends BasePage {
     this.rejectedTab = this.tabBar.getByRole('button', { name: /已拒绝/ })
     this.closedTab = this.tabBar.getByRole('button', { name: /已关闭/ })
 
-    // Search
+    // Search（issue #10218：筛选区默认收起，#7388 原语；展开入口是稳定锚点）
+    this.filterToggle = page.getByTestId('search-panel-toggle')
     this.keywordInput = page.locator('input[placeholder*="工单号"]')
     this.statusSelect = page.locator('select').first()
-    this.searchButton = page.getByRole('button', { name: /搜索/ })
+    this.searchButton = page.getByRole('button', { name: /查询/ })
     this.resetButton = page.getByRole('button', { name: /重置/ })
 
     // Table
@@ -93,6 +95,8 @@ export class AfterSalesListPage extends BasePage {
   async goto(): Promise<void> {
     await this.page.goto('/after-sales')
     await this.waitForLoadingComplete()
+    // issue #10218：筛选区默认收起；列表功能用例需要展开后才会出现关键词/状态控件。
+    await this.filterToggle.click()
   }
 
   // ─── Tab Actions ─────────────────────────────────────────────

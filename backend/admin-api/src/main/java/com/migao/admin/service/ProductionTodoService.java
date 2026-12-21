@@ -432,6 +432,7 @@ public class ProductionTodoService {
                 new LambdaQueryWrapper<ProcessingPositionOperation>()
                         .eq(ProcessingPositionOperation::getTenantId, tenantId)
                         .eq(ProcessingPositionOperation::getDeleted, 0)
+                        .isNull(ProcessingPositionOperation::getVoidedAt)
                         .in(ProcessingPositionOperation::getProcessingOrderId, orderIdByProcessingOrder.keySet())))) {
             String orderId = orderIdByProcessingOrder.get(op.getProcessingOrderId());
             if (orderId != null) {

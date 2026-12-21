@@ -97,7 +97,7 @@ export function buildShipLabelRows(order: ReadyShipmentOrderLike | null | undefi
     // 截成 `20261101275210…` —— 纸上的单号要拿去对单/查件，截断等于没印）。
     // parity 判据：frontend/bmini-app/tests/ship-label-rows-parity.test.ts 与 /w/ 逐行等价（issue #8287）。
     { key: 'order_no', label: '订单号', value: textOrMissing(order?.order_no), multiline: true },
-    { key: 'consignee', label: '收货人', value: textOrMissing(order?.customer_name) },
+    { key: 'consignee', label: '收货人', value: textOrMissing(order?.customer_name), multiline: true },
     { key: 'customer_phone', label: '电话', value: textOrMissing(order?.customer_phone) },
     {
       key: 'customer_address',
@@ -117,7 +117,7 @@ export function buildShipLabelRows(order: ReadyShipmentOrderLike | null | undefi
   }
   rows.push(
     { key: 'logistics_type', label: '物流类型', value: shipLogisticsTypeText(order) },
-    { key: 'logistics_company', label: '物流公司', value: textOrMissing(order?.logistics_company) },
+    { key: 'logistics_company', label: '物流公司', value: textOrMissing(order?.logistics_company), multiline: true },
     { key: 'order_date', label: '下单日期', value: shipLabelDateText(order?.created_at) },
     { key: 'sets', label: '套数', value: setsText(order) },
   )

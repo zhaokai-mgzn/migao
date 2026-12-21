@@ -375,7 +375,7 @@ class AutoBatchDispatchTest {
     // ─────────────────────────────────────────── 判据 1c：企业设置开关（#10026）
 
     @Test
-    @DisplayName("🔴 批量派单开关默认关：订单创建事件 ⇒ 逐单直接下发加工（pooled=false、不带规则、不判成批条件）")
+    @DisplayName("🔴 批量派单开关默认关：订单创建事件 ⇒ 逐单直接下发加工（pooled=false、带自动批次规则、不判成批条件）")
     void tenantSwitchDefaultOffDispatchesDirectlyOnOrderCreated() {
         // 固定远未来日期：直派不看日期；同时避免在测试侧新增无参业务时间口径
         stubPool(List.of(order("o-1", "ORD-1", 1, false, LocalDate.of(2099, 1, 1))));
@@ -391,8 +391,54 @@ class AutoBatchDispatchTest {
         assertThat(calls).as("🔴 创建即派：一张单一次 generate（不做跨单合并）").hasSize(1);
         assertThat(calls.get(0).orderIds()).containsExactly("o-1");
         assertThat(calls.get(0).pooled()).as("直派 = 逐单、池化关闭").isFalse();
-        assertThat(calls.get(0).rule()).as("直派不碰批次账（不带规则）").isNull();
+        assertThat(calls.get(0).rule())
+                .as("直派也要按自动批次规则分配批次（#10136：传 null ⇒ 未指定批次的行不补位、批号恒空）")
+                .isEqualTo(ProcessingOrderService.AUTO_BATCH_DEFAULT_ASSIGNMENT_RULE);
         assertThat(outcome.reasons()).anySatisfy(reason -> assertThat(reason).contains("direct_dispatch"));
+    }
+
+    @Test
+    @DisplayName("🔴 直派带规则失败（无可用批次）⇒ 三级降级后不带规则仍派单成功（不卡单）")
+    void directDispatchFallsBackWithoutRuleWhenBatchAssignmentFails() {
+        stubPool(List.of(order("o-1", "ORD-1", 1, false, LocalDate.of(2099, 1, 1))));
+        when(tenantMapper.selectById(TENANT)).thenReturn(Tenant.builder().id(TENANT).build());
+        ReflectionTestUtils.setField(service, "tenantMapper", tenantMapper);
+        doAnswer(inv -> {
+            String rule = inv.getArgument(4);
+            List<ProcessingOrderService.GenerateResult> out = new ArrayList<>();
+            for (String id : inv.<List<String>>getArgument(0)) {
+                out.add(rule == null
+                        ? ProcessingOrderService.GenerateResult.ok(id, "JG-PLAIN")
+                        : ProcessingOrderService.GenerateResult.fail(id, "NO_BATCH", "没有可满足的批次", null));
+            }
+            return out;
+        }).when(service).generate(anyList(), anyList(), any(), any(), any(), any());
+
+        ProcessingOrderService.AutoBatchOutcome outcome =
+                service.autoBatchDispatch(TENANT, PoolChangeNotifier.TRIGGER_ORDER_CREATED);
+
+        assertThat(outcome.dispatchedOrderNos())
+                .as("带规则两次失败后，降级为不带规则仍成功派单（不卡单）")
+                .containsExactly("JG-PLAIN");
+        assertThat(outcome.failures()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("🔴 类级守卫：三条自动派单腿（成批 / 直派 / 兜底）都必须把策略规则传给 generate")
+    void allAutoDispatchLegsPassPolicyRule() {
+        // 成批腿与直派腿的规则断言分别在 tenantSwitchOnKeepsBatchFlowAndCreationDoesNotAutoBatch /
+        // tenantSwitchDefaultOffDispatchesDirectlyOnOrderCreated；这里补兜底腿，三条腿全覆盖。
+        stubPool(List.of(order("o-due", "ORD-DUE", 1, false, LocalDate.of(2020, 1, 1))));
+        stubGenerateOk();
+
+        ProcessingOrderService.AutoBatchOutcome outcome =
+                service.autoBatchDispatchDue(TENANT, "due_scan", policy(80, "0.2", "30", 7));
+
+        assertThat(outcome.dispatchedOrderNos()).hasSize(1);
+        assertThat(calls).hasSize(1);
+        assertThat(calls.get(0).rule())
+                .as("兜底腿同样必须带规则（漏规则 ⇒ 未指定批次的行不补位、批号恒空）")
+                .isEqualTo(ProcessingOrderService.AUTO_BATCH_DEFAULT_ASSIGNMENT_RULE);
     }
 
     @Test

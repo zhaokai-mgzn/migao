@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// case_ids: UI-086
+// case_ids: UI-086, UI-165
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import Table, { TableColumn } from '@/components/ui/Table'
@@ -126,5 +126,18 @@ describe('Table Component', () => {
     render(<Table columns={columns} dataSource={dataSource} rowKey="id" minWidth={800} />)
     const table = document.querySelector('table')
     expect(table?.style.minWidth).toBe('800px')
+  })
+})
+
+describe('Table fill + stickyHeader（issue #10225）', () => {
+  it('fill 模式承担纵向滚动，stickyHeader 让表头吸顶，testId 透传', () => {
+    render(<Table columns={columns} dataSource={dataSource} rowKey="id" fill stickyHeader testId="table-scroll" />)
+    const wrap = screen.getByTestId('table-scroll')
+    expect(wrap.className).toMatch(/\bmin-h-0\b/)
+    expect(wrap.className).toMatch(/\boverflow-auto\b/)
+    for (const th of Array.from(document.querySelectorAll('th'))) {
+      expect(th.className).toMatch(/\bsticky\b/)
+      expect(th.className).toMatch(/\btop-0\b/)
+    }
   })
 })

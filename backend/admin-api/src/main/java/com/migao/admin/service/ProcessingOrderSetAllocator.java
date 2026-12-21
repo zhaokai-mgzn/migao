@@ -169,6 +169,7 @@ public class ProcessingOrderSetAllocator {
                         .eq(ProcessingOrderSet::getProcessingOrderId, processingOrderId)
                         .eq(ProcessingOrderSet::getTenantId, tenantId)
                         .eq(ProcessingOrderSet::getDeleted, 0)
+                        .isNull(ProcessingOrderSet::getVoidedAt)
                         .orderByAsc(ProcessingOrderSet::getSetIndex));
         return rows == null ? List.of() : rows;
     }

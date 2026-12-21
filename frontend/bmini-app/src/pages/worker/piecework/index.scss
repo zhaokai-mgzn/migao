@@ -31,7 +31,7 @@
 
   &__title {
     display: block;
-    font-size: 40px;
+    @include font-size-scaled(40);
     font-weight: 700;
     color: $text-primary;
   }
@@ -40,7 +40,7 @@
   &__period {
     display: block;
     margin-top: 6px;
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: $text-secondary;
   }
 
@@ -50,9 +50,9 @@
     white-space: nowrap;
     margin: 0 0 0 16px;
     padding: 0 28px;
-    height: 64px;
-    line-height: 64px;
-    font-size: 26px;
+    height: 88px;
+    line-height: 88px;
+    @include font-size-scaled(26);
     color: $primary-color;
     background: $bg-primary;
     border: 1px solid $border-color;
@@ -61,6 +61,39 @@
 
   &__body {
     display: block;
+  }
+
+  // ── 期间档位（今天 / 本月 / 上月）：日期边界由服务端算，端侧只切档 ──
+  &__ranges {
+    display: flex;
+    align-items: center;
+    margin: 0 24px 20px;
+  }
+
+  &__range {
+    flex: 1 1 0;
+    width: auto;
+    white-space: nowrap;
+    margin: 0 12px 0 0;
+    padding: 0 20px;
+    height: 88px;
+    line-height: 88px;
+    @include font-size-scaled(28);
+    color: $text-secondary;
+    background: $bg-primary;
+    border: 1px solid $border-color;
+    border-radius: $radius-full;
+
+    &:last-child {
+      margin-right: 0;
+    }
+
+    &.is-on {
+      color: $bg-primary;
+      background: $primary-color;
+      border-color: $primary-color;
+      font-weight: 700;
+    }
   }
 
   // ── 合计块：本页**唯一**的金额汇总（数字全来自服务端） ──
@@ -76,7 +109,7 @@
 
   &__total {
     display: block;
-    font-size: 44px;
+    @include font-size-scaled(44);
     font-weight: 700;
     color: $text-primary;
   }
@@ -84,7 +117,7 @@
   &__qty {
     display: block;
     margin-top: 8px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
   }
 
@@ -108,7 +141,7 @@
   &__row-name {
     flex: 1 1 auto;
     min-width: 0;
-    font-size: 28px;
+    @include font-size-scaled(28);
     color: $text-primary;
     line-height: 1.4;
   }
@@ -116,15 +149,114 @@
   &__row-qty {
     flex: 0 0 auto;
     margin: 0 20px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
   }
 
   &__row-amount {
     flex: 0 0 auto;
-    font-size: 28px;
+    @include font-size-scaled(28);
     font-weight: 600;
     color: $text-primary;
+  }
+
+  // ── 计件明细：按天分组 + 每笔订单/工序/数量/金额 ──
+  &__days {
+    display: block;
+  }
+
+  &__day {
+    display: block;
+    margin-bottom: 8px;
+  }
+
+  &__day-title {
+    display: block;
+    margin: 0 24px 12px;
+    @include font-size-scaled(26);
+    font-weight: 600;
+    color: $text-secondary;
+  }
+
+  &__record {
+    display: block;
+    margin: 0 24px 16px;
+    padding: 24px 28px;
+    background: $bg-primary;
+    border: 1px solid $border-color;
+    border-radius: $radius-lg;
+    box-shadow: $shadow-card;
+  }
+
+  &__record-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  &__record-order {
+    flex: 1 1 auto;
+    min-width: 0;
+    @include font-size-scaled(26);
+    color: $text-secondary;
+    line-height: 1.4;
+  }
+
+  &__record-customer {
+    flex: 0 0 auto;
+    @include font-size-scaled(26);
+    color: $text-secondary;
+  }
+
+  &__record-main {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 14px;
+  }
+
+  &__record-process {
+    flex: 1 1 auto;
+    min-width: 0;
+    @include font-size-scaled(30);
+    font-weight: 600;
+    color: $text-primary;
+    line-height: 1.4;
+  }
+
+  &__record-qty {
+    flex: 0 0 auto;
+    margin: 0 20px;
+    @include font-size-scaled(26);
+    color: $text-secondary;
+  }
+
+  &__record-amount {
+    flex: 0 0 auto;
+    @include font-size-scaled(30);
+    font-weight: 700;
+    color: $text-primary;
+  }
+
+  &__record-time {
+    display: block;
+    margin-top: 10px;
+    @include font-size-scaled(24);
+    color: $text-secondary;
+  }
+
+  &__record-detail {
+    width: auto;
+    min-height: 88px;
+    line-height: 88px;
+    margin-top: 14px;
+    padding: 0 28px;
+    @include font-size-scaled(26);
+    color: $primary-color;
+    background: $bg-primary;
+    border: 1px solid $border-color;
+    border-radius: $radius-full;
   }
 
   // ── 未定价块（**不计入合计**；绝不印 0 元）：比合计块弱一档，但必须显眼可见 ──
@@ -140,7 +272,7 @@
 
   &__unpriced-title {
     display: block;
-    font-size: 28px;
+    @include font-size-scaled(28);
     font-weight: 600;
     color: $text-primary;
   }
@@ -148,7 +280,7 @@
   &__unpriced-detail {
     display: block;
     margin-top: 10px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
     line-height: 1.6;
   }
@@ -156,7 +288,7 @@
   &__unpriced-row {
     display: block;
     margin-top: 8px;
-    font-size: 25px;
+    @include font-size-scaled(25);
     color: $text-secondary;
   }
 
@@ -173,9 +305,9 @@
     white-space: nowrap;
     margin: 0 20px 0 0;
     padding: 0 32px;
-    height: 64px;
-    line-height: 64px;
-    font-size: 26px;
+    height: 88px;
+    line-height: 88px;
+    @include font-size-scaled(26);
     color: $primary-color;
     background: $bg-primary;
     border: 1px solid $border-color;
@@ -195,7 +327,7 @@
 
   &__notice-text {
     display: block;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
     line-height: 1.6;
   }
@@ -206,9 +338,9 @@
     white-space: nowrap;
     margin-top: 20px;
     padding: 0 32px;
-    height: 64px;
-    line-height: 64px;
-    font-size: 26px;
+    height: 88px;
+    line-height: 88px;
+    @include font-size-scaled(26);
     color: $bg-primary;
     background: $primary-color;
     border-radius: $radius-full;
@@ -226,7 +358,7 @@
 
   &__gate-text {
     display: block;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
     line-height: 1.6;
   }
@@ -237,7 +369,7 @@
     margin-top: 24px;
     height: 88px;
     line-height: 88px;
-    font-size: 30px;
+    @include font-size-scaled(30);
     color: $bg-primary;
     background: $primary-color;
     border-radius: $radius-full;

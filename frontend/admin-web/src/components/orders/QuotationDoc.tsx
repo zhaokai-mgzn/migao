@@ -13,12 +13,27 @@ import {
 } from '@/lib/order-fee-display'
 // 加工项文案的**单一来源**（与销售单 / 发货单 / 加工单同一份构建器，issue #7891）
 import { processingPaperColumn } from '@/lib/processing-item-text'
+// 水洗唛同源的「尺寸 / 褶法」取值口（issue #10166）：单据只渲染它的结果，不另写推导
+import {
+  washLabelBatchNo,
+  washLabelCraftMode,
+  washLabelPleats,
+  washLabelRemark,
+  washLabelSize,
+  washLabelSnapshotIndex,
+} from '@/lib/wash-label-content'
 import { usePaymentQrcodes } from '@/lib/use-payment-qrcodes'
 import { PaperDocTitle } from './PaperDocTitle'
 import { printBodyFontPt, printContentInsetCss, printPageRule } from '@/lib/print-media'
 import { resolveImageUrl } from '@/lib/utils'
 import type { PrintTarget } from './index'
-import type { Order, OrderItem, PaymentQrcodeMap } from '@/types'
+import type {
+  Order,
+  OrderItem,
+  PaymentQrcodeMap,
+  ProcessingOrder,
+  ProcessingOrderItem,
+} from '@/types'
 
 /**
  * 报价单（可打印纸质文档，issue #4965）—— 照真实报价单 A4 制式（亿家纺织 CSO260918-03182）。
@@ -140,6 +155,11 @@ interface QuotationDocProps {
    */
   inline?: boolean
   className?: string
+  /**
+   * 加工单（issue #10183）：用于展示水洗唛上的**加工单号**与**布料批次**（快照 `batchNo`）。
+   * 缺省 ⇒ 不印加工单号 / 布料批次（报价单「缺值不印」口径）。
+   */
+  processingOrder?: ProcessingOrder | null
 }
 
 /** 温馨提示常量（照参照物口径逐字，勿改写） */
@@ -192,6 +212,7 @@ export default function QuotationDoc({
   printTarget,
   inline,
   className,
+  processingOrder,
 }: QuotationDocProps) {
   // 打印只发生在客户端；SSR/首帧无 document，portal 前先等 mounted（未挂载返回 null）
   const [mounted, setMounted] = useState(false)
@@ -212,7 +233,11 @@ export default function QuotationDoc({
     .map(([type, qr]) => ({
       type,
       label: PAYMENT_TYPE_LABELS[type] || type,
-      imageUrl: resolveImageUrl(qr?.imageUrl),
+      // 🔴 `imageDataUrl` 优先（issue #10169）：服务端把 OSS 上的收款码内联成 data URL 下发，
+      // 纸面「复制截图」把它序列化进 SVG foreignObject 时不再依赖 OSS 的 CORS（OSS 未开 CORS 时
+      // 外部 URL 的 <img> 在 SVG-as-image 里不加载 ⇒ 截图里只剩 alt 文本）；没有内联数据（老后端 /
+      // 取图失败）⇒ 照旧用 imageUrl，不因内联失败而整块不显示。
+      imageUrl: qr?.imageDataUrl || resolveImageUrl(qr?.imageUrl),
       payeeName: textOrNull(qr?.payeeName),
     }))
     .filter((entry) => entry.imageUrl !== '')
@@ -225,6 +250,9 @@ export default function QuotationDoc({
   const remark = textOrNull(order.remark)
   const installCommunity = installCommunityText(order.installCommunity)
   const hasDiscount = typeof order.discountAmount === 'number'
+  // 加工单号 / 快照索引（issue #10183）：加工单号上抬头；布料批次按 itemId 对齐快照行
+  const snapshots = washLabelSnapshotIndex(processingOrder?.items)
+  const processingNo = (processingOrder?.processingOrderNo ?? '').trim()
 
   const doc = (
     <div
@@ -270,7 +298,10 @@ export default function QuotationDoc({
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="min-w-0 flex-1">
           <PaperDocTitle title="报价单" className="mb-1" />
-          <div className="text-center text-xs text-neutral-500">{order.orderNo}</div>
+          <div className="text-center text-xs text-neutral-500">
+            {order.orderNo}
+            {processingNo ? ` · 加工单号 ${processingNo}` : ''}
+          </div>
         </div>
         {qrEntries.length > 0 && (
           <div className="flex items-end gap-2 shrink-0" data-testid="quotation-payment-qr">
@@ -340,7 +371,13 @@ export default function QuotationDoc({
 
       {/* ===== ② 正文：每个商品行自成一套（用户裁定 ②，不做樘窗分组） ===== */}
       {items.map((item: OrderItem, idx: number) => (
-        <SetBlock key={item.id || idx} item={item} index={idx} total={items.length} />
+        <SetBlock
+          key={item.id || idx}
+          item={item}
+          index={idx}
+          total={items.length}
+          snapshot={item.id ? snapshots.get(item.id) : undefined}
+        />
       ))}
 
       {/* ===== ③ 汇总：只读订单字段，不自己求和；金额集中在一行（issue #10006） ===== */}
@@ -385,7 +422,18 @@ export default function QuotationDoc({
 
 // ========== 每套（= 每个商品行）一段 ==========
 
-function SetBlock({ item, index, total }: { item: OrderItem; index: number; total: number }) {
+function SetBlock({
+  item,
+  index,
+  total,
+  snapshot,
+}: {
+  item: OrderItem
+  index: number
+  total: number
+  /** 该商品行对应的加工单快照行（issue #10183：布料批次从这里读） */
+  snapshot?: ProcessingOrderItem
+}) {
   // 商品身份（货号 / 颜色 / 门幅）—— **唯一**取值口，见文件头第 5 条
   // （品名不印：issue #7527；`sku.name` 仍由发货单 / 销售单等其它纸面消费）
   const sku = orderItemSku(item)
@@ -393,9 +441,10 @@ function SetBlock({ item, index, total }: { item: OrderItem; index: number; tota
   // 帘种（issue #7625）：布帘 / 纱帘 —— 唯一取值口（`orderItemCurtainType`）；
   // 布料单没有帘 ⇒ 空串（本单据「缺值不印」，故不留占位符）
   const curtainType = orderItemCurtainType(item)
-  const width = numberOrNull(item.width)
-  const height = numberOrNull(item.height)
-  const size = width !== null && height !== null ? `${width}×${height}` : ''
+  // 尺寸 / 褶法（issue #10166）：与水洗唛同一取值口（`washLabelSize` = `3.2×2.6米`；
+  // `washLabelPleats` = `韩褶公式 52折` / `倍数法`）
+  const size = washLabelSize(item.width, item.height)
+  const pleats = washLabelPleats(item.processingInfo)
   const quantity = numberOrNull(item.quantity)
   const processingFee = numberOrNull(item.processingFee) ?? 0
   // 加工费行的单价 / 数量（issue #7716）：**只读服务端落库快照**，纸面不重算 ——
@@ -406,6 +455,17 @@ function SetBlock({ item, index, total }: { item: OrderItem; index: number; tota
   // 加工项列（issue #7891 → #9981）：文案**只**取 `lib/processing-item-text.ts` 的列形态
   // （只留加工项名称、不带数量；特殊选项同格但另起一行，issue #10004）；空串 = 本套没有加工项（布料行、存量单）⇒ 该格为空。
   const processingCell = processingPaperColumn(item.processingInfo)
+  // 水洗唛其余信息（issue #10183）：加工方式 / 行级备注 / 布料批次（快照）
+  const craftMode = washLabelCraftMode(item.processingInfo as never)
+  const itemRemark = washLabelRemark(item.processingInfo as never)
+  const batchNo = washLabelBatchNo(snapshot)
+  const washLines = [
+    craftMode ? `加工方式：${craftMode}` : '',
+    itemRemark ? `备注：${itemRemark}` : '',
+    batchNo ? `布料批次：${batchNo}` : '',
+  ]
+    .filter((line) => line !== '')
+    .join('\n')
   // 安装位置（件级，issue #10005）：与屏幕 / 其它单据同一读取口；缺值不印空行。
   const installRoom = installRoomText(item.installRoom)
   // 本单手工（自定义）加工费行（issue #9985）：与屏幕面同一份 `manualFeeRowsOf`；
@@ -427,19 +487,21 @@ function SetBlock({ item, index, total }: { item: OrderItem; index: number; tota
       <table className="w-full border-collapse" style={{ tableLayout: 'fixed' }}>
         <thead>
           <tr>
-            <DocTh className="w-[7%]">帘种</DocTh>
-            <DocTh className="w-[12%]">货号</DocTh>
-            <DocTh className="w-[12%]">颜色</DocTh>
-            <DocTh className="w-[8%]">门幅</DocTh>
-            <DocTh className="w-[10%]">尺寸</DocTh>
-            <DocTh className="w-[17%]">加工项</DocTh>
-            <DocTh align="right" className="w-[11%]">
+            <DocTh className="w-[6%]">帘种</DocTh>
+            <DocTh className="w-[10%]">货号</DocTh>
+            <DocTh className="w-[10%]">颜色</DocTh>
+            <DocTh className="w-[7%]">门幅</DocTh>
+            {/* 尺寸列 ≥12%：11pt 下放得下 `3.2×2.6米`，且该格 whitespace-nowrap 不换行（issue #10166） */}
+            <DocTh className="w-[12%]">尺寸</DocTh>
+            <DocTh className="w-[14%]">加工项</DocTh>
+            <DocTh className="w-[11%]">褶法</DocTh>
+            <DocTh align="right" className="w-[9%]">
               用料(米)
             </DocTh>
-            <DocTh align="right" className="w-[12%]">
+            <DocTh align="right" className="w-[11%]">
               单价(元/米)
             </DocTh>
-            <DocTh align="right" className="w-[11%]">
+            <DocTh align="right" className="w-[10%]">
               小计
             </DocTh>
           </tr>
@@ -451,13 +513,16 @@ function SetBlock({ item, index, total }: { item: OrderItem; index: number; tota
             <DocTd>{sku.code}</DocTd>
             <DocTd>{sku.color}</DocTd>
             <DocTd>{sku.doorWidth}</DocTd>
-            <DocTd>{size}</DocTd>
+            {/* 尺寸（issue #10166）：与水洗唛同值；nowrap = 尺寸不许折行（用户要求） */}
+            <DocTd nowrap>{size}</DocTd>
             {/* 加工项列（#9981）：文案**只**取 `lib/processing-item-text.ts` 的 `processingPaperColumn()`
                 —— 只留加工项名称（不带「各 6.3」这类数量），特殊选项同格但**另起一行**
                 （issue #10004，避免被误读成加工项之一），整格加粗（用户 2026-12-16 补充裁定）；
                 空串 = 这一套没有加工项 ⇒ 该格为空（不印空行、不印「加工项：—」占位）。
                 `whitespace-pre-line` 必须保留：少了它换行会被 HTML 折叠回一行。 */}
             <DocTd className="font-bold whitespace-pre-line">{processingCell}</DocTd>
+            {/* 褶法（issue #10166）：`韩褶公式 52折` / `倍数法`，与水洗唛同一取值口 */}
+            <DocTd>{pleats}</DocTd>
             <DocTd align="right">{quantity ?? ''}</DocTd>
             <DocTd align="right">{formatAmount(item.unitPrice)}</DocTd>
             {/* 面料行小计 = **面料金额**（服务端 `amount` 优先，见 `fabricSubtotal`）——
@@ -468,7 +533,7 @@ function SetBlock({ item, index, total }: { item: OrderItem; index: number; tota
               加工费行之前，避免与加工项 / 金额混在一起。 */}
           {installRoom !== '' && (
             <tr data-testid={`quotation-set-install-room-${index}`}>
-              <DocTd colSpan={9} className="text-[0.9em] text-neutral-700">
+              <DocTd colSpan={10} className="text-[0.9em] text-neutral-700">
                 安装位置：{installRoom}
               </DocTd>
             </tr>
@@ -484,7 +549,7 @@ function SetBlock({ item, index, total }: { item: OrderItem; index: number; tota
               ⇒ 7.3 米 × 51.10 元/米的假象（单价 = 总额）。 */}
           {combinationFee > 0 && (
             <tr>
-              <DocTd colSpan={5}>加工费</DocTd>
+              <DocTd colSpan={6}>加工费</DocTd>
               <DocTd>{''}</DocTd>
               <DocTd align="right">{feeMeters ?? quantity ?? ''}</DocTd>
               <DocTd align="right">{formatAmount(feeUnitPrice)}</DocTd>
@@ -497,11 +562,19 @@ function SetBlock({ item, index, total }: { item: OrderItem; index: number; tota
               二者相加 = 本套加工费，不双算。没有自定义行 ⇒ 不出任何额外行。 */}
           {manualFeeRows.map((row, feeIdx) => (
             <tr key={row.key} data-testid={`quotation-set-manual-fee-${index}-${feeIdx}`}>
-              <DocTd colSpan={9} className="text-[0.9em] text-neutral-700">
+              <DocTd colSpan={10} className="text-[0.9em] text-neutral-700">
                 自定义加工费：{row.name} · {row.expr}
               </DocTd>
             </tr>
           ))}
+          {/* 水洗唛补充信息（issue #10183）：加工方式 / 行级备注 / 布料批次；缺值不印 & 全空不出行 */}
+          {washLines !== '' && (
+            <tr data-testid={`quotation-set-wash-${index}`}>
+              <DocTd colSpan={10} className="text-[0.9em] text-neutral-700">
+                {washLines}
+              </DocTd>
+            </tr>
+          )}
         </tbody>
       </table>
     </div>
@@ -564,17 +637,21 @@ function DocTd({
   align = 'left',
   colSpan,
   className,
+  nowrap = false,
 }: {
   children: React.ReactNode
   align?: 'left' | 'right'
   colSpan?: number
   className?: string
+  /** 不许折行（尺寸列：用户要求「尺寸不能换行」） */
+  nowrap?: boolean
 }) {
   return (
     <td
       colSpan={colSpan}
       className={[
-        'border border-neutral-400 px-1.5 py-1 align-top break-words whitespace-pre-line',
+        'border border-neutral-400 px-1.5 py-1 align-top',
+        nowrap ? 'whitespace-nowrap' : 'break-words whitespace-pre-line',
         align === 'right' ? 'text-right' : 'text-left',
         className || '',
       ].join(' ')}

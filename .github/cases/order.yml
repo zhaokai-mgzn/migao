@@ -4146,7 +4146,7 @@ cases:
       - "判据 11·**系统识别常态可见；人工加 / 改本期隐藏**（2026-09-29 新增；🔴 2026-09-30 第四批**改判**）：`craft-plan-edit` 处于**收起态**时，`auto-detected-features` 依然渲染（用户裁定「这两部分应该合并到用料与规格那里」）；而 `craft-plan-manual`（拼接档位 + 人工加接高 / 接宽）本期**隐藏** —— 形态 = `hidden`（`display:none`：屏幕与无障碍树上都不存在，**不是**「藏在折叠里还能展开」），**节点仍在 DOM**（11 条既有页面判据一条不降，铁律 8）；反向自证：同一收起态下 `craft-select-cutting-mode` **不在**（工艺参数下拉仍归「改工艺参数」这一层）。红证：① 去掉 `hidden`（入口重新露面）⇒ 第 1 条断言红；② 整块删掉（把接高 / 拼次 / 项级来源 / 引擎拒绝态那 11 条判据连根拔了）⇒ 第 2 条红。**旧口径留档（不再生效）**：`craft-plan-manual` 常态可见（2026-09-29 裁定）。重新启用 = `page.tsx::SHOW_MANUAL_OVERRIDES` 置 `true` 并同批改回本判据。"
       - "判据 12·**用料方案给结论句 + 逐项白话**（2026-09-29 第三次新增）：`craft-plan-headline` 一句话回答「到底要不要」（不要拼接 / 接高 / 接宽 ⇒ 逐字「整幅裁：不用拼接、不用接高接宽」；需要时 = 「需要：分 2 幅、拼2次、接高 0.05 米」）；`craft-plan-items` 逐项白话（工艺 / 门幅 / **分幅 整幅（不分幅）** / 拼接 不拼接 / 接高 不需要 / 接宽 不需要 —— 不再出现 `—` 与「（系统推导）」）；**已退场**：块级 `craft-plan-source`（来源汇总）与常态的 `craft-plan-mode-source` / `craft-plan-*-source`；**人工改过的那一项**仍标「（人工）」（issue #5287 ①b 的甲口径**收窄不取消**：判据要的是可归属，不是常显）。红证：把结论句删掉 ⇒ 判据 12 红；把「（人工）」标注删掉 ⇒「逐项归属」用例红。"
       - "判据 13·**工艺参数五组 = 原生下拉**（2026-09-29 第三次新增）：加工类型 / 打开方式 / 款式 / 用料公式 / 是否对花（以及条件出现的「档位」）由多行 chips 改**一行五个原生下拉**（`craft-select-*`，用户口径「这部分的控件和设计也比较占空间」）。**语义一条都没放宽**：三态字段（是否对花）仍是三档（未指定 / 是 / 否，`optionLabels` 逐字断言）；加工类型的「自动」标记 `cutting-mode-auto` 保留；选中态由 `<select>` 承载（判据从「一击即中」迁移为「**改一次即生效**」）。承载测试 = frontend/admin-web/tests/unit/components/OrderCraftFields.test.tsx + 四个页面测试的 `pickChip` 助手（dual-mode：下拉优先、页面侧 chips 组仍走 radiogroup）。"
-      - "判据 14·**费用明细 = 底部吸底汇总条**（2026-09-29 第三次新增）：主区改**单列全宽**（商品列表不再被右栏挤窄）；费用明细常态只占**一行**（`fee-summary-bar`：合计 `fee-summary-total` + 未定价提示 + 提交 / 取消），点 `fee-detail-toggle`（`aria-expanded`）才展开 `fee-detail-panel`（逐行构成 / 优惠 / 实收款，内部 `max-h-[60vh]` 自滚）。红证：把明细默认改成展开 ⇒ 用户口径的「占很大一块区域」原地复发（判据 14 的「常态一行」断言红）。"
+      - "判据 14·**费用明细 = 底部吸底汇总条**（2026-09-29 第三次新增）：主区改**单列全宽**（商品列表不再被右栏挤窄）；费用明细常态只占**一行**（`fee-summary-bar`：合计 `fee-summary-total` + 未定价提示 + 提交 / 取消），点 `fee-detail-toggle`（`aria-expanded`）才展开 `fee-detail-panel`（逐行构成 / 优惠 / 实收款，内部 `max-h-[60vh]` 自滚）。红证：把明细默认改成展开 ⇒ 用户口径的「占很大一块区域」原地复发（判据 14 的「常态一行」断言红）。 ｜ 🔴 2026-12-19（issue #10170）版式改判：≥xl 恢复**两栏**（左 = 商品信息 + 加急/到货日、右 = 收货信息；去掉固定 max-w-[1280px] 居中窄栏），用户逐字「如果是大屏，那应该做响应式的自动填充满吧？」；🔴 2026-12-19 再次改判（issue #10189）：用户反馈两栏把「工艺规格 / 加工项」压挤，建议把收货信息置顶、改回上下区块 ⇒ 新增订单主区取消左右分栏，顺序 = 收货信息 → 商品信息 → 加急 / 到货日；1440×700 首屏只要求收货信息+商品信息完整可见（用户逐字「只要收货信息+商品信息两个模块能一屏展示也可以」），加急可滚动到下方；本判据的「费用明细 = 底部吸底条、常态一行、明细内部自滚」**一字不放宽**。新判据 = UI-161 / UI-162。 🔴 2026-12-19（issue #10192）再改：订单级备注从收货信息卡移到加急 / 到货日之后的独立「备注」卡（最后一块，吸底条之前）；本判据的费用明细吸底口径不变，新判据 = UI-163。"
       - "判据 15·**收货信息以「选客户」为主路径**（2026-09-29 第三次新增）：标题行是**主按钮**「选择客户」+ 提示「选客户自动带出姓名 / 电话 / 地址 / 常用物流」；「常用物流 / 快递」与「常用物流公司」收进 `logistics-section` **折叠**（默认收起；真浏览器判据先展开再断言两个控件可见 —— 同一份断言，只多一步展开）；姓名 / 电话 / 地址三格保留在卡内（**新增客户 / 无档案时的兜底**，也是识别预填的落点）。⚠️ 口径不变：「未指定」是真值（不编造「快递」，#4419）；物流词表唯一真值仍在 `lib/logistics.ts`。"
       - "判据 16·**门幅依据与算料同一份用料口径 + 降级提示说人话**（2026-09-30 现取；来源 = 用户「你应该能通过多模态识别能力自己验证一轮吧？」后的多模态复核）：① 门幅方案请求（`doorWidthPlanApi.preview`）必须与算料请求（`craftCalcApi.preview`）带**同一份**用料口径键（`formula` / `craft` / `mounting` / `craft_tier`），且**不再**塞常量 `fullness` —— 修前线上实测**同屏两个数**：门幅依据「用料 6.4 米」（倍数法 2×3.2）vs 公式 / 摘要 / 算料「6.3 米」（韩褶公式 0.25×24+0.3）；② `craft-plan-unavailable` 文案不得出现内部字段名（`data.plan`）、不得说「服务未就绪」（真实原因常是规格 / 颜色还没选），且给出可行动指引；③ 后端 `backend/ai-agent-service/app/tools/curtain_calc.py` 的 **f-string 文案**不得含 markdown 强调（`**` —— 下单页按纯文本渲染 ⇒ 商家看到裸星号；修前现取 19 处 / 修后 0）。执行点 = `frontend/admin-web/tests/unit/pages/orders-new-plan.test.tsx`（判据 9 / 10）+ `backend/ai-agent-service/tests/test_craft_calc_copy_has_no_markdown.py`。红证：移除 `params.formula = calc.formula` ⇒ 判据 9 红（已实跑，1 failed / 42 skipped）。"
       - "判据 17·**组级输入行 = 售卖形态 + 帘体 + 净尺寸**（2026-09-30 第四批新增）：三者同处 `group-input-row` 一个行容器（`data-testid` 归属断言，不是「都在页面上」）；净尺寸两格 `size-row` + `窗宽 (米)` / `窗高 (米)` 两个输入框也在该容器内；净尺寸那句长说明进 `title`（悬浮可见，不占版面）。红证：把净尺寸放回独立卡片（改前形态）⇒ `group-input-row` 不含 `size-row` ⇒ 红（已实跑，单点变异 1 failed / 17 skipped）。"
@@ -4242,13 +4242,16 @@ cases:
       - "判据 8·**守卫接线（不是只有符号）**：漂移单走**真的**发货路径 OrderService.updateOrderStatus(id, shipped) 时被拦下（文案含「与加工单快照不一致」）—— 守卫挂在三条发货路（商家状态接口 / 发货页 shipOrderIfApplicable / 工人 OrderShipmentService）**唯一共用**的 assertProcessingCompletedBeforeShip 上。执行点 = OrderContentEditTest（shipPathEnforcesDriftGuard）。红证：把漂移校验从 assertProcessingCompletedBeforeShip 里删掉 ⇒ 判据 8 红。"
       - "判据 9·**tripwire PG-014 的改判形态**：① 编辑通道存在（OrderController 上有路径含 content 的写端点）—— 通道被撤掉即红（提醒同步重估这一对）；② 通道存在 ⇒ OrderShipGuard 必须暴露 hasProcessingDrift 与 assertProcessingCompletedBeforeShip —— 守卫被删/改名而通道仍在 ⇒ 红。原判据的两条（AgentOrderController 无明细/内容写端点、AgentOrderUpdateRequest 字段集冻结）**一字未改**保留。执行点 = backend/admin-api/src/test/java/com/migao/admin/controller/OrderItemImmutabilityTest.java。红证：删掉 OrderShipGuard.hasProcessingDrift ⇒ 判据 ② 红。"
       - "判据 10·**前端入口只在待付款出现**：pending 显示「修改订单」按钮，点击后挂载修改弹窗（点击前不存在）；confirmed 订单**不**显示该入口（界面不给死路 —— 后端只有 pending 可改）。执行点 = frontend/admin-web/tests/unit/pages/order-detail.test.tsx。红证：把按钮移出 status === pending_payment 分支 ⇒ 判据 10 红。"
+      - "判据 11·**全字段修改（issue #10283，用户 2026-12-20「修改订单功能有问题，不能全字段修改」）**：订单级 logisticsType / logisticsCompany / isUrgent / isOutsourced / requiredDeliveryDate / remark 与明细 sellingMethod / rollCount / rollLengthM 都进 SET / 落库（OrderContentEditTest：orderLevelFieldsAreEditable / itemSellingMethodAndRollFieldsAreEditable）；三态「未传 = 不改、空串 = 清空」（omittedOrderLevelFieldsAreNotTouched / blankOrderLevelFieldsClearThem）；到货日非法 / 备注超 2000 字 ⇒ 422 且不写（invalidOrderLevelFieldsAreRejected）；前端打开带出全部新字段、修改提交新值、清空不残留旧值、选择客户带出收货信息与常用物流、卷数非整数 / 每卷米数 ≤ 0 客户端拦住（EditOrderContentModal.test.tsx ⑩~⑭）。红证：去掉 SET 任一字段或前端不提交任一新字段 ⇒ 对应判据红。"
     skip_reason: "[backend-contract] 本用例是**管理端未付款订单内容编辑**的确定性判据（前端 vitest 判入口与请求体、后端 JUnit 判状态闸门 / 金额重算 / 库存重跑 / 审计 / 发货守卫；**无 LLM 环节 ⇒ 不进 agent-eval 冒烟**）：计分通道 = traces.tests，与库内其余同标记用例一致 —— 标记名是历史遗留的窄名，它判的是「不进 agent-eval、判据在 traces.tests」这件事"
-    merge_log: "2026-10-01 新增（issue #5842；用户当次会话逐字，见 user_inputs）。🔴 本条同批**改判**了 issue #3352（2026-09-12 决策『选项 C 源头约束』）留下的 tripwire backend/admin-api/src/test/java/com/migao/admin/controller/OrderItemImmutabilityTest.java：它当年逐字写着『加工项仅在创建订单时可写，创建后**无任何修改通道**；若将来要引入编辑入口，必须同时启用「发货守卫覆盖校验」（选项 B），届时本测试会失败，提醒作者同步评估守卫』（**这段是决策交接条件，不是用户输入轮次** ⇒ 不占 user_inputs）⇒ 本单就是那个『将来』，改判形态 = 「编辑通道存在 ⇒ 守卫必须存在」（**不是删掉、不是放松**，原两条 Agent 侧判据一字未改）。守卫落点 = backend/admin-api/src/main/java/com/migao/admin/service/OrderShipGuard.java 的 hasProcessingDrift / assertProcessingCompletedBeforeShip。⚠️ **未固化（照实登记）**：① 加工单快照**为空或不可解析**时漂移判定为「无法判定 ⇒ 不拦货」（存量/异常形态：宁可漏判，不把『读不懂』当『漂移』）—— 该分支只打 warn 日志，**没有**判据钉住这条日志；② 编辑通道与加工单生成之间的**并发窗口**（另一会话同时生成加工单）没有判据（单测是串行 mock，真库并发不在面内）；③ 前端只覆盖『请求体不带金额字段』与『入口只在 pending 出现』，**不覆盖**真实浏览器里的表单可用性（Playwright 多模态验收见 PR body 的登记）。"
+    merge_log: "2026-10-01 新增（issue #5842；用户当次会话逐字，见 user_inputs）。🔴 本条同批**改判**了 issue #3352（2026-09-12 决策『选项 C 源头约束』）留下的 tripwire backend/admin-api/src/test/java/com/migao/admin/controller/OrderItemImmutabilityTest.java：它当年逐字写着『加工项仅在创建订单时可写，创建后**无任何修改通道**；若将来要引入编辑入口，必须同时启用「发货守卫覆盖校验」（选项 B），届时本测试会失败，提醒作者同步评估守卫』（**这段是决策交接条件，不是用户输入轮次** ⇒ 不占 user_inputs）⇒ 本单就是那个『将来』，改判形态 = 「编辑通道存在 ⇒ 守卫必须存在」（**不是删掉、不是放松**，原两条 Agent 侧判据一字未改）。守卫落点 = backend/admin-api/src/main/java/com/migao/admin/service/OrderShipGuard.java 的 hasProcessingDrift / assertProcessingCompletedBeforeShip。⚠️ **未固化（照实登记）**：① 加工单快照**为空或不可解析**时漂移判定为「无法判定 ⇒ 不拦货」（存量/异常形态：宁可漏判，不把『读不懂』当『漂移』）—— 该分支只打 warn 日志，**没有**判据钉住这条日志；② 编辑通道与加工单生成之间的**并发窗口**（另一会话同时生成加工单）没有判据（单测是串行 mock，真库并发不在面内）；③ 前端只覆盖『请求体不带金额字段』与『入口只在 pending 出现』，**不覆盖**真实浏览器里的表单可用性（Playwright 多模态验收见 PR body 的登记）。 ｜ 2026-12-20 扩展（issue #10283）：用户反馈「修改订单功能有问题，不能全字段修改」⇒ 改单弹窗与 PUT /orders/{id}/content 补齐订单级 物流/加急/外发/到货日/备注 + 明细售卖方式/卷数/每卷米数（三态口径与 /urgency、installCommunity 同源；加急等变化后通知池化）；判据 11 落 OrderContentEditTest 与 EditOrderContentModal.test.tsx ⑩~⑭。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/OrderContentEditTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/controller/OrderItemImmutabilityTest.java"
         - "frontend/admin-web/tests/unit/components/EditOrderContentModal.test.tsx"
+        - "frontend/admin-web/tests/unit/components/EditOrderCustomerPicker.test.tsx"
+        - "frontend/admin-web/tests/unit/components/EditOrderMetaFields.test.tsx"
         - "frontend/admin-web/tests/unit/pages/order-detail.test.tsx"
       ci:
         - pr-check.yml
@@ -4813,7 +4816,7 @@ cases:
   # ==========================================================================
   - id: OR-072
     legacy_id: ""
-    title: "打印中心（admin-web）：销售订单详情页是唯一打印入口 —— 发货单退场、加工单/面料单/水洗唛按派单状态出现、「联合打印」勾选后逐张出纸、打印流水（入口在打印预览表头）与列表「已打印」标记（issue #7902 / #7964）"
+    title: "打印中心（admin-web）：销售订单详情页是唯一打印入口 —— 发货单退场、加工单/面料单/水洗唛按派单状态出现、「联合打印」勾选后自动连续出纸（整批用上一次默认打印机）、打印流水（入口在打印预览表头）与列表「已打印」标记（issue #7902 / #7964 / #10239）"
     domains:
       - order
       - ui
@@ -4834,7 +4837,7 @@ cases:
       - "判据 1·🔴 **派单闸门**（会红）：`processingOrder` 为 null（未派单）⇒ 打印层的单据标签**没有** processing / labels（不是出现后打开是白纸）；有加工单且 order_kind=outbound（面料单）⇒ 有「面料单」**没有**水洗唛；成品帘 ⇒ 两者都有。执行点 = frontend/admin-web/tests/unit/pages/order-detail.test.tsx 的三条 #7902 用例（红证：把 printDocs 写回静态四条 ⇒ 未派单用例红）"
       - "判据 2·🔴 **发货单整体退场**（会红）：打印层 `print-preview-doc-shipment` 取不到；发货页无任何打印按钮/纸面容器；发货记录页无「补打」按钮。执行点 = order-detail.test.tsx / ship-order.test.tsx / shipments.test.tsx（红证：把 ShipmentDoc 挂回任一页 ⇒ 对应用例红）"
       - "判据 3·🔴 **生产明细页零打印入口**（会红）：`production-print-button` 不存在、`.task-card-print-area` 与 `print-preview` 都不在页面上。执行点 = processing-orders-production.test.tsx（红证：把打印按钮加回页头 ⇒ 红）"
-      - "判据 4·🔴 **联合打印**（会红）：面板默认只勾**当前正在看的那一份**（纸是耗材），「全选」后 4 份全勾；开始后进度行显示「联合打印 1/N」，出纸后主按钮变「下一张」并推进到 2/N；「结束」退出逐张引导。执行点 = order-detail.test.tsx 的 `派单后（成品帘）…联合打印` 用例 + PrintDocPreview.test.tsx（红证：把 openPanel 的默认勾选改成全选 / 去掉 markFired ⟹ 「打印这一张」不变「下一张」⇒ 红）"
+      - "判据 4·🔴 **联合打印**（会红；issue #10239 改判）：面板默认只勾**当前正在看的那一份**（纸是耗材），「全选」后 4 份全勾；开始后进度行显示「联合打印 1/N」，**自动按顺序把所选单据连续出完**（无「下一张」按钮、不要求逐张选打印机），整批统一用**上一次默认打印机**（全局记忆 `migao.print.destination.last`；没有时回落该单据记忆 → 本机默认 → 系统打印）；某张失败停在当张「打印这一张」可重试；「结束」可随时退出。执行点 = order-detail.test.tsx 的 `派单后（成品帘）…联合打印` 与 `联合打印整批用同一台…` 用例 + PrintDocPreview.test.tsx + tests/unit_ci_workflows/test_print_station_joint_batch.py（红证：去掉自动 next / 去掉 preferLastUsed ⇒ 红）"
       - "判据 4b·**联合打印的展示口径**（issue #7941 → **#7949 改判**，会红）：① **横排一行** —— 面板态下勾选项就是**顶部单据标签行**（四个 chip 同属 `print-preview-docs` 这一个 `flex-wrap` 容器的直接子级，面内**没有** `<li>` 竖排列表；红证：改回竖排 `<ul>` ⇒ 红）；② 状态条只有**一行**（`已选 N 份 · M 张纸` + 全选 + 取消 + 开始联合打印 同属 `print-batch-panel`，勾选项**不在**其中）；③ 数字都在 —— chip 里保留**出纸序号**（1..4，`text-xs tabular-nums`）与**张数**（`1 张` / 水洗唛 `4 张`），左下汇总逐字 `已选 N 份 · M 张纸`（份 = 单据数、张 = 出纸数；主按钮不写「（N 张）」）；④ 「全选 / 取消全选」是**文字按钮**（原生 button + `aria-pressed`）；⑤ 当前预览那份带「当前」徽标；⑥ 勾选行**不重复纸型**（纸型只在 chip 里出现一次）。执行点 = frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx 的「联合打印面板（issue #7941…）」九条（改回旧形态实测 2 红）"
       - "判据 4c·**打印机引导 + 本机登记**（issue #7957，会红）：预览表头与联合打印进度行显示该纸型的**通用打印机类型**（a4 ⇒ A4 激光打印机 / continuous-241x140 ⇒ 针式打印机（连续纸）/ label-* ⇒ 标签打印机；未知纸型 ⇒ 「打印机」兜底，不编类型）；点「登记本机名称」可写入本机打印机名，**按纸型隔离**存 localStorage（A4 的名字不串到连续纸），空白名不落库，localStorage 抛错（隐私模式）不崩；已登记 ⇒ 显示「打印机：<名>」+「更改」，重新渲染仍在。🔴 **只做提示，不声称自动选打印机**（浏览器读不到对话框里选的那台，见 issue #7957 的事实约束）。执行点 = frontend/admin-web/tests/unit/lib/print-printer.test.ts + PrintDocPreview.test.tsx 的「打印机引导与本机登记」五条"
       - "判据 5·🔴 **打印流水视图**（issue #7902 → **#7964 改判**，会红）：入口在**打印预览表头**（`print-preview-logs-entry`），点开在**本层内**看流水；**订单明细页不再常驻流水区块**（未打开打印层时 `order-print-logs` 取不到，用户 2026-10-28 逐字「打印流水应该放到打印预览界面上……不要放到订单明细中」）；每次出纸写一条（docType / docTitle / mediaId / sheets / channel / batchId），随后重读；视图显示时间 / 单据 / 操作人 / 纸型 / 张数 / 通道 / 结果；折叠态只渲染 5 行；读失败给失败态 + 重试（不是空态）；流水视图打开时纸面 / 纸面自检 / 打印动作退场（流水不随纸印出）；联合打印逐张引导中不出现入口。执行点 = PrintLogPanel.test.ts + PrintDocPreview.test.tsx 的「打印流水入口」四条 + order-detail.test.tsx 的流水用例（红证：把区块挂回订单明细 / 打印层不放入口 / 流水块挪进纸框 ⇒ 红）"
@@ -5086,6 +5089,89 @@ cases:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/shipment/ShipmentNoticeNotifierTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/SmsServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  # ==========================================================================
+  # OR-078（issue #10182，用户需求）：管理员订单作废 —— 取消订单并作废加工单 / 计件工资等衍生数据（只标记不删除）
+  # ==========================================================================
+  - id: OR-078
+    legacy_id: ""
+    title: "订单作废（issue #10182）：仅管理员可操作；取消订单并给加工单/报工/质检/返工/计件结算打作废标记（不删除）；作废数据只展示，不参与任何计算/衍生/操作"
+    domains:
+      - order
+      - backend
+      - frontend
+    tier: normal
+    tags:
+      - order
+      - void
+      - admin-only
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "加一个订单作废的功能，只有管理员可以操作，这个功能用来取消订单，并且废除加工单，计件工资等订单相关的衍生数据，这些数据都打上作废标记，不要删除"
+      - "作废数据展示即可，不能参与真实业务计算和衍生，操作等一切事物"
+    expectations: []
+    precondition: "[backend-contract] 纯后端 + 页面入口用例：前置 = 管理员权限集合（AdminGate 三码全持或 '*' 通配）由单测显式构造；非管理员/缺原因/已取消订单由 OrderVoidServiceTest 逐条判红。"
+    data_checks:
+      - "判据 1·仅管理员：`OrderVoidService.voidOrder` 以 `AdminGate.hasAllAdminPermissionCodes(roleService.getUserPermissions(actorId))` 判定，非管理员抛 PermissionDeniedException 且零写入；`/api/auth/me` 的 `capabilities.voidOrder` 同源，端侧只消费布尔位。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderVoidServiceTest.java 的 nonAdminIsRejected。"
+      - "判据 2·只标记不删除：订单置 cancelled + voided_at/voided_by/void_reason；加工单置 cancelled（含 cancelled_at/cancelled_reason）并落 void 三列；套/工序实例/报工/质检/返工/受影响计件结算单一并落作废标记；全程无 deleteById。执行点 = 同文件 adminVoidMarksEverythingWithoutDeleting。"
+      - "判据 3·作废数据不参与计算/操作：计件报表/工人计件/订单计件/返工/质量成本/打包授权/质检/进度/待办/卡点等读面按 voided_at IS NULL 过滤；已作废订单的写操作（改内容/删单/跟进/加急/备注）一律 422「订单已作废，仅供查看」。"
+      - "判据 4·重复作废 409、原因必填 422；作废前库存/财务逆操作（已扣库存的订单回补库存并记退款流水）与批次库存回补只做一次。"
+    skip_reason: "[backend-contract] 无 LLM 写路径（订单作废是管理员后台动作，不经生意管家 Agent 工具）；由 admin-api 单测 + 前端组件单测执行"
+    merge_log: "2026-12-19 新增（issue #10182）：管理员订单作废（取消订单 + 加工单/计件工资等衍生数据只标记不删除）；作废数据仅展示，不参与计算/衍生/操作。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderVoidServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionPieceworkSummaryTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  # ==========================================================================
+  # OR-079（issue #10357，用户需求）：订单收款方式（复用财务支付方式 + 银行/其他备注 + 历史候选）
+  # ==========================================================================
+  - id: OR-079
+    legacy_id: ""
+    title: "订单收款方式（issue #10357）：复用财务支付方式词表（微信/支付宝/银行转账/现金/其他）；银行/其他可备注（哪家银行/自定义）；历史值直接成为候选；下单/改单/确认收款/详情展示接线，确认收款同步写资金流水支付方式"
+    domains:
+      - order
+      - backend
+      - frontend
+    tier: normal
+    tags:
+      - order
+      - payment-method
+      - finance
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "订单里面需要增加收款方式，有物流代收，微信支付，银行支付，支付宝支付，还一个其他，允许自定义"
+      - "这里 有支付方式，但是没有在订单上确认收款选择支付方式"
+      - "我觉得可以就用现有的支付方式，当选择银行/其他时允许备注选择哪家银行或者自定义就行"
+      - "最好是允许自定义新增或者历史定义过，比如历史上有选择银行支付-郑州银行，那可以直接出现郑州银行这一选项"
+    expectations: []
+    precondition: "[backend-contract] 纯后端 + 前端组件/页面用例：前置 = 收款方式词表（wechat/alipay/bank_transfer/cash/other）；确认收款走 OrderPaymentService（字段注入，不扩 OrderController 构造签名）；单测显式构造，不依赖共享夹具。"
+    data_checks:
+      - "判据 1·词表与归一：复用财务支付方式五值；bank_transfer/other 才保留备注（≤64 字）；NULL/空白 = 未采集；未登记值 422。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderPaymentMethodTest.java。"
+      - "判据 2·确认收款：OrderPaymentService.confirmPayment 先归一，再走 OrderLifecycleService.confirmPayment，同一事务写 orders.payment_method/payment_method_remark 与本次 income 资金流水的 payment_method；非法方式不进入已收款态。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderPaymentServiceTest.java；控制器入口接线见 backend/admin-api/src/test/java/com/migao/admin/controller/OrderControllerTest.java 的 confirmPaymentWithMethod。"
+      - "判据 3·建单/改单/详情/列表透传：OrderCreateRequest/OrderContentUpdateRequest/OrderDetailResponse/OrderListResponse + OrderCreationService/OrderEntityWriteService；改单三态（未传不改、空串清空）；DTO 单侧字段登记在 OrderDtoContractTest。执行点 = OrderContentEditTest / OrderCreationServiceTest / OrderDtoContractTest。"
+      - "判据 4·历史候选：GET /api/admin/orders/payment-method-options 返回去重的历史（方式+备注），历史选过「银行转账-郑州银行」⇒ 郑州银行直接作为候选；执行点 = OrderPaymentServiceTest.historyOptionsAreDedupedAndFiltered。"
+      - "判据 5·前端：PaymentMethodField 五类财务支付方式 + 银行/其他备注框 + 历史候选 datalist；下单页 / 修改订单弹窗 / 订单详情确认付款弹窗 / 列表收款弹窗接线；详情展示收款方式。执行点 = frontend/admin-web/tests/unit/components/PaymentMethodField.test.tsx、EditOrderMetaFields.test.tsx、EditOrderContentModal.test.tsx、tests/unit/pages/orders-new.test.tsx、order-detail.test.tsx、orders-confirm-modal.test.tsx、tests/unit/lib/payment-method.test.ts。"
+    skip_reason: "[backend-contract] 无 LLM 写路径（订单收款方式由后台表单 / 确认收款录入，不经生意管家 Agent 工具）；由 admin-api 单测 + 前端组件/页面单测执行"
+    merge_log: "2026-12-21 新增（issue #10357）：订单收款方式（复用财务支付方式词表 + 银行/其他备注 + 历史候选），建单/改单/确认收款/详情接线。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderPaymentMethodTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderPaymentServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderContentEditTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderCreationServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/OrderControllerTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/dto/OrderDtoContractTest.java"
+        - "frontend/admin-web/tests/unit/lib/payment-method.test.ts"
+        - "frontend/admin-web/tests/unit/components/PaymentMethodField.test.tsx"
       ci:
         - pr-check.yml
       verifies: []

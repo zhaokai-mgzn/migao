@@ -20,10 +20,18 @@
     align-items: flex-start;
   }
 
+  /* 页头第一行：返回（左）+ 字体大小入口（右，issue #10256）——两件都点得到，不与标题挤一行 */
+  &__topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+  }
+
   &__title {
     display: block;
     margin-top: 12px;
-    font-size: 40px;
+    @include font-size-scaled(40);
     font-weight: 700;
     color: $text-primary;
   }
@@ -31,7 +39,7 @@
   &__worker {
     display: block;
     margin-top: 4px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-secondary;
   }
 
@@ -78,7 +86,7 @@
   &__label-row {
     display: flex;
     gap: 16px;
-    font-size: 26px;
+    @include font-size-scaled(26);
     line-height: 1.4;
   }
 
@@ -99,7 +107,7 @@
     min-height: 96px;
     line-height: 96px;
     border-radius: 16px;
-    font-size: 32px;
+    @include font-size-scaled(32);
     text-align: center;
   }
 
@@ -124,38 +132,97 @@
     padding: 0 20px;
     border: 1px solid $border-color;
     border-radius: $radius-lg;
-    font-size: 30px;
+    @include font-size-scaled(30);
     background: $bg-primary;
     color: $text-primary;
     box-sizing: border-box;
   }
 
   &__hint {
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: $text-secondary;
+  }
+
+  /* 订单信息（issue #10162）：订单号 / 客户 / 加工单号 —— 报工详情页恢复订单信息，不是只有工序列表 */
+  &__order {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: $bg-primary;
+    border: 1px solid $border-color;
+    border-radius: 20px;
+    padding: 18px 24px;
+    box-shadow: $shadow-card;
+  }
+
+  &__order-line {
+    @include font-size-scaled(26);
+    line-height: 1.5;
+    color: $text-secondary;
+  }
+
+  /* 本部位生产信息（issue #10194）：从旧 H5 报工屏迁来的规格块 —— 缺值行不渲染，
+     长值折行（不省略），标签固定列、值吃剩余宽度。 */
+  &__spec {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding-top: 16px;
+    border-top: 1px solid $border-color;
+  }
+
+  &__spec-title {
+    @include font-size-scaled(26);
+    font-weight: 700;
+    color: $text-secondary;
+  }
+
+  &__spec-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  &__spec-label {
+    flex: 0 0 150px;
+    @include font-size-scaled(26);
+    line-height: 1.5;
+    color: $text-secondary;
+  }
+
+  &__spec-value {
+    flex: 1 1 auto;
+    min-width: 0;
+    @include font-size-scaled(26);
+    line-height: 1.5;
+    font-weight: 600;
+    color: $text-primary;
+    overflow-wrap: anywhere;
+    word-break: break-all;
   }
 
   &__set-title {
     display: block;
-    font-size: 38px;
+    @include font-size-scaled(38);
     font-weight: 700;
     color: $text-primary;
   }
 
   &__op {
-    font-size: 40px;
+    @include font-size-scaled(40);
     font-weight: 700;
     color: $brand-navy;
   }
 
   &__line {
-    font-size: 28px;
+    @include font-size-scaled(28);
     color: #484036;
   }
 
   &__notice,
   &__receipt {
-    font-size: 26px;
+    @include font-size-scaled(26);
     line-height: 1.5;
     color: $text-secondary;
   }
@@ -166,14 +233,13 @@
   }
 
   &__error {
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $error-color;
   }
 
   &__sets,
   &__positions,
-  &__picker,
-  &__worktype {
+  &__picker {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -192,7 +258,7 @@
     border-radius: $radius-lg;
     background: #f2ede5;
     color: $text-primary;
-    font-size: 30px;
+    @include font-size-scaled(30);
   }
 
   &__choice.is-on {
@@ -215,27 +281,20 @@
   }
 
   &__success-title {
-    font-size: 40px;
+    @include font-size-scaled(40);
     font-weight: 800;
     color: #047857;
   }
 
   &__success-main {
-    font-size: 32px;
+    @include font-size-scaled(32);
     font-weight: 700;
     color: #047857;
   }
 
   &__success-meta {
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: #059669;
-  }
-
-  &__success-next {
-    margin-top: 4px;
-    font-size: 30px;
-    font-weight: 700;
-    color: #047857;
   }
 
   &__failure {
@@ -249,13 +308,13 @@
   }
 
   &__failure-title {
-    font-size: 34px;
+    @include font-size-scaled(34);
     font-weight: 800;
     color: #b91c1c;
   }
 
   &__failure-hint {
-    font-size: 24px;
+    @include font-size-scaled(24);
     color: #b91c1c;
   }
 
@@ -273,7 +332,7 @@
   }
 
   &__overview-title {
-    font-size: 30px;
+    @include font-size-scaled(30);
     font-weight: 700;
     color: $text-primary;
   }
@@ -290,7 +349,7 @@
 
   &__overview-position {
     padding-bottom: 12px;
-    font-size: 28px;
+    @include font-size-scaled(28);
     font-weight: 700;
     color: $primary-color;
   }
@@ -300,10 +359,10 @@
     grid-template-columns: minmax(0, 1fr) auto auto auto;
     column-gap: 8px;
     align-items: center;
-    min-height: 72px;
+    min-height: 88px;
     padding: 12px 0;
     border-top: 1px solid $border-color;
-    font-size: 26px;
+    @include font-size-scaled(26);
     color: $text-primary;
   }
 
@@ -320,16 +379,30 @@
     // WebView 83（Chrome 83）的 flex 不支持 gap ⇒ 子项间距用显式 margin-left（#10094）。
   }
 
+  /* 大 / 特大档（issue #10256，390 宽 e2e 实测）：固定四列会让「应做 / 状态 / 已报」三列吃掉整行，
+     工序名被挤成 0 宽、与「我的工序」徽标重叠。放大档改为「工序名独占一行 + 三个数字一行」
+     （标准档保持原四列，逐字不变）。 */
+  .font-scale--large &__overview-row,
+  .font-scale--xlarge &__overview-row {
+    grid-template-columns: auto auto auto;
+    justify-content: space-between;
+    row-gap: 6px;
+  }
+
+  .font-scale--large &__overview-name,
+  .font-scale--xlarge &__overview-name {
+    grid-column: 1 / -1;
+  }
+
   &__overview-op {
     flex: 0 1 auto;
     min-width: 0;
-    font-size: 28px;
+    @include font-size-scaled(28);
     font-weight: 600;
     line-height: 1.35;
-    white-space: nowrap;
-    // 长工序名截断而不是溢出压到数字列（issue #10115 审计）
-    overflow: hidden;
-    text-overflow: ellipsis;
+    // 长工序名允许折行（issue #10317：截断后工人无法核对整套还有哪几道）
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   &__overview-mine {
@@ -340,7 +413,7 @@
     background: $primary-color;
     color: $bg-primary;
     // 字号下限判据（tests/unit_ci_workflows/test_bmini_mobile_typography_floor.py）：≥ 24 设计 px
-    font-size: 24px;
+    @include font-size-scaled(24);
     line-height: 36px;
   }
 
@@ -349,20 +422,38 @@
   &__overview-done {
     justify-self: end;
     white-space: nowrap;
-    font-size: 24px;
+    @include font-size-scaled(24);
     font-variant-numeric: tabular-nums;
+  }
+
+  /* 报工人 / 报工时间（issue #10247）：整行完整显示，不折叠、不截断（名字多就换行）。 */
+  &__overview-meta {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   &__overview-workers {
     flex: 0 1 auto;
     min-width: 0;
-    margin-left: 8px;
     color: $text-secondary;
-    font-size: 24px;
+    @include font-size-scaled(24);
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  &__overview-time {
+    flex: 0 0 auto;
+    margin-left: 12px;
+    color: $text-secondary;
+    @include font-size-scaled(24);
     line-height: 1.35;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   &__overview-qty,
@@ -382,5 +473,151 @@
   &__overview-row.is-done &__overview-status {
     background: #ecfdf5;
     color: #047857;
+  }
+
+  /* ── 返工入口栏 + 件级返工记录（issue #10139，对齐 H5 `/w/`）── */
+  &__entries {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  /* 入口按钮也是卡片形态（worker-card-contrast-guard 判据 1）：必须有可见边框。 */
+  &__entry {
+    width: auto;
+    flex: 0 0 auto;
+    margin: 0 12px 12px 0;
+    min-height: 88px;
+    line-height: 88px;
+    padding: 0 28px;
+    @include font-size-scaled(26);
+    font-weight: 600;
+    text-align: center;
+    color: $primary-color;
+    background: $bg-primary;
+    border: 1px solid $border-color;
+    border-radius: $radius-full;
+  }
+
+  &__entry.is-blocked {
+    color: $text-secondary;
+    background: #f2ede5;
+  }
+
+  &__rework {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 24px;
+    background: $bg-primary;
+    border: 1px solid $border-color;
+    border-radius: 20px;
+    box-shadow: $shadow-card;
+  }
+
+  &__rework-head {
+    display: flex;
+    align-items: baseline;
+  }
+
+  &__rework-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    @include font-size-scaled(30);
+    font-weight: 700;
+    color: $text-primary;
+  }
+
+  &__rework-state {
+    flex: 0 0 auto;
+    margin-left: 16px;
+    padding: 2px 14px;
+    border-radius: $radius-full;
+    background: #fef3c7;
+    color: $warning-color;
+    @include font-size-scaled(24);
+    font-weight: 600;
+    line-height: 36px;
+  }
+
+  &__rework-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  &__rework-record {
+    padding: 16px 20px;
+    background: $bg-secondary;
+    border: 1px solid $border-color;
+    border-radius: $radius-lg;
+  }
+
+  &__rework-record-top {
+    display: flex;
+    align-items: baseline;
+  }
+
+  &__rework-op {
+    flex: 1 1 auto;
+    min-width: 0;
+    @include font-size-scaled(28);
+    font-weight: 600;
+    color: $text-primary;
+  }
+
+  &__rework-time {
+    flex: 0 0 auto;
+    margin-left: 16px;
+    @include font-size-scaled(24);
+    color: $text-secondary;
+  }
+
+  &__rework-reason {
+    display: block;
+    margin-top: 6px;
+    @include font-size-scaled(26);
+    line-height: 1.5;
+    color: $text-primary;
+  }
+
+  &__rework-meta {
+    display: block;
+    margin-top: 6px;
+    @include font-size-scaled(24);
+    color: $text-secondary;
+  }
+
+  &__rework-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 16px;
+    border-top: 1px solid $border-color;
+  }
+
+  &__rework-actions {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 12px;
+
+    /* Taro <Button> 默认是块级 + 左右 margin:auto（会竖排居中）；与手持 H5 `.wh5-q-actions` 同口径：
+       主按钮吃剩余宽度、取消按内容宽度，两个按钮同高（issue #10139 截图返工）。 */
+    .worker-report__primary {
+      flex: 1 1 auto;
+      width: auto;
+      margin: 0;
+      padding: 0 24px;
+      box-sizing: border-box;
+    }
+
+    .worker-report__ghost {
+      flex: 0 0 auto;
+      width: auto;
+      margin: 0;
+      padding: 0 28px;
+      box-sizing: border-box;
+    }
   }
 }

@@ -1738,11 +1738,10 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     await userEvent.clear(groupInput)
     await userEvent.type(groupInput, '后道2')
     const unitInput = screen.getByTestId(`variant-unit-input-${id}`)
-    await userEvent.clear(unitInput)
-    await userEvent.type(unitInput, '个')
+    await userEvent.selectOptions(unitInput, '幅')
     await userEvent.click(screen.getByTestId(`variant-meta-save-${id}`))
     await waitFor(() =>
-      expect(mockUpdateOperation).toHaveBeenCalledWith(id, { group_name: '后道2', unit: '个' }),
+      expect(mockUpdateOperation).toHaveBeenCalledWith(id, { group_name: '后道2', unit: '幅' }),
     )
     expect(Object.keys(mockUpdateOperation.mock.calls[0][1] as object)).toEqual(['group_name', 'unit'])
 
@@ -2713,7 +2712,7 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
     await waitFor(() => expect(screen.getByTestId('create-kind-operation')).toBeInTheDocument())
     await userEvent.type(screen.getByTestId('routings-create-op-name'), '罗马帘-穿杆')
     await userEvent.type(screen.getByTestId('routings-create-op-group_name'), '车位')
-    await userEvent.type(screen.getByTestId('routings-create-op-unit'), '套')
+    await userEvent.selectOptions(screen.getByTestId('routings-create-op-unit'), '幅')
     await userEvent.type(screen.getByTestId('routings-create-op-unit_price'), '4.5')
     await userEvent.click(screen.getByTestId('routings-create-operation-submit'))
 
@@ -2721,7 +2720,7 @@ describe('工艺配置页 /production/routings（新路线模型，issue #4433 =
       expect(mockCreateOperation).toHaveBeenCalledWith({
         name: '罗马帘-穿杆',
         group_name: '车位',
-        unit: '套',
+        unit: '幅',
         unit_price: 4.5,
         // issue #4886：请求体**不再带 `positions`**（「适用部位」已随部位从配置面退场）
       }),
@@ -3376,10 +3375,11 @@ describe('工序单价表：一道工序一行（issue #4886 去部位化）', (
     expect(screen.queryByTestId(/^matrix-cell-/)).toBeNull()
     expect(screen.queryByTestId(/^matrix-applicable-/)).toBeNull()
     expect(screen.queryByTestId(/^drawer-applicable-/)).toBeNull()
-    // ④ 列头 = 工序 / 单价 / 单位 / 操作（⚠️ #4961 起「必完」退场；#9837 起分组由段标题承担、不再逐列）
+    // ④ 列头 = 工序 / 单价 / 单位 / 适用条件 / 操作（⚠️ #4961 起「必完」退场；
+    //    #9837 起分组由段标题承担、不再逐列；#10251 起适用条件直接上列表）
     const table = screen.getByTestId('operation-workshop-table')
     const heads = within(table).getAllByRole('columnheader').map((th) => th.textContent)
-    expect(heads).toEqual(['工序', '单价', '单位', '操作'])
+    expect(heads).toEqual(['工序', '单价', '单位', '适用条件', '操作'])
   })
 
   it('收敛规则：按 `position` 字典序 → `id` 升序（与后端 `collapseToLogical` 同口径）⇒ 保留其 id 作改价寻址', async () => {
@@ -3564,7 +3564,7 @@ describe('「新增」对话框：工序 / 特殊选项 类型二选一（issue 
 
     await userEvent.type(screen.getByTestId('routings-create-op-name'), '罗马帘-穿杆')
     await userEvent.type(screen.getByTestId('routings-create-op-group_name'), '车位')
-    await userEvent.type(screen.getByTestId('routings-create-op-unit'), '套')
+    await userEvent.selectOptions(screen.getByTestId('routings-create-op-unit'), '幅')
     await userEvent.type(screen.getByTestId('routings-create-op-unit_price'), '4.5')
     await userEvent.click(screen.getByTestId('routings-create-operation-submit'))
 
@@ -3572,7 +3572,7 @@ describe('「新增」对话框：工序 / 特殊选项 类型二选一（issue 
       expect(mockCreateOperation).toHaveBeenCalledWith({
         name: '罗马帘-穿杆',
         group_name: '车位',
-        unit: '套',
+        unit: '幅',
         unit_price: 4.5,
       }),
     )
@@ -3764,16 +3764,17 @@ describe('#4677 工艺项两层改造（【工序】按车间分组 + 【打包�
     expect(screen.getByTestId('craft-operations-panel')).not.toHaveTextContent('槽位')
   })
 
-  it('B3 这张表 = **一道工序一个价**（列头恰三列 + 行尾单位逐字取后端）', async () => {
+  it('B3 这张表 = **一道工序一个价**（列头含适用条件 + 行尾单位逐字取后端）', async () => {
     await renderOperations()
     const delivery = screen.getByTestId('operation-price-matrix')
 
-    // 列头**恰四列**（工序 / 单价 / 单位 / 操作）—— 不是「工序 + 4 个部位」；
-    // ⚠️ #4961 起「必完」退场；#9837 起分组由段标题承担、不再逐列
+    // 列头**恰五列**（工序 / 单价 / 单位 / 适用条件 / 操作）—— 不是「工序 + 4 个部位」；
+    // ⚠️ #4961 起「必完」退场；#9837 起分组由段标题承担、不再逐列；#10251 起适用条件直接上列表
     expect(within(delivery).getAllByRole('columnheader').map((c) => c.textContent)).toEqual([
       '工序',
       '单价',
       '单位',
+      '适用条件',
       '操作',
     ])
     // 一道工序**恰好一个**价节点（改前是「一个部位一个格」）

@@ -1,4 +1,4 @@
-// case_ids: OR-001, UI-048
+// case_ids: OR-001, UI-048, OR-079
 /**
  * 订单列表的两个确认动作（**收款** / 「确认收货」）—— issue #6664 第 4 条。
  *
@@ -135,6 +135,29 @@ describe('订单列表确认动作走自研 Modal（issue #6664 第 4 条）', (
 
     expect(api.confirmPayment).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('⑤ 收款弹窗可选收款方式（其他 + 自定义名称），随确认请求提交（issue #10357）', async () => {
+    api.getOrders.mockResolvedValue(listResolve([order({ status: 'pending_payment', paymentMethod: 'wechat' })]))
+    api.confirmPayment.mockResolvedValue({ data: { success: true } })
+    render(<OrdersPage />)
+
+    fireEvent.click(await screen.findByText('收款'))
+    const dialog = await screen.findByRole('dialog')
+    const select = within(dialog).getByTestId('confirm-payment-method')
+    expect(select).toHaveValue('wechat')
+    fireEvent.change(select, { target: { value: 'bank_transfer' } })
+    fireEvent.change(within(dialog).getByTestId('confirm-payment-method-remark'), {
+      target: { value: '郑州银行' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: /确认/ }))
+
+    await waitFor(() =>
+      expect(api.confirmPayment).toHaveBeenCalledWith('o-1', {
+        paymentMethod: 'bank_transfer',
+        paymentMethodRemark: '郑州银行',
+      }),
+    )
   })
 
   it('④ 「确认收货」同样走自研 Modal；**零** window.confirm / window.alert', async () => {
