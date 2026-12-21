@@ -566,6 +566,8 @@ class SecurityConfigTest {
     @MockBean
     private com.migao.admin.mapper.TenantMapper tenantMapper;
     @MockBean
+    private com.migao.admin.mapper.TenantDocHeaderMapper tenantDocHeaderMapper;
+    @MockBean
     private com.migao.admin.mapper.TicketNoteMapper ticketNoteMapper;
     @MockBean
     private com.migao.admin.mapper.TicketTimelineMapper ticketTimelineMapper;

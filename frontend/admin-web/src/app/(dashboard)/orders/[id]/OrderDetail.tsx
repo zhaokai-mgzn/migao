@@ -46,6 +46,9 @@ import { useLocalPrinters } from '@/lib/use-local-printers'
 import { sendLocalPrint } from '@/lib/local-print-agent'
 import { toWashLabelInputs } from '@/lib/wash-label-content'
 import { useCompanyName } from '@/lib/use-company-name'
+// 单据抬头（issue #10373）：打印默认用默认抬头，可在打印预览里切换；选中的抬头喂给纸面 + 打印任务
+import { DocHeaderProvider } from '@/lib/doc-header-context'
+import { useDocHeaders } from '@/lib/use-doc-headers'
 import { usePermission } from '@/lib/permission'
 import { useAuthStore } from '@/store/auth'
 // 「发货前要不要作业」的唯一读点 + 按型分岔的引导句（issue #7079 第 5 包）
@@ -324,7 +327,11 @@ export default function OrderDetailPage() {
    *
    * 缺数据（未派单 / 部位还没生成）⇒ 空数组 ⇒ 不出假纸；水洗唛标签本身也不会出现（见 `printDocs`）。
    */
-  const companyName = useCompanyName()
+  const loginCompanyName = useCompanyName()
+  // 打开打印预览时才读抬头列表；默认选默认抬头，切换只影响本次打印（关层重置）
+  const docHeaders = useDocHeaders(Boolean(previewTarget))
+  const activeDocHeader = docHeaders.active
+  const companyName = activeDocHeader?.companyName?.trim() || loginCompanyName
   const washLabels = useMemo(
     () =>
       toWashLabelInputs({
@@ -432,6 +439,7 @@ export default function OrderDetailPage() {
           docTarget: target,
           orderId: order.id,
           mediaId: media,
+          ...(docHeaders.selectedId != null ? { docHeaderId: docHeaders.selectedId } : {}),
         })
         const url = page.data?.data?.url
         if (!url) {
@@ -465,6 +473,7 @@ export default function OrderDetailPage() {
           docTarget: target,
           orderId: order.id,
           mediaId: media,
+          ...(docHeaders.selectedId != null ? { docHeaderId: docHeaders.selectedId } : {}),
         })
         const job = res.data?.data
         if (job?.status === 'dispatched') {
@@ -938,7 +947,9 @@ export default function OrderDetailPage() {
       {/* 纸质报价单（issue #4965）：屏幕上隐藏，仅打印呈现；照真实报价单 A4 制式
           （每商品行一套 + 金额汇总 + 扫码支付）。页面级挂载一份 —— 与 ShipmentDoc 同范式
           （不进 Modal、每页只挂一份，见组件文件头 6 条约束）。 */}
-      <QuotationDoc order={order} processingOrder={processingOrder} printTarget={printTarget} />
+      <DocHeaderProvider header={activeDocHeader}>
+        <QuotationDoc order={order} processingOrder={processingOrder} printTarget={printTarget} />
+      </DocHeaderProvider>
 
       {/* 纸质加工单（A4，issue #5651）—— issue #7902 起**回到本页**（用户 2026-10-27 裁定
           「把加工单的打印按钮移除掉，最终效果是统一到销售单上打印」）：车间那张纸（成品帘 =
@@ -946,20 +957,24 @@ export default function OrderDetailPage() {
 
           🔴 **派单成功后才有**（`processingOrder` = 派单产物）；纸面名按作业单两型（#7891）。 */}
       {processingOrder && (
-        <ProcessingDoc order={order} processingOrder={processingOrder} printTarget={printTarget} />
+        <DocHeaderProvider header={activeDocHeader}>
+          <ProcessingDoc order={order} processingOrder={processingOrder} printTarget={printTarget} />
+        </DocHeaderProvider>
       )}
 
       {/* 可打印水洗唛（issue #7902 从生产明细页搬到本页）：一个部位一张，码取自该部位自己的
           `scan_url`（token 化、可撤销）。面料单（`order_kind='outbound'`）只裁剪、**没有**水洗唛
           （issue #7891 裁定）⇒ 不挂载、打印层里也不出现。 */}
       {processingOrder && orderKindOf(processingOrder) !== 'outbound' && (
-        <TaskCardPrint
-          processingOrderNo={processingOrder.processingOrderNo}
-          customerName={processingOrder.customerName}
-          positions={orderOperations}
-          items={processingOrder.items}
-          printTarget={printTarget}
-        />
+        <DocHeaderProvider header={activeDocHeader}>
+          <TaskCardPrint
+            processingOrderNo={processingOrder.processingOrderNo}
+            customerName={processingOrder.customerName}
+            positions={orderOperations}
+            items={processingOrder.items}
+            printTarget={printTarget}
+          />
+        </DocHeaderProvider>
       )}
 
       {/* 🔴 销售单自 issue #9864 起**不再页级挂载 HTML 打印实例**（改走 PDF 通道）——
@@ -979,6 +994,15 @@ export default function OrderDetailPage() {
         onMediaChange={previewTarget === 'sales' ? selectSalesMedia : undefined}
         // 单据标签行的纸型读数跟当前选择走（销售单切 A4 后标签行也显示 210×297mm）
         mediaOf={printMediaOf}
+        // 单据抬头（issue #10373）：默认选默认抬头，可切换；切换只影响本次打印
+        headerOptions={docHeaders.headers.map((header) => ({
+          id: header.id,
+          label: header.companyName,
+          isDefault: header.isDefault,
+        }))}
+        headerValue={docHeaders.selectedId}
+        onHeaderChange={docHeaders.select}
+        headerError={docHeaders.error}
         // 销售单走 PDF 通道（issue #9864）：按钮旁事前说清两段式，避免「点了没反应」的错觉
         printHint={
           previewTarget === 'sales' && printDest.kind === 'system'
@@ -1057,24 +1081,26 @@ export default function OrderDetailPage() {
         }
       >
         {/* `inline` = 原地渲染进真尺寸纸框（不 portal 到 body，issue #5914） */}
-        {previewTarget === 'quotation' && (
-          <QuotationDoc order={order} processingOrder={processingOrder} inline />
-        )}
-        {previewTarget === 'sales' && (
-          <SalesDoc order={order} shipments={shipments} media={salesMedia} processingOrder={processingOrder} />
-        )}
-        {previewTarget === 'processing' && processingOrder && (
-          <ProcessingDoc order={order} processingOrder={processingOrder} inline />
-        )}
-        {previewTarget === 'labels' && processingOrder && (
-          <TaskCardPrint
-            processingOrderNo={processingOrder.processingOrderNo}
-            customerName={processingOrder.customerName}
-            positions={orderOperations}
-            items={processingOrder.items}
-            inline
-          />
-        )}
+        <DocHeaderProvider header={activeDocHeader}>
+          {previewTarget === 'quotation' && (
+            <QuotationDoc order={order} processingOrder={processingOrder} inline />
+          )}
+          {previewTarget === 'sales' && (
+            <SalesDoc order={order} shipments={shipments} media={salesMedia} processingOrder={processingOrder} />
+          )}
+          {previewTarget === 'processing' && processingOrder && (
+            <ProcessingDoc order={order} processingOrder={processingOrder} inline />
+          )}
+          {previewTarget === 'labels' && processingOrder && (
+            <TaskCardPrint
+              processingOrderNo={processingOrder.processingOrderNo}
+              customerName={processingOrder.customerName}
+              positions={orderOperations}
+              items={processingOrder.items}
+              inline
+            />
+          )}
+        </DocHeaderProvider>
       </PrintDocPreview>
 
       {/* 备注信息 */}

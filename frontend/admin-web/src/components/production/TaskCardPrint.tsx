@@ -19,8 +19,10 @@ import {
   type WashLabelRowKey,
   type WashLabelSheet,
 } from '@/lib/wash-label-content'
-// 纸面抬头用的企业名（与发货单 / 报价单 / 加工单 / 销售单**同一份**读取口，issue #7219）
+// 纸面抬头用的企业名（与报价单 / 加工单 / 销售单**同一份**读取口，issue #7219）
 import { useCompanyName } from '@/lib/use-company-name'
+// 单据抬头（issue #10373）：打印预览里切换抬头时，洗水唛也取所选抬头的企业名称（不印地址/电话，纸面高度固定）
+import { useDocHeader } from '@/lib/doc-header-context'
 // 需要「加黑加粗」的行（加工项 = 加工方式行）：与位图通道**同一份**常量（issue #7986 同批）
 import {
   WASH_LABEL_EMPHASIS_ROW_KEYS,
@@ -264,8 +266,10 @@ export default function TaskCardPrint({
   // 打印只发生在客户端；SSR/首帧无 document，portal 前先等 mounted
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
-  // 纸面抬头：与四张 A4/三联纸单据**同一份**读取口（模块级缓存 ⇒ 同页多份只读一次）
-  const companyName = washLabelCompanyName(useCompanyName())
+  // 纸面抬头：优先当前单据抬头（打印预览里可切换）；无抬头 context ⇒ 回落登录态企业名
+  const docHeader = useDocHeader()
+  const loginCompanyName = useCompanyName()
+  const companyName = washLabelCompanyName(docHeader?.companyName?.trim() || loginCompanyName)
 
   if (!mounted) return null
 

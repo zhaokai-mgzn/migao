@@ -305,6 +305,11 @@
       "table": "production_crafts",
       "handling": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
       "note": "sync 为旧 craft 触发值补非默认工艺；稳定 id + DuplicateKeyException 冲突映射（tenant_id+name 部分唯一索引）"
+    },
+    "backend/admin-api/src/main/java/com/migao/admin/service/DocHeaderService.java::docHeaderMapper": {
+      "table": "tenant_doc_headers",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/mapper/TenantDocHeaderMapper.java",
+      "note": "issue #10373：单据抬头唯一性 = 部分唯一索引 uk_tenant_doc_headers_default（每租户至多一条默认）。惰性补齐走原子 insertDefaultIfAbsent（ON CONFLICT DO NOTHING，按影响行数判首次）；服务侧 create/update/删除提升另对 DuplicateKeyException 做 422 冲突映射（并发设默认 ⇒ 让商家刷新重试，不冒泡 500）"
     }
   }
 }

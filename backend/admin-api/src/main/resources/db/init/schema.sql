@@ -921,6 +921,30 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_payment_qrcode_tenant_type
 COMMENT ON TABLE tenant_payment_qrcodes IS '企业收款二维码（微信/支付宝）：顾客扫码直接付给商家，平台不经手资金（二清规避，issue #3990）';
 
 -- ================================================
+-- 9.4c 单据抬头（V256，issue #10373）：企业信息支持多个「企业名称 / 地址 / 电话」，
+-- 打印单据默认用默认抬头，可在打印预览里切换。
+-- ================================================
+CREATE TABLE IF NOT EXISTS tenant_doc_headers (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    company_name VARCHAR(200) NOT NULL,
+    address VARCHAR(500),
+    phone VARCHAR(100),
+    is_default BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_tenant_doc_headers_tenant
+    ON tenant_doc_headers (tenant_id, id) WHERE deleted = 0;
+CREATE UNIQUE INDEX IF NOT EXISTS uk_tenant_doc_headers_default
+    ON tenant_doc_headers (tenant_id) WHERE is_default AND deleted = 0;
+COMMENT ON TABLE tenant_doc_headers IS
+    '单据抬头（V256，issue #10373）：企业信息里可维护多条（企业名称 / 地址 / 电话），打印单据默认用默认抬头并可切换。';
+COMMENT ON COLUMN tenant_doc_headers.is_default IS
+    '是否默认抬头：一个租户至多一条（uk_tenant_doc_headers_default 兜底）；打印预览默认选中它。';
+
+-- ================================================
 -- 9.5 加工单表（issue #3340，V43 迁移；订单 producing 阶段子进度）
 -- ================================================
 CREATE TABLE IF NOT EXISTS processing_orders (
@@ -5410,6 +5434,7 @@ CREATE TABLE IF NOT EXISTS print_station_jobs (
     printing_at TIMESTAMP WITH TIME ZONE,
     finished_at TIMESTAMP WITH TIME ZONE,
     deleted INTEGER NOT NULL DEFAULT 0,
+    doc_header_id BIGINT,
     CONSTRAINT ck_print_station_jobs_status
         CHECK (status IN ('pending', 'dispatched', 'printing', 'succeeded', 'failed'))
 );
@@ -5425,3 +5450,5 @@ CREATE INDEX IF NOT EXISTS idx_print_station_jobs_station
 
 COMMENT ON TABLE print_station_jobs IS
     '生意管家打印站任务（V240，issue #9871）：一次 = 某单据 → 某打印站的某台打印机；打印页 token 只存哈希、一次性、10 分钟。';
+COMMENT ON COLUMN print_station_jobs.doc_header_id IS
+    '本次打印使用的单据抬头 id（tenant_doc_headers.id）；NULL ⇒ 打印页按默认抬头回落';

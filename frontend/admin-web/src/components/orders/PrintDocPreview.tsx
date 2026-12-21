@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui'
+import { SELECT_CONTROL } from '@/components/ui/Select'
 import { paperCaptureHeightPx, printBodyFontPt, printContentInsetMm, printPageBoxMm, type PrintMediaId } from '@/lib/print-media'
 import { captureNodeToPngBlob, copyPngToClipboard, downloadPng } from '@/lib/print-capture'
 import { extractApiErrorMessage } from '@/lib/api-error'
@@ -227,6 +228,20 @@ export interface PrintDocPreviewProps {
   sheetsOf?: (target: PrintTarget) => number
   /** 点「打印这一张」（联合打印进行中）—— 调用方负责置位打印目标 + 写打印流水 */
   onBatchPrintCurrent?: () => void
+  /** 本次可选的单据抬头（issue #10373）；不传 / 空数组 ⇒ 不渲染选择器（行为与改前一致） */
+  headerOptions?: readonly PrintHeaderOption[]
+  /** 当前选中的抬头 id（调用方状态；默认 = 默认抬头的 id） */
+  headerValue?: number | null
+  /** 切换抬头（只影响本次打印；不回写默认） */
+  onHeaderChange?: (id: number) => void
+  /** 抬头读取失败 ⇒ 在预览层如实说明「本次按企业名称打印」（不静默） */
+  headerError?: boolean
+}
+
+export interface PrintHeaderOption {
+  id: number
+  label: string
+  isDefault?: boolean
 }
 
 export default function PrintDocPreview({
@@ -237,6 +252,10 @@ export default function PrintDocPreview({
   onMediaChange,
   mediaOf,
   printHint,
+  headerOptions,
+  headerValue,
+  onHeaderChange,
+  headerError,
   children,
   onPrint,
   onClose,
@@ -637,6 +656,42 @@ export default function PrintDocPreview({
               )}
             </div>
           )}
+
+        {/* ①c 单据抬头（issue #10373）：默认选中默认抬头，可在本次打印内切换；切换只影响本次出纸。
+            不传 headerOptions ⇒ 本块不出现（其它调用方零影响）。 */}
+        {!logsOpen && headerOptions && headerOptions.length > 0 && onHeaderChange && (
+          <div
+            className="flex flex-wrap items-center gap-2 border-b border-neutral-200 px-4 py-2"
+            data-testid="print-header-choice"
+          >
+            <label htmlFor="print-header-select" className="text-xs text-neutral-500">
+              单据抬头
+            </label>
+            <select
+              id="print-header-select"
+              aria-label="单据抬头"
+              data-testid="print-header-select"
+              value={headerValue ?? headerOptions[0].id}
+              onChange={(e) => onHeaderChange(Number(e.target.value))}
+              className={`${SELECT_CONTROL} max-w-full`}
+            >
+              {headerOptions.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                  {option.isDefault ? '（默认）' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        {!logsOpen && headerError && (
+          <div
+            className="border-b border-neutral-200 px-4 py-2 text-xs text-amber-700"
+            data-testid="print-header-error"
+          >
+            单据抬头读取失败，本次按企业名称打印
+          </div>
+        )}
 
         {/* ②b 联合打印的**唯一**常驻面（issue #7949）：一行 = 标题/说明 + 已选读数 + 三个动作。
             勾选项在上一行（与单据标签同一行），故本面板只有**一行**高度（改前是 4 行列表 + 页脚 ≈ 6 行）。 */}

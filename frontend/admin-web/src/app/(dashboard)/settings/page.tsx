@@ -70,6 +70,7 @@ import Link from 'next/link'
 import { Button, PageHeader } from '@/components/ui'
 import { settingsApi, uploadApi, briefingApi, productionApi } from '@/lib/api'
 import { CalcCaliberPanel } from '@/components/settings/CalcCaliberPanel'
+import DocHeadersPanel from '@/components/settings/DocHeadersPanel'
 import { RemnantItemSizesPanel } from '@/components/settings/RemnantItemSizesPanel'
 // 物流取号域面板（issue #8698 P0）：承运商注册表 + 租户级配置
 import LogisticsDomainPanel from '@/components/settings/LogisticsDomainPanel'
@@ -784,6 +785,10 @@ function EnterpriseDomainPanel() {
             />
             <p className="text-xs text-neutral-400 mt-1">将展示在后台侧边栏与生意管家的企业身份中</p>
           </div>
+
+          {/* 单据抬头（issue #10373）：打印报价单 / 销售单 / 加工单时印在纸上的企业名称 + 地址 + 电话，
+              可维护多条；打印预览默认用默认抬头并可切换。 */}
+          <DocHeadersPanel defaultCompanyName={settings.companyName} />
 
           {/* 企业编码（issue #5485）：员工登录标识 `用户名@企业编码` 的后半段。
               ⚠️ 这是全员登录的凭据组成部分 —— 改了它，员工手上的登录方式就变了，
