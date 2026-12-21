@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.entity.Order;
+import com.migao.admin.exception.BusinessException;
 import com.migao.admin.entity.OrderItem;
 import com.migao.admin.entity.ProductionOperation;
 import com.migao.admin.entity.ProductionOperationPosition;
@@ -41,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
@@ -526,6 +528,28 @@ class ProductionRouteParityTest {
         assertThat(operations).extracting(op -> op.get("logical_name"))
                 .as("散剪面料单同样只有裁剪（#10390）")
                 .containsExactly("裁剪");
+    }
+
+    @Test
+    @DisplayName("#10404 无 craft、无默认工艺：散剪面料单仍走布料路线（只有裁剪；整卷按 #10408 不进生产）")
+    @SuppressWarnings("unchecked")
+    void fabricWithoutCraftOrDefaultStillOnlyCutting() {
+        when(productionCraftMapper.selectList(any())).thenReturn(List.of());
+        List<Map<String, Object>> positions = instantiateFabric("bulk_cut", 0);
+        List<Map<String, Object>> operations =
+                (List<Map<String, Object>>) positions.get(0).get("operations");
+        assertThat(operations).extracting(op -> op.get("logical_name"))
+                .as("散剪面料单不吃 craft 规则 ⇒ 不得因缺 craft / 默认工艺挡住（#10404）")
+                .containsExactly("裁剪");
+    }
+
+    @Test
+    @DisplayName("#10404 护栏不放松：窗帘单无 craft、无默认工艺仍 fail-closed")
+    void curtainWithoutCraftOrDefaultFailsClosed() {
+        when(productionCraftMapper.selectList(any())).thenReturn(List.of());
+        assertThatThrownBy(() -> instantiate("布帘", null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("订单未给出工艺");
     }
 
     // ══════════════════ 条件生效性（issue #10013：写面收的条件，消费面必须真消费）══════════════════

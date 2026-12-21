@@ -30,6 +30,12 @@
 - 手持标签机 WebView（Chrome 83）真机验收发现：核对步点开「供应商（可空）」时，选项列表落在首屏视口下方，箭头已变「▲」却看不到选项，需要额外下滑才出现。现在点开时自动把列表滚入视口（`Taro.pageScrollTo` 指向 `#inbound-supplier-options`）；后端与提交数据不变。
 - 判据：`frontend/bmini-app/tests/worker-inbound-page.test.tsx` 的 C22（打开时列表有 id 且触发滚动）。
 
+### 散剪面料单不再依赖工艺 / 默认工艺：无 craft 也能生成作业单（只有裁剪）（2026-12-22，issue #10404）
+
+- 散剪面料单（`saleForm=布料`、`sellingMethod=bulk_cut`）走独立「布料」路线、不消费任何规则，craft 仅服务窗帘规则匹配 ⇒ 实例化不再要求订单带 craft 或租户配置默认工艺；默认只有 `裁剪`。整卷（`full_roll`）按 #10408 不进入生产。
+- 窗帘单维持现有护栏：无 craft 且租户无默认工艺仍 `PRODUCTION_ROUTING_NOT_FOUND`（fail-closed，不猜工艺）。
+- 判据：`ProductionRouteParityTest` 的 `fabricWithoutCraftOrDefaultStillOnlyCutting` / `curtainWithoutCraftOrDefaultFailsClosed`。
+
 ### UI 风格验收修复：移动端排版与小程序/H5 文案格式（2026-12-22，issue #10389）
 
 - admin-web 390：批量派单组头改为窄屏上下排列；经营报表五卡改为窄屏单列且卡片可收缩；订单详情顶栏面包屑窄屏只保留当前页，四步进度条不再被完整时间戳撑破。
