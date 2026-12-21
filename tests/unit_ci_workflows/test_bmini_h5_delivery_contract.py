@@ -388,3 +388,16 @@ def test_login_page_touch_target_and_font_floor(
         f"换算：{worst:g} / 40 × root(≈20.8 @390 宽) ≈ {worst * 0.52:.1f} CSS px。"
         "触控最小命中区 44 CSS px、输入字号 ≥ 16 CSS px（否则 iOS 聚焦放大整页）"
     )
+
+
+def test_h5_template_reloads_when_index_etag_changes() -> None:
+    """H5 模板必须带版本检查（F-01）：WebView 常驻时新发布不会自动生效。
+
+    红证：删掉 index.html 里的版本检查脚本 ⇒ 本条红（终端会继续跑旧 H5：
+    成品出库单收货人截断、入库标签缺二维码）。
+    """
+    html = _h5_index_html()
+    assert "location.reload()" in html, "H5 模板缺少版本变化后的整页重载"
+    assert "cache: 'no-store'" in html or 'cache: "no-store"' in html, "版本检查必须绕过 HTTP 缓存"
+    assert "visibilitychange" in html, "回到前台时必须检查版本"
+    assert "index.html" in html, "版本检查要读 index.html 的 ETag/Last-Modified"
