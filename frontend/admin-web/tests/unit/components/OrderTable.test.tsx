@@ -495,3 +495,29 @@ describe('OrderTable 一屏数据区（issue #10225）', () => {
     expect(header.className).toMatch(/\btop-0\b/)
   })
 })
+
+describe('F-02 收货人信息列不截断（issue #10335）', () => {
+  it('长收货人/电话/地址完整留在格内并允许换行（无 truncate）', () => {
+    const order = {
+      ...mockOrder,
+      customerName: '真机验收8-布局旧H5',
+      customerPhone: '13900008833',
+      customerAddress: '杭州市测试路 102 号',
+    }
+    render(
+      <OrderTable
+        orders={[order as unknown as Order]}
+        loading={false}
+        onView={vi.fn()}
+        onRemark={vi.fn()}
+        onClose={vi.fn()}
+        onShip={vi.fn()}
+      />
+    )
+    const cell = screen.getByTestId('order-customer-order-001')
+    expect(cell).toHaveTextContent('13900008833')
+    expect(cell).toHaveTextContent('杭州市测试路 102 号')
+    expect(cell.querySelector('.truncate')).toBeNull()
+    expect(cell.innerHTML).toContain('whitespace-normal')
+  })
+})

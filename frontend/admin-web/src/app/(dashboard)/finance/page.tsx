@@ -480,7 +480,8 @@ export default function FinancePage() {
                       </td>
                       <td className="whitespace-nowrap px-4 py-1 text-sm text-neutral-600">{t.operator || '-'}</td>
                       <td className="whitespace-nowrap px-4 py-1 text-sm text-neutral-500"><DateTimeCell value={t.occurredAt || t.createdAt} inline /></td>
-                      <td className="px-4 py-1 text-sm text-neutral-500 max-w-[200px] truncate">{t.remark || '-'}</td>
+                      {/* issue #10335：备注不再省略号截断——长备注在列宽内换行显示全 */}
+                      <td className="px-4 py-1 text-sm text-neutral-500 max-w-[240px] whitespace-normal break-words">{t.remark || '-'}</td>
                     </tr>
                   ))
                 )}
