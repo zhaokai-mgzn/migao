@@ -3780,15 +3780,15 @@ VALUES
    '["布帘", "纱帘", "帘头"]'::jsonb,
    '["精裁", "三边", "熨烫", "复烫", "车被", "外帘打卷", "打包", "外帘装袋", "外帘发货"]'::jsonb,
    'active'),
-  -- 第 2 条基础路线（V79，issue #4529 包 F）：布料单专用，`is_default=FALSE`
+  -- 第 2 条基础路线（V79，issue #4529 包 F）：面料单专用，`is_default=FALSE`
   -- （每租户**恰好一条**默认 —— 部分唯一索引 uk_production_route_templates_tenant_default 保证）。
-  -- 🔴 主线是 **V88 ③ 之后的终态** `["裁剪", "打包"]`（V88 在迁移链上把 `配料` 手术式替换成 `裁剪`；
-  -- 用户裁定逐字「布料单该用 **裁剪**」）—— 本文件是终态，必须与迁移链终态**逐项一致**。
+  -- 🔴 主线自 issue #10390（用户 2026-12-22 裁定）起 = `["裁剪"]`（整卷 / 散剪一致；
+  -- 面料单独立路线、不消费条件规则）—— 本文件是终态，必须与迁移链终态（V257）**逐项一致**。
   -- ⚠️ 模板本身**必须保留**（`positions = ["布料"]`）：删它会让 `routeTemplateFor` 返回 null
-  -- ⇒ T2 回落默认路线（窗帘 10 道）⇒ 布料单**多出**一堆窗帘工序（更糟）。
+  -- ⇒ T2 回落默认路线（窗帘 10 道）⇒ 面料单**多出**一堆窗帘工序（更糟）。
   ('rt-v79-01', 1, '布料工序路线', FALSE,
    '["布料"]'::jsonb,
-   '["裁剪", "打包"]'::jsonb,
+   '["裁剪"]'::jsonb,
    'active')
 ON CONFLICT (id) DO NOTHING;
 
@@ -3825,16 +3825,9 @@ VALUES
   ('rr-v70-26', 1, 'option', '防翘扣', NULL, 'insert', '防翘扣', '三边', 260, 'active')
 ON CONFLICT (id) DO NOTHING;
 
--- issue #7523：整卷布料单 = 出库 → 打包（先 insert 出库（锚点 裁剪），再 remove 裁剪）。
--- 🔴 **独立成块**（不并进 rr-v70）：rr-v70 是与 V71 逐行冻结的来源镜像
--- （tests/unit_ci_workflows/test_v93_route_rules_backfill.py 的 `_RULE_BLOCK_SOURCES`）。
-INSERT INTO production_route_rules
-    (id, tenant_id, trigger_kind, trigger_value, position, action,
-     operation, after_operation, priority, status)
-VALUES
-  ('rr-v186-01', 1, 'sales_form', 'full_roll', NULL, 'insert', '出库', '裁剪', 270, 'active'),
-  ('rr-v186-02', 1, 'sales_form', 'full_roll', NULL, 'remove', '裁剪', NULL, 280, 'active')
-ON CONFLICT (id) DO NOTHING;
+-- issue #10390（用户 2026-12-22 裁定）：面料单独立路线、只有「裁剪」一道工序，不消费任何
+-- 条件工序规则 ⇒ issue #7523 的 `full_roll → 出库 / remove 裁剪` 两条售卖方式规则退场
+-- （建库终态不再种；存量由 V257 软删旧规则与条件镜像）。
 
 -- ── 工序路线模型重构 P2 的终态种子（V72，issue #4432 = 母单 #4423 P2/3）──
 -- 与 V72__switch_routing_model_consumers.sql **同口径**：按租户循环（`FROM tenants`）为**每一个**

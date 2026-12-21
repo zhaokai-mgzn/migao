@@ -14,6 +14,13 @@
 - 发货页、行内快捷发货、编辑物流弹窗的「发货人」补在用员工姓名候选（datalist，仍可手填实际经手人）；员工名单读取失败时明确提示可直接填写。
 - 判据：`frontend/admin-web/tests/unit/pages/inbound-orders-new.test.tsx`、`frontend/bmini-app/tests/worker-inbound-page.test.tsx`、`frontend/admin-web/tests/unit/lib/use-employee-name-options.test.tsx` 与发货人相关组件测；后端 `WorkerInboundControllerTest` / `WorkerInboundSurfaceGuardTest` / `SupplierServiceTest` / `WorkerInboundServiceTest`。
 
+### 面料单独立为「裁剪」单工序：整卷/散剪一致，裁剪报满即生产完成（2026-12-22，issue #10390）
+
+- 面料单（`saleForm=布料` / 出库作业单）不再套用成品帘的条件工序规则与售卖方式规则：整卷 / 散剪都只有 `裁剪` 一道工序（不再出现 `打包` / `出库` / 条件工序）；裁剪报满 ⇒ 作业单 `completed`，发货前置随即可放行。
+- 存量租户由 V257 迁移：含 `布料` 部位的活跃路线模板（JSONB + 关系子表）主线收敛为 `["裁剪"]`，并软删 V186 的 `full_roll → 出库 / remove 裁剪` 规则及条件镜像；新租户开租播种 / bootstrap 同终态。
+- 发货守卫提示与待办说明同步从「裁剪与打包报工」改为「裁剪报工」（行为不放宽：仍须作业单 completed 才能发货）。
+- 判据：Java `ProductionRouteParityTest` / `ProductionSeedTemplateServiceTest` / `ProductionTodoServiceTest`；Python `test_fabric_route.py` / `test_route_model_v2.py` / `test_routing.py`；CI `test_fabric_route_seed.py` / `test_public_ops_v88_migration.py` / `test_production_catalog_seed.py`。
+
 ### 后台加工单 / 订单显示裁剪批次变更提示（2026-12-22，issue #10385）
 
 - 工人扫码确认的实际裁剪批次与派工指定批次不一致时，加工单生产明细页页头与订单详情「作业单」块显示提示：「裁剪批次已变更：分配批次 X → 实际裁剪批次 Y」（含工序与报工人）；两批一致不显示。

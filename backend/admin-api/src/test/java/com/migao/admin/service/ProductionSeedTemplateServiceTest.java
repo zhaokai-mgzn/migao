@@ -229,10 +229,10 @@ class ProductionSeedTemplateServiceTest {
             // 规则表：工艺变体 **7**（原 10 条里 `craft='四爪钩'` 的 3 条随 issue #4365 退场 ——
             // 四爪钩是加工项/配件、不是工艺；存量库由 V135__retire_craft_sig_hook.sql 软删）
             // + 特殊选项 16 + 加工项触发 3（issue #4577）+ 定型 1（issue #10372）
-            // + 售卖方式 2（issue #7523）+ 计件系数档 1 = **30**（逐条按该租户工序库过滤）
+            // + 计件系数档 1 = **28**（逐条按该租户工序库过滤；售卖方式 2 条随 #10390 退场）
             ArgumentCaptor<com.migao.admin.entity.ProductionRouteRule> ruleCaptor =
                     ArgumentCaptor.forClass(com.migao.admin.entity.ProductionRouteRule.class);
-            verify(productionRouteRuleMapper, times(30)).insert(ruleCaptor.capture());
+            verify(productionRouteRuleMapper, times(28)).insert(ruleCaptor.capture());
             assertThat(ruleCaptor.getAllValues())
                     .allSatisfy(rule -> {
                         assertThat(rule.getAfterOperation())
@@ -244,9 +244,8 @@ class ProductionSeedTemplateServiceTest {
                     .filter(r -> "sales_form".equals(r.getTriggerKind()))
                     .map(r -> r.getTriggerValue() + ":" + r.getAction() + ":" + r.getOperation())
                     .toList())
-                    .as("整卷布料单 = insert 出库 + remove 裁剪（无序集合：insert 优先、无锚点/优先级，#7523/#9851）")
-                    .containsExactlyInAnyOrder("full_roll:insert:出库",
-                            "full_roll:remove:裁剪");
+                    .as("面料单只有裁剪（#10390）⇒ 不再种 full_roll → 出库 / remove 裁剪")
+                    .isEmpty();
             // 加工项触发规则逐值（与 V84 迁移 / backend/admin-api/src/main/resources/db/init/schema.sql 三源同值；`拼接`/`双眼皮` 不建行）
             assertThat(ruleCaptor.getAllValues().stream()
                     .filter(r -> "processing_item".equals(r.getTriggerKind()))

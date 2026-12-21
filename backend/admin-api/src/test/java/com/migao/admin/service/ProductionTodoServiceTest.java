@@ -1,4 +1,4 @@
-// case_ids: PG-018
+// case_ids: PG-018, PG-091
 // ⚠️ 用例关联（如实登记）：PG-018 = 生产域后端契约族（加工单/生产读面/完工→发货贯通），
 // 与本文件的被测面同族（同 `ProductionStuckPointServiceTest` 的声明口径）。
 // **未固化项**：本能力（生产概览待办聚合）**没有专属行为用例** ——
@@ -352,11 +352,11 @@ class ProductionTodoServiceTest {
                 .doesNotContain("加工单")
                 .contains("出库作业单已完成");
         assertThat(String.valueOf(shipTodo.get("reason")))
-                .as("reason 说清是什么单 + 为什么能发（事实一条不少：卖布单 / 出库作业单 / 裁剪与打包已报工）")
+                .as("reason 说清是什么单 + 为什么能发（事实一条不少：卖布单 / 出库作业单 / 裁剪已报工）")
                 .doesNotContain("加工单")
                 .contains("卖布单")
                 .contains("出库作业单")
-                .contains("裁剪与打包");
+                .contains("裁剪已报工");
         assertThat(evidenceOf(shipTodo))
                 .as("卖布单根本没有加工单 ⇒ 该键**缺席**（「没有加工单」比「加工单未完成」更诚实）")
                 .doesNotContainKey("processing_completed")
