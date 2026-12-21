@@ -31,39 +31,34 @@ DELETE FROM production_route_template_operations o
    AND d.name = '定型';
 
 -- ③ 兼容镜像规则（route_rules）——仅补尚无同业务键规则的租户
-WITH target AS (
-    SELECT t.id AS tenant_id,
-           'rr-v255-' || t.id AS rule_id
-      FROM tenants t
-     WHERE t.deleted = 0
-       AND EXISTS (
-           SELECT 1 FROM production_route_templates rt
-            WHERE rt.tenant_id = t.id AND rt.deleted = 0 AND rt.is_default = TRUE
-       )
-       AND EXISTS (
-           SELECT 1 FROM processing_items pi
-            WHERE pi.tenant_id = t.id AND pi.name = '定型'
-              AND pi.deleted = 0 AND pi.status = 'active'
-       )
-       AND EXISTS (
-           SELECT 1 FROM production_operation_definitions d
-            WHERE d.tenant_id = t.id AND d.name = '定型' AND d.deleted = 0
-       )
-       AND NOT EXISTS (
-           SELECT 1 FROM production_route_rules e
-            WHERE e.tenant_id = t.id AND e.deleted = 0
-              AND e.trigger_kind = 'processing_item'
-              AND e.trigger_value = '定型'
-              AND e.action = 'insert'
-              AND e.operation = '定型'
-       )
-)
 INSERT INTO production_route_rules
     (id, tenant_id, trigger_kind, trigger_value, position, action, operation,
      after_operation, priority, status)
-SELECT rule_id, tenant_id, 'processing_item', '定型', NULL, 'insert', '定型',
+SELECT 'rr-v255-' || t.id, t.id, 'processing_item', '定型', NULL, 'insert', '定型',
        NULL, 300, 'active'
-  FROM target
+  FROM tenants t
+ WHERE t.deleted = 0
+   AND EXISTS (
+       SELECT 1 FROM production_route_templates rt
+        WHERE rt.tenant_id = t.id AND rt.deleted = 0 AND rt.is_default = TRUE
+   )
+   AND EXISTS (
+       SELECT 1 FROM processing_items pi
+        WHERE pi.tenant_id = t.id AND pi.name = '定型'
+          AND pi.deleted = 0 AND pi.status = 'active'
+   )
+   AND EXISTS (
+       SELECT 1 FROM production_operation_definitions d
+        WHERE d.tenant_id = t.id AND d.name = '定型' AND d.deleted = 0
+   )
+   AND NOT EXISTS (
+       SELECT 1 FROM production_route_rules e
+        WHERE e.tenant_id = t.id AND e.deleted = 0
+          AND e.trigger_kind = 'processing_item'
+          AND e.trigger_value = '定型'
+          AND e.action = 'insert'
+          AND e.operation = '定型'
+   )
 ON CONFLICT (id) DO NOTHING;
 
 -- ④ 运行面条件真值源（conditions）——按同一业务键补齐（含已有规则但缺条件的租户）

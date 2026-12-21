@@ -250,6 +250,6 @@
     "V253__normalize_route_template_links.sql": "sha256:010f8f1d1a77de5fe631fa55485a4fb087e6582ff97ee43631e2cd2cf94e2570",
     "V254__add_order_payment_method.sql": "sha256:61c718308e3b2fa3739584f40c013d478ee63e3d97a030edcfd4d20be08510dd",
     "schema.sql": "sha256:a160c67c09b352ef475b548cf1b7fa37ed0db82dbb4a4bf4838b0574ad045ea7",
-    "V255__move_dingxing_to_processing_item_rule.sql": "sha256:eb031f13af90b373ce6a25e051b7ffc663754879e3103665f70e795cf9f6eb6a"
+    "V255__move_dingxing_to_processing_item_rule.sql": "sha256:b0329717cd2f6060f9a21dca1b9c03500e6fdaf0f7bc6d078cb9edba8b24612e"
   }
 }
