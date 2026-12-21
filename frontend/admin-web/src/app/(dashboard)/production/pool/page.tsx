@@ -358,7 +358,7 @@ export default function ProductionPoolPage() {
       */}
       {hasOverdue && (
         <div data-testid="pool-warnings" className="rounded-lg border border-amber-200 bg-amber-50/60">
-          <div className="flex items-center gap-2 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
             <AlertTriangle className="w-4 h-4 shrink-0 text-amber-500" />
             <span className="text-sm text-neutral-800">
               <span className="font-medium">{warnings.length}</span> 单已超过最长等待 <span className="font-mono">{maxWaitHours}</span> 小时
@@ -369,7 +369,7 @@ export default function ProductionPoolPage() {
               onClick={() => setShowOverdueDetail((v) => !v)}
               aria-expanded={showOverdueDetail}
               data-testid="pool-warnings-toggle"
-              className="ml-auto inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-neutral-600 transition-colors hover:bg-amber-100 hover:text-neutral-900 focus:outline-none focus:ring-2 focus:ring-amber-400/60"
+              className="ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs text-neutral-600 transition-colors hover:bg-amber-100 hover:text-neutral-900 focus:outline-none focus:ring-2 focus:ring-amber-400/60"
             >
               {showOverdueDetail ? '收起明细' : '查看明细'}
               <ChevronDown

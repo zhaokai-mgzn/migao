@@ -412,6 +412,10 @@ describe('批量派单 · 成批区（PR-081）', () => {
     expect(box).toHaveTextContent('2 单已超过最长等待 24 小时')
     expect(box).toHaveTextContent('最久已等 5 天')
     expect(screen.getByTestId('pool-status-overdue-count')).toHaveTextContent('2')
+    // 390 下告警摘要允许换行，按钮不被挤成一字一行（issue #10399）
+    expect(box.firstElementChild!.className).toContain('flex-wrap')
+    expect(screen.getByTestId('pool-warnings-toggle').className).toContain('shrink-0')
+    expect(screen.getByTestId('pool-warnings-toggle').className).toContain('whitespace-nowrap')
 
     // 🔴「不再占用大幅屏幕」的机械读数：默认折叠 ⇒ **逐单明细根本不在 DOM 里**
     expect(screen.queryByTestId('pool-warning-o5')).toBeNull()
