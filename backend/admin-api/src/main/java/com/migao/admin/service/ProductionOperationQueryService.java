@@ -120,7 +120,7 @@ public class ProductionOperationQueryService {
      * 引擎按**单位**选数量口径的单位集（= ai-agent `routing.py::KNOWN_QTY_UNITS`，issue #10175）。
      *
      * <p>目录外工序显式带这些单位 ⇒ 单位本身就是数量口径（米→用料米数 / 折→褶数 / 孔→孔数 /
-     * 幅→幅数 / 套→套数 / 卷→卷数）⇒ 不再算「缺口径」。「个 / 件」与未登记单位不在本表内：
+     * 幅→套数（#10347：1 套成品帘 = 1）/ 套→套数 / 卷→卷数）⇒ 不再算「缺口径」。「个 / 件」与未登记单位不在本表内：
      * 引擎不产出该量 ⇒ 仍按 1 计并告警。与 Python 侧逐字一致由
      * {@code test_production_catalog_seed.py::test_java_known_qty_units_match_engine_known_units} 钉住。</p>
      */

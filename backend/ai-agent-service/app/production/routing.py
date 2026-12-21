@@ -278,7 +278,7 @@ START_MARKER_OPS = {"精裁-布", "精裁-纱"}  # 首工序触发订单进入�
 METER_KEYS = ("fabric_meters", "meters")   # 主键 = 引擎真产出；`meters` 为兼容位（同族工具聚合视图口径）
 FOLD_KEYS = ("pleat_count",)               # 韩褶褶数法才产出；非褶数法（定宽米数法）缺失 ⇒ 兜底 1
 HOLE_KEYS = ("holes",)                     # 引擎暂未产出 ⇒ 按 HOLE_PER_METER 估算（见 _qty_for）
-PANEL_KEYS = ("panels",)                   # 引擎暂未产出（build_quote 内部局部量）⇒ 兜底 1，待补
+PANEL_KEYS = ("panels",)                   # 历史保留：幅自 #10347 起按套计（SET_KEYS），不再用 panels
 SET_KEYS = ("set_count",)                  # 引擎暂未产出 ⇒ 兜底 1（一个部位 = 一樘，语义成立）
 # 整卷布料单「出库」的应做数量键（issue #7523）：订单行 `rollCount` 由 Java 侧
 # `ProcessingOrderService#calcInfo` 透传为 `roll_count`。**真实订单事实**，不是算料推导。
@@ -320,7 +320,8 @@ def _qty_keys_for_unit(unit: Optional[str]) -> tuple:
     if unit == "孔":
         return HOLE_KEYS + METER_KEYS   # holes 直采；无 holes 时按米数估算
     if unit == "幅":
-        return PANEL_KEYS
+        # issue #10347：幅按套计（1 套成品帘 = 默认 1），与「套」同口径；不再读 panels
+        return SET_KEYS
     if unit == "套":
         return SET_KEYS
     if unit == "卷":
@@ -363,7 +364,7 @@ def _qty_unit(operation: str, unit: Optional[str] = None) -> Optional[str]:
 
 
 def _qty_for(operation: str, calc_info: Dict[str, Any], unit: Optional[str] = None) -> float:
-    """应做数量 = 算料引擎输出（褶数/用料/孔数/幅数/套数），报工只确认不心算。
+    """应做数量 = 算料引擎输出（褶数/用料/孔数/套数），报工只确认不心算；幅按套计（#10347）。
 
     键口径见模块常量（{@link METER_KEYS} 等）；缺键 / **非正数**（显式 0 与负数）
     **一律兜底 1**，绝不落 0（应做 0 会让 `done_qty ≥ qty` 恒真 ⇒ 工序一开始就算完成
@@ -385,9 +386,8 @@ def _qty_for(operation: str, calc_info: Dict[str, Any], unit: Optional[str] = No
         meters = _pick(calc_info, METER_KEYS, 0)
         # 引擎真产出没有 holes（见 HOLE_KEYS 注释）：按每米 6 孔估算；米数也读不到才兜底 1
         return float(meters) * HOLE_PER_METER if meters else 1.0
-    if effective == "幅":
-        return float(_pick(calc_info, PANEL_KEYS, 1))
-    if effective == "套":
+    if effective == "幅" or effective == "套":
+        # issue #10347：非米的「幅」与「套」都按套计（1 套成品帘 = 默认 1），不读 panels
         return float(_pick(calc_info, SET_KEYS, 1))
     if effective == "卷":
         # 整卷出库：应做数量 = 订单行卷数（issue #7523）；缺键兜底 1（一次出库作业）
