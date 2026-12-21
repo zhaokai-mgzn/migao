@@ -54,6 +54,18 @@ public class Order {
     private String logisticsCompany;
 
     /**
+     * 收款方式（V254，issue #10357）：复用财务支付方式词表（{@code wechat} 微信 / {@code alipay} 支付宝 /
+     * {@code bank_transfer} 银行转账 / {@code cash} 现金 / {@code other} 其他）。
+     * NULL = 未采集（不猜、不回填）。
+     */
+    private String paymentMethod;
+
+    /**
+     * 银行转账（哪家银行）/ 其他（自定义说明）的备注（V254，issue #10357）；其余方式为 NULL。
+     */
+    private String paymentMethodRemark;
+
+    /**
      * 订单级**加急标记**（V120，issue #5177）—— {@code true} = 该单**插队**：**不进池**、
      * 立刻走既有**单订单**路径派工（{@code pooled=false}）；把它混进 {@code pooled=true} 的
      * 成批批次 ⇒ **整批显式拒绝**（{@code ProcessingOrderService.assertNoUrgentInPooledBatch}）。

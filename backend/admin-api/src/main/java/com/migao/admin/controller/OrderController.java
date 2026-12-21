@@ -92,6 +92,12 @@ public class OrderController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.migao.admin.service.OrderVoidService orderVoidService;
 
+    /**
+     * 确认收款 + 收款方式（issue #10357）：字段注入理由同上（不扩构造签名）。
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.service.OrderPaymentService orderPaymentService;
+
     // ==================== 字面路径（无路径变量） ====================
 
     /**
@@ -337,10 +343,31 @@ public class OrderController {
     @RequirePermission(value = "order:manage", legacy = {"order:update"})
     @AuditLog(action = "confirm_payment", resourceType = "order")
     @PutMapping("/{id:[0-9a-fA-F-]+}/payment")
-    public ApiResponse<Void> confirmPayment(@PathVariable String id) {
-        log.info("确认支付: orderId={}", id);
-        orderLifecycleService.confirmPayment(id);
+    public ApiResponse<Void> confirmPayment(
+            @PathVariable String id,
+            @RequestBody(required = false) OrderConfirmPaymentRequest request) {
+        log.info("确认支付: orderId={}, paymentMethod={}", id,
+                request != null ? request.getPaymentMethod() : null);
+        if (request == null || orderPaymentService == null) {
+            orderLifecycleService.confirmPayment(id);
+        } else {
+            orderPaymentService.confirmPayment(id, request.getPaymentMethod(), request.getPaymentMethodRemark());
+        }
         return ApiResponse.success();
+    }
+
+    /**
+     * 订单收款方式历史候选（issue #10357）：历史用过的（方式 + 银行 / 自定义备注）供下拉直接选择。
+     *
+     * <p>GET /api/admin/orders/payment-method-options</p>
+     */
+    @RequirePermission(value = "order:view", legacy = {"order:list"})
+    @GetMapping("/payment-method-options")
+    public ApiResponse<List<OrderPaymentMethodOption>> getPaymentMethodOptions() {
+        if (orderPaymentService == null) {
+            return ApiResponse.success(List.of());
+        }
+        return ApiResponse.success(orderPaymentService.listHistoryOptions(TenantContext.getTenantId()));
     }
 
     /**

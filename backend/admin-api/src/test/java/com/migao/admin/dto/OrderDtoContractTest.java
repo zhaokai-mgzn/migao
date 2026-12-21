@@ -439,6 +439,15 @@ class OrderDtoContractTest {
                 "订单收货——物流/快递公司（issue #4872）：**只有 Java 侧**有人工下单表单采集它；"
                         + "ai-agent 工具 schema 不声明 ⇒ agent 路径不填，服务端**未传就不写**（列可空、不猜），"
                         + "发货页缺省回落客户档案 default_logistics_company");
+        REGISTERED_SINGLE_SIDED_FIELDS.put("paymentMethod",
+                "订单收款方式（V254，issue #10357）：**只有 Java 侧**有人工下单 / 改单 / 确认收款采集它"
+                        + "（复用财务支付方式词表 wechat / alipay / bank_transfer / cash / other）；"
+                        + "ai-agent 的 order_create 工具 schema 不声明 ⇒ agent 路径不填、服务端**未传就不写**"
+                        + "（NULL = 未采集，不猜）。");
+        REGISTERED_SINGLE_SIDED_FIELDS.put("paymentMethodRemark",
+                "银行转账 / 其他收款方式的备注（issue #10357）：**只有 Java 侧**有人工下单 / 改单 / 确认收款采集它，"
+                        + "服务端只在 bank_transfer / other 时保留（≤64 字，其余方式丢弃）；ai-agent 工具 schema "
+                        + "不声明 ⇒ agent 路径不传，服务端**未传就不写**。");
         REGISTERED_SINGLE_SIDED_FIELDS.put("isUrgent",
                 "订单级加急标记（V120，issue #5177）：**只有 Java 侧**有人工下单/改单表单采集它"
                         + "（订单页的加急开关）；ai-agent 的 order_create / order_manage 工具 schema"

@@ -5,6 +5,13 @@
 - `reportOverview.ts` 的 `reportTimeText` 对带时区（`Z` / `±HH:MM`）的服务端 `reported_at` 先换算到业务时区 Asia/Shanghai 再落文本（13:09 不再显示成 05:09）；不带时区保持原样。
 - 与终端 H5 的 #10338 修复同口径。判据：`frontend/bmini-app/tests/report-overview.test.ts` 新增 UTC→本地用例；9 passed。
 
+### 订单增加收款方式：复用财务支付方式，银行/其他可备注，历史值直接可选（2026-12-21，issue #10357）
+
+- 新增订单、修改待付款订单、订单详情「确认付款」、订单列表「收款」弹窗均可选择收款方式：微信 / 支付宝 / 银行转账 / 现金 / 其他（与财务流水同一份词表）。
+- 选银行转账可备注哪家银行（如郑州银行），选其他可填自定义说明；历史用过的银行/自定义方式直接成为下拉候选，也允许新增。
+- 确认收款时同步写入订单收款方式与本次资金流水的支付方式；订单详情展示收款方式。
+- 判据：`OrderPaymentMethodTest` / `OrderPaymentServiceTest` / `OrderContentEditTest` / `OrderCreationServiceTest` / `OrderControllerTest` / `OrderDtoContractTest`；前端 `payment-method.test.ts` / `PaymentMethodField.test.tsx` / `EditOrderMetaFields.test.tsx` / `EditOrderContentModal.test.tsx` / `orders-new.test.tsx` / `order-detail.test.tsx` / `orders-confirm-modal.test.tsx`。
+
 ### 存量工序单位 折/孔/卷 统一显示为「幅」并按幅计件（2026-12-21，issue #10351）
 
 - 工序设置、生产进度、工人端等读面把存量 `折 / 孔 / 卷` 统一归一为 `幅`；新生成工序实例的单位快照也写 `幅`。

@@ -9,6 +9,8 @@
 import { cn } from '@/lib/utils'
 import { LOGISTICS_TYPES, logisticsCompaniesFor } from '@/lib/logistics'
 import { SELECT_CONTROL } from '@/components/ui/Select'
+import PaymentMethodField from './PaymentMethodField'
+import type { OrderPaymentMethodOption } from '@/lib/payment-method'
 
 export interface EditOrderMetaFieldsProps {
   logisticsType: string
@@ -23,6 +25,11 @@ export interface EditOrderMetaFieldsProps {
   onRequiredDeliveryDateChange: (value: string) => void
   remark: string
   onRemarkChange: (value: string) => void
+  paymentMethod: string
+  onPaymentMethodChange: (value: string) => void
+  paymentMethodRemark: string
+  onPaymentMethodRemarkChange: (value: string) => void
+  historyOptions?: OrderPaymentMethodOption[]
 }
 
 const inputClass = cn(
@@ -83,6 +90,11 @@ export default function EditOrderMetaFields(props: EditOrderMetaFieldsProps) {
     onRequiredDeliveryDateChange,
     remark,
     onRemarkChange,
+    paymentMethod,
+    onPaymentMethodChange,
+    paymentMethodRemark,
+    onPaymentMethodRemarkChange,
+    historyOptions,
   } = props
 
   return (
@@ -123,6 +135,17 @@ export default function EditOrderMetaFields(props: EditOrderMetaFieldsProps) {
             </datalist>
           </label>
         </div>
+      </section>
+
+      <section>
+        <PaymentMethodField
+          idPrefix="edit-payment"
+          paymentMethod={paymentMethod}
+          onPaymentMethodChange={onPaymentMethodChange}
+          paymentMethodRemark={paymentMethodRemark}
+          onPaymentMethodRemarkChange={onPaymentMethodRemarkChange}
+          historyOptions={historyOptions}
+        />
       </section>
 
       <section>

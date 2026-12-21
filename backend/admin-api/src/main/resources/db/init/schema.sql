@@ -832,7 +832,10 @@ CREATE TABLE orders (
     -- 订单作废标记（V250，issue #10182）：仅管理员可作废；作废数据只展示，不参与计算/衍生/操作
     voided_at TIMESTAMP WITH TIME ZONE,             -- NULL = 生效
     voided_by VARCHAR(64),                          -- 作废人 users.id
-    void_reason TEXT                                -- 作废原因（必填，留痕）
+    void_reason TEXT,                               -- 作废原因（必填，留痕）
+    -- 收款方式（V254，issue #10357）：复用财务支付方式词表
+    payment_method VARCHAR(32),                     -- 收款方式：wechat 微信 / alipay 支付宝 / bank_transfer 银行转账 / cash 现金 / other 其他；NULL = 未采集
+    payment_method_remark VARCHAR(64)               -- 银行转账（哪家银行）/ 其他（自定义说明）的备注；其余方式为 NULL
 );
 
 -- 订单明细表

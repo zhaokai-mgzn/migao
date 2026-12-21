@@ -1,4 +1,4 @@
-// case_ids: OR-055, OR-070
+// case_ids: OR-055, OR-070, OR-079
 /**
  * 「修改订单」弹窗（issue #5842；用户 2026-10-01 裁定「买家未付款的订单要允许修改」）。
  *
@@ -59,6 +59,7 @@ const order: any = {
   isOutsourced: false,
   requiredDeliveryDate: '2026-12-25',
   remark: '原备注',
+  paymentMethod: 'wechat',
   items: [
     {
       id: 'item-1',
@@ -310,6 +311,21 @@ describe('EditOrderContentModal（修改订单 · 待付款内容编辑）', () 
     expect(payload.remark).toBe('')
     expect(payload.items[0].sellingMethod).toBeUndefined()
     expect(payload.items[0].processingInfo).not.toHaveProperty('sellingMethod')
+  })
+
+  it('⑭ 收款方式：打开带出；改「其他」+ 自定义名称 ⇒ 请求体带上两键', async () => {
+    const user = userEvent.setup()
+    renderModal()
+    expect(screen.getByTestId('edit-payment-method')).toHaveValue('wechat')
+    expect(screen.queryByTestId('edit-payment-method-remark')).toBeNull()
+    await user.selectOptions(screen.getByTestId('edit-payment-method'), 'other')
+    await user.type(screen.getByTestId('edit-payment-method-remark'), '承兑汇票')
+    await user.click(screen.getByTestId('edit-submit'))
+
+    await waitFor(() => expect(mockUpdateOrderContent).toHaveBeenCalledTimes(1))
+    const payload = mockUpdateOrderContent.mock.calls[0][1]
+    expect(payload.paymentMethod).toBe('other')
+    expect(payload.paymentMethodRemark).toBe('承兑汇票')
   })
 
   it('⑬ 选择客户 ⇒ 带出收货信息与常用物流（仍可手动改）', async () => {

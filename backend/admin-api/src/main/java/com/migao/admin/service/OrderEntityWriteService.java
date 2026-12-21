@@ -240,6 +240,10 @@ public class OrderEntityWriteService {
         if (request.getRemark() != null && request.getRemark().length() > 2000) {
             throw BusinessException.validationError("备注内容不能超过 2000 个字符");
         }
+        // 收款方式（issue #10357）：未传 ⇒ 不改；空串 ⇒ 清空；其余归一（非法值 / 其他缺名称 ⇒ 422，不落半成品）
+        OrderPaymentMethod.Value paymentMethod = request.getPaymentMethod() == null
+                ? null
+                : OrderPaymentMethod.normalize(request.getPaymentMethod(), request.getPaymentMethodRemark());
         LambdaUpdateWrapper<Order> orderUpdate = new LambdaUpdateWrapper<Order>()
                 .eq(Order::getId, order.getId())
                 .set(Order::getCustomerName, request.getCustomerName())
@@ -266,6 +270,10 @@ public class OrderEntityWriteService {
         }
         if (request.getRemark() != null) {
             orderUpdate.set(Order::getRemark, request.getRemark());
+        }
+        if (paymentMethod != null) {
+            orderUpdate.set(Order::getPaymentMethod, paymentMethod.method());
+            orderUpdate.set(Order::getPaymentMethodRemark, paymentMethod.remark());
         }
         orderMapper.update(null, orderUpdate);
         // 加急 / 外发 / 到货日变了 ⇒ 通知池化重算（与 updateUrgency 同一条挂载点，issue #5182）
@@ -373,6 +381,8 @@ public class OrderEntityWriteService {
         snapshot.put("isOutsourced", order.getIsOutsourced());
         snapshot.put("requiredDeliveryDate", order.getRequiredDeliveryDate());
         snapshot.put("remark", order.getRemark());
+        snapshot.put("paymentMethod", order.getPaymentMethod());
+        snapshot.put("paymentMethodRemark", order.getPaymentMethodRemark());
         List<Map<String, Object>> lines = new ArrayList<>();
         for (OrderItem item : items) {
             Map<String, Object> line = new LinkedHashMap<>();

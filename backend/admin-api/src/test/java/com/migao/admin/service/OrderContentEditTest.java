@@ -1,4 +1,4 @@
-// case_ids: OR-055
+// case_ids: OR-055, OR-079
 
 package com.migao.admin.service;
 
@@ -52,6 +52,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -687,6 +688,81 @@ class OrderContentEditTest {
         orderEntityWriteService.updatePendingOrderContent(ORDER_ID, update, orderService.sharedParts());
 
         verify(poolChangeNotifier).notify(TENANT, PoolChangeNotifier.TRIGGER_ORDER_UPDATED);
+    }
+
+    // ──────────────────────────── 收款方式（issue #10357） ────────────────────────────
+
+    @Test
+    @DisplayName("🔴 #10357 收款方式：预设值 / 其他+自定义名称进 SET 且实参正确")
+    void paymentMethodIsEditable() {
+        givenSkuStock("999");
+        givenOrderItems(oldItem);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        OrderContentUpdateRequest update = request("3", "50", "150");
+        update.setPaymentMethod("other");
+        update.setPaymentMethodRemark(" 承兑汇票 ");
+
+        orderEntityWriteService.updatePendingOrderContent(ORDER_ID, update, orderService.sharedParts());
+
+        ArgumentCaptor<LambdaUpdateWrapper<Order>> wrapper = captorOfWrapper();
+        verify(orderMapper).update(isNull(), wrapper.capture());
+        assertThat(wrapper.getValue().getSqlSet())
+                .as("收款方式两列必须进 SET（否则改了静默无效）")
+                .contains("payment_method", "payment_method_remark");
+        assertThat(wrapper.getValue().getParamNameValuePairs().values())
+                .as("收款方式落枚举值、自定义名称去空白")
+                .contains("other", "承兑汇票");
+    }
+
+    @Test
+    @DisplayName("#10357 收款方式三态：未传 ⇒ 不改；空串 ⇒ 两列清空")
+    void paymentMethodIsThreeState() {
+        givenSkuStock("999");
+        givenOrderItems(oldItem);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+
+        orderEntityWriteService.updatePendingOrderContent(ORDER_ID, request("3", "50", "150"), orderService.sharedParts());
+        ArgumentCaptor<LambdaUpdateWrapper<Order>> omitted = captorOfWrapper();
+        verify(orderMapper).update(isNull(), omitted.capture());
+        assertThat(omitted.getValue().getSqlSet())
+                .as("未传收款方式 ⇒ SET 里不出现这两列")
+                .doesNotContain("payment_method", "payment_method_remark");
+
+        OrderContentUpdateRequest clear = request("3", "50", "150");
+        clear.setPaymentMethod("");
+        orderEntityWriteService.updatePendingOrderContent(ORDER_ID, clear, orderService.sharedParts());
+        ArgumentCaptor<LambdaUpdateWrapper<Order>> cleared = captorOfWrapper();
+        verify(orderMapper, times(2)).update(isNull(), cleared.capture());
+        assertThat(cleared.getValue().getSqlSet())
+                .as("空串 = 明确清空 ⇒ 两列都进 SET")
+                .contains("payment_method", "payment_method_remark");
+        assertThat(cleared.getValue().getParamNameValuePairs().values())
+                .as("清空必须显式落 NULL（不是「不改」）")
+                .containsNull();
+    }
+
+    @Test
+    @DisplayName("#10357 收款方式准入：非法值 / 选其他不填自定义 ⇒ 422 且不写任何数据")
+    void invalidPaymentMethodIsRejected() {
+        givenSkuStock("999");
+        givenOrderItems(oldItem);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+
+        OrderContentUpdateRequest bad = request("3", "50", "150");
+        bad.setPaymentMethod("logistics_collect");
+        assertThatThrownBy(() -> orderEntityWriteService.updatePendingOrderContent(ORDER_ID, bad, orderService.sharedParts()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("收款方式");
+
+        OrderContentUpdateRequest longRemark = request("3", "50", "150");
+        longRemark.setPaymentMethod("bank_transfer");
+        longRemark.setPaymentMethodRemark("长".repeat(65));
+        assertThatThrownBy(() -> orderEntityWriteService.updatePendingOrderContent(ORDER_ID, longRemark, orderService.sharedParts()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("64");
+
+        verify(orderMapper, never()).update(isNull(), any());
+        verify(orderItemMapper, never()).insert(any(OrderItem.class));
     }
 
     // ──────────────────────────── 条件更新的断言夹具（issue #6955） ────────────────────────────

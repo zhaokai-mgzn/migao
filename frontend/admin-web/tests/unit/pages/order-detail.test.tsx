@@ -1,4 +1,4 @@
-// case_ids: OR-001, OR-002, OR-003, OR-046, OR-055, OR-067, OR-068, OR-070, UI-024, UI-040, UI-053, UI-076, UI-090, OR-072, UI-149, UI-151, UI-152, OR-078
+// case_ids: OR-001, OR-002, OR-003, OR-046, OR-055, OR-067, OR-068, OR-070, UI-024, UI-040, UI-053, UI-076, UI-090, OR-072, UI-149, UI-151, UI-152, OR-078, OR-079
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useEffect } from 'react'
 import { render, cleanup, screen, waitFor, fireEvent, within } from '@testing-library/react'
@@ -1355,6 +1355,41 @@ describe('OrderDetailPage', () => {
     })
   })
 
+  // ===== 收款方式（issue #10357）：详情展示 + 确认付款弹窗选择 =====
+
+  it('确认付款弹窗：可选收款方式（其他 + 自定义名称），随确认请求提交；详情顶部展示收款方式', async () => {
+    const user = userEvent.setup()
+    mockGetOrder.mockResolvedValue({
+      data: {
+        data: {
+          ...mockOrder,
+          status: 'pending',
+          refundAmount: 0,
+          paymentMethod: 'wechat',
+        },
+      },
+    })
+    mockConfirmPayment.mockResolvedValue({ data: { success: true } })
+    render(<OrderDetailPage />)
+    await waitFor(() => expect(screen.getByText('待买家付款')).toBeInTheDocument())
+    expect(screen.getByText('微信')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '确认付款' }))
+    const dialog = await screen.findByRole('dialog')
+    const select = within(dialog).getByTestId('confirm-payment-method')
+    expect(select).toHaveValue('wechat')
+    await user.selectOptions(select, 'other')
+    await user.type(within(dialog).getByTestId('confirm-payment-method-remark'), '承兑汇票')
+    await user.click(within(dialog).getByRole('button', { name: '确定' }))
+
+    await waitFor(() => {
+      expect(mockConfirmPayment).toHaveBeenCalledWith('test-order-123', {
+        paymentMethod: 'other',
+        paymentMethodRemark: '承兑汇票',
+      })
+    })
+  })
+
   // ===== 确认付款失败：错误提示去重（issue #2923，case UI-019） =====
 
   it('确认付款失败：拦截器已提示具体错误 → 页面不再重复弹通用提示、弹窗保持打开', async () => {
@@ -1372,7 +1407,10 @@ describe('OrderDetailPage', () => {
     await user.click(screen.getByRole('button', { name: '确认付款' }))
     await user.click(screen.getByRole('button', { name: '确定' }))
     await waitFor(() => {
-      expect(mockConfirmPayment).toHaveBeenCalledWith('test-order-123')
+      expect(mockConfirmPayment).toHaveBeenCalledWith('test-order-123', {
+        paymentMethod: '',
+        paymentMethodRemark: '',
+      })
     })
     // 拦截器已提示 → 页面不叠加通用错误
     expect(toast.error).not.toHaveBeenCalledWith('确认付款失败')

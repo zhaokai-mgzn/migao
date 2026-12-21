@@ -5129,3 +5129,49 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  # ==========================================================================
+  # OR-079（issue #10357，用户需求）：订单收款方式（复用财务支付方式 + 银行/其他备注 + 历史候选）
+  # ==========================================================================
+  - id: OR-079
+    legacy_id: ""
+    title: "订单收款方式（issue #10357）：复用财务支付方式词表（微信/支付宝/银行转账/现金/其他）；银行/其他可备注（哪家银行/自定义）；历史值直接成为候选；下单/改单/确认收款/详情展示接线，确认收款同步写资金流水支付方式"
+    domains:
+      - order
+      - backend
+      - frontend
+    tier: normal
+    tags:
+      - order
+      - payment-method
+      - finance
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "订单里面需要增加收款方式，有物流代收，微信支付，银行支付，支付宝支付，还一个其他，允许自定义"
+      - "这里 有支付方式，但是没有在订单上确认收款选择支付方式"
+      - "我觉得可以就用现有的支付方式，当选择银行/其他时允许备注选择哪家银行或者自定义就行"
+      - "最好是允许自定义新增或者历史定义过，比如历史上有选择银行支付-郑州银行，那可以直接出现郑州银行这一选项"
+    expectations: []
+    precondition: "[backend-contract] 纯后端 + 前端组件/页面用例：前置 = 收款方式词表（wechat/alipay/bank_transfer/cash/other）；确认收款走 OrderPaymentService（字段注入，不扩 OrderController 构造签名）；单测显式构造，不依赖共享夹具。"
+    data_checks:
+      - "判据 1·词表与归一：复用财务支付方式五值；bank_transfer/other 才保留备注（≤64 字）；NULL/空白 = 未采集；未登记值 422。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderPaymentMethodTest.java。"
+      - "判据 2·确认收款：OrderPaymentService.confirmPayment 先归一，再走 OrderLifecycleService.confirmPayment，同一事务写 orders.payment_method/payment_method_remark 与本次 income 资金流水的 payment_method；非法方式不进入已收款态。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderPaymentServiceTest.java；控制器入口接线见 backend/admin-api/src/test/java/com/migao/admin/controller/OrderControllerTest.java 的 confirmPaymentWithMethod。"
+      - "判据 3·建单/改单/详情/列表透传：OrderCreateRequest/OrderContentUpdateRequest/OrderDetailResponse/OrderListResponse + OrderCreationService/OrderEntityWriteService；改单三态（未传不改、空串清空）；DTO 单侧字段登记在 OrderDtoContractTest。执行点 = OrderContentEditTest / OrderCreationServiceTest / OrderDtoContractTest。"
+      - "判据 4·历史候选：GET /api/admin/orders/payment-method-options 返回去重的历史（方式+备注），历史选过「银行转账-郑州银行」⇒ 郑州银行直接作为候选；执行点 = OrderPaymentServiceTest.historyOptionsAreDedupedAndFiltered。"
+      - "判据 5·前端：PaymentMethodField 五类财务支付方式 + 银行/其他备注框 + 历史候选 datalist；下单页 / 修改订单弹窗 / 订单详情确认付款弹窗 / 列表收款弹窗接线；详情展示收款方式。执行点 = frontend/admin-web/tests/unit/components/PaymentMethodField.test.tsx、EditOrderMetaFields.test.tsx、EditOrderContentModal.test.tsx、tests/unit/pages/orders-new.test.tsx、order-detail.test.tsx、orders-confirm-modal.test.tsx、tests/unit/lib/payment-method.test.ts。"
+    skip_reason: "[backend-contract] 无 LLM 写路径（订单收款方式由后台表单 / 确认收款录入，不经生意管家 Agent 工具）；由 admin-api 单测 + 前端组件/页面单测执行"
+    merge_log: "2026-12-21 新增（issue #10357）：订单收款方式（复用财务支付方式词表 + 银行/其他备注 + 历史候选），建单/改单/确认收款/详情接线。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderPaymentMethodTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderPaymentServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderContentEditTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderCreationServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/OrderControllerTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/dto/OrderDtoContractTest.java"
+        - "frontend/admin-web/tests/unit/lib/payment-method.test.ts"
+        - "frontend/admin-web/tests/unit/components/PaymentMethodField.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []

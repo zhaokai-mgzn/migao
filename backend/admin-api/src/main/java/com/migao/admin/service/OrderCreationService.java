@@ -266,6 +266,11 @@ public class OrderCreationService {
         if (StringUtils.hasText(request.getLogisticsCompany())) {
             order.setLogisticsCompany(request.getLogisticsCompany().trim());
         }
+        // 收款方式（V254，issue #10357）：未传 ⇒ 不写列（NULL = 未采集）；「其他」必须带自定义名称。
+        OrderPaymentMethod.Value paymentMethod =
+                OrderPaymentMethod.normalize(request.getPaymentMethod(), request.getPaymentMethodRemark());
+        order.setPaymentMethod(paymentMethod.method());
+        order.setPaymentMethodRemark(paymentMethod.remark());
         // 订单级加急 / 客户要求到货日（V120，issue #5177）—— 🔴 **缺省值不变**：
         // `isUrgent == null` ⇒ **不写该列**（MyBatis-Plus 默认策略下 null 字段不进 INSERT）
         // ⇒ 落列默认 FALSE = 今天的行为（所有单都不加急、都进池）；

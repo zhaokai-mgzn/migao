@@ -46,6 +46,8 @@ import InstallRoomChips from './InstallRoomChips'
 import EditOrderCustomerPicker from './EditOrderCustomerPicker'
 import EditOrderMetaFields from './EditOrderMetaFields'
 import { INSTALL_COMMUNITY_MAX_LENGTH, INSTALL_ROOM_MAX_LENGTH } from '@/lib/install-info'
+import { paymentMethodNeedsRemark, type OrderPaymentMethodFields } from '@/lib/payment-method'
+import { useOrderPaymentMethodOptions } from '@/lib/use-payment-method-options'
 
 export interface EditOrderContentModalProps {
   open: boolean
@@ -211,6 +213,9 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
   const [isOutsourced, setIsOutsourced] = useState(false)
   const [requiredDeliveryDate, setRequiredDeliveryDate] = useState('')
   const [remark, setRemark] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState('')
+  const [paymentMethodRemark, setPaymentMethodRemark] = useState('')
+  const paymentMethodHistory = useOrderPaymentMethodOptions()
   /** 选择客户弹窗（带出收货信息 + 常用物流；不写 userId，与新增订单页同口径） */
   const [customerModalOpen, setCustomerModalOpen] = useState(false)
   /** 涉钱 / 数量格是否都合法：`DecimalInput` 不回调非法值 ⇒ 保存必须一起禁用（否则提交的是上一个有效值） */
@@ -236,6 +241,9 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
     setIsOutsourced(order.isOutsourced === true)
     setRequiredDeliveryDate(order.requiredDeliveryDate ?? '')
     setRemark(order.remark ?? '')
+    const payment = order as Order & OrderPaymentMethodFields
+    setPaymentMethod(payment.paymentMethod ?? '')
+    setPaymentMethodRemark(payment.paymentMethodRemark ?? '')
     setCustomerModalOpen(false)
     setLines((order.items ?? []).map(toLine))
     setSaving(false)
@@ -393,6 +401,8 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
         isOutsourced,
         requiredDeliveryDate,
         remark: remark.trim(),
+        paymentMethod,
+        paymentMethodRemark: paymentMethodNeedsRemark(paymentMethod) ? paymentMethodRemark.trim() : '',
         items: lines.map<OrderContentUpdateItem>((line) => ({
           productId: line.productId,
           productName: line.productName.trim(),
@@ -510,6 +520,11 @@ export default function EditOrderContentModal({ open, order, onClose, onSaved }:
               onRequiredDeliveryDateChange={setRequiredDeliveryDate}
               remark={remark}
               onRemarkChange={setRemark}
+              paymentMethod={paymentMethod}
+              onPaymentMethodChange={setPaymentMethod}
+              paymentMethodRemark={paymentMethodRemark}
+              onPaymentMethodRemarkChange={setPaymentMethodRemark}
+              historyOptions={paymentMethodHistory}
             />
 
             {/* 商品明细 */}

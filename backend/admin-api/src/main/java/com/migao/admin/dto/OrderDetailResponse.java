@@ -80,6 +80,12 @@ public class OrderDetailResponse {
      */
     private String logisticsCompany;
 
+    /** 收款方式（V254，issue #10357）；NULL = 未采集（不猜）。 */
+    private String paymentMethod;
+
+    /** 银行转账（哪家银行）/ 其他（自定义说明）的备注（V254，issue #10357）；其余方式为 NULL。 */
+    private String paymentMethodRemark;
+
     /**
      * **安装小区**（issue #7856）：这批帘子最终装进的那一户人家所在的小区（可带楼栋/单元/门牌）。
      *
