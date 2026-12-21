@@ -1,5 +1,11 @@
 # 变更日志
 
+### 销售订单列表「备注」列不再省略号截断（2026-12-21，issue #10343）
+
+- 订单列表备注列由 `truncate` 改为在列宽内换行显示全文（`whitespace-normal break-words`），保留 RemarkPopover 看完整备注；为备注格补 `data-testid="order-remark-<id>"`。
+- 判据：`frontend/admin-web/tests/unit/components/OrderTable.test.tsx`（F-02 备注列用例）；OrderTable 36 passed。
+- 复测：1440×900 截断审计 /orders 剩余 7 处（备注列）→ 修后应为 0。
+
 ### 报工回执的「本套工序」总览改为报工后的最新一份（2026-12-21，issue #10340）
 
 - 报工成功后回执里的 `set_overview` 由报工前快照改为报工后重解析的最新总览；配合 #10338 的终端 H5，报工后「本套工序」行立即显示已报数量/报工人/报工时间，不再出现页头「都已报工」而列表行仍「待报工」。
