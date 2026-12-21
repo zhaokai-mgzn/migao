@@ -268,6 +268,18 @@ class TestCriterion3UnknownOperation:
         assert pos["qty_by_operation"] == {"布帘车被": 2.0}
         assert pos["qty_source_by_operation"] == {"布帘车被": "fallback"}
 
+    def test_unit_override_fu_uses_set_count_not_panels(self, client):
+        """issue #10347：幅按套计（1 套成品帘 = 1），不得再把 panels（幅数）当计件数量。"""
+        pos = _first_position(_post(client, [{
+            **POSITION,
+            "operations": ["拼1次-布"],
+            "unit_by_operation": {"拼1次-布": "幅"},
+            "calc_info": {"panels": 2, "set_count": 1},
+        }]))
+        assert pos["qty_by_operation"] == {"拼1次-布": 1.0}
+        assert pos["qty_source_by_operation"] == {"拼1次-布": "fallback"}
+        assert qty_and_source("拼1次-布", {"panels": 2}, "幅") == (1.0, "fallback")
+
     def test_unit_override_unknown_unit_falls_back_to_one(self, client):
         """库内单位是不受支持的取值（存量脏数据）⇒ 兜底 1 + fallback，不按米凑数。"""
         pos = _first_position(_post(client, [{

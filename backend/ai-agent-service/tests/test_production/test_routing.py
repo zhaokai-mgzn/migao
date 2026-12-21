@@ -188,6 +188,15 @@ def test_qty_for_falls_back_to_one_not_zero():
     assert by_op["韩褶-布"]["qty"] == 1  # 折（缺 pleat_count）
 
 
+def test_fu_unit_counts_by_set_not_panels():
+    """issue #10347：目录里的「幅」类工序也按套计（1 套成品帘 = 默认 1），不是 panels。"""
+    insts = instance_operations({**POSITION, "special_options": ["拼2次"]}, CALC)
+    by_op = {i["operation"]: i for i in insts}
+    assert by_op["拼2次-布"]["unit"] == "幅"
+    # CALC: panels=4、set_count=1 ⇒ 改前（读 panels）是 4，现在按套是 1
+    assert by_op["拼2次-布"]["qty"] == 1
+
+
 def test_qty_for_hole_fallback_uses_meter_key():
     """孔类：引擎无 holes ⇒ 按米数 × HOLE_PER_METER 估算；米数也缺才兜底 1"""
     from app.production.routing import _qty_for
@@ -204,8 +213,9 @@ def test_qty_keys_are_declared():
     from app.production import routing
 
     body = inspect.getsource(routing._qty_for)
-    assert "METER_KEYS" in body and "HOLE_KEYS" in body and "PANEL_KEYS" in body
+    assert "METER_KEYS" in body and "HOLE_KEYS" in body
     assert "FOLD_KEYS" in body and "SET_KEYS" in body
+    assert "PANEL_KEYS" not in body, "幅按套计（issue #10347）⇒ _qty_for 不得再读 panels"
     # 引擎侧已知待补键（引擎暂未产出，属**显式登记**的缺口，不是静默兜底）
     for keys in (HOLE_KEYS, PANEL_KEYS, SET_KEYS):
         assert isinstance(keys, tuple) and keys, "待补键清单不得为空"

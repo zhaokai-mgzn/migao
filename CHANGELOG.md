@@ -7,6 +7,36 @@
 - 实例化侧不再二次编织条件工序（避免把被条件排除的主线工序重新插回）；Python 真值源 `build_route_v2` 同步同一口径。
 - 判据：`ProductionRouteParityTest`（单条部位条件过滤主线/非主线、触发 OR + 部位 AND、帘头制作 工艺/选项 OR）、`ProcessingOrderServiceTest`、Python `test_routing.py`。
 
+### 工序计件单位：米按用料量、幅按套（1 套成品帘 = 数量 1），工序单位默认只提供「米/幅」（2026-12-21，issue #10347）
+
+- 工序单位「幅」的原应做数量取 `panels`（幅数）→ 改为按套计：取 `set_count`，缺键 / 非正数兜底 1（与「套」同口径）；**米**仍取订单行算料输出 `fabric_meters`（用料量）。
+- 工序设置页「单位」默认只给「米 / 幅」两个选项，默认米；存量 `折/孔/卷/套/个/件` 旧值在编辑时保留，不静默改口径。
+- 判据：`backend/ai-agent-service/tests/test_production/test_operation_qty.py`（幅在 `{panels:2,set_count:1}` 下取 1）、`test_routing.py`（目录「幅」类按套）、`frontend/admin-web/tests/unit/components/OperationPricePanel.test.tsx`（单位选项 = 米/幅、默认米）。
+
+### 销售订单列表「备注」列不再省略号截断（2026-12-21，issue #10343）
+
+- 订单列表备注列由 `truncate` 改为在列宽内换行显示全文（`whitespace-normal break-words`），保留 RemarkPopover 看完整备注；为备注格补 `data-testid="order-remark-<id>"`。
+- 判据：`frontend/admin-web/tests/unit/components/OrderTable.test.tsx`（F-02 备注列用例）；OrderTable 36 passed。
+- 复测：1440×900 截断审计 /orders 剩余 7 处（备注列）→ 修后应为 0。
+
+### 报工回执的「本套工序」总览改为报工后的最新一份（2026-12-21，issue #10340）
+
+- 报工成功后回执里的 `set_overview` 由报工前快照改为报工后重解析的最新总览；配合 #10338 的终端 H5，报工后「本套工序」行立即显示已报数量/报工人/报工时间，不再出现页头「都已报工」而列表行仍「待报工」。
+- 判据：`ProductionScanCompleteServiceTest.completeReceiptCarriesPostCompletionSetOverview`；本类 45 tests 全绿。
+
+### 销售订单列表收货人信息、财务流水备注不再省略号截断（2026-12-21，issue #10335）
+
+- 销售订单列表「收货人信息」列：姓名/电话/地址在列宽内换行完整显示（原 `truncate` 会把电话、地址截成省略号）。
+- 财务对账·资金流水备注：长备注在列宽内换行完整显示（原来 200px + `truncate`）。
+- 判据：`frontend/admin-web/tests/unit/components/OrderTable.test.tsx`、`tests/unit/pages/finance.test.tsx` 新增 F-02/F-03 用例；两文件 55 passed。
+- 账本密度：1440×900 行数需复测（行高可能随换行增加）。
+
+### 工人端报工页：报工回执带回最新「本套工序」明细 + 报工时间按 Asia/Shanghai 显示（2026-12-21，issue #10337）
+
+- 报工成功后页头「本套工序都已报工」与列表行不再矛盾：回执里的 `set_overview` 直接刷新「本套工序」行（已报数量/报工人/报工时间），不用刷新页面。
+- 报工时间 / 质检 / 返工记录里的带时区时间戳（如 UTC `…Z`）统一换算到业务时区 Asia/Shanghai 再落文本（11:32 不再显示成 03:32）。
+- 判据：`frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs`（⑩/⑪ 用例）；H5 全量 477 passed。
+
 ### 工人端 P1 收口（六）：机台缺项文案改人话（2026-12-21，issue #10315）
 
 - 机台页缺项不再把 `finished_height` / `cutting_height` 等内部字段名印给工人，映射为「成品高 / 裁高值」；服务端 `missing_reason` 里的同名字段也一并替换，未知字段原样保留。
@@ -119,6 +149,13 @@
 - 表格上方新增「显示列」：勾选控制列显隐，拖动（或上移 / 下移按钮）调整顺序，「恢复默认」回到默认列序与全显；订单ID / 状态 / 操作三列固定显示、不可移动（操作列继续右缘冻结）。
 - 偏好保存在本机（localStorage），刷新 / 重新进入页面保留；换设备不同步。存储损坏或含已下线列名时自动回退默认，不白屏、不丢列。隐藏列后空态 / 加载骨架 / 行内发货展开行的 `colSpan` 随可见列数同步。
 - 判据：`frontend/admin-web/tests/unit/components/order-columns.test.ts`、`frontend/admin-web/tests/unit/pages/orders-column-settings.test.tsx`（UI-186）；既有列几何判据升级为同时守「状态」「收货人信息」在默认视口内；不改接口、权限、筛选与分页语义。
+
+### 订单详情作业单多商品改为宽屏主从 + 摘要折叠（2026-12-20，issue #10302）
+
+- 订单详情「作业单」区有多个商品时：宽屏左侧为紧凑商品列表（品名 / 颜色 / 数量 + 工序进度），右侧吸顶显示当前选中商品的完整明细；窄屏明细紧跟选中摘要行之后。明细始终只渲染一份 DOM。
+- 工艺规格由「一行一项」改为自适应多列键值网格（算料公式 / 特殊选项跨满行）；加工项与工序改为紧凑标签行；顶部加「共 N 项 / 工序待做 N 项」与「全部 / 工序待做」筛选，默认先选中第一条工序待做项。
+- 单商品仍是一块完整明细（规格多列），不出现无意义的单行列表；不改接口、权限、「复制全部」文本与纸面单据。
+- 判据：`frontend/admin-web/tests/unit/components/ProcessingOrderBlock.test.tsx`（多商品选中 / 筛选 / 单份明细 / 多列结构）、`tests/e2e/specs/orders/order-workorder-multi-item.spec.ts`（20 项 · 1440×700 首屏 6 项摘要 + 390 窄屏明细紧随选中行）。
 
 ### 价格本一屏自适应（Batch 13）：三层价 1440×900 至少 10 行（2026-12-20，issue #10272）
 

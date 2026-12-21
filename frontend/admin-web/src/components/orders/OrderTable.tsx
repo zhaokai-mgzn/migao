@@ -541,8 +541,9 @@ function renderOrderColumnCell(key: OrderColumnKey, order: OrderBrief) {
     case 'customer':
       return (
         <td key={key} className="px-4 py-1 min-w-[200px] max-w-[320px]" data-testid={`order-customer-${order.id}`}>
+          {/* issue #10335：收货人信息不再省略号截断（电话/地址被截断后看不到全貌）—— 允许在列宽内换行 */}
           <div
-            className="truncate text-neutral-700"
+            className="whitespace-normal break-words leading-snug text-neutral-700"
             title={`姓名：${order.customerName || '-'} 电话：${order.customerPhone || '-'} 地址：${order.customerAddress || '-'}`}
           >
             姓名：{order.customerName || '-'}{' '}电话：{order.customerPhone || '-'}{' '}地址：{order.customerAddress || '-'}
@@ -672,10 +673,11 @@ function renderOrderColumnCell(key: OrderColumnKey, order: OrderBrief) {
     case 'remark':
       // 备注预览 — #1289: 同时检查 remark 字符串和 remarks[] 数组
       return (
-        <td key={key} className="px-4 py-1 min-w-[100px] max-w-[160px]">
+        <td key={key} className="px-4 py-1 min-w-[100px] max-w-[160px]" data-testid={`order-remark-${order.id}`}>
           <RemarkPopover remark={order.remark} remarks={order.remarks}>
+            {/* issue #10343：备注不再省略号截断——在列宽内换行显示全文（RemarkPopover 仍可看完整备注） */}
             {order.remark || (order.remarks && order.remarks.length > 0) ? (
-              <span className="text-xs text-neutral-500 truncate block">
+              <span className="text-xs text-neutral-500 block whitespace-normal break-words">
                 💬 {getRemarkPreview(order)}
               </span>
             ) : (

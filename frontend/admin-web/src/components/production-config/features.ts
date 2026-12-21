@@ -114,7 +114,7 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
   const [rulePriceBusy, setRulePriceBusy] = useState(false)
 
   const [newOpOpen, setNewOpOpen] = useState(false)
-  const [newOp, setNewOp] = useState({ name: '', group_name: '', unit: '', unit_price: '' })
+  const [newOp, setNewOp] = useState({ name: '', group_name: '', unit: '米', unit_price: '' })
   const [newOpReasons, setNewOpReasons] = useState<string[]>([])
   const [qtyRuleNotice, setQtyRuleNotice] = useState<string | null>(null)
   const [newKind, setNewKind] = useState<'operation' | 'option'>('operation')
@@ -467,7 +467,7 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
     const reasons: string[] = []
     if (!name) reasons.push('请填写工序名称')
     if (newOp.unit_price.trim() === '' || Number.isNaN(price)) {
-      reasons.push('请输入有效单价（元/件·米·折）')
+      reasons.push('请输入有效单价（元/米·幅）')
     }
     if (reasons.length > 0) {
       setNewOpReasons(reasons)
@@ -486,7 +486,7 @@ export function useOperationFeature({ enabled = true }: { enabled?: boolean } = 
       setQtyRuleNotice(typeof hint === 'string' && hint.trim() !== '' ? hint : null)
       toast.success(`已新增工序「${name}」`)
       setNewOpOpen(false)
-      setNewOp({ name: '', group_name: '', unit: '', unit_price: '' })
+      setNewOp({ name: '', group_name: '', unit: '米', unit_price: '' })
       await load()
     } catch (e) {
       console.error(e)
