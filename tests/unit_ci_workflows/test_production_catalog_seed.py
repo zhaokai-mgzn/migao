@@ -1,4 +1,4 @@
-# case_ids: PG-018, PP-012, PG-066
+# case_ids: PG-018, PP-012, PG-066, PG-091
 """工序库 / 工艺路线种子**多源**收敛守卫（issue #4116 P0-2；#4230 扩为多源）。
 
 ⚠️ 本文件的用例声明行**必须**在文件前 50 行内（`.github/growth_gate.py` 的
@@ -97,7 +97,7 @@ from unit_ci_workflows._migration_paths import (
 # 退休台账（issue #4365）—— 定义处在 `_retired_craft_rules.py`（**单一真相源**），本模块只 re-export
 # （判据与注入自证共用同一份；别再在本文件里定义第二份 —— 两套真相源 = 改一处漏一处）。
 from unit_ci_workflows._retired_craft_rules import (  # noqa: E402
-    RETIRED_CRAFT_RULE_KEYS, retired_rule_keys)
+    RETIRED_CRAFT_RULE_KEYS, RETIRED_SALES_FORM_RULE_KEYS, retired_rule_keys)
 
 
 
@@ -1353,6 +1353,9 @@ POSITION_SEED_SQLS = values_sources_for("production_operation_positions")
 TEMPLATE_SEED_SQLS = values_sources_for("production_route_templates")
 RULE_SEED_SQLS = values_sources_for("production_route_rules")
 
+#: issue #10390：售卖方式两条退休规则已移到共享台账 `_retired_craft_rules.py`（单一真相源）。
+#: 键形 = `(触发类型, 触发值, 部位, 动作, 工序, 锚点)`（与 `route_rule_rows()` 的 6 元组同序）。
+
 #: 开租播种特殊选项规则的**部位限定**锚点（issue #6114）。
 #: 钉的是 `addRule(...)` 在**特殊选项分支**里传的 `position` 实参形态，以及那个实参背后常量的值
 #: —— 两者都由正则**现取**（不写死行号、不写死具体常量名）。
@@ -1818,10 +1821,11 @@ def test_route_template_converges_across_three_sources(schema_sql):
         "窗帘路线的**字面量**种子漂移（V71 的 9 道，含定型）—— 打包由 V79 追加、定型由 V255 移除，"
         "字面量与真值源都要对得上"
     )
-    terminal = _with_dingxing_removed(
-        _with_v88_fabric_mainline_rewrite(_with_packing_on_default_route(migration)))
+    terminal = _with_fabric_cut_only(
+        _with_dingxing_removed(
+            _with_v88_fabric_mainline_rewrite(_with_packing_on_default_route(migration))))
     assert terminal == truth, (
-        f"具名路线（迁移链终态 = V71 字面量 + V79 的打包插入 + V88 ③ 的 `配料` → `裁剪` + V255 去定型）"
+        f"具名路线（迁移链终态 = V71 字面量 + V79 的打包插入 + V88 ③ 的 `配料` → `裁剪` + V255 去定型 + V257 面料只因裁剪）"
         f"≠ routing.py：{terminal} ≠ {truth}"
     )
     # 🔴 **口径折算已撤（issue #4952）**：真值源 `routing.py::FABRIC_MAINLINE_STEPS` 已改判为
@@ -1867,6 +1871,23 @@ def _with_v88_fabric_mainline_rewrite(rows: list) -> list:
             continue
         out.append({**row, "mainline": tuple(rewrite.get(s, s) for s in row["mainline"])})
     return out
+
+
+def _with_fabric_cut_only(rows: list) -> list:
+    """把迁移链升到 V257 终态：含 `布料` 部位的路线主线 = `["裁剪"]`（issue #10390）。
+
+    V88 的终态是 `裁剪 → 打包`；V257 把面料单收敛为仅 `裁剪`（整卷 / 散剪一致）。V257 缺席或
+    不再收敛 ⇒ 本函数不生效 ⇒ 与真值源/`schema.sql` 比对红（V257 存在性另由 `test_fabric_route_seed` 钉）。
+    """
+    v257 = REPO / "backend/admin-api/src/main/resources/db/migration/V257__fabric_cut_only.sql"
+    if not v257.exists():
+        return rows
+    return [
+        {**row, "mainline": ("裁剪",)}
+        if row["positions"] == ("布料",)
+        else row
+        for row in rows
+    ]
 
 
 def _v88_fabric_mainline_rewrite() -> dict:
@@ -1917,14 +1938,14 @@ def test_route_rules_converge_across_three_sources(schema_sql):
     """
     truth = _truth_rule_rows()
     raw_migration = route_rule_rows_multi(RULE_SEED_SQLS)
-    ledger = retired_rule_keys()
+    ledger = retired_rule_keys() | frozenset(RETIRED_SALES_FORM_RULE_KEYS)
     migration = {k: v for k, v in raw_migration.items() if k not in ledger}
     bootstrap = route_rule_rows(schema_sql)
     # 自证：退休台账**确实**从迁移侧扣掉了行（否则「扣除」是空操作 ⇒ 判据可能空跑）
     removed = set(raw_migration) - set(migration)
     assert removed == set(ledger), (
         f"迁移侧被扣掉的行 ≠ 退休台账：扣掉 {sorted(removed)}，台账 {sorted(ledger)}"
-        " —— 台账只许缩短；改台账必须同时改 V135 与两侧终态")
+        " —— 台账只许缩短；改台账必须同时改 V135/V257 与两侧终态")
     # 比对键统一去掉 `position` 维（真值源没有该键 —— 它不在本单射程内）
     migration = {(k[0], k[1], k[3], k[4], k[5]): v for k, v in migration.items()}
     bootstrap = {(k[0], k[1], k[3], k[4], k[5]): v for k, v in bootstrap.items()}
@@ -1964,14 +1985,15 @@ def test_rule_positions_are_kept_across_seed_and_bootstrap(schema_sql):
         "`production_route_rules.position`」的意图**已作废**（#4962 要把部位维加回来，"
         "见 issue #4936 / #4962 的裁定）⇒ 不得复活；部位维的唯一载体就是这一列")
 
+    retired = retired_rule_keys() | frozenset(RETIRED_SALES_FORM_RULE_KEYS)
     migration = {(k[0], k[1], k[3], k[4], k[5]): k[2]
                  for k in route_rule_rows_multi(RULE_SEED_SQLS)
-                 if k not in retired_rule_keys()}
+                 if k not in retired}
     bootstrap = {(k[0], k[1], k[3], k[4], k[5]): k[2] for k in route_rule_rows(schema_sql)}
     assert migration, "迁移侧的规则字面量一行都没解析出来 ⇒ 本判据会空跑"
     assert any(pos is not None for pos in migration.values()), (
         "迁移侧没有任何 `position` 非 NULL 的规则 ⇒ 「逐条比对」是空操作（红证前提不成立）")
-    expected = len(route_rule_rows_multi(RULE_SEED_SQLS)) - len(retired_rule_keys())
+    expected = len(route_rule_rows_multi(RULE_SEED_SQLS)) - len(retired)
     assert len(migration) == expected, f"迁移侧的活跃规则键数 = {len(migration)}，期望 {expected}（判据会空跑？）"
     assert len(bootstrap) == expected, f"bootstrap 的活跃规则键数 = {len(bootstrap)}，期望 {expected}"
 

@@ -304,7 +304,7 @@ public class ProductionTodoService {
                         : " 出库作业单已完成，可以发货了"),
                 hasProcessing
                         ? "含加工项且加工单已完成，订单仍未发货（判据 = 发货守卫：含加工项须先完成加工单）"
-                        : "卖布单的出库作业单已完成（裁剪与打包已报工），订单仍未发货"
+                        : "卖布单的出库作业单已完成（裁剪已报工），订单仍未发货"
                                 + "（判据 = 发货守卫：卖布单须先完成出库作业单）",
                 CRITERION_TO_SHIP, processingOrderDetailPage(order.getId()), target, evidence);
     }

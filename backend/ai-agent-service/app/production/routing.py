@@ -52,11 +52,12 @@ OPERATION_CATALOG: Dict[str, Dict[str, Any]] = {
     "扣环-布": {"group": "车位", "unit": "个", "unit_price": 0.3},
     "防翘扣-布": {"group": "车位", "unit": "个", "unit_price": 0.2},
     # ── issue #4529（包 F）：布料基础路线的两道工序（用户裁定 2026-09-19）──
-    # · `配料`：**已退场**（issue #4952 起零消费）—— 原为布料单前道工序（单位 米）；V88 已把
-    #   布料主线改判为 `裁剪 → 打包`，工序行保留只为「已发布迁移 / bootstrap 的历史镜像」可比对；
+    # · `配料`：**已退场**（issue #4952 起零消费）—— 原为面料单前道工序（单位 米）；
+    #   工序行保留只为「已发布迁移 / bootstrap 的历史镜像」可比对；
     # · `打包`：**跨产品形态**的工序 —— 追加裁定「如果是布料也可以有打包工序」⇒ 它**不等于**
     #   `外帘装袋`（后者是外帘/成品帘专属）；单位 = **套**，`scope = 'set'`（一单一套一次，
     #   不按部位展开 —— 见 V79 的 `SET scope='set'` 回填与 Java 侧 `keepsSetLevel` 去重）。
+    #   ⚠️ issue #10390 起面料单独立为**只有「裁剪」**一道工序，不再有 `打包`（成品帘仍保留）。
     # ⚠️ **单价 0 是 DDL 约束的产物，不是「定价 0」**：`production_operations.unit_price` 是
     #   `NOT NULL DEFAULT 0`（V49）⇒ 工序库行只能落 0。「未定价」的真载体是**部位价目行**
     #   （`OPERATION_POSITION_PRICES[工序][部位]["unit_price"] is None` 且 `applicable=True`，
@@ -73,7 +74,9 @@ OPERATION_CATALOG: Dict[str, Dict[str, Any]] = {
     "复烫-纱": {"group": "后道", "unit": "米", "unit_price": 0.35},
     "车被-纱": {"group": "后道", "unit": "米", "unit_price": 0.4},
     # ── issue #7523（用户裁定 2026-10-23）：整卷布料单的**出库**独立工序 ──
-    # 散剪卖布 = `裁剪 → 打包`；整卷卖布 = `出库 → 打包`（不裁剪，工人按卷/批次拣货）。
+    # ⚠️ issue #10390（用户 2026-12-22 裁定「面料单工序是单独的，只有裁剪一道工序」）起
+    # 面料单不再使用 `出库`（整卷 / 散剪都只有 `裁剪`）；工序行 / 价目行保留作历史真值源镜像
+    # （`NEW_MODEL_ONLY_OPERATIONS` 登记为零消费）。
     # 单位 = **卷**：应做数量取订单行 `roll_count`（真实订单事实，不推算；缺键兜底 1）。
     # 单价 0 是 `production_operations.unit_price NOT NULL DEFAULT 0` 的 DDL 产物；
     # 「未定价」的真载体是部位价目行（`出库 × 布料` 为 `None` + applicable=True）。
@@ -155,11 +158,12 @@ PENDING_CUSTOMER_CONFIRMATION_OPERATIONS = frozenset(
 # ── **新模型**消费、旧 `ROUTINGS` 不消费的工序（issue #4529）──
 # 登记在这里的唯一理由与上面那个集合相同：让「旧模型孤儿」与「忘了建路线」在数据上**可区分**。
 # `打包` 出现在 `ROUTE_MAINLINE_STEPS`（新模型主线）⇒ 它对 `ROUTINGS` 确实是孤儿。
-# `配料` **自 issue #4952 起零消费**（`FABRIC_MAINLINE_STEPS` 已改判为 `裁剪 → 打包`）；它的
-# 工序行 / 价目行仍留作 V79/V88 已发布迁移与 `backend/admin-api/src/main/resources/db/init/schema.sql` 的**历史真值源镜像**
-# （删表 = 删守卫）。本集合的语义 = 「有工序、有价，但**旧 `ROUTINGS` 不引用**」—— 它只把这两道
+# `配料` **自 issue #4952 起零消费**（`FABRIC_MAINLINE_STEPS` 已改判）；`出库` **自 issue #10390
+# 起零消费**（面料单独立为只有 `裁剪`、不消费售卖方式规则，issue #7523 的整卷出库退场）。
+# 它们的工序行 / 价目行仍留作 V79/V88/V186 已发布迁移与 `schema.sql` 的**历史真值源镜像**
+# （删表 = 删守卫）。本集合的语义 = 「有工序、有价，但**没有路线/规则引用**」—— 它把这几道
 # 从孤儿集合里摘出来，避免 `tests/test_production/test_routing.py` 的孤儿判据把它们判成「忘了建路线」。
-NEW_MODEL_ONLY_OPERATIONS = frozenset({"配料", "打包"})
+NEW_MODEL_ONLY_OPERATIONS = frozenset({"配料", "打包", "出库"})
 
 # ── 特殊选项 → 条件工序（插在目标工序后；`after` = **锚点在它之前**，见 `_insert_after`）──
 # 真值源 §1【默】19 项特殊选项，按处置分三类（**每一类都要显式登记**，见下方
@@ -589,17 +593,13 @@ ROUTE_TEMPLATE_NAME_DEFAULT = "窗帘工序路线（默认）"
 FABRIC_POSITION = "布料"
 #: 选中布料路线的键：`processing_info.saleForm`（前端 `SALE_FORM_FABRIC` 逐字一致 —— join key）。
 SALE_FORM_FABRIC = "布料"
-#: 布料主线（**2 道**）：`裁剪` → `打包`（不含任何窗帘工艺/部位工序）。
+#: 布料主线（**1 道**）：`裁剪`（issue #10390，用户 2026-12-22 裁定「面料单工序是单独的，
+#: 只有裁剪一道工序」；整卷 / 散剪一致，不再有 `打包` / `出库`，也不消费任何条件规则）。
 #:
-#: 🔴 **issue #4952 口径改判**：原值 `配料 → 打包` 是 **V88 之前**的口径，与库终态**已分叉**
-#: —— 用户裁定逐字「布料单该用 **裁剪**」（#4673 评论，设计 F5 已改判掉早期的「配料是公共工序」），
-#: 迁移侧 `V88__retire_material_prep_and_fabric_position.sql` ③ 把 `配料` 手术式替换成 `裁剪`、
-#: `V89__backfill_fabric_seed_for_existing_tenants.sql` ③ 直接落字面量 `["裁剪","打包"]`、
-#: `backend/admin-api/src/main/resources/db/init/schema.sql` 的 `布料工序路线` 与 Java 开租播种
-#: `ProductionSeedTemplateService.FABRIC_MAINLINE_STEPS = List.of("裁剪","打包")` **四处同值**
-#: ⇒ 本常量是**最后一个旧口径**（三源收敛守卫此前靠「折算」记账，本单撤掉折算、改逐字直比）。
-#: ⚠️ `配料` 随之**零消费**（工序行 / 价目行仍留作历史真值源镜像，见 `NEW_MODEL_ONLY_OPERATIONS`）。
-FABRIC_MAINLINE_STEPS: List[str] = ["裁剪", "打包"]
+#: 🔴 历史：原值 `配料 → 打包`（#4529）→ V88 ③ 改 `裁剪 → 打包`（#4952）→ 本单改 `裁剪`。
+#: 开租播种 `ProductionSeedTemplateService.FABRIC_MAINLINE_STEPS`、`schema.sql`、存量迁移
+#: `V257__fabric_cut_only.sql` 与本常量**四处同值**。
+FABRIC_MAINLINE_STEPS: List[str] = ["裁剪"]
 #: 布料路线模板名（种子名；商家可改名 —— 幂等键是 `(tenant_id, name)`，不是这个名字）。
 FABRIC_ROUTE_TEMPLATE_NAME_DEFAULT = "布料工序路线"
 
@@ -1015,15 +1015,9 @@ ROUTE_RULES: List[Dict[str, Any]] = [
      "operation": "扣环", "after_operation": "三边", "priority": 250},
     {"trigger_kind": "option", "trigger_value": "防翘扣", "action": "insert",
      "operation": "防翘扣", "after_operation": "三边", "priority": 260},
-    # ── 售卖方式（trigger_kind='sales_form'，issue #7523）──
-    # 🔴 **只对布料产品形态生效**（build_route_v2 按 `is_fabric` 分派；与 Java 侧同款）：
-    # 整卷 = `出库 → 打包`；散剪 = 主线原样 `裁剪 → 打包`。顺序敏感：先 insert 出库（锚点 裁剪），
-    # 再 remove 裁剪 —— 反过来会先把锚点删掉，导致出库被追加到末尾（`打包 → 出库`，顺序错）。
-    # `position` 维**不写**：本触发只在布料形态生效，写部位是第二份口径（#4937 / O2 口径）。
-    {"trigger_kind": "sales_form", "trigger_value": "full_roll", "action": "insert",
-     "operation": "出库", "after_operation": "裁剪", "priority": 270},
-    {"trigger_kind": "sales_form", "trigger_value": "full_roll", "action": "remove",
-     "operation": "裁剪", "after_operation": None, "priority": 280},
+    # ── 售卖方式规则已随 issue #10390 退场 ──
+    # 面料单独立为「只有裁剪」路线且不消费任何条件规则 ⇒ 原 `full_roll → 出库 / remove 裁剪`
+    # 两条规则（issue #7523）在运行面已无消费者；种子/存量迁移同步清理（V257）。
 ]
 
 
@@ -1076,8 +1070,9 @@ def build_route_v2(position: Dict[str, Any]) -> List[str]:
 
     纯函数（不改入参、不碰 DB、零 LLM）。语义（**顺序敏感**）：
 
-    1. 取主线：`saleForm = 布料`（issue #4529）⇒ `FABRIC_MAINLINE_STEPS`（**当前字面量** `裁剪 → 打包`）；
-       否则 `ROUTE_MAINLINE_STEPS`（窗帘 9 道）。**两条主线由「产品形态」选定**（与 DB 侧
+    1. 取主线：`saleForm = 布料`（issue #4529）⇒ `FABRIC_MAINLINE_STEPS`（**当前字面量** `裁剪`；
+       issue #10390 起**独立且只有一道**、**不消费任何条件规则**，直接返回）；否则
+       `ROUTE_MAINLINE_STEPS`（窗帘 10 道）。**两条主线由「产品形态」选定**（与 DB 侧
        「每租户两条路线模板」一一对应：`routeTemplateFor(tenantId, 部位)` 按 `positions` 选模板）
        —— ⚠️ 这是**唯一**仍读 `curtain_type` 的地方，且它是**路线模板的选择键**（产品形态），
        不是「部位维」参与取路（模板选择不在本单射程，见 #4937 的「唯一保留的三处标识」）；
@@ -1103,6 +1098,12 @@ def build_route_v2(position: Dict[str, Any]) -> List[str]:
     curtain_type = position.get("curtain_type", "布帘")
     is_fabric = curtain_type == FABRIC_POSITION
     mainline = list(FABRIC_MAINLINE_STEPS if is_fabric else ROUTE_MAINLINE_STEPS)
+    if is_fabric:
+        # 面料单（#10390）：独立路线、只有模板主线 —— 不消费任何条件工序规则。
+        for op in mainline:
+            if op not in OPERATION_POSITION_PRICES:
+                raise KeyError(op)
+        return mainline
     # 🔴 工序适用条件（issue #10342，用户 2026-12-21 裁定）：
     #   · 工艺 / 特殊选项 / 加工项 / 售卖方式 是**触发条件**，彼此 OR（任一命中即可）；
     #   · 部位条件是**必要过滤**，全部都要匹配（AND）；

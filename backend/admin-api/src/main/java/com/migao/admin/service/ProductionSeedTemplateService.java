@@ -110,18 +110,13 @@ public class ProductionSeedTemplateService {
     /** 第 4 个部位（布料单专用）—— 与 {@code routing.py::FABRIC_POSITION} 逐字同源。 */
     private static final String FABRIC_POSITION = "布料";
     /**
-     * 布料主线（2 道）：`裁剪` → `打包` —— **V88（issue #4676）后的终态**。
+     * 面料主线（**1 道**）：`裁剪` —— issue #10390（用户 2026-12-22 裁定「面料单工序是单独的，
+     * 只有裁剪一道工序」；整卷 / 散剪一致，不消费任何条件规则）。
      *
-     * <p>用户裁定逐字：「布料单该用 **裁剪**」（#4673 评论；设计 F5 已把早期「`配料` 是公共工序」
-     * 改判掉）。迁移侧由 {@code V88__retire_material_prep_and_fabric_position.sql} 达成；
-     * 开租播种**不跑迁移链** ⇒ 必须在本类同步，否则 V88 之后注册的新租户仍会拿到
-     * `["配料","打包"]` ⇒ 新单实例里出现 `配料`（**停止条件 S6 红**）。</p>
-     *
-     * <p>⚠️ 与 {@code routing.py::FABRIC_MAINLINE_STEPS} 的**逐字同源关系已断**（该文件属
-     * ai-agent，不在 #4676 的改动面）—— 这是**照实登记的跨单依赖**，不是静默漂移：
-     * {@code tests/unit_ci_workflows/test_public_ops_v88_migration.py} 逐条钉住本常量的终态值。</p>
+     * <p>与 {@code routing.py::FABRIC_MAINLINE_STEPS}、{@code schema.sql} 的布料路线、
+     * {@code V257__fabric_cut_only.sql} 四处同值。</p>
      */
-    private static final List<String> FABRIC_MAINLINE_STEPS = List.of("裁剪", "打包");
+    private static final List<String> FABRIC_MAINLINE_STEPS = List.of("裁剪");
     /**
      * V88（issue #4676）**退场**的逻辑工序：`配料`（行业里它对应「物料分配」，不在车间三段里）。
      *
@@ -648,12 +643,8 @@ public class ProductionSeedTemplateService {
         //    定型在布帘/纱帘/帘头都有变体（或兼容解析）⇒ 本规则不限部位。
         addRule(plan, existing, available, tenantId, "processing_item", "定型",
                 null, "insert", "定型", null);
-        // ③b 售卖方式（issue #7523）：整卷布料单 ⇒ `出库 → 打包`（不裁剪）。只对布料形态生效
-        //     （ProcessingOrderService#buildRoute 按产品形态分派）；顺序无关（insert 优先）。
-        addRule(plan, existing, available, tenantId, ProcessingOrderService.TRIGGER_KIND_SALES_FORM,
-                "full_roll", null, "insert", "出库", null);
-        addRule(plan, existing, available, tenantId, ProcessingOrderService.TRIGGER_KIND_SALES_FORM,
-                "full_roll", null, "remove", "裁剪", null);
+        // ③b 售卖方式规则（issue #7523）已随 #10390 退场：面料单独立为只含「裁剪」的路线，
+        //     不消费任何条件规则 ⇒ 不再种 `full_roll → 出库 / remove 裁剪`。
         // ④ 计件系数档（模板 JSON 逐条搬迁；operation_name 为空 = 平摊档 ⇒ operation 落 NULL）
         for (JsonNode node : template.path("option_factors")) {
             String operationName = node.path("operation_name").isNull()

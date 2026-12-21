@@ -224,13 +224,12 @@ class ProcessingRouteResolver {
         // ⚠️ 唯一**保留**的判据是「名字形态」（见循环体：变体名/别名 ⇒ 进 missing_operations）。
         // 路线是**无序工序集合**（issue #9851）：mainline 只表达「有哪些工序」，数组顺序不再有语义。
         LinkedHashSet<String> mainline = new LinkedHashSet<>(stringList(template.getMainline()));
-        // 🔴 **工艺规则只对「窗帘类产品形态」生效**（issue #4937 / P2）。
-        // 判据 = 与主线选择**同一个键**（`saleForm == 布料` ⇒ 布料主线，见 `routeTemplateFor`）：
-        // 布料单是**另一个产品形态**（主线只有 `配料 → 打包`），在它上面套用窗帘工艺规则会把
-        // `韩褶`/`上车布` 插进布料单 —— 而**旧口径下这件事被 `applicable` 过滤挡住了**
-        // （`韩褶 × 布料` 当时不存在/不适用）。部位过滤退场后，「哪些工序不属于这个产品形态」
-        // 必须由**产品形态**表达，否则布料单的工序数会当场从 2 变 4（真值源
-        // `routing.py::build_route_v2` 的 `if is_fabric: continue` 是同一份口径）。
+        // 🔴 **面料单的路线 = 独立路线模板的主线，且不消费任何条件工序规则**（issue #10390，
+        // 用户 2026-12-22 裁定「面料单工序是单独的，只有裁剪一道工序」）。
+        // 判据 = 与主线选择**同一个键**（`saleForm == 布料` ⇒ 布料路线，见 `routeTemplateFor`）：
+        // 面料单是**另一个产品形态**（默认主线只有 `裁剪`）；`sales_form` / 工艺 / 选项 /
+        // 加工项 / 部位条件规则都只服务成品帘与本产品形态的隔离 —— 面料单不吃任何规则
+        // （真值源 `routing.py::build_route_v2` 的 `if is_fabric` 同款）。
         boolean isFabricForm = FABRIC_POSITION.equals(position);
         List<String> options = specialOptions(entry);
         List<String> processingItems = processingItemNames(entry);
@@ -246,20 +245,15 @@ class ProcessingRouteResolver {
         Map<String, Set<String>> requiredPositions = new LinkedHashMap<>();
         List<String> insertOpsInOrder = new ArrayList<>();
         for (ProductionRouteRule rule : rules) {
-            String kind = rule.getTriggerKind();
-            // 产品形态分派（issue #7523）：布料单吃 `sales_form`（售卖方式）规则 **+ 显式绑定到
-            // 「布料」的条件**（issue #10013）；窗帘单**不**吃 sales_form（售卖方式只属于卖布行）。
-            // 其余规则维持原口径 —— 布料单不套用**不限部位**的窗帘工艺/选项规则
-            // （与真值源 `routing.py::build_route_v2` 同款）。
-            // 🔴 issue #10013：`position='布料'` 的规则此前**写面收、消费面永不消费**（商家配了一条
-            // 永远不生效的条件，且没有任何东西会红）。写面把 `布料` 列为合法部位
-            // （`POSITION_LIMIT_VOCABULARY`）、`/route-rule-options` 也把它交给前端 ⇒ 消费面必须认它。
-            boolean salesFormRule = TRIGGER_KIND_SALES_FORM.equals(kind);
+            // 面料单（#10390）：独立路线、只有模板主线（默认「裁剪」）—— 不消费任何条件工序规则。
             if (isFabricForm) {
-                if (!salesFormRule && !FABRIC_POSITION.equals(rule.getPosition())) {
-                    continue;
-                }
-            } else if (salesFormRule || FABRIC_POSITION.equals(rule.getPosition())) {
+                continue;
+            }
+            String kind = rule.getTriggerKind();
+            // 产品形态分派（issue #4937 / #7523）：窗帘单不吃 `sales_form`，也不吃显式绑定到
+            // 「布料」的规则（那是另一个产品形态的条件）；其余规则按适用条件语义生效。
+            boolean salesFormRule = TRIGGER_KIND_SALES_FORM.equals(kind);
+            if (salesFormRule || FABRIC_POSITION.equals(rule.getPosition())) {
                 continue;
             }
             boolean positionRule = TRIGGER_KIND_POSITION.equals(kind);

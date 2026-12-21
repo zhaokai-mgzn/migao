@@ -1,4 +1,4 @@
-// case_ids: OR-045, PG-018, PG-020, PG-088
+// case_ids: OR-045, PG-018, PG-020, PG-088, PG-091
 package com.migao.admin.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -33,7 +33,7 @@ import static org.mockito.Mockito.when;
  * ⇒ {@link #processingOrderNotCompletedBlocksShip} 红（含加工项未完成也能发货 = 绕过加工环节，涉钱）。</p>
  *
  * <p>issue #7079 追加：卖布单（{@code saleForm=布料}、**无加工项**）也算「有需要报工的作业」
- * ⇒ 必须先完成出库作业单的裁剪/打包报工。红证方向：
+ * ⇒ 必须先完成出库作业单的裁剪报工（issue #10390：面料单只有裁剪一道）。红证方向：
  * 把 {@code isProcessingReadyForShip} 里的判据退回 {@code hasProcessingItems}（或让
  * {@code hasFabricSaleLine} 恒返回 {@code false}）⇒ {@link #fabricSaleOrderWithoutCompletedWorkOrderBlocksShip}
  * 与 {@link #jsonStringFabricSaleInfoIsStillDetected} 红（卖布单一道工序没报工也能发货 = 工人计件丢钱）；</p>
@@ -156,10 +156,10 @@ class OrderShipGuardTest {
         assertThat(OrderShipGuard.extractProcessingItems(objectMapper, 42)).isEmpty();
     }
 
-    // ──────────────────────────── issue #7079：卖布单（无加工项，但仍有裁剪/打包报工） ────────────────────────────
+    // ──────────────────────────── issue #7079：卖布单（无加工项，但仍有裁剪报工；#10390：只有裁剪一道） ────────────────────────────
 
     @Test
-    @DisplayName("🔴 卖布单无已完成作业单 ⇒ 拒绝发货（按米卖布没有加工项，但工人报了裁剪+打包的工）")
+    @DisplayName("🔴 卖布单无已完成作业单 ⇒ 拒绝发货（按米卖布没有加工项，但工人报了裁剪的工）")
     void fabricSaleOrderWithoutCompletedWorkOrderBlocksShip() {
         givenItems(fabricItem(Map.of("saleForm", "布料")));
         when(processingOrderMapper.countCompletedByOrderId("o1", TENANT)).thenReturn(0L);
@@ -173,8 +173,7 @@ class OrderShipGuardTest {
                 orderItemMapper, processingOrderMapper, objectMapper, order()))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("出库作业单")
-                .hasMessageContaining("裁剪")
-                .hasMessageContaining("打包");
+                .hasMessageContaining("裁剪报工");
     }
 
     @Test

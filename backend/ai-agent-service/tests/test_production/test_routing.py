@@ -1,8 +1,9 @@
 """工艺路线实例化测试（app/production/routing.py，issue #3993，M4-G-1）"""
-# case_ids: PP-010, PG-023
+# case_ids: PP-010, PG-023, PG-091
 import pytest
 
 from app.production.routing import (
+    FABRIC_MAINLINE_STEPS,
     ROUTE_RULES,
     HOLE_KEYS,
     HOLE_PER_METER,
@@ -334,16 +335,17 @@ def test_operation_catalog_size_is_frozen_for_this_issue():
 def _orphan_operations() -> set:
     """有工序、有价、**零消费**的工序（既不在任何路线里，也不被任何特殊选项条件工序引用）。
 
-    `NEW_MODEL_ONLY_OPERATIONS`（`配料`/`打包`）**不算孤儿**：它们是**新模型**的工序，
-    只是旧 `ROUTINGS` 不引用它们（旧快照一字未动 —— 消费路径未切换）。
-    ⚠️ `打包` 仍被 `ROUTE_MAINLINE_STEPS` 消费；`配料` **自 issue #4952 起零消费**
-    （`FABRIC_MAINLINE_STEPS` 改判为 `裁剪 → 打包`），它的工序行 / 价目行只作历史真值源镜像
+    `NEW_MODEL_ONLY_OPERATIONS`（`配料`/`打包`/`出库`）**不算孤儿**：它们**没有路线/规则引用**
+    （`打包` 仍被 `ROUTE_MAINLINE_STEPS` 消费；`配料` 自 issue #4952 起零消费；
+    `出库` 自 issue #10390 起零消费 —— 面料单只有 `裁剪`），工序行 / 价目行只作历史真值源镜像
     保留（见 `routing.py::NEW_MODEL_ONLY_OPERATIONS` 的注释）。
     """
     consumed = {op for ops in ROUTINGS.values() for op in ops}
     consumed |= {rule["operation"] for rule in SPECIAL_OPTION_ROUTINGS.values()
                  if "operation" in rule}
-    # 新模型规则（含 sales_form 的 出库/裁剪）也是**真实消费点**（issue #7523）
+    # 新模型主线（面料单独立路线 = 只有「裁剪」，issue #10390）也是**真实消费点**
+    consumed |= set(FABRIC_MAINLINE_STEPS)
+    # 新模型规则也是**真实消费点**（issue #7523 的 sales_form 已随 #10390 退场）
     consumed |= {rule["operation"] for rule in ROUTE_RULES}
     consumed |= {rule["after_operation"] for rule in ROUTE_RULES
                  if rule.get("after_operation")}

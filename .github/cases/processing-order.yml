@@ -3428,7 +3428,7 @@ cases:
       verifies: []
   - id: PG-091
     legacy_id: ""
-    title: "整卷布料单「出库」独立工序：散剪 裁剪→打包 / 整卷 出库→打包（批次号即卷号）"
+    title: "面料单只有「裁剪」一道工序：整卷/散剪一致、不消费条件规则，裁剪报满即生产完成（issue #10390）"
     domains:
       - processing-order
       - order
@@ -3442,23 +3442,27 @@ cases:
     user_inputs: []
     expectations: []
     data_checks:
-      - "**判据 1（会红，Java 路由）**：整卷布料单实例化出的工序序列 = `[出库, 打包]`，**不含 `裁剪`**；散剪单 = `[裁剪, 打包]`，**不含 `出库`**。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProductionRouteParityTest.java 的 `fabricFullRollIsOutboundThenPacking` / `fabricBulkCutKeepsCutting`。**红证**：把 sales_form 规则摘掉（或把 buildRoute 的 `isFabricForm != salesFormRule` 分派改回 `if (isFabricForm) continue;`）⇒ 整卷序列退回 `[裁剪, 打包]` ⇒ 判据 1 红。"
-      - "**判据 2（数量口径）**：`出库` 应做数量 = 订单行卷数（2 卷），算料请求 `calc_info` 必带 `roll_count`。执行点 = 同文件 `fabricFullRollIsOutboundThenPacking` 的 ArgumentCaptor 断言 + backend/ai-agent-service/tests/test_production/test_operation_qty.py（卷单位直接供数）/ test_production/test_fabric_route.py（full_roll 路线）。**红证**：把 `ProcessingOrderService#calcInfo` 的 roll_count 透传删掉 ⇒ Java 断言红；把 `routing.py::_qty_for` 的「卷」分支删掉 ⇒ Python 用例红。"
-      - "**判据 3（工人屏可读）**：扫码读面的部位规格含 `roll_count`（卷数，单位 卷）与 `batch_no`（批次号即卷号）；散剪单缺键不渲染。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/PositionDetailFieldsTest.java 的键集守卫 + frontend/bmini-app/report-h5/tests/worker-h5-position-spec.test.mjs 的 `卷数` 上屏断言。**红证**：从 `PositionDetailFields.DETAIL_KEYS` 删掉 `roll_count` ⇒ 后端键集守卫红；从 `POSITION_SPEC_KEYS` 删掉该行 ⇒ worker-h5 用例红。"
-      - "**判据 4（配置页人话）**：工序配置页把 sales_form 规则读成「售卖方式 = 整卷/散剪」中文业务名，机器值不上屏。执行点 = frontend/admin-web/tests/unit/components/RollOutboundCondition.test.tsx。**红证**：把 `TRIGGER_KIND_LABEL.sales_form` 删掉 ⇒ 渲染出 `sales_form = full_roll` ⇒ 用例红。"
-      - "**判据 5（种子五源收敛）**：`routing.py::OPERATION_CATALOG/_POSITION_PRICE_ROWS/ROUTE_RULES` ↔ V186 迁移 ↔ schema.sql ↔ 开租模板 ↔ Java 常量逐值一致（出库单位 卷；价目行 `出库 × 布料` 适用但未定价；规则 insert/remove 优先级 270/280）。执行点 = tests/unit_ci_workflows/test_production_catalog_seed.py（55 passed）+ backend/admin-api/src/test/java/com/migao/admin/service/ProductionSeedTemplateServiceTest.java 的 `apply_createsAllSeedRows`。"
-      - "**判据 6（发货守卫不变）**：作业单 completed 才能发货的既有判据一字不动；整卷单只是少了「裁剪」一道。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderShipGuardTest.java（本单未改）。"
-    skip_reason: "[backend-contract] admin-api 单测 + ai-agent 路由真值源 + 前端 vitest/worker-h5 node:test（无 LLM 行为面；工序序列由确定性规则产生）"
-    merge_log: "2026-10-23 新增（issue #7523，用户裁定：「1.出库做独立工序 2.批次号即卷号 3.维持」）。取号 = 当时 origin/main 已占号最大 PG-090 ⇒ 本单取 PG-091。"
+      - "**判据 1（会红，Java 路由）**：整卷 / 散剪面料单实例化出的工序序列都**只有 `[裁剪]`**，不出现 `出库` / `打包` / 条件工序。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProductionRouteParityTest.java 的 `fabricFullRollIsCuttingOnly` / `fabricBulkCutKeepsCutting` / `fabricBoundRuleDoesNotFireOnFabricOrder`。**红证**：把 ProcessingRouteResolver 的面料单早退（`if (isFabricForm) continue;`）删掉或把 `full_roll → 出库 / remove 裁剪` 规则加回来 ⇒ 多出 `出库` / `打包` ⇒ 判据 1 红。"
+      - "**判据 2（Python 真值源）**：`routing.py::build_route_v2` 对布料（任意 selling_method / craft / 特殊选项）恰为 `[裁剪]`；`FABRIC_MAINLINE_STEPS == [\"裁剪\"]`；`ROUTE_RULES` 不再有 sales_form 规则。执行点 = backend/ai-agent-service/tests/test_production/test_fabric_route.py 与 test_route_model_v2.py。**红证**：把 build_route_v2 的面料单早退删掉 ⇒ 整卷 / 散剪用例红。"
+      - "**判据 3（种子与存量收敛）**：Java 开租播种 `FABRIC_MAINLINE_STEPS` / `schema.sql` 布料路线 / V257 迁移三处同值 `[裁剪]`；V257 同时把存量含 `布料` 部位的活跃路线模板（JSONB + 关系子表）收敛为仅裁剪，并软删 V186 的两条 sales_form 规则与条件镜像。执行点 = tests/unit_ci_workflows/test_fabric_route_seed.py / test_public_ops_v88_migration.py / test_production_catalog_seed.py + backend/admin-api/src/test/java/com/migao/admin/service/ProductionSeedTemplateServiceTest.java 的 `apply_createsAllSeedRows`。**红证**：把任一源改回 `裁剪 → 打包` 或加回 `full_roll` 规则 ⇒ 三源收敛守卫红。"
+      - "**判据 4（完工口径）**：作业单完工 = 全部活跃工序实例报满（既有 `completeAndMarkIfAllDone` / `allInstancesDone` 口径一字不改）；面料单只有裁剪一道 ⇒ 裁剪报满即 `completed`，不再需要 `打包` / `出库`。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanCompleteServiceTest.java / ProductionServiceTest.java 的既有完工判据 + 真环境整卷/散剪走查。**红证**：把完工判定改回「必须包含打包」⇒ 面料单单工序报满不再 completed。"
+      - "**判据 5（发货守卫文案与行为）**：卖布单仍须作业单 completed 才能发货（守卫不放宽）；用户可见文案由「裁剪与打包报工」改为「裁剪报工」。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderShipGuardTest.java / ProductionTodoServiceTest.java + frontend/admin-web/tests/unit/components/{OrderDetailShipGuard,ShipOrderGuard}.test.tsx。**红证**：把文案改回「裁剪与打包」⇒ 前端单测红。"
+      - "**判据 6（配置退场）**：`full_roll` 售卖方式规则不再出现在真值源 / schema 终态 / 开租播种；`出库` 工序行保留作历史真值源镜像（零消费，登记于 `NEW_MODEL_ONLY_OPERATIONS`）。执行点 = test_production_catalog_seed.py 的规则三源收敛 + test_routing.py 孤儿登记。"
+    skip_reason: "[backend-contract] admin-api 单测 + ai-agent 路由真值源 + 前端 vitest（无 LLM 行为面；工序序列由确定性规则产生）"
+    merge_log: "2026-10-23 新增（issue #7523，用户裁定：「1.出库做独立工序 2.批次号即卷号 3.维持」）⇒ 2026-12-22 改判（issue #10390，用户逐字「面料单工序是单独的，只有裁剪一道工序」「面料单的生产只要裁剪完成，生产就算完成了」）：整卷 / 散剪统一只保留 `裁剪`，不消费任何条件规则；V257 收敛存量路线与规则；完工口径不变（全部活跃工序报满 = completed，单工序 ⇒ 裁剪报满即完成）。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionRouteParityTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionSeedTemplateServiceTest.java"
-        - "backend/admin-api/src/test/java/com/migao/admin/service/PositionDetailFieldsTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionTodoServiceTest.java"
         - "backend/ai-agent-service/tests/test_production/test_fabric_route.py"
-        - "backend/ai-agent-service/tests/test_production/test_operation_qty.py"
-        - "frontend/admin-web/tests/unit/components/RollOutboundCondition.test.tsx"
-        - "frontend/bmini-app/report-h5/tests/worker-h5-position-spec.test.mjs"
+        - "backend/ai-agent-service/tests/test_production/test_route_model_v2.py"
+        - "backend/ai-agent-service/tests/test_production/test_routing.py"
+        - "tests/unit_ci_workflows/test_fabric_route_seed.py"
+        - "tests/unit_ci_workflows/test_public_ops_v88_migration.py"
+        - "tests/unit_ci_workflows/test_production_catalog_seed.py"
+        - "frontend/admin-web/tests/unit/components/OrderDetailShipGuard.test.tsx"
+        - "frontend/admin-web/tests/unit/components/ShipOrderGuard.test.tsx"
       ci:
         - pr-check.yml
       verifies: []
