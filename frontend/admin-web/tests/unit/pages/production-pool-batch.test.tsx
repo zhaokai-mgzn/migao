@@ -165,6 +165,11 @@ describe('批量派单 · 成批区（PR-081）', () => {
     expect(groupHeader.className).toContain('flex-wrap')
     // 加急 / 外发区的承接方行也必须允许换行（否则「还没有加工厂」入口把页面撑宽）
     expect(screen.getByTestId('pool-consignee').firstElementChild!.className).toContain('flex-wrap')
+    // 料组明细表：390 下表体保持最小宽度并在卡片内滚动，单号不再逐字竖排（issue #10399）
+    const poolTable = screen.getByTestId('pool-group-0').querySelector('table')!
+    expect(poolTable.className).toContain('min-w-[900px]')
+    expect(poolTable.parentElement!.className).toContain('overflow-x-auto')
+    expect(screen.getByTestId('pool-line-o1').querySelectorAll('td')[1].className).toContain('whitespace-nowrap')
   })
 
   it('分料组标题渲染**展示名**（服务端 materialLabel；不含机器键的 `|` 与 UUID）+ 订单数 + 需求米数', async () => {
@@ -409,6 +414,10 @@ describe('批量派单 · 成批区（PR-081）', () => {
     expect(box).toHaveTextContent('2 单已超过最长等待 24 小时')
     expect(box).toHaveTextContent('最久已等 5 天')
     expect(screen.getByTestId('pool-status-overdue-count')).toHaveTextContent('2')
+    // 390 下告警摘要允许换行，按钮不被挤成一字一行（issue #10399）
+    expect(box.firstElementChild!.className).toContain('flex-wrap')
+    expect(screen.getByTestId('pool-warnings-toggle').className).toContain('shrink-0')
+    expect(screen.getByTestId('pool-warnings-toggle').className).toContain('whitespace-nowrap')
 
     // 🔴「不再占用大幅屏幕」的机械读数：默认折叠 ⇒ **逐单明细根本不在 DOM 里**
     expect(screen.queryByTestId('pool-warning-o5')).toBeNull()
