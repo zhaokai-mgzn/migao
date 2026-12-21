@@ -111,6 +111,13 @@ public class ProductionScanCompleteService {
     private FinishedGoodsService finishedGoodsService;
 
     /**
+     * 部位码表（issue #10352）：旧码（加工单级 {@code /o/}）选完套 + 部位后，请求里只有加工单级
+     * token，成品入库需要按「套 × 部位」解析出这一件真正的部位码；字段注入（构造签名不动）。
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.mapper.ProcessingSetPartTokenMapper setPartTokenMapper;
+
+    /**
      * 扫码<b>开工（领活）</b>—— A 模式闭环的唯一写入口（issue #4967 起语义 = 开工 / 领活，
      * 记账时点与实现一字未变）。
      *
@@ -294,7 +301,7 @@ public class ProductionScanCompleteService {
         enrichRemainingOperations(result, token, setId, orderItemId, tenantId, workerOperations);
         // ④ 打包工序 ⇒ 成品入库（issue #7845）：用户 2026-10-26 逐字「只有打包工序绑定了成品帘入库…
         //    扫码后除了自动报工，还需要生成成品入库单」「打包扫码报工时就需要确认质检结果和成品入库&打入库标签」。
-        attachFinishedInbound(result, order, op, scan, token, identity, tenantId, workType);
+        attachFinishedInbound(result, order, op, scan, token, setId, identity, tenantId, workType);
         return result;
     }
 
@@ -312,7 +319,8 @@ public class ProductionScanCompleteService {
      */
     private void attachFinishedInbound(Map<String, Object> result, Order order,
                                        ProcessingPositionOperation op, Map<String, Object> scan,
-                                       String token, WorkerIdentity identity, Long tenantId, String workType) {
+                                       String token, String setId, WorkerIdentity identity, Long tenantId,
+                                       String workType) {
         result.put("finished_inbound", null);
         if (finishedGoodsService == null || !FinishedGoodsService.isPackOperation(op.getOperationName())) {
             return;
@@ -331,8 +339,18 @@ public class ProductionScanCompleteService {
         }
         String operator = identity == null ? null
                 : (StringUtils.hasText(identity.workerName()) ? identity.workerName() : identity.workerId());
+        // 旧码（加工单级 token）+ 选套选部位（issue #10352）：加工单级 token 不是部位码，
+        // 直接拿它入库会解析不到 → 成品入库卡不出现；按「套 × 部位」换成这一件的部位码再入库。
+        String inboundKey = token;
+        if (StringUtils.hasText(setId) && setPartTokenMapper != null) {
+            com.migao.admin.entity.ProcessingSetPartToken part =
+                    setPartTokenMapper.selectBySetPart(tenantId, setId, itemId);
+            if (part != null && StringUtils.hasText(part.getToken())) {
+                inboundKey = part.getToken();
+            }
+        }
         try {
-            Map<String, Object> inbound = finishedGoodsService.receiveByScanReport(tenantId, order, token, operator);
+            Map<String, Object> inbound = finishedGoodsService.receiveByScanReport(tenantId, order, inboundKey, operator);
             result.put("finished_inbound", inbound);
             if (inbound == null) {
                 result.put("finished_inbound_error", "这件没有可入库的成品码（没有生成成品入库单）");

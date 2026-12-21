@@ -1,5 +1,11 @@
 # 变更日志
 
+### 旧码（加工单级 /o/）打包报工也能入成品库并出「打印入库标签」（2026-12-21，issue #10352）
+
+- 旧码选完套 + 部位后，打包报工按「套 × 部位」解析该件的部位码再入库（不再拿加工单级 token 去解析，之前解析不到 ⇒ 无成品入库卡、无打印入库标签按钮、无成品入库单）。
+- 新码（/s/ 部位码）路径不变；部位码解析不到时维持原行为（不入库、回执提示这件没有可入库的成品码）。
+- 判据：`ProductionScanCompleteServiceTest#legacyPackReportResolvesPartTokenForFinishedInbound`。
+
 ### 小程序/Taro H5 报工页「报工时间」按 Asia/Shanghai 显示（2026-12-21，issue #10345）
 
 - `reportOverview.ts` 的 `reportTimeText` 对带时区（`Z` / `±HH:MM`）的服务端 `reported_at` 先换算到业务时区 Asia/Shanghai 再落文本（13:09 不再显示成 05:09）；不带时区保持原样。
