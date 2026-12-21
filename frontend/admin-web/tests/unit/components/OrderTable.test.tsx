@@ -521,3 +521,17 @@ describe('F-02 收货人信息列不截断（issue #10335）', () => {
     expect(cell.innerHTML).toContain('whitespace-normal')
   })
 })
+
+
+describe('F-02 备注列不截断（issue #10343）', () => {
+  it('长备注完整留在格内并允许换行（无 truncate）', () => {
+    const order = { ...mockOrder, remark: '#10219 小程序裁剪预填批次验收，备注很长也要完整显示不被省略号截断' }
+    render(
+      <OrderTable orders={[order as unknown as Order]} loading={false} onView={vi.fn()} onRemark={vi.fn()} onClose={vi.fn()} onShip={vi.fn()} />
+    )
+    const cell = screen.getByTestId('order-remark-order-001')
+    expect(cell).toHaveTextContent('#10219 小程序裁剪预填批次验收')
+    expect(cell.querySelector('.truncate')).toBeNull()
+    expect(cell.innerHTML).toContain('whitespace-normal')
+  })
+})
