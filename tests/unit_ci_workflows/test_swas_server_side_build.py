@@ -836,3 +836,151 @@ def test_build_bound_red_proofs(tmp_path):
     proc, out, _ = _run_build_block(tmp_path, sleep_for=5, timeout_secs=0)
     assert proc.returncode == 124, f"上界 0 时挂住的构建必须超时（实得 {proc.returncode}）"
     assert "服务器侧构建超时" in out
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# BuildKit 守卫 + 依赖层缓存（issue #10363）
+# ══════════════════════════════════════════════════════════════════════════
+
+def _code_lines(df: str) -> list[str]:
+    return [ln.strip() for ln in df.splitlines()
+            if ln.strip() and not ln.strip().startswith("#")]
+
+
+def _admin_api_dep_layer_problems(df: str) -> list[str]:
+    code = _code_lines(df)
+
+    def first(pred) -> int:
+        for i, ln in enumerate(code):
+            if pred(ln):
+                return i
+        return -1
+
+    pom = first(lambda l: l.startswith("COPY pom.xml"))
+    warm = first(lambda l: l.startswith("RUN mvn") and "dependency:go-offline" in l)
+    src = first(lambda l: l.startswith("COPY src"))
+    pkg = first(lambda l: l.startswith("RUN mvn") and "clean package" in l)
+    v = []
+    if min(pom, warm, src, pkg) < 0:
+        v.append(f"admin-api Dockerfile 缺少依赖层指令（pom={pom} warm={warm} src={src} pkg={pkg}）")
+    elif not (pom < warm < src < pkg):
+        v.append(
+            "admin-api 依赖层顺序不对（要求 COPY pom → mvn dependency:go-offline → COPY src → mvn package；"
+            f"实得 {pom},{warm},{src},{pkg}）"
+        )
+    return v
+
+
+def test_admin_api_dependency_layer_is_split_before_source():
+    df = (AI_DOCKERFILE.parent.parent / "admin-api" / "Dockerfile").read_text(encoding="utf-8")
+    v = _admin_api_dep_layer_problems(df)
+    assert v == [], "\n".join(v)
+    bad = df.replace("RUN mvn -B -q dependency:go-offline -DskipTests || true\n", "", 1)
+    assert bad != df, "注入未生效（依赖预热层没找到）"
+    assert _admin_api_dep_layer_problems(bad), "删掉依赖预热层后没判红（空断言）"
+
+
+def _ai_agent_identity_problems(df: str) -> list[str]:
+    code = _code_lines(df)
+
+    def find(pred) -> int:
+        for i, ln in enumerate(code):
+            if pred(ln):
+                return i
+        return -1
+
+    pip = find(lambda l: l.startswith("RUN pip install"))
+    if pip < 0:
+        return ["ai-agent Dockerfile 找不到 RUN pip install（判据过期）"]
+    v = []
+    for name in ("MIGAO_BUILD_SHA", "MIGAO_BUILT_AT"):
+        for kind in ("ARG", "ENV"):
+            idx = find(lambda l, k=kind, n=name: l.startswith(f"{k} {n}="))
+            if idx < 0:
+                v.append(f"ai-agent Dockerfile 缺少 {kind} {name}=（身份注入面断了）")
+            elif idx < pip:
+                v.append(f"{kind} {name} 在 RUN pip install 之前（sha 变化会让 pip 层每次部署失效）")
+    return v
+
+
+def test_ai_agent_build_identity_is_declared_after_pip():
+    df = AI_DOCKERFILE.read_text(encoding="utf-8")
+    v = _ai_agent_identity_problems(df)
+    assert v == [], "\n".join(v)
+    bad = df.replace(
+        "COPY requirements.txt .\n",
+        'ARG MIGAO_BUILD_SHA=""\nENV MIGAO_BUILD_SHA=$MIGAO_BUILD_SHA\nCOPY requirements.txt .\n',
+        1,
+    )
+    assert bad != df, "注入未生效"
+    assert _ai_agent_identity_problems(bad), "把身份声明挪到 pip 之前后没判红（空断言）"
+
+
+def _buildkit_guard_problems(text: str) -> list[str]:
+    v = []
+    if "docker buildx version" not in text:
+        v.append("deploy.sh 没有检查 docker buildx version")
+    if "ABORT_REASON=BUILDX_MISSING" not in text:
+        v.append("缺 buildx 时没有 ABORT_REASON=BUILDX_MISSING")
+    if "RETRYABLE=0" not in text:
+        v.append("构建前置失败没有 RETRYABLE=0 标记")
+    build = text.find('if timeout "$BUILD_TIMEOUT_SECS" docker build')
+    guard = text.find("docker buildx version")
+    env_src = text.find(". ./.env.build")
+    export = text.find("export DOCKER_BUILDKIT=1")
+    if build < 0:
+        v.append("找不到构建命令锚点")
+    else:
+        if guard < 0 or guard > build:
+            v.append("buildx 守卫不在构建命令之前")
+        if env_src < 0 or export < 0 or not (env_src < export < build):
+            v.append("DOCKER_BUILDKIT=1 必须在 .env.build 之后、构建命令之前导出")
+    if "ABORT_REASON=BUILD_TIMEOUT" not in text:
+        v.append("构建超时没有 ABORT_REASON=BUILD_TIMEOUT")
+    return v
+
+
+def test_deploy_guards_buildkit_and_marks_non_retryable_failures():
+    text = deploy_text()
+    v = _buildkit_guard_problems(text)
+    assert v == [], "\n".join(v)
+    bad = text.replace("  export DOCKER_BUILDKIT=1\n", "", 1)
+    assert bad != text, "注入未生效"
+    assert _buildkit_guard_problems(bad), "删掉 DOCKER_BUILDKIT=1 后没判红（空断言）"
+    bad2 = text.replace("  export DOCKER_BUILDKIT=1\n", "", 1).replace(
+        "  if [ -f .env.build ]; then\n",
+        "  export DOCKER_BUILDKIT=1\n  if [ -f .env.build ]; then\n",
+        1,
+    )
+    assert bad2 != text, "注入（前移 export）未生效"
+    assert _buildkit_guard_problems(bad2), "把 export 挪回 .env.build 之前后没判红（空断言）"
+
+
+def test_build_timeout_branch_emits_non_retryable_markers():
+    block = _extract_build_block()
+    assert "ABORT_REASON=BUILD_TIMEOUT" in block, "rc=124 分支没有打 ABORT_REASON=BUILD_TIMEOUT"
+    assert "RETRYABLE=0" in block, "rc=124 分支没有打 RETRYABLE=0（CI 还会自动重试）"
+
+
+def _source_cache_contract_problems(ci: str, deploy: str) -> list[str]:
+    v = []
+    if "/opt/migao-deploy/.src-cache" not in ci:
+        v.append("bootstrap 没有使用 /opt/migao-deploy/.src-cache")
+    if "/opt/migao-deploy/.src-cache" not in deploy:
+        v.append("deploy.sh 没有使用 /opt/migao-deploy/.src-cache（bootstrap 与部署会各下一份）")
+    if "od -An -tx1" not in ci or "od -An -tx1" not in deploy:
+        v.append("缓存键推导算法不一致（两处都必须用 od -An -tx1）")
+    if "$CACHE_FILE" not in ci:
+        v.append("bootstrap 没有读写 $CACHE_FILE")
+    if "src_cache_restore" not in deploy or "src_cache_store" not in deploy:
+        v.append("deploy.sh 没有缓存恢复/写入函数")
+    return v
+
+
+def test_source_cache_contract_is_shared_between_bootstrap_and_deploy():
+    """issue #10363：bootstrap 下载的整仓 tar 与 deploy.sh 的缓存必须是同一路径/同一键。"""
+    v = _source_cache_contract_problems(ci_text(), deploy_text())
+    assert v == [], "\n".join(v)
+    bad = ci_text().replace("/opt/migao-deploy/.src-cache", "/opt/migao-deploy/.other-cache", 1)
+    assert bad != ci_text(), "注入未生效"
+    assert _source_cache_contract_problems(bad, deploy_text()), "两处缓存路径漂移后没判红（空断言）"

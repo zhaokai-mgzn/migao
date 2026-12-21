@@ -1371,3 +1371,21 @@ def test_exec_cprime_rollback_without_local_image_falls_back_and_fails_closed(tm
     assert _landed_nginx(work) == SEED_ON_DISK_NGINX, (
         "拒绝复用之后不该改写现盘配置（fail-closed）"
     )
+
+
+def test_exec_source_tarball_cache_avoids_second_download_for_same_ref(tmp_path):
+    """issue #10363：同 ref 的第二个服务从本机缓存恢复源码包，不再下载整仓。"""
+    fixtures = {MAIN_REF: MARKER_MAIN, "aaaaaaa": MARKER_OLD}
+    proc, log, urls, work = _run(tmp_path, read_deploy_sh(), tag=OLD_TAG, fixtures=fixtures)
+    assert proc.returncode == 0, f"首次部署不该失败：\n{proc.stdout}"
+    assert urls == [f"{CONFIG_URL_PREFIX}aaaaaaa"], urls
+    # 模拟「同 ref 的下一个服务」：盘上配置未物化（C′ 构建后 src/ 已删），但源码包缓存仍在
+    for rel in (".config-ref", "docker-compose.yml", "nginx/nginx.conf", "docker-compose.bluegreen.yml"):
+        f = work / rel
+        if f.exists():
+            f.unlink()
+    proc2, log2, urls2, work2 = _run(tmp_path, read_deploy_sh(), tag=OLD_TAG, fixtures=fixtures)
+    assert proc2.returncode == 0, f"第二次部署不该失败：\n{proc2.stdout}"
+    assert urls2 == [], f"同 ref 第二次仍发起下载：{urls2}"
+    assert "命中本机缓存" in proc2.stdout, f"缓存命中没有可观测读数：\n{proc2.stdout[-1200:]}"
+    assert f"CONFIG_MARKER={MARKER_OLD}" in _landed_nginx(work2), "缓存恢复后配置不是同 ref 那份"
