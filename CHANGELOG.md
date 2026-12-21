@@ -6,6 +6,12 @@
 - 存量租户由 V255 迁移：默认路线 mainline（JSONB 兼容镜像 + 关系表 `production_route_template_operations`）移除定型，并给有活跃定型加工项的租户补 `production_route_rules` 与 `production_operation_conditions`（运行面真值源）同源规则；新租户开租种子直接同终态。
 - 判据：Java `ProductionSeedProcessingItemRulePositionTest` / `ProductionSeedTemplateServiceTest` / 路线快照测试；Python `test_route_model_v2.py` 与 `test_dingxing_processing_item_migration.py`（真库跑 V255 两遍幂等）。
 
+### 订单收款方式只在确认付款时选择（新增/修改订单不再重复录入）（2026-12-21，issue #10371）
+
+- 新增订单页与修改订单弹窗移除「收款方式」字段（与确认付款入口重复）；建单 / 改单请求不再提交收款方式。
+- 收款方式保留在订单列表「收款」弹窗与订单详情「确认付款」弹窗（含银行/其他备注与历史候选）；订单详情的只读「收款方式」展示保留；确认收款仍同步写入资金流水支付方式。
+- 判据：`orders-new.test.tsx` / `EditOrderContentModal.test.tsx` / `EditOrderMetaFields.test.tsx`（字段不得出现、载荷不带两键）、`orders-new-slice-characterization.golden.json` 同步重录。
+
 ### 生产验收修复包：免选成品入库 / 财务方式 / 报工时间 / 打印流水 / 本机网络提示 / 窄屏排版（2026-12-21，issues #10364–#10369）
 
 - 成品入库（#10365）：旧码（加工单级 `/o/`）且整单只有一套×一个部位时，扫码会「免选」直接出部位级视图（不带 `set_id`）；打包报工现在按 `set_no` 反查 `setId` 再换部位码入库，不再把加工单级 token 拿去入库。H5 同时展示回执的 `finished_inbound_error`。
