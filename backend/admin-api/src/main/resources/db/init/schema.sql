@@ -3754,7 +3754,7 @@ INSERT INTO production_route_templates
 VALUES
   ('rt-v70-01', 1, '窗帘工序路线（默认）', TRUE,
    '["布帘", "纱帘", "帘头"]'::jsonb,
-   '["精裁", "三边", "熨烫", "定型", "复烫", "车被", "外帘打卷", "打包", "外帘装袋", "外帘发货"]'::jsonb,
+   '["精裁", "三边", "熨烫", "复烫", "车被", "外帘打卷", "打包", "外帘装袋", "外帘发货"]'::jsonb,
    'active'),
   -- 第 2 条基础路线（V79，issue #4529 包 F）：布料单专用，`is_default=FALSE`
   -- （每租户**恰好一条**默认 —— 部分唯一索引 uk_production_route_templates_tenant_default 保证）。
@@ -3864,7 +3864,7 @@ SELECT 'rt-v72-' || t.id, t.id, '窗帘工序路线（默认）', TRUE,
        '["布帘", "纱帘", "帘头"]'::jsonb,
        COALESCE(
            (SELECT jsonb_agg(s.step ORDER BY s.ord)
-              FROM unnest(ARRAY['精裁', '三边', '熨烫', '定型', '复烫', '车被',
+              FROM unnest(ARRAY['精裁', '三边', '熨烫', '复烫', '车被',
                                 '外帘打卷', '外帘装袋', '外帘发货']) WITH ORDINALITY AS s(step, ord)
              WHERE s.step IN (
                  SELECT CASE
@@ -3879,7 +3879,7 @@ SELECT 'rt-v72-' || t.id, t.id, '窗帘工序路线（默认）', TRUE,
                      ELSE o.name END
                    FROM production_operations o
                   WHERE o.tenant_id = t.id AND o.deleted = 0 AND o.status = 'active')),
-           '["精裁", "三边", "熨烫", "定型", "复烫", "车被", "外帘打卷", "外帘装袋", "外帘发货"]'::jsonb),
+           '["精裁", "三边", "熨烫", "复烫", "车被", "外帘打卷", "外帘装袋", "外帘发货"]'::jsonb),
        'active'
   FROM tenants t
  WHERE t.deleted = 0

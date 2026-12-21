@@ -97,10 +97,11 @@ public class ProductionSeedTemplateService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ProductionRouteTemplateLinksService productionRouteTemplateStructureService;
 
-    /** 规范主线（**10 道** = 9 道 + `打包`，issue #4529；**不含**工艺槽位）；
-     * 与 {@code routing.py::ROUTE_MAINLINE_STEPS} 逐字同源。 */
+    /** 规范主线（**9 道**：8 道 + `打包`，issue #4529；**不含**工艺槽位）；
+     * 与 {@code routing.py::ROUTE_MAINLINE_STEPS} 逐字同源。
+     * 定型（issue #10372，用户 2026-12-21 裁定）不再放主线，改由 `加工项=定型 → 做 定型` 衍生。 */
     private static final List<String> ROUTE_MAINLINE_STEPS = List.of(
-            "精裁", "三边", "熨烫", "定型", "复烫", "车被", "外帘打卷", "打包", "外帘装袋", "外帘发货");
+            "精裁", "三边", "熨烫", "复烫", "车被", "外帘打卷", "打包", "外帘装袋", "外帘发货");
 
     /** 默认路线模板名（与 V71/V72 种子逐字一致：同租户活跃路线不得重名 ⇒ 名字必须稳定）。 */
     private static final String ROUTE_TEMPLATE_NAME_DEFAULT = "窗帘工序路线（默认）";
@@ -561,7 +562,7 @@ public class ProductionSeedTemplateService {
         }
         Set<String> available = logicalNamesOf(tenantId);
         List<ProductionRouteTemplate> plan = new ArrayList<>();
-        // ① 窗帘默认路线（主线 10 道 ∩ 本租户工序库）
+        // ① 窗帘默认路线（主线 9 道 ∩ 本租户工序库）
         if (!existingNames.contains(ROUTE_TEMPLATE_NAME_DEFAULT)) {
             List<String> mainline = mainlineOf(ROUTE_MAINLINE_STEPS, available);
             plan.add(ProductionRouteTemplate.builder()
@@ -643,6 +644,10 @@ public class ProductionSeedTemplateService {
             addRule(plan, existing, available, tenantId, "processing_item", rule[0],
                     PROCESSING_ITEM_POSITION, rule[1], rule[2], null);
         }
+        // ③a 定型（issue #10372，用户 2026-12-21 裁定）：主线不含定型，改由加工项=定型 衍生。
+        //    定型在布帘/纱帘/帘头都有变体（或兼容解析）⇒ 本规则不限部位。
+        addRule(plan, existing, available, tenantId, "processing_item", "定型",
+                null, "insert", "定型", null);
         // ③b 售卖方式（issue #7523）：整卷布料单 ⇒ `出库 → 打包`（不裁剪）。只对布料形态生效
         //     （ProcessingOrderService#buildRoute 按产品形态分派）；顺序无关（insert 优先）。
         addRule(plan, existing, available, tenantId, ProcessingOrderService.TRIGGER_KIND_SALES_FORM,

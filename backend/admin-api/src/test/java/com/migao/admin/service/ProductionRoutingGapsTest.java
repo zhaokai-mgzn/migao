@@ -115,7 +115,7 @@ class ProductionRoutingGapsTest {
     private void stubTenant20Shape() {
         when(productionRouteTemplateMapper.selectList(any())).thenReturn(List.of(
                 template("rt-v72-20", "窗帘工序路线（默认）", true, List.of("布帘", "纱帘", "帘头"),
-                        List.of("精裁", "三边", "熨烫", "定型", "复烫", "车被", "外帘打卷", "打包",
+                        List.of("精裁", "三边", "熨烫", "复烫", "车被", "外帘打卷", "打包",
                                 "外帘装袋", "外帘发货")),
                 template("rt-v79-20", "布料工序路线", false, List.of("布料"), List.of("裁剪", "打包"))));
         when(productionRouteRuleMapper.selectList(any())).thenReturn(List.of(

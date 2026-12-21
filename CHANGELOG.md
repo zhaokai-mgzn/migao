@@ -1,5 +1,11 @@
 # 变更日志
 
+### 定型不再放默认路线主线，改由「加工项=定型」触发（2026-12-21，issue #10372）
+
+- 默认窗帘主线 9 道（精裁/三边/熨烫/复烫/车被/外帘打卷/打包/外帘装袋/外帘发货）；`定型` 不再默认出现在加工单，只有订单带了 `加工项=定型` 时才由适用条件 `processing_item=定型 → insert 定型` 插入。
+- 存量租户由 V255 迁移：默认路线 mainline（JSONB 兼容镜像 + 关系表 `production_route_template_operations`）移除定型，并给有活跃定型加工项的租户补 `production_route_rules` 与 `production_operation_conditions`（运行面真值源）同源规则；新租户开租种子直接同终态。
+- 判据：Java `ProductionSeedProcessingItemRulePositionTest` / `ProductionSeedTemplateServiceTest` / 路线快照测试；Python `test_route_model_v2.py` 与 `test_dingxing_processing_item_migration.py`（真库跑 V255 两遍幂等）。
+
 ### 旧码（加工单级 /o/）打包报工也能入成品库并出「打印入库标签」（2026-12-21，issue #10352）
 
 - 旧码选完套 + 部位后，打包报工按「套 × 部位」解析该件的部位码再入库（不再拿加工单级 token 去解析，之前解析不到 ⇒ 无成品入库卡、无打印入库标签按钮、无成品入库单）。

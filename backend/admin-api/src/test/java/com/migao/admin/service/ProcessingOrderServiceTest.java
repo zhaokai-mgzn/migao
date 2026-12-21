@@ -154,7 +154,6 @@ class ProcessingOrderServiceTest {
             {"韩褶-布", "车位", "折", "0.4", "false", "false"},
             {"上车布-布", "车位", "米", "0.5", "false", "false"},
             {"熨烫-布", "后道", "米", "0.35", "false", "false"},
-            {"定型-布", "后道", "米", "0.4", "false", "false"},
             {"复烫-布", "后道", "米", "0.35", "false", "false"},
             {"布帘车被", "后道", "米", "0.4", "false", "false"},
             {"外帘打卷", "后道", "套", "1.0", "false", "false"},
@@ -171,7 +170,6 @@ class ProcessingOrderServiceTest {
             {"布三边", "车位", "米", "0.4", "false", "false"},
             {"打孔-布", "车位", "孔", "0.15", "false", "false"},
             {"熨烫-布", "后道", "米", "0.35", "false", "false"},
-            {"定型-布", "后道", "米", "0.4", "false", "false"},
             {"复烫-布", "后道", "米", "0.35", "false", "false"},
             {"布帘车被", "后道", "米", "0.4", "false", "false"},
             {"外帘打卷", "后道", "套", "1.0", "false", "false"},
@@ -192,7 +190,6 @@ class ProcessingOrderServiceTest {
             {"纱三边", "车位", "米", "0.4", "false", "false"},
             {"打孔-纱", "车位", "孔", "0.15", "false", "false"},
             {"熨烫-纱", "后道", "米", "0.35", "false", "false"},
-            {"定型-纱", "后道", "米", "0.4", "false", "false"},
             {"复烫-纱", "后道", "米", "0.35", "false", "false"},
             {"车被-纱", "后道", "米", "0.4", "false", "false"},
             {"外帘打卷", "后道", "套", "1.0", "false", "false"},
@@ -2897,7 +2894,7 @@ class ProcessingOrderServiceTest {
         assertThat(results.get(0).getProcessingOrderNo()).startsWith("JG-");
         // 切库后工序来源不再是加工项名 ⇒「缺名称」只剩「少了一个派生信号」的含义，
         // 落默认路线（布帘×韩褶）而不是**静默跳过实例化**（旧行为会留下无工序、无 qr_token 的加工单）
-        verify(positionOperationMapper, times(12))
+        verify(positionOperationMapper, times(11))
                 .insert(any(ProcessingPositionOperation.class));
     }
 
@@ -2940,7 +2937,7 @@ class ProcessingOrderServiceTest {
     }
 
     @Test
-    @DisplayName("#4354 判据 C：isShaped=false ⇒ 实例**剔除** 定型-布 / 复烫-布（真值源 §10 的唯一未接线项）")
+    @DisplayName("#4354 判据 C：#10372 后定型已不在主线；isShaped=false 仍剔除 复烫-布（若带了加工项定型也会被剔除）")
     void unshapedOrderDropsShapingOperations() {
         stubLibrary();
         stubGenerate(List.of(orderItemHanzheUnshaped("米白")));
@@ -2950,13 +2947,14 @@ class ProcessingOrderServiceTest {
         assertThat(results.get(0).isSuccess()).isTrue();
         ArgumentCaptor<ProcessingPositionOperation> opCaptor =
                 ArgumentCaptor.forClass(ProcessingPositionOperation.class);
-        verify(positionOperationMapper, times(V54_BULIAN_HANZHE.length - 2)).insert(opCaptor.capture());
+        // issue #10372：定型已从默认主线移出（不再默认出现）；isShaped=false 在无加工项定型时只剩 复烫-布 被剔除
+        verify(positionOperationMapper, times(V54_BULIAN_HANZHE.length - 1)).insert(opCaptor.capture());
         List<ProcessingPositionOperation> instances = opCaptor.getAllValues();
         assertThat(instances).extracting(ProcessingPositionOperation::getOperationName)
                 .doesNotContain("定型-布", "复烫-布")
                 .contains("韩褶-布", "外帘发货");
         assertThat(instances).extracting(ProcessingPositionOperation::getSeq)
-                .as("issue #9851：删两道后也不写 seq（顺序不再有语义，实例化从不写这一列）")
+                .as("issue #9851：删工序后也不写 seq（顺序不再有语义，实例化从不写这一列）")
                 .containsOnlyNulls();
     }
 
@@ -2969,7 +2967,7 @@ class ProcessingOrderServiceTest {
         var results = realChainService().generate(List.of("order-001"), TENANT, "u1");
 
         assertThat(results.get(0).isSuccess()).isTrue();
-        verify(positionOperationMapper, times(12))
+        verify(positionOperationMapper, times(11))
                 .insert(any(ProcessingPositionOperation.class));
     }
 
@@ -3050,7 +3048,7 @@ class ProcessingOrderServiceTest {
         ArgumentCaptor<List<Map<String, Object>>> reqCaptor = ArgumentCaptor.forClass(List.class);
         verify(productionOperationQtyClient).resolve(reqCaptor.capture());
         assertThat(reqCaptor.getValue()).hasSize(1);
-        verify(positionOperationMapper, times(12))
+        verify(positionOperationMapper, times(11))
                 .insert(any(ProcessingPositionOperation.class));
     }
 
