@@ -313,19 +313,17 @@ describe('EditOrderContentModal（修改订单 · 待付款内容编辑）', () 
     expect(payload.items[0].processingInfo).not.toHaveProperty('sellingMethod')
   })
 
-  it('⑭ 收款方式：打开带出；改「其他」+ 自定义名称 ⇒ 请求体带上两键', async () => {
+  it('⑭ 收款方式不在修改订单弹窗录入；保存请求不带 paymentMethod / paymentMethodRemark（issue #10371）', async () => {
     const user = userEvent.setup()
     renderModal()
-    expect(screen.getByTestId('edit-payment-method')).toHaveValue('wechat')
+    expect(screen.queryByTestId('edit-payment-method')).toBeNull()
     expect(screen.queryByTestId('edit-payment-method-remark')).toBeNull()
-    await user.selectOptions(screen.getByTestId('edit-payment-method'), 'other')
-    await user.type(screen.getByTestId('edit-payment-method-remark'), '承兑汇票')
     await user.click(screen.getByTestId('edit-submit'))
 
     await waitFor(() => expect(mockUpdateOrderContent).toHaveBeenCalledTimes(1))
     const payload = mockUpdateOrderContent.mock.calls[0][1]
-    expect(payload.paymentMethod).toBe('other')
-    expect(payload.paymentMethodRemark).toBe('承兑汇票')
+    expect(payload).not.toHaveProperty('paymentMethod')
+    expect(payload).not.toHaveProperty('paymentMethodRemark')
   })
 
   it('⑬ 选择客户 ⇒ 带出收货信息与常用物流（仍可手动改）', async () => {

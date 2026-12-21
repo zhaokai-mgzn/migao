@@ -2251,30 +2251,17 @@ describe('NewOrderPage', () => {
       expect(options()).toContain('顺丰速运')
     })
 
-    it('判据 ④d（#10357）：收款方式五选一 + 其他可自定义，随建单提交', async () => {
+    it('判据 ④d（#10357；#10371 改判）：下单页不录入收款方式，建单请求不带 paymentMethod 键', async () => {
       await setupCurtain()
       fillSize(0, '6.6', '2.6')
-      const pm = () => screen.getByTestId('order-payment-method') as HTMLSelectElement
-      expect(Array.from(pm().options).map((o) => o.textContent)).toEqual([
-        '未指定',
-        '微信',
-        '支付宝',
-        '银行转账',
-        '现金',
-        '其他',
-      ])
+      // 收款方式只在「确认付款」时选择（新增/修改订单不再重复录入）
+      expect(screen.queryByTestId('order-payment-method')).toBeNull()
       expect(screen.queryByTestId('order-payment-method-remark')).toBeNull()
-      fireEvent.change(pm(), { target: { value: 'wechat' } })
-      expect(screen.queryByTestId('order-payment-method-remark')).toBeNull()
-      fireEvent.change(pm(), { target: { value: 'other' } })
-      fireEvent.change(screen.getByTestId('order-payment-method-remark'), {
-        target: { value: '承兑汇票' },
-      })
       await fillCustomerAndSubmit()
       await waitFor(() => expect(mockCreateOrder).toHaveBeenCalled())
       const payload = mockCreateOrder.mock.calls[0][0]
-      expect(payload.paymentMethod).toBe('other')
-      expect(payload.paymentMethodRemark).toBe('承兑汇票')
+      expect(payload).not.toHaveProperty('paymentMethod')
+      expect(payload).not.toHaveProperty('paymentMethodRemark')
     })
   })
 

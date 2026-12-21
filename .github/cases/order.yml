@@ -5131,11 +5131,11 @@ cases:
       verifies: []
 
   # ==========================================================================
-  # OR-079（issue #10357，用户需求）：订单收款方式（复用财务支付方式 + 银行/其他备注 + 历史候选）
+  # OR-079（issue #10357，用户需求；issue #10371 改判）：订单收款方式（复用财务支付方式 + 银行/其他备注 + 历史候选；只保留确认付款入口）
   # ==========================================================================
   - id: OR-079
     legacy_id: ""
-    title: "订单收款方式（issue #10357）：复用财务支付方式词表（微信/支付宝/银行转账/现金/其他）；银行/其他可备注（哪家银行/自定义）；历史值直接成为候选；下单/改单/确认收款/详情展示接线，确认收款同步写资金流水支付方式"
+    title: "订单收款方式（issue #10357；#10371 改判）：复用财务支付方式词表（微信/支付宝/银行转账/现金/其他）；银行/其他可备注（哪家银行/自定义）；历史值直接成为候选；只在确认收款/确认付款入口选择（订单列表收款弹窗 / 订单详情确认付款弹窗），详情展示收款方式；新增/修改订单不再重复录入；确认收款同步写资金流水支付方式"
     domains:
       - order
       - backend
@@ -5152,6 +5152,7 @@ cases:
       - "这里 有支付方式，但是没有在订单上确认收款选择支付方式"
       - "我觉得可以就用现有的支付方式，当选择银行/其他时允许备注选择哪家银行或者自定义就行"
       - "最好是允许自定义新增或者历史定义过，比如历史上有选择银行支付-郑州银行，那可以直接出现郑州银行这一选项"
+      - "这里订单内的我觉得可以移除掉，点击确认付款时已经有了，两地方重复了"
     expectations: []
     precondition: "[backend-contract] 纯后端 + 前端组件/页面用例：前置 = 收款方式词表（wechat/alipay/bank_transfer/cash/other）；确认收款走 OrderPaymentService（字段注入，不扩 OrderController 构造签名）；单测显式构造，不依赖共享夹具。"
     data_checks:
@@ -5159,9 +5160,9 @@ cases:
       - "判据 2·确认收款：OrderPaymentService.confirmPayment 先归一，再走 OrderLifecycleService.confirmPayment，同一事务写 orders.payment_method/payment_method_remark 与本次 income 资金流水的 payment_method；非法方式不进入已收款态。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderPaymentServiceTest.java；控制器入口接线见 backend/admin-api/src/test/java/com/migao/admin/controller/OrderControllerTest.java 的 confirmPaymentWithMethod。"
       - "判据 3·建单/改单/详情/列表透传：OrderCreateRequest/OrderContentUpdateRequest/OrderDetailResponse/OrderListResponse + OrderCreationService/OrderEntityWriteService；改单三态（未传不改、空串清空）；DTO 单侧字段登记在 OrderDtoContractTest。执行点 = OrderContentEditTest / OrderCreationServiceTest / OrderDtoContractTest。"
       - "判据 4·历史候选：GET /api/admin/orders/payment-method-options 返回去重的历史（方式+备注），历史选过「银行转账-郑州银行」⇒ 郑州银行直接作为候选；执行点 = OrderPaymentServiceTest.historyOptionsAreDedupedAndFiltered。"
-      - "判据 5·前端：PaymentMethodField 五类财务支付方式 + 银行/其他备注框 + 历史候选 datalist；下单页 / 修改订单弹窗 / 订单详情确认付款弹窗 / 列表收款弹窗接线；详情展示收款方式。执行点 = frontend/admin-web/tests/unit/components/PaymentMethodField.test.tsx、EditOrderMetaFields.test.tsx、EditOrderContentModal.test.tsx、tests/unit/pages/orders-new.test.tsx、order-detail.test.tsx、orders-confirm-modal.test.tsx、tests/unit/lib/payment-method.test.ts。"
-    skip_reason: "[backend-contract] 无 LLM 写路径（订单收款方式由后台表单 / 确认收款录入，不经生意管家 Agent 工具）；由 admin-api 单测 + 前端组件/页面单测执行"
-    merge_log: "2026-12-21 新增（issue #10357）：订单收款方式（复用财务支付方式词表 + 银行/其他备注 + 历史候选），建单/改单/确认收款/详情接线。"
+      - "判据 5·前端：PaymentMethodField 五类财务支付方式 + 银行/其他备注框 + 历史候选 datalist；只在确认付款入口接线（订单列表收款弹窗 / 订单详情确认付款弹窗）+ 详情展示收款方式；新增订单页 / 修改订单弹窗不得出现收款方式字段、建单/改单请求不带 paymentMethod / paymentMethodRemark 键。执行点 = frontend/admin-web/tests/unit/components/PaymentMethodField.test.tsx、tests/unit/pages/orders-new.test.tsx、EditOrderMetaFields.test.tsx、EditOrderContentModal.test.tsx、order-detail.test.tsx、orders-confirm-modal.test.tsx、tests/unit/lib/payment-method.test.ts。"
+    skip_reason: "[backend-contract] 无 LLM 写路径（订单收款方式由确认收款录入，不经生意管家 Agent 工具）；由 admin-api 单测 + 前端组件/页面单测执行"
+    merge_log: "2026-12-21 新增（issue #10357）：订单收款方式（复用财务支付方式词表 + 银行/其他备注 + 历史候选），建单/改单/确认收款/详情接线。 2026-12-21 改判（issue #10371）：移除新增订单页与修改订单弹窗的收款方式录入（用户「点击确认付款时已经有了，两地方重复了」）；确认付款入口与详情展示保留，后端建单/改单字段保留兼容。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/OrderPaymentMethodTest.java"
