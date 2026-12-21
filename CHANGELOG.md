@@ -1,5 +1,10 @@
 # 变更日志
 
+### 报工回执的「本套工序」总览改为报工后的最新一份（2026-12-21，issue #10340）
+
+- 报工成功后回执里的 `set_overview` 由报工前快照改为报工后重解析的最新总览；配合 #10338 的终端 H5，报工后「本套工序」行立即显示已报数量/报工人/报工时间，不再出现页头「都已报工」而列表行仍「待报工」。
+- 判据：`ProductionScanCompleteServiceTest.completeReceiptCarriesPostCompletionSetOverview`；本类 45 tests 全绿。
+
 ### 工人端报工页：报工回执带回最新「本套工序」明细 + 报工时间按 Asia/Shanghai 显示（2026-12-21，issue #10337）
 
 - 报工成功后页头「本套工序都已报工」与列表行不再矛盾：回执里的 `set_overview` 直接刷新「本套工序」行（已报数量/报工人/报工时间），不用刷新页面。
