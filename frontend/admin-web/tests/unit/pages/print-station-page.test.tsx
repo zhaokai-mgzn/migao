@@ -26,7 +26,14 @@ vi.mock('@/components/orders', async () => {
 vi.mock('@/components/production/TaskCardPrint', () => ({
   default: () => <div data-testid="labels-doc" />,
 }))
-vi.mock('@/lib/wash-label-content', () => ({ toWashLabelInputs: () => [] }))
+vi.mock('@/lib/wash-label-content', () => ({
+  toWashLabelInputs: () => [],
+  // issue #10393：专属唛配置读面未返回时的内置回落（option-catalog 会读这一份）
+  WASH_LABEL_OPTION_GROUPS: [
+    { label: '余料带回', options: ['余料带回-布', '余料带回-纱'] },
+    { label: '绑带', options: ['布绑带', '纱绑带'] },
+  ],
+}))
 
 function jsonBody(data: unknown) {
   return { ok: true, json: async () => ({ success: true, data }) }

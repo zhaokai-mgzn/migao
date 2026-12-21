@@ -16,6 +16,7 @@ import {
   washLabelCompanyName,
   washLabelRows,
   washLabelSheets,
+  type WashLabelOptionGroup,
   type WashLabelRowKey,
   type WashLabelSheet,
 } from '@/lib/wash-label-content'
@@ -192,6 +193,11 @@ interface TaskCardPrintProps {
    */
   inline?: boolean
   className?: string
+  /**
+   * 租户级专属唛类别（企业基础设置 → 特殊选项，issue #10393）。
+   * 缺省 = 内置口径（余料带回 / 绑带），与升级前行为一致。
+   */
+  washLabelOptionGroups?: readonly WashLabelOptionGroup[]
 }
 
 /** 行 ⇒ `data-testid` 的中段（与 issue #5646 起的既有 testid 逐字一致，别改名） */
@@ -262,6 +268,7 @@ export default function TaskCardPrint({
   printTarget,
   inline,
   className,
+  washLabelOptionGroups,
 }: TaskCardPrintProps) {
   // 打印只发生在客户端；SSR/首帧无 document，portal 前先等 mounted
   const [mounted, setMounted] = useState(false)
@@ -284,7 +291,7 @@ export default function TaskCardPrint({
    */
   const sheets: WashLabelSheet[] =
     list.length > 0
-      ? washLabelSheets({ positions: list, items })
+      ? washLabelSheets({ positions: list, items, optionGroups: washLabelOptionGroups })
       : // 0 个部位 ⇒ 仍出**一张**显式占位（明确「无商品/无码可打印」），而不是什么都不打
         [
           {

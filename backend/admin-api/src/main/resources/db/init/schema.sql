@@ -1716,6 +1716,8 @@ CREATE TABLE IF NOT EXISTS production_special_options (
     status VARCHAR(16) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disabled')),
     sort_order INTEGER NOT NULL DEFAULT 0,
     source VARCHAR(32),
+    order_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    wash_label_print BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     deleted INTEGER NOT NULL DEFAULT 0

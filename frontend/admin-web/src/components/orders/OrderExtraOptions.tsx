@@ -28,8 +28,8 @@
 import {
   derivedSpecialOptionValues,
   selectedSpecialOptionDisplayNames,
-  specialOptionDisplayOptions,
 } from '@/lib/order-craft-fields'
+import { useOptionCatalog, orderOptionNames } from '@/lib/option-catalog'
 
 export interface OrderExtraOptionsProps {
   /** 当前已落库的选择（族成员是派生键，如 `余料带回-纱`；缺省 = 一项没选） */
@@ -45,7 +45,14 @@ export interface OrderExtraOptionsProps {
 
 export default function OrderExtraOptions({ value, onChange, curtainType }: OrderExtraOptionsProps) {
   const selected = selectedSpecialOptionDisplayNames(value ?? [])
-  const options = specialOptionDisplayOptions()
+  // 企业基础设置 → 特殊选项：关掉「下单可选」的选项不进新单；读面未返回时回落到内置词表
+  const { groups: optionCatalog } = useOptionCatalog()
+  const enabledOptions = orderOptionNames(optionCatalog)
+  // 存量订单已选的选项即使后来被隐藏，也要留在编辑面里（否则既看不见也取消不了）
+  const options = [
+    ...enabledOptions,
+    ...selected.filter((name) => !enabledOptions.includes(name)),
+  ]
   const toggle = (option: string) => {
     const next = selected.includes(option)
       ? selected.filter((o) => o !== option)

@@ -257,24 +257,35 @@ export function washLabelSpecialOptionNames(item?: ProcessingOrderItem | null): 
  * 该选项永远不出专属唛，而**不会有任何东西变红**。`余料做绑带` / `余料做帘头` **不在册**
  * —— 它们不产生「要交还客户的那袋东西」。
  */
-export const WASH_LABEL_OPTION_GROUPS = [
+export interface WashLabelOptionGroup {
+  /** 抬头副标题 = 语义名（余料带回 / 绑带 / 用户配置的其他选项名） */
+  label: string
+  /** 命中的落库 join key（布/纱派生族可为两个；非族成员为一个） */
+  options: readonly string[]
+}
+
+export const WASH_LABEL_OPTION_GROUPS: readonly WashLabelOptionGroup[] = [
   { label: '余料带回', options: ['余料带回-布', '余料带回-纱'] },
   { label: '绑带', options: ['布绑带', '纱绑带'] },
-] as const
+]
 
-export type WashLabelOptionLabel = (typeof WASH_LABEL_OPTION_GROUPS)[number]['label']
+export type WashLabelOptionLabel = string
 
 /**
- * 该部位命中的专属唛类别（按 {@link WASH_LABEL_OPTION_GROUPS} 顺序，0~2 个）。
+ * 该部位命中的专属唛类别（按给定类别顺序，0~N 个）。
+ *
+ * `optionGroups` 缺省 = 内置口径（余料带回 / 绑带）；企业基础设置里的
+ * 「专属水洗唛」开关由调用方从租户目录读出后传入（issue #10393）。
  *
  * 同一个部位**可以同时**勾「余料带回-布」与「布绑带」（参考工单就是）⇒ 返回 2 个类别 = 2 张纸。
  */
 export function washLabelOptionGroupsOf(
   item?: ProcessingOrderItem | null,
+  optionGroups: readonly WashLabelOptionGroup[] = WASH_LABEL_OPTION_GROUPS,
 ): { label: WashLabelOptionLabel; options: string[] }[] {
   const names = washLabelSpecialOptionNames(item)
   const groups: { label: WashLabelOptionLabel; options: string[] }[] = []
-  for (const group of WASH_LABEL_OPTION_GROUPS) {
+  for (const group of optionGroups) {
     const hit = group.options.filter((option) => names.includes(option))
     if (hit.length > 0) {
       groups.push({ label: group.label, options: hit })
@@ -594,6 +605,8 @@ export interface WashLabelSheet {
 export interface WashLabelSheetsInput {
   positions?: ProductionPosition[] | null
   items?: ProcessingOrderItem[] | null
+  /** 租户级专属唛类别（企业基础设置 → 特殊选项）；缺省 = 内置口径 */
+  optionGroups?: readonly WashLabelOptionGroup[] | null
 }
 
 /**
@@ -644,7 +657,7 @@ export function washLabelSheets(input: WashLabelSheetsInput = {}): WashLabelShee
       })
     }
     // 专属唛：每套每类别 1 张，**不随开数翻倍**；纸型 = 短纸（issue #8107）
-    for (const group of washLabelOptionGroupsOf(item)) {
+    for (const group of washLabelOptionGroupsOf(item, input.optionGroups ?? undefined)) {
       bucket.optionLabels.push({
         ...base,
         optionLabel: group.label,
@@ -668,6 +681,8 @@ export interface WashLabelSource {
   customerName?: string | null
   positions?: ProductionPosition[] | null
   items?: ProcessingOrderItem[] | null
+  /** 租户级专属唛类别（企业基础设置 → 特殊选项）；缺省 = 内置口径 */
+  optionGroups?: readonly WashLabelOptionGroup[] | null
 }
 
 /**
@@ -678,7 +693,11 @@ export interface WashLabelSource {
  * - 0 个部位 ⇒ 空数组（**不造占位**：直连入口据此禁用，不是打一张空白纸）
  */
 export function toWashLabelInputs(source: WashLabelSource = {}): WashLabelInput[] {
-  return washLabelSheets({ positions: source.positions, items: source.items }).map((sheet) => ({
+  return washLabelSheets({
+    positions: source.positions,
+    items: source.items,
+    optionGroups: source.optionGroups,
+  }).map((sheet) => ({
     qrValue: sheet.qrValue,
     companyName: washLabelCompanyName(source.companyName) || undefined,
     optionLabel: sheet.optionLabel,

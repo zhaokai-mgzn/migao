@@ -1,0 +1,305 @@
+package com.migao.admin.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.migao.admin.dto.ApiResponse;
+import com.migao.admin.entity.ProductionOperationDefinition;
+import com.migao.admin.entity.ProductionOption;
+import com.migao.admin.entity.ProductionRouteRule;
+import com.migao.admin.exception.BusinessException;
+import com.migao.admin.mapper.ProductionOptionMapper;
+import com.migao.admin.mapper.ProductionRouteRuleMapper;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 特殊选项目录的配置面（V255，issue #10393）。
+ *
+ * <p>目录真值源仍是 {@code production_special_options}（V252，#10206）——本类不造第二份目录，
+ * 只把前端一直写死的「固定词表 + 余料带回/绑带专属唛」做成租户级配置：对客价、下单可选、
+ * 是否打印专属水洗唛。运行面已有两个消费者：订单页读 {@code order_enabled}、
+ * 水洗唛读 {@code wash_label_print}；对客价仍由 {@link #list} / 路线同步把
+ * {@code customer_unit_price} 写回该表。</p>
+ *
+ * <p><b>布/纱派生族按语义名成组</b>：{@code 余料带回-布} / {@code 余料带回-纱} 是一个语义选项
+ * （{@code 余料带回}），写入时整组一起改、读取时整组合并——界面不把材料再问商家一次（#8007 / #8108）。</p>
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ProductionSpecialOptionService {
+
+    /**
+     * 平台内置的 19 个 join key（与前端 {@code SPECIAL_OPTIONS} / Python 真值源逐字同源）。
+     * 只在开租和迁移时用来补齐目录行；已有行（含自定义选项）一律不动。
+     */
+    public static final List<String> BUILTIN_OPTION_NAMES = List.of(
+            "余料带回-布", "余料带回-纱", "布绑带", "纱绑带", "加logo条", "加立边", "加花边",
+            "拼1次", "拼2次", "拼3次", "加铅块", "接高", "双眼皮接高", "扣环", "抱枕", "防翘扣",
+            "一分为二", "余料做绑带", "余料做帘头");
+
+    private static final String UNIT_SET = "套";
+    private static final String SOURCE_BUILTIN = "builtin";
+    private static final Set<String> UPDATABLE_KEYS = Set.of(
+            "order_enabled", "wash_label_print", "customer_unit_price");
+
+    private final ProductionOptionMapper optionMapper;
+    private final ProductionRouteRuleMapper routeRuleMapper;
+
+    /** 默认「专属水洗唛」开关：保留 2026-10-28 / 10-29 的既有口径（余料带回、绑带）。 */
+    static boolean defaultWashLabelPrint(String name) {
+        return OptionFamilyNames.TAKE_AWAY_FABRIC.equals(name)
+                || OptionFamilyNames.TAKE_AWAY_SHEER.equals(name)
+                || OptionFamilyNames.BANDING_FABRIC.equals(name)
+                || OptionFamilyNames.BANDING_SHEER.equals(name);
+    }
+
+    /**
+     * 配置面板读面：按语义名合并布/纱派生族。
+     *
+     * <p>返回键：{@code key}（展示名）、{@code names}（该组全部 join key）、
+     * {@code customer_unit_price}（组内定价一致时有值；null = 未定价或组内多价）、
+     * {@code price_mixed}（组内存在多个不同非空价）、{@code order_enabled}、
+     * {@code wash_label_print}。</p>
+     */
+    public List<Map<String, Object>> list(Long tenantId) {
+        return groupsOf(activeRows(tenantId));
+    }
+
+    /**
+     * 按语义名部分更新（只写 body 里出现的字段）。对客价同时写回该选项的全部现存路线规则，
+     * 否则下一次 {@link ProductionRouteConditionService#sync} 会用旧规则价把目录价覆盖回去。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> update(Long tenantId, String key, Map<String, Object> body) {
+        String displayKey = key == null ? "" : key.trim();
+        if (displayKey.isEmpty()) {
+            throw BusinessException.notFound("特殊选项");
+        }
+        List<ApiResponse.ErrorDetail> details = new ArrayList<>();
+        if (body == null || body.isEmpty()) {
+            throw BusinessException.validationError("特殊选项没有可保存的字段",
+                    List.of(BusinessException.detail("body", "至少传 order_enabled / wash_label_print / customer_unit_price 之一")),
+                    "按可写字段重试");
+        }
+        for (String field : body.keySet()) {
+            if (!UPDATABLE_KEYS.contains(field)) {
+                details.add(BusinessException.detail(field,
+                        "特殊选项不接收字段「" + field + "」（可写：order_enabled / wash_label_print / customer_unit_price）"));
+            }
+        }
+        boolean hasOrderEnabled = body.containsKey("order_enabled");
+        boolean hasWashLabelPrint = body.containsKey("wash_label_print");
+        boolean hasPrice = body.containsKey("customer_unit_price");
+        Boolean orderEnabled = null;
+        Boolean washLabelPrint = null;
+        BigDecimal price = null;
+        if (hasOrderEnabled) {
+            orderEnabled = optionalBoolean(body.get("order_enabled"), "order_enabled", details);
+            hasOrderEnabled = orderEnabled != null;
+        }
+        if (hasWashLabelPrint) {
+            washLabelPrint = optionalBoolean(body.get("wash_label_print"), "wash_label_print", details);
+            hasWashLabelPrint = washLabelPrint != null;
+        }
+        if (hasPrice) {
+            price = optionalPrice(body.get("customer_unit_price"), details);
+        }
+        if (!details.isEmpty()) {
+            throw BusinessException.validationError("特殊选项校验未通过", details,
+                    "按上面每一条改：开关传布尔值、单价传 ≥ 0 且最多两位小数（空 = 未定价）");
+        }
+
+        List<ProductionOption> rows = activeRows(tenantId).stream()
+                .filter(row -> displayKey.equals(OptionFamilyNames.displayName(row.getName())))
+                .toList();
+        if (rows.isEmpty()) {
+            throw BusinessException.notFound("特殊选项");
+        }
+        OffsetDateTime now = OffsetDateTime.now();
+        List<String> names = new ArrayList<>();
+        for (ProductionOption row : rows) {
+            LambdaUpdateWrapper<ProductionOption> wrapper = new LambdaUpdateWrapper<ProductionOption>()
+                    .eq(ProductionOption::getId, row.getId())
+                    .eq(ProductionOption::getTenantId, tenantId)
+                    .set(ProductionOption::getUpdatedAt, now);
+            if (hasOrderEnabled) {
+                wrapper.set(ProductionOption::getOrderEnabled, orderEnabled);
+                row.setOrderEnabled(orderEnabled);
+            }
+            if (hasWashLabelPrint) {
+                wrapper.set(ProductionOption::getWashLabelPrint, washLabelPrint);
+                row.setWashLabelPrint(washLabelPrint);
+            }
+            if (hasPrice) {
+                wrapper.set(ProductionOption::getCustomerUnitPrice, price);
+                row.setCustomerUnitPrice(price);
+            }
+            optionMapper.update(null, wrapper);
+            names.add(row.getName());
+        }
+        if (hasPrice && !names.isEmpty()) {
+            // 规则价是旧写面的镜像来源：同步一起改，避免下一次 route-rules 写面 sync 把目录价冲掉。
+            routeRuleMapper.update(null, new LambdaUpdateWrapper<ProductionRouteRule>()
+                    .eq(ProductionRouteRule::getTenantId, tenantId)
+                    .eq(ProductionRouteRule::getDeleted, 0)
+                    .eq(ProductionRouteRule::getTriggerKind, "option")
+                    .in(ProductionRouteRule::getTriggerValue, names)
+                    .set(ProductionRouteRule::getCustomerUnitPrice, price)
+                    .set(ProductionRouteRule::getUpdatedAt, now));
+        }
+        log.info("更新特殊选项配置: tenantId={}, key={}, names={}, orderEnabled={}, washLabelPrint={}, price={}",
+                tenantId, displayKey, names, orderEnabled, washLabelPrint, price);
+        return groupView(displayKey, rows);
+    }
+
+    /**
+     * 开租补齐内置目录（幂等）。新租户由 {@code RegistrationService} 调用；历史租户由 V255 迁移补齐。
+     * 不覆盖已存在行的开关/单价（那是商家配置）。
+     */
+    public int ensureBuiltinCatalog(Long tenantId) {
+        if (tenantId == null) {
+            return 0;
+        }
+        OffsetDateTime now = OffsetDateTime.now();
+        List<ProductionOption> existing = optionMapper.selectList(
+                new LambdaQueryWrapper<ProductionOption>().eq(ProductionOption::getTenantId, tenantId));
+        Map<String, ProductionOption> byName = new LinkedHashMap<>();
+        if (existing != null) {
+            for (ProductionOption option : existing) {
+                if (option.getName() != null) {
+                    byName.putIfAbsent(option.getName(), option);
+                }
+            }
+        }
+        Set<String> inserted = new LinkedHashSet<>();
+        for (String name : BUILTIN_OPTION_NAMES) {
+            ProductionOption current = byName.get(name);
+            if (current != null) {
+                if (Integer.valueOf(1).equals(current.getDeleted())) {
+                    optionMapper.update(null, new LambdaUpdateWrapper<ProductionOption>()
+                            .eq(ProductionOption::getId, current.getId())
+                            .eq(ProductionOption::getTenantId, tenantId)
+                            .set(ProductionOption::getDeleted, 0)
+                            .set(ProductionOption::getStatus, ProductionOperationDefinition.STATUS_ACTIVE)
+                            .set(ProductionOption::getUpdatedAt, now));
+                }
+                continue;
+            }
+            String id = ProductionRouteConditionService.specialOptionId(tenantId, name);
+            try {
+                optionMapper.insert(ProductionOption.builder()
+                        .id(id).tenantId(tenantId).name(name).unit(UNIT_SET)
+                        .customerUnitPrice(null).status(ProductionOperationDefinition.STATUS_ACTIVE)
+                        .sortOrder(0).source(SOURCE_BUILTIN)
+                        .createdAt(now).updatedAt(now).deleted(0)
+                        .orderEnabled(true).washLabelPrint(defaultWashLabelPrint(name))
+                        .build());
+                inserted.add(name);
+            } catch (DuplicateKeyException e) {
+                log.info("特殊选项已由并发补齐，跳过: tenantId={}, name={}", tenantId, name);
+            }
+        }
+        log.info("开租补齐特殊选项目录: tenantId={}, inserted={}", tenantId, inserted.size());
+        return inserted.size();
+    }
+
+    private List<ProductionOption> activeRows(Long tenantId) {
+        List<ProductionOption> rows = optionMapper.selectList(
+                new LambdaQueryWrapper<ProductionOption>()
+                        .eq(ProductionOption::getTenantId, tenantId)
+                        .eq(ProductionOption::getDeleted, 0)
+                        .orderByAsc(ProductionOption::getSortOrder)
+                        .orderByAsc(ProductionOption::getName));
+        return rows == null ? List.of() : rows;
+    }
+
+    private List<Map<String, Object>> groupsOf(List<ProductionOption> rows) {
+        Map<String, List<ProductionOption>> groups = new LinkedHashMap<>();
+        for (ProductionOption row : rows) {
+            String key = OptionFamilyNames.displayName(row.getName());
+            if (key == null || key.isBlank()) {
+                continue;
+            }
+            groups.computeIfAbsent(key, k -> new ArrayList<>()).add(row);
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map.Entry<String, List<ProductionOption>> entry : groups.entrySet()) {
+            out.add(groupView(entry.getKey(), entry.getValue()));
+        }
+        return out;
+    }
+
+    private Map<String, Object> groupView(String key, List<ProductionOption> rows) {
+        List<String> names = new ArrayList<>();
+        BigDecimal price = null;
+        boolean priceMixed = false;
+        boolean orderEnabled = false;
+        boolean washLabelPrint = false;
+        for (ProductionOption row : rows) {
+            if (row.getName() != null && !names.contains(row.getName())) {
+                names.add(row.getName());
+            }
+            if (row.getCustomerUnitPrice() != null) {
+                if (price == null) {
+                    price = row.getCustomerUnitPrice();
+                } else if (price.compareTo(row.getCustomerUnitPrice()) != 0) {
+                    priceMixed = true;
+                }
+            }
+            orderEnabled = orderEnabled || Boolean.TRUE.equals(row.getOrderEnabled());
+            washLabelPrint = washLabelPrint || Boolean.TRUE.equals(row.getWashLabelPrint());
+        }
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("key", key);
+        view.put("names", names);
+        view.put("customer_unit_price", priceMixed ? null : price);
+        view.put("price_mixed", priceMixed);
+        view.put("order_enabled", orderEnabled);
+        view.put("wash_label_print", washLabelPrint);
+        return view;
+    }
+
+    private Boolean optionalBoolean(Object raw, String field, List<ApiResponse.ErrorDetail> details) {
+        if (raw instanceof Boolean value) {
+            return value;
+        }
+        details.add(BusinessException.detail(field,
+                "「" + field + "」必须是布尔值（true / false）"));
+        return null;
+    }
+
+    private BigDecimal optionalPrice(Object raw, List<ApiResponse.ErrorDetail> details) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof String text && text.isBlank()) {
+            return null;
+        }
+        try {
+            BigDecimal price = new BigDecimal(String.valueOf(raw).trim());
+            if (price.signum() < 0 || price.stripTrailingZeros().scale() > 2) {
+                details.add(BusinessException.detail("customer_unit_price",
+                        "对客单价必须是 ≥ 0 且最多两位小数的数字（元/套）；空 = 未定价（≠ 0 元）"));
+                return null;
+            }
+            return price;
+        } catch (NumberFormatException e) {
+            details.add(BusinessException.detail("customer_unit_price",
+                    "对客单价必须是数字（元/套）；空 = 未定价（≠ 0 元）"));
+            return null;
+        }
+    }
+}

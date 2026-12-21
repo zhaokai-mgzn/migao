@@ -30,6 +30,8 @@ const EXPECTED_KEYS = [
   'calc',
   'processing-items',
   'fee-combinations',
+  // issue #10393：特殊选项（对客价 / 下单可选 / 专属水洗唛）
+  'special-options',
   'operation-prices',
   'craft-route',
   'cutting-height',

@@ -34,6 +34,13 @@
 - 修改带初始化态加工单的订单并保存时，原加工单自动作废并回补其派工批次库存（原为生产中的订单回退到已确认），需按新内容重新生成/派单；已确认及之后订单修改明细时，商品库存/销量按旧明细回补后按新明细重新扣减；金额仍由服务端重算。
 - 判据：`OrderContentEditTest`（状态闸门 / 自动作废加工单 / 库存回补重扣）；前端 `orders-new-edit.test.tsx` / `order-edit-page.test.tsx` / `order-detail.test.tsx` / `order-edit-prefill.test.ts`。
 
+### 企业基础设置新增「特殊选项」管理：对客价 / 下单可选 / 专属水洗唛开关（2026-12-22，issue #10393）
+
+- 企业基础设置新增「特殊选项」域：按语义名列出本企业特殊选项（余料带回、绑带合并布/纱派生键），可修改对客单价（空 = 未定价）、切换是否下单可选、切换是否打印专属水洗唛；改动即时保存。新增选项与适用工序仍走「工序单价」。
+- 下单页只显示「下单可选」的选项（存量订单已选但后来被隐藏的选项仍显示可取消）；水洗唛专属唛改用租户配置，默认仍是余料带回 / 绑带，订单详情、打印站与直连打印同一份配置；未读到配置时回落既有内置口径。
+- 后端 V255 扩列并给所有租户补齐内置 19 个 join key 目录，新租户开租同步补齐；新增 `GET /api/admin/production/special-options`（`production:view`）与 `PUT /api/admin/production/special-options/{key}`（`processing:manage`）。
+- 判据：`ProductionSpecialOptionServiceTest` / `ProductionSpecialOptionControllerTest` / `test_operation_condition_source_guard.py`；前端 `OptionCatalogPanel.catalog.test.tsx` / `OrderExtraOptions.catalog.test.tsx` / `wash-label-content.test.ts` / `TaskCardPrint.test.tsx` / `config-center-domains.test.ts` / `domain-write-surface.test.tsx` / `settings.test.tsx`。
+
 ### 后台加工单 / 订单显示裁剪批次变更提示（2026-12-22，issue #10385）
 
 - 工人扫码确认的实际裁剪批次与派工指定批次不一致时，加工单生产明细页页头与订单详情「作业单」块显示提示：「裁剪批次已变更：分配批次 X → 实际裁剪批次 Y」（含工序与报工人）；两批一致不显示。

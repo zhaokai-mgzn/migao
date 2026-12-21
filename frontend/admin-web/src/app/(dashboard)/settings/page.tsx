@@ -72,6 +72,7 @@ import { settingsApi, uploadApi, briefingApi, productionApi } from '@/lib/api'
 import { CalcCaliberPanel } from '@/components/settings/CalcCaliberPanel'
 import DocHeadersPanel from '@/components/settings/DocHeadersPanel'
 import { RemnantItemSizesPanel } from '@/components/settings/RemnantItemSizesPanel'
+import OptionCatalogPanel from '@/components/settings/OptionCatalogPanel'
 // 物流取号域面板（issue #8698 P0）：承运商注册表 + 租户级配置
 import LogisticsDomainPanel from '@/components/settings/LogisticsDomainPanel'
 import { ConfigReadinessBar } from '@/components/settings/ConfigReadinessBar'
@@ -498,6 +499,7 @@ export default function SettingsPage() {
             )}
             {activeDomain.key === 'processing-items' && <ProcessingItemsPanel embedded />}
             {activeDomain.key === 'fee-combinations' && <FeeCombinationsPanel embedded />}
+            {activeDomain.key === 'special-options' && <OptionCatalogPanel />}
             {activeDomain.key === 'operation-prices' && <OperationPricePanel embedded />}
             {activeDomain.key === 'craft-route' && <RoutingsPanel embedded />}
             {activeDomain.key === 'cutting-height' && <CuttingHeightPanel embedded />}

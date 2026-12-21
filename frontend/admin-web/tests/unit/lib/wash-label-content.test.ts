@@ -852,4 +852,28 @@ describe('专属唛瘦身 —— 只印 5 行 + 二维码，纸型 50×80（issu
     expect(sheets[2].position).toBe(POSITION)
     expect(sheets[2].item?.itemId).toBe('item-1')
   })
+
+  it('🔴 issue #10393：专属唛类别由租户配置决定（全关 / 自定义选项都能生效）', () => {
+    const optionItem = { ...ITEM, specialOptions: ['余料带回-布', '布绑带'] } as unknown as ProcessingOrderItem
+    // 全部关掉 ⇒ 只剩常规唛（双开 2 张），不打印专属唛
+    const off = washLabelSheets({ positions: [POSITION], items: [optionItem], optionGroups: [] })
+    expect(off).toHaveLength(2)
+    expect(off.every((sheet) => sheet.optionLabel === null)).toBe(true)
+    expect(off.map((sheet) => sheet.variant)).toEqual(['regular', 'regular'])
+
+    // 自定义选项打开专属唛：每套 1 张，抬头副标题 = 配置的语义名
+    const item = { ...ITEM, specialOptions: ['加花边'] } as unknown as ProcessingOrderItem
+    const groups = [{ label: '加花边', options: ['加花边'] }]
+    expect(washLabelOptionGroupsOf(item, groups)).toEqual([
+      { label: '加花边', options: ['加花边'] },
+    ])
+    expect(washLabelOptionGroupsOf(item, [])).toEqual([])
+    const on = washLabelSheets({ positions: [POSITION], items: [item], optionGroups: groups })
+    expect(on.map((sheet) => sheet.optionLabel)).toEqual([null, null, '加花边'])
+    expect(on[2].subtitle).toBe('加花边')
+    expect(on[2].media).toBe(WASH_LABEL_OPTION_MEDIA)
+    // 直连通道同源读取同一份配置
+    const labels = toWashLabelInputs({ positions: [POSITION], items: [item], optionGroups: groups })
+    expect(labels.map((label) => label.optionLabel)).toEqual([null, null, '加花边'])
+  })
 })
