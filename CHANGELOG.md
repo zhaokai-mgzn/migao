@@ -1,5 +1,11 @@
 # 变更日志
 
+### 存量工序单位 折/孔/卷 统一显示为「幅」并按幅计件（2026-12-21，issue #10351）
+
+- 工序设置、生产进度、工人端等读面把存量 `折 / 孔 / 卷` 统一归一为 `幅`；新生成工序实例的单位快照也写 `幅`。
+- 算料层同步归一：`折 / 孔 / 卷` 的应做数量按幅口径取 `set_count`（缺键 / 非正数兜底 1），不再读 `pleat_count` / `holes` / `roll_count`；`米` 仍取用料量，历史已生成报工的金额不回算。
+- 判据：`test_operation_qty.py` / `test_routing.py`（折/孔/卷归一为幅）、`ProductionOperationQueryServiceTest` 与 `ProcessingOrderServiceTest`（读面单位=幅）、`ProductionOperationCommandServiceTest`（写入归一）。
+
 ### 打包完成即该套完工；移除整单打包入库（2026-12-21，issue #10348）
 
 - 成品入库只来自打包工序报工（当前扫到的这一件）；移除整单打包入库：订单打包、工人发货、商家发货都不再把整单成品一次性入库。

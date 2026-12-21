@@ -1433,7 +1433,7 @@ class ProductionControllerTest {
                 // `name` 已是**读时归一后的逻辑名**（库行 `韩褶-布` ⇒ `韩褶`）；库口径原名走 `library_name`。
                 .andExpect(jsonPath("$.data.name").value("韩褶"))
                 .andExpect(jsonPath("$.data.library_name").value("韩褶-布"))
-                .andExpect(jsonPath("$.data.unit").value("折"))
+                .andExpect(jsonPath("$.data.unit").value("幅"))
                 .andExpect(jsonPath("$.data.unit_price").value(0.55));
 
         ArgumentCaptor<ProductionOperation> captor = ArgumentCaptor.forClass(ProductionOperation.class);

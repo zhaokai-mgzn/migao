@@ -71,8 +71,8 @@ def test_instance_operations_qty_from_calc():
     """应做数量=算料引擎输出：韩褶-布按褶数 48、米工序按用料 12.3、套工序=1"""
     insts = instance_operations(POSITION, CALC)
     by_op = {i["operation"]: i for i in insts}
-    assert by_op["韩褶-布"]["qty"] == 48
-    assert by_op["韩褶-布"]["unit"] == "折"
+    assert by_op["韩褶-布"]["qty"] == 1  # 存量折 -> 幅：按套计
+    assert by_op["韩褶-布"]["unit"] == "幅"
     assert by_op["精裁-布"]["qty"] == 12.3
     assert by_op["外帘装袋"]["qty"] == 1
     assert by_op["精裁-布"]["is_start_marker"] is True
@@ -197,12 +197,13 @@ def test_fu_unit_counts_by_set_not_panels():
     assert by_op["拼2次-布"]["qty"] == 1
 
 
-def test_qty_for_hole_fallback_uses_meter_key():
-    """孔类：引擎无 holes ⇒ 按米数 × HOLE_PER_METER 估算；米数也缺才兜底 1"""
+def test_legacy_hole_unit_now_counts_by_set():
+    """存量「孔」归一为「幅」（issue #10351）：按套计，不再按孔数/米数估算。"""
     from app.production.routing import _qty_for
 
-    assert _qty_for("打孔-布", {"fabric_meters": 12.3}) == 12.3 * HOLE_PER_METER
-    assert _qty_for("打孔-布", {"holes": 72}) == 72
+    assert _qty_for("打孔-布", {"fabric_meters": 12.3}) == 1.0
+    assert _qty_for("打孔-布", {"holes": 72}) == 1.0
+    assert _qty_for("打孔-布", {"set_count": 2}) == 2.0
     assert _qty_for("打孔-布", {}) == 1.0
 
 
@@ -213,9 +214,9 @@ def test_qty_keys_are_declared():
     from app.production import routing
 
     body = inspect.getsource(routing._qty_for)
-    assert "METER_KEYS" in body and "HOLE_KEYS" in body
-    assert "FOLD_KEYS" in body and "SET_KEYS" in body
-    assert "PANEL_KEYS" not in body, "幅按套计（issue #10347）⇒ _qty_for 不得再读 panels"
+    assert "METER_KEYS" in body and "SET_KEYS" in body
+    for legacy in ("FOLD_KEYS", "HOLE_KEYS", "PANEL_KEYS", "ROLL_KEYS"):
+        assert legacy not in body, f"存量单位归一为幅（#10351）⇒ _qty_for 不得再读 {legacy}"
     # 引擎侧已知待补键（引擎暂未产出，属**显式登记**的缺口，不是静默兜底）
     for keys in (HOLE_KEYS, PANEL_KEYS, SET_KEYS):
         assert isinstance(keys, tuple) and keys, "待补键清单不得为空"

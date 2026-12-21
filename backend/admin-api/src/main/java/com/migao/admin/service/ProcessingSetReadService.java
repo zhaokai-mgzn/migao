@@ -625,7 +625,7 @@ public class ProcessingSetReadService {
         view.put("position", ProductionOperationQueryService.displayPosition(
                 op.getOperationName(), op.getPositionKind()));
         view.put("qty", nz(op.getQty()));
-        view.put("unit", op.getUnit());
+        view.put("unit", ProductionOperationQueryService.displayUnit(op.getUnit()));
         view.put("unit_price", op.getUnitPrice());
         view.put("status", op.getStatus());
         view.put("done_qty", nz(op.getDoneQty()));

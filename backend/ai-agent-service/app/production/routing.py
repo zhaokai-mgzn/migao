@@ -305,6 +305,17 @@ KNOWN_QTY_UNITS = ("米", "折", "孔", "幅", "套", "卷")
 # 并给 `_qty_keys_for_unit` 补候选键即可，登记表是唯一改动点）。
 FIXED_ONE_UNITS = ("个", "件")
 
+# 存量旧单位归一（issue #10351）：折 / 孔 / 卷 的业务口径统一为「幅」（按套计）。
+LEGACY_UNIT_ALIASES = {"折": "幅", "孔": "幅", "卷": "幅"}
+
+
+def normalize_unit(unit: Optional[str]) -> Optional[str]:
+    """旧单位归一：折/孔/卷 -> 幅；空值 / 其他值原样返回（不猜）。"""
+    if unit is None:
+        return None
+    text = unit.strip()
+    return LEGACY_UNIT_ALIASES.get(text, text)
+
 
 def _qty_keys_for_unit(unit: Optional[str]) -> tuple:
     """该单位应做数量会读的候选键（**有序**）——与 `_qty_for` 的分支逐条对应。
@@ -315,17 +326,10 @@ def _qty_keys_for_unit(unit: Optional[str]) -> tuple:
     漂移护栏：`tests/test_production/test_operation_qty.py::TestSourceKeysDriftGate`
     逐单位喂键反查 `_qty_for` 是否真读该键（改 `_qty_for` 的读键而不改这里 ⇒ 红）。
     """
-    if unit == "折":
-        return FOLD_KEYS
-    if unit == "孔":
-        return HOLE_KEYS + METER_KEYS   # holes 直采；无 holes 时按米数估算
-    if unit == "幅":
-        # issue #10347：幅按套计（1 套成品帘 = 默认 1），与「套」同口径；不再读 panels
+    unit = normalize_unit(unit)
+    if unit in ("幅", "套"):
+        # issue #10347 / #10351：幅（含存量折/孔/卷）与套都按套计（1 套成品帘 = 默认 1）
         return SET_KEYS
-    if unit == "套":
-        return SET_KEYS
-    if unit == "卷":
-        return ROLL_KEYS
     if unit == "米":
         return METER_KEYS
     # 引擎不产出该量的单位（`FIXED_ONE_UNITS` 的「个 / 件」类）与未登记单位：
@@ -359,8 +363,8 @@ def _qty_unit(operation: str, unit: Optional[str] = None) -> Optional[str]:
     """
     meta = OPERATION_CATALOG.get(operation)
     if meta is None:
-        return unit
-    return meta.get("unit") if unit is None else unit
+        return normalize_unit(unit)
+    return normalize_unit(meta.get("unit") if unit is None else unit)
 
 
 def _qty_for(operation: str, calc_info: Dict[str, Any], unit: Optional[str] = None) -> float:
@@ -376,22 +380,10 @@ def _qty_for(operation: str, calc_info: Dict[str, Any], unit: Optional[str] = No
     ⚠️ **单位维只有两个出口**（issue #4228 ①）：`KNOWN_QTY_UNITS`（引擎有口径 ⇒ 读对应键）
     与 `FIXED_ONE_UNITS` / 未登记单位（引擎不产出 ⇒ **兜底 1**）。**没有「按米折算」这条兜底路**。
     """
-    effective = unit if unit is not None else OPERATION_CATALOG.get(operation, {}).get("unit", "米")
-    if effective == "折":
-        return float(_pick(calc_info, FOLD_KEYS, 1))
-    if effective == "孔":
-        holes = _pick(calc_info, HOLE_KEYS, None)
-        if holes is not None:
-            return float(holes)
-        meters = _pick(calc_info, METER_KEYS, 0)
-        # 引擎真产出没有 holes（见 HOLE_KEYS 注释）：按每米 6 孔估算；米数也读不到才兜底 1
-        return float(meters) * HOLE_PER_METER if meters else 1.0
-    if effective == "幅" or effective == "套":
-        # issue #10347：非米的「幅」与「套」都按套计（1 套成品帘 = 默认 1），不读 panels
+    effective = normalize_unit(unit if unit is not None else OPERATION_CATALOG.get(operation, {}).get("unit", "米"))
+    if effective in ("幅", "套"):
+        # issue #10347 / #10351：幅（含存量折/孔/卷）与套都按套计（1 套成品帘 = 默认 1）
         return float(_pick(calc_info, SET_KEYS, 1))
-    if effective == "卷":
-        # 整卷出库：应做数量 = 订单行卷数（issue #7523）；缺键兜底 1（一次出库作业）
-        return float(_pick(calc_info, ROLL_KEYS, 1))
     if effective == "米":
         return float(_pick(calc_info, METER_KEYS, 1))
     # 引擎不产出该量的单位（FIXED_ONE_UNITS 的「个 / 件」类）**与未登记单位**：兜底 1 ——
@@ -441,13 +433,9 @@ def qty_and_source(operation: str, calc_info: Dict[str, Any], unit: Optional[str
         if _pick(calc_info, (key,), None) is None:
             continue
         qty = _qty_for(operation, calc_info, effective)
-        if effective == "孔":
-            # 分支① holes 直采；分支② 无 holes 有米数 ⇒ 每米 HOLE_PER_METER 孔的行业估算
-            # （分支②的值 ≠ 真兜底 1.0 ⇒ 必须可与分支③区分，否则「有依据的估算」被说成占位值）
-            return (qty, key) if key in HOLE_KEYS else (qty, f"{key}{HOLE_ESTIMATE_SUFFIX}")
         if key in DIRECT_QTY_KEYS:
             return qty, key
-        # panels / set_count：引擎**待补键**（PANEL_KEYS/SET_KEYS 注释）⇒ 不是算料输出
+        # set_count：引擎**待补键**（SET_KEYS 注释）⇒ 不是算料输出
         return qty, "fallback"
     return 1.0, "fallback"
 
@@ -537,7 +525,7 @@ def instance_operations(
             "seq": seq,
             "operation": operation,
             "group": meta["group"],
-            "unit": meta["unit"],
+            "unit": normalize_unit(meta["unit"]),
             "qty": _qty_for(operation, calc_info),
             "unit_price": meta["unit_price"],
             "is_start_marker": operation in START_MARKER_OPS,

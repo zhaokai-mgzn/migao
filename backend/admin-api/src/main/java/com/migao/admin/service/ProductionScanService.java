@@ -943,7 +943,7 @@ public class ProductionScanService {
         view.put("position", ProductionOperationQueryService.displayPosition(
                 op.getOperationName(), op.getPositionKind()));
         view.put("group_name", op.getGroupName());
-        view.put("unit", op.getUnit());
+        view.put("unit", ProductionOperationQueryService.displayUnit(op.getUnit()));
         view.put("qty", nz(op.getQty()));
         view.put("qty_source", op.getQtySource());
         view.put("unit_price", op.getUnitPrice());
@@ -984,7 +984,7 @@ public class ProductionScanService {
         view.put("position", ProductionOperationQueryService.displayPosition(
                 op.getOperationName(), op.getPositionKind()));
         view.put("qty", nz(op.getQty()));
-        view.put("unit", op.getUnit());
+        view.put("unit", ProductionOperationQueryService.displayUnit(op.getUnit()));
         return view;
     }
 

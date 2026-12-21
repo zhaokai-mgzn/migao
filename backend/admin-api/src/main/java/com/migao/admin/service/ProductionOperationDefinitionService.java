@@ -341,7 +341,7 @@ public class ProductionOperationDefinitionService {
                     .tenantId(tenantId)
                     .name(entry.getKey())
                     .groupName(rep.getGroupName() == null ? "其他" : rep.getGroupName())
-                    .unit(rep.getUnit() == null ? "米" : rep.getUnit())
+                    .unit(rep.getUnit() == null ? "米" : ProductionOperationQueryService.displayUnit(rep.getUnit()))
                     .scope(rep.getScope() == null ? DEFAULT_SCOPE : rep.getScope())
                     .unitPrice(prices.get(entry.getKey()))
                     .isStartMarker(Boolean.TRUE.equals(rep.getIsStartMarker()))
@@ -413,14 +413,14 @@ public class ProductionOperationDefinitionService {
         view.put("group", def.getGroupName());
         view.put("position", null);
         view.put("scope", def.getScope());
-        view.put("unit", def.getUnit());
+        view.put("unit", ProductionOperationQueryService.displayUnit(def.getUnit()));
         // 未定价必须是 null（不是 0）；旧读面这里做过 nz(...)，新模型不再折 0。
         view.put("unit_price", def.getUnitPrice());
         view.put("is_must_finish", false);
         view.put("is_start_marker", Boolean.TRUE.equals(def.getIsStartMarker()));
         view.put("source", def.getSource());
         view.put("status", def.getStatus());
-        view.put("qty_rule_missing", ProductionOperationQueryService.qtyRuleMissing(def.getName(), def.getUnit()));
+        view.put("qty_rule_missing", ProductionOperationQueryService.qtyRuleMissing(def.getName(), ProductionOperationQueryService.displayUnit(def.getUnit())));
         return view;
     }
 
@@ -432,7 +432,7 @@ public class ProductionOperationDefinitionService {
         view.put("unit_price", def.getUnitPrice());
         view.put("applicable", true);
         view.put("variant_operation_id", def.getId());
-        view.put("unit", def.getUnit());
+        view.put("unit", ProductionOperationQueryService.displayUnit(def.getUnit()));
         view.put("group", def.getGroupName());
         view.put("scope", def.getScope());
         view.put("is_must_finish", false);
@@ -508,7 +508,7 @@ public class ProductionOperationDefinitionService {
                 .tenantId(def.getTenantId())
                 .name(def.getName())
                 .groupName(legacy.getGroupName() == null ? "其他" : legacy.getGroupName())
-                .unit(legacy.getUnit() == null ? "米" : legacy.getUnit())
+                .unit(legacy.getUnit() == null ? "米" : ProductionOperationQueryService.displayUnit(legacy.getUnit()))
                 .scope(legacy.getScope() == null ? DEFAULT_SCOPE : legacy.getScope())
                 .unitPrice(takePrice && legacy.getUnitPrice() != null ? legacy.getUnitPrice() : def.getUnitPrice())
                 .isStartMarker(Boolean.TRUE.equals(legacy.getIsStartMarker()))
