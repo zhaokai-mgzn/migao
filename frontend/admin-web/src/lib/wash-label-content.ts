@@ -57,9 +57,9 @@ export type WashLabelRowKey =
   | 'docNo'
   | 'customer'
   | 'setNo'
-  /** 商品货号（`products.sku_code`，如 `2659`；issue #10437 起与「颜色」分成两行） */
+  /** 商品货号（`products.sku_code`，如 `2659`；issue #10437 起仅专属唛的「货号」行使用） */
   | 'productCode'
-  /** 颜色（`colorName`；issue #10437 起文案由「货号」改回「颜色」，货号单独成行） */
+  /** 颜色（`colorName`；常规唛文案仍为「货号」，专属唛为「颜色」） */
   | 'color'
   | 'positionKind'
   /** 安装小区（订单级，随加工单快照逐行固化；只印，不参与算料/计价/派工） */
@@ -103,11 +103,9 @@ export const WASH_LABEL_ROW_KEYS: readonly WashLabelRowKey[] = [
   'installCommunity',
   'installRoom',
   'setNo',
-  // 货号 / 颜色（issue #10437）：用户 2026-12-22 要求专属唛补「货号，颜色，门幅」且
-  // 行序与成品帘水洗唛一致 ⇒ 成品帘与专属唛都把「货号」与「颜色」拆成两行：
-  // 货号 = 商品货号（`products.sku_code`），颜色 = `colorName`。
-  // 两者仍在「帘种」上面（保留 2026-10-26「帘种放到货号下面」的位次）。
-  'productCode',
+  // 常规唛的「货号」行**保持原样**（2026-12-22 用户裁定：成品帘水洗唛已是最优解，不要动）：
+  // 行键仍是 `color`、文案「货号」、值仍是 `colorName`（issue #7872 口径）。
+  // 商品货号行只属于专属唛（issue #10437），不进常规行集合。
   'color',
   'positionKind',
   'doorWidth',
@@ -133,7 +131,9 @@ export const WASH_LABEL_ROW_KEYS: readonly WashLabelRowKey[] = [
  * **客户 / 安装小区 / 安装位置 / 套序 / 货号 / 颜色 / 门幅 / 宽高 / 工艺 / 特殊选项** + 底部二维码；
  * 抬头保留（它是「这张纸属于哪个特殊选项」的标记）。
  *
- * 🔴 取值仍走同一条 `push()` 链（不另写推导）；退场行 = 单号 / 帘种 / 用料 / 褶法 / 备注 / 布料批次。
+ * 🔴 常规唛的 `WASH_LABEL_ROW_KEYS` **一字不改**（15 行；货号行仍印 `colorName`，2026-12-22 用户裁定），
+ * 专属唛只是它的子集 + 自己的「货号（商品货号）」与「颜色」两行；取值仍走同一条 `push()` 链。
+ * 退场行 = 单号 / 帘种 / 用料 / 褶法 / 备注 / 布料批次。
  */
 export const WASH_LABEL_OPTION_ROW_KEYS: readonly WashLabelRowKey[] = [
   'customer',
@@ -500,16 +500,16 @@ export function washLabelRows(input: WashLabelRowsInput): WashLabelRow[] {
   push('positionKind', position.position_kind || (input.item?.curtainType ?? ''), '帘种')
 
   // 🔴 商品名称（件名）**已退场**（issue #7776，用户 2026-10-25 逐字「移除商品名称展示」）。
-  // 🔴 货号 / 颜色（issue #10437，2026-12-22 用户逐字「货号，颜色，门幅」）：
-  //    `货号` = 商品货号 `productCode`（`products.sku_code`，如 `2659`；不是 SKU 组合码
-  //    `item.sku` = `2659-01-28`，issue #7636 口径不变），缺值 ⇒ 该行不渲染（不拿 sku 顶替）；
-  //    `颜色` = 快照 `colorName`（如 `米白`）。两行相邻且「货号」在前，与成品帘水洗唛同序。
-  //    历史裁定（#7856 / #7872）把「货号」文案放在颜色值上；本单把两件事拆回各自的行。
+  // 🔴 常规唛「货号」行保持 #7872 口径不变（2026-12-22 用户裁定成品帘水洗唛已是最优解，不要动）：
+  //    行键 `color`、文案「货号」、值仍是 `colorName`。
+  // 专属唛（issue #10437）才把两件事拆开：`货号` = 商品货号 `productCode`（`products.sku_code`；
+  //    不是 SKU 组合码 `item.sku`，issue #7636 口径不变），`颜色` = `colorName`（如 `米白`）。
+  const isOption = input.variant === 'option'
   const productCodeValue = input.item?.productCode
   const productCode = typeof productCodeValue === 'string' ? productCodeValue.trim() : ''
-  push('productCode', productCode, '货号')
+  if (isOption) push('productCode', productCode, '货号')
   const colorName = typeof input.item?.colorName === 'string' ? input.item.colorName.trim() : ''
-  push('color', colorName, '颜色')
+  push('color', colorName, isOption ? '颜色' : '货号')
 
   // 安装去向（用户 2026-10-26：水洗唛 / 成品出库单 / 入库标签都要有）—— 只印，不参与算料/计价/派工。
   push('installCommunity', input.item?.installCommunity ?? '', '安装小区')
@@ -552,8 +552,10 @@ export function washLabelRows(input: WashLabelRowsInput): WashLabelRow[] {
   // 🔴 issue #8107 / #10437：专属唛只保留 `WASH_LABEL_OPTION_ROW_KEYS`（客户 / 安装小区 / 安装位置 /
   //    套序 / 货号 / 颜色 / 门幅 / 宽高 / 工艺 / 特殊选项）——
   //    判定点在本模块（渲染器自己挑行 = 第二份行集合口径）。
-  const kept = input.variant === 'option' ? new Set<WashLabelRowKey>(WASH_LABEL_OPTION_ROW_KEYS) : null
-  const order = new Map(WASH_LABEL_ROW_KEYS.map((key, index) => [key, index]))
+  const kept = isOption ? new Set<WashLabelRowKey>(WASH_LABEL_OPTION_ROW_KEYS) : null
+  const order = new Map(
+    (isOption ? WASH_LABEL_OPTION_ROW_KEYS : WASH_LABEL_ROW_KEYS).map((key, index) => [key, index]),
+  )
   return rows
     .filter((row) => kept === null || kept.has(row.key))
     .sort((a, b) => (order.get(a.key) ?? 0) - (order.get(b.key) ?? 0))
@@ -767,7 +769,7 @@ export function toWashLabelInputs(source: WashLabelSource = {}): WashLabelInput[
       setCount: sheet.setCount,
       customerName: source.customerName,
       processingOrderNo: source.processingOrderNo,
-      // 行集合（10 行 / 16 行）由内容模块的 `sheet.variant` 决定，渲染器不自己挑
+      // 行集合（专属唛 10 行 / 常规唛 15 行）由内容模块的 `sheet.variant` 决定，渲染器不自己挑
       variant: sheet.variant,
     }),
   }))

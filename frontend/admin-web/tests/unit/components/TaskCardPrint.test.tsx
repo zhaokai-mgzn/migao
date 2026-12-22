@@ -334,23 +334,28 @@ describe('TaskCardPrint（水洗唛 竖版 50mm×140mm 单列，issue #7979）',
     expect(painted.length).toBeGreaterThanOrEqual(10)
   })
 
-  it('🔴 issue #10437：快照没有 productCode 时，用 orderItems（itemId → skuCode）补商品货号', () => {
+  it('🔴 issue #10446：常规唛不印商品货号；专属唛缺 productCode 时按 orderItems 补齐', () => {
     const noCode = items.map((item) => ({ ...item, productCode: undefined })) as ProcessingOrderItem[]
-    printCard({ items: noCode, orderItems: [{ id: 'item-1', skuCode: '2659' }] })
-    // 与常规唛同序：货号在颜色前（两行都来自同一份内容真值）
-    expect(screen.getByTestId('task-card-label-product-code-0')).toHaveTextContent('货号: 2659')
-    expect(screen.getByTestId('task-card-label-color-0')).toHaveTextContent('颜色: 米白')
+    const withOption = noCode.map((item, index) =>
+      index === 0 ? ({ ...item, specialOptions: ['余料带回-布'] } as unknown as ProcessingOrderItem) : item,
+    )
+    printCard({ items: withOption, orderItems: [{ id: 'item-1', skuCode: '2659' }] })
+    // 常规唛保持原 15 行：货号行仍印 colorName，且没有商品货号行
+    expect(screen.queryByTestId('task-card-label-product-code-0')).toBeNull()
+    expect(screen.getByTestId('task-card-label-color-0')).toHaveTextContent('货号: 米白')
+    // 专属唛（第 4 张）：货号 = 订单明细补齐的商品货号，颜色 = colorName
+    expect(screen.getByTestId('task-card-label-product-code-3')).toHaveTextContent('货号: 2659')
+    expect(screen.getByTestId('task-card-label-color-3')).toHaveTextContent('颜色: 米白')
   })
 
   it('单列字段逐张渲染：帘种 / 货号 / 安装信息 / 门幅 / 用料 / 宽高 / 加工方式 / 布料批次（照真实工单信息顺序）', () => {
     printCard()
 
-    // 第 1 张（布帘）：帘种 / 货号 / 颜色 / 安装小区 / 安装位置 / 门幅 / 用料 / 宽高 / 加工方式
+    // 第 1 张（布帘）：帘种 / 货号 / 安装小区 / 安装位置 / 门幅 / 用料 / 宽高 / 加工方式
     expect(screen.getByTestId('task-card-label-kind-0')).toHaveTextContent('帘种: 布帘')
-    // issue #10437（用户 2026-12-22 逐字「货号，颜色，门幅」）：货号 = 商品货号（products.sku_code），
-    // 颜色 = colorName；两行相邻且货号在前（与专属唛同序）。
-    expect(screen.getByTestId('task-card-label-product-code-0')).toHaveTextContent('货号: 2659')
-    expect(screen.getByTestId('task-card-label-color-0')).toHaveTextContent('颜色: 米白')
+    // 🔴 issue #10446：成品帘水洗唛保持原 15 行（货号行仍印 colorName；不印商品货号/颜色行）
+    expect(screen.getByTestId('task-card-label-color-0')).toHaveTextContent('货号: 米白')
+    expect(screen.queryByTestId('task-card-label-product-code-0')).toBeNull()
     expect(screen.getByTestId('task-card-label-install-community-0')).toHaveTextContent(
       '安装小区: 春江花园 3栋2单元',
     )
@@ -558,7 +563,7 @@ describe('TaskCardPrint（水洗唛 竖版 50mm×140mm 单列，issue #7979）',
     expect(within(screen.getByTestId('task-card-label-3')).getByTestId('task-card-qr')).toBeTruthy()
   })
 
-  it('🔴 专属唛增补（issue #10437）：那张纸**10 行** + 二维码、纸型 50mm × 110mm（留白 8/8、命名页），常规唛仍是 140mm / 16 行 + 15/15', () => {
+  it('🔴 专属唛增补（issue #10437）：那张纸**10 行** + 二维码、纸型 50mm × 110mm（留白 8/8、命名页），常规唛仍是 140mm / 15 行 + 15/15', () => {
     companyNameStub.value = '亿家纺织'
     const optionItems = [
       { ...items[0], specialOptions: ['余料带回-布'] },
@@ -624,10 +629,10 @@ describe('TaskCardPrint（水洗唛 竖版 50mm×140mm 单列，issue #7979）',
     expect(within(option).getByTestId('task-card-option-label')).toHaveTextContent('余料带回')
     expect(within(option).getByTestId('task-card-qr').querySelector('title')?.textContent).toBe(SCAN_BL)
 
-    // ④ 常规唛：仍是 140mm 那张，货号 / 颜色拆成两行后共 16 行
-    expect(within(labels[0]).getByTestId('task-card-label-rows-0').children).toHaveLength(16)
-    expect(within(labels[0]).getByTestId('task-card-label-product-code-0')).toHaveTextContent('货号: 2659')
-    expect(within(labels[0]).getByTestId('task-card-label-color-0')).toHaveTextContent('颜色: 米白')
+    // ④ 常规唛：仍是 140mm 那张，保持原 15 行（2026-12-22 用户裁定不要动）
+    expect(within(labels[0]).getByTestId('task-card-label-rows-0').children).toHaveLength(15)
+    expect(within(labels[0]).queryByTestId('task-card-label-product-code-0')).toBeNull()
+    expect(within(labels[0]).getByTestId('task-card-label-color-0')).toHaveTextContent('货号: 米白')
     expect(within(labels[0]).getByTestId('task-card-label-batch-no-0')).toHaveTextContent('布料批次')
 
     // ⑤ 命名 `@page` 在文档里，且与文档级 `@page` **并存**（同一份打印任务两种纸高）

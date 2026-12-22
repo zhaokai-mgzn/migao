@@ -124,10 +124,11 @@ describe('washLabelRows — 纸面内容与行序（issue #6656 → #7816 → #7
     expect(textOf(rows, 'customer')).toBe(`客户: ${CUSTOMER}`)
     expect(textOf(rows, 'setNo')).toBe('第 1 套 / 共 2 套')
     expect(textOf(rows, 'positionKind')).toBe('帘种: 布帘')
-    // issue #10437（2026-12-22 用户逐字「货号，颜色，门幅」）：货号 = 商品货号（`products.sku_code`），
-    // 颜色 = `colorName`；两行相邻、货号在前（与成品帘水洗唛同序）。
-    expect(textOf(rows, 'productCode')).toBe('货号: 2659')
-    expect(textOf(rows, 'color')).toBe('颜色: 米白')
+    // 🔴 2026-12-22 用户裁定：成品帘水洗唛已是最优解，不要动 ⇒ 常规唛仍是 15 行，
+    // 「货号」行仍印颜色内容（issue #7872 口径），不印商品货号行、也不出现「颜色」文案。
+    expect(rows).toHaveLength(15)
+    expect(textOf(rows, 'productCode')).toBeUndefined()
+    expect(textOf(rows, 'color')).toBe('货号: 米白')
     // issue #7856：安装去向（小区 = 订单级、位置 = 件级）—— 都印。
     // 🔴 **issue #7986（2026-10-28 用户逐字「把安装小区和安装位置放置到客户那一行下面」）**
     //    ⇒ 紧跟在**客户**之后（改回「帘种之后」⇒ 下面两条绝对位次断言必红）
@@ -171,8 +172,9 @@ describe('washLabelRows — 纸面内容与行序（issue #6656 → #7816 → #7
     expect(paper).not.toContain('加工方式') // 前缀退场（用户逐字「可以移除」）
     expect(paper).not.toContain('定高买宽') // 加工类型不上纸（用户逐字）
     expect(paper).not.toContain('定宽买高')
-    // 货号取商品货号，不拿 SKU 组合码（`item.sku` = `0012`）冒充（issue #7636 口径不变）
+    // 常规唛不拿 SKU 组合码（`item.sku` = `0012`）冒充货号，也不印商品货号（2026-12-22 用户裁定）
     expect(paper).not.toContain('0012')
+    expect(paper).not.toContain('2659')
 
     // 🔴 行里**没有**行数预算（issue #7833：有预算就有省略号）—— 只带 key + text
     expect(Object.keys(rows[0]).sort()).toEqual(['key', 'text'])
@@ -214,24 +216,28 @@ describe('washLabelRows — 纸面内容与行序（issue #6656 → #7816 → #7
     expect(textOf(fullRows(), 'size')).toBe('宽高: 3×2.75米')
   })
 
-  it('判据 ④：`货号` / `颜色` 各取自己的字段（issue #10437）；缺值 ⇒ 该行不出现，不拿别的字段顶替', () => {
-    expect(textOf(fullRows(), 'productCode')).toBe('货号: 2659')
-    expect(textOf(fullRows(), 'color')).toBe('颜色: 米白')
-    // 缺 `productCode` ⇒ 不出「货号」行；不拿 SKU 组合码 `sku` 顶替（issue #7636 口径）
-    const noCode = { ...ITEM, productCode: undefined } as unknown as ProcessingOrderItem
-    const noCodeRows = washLabelRows({ position: POSITION, item: noCode })
-    expect(textOf(noCodeRows, 'productCode')).toBeUndefined()
-    expect(textOf(noCodeRows, 'color')).toBe('颜色: 米白')
-    // 缺 `colorName` ⇒ 不出「颜色」行；货号仍照常
-    const noColor = { ...ITEM, colorName: undefined } as unknown as ProcessingOrderItem
-    const noColorRows = washLabelRows({ position: POSITION, item: noColor })
-    expect(textOf(noColorRows, 'color')).toBeUndefined()
-    expect(textOf(noColorRows, 'productCode')).toBe('货号: 2659')
-    // sku 组合码不上纸（改前印「货号: 0012」⇒ 本条必红）
+  it('判据 ④：常规唛货号行仍印颜色（15 行不变）；专属唛货号/颜色各取自己的字段（issue #10446）', () => {
+    // 常规唛（用户 2026-12-22 裁定成品帘水洗唛已是最优解，不要动）：行键 `color`、文案「货号」、值 `colorName`
+    expect(fullRows().map((row) => row.key)).toEqual([...WASH_LABEL_ROW_KEYS])
+    expect(textOf(fullRows(), 'productCode')).toBeUndefined()
+    expect(textOf(fullRows(), 'color')).toBe('货号: 米白')
     expect(fullRows().map((row) => row.text).join('｜')).not.toContain('0012')
-    // 两行相邻且货号在前（与成品帘水洗唛同序）
-    const keys = fullRows().map((row) => row.key)
-    expect(keys.indexOf('color')).toBe(keys.indexOf('productCode') + 1)
+
+    // 专属唛（issue #10437）：货号 = 商品货号 `products.sku_code`，颜色 = `colorName`；缺值各自不渲染
+    const optionRows = (item: ProcessingOrderItem = ITEM) =>
+      washLabelRows({ position: POSITION, item, variant: 'option' })
+    expect(textOf(optionRows(), 'productCode')).toBe('货号: 2659')
+    expect(textOf(optionRows(), 'color')).toBe('颜色: 米白')
+    const noCode = { ...ITEM, productCode: undefined } as unknown as ProcessingOrderItem
+    expect(textOf(optionRows(noCode), 'productCode')).toBeUndefined()
+    expect(textOf(optionRows(noCode), 'color')).toBe('颜色: 米白')
+    const noColor = { ...ITEM, colorName: undefined } as unknown as ProcessingOrderItem
+    expect(textOf(optionRows(noColor), 'color')).toBeUndefined()
+    expect(textOf(optionRows(noColor), 'productCode')).toBe('货号: 2659')
+    expect(optionRows().map((row) => row.text).join('｜')).not.toContain('0012')
+    // 专属唛两行相邻且货号在前（与成品帘水洗唛的字段顺序一致）
+    const optionKeys = optionRows().map((row) => row.key)
+    expect(optionKeys.indexOf('color')).toBe(optionKeys.indexOf('productCode') + 1)
   })
 
   it('🔴 判据 ⑦：布料批次 = 快照 `batchNo`；未指派 ⇒ 如实 `—`；无快照行 ⇒ 该行不出现（issue #7872）', () => {
@@ -247,7 +253,7 @@ describe('washLabelRows — 纸面内容与行序（issue #6656 → #7816 → #7
     expect(textOf(washLabelRows({ position: POSITION, item: null }), 'batchNo')).toBeUndefined()
   })
 
-  it('判据 ④-b：**帘种紧跟在颜色下面**（用户 2026-10-26「再加个帘种，放到货号下面」；#10437 后仍在颜色之后）', () => {
+  it('判据 ④-b：**帘种紧跟在货号行下面**（用户 2026-10-26「再加个帘种，放到货号下面」；#10446 后仍在货号行之后）', () => {
     // 有颜色行时：颜色 → 帘种 相邻且顺序固定
     const keys = fullRows().map((row) => row.key)
     expect(keys.indexOf('positionKind')).toBe(keys.indexOf('color') + 1)
@@ -500,15 +506,21 @@ describe('toWashLabelInputs — 加工单 ⇒ 逐张输入（#6439 → #6656 →
       washLabelItemsWithProductCodes([{ ...ITEM, productCode: undefined, itemId: 'missing' }], orderItems)[0]
         .productCode,
     ).toBeUndefined()
-    // 直连通道同源：行清单里出现货号行
+    // 直连通道同源：专属唛的行清单里出现货号行（常规唛保持原样，不印商品货号）
+    const noCodeOption = { ...noCode, specialOptions: ['余料带回-布'] } as unknown as WashLabelItemWithProductCode
     const labels = toWashLabelInputs({
       positions: [POSITION],
-      items: [noCode],
+      items: [noCodeOption],
       orderItems,
       customerName: CUSTOMER,
     })
-    expect(labels[0].rows?.map((row) => row.text)).toContain('货号: 2659')
-    // 订单明细缺省 ⇒ 不出货号行（不猜），颜色行仍在
+    const optionLabel = labels.find((label) => label.optionLabel === '余料带回')
+    expect(optionLabel?.rows?.map((row) => row.text)).toContain('货号: 2659')
+    expect(optionLabel?.rows?.map((row) => row.text)).toContain('颜色: 米白')
+    const regularLabel = labels.find((label) => !label.optionLabel)
+    expect(regularLabel?.rows?.map((row) => row.text)).toContain('货号: 米白')
+    expect(regularLabel?.rows?.some((row) => row.key === 'productCode')).toBe(false)
+    // 订单明细缺省 ⇒ 专属唛不出货号行（不猜），颜色行仍在
     const plain = washLabelRows({ position: POSITION, item: noCode, variant: 'option' })
     expect(plain.map((row) => row.key)).not.toContain('productCode')
     expect(plain.map((row) => row.key)).toContain('color')
@@ -777,9 +789,9 @@ describe('专属唛增补 —— 10 行 + 二维码，纸型 50×110（issue #10
     expect(paper).not.toContain('PC-20261026-0001')
   })
 
-  it('🔴 负控：常规唛仍是 16 行、行集合与专属唛同序（专属唛增补不许破坏行序契约）', () => {
+  it('🔴 负控：常规唛仍是 15 行、保持原行集合（成品帘水洗唛不动，专属唛增补不许破坏行序契约）', () => {
     const rows = fullRows()
-    expect(rows).toHaveLength(16)
+    expect(rows).toHaveLength(15)
     // 🔴 issue #8145 收口：常规唛的**行集合与纸型**没变，但「特殊选项」行**确实**变了 ——
     // 它随 #8007 全系统展示归一改印展示名（`余料带回-布` ⇒ `余料带回`、`布绑带` ⇒ `绑带`）。
     // 有人把纸面改回 join key（`余料带回-布、布绑带`）⇒ 下面这条逐字断言必红。
