@@ -64,6 +64,7 @@
   - **截停**：作废当前加工单（原因「订单修改后确认截停生产流程」），旧码扫码/报工一律返回明确文案（HTTP 409「订单已修改并已截停生产流程，这张二维码不能继续报工；请联系管理员重新安排生产或重新打印新任务卡」），不再出现 404 或 `Request failed with status 404`。
 - 对历史已由改单自动作废的旧加工单：旧部位码按「订单套数（商品行）」次序对齐到新活跃加工单的同一套，仍可报工并提示订单被修改过。
 - 小程序 `completeByScan` / `scanResolve` 透出服务端 `error.message`；小程序与 `/b/report/` H5 渲染订单被修改提示。
+- 作业看板修同一订单多张加工单的显示错乱：列表详情回填此前按 `orderId` 归并，旧单/新单互相覆盖成同一单号与状态；现按加工单行 id 归并，各自显示自己的单号与状态（issue #10418 验收发现）。
 - 判据：`OrderContentEditTest#generatedProcessingOrderAllowsEditWithoutAutoCancel`、`ProductionScanServiceTest#oldPartTokenAfterOrderEditMapsToActiveProcessingOrder`、`ProductionScanServiceTest#stoppedProductionGivesExplicitMessage`、`ProductionScanCompleteServiceTest#oldPartTokenAfterOrderEditReportsOnActiveProcessingOrder`、`orders-new-edit.test.tsx`、`production-report-idempotency.test.ts`、`worker-report-page.test.tsx`、`worker-h5-legacy-code.test.mjs`。
 
 ### 直接开单（批量派单关闭）订单自动分配布料批次号（2026-12-22，issue #10416）

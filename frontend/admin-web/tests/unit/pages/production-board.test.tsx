@@ -398,6 +398,45 @@ describe('作业看板页 /production（作业单唯一入口，PG-038）', () =
     })
   })
 
+  it('同一订单多张加工单（改单后旧单取消+新单生效）各显示自己的单号与状态，不互相覆盖（issue #10418）', async () => {
+    const twins = [
+      {
+        id: 'po-old',
+        orderId: 'order-twin',
+        orderNo: 'MG20261222001',
+        processingOrderNo: 'JG-20261222-0003',
+        customerName: '韦布坊',
+        status: 'cancelled',
+        items: [{ productName: '布艺面料', colorName: '灰', quantity: 6.8, unit: '米' }],
+      },
+      {
+        id: 'po-new',
+        orderId: 'order-twin',
+        orderNo: 'MG20261222001',
+        processingOrderNo: 'JG-20261222-0004',
+        customerName: '韦布坊',
+        status: 'generated',
+        items: [{ productName: '布艺面料', colorName: '灰', quantity: 6.8, unit: '米' }],
+      },
+    ] as unknown as ProcessingOrder[]
+    mockList.mockResolvedValue(ok(twins))
+    render(<ProductionBoardPage />)
+
+    await waitFor(() => expect(screen.getByTestId('production-row-po-old')).toBeInTheDocument())
+    const oldRow = screen.getByTestId('production-row-po-old')
+    const newRow = screen.getByTestId('production-row-po-new')
+    expect(oldRow).toHaveTextContent('JG-20261222-0003')
+    expect(oldRow).toHaveTextContent('已取消')
+    expect(newRow).toHaveTextContent('JG-20261222-0004')
+    expect(newRow).not.toHaveTextContent('已取消')
+    // 回归：详情回填完（异步）之后仍保持各自状态（按 orderId 归并会被旧/新行互相覆盖）
+    await waitFor(() => expect(mockGetOrderOperations).toHaveBeenCalledWith('order-twin'))
+    expect(screen.getByTestId('production-row-po-old')).toHaveTextContent('JG-20261222-0003')
+    expect(screen.getByTestId('production-row-po-old')).toHaveTextContent('已取消')
+    expect(screen.getByTestId('production-row-po-new')).toHaveTextContent('JG-20261222-0004')
+    expect(screen.getByTestId('production-row-po-new')).not.toHaveTextContent('已取消')
+  })
+
   // ── issue #7633（UI-136）：父订单已删（列表响应里 `orderNo` 缺失）的行不得再扇出 404 ──────
   //
   // 病根：懒加载对**当前页每一行**都发 `operations` + `piecework`，而父订单软删后
