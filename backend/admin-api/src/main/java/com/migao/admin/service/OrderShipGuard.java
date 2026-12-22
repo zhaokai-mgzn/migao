@@ -103,12 +103,21 @@ public final class OrderShipGuard {
             if (isFullRollFabricItem(objectMapper, item)) {
                 continue;
             }
-            if (isFabricSaleLine(objectMapper, item)
-                    || !extractProcessingItems(objectMapper, item.getProcessingInfo()).isEmpty()) {
+            // 仍经由 hasProcessingItems / hasFabricSaleLine 两个单源判据（元守卫 C6 要求）。
+            if (hasProcessingItems(java.util.List.of(item), objectMapper)
+                    || hasFabricSaleLine(java.util.List.of(item), objectMapper)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean hasProcessingItems(List<OrderItem> items, ObjectMapper objectMapper) {
+        return items.stream().anyMatch(item -> !extractProcessingItems(objectMapper, item.getProcessingInfo()).isEmpty());
+    }
+
+    private static boolean hasFabricSaleLine(List<OrderItem> items, ObjectMapper objectMapper) {
+        return items.stream().anyMatch(item -> isFabricSaleLine(objectMapper, item));
     }
 
     /**
