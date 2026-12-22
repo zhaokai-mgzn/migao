@@ -36,6 +36,12 @@ import type { PrintMediaId } from './print-media'
 import { groupBySet } from '@/components/production/ProductionProgressTable'
 import type { ProcessingOrderItem, ProductionPosition } from '@/types'
 
+/**
+ * 水洗唛取数用的商品行（issue #10437）：加工单快照 + 从订单明细补的 `productCode`。
+ * 快照本身尚未落该键（不把它塞进冻结的 `types/index.ts`）；缺值仍不渲染货号行。
+ */
+export type WashLabelItemWithProductCode = ProcessingOrderItem & { productCode?: string }
+
 /** 纸面上的**一行**（有序清单的元素） */
 export interface WashLabelRow {
   /** 行标识（渲染器据此映射 CSS class / `data-testid`；**不参与纸面内容**） */
@@ -51,7 +57,9 @@ export type WashLabelRowKey =
   | 'docNo'
   | 'customer'
   | 'setNo'
-  /** 颜色（取代原「货号 = sku」；用户 2026-10-26「货号不要展示sku，展示颜色的内容」） */
+  /** 商品货号（`products.sku_code`，如 `2659`；issue #10437 起仅专属唛的「货号」行使用） */
+  | 'productCode'
+  /** 颜色（`colorName`；常规唛文案仍为「货号」，专属唛为「颜色」） */
   | 'color'
   | 'positionKind'
   /** 安装小区（订单级，随加工单快照逐行固化；只印，不参与算料/计价/派工） */
@@ -95,8 +103,9 @@ export const WASH_LABEL_ROW_KEYS: readonly WashLabelRowKey[] = [
   'installCommunity',
   'installRoom',
   'setNo',
-  // 颜色在**帘种上面**：用户 2026-10-26 逐字「再加个帘种，放到货号下面」
-  // ⇒ 帘种紧跟在原「货号」行之后；同一批裁定「货号不要展示sku，展示颜色的内容」⇒ 该行改印颜色
+  // 常规唛的「货号」行**保持原样**（2026-12-22 用户裁定：成品帘水洗唛已是最优解，不要动）：
+  // 行键仍是 `color`、文案「货号」、值仍是 `colorName`（issue #7872 口径）。
+  // 商品货号行只属于专属唛（issue #10437），不进常规行集合。
   'color',
   'positionKind',
   'doorWidth',
@@ -117,14 +126,21 @@ export const WASH_LABEL_ROW_KEYS: readonly WashLabelRowKey[] = [
  * > 「余料带回和绑带的水洗唛打印功能中，用户反馈打印的信息太多了，可以适当删减，
  * >   保留货号，门幅，宽高，工艺和特殊选项 + 二维码即可」「把长度再缩减一些，能放下以上信息即可」
  *
- * 顺序即纸面顺序：**货号 / 门幅 / 宽高 / 工艺 / 特殊选项**（5 行）+ 底部二维码；
+ * 顺序即纸面顺序。2026-12-22（issue #10437）用户要求补充「客户信息，套信息，安装小区/位置，
+ * 货号，颜色，门幅」且行序与成品帘水洗唛保持一致 ⇒ 专属唛从 5 行扩到 **10 行**：
+ * **客户 / 安装小区 / 安装位置 / 套序 / 货号 / 颜色 / 门幅 / 宽高 / 工艺 / 特殊选项** + 底部二维码；
  * 抬头保留（它是「这张纸属于哪个特殊选项」的标记）。
  *
- * 🔴 **常规唛的 `WASH_LABEL_ROW_KEYS` 一字不改**（15 行）—— 专属唛只是它的**子集**，
- * 取值仍走同一条 `push()` 链（不另写推导）；退场行 = 单号 / 客户 / 套序 / 帘种 / 安装小区 /
- * 安装位置 / 用料 / 褶法 / 备注 / 布料批次。
+ * 🔴 常规唛的 `WASH_LABEL_ROW_KEYS` **一字不改**（15 行；货号行仍印 `colorName`，2026-12-22 用户裁定），
+ * 专属唛只是它的子集 + 自己的「货号（商品货号）」与「颜色」两行；取值仍走同一条 `push()` 链。
+ * 退场行 = 单号 / 帘种 / 用料 / 褶法 / 备注 / 布料批次。
  */
 export const WASH_LABEL_OPTION_ROW_KEYS: readonly WashLabelRowKey[] = [
+  'customer',
+  'installCommunity',
+  'installRoom',
+  'setNo',
+  'productCode',
   'color',
   'doorWidth',
   'size',
@@ -417,7 +433,7 @@ export interface WashLabelRowsInput {
   /** 部位（= 商品行）；`null` ⇒ 不出任何行（调用方另出占位，不在这里编造） */
   position?: ProductionPosition | null
   /** 与 `position.order_item_id` 对齐的加工单快照行 */
-  item?: ProcessingOrderItem | null
+  item?: WashLabelItemWithProductCode | null
   /** 套序（1 起）：走 `groupBySet`，**与进度表同一份**口径 */
   setNo?: number
   setCount?: number
@@ -431,7 +447,7 @@ export interface WashLabelRowsInput {
    * 纸面变体（issue #8107，缺省 `regular`）：
    * - `regular` = 常规唛 ⇒ 全部行（{@link WASH_LABEL_ROW_KEYS}）；
    * - `option` = 特殊选项专属唛（余料带回 / 绑带）⇒ **只保留** {@link WASH_LABEL_OPTION_ROW_KEYS}
-   *   （货号 / 门幅 / 宽高 / 工艺 / 特殊选项 = 5 行 + 底部二维码）。
+   *   （客户 / 安装小区 / 安装位置 / 套序 / 货号 / 颜色 / 门幅 / 宽高 / 工艺 / 特殊选项 = 10 行 + 底部二维码）。
    *
    * 🔴 **取值仍走下面同一套 `push()` 链**：变体只决定「印哪几行」，不另写推导
    * （另写一份 = 同一字段两处口径，改一处另一处不会红）。
@@ -484,16 +500,16 @@ export function washLabelRows(input: WashLabelRowsInput): WashLabelRow[] {
   push('positionKind', position.position_kind || (input.item?.curtainType ?? ''), '帘种')
 
   // 🔴 商品名称（件名）**已退场**（issue #7776，用户 2026-10-25 逐字「移除商品名称展示」）。
-  // 🔴 **颜色 → 货号**（issue #7833，2026-10-26 用户逐字「把颜色改成货号」）：纸面印快照键
-  //    `sku`（= `products.sku_code`；后端 `buildSnapshot` 的 `copyIfPresent(pi, entry, "skuCode", "sku")`
-  //    与 `snapshotAttrParts` 的「货号」是**同一条**取值链）。缺值 ⇒ 该行不渲染
-  //    （**不拿 SKU 组合码冒充货号**，issue #7636 的口径不变）。
-  // 🔴 2026-10-26 再改判（用户逐字「货号不要展示sku，展示颜色的内容」）：纸面印**颜色**、
-  // 不再印 `sku`（SKU 码对车间/安装现场没有用）。缺值 ⇒ 该行不渲染，不拿别的字段顶替。
-  // 🔴 issue #7872（2026-10-26 用户逐字「这里的颜色文案改成货号，右侧的内容不要变化了」）：
-  // **只改文案**（`颜色` → `货号`）、**值一字不动**（仍是 `colorName`，如 `2659-01 桂月白露`）。
+  // 🔴 常规唛「货号」行保持 #7872 口径不变（2026-12-22 用户裁定成品帘水洗唛已是最优解，不要动）：
+  //    行键 `color`、文案「货号」、值仍是 `colorName`。
+  // 专属唛（issue #10437）才把两件事拆开：`货号` = 商品货号 `productCode`（`products.sku_code`；
+  //    不是 SKU 组合码 `item.sku`，issue #7636 口径不变），`颜色` = `colorName`（如 `米白`）。
+  const isOption = input.variant === 'option'
+  const productCodeValue = input.item?.productCode
+  const productCode = typeof productCodeValue === 'string' ? productCodeValue.trim() : ''
+  if (isOption) push('productCode', productCode, '货号')
   const colorName = typeof input.item?.colorName === 'string' ? input.item.colorName.trim() : ''
-  push('color', colorName, '货号')
+  push('color', colorName, isOption ? '颜色' : '货号')
 
   // 安装去向（用户 2026-10-26：水洗唛 / 成品出库单 / 入库标签都要有）—— 只印，不参与算料/计价/派工。
   push('installCommunity', input.item?.installCommunity ?? '', '安装小区')
@@ -533,10 +549,13 @@ export function washLabelRows(input: WashLabelRowsInput): WashLabelRow[] {
   // 🔴 算料公式（褶倍公式）**已退场**（issue #7776，用户 2026-10-25 逐字「移除褶倍公式字段展示」）。
 
   // 行序是纸面契约：即使某几行缺席，剩下的也必须按 `WASH_LABEL_ROW_KEYS` 排。
-  // 🔴 issue #8107：专属唛只保留 `WASH_LABEL_OPTION_ROW_KEYS`（货号 / 门幅 / 宽高 / 工艺 / 特殊选项）——
+  // 🔴 issue #8107 / #10437：专属唛只保留 `WASH_LABEL_OPTION_ROW_KEYS`（客户 / 安装小区 / 安装位置 /
+  //    套序 / 货号 / 颜色 / 门幅 / 宽高 / 工艺 / 特殊选项）——
   //    判定点在本模块（渲染器自己挑行 = 第二份行集合口径）。
-  const kept = input.variant === 'option' ? new Set<WashLabelRowKey>(WASH_LABEL_OPTION_ROW_KEYS) : null
-  const order = new Map(WASH_LABEL_ROW_KEYS.map((key, index) => [key, index]))
+  const kept = isOption ? new Set<WashLabelRowKey>(WASH_LABEL_OPTION_ROW_KEYS) : null
+  const order = new Map(
+    (isOption ? WASH_LABEL_OPTION_ROW_KEYS : WASH_LABEL_ROW_KEYS).map((key, index) => [key, index]),
+  )
   return rows
     .filter((row) => kept === null || kept.has(row.key))
     .sort((a, b) => (order.get(a.key) ?? 0) - (order.get(b.key) ?? 0))
@@ -552,7 +571,7 @@ export interface WashLabelInput {
   optionLabel?: WashLabelOptionLabel | null
   /**
    * 该张的**纸型**（issue #8107：两种纸长 = 两种标签纸）——
-   * 常规唛 {@link WASH_LABEL_REGULAR_MEDIA}（50×140）、专属唛 {@link WASH_LABEL_OPTION_MEDIA}（50×100）。
+   * 常规唛 {@link WASH_LABEL_REGULAR_MEDIA}（50×140）、专属唛 {@link WASH_LABEL_OPTION_MEDIA}（50×110）。
    * 缺省 = 常规唛那张（位图通道据此取纸高，不再一律读常量）。
    */
   media?: PrintMediaId
@@ -568,12 +587,14 @@ export interface WashLabelInput {
 export const WASH_LABEL_REGULAR_MEDIA: PrintMediaId = 'label-50x140'
 
 /**
- * **专属唛**（余料带回 / 绑带）的纸型：`label-50x80-option`（issue #8107 立 50×100 → **#8163 收到 50×80**）。
+ * **专属唛**（余料带回 / 绑带）的纸型：`label-50x110-option`
+ * （issue #8107 立 50×100 → #8163 收到 50×80 → **#10437 补字段后收到 50×110**）。
  *
- * 只印 5 行 + 二维码 ⇒ 用**短纸**（用户逐字「把长度再缩减一些，能放下以上信息即可」）；
- * 常规唛仍是 140mm。两种纸长 = 两种标签纸（物理上是两卷纸，不是同一张纸上的两段）。
+ * 2026-12-22（issue #10437）：补充客户 / 套序 / 安装小区 / 安装位置 / 货号 / 颜色后
+ * 共 10 行 + 二维码 ⇒ 50×80 装不下（内容 81.44mm > 可用 64mm）⇒ 纸长回到 **110mm**
+ * （留白仍 8/8，可用 94mm）；常规唛仍是 140mm。两种纸长 = 两种标签纸。
  */
-export const WASH_LABEL_OPTION_MEDIA: PrintMediaId = 'label-50x80-option'
+export const WASH_LABEL_OPTION_MEDIA: PrintMediaId = 'label-50x110-option'
 
 /**
  * 水洗唛的**出纸身份**（issue #8002）—— 两条打印通道（系统打印 / 免驱动直连）都读它：
@@ -587,14 +608,14 @@ export interface WashLabelSheet {
   /** 部位（= 商品行）；`null` 只出现在系统打印的空态占位纸上 */
   position: ProductionPosition | null
   /** 与 `position.order_item_id` 对齐的快照行 */
-  item?: ProcessingOrderItem
+  item?: WashLabelItemWithProductCode
   setNo: number
   setCount: number
   /** 专属唛类别；普通唛 = `null` */
   optionLabel: WashLabelOptionLabel | null
   /** 纸面变体（issue #8107）：常规唛 = `regular`、专属唛 = `option`（渲染器据此挑行，不自己判） */
   variant: WashLabelVariant
-  /** 该张的**纸型**（issue #8107）：常规唛 50×140、专属唛 50×100 —— 两条通道同读这一份 */
+  /** 该张的**纸型**（issue #8107）：常规唛 50×140、专属唛 50×110 —— 两条通道同读这一份 */
   media: PrintMediaId
   /** 抬头副标题（普通唛 = `成品定制`；专属唛 = 语义名本身 `余料带回` / `绑带`） */
   subtitle: string
@@ -602,9 +623,43 @@ export interface WashLabelSheet {
   qrValue: string | null
 }
 
+/** 订单明细里水洗唛只取的两个键（`OrderItem` 详情响应同时满足） */
+export interface WashLabelOrderItemIdentity {
+  /** `order_items.id` —— 与快照行 `itemId` / 部位 `order_item_id` 对齐 */
+  id?: string
+  /** 商品货号（`products.sku_code`；不是 SKU 组合码） */
+  skuCode?: string
+}
+
+/**
+ * 给加工单快照行补「商品货号」（issue #10437）：快照目前不落 `productCode` ⇒
+ * 按 `itemId` 从订单详情的 `OrderItem.skuCode` 读取时补齐（存量 / 新单同一口径，
+ * 与工人屏「货号」同源，issue #7636）；已有 `productCode` 的行原样保留，
+ * 找不到对应订单行 ⇒ 不补、不猜（不拿 `item.sku` 组合码冒充）。
+ */
+export function washLabelItemsWithProductCodes(
+  items: readonly WashLabelItemWithProductCode[] | null | undefined,
+  orderItems: readonly WashLabelOrderItemIdentity[] | null | undefined,
+): WashLabelItemWithProductCode[] {
+  const codeByItemId = new Map<string, string>()
+  for (const orderItem of orderItems ?? []) {
+    const id = typeof orderItem.id === 'string' ? orderItem.id.trim() : ''
+    const code = typeof orderItem.skuCode === 'string' ? orderItem.skuCode.trim() : ''
+    if (id !== '' && code !== '') codeByItemId.set(id, code)
+  }
+  return (items ?? []).map((item) => {
+    if (typeof item.productCode === 'string' && item.productCode.trim() !== '') return item
+    const itemId = typeof item.itemId === 'string' ? item.itemId.trim() : ''
+    const code = itemId === '' ? undefined : codeByItemId.get(itemId)
+    return code ? { ...item, productCode: code } : item
+  })
+}
+
 export interface WashLabelSheetsInput {
   positions?: ProductionPosition[] | null
-  items?: ProcessingOrderItem[] | null
+  items?: WashLabelItemWithProductCode[] | null
+  /** 订单明细：按 `itemId → skuCode` 补齐快照行缺的 `productCode`（issue #10437；可缺省） */
+  orderItems?: readonly WashLabelOrderItemIdentity[] | null
   /** 租户级专属唛类别（企业基础设置 → 特殊选项）；缺省 = 内置口径 */
   optionGroups?: readonly WashLabelOptionGroup[] | null
 }
@@ -626,9 +681,9 @@ export function washLabelSheets(input: WashLabelSheetsInput = {}): WashLabelShee
   const positions = input.positions ?? []
   const setViews = groupBySet(positions)
   /** 快照行按 `itemId` 索引（= `order_items.id` 主键，也是 `position.order_item_id` 的来源） */
-  const itemsById = new Map<string, ProcessingOrderItem>()
-  for (const item of input.items ?? []) {
-    const id = (item as ProcessingOrderItem & { itemId?: string }).itemId
+  const itemsById = new Map<string, WashLabelItemWithProductCode>()
+  for (const item of washLabelItemsWithProductCodes(input.items, input.orderItems)) {
+    const id = (item as WashLabelItemWithProductCode & { itemId?: string }).itemId
     if (id) itemsById.set(id, item)
   }
 
@@ -689,7 +744,9 @@ export interface WashLabelSource {
   processingOrderNo?: string | null
   customerName?: string | null
   positions?: ProductionPosition[] | null
-  items?: ProcessingOrderItem[] | null
+  items?: WashLabelItemWithProductCode[] | null
+  /** 订单明细：按 `itemId → skuCode` 补齐快照行缺的 `productCode`（issue #10437；可缺省） */
+  orderItems?: readonly WashLabelOrderItemIdentity[] | null
   /** 租户级专属唛类别（企业基础设置 → 特殊选项）；缺省 = 内置口径 */
   optionGroups?: readonly WashLabelOptionGroup[] | null
 }
@@ -705,12 +762,13 @@ export function toWashLabelInputs(source: WashLabelSource = {}): WashLabelInput[
   return washLabelSheets({
     positions: source.positions,
     items: source.items,
+    orderItems: source.orderItems,
     optionGroups: source.optionGroups,
   }).map((sheet) => ({
     qrValue: sheet.qrValue,
     companyName: washLabelCompanyName(source.companyName) || undefined,
     optionLabel: sheet.optionLabel,
-    // 纸型跟着**这张纸**走（issue #8107 / #8163）：专属唛 = label-50x80-option，常规唛 = label-50x140
+    // 纸型跟着**这张纸**走（issue #8107 / #8163 / #10437）：专属唛 = label-50x110-option，常规唛 = label-50x140
     media: sheet.media,
     qrPlaceholderHint: undefined,
     rows: washLabelRows({
@@ -720,7 +778,7 @@ export function toWashLabelInputs(source: WashLabelSource = {}): WashLabelInput[
       setCount: sheet.setCount,
       customerName: source.customerName,
       processingOrderNo: source.processingOrderNo,
-      // 行集合（5 行 / 15 行）由内容模块的 `sheet.variant` 决定，渲染器不自己挑
+      // 行集合（专属唛 10 行 / 常规唛 15 行）由内容模块的 `sheet.variant` 决定，渲染器不自己挑
       variant: sheet.variant,
     }),
   }))

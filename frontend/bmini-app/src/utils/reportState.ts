@@ -27,6 +27,7 @@
 
 /** 缺值占位符（与纸面 / 其它工人面同口径：**不是** 0、不是空串）。 */
 import { codeFromScanText } from './scanInput'
+import { businessDateTimeText } from './businessTime'
 import type { FinishedInboundView } from './labels/finishedInbound'
 
 export const MISSING = '—'
@@ -264,8 +265,7 @@ export function reworkRecordRows(records: ReworkRecord[] | null | undefined): Re
     const qty = rawQty === null || rawQty === undefined || rawQty === ''
       ? ''
       : (Number.isFinite(Number(rawQty)) ? String(Number(rawQty)) : '')
-    const rawTime = String(row?.created_at ?? '').trim()
-    const time = rawTime.length >= 16 ? rawTime.slice(0, 16).replace('T', ' ') : ''
+    const time = businessDateTimeText(row?.created_at)
     const reason = String(row?.reason ?? '').trim()
     const no = String(row?.rework_no ?? '').trim()
     const who = String(row?.worker_name ?? '').trim()

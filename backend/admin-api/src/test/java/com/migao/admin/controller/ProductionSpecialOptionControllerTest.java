@@ -34,7 +34,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -122,13 +124,51 @@ class ProductionSpecialOptionControllerTest {
     }
 
     @Test
-    @DisplayName("两个端点分别声明读码与写码")
+    @DisplayName("POST /special-options 创建特殊选项并透传 body（processing:manage）")
+    void createPassesBody() throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("name", "免熨");
+        body.put("customer_unit_price", "6.50");
+        when(specialOptionService.create(eq(TENANT), any())).thenReturn(
+                groupWithFlags("免熨", true, false, "6.50"));
+
+        mockMvc.perform(post("/api/admin/production/special-options")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.key").value("免熨"));
+
+        verify(specialOptionService).create(eq(TENANT), any());
+    }
+
+    @Test
+    @DisplayName("DELETE /special-options/{key} 按语义名删除整组（processing:manage）")
+    void deletePassesKey() throws Exception {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("key", "加花边");
+        result.put("deleted", true);
+        when(specialOptionService.delete(TENANT, "加花边")).thenReturn(result);
+
+        mockMvc.perform(delete("/api/admin/production/special-options/{key}", "加花边"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.key").value("加花边"))
+                .andExpect(jsonPath("$.data.deleted").value(true));
+
+        verify(specialOptionService).delete(TENANT, "加花边");
+    }
+
+    @Test
+    @DisplayName("四个端点分别声明读码与写码")
     void endpointsDeclarePermissions() throws Exception {
         Method list = ProductionController.class.getMethod("specialOptions");
         Method update = ProductionController.class.getMethod(
                 "updateSpecialOption", String.class, Map.class);
+        Method create = ProductionController.class.getMethod("createSpecialOption", Map.class);
+        Method remove = ProductionController.class.getMethod("deleteSpecialOption", String.class);
         assertThat(list.getAnnotation(RequirePermission.class).value()).isEqualTo("production:view");
         assertThat(update.getAnnotation(RequirePermission.class).value()).isEqualTo("processing:manage");
+        assertThat(create.getAnnotation(RequirePermission.class).value()).isEqualTo("processing:manage");
+        assertThat(remove.getAnnotation(RequirePermission.class).value()).isEqualTo("processing:manage");
     }
 
     private Map<String, Object> group(String key, boolean orderEnabled, boolean washLabelPrint,

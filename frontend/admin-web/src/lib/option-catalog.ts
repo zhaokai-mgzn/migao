@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   optionCatalogApi,
+  type SpecialOptionCreateParams,
   type SpecialOptionGroup,
   type SpecialOptionUpdateParams,
 } from './api-option-catalog'
@@ -120,8 +121,10 @@ export interface OptionCatalogState {
   loading: boolean
   error: boolean
   reload: () => void
-  /** 写成功后就地更新（同时更新模块缓存），避免整表重新加载闪动 */
+  /** 写成功后就地更新（同时更新模块缓存），避免整表重新加载闪动；新增项追加到末尾 */
   applyGroup: (group: SpecialOptionGroup) => void
+  /** 删除成功后就地从列表移除（同时更新模块缓存） */
+  removeGroup: (key: string) => void
 }
 
 /** 组件读取口（模块级缓存 ⇒ 同页多组件只发一次请求） */
@@ -165,14 +168,25 @@ export function useOptionCatalog(): OptionCatalogState {
   const applyGroup = useCallback((group: SpecialOptionGroup) => {
     setGroups((previous) => {
       const next = previous
-        ? previous.map((entry) => (entry.key === group.key ? group : entry))
+        ? previous.some((entry) => entry.key === group.key)
+          ? previous.map((entry) => (entry.key === group.key ? group : entry))
+          : [...previous, group]
         : [group]
       cache = next
       return next
     })
   }, [])
 
-  return { groups, loading, error, reload, applyGroup }
+  const removeGroup = useCallback((key: string) => {
+    setGroups((previous) => {
+      if (!previous) return previous
+      const next = previous.filter((entry) => entry.key !== key)
+      cache = next
+      return next
+    })
+  }, [])
+
+  return { groups, loading, error, reload, applyGroup, removeGroup }
 }
 
 /** 面板写面统一出口：调接口并抹掉缓存（保存后其他页面自然拿新配置）。 */
@@ -187,4 +201,23 @@ export async function updateOptionGroup(
   }
   clearOptionCatalogCache()
   return updated
+}
+
+/** 面板写面：新增特殊选项（成功后抹缓存，读面自然拿到新目录）。 */
+export async function createOptionGroup(
+  data: SpecialOptionCreateParams,
+): Promise<SpecialOptionGroup> {
+  const res = await optionCatalogApi.create(data)
+  const created = res?.data?.data
+  if (!created || typeof created !== 'object') {
+    throw new Error('特殊选项新增结果格式不正确')
+  }
+  clearOptionCatalogCache()
+  return created
+}
+
+/** 面板写面：删除特殊选项（整组；成功后抹缓存）。 */
+export async function deleteOptionGroup(key: string): Promise<void> {
+  await optionCatalogApi.remove(key)
+  clearOptionCatalogCache()
 }

@@ -85,6 +85,18 @@ final class OptionFamilyNames {
         return name;
     }
 
+    /**
+     * 语义名 ⇒ 落库键清单（族按布/纱展开成两个派生键；非族成员原样一个）。
+     * 新增特殊选项时用同一份展开，避免把语义名当 join key 写进目录。
+     */
+    static List<String> storageNames(String name) {
+        if (name == null) {
+            return List.of();
+        }
+        List<String> derived = FAMILIES.get(name);
+        return derived == null ? List.of(name) : derived;
+    }
+
     /** 该名字是否属于某个布/纱派生族（语义名或任一派生键） */
     static boolean isFamilyName(String name) {
         if (name == null) {

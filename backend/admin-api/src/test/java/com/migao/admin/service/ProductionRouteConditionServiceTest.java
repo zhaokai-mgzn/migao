@@ -1,6 +1,9 @@
 // case_ids: PG-020, PG-039
 package com.migao.admin.service;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.migao.admin.entity.ProductionCraft;
 import com.migao.admin.entity.ProductionOperationCondition;
 import com.migao.admin.entity.ProductionOperationDefinition;
@@ -12,6 +15,8 @@ import com.migao.admin.mapper.ProductionOperationConditionMapper;
 import com.migao.admin.mapper.ProductionOperationDefinitionMapper;
 import com.migao.admin.mapper.ProductionRouteRuleMapper;
 import com.migao.admin.mapper.ProductionOptionMapper;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,6 +33,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -50,6 +56,12 @@ class ProductionRouteConditionServiceTest {
     @Mock private ProcessingItemMapper processingItemMapper;
 
     @InjectMocks private ProductionRouteConditionService service;
+
+    @BeforeAll
+    static void initTableInfo() {
+        MybatisConfiguration conf = new MybatisConfiguration();
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(conf, ""), ProductionOption.class);
+    }
 
     @Test
     @DisplayName("sync：craft/option/processing_item/sales_form/position 映射到 ID；factor 不进条件")
@@ -133,6 +145,33 @@ class ProductionRouteConditionServiceTest {
                 .filter(o -> o.getName().equals("接高")).findFirst().orElseThrow();
         assertThat(bound.getCustomerUnitPrice()).isEqualByComparingTo("7.50");
         assertThat(raised.getCustomerUnitPrice()).isNull();
+    }
+
+    @Test
+    @DisplayName("sync：手工新增（source=manual）的选项不被规则同步接管 / 误删")
+    void syncKeepsManualOptionSource() {
+        when(routeRuleMapper.selectList(any())).thenReturn(List.of(
+                optionRule("r1", "免熨", "6.00", OffsetDateTime.now(), "韩褶")));
+        when(definitionMapper.selectList(any())).thenReturn(List.of(definition("def-hz", "韩褶")));
+        when(craftMapper.selectList(any())).thenReturn(List.of());
+        when(processingItemMapper.selectIdNameIncludingDeletedByTenant(TENANT)).thenReturn(List.of());
+        when(conditionMapper.selectList(any())).thenReturn(List.of());
+        ProductionOption manual = ProductionOption.builder()
+                .id(ProductionRouteConditionService.specialOptionId(TENANT, "免熨"))
+                .tenantId(TENANT).name("免熨").unit("套").status("active")
+                .source(ProductionOptionCatalogService.SOURCE_MANUAL)
+                .orderEnabled(true).washLabelPrint(false).deleted(0).build();
+        when(specialOptionMapper.selectList(any())).thenReturn(List.of(manual));
+
+        service.sync(TENANT);
+
+        verify(specialOptionMapper, never()).insert(any(ProductionOption.class));
+        @SuppressWarnings("rawtypes")
+        ArgumentCaptor<LambdaUpdateWrapper> update =
+                ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(specialOptionMapper).update(isNull(), update.capture());
+        assertThat(update.getValue().getParamNameValuePairs().values())
+                .contains(ProductionOptionCatalogService.SOURCE_MANUAL);
     }
 
     @Test

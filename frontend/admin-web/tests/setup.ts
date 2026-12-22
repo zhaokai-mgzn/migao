@@ -392,6 +392,27 @@ vi.mock('@/lib/api-option-catalog', async () => {
       const updated = { ...base, ...patch, price_mixed: 'customer_unit_price' in patch ? false : base.price_mixed }
       return { data: { success: true, data: updated } }
     }),
+    create: vi.fn(async (params: {
+      name: string
+      customer_unit_price?: number | null
+      order_enabled?: boolean
+      wash_label_print?: boolean
+    }) => ({
+      data: {
+        success: true,
+        data: {
+          key: params.name,
+          names: [params.name],
+          customer_unit_price: params.customer_unit_price ?? null,
+          price_mixed: false,
+          order_enabled: params.order_enabled ?? true,
+          wash_label_print: params.wash_label_print ?? false,
+        },
+      },
+    })),
+    remove: vi.fn(async (key: string) => ({
+      data: { success: true, data: { key, deleted: true } },
+    })),
   }
   return { optionCatalogApi }
 })

@@ -35,6 +35,7 @@ import {
   type WorkerPieceworkLedger,
 } from '../../../services/workerPieceworkService'
 import { WORKER_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
+import { businessClockText } from '../../../utils/businessTime'
 import { reportReturnUrl } from '../../../utils/reportEntry'
 import { clearWorkerSession, hasWorkerSession } from '../../../utils/workerSession'
 import { useFontScale } from '../../../hooks/useFontScale'
@@ -106,11 +107,9 @@ function text(value: unknown): string {
   return value === null || value === undefined ? '' : String(value).trim()
 }
 
-/** ISO 时间 → `HH:mm`（只格式化，不换算时区；服务端给的就是业务时区偏移）。 */
+/** ISO 时间 → 业务时区 `HH:mm`（`…Z` 换算到 Asia/Shanghai；统一走 businessTime，issue #10439）。 */
 function formatTime(value: unknown): string {
-  const raw = text(value)
-  const matched = /T(\d{2}:\d{2})/.exec(raw)
-  return matched ? matched[1] : ''
+  return businessClockText(value)
 }
 
 /** 工序显示名：逻辑名 · 部位（服务端读时派生）；缺逻辑名 ⇒ 用快照名原文。 */

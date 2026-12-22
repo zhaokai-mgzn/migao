@@ -25,6 +25,8 @@
 // `src/shared/`）：说明符落在发布集 `src/**` 内，发布与 `location /w/` 的 JS MIME 自动覆盖，
 // 无需改 nginx、无需放宽发布腿红线。
 import { operationDisplayName } from './shared/operation-display.mjs'
+// 时间展示的单一真值（issue #10439）：带时区时间戳换算到业务时区 Asia/Shanghai。
+import { businessDateTimeText } from './business-time.mjs'
 // 本部位生产信息（母单 #6901）的标签 / 单位 / 格式化走**唯一一份**（`position-spec.mjs`）——
 // 与机台屏（`machine.mjs`）共用；本文件**不**再写第二份标签表（那正是本单要治的形态）。
 import { specRows } from './position-spec.mjs'
@@ -1405,19 +1407,10 @@ function qualityPending(state) {
   return (state == null ? void 0 : (state.quality == null ? void 0 : (state.quality.latest == null ? void 0 : state.quality.latest.result))) === 'rework'
 }
 
-/** 记录时刻：`2026-10-27T14:32:00+08:00` ⇒ `2026-10-27 14:32`（只切不改；缺值 / 太短 ⇒ ''）。 */
+/** 记录时刻：`2026-10-27T14:32:00+08:00` ⇒ `2026-10-27 14:32`（缺值 / 太短 ⇒ ''）。
+ *  带时区（Z / ±HH:MM）换算到业务时区 Asia/Shanghai（issue #10337 F-06），统一走 businessTime（#10439）。 */
 function recordTime(value) {
-  const raw = typeof value === 'string' ? value.trim() : ''
-  if (raw.length < 16) return ''
-  // 带时区（Z / ±HH:MM）⇒ 先换算到业务时区 Asia/Shanghai（+08:00）再落文本（issue #10337 F-06：
-  // 服务端 reported_at 可能是 UTC 的 `…Z`，直接切片会把本地 11:32 显示成 03:32）。
-  // 不带时区的老形态保持「只切不改」，既有读面输出逐字不变。
-  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
-    const ms = Date.parse(raw)
-    if (Number.isNaN(ms)) return ''
-    return new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ')
-  }
-  return raw.slice(0, 16).replace('T', ' ')
+  return businessDateTimeText(value)
 }
 
 /** 记录数量写法：`2.00` ⇒ `2`（记录行只做「数字本身的写法」，不做任何聚合）。 */

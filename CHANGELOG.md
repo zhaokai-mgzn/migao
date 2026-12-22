@@ -7,6 +7,28 @@
 - 成品出库就绪改为「本单成品帘 + 全部命中专属件都在库」；缺余料带回 / 绑带不出库。出库详情按件列出三类的入库标签号与仓位，整单出库时一次性全部出库并打印同一张出库单。
 - 修复绑定多道工序的报工漏洞：选择器列出本套**全部**自己绑定的待做工序（含跨部位 / 套级），可选自己的任一道；多道都有活不自动猜，唯一一道或专属件本身唯一确定时才自动提交；选到非自己绑定的工序仍 422 拒绝。
 - 判据：`ProductionSetAllocationWiringTest#instantiateCreatesOptionTokensForSpecialOptions`、`ProductionScanServiceTest`（专属码虚拟 / 绑带工序 / 多绑定跨部位 / 已入库回显）、`ProductionScanCompleteServiceTest#optionPieceVirtualReportCreatesFinishedInboundOnly`、`FinishedGoodsReadinessServiceTest#optionPieceInStockIsRequiredForOutbound`、`FinishedGoodsServiceTest#finishedLabelForOptionPieceCarriesOptionName`、`WorkerShipmentReadyServiceTest#orderDetailIncludesOptionPiecesForUnifiedPacking`、`wash-label-content.test.ts`（三码不同 / 缺码不回落）、`report-state.test.ts` + `worker-report-auto-parity.test.ts`（`determined_by=piece` 自动报）、`worker-h5-shipment-ready.test.mjs`（专属件随详情列出）。
+### 特殊选项支持新增与删除（2026-12-22，issue #10435）
+
+- 企业基础设置 →「特殊选项」此前只能改对客价 / 下单可选 / 专属水洗唛，缺少新增与删除。现面板提供「新增特殊选项」（选项名称 + 对客单价，空 = 未定价；下单可选默认开、专属水洗唛默认关）和每行「删除」（二次确认，说明关联条件会一并移除）；布 / 纱派生族直接填语义名（余料带回 / 绑带），按帘种自动展开成两行。
+- 删除为整组软删，并同步软删引用它的路线规则与适用条件（否则下一次同步会按残留规则把选项复活）；历史订单一字不变；面板手工新增（source=manual）的选项不会因删除规则被同步带走。
+- 新增后端端点 `POST /api/admin/production/special-options`、`DELETE /api/admin/production/special-options/{key}`（均需 `processing:manage`；同名已存在 409，校验失败 422）。
+- 判据：`frontend/admin-web/tests/unit/components/OptionCatalogPanel.test.tsx`（新增 / 删除 / 二次确认 / 取消不删）、`frontend/admin-web/tests/unit/lib/api-option-catalog.test.ts`（POST/DELETE 路径与编码）、`ProductionOptionCatalogServiceTest`（新增 / 族展开 / 校验 / 复活 / 删除整组与引用）、`ProductionSpecialOptionControllerTest`（端点权限码）、`ProductionRouteConditionServiceTest#syncKeepsManualOptionSource`。
+### 成品帘水洗唛保持原 15 行（货号行仍印颜色内容）；仅保留余料带回 / 绑带专属唛字段补充（2026-12-22，issue #10446）
+
+- 撤销 #10440 对成品帘水洗唛的误改：常规唛恢复 15 行、`货号: <colorName>`、50×140 / 上下各 15mm；不印商品货号、不出现独立「颜色」行（用户裁定成品帘水洗唛已是最优解，不要动）。
+- 保留余料带回 / 绑带专属唛的补充：10 行（客户 / 安装小区 / 安装位置 / 套序 / 货号 / 颜色 / 门幅 / 宽高 / 工艺 / 特殊选项）、纸型 50×110；专属唛的货号取商品货号（订单明细 `skuCode`），颜色取 `colorName`。
+- 判据：`frontend/admin-web/tests/unit/lib/wash-label-content.test.ts`、`TaskCardPrint.test.tsx` 的常规 15 行 / 专属 10 行对照；本机定点测试与 CI 为准。
+
+### 工人端「我的计件」报工时间按业务时区显示，不再是 UTC（2026-12-22，issue #10439）
+
+- 「我的计件」明细行的时间此前直接截取服务端 `created_at`（带 `Z` 的 UTC ISO）⇒ 本地 13:09 的报工显示成 05:09；现带时区时间戳统一换算到业务时区 Asia/Shanghai 再显示（不带时区的老形态仍保持只切不改）。
+- 同一口径收敛：返工记录行时间 / 工人返工记录页「最近返工」/ H5 返工页「最近返工」也统一复用业务时区时间真值，不再各写一份截串。
+- 判据：`frontend/bmini-app/tests/business-time.test.ts`（UTC⇒本地 + 类级守卫）、`worker-piecework-page.test.tsx` 的 ⑧-b、`report-state.test.ts` 与 `worker-rework-page.test.tsx` 的 UTC 用例、`report-h5/tests/worker-h5-business-time.test.mjs`、`worker-h5-rework-page.test.mjs` 的 UTC 用例。
+### 余料带回 / 绑带专属水洗唛补齐客户 / 套信息 / 安装小区位置 / 货号 / 颜色 / 门幅；成品帘水洗唛「货号」与「颜色」拆行（2026-12-22，issue #10437）
+
+- 专属唛（余料带回 / 绑带）由 5 行增至 10 行：客户 / 安装小区 / 安装位置 / 套序 / 货号 / 颜色 / 门幅 / 宽高 / 工艺 / 特殊选项，行序沿用成品帘水洗唛；专属唛纸型 50×80 → 50×110（留白仍 8/8），常规唛仍 50×140。
+- 成品帘水洗唛与专属唛同步把「货号」与「颜色」拆为两行：货号 = 商品货号（订单明细 `skuCode` = `products.sku_code`；存量加工单快照缺 `productCode` 时按 itemId 从订单明细补齐，不拿 SKU 组合码冒充），颜色 = `colorName`；成品帘水洗唛常规字段 15 → 16 行。
+- 判据：`frontend/admin-web/tests/unit/lib/wash-label-content.test.ts`、`TaskCardPrint.test.tsx`、`wash-label.test.ts`、`wash-label-metrics.test.ts`、`print-media.test.ts`、`PrintDocPreview.test.tsx` + `tests/unit_ci_workflows/{test_wash_label_geometry_guard,test_print_media_matrix_guard,test_wash_label_single_source}.py`。
 
 ### 终端首页「裁高计算」恢复进机台页（2026-12-22，issue #10431）
 

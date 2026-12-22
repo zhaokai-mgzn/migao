@@ -54,7 +54,7 @@ PRINT_DOCS: tuple[tuple[str, str | tuple[str, ...]], ...] = (
     ("frontend/admin-web/src/components/orders/ProcessingDoc.tsx", "a4"),
     (
         "frontend/admin-web/src/components/production/TaskCardPrint.tsx",
-        ("label-50x140", "label-50x80-option"),
+        ("label-50x140", "label-50x110-option"),
     ),
 )
 
@@ -1069,25 +1069,25 @@ def test_c12_customer_visible_docs_never_print_internal_short_code():
 # ── C13：同一份单据两种纸型，两种 @page 都在射程（issue #8107）────────────────
 
 def test_c13_two_papers_of_one_doc_are_both_in_scope():
-    """C13：水洗唛的文档级 `@page`（50×140）与命名页 `@page wash-label-option`（50×80）都在射程。"""
+    """C13：水洗唛的文档级 `@page`（50×140）与命名页 `@page wash-label-option`（50×110）都在射程。"""
     matrix = _matrix()
     rel = "frontend/admin-web/src/components/production/TaskCardPrint.tsx"
     code = _strip_comments(_read(rel))
     declared = next(_declared_media(entry) for entry in PRINT_DOCS if entry[0] == rel)
-    assert declared == ("label-50x140", "label-50x80-option"), (
-        f"水洗唛必须登记**两种纸**（常规唛 50×140 + 专属唛 50×80），现登记 {declared}"
+    assert declared == ("label-50x140", "label-50x110-option"), (
+        f"水洗唛必须登记**两种纸**（常规唛 50×140 + 专属唛 50×110），现登记 {declared}"
     )
 
     # 反空跑锚点：两种 @page 真的都在文件里（文档级 + 命名页）
     assert _PAGE_RULE_CALL_RE.findall(code) == ["label-50x140"], "文档级 @page 不在射程"
-    assert _NAMED_PAGE_CALL_RE.findall(code) == ["label-50x80-option"], "命名页 @page 不在射程"
+    assert _NAMED_PAGE_CALL_RE.findall(code) == ["label-50x110-option"], "命名页 @page 不在射程"
     assert _doc_page_problems(rel, declared, code, matrix) == []
 
-    # ① 删掉命名页 ⇒ 「登记了 label-50x80-option 却没人用」⇒ 红
+    # ① 删掉命名页 ⇒ 「登记了 label-50x110-option 却没人用」⇒ 红
     without_named = _NAMED_PAGE_CALL_RE.sub("", code)
     assert _fingerprint(without_named) != _fingerprint(code), "注入 ① 未生效"
     assert _doc_page_problems(rel, declared, without_named, matrix), (
-        "删掉命名页后登记表里的 label-50x80-option 无人使用却没判红 ⇒ 登记表变成没人校验的清单"
+        "删掉命名页后登记表里的 label-50x110-option 无人使用却没判红 ⇒ 登记表变成没人校验的清单"
     )
 
     # ② 少登记一种纸（登记表退回单张）⇒ 命名页用了未登记介质 ⇒ 红

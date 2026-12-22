@@ -176,4 +176,8 @@ describe('工人返工记录页（issue #7921）', () => {
     expect(reworkAtText('2026-10-26')).toBe('')
     expect(reworkRowModel(sparse).cells).toEqual([])
   })
+
+  it('⑤-b 最近返工时间：UTC …Z 换算为 Asia/Shanghai（issue #10439）', () => {
+    expect(reworkAtText('2026-10-26T09:00:00Z')).toBe('2026-10-26 17:00')
+  })
 })
