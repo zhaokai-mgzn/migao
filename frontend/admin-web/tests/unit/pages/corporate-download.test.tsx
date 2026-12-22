@@ -151,6 +151,17 @@ describe('官网下载页：清单正常时逐项展示（issue #8195）', () =>
     expect(link).toHaveAttribute('href', COMPAT_MANIFEST.download_url)
   })
 
+  it('明确区分两条 Android 发行线：标准版 H5 页面 / 兼容版原生裁高（按页面内核选版）', async () => {
+    bothManifests()
+    render(await DownloadPage())
+
+    expect(screen.getAllByText(/H5 页面/).length).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText(/原生裁高/).length).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText(/Chrome 75 及以上/).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText(/低于 Chrome 75/).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('我该下哪个？')).toBeInTheDocument()
+  })
+
   it('先按**本站**读清单（否则生产清单里的下载地址会被写成测试域，同族 #8941）', async () => {
     vi.stubEnv('NEXT_PUBLIC_SITE_DOMAIN', 'cytda.com')
     const fetchMock = bothManifests()

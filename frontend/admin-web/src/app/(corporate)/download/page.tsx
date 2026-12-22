@@ -60,7 +60,7 @@ export default async function DownloadPage() {
       <PageHero
         kicker="下载中心"
         title="下载生意管家终端"
-        lead="车间一体机（Windows）、Android 标准版（手持标签机 / 新一体机）与 Android 兼容版（老设备原生裁高）的正式安装包在此下载。版本号、发布时间与校验值以本页显示为准；尚未发布的终端会明确标注，不以占位版本充数。"
+        lead="车间一体机（Windows）、Android 标准版（H5 页面；手持标签机 / 新一体机）与 Android 兼容版（原生裁高；老设备专用）的正式安装包在此下载。版本号、发布时间与校验值以本页显示为准；尚未发布的终端会明确标注，不以占位版本充数。"
         chips={['Windows 10 / 11 一体机', 'Android 标准版', 'Android 兼容版（老设备）', '官网直发 · 不上架应用市场']}
       />
 

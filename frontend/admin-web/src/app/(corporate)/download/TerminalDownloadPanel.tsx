@@ -151,8 +151,8 @@ function VersionGuide() {
           打开终端 → 菜单 → 关于 → 找到「页面内核」。
         </li>
         <li>
-          Chrome 75 及以上 → 下载 <strong>Android 标准版</strong>；低于 Chrome 75 → 下载{' '}
-          <strong>Android 兼容版</strong>。
+          Chrome 75 及以上 → 下载 <strong>Android 标准版</strong>（H5 页面）；低于 Chrome 75 → 下载{' '}
+          <strong>Android 兼容版</strong>（原生裁高）。
         </li>
         <li>Windows 10 / 11 一体机 → 下载 <strong>Windows 安装包</strong>。</li>
       </ol>
@@ -185,7 +185,7 @@ export default function TerminalDownloadPanel({
         />
         <ReleaseCard
           title="Android 标准版"
-          subtitle="安卓手持标签机、新安卓一体机（系统 WebView Chrome 75 及以上）。功能完整：报工、入库、补打、发货、打印、裁高。"
+          subtitle="安卓手持标签机、新安卓一体机（H5 页面；系统 WebView Chrome 75 及以上）。功能完整：报工、入库、补打、发货、打印、裁高。"
           release={android}
           linkLabel="下载 Android 安装包"
           versionText={(release) =>
@@ -197,7 +197,7 @@ export default function TerminalDownloadPanel({
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
         <ReleaseCard
           title="Android 兼容版（老设备专用）"
-          subtitle="仅限系统 WebView 低于 Chrome 75 的老安卓一体机（如 Android 6）。原生裁高，不依赖 WebView，不包含打印 / 入库 / 发货。"
+          subtitle="仅限系统 WebView 低于 Chrome 75 的老安卓一体机（如 Android 6）。原生裁高（不使用 H5 页面），不依赖 WebView；不包含打印 / 入库 / 发货。"
           release={compat}
           linkLabel="下载 Android 兼容版"
           note={COMPAT_RELEASE_NOTE}
