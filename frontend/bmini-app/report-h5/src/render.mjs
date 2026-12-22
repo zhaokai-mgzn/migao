@@ -1085,6 +1085,13 @@ function orderInfoBlock(v, includeProcessingOrder = true) {
   </div>`
 }
 
+/** 订单被修改过（issue #10418）：旧码已自动对应到新活跃加工单，给出可见提示（不缺键不渲染）。 */
+function orderModifiedNotice(v) {
+  const text = typeof (v == null ? void 0 : v.order_modified_notice) === 'string' ? v.order_modified_notice.trim() : ''
+  if (!text) return ''
+  return `<p class="wh5-notice" id="wh5-order-modified" role="status">${esc(text)}</p>`
+}
+
 function selectView(state) {
   const sets = (_v17 => _v17 != null ? _v17 : [])((state.view == null ? void 0 : state.view.selections))
   const set = findSet(state.view, state.selection.setId)
@@ -1102,6 +1109,7 @@ function selectView(state) {
   <section class="wh5-card">
     <h1 class="wh5-title">请选择套号与部位</h1>
     ${orderInfoBlock(state.view, false)}
+    ${orderModifiedNotice(state.view)}
     ${state.notice ? `<p class="wh5-notice" id="wh5-notice">${esc(state.notice)}</p>` : ''}
     <p class="wh5-sub">这张是加工单上的码，只到加工单一级 —— 请选是哪一套、哪个部位（只有一套一个部位时系统会直接进，不用选）。</p>
     <div class="wh5-group"><span class="wh5-group-label">选套</span>${setsHtml}</div>
@@ -1507,6 +1515,7 @@ function mainView(state) {
     ${finishedInboundErrorCard(state)}
   <section class="wh5-card">
     ${orderInfoBlock(v)}
+    ${orderModifiedNotice(v)}
     <div class="wh5-set" id="wh5-set">第 ${esc(v.set_no)} 套 · ${esc((_v24 => _v24 != null ? _v24 : '')((v.position == null ? void 0 : v.position.position_name)))}</div>
     ${ternLine(v)}
     ${boundPicker}
@@ -1552,6 +1561,7 @@ function mainView(state) {
   ${finishedInboundErrorCard(state)}
   <section class="wh5-card">
     ${orderInfoBlock(v)}
+    ${orderModifiedNotice(v)}
     <div class="wh5-set" id="wh5-set">第 ${esc(v.set_no)} 套 · ${esc((_v25 => _v25 != null ? _v25 : '')((v.position == null ? void 0 : v.position.position_name)))}</div>
     ${ternLine(v)}
     ${workerOperationLine(v)}

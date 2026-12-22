@@ -168,3 +168,15 @@ test('选择屏不再自称「旧码」，且能唯一确定时不进这一屏�
   assert.ok(!html.includes('旧码'), '屏上不得再出现「旧码」这个词')
   assert.match(html, /请选择套号与部位/, '仍然要能看出「这一步是选套/部位」')
 })
+
+
+test('🔴 订单被修改过：旧码降级页与部位页都显示服务端下发提示（issue #10418）', () => {
+  const modified = { ...DEGRADED, order_modified: true, order_modified_notice: '订单已被修改过：请按下面显示的工序继续报工' }
+  const selectHtml = renderPage(reduce(workerLoggedIn(), { type: 'resolved', view: modified }), modified)
+  assert.ok(selectHtml.includes('wh5-order-modified'), '选择屏必须显示订单被修改的提示')
+  assert.ok(selectHtml.includes('订单已被修改过'), '提示文案来自服务端')
+  const picked = { ...modified, granularity: 'set_position', needs_selection: [], selections: [], set_no: 1,
+    position: { order_item_id: 'oi-1', position_name: '布帘' }, operation: { operation_id: 'op-1', logical_name: '精裁', qty: 1, unit: '米' }, alternatives: [] }
+  const mainHtml = renderPage(reduce(workerLoggedIn(), { type: 'resolved', view: picked }), picked)
+  assert.ok(mainHtml.includes('wh5-order-modified'), '报工主屏也必须显示订单被修改的提示')
+})

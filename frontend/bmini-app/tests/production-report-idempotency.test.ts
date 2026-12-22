@@ -191,4 +191,16 @@ describe('ReportInFlightLock（报工在飞锁本体）', () => {
     first.tryAcquire()
     expect(second.tryAcquire()).toBe(true)
   })
+
+  it('🔴 服务端业务失败的消息透传给页面（error.message，不是只剩 HTTP 404 技术串；issue #10418）', async () => {
+    ;(Taro.request as jest.Mock).mockResolvedValue({
+      statusCode: 404,
+      data: { success: false, error: { code: 'NOT_FOUND', message: '工序不存在' } },
+    })
+
+    const res = await completeByScan(PART_TOKEN, 'op2', 'report-err')
+
+    expect(res.success).toBe(false)
+    expect(res.message).toBe('工序不存在')
+  })
 })

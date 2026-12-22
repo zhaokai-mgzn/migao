@@ -473,7 +473,7 @@ export async function scanResolve(
   } catch (error: any) {
     return {
       success: false,
-      message: error?.data?.message || error?.message || '无法识别该二维码，请手动输入单号',
+      message: error?.data?.error?.message || error?.data?.message || error?.message || '无法识别该二维码，请手动输入单号',
       offline: !error?.statusCode,
       // 🔴 401 必须可分辨（工人报工页据此引导登录，而不是当成「识别失败」）
       statusCode: error?.statusCode,
@@ -556,7 +556,7 @@ export async function completeByScan(
   } catch (error: any) {
     return {
       success: false,
-      message: error?.data?.message || error?.message || '报工失败，请重试',
+      message: error?.data?.error?.message || error?.data?.message || error?.message || '报工失败，请重试',
       // 无 HTTP 状态码 = 传输层失败（断网/超时）；有状态码 = 服务端已答复（业务拒绝）
       offline: !error?.statusCode,
       // 🔴 401 可分辨（工人报工页据此引导登录；离线队列不看这个字段，不受影响）
@@ -630,7 +630,7 @@ export async function reportOperationFree(
   } catch (error: any) {
     return {
       success: false,
-      message: error?.data?.message || error?.message || '报工失败，请重试',
+      message: error?.data?.error?.message || error?.data?.message || error?.message || '报工失败，请重试',
       // 无 HTTP 状态码 = 传输层失败（断网/超时）⇒ 可入队补传；有状态码 = 服务端已答复（业务拒绝）
       offline: !error?.statusCode,
     }

@@ -133,6 +133,10 @@ public class ProductionScanService {
     /** 旧码降级形态必须由工人补齐的两个选择（设计 §2.6 逐字）。 */
     private static final List<String> DEGRADED_NEEDS_SELECTION = List.of("set", "position");
 
+    /** 订单被修改过（改单自动作废旧加工单）时，扫码一屏的提示文案（issue #10418）。 */
+    public static final String ORDER_MODIFIED_NOTICE =
+            "订单已被修改过：这张旧码已自动对应到修改后的加工单，请按下面显示的工序继续报工";
+
     /**
      * 扫码详情面「部位明细键」（母单 #5161 / P0-C 起，母单 #6901 扩到全量生产信息）：
      * 一屏要看到商品身份 / 尺寸 / 加工 / 算料 / 派工 / 部位备注。
@@ -438,13 +442,70 @@ public class ProductionScanService {
                                                 Long tenantId, List<String> workerOperations, String workerId) {
         ProcessingOrderSet set = requireSet(partToken, tenantId);
         ProcessingOrder po = processingSetReadService.requireProcessingOrder(set.getProcessingOrderId(), tenantId);
-        Map<String, Object> view = setPositionView(po, set, partToken.getOrderItemId(), partToken.getPositionKind(),
+        String orderItemId = partToken.getOrderItemId();
+        String positionKind = partToken.getPositionKind();
+        boolean orderModified = false;
+        if (OrderStatusTransitions.CANCELLED.equals(po.getStatus())) {
+            // issue #10418：改单（#10387）会把原初始化态加工单自动作废并重新生成 ⇒ 旧纸上的部位码
+            // 不能再指向旧加工单（提交时按活跃加工单校验会 404）。这里按「套号 × 部位」映射到
+            // 当前活跃加工单的对应一件；旧码继续有效，只额外提示订单已被修改过。
+            ProcessingOrder active = processingOrderMapper.selectActiveByOrderId(po.getOrderId(), tenantId);
+            if (active == null) {
+                throw new BusinessException("SCAN_ORDER_MODIFIED",
+                        "订单已被修改或取消：这张码对应的加工单已作废，暂时不能报工",
+                        409,
+                        "请让管理员确认订单状态；订单重新生成加工单后再扫同一张码；若订单已取消，旧码作废属正常");
+            }
+            if (!active.getId().equals(po.getId())) {
+                List<ProcessingPositionOperation> oldOps = processingSetReadService
+                        .listSetOperations(po.getId(), set.getId(), tenantId);
+                final String oldItemId = orderItemId;
+                if (!StringUtils.hasText(positionKind)) {
+                    positionKind = oldOps.stream()
+                            .filter(op -> oldItemId != null && oldItemId.equals(op.getOrderItemId()))
+                            .map(ProcessingPositionOperation::getPositionKind)
+                            .filter(StringUtils::hasText)
+                            .findFirst().orElse(null);
+                }
+                String oldPositionName = oldOps.stream()
+                        .filter(op -> oldItemId != null && oldItemId.equals(op.getOrderItemId()))
+                        .map(ProcessingPositionOperation::getPositionName)
+                        .filter(StringUtils::hasText)
+                        .findFirst().orElse(null);
+                // 新加工单的套号带新加工单号前缀（set_no 不同），按**樘窗序号 set_index** 对齐。
+                ProcessingOrderSet newSet = activeSetByIndex(active, set.getSetIndex(), tenantId);
+                if (newSet == null) {
+                    throw orderModifiedPartGone("套（第 " + set.getSetIndex() + " 套）");
+                }
+                String newItemId = activeOrderItemIdOf(active, newSet, positionKind, oldPositionName, tenantId);
+                if (newItemId == null) {
+                    throw orderModifiedPartGone("部位（" + (positionKind == null ? "" : positionKind) + "）");
+                }
+                po = active;
+                set = newSet;
+                orderItemId = newItemId;
+                orderModified = true;
+            }
+        }
+        Map<String, Object> view = setPositionView(po, set, orderItemId, positionKind,
                 operationId, tenantId, workerOperations);
+        if (orderModified) {
+            view.put("order_modified", Boolean.TRUE);
+            view.put("order_modified_notice", ORDER_MODIFIED_NOTICE);
+        }
         // V197 / issue #7762：一张唛 = 一个仓位 ⇒ 随扫码视图直接下发「成品出库」块
         // （标签逐行 + allowed/reason/bin_code）；页面不再多发一次读请求。
         if (finishedGoodsService != null) {
+            // issue #10418：旧码映射到新加工单后，成品卡按新加工单那一件的部位码读（旧 token 查不到新单）。
+            String effectiveToken = partToken.getToken();
+            if (orderModified && setPartTokenMapper != null) {
+                ProcessingSetPartToken mapped = setPartTokenMapper.selectBySetPart(tenantId, set.getId(), orderItemId);
+                if (mapped != null && StringUtils.hasText(mapped.getToken())) {
+                    effectiveToken = mapped.getToken();
+                }
+            }
             view.put("finished_outbound", finishedGoodsService.washLabelView(
-                    tenantId, partToken.getToken(), workerId));
+                    tenantId, effectiveToken, workerId));
             // issue #7845：这张唛**已经入库**（打包工序报工那一下）⇒ 把「入库单 + 仓位 + 标签 +
             // 质检结论」摆回屏上（刷新、回退、重复扫同一张码都不丢卡片）。未入库 ⇒ null（不编造）。
             // 🔴 issue #10139：成品入库卡 / 打印入库标签**只给打包工序工人**（绑定含打包，或本加工单做过
@@ -452,10 +513,61 @@ public class ProductionScanService {
             boolean packWorker = finishedGoodsService.isPackWorker(
                     tenantId, po.getId(), workerId, workerOperations);
             view.put("finished_inbound", packWorker
-                    ? finishedGoodsService.completedInboundView(tenantId, partToken.getToken())
+                    ? finishedGoodsService.completedInboundView(tenantId, effectiveToken)
                     : null);
         }
         return view;
+    }
+
+    /** 订单被修改后，旧码对应的套/部位在新活跃加工单里找不到 ⇒ 明确说清并指路重打（不是 404 黑话）。 */
+    private static BusinessException orderModifiedPartGone(String what) {
+        return new BusinessException("SCAN_ORDER_MODIFIED_PART_GONE",
+                "订单已被修改过，这张码对应的" + what + "在修改后的加工单里已不存在 ⇒ 这张旧码不能继续报工",
+                422,
+                "请让管理员在订单详情重新打印任务卡 / 水洗唛后再扫码");
+    }
+
+    /** 新活跃加工单里按樘窗序号找套（同租户 + 未删 + 未作废）。 */
+    private ProcessingOrderSet activeSetByIndex(ProcessingOrder active, Integer setIndex, Long tenantId) {
+        if (setIndex == null || orderSetMapper == null) {
+            return null;
+        }
+        List<ProcessingOrderSet> rows = orderSetMapper.selectList(new LambdaQueryWrapper<ProcessingOrderSet>()
+                .eq(ProcessingOrderSet::getTenantId, tenantId)
+                .eq(ProcessingOrderSet::getProcessingOrderId, active.getId())
+                .eq(ProcessingOrderSet::getDeleted, 0)
+                .isNull(ProcessingOrderSet::getVoidedAt)
+                .eq(ProcessingOrderSet::getSetIndex, setIndex));
+        return rows == null || rows.isEmpty() ? null : rows.get(0);
+    }
+
+    /** 新活跃加工单的该套里，按部位类型（必要时加部位名）找对应订单行 id。 */
+    private String activeOrderItemIdOf(ProcessingOrder active, ProcessingOrderSet set, String positionKind,
+                                       String oldPositionName, Long tenantId) {
+        if (!StringUtils.hasText(positionKind)) {
+            return null;
+        }
+        List<ProcessingPositionOperation> ops = processingSetReadService
+                .listSetOperations(active.getId(), set.getId(), tenantId);
+        LinkedHashMap<String, String> idsByName = new LinkedHashMap<>();
+        for (ProcessingPositionOperation op : ops) {
+            if (op.getOrderItemId() != null && positionKind.equals(op.getPositionKind())) {
+                idsByName.putIfAbsent(op.getOrderItemId(), op.getPositionName());
+            }
+        }
+        if (idsByName.isEmpty()) {
+            return null;
+        }
+        if (idsByName.size() > 1 && StringUtils.hasText(oldPositionName)) {
+            List<String> byName = idsByName.entrySet().stream()
+                    .filter(e -> oldPositionName.equals(e.getValue()))
+                    .map(Map.Entry::getKey)
+                    .toList();
+            if (byName.size() == 1) {
+                return byName.get(0);
+            }
+        }
+        return idsByName.size() == 1 ? idsByName.keySet().iterator().next() : null;
     }
 
     /**
@@ -673,6 +785,10 @@ public class ProductionScanService {
         result.put("order_id", order.getId());
         result.put("processing_order_no", po == null ? null : po.getProcessingOrderNo());
         putOrderInfo(result, order);
+        if (po != null && scannedFromCancelledProcessingOrder(key, order.getId(), tenantId)) {
+            result.put("order_modified", Boolean.TRUE);
+            result.put("order_modified_notice", ORDER_MODIFIED_NOTICE);
+        }
         result.put("set_no", null);
         result.put("set_index", null);
         result.put("position", null);
@@ -735,7 +851,31 @@ public class ProductionScanService {
                 .filter(StringUtils::hasText)
                 .findFirst()
                 .orElse(null);
-        return setPositionView(po, set, orderItemId, positionKind, operationId, tenantId, workerOperations);
+        Map<String, Object> view = setPositionView(po, set, orderItemId, positionKind,
+                operationId, tenantId, workerOperations);
+        if (scannedFromCancelledProcessingOrder(key, order.getId(), tenantId)) {
+            view.put("order_modified", Boolean.TRUE);
+            view.put("order_modified_notice", ORDER_MODIFIED_NOTICE);
+        }
+        return view;
+    }
+
+    /**
+     * 这张旧码（加工单级 qr_token / 加工单号 / 短码）是否来自已作废的加工单（订单被改过）。
+     */
+    private boolean scannedFromCancelledProcessingOrder(String key, String orderId, Long tenantId) {
+        if (!StringUtils.hasText(key) || !StringUtils.hasText(orderId) || processingOrderMapper == null) {
+            return false;
+        }
+        List<ProcessingOrder> cancelled = processingOrderMapper.selectList(
+                new LambdaQueryWrapper<ProcessingOrder>()
+                        .eq(ProcessingOrder::getOrderId, orderId)
+                        .eq(ProcessingOrder::getTenantId, tenantId)
+                        .eq(ProcessingOrder::getDeleted, 0)
+                        .eq(ProcessingOrder::getStatus, OrderStatusTransitions.CANCELLED));
+        return cancelled != null && cancelled.stream().anyMatch(po ->
+                key.equals(po.getQrToken()) || key.equals(po.getProcessingOrderNo())
+                        || key.equals(po.getShortCode()));
     }
 
     /**

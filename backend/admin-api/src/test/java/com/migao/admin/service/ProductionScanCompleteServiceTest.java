@@ -1359,4 +1359,39 @@ class ProductionScanCompleteServiceTest {
         verify(finishedGoodsService).receiveByScanReport(eq(TENANT), any(Order.class), eq(TOKEN), eq("张三"));
         verify(finishedGoodsService, never()).receiveByScanReport(eq(TENANT), any(Order.class), eq(OLD_CODE), any());
     }
+
+    @Test
+    @DisplayName("🔴 改单作废旧加工单后：旧部位码仍可报工，落账在新活跃加工单的对应工序上（issue #10418）")
+    void oldPartTokenAfterOrderEditReportsOnActiveProcessingOrder() {
+        ProcessingOrder oldPo = processingOrder();
+        oldPo.setStatus("cancelled");
+        ProcessingOrder activePo = processingOrder();
+        activePo.setId("po-new");
+        activePo.setProcessingOrderNo("JG-NEW");
+        activePo.setStatus("generated");
+        ProcessingOrderSet newSet = ProcessingOrderSet.builder()
+                .id("set-new").tenantId(TENANT).processingOrderId("po-new")
+                .setIndex(14).setNo("JG-NEW-014").deleted(0).build();
+        ProcessingPositionOperation newOp = ProcessingPositionOperation.builder()
+                .id(OP_CLOTH).tenantId(TENANT).processingOrderId("po-new").setId("set-new")
+                .orderItemId("oi-new-cloth").positionKind("布帘").positionName("布艺遮光帘A")
+                .operationName("精裁-布").seq(1).unit("米").qty(new BigDecimal("11"))
+                .doneQty(BigDecimal.ZERO).unitPrice(new BigDecimal("3.50")).status("pending")
+                .isMustFinish(Boolean.TRUE).deleted(0).build();
+
+        when(setPartTokenMapper.selectOne(any())).thenReturn(partToken(TOKEN));
+        when(orderSetMapper.selectById(SET_ID)).thenReturn(orderSet());
+        when(processingOrderMapper.selectById(PO_ID)).thenReturn(oldPo);
+        when(processingOrderMapper.selectActiveByOrderId(ORDER_ID, TENANT)).thenReturn(activePo);
+        when(orderSetMapper.selectList(any())).thenReturn(List.of(newSet));
+        stubPending(newOp);
+
+        Map<String, Object> result = service.complete(body(TOKEN), TENANT, "key-10418", WORKER);
+
+        assertThat(result.get("set_no")).isEqualTo("JG-NEW-014");
+        assertThat(capturedWorkLog().getOperationId()).isEqualTo(OP_CLOTH);
+        verify(positionOperationMapper).advanceDoneQtyIfUnchanged(
+                eq(OP_CLOTH), eq(TENANT), eq(BigDecimal.ZERO), eq("pending"),
+                eq(new BigDecimal("11")), any(OffsetDateTime.class));
+    }
 }
