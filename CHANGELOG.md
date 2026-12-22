@@ -1,5 +1,28 @@
 # 变更日志
 
+### 加工单整单裁剪码：微信 `/s/` 规则进小程序，批量裁剪报工（2026-12-23，issue #10453）
+
+- 加工单（成品帘）打印纸左上角恢复「整单裁剪」二维码，码值取服务端 `scan_url`，路径为 `/s/b/<加工单短码>`（仍在微信后台已配置的 `/s/` URL 前缀下，不新增 `/o/` 规则）；只成品帘加工单印，面料单不印，短码不上纸。
+- 微信扫该码进小程序：报工入口识别 `/s/b/` 后转入新的「本单裁剪」页（未登录就地登录）；小程序内「扫一扫」同样分流。页面列出本单全部成品套帘，默认只勾选当前工人可报、仍待做的裁剪项，可逐套取消/调整，最后点一次「批量报工」。
+- 服务端按勾选的套重新解析，只处理裁剪组工序；每项仍走既有 `applyScanComplete`（实际裁剪批次人工确认、计件快照、批次台账、CAS、完工判定不放宽）。整批一次事务：任一项校验失败整批不记；支持现有 `X-Client-Request-Id` 幂等。读/写面均校验工人 session、租户、码未撤销、加工单未作废、非面料单。
+- 不新增表与迁移；旧 `/o/{短码}` 路由保留作浏览器/兼容兜底，`/s/b/{短码}` 与其共用同一份加工单解析。
+- 判据：`ProductionCutBatchServiceTest`、`WorkerCutBatchControllerTest`、`ProcessingOrderReadFaceTest` / `ProcessingOrderReadFaceShortCodeTest` / `ProcessingOrderShortLinkControllerTest`、`frontend/bmini-app/tests/cut-batch-page.test.tsx` / `worker-report-wechat-qr.test.tsx` / `worker-scanbar.test.tsx`、`frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx`、e2e `orders/print-preview.spec.ts`。
+
+### 下单时就提醒库存不足（2026-12-22，issue #10422）
+
+- 新增订单 / 修改订单页：逐行提前检查库存，**下单前**在界面吸底条给出「库存不足提醒」——SKU 总库存按库存口径（向上进位 0.1 米）比较；批次余量通过新只读端点 `POST /api/admin/orders/stock-preview` 预览（与自动派单同一个加工单快照构建器 / 行级可满足性判据：整卷面料、无加工项的非卖布行不提示）。不再等到订单创建成功、加工单/水洗唛出现「布料批次 —」才发现。
+- 存在库存不足提醒时点提交先弹确认（「返回修改」不建单；「仍然提交订单」才提交），不静默建单；库存预览仍在路上时提交会被提示稍候。
+- 只做提醒 + 提交确认，不改变自动派单的三级降级（无可用批次仍可派单）与批次扣账语义。
+- 判据：`OrderStockPreviewServiceTest` / `OrderStockPreviewControllerTest`（后端逐行读数、整卷/非生产行不需要批次、按物料去重一次取）；`frontend/admin-web/tests/unit/lib/order-create/stock-warning.test.ts` / `tests/unit/pages/orders-new-stock-warning.test.tsx`（SKU 与批次提醒、提交确认、充足时无提醒）。
+
+### 余料带回 / 绑带专属水洗唛独立码：扫码入库 + 成品出库三件统一打包；绑定多工序可选全量绑定工序（2026-12-22，issue #10438）
+
+- 余料带回 / 绑带水洗唛不再与本套成品帘共用二维码：每个「套 × 选项」按租户专属唛开关生成独立 token / 短码，打印取 `positions[].option_codes` 对应码，缺码时留空占位、不共用成品码；旧单重新实例化即补码，已打印的旧纸不失效。
+- 扫专属唛：有同名待做工序（如绑带-布）按该工序报工并计件；余料带回 / 工序已报完走件级报工，只登记这件成品入库（不写计件流水）。成功即生成成品入库单 + 仓位 + 入库标签，已入库重扫回显既有单，不重复入库。
+- 成品出库就绪改为「本单成品帘 + 全部命中专属件都在库」；缺余料带回 / 绑带不出库。出库详情按件列出三类的入库标签号与仓位，整单出库时一次性全部出库并打印同一张出库单。
+- 修复绑定多道工序的报工漏洞：选择器列出本套**全部**自己绑定的待做工序（含跨部位 / 套级），可选自己的任一道；多道都有活不自动猜，唯一一道或专属件本身唯一确定时才自动提交；选到非自己绑定的工序仍 422 拒绝。
+- 判据：`ProductionSetAllocationWiringTest#instantiateCreatesOptionTokensForSpecialOptions`、`ProductionScanServiceTest`（专属码虚拟 / 绑带工序 / 多绑定跨部位 / 已入库回显）、`ProductionScanCompleteServiceTest#optionPieceVirtualReportCreatesFinishedInboundOnly`、`FinishedGoodsReadinessServiceTest#optionPieceInStockIsRequiredForOutbound`、`FinishedGoodsServiceTest#finishedLabelForOptionPieceCarriesOptionName`、`WorkerShipmentReadyServiceTest#orderDetailIncludesOptionPiecesForUnifiedPacking`、`wash-label-content.test.ts`（三码不同 / 缺码不回落）、`report-state.test.ts` + `worker-report-auto-parity.test.ts`（`determined_by=piece` 自动报）、`worker-h5-shipment-ready.test.mjs`（专属件随详情列出）。
+
 ### Android 终端拆分为标准版 / 兼容版两条发行线（2026-12-22，issue #10448）
 
 - 标准版（H5 / WebView 完整版）与兼容版（原生裁高，老安卓一体机）分仓维护：兼容版独立私有仓 `migao-terminal-compat`，applicationId `com.migao.terminal.compat`，应用名「生意管家终端·兼容版」，从 v1.0.0 起；更新清单 `/terminal/compat/android/latest.json`，不再与标准版共用包名和更新通道。

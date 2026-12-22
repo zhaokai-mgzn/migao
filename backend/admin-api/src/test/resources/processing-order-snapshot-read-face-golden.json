@@ -1,8 +1,8 @@
 {
   "scanUrl" : {
-    "01-trailing-slash-trimmed" : "https://staging.example.com/o/SC-0001",
+    "01-trailing-slash-trimmed" : "https://staging.example.com/s/b/SC-0001",
     "02-blank-short-code" : null,
-    "03-empty-base" : "/o/SC-0001"
+    "03-empty-base" : "/s/b/SC-0001"
   },
   "readFace" : {
     "01-detail-all-fields" : {
@@ -77,7 +77,7 @@
       "routeSource" : "direct",
       "order_kind" : "processing",
       "short_code" : "SC-0001",
-      "scan_url" : "https://app.migaozn.com/o/SC-0001"
+      "scan_url" : "https://app.migaozn.com/s/b/SC-0001"
     },
     "02-detail-snapshot-json-string" : {
       "id" : "po-1",
@@ -151,7 +151,7 @@
       "routeSource" : "direct",
       "order_kind" : "processing",
       "short_code" : "SC-0001",
-      "scan_url" : "https://app.migaozn.com/o/SC-0001"
+      "scan_url" : "https://app.migaozn.com/s/b/SC-0001"
     },
     "03-detail-malformed-snapshot" : {
       "id" : "po-1",
@@ -181,7 +181,7 @@
       "routeSource" : "direct",
       "order_kind" : "processing",
       "short_code" : "SC-0001",
-      "scan_url" : "https://app.migaozn.com/o/SC-0001"
+      "scan_url" : "https://app.migaozn.com/s/b/SC-0001"
     },
     "04-detail-no-order" : {
       "id" : "po-1",
@@ -255,7 +255,7 @@
       "routeSource" : "direct",
       "order_kind" : "processing",
       "short_code" : "SC-0001",
-      "scan_url" : "https://app.migaozn.com/o/SC-0001"
+      "scan_url" : "https://app.migaozn.com/s/b/SC-0001"
     },
     "05-detail-without-short-code" : {
       "id" : "po-1",
@@ -359,7 +359,7 @@
       "routeSource" : null,
       "order_kind" : null,
       "short_code" : "SC-0001",
-      "scan_url" : "https://app.migaozn.com/o/SC-0001"
+      "scan_url" : "https://app.migaozn.com/s/b/SC-0001"
     }, {
       "id" : "po-2",
       "tenantId" : "1",
@@ -388,7 +388,7 @@
       "routeSource" : null,
       "order_kind" : null,
       "short_code" : "SC-0001",
-      "scan_url" : "https://app.migaozn.com/o/SC-0001"
+      "scan_url" : "https://app.migaozn.com/s/b/SC-0001"
     } ],
     "07-list-status-filter" : [ {
       "id" : "po-1",
@@ -418,7 +418,7 @@
       "routeSource" : null,
       "order_kind" : null,
       "short_code" : "SC-0001",
-      "scan_url" : "https://app.migaozn.com/o/SC-0001"
+      "scan_url" : "https://app.migaozn.com/s/b/SC-0001"
     } ],
     "08-list-outsourced-filter" : [ {
       "id" : "po-1",
@@ -448,7 +448,7 @@
       "routeSource" : null,
       "order_kind" : null,
       "short_code" : "SC-0001",
-      "scan_url" : "https://app.migaozn.com/o/SC-0001"
+      "scan_url" : "https://app.migaozn.com/s/b/SC-0001"
     } ],
     "09-list-null-order-ids" : [ {
       "id" : "po-1",
@@ -478,7 +478,7 @@
       "routeSource" : null,
       "order_kind" : null,
       "short_code" : "SC-0001",
-      "scan_url" : "https://app.migaozn.com/o/SC-0001"
+      "scan_url" : "https://app.migaozn.com/s/b/SC-0001"
     }, {
       "id" : "po-2",
       "tenantId" : "1",
@@ -507,7 +507,7 @@
       "routeSource" : null,
       "order_kind" : null,
       "short_code" : "SC-0001",
-      "scan_url" : "https://app.migaozn.com/o/SC-0001"
+      "scan_url" : "https://app.migaozn.com/s/b/SC-0001"
     } ],
     "10-list-empty" : [ ],
     "11-detail-missing-but-order-exists" : null,
@@ -543,7 +543,7 @@
       "routeSource" : null,
       "order_kind" : null,
       "short_code" : "SC-0001",
-      "scan_url" : "https://app.migaozn.com/o/SC-0001"
+      "scan_url" : "https://app.migaozn.com/s/b/SC-0001"
     }, {
       "id" : "po-2",
       "tenantId" : "1",
@@ -572,7 +572,7 @@
       "routeSource" : null,
       "order_kind" : null,
       "short_code" : "SC-0001",
-      "scan_url" : "https://app.migaozn.com/o/SC-0001"
+      "scan_url" : "https://app.migaozn.com/s/b/SC-0001"
     } ]
   },
   "snapshot" : {

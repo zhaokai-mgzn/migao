@@ -1483,6 +1483,8 @@ CREATE TABLE IF NOT EXISTS processing_set_part_tokens (
     set_id VARCHAR(64) NOT NULL REFERENCES processing_order_sets(id),
     order_item_id VARCHAR(36) NOT NULL,              -- 部位行（一部位一码）
     position_kind VARCHAR(16),
+    piece_kind VARCHAR(16) NOT NULL DEFAULT 'part',  -- V260 / #10438：part 成品帘码 / option 专属件码
+    option_name VARCHAR(64) NOT NULL DEFAULT '',     -- 专属件语义名（余料带回/绑带）；part 行空串
     token VARCHAR(64),                               -- 32 位 UUID 去横线；撤销 = 置 NULL（不换新 token）
     short_code CHAR(8),                              -- 人可读短码（V99，issue #4802）：8 位 Crockford Base32、随机、全局唯一；印刷品写 /s/<短码>
     print_count INTEGER NOT NULL DEFAULT 0,
@@ -1495,7 +1497,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_set_part_tokens_token
     WHERE deleted = 0;
 CREATE UNIQUE INDEX IF NOT EXISTS uk_set_part_tokens_part
     ON processing_set_part_tokens (tenant_id, set_id, order_item_id)
-    WHERE deleted = 0;
+    WHERE deleted = 0 AND piece_kind = 'part';
+-- 专属件码（V260 / #10438）：同套同部位、同一专属选项只有一张
+CREATE UNIQUE INDEX IF NOT EXISTS uk_set_part_tokens_option
+    ON processing_set_part_tokens (tenant_id, set_id, order_item_id, option_name)
+    WHERE deleted = 0 AND piece_kind = 'option';
 -- 短码全局唯一（V99，issue #4802）：`/s/<短码>` 那一跳**没有**租户上下文 ⇒ 跨租户也必须唯一
 CREATE UNIQUE INDEX IF NOT EXISTS uk_set_part_tokens_short_code
     ON processing_set_part_tokens (short_code)
@@ -4926,6 +4932,8 @@ CREATE TABLE IF NOT EXISTS finished_goods_stock (
     set_index INTEGER,
     part_token_id VARCHAR(64),
     short_code VARCHAR(20),
+    piece_kind VARCHAR(16) NOT NULL DEFAULT 'part',  -- V260 / #10438：part 成品帘 / option 专属件
+    option_name VARCHAR(64) NOT NULL DEFAULT '',     -- 专属件语义名
     product_id VARCHAR(64),
     product_name VARCHAR(255),
     quantity NUMERIC(10,2) NOT NULL CHECK (quantity > 0),
@@ -4945,7 +4953,12 @@ CREATE INDEX IF NOT EXISTS idx_finished_goods_bin_in_stock
     WHERE status = 'in_stock' AND deleted = 0;
 CREATE UNIQUE INDEX IF NOT EXISTS uk_finished_goods_set_part_in_stock
     ON finished_goods_stock (tenant_id, set_id, order_item_id)
-    WHERE status = 'in_stock' AND deleted = 0 AND set_id IS NOT NULL;
+    WHERE status = 'in_stock' AND deleted = 0 AND set_id IS NOT NULL
+      AND piece_kind = 'part';
+CREATE UNIQUE INDEX IF NOT EXISTS uk_finished_goods_option_in_stock
+    ON finished_goods_stock (tenant_id, set_id, order_item_id, option_name)
+    WHERE status = 'in_stock' AND deleted = 0 AND set_id IS NOT NULL
+      AND piece_kind = 'option';
 CREATE UNIQUE INDEX IF NOT EXISTS uk_finished_goods_legacy_item_in_stock
     ON finished_goods_stock (tenant_id, order_id, order_item_id)
     WHERE status = 'in_stock' AND deleted = 0 AND set_id IS NULL;

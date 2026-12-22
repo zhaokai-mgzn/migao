@@ -48,6 +48,7 @@ import {
   type FeePreviewResult,
   type RecognizedField,
 } from '@/lib/api'
+import type { OrderStockPreviewResult } from '@/lib/order-stock-preview-api'
 import { cn, resolveImageUrl } from '@/lib/utils'
 import { useOrderAmounts } from '@/hooks/useOrderAmounts'
 import { Button, Card, Input, Loading, Modal, PageHeader, SELECT_CONTROL } from '@/components/ui'
@@ -100,6 +101,7 @@ import {
   uniqueColors,
   unpricedCombinationLabel,
 } from '@/lib/order-create/display'
+import { stockWarningsOf } from '@/lib/order-create/stock-warning'
 import {
   CRAFT_CALC_DEBOUNCE_MS,
   DEFAULT_CRAFT_ITEM_NAME,
@@ -1677,9 +1679,76 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
 
   const feePreviewSignature = useMemo(() => JSON.stringify(feePreviewPayload), [feePreviewPayload])
 
+  /**
+   * **下单库存预览的入参**（issue #10422）—— 与创建订单同一形状（取提交真正要用的字段），
+   * 页面把「即将提交的那一份」原样送给服务端，避免预览与提交两套入参分叉。
+   */
+  const stockPreviewPayload = useMemo(
+    () => ({
+      items: pricedLines.map((l) => ({
+        productId: l.product?.id,
+        productName: l.persistedProductName || l.product?.name,
+        quantity: Number(l.quantity),
+        width: Number(l.width),
+        height: Number(l.height),
+        ...(l.sellingMethod ? { sellingMethod: l.sellingMethod } : {}),
+        ...(l.rollCount !== null ? { rollCount: l.rollCount } : {}),
+        ...(l.rollLengthM !== null ? { rollLengthM: l.rollLengthM } : {}),
+        processingInfo: processingInfoOfLine(l),
+      })),
+    }),
+    [pricedLines, processingInfoOfLine]
+  )
+  const stockPreviewSignature = useMemo(
+    () => JSON.stringify(stockPreviewPayload),
+    [stockPreviewPayload]
+  )
+
   const [feePreview, setFeePreview] = useState<FeePreviewResult | null>(null)
   const [feePreviewError, setFeePreviewError] = useState<string | null>(null)
   const [feePreviewPending, setFeePreviewPending] = useState(false)
+  const [stockPreview, setStockPreview] = useState<OrderStockPreviewResult | null>(null)
+  const [stockPreviewError, setStockPreviewError] = useState(false)
+  const [stockPreviewPending, setStockPreviewPending] = useState(false)
+  const [stockConfirmOpen, setStockConfirmOpen] = useState(false)
+
+  useEffect(() => {
+    // 老服务端 / 测试替身没有该端点 ⇒ 不请求、不产生提示（既有行为不受影响）
+    if (typeof orderApi.stockPreview !== 'function' || pricedLines.length === 0) {
+      setStockPreview(null)
+      setStockPreviewError(false)
+      setStockPreviewPending(false)
+      return
+    }
+    setStockPreviewPending(true)
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      try {
+        const res = await orderApi.stockPreview(stockPreviewPayload)
+        if (cancelled) return
+        setStockPreview(res.data?.data ?? null)
+        setStockPreviewError(false)
+      } catch {
+        if (cancelled) return
+        setStockPreview(null)
+        setStockPreviewError(true)
+      } finally {
+        if (!cancelled) setStockPreviewPending(false)
+      }
+    }, FEE_PREVIEW_DEBOUNCE_MS)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+    // 依赖只含入参签名：回写预览不改动入参 ⇒ 不会自激成请求风暴
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stockPreviewSignature, pricedLines.length])
+
+  /** 下单时的库存不足提醒（SKU 总库存 + 服务端批次预览；issue #10422） */
+  const stockWarnings = useMemo(
+    () => stockWarningsOf(pricedLines, stockPreview),
+    [pricedLines, stockPreview]
+  )
 
   useEffect(() => {
     // 没商品 ⇒ 没有可计价的行（本页初始态）⇒ 不请求
@@ -1977,7 +2046,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
   }
 
   // ===== 提交 =====
-  const handleSubmit = async () => {
+  const handleSubmit = async (opts?: { ignoreStock?: boolean }) => {
     const found = validate()
     if (Object.keys(found).length > 0) {
       toast.error('请完善订单信息')
@@ -1990,6 +2059,20 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
       }
       const firstKey = sortErrorKeys(Object.keys(found))[0] ?? ''
       setErrorFocus((prev) => ({ key: firstKey, tick: prev.tick + 1 }))
+      return
+    }
+
+    // 库存不足提醒（issue #10422）：先在界面上让商家看到，不要等订单创建后才发现。
+    // 预览还在路上 ⇒ 不急着提交（否则可能绕开提醒）。
+    if (typeof orderApi.stockPreview === 'function' && pricedLines.length > 0 && stockPreviewPending) {
+      toast.error('库存检查中，请稍候再提交')
+      return
+    }
+    if (
+      stockWarnings.some((w) => w.kind === 'batch') &&
+      !opts?.ignoreStock
+    ) {
+      setStockConfirmOpen(true)
       return
     }
 
@@ -2762,6 +2845,9 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                 {feePreviewPending && pricedLines.length > 0 && (
                   <span className="text-xs text-neutral-400">加工费计价中…</span>
                 )}
+                {stockPreviewPending && pricedLines.length > 0 && (
+                  <span className="text-xs text-neutral-400">库存检查中…</span>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -2773,7 +2859,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                 >
                   {feeDetailOpen ? '收起明细' : '费用明细'}
                 </button>
-                <Button onClick={handleSubmit} loading={submitting} size="lg">
+                <Button onClick={() => handleSubmit()} loading={submitting} size="lg">
                   {initialOrder ? '保存修改' : '提交订单'}
                 </Button>
                 <Button
@@ -2786,6 +2872,34 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                 </Button>
               </div>
             </div>
+            {/* **库存不足提醒**（issue #10422）：常显在吸底条上（同错误汇总，不藏进折叠区）。
+                行级提示（SKU 总库存 + 服务端批次预览），提交前就能看见。 */}
+            {stockWarnings.length > 0 && (
+              <div
+                data-testid="order-stock-warning"
+                className="mt-2 rounded border border-amber-200 bg-amber-50 px-3 py-2"
+              >
+                <p className="text-xs font-medium text-amber-700">
+                  库存不足提醒（{stockWarnings.length} 项）：
+                </p>
+                <ul className="mt-1 space-y-0.5">
+                  {stockWarnings.map((w, i) => (
+                    <li
+                      key={`${w.lineId}-${w.kind}-${i}`}
+                      data-testid="order-stock-warning-item"
+                      className="text-xs text-amber-800"
+                    >
+                      {w.message}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {stockPreviewError && (
+              <p data-testid="order-stock-preview-error" className="mt-1 text-xs text-neutral-500">
+                暂时查不到库存情况，提交时系统会先核对库存
+              </p>
+            )}
             {/* **「哪儿缺了」汇总**（issue #5840）：常显在吸底条上（不在任何折叠区里 ——
                 否则又变成「只有点开才看得见」）。逐条可点 ⇒ 自动展开对应折叠区并滚过去。 */}
             {errorEntries.length > 0 && (
@@ -3376,6 +3490,43 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           ) : (
             <p className="text-xs text-neutral-500">当前加工单没有已报工工序，将直接生成新加工单。</p>
           )}
+        </div>
+      </Modal>
+
+
+      {/* 库存不足时的提交确认（issue #10422）：先让商家看到提醒，再决定是否继续提交 */}
+      <Modal
+        open={stockConfirmOpen}
+        onClose={() => setStockConfirmOpen(false)}
+        title="库存不足提醒"
+        width={560}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setStockConfirmOpen(false)}>
+              返回修改
+            </Button>
+            <Button
+              onClick={() => {
+                setStockConfirmOpen(false)
+                void handleSubmit({ ignoreStock: true })
+              }}
+            >
+              仍然提交订单
+            </Button>
+          </>
+        }
+      >
+        <div data-testid="order-stock-confirm-warning" className="space-y-2">
+          <p className="text-sm text-neutral-700">
+            以下商品库存不足，提交后可能无法分配布料批次，或在下单时被拒：
+          </p>
+          <ul className="space-y-1">
+            {stockWarnings.map((w, i) => (
+              <li key={`${w.lineId}-${w.kind}-${i}`} className="text-sm text-amber-800">
+                {w.message}
+              </li>
+            ))}
+          </ul>
         </div>
       </Modal>
     </div>

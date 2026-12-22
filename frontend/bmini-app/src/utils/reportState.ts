@@ -499,14 +499,16 @@ export const BATCH_GATE_HINT = '请先填批次号再报工（这次从哪一批
  * **扫码即自动报工**的唯一判据（issue #7845；小程序页对齐终端 H5 的同一份口径，issue #10197）。
  *
  * 能报工 ≠ 能自动报：额外要求
- * ① 工序由工人档案唯一确定（`operation.determined_by === 'worker'`）——
- *    未绑定时服务端按顺序推断的那道未必是本次真正做的活，自动提交会记错计件；
+ * ① 工序由服务端唯一确定：工人档案绑定唯一（`determined_by === 'worker'`），或
+ *    本次扫的是专属件码、标签本身就确定了这一件（`determined_by === 'piece'`，V260 / #10438）。
+ *    未绑定且服务端按顺序推断的那道未必是本次真正做的活，不自动写；
  * ② 裁剪（`batch_required`）必须由工人确认实际裁剪批次后手点【报工】——
  *    即使派工已预填分配批次也不自动写（issue #10219）。
  */
 export function autoReportable(state: ReportState, view: ReportView | null = state.view): boolean {
   if (!canReport(state, view)) return false
-  if (view?.operation?.determined_by !== 'worker') return false
+  const determinedBy = view?.operation?.determined_by
+  if (determinedBy !== 'worker' && determinedBy !== 'piece') return false
   // issue #10219：要确认实际裁剪批次的工序（裁剪）一律不自动写 ——
   // 即使派工已预填分配批次，也必须让工人先核对/修改实际批次、再点【报工】确认。
   if (isBatchRequired(view)) return false

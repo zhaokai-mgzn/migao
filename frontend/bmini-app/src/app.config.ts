@@ -43,6 +43,8 @@ export default defineAppConfig({
     // 走 `/api/worker/production/scan[/complete]`（工人零商家权限码）；**记账口径一字未动**。
     // 为什么现在有这一页：2026-10-26 用户改判（#7806）——手机端收口到 bmini，小程序是最终形态。
     'pages/worker/report/index',
+    // 整单批量裁剪（issue #10453）：`/s/b/<加工单短码>` 的落地页；不是菜单页。
+    'pages/worker/cut-batch/index',
     // 工人**拍照入库**（issue #5052 P3）：拍上游标签 → 本机解码优先（0 次 LLM）→ 工人确认
     // → 过账（不可逆，二次确认）→ 出 50×80mm 标签 → 送打印（Web Bluetooth，Android / 桌面 Chrome）。
     // 走 `/api/worker/inbound/**`（工人零商家权限码，不是管理面）。

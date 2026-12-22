@@ -340,6 +340,82 @@ class ProductionScanServiceTest {
                 .containsExactly("op-2", "op-3", "op-9");
     }
 
+    @Test
+    @DisplayName("#10438 绑两道且分属两个部位 ⇒ 选择器必须列出本套自己绑定的全部待做工序（不只剩扫码部位）")
+    void multiBoundWorkerCanChooseOwnOperationOnAnotherPosition() {
+        List<ProcessingPositionOperation> ops = List.of(
+                op("op-1", ITEM_CLOTH, "布帘", "布艺遮光帘A", 1, "精裁-布", "11", "11"),
+                op("op-2", ITEM_CLOTH, "布帘", "布艺遮光帘A", 2, "定型-布", "11", "0"),
+                op("op-3", ITEM_CLOTH, "布帘", "布艺遮光帘A", 3, "复烫-布", "11", "11"),
+                op("op-4", ITEM_GAUZE, "纱帘", "纱帘B", 1, "精裁-纱", "8", "8"),
+                op("op-5", ITEM_GAUZE, "纱帘", "纱帘B", 2, "定型-纱", "8", "0"));
+        stubNewTokenScan(ITEM_CLOTH, ops);
+
+        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT,
+                List.of("定型", "复烫"));
+
+        // 旧实现只在本部位候选里找「复烫/定型」：复烫已完成、定型（布）唯一待做 ⇒ 直接自动选中，
+        // 纱帘上的「定型-纱」被藏起来。绑定工人应在**本套**范围内选自己那几道。
+        assertThat(result.get("operation")).isNull();
+        assertThat(result.get("worker_operation_state")).isEqualTo("select");
+        assertThat(alternatives(result)).extracting(a -> String.valueOf(a.get("operation_id")))
+                .containsExactly("op-2", "op-5");
+        // 显式选跨部位但属于自己绑定的工序 ⇒ 允许（写面按同一集合校验）
+        Map<String, Object> picked = service.resolve(NEW_CODE, "op-5", null, null, TENANT,
+                List.of("定型", "复烫"));
+        assertThat(operation(picked).get("operation_id")).isEqualTo("op-5");
+    }
+
+    @Test
+    @DisplayName("#10438 扫「余料带回」专属唛：无路线工序也给出件级虚拟工序（按专属件报工，不计件）")
+    void optionTokenWithoutRoutedOperationGetsVirtualPieceOperation() {
+        stubOptionTokenScan(ITEM_CLOTH, standardOps(), optionToken("余料带回"));
+
+        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, List.of());
+
+        assertThat(result.get("piece_kind")).isEqualTo(ProcessingSetPartToken.KIND_OPTION);
+        assertThat(result.get("option_name")).isEqualTo("余料带回");
+        Map<String, Object> op = operation(result);
+        assertThat(op.get("operation_id")).isEqualTo("piece:余料带回");
+        assertThat(op.get("determined_by")).isEqualTo("piece");
+        assertThat(op.get("logical_name")).isEqualTo("余料带回");
+        assertThat(result.get("alternatives")).isEqualTo(List.of());
+    }
+
+    @Test
+    @DisplayName("#10438 扫「绑带」专属唛：按标签确定绑带工序（绑两道也不会因为不唯一而拒绝自动报工）")
+    void optionTokenSelectsBoundTiebackOperationEvenWithTwoBindings() {
+        List<ProcessingPositionOperation> ops = new ArrayList<>(standardOps());
+        ops.add(op("op-20", ITEM_CLOTH, "布帘", "布艺遮光帘A", 20, "绑带-布", "1", "0"));
+        stubOptionTokenScan(ITEM_CLOTH, ops, optionToken("绑带"));
+
+        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT,
+                List.of("复烫", "绑带"));
+
+        Map<String, Object> op = operation(result);
+        assertThat(op.get("operation_id")).isEqualTo("op-20");
+        assertThat(op.get("logical_name")).isEqualTo("绑带");
+        assertThat(op.get("determined_by")).isEqualTo("piece");
+        assertThat(result.get("worker_operation_state")).isNull();
+    }
+
+    @Test
+    @DisplayName("#10438 专属件已入库 ⇒ 回显入库卡、不再下发虚拟工序（重扫不重复自动报）")
+    void scannedOptionTokenAlreadyInStockReturnsInboundAndNoOperation() {
+        stubOptionTokenScan(ITEM_CLOTH, standardOps(), optionToken("余料带回"));
+        Map<String, Object> inbound = new LinkedHashMap<>();
+        inbound.put("already", true);
+        inbound.put("bin_code", "A-01");
+        when(finishedGoodsService.completedInboundView(TENANT, NEW_CODE)).thenReturn(inbound);
+        ReflectionTestUtils.setField(service, "finishedGoodsService", finishedGoodsService);
+
+        Map<String, Object> result = service.resolve(NEW_CODE, null, null, null, TENANT, List.of());
+
+        assertThat(result.get("finished_inbound")).isSameAs(inbound);
+        assertThat(result.get("operation")).isNull();
+        assertThat(result.get("alternatives")).isEqualTo(List.of());
+    }
+
     // ============================================================ ①″ 本套工序**全量**展示（issue #10022，反转 #7965）
 
     @Test
@@ -981,7 +1057,7 @@ class ProductionScanServiceTest {
     }
 
     @Test
-    @DisplayName("类级守卫：扫码视图的 finished_inbound 只允许一处下发，且必须经 isPackWorker 门控")
+    @DisplayName("类级守卫：成品帘的 finished_inbound 只允许经 isPackWorker 门控；专属件码走另一条独立分支")
     void finishedInboundIsOnlyInjectedBehindPackWorkerGate() throws Exception {
         java.nio.file.Path file = java.nio.file.Path.of(
                 "src/main/java/com/migao/admin/service/ProductionScanService.java");
@@ -997,12 +1073,19 @@ class ProductionScanServiceTest {
                 hits.add(i);
             }
         }
-        assertThat(hits).as("finished_inbound 只允许一处下发（新增第二处注入 ⇒ 权限面会绕开打包门控）")
-                .hasSize(1);
-        int at = hits.get(0);
-        String window = String.join("\n", code.subList(Math.max(0, at - 6), Math.min(code.size(), at + 2)));
-        assertThat(window).as("下发 finished_inbound 之前必须经过 isPackWorker 门控")
-                .contains("isPackWorker");
+        // 两处：成品部位码（受打包门控） + 专属件码（V260 / #10438：扫专属唛本人要取件入库，不走打包门控）
+        assertThat(hits).as("finished_inbound 只允许这两处下发（第三处 = 又绕开权限面）").hasSize(2);
+        int gated = 0;
+        for (int at : hits) {
+            String window = String.join("\n", code.subList(Math.max(0, at - 8), Math.min(code.size(), at + 2)));
+            if (window.contains("isPackWorker")) {
+                gated++;
+                continue;
+            }
+            assertThat(window).as("未经过 isPackWorker 的那一处必须是专属件码分支")
+                    .contains("optionToken.getToken()");
+        }
+        assertThat(gated).as("成品帘部位码的下发必须保留 isPackWorker 门控").isEqualTo(1);
     }
 
     @Test
@@ -1123,8 +1206,27 @@ class ProductionScanServiceTest {
                 .id("tok-1").tenantId(TENANT).processingOrderId(PO_ID).setId(SET_ID)
                 .orderItemId(orderItemId)
                 .positionKind(ITEM_CLOTH.equals(orderItemId) ? "布帘" : "纱帘")
+                .pieceKind(ProcessingSetPartToken.KIND_PART)
                 .token(NEW_CODE).deleted(0)
                 .build();
+    }
+
+    /** 专属件码（V260 / issue #10438）：与成品部位码不同行、不同 token。 */
+    private ProcessingSetPartToken optionToken(String optionName) {
+        return ProcessingSetPartToken.builder()
+                .id("tok-option").tenantId(TENANT).processingOrderId(PO_ID).setId(SET_ID)
+                .orderItemId(ITEM_CLOTH).positionKind("布帘")
+                .pieceKind(ProcessingSetPartToken.KIND_OPTION).optionName(optionName)
+                .token(NEW_CODE).deleted(0)
+                .build();
+    }
+
+    private void stubOptionTokenScan(String scannedItemId, List<ProcessingPositionOperation> ops,
+                                     ProcessingSetPartToken token) {
+        when(setPartTokenMapper.selectOne(any())).thenReturn(token);
+        when(orderSetMapper.selectById(SET_ID)).thenReturn(set(SET_ID, SET_NO, 14, 0));
+        when(processingOrderMapper.selectById(PO_ID)).thenReturn(processingOrder());
+        when(positionOperationMapper.selectList(any())).thenReturn(ops);
     }
 
     /** 带**短码**的码行（同一行的两种表示：token + short_code，issue #4946）。 */

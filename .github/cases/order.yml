@@ -5200,13 +5200,13 @@ cases:
     expectations: []
     precondition: "[backend-contract] 确定性判据（无 LLM 环节）：管理端改单走 PUT /api/admin/orders/{id}/content；前端复用 orders/new/page.tsx（initialOrder 进入编辑模式）。"
     data_checks:
-      - "判据 1·**可编辑范围**：待付款保持可改；活跃加工单为 generated 且订单为待付款/已确认/生产中/已打包时可改；活跃加工单为 issued/in_processing 且订单为 confirmed/producing 时可改（issue #10418，改后由操作员确认截停）；活跃加工单 completed/outbound_completed 或订单已发货/已完成/已取消 ⇒ 422（界面不给死路）。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderContentEditTest.java（nonPendingOrderIsRejectedWith422AndWritesNothing / processingOrderInProgressAllowsEditWithoutAutoCancel / completedProcessingOrderStillRejectsEdit / generatedProcessingOrderAllowsEditWithoutAutoCancel / generatedProcessingOrderDoesNotAllowEditAfterShip）· OrderStatusTransitionsTest。"
-      - "判据 2·**改单保存不自动作废**：改单保存只更新订单内容/库存销量，不自动 CAS 加工单或回补批次；保存后由操作员在弹层选择不截停或截停（截停走 stop-production，见 OR-082）。执行点 = OrderContentEditTest（generatedProcessingOrderAllowsEditWithoutAutoCancel / processingOrderInProgressAllowsEditWithoutAutoCancel 断言 markStatusIfFrom + stockBatchConsumptionService.reverse 未被调用）。"
+      - "判据 1·**可编辑范围**：待付款保持可改；活跃加工单为 generated（初始化态）且订单为待付款/已确认/生产中/已打包时可改；活跃加工单为 issued/in_processing/completed/outbound_completed ⇒ 422 且带加工单号；订单已发货/已完成/已取消 ⇒ 422（界面不给死路）。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderContentEditTest.java（nonPendingOrderIsRejectedWith422AndWritesNothing / editRejectedWhenProcessingOrderExists / generatedProcessingOrderAllowsEditAndIsAutoCancelled / generatedProcessingOrderDoesNotAllowEditAfterShip）。"
+      - "判据 2·**初始化态加工单自动作废**：改单时 CAS generated→cancelled（并回补批次库存），原为 producing 的订单回退 confirmed；并发已推进 ⇒ 409、本事务回滚。执行点 = OrderContentEditTest（generatedProcessingOrderAllowsEditAndIsAutoCancelled 断言 markStatusIfFrom + stockBatchConsumptionService.reverse）。"
       - "判据 3·**库存/销量对称处理**：pending 未扣库存 ⇒ 只重跑前置校验（既有行为）；已确认/生产中/已打包已扣过 ⇒ 先按旧明细回补、再按新明细校验并重新扣减（与确认付款同一套 OrderStockService）。执行点 = OrderContentEditTest（editDoesNotRollbackStock / generatedProcessingOrderAllowsEditAndIsAutoCancelled 断言 decreaseSales + increaseSales）。"
-      - "判据 4·**前端复用建单页**：订单详情「修改订单」跳转 /orders/{id}/edit（不再挂弹窗）；该页只读订单后把 initialOrder 交给 orders/new/page.tsx；修改订单弹框相关组件与测试整体删除。执行点 = frontend/admin-web/tests/unit/pages/order-detail.test.tsx（待付款/已确认+generated/已确认+issued 显示并跳转；已打包+issued 不显示）· frontend/admin-web/tests/unit/pages/order-edit-page.test.tsx（读单→渲染 forms / 读失败四态）。"
+      - "判据 4·**前端复用建单页**：订单详情「修改订单」跳转 /orders/{id}/edit（不再挂弹窗）；该页只读订单后把 initialOrder 交给 orders/new/page.tsx；修改订单弹框相关组件与测试整体删除。执行点 = frontend/admin-web/tests/unit/pages/order-detail.test.tsx（待付款/已确认+generated 显示并跳转；issued 不显示）· frontend/admin-web/tests/unit/pages/order-edit-page.test.tsx（读单→渲染 forms / 读失败四态）。"
       - "判据 5·**改单回填与提交**：订单落库真值（颜色/规格/加工项/特殊选项/加工费组合改价/手工加工费行/安装信息/售卖方式等）回填到同一套表单；保存调用 updateOrderContent，明细不带 subtotal、金额由服务端重算；配布边合并回主布行。执行点 = frontend/admin-web/tests/unit/pages/orders-new-edit.test.tsx · frontend/admin-web/tests/unit/lib/order-edit-prefill.test.ts。"
     skip_reason: "[backend-contract] 无 LLM 写路径（修改订单是管理端后台动作，不经生意管家 Agent 工具）；由 admin-api 单测 + 前端页面/纯函数单测执行"
-    merge_log: "2026-12-22 新增（issue #10387，用户 2026-12-22 逐字见 user_inputs）：修改订单改走 /orders/[id]/edit 复用建单页（删除 EditOrderContentModal/EditOrderCustomerPicker/EditOrderMetaFields 弹框组件及其测试）；后端放宽内容编辑闸门到「pending 或关联加工单 generated」，并补保存时自动作废初始化态加工单 + 库存/销量回补重扣。2026-12-22 改判（issue #10418）：改单保存不再自动作废加工单，改为操作员确认截停；生产中 issued/in_processing 且订单 confirmed/producing 也允许改单。"
+    merge_log: "2026-12-22 新增（issue #10387，用户 2026-12-22 逐字见 user_inputs）：修改订单改走 /orders/[id]/edit 复用建单页（删除 EditOrderContentModal/EditOrderCustomerPicker/EditOrderMetaFields 弹框组件及其测试）；后端放宽内容编辑闸门到「pending 或关联加工单 generated」，并补保存时自动作废初始化态加工单 + 库存/销量回补重扣。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/OrderContentEditTest.java"
@@ -5221,10 +5221,45 @@ cases:
         - pr-check.yml
       verifies: []
 
-
   # ==========================================================================
-  # OR-082（issue #10418，用户 2026-12-22）：改单截停并续产
+  # OR-081（issue #10422，用户 2026-12-22 逐字）：下单时就提醒库存不足，不要等订单创建后再发现
   # ==========================================================================
+  - id: OR-081
+    legacy_id: ""
+    title: "下单时就提醒库存不足：SKU 总库存 + 批次可满足性预览（POST /api/admin/orders/stock-preview），提交前确认；整卷面料 / 无加工项行不提示"
+    domains:
+      - order
+      - ui
+    tier: normal
+    tags:
+      - order
+      - admin-web
+      - stock
+      - batch-ledger
+      - backend-contract
+    truths_ref:
+      - batch-ledger.auto-batch-dispatch
+    user_inputs:
+      - "用户 2026-12-22 逐字：「如果库存不足就在下单时就要在界面上提醒，千万不要等订单创建了再发现库存不足，这个问题先记issue」"
+    expectations: []
+    precondition: "[backend-contract] 确定性判据（无 LLM 环节）：下单库存预览走 POST /api/admin/orders/stock-preview（只读、不落库）；页面在 orders/new/page.tsx（新增与修改共用）。"
+    data_checks:
+      - "判据 1·**后端逐行读数与单一真值**：预览用 ProcessingOrderSnapshotBuilder（与派单同一快照构建器）判哪些行需要批次、用 StockSatisfiability/maxRemainingByMaterial 判行级可满足性（与派单池 stockSatisfiable 同源）；需要米数按 StockQuantity.toStockScaleByCeiling 向上进位到 0.1 米；不足文案含商品名 / 需要米数 / 最大批次余量；整卷面料与无加工项非卖布行 needsBatch=false 且不查批次；同物料多行去重后一次取。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderStockPreviewServiceTest.java、backend/admin-api/src/test/java/com/migao/admin/controller/OrderStockPreviewControllerTest.java。红证：去掉批次足量判据 / 把整卷行当需要批次 ⇒ 对应断言红。"
+      - "判据 2·**下单界面提醒**：页面把即将提交的明细送库存预览，在吸底条按行显示库存不足提醒（SKU 总库存不足 + 批次不足使用服务端文案）；SKU stock 缺席 / 批次充足 / 不需要批次不提醒（负控）。执行点 = frontend/admin-web/tests/unit/lib/order-create/stock-warning.test.ts、frontend/admin-web/tests/unit/pages/orders-new-stock-warning.test.tsx。"
+      - "判据 3·**提交前确认、不静默建单**：有库存不足提醒时点提交先弹确认——「返回修改」不调用 createOrder；「仍然提交订单」才建单；库存充足时无提醒、无确认直接建单。执行点 = frontend/admin-web/tests/unit/pages/orders-new-stock-warning.test.tsx。"
+      - "判据 4·**不改既有派单语义**：本改动只加只读预览与页面提醒，不改变自动派单三级降级、批次扣账与创建订单的 SKU 库存拦截；既有 OrderCreationService / AutoBatchDispatchTest 等回归保持通过。"
+    skip_reason: "[backend-contract] 下单库存提醒是管理端页面 + admin-api 只读预览，无 LLM 环节，不进 agent-eval 冒烟；由 Java 单测 + admin-web vitest 执行"
+    merge_log: "2026-12-22 新增（issue #10422）：新增只读端点 POST /api/admin/orders/stock-preview（逐行批次可满足性预览，共用派单快照构建器 + StockSatisfiability）；下单页吸底条显示 SKU/批次库存不足提醒，提交前确认（返回修改 / 仍然提交订单）。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderStockPreviewServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/OrderStockPreviewControllerTest.java"
+        - "frontend/admin-web/tests/unit/lib/order-create/stock-warning.test.ts"
+        - "frontend/admin-web/tests/unit/lib/order-stock-preview-api.test.ts"
+        - "frontend/admin-web/tests/unit/pages/orders-new-stock-warning.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
   - id: OR-082
     legacy_id: ""
     title: "改单截停生产流程：旧加工单/旧码明确失效，自动生成新加工单（新水洗唛），已报工进度按订单套数继承，可勾选部分已报工工序撤销后重报"

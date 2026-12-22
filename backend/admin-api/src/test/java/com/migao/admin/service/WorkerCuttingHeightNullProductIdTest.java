@@ -446,7 +446,7 @@ class WorkerCuttingHeightNullProductIdTest {
                                 Verdict.READ_IS_NULL_TOLERANT, "getOrDefault(c.getId(), 0L) ⇒ 空键安全")),
                 // ── 存量：get + 可能为 null 的键 ⇒ 由调用点显式短路（本包不改这些文件，仅登记） ──
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionScanService.java|specByItemId",
-                        new IndexSite("specByItemId", "specByItemIdOf", "op.getOrderItemId()", "op.getOrderItemId()", 958,
+                        new IndexSite("specByItemId", "specByItemIdOf", "op.getOrderItemId()", "op.getOrderItemId()", 1125,
                                 Verdict.KEY_NULLABLE,
                                 "调用点已 `specByItemId == null ? null : ...get(op.getOrderItemId())` 短路"
                                         + "（2026-10-24 / issue #7647：`resolve()` 追加批次三键后行号 594→603，判定未变）"
@@ -470,10 +470,12 @@ class WorkerCuttingHeightNullProductIdTest {
                                         + "（2026-12-14 / issue #9851：去 seq 后行号 759→749）"
                                         + "（2026-12-17 / issue #10022：删 onlyOperationPositions 后行号 749→750）"
                                         // 2026-12-19 / issue #10182：订单作废读面过滤新增三行，行号 770→773，判定未变 ⇒ 只更行号。
-                                        + "（2026-12-19 / issue #10182：订单作废过滤后行号 770→773）")),
+                                        + "（2026-12-19 / issue #10182：订单作废过滤后行号 770→773）"
+                                        // 2026-12-22 / issue #10438：专属码扫码视图拆分后行号 773→915，判定未变。
+                                        + "（2026-12-22 / issue #10438：专属码扫码视图拆分后行号 773→915，判定未变 ⇒ 只更行号）")),
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java|itemGroupKey",
                         new IndexSite("itemGroupKey", "itemIdToGroupKey", "itemGroupKey.get(spec.orderItemId())",
-                                "spec.orderItemId()", 289,
+                                "spec.orderItemId()", 297,
                                 Verdict.KEY_NULLABLE,
                                 "⚙️ 登记面事实（issue #6878 订正；**不是**「已安全」结论）：真正交给 `setByGroup.get(...)` 的键是"
                                         + "**派生值** `itemGroupKey.get(spec.orderItemId())`（字段 = 派生键表达式，本轮由"
@@ -488,14 +490,14 @@ class WorkerCuttingHeightNullProductIdTest {
                                         + "`DERIVED_KEY_SITES` 承担（登记站点 A ⇄ 站点 B；未登记 / 摘掉判空 / 换 getOrDefault "
                                         + "⇒ 那里具名判红）—— 本条目只保证「产出方与调用点被登记且不陈旧」。")),
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java|setByGroup",
-                        new IndexSite("setByGroup", "ensureSetsFor", "derivedKey", "itemGroupKey.get(spec.orderItemId())", 290,
+                        new IndexSite("setByGroup", "ensureSetsFor", "derivedKey", "itemGroupKey.get(spec.orderItemId())", 298,
                                 Verdict.KEY_NULLABLE,
                                 "两级取值的外层表（#6878 补登记；产出方 `ensureSetsFor` 同 PR 补登记后本调用点才被扫到）。"
                                         + "键 = 派生值 `itemGroupKey.get(...)`，改后先落局部变量 `derivedKey` 再判空")),
                 // issue #7636：商品货号（工人屏「货号」）—— 产出方 `productCodesOf` 的空集分支是 `Map.of()`，
                 // 键 = `order_items.product_id`（存量明细可为空）⇒ 调用点必须显式短路空键。
                 Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java|productCodeByProductId",
-                        new IndexSite("productCodeByProductId", "productCodesOf", "productId", "item.getProductId()", 895,
+                        new IndexSite("productCodeByProductId", "productCodesOf", "productId", "item.getProductId()", 914,
                                 Verdict.KEY_NULLABLE,
                                 "`productId == null ? null : productCodeByProductId.get(productId)` 显式短路"
                                         + "（空键交给不可变表 = NPE，issue #6219 同族；本行新增时曾实测红）"

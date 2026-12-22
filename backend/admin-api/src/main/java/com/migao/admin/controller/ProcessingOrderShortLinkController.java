@@ -20,6 +20,11 @@ import java.net.URI;
  * （issue #6867 / 实现包 B2；设计 {@code docs/design/worker-h5-scan-and-report.md}
  * §11.3 / §11.6 / §11.9(B2 行) / §11.10）。
  *
+ * <p>issue #10453 起，同一加工单短码也通过 {@code GET /s/b/{shortCode}} 提供 302：这是微信
+ * 已配置的 {@code /s/} URL 规则下「整单批量裁剪码」的浏览器 / 老 H5 兜底。它是 {@code /s/}
+ * 下的一条**子路径**，不与部位码 {@code /s/<短码>} 共用单段解释；方法体与 {@code /o/} 共用
+ * 同一份解析和 Location 拼装。</p>
+ *
  * <pre>
  * 纸上的码（永不变）                     服务端（可变）                        实际页面（随便换）
  * https://app.migaozn.com/o/7K3M9QP2  ──302──▶  /b/?t=&lt;token&gt;&amp;tenant_id=&lt;id&gt;&amp;tenant_code=&lt;code&gt;
@@ -105,5 +110,17 @@ public class ProcessingOrderShortLinkController {
                         order.getQrToken(), order.getTenantId(),
                         workerShortLinkService.tenantCodeOf(order.getTenantId()))))
                 .build();
+    }
+
+    /**
+     * 整单批量裁剪码的浏览器兜底：{@code GET /s/b/{shortCode}}。
+     *
+     * <p>issue #10453：纸上的整单码在微信 A 档下由小程序入口页识别 `/s/b/` 后直接分流，
+     * 不需要访问服务端；这里只是同一张纸在普通浏览器 / 老 H5 下的 302 兼容面。
+     * 解析、撤销与 302 仍**逐字复用** `/o/` 这一份（不复制表查询与 Location 拼装）。</p>
+     */
+    @GetMapping("/s/b/{shortCode}")
+    public ResponseEntity<Void> resolveBatch(@PathVariable("shortCode") String shortCode) {
+        return resolve(shortCode);
     }
 }

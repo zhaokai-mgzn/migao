@@ -1,5 +1,4 @@
 import type { PoolLine } from './production-pool'
-
 // 通用 API 响应类型（后端统一格式：{success, data, error, requestId, timestamp}）
 export interface ApiResponse<T = unknown> {
   success: boolean
@@ -933,13 +932,11 @@ export interface ProcessingOrder {
    */
   short_code?: string | null
   /**
-   * 加工单二维码的**确切内容**（形如 `https://app.migaozn.com/o/7K3M9QP2`）—— 前端**不拼**、逐字用
-   * （`{base}/o/{短码}` 由服务端装配；前端自己拼 = 域名/路径段的第二份真值）。
+   * 加工单整单裁剪码的**确切内容**（形如 `https://app.migaozn.com/s/b/7K3M9QP2`）—— 前端**不拼**、逐字用
+   * （`{base}/s/b/{短码}` 由服务端装配；前端自己拼 = 域名/路径段的第二份真值）。
    *
-   * 🔴 它仍是**工人端扫码的稳定短链**（issue #6867）：缺它 ⇒ 扫码面出「无码」占位、**不回落加工单号**
-   * （回落 = 扫出来仍是纯文本、打不开任何页面，正是本单要治的病）。
-   * 🔴 2026-12-18 用户裁定移除加工单纸面的扫码报工二维码（issue #10087）—— 纸面不再读它；
-   * 它仍是工人端扫码的稳定短链（issue #6867），缺它 ⇒ 扫码面出「无码」占位。
+   * 🔴 issue #10453 起，成品帘加工单纸面左上角印它（路径在微信已配置的 `/s/` 前缀下，
+   * 扫进小程序批量裁剪页）；面料单 / 缺它 ⇒ 纸面不画假码。旧 `/o/` 路由保留作浏览器兼容。
    */
   scan_url?: string | null
   items?: ProcessingOrderItem[]
@@ -1059,8 +1056,8 @@ export interface ProductionOperation {
    */
   workers?: string[]; reported_at?: string | null // 报工时间：最近一次 normal 报工 createdAt（ISO-8601）；无报工 null
 }
-
 /** 按部位（布帘/纱帘/帘头…）分组的工序实例 */
+
 export interface ProductionPosition {
   position_name?: string | null
   /**
@@ -1089,6 +1086,8 @@ export interface ProductionPosition {
   part_short_code?: string | null
   /** 该部位二维码的**确切内容**（如 `https://app.migaozn.com/s/7K3M9QP2`）—— 前端**不拼**，逐字用 */
   scan_url?: string | null
+  /** 专属件码（V260 / #10438）：键恒在（无专属件 = 空数组）；专属唛不得回落成品唛码 */
+  option_codes?: Array<{ label?: string | null; part_token?: string | null; part_short_code?: string | null; scan_url?: string | null }> | null
   /** 订单行商品名（读面按 `order_item_id` 回查订单行）：纸面/弹层标「这一张是给哪一件的」 */
   product_name?: string | null
   /** 订单行宽度（米；V63 列，读面回查；缺键不补默认值） */
@@ -1859,7 +1858,6 @@ export interface RouteRuleTriggerOptions {
    */
   positions: string[]
 }
-
 
 /**
  * 路线写端点失败时的响应体（护栏理由）—— 后端**真实**信封（issue #4308「冻结补遗 ②」）：

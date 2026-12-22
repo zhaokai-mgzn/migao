@@ -831,6 +831,12 @@ git ls-tree -r --name-only origin/main backend/admin-api/src/main/resources/db/m
 
 > **状态**：**设计单**（docs-only；不改 Java、不改打印组件实现）。issue **#6867**。
 > 承接 §1.3（印刷品红线）/ §1.4（人可读短码）/ §7（迁移·端点·账本）的既有口径，**不新造第二套**。
+>
+> **2026-12-23 更新（issue #10453）**：加工单纸面二维码已恢复为**整单裁剪码**（只成品帘加工单；
+> 路径 `/s/b/{加工单短码}`，微信已配置的 `/s/` 前缀规则下进小程序批量裁剪页）；加工单读面
+> `scan_url` 随之改为 `{base}/s/b/{short_code}`，旧 `/o/{shortCode}` 路由继续保留作浏览器兼容。
+> 以下 §11 保留 issue #6867 当时的设计历程；与本次更新冲突处，以 `docs/design/order-level-qr-cutting.md`
+> 与本更新为准。
 
 ### 11.1 现状（读码 + 可复算读数）
 

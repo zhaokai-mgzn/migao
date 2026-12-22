@@ -1,4 +1,4 @@
-# case_ids: MC-035, MC-036, MC-037
+# case_ids: MC-035, MC-036, MC-037, OR-081
 """RBAC 单一真值源 **P4：子菜单粒度**（跟踪单 issue #5699；设计真值源 `docs/design/rbac-single-source.md`）。
 
 ## 它判什么（三条不变量 + 两张台账）
@@ -211,6 +211,9 @@ WRITE_UNDER_READ_CODE: dict[str, tuple[str, str]] = {
     "POST /api/admin/orders/fee-preview": (
         "计算/预览", "加工费预览（不写库）；owner = 交易域读面 + 本台账",
     ),
+    "POST /api/admin/orders/stock-preview": (
+        "计算/预览", "下单库存预览（不写库；只读快照 + 批次余量，issue #10422）；owner = 交易域读面 + 本台账",
+    ),
     "POST /api/admin/production/pool/preview": (
         "计算/预览", "派单预览（不写库；`ProductionPoolController` 方法级 `processing:view`）；owner = 生产域读面 + 本台账",
     ),
@@ -255,7 +258,10 @@ WRITE_UNDER_READ_CODE: dict[str, tuple[str, str]] = {
 #: `POST /api/admin/print/local-pages`（生成本机一次性打印页）命中本形态 —— 计数 +1 是**新端点**，
 #: **不是**有人把既有端点的码从写码改回读码（后者仍会红：现取 > 上限即红）。码沿用 `order:detail`
 #: 与同族 `POST /api/admin/orders/{}/print-logs` 一致：打印入口就在订单详情页，能看这张单就该能打。
-WRITE_UNDER_READ_CODE_CAP = 17
+#: 🔴 **17 → 18**（issue #10422 下单库存预览，2026-12-22）：**新增**一个只读预览端点
+#: `POST /api/admin/orders/stock-preview` 命中本形态 —— 计数 +1 是**新端点**，不是改码；
+#: 与同族 `POST /api/admin/orders/fee-preview` 同归类（计算/预览，挂 `order:list` 读码，不写库）。
+WRITE_UNDER_READ_CODE_CAP = 18
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -804,8 +810,9 @@ def test_p4_census_only_touches_read_endpoints():
     # ⇒ 14（issue #9414 新增「接管转人工」端点，码沿 `agent:session`，与同面开会话一致；理由见台账该条）
     # ⇒ 16（issue #9628 新增「坐席发图」端点，码沿 `agent:session`，与同面发文本一致；理由见台账该条）。
     # ⇒ 17（issue #10157 新增「本机直打打印页」端点，码沿 `order:detail`，与同族打印流水登记一致；理由见台账该条）。
+    # ⇒ 18（issue #10422 新增「下单库存预览」端点，码沿 `order:list`，与同族 fee-preview 一致；理由见台账该条）。
     live = write_under_read_code(load_parity_guard())
-    assert len(live) == WRITE_UNDER_READ_CODE_CAP == 17, (
+    assert len(live) == WRITE_UNDER_READ_CODE_CAP == 18, (
         f"写侧台账条数漂移（现取 {len(live)} / 上限 {WRITE_UNDER_READ_CODE_CAP}）⇒ "
         "要么有人改了写端点的码（本阶段射程外、须人裁），要么漏登记"
     )

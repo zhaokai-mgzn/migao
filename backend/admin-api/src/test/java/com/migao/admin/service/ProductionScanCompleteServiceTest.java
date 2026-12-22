@@ -1332,6 +1332,36 @@ class ProductionScanCompleteServiceTest {
     }
 
     @Test
+    @DisplayName("🔴 扫余料带回专属唛 ⇒ 件级虚拟工序报工只送件入库（不落计件流水）+ 回执带入库标签")
+    void optionPieceVirtualReportCreatesFinishedInboundOnly() {
+        ProcessingSetPartToken optionToken = ProcessingSetPartToken.builder()
+                .id("token-option").tenantId(TENANT).processingOrderId(PO_ID).setId(SET_ID)
+                .orderItemId(ITEM_CLOTH).positionKind("布帘")
+                .pieceKind(ProcessingSetPartToken.KIND_OPTION).optionName("余料带回")
+                .token(TOKEN).deleted(0).build();
+        when(setPartTokenMapper.selectOne(any())).thenReturn(optionToken);
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of());
+        Map<String, Object> inbound = new LinkedHashMap<>();
+        inbound.put("inbound_no", "RK-20261222-0001");
+        inbound.put("bin_code", "A-01");
+        when(finishedGoodsService.completedInboundView(TENANT, TOKEN))
+                .thenReturn(null).thenReturn(inbound);
+        when(finishedGoodsService.receiveByScanReport(eq(TENANT), any(Order.class), eq(TOKEN), eq("张三")))
+                .thenReturn(inbound);
+
+        Map<String, Object> result = service.complete(body(TOKEN), TENANT, "key-opt-10438", WORKER);
+
+        assertThat(result.get("status")).isEqualTo("done");
+        assertThat(result.get("operation_id")).isEqualTo("piece:余料带回");
+        assertThat(result.get("finished_inbound")).isSameAs(inbound);
+        assertThat(result.get("set_no")).isEqualTo(SET_NO);
+        verify(finishedGoodsService).receiveByScanReport(eq(TENANT), any(Order.class), eq(TOKEN), eq("张三"));
+        verify(workLogMapper, never()).insert(any(ProductionWorkLog.class));
+        verify(positionOperationMapper, never()).advanceDoneQtyIfUnchanged(
+                any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
     @DisplayName("🔴 旧码（加工单级 /o/）+ 单套单部位免选 打包报工 ⇒ 用 scan 的套号换部位码入库（issue #10365）")
     void legacyPackReportWithSinglePositionAutoSelectionResolvesPartToken() {
         ProcessingPositionOperation packOp = op("op-pack", ITEM_CLOTH, 3, "打包", "1", "0", new BigDecimal("1.00"));

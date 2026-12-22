@@ -1,4 +1,4 @@
-// case_ids: BM-058
+// case_ids: BM-058, BM-089
 /**
  * **微信「扫普通链接二维码打开小程序」（A 档）⇒ 报工页**（issue #8196）
  *
@@ -95,7 +95,7 @@ import { scanResolve } from '../src/services/productionService'
 import { resolveWorkerShortLink } from '../src/services/workerShortLinkService'
 import { PENDING_REPORT_RETURN_KEY } from '../src/utils/reportEntry'
 import { resolveScanLanding, readQueryParam } from '../src/utils/scanInput'
-import { WORKER_HOME_ROUTE } from '../src/utils/inbound/gaps'
+import { CUT_BATCH_PAGE_ROUTE, WORKER_HOME_ROUTE } from '../src/utils/inbound/gaps'
 import { clearWorkerSession, setWorkerSessionId } from '../src/utils/workerSession'
 import { WORKER_LOGIN_SUBMIT_TEXT } from '../src/components/WorkerLoginForm'
 import type { ReportView } from '../src/utils/reportState'
@@ -166,6 +166,18 @@ describe('微信 A 档（扫普通链接二维码打开小程序）⇒ 报工页
     })
     mockFetchWorker.mockResolvedValue({ success: false, message: '尚未登录工人身份' })
     ;(fetchWorkerPages as jest.Mock).mockResolvedValue({ pages: ['report'], unread: false, unauthorized: false })
+  })
+
+  it('①-b q=…/s/b/<加工单短码> ⇒ 分流到本单批量裁剪页，不把整单短码交给部位报工解析', async () => {
+    setEnterQuery({ q: encodeURIComponent(`https://app.migaozn.com/s/b/${SHORT_CODE}`) })
+    await bootLoggedIn()
+
+    await waitFor(() => expect(Taro.redirectTo).toHaveBeenCalledTimes(1))
+    expect(Taro.redirectTo).toHaveBeenCalledWith({
+      url: `${CUT_BATCH_PAGE_ROUTE}?t=${SHORT_CODE}`,
+    })
+    expect(mockShortLink).not.toHaveBeenCalled()
+    expect(mockResolve).not.toHaveBeenCalled()
   })
 
   it('① q=…/s/<短码> + 已登录 ⇒ 先 JSON 解析拿 token，再用 token 解析一屏（不是短码）', async () => {
