@@ -3,7 +3,7 @@
 ### Android 终端拆分为标准版 / 兼容版两条发行线（2026-12-22，issue #10448）
 
 - 标准版（H5 / WebView 完整版）与兼容版（原生裁高，老安卓一体机）分仓维护：兼容版独立私有仓 `migao-terminal-compat`，applicationId `com.migao.terminal.compat`，应用名「生意管家终端·兼容版」，从 v1.0.0 起；更新清单 `/terminal/compat/android/latest.json`，不再与标准版共用包名和更新通道。
-- 官网下载中心将 Android 拆成「Android 标准版（H5 页面，Chrome 75 及以上）」与「Android 兼容版（原生裁高，低于 Chrome 75 的老设备）」两张卡片，并新增「我该下哪个」判断（终端 菜单 → 关于 → 页面内核）；兼容版未发布只显示自己的「暂未发布」，不影响标准版；两个 Android 版本共用同一账号与后台数据。
+- 官网下载中心将 Android 拆成「Android 标准版（H5 页面，Chrome 75 及以上）」与「Android 兼容版（原生裁高，低于 Chrome 75 的老设备）」两张卡片，并新增「我该下哪个」判断（终端 菜单 → 关于 → Chrome 版本）；兼容版未发布只显示自己的「暂未发布」，不影响标准版；两个 Android 版本共用同一账号与后台数据。
 - 标准版仓已移除 v1.0.46 的原生代码并撤回该版发布；生产标准版保持 v1.0.47（v1.0.45 行为）。
 - 判据：`frontend/admin-web/tests/unit/pages/corporate-download.test.tsx`、`frontend/admin-web/tests/unit/lib/terminal-manifest.test.ts`、`tests/unit_ci_workflows/test_terminal_release_leg.py`（含 Android-only 发布与兼容版 workflow 守卫）；兼容版仓 `scripts/check_compat.py` 与 Android 单测。
 

@@ -153,7 +153,7 @@ gh run watch $(gh run list --workflow terminal-publish.yml --limit 1 --json data
   `.github/workflows/terminal-compat-publish.yml`（同样只允许 `workflow_dispatch`，prod 目标有机器闸门）。
   它将 Release 资产落到 `terminal/compat/` 子树（`payload/latest-android.json → compat/android/latest.json`）。
 - 标准版仓库不再承载兼容版代码；原 `v1.0.46` 已从标准版发布线撤回。两条线的码不得互相引用。
-- 官网下载页同时读三份清单：Windows、Android 标准版、Android 兼容版；用「菜单 → 关于 → 页面内核」
-  的 Chrome 版本判断该下哪个（< 75 用兼容版）。任一份未发布只显示它自己的「暂未发布」。
+- 官网下载页同时读三份清单：Windows、Android 标准版、Android 兼容版；用「菜单 → 关于 → Chrome 版本」
+  那一行判断该下哪个（< 75 用兼容版）。任一份未发布只显示它自己的「暂未发布」。
 - 兼容版的跨仓读权限 = 主仓 secret `TERMINAL_COMPAT_REPO_TOKEN`；兼容版自身的 `ANDROID_KEYSTORE_*`
   在兼容版仓 Secrets 里，**换 key 同样会让已装兼容版无法升级**。

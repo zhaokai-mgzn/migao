@@ -137,7 +137,7 @@ function ReleaseCard({
 
 /**
  * 「我该下哪个」——把两条 Android 发行线的选择依据摆在下载按钮旁边。
- * 用户不用理解 WebView / 原生这些技术词，只需要看到「页面内核版本」在哪、高于/低于 75 选哪个。
+ * 用户不用理解 WebView / 原生这些技术词，只需要看到 Chrome 版本在哪、高于/低于 75 选哪个。
  */
 function VersionGuide() {
   return (
@@ -148,7 +148,7 @@ function VersionGuide() {
       </p>
       <ol className="mt-6 list-decimal space-y-4 pl-5 text-sm leading-relaxed text-neutral-700">
         <li>
-          打开终端 → 菜单 → 关于 → 找到「页面内核」。
+          打开终端 → 菜单 → 关于 → 找到 Chrome 版本那一行。
         </li>
         <li>
           Chrome 75 及以上 → 下载 <strong>Android 标准版</strong>（H5 页面）；低于 Chrome 75 → 下载{' '}
