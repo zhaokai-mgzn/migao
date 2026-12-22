@@ -1506,6 +1506,15 @@
         "imperative": []
       }
     ],
+    "GET /api/admin/production/special-options": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
     "GET /api/admin/production/stuck-points": [
       {
         "controller": "com/migao/admin/controller/ProductionController.java",
@@ -4317,6 +4326,15 @@
       }
     ],
     "PUT /api/admin/production/routings/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/production/special-options/{}": [
       {
         "controller": "com/migao/admin/controller/ProductionController.java",
         "class": "order:list",

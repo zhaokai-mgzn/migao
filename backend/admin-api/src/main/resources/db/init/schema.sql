@@ -1718,7 +1718,9 @@ CREATE TABLE IF NOT EXISTS production_special_options (
     source VARCHAR(32),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted INTEGER NOT NULL DEFAULT 0
+    deleted INTEGER NOT NULL DEFAULT 0,
+    order_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    wash_label_print BOOLEAN NOT NULL DEFAULT FALSE
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uk_production_special_options_tenant_name
     ON production_special_options (tenant_id, name)

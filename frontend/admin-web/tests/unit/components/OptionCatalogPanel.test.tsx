@@ -1,0 +1,155 @@
+// case_ids: UI-054
+/**
+ * 企业基础设置 →「特殊选项」域面板（issue #10393）：
+ * 列表（语义名合并）、对客价改价（空 = 未定价）、下单可选 / 专属水洗唛开关即时保存。
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import OptionCatalogPanel from '@/components/settings/OptionCatalogPanel'
+import { optionCatalogApi, type SpecialOptionGroup } from '@/lib/api-option-catalog'
+import { clearOptionCatalogCache } from '@/lib/option-catalog'
+
+vi.mock('next/link', () => ({
+  default: ({ children, href, ...props }: Record<string, unknown>) => (
+    <a href={href as string} {...props}>
+      {children as never}
+    </a>
+  ),
+}))
+
+vi.mock('@/lib/permission', () => ({
+  usePermission: () => ({ has: () => true, permissions: [], isAdmin: false }),
+}))
+
+const GROUPS: SpecialOptionGroup[] = [
+  {
+    key: '余料带回',
+    names: ['余料带回-布', '余料带回-纱'],
+    customer_unit_price: 4,
+    price_mixed: false,
+    order_enabled: true,
+    wash_label_print: true,
+  },
+  {
+    key: '加花边',
+    names: ['加花边'],
+    customer_unit_price: null,
+    price_mixed: false,
+    order_enabled: true,
+    wash_label_print: false,
+  },
+  {
+    key: '多价项',
+    names: ['多价项'],
+    customer_unit_price: null,
+    price_mixed: true,
+    order_enabled: false,
+    wash_label_print: false,
+  },
+]
+
+function mockList(groups: SpecialOptionGroup[] = GROUPS) {
+  vi.mocked(optionCatalogApi.list).mockResolvedValue({
+    data: { success: true, data: groups },
+  } as never)
+}
+
+describe('特殊选项配置面板（issue #10393）', () => {
+  beforeEach(() => {
+    clearOptionCatalogCache()
+    vi.mocked(optionCatalogApi.list).mockReset()
+    vi.mocked(optionCatalogApi.update).mockReset()
+    mockList()
+  })
+
+  it('列出语义名 / 对客价 / 两个开关，并说明专属水洗唛与工序配置入口', async () => {
+    render(<OptionCatalogPanel />)
+    const row = await screen.findByTestId('option-catalog-row-余料带回')
+    expect(row).toHaveTextContent('余料带回')
+    expect(row).toHaveTextContent('布帘 / 纱帘自动跟随')
+    expect(screen.getByTestId('option-catalog-price-余料带回')).toHaveTextContent('¥4.00')
+    expect(screen.getByTestId('option-catalog-price-加花边')).toHaveTextContent('未定价')
+    expect(screen.getByTestId('option-catalog-price-多价项')).toHaveTextContent('多个价格')
+    expect(screen.getByTestId('option-catalog-order-toggle-余料带回')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(screen.getByTestId('option-catalog-wash-label-toggle-余料带回')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(screen.getByTestId('option-catalog-wash-label-toggle-加花边')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    expect(screen.getAllByText(/每套额外打印一张专属水洗唛/).length).toBeGreaterThan(0)
+    expect(screen.getByRole('link', { name: '工序单价' })).toHaveAttribute(
+      'href',
+      '/settings?domain=operation-prices',
+    )
+  })
+
+  it('切换「下单可选」即时 PUT 整组并就地更新状态', async () => {
+    vi.mocked(optionCatalogApi.update).mockResolvedValue({
+      data: { success: true, data: { ...GROUPS[0], order_enabled: false } },
+    } as never)
+    render(<OptionCatalogPanel />)
+    const toggle = await screen.findByTestId('option-catalog-order-toggle-余料带回')
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(optionCatalogApi.update).toHaveBeenCalledWith('余料带回', { order_enabled: false }),
+    )
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-pressed', 'false'))
+  })
+
+  it('切换「专属水洗唛」即时 PUT 对应字段', async () => {
+    vi.mocked(optionCatalogApi.update).mockResolvedValue({
+      data: { success: true, data: { ...GROUPS[1], wash_label_print: true } },
+    } as never)
+    render(<OptionCatalogPanel />)
+    const toggle = await screen.findByTestId('option-catalog-wash-label-toggle-加花边')
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(optionCatalogApi.update).toHaveBeenCalledWith('加花边', { wash_label_print: true }),
+    )
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-pressed', 'true'))
+  })
+
+  it('改价：空 = 未定价（null）；非法格式本地拦下不发请求', async () => {
+    vi.mocked(optionCatalogApi.update).mockResolvedValue({
+      data: { success: true, data: { ...GROUPS[1], customer_unit_price: 6.5 } },
+    } as never)
+    render(<OptionCatalogPanel />)
+    fireEvent.click(await screen.findByTestId('option-catalog-price-edit-加花边'))
+    const input = screen.getByTestId('option-catalog-price-input-加花边')
+    fireEvent.change(input, { target: { value: '6.555' } })
+    fireEvent.click(screen.getByTestId('option-catalog-price-save-加花边'))
+    expect(screen.getByTestId('option-catalog-price-reason-加花边')).toHaveTextContent('最多两位小数')
+    expect(optionCatalogApi.update).not.toHaveBeenCalled()
+
+    fireEvent.change(input, { target: { value: '6.5' } })
+    fireEvent.click(screen.getByTestId('option-catalog-price-save-加花边'))
+    await waitFor(() =>
+      expect(optionCatalogApi.update).toHaveBeenCalledWith('加花边', { customer_unit_price: 6.5 }),
+    )
+
+    fireEvent.click(screen.getByTestId('option-catalog-price-edit-加花边'))
+    fireEvent.change(screen.getByTestId('option-catalog-price-input-加花边'), {
+      target: { value: '' },
+    })
+    fireEvent.click(screen.getByTestId('option-catalog-price-save-加花边'))
+    await waitFor(() =>
+      expect(optionCatalogApi.update).toHaveBeenCalledWith('加花边', { customer_unit_price: null }),
+    )
+  })
+
+  it('读面失败显示错误与重试（不把读不到说成没有配置）', async () => {
+    vi.mocked(optionCatalogApi.list).mockRejectedValueOnce(new Error('boom'))
+    render(<OptionCatalogPanel />)
+    expect(await screen.findByTestId('option-catalog-error')).toHaveTextContent('读取失败')
+    // 重试后恢复
+    mockList()
+    fireEvent.click(screen.getByTestId('option-catalog-retry'))
+    expect(await screen.findByTestId('option-catalog-row-余料带回')).toBeInTheDocument()
+  })
+})

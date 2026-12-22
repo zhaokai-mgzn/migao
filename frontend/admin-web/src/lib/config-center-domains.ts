@@ -102,6 +102,7 @@ export type ConfigDomainKey =
   | 'calc'
   | 'processing-items'
   | 'fee-combinations'
+  | 'special-options'
   | 'operation-prices'
   | 'craft-route'
   | 'cutting-height'
@@ -112,7 +113,7 @@ export type ConfigDomainKey =
   | 'notifications'
 
 /**
- * 十一个域（**顺序即左栏顺序、也是依赖顺序**：先算钱 → 再干活 → 再省料 → 最后是这家店）。
+ * 十二个域（**顺序即左栏顺序、也是依赖顺序**：先算钱 → 再干活 → 再省料 → 最后是这家店）。
  *
  * ⚠️ **v2（issue #6585）**：由 8 个域拆到 **11 个** —— 原来的 `processing-fee`（「加工项与加工费」，
  * 一个域里塞两件事）拆成 `processing-items` + `fee-combinations`；原来的 `craft-route`
@@ -153,6 +154,16 @@ export const CONFIG_DOMAINS: readonly ConfigDomain[] = [
     // 加工费组合 / 缺口读面（`productionApi.getFeeCombinations` / `getFeeGaps`）
     requiredCode: 'production:view',
     mainlineSteps: ['fee-combinations'],
+  },
+  {
+    key: 'special-options',
+    label: '特殊选项',
+    zone: 'quote',
+    summary: '客户下单能加选的选项：对客价、是否可选、选中后是否打印专属水洗唛',
+    // `GET /api/admin/production/special-options`（V258，issue #10393；写面 processing:manage）
+    requiredCode: 'production:view',
+    // 配置主线暂无特殊选项步骤（不编读数 ⇒ 不显示徽标）
+    mainlineSteps: [],
   },
   {
     key: 'operation-prices',

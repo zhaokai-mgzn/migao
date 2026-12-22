@@ -157,6 +157,14 @@ class MoneyEntryPrecisionMetaGuardTest {
                         "ProductionRouteRule.builder()", Admission.NO_NEW_INPUT_SOURCE,
                         "P2a legacyRules 兼容投影：customer_unit_price 取新特殊选项表的已拆出价（库列回读），"
                                 + "不引入新输入源"),
+                site("com/migao/admin/service/ProductionOptionCatalogService.java",
+                        "ProductionOption.builder()", Admission.NO_NEW_INPUT_SOURCE,
+                        "issue #10393：开租补齐内置目录只写 customerUnitPrice(null)（未定价占位，不引入新输入源）；"
+                                + "外部对客价写面 = 同文件 setCustomerUnitPrice（GATED）"),
+                site("com/migao/admin/service/ProductionOptionCatalogService.java", "setCustomerUnitPrice",
+                        Admission.GATED,
+                        "issue #10393：配置面板对客价经 optionalPrice 的 MoneyScale.requireTwoDecimalsOrNull"
+                                + "（≥ 0、最多两位小数，空 = 未定价）后才落库；规则镜像写回用同一个已准入值"),
                 // issue #10181：工序定义真值源 —— 单价入口在 parsePrice() 走
                 // setScale(2, RoundingMode.UNNECESSARY)（外部输入超两位直接 422）；其余 builder/setter
                 // 写入的值是定义/库列已准入值或 0 常量（版本账与旧镜像均派生化，不引入新输入源）。

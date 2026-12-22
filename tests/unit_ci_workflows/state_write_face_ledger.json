@@ -1443,6 +1443,22 @@
       "anchor": "ProductionOption.builder() .id(optionId).tenantId(tenantId).name(entry.getKey()).unit"
     },
     {
+      "table": "production_special_options",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java",
+      "symbol": "ensureBuiltinCatalog",
+      "form": "lambda_set",
+      "params": "Long tenantId",
+      "anchor": ".set(ProductionOption::getDeleted, 0) .set(ProductionOption::getStatus, ProductionOperationDefinition.STATUS_ACTIVE)"
+    },
+    {
+      "table": "production_special_options",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java",
+      "symbol": "ensureBuiltinCatalog",
+      "form": "builder",
+      "params": "Long tenantId",
+      "anchor": "ProductionOption.builder() .id(id).tenantId(tenantId).name(name).unit(UNIT_SET) .customerUnitPrice(null).status(ProductionOperationDefinition.STATUS_ACTIVE)"
+    },
+    {
       "table": "production_crafts",
       "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRouteConditionService.java",
       "symbol": "sync",

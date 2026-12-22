@@ -48,6 +48,7 @@ import { usePrintStations } from '@/lib/use-print-stations'
 import { useLocalPrinters } from '@/lib/use-local-printers'
 import { sendLocalPrint } from '@/lib/local-print-agent'
 import { toWashLabelInputs } from '@/lib/wash-label-content'
+import { useOptionCatalog, washLabelOptionGroupsFromCatalog } from '@/lib/option-catalog'
 import { useCompanyName } from '@/lib/use-company-name'
 // 单据抬头（issue #10373）：打印默认用默认抬头，可在打印预览里切换；选中的抬头喂给纸面 + 打印任务
 import { DocHeaderProvider } from '@/lib/doc-header-context'
@@ -142,6 +143,12 @@ function groupItems(items?: OrderItem[]): ProductGroup[] {
 export default function OrderDetailPage() {
   const router = useRouter()
   const orderId = useRouteId('id')
+  // 企业基础设置 → 特殊选项：专属水洗唛类别（未加载/读取失败 ⇒ 回落内置口径）
+  const { groups: optionCatalog } = useOptionCatalog()
+  const washLabelOptionGroups = useMemo(
+    () => washLabelOptionGroupsFromCatalog(optionCatalog),
+    [optionCatalog],
+  )
 
   const [order, setOrder] = useState<Order | null>(null)
   // 旧系统订单号（迁移单，issue #9761）：只读投影，类型留在本页，避免抬高冻结的 types/index.ts
@@ -340,8 +347,9 @@ export default function OrderDetailPage() {
         customerName: processingOrder?.customerName ?? order?.customerName,
         positions: orderOperations,
         items: processingOrder?.items,
+        optionGroups: washLabelOptionGroups,
       }),
-    [companyName, processingOrder, order?.customerName, orderOperations],
+    [companyName, processingOrder, order?.customerName, orderOperations, washLabelOptionGroups],
   )
 
   /**
@@ -977,6 +985,7 @@ export default function OrderDetailPage() {
             positions={orderOperations}
             items={processingOrder.items}
             printTarget={printTarget}
+            washLabelOptionGroups={washLabelOptionGroups}
           />
         </DocHeaderProvider>
       )}
@@ -1101,6 +1110,7 @@ export default function OrderDetailPage() {
               positions={orderOperations}
               items={processingOrder.items}
               inline
+              washLabelOptionGroups={washLabelOptionGroups}
             />
           )}
         </DocHeaderProvider>

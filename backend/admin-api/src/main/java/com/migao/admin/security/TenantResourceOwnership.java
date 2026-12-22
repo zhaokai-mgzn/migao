@@ -16,9 +16,11 @@ import com.migao.admin.mapper.WarehouseLocationMapper;
 import com.migao.admin.service.NotificationRuleService;
 import com.migao.admin.service.NotificationTemplateService;
 import com.migao.admin.service.OrderQueryService;
+import com.migao.admin.service.ProductionOptionCatalogService;
 import com.migao.admin.service.WorkerAdminService;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -90,6 +92,10 @@ public class TenantResourceOwnership {
 
     /** 单据抬头的归属认定（issue #10373）：改 / 删前先判「这条抬头在本租户可见吗」。 */
     private final TenantDocHeaderMapper tenantDocHeaderMapper;
+
+    /** 特殊选项归属认定（issue #10393）：字段注入，避免改动既有显式构造装配的判据。 */
+    @Autowired(required = false)
+    private ProductionOptionCatalogService productionSpecialOptionService;
 
     /**
      * 资源键 → 归属认定（认定不过 ⇒ 抛 {@code NOT_FOUND}，与既有 404 路径同一份异常与文案）。
@@ -182,6 +188,14 @@ public class TenantResourceOwnership {
         checks.put("docHeader", id -> {
             if (tenantDocHeaderMapper.selectById(id) == null) {
                 throw BusinessException.notFound("单据抬头");
+            }
+        });
+        // 特殊选项配置（issue #10393）：写端点的路径变量是语义名（如「余料带回」），不是行 id；
+        // 归属复用服务层同一条 activeRows + 语义名判据，避免安全层再写第二份映射。
+        checks.put("special-option", id -> {
+            if (productionSpecialOptionService == null
+                    || !productionSpecialOptionService.existsForCurrentTenant(id)) {
+                throw BusinessException.notFound("特殊选项");
             }
         });
         // 订单 `/content`：只判「这个订单在当前租户下可见吗」——**不**顺手带状态闸门

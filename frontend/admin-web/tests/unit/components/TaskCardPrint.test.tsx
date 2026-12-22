@@ -727,4 +727,17 @@ describe('TaskCardPrint（水洗唛 竖版 50mm×140mm 单列，issue #7979）',
     // 缺码 ⇒ 占位框（不画假码）
     expect(screen.getByTestId('task-card-qr-placeholder')).toBeInTheDocument()
   })
+
+  it('🔴 issue #10393：传入租户专属唛类别 ⇒ 额外打印专属唛，抬头标记 = 配置的语义名', () => {
+    const withOption = items.map((item, index) =>
+      index === 0 ? ({ ...item, specialOptions: ['加花边'] } as ProcessingOrderItem) : item,
+    )
+    printCard({
+      items: withOption,
+      washLabelOptionGroups: [{ label: '加花边', options: ['加花边'] }],
+    })
+
+    expect(document.querySelectorAll('.task-card-label--option')).toHaveLength(1)
+    expect(screen.getByTestId('task-card-option-label')).toHaveTextContent('加花边')
+  })
 })

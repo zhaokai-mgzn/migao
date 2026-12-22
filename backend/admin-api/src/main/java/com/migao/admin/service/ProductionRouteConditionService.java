@@ -155,7 +155,10 @@ public class ProductionRouteConditionService {
                 try {
                     specialOptionMapper.insert(ProductionOption.builder()
                             .id(optionId).tenantId(tenantId).name(entry.getKey()).unit(UNIT_SET)
-                            .customerUnitPrice(price).status(status).sortOrder(0).source(SOURCE_ROUTE_RULES)
+                            .customerUnitPrice(price).status(status).sortOrder(0)
+                            .orderEnabled(true)
+                            .washLabelPrint(ProductionOptionCatalogService.defaultWashLabelPrint(entry.getKey()))
+                            .source(SOURCE_ROUTE_RULES)
                             .createdAt(now).updatedAt(now).deleted(0).build());
                 } catch (DuplicateKeyException e) {
                     log.info("特殊选项已由并发同步创建，跳过重复插入: tenantId={}, name={}", tenantId, entry.getKey());
