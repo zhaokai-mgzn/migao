@@ -36,6 +36,12 @@ import type { PrintMediaId } from './print-media'
 import { groupBySet } from '@/components/production/ProductionProgressTable'
 import type { ProcessingOrderItem, ProductionPosition } from '@/types'
 
+/**
+ * 水洗唛取数用的商品行（issue #10437）：加工单快照 + 从订单明细补的 `productCode`。
+ * 快照本身尚未落该键（不把它塞进冻结的 `types/index.ts`）；缺值仍不渲染货号行。
+ */
+export type WashLabelItemWithProductCode = ProcessingOrderItem & { productCode?: string }
+
 /** 纸面上的**一行**（有序清单的元素） */
 export interface WashLabelRow {
   /** 行标识（渲染器据此映射 CSS class / `data-testid`；**不参与纸面内容**） */
@@ -427,7 +433,7 @@ export interface WashLabelRowsInput {
   /** 部位（= 商品行）；`null` ⇒ 不出任何行（调用方另出占位，不在这里编造） */
   position?: ProductionPosition | null
   /** 与 `position.order_item_id` 对齐的加工单快照行 */
-  item?: ProcessingOrderItem | null
+  item?: WashLabelItemWithProductCode | null
   /** 套序（1 起）：走 `groupBySet`，**与进度表同一份**口径 */
   setNo?: number
   setCount?: number
@@ -499,7 +505,8 @@ export function washLabelRows(input: WashLabelRowsInput): WashLabelRow[] {
   //    `item.sku` = `2659-01-28`，issue #7636 口径不变），缺值 ⇒ 该行不渲染（不拿 sku 顶替）；
   //    `颜色` = 快照 `colorName`（如 `米白`）。两行相邻且「货号」在前，与成品帘水洗唛同序。
   //    历史裁定（#7856 / #7872）把「货号」文案放在颜色值上；本单把两件事拆回各自的行。
-  const productCode = typeof input.item?.productCode === 'string' ? input.item.productCode.trim() : ''
+  const productCodeValue = input.item?.productCode
+  const productCode = typeof productCodeValue === 'string' ? productCodeValue.trim() : ''
   push('productCode', productCode, '货号')
   const colorName = typeof input.item?.colorName === 'string' ? input.item.colorName.trim() : ''
   push('color', colorName, '颜色')
@@ -599,7 +606,7 @@ export interface WashLabelSheet {
   /** 部位（= 商品行）；`null` 只出现在系统打印的空态占位纸上 */
   position: ProductionPosition | null
   /** 与 `position.order_item_id` 对齐的快照行 */
-  item?: ProcessingOrderItem
+  item?: WashLabelItemWithProductCode
   setNo: number
   setCount: number
   /** 专属唛类别；普通唛 = `null` */
@@ -629,9 +636,9 @@ export interface WashLabelOrderItemIdentity {
  * 找不到对应订单行 ⇒ 不补、不猜（不拿 `item.sku` 组合码冒充）。
  */
 export function washLabelItemsWithProductCodes(
-  items: readonly ProcessingOrderItem[] | null | undefined,
+  items: readonly WashLabelItemWithProductCode[] | null | undefined,
   orderItems: readonly WashLabelOrderItemIdentity[] | null | undefined,
-): ProcessingOrderItem[] {
+): WashLabelItemWithProductCode[] {
   const codeByItemId = new Map<string, string>()
   for (const orderItem of orderItems ?? []) {
     const id = typeof orderItem.id === 'string' ? orderItem.id.trim() : ''
@@ -648,7 +655,7 @@ export function washLabelItemsWithProductCodes(
 
 export interface WashLabelSheetsInput {
   positions?: ProductionPosition[] | null
-  items?: ProcessingOrderItem[] | null
+  items?: WashLabelItemWithProductCode[] | null
   /** 订单明细：按 `itemId → skuCode` 补齐快照行缺的 `productCode`（issue #10437；可缺省） */
   orderItems?: readonly WashLabelOrderItemIdentity[] | null
   /** 租户级专属唛类别（企业基础设置 → 特殊选项）；缺省 = 内置口径 */
@@ -672,9 +679,9 @@ export function washLabelSheets(input: WashLabelSheetsInput = {}): WashLabelShee
   const positions = input.positions ?? []
   const setViews = groupBySet(positions)
   /** 快照行按 `itemId` 索引（= `order_items.id` 主键，也是 `position.order_item_id` 的来源） */
-  const itemsById = new Map<string, ProcessingOrderItem>()
+  const itemsById = new Map<string, WashLabelItemWithProductCode>()
   for (const item of washLabelItemsWithProductCodes(input.items, input.orderItems)) {
-    const id = (item as ProcessingOrderItem & { itemId?: string }).itemId
+    const id = (item as WashLabelItemWithProductCode & { itemId?: string }).itemId
     if (id) itemsById.set(id, item)
   }
 
@@ -726,7 +733,7 @@ export interface WashLabelSource {
   processingOrderNo?: string | null
   customerName?: string | null
   positions?: ProductionPosition[] | null
-  items?: ProcessingOrderItem[] | null
+  items?: WashLabelItemWithProductCode[] | null
   /** 订单明细：按 `itemId → skuCode` 补齐快照行缺的 `productCode`（issue #10437；可缺省） */
   orderItems?: readonly WashLabelOrderItemIdentity[] | null
   /** 租户级专属唛类别（企业基础设置 → 特殊选项）；缺省 = 内置口径 */

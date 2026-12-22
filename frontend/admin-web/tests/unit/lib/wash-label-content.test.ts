@@ -43,6 +43,7 @@ import {
   washLabelRows,
   washLabelSheets,
   washLabelSubtitle,
+  type WashLabelItemWithProductCode,
   type WashLabelRowKey,
 } from '@/lib/wash-label-content'
 import type { ProcessingOrderItem, ProductionPosition } from '@/types'
@@ -485,7 +486,7 @@ describe('toWashLabelInputs — 加工单 ⇒ 逐张输入（#6439 → #6656 →
   })
 
   it('🔴 issue #10437：货号按 itemId 从订单明细 skuCode 补齐（存量快照没有 productCode 也印得出货号）', () => {
-    const noCode = { ...ITEM, productCode: undefined } as unknown as ProcessingOrderItem
+    const noCode = { ...ITEM, productCode: undefined } as unknown as WashLabelItemWithProductCode
     const orderItems = [{ id: 'item-1', skuCode: '2659' }]
     const enriched = washLabelItemsWithProductCodes([noCode], orderItems)
     expect(enriched[0].productCode).toBe('2659')

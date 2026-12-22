@@ -808,15 +808,6 @@ export interface ProcessingOrderItem {
   sku?: string
   colorName?: string
   /**
-   * **商品货号**（`products.sku_code`，如 `2659`；不是 SKU 组合码 `sku` = `2659-01-28`）。
-   *
-   * 加工单快照目前**不落**该键（issue #10437）：水洗唛按 `itemId` 从订单详情的
-   * `OrderItem.skuCode` 读取时补齐（`washLabelSheets` / `toWashLabelInputs` 的
-   * `orderItems` 入参），与工人员工屏「货号」同源（issue #7636）。
-   * 缺值 ⇒ 水洗唛不出「货号」行（**不拿 `sku` 组合码冒充**）。
-   */
-  productCode?: string
-  /**
    * **安装小区**（订单级；生成加工单时随快照逐行固化）。
    *
    * 语义 = 这批帘子最终装进的那一户人家所在的小区（可连带楼栋/单元/门牌）。
