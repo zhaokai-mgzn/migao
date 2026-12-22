@@ -1,5 +1,10 @@
 # 变更日志
 
+### 终端首页「裁高计算」恢复进机台页（2026-12-22，issue #10431）
+
+- 车间终端从「首页」点「裁高计算」此前进入小程序只读页（带「返回 / 扫一扫」），扫码枪（HID 键盘楔）在该页没有监听 ⇒ 扫码无反应；现终端壳（Android `MigaoHost` / Windows `chrome.webview`）直接进机台页 `/b/report/machine.html`（扫码枪、裁高机串口下发、扫码自动报工都在这一页），小程序 / 手机浏览器仍进只读页。
+- 判据：`frontend/bmini-app/tests/worker-home-menu.test.tsx` 的 ⑨（终端壳点击不再跳只读页；落点映射逐值断言）。
+
 ### 工人端 H5 页面恢复 Android 6 一体机（Chrome 78）可用：去掉 `??` 语法（2026-12-22，issue #10429）
 
 - 车间 Android 6.0.1 一体机（WebView Chrome 78）打开终端一直停在「正在读取…」：`/b/report/src/app.mjs` 重新引入了 `??`（Chrome 80+），Chrome 78 解析模块即 SyntaxError，整页不执行。现 3 处 `??` 改回 Chrome 78 可解析的写法（语义不变，调用只求值一次）。

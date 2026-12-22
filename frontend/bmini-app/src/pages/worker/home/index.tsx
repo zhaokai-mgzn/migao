@@ -48,7 +48,9 @@ import {
 } from '../../../utils/workerSession'
 import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 import { confirmActionResult } from '../../../utils/adminConfirm'
+import { isTerminalShell } from '../../../utils/platform'
 import {
+  CUT_CALC_MACHINE_HREF,
   CUT_CALC_PAGE_ROUTE,
   CUT_PLAN_PAGE_ROUTE,
   INBOUND_PAGE_ROUTE,
@@ -391,7 +393,15 @@ export default function WorkerHomePage() {
           {showCutCalc ? (
           <View
             className='worker-home__entry'
-            onClick={() => Taro.navigateTo({ url: CUT_CALC_PAGE_ROUTE })}
+            onClick={() => {
+              // issue #10431：终端壳里必须进机台页（扫码枪 / 串口下发 / 扫码自动报工都在那一页）；
+              // 小程序 / 手机浏览器仍进只读页。这里不按端分叉文案，只按壳分流落点。
+              if (isTerminalShell()) {
+                window.location.href = CUT_CALC_MACHINE_HREF
+                return
+              }
+              Taro.navigateTo({ url: CUT_CALC_PAGE_ROUTE })
+            }}
           >
             <View className='worker-home__entry-bar worker-home__entry-bar--c' />
             <View className='worker-home__entry-body'>
