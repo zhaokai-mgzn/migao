@@ -75,12 +75,17 @@ class ProcessingRouteResolver {
                                          List<ProductionRouteRule> rules,
                                          List<ProductionOperationPosition> priceRows,
                                          Map<String, Map<String, Object>> catalog) {
-        String requestedKey = "default".equals(key.source()) ? null : key.curtainType() + "×" + key.craft();
-        String usedKey = key.curtainType() + "×" + key.craft();
+        boolean fabricRouteKey = FABRIC_POSITION.equals(key.curtainType());
+        String keyLabel = fabricRouteKey && key.craft() == null
+                ? key.curtainType() : key.curtainType() + "×" + key.craft();
+        String requestedKey = "default".equals(key.source()) ? null : keyLabel;
+        String usedKey = keyLabel;
         String source = key.source();
         // 缺 `craft` 且该租户没有默认工艺（production_crafts.is_default）⇒ T3 fail-closed。
         // 绝不静默取常量 `韩褶`：工艺决定「插入哪道工序 + 计件系数」，猜错 = 算错工人工资。
-        if (key.craft() == null) {
+        // 例外（#10404）：面料单走独立「布料」路线，craft 只服务窗帘规则匹配，
+        // 而面料单不消费任何规则（#10390）⇒ craft / 默认工艺对实例化无意义，不得挡住面料单。
+        if (key.craft() == null && !fabricRouteKey) {
             log.error("{} 订单缺 `craft` 且该租户没有默认工艺，生成加工单中止（不回退常量 韩褶）: "
                             + "tenantId={}, 部位={}, productName={}",
                     INCIDENT_ROUTING_UNRESOLVED, tenantId, key.curtainType(), entry.get("productName"));
@@ -510,8 +515,8 @@ class ProcessingRouteResolver {
         // ⓪ 售卖形态 = **布料** ⇒ 部位维直读为 `布料`（第 4 个部位），**不走**部位派生链
         //    （issue #4529）：`componentRole` 受控枚举与存量信号表都是「窗帘部位」的口径
         //    （主布/配布边/纱、布/纱/帘头…），用在布料单上必然错配成窗帘路线。
-        //    工艺维对布料单无意义（布料主线只有 配料/打包）⇒ 仍取该租户默认工艺，仅为满足
-        //    T3 的既有护栏（缺 `craft` 且无默认工艺 ⇒ fail-closed，本单不放宽该护栏）。
+        //    工艺维对布料单无意义：自 #10390 起面料单走独立路线且不消费任何规则；
+        //    #10404 起 craft 可缺（缺默认工艺也不再触发窗帘单的 T3 fail-closed）。
         if (isFabricSaleLine(entry)) {
             String fabricCraft = directCraft != null
                     ? directCraft : productionOperationQueryService.defaultCraft(tenantId);
