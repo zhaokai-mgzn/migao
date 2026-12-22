@@ -216,6 +216,13 @@ MANAGED_FACES: tuple[str, ...] = (
 #: **豁免面**（文件, 理由）—— 逐条登记；**过期即红**（只许缩短）。
 EXEMPT_FACES: tuple[tuple[str, str], ...] = (
     (
+        "frontend/admin-web/src/lib/order-stop-production.ts",
+        "**改单截停续产的传输层类型**（issue #10418）：只声明 POST /api/admin/orders/{id}/stop-production "
+        "的响应形状（`operation_name` 是服务端下发字段），无 JSX、无任何工序名渲染；"
+        "页面消费时只展示 `label` / 进度文案，不直接渲染快照名。**过期即红**：一旦该文件出现渲染或"
+        "直接用 `operation_name` 拼界面文案 ⇒ 必须销账并转 `MANAGED_FACES`。",
+    ),
+    (
         "frontend/admin-web/src/app/print/[token]/page.tsx",
         "**打印站一次性打印页**（issue #9871）：它是**取数 + 装配**页（`fetchJson` 拉 positions 后原样"
         "传给 `TaskCardPrint` / `ProcessingDoc`），本文件里 0 处工序名渲染（无 `operationDisplayName`、"

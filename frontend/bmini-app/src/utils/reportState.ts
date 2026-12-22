@@ -196,6 +196,9 @@ export interface ReportView {
   finished_inbound?: FinishedInboundView | null
   /** 本件返工记录（issue #7973 / #10139；服务端 `rework_records`，键缺失 ⇒ 不渲染区块） */
   rework_records?: ReworkRecord[] | null
+  /** 订单被修改过（issue #10418）：旧码已自动映射到新活跃加工单，页面给出提示 */
+  order_modified?: boolean | null
+  order_modified_notice?: string | null
 }
 
 /**

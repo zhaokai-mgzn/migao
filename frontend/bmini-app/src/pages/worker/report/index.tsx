@@ -729,6 +729,12 @@ export default function WorkerReportPage() {
         </View>
       ) : null}
 
+      {state.view?.order_modified_notice ? (
+        <View className='worker-report__notice' data-testid='worker-report-order-modified'>
+          <Text className='worker-report__notice'>{state.view.order_modified_notice}</Text>
+        </View>
+      ) : null}
+
       {state.view && (orderNo !== '' || customerName !== '' || processingOrderNo !== '') ? (
         <View className='worker-report__order' data-testid='worker-report-order'>
           {orderNo !== '' ? (

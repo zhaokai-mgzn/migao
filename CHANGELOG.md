@@ -80,6 +80,17 @@
 - 本机打印一份水洗唛要几十秒；此前点「打印」后按钮无任何在途反馈，连点会让终端排队多份、连续出纸直到纸卷耗光。现在打印动作**单飞**：单张「打印」/ 联合打印自动开印 / 「打印这一张」重试共用同一在途守卫，在途期间按钮显示「打印中…」并禁用，重复触发不再生成第二份打印页或任务。
 - 本机打印服务（Windows 终端）在已有一份打印在途时对重复请求回 409「正在打印，请稍候」，不再排队；前端识别为「正忙」只提示稍候，不回退到系统打印对话框（避免变成第二份打印）。
 - 判据：`order-detail.test.tsx` 的「打印在途期间不再受理第二次打印」（在途连点 + 启动联合打印仍只生成 1 份）、`local-print-agent.test.ts` 的 409 busy 用例；终端 `tests/test_local_print_server.py` 的并发拒绝判据。
+### 改单后由操作员确认是否截停生产流程：不截停旧码照常；截停后自动生成新加工单并继承已报工进度，可撤销部分工序重新报工（2026-12-22，issue #10418）
+
+- 修改订单保存时不再自动作废旧加工单 / 已打印二维码；保存后管理员端弹确认「订单已修改，是否截停生产流程？」：
+  - **不截停**：当前加工单保持有效，已打印任务卡/水洗唛二维码照常扫码报工；
+  - **截停**：作废当前加工单（原因「订单修改后确认截停生产流程」），自动生成新加工单（新水洗唛/新码），旧码扫码/报工一律返回明确文案（HTTP 409「订单已修改并已截停生产流程，这张二维码不能继续报工；请联系管理员重新安排生产或重新打印新任务卡」），不再出现 404 或 `Request failed with status 404`。
+- 截停弹层列出已报工工序：未勾选的进度按「订单套数（商品行次序）+ 工序名」继承到新加工单；勾选撤销的工序旧报工作废（并作废命中的活跃计件结算单），新单从待做开始，工人用新码重报只计一次；新路线匹配不上的工序不静默继承，返回清单供操作员核对。
+- 改单门禁放宽到生产中（活跃加工单 `issued`/`in_processing` 且订单 `confirmed`/`producing`）；已报工打包/成品入库或有未完结返工单时拒绝截停，避免成品/返工悬空；生成新单失败整笔回滚，旧单保持有效。
+- 对历史已由改单自动作废的旧加工单：旧部位码按「订单套数（商品行）」次序对齐到新活跃加工单的同一套，仍可报工并提示订单被修改过。
+- 小程序 `completeByScan` / `scanResolve` 透出服务端 `error.message`；小程序与 `/b/report/` H5 渲染订单被修改提示。
+- 作业看板修同一订单多张加工单的显示错乱：列表详情回填此前按 `orderId` 归并，旧单/新单互相覆盖成同一单号与状态；现按加工单行 id 归并，各自显示自己的单号与状态（issue #10418 验收发现）。
+- 判据：`OrderStopProductionServiceTest`（继承/撤销/未匹配/打包/返工/生成失败/重复截停）、`OrderContentEditTest#processingOrderInProgressAllowsEditWithoutAutoCancel`、`OrderContentEditTest#generatedProcessingOrderAllowsEditWithoutAutoCancel`、`OrderStatusTransitionsTest#contentEditabilityGate`、`ProductionScanServiceTest#oldPartTokenAfterOrderEditMapsToActiveProcessingOrder`、`ProductionScanServiceTest#stoppedProductionGivesExplicitMessage`、`ProductionScanCompleteServiceTest#oldPartTokenAfterOrderEditReportsOnActiveProcessingOrder`、`orders-new-edit.test.tsx`、`order-edit-access.test.ts`、`production-board.test.tsx`、`production-report-idempotency.test.ts`、`worker-report-page.test.tsx`、`worker-h5-legacy-code.test.mjs`。
 
 ### 直接开单（批量派单关闭）订单自动分配布料批次号（2026-12-22，issue #10416）
 

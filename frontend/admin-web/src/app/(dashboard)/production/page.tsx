@@ -197,11 +197,14 @@ export default function ProductionBoardPage() {
         //    ⇒ **无限请求循环**。当前语义（失败也缓存）正是为避免它，已被
         //    `production-board.test.tsx` 的「失败行切页来回不重发」断言钉住（issue #4372）。
         if (d.status === 'fulfilled') {
-          loaded.set(d.value.po.orderId, d.value)
+          // 同一订单在改单/截停后可能有多张加工单（旧单 cancelled + 新单 active）。
+          // 回填必须按**加工单行 id** 归并；按 orderId 归并会让多行互相覆盖成同一个 po
+          // （状态/单号被最后一行顶掉；issue #10418 验收发现）。
+          loaded.set(d.value.po.id, d.value)
           detailCache.current.set(d.value.po.id, d.value)
         }
       }
-      setRows((prev) => prev.map((row) => loaded.get(row.po.orderId) ?? row))
+      setRows((prev) => prev.map((row) => loaded.get(row.po.id) ?? row))
     })
     return () => {
       cancelled = true

@@ -1,4 +1,4 @@
-// case_ids: PG-018, PG-096, PP-011
+// case_ids: PG-018, PG-096, PP-011, OR-082
 package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
@@ -1086,6 +1086,64 @@ class ProductionScanServiceTest {
                     .contains("optionToken.getToken()");
         }
         assertThat(gated).as("成品帘部位码的下发必须保留 isPackWorker 门控").isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("🔴 改单作废旧加工单后：旧部位码按订单套数（商品行）映射到新活跃加工单，旧码可继续报工并提示订单被修改（issue #10418）")
+    void oldPartTokenAfterOrderEditMapsToActiveProcessingOrder() {
+        ProcessingOrder oldPo = processingOrder();
+        oldPo.setStatus("cancelled");
+        oldPo.setItemsSnapshot(List.of(Map.of("itemId", ITEM_CLOTH)));
+        ProcessingOrder activePo = processingOrder();
+        activePo.setId("po-new");
+        activePo.setProcessingOrderNo("JG-NEW");
+        activePo.setStatus("generated");
+        activePo.setItemsSnapshot(List.of(Map.of("itemId", "oi-new-cloth")));
+        ProcessingOrderSet newSet = ProcessingOrderSet.builder()
+                .id("set-new").tenantId(TENANT).processingOrderId("po-new")
+                .setIndex(14).setNo("JG-NEW-014").positionItemIds(List.of("oi-new-cloth")).deleted(0).build();
+        ProcessingPositionOperation newOp = ProcessingPositionOperation.builder()
+                .id("op-new-1").tenantId(TENANT).processingOrderId("po-new").setId("set-new")
+                .orderItemId("oi-new-cloth").positionKind("布帘").positionName("布艺遮光帘A")
+                .seq(1).operationName("精裁-布").groupName("车位").unit("米")
+                .qty(new BigDecimal("11")).doneQty(BigDecimal.ZERO).qtySource("fabric_meters")
+                .unitPrice(new BigDecimal("3.50")).isMustFinish(false).isStartMarker(false)
+                .status("pending").deleted(0).build();
+
+        when(setPartTokenMapper.selectOne(any())).thenReturn(partToken(ITEM_CLOTH));
+        when(orderSetMapper.selectById(SET_ID)).thenReturn(set(SET_ID, SET_NO, 14, 0));
+        when(processingOrderMapper.selectById(PO_ID)).thenReturn(oldPo);
+        when(processingOrderMapper.selectActiveByOrderId(ORDER_ID, TENANT)).thenReturn(activePo);
+        when(orderSetMapper.selectList(any())).thenReturn(List.of(newSet));
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of(newOp));
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order());
+
+        Map<String, Object> result = service.resolve(NEW_CODE, null, TENANT);
+
+        assertThat(result.get("processing_order_no")).isEqualTo("JG-NEW");
+        assertThat(result.get("set_no")).isEqualTo("JG-NEW-014");
+        assertThat(position(result).get("order_item_id")).isEqualTo("oi-new-cloth");
+        assertThat(operation(result).get("operation_id")).isEqualTo("op-new-1");
+        assertThat(result.get("order_modified")).isEqualTo(Boolean.TRUE);
+        assertThat(String.valueOf(result.get("order_modified_notice"))).contains("订单已被修改过");
+    }
+
+    @Test
+    @DisplayName("🔴 改单后操作员确认截停生产流程 ⇒ 旧码扫码给明确「生产已截停」信息并拒绝（不是 404，issue #10418）")
+    void stoppedProductionGivesExplicitMessage() {
+        ProcessingOrder stopped = processingOrder();
+        stopped.setStatus("cancelled");
+        stopped.setCancelledReason(ProcessingOrderService.CANCEL_REASON_ORDER_MODIFIED_STOPPED);
+        when(setPartTokenMapper.selectOne(any())).thenReturn(partToken(ITEM_CLOTH));
+        when(orderSetMapper.selectById(SET_ID)).thenReturn(set(SET_ID, SET_NO, 14, 0));
+        when(processingOrderMapper.selectById(PO_ID)).thenReturn(stopped);
+
+        assertThatThrownBy(() -> service.resolve(NEW_CODE, null, TENANT))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("code", "PRODUCTION_STOPPED")
+                .hasFieldOrPropertyWithValue("httpStatus", 409)
+                .hasMessageContaining("截停生产流程")
+                .hasMessageContaining("不能继续报工");
     }
 
     /** 标准一套：布帘 3 道（1 已完成 / 2 待做）+ 纱帘 1 道（已完成）+ 套级「外帘打卷」待做。 */

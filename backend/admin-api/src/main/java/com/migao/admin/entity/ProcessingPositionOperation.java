@@ -128,7 +128,10 @@ public class ProcessingPositionOperation {
     /** 生产开始标记 */
     private Boolean isStartMarker;
 
-    /** pending 待做 / done 已报工 */
+    public static final String STATUS_PENDING = "pending";
+    public static final String STATUS_DONE = "done";
+
+    /** pending 待做 / done 已报工（合法值单一来源 = 本类 STATUS_PENDING / STATUS_DONE） */
     private String status;
 
     /** 合格累计数量（仅正常报工累加） */

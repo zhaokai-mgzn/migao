@@ -5260,3 +5260,44 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: OR-082
+    legacy_id: ""
+    title: "改单截停生产流程：旧加工单/旧码明确失效，自动生成新加工单（新水洗唛），已报工进度按订单套数继承，可勾选部分已报工工序撤销后重报"
+    domains:
+      - order
+      - processing-order
+      - production
+      - ui
+    tier: normal
+    tags:
+      - order
+      - admin-web
+      - processing-order
+      - production
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "用户 2026-12-22 逐字：「现在的做法是截停后要换新的水洗唛，但是不一定是从头开始生产，可能是从截停处继续生产，我们需要做的灵活一些，允许操作员去先去撤销已经报工的一部分工序，那工人就能继续从某个工序继续报工了」"
+    expectations: []
+    precondition: "[backend-contract] 确定性判据：改单保存后调用 POST /api/admin/orders/{id}/stop-production（body revokeOperationIds）；旧加工单作废、新加工单生成；旧码由 ProductionScanService 明确拒绝。"
+    data_checks:
+      - "判据 1·**一次原子动作**：校验活跃加工单（generated/issued/in_processing）与订单状态（pending/confirmed/producing）；撤销勾选工序的旧报工（production_work_logs 打 voided_at，命中的活跃计件结算单作废）、旧加工单取消（截停原因）、自动生成新加工单（新水洗唛/新码）、继承未撤销的已报工进度。执行点 = OrderStopProductionServiceTest（carriesProgressAndRevokesSelectedOperation / failsWhenGenerateFails / rejectsWhenNoActiveProcessingOrder）。"
+      - "判据 2·**进度继承口径**：按订单套数（商品行在快照中的次序）+ 工序快照名匹配；部分报工继承 min(旧 done_qty, 新 qty)；新路线没有的工序不静默继承，返回 unmatched_operations。执行点 = OrderStopProductionServiceTest（carriesProgressAndRevokesSelectedOperation / reportsUnmatchedOperations）。"
+      - "判据 3·**安全边界**：未报工/不属于当前单的撤销 id ⇒ 422；已报工打包/成品入库、未完结返工单 ⇒ 拒绝截停；重复截停无活跃单 ⇒ 409。执行点 = OrderStopProductionServiceTest（rejectsRevokingPendingOperation / rejectsStoppingAfterPackReported / rejectsStoppingWithOpenRework / rejectsWhenNoActiveProcessingOrder）。"
+      - "判据 4·**旧码提示**：旧加工单取消后，旧码扫码/报工返回 409「生产已截停」明确文案（不是 404）。执行点 = ProductionScanServiceTest#stoppedProductionGivesExplicitMessage。"
+      - "判据 5·**前端动线**：改单保存后弹层列出已报工工序，勾选后 stop-production 请求携带 revokeOperationIds；不截停不调用；成功提示新加工单号；作业看板同订单多张加工单按加工单 id 分别显示。执行点 = frontend/admin-web/tests/unit/pages/orders-new-edit.test.tsx · production-board.test.tsx · order-detail.test.tsx · order-edit-access.test.ts。"
+    skip_reason: "[backend-contract] 无 LLM 写路径（改单/截停为管理端后台动作，不经生意管家 Agent 工具）；由 admin-api 单测 + 前端页面单测执行"
+    merge_log: "2026-12-22 新增（issue #10418）：按客户最新口径实现改单截停并续产（新加工单/新水洗唛、进度继承、勾选部分已报工工序撤销重报、旧码明确提示），并补生产中改单门禁与作业看板多加工单显示修复。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderStopProductionServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderContentEditTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderStatusTransitionsTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanServiceTest.java"
+        - "frontend/admin-web/tests/unit/pages/orders-new-edit.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/production-board.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/order-detail.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/order-edit-access.test.ts"
+      ci:
+        - pr-check.yml
+      verifies: []

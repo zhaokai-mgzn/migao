@@ -303,6 +303,22 @@ describe('扫码报工页（issue #7812）', () => {
     expect(screen.queryByTestId('worker-report-submit')).toBeNull()
   })
 
+  it('🔴 订单被修改过 ⇒ 扫码后页面显示服务端下发的提示（issue #10418）', async () => {
+    await bootLoggedIn()
+    mockResolve.mockResolvedValue({
+      success: true,
+      data: {
+        ...MAIN_VIEW,
+        order_modified: true,
+        order_modified_notice: '订单已被修改过：这张旧码已自动对应到修改后的加工单，请按下面显示的工序继续报工',
+      },
+    })
+    await scanByManual('ab12cd34')
+
+    expect((await screen.findByTestId('worker-report-order-modified')).textContent)
+      .toContain('订单已被修改过')
+  })
+
   it('#10162 类级守卫：两端报工详情都必须带订单信息（防止再退化成只剩工序列表）', () => {
     const fs = require('fs')
     const path = require('path')

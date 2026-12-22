@@ -1481,6 +1481,22 @@
       "params": "Long tenantId, Map<String, Object> body",
       "form": "lambda_set",
       "anchor": ".set(ProductionOption::getStatus, ProductionOperationDefinition.STATUS_ACTIVE) .set(ProductionOp"
+    },
+    {
+      "table": "processing_position_operations",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/OrderStopProductionService.java",
+      "symbol": "stopProduction",
+      "form": "lambda_set",
+      "params": "String orderId, OrderStopProductionRequest request, Long tenantId, String operator",
+      "anchor": ".set(ProcessingPositionOperation::getStatus, ProcessingPositionOperation.STATUS_PENDING) .set(Pr"
+    },
+    {
+      "table": "processing_position_operations",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/OrderStopProductionService.java",
+      "symbol": "carryProgress",
+      "form": "lambda_set",
+      "params": "ProcessingOrder oldPo, ProcessingOrder newPo, List<ProcessingPositionOperation> oldOps, Set<String> revokeIds, Long tenantId, OffsetDateTime now, List<Map<String, Object>> carried, List<Map<String, Object>> unmatched",
+      "anchor": ".set(ProcessingPositionOperation::getStatus, ProcessingPositionOperation.STATUS_DONE) .set(Processin"
     }
   ],
   "bare_literal_baseline": {
@@ -2253,10 +2269,13 @@
       "values": []
     },
     "processing_position_operations": {
-      "authority": "none",
-      "file": "",
-      "symbol": "",
-      "values": []
+      "authority": "entity",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/entity/ProcessingPositionOperation.java",
+      "symbol": "STATUS_PENDING / STATUS_DONE",
+      "values": [
+        "pending",
+        "done"
+      ]
     },
     "production_crafts": {
       "authority": "none",

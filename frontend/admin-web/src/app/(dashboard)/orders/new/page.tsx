@@ -7,6 +7,8 @@ import Link from 'next/link'
 import { ArrowLeft, MapPin, MessageSquare, Package, Phone, Plus, Receipt, User, UserPlus, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import { loadErrorMessage, toastRequestError } from '@/lib/api-error'
+import { operationDisplayName } from '@/lib/operation-display'
+import { stopProduction } from '@/lib/order-stop-production'
 import RequestApprovalModal from '@/components/approvals/RequestApprovalModal'
 import { creditDraftFromRejection, type ApprovalDraft } from '@/lib/approval-request'
 import { urgencyRequestFields } from '@/lib/order-urgency'
@@ -34,6 +36,7 @@ import {
   feePreviewApi,
   orderApi,
   processingItemApi,
+  processingOrderApi,
   productApi,
   productionApi,
   type AutoFeaturesParams,
@@ -150,11 +153,27 @@ interface RecognizeUndo {
   line: LineUndoSnapshot | null
 }
 
+interface StopOperationOption {
+  id: string
+  label: string
+  progress: string
+  workers: string
+}
+
 export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } = {}) {
   const router = useRouter()
   /** 修改订单（issue #10387）：与新增订单共用本页；有 `initialOrder` = 编辑模式 */
   const isEdit = Boolean(initialOrder)
   const [submitting, setSubmitting] = useState(false)
+  /** 改单保存成功后的确认：是否截停当前生产流程（issue #10418；不截停则旧码继续有效）。 */
+  const [stopPrompt, setStopPrompt] = useState<{
+    orderId: string
+    processingOrderId: string
+    processingOrderNo: string
+    operations: StopOperationOption[]
+  } | null>(null)
+  const [stopRevokeIds, setStopRevokeIds] = useState<string[]>([])
+  const [stopping, setStopping] = useState(false)
   /** 编辑回填中（拉商品详情 + 翻译订单行）；新增模式恒 false */
   const [editHydrating, setEditHydrating] = useState(isEdit)
   /** 编辑模式的金额只回填一次（等行项与算料到达后再写，避免被 useOrderAmounts 的初始联动冲掉） */
@@ -2174,6 +2193,49 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           })),
         })
         toast.success('订单已修改')
+        // 改单保存后让操作员确认是否截停生产流程（issue #10418）：
+        // 有活跃加工单才需要确认；不截停 ⇒ 旧加工单/已打印二维码继续有效。
+        let activePo: { id: string; processingOrderNo: string; status: string } | null = null
+        try {
+          const poRes = await processingOrderApi.detail(initialOrder.id)
+          activePo = poRes.data?.data ?? null
+        } catch {
+          activePo = null
+        }
+        if (
+          activePo &&
+          activePo.status !== 'cancelled' &&
+          activePo.status !== 'completed' &&
+          activePo.status !== 'outbound_completed'
+        ) {
+          // 已报工工序（issue #10418）：操作员可勾选其中一部分「撤销后重新报工」，
+          // 未勾选的进度会继承到截停后新生成的加工单。
+          let operations: StopOperationOption[] = []
+          try {
+            const opsRes = await productionApi.getOrderOperations(initialOrder.id)
+            const positions = opsRes.data?.data?.positions ?? []
+            operations = positions.flatMap((pos) =>
+              (pos.operations ?? [])
+                .filter((op) => Number(op.done_qty ?? 0) > 0)
+                .map((op) => ({
+                  id: op.id,
+                  label: [pos.position_name, operationDisplayName(op)].filter(Boolean).join(' · '),
+                  progress: `${op.done_qty ?? 0}/${op.qty ?? 0}${op.unit ? ` ${op.unit}` : ''}`,
+                  workers: (op.workers ?? []).join('、'),
+                })),
+            )
+          } catch {
+            operations = []
+          }
+          setStopRevokeIds([])
+          setStopPrompt({
+            orderId: initialOrder.id,
+            processingOrderId: activePo.id,
+            processingOrderNo: activePo.processingOrderNo,
+            operations,
+          })
+          return
+        }
         router.push(`/orders/${initialOrder.id}`)
         return
       }
@@ -3333,6 +3395,104 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           </div>
         </div>
       </Modal>
+      <Modal
+        open={stopPrompt !== null}
+        onClose={() => undefined}
+        title="订单已修改，是否截停生产流程？"
+        width={520}
+        maskClosable={false}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={stopping}
+              data-testid="order-edit-keep-production"
+              onClick={() => {
+                const orderId = stopPrompt?.orderId
+                setStopPrompt(null)
+                if (orderId) router.push(`/orders/${orderId}`)
+              }}
+            >
+              不截停，继续生产
+            </Button>
+            <Button
+              variant="danger"
+              loading={stopping}
+              data-testid="order-edit-stop-production"
+              onClick={async () => {
+                if (!stopPrompt) return
+                setStopping(true)
+                try {
+                  const res = await stopProduction(stopPrompt.orderId, stopRevokeIds)
+                  const result = res.data?.data
+                  const newNo = result?.new_processing_order_no
+                  toast.success(
+                    newNo
+                      ? `已截停并生成新加工单 ${newNo}，请打印新水洗唛`
+                      : '已截停生产流程，旧二维码将不能再报工',
+                  )
+                  const unmatched = result?.unmatched_operations?.length ?? 0
+                  if (unmatched > 0) {
+                    toast.info(`有 ${unmatched} 道已报工工序未能在新加工单继承，请到新加工单核对`)
+                  }
+                  const orderId = stopPrompt.orderId
+                  setStopPrompt(null)
+                  router.push(`/orders/${orderId}`)
+                } catch (e) {
+                  toastRequestError(e, '截停生产流程失败')
+                } finally {
+                  setStopping(false)
+                }
+              }}
+            >
+              截停生产流程
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-2 text-sm text-neutral-600" data-testid="order-edit-stop-explainer">
+          <p>不截停：当前加工单（{stopPrompt?.processingOrderNo}）和已打印的二维码继续有效，生产按原内容继续。</p>
+          <p>截停：当前加工单作废，自动生成新加工单（新水洗唛）；旧二维码扫码时会明确提示「生产已截停」并无法继续报工。</p>
+          <p>已报工工序默认继承进度到新加工单；勾选下面的工序 = 撤销该工序已报工记录、让工人用新码重新报工。</p>
+        </div>
+        <div className="mt-3 space-y-2" data-testid="order-edit-stop-operations">
+          {stopPrompt?.operations.length ? (
+            <>
+              <p className="text-xs text-neutral-500">选择需要重新报工的工序（不勾选 = 继承进度继续）：</p>
+              <div className="max-h-56 space-y-1 overflow-y-auto rounded-md border border-neutral-200 p-2">
+                {stopPrompt.operations.map((op) => (
+                  <label
+                    key={op.id}
+                    className="flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 text-sm hover:bg-neutral-50"
+                  >
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      data-testid={`order-edit-stop-op-${op.id}`}
+                      checked={stopRevokeIds.includes(op.id)}
+                      onChange={() =>
+                        setStopRevokeIds((prev) =>
+                          prev.includes(op.id) ? prev.filter((id) => id !== op.id) : [...prev, op.id],
+                        )
+                      }
+                    />
+                    <span className="min-w-0">
+                      <span className="block text-neutral-800">{op.label}</span>
+                      <span className="block text-xs text-neutral-500">
+                        已报 {op.progress}
+                        {op.workers ? ` · ${op.workers}` : ''}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="text-xs text-neutral-500">当前加工单没有已报工工序，将直接生成新加工单。</p>
+          )}
+        </div>
+      </Modal>
+
 
       {/* 库存不足时的提交确认（issue #10422）：先让商家看到提醒，再决定是否继续提交 */}
       <Modal

@@ -1,4 +1,4 @@
-// case_ids: OR-045, OR-046, OR-080
+// case_ids: OR-045, OR-046, OR-080, OR-082
 package com.migao.admin.service;
 
 import com.migao.admin.exception.BusinessException;
@@ -100,10 +100,24 @@ class OrderStatusTransitionsTest {
             assertThat(OrderStatusTransitions.isContentEditable(status, "generated"))
                     .as("%s 即使加工单是初始化态也不可改", status).isFalse();
         }
-        // 活跃加工单已发加工/加工中/完成/出库完成：即使待付款也拒绝（内容已固化）
-        for (String poStatus : Set.of("issued", "in_processing", "completed", "outbound_completed")) {
-            assertThat(OrderStatusTransitions.isContentEditable("pending", poStatus))
-                    .as("加工单 %s ⇒ 不可改", poStatus).isFalse();
+        // issue #10418：生产中（已发加工/加工中）允许改单（改后由操作员确认截停/继续）；
+        // 但订单须为已确认/生产中（packed 不放开：截停后无法回到可生成状态）。
+        for (String poStatus : Set.of("issued", "in_processing")) {
+            for (String orderStatus : Set.of("confirmed", "producing")) {
+                assertThat(OrderStatusTransitions.isContentEditable(orderStatus, poStatus))
+                        .as("%s + 加工单 %s 可改", orderStatus, poStatus).isTrue();
+            }
+            for (String orderStatus : Set.of("pending", "packed", "shipped", "completed", "cancelled")) {
+                assertThat(OrderStatusTransitions.isContentEditable(orderStatus, poStatus))
+                        .as("%s + 加工单 %s 不可改", orderStatus, poStatus).isFalse();
+            }
+        }
+        // 活跃加工单已完成/出库完成：仍拒绝（内容已固化）
+        for (String poStatus : Set.of("completed", "outbound_completed")) {
+            for (String orderStatus : Set.of("pending", "confirmed", "producing")) {
+                assertThat(OrderStatusTransitions.isContentEditable(orderStatus, poStatus))
+                        .as("%s + 加工单 %s 不可改", orderStatus, poStatus).isFalse();
+            }
         }
     }
 }

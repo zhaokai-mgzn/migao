@@ -184,9 +184,10 @@ public class OrderEntityWriteService {
         assertNotVoided(order);
         Long tenantId = order.getTenantId();
         String previousStatus = order.getStatus();
-        // ① 活跃加工单门禁：非初始化态 ⇒ 内容已固化进快照，拒绝（发货侧另有漂移守卫兜底）
+        // ① 活跃加工单门禁：初始化态与生产中的加工单允许改单（issue #10418：改单后由操作员
+        // 确认截停/继续；生产中的旧单在确认截停前保持活跃）；已完成/出库完成的仍拒绝。
         ProcessingOrder active = processingOrderMapper.selectActiveByOrderId(order.getId(), tenantId);
-        if (active != null && !ProcessingOrderService.STATUS_GENERATED.equals(active.getStatus())) {
+        if (active != null && !OrderStatusTransitions.isActiveProcessingOrderEditable(active.getStatus())) {
             throw BusinessException.validationError(String.format(
                     "订单已生成加工单（%s），内容不能再修改；如需改内容请先作废该加工单",
                     active.getProcessingOrderNo()));
@@ -255,11 +256,10 @@ public class OrderEntityWriteService {
         OrderPaymentMethod.Value paymentMethod = request.getPaymentMethod() == null
                 ? null
                 : OrderPaymentMethod.normalize(request.getPaymentMethod(), request.getPaymentMethodRemark());
-        // 初始化态加工单（issue #10387）：订单内容一旦改了，旧快照不再成立 ⇒ 自动作废并回补批次库存；
-        // 原为生产中的订单回退到已确认，由商家按新内容重新生成/派单（不留下漂移快照）。
-        if (active != null) {
-            cancelInitialProcessingOrderForContentEdit(active, order, tenantId, previousStatus, orderSharedParts);
-        }
+        // issue #10418（客户 2026-12-22 最新口径）：改单不再自动作废旧加工单/旧二维码；
+        // 保存后由操作员确认「是否截停生产流程」——
+        //   不截停 ⇒ 旧加工单保持活跃、已打印二维码继续正常报工；
+        //   截停   ⇒ 操作员调加工单作废（reason = 截停标记），旧码扫码给出明确「生产已截停」提示并拒绝报工。
         LambdaUpdateWrapper<Order> orderUpdate = new LambdaUpdateWrapper<Order>()
                 .eq(Order::getId, order.getId())
                 .set(Order::getCustomerName, request.getCustomerName())
@@ -318,35 +318,6 @@ public class OrderEntityWriteService {
         return orderQueryService.getOrderById(order.getId());
     }
 
-    /**
-     * 订单内容编辑时自动作废初始化态加工单（issue #10387）。
-     *
-     * <p>只做三件事，且顺序即安全顺序：① CAS {@code generated → cancelled}（并发推进 ⇒ 409、
-     * 本事务回滚）；② 回补派单扣减过的批次库存（同一实现点）；③ 订单原为 {@code producing}
-     * 时回退到 {@code confirmed}（复用生命周期族唯一状态流转）。</p>
-     */
-    private void cancelInitialProcessingOrderForContentEdit(ProcessingOrder active, Order order, Long tenantId,
-                                                            String previousStatus,
-                                                            OrderSharedParts orderSharedParts) {
-        OffsetDateTime now = OffsetDateTime.now();
-        int poRows = processingOrderMapper.markStatusIfFrom(active.getId(), tenantId,
-                ProcessingOrderService.STATUS_GENERATED, OrderStatusTransitions.CANCELLED,
-                null, null, null, null, null, now, "订单内容修改，原加工单自动作废", now);
-        if (poRows == 0) {
-            ProcessingOrder fresh = processingOrderMapper.selectById(active.getId());
-            throw BusinessException.conflict(String.format(
-                            "加工单（%s）状态刚被其他操作推进（当前：%s），订单内容未修改，请刷新后重试",
-                            active.getProcessingOrderNo(),
-                            fresh != null ? fresh.getStatus() : active.getStatus()),
-                    "请刷新订单详情后重试");
-        }
-        orderSharedParts.batchStock().reverse(tenantId, active.getProcessingOrderNo(),
-                order.getOrderNo(), "订单内容修改，原加工单自动作废，回补批次库存");
-        if (OrderStatusTransitions.PRODUCING.equals(previousStatus)) {
-            orderLifecycleService.revertProducingToConfirmed(order.getId(),
-                    "订单内容修改，原加工单自动作废");
-        }
-    }
 
     /**
      * 编辑请求的明细 → 建单行类型（**共用下游所有写面部件**的前提）。

@@ -760,6 +760,9 @@ public class ProcessingOrderService {
      * <p>它是加工单状态机的入口态，也是 {@code OrderEntityWriteService} 判定「订单内容可编辑」
      * 的唯一加工单状态（单点常量，避免两处各写一个字面量）。</p>
      */
+    /** 改单后操作员确认「截停生产流程」：加工单作废原因（扫描面据此给出明确拒绝文案，issue #10418）。 */
+    public static final String CANCEL_REASON_ORDER_MODIFIED_STOPPED = "订单修改后确认截停生产流程";
+
     static final String STATUS_GENERATED = "generated";
 
     /**
@@ -1333,6 +1336,57 @@ public class ProcessingOrderService {
      * 与 {@link #generate} 逐单同一形状：被拒的单记 {@code GenerateResult.fail(rawId, code, message,
      * suggestion)}，**一行都不写**；未加急的单被拒不影响同批里的加急单（顺序 = {@code orderIds} 顺序）。
      */
+    /**
+     * 改单截停后自动重新生成加工单（issue #10418）。
+     *
+     * <p>与自动派单的「直接下发」腿同一口径：按当前待派池行为每一行传空批次占位，
+     * 由租户自动批次规则（默认 fifo）补位；不启用池化、只派这一单。承接方/回厂日由调用方
+     * 按旧加工单保留（仅外发单），避免截停后丢失已选加工厂。</p>
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public GenerateResult generateAfterStop(String orderId, Long tenantId, String operator,
+                                            String processorSupplierId, LocalDate expectedDeliveryDate) {
+        AutoBatchPolicy policy = autoBatchPolicy();
+        String rule = StockBatchConsumptionService.normalizeAssignmentRule(policy.assignmentRule());
+        ProductionPoolViews.Pool pool = pool(tenantId, policy.maxWaitHours());
+        List<BatchAssignment> assignments = new ArrayList<>();
+        collectStopAssignments(assignments, orderId, pool);
+        List<GenerateResult> results = generate(List.of(orderId), assignments, tenantId, operator,
+                rule, false, processorSupplierId, expectedDeliveryDate);
+        return results.isEmpty()
+                ? GenerateResult.fail(orderId, "生成加工单失败")
+                : results.get(0);
+    }
+
+    private void collectStopAssignments(List<BatchAssignment> out, String orderId,
+                                        ProductionPoolViews.Pool pool) {
+        if (pool == null) {
+            return;
+        }
+        if (pool.groups() != null) {
+            for (ProductionPoolViews.PoolGroup group : pool.groups()) {
+                addStopAssignments(out, orderId, group.lines());
+            }
+        }
+        addStopAssignments(out, orderId, pool.urgentLines());
+        addStopAssignments(out, orderId, pool.outsourcedLines());
+    }
+
+    private void addStopAssignments(List<BatchAssignment> out, String orderId,
+                                    List<ProductionPoolViews.PoolLine> lines) {
+        if (lines == null) {
+            return;
+        }
+        for (ProductionPoolViews.PoolLine line : lines) {
+            if (orderId.equals(line.orderId()) && line.itemId() != null) {
+                BatchAssignment a = new BatchAssignment();
+                a.setOrderId(orderId);
+                a.setItemId(line.itemId());
+                out.add(a);
+            }
+        }
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public List<GenerateResult> generateDirect(List<String> orderIds, List<BatchAssignment> batches,
                                                Long tenantId, String operator, String assignmentRule) {
