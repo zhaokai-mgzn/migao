@@ -52,6 +52,7 @@ export default function OptionCatalogPanel() {
   const [creating, setCreating] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<SpecialOptionGroup | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const deleteLabel = deleteTarget?.key ?? ''
 
   const save = async (
     group: SpecialOptionGroup,
@@ -154,7 +155,7 @@ export default function OptionCatalogPanel() {
     try {
       await deleteOptionGroup(deleteTarget.key)
       removeGroup(deleteTarget.key)
-      toast.success(`已删除特殊选项「${deleteTarget.key}」`)
+      toast.success(`已删除特殊选项「${deleteLabel}」`)
       setDeleteTarget(null)
     } catch (e) {
       toast.error(errorMessage(e))
@@ -548,10 +549,10 @@ export default function OptionCatalogPanel() {
         {deleteTarget && (
           <div data-testid="option-catalog-delete-modal" className="space-y-2 text-sm">
             <p className="text-neutral-700">
-              将删除特殊选项 <strong>{deleteTarget.key}</strong>。
+              将删除特殊选项 <strong>{deleteLabel}</strong>。
             </p>
             <p className="text-neutral-500">
-              删除后下单页不再出现它；引用它的适用工序规则与条件会一并删除。历史订单一字不变（按落库快照结算）。
+              删除后下单页不再出现它；引用它的适用工序规则与条件会一并删除。已生成的订单内容不变。
             </p>
             {deleteTarget.names.length > 1 && (
               <p className="text-xs text-neutral-400">
