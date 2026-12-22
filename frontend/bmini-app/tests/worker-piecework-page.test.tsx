@@ -172,6 +172,16 @@ describe('工人「我的计件明细」页（issue #10162）', () => {
     expect(screen.getByTestId('worker-piecework-records').textContent).toContain('2026-10-09')
   })
 
+  it('⑧-b 🔴 报工时间按业务时区 Asia/Shanghai 显示（UTC …Z 不直接截串，issue #10439）', async () => {
+    await renderReady({
+      ...LEDGER,
+      records: [{ ...LEDGER.records[0], date: '2026-12-21', created_at: '2026-12-21T05:09:00Z' }],
+    })
+    const row = screen.getByTestId('worker-piecework-record-0-0').textContent ?? ''
+    expect(row).toContain('2026-12-21 13:09')
+    expect(row).not.toContain('05:09')
+  })
+
   it('⑧ 点「查看报工详情」⇒ 跳报工详情页（入参 = 加工单号）', async () => {
     await renderReady()
     fireEvent.click(screen.getByTestId('worker-piecework-detail-0-0'))

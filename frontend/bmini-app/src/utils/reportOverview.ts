@@ -14,6 +14,7 @@
  * 的 `operation` / `alternatives` 决定（写路径不变）。本模块只做「形状归一 + 我的报工标记」，
  * 判据在 `tests/report-overview.test.ts`（纯函数，零 DOM）。
  */
+import { businessDateTimeText } from './businessTime'
 import { MISSING, qtyText, type ReportView } from './reportState'
 import { positionSpecRows, type PositionSpecRow } from './workerPositionInfo'
 
@@ -57,16 +58,9 @@ function text(value: unknown): string {
 
 /** 报工时间：`2026-12-20T14:20:00+08:00` ⇒ `2026-12-20 14:20`（缺值 / 太短 ⇒ `''`）。
  *  带时区（`Z` / `±HH:MM`）的时间戳先换算到业务时区 Asia/Shanghai（issue #10345 F-06）；
- *  不带时区的老形态保持「只切不改」。 */
+ *  不带时区的老形态保持「只切不改」；统一走 businessTime（issue #10439）。 */
 function reportTimeText(value: unknown): string {
-  const raw = text(value)
-  if (raw.length < 16) return ''
-  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
-    const ms = Date.parse(raw)
-    if (Number.isNaN(ms)) return ''
-    return new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ')
-  }
-  return raw.slice(0, 16).replace('T', ' ')
+  return businessDateTimeText(value)
 }
 
 /** 工序行（缺 `operation_id` 的脏行 → `null`，整行不出） */

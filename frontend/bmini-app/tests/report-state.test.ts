@@ -477,6 +477,18 @@ describe('件级返工记录（issue #10139）', () => {
       meta: '已完成',
     })
   })
+
+  test('返工记录时间按业务时区换算：UTC …Z ⇒ Asia/Shanghai（issue #10439）', () => {
+    const rows = reworkRecordRows([
+      {
+        rework_no: 'FG-9',
+        logical_name: '车被',
+        qty: 1,
+        created_at: '2026-12-21T05:09:00Z',
+      },
+    ])
+    expect(rows[0].time).toBe('2026-12-21 13:09')
+  })
 })
 
 describe('码解析三形态（纸上三种都认）', () => {

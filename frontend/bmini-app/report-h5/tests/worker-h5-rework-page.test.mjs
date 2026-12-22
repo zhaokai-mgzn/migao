@@ -247,6 +247,7 @@ test('⑧ 一律转义：单号 / 原因 / 工序名里的标记字符原样成�
 
 test('⑧-b 时间与数量格式：只切不改时区、只改写法不补零', () => {
   assert.equal(formatReworkAt('2026-10-26T17:00:00+08:00'), '2026-10-26 17:00')
+  assert.equal(formatReworkAt('2026-10-26T09:00:00Z'), '2026-10-26 17:00', 'UTC …Z ⇒ 业务时区 Asia/Shanghai（issue #10439）')
   assert.equal(formatReworkAt('2026-10-26T23:59'), '2026-10-26 23:59')
   assert.equal(formatReworkAt('2026-10-26'), '', '切不出分钟 ⇒ 该项不渲染')
   assert.equal(formatReworkAt(null), '')

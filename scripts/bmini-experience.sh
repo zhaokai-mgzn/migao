@@ -44,6 +44,8 @@
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=lib/deploy-machine-gate.sh
+. "$ROOT/scripts/lib/deploy-machine-gate.sh"
 APP_DIR="${ROOT}/frontend/bmini-app"
 DIST="${APP_DIR}/dist"
 ASSERT="${ROOT}/deploy/scripts/bmini-assert-dist.sh"
@@ -174,6 +176,16 @@ if [ "$CMD" != "build" ]; then
     die_usage "--version 必须是 X.Y.Z（收到：${VERSION}）"
   fi
   [ -n "$DESC" ] || DESC="bmini 体验版 ${VERSION}"
+fi
+
+# 🔴 **非部署机不允许发布生产**（2026-12-22 用户裁定）：`upload` / `all` 且 env=prod ⇒ 必须部署机。
+#    `build` 只构建、不发布，任意机器可跑；`--env test` 不是生产，不限。
+if [ "$ENV_NAME" = "prod" ] && [ "$CMD" != "build" ]; then
+  echo "== 机器闸门（生产包只在部署机上传）=="
+  rc=0
+  deploy_machine_require MIGAO_BMINI "上传生产包" || rc=$?
+  [ "$rc" -eq 0 ] || exit "$rc"
+  echo ""
 fi
 
 origin_for_env() {

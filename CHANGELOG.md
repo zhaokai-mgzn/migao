@@ -7,6 +7,17 @@
 - 新增后端端点 `POST /api/admin/production/special-options`、`DELETE /api/admin/production/special-options/{key}`（均需 `processing:manage`；同名已存在 409，校验失败 422）。
 - 判据：`frontend/admin-web/tests/unit/components/OptionCatalogPanel.test.tsx`（新增 / 删除 / 二次确认 / 取消不删）、`frontend/admin-web/tests/unit/lib/api-option-catalog.test.ts`（POST/DELETE 路径与编码）、`ProductionOptionCatalogServiceTest`（新增 / 族展开 / 校验 / 复活 / 删除整组与引用）、`ProductionSpecialOptionControllerTest`（端点权限码）、`ProductionRouteConditionServiceTest#syncKeepsManualOptionSource`。
 
+### 工人端「我的计件」报工时间按业务时区显示，不再是 UTC（2026-12-22，issue #10439）
+
+- 「我的计件」明细行的时间此前直接截取服务端 `created_at`（带 `Z` 的 UTC ISO）⇒ 本地 13:09 的报工显示成 05:09；现带时区时间戳统一换算到业务时区 Asia/Shanghai 再显示（不带时区的老形态仍保持只切不改）。
+- 同一口径收敛：返工记录行时间 / 工人返工记录页「最近返工」/ H5 返工页「最近返工」也统一复用业务时区时间真值，不再各写一份截串。
+- 判据：`frontend/bmini-app/tests/business-time.test.ts`（UTC⇒本地 + 类级守卫）、`worker-piecework-page.test.tsx` 的 ⑧-b、`report-state.test.ts` 与 `worker-rework-page.test.tsx` 的 UTC 用例、`report-h5/tests/worker-h5-business-time.test.mjs`、`worker-h5-rework-page.test.mjs` 的 UTC 用例。
+### 余料带回 / 绑带专属水洗唛补齐客户 / 套信息 / 安装小区位置 / 货号 / 颜色 / 门幅；成品帘水洗唛「货号」与「颜色」拆行（2026-12-22，issue #10437）
+
+- 专属唛（余料带回 / 绑带）由 5 行增至 10 行：客户 / 安装小区 / 安装位置 / 套序 / 货号 / 颜色 / 门幅 / 宽高 / 工艺 / 特殊选项，行序沿用成品帘水洗唛；专属唛纸型 50×80 → 50×110（留白仍 8/8），常规唛仍 50×140。
+- 成品帘水洗唛与专属唛同步把「货号」与「颜色」拆为两行：货号 = 商品货号（订单明细 `skuCode` = `products.sku_code`；存量加工单快照缺 `productCode` 时按 itemId 从订单明细补齐，不拿 SKU 组合码冒充），颜色 = `colorName`；成品帘水洗唛常规字段 15 → 16 行。
+- 判据：`frontend/admin-web/tests/unit/lib/wash-label-content.test.ts`、`TaskCardPrint.test.tsx`、`wash-label.test.ts`、`wash-label-metrics.test.ts`、`print-media.test.ts`、`PrintDocPreview.test.tsx` + `tests/unit_ci_workflows/{test_wash_label_geometry_guard,test_print_media_matrix_guard,test_wash_label_single_source}.py`。
+
 ### 终端首页「裁高计算」恢复进机台页（2026-12-22，issue #10431）
 
 - 车间终端从「首页」点「裁高计算」此前进入小程序只读页（带「返回 / 扫一扫」），扫码枪（HID 键盘楔）在该页没有监听 ⇒ 扫码无反应；现终端壳（Android `MigaoHost` / Windows `chrome.webview`）直接进机台页 `/b/report/machine.html`（扫码枪、裁高机串口下发、扫码自动报工都在这一页），小程序 / 手机浏览器仍进只读页。
