@@ -42,6 +42,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -268,7 +269,7 @@ class NotificationDedupeRaceRealDbTest {
         try {
             return txTemplate.execute(status -> {
                 jdbc.update("INSERT INTO notification_biz_probe (id, tenant_id, note) VALUES (?, ?, ?)",
-                        "probe-" + System.nanoTime(), TENANT, "业务写-" + Thread.currentThread().getName());
+                        "probe-" + UUID.randomUUID(), TENANT, "业务写-" + Thread.currentThread().getName());
                 serviceOn(session).triggerByEvent(TENANT, EVENT_TYPE, contextData(), event());
                 return "committed";
             });

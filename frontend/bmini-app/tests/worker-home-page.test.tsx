@@ -37,6 +37,7 @@ jest.mock('@tarojs/taro', () => {
     __esModule: true,
     default: {
       showToast: jest.fn(),
+      showModal: jest.fn(),
       navigateTo: jest.fn(),
       redirectTo: jest.fn(),
       // issue #10063：悬浮「扫一扫」调它（扫到码在端内跳报工页）
@@ -74,7 +75,7 @@ jest.mock('../src/services/workerReworkService', () => ({
   listWorkerReworkOrders: jest.fn(),
 }))
 
-import Taro from '@tarojs/taro'
+import Taro, { useDidShow } from '@tarojs/taro'
 import WorkerHomePage from '../src/pages/worker/home/index'
 import { fetchCurrentWorker, fetchWorkerPages, workerLogout } from '../src/services/workerService'
 import { ADMIN_SURFACES } from '../src/utils/adminPermission'
@@ -158,6 +159,7 @@ describe('WorkerHomePage 工人首页（issue #6467 判据 2）', () => {
     ;(Taro as any).__clearStorage()
     mockFetch.mockResolvedValue({ success: true, data: WORKER })
     mockLogout.mockResolvedValue(undefined)
+    ;(Taro.showModal as jest.Mock).mockResolvedValue({ confirm: true, cancel: false })
     mockPages.mockResolvedValue({ pages: null, unread: false, unauthorized: false })
     mockShipmentOrders.mockResolvedValue({ success: true, data: { items: [] }, message: '' })
     mockReworkOrders.mockResolvedValue({ success: true, data: { orders: [] }, message: '' })
@@ -249,11 +251,23 @@ describe('WorkerHomePage 工人首页（issue #6467 判据 2）', () => {
       fireEvent.click(screen.getByText('退出'))
     })
 
+    expect(Taro.showModal).toHaveBeenCalledWith(expect.objectContaining({ title: '退出工人身份' }))
     // 服务端 session 必须结束（只清本机 ⇒ 下一个人扫码记到上一个人头上）
     expect(mockLogout).toHaveBeenCalledTimes(1)
     expect(getWorkerSessionId()).toBeNull()
     // issue #8194：退出后回**工人登录页**（与 `/w/` 同一份表单），不再回三角色登录页
     expect(Taro.redirectTo).toHaveBeenCalledWith({ url: WORKER_LOGIN_ROUTE })
+  })
+
+  it('退出确认框点取消 ⇒ 不结束会话、不跳转（误触保护）', async () => {
+    ;(Taro.showModal as jest.Mock).mockResolvedValueOnce({ confirm: false, cancel: true })
+    await renderLoggedIn()
+    await act(async () => {
+      fireEvent.click(screen.getByText('退出'))
+    })
+    expect(mockLogout).not.toHaveBeenCalled()
+    expect(getWorkerSessionId()).toBe(WORKER.session_id)
+    expect(Taro.redirectTo).not.toHaveBeenCalled()
   })
 
   it('无工人身份 ⇒ 不给工人功能入口，渲染引导 + 「去登录工人身份」（落工人登录页）', async () => {
@@ -358,6 +372,33 @@ describe('WorkerHomePage 工人首页（issue #6467 判据 2）', () => {
 
     expect((await screen.findByTestId('worker-home-badge-to-ship')).textContent).toBe('2')
     expect((await screen.findByTestId('worker-home-badge-rework')).textContent).toBe('3')
+  })
+
+  it('待出库列表被服务端截断 ⇒ 不显示偏小的精确数字（issue #10317）', async () => {
+    mockPages.mockResolvedValue({ pages: ['report', 'to_ship'], unread: false, unauthorized: false })
+    mockShipmentOrders.mockResolvedValue({ success: true, data: { items: [{}, {}], scan: { truncated: true } }, message: '' })
+    await renderLoggedIn()
+    await act(async () => {})
+    expect(screen.queryByTestId('worker-home-badge-to-ship')).toBeNull()
+  })
+
+  it('🔴 从待出库单页返回首页（useDidShow）⇒ 重读待处理数，出库完成后红点随列表更新（issue #10289）', async () => {
+    let onShow: (() => void) | null = null
+    ;(useDidShow as jest.Mock).mockImplementation((cb: () => void) => {
+      onShow = cb
+    })
+    mockPages.mockResolvedValue({ pages: ['report', 'to_ship', 'rework'], unread: false, unauthorized: false })
+    mockShipmentOrders.mockResolvedValue({ success: true, data: { items: [{}, {}] }, message: '' })
+    await renderLoggedIn()
+    await act(async () => {})
+    expect((await screen.findByTestId('worker-home-badge-to-ship')).textContent).toBe('2')
+
+    // 工人在待出库单页点「出库完成」⇒ 返回首页时服务端列表已少一单/清空
+    mockShipmentOrders.mockResolvedValue({ success: true, data: { items: [] }, message: '' })
+    await act(async () => {
+      onShow?.()
+    })
+    await waitFor(() => expect(screen.queryByTestId('worker-home-badge-to-ship')).toBeNull())
   })
 
   it('🔴 读不到 / 没有待处理 ⇒ 不显示数字（绝不冒充 0）', async () => {

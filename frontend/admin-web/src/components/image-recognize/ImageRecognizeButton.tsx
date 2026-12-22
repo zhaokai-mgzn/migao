@@ -316,7 +316,7 @@ export default function ImageRecognizeButton({
               placeholder="补充一句（可选）：如 客厅用、韩褶、遮光"
               aria-label="补充一句要求（可选）"
               data-testid="image-recognize-hint"
-              className="h-9 w-56 rounded-lg border border-neutral-300 px-2.5 text-xs text-neutral-700 placeholder:text-neutral-400 focus:border-primary-400 focus:outline-none"
+              className="h-9 w-40 rounded-lg border border-neutral-300 px-2.5 text-xs text-neutral-700 placeholder:text-neutral-400 focus:border-primary-400 focus:outline-none xl:w-44 2xl:w-56"
             />
             <Button
               type="button"

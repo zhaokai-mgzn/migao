@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertCircle, RefreshCw, Search } from 'lucide-react'
-import { Button, Pagination, PageHeader, RowActionLink, SELECT_CONTROL } from '@/components/ui'
+import { AlertCircle, RefreshCw } from 'lucide-react'
+import { Button, Pagination, PageHeader, RowActionLink, SearchPanel, SELECT_CONTROL } from '@/components/ui'
+import type { SearchFieldSpec } from '@/components/ui'
+import { SEARCH_CONTROL_CLASS } from '@/components/ui/SearchPanel'
 import StatusBadge from '@/components/ui/StatusBadge'
 import { chipToneClasses } from '@/lib/status-chip'
 import {
@@ -227,11 +229,70 @@ export default function ProductionBoardPage() {
 
   const filtered = !!(search.keyword || search.status || search.outsourced)
 
+  // 收起摘要只读已提交的 search（草稿 keywordInput / statusInput / outsourcedInput 不参与）。
+  const searchSummary = [
+    search.keyword ? `关键词：${search.keyword}` : '',
+    search.status
+      ? `状态：${STATUS_FILTER_OPTIONS.find((opt) => opt.value === search.status)?.label || search.status}`
+      : '',
+    search.outsourced ? '只看外发' : '',
+  ].filter(Boolean).join(' · ')
+
+  const searchPanelFields: SearchFieldSpec[] = [
+    {
+      key: 'keyword',
+      label: '关键词',
+      control: (
+        <input
+          placeholder="请输入作业单号或订单号"
+          value={keywordInput}
+          onChange={(e) => setKeywordInput(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+          className={SEARCH_CONTROL_CLASS}
+        />
+      ),
+    },
+    {
+      key: 'status',
+      label: '状态',
+      control: (
+        <select
+          aria-label="状态筛选"
+          value={statusInput}
+          onChange={(e) => setStatusInput(e.target.value)}
+          className={cn(SELECT_CONTROL, 'w-full')}
+        >
+          {STATUS_FILTER_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      ),
+    },
+    {
+      key: 'outsourced',
+      label: '外发',
+      control: (
+        <label className="flex items-center gap-2 h-9 text-sm text-neutral-600 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={outsourcedInput}
+            onChange={(e) => setOutsourcedInput(e.target.checked)}
+            data-testid="production-filter-outsourced"
+          />
+          只看外发
+        </label>
+      ),
+    },
+  ]
+
   return (
-    <div className="p-6 space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
       <PageHeader
         title="作业单"
         subtitle="作业单在产进度与计件合计"
+        className="shrink-0"
         actions={
           <Button variant="secondary" size="sm" onClick={refresh} disabled={loading}>
             <RefreshCw className={`w-4 h-4 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
@@ -240,64 +301,21 @@ export default function ProductionBoardPage() {
         }
       />
 
-      {/* 查询区域（issue #4357：合并自加工单列表页，能力原样保留） */}
-      <div className="bg-white rounded-lg border border-neutral-200 shadow-card p-5">
-        <div className="flex flex-wrap items-end gap-4">
-          <div className="flex items-center gap-2">
-            <label className="text-sm text-neutral-600 whitespace-nowrap shrink-0 text-right min-w-[4.5em]">
-              关键词
-            </label>
-            <input
-              placeholder="请输入作业单号或订单号"
-              value={keywordInput}
-              onChange={(e) => setKeywordInput(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-              className="flex-1 min-w-[220px] h-9 px-3 rounded border border-neutral-300 bg-white text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15 placeholder:text-neutral-400"
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <label className="text-sm text-neutral-600 whitespace-nowrap shrink-0 text-right min-w-[4.5em]">
-              状态
-            </label>
-            <select
-              aria-label="状态筛选"
-              value={statusInput}
-              onChange={(e) => setStatusInput(e.target.value)}
-              className={cn(SELECT_CONTROL, 'min-w-[140px]')}
-            >
-              {STATUS_FILTER_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          {/* 只看外发（issue #7723）：外发承接方与回厂日由批量派单录入，本页只做跟踪/筛选。 */}
-          <label className="flex items-center gap-2 h-9 text-sm text-neutral-600 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={outsourcedInput}
-              onChange={(e) => setOutsourcedInput(e.target.checked)}
-              data-testid="production-filter-outsourced"
-            />
-            只看外发
-          </label>
-          <div className="flex items-center gap-2">
-            <Button variant="primary" size="sm" onClick={handleSearch} disabled={loading}>
-              <Search className="w-4 h-4 mr-1.5" />
-              查询
-            </Button>
-            <Button variant="secondary" size="sm" onClick={handleReset} disabled={loading}>
-              重置
-            </Button>
-          </div>
-        </div>
-      </div>
+      {/* 筛选（issue #10229：复用 SearchPanel collapsible，默认收起；摘要只读已提交 search） */}
+      <SearchPanel
+        fields={searchPanelFields}
+        onSearch={handleSearch}
+        onReset={handleReset}
+        loading={loading}
+        collapsible
+        summary={searchSummary}
+        className="shrink-0"
+      />
 
       {/* 状态流转入口收敛到订单详情页（issue #4305：用户裁定「从订单作为发加工的唯一入口」）。
           issue #5913：这是**页面级**说明 —— 改前它渲染在**每一行**的操作格里（重复 N 遍，还把
           8 列中最挤的那一列进一步撑宽）。 */}
-      <p className="text-xs text-neutral-400" data-testid="production-status-hint">
+      <p className="shrink-0 text-xs text-neutral-400" data-testid="production-status-hint">
         状态流转请在订单详情操作
         {canViewOrder ? '' : '（当前账号无订单查看权限，请联系管理员）'}
       </p>
@@ -310,26 +328,26 @@ export default function ProductionBoardPage() {
           `bg-neutral-50` 底 + `text-neutral-600` 表头字，字号回到表格的 `text-sm`
           （改前是 `text-xs text-neutral-500` + 无底色 ⇒ 同一仓两种表头）。
           冻结格必须跟着换成同一底色（否则横滚时表头会露出白块）。 */}
-      <div className="rounded-lg border border-neutral-200 bg-white overflow-x-auto">
+      <div data-testid="production-table-scroll" className="min-h-0 flex-1 overflow-auto rounded-lg border border-neutral-200 bg-white">
         <table className="w-full text-sm">
           <thead>
             <tr className="bg-neutral-50 text-left text-neutral-600">
-              <th className="pl-5 pr-4 py-3 font-medium whitespace-nowrap">作业单号</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 pl-5 pr-4 py-3 font-medium whitespace-nowrap">作业单号</th>
               {/* 类型（issue #7079）：两型用**中文业务名**可见 —— 「加工单」/「出库作业单」。
                   机器键（`processing` / `outbound`）绝不上屏。 */}
-              <th className="px-4 py-3 font-medium whitespace-nowrap">类型</th>
-              <th className="px-4 py-3 font-medium whitespace-nowrap">订单号</th>
-              <th className="px-4 py-3 font-medium whitespace-nowrap">客户</th>
-              <th className="px-4 py-3 font-medium">商品与数量</th>
-              <th className="px-4 py-3 font-medium whitespace-nowrap">状态</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">类型</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">订单号</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">客户</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium">商品与数量</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">状态</th>
               {/* 承接方（issue #7723）：外发在途怎么跟踪 —— 加工厂 + 回厂日；本厂自做显示「—」。 */}
-              <th className="px-4 py-3 font-medium whitespace-nowrap">承接方</th>
-              <th className="px-4 py-3 font-medium whitespace-nowrap">工序进度</th>
-              <th className="px-4 py-3 font-medium whitespace-nowrap">计件合计</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">承接方</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">工序进度</th>
+              <th className="sticky top-0 z-10 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">计件合计</th>
               {/* 操作（issue #6717）：右缘冻结 —— 改前 1280×800 实测本列表头 left = 1368
                   （容器右缘 1280）⇒ 「订单详情 / 生产明细」两个按钮都够不到。
                   冻结后 `z-20` + **不透明**底色（与表头行同值 `bg-neutral-50`）。 */}
-              <th className="sticky right-0 z-20 border-l border-neutral-200 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">操作</th>
+              <th className="sticky top-0 right-0 z-30 border-l border-neutral-200 bg-neutral-50 px-4 py-3 font-medium whitespace-nowrap">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -485,7 +503,7 @@ export default function ProductionBoardPage() {
       </div>
 
       {!loading && !error && rows.length > 0 && (
-        <div className="rounded-lg border border-neutral-200 bg-white">
+        <div className="shrink-0 rounded-lg border border-neutral-200 bg-white">
           <Pagination
             current={currentPage}
             pageSize={pageSize}

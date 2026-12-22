@@ -3,11 +3,20 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import dayjs from 'dayjs'
+import { QRCodeSVG } from 'qrcode.react'
 import { freightText } from '@/lib/logistics'
 import { installCommunityText, installRoomText } from '@/lib/install-info'
 import { orderItemCurtainType, orderItemQuantity, orderItemSku } from '@/lib/order-item-sku'
 // 加工费组合（= `processingItems[].name` 的集合，超高/超宽/倒幅就在里面）—— 取值口径唯一一份，issue #7833
 import { processingComboText } from '@/lib/processing-combo'
+// 水洗唛同源的「尺寸 / 褶法」取值口（issue #10166）：单据只渲染它的结果，不另写推导
+import {
+  washLabelCraftMode,
+  washLabelPleats,
+  washLabelSize,
+  washLabelSnapshotIndex,
+  washLabelSpecialOptions,
+} from '@/lib/wash-label-content'
 // 纸面标题按**作业单两型**（issue #7891）：真值只有一份（`lib/processing-order.ts`），本组件不另写映射
 import { orderKindOf, workOrderDocTitleOf } from '@/lib/processing-order'
 import { printBodyFontPt, printContentInsetCss, printPageRule } from '@/lib/print-media'
@@ -23,13 +32,13 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  * ## 制式（四段，逐条对实证 #3）
  *
  * ① **表头**：订单日期 / 客户 / 电话 / 地址 / 备注 / **制单人** / **单号** / **交付日期** /
- *    **货运**（表头不印扫码报工码：2026-12-18 用户裁定移除，issue #10087）；
+ *    **货运**（表头左上角另印**整单裁剪码**：issue #10453，路径 `/s/b/`，只成品帘加工单印）；
  * ② **正文**：**按套分块** —— 每块段头 `第N套/共M套`，块内一张 **8 列表**
- *    （{@link PROCESSING_DOC_COLUMNS}：帘种 | 货号 | 颜色 | 门幅 | 加工项 | 用料 | 批号 | 备注；
+ *    （{@link PROCESSING_DOC_COLUMNS}：帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 加工项 | 褶法 | 用料 | 批号 | 备注；
  *    「加工项」自 issue #9986 由补位行改为独立列、issue #9988 列名由「加工费组合」改「加工项」；
  *    「帘种」自 issue #9989 加回并置首列）；
  *    🔴 **两型同版式**（issue #7901 面料单 → issue #7909 加工单，用户 2026-10-27 两句裁定）：
- *    「品名」列 /「尺寸」列 /「工艺」行**都不再上纸**（见下方「两型同版式」节）；
+ *    「品名」列 /「工艺」行**不再上纸**（见下方「两型同版式」节）；「尺寸」「褶法」自 issue #10166 随水洗唛同源补回；
  *    品名 / 货号 / 颜色 / 门幅 取 `lib/order-item-sku.ts` 的 `orderItemSku()`；
  * ③ **分页**：每套 `break-inside: avoid`（不跨页裁切）、`thead` 用
  *    `display: table-header-group`（长单跨页时**表头重复**，否则第二页起认不出列）；
@@ -82,13 +91,15 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  *   （不加限定会同特异性覆盖兄弟单据）；
  * - 守卫 = `tests/unit_ci_workflows/test_print_doc_convention_guard.py`。
  *
- * ## 纸面不印扫码报工二维码（2026-12-18 用户裁定，issue #10087）
+ * ## 左上角整单裁剪码（issue #10453）
  *
- * 沿革：issue #7891 曾把销售单左上角的作业单扫码报工码迁到本单据；2026-12-18 用户在多套订单上
- * 看到加工单纸面只有 1 个码（加工单级 `/o/<短码>`，不随套数展开），裁定「直接移除掉加工单上的
- * 扫码报工二维码」。⇒ 本单据**不读** `scan_url`，二维码 / 占位框 / 「扫码报工」文字**都不出现**。
- * 回归判据 = `ProcessingDoc.test.tsx` 的反向用例 + `tests/e2e/specs/orders/print-preview.spec.ts` ⑤
- * （把码摆回纸面 ⇒ 必红）。工人端扫码入口（输码 / 扫水洗唛部位码）不动。
+ * 2026-12-18 曾因「一单多套只有一个码」把加工单纸面的扫码码移除（issue #10087）。2026-12-23
+ * 用户要求恢复：码只负责进小程序的本单批量裁剪页，全部套在页面里列出、可逐套调整后再报——
+ * 不再拿一个码暗示某一套。口径：
+ * 1. 码值逐字取服务端 `processingOrder.scan_url`（`{base}/s/b/{加工单短码}`），前端不拼 URL；
+ * 2. 只成品帘加工单印；面料单没有成品套帘，不印；
+ * 3. 缺码不画假码、不印短码；标签竖排「扫码裁剪」；
+ * 4. 回归判据 = `ProcessingDoc.test.tsx` + e2e print-preview ⑤。
  *
  * ## 「工艺」行照水洗唛的展示方式（issue #7891 追加需求，用户 2026-10-27 截图 + 逐字）
  *
@@ -155,7 +166,7 @@ interface ProcessingDocProps {
  * 表头由它渲染 ⇒ 想加/改列只动这里。守卫 `test_print_media_matrix_guard.py` C5 断言这串
  * 有序标签在 `src/**` 里**恰好出现在一个文件**（复制一份到别的介质变体 ⇒ 必红）。
  */
-export const PROCESSING_DOC_COLUMNS = ['帘种', '货号', '颜色', '门幅', '加工项', '用料', '批号', '备注'] as const
+export const PROCESSING_DOC_COLUMNS = ['帘种', '货号', '颜色', '门幅', '尺寸', '加工项', '褶法', '用料', '批号', '备注'] as const
 
 /** 纸面缺值占位（**显式**：不静默留空） */
 export const MISSING = '—'
@@ -173,21 +184,6 @@ export const NOT_COLLECTED = '未采集'
  * 将来新增真缺口**登记进本清单**（纸面标「未采集」）。
  */
 export const PROCESSING_DOC_NOT_COLLECTED_FIELDS: readonly string[] = []
-
-/**
- * 快照行 id 的读取口（与洗水码**同一口径**）：后端 `buildSnapshot` 无条件落 `itemId`
- * （= `order_items.id`），用它把**快照行**与订单商品行对齐；对不上 ⇒ 该行不猜（印 `—`）。
- */
-type SnapshotRow = ProcessingOrderItem & { itemId?: string }
-
-function snapshotIndex(processingOrder?: ProcessingOrder | null): Map<string, ProcessingOrderItem> {
-  const index = new Map<string, ProcessingOrderItem>()
-  for (const row of processingOrder?.items ?? []) {
-    const id = (row as SnapshotRow).itemId
-    if (id) index.set(id, row)
-  }
-  return index
-}
 
 /** 纸面取文本：非空串 / 有限数 ⇒ 原样；其余 ⇒ `fallback`（缺省 `—`，绝不静默留空） */
 export function paperText(value: unknown, fallback: string = MISSING): string {
@@ -219,11 +215,16 @@ export default function ProcessingDoc({
   // 制单人 = 服务端真值（`orders.created_by_name`）；缺值 = 存量单 / 匿名下单（**不是**「没这个字段」）
   const creator = paperText(order.createdByName)
   // 批号 = 加工单**快照**行的 `batchNo`（按 `itemId` 与商品行对齐；对不上 ⇒ 该行不猜）
-  const snapshots = snapshotIndex(processingOrder)
+  // 快照行对齐（itemId）走 wash-label-content 的同一份实现（issue #10183）
+  const snapshots = washLabelSnapshotIndex(processingOrder?.items)
   const docNo = paperText(processingOrder?.processingOrderNo ?? order.orderNo)
   // 纸面标题按作业单两型（issue #7891）：成品帘 ⇒「加工单」、面料单 ⇒「面料单」；
   // 缺键 / null ⇒ 加工单（存量单口径 = `orderKindOf` 同一把尺，不在本组件另写映射）
-  const docTitle = workOrderDocTitleOf(processingOrder ? orderKindOf(processingOrder) : null)
+  const orderKind = processingOrder ? orderKindOf(processingOrder) : null
+  const docTitle = workOrderDocTitleOf(orderKind)
+  // 整单裁剪码（issue #10453）：只成品帘加工单印；值**逐字**取服务端 `scan_url`
+  // （`{base}/s/b/{加工单短码}`，前端不拼）。面料单没有成品套帘 ⇒ 不印。
+  const scanUrl = orderKind === 'processing' ? (processingOrder?.scan_url ?? '').trim() : ''
   // 交付日期：加工单的交期优先，缺则回落到订单的「要求到货日」（#5177）—— 都是服务端字段
   const delivery = formatDate(processingOrder?.expectedDeliveryDate ?? order.requiredDeliveryDate)
   const orderDate = formatDate(order.createdAt)
@@ -275,8 +276,26 @@ export default function ProcessingDoc({
         }
       `}</style>
 
-      {/* ===== ① 表头（不印扫码报工码：2026-12-18 用户裁定移除，issue #10087） ===== */}
+      {/* ===== ① 表头（左上角整单裁剪码；issue #10453 恢复，路径 /s/b 走微信 /s/ 规则） ===== */}
       <div className="flex items-start gap-2">
+        {scanUrl !== '' ? (
+          <div className="flex shrink-0 items-start gap-1" data-testid="processing-doc-qr">
+            <QRCodeSVG
+              value={scanUrl}
+              size={56}
+              level="M"
+              title={scanUrl}
+              data-testid="processing-doc-qr-svg"
+            />
+            <div
+              className="text-[0.7em] leading-tight text-neutral-500"
+              style={{ writingMode: 'vertical-rl' }}
+              data-testid="processing-doc-qr-label"
+            >
+              扫码裁剪
+            </div>
+          </div>
+        ) : null}
         <div className="min-w-0 flex-1">
           <PaperDocTitle title={docTitle} className="mb-1" />
           <table className="w-full border-collapse mb-2">
@@ -388,6 +407,20 @@ function SetBlock({
   const installRoom =
     installRoomText(snapshot?.installRoom) || installRoomText(item.installRoom)
   const quantity = orderItemQuantity({ quantity: item.quantity, unit: snapshot?.unit })
+  // 尺寸 / 褶法（issue #10166）：与水洗唛**同一取值口**（`washLabelSize` / `washLabelPleats`）——
+  // 快照有褶法优先用快照，缺快照才回落到订单行 `processingInfo`（不编造）。
+  const size = washLabelSize(item.width, item.height)
+  const pleats = washLabelPleats(snapshot) || washLabelPleats(item.processingInfo)
+  // 水洗唛其余信息（issue #10183）：加工方式 / 特殊选项 —— 与水洗唛同读**加工单快照**
+  // （快照行不存在 ⇒ 不猜、不印；加工单是快照单据，不回落到订单侧现值）
+  const craftMode = washLabelCraftMode(snapshot)
+  const specialOptions = washLabelSpecialOptions(snapshot)
+  const washLines = [
+    craftMode ? `加工方式：${craftMode}` : '',
+    specialOptions ? `特殊选项：${specialOptions}` : '',
+  ]
+    .filter((line) => line !== '')
+    .join('\n')
   // 列名按本行的单位：有单位 ⇒ `用料(米)`，没采集到 ⇒ 只写 `用料`（**不编「米」**；issue #10024 改名）
   const quantityLabel = quantity.unit
     ? `${PROCESSING_DOC_COLUMNS[COL_QUANTITY]}(${quantity.unit})`
@@ -402,16 +435,18 @@ function SetBlock({
       <table className="processing-doc-table w-full border-collapse" style={{ tableLayout: 'fixed' }}>
         <thead>
           <tr>
-            <DocTh className="w-[8%]">{PROCESSING_DOC_COLUMNS[0]}</DocTh>
-            <DocTh className="w-[14%]">{PROCESSING_DOC_COLUMNS[1]}</DocTh>
-            <DocTh className="w-[14%]">{PROCESSING_DOC_COLUMNS[2]}</DocTh>
-            <DocTh className="w-[9%]">{PROCESSING_DOC_COLUMNS[3]}</DocTh>
-            <DocTh className="w-[16%]">{PROCESSING_DOC_COLUMNS[4]}</DocTh>
-            <DocTh align="right" className="w-[11%]">
+            <DocTh className="w-[7%]">{PROCESSING_DOC_COLUMNS[0]}</DocTh>
+            <DocTh className="w-[10%]">{PROCESSING_DOC_COLUMNS[1]}</DocTh>
+            <DocTh className="w-[11%]">{PROCESSING_DOC_COLUMNS[2]}</DocTh>
+            <DocTh className="w-[7%]">{PROCESSING_DOC_COLUMNS[3]}</DocTh>
+            <DocTh className="w-[12%]">{PROCESSING_DOC_COLUMNS[4]}</DocTh>
+            <DocTh className="w-[12%]">{PROCESSING_DOC_COLUMNS[5]}</DocTh>
+            <DocTh className="w-[11%]">{PROCESSING_DOC_COLUMNS[6]}</DocTh>
+            <DocTh align="right" className="w-[8%]">
               {quantityLabel}
             </DocTh>
-            <DocTh className="w-[16%]">{PROCESSING_DOC_COLUMNS[6]}</DocTh>
-            <DocTh className="w-[12%]">{PROCESSING_DOC_COLUMNS[7]}</DocTh>
+            <DocTh className="w-[16%]">{PROCESSING_DOC_COLUMNS[8]}</DocTh>
+            <DocTh className="w-[6%]">{PROCESSING_DOC_COLUMNS[9]}</DocTh>
           </tr>
         </thead>
         <tbody>
@@ -421,6 +456,10 @@ function SetBlock({
             <DocTd>{sku.code || MISSING}</DocTd>
             <DocTd>{sku.color || MISSING}</DocTd>
             <DocTd>{sku.doorWidth || MISSING}</DocTd>
+            {/* 尺寸（issue #10166）：宽高，与水洗唛同值；nowrap = 尺寸不许折行（用户要求） */}
+            <DocTd nowrap testId="processing-doc-size">
+              {size || MISSING}
+            </DocTd>
             {/* 加工项列（issue #7833 → #9986 → #9988）：值 = 快照 `processingItems[].name` 的顿号连接
                 （只留名称）；整格加粗（用户 2026-12-16「和报价单一样变成列展示，并加黑加粗」）；
                 列名由「加工费组合」改「加工项」（issue #9988）；缺值（存量单无可配组合）⇒ 该格为空，
@@ -428,6 +467,8 @@ function SetBlock({
             <DocTd className="font-bold" testId="processing-doc-combo">
               {comboText}
             </DocTd>
+            {/* 褶法（issue #10166）：`韩褶公式 52折` / `倍数法`，与水洗唛同一取值口 */}
+            <DocTd testId="processing-doc-pleats">{pleats || MISSING}</DocTd>
             <DocTd align="right">{quantity.quantity ?? MISSING}</DocTd>
             {/* 批号 = 快照行的 `batchNo`（指派批次时写入）。缺值印 `—`（= 未指派），
                 与「我们没有这个字段」是两件事（issue #5914；登记见 PROCESSING_DOC_NOT_COLLECTED_FIELDS） */}
@@ -441,6 +482,14 @@ function SetBlock({
             <tr data-testid={`processing-doc-install-room-${index}`}>
               <DocTd colSpan={PROCESSING_DOC_COLUMNS.length} className="text-[0.85em] text-neutral-700">
                 安装位置：{installRoom}
+              </DocTd>
+            </tr>
+          )}
+          {/* 水洗唛补充信息（issue #10183）：加工方式 / 特殊选项；缺值不印 & 全空不出行 */}
+          {washLines !== '' && (
+            <tr data-testid={`processing-doc-wash-${index}`}>
+              <DocTd colSpan={PROCESSING_DOC_COLUMNS.length} className="text-[0.85em] text-neutral-700">
+                {washLines}
               </DocTd>
             </tr>
           )}
@@ -504,19 +553,23 @@ function DocTd({
   colSpan,
   testId,
   className,
+  nowrap = false,
 }: {
   children: React.ReactNode
   align?: 'left' | 'right'
   colSpan?: number
   testId?: string
   className?: string
+  /** 不许折行（尺寸列：用户要求「尺寸不能换行」） */
+  nowrap?: boolean
 }) {
   return (
     <td
       colSpan={colSpan}
       data-testid={testId}
       className={cn(
-        'border border-neutral-400 px-1.5 py-1 align-top break-words whitespace-pre-line',
+        'border border-neutral-400 px-1.5 py-1 align-top',
+        nowrap ? 'whitespace-nowrap' : 'break-words whitespace-pre-line',
         align === 'right' ? 'text-right' : 'text-left',
         className
       )}

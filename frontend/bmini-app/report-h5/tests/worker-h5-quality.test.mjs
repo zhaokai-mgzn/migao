@@ -225,10 +225,11 @@ test('⑨ 当前工序 = 质检 ⇒ 不出报工按钮 / 报工三态，只说�
   assert.match(html, /id="wh5-quality"/)
 })
 
-test('⑩ 对照：非质检工序 ⇒ 报工按钮照旧出现（守卫不得误伤）', () => {
+test('⑩ 对照：非质检工序 ⇒ 报工按钮照旧出现（守卫不得误伤）；报工三态已移除（issue #10213）', () => {
   const html = renderPage(openWithOperation({ logical_name: '精裁' }))
   assert.match(html, /id="wh5-report"[^>]*>报 工</)
-  assert.match(html, /id="wh5-work-type"/)
+  assert.equal(html.includes('id="wh5-work-type"'), false)
+  assert.equal(html.includes('data-work-type'), false)
   assert.equal(html.includes('id="wh5-quality-only"'), false)
 })
 

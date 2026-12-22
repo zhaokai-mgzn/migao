@@ -9,17 +9,44 @@
 # 纪律：release **只能**是 main 的快进（release ⊆ main）。release 上出现 main 没有的提交
 #       ⇒ 立即退出 2（那意味着发布线被旁路，先查清来源再发布）。
 #
-# 用法：
-#   ./scripts/cut-release.sh            # 快进并打印 REL_SHA
-#   ./scripts/cut-release.sh --check    # 只看差多少，不改远端
+# 🔴 **非部署机不允许发布生产**（2026-12-22 用户裁定）：快进 `release` 是发布动作，
+#    只在部署机（`Host migao-deploy`）放行；`--check` 只读，任意机器可跑。
 #
-# 退出码：0 = 已同步/快进成功；2 = 发布线被旁路（需人工处理）；3 = 无法判定（取不到远端 ref）。
+# 用法：
+#   ./scripts/cut-release.sh            # 在部署机快进并打印 REL_SHA（非部署机 ⇒ 退 1）
+#   ./scripts/cut-release.sh --check    # 只看差多少，不改远端（任意机器可跑）
+#   ./scripts/cut-release.sh --host-assert  # 只判「本机是不是部署机」（零副作用）
+#
+# 退出码：0 = 已同步/快进成功；1 = 非部署机（拒绝发布）/ 判红；2 = 发布线被旁路（需人工处理）；
+#         3 = 无法判定（取不到远端 ref / 读不到部署机身份）。
 set -euo pipefail
+
+SELF_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=lib/deploy-machine-gate.sh
+. "$SELF_DIR/lib/deploy-machine-gate.sh"
 
 REMOTE="${REMOTE:-origin}"
 MAIN_BRANCH="${MAIN_BRANCH:-main}"
 RELEASE_BRANCH="${RELEASE_BRANCH:-release}"
-MODE="${1:-push}"
+MODE="push"
+for arg in "$@"; do
+  case "$arg" in
+    --check) MODE="check" ;;
+    --host-assert) MODE="host-assert" ;;
+    *) echo "✗ 用法：$0 [--check|--host-assert]" >&2; exit 2 ;;
+  esac
+done
+
+if [ "$MODE" = "host-assert" ]; then
+  rc=0
+  deploy_machine_require MIGAO_CUT_RELEASE "快进发布线" || rc=$?
+  exit "$rc"
+fi
+if [ "$MODE" = "push" ]; then
+  rc=0
+  deploy_machine_require MIGAO_CUT_RELEASE "快进发布线" || rc=$?
+  [ "$rc" -eq 0 ] || exit "$rc"
+fi
 
 git fetch --quiet "$REMOTE" "+refs/heads/$MAIN_BRANCH:refs/remotes/$REMOTE/$MAIN_BRANCH" \
                            "+refs/heads/$RELEASE_BRANCH:refs/remotes/$REMOTE/$RELEASE_BRANCH" 2>/dev/null || {
@@ -50,7 +77,7 @@ else
   echo "→ $RELEASE_BRANCH ${release_sha:0:7} 落后 $MAIN_BRANCH ${main_sha:0:7}（$(git rev-list --count "$release_sha..$main_sha") 个提交）"
 fi
 
-if [ "$MODE" = "--check" ]; then
+if [ "$MODE" = "check" ]; then
   echo "（--check：未改动远端）"
   exit 0
 fi

@@ -99,6 +99,8 @@ export interface WorkerReadLegacyPickerProps {
   state: ReadFaceState
   onPickSet: (setId: string, setNo?: number | string | null) => void
   onPickPosition: (orderItemId: string, positionName?: string | null) => void
+  /** 选错套时回到套号清单（issue #10315）；不清码、不重新请求。 */
+  onResetSet: () => void
 }
 
 /**
@@ -111,6 +113,7 @@ export function WorkerReadLegacyPicker({
   state,
   onPickSet,
   onPickPosition,
+  onResetSet,
 }: WorkerReadLegacyPickerProps) {
   const sets = readSetChoices(state)
   const currentSet = sets.find((set) => set.set_id === state.selection.setId)
@@ -144,6 +147,13 @@ export function WorkerReadLegacyPicker({
               {position.position_name || position.position_kind || MISSING}
             </Button>
           ))}
+          <Button
+            className='worker-read__ghost'
+            data-testid={`${prefix}-reset-set`}
+            onClick={onResetSet}
+          >
+            换一套
+          </Button>
         </View>
       )}
       {readSelection(state) ? null : (

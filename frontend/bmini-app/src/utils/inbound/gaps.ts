@@ -43,6 +43,7 @@ export const INBOUND_PAGE_TARO_APIS: string[] = [
   'createOffscreenCanvas', // weapp 侧取像素解码（h5 = temporarilyNotSupport 的 stub ⇒ 见下面的缺口文案）
   'getCurrentInstance', // 读**页面参数**（`router.params.code`）：h5 路由 query 与小程序深链共用这一侧
   'navigateTo', // 未登录工人 ⇒ 跳工人登录页
+  'pageScrollTo', // 供应商下拉展开时滚入视口（issue #10405；h5 / weapp 均有实现）
   'showModal', // 过账前二次确认（复用 utils/adminConfirm）
   'uploadFile', // 照片上传（multipart；h5 有真实 XHR 实现）
 ]
@@ -152,6 +153,9 @@ export const WORKER_HOME_PAGE_FILE = 'src/pages/worker/home/index.tsx'
  * 且**两个**发射方都要登记进入口台账（工人首页的行卡 + h5 启动器的 `?t=` 深链）。
  */
 export const REPORT_PAGE_ROUTE = '/pages/worker/report/index'
+/** 整单批量裁剪页（issue #10453）：`/s/b/<加工单短码>` 微信扫码落地。 */
+export const CUT_BATCH_PAGE_ROUTE = '/pages/worker/cut-batch/index'
+
 
 /** 报工页文件（入口台账 `from` 要对账的落点） */
 export const REPORT_PAGE_FILE = 'src/pages/worker/report/index.tsx'
@@ -284,6 +288,15 @@ export const STOCK_WORKER_LOGIN_REQUIRED =
  * （没登记 = 死链；守卫 = `tests/page-entry-reachability.test.ts` 的 L0/L2）。
  */
 export const CUT_CALC_PAGE_ROUTE = '/pages/worker/cut-calc/index'
+
+/**
+ * 机台页（裁高计算 · 机台模式）相对路径（issue #10431）。
+ *
+ * 终端壳里首页「裁高计算」必须进这一页：扫码枪（HID 键盘楔）的 `keydown` 监听、裁高机串口下发、
+ * 扫码自动报工都在这一页；小程序只读页 `CUT_CALC_PAGE_ROUTE` 没有这些能力。
+ * 相对路径（`./report/machine.html`）在 `/b/`（线上）与 `/`（本地 dist）下都解析到同一份静态页。
+ */
+export const CUT_CALC_MACHINE_HREF = './report/machine.html'
 
 /** 裁高计算页文件（入口台账 `from` 要核的落点） */
 export const CUT_CALC_PAGE_FILE = 'src/pages/worker/cut-calc/index.tsx'

@@ -60,7 +60,7 @@ const TODOS: ProductionTodo[] = [
     type_label: '待开工',
     priority: 'high',
     title: '订单 SO20260926001 · 精裁 · 布帘 已等待 6.0 小时还没开工',
-    reason: '这道还没开工（没报过工），工序实例创建后已等待 6.0 小时（超过阈值 4.0 小时，来源：default）',
+    reason: '这道还没开工（没报过工），工序实例创建后已等待 6.0 小时（超过阈值 4.0 小时，来源：系统兜底默认值）',
     criterion: 'stuck_not_started_over_threshold',
     link: `${PRODUCTION_PAGE}?orderId=order-1`,
     target: { kind: 'operation', id: 'op-9', order_id: 'order-1' },
@@ -146,7 +146,7 @@ describe('生产概览（待办优先）页', () => {
     expect(screen.getByTestId('production-todo-to_schedule')).toBeTruthy()
     // 文案逐字来自服务端（等待时长由服务端规则引擎算，前端不生成）
     expect(screen.getByText(/已等待 6\.0 小时还没开工/)).toBeTruthy()
-    expect(screen.getByText(/超过阈值 4\.0 小时，来源：default/)).toBeTruthy()
+    expect(screen.getByText(/超过阈值 4\.0 小时，来源：系统兜底默认值/)).toBeTruthy()
   })
 
   test('每件可点即办：点一下跳**服务端给的**页面路由，且该路由在 app.config 里已声明（不是死链）', async () => {

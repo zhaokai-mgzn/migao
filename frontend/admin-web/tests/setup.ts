@@ -350,3 +350,69 @@ vi.mock('lucide-react', async (importOriginal) => {
   MonitorSmartphone: iconStub('monitor-smartphone'),
   }
 })
+
+// issue #10393：特殊选项目录的接口面在**所有**渲染下单页/打印页/设置页的用例里都会被读到。
+// 默认返回升级前的内置目录（17 个语义项 + 余料带回/绑带专属唛），避免每个页面单测都去打真实请求；
+// 专测自己用 vi.mocked(optionCatalogApi.list).mockResolvedValueOnce(...) 覆盖。
+vi.mock('@/lib/api-option-catalog', async () => {
+  const { SPECIAL_OPTIONS, specialOptionDisplayName } = await import('@/lib/order-craft-fields')
+  const order: string[] = []
+  const namesByKey = new Map<string, string[]>()
+  for (const name of SPECIAL_OPTIONS) {
+    const key = specialOptionDisplayName(name)
+    if (!namesByKey.has(key)) {
+      order.push(key)
+      namesByKey.set(key, [])
+    }
+    namesByKey.get(key)!.push(name)
+  }
+  const groups = order.map((key) => ({
+    key,
+    names: namesByKey.get(key)!,
+    customer_unit_price: null as number | null,
+    price_mixed: false,
+    order_enabled: true,
+    wash_label_print: key === '余料带回' || key === '绑带',
+  }))
+  const optionCatalogApi = {
+    list: vi.fn(async () => ({
+      data: { success: true, data: groups.map((g) => ({ ...g, names: [...g.names] })) },
+    })),
+    update: vi.fn(async (key: string, patch: Record<string, unknown>) => {
+      const base =
+        groups.find((g) => g.key === key) ??
+        {
+          key,
+          names: [key],
+          customer_unit_price: null,
+          price_mixed: false,
+          order_enabled: true,
+          wash_label_print: false,
+        }
+      const updated = { ...base, ...patch, price_mixed: 'customer_unit_price' in patch ? false : base.price_mixed }
+      return { data: { success: true, data: updated } }
+    }),
+    create: vi.fn(async (params: {
+      name: string
+      customer_unit_price?: number | null
+      order_enabled?: boolean
+      wash_label_print?: boolean
+    }) => ({
+      data: {
+        success: true,
+        data: {
+          key: params.name,
+          names: [params.name],
+          customer_unit_price: params.customer_unit_price ?? null,
+          price_mixed: false,
+          order_enabled: params.order_enabled ?? true,
+          wash_label_print: params.wash_label_print ?? false,
+        },
+      },
+    })),
+    remove: vi.fn(async (key: string) => ({
+      data: { success: true, data: { key, deleted: true } },
+    })),
+  }
+  return { optionCatalogApi }
+})

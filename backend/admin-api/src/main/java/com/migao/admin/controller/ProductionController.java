@@ -4,6 +4,7 @@ import com.migao.admin.audit.AuditLog;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.security.RequirePermission;
+import com.migao.admin.security.TenantOwnedResource;
 import com.migao.admin.worker.WorkerIdentity;
 import com.migao.admin.service.ClientRequestIdService;
 import com.migao.admin.service.OrderLogisticsWriter;
@@ -13,6 +14,7 @@ import com.migao.admin.service.OrderShipmentService;
 import com.migao.admin.service.OrderStatusTransitions;
 import com.migao.admin.service.ProcessingOrderService;
 import com.migao.admin.service.ProductionOperationCommandService;
+import com.migao.admin.service.ProductionOperationDefinitionService;
 import com.migao.admin.service.ProductionOperationPositionCommandService;
 import com.migao.admin.service.ProductionOperationQueryService;
 import com.migao.admin.service.ProductionInstanceRepricingService;
@@ -21,6 +23,7 @@ import com.migao.admin.service.ProcessingFeeQueryService;
 import com.migao.admin.service.ProductionRoutingCommandService;
 import com.migao.admin.service.ProductionRoutingReadService;
 import com.migao.admin.service.ProductionScanService;
+import com.migao.admin.service.ProductionOptionCatalogService;
 import com.migao.admin.service.ProductionService;
 import com.migao.admin.service.ProductionStuckPointService;
 import com.migao.admin.service.ProductionTodoService;
@@ -100,6 +103,10 @@ public class ProductionController {
     /** 生命周期族的实现点（issue #8681，P2-1e 第六批）：门面 {@code shipWithLogistics} 转发已退休，本控制器直连实现点。 */
     private final OrderLifecycleService orderLifecycleService;
 
+    /** 特殊选项目录配置面（V258，issue #10393）：字段注入，既有 standalone 测试装配不动。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    private ProductionOptionCatalogService productionSpecialOptionService;
+
     /**
      * 幂等键单一实现（issue #6157）：本控制器的 {@code /ship} 与工人侧三条写面**共用**它
      * （同一张 {@code client_request_keys} 表，不新造第二套）。
@@ -177,6 +184,13 @@ public class ProductionController {
      */
     @org.springframework.beans.factory.annotation.Autowired
     private ProductionOperationPositionCommandService productionOperationPositionCommandService;
+
+    /**
+     * 新工序定义读 / 写面（V249，issue #10181）：生产装配下所有工序目录与价目端点走它；
+     * 保留字段注入（required=false）以不扩既有 standalone 测试装配（Spring 生产装配必非 null）。
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionOperationDefinitionService productionOperationDefinitionService;
 
     /**
      * 扫码解析 + 工序推断（切片 ①，issue #4698）。
@@ -746,8 +760,9 @@ public class ProductionController {
     @RequirePermission("production:view")
     public ApiResponse<Map<String, Object>> operationsCatalog(
             @RequestParam(name = "include_disabled", defaultValue = "false") boolean includeDisabled) {
-        return ApiResponse.success(
-                productionOperationQueryService.catalog(TenantContext.getTenantId(), includeDisabled));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.catalog(TenantContext.getTenantId(), includeDisabled)
+                : productionOperationQueryService.catalog(TenantContext.getTenantId(), includeDisabled));
     }
 
     /**
@@ -792,8 +807,9 @@ public class ProductionController {
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> updateOperation(@PathVariable String id,
                                                             @RequestBody Map<String, Object> body) {
-        return ApiResponse.success(productionOperationCommandService.update(
-                id, body, TenantContext.getTenantId()));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.update(id, body, TenantContext.getTenantId())
+                : productionOperationCommandService.update(id, body, TenantContext.getTenantId()));
     }
 
     /**
@@ -812,8 +828,9 @@ public class ProductionController {
     @DeleteMapping("/operations/{id}")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> deleteOperation(@PathVariable String id) {
-        return ApiResponse.success(
-                productionOperationCommandService.delete(id, TenantContext.getTenantId()));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.delete(id, TenantContext.getTenantId(), false)
+                : productionOperationCommandService.delete(id, TenantContext.getTenantId()));
     }
 
     /**
@@ -837,8 +854,9 @@ public class ProductionController {
     @DeleteMapping("/operations/{id}/detach-and-delete")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> detachAndDeleteOperation(@PathVariable String id) {
-        return ApiResponse.success(
-                productionOperationCommandService.deleteDetaching(id, TenantContext.getTenantId()));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.delete(id, TenantContext.getTenantId(), true)
+                : productionOperationCommandService.deleteDetaching(id, TenantContext.getTenantId()));
     }
 
     /**
@@ -856,7 +874,9 @@ public class ProductionController {
     @PostMapping("/operations")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> createOperation(@RequestBody Map<String, Object> body) {
-        return ApiResponse.success(productionOperationCommandService.create(body, TenantContext.getTenantId()));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.create(body, TenantContext.getTenantId())
+                : productionOperationCommandService.create(body, TenantContext.getTenantId()));
     }
 
     // ══════════════════════════ 工艺路线写面（issue #4308 P1）══════════════════════════
@@ -1128,8 +1148,9 @@ public class ProductionController {
     @PostMapping("/operation-positions")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> createOperationPosition(@RequestBody Map<String, Object> body) {
-        return ApiResponse.success(productionOperationPositionCommandService.create(
-                body, TenantContext.getTenantId()));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.createPriceRow(body, TenantContext.getTenantId())
+                : productionOperationPositionCommandService.create(body, TenantContext.getTenantId()));
     }
 
     /**
@@ -1164,8 +1185,9 @@ public class ProductionController {
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> updateOperationPosition(@PathVariable String id,
                                                                     @RequestBody Map<String, Object> body) {
-        return ApiResponse.success(productionOperationPositionCommandService.update(
-                id, body, TenantContext.getTenantId()));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.updatePrice(id, body, TenantContext.getTenantId())
+                : productionOperationPositionCommandService.update(id, body, TenantContext.getTenantId()));
     }
 
     /**
@@ -1181,8 +1203,9 @@ public class ProductionController {
     @DeleteMapping("/operation-positions/{id}")
     @RequirePermission("processing:manage")
     public ApiResponse<Map<String, Object>> deleteOperationPosition(@PathVariable String id) {
-        return ApiResponse.success(productionOperationPositionCommandService.deleteOrphan(
-                id, TenantContext.getTenantId()));
+        return ApiResponse.success(productionOperationDefinitionService != null
+                ? productionOperationDefinitionService.deletePriceRow(id, TenantContext.getTenantId())
+                : productionOperationPositionCommandService.deleteOrphan(id, TenantContext.getTenantId()));
     }
 
     /**
@@ -1265,5 +1288,72 @@ public class ProductionController {
     public ApiResponse<Map<String, Object>> deleteRouteRule(@PathVariable String id) {
         return ApiResponse.success(
                 productionRoutingCommandService.deleteRouteRule(id, TenantContext.getTenantId()));
+    }
+
+    /**
+     * 特殊选项配置列表（V258，issue #10393）：按语义名合并布/纱派生族。
+     * GET /api/admin/production/special-options
+     *
+     * <p>每项：{@code key}（展示名）/ {@code names}（全部 join key）/ {@code customer_unit_price}
+     * （null = 未定价或组内多价）/ {@code price_mixed} / {@code order_enabled} /
+     * {@code wash_label_print}。只读面，前端配置面板与订单页/水洗唛共用这一份目录。</p>
+     */
+    @GetMapping("/special-options")
+    @RequirePermission("production:view")
+    public ApiResponse<List<Map<String, Object>>> specialOptions() {
+        return ApiResponse.success(
+                productionSpecialOptionService.list(TenantContext.getTenantId()));
+    }
+
+    /**
+     * 新增特殊选项（issue #10435）
+     * POST /api/admin/production/special-options
+     *
+     * <p>可写字段：{@code name}（必填，语义名；布/纱族自动展开为派生键两行）、
+     * {@code customer_unit_price}（≥ 0 且最多两位小数，空 = 未定价）、
+     * {@code order_enabled}（默认 true）、{@code wash_label_print}（默认 false）。
+     * 同名有效选项已存在 ⇒ 409；校验失败 ⇒ 422 逐条理由。返回新增后的分组视图。</p>
+     */
+    @AuditLog(action = "create_special_option", resourceType = "production")
+    @PostMapping("/special-options")
+    @RequirePermission("processing:manage")
+    public ApiResponse<Map<String, Object>> createSpecialOption(@RequestBody Map<String, Object> body) {
+        return ApiResponse.success(productionSpecialOptionService.create(
+                TenantContext.getTenantId(), body));
+    }
+
+    /**
+     * 删除特殊选项（issue #10435）
+     * DELETE /api/admin/production/special-options/{id}（{@code id} = 语义名）
+     *
+     * <p>整组软删，同时软删引用它的路线规则与适用条件（避免下一次同步把选项复活）。
+     * 历史订单不受影响。不存在 / 跨租户 / 已软删 ⇒ 404；响应 {@code {key, deleted:true}}。</p>
+     */
+    @AuditLog(action = "delete_special_option", resourceType = "production")
+    @DeleteMapping("/special-options/{id}")
+    @RequirePermission("processing:manage")
+    @TenantOwnedResource("special-option")
+    public ApiResponse<Map<String, Object>> deleteSpecialOption(@PathVariable String id) {
+        return ApiResponse.success(productionSpecialOptionService.delete(
+                TenantContext.getTenantId(), id));
+    }
+
+    /**
+     * 改特殊选项配置（部分更新，V258，issue #10393）
+     * PUT /api/admin/production/special-options/{id}（{@code id} = 语义名，如「余料带回」）
+     *
+     * <p>{@code id} 是语义名，整组一起改。可写字段：
+     * {@code order_enabled} / {@code wash_label_print}（布尔）、{@code customer_unit_price}
+     * （≥ 0 且最多两位小数，null/空串 = 未定价）。对客价会同步写回该选项的全部现存路线规则，
+     * 避免下一次规则同步用旧价覆盖；不存在/跨租户 ⇒ 404；非法字段/值 ⇒ 422 逐条理由。</p>
+     */
+    @AuditLog(action = "update_special_option", resourceType = "production")
+    @PutMapping("/special-options/{id}")
+    @RequirePermission("processing:manage")
+    @TenantOwnedResource("special-option")
+    public ApiResponse<Map<String, Object>> updateSpecialOption(@PathVariable String id,
+                                                                @RequestBody Map<String, Object> body) {
+        return ApiResponse.success(productionSpecialOptionService.update(
+                TenantContext.getTenantId(), id, body));
     }
 }

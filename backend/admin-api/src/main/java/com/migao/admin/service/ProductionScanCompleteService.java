@@ -1,8 +1,11 @@
 package com.migao.admin.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.ProcessingOrder;
+import com.migao.admin.entity.ProcessingOrderSet;
 import com.migao.admin.entity.ProcessingPositionOperation;
+import com.migao.admin.mapper.ProcessingOrderSetMapper;
 import com.migao.admin.exception.BusinessException;
 import com.migao.admin.worker.WorkerIdentity;
 import lombok.RequiredArgsConstructor;
@@ -109,6 +112,17 @@ public class ProductionScanCompleteService {
      */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private FinishedGoodsService finishedGoodsService;
+
+    /**
+     * 部位码表（issue #10352）：旧码（加工单级 {@code /o/}）选完套 + 部位后，请求里只有加工单级
+     * token，成品入库需要按「套 × 部位」解析出这一件真正的部位码；字段注入（构造签名不动）。
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.mapper.ProcessingSetPartTokenMapper setPartTokenMapper;
+
+    /** 套件 Mapper（issue #10365）：旧码免选时用 scan 的套号反查 setId，再用 setId+部位换部位码入库。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProcessingOrderSetMapper orderSetMapper;
 
     /**
      * 扫码<b>开工（领活）</b>—— A 模式闭环的唯一写入口（issue #4967 起语义 = 开工 / 领活，
@@ -242,6 +256,14 @@ public class ProductionScanCompleteService {
         }
 
         String operationId = String.valueOf(operationView.get("operation_id"));
+        String workTypeForPiece = ProductionService.str(body == null ? null : body.get("work_type"), "normal");
+        if (!ProductionService.WORK_TYPES.contains(workTypeForPiece)) {
+            throw BusinessException.validationError("work_type 仅支持 normal/rework/scrap");
+        }
+        if (ProductionScanService.isVirtualPieceOperation(operationId)) {
+            return completeVirtualPiece(token, scan, operationView, workTypeForPiece, identity, tenantId,
+                    setId, orderItemId, workerOperations);
+        }
         String orderId = String.valueOf(scan.get("order_id"));
         // 定位（与既有报工**同一份**判据）：订单 → 活跃加工单 → 活跃工序实例（三重校验）
         Order order = productionService.resolveOrder(orderId, tenantId);
@@ -294,8 +316,78 @@ public class ProductionScanCompleteService {
         enrichRemainingOperations(result, token, setId, orderItemId, tenantId, workerOperations);
         // ④ 打包工序 ⇒ 成品入库（issue #7845）：用户 2026-10-26 逐字「只有打包工序绑定了成品帘入库…
         //    扫码后除了自动报工，还需要生成成品入库单」「打包扫码报工时就需要确认质检结果和成品入库&打入库标签」。
-        attachFinishedInbound(result, order, op, scan, token, identity, tenantId, workType);
+        // issue #10365：旧码「整单只有一套×一个部位」时，resolve() 会免选直接给部位级视图（H5 不带
+        // set_id）⇒ 成品入库要从 scan 的套号反查这一件的部位码，不能只认请求体里的 setId。
+        String finishedSetId = StringUtils.hasText(setId) ? setId
+                : resolveSetIdFromScan(po, scan, tenantId);
+        attachFinishedInbound(result, order, op, scan, token, finishedSetId, identity, tenantId, workType);
         return result;
+    }
+
+    /**
+     * 从已解析的 scan 反查这一件的 setId（issue #10365）：只认「当前活跃加工单 + 套号 + 未删」。
+     * 查不到/映射未接线 ⇒ null（保持旧行为，不猜）。
+     */
+    /**
+     * 件级虚拟工序报工（V260 / issue #10438）：专属件（余料带回 / 已报完工序后的绑带）
+     * **没有可重复计的路线工序**，这一步只做一件事实 —— 把这一件送进成品仓并回下入库标签。
+     *
+     * <p>与打包工序的入库不同：失败必须整体失败（不能「报成功了但没有入库」——这一步没有别的落库，
+     * 失败即未发生，调用方可以重试）；幂等由入库入口「已在库 ⇒ 直接返回既有」兜住。</p>
+     */
+    private Map<String, Object> completeVirtualPiece(String token, Map<String, Object> scan,
+                                                     Map<String, Object> operationView, String workType,
+                                                     WorkerIdentity identity, Long tenantId, String setId,
+                                                     String orderItemId, List<String> workerOperations) {
+        if (finishedGoodsService == null) {
+            throw new BusinessException("FINISHED_INBOUND_UNAVAILABLE",
+                    "成品入库服务未就绪，本次未登记专属件（未报工成功）", 503,
+                    "请联系管理员检查服务装配后重试");
+        }
+        if (!"normal".equals(workType)) {
+            throw BusinessException.validationError("专属件只支持正常报工（返工 / 报废不生成成品入库单）");
+        }
+        String orderId = String.valueOf(scan.get("order_id"));
+        Order order = productionService.resolveOrder(orderId, tenantId);
+        String operator = identity == null ? null
+                : (StringUtils.hasText(identity.workerName()) ? identity.workerName() : identity.workerId());
+        Map<String, Object> inbound = finishedGoodsService.receiveByScanReport(tenantId, order, token, operator);
+        if (inbound == null) {
+            throw new BusinessException("FINISHED_INBOUND_MISSING_TOKEN",
+                    "这张专属件码没能生成成品入库单（本次未报工成功）", 409,
+                    "请让管理员检查该专属件码是否属于本订单后重试");
+        }
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("operation_id", operationView.get("operation_id"));
+        result.put("done_qty", 1);
+        result.put("status", "done");
+        result.put("order_completed", false);
+        result.put("worker_name", identity == null ? null : identity.workerName());
+        result.put("identity_source", identity == null ? null : identity.source());
+        result.put("set_no", scan.get("set_no"));
+        result.put("position", scan.get("position"));
+        result.put("set_overview", scan.get("set_overview"));
+        result.put("rerouted", false);
+        result.put("finished_inbound", inbound);
+        enrichRemainingOperations(result, token, setId, orderItemId, tenantId, workerOperations);
+        return result;
+    }
+
+    private String resolveSetIdFromScan(ProcessingOrder po, Map<String, Object> scan, Long tenantId) {
+        if (orderSetMapper == null || po == null || scan == null) {
+            return null;
+        }
+        String setNo = ProductionService.str(scan.get("set_no"));
+        if (!StringUtils.hasText(setNo)) {
+            return null;
+        }
+        ProcessingOrderSet set = orderSetMapper.selectOne(new LambdaQueryWrapper<ProcessingOrderSet>()
+                .eq(ProcessingOrderSet::getTenantId, tenantId)
+                .eq(ProcessingOrderSet::getProcessingOrderId, po.getId())
+                .eq(ProcessingOrderSet::getSetNo, setNo)
+                .eq(ProcessingOrderSet::getDeleted, 0)
+                .last("LIMIT 1"));
+        return set == null ? null : set.getId();
     }
 
     /**
@@ -312,9 +404,13 @@ public class ProductionScanCompleteService {
      */
     private void attachFinishedInbound(Map<String, Object> result, Order order,
                                        ProcessingPositionOperation op, Map<String, Object> scan,
-                                       String token, WorkerIdentity identity, Long tenantId, String workType) {
+                                       String token, String setId, WorkerIdentity identity, Long tenantId,
+                                       String workType) {
         result.put("finished_inbound", null);
-        if (finishedGoodsService == null || !FinishedGoodsService.isPackOperation(op.getOperationName())) {
+        boolean optionPiece = com.migao.admin.entity.ProcessingSetPartToken.KIND_OPTION
+                .equals(scan.get("piece_kind"));
+        if (finishedGoodsService == null
+                || (!FinishedGoodsService.isPackOperation(op.getOperationName()) && !optionPiece)) {
             return;
         }
         if (!"normal".equals(workType)) {
@@ -331,8 +427,18 @@ public class ProductionScanCompleteService {
         }
         String operator = identity == null ? null
                 : (StringUtils.hasText(identity.workerName()) ? identity.workerName() : identity.workerId());
+        // 旧码（加工单级 token）+ 选套选部位（issue #10352）：加工单级 token 不是部位码，
+        // 直接拿它入库会解析不到 → 成品入库卡不出现；按「套 × 部位」换成这一件的部位码再入库。
+        String inboundKey = token;
+        if (!optionPiece && StringUtils.hasText(setId) && setPartTokenMapper != null) {
+            com.migao.admin.entity.ProcessingSetPartToken part =
+                    setPartTokenMapper.selectBySetPart(tenantId, setId, itemId);
+            if (part != null && StringUtils.hasText(part.getToken())) {
+                inboundKey = part.getToken();
+            }
+        }
         try {
-            Map<String, Object> inbound = finishedGoodsService.receiveByScanReport(tenantId, order, token, operator);
+            Map<String, Object> inbound = finishedGoodsService.receiveByScanReport(tenantId, order, inboundKey, operator);
             result.put("finished_inbound", inbound);
             if (inbound == null) {
                 result.put("finished_inbound_error", "这件没有可入库的成品码（没有生成成品入库单）");
@@ -365,6 +471,9 @@ public class ProductionScanCompleteService {
             result.put("next_batch_required", Boolean.TRUE.equals(next.get("batch_required")));
             result.put("next_batch_no", next.get("batch_no"));
             result.put("next_batch_candidates", next.get("batch_candidates"));
+            // 报工后的本套工序总览（issue #10337 F-05）：上面的「透传解析面那一份」是**报工前**的快照，
+            // 工人报完后页头已说「都已报工」而列表行仍是「待报工」——回执必须以这次重解析的为准。
+            result.put("set_overview", next.get("set_overview"));
         } catch (RuntimeException e) {
             log.warn("[扫码完成] 剩余待报候选解析失败（本次报工已成功落库，仅缺该提示）: error={}",
                     e.getMessage());

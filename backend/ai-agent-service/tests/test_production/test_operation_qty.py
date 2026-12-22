@@ -119,14 +119,14 @@ class TestCriterion1EngineOutput:
         assert pos["qty_by_operation"] == {
             "精裁-布": 12.3,      # 米：用料米数
             "布三边": 12.3,       # 米：用料米数
-            "韩褶-布": 24.0,      # 折：褶数（**不是订单数量的 3**）
+            "韩褶-布": 1.0,       # 存量折归一为幅：按套计（1 套成品帘 = 1）
             "外帘装袋": 1.0,      # 套：1 樘 = 1 套
         }
         assert pos["qty_source_by_operation"] == {
             "精裁-布": "fabric_meters",
             "布三边": "fabric_meters",
-            "韩褶-布": "pleat_count",
-            "外帘装袋": "fallback",   # 引擎不产出 set_count（build_quote 返回键实测无该键）
+            "韩褶-布": "fallback",
+            "外帘装袋": "fallback",
         }
 
     def test_qty_equals_engine_direct_call(self, client):
@@ -158,7 +158,7 @@ class TestCriterion1EngineOutput:
 
         pos = _first_position(_post(client, [{**POSITION, "calc_info": quote}]))
         assert pos["qty_by_operation"]["精裁-布"] == quote["fabric_meters"]
-        assert pos["qty_by_operation"]["韩褶-布"] == float(quote["pleat_count"])
+        assert pos["qty_by_operation"]["韩褶-布"] == 1.0  # 折 -> 幅（按套计）
         assert all(qty > 0 for qty in pos["qty_by_operation"].values())
         assert pos["qty_source_by_operation"]["精裁-布"] == "fabric_meters"
 
@@ -214,9 +214,9 @@ class TestCriterion3UnknownOperation:
         )
         assert resp.status_code == 200
         pos = _first_position(resp)
-        assert pos["qty_by_operation"] == {"韩褶-布": 24.0, "烫金-布": 1.0, "外帘装袋": 1.0}
+        assert pos["qty_by_operation"] == {"韩褶-布": 1.0, "烫金-布": 1.0, "外帘装袋": 1.0}
         assert pos["qty_source_by_operation"] == {
-            "韩褶-布": "pleat_count", "烫金-布": "fallback", "外帘装袋": "fallback",
+            "韩褶-布": "fallback", "烫金-布": "fallback", "外帘装袋": "fallback",
         }
 
     def test_unknown_operation_does_not_fail_the_whole_position(self, client):
@@ -229,7 +229,7 @@ class TestCriterion3UnknownOperation:
         positions = resp.json()["data"]["positions"]
         assert positions[0]["qty_by_operation"] == {"精裁-布": 12.3, "烫金-布": 1.0}
         assert positions[1]["position_name"] == "2699系列雪尼尔窗帘纱"
-        assert positions[1]["qty_by_operation"] == {"韩褶-纱": 24.0}
+        assert positions[1]["qty_by_operation"] == {"韩褶-纱": 1.0}
 
     def test_engine_unknown_unit_falls_back_to_one(self, client):
         """铁律 3 的另一半：引擎**不认识的单位**（「个」：帘头制作）⇒ 兜底 1 + fallback。
@@ -246,15 +246,15 @@ class TestCriterion3UnknownOperation:
     # ══════════════════════════════════════════════════════════════════════════
 
     def test_unit_by_operation_overrides_catalog_unit(self, client):
-        """传入单位必须真正决定数量口径（判别性：不传时精裁-布=米 12.3、韩褶-布=折 24）。"""
+        """传入单位必须真正决定数量口径（判别性：不传时精裁-布=米 12.3、韩褶-布=折→幅 1）。"""
         pos = _first_position(_post(client, [{
             **POSITION,
             "operations": ["精裁-布", "韩褶-布"],
             "unit_by_operation": {"精裁-布": "折", "韩褶-布": "米"},
         }]))
-        assert pos["qty_by_operation"] == {"精裁-布": 24.0, "韩褶-布": 12.3}
+        assert pos["qty_by_operation"] == {"精裁-布": 1.0, "韩褶-布": 12.3}
         assert pos["qty_source_by_operation"] == {
-            "精裁-布": "pleat_count", "韩褶-布": "fabric_meters",
+            "精裁-布": "fallback", "韩褶-布": "fabric_meters",
         }
 
     def test_unit_by_operation_car_cover_set_uses_set_count(self, client):
@@ -268,6 +268,18 @@ class TestCriterion3UnknownOperation:
         assert pos["qty_by_operation"] == {"布帘车被": 2.0}
         assert pos["qty_source_by_operation"] == {"布帘车被": "fallback"}
 
+    def test_unit_override_fu_uses_set_count_not_panels(self, client):
+        """issue #10347：幅按套计（1 套成品帘 = 1），不得再把 panels（幅数）当计件数量。"""
+        pos = _first_position(_post(client, [{
+            **POSITION,
+            "operations": ["拼1次-布"],
+            "unit_by_operation": {"拼1次-布": "幅"},
+            "calc_info": {"panels": 2, "set_count": 1},
+        }]))
+        assert pos["qty_by_operation"] == {"拼1次-布": 1.0}
+        assert pos["qty_source_by_operation"] == {"拼1次-布": "fallback"}
+        assert qty_and_source("拼1次-布", {"panels": 2}, "幅") == (1.0, "fallback")
+
     def test_unit_override_unknown_unit_falls_back_to_one(self, client):
         """库内单位是不受支持的取值（存量脏数据）⇒ 兜底 1 + fallback，不按米凑数。"""
         pos = _first_position(_post(client, [{
@@ -278,18 +290,55 @@ class TestCriterion3UnknownOperation:
         assert pos["qty_by_operation"] == {"精裁-布": 1.0}
         assert pos["qty_source_by_operation"] == {"精裁-布": "fallback"}
 
-    def test_unknown_operation_keeps_fallback_despite_known_unit(self, client):
-        """#6117 口径保留：目录外工序（商家自建）即使带单位也仍兜底 1（写面/读面告警不变）。"""
+    def test_unknown_operation_uses_its_own_unit_for_quantity(self, client):
+        """issue #10175：目录外工序带库内单位 ⇒ 按该单位取数量；下料=米 取用料米数（不再按 1 计件）。"""
         pos = _first_position(_post(client, [{
             **POSITION,
-            "operations": ["烫金-布"],
-            "unit_by_operation": {"烫金-布": "米"},
+            "operations": ["下料"],
+            "unit_by_operation": {"下料": "米"},
         }]))
-        assert pos["qty_by_operation"] == {"烫金-布": 1.0}
-        assert pos["qty_source_by_operation"] == {"烫金-布": "fallback"}
+        assert pos["qty_by_operation"] == {"下料": 12.3}
+        assert pos["qty_source_by_operation"] == {"下料": "fabric_meters"}
+
+    def test_unknown_operation_without_unit_still_falls_back(self, client):
+        """目录外工序没带单位（旧调用方）⇒ 仍兜底 1 + fallback（兼容）。"""
+        pos = _first_position(_post(client, [{
+            **POSITION,
+            "operations": ["下料"],
+        }]))
+        assert pos["qty_by_operation"] == {"下料": 1.0}
+        assert pos["qty_source_by_operation"] == {"下料": "fallback"}
+
+    def test_unknown_operation_fixed_one_or_unknown_unit_still_falls_back(self, client):
+        """目录外工序 + 个 / 件 / 未知单位 ⇒ 仍兜底 1 + fallback（没有可用数量口径）。"""
+        for unit in ("个", "件", "打"):
+            pos = _first_position(_post(client, [{
+                **POSITION,
+                "operations": ["下料"],
+                "unit_by_operation": {"下料": unit},
+            }]))
+            assert pos["qty_by_operation"] == {"下料": 1.0}
+            assert pos["qty_source_by_operation"] == {"下料": "fallback"}
+
+    def test_qty_and_source_uses_explicit_unit_for_unknown_operation(self):
+        """同一目录外工序按自己的单位选口径（米/幅/套/卷；折/孔 归一为幅，卷按卷数）。"""
+        calc = {
+            "fabric_meters": 12.3, "pleat_count": 24, "holes": 72,
+            "panels": 2, "set_count": 2, "roll_count": 3,
+        }
+        assert qty_and_source("下料", calc, "米") == (12.3, "fabric_meters")
+        assert qty_and_source("下料", calc, "折") == (2.0, "fallback")
+        assert qty_and_source("下料", calc, "孔") == (2.0, "fallback")
+        assert qty_and_source("下料", calc, "幅") == (2.0, "fallback")
+        assert qty_and_source("下料", calc, "套") == (2.0, "fallback")
+        assert qty_and_source("下料", calc, "卷") == (3.0, "roll_count")
+        # 没传单位 / 固定 1 的单位 / 未知单位 ⇒ 仍兜底 1（旧调用方兼容，绝不落 0）
+        assert qty_and_source("下料", calc) == (1.0, "fallback")
+        assert qty_and_source("下料", calc, "个") == (1.0, "fallback")
+        assert qty_and_source("下料", calc, "打") == (1.0, "fallback")
 
     def test_qty_and_source_accepts_unit_override_and_keeps_default(self):
-        assert qty_and_source("精裁-布", CALC_INFO, "折") == (24.0, "pleat_count")
+        assert qty_and_source("精裁-布", CALC_INFO, "折") == (1.0, "fallback")
         assert qty_and_source("精裁-布", CALC_INFO) == (12.3, "fabric_meters")
 
     def test_empty_operations_list_is_accepted(self, client):
@@ -373,16 +422,16 @@ class TestSourceKeysDriftGate:
                 f"已声明单位 {unit} 没有候选键 ⇒ qty_source 会静默错报 fallback"
             )
 
-    def test_roll_outbound_qty_comes_from_order_roll_count(self):
-        """整卷出库（issue #7523）：应做数量 = 订单行卷数；缺键兜底 1（一次出库作业）。"""
+    def test_roll_outbound_qty_comes_from_roll_count(self):
+        """整卷出库单位「卷」按卷数计件（issue #10402）：卷 ≠ 幅，缺键兜底 1。"""
         from app.production.routing import qty_and_source
 
         assert _qty_for("出库", {"roll_count": 3}) == 3.0
         assert qty_and_source("出库", {"roll_count": 3}) == (3.0, "roll_count")
-        # 缺键 ⇒ 兜底 1（绝不落 0），标签如实报 fallback
+        assert _qty_for("出库", {"set_count": 3}) == 1.0
+        assert qty_and_source("出库", {"set_count": 3}) == (1.0, "fallback")
         assert _qty_for("出库", {}) == 1.0
         assert qty_and_source("出库", {}) == (1.0, "fallback")
-        # 显式 0 / 负数视同缺键（与 `_pick` 同一条判据）
         assert _qty_for("出库", {"roll_count": 0}) == 1.0
 
     def test_direct_qty_keys_are_declared_qty_keys(self):
@@ -410,11 +459,9 @@ class TestSourceKeysDriftGate:
         if unit not in KNOWN_UNITS:
             return
         for key in _qty_keys_for_unit(unit):
-            if unit == "孔":                      # holes 直采；米数键 ⇒ 每米 6 孔估算
-                expected = key if key in HOLE_KEYS else key + HOLE_ESTIMATE_SUFFIX
-            elif key in DIRECT_QTY_KEYS:          # fabric_meters / pleat_count 直采
+            if key in DIRECT_QTY_KEYS:            # fabric_meters / pleat_count 直采
                 expected = key
-            else:                                 # panels / set_count ⇒ 待补键，真兜底
+            else:                                 # set_count 等 ⇒ 待补键，真兜底
                 expected = "fallback"
             assert _source(operation, {key: 7.0}) == expected
 
@@ -448,33 +495,17 @@ class TestSourceKeysDriftGate:
         assert _source("外帘装袋", {"set_count": 1}) == "fallback"
         assert _source("拼1次-布", {"panels": 2}) == "fallback"
 
-    def test_hole_branch_three_way_labels(self):
-        """「孔」分支三条子路径必须三态可分（① holes 直采 / ② 按米估算 / ③ 真兜底）。"""
-        assert qty_and_source("打孔-布", {"holes": 72}) == (72.0, "holes")
-        assert qty_and_source("打孔-布", {"fabric_meters": 12.3}) == (
-            12.3 * HOLE_PER_METER, f"fabric_meters{HOLE_ESTIMATE_SUFFIX}",
-        )
-        assert qty_and_source("打孔-布", {"meters": 12.3}) == (
-            12.3 * HOLE_PER_METER, f"meters{HOLE_ESTIMATE_SUFFIX}",
-        )
+    def test_legacy_hole_unit_normalizes_to_set_count(self):
+        """存量「孔」归一为「幅」（issue #10351）：按套计，缺键兜底 1。"""
+        assert qty_and_source("打孔-布", {"holes": 72}) == (1.0, "fallback")
+        assert qty_and_source("打孔-布", {"fabric_meters": 12.3}) == (1.0, "fallback")
+        assert qty_and_source("打孔-布", {"set_count": 2}) == (2.0, "fallback")
         assert qty_and_source("打孔-布", {}) == (1.0, "fallback")
 
-    def test_hole_estimate_is_not_reported_as_placeholder_fallback(self, client):
-        """红证（② 支）：`calc_info={fabric_meters:12.3}` + 「孔」工序 ⇒ 值 = 12.3×6 孔、
-        标签**不是** fallback（否则「有依据的估算」被说成「占位 1」，正是本单要治的误导）。
-
-        判别性：把②错标 fallback（或错走真兜底 1.0）⇒ 本断言红。
-        """
-        expected = 12.3 * HOLE_PER_METER          # 12.3 米 × 每米 6 孔
-        assert expected == pytest.approx(73.8)    # 行业口径实测值（现场核对一致）
-        assert qty_and_source("打孔-布", {"fabric_meters": 12.3}) == (
-            expected, f"fabric_meters{HOLE_ESTIMATE_SUFFIX}",
-        )
+    def test_legacy_hole_unit_endpoint_normalizes_to_set_count(self, client):
+        """存量「孔」工序按幅计（issue #10351）：不再按每米 6 孔估算，改按套（缺键 1）。"""
         pos = _first_position(_post(client, [
             {**POSITION, "operations": ["打孔-布"], "calc_info": {"fabric_meters": 12.3}},
         ]))
-        assert pos["qty_by_operation"] == {"打孔-布": expected}
-        assert pos["qty_source_by_operation"] == {
-            "打孔-布": f"fabric_meters{HOLE_ESTIMATE_SUFFIX}",
-        }
-        assert pos["qty_source_by_operation"]["打孔-布"] != "fallback"
+        assert pos["qty_by_operation"] == {"打孔-布": 1.0}
+        assert pos["qty_source_by_operation"] == {"打孔-布": "fallback"}

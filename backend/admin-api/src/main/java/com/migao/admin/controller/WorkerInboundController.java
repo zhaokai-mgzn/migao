@@ -9,6 +9,7 @@ import com.migao.admin.dto.WorkerInboundRecognizeRequest;
 import com.migao.admin.dto.WorkerInboundRecognizeResponse;
 import com.migao.admin.dto.WorkerInboundSkuMatch;
 import com.migao.admin.exception.BusinessException;
+import com.migao.admin.service.SupplierService;
 import com.migao.admin.service.WorkerInboundService;
 import com.migao.admin.worker.WorkerIdentity;
 import com.migao.admin.worker.WorkerSessionService;
@@ -47,10 +48,11 @@ import java.util.List;
  * <p>身份**只**从 {@code X-Worker-Session-Id} 解；body 里的 {@code worker_id} / {@code operator} /
  * {@code tenantId} **连读取代码都没有**（请求 DTO 里根本没这几个键）。</p>
  *
- * <h3>本控制器只有「三个写端点 + 一个只读搜索端点」</h3>
- * <p>写面三件：识别（不落库）/ 建草稿（不动库存）/ 过账（动库存）。只读面一件：
+ * <h3>本控制器只有「三个写端点 + 两个只读端点」</h3>
+ * <p>写面三件：识别（不落库）/ 建草稿（不动库存）/ 过账（动库存）。只读面两件：
  * 按货号 / 色名搜既有货号（issue #7759 —— 零命中时页面原来没有任何可选的地方，
- * 文案却叫工人「从已有商品里选一个」，那个出口当时**不存在**）。</p>
+ * 文案却叫工人「从已有商品里选一个」，那个出口当时**不存在**）；以及供应商档案下拉
+ * （issue #10388 —— 工人端不再手打供应商名）。</p>
  * <p>标签位图 / 短码 / 打印计数（P2）、工人端页面（P3）、打印适配层（P4）、拍照补打（P5）
  * **不在本包**（{@code #5052} 的实现切包计划）。</p>
  */
@@ -71,6 +73,7 @@ public class WorkerInboundController {
 
     private final WorkerInboundService workerInboundService;
     private final WorkerSessionService workerSessionService;
+    private final SupplierService supplierService;
 
     /**
      * 上传照片 → 识别候选（<b>不落库、不动库存</b>）。
@@ -127,6 +130,19 @@ public class WorkerInboundController {
             @RequestHeader(value = WorkerSessionService.SESSION_HEADER, required = false) String sessionId) {
         requireWorker(sessionId);
         return ApiResponse.success(workerInboundService.searchSkus(q, TenantContext.getTenantId()));
+    }
+
+    /**
+     * 供应商档案下拉（issue #10388）：只回**在用采购供应商**的 id + 名称，不暴露联系人与账期。
+     *
+     * <p>为什么新开工人可达读面：工人零商家权限码，不能复用 `GET /api/admin/suppliers`
+     * （那把码是 `supplier:view`）；本端点只读、只给下拉所需字段，准入仍是有效工人 session。</p>
+     */
+    @GetMapping("/suppliers")
+    public ApiResponse<List<SupplierService.SupplierOption>> suppliers(
+            @RequestHeader(value = WorkerSessionService.SESSION_HEADER, required = false) String sessionId) {
+        requireWorker(sessionId);
+        return ApiResponse.success(supplierService.activeMaterialOptions(TenantContext.getTenantId()));
     }
 
     /** 有效工人 session 或 401（fail-closed 的**唯一**一处判据：工人路径上「谁」没有第二条来源）。 */

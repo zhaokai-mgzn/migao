@@ -347,8 +347,8 @@ class ProductionServiceDerivedKeyNpeTest {
         List<String> lines = real.get(path);
         assertThat(lines).as("扫描面里必须真有 " + path).isNotNull();
 
-        int siteA = 290;   // 外层取值行；issue #10070 下沉报工人聚合后 291→290（历史：issue #7647 281→291；#7945 309→291）
-        int keyA = 289;    // 派生键行；issue #10070 同步 290→289
+        int siteA = 298;   // 外层取值行；issue #10438 专属码抽取后前置行 +8
+        int keyA = 297;    // 派生键行；issue #10438 同步 +8
         assertThat(lines.get(siteA - 1)).as("站点 A 行号自证").contains("setByGroup.get(derivedKey)");
         assertThat(lines.get(keyA - 1)).as("站点 A 派生键行号自证").contains("itemGroupKey.get(spec.orderItemId())");
 
@@ -431,19 +431,19 @@ class ProductionServiceDerivedKeyNpeTest {
          * （站点 A / 站点 B 就是），变量级键装不下两条，这正是旧判据「每个变量只取首个命中」的根因。</p>
          */
         static final Map<String, LedgerRow> LEDGER = Map.ofEntries(
-                Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java|setByGroup|290",
+                Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java|setByGroup|298",
                         new LedgerRow("setByGroup", "itemGroupKey.get(spec.orderItemId())", "spec.orderItemId()",
-                                "站点 A（instantiate 取套处；issue #6878；外层取值在第 290 行，派生键第 289 行先落局部变量）。"
+                                "站点 A（instantiate 取套处；issue #6878；外层取值在第 298 行，派生键第 297 行先落局部变量）。"
                                         + "**登记面事实**：交给 `setByGroup.get(...)` 的键是派生值 —— `derivedKey` ← "
                                         + "`itemGroupKey.get(spec.orderItemId())`；`itemGroupKey` ← `itemIdToGroupKey` ← "
                                         + "`orderItemMapper.selectList(... in(itemIds))` ⇒ 该 id 查不到行时结果里没有它 "
                                         + "⇒ 派生键为 null；`setByGroup` ← `ensureSetsFor` 的早返回分支 = 不可变空表 "
                                         + "`Map.of()` ⇒ `Map.of().get(null)` 抛 NPE。改前那句是直接把派生式内联在参数里"
                                         + "（只判了里层部位 id、外层无人守）。")),
-                Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java|setByGroup|419",
+                Map.entry("backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java|setByGroup|427",
                         new LedgerRow("setByGroup", "itemGroupKey.get(itemId)", "itemId",
-                                "站点 B（ensurePartTokens；issue #6878；外层取值在第 419 行，派生键第 418 行先落局部变量）。"
-                                        + "（issue #9851 去 seq 后两行各 −1，issue #10070 下沉报工人聚合后再各 −1，判定未变 ⇒ 只更行号）"
+                                "站点 B（ensurePartTokens；issue #6878；外层取值在第 427 行，派生键第 426 行先落局部变量）。"
+                                        + "（issue #9851 去 seq 后两行各 −1，issue #10070 下沉报工人聚合后再各 −1，issue #10271 追加 Comparator import 后再各 +1，issue #10438 专属码抽取后两项前置行 +8，判定未变 ⇒ 只更行号）"
                                         + "改前是 `setByGroup.get(itemGroupKey.get(itemId))` —— **完全没有判空**的单键读法；"
                                         + "旧变量级判据（#6219）每个变量只取首个命中 / 窗口 200 行 ⇒ 站点 B 整条扫不到"
                                         + "（它的盲区）。")));

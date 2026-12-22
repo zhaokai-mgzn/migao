@@ -110,6 +110,14 @@ public class ProductionRoutingCommandService {
      */
     private final ProcessingItemMapper processingItemMapper;
 
+    /** P2a 条件真值源（V252，#10206）：旧写面落库后在同一事务同步条件/选项（空 = 既有直接 new 单测走旧表）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteConditionService productionRouteConditionService;
+
+    /** P2b 路线模板子表（V253，#10207）；空 = 既有直接 new 单测。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteTemplateLinksService productionRouteTemplateStructureService;
+
     // ══════════════════════════ 路线模板：新建 / 改 / 删（P2b，issue #4459）══════════════════════════
     //
     // 写面自 P2b 起落在 **production_route_templates**（新结构）：路线 = **一条具名主线**
@@ -169,6 +177,7 @@ public class ProductionRoutingCommandService {
                 .deleted(0)
                 .build();
         productionRouteTemplateMapper.insert(template);
+        if (productionRouteTemplateStructureService != null) productionRouteTemplateStructureService.sync(tenantId);
         appendVersion(template, tenantId, mainline);
         log.info("新建工艺路线: tenantId={}, name={}, 主线={} 道, isDefault={}",
                 tenantId, name, mainline.size(), isDefault);
@@ -263,6 +272,7 @@ public class ProductionRoutingCommandService {
         }
         template.setUpdatedAt(OffsetDateTime.now());
         productionRouteTemplateMapper.updateById(template);
+        if (productionRouteTemplateStructureService != null) productionRouteTemplateStructureService.sync(tenantId);
 
         List<String> after = normalizeMainline(stringList(template.getMainline()));
         if (!new LinkedHashSet<>(previous).equals(new LinkedHashSet<>(after))) {
@@ -314,6 +324,7 @@ public class ProductionRoutingCommandService {
                     "请刷新工艺路线列表后重试");
         }
         log.info("删除工艺路线: tenantId={}, routingId={}, name={}", tenantId, template.getId(), template.getName());
+        if (productionRouteTemplateStructureService != null) productionRouteTemplateStructureService.sync(tenantId);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", template.getId());
         result.put("deleted", true);
@@ -347,6 +358,7 @@ public class ProductionRoutingCommandService {
         }
         log.info("软删条件工序规则: tenantId={}, ruleId={}, trigger={}",
                 tenantId, rule.getId(), rule.getTriggerValue());
+        if (productionRouteConditionService != null) productionRouteConditionService.sync(tenantId);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", rule.getId());
         result.put("deleted", true);
@@ -416,6 +428,7 @@ public class ProductionRoutingCommandService {
 
         productionRouteRuleMapper.updateCustomerUnitPrice(rule.getId(), tenantId, price);
         log.info("改特殊选项对客单价: tenantId={}, ruleId={}, value={}", tenantId, rule.getId(), price);
+        if (productionRouteConditionService != null) productionRouteConditionService.sync(tenantId);
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", rule.getId());
@@ -578,6 +591,7 @@ public class ProductionRoutingCommandService {
         productionRouteRuleMapper.insert(row);
         log.info("新建条件工序规则: tenantId={}, kind={}, value={}, action={}, operation={}, price={}",
                 tenantId, triggerKind, triggerValue, action, operation, price);
+        if (productionRouteConditionService != null) productionRouteConditionService.sync(tenantId);
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", row.getId());
@@ -729,7 +743,7 @@ public class ProductionRoutingCommandService {
      * 目标工序在该规则的**每个生效部位**上都解析得到库行吗（issue #6428）？返回 {@code null} =
      * 都解析得到（或该规则不会在任何部位生效），否则返回**可行动的**逐条理由。
      *
-     * <p>解析判据 = {@link ProductionOperationQueryService#variantNameOf}（**唯一一份**）—— 与实例化侧
+     * <p>解析判据 = {@link ProductionOperationQueryService#compatibleVariantNameOf}（**唯一一份**）—— 与实例化侧
      * {@code ProcessingOrderService#buildRoute} / {@code insertConditionalOperations} 逐字同一调用。
      * 在这里另写一份「理论上的变体名」就是**第二份口径**：它一旦漂移，写面放行、运行期照样 fail-closed，
      * 而没有任何东西会变红。</p>
@@ -738,7 +752,7 @@ public class ProductionRoutingCommandService {
                                              Map<String, Map<String, Object>> catalog) {
         List<String> unresolved = new ArrayList<>();
         for (String position : effectivePositionsOf(triggerKind, rulePosition)) {
-            if (productionOperationQueryService.variantNameOf(operation, position, catalog) == null) {
+            if (productionOperationQueryService.compatibleVariantNameOf(operation, position, catalog) == null) {
                 unresolved.add(position);
             }
         }

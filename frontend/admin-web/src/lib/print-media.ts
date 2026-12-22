@@ -112,9 +112,9 @@ export interface PrintMediaSpec {
 export const PRINT_MEDIA_IDS = [
   'a4',
   'label-50x140',
-  // issue #8107：水洗唛**专属唛**（余料带回 / 绑带，只印 5 行 + 二维码）的短纸型 ——
+  // issue #8107 / #10437：水洗唛**专属唛**（余料带回 / 绑带，10 行 + 二维码）的短纸型 ——
   // 与 `label-50x140` 是同一台机、同一条 50mm 卷，只有纸长不同（两种纸长 = 两种标签纸）
-  'label-50x80-option',
+  'label-50x110-option',
   'label-50x70',
   'label-50x80',
   'continuous-241x140',
@@ -183,7 +183,7 @@ export function printPageRule(media: PrintMediaId): string {
 /**
  * **命名** `@page` 规则的唯一写法（issue #8107）—— 同一份打印任务里**两种纸高并存**时用它。
  *
- * 例：`printNamedPageRule('wash-label-option', 'label-50x80-option')`
+ * 例：`printNamedPageRule('wash-label-option', 'label-50x110-option')`
  * ⇒ `@page wash-label-option { size: 50mm 100mm; margin: 0; }`，容器上写 `page: wash-label-option`
  *   ⇒ 那种纸按自己的尺寸分页；未命名的那一部分仍吃文档级 `@page`（{@link printPageRule}）。
  *
@@ -198,6 +198,20 @@ export function printNamedPageRule(name: string, media: PrintMediaId): string {
 }
 
 /** 正文基准字号（pt）：介质决定版面预算，单据只读它、不自己定字号 */
+const PX_PER_MM = 96 / 25.4
+
+/**
+ * 「复制截图」的截取高度（issue #10169）：**正文实际高度 + 纸框上下内边距**。
+ *
+ * 纸框的 `minHeight` 是纸型整幅高度（A4 = 297mm）；报价单只占上半页时，整张纸截出来
+ * 底部是大片空白（用户 2026-12-19 报障）。复制截图是给人看的图片（不是上纸），
+ * 只截到正文 + 正常页边距即可。`contentHeightPx <= 0`（没量到）⇒ 0，调用方退回整框高度。
+ */
+export function paperCaptureHeightPx(contentHeightPx: number, insetYMm: number): number {
+  if (!(contentHeightPx > 0)) return 0
+  return Math.ceil(contentHeightPx + insetYMm * 2 * PX_PER_MM)
+}
+
 export function printBodyFontPt(media: PrintMediaId): number {
   return printMediaSpec(media).minFontPt
 }

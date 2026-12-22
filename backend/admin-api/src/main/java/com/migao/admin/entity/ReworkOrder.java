@@ -84,6 +84,13 @@ public class ReworkOrder {
 
     private OffsetDateTime completedAt;
 
+    /** 订单作废联动标记（V250，issue #10182）；null = 生效。 */
+    private OffsetDateTime voidedAt;
+
+    private String voidedBy;
+
+    private String voidReason;
+
     private OffsetDateTime createdAt;
 
     private OffsetDateTime updatedAt;

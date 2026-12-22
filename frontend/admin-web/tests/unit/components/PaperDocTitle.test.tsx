@@ -9,6 +9,7 @@ const companyNameStub = vi.hoisted(() => ({ value: '' }))
 vi.mock('@/lib/use-company-name', () => ({ useCompanyName: () => companyNameStub.value }))
 
 import { PaperDocTitle } from '@/components/orders/PaperDocTitle'
+import { DocHeaderProvider } from '@/lib/doc-header-context'
 
 afterEach(() => {
   cleanup()
@@ -40,6 +41,41 @@ describe('PaperDocTitle（纸面标题 = 公司名称 + 单据名，issue #9972�
     render(<PaperDocTitle title="销售单" />)
     expect(screen.getByTestId('doc-title').textContent).toBe('销售单')
     expect(screen.queryByTestId('doc-company-name')).toBeNull()
+  })
+
+  it('单据抬头（issue #10373）：companyName 覆盖登录态企业名，地址 / 电话印在标题下方', () => {
+    companyNameStub.value = '登录态企业'
+    render(
+      <DocHeaderProvider
+        header={{ id: 2, companyName: '分店布艺', address: '杭州市西湖区 1 号', phone: '0571-88888888', isDefault: false }}
+      >
+        <PaperDocTitle title="报价单" />
+      </DocHeaderProvider>
+    )
+    const title = screen.getByTestId('doc-title')
+    expect(screen.getByTestId('doc-company-name')).toHaveTextContent('分店布艺')
+    expect(title.textContent).toBe('分店布艺报价单')
+    const meta = screen.getByTestId('doc-header-meta')
+    expect(meta).not.toBe(title)
+    expect(meta).toHaveTextContent('地址：杭州市西湖区 1 号')
+    expect(meta).toHaveTextContent('电话：0571-88888888')
+  })
+
+  it('抬头缺地址 / 电话 ⇒ 不印附加行（不印空标签）；只有其中一项时只印那一项', () => {
+    const { rerender } = render(
+      <DocHeaderProvider header={{ id: 1, companyName: '米高布艺', address: null, phone: null, isDefault: true }}>
+        <PaperDocTitle title="销售单" />
+      </DocHeaderProvider>
+    )
+    expect(screen.queryByTestId('doc-header-meta')).toBeNull()
+
+    rerender(
+      <DocHeaderProvider header={{ id: 1, companyName: '米高布艺', address: '', phone: '13800138000', isDefault: true }}>
+        <PaperDocTitle title="销售单" />
+      </DocHeaderProvider>
+    )
+    expect(screen.queryByTestId('doc-header-address')).toBeNull()
+    expect(screen.getByTestId('doc-header-phone')).toHaveTextContent('电话：13800138000')
   })
 
   it('调用方 className 只覆盖字号 / 间距；字距恒正常、对齐恒居中（issue #9975 / #9995）', () => {

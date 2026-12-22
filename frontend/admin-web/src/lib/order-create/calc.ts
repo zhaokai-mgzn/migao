@@ -757,7 +757,8 @@ export function buildLineProcessingInfo(
     saleForm: line.saleForm,
     colorId: line.selectedColorId ?? undefined,
     colorName,
-    skuId: sku?.id,
+    // 编辑回填的兜底 SKU 可能没有 id（原单只存了颜色/门幅）⇒ 空串视为「没有」不落键
+    skuId: sku?.id || undefined,
     skuCode: sku?.skuCode,
     // ⚠️ SKU 不再带售卖方式（SKU 组合 = 颜色 × 门幅，售卖方式是**商品级基础属性**）
     // ⇒ 本行售卖方式偏好不再由 SKU 派生；行级 `sellingMethod` 由订单侧另行承载

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { AlertCircle, Plus, Search } from 'lucide-react'
+import { AlertCircle, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { workerApi, workerPageCatalogApi } from '@/lib/api'
 import { updateWorkerName } from '@/lib/worker-profile-api'
@@ -15,8 +15,8 @@ import {
 } from '@/lib/worker-pages'
 import { displayEnum } from '@/lib/enum-display'
 import ListLoadError from '@/components/common/ListLoadError'
-import { Button, Input, Select, Modal, Table, Badge, Pagination, RowActionLink } from '@/components/ui'
-import type { TableColumn } from '@/components/ui'
+import { Button, Input, Select, Modal, Table, Badge, Pagination, RowActionLink, SearchPanel } from '@/components/ui'
+import type { TableColumn, SearchFieldSpec } from '@/components/ui'
 import type { EmployeeStatus, WorkerOperationOption, WorkerProfile } from '@/types'
 
 /**
@@ -725,9 +725,45 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
     },
   ]
 
+  // issue #10245：与「员工」页签同一口径 —— 筛选默认收起，收起态摘要只读已提交值。
+  const searchSummary = [
+    searchKeyword ? `工号/姓名：${searchKeyword}` : '',
+    searchStatus ? `状态：${searchStatus === 'active' ? '启用' : '停用'}` : '',
+  ].filter(Boolean).join(' · ')
+
+  const searchFields: SearchFieldSpec[] = [
+    {
+      key: 'keyword',
+      label: '工号/姓名',
+      control: (
+        <Input
+          placeholder="输入工号或姓名搜索"
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+        />
+      ),
+    },
+    {
+      key: 'status',
+      label: '状态',
+      control: (
+        <Select
+          options={[
+            { value: '', label: '全部状态' },
+            { value: 'active', label: '启用' },
+            { value: 'disabled', label: '停用' },
+          ]}
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as EmployeeStatus | '')}
+        />
+      ),
+    },
+  ]
+
   return (
-    <div>
-      <div className="flex items-center justify-between mb-4">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 items-center justify-between mb-4">
         <p className="text-sm text-neutral-500">
           工人用工号 + PIN 登录工人端扫码报工，不进入管理后台；绑一道工序 = 扫码直接报那一道，
           绑多道 = 扫码后只在这几道里选（系统不猜，避免计件记错人）。
@@ -743,57 +779,38 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
         )}
       </div>
 
-      <div className="bg-neutral-50 p-4 rounded-lg mb-4" data-testid="worker-search-area">
-        <div className="flex flex-wrap items-end gap-4">
-          <div className="min-w-[200px]">
-            <Input
-              label="工号/姓名"
-              placeholder="输入工号或姓名搜索"
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-            />
-          </div>
-          <div className="min-w-[140px]">
-            <Select
-              label="状态"
-              options={[
-                { value: '', label: '全部状态' },
-                { value: 'active', label: '启用' },
-                { value: 'disabled', label: '停用' },
-              ]}
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as EmployeeStatus | '')}
-            />
-          </div>
-          <div className="flex items-center gap-2 ml-auto">
-            <Button variant="secondary" size="sm" onClick={handleReset}>
-              重置
-            </Button>
-            <Button size="sm" onClick={handleSearch}>
-              <Search className="w-4 h-4 mr-1.5" />
-              查询
-            </Button>
-          </div>
-        </div>
-      </div>
+      <SearchPanel
+        testId="worker-search-panel"
+        fields={searchFields}
+        onSearch={handleSearch}
+        onReset={handleReset}
+        loading={loading}
+        collapsible
+        summary={searchSummary}
+        className="shrink-0"
+      />
 
       {/* 🔴 issue #8063：读失败 ⇒ 常驻失败面 + 真重发（与「还没有工人档案」**互斥**） */}
       {loadFailed && (
-        <ListLoadError
-          testId="worker-profiles-load-failed"
-          message="工人档案加载失败 —— 不是没有工人，是没读到。请检查网络后重试"
-          onRetry={() => void loadWorkers()}
-          retrying={loading}
-        />
+        <div className="shrink-0">
+          <ListLoadError
+            testId="worker-profiles-load-failed"
+            message="工人档案加载失败 —— 不是没有工人，是没读到。请检查网络后重试"
+            onRetry={() => void loadWorkers()}
+            retrying={loading}
+          />
+        </div>
       )}
 
-      <div className="bg-white rounded-lg border border-neutral-200 shadow-card">
+      <div className="flex min-h-0 flex-1 flex-col bg-white rounded-lg border border-neutral-200 shadow-card">
         <Table<WorkerProfile>
           columns={columns}
           dataSource={workers}
           loading={loading}
           rowKey="id"
+          fill
+          stickyHeader
+          testId="worker-profiles-table-scroll"
           /* 🔴 issue #8063：失败时表体**不得**印空态文案（那是「没有工人」的事实性断言）——
              说清失败原因的是上面那个常驻失败面；读成功才印这句。 */
           emptyText={

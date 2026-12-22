@@ -1,8 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui'
+import { cn } from '@/lib/utils'
 import { processingOrderApi } from '@/lib/api'
 // 工艺规格展示的单一真值定义（设计文档 §4.9「一份 spec，三处渲染」）
 import { craftSpecLine } from '@/lib/craft-display'
@@ -13,7 +15,7 @@ import { craftRowsWithoutDoorWidth, quantityWithUnit } from '@/lib/order-item-sk
 // 工序清单的索引 / 状态文案（issue #6901）：唯一实现 = `lib/operation-list.ts`
 // （🔴 纸面自 issue #7274 起**不印工序** ⇒ 屏幕块直接走这一份，不再经 `./ProcessingDoc` 转出）；
 // 显示名一律走仓内**唯一**口径 `lib/operation-display.ts`（issue #4621）
-import { operationsByItem, operationStatusText } from '@/lib/operation-list'
+import { operationsByItem, operationStatusText, reportTimeText } from '@/lib/operation-list'
 import { operationDisplayName } from '@/lib/operation-display'
 // 状态文案单一来源：与列表页共用（加工单状态机语义见 lib/processing-order.ts）；
 // issue #7079：作业单两型（加工单 / 出库作业单）的中文业务名与判定也取同一份 ——
@@ -75,7 +77,7 @@ interface Props {
   onReloadReady?: (reload: () => Promise<void>) => void
 }
 
-const STEP_ORDER: ProcessingOrder['status'][] = ['generated', 'issued', 'in_processing', 'completed']
+const STEP_ORDER: ProcessingOrder['status'][] = ['generated', 'issued', 'in_processing', 'completed', 'outbound_completed']
 
 function formatAmount(v?: number): string {
   if (v == null) return '—'
@@ -130,13 +132,19 @@ export function snapshotAttrParts(
 }
 
 /**
- * 一道工序的**片段**（应做数量+单位、状态）—— 屏幕块与「复制全部」文本共用。
+ * 一道工序的**片段**（应做数量+单位、状态、报工人、报工时间）—— 屏幕块与「复制全部」文本共用。
  * 显示名一律走仓内唯一口径 `operationDisplayName()`（`@/lib/operation-display`）；
  * 🔴 纸面自 issue #7274 起不再消费工序清单。
  */
 export function operationParts(op: ProductionOperation): string[] {
   const qty = quantityWithUnit({ quantity: op.qty, unit: op.unit })
-  return [qty, operationStatusText(op.status)].filter((part) => part !== '')
+  const workers = (op.workers ?? []).filter((name) => name.trim() !== '').join('、')
+  return [
+    qty,
+    operationStatusText(op.status),
+    workers,
+    reportTimeText(op.reported_at),
+  ].filter((part) => part !== '')
 }
 
 /**
@@ -186,6 +194,110 @@ function toPlainText(po: ProcessingOrder, operations?: ProductionPosition[] | nu
   return lines.join('\n')
 }
 
+/** 长字段在工艺规格网格里跨满行（算料公式 / 特殊选项会写满整行，挤在半列里会断成多行） */
+const FULL_WIDTH_SPEC_LABELS = new Set(['算料公式', '特殊选项'])
+
+/**
+ * 一个商品的完整明细（工艺规格 / 加工项 / 工序 / 备注）—— issue #10302。
+ *
+ * 明细**只渲染当前选中项一份**：宽屏放到主从区右列、窄屏按外层网格的 `order` 排到
+ * 选中摘要行之后。不复制第二份 DOM（折叠态其它商品明细取不到，P1 同族判据）。
+ * 加工单纸面（`ProcessingDoc`）不改，仍由它自己渲染完整明细。
+ */
+function ProcessingItemDetail({
+  item,
+  index,
+  operations,
+}: {
+  item: ProcessingOrderItem
+  index: number
+  operations: ProductionOperation[]
+}) {
+  // 工艺规格（issue #4355 / 设计文档 §4.9 ③）：渲染快照里固化的那一份，缺值行已丢弃。
+  // 🔴 issue #6893：去掉「门幅」—— 紧跟的属性行里已印 `门幅 …`。
+  const specRows = craftRowsWithoutDoorWidth(item)
+  return (
+    <>
+      <div className="font-medium text-neutral-900">
+        {item.productName}
+        {/* 🔴 issue #6901：货号**只印一处** —— 紧跟的属性行里已有 `货号 0012`
+            （P2 信息不重复：同一真值印两处只是噪音，用户实测同款问题见 #6893 的门幅） */}
+        {item.colorName && <span className="ml-2 text-primary-600">{item.colorName}</span>}
+      </div>
+      <div className="mt-1 text-xs text-neutral-500">
+        {snapshotAttrParts(item, { quantity: item.quantity, unit: item.unit }).join(' · ')}
+      </div>
+      {/* 排料结果（V119 / issue #5158）：**应领米数**（排料口径）与公式口径并列。
+          缺键（未指派批次 / 排不了料的单）⇒ 整块不出现（缺值不渲染，不显示 0 冒充省了）。 */}
+      {item.plannedMeters != null && (
+        <div className="mt-1.5 text-xs text-neutral-600" data-testid={`po-item-cutting-plan-${index}`}>
+          应领 {formatStockQuantity(Number(item.plannedMeters))} 米（公式{' '}
+          {formatStockQuantity(Number(item.formulaMeters ?? item.plannedMeters))} 米
+          {Number(item.savedMeters ?? 0) > 0 && ` · 省 ${formatStockQuantity(Number(item.savedMeters))} 米`}
+          ）
+        </div>
+      )}
+      {/* 工艺规格：无任何工艺键（存量单）时整块不出现；一行多项（issue #10302） */}
+      {specRows.length > 0 && (
+        <div className="mt-2" data-testid="po-item-craft-spec">
+          <div className="text-xs font-medium text-neutral-600">工艺规格</div>
+          <dl className="mt-1 grid gap-x-4 gap-y-1 [grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr))]">
+            {specRows.map((row) => (
+              <div
+                key={row.label}
+                className={cn(
+                  'flex flex-wrap gap-x-2 text-xs',
+                  FULL_WIDTH_SPEC_LABELS.has(row.label) && 'col-span-full',
+                )}
+              >
+                <dt className="shrink-0 text-neutral-400">{row.label}</dt>
+                <dd className="min-w-0 break-words text-neutral-700">{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+      {(item.processingItems ?? []).length > 0 && (
+        <ul className="mt-1.5 flex flex-wrap gap-1.5 text-xs text-amber-700">
+          {(item.processingItems ?? []).map((p, pi) => (
+            <li key={pi} className="rounded bg-amber-50 px-1.5 py-0.5">
+              加工：{p.name}
+              {Array.isArray(p.options) && p.options.length > 0 && `（${(p.options as string[]).join('/')}）`}
+              {p.quantity != null && ` × ${p.quantity}${p.unit ?? ''}`}
+            </li>
+          ))}
+        </ul>
+      )}
+      {/* **工序清单**（issue #6901）：这一套要做哪几道（显示名 / 应做 / 状态）。
+          缺值（订单还没生成加工单 / 该行对不上 `order_item_id`）⇒ **整块不出现**。 */}
+      {operations.length > 0 && (
+        <ul className="mt-1.5 flex flex-wrap gap-1.5 text-xs" data-testid="po-item-operations">
+          <li className="w-full font-medium text-neutral-600">工序</li>
+          {operations.map((op, oi) => (
+            <li
+              key={op.id ?? oi}
+              data-testid="po-item-operation"
+              className={cn(
+                'rounded px-1.5 py-0.5',
+                op.status === 'done' ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700',
+              )}
+            >
+              <span className="text-neutral-700">{operationDisplayName(op)}</span>
+              {operationParts(op).length > 0 && ` · ${operationParts(op).join(' · ')}`}
+            </li>
+          ))}
+        </ul>
+      )}
+      {/* **部位备注**（issue #5685）：快照行键 `remark` —— 生成加工单那一刻从
+          `order_items.processing_info.remark` 逐字固化（下单页写侧单点构造）。
+          缺值不渲染：缺键 / 空串 / **纯空白**（= 未填，与写侧 trim 口径一致）⇒ 该行不出现。 */}
+      {item.remark?.trim() && (
+        <div className="mt-1 text-xs text-neutral-500">备注：{item.remark}</div>
+      )}
+    </>
+  )
+}
+
 export default function ProcessingOrderBlock({
   orderId,
   orderStatus,
@@ -196,7 +308,11 @@ export default function ProcessingOrderBlock({
   onReloadReady,
 }: Props) {
   const router = useRouter()
+  const detailId = useId()
   const [po, setPo] = useState<ProcessingOrder | null>(null)
+  // issue #10302：多商品主从（当前选中项）+ 工序筛选（全部 / 工序待做）
+  const [selectedItemIndex, setSelectedItemIndex] = useState<number | null>(null)
+  const [itemFilter, setItemFilter] = useState<'all' | 'todo'>('all')
   const [notFound, setNotFound] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -239,10 +355,32 @@ export default function ProcessingOrderBlock({
   // 状态流转只在生产明细页做 —— 这里既不发 POST /generate，也不发 PATCH 状态。
   // 「能不能派单」= 派单池的收单口径（待付款也在池里，issue #7634）；终态/已取消单不进池。
   const canDispatch = ['pending', 'pending_payment', 'confirmed', 'producing'].includes(orderStatus)
-  /** 需要作业单但还没有 ⇒ 只给「去批量派单」入口 */
-  const needsWorkOrder = notFound && neededKind !== null
+  /** 需要作业单但还没有（含原初始化态作业单因改单被自动作废）⇒ 只给「去批量派单」入口 */
+  const needsWorkOrder = (notFound || (po?.status === 'cancelled' && canDispatch)) && neededKind !== null
   // 工序清单按 `order_item_id` 索引一次（issue #6901；与洗水码/批号同一把钥匙）
   const operationsIndex = operationsByItem(operations)
+
+  // issue #10302：商品行 + 每行工序进度（唯一取值口径仍走 operationsByItem / operationStatusText）。
+  // 汇总数字只来自这份读面：没有工序数据的项不冒充「已完成」，筛选也只筛有工序且确实待做的项。
+  const items = po?.items ?? []
+  const itemRows = items.map((item, index) => {
+    const itemOperations = item.itemId ? operationsIndex.get(item.itemId)?.operations ?? [] : []
+    const doneCount = itemOperations.filter((op) => op.status === 'done').length
+    return { item, index, operations: itemOperations, total: itemOperations.length, doneCount }
+  })
+  const hasOperationData = itemRows.some((row) => row.total > 0)
+  const todoCount = itemRows.filter((row) => row.total > 0 && row.doneCount < row.total).length
+  const effectiveFilter = itemFilter === 'todo' && todoCount > 0 ? 'todo' : 'all'
+  const visibleRows =
+    effectiveFilter === 'todo'
+      ? itemRows.filter((row) => row.total > 0 && row.doneCount < row.total)
+      : itemRows
+  // 选中态：用户点过 ⇒ 用点的那个；没点过 / 被筛掉 ⇒ 先落在**第一条工序待做**的可见项
+  // （默认先看要干的活），没有待做项再落第一条（右列不会停在一个已不在列表里的商品上）。
+  const activeRow =
+    visibleRows.find((row) => row.index === selectedItemIndex) ??
+    visibleRows.find((row) => row.total > 0 && row.doneCount < row.total) ??
+    visibleRows[0]
 
   const handleCopy = async () => {
     if (!po) return
@@ -353,85 +491,159 @@ export default function ProcessingOrderBlock({
             <p className="mt-3 text-xs text-red-500">取消原因：{po.cancelledReason}</p>
           )}
 
-          {/* 快照明细（不含销售价——决策 2） */}
-          <div className="mt-3 space-y-3">
-            {(po.items ?? []).map((it, idx) => {
-              // 工艺规格（issue #4355 / 设计文档 §4.9 ③）：渲染快照里固化的那一份，缺值行已丢弃。
-              // 🔴 issue #6893：去掉「门幅」—— 紧跟的属性行里已印 `门幅 …`。
-              const specRows = craftRowsWithoutDoorWidth(it)
-              // 工序清单（issue #6901）：本行对应的那一组（同一把钥匙 = 快照 `itemId` = `order_item_id`）
-              const itemOperations = it.itemId ? operationsIndex.get(it.itemId)?.operations ?? [] : []
-              return (
-              <div key={idx} className="rounded-md bg-neutral-50 p-3 text-sm">
-                <div className="font-medium text-neutral-900">
-                  {it.productName}
-                  {/* 🔴 issue #6901：货号**只印一处** —— 紧跟的属性行里已有 `货号 0012`
-                      （P2 信息不重复：同一真值印两处只是噪音，用户实测同款问题见 #6893 的门幅） */}
-                  {it.colorName && <span className="ml-2 text-primary-600">{it.colorName}</span>}
+          {/* 快照明细（不含销售价——决策 2）：issue #10302 多商品不再逐项竖排 ——
+              单商品仍是一块完整明细（只是规格改多列）；多商品 = 左摘要列表 / 右选中明细（宽屏），
+              窄屏明细按 order 插到选中行之后。明细 DOM 始终只有一份。 */}
+          {items.length === 1 && (
+            <div
+              className="mt-3 rounded-md bg-neutral-50 p-3 text-sm"
+              data-testid="po-item-detail"
+              data-item-index="0"
+            >
+              <ProcessingItemDetail
+                item={itemRows[0].item}
+                index={0}
+                operations={itemRows[0].operations}
+              />
+            </div>
+          )}
+          {items.length > 1 && (
+            <>
+              <div
+                className="mt-3 flex flex-wrap items-center justify-between gap-2"
+                data-testid="po-item-toolbar"
+              >
+                <div className="flex flex-wrap items-baseline gap-x-2 text-xs text-neutral-500">
+                  <span>共 {items.length} 项</span>
+                  {hasOperationData && (
+                    <>
+                      <span className="text-neutral-300">·</span>
+                      <span className={todoCount > 0 ? 'text-amber-700' : 'text-green-600'}>
+                        {todoCount > 0 ? `工序待做 ${todoCount} 项` : '工序全部完成'}
+                      </span>
+                    </>
+                  )}
                 </div>
-                <div className="mt-1 text-xs text-neutral-500">
-                  {snapshotAttrParts(it, { quantity: it.quantity, unit: it.unit }).join(' · ')}
-                </div>
-                {/* 排料结果（V119 / issue #5158）：**应领米数**（排料口径）与公式口径并列。
-                    缺键（未指派批次 / 排不了料的单）⇒ 整块不出现（缺值不渲染，不显示 0 冒充省了）。 */}
-                {it.plannedMeters != null && (
-                  <div
-                    className="mt-1.5 text-xs text-neutral-600"
-                    data-testid={`po-item-cutting-plan-${idx}`}
-                  >
-                    应领 {formatStockQuantity(Number(it.plannedMeters))} 米（公式{' '}
-                    {formatStockQuantity(Number(it.formulaMeters ?? it.plannedMeters))} 米
-                    {Number(it.savedMeters ?? 0) > 0 &&
-                      ` · 省 ${formatStockQuantity(Number(it.savedMeters))} 米`}
-                    ）
+                {hasOperationData && todoCount > 0 && (
+                  <div className="flex items-center gap-1" role="group" aria-label="商品筛选">
+                    <button
+                      type="button"
+                      data-testid="po-item-filter-all"
+                      aria-pressed={effectiveFilter === 'all'}
+                      onClick={() => setItemFilter('all')}
+                      className={cn(
+                        'rounded px-2 py-0.5 text-xs transition-colors',
+                        effectiveFilter === 'all'
+                          ? 'bg-primary-50 text-primary-700'
+                          : 'bg-neutral-100 text-neutral-500 hover:bg-neutral-200',
+                      )}
+                    >
+                      全部 {items.length}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="po-item-filter-todo"
+                      aria-pressed={effectiveFilter === 'todo'}
+                      onClick={() => setItemFilter('todo')}
+                      className={cn(
+                        'rounded px-2 py-0.5 text-xs transition-colors',
+                        effectiveFilter === 'todo'
+                          ? 'bg-primary-50 text-primary-700'
+                          : 'bg-amber-50 text-amber-700 hover:bg-amber-100',
+                      )}
+                    >
+                      工序待做 {todoCount}
+                    </button>
                   </div>
-                )}
-                {/* 工艺规格：无任何工艺键（存量单）时整块不出现 */}
-                {specRows.length > 0 && (
-                  <div className="mt-1.5 space-y-0.5" data-testid="po-item-craft-spec">
-                    <div className="text-xs font-medium text-neutral-600">工艺规格</div>
-                    {specRows.map((row) => (
-                      <div key={row.label} className="flex flex-wrap gap-x-2 text-xs">
-                        <span className="text-neutral-400">{row.label}</span>
-                        <span className="text-neutral-700">{row.value}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {(it.processingItems ?? []).length > 0 && (
-                  <ul className="mt-1.5 space-y-0.5 text-xs text-amber-700">
-                    {(it.processingItems ?? []).map((p, pi) => (
-                      <li key={pi}>
-                        加工：{p.name}
-                        {Array.isArray(p.options) && p.options.length > 0 && `（${(p.options as string[]).join('/')}）`}
-                        {p.quantity != null && ` × ${p.quantity}${p.unit ?? ''}`}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {/* **工序清单**（issue #6901）：这一套要做哪几道（显示名 / 应做 / 状态）。
-                    缺值（订单还没生成加工单 / 该行对不上 `order_item_id`）⇒ **整块不出现**。 */}
-                {itemOperations.length > 0 && (
-                  <ul className="mt-1.5 space-y-0.5 text-xs text-neutral-600" data-testid="po-item-operations">
-                    <li className="font-medium text-neutral-600">工序</li>
-                    {itemOperations.map((op, oi) => (
-                      <li key={op.id ?? oi} data-testid="po-item-operation">
-                        <span className="text-neutral-700">{operationDisplayName(op)}</span>
-                        {operationParts(op).length > 0 && ` · ${operationParts(op).join(' · ')}`}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {/* **部位备注**（issue #5685）：快照行键 `remark` —— 生成加工单那一刻从
-                    `order_items.processing_info.remark` 逐字固化（下单页写侧单点构造）。
-                    缺值不渲染：缺键 / 空串 / **纯空白**（= 未填，与写侧 trim 口径一致）⇒ 该行不出现。 */}
-                {it.remark?.trim() && (
-                  <div className="mt-1 text-xs text-neutral-500">备注：{it.remark}</div>
                 )}
               </div>
-              )
-            })}
-          </div>
+              <div
+                className="grid grid-cols-1 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)] lg:items-start lg:gap-4"
+                data-testid="po-item-master-detail"
+              >
+                <div
+                  className="contents lg:col-start-1 lg:row-start-1 lg:block"
+                  data-testid="po-item-list"
+                >
+                  {visibleRows.map((row) => {
+                    const active = activeRow?.index === row.index
+                    const quantity = quantityWithUnit({ quantity: row.item.quantity, unit: row.item.unit })
+                    const progressDone = row.total > 0 && row.doneCount === row.total
+                    return (
+                      <div
+                        key={row.index}
+                        data-testid={`po-item-row-${row.index}`}
+                        // 窄屏：外层网格按 order 排（摘要行 2n、明细 2n+1）；宽屏由 lg 列定位接管
+                        style={{ order: row.index * 2 }}
+                        className="mb-2 lg:mb-1.5"
+                      >
+                        <button
+                          type="button"
+                          aria-expanded={active}
+                          aria-controls={active ? detailId : undefined}
+                          onClick={() => setSelectedItemIndex(row.index)}
+                          className={cn(
+                            'flex w-full items-start justify-between gap-2 rounded-md border px-3 py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+                            active
+                              ? 'border-primary-400 bg-primary-50 ring-1 ring-primary-500/20'
+                              : 'border-neutral-200 bg-white hover:border-neutral-300 hover:bg-neutral-50',
+                          )}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                              <span className="break-words text-sm font-medium text-neutral-900">
+                                {row.item.productName}
+                              </span>
+                              {row.item.colorName && (
+                                <span className="text-xs text-primary-600">{row.item.colorName}</span>
+                              )}
+                              {quantity && <span className="text-xs text-neutral-400">× {quantity}</span>}
+                            </div>
+                            {row.total > 0 && (
+                              <div
+                                className={cn(
+                                  'mt-1 text-xs',
+                                  progressDone ? 'text-green-600' : 'text-amber-700',
+                                )}
+                                data-testid={`po-item-progress-${row.index}`}
+                              >
+                                工序 {row.doneCount}/{row.total}
+                                {progressDone ? ' · 全部完成' : ` · 待做 ${row.total - row.doneCount} 道`}
+                              </div>
+                            )}
+                          </div>
+                          <ChevronRight
+                            aria-hidden="true"
+                            className={cn(
+                              'mt-0.5 h-4 w-4 shrink-0 text-neutral-400 transition-transform',
+                              active && 'rotate-90 text-primary-600',
+                            )}
+                          />
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+                {activeRow && (
+                  <div
+                    id={detailId}
+                    data-testid="po-item-detail"
+                    data-item-index={activeRow.index}
+                    role="region"
+                    aria-label="商品明细"
+                    style={{ order: activeRow.index * 2 + 1 }}
+                    className="min-w-0 rounded-md bg-neutral-50 p-3 text-sm lg:sticky lg:top-4 lg:col-start-2 lg:row-start-1 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto"
+                  >
+                    <ProcessingItemDetail
+                      item={activeRow.item}
+                      index={activeRow.index}
+                      operations={activeRow.operations}
+                    />
+                  </div>
+                )}
+              </div>
+            </>
+          )}
           {po.remark && <p className="mt-2 text-xs text-neutral-500">整体备注：{po.remark}</p>}
 
           {/* 出库作业单（issue #7079）：卖布单**不生成加工单**，只按裁剪 / 打包两道出库作业推进 ——
@@ -450,6 +662,9 @@ export default function ProcessingOrderBlock({
             </Button>
             {po.status === 'completed' && (
               <span className="text-xs text-green-600">加工已完成，可发货（发货需在订单物流中填写运单）</span>
+            )}
+            {po.status === 'outbound_completed' && (
+              <span className="text-xs text-green-600">已出库完成</span>
             )}
           </div>
 

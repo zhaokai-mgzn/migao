@@ -15,6 +15,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
+import { qrSvg } from '../src/qr.mjs'
+import { washLabelSheet } from '../src/render.mjs'
+
 const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8')
 const render = read('render.mjs')
 const api = read('api.mjs')
@@ -32,6 +35,14 @@ test('成品入库卡片的每一行都来自服务端（label.rows / inbound_no
   assert.doesNotMatch(card, /short_code|wh5-fl-code/, '卡片不再显示短码（issue #8673；卡片与标签纸面都不显示）')
   // 前端不得自己读这些业务字段拼标签（唯一来源是服务端 rows）
   assert.doesNotMatch(card, /order_no|customer_name|sku_code/)
+})
+
+test('成品入库失败回执在工人屏上显示（issue #10365）', () => {
+  assert.match(api, /finishedInboundError:/, 'API 必须映射 finished_inbound_error')
+  assert.match(render, /finishedInboundErrorCard/, '页面必须有入库失败提示卡')
+  assert.match(render, /finishedInboundError/, '失败原因必须进状态')
+  assert.match(app, /finishedInboundError: \(r\.finishedInboundError/, '报工成功回执必须带失败原因')
+  assert.equal((render.match(/\$\{finishedInboundErrorCard\(state\)\}/g) || []).length, 2, '两个报工视图各渲染一次（防重复插入）')
 })
 
 test('打印走当前页抓屏隔离：@page 50mm × 70mm，纸面只含标签行（不印短码，issue #8673）', () => {
@@ -71,11 +82,43 @@ test('数据来自报工回执 finished_inbound；工人页**不再有**出库�
   assert.match(app, /const w = state\.finishedInbound/)
 })
 
-test('入库标签字号加大：正文 12pt、标签栏 18mm，纸长按内容撑开（50mm 连续卷）', () => {
-  const css = readFileSync(new URL('../src/wash-label.css', import.meta.url), 'utf8')
+test('入库标签字号加大：正文 12pt、标签栏跟随字号（4.5em）且永不折行，纸长按内容撑开（50mm 连续卷）', () => {
+  const css = readFileSync(new URL('../src/wash-label.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   assert.match(css, /\.wh5-fl-row\s*\{[^}]*font-size:\s*12pt/, '入库标签正文必须 ≥ 12pt')
-  assert.match(css, /\.wh5-fl-k\s*\{[^}]*flex:\s*0 0 18mm/, '标签栏必须加宽到 18mm（四字标签不折行）')
+  const key = /\.wh5-fl-k\s*\{[^}]*\}/.exec(css)
+  assert.ok(key, 'wash-label.css 里找不到 .wh5-fl-k 规则')
+  assert.match(key[0], /flex:\s*0 0 4\.5em/, '标签栏宽必须跟随字号（4.5em），真机 12pt 四字不折行')
+  assert.match(key[0], /white-space:\s*nowrap/, '标签栏必须 nowrap（折行会把纸面撑高）')
+  const val = /\.wh5-fl-v\s*\{[^}]*\}/.exec(css)
+  assert.ok(val, 'wash-label.css 里找不到 .wh5-fl-v 规则')
+  assert.match(val[0], /overflow-wrap:\s*anywhere/, '值放不下必须换行印全文')
+  assert.doesNotMatch(val[0], /text-overflow:\s*ellipsis/, '值不得截断缩略（用户 2026-12-20 明确要求）')
+  assert.doesNotMatch(val[0], /white-space:\s*nowrap/, '值不得 nowrap（否则超宽被截）')
   assert.match(app, /shipLabelLengthMm/, '入库标签纸长按内容撑开（复用 50×70 同一套量高口径）')
   assert.match(app, /shipLabelPageRule/, '打印前按内容高度更新 @page（纸长与纸面同一个数）')
   assert.match(app, /wh5-wash-label-page-size/, '动态 @page 注入节点必须稳定复用')
+  assert.match(app, /syncFirstPageRule/, '终端 PRINT_HOOK 只读第一个 @page ⇒ 必须同步改写既有 @page 规则')
+})
+
+test('入库标签底部居中二维码：取服务端 qr_value（出库页面码，不是水洗唛报工码）；缺码不画假码', () => {
+  const withQr = washLabelSheet({
+    label: {
+      qr_value: 'https://app.migaozn.com/b/report/shipment.html?order=order-1',
+      rows: [{ label: '订单编号', value: '20261219015346001' }],
+    },
+  })
+  assert.match(withQr, /class="wh5-fl-qr"/, '纸面必须有二维码块（底部居中）')
+  assert.match(withQr, /<svg[^>]*viewBox=/, '二维码必须是可打印的矢量位图（不依赖外网图片）')
+  assert.match(withQr, /<\/svg><\/div>\s*<\/section>/, '二维码必须排在标签行之后、纸面底部')
+  const css = readFileSync(new URL('../src/wash-label.css', import.meta.url), 'utf8')
+  assert.match(css, /\.wh5-fl-qr\s*\{[^}]*justify-content:\s*center/, '二维码必须水平居中')
+
+  const other = washLabelSheet({
+    label: { qr_value: 'https://app.migaozn.com/b/report/shipment.html?order=order-2', rows: [{ label: '订单编号', value: '1' }] },
+  })
+  assert.notEqual(other, withQr, '二维码内容必须来自服务端 qr_value（换码 ⇒ 换图）')
+  assert.doesNotMatch(withQr, /\/s\/ABCD1234/, '二维码不得再指向水洗唛报工短链')
+  assert.equal(qrSvg(''), '', '缺码不画假码')
+  assert.equal(qrSvg(null), '', '缺码不画假码')
+  assert.doesNotMatch(washLabelSheet({ label: { rows: [{ label: '订单编号', value: '1' }] } }), /wh5-fl-qr/, '没有 qr_value 不渲染空位/假码')
 })

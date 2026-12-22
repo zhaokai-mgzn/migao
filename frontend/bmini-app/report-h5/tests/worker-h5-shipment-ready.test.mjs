@@ -1,4 +1,4 @@
-// case_ids: PG-018, BM-006, DF-017
+// case_ids: PG-018, BM-006, DF-017, WH-013
 //
 // 工人端 H5 **发货页**（issue #7761）：全完工待发货列表 + 50mm × 70mm 发货联（整套出库单，issue #7786）。
 //
@@ -16,7 +16,8 @@
 //      没打开预览时点不到打印（不出现「点一下打两张」）；
 //   ⑤ 未登录（401）⇒ 显式回落登录页；读面失败**不冒充空态**（「没有单」≠「读不到」）；
 //   ⑥ **纸长按内容撑开**（issue #7776）：`shipLabelLengthMm`/`shipLabelPageRule` 上取整 + 夹在
-//      `[70,150]mm`、宽度恒 50mm；预览打开与点打印都按**当前**纸面重量 ⇒ 屏幕上看到的纸 = 打出来的纸。
+//      `[70,150]mm`、宽度恒 50mm；预览打开与点打印都按**当前**纸面重量 ⇒ 屏幕上看到的纸 = 打出来的纸；
+//      🔴 终端 PRINT_HOOK 只读**第一个** @page ⇒ 还必须同步改写既有规则（`syncFirstPageRule`）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -32,12 +33,16 @@ import {
   SHIP_LABEL_WIDTH_MM,
   buildShipLabelRows,
   renderFinishedCurtains,
+  renderOrderSets,
   renderReadyOrders,
   renderShipLabel,
+  outboundOrderIdFromSearch,
+  renderOutboundOrderDetail,
   shipLabelLengthMm,
   shipLabelPageRule,
+  syncFirstPageRule,
 } from '../src/shipment.mjs'
-import { createApi, SESSION_HEADER, STORAGE_KEY } from '../src/api.mjs'
+import { CLIENT_REQUEST_ID_HEADER, createApi, SESSION_HEADER, STORAGE_KEY } from '../src/api.mjs'
 import { createShipmentApp, SHIPMENT_LOGIN_HREF } from '../src/shipment-app.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -94,6 +99,30 @@ test('出库单预览详情：展示本单全部成品帘的入库标签号与�
   assert.match(html, /第 2 套 · 纱帘/)
   assert.match(html, /入库标签号：—/)
   assert.match(html, /仓位号：B-02-01/)
+})
+
+test('🔴 #10438 详情把余料带回 / 绑带与成品帘一起列出来（统一打包不落件）', () => {
+  const html = renderFinishedCurtains({
+    ...READY_ROW,
+    finished_curtains: [
+      {
+        set_no: '1', set_index: 1, piece_kind: 'part', product_name: '布帘',
+        inbound_no: 'RK-1', bin_code: 'A-01',
+      },
+      {
+        set_no: '1', set_index: 1, piece_kind: 'option', option_name: '余料带回', product_name: null,
+        inbound_no: 'RK-2', bin_code: 'A-02',
+      },
+      {
+        set_no: '1', set_index: 1, piece_kind: 'option', option_name: '绑带', product_name: null,
+        inbound_no: 'RK-3', bin_code: 'A-03',
+      },
+    ],
+  })
+  assert.match(html, /第 1 套 · 余料带回/)
+  assert.match(html, /第 1 套 · 绑带/)
+  assert.match(html, /入库标签号：RK-2/)
+  assert.match(html, /仓位号：A-03/)
 })
 
 test('打印纸面仍只有订单粒度：不印成品帘入库标签号 / 仓位号明细', () => {
@@ -234,6 +263,21 @@ test('成品出库单 HTML：抬头 + 每行稳定 data-label-key（纸面判据
   assert.ok(!html.includes('express') && !html.includes('logistics"'), '内部键不得上纸')
 })
 
+test('issue #10311：点第一行，预览紧贴第一行；点第二行，预览移到第二行之后', () => {
+  const preview = '<section id="preview">出库单预览</section>'
+  const first = renderReadyOrders({ items: [READY_ROW, HALF_ROW] }, 'o-1', preview)
+  const i0 = first.indexOf('id="wh5-ready-0"')
+  const ip = first.indexOf('id="preview"')
+  const i1 = first.indexOf('id="wh5-ready-1"')
+  assert.ok(i0 >= 0 && ip > i0 && ip < i1, '第一行选中后，预览应插入 row-0 与 row-1 之间，不在列表末尾')
+
+  const second = renderReadyOrders({ items: [READY_ROW, HALF_ROW] }, 'o-2', preview)
+  const j1 = second.indexOf('id="wh5-ready-1"')
+  const jp = second.indexOf('id="preview"')
+  assert.ok(jp > j1, '第二行选中后，预览应在 row-1 之后')
+  assert.equal((second.match(/id="preview"/g) || []).length, 1, '只有一个选中行预览')
+})
+
 test('列表行内动作叫「出库单」，纸面 = 整套出库单（一单一张，覆盖该订单全部套）', () => {
   const html = renderReadyOrders({ items: [READY_ROW] })
   assert.match(html, /id="wh5-label-0"[^>]*>出库单</, '行内动作要叫「出库单」（不是副标题名「成品出库单」）')
@@ -279,9 +323,12 @@ test('纸长按内容撑开：上取整到 1mm、夹在 [70,150]mm（量不到 �
 test('装配层：预览打开 / 点打印都按**当前**纸面定纸长（标签高度与 @page 同一个数）', async () => {
   const injected = []
   const label = { style: { height: '' }, scrollHeight: 400 }
+  // 终端 PRINT_HOOK 只读样式表里的**第一个** @page（静态 50×70）⇒ 动态纸长必须改到它身上
+  const pageRule = { type: 6, style: { size: '50mm 70mm' } }
   let injectedStyle = null  // 真 DOM：`getElementById('wh5-label-page-size')` 第 2 次起必须命中同一个节点
   const doc = {
     ...fakeDoc(),
+    styleSheets: [{ cssRules: [pageRule] }],
     getElementById: (id) => {
       if (id === 'wh5-ship-label') return label
       if (id === 'wh5-label-page-size') return injectedStyle
@@ -307,6 +354,8 @@ test('装配层：预览打开 / 点打印都按**当前**纸面定纸长（标�
   assert.equal(label.style.height, '106mm', '预览纸面高度 = 量到内容换算的纸长')
   assert.equal(injected.at(-1)?.textContent, '@page { size: 50mm 106mm; margin: 0; }',
     '`@page` 必须跟着同一个数改（否则预览与纸上对不上）')
+  assert.equal(pageRule.style.size, '50mm 106mm',
+    '既有第一个 @page 规则也必须同步（终端只看它；追加的 <style> 在末尾，看不到）')
   const count = injected.length
   doc._fire('#wh5-label-print')  // 打印前重量一次（字体 / 缩放可能变）
   assert.equal(injected.length, count, '已注入的 style 复用，不重复 append')
@@ -408,6 +457,86 @@ test('API：列表走 GET /api/worker/shipment/orders（身份只由会话头带
   assert.match(seen[0].url, /\/api\/worker\/shipment\/orders$/)
   assert.equal(seen[0].init?.method ?? 'GET', 'GET')
   assert.equal(seen[0].init.headers[SESSION_HEADER], 'sess-1')
+})
+
+test('API：整单出库完成走 POST /api/worker/shipment/orders/{id}/outbound-complete（会话头 + 幂等头）', async () => {
+  const seen = []
+  const api = createApi({
+    storage: memoryStorage(LOGGED_IN),
+    fetchImpl: async (url, init = {}) => {
+      seen.push({ url, init })
+      return { ok: true, status: 200, json: async () => ({ success: true, data: { status: 'shipped' } }) }
+    },
+  })
+  await api.completeOutboundOrder('o-1', 'req-1')
+  assert.match(seen[0].url, /\/api\/worker\/shipment\/orders\/o-1\/outbound-complete$/)
+  assert.equal(seen[0].init?.method, 'POST')
+  assert.equal(seen[0].init.headers[SESSION_HEADER], 'sess-1')
+  assert.equal(seen[0].init.headers[CLIENT_REQUEST_ID_HEADER], 'req-1')
+})
+
+test('装配层：成品出库单预览的「出库完成」→ 先确认 → 调端点 → 重读列表（该单消失）', async () => {
+  let listCalls = 0
+  let completed = null
+  let requestId = null
+  const confirmMessages = []
+  const doc = fakeDoc()
+  const api = {
+    sessionId: () => 'sess-1',
+    currentWorker: async () => ({ workerName: '张三', workerNo: 'W-001' }),
+    listReadyShipments: async () => {
+      listCalls += 1
+      return {
+        items: listCalls === 1 ? [READY_ROW] : [],
+        scan: { limit: 200, truncated: false },
+      }
+    },
+    completeOutboundOrder: async (id, rid) => {
+      completed = id
+      requestId = rid
+      return { status: 'shipped' }
+    },
+  }
+  const app = createShipmentApp({
+    doc,
+    api,
+    win: { print: () => {}, confirm: (message) => { confirmMessages.push(message); return true } },
+  })
+  await app.boot()
+  doc._fire('#wh5-label-0')
+  assert.match(doc._root.innerHTML, /id="wh5-label-complete"/)
+  doc._fire('#wh5-label-complete')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(confirmMessages.length, 1, '不可逆出库必须先弹一次确认')
+  assert.match(confirmMessages[0], /0901-000084/, '确认框要念出订单号，防选错单')
+  assert.match(confirmMessages[0], /不可撤销/, '必须说明不可撤销')
+  assert.equal(completed, 'o-1')
+  assert.match(String(requestId), /^outbound-/, '出库完成必须带幂等键')
+  assert.equal(app.labelOrderId, null)
+  assert.equal(listCalls, 2)
+  assert.ok(!doc._root.innerHTML.includes('id="wh5-ship-label"'))
+  assert.match(doc._root.innerHTML, /id="wh5-ready-notice"[^>]*>订单 0901-000084 已出库完成/, '成功后要有结果提示，不能只让单据消失')
+})
+
+test('装配层：出库完成确认框点取消 ⇒ 零请求，预览仍在', async () => {
+  let completed = 0
+  const doc = fakeDoc()
+  const api = {
+    sessionId: () => 'sess-1',
+    currentWorker: async () => ({ workerName: '张三', workerNo: 'W-001' }),
+    listReadyShipments: async () => ({ items: [READY_ROW], scan: { limit: 200, truncated: false } }),
+    completeOutboundOrder: async () => {
+      completed += 1
+      return { status: 'shipped' }
+    },
+  }
+  const app = createShipmentApp({ doc, api, win: { print: () => {}, confirm: () => false } })
+  await app.boot()
+  doc._fire('#wh5-label-0')
+  doc._fire('#wh5-label-complete')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(completed, 0, '取消确认不得发出出库请求')
+  assert.match(doc._root.innerHTML, /id="wh5-ship-label"/, '取消后预览必须还在')
 })
 
 test('装配层：列表 → 点「发货联」才出纸面 → 点「打印发货联」只调一次 window.print()', async () => {
@@ -512,6 +641,12 @@ test('装配层：读面失败**不冒充空态**（「没有单」≠「读不�
 //   ② `物流类` / `型` 折成两行 —— 字号 2026-10-25 从 8pt 提到 11pt（#7776）后，12mm 栏宽
 //      放不下四个字（11pt ≈ 3.9mm/字）。
 // 期望：订单号行可折行、订单号永不被省略号吃掉；标签栏宽 ≥ 16mm。
+test('收货人 / 物流公司长名称也不得被省略号截断（长姓名、长公司名要印全）', () => {
+  const rows = buildShipLabelRows(READY_ROW)
+  assert.equal(rows.find((r) => r.key === 'consignee').multiline, true, '收货人可能较长 ⇒ 允许折行')
+  assert.equal(rows.find((r) => r.key === 'logistics_company').multiline, true, '物流公司可能较长 ⇒ 允许折行')
+})
+
 test('订单号不得被省略号截断（真机：印成 20261101275210…）', () => {
   const row = buildShipLabelRows(READY_ROW).find((r) => r.key === 'order_no')
   assert.equal(row.multiline, true, '订单号行必须带 multiline（否则 nowrap+ellipsis 截断 17 位单号）')
@@ -522,7 +657,7 @@ test('订单号不得被省略号截断（真机：印成 20261101275210…）',
   )
 })
 
-test('出库单字号 ≥ 12pt、栏宽 ≥ 18mm（正文放大后四字标签仍一行放得下）', () => {
+test('出库单字号 ≥ 12pt、栏宽跟随字号（4.5em）且 nowrap（四字标签永不折行）', () => {
   // 注释里有 `flex: 0 0 12mm` / 历史字号读数 ⇒ 先剥注释再取规则（避免读成"已修"）
   const css = fs.readFileSync(path.join(H5_SRC, 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   const rowRule = /\.wh5-label-row\s*\{[^}]*\}/.exec(css)
@@ -532,10 +667,141 @@ test('出库单字号 ≥ 12pt、栏宽 ≥ 18mm（正文放大后四字标签�
   assert.ok(Number(size[1]) >= 12, `正文只有 ${size[1]}pt：出库单字号需要加大到 ≥ 12pt`)
   const rule = /\.wh5-label-key\s*\{[^}]*\}/.exec(css)
   assert.ok(rule, 'styles.css 里找不到 .wh5-label-key 规则')
-  const basis = /flex:\s*0 0 ([\d.]+)mm/.exec(rule[0])
-  assert.ok(basis, '.wh5-label-key 必须用 flex: 0 0 <mm> 定栏宽')
+  const basis = /flex:\s*0 0 ([\d.]+)em/.exec(rule[0])
+  assert.ok(basis, '.wh5-label-key 必须用 flex: 0 0 <em> 定栏宽（跟随字号）')
   assert.ok(
-    Number(basis[1]) >= 18,
-    `栏宽只有 ${basis[1]}mm：12pt 的四字标签会折行（真机读数「物流类/型」）`,
+    Number(basis[1]) >= 4.5,
+    `栏宽只有 ${basis[1]}em：12pt 真机四字标签会折行（「物流类/型」）`,
   )
+  assert.match(rule[0], /white-space:\s*nowrap/, '标签栏必须 nowrap')
+})
+
+test('终端 PRINT_HOOK 只读第一个 @page：syncFirstPageRule 改写既有规则（不改写⇒内容被压回 70mm）', () => {
+  const rule = { type: 6, style: { size: '50mm 70mm' } }
+  assert.equal(syncFirstPageRule({ styleSheets: [{ cssRules: [rule] }] }, 106), true)
+  assert.equal(rule.style.size, '50mm 106mm', '第一个 @page 的纸长必须被改成量高结果')
+  assert.equal(syncFirstPageRule({ styleSheets: [{ cssRules: [rule] }] }, 10), true)
+  assert.equal(rule.style.size, '50mm 70mm', '纸长仍然夹在 [70,150]mm')
+  assert.equal(syncFirstPageRule({ styleSheets: [{ cssRules: [] }] }, 106), false, '没有 @page ⇒ 返回 false 走兜底注入')
+  assert.equal(syncFirstPageRule(null, 106), false)
+
+  // 老 WebView：style.size 赋值被静默忽略 ⇒ 整条规则替换（deleteRule + insertRule），仍落在第一个
+  const ops = []
+  const oldStyle = { get size() { return '50mm 70mm' }, set size(_v) {} }
+  const oldSheet = {
+    cssRules: [{ type: 6, style: oldStyle }],
+    deleteRule: (j) => ops.push(['delete', j]),
+    insertRule: (text, j) => ops.push(['insert', j, text]),
+  }
+  assert.equal(syncFirstPageRule({ styleSheets: [oldSheet] }, 106), true)
+  assert.deepEqual(ops, [['delete', 0], ['insert', 0, '@page { size: 50mm 106mm; margin: 0; }']])
+})
+
+
+test('入库标签二维码 → 出库页面：查询串取 order；不在待出库列表的单也能看订单详情/成品帘/仓位', async () => {
+  assert.equal(outboundOrderIdFromSearch('?order=o-1'), 'o-1')
+  assert.equal(outboundOrderIdFromSearch('?foo=1&order=o%2D2'), 'o-2')
+  assert.equal(outboundOrderIdFromSearch(''), '')
+  assert.equal(outboundOrderIdFromSearch('?foo=1'), '')
+
+  const detail = renderOutboundOrderDetail({
+    order_no: '0901-000084',
+    customer_name: '张三',
+    status_label: '生产中',
+    total_sets: 2,
+    completed_sets: 1,
+    all_pieces_in_stock: false,
+    finished_curtains: [
+      { set_no: '1', product_name: '布帘', inbound_no: 'RK-001', bin_code: 'A-01' },
+    ],
+  })
+  assert.match(detail, /0901-000084/)
+  assert.match(detail, /已完成 1\/2 套/)
+  assert.match(detail, /该订单尚未全部成品入库，暂不能出库/)
+  assert.match(detail, /入库标签号：RK-001/)
+  assert.match(detail, /仓位号：A-01/)
+
+  // 不在待出库列表 ⇒ 走 outbound-view 详情
+  const doc = fakeDoc()
+  let detailCalls = 0
+  const api = {
+    sessionId: () => 'sess-1',
+    currentWorker: async () => ({ workerName: '张三' }),
+    listReadyShipments: async () => ({ items: [] }),
+    readOutboundView: async (id) => {
+      detailCalls += 1
+      assert.equal(id, 'o-1')
+      return {
+        order_no: '0901-000084', customer_name: '张三', status_label: '生产中',
+        total_sets: 2, completed_sets: 1, all_pieces_in_stock: false,
+        finished_curtains: [{ set_no: '1', product_name: '布帘', inbound_no: 'RK-001', bin_code: 'A-01' }],
+      }
+    },
+  }
+  const app = createShipmentApp({ doc, api, win: { print: () => {} }, search: '?order=o-1' })
+  await app.boot()
+  assert.equal(detailCalls, 1)
+  assert.match(doc._root.innerHTML, /id="wh5-outbound-detail"/)
+  assert.match(doc._root.innerHTML, /仓位号：A-01/)
+  assert.equal(app.labelOrderId, null)
+})
+
+test('扫码 ?order=... 命中待出库列表 ⇒ 自动打开该单成品出库单预览（成品帘详情含仓位）', async () => {
+  const doc = fakeDoc()
+  const api = {
+    sessionId: () => 'sess-1',
+    currentWorker: async () => ({ workerName: '张三' }),
+    listReadyShipments: async () => ({ items: [READY_ROW] }),
+  }
+  const app = createShipmentApp({ doc, api, win: { print: () => {} }, search: '?order=o-1' })
+  await app.boot()
+  assert.equal(app.labelOrderId, 'o-1')
+  assert.match(doc._root.innerHTML, /id="wh5-ship-label"/)
+  assert.match(doc._root.innerHTML, /id="wh5-curtains"/)
+})
+
+test('出库详情：all_pieces_in_stock=true 时显示可出库（不出现暂不能出库）', async () => {
+  const { renderOutboundOrderDetail } = await import('../src/shipment.mjs')
+  const html = renderOutboundOrderDetail({
+    order_no: '0901-000085',
+    customer_name: '李四',
+    status_label: '已打包',
+    total_sets: 2,
+    completed_sets: 2,
+    all_pieces_in_stock: true,
+    finished_curtains: [{ set_no: '1', product_name: '布帘', inbound_no: 'RK-002', bin_code: 'B-02' }],
+  })
+  assert.match(html, /已完成 2\/2 套/)
+  assert.doesNotMatch(html, /暂不能出库/)
+  assert.match(html, /仓位号：B-02/)
+})
+
+test('出库详情：订单套数商品摘要按套列出帘种 + 品名，未入库套也能看见', async () => {
+  const html = renderOutboundOrderDetail({
+    order_no: '0901-000086',
+    customer_name: '王五',
+    status_label: '生产中',
+    total_sets: 2,
+    completed_sets: 1,
+    all_pieces_in_stock: false,
+    order_sets: [
+      {
+        set_no: 'PO-1-001', set_index: 1, all_in_stock: true,
+        products: [{ product_name: '蜂巢帘', curtain_type: '布帘', in_stock: true, inbound_no: 'RK-1', bin_code: 'A-01' }],
+      },
+      {
+        set_no: 'PO-1-002', set_index: 2, all_in_stock: false,
+        products: [{ product_name: '蜂巢帘', curtain_type: '纱帘', in_stock: false }],
+      },
+    ],
+  })
+  assert.match(html, /id="wh5-order-sets"/)
+  assert.match(html, /第 1 套 · 已入库/)
+  assert.match(html, /布帘 · 蜂巢帘 · 入库标签号：RK-1 · 仓位号：A-01/)
+  assert.match(html, /第 2 套 · 未完成/)
+  assert.match(html, /纱帘 · 蜂巢帘 · 未完成/)
+  assert.doesNotMatch(html, /id="wh5-curtains"/)
+
+  // 直接渲染函数同源：没有 order_sets 时返回空串（调用方回落到旧成品帘明细）
+  assert.equal(renderOrderSets({ order_sets: [] }), '')
 })

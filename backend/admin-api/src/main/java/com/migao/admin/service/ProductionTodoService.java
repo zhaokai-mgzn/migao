@@ -271,7 +271,8 @@ public class ProductionTodoService {
                 "订单 " + no + (operationDisplay.isEmpty() ? "" : " · " + operationDisplay)
                         + " 已等待 " + hours(stalledHours) + " 小时还没开工",
                 "这道还没开工（没报过工），工序实例创建后已等待 " + hours(stalledHours)
-                        + " 小时（超过阈值 " + hours(thresholdHours) + " 小时，来源：" + thresholdSource + "）",
+                        + " 小时（超过阈值 " + hours(thresholdHours) + " 小时，来源："
+                        + thresholdSourceLabel(thresholdSource) + "）",
                 CRITERION_STUCK, processingOrderDetailPage(orderId), target, evidence);
     }
 
@@ -303,7 +304,7 @@ public class ProductionTodoService {
                         : " 出库作业单已完成，可以发货了"),
                 hasProcessing
                         ? "含加工项且加工单已完成，订单仍未发货（判据 = 发货守卫：含加工项须先完成加工单）"
-                        : "卖布单的出库作业单已完成（裁剪与打包已报工），订单仍未发货"
+                        : "卖布单的出库作业单已完成（裁剪已报工），订单仍未发货"
                                 + "（判据 = 发货守卫：卖布单须先完成出库作业单）",
                 CRITERION_TO_SHIP, processingOrderDetailPage(order.getId()), target, evidence);
     }
@@ -432,6 +433,7 @@ public class ProductionTodoService {
                 new LambdaQueryWrapper<ProcessingPositionOperation>()
                         .eq(ProcessingPositionOperation::getTenantId, tenantId)
                         .eq(ProcessingPositionOperation::getDeleted, 0)
+                        .isNull(ProcessingPositionOperation::getVoidedAt)
                         .in(ProcessingPositionOperation::getProcessingOrderId, orderIdByProcessingOrder.keySet())))) {
             String orderId = orderIdByProcessingOrder.get(op.getProcessingOrderId());
             if (orderId != null) {
@@ -478,6 +480,16 @@ public class ProductionTodoService {
             return "?";
         }
         return String.format(Locale.ROOT, "%.1f", number.doubleValue());
+    }
+
+    /**
+     * 阈值来源的可读标签。
+     *
+     * <p>API 的 {@code evidence.threshold_source} 保留机器值（{@code default} / {@code history}）；
+     * 面向商家的 {@code reason} 不能原样透出这些内部标识。</p>
+     */
+    static String thresholdSourceLabel(Object source) {
+        return "history".equals(String.valueOf(source)) ? "历史中位数" : "系统兜底默认值";
     }
 
     private static String str(Object value) {

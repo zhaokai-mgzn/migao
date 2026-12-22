@@ -13,12 +13,13 @@
 import { createApi, PAGES_UNREAD, SESSION_EXPIRED } from './api.mjs'
 import { isDesktopComputer, merchantLoginUrlFrom } from './desktop-entry.mjs'
 import { installFlexGapFallback } from './flex-gap.mjs'
-import { shipLabelLengthMm, shipLabelPageRule } from './shipment.mjs'
+import { shipLabelLengthMm, shipLabelPageRule, syncFirstPageRule } from './shipment.mjs'
 import { deviceHomeFromLocation, enterpriseCodeFromLocation, normalizeEnterpriseCode, parseScanInput } from './scan-input.mjs'
 import {
   afterComplete,
   autoReportable,
   batchBlocked,
+  batchMismatch,
   BATCH_GATE_HINT,
   currentBatchNo,
   DEFAULT_WORKER_IDLE_MINUTES,
@@ -43,6 +44,9 @@ import {
  * 故把**未收到服务端答复**的那一次提交落盘，跨刷新复用同一个键（服务端回放，不重复记账）。
  */
 export const PENDING_REQUEST_KEY = 'migao:worker-h5:pending-report'
+
+/** 报返工的未确认提交（独立键：不能与报工的 pending 互相回放，issue #10315）。 */
+export const PENDING_REWORK_REQUEST_KEY = 'migao:worker-h5:pending-rework'
 
 /**
  * **本机默认页**（设备级预设，issue #6635；用户 2026-10-10 裁定 = 设备级、零后端改动）。
@@ -186,6 +190,14 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
   const root = doc.getElementById('worker-h5-root')
   // 打印窗口的宿主（`createApp` 只拿到 doc；`defaultView` 是同一份 window，jsdom 也有）
   const win = (doc.defaultView != null ? doc.defaultView : globalThis)
+  /** 共用 PAD 上登出/切换会清身份；先问一句，确认框不可用就 fail-closed。 */
+  const confirmAction = (message) => {
+    const ask = win != null && typeof win.confirm === 'function'
+      ? win.confirm.bind(win)
+      : (typeof globalThis.confirm === 'function' ? globalThis.confirm.bind(globalThis) : null)
+    if (!ask) return 'failed'
+    try { return ask(message) ? 'confirmed' : 'cancelled' } catch { return 'failed' }
+  }
   // 壳注入的本机桥（**第三轴**，issue #8609）：`window.migaoTerminal`，**全仓只在这里读**。
   // 🔴 壳在 `onPageFinished` 才注入桥（晚于页面脚本）⇒ 不能只在启动时快照一次；每次渲染前重读，
   // 读不到就按 `null` fail-closed（见 render.mjs 的「第三轴」节）。`terminal` 入参只为测试注入
@@ -237,6 +249,40 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     }
   }
 
+  const readReworkPending = () => {
+    try {
+      return JSON.parse((_v6 => _v6 != null ? _v6 : 'null')((storage == null ? void 0 : storage.getItem(PENDING_REWORK_REQUEST_KEY))))
+    } catch {
+      return null
+    }
+  }
+  const writeReworkPending = (p) => {
+    try {
+      (storage == null ? void 0 : storage.setItem(PENDING_REWORK_REQUEST_KEY, JSON.stringify(p)))
+    } catch {
+      /* 存不下 ⇒ 退化为改前行为（跨刷新不做去重） */
+    }
+  }
+  const clearReworkPending = () => {
+    try {
+      (storage == null ? void 0 : storage.removeItem(PENDING_REWORK_REQUEST_KEY))
+    } catch {
+      /* 同上 */
+    }
+  }
+
+  /**
+   * 报返工可复用的键：同一工人 + 同一张码 + 同一道工序 + 同一原因才回放；
+   * 任一输入变了 = 新的一笔（issue #10315）。
+   */
+  const resumedReworkRequestId = (token, fingerprint) => {
+    const me = (_v7 => _v7 != null ? _v7 : null)((_v2 => _v2 == null ? void 0 : _v2.workerId)(api.worker()))
+    const p = readReworkPending()
+    if (!me || !p || p.token !== token || p.workerId !== me) return null
+    if (p.fingerprint !== undefined && p.fingerprint !== fingerprint) return null
+    return p.requestId
+  }
+
   /**
    * 本次提交可复用的键 = 上次**未确认**提交的那把（服务端会回放，不再记账）。
    *
@@ -244,9 +290,11 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
    * 跨工人复用会把**上一个人的报工**回放给当前工人 ⇒ 两人的计件都错。
    * 任一条件不成立（含 workerId 取不到）⇒ null（fail-closed，退回新键）。
    */
-  const resumedRequestId = (token) => {
+  const resumedRequestId = (token, fingerprint = null) => {
     const me = (_v6 => _v6 != null ? _v6 : null)((_v1 => _v1 == null ? void 0 : _v1.workerId)(api.worker()))
     const p = readPending()
+    // 旧版 pending 没有 fingerprint：保留旧口径；新版必须同输入才回放（改批次/换工序 = 新键）。
+    if (fingerprint != null && p != null && p.fingerprint != null && p.fingerprint !== fingerprint) return null
     return me && p && p.token === token && p.workerId === me ? p.requestId : null
   }
 
@@ -275,6 +323,11 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     state = { ...reduce(state, action), employeeLoginUrl }
     if (action.type === 'resolved') armIdle((state.view == null ? void 0 : state.view.idle_minutes))
     draw()
+    // 结果/错误在整页重绘后可能落在视口外（报工按钮在长规格之后）⇒ 把结论带回视野（issue #10315）。
+    if (action.type === 'completed' || action.type === 'error' || action.type === 'reworkSubmitted' || action.type === 'qualitySubmitted' || action.type === 'bootError') {
+      const target = doc.getElementById('wh5-notice') || doc.getElementById('wh5-error') || doc.getElementById('wh5-boot-error')
+      if (target != null && target.id) revealForm(target.id)
+    }
   }
 
   /**
@@ -398,9 +451,20 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       dispatch({ type: 'reworkFormError', error: '报返工要写明问题（例如：布面污渍 / 尺寸偏差 / 缝线开裂）。' })
       return
     }
+    const operationId = (state.view == null ? void 0 : state.view.operation == null ? void 0 : state.view.operation.operation_id) || null
+    // 工人位置/原因变了 = 新一笔；同输入重试才复用服务端幂等键（issue #10315）。
+    const fingerprint = JSON.stringify([token, operationId, reason])
+    const clientRequestId = ((_r) => (_r != null ? _r : newRequestId()))(resumedReworkRequestId(token, fingerprint))
     dispatch({ type: 'reworkSubmitting' })
+    writeReworkPending({
+      token,
+      workerId: (_v3 => _v3 != null ? _v3 : null)((_v1 => _v1 == null ? void 0 : _v1.workerId)(api.worker())),
+      requestId: clientRequestId,
+      fingerprint,
+    })
     try {
-      await api.reportRework({ token, reason })
+      await api.reportRework({ token, reason, clientRequestId })
+      clearReworkPending()
       // 进度被服务端退回了 ⇒ 用同一张码重解析一次，屏上回到真实读数（**记录也随之刷新**）。
       // 读失败**不影响**返工已成立（写面已返回成功）—— 保持原屏，只少一次刷新。
       let view = state.view
@@ -413,6 +477,8 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       // 单号不再由 notice 重复念（记录卡里已有；§31 P2）
       dispatch({ type: 'reworkSubmitted', view, notice: '返工已登记' })
     } catch (e) {
+      // 服务端答复过（有 HTTP 状态）才算这一笔有结论；纯网络失败保留键，重试回放同一次返工。
+      if ((e == null ? void 0 : e.status) !== undefined) clearReworkPending()
       // 服务端下发的业务文案原样显示（不把 HTTP 状态码当工人文案）
       dispatch({ type: 'reworkFormError', error: (_v18 => _v18 != null ? _v18 : String(e))((e == null ? void 0 : e.message)) })
     }
@@ -523,6 +589,8 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       // 🔴 提交前**归一为小写**（issue #6738 要求 1）：用户照屏把编码抄成大写是常见手误；
       //    只归一（小写 + 去空白），**不**重定义格式（字符集仍由服务端裁定）。
       const enterpriseCode = normalizeEnterpriseCode((_v10 => _v10 == null ? void 0 : _v10.value)(doc.getElementById('wh5-enterprise-code')))
+      // 登录请求发出前把两格记进状态：401 会 dispatch logout，需靠它把企业编码 / 工号带回登录表单。
+      state = { ...state, enterpriseCode, loginWorkerNo: workerNo }
       try {
         const s = await api.login({ workerNo, pin, enterpriseCode })
         // idleMinutes 一并进 state：前端定时器与服务端 `idle_expires_at` 用**同一个**数值
@@ -546,12 +614,24 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     })
 
     on('wh5-logout', async () => {
+      const outcome = confirmAction('确认登出当前工人？扫码上下文会清空，下一位需要重新用工号 + PIN 登录。')
+      if (outcome === 'cancelled') return
+      if (outcome === 'failed') {
+        dispatch({ type: 'error', error: '登出没有执行：确认框没能弹出来，请再点一次' })
+        return
+      }
       await api.logout()
       dispatch({ type: 'logout' })
     })
 
     on('wh5-switch', async () => {
       // 一步切换：**保留** state.view（不丢扫码上下文）—— 只把身份换掉
+      const outcome = confirmAction('切换到另一位工人？当前扫码结果会保留，手输批次会清空。')
+      if (outcome === 'cancelled') return
+      if (outcome === 'failed') {
+        dispatch({ type: 'error', error: '切换没有执行：确认框没能弹出来，请再点一次' })
+        return
+      }
       await api.logout()
       // 换人 ⇒ 上一班手输的批次**不带走**（批次归属涉钱：绝不能把 A 的批次留给 B 报工）
       state = { ...state, worker: null, mode: 'login', batchNo: null, notice: '请登录要切换到的工人（扫码结果已保留）' }
@@ -593,14 +673,6 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       el.addEventListener('click', () => dispatch({ type: 'qualityReasonSelected', code: el.dataset.qualityReason }))
     }
 
-    // 报工三态（issue #5652 第二刀）：选择只落在 `state.view.work_type`（纯状态动作、**不发请求**）。
-    // 🔴 放在 in-flight 闸**之前**：正在提交时也能改选 —— 那一笔的 `workType` 在点【报工】那一刻
-    //    就已取值（下面的条件）⇒ 改选只影响**下一笔**，不会把这一笔改掉。
-    const dispatchWorkType = (raw) => {
-      if (normalizeWorkType(raw) === normalizeWorkType((state.view == null ? void 0 : state.view.work_type))) return // 已选中 ⇒ no-op（不无谓重绘）
-      dispatch({ type: 'workType', workType: raw })
-    }
-
     // 返回 Promise（不是 void）⇒ 测试/调用方 `await fire(...)` 能等到这一次提交**有结论**；
     // 浏览器里事件的返回值没有副作用（既有行为不变）。
     on('wh5-report', () => submitReport(false))
@@ -619,12 +691,6 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
         void doScan((_v20 => _v20 != null ? _v20 : '')((state.view == null ? void 0 : state.view.__token)), el.dataset.operationId, (state.view == null ? void 0 : state.view.__selection))
       })
     }
-    // 报工三态选择器（issue #5652 第二刀）：点一下就换选（纯状态、不发任何请求）。
-    // 形态与上面的工序选择器同一把（`data-*` 委派 + `is-on` 标记当前选中）。
-    for (const el of doc.querySelectorAll('[data-work-type]')) {
-      el.addEventListener('click', () => dispatchWorkType(el.dataset.workType))
-    }
-
     // ── 裁剪报工：确认批次（issue #7647）──
     // 🔴 **不整页重渲染**：每敲一个字就 `draw()` 会重建输入框 ⇒ 焦点丢失、光标跳走
     //    （现场表现为「批次号打不进字」）。⇒ `input` 事件只做两件事：把值记进状态 + **就地**同步
@@ -635,6 +701,8 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       if (report && report.disabled !== blocked) report.disabled = blocked
       const hint = doc.getElementById('wh5-batch-hint')
       if (hint) hint.textContent = blocked ? BATCH_GATE_HINT : ''
+      const mismatch = doc.getElementById('wh5-batch-mismatch')
+      if (mismatch) mismatch.textContent = batchMismatch(state, state.view)
     }
     const batchInput = doc.getElementById('wh5-batch-input')
     if (batchInput) {
@@ -711,11 +779,24 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     // 刻意**不**每次点击都新造一个：那样「第一次其实成功了、响应丢了，工人再点一次」= 第二笔报工。
     // 🔴 跨刷新（#4814）：屏上的键随刷新消失 ⇒ 补第二条通道 —— 上次**没收到服务端答复**的那一次
     //    提交已落盘，同一工人 + 同一张码 ⇒ 复用同一个键（服务端回放，不会二次记账）。
-    const clientRequestId = (_v21 => _v21 != null ? _v21 : newRequestId())((v.__requestId != null ? v.__requestId : resumedRequestId(v.__token)))
-    state = { ...state, view: { ...v, __requestId: clientRequestId } }
+    const requestFingerprint = JSON.stringify([
+      v.__token,
+      v.operation.operation_id,
+      v.operation.determined_by === 'picked' ? v.operation.operation_id : null,
+      batchNo,
+      workType,
+      v.__selection != null ? v.__selection : null,
+    ])
+    const clientRequestId = v.__requestId != null
+      ? v.__requestId
+      : (v.__requestIdDropped === true
+        ? newRequestId()
+        : ((_r) => (_r != null ? _r : newRequestId()))(resumedRequestId(v.__token, requestFingerprint)))
+    const { __requestIdDropped: _requestIdDropped, ...viewWithoutDrop } = v
+    state = { ...state, view: { ...viewWithoutDrop, __requestId: clientRequestId } }
     dispatch({ type: 'reportStart' }) // 置 in-flight 闸 + 重绘（按钮变 `disabled` + 「提交中…」）
     // 发出**之前**落盘：否则「已发出、答复丢了」这段窗口在刷新后无据可查
-    writePending({ token: v.__token, workerId: (_v22 => _v22 != null ? _v22 : null)((_v11 => _v11 == null ? void 0 : _v11.workerId)(api.worker())), requestId: clientRequestId })
+    writePending({ token: v.__token, workerId: (_v22 => _v22 != null ? _v22 : null)((_v11 => _v11 == null ? void 0 : _v11.workerId)(api.worker())), requestId: clientRequestId, fingerprint: requestFingerprint })
     try {
       const r = await api.completeByScan({
         token: v.__token,
@@ -744,6 +825,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
         notice: doneNotice(r, { auto }),
         // 打包工序的成品入库块（issue #7845）：服务端随回执下发 ⇒ 这一屏立刻有「入库单/仓位/标签」
         finishedInbound: (_v23 => _v23 != null ? _v23 : null)((r.finishedInbound != null ? r.finishedInbound : state.finishedInbound)),
+        finishedInboundError: (r.finishedInboundError != null ? r.finishedInboundError : null),
       })
     } catch (e) {
       // 只有「服务端答复过」才算有结论（`err.status` 缺失 = 无 HTTP 响应：断网/超时）
@@ -795,6 +877,8 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       doc.head.appendChild(style)
     }
     if (style) style.textContent = shipLabelPageRule(lengthMm)
+    // 终端 PRINT_HOOK 只读第一个 @page（静态 50×70）⇒ 同步改写它，否则内容被压回 70mm（#10270）
+    syncFirstPageRule(doc, lengthMm)
   }
 
   /** 打印**入库**标签（issue #7845 / #10075）：当前页抓屏隔离（`@page 50mm × 纸长`），不弹新窗口、不把报工页印上纸。 */
@@ -886,8 +970,10 @@ export async function boot() {
       //    仍只在工人点【完成】时发生（`wh5-report`）。
       // 失败已由 `doScan` 落到既有错误面（服务端点名的原因逐字上屏）⇒ 无需在此另加一层。
       await app.scanFromUrl()
-    } catch {
-      app.dispatch({ type: 'logout' })
+    } catch (e) {
+      // 只有会话真的过期才登出；网络/服务端瞬时失败保留本地 session，给可重试面（issue #10315）。
+      if ((e == null ? void 0 : e.code) === SESSION_EXPIRED) app.dispatch({ type: 'logout' })
+      else app.dispatch({ type: 'bootError', error: (e == null ? void 0 : e.message) || '读不到当前工人，请检查网络后重试' })
     }
   } else {
     app.dispatch({ type: 'worker', worker: null })

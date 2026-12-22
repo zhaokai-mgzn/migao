@@ -1,4 +1,4 @@
-// case_ids: OR-001, OR-002, OR-003, OR-004, OR-005, OR-006, OR-011, OR-058, OR-064
+// case_ids: OR-001, OR-002, OR-003, OR-004, OR-005, OR-006, OR-011, OR-058, OR-064, OR-079
 
 package com.migao.admin.controller;
 
@@ -58,6 +58,8 @@ class OrderControllerTest extends BaseControllerTest {
     @Mock private com.migao.admin.service.OrderStatsService orderStatsService;
     /** 实体写面的实现点（issue #8681，P2-1e 第七批）：控制器直连实现点，门面声明已退休。 */
     @Mock private com.migao.admin.service.OrderEntityWriteService orderEntityWriteService;
+    /** 确认收款 + 收款方式（issue #10357）：控制器直连该服务（字段注入，不扩构造签名）。 */
+    @Mock private com.migao.admin.service.OrderPaymentService orderPaymentService;
 
     @InjectMocks
     private OrderController orderController;
@@ -151,6 +153,35 @@ class OrderControllerTest extends BaseControllerTest {
                     .andExpect(jsonPath("$.success").value(true));
 
             verify(orderLifecycleService).confirmPayment(ORDER_ID);
+        }
+
+        @Test
+        @DisplayName("确认收款携带收款方式（issue #10357）-> 200，且走 OrderPaymentService")
+        void confirmPaymentWithMethod() throws Exception {
+            org.springframework.test.util.ReflectionTestUtils.setField(
+                    orderController, "orderPaymentService", orderPaymentService);
+            mockMvc.perform(put(BASE + "/" + ORDER_ID + "/payment")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"paymentMethod\":\"wechat\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true));
+
+            verify(orderPaymentService).confirmPayment(ORDER_ID, "wechat", null);
+            verify(orderLifecycleService, never()).confirmPayment(ORDER_ID);
+        }
+
+        @Test
+        @DisplayName("收款方式历史候选（issue #10357）-> 200 + method/remark 列表")
+        void paymentMethodOptions() throws Exception {
+            org.springframework.test.util.ReflectionTestUtils.setField(
+                    orderController, "orderPaymentService", orderPaymentService);
+            when(orderPaymentService.listHistoryOptions(1L)).thenReturn(List.of(
+                    new OrderPaymentMethodOption("bank_transfer", "郑州银行")));
+
+            mockMvc.perform(get(BASE + "/payment-method-options"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].method").value("bank_transfer"))
+                    .andExpect(jsonPath("$.data[0].remark").value("郑州银行"));
         }
 
         @Test

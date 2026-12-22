@@ -358,7 +358,7 @@ export default function ProductionPoolPage() {
       */}
       {hasOverdue && (
         <div data-testid="pool-warnings" className="rounded-lg border border-amber-200 bg-amber-50/60">
-          <div className="flex items-center gap-2 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
             <AlertTriangle className="w-4 h-4 shrink-0 text-amber-500" />
             <span className="text-sm text-neutral-800">
               <span className="font-medium">{warnings.length}</span> 单已超过最长等待 <span className="font-mono">{maxWaitHours}</span> 小时
@@ -369,7 +369,7 @@ export default function ProductionPoolPage() {
               onClick={() => setShowOverdueDetail((v) => !v)}
               aria-expanded={showOverdueDetail}
               data-testid="pool-warnings-toggle"
-              className="ml-auto inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-neutral-600 transition-colors hover:bg-amber-100 hover:text-neutral-900 focus:outline-none focus:ring-2 focus:ring-amber-400/60"
+              className="ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs text-neutral-600 transition-colors hover:bg-amber-100 hover:text-neutral-900 focus:outline-none focus:ring-2 focus:ring-amber-400/60"
             >
               {showOverdueDetail ? '收起明细' : '查看明细'}
               <ChevronDown
@@ -431,16 +431,19 @@ export default function ProductionPoolPage() {
           */}
           <Card>
             <div className="p-5" data-testid="pool-groups-section">
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-primary-600" />
+              <div
+                data-testid="pool-groups-header"
+                className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <Layers className="w-4 h-4 shrink-0 text-primary-600" />
                   <h2 className="text-sm font-medium text-neutral-900">可合并的待派订单（按料分组）</h2>
-                  <span className="text-xs text-neutral-500">
+                  <span className="min-w-0 text-xs text-neutral-500">
                     {groups.length} 个料组 / 已选 {selectedIds.length} 单 —— 本批派给：
                     {processors.find((p) => p.id === processorId)?.name ?? '本厂自做'}（在下方「加急 / 外发」区选择）
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     variant="secondary"
                     onClick={toggleAll}
@@ -470,7 +473,7 @@ export default function ProductionPoolPage() {
                       data-testid={`pool-group-${gi}`}
                       className="border border-neutral-200 rounded-lg overflow-hidden"
                     >
-                      <div className="flex items-center justify-between bg-neutral-50 px-4 py-2 text-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-neutral-50 px-4 py-2 text-sm">
                         {/*
                           🔴 issue #6523：标题渲染**展示名**（服务端下发的 `materialLabel` = 商品名 × 颜色/门幅）。
                           `materialKey`（`productId|skuCode`，productId 是 UUID）是机器键 —— 它继续承载
@@ -479,13 +482,15 @@ export default function ProductionPoolPage() {
                           `a61daac33e1a49974577d3ca81c4500b|SD07演示-2.8-8141273`）。
                           `data-testid`（`pool-group-<i>`）保持不变。
                         */}
-                        <span className="font-medium text-neutral-800">{group.materialLabel}</span>
-                        <span className="text-neutral-500">
+                        <span className="min-w-0 font-medium text-neutral-800">{group.materialLabel}</span>
+                        <span className="whitespace-nowrap text-neutral-500">
                           {group.orderCount} 单 / 需求 <span className="font-mono">{formatMeters(group.requiredMeters)}</span> 米
                         </span>
                       </div>
                       <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
+                        {/* 390 下 7 列不能靠 w-full 硬挤：表格保持最小宽度，在卡片内横向滚动
+                            （issue #10399）；页面级 scrollWidth 仍不变。 */}
+                        <table className="w-full min-w-[900px] text-sm">
                           <thead className="text-neutral-500">
                             <tr>
                               <th className="w-10 px-3 py-2" />
@@ -523,7 +528,7 @@ export default function ProductionPoolPage() {
                                     className="w-4 h-4 rounded border-neutral-300 text-primary-600 focus:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
                                   />
                                 </td>
-                                <td className="px-3 py-2 font-mono text-neutral-900">{line.orderNo}</td>
+                                <td className="px-3 py-2 font-mono text-neutral-900 whitespace-nowrap">{line.orderNo}</td>
                                 <td className="px-3 py-2 text-neutral-700">
                                   {line.productName}
                                   <span className="text-neutral-400 ml-1.5">{line.skuCode || '-'}</span>
@@ -617,8 +622,8 @@ export default function ProductionPoolPage() {
           */}
           <Card>
             <div className="p-5" data-testid="pool-urgent-section">
-              <div className="flex items-center gap-2 mb-3">
-                <Zap className="w-4 h-4 text-amber-600" />
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <Zap className="w-4 h-4 shrink-0 text-amber-600" />
                 <h2 className="text-sm font-medium text-neutral-900">加急 / 外发订单（不参与合并，整单立即派）</h2>
                 <span className="text-xs text-neutral-500">
                   加急 {board?.urgentCount ?? 0} 单 · 外发 {board?.outsourcedCount ?? 0} 单 —— 不参与合并，一张订单一派；
@@ -633,7 +638,7 @@ export default function ProductionPoolPage() {
                 data-testid="pool-consignee"
                 className="mb-3 flex flex-wrap items-end gap-4 rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3"
               >
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <label className="text-sm text-neutral-600 whitespace-nowrap">承接方</label>
                   <select
                     aria-label="承接方"

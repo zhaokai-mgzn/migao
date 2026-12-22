@@ -1,4 +1,4 @@
-# case_ids: MC-012, HR-011, PG-018
+# case_ids: MC-012, HR-011, PG-018, OR-081
 """**Agent 功能权限 ≡ 页面权限** 的机械对账（issue #5246）。
 
 ## 用户裁定（本守卫的唯一理由，2026-09-23）
@@ -1250,6 +1250,10 @@ UNANNOTATED_ENDPOINTS: dict[str, str] = {
                  "（响应体为空，`Location` 里只有落地页 + 短码 + 租户 id）。它与 `/s/{}` 是"
                  "**两个码空间**（入库标签 vs 报工短链），混用会把「扫标签」变成「进报工页」"
                  "⇒ 互斥判据见 tests/unit_ci_workflows/test_public_code_spaces_are_disjoint.py",
+    "GET /s/b/{}": "整单批量裁剪码的浏览器兼容入口（issue #10453，`permitAll`）：码印在**成品帘加工单**上，"
+                   "纸上的码对**任何**持码人等价 ⇒ 服务端 302 到报工页；与 `/o/{}` 共用同一份加工单解析和"
+                   "响应三形态，只是换到微信 `/s/` 规则下的专用子路径 `/s/b/<短码>`（不与部位码 `/s/<短码>` 共用"
+                   "单段解释）；无业务数据、查询参数恰好三个。",
     "GET /o/{}": "加工单级公开入口（issue #6867 / 实现包 B2，`permitAll`）：码印在**加工单纸**上，"
                  "纸上的码对**任何**持码人等价 ⇒ 服务端 302 到报工页（`/w/?t=…`）；"
                  "**只回跳转、不泄露业务字段**（响应体为空，`Location` 查询参数**恰好三个**："
@@ -3277,7 +3281,7 @@ AUTHORIZATION_CENSUS: dict[str, AuthorizationCensusEntry] = {
         roles=('customer_service', 'finance', 'sales'),
         # 🔴 issue #7276：详情读面 `GET /api/admin/orders/{}` 与同页发货读面 `.../shipments`
         # **移出**本码（改挂 `order:detail`）—— 本码从此只管「列表 + 统计 + 改单/建单的试算族」。
-        endpoints=('GET /api/admin/agent/payment-qrcodes', 'GET /api/admin/pricing/books', 'GET /api/admin/pricing/quote', 'GET /api/admin/production/orders/{}/operations', 'GET /api/admin/production/orders/{}/piecework', 'GET /api/admin/production/route-signals', 'GET /api/admin/production/routing-gaps', 'GET /api/admin/production/scan', 'GET /api/admin/production/stuck-points', 'GET /api/admin/settings/payment-qrcodes', 'GET /api/admin/shipments', 'POST /api/admin/orders/auto-features', 'POST /api/admin/orders/craft-calc', 'POST /api/admin/orders/door-width-plan', 'POST /api/admin/orders/fee-preview'),
+        endpoints=('GET /api/admin/agent/payment-qrcodes', 'GET /api/admin/pricing/books', 'GET /api/admin/pricing/quote', 'GET /api/admin/production/orders/{}/operations', 'GET /api/admin/production/orders/{}/piecework', 'GET /api/admin/production/route-signals', 'GET /api/admin/production/routing-gaps', 'GET /api/admin/production/scan', 'GET /api/admin/production/stuck-points', 'GET /api/admin/settings/payment-qrcodes', 'GET /api/admin/shipments', 'POST /api/admin/orders/auto-features', 'POST /api/admin/orders/craft-calc', 'POST /api/admin/orders/door-width-plan', 'POST /api/admin/orders/fee-preview', 'POST /api/admin/orders/stock-preview'),
 
 
         menu_nodes=('auth:价格本', 'auth:发货单', 'controller:价格本', 'controller:发货单', 'frontend:价格本', 'frontend:发货单'),

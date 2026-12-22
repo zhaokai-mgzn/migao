@@ -1,4 +1,4 @@
-// case_ids: PG-018, PG-058
+// case_ids: PG-018, PG-058, BM-086, WH-014
 package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -100,7 +100,7 @@ class ProcessingSetReadServiceTest {
     private static final List<String> POSITION_KEYS =
             List.of("order_item_id", "position_kind", "position_name", "remark", "operations");
     private static final List<String> OPERATION_KEYS = List.of("operation_id", "logical_name", "position",
-            "qty", "unit", "unit_price", "status", "done_qty", "workers");
+            "qty", "unit", "unit_price", "status", "done_qty", "workers", "reported_at");
     private static final List<String> DETAIL_KEYS = List.of("set_id", "set_no", "set_index", "craft_line_id",
             "processing_order_id", "processing_order_no", "order_id", "order_no", "completed", "completed_at",
             "set_overview", "progress");
@@ -270,28 +270,105 @@ class ProcessingSetReadServiceTest {
                 .as("空名统一「未署名」").isEqualTo(List.of("未署名"));
         assertThat(operationOf(detail, "op-3").get("workers"))
                 .as("无报工 ⇒ 空数组（键恒在）").isEqualTo(List.of());
+        // 报工时间（issue #10247）：最近一次 normal 报工的 created_at（ISO-8601 带偏移）；
+        // 返工那一笔（09:10）不算 —— 与报工人同一口径（只取 normal）。
+        assertThat(operationOf(detail, "op-1").get("reported_at"))
+                .as("最近一次正常报工时间（不是首次、也不含返工）")
+                .isEqualTo("2026-09-23T09:00:00+08:00");
+        assertThat(operationOf(detail, "op-2").get("reported_at"))
+                .as("空名也是正常报工 ⇒ 时间照给").isEqualTo("2026-09-23T09:20:00+08:00");
+        assertThat(operationOf(detail, "op-3")).as("无报工 ⇒ reported_at 恒在且为 null")
+                .containsEntry("reported_at", null);
     }
 
     @Test
-    @DisplayName("完成口径：全部活跃工序实例报满 ⇒ completed=true + completed_at=最晚 done_at；未报满 ⇒ false")
-    void completedFollowsAllOperationsDone() {
+    @DisplayName("🔴 报工时间排序（issue #10247）：部位内按 reported_at 升序，未报工排最后，同时间保持原序")
+    void operationsSortedByReportedAtWithUnreportedLast() {
         stubDetail();
-        assertThat(service.setDetail(SET_ID, TENANT)).as("op-2 待做 ⇒ 未完成")
-                .containsEntry("completed", false);
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of(
+                op("op-a", ITEM_CLOTH, "布帘", 1, "精裁-布", "裁剪", "米", "12.30", "0", "3.50", "pending"),
+                op("op-b", ITEM_CLOTH, "布帘", 2, "定型-布", "车位", "米", "11.00", "0", null, "pending"),
+                op("op-c", ITEM_CLOTH, "布帘", 3, "复烫-布", "车位", "米", "11.00", "0", null, "pending"),
+                op("op-d", ITEM_CLOTH, "布帘", 4, "外帘打卷-布", "后道", "套", "1.00", "0", null, "pending"),
+                op("op-e", ITEM_GAUZE, "纱帘", 1, "精裁-纱", "裁剪", "米", "8.00", "0", "2.00", "pending")));
+        when(workLogMapper.selectList(any())).thenReturn(List.of(
+                ProductionWorkLog.builder().id("l1").tenantId(TENANT).processingOrderId(PO_ID)
+                        .operationId("op-b").workerName("张三").workType("normal")
+                        .createdAt(OffsetDateTime.parse("2026-09-23T10:00:00+08:00")).build(),
+                ProductionWorkLog.builder().id("l2").tenantId(TENANT).processingOrderId(PO_ID)
+                        .operationId("op-c").workerName("李四").workType("normal")
+                        .createdAt(OffsetDateTime.parse("2026-09-23T09:00:00+08:00")).build(),
+                ProductionWorkLog.builder().id("l3").tenantId(TENANT).processingOrderId(PO_ID)
+                        .operationId("op-e").workerName("王五").workType("normal")
+                        .createdAt(OffsetDateTime.parse("2026-09-23T08:30:00+08:00")).build()));
 
-        // 把 op-2 报满 ⇒ 三件全完成
+        Map<String, Object> detail = service.setDetail(SET_ID, TENANT);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> overview = (Map<String, Object>) detail.get("set_overview");
+        assertThat(positionsOf(overview)).extracting(p -> String.valueOf(p.get("order_item_id")))
+                .as("纱帘最早报工（08:30）⇒ 排在布帘（最早 09:00）之前")
+                .containsExactly(ITEM_GAUZE, ITEM_CLOTH);
+        List<Map<String, Object>> operations = operationsOf(positionOf(overview, ITEM_CLOTH));
+
+        assertThat(operations).extracting(o -> String.valueOf(o.get("operation_id")))
+                .as("09:00 的 op-c → 10:00 的 op-b → 未报工的按原序（op-a / op-d）排最后")
+                .containsExactly("op-c", "op-b", "op-a", "op-d");
+    }
+
+    @Test
+    @DisplayName("🔴 套完工 = 打包工序报满：其它工序未报满也 completed=true（打包是最后一道，issue #10348）")
+    void completedWhenPackingDoneEvenIfOtherOperationsPending() {
+        stubDetail();
         when(positionOperationMapper.selectList(any())).thenReturn(List.of(
                 op("op-1", ITEM_CLOTH, "布帘", 1, "精裁-布", "裁剪", "米", "12.30", "12.30", "3.50", "done",
                         OffsetDateTime.parse("2026-09-23T08:00:00+08:00")),
-                op("op-2", ITEM_CLOTH, "布帘", 2, "定型-布", "车位", "米", "11.00", "11.00", null, "done",
+                op("op-2", ITEM_CLOTH, "布帘", 2, "打包", "后道", "套", "1.00", "1.00", null, "done",
                         OffsetDateTime.parse("2026-09-23T09:30:00+08:00")),
-                op("op-3", ITEM_GAUZE, "纱帘", 1, "三边-纱", "车位", "米", "8.00", "8.00", "2.00", "done",
-                        OffsetDateTime.parse("2026-09-23T07:00:00+08:00"))));
+                op("op-3", ITEM_GAUZE, "纱帘", 1, "外帘装袋-纱", "后道", "套", "1.00", "0", null, "pending")));
 
         Map<String, Object> detail = service.setDetail(SET_ID, TENANT);
-        assertThat(detail).containsEntry("completed", true);
-        assertThat(detail.get("completed_at")).as("= 已完成工序里最晚 done_at")
-                .isEqualTo(OffsetDateTime.parse("2026-09-23T09:30:00+08:00"));
+
+        assertThat(detail).as("打包报满 ⇒ 该套已完工，不再等其它工序").containsEntry("completed", true);
+        assertThat(detail.get("completed_at")).isEqualTo(OffsetDateTime.parse("2026-09-23T09:30:00+08:00"));
+    }
+
+    @Test
+    @DisplayName("🔴 打包工序未报满 ⇒ completed=false（即使其它工序都报满）")
+    void packingPendingIsNotCompleted() {
+        stubDetail();
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of(
+                op("op-1", ITEM_CLOTH, "布帘", 1, "精裁-布", "裁剪", "米", "12.30", "12.30", "3.50", "done"),
+                op("op-2", ITEM_CLOTH, "布帘", 2, "打包", "后道", "套", "1.00", "0", null, "pending")));
+
+        assertThat(service.setDetail(SET_ID, TENANT)).containsEntry("completed", false);
+    }
+
+    @Test
+    @DisplayName("🔴 无打包工序（空套 / 存量脏数据）⇒ completed=false，不把无事可做说成完工")
+    void noPackingOperationIsNotCompleted() {
+        stubDetail(); // ops() 只有精裁/定型/三边，没有打包工序
+
+        assertThat(service.setDetail(SET_ID, TENANT)).containsEntry("completed", false);
+    }
+
+    @Test
+    @DisplayName("🔴 订单级套完成度按打包工序计数（completed_sets，issue #10348）")
+    void setCompletionCountsPackingDoneSets() {
+        when(processingOrderMapper.selectActiveByOrderIds(any(), any())).thenReturn(List.of(po()));
+        when(orderSetMapper.selectList(any())).thenReturn(List.of(set()));
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of(
+                op("op-1", ITEM_CLOTH, "布帘", 1, "精裁-布", "裁剪", "米", "12.30", "0", "3.50", "pending"),
+                op("op-2", ITEM_CLOTH, "布帘", 2, "打包", "后道", "套", "1.00", "1.00", null, "done")));
+
+        Map<String, Map<String, Object>> completion =
+                service.setCompletionByOrderIds(List.of(ORDER_ID), TENANT);
+
+        assertThat(completion.get(ORDER_ID)).containsEntry("total_sets", 1).containsEntry("completed_sets", 1);
+
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of(
+                op("op-2", ITEM_CLOTH, "布帘", 2, "打包", "后道", "套", "1.00", "0", null, "pending")));
+        assertThat(service.setCompletionByOrderIds(List.of(ORDER_ID), TENANT).get(ORDER_ID))
+                .containsEntry("completed_sets", 0);
     }
 
     // ══════════════════ 交付物 1：套件列表（分页 + 租户/软删过滤）

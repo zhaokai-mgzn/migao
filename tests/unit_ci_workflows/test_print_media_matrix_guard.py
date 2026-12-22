@@ -54,7 +54,7 @@ PRINT_DOCS: tuple[tuple[str, str | tuple[str, ...]], ...] = (
     ("frontend/admin-web/src/components/orders/ProcessingDoc.tsx", "a4"),
     (
         "frontend/admin-web/src/components/production/TaskCardPrint.tsx",
-        ("label-50x140", "label-50x80-option"),
+        ("label-50x140", "label-50x110-option"),
     ),
 )
 
@@ -89,7 +89,8 @@ SINGLE_PROJECTION: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         # 「加工费组合」由补位行改为独立列（门幅之后）⇒ 7 列；
         # issue #9988：列头改「加工项」；issue #9989（「加工单也加一个帘种 放到第一列」）：加回帘种并置首列 ⇒ 8 列
         # issue #10024（用户 2026-12-17「报价单和加工单上的数量改成用料」）：列头「数量」改「用料」
-        ("帘种", "货号", "颜色", "门幅", "加工项", "用料", "批号", "备注"),
+        # issue #10166（用户 2026-12-19「水洗唛上面展示的信息，在单据上也需要展示出来」）：补「尺寸」「褶法」⇒ 10 列
+        ("帘种", "货号", "颜色", "门幅", "尺寸", "加工项", "褶法", "用料", "批号", "备注"),
     ),
     (
         "销售单",
@@ -97,7 +98,8 @@ SINGLE_PROJECTION: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         # issue #7530（用户 2026-10-23「销售单不要品名」）：「品名」列退场 ⇒ 9 列变 8 列；
         # issue #7625（用户 2026-10-24「给所有打印预览表格都加一列…」）：「门幅」后补「帘种」⇒ 9 列；
         # issue #9979（用户 2026-12-16「移除序号这一列，把帘种放到第一列」）：序号退场、帘种置首列 ⇒ 8 列
-        ("帘种", "货号", "颜色", "门幅", "数量", "单位", "单价", "金额"),
+        # issue #10166（用户 2026-12-19）：补「尺寸」「褶法」（水洗唛同源取值口）⇒ 10 列
+        ("帘种", "货号", "颜色", "门幅", "尺寸", "褶法", "数量", "单位", "单价", "金额"),
     ),
 )
 
@@ -1067,25 +1069,25 @@ def test_c12_customer_visible_docs_never_print_internal_short_code():
 # ── C13：同一份单据两种纸型，两种 @page 都在射程（issue #8107）────────────────
 
 def test_c13_two_papers_of_one_doc_are_both_in_scope():
-    """C13：水洗唛的文档级 `@page`（50×140）与命名页 `@page wash-label-option`（50×80）都在射程。"""
+    """C13：水洗唛的文档级 `@page`（50×140）与命名页 `@page wash-label-option`（50×110）都在射程。"""
     matrix = _matrix()
     rel = "frontend/admin-web/src/components/production/TaskCardPrint.tsx"
     code = _strip_comments(_read(rel))
     declared = next(_declared_media(entry) for entry in PRINT_DOCS if entry[0] == rel)
-    assert declared == ("label-50x140", "label-50x80-option"), (
-        f"水洗唛必须登记**两种纸**（常规唛 50×140 + 专属唛 50×80），现登记 {declared}"
+    assert declared == ("label-50x140", "label-50x110-option"), (
+        f"水洗唛必须登记**两种纸**（常规唛 50×140 + 专属唛 50×110），现登记 {declared}"
     )
 
     # 反空跑锚点：两种 @page 真的都在文件里（文档级 + 命名页）
     assert _PAGE_RULE_CALL_RE.findall(code) == ["label-50x140"], "文档级 @page 不在射程"
-    assert _NAMED_PAGE_CALL_RE.findall(code) == ["label-50x80-option"], "命名页 @page 不在射程"
+    assert _NAMED_PAGE_CALL_RE.findall(code) == ["label-50x110-option"], "命名页 @page 不在射程"
     assert _doc_page_problems(rel, declared, code, matrix) == []
 
-    # ① 删掉命名页 ⇒ 「登记了 label-50x80-option 却没人用」⇒ 红
+    # ① 删掉命名页 ⇒ 「登记了 label-50x110-option 却没人用」⇒ 红
     without_named = _NAMED_PAGE_CALL_RE.sub("", code)
     assert _fingerprint(without_named) != _fingerprint(code), "注入 ① 未生效"
     assert _doc_page_problems(rel, declared, without_named, matrix), (
-        "删掉命名页后登记表里的 label-50x80-option 无人使用却没判红 ⇒ 登记表变成没人校验的清单"
+        "删掉命名页后登记表里的 label-50x110-option 无人使用却没判红 ⇒ 登记表变成没人校验的清单"
     )
 
     # ② 少登记一种纸（登记表退回单张）⇒ 命名页用了未登记介质 ⇒ 红

@@ -85,10 +85,23 @@ public class ProductionSeedTemplateService {
     /** 单价版本账（V55 口径「当前价 = 最新版本行」）——不补 ⇒ 模板套出来的工序在改价/追溯面没有价。 */
     private final ProductionOperationPriceVersionMapper priceVersionMapper;
 
-    /** 规范主线（**10 道** = 9 道 + `打包`，issue #4529；**不含**工艺槽位）；
-     * 与 {@code routing.py::ROUTE_MAINLINE_STEPS} 逐字同源。 */
+    /** 新工序定义真值源（V249，#10181）；字段注入保留既有测试直接 new 的装配。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionOperationDefinitionService operationDefinitionService;
+
+    /** P2a 条件真值源（V252，#10206）：种子规则落库后同步条件/特殊选项（空 = 直接 new 单测）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteConditionService productionRouteConditionService;
+
+    /** P2b 路线模板子表（V253，#10207）；空 = 既有直接 new 单测。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteTemplateLinksService productionRouteTemplateStructureService;
+
+    /** 规范主线（**9 道**：8 道 + `打包`，issue #4529；**不含**工艺槽位）；
+     * 与 {@code routing.py::ROUTE_MAINLINE_STEPS} 逐字同源。
+     * 定型（issue #10372，用户 2026-12-21 裁定）不再放主线，改由 `加工项=定型 → 做 定型` 衍生。 */
     private static final List<String> ROUTE_MAINLINE_STEPS = List.of(
-            "精裁", "三边", "熨烫", "定型", "复烫", "车被", "外帘打卷", "打包", "外帘装袋", "外帘发货");
+            "精裁", "三边", "熨烫", "复烫", "车被", "外帘打卷", "打包", "外帘装袋", "外帘发货");
 
     /** 默认路线模板名（与 V71/V72 种子逐字一致：同租户活跃路线不得重名 ⇒ 名字必须稳定）。 */
     private static final String ROUTE_TEMPLATE_NAME_DEFAULT = "窗帘工序路线（默认）";
@@ -97,18 +110,13 @@ public class ProductionSeedTemplateService {
     /** 第 4 个部位（布料单专用）—— 与 {@code routing.py::FABRIC_POSITION} 逐字同源。 */
     private static final String FABRIC_POSITION = "布料";
     /**
-     * 布料主线（2 道）：`裁剪` → `打包` —— **V88（issue #4676）后的终态**。
+     * 面料主线（**1 道**）：`裁剪` —— issue #10390（用户 2026-12-22 裁定「面料单工序是单独的，
+     * 只有裁剪一道工序」；整卷 / 散剪一致，不消费任何条件规则）。
      *
-     * <p>用户裁定逐字：「布料单该用 **裁剪**」（#4673 评论；设计 F5 已把早期「`配料` 是公共工序」
-     * 改判掉）。迁移侧由 {@code V88__retire_material_prep_and_fabric_position.sql} 达成；
-     * 开租播种**不跑迁移链** ⇒ 必须在本类同步，否则 V88 之后注册的新租户仍会拿到
-     * `["配料","打包"]` ⇒ 新单实例里出现 `配料`（**停止条件 S6 红**）。</p>
-     *
-     * <p>⚠️ 与 {@code routing.py::FABRIC_MAINLINE_STEPS} 的**逐字同源关系已断**（该文件属
-     * ai-agent，不在 #4676 的改动面）—— 这是**照实登记的跨单依赖**，不是静默漂移：
-     * {@code tests/unit_ci_workflows/test_public_ops_v88_migration.py} 逐条钉住本常量的终态值。</p>
+     * <p>与 {@code routing.py::FABRIC_MAINLINE_STEPS}、{@code schema.sql} 的布料路线、
+     * {@code V257__fabric_cut_only.sql} 四处同值。</p>
      */
-    private static final List<String> FABRIC_MAINLINE_STEPS = List.of("裁剪", "打包");
+    private static final List<String> FABRIC_MAINLINE_STEPS = List.of("裁剪");
     /**
      * V88（issue #4676）**退场**的逻辑工序：`配料`（行业里它对应「物料分配」，不在车间三段里）。
      *
@@ -442,9 +450,15 @@ public class ProductionSeedTemplateService {
 
         // 旧两表**不再写入**（P2b 起它们已退场：活跃行由 V73 软删，消费真值源 = 新结构）
         newPositions.forEach(productionOperationPositionMapper::insert);
+        // 开租播种同时生成本轮新真值源（定义表）：否则新租户在 P1b 读面（）下一道工序都看不到。
+        if (operationDefinitionService != null) {
+            operationDefinitionService.ensureDefinitions(tenantId);
+        }
         newTemplates.forEach(productionRouteTemplateMapper::insert);
         newRules.forEach(productionRouteRuleMapper::insert);
         newCrafts.forEach(productionCraftMapper::insert);
+        if (productionRouteConditionService != null) productionRouteConditionService.sync(tenantId);
+        if (productionRouteTemplateStructureService != null) productionRouteTemplateStructureService.sync(tenantId);
 
         log.info("套用生产种子模板: templateId={}, tenantId={}, operations={}, "
                         + "新-部位价目={}, 新-路线模板={}, 新-规则={}, 新-工艺={}, skipped={}",
@@ -543,7 +557,7 @@ public class ProductionSeedTemplateService {
         }
         Set<String> available = logicalNamesOf(tenantId);
         List<ProductionRouteTemplate> plan = new ArrayList<>();
-        // ① 窗帘默认路线（主线 10 道 ∩ 本租户工序库）
+        // ① 窗帘默认路线（主线 9 道 ∩ 本租户工序库）
         if (!existingNames.contains(ROUTE_TEMPLATE_NAME_DEFAULT)) {
             List<String> mainline = mainlineOf(ROUTE_MAINLINE_STEPS, available);
             plan.add(ProductionRouteTemplate.builder()
@@ -625,12 +639,12 @@ public class ProductionSeedTemplateService {
             addRule(plan, existing, available, tenantId, "processing_item", rule[0],
                     PROCESSING_ITEM_POSITION, rule[1], rule[2], null);
         }
-        // ③b 售卖方式（issue #7523）：整卷布料单 ⇒ `出库 → 打包`（不裁剪）。只对布料形态生效
-        //     （ProcessingOrderService#buildRoute 按产品形态分派）；顺序无关（insert 优先）。
-        addRule(plan, existing, available, tenantId, ProcessingOrderService.TRIGGER_KIND_SALES_FORM,
-                "full_roll", null, "insert", "出库", null);
-        addRule(plan, existing, available, tenantId, ProcessingOrderService.TRIGGER_KIND_SALES_FORM,
-                "full_roll", null, "remove", "裁剪", null);
+        // ③a 定型（issue #10372，用户 2026-12-21 裁定）：主线不含定型，改由加工项=定型 衍生。
+        //    定型在布帘/纱帘/帘头都有变体（或兼容解析）⇒ 本规则不限部位。
+        addRule(plan, existing, available, tenantId, "processing_item", "定型",
+                null, "insert", "定型", null);
+        // ③b 售卖方式规则（issue #7523）已随 #10390 退场：面料单独立为只含「裁剪」的路线，
+        //     不消费任何条件规则 ⇒ 不再种 `full_roll → 出库 / remove 裁剪`。
         // ④ 计件系数档（模板 JSON 逐条搬迁；operation_name 为空 = 平摊档 ⇒ operation 落 NULL）
         for (JsonNode node : template.path("option_factors")) {
             String operationName = node.path("operation_name").isNull()

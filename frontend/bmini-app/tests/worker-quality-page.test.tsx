@@ -119,6 +119,32 @@ const scanByManual = async (code: string) => {
   fireEvent.click(screen.getByTestId('worker-quality-manual-submit'))
 }
 
+describe('ready 后可继续查下一件（issue #10317）', () => {
+  test('点「再查一个」回到扫码入口', async () => {
+    mockResolve.mockResolvedValue({ success: true, data: READY })
+    mockQuality.mockResolvedValue({ success: true, data: { order_item_id: 'item-3', latest: null, records: [] } })
+    await mountLoggedIn()
+    await scanByManual('JG-001')
+    await screen.findByTestId('worker-quality-state')
+    fireEvent.click(screen.getByTestId('worker-quality-rescan'))
+    expect(await screen.findByTestId('worker-quality-scan')).toBeTruthy()
+  })
+})
+
+describe('旧码选错套可换一套（issue #10315）', () => {
+  test('选套后点「换一套」回到套号清单，不重新扫码', async () => {
+    mockResolve.mockResolvedValue({ success: true, data: LEGACY })
+    mockQuality.mockResolvedValue({ success: true, data: { order_item_id: 'item-3', latest: null, records: [] } })
+    await mountLoggedIn()
+    await scanByManual('LEGACY-1')
+    fireEvent.click(await screen.findByTestId('worker-quality-set-1'))
+    expect(screen.getByTestId('worker-quality-positions')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('worker-quality-reset-set'))
+    expect(await screen.findByTestId('worker-quality-sets')).toBeTruthy()
+    expect(screen.queryByTestId('worker-quality-positions')).toBeNull()
+  })
+})
+
 describe('② 状态词只认服务端：读失败绝不说「正常」', () => {
   test('读到「没有记录」⇒ 正常 + 空态说明', async () => {
     mockResolve.mockResolvedValue({ success: true, data: READY })
@@ -229,6 +255,27 @@ describe('⑥ 未登录 ⇒ 没有任何动作', () => {
     expect(screen.queryByTestId('worker-quality-scan')).toBeNull()
     fireEvent.click(screen.getByTestId('worker-quality-login'))
     expect((Taro.navigateTo as jest.Mock).mock.calls[0][0].url).toBe(WORKER_LOGIN_ROUTE)
+  })
+})
+
+describe('⑦ 质检页视觉重做（issue #10139）', () => {
+  test('状态徽标按服务端状态带颜色档类名；记录区有独立标题', async () => {
+    mockResolve.mockResolvedValue({ success: true, data: READY })
+    mockQuality.mockResolvedValue({
+      success: true,
+      data: {
+        order_item_id: 'item-3',
+        latest: { result: 'rework' },
+        records: [{ result: 'rework', reason_label: '布面污渍', inspected_at: '2026-12-19 09:30' }],
+      },
+    })
+    await mountLoggedIn()
+    await scanByManual('JG-001')
+
+    const state = await screen.findByTestId('worker-quality-state')
+    expect(state.className).toContain('worker-quality__state--warn')
+    expect(screen.getByText('检查记录')).toBeTruthy()
+    expect(screen.getByTestId('worker-quality-records').textContent).toContain('布面污渍')
   })
 })
 

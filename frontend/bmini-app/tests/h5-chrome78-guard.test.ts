@@ -21,7 +21,7 @@
  *  5. esbuild 按 chrome78 降完仍过不了 ES2019 判据 ⇒ **非零退出**并具名（不许「降不了就放过」）。
  */
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -58,8 +58,8 @@ function dist(files: Record<string, string>) {
 }
 
 /** 用较新的 acorn 解析并走 AST：列出 Chrome 78 解析不了的语法节点（红证/绿证都从这里来）。 */
-function forbiddenSyntax(code: string): string[] {
-  const ast: any = parse(code, { ecmaVersion: 2022, sourceType: 'script' })
+function forbiddenSyntax(code: string, sourceType: 'script' | 'module' = 'script'): string[] {
+  const ast: any = parse(code, { ecmaVersion: 2022, sourceType })
   const hits: string[] = []
   const visit = (node: any) => {
     if (!node || typeof node !== 'object') return
@@ -81,7 +81,33 @@ function forbiddenSyntax(code: string): string[] {
   return hits
 }
 
+/** 递归列出目录下的 `.mjs` / `.js` 源码（report-h5 没有构建步骤，源码即产物）。 */
+function sourceFiles(dir: string): string[] {
+  const out: string[] = []
+  for (const name of readdirSync(dir)) {
+    const file = join(dir, name)
+    if (statSync(file).isDirectory()) out.push(...sourceFiles(file))
+    else if (/\.m?js$/.test(name)) out.push(file)
+  }
+  return out
+}
+
 describe('h5 产物 Chrome 78 门禁（issue #9969 / #8302）', () => {
+  it('report-h5 源码（无构建步骤）同样不得含 Chrome 78 解析不了的语法（issue #10429 回归）', () => {
+    const files = sourceFiles(join(APP_ROOT, 'report-h5/src'))
+    expect(files.length).toBeGreaterThan(0)
+    for (const file of files) {
+      const code = readFileSync(file, 'utf8')
+      let hits: string[]
+      try {
+        hits = forbiddenSyntax(code, 'module')
+      } catch (e: any) {
+        throw new Error(`${file} 无法按 ES2022 module 解析：${e.message}`)
+      }
+      if (hits.length) throw new Error(`${file} 含 Chrome 78 解析不了的语法：${hits.join(' ')}`)
+    }
+  })
+
   it('含 ?. / ?? 的产物 --check ⇒ 非零退出且具名（本次现场的红证）', () => {
     const dir = dist({ 'js/app.js': CHROME78_SAMPLE })
     try {

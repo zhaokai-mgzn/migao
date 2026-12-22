@@ -106,6 +106,13 @@ public class RegistrationService {
      */
     private final WarehouseSeedService warehouseSeedService;
 
+    /**
+     * 特殊选项目录补齐（V258，issue #10393）：新租户也需要 17 个语义项（19 个 join key），
+     * 否则升级后置的「下单可选」过滤会把内置选项全部藏掉。字段注入：既有直接 new 的单测装配不动。
+     */
+    @Autowired(required = false)
+    private ProductionOptionCatalogService productionSpecialOptionService;
+
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
@@ -631,6 +638,15 @@ public class RegistrationService {
             log.error("开租套用生产种子模板失败（租户已建、工序库为空 ⇒ 需运营人工重跑套用）: "
                             + "tenantId={}, industry={}",
                     tenant.getId(), tenant.getIndustry(), e);
+        }
+        // 特殊选项目录与模板无关（即使本行业没有生产模板，订单页也要能看到/管理内置特殊选项）。
+        try {
+            if (productionSpecialOptionService != null) {
+                productionSpecialOptionService.ensureBuiltinCatalog(tenant.getId());
+            }
+        } catch (RuntimeException e) {
+            log.error("开租补齐特殊选项目录失败（租户已建；可重跑或由运营补齐）: tenantId={}",
+                    tenant.getId(), e);
         }
     }
 

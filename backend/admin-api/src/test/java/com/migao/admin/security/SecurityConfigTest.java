@@ -232,6 +232,18 @@ class SecurityConfigTest {
     @MockBean
     private com.migao.admin.mapper.PrintStationJobMapper printStationJobMapper;
 
+    /** 工序定义真值源两张表（V249，#10174 / #10181）：本上下文关闭 MyBatis 自动配置，必须 mock。 */
+    @MockBean
+    private com.migao.admin.mapper.ProductionOperationDefinitionMapper productionOperationDefinitionMapper;
+    @MockBean
+    private com.migao.admin.mapper.ProductionOperationDefinitionVersionMapper productionOperationDefinitionVersionMapper;
+
+    /** P2a 条件/特殊选项表（V252，#10206）：同因必须 mock。 */
+    @MockBean
+    private com.migao.admin.mapper.ProductionOperationConditionMapper productionOperationConditionMapper;
+    @MockBean
+    private com.migao.admin.mapper.ProductionOptionMapper productionSpecialOptionMapper;
+
     /**
      * 微信客服媒体归档（issue #9200）：同上（本上下文排除 MyBatis 自动配置 ⇒ mapper 必须顶替；
      * 未顶替时**整棵上下文起不来**，实测 59 条全 ERROR）。
@@ -554,6 +566,8 @@ class SecurityConfigTest {
     @MockBean
     private com.migao.admin.mapper.TenantMapper tenantMapper;
     @MockBean
+    private com.migao.admin.mapper.TenantDocHeaderMapper tenantDocHeaderMapper;
+    @MockBean
     private com.migao.admin.mapper.TicketNoteMapper ticketNoteMapper;
     @MockBean
     private com.migao.admin.mapper.TicketTimelineMapper ticketTimelineMapper;
@@ -641,6 +655,9 @@ class SecurityConfigTest {
 
     @MockBean
     private com.migao.admin.mapper.ProductionRouteTemplateMapper productionRouteTemplateMapper;
+    /** P2b（V253，#10207）：路线模板子表 mapper，本上下文关闭 MyBatis 自动配置 ⇒ 必须 mock。 */
+    @MockBean
+    private com.migao.admin.mapper.ProductionRouteTemplateLinksMapper productionRouteTemplateStructureMapper;
 
     @MockBean
     private com.migao.admin.mapper.ProductionRouteRuleMapper productionRouteRuleMapper;
@@ -1520,6 +1537,10 @@ class SecurityConfigTest {
     void processingOrderShortLinkIsPublic() throws Exception {
         mockMvc.perform(get("/o/ZZZZZZZZ"))
                 .andExpect(status().isNotFound());
+        // issue #10453：同一张纸的整单批量码路径 /s/b/... 也必须落在 permitAll 的 /s/** 下；
+        // 未知短码得 404（到达控制器）而不是 401（码等于没用）。
+        mockMvc.perform(get("/s/b/ZZZZZZZZ"))
+                .andExpect(status().isNotFound());
     }
 
     /**
@@ -1542,6 +1563,11 @@ class SecurityConfigTest {
                         .qrToken(partCode).shortCode(shortCode).deleted(0).build());
 
         mockMvc.perform(get("/o/" + shortCode))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", "/b/report/?t=" + partCode + "&tenant_id=7"))
+                .andExpect(content().string(""));
+        // issue #10453：微信 /s/ 规则下的整单批量裁剪码走 /s/b/{短码}；同一份解析、同一份 302。
+        mockMvc.perform(get("/s/b/" + shortCode))
                 .andExpect(status().isFound())
                 .andExpect(header().string("Location", "/b/report/?t=" + partCode + "&tenant_id=7"))
                 .andExpect(content().string(""));

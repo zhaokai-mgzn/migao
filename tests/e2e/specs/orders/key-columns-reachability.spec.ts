@@ -1,4 +1,4 @@
-// case_ids: UI-086
+// case_ids: UI-086, UI-186
 //
 // 宽表**关键列 / 主操作**在默认视口下的可达性（issue #6717）。
 //
@@ -448,6 +448,15 @@ test.describe('/orders（issue #6717 现场）', () => {
           `[${r.container.left},${r.container.right}] 内（商家要横滚 ${r.overflow}px 才看得到订单状态）`,
       ).toBe(true)
 
+      // issue #10303：收货人信息默认前置（用户反馈「希望能一眼看到客户信息」）
+      const customer = r.cells.find((c) => c.text === '收货人信息')
+      expect(customer, '找不到「收货人信息」列（列集合已漂移 ⇒ 判据坐标系不对）').toBeTruthy()
+      expect(
+        customer!.fully,
+        `${vp.width}×${vp.height}：scrollLeft=0 时「收货人信息」列 [${customer!.left},${customer!.right}] ` +
+          `不在表格可视区 [${r.container.left},${r.container.right}] 内（不配置列也要一眼看到客户信息）`,
+      ).toBe(true)
+
       const action = r.cells.find((c) => c.action)
       expect(action, '找不到「操作」列').toBeTruthy()
       expect(
@@ -528,18 +537,19 @@ test.describe('/production（同形态；/processing-orders 是它的重定向�
 
 // ── 数据与列集合（逐字冻结：列集合变了 ⇒ 本判据红，逼一次显式确认） ──
 
+// issue #10303：选择列早已移除（#8052）；默认列序把「收货人信息」前置到第 3 列。
 const ORDER_COLUMNS = [
-  '~',
   '订单ID',
+  '状态',
+  '收货人信息',
+  '加急',
+  '打印',
   '采购商品',
   '采购明细(名称:单价×数量+加工费)',
   '累计金额(元)',
   '实收款(元)',
-  '收货人信息',
   '下单时间',
   '制单人',
-  '状态',
-  '加急',
   '到货日',
   '备注',
   '操作',

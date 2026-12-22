@@ -21,6 +21,9 @@ import ProcessingOrderActions from '@/components/production/ProcessingOrderActio
 import QualityCheckPanel from '@/components/production/QualityCheckPanel'
 import PieceworkTable from '@/components/production/PieceworkTable'
 import CutPlanTable from '@/components/production/CutPlanTable'
+// 裁剪批次变更提示（issue #10385）：分配批次 ≠ 实际裁剪批次时让商家一眼看到
+import BatchChangeNotice from '@/components/production/BatchChangeNotice'
+import type { ProductionOperationsWithWorkLogs } from '@/lib/batch-change'
 // 加工费组合（= `processingItems[].name` 集合；超高/超宽/倒幅所在）—— 取值口径唯一一份（issue #7833）
 import { processingComboTextOfRows } from '@/lib/processing-combo'
 // 工艺规格（含「特殊选项」那一行）的**唯一**取值定义（设计 §4.9）—— 屏幕/纸面/订单详情同源
@@ -32,7 +35,6 @@ import type {
   ProcessingOrder,
   ProcessingOrderItem,
   ProcessingOrderSetRow,
-  ProductionOperations,
   StuckPointsReport,
 } from '@/types'
 
@@ -90,7 +92,7 @@ export default function ProcessingOrderProductionPage() {
   const router = useRouter()
   const { has: hasPermission } = usePermission()
   const [po, setPo] = useState<ProcessingOrder | null>(null)
-  const [operations, setOperations] = useState<ProductionOperations | null>(null)
+  const [operations, setOperations] = useState<ProductionOperationsWithWorkLogs | null>(null)
   const [piecework, setPiecework] = useState<PieceworkSummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -512,6 +514,9 @@ export default function ProcessingOrderProductionPage() {
               </div>
             )}
           </div>
+
+          {/* 裁剪批次变更提示（issue #10385）：只读展示报工流水的分配/实际批次差异 */}
+          <BatchChangeNotice workLogs={operations?.work_logs} />
 
           {/* 作业单状态动作（issue #7634）：从销售订单「作业单」块搬来 —— 发加工 / 开始加工 /
               加工完成 / 取消 只在生产侧发生，订单详情只读。 */}

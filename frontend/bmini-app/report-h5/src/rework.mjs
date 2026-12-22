@@ -25,6 +25,8 @@
 // 零依赖（同 `api.mjs` / `shipment.mjs`）：同一份 `.mjs` 直接给浏览器 `<script type="module">` 用，
 // 也给 `node --test` 用。
 
+import { businessDateTimeText } from './business-time.mjs'
+
 /** 登录页（同源静态页；本页未登录时的出口）。 */
 export const REWORK_LOGIN_HREF = './'
 
@@ -45,7 +47,7 @@ export const REWORK_LOGIN_REQUIRED = '登录已失效：请先用工号 + PIN �
  *
  * 🔴 必须**可行动**（找谁、做什么、之后怎么办）：这句文案对应的现场是「这个人本来该有这页」。
  */
-export const REWORK_FORBIDDEN = '本机未开「返工记录」页：请让管理员在工人档案的页面里勾选「返工记录」，回来刷新即可'
+export const REWORK_FORBIDDEN = '你的账号未开通「返工记录」页：请让管理员在工人档案的页面里勾选「返工记录」，回来刷新即可'
 
 /** 极简 HTML 转义（与 `render.mjs` / `shipment.mjs` 同口径）。 */
 function esc(value) {
@@ -79,12 +81,11 @@ export function formatReworkCount(value) {
 /**
  * 最近返工时间：`2026-10-26T17:00:00+08:00` ⇒ `2026-10-26 17:00`。
  *
- * 🔴 **只切不改**：服务端已按业务时区给值（带偏移），这里再 `new Date()` 转一次就会在
- * 浏览器所在时区上漂（同 `ship-label` 的日期坑）。缺值 / 短到切不出分钟 ⇒ `''`（整项不渲染）。
+ * 带时区的时间戳按业务时区 Asia/Shanghai 换算（issue #10439，统一走 businessTime）；
+ * 不带时区的老形态只切不改。缺值 / 短到切不出分钟 ⇒ `''`（整项不渲染）。
  */
 export function formatReworkAt(value) {
-  const raw = text(value)
-  return raw.length < 16 ? '' : raw.slice(0, 16).replace('T', ' ')
+  return businessDateTimeText(value)
 }
 
 /**

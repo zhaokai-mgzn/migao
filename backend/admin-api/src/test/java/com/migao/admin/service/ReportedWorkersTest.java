@@ -1,10 +1,11 @@
-// case_ids: PG-018, PG-058
+// case_ids: PG-018, PG-058, BM-086
 package com.migao.admin.service;
 
 import com.migao.admin.entity.ProductionWorkLog;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -37,6 +38,26 @@ class ReportedWorkersTest {
         assertThat(workers.get("op-1")).as("去重 + 首次报工序 + 只取 normal")
                 .containsExactly("张三", "李四");
         assertThat(workers.get("op-2")).as("空名统一「未署名」").containsExactly("未署名");
+    }
+
+    @Test
+    @DisplayName("报工时间（issue #10247）：工序 → 最近一次 normal 报工的 createdAt；返工 / 报废不计；无报工不落键")
+    void latestNormalReportTimeByOperation() {
+        Map<String, OffsetDateTime> times = ReportedWorkers.latestReportTimeByOperation(List.of(
+                ProductionWorkLog.builder().operationId("op-1").workType("normal")
+                        .createdAt(OffsetDateTime.parse("2026-09-23T08:00:00+08:00")).build(),
+                ProductionWorkLog.builder().operationId("op-1").workType("normal")
+                        .createdAt(OffsetDateTime.parse("2026-09-23T09:00:00+08:00")).build(),
+                ProductionWorkLog.builder().operationId("op-1").workType("rework")
+                        .createdAt(OffsetDateTime.parse("2026-09-23T10:00:00+08:00")).build(),
+                ProductionWorkLog.builder().operationId("op-2").workType("scrap")
+                        .createdAt(OffsetDateTime.parse("2026-09-23T10:00:00+08:00")).build(),
+                ProductionWorkLog.builder().operationId("op-3").workType("normal").build()));
+
+        assertThat(times.get("op-1")).as("取最近一次 normal，返工那笔不算")
+                .isEqualTo(OffsetDateTime.parse("2026-09-23T09:00:00+08:00"));
+        assertThat(times).as("只有返工 / 报废 / 无时间 ⇒ 不落键（无报工时间）")
+                .doesNotContainKeys("op-2", "op-3");
     }
 
     @Test

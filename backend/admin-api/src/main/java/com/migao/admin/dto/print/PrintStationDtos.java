@@ -43,13 +43,46 @@ public final class PrintStationDtos {
             OffsetDateTime createdAt) {
     }
 
-    /** 管理端发起打印：把某张单据打到某打印站的某台打印机（无队列：打印站离线 ⇒ 直接 409）。 */
+    /**
+     * 管理端发起打印：把某张单据打到某打印站的某台打印机（无队列：打印站离线 ⇒ 直接 409）。
+     *
+     * <p>{@code docHeaderId}（V255，issue #10373）= 本次所用的单据抬头；省略 / null ⇒ 打印页按默认抬头回落。</p>
+     */
     public record CreateJobRequest(
             Long stationId,
             String printerName,
             String docTarget,
             String orderId,
-            String mediaId) {
+            String mediaId,
+            Long docHeaderId) {
+        /** 兼容既有调用方（不指定抬头 ⇒ 用默认抬头）。 */
+        public CreateJobRequest(Long stationId, String printerName, String docTarget,
+                                String orderId, String mediaId) {
+            this(stationId, printerName, docTarget, orderId, mediaId, null);
+        }
+    }
+
+    /**
+     * 本机直打（issue #10157）：生成一次性打印页，不绑定打印站 ——
+     * 由这台电脑上运行着的终端本机服务加载该 URL 出纸（不需要配对）。
+     *
+     * <p>{@code docHeaderId}（V255，issue #10373）= 本次所用的单据抬头；省略 / null ⇒ 打印页按默认抬头回落。</p>
+     */
+    public record CreateLocalPrintPageRequest(
+            String printerName,
+            String docTarget,
+            String orderId,
+            String mediaId,
+            Long docHeaderId) {
+        /** 兼容既有调用方（不指定抬头 ⇒ 用默认抬头）。 */
+        public CreateLocalPrintPageRequest(String printerName, String docTarget,
+                                           String orderId, String mediaId) {
+            this(printerName, docTarget, orderId, mediaId, null);
+        }
+    }
+
+    /** 本机直打的一次性打印页 URL + 过期时间。 */
+    public record LocalPrintPageResponse(String url, OffsetDateTime expiresAt) {
     }
 
     /** 打印任务读面。 */
@@ -85,6 +118,12 @@ public final class PrintStationDtos {
             String orderId,
             String mediaId,
             String printerName,
-            String accessToken) {
+            String accessToken,
+            Long docHeaderId) {
+        /** 兼容既有调用方（没有抬头 id ⇒ 打印页按默认抬头回落）。 */
+        public PrintPageInfo(Long jobId, String docTarget, String orderId, String mediaId,
+                             String printerName, String accessToken) {
+            this(jobId, docTarget, orderId, mediaId, printerName, accessToken, null);
+        }
     }
 }

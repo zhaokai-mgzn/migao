@@ -15,7 +15,7 @@
 //   ⑥ 「单据信息」版式收口（issue #5912）：入库日期 = **标准尺寸**的原生 date 控件且**默认当天**（本地日）、
 //      备注 = **多行文本域** —— 这条**取代** #5871「日期跨 2 列」的口径（跨列正是控件被拉伸的成因）。
 //
-// ⚠️ 建单契约**本次一字未改**：payload 字段与改造前逐字相同 —— 它由下面第 ② 条逐字段钉住。
+// ⚠️ 建单契约逐字段钉住；issue #10388 起供应商选择额外带 `supplierId`（名称快照 `supplier` 仍在），其余字段不变。
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
@@ -24,6 +24,9 @@ const mockGetProducts = vi.fn()
 const mockGetProduct = vi.fn()
 // #7799：仓库下拉的数据源（`warehouseApi.list()` ⇒ `Warehouse[]`）
 const mockWarehouseList = vi.fn()
+// #10388：供应商档案下拉 + 现场新增
+const mockSupplierList = vi.fn()
+const mockSupplierCreate = vi.fn()
 
 // 用 vi.hoisted 造**稳定**的 router 对象：否则每次渲染都换一个新 push，断言取不到调用记录
 const { mockPush, stableRouter } = vi.hoisted(() => {
@@ -57,6 +60,10 @@ vi.mock('@/lib/api', () => ({
   warehouseApi: {
     list: (...a: unknown[]) => mockWarehouseList(...a),
   },
+  supplierApi: {
+    list: (...a: unknown[]) => mockSupplierList(...a),
+    create: (...a: unknown[]) => mockSupplierCreate(...a),
+  },
 }))
 
 vi.mock('sonner', () => ({
@@ -85,11 +92,18 @@ const STORE_WAREHOUSE = {
 const FINISHED_WAREHOUSE = {
   id: 601, code: 'CP', name: '成品仓', warehouseType: 'finished', isDefault: false, status: 'active',
 }
+// 供应商夹具：在用采购供应商 / 停用供应商 / 加工厂（加工厂不应出现在入库供应商下拉）
+const ACTIVE_SUPPLIER = { id: 'sup-1', name: '柯桥××布行', status: 'active', type: 'material' }
+const INACTIVE_SUPPLIER = { id: 'sup-2', name: '已停用布行', status: 'inactive', type: 'material' }
+const PROCESSOR_SUPPLIER = { id: 'sup-3', name: '外发加工厂', status: 'active', type: 'processor' }
 
 beforeEach(() => {
   vi.clearAllMocks()
   mockWarehouseList.mockResolvedValue({
     data: { data: [MATERIAL_WAREHOUSE, STORE_WAREHOUSE, FINISHED_WAREHOUSE] },
+  })
+  mockSupplierList.mockResolvedValue({
+    data: { data: [ACTIVE_SUPPLIER, INACTIVE_SUPPLIER, PROCESSOR_SUPPLIER] },
   })
   mockGetProducts.mockResolvedValue({
     data: { data: { items: [{ id: 'prod-1', name: '遮光窗帘布', skuCode: 'HUOHAO-01' }] } },
@@ -117,14 +131,14 @@ afterEach(() => {
 const localDayOf = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
-/** 建单页走法：选商品 → 勾 SKU → 返回四格（卷数 / 数量（米） / 单价 / 卷长） */
+/** 建单页走法：选商品 → 勾 SKU → 返回四格（卷数 / 入库米数（米） / 单价 / 卷长） */
 async function openWithLine() {
   fireEvent.change(screen.getByPlaceholderText('商品名称 / 货号'), { target: { value: '遮光' } })
   fireEvent.click(await screen.findByRole('button', { name: /遮光窗帘布/ }))
   fireEvent.click(await screen.findByRole('checkbox'))
   return {
     rolls: (await screen.findByLabelText(/卷数$/)) as HTMLInputElement,
-    qty: (await screen.findByLabelText(/数量（米）$/)) as HTMLInputElement,
+    qty: (await screen.findByLabelText(/入库米数（米）$/)) as HTMLInputElement,
     cost: screen.getByLabelText(/单价$/) as HTMLInputElement,
     roll: screen.getByLabelText(/卷长$/) as HTMLInputElement,
   }
@@ -266,7 +280,7 @@ describe('建单：一行 = 一个批次，payload 逐字段（PR-037）', () =>
     expect(sent).not.toBe(String(Number('2097126615461462018')))
   })
 
-  it('🔴 建单契约字段一字未改：payload 键集合不变，`inboundDate` 提交**控件里的值**（含默认当天）', async () => {
+  it('🔴 建单契约字段逐字段钉住：payload 键集合 + `inboundDate` 提交**控件里的值**（含默认当天）', async () => {
     mockCreate.mockResolvedValue({ data: { data: createdOrder } })
     render(<NewInboundOrderPage />)
 
@@ -284,8 +298,11 @@ describe('建单：一行 = 一个批次，payload 逐字段（PR-037）', () =>
     // 改前逐字 7 个；#7799 起**只多** warehouseId（仓库由自由文本改选真仓，
     // 文本快照 `warehouse` 仍保留给列表/详情显示 ⇒ 是「加一个」而不是「换一个」）。
     expect(Object.keys(payload).sort()).toEqual([
-      'inboundDate', 'items', 'remark', 'source', 'supplier', 'supplierDocNo', 'warehouse', 'warehouseId',
+      'inboundDate', 'items', 'remark', 'source', 'supplier', 'supplierDocNo', 'supplierId', 'warehouse', 'warehouseId',
     ])
+    // 未选择供应商 ⇒ 档案引用与名称快照都为空（保持既有「供应商可空」口径）
+    expect(payload.supplierId).toBeNull()
+    expect(payload.supplier).toBeNull()
     // 用户改过日期 ⇒ 提交改后的值（默认当天只影响初始值，不锁死用户输入）
     expect(payload.inboundDate).toBe('2026-09-30')
   })
@@ -553,7 +570,28 @@ describe('按卷录入：卷数 × 卷长 ⇒ 入库米数（issue #7644 / #7709
     expect(qty.value).toBe('180')
   })
 
-  it('卷数留空 ⇒ 数量（米）可手填，payload 与改前逐字一致（负控）', async () => {
+  it('卷数留空 + 只填每卷米数 70 ⇒ 入库米数自动填 70，按 1 卷提交（issue #10171）', async () => {
+    mockCreate.mockResolvedValue({ data: { data: createdOrder } })
+    render(<NewInboundOrderPage />)
+    const { qty, roll } = await openWithLine()
+
+    // 用户原话：输入每卷米数后自动填充到数量那一栏（卷数留空时按 1 卷理解）
+    fireEvent.change(roll, { target: { value: '70' } })
+
+    expect(qty.value).toBe('70')
+    // 卷数留空仍可手填（散剪 / 尾料按米录入的出口不堵）
+    expect(qty.readOnly).toBe(false)
+
+    fireEvent.click(screen.getByRole('button', { name: '确认入库' }))
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
+    expect(mockCreate.mock.calls[0][0].items[0]).toMatchObject({
+      quantity: 70,
+      rollLengthM: 70,
+      rollCount: null,
+    })
+  })
+
+  it('卷数留空 ⇒ 入库米数（米）可手填，payload 与改前逐字一致（负控）', async () => {
     mockCreate.mockResolvedValue({ data: { data: createdOrder } })
     render(<NewInboundOrderPage />)
     const { qty } = await openWithLine()
@@ -597,17 +635,121 @@ describe('按卷录入：卷数 × 卷长 ⇒ 入库米数（issue #7644 / #7709
     expect(mockCreate).not.toHaveBeenCalled()
   })
 
-  // 类级守卫（issue #7644）：本页的「数量」输入**必须带单位** —— 裸「数量」正是这次踩坑的形态
-  // （商家无从知道它按米还是按卷）。将来谁再加一格不带单位的数量/米数输入 ⇒ 红。
-  it('类级守卫：明细表头写明单位，页面里不存在裸的「数量」输入', async () => {
+  // 类级守卫（issue #7644 / #10171）：本页的米数输入**必须写明是入库米数** ——
+  // 裸「数量」正是这次踩坑的形态（商家会读成卷数）。将来谁再把它改回「数量」⇒ 红。
+  it('类级守卫：明细表头写明「入库米数（米）」，页面里不存在裸的「数量」表头/输入', async () => {
     render(<NewInboundOrderPage />)
     await openWithLine()
     const headers = Array.from(screen.getByRole('table').querySelectorAll('thead th')).map(
       (th) => th.textContent,
     )
-    expect(headers).toContain('数量（米）*')
+    expect(headers).toContain('入库米数（米）*')
     expect(headers).toContain('卷长(米/卷)')
+    expect(headers.some((h) => h?.includes('数量'))).toBe(false)
     expect(screen.queryByLabelText(/ 数量$/)).toBeNull()
+    expect(screen.queryByLabelText(/ 数量（米）$/)).toBeNull()
+  })
+})
+
+// ============================================================ #10388 供应商改选档案 + 现场新增
+
+describe('建单页「供应商」改选档案并支持现场新增（#10388）', () => {
+  it('只拉采购供应商：请求带 type=material；加工厂不进下拉，停用档案不可选', async () => {
+    render(<NewInboundOrderPage />)
+
+    const select = (await screen.findByLabelText('供应商')) as HTMLSelectElement
+    expect(mockSupplierList).toHaveBeenCalledWith(undefined, 'material')
+    const labels = Array.from(select.options).map((o) => o.textContent)
+    expect(labels).toContain('柯桥××布行')
+    expect(labels).toContain('已停用布行（已停用）')
+    expect(labels.join('|')).not.toContain('外发加工厂')
+    const inactive = Array.from(select.options).find((o) => o.value === 'sup-2')!
+    expect(inactive.disabled).toBe(true)
+    expect(Array.from(select.options).find((o) => o.value === 'sup-1')!.disabled).toBe(false)
+  })
+
+  it('选已有供应商 ⇒ 提交带 supplierId（档案引用）与 supplier（名称快照）', async () => {
+    mockCreate.mockResolvedValue({ data: { data: createdOrder } })
+    render(<NewInboundOrderPage />)
+
+    const select = (await screen.findByLabelText('供应商')) as HTMLSelectElement
+    await waitFor(() => expect(select.options.length).toBeGreaterThan(1))
+    fireEvent.change(select, { target: { value: 'sup-1' } })
+    const { qty } = await openWithLine()
+    fireEvent.change(qty, { target: { value: '3' } })
+    fireEvent.click(screen.getByRole('button', { name: '确认入库' }))
+
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
+    const payload = mockCreate.mock.calls[0][0]
+    expect(payload.supplierId).toBe('sup-1')
+    expect(payload.supplier).toBe('柯桥××布行')
+  })
+
+  it('现场新增供应商 ⇒ 建档后自动选中，提交带新档案 id + 名称', async () => {
+    mockCreate.mockResolvedValue({ data: { data: createdOrder } })
+    mockSupplierCreate.mockResolvedValue({
+      data: { data: { id: 'sup-new', name: '新染整厂', status: 'active', type: 'material' } },
+    })
+    render(<NewInboundOrderPage />)
+
+    await screen.findByLabelText('供应商')
+    fireEvent.click(screen.getByTestId('inbound-supplier-create'))
+    expect(screen.getByRole('dialog', { name: '新增供应商' })).toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('inbound-new-supplier-name'), { target: { value: '  新染整厂  ' } })
+    fireEvent.click(screen.getByTestId('inbound-new-supplier-save'))
+
+    await waitFor(() =>
+      expect(mockSupplierCreate).toHaveBeenCalledWith({ name: '新染整厂', type: 'material', status: 'active' }),
+    )
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '新增供应商' })).toBeNull())
+    expect((screen.getByLabelText('供应商') as HTMLSelectElement).value).toBe('sup-new')
+
+    const { qty } = await openWithLine()
+    fireEvent.change(qty, { target: { value: '3' } })
+    fireEvent.click(screen.getByRole('button', { name: '确认入库' }))
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
+    const payload = mockCreate.mock.calls[0][0]
+    expect(payload.supplierId).toBe('sup-new')
+    expect(payload.supplier).toBe('新染整厂')
+  })
+
+  it('新增名称为空 ⇒ 本地拦住、不调建档接口', async () => {
+    render(<NewInboundOrderPage />)
+    await screen.findByLabelText('供应商')
+    fireEvent.click(screen.getByTestId('inbound-supplier-create'))
+    fireEvent.click(screen.getByTestId('inbound-new-supplier-save'))
+
+    expect(await screen.findByText('请填写供应商名称')).toBeInTheDocument()
+    expect(mockSupplierCreate).not.toHaveBeenCalled()
+  })
+
+  it('供应商清单读取失败 ⇒ 可见失败态 + 重试真重发；不显示成「还没有供应商档案」', async () => {
+    let rejectFirst!: (e: Error) => void
+    mockSupplierList.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => { rejectFirst = reject }),
+    )
+    render(<NewInboundOrderPage />)
+    await waitFor(() => expect(rejectFirst).toBeTypeOf('function'))
+    rejectFirst(new Error('network down'))
+
+    const error = await screen.findByTestId('inbound-supplier-error')
+    expect(error.textContent).toContain('供应商清单读取失败')
+    expect(screen.queryByTestId('inbound-supplier-empty')).toBeNull()
+
+    const callsBeforeRetry = mockSupplierList.mock.calls.length
+    fireEvent.click(screen.getByTestId('inbound-supplier-error-retry'))
+    await waitFor(() => expect(mockSupplierList.mock.calls.length).toBe(callsBeforeRetry + 1))
+    await waitFor(() =>
+      expect((screen.getByLabelText('供应商') as HTMLSelectElement).options.length).toBeGreaterThan(1),
+    )
+  })
+
+  it('清单为空 ⇒ 给出新增入口提示（不是空白下拉）', async () => {
+    mockSupplierList.mockResolvedValue({ data: { data: [] } })
+    render(<NewInboundOrderPage />)
+
+    expect(await screen.findByTestId('inbound-supplier-empty')).toHaveTextContent('还没有供应商档案')
+    expect(screen.getByTestId('inbound-supplier-create')).toBeInTheDocument()
   })
 })
 

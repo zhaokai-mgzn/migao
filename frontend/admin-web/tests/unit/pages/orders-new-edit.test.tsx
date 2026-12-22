@@ -1,0 +1,174 @@
+// case_ids: OR-080
+/**
+ * 修改订单复用创建订单界面（issue #10387）—— 页面级判据：
+ * 同样是 `orders/new/page.tsx`，传 `initialOrder` 即进入编辑模式：
+ * 订单级字段 / 明细回填、保存调用 updateOrderContent（不送 subtotal）、成功后回订单详情。
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react'
+
+const mockPush = vi.hoisted(() => vi.fn())
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: mockPush,
+    replace: vi.fn(),
+    back: vi.fn(),
+    forward: vi.fn(),
+    refresh: vi.fn(),
+    prefetch: vi.fn(),
+  }),
+  usePathname: () => '/',
+  useSearchParams: () => new URLSearchParams(),
+  useParams: () => ({}),
+  redirect: vi.fn(),
+  notFound: vi.fn(),
+}))
+
+const mockCreateOrder = vi.fn()
+const mockUpdateOrderContent = vi.fn()
+const mockGetProduct = vi.fn()
+const mockGetProcessingItems = vi.fn()
+const mockFeePreview = vi.fn()
+const mockAutoFeaturesPreview = vi.fn()
+const mockGetCraftCalcConfig = vi.fn()
+
+vi.mock('@/lib/api', () => ({
+  orderApi: {
+    createOrder: (...a: unknown[]) => mockCreateOrder(...a),
+    updateOrderContent: (...a: unknown[]) => mockUpdateOrderContent(...a),
+  },
+  productApi: {
+    getProducts: () => Promise.resolve({ data: { data: { items: [], total: 0 } } }),
+    getProduct: (...a: unknown[]) => mockGetProduct(...a),
+  },
+  processingItemApi: { getProcessingItems: (...a: unknown[]) => mockGetProcessingItems(...a) },
+  customerApi: { getCustomers: () => Promise.resolve({ data: { data: { items: [], total: 0 } } }) },
+  craftCalcApi: { preview: () => Promise.resolve({ data: { data: null } }) },
+  autoFeaturesApi: { preview: (...a: unknown[]) => mockAutoFeaturesPreview(...a) },
+  doorWidthPlanApi: { preview: () => Promise.resolve({ data: { data: null } }) },
+  feePreviewApi: { preview: (...a: unknown[]) => mockFeePreview(...a) },
+  productionApi: { getCraftCalcConfig: (...a: unknown[]) => mockGetCraftCalcConfig(...a) },
+}))
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
+
+import NewOrderPage from '@/app/(dashboard)/orders/new/page'
+
+const CALC_CONFIG_OK = {
+  data: {
+    data: {
+      source: 'stored',
+      config: {
+        per_fold_single: 0.25,
+        per_fold_mixed_times: {},
+        margin_single: 0.3,
+        margin_multi: 0.3,
+        min_fullness: 1.5,
+        tiers: { standard: { fullness: 2.0, label: '标准档（2.0倍）' } },
+        default_formula: 'pleat',
+        meters_rounding_step: 0.1,
+      },
+    },
+  },
+}
+
+/** 一张已确认的卖布单（布料行不要求宽高，聚焦「复用建单界面 + 改单提交」这一条链） */
+const INITIAL_ORDER = {
+  id: 'order-1',
+  orderNo: 'ORD-1',
+  status: 'confirmed',
+  customerName: '张三',
+  customerPhone: '13800138000',
+  customerAddress: '杭州市西湖区',
+  installCommunity: '春江花园 3栋',
+  totalAmount: 150,
+  discountAmount: 0,
+  actualAmount: 150,
+  logisticsType: 'express',
+  logisticsCompany: '顺丰',
+  requiredDeliveryDate: '',
+  isUrgent: false,
+  isOutsourced: false,
+  remark: '原备注',
+  items: [
+    {
+      id: 'item-1',
+      productId: 'p1',
+      productName: '遮光布',
+      quantity: 3,
+      unitPrice: 50,
+      subtotal: 150,
+      sellingMethod: 'bulk_cut',
+      processingInfo: { saleForm: '布料', sellingMethod: 'bulk_cut' },
+    },
+  ],
+}
+
+describe('修改订单复用创建订单界面（issue #10387）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockGetProduct.mockResolvedValue({
+      data: { data: { id: 'p1', name: '遮光布', price: 50, skus: [] } },
+    })
+    mockGetProcessingItems.mockResolvedValue({ data: { data: { items: [] } } })
+    mockGetCraftCalcConfig.mockResolvedValue(CALC_CONFIG_OK)
+    mockAutoFeaturesPreview.mockResolvedValue({
+      data: { data: { auto_features: [], door_width: null, fullness_used: 2.0, notice: 'missing-door-width' } },
+    })
+    mockFeePreview.mockResolvedValue({
+      data: {
+        data: {
+          items: [{ processingFee: 0, processingFeeDetail: { fee_source: 'unpriced', composition: '' } }],
+          processingFeeTotal: 0,
+        },
+      },
+    })
+    mockUpdateOrderContent.mockResolvedValue({ data: { data: { id: 'order-1' } } })
+  })
+
+  it('进入编辑模式：标题为「修改订单」、字段回填、保存走 updateOrderContent 且明细不带 subtotal', async () => {
+    render(<NewOrderPage initialOrder={INITIAL_ORDER as any} />)
+
+    await screen.findByText('修改订单')
+    await waitFor(() => expect(mockGetProduct).toHaveBeenCalledWith('p1'))
+    // 订单级字段回填
+    expect(screen.getByPlaceholderText('请输入收货人姓名')).toHaveValue('张三')
+    expect(screen.getByPlaceholderText('请输入 11 位手机号')).toHaveValue('13800138000')
+    expect(screen.getByPlaceholderText('请输入详细收货地址')).toHaveValue('杭州市西湖区')
+    // 编辑模式不挂图片识别入口（改的是既有单）
+    expect(screen.queryByText('拍照 / 上传图片')).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByPlaceholderText('请输入收货人姓名'), {
+      target: { value: '李四' },
+    })
+    // 等加工费试算落地（提交闸门要求预览就绪）
+    await waitFor(() => expect(mockFeePreview).toHaveBeenCalled(), { timeout: 3000 })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+
+    fireEvent.click(screen.getByText('保存修改'))
+    await waitFor(() => expect(mockUpdateOrderContent).toHaveBeenCalledTimes(1))
+
+    const [orderId, payload] = mockUpdateOrderContent.mock.calls[0]
+    expect(orderId).toBe('order-1')
+    expect(payload.customerName).toBe('李四')
+    expect(payload.discountAmount).toBe(0)
+    expect(payload.actualAmount).toBe(150)
+    expect(payload.remark).toBe('原备注')
+    expect(payload.installCommunity).toBe('春江花园 3栋')
+    expect(payload.logisticsType).toBe('express')
+    expect(payload.logisticsCompany).toBe('顺丰')
+    expect(payload.items[0]).toMatchObject({
+      productId: 'p1',
+      productName: '遮光布',
+      quantity: 3,
+      unitPrice: 50,
+      sellingMethod: 'bulk_cut',
+      processingInfo: expect.objectContaining({ saleForm: '布料' }),
+    })
+    // 金额由服务端重算：改单请求里的明细不带 subtotal
+    expect(payload.items[0]).not.toHaveProperty('subtotal')
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/orders/order-1'))
+  })
+})

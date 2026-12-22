@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui'
-import { printBodyFontPt, printContentInsetMm, printPageBoxMm, type PrintMediaId } from '@/lib/print-media'
+import { SELECT_CONTROL } from '@/components/ui/Select'
+import { paperCaptureHeightPx, printBodyFontPt, printContentInsetMm, printPageBoxMm, type PrintMediaId } from '@/lib/print-media'
 import { captureNodeToPngBlob, copyPngToClipboard, downloadPng } from '@/lib/print-capture'
 import { extractApiErrorMessage } from '@/lib/api-error'
 import type { PrintBatchController, PrintTarget } from '@/lib/print-doc'
@@ -162,6 +163,11 @@ export interface PrintDocPreviewProps {
   children: ReactNode
   /** 点「打印」（由调用方经 `usePrintDoc().requestPrint` 走唯一入口） */
   onPrint: () => void
+  /**
+   * 打印在途（issue #10419）：本机/打印站出纸是异步的（一份水洗唛可 30s+）⇒ 在途期间
+   * 主按钮显示「打印中…」并禁用，避免用户以为没点到而连点（连点会排队多份、打光纸卷）。
+   */
+  printing?: boolean
   onClose: () => void
   /**
    * 单据级的**打印前提示槽**（issue #6867 / B5）：纸面自检答不了的问题放这里 —— 例如
@@ -227,6 +233,20 @@ export interface PrintDocPreviewProps {
   sheetsOf?: (target: PrintTarget) => number
   /** 点「打印这一张」（联合打印进行中）—— 调用方负责置位打印目标 + 写打印流水 */
   onBatchPrintCurrent?: () => void
+  /** 本次可选的单据抬头（issue #10373）；不传 / 空数组 ⇒ 不渲染选择器（行为与改前一致） */
+  headerOptions?: readonly PrintHeaderOption[]
+  /** 当前选中的抬头 id（调用方状态；默认 = 默认抬头的 id） */
+  headerValue?: number | null
+  /** 切换抬头（只影响本次打印；不回写默认） */
+  onHeaderChange?: (id: number) => void
+  /** 抬头读取失败 ⇒ 在预览层如实说明「本次按企业名称打印」（不静默） */
+  headerError?: boolean
+}
+
+export interface PrintHeaderOption {
+  id: number
+  label: string
+  isDefault?: boolean
 }
 
 export default function PrintDocPreview({
@@ -237,8 +257,13 @@ export default function PrintDocPreview({
   onMediaChange,
   mediaOf,
   printHint,
+  headerOptions,
+  headerValue,
+  onHeaderChange,
+  headerError,
   children,
   onPrint,
+  printing,
   onClose,
   notice,
   actions,
@@ -350,7 +375,13 @@ export default function PrintDocPreview({
     if (!paper) return
     setCapturing(true)
     try {
-      const { blob, skippedImages } = await captureNodeToPngBlob(paper)
+      // issue #10169：只截到正文 + 上下页边距，不把纸型 minHeight 撑出来的底部留白截进去
+      const contentHeightPx = paper.querySelector<HTMLElement>('.print-preview-doc')?.offsetHeight ?? 0
+      const heightPx = paperCaptureHeightPx(contentHeightPx, margin.yMm)
+      const { blob, skippedImages } = await captureNodeToPngBlob(
+        paper,
+        heightPx > 0 ? { heightPx } : undefined
+      )
       const copied = await copyPngToClipboard(blob)
       const note =
         skippedImages > 0 ? `（${skippedImages} 张图片未取到，截图里可能缺失）` : ''
@@ -531,68 +562,70 @@ export default function PrintDocPreview({
                     const label = titleOf ? titleOf(doc) : spec.title
                     const sheets = Math.max(1, sheetsOf?.(doc) ?? 1)
                     const checked = !!batch && batch.selected.includes(doc)
+                    const chipTone = selecting
+                      ? checked
+                        ? 'border-primary-200 bg-primary-50/60 font-medium text-neutral-900'
+                        : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-300 hover:bg-neutral-50'
+                      : active
+                        ? 'border-primary-500 bg-primary-50 font-medium text-primary-700'
+                        : 'border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50'
                     return (
-                      <button
+                      <div
                         key={doc}
-                        type="button"
-                        // 面板态 = 多选框语义；常态 = 单选（换单据看）
-                        role={selecting ? 'checkbox' : undefined}
-                        aria-checked={selecting ? checked : undefined}
-                        aria-pressed={selecting ? undefined : active}
-                        data-testid={selecting ? `print-batch-doc-${doc}` : `print-preview-doc-${doc}`}
-                        onClick={() => {
-                          if (selecting && batch) batch.toggle(doc)
-                          onSelect(doc)
-                        }}
-                        className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-sm transition-colors ${
-                          selecting
-                            ? checked
-                              ? 'border-primary-200 bg-primary-50/60 font-medium text-neutral-900'
-                              : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-300 hover:bg-neutral-50'
-                            : active
-                              ? 'border-primary-500 bg-primary-50 font-medium text-primary-700'
-                              : 'border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50'
-                        }`}
+                        data-testid={selecting ? `print-batch-chip-${doc}` : undefined}
+                        className={`inline-flex h-8 items-center whitespace-nowrap rounded-lg border text-sm transition-colors ${chipTone}`}
                       >
+                        {/* 勾选只由方形勾选框触发（issue #10280）；点单据名只切换预览，不改勾选 */}
                         {selecting && (
-                          <span
-                            aria-hidden="true"
-                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
-                              checked
-                                ? 'border-primary-500 bg-primary-500 text-white'
-                                : 'border-neutral-300 bg-white text-transparent'
-                            }`}
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={checked}
+                            aria-label={`选择${label}`}
+                            data-testid={`print-batch-doc-${doc}`}
+                            onClick={() => batch?.toggle(doc)}
+                            className="flex h-full items-center pl-3 pr-1.5"
                           >
-                            <svg viewBox="0 0 12 12" className="h-3 w-3" fill="none" aria-hidden="true">
-                              <path
-                                d="M2.5 6.5 5 9l4.5-5.5"
-                                stroke="currentColor"
-                                strokeWidth="1.6"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              />
-                            </svg>
-                          </span>
+                            <span
+                              aria-hidden="true"
+                              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
+                                checked
+                                  ? 'border-primary-500 bg-primary-500 text-white'
+                                  : 'border-neutral-300 bg-white text-transparent'
+                              }`}
+                            >
+                              <svg viewBox="0 0 12 12" className="h-3 w-3" fill="none" aria-hidden="true">
+                                <path d="M2.5 6.5 5 9l4.5-5.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            </span>
+                          </button>
                         )}
-                        {/* 序号 = 真实出纸顺序（用户 2026-10-27「数字仍然展示」）—— 弱化成行内小字，
-                            不占独立列宽；左→右读序与序号同向，两者互为校验 */}
-                        {selecting && (
-                          <span className="text-xs tabular-nums text-neutral-400">{i + 1}</span>
-                        )}
-                        {label}
-                        {/* 纸型**从介质矩阵取**（不是标签自带的第二份字面量）—— 换纸后这里跟着变 */}
-                        <span
-                          className={`hidden text-xs font-normal sm:inline ${selecting && checked ? 'text-neutral-500' : 'text-neutral-400'}`}
+                        <button
+                          type="button"
+                          // 面板态 = 换预览单据；常态 = 单选（换单据看）
+                          aria-pressed={active}
+                          data-testid={selecting ? `print-batch-switch-${doc}` : `print-preview-doc-${doc}`}
+                          onClick={() => onSelect(doc)}
+                          className={`flex h-full items-center gap-1.5 ${selecting ? 'pl-0.5 pr-3' : 'px-3'}`}
                         >
-                          {docBox.widthMm}×{docBox.heightMm}mm
-                        </span>
-                        {selecting && (
-                          <span className="text-xs tabular-nums text-neutral-500">{sheets} 张</span>
-                        )}
-                        {active && (
-                          <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-500">当前</span>
-                        )}
-                      </button>
+                          {/* 序号 = 真实出纸顺序（用户 2026-10-27「数字仍然展示」）—— 弱化成行内小字，
+                              不占独立列宽；左→右读序与序号同向，两者互为校验 */}
+                          {selecting && (
+                            <span className="text-xs tabular-nums text-neutral-400">{i + 1}</span>
+                          )}
+                          {label}
+                          {/* 纸型**从介质矩阵取**（不是标签自带的第二份字面量）—— 换纸后这里跟着变 */}
+                          <span className={`hidden text-xs font-normal sm:inline ${selecting && checked ? 'text-neutral-500' : 'text-neutral-400'}`}>
+                            {docBox.widthMm}×{docBox.heightMm}mm
+                          </span>
+                          {selecting && (
+                            <span className="text-xs tabular-nums text-neutral-500">{sheets} 张</span>
+                          )}
+                          {active && (
+                            <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-500">当前</span>
+                          )}
+                        </button>
+                      </div>
                     )
                   })}
                 </div>
@@ -630,6 +663,42 @@ export default function PrintDocPreview({
             </div>
           )}
 
+        {/* ①c 单据抬头（issue #10373）：默认选中默认抬头，可在本次打印内切换；切换只影响本次出纸。
+            不传 headerOptions ⇒ 本块不出现（其它调用方零影响）。 */}
+        {!logsOpen && headerOptions && headerOptions.length > 0 && onHeaderChange && (
+          <div
+            className="flex flex-wrap items-center gap-2 border-b border-neutral-200 px-4 py-2"
+            data-testid="print-header-choice"
+          >
+            <label htmlFor="print-header-select" className="text-xs text-neutral-500">
+              单据抬头
+            </label>
+            <select
+              id="print-header-select"
+              aria-label="单据抬头"
+              data-testid="print-header-select"
+              value={headerValue ?? headerOptions[0].id}
+              onChange={(e) => onHeaderChange(Number(e.target.value))}
+              className={`${SELECT_CONTROL} max-w-full`}
+            >
+              {headerOptions.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                  {option.isDefault ? '（默认）' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        {!logsOpen && headerError && (
+          <div
+            className="border-b border-neutral-200 px-4 py-2 text-xs text-amber-700"
+            data-testid="print-header-error"
+          >
+            单据抬头读取失败，本次按企业名称打印
+          </div>
+        )}
+
         {/* ②b 联合打印的**唯一**常驻面（issue #7949）：一行 = 标题/说明 + 已选读数 + 三个动作。
             勾选项在上一行（与单据标签同一行），故本面板只有**一行**高度（改前是 4 行列表 + 页脚 ≈ 6 行）。 */}
         {!logsOpen && batch && batch.stage === 'panel' && (
@@ -639,7 +708,7 @@ export default function PrintDocPreview({
             aria-label="联合打印"
           >
             <span className="text-sm font-medium text-neutral-900">联合打印</span>
-            <span className="hidden text-xs text-neutral-500 sm:inline">按顺序逐张出纸，每张记一条打印流水</span>
+            <span className="hidden text-xs text-neutral-500 sm:inline">按顺序逐张出纸，各用各的打印机</span>
             <span className="ml-auto text-xs tabular-nums text-neutral-500" data-testid="print-batch-summary">
               已选 {batch.selected.length} 份 · {totalSheets} 张纸
             </span>
@@ -768,19 +837,21 @@ export default function PrintDocPreview({
                   <Button variant="secondary" onClick={batch.stop} data-testid="print-batch-stop">
                     结束
                   </Button>
-                  {batch.fired ? (
-                    <Button onClick={batch.next} data-testid="print-batch-next">
-                      {batch.index + 1 >= batch.selected.length ? '完成' : '下一张'}
-                    </Button>
-                  ) : (
-                    <Button onClick={() => onBatchPrintCurrent?.()} data-testid="print-preview-print">
-                      打印这一张
+                  {/* 自动连续出纸（issue #10239）：成功后直接进下一张、不再有「下一张」按钮；
+                      只有当前这张出纸失败（fired 仍为 false）才留在「打印这一张」重试 */}
+                  {!batch.fired && (
+                    <Button
+                      onClick={() => onBatchPrintCurrent?.()}
+                      loading={printing}
+                      data-testid="print-preview-print"
+                    >
+                      {printing ? '打印中…' : '打印这一张'}
                     </Button>
                   )}
                 </>
               ) : (
-                <Button onClick={onPrint} data-testid="print-preview-print">
-                  打印
+                <Button onClick={onPrint} loading={printing} data-testid="print-preview-print">
+                  {printing ? '打印中…' : '打印'}
                 </Button>
               )}
             </div>

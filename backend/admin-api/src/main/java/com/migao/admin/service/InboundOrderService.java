@@ -300,14 +300,21 @@ public class InboundOrderService {
                     orderId -> warehouseLocationService.binForOrder(tenantId, warehouseId, orderId));
             // 套 × 部位（V197）：标签要「第 N 套 / 共 M 套」与短码 ⇒ 从部位码行回读，
             // 不信任调用方传进来的重复字段（单一来源 = processing_set_part_tokens）。
-            ProcessingSetPartToken tokenRow = line.getSetId() == null
-                    ? null
-                    : setPartTokenMapper.selectOne(new LambdaQueryWrapper<ProcessingSetPartToken>()
-                    .eq(ProcessingSetPartToken::getTenantId, tenantId)
-                    .eq(ProcessingSetPartToken::getSetId, line.getSetId())
-                    .eq(ProcessingSetPartToken::getOrderItemId, line.getOrderItemId())
-                    .eq(ProcessingSetPartToken::getDeleted, 0)
-                    .last("LIMIT 1"));
+            ProcessingSetPartToken tokenRow = null;
+            if (line.getSetId() != null) {
+                // 短码全局唯一 ⇒ 优先以「这张纸」定位件码（成品帘 / 专属件都是同一张表的行）；
+                // 只为兼容没有 short_code 的旧行才回落到「套 × 部位」——且只取成品帘行，
+                // 否则同套同部位多出专属件码后回落会随机拿到另一件。
+                tokenRow = StringUtils.hasText(line.getShortCode())
+                        ? setPartTokenMapper.selectByTokenOrShortCode(tenantId, line.getShortCode())
+                        : setPartTokenMapper.selectOne(new LambdaQueryWrapper<ProcessingSetPartToken>()
+                        .eq(ProcessingSetPartToken::getTenantId, tenantId)
+                        .eq(ProcessingSetPartToken::getSetId, line.getSetId())
+                        .eq(ProcessingSetPartToken::getOrderItemId, line.getOrderItemId())
+                        .eq(ProcessingSetPartToken::getPieceKind, ProcessingSetPartToken.KIND_PART)
+                        .eq(ProcessingSetPartToken::getDeleted, 0)
+                        .last("LIMIT 1"));
+            }
             Integer setIndex = null;
             if (line.getSetId() != null) {
                 ProcessingOrderSet setRow = processingOrderSetMapper.selectById(line.getSetId());
@@ -320,13 +327,16 @@ public class InboundOrderService {
                     tenantId, warehouseId, bin.getId(), bin.getBinCode(),
                     line.getOrderId(), line.getOrderNo(), line.getOrderItemId(),
                     line.getProductId(), line.getProductName(), qty, order.getId())
-                    : finishedGoodsStockMapper.claimInStock(
+                    : finishedGoodsStockMapper.claimPieceInStock(
                     tenantId, warehouseId, bin.getId(), bin.getBinCode(),
                     line.getOrderId(), line.getOrderNo(), line.getOrderItemId(),
                     line.getProductId(), line.getProductName(), qty, order.getId(),
                     line.getSetId(), line.getSetNo(), setIndex,
                     tokenRow == null ? null : tokenRow.getId(),
-                    tokenRow == null ? null : tokenRow.getShortCode());
+                    tokenRow == null ? null : tokenRow.getShortCode(),
+                    tokenRow != null && tokenRow.isOptionPiece()
+                            ? FinishedGoodsStock.PIECE_OPTION : FinishedGoodsStock.PIECE_PART,
+                    tokenRow != null && tokenRow.isOptionPiece() ? tokenRow.getOptionName() : "");
             if (stockId == null) {
                 // 同一件成品已在库：重复入库会把库存与标签对不上（#7845 已按 token 跳过重复行，
                 // 走到这里说明是并发重复提交）⇒ 显式冲突、整笔回滚，不静默漏一件
@@ -397,49 +407,10 @@ public class InboundOrderService {
     }
 
     /**
-     * **成品打包入库**（V196）：由 {@code FinishedGoodsService#receiveOnPack} 在**打包动作**的事务里调用。
-     *
-     * <p>单据形态与布料单一致（同表、同号段、同状态机），区别只在过账语义：
-     * {@code biz_category=finished} ⇒ 过账时**分配仓位**并写 {@code finished_goods_stock}，
-     * 不碰 SKU 米数库存、不建批次、不算移动加权成本。</p>
-     *
-     * <p>🔴 数量恒为 1（一件成品 = 一个订单行）：订单行的 {@code quantity} 是**计价数量**
-     * （per_meter 是米数、per_area 是 ㎡），拿它当件数会把「8.4 ㎡」记成 8 件。
-     * 一个订单行对应一件要打包/发走的成品 —— 这也是仓位的载体（见 {@link FinishedGoodsStock}）。</p>
-     *
-     * @return 已过账的入库单（明细行带分配好的 {@code binCode}）
-     */
-    @Transactional(rollbackFor = Exception.class)
-    public InboundOrderResponse receiveFinishedGoods(Long tenantId, Order order, List<OrderItem> items,
-                                                     Long warehouseId, String warehouseText, String operator) {
-        if (items == null || items.isEmpty()) {
-            throw BusinessException.validationError("订单没有成品行，无法生成成品入库单");
-        }
-        // 变量名刻意不叫 `item`：`OrderRollAllocationAuthorityTest` 按「本文件里有没有
-        // `OrderItem <名>` 声明」判定写面归属，同名会让别处的 `item.setRollCount(...)`
-        // 被误判成在写 OrderItem 实体（成品入库路径只读订单行、不写整卷两列）。
-        List<InboundOrderItem> lines = new ArrayList<>();
-        for (OrderItem orderItem : items) {
-            lines.add(InboundOrderItem.builder()
-                    .tenantId(tenantId)
-                    .productId(orderItem.getProductId())
-                    .productName(orderItem.getProductName())
-                    .orderId(order.getId())
-                    .orderNo(order.getOrderNo())
-                    .orderItemId(orderItem.getId())
-                    .quantity(BigDecimal.ONE)
-                    .unit(FinishedGoodsStock.UNIT_SET)
-                    .remark("打包")
-                    .build());
-        }
-        return receiveFinishedGoodsLines(tenantId, order, lines, warehouseId, warehouseText, operator);
-    }
-
-    /**
      * **成品入库（按调用方给的逐行原型建单 + 过账）**（V197 / issue #7762）。
      *
-     * <p>与 {@link #receiveFinishedGoods(Long, Order, List, Long, String, String)} 的差别只在
-     * 「行从哪来」：本重载由 {@code FinishedGoodsService} 按**套 × 部位**逐 token 组装
+     * <p>本方法是成品入库的**唯一入口**（issue #10348 起不再有整单打包入库）：
+     * 行由 {@code FinishedGoodsService} 按**套 × 部位**逐 token 组装
      * （一行 = 一张水洗唛 = 一个仓位），并已在原型上填好 {@code set_id / set_no / short_code}。
      * 单据本身仍是同一张表、同一号段、同一状态机（建单即过账）。</p>
      */

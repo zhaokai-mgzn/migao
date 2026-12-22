@@ -30,7 +30,8 @@ vi.mock('@/store/auth', () => ({
 }))
 
 const shipApi = vi.hoisted(() => ({ shipOrder: vi.fn() }))
-vi.mock('@/lib/api', () => ({ productionApi: shipApi }))
+const employeeApiMock = vi.hoisted(() => ({ getEmployees: vi.fn() }))
+vi.mock('@/lib/api', () => ({ productionApi: shipApi, employeeApi: employeeApiMock }))
 
 import InlineShipForm from '@/components/orders/InlineShipForm'
 import type { OrderBrief } from '@/types'
@@ -56,6 +57,9 @@ describe('InlineShipForm · 行内快捷发货录入区（issue #8013）', () =>
   beforeEach(() => {
     vi.clearAllMocks()
     shipApi.shipOrder.mockResolvedValue({ data: { data: { order_id: 'order-1', status: 'shipped' } } })
+    employeeApiMock.getEmployees.mockResolvedValue({
+      data: { data: { items: [{ name: '李四' }] } },
+    })
   })
 
   it('① 默认态：物流发货 + 发货人默认当前登录人；空运单号 ⇒ 行内报错且不提交', async () => {
@@ -74,6 +78,22 @@ describe('InlineShipForm · 行内快捷发货录入区（issue #8013）', () =>
     // 开始输入 ⇒ 旧错误立即退场（不把一个已修好的错误留在屏上）
     fireEvent.change(screen.getByLabelText('运单号'), { target: { value: 'SF1' } })
     expect(screen.queryByTestId('ship-inline-error')).toBeNull()
+  })
+
+  it('发货人提供员工档案候选（仍可手填实际经手人）', async () => {
+    renderForm()
+
+    await waitFor(() => expect(employeeApiMock.getEmployees).toHaveBeenCalled())
+    expect(screen.getByTestId('ship-inline-shipper').getAttribute('list')).toBe(
+      'ship-inline-shipper-options-order-1',
+    )
+    await waitFor(() =>
+      expect(
+        Array.from(document.querySelectorAll('#ship-inline-shipper-options-order-1 option')).map(
+          (o) => o.getAttribute('value'),
+        ),
+      ).toContain('李四'),
+    )
   })
 
   it('② 提交成功 ⇒ 只调一次、payload 四键齐、通知页面；成功后**换新**幂等键', async () => {

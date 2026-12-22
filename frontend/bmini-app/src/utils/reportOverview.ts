@@ -11,10 +11,12 @@
  *
  * 2026-10-28（#7965）曾让服务端把 `set_overview` 按工人绑定工序收窄；2026-12-17 用户改判
  * 「报工页面需要把所有工序都展示出来」⇒ 展示层回到全量，但**能不能报**仍由服务端
- * 的 `operation` / `alternatives` 决定（写路径不变）。本模块只做「形状归一 + 我的工序标记」，
+ * 的 `operation` / `alternatives` 决定（写路径不变）。本模块只做「形状归一 + 我的报工标记」，
  * 判据在 `tests/report-overview.test.ts`（纯函数，零 DOM）。
  */
+import { businessDateTimeText } from './businessTime'
 import { MISSING, qtyText, type ReportView } from './reportState'
+import { positionSpecRows, type PositionSpecRow } from './workerPositionInfo'
 
 /** 一行工序（展示用；字段名与后端 `set_overview` 的工序行同名） */
 export interface OverviewOperationRow {
@@ -34,6 +36,8 @@ export interface OverviewOperationRow {
   done: boolean
   /** 报工人（服务端 `workers`：normal 报工去重、首次报工时间序；空 ⇒ `''`，整行不渲染） */
   workersText: string
+  /** 报工时间（服务端 `reported_at`：最近一次 normal 报工；ISO ⇒ `YYYY-MM-DD HH:mm`；缺值 ⇒ `''`） */
+  reportedAtText: string
   /** 是不是工人档案上绑定的那道（由调用方传入服务端给的名字集合） */
   mine: boolean
 }
@@ -42,12 +46,21 @@ export interface OverviewOperationRow {
 export interface OverviewPositionGroup {
   key: string
   name: string
+  /** 该部位的「本部位生产信息」（issue #10194；旧 H5 报工屏迁移） */
+  specs: PositionSpecRow[]
   operations: OverviewOperationRow[]
 }
 
 /** 文本化：`null` / 空串 / 纯空白 ⇒ `''`（缺值不编造） */
 function text(value: unknown): string {
   return value == null ? '' : String(value).trim()
+}
+
+/** 报工时间：`2026-12-20T14:20:00+08:00` ⇒ `2026-12-20 14:20`（缺值 / 太短 ⇒ `''`）。
+ *  带时区（`Z` / `±HH:MM`）的时间戳先换算到业务时区 Asia/Shanghai（issue #10345 F-06）；
+ *  不带时区的老形态保持「只切不改」；统一走 businessTime（issue #10439）。 */
+function reportTimeText(value: unknown): string {
+  return businessDateTimeText(value)
 }
 
 /** 工序行（缺 `operation_id` 的脏行 → `null`，整行不出） */
@@ -69,6 +82,7 @@ function operationRow(raw: any, mineNames: Set<string>): OverviewOperationRow | 
     statusText: done ? '已报工' : '待报工',
     done,
     workersText: workers.join('、'),
+    reportedAtText: reportTimeText(raw?.reported_at),
     mine: logical !== '' && mineNames.has(logical),
   }
 }
@@ -78,7 +92,7 @@ function operationRow(raw: any, mineNames: Set<string>): OverviewOperationRow | 
  *
  * @param view      扫码解析的一屏（`set_overview` 缺失 / 旧码降级 ⇒ 返回空数组，整块不渲染）
  * @param mineNames 工人档案上绑定的工序名（`worker_operations` / 兼容期 `worker_operation`）；
- *                  空集合 = 不标注「我的工序」（不拿当前 `operation` 冒充“我的”）
+ *                  空集合 = 不标注「我的报工」（不拿当前 `operation` 冒充“我的”）
  */
 export function overviewGroups(
   view: ReportView | null | undefined,
@@ -101,6 +115,7 @@ export function overviewGroups(
     groups.push({
       key: text(position?.order_item_id) || `position-${index}`,
       name,
+      specs: positionSpecRows(position),
       operations,
     })
   })

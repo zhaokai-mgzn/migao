@@ -51,9 +51,19 @@ jobs:
     concurrency:
       group: deploy-prod
       cancel-in-progress: false
-    # 与 deploy.sh 的预算对齐：锁等待 1800s + 冷构上界 2400s + 余量 300s = 4500s（75min）
+    # 与 deploy.sh 的预算对齐：锁等待 1800s + 冷构上界 2400s + 远端/轮询余量 600s = 4800s（80min）；远端 RunCommand 上界 4500s
     timeout-minutes: 90
     steps:
+      # ── 机器闸门：非部署机不允许发布生产（2026-12-22 用户裁定）──────────────────
+      # GitHub 托管 runner 不是部署机 ⇒ 真发布一律拒绝（dry-run 只做前置校验，保留）。
+      # 生产发布唯一入口：ssh migao-deploy 后在部署机上跑 bash scripts/prod-release.sh --apply。
+      - name: 机器闸门（非部署机不允许发布生产）
+        if: ${{ !inputs.dry_run }}
+        run: |
+          echo "::error::非部署机 ⇒ 拒绝发布生产：本 workflow 运行在 GitHub runner，不是部署机。"
+          echo "::error::生产发布只能在部署机：ssh migao-deploy → bash scripts/prod-release.sh --apply"
+          exit 1
+
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0

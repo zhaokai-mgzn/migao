@@ -1,4 +1,4 @@
-// case_ids: PG-046, PG-018, PG-091
+// case_ids: PG-046, PG-018, PG-091, BM-080
 package com.migao.admin.service;
 
 import com.migao.admin.config.TenantContext;
@@ -105,14 +105,18 @@ class PositionDetailFieldsTest {
 
     /** 工序读面（{@code getOperations}）多出来的键：本就不是「部位规格」。 */
     private static final List<String> OPERATIONS_SURFACE_ONLY_KEYS = List.of(
-            "set_no", "operations", "part_token", "part_short_code", "scan_url");
+            "set_no", "operations", "part_token", "part_short_code", "scan_url", "option_codes");
 
-    /** 前端共享标签表的路径（仓根相对）—— 从真源**现取**，不在本文件另抄键名。 */
+    /** 旧 H5 / 机台屏共享标签表（仓根相对）—— 从真源**现取**，不在本文件另抄键名。 */
     private static final Path FRONTEND_SPEC_MODULE =
             Path.of("..", "..", "frontend", "bmini-app", "report-h5", "src", "position-spec.mjs");
 
+    /** Taro 报工页的「本部位生产信息」标签表（issue #10194，从旧 H5 迁移）。 */
+    private static final Path TARO_SPEC_MODULE =
+            Path.of("..", "..", "frontend", "bmini-app", "src", "utils", "workerPositionInfo.ts");
+
     private static final Pattern FRONTEND_SPEC_ARRAY =
-            Pattern.compile("POSITION_SPEC_KEYS\\s*=\\s*\\[(.*?)\\n\\]", Pattern.DOTALL);
+            Pattern.compile("POSITION_SPEC_KEYS(?:\\s*:\\s*[^=\\n]+)?\\s*=\\s*\\[(.*?)\\n\\]", Pattern.DOTALL);
     private static final Pattern FRONTEND_KEY = Pattern.compile("\\{\\s*key:\\s*'([a-z0-9_]+)'");
 
     @Mock
@@ -387,22 +391,26 @@ class PositionDetailFieldsTest {
     // ============================================================ ④ 前端标签表
 
     @Test
-    @DisplayName("④ 前端共享标签表（position-spec.mjs）⊇ 全键集 —— 后端加键而前端没跟上 ⇒ 红")
+    @DisplayName("④ 前端共享标签表（H5 + Taro）⊇ 全键集 —— 后端加键而任一报工屏没跟上 ⇒ 红")
     void frontendLabelTableCoversTheWholeKeySet() throws IOException {
-        Path module = FRONTEND_SPEC_MODULE.toAbsolutePath().normalize();
-        assertThat(Files.exists(module))
-                .as("前端共享标签表必须存在（母单 #6901 的「标签只许一份」承载面）：%s", module)
-                .isTrue();
-        Set<String> frontendKeys = readFrontendSpecKeys(Files.readString(module));
+        // H5 与 Taro 是两块展示面（旧 H5 / 现 Taro 报工页）；两张表都必须覆盖后端真源，
+        // 否则「后端加了一个规格键，某一屏静默缺失」会再次发生。
+        for (Path module : List.of(FRONTEND_SPEC_MODULE, TARO_SPEC_MODULE)) {
+            Path path = module.toAbsolutePath().normalize();
+            assertThat(Files.exists(path))
+                    .as("前端共享标签表必须存在（母单 #6901 / #10194 的承载面）：%s", path)
+                    .isTrue();
+            Set<String> frontendKeys = readFrontendSpecKeys(Files.readString(path));
 
-        assertThat(frontendKeys)
-                .as("后端 DETAIL_KEYS 里的每个键都必须在前端标签表里登记（否则该键在工人屏上永远不显示）")
-                .containsAll(PositionDetailFields.DETAIL_KEYS);
-        // 反向：前端表里不得登记后端根本不发的键（登记了也会静默空转 —— 那是第二份会漂的口径）
-        assertThat(PositionDetailFields.DETAIL_KEYS).containsAll(frontendKeys);
-        // 台账不许空转：真取到键才算数（空集会让上面两条恒绿）
-        assertThat(frontendKeys.size()).isGreaterThanOrEqualTo(PositionDetailFields.DETAIL_KEYS.size());
-        assertThat(frontendKeys).isNotEmpty();
+            assertThat(frontendKeys)
+                    .as("%s 的标签表必须登记后端 DETAIL_KEYS 的每个键（否则该键在该屏永远不显示）", path)
+                    .containsAll(PositionDetailFields.DETAIL_KEYS);
+            // 反向：前端表里不得登记后端根本不发的键（登记了也会静默空转 —— 那是第二份会漂的口径）
+            assertThat(PositionDetailFields.DETAIL_KEYS).containsAll(frontendKeys);
+            // 台账不许空转：真取到键才算数（空集会让上面两条恒绿）
+            assertThat(frontendKeys.size()).isGreaterThanOrEqualTo(PositionDetailFields.DETAIL_KEYS.size());
+            assertThat(frontendKeys).isNotEmpty();
+        }
     }
 
     // ============================================================ 夹具

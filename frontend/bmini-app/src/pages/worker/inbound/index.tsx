@@ -34,11 +34,12 @@
  * 能力缺口**动手前**说清楚：打印区在任何操作之前就先渲染 `probePrintCapability()` 的结论
  * （iOS / 非 HTTPS / 无蓝牙 / 非 h5 各有各的文案），而不是等点了打印才失败。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Taro from '@tarojs/taro'
 import { Image, Input, ScrollView, Text, View } from '@tarojs/components'
 import { confirmActionResult } from '../../../utils/adminConfirm'
 import { hasWorkerSession } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 import { decodeBarcodeFromPhoto, type PendingPhoto } from '../../../utils/inbound/barcodeDecode'
 import type { InboundLabelView } from '../../../utils/inbound/labelLayout'
 import { renderInboundLabel } from '../../../utils/inbound/labelCanvas'
@@ -99,10 +100,14 @@ import {
   recognizeInbound,
   recordInboundLabelPrint,
   searchInboundSkus,
+  listInboundSuppliers,
   uploadInboundPhotoSmart,
   newInboundRequestId,
+  type WorkerInboundSupplierOption,
 } from '../../../services/workerInboundService'
 import '../../../styles/admin-surfaces.scss'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
 import { WorkerScanBar } from '../../../components/WorkerScanBar'
@@ -128,6 +133,8 @@ interface SuggestView {
 }
 
 export default function WorkerInboundPage() {
+  const fontScale = useFontScale()
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [step, setStep] = useState<Step>('photo')
   const [photos, setPhotos] = useState<PendingPhoto[]>([])
@@ -155,9 +162,17 @@ export default function WorkerInboundPage() {
   const [rollLengthM, setRollLengthM] = useState('')
   const [dyeLot, setDyeLot] = useState('')
   const [supplier, setSupplier] = useState('')
+  const [supplierId, setSupplierId] = useState('')
+  const [supplierOptions, setSupplierOptions] = useState<WorkerInboundSupplierOption[]>([])
+  const [supplierLoading, setSupplierLoading] = useState(workerReady)
+  const [supplierLoadFailed, setSupplierLoadFailed] = useState(false)
+  const [supplierOpen, setSupplierOpen] = useState(false)
   const [supplierDocNo, setSupplierDocNo] = useState('')
   const [remark, setRemark] = useState('')
   const [confirmed, setConfirmed] = useState(false)
+  /** 同一次表单的建单/过账重试必须复用幂等键；内容改动才换新键，成功进入标签步后清掉。 */
+  const draftRequestIdRef = useRef('')
+  const draftRequestKeyRef = useRef('')
 
   const [label, setLabel] = useState<InboundLabelView | null>(null)
   const [previewUrl, setPreviewUrl] = useState('')
@@ -302,6 +317,36 @@ export default function WorkerInboundPage() {
   const suggestText = suggest.q === suggestQuery ? suggest.hint : ''
   const suggestTooShort = suggestQuery !== '' && !canSuggest(suggestQuery)
 
+  /** 供应商档案下拉（issue #10388）：先拉在用采购供应商，选中后提交档案 id + 名称快照。 */
+  const loadSuppliers = useCallback(async () => {
+    setSupplierLoading(true)
+    setSupplierLoadFailed(false)
+    const res = await listInboundSuppliers()
+    if (res.success) {
+      setSupplierOptions(res.data ?? [])
+    } else {
+      setSupplierLoadFailed(true)
+    }
+    setSupplierLoading(false)
+  }, [])
+
+  useEffect(() => {
+    if (workerReady) void loadSuppliers()
+  }, [workerReady, loadSuppliers])
+
+  const pickSupplier = useCallback((id: string, name: string) => {
+    setSupplierId(id)
+    setSupplier(name)
+    setSupplierOpen(false)
+  }, [])
+
+  // 手持机 H5 真机验收（issue #10405）：字段靠近首屏底部，展开列表在视口外 —— 箭头变了却看不到选项。
+  // 与工人报工页返工表单同款：打开后把列表滚入视口。
+  useEffect(() => {
+    if (!supplierOpen || typeof Taro.pageScrollTo !== 'function') return
+    void Taro.pageScrollTo({ selector: '#inbound-supplier-options', duration: 200 })
+  }, [supplierOpen])
+
   /**
    * 建单准入的**实时**结论（勾「我确认」/ 填卷长 / 选货号 三件事）。
    * 渲染在「提交过账」**正上方** ⇒ 缺什么当场看得见（issue #7822），不靠点完之后去页面顶部找横幅
@@ -343,24 +388,30 @@ export default function WorkerInboundPage() {
       setSubmitError('这张单没有提交：确认框没能弹出来。请再点一次「提交过账」。')
       return
     }
+    // 同一次表单的建单/过账重试复用幂等键；表单内容变化才换新键（否则响应丢失后
+    // 重试会新建草稿、再过账一次 ⇒ 重复入库）。
+    const draftPayload = {
+      productId: String(chosenSku?.productId || ''),
+      // 🔴 雪花号 id **原样字符串**回传：Number() 会丢精度（> 2^53），服务端查不到该 SKU（issue #6340）
+      skuId: String(chosenSku?.skuId),
+      quantity,
+      // 空字符串 ⇒ null（与 dyeLot / supplier 同款写法）
+      rollLengthM: rollLengthM || null,
+      dyeLot: dyeLot || null,
+      supplier: supplier || null,
+      supplierId: supplierId || null,
+      supplierDocNo: supplierDocNo || null,
+      remark: remark || null,
+    }
+    const draftKey = JSON.stringify([draftPayload, confirmed])
+    if (!draftRequestIdRef.current || draftRequestKeyRef.current !== draftKey) {
+      draftRequestIdRef.current = newInboundRequestId()
+      draftRequestKeyRef.current = draftKey
+    }
+    const draftRequestId = draftRequestIdRef.current
     setSubmitting(true)
-    const draftRequestId = newInboundRequestId()
     try {
-      const draft = await createInboundDraft(
-        {
-          productId: String(chosenSku?.productId || ''),
-          // 🔴 雪花号 id **原样字符串**回传：Number() 会丢精度（> 2^53），服务端查不到该 SKU（issue #6340）
-          skuId: String(chosenSku?.skuId),
-          quantity,
-          // 空字符串 ⇒ null（与 dyeLot / supplier 同款写法）
-          rollLengthM: rollLengthM || null,
-          dyeLot: dyeLot || null,
-          supplier: supplier || null,
-          supplierDocNo: supplierDocNo || null,
-          remark: remark || null,
-        },
-        draftRequestId,
-      )
+      const draft = await createInboundDraft(draftPayload, draftRequestId)
       if (!draft.success || !draft.data?.draftId) throw new Error(draft.message || '建单失败')
       const posted = await postInboundDraft(draft.data.draftId, `${draftRequestId}-post`)
       if (!posted.success || !posted.data) throw new Error(posted.message || '过账失败')
@@ -368,6 +419,9 @@ export default function WorkerInboundPage() {
       const detail = await getInboundLabel(shortCode)
       if (!detail.success || !detail.data) throw new Error(detail.message || '读标签详情失败')
       setLabel(detail.data)
+      // 成功进入标签步才清键；标签读取失败仍保留，重试不会重复过账。
+      draftRequestIdRef.current = ''
+      draftRequestKeyRef.current = ''
       setStep('label')
       // 出图（预览）：与送打印**同一份**绘制计划（不另写一份版面，也不各写一份画布工厂）
       const preview = renderLabelPreview(detail.data)
@@ -381,7 +435,7 @@ export default function WorkerInboundPage() {
     } finally {
       setSubmitting(false)
     }
-  }, [draftCheck, chosenSku, quantity, rollLengthM, prefill, dyeLot, supplier, supplierDocNo, remark])
+  }, [draftCheck, chosenSku, quantity, rollLengthM, prefill, dyeLot, supplier, supplierId, supplierDocNo, remark])
 
   const onPrint = useCallback(async () => {
     setError('')
@@ -425,7 +479,7 @@ export default function WorkerInboundPage() {
 
   if (!workerReady) {
     return (
-      <View className='admin-surface' data-testid='worker-inbound-page'>
+      <View className={`admin-surface ${fontScaleClass(fontScale)}`} data-testid='worker-inbound-page'>
         <View className='admin-surface__header'>
           <WorkerBackLink />
           <Text className='admin-surface__title'>拍照入库</Text>
@@ -444,8 +498,43 @@ export default function WorkerInboundPage() {
     )
   }
 
+
+  /** 打过标签后接着拍下一张（issue #10315）：清掉上一张表的全部输入，不退出页面。 */
+  const startNextInbound = () => {
+    if (busy || submitting) return
+    setStep('photo')
+    setPhotos([])
+    setNotices([])
+    setError('')
+    setProgress('')
+    setSubmitError('')
+    setSubmitting(false)
+    setPrefill(null)
+    setMatches([])
+    setChosenSku(null)
+    setSkuSearchOpen(false)
+    setSearchQuery('')
+    setSuggest({ q: '', rows: [], hint: '' })
+    setQuantity('1')
+    setRollLengthM('')
+    setDyeLot('')
+    setSupplier('')
+    setSupplierId('')
+    setSupplierOpen(false)
+    setSupplierDocNo('')
+    setRemark('')
+    setConfirmed(false)
+    setLabel(null)
+    setPreviewUrl('')
+    setPreviewWidthPx(0)
+    setPreviewHeightPx(0)
+    setPrintState('')
+    draftRequestIdRef.current = ''
+    draftRequestKeyRef.current = ''
+  }
+
   return (
-    <ScrollView scrollY className='admin-surface' data-testid='worker-inbound-page'>
+    <ScrollView scrollY className={`admin-surface ${fontScaleClass(fontScale)}`} data-testid='worker-inbound-page'>
       <View className='admin-surface__header'>
         <WorkerBackLink />
         <Text className='admin-surface__title'>拍照入库</Text>
@@ -603,13 +692,55 @@ export default function WorkerInboundPage() {
               value={dyeLot}
               onInput={(e: any) => setDyeLot(e?.detail?.value ?? '')}
             />
-            <Input
-              className='admin-input'
+            <View className='admin-card__label'>供应商（可空）</View>
+            <View
+              className='admin-input admin-supplier-select'
               data-testid='inbound-supplier'
-              placeholder='供应商（可空）'
-              value={supplier}
-              onInput={(e: any) => setSupplier(e?.detail?.value ?? '')}
-            />
+              onClick={() => setSupplierOpen((open) => !open)}
+            >
+              <Text className='admin-supplier-select__value'>{supplier || '选择供应商（可留空）'}</Text>
+              <Text className='admin-supplier-select__arrow'>{supplierOpen ? '▲' : '▼'}</Text>
+            </View>
+            {supplierOpen && (
+              <View id='inbound-supplier-options' className='admin-suggest admin-suggest--scroll' data-testid='inbound-supplier-options'>
+                <View
+                  className='admin-suggest__row'
+                  data-testid='inbound-supplier-option-none'
+                  onClick={() => pickSupplier('', '')}
+                >
+                  <Text>不填供应商</Text>
+                </View>
+                {supplierOptions.map((s) => (
+                  <View
+                    key={s.id}
+                    className='admin-suggest__row'
+                    data-testid={`inbound-supplier-option-${s.id}`}
+                    onClick={() => pickSupplier(s.id, s.name)}
+                  >
+                    <Text>{s.name}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+            {supplierLoading && (
+              <Text className='admin-card__note' data-testid='inbound-supplier-loading'>
+                供应商加载中…
+              </Text>
+            )}
+            {supplierLoadFailed && (
+              <Text
+                className='admin-card__note'
+                data-testid='inbound-supplier-error'
+                onClick={() => void loadSuppliers()}
+              >
+                供应商清单读取失败，点此重试（本次可先留空）
+              </Text>
+            )}
+            {!supplierLoading && !supplierLoadFailed && supplierOptions.length === 0 && (
+              <Text className='admin-card__note' data-testid='inbound-supplier-empty'>
+                还没有供应商档案，请商家在后台新增（本次可先留空）
+              </Text>
+            )}
             <Input
               className='admin-input'
               data-testid='inbound-docno'
@@ -625,7 +756,7 @@ export default function WorkerInboundPage() {
               onInput={(e: any) => setRemark(e?.detail?.value ?? '')}
             />
             <View
-              className='admin-card__note'
+              className='admin-card__note worker-inbound__confirm'
               data-testid='inbound-confirm-toggle'
               onClick={() => setConfirmed(!confirmed)}
             >
@@ -646,6 +777,9 @@ export default function WorkerInboundPage() {
               }}
             >
               <Text>{submitting ? '提交中…' : '提交过账'}</Text>
+            </View>
+            <View className='admin-action' data-testid='inbound-retake' onClick={startNextInbound}>
+              <Text>重新拍照</Text>
             </View>
           </View>
         )}
@@ -677,6 +811,9 @@ export default function WorkerInboundPage() {
                 {printState}
               </Text>
             )}
+            <View className='admin-action' data-testid='inbound-next' onClick={startNextInbound}>
+              <Text>继续拍下一张</Text>
+            </View>
           </View>
         )}
       </View>

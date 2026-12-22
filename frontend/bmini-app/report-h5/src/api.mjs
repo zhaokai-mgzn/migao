@@ -228,11 +228,20 @@ export function createApi(opts = {}) {
    * 其余失败 ⇒ 带服务端 `error.message` 的普通 Error（页面直接显示给工人）。
    */
   async function request(path, { method = 'GET', body, extraHeaders, credentials = false } = {}) {
-    const res = await fetchImpl(`${baseUrl}${path}`, {
-      method,
-      headers: headers(extraHeaders),
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
+    let res
+    try {
+      res = await fetchImpl(`${baseUrl}${path}`, {
+        method,
+        headers: headers(extraHeaders),
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+    } catch (cause) {
+      // 断网 / DNS / 连接被拒：fetch 抛的是 TypeError('Failed to fetch') 这类英文技术串，
+      // 工人看不懂。统一转人话；技术原因留在 cause 供排障。
+      const err = new Error('网络连不上，请检查网络后再试')
+      err.cause = cause
+      throw err
+    }
     let payload = null
     try {
       payload = await res.json()
@@ -391,16 +400,18 @@ export function createApi(opts = {}) {
     },
 
     /**
-     * 我的计件（issue #6767）：`GET /api/worker/piecework[?month=YYYY-MM]` —— **只读**。
+     * 我的计件（issue #6767；issue #10162 起支持 `range=today|this_month|last_month` 明细）：
+     * `GET /api/worker/piecework[?range=…|?month=YYYY-MM]` —— **只读**。
      *
      * 🔴 **零入参能指定看谁**：请求里**没有** `worker_id` / `worker_name`（身份只由
      * `X-Worker-Session-Id` 解，服务端作用域）。金额、件数、逐笔、未定价块**全部**来自服务端
-     * （与商家端同一份聚合实现）—— 前端**不求和**、不推算月份（`prev_period` / `can_prev` 由服务端给）。
+     * （与商家端同一份聚合实现）—— 前端**不求和**、不推算期间边界（日期由服务端算）。
      *
-     * @param {{month?: string}} [p] `month` 省略 = 服务端按业务当前自然月（Asia/Shanghai）
+     * @param {{range?: string, month?: string}} [p] 缺省 = 服务端按业务当前自然月（Asia/Shanghai）
      */
-    async readPiecework({ month } = {}) {
+    async readPiecework({ range, month } = {}) {
       const qs = new URLSearchParams()
+      if (range) qs.set('range', range)
       if (month) qs.set('month', month)
       const suffix = qs.toString() ? `?${qs.toString()}` : ''
       return request(`/api/worker/piecework${suffix}`)
@@ -475,12 +486,17 @@ export function createApi(opts = {}) {
         // 打包工序的成品入库块（issue #7845）：服务端随回执下发（入库单 / 仓位 / 标签 / 质检结论）；
         // 缺键（非打包工序 / 未接线）⇒ null（页面按「没有入库卡」处理，不编造）。
         finishedInbound: (data.finished_inbound != null ? data.finished_inbound : null),
+        // issue #10365：入库失败的原因也要透出来（旧版只映射 finished_inbound ⇒ 工人只看到「已报工」）
+        finishedInboundError: (typeof data.finished_inbound_error === 'string' && data.finished_inbound_error)
+          ? data.finished_inbound_error : null,
         // 下一屏的批次判据（issue #7647）：服务端已经用**同一次重解析**算好（报「裁剪」后下一道通常是
         // 「打包」⇒ 不需要批次；报废不推进进度 ⇒ 下一道仍是「裁剪」⇒ 仍需要）。页面据此渲染下一屏，
         // **不沿用上一屏的旧值**（那会让打包屏多出输入框、或让裁剪屏填不了批次）。缺键 ⇒ false/null/[]。
         nextBatchRequired: data.next_batch_required === true,
         nextBatchNo: typeof data.next_batch_no === 'string' ? data.next_batch_no : null,
         nextBatchCandidates: Array.isArray(data.next_batch_candidates) ? data.next_batch_candidates : [],
+        // 本套工序明细（回执里的最新一份，issue #10337 F-05）：报工后列表行必须跟着刷新
+        setOverview: (data.set_overview != null ? data.set_overview : null),
       }
     },
 
@@ -649,6 +665,22 @@ export function createApi(opts = {}) {
       })
     },
 
+    /**
+     * 整单出库完成（issue #10135）：成品出库单预览里的「出库完成」按钮。
+     * 与 shipOrder 同一套会话头 + 幂等键；无 session ⇒ 不发请求（fail-closed）。
+     */
+    async completeOutboundOrder(orderId, clientRequestId) {
+      if (!(session == null ? void 0 : session.sessionId)) {
+        const err = new Error('尚未登录工人身份，请先用工号 + PIN 登录')
+        err.code = SESSION_EXPIRED
+        throw err
+      }
+      return request(`/api/worker/shipment/orders/${encodeURIComponent(orderId)}/outbound-complete`, {
+        method: 'POST',
+        extraHeaders: clientRequestId ? { [CLIENT_REQUEST_ID_HEADER]: clientRequestId } : {},
+      })
+    },
+
     /** 撤销打包：`packed → producing`（**必带理由** —— 已打包是涉责任状态，不留痕不给撤）。 */
     async unpackOrder(orderId, reason, clientRequestId) {
       return request(`/api/worker/shipment/orders/${encodeURIComponent(orderId)}/unpack`, {
@@ -661,6 +693,11 @@ export function createApi(opts = {}) {
     /** 发货读面：状态 + 发货单（照片引用 / 识别留痕 / 撤销留痕）+ **实发套/件/卷**。 */
     async readShipment(orderId) {
       return request(`/api/worker/shipment/orders/${encodeURIComponent(orderId)}`)
+    },
+
+    /** 出库页面单订单详情（issue #10270）：订单详情 / 成品帘明细 + 仓位 / 已完成套数。 */
+    async readOutboundView(orderId) {
+      return request(`/api/worker/shipment/orders/${encodeURIComponent(orderId)}/outbound-view`)
     },
   }
 }

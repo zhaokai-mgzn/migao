@@ -20,12 +20,17 @@
  * 3. 🔴 **缺值不编造**：服务端给 `null` 的字段原样留在类型里（`?: ... | null`），
  *    由页面统一显示成 `—` —— 本文件**不**补默认值（补 0 / 补「快递」都是编数据）。
  */
-import { get } from '../utils/request'
+import { get, post } from '../utils/request'
 import { API_BASE_URL } from '../utils/constants'
 import { workerSessionHeaders } from '../utils/workerSession'
+import { SHIPMENT_IDEMPOTENCY_HEADER, newShipmentRequestId } from './workerShipmentService'
 
 /** 端点字面量（与后端 `@RequestMapping("/api/worker/shipment")` + `@GetMapping("/orders")` 逐字同名）。 */
 export const SHIPMENT_ORDERS_ENDPOINT = '/api/worker/shipment/orders'
+
+/** 整单出库完成端点（issue #10135；成品出库单预览的「出库完成」按钮）。 */
+export const SHIPMENT_OUTBOUND_COMPLETE_ENDPOINT =
+  '/api/worker/shipment/orders/{orderId}/outbound-complete'
 
 /**
  * 一行 = 一张全完工待出库单（字段面与 `WorkerShipmentReadyService.rowView` 逐字同名）。
@@ -67,6 +72,10 @@ export interface ReadyShipmentFinishedCurtain {
   set_no?: string | null
   set_index?: number | null
   product_name?: string | null
+  /** 件类型（V260 / #10438）：part = 成品帘 / option = 余料带回、绑带等专属件 */
+  piece_kind?: string | null
+  /** 专属件语义名（余料带回 / 绑带；成品帘为 null） */
+  option_name?: string | null
   /** 入库标签号（服务端 inbound_orders.inbound_no） */
   inbound_no?: string | null
   /** 仓位号 */
@@ -121,7 +130,31 @@ function failure<T>(error: any, fallback: string): ShipmentOrdersResponse<T> {
 }
 
 /**
- * 读「全完工待出库单」列表（**只读**；没有写入口 —— 本页不发货，成品出库单打印只读本列表的行字段）。
+ * 整单出库完成（issue #10135）：成品在库行出库 + 订单 shipped + 加工单出库完成。
+ *
+ * 幂等键沿用发货面同一套（`X-Client-Request-Id`）；身份只由工人会话头解。
+ */
+export async function completeOutboundOrder(
+  orderId: string,
+  requestId?: string,
+): Promise<ShipmentOrdersResponse<Record<string, unknown>>> {
+  try {
+    const url = SHIPMENT_OUTBOUND_COMPLETE_ENDPOINT.replace('{orderId}', encodeURIComponent(orderId))
+    const res = await post<any>(url, undefined, {
+      baseURL: API_BASE_URL,
+      headers: {
+        [SHIPMENT_IDEMPOTENCY_HEADER]: requestId || newShipmentRequestId(),
+        ...workerSessionHeaders(),
+      },
+    })
+    return toResponse<Record<string, unknown>>(res, '出库失败，请重试')
+  } catch (error: any) {
+    return failure<Record<string, unknown>>(error, '出库失败，请重试')
+  }
+}
+
+/**
+ * 读「全完工待出库单」列表（**只读**；成品出库单打印只读本列表的行字段）。
  *
  * 服务端无工人 session ⇒ 401；调用页据此引导去工人登录页（而不是显示「没有单」）。
  */
@@ -141,5 +174,7 @@ export async function listReadyShipmentOrders(): Promise<
 
 export default {
   SHIPMENT_ORDERS_ENDPOINT,
+  SHIPMENT_OUTBOUND_COMPLETE_ENDPOINT,
   listReadyShipmentOrders,
+  completeOutboundOrder,
 }

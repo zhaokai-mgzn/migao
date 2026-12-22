@@ -83,6 +83,21 @@ public class OrderController {
      */
     private final OrderEntityWriteService orderEntityWriteService;
 
+    /**
+     * 订单作废（issue #10182）：管理员专用；取消订单并作废全部衍生数据（只标记不删除）。
+     *
+     * <p>字段注入而不是构造注入：OrderController 的构造器被多处既有单测显式 {@code new}
+     * （参数表变动会让它们一并红），而本能力只在新增端点用 —— 不扩构造签名。</p>
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.service.OrderVoidService orderVoidService;
+
+    /**
+     * 确认收款 + 收款方式（issue #10357）：字段注入理由同上（不扩构造签名）。
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.service.OrderPaymentService orderPaymentService;
+
     // ==================== 字面路径（无路径变量） ====================
 
     /**
@@ -174,15 +189,17 @@ public class OrderController {
     }
 
     /**
-     * **修改待付款订单内容**（issue #5842；用户 2026-10-01 裁定「买家未付款的订单要允许修改」）。
+     * **修改订单内容**（issue #5842 起；issue #10387 起放宽到「关联加工单仍是初始化态」也可改）。
      *
      * <pre>PUT /api/admin/orders/{id}/content</pre>
      *
-     * <p>改三面：收货信息（姓名/电话/地址）+ 商品明细（商品/数量/单价/宽高）+ 加工项；
-     * 金额**服务端重算**（请求体里根本没有小计/总额字段 —— 见 {@link OrderContentUpdateRequest}）。</p>
+     * <p>改三面：收货信息（姓名/电话/地址）+ 商品明细（商品/数量/单价/宽高）+ 加工项 +
+     * 订单级字段（物流 / 加急 / 外发 / 到货日 / 备注 / 安装小区）；金额**服务端重算**
+     * （请求体里根本没有小计/总额字段 —— 见 {@link OrderContentUpdateRequest}）。</p>
      *
-     * <p>🔴 <b>只有 {@code pending}（待付款）可改，其余状态 422 + 中文文案</b>
-     * （判定 = {@code OrderStatusTransitions.assertContentEditable}，状态机唯一实现点）。
+     * <p>🔴 <b>待付款可改；活跃加工单为 {@code generated}（初始化态）且订单未到已发货/已完成/已取消
+     * 时也可改</b>，其余 422 + 中文文案（判定 = {@code OrderStatusTransitions.assertContentEditable}，
+     * 状态机唯一实现点）。初始化态加工单会在改单同事务自动作废并回补批次库存。
      * 权限码复用既有写码 {@code order:update}（与 status / payment / cancel / remark 同码，
      * 不新造权限）；{@code order:create} 是**建单**粒度，改单属于"改"。</p>
      */
@@ -328,10 +345,31 @@ public class OrderController {
     @RequirePermission(value = "order:manage", legacy = {"order:update"})
     @AuditLog(action = "confirm_payment", resourceType = "order")
     @PutMapping("/{id:[0-9a-fA-F-]+}/payment")
-    public ApiResponse<Void> confirmPayment(@PathVariable String id) {
-        log.info("确认支付: orderId={}", id);
-        orderLifecycleService.confirmPayment(id);
+    public ApiResponse<Void> confirmPayment(
+            @PathVariable String id,
+            @RequestBody(required = false) OrderConfirmPaymentRequest request) {
+        log.info("确认支付: orderId={}, paymentMethod={}", id,
+                request != null ? request.getPaymentMethod() : null);
+        if (request == null || orderPaymentService == null) {
+            orderLifecycleService.confirmPayment(id);
+        } else {
+            orderPaymentService.confirmPayment(id, request.getPaymentMethod(), request.getPaymentMethodRemark());
+        }
         return ApiResponse.success();
+    }
+
+    /**
+     * 订单收款方式历史候选（issue #10357）：历史用过的（方式 + 银行 / 自定义备注）供下拉直接选择。
+     *
+     * <p>GET /api/admin/orders/payment-method-options</p>
+     */
+    @RequirePermission(value = "order:view", legacy = {"order:list"})
+    @GetMapping("/payment-method-options")
+    public ApiResponse<List<OrderPaymentMethodOption>> getPaymentMethodOptions() {
+        if (orderPaymentService == null) {
+            return ApiResponse.success(List.of());
+        }
+        return ApiResponse.success(orderPaymentService.listHistoryOptions(TenantContext.getTenantId()));
     }
 
     /**
@@ -349,6 +387,27 @@ public class OrderController {
         String closeReason = (body != null && body.containsKey("closeReason")) ? body.get("closeReason") : null;
         log.info("取消订单: orderId={}, closeReason={}", id, closeReason);
         orderLifecycleService.cancelOrder(id, closeReason, orderSharedParts);
+        return ApiResponse.success();
+    }
+
+    /**
+     * 订单作废（issue #10182，**仅企业管理员**）。
+     *
+     * <p>POST /api/admin/orders/{id}/void　Body: {"reason": "..."}</p>
+     *
+     * <p>作废 = 取消订单 + 作废加工单 / 报工 / 质检 / 返工 / 计件结算等衍生数据（只打作废标记，不删除）。
+     * 真正的管理员校验在 {@code OrderVoidService}（{@code AdminGate.hasAllAdminPermissionCodes}）；
+     * 这里再挂 {@code order:manage} 是常规端点授权（管理员走通配）。</p>
+     */
+    @RequirePermission(value = "order:manage", legacy = {"order:update"})
+    @TenantOwnedResource("order")
+    @AuditLog(action = "void", resourceType = "order")
+    @PostMapping("/{id:[0-9a-fA-F-]+}/void")
+    public ApiResponse<Void> voidOrder(@PathVariable String id,
+                                       @RequestBody(required = false) Map<String, String> body) {
+        String reason = body != null && body.get("reason") != null ? body.get("reason") : null;
+        log.info("订单作废: orderId={}, reason={}", id, reason);
+        orderVoidService.voidOrder(id, reason, TenantContext.getTenantId(), currentUserId());
         return ApiResponse.success();
     }
 

@@ -197,15 +197,21 @@ export default function DashboardLayout({
   }
 
   /**
-   * **整屏应用型**页面（issue #9793）：在线接待是「左列表 + 右对话 + 固定输入框」的工作台，
-   * 它的高度必须**夹在视口内**（消息区内部滚动），不能像列表页那样让窗口跟着内容长高。
+   * **整屏应用型**页面（issue #9793 / #10218）：
+   * - 在线接待（左列表 + 右对话 + 固定输入框）必须夹在视口内；
+   * - 列表页（issue #10218 起）：页面框架一屏、列表数据区内部滚动，屏幕越大数据区越高、可见行越多；
+   *   当前已接入售后、销售订单、商品管理（issue #10225）、客户管理、员工管理（issue #10227）、作业单、发货单（issue #10229）、审批中心、返工单（issue #10233）、质检记录、分类管理（issue #10235）、采购单、盘点单（issue #10237）、入库单（issue #10241）、出库单（issue #10243）。
    *
    * 为什么不能只改页面自己：布局外壳是 `min-h-screen`（**最小值**，不是定高）⇒ 内容比一屏高时
    * 外壳跟着长，页面根再怎么 `flex-1 min-h-0` 也解不出高度（实测 30 条消息时 `html` 高 2962px，
    * 输入框被顶到视口外 —— 正是用户报的「会话框没有固定高度」）。
-   * 因此只对这一条路由把外壳改成 `h-dvh + overflow-hidden`：其它页的窗口滚动行为一字不动。
+   * 因此只对下面这些路由把外壳改成 `h-dvh + overflow-hidden`：其它页的窗口滚动行为一字不动。
+   * 列表页用精确匹配：避免连带把 `/after-sales/[id]`、`/orders/new`、`/products/[id]`
+   * 等详情 / 表单页也变成整屏布局。新增一页时逐页加入并补该页几何判据。
    */
-  const isFullHeightPage = pathname.startsWith('/agent-workspace/human-sessions')
+  const isFullHeightPage =
+    pathname.startsWith('/agent-workspace/human-sessions') ||
+    ['/after-sales', '/orders', '/products', '/customers', '/employees', '/production', '/shipments', '/approvals', '/rework-orders', '/quality-inspections', '/categories', '/purchase-orders', '/stocktakes', '/inbound-orders', '/outbound-orders', '/stock-ledger', '/notifications', '/knowledge', '/price-books', '/finance', '/suppliers', '/production/remnants', '/roles', '/production/saving-board'].includes(pathname)
 
   return (
     <div className="min-h-screen bg-neutral-50">
@@ -222,19 +228,19 @@ export default function DashboardLayout({
       {mobileOpen && (
         <div
           data-testid="sidebar-mask"
-          className="fixed inset-0 z-[45] bg-black/45 lg:hidden"
+          className="fixed inset-0 z-[45] bg-black/45 xl:hidden"
           onClick={() => setMobileOpen(false)}
         />
       )}
 
-      {/* 主内容区 —— ⚠️ 边距只在 lg+ 生效：小屏侧边栏是浮层，不占内容宽度（issue #5271） */}
+      {/* 主内容区 —— ⚠️ 边距只在 xl+ 生效：1024~1279 侧边栏是抽屉，不占内容宽度（issue #5271 / #10364） */}
       <div
         className={cn(
           'transition-all duration-300 flex flex-col',
-          // issue #9793：整屏工作台（在线接待）用 `h-dvh` 定高 + 隐藏窗口滚动；
+          // issue #9793 / #10218：整屏工作台 / 列表页用 `h-dvh` 定高 + 隐藏窗口滚动；
           // 其它页保持 `min-h-screen`（窗口随内容滚动，行为不变）。
           isFullHeightPage ? 'h-dvh overflow-hidden' : 'min-h-screen',
-          collapsed ? 'lg:ml-16' : 'lg:ml-60'
+          collapsed ? 'xl:ml-16' : 'xl:ml-60'
         )}
       >
         {/* 顶部 Header */}
@@ -263,7 +269,10 @@ export default function DashboardLayout({
             判据钉的是「**所有断点下**右侧安全区 ≥ FAB 宽度 + 16px」（见同页测试），别随手改小。 */}
         <main
           className={cn(
-            'flex-1 flex flex-col px-4 sm:px-6 pr-20 sm:pr-20 pt-4 sm:pt-6 pb-4 sm:pb-6',
+            // issue #10170：外壳内边距按「14 寸笔记本 + 浏览器 chrome ≈ 1440×700 可视区」收紧
+            // （垂直 24→12、左侧 24→16；右侧 80px 是 FAB 安全区，不动）
+            // ⇒ 第一步给所有页面多释出约 24px 高度，表单页再把默认态收进一屏。
+            'flex-1 flex flex-col px-3 sm:px-4 pr-20 sm:pr-20 pt-3 pb-3',
             isFullHeightPage && 'min-h-0',
           )}
         >

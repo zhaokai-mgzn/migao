@@ -219,6 +219,15 @@
         "imperative": []
       }
     ],
+    "DELETE /api/admin/production/special-options/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
     "DELETE /api/admin/products/{}": [
       {
         "controller": "com/migao/admin/controller/ProductController.java",
@@ -231,6 +240,15 @@
     "DELETE /api/admin/roles/{}": [
       {
         "controller": "com/migao/admin/controller/AdminRoleController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "DELETE /api/admin/settings/doc-headers/{}": [
+      {
+        "controller": "com/migao/admin/controller/DocHeaderController.java",
         "class": null,
         "method": "system:manage",
         "effective": "system:manage",
@@ -750,6 +768,15 @@
         "imperative": []
       }
     ],
+    "GET /api/admin/doc-headers": [
+      {
+        "controller": "com/migao/admin/controller/DocHeaderController.java",
+        "class": null,
+        "method": "order:view",
+        "effective": "order:view",
+        "imperative": []
+      }
+    ],
     "GET /api/admin/finance/orders/{}/margin": [
       {
         "controller": "com/migao/admin/controller/FinanceController.java",
@@ -1048,6 +1075,15 @@
       }
     ],
     "GET /api/admin/orders/follow-status/stats": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:view",
+        "effective": "order:view",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/orders/payment-method-options": [
       {
         "controller": "com/migao/admin/controller/OrderController.java",
         "class": null,
@@ -1479,6 +1515,15 @@
         "imperative": []
       }
     ],
+    "GET /api/admin/production/special-options": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "production:view",
+        "effective": "production:view",
+        "imperative": []
+      }
+    ],
     "GET /api/admin/production/stuck-points": [
       {
         "controller": "com/migao/admin/controller/ProductionController.java",
@@ -1716,6 +1761,15 @@
     "GET /api/admin/settings/audit-logs": [
       {
         "controller": "com/migao/admin/controller/SettingsController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "GET /api/admin/settings/doc-headers": [
+      {
+        "controller": "com/migao/admin/controller/DocHeaderController.java",
         "class": null,
         "method": "system:manage",
         "effective": "system:manage",
@@ -2064,6 +2118,15 @@
         "imperative": []
       }
     ],
+    "GET /api/worker/inbound/suppliers": [
+      {
+        "controller": "com/migao/admin/controller/WorkerInboundController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
     "GET /api/worker/me": [
       {
         "controller": "com/migao/admin/controller/WorkerProfileController.java",
@@ -2085,6 +2148,15 @@
     "GET /api/worker/production/current-worker": [
       {
         "controller": "com/migao/admin/controller/WorkerProductionController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /api/worker/production/cut-batch": [
+      {
+        "controller": "com/migao/admin/controller/WorkerCutBatchController.java",
         "class": null,
         "method": null,
         "effective": null,
@@ -2154,6 +2226,15 @@
         "imperative": []
       }
     ],
+    "GET /api/worker/shipment/orders/{}/outbound-view": [
+      {
+        "controller": "com/migao/admin/controller/WorkerShipmentController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
     "GET /api/worker/stock/wash-label": [
       {
         "controller": "com/migao/admin/controller/WorkerFinishedStockController.java",
@@ -2173,6 +2254,15 @@
       }
     ],
     "GET /o/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProcessingOrderShortLinkController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /s/b/{}": [
       {
         "controller": "com/migao/admin/controller/ProcessingOrderShortLinkController.java",
         "class": null,
@@ -2966,6 +3056,15 @@
         "imperative": []
       }
     ],
+    "POST /api/admin/orders/stock-preview": [
+      {
+        "controller": "com/migao/admin/controller/OrderStockPreviewController.java",
+        "class": null,
+        "method": "order:list",
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
     "POST /api/admin/orders/{}/print-logs": [
       {
         "controller": "com/migao/admin/controller/PrintLogController.java",
@@ -2976,6 +3075,15 @@
       }
     ],
     "POST /api/admin/orders/{}/remark": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:manage",
+        "effective": "order:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/orders/{}/void": [
       {
         "controller": "com/migao/admin/controller/OrderController.java",
         "class": null,
@@ -3035,6 +3143,15 @@
         "class": "system:manage",
         "method": null,
         "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/print/local-pages": [
+      {
+        "controller": "com/migao/admin/controller/LocalPrintController.java",
+        "class": "order:detail",
+        "method": null,
+        "effective": "order:detail",
         "imperative": []
       }
     ],
@@ -3245,6 +3362,15 @@
         "imperative": []
       }
     ],
+    "POST /api/admin/production/special-options": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
     "POST /api/admin/products": [
       {
         "controller": "com/migao/admin/controller/ProductController.java",
@@ -3374,6 +3500,15 @@
     "POST /api/admin/roles": [
       {
         "controller": "com/migao/admin/controller/AdminRoleController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/settings/doc-headers": [
+      {
+        "controller": "com/migao/admin/controller/DocHeaderController.java",
         "class": null,
         "method": "system:manage",
         "effective": "system:manage",
@@ -3785,6 +3920,15 @@
         "imperative": []
       }
     ],
+    "POST /api/worker/production/cut-batch/report": [
+      {
+        "controller": "com/migao/admin/controller/WorkerCutBatchController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
     "POST /api/worker/production/orders/{}/operations/{}/report": [
       {
         "controller": "com/migao/admin/controller/WorkerProductionController.java",
@@ -3842,6 +3986,15 @@
     "POST /api/worker/session/switch": [
       {
         "controller": "com/migao/admin/controller/WorkerAuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/shipment/orders/{}/outbound-complete": [
+      {
+        "controller": "com/migao/admin/controller/WorkerShipmentController.java",
         "class": null,
         "method": null,
         "effective": null,
@@ -4235,6 +4388,15 @@
         "imperative": []
       }
     ],
+    "PUT /api/admin/production/special-options/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
     "PUT /api/admin/products/{}": [
       {
         "controller": "com/migao/admin/controller/ProductController.java",
@@ -4274,6 +4436,15 @@
     "PUT /api/admin/settings": [
       {
         "controller": "com/migao/admin/controller/SettingsController.java",
+        "class": null,
+        "method": "system:manage",
+        "effective": "system:manage",
+        "imperative": []
+      }
+    ],
+    "PUT /api/admin/settings/doc-headers/{}": [
+      {
+        "controller": "com/migao/admin/controller/DocHeaderController.java",
         "class": null,
         "method": "system:manage",
         "effective": "system:manage",

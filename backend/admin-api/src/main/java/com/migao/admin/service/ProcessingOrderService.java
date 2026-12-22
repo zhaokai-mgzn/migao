@@ -57,7 +57,7 @@ import java.util.Set;
  *
  * 核心职责：
  * 1. 生成加工单（快照固化五要素 + options，不含销售价），**不**联动订单状态；
- * 2. 加工单状态机（generated→issued→in_processing→completed | cancelled），非法迁移拒绝；
+ * 2. 加工单状态机（generated→issued→in_processing→completed→outbound_completed | cancelled），非法迁移拒绝；
  * 3. 发加工（issue）联动订单 confirmed→producing（**唯一时点**，issue #4305：用户裁定
  *    「发加工 = 订单进入生产中」，时点从「生成加工单」挪到「发加工」）；
  * 4. 取消联动（issued 及之后取消 → 订单 producing→confirmed 回退；generated 取消时订单
@@ -177,6 +177,10 @@ public class ProcessingOrderService {
     private ProcessingRouteResolver routeResolver;
     private ProcessingPositionPayloadBuilder positionPayloadBuilder;
 
+    /** 新工序定义真值源（V249，#10181）；字段注入保留 16 处直接 new 的测试装配。 */
+    @Autowired(required = false)
+    private ProductionOperationDefinitionService operationDefinitionService;
+
     private ProcessingRouteResolver routeResolver() {
         if (routeResolver == null) {
             routeResolver = new ProcessingRouteResolver(productionOperationQueryService);
@@ -187,7 +191,8 @@ public class ProcessingOrderService {
     private ProcessingPositionPayloadBuilder positionPayloadBuilder() {
         if (positionPayloadBuilder == null) {
             positionPayloadBuilder = new ProcessingPositionPayloadBuilder(
-                    productionOperationQueryService, productionOperationQtyClient);
+                    productionOperationQueryService, productionOperationQtyClient,
+                    operationDefinitionService);
         }
         return positionPayloadBuilder;
     }
@@ -505,11 +510,28 @@ public class ProcessingOrderService {
             return false;
         }
         Object rawSellingMethod = processingInfo.get("sellingMethod");
-        String sellingMethod = rawSellingMethod == null ? null : String.valueOf(rawSellingMethod).trim();
+        String sellingMethod = rawSellingMethod == null ? null
+                : SkuNotation.normalizeSellingMethod(String.valueOf(rawSellingMethod).trim());
         if ("bulk_cut".equals(sellingMethod) || "full_roll".equals(sellingMethod)) {
             return true;
         }
         return processingInfo.get("rollCount") != null;
+    }
+
+    /**
+     * **整卷面料单判据**（issue #10408）：面料行 + 售卖方式 = full_roll（含存量中文「整卷」）。
+     *
+     * <p>整卷面料单**不进入生产**：不生成加工单、不生成裁剪/出库/打包工序；发货只留原料出库单。
+     * 散剪（bulk_cut）仍走加工单「裁剪」一道（#10390）。</p>
+     */
+    public static boolean isFullRollFabricLine(Map<String, Object> processingInfo) {
+        if (!isFabricSaleLine(processingInfo)) {
+            return false;
+        }
+        Object raw = processingInfo.get("sellingMethod");
+        String sellingMethod = raw == null ? null
+                : SkuNotation.normalizeSellingMethod(String.valueOf(raw).trim());
+        return "full_roll".equals(sellingMethod);
     }
 
     /**
@@ -733,6 +755,14 @@ public class ProcessingOrderService {
             COMPONENT_ROLE_EDGE, CURTAIN_TYPE_CLOTH);
 
     /**
+     * 加工单状态：**已生成**（初始化态 —— 尚未下发/开工，订单内容仍可修改）。
+     *
+     * <p>它是加工单状态机的入口态，也是 {@code OrderEntityWriteService} 判定「订单内容可编辑」
+     * 的唯一加工单状态（单点常量，避免两处各写一个字面量）。</p>
+     */
+    static final String STATUS_GENERATED = "generated";
+
+    /**
      * 加工单状态：**加工中**。
      *
      * <p>它是 `issued → in_processing` 这条迁移的唯一目标态，**手工与自动两条路径共用同一个字符串**：
@@ -743,19 +773,32 @@ public class ProcessingOrderService {
     static final String STATUS_IN_PROCESSING = "in_processing";
 
     /**
+     * 加工单状态：**出库完成**（issue #10135）。
+     *
+     * <p>与 {@code completed}（加工完成 = 全部活跃工序报满）区分：出库完成是**整单物理出库**后的
+     * 终态（订单已 shipped / 成品在库行已置 shipped）。成品帘允许在全部工序报满前按「全部成品入库」
+     * 出库（issue #10071），所以不能把出库直接写成 completed（那会谎称工序都做完了）。</p>
+     */
+    static final String STATUS_OUTBOUND_COMPLETED = "outbound_completed";
+
+    /**
      * 加工单状态机（与 OrderService.STATUS_TRANSITIONS 同模式）。
      *
      * <p>🔴 {@code generated → in_processing}（issue #7723，用户 2026-10-25 裁定 A，落 A6 后半）：
      * 「发加工」不再是必经动作 —— 批量派单排出作业单后，工人首工序报满即进「加工中」。
      * 消费者 = {@code ProductionService.startProcessingIfAllowed}（合法性取自本表，不另写一份）。
      * {@code issued} 保留给存量单与 agent 通道，不再是新单的必经态。</p>
+     *
+     * <p>🔴 {@code outbound_completed}（issue #10135）：整单出库完成 ⇒ 所有未取消状态都可收口到它；
+     * 它是终态（不再回加工中 / 取消）。出库动作走 {@code OrderShipmentService#completeOutbound}。</p>
      */
     private static final Map<String, Set<String>> STATUS_TRANSITIONS = Map.of(
-            "generated", Set.of("issued", STATUS_IN_PROCESSING, "cancelled"),
-            "issued", Set.of(STATUS_IN_PROCESSING, "cancelled"),
-            STATUS_IN_PROCESSING, Set.of("completed", "cancelled"),
-            "completed", Set.of(),
-            "cancelled", Set.of()
+            "generated", Set.of("issued", STATUS_IN_PROCESSING, OrderStatusTransitions.CANCELLED, STATUS_OUTBOUND_COMPLETED),
+            "issued", Set.of(STATUS_IN_PROCESSING, OrderStatusTransitions.CANCELLED, STATUS_OUTBOUND_COMPLETED),
+            STATUS_IN_PROCESSING, Set.of("completed", OrderStatusTransitions.CANCELLED, STATUS_OUTBOUND_COMPLETED),
+            "completed", Set.of(STATUS_OUTBOUND_COMPLETED),
+            STATUS_OUTBOUND_COMPLETED, Set.of(),
+            OrderStatusTransitions.CANCELLED, Set.of()
     );
 
     private static final Map<String, String> STATUS_LABELS = Map.of(
@@ -763,6 +806,7 @@ public class ProcessingOrderService {
             "issued", "已发加工",
             STATUS_IN_PROCESSING, "加工中",
             "completed", "加工完成",
+            STATUS_OUTBOUND_COMPLETED, "出库完成",
             "cancelled", "已取消"
     );
 
@@ -1783,13 +1827,16 @@ public class ProcessingOrderService {
     }
 
     private ProcessingOrder resolveProcessingOrder(String rawId, Long tenantId) {
+        // issue #10412：同一订单可以有多个加工单（改单自动作废旧单后，自动派单又生成新单）。
+        // 按订单 id 解析时必须优先返回活跃（非 cancelled）单，其次最新；仅 LIMIT 1 会返回数据库
+        // 物理顺序的任意旧单，导致订单详情/改单入口读到已取消的历史单。
         return processingOrderMapper.selectOne(new LambdaQueryWrapper<ProcessingOrder>()
                 .eq(ProcessingOrder::getTenantId, tenantId)
                 .eq(ProcessingOrder::getDeleted, 0)
                 .and(w -> w.eq(ProcessingOrder::getId, rawId)
                         .or().eq(ProcessingOrder::getProcessingOrderNo, rawId)
                         .or().eq(ProcessingOrder::getOrderId, rawId))
-                .last("LIMIT 1"));
+                .last("ORDER BY (status <> 'cancelled') DESC, created_at DESC LIMIT 1"));
     }
 
     // ============================================================ 查询

@@ -306,14 +306,14 @@ public class MaterialShortageService {
 
         JdbcTemplate jdbc = jdbc();
         List<DemandRow> demand = jdbc.query(String.format(DEMAND_SQL, placeholders(statuses)),
-                demandMapper, tenantId, tenantId, statuses.toArray(), COMPARABLE_UNIT);
+                demandMapper, args(List.of(tenantId, tenantId), statuses, COMPARABLE_UNIT));
         List<SupplyRow> supply = jdbc.query(SUPPLY_SQL, supplyMapper, tenantId, tenantId);
         List<UnitRow> units = jdbc.query(UNIT_SQL, unitMapper, tenantId);
         List<DeadlineRow> deadlines = jdbc.query(String.format(DEADLINE_SQL, placeholders(statuses)),
-                deadlineMapper, tenantId, statuses.toArray());
+                deadlineMapper, args(List.of(tenantId), statuses));
         Integer nonComparableLines = jdbc.queryForObject(
                 String.format(NON_COMPARABLE_SQL, placeholders(statuses)),
-                Integer.class, tenantId, tenantId, statuses.toArray(), COMPARABLE_UNIT);
+                Integer.class, args(List.of(tenantId, tenantId), statuses, COMPARABLE_UNIT));
         HistoryDepth historyDepth = readHistoryDepth(tenantId);
 
         return compute(tenantId, asOf, limit, demand, supply, units, deadlines,
@@ -652,6 +652,21 @@ public class MaterialShortageService {
         return String.join(",", java.util.Collections.nCopies(Math.max(1, statuses.size()), "?"));
     }
 
+    /**
+     * 组装占位符实参：状态**逐个展开**进数组。
+     *
+     * <p>⚠️ 不能把 {@code statuses.toArray()} 直接写进 varargs 调用的实参表 —— 在多个实参里，
+     * 它会被当成**一个** `Object[]` 参数（而不是展开成 N 个占位符实参）⇒ PostgreSQL 报
+     * `Cannot cast an instance of [Ljava.lang.Object; to type Types.ARRAY` ⇒ 端点 500（issue #10127）。</p>
+     */
+    private static Object[] args(List<?> prefix, List<String> statuses, Object... suffix) {
+        List<Object> out = new ArrayList<>(prefix.size() + statuses.size() + suffix.length);
+        out.addAll(prefix);
+        out.addAll(statuses);
+        out.addAll(List.of(suffix));
+        return out.toArray();
+    }
+
     private static <T> Map<String, T> index(List<T> rows, java.util.function.Function<T, String> key) {
         Map<String, T> out = new HashMap<>();
         for (T row : rows) {
@@ -733,8 +748,8 @@ public class MaterialShortageService {
 
     static final RowMapper<DemandRow> demandMapper = (rs, i) -> new DemandRow(
             rs.getString("product_id"), rs.getString("product_name"),
-            rs.getBigDecimal("demand_qty"), (Integer) rs.getObject("demand_lines"),
-            (Integer) rs.getObject("order_count"));
+            rs.getBigDecimal("demand_qty"), rs.getInt("demand_lines"),
+            rs.getInt("order_count"));
 
     static final RowMapper<SupplyRow> supplyMapper = (rs, i) -> new SupplyRow(
             rs.getString("product_id"), rs.getString("product_name"), rs.getBigDecimal("stock_meters"));
@@ -752,5 +767,5 @@ public class MaterialShortageService {
 
     static final RowMapper<HistoryRow> historyMapper = (rs, i) -> new HistoryRow(
             toLocalDate(rs.getObject("first_at")), toLocalDate(rs.getObject("last_at")),
-            (Integer) rs.getObject("active_weeks"));
+            rs.getInt("active_weeks"));
 }

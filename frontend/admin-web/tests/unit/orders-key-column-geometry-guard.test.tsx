@@ -1,4 +1,4 @@
-// case_ids: UI-086
+// case_ids: UI-086, UI-186
 // 类级元守卫·第二层（issue #6717）：**「关键决策列被挤到默认视口之外」的几何判据**。
 //
 // 为什么单开一个文件（与 `wide-table-action-column-guard.test.ts` 的分工）：
@@ -93,6 +93,8 @@ const ORDER_COLUMNS_BEFORE = [
 const ORDER_COLUMNS_AFTER = [
   '订单ID',
   '状态',
+  // issue #10303：收货人信息前置到第 3 列（用户反馈「希望能一眼看到客户信息」）
+  '收货人信息',
   '加急',
   // issue #7902：「打印」是决策列（这单打过没有），与状态/加急同区前置
   '打印',
@@ -100,7 +102,6 @@ const ORDER_COLUMNS_AFTER = [
   '采购明细(名称:单价×数量+加工费)',
   '累计金额(元)',
   '实收款(元)',
-  '收货人信息',
   '下单时间',
   '制单人',
   '到货日',
@@ -195,14 +196,14 @@ describe('宽表关键列几何判据（issue #6717）', () => {
     expect(columns, '真实渲染的列序与冻结清单不一致 ⇒ 下面的几何读数没有意义').toEqual(ORDER_COLUMNS_AFTER)
   })
 
-  it('② 两档默认视口下「状态」必须落在可视区内（列宽模型下的累积宽度）', () => {
+  it('② 两档默认视口下「状态」与「收货人信息」必须落在可视区内（列宽模型下的累积宽度）', () => {
     const { columns } = renderOrderTable()
     for (const vp of VIEWPORTS) {
-      const bad = offscreenKeyColumns(columns, vp.width, ['状态'])
+      const bad = offscreenKeyColumns(columns, vp.width, ['状态', '收货人信息'])
       expect(
         bad,
-        `${vp.label}：scrollLeft=0 时「状态」列按列宽模型落在 left=${bad[0]?.left} 处 ` +
-          `（> 可视宽 ${containerWidth(vp.width)}）⇒ 商家要横滚才看得到订单状态（issue #6717 的现场形态）`,
+        `${vp.label}：scrollLeft=0 时关键列按列宽模型落在视口外 ` +
+          `（> 可视宽 ${containerWidth(vp.width)}）⇒ 商家要横滚才看得到订单状态 / 客户信息（issue #6717 / #10303 的现场形态）`,
       ).toEqual([])
     }
   })

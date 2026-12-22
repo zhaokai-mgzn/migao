@@ -47,7 +47,8 @@ REPO = Path(__file__).resolve().parents[2]
 import sys as _sys
 _sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from unit_ci_workflows._sql_schema import parse_created_tables  # noqa: E402
-from unit_ci_workflows._retired_craft_rules import retired_rule_keys  # noqa: E402  （#4365 单一真相源）
+from unit_ci_workflows._retired_craft_rules import (  # noqa: E402  （#4365/#10390 单一真相源）
+    RETIRED_SALES_FORM_RULE_KEYS, retired_rule_keys)
 CONTROLLER = REPO / "backend/admin-api/src/main/java/com/migao/admin/controller/ProductionController.java"
 SERVICE = REPO / "backend/admin-api/src/main/java/com/migao/admin/service/ProductionRoutingReadService.java"
 #: 收敛实现的**唯一**出处（issue #4883 去部位化）：读面 / 实例化 / 补价三处共用它。
@@ -650,18 +651,19 @@ def test_rule_seed_is_visible_and_matches_truth_source():
     扣除必须**恰好等于**退休台账（多扣/少扣都红 ⇒ 台账只许缩短、条数现取）。
     """
     seed = _rule_seed_rows()
-    ledger = set(retired_rule_keys())
+    ledger = set(retired_rule_keys()) | set(RETIRED_SALES_FORM_RULE_KEYS)
     retired = {key for key in seed if key in ledger}
     assert retired == ledger, (
         f"归档链里被当作退休扣掉的行 ≠ 退休台账：扣掉 {sorted(retired)}，台账 {sorted(ledger)}"
-        " —— 台账只许缩短；改台账必须同时改 V135 与两侧终态")
+        " —— 台账只许缩短；改台账必须同时改 V135/V257 与两侧终态")
     seed = {key: value for key, value in seed.items() if key not in ledger}
     # 🔴 issue #4962 改判：比对键**含** `position`（#4937 期间曾去掉该维；现在真值源里恰好一条
     # `韩褶 → insert 上车布 = '布帘'`，与 V71 字面量同值 ⇒ 不再投影掉它）。
     truth = _truth_rules()
     assert len(truth) == len(seed), (
         f"真值源 ROUTE_RULES 条数 = {len(truth)}，扣除退休台账后期望 {len(seed)}"
-        "（工艺 7 + 特殊选项 16；原 26 条，`四爪钩` 三条随 issue #4365 退场）")
+        "（工艺 7 + 特殊选项 16；原 26 条，`四爪钩` 三条随 #4365、"
+        "售卖方式 `full_roll` 两条随 #10390 退场）")
     drifted = {key: (seed.get(key), truth.get(key)) for key in set(seed) | set(truth)
                if (seed.get(key) or (None, None))[0] != truth.get(key)}
     assert not drifted, (

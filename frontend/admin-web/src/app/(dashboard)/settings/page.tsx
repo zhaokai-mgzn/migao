@@ -70,7 +70,9 @@ import Link from 'next/link'
 import { Button, PageHeader } from '@/components/ui'
 import { settingsApi, uploadApi, briefingApi, productionApi } from '@/lib/api'
 import { CalcCaliberPanel } from '@/components/settings/CalcCaliberPanel'
+import DocHeadersPanel from '@/components/settings/DocHeadersPanel'
 import { RemnantItemSizesPanel } from '@/components/settings/RemnantItemSizesPanel'
+import OptionCatalogPanel from '@/components/settings/OptionCatalogPanel'
 // 物流取号域面板（issue #8698 P0）：承运商注册表 + 租户级配置
 import LogisticsDomainPanel from '@/components/settings/LogisticsDomainPanel'
 import { ConfigReadinessBar } from '@/components/settings/ConfigReadinessBar'
@@ -407,9 +409,9 @@ export default function SettingsPage() {
         />
       )}
 
-      <div className="flex gap-6">
-        {/* ── 左栏：四区 + 八个域（**唯一真值源** = @/lib/config-center-domains） ── */}
-        <nav className="w-56 flex-shrink-0 space-y-5" aria-label="配置域">
+      <div className="flex flex-col gap-4 xl:flex-row xl:gap-6">
+        {/* ── 左栏：四区 + 八个域（issue #10364：窄屏上下排，别让 224px 导航吃掉内容宽度）（**唯一真值源** = @/lib/config-center-domains） ── */}
+        <nav className="w-full space-y-5 xl:w-56 xl:flex-shrink-0" aria-label="配置域">
           {CONFIG_ZONES.map((zone, zoneIndex) => {
             const zoneDomains = domainsOfZone(zone.key).filter(domainVisible)
             // 本区一个域都看不见（不持码）⇒ 整区不渲染（不摆一个空壳区）
@@ -497,6 +499,7 @@ export default function SettingsPage() {
             )}
             {activeDomain.key === 'processing-items' && <ProcessingItemsPanel embedded />}
             {activeDomain.key === 'fee-combinations' && <FeeCombinationsPanel embedded />}
+            {activeDomain.key === 'special-options' && <OptionCatalogPanel />}
             {activeDomain.key === 'operation-prices' && <OperationPricePanel embedded />}
             {activeDomain.key === 'craft-route' && <RoutingsPanel embedded />}
             {activeDomain.key === 'cutting-height' && <CuttingHeightPanel embedded />}
@@ -785,6 +788,10 @@ function EnterpriseDomainPanel() {
             <p className="text-xs text-neutral-400 mt-1">将展示在后台侧边栏与生意管家的企业身份中</p>
           </div>
 
+          {/* 单据抬头（issue #10373）：打印报价单 / 销售单 / 加工单时印在纸上的企业名称 + 地址 + 电话，
+              可维护多条；打印预览默认用默认抬头并可切换。 */}
+          <DocHeadersPanel defaultCompanyName={settings.companyName} />
+
           {/* 企业编码（issue #5485）：员工登录标识 `用户名@企业编码` 的后半段。
               ⚠️ 这是全员登录的凭据组成部分 —— 改了它，员工手上的登录方式就变了，
               所以既要能改（新企业要设可读编码），也要把影响说清楚。 */}
@@ -862,7 +869,8 @@ function EnterpriseDomainPanel() {
                 <h3 className="text-base font-semibold text-neutral-900">收款码</h3>
                 <p className="text-sm text-neutral-500 mt-0.5">
                   上传微信 / 支付宝收款码，打印报价单时自动印在右上角（顾客扫码直接付给企业，平台不经手资金）；
-                  图片四周的白边会在上传时自动裁掉 —— 之前上传的图如带白边，重新上传一次即可
+                  上传时会自动识别并只保留二维码本体（去掉海报上的文字、图标和多余白边）——
+                  之前上传的整张海报图，重新上传一次即可
                 </p>
               </div>
             </div>

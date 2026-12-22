@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// case_ids: PG-001, PG-005, PG-019, PG-090, PG-092, UI-019, UI-030, UI-094, PR-065, UI-115, UI-149
+// case_ids: PG-001, PG-005, PG-019, PG-090, PG-092, UI-019, UI-030, UI-094, PR-065, UI-115, UI-149, UI-188, OR-080
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -745,6 +745,92 @@ describe('加工单块补货号与工序清单（issue #6901）', () => {
     expect(text).not.toMatch(/undefined|null|NaN/)
   })
 
+  it('🔴 工序行显示报工人与报工时间（issue #10271）：缺值不渲染；行序按服务端返回（报工时间升序）', async () => {
+    const withReport = [
+      {
+        order_item_id: 'item-1',
+        position_name: '布帘',
+        operations: [
+          {
+            id: 'op-1',
+            operation: '精裁-布',
+            logical_name: '精裁',
+            unit: '米',
+            qty: 2.5,
+            status: 'done',
+            workers: ['李四', '张三'],
+            reported_at: '2026-12-20T09:00:00+08:00',
+          },
+          {
+            id: 'op-2',
+            operation: '韩褶-布',
+            logical_name: '韩褶',
+            unit: '折',
+            qty: 52,
+            status: 'pending',
+            workers: [],
+            reported_at: null,
+          },
+        ],
+      },
+    ]
+    mockedDetail.mockResolvedValueOnce({ data: { data: poWithSku } })
+    render(
+      <ProcessingOrderBlock
+        orderId="order-001"
+        orderStatus="producing"
+        workOrderKind="processing"
+        operations={withReport}
+      />
+    )
+    await screen.findByText('JG-20260912-0001')
+    const rows = screen.getAllByTestId('po-item-operation')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('精裁')
+    expect(rows[0]).toHaveTextContent('李四、张三')
+    expect(rows[0]).toHaveTextContent('2026-12-20 09:00')
+    expect(rows[1]).toHaveTextContent('韩褶')
+    expect(rows[1]).not.toHaveTextContent('2026-12-20')
+    expect(rows[1]).not.toHaveTextContent('李四')
+  })
+
+  it('🔴 「复制全部」文本同批带报工人与报工时间（与屏幕同一份 operationParts）', async () => {
+    const withReport = [
+      {
+        order_item_id: 'item-1',
+        position_name: '布帘',
+        operations: [
+          {
+            id: 'op-1',
+            operation: '精裁-布',
+            logical_name: '精裁',
+            unit: '米',
+            qty: 2.5,
+            status: 'done',
+            workers: ['李四'],
+            reported_at: '2026-12-20T09:00:00+08:00',
+          },
+        ],
+      },
+    ]
+    mockedDetail.mockResolvedValueOnce({ data: { data: poWithSku } })
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.assign(navigator, { clipboard: { writeText } })
+    render(
+      <ProcessingOrderBlock
+        orderId="order-001"
+        orderStatus="producing"
+        workOrderKind="processing"
+        operations={withReport}
+      />
+    )
+    await screen.findByText('JG-20260912-0001')
+    await userEvent.click(screen.getByText('复制全部'))
+    await waitFor(() => expect(writeText).toHaveBeenCalled())
+    const text = writeText.mock.calls[0][0] as string
+    expect(text).toContain('精裁：2.5 米  已完成  李四  2026-12-20 09:00')
+  })
+
   it('🔴 屏幕块印工序清单（逐道逻辑名 + 应做 + 状态）；无工序 ⇒ 整块不出现', async () => {
     mockedDetail.mockResolvedValueOnce({ data: { data: poWithSku } })
     const { unmount, container } = render(
@@ -855,6 +941,16 @@ describe('ProcessingOrderBlock 只读（issue #7634）', () => {
     expectNoWriteActions()
   })
 
+  it('原初始化态作业单因改单被自动作废 ⇒ 订单仍可派单时重新给出「去批量派单」入口（issue #10387）', async () => {
+    mockedDetail.mockResolvedValueOnce({
+      data: { data: { ...poIssued, status: 'cancelled', cancelledReason: '订单内容修改，原加工单自动作废' } },
+    })
+    render(<ProcessingOrderBlock orderId="order-001" orderStatus="confirmed" workOrderKind="processing" />)
+    await userEvent.click(await screen.findByTestId('po-go-pool'))
+    expect(routerPush).toHaveBeenCalledWith('/production/pool')
+    expect(await screen.findByText(/原加工单自动作废/)).toBeInTheDocument()
+  })
+
   it('🔴 待付款单也走批量派单：直派生成入口已收走（#7626 的入口不再出现在订单页）', async () => {
     mockedDetail.mockRejectedValueOnce(new Error('404'))
     render(<ProcessingOrderBlock orderId="order-001" orderStatus="pending" workOrderKind="processing" />)
@@ -907,5 +1003,184 @@ describe('ProcessingOrderBlock 由外层区域承载标题（issue #8838）', ()
     expect(screen.queryByRole('heading', { name: '作业单' })).toBeNull()
     // 局部操作不随标题一起退场
     expect(screen.getByRole('button', { name: '复制全部' })).toBeInTheDocument()
+  })
+})
+
+/**
+ * issue #10302：订单详情作业单多商品展示 —— 宽屏主从（左列表 / 右详情）+ 摘要行 + 工艺规格多列。
+ *
+ * 用户 2026-12-20 反馈：竖排卡片「一个字段一行」，一个商品就占满一屏，几十个商品要一直往下拉；
+ * 页面宽度大但右半边空白。裁定方向 = A（摘要 + 展开 + 多列键值）与 B（宽屏主从）结合。
+ *
+ * 判据取自 DOM 形态（jsdom 不算媒体查询）：
+ * - 明细只渲染**当前选中项**一份（不复制两份 DOM，折叠态其它项明细不存在）；
+ * - 容器带 lg 断点的主从网格 class + 明细吸顶；列表容器在窄屏 `contents`、宽屏 `block`；
+ * - 手机端明细排在选中行之后（同一网格里的 order 占位）—— 宽屏由 `lg:col-start-2` 放右列；
+ * - 工艺规格是自适应多列网格，长字段（算料公式 / 特殊选项）跨满行。
+ */
+describe('作业单多商品：宽屏主从 + 摘要折叠（issue #10302）', () => {
+  const operationsFixture = [
+    {
+      order_item_id: 'item-a',
+      position_name: '布帘',
+      operations: [
+        { id: 'a1', operation: '精裁-布', logical_name: '精裁', unit: '米', qty: 2.5, status: 'done' },
+        { id: 'a2', operation: '韩褶-布', logical_name: '韩褶', unit: '折', qty: 52, status: 'pending' },
+      ],
+    },
+    {
+      order_item_id: 'item-b',
+      position_name: '布帘',
+      operations: [
+        { id: 'b1', operation: '定型-布', logical_name: '定型', unit: '套', qty: 1, status: 'done' },
+      ],
+    },
+  ]
+
+  const poMulti = {
+    ...poIssued,
+    items: [
+      {
+        ...poIssued.items[0],
+        itemId: 'item-a',
+        productName: '布艺遮光帘A',
+        colorName: '米白',
+        sku: 'A1',
+        craft: '韩褶',
+        formula_text: FORMULA_TEXT,
+        processingItems: [{ id: 'p1', name: '韩褶', quantity: 2, unit: '米' }],
+      },
+      {
+        ...poIssued.items[0],
+        itemId: 'item-b',
+        productName: '雪尼尔遮光帘B',
+        colorName: '灰蓝',
+        sku: 'B2',
+        craft: '定型',
+        processingItems: [{ id: 'p2', name: '定型', quantity: 3, unit: '米' }],
+      },
+    ],
+  }
+
+  beforeEach(() => {
+    vi.setSystemTime(FROZEN_NOW)
+    vi.clearAllMocks()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  async function renderMulti() {
+    mockedDetail.mockResolvedValueOnce({ data: { data: poMulti } })
+    render(
+      <ProcessingOrderBlock
+        orderId="order-001"
+        orderStatus="producing"
+        workOrderKind="processing"
+        operations={operationsFixture}
+      />,
+    )
+    await screen.findByText('JG-20260912-0001')
+  }
+
+  it('默认只渲染第一项的明细；点第二项切换，且明细始终只有一份 DOM', async () => {
+    await renderMulti()
+
+    const list = screen.getByTestId('po-item-list')
+    expect(within(list).getByText('布艺遮光帘A')).toBeInTheDocument()
+    expect(within(list).getByText('雪尼尔遮光帘B')).toBeInTheDocument()
+    // 第一项选中：它的明细唯一渲染，第二项明细不在 DOM（不是 CSS 藏起来）
+    expect(screen.getAllByTestId('po-item-detail')).toHaveLength(1)
+    expect(screen.getAllByTestId('po-item-craft-spec')).toHaveLength(1)
+    const first = screen.getByTestId('po-item-detail')
+    expect(first).toHaveAttribute('data-item-index', '0')
+    expect(within(first).getByText('布艺遮光帘A')).toBeInTheDocument()
+    expect(within(first).getByText(FORMULA_TEXT)).toBeInTheDocument()
+    expect(within(first).queryByText('雪尼尔遮光帘B')).toBeNull()
+
+    await userEvent.click(within(list).getByRole('button', { name: /雪尼尔遮光帘B/ }))
+    const second = screen.getByTestId('po-item-detail')
+    expect(second).toHaveAttribute('data-item-index', '1')
+    expect(within(second).getByText('雪尼尔遮光帘B')).toBeInTheDocument()
+    expect(within(within(second).getByTestId('po-item-craft-spec')).getByText('定型')).toBeInTheDocument()
+    expect(within(second).queryByText(FORMULA_TEXT)).toBeNull()
+    // 切换后仍只有一份明细
+    expect(screen.getAllByTestId('po-item-detail')).toHaveLength(1)
+  })
+
+  it('摘要行显示工序进度；顶部汇总与「工序待做」筛选，被筛掉的当前项自动改选第一条可见项', async () => {
+    await renderMulti()
+
+    const list = screen.getByTestId('po-item-list')
+    expect(within(list).getByTestId('po-item-progress-0').textContent).toContain('工序 1/2')
+    expect(within(list).getByTestId('po-item-progress-1').textContent).toContain('工序 1/1')
+
+    const toolbar = screen.getByTestId('po-item-toolbar')
+    expect(toolbar.textContent).toContain('共 2 项')
+    expect(toolbar.textContent).toContain('工序待做 1 项')
+
+    await userEvent.click(screen.getByTestId('po-item-filter-todo'))
+    // 只剩 A（1/2）；B（1/1）被筛掉
+    expect(within(screen.getByTestId('po-item-list')).getByText('布艺遮光帘A')).toBeInTheDocument()
+    expect(within(screen.getByTestId('po-item-list')).queryByText('雪尼尔遮光帘B')).toBeNull()
+    expect(screen.getByTestId('po-item-detail')).toHaveAttribute('data-item-index', '0')
+
+    // 先选中 B，再切到「工序待做」：B 不在可见集 ⇒ 自动改选第一条可见项 A，不留旧明细
+    await userEvent.click(screen.getByTestId('po-item-filter-all'))
+    await userEvent.click(within(screen.getByTestId('po-item-list')).getByRole('button', { name: /雪尼尔遮光帘B/ }))
+    expect(screen.getByTestId('po-item-detail')).toHaveAttribute('data-item-index', '1')
+    await userEvent.click(screen.getByTestId('po-item-filter-todo'))
+    expect(screen.getByTestId('po-item-detail')).toHaveAttribute('data-item-index', '0')
+    expect(within(screen.getByTestId('po-item-detail')).getByText('布艺遮光帘A')).toBeInTheDocument()
+  })
+
+  it('首项已全部完成、第二项仍有待做工序 ⇒ 默认先选中待做项（不是永远选第一项）', async () => {
+    const poFirstDone = {
+      ...poMulti,
+      items: [poMulti.items[1], poMulti.items[0]],
+    }
+    mockedDetail.mockResolvedValueOnce({ data: { data: poFirstDone } })
+    render(
+      <ProcessingOrderBlock
+        orderId="order-001"
+        orderStatus="producing"
+        workOrderKind="processing"
+        operations={operationsFixture}
+      />,
+    )
+    await screen.findByText('JG-20260912-0001')
+    const detail = screen.getByTestId('po-item-detail')
+    // 第二项（item-a，在 operationsFixture 里还有一道待做）成为默认明细
+    expect(detail).toHaveAttribute('data-item-index', '1')
+    expect(within(detail).getByText('布艺遮光帘A')).toBeInTheDocument()
+    expect(screen.getByTestId('po-item-row-1').style.order).toBe('2')
+    expect(detail.style.order).toBe('3')
+  })
+
+  it('宽屏主从网格 + 手机端明细排在选中行之后（单份 DOM）；工艺规格多列、长字段跨满行', async () => {
+    await renderMulti()
+
+    const master = screen.getByTestId('po-item-master-detail')
+    expect(master.className).toContain('lg:grid-cols-')
+    expect(master.className).toContain('grid-cols-1')
+    const list = screen.getByTestId('po-item-list')
+    // 窄屏 display:contents（子项进外层网格，明细可按 order 插到选中行后）；宽屏恢复成左列块
+    expect(list.className).toContain('contents')
+    expect(list.className).toContain('lg:block')
+
+    const detail = screen.getByTestId('po-item-detail')
+    expect(detail.className).toContain('lg:sticky')
+    expect(detail.className).toContain('lg:col-start-2')
+    // 手机端：摘要行 order = 0/2，明细 order = 1 ⇒ 紧跟选中行；宽屏明细固定到右列
+    expect(screen.getByTestId('po-item-row-0').style.order).toBe('0')
+    expect(screen.getByTestId('po-item-row-1').style.order).toBe('2')
+    expect(detail.style.order).toBe('1')
+
+    // 工艺规格：自适应多列网格；算料公式跨满行
+    const spec = within(detail).getByTestId('po-item-craft-spec')
+    const grid = spec.querySelector('dl')
+    expect(grid?.className).toContain('auto-fill')
+    expect(within(spec).getByText('算料公式').parentElement?.className).toContain('col-span-full')
   })
 })

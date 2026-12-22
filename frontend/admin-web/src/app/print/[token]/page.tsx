@@ -34,7 +34,12 @@ import { QuotationDoc, SalesDoc, ProcessingDoc } from '@/components/orders'
 import TaskCardPrint from '@/components/production/TaskCardPrint'
 import { useRouteId } from '@/lib/use-route-id'
 import { toWashLabelInputs } from '@/lib/wash-label-content'
+import { washLabelOptionGroupsFromCatalog } from '@/lib/option-catalog'
+import type { SpecialOptionGroup } from '@/lib/api-option-catalog'
 import { useAuthStore } from '@/store/auth'
+// 单据抬头（issue #10373）：打印任务记录了本次所选抬头；打印页按它渲染企业名称 / 地址 / 电话
+import { DocHeaderProvider } from '@/lib/doc-header-context'
+import { pickDocHeader, type DocHeader } from '@/lib/doc-header'
 import { printPageBoxMm, printPageRule, type PrintMediaId } from '@/lib/print-media'
 import { PRINT_ASSET_WAIT_MS, type PrintTarget } from '@/lib/print-doc'
 import { loadPaymentQrcodesOnce, peekPaymentQrcodes } from '@/lib/use-payment-qrcodes'
@@ -48,6 +53,8 @@ interface PrintPageInfo {
   mediaId: string
   printerName: string
   accessToken: string | null
+  /** 本次打印所用的单据抬头 id（issue #10373）；null ⇒ 按默认抬头回落 */
+  docHeaderId?: number | null
 }
 
 interface MeResponse {
@@ -114,6 +121,9 @@ export default function PrintPage() {
   const [shipments, setShipments] = useState<OrderShipmentRead | null>(null)
   const [processingOrder, setProcessingOrder] = useState<ProcessingOrder | null>(null)
   const [positions, setPositions] = useState<ProductionPosition[]>([])
+  const [docHeaders, setDocHeaders] = useState<DocHeader[]>([])
+  /** 企业基础设置 → 特殊选项（专属水洗唛类别）；读不到 ⇒ null ⇒ 回落内置口径 */
+  const [optionCatalog, setOptionCatalog] = useState<SpecialOptionGroup[] | null>(null)
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)
 
@@ -150,15 +160,22 @@ export default function PrintPage() {
         }
       }
 
-      const [orderData, shipmentData, operations, processing] = await Promise.all([
-        fetchJson<Order>(`/api/admin/orders/${pageInfo.orderId}`, accessToken),
-        fetchJson<OrderShipmentRead>(`/api/admin/orders/${pageInfo.orderId}/shipments`, accessToken),
-        fetchJson<{ positions?: ProductionPosition[] }>(
-          `/api/admin/production/orders/${pageInfo.orderId}/operations`,
-          accessToken,
-        ),
-        fetchJson<ProcessingOrder>(`/api/admin/processing-orders/${pageInfo.orderId}`, accessToken),
-      ])
+      const [orderData, shipmentData, operations, processing, headerData, catalogData] =
+        await Promise.all([
+          fetchJson<Order>(`/api/admin/orders/${pageInfo.orderId}`, accessToken),
+          fetchJson<OrderShipmentRead>(`/api/admin/orders/${pageInfo.orderId}/shipments`, accessToken),
+          fetchJson<{ positions?: ProductionPosition[] }>(
+            `/api/admin/production/orders/${pageInfo.orderId}/operations`,
+            accessToken,
+          ),
+          fetchJson<ProcessingOrder>(`/api/admin/processing-orders/${pageInfo.orderId}`, accessToken),
+          fetchJson<DocHeader[]>('/api/admin/doc-headers', accessToken),
+          // 专属水洗唛类别：打印站带短时效 token 读同一份租户配置；读不到 ⇒ 回落内置口径
+          fetchJson<SpecialOptionGroup[]>(
+            '/api/admin/production/special-options',
+            accessToken,
+          ),
+        ])
       if (!alive) {
         return
       }
@@ -170,6 +187,9 @@ export default function PrintPage() {
       setShipments(shipmentData)
       setProcessingOrder(processing)
       setPositions(operations?.positions ?? [])
+      // 抬头读不到 / 任务没记抬头 ⇒ 空数组 ⇒ 纸面回落登录态企业名（不阻断打印）
+      setDocHeaders(Array.isArray(headerData) ? headerData : [])
+      setOptionCatalog(Array.isArray(catalogData) ? catalogData : null)
       setReady(true)
     })()
     return () => {
@@ -177,7 +197,13 @@ export default function PrintPage() {
     }
   }, [token])
 
-  const companyName = useAuthStore((state) => state.user?.tenantName?.trim() ?? '')
+  const activeDocHeader = pickDocHeader(docHeaders, info?.docHeaderId ?? null)
+  const loginCompanyName = useAuthStore((state) => state.user?.tenantName?.trim() ?? '')
+  const companyName = activeDocHeader?.companyName?.trim() || loginCompanyName
+  const washLabelOptionGroups = useMemo(
+    () => washLabelOptionGroupsFromCatalog(optionCatalog),
+    [optionCatalog],
+  )
   const washLabels = useMemo(
     () =>
       toWashLabelInputs({
@@ -186,8 +212,11 @@ export default function PrintPage() {
         customerName: processingOrder?.customerName ?? order?.customerName,
         positions,
         items: processingOrder?.items,
+        // issue #10437：存量加工单快照没有 productCode，按 itemId 从订单明细 skuCode 补商品货号
+        orderItems: order?.items,
+        optionGroups: washLabelOptionGroups,
       }),
-    [companyName, processingOrder, order?.customerName, positions],
+    [companyName, processingOrder, order?.customerName, order?.items, positions, washLabelOptionGroups],
   )
 
   // 就绪信号：数据已提交进 DOM + 字体就绪 + 两帧之后（打印站轮询这个标志再 PrintAsync）
@@ -263,31 +292,37 @@ export default function PrintPage() {
   const target = info.docTarget
   const media = info.mediaId as PrintMediaId
   return (
-    <div data-testid="print-page" data-print-target-page={target} className="bg-white print-doc">
-      {/* 纸型规则只从介质矩阵来（本页不写 mm 字面量） */}
-      <style>{printPageRule(media)}</style>
-      {target === 'quotation' && <QuotationDoc order={order} printTarget="quotation" inline />}
-      {target === 'sales' && <SalesDoc order={order} shipments={shipments} media={media} />}
-      {target === 'processing' && processingOrder && (
-        <ProcessingDoc order={order} processingOrder={processingOrder} printTarget="processing" inline />
-      )}
-      {target === 'labels' && processingOrder && (
-        <TaskCardPrint
-          processingOrderNo={processingOrder.processingOrderNo}
-          customerName={processingOrder.customerName}
-          positions={positions}
-          items={processingOrder.items}
-          printTarget="labels"
-          inline
-        />
-      )}
-      {/* washLabels 与订单详情页同一份映射（toWashLabelInputs）—— 水洗唛张数/内容口径一致；
-          没派单（processingOrder 为空）时本页不出假纸，与详情页打印层一致 */}
-      {target === 'labels' && washLabels.length === 0 && !processingOrder && (
-        <div data-testid="print-page-empty" className="p-6 text-sm text-neutral-500">
-          这张订单还没有可打印的水洗唛
-        </div>
-      )}
-    </div>
+    <DocHeaderProvider header={activeDocHeader}>
+      <div data-testid="print-page" data-print-target-page={target} className="bg-white print-doc">
+        {/* 纸型规则只从介质矩阵来（本页不写 mm 字面量） */}
+        <style>{printPageRule(media)}</style>
+        {target === 'quotation' && (
+          <QuotationDoc order={order} processingOrder={processingOrder} printTarget="quotation" inline />
+        )}
+        {target === 'sales' && <SalesDoc order={order} shipments={shipments} media={media} processingOrder={processingOrder} />}
+        {target === 'processing' && processingOrder && (
+          <ProcessingDoc order={order} processingOrder={processingOrder} printTarget="processing" inline />
+        )}
+        {target === 'labels' && processingOrder && (
+          <TaskCardPrint
+            processingOrderNo={processingOrder.processingOrderNo}
+            customerName={processingOrder.customerName}
+            positions={positions}
+            items={processingOrder.items}
+            orderItems={order?.items}
+            printTarget="labels"
+            inline
+            washLabelOptionGroups={washLabelOptionGroups}
+          />
+        )}
+        {/* washLabels 与订单详情页同一份映射（toWashLabelInputs）—— 水洗唛张数/内容口径一致；
+            没派单（processingOrder 为空）时本页不出假纸，与详情页打印层一致 */}
+        {target === 'labels' && washLabels.length === 0 && !processingOrder && (
+          <div data-testid="print-page-empty" className="p-6 text-sm text-neutral-500">
+            这张订单还没有可打印的水洗唛
+          </div>
+        )}
+      </div>
+    </DocHeaderProvider>
   )
 }

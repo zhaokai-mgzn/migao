@@ -1,5 +1,4 @@
 import type { PoolLine } from './production-pool'
-
 // 通用 API 响应类型（后端统一格式：{success, data, error, requestId, timestamp}）
 export interface ApiResponse<T = unknown> {
   success: boolean
@@ -103,6 +102,8 @@ export interface User {
      * 端侧**不自己判权限码**（与 `mibaoChat` 同一范式）。
      */
     aiService?: boolean
+    /** 能否作废订单（issue #10182，管理员专用）—— 服务端 `AdminGate.hasAllAdminPermissionCodes` 单一真值；端侧只消费布尔位 */
+    voidOrder?: boolean
   }
 }
 
@@ -921,7 +922,7 @@ export interface ProcessingOrder {
   processorSupplierId?: string | null
   /** 回厂日（外发时由派单写入；任务卡「交期」读它）。 */
   expectedDeliveryDate?: string
-  status: 'generated' | 'issued' | 'in_processing' | 'completed' | 'cancelled'
+  status: 'generated' | 'issued' | 'in_processing' | 'completed' | 'outbound_completed' | 'cancelled'
   /**
    * 加工单级码的**人可读短码**（8 位，如 `7K3M9QP2`；键名**冻结**，issue #6867 设计 §11.9）
    * —— 扫码失败 / 相机权限被拒 / 手上没有扫码工具时，工人**手输它 = 扫码**（§11.7「不是可选项」）。
@@ -931,13 +932,11 @@ export interface ProcessingOrder {
    */
   short_code?: string | null
   /**
-   * 加工单二维码的**确切内容**（形如 `https://app.migaozn.com/o/7K3M9QP2`）—— 前端**不拼**、逐字用
-   * （`{base}/o/{短码}` 由服务端装配；前端自己拼 = 域名/路径段的第二份真值）。
+   * 加工单整单裁剪码的**确切内容**（形如 `https://app.migaozn.com/s/b/7K3M9QP2`）—— 前端**不拼**、逐字用
+   * （`{base}/s/b/{短码}` 由服务端装配；前端自己拼 = 域名/路径段的第二份真值）。
    *
-   * 🔴 它仍是**工人端扫码的稳定短链**（issue #6867）：缺它 ⇒ 扫码面出「无码」占位、**不回落加工单号**
-   * （回落 = 扫出来仍是纯文本、打不开任何页面，正是本单要治的病）。
-   * 🔴 2026-12-18 用户裁定移除加工单纸面的扫码报工二维码（issue #10087）—— 纸面不再读它；
-   * 它仍是工人端扫码的稳定短链（issue #6867），缺它 ⇒ 扫码面出「无码」占位。
+   * 🔴 issue #10453 起，成品帘加工单纸面左上角印它（路径在微信已配置的 `/s/` 前缀下，
+   * 扫进小程序批量裁剪页）；面料单 / 缺它 ⇒ 纸面不画假码。旧 `/o/` 路由保留作浏览器兼容。
    */
   scan_url?: string | null
   items?: ProcessingOrderItem[]
@@ -1009,7 +1008,7 @@ export interface ProductionOperation {
   position?: string | null
   /** 工序分组：裁剪 / 车位 / 后道 / 其他 */
   group?: string | null
-  /** 单位：米/套/件/个/折 */
+  /** 单位：提供米/幅/卷（面料单 卷·米、成品帘 幅；存量兼容 套/件/个/折/孔） */
   unit?: string | null
   /** 应做数量 */
   qty?: number
@@ -1055,10 +1054,10 @@ export interface ProductionOperation {
    * 后端已去重、按首次报工时间升序、只取 `work_type='normal'`、空名折「未署名」；
    * 无报工 = 空数组 ⇒ 表格渲染「—」。**商家侧**生产明细专用，不得进顾客面卡片。
    */
-  workers?: string[]
+  workers?: string[]; reported_at?: string | null // 报工时间：最近一次 normal 报工 createdAt（ISO-8601）；无报工 null
 }
-
 /** 按部位（布帘/纱帘/帘头…）分组的工序实例 */
+
 export interface ProductionPosition {
   position_name?: string | null
   /**
@@ -1087,6 +1086,8 @@ export interface ProductionPosition {
   part_short_code?: string | null
   /** 该部位二维码的**确切内容**（如 `https://app.migaozn.com/s/7K3M9QP2`）—— 前端**不拼**，逐字用 */
   scan_url?: string | null
+  /** 专属件码（V260 / #10438）：键恒在（无专属件 = 空数组）；专属唛不得回落成品唛码 */
+  option_codes?: Array<{ label?: string | null; part_token?: string | null; part_short_code?: string | null; scan_url?: string | null }> | null
   /** 订单行商品名（读面按 `order_item_id` 回查订单行）：纸面/弹层标「这一张是给哪一件的」 */
   product_name?: string | null
   /** 订单行宽度（米；V63 列，读面回查；缺键不补默认值） */
@@ -1469,7 +1470,7 @@ export interface CatalogOperation {
   position?: string | null
   /** 作用域：部位级 / 套级（每樘窗一次；缺省按部位级渲染，见 `ProductionScope`） */
   scope?: ProductionScope | null
-  /** 单位：米/套/件/个/折 */
+  /** 单位：提供米/幅/卷（面料单 卷·米、成品帘 幅；存量兼容 套/件/个/折/孔） */
   unit?: string | null
   unit_price: number
   /**
@@ -1806,7 +1807,7 @@ export interface RouteRuleCustomerPriceParams {
  *
  * 用户裁定：「只要能新增工序项就行了，并可以设置为特殊选项或者工序，也支持设置单价」。
  * ⚠️ **两本账**：这里的 `customer_unit_price` 是**对客元/套**（`production_route_rules`），
- * 与工序库 `POST /operations` 的 `unit_price`（**计件**，元/件·米·折，给工人）**互不换算**
+ * 与工序库 `POST /operations` 的 `unit_price`（**计件**，元/米·幅，给工人）**互不换算**
  * ⇒ 本 body **不带** `name` / `group_name` / `unit` / `unit_price` 那套工序字段。
  */
 export interface RouteRuleCreateParams {
@@ -1857,7 +1858,6 @@ export interface RouteRuleTriggerOptions {
    */
   positions: string[]
 }
-
 
 /**
  * 路线写端点失败时的响应体（护栏理由）—— 后端**真实**信封（issue #4308「冻结补遗 ②」）：
@@ -2254,6 +2254,10 @@ export interface Order {
   statusHistory?: StatusHistory[]
   remarks?: OrderRemark[]      // 备注列表
   closeReason?: string         // 关闭原因
+  /** 订单作废标记（issue #10182）：`voidedAt` 非空 = 已作废（仅展示，不参与任何业务计算/操作） */
+  voidedAt?: string
+  voidedBy?: string
+  voidReason?: string
   remark?: string              // 兼容旧字段
   createdAt?: string
   updatedAt?: string
@@ -2760,6 +2764,8 @@ export interface SystemSettings {
 export interface PaymentQrcode {
   paymentType?: string
   imageUrl?: string
+  /** 服务端内联的图片 data URL（issue #10169：纸面 / 截图直接用，不依赖 OSS CORS）；取不到则缺席 */
+  imageDataUrl?: string
   payeeName?: string
   remark?: string
   status?: string

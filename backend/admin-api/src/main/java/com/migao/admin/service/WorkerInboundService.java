@@ -719,6 +719,8 @@ public class WorkerInboundService {
     private static InboundOrderCreateRequest toCreateRequest(WorkerInboundDraftRequest req) {
         InboundOrderCreateRequest create = new InboundOrderCreateRequest();
         create.setSupplier(trimToNull(req.getSupplier()));
+        // issue #10388：工人端选档案时带 id；只给文本的旧请求仍走精确匹配兜底
+        create.setSupplierId(trimToNull(req.getSupplierId()));
         create.setSupplierDocNo(trimToNull(req.getSupplierDocNo()));
         create.setWarehouse(trimToNull(req.getWarehouse()));
         create.setRemark(trimToNull(req.getRemark()));

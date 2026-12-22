@@ -8,6 +8,9 @@
 --     kf_suites, kf_channels, kf_inbox, kf_sync_cursor, kf_session_remote,
 --     kf_send_budget, kf_outbox, kf_policies, kf_agents, kf_media,
 --     kf_customer_link, kf_handoff, kf_customer_bindings
+--     tenant_doc_headers
+--      单据抬头（V256，issue #10373 —— 企业信息里管理多条「企业名称 / 地址 / 电话」，
+--      打印单据默认用默认抬头并可切换；缺这张表，「多抬头」只能退回企业名一份）。
 --      企微顾客 ↔ 客户档案绑定（V227，issue #9574 —— 新客户 = 没有客户档案；
 --      绑定后回填该身份下所有会话的 customer_id，老客户可带出订单/售后）。
 --      微信客服 AI 智能客服（V217，issue #9161 —— 通道/会话镜像/预算/发件箱；
@@ -59,6 +62,15 @@
 --     processing_set_part_tokens,
 --     production_instance_repricing_logs,
 --     production_crafts,
+--     production_operation_definitions, production_operation_definition_versions
+--      生产配置域重构的工序定义 + 版本账（V249，issue #10174 —— 一租户一道逻辑工序一行、
+--      单一价源；旧变体工序库/价目矩阵仍在，切换后旧表才退场），
+--     production_operation_conditions, production_special_options
+--      生产配置域 P2a 条件（触发维 ID）+ 特殊选项（对客价）表（V252，issue #10206 ——
+--      旧 production_route_rules 过渡期仍作兼容镜像），
+--     production_route_template_operations, production_route_template_positions
+--      生产配置域 P2b 路线模板子表（V253，issue #10207 —— 主线/适用帘种关系化、无序集合；
+--      旧 JSONB 列过渡期仍作兼容镜像），
 --     production_operation_position_price_versions,
 --     production_operation_positions, production_operation_price_versions, production_operations,
 --     production_option_factors,

@@ -177,6 +177,35 @@ class ProductionStuckPointServiceTest {
     }
 
     @Test
+    @DisplayName("卡点读数对外 1 位小数：5.283h → 5.3；阈值判断仍用原始小时数")
+    void stalledViewRoundsHoursForDisplayOnly() {
+        ProcessingPositionOperation current = op("op-2", ITEM_CLOTH, 2, "三边", "11", "0", null);
+        current.setCreatedAt(NOW.minusMinutes(317)); // 5.2833h
+
+        Map<String, Object> stalled = service.stalledView(List.of(current), current, NOW);
+
+        assertThat((Double) stalled.get("stalled_hours")).isCloseTo(5.3, within(0.0001));
+        assertThat(stalled.get("kind")).isEqualTo(ProductionStuckPointService.KIND_NOT_STARTED);
+    }
+
+    @Test
+    @DisplayName("报表对外读数 1 位小数，排序仍按原始小时数")
+    void reportRoundsHoursForDisplayAfterSorting() {
+        ProcessingPositionOperation six = op("op-2", ITEM_CLOTH, 2, "三边", "11", "0", null);
+        six.setCreatedAt(NOW.minusMinutes(365)); // 6.0833h
+        ProcessingPositionOperation nine = op("op-5", ITEM_GAUZE, 2, "三边-纱", "8", "0", null);
+        nine.setCreatedAt(NOW.minusMinutes(545)); // 9.0833h
+        stubReport(List.of(set(SET_ID, PO_ID, 14, SET_NO)), List.of(six, nine));
+
+        Map<String, Object> report = service.report(PO_ID, TENANT, NOW);
+
+        List<Map<String, Object>> stuck = stuckOf(report);
+        assertThat(stuck).hasSize(2);
+        assertThat((Double) stuck.get(0).get("stalled_hours")).isCloseTo(9.1, within(0.0001));
+        assertThat((Double) stuck.get(1).get("stalled_hours")).isCloseTo(6.1, within(0.0001));
+    }
+
+    @Test
     @DisplayName("去顺序：别的工序待做/未完成不再阻止本道判卡（无『前道』合取项）")
     void otherOperationsStateDoesNotGateThisOperationsWait() {
         ProcessingPositionOperation other = op("op-1", ITEM_CLOTH, 1, "精裁-布", "11", "6", null);

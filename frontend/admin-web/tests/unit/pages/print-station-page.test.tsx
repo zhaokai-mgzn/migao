@@ -12,17 +12,28 @@ vi.mock('@/lib/use-payment-qrcodes', () => ({
 }))
 
 vi.mock('@/lib/use-route-id', () => ({ useRouteId: () => 'tok' }))
-vi.mock('@/components/orders', () => ({
-  QuotationDoc: () => <div data-testid="quotation-doc" />,
-  SalesDoc: ({ media }: { media?: string }) => (
-    <div data-testid="sales-doc" data-media={media ?? ''} />
-  ),
-  ProcessingDoc: () => <div data-testid="processing-doc" />,
-}))
+vi.mock('@/components/orders', async () => {
+  const { useDocHeader } = await import('@/lib/doc-header-context')
+  return {
+    // 单据替身把生效抬头读出来（issue #10373：打印页必须按任务记录的抬头渲染）
+    QuotationDoc: () => <div data-testid="quotation-doc" data-header={useDocHeader()?.companyName ?? ''} />,
+    SalesDoc: ({ media }: { media?: string }) => (
+      <div data-testid="sales-doc" data-media={media ?? ''} />
+    ),
+    ProcessingDoc: () => <div data-testid="processing-doc" />,
+  }
+})
 vi.mock('@/components/production/TaskCardPrint', () => ({
   default: () => <div data-testid="labels-doc" />,
 }))
-vi.mock('@/lib/wash-label-content', () => ({ toWashLabelInputs: () => [] }))
+vi.mock('@/lib/wash-label-content', () => ({
+  toWashLabelInputs: () => [],
+  // issue #10393：专属唛配置读面未返回时的内置回落（option-catalog 会读这一份）
+  WASH_LABEL_OPTION_GROUPS: [
+    { label: '余料带回', options: ['余料带回-布', '余料带回-纱'] },
+    { label: '绑带', options: ['布绑带', '纱绑带'] },
+  ],
+}))
 
 function jsonBody(data: unknown) {
   return { ok: true, json: async () => ({ success: true, data }) }
@@ -241,6 +252,64 @@ describe('打印站打印页 /print/<token>（issue #9871）', () => {
  * `api.migaozn.com`；相对路径会被 Next 接走 ⇒ `merchant.migaozn.com/api/print/pages/<token>`
  * 回的是 **HTML 404** ⇒ 页面永远显示「打印链接无效或已过期」，真机就没法出纸。
  */
+describe('打印站打印页 · 单据抬头（issue #10373）', () => {
+  it('任务记录的 docHeaderId 决定打印页渲染哪条抬头（不是默认抬头）', async () => {
+    const fetchMock = mockFetch({
+      '/api/print/pages/tok': {
+        jobId: 90,
+        docTarget: 'quotation',
+        orderId: 'order-1',
+        mediaId: 'a4',
+        printerName: 'HP',
+        accessToken: 'short-token',
+        docHeaderId: 2,
+      },
+      '/api/auth/me': { user: { id: 'u-1', tenantName: '亿家纺织' }, roles: [], permissions: [] },
+      '/api/admin/orders/order-1': { id: 'order-1', customerName: '赵凯' },
+      '/api/admin/orders/order-1/shipments': null,
+      '/api/admin/production/orders/order-1/operations': { positions: [] },
+      '/api/admin/processing-orders/order-1': null,
+      '/api/admin/doc-headers': [
+        { id: 1, companyName: '总店', address: '总店地址', phone: '0571-1', isDefault: true },
+        { id: 2, companyName: '分店', address: '分店地址', phone: '0571-2', isDefault: false },
+      ],
+    })
+
+    render(<PrintPage />)
+
+    const doc = await screen.findByTestId('quotation-doc')
+    expect(doc).toHaveAttribute('data-header', '分店')
+    const headerCall = fetchMock.mock.calls.find((call) =>
+      String(call[0]).startsWith('/api/admin/doc-headers'),
+    ) as [string, RequestInit] | undefined
+    expect(headerCall?.[1]?.headers).toMatchObject({ Authorization: 'Bearer short-token' })
+  })
+
+  it('任务没记录抬头（存量任务）⇒ 回落默认抬头；读不到抬头 ⇒ 回落企业名称', async () => {
+    mockFetch({
+      '/api/print/pages/tok': {
+        jobId: 91,
+        docTarget: 'quotation',
+        orderId: 'order-1',
+        mediaId: 'a4',
+        printerName: 'HP',
+        accessToken: 'short-token',
+      },
+      '/api/auth/me': { user: { id: 'u-1', tenantName: '亿家纺织' }, roles: [], permissions: [] },
+      '/api/admin/orders/order-1': { id: 'order-1', customerName: '赵凯' },
+      '/api/admin/orders/order-1/shipments': null,
+      '/api/admin/production/orders/order-1/operations': { positions: [] },
+      '/api/admin/processing-orders/order-1': null,
+      '/api/admin/doc-headers': [
+        { id: 1, companyName: '总店', address: null, phone: null, isDefault: true },
+        { id: 2, companyName: '分店', address: null, phone: null, isDefault: false },
+      ],
+    })
+    render(<PrintPage />)
+    expect(await screen.findByTestId('quotation-doc')).toHaveAttribute('data-header', '总店')
+  })
+})
+
 describe('打印站打印页 · 后端地址前缀', () => {
   it('fetch 的 URL 以 NEXT_PUBLIC_API_BASE_URL 开头（不是相对路径）', async () => {
     vi.resetModules()

@@ -92,7 +92,8 @@ import java.util.Objects;
  * <p>⇒ 本片只落 <b>S3</b>（「<b>全局默认常量</b>（如 {@code T_wait = 4h}）…<b>可配</b>」，
  * §6.4 表格逐字），且按设计的建议<b>响应里带 {@code threshold_source}</b>：今天恒为
  * {@code "default"}（S3）—— S1 落码时才会出现 {@code "history"}。**口径可解释**：
- * 「这道活等了 X 小时，超过阈值 Y 小时（来源：default）」。</p>
+ * {@code evidence.threshold_source} 保留机器值；面向商家的提示用可读标签
+ * （「系统兜底默认值」/「历史中位数」），不把内部标识直接上屏。</p>
  *
  * <h2>与设计的偏离（照实登记）</h2>
  * <ul>
@@ -226,10 +227,11 @@ public class ProductionStuckPointService {
             return view;
         }
         double stalledHours = hoursBetween(op.getCreatedAt(), now);
-        view.put("stalled_hours", stalledHours);
+        // 阈值判断用原始小时数；对外读数统一 1 位小数（与 admin-web / 小程序的展示口径一致）。
         if (stalledHours > waitThresholdHours) {
             view.put("kind", KIND_NOT_STARTED);
         }
+        view.put("stalled_hours", displayStalledHours(stalledHours));
         return view;
     }
 
@@ -281,6 +283,7 @@ public class ProductionStuckPointService {
         List<ProcessingOrderSet> sets = orderSetMapper.selectList(new LambdaQueryWrapper<ProcessingOrderSet>()
                 .eq(ProcessingOrderSet::getTenantId, tenantId)
                 .eq(ProcessingOrderSet::getDeleted, 0)
+                .isNull(ProcessingOrderSet::getVoidedAt)
                 .eq(orderFilter != null, ProcessingOrderSet::getProcessingOrderId, orderFilter));
         Map<String, ProcessingOrderSet> liveSets = new LinkedHashMap<>();
         for (ProcessingOrderSet set : sets == null ? List.<ProcessingOrderSet>of() : sets) {
@@ -292,6 +295,7 @@ public class ProductionStuckPointService {
                 new LambdaQueryWrapper<ProcessingPositionOperation>()
                         .eq(ProcessingPositionOperation::getTenantId, tenantId)
                         .eq(ProcessingPositionOperation::getDeleted, 0)
+                        .isNull(ProcessingPositionOperation::getVoidedAt)
                         .isNotNull(ProcessingPositionOperation::getSetId)
                         .eq(orderFilter != null, ProcessingPositionOperation::getProcessingOrderId,
                                 orderFilter));
@@ -322,9 +326,12 @@ public class ProductionStuckPointService {
             }
             stuck.add(stuckRow(op, liveSets.get(op.getSetId()), stalledHours));
         }
-        // §6.3：`ORDER BY stalled_hours DESC`
+        // §6.3：`ORDER BY stalled_hours DESC`（排序用原始小时数）
         stuck.sort(Comparator.comparingDouble(
                 (Map<String, Object> row) -> (Double) row.get("stalled_hours")).reversed());
+        // 对外读数统一 1 位小数；排序仍按原始值（避免舍入改变排序）。
+        stuck.forEach(row -> row.put("stalled_hours",
+                displayStalledHours((Double) row.get("stalled_hours"))));
 
         Map<String, Object> report = new LinkedHashMap<>();
         report.put("mode", MODE_A);
@@ -361,7 +368,7 @@ public class ProductionStuckPointService {
                 ProductionOperationQueryService.logicalOperationName(op.getOperationName()));
         operation.put("position", ProductionOperationQueryService.displayPosition(
                 op.getOperationName(), op.getPositionKind()));
-        operation.put("unit", op.getUnit());
+        operation.put("unit", ProductionOperationQueryService.displayUnit(op.getUnit()));
         operation.put("qty", op.getQty());
         operation.put("done_qty", op.getDoneQty());
         operation.put("state", stateOf(op));
@@ -378,5 +385,10 @@ public class ProductionStuckPointService {
     /** 等待时长（小时）= {@code (now - since) / 3600}。 */
     private static double hoursBetween(OffsetDateTime since, OffsetDateTime now) {
         return Duration.between(since, now).toMillis() / 3_600_000.0;
+    }
+
+    /** 等待时长对外读数：1 位小数（阈值判断仍使用 {@link #hoursBetween} 的原始值）。 */
+    private static double displayStalledHours(double hours) {
+        return Math.round(hours * 10.0) / 10.0;
     }
 }
