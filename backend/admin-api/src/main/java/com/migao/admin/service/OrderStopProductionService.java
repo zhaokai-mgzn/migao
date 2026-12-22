@@ -157,7 +157,7 @@ public class OrderStopProductionService {
                         .eq(ProcessingPositionOperation::getTenantId, tenantId)
                         .eq(ProcessingPositionOperation::getDeleted, 0)
                         .set(ProcessingPositionOperation::getDoneQty, BigDecimal.ZERO)
-                        .set(ProcessingPositionOperation::getStatus, "pending")
+                        .set(ProcessingPositionOperation::getStatus, ProcessingPositionOperation.STATUS_PENDING)
                         .set(ProcessingPositionOperation::getDoneAt, null)
                         .set(ProcessingPositionOperation::getStartedAt, null)
                         .set(ProcessingPositionOperation::getUpdatedAt, now));
@@ -311,7 +311,7 @@ public class OrderStopProductionService {
                     .eq(ProcessingPositionOperation::getTenantId, tenantId)
                     .eq(ProcessingPositionOperation::getDeleted, 0)
                     .set(ProcessingPositionOperation::getDoneQty, carriedDone)
-                    .set(ProcessingPositionOperation::getStatus, "done")
+                    .set(ProcessingPositionOperation::getStatus, ProcessingPositionOperation.STATUS_DONE)
                     .set(ProcessingPositionOperation::getDoneAt, oldOp.getDoneAt())
                     .set(ProcessingPositionOperation::getStartedAt, oldOp.getStartedAt())
                     .set(ProcessingPositionOperation::getUpdatedAt, now));
@@ -324,6 +324,10 @@ public class OrderStopProductionService {
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("operation_id", op.getId());
         view.put("operation_name", op.getOperationName());
+        view.put("logical_name",
+                ProductionOperationQueryService.logicalOperationName(op.getOperationName()));
+        view.put("position",
+                ProductionOperationQueryService.displayPosition(op.getOperationName(), op.getPositionKind()));
         view.put("order_item_id", op.getOrderItemId());
         view.put("set_no", op.getSetNo());
         view.put("done_qty", doneQty);
