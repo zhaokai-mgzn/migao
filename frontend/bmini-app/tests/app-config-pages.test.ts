@@ -13,8 +13,8 @@
  *
  * | # | 判据 | 红证（怎么让它单独变红） |
  * |---|---|---|
- * | ① | 正跑：现取 **27 条**（23 主包 + 4 分包），4 个管理面合成后**逐字等于**拆分前的路由；无重复登记 | 从 `subPackages` 摘掉一条 ⇒ 该路由不在清单里 |
- * | ② | 🔴 分包声明**不能绕过**：摘掉整个 `subPackages` 段 ⇒ 清单只剩 23 条、4 个管理面全部消失（证明解析不是从别处「补」出来的） | 把解析改成只读主包 `pages` ⇒ 本条红 |
+ * | ① | 正跑：现取 **28 条**（24 主包 + 4 分包），4 个管理面合成后**逐字等于**拆分前的路由；无重复登记 | 从 `subPackages` 摘掉一条 ⇒ 该路由不在清单里 |
+ * | ② | 🔴 分包声明**不能绕过**：摘掉整个 `subPackages` 段 ⇒ 清单只剩 24 条、4 个管理面全部消失（证明解析不是从别处「补」出来的） | 把解析改成只读主包 `pages` ⇒ 本条红 |
  * | ③ | 空 `pages` / 只有 `subPackages` 没有 `root` ⇒ **抛错**（判红，不静默返回空集） | 把分包 `pages: [...]` 改成 `pages: []` ⇒ 抛「pages 为空」 |
  * | ④ | 同一路由同时登记在主包与分包 ⇒ **抛错**（微信会认两份，归属靠猜 ⇒ 不许猜） | 往主包 `pages` 再加一条 `pages/admin/pool/index` ⇒ 抛「重复登记」 |
  * | ⑤ | 注释里的 `pages: [` 骗不过解析（先剥注释；`app.config.ts` 的注释里确实出现过方括号） | 把剥注释去掉 ⇒ 解析被注释里的 `]` 截断 ⇒ 抛「方括号没有配对」/条数漂移 |
@@ -47,9 +47,9 @@ function mutate(source: string, from: string, to: string): string {
 }
 
 describe('app.config 页面清单：主包 + 分包的唯一解析口径（issue #8979）', () => {
-  it('① 正跑：27 条（23 主包 + 4 分包），管理面合成路由与拆分前逐字相同，且无重复', () => {
+  it('① 正跑：28 条（24 主包 + 4 分包），管理面合成路由与拆分前逐字相同，且无重复', () => {
     const pages = parseAppConfigPages(readSource())
-    expect(pages.length).toBe(27)
+    expect(pages.length).toBe(28)
     for (const route of ADMIN_ROUTES) expect(pages).toContain(route)
     expect(new Set(pages).size).toBe(pages.length)
   })
@@ -67,7 +67,7 @@ describe('app.config 页面清单：主包 + 分包的唯一解析口径（issue
     ].join('\n')
     const mutated = mutate(source, block, '')
     const pages = parseAppConfigPages(mutated)
-    expect(pages.length).toBe(23)
+    expect(pages.length).toBe(24)
     for (const route of ADMIN_ROUTES) expect(pages).not.toContain(route)
   })
 

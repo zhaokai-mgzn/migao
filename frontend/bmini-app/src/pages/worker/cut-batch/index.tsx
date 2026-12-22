@@ -408,7 +408,7 @@ export default function WorkerCutBatchPage() {
             <Button
               className='cut-batch-page__primary'
               data-testid='cut-batch-submit'
-              disabled={submitting || selectedSetIds.length === 0 || missingBatchCount > 0 ? true : undefined}
+              disabled={submitting || selectedSetIds.length === 0 || missingBatchCount !== 0 ? true : undefined}
               onClick={() => void submit()}
             >
               {submitting
