@@ -212,9 +212,11 @@ export default function PrintPage() {
         customerName: processingOrder?.customerName ?? order?.customerName,
         positions,
         items: processingOrder?.items,
+        // issue #10437：存量加工单快照没有 productCode，按 itemId 从订单明细 skuCode 补商品货号
+        orderItems: order?.items,
         optionGroups: washLabelOptionGroups,
       }),
-    [companyName, processingOrder, order?.customerName, positions, washLabelOptionGroups],
+    [companyName, processingOrder, order?.customerName, order?.items, positions, washLabelOptionGroups],
   )
 
   // 就绪信号：数据已提交进 DOM + 字体就绪 + 两帧之后（打印站轮询这个标志再 PrintAsync）
@@ -307,6 +309,7 @@ export default function PrintPage() {
             customerName={processingOrder.customerName}
             positions={positions}
             items={processingOrder.items}
+            orderItems={order?.items}
             printTarget="labels"
             inline
             washLabelOptionGroups={washLabelOptionGroups}

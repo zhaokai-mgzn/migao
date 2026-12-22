@@ -37,6 +37,7 @@ import {
   toWashLabelInputs,
   washLabelCopies,
   washLabelDocNo,
+  washLabelItemsWithProductCodes,
   washLabelOptionGroupsOf,
   washLabelPleats,
   washLabelRows,
@@ -67,6 +68,7 @@ const ITEM = {
   itemId: 'item-1',
   productName: '2699系列雪尼尔窗帘面料',
   sku: '0012',
+  productCode: '2659',
   colorName: '米白',
   // 布料批次（快照键 `batchNo`，派工指派批次时写入）—— 纸面**末行**（issue #7872）
   batchNo: 'PC-20261026-0001',
@@ -121,10 +123,10 @@ describe('washLabelRows — 纸面内容与行序（issue #6656 → #7816 → #7
     expect(textOf(rows, 'customer')).toBe(`客户: ${CUSTOMER}`)
     expect(textOf(rows, 'setNo')).toBe('第 1 套 / 共 2 套')
     expect(textOf(rows, 'positionKind')).toBe('帘种: 布帘')
-    // issue #7856：该行的**值** = `colorName`（不是 `sku`）；
-    // 🔴 issue #7872（2026-10-26 用户逐字「这里的颜色文案改成货号，右侧的内容不要变化了」）
-    //    ⇒ 前缀由 `颜色` 改 **`货号`**、值一字不动（`米白` 原样）
-    expect(textOf(rows, 'color')).toBe('货号: 米白')
+    // issue #10437（2026-12-22 用户逐字「货号，颜色，门幅」）：货号 = 商品货号（`products.sku_code`），
+    // 颜色 = `colorName`；两行相邻、货号在前（与成品帘水洗唛同序）。
+    expect(textOf(rows, 'productCode')).toBe('货号: 2659')
+    expect(textOf(rows, 'color')).toBe('颜色: 米白')
     // issue #7856：安装去向（小区 = 订单级、位置 = 件级）—— 都印。
     // 🔴 **issue #7986（2026-10-28 用户逐字「把安装小区和安装位置放置到客户那一行下面」）**
     //    ⇒ 紧跟在**客户**之后（改回「帘种之后」⇒ 下面两条绝对位次断言必红）
@@ -168,6 +170,8 @@ describe('washLabelRows — 纸面内容与行序（issue #6656 → #7816 → #7
     expect(paper).not.toContain('加工方式') // 前缀退场（用户逐字「可以移除」）
     expect(paper).not.toContain('定高买宽') // 加工类型不上纸（用户逐字）
     expect(paper).not.toContain('定宽买高')
+    // 货号取商品货号，不拿 SKU 组合码（`item.sku` = `0012`）冒充（issue #7636 口径不变）
+    expect(paper).not.toContain('0012')
 
     // 🔴 行里**没有**行数预算（issue #7833：有预算就有省略号）—— 只带 key + text
     expect(Object.keys(rows[0]).sort()).toEqual(['key', 'text'])
@@ -209,15 +213,24 @@ describe('washLabelRows — 纸面内容与行序（issue #6656 → #7816 → #7
     expect(textOf(fullRows(), 'size')).toBe('宽高: 3×2.75米')
   })
 
-  it('判据 ④：`货号` 行的**值** = `colorName`（issue #7872：只改文案、值不变）；缺值 ⇒ 该行不出现', () => {
-    expect(textOf(fullRows(), 'color')).toBe('货号: 米白')
-    // 缺 `colorName`（存量快照）⇒ 不出该行；**不拿 sku 顶替**（issue #7856 用户「不要展示sku」仍有效）
+  it('判据 ④：`货号` / `颜色` 各取自己的字段（issue #10437）；缺值 ⇒ 该行不出现，不拿别的字段顶替', () => {
+    expect(textOf(fullRows(), 'productCode')).toBe('货号: 2659')
+    expect(textOf(fullRows(), 'color')).toBe('颜色: 米白')
+    // 缺 `productCode` ⇒ 不出「货号」行；不拿 SKU 组合码 `sku` 顶替（issue #7636 口径）
+    const noCode = { ...ITEM, productCode: undefined } as unknown as ProcessingOrderItem
+    const noCodeRows = washLabelRows({ position: POSITION, item: noCode })
+    expect(textOf(noCodeRows, 'productCode')).toBeUndefined()
+    expect(textOf(noCodeRows, 'color')).toBe('颜色: 米白')
+    // 缺 `colorName` ⇒ 不出「颜色」行；货号仍照常
     const noColor = { ...ITEM, colorName: undefined } as unknown as ProcessingOrderItem
-    expect(textOf(washLabelRows({ position: POSITION, item: noColor }), 'color')).toBeUndefined()
-    // sku 不上纸（改前印「货号: 0012」⇒ 本条必红）
+    const noColorRows = washLabelRows({ position: POSITION, item: noColor })
+    expect(textOf(noColorRows, 'color')).toBeUndefined()
+    expect(textOf(noColorRows, 'productCode')).toBe('货号: 2659')
+    // sku 组合码不上纸（改前印「货号: 0012」⇒ 本条必红）
     expect(fullRows().map((row) => row.text).join('｜')).not.toContain('0012')
-    // 🔴 旧文案 `颜色` 不得残留（issue #7872 用户逐字「这里的颜色文案改成货号」）
-    expect(fullRows().map((row) => row.text).join('｜')).not.toContain('颜色')
+    // 两行相邻且货号在前（与成品帘水洗唛同序）
+    const keys = fullRows().map((row) => row.key)
+    expect(keys.indexOf('color')).toBe(keys.indexOf('productCode') + 1)
   })
 
   it('🔴 判据 ⑦：布料批次 = 快照 `batchNo`；未指派 ⇒ 如实 `—`；无快照行 ⇒ 该行不出现（issue #7872）', () => {
@@ -233,7 +246,7 @@ describe('washLabelRows — 纸面内容与行序（issue #6656 → #7816 → #7
     expect(textOf(washLabelRows({ position: POSITION, item: null }), 'batchNo')).toBeUndefined()
   })
 
-  it('判据 ④-b：**帘种紧跟在颜色下面**（用户 2026-10-26「再加个帘种，放到货号下面」）', () => {
+  it('判据 ④-b：**帘种紧跟在颜色下面**（用户 2026-10-26「再加个帘种，放到货号下面」；#10437 后仍在颜色之后）', () => {
     // 有颜色行时：颜色 → 帘种 相邻且顺序固定
     const keys = fullRows().map((row) => row.key)
     expect(keys.indexOf('positionKind')).toBe(keys.indexOf('color') + 1)
@@ -471,6 +484,35 @@ describe('toWashLabelInputs — 加工单 ⇒ 逐张输入（#6439 → #6656 →
     expect(labels[0].rows?.map((row) => row.text)).toContain('韩褶公式 52折')
   })
 
+  it('🔴 issue #10437：货号按 itemId 从订单明细 skuCode 补齐（存量快照没有 productCode 也印得出货号）', () => {
+    const noCode = { ...ITEM, productCode: undefined } as unknown as ProcessingOrderItem
+    const orderItems = [{ id: 'item-1', skuCode: '2659' }]
+    const enriched = washLabelItemsWithProductCodes([noCode], orderItems)
+    expect(enriched[0].productCode).toBe('2659')
+    // 不原地改输入（快照对象是只读真相，补键只发生在出纸数据上）
+    expect(noCode.productCode).toBeUndefined()
+    // 快照自带 productCode 优先；找不到订单行 ⇒ 不补、不拿 sku 组合码冒充
+    expect(
+      washLabelItemsWithProductCodes([{ ...ITEM, productCode: 'SNAP-1' }], orderItems)[0].productCode,
+    ).toBe('SNAP-1')
+    expect(
+      washLabelItemsWithProductCodes([{ ...ITEM, productCode: undefined, itemId: 'missing' }], orderItems)[0]
+        .productCode,
+    ).toBeUndefined()
+    // 直连通道同源：行清单里出现货号行
+    const labels = toWashLabelInputs({
+      positions: [POSITION],
+      items: [noCode],
+      orderItems,
+      customerName: CUSTOMER,
+    })
+    expect(labels[0].rows?.map((row) => row.text)).toContain('货号: 2659')
+    // 订单明细缺省 ⇒ 不出货号行（不猜），颜色行仍在
+    const plain = washLabelRows({ position: POSITION, item: noCode, variant: 'option' })
+    expect(plain.map((row) => row.key)).not.toContain('productCode')
+    expect(plain.map((row) => row.key)).toContain('color')
+  })
+
   it('空输入 ⇒ 空数组（不造占位：直连入口据此禁用，不是打一张空白纸）', () => {
     expect(toWashLabelInputs()).toEqual([])
     expect(toWashLabelInputs({ positions: null })).toEqual([])
@@ -632,7 +674,7 @@ describe('专属唛 —— 余料带回 / 绑带 每套一张（issue #8002）',
     expect(checked).toBe(24)
   })
 
-  it('直连通道同样含专属唛（与系统打印同源）：条数 / 副标题 / 纸型一致；行清单 = 专属唛 5 行', () => {
+  it('直连通道同样含专属唛（与系统打印同源）：条数 / 副标题 / 纸型一致；行清单 = 专属唛 10 行', () => {
     const labels = toWashLabelInputs({
       processingOrderNo: PROCESSING_ORDER_NO,
       customerName: CUSTOMER,
@@ -642,8 +684,8 @@ describe('专属唛 —— 余料带回 / 绑带 每套一张（issue #8002）',
     // 双开 2 + 余料 1
     expect(labels).toHaveLength(3)
     expect(labels.map((label) => label.optionLabel ?? null)).toEqual([null, null, '余料带回'])
-    // 🔴 issue #8107：专属唛的行清单 = 同一份 `washLabelRows`（**`variant: 'option'`**，不另写推导）——
-    //    与常规唛共用取值链、只是行集合收窄到 5 行
+    // 🔴 issue #8107 / #10437：专属唛的行清单 = 同一份 `washLabelRows`（**`variant: 'option'`**，不另写推导）——
+    //    与常规唛共用取值链、只是行集合收窄到 10 行
     expect(labels[2].rows?.map((row) => row.text)).toEqual(
       washLabelRows({
         position: POSITION,
@@ -656,14 +698,14 @@ describe('专属唛 —— 余料带回 / 绑带 每套一张（issue #8002）',
       }).map((row) => row.text),
     )
     // 纸型也跟着这张纸走（两条通道同读 `sheet.media`）
-    expect(labels.map((label) => label.media)).toEqual(['label-50x140', 'label-50x140', 'label-50x80-option'])
+    expect(labels.map((label) => label.media)).toEqual(['label-50x140', 'label-50x140', 'label-50x110-option'])
   })
 })
 
-describe('专属唛瘦身 —— 只印 5 行 + 二维码，纸型 50×80（issue #8107 → #8163）', () => {
+describe('专属唛增补 —— 10 行 + 二维码，纸型 50×110（issue #10437）', () => {
   const OPTION_ITEM = { ...ITEM, specialOptions: ['余料带回-布', '布绑带'] } as unknown as ProcessingOrderItem
 
-  it('🔴 专属唛的行集合 = 恰好 5 行，顺序 = 货号 / 门幅 / 宽高 / 工艺 / 特殊选项', () => {
+  it('🔴 专属唛的行集合 = 恰好 10 行，顺序 = 客户 / 安装小区 / 安装位置 / 套序 / 货号 / 颜色 / 门幅 / 宽高 / 工艺 / 特殊选项', () => {
     const rows = washLabelRows({
       position: POSITION,
       item: OPTION_ITEM,
@@ -674,10 +716,26 @@ describe('专属唛瘦身 —— 只印 5 行 + 二维码，纸型 50×80（issu
       variant: 'option',
     })
     expect(rows.map((row) => row.key)).toEqual([...WASH_LABEL_OPTION_ROW_KEYS])
-    expect(rows.map((row) => row.key)).toEqual(['color', 'doorWidth', 'size', 'craft', 'specialOptions'])
+    expect(rows.map((row) => row.key)).toEqual([
+      'customer',
+      'installCommunity',
+      'installRoom',
+      'setNo',
+      'productCode',
+      'color',
+      'doorWidth',
+      'size',
+      'craft',
+      'specialOptions',
+    ])
     // 逐行文本 = 与常规唛**同一套取值链**（不是另写的推导）
     expect(rows.map((row) => row.text)).toEqual([
-      '货号: 米白',
+      `客户: ${CUSTOMER}`,
+      '安装小区: 春江花园 3栋2单元',
+      '安装位置: 主卧',
+      '第 1 套 / 共 2 套',
+      '货号: 2659',
+      '颜色: 米白',
       '门幅: 2.8米',
       '宽高: 3×2.75米',
       '韩褶 · 超高 · 倒幅 · 双开 · 定型',
@@ -688,7 +746,7 @@ describe('专属唛瘦身 —— 只印 5 行 + 二维码，纸型 50×80（issu
     ])
   })
 
-  it('🔴 负控：退场行在专属唛里**一条都取不到**（10 个键逐个反查）', () => {
+  it('🔴 负控：退场行在专属唛里**一条都取不到**（6 个键逐个反查）', () => {
     const rows = washLabelRows({
       position: POSITION,
       item: OPTION_ITEM,
@@ -701,11 +759,7 @@ describe('专属唛瘦身 —— 只印 5 行 + 二维码，纸型 50×80（issu
     const keys = rows.map((row) => row.key)
     for (const gone of [
       'docNo',
-      'customer',
-      'setNo',
       'positionKind',
-      'installCommunity',
-      'installRoom',
       'meters',
       'pleats',
       'remark',
@@ -715,20 +769,16 @@ describe('专属唛瘦身 —— 只印 5 行 + 二维码，纸型 50×80（issu
     }
     // 纸面文本里也不得出现它们的值（改回全字段 ⇒ 任一条必红）
     const paper = rows.map((row) => row.text).join('｜')
-    expect(paper).not.toContain(CUSTOMER)
     expect(paper).not.toContain('20260921-8237')
-    expect(paper).not.toContain('第 1 套')
-    expect(paper).not.toContain('春江花园')
-    expect(paper).not.toContain('主卧')
     expect(paper).not.toContain('用料')
     expect(paper).not.toContain('韩褶公式 52折')
     expect(paper).not.toContain('加铅块')
     expect(paper).not.toContain('PC-20261026-0001')
   })
 
-  it('🔴 负控：常规唛仍是 15 行、一字未改（专属唛瘦身不许波及常规唛）', () => {
+  it('🔴 负控：常规唛仍是 16 行、行集合与专属唛同序（专属唛增补不许破坏行序契约）', () => {
     const rows = fullRows()
-    expect(rows).toHaveLength(15)
+    expect(rows).toHaveLength(16)
     // 🔴 issue #8145 收口：常规唛的**行集合与纸型**没变，但「特殊选项」行**确实**变了 ——
     // 它随 #8007 全系统展示归一改印展示名（`余料带回-布` ⇒ `余料带回`、`布绑带` ⇒ `绑带`）。
     // 有人把纸面改回 join key（`余料带回-布、布绑带`）⇒ 下面这条逐字断言必红。
@@ -806,22 +856,23 @@ describe('专属唛瘦身 —— 只印 5 行 + 二维码，纸型 50×80（issu
     )
   })
 
-  it('🔴 纸型：专属唛 = label-50x80-option、常规唛 = label-50x140（sheet 上给，两条通道同读）', () => {
+  it('🔴 纸型：专属唛 = label-50x110-option、常规唛 = label-50x140（sheet 上给，两条通道同读）', () => {
     const sheets = washLabelSheets({ positions: [POSITION], items: [OPTION_ITEM] })
     // 双开 ⇒ 常规 2 张 + 专属 2 张（余料 / 绑带）
     expect(sheets).toHaveLength(4)
     expect(sheets.map((sheet) => sheet.media)).toEqual([
       'label-50x140',
       'label-50x140',
-      'label-50x80-option',
-      'label-50x80-option',
+      'label-50x110-option',
+      'label-50x110-option',
     ])
     expect(sheets.map((sheet) => sheet.variant)).toEqual(['regular', 'regular', 'option', 'option'])
     // 常量本身 = 矩阵里那两张纸（写死别的 id ⇒ TS 类型 + 本判据双红）
     expect(WASH_LABEL_REGULAR_MEDIA).toBe('label-50x140')
-    expect(WASH_LABEL_OPTION_MEDIA).toBe('label-50x80-option')
-    // 🔴 issue #8163：专属唛纸长 100 → 80，旧介质**退场**（矩阵只登记在用介质）；
-    //    新介质**不复用** `label-50x80`（那是入库标签且 measurement = 待实测）
+    expect(WASH_LABEL_OPTION_MEDIA).toBe('label-50x110-option')
+    // 🔴 issue #10437：专属唛补字段后纸长回到 110；不复用入库标签 `label-50x80`，
+    //    旧介质 `label-50x80-option` / `label-50x100` 已退场（矩阵只登记在用介质）
+    expect(WASH_LABEL_OPTION_MEDIA as string).not.toBe('label-50x80-option')
     expect(WASH_LABEL_OPTION_MEDIA as string).not.toBe('label-50x100')
     expect(WASH_LABEL_OPTION_MEDIA).not.toBe('label-50x80')
     // 直连通道按 sheet 给到每张输入
@@ -829,12 +880,12 @@ describe('专属唛瘦身 —— 只印 5 行 + 二维码，纸型 50×80（issu
     expect(labels.map((label) => label.media)).toEqual([
       'label-50x140',
       'label-50x140',
-      'label-50x80-option',
-      'label-50x80-option',
+      'label-50x110-option',
+      'label-50x110-option',
     ])
   })
 
-  it('🔴 张数 / 张序 / 每套连续（#8074 既有判据）**一字不改**（瘦身只动行集合与纸型）', () => {
+  it('🔴 张数 / 张序 / 每套连续（#8074 既有判据）**一字不改**（只动行集合与纸型）', () => {
     const sheets = washLabelSheets({ positions: [POSITION], items: [OPTION_ITEM] })
     expect(sheets.map((sheet) => sheet.optionLabel)).toEqual([null, null, '余料带回', '绑带'])
     expect(sheets.map((sheet) => sheet.subtitle)).toEqual([

@@ -347,9 +347,11 @@ export default function OrderDetailPage() {
         customerName: processingOrder?.customerName ?? order?.customerName,
         positions: orderOperations,
         items: processingOrder?.items,
+        // issue #10437：存量加工单快照没有 productCode，按 itemId 从订单明细 skuCode 补商品货号
+        orderItems: order?.items,
         optionGroups: washLabelOptionGroups,
       }),
-    [companyName, processingOrder, order?.customerName, orderOperations, washLabelOptionGroups],
+    [companyName, processingOrder, order?.customerName, order?.items, orderOperations, washLabelOptionGroups],
   )
 
   /**
@@ -1011,6 +1013,7 @@ export default function OrderDetailPage() {
             customerName={processingOrder.customerName}
             positions={orderOperations}
             items={processingOrder.items}
+            orderItems={order?.items}
             printTarget={printTarget}
             washLabelOptionGroups={washLabelOptionGroups}
           />
@@ -1138,6 +1141,7 @@ export default function OrderDetailPage() {
               customerName={processingOrder.customerName}
               positions={orderOperations}
               items={processingOrder.items}
+              orderItems={order?.items}
               inline
               washLabelOptionGroups={washLabelOptionGroups}
             />
