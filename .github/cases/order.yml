@@ -5201,7 +5201,7 @@ cases:
     precondition: "[backend-contract] 确定性判据（无 LLM 环节）：管理端改单走 PUT /api/admin/orders/{id}/content；前端复用 orders/new/page.tsx（initialOrder 进入编辑模式）。"
     data_checks:
       - "判据 1·**可编辑范围**：待付款保持可改；活跃加工单为 generated 且订单为待付款/已确认/生产中/已打包时可改；活跃加工单为 issued/in_processing 且订单为 confirmed/producing 时可改（issue #10418，改后由操作员确认截停）；活跃加工单 completed/outbound_completed 或订单已发货/已完成/已取消 ⇒ 422（界面不给死路）。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderContentEditTest.java（nonPendingOrderIsRejectedWith422AndWritesNothing / processingOrderInProgressAllowsEditWithoutAutoCancel / completedProcessingOrderStillRejectsEdit / generatedProcessingOrderAllowsEditWithoutAutoCancel / generatedProcessingOrderDoesNotAllowEditAfterShip）· OrderStatusTransitionsTest。"
-      - "判据 2·**改单保存不自动作废**：改单保存只更新订单内容/库存销量，不自动 CAS 加工单或回补批次；保存后由操作员在弹层选择不截停或截停（截停走 stop-production，见 OR-081）。执行点 = OrderContentEditTest（generatedProcessingOrderAllowsEditWithoutAutoCancel / processingOrderInProgressAllowsEditWithoutAutoCancel 断言 markStatusIfFrom + stockBatchConsumptionService.reverse 未被调用）。"
+      - "判据 2·**改单保存不自动作废**：改单保存只更新订单内容/库存销量，不自动 CAS 加工单或回补批次；保存后由操作员在弹层选择不截停或截停（截停走 stop-production，见 OR-082）。执行点 = OrderContentEditTest（generatedProcessingOrderAllowsEditWithoutAutoCancel / processingOrderInProgressAllowsEditWithoutAutoCancel 断言 markStatusIfFrom + stockBatchConsumptionService.reverse 未被调用）。"
       - "判据 3·**库存/销量对称处理**：pending 未扣库存 ⇒ 只重跑前置校验（既有行为）；已确认/生产中/已打包已扣过 ⇒ 先按旧明细回补、再按新明细校验并重新扣减（与确认付款同一套 OrderStockService）。执行点 = OrderContentEditTest（editDoesNotRollbackStock / generatedProcessingOrderAllowsEditAndIsAutoCancelled 断言 decreaseSales + increaseSales）。"
       - "判据 4·**前端复用建单页**：订单详情「修改订单」跳转 /orders/{id}/edit（不再挂弹窗）；该页只读订单后把 initialOrder 交给 orders/new/page.tsx；修改订单弹框相关组件与测试整体删除。执行点 = frontend/admin-web/tests/unit/pages/order-detail.test.tsx（待付款/已确认+generated/已确认+issued 显示并跳转；已打包+issued 不显示）· frontend/admin-web/tests/unit/pages/order-edit-page.test.tsx（读单→渲染 forms / 读失败四态）。"
       - "判据 5·**改单回填与提交**：订单落库真值（颜色/规格/加工项/特殊选项/加工费组合改价/手工加工费行/安装信息/售卖方式等）回填到同一套表单；保存调用 updateOrderContent，明细不带 subtotal、金额由服务端重算；配布边合并回主布行。执行点 = frontend/admin-web/tests/unit/pages/orders-new-edit.test.tsx · frontend/admin-web/tests/unit/lib/order-edit-prefill.test.ts。"
@@ -5223,9 +5223,9 @@ cases:
 
 
   # ==========================================================================
-  # OR-081（issue #10418，用户 2026-12-22）：改单截停并续产
+  # OR-082（issue #10418，用户 2026-12-22）：改单截停并续产
   # ==========================================================================
-  - id: OR-081
+  - id: OR-082
     legacy_id: ""
     title: "改单截停生产流程：旧加工单/旧码明确失效，自动生成新加工单（新水洗唛），已报工进度按订单套数继承，可勾选部分已报工工序撤销后重报"
     domains:

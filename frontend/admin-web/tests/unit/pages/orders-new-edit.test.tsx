@@ -1,4 +1,4 @@
-// case_ids: OR-080, OR-081
+// case_ids: OR-080, OR-082
 /**
  * 修改订单复用创建订单界面（issue #10387）—— 页面级判据：
  * 同样是 `orders/new/page.tsx`，传 `initialOrder` 即进入编辑模式：
