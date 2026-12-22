@@ -111,7 +111,8 @@ class AutoBatchDispatchTest {
     /** 三级降级里 {@code generate} 被调到的**逐次入参快照**（判定「调了什么」的证据）。 */
     private final List<Call> calls = new ArrayList<>();
 
-    private record Call(List<String> orderIds, Boolean pooled, String rule) {
+    private record Call(List<String> orderIds, List<String> assignmentItemIds, Boolean pooled,
+                        String rule) {
     }
 
     @BeforeEach
@@ -342,7 +343,7 @@ class AutoBatchDispatchTest {
         stubPool(List.of(order("o-bad", "ORD-BAD", 1, false, LocalDate.now())));
         // 三级尝试全部失败（真实形态：状态不对 / 已有加工单 / 无候选批次）
         doAnswer(inv -> {
-            note(inv.getArgument(0), inv.getArgument(5), inv.getArgument(4));
+            note(inv.getArgument(0), inv.getArgument(1), inv.getArgument(5), inv.getArgument(4));
             List<ProcessingOrderService.GenerateResult> out = new ArrayList<>();
             for (String id : inv.<List<String>>getArgument(0)) {
                 out.add(ProcessingOrderService.GenerateResult.fail(id, "FAKE", "夹具：派不出去", null));
@@ -394,6 +395,11 @@ class AutoBatchDispatchTest {
         assertThat(calls.get(0).rule())
                 .as("直派也要按自动批次规则分配批次（#10136：传 null ⇒ 未指定批次的行不补位、批号恒空）")
                 .isEqualTo(ProcessingOrderService.AUTO_BATCH_DEFAULT_ASSIGNMENT_RULE);
+        assertThat(calls.get(0).assignmentItemIds())
+                .as("🔴 光传规则不够：buildDesignations 在 assignments 为空时直接返回 ⇒ 规则永远到不了"
+                        + " suggestedBatchNo（#10416，生产 20261222-0002 布料批次 —）。"
+                        + "直派必须像成批/兜底腿一样传逐行占位（batchNo 留空，由规则补位）")
+                .containsExactly("i-1");
         assertThat(outcome.reasons()).anySatisfy(reason -> assertThat(reason).contains("direct_dispatch"));
     }
 
@@ -424,21 +430,34 @@ class AutoBatchDispatchTest {
     }
 
     @Test
-    @DisplayName("🔴 类级守卫：三条自动派单腿（成批 / 直派 / 兜底）都必须把策略规则传给 generate")
+    @DisplayName("🔴 类级守卫：三条自动派单腿（成批 / 直派 / 兜底）都必须把规则与逐行 assignments 传给 generate")
     void allAutoDispatchLegsPassPolicyRule() {
-        // 成批腿与直派腿的规则断言分别在 tenantSwitchOnKeepsBatchFlowAndCreationDoesNotAutoBatch /
-        // tenantSwitchDefaultOffDispatchesDirectlyOnOrderCreated；这里补兜底腿，三条腿全覆盖。
-        stubPool(List.of(order("o-due", "ORD-DUE", 1, false, LocalDate.of(2020, 1, 1))));
+        // 一条腿漏 assignments ⇒ buildDesignations 早返回 ⇒ 规则被静默丢掉（#10416 的形态）。
+        // 这里把三条腿各跑一次，逐次断言「有规则 + 有逐行占位」。
         stubGenerateOk();
 
-        ProcessingOrderService.AutoBatchOutcome outcome =
-                service.autoBatchDispatchDue(TENANT, "due_scan", policy(80, "0.2", "30", 7));
+        // ① 直派（批量派单关闭 + 订单创建事件）
+        stubPool(List.of(order("o-1", "ORD-1", 1, false, LocalDate.of(2020, 1, 1))));
+        when(tenantMapper.selectById(TENANT)).thenReturn(Tenant.builder().id(TENANT).build());
+        ReflectionTestUtils.setField(service, "tenantMapper", tenantMapper);
+        service.autoBatchDispatch(TENANT, PoolChangeNotifier.TRIGGER_ORDER_CREATED);
 
-        assertThat(outcome.dispatchedOrderNos()).hasSize(1);
-        assertThat(calls).hasSize(1);
-        assertThat(calls.get(0).rule())
-                .as("兜底腿同样必须带规则（漏规则 ⇒ 未指定批次的行不补位、批号恒空）")
-                .isEqualTo(ProcessingOrderService.AUTO_BATCH_DEFAULT_ASSIGNMENT_RULE);
+        // ② 成批（显式策略；不经租户开关分支）
+        service.autoBatchDispatch(TENANT, "t", policy(80, "0.2", "3", 7));
+
+        // ③ 兜底（到期扫描）
+        service.autoBatchDispatchDue(TENANT, "due_scan", policy(80, "0.2", "30", 7));
+
+        assertThat(calls).as("三条腿各派一次").hasSize(3);
+        for (Call call : calls) {
+            assertThat(call.rule())
+                    .as("漏规则 ⇒ 未指定批次的行不补位、批号恒空")
+                    .isEqualTo(ProcessingOrderService.AUTO_BATCH_DEFAULT_ASSIGNMENT_RULE);
+            assertThat(call.assignmentItemIds())
+                    .as("漏逐行 assignments ⇒ buildDesignations 早返回，规则同样到不了 suggestedBatchNo"
+                            + "（#10416）")
+                    .containsExactly("i-1");
+        }
     }
 
     @Test
@@ -505,8 +524,16 @@ class AutoBatchDispatchTest {
                 .with(fillRatio, converge, minBatch, cycleDays);
     }
 
-    private void note(List<String> orderIds, Object pooled, Object rule) {
-        calls.add(new Call(List.copyOf(orderIds), (Boolean) pooled, (String) rule));
+    private void note(List<String> orderIds, Object assignments, Object pooled, Object rule) {
+        List<String> itemIds = new ArrayList<>();
+        if (assignments instanceof List<?> rows) {
+            for (Object row : rows) {
+                if (row instanceof com.migao.admin.dto.ProcessingOrderGenerateRequest.BatchAssignment a) {
+                    itemIds.add(a.getItemId());
+                }
+            }
+        }
+        calls.add(new Call(List.copyOf(orderIds), List.copyOf(itemIds), (Boolean) pooled, (String) rule));
     }
 
     /** 池夹具：确认支付态、无活跃加工单、每张单一行（物料 = 商品 × SKU）。 */
@@ -519,7 +546,7 @@ class AutoBatchDispatchTest {
     private void stubGenerateOk() {
         AtomicInteger seq = new AtomicInteger();
         doAnswer(inv -> {
-            note(inv.getArgument(0), inv.getArgument(5), inv.getArgument(4));
+            note(inv.getArgument(0), inv.getArgument(1), inv.getArgument(5), inv.getArgument(4));
             List<ProcessingOrderService.GenerateResult> out = new ArrayList<>();
             for (String id : inv.<List<String>>getArgument(0)) {
                 out.add(ProcessingOrderService.GenerateResult.ok(id, "JG-" + seq.incrementAndGet()));
