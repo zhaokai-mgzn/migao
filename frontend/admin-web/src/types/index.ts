@@ -2186,29 +2186,6 @@ export interface StatusHistory {
 }
 
 // 订单主体
-/** POST /api/admin/orders/{id}/stop-production 响应（issue #10418） */
-export interface OrderStopProductionResult {
-  old_processing_order_id?: string
-  old_processing_order_no?: string
-  new_processing_order_id?: string
-  new_processing_order_no?: string
-  revoked_operation_ids?: string[]
-  carried_operations?: Array<{
-    operation_id: string
-    operation_name?: string | null
-    order_item_id?: string | null
-    set_no?: string | null
-    done_qty?: number
-  }>
-  unmatched_operations?: Array<{
-    operation_id: string
-    operation_name?: string | null
-    order_item_id?: string | null
-    set_no?: string | null
-    done_qty?: number
-  }>
-}
-
 export interface Order {
   id: string
   orderNo: string

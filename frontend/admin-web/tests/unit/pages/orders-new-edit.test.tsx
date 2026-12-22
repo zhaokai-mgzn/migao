@@ -39,7 +39,6 @@ vi.mock('@/lib/api', () => ({
   orderApi: {
     createOrder: (...a: unknown[]) => mockCreateOrder(...a),
     updateOrderContent: (...a: unknown[]) => mockUpdateOrderContent(...a),
-    stopProduction: (...a: unknown[]) => mockStopProduction(...a),
   },
   processingOrderApi: {
     detail: (...a: unknown[]) => mockPoDetail(...a),
@@ -58,6 +57,10 @@ vi.mock('@/lib/api', () => ({
     getCraftCalcConfig: (...a: unknown[]) => mockGetCraftCalcConfig(...a),
     getOrderOperations: (...a: unknown[]) => mockGetOrderOperations(...a),
   },
+}))
+
+vi.mock('@/lib/order-stop-production', () => ({
+  stopProduction: (...a: unknown[]) => mockStopProduction(...a),
 }))
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))

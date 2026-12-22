@@ -8,6 +8,7 @@ import { ArrowLeft, MapPin, MessageSquare, Package, Phone, Plus, Receipt, User, 
 import { toast } from 'sonner'
 import { loadErrorMessage, toastRequestError } from '@/lib/api-error'
 import { operationDisplayName } from '@/lib/operation-display'
+import { stopProduction } from '@/lib/order-stop-production'
 import RequestApprovalModal from '@/components/approvals/RequestApprovalModal'
 import { creditDraftFromRejection, type ApprovalDraft } from '@/lib/approval-request'
 import { urgencyRequestFields } from '@/lib/order-urgency'
@@ -3308,7 +3309,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
                 if (!stopPrompt) return
                 setStopping(true)
                 try {
-                  const res = await orderApi.stopProduction(stopPrompt.orderId, stopRevokeIds)
+                  const res = await stopProduction(stopPrompt.orderId, stopRevokeIds)
                   const result = res.data?.data
                   const newNo = result?.new_processing_order_no
                   toast.success(
