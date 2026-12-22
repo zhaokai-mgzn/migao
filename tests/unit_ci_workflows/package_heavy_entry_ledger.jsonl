@@ -347,9 +347,17 @@
 {"id":"1797946408.7066.15723","ts":"2026-12-22T13:33:29Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10435-special-options-manage","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1797946414.7134.16574","ts":"2026-12-22T13:33:34Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10435-special-options-manage","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797947882.20674.19060","ts":"2026-12-22T13:58:02Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10435-special-options-manage","why":"--allow-package-heavy（命令行显式）"}
-{"id":"1797955640.41154.2707","ts":"2026-12-22T16:07:20Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10422-order-stock-warning","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797954282.29296.27906","ts":"2026-12-22T15:44:42Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10438-piece-label-flow","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797955288.9486.4809","ts":"2026-12-22T16:01:28Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10438-piece-label-flow","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797955640.41154.2707","ts":"2026-12-22T16:07:20Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10422-order-stock-warning","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797955650.41466.17921","ts":"2026-12-22T16:07:30Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10438-piece-label-flow","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797956525.29374.17391","ts":"2026-12-22T16:22:05Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10438-piece-label-flow","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797957317.82850.30152","ts":"2026-12-22T16:35:17Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10453-cut-batch-qr","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1797957327.82992.902","ts":"2026-12-22T16:35:27Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10453-cut-batch-qr","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797957633.17055.19586","ts":"2026-12-22T16:40:33Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10453-cut-batch-qr","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797957697.17897.5204","ts":"2026-12-22T16:41:37Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10453-cut-batch-qr","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797957843.30307.7842","ts":"2026-12-22T16:44:03Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10453-cut-batch-qr","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797957886.35739.21186","ts":"2026-12-22T16:44:46Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10453-cut-batch-qr","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797958037.65376.20879","ts":"2026-12-22T16:47:17Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10453-cut-batch-qr","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797958056.65823.3210","ts":"2026-12-22T16:47:36Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10453-cut-batch-qr","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797959300.94624.4972","ts":"2026-12-22T17:08:20Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10438-piece-label-flow","why":"--allow-package-heavy（命令行显式）"}

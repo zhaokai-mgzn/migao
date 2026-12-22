@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import dayjs from 'dayjs'
+import { QRCodeSVG } from 'qrcode.react'
 import { freightText } from '@/lib/logistics'
 import { installCommunityText, installRoomText } from '@/lib/install-info'
 import { orderItemCurtainType, orderItemQuantity, orderItemSku } from '@/lib/order-item-sku'
@@ -31,7 +32,7 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  * ## 制式（四段，逐条对实证 #3）
  *
  * ① **表头**：订单日期 / 客户 / 电话 / 地址 / 备注 / **制单人** / **单号** / **交付日期** /
- *    **货运**（表头不印扫码报工码：2026-12-18 用户裁定移除，issue #10087）；
+ *    **货运**（表头左上角另印**整单裁剪码**：issue #10453，路径 `/s/b/`，只成品帘加工单印）；
  * ② **正文**：**按套分块** —— 每块段头 `第N套/共M套`，块内一张 **8 列表**
  *    （{@link PROCESSING_DOC_COLUMNS}：帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 加工项 | 褶法 | 用料 | 批号 | 备注；
  *    「加工项」自 issue #9986 由补位行改为独立列、issue #9988 列名由「加工费组合」改「加工项」；
@@ -90,13 +91,15 @@ import type { Order, OrderItem, ProcessingOrder, ProcessingOrderItem } from '@/t
  *   （不加限定会同特异性覆盖兄弟单据）；
  * - 守卫 = `tests/unit_ci_workflows/test_print_doc_convention_guard.py`。
  *
- * ## 纸面不印扫码报工二维码（2026-12-18 用户裁定，issue #10087）
+ * ## 左上角整单裁剪码（issue #10453）
  *
- * 沿革：issue #7891 曾把销售单左上角的作业单扫码报工码迁到本单据；2026-12-18 用户在多套订单上
- * 看到加工单纸面只有 1 个码（加工单级 `/o/<短码>`，不随套数展开），裁定「直接移除掉加工单上的
- * 扫码报工二维码」。⇒ 本单据**不读** `scan_url`，二维码 / 占位框 / 「扫码报工」文字**都不出现**。
- * 回归判据 = `ProcessingDoc.test.tsx` 的反向用例 + `tests/e2e/specs/orders/print-preview.spec.ts` ⑤
- * （把码摆回纸面 ⇒ 必红）。工人端扫码入口（输码 / 扫水洗唛部位码）不动。
+ * 2026-12-18 曾因「一单多套只有一个码」把加工单纸面的扫码码移除（issue #10087）。2026-12-23
+ * 用户要求恢复：码只负责进小程序的本单批量裁剪页，全部套在页面里列出、可逐套调整后再报——
+ * 不再拿一个码暗示某一套。口径：
+ * 1. 码值逐字取服务端 `processingOrder.scan_url`（`{base}/s/b/{加工单短码}`），前端不拼 URL；
+ * 2. 只成品帘加工单印；面料单没有成品套帘，不印；
+ * 3. 缺码不画假码、不印短码；标签竖排「扫码裁剪」；
+ * 4. 回归判据 = `ProcessingDoc.test.tsx` + e2e print-preview ⑤。
  *
  * ## 「工艺」行照水洗唛的展示方式（issue #7891 追加需求，用户 2026-10-27 截图 + 逐字）
  *
@@ -217,7 +220,11 @@ export default function ProcessingDoc({
   const docNo = paperText(processingOrder?.processingOrderNo ?? order.orderNo)
   // 纸面标题按作业单两型（issue #7891）：成品帘 ⇒「加工单」、面料单 ⇒「面料单」；
   // 缺键 / null ⇒ 加工单（存量单口径 = `orderKindOf` 同一把尺，不在本组件另写映射）
-  const docTitle = workOrderDocTitleOf(processingOrder ? orderKindOf(processingOrder) : null)
+  const orderKind = processingOrder ? orderKindOf(processingOrder) : null
+  const docTitle = workOrderDocTitleOf(orderKind)
+  // 整单裁剪码（issue #10453）：只成品帘加工单印；值**逐字**取服务端 `scan_url`
+  // （`{base}/s/b/{加工单短码}`，前端不拼）。面料单没有成品套帘 ⇒ 不印。
+  const scanUrl = orderKind === 'processing' ? (processingOrder?.scan_url ?? '').trim() : ''
   // 交付日期：加工单的交期优先，缺则回落到订单的「要求到货日」（#5177）—— 都是服务端字段
   const delivery = formatDate(processingOrder?.expectedDeliveryDate ?? order.requiredDeliveryDate)
   const orderDate = formatDate(order.createdAt)
@@ -269,8 +276,26 @@ export default function ProcessingDoc({
         }
       `}</style>
 
-      {/* ===== ① 表头（不印扫码报工码：2026-12-18 用户裁定移除，issue #10087） ===== */}
+      {/* ===== ① 表头（左上角整单裁剪码；issue #10453 恢复，路径 /s/b 走微信 /s/ 规则） ===== */}
       <div className="flex items-start gap-2">
+        {scanUrl !== '' ? (
+          <div className="flex shrink-0 items-start gap-1" data-testid="processing-doc-qr">
+            <QRCodeSVG
+              value={scanUrl}
+              size={56}
+              level="M"
+              title={scanUrl}
+              data-testid="processing-doc-qr-svg"
+            />
+            <div
+              className="text-[0.7em] leading-tight text-neutral-500"
+              style={{ writingMode: 'vertical-rl' }}
+              data-testid="processing-doc-qr-label"
+            >
+              扫码裁剪
+            </div>
+          </div>
+        ) : null}
         <div className="min-w-0 flex-1">
           <PaperDocTitle title={docTitle} className="mb-1" />
           <table className="w-full border-collapse mb-2">

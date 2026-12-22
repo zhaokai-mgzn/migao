@@ -44,6 +44,7 @@
 import fs from 'fs'
 import path from 'path'
 import {
+  CUT_BATCH_PAGE_ROUTE,
   CUT_CALC_PAGE_ROUTE,
   CUT_PLAN_PAGE_ROUTE,
   INBOUND_PAGE_ROUTE,
@@ -121,6 +122,7 @@ const ROUTE_ALIASES: Record<string, string> = {
   [REPRINT_PAGE_ROUTE]: 'REPRINT_PAGE_ROUTE',
   [REPORT_PAGE_ROUTE]: 'REPORT_PAGE_ROUTE',
   [WORKER_LOGIN_ROUTE]: 'WORKER_LOGIN_ROUTE',
+  [CUT_BATCH_PAGE_ROUTE]: 'CUT_BATCH_PAGE_ROUTE',
 }
 
 function escapeRe(text: string): string {

@@ -8,7 +8,7 @@ import { join } from 'node:path'
 
 // ProcessingDoc 经 `useCompanyName` 触到 `@/lib/api`（企业名回落读面）—— 这里打一个**部分**替身，
 // 让 jsdom 落到「取不到 ⇒ 空串」分支，避免真发 XHR（噪音）。
-// （收款码与本单据无关：加工单纸面已不印扫码报工码（issue #10087）；销售单自 issue #7589 起不印收款码。）
+// （收款码与本单据无关：加工单只印整单裁剪码（issue #10453）；销售单自 issue #7589 起不印收款码。）
 const mockGetPaymentQrcodes = vi.fn()
 vi.mock('@/lib/api', () => ({
   settingsApi: { getPaymentQrcodes: (...args: unknown[]) => mockGetPaymentQrcodes(...args) },
@@ -57,9 +57,8 @@ import {
  *    且长单分页时**表头重复**（`thead { display: table-header-group }`）；
  * ④ 🔴 **缺值不许静默留空**：一律显式占位 `—`；本系统**没有采集**的字段（制单人 / 批号）
  *    另标「未采集」——「客户没填」与「我们没有这个列」必须可区分；
- * ⑤ 🔴 **纸面不印扫码报工码**（2026-12-18 用户裁定「要不直接移除掉加工单上的扫码报工二维码」，
- *    issue #10087）—— 有 `scan_url` 也不出现二维码 / 占位框 / 「扫码报工」文字 / 短码；
- *    原先 issue #7891 的「左上角码」判据已改判为反向；
+ * ⑤ 🔴 **加工单左上角整单裁剪码**（issue #10453）：有 `scan_url` 就出码，码值逐字取服务端，
+ *    竖排「扫码裁剪」；无码不画假码；短码不上纸；面料单不印；
  * ⑤b 🔴 **纸面标题按作业单两型**（issue #7891）：成品帘 ⇒「加工单」、面料单 ⇒「面料单」
  *    （用户逐字「面料单就叫面料单，不要叫裁剪单」）；缺键 ⇒ 加工单（存量单口径）；
  * ②b 🔴 **「工艺」行已整行退场**（issue #7909，用户 2026-10-27 逐字「加工单也要移除」）——
@@ -130,7 +129,7 @@ const buildProcessingOrder = (overrides: Partial<ProcessingOrder> = {}): Process
 })
 
 /** 纸面上的码（issue #6867）= 加工单级**稳定短链**（服务端给，前端**不拼**） */
-const SCAN_URL = 'https://app.migaozn.com/o/7K3M9QP2'/** 服务端下发的人可读短码（与 `scan_url` 末段一致 —— 但组件只读它自己的键，不切 URL） */
+const SCAN_URL = 'https://app.migaozn.com/s/b/7K3M9QP2'/** 服务端下发的人可读短码（与 `scan_url` 末段一致 —— 但组件只读它自己的键，不切 URL） */
 const SHORT_CODE = '7K3M9QP2'
 
 /**
@@ -585,29 +584,24 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     expect(cellText('processing-doc-batch')).toBe(MISSING)
   })
 
-  it('🔴 ⑤ 加工单纸面不印扫码报工码（issue #10087 用户裁定移除）—— 有 `scan_url` 也不出现', () => {
+  it('🔴 ⑤ 加工单左上角整单裁剪码（issue #10453）—— 有 `scan_url` 就出图，码值逐字 = `scan_url`、竖排「扫码裁剪」', () => {
     render(
       <ProcessingDoc
         order={buildOrder()}
         processingOrder={buildProcessingOrder({ short_code: SHORT_CODE, scan_url: SCAN_URL })}
       />
     )
-    // 二维码 / 占位框 / 竖排文字 / 短码行：四种形态**都不出现**（有码也不画）
-    expect(document.querySelector('[data-testid="processing-doc-qr"]')).toBeNull()
-    expect(document.querySelector('[data-testid="processing-doc-qr-svg"]')).toBeNull()
-    expect(document.querySelector('[data-testid="processing-doc-qr-label"]')).toBeNull()
-    expect(document.querySelector('[data-testid="processing-doc-qr-placeholder"]')).toBeNull()
-    expect(document.querySelector('[data-testid="processing-doc-short-code"]')).toBeNull()
-    // 判据面 = 纸面**可读文字**（`paperTextOf` 已剥掉 `<style>` / `<svg>`）
-    expect(paperTextOf(doc())).not.toContain('扫码报工')
+    // 出图 + 码值逐字取服务端值（前端不拼 URL）；竖排标签是机制，短码不上纸
+    expect(document.querySelectorAll('[data-testid="processing-doc-qr"]')).toHaveLength(1)
+    expect(document.querySelector('[data-testid="processing-doc-qr-svg"] title')?.textContent).toBe(SCAN_URL)
+    expect(document.querySelector('[data-testid="processing-doc-qr-label"]')?.textContent).toBe('扫码裁剪')
     expect(paperTextOf(doc())).not.toContain(SHORT_CODE)
-    // 起算点自证：这张纸真的画出来了，且标题/表头照旧（不是「纸面整个没了」的空跑）
+    // 起算点自证：纸面照常渲染
     expect(doc()?.textContent).toContain('张三')
-    expect(docTitle()).toBe('加工单')
     expect(paperTextOf(doc())).toContain('PO260926-0007')
   })
 
-  it('🔴 ⑤ 无 `scan_url` / 无加工单 ⇒ 同样不出现该码，纸面照旧渲染', () => {
+  it('🔴 ⑤ 无 `scan_url` / 无加工单 / 面料单 ⇒ 不出现假码，纸面照旧渲染', () => {
     render(
       <ProcessingDoc
         order={buildOrder()}
@@ -616,11 +610,21 @@ describe('ProcessingDoc（A4 加工单，issue #5651）', () => {
     )
     expect(document.querySelector('[data-testid="processing-doc-qr"]')).toBeNull()
     expect(document.querySelector('[data-testid="processing-doc-qr-placeholder"]')).toBeNull()
-    expect(document.querySelector('[data-testid="processing-doc-short-code"]')).toBeNull()
-    expect(doc()?.textContent).not.toContain('扫码报工')
     expect(paperTextOf(doc())).not.toContain(SHORT_CODE)
-    // 起算点自证：纸面照旧渲染
-    expect(doc()?.textContent).toContain('PO260926-0007')
+
+    // 面料单没有成品套帘：即使读面带 scan_url 也不印
+    cleanup()
+    render(
+      <ProcessingDoc
+        order={buildOrder()}
+        processingOrder={buildProcessingOrder({
+          order_kind: 'outbound',
+          short_code: SHORT_CODE,
+          scan_url: SCAN_URL,
+        })}
+      />
+    )
+    expect(document.querySelector('[data-testid="processing-doc-qr"]')).toBeNull()
 
     // 没有作业单读面（存量 / 读面没取到）⇒ 同样不出现
     cleanup()

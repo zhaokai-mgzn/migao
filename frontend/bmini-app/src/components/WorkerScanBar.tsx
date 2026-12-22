@@ -35,7 +35,8 @@ import { isTerminalShell } from '../utils/platform'
 import { useNativeScanState } from '../utils/useNativeScanState'
 import { scanCode } from '../utils/nativeScan'
 import { resolveScanLanding } from '../utils/scanInput'
-import { REPORT_PAGE_ROUTE, REPRINT_PAGE_ROUTE } from '../utils/inbound/gaps'
+import { CUT_BATCH_PAGE_ROUTE, REPORT_PAGE_ROUTE, REPRINT_PAGE_ROUTE } from '../utils/inbound/gaps'
+import { cutBatchLandingUrl } from '../utils/inbound/deepLink'
 import './WorkerScanBar.scss'
 
 /** 按钮文案（用户 2026-12-18 逐字「这个按钮就改名叫扫一扫」）。 */
@@ -108,6 +109,15 @@ export async function scanThenOpen(): Promise<void> {
   const landing = resolveScanLanding({ text: (result as any)?.result })
   if (landing.kind === 'none' || landing.code === '') {
     void Taro.showToast({ title: SCAN_EMPTY_HINT, icon: 'none' })
+    return
+  }
+  if (landing.kind === 'cut_batch') {
+    const url = cutBatchLandingUrl(landing.code)
+    if (currentRoute() === CUT_BATCH_PAGE_ROUTE) {
+      void Taro.redirectTo({ url })
+      return
+    }
+    void Taro.navigateTo({ url })
     return
   }
   if (landing.kind === 'reprint') {

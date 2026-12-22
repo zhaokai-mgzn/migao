@@ -281,4 +281,23 @@ class ProcessingOrderShortLinkControllerTest {
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
                         .header().doesNotExist("Location"));
     }
+
+    @Test
+    @DisplayName("整单批量码走 /s/b/{短码}（issue #10453）：同一个加工单短码同样 302 / 410，不需要 /o 规则")
+    void batchShortPathSharesTheSameProcessingOrderResolution() throws Exception {
+        ProcessingOrderMapper mapper = mock(ProcessingOrderMapper.class);
+        when(mapper.selectByShortCodeGlobal(SHORT_CODE)).thenReturn(row(FIXTURE_TOKEN, SHORT_CODE));
+
+        realMvc(mapper).perform(get("/s/b/" + SHORT_CODE))
+                .andExpect(status().isFound())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .header().string("Location", "/b/report/?t=" + FIXTURE_TOKEN
+                                + "&tenant_id=7&tenant_code=migao"));
+
+        when(mapper.selectByShortCodeGlobal(SHORT_CODE)).thenReturn(row(null, SHORT_CODE));
+        realMvc(mapper).perform(get("/s/b/" + SHORT_CODE))
+                .andExpect(status().isGone())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .header().doesNotExist("Location"));
+    }
 }

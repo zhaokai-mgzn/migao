@@ -2965,3 +2965,35 @@ cases:
         - bmini-app.yml
         - pr-check.yml
       verifies: []
+  - id: BM-089
+    legacy_id: ""
+    title: "整单批量裁剪码（/s/b）：微信 /s/ 规则落地、默认全选、可逐套调整、一次批量报工（只报裁剪）"
+    domains:
+      - bmini
+      - worker
+      - production
+    tier: normal
+    tags: [bmini, worker, qr, cut-batch, no-llm]
+    truths_ref: []
+    precondition: "本用例是 [backend-contract] 小程序入口/批量页判据（jest 渲染与入口解析）：前置 = 有效的整单码、已登录工人 session、本单存在可报待裁的裁剪项；不依赖真实微信 A 档配置。前置不成立时对应测试文件会直接红。"
+    user_inputs:
+      - "用户 2026-12-23：微信后台自动跳转路径是 /s/，不是 /o/；单码扫码报工要支持批量，扫码后列全部套、默认全选、可逐套调整、最后批量提交；只报裁剪工序"
+      - "加工单纸面左上角的整单二维码要扫了进我们的小程序页面，不进 H5"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·入口分流（会红）：`/s/b/<加工单短码>` 识别为整单批量码并进 `pages/worker/cut-batch/index`；既有 `/s/<部位短码>` 仍进原报工页。执行点 = frontend/bmini-app/tests/cut-batch-page.test.tsx、worker-report-wechat-qr.test.tsx、worker-scanbar.test.tsx。"
+      - "判据 2·批量页默认全选且不自动记账（会红）：已登录进入批量页时只勾选可报待裁项；`reportCutBatch` 在点击提交前调用次数 = 0；逐套取消后选中数与提交按钮同步变化。执行点 = frontend/bmini-app/tests/cut-batch-page.test.tsx。"
+      - "判据 3·一次批量提交（会红）：点击一次提交只发一次 `POST /api/worker/production/cut-batch/report`，payload 只带 set_ids + 必填实际批次；带幂等键；成功后展示服务端回执并刷新。执行点 = 同上 + frontend/bmini-app/src/services/cutBatchService.ts。"
+      - "判据 4·只报裁剪 + 批次必填（会红）：服务端读面只列裁剪组；待做好、当前工人可报的项才 eligible；裁剪批次必填项缺实际批次时提交被拒绝且前后端都不允许绕过（issue #10219 的口径不倒退）。"
+      - "判据 5·码空间（会红）：加工单 `scan_url` 改为 `/s/b/<短码>`；加工单短码在 `/s/` 路径下不撞部位码；前端不得自拼 URL。"
+    skip_reason: "[backend-contract] 小程序 jest 渲染/解析 + Java 服务端判据（零 LLM 行为），不进 agent-eval 冒烟"
+    merge_log: "2026-12-23 新增（issue #10453）：加工单整单批量裁剪码 `/s/b/<短码>`；微信 `/s/` 规则直接进小程序；批量页默认全选、逐套调整、批次确认后一次提交；只报裁剪组工序。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/cut-batch-page.test.tsx"
+        - "frontend/bmini-app/tests/worker-report-wechat-qr.test.tsx"
+        - "frontend/bmini-app/tests/worker-scanbar.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
