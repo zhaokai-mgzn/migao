@@ -541,6 +541,23 @@ describe('扫码即自动报工判据（issue #10197，对齐终端 H5 #7845）'
     expect(autoReportable(typed, needBatch)).toBe(false)
   })
 
+  test('报工回执的下一屏裁剪候选来自 next_batch_candidates（不沿用上一屏）', () => {
+    const before = applyScan(loggedIn(), bound({
+      batch_required: true,
+      batch_no: 'PC-A',
+      batch_candidates: [{ batch_no: 'PC-A', remaining_meters: 10, enough: true }],
+    }))
+    const after = applyReceipt(before, {
+      nextOperation: { ...MAIN_VIEW.operation!, determined_by: 'worker' },
+      nextBatchRequired: true,
+      nextBatchNo: 'PC-B',
+      nextBatchCandidates: [{ batch_no: 'PC-B', remaining_meters: 5, enough: true }],
+    })
+    expect(after.view?.batch_required).toBe(true)
+    expect(after.view?.batch_no).toBe('PC-B')
+    expect(after.view?.batch_candidates).toEqual([{ batch_no: 'PC-B', remaining_meters: 5, enough: true }])
+  })
+
   test('isBatchRequired 只看服务端 batch_required === true', () => {
     expect(isBatchRequired({ ...MAIN_VIEW, batch_required: true })).toBe(true)
     expect(isBatchRequired(MAIN_VIEW)).toBe(false)

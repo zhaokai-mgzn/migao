@@ -498,6 +498,30 @@ class ProductionScanServiceDetailFieldsTest {
     }
 
     @Test
+    @DisplayName("④ 无 skuId 的历史订单行 ⇒ 候选批次仍按 skuCode 过滤（不混入其他 SKU）")
+    void cuttingCandidatesFilteredBySkuCodeWhenSkuIdMissing() {
+        stubScan(CODE_CLOTH, ITEM_CLOTH,
+                List.of(op("op-cut", ITEM_CLOTH, "布帘", "布艺遮光帘A", 1, "裁剪", "11", "0")));
+        when(orderItemMapper.selectById(ITEM_CLOTH)).thenReturn(OrderItem.builder()
+                .id(ITEM_CLOTH).tenantId(TENANT).productId("prod-1").skuId(null).skuCode("SKU-A")
+                .deleted(0).build());
+        when(stockBatchConsumptionService.tracksBatches(TENANT, "prod-1", null)).thenReturn(true);
+        when(stockBatchConsumptionService.assignmentsOf(TENANT, PO_NO)).thenReturn(Map.of());
+        when(stockBatchConsumptionService.remaining(eq(TENANT), eq("prod-1"), eq((Long) null), eq(true)))
+                .thenReturn(List.of(
+                        batchRow(1L, "PC-A", "30", "-11"),
+                        new BatchStockViews.BatchRemaining(2L, "PC-B", "prod-1", 9L, "SKU-B", "RK-2", "L2",
+                                LocalDate.of(2026, 10, 1), new BigDecimal("12.5"), new BigDecimal("10"),
+                                BigDecimal.ZERO, new BigDecimal("10"))));
+
+        Map<String, Object> view = service.resolve(CODE_CLOTH, null, TENANT);
+
+        List<?> candidates = (List<?>) view.get("batch_candidates");
+        assertThat(candidates).hasSize(1);
+        assertThat(((Map<?, ?>) candidates.get(0)).get("batch_no")).isEqualTo("PC-A");
+    }
+
+    @Test
     @DisplayName("④ 非「裁剪」工序 / 零批次商品 ⇒ batch_required=false（三键恒在，页面按缺键就缺渲染）")
     void nonCuttingScanHasNoBatchRequirement() {
         stubScan(CODE_CLOTH, ITEM_CLOTH, standardOps());

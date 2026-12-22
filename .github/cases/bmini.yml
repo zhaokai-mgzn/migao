@@ -2828,8 +2828,9 @@ cases:
       - "判据 2·Taro 页展示服务端 `batch_candidates` 候选批次（带余量/余量不足），点选填入实际批次；提交体带实际 `batch_no`，与分配批次不一致时展示审计提示。执行点 = frontend/bmini-app/tests/worker-report-page.test.tsx"
       - "判据 3·终端 H5 `/b/report/` 同样不自动写，保留分配/实际批次确认 UI 与候选批次；工人点击【报工】后才提交。执行点 = frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs"
       - "判据 4·非裁剪/无需批次的绑定工序仍保持扫码自动报工（不改变 #10198 口径）。执行点 = frontend/bmini-app/tests/report-state.test.ts + worker-report-page.test.tsx"
+      - "判据 5·报工回执的下一屏批次候选来自服务端 `next_batch_candidates`（缺省空数组），**不沿用上一屏**旧候选（issue #10427）。执行点 = frontend/bmini-app/tests/report-state.test.ts 的「报工回执的下一屏裁剪候选来自 next_batch_candidates」"
     skip_reason: "[frontend-contract] jest 渲染 + report-h5 node --test（零 LLM / 零真机自动执行）"
-    merge_log: "2026-12-20 新增（issue #10219）：裁剪工序有分配批次时扫码自动报工，跳过 #10137 要求的实际裁剪批次确认。改为 batch_required 一律不自动写，Taro 补候选批次点选，终端 H5 同步；补真实裁剪数据验收。"
+    merge_log: "2026-12-20 新增（issue #10219）：裁剪工序有分配批次时扫码自动报工，跳过 #10137 要求的实际裁剪批次确认。改为 batch_required 一律不自动写，Taro 补候选批次点选，终端 H5 同步；补真实裁剪数据验收。2026-12-22 追加（issue #10427）：Taro `applyReceipt` 补写 `view.batch_candidates = receipt.nextBatchCandidates`，与终端 H5 对齐，避免下一屏沿用上一道候选。"
     traces:
       tests:
         - "frontend/bmini-app/tests/report-state.test.ts"
