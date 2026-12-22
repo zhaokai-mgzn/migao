@@ -327,6 +327,27 @@ class FinishedGoodsServiceTest {
     }
 
     @Test
+    @DisplayName("🔴 专属件入库标签（#10438）：品名印「绑带/余料带回」，并带 piece_kind / option_name 供打印端区分")
+    void finishedLabelForOptionPieceCarriesOptionName() {
+        OrderItem item = OrderItem.builder()
+                .id("item-1").tenantId(TENANT).curtainType("布帘").openCount(1).build();
+        stubFinishedLabelFixture(item, null);
+        com.migao.admin.entity.ProcessingSetPartToken option =
+                com.migao.admin.entity.ProcessingSetPartToken.builder()
+                        .id("pt-opt").tenantId(TENANT).processingOrderId("po-1")
+                        .setId("set-1").orderItemId("item-1").positionKind("布帘")
+                        .pieceKind(com.migao.admin.entity.ProcessingSetPartToken.KIND_OPTION)
+                        .optionName("绑带").token("tok-opt").shortCode("OPT10438").deleted(0).build();
+
+        Map<String, Object> label = service.labelOf(TENANT, option, inStock("item-1", "11", "rk-9"));
+
+        assertThat(rowsByLabel(labelRows(label))).containsEntry("品名", "绑带");
+        assertThat(label)
+                .containsEntry("piece_kind", "option")
+                .containsEntry("option_name", "绑带");
+    }
+
+    @Test
     @DisplayName("🔴 加工单快照缺失 / 加工组合与特殊选项为空 ⇒ 这两行整行不出现（不印空壳）")
     void finishedLabelOmitsCraftRowsWhenSnapshotOrValuesMissing() {
         OrderItem item = OrderItem.builder()

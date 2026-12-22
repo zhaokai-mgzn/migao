@@ -4,8 +4,10 @@ package com.migao.admin.service;
 import com.migao.admin.entity.FinishedGoodsStock;
 import com.migao.admin.entity.Order;
 import com.migao.admin.entity.OrderItem;
+import com.migao.admin.entity.ProcessingSetPartToken;
 import com.migao.admin.mapper.FinishedGoodsStockMapper;
 import com.migao.admin.mapper.OrderItemMapper;
+import com.migao.admin.mapper.ProcessingSetPartTokenMapper;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,6 +36,7 @@ class FinishedGoodsReadinessServiceTest {
 
     @Mock private OrderItemMapper orderItemMapper;
     @Mock private FinishedGoodsStockMapper stockMapper;
+    @Mock private ProcessingSetPartTokenMapper tokenMapper;
 
     @BeforeAll
     static void initLambdaCache() {
@@ -82,6 +85,29 @@ class FinishedGoodsReadinessServiceTest {
         assertThat(service.allPiecesInStock(order(), TENANT,
                 List.of(stock(null, "i1"), stock(null, "i2")))).isTrue();
         assertThat(service.allPiecesInStock(order(), TENANT, List.of(stock(null, "i1")))).isFalse();
+    }
+
+    @Test
+    @DisplayName("#10438 有专属件码的订单：成品帘全在库但余料带回未入库 ⇒ 不可出库；专属件也入库 ⇒ 可出库")
+    void optionPieceInStockIsRequiredForOutbound() {
+        when(orderItemMapper.selectList(any())).thenReturn(List.of(item("i1")));
+        ProcessingSetPartToken option = ProcessingSetPartToken.builder()
+                .id("opt-token-1").pieceKind(ProcessingSetPartToken.KIND_OPTION).optionName("余料带回")
+                .tenantId(TENANT).deleted(0).build();
+        when(tokenMapper.selectByOrderId(TENANT, "o1")).thenReturn(List.of(option));
+        FinishedGoodsReadinessService service = service();
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "tokenMapper", tokenMapper);
+
+        FinishedGoodsStock curtain = stock("s1", "i1");
+        assertThat(service.allPiecesInStock(order(), TENANT, List.of(curtain)))
+                .as("收货口还少余料带回这一件 ⇒ 不整单出库")
+                .isFalse();
+
+        FinishedGoodsStock leftover = FinishedGoodsStock.builder()
+                .setId("s1").orderItemId("i1").partTokenId("opt-token-1")
+                .pieceKind(FinishedGoodsStock.PIECE_OPTION).optionName("余料带回")
+                .status("in_stock").build();
+        assertThat(service.allPiecesInStock(order(), TENANT, List.of(curtain, leftover))).isTrue();
     }
 
     @Test

@@ -640,6 +640,14 @@ export function washLabelSheets(input: WashLabelSheetsInput = {}): WashLabelShee
     const setNo = (setView?.setIndex ?? 0) + 1
     const setCount = setView?.setCount ?? 1
     const qrValue = position.scan_url ?? position.part_token ?? null
+    // 专属件码（V260 / issue #10438）：专属唛必须用自己那一行的码；后端已下发 option_codes
+    // （空数组 = 没有可用专属码）时**不得**回落成品唛码 —— 宁可出占位，也不印一张指向成品工序的假专属唛。
+    const optionCodes = Array.isArray(position.option_codes) ? position.option_codes : null
+    const optionQrValue = (label: string): string | null => {
+      if (optionCodes === null) return qrValue // 旧后端（无该键）兼容
+      const hit = optionCodes.find((code) => code?.label === label)
+      return hit ? (hit.scan_url ?? hit.part_token ?? null) : null
+    }
     const base = { position, item, setNo, setCount, qrValue }
     let bucket = bySet.get(setNo)
     if (!bucket) {
@@ -660,6 +668,7 @@ export function washLabelSheets(input: WashLabelSheetsInput = {}): WashLabelShee
     for (const group of washLabelOptionGroupsOf(item, input.optionGroups ?? undefined)) {
       bucket.optionLabels.push({
         ...base,
+        qrValue: optionQrValue(group.label),
         optionLabel: group.label,
         variant: 'option',
         media: WASH_LABEL_OPTION_MEDIA,

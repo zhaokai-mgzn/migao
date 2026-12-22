@@ -184,9 +184,12 @@ public class FinishedGoodsService {
                                                                   OrderItem item) {
         com.migao.admin.entity.ProcessingOrderSet set = token.getSetId() == null
                 ? null : setMapper.selectById(token.getSetId());
+        boolean optionPiece = token.isOptionPiece();
+        String pieceName = optionPiece && StringUtils.hasText(token.getOptionName())
+                ? token.getOptionName() : item.getProductName();
         return com.migao.admin.entity.InboundOrderItem.builder()
                 .productId(item.getProductId())
-                .productName(item.getProductName())
+                .productName(pieceName)
                 .orderId(order.getId())
                 .orderNo(order.getOrderNo())
                 .orderItemId(item.getId())
@@ -195,7 +198,9 @@ public class FinishedGoodsService {
                 .shortCode(token.getShortCode())
                 .quantity(java.math.BigDecimal.ONE)
                 .unit(FinishedGoodsStock.UNIT_SET)
-                .remark("打包（套×部位）")
+                .remark(optionPiece
+                        ? "专属件（套×" + (token.getOptionName() == null ? "" : token.getOptionName()) + "）"
+                        : "打包（套×部位）")
                 .build();
     }
 
@@ -309,6 +314,8 @@ public class FinishedGoodsService {
         out.put("already", already);
         out.put("bin_code", stock.getBinCode());
         out.put("inbound_no", stock.getInboundNo());
+        out.put("piece_kind", token.isOptionPiece() ? FinishedGoodsStock.PIECE_OPTION : FinishedGoodsStock.PIECE_PART);
+        out.put("option_name", token.isOptionPiece() ? token.getOptionName() : null);
         Map<String, Object> label = labelOf(tenantId, token, stock);
         // issue #8673（用户 2026-11-04「短码还在？移除掉」）：成品入库标签**不印短码**。
         // 同一份 labelOf 还服务水洗唛（washLabelView），那里必须保留短码/二维码 ⇒ 只在这里摘掉。
@@ -459,6 +466,9 @@ public class FinishedGoodsService {
                 : order.getCreatedAt().atZoneSameInstant(businessClock.zone()).toLocalDate().toString());
         // 收货人：数据模型只有「客户 + 收货地址」，没有独立收货人 ⇒ 收货人 = 客户（照实渲染，不猜人名）
         addRow(rows, "收货人", order == null ? null : order.getCustomerName());
+        // 专属件（V260 / issue #10438）：入库标签必须一眼看出这是余料带回/绑带，
+        // 而不是又一张成品帘；普通成品帘不新增这一行。
+        addRow(rows, "品名", token.isOptionPiece() ? token.getOptionName() : null);
         if (set != null) {
             addRow(rows, "套数", "第" + (set.getSetIndex() == null ? "?" : set.getSetIndex())
                     + "套/共" + (setTotal > 0 ? setTotal : "?") + "套");
@@ -488,6 +498,9 @@ public class FinishedGoodsService {
         label.put("short_code", token.getShortCode());
         label.put("qr_value", outboundQrValueOf(order, stock));
         label.put("bin_code", stock == null ? null : stock.getBinCode());
+        label.put("piece_kind",
+                token.isOptionPiece() ? FinishedGoodsStock.PIECE_OPTION : FinishedGoodsStock.PIECE_PART);
+        label.put("option_name", token.isOptionPiece() ? token.getOptionName() : null);
         return label;
     }
 

@@ -1,5 +1,4 @@
 import type { PoolLine } from './production-pool'
-
 // 通用 API 响应类型（后端统一格式：{success, data, error, requestId, timestamp}）
 export interface ApiResponse<T = unknown> {
   success: boolean
@@ -1059,8 +1058,8 @@ export interface ProductionOperation {
    */
   workers?: string[]; reported_at?: string | null // 报工时间：最近一次 normal 报工 createdAt（ISO-8601）；无报工 null
 }
-
 /** 按部位（布帘/纱帘/帘头…）分组的工序实例 */
+
 export interface ProductionPosition {
   position_name?: string | null
   /**
@@ -1089,6 +1088,8 @@ export interface ProductionPosition {
   part_short_code?: string | null
   /** 该部位二维码的**确切内容**（如 `https://app.migaozn.com/s/7K3M9QP2`）—— 前端**不拼**，逐字用 */
   scan_url?: string | null
+  /** 专属件码（V260 / #10438）：键恒在（无专属件 = 空数组）；专属唛不得回落成品唛码 */
+  option_codes?: Array<{ label?: string | null; part_token?: string | null; part_short_code?: string | null; scan_url?: string | null }> | null
   /** 订单行商品名（读面按 `order_item_id` 回查订单行）：纸面/弹层标「这一张是给哪一件的」 */
   product_name?: string | null
   /** 订单行宽度（米；V63 列，读面回查；缺键不补默认值） */
@@ -1859,7 +1860,6 @@ export interface RouteRuleTriggerOptions {
    */
   positions: string[]
 }
-
 
 /**
  * 路线写端点失败时的响应体（护栏理由）—— 后端**真实**信封（issue #4308「冻结补遗 ②」）：
