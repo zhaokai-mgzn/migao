@@ -164,6 +164,10 @@ public class ProductionRouteConditionService {
                     log.info("特殊选项已由并发同步创建，跳过重复插入: tenantId={}, name={}", tenantId, entry.getKey());
                 }
             } else {
+                // 面板里手工新增的选项（source=manual）由商家管理：规则同步可以改价/复活，
+                // 但不接管它的来源，否则删掉这条规则时 sync 会把手工选项一起软删。
+                String source = ProductionOptionCatalogService.SOURCE_MANUAL.equals(existing.getSource())
+                        ? ProductionOptionCatalogService.SOURCE_MANUAL : SOURCE_ROUTE_RULES;
                 specialOptionMapper.update(null, new LambdaUpdateWrapper<ProductionOption>()
                         .eq(ProductionOption::getId, optionId)
                         .eq(ProductionOption::getTenantId, tenantId)
@@ -172,7 +176,7 @@ public class ProductionRouteConditionService {
                         .set(ProductionOption::getCustomerUnitPrice, price)
                         .set(ProductionOption::getStatus, status)
                         .set(ProductionOption::getSortOrder, 0)
-                        .set(ProductionOption::getSource, SOURCE_ROUTE_RULES)
+                        .set(ProductionOption::getSource, source)
                         .set(ProductionOption::getUpdatedAt, now)
                         .set(ProductionOption::getDeleted, 0));
             }

@@ -1,5 +1,12 @@
 # 变更日志
 
+### 特殊选项支持新增与删除（2026-12-22，issue #10435）
+
+- 企业基础设置 →「特殊选项」此前只能改对客价 / 下单可选 / 专属水洗唛，缺少新增与删除。现面板提供「新增特殊选项」（选项名称 + 对客单价，空 = 未定价；下单可选默认开、专属水洗唛默认关）和每行「删除」（二次确认，说明关联条件会一并移除）；布 / 纱派生族直接填语义名（余料带回 / 绑带），按帘种自动展开成两行。
+- 删除为整组软删，并同步软删引用它的路线规则与适用条件（否则下一次同步会按残留规则把选项复活）；历史订单一字不变；面板手工新增（source=manual）的选项不会因删除规则被同步带走。
+- 新增后端端点 `POST /api/admin/production/special-options`、`DELETE /api/admin/production/special-options/{key}`（均需 `processing:manage`；同名已存在 409，校验失败 422）。
+- 判据：`frontend/admin-web/tests/unit/components/OptionCatalogPanel.test.tsx`（新增 / 删除 / 二次确认 / 取消不删）、`frontend/admin-web/tests/unit/lib/api-option-catalog.test.ts`（POST/DELETE 路径与编码）、`ProductionOptionCatalogServiceTest`（新增 / 族展开 / 校验 / 复活 / 删除整组与引用）、`ProductionSpecialOptionControllerTest`（端点权限码）、`ProductionRouteConditionServiceTest#syncKeepsManualOptionSource`。
+
 ### 工人端「我的计件」报工时间按业务时区显示，不再是 UTC（2026-12-22，issue #10439）
 
 - 「我的计件」明细行的时间此前直接截取服务端 `created_at`（带 `Z` 的 UTC ISO）⇒ 本地 13:09 的报工显示成 05:09；现带时区时间戳统一换算到业务时区 Asia/Shanghai 再显示（不带时区的老形态仍保持只切不改）。

@@ -59,6 +59,8 @@ describe('特殊选项配置面板（issue #10393）', () => {
     clearOptionCatalogCache()
     vi.mocked(optionCatalogApi.list).mockReset()
     vi.mocked(optionCatalogApi.update).mockReset()
+    vi.mocked(optionCatalogApi.create).mockReset()
+    vi.mocked(optionCatalogApi.remove).mockReset()
     mockList()
   })
 
@@ -151,5 +153,82 @@ describe('特殊选项配置面板（issue #10393）', () => {
     mockList()
     fireEvent.click(screen.getByTestId('option-catalog-retry'))
     expect(await screen.findByTestId('option-catalog-row-余料带回')).toBeInTheDocument()
+  })
+
+  it('新增：空名 / 非法价本地拦下；填名称与单价后 POST 并追加到列表', async () => {
+    vi.mocked(optionCatalogApi.create).mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          key: '免熨',
+          names: ['免熨'],
+          customer_unit_price: 6.5,
+          price_mixed: false,
+          order_enabled: true,
+          wash_label_print: false,
+        },
+      },
+    } as never)
+    render(<OptionCatalogPanel />)
+    fireEvent.click(await screen.findByTestId('option-catalog-new'))
+    fireEvent.click(screen.getByTestId('option-catalog-create-submit'))
+    expect(screen.getByTestId('option-catalog-create-reason')).toHaveTextContent('选项名称')
+    expect(optionCatalogApi.create).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByTestId('option-catalog-create-name'), { target: { value: '免熨' } })
+    fireEvent.change(screen.getByTestId('option-catalog-create-price'), { target: { value: '6.555' } })
+    fireEvent.click(screen.getByTestId('option-catalog-create-submit'))
+    expect(screen.getByTestId('option-catalog-create-reason')).toHaveTextContent('最多两位小数')
+    expect(optionCatalogApi.create).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByTestId('option-catalog-create-price'), { target: { value: '6.5' } })
+    fireEvent.click(screen.getByTestId('option-catalog-create-submit'))
+    await waitFor(() =>
+      expect(optionCatalogApi.create).toHaveBeenCalledWith({ name: '免熨', customer_unit_price: 6.5 }),
+    )
+    expect(await screen.findByTestId('option-catalog-row-免熨')).toBeInTheDocument()
+    expect(screen.getByTestId('option-catalog-price-免熨')).toHaveTextContent('¥6.50')
+    expect(optionCatalogApi.list).toHaveBeenCalledTimes(1)
+  })
+
+  it('新增：单价留空提交 null（未定价，不是 0 元）', async () => {
+    vi.mocked(optionCatalogApi.create).mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          key: '免熨',
+          names: ['免熨'],
+          customer_unit_price: null,
+          price_mixed: false,
+          order_enabled: true,
+          wash_label_print: false,
+        },
+      },
+    } as never)
+    render(<OptionCatalogPanel />)
+    fireEvent.click(await screen.findByTestId('option-catalog-new'))
+    fireEvent.change(screen.getByTestId('option-catalog-create-name'), { target: { value: '免熨' } })
+    fireEvent.click(screen.getByTestId('option-catalog-create-submit'))
+    await waitFor(() =>
+      expect(optionCatalogApi.create).toHaveBeenCalledWith({ name: '免熨', customer_unit_price: null }),
+    )
+    expect(await screen.findByTestId('option-catalog-price-免熨')).toHaveTextContent('未定价')
+  })
+
+  it('删除：确认框确认后 DELETE 并从列表移除；取消不删', async () => {
+    vi.mocked(optionCatalogApi.remove).mockResolvedValue({
+      data: { success: true, data: { key: '加花边', deleted: true } },
+    } as never)
+    render(<OptionCatalogPanel />)
+    fireEvent.click(await screen.findByTestId('option-catalog-delete-加花边'))
+    expect(screen.getByTestId('option-catalog-delete-modal')).toHaveTextContent('加花边')
+    fireEvent.click(screen.getByTestId('option-catalog-delete-cancel'))
+    expect(screen.queryByTestId('option-catalog-delete-modal')).toBeNull()
+    expect(optionCatalogApi.remove).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByTestId('option-catalog-delete-加花边'))
+    fireEvent.click(screen.getByTestId('option-catalog-delete-confirm'))
+    await waitFor(() => expect(optionCatalogApi.remove).toHaveBeenCalledWith('加花边'))
+    await waitFor(() => expect(screen.queryByTestId('option-catalog-row-加花边')).toBeNull())
   })
 })

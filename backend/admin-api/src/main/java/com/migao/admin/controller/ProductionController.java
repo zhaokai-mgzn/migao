@@ -1306,6 +1306,39 @@ public class ProductionController {
     }
 
     /**
+     * 新增特殊选项（issue #10435）
+     * POST /api/admin/production/special-options
+     *
+     * <p>可写字段：{@code name}（必填，语义名；布/纱族自动展开为派生键两行）、
+     * {@code customer_unit_price}（≥ 0 且最多两位小数，空 = 未定价）、
+     * {@code order_enabled}（默认 true）、{@code wash_label_print}（默认 false）。
+     * 同名有效选项已存在 ⇒ 409；校验失败 ⇒ 422 逐条理由。返回新增后的分组视图。</p>
+     */
+    @AuditLog(action = "create_special_option", resourceType = "production")
+    @PostMapping("/special-options")
+    @RequirePermission("processing:manage")
+    public ApiResponse<Map<String, Object>> createSpecialOption(@RequestBody Map<String, Object> body) {
+        return ApiResponse.success(productionSpecialOptionService.create(
+                TenantContext.getTenantId(), body));
+    }
+
+    /**
+     * 删除特殊选项（issue #10435）
+     * DELETE /api/admin/production/special-options/{id}（{@code id} = 语义名）
+     *
+     * <p>整组软删，同时软删引用它的路线规则与适用条件（避免下一次同步把选项复活）。
+     * 历史订单不受影响。不存在 / 跨租户 / 已软删 ⇒ 404；响应 {@code {key, deleted:true}}。</p>
+     */
+    @AuditLog(action = "delete_special_option", resourceType = "production")
+    @DeleteMapping("/special-options/{id}")
+    @RequirePermission("processing:manage")
+    @TenantOwnedResource("special-option")
+    public ApiResponse<Map<String, Object>> deleteSpecialOption(@PathVariable String id) {
+        return ApiResponse.success(productionSpecialOptionService.delete(
+                TenantContext.getTenantId(), id));
+    }
+
+    /**
      * 改特殊选项配置（部分更新，V258，issue #10393）
      * PUT /api/admin/production/special-options/{id}（{@code id} = 语义名，如「余料带回」）
      *

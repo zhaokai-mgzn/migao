@@ -9,14 +9,20 @@
  * - 专属水洗唛（打开后，订单选中该选项时每套额外打印一张专属水洗唛）
  *
  * 布/纱派生族（余料带回、绑带）由后端按语义名合并返回，改一次整组生效。
- * 新增选项 / 配适用工序仍走「工序单价」域（同一套 `POST /route-rules` 写面，不另造入口）。
+ * 新增 / 删除在本面板内完成（issue #10435）；配适用工序仍走「工序单价」域（`POST /route-rules`）。
  */
 import { useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import { usePermission } from '@/lib/permission'
+import { Modal } from '@/components/ui'
 import { FIELD_CONTROL } from '@/components/ui/FormPanel'
-import { useOptionCatalog, updateOptionGroup } from '@/lib/option-catalog'
+import {
+  useOptionCatalog,
+  updateOptionGroup,
+  createOptionGroup,
+  deleteOptionGroup,
+} from '@/lib/option-catalog'
 import type { SpecialOptionGroup } from '@/lib/api-option-catalog'
 
 function errorMessage(error: unknown): string {
@@ -34,11 +40,19 @@ function priceText(group: SpecialOptionGroup): string {
 export default function OptionCatalogPanel() {
   const { has } = usePermission()
   const canManage = has('processing:manage')
-  const { groups, loading, error, reload, applyGroup } = useOptionCatalog()
+  const { groups, loading, error, reload, applyGroup, removeGroup } = useOptionCatalog()
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [editingKey, setEditingKey] = useState<string | null>(null)
   const [priceDraft, setPriceDraft] = useState('')
   const [priceReason, setPriceReason] = useState('')
+  const [createOpen, setCreateOpen] = useState(false)
+  const [createName, setCreateName] = useState('')
+  const [createPrice, setCreatePrice] = useState('')
+  const [createReason, setCreateReason] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<SpecialOptionGroup | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const deleteLabel = deleteTarget?.key ?? ''
 
   const save = async (
     group: SpecialOptionGroup,
@@ -86,6 +100,70 @@ export default function OptionCatalogPanel() {
     }
   }
 
+  const openCreate = () => {
+    setCreateName('')
+    setCreatePrice('')
+    setCreateReason('')
+    setCreateOpen(true)
+  }
+
+  const submitCreate = async () => {
+    if (!canManage) {
+      toast.error('需要「生产配置」权限才能新增特殊选项')
+      return
+    }
+    const name = createName.trim()
+    const raw = createPrice.trim()
+    const reasons: string[] = []
+    if (name === '') reasons.push('请填写选项名称')
+    else if (name.length > 64) reasons.push('选项名称最多 64 个字')
+    if (raw !== '' && !/^\d+(\.\d{1,2})?$/.test(raw)) {
+      reasons.push('单价必须是 ≥ 0 且最多两位小数的数字；空 = 未定价')
+    }
+    if (reasons.length > 0) {
+      setCreateReason(reasons.join('；'))
+      return
+    }
+    setCreating(true)
+    setCreateReason('')
+    try {
+      const created = await createOptionGroup({
+        name,
+        customer_unit_price: raw === '' ? null : Number(raw),
+      })
+      applyGroup(created)
+      toast.success('已新增特殊选项')
+      setCreateOpen(false)
+      setCreateName('')
+      setCreatePrice('')
+    } catch (e) {
+      const message = errorMessage(e)
+      setCreateReason(message)
+      toast.error(message)
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const submitDelete = async () => {
+    if (!deleteTarget) return
+    if (!canManage) {
+      toast.error('需要「生产配置」权限才能删除特殊选项')
+      return
+    }
+    setDeleting(true)
+    try {
+      await deleteOptionGroup(deleteTarget.key)
+      removeGroup(deleteTarget.key)
+      toast.success(`已删除特殊选项「${deleteLabel}」`)
+      setDeleteTarget(null)
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   return (
     <section className="space-y-4" data-testid="option-catalog-panel">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -94,7 +172,7 @@ export default function OptionCatalogPanel() {
             客户下单时能加选的选项：对客价、是否可选、选中后是否每套额外打印一张专属水洗唛。
           </p>
           <p className="text-xs text-neutral-400">
-            余料带回 / 绑带 按帘种自动带布、纱版本，这里改一次整组生效。新增选项与适用工序到
+            余料带回 / 绑带 按帘种自动带布、纱版本，这里改一次整组生效。新增选项在这里直接建；适用工序条件到
             <Link
               href="/settings?domain=operation-prices"
               className="mx-1 text-primary-600 underline decoration-dotted"
@@ -104,15 +182,27 @@ export default function OptionCatalogPanel() {
             里配置。
           </p>
         </div>
-        <button
-          type="button"
-          onClick={reload}
-          disabled={loading || busyKey !== null}
-          data-testid="option-catalog-refresh"
-          className="h-8 rounded border border-neutral-300 px-2.5 text-xs text-neutral-600 hover:bg-neutral-50 disabled:opacity-50"
-        >
-          刷新
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={openCreate}
+            disabled={!canManage || loading || creating || deleting || busyKey !== null}
+            data-testid="option-catalog-new"
+            data-write-exit="special-options"
+            className="h-8 rounded border border-neutral-300 px-2.5 text-xs text-neutral-600 hover:bg-neutral-50 disabled:opacity-50"
+          >
+            新增特殊选项
+          </button>
+          <button
+            type="button"
+            onClick={reload}
+            disabled={loading || busyKey !== null || creating || deleting}
+            data-testid="option-catalog-refresh"
+            className="h-8 rounded border border-neutral-300 px-2.5 text-xs text-neutral-600 hover:bg-neutral-50 disabled:opacity-50"
+          >
+            刷新
+          </button>
+        </div>
       </div>
 
       {!canManage && (
@@ -120,7 +210,7 @@ export default function OptionCatalogPanel() {
           data-testid="option-catalog-readonly-hint"
           className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
         >
-          当前岗位只能查看特殊选项；修改需要「生产配置」（processing:manage）权限。
+          当前岗位只能查看特殊选项；新增 / 修改 / 删除需要「生产配置」（processing:manage）权限。
         </p>
       )}
 
@@ -152,7 +242,7 @@ export default function OptionCatalogPanel() {
           data-testid="option-catalog-empty"
           className="rounded border border-neutral-200 bg-neutral-50 px-3 py-8 text-center text-sm text-neutral-400"
         >
-          还没有特殊选项 —— 到「工序单价」里新增一个特殊选项。
+          还没有特殊选项 —— 点右上「新增特殊选项」建一个。
         </p>
       )}
 
@@ -165,6 +255,7 @@ export default function OptionCatalogPanel() {
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">对客单价（元/套）</th>
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">下单可选</th>
                 <th className="py-2 pr-4 font-medium whitespace-nowrap">专属水洗唛</th>
+                <th className="py-2 pr-4 font-medium whitespace-nowrap">操作</th>
               </tr>
             </thead>
             <tbody>
@@ -289,7 +380,7 @@ export default function OptionCatalogPanel() {
                           void save(group, { order_enabled: !group.order_enabled })
                         }
                         className={
-                          'h-8 rounded-full border px-3 text-xs transition-colors disabled:opacity-50 ' +
+                          'h-8 whitespace-nowrap rounded-full border px-3 text-xs transition-colors disabled:opacity-50 ' +
                           (group.order_enabled
                             ? 'border-primary-600 bg-primary-50 text-primary-700'
                             : 'border-neutral-300 text-neutral-500')
@@ -310,7 +401,7 @@ export default function OptionCatalogPanel() {
                           void save(group, { wash_label_print: !group.wash_label_print })
                         }
                         className={
-                          'h-8 rounded-full border px-3 text-xs transition-colors disabled:opacity-50 ' +
+                          'h-8 whitespace-nowrap rounded-full border px-3 text-xs transition-colors disabled:opacity-50 ' +
                           (group.wash_label_print
                             ? 'border-primary-600 bg-primary-50 text-primary-700'
                             : 'border-neutral-300 text-neutral-500')
@@ -322,6 +413,19 @@ export default function OptionCatalogPanel() {
                         打开后，选中该选项的订单每套额外打印一张专属水洗唛
                       </div>
                     </td>
+                    <td className="py-3 pr-4">
+                      <button
+                        type="button"
+                        aria-label={`删除「${group.key}」`}
+                        data-testid={`option-catalog-delete-${group.key}`}
+                        data-write-exit="special-options"
+                        disabled={!canManage || busy || creating || deleting}
+                        onClick={() => setDeleteTarget(group)}
+                        className="whitespace-nowrap rounded px-2 py-1 text-xs text-red-600 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        删除
+                      </button>
+                    </td>
                   </tr>
                 )
               })}
@@ -329,6 +433,135 @@ export default function OptionCatalogPanel() {
           </table>
         </div>
       )}
+
+      <Modal
+        open={createOpen}
+        onClose={() => {
+          if (!creating) setCreateOpen(false)
+        }}
+        title="新增特殊选项"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={creating}
+              data-testid="option-catalog-create-cancel"
+              onClick={() => setCreateOpen(false)}
+              className="h-9 rounded border border-neutral-300 px-4 text-sm text-neutral-600 hover:bg-neutral-50 disabled:opacity-50"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              disabled={creating || !canManage}
+              data-testid="option-catalog-create-submit"
+              data-write-exit="special-options"
+              onClick={() => void submitCreate()}
+              className="h-9 rounded bg-primary-600 px-4 text-sm text-white hover:bg-primary-700 disabled:opacity-50"
+            >
+              保存
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-sm">
+          <div>
+            <label className="mb-1 block text-neutral-600" htmlFor="option-catalog-create-name">
+              选项名称
+            </label>
+            <input
+              id="option-catalog-create-name"
+              aria-label="选项名称"
+              data-testid="option-catalog-create-name"
+              value={createName}
+              disabled={creating}
+              onChange={(e) => {
+                setCreateName(e.target.value)
+                setCreateReason('')
+              }}
+              placeholder="如 免熨 / 加底边"
+              className={FIELD_CONTROL}
+            />
+            <p className="mt-1 text-[11px] text-neutral-400">
+              下单页按这个名字显示；「余料带回 / 绑带」填语义名，按帘种自动展开布 / 纱版本。
+            </p>
+          </div>
+          <div>
+            <label className="mb-1 block text-neutral-600" htmlFor="option-catalog-create-price">
+              对客单价（元/套）
+            </label>
+            <input
+              id="option-catalog-create-price"
+              inputMode="decimal"
+              aria-label="对客单价（元/套）"
+              data-testid="option-catalog-create-price"
+              value={createPrice}
+              disabled={creating}
+              onChange={(e) => {
+                setCreatePrice(e.target.value)
+                setCreateReason('')
+              }}
+              placeholder="未定价"
+              className={FIELD_CONTROL}
+            />
+            <p className="mt-1 text-[11px] text-neutral-400">
+              空 = 未定价（不是 0 元）；填 0 表示真 0 元。下单可选 / 专属水洗唛先按默认值，新增后可继续调整。
+            </p>
+          </div>
+          {createReason !== '' && (
+            <p data-testid="option-catalog-create-reason" className="text-xs text-red-600">
+              {createReason}
+            </p>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
+        open={deleteTarget !== null}
+        onClose={() => {
+          if (!deleting) setDeleteTarget(null)
+        }}
+        title="删除特殊选项"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={deleting}
+              data-testid="option-catalog-delete-cancel"
+              onClick={() => setDeleteTarget(null)}
+              className="h-9 rounded border border-neutral-300 px-4 text-sm text-neutral-600 hover:bg-neutral-50 disabled:opacity-50"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              disabled={deleting || !canManage}
+              data-testid="option-catalog-delete-confirm"
+              data-write-exit="special-options"
+              onClick={() => void submitDelete()}
+              className="h-9 rounded bg-red-600 px-4 text-sm text-white hover:bg-red-700 disabled:opacity-50"
+            >
+              删除
+            </button>
+          </div>
+        }
+      >
+        {deleteTarget && (
+          <div data-testid="option-catalog-delete-modal" className="space-y-2 text-sm">
+            <p className="text-neutral-700">
+              将删除特殊选项 <strong>{deleteLabel}</strong>。
+            </p>
+            <p className="text-neutral-500">
+              删除后下单页不再出现它；引用它的适用工序规则与条件会一并删除。已生成的订单内容不变。
+            </p>
+            {deleteTarget.names.length > 1 && (
+              <p className="text-xs text-neutral-400">
+                布帘 / 纱帘两行会整组删除（{deleteTarget.names.join('、')}）。
+              </p>
+            )}
+          </div>
+        )}
+      </Modal>
     </section>
   )
 }

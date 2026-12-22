@@ -3,9 +3,11 @@ package com.migao.admin.service;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.migao.admin.entity.ProductionOperationCondition;
 import com.migao.admin.entity.ProductionOption;
 import com.migao.admin.entity.ProductionRouteRule;
 import com.migao.admin.exception.BusinessException;
+import com.migao.admin.mapper.ProductionOperationConditionMapper;
 import com.migao.admin.mapper.ProductionOptionMapper;
 import com.migao.admin.mapper.ProductionRouteRuleMapper;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
@@ -25,6 +27,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -42,6 +45,7 @@ class ProductionOptionCatalogServiceTest {
 
     @Mock private ProductionOptionMapper optionMapper;
     @Mock private ProductionRouteRuleMapper routeRuleMapper;
+    @Mock private ProductionOperationConditionMapper conditionMapper;
 
     @InjectMocks private ProductionOptionCatalogService service;
 
@@ -50,6 +54,7 @@ class ProductionOptionCatalogServiceTest {
         MybatisConfiguration conf = new MybatisConfiguration();
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(conf, ""), ProductionOption.class);
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(conf, ""), ProductionRouteRule.class);
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(conf, ""), ProductionOperationCondition.class);
     }
 
     @Test
@@ -181,6 +186,139 @@ class ProductionOptionCatalogServiceTest {
         verify(optionMapper, times(18)).insert(any(ProductionOption.class));
         assertThat(existing.getOrderEnabled()).isEqualTo(false);
         assertThat(existing.getCustomerUnitPrice()).isEqualByComparingTo("1.00");
+    }
+
+    @Test
+    @DisplayName("create：trim 名称，默认下单可选 / 不打印，空价 = 未定价，source = manual")
+    void createCustomOption() {
+        when(optionMapper.selectList(any())).thenReturn(List.of());
+
+        Map<String, Object> result = service.create(TENANT, Map.of("name", "  免熨  "));
+
+        ArgumentCaptor<ProductionOption> captor = ArgumentCaptor.forClass(ProductionOption.class);
+        verify(optionMapper).insert(captor.capture());
+        ProductionOption row = captor.getValue();
+        assertThat(row.getId()).isEqualTo(ProductionRouteConditionService.specialOptionId(TENANT, "免熨"));
+        assertThat(row.getName()).isEqualTo("免熨");
+        assertThat(row.getUnit()).isEqualTo("套");
+        assertThat(row.getCustomerUnitPrice()).isNull();
+        assertThat(row.getOrderEnabled()).isTrue();
+        assertThat(row.getWashLabelPrint()).isFalse();
+        assertThat(row.getStatus()).isEqualTo("active");
+        assertThat(row.getDeleted()).isZero();
+        assertThat(row.getSource()).isEqualTo("manual");
+        assertThat(result.get("key")).isEqualTo("免熨");
+        assertThat(result.get("names")).isEqualTo(List.of("免熨"));
+    }
+
+    @Test
+    @DisplayName("create：对客价与两个开关按 body 写入")
+    void createWithPriceAndFlags() {
+        when(optionMapper.selectList(any())).thenReturn(List.of());
+
+        Map<String, Object> result = service.create(TENANT, Map.of(
+                "name", "免熨", "customer_unit_price", "6.5",
+                "order_enabled", false, "wash_label_print", true));
+
+        ArgumentCaptor<ProductionOption> captor = ArgumentCaptor.forClass(ProductionOption.class);
+        verify(optionMapper).insert(captor.capture());
+        ProductionOption row = captor.getValue();
+        assertThat(row.getCustomerUnitPrice()).isEqualByComparingTo("6.5");
+        assertThat(row.getOrderEnabled()).isFalse();
+        assertThat(row.getWashLabelPrint()).isTrue();
+        assertThat(result.get("customer_unit_price")).isEqualTo(new BigDecimal("6.5"));
+        assertThat(result.get("order_enabled")).isEqualTo(false);
+        assertThat(result.get("wash_label_print")).isEqualTo(true);
+    }
+
+    @Test
+    @DisplayName("create：布/纱族语义名展开为派生键两行（布 + 纱），改一次整组生效")
+    void createFamilyExpandsDerivedRows() {
+        when(optionMapper.selectList(any())).thenReturn(List.of());
+
+        Map<String, Object> result = service.create(TENANT, Map.of(
+                "name", "余料带回", "customer_unit_price", "4"));
+
+        ArgumentCaptor<ProductionOption> captor = ArgumentCaptor.forClass(ProductionOption.class);
+        verify(optionMapper, times(2)).insert(captor.capture());
+        assertThat(captor.getAllValues()).extracting(ProductionOption::getName)
+                .containsExactly("余料带回-布", "余料带回-纱");
+        assertThat(captor.getAllValues())
+                .allMatch(o -> new BigDecimal("4").compareTo(o.getCustomerUnitPrice()) == 0);
+        assertThat(result.get("key")).isEqualTo("余料带回");
+        assertThat(result.get("names")).isEqualTo(List.of("余料带回-布", "余料带回-纱"));
+    }
+
+    @Test
+    @DisplayName("create：同名已存在 => 409；派生键 / 空名 / 非法字段 / 非法价 => 422")
+    void createValidatesNameAndBody() {
+        when(optionMapper.selectList(any())).thenReturn(List.of(
+                option("sp-1", "加花边", null, true, false)));
+
+        assertThatThrownBy(() -> service.create(TENANT, Map.of("name", "加花边")))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("已存在");
+        assertThatThrownBy(() -> service.create(TENANT, Map.of("name", "余料带回-布")))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("校验未通过");
+        assertThatThrownBy(() -> service.create(TENANT, Map.of("name", " ")))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("校验未通过");
+        assertThatThrownBy(() -> service.create(TENANT, Map.of("name", "新选项", "unknown", 1)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("校验未通过");
+        assertThatThrownBy(() -> service.create(TENANT, Map.of(
+                "name", "新选项", "customer_unit_price", "1.005")))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("校验未通过");
+    }
+
+    @Test
+    @DisplayName("create：同名软删行复活（不新增行，旧价与旧开关不回填）")
+    void createRevivesSoftDeletedRow() {
+        ProductionOption deleted = option("sp-old", "旧选项", "1.00", false, true);
+        deleted.setDeleted(1);
+        when(optionMapper.selectList(any())).thenReturn(List.of());
+        when(optionMapper.selectDeletedByName(TENANT, "旧选项")).thenReturn(deleted);
+        when(optionMapper.reviveDeleted(eq("sp-old"), eq(TENANT), any())).thenReturn(1);
+
+        Map<String, Object> result = service.create(TENANT, Map.of(
+                "name", "旧选项", "customer_unit_price", "2.5"));
+
+        verify(optionMapper, never()).insert(any(ProductionOption.class));
+        verify(optionMapper).reviveDeleted(eq("sp-old"), eq(TENANT), any());
+        verify(optionMapper).update(isNull(), any());
+        assertThat(result.get("key")).isEqualTo("旧选项");
+        assertThat(result.get("names")).isEqualTo(List.of("旧选项"));
+        assertThat(result.get("customer_unit_price")).isEqualTo(new BigDecimal("2.5"));
+        assertThat(result.get("order_enabled")).isEqualTo(true);
+        assertThat(result.get("wash_label_print")).isEqualTo(false);
+    }
+
+    @Test
+    @DisplayName("delete：整组软删，并软删触发的路线规则与条件（历史订单不受影响）")
+    void deleteSoftDeletesGroupAndReferences() {
+        ProductionOption cloth = option("sp-1", "余料带回-布", "4.00", true, true);
+        ProductionOption sheer = option("sp-2", "余料带回-纱", "4.00", true, true);
+        when(optionMapper.selectList(any())).thenReturn(List.of(cloth, sheer));
+
+        Map<String, Object> result = service.delete(TENANT, "余料带回");
+
+        verify(optionMapper, times(2)).update(isNull(), any());
+        verify(routeRuleMapper).update(isNull(), any());
+        verify(conditionMapper).update(isNull(), any());
+        assertThat(result.get("key")).isEqualTo("余料带回");
+        assertThat(result.get("deleted")).isEqualTo(true);
+    }
+
+    @Test
+    @DisplayName("delete：不存在 / 跨租户不可见 => 404")
+    void deleteUnknownOptionIs404() {
+        when(optionMapper.selectList(any())).thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.delete(TENANT, "不存在"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("不存在");
     }
 
     private ProductionOption option(String id, String name, String price, boolean orderEnabled,

@@ -219,6 +219,15 @@
         "imperative": []
       }
     ],
+    "DELETE /api/admin/production/special-options/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
     "DELETE /api/admin/products/{}": [
       {
         "controller": "com/migao/admin/controller/ProductController.java",
@@ -3318,6 +3327,15 @@
       }
     ],
     "POST /api/admin/production/routings": [
+      {
+        "controller": "com/migao/admin/controller/ProductionController.java",
+        "class": "order:list",
+        "method": "processing:manage",
+        "effective": "processing:manage",
+        "imperative": []
+      }
+    ],
+    "POST /api/admin/production/special-options": [
       {
         "controller": "com/migao/admin/controller/ProductionController.java",
         "class": "order:list",
