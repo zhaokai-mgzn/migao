@@ -286,6 +286,15 @@ export const STOCK_WORKER_LOGIN_REQUIRED =
  */
 export const CUT_CALC_PAGE_ROUTE = '/pages/worker/cut-calc/index'
 
+/**
+ * 机台页（裁高计算 · 机台模式）相对路径（issue #10431）。
+ *
+ * 终端壳里首页「裁高计算」必须进这一页：扫码枪（HID 键盘楔）的 `keydown` 监听、裁高机串口下发、
+ * 扫码自动报工都在这一页；小程序只读页 `CUT_CALC_PAGE_ROUTE` 没有这些能力。
+ * 相对路径（`./report/machine.html`）在 `/b/`（线上）与 `/`（本地 dist）下都解析到同一份静态页。
+ */
+export const CUT_CALC_MACHINE_HREF = './report/machine.html'
+
 /** 裁高计算页文件（入口台账 `from` 要核的落点） */
 export const CUT_CALC_PAGE_FILE = 'src/pages/worker/cut-calc/index.tsx'
 

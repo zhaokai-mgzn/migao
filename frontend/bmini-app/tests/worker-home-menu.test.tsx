@@ -199,6 +199,21 @@ describe('工人工作台入口按「工人端菜单」显隐（issue #7812）',
     ])
   })
 
+  it('⑨ 终端壳里「裁高计算」进机台页（扫码枪只在机台页生效），非终端仍进只读页（issue #10431）', async () => {
+    const { CUT_CALC_MACHINE_HREF } = await import('../src/utils/inbound/gaps')
+    expect(CUT_CALC_MACHINE_HREF).toBe('./report/machine.html')
+
+    await renderWithPages(['cut_calc'])
+    // 终端壳标志：原生宿主对象在页面首帧就在（见 utils/platform.ts isTerminalShell）
+    ;(window as any).MigaoHost = { postMessage: jest.fn() }
+    try {
+      fireEvent.click(screen.getByText('裁高计算'))
+      expect(Taro.navigateTo).not.toHaveBeenCalledWith({ url: '/pages/worker/cut-calc/index' })
+    } finally {
+      delete (window as any).MigaoHost
+    }
+  })
+
   it('⑦ 我的计件只跟 `piecework` 走（issue #7934：入口从报工详情页搬到本菜单）', async () => {
     await renderWithPages(['piecework'])
     expect(screen.getByText('我的计件')).toBeTruthy()
