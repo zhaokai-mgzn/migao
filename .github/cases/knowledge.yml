@@ -2,7 +2,7 @@
 #
 # 覆盖双端知识卡片检索（词条优先）：
 # - 智能客服（C 端消费者）：knowledge_faq → customer_knowledge skill → knowledge_search
-# - 黄金策（B 端员工）：knowledge_faq → knowledge skill → knowledge_search（issue #3059 启用）
+# - 生意管家（B 端员工）：knowledge_faq → knowledge skill → knowledge_search（issue #3059 启用）
 #
 # 断言设计（环境无关、防 LLM 波动误报）：
 # - expectations 用 tool(args) 关键字段形态：CJK 值仅校验 key 存在（query 必填）
@@ -75,7 +75,7 @@ cases:
 
   - id: KN-003
     legacy_id: ""
-    title: "黄金策知识问答 - 本店售后政策先检索知识卡片（B 端接线回归，issue #3059）"
+    title: "生意管家知识问答 - 本店售后政策先检索知识卡片（B 端接线回归，issue #3059）"
     domains:
       - knowledge
       - chat
@@ -94,9 +94,9 @@ cases:
         args:
           query: 退换货
     data_checks:
-      - "黄金策知识问答走知识卡片检索（B 端 skill 接线不可回退）；命中基于卡片回答，未命中通用兜底不编造本店事实"
+      - "生意管家知识问答走知识卡片检索（B 端 skill 接线不可回退）；命中基于卡片回答，未命中通用兜底不编造本店事实"
     skip_reason: ""
-    merge_log: "2026-09-08 新增（issue #3059）：黄金策启用 knowledge skill 后的接线回归——防止 future 再次注释禁用导致 B 端知识问答静默退化"
+    merge_log: "2026-09-08 新增（issue #3059）：生意管家启用 knowledge skill 后的接线回归——防止 future 再次注释禁用导致 B 端知识问答静默退化"
     traces:
       tests:
         - "backend/ai-agent-service/tests/test_tools_knowledge_search.py"
@@ -167,7 +167,7 @@ cases:
 
   - id: KN-004
     legacy_id: ""
-    title: "黄金策知识问答 - 加工计价规则走 processing_item_query 工具（加工项派生卡片已移除）"
+    title: "生意管家知识问答 - 加工计价规则走 processing_item_query 工具（加工项派生卡片已移除）"
     domains:
       - knowledge
       - chat
@@ -188,7 +188,7 @@ cases:
     data_checks:
       - "加工计价规则类问题：knowledge_search 未命中（加工项派生卡片已移除，#3085）→ 用 processing_item_query 查店铺加工项目录（返回计价方式/单价/单位），以工具结果回答计价规则"
     skip_reason: ""
-    merge_log: "2026-09-08 新增（issue #3059）：黄金策知识问答日常回归（加工计价子域）；2026-09-09 更新（issue #3085）：加工项派生移除，计价走 processing_item_query 工具实时查询"
+    merge_log: "2026-09-08 新增（issue #3059）：生意管家知识问答日常回归（加工计价子域）；2026-09-09 更新（issue #3085）：加工项派生移除，计价走 processing_item_query 工具实时查询"
     traces:
       tests:
         - "backend/ai-agent-service/tests/test_tools_knowledge_search.py"

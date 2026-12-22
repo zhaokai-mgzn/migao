@@ -1,21 +1,29 @@
 'use client'
 
-import { Fragment, useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { Fragment } from 'react'
 import dayjs from 'dayjs'
 import {
   isContinuousFeed,
-  printBodyFontPt,
-  printContentInsetCss,
-  printPageRule,
   printUsableHeightMm,
   type PrintMediaId,
 } from '@/lib/print-media'
-import { useCompanyName } from '@/lib/use-company-name'
 import { orderItemCurtainType, orderItemSku } from '@/lib/order-item-sku'
 // 加工项文案的**单一来源**（与发货单 / 加工单 / 报价单同一份构建器，issue #7891）——
 // 本组件只渲染它的输出，不另拼一份会漂移的文案。
 import { processingPaperLine } from '@/lib/processing-item-text'
+import { manualFeeRowsOf, manualFeeTotalOf, readFeeDetail } from '@/lib/order-fee-display'
+import { freightText } from '@/lib/logistics'
+import { installCommunityText, installRoomText } from '@/lib/install-info'
+// 水洗唛同源的「尺寸 / 褶法」取值口（issue #10166）：单据只渲染它的结果，不另写推导
+import {
+  washLabelBatchNo,
+  washLabelCraftMode,
+  washLabelPleats,
+  washLabelRemark,
+  washLabelSize,
+  washLabelSnapshotIndex,
+} from '@/lib/wash-label-content'
+import { PaperDocTitle } from './PaperDocTitle'
 import {
   resolveSalesQuantity,
   SALES_QTY_NOT_SHIPPED,
@@ -24,8 +32,7 @@ import {
 import { cn } from '@/lib/utils'
 // 页脚「温馨提示」与报价单**同一句**（#4965）—— 从既有那份 import，不复制一份会漂移的副本
 import { QUOTATION_FOOTER_NOTICE } from './QuotationDoc'
-import type { PrintTarget } from './index'
-import type { Order, OrderItem } from '@/types'
+import type { Order, OrderItem, ProcessingOrder } from '@/types'
 
 /**
  * 销售单（可打印纸质文档 · **三联纸 241mm × 140mm**，issue #5651）——
@@ -56,11 +63,13 @@ import type { Order, OrderItem } from '@/types'
  *
  * ## 制式（四段，逐条对实证 #4）
  *
- * ① 表头：企业名称 + 销售单 / 单号 · 日期（**占满整行**）+ 客户 / 电话 / 地址 / 订货电话 ——
- *    左上角那块作业单扫码报工码自 issue #7891 起**迁到加工单**纸面（见下「码已迁到加工单纸面」）；
- * ② 明细：{@link SALES_DOC_COLUMNS}（序号 | 货号 | 颜色 | 门幅 | 帘种 | 数量 | 单位 | 单价 | 金额）——
+ * ① 表头：公司名称 + 销售单（**居中标题**）/ 单号 · 日期（居中一行）+ 客户 / 电话 / 地址 / 货运 ——
+ *    左上角那块作业单扫码报工码自 issue #7891 起**迁到加工单**纸面、issue #10087 起两纸面都不再印；
+ * ② 明细：{@link SALES_DOC_COLUMNS}（帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 褶法 | 数量 | 单位 | 单价 | 金额）——
  *    **商品行粒度**（与报价单的「按套」粒度**不是同一个数据投影**，不许互套）；
- *    每个商品行之后可跟一条**加工项子行**（issue #7891：加工项**绑商品**，见下同名一节）；
+ *    每个商品行之后依次可跟：**加工项子行**（issue #7891：加工项**绑商品**，见下同名一节）→
+ *    **主「加工费」行**（issue #10000：数量 / 单位 / 单价 / 金额，与报价单同口径）→
+ *    **自定义加工费子行**（issue #9985，逐行算式）；
  *    货号 / 颜色 / 门幅 取 `lib/order-item-sku.ts` 的 `orderItemSku()`（issue #6869）；
  *    帘种（布帘 / 纱帘）取同一模块的 `orderItemCurtainType()`（issue #7625）；
  *    🔴 「品名」列自 issue #7530 起**退场**（用户 2026-10-23 逐字「销售单不要品名」）——
@@ -69,7 +78,7 @@ import type { Order, OrderItem } from '@/types'
  * ④ 页脚：**只留温馨提示**（issue #7589，用户 2026-10-24 逐字「销售单打印处右下角的二维码移除掉」）
  *    —— 收款码**不上销售单**，本组件也不再读它（报价单仍印收款码，那是另一份单据）。
  *
- * ## 金额口径（🔴 三条红线，勿随手改）
+ * ## 金额口径（🔴 四条红线，勿随手改）
  *
  * 1. **一切金额取服务端既有字段**：`order.totalAmount` / `order.discountAmount` /
  *    `order.actualAmount` / `item.unitPrice` / `item.amount` —— 前端**不重算**
@@ -78,15 +87,22 @@ import type { Order, OrderItem } from '@/types'
  * 2. **上期余额 / 预存抵扣 / 账户余额 = 缺口**：服务端**没有**这三个字段
  *    （`Order` DTO 无、`SystemSettings` 无余额面）⇒ 纸面**显式标注**、**绝不编数**
  *    （登记见 {@link SALES_DOC_MONEY_GAPS}）。缺口不是「暂时取不到」，是**还没有口径**。
- * 3. **订货电话**取 `order.customerPhone`（实证 #4 的栏位位置 = 下单电话口径）；
- *    若现场口径实际是「商户订货热线」，该栏取值需现场确认后改 —— 登记在
- *    `docs/design/print-media-matrix.md` 的未核实项，**不猜**。
+ * 3. **货运**取 `freightText(order.logisticsType, order.logisticsCompany)`（与加工单 / 报价单同一实现，
+ *    见 `lib/logistics.ts`），两项都缺时显式占位 `—`。该行原为「订货电话」，自 issue #9977
+ *    （用户 2026-12-16 截图 + 逐字）起改为加工单口径的货运信息。
+ * 4. **费用展示统一**（issue #10000，用户 2026-12-16 逐字「这里没有体现出费用如何计算出来的吧」
+ *    +「整体看下销售单，加工单，报价单，然后保持设计统一」）：主「加工费」行金额 =
+ *    `processingFee − manualFeeTotal`（与报价单同一口径，不双算），数量 / 单价取落库快照
+ *    `processingFeeDetail`；自定义行逐行展示算式。加工单 / 面料单按用户同日确认**完全不印金额**。
  *
- * ## 打印隔离（沿用 #4983 / #4965 范式，勿退回旧写法）
+ * ## 2026-12-15（issue #9864）：销售单改走 **PDF 通道**
  *
- * portal 到 `document.body`；容器带共享标记类 `print-doc`；隔离选择器**恰好**
- * `body > *:not(.print-doc)`；`visibility` 防御**限定本次打印目标**
- * `[data-print-target='sales']`。守卫 = `test_print_doc_convention_guard.py`。
+ * 用户逐字裁定「选选择B，另外，格式不对指的是销售单不是打印A4，而是那种两联针式打印机」：
+ * Chrome 158 起 `@page { margin: 0 }` 已压不住页眉页脚，且网页打印会按 A4 排版 ⇒ 销售单
+ * **不再经 `window.print()` / `@page` 上纸**（本组件不再 portal、不再发表打印样式）。
+ * 现在本组件只负责**预览纸框里的纸面**：由 `PrintDocPreview` 的 `[data-print-paper]` 包住，
+ * 点「打印」时 `lib/pdf-print.ts` 把这张纸框截成图、装进 241×140mm 单页 PDF → 新标签页打开 PDF 打印。
+ * 纸型尺寸仍从介质矩阵取（`printPageBoxMm` / `printUsableHeightMm`），本组件不写纸型字面量。
  *
  * ## 与发货链的关系（issue #5651 收口：**已接线**）
  *
@@ -103,28 +119,23 @@ import type { Order, OrderItem } from '@/types'
  * |---|---|
  * | 已发货（发齐） | **实发数量** |
  * | 部分发货 | 有实发的行印实发；未发行**显式**标「{@link SALES_QTY_NOT_SHIPPED}」 |
- * | 未发货 | 订单数量，且纸面**标明**「这不是实发」 |
- * | 发货明细未取到 | 订单数量，且纸面**标明**「读面没取到」（**不许**冒充「未发货」） |
+ * | 未发货 | 订单数量（口径说明文案自 issue #9977 起不再上纸） |
+ * | 发货明细未取到 | 订单数量（同上；四态判定仍在 `lib/sales-shipment.ts`，**不许**印成「未发」） |
  *
  * 🔴 **不出现第二份真值**：销售单**不新增**数量口径 —— 有实发就印实发（印的是
- * `order_shipment_items.shipped_quantity`），没有才印订单数量并标明基准；
+ * `order_shipment_items.shipped_quantity`），没有才印订单数量（issue #9977 起不再印口径说明）；
  * 任何情况下**都不印 0**（`0` = 「实发为零」，与「没有这个数」「这一行没发」是三件事）。
  *
  * 🔴 **`shipments` 是必填 prop**（`null` = 读面没取到，是**调用方要做的决定**）：
  * 让"忘了接读面"在**编译期**就红 —— 那正是本单要修的半成品形态（读面只落了一面）。
  *
- * ## 码已迁到加工单纸面（issue #7891，用户 2026-10-27 逐字「把销售单左上角的扫码报工二维码
- * 迁移到加工单打印上，这样设计才是合理的」）
+ * ## 码不上销售单纸面（issue #7891；2026-12-18，issue #10087 加工单纸面也移除该码）
  *
  * 销售单负责「**随货给客户**」，扫码报工属**车间** ⇒ 码**不上本单**：issue #7530 加在左上角的
  * 整块码（`sales-work-order-qr` / `-svg` / `-label`）连同 `processingOrder` prop 一并退场，
- * 抬头恢复成「企业名称 + 销售单 / 单号 · 日期」**占满整行**（不再为码块留左侧位置）。
- *
- * 码现在由**加工单纸面**（`components/orders/ProcessingDoc.tsx`，同一批已落地「左上角扫码报工码」
- * 一节）承载 —— 原来属于本单的两条口径随码迁过去，**不在本文件复述**（同一件事两处各写一份会漂）：
- * ① 码值**逐字**取服务端下发的 `scan_url`，前端**不拼**（域名 / 路径段是第二份真值）；
- * ② **缺码不画假码**（整块不出现，不画占位框、不回落作业单号）。
- * 两条的判据随实现一起搬到 `ProcessingDoc.test.tsx`，本文件只留**反向**判据：
+ * 抬头恢复成「公司名称 + 销售单（居中）/ 单号 · 日期（居中一行）」**占满整行**（不再为码块留左侧位置）。
+ * issue #7891 曾把码迁到加工单纸面；2026-12-18 用户裁定「要不直接移除掉加工单上的扫码报工二维码」⇒
+ * 加工单纸面（`components/orders/ProcessingDoc.tsx`）也不再印该码。本文件只留**反向**判据：
  * 销售单纸面**不再出现**那块码（`SalesDoc.test.tsx` 的「⑬」）。
  *
  * ✅ 调用点那一包（`OrderDetail.tsx`）已同批删掉两处 `processingOrder` 传参（本组件先删签名、
@@ -137,8 +148,8 @@ import type { Order, OrderItem } from '@/types'
  * 成品帘，一览展示商品，商品下面是加工项，展示内容参考水洗唛的那种格式，还有特殊选项也要放上去，
  * 都放在加工项那一栏里面」。⇒ 每个**商品行之后**追加一条子行
  * （`sales-item-processing-{idx}`、单格 `colSpan` = 全表列数，仍在**同一张** `<table>` 里 ⇒ 与
- * 商品行同一栅格 / 同一张边框），内容 = `processingPaperLine(item.processingInfo)` 的**单行**形态
- * （`加工项：定型、韩褶 各 6.3 · 特殊选项：拼2次-布`）。
+ * 商品行同一栅格 / 同一张边框），内容 = `processingPaperLine(item.processingInfo)` 的**多行**形态
+ * （`加工项：定型、韩褶 各 6.3` / `特殊选项：拼2次-布` 各一行，issue #10004；没有特殊选项时只有一行）。
  *
  * 1. 🔴 **文案单一来源**：加工项 / 特殊选项**只**从 `lib/processing-item-text.ts` 取
  *    （销售单 / 报价单 / 发货单 / 加工单同一份构建器）—— 本组件**不许**另拼一份
@@ -164,15 +175,12 @@ interface SalesDocProps {
    * （见文件头「介质是参数，不是副本」）。
    */
   media?: PrintMediaId
-  /** 本次打印的目标（`'sales'` = 打印本销售单）—— 不加限定会把同页兄弟单据藏掉 */
-  printTarget?: PrintTarget | null
-  /**
-   * **原地渲染**（`true`）而不是 portal 到 `document.body`（issue #5914）—— 只有**打印预览层**
-   * 用它：预览要把**同一份单据**摆进真尺寸纸框里，portal 会让它跑到框外（且屏幕态仍是 `display:none`）。
-   * 缺省 `false` = 既有行为（portal 到 body，屏幕上隐藏、仅打印呈现）。
-   */
-  inline?: boolean
   className?: string
+  /**
+   * 加工单（issue #10183）：用于展示水洗唛上的**加工单号**与**布料批次**（快照 `batchNo`）。
+   * 缺省 ⇒ 不印加工单号、布料批次按缺值占位 `—`（销售单口径）。
+   */
+  processingOrder?: ProcessingOrder | null
 }
 
 /**
@@ -194,17 +202,21 @@ interface SalesDocProps {
  *
  * 🔴 issue #7530（用户 2026-10-23 逐字「销售单不要品名」）：「品名」列**退场** ⇒ 9 列变 8 列。
  * 它承载的信息在纸面上仍有真值——货号 / 颜色 / 门幅 三列合起来足以认出是哪一款布
- * （同一次裁定另一半的左上角扫码报工码，issue #7891 起已**迁到加工单**，见文件头）。
- * issue #7625 又把「帘种」补进门幅之后（8 列变 9 列），之后再没增删列：
+ * （同一次裁定另一半的左上角扫码报工码，issue #7891 起已**迁到加工单**、issue #10087 起加工单也不再印，见文件头）。
+ * issue #7625 又把「帘种」补进门幅之后（8 列变 9 列）。
+ * 🔴 issue #9979（用户 2026-12-16 截图 + 逐字「移除序号这一列，把帘种放到第一列」）：
+ * 「序号」列退场、「帘种」置首列 ⇒ 8 列；issue #10166 补「尺寸」「褶法」⇒ 10 列（帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 褶法 | 数量 | 单位 | 单价 | 金额）。
  * 加工项走**子行**（`colSpan` = 本列清单长度），⛔ 不为它动这份清单。
  */
 export const SALES_DOC_COLUMNS = [
-  '序号',
+  // 帘种（issue #7625 加入；issue #9979 起置首列）
+  '帘种',
   '货号',
   '颜色',
   '门幅',
-  // 帘种（issue #7625，用户 2026-10-24「给所有打印预览表格都加一列用来区分是布帘还是纱帘」）
-  '帘种',
+  // 尺寸（宽高，与水洗唛同一取值口）/ 褶法（公式 + 折数）—— issue #10166 补上水洗唛纸面信息
+  '尺寸',
+  '褶法',
   '数量',
   '单位',
   '单价',
@@ -242,12 +254,17 @@ function paperText(value: unknown, fallback: string = SALES_DOC_MISSING): string
  * 而不是 `0.00`）。守卫：`tests/unit_ci_workflows/test_shipment_read_surface_guard.py` 的
  * 「数值补位」判据（受管消费方文件里 `?? 0` / `|| 0` 直接进格式化 ⇒ 红）。
  */
-function formatAmount(amount?: number): string {
+function formatAmount(amount?: number | null): string {
   if (typeof amount !== 'number' || !Number.isFinite(amount)) return SALES_DOC_MISSING
   return amount.toLocaleString('zh-CN', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })
+}
+
+/** 有限数值 ⇒ 原样；其余 ⇒ null（与报价单同口径，issue #10000） */
+function numberOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
 function formatDate(value?: string | null): string | null {
@@ -260,19 +277,12 @@ export default function SalesDoc({
   order,
   shipments,
   media = 'continuous-241x140',
-  printTarget,
-  inline,
   className,
+  processingOrder,
 }: SalesDocProps) {
-  // 打印只发生在客户端；SSR/首帧无 document，portal 前先等 mounted
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => setMounted(true), [])
-
-  const companyName = useCompanyName()
-
-  if (!mounted) return null
-
   const items = order.items || []
+  const snapshots = washLabelSnapshotIndex(processingOrder?.items)
+  const processingNo = (processingOrder?.processingOrderNo ?? '').trim()
   // 🔴 数量列的口径判定（四态 + 逐行取值）全在 lib 里 —— 本组件只渲染结果、不自己判
   const qty = resolveSalesQuantity(items, shipments)
   const continuous = isContinuousFeed(media)
@@ -281,49 +291,13 @@ export default function SalesDoc({
   const docNo = paperText(order.orderNo)
   const date = formatDate(order.createdAt)
   const hasDiscount = typeof order.discountAmount === 'number'
+  // 货运：与加工单 / 报价单同一实现（`freightText`），缺值 ⇒ DocCell 显式占位 `—`
+  const freight = freightText(order.logisticsType, order.logisticsCompany)
+  // 安装小区（订单级，issue #10005）：缺值不印空行（与收货地址是两个事实，不合并）
+  const installCommunity = installCommunityText(order.installCommunity)
 
   const doc = (
-    <div
-      className={cn('sales-print-area print-doc text-neutral-900', className)}
-      {...(printTarget === 'sales' ? { 'data-print-target': 'sales' } : {})}
-      data-print-media={media}
-    >
-      {/* 🔴 纸型规则**只在本次打印目标为本单据时**进文档（issue #5914 的 P1-2）：
-          `@page` 是**文档级**规则 —— 同页多份单据并存时**最后声明的那条赢**。实测（真实 Chromium）：
-          订单详情页点「打印发货单」会按销售单的三联纸（241×140）出纸 ⇒ 打废纸。 */}
-      {printTarget === 'sales' && <style>{printPageRule(media)}</style>}
-      <style>{`
-        .sales-print-area { display: none; }
-        @media print {
-          body > *:not(.print-doc) { display: none !important; }
-          /* 🔴 只有「本次目标」上纸：非目标单据留在 display:none ⇒ 不占版面（不出空白页）、
-             也不参与纸型竞争（issue #5914）。 */
-          .sales-print-area[data-print-target='sales'] {
-            display: block;
-            position: static;
-            width: 100%;
-            /* 🔴 浏览器页眉页脚只画在纸边到版心的那段页边距里。上下边距只要不是 0，就有被画出来的路
-               （实测下限 8.7mm 是一条未文档化的分界；三联纸原来写 6mm 12mm，靠「6mm 比它小」侥幸不画）
-               ⇒ 2026-10-25 起三联纸也把 @page 边距写成 0，版面内缩 6mm 12mm 由这里承担
-               （可用版面 217 × 128mm 逐值不变；issue #7309 立口径，2026-10-25 收口到全矩阵）。
-               box-decoration-break: clone 让多页时逐页重复这段内缩。 */
-            padding: ${printContentInsetCss(media)};
-            -webkit-box-decoration-break: clone;
-            box-decoration-break: clone;
-            font-size: ${printBodyFontPt(media)}pt;
-          }
-          /* 防御：页面其他组件残留的 "body * { visibility: hidden }" 打印隔离会连同本单据
-             一起藏掉 —— 必须显式恢复；⚠️ 限定本次打印目标，否则会把同页的发货单 /
-             报价单 / 加工单藏掉（#4965 实测回归）。 */
-          .sales-print-area[data-print-target='sales'],
-          .sales-print-area[data-print-target='sales'] * { visibility: visible; }
-          /* 🔴 连续走纸：单据本体固定为「单联」高度 + overflow:hidden ⇒ 浏览器不会再分页
-             （自然分页会让后半截打到下一联 = 跨联错位）。复写三份由压感纸承担，DOM 只有一份。 */
-          .sales-sheet { break-inside: avoid; page-break-inside: avoid; }
-          .sales-doc-table thead { display: table-header-group; }
-        }
-      `}</style>
-
+    <div className={cn('sales-print-area text-neutral-900', className)} data-print-media={media}>
       {/* 🔴 **一份** .sales-sheet —— 三联纸的复写由纸承担，软件不渲染三遍（issue #5651） */}
       <div
         className="sales-sheet"
@@ -331,21 +305,16 @@ export default function SalesDoc({
         data-testid="sales-sheet"
         style={sheetHeightMm !== null ? { height: `${sheetHeightMm}mm`, overflow: 'hidden' } : undefined}
       >
-        {/* ===== ① 表头（issue #7219：企业名称；issue #7891：抬头占满整行，码已迁到加工单） ===== */}
-        {/* 码块（issue #7530 的左上角扫码报工码）自 issue #7891 起**不上销售单** ⇒ 抬头不再为它
-            留左侧位置：企业名称 / 销售单 / 单号 · 日期 直接占满整行（单联 128mm 的版面预算见文件头）。 */}
+        {/* ===== ① 表头（issue #7219：企业名称；issue #7891：抬头占满整行；issue #10087：加工单纸面也不印码；
+            issue #9972：标题 = 企业名 + 单据名；issue #9975：标题居中、单号 · 日期另起一行） ===== */}
+        {/* 码块（issue #7530 的左上角扫码报工码）自 issue #7891 起**不上销售单**、issue #10087 起**加工单也不上** ⇒ 抬头不再为它
+            留左侧位置（单联 128mm 的版面预算见文件头）。 */}
         <div className="mb-1">
-          {companyName && (
-            <div className="text-center text-[0.9em] font-medium text-neutral-700 mb-0.5" data-testid="doc-company-name">
-              {companyName}
-            </div>
-          )}
-          <div className="flex items-baseline justify-between border-b border-neutral-400 pb-1">
-            <span className="text-base font-semibold tracking-[0.3em]">销售单</span>
-            <span className="text-[0.9em] text-neutral-600">
-              单号 {docNo}
-              {date ? ` · ${date}` : ''}
-            </span>
+          <PaperDocTitle title="销售单" className="mb-0.5 text-lg" />
+          <div className="border-b border-neutral-400 pb-1 text-center text-[0.9em] text-neutral-600">
+            单号 {docNo}
+            {processingNo ? ` · 加工单号 ${processingNo}` : ''}
+            {date ? ` · ${date}` : ''}
           </div>
         </div>
 
@@ -359,38 +328,54 @@ export default function SalesDoc({
               <DocCell label="地址" value={order.customerAddress} colSpan={3} testId="sales-address" />
             </tr>
             <tr>
-              {/* 订货电话：实证 #4 的栏位位置 = 下单电话口径（见文件头口径 3；现场口径存疑已登记） */}
-              <DocCell label="订货电话" value={order.customerPhone} colSpan={3} testId="sales-order-phone" />
+              {/* 安装小区 + 货运同一行（issue #10006）：两个短字段并排，少起一行；
+                  安装小区缺值 ⇒ 货运独占整行（不印空标签 / 不印空值）。 */}
+              {installCommunity !== '' && (
+                <DocCell
+                  label="安装小区"
+                  value={installCommunity}
+                  testId="sales-install-community"
+                />
+              )}
+              {/* 货运（issue #9977）：与加工单同一实现（`lib/logistics.ts::freightText`）；缺值显式占位 */}
+              <DocCell
+                label="货运"
+                value={freight}
+                colSpan={installCommunity === '' ? 3 : 1}
+                testId="sales-freight"
+              />
             </tr>
           </tbody>
         </table>
 
-        {/* ===== ② 明细：商品行粒度（序号|货号|颜色|门幅|帘种|数量|单位|单价|金额；「品名」自 #7530 退场、帘种自 #7625 加入） ===== */}
-        {/* 🔴 数量列的**口径**必须印在纸面上（印的是实发还是订单数量、单据处于什么状态）——
-            静默留空 / 印 0 都会让「账实不符」在纸上不可判（issue #5651 硬约束）。 */}
-        <div className="text-[0.85em] text-neutral-600 mb-0.5" data-testid="sales-qty-basis">
-          {qty.basisLabel}
-          {qty.unmatchedShippedLines > 0
-            ? `；另有 ${qty.unmatchedShippedLines} 行实发明细未挂到订单行（不猜归属，故不在本表）`
-            : ''}
-        </div>
+        {/* ===== ② 明细：商品行粒度（帘种|货号|颜色|门幅|尺寸|褶法|数量|单位|单价|金额；「品名」自 #7530 退场、帘种自 #7625 加入并自 #9979 置首列、序号自 #9979 退场） ===== */}
+        {/* issue #9977（用户 2026-12-16 截图）：数量列上方的口径说明行已移除；
+            但「挂不到订单行的实发行」仍必须显式提示（不静默丢，issue #5651 硬约束）。 */}
+        {qty.unmatchedShippedLines > 0 && (
+          <div className="text-[0.85em] text-neutral-600 mb-0.5" data-testid="sales-qty-unmatched">
+            另有 {qty.unmatchedShippedLines} 行实发明细未挂到订单行（不猜归属，故不在本表）
+          </div>
+        )}
         <table className="sales-doc-table w-full border-collapse mb-1" style={{ tableLayout: 'fixed' }}>
           <thead>
             <tr>
-              <DocTh className="w-[6%]">{SALES_DOC_COLUMNS[0]}</DocTh>
-              <DocTh className="w-[13%]">{SALES_DOC_COLUMNS[1]}</DocTh>
-              <DocTh className="w-[14%]">{SALES_DOC_COLUMNS[2]}</DocTh>
-              <DocTh className="w-[11%]">{SALES_DOC_COLUMNS[3]}</DocTh>
-              <DocTh className="w-[8%]">{SALES_DOC_COLUMNS[4]}</DocTh>
-              <DocTh align="right" className="w-[9%]">
-                {SALES_DOC_COLUMNS[5]}
+              {/* issue #10166：10 列（帘种 | 货号 | 颜色 | 门幅 | 尺寸 | 褶法 | 数量 | 单位 | 单价 | 金额）；
+                  尺寸列 ≥11%（11pt 下放得下 `3.2×2.6米`，且该格 whitespace-nowrap 不换行） */}
+              <DocTh className="w-[7%]">{SALES_DOC_COLUMNS[0]}</DocTh>
+              <DocTh className="w-[12%]">{SALES_DOC_COLUMNS[1]}</DocTh>
+              <DocTh className="w-[12%]">{SALES_DOC_COLUMNS[2]}</DocTh>
+              <DocTh className="w-[8%]">{SALES_DOC_COLUMNS[3]}</DocTh>
+              <DocTh className="w-[11%]">{SALES_DOC_COLUMNS[4]}</DocTh>
+              <DocTh className="w-[11%]">{SALES_DOC_COLUMNS[5]}</DocTh>
+              <DocTh align="right" className="w-[8%]">
+                {SALES_DOC_COLUMNS[6]}
               </DocTh>
-              <DocTh className="w-[8%]">{SALES_DOC_COLUMNS[6]}</DocTh>
-              <DocTh align="right" className="w-[13%]">
-                {SALES_DOC_COLUMNS[7]}
-              </DocTh>
-              <DocTh align="right" className="w-[18%]">
+              <DocTh className="w-[6%]">{SALES_DOC_COLUMNS[7]}</DocTh>
+              <DocTh align="right" className="w-[12%]">
                 {SALES_DOC_COLUMNS[8]}
+              </DocTh>
+              <DocTh align="right" className="w-[13%]">
+                {SALES_DOC_COLUMNS[9]}
               </DocTh>
             </tr>
           </thead>
@@ -415,10 +400,44 @@ export default function SalesDoc({
                 // （销售单 / 报价单 / 发货单 / 加工单同一份）；空串 = 这一行没有加工项
                 // （布料行、存量无加工项的订单）⇒ 整块不渲染（不印空行、也不印「加工项：—」）。
                 const processingLine = processingPaperLine(item.processingInfo)
+                // 安装位置（件级，issue #10005）：缺值不印空行；与加工项 / 费用子行分离。
+                const installRoom = installRoomText(item.installRoom)
+                // 尺寸 / 褶法（issue #10166）：与水洗唛**同一取值口**（`washLabelSize` / `washLabelPleats`）
+                const size = washLabelSize(item.width, item.height)
+                const pleats = washLabelPleats(item.processingInfo)
+                // 水洗唛其余信息（issue #10183）：套序 / 加工方式 / 行级备注 / 布料批次（快照）
+                const snapshot = item.id ? snapshots.get(item.id) : undefined
+                const craftMode = washLabelCraftMode(item.processingInfo as never)
+                const itemRemark = washLabelRemark(item.processingInfo as never)
+                const batchNo = washLabelBatchNo(snapshot)
+                const washLines = [
+                  `第${idx + 1}套/共${items.length}套`,
+                  craftMode ? `加工方式：${craftMode}` : '',
+                  itemRemark ? `备注：${itemRemark}` : '',
+                  `布料批次：${batchNo || SALES_DOC_MISSING}`,
+                ]
+                  .filter((line) => line !== '')
+                  .join('\n')
+                // 自定义加工费（issue #9985）：与报价单 / 屏幕同一份解析；作为商品子行展示，
+                // 不新增列、不改商品行金额（本商品金额仍只取服务端 `item.amount`）。
+                const feeDetail = readFeeDetail(item.processingInfo)
+                const manualFeeRows = manualFeeRowsOf(feeDetail)
+                const manualFeeTotal = manualFeeTotalOf(feeDetail)
+                // 主加工费（issue #10000）：与报价单同口径 = 该商品 `processingFee` − 自定义合计
+                // （特殊选项 / 拼色沿用报价单既有口径并入这一笔，不另拆行）；
+                // 缺 detail 时数量回落商品数量、单价显式 `—`，金额仍取服务端加工费差额。
+                const processingFee = numberOrNull(item.processingFee) ?? 0
+                const combinationFee = processingFee - manualFeeTotal
+                const combinationMeters =
+                  numberOrNull(feeDetail?.meters) ?? numberOrNull(item.quantity)
+                const combinationUnitPrice = numberOrNull(feeDetail?.unit_price)
                 return (
                   <Fragment key={item.id || idx}>
                     <tr data-testid={`sales-item-${idx}`}>
-                      <DocTd align="right">{idx + 1}</DocTd>
+                      {/* 帘种居首列（issue #9979）：原「序号」列已退场，商品行不再输出序号 */}
+                      <DocTd testId={`sales-curtain-type-${idx}`}>
+                        {curtainType || SALES_DOC_MISSING}
+                      </DocTd>
                       <DocTd testId={`sales-code-${idx}`}>
                         {sku.code || SALES_DOC_MISSING}
                       </DocTd>
@@ -428,11 +447,17 @@ export default function SalesDoc({
                       <DocTd testId={`sales-door-width-${idx}`}>
                         {sku.doorWidth || SALES_DOC_MISSING}
                       </DocTd>
-                      <DocTd testId={`sales-curtain-type-${idx}`}>
-                        {curtainType || SALES_DOC_MISSING}
+                      {/* 尺寸（issue #10166）：宽高，与水洗唛同值（`3.2×2.6米`）；
+                          `nowrap` = 尺寸不许折成两行（用户逐字「尺寸不能换行，确保给予足够的宽度展示」） */}
+                      <DocTd nowrap testId={`sales-size-${idx}`}>
+                        {size || SALES_DOC_MISSING}
+                      </DocTd>
+                      {/* 褶法（issue #10166）：`韩褶公式 52折` / `倍数法`，与水洗唛同一取值口 */}
+                      <DocTd testId={`sales-pleats-${idx}`}>
+                        {pleats || SALES_DOC_MISSING}
                       </DocTd>
                       {/* 数量：**实发**（后端 admin 读面；真值 owner = `order_shipment_items`）。
-                          未发行 ⇒ 显式「未发」；未发货 / 读面没取到 ⇒ 订单数量（口径已印在表上方）。
+                          未发行 ⇒ 显式「未发」；未发货 / 读面没取到 ⇒ 订单数量（四态判定见 lib）。
                           ⛔ 任何情况下都不写 0 —— `0` 会被读成「实发为零」（issue #5651 硬约束）。 */}
                       <DocTd align="right" testId={`sales-qty-${idx}`}>
                         {qty.cells[idx]?.basis === 'shipped' && qty.cells[idx]?.value === null
@@ -448,20 +473,80 @@ export default function SalesDoc({
                         {formatAmount(item.amount)}
                       </DocTd>
                     </tr>
+                    {/* 安装位置（件级，issue #10005）：商品行之后紧跟一行；缺值不印空行。
+                        紧贴加工项子行之前 ⇒ 每行商品先交代「装在哪」，再交代「做哪些活 + 多少钱」。 */}
+                    {installRoom !== '' && (
+                      <tr data-testid={`sales-item-install-room-${idx}`}>
+                        <td
+                          colSpan={SALES_DOC_COLUMNS.length}
+                          className="border border-neutral-400 px-1.5 py-1 text-[0.85em] text-neutral-700 break-words"
+                        >
+                          安装位置：{installRoom}
+                        </td>
+                      </tr>
+                    )}
                     {/* 加工项**绑这个商品**（issue #7891）：紧跟商品行、同一张表内的一条子行
                         （单格 `colSpan` = 全表列数 ⇒ 不新增列、不破坏 C5 的列清单真值）。
-                        单行紧凑（0.85em / 无背景色 / 折行不裁）：三联纸单联可用高只有 128mm，
-                        多起一段会挤掉「本单应收 / 页脚提示」（见文件头「加工项绑商品」第 3 条）。 */}
+                        单行紧凑（0.85em / 无背景色 / 折行不裁）；特殊选项另起一行（issue #10004）
+                        ⇒ `whitespace-pre-line` 必须保留，否则换行会被折叠回一行。
+                        三联纸单联可用高只有 128mm，多起一段会挤掉「本单应收 / 页脚提示」。 */}
                     {processingLine !== '' && (
                       <tr data-testid={`sales-item-processing-${idx}`}>
                         <td
                           colSpan={SALES_DOC_COLUMNS.length}
-                          className="border border-neutral-400 px-1.5 py-1 text-[0.85em] text-neutral-700 break-words"
+                          className="border border-neutral-400 px-1.5 py-1 text-[0.85em] text-neutral-700 break-words whitespace-pre-line"
                         >
                           {processingLine}
                         </td>
                       </tr>
                     )}
+                    {/* 主加工费（issue #10000）：与报价单主「加工费」行同一组字段（数量 / 单位 /
+                        单价 / 金额），放在加工项之后、自定义加工费之前；数量 / 单价取落库快照，
+                        金额 = 该商品 `processingFee` − 自定义合计 ⇒ 与自定义子行相加 = 行加工费，
+                        不双算。无主加工费（纯自定义 / 布料行）⇒ 整行不出现。 */}
+                    {combinationFee > 0 && (
+                      <tr data-testid={`sales-item-combo-fee-${idx}`}>
+                        <td
+                          colSpan={4}
+                          className="border border-neutral-400 px-1.5 py-1 align-top break-words"
+                        >
+                          加工费
+                        </td>
+                        <DocTd align="right" testId={`sales-combo-fee-qty-${idx}`}>
+                          {paperText(combinationMeters)}
+                        </DocTd>
+                        <DocTd testId={`sales-combo-fee-unit-${idx}`}>米</DocTd>
+                        <DocTd align="right" testId={`sales-combo-fee-price-${idx}`}>
+                          {formatAmount(combinationUnitPrice)}
+                        </DocTd>
+                        <DocTd align="right" testId={`sales-combo-fee-amount-${idx}`}>
+                          {formatAmount(combinationFee)}
+                        </DocTd>
+                      </tr>
+                    )}
+                    {manualFeeRows.map((row, feeIdx) => (
+                      <tr
+                        key={row.key}
+                        data-testid={`sales-item-manual-fee-${idx}-${feeIdx}`}
+                      >
+                        <td
+                          colSpan={SALES_DOC_COLUMNS.length}
+                          className="border border-neutral-400 px-1.5 py-1 text-[0.85em] text-neutral-700 break-words"
+                        >
+                          自定义加工费：{row.name} · {row.expr}
+                        </td>
+                      </tr>
+                    ))}
+                    {/* 水洗唛补充信息（issue #10183）：套序 / 加工方式 / 行级备注 / 布料批次。
+                        用户逐字「至少要包含水洗唛上的信息」⇒ 不另起列（C5 列清单不动），走全宽子行。 */}
+                    <tr data-testid={`sales-wash-${idx}`}>
+                      <td
+                        colSpan={SALES_DOC_COLUMNS.length}
+                        className="border border-neutral-400 px-1.5 py-1 text-[0.85em] text-neutral-700 break-words whitespace-pre-line"
+                      >
+                        {washLines}
+                      </td>
+                    </tr>
                   </Fragment>
                 )
               })
@@ -469,8 +554,10 @@ export default function SalesDoc({
           </tbody>
         </table>
 
-        {/* ===== ③ 汇总：金额一律读服务端字段；缺口栏显式标注、不编数 ===== */}
-        <table className="w-full border-collapse mb-1">
+        {/* ===== ③ 汇总：金额一律读服务端字段；缺口栏显式标注、不编数。
+            两行收口（issue #10006）：第 1 行 = 金额三栏（总金额 / 优惠 / 应收）；
+            第 2 行 = 三格未采集缺口（上期余额 / 预存抵扣 / 账户余额）。 ===== */}
+        <table className="w-full border-collapse mb-1" data-testid="sales-summary">
           <tbody>
             <tr>
               <DocCell label="本单总金额" value={formatAmount(order.totalAmount)} testId="sales-total" />
@@ -479,30 +566,26 @@ export default function SalesDoc({
                 value={hasDiscount ? formatAmount(order.discountAmount) : SALES_DOC_MISSING}
                 testId="sales-discount"
               />
-            </tr>
-            <tr>
               <DocCell
                 label="本单应收"
                 value={formatAmount(order.actualAmount)}
                 testId="sales-total-due"
                 strong
               />
+            </tr>
+            <tr>
+              <DocCell label="上期余额" value={SALES_DOC_NOT_COLLECTED} testId="sales-prev-balance" />
+              <DocCell label="预存抵扣" value={SALES_DOC_NOT_COLLECTED} testId="sales-prepay" />
               <DocCell
                 label="账户余额"
                 value={SALES_DOC_NOT_COLLECTED}
                 testId="sales-account-balance"
               />
             </tr>
-            <tr>
-              <DocCell label="上期余额" value={SALES_DOC_NOT_COLLECTED} testId="sales-prev-balance" />
-              <DocCell label="预存抵扣" value={SALES_DOC_NOT_COLLECTED} testId="sales-prepay" />
-            </tr>
           </tbody>
         </table>
-        <div className="text-[0.85em] text-neutral-600 mb-1" data-testid="sales-gap-note">
-          注：{SALES_DOC_MONEY_GAPS.join(' / ')} 本系统未采集（纸面标「{SALES_DOC_NOT_COLLECTED}
-          」占位，不编数）。
-        </div>
+        {/* issue #9977（用户 2026-12-16 截图）：汇总表下的「注：…本系统未采集…」注释行已移除；
+            三格「未采集」占位本身保留（不编数，见 SALES_DOC_MONEY_GAPS）。 */}
 
         {/* ===== ④ 页脚：只留温馨提示（issue #7589：销售单纸面不印收款码） ===== */}
         <div className="min-w-0 border-t border-neutral-300 pt-1 text-[0.85em] text-neutral-600">
@@ -512,8 +595,8 @@ export default function SalesDoc({
     </div>
   )
 
-  // 🔴 预览层里**不 portal**（issue #5914）：同一份单据要摆进真尺寸纸框，portal 会跑到框外
-  return inline ? doc : createPortal(doc, document.body)
+  // 销售单自 issue #9864 起只渲染在预览纸框里（不 portal、不上 HTML 纸）
+  return doc
 }
 
 // ========== 打印友好的表格原子（纯边框、无底色，避免打印丢背景） ==========
@@ -584,16 +667,20 @@ function DocTd({
   children,
   align = 'left',
   testId,
+  nowrap = false,
 }: {
   children: React.ReactNode
   align?: 'left' | 'right'
   testId?: string
+  /** 不许折行（尺寸列：用户要求「尺寸不能换行」） */
+  nowrap?: boolean
 }) {
   return (
     <td
       data-testid={testId}
       className={cn(
-        'border border-neutral-400 px-1.5 py-1 align-top break-words',
+        'border border-neutral-400 px-1.5 py-1 align-top',
+        nowrap ? 'whitespace-nowrap' : 'break-words',
         align === 'right' ? 'text-right' : 'text-left'
       )}
     >

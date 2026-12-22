@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FONT_PX_11 } from '@/lib/design-tokens'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, MapPin, Package, Phone, Plus, Receipt, User, UserPlus, Zap } from 'lucide-react'
+import { ArrowLeft, MapPin, MessageSquare, Package, Phone, Plus, Receipt, User, UserPlus, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import { loadErrorMessage, toastRequestError } from '@/lib/api-error'
 import RequestApprovalModal from '@/components/approvals/RequestApprovalModal'
@@ -17,6 +17,7 @@ import {
   NO_MATCH_CHOICE,
   NO_MATCH_LABEL,
   buildableChoices,
+  originalLineRemarkOf,
   parseDetailEntries,
   pickerOptionsFor,
   recognizedLinePatchOf,
@@ -44,9 +45,10 @@ import {
   type FeePreviewResult,
   type RecognizedField,
 } from '@/lib/api'
+import type { OrderStockPreviewResult } from '@/lib/order-stock-preview-api'
 import { cn, resolveImageUrl } from '@/lib/utils'
 import { useOrderAmounts } from '@/hooks/useOrderAmounts'
-import { Button, Card, Input, Modal, PageHeader, SELECT_CONTROL } from '@/components/ui'
+import { Button, Card, Input, Loading, Modal, PageHeader, SELECT_CONTROL } from '@/components/ui'
 import { INSTALL_COMMUNITY_MAX_LENGTH } from '@/lib/install-info'
 import {
   METERS_SOURCE_FORMULA,
@@ -73,10 +75,12 @@ import { buildFeeDetailDisplay } from '@/lib/order-fee-display'
 import {
   type CraftCalcConfig,
   type Customer,
+  type Order,
   type OrderItemFormData,
   type ProcessingItem,
   type Product,
 } from '@/types'
+import { orderToEditLines, mergeProcessingInfoForEdit } from '@/lib/order-edit-prefill'
 import {
   SALE_FORM_FABRIC,
   type AutoFeatureDecision,
@@ -94,6 +98,7 @@ import {
   uniqueColors,
   unpricedCombinationLabel,
 } from '@/lib/order-create/display'
+import { stockWarningsOf } from '@/lib/order-create/stock-warning'
 import {
   CRAFT_CALC_DEBOUNCE_MS,
   DEFAULT_CRAFT_ITEM_NAME,
@@ -123,6 +128,13 @@ import { ProductGroupBlock } from '@/components/orders/order-create/ProductGroup
 import { LineItemBlock } from '@/components/orders/order-create/LineItemBlock'
 import { CostRow, Row, SectionTitle } from '@/components/orders/order-create/primitives'
 
+/** 订单明细行（新增用建单 DTO；修改用同一形状去掉 subtotal 后交 updateOrderContent） */
+type OrderItemPayload = OrderItemFormData & {
+  sellingMethod?: string
+  rollCount?: number
+  rollLengthM?: number
+}
+
 /**
  * 「撤销本次识别」的记录（issue #9678）—— 只记**这次写了什么 + 写之前的值**，
  * 不记整份表单（撤销只回滚仍等于识别写入值的部分，手改过的一律不动）。
@@ -138,9 +150,15 @@ interface RecognizeUndo {
   line: LineUndoSnapshot | null
 }
 
-export default function NewOrderPage() {
+export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } = {}) {
   const router = useRouter()
+  /** 修改订单（issue #10387）：与新增订单共用本页；有 `initialOrder` = 编辑模式 */
+  const isEdit = Boolean(initialOrder)
   const [submitting, setSubmitting] = useState(false)
+  /** 编辑回填中（拉商品详情 + 翻译订单行）；新增模式恒 false */
+  const [editHydrating, setEditHydrating] = useState(isEdit)
+  /** 编辑模式的金额只回填一次（等行项与算料到达后再写，避免被 useOrderAmounts 的初始联动冲掉） */
+  const editAmountsHydratedRef = useRef(false)
   // 超授信被拦时就地开一张授信审批（issue #7374 段 4）：ref = 客户手机号，金额 = 本次超出额
   const [approvalDraft, setApprovalDraft] = useState<ApprovalDraft | null>(null)
 
@@ -509,26 +527,26 @@ export default function NewOrderPage() {
     setCanUndo(false)
   }, [customerName, customerPhone, customerAddress, remark])
 
-  // 深通道（issue #5368 包 2）：黄金策识别结果经 **SSE → store → 浏览器内存事件**推到本页
+  // 深通道（issue #5368 包 2）：生意管家识别结果经 **SSE → store → 浏览器内存事件**推到本页
   // （浮动面板在建单页上就在表单上方，不需要跳转；走内存通道 ⇒ 收货信息不进 URL / 日志 / 历史）。
-  // 🔴 订单侧**只收识别来源**（`[图片识别]`）：黄金策的解读在订单侧**只解释、一格都不填**
+  // 🔴 订单侧**只收识别来源**（`[图片识别]`）：生意管家的解读在订单侧**只解释、一格都不填**
   // （客户信息错 ⇒ 货发错人）—— 内核已保证这类格子 `value` 为空，这里因此自然排除。
   // 填表口径与快通道**完全同一条**（复用 `handleRecognized`：只填空字段、不覆盖已输入内容）。
-  useEffect(
-    () =>
-      subscribePageFill('order', (plan) => {
-        // 有值的识别格进表单；「参考格」（图上读到、没采纳，issue #6529）**只随行带去查目录**
-        // —— 它的 `value` 为空，任何映射函数都写不进表单。
-        handleRecognized(
-          [
-            ...fieldsOfSource(plan, PAGE_FILL_SOURCE_RECOGNIZED),
-            ...referenceFields(plan.fields),
-          ],
-          { lineItems: plan.line_items ?? [] },
-        )
-      }),
-    [handleRecognized]
-  )
+  useEffect(() => {
+    // 修改订单（issue #10387）不接受识别/生意管家的自动填表：编辑的是一张既有单
+    if (isEdit) return
+    return subscribePageFill('order', (plan) => {
+      // 有值的识别格进表单；「参考格」（图上读到、没采纳，issue #6529）**只随行带去查目录**
+      // —— 它的 `value` 为空，任何映射函数都写不进表单。
+      handleRecognized(
+        [
+          ...fieldsOfSource(plan, PAGE_FILL_SOURCE_RECOGNIZED),
+          ...referenceFields(plan.fields),
+        ],
+        { lineItems: plan.line_items ?? [] },
+      )
+    })
+  }, [handleRecognized, isEdit])
 
   // ===== 客户选择弹窗（#3102：选已有客户快捷回填收货信息，保留手动兜底）=====
   const [customerModalOpen, setCustomerModalOpen] = useState(false)
@@ -685,6 +703,9 @@ export default function NewOrderPage() {
           skuAutoSelected: patch.selectedSku !== null,
           // 整卷售卖（issue #5846）：识别建出来的行同样默认带出商品卷长
           rollLengthM: defaultRollLengthOf(detail),
+          // #9688 D-3：图上那一行原文（如「客厅 星空全遮光窗帘」）与所选商品名不同时，
+          // 把原文留在行的部位备注里 —— 否则「哪一行对应哪个房间」落单后不可见。
+          ...((remark) => (remark ? { remark } : {}))(originalLineRemarkOf(entry.name, picked.name)),
           ...patch,
         },
       ])
@@ -741,8 +762,13 @@ export default function NewOrderPage() {
     if (processingCatalogLoading) return
     setLineItems((prev) =>
       prev.map((it) => {
-        if (it.processingItems === processingCatalog) return it
-        const next: OrderLineItem = { ...it, processingItems: processingCatalog }
+        // 修改订单回填（issue #10387）：原单选中但目录里已不存在的项也要保留
+        const extras = (it.extraProcessingItems ?? []).filter(
+          (extra) => !processingCatalog.some((entry) => entry.id === extra.id),
+        )
+        const merged = extras.length === 0 ? processingCatalog : [...processingCatalog, ...extras]
+        if (it.processingItems === merged) return it
+        const next: OrderLineItem = { ...it, processingItems: merged }
         // 目录到达 ⇒ 补**推荐组合**的默认勾选（定型 #4566 + 韩褶，2026-09-28；商家手改过的不覆盖）
         return { ...next, selectedProcessing: withRecommendedItemDefaults(next) }
       })
@@ -773,6 +799,71 @@ export default function NewOrderPage() {
       cancelled = true
     }
   }, [])
+
+  /**
+   * **修改订单回填**（issue #10387）：订单已落库真值 → 本页表单状态。
+   * 订单级字段直接回填；明细先拉商品详情（颜色 / 门幅 / 商品名），再由
+   * `orderToEditLines` 翻译（加工项 / 特殊选项 / 加工费改价等以 `processingInfo` 为准）。
+   */
+  useEffect(() => {
+    if (!initialOrder) return
+    let alive = true
+    setCustomerName(initialOrder.customerName ?? '')
+    setCustomerPhone(initialOrder.customerPhone ?? '')
+    setCustomerAddress(initialOrder.customerAddress ?? '')
+    setInstallCommunity(initialOrder.installCommunity ?? '')
+    setRemark(initialOrder.remark ?? '')
+    setLogisticsType(initialOrder.logisticsType ?? '')
+    setLogisticsCompany(initialOrder.logisticsCompany ?? '')
+    setIsUrgent(initialOrder.isUrgent === true)
+    setIsOutsourced(initialOrder.isOutsourced === true)
+    setRequiredDeliveryDate(initialOrder.requiredDeliveryDate ?? '')
+    void (async () => {
+      const productIds = Array.from(
+        new Set(
+          (initialOrder.items ?? [])
+            .map((item) => item.productId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      )
+      const entries = await Promise.all(
+        productIds.map(async (productId) => {
+          try {
+            const res = await productApi.getProduct(productId)
+            return [productId, res.data?.data as unknown as ProductDetail] as const
+          } catch (e) {
+            // 商品详情失败 ⇒ 用订单行里的快照字段兜底（仍可编辑；不阻断改单）
+            toastRequestError(e, '加载商品详情失败')
+            return [productId, undefined] as const
+          }
+        }),
+      )
+      if (!alive) return
+      const products: Record<string, ProductDetail | undefined> = Object.fromEntries(entries)
+      const lines = orderToEditLines(initialOrder, products, processingCatalog)
+      setLineItems(lines.length > 0 ? lines : [createEmptyLineItem()])
+      setEditHydrating(false)
+    })()
+    return () => {
+      alive = false
+    }
+    // 目录到达不需要重新回填：`orderToEditLines` 用目录只做加工项名称匹配，
+    // 目录同步 effect 会把目录合并进行项（含原单已停用项的保留）。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialOrder])
+
+  /**
+   * 一行的 `processingInfo`（预览与提交**同一份**；issue #10387 起编辑模式会合并
+   * 订单原有但不属于表单的键 —— 未知扩展字段不因改单而丢失）。
+   */
+  const processingInfoOfLine = useCallback(
+    (line: OrderLineItem) => {
+      const built = buildLineProcessingInfo(line, calcConfig)
+      if (!isEdit) return built
+      return mergeProcessingInfoForEdit(line.persistedProcessingInfo, built, line.calc !== null)
+    },
+    [calcConfig, isEdit],
+  )
 
   // ===== 行项更新工具 =====
   const updateLineItem = useCallback(
@@ -1335,7 +1426,8 @@ export default function NewOrderPage() {
   useEffect(() => {
     const targets: Array<{ id: string; params: CraftCalcParams }> = []
     for (const line of lineItems) {
-      if (line.metersSource !== METERS_SOURCE_FORMULA) continue
+      // 修改订单（issue #10387）：已固化的数量不跟随试算，但仍要拿回公式串 / 算料输出
+      if (line.metersSource !== METERS_SOURCE_FORMULA && !isEdit) continue
       const params = craftCalcParamsOf(calcInputOf(line, calcConfig))
       if (params) targets.push({ id: line.id, params })
     }
@@ -1360,6 +1452,10 @@ export default function NewOrderPage() {
           const hit = results.find((r) => r.id === it.id)
           if (!hit) return it
           if (hit.error) return { ...it, calcError: hit.error }
+          // 修改订单：数量是订单已固化事实 ⇒ 只回填算料输出，不覆盖数量 / 加工项数量
+          if (isEdit && it.metersSource !== METERS_SOURCE_FORMULA) {
+            return { ...it, calc: hit.calc, calcError: null }
+          }
           const meters = Number(hit.calc?.fabric_meters)
           if (!Number.isFinite(meters) || meters <= 0) {
             return {
@@ -1397,7 +1493,6 @@ export default function NewOrderPage() {
         .join(';'),
     // ⚠️ `calcConfig` 必须进依赖：两个**企业阈值**是判定入参的一部分（issue #5130）——
     // 漏了它 ⇒ 商家改完算料配置存盘后，页面**停在旧判定**上（可配却不生效的静默形态）。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [lineItems, calcConfig]
   )
 
@@ -1550,10 +1645,10 @@ export default function NewOrderPage() {
   const feePreviewPayload = useMemo(
     () => ({
       items: pricedLines.map((l) => ({
-        processingInfo: buildLineProcessingInfo(l, calcConfig),
+        processingInfo: processingInfoOfLine(l),
       })),
     }),
-    [pricedLines, calcConfig]
+    [pricedLines, processingInfoOfLine]
   )
 
   /** 行 id → 取价行下标（`pricedLines` 与 `feePreview.items` 同序） */
@@ -1565,9 +1660,76 @@ export default function NewOrderPage() {
 
   const feePreviewSignature = useMemo(() => JSON.stringify(feePreviewPayload), [feePreviewPayload])
 
+  /**
+   * **下单库存预览的入参**（issue #10422）—— 与创建订单同一形状（取提交真正要用的字段），
+   * 页面把「即将提交的那一份」原样送给服务端，避免预览与提交两套入参分叉。
+   */
+  const stockPreviewPayload = useMemo(
+    () => ({
+      items: pricedLines.map((l) => ({
+        productId: l.product?.id,
+        productName: l.persistedProductName || l.product?.name,
+        quantity: Number(l.quantity),
+        width: Number(l.width),
+        height: Number(l.height),
+        ...(l.sellingMethod ? { sellingMethod: l.sellingMethod } : {}),
+        ...(l.rollCount !== null ? { rollCount: l.rollCount } : {}),
+        ...(l.rollLengthM !== null ? { rollLengthM: l.rollLengthM } : {}),
+        processingInfo: processingInfoOfLine(l),
+      })),
+    }),
+    [pricedLines, processingInfoOfLine]
+  )
+  const stockPreviewSignature = useMemo(
+    () => JSON.stringify(stockPreviewPayload),
+    [stockPreviewPayload]
+  )
+
   const [feePreview, setFeePreview] = useState<FeePreviewResult | null>(null)
   const [feePreviewError, setFeePreviewError] = useState<string | null>(null)
   const [feePreviewPending, setFeePreviewPending] = useState(false)
+  const [stockPreview, setStockPreview] = useState<OrderStockPreviewResult | null>(null)
+  const [stockPreviewError, setStockPreviewError] = useState(false)
+  const [stockPreviewPending, setStockPreviewPending] = useState(false)
+  const [stockConfirmOpen, setStockConfirmOpen] = useState(false)
+
+  useEffect(() => {
+    // 老服务端 / 测试替身没有该端点 ⇒ 不请求、不产生提示（既有行为不受影响）
+    if (typeof orderApi.stockPreview !== 'function' || pricedLines.length === 0) {
+      setStockPreview(null)
+      setStockPreviewError(false)
+      setStockPreviewPending(false)
+      return
+    }
+    setStockPreviewPending(true)
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      try {
+        const res = await orderApi.stockPreview(stockPreviewPayload)
+        if (cancelled) return
+        setStockPreview(res.data?.data ?? null)
+        setStockPreviewError(false)
+      } catch {
+        if (cancelled) return
+        setStockPreview(null)
+        setStockPreviewError(true)
+      } finally {
+        if (!cancelled) setStockPreviewPending(false)
+      }
+    }, FEE_PREVIEW_DEBOUNCE_MS)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+    // 依赖只含入参签名：回写预览不改动入参 ⇒ 不会自激成请求风暴
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stockPreviewSignature, pricedLines.length])
+
+  /** 下单时的库存不足提醒（SKU 总库存 + 服务端批次预览；issue #10422） */
+  const stockWarnings = useMemo(
+    () => stockWarningsOf(pricedLines, stockPreview),
+    [pricedLines, stockPreview]
+  )
 
   useEffect(() => {
     // 没商品 ⇒ 没有可计价的行（本页初始态）⇒ 不请求
@@ -1708,6 +1870,28 @@ export default function NewOrderPage() {
     return Number.isNaN(num) || num < 0 ? totals.total : num
   })()
 
+  /**
+   * 修改订单（issue #10387）：等行项与加工费试算就绪后，回填订单原有的优惠 / 实收。
+   * 只做一次；实收最后写（`useOrderAmounts` 以「最后编辑」为准）⇒ 后续总额修正时保留实收、
+   * 反算优惠（与建单页同一联动）。
+   */
+  useEffect(() => {
+    if (!isEdit || !initialOrder || editHydrating || editAmountsHydratedRef.current) return
+    if (pricedLines.length > 0 && feePreview === null && feePreviewError === null) return
+    editAmountsHydratedRef.current = true
+    setDiscountAmount(String(initialOrder.discountAmount ?? 0))
+    setActualAmount(String(initialOrder.actualAmount ?? initialOrder.totalAmount ?? 0))
+  }, [
+    isEdit,
+    initialOrder,
+    editHydrating,
+    pricedLines.length,
+    feePreview,
+    feePreviewError,
+    setDiscountAmount,
+    setActualAmount,
+  ])
+
   // ===== 校验 =====
   const validate = (): Record<string, string> => {
     const e: Record<string, string> = {}
@@ -1784,11 +1968,12 @@ export default function NewOrderPage() {
       if (line.unitPrice == null || line.unitPrice <= 0) {
         e[`${prefix}_unitPrice`] = '单价须大于 0'
       }
-      // **本单手工加工费组合行**（issue #9835 第 2 项）：名称必填、单价须为不小于 0 的数字。
+      // **本单手工加工费行**（issue #9835 第 2 项；issue #9985 加单位 / 数量）：
+      // 名称 / 单位必填、单价须为不小于 0 的数字、数量须大于 0。
       // 错误键按行 id + 行内 row.id 定位（`LineItemBlock` 就地渲染同键），可行动文案直说缺什么。
       for (const row of line.processingFeeManualRows ?? []) {
         if (row.name.trim() === '') {
-          e[`${prefix}_manualFee_${row.id}_name`] = '请输入加工费组合名称'
+          e[`${prefix}_manualFee_${row.id}_name`] = '请输入加工费名称'
         }
         if (
           row.unitPrice == null ||
@@ -1796,6 +1981,16 @@ export default function NewOrderPage() {
           row.unitPrice < 0
         ) {
           e[`${prefix}_manualFee_${row.id}_price`] = '加工费单价须为不小于 0 的数字'
+        }
+        if ((row.unit ?? '').trim() === '') {
+          e[`${prefix}_manualFee_${row.id}_unit`] = '请输入单位'
+        }
+        if (
+          row.quantity == null ||
+          !Number.isFinite(row.quantity) ||
+          row.quantity <= 0
+        ) {
+          e[`${prefix}_manualFee_${row.id}_quantity`] = '加工费数量须大于 0'
         }
       }
       // 整卷售卖（issue #5846）：这里**只**做边界校验 —— 用户 2026-10-01 二次裁定
@@ -1832,7 +2027,7 @@ export default function NewOrderPage() {
   }
 
   // ===== 提交 =====
-  const handleSubmit = async () => {
+  const handleSubmit = async (opts?: { ignoreStock?: boolean }) => {
     const found = validate()
     if (Object.keys(found).length > 0) {
       toast.error('请完善订单信息')
@@ -1848,29 +2043,47 @@ export default function NewOrderPage() {
       return
     }
 
+    // 库存不足提醒（issue #10422）：先在界面上让商家看到，不要等订单创建后才发现。
+    // 预览还在路上 ⇒ 不急着提交（否则可能绕开提醒）。
+    if (typeof orderApi.stockPreview === 'function' && pricedLines.length > 0 && stockPreviewPending) {
+      toast.error('库存检查中，请稍候再提交')
+      return
+    }
+    if (
+      stockWarnings.some((w) => w.kind === 'batch') &&
+      !opts?.ignoreStock
+    ) {
+      setStockConfirmOpen(true)
+      return
+    }
+
     // 套窗跨行分组已移除（issue #4486）；`craftLineId` 仍由 `buildLineProcessingInfo`
     // 按**本行自指**写入，供 §4.8 配布边行被主布行吸收（不是跨行分组）。
-    const items: OrderItemFormData[] = pricedLines.flatMap((line, lineIndex) => {
+    const items: OrderItemPayload[] = pricedLines.flatMap((line, lineIndex) => {
       // 加工费 = **服务端取价结果**（issue #4450）：页面显示 === 落库。
       // 预览行与 `pricedLines` **同序**（服务端按下标一一对应）。
       const lineFee = Number(feePreview?.items[lineIndex]?.processingFee) || 0
 
-      // `processingInfo` 由**同一个** `buildLineProcessingInfo` 构造（预览也是它）
-      const baseInfo = buildLineProcessingInfo(line, calcConfig)
+      // `processingInfo` 由**同一个** `processingInfoOfLine` 构造（预览也是它）
+      const baseInfo = processingInfoOfLine(line)
       const productSub = (Number(line.quantity) || 0) * (Number(line.unitPrice) || 0)
       const edgePrice = edgeUnitPriceOf(line)
       const pairKey = line.id
 
-      const rows: OrderItemFormData[] = [
+      const rows: OrderItemPayload[] = [
         {
-          productId: line.product!.id,
-          productName: line.product!.name,
+          // 改单回填的无产品行（productId 为空）不发虚构 id —— 服务端按「未挂货号」处理
+          productId: line.product!.id || undefined,
+          // 修改订单优先用订单行商品名快照（改地址不顺手把历史商品名改成当前目录名）
+          productName: line.persistedProductName || line.product!.name,
           quantity: Number(line.quantity),
           unitPrice: Number(line.unitPrice),
           // 整卷售卖（issue #5846）：**成对**进 payload，且**只在卷数填了**时进 ——
           // 卷数留空 ⇒ 两个键都不出现（服务端按货号卷长派生，请求体与改造前**逐字节相同**）。
           // ⚠️ 半对（只有卷数）在这里就**不发**：服务端会 422，但那是兜底；能拦住就别发一份必被拒的单。
           ...rollFieldsOf(line),
+          // 修改订单保留原单的售卖方式偏好（下单页没有该录入面；不传会被服务端清空）
+          ...(line.sellingMethod ? { sellingMethod: line.sellingMethod } : {}),
           // 宽 / 高（issue #4420）：`order_items.width/height` 是**部位级**原生列，
           // 后端 DTO 已带 `@DecimalMin(0)`（#4089 A17）。此前这页一个都不写 ⇒
           // 订单详情 / 加工单 / 任务卡的宽高渲染永远拿不到值（#4403 的根因）。
@@ -1880,9 +2093,10 @@ export default function NewOrderPage() {
           processingInfo: baseInfo
             ? // `processingFee` 用**服务端试算值**；`processingFeeDetail` **不送** ——
               // 服务端创建时按同一份取价写入权威构成，送一份客户端副本只会多一个可漂移的面。
-              { ...baseInfo, processingFee: lineFee }
+              // 修改订单（issue #10387）：金额仍由服务端重算，不送客户端副本。
+              isEdit ? baseInfo : { ...baseInfo, processingFee: lineFee }
             : undefined,
-        } as OrderItemFormData,
+        } as OrderItemPayload,
       ]
 
       // 配布边行（§4.8 一套窗 = 主布行 + 配布边行）：
@@ -1911,7 +2125,7 @@ export default function NewOrderPage() {
               line.edgeMeters === null ? METERS_SOURCE_FOLLOW : METERS_SOURCE_MANUAL
             ),
           },
-        } as OrderItemFormData)
+        } as OrderItemPayload)
       }
 
       // ⚠️ issue #4874：原「纱帘行」（`布帘+纱帘` 档的第二条明细行，携带同一份工艺规格、
@@ -1922,14 +2136,48 @@ export default function NewOrderPage() {
     })
     const actual = actualNumber
     let finalRemark = remark.trim()
-    if (Math.abs(actual - totals.total) > 0.001) {
+    // 建单页的「实收≠应收」自动补备注只属于建单；改单保持原备注，不偷偷追加一行
+    if (!isEdit && Math.abs(actual - totals.total) > 0.001) {
       const note = `实收款：¥${actual.toFixed(2)}（订单总额 ¥${totals.total.toFixed(2)}，优惠 ¥${discountNumber.toFixed(2)}）`
       finalRemark = finalRemark ? `${finalRemark}\n${note}` : note
     }
 
     setSubmitting(true)
     try {
-      await orderApi.createOrder({
+      if (initialOrder) {
+        // 修改订单（issue #10387）：同一界面、同一份明细构造，只是走 updateOrderContent；
+        // 金额仍由服务端重算（不送 subtotal），字段三态（未传/空串）与建单页的默认值一致。
+        await orderApi.updateOrderContent(initialOrder.id, {
+          customerName: customerName.trim(),
+          customerPhone: customerPhone.trim(),
+          customerAddress: customerAddress.trim(),
+          installCommunity: installCommunity.trim(),
+          actualAmount: actual,
+          discountAmount: discountNumber,
+          logisticsType,
+          logisticsCompany: logisticsCompany.trim(),
+          isUrgent,
+          isOutsourced,
+          requiredDeliveryDate,
+          remark: remark.trim(),
+          items: items.map((row) => ({
+            productId: row.productId,
+            productName: row.productName,
+            quantity: row.quantity,
+            unitPrice: row.unitPrice,
+            width: row.width,
+            height: row.height,
+            sellingMethod: row.sellingMethod,
+            ...(row.rollCount !== undefined ? { rollCount: row.rollCount } : {}),
+            ...(row.rollLengthM !== undefined ? { rollLengthM: row.rollLengthM } : {}),
+            processingInfo: row.processingInfo,
+          })),
+        })
+        toast.success('订单已修改')
+        router.push(`/orders/${initialOrder.id}`)
+        return
+      }
+      const payload = {
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
         customerAddress: customerAddress.trim(),
@@ -1949,10 +2197,16 @@ export default function NewOrderPage() {
         ...urgencyRequestFields(isUrgent, requiredDeliveryDate, isOutsourced),
         remark: finalRemark || undefined,
         items,
-      })
+      }
+      await orderApi.createOrder(payload)
       toast.success('订单创建成功')
       router.push('/orders')
     } catch (err) {
+      if (isEdit) {
+        // 后端中文文案原样弹出（状态不可改 / 加工单已开工 / 库存不足 / 实收不一致 …）
+        toastRequestError(err, '保存订单失败')
+        return
+      }
       toastRequestError(err, '创建订单失败')
       // 🔴 授信闸门拒时，服务端原文里带「尚缺 ¥X」——就地开出申请入口，
       //    金额预填「尚缺」那个数（不是订单总额：批多了会白占额度），拿不到就退回订单总额。
@@ -1970,8 +2224,18 @@ export default function NewOrderPage() {
   }
 
   // ====== 渲染 ======
+  if (isEdit && editHydrating) {
+    return (
+      <div
+        data-testid="order-edit-loading"
+        className="flex items-center justify-center py-20"
+      >
+        <Loading size="lg" text="加载订单中…" />
+      </div>
+    )
+  }
   return (
-    <div className="p-6 max-w-[1280px] mx-auto">
+    <div data-testid="orders-new-root" className="flex w-full min-w-0 flex-1 flex-col gap-1.5 p-4 2xl:p-5">
       {/* 授信审批弹窗（issue #7374 段 4）：被「超出客户授信额度」拒时就地申请，
           ref = 客户手机号、金额预填「尚缺」那个数 —— 门槛与 ref 口径见 `lib/approval-request.ts` */}
       <RequestApprovalModal
@@ -1980,9 +2244,9 @@ export default function NewOrderPage() {
         draft={approvalDraft}
       />
       {/* 顶部：返回 + 标题 */}
-      <div className="flex items-center gap-3 mb-6">
+      <div className="flex items-center gap-3">
         <button
-          onClick={() => router.push('/orders')}
+          onClick={() => router.push(initialOrder ? `/orders/${initialOrder.id}` : '/orders')}
           className="p-2 rounded-lg border border-neutral-200 hover:bg-neutral-50 transition-colors"
           aria-label="返回"
         >
@@ -1990,38 +2254,253 @@ export default function NewOrderPage() {
         </button>
         <div className="flex-1">
           <PageHeader
-            title="新增订单"
-            subtitle={<>填写新订单：<strong>可添加多个商品，每个商品单独配加工项</strong></>}
+            title={initialOrder ? '修改订单' : '新增订单'}
+            subtitle={
+              initialOrder ? (
+                <>修改订单：保存后金额由系统按新明细与加工费重新计算</>
+              ) : (
+                <>填写新订单：<strong>可添加多个商品，每个商品单独配加工项</strong></>
+              )
+            }
           />
         </div>
       </div>
 
-      {/* **单列全宽**（2026-09-29 第三次裁定）：右栏（加急/到货日 + 费用明细）原来吃掉 1/3 宽，
-          商品列表被挤窄 ⇒ 费用明细改**底部吸底条**、主区全宽（加急/到货日压成一行）。
-          ⚠️ 吸底条的 `sticky bottom-0` 生效于页面滚动根 —— 明细展开时内部自己滚（`max-h`），
-          不把整条撑高。 */}
-      <div className="space-y-6">
-          {/* ============= 商品信息（多行项） ============= */}
-          {/* 加工项目录读失败（issue #6691）：常驻面**一行**（§31 P1），不随数据增长占屏 */}
-          {processingCatalogFailed && (
-            <div
-              data-testid="orders-new-processing-catalog-error"
-              role="alert"
-              className="flex items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800"
-            >
-              <span>加工项目录加载失败 —— 行上的加工项列表会显示为空，请重试</span>
-              <Button variant="secondary" size="sm" data-testid="orders-new-processing-catalog-retry" onClick={() => void loadProcessingCatalog()}>
-                重试
-              </Button>
-            </div>
-          )}
+      {/* issue #10170（2026-12-19 用户反馈：大屏也浪费空间、本机要拖拉才能操作）：
+          根容器去掉 `max-w-[1280px] mx-auto`（宽屏自动铺满可用宽度）。
+          issue #10189（2026-12-19 用户改判）：原先的 ≥xl 左右两栏会把商品信息里的
+          「工艺规格 / 加工项」压挤 ⇒ 主区按**上下区块**排列（收货信息置顶），不再左右分栏。
+          issue #10192（2026-12-19 用户建议）：订单级备注再沉到主区最后（加急 / 到货日之后），
+          收货信息卡不再保留备注。
+          卡片内边距 24→16、间距 24→16；费用汇总条仍是 `sticky bottom-0`（明细内部自滚）。 */}
+      {/* 加工项目录读失败（issue #6691）：常驻面**一行**（§31 P1），不随数据增长占屏 */}
+      {processingCatalogFailed && (
+        <div
+          data-testid="orders-new-processing-catalog-error"
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800"
+        >
+          <span>加工项目录加载失败 —— 行上的加工项列表会显示为空，请重试</span>
+          <Button variant="secondary" size="sm" data-testid="orders-new-processing-catalog-retry" onClick={() => void loadProcessingCatalog()}>
+            重试
+          </Button>
+        </div>
+      )}
 
-          <Card>
-            <div className="p-6">
+      <div
+        data-testid="orders-new-layout"
+        className="grid flex-1 grid-cols-1 content-start items-start gap-4"
+      >
+          {/* ============= 收货信息 ============= */}
+          <Card className="min-w-0">
+            <div className="p-4">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-2">
+                <SectionTitle icon={<User className="w-4 h-4" />} title="收货信息" />
+                {/* #3102: 选择已有客户快捷回填收货信息 —— 🔴 2026-09-29 第三次裁定把它升为**主路径**：
+                    选客户即带出姓名 / 电话 / 地址 / 常用物流（用户口径「未来都是选择客户带出其他信息，
+                    新增客户的情况可能一开始会多，未来就能简化选择」）⇒ 手工填写退为**兜底**，不再抢视线。 */}
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-neutral-400">
+                    选客户自动带出姓名 / 电话 / 地址 / 常用物流
+                  </span>
+                  <Button type="button" size="sm" onClick={() => setCustomerModalOpen(true)}>
+                    <UserPlus className="w-4 h-4 mr-1.5" />
+                    选择客户
+                  </Button>
+                </div>
+              </div>
+              {/* 识别到手机号且**唯一命中**客户档案（issue #9670）：只提示，不带入 ——
+                  带入是商家点按钮的动作，复用「选择客户」同一条映射（不另写第二份档案取值）。 */}
+              {matchedCustomer && (
+                <div
+                  data-testid="orders-new-customer-match"
+                  className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary-200 bg-primary-50 px-3 py-2 text-xs text-primary-700"
+                >
+                  <span>
+                    识别到客户档案「{customerNameOf(matchedCustomer)}」，可带入常用物流与收货信息
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      data-testid="orders-new-customer-match-apply"
+                      onClick={() => handlePickCustomer(matchedCustomer)}
+                    >
+                      带入
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      data-testid="orders-new-customer-match-dismiss"
+                      onClick={() => setMatchedCustomer(null)}
+                    >
+                      忽略
+                    </Button>
+                  </div>
+                </div>
+              )}
+              {/* 档案**查询失败**（issue #9670）：失败必须可见，但**不**阻断填表 ——
+                  识别已填的字段照旧生效，商家仍可手动「选择客户」。 */}
+              {customerMatchFailed && (
+                <div
+                  data-testid="orders-new-customer-match-failed"
+                  role="status"
+                  className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+                >
+                  客户档案匹配失败（不影响填表）—— 可点右上「选择客户」手动带入常用物流与收货信息
+                </div>
+              )}
+              {/* 图片识别快通道（issue #5321 包 1；**2026-09-28 起入口挂在「商品信息」标题行**）——
+                  本卡不再放入口：识别一次产出的是「明细 + 收货信息 + 备注」，
+                  商家在商品信息那里点一次即预填本卡（识别到的收货字段仍带 `RecognizedBadge`）。 */}
+              {/* issue #10189：收货信息置顶后横向铺开 —— 姓名 / 手机 / 地址 / 安装小区同排（xl 六列，
+                  地址与安装小区各占两列）；窄屏仍单列/两列。 */}
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-6">
+                <div className="flex items-start gap-2">
+                  <Input
+                    label="收货人姓名"
+                    placeholder="请输入收货人姓名"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    error={errors.customerName}
+                    required
+                  />
+                  {recognizedFields.includes('customerName') && (
+                    <RecognizedBadge fieldKey="customerName" />
+                  )}
+                </div>
+                <div className="flex items-start gap-2">
+                  <Input
+                    label="手机号"
+                    placeholder="请输入 11 位手机号"
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    error={errors.customerPhone}
+                    maxLength={11}
+                    required
+                  />
+                  {recognizedFields.includes('customerPhone') && (
+                    <RecognizedBadge fieldKey="customerPhone" />
+                  )}
+                </div>
+                <div className="flex items-start gap-2 md:col-span-2 xl:col-span-2">
+                  <Input
+                    label="收货地址"
+                    placeholder="请输入详细收货地址"
+                    value={customerAddress}
+                    onChange={(e) => setCustomerAddress(e.target.value)}
+                    error={errors.customerAddress}
+                    required
+                  />
+                  {recognizedFields.includes('customerAddress') && (
+                    <RecognizedBadge fieldKey="customerAddress" />
+                  )}
+                </div>
+                {/* **安装小区**（issue #7856，用户 2026-10-26）：「客户要求我们备注窗帘未来安装给哪个小区」。
+                    它是**订单级**的一个值，且与上面的收货地址**不是同一个事实**（货发给窗帘店、
+                    帘子装进客户家）⇒ 并排摆开、各自独立录入。选填：不参与必填校验、不阻塞提交。 */}
+                <div className="md:col-span-2 xl:col-span-2">
+                  <Input
+                    label="安装小区"
+                    placeholder="例：春江花园 3栋2单元（选填，随货打印给安装/分拣用）"
+                    value={installCommunity}
+                    onChange={(e) => setInstallCommunity(e.target.value)}
+                    maxLength={INSTALL_COMMUNITY_MAX_LENGTH}
+                  />
+                </div>
+              </div>
+              {/* **常用物流 / 快递** + **常用物流公司**（issue #4874，用户 2026-09-21：
+                  「新增订单时收货信息中缺少用户的常用物流/快递以及常用公司，选择客户后要默认带出」）
+                  —— 两个**可编辑**控件（词表唯一真值 = `lib/logistics.ts`），选客户时按档案带出，
+                  随建单提交顶层 `logisticsType` / `logisticsCompany`（后端 #4872 落 `orders` 两列）。
+                  ⚠️ 原先那条**只读**提示 `picked-logistics-hint` 已删除（不留两份口径）。
+                  🔴 issue #6589（2026-10-09 用户逐字「订单这里折叠情况下应该要展示隐藏的具体信息」）：
+                  **收起态**的 `<summary>` 直接把 `logisticsSummary`（已带出的具体物流）摆出来 ——
+                  改前它与两个控件的值零绑定，收起时商家只能看见通用提示、看不出选了什么。 */}
+              <details
+                data-testid="logistics-section"
+                ref={logisticsRef}
+                className="mt-2 rounded border border-neutral-200 bg-neutral-50/40 px-3 py-1.5"
+              >
+                <summary
+                  data-testid="logistics-summary"
+                  className="cursor-pointer text-xs text-neutral-500 hover:text-neutral-700"
+                >
+                  {logisticsSummary ? (
+                    <>
+                      常用物流：
+                      <span className="font-medium text-primary-700">{logisticsSummary}</span>
+                    </>
+                  ) : (
+                    '常用物流（必填 · 选客户时自动带出）'
+                  )}
+                </summary>
+                <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="order-logistics-type"
+                    className="block text-sm font-medium text-neutral-700 mb-1.5"
+                  >
+                    常用物流/快递
+                  </label>
+                  <select
+                    id="order-logistics-type"
+                    data-testid="order-logistics-type"
+                    value={logisticsType}
+                    onChange={(e) => setLogisticsType(e.target.value)}
+                    className={cn(SELECT_CONTROL, 'w-full')}
+                  >
+                    {/* 「未指定」是真值：客户没录过常用物流时**不编造**「快递」（#4419 口径） */}
+                    <option value="">未指定</option>
+                    {LOGISTICS_TYPES.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.logisticsType && (
+                    <p className="mt-1 text-sm text-red-600">{errors.logisticsType}</p>
+                  )}
+                </div>
+                <div>
+                  <label
+                    htmlFor="order-logistics-company"
+                    className="block text-sm font-medium text-neutral-700 mb-1.5"
+                  >
+                    常用物流公司
+                  </label>
+                  {/* 候选来自 `lib/logistics.ts` 并按「常用物流/快递」收敛（issue #8079），
+                      但**允许自定义**（词表只是候选，不是白名单） */}
+                  <input
+                    id="order-logistics-company"
+                    data-testid="order-logistics-company"
+                    list="order-logistics-company-options"
+                    placeholder="如 四季安物流"
+                    value={logisticsCompany}
+                    onChange={(e) => setLogisticsCompany(e.target.value)}
+                    className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                  />
+                  <datalist id="order-logistics-company-options">
+                    {logisticsCompaniesFor(logisticsType).map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                  {errors.logisticsCompany && (
+                    <p className="mt-1 text-sm text-red-600">{errors.logisticsCompany}</p>
+                  )}
+                </div>
+                </div>
+              </details>
+            </div>
+          </Card>
+          {/* ============= 商品信息（多行项） ============= */}
+          <Card className="min-w-0">
+            <div className="p-4">
               {/* 识别入口挂在**商品信息**标题行（2026-09-28 用户裁定，红框即本行）——
                   它一次产出「明细（要走选品面板建行）+ 收货信息 + 备注」，产出最多的一块就是这里；
                   收货信息只占其中一小块 ⇒ 入口不再挂在那边（避免「拍照入口属于收货信息」的错觉）。 */}
-              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <SectionTitle icon={<Package className="w-4 h-4" />} title="商品信息" />
                 <div className="flex items-center gap-3">
                   {/* 撤销最近一次识别（issue #9678）：误识别不用再逐格手删；
@@ -2038,9 +2517,11 @@ export default function NewOrderPage() {
                     </Button>
                   )}
                   {/* issue #6530：与建品页**同一个入口形态** —— 「拍照 / 上传识别」+「补充一句（可选）」，
-                      走同一条一次性推理链（不经过黄金策对话窗口）。订单侧的解读仍然**一格都不填**
+                      走同一条一次性推理链（不经过生意管家对话窗口）。订单侧的解读仍然**一格都不填**
                       （客户信息错 ⇒ 货发错人）：那句话只用来消歧与给依据，值一律由 `[图片识别]` 来。 */}
-                  <ImageRecognizeButton targetType="order" interpret onRecognized={handleRecognized} />
+                  {!isEdit && (
+                    <ImageRecognizeButton targetType="order" interpret onRecognized={handleRecognized} />
+                  )}
                   <span className="text-xs text-neutral-400">
                     共 {lineItems.length} 个商品
                   </span>
@@ -2157,7 +2638,7 @@ export default function NewOrderPage() {
               <button
                 type="button"
                 onClick={addLineItem}
-                className="mt-4 w-full h-11 rounded-lg border border-dashed border-neutral-300 bg-white text-sm text-neutral-500 hover:border-primary-500 hover:text-primary-600 hover:bg-primary-50/30 transition-colors inline-flex items-center justify-center gap-2"
+                className="mt-2 w-full h-10 rounded-lg border border-dashed border-neutral-300 bg-white text-sm text-neutral-500 hover:border-primary-500 hover:text-primary-600 hover:bg-primary-50/30 transition-colors inline-flex items-center justify-center gap-2"
               >
                 <Plus className="w-4 h-4" />
                 添加商品
@@ -2165,229 +2646,13 @@ export default function NewOrderPage() {
             </div>
           </Card>
 
-          {/* ============= 收货信息 ============= */}
-          <Card>
-            <div className="p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <SectionTitle icon={<User className="w-4 h-4" />} title="收货信息" />
-                {/* #3102: 选择已有客户快捷回填收货信息 —— 🔴 2026-09-29 第三次裁定把它升为**主路径**：
-                    选客户即带出姓名 / 电话 / 地址 / 常用物流（用户口径「未来都是选择客户带出其他信息，
-                    新增客户的情况可能一开始会多，未来就能简化选择」）⇒ 手工填写退为**兜底**，不再抢视线。 */}
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-neutral-400">
-                    选客户自动带出姓名 / 电话 / 地址 / 常用物流
-                  </span>
-                  <Button type="button" size="sm" onClick={() => setCustomerModalOpen(true)}>
-                    <UserPlus className="w-4 h-4 mr-1.5" />
-                    选择客户
-                  </Button>
-                </div>
-              </div>
-              {/* 识别到手机号且**唯一命中**客户档案（issue #9670）：只提示，不带入 ——
-                  带入是商家点按钮的动作，复用「选择客户」同一条映射（不另写第二份档案取值）。 */}
-              {matchedCustomer && (
-                <div
-                  data-testid="orders-new-customer-match"
-                  className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary-200 bg-primary-50 px-3 py-2 text-xs text-primary-700"
-                >
-                  <span>
-                    识别到客户档案「{customerNameOf(matchedCustomer)}」，可带入常用物流与收货信息
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      data-testid="orders-new-customer-match-apply"
-                      onClick={() => handlePickCustomer(matchedCustomer)}
-                    >
-                      带入
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      data-testid="orders-new-customer-match-dismiss"
-                      onClick={() => setMatchedCustomer(null)}
-                    >
-                      忽略
-                    </Button>
-                  </div>
-                </div>
-              )}
-              {/* 档案**查询失败**（issue #9670）：失败必须可见，但**不**阻断填表 ——
-                  识别已填的字段照旧生效，商家仍可手动「选择客户」。 */}
-              {customerMatchFailed && (
-                <div
-                  data-testid="orders-new-customer-match-failed"
-                  role="status"
-                  className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
-                >
-                  客户档案匹配失败（不影响填表）—— 可点右上「选择客户」手动带入常用物流与收货信息
-                </div>
-              )}
-              {/* 图片识别快通道（issue #5321 包 1；**2026-09-28 起入口挂在「商品信息」标题行**）——
-                  本卡不再放入口：识别一次产出的是「明细 + 收货信息 + 备注」，
-                  商家在商品信息那里点一次即预填本卡（识别到的收货字段仍带 `RecognizedBadge`）。 */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="flex items-start gap-2">
-                  <Input
-                    label="收货人姓名"
-                    placeholder="请输入收货人姓名"
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                    error={errors.customerName}
-                    required
-                  />
-                  {recognizedFields.includes('customerName') && (
-                    <RecognizedBadge fieldKey="customerName" />
-                  )}
-                </div>
-                <div className="flex items-start gap-2">
-                  <Input
-                    label="手机号"
-                    placeholder="请输入 11 位手机号"
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
-                    error={errors.customerPhone}
-                    maxLength={11}
-                    required
-                  />
-                  {recognizedFields.includes('customerPhone') && (
-                    <RecognizedBadge fieldKey="customerPhone" />
-                  )}
-                </div>
-              </div>
-              <div className="mt-4">
-                <div className="flex items-start gap-2">
-                  <Input
-                    label="收货地址"
-                    placeholder="请输入详细收货地址"
-                    value={customerAddress}
-                    onChange={(e) => setCustomerAddress(e.target.value)}
-                    error={errors.customerAddress}
-                    required
-                  />
-                  {recognizedFields.includes('customerAddress') && (
-                    <RecognizedBadge fieldKey="customerAddress" />
-                  )}
-                </div>
-              </div>
-              {/* **安装小区**（issue #7856，用户 2026-10-26）：「客户要求我们备注窗帘未来安装给哪个小区」。
-                  它是**订单级**的一个值，且与上面的收货地址**不是同一个事实**（货发给窗帘店、
-                  帘子装进客户家）⇒ 并排摆开、各自独立录入。选填：不参与必填校验、不阻塞提交。 */}
-              <div className="mt-4">
-                <Input
-                  label="安装小区"
-                  placeholder="例：春江花园 3栋2单元（选填，随货打印给安装/分拣用）"
-                  value={installCommunity}
-                  onChange={(e) => setInstallCommunity(e.target.value)}
-                  maxLength={INSTALL_COMMUNITY_MAX_LENGTH}
-                />
-              </div>
-              {/* **常用物流 / 快递** + **常用物流公司**（issue #4874，用户 2026-09-21：
-                  「新增订单时收货信息中缺少用户的常用物流/快递以及常用公司，选择客户后要默认带出」）
-                  —— 两个**可编辑**控件（词表唯一真值 = `lib/logistics.ts`），选客户时按档案带出，
-                  随建单提交顶层 `logisticsType` / `logisticsCompany`（后端 #4872 落 `orders` 两列）。
-                  ⚠️ 原先那条**只读**提示 `picked-logistics-hint` 已删除（不留两份口径）。
-                  🔴 issue #6589（2026-10-09 用户逐字「订单这里折叠情况下应该要展示隐藏的具体信息」）：
-                  **收起态**的 `<summary>` 直接把 `logisticsSummary`（已带出的具体物流）摆出来 ——
-                  改前它与两个控件的值零绑定，收起时商家只能看见通用提示、看不出选了什么。 */}
-              <details
-                data-testid="logistics-section"
-                ref={logisticsRef}
-                className="mt-4 rounded border border-neutral-200 bg-neutral-50/40 px-3 py-2"
-              >
-                <summary
-                  data-testid="logistics-summary"
-                  className="cursor-pointer text-xs text-neutral-500 hover:text-neutral-700"
-                >
-                  {logisticsSummary ? (
-                    <>
-                      常用物流：
-                      <span className="font-medium text-primary-700">{logisticsSummary}</span>
-                    </>
-                  ) : (
-                    '常用物流（必填 · 选客户时自动带出）'
-                  )}
-                </summary>
-                <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    htmlFor="order-logistics-type"
-                    className="block text-sm font-medium text-neutral-700 mb-1.5"
-                  >
-                    常用物流/快递
-                  </label>
-                  <select
-                    id="order-logistics-type"
-                    data-testid="order-logistics-type"
-                    value={logisticsType}
-                    onChange={(e) => setLogisticsType(e.target.value)}
-                    className={cn(SELECT_CONTROL, 'w-full')}
-                  >
-                    {/* 「未指定」是真值：客户没录过常用物流时**不编造**「快递」（#4419 口径） */}
-                    <option value="">未指定</option>
-                    {LOGISTICS_TYPES.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
-                  {errors.logisticsType && (
-                    <p className="mt-1 text-sm text-red-600">{errors.logisticsType}</p>
-                  )}
-                </div>
-                <div>
-                  <label
-                    htmlFor="order-logistics-company"
-                    className="block text-sm font-medium text-neutral-700 mb-1.5"
-                  >
-                    常用物流公司
-                  </label>
-                  {/* 候选来自 `lib/logistics.ts` 并按「常用物流/快递」收敛（issue #8079），
-                      但**允许自定义**（词表只是候选，不是白名单） */}
-                  <input
-                    id="order-logistics-company"
-                    data-testid="order-logistics-company"
-                    list="order-logistics-company-options"
-                    placeholder="如 四季安物流"
-                    value={logisticsCompany}
-                    onChange={(e) => setLogisticsCompany(e.target.value)}
-                    className="w-full h-9 px-3 rounded border border-neutral-300 text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                  />
-                  <datalist id="order-logistics-company-options">
-                    {logisticsCompaniesFor(logisticsType).map((c) => (
-                      <option key={c} value={c} />
-                    ))}
-                  </datalist>
-                  {errors.logisticsCompany && (
-                    <p className="mt-1 text-sm text-red-600">{errors.logisticsCompany}</p>
-                  )}
-                </div>
-                </div>
-              </details>
-              <div className="mt-4">
-                <label className="block text-sm font-medium text-neutral-700 mb-1.5">
-                  备注
-                  {recognizedFields.includes('remark') && <RecognizedBadge fieldKey="remark" />}
-                </label>
-                <textarea
-                  value={remark}
-                  onChange={(e) => setRemark(e.target.value)}
-                  placeholder="可填写发货要求、特殊说明等（选填）"
-                  rows={3}
-                  className="w-full px-3 py-2 rounded border border-neutral-300 text-sm resize-none focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                />
-              </div>
-            </div>
-          </Card>
           {/* 加急 / 要求到货日（issue #5177）：**做在订单上**（不是售后页）——
-              加急单在智能派单页走「加急订单（不参与合并）」，到货日是派单排序键。
+              加急单在批量派单页走「加急订单（不参与合并）」，到货日是派单排序键。
               2026-09-29：主区改全宽 ⇒ 本卡压成**一行**（开关 + 到货日并排），不再竖排占高。 */}
-          <Card>
-            <div className="p-6">
+          <Card className="min-w-0">
+            <div className="p-4">
               <SectionTitle icon={<Zap className="w-4 h-4" />} title="加急 / 到货日" />
-              <div className="mt-4 flex flex-wrap items-center gap-x-8 gap-y-3">
+              <div className="mt-2 grid grid-cols-1 items-start gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
                 <div className="flex items-start gap-3">
                   {/*
                     开关用 `role="switch"` 的按钮（**不是** `<input type="checkbox">`）：
@@ -2415,7 +2680,7 @@ export default function NewOrderPage() {
                   <span className="text-sm text-neutral-700">
                     加急（插队）
                     <span className="block text-xs text-neutral-400 mt-0.5">
-                      加急单不参与合并，在智能派单页立即单独派单
+                      加急单不参与合并，在批量派单页立即单独派单
                     </span>
                   </span>
                 </div>
@@ -2442,11 +2707,11 @@ export default function NewOrderPage() {
                   <span className="text-sm text-neutral-700">
                     外发加工（交给加工厂）
                     <span className="block text-xs text-neutral-400 mt-0.5">
-                      外发单不参与合并，在智能派单页选承接方后立即单独派单
+                      外发单不参与合并，在批量派单页选承接方后立即单独派单
                     </span>
                   </span>
                 </div>
-                <div className="min-w-[12rem]">
+                <div className="min-w-[12rem] sm:col-span-2 xl:col-span-1">
                   {/* 要求到货日：label 与日期控件**同一行**（issue #5915 —— 用户 2026-10-01：
                       「要求到货日能否和日期选择控件放一行？」）。改前 label 是 `block + mb-1.5`
                       （独占一行）、控件 `w-full`（撑满该格）⇒ 这一格是竖排，与本卡外面「开关 + 到货日」
@@ -2468,20 +2733,39 @@ export default function NewOrderPage() {
                     />
                   </div>
                   <p className="mt-1 text-xs text-neutral-400">
-                    留空 = 未指定（不填就是不填，不猜一个日期）；到货日越早，在智能派单页排得越前
+                    留空 = 未指定（不填就是不填，不猜一个日期）；到货日越早，在批量派单页排得越前
                   </p>
                 </div>
               </div>
             </div>
           </Card>
 
-          {/* **费用明细 → 底部吸底汇总条**（2026-09-29 第三次裁定，用户原话「费用计算占了很大
-              一块区域，导致商品列表很拥挤」）：常态只占**一行**（订单金额 + 未定价提示 + 提交/取消），
-              逐行明细点「费用明细」才展开（内部自己滚，不撑高吸底条）。 */}
-          <div
-            data-testid="fee-summary-bar"
-            className="sticky bottom-0 z-20 rounded-xl border border-neutral-200 bg-white/95 px-4 py-3 backdrop-blur shadow-[0_-2px_12px_rgba(0,0,0,0.05)]"
-          >
+          {/* ============= 备注（issue #10192：订单级备注沉底） ============= */}
+          <Card className="min-w-0">
+            <div className="p-4">
+              <div className="flex items-center gap-2 mb-2">
+                <SectionTitle icon={<MessageSquare className="w-4 h-4" />} title="备注" />
+                {recognizedFields.includes('remark') && <RecognizedBadge fieldKey="remark" />}
+              </div>
+              <textarea
+                value={remark}
+                onChange={(e) => setRemark(e.target.value)}
+                placeholder="可填写发货要求、特殊说明等（选填）"
+                rows={2}
+                aria-label="备注"
+                className="w-full px-3 py-2 rounded border border-neutral-300 text-sm resize-none focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+              />
+            </div>
+          </Card>
+      </div>
+
+      {/* **费用明细 → 底部吸底汇总条**（2026-09-29 第三次裁定，用户原话「费用计算占了很大
+          一块区域，导致商品列表很拥挤」）：常态只占**一行**（订单金额 + 未定价提示 + 提交/取消），
+          逐行明细点「费用明细」才展开（内部自己滚，不撑高吸底条）。 */}
+      <div
+        data-testid="fee-summary-bar"
+        className="sticky bottom-0 z-20 shrink-0 rounded-xl border border-neutral-200 bg-white/95 px-4 py-1.5 backdrop-blur shadow-[0_-2px_12px_rgba(0,0,0,0.05)]"
+      >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                 <span className="text-sm text-neutral-500">合计</span>
@@ -2499,6 +2783,9 @@ export default function NewOrderPage() {
                 {feePreviewPending && pricedLines.length > 0 && (
                   <span className="text-xs text-neutral-400">加工费计价中…</span>
                 )}
+                {stockPreviewPending && pricedLines.length > 0 && (
+                  <span className="text-xs text-neutral-400">库存检查中…</span>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -2510,12 +2797,12 @@ export default function NewOrderPage() {
                 >
                   {feeDetailOpen ? '收起明细' : '费用明细'}
                 </button>
-                <Button onClick={handleSubmit} loading={submitting} size="lg">
-                  提交订单
+                <Button onClick={() => handleSubmit()} loading={submitting} size="lg">
+                  {initialOrder ? '保存修改' : '提交订单'}
                 </Button>
                 <Button
                   variant="secondary"
-                  onClick={() => router.push('/orders')}
+                  onClick={() => router.push(initialOrder ? `/orders/${initialOrder.id}` : '/orders')}
                   size="lg"
                   disabled={submitting}
                 >
@@ -2523,6 +2810,34 @@ export default function NewOrderPage() {
                 </Button>
               </div>
             </div>
+            {/* **库存不足提醒**（issue #10422）：常显在吸底条上（同错误汇总，不藏进折叠区）。
+                行级提示（SKU 总库存 + 服务端批次预览），提交前就能看见。 */}
+            {stockWarnings.length > 0 && (
+              <div
+                data-testid="order-stock-warning"
+                className="mt-2 rounded border border-amber-200 bg-amber-50 px-3 py-2"
+              >
+                <p className="text-xs font-medium text-amber-700">
+                  库存不足提醒（{stockWarnings.length} 项）：
+                </p>
+                <ul className="mt-1 space-y-0.5">
+                  {stockWarnings.map((w, i) => (
+                    <li
+                      key={`${w.lineId}-${w.kind}-${i}`}
+                      data-testid="order-stock-warning-item"
+                      className="text-xs text-amber-800"
+                    >
+                      {w.message}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {stockPreviewError && (
+              <p data-testid="order-stock-preview-error" className="mt-1 text-xs text-neutral-500">
+                暂时查不到库存情况，提交时系统会先核对库存
+              </p>
+            )}
             {/* **「哪儿缺了」汇总**（issue #5840）：常显在吸底条上（不在任何折叠区里 ——
                 否则又变成「只有点开才看得见」）。逐条可点 ⇒ 自动展开对应折叠区并滚过去。 */}
             {errorEntries.length > 0 && (
@@ -2862,7 +3177,6 @@ export default function NewOrderPage() {
               </div>
             )}
           </div>
-      </div>
 
       {/* 识别到的明细 ⇒ 选品（issue #5345）：识别**不建行**，商家在面板上选了才建行 */}
       <OrderLinePicker
@@ -3017,6 +3331,42 @@ export default function NewOrderPage() {
               </div>
             )}
           </div>
+        </div>
+      </Modal>
+
+      {/* 库存不足时的提交确认（issue #10422）：先让商家看到提醒，再决定是否继续提交 */}
+      <Modal
+        open={stockConfirmOpen}
+        onClose={() => setStockConfirmOpen(false)}
+        title="库存不足提醒"
+        width={560}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setStockConfirmOpen(false)}>
+              返回修改
+            </Button>
+            <Button
+              onClick={() => {
+                setStockConfirmOpen(false)
+                void handleSubmit({ ignoreStock: true })
+              }}
+            >
+              仍然提交订单
+            </Button>
+          </>
+        }
+      >
+        <div data-testid="order-stock-confirm-warning" className="space-y-2">
+          <p className="text-sm text-neutral-700">
+            以下商品库存不足，提交后可能无法分配布料批次，或在下单时被拒：
+          </p>
+          <ul className="space-y-1">
+            {stockWarnings.map((w, i) => (
+              <li key={`${w.lineId}-${w.kind}-${i}`} className="text-sm text-amber-800">
+                {w.message}
+              </li>
+            ))}
+          </ul>
         </div>
       </Modal>
     </div>

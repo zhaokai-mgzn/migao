@@ -16,8 +16,8 @@
 #   ② **不串端**：`GET /b/<任意子路由>` 也返回 **bmini 的 index.html**（去掉 nginx 里 `/b/` 的
 #      自己的 fallback ⇒ 它会回落到根 index.html = C 端 ⇒ 本条红）；
 #   ③ **不劫持根**：`GET /` 与 `GET /<根级子路由>` 仍是 **C 端**页面（不得等于 bmini 产物）；
-#   ④ **worker-h5 零回归**：直接复用 `deploy/scripts/worker-h5-verify-served.sh`（**不复制**一份
-#      判定，避免两套真相源）；另加 `/s/<短码面>` 仍被代理（不是静态页）。
+#   ④ **`/w/` 已退役**（issue #10043）：`/w/` 只允许 301 到 `/b/report/`（不再供应页面）；
+#      `/s/<短码面>` 仍被代理（不是静态页）。
 #   ⑤ **入库标签面不串端**（issue #5052 §7.1 的 nginx 面）：`GET /i/<不可能存在的短码>` **必须**走到
 #      admin-api（未知短码 ⇒ 404），**不得**返回根页 —— 少了 nginx 的 `location /i/` 时它会静默
 #      落到 `location /` 的 SPA fallback（200 + C 端米宝首页；2026-09-27 线上实测正是这一形态）。
@@ -33,17 +33,17 @@
 #      （形态不合法 / 查不到 ⇒ 404、已撤销 ⇒ 410），**不得**落到 `location /` 的 SPA fallback
 #      （那会 200 + C 端米宝首页）。与 ⑤ 同款判据、共用同一套等待窗口（同一个 nginx 生效前提）。
 #      判定落在 `bmini_o_face_verdict`（纯函数）；`O_PROBE` 是 8 位 Crockford Base32 里一个固定串。
-#      ⇒ 本腿覆盖的公开短码前缀：`/i/`（⑤）、`/o/`（⑧）；`/s/` 那一面由 ④ 复用的工人端脚本承担。
+#      ⇒ 本腿覆盖的公开短码前缀：`/i/`（⑤）、`/o/`（⑧）；`/s/` 那一面由 ④ 直接断言。
 #
 # 环境变量: BMINI_NGINX_WAIT_SECONDS —— ② / ⑤ / ⑧ 的**共同等待窗口**（默认 900s，见下方 §为什么会有等待）
-# 退出码：0 = 线上确实是本仓库的 bmini 产物、不串端、根仍是 C 端、worker-h5 零回归；非零 = 逐条打印哪条不成立。
+# 退出码：0 = 线上确实是本仓库的 bmini 产物、不串端、根仍是 C 端、`/w/` 已退役；非零 = 逐条打印哪条不成立。
 #
 # §为什么会有等待（不是「重试到绿」）
 #   `/b/<子路由>` 的判定依赖 **nginx 配置里 `location /b/` 的 fallback**，而 nginx 配置由
 #   `deploy/swas/deploy.sh` 的「`cp nginx.conf` + reload」随**下一次 deploy 腿**生效 ——
 #   与本 job 是**两个并发 run**（同一次 push 触发）。因此首次探测若发现回落，本脚本在
 #   **显式窗口内**等待配置生效，并把每次探测打印出来；窗口用完仍回落 ⇒ **判红并给出可行动原因**。
-#   窗口内**只有这一条判据**会等：身份 / 根 / worker-h5 三条**立刻**判定（它们不依赖 nginx 改动）。
+#   窗口内**只有这一条判据**会等：身份 / 根 / `/w/` 退役三条**立刻**判定（它们不依赖 nginx 改动）。
 # ══════════════════════════════════════════════════════════════════════════════
 set -uo pipefail
 
@@ -52,7 +52,6 @@ BASE=${BASE%/}
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DIST_DIR=${2:-$ROOT/frontend/bmini-app/dist}
 LOCAL_INDEX="$DIST_DIR/index.html"
-WORKER_VERIFY="$ROOT/deploy/scripts/worker-h5-verify-served.sh"
 
 SUBDIR=${H5_SUBDIR:-b}
 # `/b/<子路由>`：刻意用一个**不存在**的深层路径（SPA 路由不需要真实目录；
@@ -220,49 +219,52 @@ else
 fi
 echo ""
 
-# ── ③b `/b/report/` 身份（issue #7906：手机端只留 /b 命名空间，页面仍是 /w 那份）──────────
-# 判据 = body 哈希 == 本仓 frontend/worker-h5/index.html + 子资源可读（`.mjs` 走 /w/ 的 MIME 块）。
-# 红证：删掉 nginx 的 `location /b/report/` ⇒ 落到 `location /b/` 的 SPA fallback（body = bmini 首页）⇒ 必红。
-echo "③b /b/report/ 全部页面的身份（nginx rewrite → /w/；issue #7915：整站 /w 搬进 /b）"
-# 判据 = 每一页的 `/b/report/<页>` 与线上 `/w/<页>` **逐字节一致**（rewrite 只换前缀、不换内容）。
-# 不直接与本仓文件比：`/w/` 与本仓的字节一致性由 ④ 的 worker-h5 身份脚本单独负责（不重复造判据）。
+# ── ③b `/b/report/` 身份（issue #10043：工人端静态多页已搬进 bmini，随本发布腿落地）──────────
+# 判据 = 每一页 `/b/report/<页>` 的 body 哈希 == 本仓 `frontend/bmini-app/report-h5/<页>`。
+# 红证：删掉 nginx 的 `location /b/report/` ⇒ 落到 `location /b/` 的 SPA fallback（body = bmini 首页）⇒ 必红；
+#       发布产物缺 `report/` 子树 ⇒ 页面 404 ⇒ 必红（这正是「发布腿漏了一页」的形态）。
 # 🔴 逐页而**不是**只看首页：`机台 / 我的计件 / 拍照发货 / 返工记录` 是四个独立 HTML，
 #    少一张 = 工人在那条动线上点进去白屏，而首页照样全绿。
+REPORT_LOCAL="$ROOT/frontend/bmini-app/report-h5"
 REPORT_MISSING=0
 for page in index.html machine.html piecework.html shipment.html rework.html; do
   R_CODE=$(fetch "$BASE/b/report/$page" "$TMPDIR_RUN/br-$page")
-  W_CODE=$(fetch "$BASE/w/$page" "$TMPDIR_RUN/w-$page")
   if [ "$R_CODE" != "200" ]; then
-    bad "GET /b/report/$page → HTTP ${R_CODE}（期望 200：该页没经 rewrite 落到 worker-h5）"; REPORT_MISSING=1; continue
+    bad "GET /b/report/$page → HTTP ${R_CODE}（期望 200：页面没随 bmini 发布腿落地）"; REPORT_MISSING=1; continue
   fi
-  if [ "$W_CODE" != "200" ]; then
-    bad "GET /w/$page → HTTP ${W_CODE}（对照面取不到 ⇒ 无法判定 /b/report/${page}）"; REPORT_MISSING=1; continue
+  if [ ! -f "$REPORT_LOCAL/$page" ]; then
+    bad "本仓缺 $REPORT_LOCAL/$page ⇒ 无法判定（不许把「没有对照物」当通过）"; REPORT_MISSING=1; continue
   fi
-  if [ "$(file_sha256 "$TMPDIR_RUN/br-$page")" != "$(file_sha256 "$TMPDIR_RUN/w-$page")" ]; then
-    bad "GET /b/report/$page 与 /w/$page 的 body 不一致 —— 该页没有落到 worker-h5"
+  if [ "$(file_sha256 "$TMPDIR_RUN/br-$page")" != "$(file_sha256 "$REPORT_LOCAL/$page")" ]; then
+    bad "GET /b/report/$page 与本仓 report-h5/$page 不一致 —— 线上不是本次产物"
     REPORT_MISSING=1
   fi
 done
-[ "$REPORT_MISSING" -eq 0 ] && ok "GET /b/report/{index,machine,piecework,shipment,rework}.html 全部 200 且与 /w/ 同名页逐字节一致"
+[ "$REPORT_MISSING" -eq 0 ] && ok "GET /b/report/{index,machine,piecework,shipment,rework}.html 全部 200 且与本仓逐字节一致"
 REPORT_MOD_CODE=$(fetch "$BASE/b/report/src/app.mjs" "$TMPDIR_RUN/b-report-app.mjs")
 if [ "$REPORT_MOD_CODE" = "200" ]; then
-  ok "GET /b/report/src/app.mjs → 200（子资源同样经 rewrite 落 /w/）"
+  ok "GET /b/report/src/app.mjs → 200（子资源同样由本命名空间直出）"
 else
   bad "GET /b/report/src/app.mjs → HTTP ${REPORT_MOD_CODE}（子资源不可读 ⇒ 页面白屏）"
 fi
 echo ""
 
-# ── ④ worker-h5 零回归（复用既有身份断言脚本，不复制第二份判定）─────────────
-echo "④ worker-h5 零回归（/w/ 身份 + /s/ 代理面）"
-if [ -f "$WORKER_VERIFY" ]; then
-  if bash "$WORKER_VERIFY" "$BASE"; then
-    ok "worker-h5 身份断言脚本判绿（/w/ 与本仓库 frontend/worker-h5/ 逐字节一致）"
-  else
-    bad "worker-h5 身份断言脚本判红 —— 本次改动把工人端落地面弄坏了（见上面它的逐条输出）"
-  fi
-else
-  bad "缺少 $WORKER_VERIFY —— 无法证明 worker-h5 零回归（不许把「没有判据」当通过）"
-fi
+# ── ④ `/w/` 已退役（issue #10043）────────────────────────────────────────────
+# 页面全部迁到 `/b/report/`；`/w/` 只留一条 301（旧终端壳发版前 / 工人书签的出口），
+# 不再供应任何页面。红证：把 nginx 的 `/w/` 块恢复成静态供应 ⇒ `/w/` 回 200 ⇒ 必红。
+echo "④ /w/ 退役（只允许 301 到 /b/report/）"
+W_LINE=$(curl -sS -o /dev/null -m 20 -w '%{http_code} %{redirect_url}' "$BASE/w/?t=__bmini_verify__" 2>"$TMPDIR_RUN/curl.err")
+W_CODE=${W_LINE%% *}
+W_LOC=${W_LINE#* }
+case "$W_CODE" in
+  301|302)
+    case "$W_LOC" in
+      */b/report/*) ok "GET /w/?t=… → ${W_CODE} ${W_LOC}（旧书签/旧终端壳的出口）" ;;
+      *) bad "GET /w/?t=… → ${W_CODE} 但 Location=${W_LOC:-（空）}（应指向 /b/report/）" ;;
+    esac
+    ;;
+  *) bad "GET /w/?t=… → HTTP ${W_CODE}（期望 301/302：/w/ 只保留跳转，不再供应页面）" ;;
+esac
 # `/s/<短码>` 必须仍由 admin-api 代理（不是静态面）。
 # ⚠️ 边界（照实登记）：短码要查库、且真实短码是一次性的，本判据**只能**证明「这一面没有被静态化/
 #    没被 /b/ 的规则吃掉」—— 它断言不了短码语义（那由 admin-api 的单测与线上日志负责）。
@@ -381,4 +383,4 @@ if [ "$FAILURES" -gt 0 ]; then
   echo "❌ bmini h5 落地面断言**失败 ${FAILURES} 条**：$BASE/${SUBDIR}/ 的落地面不符合本仓库产物 / 或串了端"
   exit 1
 fi
-echo "✅ 全部通过：$BASE/${SUBDIR}/ = 本仓库 frontend/bmini-app/dist（含子路由 fallback）、根仍是 C 端、worker-h5 零回归、/i/ 面到了 admin-api、/o/ 面到了 admin-api、入口脚本 Content-Type ∈ JS MIME 白名单"
+echo "✅ 全部通过：$BASE/${SUBDIR}/ = 本仓库 frontend/bmini-app/dist（含子路由 fallback）、根仍是 C 端、/w/ 已退役、/i/ 面到了 admin-api、/o/ 面到了 admin-api、入口脚本 Content-Type ∈ JS MIME 白名单"

@@ -5,7 +5,10 @@ interface MibaoLogoProps {
   className?: string;
 }
 
-/** 黄金策 AI 助手 Logo — 简洁几何机器人头像 */
+/**
+ * 生意管家 AI 助手 Logo — 圆形品牌底 + 机器人头像（天线 / 耳罩 / 面罩 / 双眼 / 微笑）。
+ * 自带渐变与底色、不依赖外部资源；纯装饰图标（aria-hidden），20~64px 小尺寸均可读。
+ */
 export function MibaoLogo({ size = 32, className }: MibaoLogoProps) {
   return (
     <svg
@@ -14,29 +17,54 @@ export function MibaoLogo({ size = 32, className }: MibaoLogoProps) {
       viewBox="0 0 80 80"
       className={className}
       xmlns="http://www.w3.org/2000/svg"
+      data-testid="mibao-logo"
+      aria-hidden="true"
     >
       <defs>
-        <linearGradient id="mb-head" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#6366f1" />
-          <stop offset="100%" stopColor="#4f46e5" />
+        <linearGradient id="mb-bg" x1="10" y1="6" x2="70" y2="76" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#6a84ac" />
+          <stop offset="0.55" stopColor="#48618f" />
+          <stop offset="1" stopColor="#2e3d5c" />
         </linearGradient>
-        <linearGradient id="mb-face" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#eef2ff" />
-          <stop offset="100%" stopColor="#e0e7ff" />
+        <linearGradient id="mb-face" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffffff" />
+          <stop offset="1" stopColor="#e6edf7" />
         </linearGradient>
+        <linearGradient id="mb-visor" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#232e46" />
+          <stop offset="1" stopColor="#191f31" />
+        </linearGradient>
+        <clipPath id="mb-clip">
+          <circle cx="40" cy="40" r="40" />
+        </clipPath>
       </defs>
+
+      {/* 圆形品牌底 + 顶部柔光（裁在圆内）+ 细环 */}
+      <g clipPath="url(#mb-clip)">
+        <circle cx="40" cy="40" r="40" fill="url(#mb-bg)" />
+        <ellipse cx="26" cy="12" rx="22" ry="9" fill="#ffffff" opacity="0.12" transform="rotate(-18 26 12)" />
+      </g>
+      <circle cx="40" cy="40" r="38" fill="none" stroke="#ffffff" strokeOpacity="0.32" strokeWidth="2" />
+
+      {/* 天线（金色圆点） */}
+      <path data-part="antenna" d="M40 28V18" stroke="#dbe4f2" strokeWidth="4" strokeLinecap="round" />
+      <circle cx="40" cy="13" r="5" fill="#f6d27a" />
+      <circle cx="38.5" cy="11.5" r="1.6" fill="#ffffff" opacity="0.9" />
+
+      {/* 耳罩 */}
+      <rect x="9" y="36" width="9" height="18" rx="4.5" fill="#8ba4c7" />
+      <rect x="62" y="36" width="9" height="18" rx="4.5" fill="#8ba4c7" />
+
       {/* 头部 */}
-      <rect x="8" y="10" width="64" height="56" rx="20" fill="url(#mb-head)" />
-      {/* 脸部面板 */}
-      <rect x="16" y="22" width="48" height="36" rx="12" fill="url(#mb-face)" />
-      {/* 左眼 */}
-      <circle cx="30" cy="36" r="6" fill="#4f46e5" />
-      <circle cx="28" cy="34" r="2.5" fill="white" />
-      {/* 右眼 */}
-      <circle cx="50" cy="36" r="6" fill="#4f46e5" />
-      <circle cx="48" cy="34" r="2.5" fill="white" />
-      {/* 微笑 */}
-      <path d="M32 48 Q40 54 48 48" stroke="#4f46e5" strokeWidth="2" fill="none" strokeLinecap="round" />
+      <rect data-part="head" x="15" y="26" width="50" height="40" rx="18" fill="url(#mb-face)" />
+
+      {/* 面罩 + 双眼 + 微笑 */}
+      <rect data-part="visor" x="21" y="35" width="38" height="22" rx="11" fill="url(#mb-visor)" />
+      <circle data-part="eye" cx="32" cy="44.5" r="5" fill="#f6d27a" />
+      <circle cx="30.5" cy="43" r="1.8" fill="#ffffff" />
+      <circle data-part="eye" cx="48" cy="44.5" r="5" fill="#f6d27a" />
+      <circle cx="46.5" cy="43" r="1.8" fill="#ffffff" />
+      <path data-part="smile" d="M36 50.5 Q40 54 44 50.5" stroke="#f6d27a" strokeWidth="2.4" fill="none" strokeLinecap="round" />
     </svg>
   );
 }

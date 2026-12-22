@@ -66,6 +66,9 @@ APPID = "wx6ee2f682c1b4822c"
 
 PROD_ORIGIN = "https://app.cytda.com"
 TEST_ORIGIN = "https://app.migaozn.com"
+# 2026-12-22「非部署机不允许发布生产」：`upload --env prod` 需要部署机身份（测试里注入读数）。
+DEPLOY_ALIAS = "migao-deploy"
+DEPLOY_HOST = "bmini-deploy-box"
 
 DEFAULT_PAGE = "pages/home/index"
 
@@ -275,6 +278,16 @@ class Sandbox:
         # 少了它，体积判据当场判红 —— 那正是「没有常量就没有闸门」该有的行为。
         shutil.copy2(BUDGET_JSON, self.root / "deploy" / "scripts" / BUDGET_JSON.name)
         shutil.copy2(EXPERIENCE_SCRIPT, self.root / "scripts" / "bmini-experience.sh")
+        (self.root / "scripts" / "lib").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(
+            REPO_ROOT / "scripts" / "lib" / "deploy-machine-gate.sh",
+            self.root / "scripts" / "lib" / "deploy-machine-gate.sh",
+        )
+        self.ssh_config = tmp_path / "ssh_config"
+        self.ssh_config.write_text(
+            f"Host {DEPLOY_ALIAS}\n  HostName {DEPLOY_HOST}.local\n  User deployer\n",
+            encoding="utf-8",
+        )
         self.app_dir = self.root / "frontend" / "bmini-app"
         (self.app_dir / "node_modules").mkdir(parents=True)
         (self.app_dir / "project.config.json").write_text(
@@ -312,6 +325,8 @@ class Sandbox:
         env["STUB_NPM_MARKER"] = str(self.npm_marker)
         env["STUB_NPX_MARKER"] = str(self.npx_marker)
         env["STUB_DIST_ORIGIN"] = stub_dist_origin
+        env["MIGAO_BMINI_HOST_ID"] = DEPLOY_HOST
+        env["MIGAO_BMINI_SSH_CONFIG"] = str(self.ssh_config)
         return env
 
     def run(self, *args: str, env: dict[str, str] | None = None):

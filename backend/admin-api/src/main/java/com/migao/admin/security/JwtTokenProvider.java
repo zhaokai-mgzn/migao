@@ -119,7 +119,7 @@ public class JwtTokenProvider {
         if (rsaPrivateKey == null || rsaPublicKey == null) {
             // fail-fast：禁止静默回退 HS256。
             // ai-agent-service 只接受 RS256（verify_jwt_token algorithms=["RS256"]），
-            // 若此处降级会签发 alg=HS256 的 token，导致黄金策新建会话等链路报
+            // 若此处降级会签发 alg=HS256 的 token，导致生意管家新建会话等链路报
             // TOKEN_INVALID「The specified alg value is not allowed」。
             throw new IllegalStateException(
                     "JWT RSA 密钥加载失败，无法启用 RS256 签名。请配置 "
@@ -267,6 +267,22 @@ public class JwtTokenProvider {
      */
     public String generateAccessToken(String userId, Long tenantId, String username, List<String> roles, List<String> permissions) {
         return generateAccessToken(userId, tenantId, username, roles, permissions, false);
+    }
+
+    /**
+     * 签发**短时效** Access Token —— 打印页专用（issue #9871）。
+     *
+     * <p>与普通 access token 同一套 claim / 验签链（{@code JwtAuthenticationFilter} 直接认），
+     * 只是 TTL 由调用方按打印场景给（{@code PrintStationJobService} 给 300 秒）：打印页在打印站
+     * 的隐藏浏览器里读取订单数据，不需要、也不该拿到长时效会话。</p>
+     */
+    public String generateShortLivedAccessToken(String userId, Long tenantId, String username,
+                                                List<String> roles, List<String> permissions, long ttlSeconds) {
+        return buildToken(userId, tenantId, TOKEN_TYPE_ACCESS, ttlSeconds, builder -> builder
+                .claim(CLAIM_USERNAME, username)
+                .claim(CLAIM_ROLES, roles)
+                .claim(CLAIM_PERMISSIONS, permissions)
+                .claim(CLAIM_PWD_CHANGE_REQUIRED, false));
     }
 
     /**

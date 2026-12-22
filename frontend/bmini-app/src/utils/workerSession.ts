@@ -18,7 +18,7 @@ export const WORKER_SESSION_HEADER = 'X-Worker-Session-Id'
 
 /**
  * 手持标签机：`/b/` 工人首页登录后，扫码进的 `/w/` 报工页必须直接复用这份身份。
- * 键与 `frontend/worker-h5/src/api.mjs` 的 `STORAGE_KEY` **逐字同名**（同 origin 的 localStorage）。
+ * 键与 `frontend/bmini-app/report-h5/src/api.mjs` 的 `STORAGE_KEY` **逐字同名**（同 origin 的 localStorage）。
  */
 export const H5_WORKER_SESSION_KEY = 'migao:worker-h5:session'
 

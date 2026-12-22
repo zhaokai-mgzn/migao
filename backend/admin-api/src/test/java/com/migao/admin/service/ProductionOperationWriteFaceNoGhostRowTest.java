@@ -91,6 +91,7 @@ class ProductionOperationWriteFaceNoGhostRowTest {
     private ProductionOperationCommandService service() {
         return new ProductionOperationCommandService(
                 productionOperationMapper, priceVersionMapper, productionOperationPositionMapper,
+                productionRouteRuleMapper,
                 new ProductionOperationQueryService(productionOperationMapper, productionRouteTemplateMapper,
                         productionRouteRuleMapper, productionOperationPositionMapper,
                         productionCraftMapper, productionRouteSignalMapper));

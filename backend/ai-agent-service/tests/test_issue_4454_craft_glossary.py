@@ -166,7 +166,7 @@ def _prompt_rows_with_dims() -> dict:
     """两条 prompt 的术语映射表格数据行（判据 2/3/4/5）。"""
     return {
         "customer_order(C 端米宝内联)": _table_data_rows(_c_end_term_section()),
-        "prompts/order.md(B 端黄金策)": _table_data_rows(
+        "prompts/order.md(B 端生意管家)": _table_data_rows(
             _prompt_term_section(B_ORDER_PROMPT)),
     }
 
@@ -246,7 +246,7 @@ def test_both_dimensions_present():
 def test_both_sections_declare_the_single_source():
     for name, section in (
         ("customer_order(C 端米宝内联)", _c_end_term_section()),
-        ("prompts/order.md(B 端黄金策)", _prompt_term_section(B_ORDER_PROMPT)),
+        ("prompts/order.md(B 端生意管家)", _prompt_term_section(B_ORDER_PROMPT)),
     ):
         assert SINGLE_SOURCE_NOTICE in section, (
             f"{name}: 术语映射段缺少「与 {SINGLE_SOURCE_NOTICE}」声明 —— "

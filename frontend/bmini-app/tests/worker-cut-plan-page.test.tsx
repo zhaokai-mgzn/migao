@@ -52,6 +52,8 @@ jest.mock('../src/services/productionService', () => ({
 
 jest.mock('../src/utils/platform', () => ({
   canUseNativeScan: jest.fn(() => true),
+  hasTerminalCameraScan: () => false,
+  isTerminalShell: () => false,
   isH5: () => false,
   isWeapp: () => true,
 }))
@@ -162,6 +164,30 @@ describe('① 旧码 ⇒ 先选套再选部位，绝不默认取第 1 套', () =
       setId: 'set-2',
       orderItemId: 'item-3',
     })
+  })
+})
+
+describe('ready 后可继续扫下一件（issue #10317）', () => {
+  test('点「再扫一个」回到扫码入口', async () => {
+    mockResolve.mockResolvedValue({ success: true, data: READY })
+    await mountLoggedIn()
+    await scanByManual('JG-001')
+    await screen.findByTestId('worker-cut-plan-card')
+    fireEvent.click(screen.getByTestId('worker-cut-plan-rescan'))
+    expect(await screen.findByTestId('worker-cut-plan-scan')).toBeTruthy()
+  })
+})
+
+describe('旧码选错套可换一套（issue #10315）', () => {
+  test('选套后点「换一套」回到套号清单，不重新扫码', async () => {
+    mockResolve.mockResolvedValue({ success: true, data: LEGACY })
+    await mountLoggedIn()
+    await scanByManual('LEGACY-1')
+    fireEvent.click(await screen.findByTestId('worker-cut-plan-set-1'))
+    expect(screen.getByTestId('worker-cut-plan-positions')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('worker-cut-plan-reset-set'))
+    expect(await screen.findByTestId('worker-cut-plan-sets')).toBeTruthy()
+    expect(screen.queryByTestId('worker-cut-plan-positions')).toBeNull()
   })
 })
 

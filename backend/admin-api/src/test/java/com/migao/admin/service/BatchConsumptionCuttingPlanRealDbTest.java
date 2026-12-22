@@ -110,7 +110,7 @@ class BatchConsumptionCuttingPlanRealDbTest {
             st.execute("INSERT INTO product_skus (id, tenant_id, product_id, door_width, price, stock,"
                     + " sku_code) OVERRIDING SYSTEM VALUE VALUES (" + SKU_ID + ", " + TENANT_ID + ", '"
                     + PRODUCT_ID + "', '" + DOOR_WIDTH + "', 100, 60, '" + SKU_CODE + "')");
-            // 租户算料配置：只给主键与租户 ⇒ 其余列取**库默认值**（hem_margin 默认 0.3，
+            // 租户算料配置：只给主键与租户 ⇒ 其余列取**库默认值**（hem_margin 取建库脚本冻结的 0.3（产品生效默认值 = 迁移链尾 0.03，issue #9861）,
             // 与引擎常量 HEM_MARGIN 同值）—— 顺带证明「缺行 = 用默认值」这条路径也是通的。
             st.execute("INSERT INTO craft_calc_configs (id, tenant_id) VALUES ('cfg-acc-5158', "
                     + TENANT_ID + ")");

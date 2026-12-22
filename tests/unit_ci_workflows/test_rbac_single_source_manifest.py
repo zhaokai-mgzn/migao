@@ -104,7 +104,11 @@ LEDGER_CEILINGS = {
     # ⇒ census 新增三条（16 → 19）。同样是**显式放宽**：增长的原因是「确实发生了人已批准的
     # 新增授权」，不是「有人把台账放宽了」。（`customer:view` / `knowledge:view` 已有条目，
     # 只更新其 `roles` 集，不新增条数。）
-    "AUTHORIZATION_CENSUS": 22,
+    # issue #9893（2026-12-15 人类裁定 B）：客服补 `order:update`（确认收款 = 客服本职）
+    # ⇒ 该码**此前没有 census 条目** ⇒ census 新增一条（22 → 23）。同样是**显式放宽**：
+    # 增长原因是「确实发生了一次人已批准的新增授权」（只客服一个岗位；运营在本基线里本来就有该码）。
+    # RBAC v2（issue #10023）：订单两态码 order:view / order:manage 两条新授权 ⇒ 23 → 25。
+    "AUTHORIZATION_CENSUS": 34,  # RBAC v2（#10023）：其余模块两态码 10 条新授权 census ⇒ 25 → 34（employee:manage 无人默认，未登记）
     # issue #5980（2026-10-02）：`AdminRoleController` 的三条读端点补了 `@RequirePermission`
     # （`/roles`·`/roles/{id}` → `system:view`；`/roles/all` → `employee:list`）⇒ 未注解端点
     # 台账从 21 条**缩短**到 18 条。**这不是放宽而是收窄**（只许缩短的台账自然下落）——
@@ -160,7 +164,18 @@ LEDGER_CEILINGS = {
     # issue #9185（2026-11-25）：新增 /api/internal/kf/decide 与 /transfer（Service Token 保护）
     # ⇒ 27 → 29。**显式放宽**：确实新增了两条内部服务面。
     # issue #9193：新增 /api/internal/kf/end（trans(4)）⇒ 29 → 30。
-    "UNANNOTATED_ENDPOINTS": 30,
+    # issue #9871（2026-12-15 生意管家打印站）：新增 5 条**刻意公开**的端点 ⇒ 30 → 35：
+    # `POST /api/print-stations/pair`（一次性配对码换设备 token；码本身即凭据）、
+    # `PUT /api/print-stations/agent/printers` / `GET /api/print-stations/agent/stream` /
+    # `POST /api/print-stations/agent/jobs/{id}/result`（打印站设备面，准入靠
+    # `X-Print-Station-Token`，库里只存 SHA-256；不是员工登录态）、
+    # `GET /api/print/pages/{token}`（一次性打印页描述，token 只存哈希、10 分钟、一次消费）。
+    # **显式放宽**（diff 里看得见）：增长原因是「确实新增了一组设备认证面 + 一次性页面面」，
+    # 不是把台账放宽 —— 它们本来就不该有员工权限码（打印站不绑 ERP 账号）。
+    # issue #10453（2026-12-23 加工单整单裁剪码）：新增印刷码的浏览器兼容入口
+    # `GET /s/b/{短码}`（permitAll，与 `/o/` 同一份加工单解析、只回 302/410）⇒ 35 → 36。
+    # **显式放宽**：这是新的公开码入口；它不读业务数据，不能加员工权限码。
+    "UNANNOTATED_ENDPOINTS": 36,
 
     # issue #4923（2026-10-02）：`craft_config_query` 是**跨码工具**（6 个读端点分属三档生效码，
     # 工具声明生产域读码 `production:view`）⇒ 判据 2 的具名出口 `CODE_DIVERGENCE_EXCEPTIONS`
@@ -413,7 +428,7 @@ UNCOVERED_FACES: tuple[dict[str, str], ...] = (
         "issue": "#5699",
     },
     {
-        "face": "frontend/worker-h5/**",
+        "face": "frontend/bmini-app/report-h5/**",
         "reason": "裁定 13（不重写工人端）；工人端不走 /api/admin/** ⇒ 不在本设计的四类事实内（设计 §2.9）",
         "owner": "裁定 13",
         "issue": "#5699",

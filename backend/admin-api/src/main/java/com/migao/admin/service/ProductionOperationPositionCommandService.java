@@ -1,5 +1,6 @@
 package com.migao.admin.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.migao.admin.dto.ApiResponse;
 import com.migao.admin.entity.ProductionOperationPosition;
 import com.migao.admin.entity.ProductionOperationPositionPriceVersion;
@@ -15,6 +16,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -88,10 +90,100 @@ public class ProductionOperationPositionCommandService {
     private final ProductionOperationPositionPriceVersionMapper priceVersionMapper;
     /** 响应形态 = ① 的单行同构（同一份 {@code positionView}，前端同一个类型渲染）。 */
     private final ProductionRoutingReadService productionRoutingReadService;
+    /** 工序库存在性判据（issue #9845：补行前必须确认这道工序在库里）。 */
+    private final ProductionOperationQueryService productionOperationQueryService;
     // ⛔ issue #4937 / O1：原来的 `ProductionOperationQueryService` 依赖（#4798 的
     // 「结果态 applicable=true 必须解析得到变体工序」护栏）已**随 `applicable` 字段主体一并退休**
     // —— 判据的输入不复存在。「能解析出变体」这件事现由实例化侧的 `missing_operations` 兜底
     // （`ProcessingOrderService.buildRoute` fail-closed 并指名报缺）。
+
+    /** 补价目行 body 的**可写键**（issue #9845）：`logical_name`（必填）+ `unit_price`（可选，null=未定价）。 */
+    static final Set<String> CREATE_KEYS = new LinkedHashSet<>(List.of("logical_name", "unit_price"));
+
+    /**
+     * 给「工序库里在、没有任何价目行」的工序**补一行**（issue #9845；纯追加、不破坏原工序）。
+     *
+     * <p>写一行 {@code position='通用'}（V102 塌缩终态）+ {@code unit_price}（缺省 / null = 未定价，≠ 0 元）。
+     * 护栏（全部 422 + details，写库前拦截）：
+     * ① 同一 (租户, 逻辑名) 已有未删价目行 ⇒ 拒绝（不静默造第二行，那会让「一道工序一个价」变两行）；
+     * ② 工序库里没有这道逻辑工序 ⇒ 拒绝；
+     * ③ body 出现词表外的键（含已退场的 {@code applicable}）⇒ 拒绝，不静默忽略。</p>
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> create(Map<String, Object> body, Long tenantId) {
+        List<ApiResponse.ErrorDetail> details = new ArrayList<>();
+        String logicalName = "";
+        BigDecimal unitPrice = null;
+        if (body != null) {
+            for (String key : body.keySet()) {
+                if (CREATE_KEYS.contains(key)) {
+                    continue;
+                }
+                if (RETIRED_KEYS.contains(key)) {
+                    details.add(BusinessException.detail(key,
+                            "部位适用性已退场，不再受理该字段 —— 补价目行只传 logical_name（+ 可选 unit_price）"));
+                } else {
+                    details.add(BusinessException.detail(key,
+                            "不是补价目行的可写键（未知/不可写键会被静默忽略；合法键：" + CREATE_KEYS + "）"));
+                }
+            }
+            Object rawName = body.get("logical_name");
+            logicalName = rawName == null ? "" : String.valueOf(rawName).trim();
+            if (body.containsKey("unit_price")) {
+                unitPrice = price(body.get("unit_price"), details);
+            }
+        }
+        if (logicalName.isEmpty()) {
+            details.add(BusinessException.detail("logical_name", "必须给工序的逻辑名（如「配料」）"));
+        }
+        if (!details.isEmpty()) {
+            throw BusinessException.validationError(
+                    "补价目行未通过校验（" + details.size() + " 条问题）", details,
+                    "body 只含 logical_name（必填）+ unit_price（可选，null = 未定价）；未知键一律拒绝");
+        }
+        if (!productionOperationQueryService.hasLogicalOperation(tenantId, logicalName)) {
+            details.add(BusinessException.detail("logical_name",
+                    "工序库里没有「" + logicalName + "」这道工序 —— 先新建工序（新建时会自带价目行）"));
+            throw BusinessException.validationError("补价目行未通过校验（1 条问题）", details,
+                    "只能给工序库里已存在的工序补价目行");
+        }
+        Long existing = productionOperationPositionMapper.selectCount(
+                new LambdaQueryWrapper<ProductionOperationPosition>()
+                        .eq(ProductionOperationPosition::getTenantId, tenantId)
+                        .eq(ProductionOperationPosition::getLogicalName, logicalName)
+                        .eq(ProductionOperationPosition::getDeleted, 0));
+        if (existing != null && existing > 0) {
+            details.add(BusinessException.detail("logical_name",
+                    "「" + logicalName + "」已有价目行 —— 请直接改价（不要重复补一行）"));
+            throw BusinessException.validationError("补价目行未通过校验（1 条问题）", details,
+                    "同一 (租户, 逻辑名) 只允许一条未删价目行");
+        }
+        OffsetDateTime now = OffsetDateTime.now();
+        ProductionOperationPosition row = ProductionOperationPosition.builder()
+                .tenantId(tenantId)
+                .logicalName(logicalName)
+                .position(ProductionOperationQueryService.COLLAPSE_NEUTRAL_POSITION)
+                .unitPrice(unitPrice)
+                .applicable(true)
+                .status(ProductionOperationPosition.STATUS_ACTIVE)
+                .createdAt(now)
+                .updatedAt(now)
+                .deleted(0)
+                .build();
+        try {
+            productionOperationPositionMapper.insert(row);
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            // 并发窗口：两个请求同时通过上面的存在性检查 ⇒ 后到者撞唯一索引。
+            // 冲突映射（不是 500）：与上面的重复护栏同一条 422 + 可行动文案（unique_write_ledger 已登记）。
+            details.add(BusinessException.detail("logical_name",
+                    "「" + logicalName + "」已有价目行 —— 请直接改价（不要重复补一行）"));
+            throw BusinessException.validationError("补价目行未通过校验（1 条问题）", details,
+                    "同一 (租户, 逻辑名) 只允许一条未删价目行");
+        }
+        log.info("补价目行: tenantId={}, rowId={}, logicalName={}, position={}, unitPrice={}",
+                tenantId, row.getId(), logicalName, row.getPosition(), unitPrice);
+        return productionRoutingReadService.positionRowView(tenantId, row);
+    }
 
     /**
      * 矩阵格就地改价（**部分更新**：只写 body 里出现的键）。
@@ -190,7 +282,12 @@ public class ProductionOperationPositionCommandService {
      * **不按 status 过滤** ⇒ 已停用的工序同样解析得到）。解析得到 ⇒ 这道工序**还在**
      * （哪怕已停用）⇒ <b>422 拒绝</b>，绝不许把活配置当残留行删掉；解析不到 ⇒ 才是孤儿。</p>
      *
-     * @return {@code {id, deleted:true}}；行不存在 / 跨租户 / 已软删 ⇒ 404
+     * <p>🔴 同一逻辑工序在库里可能有多条物理价目行（V70/V102 存量：通用 / 布帘 / 纱帘 / 帘头…），
+     * 而读面 {@code collapseToLogical} 只展示其中一条代表行。只软删这一条会让刷新后的下一条
+     * **顶上来继续显示** ⇒ 商家看到「删不干净」（issue #10160）。⇒ 本方法把**同一
+     * {@code logical_name} 的全部残留行**一起软删；仍能解析到工序的 sibling 行一律跳过（不删活配置）。</p>
+     *
+     * @return {@code {id, deleted:true, deleted_rows}}；行不存在 / 跨租户 / 已软删 ⇒ 404
      */
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> deleteOrphan(String id, Long tenantId) {
@@ -210,13 +307,44 @@ public class ProductionOperationPositionCommandService {
                     "只有「工序已从工序库删除、只剩这张单价行」的行才允许从这里清理；"
                             + "仍在库里的工序请用工序上的停用 / 删除（删除会一并清掉它的单价行）");
         }
-        int rows = productionOperationPositionMapper.softDelete(id, tenantId, OffsetDateTime.now());
-        if (rows == 0) {
-            throw BusinessException.notFound("工序单价行");
+        // 同逻辑工序的 physical 行（读面只收敛出代表行；其余行必须一起清，否则刷新后「换一条」继续显示）
+        List<ProductionOperationPosition> sameLogical = productionOperationPositionMapper.selectList(
+                new LambdaQueryWrapper<ProductionOperationPosition>()
+                        .eq(ProductionOperationPosition::getTenantId, tenantId)
+                        .eq(ProductionOperationPosition::getLogicalName, row.getLogicalName())
+                        .eq(ProductionOperationPosition::getDeleted, 0)
+                        .eq(ProductionOperationPosition::getStatus, "active"));
+        Map<String, ProductionOperationPosition> candidates = new LinkedHashMap<>();
+        candidates.put(row.getId(), row);
+        if (sameLogical != null) {
+            for (ProductionOperationPosition sibling : sameLogical) {
+                if (sibling != null && sibling.getId() != null) {
+                    candidates.putIfAbsent(sibling.getId(), sibling);
+                }
+            }
         }
-        log.info("清理残留价目行: tenantId={}, rowId={}, logicalName={}, position={}",
-                tenantId, id, row.getLogicalName(), row.getPosition());
-        return Map.of("id", id, "deleted", true);
+        OffsetDateTime now = OffsetDateTime.now();
+        int rows = 0;
+        for (ProductionOperationPosition candidate : candidates.values()) {
+            // 与读面同一把尺：仍能解析到工序（含已停用）的 sibling 不是残留行，不动它
+            Map<String, Object> candidateView = candidate.getId().equals(id)
+                    ? view : productionRoutingReadService.positionRowView(tenantId, candidate);
+            if (candidateView.get("variant_operation_id") != null) {
+                continue;
+            }
+            int deleted = productionOperationPositionMapper.softDelete(candidate.getId(), tenantId, now);
+            if (candidate.getId().equals(id) && deleted == 0) {
+                throw BusinessException.notFound("工序单价行");
+            }
+            rows += deleted;
+        }
+        log.info("清理残留价目行: tenantId={}, rowId={}, logicalName={}, position={}, deletedRows={}",
+                tenantId, id, row.getLogicalName(), row.getPosition(), rows);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("id", id);
+        result.put("deleted", true);
+        result.put("deleted_rows", rows);
+        return result;
     }
 
     /**

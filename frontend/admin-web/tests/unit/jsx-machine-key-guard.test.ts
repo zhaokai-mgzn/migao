@@ -247,7 +247,7 @@ const MATERIAL_KEY_FILES = [
  */
 const HISTORICAL_FORMS: Array<{ where: string; line: string; expr: string }> = [
   {
-    where: 'issue #6523（智能派单料组标题，修复前形态）',
+    where: 'issue #6523（批量派单料组标题，修复前形态）',
     line: '<span className="font-medium text-neutral-800">{group.materialKey}</span>',
     expr: 'group.materialKey',
   },

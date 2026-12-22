@@ -62,7 +62,7 @@ import static org.mockito.Mockito.when;
  *   <li>建号 ⇒ 能用该工号 + PIN 走既有 {@code WorkerSessionService.login} 登录成功，且归属当前租户；</li>
  *   <li>重复工号 ⇒ **明确拒绝**（409 + 文案含工号），不是 500、更不是静默建第二个；</li>
  *   <li>工人档案**零商家权限**：{@code role=worker} / 无 permissions / 无 username / 结构上无法写 user_roles；</li>
- *   <li>PIN 形态 fail-closed：工人端 PIN 输入框是数字键盘（`frontend/worker-h5/src/render.mjs`），
+ *   <li>PIN 形态 fail-closed：工人端 PIN 输入框是数字键盘（`frontend/bmini-app/report-h5/src/render.mjs`），
  *       非数字 PIN 建出来的账号**根本登不进** ⇒ 必须在建号时就拒。</li>
  * </ol>
  *
@@ -699,24 +699,13 @@ class WorkerAdminServiceTest {
     }
 
     @Test
-    @DisplayName("⑦ 超过首屏上限（4 项）⇒ 422 **具名**（最多 3 项 / 你填了 4 项）且零写入（判据 ④ 外侧）")
-    void moreThanThePageCapIsRejectedByName() {
-        assertThatThrownBy(() -> service.createWorker(WORKER_NO, NAME, PIN,
-                List.of("inbound", "reprint", "stock", "report")))
-                .isInstanceOf(BusinessException.class)
-                .hasFieldOrPropertyWithValue("code", "VALIDATION_ERROR")
-                .hasMessageContaining("不合法")
-                .satisfies(e -> assertThat(((BusinessException) e).getDetails())
-                        .extracting("message")
-                        .anySatisfy(text -> assertThat(String.valueOf(text))
-                                .contains("最多 3 项")
-                                .contains("你填了 4 项")));
-        verify(userMapper, never()).insert(any(User.class));
-
-        // 边界内侧：正好 3 项 ⇒ 建号成功（两侧都钉）
+    @DisplayName("⑦ 超过旧上限（4 项）照常建号成功并原样落库（2026-12-15 去掉 3 项上限）")
+    void moreThanThreePagesAreAccepted() {
         User created = service.createWorker(WORKER_NO, NAME, PIN,
-                List.of("inbound", "reprint", "stock"));
-        assertThat(created.getWorkerPages()).isEqualTo("[\"inbound\",\"reprint\",\"stock\"]");
+                List.of("inbound", "reprint", "stock", "report"));
+        assertThat(created.getWorkerPages())
+                .isEqualTo("[\"inbound\",\"reprint\",\"stock\",\"report\"]");
+        verify(userMapper).insert(any(User.class));
     }
 
     @Test
@@ -736,6 +725,52 @@ class WorkerAdminServiceTest {
         assertThat(wrapper.getSqlSet().split(",")).hasSize(2);
         // 授权面一格未动
         assertThat(workersTable.get().getPermissions()).isNull();
+    }
+
+    @Test
+    @DisplayName("⑧ 改名 ⇒ **只** SET nickname 一列（工号 / 岗位 / 菜单 / 权限一格不动）；回读新名")
+    void updateWorkerNameOnlyTouchesTheNickname() {
+        service.createWorker(WORKER_NO, NAME, PIN, null, null, "仓管");
+        stubWorkerRowById();
+
+        User updated = service.updateWorkerName("worker-1", "  张三（已改）  ");
+
+        assertThat(updated.getNickname()).isEqualTo("张三（已改）");
+        assertThat(updated.getWorkerNo()).isEqualTo(WORKER_NO);
+        LambdaUpdateWrapper<User> wrapper = capturedPagesWrapper();
+        assertThat(wrapper.getSqlSet().split(",")).hasSize(1);
+        assertThat(storedColumnOf(wrapper, "nickname")).isEqualTo("张三（已改）");
+        assertThat(workersTable.get().getPermissions()).isNull();
+        assertThat(workersTable.get().getStatus()).isEqualTo("active");
+    }
+
+    @Test
+    @DisplayName("⑧ 空名 / 纯空白 / 超长 ⇒ 422 且零写入")
+    void updateWorkerNameRejectsBlankAndTooLongNames() {
+        service.createWorker(WORKER_NO, NAME, PIN);
+        stubWorkerRowById();
+
+        assertThatThrownBy(() -> service.updateWorkerName("worker-1", "   "))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("code", "VALIDATION_ERROR")
+                .hasMessageContaining("工人姓名不能为空");
+        assertThatThrownBy(() -> service.updateWorkerName("worker-1", "张".repeat(65)))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("code", "VALIDATION_ERROR")
+                .hasMessageContaining("不能超过");
+        verify(userMapper, never()).update(isNull(), any());
+    }
+
+    @Test
+    @DisplayName("⑧ 改名是幂等的：值已相同 ⇒ 不写库")
+    void updateWorkerNameIsIdempotentWhenUnchanged() {
+        service.createWorker(WORKER_NO, NAME, PIN);
+        stubWorkerRowById();
+
+        User same = service.updateWorkerName("worker-1", NAME);
+
+        assertThat(same.getNickname()).isEqualTo(NAME);
+        verify(userMapper, never()).update(isNull(), any());
     }
 
     @Test
@@ -768,23 +803,18 @@ class WorkerAdminServiceTest {
     }
 
     @Test
-    @DisplayName("⑦ 岗位默认之上仍可逐人微调（显式菜单优先），但微调超过 3 项 ⇒ 422 + 零写入")
-    void perWorkerOverrideStillWinsButIsCapped() {
+    @DisplayName("⑦ 岗位默认之上仍可逐人微调（显式菜单优先），超过 3 项也不再被拒（2026-12-15 去掉上限）")
+    void perWorkerOverrideStillWinsAndIsNotCapped() {
         service.createWorker(WORKER_NO, NAME, PIN, null, null, "仓管");
         stubWorkerRowById();
 
         User overridden = service.updateWorkerPages("worker-1", List.of("report"));
         assertThat(overridden.getWorkerPages()).isEqualTo("[\"report\"]");
 
-        assertThatThrownBy(() -> service.updateWorkerPages("worker-1",
-                List.of("report", "piecework", "inbound", "reprint")))
-                .isInstanceOf(BusinessException.class)
-                .hasFieldOrPropertyWithValue("code", "VALIDATION_ERROR")
-                .satisfies(e -> assertThat(((BusinessException) e).getDetails())
-                        .extracting("message")
-                        .anySatisfy(text -> assertThat(String.valueOf(text))
-                                .contains("最多 3 项")
-                                .contains("你填了 4 项")));
+        User wide = service.updateWorkerPages("worker-1",
+                List.of("report", "piecework", "inbound", "reprint"));
+        assertThat(wide.getWorkerPages())
+                .isEqualTo("[\"report\",\"piecework\",\"inbound\",\"reprint\"]");
     }
 
     // ============ ⑥ 绑定逻辑工序（issue #9822；单值口径 #7749 的扩展）============

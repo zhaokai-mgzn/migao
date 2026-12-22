@@ -159,7 +159,7 @@ cases:
       - "**判据 4**：生效码必须在权限目录（`RegistrationService` 种子）里 —— 拼错 ⇒ 该端点对所有角色恒 403 ⇒ 红"
       - "**判据 5（对照读数只许缩短）**：`/api/admin/**` 上「无任何生效码」的端点总数 ≤ 10（修前实测 13，本单 -3）；增长 ⇒ 红，缩短后须调低台账读数（台账读数与现取不一致亦红）"
       - "**判据 6（判别力自证）**：五种坏形态（新增无注解读端点 / 摘掉注解 / 幽灵台账条目 / 码拼错 / 重新标 exempt）在**内存构造的源码**上各自判红；只改注释 ⇒ **不红**（对照读数）"
-      - "**跨码面（真值在同 PR 的判据 2）**：`/roles/all` 与黄金策 `role_manage` 工具跨码（页面守卫 `employee:list` vs 工具 `system:view`）⇒ 具名登记在 `CODE_DIVERGENCE_EXCEPTIONS['role_manage']`，未登记/陈旧 ⇒ 判据 2 红"
+      - "**跨码面（真值在同 PR 的判据 2）**：`/roles/all` 与生意管家 `role_manage` 工具跨码（页面守卫 `employee:list` vs 工具 `system:view`）⇒ 具名登记在 `CODE_DIVERGENCE_EXCEPTIONS['role_manage']`，未登记/陈旧 ⇒ 判据 2 红"
       - "**判据 4b（类级尺度，2026-10-22 加）**：**全注解面**（剥注释后扫全部 controller，类级/方法级一视同仁）的码都必须在权限目录里 —— 现场 = `PricingController` 类级 `order:view`（目录不存在 ⇒ 报价与价格本对所有人恒 403，而旧判据只裁 AdminRoleController ⇒ 无东西会红）；红证 = 把该类级码改成 `order:view` ⇒ 具名报红；对照 = 只在注释里写幽灵码 ⇒ **不红**"
       - "**覆盖面照实登记**：判据 1~3 只裁 `AdminRoleController` 这一个 controller（其余 `/api/admin/**` 无码端点归既有 `UNANNOTATED_ENDPOINTS` 台账）；**判据 4b 覆盖全部 controller 的注解面**；判「注解面」不判运行时授权（运行时身份级读数在 SecurityConfigTest）"
     skip_reason: "[backend-contract] 注解面 / 台账的离线判据（零 LLM、秒级；只读源码文本，不连库/不跑 LLM）由 tests/unit_ci_workflows/test_admin_role_read_surface_guard.py 验证，非 LLM 行为，不进入 agent-eval 冒烟"
@@ -488,7 +488,7 @@ cases:
 
   - id: MC-016
     legacy_id: ""
-    title: "工人端 H5 静态落位 app.migaozn.com/w/（CI 自动发布 + 页面身份断言 + 静态根禁删）"
+    title: "工人端静态多页随 bmini 发布腿落位 `/b/report/`（copy 步 + 线上身份 + module 闭包）"
     domains:
       - misc
       - ci
@@ -496,30 +496,26 @@ cases:
     tags:
       - ci
       - deploy
-      - worker-h5
+      - worker
       - hosting
     truths_ref: []
-    # ⚠️ 真值暂缺：部署接线（非 LLM/业务真值），由 tests/unit_ci_workflows/test_worker_h5_hosting.py 验证。
     user_inputs:
-      - "frontend/worker-h5/ 变更合并到 main 后，CI 把 index.html + src/** 逐字发布到 app.migaozn.com 静态根下的 w/，并在发布后断言线上返回的是工人端 H5"
+      - "frontend/bmini-app/report-h5/ 变更合并到 main 后，bmini 的 h5 发布腿把 dist/report/（五个页面 + src/**）逐字发布到 app.migaozn.com 静态根下的 b/ 子树，并在发布后断言线上返回的是本仓库的页面"
     expectations:
       - tool: direct_reply
     data_checks:
-      - "发布目标限定在 <静态根>/w 子树；静态根（同时承载线上 C 端 H5）不得被任何 --delete/清空/rm -rf 触碰：远端输出自证 PARENT_INDEX_BEFORE_SHA256 == PARENT_INDEX_AFTER_SHA256，且沙箱行为测试断言父目录 index.html 逐字节不变"
-      - "发布后 GET https://app.migaozn.com/w/ 的 body 哈希 == 仓库 frontend/worker-h5/index.html（同样断言 /w/index.html 与 /w/src/app.mjs），body 含 src/app.mjs 且不含 TARO_ / 米宝智能助手 —— 修复前 /w/ 已是 200 的 C 端页面，故 200 本身不是判据"
-      - "越界子目录（.. / . / 空 / /etc / a/b）必须拒绝且静态根零改动；连跑两次结果一致（幂等），w/ 子树内的陈旧文件被收敛"
-      - "🔴 module **闭包加载**判据（issue #6306）：起点 = **发布集内每个 `*.html` 入口**（worker 有两个：`index.html → src/app.mjs`；`machine.html → src/machine-app.mjs`，只从 index 出发会漏掉 `machine.mjs` 那条链），沿**静态 `import … from` + 动态 `import('…')` 字面量**递归取每个依赖，逐个断 `200`；闭包**空集判红**；另断入口引用的 `<link rel=\"stylesheet\" href>` = 200 —— 病根是共享模块曾住仓根 `frontend/shared/`（发布集外）⇒ 线上被 nginx SPA 兜底接成 `200 text/html` ⇒ 浏览器拒绝执行 module script ⇒ 整页白屏，而身份 / 字节哈希 / MIME 三面**条条全绿**。判据 = `tests/unit_ci_workflows/test_worker_h5_module_closure_guard.py`（结构元守卫：按现取腿集合判 + 豁免台账只许缩短 + 四组锚的注入式红证 + 本地静态服务上真跑绿/红两面）"
-    skip_reason: "[backend-contract] 部署 workflow / 发布脚本由 pytest 单测 + 沙箱行为测试验证（tests/unit_ci_workflows/test_worker_h5_hosting.py），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-09-20 新增（issue #4837）：worker-h5 落位 app.migaozn.com/w/ —— CI 发布 + 身份断言 + 静态根禁删守卫（含注入式红证）；2026-10-04 追加（issue #6306）：加 module **闭包加载**判据（病 = 共享模块住发布集之外 ⇒ 线上 `200 text/html` ⇒ 整页白屏，而身份 / 字节 / MIME 三面全绿）+ 类级元守卫（按现取腿集合判、豁免台账只许缩短、四组锚的注入式红证、本地静态服务上真跑绿/红两面）"
+      - "发布目标限定在 <静态根>/b 子树；静态根不得被任何 --delete/清空/rm -rf 触碰：远端输出自证 PARENT_INDEX_BEFORE_SHA256 == PARENT_INDEX_AFTER_SHA256"
+      - "`postbuild:h5` 必跑 `scripts/copy-report-h5.mjs`：把 report-h5/{五个页面,src/**} 拷进 dist/report/，且**排除 tests/ 与 README.md**（测试夹具不进静态面）"
+      - "发布后 GET https://app.migaozn.com/b/report/<页> 的 body 哈希 == 仓库 frontend/bmini-app/report-h5/<页>（五页逐页，不只首页）；`/b/report/src/app.mjs` MIME ∈ JS 白名单"
+      - "🔴 module **闭包加载**判据（issue #6306）：起点 = report-h5 的每个 `*.html` 入口（index.html → src/app.mjs；machine.html → src/machine-app.mjs），沿静态/动态 import 递归，逐个断文件都在本目录内；闭包空集判红 —— 共享模块曾住仓根 frontend/shared/（发布集外）⇒ 线上 200 text/html ⇒ 整页白屏。判据 = tests/unit_ci_workflows/test_w_retired.py::test_report_h5_module_closure_is_complete"
+    skip_reason: "[backend-contract] 部署 workflow / 发布脚本由 pytest 单测与沙箱行为测试验证（tests/unit_ci_workflows/test_w_retired.py 与 test_bmini_h5_hosting.py），非 LLM 行为，不进入 agent-eval 冒烟"
+    merge_log: "2026-09-20 新增（issue #4837）；2026-10-04 追加 module 闭包（issue #6306）；2026-12-17 改判（issue #10043）：/w/ 发布腿退役，页面随 bmini 的 postbuild:h5 拷进 dist/report/，判据收敛到 test_w_retired.py"
     traces:
       tests:
-        - "tests/unit_ci_workflows/test_worker_h5_hosting.py"
-        - "tests/unit_ci_workflows/test_worker_h5_module_closure_guard.py"
+        - "tests/unit_ci_workflows/test_w_retired.py"
       ci:
-        - worker-h5-publish.yml
+        - bmini-h5-publish.yml
         - worker-h5-tests.yml
-      verifies: []
-
   - id: MC-017
     legacy_id: ""
     title: "六个红证机具必须真的有人调用（门禁面 = 前提自检 + 登记表只许增）"
@@ -662,14 +658,14 @@ cases:
       verifies: []
 
   # ==========================================================================
-  # MC-021（issue #5247，P4）：B 端黄金策**只读化**。用户裁定 2026-09-23：
+  # MC-021（issue #5247，P4）：B 端生意管家**只读化**。用户裁定 2026-09-23：
   # 「B 端 agent 定位要求侧重数据查询和分析；创建和更新能力以及 tools 都从 B 端移除」。
   # 病：只读化是**跨三个文件族的联合事实**（工具声明 `read_only`/`VALID_ACTIONS`、
   # skill 绑定 `*_TOOLS`、能力文案）——任何一处改回去都不会有东西变红。
   # ==========================================================================
   - id: MC-021
     legacy_id: ""
-    title: "B 端黄金策只读化：工具并集零写工具 + action 集 ⊆ 只读集 + 能力文案不谎报 + 共享工具与 C 端零改动"
+    title: "B 端生意管家只读化：工具并集零写工具 + action 集 ⊆ 只读集 + 能力文案不谎报 + 共享工具与 C 端零改动"
     domains:
       - misc
       - ci
@@ -691,7 +687,7 @@ cases:
       - "判据 1（L0）：mibao 的 skill 并集（`skill_names` + `fallback_skill`）里**每个**工具都必须 `read_only = True`，且不得有悬空绑定（绑了不存在的工具名 ⇒ 红）"
       - "判据 2（L0）：写能力工具**一个都不得绑在 B 端**——具名清单 11 个（order_create / order_manage / product_manage / product_update / sku_update / processing_item_manage / processing_order_generate / processing_order_update / settings_manage / notification_manage / validate_input）"
       - "判据 3（L0）：B 端可达工具的 `VALID_ACTIONS` ⊆ 其 `read_only_actions`；另有**写 action 闭词表**兜底（把写 action 挪进 read_only_actions 洗白也红）"
-      - "判据 4（L1 能力谎报）：`mibao.py` 的 `greeting` / `direct_replies.*` 在**非否定句**里不得出现写能力承诺词（闭词表；否定句豁免 —— 如实告知「黄金策不做这类操作」不算谎报）"
+      - "判据 4（L1 能力谎报）：`mibao.py` 的 `greeting` / `direct_replies.*` 在**非否定句**里不得出现写能力承诺词（闭词表；否定句豁免 —— 如实告知「生意管家不做这类操作」不算谎报）"
       - "判据 5（边界）：与 C 端共享的 8 个工具（order_create / validate_input / interact / knowledge_search / processing_item_query / product_search / product_detail / production_progress_query）必须**仍然存在**且**仍被 C 端 skill 绑定** —— 「只解绑 B 端、绝不删除、C 端零改动」是用户裁定的硬边界"
       - "红证（九条注入**各能单独变红**）：① order_create 绑回 order skill ①b settings_manage 绑回 product skill ② 工具 read_only 改回 False ②b 悬空绑定 ③ 塞回写 action ③b 把写 action 挪进 read_only_actions 洗白 ④ capabilities 注入「我可以帮您创建商品」④b greeting 注入写能力承诺 ⑤ 摘掉共享工具的 C 端绑定 ⇒ 对应判据逐条变红"
     skip_reason: "[backend-contract] B 端只读化是源码静态事实（工具声明 / skill 绑定 / 能力文案），由零依赖 pytest 静态判据 + 九条注入式红证验证（tests/unit_ci_workflows/test_mibao_b_end_readonly.py），非 LLM 行为，不进入 agent-eval 冒烟"
@@ -909,7 +905,7 @@ cases:
       - "M1 的射程元判据：结构化声明 COPY_FACE_SCOPE == 判据实际枚举的语料集（收窄声明 ⇒ 必红）；**对照读数**：只写在注释里的同形文本**不**算副本（形态面在剥注释后的代码上匹配，不吃自己的说明文字）"
       - "M3 生成物新鲜度：手改 rbac/readings.json 一个字 ⇒ 必红并报出首个差异行；原样 ⇒ 不红（对照）"
       - "M2 台账只许缩短：既有七张台账（MENU_READ_PARITY_RESIDUALS 6 / MULTI_READ_ENDPOINT_PAGES 3 / READ_WRITE_EXCEPTIONS 0 / ROLE_FALLBACK_DIVERGENCES 0 / AUTHORIZATION_CENSUS 15 / UNANNOTATED_ENDPOINTS 21 / REGISTERED_RESIDUALS 9）现取条数 ≤ 上限，且清单里的条数 == 现取；**本阶段不改这些表本体、不动任何既有判据**"
-      - "覆盖面显式登记（设计 §5.3）：M1 覆盖不到的三类形态（Map.of/YAML/@ConfigurationProperties 的非约定形态 · 副本注释里的散文 · frontend/worker-h5）逐条写在判据的 UNCOVERED_FACES（含 reason/owner/issue，只许缩短）"
+      - "覆盖面显式登记（设计 §5.3）：M1 覆盖不到的三类形态（Map.of/YAML/@ConfigurationProperties 的非约定形态 · 副本注释里的散文 · frontend/bmini-app/report-h5）逐条写在判据的 UNCOVERED_FACES（含 reason/owner/issue，只许缩短）"
       - "🔴 不新增并行真值：清单里出现任何**未被对账覆盖**的段 ⇒ 必红（新增段必须先让生成器也产出它，diff 里看得见）"
     skip_reason: "[backend-contract] RBAC 声明清单与既有解析器读数的逐值对账 + 副本登记表 + 生成物新鲜度，全部由 tests/unit_ci_workflows/test_rbac_single_source_manifest.py 的离线判据验证（零 LLM、秒级），非 LLM 行为，不进入 agent-eval 冒烟"
     merge_log: "2026-09-27 新增（跟踪单 #5699 的 P1 阶段；设计真值源 = docs/design/rbac-single-source.md 的 §4 与 §5.2）：P1 的定义是「清单落地 + 只读对账」，P1/P2/P3 三者零 delta、P4 才是第一次改行为。落码 = rbac/manifest.json（声明）+ rbac/readings.json（M3 生成物）+ rbac/generate_readings.py（单一生成器，解析器沿用 tests/unit_ci_workflows/test_agent_permission_parity.py 的既有一套）+ rbac/sources.json（M1 登记表，现取 29 处命中、1 处 UNRESOLVED）+ 注入式红证（含「只改注释 ⇒ 不红」对照）。取号 MC-026：main 上 MC-001~MC-025 已占用，本号在 main 与全部在飞分支均未占用。"
@@ -1644,7 +1640,7 @@ cases:
       - "**台账销账**：`LEGACY_ROLES_IN_FALLBACK` 必须为空（两个角色已进种子 ⇒ 留着一条不空的登记 = 两套真相）；销账后语义更严（任何种子外的回退角色都判红）"
       - "**红证**：从种子里删掉一个角色 ⇒ 红；让 V137 多授一个码 ⇒ 红（逐值比较分支）；把登记表塞回一条 ⇒ 红；只改散文 ⇒ 不红"
     skip_reason: "[backend-contract] P6 历史岗位码正式定义的离线判据（零 LLM、秒级）由 tests/unit_ci_workflows/test_rbac_migration_convergence.py 验证，非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-09-27 新增（跟踪单 #5699 的 P6 阶段；人类 2026-09-27 裁定出口 (i)「正式定义」）。落码 = `RegistrationService.initializeDefaultRolesAndPermissions` 建两个 roles 行 + 授默认码（码集逐字取自回退 switch）+ 清单 `roles.seed` 补两角色 + 生成器渲染的 `V137__formalize_legacy_roles.sql` + `LEGACY_ROLES_IN_FALLBACK` 整表销账 + 镜像（ai-agent `ROLE_PERMISSIONS` 的两条口径注记改准）。⚠️ 转述更正：派单里「幽灵角色码**数据库里存在**」是错的载体 —— 它们**不在库里**（无 roles 行、无 role_permissions），只在回退 switch / 黄金策 allowed_roles / bmini 角色名映射里。取号 MC-044：与 MC-039 同 PR 顺延。（**rebase 让号，记实**：同步 main 后 main 已并入 `MC-039`~`MC-041`、在飞 PR #5733 已占 `MC-042` ⇒ 本包顺延为 `MC-043`~`MC-045`（取号判据只看已合并状态，拦不住在飞撞号 —— 本仓第 N 次实证）。）"
+    merge_log: "2026-09-27 新增（跟踪单 #5699 的 P6 阶段；人类 2026-09-27 裁定出口 (i)「正式定义」）。落码 = `RegistrationService.initializeDefaultRolesAndPermissions` 建两个 roles 行 + 授默认码（码集逐字取自回退 switch）+ 清单 `roles.seed` 补两角色 + 生成器渲染的 `V137__formalize_legacy_roles.sql` + `LEGACY_ROLES_IN_FALLBACK` 整表销账 + 镜像（ai-agent `ROLE_PERMISSIONS` 的两条口径注记改准）。⚠️ 转述更正：派单里「幽灵角色码**数据库里存在**」是错的载体 —— 它们**不在库里**（无 roles 行、无 role_permissions），只在回退 switch / 生意管家 allowed_roles / bmini 角色名映射里。取号 MC-044：与 MC-039 同 PR 顺延。（**rebase 让号，记实**：同步 main 后 main 已并入 `MC-039`~`MC-041`、在飞 PR #5733 已占 `MC-042` ⇒ 本包顺延为 `MC-043`~`MC-045`（取号判据只看已合并状态，拦不住在飞撞号 —— 本仓第 N 次实证）。）"
     traces:
       tests:
         - "tests/unit_ci_workflows/test_rbac_migration_convergence.py"
@@ -1783,7 +1779,7 @@ cases:
     # 以及 `tmp_path` 沙箱里**真跑**远端执行体的读写结果），由
     # tests/unit_ci_workflows/test_c_end_h5_hosting.py 承担，非 LLM 行为。
     user_inputs:
-      - "合并建通路的那个 PR 不发布任何东西；首次发布由人手动触发；发布之后线上 / 是本仓库产物，而 /w/ 与 /b/ 一个字节都没变；把触发面放宽、把 if 闸摘掉、或让删除范围越过托管清单时，必须有东西变红"
+      - "合并建通路的那个 PR 不发布任何东西；首次发布由人手动触发；发布之后线上 / 是本仓库产物，而 /b/report/ 与 /b/ 一个字节都没变；把触发面放宽、把 if 闸摘掉、或让删除范围越过托管清单时，必须有东西变红"
     expectations:
       - tool: direct_reply
     data_checks:
@@ -1942,7 +1938,7 @@ cases:
       - "**判据 6（换了措辞的「旧落点」口径同样红）**：加载面出现「沿革 …（写进 / 迁至 / 移至 / 放进 / 放入 / 放在）… 正文」⇒ 红。红证**在真实文件上**：把 description 改回「已迁至正文「版本沿革」节」⇒ **具名判红**（旧落点口径：沿革已迁至正文），还原后 9 passed"
       - "**「加载面」定义的对照（防假红 + 防假绿）**：同样的文字放在 YAML 注释里 ⇒ **不红**（注释不进上下文，刻意留着「此前写…」的历史说明）；放进 description ⇒ **必须红**"
     skip_reason: "[backend-contract] 技能加载面的静态/结构判据（只读仓内两个文件，零网络、零时钟、不跑被引用的测试、不烧 token）由 tests/unit_ci_workflows/test_skill_load_surface.py 验证，非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-10-01 新增（issue #5853：用户就「优化 API 用量」三条通用建议（合并调用 / 精简 prompt / 按复杂度选模型）问「能否应用到观星台研发模式」，并选定**技能分层**）：研发模式的加载成本集中在 migao-dev-flow —— 加载它 = 把整份 SKILL.md 放进上下文，而正文 `## 版本沿革` 节 = 1122 条目行 / 96,269 字符，沿革是纯历史记录、执行流程时零需要。本次把 dev-flow 与 migao-acceptance 两个技能的沿革**逐字**外置到同目录 CHANGELOG.md（SKILL.md 只留指针），**加载面** 328,954 → 231,203 字符（**-29.7%**）、acceptance 26,306 → 21,065（-19.9%）；三处「沿革写进正文」的口径副本同批改；类级守卫 = tests/unit_ci_workflows/test_skill_load_surface.py（回流即红 / 外置≠删除 / 指针在位 / 旧落点口径 / 内存红证 + 加载面定义对照）。⚠️ 判据在真实语料上当场抓到 1 条存量散落沿革（v1.91.0 写在 §27 尾部），同批并入。⚠️ **独立验收 agent 又抓到第 4 处副本**（description 里「已迁至正文」——换了动词故漏网，且在加载面内）⇒ 同 PR 修复 + 判据升级为扫「真加载面」并新增判据 6。⚠️ 未实装：不设体积上限（设了会挡住正常的纪律新增）、正文里支撑纪律的实证叙述不动、判不了「沿革内容是否完整」、判据 6 仍是字面形态判据（不重叠措辞在射程外）。取号 MC-052（现取 main + 全部在飞分支的 `- id:` 差集：main 最大 = MC-051）。"
+    merge_log: "2026-10-01 新增（issue #5853：用户就「优化 API 用量」三条通用建议（合并调用 / 精简 prompt / 按复杂度选模型）问「能否应用到生意管家研发模式」，并选定**技能分层**）：研发模式的加载成本集中在 migao-dev-flow —— 加载它 = 把整份 SKILL.md 放进上下文，而正文 `## 版本沿革` 节 = 1122 条目行 / 96,269 字符，沿革是纯历史记录、执行流程时零需要。本次把 dev-flow 与 migao-acceptance 两个技能的沿革**逐字**外置到同目录 CHANGELOG.md（SKILL.md 只留指针），**加载面** 328,954 → 231,203 字符（**-29.7%**）、acceptance 26,306 → 21,065（-19.9%）；三处「沿革写进正文」的口径副本同批改；类级守卫 = tests/unit_ci_workflows/test_skill_load_surface.py（回流即红 / 外置≠删除 / 指针在位 / 旧落点口径 / 内存红证 + 加载面定义对照）。⚠️ 判据在真实语料上当场抓到 1 条存量散落沿革（v1.91.0 写在 §27 尾部），同批并入。⚠️ **独立验收 agent 又抓到第 4 处副本**（description 里「已迁至正文」——换了动词故漏网，且在加载面内）⇒ 同 PR 修复 + 判据升级为扫「真加载面」并新增判据 6。⚠️ 未实装：不设体积上限（设了会挡住正常的纪律新增）、正文里支撑纪律的实证叙述不动、判不了「沿革内容是否完整」、判据 6 仍是字面形态判据（不重叠措辞在射程外）。取号 MC-052（现取 main + 全部在飞分支的 `- id:` 差集：main 最大 = MC-051）。"
     traces:
       ci:
         - pr-check.yml
@@ -2338,7 +2334,7 @@ cases:
         - tests/unit_ci_workflows/test_rbac_derived_pages.py
       verifies: []
 
-  # MC-063（issue #5989，P1）：黄金策「**导航类**」指引真值源 ——
+  # MC-063（issue #5989，P1）：生意管家「**导航类**」指引真值源 ——
   # 「功能 ⇄ 页面 ⇄ 权限码 ⇄ 你这角色能不能看」的登记表 + 默认拒绝 + citation + 禁止编步骤。
   # 用户 2026-10-02 裁定：真值源 = **C 混合**（结构性事实走登记表、步骤/图文留给知识卡片），
   # **第一批只做「导航类」**（不写操作步骤）。病 = 此前**没有任何**「功能 ↔ 页面 ↔ 角色可见性」
@@ -2613,7 +2609,7 @@ cases:
       - "**判据 1（值域 ⊆ 白名单）**：`AgentBatchService` 的 `TYPE_*` 常量字面量 ⊆ `ck_agent_batch_type` 允许值；`TYPE_FIELD` 引用的 `FIELD_*` 常量字面量 ⊆ `ck_agent_batch_item_field` 允许值（**别名要解析**：`FIELD_*` 的定义体是 `AgentWriteValues.FIELD_*`）。执行点 = tests/unit_ci_workflows/test_agent_batch_type_domain.py 的 `test_code_batch_domains_are_allowed_by_the_db_constraints`。"
       - "**判据 2（两条终态一致）**：迁移链按版本号重放（DROP 置空 / ADD 重取 `CHECK (<列> IN …)`）得到的终态白名单 == `db/init/schema.sql`（基线）的终态；任一侧少一个值 ⇒ 红。执行点 = 同文件同判据函数（`migration_replay` ⇄ `schema_constraints` 的差集）。"
       - "**判据 3（fail-closed）**：两个来源解析为空 / 变量解析不出字面量 / 约束在两处都不存在 ⇒ 一律判红，不得读成「没问题」。执行点 = 同文件 `domain_problems` 的 fail-closed 分支 + 判别力自证的 ⑤⑥ 两条。"
-      - "**判据 4（缺陷 C：路由目的地恒在图上）**：`_get_intent_to_route(agent)` 的每个值、以及 `route_by_intent(state)` 在边界输入（未绑定的 `pending_interact_skill` / `action=handoff_offer` 在黄金策上 / notification 意图）下的返回值，必须 ∈ 该 agent 的 `skill_route_map` 的 key ∪ value；另有「`_route_map` 的 value 必须是真的图节点」这条自证坐标。执行点 = backend/ai-agent-service/tests/test_route_destination_binding.py 的 `test_every_mapped_destination_is_a_node` / `test_known_intents_land_on_a_node` / `test_any_pending_skill_lands_on_a_node` / `test_handoff_offer_only_where_the_node_exists` / `test_route_map_values_are_real_nodes`。"
+      - "**判据 4（缺陷 C：路由目的地恒在图上）**：`_get_intent_to_route(agent)` 的每个值、以及 `route_by_intent(state)` 在边界输入（未绑定的 `pending_interact_skill` / `action=handoff_offer` 在生意管家上 / notification 意图）下的返回值，必须 ∈ 该 agent 的 `skill_route_map` 的 key ∪ value；另有「`_route_map` 的 value 必须是真的图节点」这条自证坐标。执行点 = backend/ai-agent-service/tests/test_route_destination_binding.py 的 `test_every_mapped_destination_is_a_node` / `test_known_intents_land_on_a_node` / `test_any_pending_skill_lands_on_a_node` / `test_handoff_offer_only_where_the_node_exists` / `test_route_map_values_are_real_nodes`。"
       - "**判别力自证（注入式红证）**：① 约束里去掉 `inventory_stock` ⇒ `test_code_batch_domains_are_allowed_by_the_db_constraints` 红并具名「代码写入的取值 ['inventory_stock'] 不在 schema.sql 的 ck_agent_batch_type 的白名单里」（实测 1 failed / 2 passed）；② 摘掉 `pending_skill` 目的地闸 ⇒ `test_any_pending_skill_lands_on_a_node` 红并报出 `route_by_intent 返回 'settings'`（= 2026-10-02 实测崩溃形态，1 failed / 27 passed）；③ 摘掉 `handoff_offer` 目的地闸 ⇒ `test_handoff_offer_only_where_the_node_exists` 红（1 failed / 27 passed）；④ 对照：不注入 ⇒ 全绿、只改注释 ⇒ 不红。执行点 = 两文件各自的 `test_injected_bad_corpora_are_named` / 上列参数化用例。"
       - "🔴 **覆盖边界（显式登记）**：① 批次取值判据只认落码形态（`public static final String X = <字面量>;` 与 `Map.of(TYPE_a, FIELD_b, …)` 两种落码形态）；拼接 / 枚举 / 反射 / 配置文件派生的取值不在射程。② 只对账 `schema.sql`（基线）与**活**迁移链；归档链有意不看（V127 已冻结在指纹账本里，其值由 V146 显式重建）。③ 路由判据只覆盖已登记的 `mibao` / `xiaobu`；`pending_interact_skill` 里图上没有的名字只在**本轮**改判到 fallback，会话状态面的清零不属射程。④ 真库面（索引/事务/端点）由 `AgentBatchMigrationTest` / `AgentBatchServiceTest` 承担。⑤ 不查 GitHub / 不联网 / 不起真库 / 不烧 token。⑥ 本判据不改任何门禁的通过条件、不新增豁免。"
     skip_reason: "[backend-contract] 纯静态文本对账 + 纯内存图对象判定（零真库、零网络、不烧 token、不 import ai-agent 依赖）由 tests/unit_ci_workflows/test_agent_batch_type_domain.py 与 backend/ai-agent-service/tests/test_route_destination_binding.py 验证，非 LLM 行为，不进入 agent-eval 冒烟"
@@ -2623,12 +2619,12 @@ cases:
         - tests/unit_ci_workflows/test_agent_batch_type_domain.py
         - backend/ai-agent-service/tests/test_route_destination_binding.py
   # MC-067（issue #5989 下半场 / P2）：**主动新手引导**（用户 2026-10-02 裁定形态 A =
-  # 「首次进入某个已登记页面 ⇒ 黄金策在**对话区**主动发一条**导航提示**」）。
+  # 「首次进入某个已登记页面 ⇒ 生意管家在**对话区**主动发一条**导航提示**」）。
   # 服务端**只判定**（纯函数 + 会话级频率上限），前端只递交「进页」事件；
   # 不新建 SSE 主动推 / 定时 / 队列等推送基础设施。
   - id: MC-070
     legacy_id: ""
-    title: "黄金策**主动新手引导**（issue #5989 · P2）：首次进某个已登记页面 ⇒ 对话区主动发一条**导航提示**；**每页每会话最多 1 次**（服务端判，不靠前端自觉）· **只推该角色可见的**（只读服务端会话权限）· **未登记页面不推**（默认拒绝，静默）· **只给导航不给步骤**（结构 + 文案双层）· 拿不到「你在哪一页 / 入口怎么走」⇒ **不发**（可行动性）· 文案只写**商家话术**（内部标识 / 元指令不上屏）· **不落进会话历史**（存量行读侧消化，issue #7324）"
+    title: "生意管家**主动新手引导**（issue #5989 · P2）：首次进某个已登记页面 ⇒ 对话区主动发一条**导航提示**；**每页每会话最多 1 次**（服务端判，不靠前端自觉）· **只推该角色可见的**（只读服务端会话权限）· **未登记页面不推**（默认拒绝，静默）· **只给导航不给步骤**（结构 + 文案双层）· 拿不到「你在哪一页 / 入口怎么走」⇒ **不发**（可行动性）· 文案只写**商家话术**（内部标识 / 元指令不上屏）· **不落进会话历史**（存量行读侧消化，issue #7324）"
     domains:
       - misc
       - ai
@@ -2644,7 +2640,7 @@ cases:
       - red-proof
     truths_ref: []
     user_inputs:
-      - "用户**首次进入**某个已登记页面（如商品管理 /products）⇒ 黄金策在对话区主动发一条**商家话术**：「你在【商品管理】。入口在左侧菜单。想了解这一页怎么用，直接问我就行。」（组内页面则给完整入口，如「你在【销售订单】。入口在左侧菜单「交易管理」→「销售订单」。想了解这一页怎么用，直接问我就行。」）——**不出现** route（/products）/ 登记项 id（#products）/ 菜单组 key（trade-center）/ 「只给导航…」元指令；同一会话再进同一页 ⇒ 静默；**这条提示不进会话历史**（换端 / 重登后不会回放）。"
+      - "用户**首次进入**某个已登记页面（如商品管理 /products）⇒ 生意管家在对话区主动发一条**商家话术**：「你在【商品管理】。入口在左侧菜单。想了解这一页怎么用，直接问我就行。」（组内页面则给完整入口，如「你在【销售订单】。入口在左侧菜单「交易管理」→「销售订单」。想了解这一页怎么用，直接问我就行。」）——**不出现** route（/products）/ 登记项 id（#products）/ 菜单组 key（trade-center）/ 「只给导航…」元指令；同一会话再进同一页 ⇒ 静默；**这条提示不进会话历史**（换端 / 重登后不会回放）。"
     expectations:
       - tool: direct_reply
     data_checks:
@@ -2873,7 +2869,7 @@ cases:
 
   - id: MC-075
     legacy_id: ""
-    title: "B 端黄金策页面上下文（族 4）登记收敛元守卫（issue #6215）：`menu.ts` 的 route 集合 ⇄ `PAGE_REGISTRY ∪ 豁免台账` 双向相等 —— 漏登记 / 多登记（悬挂）/ 真值源不在册 / 真值源 path 不存在 / 权限码不存在 ⇒ 逐条具名判红；豁免台账只许缩短（纯静态判据）"
+    title: "B 端生意管家页面上下文（族 4）登记收敛元守卫（issue #6215）：`menu.ts` 的 route 集合 ⇄ `PAGE_REGISTRY ∪ 豁免台账` 双向相等 —— 漏登记 / 多登记（悬挂）/ 真值源不在册 / 真值源 path 不存在 / 权限码不存在 ⇒ 逐条具名判红；豁免台账只许缩短（纯静态判据）"
     domains:
       - misc
       - ai
@@ -2905,7 +2901,7 @@ cases:
       - "**纯静态自证**：本判据零 ai-agent 依赖（AST 取 import 名）+ 禁 pytest 的 skip / importorskip（针脚**拼出来** —— 判据自身出现这两个字面量会扫到自己 ⇒ 永远红）。执行点 = 同文件 `test_this_judgement_is_pure_static_and_never_skips`。"
       - "**判据 10（🔴 只扫**上屏字段**：已移除的页面名不得出现在 `label` / `citation` 里）**：issue #6842 · B3（跟踪 #6826）。**病**：`label` 逐字是「用户可见的中文来源名（**上屏用**）」、`citation` 是「回复里**必须写出**它」⇒ 两者都被逐字渲染给商家；而判据 1~9 只核 route / 真值源名 / `path` / 权限码，**一个字都不核上屏文本** ⇒ `craft-calc-glossary` 的 label 带着 issue #6580 已撤掉的坐标「工艺配置页」漂了几天，**没有任何东西会红**（登记齐全、判据全绿、话术却把商家指去不存在的页面）。**判据形态**（与 MC-075 家族同源，不另创一套）：**真值源现取 = `frontend/admin-web/src/config/menu.ts` 的菜单名 ∪ `frontend/admin-web/src/lib/config-center-domains.ts` 的域 label（与既有「三源同构」口径同源，**不硬编码成新清单**）；两个真值源各自走**规范 / 结构性读法**（`menu.ts` **复用** `test_agent_permission_parity.py::parse_menu_ts_nodes` —— 「不另起第二个 menu.ts 解析器」是该文件 docstring 的既有纪律；域目录收**两个**商家可见名数组 = `CONFIG_ZONES` 区名 ∪ `CONFIG_DOMAINS` 域名 —— **只收域名 = 真值源变窄 ⇒ 一条正确的引用（如「企业基础设置 → 生产执行」）会被假红**；两个数组都只取**真值数组里的对象**，pattern **逐字字面量 + 行首排除注释**）；`label` / `citation` 里**引用号**（`「…」`/`《…》`）内的逐段候选，以及**补充括号**（`（…）`/`(…)`）内**以「页 / 页面」收尾**的候选，必须 ∈ 现存名集合。**只扫字段字面量** —— 注释 / docstring / `path` 一律不进语料（§19.1：解释 #6580 撤项的注释可以逐字保留旧名）。**fail-closed**：上屏语料为空 / 现存名解析 < 3 个 ⇒ 红（「没东西可判」不是通过）。**判别力自证（注入式，全部内存构造、不动仓内文件）**：① 对真语料做 **AST 定位 + 文本替换**变异，把旧名塞回 `craft-calc-glossary` 的 `label`（括号补充形态「工艺配置页」/「参数总览页」、书名号形态、《「…」》引用号形态四种）⇒ **各自判红并具名**报出真值源 id；② **对照读数**：只往**注释 / docstring** 里塞同一批旧名 ⇒ **不红**（且断言注释竟未进上屏语料）；③ 台账撤掉 / 掏空 `revoked_names_scan`（扫描面登记）、`frozen_extensions` 写成非 0 ⇒ **各自判红**（收窄射程 = 偷绿）；④ 语料为空 / 现存名只剩 1 个 ⇒ 判红（fail-open ⇒ 恒绿）。执行点 = 同文件 `test_red_proof_revoked_page_name_in_label_goes_red` / `test_control_revoked_name_only_in_comment_or_docstring_is_green` / `test_red_proof_revoked_name_scan_face_unregistered_goes_red` / `test_red_proof_empty_on_screen_corpus_goes_red` / `test_on_screen_corpus_is_not_hardcoded`。"
       - "**判据 10 的真值源读法自证**（issue #6842 追加）：真值源**变宽 = 判据变松** ⇒ 「**注释掉的** `name:` / `label:` 不得进现存名集合」单列一条判据 —— `menu.ts` 走既有 `parse_menu_ts_nodes`（结构化切块、天然不吃注释，且「不另起第二个 menu.ts 解析器」是 `test_agent_permission_parity.py` docstring 的既有纪律 = issue #3570 的教训）；域目录收 **`CONFIG_ZONES` 区名 ∪ `CONFIG_DOMAINS` 域名**两个数组（`CONFIG_ZONES_EXPECTED` 是「不许被收窄」的下界自证）；两边各自做注释行注入对照（`// label: '…'` 读不进来）。执行点 = 同文件 `test_domain_labels_ignore_commented_out_entries`。"
-      - "🔴 **覆盖边界（显式登记）**：① 「这份文档真的是这一页的口径」是**判断**不是判据 —— 锚点逐条写在 PR body（`<仓库相对路径>::<符号>`），台账的 `reason`/`restart_condition` 是**自述**；② 判不了「黄金策真的按真值源解释了这一页」（行为面在 `backend/ai-agent-service/tests/test_page_context.py`，LLM 面按 issue #4262 本轮不跑评测）；③ `page_registry.py` 是 **AST 静态解析**，登记表被改写成非字面量形态 ⇒ fail-closed 判红；④ 本判据**不改**任何门禁的通过条件、不新增豁免。⑤ **判据 10 的边界（issue #6842 追加，照实登记）**：只认**显式引用形态**（引用号 / 以「页」收尾的补充括号）⇒ **裸写的旧页名判不了**（有意收窄：全文子串匹配会被「本店工序」这类**非页面名**喂红，且按 §19.1 缩不掉）；**判不了**「这句 label 是否有用 / 是否**假出口**」（指对了页面但**动作**错了，或指向一个**没有写面**的页面 —— 两者都属 `docs/design/user-facing-copy-standard.md` 的**评审**面）；**判不了**注释与 docstring 里的旧名（那正是它**有意排除**的面）。边界逐条登记在台账 `revoked_names_scan.candidate_face_boundary`（含复算命令）。"
+      - "🔴 **覆盖边界（显式登记）**：① 「这份文档真的是这一页的口径」是**判断**不是判据 —— 锚点逐条写在 PR body（`<仓库相对路径>::<符号>`），台账的 `reason`/`restart_condition` 是**自述**；② 判不了「生意管家真的按真值源解释了这一页」（行为面在 `backend/ai-agent-service/tests/test_page_context.py`，LLM 面按 issue #4262 本轮不跑评测）；③ `page_registry.py` 是 **AST 静态解析**，登记表被改写成非字面量形态 ⇒ fail-closed 判红；④ 本判据**不改**任何门禁的通过条件、不新增豁免。⑤ **判据 10 的边界（issue #6842 追加，照实登记）**：只认**显式引用形态**（引用号 / 以「页」收尾的补充括号）⇒ **裸写的旧页名判不了**（有意收窄：全文子串匹配会被「本店工序」这类**非页面名**喂红，且按 §19.1 缩不掉）；**判不了**「这句 label 是否有用 / 是否**假出口**」（指对了页面但**动作**错了，或指向一个**没有写面**的页面 —— 两者都属 `docs/design/user-facing-copy-standard.md` 的**评审**面）；**判不了**注释与 docstring 里的旧名（那正是它**有意排除**的面）。边界逐条登记在台账 `revoked_names_scan.candidate_face_boundary`（含复算命令）。"
     skip_reason: "[backend-contract] 纯静态仓内守卫（只读 menu.ts / page_registry.py / admin-api 权限目录 / 豁免台账；零真库、零网络、零 LLM、不 import ai-agent 依赖）由 tests/unit_ci_workflows/test_page_context_registry_coverage.py 验证，非 LLM 行为，不进入 agent-eval 冒烟"
     merge_log: "2026-10-03 新增（issue #6215，用户 2026-10-03 裁定「先做 4，这个更有价值」）。落地 = ① `backend/ai-agent-service/app/context/page_registry.py` 登记面 6 → **10** 条 route、真值源 3 → **7** 条（新增 `curtain-production-rules` / `dashboard-cards` / `order-amount` / `sales-shipment` 四条真值源）；② 新增豁免台账 `tests/unit_ci_workflows/page_context_exemptions_ledger.json`（**13** 条，只许缩短，每条带 reason + 具名重启条件）；③ 新增元守卫 `tests/unit_ci_workflows/test_page_context_registry_coverage.py`（双向相等 + 登记项自证 + 8 条注入式红证）；④ `backend/ai-agent-service/tests/test_page_context.py` 同步更新未登记语料（`/dashboard` 等已登记 ⇒ 换成仍在豁免台账里的真实页面 + 两个不存在的路径）并新增「精确 > 通配」「登记面只许扩」两条判据。取号 MC-075（`scripts/next_case_id.py MC` ⇒ main:001-074 ⇒ 最小空闲 MC-075）。⚠️ 未固化（照实登记）：不判「该页真值源是否为该页口径」这一判断本身；不跑真实 LLM 评测。 ｜ 2026-10-13（issue #6842 · B3，跟踪 #6826）**判据只增不减**：新增**判据 10**（只扫**上屏字段**：`label` / `citation` 不得出现已移除的页面名；真值源现取 `menu.ts` 菜单名 ∪ `config-center-domains.ts` 域 label，不硬编码）—— 本批红证读数：**改前**（旧 label「算料口径与术语说明（工艺配置页·算料配置）」在树上）跑本文件 ⇒ `FAILED test_all_judgements_are_green`（`AssertionError: 判据 revoked_page_names_in_on_screen_text 判红`，具名报出 `craft-calc-glossary` 与 `工艺配置页`），**改后** ⇒ `17 passed`；实例 = `backend/ai-agent-service/app/context/page_registry.py` 的 `craft-calc-glossary` label 改指当前域（「算料口径与术语说明（算料口径 · 算料配置）」）。判据 1~9 一字未删。③ **未固化（照实登记）**：判据 10 判不了裸写的旧页名、判不了「假出口」、判不了注释 / docstring 里的旧名（边界逐条登记在台账 `revoked_names_scan.candidate_face_boundary`）。"
     traces:
@@ -3695,7 +3691,7 @@ cases:
     expectations: []
     data_checks:
       - "🔴 **判据 1·本包承包文件零已移除页面名**：`ProcessingFeeCalculator` / `ProcessingFeeCombinationCommandService` / `ProductionRoutingCommandService` / `ProcessingOrderService` / `ProductionInstanceRepricingService` / `ProductionService` 的**字符串字面量**里不再出现 `REMOVED_PAGE_NAMES`（参数总览 / 工艺配置 / 加工项管理 / 加工费管理）。执行点 = tests/unit_ci_workflows/test_removed_page_pointer_targets.py::test_contract_files_carry_no_removed_page_name（**改前红**：逐条具名报出旧串）"
-      - "🔴 **判据 2·逐域正控（指对域，不只是「不含旧名」）**：4 个目标域 label 各被对应服务逐字读到 —— `ProcessingFeeCalculator` ⇒ 「企业基础设置 → 加工费组合」（域 `fee-combinations`）、`ProcessingFeeCombinationCommandService` + `ProductionRoutingCommandService` ⇒ 「企业基础设置 → 加工项与分类」（域 `processing-items`）、`ProcessingOrderService` ⇒ 「企业基础设置 → 工艺路线」（域 `craft-route`）、`ProductionInstanceRepricingService` + `ProductionService` ⇒ 「企业基础设置 → 工序与部位单价」（域 `operation-prices`，**矩阵格 = 该域**）。执行点 = 同文件 ::test_each_domain_pointer_is_the_current_domain_label + ::test_domain_truth_source_is_live"
+      - "🔴 **判据 2·逐域正控（指对域，不只是「不含旧名」）**：4 个目标域 label 各被对应服务逐字读到 —— `ProcessingFeeCalculator` ⇒ 「企业基础设置 → 加工费组合」（域 `fee-combinations`）、`ProcessingFeeCombinationCommandService` + `ProductionRoutingCommandService` ⇒ 「企业基础设置 → 加工项与分类」（域 `processing-items`）、`ProcessingOrderService` ⇒ 「企业基础设置 → 工艺路线」（域 `craft-route`）、`ProductionInstanceRepricingService` + `ProductionService` ⇒ 「企业基础设置 → 工序单价」（域 `operation-prices`，**矩阵格 = 该域**）。执行点 = 同文件 ::test_each_domain_pointer_is_the_current_domain_label + ::test_domain_truth_source_is_live"
       - "🔴 **判据 3·两处假出口改写动作（不是换个页面名）**：① `ProductionRoutingCommandService` 的 craft 触发值提示不再写「工艺词表」（商家面无该页、**也无写能力**：`production_crafts` 只经 `GET /route-rule-options` 供触发值下拉取值）⇒ 改写后说清**真边界**（触发值只能取自本店**已有的活跃工艺** / 换一个已有的 / 新增请联系服务方）；② `ProcessingOrderService` 的「缺 craft」提示不再写「工艺配置」，但**保留真出路**「下单时给出工艺」。执行点 = 同文件 ::test_false_exits_no_longer_name_a_nonexistent_coordinate"
       - "🔴 **判据 6·§31 P3 类级（不摆内部标识）+ 只许缩短台账**：`backend/admin-api/src/main/java/**/*.java` 的字面量里「HTTP 动词 + `/api/` 路径」**且含中文字符**（= 人话提示里夹着端点）必须逐条在 `tests/unit_ci_workflows/restricted_literal_leaks_ledger.json` 里（未登记即红 / 幽灵条目即红 / 条数 == `LEAK_LEDGER_BASELINE`；键 = 文件::行::字面量 —— **必须带行**，`AgentBatchService` 有两条完全相同的字面量）。**判据面外的形态具名登记**（纯 ASCII 端点常量 / worker 端点文档串 —— 不是「商家答复」）。跟踪单 = issue #6841。执行点 = 同文件 ::test_merchant_hint_endpoint_leaks_are_all_registered"
       - "🔴 **判据 7·镜像一致性**：本判据文件里的 `REMOVED_NAMES` 必须与 MC-096 守卫的 `REMOVED_PAGE_NAMES` **逐值相等**（读源码文本比对、**不 import**、解析失败 fail-closed）—— 这是「注释漂移」的解药（镜像漂了要红，不许静默用旧集合）。执行点 = 同文件 ::test_removed_names_mirror_mc096_guard"
@@ -4670,7 +4666,7 @@ cases:
       - "**判据 5（汇总恒等式）**：`totalOutstanding == Σ五档 == Σ客户行`，且逐档笔数正确；已对平/多收的单不进账龄面。判据 = `#summaryKeepsTheIdentity`。"
       - "**判据 6（缺字段不丢钱）**：没留电话的散客单归到具名分组，不因缺字段从应收面消失。判据 = `#rowsWithoutPhoneAreKept`。"
       - "**判据 7（端点契约）**：路由 `GET /api/admin/customers/receivable-aging` 逐字；权限码复用既有 `customer:view`（零授权 delta）；不带 id 不标归属认定。判据 = `ReceivableAgingControllerTest`。"
-      - "**边界（照实登记）**：部分收款（一笔钱冲多张单）随段 3「逐笔核销」上线；账龄页面/报表（段 4）与导出未做；黄金策暂无账龄工具（先用页面读面）。"
+      - "**边界（照实登记）**：部分收款（一笔钱冲多张单）随段 3「逐笔核销」上线；账龄页面/报表（段 4）与导出未做；生意管家暂无账龄工具（先用页面读面）。"
     precondition: "本用例是 [backend-contract]：前置 = `orders.paid_at`(V160) + `customer_profiles.credit_limit/payment_terms_days`(授信段) + `finance_transactions`。零网络、零 LLM。"
     skip_reason: "[backend-contract] 账龄分档与汇总恒等式，由 Java 单测验证，非 LLM 行为，不进 agent-eval 冒烟"
     merge_log: "2026-10-20 新增（issue #7370 段 2）。落码 = 纯函数 `ReceivableAging`（到期日/逾期天数/五档/余额/汇总）+ `OrderMapper.selectReceivableRows`（未收款单调，上限 2000）+ `CustomerService.receivableAging` + `GET /api/admin/customers/receivable-aging`（customer:view）。"
@@ -4705,7 +4701,7 @@ cases:
       - "**判据 8（金额准入与落库精度）**：超两位小数直接拒（issue #6221）；落库金额一律两位小数（列 NUMERIC(16,4)，值不许带第三位）。判据 = `#overPrecisionAmountIsRejected` / `#writesAmountThroughSingleSetter` + `MoneyEntryPrecisionMetaGuardTest` 的台账条目。"
       - "**判据 9（端点契约）**：写 `POST /api/admin/finance/receipts/{id}/allocations` 用既有 `finance:create`，读面继承类级 `finance:view`；写端点标归属认定 `receiptTransaction`（注册在 TenantResourceOwnership）。判据 = `ReceiptAllocationControllerTest` + `TenantOwnedWriteEndpointGuardTest`。"
       - "**判据 10（账龄口径升级）**：应收余额改为 `货值 − 退款 − Σ核销`（段 2 的 `ReceivableAgingRow` javadoc 已写明这是段 3 的收口点）。判据 = `ReceivableAgingTest` 全绿 + `OrderMapper.selectReceivableRows` 的 SQL 子查询。"
-      - "**边界（照实登记）**：核销的**撤回**（软删明细）尚无端点；账期利息/多币种/发票不在范围；账龄页面与报表中心（P1-4）未做；黄金策暂无核销工具。"
+      - "**边界（照实登记）**：核销的**撤回**（软删明细）尚无端点；账期利息/多币种/发票不在范围；账龄页面与报表中心（P1-4）未做；生意管家暂无核销工具。"
     precondition: "本用例是 [backend-contract]：前置 = `finance_transactions`（现金真值）+ `receipt_allocations`（V176）。零网络、零 LLM。"
     skip_reason: "[backend-contract] 核销上限算法与服务接线，由 Java 单测验证，非 LLM 行为，不进 agent-eval 冒烟"
     merge_log: "2026-10-20 新增（issue #7370 段 3）。落码 = 纯函数 `ReceiptAllocationPolicy` + `ReceiptAllocationService`（批量逐行余量）+ `ReceiptAllocation`/`ReceiptAllocationMapper` + `POST|GET /api/admin/finance/receipts/{id}/allocations` + V176 + 账龄 SQL 减核销。"
@@ -4743,7 +4739,7 @@ cases:
       - "**判据 7c（未定价报工 ⇒ 加工未知）**：有未定价报工（issue #4696 口径：未定价不进金额但必须能被数出来）⇒ `laborCost` 与 `grossMargin` 都 null、`unpricedLaborLines > 0`。判据 = `OrderMarginTest#unpricedLaborMakesCostUnknown` + `OrderMarginServiceTest#unpricedLaborMakesMarginUnknown`。"
       - "**判据 8（取数口径）**：面料成本取自 `stock_batch_consumptions`（`reason='processing_order' ∧ deleted=0`，按 `order_no` 归属）× 该行 `unit_cost`（V119 起的**当时**快照）；退款取 `finance_transactions`（`refund ∧ success`）。判据 = `OrderMapper.selectFabricCost` 的 SQL + 上述用例。"
       - "**判据 9（端点契约）**：`GET /api/admin/finance/orders/{orderId}/margin` 逐字，继承类级 `finance:view`；只有订单 id 一个入参（毛利算出来的，不接受客户端传金额）。判据 = `OrderMarginControllerTest`。"
-      - "**边界（照实登记）**：**运费未采集**（系统没有运费字段 —— 是数据缺口，不是 0）；退货的成本侧冲减（退回来的货回库）未做；批次级成本、标准成本/移动加权不在范围；订单/商品/客户三视图与报表中心（P1-4）未做；黄金策暂无毛利工具。"
+      - "**边界（照实登记）**：**运费未采集**（系统没有运费字段 —— 是数据缺口，不是 0）；退货的成本侧冲减（退回来的货回库）未做；批次级成本、标准成本/移动加权不在范围；订单/商品/客户三视图与报表中心（P1-4）未做；生意管家暂无毛利工具。"
     precondition: "本用例是 [backend-contract]：前置 = `stock_batches.unit_cost` + `stock_batch_consumptions.unit_cost`（V119 快照）+ `finance_transactions`。零网络、零 LLM、无迁移（纯读面）。"
     skip_reason: "[backend-contract] 毛利算式与「未知当 0」禁令，由 Java 单测验证，非 LLM 行为，不进 agent-eval 冒烟"
     merge_log: "2026-10-21 新增（issue #7371 段 1），同日段 2 扩写（加工成本 + 运费未采集标记）。落码 = 纯函数 `OrderMargin` + `OrderMarginService`（复用 `ProductionService.piecework` 的计件聚合）+ `OrderMapper.selectFabricCost` + `GET /api/admin/finance/orders/{id}/margin`。"
@@ -4779,7 +4775,7 @@ cases:
       - "**判据 8（指派优先于兜底）**：已指派给别人 ⇒ 不可见，**哪怕我出过单**（指派是明确业务决定，不能被「出过单」覆盖，否则客户永远抢不回来），且不再白查订单。判据 = `#assignedToOtherWinsOverMyOrders`。"
       - "**判据 8b（负责人有唯一写入点）**：`PUT /api/admin/customers/{id}/owner`（`customer:create`）是指派/撤回的唯一写点；不传/传空 = 撤回（回到未指派，重新走兜底）。没有写点时 `owner_user_id` 恒 NULL ⇒「把客户分给某人」在系统里不存在。判据 = `CustomerProfileFieldTruthGateTest`（声明↔源码写入点↔遮蔽清单三方一致）。"
       - "**判据 9（客户域越权=不存在 + 键名对账）**：详情范围外返回与「不存在」同一个 404；新增字段必须进 `CustomerProfileFieldTruth`（键名对账类级判据，`#5459`）否则当场红。判据 = `CustomerDataScopeTest` + `CustomerProfileWireKeyParityTest`。"
-      - "**边界（照实登记）**：**门店 / 部门 / 指定人员**三个维度本段不做（门店与部门在仓里没有实体 = 另一张需要人裁定的组织模型；指定人员是第三态需要关联表）⇒ 后续段；**导出面**、**黄金策工具查询**尚未接入（agent 走服务令牌、无最终用户身份 ⇒ 需要身份透传设计，属需裁定项）；客户「负责人」的指派 UI 未做（列已就位，指派人靠接口/后续段）。"
+      - "**边界（照实登记）**：**门店 / 部门 / 指定人员**三个维度本段不做（门店与部门在仓里没有实体 = 另一张需要人裁定的组织模型；指定人员是第三态需要关联表）⇒ 后续段；**导出面**、**生意管家工具查询**尚未接入（agent 走服务令牌、无最终用户身份 ⇒ 需要身份透传设计，属需裁定项）；客户「负责人」的指派 UI 未做（列已就位，指派人靠接口/后续段）。"
     precondition: "本用例是 [backend-contract]：前置 = `roles.data_scope`（V177）+ 订单表的 `created_by`（V142）。零网络、零 LLM。"
     skip_reason: "[backend-contract] 数据范围解析与越权语义，由 Java 单测验证，非 LLM 行为，不进 agent-eval 冒烟"
     merge_log: "2026-10-21 新增（issue #7372 段 1）。落码 = 纯函数 `DataScope` + `RoleService.resolveDataScope`（复用 getUserRoles）+ `Role.dataScope` + `OrderService.getOrderPage/getOrderById` 接范围 + `OrderController` 两处读面接线 + V177 + 元守卫。"
@@ -5037,7 +5033,7 @@ cases:
 
   - id: WH-005
     legacy_id: ""
-    title: "成品帘入/出库闭环：打包 ⇒ 成品入库（分仓位）+ 发货 ⇒ 成品出库 + 撤销打包冲销（issue #7750）"
+    title: "成品帘入/出库闭环：打包工序报工 ⇒ 成品入库（分仓位）+ 发货 ⇒ 成品出库 + 撤销打包冲销（issue #7750 / #10348）"
     domains:
       - misc
       - backend
@@ -5046,20 +5042,21 @@ cases:
     truths_ref: []
     user_inputs:
       - "用户（2026-10-25，逐字）：「要对成品帘进行入库出库」「对成品帘打包扫码时要自动给当前的成品进行成品仓区域分配仓位号」。"
+      - "用户（2026-12-21）：「我们不应该有整单打包的入库」"
     expectations: []
     data_checks:
-      - "**判据 1（打包 = 入库）**：打包动作给每个成品订单行分配一个成品仓仓位号，并自动生成一张 `source=packing`、`biz_category=finished` 的**已过账**成品入库单。判据 = `FinishedGoodsServiceTest#packReceivesFinishedGoodsWithBins` + `InboundStockDocumentTest#finishedPostAllocatesBinsOnly`。"
-      - "**判据 2（🔴 幂等）**：已有在库行 ⇒ 不重复入库（不建第二张单）；订单没有成品行 ⇒ 不造假单。判据 = `#packIsIdempotent` + `#packWithoutItemsCreatesNothing`。"
-      - "**判据 3（发货 = 出库）**：发货 ⇒ 生成 `source=ship` 的已过账成品出库单 + 在库行置 `shipped`（释放仓位）；**没有在库行（一步发货）⇒ 不造空出库单**。判据 = `#shipIssuesFinishedGoods` + `#shipWithoutStockCreatesNoDoc`。"
-      - "**判据 4（撤销打包 = 冲销）**：入库单作废 + 在库行置 `unpacked`；同一张入库单只冲一次（两行同一单 ⇒ 一次调用）。判据 = `#unpackReversesInboundOnce` + `#unpackWithoutStockIsNoop`。"
-      - "**判据 5（并发显式失败）**：出库时在库行已被并发改掉 ⇒ 409 + 整笔回滚（不静默成功）。判据 = `#shipConcurrentChangeConflicts`。"
+      - "**判据 1（打包工序报工 = 入库）**：打包工序报工扫码 ⇒ 只把当前扫到的这一件（套 × 部位）建成品入库单（`source=packing`、`biz_category=finished`、立即过账、分配仓位）。判据 = `FinishedGoodsServiceTest#scanReportReceivesOnePiece`。**没有整单打包入库**（issue #10348）：`OrderShipmentService#pack` 不再生成成品入库。判据 = `OrderShipmentServiceTest#packDoesNotReceiveFinishedGoods`。"
+      - "**判据 2（🔴 幂等）**：同一张唛已在库 ⇒ 不重复入库（不建第二张单），返回既有入库单与仓位。判据 = `FinishedGoodsServiceTest#scanReportIsIdempotent`。"
+      - "**判据 3（发货 = 出库）**：发货只把**已在库**的成品行出库（`source=ship`、已过账、在库行置 shipped 释放仓位）；没有在库行（一步发货）⇒ 不造空出库单；发货时**不补整单入库**。判据 = `FinishedGoodsServiceTest#shipIssuesFinishedGoods` + `#shipWithoutStockCreatesNoDoc` + `OrderShipmentServiceTest#shipDoesNotReceiveWholeOrderInbound`。"
+      - "**判据 4（撤销打包 = 冲销）**：入库单作废 + 在库行置 unpacked；同一张入库单只冲一次（两行同一单 ⇒ 一次调用）。判据 = `FinishedGoodsServiceTest#unpackReversesInboundOnce` + `#unpackWithoutStockIsNoop`。"
+      - "**判据 5（并发显式失败）**：出库时在库行已被并发改掉 ⇒ 409 + 整笔回滚（不静默成功）。判据 = `FinishedGoodsServiceTest#shipConcurrentChangeConflicts`。"
       - "**判据 6（工人端可见）**：发货读面带 `finished_bins`（仓位号），工人端拍照发货汇总必须上屏。判据 = `frontend/bmini-app/tests/worker-shipment-page.test.tsx`「成品仓位（V196）」。"
-      - "**判据 7（🔴 商家发货路同样出库）**：商家/生产发货路（`OrderShipmentService#recordMerchantShipment`，由 `OrderService#shipWithLogistics` 调）也必须先补入库再出库 —— 否则「工人打包 → 商家后台发货」的订单会永久留在成品仓「在库」，而货已经发走了。判据 = `MerchantShipmentAtomicityTest#happyPathCommitsTheTransaction`（`verify(receiveOnPack|issueOnShip)`）。"
-      - "**判据 8（商家面可见）**：出库单页「成品库存」页签显示仓位号 / 品名 / 订单号（打包自动分配的成品仓仓位）。判据 = `frontend/admin-web/tests/unit/pages/outbound-orders.test.tsx`「成品库存页签」。"
-      - "**边界（照实登记）**：① 入库时点 = **订单打包动作**（`packed`），**不是**扫码报「打包」工序 —— 报工在本仓的语义是领活（#4967），那一刻货还没打包好；② 一个成品订单行 = 一个在库行（不按套拆，与「一个 SKU 行 = 一个批次」同源）；③ 成品无成本口径（`unit_cost`/`amount` 留 NULL，不伪造 0）。"
+      - "**判据 7（🔴 商家发货路同样只出库）**：商家/生产发货路（`OrderShipmentService#recordMerchantShipment`，由 `OrderService#shipWithLogistics` 调）只把已在库成品出库，**不再先补整单入库**（issue #10348）。判据 = `MerchantShipmentAtomicityTest#happyPathCommitsTheTransaction`（`verify(issueOnShip)` + `verifyNoMoreInteractions(finishedGoodsService)`）。"
+      - "**判据 8（商家面可见）**：出库单页「成品库存」页签显示仓位号 / 品名 / 订单号（打包工序报工自动分配的成品仓仓位）。判据 = `frontend/admin-web/tests/unit/pages/outbound-orders.test.tsx`「成品库存页签」。"
+      - "**边界（照实登记）**：① 入库时点 = **打包工序报工**（不是订单打包动作，也不是发货；issue #10348 移除整单打包入库）；② 一个成品订单行 = 一个在库行（按套 × 部位由打包报工写入）；③ 成品无成本口径（`unit_cost`/`amount` 留 NULL，不伪造 0）。"
     precondition: "本用例是 [backend-contract]：前置 = `finished_goods_stock` / `warehouse_locations`（V196）+ `inbound_orders.biz_category=finished` + 打包/发货/撤销三个状态迁移。零网络、零 LLM。"
     skip_reason: "[backend-contract] 成品入出库编排由 Java 单测 + bmini 页面单测验证，非 LLM 行为"
-    merge_log: "2026-10-25 新增（issue #7750）。落码 = `FinishedGoodsStock`/`FinishedGoodsStockMapper`（原子占位 / markShipped / markUnpacked）+ `FinishedGoodsService`（三个时点）+ `InboundOrderService.receiveFinishedGoods` / `post` 的 finished 分支 / `cancelFinishedPosting` + `OrderShipmentService` 的 pack/ship/unpack 挂钩 + `FinishedGoodsController` + bmini 仓位上屏。"
+    merge_log: "2026-10-25 新增（issue #7750）。落码 = `FinishedGoodsStock`/`FinishedGoodsStockMapper`（原子占位 / markShipped / markUnpacked）+ `FinishedGoodsService`（三个时点）+ `InboundOrderService.receiveFinishedGoods` / `post` 的 finished 分支 / `cancelFinishedPosting` + `OrderShipmentService` 的 pack/ship/unpack 挂钩 + `FinishedGoodsController` + bmini 仓位上屏。 ｜ 2026-12-21（issue #10348）：用户口径「我们不应该有整单打包的入库」⇒ 移除 `FinishedGoodsService.receiveOnPack` 及其 pack / 工人 ship / 商家 ship 调用；成品入库只来自打包工序报工；`InboundOrderService.receiveFinishedGoods` 整单入口一并移除。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/FinishedGoodsServiceTest.java"
@@ -5092,7 +5089,7 @@ cases:
       - "**判据 3（出库即过账）**：打包工人扫在库唛 ⇒ 在库行 `in_stock → shipped`（释放仓位）+ 成品出库单 `source=scan` 单行（仓位号 = 标签「打包区域」）。判据 = `FinishedWashLabelTest#outboundMarksStockShippedAndCreatesScanDocIdempotently`。"
       - "**判据 4（幂等）**：同一张唛第二次提交 ⇒ 409「已经出库」，不重复扣减、不建第二张单（`clearInvocations` 后 `never()` 断言）。"
       - "**判据 5（标签字段 = 服务端唯一源）**：逐行内容由服务端 `label.rows` 下发；缺值行不渲染（不印 `—`、不编造），无稳定来源的「项目名称 / 款式 / 安装工艺 / 扩展选项」不出现。判据 = `#packerCanOutboundAndLabelCarriesBinAndSetNo`。"
-      - "**判据 6（入口在报工页 + 打印）**：扫水洗唛 → 报工页出现「成品出库」卡片（服务端 rows 排版 + 打印 + 出库），打印走独立文档 `@page 50mm 70mm`。判据 = `frontend/worker-h5/tests/worker-h5-finished-label.test.mjs`。"
+      - "**判据 6（入口在报工页 + 打印）**：扫水洗唛 → 报工页出现「成品出库」卡片（服务端 rows 排版 + 打印 + 出库），打印走独立文档 `@page 50mm 70mm`。判据 = `frontend/bmini-app/report-h5/tests/worker-h5-finished-label.test.mjs`。"
     precondition: "本用例是 [backend-contract]：前置 = V196 成品在库/仓位 + V197 套×部位列与唯一索引 + `production_work_logs` 既有报工记录。零网络、零 LLM。"
     skip_reason: "[backend-contract] 扫唛出库的授权/幂等/标签内容由 Java 单测 + 页面静态判据验证，非 LLM 行为"
     merge_log: "2026-10-25 新增（issue #7762）。落码 = `FinishedGoodsService#washLabelView` / `#issueByWashLabel` / `#receiveOnPackByTokens`/`labelOf` + `FinishedGoodsStockMapper#selectInStockByWashLabel`/`markShippedById` + `ProcessingSetPartTokenMapper#selectByTokenOrShortCode`/`selectByOrderId` + `ProductionWorkLogMapper#countPackerLogs` + `OutboundOrderService#createScanOutbound` + `WorkerFinishedStockController`。"
@@ -5100,7 +5097,7 @@ cases:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/FinishedWashLabelTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/controller/WorkerFinishedStockControllerTest.java"
-        - "frontend/worker-h5/tests/worker-h5-finished-label.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-finished-label.test.mjs"
       ci:
         - pr-check.yml
         - worker-h5-tests.yml
@@ -5126,11 +5123,11 @@ cases:
       - "**边界（照实登记）**：① 二维码**图形**本单不渲染（worker-h5 无二维码生成器）⇒ 纸面印短码 + `qr_value` 由服务端给出（`/s/<短码>`），图形另单；② 蓝牙标签机（bmini `lpapi`）本单不接，打印载体 = 浏览器 `window.print()`。"
     precondition: "本用例是 [backend-contract]：前置 = V197 列 + 部位码短码（V99）。零网络、零 LLM。"
     skip_reason: "[backend-contract] 标签字段来源与格式由 Java 单测断言，非 LLM 行为"
-    merge_log: "2026-10-25 新增（issue #7762）。落码 = `FinishedGoodsService#labelOf` + `frontend/worker-h5/src/render.mjs#washLabelPrintHtml`。"
+    merge_log: "2026-10-25 新增（issue #7762）。落码 = `FinishedGoodsService#labelOf` + `frontend/bmini-app/report-h5/src/render.mjs#washLabelPrintHtml`。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/FinishedWashLabelTest.java"
-        - "frontend/worker-h5/tests/worker-h5-finished-label.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-finished-label.test.mjs"
       ci:
         - pr-check.yml
         - worker-h5-tests.yml
@@ -5476,7 +5473,7 @@ cases:
       - "**判据 3（未知不填 0）**：质量成本未知分项显示「未采集 / 未知」，并在 `complete=false` 时明写「这不是完整质量成本，还缺 N 项」。判据 = `BusinessReportsSection.test.tsx#质量成本未知分项显示「未采集 / 未知」`。"
       - "**判据 4（成本未知要提示）**：毛利卡片在 `unknownCostOrders > 0` 时提示「另有 N 单成本未知，未计入以上毛利（不是 0 元）」。判据 = `BusinessReportsSection.test.tsx#有数据时给出合计`。"
       - "**判据 5（读失败常驻可见）**：四张报表任一失败 ⇒ 常驻失败卡片（不是空白页）+ 重试出口。判据 = `BusinessReportsSection.test.tsx#加载失败`。"
-      - "**判据 6（路由守卫与黄金策页面上下文）**：`/reports` 有页面守卫码 `dashboard:view`（无码者地址栏直达被拦）；并在 `page_registry` 登记（真值源 = `ReportService` 的 javadoc 口径），否则黄金策在这页拿不到口径。判据 = `test_rbac_derived_pages.py` / `test_agent_permission_parity.py` / `test_page_context_registry_coverage.py`。"
+      - "**判据 6（路由守卫与生意管家页面上下文）**：`/reports` 有页面守卫码 `dashboard:view`（无码者地址栏直达被拦）；并在 `page_registry` 登记（真值源 = `ReportService` 的 javadoc 口径），否则生意管家在这页拿不到口径。判据 = `test_rbac_derived_pages.py` / `test_agent_permission_parity.py` / `test_page_context_registry_coverage.py`。"
       - "**边界（照实登记）**：① 报表只有**汇总卡**，尚未做逐行明细表/导出/日期筛选控件（接口已支持 startDate/endDate/thresholdDays）；② 账龄报表化、CSV 导出仍未做；③ 菜单项与经营看板同码 ⇒ 权限树里同码出现两处（与「入库单/供应商/采购单同取 inbound:view」同款，已在 roles 用例登记）。"
     precondition: "本用例是 [frontend-contract]：前置 = 四张报表接口（#7466 / #7468 / #7470 / #7472）+ 菜单五副本 + rbac 清单。零网络、零 LLM。"
     skip_reason: "[frontend-contract] 报表页展示纪律与菜单归位，由前端单测与 rbac 判据验证，非 LLM 行为，不进 agent-eval 冒烟"
@@ -5607,7 +5604,7 @@ cases:
 
   - id: RWK-001
     legacy_id: ""
-    title: "返工单进观星台：售后 → 返工 → 完工回写（状态机唯一 · 本页不产生金额 · 服务端原话上屏 · 车间来源带「套号 / 部位」）（issue #7377 段 3 / #7945）"
+    title: "返工单进生意管家：售后 → 返工 → 完工回写（状态机唯一 · 本页不产生金额 · 服务端原话上屏 · 车间来源带「套号 / 部位」）（issue #7377 段 3 / #7945）"
     domains:
       - misc
       - frontend
@@ -5735,7 +5732,7 @@ cases:
 
   - id: APV-001
     legacy_id: ""
-    title: "审批中心进观星台：只对「待审」给动作、批一次用一次、不能自批（issue #7374 段 2）"
+    title: "审批中心进生意管家：只对「待审」给动作、批一次用一次、不能自批（issue #7374 段 2）"
     domains:
       - misc
       - frontend
@@ -5744,7 +5741,7 @@ cases:
     tags: [frontend-contract, approval, governance, red-proof]
     truths_ref: []
     user_inputs:
-      - "用户（2026-10-23，逐字）：「继续任务」—— 承接 #7374 的目标：审批闸门早就在服务端（改价/超授信/退款/采购超量/盘点差异），但观星台里**没有任何入口**，谁能批、批到哪一步全靠问人。"
+      - "用户（2026-10-23，逐字）：「继续任务」—— 承接 #7374 的目标：审批闸门早就在服务端（改价/超授信/退款/采购超量/盘点差异），但生意管家里**没有任何入口**，谁能批、批到哪一步全靠问人。"
     expectations: []
     data_checks:
       - "**判据 1（🔴 只对「待审」给动作）**：`actionsFor()` 按状态 × 写权 × 是否本人 × 是否已用 判定 —— 已通过/已驳回/已撤回**一律没有动作**。判据 = `approvals.test.tsx#动作矩阵`（纯函数逐格）+ `#已裁决的行不给通过/驳回按钮`。"
@@ -6013,6 +6010,96 @@ cases:
         - pr-check.yml
       verifies: []
 
+  - id: WH-012
+    legacy_id: ""
+    title: "待出库/发货判定按订单商品行（每行一套），不按套×部位 token；打包报工只入当前件（issue #10275 / #10300）"
+    domains:
+      - misc
+      - backend
+    tier: normal
+    tags: [backend-contract, inventory, finished-goods, shipment, scan-report, red-proof]
+    truths_ref: []
+    user_inputs:
+      - "用户（2026-12-20）：「完成打包工序后，在待出库单仍然看不到，这个之前改过的，还是不符合预期」"
+      - "用户（2026-12-20）：「不能固定死判定套 × 部位，而是要根据订单内实际的套数来判定」「同一套中所有未在库部位一次性入库 这个规则是不对的」「订单中根本没有展示部位信息，只有帘种的概念」"
+    expectations: []
+    data_checks:
+      - "**判据 1（按订单商品行判定）**：订单活跃商品行全部有在库成品行 ⇒ 就绪；少一行 ⇒ 不可出库。不读 processing_set_part_tokens / set_id，不看套×部位。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/FinishedGoodsReadinessServiceTest.java 的 `allOrderItemsInStockIsReady` / `partialOrderItemsInStockIsNotReady` / `orderItemGranularityIsReadyOnlyWhenAllItemsInStock`。红证：把全匹配改成任意一件在库即通过 ⇒ partial 用例红。"
+      - "**判据 2（撤销整套批量入库）**：打包工序报工只入库当前扫到的那一件；不再按 scope 自动带入同套其它 token（wholeSet 分支与 scope 回执均已移除）。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanCompleteServiceTest.java 的 `packReportAttachesFinishedInbound`（只调用单件入库）。"
+      - "**判据 3（守卫三态）**：有商品行且全部在库 true / 有商品行但未全部在库 false / 无商品行 null（走既有守卫）。执行点 = FinishedGoodsReadinessServiceTest#finishedCurtainReadyIsTriState。"
+    precondition: "本用例是 [backend-contract]：前置 = 订单商品行 + 成品在库行 + 工人扫码报工写入口（/api/worker/production/scan/complete）。零网络、零 LLM。"
+    skip_reason: "[backend-contract] 订单商品行判定与打包报工单件入库由 Java 单测验证，非 LLM 行为，不进 agent-eval 冒烟"
+    merge_log: "2026-12-20 新增（issue #10275）：完成打包工序后待出库单看不到 —— 修复初版按套级打包整套入库（wholeSet）；2026-12-20 用户口径修正（issue #10300）：订单只有商品行/帘种，没有部位维度，不能按套×部位 token 固定死判定 ⇒ 撤销整套批量入库，改为按订单活跃商品行（每行一套）全部在库判定。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/FinishedGoodsReadinessServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionScanCompleteServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/shipment/WorkerShipmentReadyServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: WH-013
+    legacy_id: ""
+    title: "成品入库标签二维码 → 出库页：订单套数商品摘要 + 未完成套可见（issue #10270）"
+    domains:
+      - misc
+      - backend
+      - frontend
+    tier: normal
+    tags: [backend-contract, worker-h5, shipment, finished-goods, qr, red-proof]
+    truths_ref: []
+    user_inputs:
+      - "用户（2026-12-20）：「扫描入库二维码后展示的出库单信息，可以把订单内套数的商品摘要信息展示出来，这样一目了然知道是哪套没有完成」"
+    expectations: []
+    data_checks:
+      - "**判据 1（二维码 → 出库页）**：成品入库标签 `label.qr_value` 指向 `/b/report/shipment.html?order=<订单 id>`；扫码后出库页按 `order` 读该单，不在待出库列表的单走 `/api/worker/shipment/orders/{id}/outbound-view`，不因未齐而看不到。执行点 = `frontend/bmini-app/report-h5/tests/worker-h5-shipment-ready.test.mjs` 的 `入库标签二维码 → 出库页面`。"
+      - "**判据 2（按套商品摘要）**：`outbound-view` 的 `order_sets` 列出订单全部套（含未完成套）；每套含 `set_no/set_index/products/all_in_stock`，商品含 `product_name/curtain_type/in_stock/inbound_no/bin_code`；未入库套也由订单商品行补齐。执行点 = `backend/admin-api/src/test/java/com/migao/admin/shipment/WorkerShipmentReadyServiceTest.java` 的 `outboundViewListsOrderSetsWithProductSummary`。"
+      - "**判据 3（页面显示）**：出库详情按套渲染「套数商品摘要」——已完成套显示 `已入库` 与入库标签号/仓位号，未完成套显示 `未完成`；无 `order_sets` 时回落到原成品帘详情。执行点 = `worker-h5-shipment-ready.test.mjs` 的 `出库详情：订单套数商品摘要按套列出帘种 + 品名，未入库套也能看见`。"
+    precondition: "本用例是 [backend-contract]：前置 = 成品入库标签 `label.qr_value` + `GET /api/worker/shipment/orders/{id}/outbound-view` + 工人端 H5 出库页。零网络、零 LLM。"
+    skip_reason: "[backend-contract] 二维码跳转 / 套数摘要由 Java 单测 + H5 纯函数单测验证，非 LLM 行为"
+    merge_log: "2026-12-20 新增（issue #10270）：出库页增加订单套数商品摘要（帘种 + 品名 + 已入库/未完成），未完成套也列出，便于一眼看出哪套未完成。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/shipment/WorkerShipmentReadyServiceTest.java"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-shipment-ready.test.mjs"
+      ci:
+        - pr-check.yml
+        - worker-h5-tests.yml
+      verifies: []
+
+  - id: WH-014
+    legacy_id: ""
+    title: "打包完成即该套完工 + 移除整单打包入库（issue #10348）"
+    domains:
+      - misc
+      - backend
+    tier: normal
+    tags: [backend-contract, production, shipment, finished-goods, red-proof]
+    truths_ref: []
+    user_inputs:
+      - "用户（2026-12-21）：「我们不应该有整单打包的入库」"
+      - "用户（2026-12-21）：「只要打包完成就表示该套数已完工了，因为打包就是最后一道工序」"
+      - "用户（2026-12-21）：「订单里面不会有配布边行的概念，如果需要布边行，那就是订单内的另一套窗帘，不需要有这样衍生关系」"
+    expectations: []
+    data_checks:
+      - "**判据 1（套完工 = 打包工序报满）**：套详情 / 套列表 / 扫码进度 / 订单级套完成度里的 `completed` 与 `completed_sets` 以该套打包工序（`FinishedGoodsService.isPackOperation`）是否报满为准；打包报满后其它工序未报满也 `completed=true`，打包未满或没有打包工序则 `false`（不把空集说成完工）。执行点 = `ProcessingSetReadServiceTest#completedWhenPackingDoneEvenIfOtherOperationsPending` / `#packingPendingIsNotCompleted` / `#noPackingOperationIsNotCompleted`。红证：把 `isCompleted` 改回「全部活跃工序实例报满」⇒ 第一条红。"
+      - "**判据 2（无整单打包入库）**：`OrderShipmentService#pack` 不再调用成品入库；工人 `ship` 与商家 `recordMerchantShipment` 只对已在库成品行调用 `issueOnShip`，不再补整单入库。执行点 = `OrderShipmentServiceTest#packDoesNotReceiveFinishedGoods` / `#shipDoesNotReceiveWholeOrderInbound` + `MerchantShipmentAtomicityTest#happyPathCommitsTheTransaction`（`verifyNoMoreInteractions(finishedGoodsService)`）。"
+      - "**判据 3（打包报工入库只入当前件）**：打包工序报工仍只入库当前扫到的那一件（套 × 部位），不整单、不整套批量。执行点 = `ProductionScanCompleteServiceTest#packReportAttachesFinishedInbound` + `FinishedGoodsServiceTest#scanReportReceivesOnePiece`。"
+      - "**判据 4（出库判定）**：订单全部活跃商品行都有在库成品行才可出库（WH-012）；在移除整单入库后，等价于 10 套全部打包完成 ⇒ 待出库可见 / 发货放行，少一套 ⇒ 不可见 / 拦截。"
+    precondition: "本用例是 [backend-contract]：前置 = 打包工序报工入库 + 套件只读面 + 工人/商家发货写面。零网络、零 LLM。"
+    skip_reason: "[backend-contract] 套完工口径与整单入库移除由 Java 单测验证，非 LLM 行为，不进 agent-eval 冒烟"
+    merge_log: "2026-12-21 新增（issue #10348）：用户口径「不应该有整单打包的入库」「只要打包完成就表示该套数已完工了，因为打包就是最后一道工序」⇒ 移除 `FinishedGoodsService.receiveOnPack` 及 pack / 工人 ship / 商家 ship 的整单入库调用；`ProcessingSetReadService.isCompleted` 改为按套内打包工序报满判定（无打包工序 ⇒ 未完工）。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProcessingSetReadServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/shipment/OrderShipmentServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/shipment/MerchantShipmentAtomicityTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/FinishedGoodsServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
   - id: MC-120
     legacy_id: ""
     title: "页面动作登记表 → 步骤级教学（F6 / P2-1，承接 #5989）：how_to 命中逐字返回登记表、未登记如实说没有步骤级指引"
@@ -6092,14 +6179,14 @@ cases:
 
   # ===================================================================
 
-  # MC-122（issue #8195）：观星台终端（工人端 APK / Windows 一体机 EXE）的**正式发布链路**。
+  # MC-122（issue #8195）：生意管家终端（工人端 APK / Windows 一体机 EXE）的**正式发布链路**。
   # 病：终端的更新检查地址早就写死在程序里（app.migaozn.com/terminal/latest.json），
   #     而 nginx 里 `/terminal` 0 命中 ⇒ 请求落进 `location /` 的 SPA fallback：
   #     200 + 一页 C 端智能客服 HTML（缺失文件也是 200）；官网 `/download` 404；产物没有任何发布通路。
   # ==========================================================================
   - id: MC-122
     legacy_id: ""
-    title: "观星台终端正式发布链路（issue #8195）：/terminal/ 是纯静态下载面（缺失文件必须 404、不得回落 SPA、不限流、MIME 可判），官网 /download 有下载页，发布腿把终端仓 Release 的 exe/apk 幂等落到静态根并自证「线上字节 == 本地载荷」"
+    title: "生意管家终端正式发布链路（issue #8195）：/terminal/ 是纯静态下载面（缺失文件必须 404、不得回落 SPA、不限流、MIME 可判），官网 /download 有下载页，发布腿把终端仓 Release 的 exe/apk 幂等落到静态根并自证「线上字节 == 本地载荷」"
     domains:
       - misc
       - ci
@@ -6197,7 +6284,7 @@ cases:
     expectations:
       - tool: direct_reply
     data_checks:
-      - "**nginx 面（会红）**：`app.migaozn.com` 的 443 段必须有**唯一**一条窄正则 location（`^/[^/]+\\.txt$`，`try_files $uri =404`，无 proxy / 无 rewrite）：根下 .txt 存在 ⇒ 200 该文件；**缺失 ⇒ 404**（绝不回落 `location /` 的 `index.html` —— 回落就是 HTTP 200 的一页 HTML，与「内容对不上」无法区分）；该正则只匹配根下单段 ⇒ `/b/…` 仍回落 `b/index.html`、`/w/…` 与 `/terminal/…` 不被劫持、根级 SPA 路由仍是 `index.html`。`location /` 的 SPA fallback 必须原样保留（404 是新面带来的，不是把全站改成 404）。判据 = **真解析 + 真模拟**（正则 location 先于前缀 + 前缀最长者 + try_files + index），不是文本匹配；三种变异（删 location / 把 `=404` 换成 `/index.html` / 把正则放宽成 `^/.*\\.txt$`）各自判红。"
+      - "**nginx 面（会红）**：`app.migaozn.com` 的 443 段必须有**唯一**一条窄正则 location（`^/[^/]+\\.txt$`，`try_files $uri =404`，无 proxy / 无 rewrite）：根下 .txt 存在 ⇒ 200 该文件；**缺失 ⇒ 404**（绝不回落 `location /` 的 `index.html` —— 回落就是 HTTP 200 的一页 HTML，与「内容对不上」无法区分）；该正则只匹配根下单段 ⇒ `/b/…` 仍回落 `b/index.html`、`/b/report/…` 与 `/terminal/…` 不被劫持、根级 SPA 路由仍是 `index.html`。`location /` 的 SPA fallback 必须原样保留（404 是新面带来的，不是把全站改成 404）。判据 = **真解析 + 真模拟**（正则 location 先于前缀 + 前缀最长者 + try_files + index），不是文本匹配；三种变异（删 location / 把 `=404` 换成 `/index.html` / 把正则放宽成 `^/.*\\.txt$`）各自判红。"
       - "**落位拷贝语义（真跑 deploy.sh 的 `# >>> wechat-verify` 段，会红）**：只拷 `*.txt`（非 txt 不落盘）；**只增/覆盖**，静态根里别的文件（`index.html` / `js/` / `b/` / 已有 `keep.txt`）逐字节不变；**幂等**（连跑两次快照逐字节一致）；同名以源为准；源目录为空 / 源目录不存在 / 静态根不存在 ⇒ 退出码 **0** 且**出声**（不拖垮部署）；🔴 **默认源 = `src/deploy/swas/wechat-verify`**（线上配置包解出来的源码树；该目录在 C′ 构建后被删 ⇒ 段必须放在取配置之后、构建之前，否则永远「跳过」= 静默不落位）；源码层红线 = 该段不得出现 `rm` / `rsync` / `mv` / `--delete` / `find`。"
       - "**仓库不许编文件名/内容（但真文件必须能提交）**：部署只从**仓库源码包**取文件 ⇒ 用户从微信后台下载的真 `*.txt` 可以入库；判据禁的是**伪造 / 占位**（文件名含 `example/sample/…`、内容含 `TODO/PLACEHOLDER/…`、空文件）。README 必须写清「原样放进来、别改名/改内容」、首次部署要跑第二次、以及部署后的三条 `curl` 自证（内容 diff / `content-type` / 缺失 404）。"
       - "**类级不变式同步**：`app` 段「不出现非前缀 location」的两条守卫（tests/unit_ci_workflows/test_bmini_h5_hosting.py / test_terminal_release_leg.py）改为**唯一白名单**（只允许本条 `.txt` 面）；其余任何正则 location 仍判红。"
@@ -6228,7 +6315,7 @@ cases:
     user_inputs:
       - '改前线上**没有外部合成探针**（`docs/deployment/production-deployment.md` §5 把「告警触达值班」列为必须项，仓内零实现）；且 `https://ai-api.migaozn.com/api/version|/version|/build-info` **全 404** ⇒ ai-agent 线上「跑的是哪个 commit」不可判定'
     expectations:
-      - '**三个当前真实存在的只读面**：`api.migaozn.com/api/version`（200 + JSON 含 app/sha/builtAt）、`app.migaozn.com/b/`、`app.migaozn.com/w/`（200 + 非空 body）。刻意不探永久 404 的面（终端发布未上线）—— 那会做成审计 P1-04 的「成功即红」。'
+      - '**三个当前真实存在的只读面**：`api.migaozn.com/api/version`（200 + JSON 含 app/sha/builtAt）、`app.migaozn.com/b/`、`app.migaozn.com/b/report/`（200 + 非空 body）。刻意不探永久 404 的面（终端发布未上线）—— 那会做成审计 P1-04 的「成功即红」。'
       - '**退出码三态**：`0` 全通过 / `1` 至少一条失败 / `3` 无法判定（没有可探目标）。`3` 不得当 `0` 读。'
       - '**重试只对瞬态**（连接失败 / 5xx）；`4xx` 与 JSON 形状不符当场定案（重试只会把红推后）。'
       - '**接线在既有通道**：`.github/workflows/post-merge-verify.yml` 的 main 侧步（PR 面不跑），**排在 `if: failure()` 的 P1 值班 issue 出口之前**，退出码原样上抛（`3` 不归一化成 `0`），判据本体缺席即 fail-closed；**不新增 schedule**、不新增 secret、不新造告警通道。'
@@ -6370,7 +6457,7 @@ cases:
     # 由 backend/ai-agent-service/tests/test_llm_health.py 验证；线上「主凭据真的失效」的
     # 真机读数在 issue #8084 正文（2026-10-29 15:29 容器日志逐字）。
     user_inputs:
-      - "DeepSeek 主凭据在供应商侧失效时，黄金策 / 智能客服每一轮都只回一句兜底话术，而 `/ready`、`/health`、`docker ps` 全绿 —— 凭什么能提前发现，而不是靠用户投诉？"
+      - "DeepSeek 主凭据在供应商侧失效时，生意管家 / 智能客服每一轮都只回一句兜底话术，而 `/ready`、`/health`、`docker ps` 全绿 —— 凭什么能提前发现，而不是靠用户投诉？"
     expectations: []
     data_checks:
       - "🔴 **判据 1·失败是可观测事件（会红）**：LLM 调用抛 401（`AuthenticationError` 形态，带 `status_code`）⇒ 进程级 `broken` 标志置位，日志**恰好 1 条** `[llm_health]` ERROR，且带 `error_class=authentication_error` / `status=401` / `PRIMARY_API_KEY` 可行动提示；**连续 3 次**失败仍只有 1 条（跃变语义，不是逐轮刷屏）。402 额度类同口径（`error_class=quota_exceeded`）；超时 / 5xx **不**置标志。执行点 = backend/ai-agent-service/tests/test_llm_health.py::TestCredentialFailureBecomesOneObservableEvent"
@@ -6383,7 +6470,7 @@ cases:
       - "🔴 **判据 8·类级元守卫（会红）**：backend/ai-agent-service/app/main.py 的应用层探针台账 ⇄ 实现**双向相等** —— 新增探针未登记即红（防止再造一个「只探 DB 的 `/ready`」冒充 AI 可用）。执行点 = 同文件::TestProbeDeclarations::test_every_app_level_probe_is_declared"
       - "**边界（照实登记）**：① 只裁**确定性**类（401 / 402），超时 / 5xx / 429 不进标志（那已有 `call_with_retry` + 熔断）；② 不自动换 key、不降级备用供应商（涉钱 + 质量口径，须人工裁定）；③ 判据用替身（`ChatOpenAI.ainvoke` 被替换），**不跑真实 LLM**（#4262 口径）；④ 探针端点未鉴权（与 `/ready` 同信任边界，响应无密钥材料，真实调用受 60s 缓存限流）。"
     skip_reason: "[backend-contract] 替身驱动的端点语义 + 接线 + 日志结构判据（零网络、零真实 LLM，pytest 真跑），非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-11-02 新增（issue #8084：2026-10-29 15:29 线上「黄金策挂球」复盘）。取号 = `python3 scripts/next_case_id.py MC` 现取（main:001-098,100-126 · PR #8446:127 · PR #8453:128）；工具给出的最小空闲号是**历史空档 MC-099**，而工具自身口径提示「空档是否刻意保留 / 已废弃，它判不了」—— 现取该空档的真因：MC-099 是外部贡献者 PR #6924 的用例号，已随 PR #8383 的**整包撤回**一起删除（该提交摘要逐字：「删除 .github/cases/misc.yml 的 MC-099 条目」）⇒ **空档是刻意的，不回填**，取**现取最大号 +1 = MC-129**（已核 ∉ main ∪ 在飞 PR 候选集）。落地 = backend/ai-agent-service/app/utils/llm_health.py（进程级标志 + 单条可行动 ERROR + 60s 缓存探针）+ backend/ai-agent-service/app/llm/factory.py 的 `_LLMHealthChatModel` 混入（唯一组合处，覆盖全部 AI 面）+ backend/ai-agent-service/app/main.py 的 `GET /internal/llm-health`。🔴 **未做（照实登记）**：用户侧可行动话术（商家可见文案，按研发模式 §31 语调评审后另开）、部署腿 1-token 探活、自动换 key / 备用供应商。"
+    merge_log: "2026-11-02 新增（issue #8084：2026-10-29 15:29 线上「生意管家挂球」复盘）。取号 = `python3 scripts/next_case_id.py MC` 现取（main:001-098,100-126 · PR #8446:127 · PR #8453:128）；工具给出的最小空闲号是**历史空档 MC-099**，而工具自身口径提示「空档是否刻意保留 / 已废弃，它判不了」—— 现取该空档的真因：MC-099 是外部贡献者 PR #6924 的用例号，已随 PR #8383 的**整包撤回**一起删除（该提交摘要逐字：「删除 .github/cases/misc.yml 的 MC-099 条目」）⇒ **空档是刻意的，不回填**，取**现取最大号 +1 = MC-129**（已核 ∉ main ∪ 在飞 PR 候选集）。落地 = backend/ai-agent-service/app/utils/llm_health.py（进程级标志 + 单条可行动 ERROR + 60s 缓存探针）+ backend/ai-agent-service/app/llm/factory.py 的 `_LLMHealthChatModel` 混入（唯一组合处，覆盖全部 AI 面）+ backend/ai-agent-service/app/main.py 的 `GET /internal/llm-health`。🔴 **未做（照实登记）**：用户侧可行动话术（商家可见文案，按研发模式 §31 语调评审后另开）、部署腿 1-token 探活、自动换 key / 备用供应商。"
     traces:
       tests:
         - "backend/ai-agent-service/tests/test_llm_health.py"
@@ -6753,7 +6840,7 @@ cases:
       - "商家没填的部位规格，为什么工人屏上会印出「宽 0.000米」「安装工艺 0」？没填就是没填，不能编一个数给我。"
     expectations: []
     data_checks:
-      - '🔴 **判据 ①·纯空白串 ⇒ 缺值（会红）**：`formatSpecValue(''   '', f)` ⇒ `—`，`f ∈ {undefined, m, int, number, bool}` 逐个钉；并与同模块 `dataOr` 同口径（本病的形态正是两者自相矛盾：`dataOr` 早就是 `—`）。执行点 = frontend/worker-h5/tests/worker-h5-position-spec-whitespace.test.mjs（判据 ①）'
+      - '🔴 **判据 ①·纯空白串 ⇒ 缺值（会红）**：`formatSpecValue(''   '', f)` ⇒ `—`，`f ∈ {undefined, m, int, number, bool}` 逐个钉；并与同模块 `dataOr` 同口径（本病的形态正是两者自相矛盾：`dataOr` 早就是 `—`）。执行点 = frontend/bmini-app/report-h5/tests/worker-h5-position-spec-whitespace.test.mjs（判据 ①）'
       - '🔴 **判据 ②·负控（方向也要钉）**：`0` / `"0"` / `"0.0"` / `" 0 "` 仍渲染 **0**（`m` ⇒ `0.000`），`"2.5"` / `" 2.5 "` / 非数文本 `定高买宽` 的既有读数逐字不变 —— 不许把合法 0 当缺值吞掉（0.000 米与「没填」是两件事）。执行点 = 同文件（判据 ②）'
       - '🔴 **判据 ③·trim 不是「见空白就吞」**：`" 12 "` / 制表符换行包住的 `12.5` ⇒ `12` / `12.500`（各口径）。执行点 = 同文件（判据 ③）'
       - '🔴 **判据 ④·报工屏整行不渲染**：`specRows({craft: ''   '', width: ''   ''})` ⇒ `[]`（修前是 `[宽: 0米, 安装工艺: 0]`）；空白与真值混排时空白行消失、`" 0 "` 那一行照旧渲染。执行点 = 同文件（判据 ④）'
@@ -6765,7 +6852,7 @@ cases:
     merge_log: '2026-11-03 新增（issue #7002）。病（`origin/main` 实测）：`formatSpecValue` 的数值路径只挡空串（`value !== ''''`）而 `Number(''   '') === 0` ⇒ 商家没填的部位规格 `''   ''` 被编成 `0`（`format: ''m''` ⇒ `0.000`），与同模块 `dataOr`（`''   ''` ⇒ `—`）自相矛盾；`format: ''m''` 的键（宽 / 高 / 米数）渲染成 0.000 是**给机器的值偏小**（裁短方向）。修法 = 判数前只对**字符串** trim，空 ⇒ 走既有缺值口径；非字符串（含真 0）既有读数逐字不变。取号 = **MC-141**（让号记实：`scripts/next_case_id.py MC` 首次现取给 **MC-139**，随后 CI 的 `test_case_id_claims.py` 判「本 PR #8526 与在飞 PR #8527 / #8529 同时占着 MC-139」⇒ 按 `docs/wiki/Change-Blast-Radius.md` 陷阱 3「后合入者让号」让到现取最大号 + 1 = **MC-141**（#8524 占 140）；工具给的历史空档 MC-099 **不回填**）。红证 = 注入 A（删 trim）4 failed / 2 passed、注入 B（把 0 当缺值）② 红；恢复后 6 passed。'
     traces:
       tests:
-        - "frontend/worker-h5/tests/worker-h5-position-spec-whitespace.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-position-spec-whitespace.test.mjs"
       ci:
         - pr-check.yml
       verifies: []
@@ -7324,23 +7411,23 @@ cases:
       - red-proof
     truths_ref: []
     # ⚠️ 真值暂缺：本判据是**工人端 H5 屏面结构 + 请求白名单**的事实（手写假 doc / 假 fetch 的
-    # `node --test`），由 frontend/worker-h5/tests/worker-h5-machine-rework.test.mjs 验证；
+    # `node --test`），由 frontend/bmini-app/report-h5/tests/worker-h5-machine-rework.test.mjs 验证；
     # 真库上的返工改记 / 回退 / 开单不在本面（服务端口径由既有 Java 单测与工人端既有用例覆盖）。
     user_inputs:
       - "裁床在一体机屏上扫完唛、发现这道活做坏了：屏上只有【完成】，想报返工得退出机台页、回工人工作台、再找返工页 —— 扫过的这张唛还要重扫一遍。"
     expectations: []
     data_checks:
-      - "🔴 **判据 ①·入口在且不抢主位（§31 P1）**：扫码后的详情屏出现「报返工」；主按钮**仍然是**唯一一个 `.wh5-machine__cta` 的【完成】（报返工走次要档 `.wh5-machine__back`）；收起态原因按钮**零 DOM**（不是 CSS 隐藏）。执行点 = frontend/worker-h5/tests/worker-h5-machine-rework.test.mjs::① / ::①′"
-      - "🔴 **判据 ②·走既有写面（不新造端点）**：点原因 ⇒ 恰好一次 `POST /api/worker/production/rework`；装配层调 `api.reportRework(`，端点字面量只留在 `frontend/worker-h5/src/api.mjs` 一处。执行点 = 同文件::② / ::②′"
+      - "🔴 **判据 ①·入口在且不抢主位（§31 P1）**：扫码后的详情屏出现「报返工」；主按钮**仍然是**唯一一个 `.wh5-machine__cta` 的【完成】（报返工走次要档 `.wh5-machine__back`）；收起态原因按钮**零 DOM**（不是 CSS 隐藏）。执行点 = frontend/bmini-app/report-h5/tests/worker-h5-machine-rework.test.mjs::① / ::①′"
+      - "🔴 **判据 ②·走既有写面（不新造端点）**：点原因 ⇒ 恰好一次 `POST /api/worker/production/rework`；装配层调 `api.reportRework(`，端点字面量只留在 `frontend/bmini-app/report-h5/src/api.mjs` 一处。执行点 = 同文件::② / ::②′"
       - "🔴 **判据 ③·上下文随码带出**：请求体 = 刚扫到的那张码 + 原因（白名单，无 `worker_id` / 无 `operation_id`，身份只由 `X-Worker-Session-Id` 解）；展开态摆出「返工对象：<加工单号> · <部位>」；换一张码不跨码携带返工态。执行点 = 同文件::③ / ::③′ / ::③″"
       - "🔴 **负控 ⑤·主动作没被挤掉/接错线**：点【完成】仍走 `scan/complete`，且不连带发返工请求。执行点 = 同文件::⑤"
       - "🔴 **失败/成功两态**：服务端 422 ⇒ 大字显式 + 原因条保持展开（换一个原因是合法动作）；成功 ⇒ 摆**服务端给的**返工单号且入口变「返工已登记」（防重复开单）。执行点 = 同文件::④ / ::④′"
       - "🔴 **红证 ④（注入式，实跑）**：把 `reportBlock` 动作行里的 `${reworkEntry}` 删掉 ⇒ ① 必红（实测 4 pass / 6 fail）；恢复 ⇒ 10 pass / 0 fail。"
-    skip_reason: "[backend-contract] 工人端 H5 的纯前端判据（`node --test` + 手写假 doc / 假 fetch，零 DOM 库、零网络、零 LLM）由 frontend/worker-h5/tests/worker-h5-machine-rework.test.mjs 验证，不进入 agent-eval 冒烟"
-    merge_log: "2026-11-03 新增（issue #7992；壁达现场屏「工序返修」的对位功能，用户逐字「工序返修需要，等同于我们的报返工的功能」）。取号（**两次让号，记实**）：`python3 scripts/next_case_id.py MC` 现取返回历史空档 **MC-099** —— 按裁定**刻意空档不回填**；MC-139~MC-153 在飞/已合占用密集 ⇒ 按派单口径避开，先取 **MC-154**；merge `origin/main` 时与 main 新增的 **MC-154**（#8559 / issue #8310，且同号还被在飞 PR #8561 的 claim `8561-MC-154.json` 占着）撞号 ⇒ 按「**后合入者让号**」顺延终态 **MC-155**。落码 = ① `frontend/worker-h5/src/machine.mjs`：`MACHINE_REWORK_REASONS`（原因短语，与报工页表单 placeholder 同源）+ `reworkTargetLine()`（返工对象 = 加工单号 · 部位）+ `reworkBlock()`（收起态零 DOM / 展开 = 对象 + 原因按钮 + 取消）+ 状态机 `reworkOpen/Close/Start/Done/Failed`（换码清态）；② `frontend/worker-h5/src/machine-app.mjs`：`reportRework(reason)` 调**既有** `api.reportRework`；③ 判据 frontend/worker-h5/tests/worker-h5-machine-rework.test.mjs（10 条，含负控与红证）。形式选择 = 原因走**短语按钮**而不是文本框：机台页刻意零文本输入元素（`frontend/worker-h5/machine.html` 头注释 = IME 兜底那道保险，扫码枪是唯一输入面）。"
+    skip_reason: "[backend-contract] 工人端 H5 的纯前端判据（`node --test` + 手写假 doc / 假 fetch，零 DOM 库、零网络、零 LLM）由 frontend/bmini-app/report-h5/tests/worker-h5-machine-rework.test.mjs 验证，不进入 agent-eval 冒烟"
+    merge_log: "2026-11-03 新增（issue #7992；壁达现场屏「工序返修」的对位功能，用户逐字「工序返修需要，等同于我们的报返工的功能」）。取号（**两次让号，记实**）：`python3 scripts/next_case_id.py MC` 现取返回历史空档 **MC-099** —— 按裁定**刻意空档不回填**；MC-139~MC-153 在飞/已合占用密集 ⇒ 按派单口径避开，先取 **MC-154**；merge `origin/main` 时与 main 新增的 **MC-154**（#8559 / issue #8310，且同号还被在飞 PR #8561 的 claim `8561-MC-154.json` 占着）撞号 ⇒ 按「**后合入者让号**」顺延终态 **MC-155**。落码 = ① `frontend/bmini-app/report-h5/src/machine.mjs`：`MACHINE_REWORK_REASONS`（原因短语，与报工页表单 placeholder 同源）+ `reworkTargetLine()`（返工对象 = 加工单号 · 部位）+ `reworkBlock()`（收起态零 DOM / 展开 = 对象 + 原因按钮 + 取消）+ 状态机 `reworkOpen/Close/Start/Done/Failed`（换码清态）；② `frontend/bmini-app/report-h5/src/machine-app.mjs`：`reportRework(reason)` 调**既有** `api.reportRework`；③ 判据 frontend/bmini-app/report-h5/tests/worker-h5-machine-rework.test.mjs（10 条，含负控与红证）。形式选择 = 原因走**短语按钮**而不是文本框：机台页刻意零文本输入元素（`frontend/bmini-app/report-h5/machine.html` 头注释 = IME 兜底那道保险，扫码枪是唯一输入面）。"
     traces:
       tests:
-        - "frontend/worker-h5/tests/worker-h5-machine-rework.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-machine-rework.test.mjs"
       ci:
         - pr-check.yml
       verifies: []
@@ -7475,11 +7562,11 @@ cases:
   # （tests/unit_ci_workflows/test_gate_coverage_and_same_source.py 的 #4177）。
   # 病：`pr-check.yml` 的 `admin-web-test` 腿在注释里断言「不存在改了仓内别处而本腿该跑的形态」，
   #     而该腿的跨包守卫 `frontend/admin-web/tests/unit/lib/copy-no-markdown-emphasis.test.ts`
-  #     的 `SRC_DIRS` 真读 `frontend/worker-h5/src` ⇒ 纯 worker-h5 PR 的该腿整段跳过（PR 上绿、
+  #     的 `SRC_DIRS` 真读 `frontend/bmini-app/report-h5/src` ⇒ 纯 worker-h5 PR 的该腿整段跳过（PR 上绿、
   #     合并后 main 上红，红只交给下一个碰 admin-web 的 PR）。
   - id: MC-170
     legacy_id: ""
-    title: "门禁触发面必须覆盖本腿断言真读的跨包面（issue #6684）：admin-web 腿的跨包断言真读 frontend/worker-h5/src，而门控只看 frontend/admin-web ⇒ 纯 worker-h5 PR 静默跳过该守卫（假绿）"
+    title: "门禁触发面必须覆盖本腿断言真读的跨包面（issue #6684）：admin-web 腿的跨包断言真读 frontend/bmini-app/report-h5/src，而门控只看 frontend/admin-web ⇒ 纯 worker-h5 PR 静默跳过该守卫（假绿）"
     domains:
       - misc
       - ci
@@ -7499,13 +7586,13 @@ cases:
     expectations: []
     data_checks:
       - "🔴 **判据 ①·读取面现取（会红）**：从守卫源码 `frontend/admin-web/tests/unit/lib/copy-no-markdown-emphasis.test.ts` 的 `const SRC_DIRS = [...]` **现取**扫描面（按 `join(process.cwd(), '…')` 解析，cwd = `frontend/admin-web`）⇒ 必须解析出 ≥1 个目录、每个目录在仓内**真实存在**、且**至少一条在 `frontend/admin-web` 之外**。红证：把 `SRC_DIRS` 改名/删掉 ⇒ 红（口径漂移不许静默空跑）；跨包面被删 ⇒ 红并要求在同一提交里显式撤销门禁面。执行点 = tests/unit_ci_workflows/test_admin_web_gate_reads_worker_h5.py::test_scan_face_is_parsed_from_the_guard_source。"
-      - "🔴 **判据 ②·触发面覆盖（#6684 的实例判据，会红）**：每条跨包读取面都必须被 `.github/workflows/pr-check.yml` 的 `Detect admin-web changes` 步**现取谓词**（从 YAML 结构读 `run` 原文里的 `grep -E '<谓词>'`，**不**从登记册读）命中 ⇒ `frontend/worker-h5/src` 必须命中。红证（内存变异）：把谓词换成只覆盖本包的 `^(frontend/admin-web/)` ⇒ 必红并**具名**报出漏掉的面。执行点 = 同文件::test_live_trigger_covers_cross_package_scan_face 与 TestDiscriminatingPower::test_dropping_the_cross_package_face_turns_the_coverage_judgement_red。"
-      - "🔴 **判据 ③·登记（会红）**：每条跨包读取面必须登记进 tests/unit_ci_workflows/declaration_gate_registry.json 的 `pr-check-admin-web-tests.must_cover`（登记册是「门控真的覆盖它」的唯一声明面）。红证：删掉 `frontend/worker-h5/src` 那条登记 ⇒ 红并具名。执行点 = 同文件::test_cross_package_scan_face_is_registered。"
+      - "🔴 **判据 ②·触发面覆盖（#6684 的实例判据，会红）**：每条跨包读取面都必须被 `.github/workflows/pr-check.yml` 的 `Detect admin-web changes` 步**现取谓词**（从 YAML 结构读 `run` 原文里的 `grep -E '<谓词>'`，**不**从登记册读）命中 ⇒ `frontend/bmini-app/report-h5/src` 必须命中。红证（内存变异）：把谓词换成只覆盖本包的 `^(frontend/admin-web/)` ⇒ 必红并**具名**报出漏掉的面。执行点 = 同文件::test_live_trigger_covers_cross_package_scan_face 与 TestDiscriminatingPower::test_dropping_the_cross_package_face_turns_the_coverage_judgement_red。"
+      - "🔴 **判据 ③·登记（会红）**：每条跨包读取面必须登记进 tests/unit_ci_workflows/declaration_gate_registry.json 的 `pr-check-admin-web-tests.must_cover`（登记册是「门控真的覆盖它」的唯一声明面）。红证：删掉 `frontend/bmini-app/report-h5/src` 那条登记 ⇒ 红并具名。执行点 = 同文件::test_cross_package_scan_face_is_registered。"
       - "🔴 **判据 ④·负控（原有的面一条都不许丢，会红）**：本腿仍必须被 `frontend/admin-web` 与自身定义 `.github/workflows/pr-check.yml` 触发。红证（内存变异）：谓词换成只覆盖 worker-h5 ⇒ 负控必红（整条腿在自己的模块上永不运行＝假绿，比红更糟）。执行点 = 同文件::test_leg_still_triggers_on_its_own_module 与 TestDiscriminatingPower::test_dropping_the_own_module_face_turns_the_negative_control_red。"
       - "🔴 **判据 ⑤·被证伪的声明不得冒充事实（会红）**：`.github/workflows/pr-check.yml` 里那句已被证伪的断言若仍出现，其所在注释块必须带「已被证伪」+ `#6684` 标注（保留「当初为什么这么写」的痕迹，但不许以未标注形态继续误导）。红证：去掉标注 ⇒ 红并打印行号；带标注 ⇒ 不红（对照读数）。执行点 = 同文件::test_refuted_claim_is_not_left_unannotated 与 TestDiscriminatingPower::test_unannotated_refutation_is_detectable_in_memory。"
       - "🔴 **判据 ⑥·既有同源判据必须同批绿（不带病合并）**：tests/unit_ci_workflows/test_gate_coverage_and_same_source.py 的判据 3/4（谓词**逐字**存在于 workflow、触发面**覆盖** `must_cover`）必须同时通过 —— 谓词与登记册单边改都会在那里红。复算：`python3 -m pytest tests/unit_ci_workflows/test_gate_coverage_and_same_source.py tests/unit_ci_workflows/test_admin_web_gate_reads_worker_h5.py -q`。"
     skip_reason: "[backend-contract] 纯静态结构判据（读 pr-check.yml 的 YAML 结构 + 守卫源码的 SRC_DIRS + 登记册 JSON；零网络、零 LLM、不跑该腿），由 tests/unit_ci_workflows/test_admin_web_gate_reads_worker_h5.py 验证，不进入 agent-eval 冒烟"
-    merge_log: "2026-11-03 新增（issue #6684）。取号：按派单口径**直接取 MC-170**（跳过一段以降低与在飞 PR 的撞号概率；现取 `python3 scripts/next_case_id.py MC` 返回的历史空档 MC-145 按裁定**不回填**，main 侧当时最大 = MC-160）⇒ 先 push claim `6684-MC-170.json` 再写码。**病（两条独立读数，均现取）**：① `.github/workflows/pr-check.yml` 的 `admin-web-test` 腿注释里有一句**被证伪**的断言（「⇒ 不存在『改了仓内别处而本腿该跑』的形态」）；② 该腿的跨包守卫 `frontend/admin-web/tests/unit/lib/copy-no-markdown-emphasis.test.ts` 的 `SRC_DIRS` 同时扫 `../worker-h5/src`，而触发谓词只覆盖 `frontend/admin-web/` + 自身 ⇒ 纯 worker-h5 PR 整段跳过该守卫（实证 #6675：只改 `frontend/worker-h5/**` 的 PR 该腿 SUCCESS，合并后同一条守卫在 main 上红）。**修（两半都必须做）**：① 把那句断言**改写成成立的事实**并保留「当初为什么这么写 / 为什么被证伪」的痕迹（只删掉假话 = 下一个人还会照同一套推理写第二遍）；② 谓词精确补 `frontend/worker-h5/src/`（**只补跨包读取面，不扩到整个 `frontend/worker-h5/**`**：守卫只读 `src`）+ 登记册同批改 `predicate` / `must_cover`。**判据** = tests/unit_ci_workflows/test_admin_web_gate_reads_worker_h5.py（读取面现取 / 覆盖率 / 登记 / 负控 / 判别力自证 / 被证伪声明标注），另由既有 test_gate_coverage_and_same_source.py 的逐字同源 + 覆盖判据兜底。⚠️ **代价（如实登记）**：纯 worker-h5 的 PR 现在会跑一次 admin-web 全量（ci_cost_ledger 现取该 job 中位 281.5s，n=8）；这与 issue #6684 候选修法 1 的代价相同，取舍理由 = 守卫读它就必须验它，且 worker-h5 侧另有 `frontend/worker-h5/tests/worker-h5-plain-text-guard.test.mjs` 的等价面（本单**不动**它，两条腿互为冗余而非替代）。⚠️ **未闭合（照实登记）**：其它腿的 TS 断言面自动发现仍未实装（登记册 `unfixed` 已登记该缺口）；本判据只裁这一条腿。"
+    merge_log: "2026-11-03 新增（issue #6684）。取号：按派单口径**直接取 MC-170**（跳过一段以降低与在飞 PR 的撞号概率；现取 `python3 scripts/next_case_id.py MC` 返回的历史空档 MC-145 按裁定**不回填**，main 侧当时最大 = MC-160）⇒ 先 push claim `6684-MC-170.json` 再写码。**病（两条独立读数，均现取）**：① `.github/workflows/pr-check.yml` 的 `admin-web-test` 腿注释里有一句**被证伪**的断言（「⇒ 不存在『改了仓内别处而本腿该跑』的形态」）；② 该腿的跨包守卫 `frontend/admin-web/tests/unit/lib/copy-no-markdown-emphasis.test.ts` 的 `SRC_DIRS` 同时扫 `../worker-h5/src`，而触发谓词只覆盖 `frontend/admin-web/` + 自身 ⇒ 纯 worker-h5 PR 整段跳过该守卫（实证 #6675：只改 `frontend/bmini-app/report-h5/**` 的 PR 该腿 SUCCESS，合并后同一条守卫在 main 上红）。**修（两半都必须做）**：① 把那句断言**改写成成立的事实**并保留「当初为什么这么写 / 为什么被证伪」的痕迹（只删掉假话 = 下一个人还会照同一套推理写第二遍）；② 谓词精确补 `frontend/bmini-app/report-h5/src/`（**只补跨包读取面，不扩到整个 `frontend/bmini-app/report-h5/**`**：守卫只读 `src`）+ 登记册同批改 `predicate` / `must_cover`。**判据** = tests/unit_ci_workflows/test_admin_web_gate_reads_worker_h5.py（读取面现取 / 覆盖率 / 登记 / 负控 / 判别力自证 / 被证伪声明标注），另由既有 test_gate_coverage_and_same_source.py 的逐字同源 + 覆盖判据兜底。⚠️ **代价（如实登记）**：纯 worker-h5 的 PR 现在会跑一次 admin-web 全量（ci_cost_ledger 现取该 job 中位 281.5s，n=8）；这与 issue #6684 候选修法 1 的代价相同，取舍理由 = 守卫读它就必须验它，且 worker-h5 侧另有 `frontend/bmini-app/report-h5/tests/worker-h5-plain-text-guard.test.mjs` 的等价面（本单**不动**它，两条腿互为冗余而非替代）。⚠️ **未闭合（照实登记）**：其它腿的 TS 断言面自动发现仍未实装（登记册 `unfixed` 已登记该缺口）；本判据只裁这一条腿。"
     traces:
       tests:
         - "tests/unit_ci_workflows/test_admin_web_gate_reads_worker_h5.py"
@@ -7516,7 +7603,7 @@ cases:
       verifies: []
   - id: MC-158
     legacy_id: ""
-    title: "工人端菜单以岗位为源：键集补 inbound/reprint（两张已有页面）+ 岗位→默认菜单映射 + 首屏最多 3 项的具名拒错（issue #8337）"
+    title: "工人端菜单以岗位为源：键集补 inbound/reprint（两张已有页面）+ 岗位→默认菜单映射（2026-12-15 去掉每工人 3 项上限）（issue #8337）"
     domains:
       - misc
       - backend
@@ -7531,15 +7618,15 @@ cases:
     expectations: []
     data_checks:
       - "🔴 **判据 ①·键集 ⇄ 工人端真实页面（双向）**：`inbound` / `reprint`（拍照入库 / 补打入库标签）在 bmini 上**早已有页面**（frontend/bmini-app/src/pages/worker/inbound|reprint/index.tsx）却**没有页面键、恒显示** ⇒ 现纳入闭词表 + 默认集合；每个键都有人话名、写侧认得它们。执行点 = WorkerPagesTest::inboundAndReprintPagesAreKeyedNow / everyPageKeyHasAHumanLabel"
-      - "🔴 **判据 ②·每个岗位都有默认菜单且默认键全在键集内**：裁剪/车位 = 报工+计件；仓管 = 入库+补打+库存修正；发货 = 拍照发货+待出库单；每组非空 ⊆ `WorkerPages.ALL`、项数 ≤ 3、且能通过写侧校验（默认值 = 合法值）。执行点 = WorkerPagesTest::everyPositionHasDefaultsInsideTheVocabulary / positionDefaultsMatchTheIssueCriteria"
-      - "🔴 **判据 ③·显式菜单优先于岗位默认（负控）**：建号时同时给岗位与 `workerPages` ⇒ 落库的是**显式集合**（岗位默认被覆盖），且覆盖仍受 3 项上限约束。执行点 = WorkerAdminServiceTest::explicitPagesWinOverThePositionDefaults / perWorkerOverrideStillWinsButIsCapped"
-      - "🔴 **判据 ④·首屏上限 3 项，边界两侧都钉**：正好 3 项 ⇒ 通过；第 4 项 ⇒ 422 具名拒错（说清「最多 3 项」+「你填了 4 项」+ 列出这 4 项）且**零写入**。执行点 = WorkerPagesTest::pageCapIsThreeAndTheFourthIsRejectedByName / WorkerAdminServiceTest::moreThanThePageCapIsRejectedByName"
+      - "🔴 **判据 ②·每个岗位都有默认菜单且默认键全在键集内**：裁剪/车位 = 报工+计件；仓管 = 入库+补打+库存修正；发货 = 拍照发货+待出库单；每组非空 ⊆ `WorkerPages.ALL`、且能通过写侧校验（默认值 = 合法值；2026-12-15 起不再有 3 项上限）。执行点 = WorkerPagesTest::everyPositionHasDefaultsInsideTheVocabulary / positionDefaultsMatchTheIssueCriteria"
+      - "🔴 **判据 ③·显式菜单优先于岗位默认（负控）**：建号时同时给岗位与 `workerPages` ⇒ 落库的是**显式集合**（岗位默认被覆盖），且覆盖不受 3 项上限约束（2026-12-15 去掉）。执行点 = WorkerAdminServiceTest::explicitPagesWinOverThePositionDefaults / perWorkerOverrideStillWinsAndIsNotCapped"
+      - "🔴 **判据 ④·无每工人菜单项数上限**（2026-12-15 用户逐字「不能有3项限制，改掉」）：4 项、全部 11 项都通过写侧校验并原样落库；上限常量不得复活（重引入 ⇒ 红）。执行点 = WorkerPagesTest::moreThanThreePagesAreAcceptedWithoutCap / exposesNoPerWorkerPageCap / WorkerAdminServiceTest::moreThanThreePagesAreAccepted"
       - "🔴 **判据 ⑤·改岗位 ⇒ 菜单按新岗位重新带出**（岗位是源；`PUT /api/admin/workers/{id}/position` 两列一起显式 set）：仓管 ⇒ 入库+补打+库存修正；清岗位 ⇒ 回到未收窄（全部页面）。执行点 = WorkerAdminServiceTest::updateWorkerPositionReDerivesTheMenu / clearingThePositionReturnsToAllPages / AdminWorkerControllerTest::updateWorkerPositionReturnsTheDerivedMenu"
       - "🔴 **判据 ⑥·存量数据不回退**：旧键集（无 `inbound`/`reprint`）读面原样下发、**不**被默认集合反向放宽（不做隐式补齐）、未知/已撤键照旧裁掉且不抛异常；车位工（收窄到报工+计件）在工人工作台上**取不到**「拍照入库 / 补打入库标签」两个入口。执行点 = WorkerPagesTest::legacyStoredSetsKeepWorkingAndAreNotWidened / frontend/bmini-app/tests/worker-home-page.test.tsx::「车位工看不见」"
-      - "🔴 **红证（注入式，实跑）**：① 把 `仓管` 从 `positionDefaults()` 删掉 ⇒ 判据 ② 红（`containsExactlyInAnyOrderElementsOf(positions())` 具名报缺）；② 把 `validateRestriction` 末尾的 `MAX_PAGES_PER_WORKER` 检查摘掉 ⇒ 判据 ④ 红（第 4 项静默通过）。两次注入各自单变量、恢复即绿。"
+      - "🔴 **红证（注入式，实跑）**：① 把 `仓管` 从 `positionDefaults()` 删掉 ⇒ 判据 ② 红（`containsExactlyInAnyOrderElementsOf(positions())` 具名报缺）；② 把上限校验加回 `validateRestriction`（`pages.size() > 3` ⇒ 422）⇒ 判据 ④ 红（第 4 项被拒）；恢复即绿。两次注入各自单变量。"
       - "**边界（照实登记，§19.1）**：① `order`（我的活）**仍是「键已登记、面待建」**（issue #6764 §6.2 待裁定）—— 判据 ① 的「双向」对本键是**具名白名单**，不是「每键都有面」；② 存量工人**不重置** `worker_pages`（and 不做迁移回填）：没有岗位的存量档案行为与今天一字不差；③ 岗位不是权限（不写 `users.permissions`、不进 `user_roles`，授权判据仍是 `/api/worker/**` 403）；④ 本批**未**改商家后台配置面板（岗位下拉的读面 = `GET /api/admin/worker-pages` 的 `positions` / `position_defaults`，面板改造另单）。"
     skip_reason: "[backend-contract] 闭词表 / 岗位映射 / 写侧上限是**确定性判据**（Java 单测 + 端侧渲染），由 backend/admin-api/src/test 的 WorkerPagesTest / WorkerAdminServiceTest / AdminWorkerControllerTest 与 frontend/bmini-app/tests/worker-home-page.test.tsx 验证，非 LLM 行为，不进入 agent-eval 冒烟"
-    merge_log: "2026-11-03 新增（issue #8337；用户 2026-11-01 逐字「通常每个工序或者每个工人只能操作 1-3 个菜单，根据工人岗位来定菜单的」）。病 = ① 工人档案菜单逐人自由勾选、与企业里岗位无关；② 拍照入库 / 补打入库标签**无页面键、恒显示**（任何岗位都看得见）；③ 默认 = 全开（8 项）。修 = ① `WorkerPages` 新增 `INBOUND` / `REPRINT` 键（进 ALL + 默认集合，存量「未收窄」工人零变化）；② 新增岗位闭词表（裁剪/车位/仓管/发货）+ `positionDefaults()` 映射 + `defaultPagesFor()`（未设/未知岗位 ⇒ 回落全部默认页，fail-open）；③ `MAX_PAGES_PER_WORKER = 3` 落在写侧 `validateRestriction`（超出 ⇒ 具名 422：上限 / 你填了几项 / 这四项）；④ `WorkerAdminService.createWorker(…, workerPosition)` 建号按岗位带出默认菜单（显式 `workerPages` 优先）+ `updateWorkerPosition`（改岗位重带菜单、清岗位回到未收窄）；岗位落 `users.position`（纯展示字段，**零迁移**）；⑤ 闭词表/岗位/上限经 `GET /api/admin/worker-pages` 下发（配置面唯一来源）；⑥ bmini 工人工作台按 `inbound` / `reprint` 门控两个入口（此前 `ALWAYS_VISIBLE`），`/w/` 侧只镜像闭词表。取号 **MC-158**：现取 `origin/main` 的 `.github/cases/claims/` 最大 = MC-156、两个 open PR（#8561 / #8563）逐个核其 heads 的 claim（MC-155 / MC-156）⇒ MC-157 起安全，按派单口径自 MC-158 起取（main 随后被 #8563 占 MC-157，选 158 因此是对的），并同 PR 加 claim `.github/cases/claims/8568-MC-158.json`。🔴 **存量口径裁定（2026-11-03，集成侧明确否决回填迁移）**：不做 `V206` 回填 —— 理由 ① 把两个键追加回**所有**收窄集会**反向打穿判据 ③**（车位工重新看得见入库/补打）；② 靠「他以前看得见 ⇒ 他大概是仓管」猜岗位 = 第二份会漂的真值。现行口径 = 「未收窄（NULL）= 零回退（`defaultPages()` 已含两键）+ 收窄集 = 真值（缺键即隐藏）+ 改岗位按新岗位重带」；残余面 = 收窄只有管理员显式设过才发生，处置是**两次点击**（设岗位「仓管」自带三项），不是数据损坏。该裁定由**类级守卫**钉住：`tests/unit_ci_workflows/test_worker_pages_no_legacy_backfill.py`（迁移/服务层出现「对存量 worker_pages 非空且缺键者追加键」即红；白名单为空；红证实跑：塞一个 `V206__tmp_backfill_probe.sql` ⇒ **2 failed** 并具名报出该文件与该 UPDATE 语句；删掉 ⇒ 2 passed）。"
+    merge_log: "2026-11-03 新增（issue #8337；用户 2026-11-01 逐字「通常每个工序或者每个工人只能操作 1-3 个菜单，根据工人岗位来定菜单的」）。病 = ① 工人档案菜单逐人自由勾选、与企业里岗位无关；② 拍照入库 / 补打入库标签**无页面键、恒显示**（任何岗位都看得见）；③ 默认 = 全开（8 项）。修 = ① `WorkerPages` 新增 `INBOUND` / `REPRINT` 键（进 ALL + 默认集合，存量「未收窄」工人零变化）；② 新增岗位闭词表（裁剪/车位/仓管/发货）+ `positionDefaults()` 映射 + `defaultPagesFor()`（未设/未知岗位 ⇒ 回落全部默认页，fail-open）；③ `MAX_PAGES_PER_WORKER = 3` 落在写侧 `validateRestriction`（超出 ⇒ 具名 422：上限 / 你填了几项 / 这四项）；④ `WorkerAdminService.createWorker(…, workerPosition)` 建号按岗位带出默认菜单（显式 `workerPages` 优先）+ `updateWorkerPosition`（改岗位重带菜单、清岗位回到未收窄）；岗位落 `users.position`（纯展示字段，**零迁移**）；⑤ 闭词表/岗位/上限经 `GET /api/admin/worker-pages` 下发（配置面唯一来源）；⑥ bmini 工人工作台按 `inbound` / `reprint` 门控两个入口（此前 `ALWAYS_VISIBLE`），`/b/report/` 侧只镜像闭词表。取号 **MC-158**：现取 `origin/main` 的 `.github/cases/claims/` 最大 = MC-156、两个 open PR（#8561 / #8563）逐个核其 heads 的 claim（MC-155 / MC-156）⇒ MC-157 起安全，按派单口径自 MC-158 起取（main 随后被 #8563 占 MC-157，选 158 因此是对的），并同 PR 加 claim `.github/cases/claims/8568-MC-158.json`。🔴 **存量口径裁定（2026-11-03，集成侧明确否决回填迁移）**：不做 `V206` 回填 —— 理由 ① 把两个键追加回**所有**收窄集会**反向打穿判据 ③**（车位工重新看得见入库/补打）；② 靠「他以前看得见 ⇒ 他大概是仓管」猜岗位 = 第二份会漂的真值。现行口径 = 「未收窄（NULL）= 零回退（`defaultPages()` 已含两键）+ 收窄集 = 真值（缺键即隐藏）+ 改岗位按新岗位重带」；残余面 = 收窄只有管理员显式设过才发生，处置是**两次点击**（设岗位「仓管」自带三项），不是数据损坏。该裁定由**类级守卫**钉住：`tests/unit_ci_workflows/test_worker_pages_no_legacy_backfill.py`（迁移/服务层出现「对存量 worker_pages 非空且缺键者追加键」即红；白名单为空；红证实跑：塞一个 `V206__tmp_backfill_probe.sql` ⇒ **2 failed** 并具名报出该文件与该 UPDATE 语句；删掉 ⇒ 2 passed）。🔴 **2026-12-15 改判（用户 10:19 逐字「不能有3项限制，改掉」）**：去掉「每工人最多 3 项」上限 —— `WorkerPages.MAX_PAGES_PER_WORKER` 与 `validateRestriction` 的上限校验删除、目录端点不再下发 `max_pages_per_worker`；岗位默认菜单（裁剪/车位 2 项、仓管 3 项、发货 2 项）**保留为默认值**、不再是上限；前端勾能力页只增删该键、基础页不丢、全 11 项可保存。本条的判据 ②③④ 与红证按新口径改写。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/worker/WorkerPagesTest.java"
@@ -7547,7 +7634,7 @@ cases:
         - "backend/admin-api/src/test/java/com/migao/admin/controller/AdminWorkerControllerTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/controller/WorkerPageCatalogControllerTest.java"
         - "frontend/bmini-app/tests/worker-home-page.test.tsx"
-        - "frontend/worker-h5/tests/worker-h5-pages.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-pages.test.mjs"
       ci:
         - pr-check.yml
       verifies: []
@@ -8020,22 +8107,22 @@ cases:
       - "（2026-11-04 同一次裁定，逐字三条）「安卓一体机和 window 一体机功能完全一样，也有串口和下发动作」/「手持标签机不需要裁高计算/下发」/「接受，我也希望一个包搞定」"
     expectations: []
     data_checks:
-      - "**判据 ①（会红）·无壳 ⇒ 隐藏**：本机桥**整块缺失**或非对象（数组 / 字符串 / 数字 / 布尔）一律当「没有该能力」⇒ 裁高计算入口与打印入库标签**都不渲染**；这是普通浏览器（真没有串口 / 蓝牙）的正确形态。控制组：真给能力凭据时两个入口各自出现（防空断言）。执行点 = frontend/worker-h5/tests/worker-h5-8609-capabilities.test.mjs 的判据 ①。红证：把能力读取改成恒返回凭据 ⇒ 该判据当场红（实测 7 条红）。"
+      - "**判据 ①（会红）·无壳 ⇒ 隐藏**：本机桥**整块缺失**或非对象（数组 / 字符串 / 数字 / 布尔）一律当「没有该能力」⇒ 裁高计算入口与打印入库标签**都不渲染**；这是普通浏览器（真没有串口 / 蓝牙）的正确形态。控制组：真给能力凭据时两个入口各自出现（防空断言）。执行点 = frontend/bmini-app/report-h5/tests/worker-h5-8609-capabilities.test.mjs 的判据 ①。红证：把能力读取改成恒返回凭据 ⇒ 该判据当场红（实测 7 条红）。"
       - "**判据 ①′（会红）·旧壳 ⇒ 不隐藏（迁移期「未知 ≠ 没有」）**：桥**在场但没有能力表**（线上 1.0.2 旧壳的真实形态：桥只有 `post`，证据 = frontend/bmini-app/tests/inbound-print-channel.test.ts 的终端打印桥夹具）⇒ 两条入口**都在**（未知不等于没有；否则会把线上真实工人的入口弄没）。同一判据里还有一条负控：能力表在场且两条都缺 ⇒ 两条都隐藏（防「unknown 写成恒显示」）。执行点 = 同上文件判据 ①′ 与 ④′。红证：把 unknown 并入 absent ⇒ 该判据当场红（实测 3 条红，含装配层那条 ④′）。🔴 **迁移分支的移除条件**：A 包（终端仓能力桥）全量到达设备后，把 unknown 并入 absent（同一分支隐藏），并同批把本判据从「都在」改成「都隐藏」—— 否则迁移口子会永久留着。"
       - "**判据 ①″（会红）·有能力表 ⇒ fail-closed 主体**：能力表是对象时逐键判定 —— 缺键 / `null` / 空串 / 空白 / 布尔 / 数字 / 对象 / 数组 / 键名拼错一律当「没有该能力」，且**只隐藏缺的那一条**（只给裁高机链路 ⇒ 只出裁高入口，不许一刀切把打印也藏了）。执行点 = 同上文件判据 ①″。红证：把能力读取改成恒返回凭据 ⇒ 该判据当场红（同上组读数）。"
       - "**判据 ②（会红）**：同一份工人页面集（全开）下两台设备菜单不同，差异只来自本机能力 —— 手持标签机只有「打印入库标签」、安卓一体机只有「裁高计算」（该入口文案 2026-11-05 起去掉端名「（一体机）」，issue #8683；本判据只认入口 **id 集合**，与文案无关）；两个能力都具备的设备两个入口都在；非硬件面（页头 / 报工卡 / 返工记录入口）逐字不受影响。执行点 = 同上文件判据 ②。红证：把本机能力从判定里去掉（入口恒开）⇒ 两台设备入口集合一模一样 ⇒ 该判据当场红（实测 8 条红）。"
       - "**判据 ③（会红）**：无硬件不阻断其它功能 —— 裁高机与标签机都缺席时，报工按钮仍渲染且未被禁用、套号与部位信息在、返工记录入口在、成品入库卡的信息面（入库单 / 仓位）照旧显示。执行点 = 同上文件判据 ③。红证：注入「无串口 ⇒ 报工按钮禁用」这个错误修法 ⇒ 该判据当场红（实测 1 条红）。"
       - "**判据 ④ / ④′（会红）**：出错不白屏（回归面）—— 浏览器直接打开工人报工页（没有壳）时装配层落成「无壳」，登录卡 / 扫码页 / 页头一个都不消失、不往错误面写内容；同一装配层喂旧壳形态的桥 ⇒ 裁高入口仍在（迁移期不退化）。执行点 = 同上文件判据 ④ 与 ④′。红证：拆掉桥缺失的护栏（裸取桥上的能力表）⇒ 渲染抛错、判据④当场红（实测 4 条红，含 ① 与 ①′）。"
       - "**类级元守卫（会红）**：a）本机桥的代码级引用只许出现在装配层且恰好一次，渲染模块是纯函数层（不读 window / globalThis / document），且两个硬件入口只能经同一个三态出口判定（旁路判定 ⇒ 红）、且页面侧出现 capabilities 的赋值路径 ⇒ 红（第三轴只读：写回 = 页面替壳做决定）；b）能力读取器暴露的轴与「能力 → 入口」台账逐键相等（未登记即红、两个方向都判）、三态常量互不相同；c）台账每一条都要在 absent / unknown / present-缺键 / present-在场 四种状态下各判一次。执行点 = 同上文件元守卫 a/b/c。红证：注入「读取器恒真」⇒ b/c 红；在渲染模块里加一处全局桥引用或旁路判定 ⇒ a 红。"
-      - "**C 包补面（会红）·壳差异矩阵 / 两端同一批 / 没有 UI 面的三键**：五档设备档案（windows-all-in-one / android-all-in-one / handheld-label / old-shell-1.0.2 / no-shell）× 同一批五个页面面（登录 / 扫码 / 选套 / 报工-工序已定 / 报工-工序未确定）逐项判入口，剥掉两个硬件入口块 + 归一能力凭据后五档渲染**逐字相同**（差异只允许来自 capabilities）；Windows 一体机与安卓一体机 capabilities 等价 ⇒ 渲染逐字相同（唯一允许差异 = 凭据串 `serial:COM3` ⇄ `serial:/dev/ttyS1`）；`scan.hid` / `scan.camera` / `update.channel` 注入任意取值（在场 / 缺省 / null / 布尔 / 空串 / 数字 / 数组 / 对象）⇒ 五个页面面逐字不变（三键**有意不进台账**：在 /w/ 上没有 UI 面）；串口 × 蓝牙 × 摄像头 2³ 逐组合判 fail-closed（摄像头零影响、无硬件不阻断其它功能），`unknown` / `absent` 语义不变。执行点 = frontend/worker-h5/tests/worker-h5-8609-shell-matrix.test.mjs 的判据 ⑤ / ②′ / ⑥ / ⑦ + 元守卫 d。红证（单变量注入、逐字节复原，本包实测）：I1 把 update.channel 当菜单判据 ⇒ 3 红（⑤ / ②′ / ⑦）；I2 camera 影响打印按钮 ⇒ 2 红（⑥ / ⑦）；I3 裁高入口恒开（忽略凭据）⇒ 4 红（⑤ / ⑥ / ⑦ / 元守卫 d）；I4 unknown 并入 absent ⇒ 3 红（⑤ / ⑦ / 元守卫 d），同一注入下 B 包面红 3 条（①′ / ④′ / 元守卫 c）。人读矩阵 + 本仓测不了什么 + 重启条件 = docs/testing/terminal-shell-capability-matrix.md。"
+      - "**C 包补面（会红）·壳差异矩阵 / 两端同一批 / 没有 UI 面的三键**：五档设备档案（windows-all-in-one / android-all-in-one / handheld-label / old-shell-1.0.2 / no-shell）× 同一批五个页面面（登录 / 扫码 / 选套 / 报工-工序已定 / 报工-工序未确定）逐项判入口，剥掉两个硬件入口块 + 归一能力凭据后五档渲染**逐字相同**（差异只允许来自 capabilities）；Windows 一体机与安卓一体机 capabilities 等价 ⇒ 渲染逐字相同（唯一允许差异 = 凭据串 `serial:COM3` ⇄ `serial:/dev/ttyS1`）；`scan.hid` / `scan.camera` / `update.channel` 注入任意取值（在场 / 缺省 / null / 布尔 / 空串 / 数字 / 数组 / 对象）⇒ 五个页面面逐字不变（三键**有意不进台账**：在 /b/report/ 上没有 UI 面）；串口 × 蓝牙 × 摄像头 2³ 逐组合判 fail-closed（摄像头零影响、无硬件不阻断其它功能），`unknown` / `absent` 语义不变。执行点 = frontend/bmini-app/report-h5/tests/worker-h5-8609-shell-matrix.test.mjs 的判据 ⑤ / ②′ / ⑥ / ⑦ + 元守卫 d。红证（单变量注入、逐字节复原，本包实测）：I1 把 update.channel 当菜单判据 ⇒ 3 红（⑤ / ②′ / ⑦）；I2 camera 影响打印按钮 ⇒ 2 红（⑥ / ⑦）；I3 裁高入口恒开（忽略凭据）⇒ 4 红（⑤ / ⑥ / ⑦ / 元守卫 d）；I4 unknown 并入 absent ⇒ 3 红（⑤ / ⑦ / 元守卫 d），同一注入下 B 包面红 3 条（①′ / ④′ / 元守卫 c）。人读矩阵 + 本仓测不了什么 + 重启条件 = docs/testing/terminal-shell-capability-matrix.md。"
     skip_reason: "[frontend-contract] 确定性页面判据（node --test: worker-h5-8609-capabilities），计分通道 = traces.tests 里那三个真实测试文件；非 LLM 行为，不进入 agent-eval 冒烟。真机与真浏览器面见 PR body 的「真机观测」段"
     merge_log: "2026-11-04 新增（issue #8609 的 B 包：页面显隐吃本机能力）。取号 MC-192（MC-180~191 已占用 / 在飞，派单口径指定 192 起）。红证：四次单变量注入逐条实跑（能力读取恒真 / 能力移出判定 / 无硬件即禁用报工 / 拆掉桥缺失护栏）分别红 6 / 5 / 1 / 2 条，逐字节恢复后 7/7 绿。"
     traces:
       tests:
-        - "frontend/worker-h5/tests/worker-h5-8609-capabilities.test.mjs"
-        - "frontend/worker-h5/tests/worker-h5-8609-shell-matrix.test.mjs"
-        - "frontend/worker-h5/tests/worker-h5-pages.test.mjs"
-        - "frontend/worker-h5/tests/worker-h5-worker-entries.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-8609-capabilities.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-8609-shell-matrix.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-pages.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-worker-entries.test.mjs"
       ci:
         - pr-check.yml
       verifies: []
@@ -8555,28 +8642,28 @@ cases:
       - no-end-fork
       - red-proof
     truths_ref: []
-    precondition: "零运行期前置（纯渲染判据）：被测对象 = frontend/worker-h5 的渲染产物（页头入口栏与机台屏 h1）与静态页 title；前置 = node 可跑、worker-h5 的 src 可加载 —— 由仓本身满足。不成立时的红形态已内建：渲染不出入口 / 没有 h1 / 静态页没有 title ⇒ 判据自己红并具名是哪一面，绝不静默跳过。零网络 / 零 LLM / 零 DB。"
+    precondition: "零运行期前置（纯渲染判据）：被测对象 = frontend/bmini-app/report-h5 的渲染产物（页头入口栏与机台屏 h1）与静态页 title；前置 = node 可跑、worker-h5 的 src 可加载 —— 由仓本身满足。不成立时的红形态已内建：渲染不出入口 / 没有 h1 / 静态页没有 title ⇒ 判据自己红并具名是哪一面，绝不静默跳过。零网络 / 零 LLM / 零 DB。"
     user_inputs:
       - "issue #8683：手持标签机现在也能进裁高页（终端仓 #56 / PR #57：菜单「⋮ → 裁高计算」与同一张入口）⇒ 入口上的「（一体机）」与行为不符，文案改成「裁高计算」，不按端分叉"
       - "2026-11-04 用户逐字（终端仓 #56）：「把裁高页面功能做进手持标签机，然后进行样式适配后进行测试安卓自动连通串口和下发功能mock验证」⇒ 两端同一个入口语义，页面不再属于某一端"
       - "边界：只改文案，不动入口行为与权限；终端仓（migao-terminal）零改动、不注入不改页面；不新增第二套 UI 分支，也不在 bmini 上新建卡片（issue 正文写的「bmini 工人首页卡片」在 main 上并不存在，已按意图改到真实落点）"
     expectations: []
     data_checks:
-      - "**判据 1（会红）·入口文案 = 「裁高计算」**：工人页头入口栏（`cut_calc` ∈ 页面集且本机有裁高机链路）渲染出的裁高链接文字逐字等于「裁高计算」；改回「裁高计算（一体机）」⇒ 本条具名红（实测：把入口文案改回带端名 ⇒ 本文件 ① 与 ④ 各自具名红，另两条既有断言同步红 = 4 failed / 41 passed）。执行点 = frontend/worker-h5/tests/worker-h5-no-device-name-copy.test.mjs"
+      - "**判据 1（会红）·入口文案 = 「裁高计算」**：工人页头入口栏（`cut_calc` ∈ 页面集且本机有裁高机链路）渲染出的裁高链接文字逐字等于「裁高计算」；改回「裁高计算（一体机）」⇒ 本条具名红（实测：把入口文案改回带端名 ⇒ 本文件 ① 与 ④ 各自具名红，另两条既有断言同步红 = 4 failed / 41 passed）。执行点 = frontend/bmini-app/report-h5/tests/worker-h5-no-device-name-copy.test.mjs"
       - "**判据 2（会红）·机台屏标题 = 「裁高计算」**：机台屏「等扫码那一屏」的标题文字逐字等于「裁高计算」（入口与页面标题必须同一句话）；改回带端名 ⇒ 本条 + 类级判据各自具名红（实测：把屏上标题改回带端名 ⇒ 本文件 ② / ④ / ⑤ 与 worker-h5-machine 的屏上标题断言红 = 4 failed / 29 passed）。执行点 = 同判据 1 的判据文件"
-      - "**判据 3（会红）·静态页标题 = 「裁高计算」**：`frontend/worker-h5/machine.html` 的页面标题逐字等于「裁高计算」（浏览器标签页 / kiosk 标题栏都会念它）；改回带端名 ⇒ 本条红。执行点 = 同判据 1 的判据文件"
+      - "**判据 3（会红）·静态页标题 = 「裁高计算」**：`frontend/bmini-app/report-h5/machine.html` 的页面标题逐字等于「裁高计算」（浏览器标签页 / kiosk 标题栏都会念它）；改回带端名 ⇒ 本条红。执行点 = 同判据 1 的判据文件"
       - "**判据 4（会红）·类级：用户可见面出现端名 ⇒ 红**：把所有用户可见面（工人主屏 / 机台屏 / 现取的全部静态页标题，清单走目录现取、不手写）剥注释、剥标签后的可见文本扫一遍，命中「一体机」/「手持机」（「安卓一体机」含前者子串 ⇒ 同条覆盖）⇒ 具名报出「哪一面 :: 命中片段」。红证实跑：机台屏标题改回「裁高计算（一体机）」⇒ 类级判据当场红并报出机台屏那一面与命中片段。执行点 = 同判据 1 的判据文件"
       - "**判据 5（会红）·负向对照（判据 4 不是空断言）**：把端名写回机台屏的渲染产物后再跑同一把尺子必须命中；未注入时不命中（同一把尺子两读数）。变异未生效（锚点漂移）⇒ 本条红。执行点 = 同判据 1 的判据文件"
       - "**判据 6·既有断言同步（是同步、不是弱化）**：worker-h5 的 pages / worker-entries / machine / 8609-capabilities 四处断言旧文案改成新文案（仍是逐字匹配 ⇒ 改回旧文案照样红），另有 plain-text-guard 与 machine-screen-contrast 两处注释同步；bmini 侧只改 workerMenu / pageEntries 两处注释，用户可见面零改动。执行点 = 上述文件"
-    skip_reason: "[frontend-contract] 纯前端文案 + 渲染产物判据（零 LLM / 零网络 / 零 DB / 零权限面）：判据在 traces.tests 的 worker-h5 渲染测试里（不进 agent-eval 冒烟）；权威执行面 = frontend/worker-h5/tests/worker-h5-no-device-name-copy.test.mjs 与既有 worker-h5 渲染判据"
-    merge_log: "2026-11-05 新增（issue #8683）。现取读数（`git show origin/main:frontend/bmini-app/src/pages/worker/home/index.tsx`）：bmini 工人首页没有裁高计算卡片 —— issue 正文写的落点（bmini 工人首页卡片）与 main 事实不符；「裁高计算（一体机）」的用户可见落点实际在 frontend/worker-h5：页头入口栏（裁高入口链接）、machine.mjs 的屏上标题、machine.html 的页面标题。⇒ 按 issue 的意图（两端同一个入口、不按端分叉）改这三处，并落类级守卫（用户可见面出现端名 ⇒ 红）；bmini 侧只改两处引用旧文案的注释，终端仓零改动。红证 = 两次单变量注入逐条实跑并逐字节还原（屏上标题改回带端名 ⇒ 4 failed；入口文案改回带端名 ⇒ 4 failed）；还原后 node --test 全量 worker-h5 = 421 passed / 0 failed。"
+    skip_reason: "[frontend-contract] 纯前端文案 + 渲染产物判据（零 LLM / 零网络 / 零 DB / 零权限面）：判据在 traces.tests 的 worker-h5 渲染测试里（不进 agent-eval 冒烟）；权威执行面 = frontend/bmini-app/report-h5/tests/worker-h5-no-device-name-copy.test.mjs 与既有 worker-h5 渲染判据"
+    merge_log: "2026-11-05 新增（issue #8683）。现取读数（`git show origin/main:frontend/bmini-app/src/pages/worker/home/index.tsx`）：bmini 工人首页没有裁高计算卡片 —— issue 正文写的落点（bmini 工人首页卡片）与 main 事实不符；「裁高计算（一体机）」的用户可见落点实际在 frontend/bmini-app/report-h5：页头入口栏（裁高入口链接）、machine.mjs 的屏上标题、machine.html 的页面标题。⇒ 按 issue 的意图（两端同一个入口、不按端分叉）改这三处，并落类级守卫（用户可见面出现端名 ⇒ 红）；bmini 侧只改两处引用旧文案的注释，终端仓零改动。红证 = 两次单变量注入逐条实跑并逐字节还原（屏上标题改回带端名 ⇒ 4 failed；入口文案改回带端名 ⇒ 4 failed）；还原后 node --test 全量 worker-h5 = 421 passed / 0 failed。"
     traces:
       tests:
-        - "frontend/worker-h5/tests/worker-h5-no-device-name-copy.test.mjs"
-        - "frontend/worker-h5/tests/worker-h5-pages.test.mjs"
-        - "frontend/worker-h5/tests/worker-h5-worker-entries.test.mjs"
-        - "frontend/worker-h5/tests/worker-h5-machine.test.mjs"
-        - "frontend/worker-h5/tests/worker-h5-8609-capabilities.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-no-device-name-copy.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-pages.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-worker-entries.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-machine.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-8609-capabilities.test.mjs"
       ci:
         - pr-check.yml
       verifies: []
@@ -9091,7 +9178,7 @@ cases:
 
   - id: MC-226
     legacy_id: ""
-    title: "小程序工人端 P2b：把 /w/ 的裁高计算 / 精裁清单 / 质检记录搬成三条只读面（issue #7813）—— 四条硬约束逐条落地（旧码必选套不默认第 1 套 / 工序未定无写动作 / 未登录无动作 / 屏上只认服务端），零后端改动、/w/ 一字未动"
+    title: "小程序工人端 P2b：把 /b/report/ 的裁高计算 / 精裁清单 / 质检记录搬成三条只读面（issue #7813）—— 四条硬约束逐条落地（旧码必选套不默认第 1 套 / 工序未定无写动作 / 未登录无动作 / 屏上只认服务端），零后端改动、/b/report/ 一字未动"
     domains:
       - worker
       - bmini
@@ -9125,7 +9212,7 @@ cases:
       - "**判据 ④（会红）**：屏上只认服务端给的结论 —— 质检状态词五态（读取中 / 未读到 / 正常 / 待复检 / 已判报废）由 `qualityStateText` 单点产出；**读失败绝不说「正常」**，403（未开通「质检」）也必须是「未读到」+ 可行动提示；「去报工」只交这次扫到的码（不猜套 / 不猜工序）。红证 = 把 error 分支并进「正常」、或把 `set_id`/`operation_id` 塞进交接 URL ⇒ 红。"
       - "**判据 ⑤（会红，链内修）**：旧码候选清单读服务端的 `selections`（不是标记串 `needs_selection`）—— 改前 bmini 报工页把标记串当候选，真实响应下套号按钮一个都渲染不出来（夹具比真响应「好看」= 假绿）。判据 = report-state.test.ts 的「服务端真响应形态」用例；红证 = 退回读 `needs_selection` ⇒ 套号清单为空 ⇒ 红。"
       - "**判据 ⑥（会红）**：三条入口各跟自己的页面键走（裁床两张 = `cut_calc`，质检 = `inspect`）；只开一个键时另外两条不出现（入口显隐 ≠ 访问拦截）。红证 = 入口写成无条件渲染 ⇒ worker-home-menu 的 ⑧ 红；新页面不登记入口台账 ⇒ page-entry-reachability 的 L2 红。"
-      - "**判据 ⑦（零后端改动，可复算）**：`git diff --stat origin/main..HEAD -- backend/` 为空、`-- frontend/worker-h5/` 为空；数据全部来自既有只读端点（cutting-height / scan 的 `set_overview.cut_plan` / quality latest），新增两个 service 只有 GET。"
+      - "**判据 ⑦（零后端改动，可复算）**：`git diff --stat origin/main..HEAD -- backend/` 为空、`-- frontend/bmini-app/report-h5/` 为空；数据全部来自既有只读端点（cutting-height / scan 的 `set_overview.cut_plan` / quality latest），新增两个 service 只有 GET。"
     skip_reason: "[frontend-contract] 判据全部离线（纯函数 + jsdom 装配 + 源码静态面）；微信扫码入口、真机渲染与真库数据不在本面，不进入 agent-eval 冒烟（本单不触 agent 行为）"
     merge_log:
       - "2026-11-05 新增（issue #7813 P2b）。号段说明：本单原取 MC-222，因 #8176（PR #8711）先合并占用 ⇒ 按「后合入者让号」改 MC-226（claim = .github/cases/claims/8716-MC-226.json）。"
@@ -9298,7 +9385,7 @@ cases:
     # tests/test_playbook_* 与 tests/unit_ci_workflows/test_playbook_condition_contract.py 验证；
     # 真实 B 端会话的自动落卡管道（P1b）不在本面，见 skip_reason。
     user_inputs:
-      - "B 端商家在会话里纠正过一次口径（「报价按整卷走，除非客户要零裁」）。旧形态下这条纠正只活在当次会话里：黄金策的会话根本不在蒸馏面内（蒸馏读的是人工客服的 agent_sessions），user_memories 又是 C 端顾客画像且对 mibao 关闭 ⇒ 「纠正一次」不可能变成「全企业受益」"
+      - "B 端商家在会话里纠正过一次口径（「报价按整卷走，除非客户要零裁」）。旧形态下这条纠正只活在当次会话里：生意管家的会话根本不在蒸馏面内（蒸馏读的是人工客服的 agent_sessions），user_memories 又是 C 端顾客画像且对 mibao 关闭 ⇒ 「纠正一次」不可能变成「全企业受益」"
     expectations:
       - tool: direct_reply
     data_checks:
@@ -9439,19 +9526,19 @@ cases:
       - "这三条判据都是**纯函数**调用 `capabilityShown(caps, axis)`，不启动壳、不连设备 ⇒ 前置不成立的表现是「函数收到 null 而不是 builtin」，与「入口不渲染」不同，可区分"
       - "反向负控组的前置是相反值（空串 / 纯空白 / null / undefined），必须是**四种都试过**而不是只试 null"
     user_inputs:
-      - "工人用手持标签机（Android 壳报 print.label=builtin，商米内置打印服务）打开 /w/ ⇒ 「打印入库标签」入口必须出现"
-      - "工人用安卓一体机（cut.link=serial:/dev/ttyS1）打开 /w/ ⇒ 「裁高计算」入口必须出现"
+      - "工人用手持标签机（Android 壳报 print.label=builtin，商米内置打印服务）打开 /b/report/ ⇒ 「打印入库标签」入口必须出现"
+      - "工人用安卓一体机（cut.link=serial:/dev/ttyS1）打开 /b/report/ ⇒ 「裁高计算」入口必须出现"
       - "能力值是空串 / 纯空白 / null ⇒ 对应入口不出现（不是点了报错）"
     expectations:
       - "能力取值**不是白名单**：判定只认「非空字符串」—— 写 `=== 'ble'` 会让报 `builtin` 的手持机入口消失，而旧测试只喂 `ble` ⇒ 全绿（本条治的就是这个盲区）"
       - "`capabilityShown` 与 `terminalCapabilities` 的 read() **同一 trim 口径**：`'   '` 在两条路径上结论必须一致（都是隐藏）"
       - "反向负控：空串 / 纯空白 / null / undefined 一律隐藏 —— 不许为了过上面两条而放宽到恒真"
     data_checks: []
-    skip_reason: "[frontend-contract] 前端能力取值判据（node 单测，零 LLM / 零网络）：能力取值不是白名单（任何非空字符串都渲染入口，写 === 'ble' 会让报 builtin 的手持机入口消失），且 capabilityShown 与 terminalCapabilities 的 read() 同一 trim 口径，附反向负控。真值载体 = traces.tests 的 frontend/worker-h5/tests/worker-h5-8609-capabilities.test.mjs。"
+    skip_reason: "[frontend-contract] 前端能力取值判据（node 单测，零 LLM / 零网络）：能力取值不是白名单（任何非空字符串都渲染入口，写 === 'ble' 会让报 builtin 的手持机入口消失），且 capabilityShown 与 terminalCapabilities 的 read() 同一 trim 口径，附反向负控。真值载体 = traces.tests 的 frontend/bmini-app/report-h5/tests/worker-h5-8609-capabilities.test.mjs。"
     merge_log: "2026-11-05 新增。来历 = 终端仓（zhaokai-mgzn/migao-terminal）PR #59 交付能力表注入时照实报「print.label 实际报 builtin 而非文档示例的 ble」⇒ 现取主仓 worker-h5 的旧测试**只喂 ble** ⇒ 若有人把判定改成 === 'ble' 会全绿而手持机入口消失。同一轮判据还咬出 capabilityShown 未 trim、与 read() 口径不一致（'   ' 在两条路径结论相反）。"
     traces:
       tests:
-        - "frontend/worker-h5/tests/worker-h5-8609-capabilities.test.mjs"
+        - "frontend/bmini-app/report-h5/tests/worker-h5-8609-capabilities.test.mjs"
 
   - id: MC-227
     legacy_id: ""
@@ -9516,48 +9603,42 @@ cases:
 
   - id: MC-237
     legacy_id: ""
-    title: "`/w/` 转入兼容期：不再是任何 302 / 跳转的目标（deploy / frontend / backend 三类面零命中），而**已印出的码仍可用**（`location /w/` + `/b/report/` 内部换页 + 302 目标常量仍是 `/b/…`）"
+    title: "`/w/` 已退役：页面全部迁进 bmini 的 `/b/report/`（nginx 只 301、`/b/report/` 直出、生产代码零 `/w/` 跳转）"
     domains:
       - worker
-      - worker-h5
       - bmini
       - ci
     tier: normal
     tags:
       - worker
-      - worker-h5
-      - compat-period
-      - redirect-target
-      - legacy-code-usable
+      - retirement
+      - redirect
       - fail-closed
       - red-proof
     truths_ref: []
     precondition:
-      - "判据读的是**已提交的仓库文本**（`deploy/swas/nginx.conf` / `WorkerShortLinkService.java` / `frontend/**` 生产代码），不启动 nginx、不连后端 ⇒ 前置 = 工作树里有这几份文件（读不到 ⇒ 判红，不 skip）"
-      - "「旧码仍可用」是**模拟**判定：按 nginx 的前缀 location + `try_files` 语义在 `frontend/worker-h5/**` 的真实文件集合上算 `/w/?t=` / `/w/machine.html` / 未知页 的取文件结果；线上那一跳由 `deploy/scripts/worker-h5-verify-served.sh` 承担（不在本用例面内，不许把它读成已验线上）"
-      - "扫描面**必须非空**：`deploy/**`、`frontend/**`（剪掉 tests/依赖/产物）、`backend/admin-api/src/main/java/**` 共 1300+ 文件；语料为空或必扫文件不在面内 ⇒ 判红（「扫了 0 个文件」不是通过）"
+      - "判据读的是**已提交的仓库文本**（deploy/swas/nginx.conf / WorkerShortLinkService.java / frontend 生产代码 / bmini package.json 与发布 workflow），不启动 nginx、不连后端 ⇒ 读不到 ⇒ 判红，不 skip"
+      - "module 闭包是**静态**判定：从 report-h5 的每个 *.html 入口沿相对 import 递归，只判文件是否存在、是否越出本目录；真实浏览器的 MIME/执行由 deploy/scripts/bmini-h5-verify-served.sh ⑥ 与线上身份断言承担"
+      - "扫描面必须非空：frontend/bmini-app/src + backend/admin-api/src/main/java + deploy 共 100+ 文件；为空或必读文件缺失 ⇒ 判红"
     user_inputs:
-      - "工人扫纸上的码 `https://app.migaozn.com/s/<短码>` ⇒ 服务端 302 到 `/b/report/`（URL 在 /b 下，nginx 内部 rewrite 到 `/w/` 那一份页面）—— 不许再 302 到 `/w/…`"
-      - "工人手机里存着旧地址 `https://app.migaozn.com/w/?t=<token>` ⇒ 仍必须 200 且仍是报工页，并且 `/w/machine.html`（裁高页）仍打得开（纸上码不可重印）"
-      - "工人从 bmini 工人工作台去报工 / 裁高 / 精裁清单 / 质检 ⇒ 四条面各有入口，且**入口都在 bmini**（不是跳去 `/w/`）"
+      - "工人扫纸上的码 https://app.migaozn.com/s/<短码> ⇒ 服务端 302 到 /b/report/?t=<token>（bmini 的页面，不再经过 /w/）"
+      - "旧终端壳 / 工人书签打开 https://app.migaozn.com/w/... ⇒ 301 到 /b/report/...，不再供应任何页面"
+      - "工人在终端（Windows 一体机 / Android 手持机）打开机台页 ⇒ URL 在 /b/report/ 下，页面仍是原来的 machine.html"
     expectations:
       - tool: direct_reply
     data_checks:
-      - "**判据 1（会红）：没有任何 302 / 跳转指向 `/w/`**。扫描面 = `deploy/**` + `frontend/**`（生产代码）+ `backend/admin-api/src/main/java/**`；形态 = nginx `return 30x …/w/…` / `rewrite … /w/… redirect|permanent` / `add_header Location` / `proxy_redirect`、Java `sendRedirect(…/w/…)` / `.location(…/w/…)` / `*_PATH|_ROUTE|_URL = 「/w/…」`、TS `Taro.navigateTo|redirectTo|reLaunch|switchTab` + `href=` + `location.*` + 模板串。红证 = 五类面各注入一条 ⇒ 同一判定具名判红（文件 + 行 + 形态）；负控 = 内部换页 `rewrite … /w/$1 last` / 注释里的说明 / 普通字符串一律不红（实测 1371 文件 / 0 命中 / 内部换页现取 1 处）。"
-      - "**判据 1b（会红）：`/w/` 可以被「供应」，不可以被「跳转」到**。真语料里必须能认出**至少一处**内部换页（`/b/report/` → `/w/` 的 `last`），否则「零命中」分不清『真没有跳转』与『扫描器读不到 /w/』；把那条 rewrite 的 flag 改成 `redirect` ⇒ 判据 2 当场红。"
-      - "**判据 2（会红）：已印出的码仍可用**。`location /w/` 仍在（兜底必须是自己命名空间内的 `/w/index.html`，且 `default_type application/javascript` 在块内）；`location /b/report/` 仍在且**内部** rewrite 到 `/w/`；`location /s/` 仍反代 admin-api（`proxy_pass` 不带 URI 后缀）；302 目标常量仍以 `/b/` 开头、`?t=` 口径未动；模拟取文件：`/w/?t=` → 200 index.html、`/w/machine.html` → 200、`/w/src/app.mjs` → 200、未知页 → 兜回 `/w/index.html`。红证 = 删掉 `location /w/` ⇒ 红（报文写明「会落到 SPA 兜底 = 200 + C 端首页」）；把 `REPORT_PAGE_PATH` 改回 `/w/` ⇒ 红。"
-      - "**判据 3（会红）：`/w/` 不再新增入口**。bmini 生产代码（`frontend/bmini-app/src/**`，现取 166 文件）零命中；红证 = 工人首页加一个 `Taro.navigateTo({ url: '/w/machine.html' })` ⇒ 判红**并点名该文件**。负控 = `H5_WORKER_SESSION_KEY` 的同源 localStorage 镜像**不是**入口（它只让旧码落到的那一页复用身份）；把镜像改成 `location.replace('/w/')` ⇒ 同一判定必红（证明「镜像 ≠ 入口」真被区分）。"
-      - "**判据 4（会红，在 `frontend/bmini-app/tests/page-entry-reachability.test.ts` 的 L7）**：报工 / 裁高 / 精裁清单 / 质检四条面 ①在 `app.config.ts` 的 `pages` 里 ②页面本体在 bmini ③有入口登记 ④发射方也在 bmini（`src/…`）。红证 = 删掉「质检」那一条登记 ⇒ 点名质检；把「精裁清单」的发射方指回 `frontend/worker-h5/src/render.mjs` ⇒ 点名「不在 bmini 内」。"
-      - "**判据 5（会红）：扫描面非空自证**。扫描面文件数 > 0、四个必扫文件（nginx / 唯一 302 常量 / 入口台账 / app.config）都在面内、真语料里至少一个文件提及 `/w/`（现取 48 个）⇒ 「零命中」不是假绿。红证 = 让必扫文件脱离扫描面 ⇒ 判红并列出缺失项。"
-      - "**判据 6（会红）：兼容期声明在案**。`frontend/worker-h5/README.md` 必须写清三句口径（只为已印出的码服务 / 不再新增功能 / 不再是 302 的目标）+「旧码直连」这条唯一通道；删掉任一句 ⇒ 红（声明只在 PR body 里 = 下一个人看不到）。"
-    skip_reason: "[backend-contract] 纯静态判据（读 nginx 配置 / Java 常量 / 前端源码 + 按 nginx 语义模拟 try_files），零网络 / 零 LLM；计分通道 = traces.tests。线上 `/w/` 身份（HTTP 200 + 逐字节一致 + MIME）由 deploy/scripts/worker-h5-verify-served.sh 与 bmini-h5-verify-served.sh 承担，不在本面"
+      - "**判据 1（会红）：/w/ 只跳转不供页**。nginx 的 location /w/ 块内不得有 try_files / default_type，必须有 return 30x 或 permanent 指向 /b/report/；红证 = 把 try_files $uri $uri/ /w/index.html 加回去 ⇒ 判红。"
+      - "**判据 2（会红）：/b/report/ 直出**。location /b/report/ 必须 try_files $uri $uri/ /b/report/index.html + default_type application/javascript + $migao_csp_worker；红证 = 删掉 default_type ⇒ 判红（.mjs 被拒 ⇒ 整页白屏）。"
+      - "**判据 3（会红）：生产代码零 /w/ 跳转**。扫描 frontend/bmini-app/src、backend/admin-api/src/main/java、deploy（剪掉注释与测试）；红证 = 注入 Taro.navigateTo({ url: '/w/' }) ⇒ 判红；负控 = 注释里的 /w/ 不红。"
+      - "**判据 4（会红）：发布链只有 bmini 一条**。postbuild:h5 必跑 copy-report-h5.mjs（排除 tests/）；frontend/worker-h5 不得存在；worker-h5-publish.yml / h5-publish-remote.sh / worker-h5-verify-served.sh 不得存在；bmini 发布腿触发面含 frontend/bmini-app/**；REPORT_PAGE_PATH 仍是 /b/report/ 且 ?t= 口径未动。红证 = 删掉 copy 步 ⇒ 判红。"
+    skip_reason: "[backend-contract] 纯静态判据（读 nginx / Java 常量 / 前端源码 / package.json / workflow），零网络零 LLM；计分通道 = traces.tests。线上 /b/report/ 的五页身份与 /w/ 的 301 由 deploy/scripts/bmini-h5-verify-served.sh 的 ③b/④ 承担"
     merge_log:
-      - "2026-11-05 新增（issue #7813 P2c）。四条动作：① 现取确认 302 的唯一真值已是 `/b/report/`（#7879/#7906 到位）⇒ 本包**只补判据**；② `frontend/worker-h5/README.md` 写清兼容期三句口径 + 「旧码直连」是唯一通道；③ bmini 侧入口完整性由 `page-entry-reachability.test.ts` 的 L7 点名四条面（报工/裁高/精裁清单/质检，P2a/P2b 已交付）；④ 「已印出的码不许失效」落成 `/w/` 供应面的模拟判定（`location /w/` + `/b/report/` 内部换页 + 302 常量 /b/）。**`/w/` 不删、不改功能**（退役属 #7806 的 P3）；未新增豁免、未抬任何台账基线。"
+      - "2026-11-05 新增（issue #7813 P2c）：/b/report/ 兼容期判据。"
+      - "2026-12-17 改判（issue #10043）：用户裁定 /w/ 无客户在用、只改路径统一并入 bmini ⇒ 本用例从「兼容期」翻成「已退役」：/w/ 只 301、/b/report/ 由 bmini 直出、生产代码零 /w/ 跳转、发布链只剩 bmini 一条；旧 hosting / module-closure 两个守卫合并进同一份判据。"
     traces:
       tests:
-        - "tests/unit_ci_workflows/test_w_compat_period.py"
+        - "tests/unit_ci_workflows/test_w_retired.py"
         - "frontend/bmini-app/tests/page-entry-reachability.test.ts"
-
   - id: MC-240
     legacy_id: ""
     title: "旧工具名零残留 + 能力面等价：`customer_address_query` 收敛进 `customer_order_query` 的 `recent_address`（同端点派生视图，issue #8726）"
@@ -9711,7 +9792,7 @@ cases:
       - "驱动对象一律取实现点自己：建单用门面**自己懒构造的那一份** creationService()（第三参仍是门面实例）、改单用由门面自己懒构造的 lifecycleService()/queryService() 构造的 OrderAgentFacade ⇒ 与拆分前是同一条调用链、同一份协作者，断言因此可以一个字都不改"
       - "扫描面 = backend/admin-api/src 全树（main + test）；任一扫描面扫到 0 个文件即判红（防「空扫描 = 绿」）"
     user_inputs:
-      - "黄金策 Agent 的建单（POST /api/admin/agent/orders，含 X-Client-Request-Id 幂等键）与改单（PATCH /api/admin/agent/orders/{id} 的 status / logistics / payment / cancel / refund 五个 action），以及售后工单完结时的退货回补库存：action 白名单、缺参话术、404 文案、发货语义、幂等回放、事务边界、库存与台账落点全部逐字不变，HTTP 路径 / 入参 / 响应不变"
+      - "生意管家 Agent 的建单（POST /api/admin/agent/orders，含 X-Client-Request-Id 幂等键）与改单（PATCH /api/admin/agent/orders/{id} 的 status / logistics / payment / cancel / refund 五个 action），以及售后工单完结时的退货回补库存：action 白名单、缺参话术、404 文案、发货语义、幂等回放、事务边界、库存与台账落点全部逐字不变，HTTP 路径 / 入参 / 响应不变"
     expectations: []
     data_checks:
       - "判据 1·🔴 退休面（这批 3 个声明不许回来）：门面源码里不许再声明 createOrderForAgent / updateOrderForAgent / restoreStockForReturn，且全部 main 源码里零处「经门面变量调用这三个方法」——谁把调用方改回门面就具名红。声明锚点取「返回类型 + 方法名 + 左括号」：实现点的 createOrderForAgent 比门面多一个门面实参、restoreStockForReturn 在实现点侧是包内可见 ⇒ 整行锚点在两侧不是同一串；调用形态不含返回类型，不会被误判成声明。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderFacadeForwarderRetirementTest.java"
@@ -10316,7 +10397,7 @@ cases:
 
   - id: MC-340
     legacy_id: ""
-    title: "口径卡 P1 写面：黄金策会话的候选**自动落成 draft 卡**（不是手搓）、未审核的卡进不了 system prompt（正控 draft ⇒ 渲染为空 / 负控 active ⇒ 出现且带来源）、同 key 两个说法**两条并存并标记冲突**而不是覆盖、含手机号或报价的候选**整条不产卡**"
+    title: "口径卡 P1 写面：生意管家会话的候选**自动落成 draft 卡**（不是手搓）、未审核的卡进不了 system prompt（正控 draft ⇒ 渲染为空 / 负控 active ⇒ 出现且带来源）、同 key 两个说法**两条并存并标记冲突**而不是覆盖、含手机号或报价的候选**整条不产卡**"
     domains:
       - agent
       - knowledge
@@ -10334,7 +10415,7 @@ cases:
     # ⚠️ 真值暂缺：本判据是**纯函数 + 结构**事实（零网络、零 LLM、零真库），
     # 由 backend/ai-agent-service/tests/test_ingest.py 与 tests/test_redact.py 验证（落库用假会话，INSERT 语句级断言；PII / 报价规则单列一个文件）。
     user_inputs:
-      - "B 端商家在黄金策会话里纠正过一次口径（「不对，我们按整卷算」）。P1a 的离线抽取器能把这条抽成候选 JSON，但候选**进不了审核队列** —— 它的字段（trigger_text / category / confidence）和 playbooks 行对不上，人得手工抄进 POST /api/admin/playbooks。要让「纠正一次」真的变成「全企业受益」，候选必须自动落成 **draft** 卡、在审核队列里等人裁，且在此之前一个字都不许进 system prompt。"
+      - "B 端商家在生意管家会话里纠正过一次口径（「不对，我们按整卷算」）。P1a 的离线抽取器能把这条抽成候选 JSON，但候选**进不了审核队列** —— 它的字段（trigger_text / category / confidence）和 playbooks 行对不上，人得手工抄进 POST /api/admin/playbooks。要让「纠正一次」真的变成「全企业受益」，候选必须自动落成 **draft** 卡、在审核队列里等人裁，且在此之前一个字都不许进 system prompt。"
     expectations:
       - tool: direct_reply
     data_checks:
@@ -11573,7 +11654,7 @@ cases:
       - retrieval
     truths_ref: []
     user_inputs:
-      - "黄金策/智能客服把多个关键词拼成一个 query：「发货时效 多久发货」"
+      - "生意管家/智能客服把多个关键词拼成一个 query：「发货时效 多久发货」"
     expectations:
       - tool: knowledge_search
     data_checks:
@@ -11790,4 +11871,73 @@ cases:
         - "backend/ai-agent-service/tests/test_memory_injection.py"
       ci:
         - ai-agent-tests.yml
+      verifies: []
+
+  - id: MC-405
+    legacy_id: ""
+    title: "B 端小程序 upload 上传结果判据：开发者工具 CLI 报 ✖ Upload 却退出 0 必须判失败（issue #10125）"
+    domains:
+      - misc
+      - ci
+      - bmini
+      - deploy
+    tier: normal
+    tags:
+      - bmini
+      - upload
+      - devtools
+      - result-check
+    truths_ref: []
+    precondition:
+      - "微信开发者工具 CLI 在业务失败（如未登录）时会打印 `✖ Upload ... code: 10` 却仍以 0 退出 ⇒ 只看退出码会把失败误报成成功（2026-12-19 1.0.3 实发）。"
+    user_inputs:
+      - "scripts/bmini-experience.sh upload 在 CLI 报错（需要重新登录）时仍打印「✅ 上传完成」并成功退出，怎么保证上传结果以 CLI 真实结果为准？"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·**CLI 业务失败但退出码 0 必须判失败**：开发者工具 CLI 输出 `✖ Upload` + `code: 10` + 退出 0 ⇒ 脚本非零退出且 stdout 不含「上传完成」。执行点 = tests/unit_ci_workflows/test_bmini_upload_result.py::test_devtools_error_marker_with_exit_zero_is_failure"
+      - "判据 2·**正向对照**：CLI 输出 `✔ upload` 且退出 0 ⇒ 脚本退出 0 且打印上传完成。执行点 = 同文件 ::test_devtools_success_prints_completion"
+      - "判据 3·**未知输出不冒充成功**：退出 0 但无成功标记 / 非零退出 ⇒ 都判失败。执行点 = 同文件 ::test_devtools_zero_exit_without_success_marker_is_failure / ::test_devtools_nonzero_exit_is_failure"
+      - "**红证（实跑）**：改前（origin/main 的脚本）同一夹具下「✖ Upload + 退出 0」⇒ 脚本退出 0 并打印上传完成；改后 4 条判据全绿。"
+      - "**边界（照实登记）**：零真上传（CLI / uname / 产物断言均为桩）；不验证微信后台是否真的收到上传。"
+    skip_reason: "[backend-contract] shell 脚本判据（tests/unit_ci_workflows/test_bmini_upload_result.py）：零网络、零真上传、零 LLM，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-19 新增（issue #10125）：bmini upload 误报成功；取号 = case_id_lease.py reserve MC（离线独占）⇒ MC-405。"
+    traces:
+      tests:
+        - "tests/unit_ci_workflows/test_bmini_upload_result.py"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  - id: MC-406
+    legacy_id: ""
+    title: "非部署机不允许发布生产（cut-release / bmini prod 上传 / 三条 prod workflow 全部收口，issue #10433）"
+    domains:
+      - misc
+      - ci
+      - deploy
+    tier: normal
+    tags:
+      - deploy
+      - release
+      - machine-gate
+      - prod
+    truths_ref: []
+    precondition:
+      - "2026-12-22 用户裁定「非部署机不允许发布生产」：研发 Agent 在非部署机自行 cut-release + deploy-prod 事故后，生产发布入口一律要求部署机（Host migao-deploy 的 HostName，禁写死 IP）。"
+    user_inputs:
+      - "加一个限制，非部署机不允许发布生产。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "类级：cut-release / bmini-experience / prod-release / bmini-release 四个本地入口都有部署机闸门；deploy-prod / terminal-publish / bmini-h5-publish 的 prod 发布前都有机器闸门且无 continue-on-error。执行点 = tests/unit_ci_workflows/test_prod_publish_machine_gate.py::test_all_local_prod_publish_entrypoints_have_machine_gate / ::test_all_prod_workflows_have_gate_before_publish"
+      - "cut-release 行为：非部署机退 1 且远端 release ref 不动；部署机成功；--check 任意机器可跑；读数不可得退 3。执行点 = 同文件 ::test_cut_release_refuses_off_the_deploy_box / ::test_cut_release_passes_on_the_deploy_box / ::test_cut_release_check_is_readonly_anywhere / ::test_cut_release_undecidable_exits_3"
+      - "bmini prod 上传行为：非部署机退 1；不可判定退 3；--env test 与 build 不受闸门影响。执行点 = 同文件 ::test_bmini_upload_prod_refuses_off_the_deploy_box / ::test_bmini_upload_prod_undecidable_exits_3 / ::test_bmini_test_env_and_build_are_not_gated"
+    skip_reason: "[backend-contract] shell / workflow 静态判据（tests/unit_ci_workflows/test_prod_publish_machine_gate.py）：零网络、零真发布、零 LLM，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-22 新增（issue #10433）：取号 = scripts/next_case_id.py MC ⇒ MC-406。同批落地：scripts/lib/deploy-machine-gate.sh、cut-release.sh / bmini-experience.sh 闸门、三条 prod workflow 机器闸门、docs/deployment/release-branch.md 等。"
+    traces:
+      tests:
+        - "tests/unit_ci_workflows/test_prod_publish_machine_gate.py"
+      ci:
+        - pr-check.yml
       verifies: []

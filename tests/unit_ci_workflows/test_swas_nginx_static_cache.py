@@ -42,7 +42,7 @@ CONF = ROOT / "deploy" / "swas" / "nginx.conf"
 #: 🔴 前缀变了 / 新增静态面 ⇒ 改这张表（`test_no_static_location_is_uncovered` 会逼你改）。
 STATIC_LOCATIONS = (
     ("/", "try_files $uri $uri/ =404"),
-    ("/w/", "try_files $uri $uri/ /w/index.html"),
+    ("/b/report/", "try_files $uri $uri/ /b/report/index.html"),
     ("/b/", "try_files $uri $uri/ /b/index.html"),
 )
 

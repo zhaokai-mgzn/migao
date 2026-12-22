@@ -10,7 +10,7 @@ POC 客户存在真实加工环节（窗帘定制：客户下单 → 加工方�
 加工信息只能靠微信发截图/手抄，尺寸错、加工项漏、交期无人管。
 
 **目标**：新增「加工单」单据类型——它是订单履约链中 producing 阶段的**子进度**，
-不是平行单据；由黄金策 Agent 驱动，与订单状态在服务端事务内联动。
+不是平行单据；由生意管家 Agent 驱动，与订单状态在服务端事务内联动。
 
 **已确认决策（2026-09-12，客户拍板）**：
 
@@ -85,13 +85,19 @@ deleted INT DEFAULT 0
 ### 4.1 加工单状态机（服务端单一写入者，照 `OrderService.STATUS_TRANSITIONS` Map 模式）
 
 ```
-generated → in_processing → completed             （主链：首工序报满即进加工中，issue #7723）
-generated → issued → in_processing → completed   （存量 / agent 通道的旧主链，issued 不再是必经态）
-generated → cancelled                             （未开工可直取消，reason 必填）
-issued → cancelled                                （需人工确认，可能已有加工费损失）
-in_processing → cancelled                         （需人工确认）
-completed                                        （冻结：不可取消/改状态）
+generated → in_processing → completed → outbound_completed   （主链：首工序报满即进加工中，issue #7723）
+generated → issued → in_processing → completed → outbound_completed
+generated / issued / in_processing → outbound_completed       （整单出库完成，issue #10135）
+generated → cancelled                                          （未开工可直取消，reason 必填）
+issued → cancelled                                             （需人工确认，可能已有加工费损失）
+in_processing → cancelled                                      （需人工确认）
+completed                                                      （冻结：不可取消/改状态）
+outbound_completed                                             （冻结：出库完成终态；与 completed「加工完成」分开）
 ```
+
+> `outbound_completed`（出库完成，issue #10135）：整单成品出库后由 `OrderShipmentService#completeOutbound`
+> 原子写入，同时订单进入 `shipped`；成品帘允许在全部工序报满前按「全部成品入库」出库（issue #10071），
+> 所以出库完成不能写成 `completed`（那会谎称工序全部做完）。
 
 ### 4.2 加工单 ↔ 订单联动规则（服务端事务内原子执行，agent 不参与判断）
 
@@ -100,6 +106,7 @@ completed                                        （冻结：不可取消/改状
 | **派单**（智能派单生成作业单；幂等：无 active 加工单；可带外发承接方 + 回厂日） | `generated` | `confirmed → producing`（**唯一时点**，issue #7723 起；落库失败回退） |
 | 发加工（**已不再是必经动作**，issue #7723：外发改在派单录入） | `issued`（仅存量 / agent 通道） | 保持 producing |
 | 开始加工 / 加工完成 | `in_processing` / `completed` | producing（**不自动 shipped**，发货需物流单号，仅提示"可发货"） |
+| **整单出库完成**（工人端成品出库单预览的「出库完成」，issue #10135） | 未取消加工单 → `outbound_completed` | `confirmed/producing/packed → shipped`（同写 `shipped_at`；成品在库行出库 + 生成成品出库单） |
 | 订单取消（加工单 `generated`） | **自动** `cancelled` | → `cancelled`（顺延现有库存恢复规则） |
 | 订单取消（加工单 `issued` 及以上） | **拦截，需人工确认** | 保持（加工费损失风险） |
 | 加工单取消（`generated`） | `cancelled` | `producing → confirmed` 回退（订单未发货前提下） |
@@ -146,7 +153,7 @@ completed                                        （冻结：不可取消/改状
 | 4 | PII | 加工单含客户姓名/电话/地址（对加工方必要）→ **分享/下载链接租户隔离 + 有效期** |
 | 5 | 留痕 | 状态变更/打印全进 `audit_logs`，`resource_type` 加 `processing_order` |
 
-## 六、黄金策 Agent 集成（order skill 扩展，不新建 skill）
+## 六、生意管家 Agent 集成（order skill 扩展，不新建 skill）
 
 | 工具 | 场景 | 写守卫 |
 |---|---|---|

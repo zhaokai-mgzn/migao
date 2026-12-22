@@ -81,6 +81,17 @@ public class SecurityConfig {
     private String corsAllowedOrigins;
 
     /**
+     * 站点对外域名（与 nginx 的 server_name、印刷品码域**同一条**来源，issue #9894）。
+     *
+     * <p>只用于「{@code CORS_ALLOWED_ORIGINS} 未配置」时那条**兜底白名单**：兜底里原先写死的是
+     * {@code *.migaozn.com}（**测试域**）⇒ 生产若漏配该环境变量，浏览器会拿生产页面的 Origin
+     * 去比一张测试域白名单（症状是**可见的 403**，不是静默串环境，但排障会绕远）。
+     * 缺省值下（{@code migaozn.com}）兜底清单与改前**逐字相同**。</p>
+     */
+    @Value("${migao.public-domain:migaozn.com}")
+    private String publicDomain;
+
+    /**
      * 配置 CORS
      *
      * @return CorsConfigurationSource
@@ -93,14 +104,16 @@ public class SecurityConfig {
             List<String> allowedOrigins = Arrays.asList(corsOrigins.split(","));
             config.setAllowedOrigins(allowedOrigins);
         } else {
+            // 兜底白名单的 https 三项由站点域名派生（issue #9894）：缺省域下与改前逐字相同，
+            // 生产漏配 CORS_ALLOWED_ORIGINS 时也不会把「测试域」当成信任来源。
             config.setAllowedOrigins(List.of(
                     "http://localhost:3000",
                     "http://localhost:3001",
                     "http://127.0.0.1:3000",
                     "http://127.0.0.1:3001",
-                    "https://admin.migaozn.com",
-                    "https://migaozn.com",
-                    "https://www.migaozn.com"
+                    "https://admin." + publicDomain,
+                    "https://" + publicDomain,
+                    "https://www." + publicDomain
             ));
         }
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
@@ -241,6 +254,16 @@ public class SecurityConfig {
                                 // 登录态；准入靠 msg_signature + AES 解密 + receiveid 校验，
                                 // 端点自身 fail-closed（未配置 token/aesKey ⇒ 503）。
                                 "/api/kf/callback",
+                                // 生意管家打印站（issue #9871）：打印站 agent 不走商家 JWT ——
+                                // POST /api/print-stations/pair 凭一次性配对码（无会话）；
+                                // /api/print-stations/agent/** 凭设备 token（X-Print-Station-Token）。
+                                // 两条的认证都在端点内（PrintStationAgentController），且没有租户上下文
+                                // （租户只从码行/设备行读）。
+                                "/api/print-stations/pair",
+                                "/api/print-stations/agent/**",
+                                // 打印页令牌入口（issue #9871 切片 2）：token 换单据描述。
+                                // permitAll = 打印站没有商家登录态；凭据就是一次性 token（只存哈希 / 10 分钟 / 用一次即焚）。
+                                "/api/print/pages/**",
                                 // 健康检查和文档
                                 "/actuator/health",
                                 "/actuator/info",

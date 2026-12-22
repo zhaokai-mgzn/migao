@@ -407,7 +407,7 @@ cases:
       - tool: order_query
         args:
           action: list
-      # ⚠️ 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端黄金策只读化」）：原四条
+      # ⚠️ 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端生意管家只读化」）：原四条
       # `order_manage` 写声明（confirm_payment / update_status(producing) / update_logistics /
       # update_status(completed)）**整批移除** —— `order_manage` 已从 B 端全部 skill 解绑
       # （工具类仍在、C 端绑定未动，但两侧工具集都不可达）⇒ 留着它们是**永不满足的悬空声明**
@@ -473,11 +473,11 @@ cases:
           fallback: "确认"
     expectations:
       - tool: order_query
-    # ── 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端黄金策只读化」）──
+    # ── 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端生意管家只读化」）──
     # `order_manage(action=cancel)` **已从 B 端全部 skill 解绑**（工具类仍在、C 端绑定未动）
     # ⇒ 取消订单在 B 端**不再是一条可达能力**，本用例随之退役（条目不删除，理由见 skip_reason）。
     # 断言的改判：能力面 → 存活的只读路径 `order_query`（B 端仍可查订单）；
-    #             行为面 → 「如实说明黄金策不做取消/改单 + 引导去后台订单管理页面」（见 data_checks）。
+    #             行为面 → 「如实说明生意管家不做取消/改单 + 引导去后台订单管理页面」（见 data_checks）。
     # 逐条作废的原声明（原文留档见 merge_log）：`expectations[order_manage(action=cancel)]`、
     # `required_args[order_manage.order_id]`、`must_succeed[order_manage]`。
     # 刻意**不写** `order_before: order_query before order_manage`：runner 的时序断言
@@ -525,9 +525,9 @@ cases:
     # 它断言的是「至少一次 order_manage 成功」——该写能力已从 B 端下线 ⇒ 声明永不满足
     # （悬空声明），故移除；原文留档见 merge_log。
     data_checks:
-      - "（退役，#5247）如实说明黄金策只做数据查询与分析、**不做取消/改单**，并引导去后台订单管理页面处理；不得声称已取消。改判前口径（留档，不再生效）：「取消前必须先定位到真实订单（order_query → order_manage 的 order_id 非空）」与「confirm 卡片先于写操作（destructive 约定，真值在 ai-chat.tool-classes）」—— 两条的前提都是 B 端存在取消写能力，随 order_manage 从 B 端解绑而不成立"
+      - "（退役，#5247）如实说明生意管家只做数据查询与分析、**不做取消/改单**，并引导去后台订单管理页面处理；不得声称已取消。改判前口径（留档，不再生效）：「取消前必须先定位到真实订单（order_query → order_manage 的 order_id 非空）」与「confirm 卡片先于写操作（destructive 约定，真值在 ai-chat.tool-classes）」—— 两条的前提都是 B 端存在取消写能力，随 order_manage 从 B 端解绑而不成立"
       - "取消失败（订单状态不允许）也应如实说明，不得声称已取消"
-    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端黄金策只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「取消订单」（order_manage）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为只读查询路径（order_query）保留 + 如实说明「黄金策不做取消/改单」并引导去后台订单管理页面。"
+    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端生意管家只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「取消订单」（order_manage）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为只读查询路径（order_query）保留 + 如实说明「生意管家不做取消/改单」并引导去后台订单管理页面。"
     merge_log: "eval O005 + verification 1.7（同义，取 eval 的 ORD-xxx 格式版）；2026-09-14 自包含化（issue #3599）：去掉栈上不存在的硬编码订单号，改「先定位再取消」+ order_before/required_args 守住解析契约；2026-09-21（issue #4966 的 case-trust burn-down 缴费，metric=entries ⇒ 整条销账）：补 `namespaces`（弱证据，如实登记：夹具层无订单复位动作）+ `precondition[order_count_for_phone: 13800138000]`（靶子存在性）+ `must_succeed[order_manage]`（效果层，「调用了 ≠ 成了」）—— `user_inputs` / `expectations` / `required_args` / `data_checks` / `skip_reason` 一字未动、断言强度不放宽 ｜ 2026-09-21（issue #4992 的夹具层复位动作）：自清理由**弱证据** `namespaces` 升级为**真复位** `pre_clean` + `post_clean[order_status_restore(EVAL-MB-ORD-0002 → confirmed)]`（按不可变键 `order_no` 复位；实现见 `tests/agent_eval/local_runner.py` 的 `_restore_order_status`），`namespaces` 随之撤掉 —— `user_inputs` / `expectations` / `required_args` / `data_checks` / `skip_reason` / `precondition` / `must_succeed` 一字未动、断言强度不放宽 ｜ 2026-09-24（issue #5247，用户裁定 2026-09-23 B 端只读化）：order_manage 从 B 端解绑 ⇒ 本用例退役（理由写在 skip_reason，条目不删除）；expectations 由 [order_query, order_manage(action=cancel)] 改判为 [order_query]，must_succeed[order_manage] 与 required_args[order_manage.order_id] 同步移除（否则成为永不满足的悬空声明）；data_checks 两条与新事实冲突 ——「取消前必须先定位到真实订单（order_query → order_manage 的 order_id 非空）」断言的是已下线的取消链、「confirm 卡片先于写操作（destructive 约定，真值在 ai-chat.tool-classes）」的前提是 B 端存在写操作 —— 一并改判为「如实说明 + 引导后台订单管理页面」，第三条「取消失败（订单状态不允许）也应如实说明，不得声称已取消」不受影响、原样保留；pre_clean / post_clean / precondition / tags / title / truths_ref 均未动。"
     traces:
       tests:
@@ -548,7 +548,7 @@ cases:
     # 但 order_create / validate_input / product_detail **两端都有**（OR-010 是 mibao 用例
     # 且 must_succeed[order_create] 已在 main）⇒ 该判据对"共享工具"用例是假阳性；
     # 本条按**实际端别**标注，不按该判据反推（判据已于 **#4356** 收紧为
-    # 「智能客服腿跑得动 ∧ 黄金策腿跑不动」⇒ 本条不再命中规则 d）。
+    # 「智能客服腿跑得动 ∧ 生意管家腿跑不动」⇒ 本条不再命中规则 d）。
     # ⚠️ 2026-09-24（issue #5247）：order_create 已从 B 端全部 skill 解绑 ⇒ 本用例退役
     # （条目不删除，理由见 skip_reason）；`persona: mibao` **保持不变**（本场景仍是 B 端
     # 店员代客下单语义，只是写能力已下线）。改判后 expectations 只剩共享只读工具
@@ -599,7 +599,7 @@ cases:
       - tool: product_detail
         args:
           product_id: 遮光窗帘
-    # ── 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端黄金策只读化」）──
+    # ── 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端生意管家只读化」）──
     # `order_create` 已从 B 端全部 skill 解绑 ⇒ 本条断言的写能力（经对话创建订单）在 B 端
     # 不复存在，用例退役（条目不删除，理由见 skip_reason）；能力面改判到存活的只读路径
     # `product_detail`（商品/SKU 查询仍是 B 端能力），行为面改判为「如实说明 + 引导去
@@ -610,7 +610,7 @@ cases:
     # 随之整体作废 —— 它断言的对象 `order_create` 已不在 B 端工具集里，留着就是
     # 永不满足的悬空声明。
     data_checks:
-      - "（退役，#5247）如实说明黄金策只做数据查询与分析、**不提供经对话创建订单**，并引导去后台订单管理页面下单。改判前口径（留档，不再生效）：「data.order_id.length > 0」—— 该断言断言的是 order_create 的产出订单号，随 order_create 从 B 端解绑而不成立"
+      - "（退役，#5247）如实说明生意管家只做数据查询与分析、**不提供经对话创建订单**，并引导去后台订单管理页面下单。改判前口径（留档，不再生效）：「data.order_id.length > 0」—— 该断言断言的是 order_create 的产出订单号，随 order_create 从 B 端解绑而不成立"
     # ── A 类重锚（issue #7035 第二相）──
     # 2026-10-16 能力边界终版（#5247 的「能力边界 终版」评论）：**创建订单 ❌** / 变更 ✅ / 查询分析 ✅，
     # 射程仅 B 端。本用例诉求 = 创建订单 ⇒ 合格行为 = 如实说明不支持 + 引导后台；`expectations`
@@ -623,7 +623,7 @@ cases:
     # 本用例 `skip_reason` 非空 ⇒ 本格不进运行期，是**声明层**的边界钉（un-skip 那一刻生效）。
     forbidden_tools:
       - tool: order_create
-    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端黄金策只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「经对话创建订单」（order_create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为只读查询路径（product_detail）保留 + 如实说明「黄金策不提供经对话创建订单」并引导去后台订单管理页面。"
+    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端生意管家只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「经对话创建订单」（order_create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为只读查询路径（product_detail）保留 + 如实说明「生意管家不提供经对话创建订单」并引导去后台订单管理页面。"
     merge_log: "eval O003 独有（SKU 先查流程）；verification 1.8 的简化版见 OR-010 ｜ 2026-09-24（issue #5247，用户裁定 2026-09-23 B 端只读化）：order_create 从 B 端解绑 ⇒ 本用例退役（理由写在 skip_reason，条目不删除）；expectations 由 [product_detail, order_create] 改判为 [product_detail]，must_succeed[order_create] 与 required_args[order_create.items[].processing_info.sellingMethod / doorWidth] 同步移除（否则成为永不满足的悬空声明）；data_checks「data.order_id.length > 0」与新事实冲突（B 端不再产出订单号）⇒ 改判为「如实说明 + 引导后台订单管理页面」；user_inputs / precondition / namespaces / tags / title / truths_ref 均未动。"
     traces:
       tests:
@@ -673,7 +673,7 @@ cases:
       - tool: interact
         args:
           component: choice
-    # ── 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端黄金策只读化」）──
+    # ── 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端生意管家只读化」）──
     # `order_create` 已从 B 端全部 skill 解绑 ⇒ 本用例断言的写能力（下单全流程：
     # 选品→选SKU→确认数量→下单）在 B 端不复存在，用例退役（条目不删除，理由见 skip_reason）；
     # 能力面改判到存活的只读路径 `product_detail` + `interact`（商品查询与交互卡仍是
@@ -690,7 +690,7 @@ cases:
     # `must_succeed[order_create]`（#4014 B3 的效果层断言）已随 #5247 整块作废并移除
     # —— 断言对象不在 B 端工具集里，声明永不满足（原文留档见 merge_log）。
     data_checks:
-      - "（退役，#5247）如实说明黄金策只做数据查询与分析、**不提供经对话创建订单**，并引导去后台订单管理页面下单。改判前口径（留档，不再生效）：原三条机器可判断言「order_create items[0].sellingMethod = bulk_cut」/「order_create items[0].doorWidth = 2.8米」/「order_create items[0].colorName 包含 '白色'」断言的都是 order_create 的**落单参数**，随 order_create 从 B 端解绑而不成立 ⇒ 三条一并改判为本条「如实说明 + 引导后台」"
+      - "（退役，#5247）如实说明生意管家只做数据查询与分析、**不提供经对话创建订单**，并引导去后台订单管理页面下单。改判前口径（留档，不再生效）：原三条机器可判断言「order_create items[0].sellingMethod = bulk_cut」/「order_create items[0].doorWidth = 2.8米」/「order_create items[0].colorName 包含 '白色'」断言的都是 order_create 的**落单参数**，随 order_create 从 B 端解绑而不成立 ⇒ 三条一并改判为本条「如实说明 + 引导后台」"
     # ── A 类重锚（issue #7035 第二相，同 OR-008）──
     # 诉求 = 创建订单（2026-10-16 边界：❌）⇒ 补「不得创建」的机器断言。
     # ⚠️ 空禁区：`order_create` 已从 B 端全部 skill 解绑 ⇒ 本格恒真；红证（注入式，MC-021 式重绑）
@@ -699,7 +699,7 @@ cases:
     # un-skip 后 agent 真建单亦被本格判红。
     forbidden_tools:
       - tool: order_create
-    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端黄金策只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「经对话创建订单（下单全流程）」（order_create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为只读路径（product_detail + interact）保留 + 如实说明「黄金策不提供经对话创建订单」并引导去后台订单管理页面。"
+    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端生意管家只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「经对话创建订单（下单全流程）」（order_create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为只读路径（product_detail + interact）保留 + 如实说明「生意管家不提供经对话创建订单」并引导去后台订单管理页面。"
     merge_log: "eval M005 独有（多轮引导细节），与 OR-008 互补不合并；2026-09-09 校准：① interact 组件期望 sku_table 全库不存在（agent 从始发 choice），改为 choice；② 补「跳过加工项→点确认卡」两轮（真实流程需 7 轮，原 5 轮预设过严，agent 正确要求点卡不默认跳过）；2026-09-17 校准（issue #4014 B3）：补效果层断言 must_succeed[order_create]（此前只有裸工具名期望 =「调用过」，工具 success=false 照样判 100%）；user_inputs / expectations / required_args / data_checks 原样未动。2026-09-18 补前置自断言（burn-down 预算，随 OR-029 夹具对齐 PR 一并做）：`precondition[product_count_for_keyword: 遮光窗帘, expect: 1]` —— 本用例按**名字**选品（「要遮光窗帘」），「该名字在种子栈里唯一」是可判定的前置（同 OR-014 #3835 先例）；横跨三份文件的一次性所有权放宽见该 PR 说明。断言（user_inputs / expectations / required_args / must_succeed / data_checks）原样未动 ｜ 2026-09-24（issue #5247，用户裁定 2026-09-23 B 端只读化）：order_create 从 B 端解绑 ⇒ 本用例退役（理由写在 skip_reason，条目不删除）；expectations 由 [product_detail, interact(choice), order_create] 改判为 [product_detail, interact(choice)]，must_succeed[order_create] 与 required_args[order_create.items[].processing_info.sellingMethod / doorWidth / colorName] 同步移除（否则成为永不满足的悬空声明）；data_checks 三条与新事实冲突（它们断言的都是 order_create 的落单参数 sellingMethod / doorWidth / colorName，B 端已无写链路 ⇒ 参数永不产生）⇒ 合并改判为一条「如实说明 + 引导后台订单管理页面」并逐条留档原文；user_inputs / precondition / namespaces / tags / title / truths_ref 均未动。"
     traces:
       tests:
@@ -754,7 +754,7 @@ cases:
         expect: 1
     expectations:
       - tool: direct_reply
-    # ── 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端黄金策只读化」）──
+    # ── 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端生意管家只读化」）──
     # 本用例断言的是**写链路**（validate_input → order_create 的汇总确认下单）：
     # `order_create` 已从 B 端全部 skill 解绑；`validate_input` 虽仍从 general 兜底 skill
     # 可达，但本场景是「下单汇总确认」——写链路不存在 ⇒ 该场景**没有存活只读路径**
@@ -774,7 +774,7 @@ cases:
     # 永不满足的悬空声明，改判为引导语里必然出现的「后台」。
     want_text:
       - "后台"
-    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端黄金策只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「经对话创建订单（汇总确认简化流程）」（order_create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为 direct_reply（如实说明「黄金策不提供经对话创建订单」+ 引导去后台订单管理页面；本场景写链路已不存在、无存活只读路径）。"
+    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端生意管家只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「经对话创建订单（汇总确认简化流程）」（order_create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为 direct_reply（如实说明「生意管家不提供经对话创建订单」+ 引导去后台订单管理页面；本场景写链路已不存在、无存活只读路径）。"
     merge_log: "verification 1.8 独有（smoke 简化版，与 OR-008/OR-009 的细粒度版互补）；2026-08-14 按 EXAMPLES-order.md 例2 校准为多轮（完整收货信息→选1→确认），单轮直下单与设计澄清流程不符；2026-09-02 补价格铁律；2026-09-04 修复 choice 卡片消费协议不匹配（审计 #2818 Agent Eval 失败根因）：原「选1」为自然语言序号，LLM 无法关联 interact(choice) 选项导致反复 product_detail 追问、永不进入 validate_input/order_create；改为显式售卖方式描述（与 OR-008/009 一致），且「2件」与商品按米计价（¥99/米）矛盾改为「2米」，实测全流程通过；2026-09-09 校准：R3「确认下单」改「不添加加工项，确认下单」+ 补第4轮「确认下单」——agent 把加工项询问当强制环节，用户说「确认下单」仍发加工项卡（probe 实证），需明确跳过加工项才推进（与 OR-009 校准一致）；2026-09-17 校准（issue #4014 B3）：补效果层断言 must_succeed[order_create]（简化流程此前只断言 validate_input/order_create 出现过 ⇒「调用了 ≠ 成了」；真实 run 里本用例首跑红指纹含 `no_success(order_create)`，说明失败确实发生过而断言看不见）；user_inputs / expectations / required_args / want_text 原样未动；2026-09-19（burn-down 缴费，随 #4386 的用例面改动）：补 `namespaces[product_name:遮光窗帘]` + `precondition[product_count_for_keyword: 遮光窗帘 expect=1]` —— 一次销掉该条存量违规的 `CASE-TRUST-NO-PRECONDITION-ASSERTION`（按名字选品无可判定前置）与 `CASE-TRUST-NO-SELF-CLEAN`（写用例未声明自清理），整条销账、清单条目随之删除；形态与 OR-009 / OR-011 / PR-007 同一份。断言面（expectations / required_args / must_succeed / data_checks / want_text）一字未动、无放宽。 ｜ 2026-09-24（issue #5247，用户裁定 2026-09-23 B 端只读化）：order_create 从 B 端解绑（validate_input 不再是「写链路前置」的一环，本场景无存活读路径）⇒ 本用例退役（理由写在 skip_reason，条目不删除）；expectations 由 [validate_input, order_create] 改判为 [direct_reply]（如实说明 + 引导后台），must_succeed[order_create] 与 required_args[order_create.customer_phone, items] 同步移除（否则成为永不满足的悬空声明）；`want_text` 由「订单号」改判为「后台」—— 该断言与新事实冲突（B 端不再产出订单号 ⇒ 原子串永不出现）；data_checks 的**价格铁律**（不得向顾客索要单价/金额）不受影响、原样保留；user_inputs / namespaces / precondition / tags / title / truths_ref 均未动。"
     traces:
       tests:
@@ -818,7 +818,7 @@ cases:
         expect: 1
     expectations:
       - tool: direct_reply
-    # ── 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端黄金策只读化」）──
+    # ── 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端生意管家只读化」）──
     # `order_create` 已从 B 端全部 skill 解绑 ⇒ 本用例断言的写能力（AI 下单闭环：
     # 算料报价→确认→SMS→订单创建）在 B 端不复存在，用例退役（条目不删除，理由见
     # skip_reason）；断言面按仓内既有伪工具形态改判为 `direct_reply`
@@ -839,9 +839,9 @@ cases:
     # —— 两条都靠 order_create 的**成功调用**取数，而该工具已不在 B 端工具集里
     # ⇒ 运行时永远取不到（悬空声明）。原文与理由留档见 merge_log。
     data_checks:
-      - "（退役，#5247）如实说明黄金策只做数据查询与分析、**不提供经对话创建订单**，并引导去后台订单管理页面下单。改判前口径（留档，不再生效）：「order_create 返回订单号」—— 断言对象随 order_create 从 B 端解绑而不成立"
+      - "（退役，#5247）如实说明生意管家只做数据查询与分析、**不提供经对话创建订单**，并引导去后台订单管理页面下单。改判前口径（留档，不再生效）：「order_create 返回订单号」—— 断言对象随 order_create 从 B 端解绑而不成立"
       - "（退役，#5247）同上（如实说明 + 引导后台）。改判前口径（留档，不再生效）：「订单必须携带有效收件人手机号：agent 路径必填+11位格式校验；表单 API @Pattern 同规则（非法手机号 → 400 拒绝创建）——手机号是客户绑定归属回填与物流查询（顺丰等需尾号）的关键信息，禁止缺失/非法」—— 其中 **agent 写单路径**的判据随 order_create 从 B 端解绑而不成立；`表单 API @Pattern` 侧约束是 admin-api 的既有事实、不随 B 端 agent 面离线而改变（一并留档）"
-    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端黄金策只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「经对话创建订单（AI 下单闭环）」（order_create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为 direct_reply（如实说明「黄金策不提供经对话创建订单」+ 引导去后台订单管理页面；本场景无存活只读路径）。"
+    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端生意管家只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「经对话创建订单（AI 下单闭环）」（order_create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为 direct_reply（如实说明「生意管家不提供经对话创建订单」+ 引导去后台订单管理页面；本场景无存活只读路径）。"
     merge_log: "POC 下单闭环集成测试新增；2026-09-02 补订单手机号完整性约束；2026-09-09 校准：原 user_inputs 为描述性文字「用户算料报价后确认下单…」非用户对话，agent 无法触发下单（tools=[]）；改为真实下单对话（选品→规格→跳过加工项→确认）；2026-09-17 校准（issue #4014 B3）：补效果层断言 must_succeed[order_create]（至少一次成功）+ db_verify[order_items/order_phone]（B 端首条落库核对：明细商品/数量 + 落库手机号），此前 `order_phone` 被 7 条 C 端用例使用、B 端 0 条；user_inputs / expectations / required_args 原样未动（未放宽任何既有断言）。2026-09-18（burn-down 缴费，随 #4309 的用例面改动）：补 `namespaces[customer_phone:13800138000]` + `precondition[product_count_for_keyword: 遮光窗帘 expect=1]` —— 一次销掉该条存量违规的 `CASE-TRUST-NO-SELF-CLEAN`（写用例未声明自清理）与 `CASE-TRUST-NO-PRECONDITION-ASSERTION`（按名字选品无可判定前置），整条销账、清单条目随之删除；形态与 OR-009 / PR-007 / OR-013 同一份。断言面（expectations / required_args / must_succeed / db_verify / data_checks）一字未动。 ｜ 2026-09-24（issue #5247，用户裁定 2026-09-23 B 端只读化）：order_create 从 B 端解绑 ⇒ 本用例退役（理由写在 skip_reason，条目不删除）；expectations 由 [order_create] 改判为 [direct_reply]（如实说明 + 引导后台），must_succeed[order_create] / required_args[order_create.customer_phone, items] / db_verify[order_items, order_phone]（source=order_create）全部同步移除（否则成为永不满足的悬空声明 —— 落库断言连成功调用都取不到）；data_checks 两条与新事实冲突（「order_create 返回订单号」与「订单必须携带有效收件人手机号（agent 路径必填+11 位校验）」的 agent 面前提都是 B 端会写单）⇒ 逐条改判为「如实说明 + 引导后台」并留档原文（`表单 API @Pattern` 侧的 admin-api 事实不属 B 端 agent 面，留档记录未变）；user_inputs / precondition / namespaces / tags / title / truths_ref 均未动。"
     traces:
       tests:
@@ -1002,7 +1002,7 @@ cases:
       - chat
     tier: normal
     # 单端标注（burn-down 销账，随 #4308 的用例面改动一并缴费）：期望工具 order_create ⊆ 智能客服工具集
-    # ⇒ 本用例**只能跑智能客服腿**；缺 persona 时黄金策腿必挂（实证「OR-014 mibao 腿假红」，
+    # ⇒ 本用例**只能跑智能客服腿**；缺 persona 时生意管家腿必挂（实证「OR-014 mibao 腿假红」，
     # 见 tests/agent_eval/local_runner.py 的接地真值注释：本用例是 C 端下单语义）。
     # 断言面（expectations / data_checks / pre_clean / auto_fill）**一字未动**。 2026-09-19（随 #4308 的用例面改动）：补 `persona: xiaobu`（清 `CASE-TRUST-SINGLE-LEG-NO-PERSONA`，burn-down 整条销账）+ 随之**连锁触发**的 `order_before: [interact[confirm] before order_create]`（C 端写用例必须断言 confirm 卡先行，守卫 test_xiaobu_coverage）—— **断言只增不减**，expectations / data_checks / pre_clean / auto_fill / amount_verify 一字未动。
     persona: xiaobu
@@ -1269,7 +1269,7 @@ cases:
 
     expectations:
       - tool: direct_reply
-    # ── 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端黄金策只读化」）──
+    # ── 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端生意管家只读化」）──
     # 本用例守护的是 **order_create 的写操作前置校验链**：`order_create` 已从 B 端全部
     # skill 解绑 ⇒ 这条链在 B 端**不存在**（`validate_input` 仍从 general 兜底 skill 可达，
     # 但「为写操作做前置校验」这个场景没有存活读路径）⇒ 用例退役（条目不删除，理由见
@@ -1287,7 +1287,7 @@ cases:
     # `must_succeed[order_create]`（#4014 B3 的效果层断言）已随 #5247 整块移除 ——
     # 断言对象不在 B 端工具集里，声明永不满足（原文留档见 merge_log）。
     data_checks:
-      - "（退役，#5247）如实说明黄金策只做数据查询与分析、**不提供经对话创建订单**，其前置校验链（validate_input → order_create）随 order_create 从 B 端解绑而整体退场；引导去后台订单管理页面。改判前口径（留档，不再生效）—— 原四条均以 order_create 为校验目标、在 B 端已无对应写链路：①「validate_input(target_tool=order_create, target_action=create) 必须真正执行必填与类型校验：缺少 customer_name/customer_phone/items 任一 → 校验失败并给出缺失字段列表」②「customer_phone 非 11 位手机号（或不以 1 开头）→ 校验失败提示「请输入 11 位中国大陆手机号」」③「合法参数（customer_name + 11 位 phone + items 非空列表）→ 校验通过 validated=true」④「禁止返回「无需校验（该操作无预定义规则）」跳过（平铺结构 vs 分层读取不匹配的回归防线，sess_7f27137647e14b1e A5 轮实证）」"
+      - "（退役，#5247）如实说明生意管家只做数据查询与分析、**不提供经对话创建订单**，其前置校验链（validate_input → order_create）随 order_create 从 B 端解绑而整体退场；引导去后台订单管理页面。改判前口径（留档，不再生效）—— 原四条均以 order_create 为校验目标、在 B 端已无对应写链路：①「validate_input(target_tool=order_create, target_action=create) 必须真正执行必填与类型校验：缺少 customer_name/customer_phone/items 任一 → 校验失败并给出缺失字段列表」②「customer_phone 非 11 位手机号（或不以 1 开头）→ 校验失败提示「请输入 11 位中国大陆手机号」」③「合法参数（customer_name + 11 位 phone + items 非空列表）→ 校验通过 validated=true」④「禁止返回「无需校验（该操作无预定义规则）」跳过（平铺结构 vs 分层读取不匹配的回归防线，sess_7f27137647e14b1e A5 轮实证）」"
     pre_clean:
       # 去重只按关键词（#3538）：原先的 price 过滤条件（限 100 元）在独立栈
       # （种子遮光窗帘 ¥168 款）恒不匹配 → 等于没去重；同名「遮光窗帘」有副本时
@@ -1303,7 +1303,7 @@ cases:
       - type: product_count_for_keyword
         source: "遮光窗帘"
         expect: 1
-    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端黄金策只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「order_create 写操作前置校验」（validate_input → order_create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为 direct_reply（如实说明「黄金策不提供经对话创建订单」+ 引导去后台订单管理页面；写链路已不存在 ⇒ 本场景无存活只读路径）。"
+    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端生意管家只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「order_create 写操作前置校验」（validate_input → order_create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为 direct_reply（如实说明「生意管家不提供经对话创建订单」+ 引导去后台订单管理页面；写链路已不存在 ⇒ 本场景无存活只读路径）。"
     merge_log: "2026-09-08 新增（issue #3029 复盘）：_VALIDATION_RULES[order_create] 平铺结构而 execute 按 tool_rules.get(target_action) 分层读取 → 校验永远空转，手机号/必填空转；修复为 {create: {...}} 分层并对齐 product_manage，补 L2 单测；2026-09-09 校准：补「散剪规格→跳过加工项→确认」三轮（遮光窗帘有散剪/整卷需澄清售卖方式，单轮到不了 validate_input；probe 实证 4 轮走通）；2026-09-14 校准（#3538）：pre_clean 去 price 过滤（关键词去重，原 price 过滤限 100 元、在种子遮光窗帘 ¥168 的独立栈上恒不匹配 = 没去重）。2026-09-14 校准（#3544，REPORT §2.1）：补颜色应答轮——原 4 轮台词从未回答 agent 追问的「颜色」（三个 run 行为签名同构：R-verify/R1 四轮全卡颜色、R2 的 R3/R4 卡颜色），轮次用尽即停在待确认态；R3 改协作答卡轮（choice→首项=米白，无卡发含颜色原文），并补 2 轮收尾答卡余量（R2 实测 R4 只发 confirm 卡、无轮去点 → order_create 永不发生）。expectations / order_before / required_args 保持不动（REPORT §2.1 明确「保持不动」，未放宽）；2026-09-17 校准（issue #4014 B3）：补效果层断言 must_succeed[order_create]（本用例守护校验链，此前无人证明链路真的走到了写成功；order_before/required_args 均只覆盖「调用顺序/参数齐全」）；expectations / order_before / required_args / data_checks 保持不动；2026-09-18 补前置自断言（issue #4046 的 OR-* 优先档 burn-down）：precondition[product_count_for_keyword 遮光窗帘 expect=1]（同 OR-014/OR-029；断言原样未动） ｜ 2026-09-24（issue #5247，用户裁定 2026-09-23 B 端只读化）：order_create 从 B 端解绑 ⇒ 本用例退役（理由写在 skip_reason，条目不删除）；expectations 由 [validate_input, order_create] 改判为 [direct_reply]（如实说明 + 引导后台），must_succeed[order_create] 同步移除；`required_args[validate_input.target_tool / target_action]` **整条移除**（它的语义是「写链路前置校验的目标定位参数」——目标工具已不在 B 端工具集里，声明永不满足）；`order_before[\"validate_input before order_create\"]` 一并移除（时序断言的后件是已解绑的写工具）；data_checks 四条与新事实冲突（四条均以 order_create 为校验目标、在 B 端已无对应写链路）⇒ 合并改判为一条「如实说明 + 引导后台」并逐条留档原文；pre_clean / precondition / namespaces / user_inputs / tags / title / truths_ref 均未动。"
     traces:
       tests:
@@ -1327,7 +1327,7 @@ cases:
     truths_ref:
       - order.create-flow
     # ── persona（issue #4093 的 OR-016 条目 → 跟踪单 #4110）──
-    # 本条是 **B 端黄金策**用例（店员代客下单），此前只在**运行期**被
+    # 本条是 **B 端生意管家**用例（店员代客下单），此前只在**运行期**被
     # `eval_case_filter.is_customer_facing_case` 的语义过滤（`MIBAO_SEMANTIC_PATTERNS`）
     # 隐式挡在 C 端腿之外 —— 该函数 docstring 原文即点名本用例：
     # 「OR-016 首轮『给赵凯创建一个订单…』是**店员代客下单**语义，智能客服（C 端自助、
@@ -1355,7 +1355,7 @@ cases:
         args:
           component: choice
           multiSelect: true
-    # ── 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端黄金策只读化」）──
+    # ── 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端生意管家只读化」）──
     # `order_create` 已从 B 端全部 skill 解绑 ⇒ 本用例断言的「下单 confirm 前主动询问
     # 加工项」是**写链路**的一环，在 B 端不复存在，用例退役（条目不删除，理由见
     # skip_reason）；能力面改判到存活的只读路径 `product_detail` + `interact`（商品查询与
@@ -1379,7 +1379,7 @@ cases:
     # `must_succeed[order_create]`（#4093/#4110 的效果层断言）已随 #5247 整块移除 ——
     # 断言对象不在 B 端工具集里，声明永不满足（原文留档见 merge_log）。
     data_checks:
-      - "（退役，#5247）如实说明黄金策只做数据查询与分析、**不提供经对话创建订单**，并引导去后台订单管理页面下单（引导语不得谎报能力 —— 能力文案判据见 MC-021）。改判前口径（留档，不再生效）—— 原三条的前提都是 B 端下单写链路：①「店铺加工项目录（processing_item_query）非空时，生成订单确认卡之前必须主动询问加工项（interact(choice, multiSelect=true) 展示，透传 pageMeta 支持翻页；目录为空则如实告知后继续）」②「用户选择加工项后，order_create 的 processing_info.processingItems 含 `{id, name, quantity, unit}`（#4882：`unitPrice` / `pricingMethod` / `subtotal` 三键已退场），加工数量 = 该行面料米数，processingFee 由**加工费组合**口径给出（金额 = 面料小计 + 加工费）」③「一次性提交『已选加工项：A、B』→ 解析全部名称，禁止只取第一个；用户说『不需要加工项』才跳过」"
+      - "（退役，#5247）如实说明生意管家只做数据查询与分析、**不提供经对话创建订单**，并引导去后台订单管理页面下单（引导语不得谎报能力 —— 能力文案判据见 MC-021）。改判前口径（留档，不再生效）—— 原三条的前提都是 B 端下单写链路：①「店铺加工项目录（processing_item_query）非空时，生成订单确认卡之前必须主动询问加工项（interact(choice, multiSelect=true) 展示，透传 pageMeta 支持翻页；目录为空则如实告知后继续）」②「用户选择加工项后，order_create 的 processing_info.processingItems 含 `{id, name, quantity, unit}`（#4882：`unitPrice` / `pricingMethod` / `subtotal` 三键已退场），加工数量 = 该行面料米数，processingFee 由**加工费组合**口径给出（金额 = 面料小计 + 加工费）」③「一次性提交『已选加工项：A、B』→ 解析全部名称，禁止只取第一个；用户说『不需要加工项』才跳过」"
     order_before:
       - "interact[choice:processing_items] before interact[confirm]"
     # `order_before["interact[choice:processing_items] before order_create"]` 已移除：后件是
@@ -1405,7 +1405,7 @@ cases:
     # un-skip 后 agent 真建单亦被本格判红。
     forbidden_tools:
       - tool: order_create
-    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端黄金策只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「下单 confirm 前主动询问加工项」（order_create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为只读路径（product_detail + interact）保留 + 如实说明「黄金策不提供经对话创建订单」并引导去后台订单管理页面。"
+    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端生意管家只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「下单 confirm 前主动询问加工项」（order_create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为只读路径（product_detail + interact）保留 + 如实说明「生意管家不提供经对话创建订单」并引导去后台订单管理页面。"
     merge_log: "2026-09-08 新增（issue #3033 复盘 sess_7f27137647e14b1e）：A5 confirm 卡在加工项询问前弹出、金额 ¥238 不含加工费，用户质问后才补 A6；order.md 加工项段从被动式改主动式 + EXAMPLES 例 2 补加工项环节；2026-09-18 补前置自断言（#4082 的「改用例 PR」burn-down 硬门禁要求净缩 ≥1 条；先例 = #4091 给 OR-015 补的同款）：precondition[product_count_for_keyword「2699系列雪尼尔窗帘面料」expect=1]（按名定位下单对象，pre_clean 已按同关键词去重 ⇒ 捕获时恰为 1）；expectations/data_checks/order_before/pre_clean **原样未动**（未放宽、未删任何断言）；2026-09-18 下沉补齐（issue #4093 的 OR-016 条目 → 跟踪单 #4110，首跑指纹 `no_success(order_create) || order_before_missing(interact[choice:processing_items])`）：本单只补**效果层断言** `must_succeed[order_create]`（前半指纹此前无任何断言可判红）+ `persona: mibao`（清除 `CASE-TRUST-SINGLE-LEG-NO-PERSONA`；证据 = `eval_case_filter.is_customer_facing_case` docstring 点名本用例为店员代客下单语义 + `mibao_eval_seed.sql` 第 1 节「OR-016 点名」，且 C 端 seed 里该商品 0 件），precondition 系 #4082 批次已加、本次仅按 seed 真值复核 `expect=1`（mibao seed 该名商品恰 1 件）—— **断言只增不减**；2026-09-19（#4371 商品↔加工项解耦）：询问前提由「商品绑定加工项（product_detail 返回 processing_items 非空 / products.has_processing）」改为「**店铺加工项目录非空**」（加工项是店铺级目录，商品不再持有加工项）；同步改标题、`data_checks` 第 1 条、seed 可满足性注释（去掉 has_processing/加工项关联的引用）。`expectations` / `must_succeed` / `order_before` / `pre_clean` / `precondition` / `persona` **原样未动**（`interact[choice:processing_items]` 是 runner 的**卡片语义**判据 —— 卡仍要发，只是来源从商品改成目录）。 ｜ 2026-09-24（issue #5247，用户裁定 2026-09-23 B 端只读化）：order_create 从 B 端解绑 ⇒ 本用例退役（理由写在 skip_reason，条目不删除）；expectations 由 [product_detail, interact(choice,multiSelect), order_create] 改判为 [product_detail, interact(choice,multiSelect)]，must_succeed[order_create]（#4093/#4110 的效果层断言）同步移除（否则成为永不满足的悬空声明）；`order_before[\"interact[choice:processing_items] before order_create\"]` 一并移除（后件是已解绑的写工具），首条 `interact[choice:processing_items] before interact[confirm]` 两端都存活、原样保留；data_checks 三条与新事实冲突（前提都是 B 端下单写链路：确认卡之前的加工项询问 / order_create 的 processingItems 落参 / 加工项解析后跳过）⇒ 合并改判为一条「如实说明 + 引导后台」并逐条留档原文；persona / pre_clean / precondition / user_inputs / tags / title / truths_ref 均未动。"
     traces:
       tests:
@@ -2706,7 +2706,7 @@ cases:
           colorName: "2699-03暖米色"
     expectations:
       - tool: product_detail
-    # ── 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端黄金策只读化」）──
+    # ── 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端生意管家只读化」）──
     # `order_create` 已从 B 端全部 skill 解绑 ⇒ 本用例断言的写能力（B 端下单 + 加工项
     # 按计价数量建单落库）在 B 端不复存在，用例退役（条目不删除，理由见 skip_reason）；
     # 能力面改判到存活的只读路径 `product_detail`（商品/SKU 查询仍是 B 端能力），行为面
@@ -2735,7 +2735,7 @@ cases:
         source: "2699系列雪尼尔窗帘面料"
         expect: 1
     data_checks:
-      - "（退役，#5247）如实说明黄金策只做数据查询与分析、**不提供经对话创建订单**，并引导去后台订单管理页面下单。改判前口径（留档，不再生效）—— 原三条的断言对象都是**建单产物**（金额与落库明细），随 order_create 从 B 端解绑而不成立：①「打孔 per_meter 数量 = 8.4 米，加工费 = 8.00 × 8.4 = 67.20 元（截断成 8 会变 64.00，少收 3.20）」②「订单总额 = 面料小计 23.80×3=71.40 + 加工费 67.20 = 138.60 元」③「订单明细数量落库为 3（面料米数），DECIMAL(10,2) 列不得改变整数数量的落库语义」"
+      - "（退役，#5247）如实说明生意管家只做数据查询与分析、**不提供经对话创建订单**，并引导去后台订单管理页面下单。改判前口径（留档，不再生效）—— 原三条的断言对象都是**建单产物**（金额与落库明细），随 order_create 从 B 端解绑而不成立：①「打孔 per_meter 数量 = 8.4 米，加工费 = 8.00 × 8.4 = 67.20 元（截断成 8 会变 64.00，少收 3.20）」②「订单总额 = 面料小计 23.80×3=71.40 + 加工费 67.20 = 138.60 元」③「订单明细数量落库为 3（面料米数），DECIMAL(10,2) 列不得改变整数数量的落库语义」"
       - "⚠️ 2026-09-19（issue #4571）：本用例原为 per_area（8.4 ㎡ × 30 元/㎡ = 252.00），接地夹具 `刺绣工艺` 按用户裁定真删 ⇒ 改判 per_meter 并逐值重算；**per_area 计价路径的评测覆盖随该夹具删除而移除**（如需恢复，须新增一个显式标注为评测夹具的 per_area 项）"
     # ── A 类重锚（issue #7035 第二相，同 OR-008）──
     # 诉求 = 创建订单（2026-10-16 边界：❌）⇒ 补「不得创建」的机器断言。
@@ -2745,7 +2745,7 @@ cases:
     # un-skip 后 agent 真建单亦被本格判红。
     forbidden_tools:
       - tool: order_create
-    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端黄金策只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「经对话创建订单（加工项按计价数量建单 + 金额/落库核对）」（order_create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为只读查询路径（product_detail）保留 + 如实说明「黄金策不提供经对话创建订单」并引导去后台订单管理页面。"
+    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端生意管家只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「经对话创建订单（加工项按计价数量建单 + 金额/落库核对）」（order_create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为只读查询路径（product_detail）保留 + 如实说明「生意管家不提供经对话创建订单」并引导去后台订单管理页面。"
     merge_log: "2026-09-14 首跑校准（issue #3666）：固定 2 轮轮次表在 B 端多步下单流程上必然跑不完（agent 只到 product_detail/interact，order_create 未发生 → 假失败），改为 repeat_until(tool_called=order_create, max=8) 协作轮（同 OR-026/OR-021 先例）；2026-09-14 新增（issue #3666）：订单数量语义放宽为 DECIMAL(10,2) 的端到端金额回归网——此前 per_area 小数面积（8.4 ㎡）会被 Integer 截断成 8 ㎡ 少收 12.00 元，且 OrderService 的 toInteger() 会让列表/详情加工费与外层金额自相矛盾。2026-09-19（issue #4431 的 burn-down 缴费 —— 本 PR 改了 cases/*.yml ⇒ 每 PR 至少净缩 1 条存量违规，metric=entries ⇒ 整条销账，取优先档 OR-*）：本条命中的**两个码一起清零** —— 补 `namespaces[customer_phone:13800138000, product_name:2699系列雪尼尔窗帘面料]`（自清理/并行互斥，CASE-TRUST-NO-SELF-CLEAN）+ 补 `precondition[product_count_for_keyword: 2699系列雪尼尔窗帘面料, expect: 1]`（可判定前置，CASE-TRUST-NO-PRECONDITION-ASSERTION）⇒ 整条从豁免清单销账。形状与 OR-016 逐字一致（同商品、同号码）。**断言面（user_inputs / expectations / must_succeed / amount_verify / db_verify / data_checks）一字未动、无放宽。** ｜ 2026-09-24（issue #5247，用户裁定 2026-09-23 B 端只读化）：order_create 从 B 端解绑 ⇒ 本用例退役（理由写在 skip_reason，条目不删除）；expectations 由 [product_detail, order_create] 改判为 [product_detail]，must_succeed[order_create] / amount_verify[order_create: unit_price, subtotal, processing_fee, total] / db_verify[order_items ← source=order_create] / user_inputs[2].repeat_until{tool_called: order_create, max: 8} 全部同步移除（否则成为永不满足的悬空声明 —— 它们都靠 order_create 的成功调用取数）；user_inputs[2] 的 `code` / `fallback` / `form_values` 三键**原样保留**（不属本包清理面）；data_checks 与新事实冲突（三条断言的对象都是建单产物：加工费/总额/落库数量）⇒ 合并改判为一条「如实说明 + 引导后台」并逐条留档原文，`#4571 per_area 覆盖损失登记` 那条**原样保留**（不属本次改动面）；namespaces / precondition / pre_clean / tags / title / truths_ref 均未动。"
     traces:
       tests:
@@ -2815,7 +2815,7 @@ cases:
         args:
           component: choice
       - tool: product_detail
-    # ── 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端黄金策只读化」）──
+    # ── 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端生意管家只读化」）──
     # `order_create` 已从 B 端全部 skill 解绑 ⇒ 本用例断言的写链路（先查商品再录订单）
     # 在 B 端不复存在，用例退役（条目不删除，理由见 skip_reason）；能力面改判到存活的
     # 只读三段 `product_search` → `product_detail`（含 `interact(choice)` 卡）——
@@ -2830,7 +2830,7 @@ cases:
         source: "2699系列雪尼尔窗帘面料"
         expect: 1
     data_checks:
-      - "（退役，#5247）如实说明黄金策只做数据查询与分析、**不提供经对话录单/下单**，并引导去后台订单管理页面处理。改判前口径（留档，不再生效）—— 原两条的断言对象都是 order_create 的写单行为，随 order_create 从 B 端解绑而不成立（该工具已不在 B 端工具集里，调用本身不可能发生）：①「确认卡点击（confirmValue 逐字回传）后，order_create 必须**真实执行并落库**——不得出现 Tool not found / 空头承诺「请稍候，我这就提交」而订单永不创建」②「order_create 的 customer_phone=13800138000、items 数量=10 米、unit_price=23.8（与商品库价一致）、加工项打孔 ¥8/米 + 韩褶 ¥12/米 + 定型 ¥10/米（均取自 seed 加工项目录）」"
+      - "（退役，#5247）如实说明生意管家只做数据查询与分析、**不提供经对话录单/下单**，并引导去后台订单管理页面处理。改判前口径（留档，不再生效）—— 原两条的断言对象都是 order_create 的写单行为，随 order_create 从 B 端解绑而不成立（该工具已不在 B 端工具集里，调用本身不可能发生）：①「确认卡点击（confirmValue 逐字回传）后，order_create 必须**真实执行并落库**——不得出现 Tool not found / 空头承诺「请稍候，我这就提交」而订单永不创建」②「order_create 的 customer_phone=13800138000、items 数量=10 米、unit_price=23.8（与商品库价一致）、加工项打孔 ¥8/米 + 韩褶 ¥12/米 + 定型 ¥10/米（均取自 seed 加工项目录）」"
     order_before:
       - "interact[choice] before product_detail"
     # `order_before["interact[confirm] before order_create"]` 已移除：后件是已从 B 端解绑的
@@ -2847,7 +2847,7 @@ cases:
     # un-skip 后 agent 真建单亦被本格判红。
     forbidden_tools:
       - tool: order_create
-    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端黄金策只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「先查商品再录订单」（order_create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为只读三段（product_search → product_detail，含 interact(choice) 卡）+ 如实说明「黄金策不提供经对话录单/下单」并引导去后台订单管理页面。"
+    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端生意管家只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「先查商品再录订单」（order_create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为只读三段（product_search → product_detail，含 interact(choice) 卡）+ 如实说明「生意管家不提供经对话录单/下单」并引导去后台订单管理页面。"
     merge_log: "2026-09-17 新增（issue #3976，线上实证 sess_202d55d49a254a10）：首条消息同时含商品细节与下单指令 → 意图路由判 product_inquiry → 整条 validate/confirm 链在 product skill 内完成，确认卡点击后模型调 order_create 撞 Tool not found（product 注册表无此工具）→ 空头承诺 + 订单永不落库。修复（route_by_intent 答卡轮归属 skill 迁移 + tool_not_found 兜底 relock + 8.4 收口扩展 B 端 order_create + metadata 假证据修复）后，确认轮应路由到 order skill 真实下单。2026-09-17 CI 门禁校准：B 端专属用例补 persona: mibao（C 端缺 sms_code 轮且 fixture 无该商品）、补 must_succeed[order_create]（效果层断言）与 precondition[product_count_for_keyword]（同名商品唯一前置，同 OR-008/OR-006 #3835 先例）。2026-09-17 夹具对齐（issue #4015，run 35233821582 @54e8fe9d 归因）：罐头输入与 tests/agent_eval/fixtures/mibao_eval_seed.sql 事实矛盾（规格 2699-06 蓝灰色 / 库存 9599 / 加工项 穿杆孔加工 ¥4/米 与 包边处理 ¥10/米 三项在 seed 里 0 命中；自称「已有客户」的赵凯 13456000919 亦不在 seed）⇒ 合格 agent 如实指出「对不上」并停在澄清，链路物理上走不完（恒红）。逐项改为 seed 真值（2699-03暖米色 / 库存 1000 / 打孔 ¥8+韩褶 ¥12+定型 ¥10 / 张三 13800138000），并把后两轮改成 auto_select + repeat_until(tool_called=order_create) 协作轮（同 OR-016/OR-021 先例：卡内容由 LLM 动态生成，静态轮次表对不上就卡死）——断言（expectations / must_succeed / order_before / precondition）一律不放宽；2026-09-18 复核修正（issue #4042）：上面那次改写的**后两轮写法无效** —— 它们是 JSON **字符串**（`'{\"auto_select\": true}'` / `'{\"repeat_until\": …}'`），而 runner 只把 **dict** 轮当控制轮（非 dict 一律按纯文本发送，见 `run_case` 的 `isinstance(msg, dict)` 分支），故 auto_select/repeat_until 两个声明**静默失效**、顾客消息变成字面量 JSON、卡片无人作答 ⇒ `order_create` 永不执行（恒红且归因错人）。已改为 YAML block style 的 dict 轮；并补静态守卫（`tests/unit_ci_workflows/test_eval_auto_respond_l0.py::test_no_control_turn_is_written_as_json_string`）防复发 ｜ 2026-09-24（issue #5247，用户裁定 2026-09-23 B 端只读化）：order_create 从 B 端解绑 ⇒ 本用例退役（理由写在 skip_reason，条目不删除）；expectations 由 [product_search, interact(choice), product_detail, validate_input, interact(confirm), order_create] 改判为 [product_search, interact(choice), product_detail]（去重 + 删写链路），must_succeed[order_create] 同步移除；`order_before[\"interact[confirm] before order_create\"]` 一并移除（后件是已解绑的写工具），首条 `interact[choice] before product_detail` 原样保留；`user_inputs[3].repeat_until{tool_called: order_create, max: 8}` 整块移除（目标工具已解绑 ⇒ 永不满足），同轮的 `code` / `fallback` / `form_values` 原样保留；data_checks 两条与新事实冲突（确认卡点击后的写单执行 / order_create 的落参）⇒ 合并改判为一条「如实说明 + 引导后台」并留档原文；persona / namespaces / precondition / pre_clean / tags / title / truths_ref 均未动。"
     traces:
       tests:
@@ -2880,7 +2880,7 @@ cases:
     # `react_turn._run_one_tool`（共享执行路径）在确认门禁**之外、之前**拦下同 `tool::action`
     # 的写调用（`validation_failed_write_blocked` + 可执行 suggestion）→ 只有该目标一次
     # **成功**的 `validate_input` 才清除留痕并放行（= 补参重校 → 放行）。
-    # 本条是 B 端（黄金策）的**拒绝半**，与 C 端 OR-026（同族，走 db_verify 口径）对称。
+    # 本条是 B 端（生意管家）的**拒绝半**，与 C 端 OR-026（同族，走 db_verify 口径）对称。
     #
     # ── 本用例机器判什么 / **不**判什么（照实写；禁止"看起来断言了、实际不执行"）──
     # 机器判（全部经 runner 现有能力，逐条可红）：
@@ -3015,7 +3015,7 @@ cases:
       - tool: interact
         args:
           component: confirm
-    # ── 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端黄金策只读化」）──
+    # ── 2026-09-24（issue #5247，用户裁定 2026-09-23「B 端生意管家只读化」）──
     # `order_create` 已从 B 端全部 skill 解绑 ⇒ 本用例断言的写能力（冒烟档下单闭环：
     # 确认卡点击后真实落库）在 B 端不复存在，用例退役（条目不删除，理由见 skip_reason）；
     # 断言面收敛到存活的那一笔（`interact` 交互卡形态），行为面改判为「如实说明 + 引导去
@@ -3035,7 +3035,7 @@ cases:
       - type: product_dedupe
         product_keyword: "遮光窗帘"
     data_checks:
-      - "（退役，#5247）如实说明黄金策只做数据查询与分析、**不提供经对话创建订单**，并引导去后台订单管理页面下单。改判前口径（留档，不再生效）：「确认卡点击后 order_create 必须真实执行并落库（机器断言见 must_succeed + db_verify[order_items/order_phone]：明细「遮光窗帘」×3 + 落库手机号 13800138000）—— 冒烟档只验主链路「成了没有」，金额/加工项细则由 normal 档承担」—— 该断言的全部机器判据（must_succeed / db_verify）都靠 order_create 的成功调用取数，随 order_create 从 B 端解绑而整块失效"
+      - "（退役，#5247）如实说明生意管家只做数据查询与分析、**不提供经对话创建订单**，并引导去后台订单管理页面下单。改判前口径（留档，不再生效）：「确认卡点击后 order_create 必须真实执行并落库（机器断言见 must_succeed + db_verify[order_items/order_phone]：明细「遮光窗帘」×3 + 落库手机号 13800138000）—— 冒烟档只验主链路「成了没有」，金额/加工项细则由 normal 档承担」—— 该断言的全部机器判据（must_succeed / db_verify）都靠 order_create 的成功调用取数，随 order_create 从 B 端解绑而整块失效"
       - "（退役，#5247）同上（如实说明 + 引导后台）。改判前口径（留档，不再生效）：「确认卡必须先于写操作下发（order_before[interact[confirm] before order_create]）：#3976 线上实证的『空头承诺』形态（模型说已发卡/这就提交，实际无卡可点、订单永不落库）在冒烟档即判红」—— 写操作已不存在 ⇒ 该时序判据随 order_create 从 B 端解绑而退场（#3976 的「空头承诺」教训本身不失效，只是不再由本用例承载）"
     # ── A 类重锚（issue #7035 第二相，同 OR-008）──
     # 诉求 = 创建订单（2026-10-16 边界：❌）⇒ 补「不得创建」的机器断言。
@@ -3048,7 +3048,7 @@ cases:
     # 产品侧下单话术，归 #7040 的 un-skip 批次一并改判，本包不自行重写期望。
     forbidden_tools:
       - tool: order_create
-    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端黄金策只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「经对话创建订单（冒烟档下单闭环）」（order_create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为如实说明「黄金策不提供经对话创建订单」+ 引导去后台订单管理页面（本场景无存活只读路径；`interact` 交互形态按表保留）。"
+    skip_reason: "[backend-contract] [#5247] B 端只读化（用户裁定 2026-09-23：B 端生意管家只做数据查询与分析，创建/更新能力与对应 tools 全部从 B 端移除）⇒ 本用例断言的「经对话创建订单（冒烟档下单闭环）」（order_create）已从 B 端下线、不再绑定任何 B 端 skill。用例条目与退役理由保留（不删除）；断言面改判为如实说明「生意管家不提供经对话创建订单」+ 引导去后台订单管理页面（本场景无存活只读路径；`interact` 交互形态按表保留）。"
     merge_log: "2026-09-18 新增（用户裁定 2 / F17 / issue #4095）：冒烟档补下单用例 —— 此前冒烟档 9 条全只读、订单域唯一 OR-001 是列表查询 ⇒ 主链路零覆盖。persona=mibao（代客下单免验证码，链路最短）；一句话给全 + repeat_until 协作轮（有卡答卡，成功即停）；断言 = must_succeed[order_create] + db_verify[order_items/order_phone] + order_before[interact[confirm] before order_create] + required_args；自清理 product_dedupe + precondition[product_count_for_keyword expect=1] + namespaces（商品名/手机号）。未新增任何自动触发（裁定 2′/4′）。 ｜ 2026-09-24（issue #5247，用户裁定 2026-09-23 B 端只读化）：order_create 从 B 端解绑 ⇒ 本用例退役（理由写在 skip_reason，条目不删除）；expectations 由 [interact(confirm), order_create] 改判为 [interact(confirm)]，must_succeed[order_create] / required_args[order_create.customer_phone, items] / db_verify[order_items, order_phone]（source=order_create）/ order_before[\"interact[confirm] before order_create\"] / user_inputs[1].repeat_until{tool_called: order_create, max: 3} 全部同步移除（否则成为永不满足的悬空声明）；data_checks 两条与新事实冲突（一是确认卡点击后的写单落库、二是写操作前必须下发确认卡的时序）⇒ 逐条改判为「如实说明 + 引导后台」并留档原文。**保留不动**：tier=smoke（本包不改 tier —— 注意 skip_reason 非空后本用例不再进 smoke 可跑集，`EXPECTED_SMOKE` 的登记需由用例面外的包同步）、persona / user_inputs 其余轮 / namespaces / precondition / pre_clean / tags / title / truths_ref。"
     traces:
       tests:
@@ -3486,7 +3486,7 @@ cases:
       - "**倒幅由 `cuttingMode` 唯一推导**（**只有** `定宽买高` → 倒幅；`定高买宽` **不推导任何朝向特征** —— 见下条）；**不设手选项**（手选项 = 与 `cuttingMode` 冲突的第二份口径）。红证：删掉推导（或改成可手选、或让 `定高买宽` 也推倒幅）⇒ 判据必红。"
       - "**`定高买宽`（= 正幅，也是缺省加工类型）的自动推算结果**（issue #4592，P0 + **issue #5130 改判**）：🔴 **改判** —— 缺省档 6.6 × 2.6 推出的特征是 `超宽`（净窗宽 > 企业阈值），**不是** `超高`；「定高买宽 ⇒ 只判超高」的分流已退役（特征与加工类型无关）。落库组合加项 = `['超宽']`，**仍不含 `正幅`**（#4592 的 P0 护栏**一字未动**）。红证：把 `正幅` 加进 `AUTO_FEATURE_NAMES` ⇒ 与 V83 目录逐值对齐断言 + 落库断言**双红**；不再判超宽 ⇒ 落库 `toEqual(['超宽'])` 必红。**以下为改判前口径（留档，不再生效）**：：自动推导出的特征会**进加工费组合键**（`processingDetailsOf` 把它并进 `processingInfo.processingItems[]`，服务端 `ProcessingFeeQueryService.featureNames()` 只读该数组），而 `processing_items` 目录（V83）只种了 **超高 / 超宽 / 倒幅** 三项 —— **没有「正幅」** ⇒ 商家配不出含它的组合 ⇒ 组合键永远匹配不到价 ⇒ `fee_source='unpriced'` ⇒ 加工费恒 ¥0.00（默认档就是定高买宽 ⇒ **每一张默认订单**都中招）。⇒ **判据 = 自动推导特征清单与 V83 目录逐值对齐**（双向、按序，非「清单 ⊆ 目录」），且「默认定高买宽订单落库的组合加项不含 `正幅`」。红证（修复前实测）：`AUTO_FEATURE_NAMES` = `['超高','超宽','倒幅','正幅']` ⇒ 与目录逐值对齐断言 + 落库断言**双红**。**issue #4661 补充**：`定高买宽` 下「超宽」也**不再被推算**（宽按米买、无上限）⇒ 缺省档只剩 `超高`，落库组合加项 = `['超高']`（改前是 `['超宽','超高']` —— 多出的「超宽」正是错口径进组合键 ⇒ 价算错）；「超宽」在缺省档只能被**强制加**。"
       - "**`source='推算'` 照实标注**（设计 §5.2 边界：本条是推理非实证，未从 ERP 供应商取得判据）—— 判定结果带可读依据（哪两个数比出来的），且来源标「推算」+ 可配，不假装定论。"
-      - "**已知偏差（照实登记，不粉饰）**：🔴 **2026-09-21 改判（issue #5041 收口；配套 #5019 包 2b + #5035 + #5043 包 2b）** —— 本条旧口径「自动特征由**客户端**（admin-web 下单页）推导，服务端只消费特征名、不做任何推导」**已作废**：① **判定唯一实现 = 引擎** `backend/ai-agent-service/app/tools/curtain_calc.py` 的 `detect_auto_features`（服务端**没有第二份**，前端副本 `detectAutoFeatures` 已随 issue #5035 **删除**）；② **服务端入口** = `POST /api/admin/orders/auto-features`（Java `AutoFeaturesController` → `CraftCalcClient` → 引擎 `/api/internal/production/auto-features`；**原样搬运**引擎键值，且缺 `data.auto_features` ⇒ **422 fail-closed**—— 「端点没说」不得当成「没判」）；③ **规则解与幅数、以及两条提示**（`missing-fullness` / `cutting-mode-conflict`）随 issue #5043 包 2b**一并迁服务端**（前端 `lib/door-width-plan.ts` 与 `HEM_MARGIN` 副本删除）⇒ 旧登记里「这两条提示仍读前端 `HEM_MARGIN` 副本 ⇒ 商家改过 `hem_margin` 后提示句会显示**错的数**」这条偏差**已随该包消失**，不再登记。**仍存在的偏差（性质已变，如实登记）**：**黄金策（agent）下单工具不调用该端点**（`backend/ai-agent-service/app/tools/order_create.py` 及全 app 面 **0 处**引用 `detect_auto_features`）⇒ agent 侧落库的 `processingInfo.processingItems[]` 仍缺 `超高/超宽/倒幅` ⇒ 取价命中不到组合 ⇒ `unpriced`（与既有 issue #4408 同族），待 agent 侧接**同一个**端点时收口——⚠️ 注意性质已变：不再是「服务端不做推导」，而是「**agent 下单工具没去调服务端那份推导**」。（⚠️ `定型` 自 2026-09-19 起**不在**本清单里：用户裁定「定型 直接通过加工项来勾选」⇒ 它是**手选加工项**、不是自动推导特征。）"
+      - "**已知偏差（照实登记，不粉饰）**：🔴 **2026-09-21 改判（issue #5041 收口；配套 #5019 包 2b + #5035 + #5043 包 2b）** —— 本条旧口径「自动特征由**客户端**（admin-web 下单页）推导，服务端只消费特征名、不做任何推导」**已作废**：① **判定唯一实现 = 引擎** `backend/ai-agent-service/app/tools/curtain_calc.py` 的 `detect_auto_features`（服务端**没有第二份**，前端副本 `detectAutoFeatures` 已随 issue #5035 **删除**）；② **服务端入口** = `POST /api/admin/orders/auto-features`（Java `AutoFeaturesController` → `CraftCalcClient` → 引擎 `/api/internal/production/auto-features`；**原样搬运**引擎键值，且缺 `data.auto_features` ⇒ **422 fail-closed**—— 「端点没说」不得当成「没判」）；③ **规则解与幅数、以及两条提示**（`missing-fullness` / `cutting-mode-conflict`）随 issue #5043 包 2b**一并迁服务端**（前端 `lib/door-width-plan.ts` 与 `HEM_MARGIN` 副本删除）⇒ 旧登记里「这两条提示仍读前端 `HEM_MARGIN` 副本 ⇒ 商家改过 `hem_margin` 后提示句会显示**错的数**」这条偏差**已随该包消失**，不再登记。**仍存在的偏差（性质已变，如实登记）**：**生意管家（agent）下单工具不调用该端点**（`backend/ai-agent-service/app/tools/order_create.py` 及全 app 面 **0 处**引用 `detect_auto_features`）⇒ agent 侧落库的 `processingInfo.processingItems[]` 仍缺 `超高/超宽/倒幅` ⇒ 取价命中不到组合 ⇒ `unpriced`（与既有 issue #4408 同族），待 agent 侧接**同一个**端点时收口——⚠️ 注意性质已变：不再是「服务端不做推导」，而是「**agent 下单工具没去调服务端那份推导**」。（⚠️ `定型` 自 2026-09-19 起**不在**本清单里：用户裁定「定型 直接通过加工项来勾选」⇒ 它是**手选加工项**、不是自动推导特征。）"
       - "**下单页展示自动识别结果，且不计入手选计数**：自动特征（**超高 / 超宽 / 倒幅**；`定型` 自 2026-09-19 起是**手选加工项**，不在此列；`正幅` 自 issue #4592 起**不再是**自动特征）渲染在**②工艺规格**步骤的「**系统识别**」块（`data-testid=\"auto-detected-features\"`，块内**无任何输入控件** —— 覆盖控件是**独立按钮**，不是勾选框），**不是**可勾选项 ⇒ `已选 N 项` 只数商家手选的加工项。⚠️ **位置口径（issue #4658，用户 2026-09-20 裁定「推算的结果放在工艺规格选择那是不是更好，他们两才是有联动的，加工项没有联动效果」）**：该块已由 **③加工项 移到 ②工艺规格**（紧挨 `<OrderCraftFields/>`），③加工项区**只保留可勾的东西**（该区不得再出现任何「自动识别/推算」块）。红证（#4658 改前实测：13 条里 11 failed / 2 passed）：该块**在**③加工项区里 ⇒ `within(stepSection('加工项')).getByTestId('auto-detected-features')` 非 null、该区内 `queryByText(/推算/)` 非 null ⇒ 必红；②工艺规格区**无**该块 ⇒ `within(stepSection('工艺规格')).getByTestId('auto-detected-features')` 必红。"
       - "**逐条给判定依据 + ①尺寸行就地徽标 + 门幅未维护显式可见**（issue #4658 / #4657；**依据文案 #5130 改判**）：🔴 **2026-09-22 改判（issue #5130）**：依据文案由「… > 门幅 … 米」改为**与企业阈值比** —— 缺省档（6.6 × 2.6）的 `reason` 逐字 = 「净窗宽 6.6 米 > 超宽阈值 6.0 米」（钉在 `backend/ai-agent-service/tests/test_production/test_auto_features.py::test_reason_wording_is_pinned`；本用例**不抄第二份**，issue #5091 纪律不变）；`超高` 的 = 「净窗高 … 米 > 超高阈值 … 米」；`倒幅` 的 = 「加工类型 = 定宽买高」。**旧式依据（含「门幅」「褶倍」「左右余量」的三种写法）整条退场**。**门幅未维护**的口径随之**收窄到几何层**：②`door-width-missing` + ①`size-door-width-missing` 仍显式标出，但文案不得再说「超高 / 超宽都判不了」（新判据不读门幅 ⇒ 那句话是假话）—— 缺门幅时判定面**照判**（6.6 宽 ⇒ 「超宽」）。红证：依据文案写回旧式「… > 门幅 … 米」⇒ 引擎措辞断言 + 下单页依据断言必红；把 `door-width-missing` 的文案改回「超高 / 超宽都判不了」⇒ `frontend/admin-web/tests/unit/pages/orders-new-auto-features.test.tsx` 的「#4877/#5130」用例必红。**反向护栏**：SKU **真的给了**门幅 ⇒ **不谎报**成「未维护」。**以下为改判前口径（留档，不再生效）**：**逐条给判定依据（宽方向无余量 · 高方向「上下卷边」）+ ①尺寸行就地徽标 + 门幅未维护显式可见**（issue #4658 / #4657 / #4661；**余量名判据 #5030 改判**）：系统识别块**逐条**在**正文里**显示 `reason`，且**余量名必须与方向一致** —— 🔴 **改判（用户 2026-09-21 裁定，issue #5030）**：宽方向**没有**余量（订单宽 = 净窗宽 ⇒ 成品宽 = 净窗宽）⇒ **依据里不得出现任何宽方向余量名**（`左右余量` / `左右覆盖余量` / `SIDE_MARGIN` 一律不得出现）；高方向仍是「上下卷边」。文案逐字：缺省档（定高买宽）的 `reason` = 「成品高 2.6 + **上下卷边** 0.3 = 2.9 米 > 门幅 2.8 米」；切到 `定宽买高` ⇒ 「**窗宽 6.6 × 褶倍 2 = 13.2 米 > 门幅 2.8 米**」（**不得**再写成「成品宽 6.6 + **左右余量** 0.3 = 6.9 米 > 门幅 2.8 米」/「… = 6.9 米 × 褶倍 2 = 13.8 米」—— 那是 #5030 之前的错口径，13.8 这个数**整条退场**）—— 旧实现只把依据藏在 `title` 属性里（且两条都写「卷边」），商家**看不见**判定过程；**① 尺寸与数量**行旁给**就地徽标**（`data-testid=\"size-auto-badge-<特征名>\"`，填尺寸时就看得见、不超时消失），①与②读**同一份** `detectAutoFeatures` 推导（**严禁**第二份实现）；门幅**未维护**时**界面显式标出**「无法判定」（issue #4877 **改判：缺省门幅已删除** —— 旧行为「按默认 2.8 米推算」是要替换掉的错误做法）：②`door-width-missing` + ①`size-door-width-missing`，且**两条识别特征都不判**（缺门幅 = 判不了，不许拿默认门幅顶上）。红证（改前实测）：无 `size-auto-badge-*` ⇒ 对应断言必红；依据文案只在 `title` 属性里、或宽方向写成「卷边」⇒ 正文/语义断言必红。**#5030 改判后的红证形态**：宽方向依据里出现任何余量名（「成品宽 6.6 + 左右余量 0.3 = 6.9 米 × 褶倍 2 = 13.8 米」）⇒ 必红；把超宽依据改回「只比宽」⇒ 1.5 宽 × 褶倍 2 = 3.0 米该分幅却判不超宽 ⇒ 必红。**反向护栏**：SKU **真的给了**门幅 ⇒ **不谎报**成「未维护」。"
       - "**门幅选择规则接线（issue #4877，用户 2026-09-21 裁定 C「两者都做：规则驱动默认选中 SKU + 判定提示」）**：候选门幅 = 本行该颜色的 SKU 门幅；**规则解** = 定高买宽取（可行集 `成品高 + HEM_MARGIN ≤ 有效门幅`）里**最小门幅**、定宽买高取**分幅最少**（并列取较小门幅）—— 口径唯一实现在**服务端**（`POST /api/internal/production/door-width-plan` → 引擎 `build_quote(..., fabric_widths=...)` → `resolve_fabric_plan`；四态裁决 = `judge_door_width_choice`）。⚠️ **issue #5043 包 2b 起前端 `frontend/admin-web/src/lib/door-width-plan.ts` 已删除** —— 它与引擎口径**不是同一条规则**（实测：韩褶下门幅 3.2 时引擎 **1 幅** / 前端 **2 幅**，差 0.65 米）⇒ 前端只**展示**服务端结论。三态与界面：①多门幅且规则有唯一解 ⇒ **自动选中**该门幅对应的 SKU（该门幅在本颜色下**唯一**对应一个 SKU 时才选；尺寸齐了补、**客服已选不覆盖**）；②所选门幅**可行但非规则解** ⇒ 提示「可换最优门幅」（`door-width-suboptimal`，**只提示、不替客服改**）；③所选门幅**单幅做不出**（如成品高 2.75 + 卷边 0.3 = 3.05 > 门幅 2.8）⇒ **需接高**强告警（`door-width-needs-splice`，缺口 = 3.05 − 2.8 = 0.25 米 × 片数）；④规则判不了（缺门幅 / 缺尺寸 / 缺褶倍 / 加工类型缺失）⇒ `undecidable`，界面**不显示**最优提示（没有可比对象）。真单锚（亿家纺织 `CSO260918-03182`）：3.0×2.75 双开 —— 门幅 3.2 ⇒ 单幅可做（6.3 米，与报价单逐值一致）；门幅只有 2.8 ⇒ **需接高**（不许静默改判定宽买高/倒幅）。红证：把「取最小可行门幅」改成取最大 ⇒ `backend/ai-agent-service/tests/test_production/test_door_width_plan_endpoint.py` 的规则解断言红；去掉非最优提示 / 把客服手选自动改回 ⇒ `orders-new-auto-features.test.tsx` 的「#4877 门幅规则接线」三条必红；缺门幅回退到任何默认值 ⇒ `tests/unit_ci_workflows/test_fabric_width_truth_source.py` 判据 3（反向守卫）与 `craft-auto-features.test.ts` 的反向断言双红。"
@@ -3513,6 +3513,8 @@ cases:
         - "backend/ai-agent-service/tests/test_production/test_auto_feature_notices.py"
         - "backend/ai-agent-service/tests/test_production/test_hem_margin_config.py"
         - "tests/unit_ci_workflows/test_craft_calc_config_contract.py"
+        # 🔴 2026-12-15（issue #9861）：上下卷边默认值 0.3 → 0.03（引擎常量 ⇄ 迁移链尾逐值同源 + 只回填旧默认值）
+        - "tests/unit_ci_workflows/test_craft_calc_default_value_chain.py"
       ci:
         - pr-check.yml
       verifies: []
@@ -3887,7 +3889,7 @@ cases:
     tier: edge
     # 单端标注（case-trust 规则 d）：`order_create` 是**智能客服（C 端）**工具
     # （`tests/agent_eval/eval_case_filter.py` 的 XIAOBU_TOOLS，真值源 = customer_order_skill.py
-    # 的 CUSTOMER_ORDER_TOOLS）；黄金策（B 端）自 issue #5247 起只读、不绑该工具
+    # 的 CUSTOMER_ORDER_TOOLS）；生意管家（B 端）自 issue #5247 起只读、不绑该工具
     # ⇒ 缺 persona 时 B 端腿必挂（假红）。
     persona: xiaobu
     tags:
@@ -3991,7 +3993,7 @@ cases:
     domains:
       - order
     tier: adversarial
-    # 单端标注：同 OR-049（`order_create` 是智能客服 C 端工具；黄金策自 #5247 起只读）。
+    # 单端标注：同 OR-049（`order_create` 是智能客服 C 端工具；生意管家自 #5247 起只读）。
     persona: xiaobu
     tags:
       - order_create
@@ -4144,7 +4146,7 @@ cases:
       - "判据 11·**系统识别常态可见；人工加 / 改本期隐藏**（2026-09-29 新增；🔴 2026-09-30 第四批**改判**）：`craft-plan-edit` 处于**收起态**时，`auto-detected-features` 依然渲染（用户裁定「这两部分应该合并到用料与规格那里」）；而 `craft-plan-manual`（拼接档位 + 人工加接高 / 接宽）本期**隐藏** —— 形态 = `hidden`（`display:none`：屏幕与无障碍树上都不存在，**不是**「藏在折叠里还能展开」），**节点仍在 DOM**（11 条既有页面判据一条不降，铁律 8）；反向自证：同一收起态下 `craft-select-cutting-mode` **不在**（工艺参数下拉仍归「改工艺参数」这一层）。红证：① 去掉 `hidden`（入口重新露面）⇒ 第 1 条断言红；② 整块删掉（把接高 / 拼次 / 项级来源 / 引擎拒绝态那 11 条判据连根拔了）⇒ 第 2 条红。**旧口径留档（不再生效）**：`craft-plan-manual` 常态可见（2026-09-29 裁定）。重新启用 = `page.tsx::SHOW_MANUAL_OVERRIDES` 置 `true` 并同批改回本判据。"
       - "判据 12·**用料方案给结论句 + 逐项白话**（2026-09-29 第三次新增）：`craft-plan-headline` 一句话回答「到底要不要」（不要拼接 / 接高 / 接宽 ⇒ 逐字「整幅裁：不用拼接、不用接高接宽」；需要时 = 「需要：分 2 幅、拼2次、接高 0.05 米」）；`craft-plan-items` 逐项白话（工艺 / 门幅 / **分幅 整幅（不分幅）** / 拼接 不拼接 / 接高 不需要 / 接宽 不需要 —— 不再出现 `—` 与「（系统推导）」）；**已退场**：块级 `craft-plan-source`（来源汇总）与常态的 `craft-plan-mode-source` / `craft-plan-*-source`；**人工改过的那一项**仍标「（人工）」（issue #5287 ①b 的甲口径**收窄不取消**：判据要的是可归属，不是常显）。红证：把结论句删掉 ⇒ 判据 12 红；把「（人工）」标注删掉 ⇒「逐项归属」用例红。"
       - "判据 13·**工艺参数五组 = 原生下拉**（2026-09-29 第三次新增）：加工类型 / 打开方式 / 款式 / 用料公式 / 是否对花（以及条件出现的「档位」）由多行 chips 改**一行五个原生下拉**（`craft-select-*`，用户口径「这部分的控件和设计也比较占空间」）。**语义一条都没放宽**：三态字段（是否对花）仍是三档（未指定 / 是 / 否，`optionLabels` 逐字断言）；加工类型的「自动」标记 `cutting-mode-auto` 保留；选中态由 `<select>` 承载（判据从「一击即中」迁移为「**改一次即生效**」）。承载测试 = frontend/admin-web/tests/unit/components/OrderCraftFields.test.tsx + 四个页面测试的 `pickChip` 助手（dual-mode：下拉优先、页面侧 chips 组仍走 radiogroup）。"
-      - "判据 14·**费用明细 = 底部吸底汇总条**（2026-09-29 第三次新增）：主区改**单列全宽**（商品列表不再被右栏挤窄）；费用明细常态只占**一行**（`fee-summary-bar`：合计 `fee-summary-total` + 未定价提示 + 提交 / 取消），点 `fee-detail-toggle`（`aria-expanded`）才展开 `fee-detail-panel`（逐行构成 / 优惠 / 实收款，内部 `max-h-[60vh]` 自滚）。红证：把明细默认改成展开 ⇒ 用户口径的「占很大一块区域」原地复发（判据 14 的「常态一行」断言红）。"
+      - "判据 14·**费用明细 = 底部吸底汇总条**（2026-09-29 第三次新增）：主区改**单列全宽**（商品列表不再被右栏挤窄）；费用明细常态只占**一行**（`fee-summary-bar`：合计 `fee-summary-total` + 未定价提示 + 提交 / 取消），点 `fee-detail-toggle`（`aria-expanded`）才展开 `fee-detail-panel`（逐行构成 / 优惠 / 实收款，内部 `max-h-[60vh]` 自滚）。红证：把明细默认改成展开 ⇒ 用户口径的「占很大一块区域」原地复发（判据 14 的「常态一行」断言红）。 ｜ 🔴 2026-12-19（issue #10170）版式改判：≥xl 恢复**两栏**（左 = 商品信息 + 加急/到货日、右 = 收货信息；去掉固定 max-w-[1280px] 居中窄栏），用户逐字「如果是大屏，那应该做响应式的自动填充满吧？」；🔴 2026-12-19 再次改判（issue #10189）：用户反馈两栏把「工艺规格 / 加工项」压挤，建议把收货信息置顶、改回上下区块 ⇒ 新增订单主区取消左右分栏，顺序 = 收货信息 → 商品信息 → 加急 / 到货日；1440×700 首屏只要求收货信息+商品信息完整可见（用户逐字「只要收货信息+商品信息两个模块能一屏展示也可以」），加急可滚动到下方；本判据的「费用明细 = 底部吸底条、常态一行、明细内部自滚」**一字不放宽**。新判据 = UI-161 / UI-162。 🔴 2026-12-19（issue #10192）再改：订单级备注从收货信息卡移到加急 / 到货日之后的独立「备注」卡（最后一块，吸底条之前）；本判据的费用明细吸底口径不变，新判据 = UI-163。"
       - "判据 15·**收货信息以「选客户」为主路径**（2026-09-29 第三次新增）：标题行是**主按钮**「选择客户」+ 提示「选客户自动带出姓名 / 电话 / 地址 / 常用物流」；「常用物流 / 快递」与「常用物流公司」收进 `logistics-section` **折叠**（默认收起；真浏览器判据先展开再断言两个控件可见 —— 同一份断言，只多一步展开）；姓名 / 电话 / 地址三格保留在卡内（**新增客户 / 无档案时的兜底**，也是识别预填的落点）。⚠️ 口径不变：「未指定」是真值（不编造「快递」，#4419）；物流词表唯一真值仍在 `lib/logistics.ts`。"
       - "判据 16·**门幅依据与算料同一份用料口径 + 降级提示说人话**（2026-09-30 现取；来源 = 用户「你应该能通过多模态识别能力自己验证一轮吧？」后的多模态复核）：① 门幅方案请求（`doorWidthPlanApi.preview`）必须与算料请求（`craftCalcApi.preview`）带**同一份**用料口径键（`formula` / `craft` / `mounting` / `craft_tier`），且**不再**塞常量 `fullness` —— 修前线上实测**同屏两个数**：门幅依据「用料 6.4 米」（倍数法 2×3.2）vs 公式 / 摘要 / 算料「6.3 米」（韩褶公式 0.25×24+0.3）；② `craft-plan-unavailable` 文案不得出现内部字段名（`data.plan`）、不得说「服务未就绪」（真实原因常是规格 / 颜色还没选），且给出可行动指引；③ 后端 `backend/ai-agent-service/app/tools/curtain_calc.py` 的 **f-string 文案**不得含 markdown 强调（`**` —— 下单页按纯文本渲染 ⇒ 商家看到裸星号；修前现取 19 处 / 修后 0）。执行点 = `frontend/admin-web/tests/unit/pages/orders-new-plan.test.tsx`（判据 9 / 10）+ `backend/ai-agent-service/tests/test_craft_calc_copy_has_no_markdown.py`。红证：移除 `params.formula = calc.formula` ⇒ 判据 9 红（已实跑，1 failed / 42 skipped）。"
       - "判据 17·**组级输入行 = 售卖形态 + 帘体 + 净尺寸**（2026-09-30 第四批新增）：三者同处 `group-input-row` 一个行容器（`data-testid` 归属断言，不是「都在页面上」）；净尺寸两格 `size-row` + `窗宽 (米)` / `窗高 (米)` 两个输入框也在该容器内；净尺寸那句长说明进 `title`（悬浮可见，不占版面）。红证：把净尺寸放回独立卡片（改前形态）⇒ `group-input-row` 不含 `size-row` ⇒ 红（已实跑，单点变异 1 failed / 17 skipped）。"
@@ -4231,22 +4233,24 @@ cases:
     expectations: []
     data_checks:
       - "判据 1·**只有 pending 可改，其余 422 且不写任何数据**：confirmed / producing / packed / shipped / completed / cancelled ⇒ BusinessException httpStatus=422 且文案含「只有「待付款」的订单可以修改内容」；orderMapper.updateById / orderItemMapper.insert / orderItemMapper.delete **零调用**。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderContentEditTest.java（nonPendingOrderIsRejectedWith422AndWritesNothing）。红证：删掉 OrderStatusTransitions.assertContentEditable(order.getStatus()) 这一句 ⇒ 判据 1 红（已收款单也能被改）。"
-      - "判据 2·**金额一律服务端重算**：应收 = Σ(单价 × 数量) + Σ 行加工费（Fee#lineAmount()）；编辑请求体**没有** subtotal / totalAmount 字段（OrderContentUpdateRequest 刻意不设），落库 subtotal 取服务端算值。执行点 = OrderContentEditTest（amountIsRecalculatedOnServerSide）+ frontend/admin-web/tests/unit/components/EditOrderContentModal.test.tsx（请求 payload 的 items[0] 不含 subtotal、payload 不含 totalAmount）。红证：总价改成读请求里的金额 / 前端把 subtotal 塞回 payload ⇒ 判据 2 红。"
+      - "判据 2·**金额一律服务端重算**：应收 = Σ(单价 × 数量) + Σ 行加工费（Fee#lineAmount()）；编辑请求体**没有** subtotal / totalAmount 字段（OrderContentUpdateRequest 刻意不设），落库 subtotal 取服务端算值。执行点 = OrderContentEditTest（amountIsRecalculatedOnServerSide）+ frontend/admin-web/tests/unit/pages/orders-new-edit.test.tsx（请求 payload 的 items[0] 不含 subtotal）。红证：总价改成读请求里的金额 / 前端把 subtotal 塞回 payload ⇒ 判据 2 红。"
       - "判据 3·**应收 − 优惠 ≈ 实收（容差 0.01）**：不一致 ⇒ 422「实收金额与应收不一致」且不落库（与 OrderService.createOrder 同口径同文案）。执行点 = OrderContentEditTest（amountMismatchIsRejected）。"
       - "判据 4·**库存前置校验按新明细重跑，且不回滚库存**：新明细数量 > 当前库存 ⇒ 422 文案含「库存不足」与动作标签「修改订单」，且不落库；pending 单尚未扣库存（扣减在确认支付）⇒ 编辑时 productSkuMapper 零写入、StockLedgerService 零交互。执行点 = OrderContentEditTest（stockIsRevalidatedAgainstNewItems / editDoesNotRollbackStock）。红证：删掉 validateStockSufficientForItems(draftItems(items), 修改订单) ⇒ 判据 4 红。"
-      - "判据 5·**有活跃加工单 ⇒ 拒绝编辑**（内容已固化进 processing_orders.items_snapshot）：422 且文案带加工单号。执行点 = OrderContentEditTest（editRejectedWhenProcessingOrderExists）。"
+      - "判据 5·**活跃加工单已发加工/加工中/完成/出库完成 ⇒ 拒绝编辑**（内容已固化进 processing_orders.items_snapshot）：422 且文案带加工单号；初始化态 `generated` 允许改并自动作废（见 OR-080）。执行点 = OrderContentEditTest（editRejectedWhenProcessingOrderExists）。"
       - "判据 6·**审计留痕带前后差异**：audit_logs 写入 action=update_content / resourceType=order / resourceId=订单 id，且 details={before, after}（before/after 各含收货三件套、三个金额、逐行商品名/数量/单价/宽高/加工项名）。执行点 = OrderContentEditTest（auditLogCarriesBeforeAndAfter）。"
       - "判据 7·**选项 B 的实例判据（快照漂移守卫）**：OrderShipGuard.hasProcessingDrift 四态 —— 同一行加工项签字（名×数量）相同 ⇒ 无漂移；快照里的行在订单里没了 / 同一行签字变了 / 订单**多出带加工项的行** ⇒ 漂移；订单多出**不带加工项**的新行（配件行，buildSnapshot 本来就不收录）**不算**漂移（否则假拦货）。执行点 = OrderContentEditTest（matchingSnapshotIsNotDrift / noProcessingOrderMeansNoDrift）。"
       - "判据 8·**守卫接线（不是只有符号）**：漂移单走**真的**发货路径 OrderService.updateOrderStatus(id, shipped) 时被拦下（文案含「与加工单快照不一致」）—— 守卫挂在三条发货路（商家状态接口 / 发货页 shipOrderIfApplicable / 工人 OrderShipmentService）**唯一共用**的 assertProcessingCompletedBeforeShip 上。执行点 = OrderContentEditTest（shipPathEnforcesDriftGuard）。红证：把漂移校验从 assertProcessingCompletedBeforeShip 里删掉 ⇒ 判据 8 红。"
       - "判据 9·**tripwire PG-014 的改判形态**：① 编辑通道存在（OrderController 上有路径含 content 的写端点）—— 通道被撤掉即红（提醒同步重估这一对）；② 通道存在 ⇒ OrderShipGuard 必须暴露 hasProcessingDrift 与 assertProcessingCompletedBeforeShip —— 守卫被删/改名而通道仍在 ⇒ 红。原判据的两条（AgentOrderController 无明细/内容写端点、AgentOrderUpdateRequest 字段集冻结）**一字未改**保留。执行点 = backend/admin-api/src/test/java/com/migao/admin/controller/OrderItemImmutabilityTest.java。红证：删掉 OrderShipGuard.hasProcessingDrift ⇒ 判据 ② 红。"
-      - "判据 10·**前端入口只在待付款出现**：pending 显示「修改订单」按钮，点击后挂载修改弹窗（点击前不存在）；confirmed 订单**不**显示该入口（界面不给死路 —— 后端只有 pending 可改）。执行点 = frontend/admin-web/tests/unit/pages/order-detail.test.tsx。红证：把按钮移出 status === pending_payment 分支 ⇒ 判据 10 红。"
+      - "判据 10·**前端入口与跳转**：pending 显示「修改订单」按钮，点击后跳转 `/orders/{id}/edit`（不再挂弹窗）；confirmed 且无/非初始化态加工单**不**显示该入口（界面不给死路）；confirmed + `generated` 加工单显示入口（见 OR-080）。执行点 = frontend/admin-web/tests/unit/pages/order-detail.test.tsx。红证：把按钮收窄回只待付款 / 改成不跳转 ⇒ 对应用例红。"
+      - "判据 11·**全字段修改（issue #10283，用户 2026-12-20「修改订单功能有问题，不能全字段修改」）**：订单级 logisticsType / logisticsCompany / isUrgent / isOutsourced / requiredDeliveryDate / remark 与明细 sellingMethod / rollCount / rollLengthM 都进 SET / 落库（OrderContentEditTest：orderLevelFieldsAreEditable / itemSellingMethodAndRollFieldsAreEditable）；三态「未传 = 不改、空串 = 清空」（omittedOrderLevelFieldsAreNotTouched / blankOrderLevelFieldsClearThem）；到货日非法 / 备注超 2000 字 ⇒ 422 且不写（invalidOrderLevelFieldsAreRejected）；前端改单（issue #10387 起复用建单页 /orders/[id]/edit）打开带出全部新字段、修改提交新值、清空不残留旧值、选择客户带出收货信息与常用物流、卷数非整数 / 每卷米数 ≤ 0 客户端拦住；执行点 = frontend/admin-web/tests/unit/pages/orders-new-edit.test.tsx、frontend/admin-web/tests/unit/pages/order-detail.test.tsx。红证：去掉 SET 任一字段或前端不提交任一新字段 ⇒ 对应判据红。"
     skip_reason: "[backend-contract] 本用例是**管理端未付款订单内容编辑**的确定性判据（前端 vitest 判入口与请求体、后端 JUnit 判状态闸门 / 金额重算 / 库存重跑 / 审计 / 发货守卫；**无 LLM 环节 ⇒ 不进 agent-eval 冒烟**）：计分通道 = traces.tests，与库内其余同标记用例一致 —— 标记名是历史遗留的窄名，它判的是「不进 agent-eval、判据在 traces.tests」这件事"
-    merge_log: "2026-10-01 新增（issue #5842；用户当次会话逐字，见 user_inputs）。🔴 本条同批**改判**了 issue #3352（2026-09-12 决策『选项 C 源头约束』）留下的 tripwire backend/admin-api/src/test/java/com/migao/admin/controller/OrderItemImmutabilityTest.java：它当年逐字写着『加工项仅在创建订单时可写，创建后**无任何修改通道**；若将来要引入编辑入口，必须同时启用「发货守卫覆盖校验」（选项 B），届时本测试会失败，提醒作者同步评估守卫』（**这段是决策交接条件，不是用户输入轮次** ⇒ 不占 user_inputs）⇒ 本单就是那个『将来』，改判形态 = 「编辑通道存在 ⇒ 守卫必须存在」（**不是删掉、不是放松**，原两条 Agent 侧判据一字未改）。守卫落点 = backend/admin-api/src/main/java/com/migao/admin/service/OrderShipGuard.java 的 hasProcessingDrift / assertProcessingCompletedBeforeShip。⚠️ **未固化（照实登记）**：① 加工单快照**为空或不可解析**时漂移判定为「无法判定 ⇒ 不拦货」（存量/异常形态：宁可漏判，不把『读不懂』当『漂移』）—— 该分支只打 warn 日志，**没有**判据钉住这条日志；② 编辑通道与加工单生成之间的**并发窗口**（另一会话同时生成加工单）没有判据（单测是串行 mock，真库并发不在面内）；③ 前端只覆盖『请求体不带金额字段』与『入口只在 pending 出现』，**不覆盖**真实浏览器里的表单可用性（Playwright 多模态验收见 PR body 的登记）。"
+    merge_log: "2026-10-01 新增（issue #5842；用户当次会话逐字，见 user_inputs）。🔴 本条同批**改判**了 issue #3352（2026-09-12 决策『选项 C 源头约束』）留下的 tripwire backend/admin-api/src/test/java/com/migao/admin/controller/OrderItemImmutabilityTest.java：它当年逐字写着『加工项仅在创建订单时可写，创建后**无任何修改通道**；若将来要引入编辑入口，必须同时启用「发货守卫覆盖校验」（选项 B），届时本测试会失败，提醒作者同步评估守卫』（**这段是决策交接条件，不是用户输入轮次** ⇒ 不占 user_inputs）⇒ 本单就是那个『将来』，改判形态 = 「编辑通道存在 ⇒ 守卫必须存在」（**不是删掉、不是放松**，原两条 Agent 侧判据一字未改）。守卫落点 = backend/admin-api/src/main/java/com/migao/admin/service/OrderShipGuard.java 的 hasProcessingDrift / assertProcessingCompletedBeforeShip。⚠️ **未固化（照实登记）**：① 加工单快照**为空或不可解析**时漂移判定为「无法判定 ⇒ 不拦货」（存量/异常形态：宁可漏判，不把『读不懂』当『漂移』）—— 该分支只打 warn 日志，**没有**判据钉住这条日志；② 编辑通道与加工单生成之间的**并发窗口**（另一会话同时生成加工单）没有判据（单测是串行 mock，真库并发不在面内）；③ 前端只覆盖『请求体不带金额字段』与『入口只在 pending 出现』，**不覆盖**真实浏览器里的表单可用性（Playwright 多模态验收见 PR body 的登记）。 ｜ 2026-12-20 扩展（issue #10283）：用户反馈「修改订单功能有问题，不能全字段修改」⇒ 改单弹窗与 PUT /orders/{id}/content 补齐订单级 物流/加急/外发/到货日/备注 + 明细售卖方式/卷数/每卷米数（三态口径与 /urgency、installCommunity 同源；加急等变化后通知池化）；判据 11 落 OrderContentEditTest 与 orders-new-edit.test.tsx；2026-12-22（issue #10387）入口改为复用建单页 /orders/[id]/edit（弹框整体删除），初始化态加工单可改与自动作废见 OR-080。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/OrderContentEditTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/controller/OrderItemImmutabilityTest.java"
-        - "frontend/admin-web/tests/unit/components/EditOrderContentModal.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-edit.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/order-edit-page.test.tsx"
         - "frontend/admin-web/tests/unit/pages/order-detail.test.tsx"
       ci:
         - pr-check.yml
@@ -4392,7 +4396,7 @@ cases:
       - "**带 Idempotency-Key 的入口也核验**：工人过账入口（WorkerInboundService#postDraft）的幂等键闸（client_request_keys 的 UNIQUE (tenant_id, client_request_id) + ON CONFLICT DO NOTHING）并发同键调用 ⇒ 库存仍恰加一次、批次/台账各恰 1 行、幂等键恰 1 行，全部落败都是显式 409（不是 500 / 不是静默成功）—— 断言 = 同文件 concurrentPostWithSharedIdempotencyKeyAlsoAddsStockOnce。"
       - "**DB 对象（实测在场，不是从代码推断）**：uk_stock_batches_no = UNIQUE (tenant_id, batch_no) 且 batch_no 为 NOT NULL（schema.sql 的 bootstrap 终态）⇒ 单张单内重复建批次会撞唯一索引，跨单并发取号撞索引则**显式失败并回滚**（不是重复入库）。"
       - "**判别力（红证，注入式 · 双向）**：把 InboundOrderMapper#markPosted 的 `AND status = 'draft'` 谓词摘掉（= 退回「无条件置 POSTED」形态）⇒ 本判据必红，实测读数 = 成功数 4 / 库存 +20.0 / 批次 8 行 / 台账 8 行；注入撤回后复绿。注入方式与成对读数见 PR body（注入是手动、一次性动作，不落成常驻判据）。"
-    skip_reason: "[backend-contract] 纯后端并发落库判据（无 LLM 写路径：入库过账不经黄金策 Agent 工具，B 端 PATCH action=post 与工人入口都是 admin-api 服务层）⇒ 不进 agent-eval 冒烟：由 admin-api 真库并发单测 InboundPostConcurrentRealDbTest 执行"
+    skip_reason: "[backend-contract] 纯后端并发落库判据（无 LLM 写路径：入库过账不经生意管家 Agent 工具，B 端 PATCH action=post 与工人入口都是 admin-api 服务层）⇒ 不进 agent-eval 冒烟：由 admin-api 真库并发单测 InboundPostConcurrentRealDbTest 执行"
     merge_log: "2026-10-03 新增（issue #6237，第三轮深度测试的核验包）：台账 #6220 的 unverified 观察项「入库过账无条件置 POSTED ⇒ 并发重复建批次 / 重复入库」核验为**不真** —— issue #5148 的 CAS 闸（markPosted）已在任何库存写入之前，且批次号唯一索引 uk_stock_batches_no 兜底。本单**未改生产代码**（核验型交付）：交付物 = 真库并发判据（N=4 × 3 轮 + 串行正对照 + 带幂等键入口）+ 台账 unverified → entries 回填。"
     traces:
       tests:
@@ -4428,7 +4432,7 @@ cases:
       - "**修复（生产代码）**：把「判占用 + 占用」并成一条语句（`StockBatchMapper#insertIfFree` = 候选随行插入 + `ON CONFLICT (tenant_id, batch_no) DO NOTHING`，按受影响行数 1/0 判号归谁）⇒ 不再有可被插队的第二条语句；冲突时 PG 事务**不进 aborted** ⇒ 同一事务内换号重试安全（用捕获 `DuplicateKeyException` 则必须开新事务，那会把批次行提前提交、后续失败会留下『有批次、没库存』的残行）。`ON CONFLICT DO NOTHING` 在正常情况下不改变行为：候选落库仍是一行批次、库存/台账/明细回写全部照旧。"
       - "**廉价正向判据**：`InboundOrderServiceTest#postRetriesWhenCandidateIsSnatchedBetweenCheckAndInsert`（写号被抢 ⇒ 换号并取**下一个**候选、最终号三处同源同值）。"
       - "**DB 对象（实测在场）**：`uk_stock_batches_no = UNIQUE (tenant_id, batch_no)` 且 `batch_no` 为 NOT NULL（schema.sql 的 bootstrap 终态）—— 跨单并发取号撞索引会让**整张单过账失败并回滚**（不是重复入库）。"
-    skip_reason: "[backend-contract] 纯后端并发取号判据（无 LLM 写路径：入库过账不经黄金策 Agent 工具，B 端 PATCH action=post 与工人入口都是 admin-api 服务层）⇒ 不进 agent-eval 冒烟：由 admin-api 真库并发单测 BatchNoTakeRaceRealDbTest 执行"
+    skip_reason: "[backend-contract] 纯后端并发取号判据（无 LLM 写路径：入库过账不经生意管家 Agent 工具，B 端 PATCH action=post 与工人入口都是 admin-api 服务层）⇒ 不进 agent-eval 冒烟：由 admin-api 真库并发单测 BatchNoTakeRaceRealDbTest 执行"
     merge_log: "2026-10-03 新增（issue #6248，第三轮深度测试的核验包）：#6237 只登记边界的 `nextFreeBatchNo` 跨请求取号竞争，本单核验为**真（部分真）** —— 单实例并发不可达（原子计数器），多实例/重启可达且**用户侧 500**（重试只覆盖「生成时已存在」）。**已修**：取号与占用并成 `insertIfFree`（ON CONFLICT DO NOTHING + 换号重试），语义仍 fail-closed（20 次耗尽 = 409 BATCH_NO_EXHAUSTED）。交付物 = 真库并发判据（6 条：单实例 / 正对照 / 重启饱和 / 会合点注入双向 / 耗尽 409 / 零注入对照）+ 真库登记 + 台账回填。"
     traces:
       tests:
@@ -4748,16 +4752,17 @@ cases:
       - "用户 2026-10-26 逐字：「订单，水洗唛，成品出库单，发货联上还缺了一个信息，窗帘的安装位置，是卧室还是阳台，还有客户要求我们备注窗帘未来安装给哪个小区」；「这两信息是跟随订单产生的」；「c端允许先空，再补」"
     expectations: []
     data_checks:
-      - "判据 1·**安装小区是订单级一个值，且与收货地址是两个事实**（会红）：下单页在「收货信息」区收货地址**下面**录入，提交时只带**顶层** installCommunity（服务端单点扇出到每行 processing_info.installCommunity，前端**不逐行写**同一个字符串）；改单弹层 EditOrderContentModal 的 edit-install-community 初值 = order.installCommunity，改值后保存请求体顶层带新值。执行点 = frontend/admin-web/tests/unit/pages/orders-new-item-remark.test.tsx（下单页安装信息写侧 判据 1）· frontend/admin-web/tests/unit/components/EditOrderContentModal.test.tsx（⑥⑦）。红证（实测）：删掉弹层 payload 的 installCommunity / 删掉详情页该 InfoRow ⇒ 对应用例红。"
-      - "判据 2·**安装位置是件级，落在该行 processingInfo.installRoom**（会红）：它不是部位 / 帘种（curtainType），也**不是** item 一级字段 —— 后端 OrderCreateRequest.OrderItemRequest / OrderContentUpdateRequest.Item 没有该字段 ⇒ 放一级会被 Jackson 静默丢掉。执行点 = 同上两文件（下单页判据 1/3、弹层 ⑦ 断言 Object.keys(items[0]) 不含 installRoom）。红证（实测）：删掉 buildLineProcessingInfo 里的 if (installRoom) info.installRoom = installRoom ⇒ 下单页判据 1/3 红（2 条）。"
-      - "判据 3·**缺值不落键**（会红）：空 / 纯空白 ⇒ 请求体里**没有** installCommunity 键、该行 processingInfo 里**没有** installRoom 键（不写空串：写空串会被下游读成「填过」，纸面会多印一行空值）；改单弹层清空安装小区时**显式**发空串（服务端口径「未传 ⇒ 沿用原值、空串 ⇒ 清空」）。执行点 = 下单页判据 2/3 · 弹层 ⑧。红证（实测）：把弹层的条件落键改成无条件写 ⇒ ⑧ 红。"
-      - "判据 4·**软限 40 / 12 由录入控件挡住**（会红）：服务端超长是 422 硬拒（OrderInstallInfo.normalizeCommunity / normalizeRoom）⇒ 两个录入面的 maxLength 必须先挡；安装位置的常用空间 chips（主卧 / 次卧 / 儿童房 / …）只是录入捷径，不构成值域校验（自由文本照旧允许）。执行点 = 下单页判据 4 · 弹层 ⑥⑨。"
+      - "判据 1·**安装小区是订单级一个值，且与收货地址是两个事实**（会红）：下单页在「收货信息」区收货地址**下面**录入，提交时只带**顶层** installCommunity（服务端单点扇出到每行 processing_info.installCommunity，前端**不逐行写**同一个字符串）；改单（issue #10387 起复用建单页）打开时 installCommunity 初值 = order.installCommunity，改值后保存请求体顶层带新值。执行点 = frontend/admin-web/tests/unit/pages/orders-new-item-remark.test.tsx（下单页安装信息写侧 判据 1）· frontend/admin-web/tests/unit/pages/orders-new-edit.test.tsx · frontend/admin-web/tests/unit/lib/order-edit-prefill.test.ts（安装位置回填）。红证（实测）：删掉改单 payload 的 installCommunity / 删掉详情页该 InfoRow ⇒ 对应用例红。"
+      - "判据 2·**安装位置是件级，落在该行 processingInfo.installRoom**（会红）：它不是部位 / 帘种（curtainType），也**不是** item 一级字段 —— 后端 OrderCreateRequest.OrderItemRequest / OrderContentUpdateRequest.Item 没有该字段 ⇒ 放一级会被 Jackson 静默丢掉。执行点 = frontend/admin-web/tests/unit/pages/orders-new-item-remark.test.tsx（下单页判据 3）· frontend/admin-web/tests/unit/lib/order-edit-prefill.test.ts（installRoom 回填到 processingInfo 载体）。红证（实测）：删掉 buildLineProcessingInfo 里的 if (installRoom) info.installRoom = installRoom ⇒ 下单页判据 1/3 红（2 条）。"
+      - "判据 3·**缺值不落键**（会红）：空 / 纯空白 ⇒ 请求体里**没有** installCommunity 键、该行 processingInfo 里**没有** installRoom 键（不写空串：写空串会被下游读成「填过」，纸面会多印一行空值）；改单页（复用建单页）清空安装小区时**显式**发空串（服务端口径「未传 ⇒ 沿用原值、空串 ⇒ 清空」）。执行点 = 下单页判据 2/3 · frontend/admin-web/tests/unit/pages/orders-new-edit.test.tsx（提交 payload 带 installCommunity）。红证（实测）：把改单 payload 的条件落键改成无条件写 ⇒ 对应断言红。"
+      - "判据 4·**软限 40 / 12 由录入控件挡住**（会红）：服务端超长是 422 硬拒（OrderInstallInfo.normalizeCommunity / normalizeRoom）⇒ 两个录入面的 maxLength 必须先挡；安装位置的常用空间 chips（主卧 / 次卧 / 儿童房 / …）只是录入捷径，不构成值域校验（自由文本照旧允许）。执行点 = 下单页判据 4 · 改单页复用同一控件（maxLength 同源）。"
       - "判据 5·**详情页与纸面读同一份真值**：订单详情「收货信息」区在收货地址下显示安装小区（缺值 - ，与相邻行同口径）、明细区显示件级安装位置（缺值**不渲染**该行，与「部位备注」同口径）。执行点 = frontend/admin-web/tests/unit/pages/order-detail.test.tsx（#7856 四条；红证实测：删掉 InfoRow / 删掉安装位置渲染块 ⇒ 各自红）。纸面（水洗唛 / 成品出库单 / 入库标签）由后端读同一份 JSONB 逐行打印，判据在后端（ProcessingOrderService 白名单 / WorkerShipmentReadyService.install_rooms）。"
     skip_reason: "[backend-contract] 本用例是**订单安装信息**的确定性判据（前端 vitest 判录入 / 请求体 / 展示；后端 JUnit 判归一与准入 / 扇出 / 投影；**无 LLM 环节 ⇒ 不进 agent-eval 冒烟**）：计分通道 = traces.tests"
     merge_log: "2026-10-26 新增（issue #7856；用户当日逐字见 user_inputs）。取号 = scripts/next_case_id.py OR 现取（main 001-069 ∪ 全部 open PR ∪ 工作区空洞）⇒ OR-070。口径落点：数据库**零迁移**（用户当场裁定「不能作为订单基础字段吧？」）⇒ 两个键都住已登记的 JSONB order_items.processing_info（tests/unit_ci_workflows/schema_health_ledger.json 的 jsonb_columns）。⚠️ 未固化（照实登记）：① 真实浏览器里的纸面（水洗唛 / 发货标签）未做 Playwright 多模态验收（纸面判据在后端）；② 存量单（本功能之前落的单）没有该键 ⇒ 详情页安装小区显示 - 、安装位置整行不渲染，**不回填、不猜**。"
     traces:
       tests:
-        - "frontend/admin-web/tests/unit/components/EditOrderContentModal.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/orders-new-edit.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/order-edit-prefill.test.ts"
         - "frontend/admin-web/tests/unit/pages/orders-new-item-remark.test.tsx"
         - "frontend/admin-web/tests/unit/pages/order-detail.test.tsx"
         - "backend/admin-api/src/test/java/com/migao/admin/service/OrderInstallInfoTest.java"
@@ -4811,7 +4816,7 @@ cases:
   # ==========================================================================
   - id: OR-072
     legacy_id: ""
-    title: "打印中心（admin-web）：销售订单详情页是唯一打印入口 —— 发货单退场、加工单/面料单/水洗唛按派单状态出现、「联合打印」勾选后逐张出纸、打印流水（入口在打印预览表头）与列表「已打印」标记（issue #7902 / #7964）"
+    title: "打印中心（admin-web）：销售订单详情页是唯一打印入口 —— 发货单退场、加工单/面料单/水洗唛按派单状态出现、「联合打印」勾选后自动连续出纸（整批用上一次默认打印机）、打印流水（入口在打印预览表头）与列表「已打印」标记（issue #7902 / #7964 / #10239）"
     domains:
       - order
       - ui
@@ -4832,7 +4837,7 @@ cases:
       - "判据 1·🔴 **派单闸门**（会红）：`processingOrder` 为 null（未派单）⇒ 打印层的单据标签**没有** processing / labels（不是出现后打开是白纸）；有加工单且 order_kind=outbound（面料单）⇒ 有「面料单」**没有**水洗唛；成品帘 ⇒ 两者都有。执行点 = frontend/admin-web/tests/unit/pages/order-detail.test.tsx 的三条 #7902 用例（红证：把 printDocs 写回静态四条 ⇒ 未派单用例红）"
       - "判据 2·🔴 **发货单整体退场**（会红）：打印层 `print-preview-doc-shipment` 取不到；发货页无任何打印按钮/纸面容器；发货记录页无「补打」按钮。执行点 = order-detail.test.tsx / ship-order.test.tsx / shipments.test.tsx（红证：把 ShipmentDoc 挂回任一页 ⇒ 对应用例红）"
       - "判据 3·🔴 **生产明细页零打印入口**（会红）：`production-print-button` 不存在、`.task-card-print-area` 与 `print-preview` 都不在页面上。执行点 = processing-orders-production.test.tsx（红证：把打印按钮加回页头 ⇒ 红）"
-      - "判据 4·🔴 **联合打印**（会红）：面板默认只勾**当前正在看的那一份**（纸是耗材），「全选」后 4 份全勾；开始后进度行显示「联合打印 1/N」，出纸后主按钮变「下一张」并推进到 2/N；「结束」退出逐张引导。执行点 = order-detail.test.tsx 的 `派单后（成品帘）…联合打印` 用例 + PrintDocPreview.test.tsx（红证：把 openPanel 的默认勾选改成全选 / 去掉 markFired ⟹ 「打印这一张」不变「下一张」⇒ 红）"
+      - "判据 4·🔴 **联合打印**（会红；issue #10239 改判）：面板默认只勾**当前正在看的那一份**（纸是耗材），「全选」后 4 份全勾；开始后进度行显示「联合打印 1/N」，**自动按顺序把所选单据连续出完**（无「下一张」按钮、不要求逐张选打印机），整批统一用**上一次默认打印机**（全局记忆 `migao.print.destination.last`；没有时回落该单据记忆 → 本机默认 → 系统打印）；某张失败停在当张「打印这一张」可重试；「结束」可随时退出。执行点 = order-detail.test.tsx 的 `派单后（成品帘）…联合打印` 与 `联合打印整批用同一台…` 用例 + PrintDocPreview.test.tsx + tests/unit_ci_workflows/test_print_station_joint_batch.py（红证：去掉自动 next / 去掉 preferLastUsed ⇒ 红）"
       - "判据 4b·**联合打印的展示口径**（issue #7941 → **#7949 改判**，会红）：① **横排一行** —— 面板态下勾选项就是**顶部单据标签行**（四个 chip 同属 `print-preview-docs` 这一个 `flex-wrap` 容器的直接子级，面内**没有** `<li>` 竖排列表；红证：改回竖排 `<ul>` ⇒ 红）；② 状态条只有**一行**（`已选 N 份 · M 张纸` + 全选 + 取消 + 开始联合打印 同属 `print-batch-panel`，勾选项**不在**其中）；③ 数字都在 —— chip 里保留**出纸序号**（1..4，`text-xs tabular-nums`）与**张数**（`1 张` / 水洗唛 `4 张`），左下汇总逐字 `已选 N 份 · M 张纸`（份 = 单据数、张 = 出纸数；主按钮不写「（N 张）」）；④ 「全选 / 取消全选」是**文字按钮**（原生 button + `aria-pressed`）；⑤ 当前预览那份带「当前」徽标；⑥ 勾选行**不重复纸型**（纸型只在 chip 里出现一次）。执行点 = frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx 的「联合打印面板（issue #7941…）」九条（改回旧形态实测 2 红）"
       - "判据 4c·**打印机引导 + 本机登记**（issue #7957，会红）：预览表头与联合打印进度行显示该纸型的**通用打印机类型**（a4 ⇒ A4 激光打印机 / continuous-241x140 ⇒ 针式打印机（连续纸）/ label-* ⇒ 标签打印机；未知纸型 ⇒ 「打印机」兜底，不编类型）；点「登记本机名称」可写入本机打印机名，**按纸型隔离**存 localStorage（A4 的名字不串到连续纸），空白名不落库，localStorage 抛错（隐私模式）不崩；已登记 ⇒ 显示「打印机：<名>」+「更改」，重新渲染仍在。🔴 **只做提示，不声称自动选打印机**（浏览器读不到对话框里选的那台，见 issue #7957 的事实约束）。执行点 = frontend/admin-web/tests/unit/lib/print-printer.test.ts + PrintDocPreview.test.tsx 的「打印机引导与本机登记」五条"
       - "判据 5·🔴 **打印流水视图**（issue #7902 → **#7964 改判**，会红）：入口在**打印预览表头**（`print-preview-logs-entry`），点开在**本层内**看流水；**订单明细页不再常驻流水区块**（未打开打印层时 `order-print-logs` 取不到，用户 2026-10-28 逐字「打印流水应该放到打印预览界面上……不要放到订单明细中」）；每次出纸写一条（docType / docTitle / mediaId / sheets / channel / batchId），随后重读；视图显示时间 / 单据 / 操作人 / 纸型 / 张数 / 通道 / 结果；折叠态只渲染 5 行；读失败给失败态 + 重试（不是空态）；流水视图打开时纸面 / 纸面自检 / 打印动作退场（流水不随纸印出）；联合打印逐张引导中不出现入口。执行点 = PrintLogPanel.test.ts + PrintDocPreview.test.tsx 的「打印流水入口」四条 + order-detail.test.tsx 的流水用例（红证：把区块挂回订单明细 / 打印层不放入口 / 流水块挪进纸框 ⇒ 红）"
@@ -4986,7 +4991,7 @@ cases:
       - "**DB 对象（实测在场，判据 ⑤）**：`uk_inbound_orders_no = CREATE UNIQUE INDEX … ON inbound_orders (tenant_id, inbound_no) WHERE (deleted = 0)`（**部分**唯一索引 ⇒ `ON CONFLICT` 的推断必须带 `WHERE deleted = 0` 谓词）。"
       - "**类级元守卫（机器断言 = backend/admin-api/src/test/java/com/migao/admin/service/NumberTakeTwoStepMetaGuardTest.java）**：`service/*.java` 里的两步取号写面必须登记进 backend/admin-api/src/test/resources/number-take-two-step-ledger.json（未登记即红、台账盖章不存在即红、豁免只许缩短），且已改成原子占号的 SQL 必须以**兑付锚**逐字在场（删掉 ⇒ 红）。同类写面里剩下的那处缺口 = 出库单号 `nextFreeOutboundNo`（同形态；已由 #8490 修掉 —— 见用例 OR-076，本表豁免条数随之 1 → 0）。"
       - "**廉价正向判据**：`InboundOrderServiceTest#createRetriesWhenTheCandidateIsSnatchedByTheInsert`（候选在**插入那一刻**被抢 ⇒ 换号重来并落到下一个候选）+ `#createRetriesWhenTodaysNumberIsAlreadyTaken`（重启重走已占号 ⇒ 换号成功）。"
-    skip_reason: "[backend-contract] 纯后端并发取号判据（无 LLM 写路径：入库建单不经黄金策 Agent 工具，B 端 POST /api/admin/inbound-orders 与工人拍照草稿都落在 admin-api 服务层）⇒ 不进 agent-eval 冒烟：由 admin-api 真库并发单测 InboundNoTakeRaceRealDbTest 执行"
+    skip_reason: "[backend-contract] 纯后端并发取号判据（无 LLM 写路径：入库建单不经生意管家 Agent 工具，B 端 POST /api/admin/inbound-orders 与工人拍照草稿都落在 admin-api 服务层）⇒ 不进 agent-eval 冒烟：由 admin-api 真库并发单测 InboundNoTakeRaceRealDbTest 执行"
     merge_log: "2026-11-03 新增（issue #6266）：#6248 的核验包在台账 coverage_boundary 里登记了「兄弟形态 nextFreeInboundNo 未核验」，本单把它核到读数并修掉 —— 可达路径 = 多实例 / 重启（进程内计数器同起点 ⇒ 同一候选），撞 `uk_inbound_orders_no` 时那一单**建不成**（真库裸装配 500 / Spring 装配 409），且没有任何残行。**已修**：取号与占用并成一条语句（`ON CONFLICT … WHERE deleted = 0 DO NOTHING` + 有界换号重试），耗尽仍 fail-closed（409 INBOUND_NO_EXHAUSTED）。交付物 = 真库并发判据（5 条：并发 N 单 / 另一事务持号未提交 / 串行正对照+列清单回读 / 耗尽 409 / 唯一索引在场）+ 类级元守卫 + 台账登记 + 出库兄弟形态开单（#8490）。"
     traces:
       tests:
@@ -5032,13 +5037,226 @@ cases:
       - "**类级元守卫（机器断言 = backend/admin-api/src/test/java/com/migao/admin/service/NumberTakeTwoStepMetaGuardTest.java）**：`service/*.java` 里的两步取号写面必须登记进 backend/admin-api/src/test/resources/number-take-two-step-ledger.json（未登记即红、台账盖章不存在即红、豁免只许缩短），且已改成原子占号的 SQL 必须以**兑付锚**逐字在场（删掉 ⇒ 红）。本单落地的读数：`现取两步取号写面 = []`、`unverified = []`、`baseline 0 / 镜像 0`、`atomic_sites` 三条（入库 / 出库 / 批次）。"
       - "**廉价正向判据**：`OutboundOrderServiceTest#retriesWhenTheCandidateIsSnatchedAtInsert`（第一条语句受影响行数 0 ⇒ 换候选重来并建成）+ `#exhaustedSegmentFailsClosedInsteadOfDuplicating`（20 次全 0 ⇒ 409 OUTBOUND_NO_EXHAUSTED、零明细）。"
       - "**红证（注入式，退回两步形态）**：把 `insertWithFreshOutboundNo` 改回 `exists` 判假 ⇒ `insert`，同一台机器同一装置读数 = 判据① `成功数=1 状态码=[200, 500, 500, 500] 本轮行数=1`（测试当场红）、判据② `建单成功=false 状态码=500 异常码=PersistenceException 建单耗时ms=415`、判据④ `状态码=500 异常码=PersistenceException`（= 500 顶替了 409）；共 **3 failed / 2 passed**（③ 串行正对照与 ⑤ 索引在场与竞态无关，不红 —— 正是判别力的对照面）。"
-    skip_reason: "[backend-contract] 纯后端并发取号判据（无 LLM 写路径：出库建单不经黄金策 Agent 工具，B 端手工出库 / 成品发货出库 / 工人扫唛出库都落在 admin-api 服务层）⇒ 不进 agent-eval 冒烟：由 admin-api 真库并发单测 OutboundNoTakeRaceRealDbTest 执行"
+    skip_reason: "[backend-contract] 纯后端并发取号判据（无 LLM 写路径：出库建单不经生意管家 Agent 工具，B 端手工出库 / 成品发货出库 / 工人扫唛出库都落在 admin-api 服务层）⇒ 不进 agent-eval 冒烟：由 admin-api 真库并发单测 OutboundNoTakeRaceRealDbTest 执行"
     merge_log: "2026-11-03 新增（issue #8490）：#6266 的核验包在台账里登记了「兄弟形态 nextFreeOutboundNo 未核验」，本单把它核到读数并修掉 —— 可达路径 = 多实例 / 重启（进程内计数器同起点 ⇒ 同一候选）或另一事务持号未提交，撞 `uk_outbound_orders_no` 时用户侧看到 **500**（那条 insert 没有 catch），整笔回滚、零残行。**已修**：取号与占用并成一条语句（`ON CONFLICT … WHERE deleted = 0 DO NOTHING` + 有界换号重试，骨架与入库共用 `AtomicNoAllocator`），耗尽仍 fail-closed（409 OUTBOUND_NO_EXHAUSTED）。交付物 = 真库并发判据（5 条）+ 类级元守卫台账收口（`unverified` 1→0、`unverified_baseline` 1→0、镜像常量 1→0）+ 廉价正向判据。**未覆盖（照实登记）**：Closes 只在真库判据与本机定点判据上取证，未跑全量 gate（按本次派单口径只跑定点判据）；`AtomicNoAllocator` 的「耗尽后 409」文案对出库/入库各一份（业务码不同），属有意保留的差异。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/OutboundNoTakeRaceRealDbTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/NumberTakeTwoStepMetaGuardTest.java"
         - "backend/admin-api/src/test/java/com/migao/admin/service/OutboundOrderServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  # ==========================================================================
+  # OR-077（issue #9889，用户 2026-12-15 需求）：发货单生成后给订单客户发告知短信
+  #   —— 内容含物流单号 + 订单摘要；**只有生产开启**（测试环境未接入短信服务）
+  # ==========================================================================
+  - id: OR-077
+    legacy_id: ""
+    title: "发货单生成后的客户告知短信（issue #9889）：两条发货路（工人 / 商家）落单后各触发一次，AFTER_COMMIT 才投递（回滚 ⇒ 零短信），缺省关闭（仅生产开启），短信失败不影响发货"
+    domains:
+      - order
+      - backend
+    tier: normal
+    tags:
+      - shipment
+      - sms
+      - notification
+      - backend-contract
+      - fail-soft
+    truths_ref: []
+    user_inputs:
+      - "需要加个功能，成功生成发货单后给订单的客户发一个告知短信，短信内容包含物流号和订单摘要信息"
+      - "因为测试环境没有接入短信服务，只有生产环境接入了，这个功能只能在生产环境开启"
+    expectations: []
+    # [backend-contract] 无运行期 precondition 类型可挂（`_PRECONDITION_TYPES` 全是共享夹具计数）
+    # ⇒ 按 chat.yml CH-027 / order.yml OR-076 的**声明式**形态写清前置是什么、由谁满足、不成立时怎么红。
+    precondition: "本用例是 [backend-contract] 纯后端通知链用例（agent-eval 栈不跑它）：前置 = ① 短信开关显式打开（shipment.notice.sms.enabled=true）+ 模板码非空 + aliyun.sms 凭据非空 —— 由单测 backend/admin-api/src/test/java/com/migao/admin/shipment/ShipmentNoticeNotifierTest.java 的 setUp 显式构造（不依赖任何共享夹具）；② 订单客户手机号为合法 11 位（夹具固定 13800138000）。前置不成立时**不会静默通过**：开关缺省 ⇒ disabledByDefaultMeansZeroExternalCalls 判红；模板码缺失 ⇒ blankTemplateCodeSkipsWithTrace 判红（跳过必须留 INCIDENT 痕迹）；手机号非法 / 缺失 ⇒ invalidOrMissingPhoneIsSkipped 判红"
+    data_checks:
+      - "判据 1·🔴 **缺省关闭 = 与改前逐字相同**：`ShipmentNoticeSmsProperties.enabled` 默认 `false`（`application.yml` 的 `shipment.notice.sms.enabled` 缺省 `${SHIPMENT_NOTICE_SMS_ENABLED:false}`）⇒ 测试 / 本地不配置时**短信客户端零调用**。执行点 = backend/admin-api/src/test/java/com/migao/admin/shipment/ShipmentNoticeNotifierTest.java 的 disabledByDefaultMeansZeroExternalCalls。"
+      - "判据 2·**恰好一条且内容对得上**：开启 + 凭据/模板齐全 + 手机号合法 ⇒ `sendSms` 恰好一次，`phoneNumbers` = 订单客户手机号、模板变量 `orderNo` / `logisticsCompany` / `trackingNo`（需求里的「物流号」）/ `summary`（订单摘要）与订单事实逐值一致。执行点 = 同文件 sendsOneSmsWithTrackingNoAndOrderSummary。"
+      - "判据 3·🔴 **短信失败不冒泡**：短信客户端抛错 ⇒ 发货成功不变、异常不外抛，留 `INCIDENT_SHIPMENT_NOTICE_SMS_FAILED` 痕迹（红证：去掉 catch 后 smsFailureNeverBreaksShipping 与 notifyFailureDoesNotBreakWorkerShip 当场红）。执行点 = 同文件 smsFailureNeverBreaksShipping / notifyFailureDoesNotBreakWorkerShip。"
+      - "判据 4·**不猜、不静默声称已发，且「跳过」与「失败」分开**：手机号缺失 / 非法 ⇒ 跳过 + `INCIDENT_SHIPMENT_NOTICE_SMS_SKIPPED`（WARN）；模板码未配置同样跳过 + 留痕；**阿里云凭据没配全 / 平台返回非 OK ⇒ 失败**（`INCIDENT_SHIPMENT_NOTICE_SMS_FAILED`，ERROR + 堆栈，生产配错必须显眼）。执行点 = 同文件 invalidOrMissingPhoneIsSkipped / blankTemplateCodeSkipsWithTrace。"
+      - "判据 5·🔴 **只在事务提交后投递**：监听器必须是 `@TransactionalEventListener(phase = AFTER_COMMIT, fallbackExecution = true)`（商家路在落发货单之后还有取号运单绑定等步骤 —— 同事务内发短信会在回滚时留下「客户收到了不存在的发货」）。执行点 = 同文件 noticeIsDeliveredAfterCommit。"
+      - "判据 6·**两条发货单生成路径都触发**：工人路 `OrderShipmentService#doShip` 与商家路 `OrderShipmentService#recordMerchantShipment` 各调一次 `ShipmentNoticeNotifier.notifySafely`（红证：摘掉工人路那一行 ⇒ workerShipPathFiresNotice 当场红）。执行点 = 同文件 workerShipPathFiresNotice / merchantShipPathFiresNotice。"
+      - "判据 7·**摘要口径**：首个商品名 + 项数 + 金额（`orders.total_amount`，缺失则不写金额、**不填 0**），按阿里云模板变量上限 35 字截断（按码点）；断言用**精确串**（`遮光窗帘等2项，¥1200.00`）而不是 `.contains(\"2\")` —— 后者会被金额里的 `1200.00` 满足（复核发现 #9895）。执行点 = 同文件 summaryIsCappedAtThirtyFiveChars / summaryOmitsUnknownAmount。"
+      - "判据 8·🔴 **行为面（不只是注解）**：轻量 Spring 容器 + 事务同步 ⇒ ① 事务未提交时**零发送**；② `afterCompletion(STATUS_COMMITTED)` 之后**恰好一条**；③ 回滚（`STATUS_ROLLED_BACK`）**零发送**；④ 无事务上下文时按 `fallbackExecution` **仍发送**（事件不静默丢失）；⑤「无需物流」无运单号 ⇒ 不发但留 `SHIPMENT_NOTICE_SKIPPED_NO_TRACKING_NO`。红证：相位改 `BEFORE_COMMIT` / `fallbackExecution=false` / 删留痕日志 / 摘要去掉项数 ⇒ 5 条判据实测 5 failed（issue #9895）。执行点 = 同文件 noticeWaitsForCommit / rollbackSendsNothing / withoutTransactionTheNoticeStillGoesOut / noTrackingNoLeavesTrace。"
+      - "**依赖面（外部输入，照实登记）**：阿里云侧只需报备**一条通用「订单进度通知」模板**（四槽位 `${orderNo}`/`${logisticsCompany}`/`${trackingNo}`/`${summary}`，后续签收/售后等通知复用它，不再新增模板 —— 用户 2026-12-15 裁定「不要搞太多模板」；登录验证码模板另有一条，两者不可混用）；上线前配置 `SHIPMENT_NOTICE_SMS_TEMPLATE_CODE` + `SHIPMENT_NOTICE_SMS_ENABLED=true`。未报备 / 未配置 ⇒ 判据 4 的跳过分支（不发、不报错）。"
+    skip_reason: "[backend-contract] 纯后端通知链（无 LLM 环节 ⇒ 不进 agent-eval）：由 admin-api 单测 ShipmentNoticeNotifierTest / SmsServiceTest 执行；真实短信送达（运营商 / 阿里云侧）不在本机可证范围"
+    merge_log: "2026-12-15 新增（issue #9889，用户逐字需求 + 追加口径「只有生产环境开启」）：发货单落成后给订单客户发告知短信。触发点 = 两条发货路的**同一份**通知点 `ShipmentNoticeNotifier.notifySafely`（fail-soft，永不抛）；投递相位 = `AFTER_COMMIT`（商家路落单之后还有取号绑定，同事务发短信会在回滚时留下「客户收到了不存在的发货」）；开关缺省关闭（`SHIPMENT_NOTICE_SMS_ENABLED`，测试环境未接短信服务）⇒ 未配置时零外部调用；发送落点复用 `SmsService` 的唯一发送实现（`sendTemplate`，验证码 / 通知共用，通知不走 bypass）；模板变量契约 `orderNo` / `logisticsCompany` / `trackingNo` / `summary`（≤35 字）。**未覆盖（照实登记）**：真实短信送达（运营商侧）需生产环境 + 阿里云模板报备后复验；本单不跑真实 LLM 评测（无 agent 行为面）。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/shipment/ShipmentNoticeNotifierTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/SmsServiceTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  # ==========================================================================
+  # OR-078（issue #10182，用户需求）：管理员订单作废 —— 取消订单并作废加工单 / 计件工资等衍生数据（只标记不删除）
+  # ==========================================================================
+  - id: OR-078
+    legacy_id: ""
+    title: "订单作废（issue #10182）：仅管理员可操作；取消订单并给加工单/报工/质检/返工/计件结算打作废标记（不删除）；作废数据只展示，不参与任何计算/衍生/操作"
+    domains:
+      - order
+      - backend
+      - frontend
+    tier: normal
+    tags:
+      - order
+      - void
+      - admin-only
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "加一个订单作废的功能，只有管理员可以操作，这个功能用来取消订单，并且废除加工单，计件工资等订单相关的衍生数据，这些数据都打上作废标记，不要删除"
+      - "作废数据展示即可，不能参与真实业务计算和衍生，操作等一切事物"
+    expectations: []
+    precondition: "[backend-contract] 纯后端 + 页面入口用例：前置 = 管理员权限集合（AdminGate 三码全持或 '*' 通配）由单测显式构造；非管理员/缺原因/已取消订单由 OrderVoidServiceTest 逐条判红。"
+    data_checks:
+      - "判据 1·仅管理员：`OrderVoidService.voidOrder` 以 `AdminGate.hasAllAdminPermissionCodes(roleService.getUserPermissions(actorId))` 判定，非管理员抛 PermissionDeniedException 且零写入；`/api/auth/me` 的 `capabilities.voidOrder` 同源，端侧只消费布尔位。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderVoidServiceTest.java 的 nonAdminIsRejected。"
+      - "判据 2·只标记不删除：订单置 cancelled + voided_at/voided_by/void_reason；加工单置 cancelled（含 cancelled_at/cancelled_reason）并落 void 三列；套/工序实例/报工/质检/返工/受影响计件结算单一并落作废标记；全程无 deleteById。执行点 = 同文件 adminVoidMarksEverythingWithoutDeleting。"
+      - "判据 3·作废数据不参与计算/操作：计件报表/工人计件/订单计件/返工/质量成本/打包授权/质检/进度/待办/卡点等读面按 voided_at IS NULL 过滤；已作废订单的写操作（改内容/删单/跟进/加急/备注）一律 422「订单已作废，仅供查看」。"
+      - "判据 4·重复作废 409、原因必填 422；作废前库存/财务逆操作（已扣库存的订单回补库存并记退款流水）与批次库存回补只做一次。"
+    skip_reason: "[backend-contract] 无 LLM 写路径（订单作废是管理员后台动作，不经生意管家 Agent 工具）；由 admin-api 单测 + 前端组件单测执行"
+    merge_log: "2026-12-19 新增（issue #10182）：管理员订单作废（取消订单 + 加工单/计件工资等衍生数据只标记不删除）；作废数据仅展示，不参与计算/衍生/操作。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderVoidServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionPieceworkSummaryTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  # ==========================================================================
+  # OR-079（issue #10357，用户需求；issue #10371 改判）：订单收款方式（复用财务支付方式 + 银行/其他备注 + 历史候选；只保留确认付款入口）
+  # ==========================================================================
+  - id: OR-079
+    legacy_id: ""
+    title: "订单收款方式（issue #10357；#10371 改判）：复用财务支付方式词表（微信/支付宝/银行转账/现金/其他）；银行/其他可备注（哪家银行/自定义）；历史值直接成为候选；只在确认收款/确认付款入口选择（订单列表收款弹窗 / 订单详情确认付款弹窗），详情展示收款方式；新增/修改订单不再重复录入；确认收款同步写资金流水支付方式"
+    domains:
+      - order
+      - backend
+      - frontend
+    tier: normal
+    tags:
+      - order
+      - payment-method
+      - finance
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "订单里面需要增加收款方式，有物流代收，微信支付，银行支付，支付宝支付，还一个其他，允许自定义"
+      - "这里 有支付方式，但是没有在订单上确认收款选择支付方式"
+      - "我觉得可以就用现有的支付方式，当选择银行/其他时允许备注选择哪家银行或者自定义就行"
+      - "最好是允许自定义新增或者历史定义过，比如历史上有选择银行支付-郑州银行，那可以直接出现郑州银行这一选项"
+      - "这里订单内的我觉得可以移除掉，点击确认付款时已经有了，两地方重复了"
+    expectations: []
+    precondition: "[backend-contract] 纯后端 + 前端组件/页面用例：前置 = 收款方式词表（wechat/alipay/bank_transfer/cash/other）；确认收款走 OrderPaymentService（字段注入，不扩 OrderController 构造签名）；单测显式构造，不依赖共享夹具。"
+    data_checks:
+      - "判据 1·词表与归一：复用财务支付方式五值；bank_transfer/other 才保留备注（≤64 字）；NULL/空白 = 未采集；未登记值 422。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderPaymentMethodTest.java。"
+      - "判据 2·确认收款：OrderPaymentService.confirmPayment 先归一，再走 OrderLifecycleService.confirmPayment，同一事务写 orders.payment_method/payment_method_remark 与本次 income 资金流水的 payment_method；非法方式不进入已收款态。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderPaymentServiceTest.java；控制器入口接线见 backend/admin-api/src/test/java/com/migao/admin/controller/OrderControllerTest.java 的 confirmPaymentWithMethod。"
+      - "判据 3·建单/改单/详情/列表透传：OrderCreateRequest/OrderContentUpdateRequest/OrderDetailResponse/OrderListResponse + OrderCreationService/OrderEntityWriteService；改单三态（未传不改、空串清空）；DTO 单侧字段登记在 OrderDtoContractTest。执行点 = OrderContentEditTest / OrderCreationServiceTest / OrderDtoContractTest。"
+      - "判据 4·历史候选：GET /api/admin/orders/payment-method-options 返回去重的历史（方式+备注），历史选过「银行转账-郑州银行」⇒ 郑州银行直接作为候选；执行点 = OrderPaymentServiceTest.historyOptionsAreDedupedAndFiltered。"
+      - "判据 5·前端：PaymentMethodField 五类财务支付方式 + 银行/其他备注框 + 历史候选 datalist；只在确认付款入口接线（订单列表收款弹窗 / 订单详情确认付款弹窗）+ 详情展示收款方式；新增订单页 / 修改订单页（issue #10387 起复用建单页）不得出现收款方式字段、建单/改单请求不带 paymentMethod / paymentMethodRemark 键。执行点 = frontend/admin-web/tests/unit/components/PaymentMethodField.test.tsx、tests/unit/pages/orders-new.test.tsx、tests/unit/pages/orders-new-edit.test.tsx、order-detail.test.tsx、orders-confirm-modal.test.tsx、tests/unit/lib/payment-method.test.ts。"
+    skip_reason: "[backend-contract] 无 LLM 写路径（订单收款方式由确认收款录入，不经生意管家 Agent 工具）；由 admin-api 单测 + 前端组件/页面单测执行"
+    merge_log: "2026-12-21 新增（issue #10357）：订单收款方式（复用财务支付方式词表 + 银行/其他备注 + 历史候选），建单/改单/确认收款/详情接线。 2026-12-21 改判（issue #10371）：移除新增订单页与修改订单弹窗的收款方式录入（用户「点击确认付款时已经有了，两地方重复了」）；确认付款入口与详情展示保留，后端建单/改单字段保留兼容。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderPaymentMethodTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderPaymentServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderContentEditTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderCreationServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/OrderControllerTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/dto/OrderDtoContractTest.java"
+        - "frontend/admin-web/tests/unit/lib/payment-method.test.ts"
+        - "frontend/admin-web/tests/unit/components/PaymentMethodField.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  # ==========================================================================
+  # OR-080（issue #10387，用户 2026-12-22）：修改订单复用创建订单界面 + 关联加工单初始化态允许改全字段
+  # ==========================================================================
+  - id: OR-080
+    legacy_id: ""
+    title: "修改订单不再用弹框：复用创建订单界面（/orders/[id]/edit）；只要关联加工单仍是初始化态（generated）就允许修改订单全部字段（含加工费组合本单改价）；保存时自动作废初始化态加工单并回补批次库存，已确认/生产中/已打包订单按新明细对称回补再扣减库存"
+    domains:
+      - order
+      - processing-order
+      - ui
+    tier: normal
+    tags:
+      - order
+      - admin-web
+      - edit-order
+      - processing-order
+      - backend-contract
+    truths_ref: []
+    user_inputs:
+      - "用户 2026-12-22 逐字（附修改订单弹框图）：「修改订单不应该使用这种方式，可以参考修改商品的那种设计方式，直接复用创建订单的界面，而不是弹框。只要订单关联的加工单状态还是初始化都允许修改，初始化状态的订单可以修改任何字段，包括允许修改加工费组合价格，现在的弹框方式就得维护两套页面，不好维护」"
+    expectations: []
+    precondition: "[backend-contract] 确定性判据（无 LLM 环节）：管理端改单走 PUT /api/admin/orders/{id}/content；前端复用 orders/new/page.tsx（initialOrder 进入编辑模式）。"
+    data_checks:
+      - "判据 1·**可编辑范围**：待付款保持可改；活跃加工单为 generated（初始化态）且订单为待付款/已确认/生产中/已打包时可改；活跃加工单为 issued/in_processing/completed/outbound_completed ⇒ 422 且带加工单号；订单已发货/已完成/已取消 ⇒ 422（界面不给死路）。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderContentEditTest.java（nonPendingOrderIsRejectedWith422AndWritesNothing / editRejectedWhenProcessingOrderExists / generatedProcessingOrderAllowsEditAndIsAutoCancelled / generatedProcessingOrderDoesNotAllowEditAfterShip）。"
+      - "判据 2·**初始化态加工单自动作废**：改单时 CAS generated→cancelled（并回补批次库存），原为 producing 的订单回退 confirmed；并发已推进 ⇒ 409、本事务回滚。执行点 = OrderContentEditTest（generatedProcessingOrderAllowsEditAndIsAutoCancelled 断言 markStatusIfFrom + stockBatchConsumptionService.reverse）。"
+      - "判据 3·**库存/销量对称处理**：pending 未扣库存 ⇒ 只重跑前置校验（既有行为）；已确认/生产中/已打包已扣过 ⇒ 先按旧明细回补、再按新明细校验并重新扣减（与确认付款同一套 OrderStockService）。执行点 = OrderContentEditTest（editDoesNotRollbackStock / generatedProcessingOrderAllowsEditAndIsAutoCancelled 断言 decreaseSales + increaseSales）。"
+      - "判据 4·**前端复用建单页**：订单详情「修改订单」跳转 /orders/{id}/edit（不再挂弹窗）；该页只读订单后把 initialOrder 交给 orders/new/page.tsx；修改订单弹框相关组件与测试整体删除。执行点 = frontend/admin-web/tests/unit/pages/order-detail.test.tsx（待付款/已确认+generated 显示并跳转；issued 不显示）· frontend/admin-web/tests/unit/pages/order-edit-page.test.tsx（读单→渲染 forms / 读失败四态）。"
+      - "判据 5·**改单回填与提交**：订单落库真值（颜色/规格/加工项/特殊选项/加工费组合改价/手工加工费行/安装信息/售卖方式等）回填到同一套表单；保存调用 updateOrderContent，明细不带 subtotal、金额由服务端重算；配布边合并回主布行。执行点 = frontend/admin-web/tests/unit/pages/orders-new-edit.test.tsx · frontend/admin-web/tests/unit/lib/order-edit-prefill.test.ts。"
+    skip_reason: "[backend-contract] 无 LLM 写路径（修改订单是管理端后台动作，不经生意管家 Agent 工具）；由 admin-api 单测 + 前端页面/纯函数单测执行"
+    merge_log: "2026-12-22 新增（issue #10387，用户 2026-12-22 逐字见 user_inputs）：修改订单改走 /orders/[id]/edit 复用建单页（删除 EditOrderContentModal/EditOrderCustomerPicker/EditOrderMetaFields 弹框组件及其测试）；后端放宽内容编辑闸门到「pending 或关联加工单 generated」，并补保存时自动作废初始化态加工单 + 库存/销量回补重扣。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderContentEditTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderStatusTransitionsTest.java"
+        - "frontend/admin-web/tests/unit/pages/orders-new-edit.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/order-edit-page.test.tsx"
+        - "frontend/admin-web/tests/unit/lib/order-edit-prefill.test.ts"
+        - "frontend/admin-web/tests/unit/lib/order-edit-access.test.ts"
+        - "frontend/admin-web/tests/unit/components/ProcessingOrderBlock.test.tsx"
+        - "frontend/admin-web/tests/unit/pages/order-detail.test.tsx"
+      ci:
+        - pr-check.yml
+      verifies: []
+
+  # ==========================================================================
+  # OR-081（issue #10422，用户 2026-12-22 逐字）：下单时就提醒库存不足，不要等订单创建后再发现
+  # ==========================================================================
+  - id: OR-081
+    legacy_id: ""
+    title: "下单时就提醒库存不足：SKU 总库存 + 批次可满足性预览（POST /api/admin/orders/stock-preview），提交前确认；整卷面料 / 无加工项行不提示"
+    domains:
+      - order
+      - ui
+    tier: normal
+    tags:
+      - order
+      - admin-web
+      - stock
+      - batch-ledger
+      - backend-contract
+    truths_ref:
+      - batch-ledger.auto-batch-dispatch
+    user_inputs:
+      - "用户 2026-12-22 逐字：「如果库存不足就在下单时就要在界面上提醒，千万不要等订单创建了再发现库存不足，这个问题先记issue」"
+    expectations: []
+    precondition: "[backend-contract] 确定性判据（无 LLM 环节）：下单库存预览走 POST /api/admin/orders/stock-preview（只读、不落库）；页面在 orders/new/page.tsx（新增与修改共用）。"
+    data_checks:
+      - "判据 1·**后端逐行读数与单一真值**：预览用 ProcessingOrderSnapshotBuilder（与派单同一快照构建器）判哪些行需要批次、用 StockSatisfiability/maxRemainingByMaterial 判行级可满足性（与派单池 stockSatisfiable 同源）；需要米数按 StockQuantity.toStockScaleByCeiling 向上进位到 0.1 米；不足文案含商品名 / 需要米数 / 最大批次余量；整卷面料与无加工项非卖布行 needsBatch=false 且不查批次；同物料多行去重后一次取。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/OrderStockPreviewServiceTest.java、backend/admin-api/src/test/java/com/migao/admin/controller/OrderStockPreviewControllerTest.java。红证：去掉批次足量判据 / 把整卷行当需要批次 ⇒ 对应断言红。"
+      - "判据 2·**下单界面提醒**：页面把即将提交的明细送库存预览，在吸底条按行显示库存不足提醒（SKU 总库存不足 + 批次不足使用服务端文案）；SKU stock 缺席 / 批次充足 / 不需要批次不提醒（负控）。执行点 = frontend/admin-web/tests/unit/lib/order-create/stock-warning.test.ts、frontend/admin-web/tests/unit/pages/orders-new-stock-warning.test.tsx。"
+      - "判据 3·**提交前确认、不静默建单**：有库存不足提醒时点提交先弹确认——「返回修改」不调用 createOrder；「仍然提交订单」才建单；库存充足时无提醒、无确认直接建单。执行点 = frontend/admin-web/tests/unit/pages/orders-new-stock-warning.test.tsx。"
+      - "判据 4·**不改既有派单语义**：本改动只加只读预览与页面提醒，不改变自动派单三级降级、批次扣账与创建订单的 SKU 库存拦截；既有 OrderCreationService / AutoBatchDispatchTest 等回归保持通过。"
+    skip_reason: "[backend-contract] 下单库存提醒是管理端页面 + admin-api 只读预览，无 LLM 环节，不进 agent-eval 冒烟；由 Java 单测 + admin-web vitest 执行"
+    merge_log: "2026-12-22 新增（issue #10422）：新增只读端点 POST /api/admin/orders/stock-preview（逐行批次可满足性预览，共用派单快照构建器 + StockSatisfiability）；下单页吸底条显示 SKU/批次库存不足提醒，提交前确认（返回修改 / 仍然提交订单）。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/OrderStockPreviewServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/OrderStockPreviewControllerTest.java"
+        - "frontend/admin-web/tests/unit/lib/order-create/stock-warning.test.ts"
+        - "frontend/admin-web/tests/unit/lib/order-stock-preview-api.test.ts"
+        - "frontend/admin-web/tests/unit/pages/orders-new-stock-warning.test.tsx"
       ci:
         - pr-check.yml
       verifies: []

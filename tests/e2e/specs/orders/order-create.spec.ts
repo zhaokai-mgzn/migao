@@ -222,9 +222,11 @@ test.describe('订单创建', () => {
       // 全页只有这一个入口，且它**不在**收货信息卡里
       await expect(page.getByTestId('image-recognize-button')).toHaveCount(1)
       await expect(page.getByTestId('image-recognize-button')).toBeVisible()
-      const receiverCard = page.locator('div.p-6', { hasText: '收货信息' }).last()
+      // 卡片定位用 Card 的阴影 token（`shadow-card`）—— 内边距可随版面收紧（p-6→p-4），
+      // 不能再把 `p-6` 当卡片标记（issue #10170 改版后这两个 locator 会命中 0 个）。
+      const receiverCard = page.locator('div.shadow-card', { hasText: '收货信息' }).last()
       await expect(receiverCard.getByTestId('image-recognize-button')).toHaveCount(0)
-      const goodsCard = page.locator('div.p-6', { hasText: '商品信息' }).last()
+      const goodsCard = page.locator('div.shadow-card', { hasText: '商品信息' }).last()
       await expect(goodsCard.getByTestId('image-recognize-button')).toHaveCount(1)
     })
 
@@ -262,14 +264,14 @@ test.describe('订单创建', () => {
       await expect(page.getByTestId('order-logistics-type')).toHaveValue('')
     })
 
-    test('布局遮挡探针：黄金策 FAB 与「提交订单」无重叠（§15.3）', async ({ page }) => {
+    test('布局遮挡探针：生意管家 FAB 与「提交订单」无重叠（§15.3）', async ({ page }) => {
       // 场景 B：内容不足一屏 —— 展开两个步骤后仍不得让 FAB 压住主操作
       await page.getByTestId('wizard-step-2').getByRole('button').first().click()
       await expect(page.getByRole('button', { name: '提交订单' })).toBeVisible()
 
       const overlap = await page.evaluate(() => {
         const pick = (sel: string) => document.querySelector(sel)?.getBoundingClientRect() ?? null
-        const fab = pick('button[title="打开黄金策"]')
+        const fab = pick('button[title="打开生意管家"]')
         const submit = [...document.querySelectorAll('button')].find(
           (b) => (b.textContent || '').trim() === '提交订单',
         )
@@ -280,7 +282,7 @@ test.describe('订单创建', () => {
         return { x, y }
       })
       // 无 FAB（如该构建未挂载）⇒ `null`：**不假装通过**，显式跳过并留下痕迹
-      test.skip(overlap === null, '本页未挂载黄金策 FAB（title="打开黄金策" 找不到）⇒ 无遮挡面可判')
+      test.skip(overlap === null, '本页未挂载生意管家 FAB（title="打开生意管家" 找不到）⇒ 无遮挡面可判')
       expect(overlap).not.toBeNull()
       expect(overlap!.x === 0 || overlap!.y === 0).toBe(true)
     })

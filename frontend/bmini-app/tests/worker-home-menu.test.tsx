@@ -14,9 +14,10 @@
  * ⑤ 「待出库单」只跟 **`to_ship`** 走（与「拍照发货」的 `shipment` **分开**，issue #7814）：
  *    只开 `shipment` ⇒ 不出现「待出库单」；开 `to_ship` ⇒ 出现。
  *
- * ⑥ 🔴 **`report` 键不再发射任何入口**（issue #7920，2026-10-27 用户裁定「把工人菜单页面的扫码报工
- *    菜单移除掉，直接用其他 app 的扫一扫功能替代」）：只开 `report` ⇒ 工人功能里**一个入口都不多**。
- *    报工页仍可达，但入口是**外部扫码**（服务端 302 → 启动器 redirectTo），不是这张菜单。
+ * ⑥ 🔴 **`report` 键不再发射菜单入口**（issue #7920，2026-10-27 用户裁定「把工人菜单页面的扫码报工
+ *    菜单移除掉」）：只开 `report` ⇒ 工人功能里**一个入口都不多**。
+ *    🔴 2026-12-17（#10022）扫码回到**页面顶部常驻主按钮**（不是菜单行卡，也不受本菜单门控）⇒
+ *    本判据只钉**菜单**，顶部扫码由 `worker-home-page.test.tsx` 钉。
  *
  * ⑦ 🔴 **「发货标签」入口已退场**（issue #8632，2026-11-04 用户逐字「发货标签和待发货单应该做成一个菜单」）：
  *    `shipment` 只发射「拍照发货」一条；打 50×70 那张纸的动作在「待出库单」每行里（`to_ship`）。
@@ -198,6 +199,21 @@ describe('工人工作台入口按「工人端菜单」显隐（issue #7812）',
     ])
   })
 
+  it('⑨ 终端壳里「裁高计算」进机台页（扫码枪只在机台页生效），非终端仍进只读页（issue #10431）', async () => {
+    const { CUT_CALC_MACHINE_HREF } = await import('../src/utils/inbound/gaps')
+    expect(CUT_CALC_MACHINE_HREF).toBe('./report/machine.html')
+
+    await renderWithPages(['cut_calc'])
+    // 终端壳标志：原生宿主对象在页面首帧就在（见 utils/platform.ts isTerminalShell）
+    ;(window as any).MigaoHost = { postMessage: jest.fn() }
+    try {
+      fireEvent.click(screen.getByText('裁高计算'))
+      expect(Taro.navigateTo).not.toHaveBeenCalledWith({ url: '/pages/worker/cut-calc/index' })
+    } finally {
+      delete (window as any).MigaoHost
+    }
+  })
+
   it('⑦ 我的计件只跟 `piecework` 走（issue #7934：入口从报工详情页搬到本菜单）', async () => {
     await renderWithPages(['piecework'])
     expect(screen.getByText('我的计件')).toBeTruthy()
@@ -220,6 +236,8 @@ describe('工人工作台入口按「工人端菜单」显隐（issue #7812）',
     expect(screen.getByText('我的计件')).toBeTruthy()
     // 空数组 = 全开，但**没有**「扫码报工」这条入口（它已从菜单移除，不是被收窄）
     expect(screen.queryByText('扫码报工')).toBeNull()
+    // 🔴 issue #10139：质检是逐人授予的能力页（同时是服务端准入）⇒ fail-open **不包括**它
+    expect(screen.queryByText('质检记录')).toBeNull()
   })
 
   it('③ 读不到 ⇒ 全开 + 一句显式提示（不说话的全开等于静默降级）', async () => {
@@ -228,6 +246,8 @@ describe('工人工作台入口按「工人端菜单」显隐（issue #7812）',
     expect(screen.getByTestId('worker-home-pages-unread')).toBeTruthy()
     // 文案是人话：不摆内部键
     expect(screen.queryByText(/report|shipment|页面键/)).toBeNull()
+    // 🔴 issue #10139：读不到页面集时也不能放出质检入口（否则没有质检权限的工人也看得到）
+    expect(screen.queryByText('质检记录')).toBeNull()
   })
 
   it('④ 401 ⇒ 回未登录态，不渲染任何功能卡', async () => {

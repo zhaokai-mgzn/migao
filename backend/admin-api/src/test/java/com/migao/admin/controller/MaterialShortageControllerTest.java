@@ -1,7 +1,7 @@
 // case_ids: DA-022
 // 用料缺口视图只读端点（issue #6280）：GET /api/admin/materials/shortage —— 入参三件原样透传、
 // 租户上下文由 TenantContext 单点注入、响应形状（ApiResponse 包裹具名视图）、权限点
-// （复用商品读权限 product:list，不新造权限码）。
+// （复用商品读权限 product:view，不新造权限码）。
 //
 // 判据只读性自证：本文件不起 Spring 上下文、不连库（standalone MockMvc + mock service）。
 
@@ -162,7 +162,7 @@ class MaterialShortageControllerTest extends BaseControllerTest {
     }
 
     @Test
-    @DisplayName("权限面：读端点挂**既有** product:list（不新造权限码，也不放宽）")
+    @DisplayName("权限面：读端点挂**既有** product:view（不新造权限码，也不放宽）")
     void permissionSurfaceIsExplicit() throws Exception {
         assertThat(MaterialShortageController.class.getAnnotation(RequirePermission.class))
                 .as("本控制器是只读端点 ⇒ 类级不得声明写码").isNull();
@@ -170,7 +170,7 @@ class MaterialShortageControllerTest extends BaseControllerTest {
                 .getMethod("shortage", String.class, String.class, String.class)
                 .getAnnotation(RequirePermission.class);
         assertThat(onMethod).as("方法级必须显式声明权限码（缺了 = 端点裸奔）").isNotNull();
-        assertThat(onMethod.value()).isEqualTo("product:list");
+        assertThat(onMethod.value()).isEqualTo("product:view");
     }
 
     @Test

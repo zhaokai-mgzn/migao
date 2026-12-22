@@ -1,4 +1,4 @@
-# 观星台终端安装包的**传输载体**（不是运行镜像）—— issue #8195
+# 生意管家终端安装包的**传输载体**（不是运行镜像）—— issue #8195
 #
 # 本镜像只做一件事：把发布腿生成好的载荷目录（exe / apk / latest.json / latest-android.json）
 # **原样**搬到 SWAS 实例上，由 `deploy/swas/terminal-publish-remote.sh` 用 `docker cp` 取出来，

@@ -114,7 +114,8 @@ class ProductionOperationPositionCommandServiceTest {
         return new ProductionOperationPositionCommandService(productionOperationPositionMapper,
                 priceVersionMapper,
                 new ProductionRoutingReadService(productionOperationPositionMapper,
-                        productionRouteRuleMapper, queryService, processingItemMapper));
+                        productionRouteRuleMapper, queryService, processingItemMapper),
+                queryService);
     }
 
     // ── 夹具 ──
@@ -479,6 +480,44 @@ class ProductionOperationPositionCommandServiceTest {
     }
 
     @Test
+    @DisplayName("同一逻辑工序有多条残留价目行：清理一次全部软删（issue #10160）")
+    void cleaningOrphanRemovesAllPhysicalRowsOfSameLogicalOperation() {
+        ProductionOperationPosition target = rowAt("已删工序", "通用", "0.50", true);
+        ProductionOperationPosition sibling1 = rowAt("已删工序", "布帘", "0.30", true);
+        ProductionOperationPosition sibling2 = rowAt("已删工序", "纱帘", null, true);
+        when(productionOperationPositionMapper.selectById(target.getId())).thenReturn(target);
+        when(productionOperationMapper.selectList(any())).thenReturn(List.of());
+        when(productionOperationPositionMapper.selectList(any())).thenReturn(List.of(target, sibling1, sibling2));
+        when(productionOperationPositionMapper.softDelete(any(), eq(TENANT), any())).thenReturn(1);
+
+        Map<String, Object> out = service().deleteOrphan(target.getId(), TENANT);
+
+        assertThat(out).containsEntry("id", target.getId())
+                .containsEntry("deleted", true)
+                .containsEntry("deleted_rows", 3);
+        verify(productionOperationPositionMapper).softDelete(eq(target.getId()), eq(TENANT), any());
+        verify(productionOperationPositionMapper).softDelete(eq(sibling1.getId()), eq(TENANT), any());
+        verify(productionOperationPositionMapper).softDelete(eq(sibling2.getId()), eq(TENANT), any());
+    }
+
+    @Test
+    @DisplayName("同逻辑工序里仍有能解析到工序的行：只删残留行，不删活配置（issue #10160 负向判据）")
+    void cleaningOrphanSkipsSiblingStillBoundToOperation() {
+        ProductionOperationPosition orphan = rowAt("三边", "纱帘", "0.40", true);
+        ProductionOperationPosition live = rowAt("三边", "布帘", "0.40", true);
+        when(productionOperationPositionMapper.selectById(orphan.getId())).thenReturn(orphan);
+        stubCatalog();
+        when(productionOperationPositionMapper.selectList(any())).thenReturn(List.of(orphan, live));
+        when(productionOperationPositionMapper.softDelete(any(), eq(TENANT), any())).thenReturn(1);
+
+        Map<String, Object> out = service().deleteOrphan(orphan.getId(), TENANT);
+
+        assertThat(out).containsEntry("deleted_rows", 1);
+        verify(productionOperationPositionMapper).softDelete(eq(orphan.getId()), eq(TENANT), any());
+        verify(productionOperationPositionMapper, never()).softDelete(eq(live.getId()), eq(TENANT), any());
+    }
+
+    @Test
     @DisplayName("🔴 仍在库里的工序 ⇒ 422 拒绝清理（负向判据：不许把活配置当残留行删掉）")
     void liveOperationPriceRowCannotBeCleanedAsOrphan() {
         when(productionOperationPositionMapper.selectById(ROW_ID)).thenReturn(row("0.40", true, 0));
@@ -516,5 +555,70 @@ class ProductionOperationPositionCommandServiceTest {
         assertThatThrownBy(() -> service().deleteOrphan(ROW_ID, TENANT))
                 .isInstanceOf(BusinessException.class);
         verify(productionOperationPositionMapper, never()).softDelete(any(), any(), any());
+    }
+
+    // ── #9845：给「工序库里在、没有任何价目行」的工序补一行 ──
+
+    @Test
+    @DisplayName("#9845 补价目行：写一行 position='通用'、unit_price=null（未定价），响应是读面同构行")
+    void createAddsNeutralRowUnpricedByDefault() {
+        stubCatalog();
+        when(productionOperationPositionMapper.selectCount(any())).thenReturn(0L);
+        Map<String, Object> result = service().create(body("logical_name", "三边"), TENANT);
+
+        ArgumentCaptor<ProductionOperationPosition> captor = ArgumentCaptor.forClass(ProductionOperationPosition.class);
+        verify(productionOperationPositionMapper).insert(captor.capture());
+        ProductionOperationPosition inserted = captor.getValue();
+        assertThat(inserted.getPosition()).isEqualTo("通用");
+        assertThat(inserted.getLogicalName()).isEqualTo("三边");
+        assertThat(inserted.getUnitPrice()).isNull();
+        assertThat(inserted.getDeleted()).isEqualTo(0);
+        assertThat(inserted.getStatus()).isEqualTo("active");
+        assertThat(result).containsEntry("operation", "三边").containsEntry("position", "通用");
+        assertThat(result.get("unit_price")).isNull();
+    }
+
+    @Test
+    @DisplayName("#9845 补价目行带 unit_price：数值按两位小数校验后落行")
+    void createAcceptsOptionalUnitPrice() {
+        stubCatalog();
+        when(productionOperationPositionMapper.selectCount(any())).thenReturn(0L);
+        service().create(body("logical_name", "三边", "unit_price", "1.25"), TENANT);
+
+        ArgumentCaptor<ProductionOperationPosition> captor = ArgumentCaptor.forClass(ProductionOperationPosition.class);
+        verify(productionOperationPositionMapper).insert(captor.capture());
+        assertThat(new BigDecimal("1.25")).isEqualByComparingTo(captor.getValue().getUnitPrice());
+    }
+
+    @Test
+    @DisplayName("#9845 同一 (租户, 逻辑名) 已有未删价目行 ⇒ 422，且一行不落库")
+    void createRejectsDuplicateWithoutWriting() {
+        stubCatalog();
+        when(productionOperationPositionMapper.selectCount(any())).thenReturn(1L);
+
+        BusinessException ex = org.assertj.core.api.Assertions.catchThrowableOfType(
+                () -> service().create(body("logical_name", "三边"), TENANT), BusinessException.class);
+        assertThat(ex.getDetails()).anySatisfy(d -> assertThat(d.getMessage()).contains("已有价目行"));
+        verify(productionOperationPositionMapper, never()).insert(any(ProductionOperationPosition.class));
+    }
+
+    @Test
+    @DisplayName("#9845 工序库里没有这道工序 ⇒ 422，且一行不落库")
+    void createRejectsUnknownOperation() {
+        stubCatalog(); // 只有「三边」，没有「配料」
+        assertThatThrownBy(() -> service().create(body("logical_name", "配料"), TENANT))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("补价目行未通过校验");
+        verify(productionOperationPositionMapper, never()).insert(any(ProductionOperationPosition.class));
+    }
+
+    @Test
+    @DisplayName("#9845 词表外的键（含已退场 applicable）⇒ 422，且一行不落库（不静默忽略）")
+    void createRejectsUnknownKeysBeforeWrite() {
+        stubCatalog();
+        assertThatThrownBy(() -> service().create(body("logical_name", "三边", "applicable", false), TENANT))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("补价目行未通过校验");
+        verify(productionOperationPositionMapper, never()).insert(any(ProductionOperationPosition.class));
     }
 }

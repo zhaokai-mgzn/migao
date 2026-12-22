@@ -53,8 +53,8 @@ PR_ISSUE_LINK = WORKFLOWS_DIR / "pr-issue-link.yml"
 
 # 认领面（job, step）——两处会覆盖人类评论的 bot 报告
 CLAIMING_STEPS = [
-    ("qa-growth-gate", "Post PR comment"),
-    ("danger-scan", "Post danger-scan comment"),
+    ("scan-guards", "Post PR comment"),
+    ("scan-guards", "Post danger-scan comment"),
 ]
 
 MARKER_RE = re.compile(r"<!--.*?-->")
@@ -334,17 +334,17 @@ def _assert_claimed_not_human(calls, human_id=1):
 # ══════════════════════════════════════════════════════════════════════════════
 
 class TestCommentClaiming:
-    @pytest.mark.parametrize("where", ["danger-scan::Post danger-scan comment",
-                                       "qa-growth-gate::Post PR comment"])
+    @pytest.mark.parametrize("where", ["scan-guards::Post danger-scan comment",
+                                       "scan-guards::Post PR comment"])
     def test_claims_marked_comment_not_earlier_human_one(self, where):
         """人类评论（含报告标题字样）**更早** ⇒ 被更新的必须是带 marker 的 bot 评论。"""
         job_id = where.split("::")[0]
-        files = DANGER_FILES if job_id == "danger-scan" else GROWTH_FILES
+        files = DANGER_FILES if "Post danger-scan comment" in where else GROWTH_FILES
         calls = _run_script(_script(*where.split("::")), _comments(_marker_of(where)), files)
         _assert_claimed_not_human(calls)
 
-    @pytest.mark.parametrize("where", ["danger-scan::Post danger-scan comment",
-                                       "qa-growth-gate::Post PR comment"])
+    @pytest.mark.parametrize("where", ["scan-guards::Post danger-scan comment",
+                                       "scan-guards::Post PR comment"])
     def test_write_body_carries_the_marker(self, where):
         """**写正文必须带 marker**：`updateComment` 整条替换 body ⇒ 漏写就是每轮新建一条。
 
@@ -352,7 +352,7 @@ class TestCommentClaiming:
         """
         job_id, _step = where.split("::")
         marker = _marker_of(where)
-        files = DANGER_FILES if job_id == "danger-scan" else GROWTH_FILES
+        files = DANGER_FILES if "Post danger-scan comment" in where else GROWTH_FILES
         script = _script(job_id, _step)
 
         existing = _run_script(script, _comments(marker), files)
@@ -365,12 +365,12 @@ class TestCommentClaiming:
             f"{where}：新建的评论正文缺 marker ⇒ 以后永远认不出自己的评论（issue #6423）"
         )
 
-    @pytest.mark.parametrize("where", ["danger-scan::Post danger-scan comment",
-                                       "qa-growth-gate::Post PR comment"])
+    @pytest.mark.parametrize("where", ["scan-guards::Post danger-scan comment",
+                                       "scan-guards::Post PR comment"])
     def test_human_comment_alone_is_not_claimed(self, where):
         """只有一条含报告字样的**人类**评论（无 marker）⇒ 必须**新建**，绝不动它（兼容旧无 marker 评论）。"""
         job_id, _step = where.split("::")
-        files = DANGER_FILES if job_id == "danger-scan" else GROWTH_FILES
+        files = DANGER_FILES if "Post danger-scan comment" in where else GROWTH_FILES
         calls = _run_script(_script(job_id, _step), [{"id": 7, "body": HUMAN_BODY}], files)
         assert calls["updated"] == [], f"{where}：认领了没有 marker 的人类评论：{calls['updated']}"
         assert len(calls["created"]) == 1, f"{where}：应新建一条报告，实得 {calls}"
@@ -389,8 +389,13 @@ def test_no_workflow_claims_comments_by_prose_substring():
 
 def test_every_workflow_body_includes_claim_site_is_covered():
     """扫描面自证：全仓 workflow 里所有 `<x>.body.includes(` 都落在上面的判据射程内。"""
+    # 只剥行注释（`//`）：整份 YAML 里 `/**` 与 shell 的 `${f#*/}` 会被 `/* */` 正则吃成一大段
+    # （合并 job 后脚本上移 ⇒ 这个潜伏问题才暴露；issue #9922）
+    def _line_comments_only(text):
+        return "\n".join(ln.split("//")[0] for ln in text.splitlines())
+
     found = [p.name for p in sorted(WORKFLOWS_DIR.glob("*.yml"))
-             if re.search(r"\.body\.includes\(", _strip_js_comments(p.read_text(encoding="utf-8")))]
+             if re.search(r"\.body\.includes\(", _line_comments_only(p.read_text(encoding="utf-8")))]
     assert found == ["pr-check.yml", "pr-issue-link.yml"], (
         f"认领 `body.includes(` 的 workflow 集合变了（现取 {found}）—— 新面必须并入本判据（issue #6423）"
     )
@@ -429,7 +434,7 @@ def _mutate_claim_to_old_prose(where, prose):
 def test_red_proof_old_substring_claiming_picks_the_human_comment():
     """红证（旧实现，真跑）：同一夹具下旧认领条件命中**更早的人类**评论 ⇒ 被覆盖的是它（逐字）。"""
     comments = _comments("<!-- danger-scan-report -->")
-    mutated = _mutate_claim_to_old_prose("danger-scan::Post danger-scan comment", "Danger Scan")
+    mutated = _mutate_claim_to_old_prose("scan-guards::Post danger-scan comment", "Danger Scan")
     calls = _run_script(mutated, comments, DANGER_FILES)
     assert len(calls["updated"]) == 1, f"旧实现应更新一条，实得 {calls}"
     got = calls["updated"][0]
@@ -439,15 +444,15 @@ def test_red_proof_old_substring_claiming_picks_the_human_comment():
         f"旧实现写出的正文必须与人类原文不同（覆盖发生了）：{got['body']!r}"
     )
     # 新实现下同一夹具不许再选中它
-    _assert_claimed_not_human(_run_script(_script("danger-scan", "Post danger-scan comment"),
+    _assert_claimed_not_human(_run_script(_script("scan-guards", "Post danger-scan comment"),
                                           comments, DANGER_FILES))
 
 
 def test_red_proof_prose_claim_is_caught_verbatim():
     """注入「认领条件换回裸子串」⇒ 类级元守卫**逐字**报出该处（判别力证明）。"""
-    mutated = _mutate_claim_to_old_prose("danger-scan::Post danger-scan comment", "Danger Scan")
+    mutated = _mutate_claim_to_old_prose("scan-guards::Post danger-scan comment", "Danger Scan")
     with pytest.raises(AssertionError) as excinfo:
-        assert_claiming_markers_are_used([("danger-scan::Post danger-scan comment", mutated)])
+        assert_claiming_markers_are_used([("scan-guards::Post danger-scan comment", mutated)])
     msg = str(excinfo.value)
     assert "Danger Scan" in msg and "#6423" in msg, msg
 
@@ -471,7 +476,7 @@ def test_red_proof_marker_missing_from_body_is_caught():
 
 def test_red_proof_dropping_the_marker_prefix_is_caught():
     """注入真源码：**摘掉「写正文时补 marker」那行** ⇒ 元守卫必红（本单最容易写错的那一处）。"""
-    where = "qa-growth-gate::Post PR comment"
+    where = "scan-guards::Post PR comment"
     code = _code_of(where)
     prefix_line = "if (!body.includes(MARKER)) body = MARKER + \'\\n\' + body;"
     assert code.count(prefix_line) == 1, f"注入锚点必须唯一命中（实得 {code.count(prefix_line)} 次）"

@@ -15,6 +15,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   ANDROID_MANIFEST_URL,
+  COMPAT_ANDROID_MANIFEST_URL,
   WINDOWS_MANIFEST_URL,
   formatBytes,
   parseAndroidManifest,
@@ -41,9 +42,10 @@ const ANDROID = {
 }
 
 describe('清单地址（与 nginx / 终端仓逐字一致）', () => {
-  it('Windows 走 /terminal/latest.json，Android 走 /terminal/android/latest.json', () => {
+  it('Windows 走 /terminal/latest.json，Android 标准版走 /terminal/android/latest.json，兼容版走独立通道', () => {
     expect(WINDOWS_MANIFEST_URL).toBe('/terminal/latest.json')
     expect(ANDROID_MANIFEST_URL).toBe('/terminal/android/latest.json')
+    expect(COMPAT_ANDROID_MANIFEST_URL).toBe('/terminal/compat/android/latest.json')
   })
 })
 

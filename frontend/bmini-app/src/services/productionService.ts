@@ -16,7 +16,6 @@ import type { FinishedInboundView } from '../utils/labels/finishedInbound'
 /** 工序实例（契约 1：positions[].operations[]） */
 export interface ProductionOperation {
   id: string
-  seq: number
   /**
    * **快照/变体名**（如 `精裁-布`）—— `operationDisplayName(op)` 的兜底分支取的就是
    * `op.operation`（`logical_name` 缺 ⇒ 显示本字段原文）。
@@ -186,6 +185,17 @@ export interface ReportPayload {
   work_type: 'normal' | 'rework' | 'scrap'
 }
 
+/**
+ * `scan/complete` 的可选请求字段（issue #7647：裁剪批次；issue #10197：小程序页此前把
+ * `batch_no` 传进 payload 又被本函数丢掉 ⇒ 只加不改地补上）。
+ */
+export interface ScanCompletePayload {
+  qty?: number
+  qualified_qty?: number
+  work_type?: 'normal' | 'rework' | 'scrap'
+  batch_no?: string | null
+}
+
 /** POST .../report 的 data（契约 2 + issue #4733 只加键） */
 export interface ReportResult {
   operation_id: string
@@ -213,7 +223,7 @@ export interface ScanPositionView {
   position_name?: string | null
 }
 
-/** 一屏上的「这次报哪一道」（切片 ② 的 A 模式：系统推断 + 一键改）。 */
+/** 一屏上的「这次报哪一道」（切片 ② 的 A 模式：唯一候选/工人绑定 + 显式选择）。 */
 export interface ScanOperationView {
   operation_id: string
   logical_name?: string | null
@@ -224,10 +234,9 @@ export interface ScanOperationView {
   qty: number
   /** null = **未定价**（≠ 0 元，issue #4696）：可照常完工，但不产生计件金额 */
   unit_price: number | null
-  seq?: number | null
   status?: string | null
-  /** inferred = 系统推断的下一道；picked = 工人一键改 */
-  determined_by?: 'inferred' | 'picked' | null
+  /** only = 只剩唯一一道待做；worker = 按工人绑定自动选中；picked = 工人显式选；piece = 专属件码确定 */
+  determined_by?: 'only' | 'worker' | 'picked' | 'piece' | null
   /** true = 本部位已做完，系统换到了**套级**工序（打卷/装袋/发货） */
   rerouted?: boolean
   /** 套级回落时的承载部位（工人知道去哪做） */
@@ -239,7 +248,6 @@ export interface ScanAlternativeView {
   operation_id: string
   logical_name?: string | null
   position?: string | null
-  seq?: number | null
   qty: number
   unit?: string | null
 }
@@ -251,7 +259,6 @@ export interface ScanOverviewOperationView {
   logical_name?: string | null
   /** 显示用部位（逻辑名带部位时才有值，同 `ScanOperationView.position` 口径） */
   position?: string | null
-  seq?: number | null
   /** 应做数量 */
   qty: number
   unit?: string | null
@@ -319,6 +326,8 @@ export interface ScanResolveResult {
   selections?: import('../utils/reportState').ReportSelectionSet[] | null
   /** 成品入库块（issue #8287；服务端 `ProductionScanService` 注入）—— 没有 = 本次扫码不涉及成品入库 */
   finished_inbound?: FinishedInboundView | null
+  /** 本件返工记录（issue #7973 / #10139；对照组「返工记录（布料）」块） */
+  rework_records?: import('../utils/reportState').ReworkRecord[] | null
 }
 
 /** POST /scan/complete 的 data：既有报工结果 + 一屏闭环（套号/部位/进度/下一道） */
@@ -330,8 +339,14 @@ export interface ScanCompleteResult extends ReportResult {
   /** 本套工序明细（issue #4967）：与解析面**同一份**（原样透传，不在回执里另算一遍） */
   set_overview?: ScanSetOverviewView | null
   set_completed?: boolean | null
-  /** 下一道待领工序；null = 未知（尽力而为：缺它**不影响**本次领活已成功） */
+  /** 剩余待报的唯一工序；null = 无唯一候选（多道待选/已完成） */
   next_operation?: ScanOperationView | null
+  /** 剩余待报的全部候选（issue #9851：多道时由工人显式选） */
+  next_alternatives?: ScanAlternativeView[] | null
+  /** 下一屏的批次判据（与终端 H5 `afterComplete` 同源；缺键按不需要处理） */
+  next_batch_required?: boolean | null
+  next_batch_no?: string | null
+  next_batch_candidates?: Array<Record<string, unknown>> | null
   /** 成品入库块（issue #8287）：本套最后一道报工 ⇒ 服务端自动入库并随回执下发；缺 = 本笔不入库 */
   finished_inbound?: FinishedInboundView | null
 }
@@ -507,7 +522,7 @@ export async function completeByScan(
   token: string,
   operationId: string,
   requestId?: string,
-  payload?: ReportPayload,
+  payload?: ScanCompletePayload,
   selection?: ScanSelection | null,
 ): Promise<ProductionResponse<ScanCompleteResult>> {
   const body: Record<string, unknown> = { token, operation_id: operationId }
@@ -515,6 +530,10 @@ export async function completeByScan(
     body.qty = payload.qty
     body.qualified_qty = payload.qualified_qty
     body.work_type = payload.work_type
+    // 裁剪批次（issue #7647）：只在工人 / 派工确认到批次时带；其余工序一个字节都不多
+    if (typeof payload.batch_no === 'string' && payload.batch_no.trim() !== '') {
+      body.batch_no = payload.batch_no.trim()
+    }
   }
   // 🔴 旧码收口（issue #7812，与 H5 `api.mjs::completeByScan` 同口径）：只在「套 + 部位」都齐时带
   if (selection?.setId && selection?.orderItemId) {
@@ -739,7 +758,7 @@ export async function getProcessingOrderBrief(orderId: string): Promise<Processi
  *
  * **发货面并未消失**：工人拍照发货 = `src/pages/worker/shipment/index.tsx`
  * （走 `/api/worker/shipment/**`，判据 = BM-050 / `tests/worker-shipment-page.test.tsx`），
- * 纯逻辑与 H5 面 = `frontend/worker-h5/src/shipment.mjs`。
+ * 纯逻辑与 H5 面 = `frontend/bmini-app/report-h5/src/shipment.mjs`。
  * 计件读面的现役消费方在电脑端（`frontend/admin-web`）与后端，不靠本文件这一支。
  */
 export default { getOrderOperations, getWorkerOrderOperations, scanResolve, completeByScan, reportOperationFree }

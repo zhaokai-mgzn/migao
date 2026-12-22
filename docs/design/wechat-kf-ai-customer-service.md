@@ -787,6 +787,10 @@ change_type=3 → state=4, close_reason=human_end
 **媒体**：入站下载走 `FileStorageService`（`UploadGuard` 字节级校验）；出站上传企微素材，
 `media_id` 3 天有效，剩余 <1h 重传；清理只标记 `expired`，不新增无人值守删除 cron。
 **语音**：微信客服是 **AMR**，现有 ASR 不含 AMR → ffmpeg 转 wav；失败请客户发文字。
+**语音转写口径（issue #9557）**：① 原始音频照旧原格式归档（`KfMediaService`）；
+② 转写文本作为入站消息正文入库（与文字消息同路径，不另写审计 —— 消息本身即记录）；
+③ 音频会发往第三方 ASR（按分钟计费）；失败 / 超时按现有口径降级为「请用文字」，消息不丢；
+④ 连续 3 次失败暂停 10 分钟（`KfVoiceAsrService` 断路器），恢复后自动重试。
 
 ### 10.1 安全护栏
 

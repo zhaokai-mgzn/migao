@@ -1,12 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { AlertCircle, Plus, Search } from 'lucide-react'
+import { AlertCircle, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { workerApi, workerPageCatalogApi } from '@/lib/api'
+import { updateWorkerName } from '@/lib/worker-profile-api'
 import { toastRequestError } from '@/lib/api-error'
 import {
-  DEFAULT_MAX_PAGES_PER_WORKER,
   pagesPayloadOf,
   restoreDefaultPages,
   toggleOptionalPage,
@@ -15,8 +15,8 @@ import {
 } from '@/lib/worker-pages'
 import { displayEnum } from '@/lib/enum-display'
 import ListLoadError from '@/components/common/ListLoadError'
-import { Button, Input, Select, Modal, Table, Badge, Pagination, RowActionLink } from '@/components/ui'
-import type { TableColumn } from '@/components/ui'
+import { Button, Input, Select, Modal, Table, Badge, Pagination, RowActionLink, SearchPanel } from '@/components/ui'
+import type { TableColumn, SearchFieldSpec } from '@/components/ui'
 import type { EmployeeStatus, WorkerOperationOption, WorkerProfile } from '@/types'
 
 /**
@@ -64,61 +64,22 @@ function WorkerPagesPicker({
   menuPages,
   optionalPages,
   defaultPageKeys,
-  maxPages,
   value,
   onChange,
 }: {
   menuPages: { key: string; label: string }[]
   optionalPages: { key: string; label: string }[]
   defaultPageKeys: string[]
-  maxPages: number
   value: WorkerPagesValue
   onChange: (next: WorkerPagesValue) => void
 }) {
   /** 勾选态：`null` = 未收窄 = 全勾（全部默认页面）。 */
   const isChecked = (key: string) => value.pages === null || value.pages.includes(key)
-  /**
-   * 上一次动作的结果说明（issue #9823）：自动收敛 / 拒绝勾选都要说清为什么，
-   * 不能让勾选框「自己少了几项」而商家不知道为什么。
-   */
-  const [notice, setNotice] = useState<string | null>(null)
 
-  const labelOf = (key: string) =>
-    menuPages.find((p) => p.key === key)?.label
-    || optionalPages.find((p) => p.key === key)?.label
-    || key
-  // 已选计数：未收窄时按默认页全勾计（那是「不限制」，不是显式选择上限）
-  const baseCount = value.pages === null
-    ? menuPages.length
-    : value.pages.filter((key) => menuPages.some((p) => p.key === key)).length
-  const total = baseCount + value.optional.length
-  const overLimit = total > maxPages
+  // 没有每工人菜单项数上限（2026-12-15 用户裁定）：勾能力页只增删该键，基础页原样不动。
+  const toggleOptional = (key: string) => onChange(toggleOptionalPage(value, key))
 
-  const toggleOptional = (key: string) => {
-    const result = toggleOptionalPage(value, key, defaultPageKeys, maxPages)
-    if (result.refused) {
-      setNotice(`上限 ${maxPages} 项：先取消一项能力页，再勾「${labelOf(key)}」`)
-      return
-    }
-    onChange(result.value)
-    if (result.dropped.length === 0) {
-      setNotice(null)
-      return
-    }
-    const kept = (result.value.pages ?? []).map(labelOf).join('、')
-    const dropped = result.dropped.length > 3
-      ? `其余 ${result.dropped.length} 项`
-      : result.dropped.map(labelOf).join('、')
-    setNotice(`已按上限 ${maxPages} 项收窄：基础菜单只留 ${kept}，取消 ${dropped}`)
-  }
-
-  const restoreDefaults = () => {
-    const next = restoreDefaultPages(value, defaultPageKeys, maxPages)
-    onChange(next)
-    setNotice(next.pages === null
-      ? null
-      : `「质检」「返工记录」这类能力页也占上限：基础菜单只能回填 ${next.pages.length} 项（${next.pages.map(labelOf).join('、')}）；先取消能力页才能回到全部默认页`)
-  }
+  const restoreDefaults = () => onChange(restoreDefaultPages(value, defaultPageKeys))
 
   return (
     <>
@@ -154,7 +115,6 @@ function WorkerPagesPicker({
                     ? current.filter((k) => k !== page.key)
                     : [...current, page.key],
                 })
-                setNotice(null)
               }}
             />
             <span className="text-sm text-neutral-800">{page.label}</span>
@@ -171,28 +131,6 @@ function WorkerPagesPicker({
           只勾这一位工人要用的页面，他就只在工人端看到这些入口；全部勾选 = 默认页面（不含下面单独开放的质检）。
         </p>
       )}
-      {/* 已选计数（issue #9823）：显式收窄时才显示；超上限是明确告知（保存会被服务端拒绝并列出明细） */}
-      {(value.pages !== null || value.optional.length > 0) && (
-        <p
-          data-testid="worker-pages-count"
-          className={`text-xs mt-1.5 ${overLimit ? 'text-amber-700' : 'text-neutral-400'}`}
-        >
-          已选 {total} 项（上限 {maxPages} 项）
-          {overLimit ? `：超过 ${total - maxPages} 项，保存会被拒绝，请先取消` : ''}
-        </p>
-      )}
-
-      {/* 上一次动作的说明（issue #9823）：自动收敛说清「为什么基础页少了」；放在能力页之前 ⇒
-          商家点完能力页就在同一屏看到，不用往下找 */}
-      {notice && (
-        <p
-          data-testid="worker-pages-limit-notice"
-          className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-1.5 mt-1.5"
-        >
-          {notice}
-        </p>
-      )}
-
       {/* 逐人开放的能力页（issue #7162）：质检不在默认菜单里，且服务端把这一项当写准入 */}
       {optionalPages.length > 0 && (
         <div className="pt-3 mt-3 border-t border-neutral-100" data-testid="worker-optional-pages">
@@ -259,7 +197,7 @@ function WorkerOperationsPicker({
       </div>
       {options.length === 0 ? (
         <p className="text-xs text-amber-700" data-testid="worker-operations-empty">
-          工序库还没有可用工序 —— 先到「企业基础设置 → 工序与部位单价」建立工序，再回来绑定
+          工序库还没有可用工序 —— 先到「企业基础设置 → 工序单价」建立工序，再回来绑定
           （出入库/仓库岗位不需要工序，可不设）。
         </p>
       ) : (
@@ -363,7 +301,7 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
    * 页面清单；读不到（如当前岗位没有生产域读码）⇒ 留空 = 这一节不显示（**不**自己编一份默认页集）。
    */
   const [menuPages, setMenuPages] = useState<{ key: string; label: string }[]>([])
-  /** 岗位闭词表 + 默认菜单 + 首屏上限（issue #8337）：全部取服务端，前端不另抄一份映射。 */
+  /** 岗位闭词表 + 默认菜单（issue #8337）：全部取服务端，前端不另抄一份映射。 */
   const [positionOptions, setPositionOptions] = useState<string[]>([])
   const [positionLabels, setPositionLabels] = useState<Record<string, string>>({})
   const [positionDefaults, setPositionDefaults] = useState<Record<string, string[]>>({})
@@ -371,22 +309,8 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
   const [defaultPageKeys, setDefaultPageKeys] = useState<string[]>([])
   /** 非默认、逐人开放的能力页（issue #7162：质检 —— 同时是服务端写准入）。 */
   const [optionalPages, setOptionalPages] = useState<{ key: string; label: string }[]>([])
-  const [togglingOptional, setTogglingOptional] = useState<string | null>(null)
-  /**
-   * 每工人首屏上限（issue #8337 的 `max_pages_per_worker`）—— **取服务端**（issue #9823）：
-   * 前端不另定一个数；目录读面没带该字段时才用与后端同值的兜底常量。
-   */
-  const [maxPages, setMaxPages] = useState(DEFAULT_MAX_PAGES_PER_WORKER)
   /** 建号被拒的逐条理由（issue #9823）：常驻在弹窗里，不是 4 秒 toast。 */
   const [createError, setCreateError] = useState<string[]>([])
-  /** 改菜单被拒的逐条理由（同上，两条写路径各一份显示位）。 */
-  const [pagesError, setPagesError] = useState<string[]>([])
-
-  // 改菜单（issue #7804）：存量工人的工人端菜单**整集编辑**（默认页收窄 + 单独开放）。
-  // 建号时能设、建完就改不了曾是 PG-072 登记的未固化项（用户 2026-10-26：「这个页面不能修改工人菜单」）。
-  const [pagesTarget, setPagesTarget] = useState<WorkerProfile | null>(null)
-  const [pagesDraft, setPagesDraft] = useState<WorkerPagesValue>({ pages: null, optional: [] })
-  const [savingPages, setSavingPages] = useState(false)
 
   /**
    * 可绑定的**逻辑工序**目录（issue #7749）：选项来源 = 服务端
@@ -394,14 +318,20 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
    * 读不到 / 为空 ⇒ 下拉只剩「不设工序」，并提示先去工序库建工序（不自己编选项）。
    */
   const [operationOptions, setOperationOptions] = useState<WorkerOperationOption[]>([])
-  // 改绑工序弹窗（存量工人也能改 —— 只在建号时能设等于「绑错了只能重建档案」）
-  const [opTarget, setOpTarget] = useState<WorkerProfile | null>(null)
-  const [opValues, setOpValues] = useState<string[]>([])
-  const [savingOp, setSavingOp] = useState(false)
-  /** 设岗位（issue #8337）。 */
-  const [posTarget, setPosTarget] = useState<WorkerProfile | null>(null)
-  const [posValue, setPosValue] = useState('')
-  const [savingPos, setSavingPos] = useState(false)
+  /**
+   * 「编辑」弹窗（2026-12-17 用户裁定：行内 8 个动作 ⇒ **3 个**：编辑 / 重置 PIN / 停用）。
+   *
+   * 姓名、岗位、工序、工人端菜单（含「单独开放」质检 / 返工记录）四节同屏，
+   * 与建号弹窗共用同一份分节渲染；保存时**只发真正改动过的那几节**。
+   */
+  const [editTarget, setEditTarget] = useState<WorkerProfile | null>(null)
+  const [editName, setEditName] = useState('')
+  const [editPosition, setEditPosition] = useState('')
+  const [editOperations, setEditOperations] = useState<string[]>([])
+  const [editPages, setEditPages] = useState<WorkerPagesValue>({ pages: null, optional: [] })
+  const [savingEdit, setSavingEdit] = useState(false)
+  /** 保存被拒的逐条理由（issue #9823 的明细面；建号 / 编辑各一份显示位）。 */
+  const [editError, setEditError] = useState<string[]>([])
 
   // 重置 PIN（issue #6432）：弹窗两态 —— ① 输入 / 随机生成新 PIN ② 明文展示新 PIN（只显示这一次）
   const [pinTarget, setPinTarget] = useState<WorkerProfile | null>(null)
@@ -457,10 +387,6 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
         setPositionOptions(data.positions ?? [])
         setPositionLabels(data.position_labels ?? {})
         setPositionDefaults(data.position_defaults ?? {})
-        // 首屏上限取服务端（issue #9823）：勾能力页时的收敛名额 = 它 - 已勾能力页数
-        if (typeof data.max_pages_per_worker === 'number' && data.max_pages_per_worker > 0) {
-          setMaxPages(data.max_pages_per_worker)
-        }
       })
       .catch(() => { if (alive) setMenuPages([]) })
     return () => { alive = false }
@@ -518,101 +444,18 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
   }
 
   /**
-   * 表单 / 弹窗草稿 → `worker_pages`（issue #7162；收敛口径 issue #9823）。
+   * 表单 / 弹窗草稿 → `worker_pages`（issue #7162；2026-12-15 起**无项数上限**）。
    *
-   * **默认页全选且没开能力页 ⇒ null**（未收窄，存量形态）；其余 ⇒ 逐键列表。
-   * 🔴 勾了能力页时基础页必须先收到 `上限 - 能力页数` —— 统一由 `lib/worker-pages` 算，
-   * 不在这里再写一份（线上 11 项 422 就是这份口径被写了两遍的后果）。
+   * **默认页全选且没开能力页 ⇒ null**（未收窄，存量形态）；其余 ⇒ 全部选中（基础 + 能力页）。
+   * 统一由 `lib/worker-pages` 算，不在这里再写一份。
    */
   const pagesPayload = (value: WorkerPagesValue): string[] | null =>
-    pagesPayloadOf(value, defaultPageKeys, maxPages)
+    pagesPayloadOf(value, defaultPageKeys)
 
   /** 全部页面键 → 商家面名称（拒绝理由里出现页面键时翻成人话，名称仍取服务端目录）。 */
   const pageLabels = Object.fromEntries(
     [...menuPages, ...optionalPages].map((page) => [page.key, page.label]),
   )
-
-  /** 逐人开/关一个**非默认能力页**（issue #7162：质检）。全选默认页且没开 ⇒ 回 null（未收窄）。 */
-  const handleToggleOptional = async (record: WorkerProfile, key: string) => {
-    if (togglingOptional !== null) return
-    setTogglingOptional(record.id)
-    try {
-      const current = record.workerPages?.length ? record.workerPages : defaultPageKeys
-      if (current.includes(key)) {
-        const next = current.filter((k) => k !== key)
-        const sameAsDefault = next.length === defaultPageKeys.length
-          && defaultPageKeys.every((k) => next.includes(k))
-        await workerApi.updateWorkerPages(record.id, sameAsDefault ? null : next)
-        toast.success('已关闭该能力')
-        loadWorkers()
-        return
-      }
-      // 未收窄（= 默认 9 页）时开能力页：先按上限把默认页收到剩余名额（issue #9823），
-      // 否则「默认 9 项 + 这项」= 必然 422。收敛了什么要在 toast 里说清（行内没有勾选框可看）。
-      const optionalKeys = new Set(optionalPages.map((page) => page.key))
-      const selection: WorkerPagesValue = {
-        pages: current.filter((k) => !optionalKeys.has(k)),
-        optional: current.filter((k) => optionalKeys.has(k)),
-      }
-      const fitted = toggleOptionalPage(selection, key, defaultPageKeys, maxPages)
-      const next = [...(fitted.value.pages ?? []), ...fitted.value.optional]
-      await workerApi.updateWorkerPages(record.id, next)
-      toast.success(fitted.dropped.length === 0
-        ? '已开放该能力'
-        : `已开放该能力（上限 ${maxPages} 项，已取消：${fitted.dropped.map((k) => displayEnum(pageLabels, k)).join('、')}）`)
-      loadWorkers()
-    } catch (e) {
-      toastRequestError(e, '设置工人端菜单失败')
-    } finally {
-      setTogglingOptional(null)
-    }
-  }
-
-  /**
-   * 打开「设置工人端菜单」（issue #7804）：初值 = **该档案当前值**（不是建号那套默认全勾）。
-   *
-   * 🔴 `null` 与空数组都读作「未收窄」—— 与读面 fail-open（`WorkerPages.effectiveFor` 对归一后
-   * 空集回落全部页面）和列表列 `menuSummary` 同口径；否则脏数据会让商家看到「一页都没勾」而
-   * 工人实际看到全部页面。
-   */
-  const handleOpenPages = (record: WorkerProfile) => {
-    const assigned = record.workerPages
-    setPagesTarget(record)
-    setPagesError([])
-    setPagesDraft(assigned == null || assigned.length === 0
-      ? { pages: null, optional: [] }
-      : {
-          pages: menuPages.filter((p) => assigned.includes(p.key)).map((p) => p.key),
-          optional: optionalPages.filter((p) => assigned.includes(p.key)).map((p) => p.key),
-        })
-  }
-
-  /**
-   * 保存整集页面收窄：空集**就地拦住**（后端也会 422，但「至少留一页」是产品口径，页面先告知）。
-   * 全勾默认页且没开能力页 ⇒ 发 `null`（未收窄，与建号同一条 `pagesPayload`）。
-   * 被服务端拒（如存量超限集原样保存）⇒ **逐条明细常驻弹窗**（issue #9823），不关窗、不丢选择。
-   */
-  const handleSavePages = async () => {
-    if (!pagesTarget) return
-    if (pagesDraft.pages !== null && pagesDraft.pages.length === 0) {
-      toast.error('至少要留一个页面；要让这位工人不干活，请用「停用」')
-      return
-    }
-
-    setSavingPages(true)
-    setPagesError([])
-    try {
-      await workerApi.updateWorkerPages(pagesTarget.id, pagesPayload(pagesDraft))
-      toast.success('工人端菜单已更新')
-      setPagesTarget(null)
-      loadWorkers()
-    } catch (e) {
-      setPagesError(workerPageErrorDetails(e, pageLabels))
-      toastRequestError(e, '设置工人端菜单失败')
-    } finally {
-      setSavingPages(false)
-    }
-  }
 
   /** 建号：工号（租户内唯一）+ 姓名 + PIN + 工人端菜单。冲突由服务端 409 明确拒绝，页面**不**替它改写文案。 */
   const handleCreate = async () => {
@@ -647,8 +490,8 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
       loadWorkers()
     } catch (e) {
       // 失败**不关弹窗**：工号冲突是可修正的错误；文案由拦截器统一展示服务端原文（UI-024 去重口径）。
-      // 🔴 422 的逐条理由（`error.details`）额外常驻在弹窗里（issue #9823）——「工人端菜单最多 3 项，
-      // 你填了 11 项」这种信息只在 4 秒 toast 里闪过，商家根本看不出该删哪几项。
+      // 🔴 422 的逐条理由（`error.details`）额外常驻在弹窗里（issue #9823）——
+      // 「页面键不合法 / 重复」这类信息只在 4 秒 toast 里闪过，商家根本看不出该改哪一项。
       setCreateError(workerPageErrorDetails(e, pageLabels))
       toastRequestError(e, '创建工人档案失败')
     } finally {
@@ -671,63 +514,97 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
     }
   }
 
-  /** 打开「设岗位」弹窗（issue #8337）：初值 = 当前岗位（'' = 未设岗位）。 */
-  const handleOpenPosition = (worker: WorkerProfile) => {
-    setPosTarget(worker)
-    setPosValue(worker.workerPosition ?? '')
-  }
-
-  /** 保存岗位：服务端**按岗位重新带出默认菜单**（岗位是菜单的源）；空 ⇒ 清岗位（菜单回到全部页面）。 */
-  const handleSavePosition = async () => {
-    if (!posTarget) return
-    setSavingPos(true)
-    try {
-      const res = await workerApi.updateWorkerPosition(posTarget.id, posValue.trim() || null)
-      const derived = res.data?.data?.workerPages
-      toast.success(
-        posValue.trim()
-          ? `已设岗位：${posValue.trim()}${derived?.length ? `（菜单 ${derived.length} 项）` : ''}`
-          : '已清除岗位（菜单回到全部页面）',
-      )
-      setPosTarget(null)
-      loadWorkers()
-    } catch (e) {
-      toastRequestError(e, '设置工人岗位失败')
-    } finally {
-      setSavingPos(false)
-    }
-  }
-
   /**
-   * 打开「改工序」弹窗（issue #9822）：初值 = 当前绑定集合（[] = 不设工序）。
+   * 一位工人绑定的工序集合（兼容期旧响应只有单值 `workerOperation` ⇒ 读成单元素集合）。
    *
-   * 兼容期旧响应只有单值 `workerOperation` ⇒ 读成单元素集合（服务端已按恰好 1 道下发该字段）。
+   * 列表「工序」列、编辑弹窗初值、保存前的差异比较都走这一处（三处各写一遍必然漂）。
    */
   const operationsOf = (worker: WorkerProfile): string[] =>
     worker.workerOperations?.length
       ? worker.workerOperations
       : worker.workerOperation ? [worker.workerOperation] : []
 
-  const handleOpenOperation = (worker: WorkerProfile) => {
-    setOpTarget(worker)
-    setOpValues(operationsOf(worker))
+  /**
+   * 页面集合的**语义**比较：`null` / 空集都是「未收窄」，顺序不算改动（端点写的是整集）。
+   *
+   * 用途 = 「只发改动过的那几节」：没改就不发，免得把「没改」也记进审计。
+   */
+  const samePageSet = (a: string[] | null, b: string[] | null | undefined): boolean => {
+    const norm = (v: string[] | null | undefined) =>
+      v == null || v.length === 0 ? '' : [...v].sort().join('\u0000')
+    return norm(a) === norm(b)
   }
 
-  /** 保存绑定集合：空 ⇒ 清空（= 回到扫码后自己选工序）。非法工序名由服务端 422 原样展示。 */
-  const handleSaveOperation = async () => {
-    if (!opTarget) return
-    setSavingOp(true)
+  /**
+   * 打开「编辑」弹窗（2026-12-17 用户裁定：行内 8 个动作 ⇒ 3 个）。
+   *
+   * 初值一律取**该档案当前值**（不是建号那套全勾）—— 同 #7804 的教训：
+   * 两套勾选逻辑必然一处收窄、一处全勾。`null` 与空数组都读作「未收窄」（与读面 fail-open 同口径）。
+   */
+  const handleOpenEdit = (worker: WorkerProfile) => {
+    const assigned = worker.workerPages
+    setEditTarget(worker)
+    setEditName(worker.name ?? '')
+    setEditPosition(worker.workerPosition ?? '')
+    setEditOperations(operationsOf(worker))
+    setEditPages(assigned == null || assigned.length === 0
+      ? { pages: null, optional: [] }
+      : {
+          pages: menuPages.filter((p) => assigned.includes(p.key)).map((p) => p.key),
+          optional: optionalPages.filter((p) => assigned.includes(p.key)).map((p) => p.key),
+        })
+    setEditError([])
+  }
+
+  /**
+   * 保存「编辑」：**只发真正改动过的那几节**（四条写路径各有一个端点 ⇒ 不动就不发）。
+   *
+   * 顺序 = 姓名 → 岗位 → 工序 → 菜单：岗位保存会让服务端**按岗位重带默认菜单**
+   * ⇒ 菜单放最后写，商家在弹窗里勾过的菜单才不会被岗位带出的值盖掉。
+   *
+   * 空页面集**就地拦住**（与建号同一条产品口径）；被服务端拒 ⇒ 逐条明细常驻弹窗（issue #9823），
+   * 不关窗、不丢草稿 —— 但**回读列表**（前面几节可能已经写进去了，列表必须回到服务端真值）。
+   */
+  const handleSaveEdit = async () => {
+    if (!editTarget) return
+    const target = editTarget
+    if (editPages.pages !== null && editPages.pages.length === 0) {
+      toast.error('至少要留一个页面；要让这位工人不干活，请用「停用」')
+      return
+    }
+
+    setSavingEdit(true)
+    setEditError([])
     try {
-      await workerApi.updateWorkerOperation(opTarget.id, opValues.length ? opValues : null)
-      toast.success(opValues.length
-        ? `已绑定工序：${opValues.join(' / ')}`
-        : '已改为不绑定（扫码后自己选工序）')
-      setOpTarget(null)
+      const name = editName.trim()
+      if (name !== (target.name ?? '')) await updateWorkerName(target.id, name)
+
+      const position = editPosition.trim()
+      if (position !== (target.workerPosition ?? '')) {
+        await workerApi.updateWorkerPosition(target.id, position || null)
+      }
+
+      const beforeOperations = operationsOf(target)
+      if (editOperations.length !== beforeOperations.length
+        || editOperations.some((v, i) => v !== beforeOperations[i])) {
+        await workerApi.updateWorkerOperation(
+          target.id, editOperations.length ? editOperations : null)
+      }
+
+      const nextPages = pagesPayload(editPages)
+      if (!samePageSet(nextPages, target.workerPages)) {
+        await workerApi.updateWorkerPages(target.id, nextPages)
+      }
+
+      toast.success('已保存')
+      setEditTarget(null)
       loadWorkers()
     } catch (e) {
-      toastRequestError(e, '设置工人工序失败')
+      setEditError(workerPageErrorDetails(e, pageLabels))
+      toastRequestError(e, '保存工人档案失败')
+      loadWorkers()
     } finally {
-      setSavingOp(false)
+      setSavingEdit(false)
     }
   }
 
@@ -756,69 +633,6 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
     } finally {
       setResettingPin(false)
     }
-  }
-
-  /**
-   * 行内动作（2026-11-09 用户裁定：**逐条平铺**，不再收进「⋯」）。
-   *
-   * 主行动选「改工序」：本页说明段自己写着「绑定工序后扫码直接报那一道，不用再选」——
-   * 那是工人档案里**唯一会改变作业行为**的一项；「改菜单 / 开·关质检 / 重置 PIN / 停用」
-   * 逐条平铺在同一行。
-   *
-   * 🔴 禁用态与回调**逐条保持改前**：`canWrite` 一档（只读角色看得见但点不动）、
-   * `togglingOptional` / `togglingId` 进行中禁用、`menuPages` 为空时「改菜单」入口不出现（#7804）。
-   */
-  type SecondaryAction = {
-    key: string
-    label: string
-    testId?: string
-    onClick: () => void
-    disabled?: boolean
-  }
-  const secondaryActionsFor = (record: WorkerProfile): SecondaryAction[] => {
-    const items: SecondaryAction[] = []
-    if (positionOptions.length > 0) {
-      items.push({
-        key: 'position',
-        label: '设岗位',
-        testId: `worker-set-position-${record.id}`,
-        onClick: () => handleOpenPosition(record),
-        disabled: !canWrite,
-      })
-    }
-    if (menuPages.length > 0) {
-      items.push({
-        key: 'pages',
-        label: '改菜单',
-        testId: `worker-set-pages-${record.id}`,
-        onClick: () => handleOpenPages(record),
-        disabled: !canWrite,
-      })
-    }
-    for (const page of optionalPages) {
-      items.push({
-        key: `optional-${page.key}`,
-        label: record.workerPages?.includes(page.key) ? `关${page.label}` : `开${page.label}`,
-        testId: `worker-optional-${page.key}-${record.id}`,
-        onClick: () => void handleToggleOptional(record, page.key),
-        disabled: !canWrite || togglingOptional === record.id,
-      })
-    }
-    items.push({
-      key: 'reset-pin',
-      label: '重置 PIN',
-      testId: `worker-reset-pin-${record.id}`,
-      onClick: () => handleOpenResetPin(record),
-      disabled: !canWrite,
-    })
-    items.push({
-      key: 'toggle-status',
-      label: record.status === 'active' ? '停用' : '启用',
-      testId: `worker-toggle-status-${record.id}`,
-      onClick: () => void handleToggleStatus(record),
-      disabled: !canWrite || togglingId === record.id,
-    })
-    return items
   }
 
   const columns: TableColumn<WorkerProfile>[] = [
@@ -873,42 +687,83 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
     {
       key: 'actions',
       title: '操作',
-      // 行内动作（2026-11-09 用户裁定：**逐条平铺**，不再收进「⋯」）。
-      // 改前是 5 个平级文字动作（改菜单 / 开·关质检 / 改工序 / 重置 PIN / 停用），nowrap 口径（#7217）不变。
-      width: '320px',
+      // 行内动作（2026-12-17 用户裁定：8 个 ⇒ **3 个**：编辑 / 重置 PIN / 停用）。
+      // 平铺口径不变（2026-11-09 裁定：不收进「⋯」）—— 减的是动作数量，不是折叠。
+      width: '200px',
       render: (record) => (
         <div
-          className="flex items-center gap-1 whitespace-nowrap"
+          className="flex items-center gap-2 whitespace-nowrap"
           data-testid={`worker-actions-${record.id}`}
         >
           <Button
             variant="ghost"
             size="sm"
             disabled={!canWrite}
-            data-testid={`worker-set-operation-${record.id}`}
-            onClick={() => handleOpenOperation(record)}
+            data-testid={`worker-edit-${record.id}`}
+            onClick={() => handleOpenEdit(record)}
           >
-            改工序
+            编辑
           </Button>
-          {secondaryActionsFor(record).map((action) => (
-            <RowActionLink
-              key={action.key}
-              size="xs"
-              disabled={action.disabled}
-              data-testid={action.testId}
-              onClick={action.onClick}
-            >
-              {action.label}
-            </RowActionLink>
-          ))}
+          <RowActionLink
+            size="xs"
+            disabled={!canWrite}
+            data-testid={`worker-reset-pin-${record.id}`}
+            onClick={() => handleOpenResetPin(record)}
+          >
+            重置 PIN
+          </RowActionLink>
+          <RowActionLink
+            size="xs"
+            disabled={!canWrite || togglingId === record.id}
+            data-testid={`worker-toggle-status-${record.id}`}
+            onClick={() => void handleToggleStatus(record)}
+          >
+            {record.status === 'active' ? '停用' : '启用'}
+          </RowActionLink>
         </div>
       ),
     },
   ]
 
+  // issue #10245：与「员工」页签同一口径 —— 筛选默认收起，收起态摘要只读已提交值。
+  const searchSummary = [
+    searchKeyword ? `工号/姓名：${searchKeyword}` : '',
+    searchStatus ? `状态：${searchStatus === 'active' ? '启用' : '停用'}` : '',
+  ].filter(Boolean).join(' · ')
+
+  const searchFields: SearchFieldSpec[] = [
+    {
+      key: 'keyword',
+      label: '工号/姓名',
+      control: (
+        <Input
+          placeholder="输入工号或姓名搜索"
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+        />
+      ),
+    },
+    {
+      key: 'status',
+      label: '状态',
+      control: (
+        <Select
+          options={[
+            { value: '', label: '全部状态' },
+            { value: 'active', label: '启用' },
+            { value: 'disabled', label: '停用' },
+          ]}
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as EmployeeStatus | '')}
+        />
+      ),
+    },
+  ]
+
   return (
-    <div>
-      <div className="flex items-center justify-between mb-4">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 items-center justify-between mb-4">
         <p className="text-sm text-neutral-500">
           工人用工号 + PIN 登录工人端扫码报工，不进入管理后台；绑一道工序 = 扫码直接报那一道，
           绑多道 = 扫码后只在这几道里选（系统不猜，避免计件记错人）。
@@ -924,57 +779,38 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
         )}
       </div>
 
-      <div className="bg-neutral-50 p-4 rounded-lg mb-4" data-testid="worker-search-area">
-        <div className="flex flex-wrap items-end gap-4">
-          <div className="min-w-[200px]">
-            <Input
-              label="工号/姓名"
-              placeholder="输入工号或姓名搜索"
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-            />
-          </div>
-          <div className="min-w-[140px]">
-            <Select
-              label="状态"
-              options={[
-                { value: '', label: '全部状态' },
-                { value: 'active', label: '启用' },
-                { value: 'disabled', label: '停用' },
-              ]}
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as EmployeeStatus | '')}
-            />
-          </div>
-          <div className="flex items-center gap-2 ml-auto">
-            <Button variant="secondary" size="sm" onClick={handleReset}>
-              重置
-            </Button>
-            <Button size="sm" onClick={handleSearch}>
-              <Search className="w-4 h-4 mr-1.5" />
-              查询
-            </Button>
-          </div>
-        </div>
-      </div>
+      <SearchPanel
+        testId="worker-search-panel"
+        fields={searchFields}
+        onSearch={handleSearch}
+        onReset={handleReset}
+        loading={loading}
+        collapsible
+        summary={searchSummary}
+        className="shrink-0"
+      />
 
       {/* 🔴 issue #8063：读失败 ⇒ 常驻失败面 + 真重发（与「还没有工人档案」**互斥**） */}
       {loadFailed && (
-        <ListLoadError
-          testId="worker-profiles-load-failed"
-          message="工人档案加载失败 —— 不是没有工人，是没读到。请检查网络后重试"
-          onRetry={() => void loadWorkers()}
-          retrying={loading}
-        />
+        <div className="shrink-0">
+          <ListLoadError
+            testId="worker-profiles-load-failed"
+            message="工人档案加载失败 —— 不是没有工人，是没读到。请检查网络后重试"
+            onRetry={() => void loadWorkers()}
+            retrying={loading}
+          />
+        </div>
       )}
 
-      <div className="bg-white rounded-lg border border-neutral-200 shadow-card">
+      <div className="flex min-h-0 flex-1 flex-col bg-white rounded-lg border border-neutral-200 shadow-card">
         <Table<WorkerProfile>
           columns={columns}
           dataSource={workers}
           loading={loading}
           rowKey="id"
+          fill
+          stickyHeader
+          testId="worker-profiles-table-scroll"
           /* 🔴 issue #8063：失败时表体**不得**印空态文案（那是「没有工人」的事实性断言）——
              说清失败原因的是上面那个常驻失败面；读成功才印这句。 */
           emptyText={
@@ -1034,7 +870,7 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
             工人不会进入管理后台，也拿不到任何菜单权限。
           </p>
 
-          {/* 岗位（issue #8337）：菜单**以岗位为源** —— 选岗位即带出默认菜单（最多 3 项） */}
+          {/* 岗位（issue #8337）：菜单**以岗位为源** —— 选岗位即带出默认菜单（默认值，可再微调） */}
           {positionOptions.length > 0 && (
             <div className="pt-3 border-t border-neutral-100" data-testid="worker-position-picker">
               <Select
@@ -1064,8 +900,8 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
                 {form.workerPosition && positionDefaults[form.workerPosition]
                   ? `该岗位默认菜单：${positionDefaults[form.workerPosition]
                       .map((key) => menuPages.find((p) => p.key === key)?.label || key)
-                      .join(' + ')}（最多 3 项，可再微调）`
-                  : '按岗位带出默认菜单（裁剪 / 车位 / 仓管 / 发货），工人首屏最多 3 项；不设岗位则按下面逐人勾选。'}
+                      .join(' + ')}（默认菜单，可再微调）`
+                  : '按岗位带出默认菜单（裁剪 / 车位 / 仓管 / 发货）；不设岗位则按下面逐人勾选。'}
               </p>
             </div>
           )}
@@ -1085,7 +921,6 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
                 menuPages={menuPages}
                 optionalPages={optionalPages}
                 defaultPageKeys={defaultPageKeys}
-                maxPages={maxPages}
                 value={form}
                 onChange={(next) => setForm({ ...form, ...next })}
               />
@@ -1097,126 +932,86 @@ export default function WorkerProfilesPanel({ canWrite }: WorkerProfilesPanelPro
         </div>
       </Modal>
 
+      {/* 「编辑」弹窗（2026-12-17 用户裁定：行内 8 个动作 ⇒ 3 个）—— 姓名 / 岗位 / 工序 / 菜单四节同屏 */}
       <Modal
-        open={opTarget !== null}
-        onClose={() => setOpTarget(null)}
-        title="设置工人工序"
-        width={520}
+        open={editTarget !== null}
+        onClose={() => setEditTarget(null)}
+        title="编辑工人档案"
+        width={560}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setOpTarget(null)} disabled={savingOp}>
+            <Button variant="secondary" onClick={() => setEditTarget(null)} disabled={savingEdit}>
               取消
             </Button>
-            <Button onClick={handleSaveOperation} loading={savingOp}>
+            <Button onClick={handleSaveEdit} loading={savingEdit}>
               保存
             </Button>
           </>
         }
       >
-        <div className="space-y-4" data-testid="worker-operation-modal">
+        <div className="space-y-4" data-testid="worker-edit-modal">
           <p className="text-sm text-neutral-600">
-            工人：
-            <span className="font-medium text-neutral-900">
-              {opTarget?.workerNo} {opTarget?.name}
-            </span>
+            工号：
+            <span className="font-medium text-neutral-900">{editTarget?.workerNo}</span>
           </p>
-          <WorkerOperationsPicker
-            options={operationOptions}
-            value={opValues}
-            onChange={setOpValues}
+          <Input
+            label="姓名"
+            data-testid="worker-edit-name"
+            placeholder="工人姓名"
+            value={editName}
+            onChange={(e) => setEditName(e.target.value)}
           />
           <p className="text-xs text-neutral-400">
-            生产工人：绑一道 ⇒ 扫码自动选中、直接报工；绑多道 ⇒ 扫码后只在这几道里选（多道都有活时由工人选）。
-            出入库/仓库等岗位：不设工序即可（他们用入库/出库功能，不参与报工）。
-            本件没有这几道 / 已做完时，工人屏会如实说明，不会改报别的工序。
+            只改显示名；已生成的报工 / 计件单里记的是当时那个姓名，不会跟着改。
           </p>
-        </div>
-      </Modal>
 
-      <Modal
-        open={posTarget !== null}
-        onClose={() => setPosTarget(null)}
-        title="设置工人岗位"
-        width={520}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setPosTarget(null)} disabled={savingPos}>
-              取消
-            </Button>
-            <Button onClick={handleSavePosition} loading={savingPos}>
-              保存
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-4" data-testid="worker-position-modal">
-          <p className="text-sm text-neutral-600">
-            工人：
-            <span className="font-medium text-neutral-900">
-              {posTarget?.workerNo} {posTarget?.name}
-            </span>
-          </p>
-          <Select
-            label="岗位"
-            data-testid="worker-position-modal-select"
-            options={[
-              { value: '', label: '不设岗位（菜单沿用逐人勾选 / 全部页面）' },
-              ...positionOptions.map((pos) => ({ value: pos, label: displayEnum(positionLabels, pos) })),
-            ]}
-            value={posValue}
-            onChange={(e) => setPosValue(e.target.value)}
-          />
-          <p className="text-xs text-neutral-400">
-            {posValue && positionDefaults[posValue]
-              ? `保存后按该岗位带出默认菜单：${positionDefaults[posValue]
-                  .map((key) => menuPages.find((p) => p.key === key)?.label || key)
-                  .join(' + ')}（最多 ${String(positionDefaults[posValue].length)} 项；之后仍可用「改菜单」逐人微调）。`
-              : '岗位决定默认菜单（裁剪 / 车位 / 仓管 / 发货），工人首屏最多 3 项；清空 = 菜单回到全部页面。'}
-          </p>
-        </div>
-      </Modal>
+          {positionOptions.length > 0 && (
+            <div className="pt-3 border-t border-neutral-100">
+              <Select
+                label="岗位"
+                data-testid="worker-edit-position-select"
+                options={[
+                  { value: '', label: '不设岗位（菜单按下面逐人勾选）' },
+                  ...positionOptions.map((pos) => ({
+                    value: pos,
+                    label: displayEnum(positionLabels, pos),
+                  })),
+                ]}
+                value={editPosition}
+                onChange={(e) => setEditPosition(e.target.value)}
+              />
+              <p className="text-xs text-neutral-400 mt-1.5">
+                {editPosition && positionDefaults[editPosition]
+                  ? `保存后按该岗位带出默认菜单：${positionDefaults[editPosition]
+                      .map((key) => menuPages.find((p) => p.key === key)?.label || key)
+                      .join(' + ')}（下面勾过的菜单以勾选为准）`
+                  : '岗位决定默认菜单（裁剪 / 车位 / 仓管 / 发货）；清空 = 菜单回到全部页面。'}
+              </p>
+            </div>
+          )}
 
-      {/* 改菜单（issue #7804）：存量工人整集编辑 —— 与建号弹窗**同一份**勾选区 */}
-      <Modal
-        open={pagesTarget !== null}
-        onClose={() => setPagesTarget(null)}
-        title="设置工人端菜单"
-        width={520}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setPagesTarget(null)} disabled={savingPages}>
-              取消
-            </Button>
-            <Button onClick={handleSavePages} loading={savingPages}>
-              保存
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-4" data-testid="worker-pages-modal">
-          <p className="text-sm text-neutral-600">
-            工人：
-            <span className="font-medium text-neutral-900">
-              {pagesTarget?.workerNo} {pagesTarget?.name}
-            </span>
-          </p>
+          <div className="pt-3 border-t border-neutral-100">
+            <WorkerOperationsPicker
+              options={operationOptions}
+              value={editOperations}
+              onChange={setEditOperations}
+            />
+          </div>
+
           {menuPages.length > 0 && (
             <div className="pt-3 border-t border-neutral-100">
               <WorkerPagesPicker
                 menuPages={menuPages}
                 optionalPages={optionalPages}
                 defaultPageKeys={defaultPageKeys}
-                maxPages={maxPages}
-                value={pagesDraft}
-                onChange={setPagesDraft}
+                value={editPages}
+                onChange={setEditPages}
               />
             </div>
           )}
-          <p className="text-xs text-neutral-400">
-            保存后立即生效（工人下次进工人端即按新菜单显示）。工人端菜单只决定入口显隐，不是后台权限。
-          </p>
-          {/* 保存被拒的逐条理由（issue #9823）：与建号同一份明细面，不关窗、不丢选择 */}
-          <WorkerPagesErrorDetails testId="worker-pages-error-details" lines={pagesError} />
+
+          {/* 保存被拒的逐条理由（issue #9823）：不关窗、不丢草稿 */}
+          <WorkerPagesErrorDetails testId="worker-edit-error-details" lines={editError} />
         </div>
       </Modal>
 

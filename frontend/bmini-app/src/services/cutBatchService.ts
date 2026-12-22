@@ -1,0 +1,171 @@
+/**
+ * 整单批量裁剪报工服务（issue #10453）—— `/api/worker/production/cut-batch`。
+ *
+ * 只负责网络与形状归一；选中/批量由服务端重新解析，读面返回的 selector 也只用来展示。
+ */
+import { get, post } from '../utils/request'
+import { API_BASE_URL } from '../utils/constants'
+import { workerSessionHeaders } from '../utils/workerSession'
+
+export const CLIENT_REQUEST_ID_HEADER = 'X-Client-Request-Id'
+
+export interface CutBatchCandidate {
+  batch_no: string
+  remaining_meters?: number | null
+  enough?: boolean
+}
+
+export interface CutBatchOperation {
+  operation_id: string
+  logical_name?: string | null
+  operation_name?: string | null
+  position_kind?: string | null
+  position_name?: string | null
+  position?: string | null
+  order_item_id?: string | null
+  qty?: number | null
+  done_qty?: number | null
+  unit?: string | null
+  status?: string | null
+  eligible?: boolean
+  worker_allowed?: boolean
+  batch_required?: boolean
+  batch_no?: string | null
+  batch_candidates?: CutBatchCandidate[]
+}
+
+export interface CutPlanRow {
+  order_item_id?: string | null
+  position_kind?: string | null
+  position_name?: string | null
+  batch_no?: string | null
+  batch_meters?: number | null
+  fabric_meters?: number | null
+  panel_count?: number | null
+  panel_length_m?: number | null
+  missing_reason?: string | null
+  remark?: string | null
+}
+
+export interface CutBatchSet {
+  set_id: string
+  set_no: string
+  set_index: number
+  status: 'no_cut' | 'pending' | 'partial' | 'done' | string
+  selectable?: boolean
+  pending_count?: number
+  eligible_count?: number
+  cut_operations: CutBatchOperation[]
+  cut_plan?: CutPlanRow[]
+}
+
+export interface CutBatchSummary {
+  total_sets?: number
+  cut_sets?: number
+  pending_sets?: number
+  completed_sets?: number
+  selectable_sets?: number
+  eligible_operations?: number
+}
+
+export interface CutBatchData {
+  processing_order_id: string
+  processing_order_no: string
+  order_id?: string | null
+  sets: CutBatchSet[]
+  summary?: CutBatchSummary
+  worker_operations?: string[]
+}
+
+export interface CutBatchResponse<T> {
+  success: boolean
+  data?: T
+  message?: string
+  statusCode?: number
+  offline?: boolean
+}
+
+export interface CutBatchReportResult {
+  processing_order_id?: string
+  processing_order_no?: string
+  reported_sets?: number
+  reported_operations?: number
+  items?: Array<Record<string, unknown>>
+  replayed?: boolean
+}
+
+/** 一次用户批量动作一个幂等键；同一次重试复用（issue #4116 的既有口径）。 */
+export function newCutBatchRequestId(): string {
+  const nativeUuid = (globalThis as any)?.crypto?.randomUUID
+  const suffix =
+    typeof nativeUuid === 'function'
+      ? nativeUuid.call((globalThis as any).crypto)
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+  return `cutbatch-${suffix}`
+}
+
+function text(value: unknown): string {
+  return value === null || value === undefined ? '' : String(value).trim()
+}
+
+/** 读面（`GET /api/worker/production/cut-batch?code=<加工单短码>`）。 */
+export async function fetchCutBatch(code: string): Promise<CutBatchResponse<CutBatchData>> {
+  const normalizedCode = text(code)
+  if (normalizedCode === '') {
+    return { success: false, message: '缺少整单码，请重新扫码' }
+  }
+  try {
+    const res = await get<{ success?: boolean; data?: CutBatchData; message?: string }>(
+      `/api/worker/production/cut-batch?code=${encodeURIComponent(normalizedCode)}`,
+      { baseURL: API_BASE_URL, headers: workerSessionHeaders() },
+    )
+    if (res?.success && res.data) {
+      return { success: true, data: res.data }
+    }
+    return { success: false, message: res?.message || '读取裁剪清单失败，请重试' }
+  } catch (error: any) {
+    return {
+      success: false,
+      message: error?.data?.message || error?.message || '读取裁剪清单失败，请重试',
+      statusCode: error?.statusCode,
+      offline: !error?.statusCode,
+    }
+  }
+}
+
+/** 批量报工：请求只带勾选的套与实际裁剪批次；数量、工序与权限全部由服务端重算。 */
+export async function reportCutBatch(
+  code: string,
+  setIds: string[],
+  batches: Record<string, string>,
+  requestId?: string,
+): Promise<CutBatchResponse<CutBatchReportResult>> {
+  const normalizedCode = text(code)
+  if (normalizedCode === '') {
+    return { success: false, message: '缺少整单码，请重新扫码' }
+  }
+  try {
+    const res = await post<{ success?: boolean; data?: CutBatchReportResult; message?: string }>(
+      '/api/worker/production/cut-batch/report',
+      { code: normalizedCode, set_ids: setIds, batches },
+      {
+        baseURL: API_BASE_URL,
+        headers: {
+          [CLIENT_REQUEST_ID_HEADER]: requestId || newCutBatchRequestId(),
+          ...workerSessionHeaders(),
+        },
+      },
+    )
+    if (res?.success && res.data) {
+      return { success: true, data: res.data }
+    }
+    return { success: false, message: res?.message || '批量报工失败，请重试' }
+  } catch (error: any) {
+    return {
+      success: false,
+      message: error?.data?.message || error?.message || '批量报工失败，请重试',
+      statusCode: error?.statusCode,
+      offline: !error?.statusCode,
+    }
+  }
+}

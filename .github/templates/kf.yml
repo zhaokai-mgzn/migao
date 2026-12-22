@@ -28,6 +28,7 @@ business_truths:
   - [kf.callback-sync-trigger] 回调置 dirty 后异步触发一次即时同步（复用 KfSyncWorker.syncOnce，不阻塞回调的 1s 响应）；同一时刻只跑一轮，在飞期间到达的请求由同一后台任务补轮（不丢弃 —— 欢迎语 welcome_code 只有 20s）；加速器失败只记日志、回调照常返回 true；30s 轮询保留为兜底
   - [kf.onboarding] 接入页四步引导：客户在企微后台手动完成认证/建自建应用/开权限+配回调+可信IP/建客服账号；平台只读提供回调 URL/Token/AESKey/可信 IP 供复制，保存时用 gettoken + 客服账号列表自检
   - [kf.stats] 微信客服指标口径：会话数=kf_session_remote 窗口行数；人工介入=存在 agent_sessions 行的去重会话数（这就是「无人工介入」的补集，不用「AI 回了几条」这类无法复算的口径）；AI 解决率=1-人工/会话；首响=每会话首条 accepted outbox - 会话创建（剔除负样本）；轮次=窗口内 outbox 行数/会话数；失败=failed 行数；原因=人工会话行 reason Top5；分母 0 或无样本 ⇒ null（不伪造 0）；每条 SQL 显式带 tenant_id
+  - [kf.date-decay] 日期衰减看护：台账里的到期日（`*_expires` / `review_by`）已过期 ⇒ 判红并点名文件与字段，14 天内到期 ⇒ 只预警不阻断；测试文件声明命名窗口常量（`*WINDOW_DAYS*`）又写绝对日期时，日期距今超过该窗口 ⇒ 判红并要求改相对日期；`drift-audit.yml` 的 `date-decay` job 复用同一扫描器
 
 reviewer_asserts:
   - mvn: cd backend/admin-api && ./mvnw -Dtest=KfStatsServiceTest,KfStatsControllerTest,KfStatsAggregationRealDbTest test

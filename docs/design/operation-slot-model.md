@@ -1,5 +1,8 @@
 # 工序槽位模型 + 锚点派生 —— 把「顺序」还给模型
 
+> ⛔ **已被 issue #9851 取代（2026-12-14）**：用户裁定移除工序顺序功能，本文的锚点 / 槽位顺序设计不再实施。
+> 现行终态见 [process-sequence-removal.md](process-sequence-removal.md)。
+>
 > 状态：**设计 · 待裁定** ｜ 日期：2026-09-20 ｜ issue #4653（母单 #4650 阶段 4 的设计依据）
 > **本文是 docs-only**：不改任何生产代码、不改数据、不碰 ai-agent、不改 `.github/workflows/**` 与 `.agent-presets/**`。
 >

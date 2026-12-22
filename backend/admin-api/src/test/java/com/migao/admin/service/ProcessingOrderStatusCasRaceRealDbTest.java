@@ -120,7 +120,7 @@ class ProcessingOrderStatusCasRaceRealDbTest {
      * 「状态机被改坏」也判绿）。真值 = {@code ProcessingOrderService.STATUS_TRANSITIONS} 的键∪值。
      */
     private static final Set<String> LEGAL_STATUSES =
-            Set.of("generated", "issued", "in_processing", "completed", "cancelled");
+            Set.of("generated", "issued", "in_processing", "completed", "outbound_completed", "cancelled");
 
     /** 形态 ① 的轮数（每轮一张独立加工单）。 */
     private static final int ROUNDS = 3;

@@ -8,6 +8,7 @@ import { chromium } from 'playwright'
 // 产物（4 张）：
 //   `/tmp/order-detail-print-entry.png`      已发货订单首屏 —— 标题右侧**只有一个**「打印」
 //   `/tmp/order-detail-print-center-sales.png` 点「打印」后的打印层（默认销售单 + **三张**单据标签）
+//   `/tmp/order-detail-print-settings.png`    展开「打印设置」（技术参数默认收起）
 //   `/tmp/order-detail-print-center-quotation.png` 换到「报价单」（纸型跟着变 A4）
 //   ⚠️ 加工单（A4）自 issue #7870 起**不在本页**（它随「加工单生产明细」页的「打印」走，
 //   与洗水唛同层）⇒ 本脚本只覆盖订单详情页的三份纸
@@ -131,6 +132,10 @@ console.log('单据标签数 =', await page.locator('[data-testid^="print-previe
 console.log('加工单标签在本页应为 0 =', await page.getByTestId('print-preview-doc-processing').count())
 
 // ③ 换到「报价单」：纸型读数应从三联纸 241×140 变成 A4 210×297
+//    （技术参数在「打印设置」里，默认收起 —— 2026-12-16 界面简化）
+await page.getByTestId('print-settings-toggle').click()
+await page.waitForTimeout(400)
+await page.screenshot({ path: '/tmp/order-detail-print-settings.png' })
 const before = await page.getByTestId('print-preview-media').textContent()
 await page.getByTestId('print-preview-doc-quotation').click()
 await page.waitForTimeout(800)

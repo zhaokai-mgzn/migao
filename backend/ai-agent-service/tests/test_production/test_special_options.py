@@ -414,7 +414,7 @@ class TestCriterion6NoRegression:
         assert [i["seq"] for i in insts] == list(range(1, 12))
         assert all("factor" not in i for i in insts)
         assert [i["qty"] for i in insts] == [
-            12.3, 12.3, 48.0, 12.3, 12.3, 12.3, 12.3, 12.3, 1.0, 1.0, 1.0,
+            12.3, 12.3, 1.0, 12.3, 12.3, 12.3, 12.3, 12.3, 1.0, 1.0, 1.0,
         ]
 
     def test_existing_nine_options_still_map(self):

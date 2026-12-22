@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 付款端点契约（issue #7369，P0-1 段 3-B）。
  *
  * <p>守三件不会自己报错的事：① 路由逐字（前端按这个路径调）；② 权限码用**既有**的
- * {@code finance:create} / {@code finance:view}（新造码今天没人持有 ⇒ 谁都点不动）；
+ * {@code finance:manage} / {@code finance:view}（新造码今天没人持有 ⇒ 谁都点不动）；
  * ③ 作废端点标归属认定（跨租户 id ⇒ 404，与其余写端点同源）。</p>
  */
 @DisplayName("付款端点契约：路由 + 权限码 + 归属认定")
@@ -49,10 +49,10 @@ class SupplierPaymentControllerTest {
     }
 
     @Test
-    @DisplayName("权限码：写（登记/作废）用既有 finance:create；读用既有 finance:view")
+    @DisplayName("权限码：写（登记/作废）用既有 finance:manage；读用既有 finance:view")
     void permissionCodesReuseFinanceCodes() {
-        assertThat(permissionOf(method("create"))).isEqualTo("finance:create");
-        assertThat(permissionOf(method("voidPayment"))).isEqualTo("finance:create");
+        assertThat(permissionOf(method("create"))).isEqualTo("finance:manage");
+        assertThat(permissionOf(method("voidPayment"))).isEqualTo("finance:manage");
         assertThat(permissionOf(method("list"))).isEqualTo("finance:view");
     }
 

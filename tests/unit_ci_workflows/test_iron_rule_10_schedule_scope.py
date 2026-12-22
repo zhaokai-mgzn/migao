@@ -6,7 +6,7 @@
 | 事实 | 现取读数（2026-09-27，可复算） |
 |---|---|
 | 仓库根 `AGENTS.md` 铁律 10 的原文 | 「⛔ 不新增 schedule/cron（2026-09-21 裁定：无人值守删除不安全）」= **无条件禁令** |
-| 同一天已落地的**两条每日 cron** | `.github/workflows/worker-h5-publish.yml` `23 18 * * *` · `.github/workflows/bmini-h5-publish.yml` `43 18 * * *`（PR #5731 合并，main = `9ab25c1eb`；用户 2026-09-27 逐字裁定 = 方案 A） |
+| 同一天落地的**每日 cron** | `.github/workflows/bmini-h5-publish.yml` `43 18 * * *`（PR #5731 合并；`/w/` 那条已于 issue #10043 随发布腿退役） |
 | 后果（**规则不许只活在散文里**） | 下一个人读铁律 10 ⇒ ① 照旧规则办（**挡住合法工作**）或 ② 整条铁律被无视（**规则侵蚀**）；两者都不需要任何东西变红 |
 
 ⇒ **2026-09-27 用户裁定**：把铁律 10 的适用范围**收窄到「无人值守删除 / 破坏性动作」**（「按你建议的执行即可」），
@@ -456,7 +456,7 @@ def _mutants() -> list[tuple[str, str, dict, dict, str]]:
     led = copy.deepcopy(ledger)
     led["exceptions"] = []
     led["baseline"] = [b for b in ledger["baseline"]]
-    add("删光 exceptions（两条实例失去登记）", "未登记即红", led=led)
+    add("删光 exceptions（实例失去登记）", "未登记即红", led=led)
 
     add("新造一条未登记的周期面", "未登记即红", dc={**docs, "brand-new-leg.yml": ("5 5 * * *",)})
     add("台账登记了一条现取不存在的腿", "陈旧登记", led={**copy.deepcopy(ledger), "baseline": ledger["baseline"] + ["ghost-leg.yml"]}, dc=docs, tx=agents)
@@ -472,6 +472,8 @@ def _mutants() -> list[tuple[str, str, dict, dict, str]]:
     add("非破坏性锚被删光", "锚不可解析", led=led)
 
     led = copy.deepcopy(ledger)
+    # `/w/` 那条退役后只剩一条具名实例（issue #10043）⇒ 红证**自造**第二条，专测「锚不唯一」这一支。
+    led["exceptions"].append(dict(led["exceptions"][0], file="forged-second-leg.yml", cron="0 0 * * *"))
     led["exceptions"][1]["non_destructive_anchor"] = ledger["exceptions"][0]["non_destructive_anchor"]
     add("两条实例复用同一个非破坏性锚", "锚不唯一", led=led)
 
@@ -488,7 +490,7 @@ def _mutants() -> list[tuple[str, str, dict, dict, str]]:
     # 恒不命中（实测「无任何问题 ⇒ 变异没生效」），那是**红证自己坏了**、不是判据变强。「空 pending 合法」的语义未动。
     led = copy.deepcopy(ledger)
     led["pending"] = [{
-        "file": "worker-h5-publish.yml", "pr": 5731, "cron": "23 18 * * *",
+        "file": "bmini-h5-publish.yml", "pr": 5731, "cron": "43 18 * * *",
         "kind": "readonly_heartbeat", "why": "红证自造：这条腿**已经落地**（语料里有它的 on.schedule）却仍留在 pending",
         "on_merge": "（红证）本应已升格",
     }]
@@ -525,7 +527,6 @@ def test_discriminating_power_in_memory() -> None:
 
     # 对照：「只改注释」不得报红（否则判据会把正常编辑当坏形态）。
     commented_docs = dict(base_docs)
-    commented_docs["worker-h5-publish.yml"] = base_docs["worker-h5-publish.yml"]  # 形状不变
     benign = ledger_problems(
         base_ledger,
         commented_docs,

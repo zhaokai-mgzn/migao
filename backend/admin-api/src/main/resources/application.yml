@@ -168,6 +168,22 @@ service:
 # ⚠️ 用**相对路径**而不是绝对 URL：请求 Host 可伪造，拼绝对 URL = 开放重定向面。
 # `/b/` 的发布腿（B 端 h5 落位）见 issue #5668；本包只保证地址**可配**。
 migao:
+  # 站点对外域名（issue #9884）：生产 = cytda.com / 测试缺省 = migaozn.com。
+  # 真值源 = 部署期 `MIGAO_PUBLIC_DOMAIN`（deploy/swas/deploy.sh 从 `.env.site` 读出、export 给 compose）
+  # ⇒ **同一条 `.env.site`** 同时决定 nginx 的 server_name 与纸上的码域，不存在「只改了一边」。
+  public-domain: ${MIGAO_PUBLIC_DOMAIN:migaozn.com}
+  worker:
+    # 印刷品二维码的**唯一**基址（issue #9884）：部位码/水洗唛 `/s/{短码}`、加工单纸 `/o/{短码}`、
+    # 入库标签 `/i/{短码}` 三处都读它（ProductionService / ProcessingOrderReadFace / 入库标签读面）。
+    # 🔴 必须由站点域名派生，**不再**落回 Java `@Value` 的内联缺省：2026-12-15 生产现场，水洗唛上的码是
+    #   `https://app.migaozn.com/s/<短码>`（测试域）⇒ 生产短码在测试库不存在 ⇒ 404 空体且无 Content-Type
+    #   ⇒ 微信 iOS 弹「下载：(null)」。纸一旦印出去**不可重印** ⇒ 宁可部署期断言失败不让上线，
+    #   也不许静默用缺省值（断言 = deploy/swas/deploy.sh 的 `printed_code_domain_assert`）。
+    # 缺省值逐字不变（`https://app.migaozn.com`）⇒ 测试环境行为与改前一致。
+    short-link-base-url: "https://app.${migao.public-domain}"
+    # 已印出去的码兜底（issue #9888）：仅**测试域**配成生产入口（如 https://app.cytda.com），
+    # 让测试库里不存在的「形态合法短码」302 到生产；空 = 关闭（生产**不配**，不会自环）。
+    printed-code-fallback-origin: ${PRINTED_CODE_FALLBACK_ORIGIN:}
   inbound-label:
     landing-path: ${INBOUND_LABEL_LANDING_PATH:/b/}
   # 物流取号（issue #9573 P1a）：**已开发、暂不开放**的产品开关（用户 2026-12-04 裁定）。
@@ -199,6 +215,21 @@ aliyun:
     # 生产环境严禁配置该变量；接入真实短信服务后整体移除（技术债 Issue #2616）。
     bypass-code: ${SMS_BYPASS_CODE:}
 
+# 发货单生成后给订单客户发告知短信（issue #9889）
+# ⚠️ 测试 / 本地环境**没有接入短信服务** ⇒ 缺省关闭（SHIPMENT_NOTICE_SMS_ENABLED 缺省 false），
+#    行为与改前逐字相同；只有生产显式置 true。开启后仍需 aliyun.sms 凭据齐全 + 模板码非空，
+#    缺一即跳过并留 INCIDENT_SHIPMENT_NOTICE_SMS_SKIPPED 痕迹（不静默声称已发送）。
+# 🔴 模板 = **一条通用「订单进度通知」模板**（当前用于发货；将来的签收 / 售后等通知复用同一条，
+#    不再另报模板 —— 用户 2026-12-15 裁定「不要搞太多模板」）；登录验证码模板必须单独一条。
+#    模板变量契约（订单维度的固定槽位，四键不可随意改名）：
+#      ${orderNo} 订单号 / ${logisticsCompany} 承运商 /
+#      ${trackingNo} 物流单号 / ${summary} 订单摘要（≤35 字）
+shipment:
+  notice:
+    sms:
+      enabled: ${SHIPMENT_NOTICE_SMS_ENABLED:false}
+      template-code: ${SHIPMENT_NOTICE_SMS_TEMPLATE_CODE:}
+
 # 微信小程序配置
 wechat:
   mini:
@@ -222,7 +253,10 @@ wechat:
     # 凭据信封加密主密钥（SecretCipher；必填，未配置则启用时启动失败 = fail-closed）
     secret-master-key: ${WECHAT_KF_SECRET_MASTER_KEY:}
     # 接入页展示给客户复制（客户在企微后台「API 接收事件」/「企业可信IP」里手动填）
-    callback-url: ${WECHAT_KF_CALLBACK_URL:https://api.migaozn.com/api/kf/callback}
+    # 🔴 缺省**由站点域名派生**（issue #9894）：写死测试域 = 生产缺这个键时，接入页会把
+    #   `api.migaozn.com` 的回调地址显示给客户，客户在企微后台照抄 ⇒ **顾客消息进测试服**。
+    #   缺省值在缺省域下逐字等于改前（`https://api.migaozn.com/api/kf/callback`）⇒ 测试环境行为不变。
+    callback-url: ${WECHAT_KF_CALLBACK_URL:https://api.${migao.public-domain}/api/kf/callback}
     trusted-ips: ${WECHAT_KF_TRUSTED_IPS:}
     sync:
       claim-stale-seconds: ${WECHAT_KF_CLAIM_STALE_SECONDS:300}
@@ -258,3 +292,12 @@ management:
   endpoint:
     health:
       show-details: always
+
+# 生意管家打印站（issue #9871）：打印页 URL 的前缀（admin-web 的 /print/<token> 路由）。
+# 生产按部署域配置（如 https://merchant.migaozn.com/print）；本地默认 admin-web 端口 3001。
+print:
+  station:
+    # 打印页 = 公网 admin-web 的 /print/<token>。域名复用既有 `migao.public-domain`（测试 migaozn.com /
+    # 生产 cytda.com，部署期由 `MIGAO_PUBLIC_DOMAIN` 注入）⇒ 不再新增环境变量、也不改 deploy/swas
+    # （那条改动会命中 sensitive-path 守卫）。要临时指到本机调试就用 PRINT_STATION_PAGE_BASE_URL 覆盖。
+    page-base-url: ${PRINT_STATION_PAGE_BASE_URL:https://merchant.${migao.public-domain}/print}

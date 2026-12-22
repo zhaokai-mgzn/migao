@@ -1,4 +1,4 @@
-// case_ids: WH-005
+// case_ids: WH-005, WH-014
 package com.migao.admin.service;
 
 import com.migao.admin.entity.FinishedGoodsStock;
@@ -44,13 +44,12 @@ import static org.mockito.Mockito.when;
 /**
  * 成品库存编排（V196，issue #7750 / 用例 WH-005）：打包入库 / 发货出库 / 撤销打包。
  *
- * <p>守五条：</p>
+ * <p>守四条（issue #10348 起不再有整单打包入库）：</p>
  * <ol>
- *   <li><b>打包 = 入库</b>：给每个成品订单行分配成品仓仓位号，生成**已过账**的成品入库单；</li>
- *   <li><b>幂等</b>：已有在库行 ⇒ 不重复入库（不建第二张单）；</li>
- *   <li><b>发货 = 出库</b>：没有在库行时**不造空单**（凭空 0 行单据只会让对账多一个无法解释的单）；</li>
- *   <li><b>撤销打包 = 冲销</b>：入库单作废 + 在库行释放（同一张入库单只冲一次）；</li>
- *   <li><b>并发变更显式失败</b>：出库时在库行已被并发改掉 ⇒ 409（整笔回滚），不静默返回成功。</li>
+ *   <li><b>打包工序报工 = 入库</b>：只入库当前扫到的这一件（套 × 部位），生成**已过账**的成品入库单；</li>
+ *   <li><b>幂等</b>：同一张唛已在库 ⇒ 不重复入库（不建第二张单）；</li>
+ *   <li><b>发货 = 出库</b>：只出库已在库行，没有在库行时**不造空单**；</li>
+ *   <li><b>撤销打包 = 冲销 / 并发变更显式失败</b>：入库单作废 + 在库行释放；出库并发变更 ⇒ 409（整笔回滚）。</li>
  * </ol>
  */
 @ExtendWith(MockitoExtension.class)
@@ -108,50 +107,6 @@ class FinishedGoodsServiceTest {
         warehouse.setName("成品仓");
         warehouse.setWarehouseType(Warehouse.TYPE_FINISHED);
         return warehouse;
-    }
-
-    // ============================================================ 打包入库
-
-    @Test
-    @DisplayName("打包 ⇒ 分配仓位 + 生成已过账成品入库单（每个成品行一个仓位）")
-    void packReceivesFinishedGoodsWithBins() {
-        OrderItem item = OrderItem.builder().id("item-1").productId("prod-1").productName("遮光布帘").build();
-        OrderItem item2 = OrderItem.builder().id("item-2").productId("prod-2").productName("纱帘").build();
-        when(stockMapper.selectInStockByOrder(TENANT, "order-1"))
-                .thenReturn(List.of(), List.of(inStock("item-1", "A-01", "rk-1"), inStock("item-2", "A-02", "rk-1")));
-        when(orderItemMapper.selectList(any())).thenReturn(List.of(item, item2));
-        when(warehouseService.ensureFinishedWarehouse(TENANT)).thenReturn(finishedWarehouse());
-        when(inboundOrderService.receiveFinishedGoods(eq(TENANT), any(Order.class), any(), eq(9L), eq("成品仓"), eq("工人甲")))
-                .thenReturn(new InboundOrderResponse());
-
-        List<FinishedGoodsStock> rows = service.receiveOnPack(order(), TENANT, "工人甲");
-
-        assertThat(rows).extracting(FinishedGoodsStock::getBinCode).containsExactly("A-01", "A-02");
-        verify(warehouseService).ensureFinishedWarehouse(TENANT);
-        verify(inboundOrderService).receiveFinishedGoods(eq(TENANT), any(Order.class), any(), eq(9L), eq("成品仓"), eq("工人甲"));
-    }
-
-    @Test
-    @DisplayName("🔴 幂等：已有在库成品行 ⇒ 直接返回，不再建第二张成品入库单")
-    void packIsIdempotent() {
-        when(stockMapper.selectInStockByOrder(TENANT, "order-1"))
-                .thenReturn(List.of(inStock("item-1", "A-01", "rk-1")));
-
-        List<FinishedGoodsStock> rows = service.receiveOnPack(order(), TENANT, "工人甲");
-
-        assertThat(rows).hasSize(1);
-        verify(inboundOrderService, never()).receiveFinishedGoods(anyLong(), any(), any(), any(), anyString(), anyString());
-        verify(warehouseService, never()).ensureFinishedWarehouse(anyLong());
-    }
-
-    @Test
-    @DisplayName("订单没有成品行 ⇒ 不造假单（返回空，不触达入库服务）")
-    void packWithoutItemsCreatesNothing() {
-        when(stockMapper.selectInStockByOrder(TENANT, "order-1")).thenReturn(List.of());
-        when(orderItemMapper.selectList(any())).thenReturn(List.of());
-
-        assertThat(service.receiveOnPack(order(), TENANT, "工人甲")).isEmpty();
-        verify(inboundOrderService, never()).receiveFinishedGoods(anyLong(), any(), any(), any(), anyString(), anyString());
     }
 
     // ============================================================ 发货出库
@@ -372,6 +327,27 @@ class FinishedGoodsServiceTest {
     }
 
     @Test
+    @DisplayName("🔴 专属件入库标签（#10438）：品名印「绑带/余料带回」，并带 piece_kind / option_name 供打印端区分")
+    void finishedLabelForOptionPieceCarriesOptionName() {
+        OrderItem item = OrderItem.builder()
+                .id("item-1").tenantId(TENANT).curtainType("布帘").openCount(1).build();
+        stubFinishedLabelFixture(item, null);
+        com.migao.admin.entity.ProcessingSetPartToken option =
+                com.migao.admin.entity.ProcessingSetPartToken.builder()
+                        .id("pt-opt").tenantId(TENANT).processingOrderId("po-1")
+                        .setId("set-1").orderItemId("item-1").positionKind("布帘")
+                        .pieceKind(com.migao.admin.entity.ProcessingSetPartToken.KIND_OPTION)
+                        .optionName("绑带").token("tok-opt").shortCode("OPT10438").deleted(0).build();
+
+        Map<String, Object> label = service.labelOf(TENANT, option, inStock("item-1", "11", "rk-9"));
+
+        assertThat(rowsByLabel(labelRows(label))).containsEntry("品名", "绑带");
+        assertThat(label)
+                .containsEntry("piece_kind", "option")
+                .containsEntry("option_name", "绑带");
+    }
+
+    @Test
     @DisplayName("🔴 加工单快照缺失 / 加工组合与特殊选项为空 ⇒ 这两行整行不出现（不印空壳）")
     void finishedLabelOmitsCraftRowsWhenSnapshotOrValuesMissing() {
         OrderItem item = OrderItem.builder()
@@ -426,35 +402,4 @@ class FinishedGoodsServiceTest {
         verify(warehouseService, never()).ensureFinishedWarehouse(anyLong());
     }
 
-    @Test
-    @DisplayName("🔴 扫码先入 + 订单后打包 ⇒ 只补剩余部位（已在库那件不重复入，也不整单跳过）")
-    void packFillsMissingTokensAfterScanInbound() {
-        com.migao.admin.entity.ProcessingSetPartToken t1 = partToken("tok-1");
-        com.migao.admin.entity.ProcessingSetPartToken t2 =
-                com.migao.admin.entity.ProcessingSetPartToken.builder()
-                        .id("pt-2").tenantId(TENANT).processingOrderId("po-1")
-                        .setId("set-1").orderItemId("item-2").positionKind("纱帘")
-                        .token("tok-2").shortCode("EFGH5678").deleted(0).build();
-        when(tokenMapper.selectByOrderId(TENANT, "order-1")).thenReturn(List.of(t1, t2));
-        FinishedGoodsStock already = inStock("item-1", "A-01", "rk-9");
-        already.setSetId("set-1");
-        when(stockMapper.selectInStockByOrder(TENANT, "order-1"))
-                .thenReturn(List.of(already), List.of(already, inStock("item-2", "A-02", "rk-9")));
-        when(orderItemMapper.selectList(any())).thenReturn(List.of(
-                OrderItem.builder().id("item-1").productName("遮光布帘").build(),
-                OrderItem.builder().id("item-2").productName("纱帘").build()));
-        when(warehouseService.ensureFinishedWarehouse(TENANT)).thenReturn(finishedWarehouse());
-
-        List<FinishedGoodsStock> rows = service.receiveOnPack(order(), TENANT, "工人甲");
-
-        assertThat(rows).hasSize(2);
-        @SuppressWarnings("unchecked")
-        org.mockito.ArgumentCaptor<List<com.migao.admin.entity.InboundOrderItem>> captor =
-                org.mockito.ArgumentCaptor.forClass(List.class);
-        verify(inboundOrderService).receiveFinishedGoodsLines(eq(TENANT), any(Order.class), captor.capture(),
-                eq(9L), eq("成品仓"), eq("工人甲"));
-        // 只补「还没入」的那一件（item-2）；已在库的 item-1 不重复入
-        assertThat(captor.getValue()).extracting(com.migao.admin.entity.InboundOrderItem::getOrderItemId)
-                .containsExactly("item-2");
-    }
 }

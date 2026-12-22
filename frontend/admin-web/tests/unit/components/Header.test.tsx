@@ -249,6 +249,33 @@ describe('Header', () => {
     expect(screen.queryByText('工作台')).not.toBeInTheDocument()
   })
 
+  it('390 顶栏：多级面包屑在窄屏只保留当前页末项，避免一字一行（UI-03）', async () => {
+    await act(async () => {
+      render(
+        <Header
+          breadcrumbs={[
+            { label: '首页', href: '/dashboard' },
+            { label: '订单/商品', href: '/orders' },
+            { label: '销售订单', href: '/orders' },
+            { label: '订单详情' },
+          ]}
+        />
+      )
+    })
+    const firstCrumb = screen.getByText('首页').closest('div')!
+    expect(firstCrumb.className).toContain('hidden')
+    expect(firstCrumb.className).toContain('sm:flex')
+    const lastCrumb = screen.getByText('订单详情').closest('span')!
+    expect(lastCrumb.className).toContain('truncate')
+    const nav = document.querySelector('nav')!
+    expect(nav.className).toContain('min-w-0')
+    // 分隔符在窄屏一并隐藏（否则只剩末项时会出现孤立的 `/`）
+    screen.queryAllByText('/').forEach((separator) => {
+      expect(separator.className).toContain('hidden')
+      expect(separator.className).toContain('sm:inline')
+    })
+  })
+
   it('breadcrumbs 中包含 href 的项应为可点击链接', async () => {
     await act(async () => {
       render(
@@ -345,7 +372,7 @@ describe('Header', () => {
         username: '13800138000',
         nickname: '张老板',
         position: '运营',
-        tenantName: '观星台布艺',
+        tenantName: '生意管家布艺',
       },
       logout: mockLogout,
     })
@@ -366,12 +393,12 @@ describe('Header', () => {
     // 岗位
     expect(screen.getByText('运营')).toBeInTheDocument()
     // 所属企业
-    expect(screen.getByText('观星台布艺')).toBeInTheDocument()
+    expect(screen.getByText('生意管家布艺')).toBeInTheDocument()
   })
 
   it('用户菜单里有「关于生意管家」：新标签页打开官网关于页（issue #7491）', async () => {
     mockUseAuthStore.mockReturnValue({
-      user: { id: '1', username: '13800138000', nickname: '张老板', tenantName: '观星台布艺' },
+      user: { id: '1', username: '13800138000', nickname: '张老板', tenantName: '生意管家布艺' },
       logout: mockLogout,
     })
     await act(async () => {
@@ -626,13 +653,13 @@ describe('Header', () => {
     expect(screen.queryByText('作业单')).not.toBeInTheDocument()
   })
 
-  it('/production/pool 路径面包屑仍是「生产管理 > 智能派单」（不随面料动线搬家）', async () => {
+  it('/production/pool 路径面包屑仍是「生产管理 > 批量派单」（不随面料动线搬家）', async () => {
     mockPathname = '/production/pool'
     await act(async () => {
       render(<Header />)
     })
     expect(screen.getByText('生产管理')).toBeInTheDocument()
-    expect(screen.getByText('智能派单')).toBeInTheDocument()
+    expect(screen.getByText('批量派单')).toBeInTheDocument()
     expect(screen.queryByText('作业单')).not.toBeInTheDocument()
   })
 
@@ -719,7 +746,7 @@ describe('Header', () => {
       render(<Header />)
     })
     expect(screen.getByText('客户服务')).toBeInTheDocument()
-    expect(screen.getByText('黄金策 · 在线对话')).toBeInTheDocument()
+    expect(screen.getByText('生意管家 · 在线对话')).toBeInTheDocument()
     // #3081: /chat/config 页面已删除（合并进企业基础信息），不再有 AI 客服配置面包屑
     expect(screen.queryByText('AI 客服配置')).not.toBeInTheDocument()
   })

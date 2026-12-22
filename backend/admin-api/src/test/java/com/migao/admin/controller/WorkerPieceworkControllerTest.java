@@ -71,7 +71,7 @@ class WorkerPieceworkControllerTest extends BaseControllerTest {
         view.put("period", "2026-10");
         view.put("amount_total", new java.math.BigDecimal("7.20"));
         view.put("unpriced", Map.of("qty", new java.math.BigDecimal("5")));
-        when(productionService.workerPieceworkLedger(anyString(), anyString(), any(), any()))
+        when(productionService.workerPieceworkLedger(anyString(), anyString(), any(), any(), any()))
                 .thenReturn(view);
 
         mockMvc.perform(get(URL).header(WorkerSessionService.SESSION_HEADER, SESSION))
@@ -85,7 +85,7 @@ class WorkerPieceworkControllerTest extends BaseControllerTest {
     @Test
     @DisplayName("🔴 请求里带 worker_id / worker_name 不改变结果（作用域只由 session 解）")
     void bodyOrQueryWorkerIdCannotChangeTheResult() throws Exception {
-        when(productionService.workerPieceworkLedger(anyString(), anyString(), any(), any()))
+        when(productionService.workerPieceworkLedger(anyString(), anyString(), any(), any(), any()))
                 .thenReturn(Map.of("amount_total", new java.math.BigDecimal("0.00")));
 
         mockMvc.perform(get(URL)
@@ -97,8 +97,9 @@ class WorkerPieceworkControllerTest extends BaseControllerTest {
 
         // 服务层拿到的永远是会话里的身份（别人的 id / 名字连一个读取点都没有）
         verify(productionService).workerPieceworkLedger(
-                eq(ZHANG.workerId()), eq(ZHANG.workerName()), isNull(), eq(TEST_TENANT_ID));
-        verify(productionService, never()).workerPieceworkLedger(eq(OTHER_WORKER), anyString(), any(), any());
+                eq(ZHANG.workerId()), eq(ZHANG.workerName()), isNull(), isNull(), eq(TEST_TENANT_ID));
+        verify(productionService, never()).workerPieceworkLedger(
+                eq(OTHER_WORKER), anyString(), any(), any(), any());
     }
 
     @Test
@@ -114,13 +115,13 @@ class WorkerPieceworkControllerTest extends BaseControllerTest {
                 BusinessException.authFailed("尚未登录工人身份或登录已失效，请重新用工号 + PIN 登录"));
         mockMvc.perform(get(URL)).andExpect(status().isUnauthorized());
 
-        verify(productionService, never()).workerPieceworkLedger(any(), any(), any(), any());
+        verify(productionService, never()).workerPieceworkLedger(any(), any(), any(), any(), any());
     }
 
     @Test
     @DisplayName("期间由请求透传，月度算术只在服务端（month=YYYY-MM 原样交给服务层）")
     void monthIsPassedThroughToTheServer() throws Exception {
-        when(productionService.workerPieceworkLedger(anyString(), anyString(), any(), any()))
+        when(productionService.workerPieceworkLedger(anyString(), anyString(), any(), any(), any()))
                 .thenReturn(Map.of("period", "2026-09"));
 
         mockMvc.perform(get(URL)
@@ -130,7 +131,23 @@ class WorkerPieceworkControllerTest extends BaseControllerTest {
                 .andExpect(jsonPath("$.data.period").value("2026-09"));
 
         verify(productionService).workerPieceworkLedger(
-                eq(ZHANG.workerId()), eq(ZHANG.workerName()), eq("2026-09"), eq(TEST_TENANT_ID));
+                eq(ZHANG.workerId()), eq(ZHANG.workerName()), eq("2026-09"), isNull(), eq(TEST_TENANT_ID));
+    }
+
+    @Test
+    @DisplayName("#10162 计件明细档位 range 原样交给服务端（today / this_month / last_month 由服务端算日期边界）")
+    void rangeIsPassedThroughToTheServer() throws Exception {
+        when(productionService.workerPieceworkLedger(anyString(), anyString(), any(), any(), any()))
+                .thenReturn(Map.of("range", "today"));
+
+        mockMvc.perform(get(URL)
+                        .param("range", "today")
+                        .header(WorkerSessionService.SESSION_HEADER, SESSION))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.range").value("today"));
+
+        verify(productionService).workerPieceworkLedger(
+                eq(ZHANG.workerId()), eq(ZHANG.workerName()), isNull(), eq("today"), eq(TEST_TENANT_ID));
     }
 
     @Test

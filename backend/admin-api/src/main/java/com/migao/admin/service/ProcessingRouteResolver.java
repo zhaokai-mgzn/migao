@@ -7,14 +7,14 @@ import com.migao.admin.entity.ProductionRouteTemplate;
 import com.migao.admin.exception.BusinessException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import static com.migao.admin.service.ProcessingOrderService.*;
-import static com.migao.admin.service.ProcessingOperationWeaver.conditionalRuleTriggers;
 import static com.migao.admin.service.ProcessingOperationWeaver.rulePositionMatches;
 import static com.migao.admin.service.ProcessingOperationWeaver.processingItemNames;
 import static com.migao.admin.service.ProcessingOperationWeaver.specialOptions;
@@ -24,8 +24,8 @@ import static com.migao.admin.service.ProcessingOperationWeaver.specialOptions;
  *
  * <p><b>单一职责</b>：把「部位 × 工艺 → 工序库路线」这一步算出来 ——
  * 派生路线键（{@link #deriveRouteKey}）、按键取路线模板（{@link #resolveRoute}）、
- * 把模板展开成工序序列（{@link #buildRoute}）、以及展开所需的三件套
- * （条件工序插入的锚点工具留在 {@link ProcessingOperationWeaver}、存量信号兜底
+ * 把模板展开成工序集合（{@link #buildRoute}，issue #9851 起无顺序语义）、以及展开所需的三件套
+ * （条件工序集合增删留在 {@link ProcessingOperationWeaver}、存量信号兜底
  * {@link #signals} / {@link #firstSignalMatch} 在此）。<b>不写库、不发请求</b>。</p>
  *
  * <p>搬运口径：方法体、注释、异常码、日志文案**一字未改**；只改了「在哪个类里」。</p>
@@ -75,12 +75,17 @@ class ProcessingRouteResolver {
                                          List<ProductionRouteRule> rules,
                                          List<ProductionOperationPosition> priceRows,
                                          Map<String, Map<String, Object>> catalog) {
-        String requestedKey = "default".equals(key.source()) ? null : key.curtainType() + "×" + key.craft();
-        String usedKey = key.curtainType() + "×" + key.craft();
+        boolean fabricRouteKey = FABRIC_POSITION.equals(key.curtainType());
+        String keyLabel = fabricRouteKey && key.craft() == null
+                ? key.curtainType() : key.curtainType() + "×" + key.craft();
+        String requestedKey = "default".equals(key.source()) ? null : keyLabel;
+        String usedKey = keyLabel;
         String source = key.source();
         // 缺 `craft` 且该租户没有默认工艺（production_crafts.is_default）⇒ T3 fail-closed。
         // 绝不静默取常量 `韩褶`：工艺决定「插入哪道工序 + 计件系数」，猜错 = 算错工人工资。
-        if (key.craft() == null) {
+        // 例外（#10404）：面料单走独立「布料」路线，craft 只服务窗帘规则匹配，
+        // 而面料单不消费任何规则（#10390）⇒ craft / 默认工艺对实例化无意义，不得挡住面料单。
+        if (key.craft() == null && !fabricRouteKey) {
             log.error("{} 订单缺 `craft` 且该租户没有默认工艺，生成加工单中止（不回退常量 韩褶）: "
                             + "tenantId={}, 部位={}, productName={}",
                     INCIDENT_ROUTING_UNRESOLVED, tenantId, key.curtainType(), entry.get("productName"));
@@ -161,16 +166,12 @@ class ProcessingRouteResolver {
     /**
      * **主线 + 规则 + 部位适用性** → 工序实例的基准序列（P2b，issue #4459）。
      *
-     * <p>⚠️ <b>本方法是「怎么展开路线」的**唯一** Java 实现</b>，且必须与真值源
-     * {@code routing.py::build_route_v2} <b>逐字一致</b>（顺序敏感）：</p>
+     * <p>issue #9851：路线是**无序工序集合**，规则无锚点、无优先级。展开口径：</p>
      * <ol>
-     *   <li>取主线（{@code template.mainline}，逻辑工序名）；</li>
-     *   <li>按 {@code priority} <b>升序</b>应用规则（同 priority 按 id，读取侧已排好）：
-     *       触发命中（工艺精确匹配 / 选项 ∈ 本单选项）⇒
-     *       {@code insert} 用 {@code after_operation} 定位（锚点不在序列中 ⇒ <b>追加末尾</b>，
-     *       与 {@code _insert_after} 同款）；{@code remove} 直接删除该逻辑工序名。
-     *       ⚠️ <b>{@code remove} 不先于 {@code insert}</b>：顺序完全由 {@code priority} 决定。
-     *       ⚠️ <b>规则级</b>的 {@code position}（部位限定）**照旧筛选** —— 它与「路线层的帘种适用性」
+     *   <li>取路线工序集合（{@code template.mainline}，逻辑工序名）；</li>
+     *   <li>逐条判定规则触发（工艺精确匹配 / 选项 ∈ 本单选项 / 加工项 / 部位 / 售卖方式）：
+     *       命中 {@code remove} 的从集合去掉，命中 {@code insert} 的加入集合（**insert 优先于
+     *       remove**，与规则顺序无关）；规则级 {@code position}（部位限定）**照旧筛选** —— 它与「路线层的帘种适用性」
      *       （{@code production_route_templates.positions}）**不是**同一件事：实测去掉它会让规范
      *       9 条老路线的逐字重建判据变红（`ProductionRouteParityTest`），并让 `韩褶 × 布帘` 那条
      *       插入 {@code 上车布} 的规则对帘头单生效 ⇒ 帘头主线多一道不该做的工序（错发计件工资）；</li>
@@ -226,57 +227,59 @@ class ProcessingRouteResolver {
         //  · 9 条老路线**逐字重建** / `instantiationSequenceIsUnchangedForTheCanonicalRuleConfig`
         //    ⇒ 换成**去部位后的新模型冻结快照**基线（`RoutingModelFixture.DEPOSITIONED_ROUTINGS`）。
         // ⚠️ 唯一**保留**的判据是「名字形态」（见循环体：变体名/别名 ⇒ 进 missing_operations）。
-        List<String> sequence = new ArrayList<>();
-        for (String step : stringList(template.getMainline())) {
-            sequence.add(step);
-        }
-        // 🔴 **工艺规则只对「窗帘类产品形态」生效**（issue #4937 / P2）。
-        // 判据 = 与主线选择**同一个键**（`saleForm == 布料` ⇒ 布料主线，见 `routeTemplateFor`）：
-        // 布料单是**另一个产品形态**（主线只有 `配料 → 打包`），在它上面套用窗帘工艺规则会把
-        // `韩褶`/`上车布` 插进布料单 —— 而**旧口径下这件事被 `applicable` 过滤挡住了**
-        // （`韩褶 × 布料` 当时不存在/不适用）。部位过滤退场后，「哪些工序不属于这个产品形态」
-        // 必须由**产品形态**表达，否则布料单的工序数会当场从 2 变 4（真值源
-        // `routing.py::build_route_v2` 的 `if is_fabric: continue` 是同一份口径）。
+        // 路线是**无序工序集合**（issue #9851）：mainline 只表达「有哪些工序」，数组顺序不再有语义。
+        LinkedHashSet<String> mainline = new LinkedHashSet<>(stringList(template.getMainline()));
+        // 🔴 **面料单的路线 = 独立路线模板的主线，且不消费任何条件工序规则**（issue #10390，
+        // 用户 2026-12-22 裁定「面料单工序是单独的，只有裁剪一道工序」）。
+        // 判据 = 与主线选择**同一个键**（`saleForm == 布料` ⇒ 布料路线，见 `routeTemplateFor`）：
+        // 面料单是**另一个产品形态**（默认主线只有 `裁剪`）；`sales_form` / 工艺 / 选项 /
+        // 加工项 / 部位条件规则都只服务成品帘与本产品形态的隔离 —— 面料单不吃任何规则
+        // （真值源 `routing.py::build_route_v2` 的 `if is_fabric` 同款）。
         boolean isFabricForm = FABRIC_POSITION.equals(position);
         List<String> options = specialOptions(entry);
         List<String> processingItems = processingItemNames(entry);
-        // 顺序**必须**显式排一次（不依赖调用方）：与 routing.py::build_route_v2 的
-        // `sorted(ROUTE_RULES, key=priority)` 逐字同口径 —— 规则应用顺序敏感
-        // （`remove` 不先于 `insert`；锚点可用性由 priority 决定）。
-        List<ProductionRouteRule> ordered = new ArrayList<>(rules);
-        ordered.sort(Comparator.comparing(
-                        (ProductionRouteRule r) -> r.getPriority() == null ? 0 : r.getPriority())
-                .thenComparing(r -> r.getId() == null ? "" : r.getId()));
-        for (ProductionRouteRule rule : ordered) {
-            String kind = rule.getTriggerKind();
-            // 产品形态分派（issue #7523）：布料单**只**吃 `sales_form`（售卖方式）规则；
-            // 窗帘单**不**吃 sales_form（售卖方式只属于卖布行）。其余规则维持原口径 ——
-            // 布料单不套用窗帘工艺规则（与真值源 `routing.py::build_route_v2` 同款）。
-            boolean salesFormRule = TRIGGER_KIND_SALES_FORM.equals(kind);
-            if (isFabricForm != salesFormRule) {
+        // 🔴 工序适用条件（issue #10342，用户 2026-12-21 裁定）：
+        //   · 工艺 / 特殊选项 / 加工项 / 售卖方式 是**触发条件**，彼此 OR（任一命中即可）；
+        //   · 部位条件是**必要过滤**，全部都要匹配（AND）；
+        //   · 工序一旦配置了「做」条件，条件即充分必要条件：条件不满足 ⇒ 即使它在主线里也不做。
+        // 旧实现把每条 insert 规则当独立触发器、主线工序永远保留 ⇒ 「部位=纱帘 → 做」对主线工序无效。
+        Set<String> triggerOps = new LinkedHashSet<>();
+        Set<String> positionOps = new LinkedHashSet<>();
+        Set<String> triggerMatchedOps = new LinkedHashSet<>();
+        Set<String> removeMatchedOps = new LinkedHashSet<>();
+        Map<String, Set<String>> requiredPositions = new LinkedHashMap<>();
+        List<String> insertOpsInOrder = new ArrayList<>();
+        for (ProductionRouteRule rule : rules) {
+            // 面料单（#10390）：独立路线、只有模板主线（默认「裁剪」）—— 不消费任何条件工序规则。
+            if (isFabricForm) {
                 continue;
             }
+            String kind = rule.getTriggerKind();
+            // 产品形态分派（issue #4937 / #7523）：窗帘单不吃 `sales_form`，也不吃显式绑定到
+            // 「布料」的规则（那是另一个产品形态的条件）；其余规则按适用条件语义生效。
+            boolean salesFormRule = TRIGGER_KIND_SALES_FORM.equals(kind);
+            if (salesFormRule || FABRIC_POSITION.equals(rule.getPosition())) {
+                continue;
+            }
+            boolean positionRule = TRIGGER_KIND_POSITION.equals(kind);
+            boolean triggerMatch;
             if ("craft".equals(kind)) {
-                if (!Objects.equals(rule.getTriggerValue(), craft)) {
-                    continue;
-                }
+                triggerMatch = Objects.equals(rule.getTriggerValue(), craft);
             } else if ("option".equals(kind)) {
-                if (!options.contains(rule.getTriggerValue())) {
-                    continue;
-                }
+                // 🔴 issue #10013：按**布/纱派生族**匹配（与裁高条件同一份 `OptionFamilyNames`）——
+                // 配置面只让商家选语义名（`绑带` / `余料带回`），订单侧落的是按帘种派生的键
+                // （`布绑带` / `余料带回-布`）⇒ 逐字比对会让这条规则**永不命中**（工序静默不插）。
+                // 反向仍逐字：派生键规则只命中同名（布帘规则不得命中纱帘单）。
+                triggerMatch = OptionFamilyNames.ruleMatchesAny(rule.getTriggerValue(), options);
             } else if (TRIGGER_KIND_SALES_FORM.equals(kind)) {
                 // 售卖方式（issue #7523）：整卷 full_roll / 散剪 bulk_cut，与订单行**精确相等**
                 // （快照键 sellingMethod；缺键 ⇒ 不命中，存量单行为不变）
-                if (!Objects.equals(rule.getTriggerValue(), str(entry.get("sellingMethod")))) {
-                    continue;
-                }
+                triggerMatch = Objects.equals(rule.getTriggerValue(), str(entry.get("sellingMethod")));
             } else if ("processing_item".equals(kind)) {
                 // 加工项触发（issue #4577，用户裁定「加工项也触发工序」）：触发键 = 该行
                 // `processingInfo.processingItems[].name`，**精确相等**（与 craft/option 同款）。
-                if (!processingItems.contains(rule.getTriggerValue())) {
-                    continue;
-                }
-            } else if (TRIGGER_KIND_POSITION.equals(kind)) {
+                triggerMatch = processingItems.contains(rule.getTriggerValue());
+            } else if (positionRule) {
                 // 部位维（issue #4962）：`trigger_value` = 部位名，写面把它**镜像**进 `position` 列
                 // ⇒ 真正的筛选是下面那一处 {@link ProcessingOperationWeaver#rulePositionMatches}（**只有一处判据**）。
                 // 列缺值 ⇒ 这条规则对**任何**部位都不生效 = 「规则已落库但永不生效」的黑洞
@@ -288,6 +291,7 @@ class ProcessingRouteResolver {
                             422,
                             "请停用该规则后重建（部位维规则必须带 `position` / `trigger_value` 部位名）");
                 }
+                triggerMatch = true;
             } else {
                 // `shaped` 是表结构预留的触发类型（V71/V72 无种子行、无消费路径）。
                 // 静默跳过会让「规则已落库但永不生效」变成无人可见的黑洞 ⇒ 与真值源
@@ -302,22 +306,56 @@ class ProcessingRouteResolver {
             // NULL = **不限部位**；否则必须逐字匹配当前实例化部位。与真值源
             // `routing.py::build_route_v2` 的 `_rule_position_matches` 同款同序同判据。
             // ⚠️ 位置**必须在触发类型分派之后**：未知类型先显式失败，不因部位不匹配就静默跳过。
-            if (!rulePositionMatches(rule, position)) {
-                continue;
-            }
+            boolean posMatch = rulePositionMatches(rule, position);
+            String operation = rule.getOperation();
             if ("insert".equals(rule.getAction())) {
-                sequence = insertAfterLogical(sequence, rule.getOperation(), rule.getAfterOperation());
+                if (operation == null) {
+                    continue;
+                }
+                insertOpsInOrder.add(operation);
+                if (positionRule) {
+                    positionOps.add(operation);
+                    requiredPositions.computeIfAbsent(operation, key -> new LinkedHashSet<>())
+                            .add(rule.getPosition());
+                } else {
+                    triggerOps.add(operation);
+                    if (triggerMatch && posMatch) {
+                        triggerMatchedOps.add(operation);
+                    }
+                }
             } else if ("remove".equals(rule.getAction())) {
-                String removed = rule.getOperation();
-                sequence.removeIf(op -> Objects.equals(op, removed));
+                if (operation == null) {
+                    continue;
+                }
+                boolean matched = positionRule ? posMatch : (triggerMatch && posMatch);
+                if (matched) {
+                    removeMatchedOps.add(operation);
+                }
             }
-            // action='factor' 不参与序列构造（#4589 起它也不再覆盖计件系数 —— 该档已无消费者，
-            // 新迁移已把活跃行软删；此处保留分支语义：非 insert/remove 的动作不改序列）
+            // action='factor' 不参与工序集合构造
+        }
+        LinkedHashSet<String> candidate = new LinkedHashSet<>(mainline);
+        candidate.addAll(insertOpsInOrder);
+        LinkedHashSet<String> sequence = new LinkedHashSet<>();
+        for (String operation : candidate) {
+            if (triggerOps.contains(operation) || positionOps.contains(operation)) {
+                // 工序配置了「做」条件 ⇒ 条件即充分必要条件；同一工序同时被 insert/remove 命中时
+                // 沿用既有口径 insert 胜（issue #9851，与规则顺序无关）。
+                boolean insertSatisfied = triggerOps.contains(operation)
+                        ? triggerMatchedOps.contains(operation)
+                        : true;
+                if (insertSatisfied
+                        && allRequiredPositionsMatch(requiredPositions.get(operation), position)) {
+                    sequence.add(operation);
+                }
+            } else if (mainline.contains(operation) && !removeMatchedOps.contains(operation)) {
+                // 无「做」条件的工序：主线里有就做，除非命中「不做」条件。
+                sequence.add(operation);
+            }
         }
 
         List<Map<String, Object>> steps = new ArrayList<>();
         List<String> missing = new ArrayList<>();
-        int seq = 1;
         for (String logicalName : sequence) {
             // 🔴 **唯一保留的判据 = 名字形态**（issue #4609，P0 静默丢工序）：
             // 主线里存着**变体名 / 别名**（`精裁-布`，老 bundle / 界面加过工序的存量路线）时，
@@ -331,21 +369,20 @@ class ProcessingRouteResolver {
                 missing.add(logicalName);
                 continue;
             }
-            String variant = productionOperationQueryService.variantNameOf(logicalName, position, catalog);
+            String variant = productionOperationQueryService.compatibleVariantNameOf(logicalName, position, catalog);
             Map<String, Object> meta = variant == null ? null : catalog.get(variant);
             if (meta == null) {
                 missing.add(logicalName);
                 continue;
             }
             Map<String, Object> step = new LinkedHashMap<>();
-            step.put("seq", seq++);
             step.put("operation", variant);
             // 工序显示名的读时派生（issue #4621）：`logical_name` + `position` 供 **web 界面**渲染
             // 「逻辑名 · 部位」；`operation` 是**工人端快照名**（变体名），**web 界面不得渲染该键**。
             step.put("logical_name", logicalName);
             step.put("position", ProductionOperationQueryService.displayPosition(variant, position));
             step.put("group", meta.get("group"));
-            step.put("unit", meta.get("unit"));
+            step.put("unit", ProductionOperationQueryService.displayUnit(meta.get("unit") == null ? null : String.valueOf(meta.get("unit"))));
             // 🔴 未定价（格价 NULL）**不得**回落工序库行价（issue #4696，P1）：工序库行价是
             // `NOT NULL DEFAULT 0` ⇒ 回落就把「未定价」变成「真 0 元」（工人白干且无人知道），
             // 且与「显式定价 0 元」不可区分。读面（V88 `GET /operation-layers`）不回落 ⇒
@@ -369,6 +406,19 @@ class ProcessingRouteResolver {
         return route;
     }
 
+    /** 该工序的部位条件（AND）是否全部满足当前实例化部位；无部位条件 = 不限。 */
+    private static boolean allRequiredPositionsMatch(Set<String> required, String position) {
+        if (required == null || required.isEmpty()) {
+            return true;
+        }
+        for (String limit : required) {
+            if (!Objects.equals(limit, position)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
 
     /**
      * 回落默认模板时用来实例化的**部位**：优先 {@link ProcessingOrderService#DEFAULT_CURTAIN_TYPE}（V54 起的事实默认、
@@ -383,27 +433,6 @@ class ProcessingRouteResolver {
             return DEFAULT_CURTAIN_TYPE;
         }
         return positions.isEmpty() ? DEFAULT_CURTAIN_TYPE : positions.get(0);
-    }
-
-
-    /** 把 {@code operation} 插到 {@code after} 之后（锚点不在序列中 ⇒ 追加末尾，同 {@code _insert_after}）。
-     *
-     * <p><b>唯一性 = 取代（issue #4577）</b>：用户裁定 2026-09-19 原话「**工序需要保证唯一**，比如工艺
-     * 带了绑带，特殊选项又选择余料做绑带，得用**特殊选项中的余料做绑带替代绑带这个工序**，余料做绑带的
-     * 目标工序也是绑带就能替换，**需要有这个前提**」。⇒ 判据 = <b>目标工序名相同</b>（前提）；
-     * 语义 = <b>先移除序列里已有的该工序，再按本条规则的锚点插入</b>（<b>取代</b>，不是"跳过"）——
-     * 跳过会让位置停留在<b>先应用</b>那条规则（可能是工艺的锚点），而商家选特殊选项的意图是
-     * 「按这个选项的工序来」。结果 = 该工序在序列里<b>恰好出现一次</b>（盲插会让工人按两遍单价拿钱，
-     * 同族事故 #4523）。规则应用顺序仍由 {@code priority} 决定（顺序语义未动）。</p> */
-    static List<String> insertAfterLogical(List<String> route, String operation, String after) {
-        route.removeIf(op -> Objects.equals(op, operation));
-        int idx = after == null ? -1 : route.indexOf(after);
-        if (idx < 0) {
-            route.add(operation);
-            return route;
-        }
-        route.add(idx + 1, operation);
-        return route;
     }
 
 
@@ -486,8 +515,8 @@ class ProcessingRouteResolver {
         // ⓪ 售卖形态 = **布料** ⇒ 部位维直读为 `布料`（第 4 个部位），**不走**部位派生链
         //    （issue #4529）：`componentRole` 受控枚举与存量信号表都是「窗帘部位」的口径
         //    （主布/配布边/纱、布/纱/帘头…），用在布料单上必然错配成窗帘路线。
-        //    工艺维对布料单无意义（布料主线只有 配料/打包）⇒ 仍取该租户默认工艺，仅为满足
-        //    T3 的既有护栏（缺 `craft` 且无默认工艺 ⇒ fail-closed，本单不放宽该护栏）。
+        //    工艺维对布料单无意义：自 #10390 起面料单走独立路线且不消费任何规则；
+        //    #10404 起 craft 可缺（缺默认工艺也不再触发窗帘单的 T3 fail-closed）。
         if (isFabricSaleLine(entry)) {
             String fabricCraft = directCraft != null
                     ? directCraft : productionOperationQueryService.defaultCraft(tenantId);

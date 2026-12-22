@@ -54,7 +54,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /**
  * `processingInfo` 的**读入归一**：对象直接用；JSON 字符串先解析（历史/自定义查询路径会下发串，
- * 见 `EditOrderContentModal` 的同一处理）；解析不了 ⇒ `null`（**不猜**，当没有加工项信息）。
+ * 见 `order-edit-prefill` 的同一处理）；解析不了 ⇒ `null`（**不猜**，当没有加工项信息）。
  */
 function asInfoRecord(info: unknown): Record<string, unknown> | null {
   if (typeof info === 'string') {
@@ -137,11 +137,31 @@ export function processingPaperRows(info: unknown): ProcessingPaperRow[] {
 }
 
 /**
- * 单行形态（窄纸面：三联纸销售单这类，一行放得下就别起两行）：
- * `加工项：定型、韩褶 各 6.3 · 特殊选项：拼2次-布`；全都没有 ⇒ `''`。
+ * 多行形态：每行一个 `标签：值`，特殊选项**另起一行**（issue #10004，用户 2026-12-16：
+ * 「特殊选项要不要换行展示，这样展示会让人误会 特殊选项也是其中一项加工项」）；
+ * `加工项：定型、韩褶 各 6.3\n特殊选项：拼2次-布`；全都没有 ⇒ `''`。
  */
 export function processingPaperLine(info: unknown): string {
   return processingPaperRows(info)
     .map((row) => `${row.label}：${row.value}`)
-    .join(' · ')
+    .join('\n')
+}
+
+/**
+ * 表格列形态（issue #9981 / 用户 2026-12-16 补充裁定，报价单「加工项」列）：
+ * 只印**加工项名称**（`定型、韩褶`），**不带数量**（`各 6.3` 这类文案不印）；
+ * 特殊选项同格但**另起一行**（保留 `特殊选项：…` 标签，避免被读成加工项之一，issue #10004）。
+ * 全都没有 ⇒ `''`。
+ */
+export function processingPaperColumn(info: unknown): string {
+  const names = processingItemsOf(info)
+    .map((item) => (typeof item.name === 'string' ? item.name.trim() : ''))
+    .filter((name) => name !== '')
+  const optionsText = specialOptionsTextOf(info)
+  return [
+    names.length > 0 ? names.join('、') : '',
+    optionsText !== '' ? `特殊选项：${optionsText}` : '',
+  ]
+    .filter((part) => part !== '')
+    .join('\n')
 }

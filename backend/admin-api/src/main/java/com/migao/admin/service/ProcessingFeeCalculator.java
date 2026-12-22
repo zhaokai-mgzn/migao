@@ -173,6 +173,10 @@ public class ProcessingFeeCalculator {
     /** 特殊选项对客单价（{@code production_route_rules.customer_unit_price}，V77）。 */
     private final ProductionRouteRuleMapper routeRuleMapper;
 
+    /** P2a 特殊选项对客价真值源（V252，#10206）；空 = 既有直接 new 单测走旧规则表。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteConditionService productionRouteConditionService;
+
     // ══════════════════════════════ 对外结果 ══════════════════════════════
 
     /**
@@ -582,8 +586,10 @@ public class ProcessingFeeCalculator {
     }
 
     /**
-     * 叠加**本单手工加工费行**（issue #9835 第 2 项）：每行金额 = 单价（元/米）× **加工费米数**
-     * （与既有组合取价同一把尺子、同一真源 {@code processingMeters}/{@code fabric_meters}；不另算米数）。
+     * 叠加**本单手工加工费行**（issue #9835 第 2 项；issue #9985 加单位 / 数量）：
+     * 每行金额 = 单价（元/单位）× **用户填写的数量**；数量缺席（旧客户端 / 存量数据）时
+     * 回落到加工费米数（{@code processingMeters}/{@code fabric_meters}，与旧口径兼容）；
+     * 单位默认「米」。非按米计费（如按个 / 按套）必须用用户填写的数量，不再硬乘米数。
      *
      * <p>口径：</p>
      * <ul>
@@ -592,7 +598,8 @@ public class ProcessingFeeCalculator {
      *   <li>**只进本单**：手工行只落在 detail（{@code manual_fee_rows} / {@code manual_fee_total}），
      *       {@code fee_source} 与 {@code unit_price} 等既有键**不变** ⇒ 既有的「改本单单价回写」判据
      *       （{@code syncProcessingFeeCombinations} 只认 {@code fee_source=manual}）不会被手工行触发；</li>
-     *   <li>**校验在入口侧**：名称空白 / 单价缺失 / 负数 / 非数的手工行一律忽略（fail-closed，不静默掏钱）。</li>
+     *   <li>**校验在入口侧**：名称空白 / 单价缺失 / 负数 / 非数 / 数量非法（显式给定但 ≤0 或非数）的
+     *       手工行一律忽略（fail-closed，不静默掏钱）；单位空白按「米」兜底。</li>
      * </ul>
      */
     private static Fee withManualFeeRows(Fee base, Object processingInfo) {
@@ -603,15 +610,26 @@ public class ProcessingFeeCalculator {
         BigDecimal meters = meters(processingInfo);
         List<Map<String, Object>> rowDetails = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
+        boolean missingQuantity = false;
         for (ManualRow row : rows) {
-            BigDecimal amount = meters == null
+            BigDecimal quantity = row.quantity() != null ? row.quantity() : meters;
+            BigDecimal amount = quantity == null
                     ? BigDecimal.ZERO
-                    : Fee.money(row.unitPrice().multiply(meters));
+                    : Fee.money(row.unitPrice().multiply(quantity));
+            if (quantity == null) {
+                missingQuantity = true;
+            }
             total = total.add(amount);
             Map<String, Object> audit = new LinkedHashMap<>();
             audit.put("name", row.name());
             audit.put("unit_price", row.unitPrice());
-            audit.put("meters", meters);
+            audit.put("unit", row.unit());
+            audit.put("quantity", quantity);
+            // 旧读面仍按 `meters` 拼「米 × 元/米」：只对按米计费的行保留该键（非米单位不写，
+            // 避免旧客户端把「2 套」误读成「2 米」）。
+            if ("米".equals(row.unit())) {
+                audit.put("meters", quantity);
+            }
             audit.put("amount", Fee.money(amount));
             rowDetails.add(audit);
         }
@@ -625,9 +643,9 @@ public class ProcessingFeeCalculator {
         detail.put("manual_fee_rows", rowDetails);
         detail.put("manual_fee_total", manualTotal);
         String hint = base.hint();
-        if (meters == null) {
-            hint = joinHint(hint, "本行有手工加工费行，但**缺加工费米数** ⇒ 手工那半按 0 计"
-                    + "（手工加工费 = 单价 × 加工费米数，米数取 processingMeters / fabric_meters）");
+        if (missingQuantity) {
+            hint = joinHint(hint, "本行有手工加工费行，但**缺加工费米数**（也未填数量）⇒ 该项按 0 计"
+                    + "（手工加工费 = 单价 × 数量；未填数量时默认取 processingMeters / fabric_meters）");
         }
         return new Fee(combined, base.feeSource(), base.compositionKey(), base.items(),
                 base.matchedRuleId(), base.unitPrice(), base.priceSource(), base.meters(),
@@ -635,7 +653,10 @@ public class ProcessingFeeCalculator {
                 base.mixedColor(), detail, hint);
     }
 
-    /** 解析本单手工加工费行（{@code processingFeeManualRows = [{name, unitPrice}]}）；无效行忽略。 */
+    /**
+     * 解析本单手工加工费行（{@code processingFeeManualRows = [{name, unitPrice, unit, quantity}]}）；
+     * 无效行忽略。`quantity` 缺席或为 null / 空串 ⇒ 保留 null（后续回落加工费米数）。
+     */
     private static List<ManualRow> manualRows(Object processingInfo) {
         Map<String, Object> info = asMap(processingInfo);
         Object raw = info == null ? null : info.get(MANUAL_ROWS_KEY);
@@ -656,13 +677,26 @@ public class ProcessingFeeCalculator {
             if (price == null || price.signum() < 0) {
                 continue;
             }
-            rows.add(new ManualRow(name, price));
+            boolean hasRawQuantity = entry.containsKey("quantity")
+                    ? entry.get("quantity") != null && !String.valueOf(entry.get("quantity")).isBlank()
+                    : entry.containsKey("qty") && entry.get("qty") != null
+                            && !String.valueOf(entry.get("qty")).isBlank();
+            Object rawQuantity = entry.containsKey("quantity") ? entry.get("quantity") : entry.get("qty");
+            BigDecimal quantity = hasRawQuantity ? decimal(rawQuantity) : null;
+            if (hasRawQuantity && (quantity == null || quantity.signum() <= 0)) {
+                continue;
+            }
+            String unit = entry.get("unit") == null ? "" : String.valueOf(entry.get("unit")).trim();
+            if (unit.isEmpty()) {
+                unit = "米";
+            }
+            rows.add(new ManualRow(name, price, quantity, unit));
         }
         return rows;
     }
 
-    /** 本单手工加工费行（名称 / 单价 元/米）。 */
-    private record ManualRow(String name, BigDecimal unitPrice) {
+    /** 本单手工加工费行（名称 / 单价 元/单位 / 数量 / 单位）。 */
+    private record ManualRow(String name, BigDecimal unitPrice, BigDecimal quantity, String unit) {
     }
 
     /** 两条提示拼接（空串 / null 不参与；**不吞**任何一条）。 */
@@ -989,6 +1023,9 @@ public class ProcessingFeeCalculator {
      * （给工人付的计件系数）—— 两套账不互读（设计 §4.1 / 判据 10）。</p>
      */
     private Map<String, BigDecimal> optionPrices(Long tenantId) {
+        if (productionRouteConditionService != null) {
+            return productionRouteConditionService.optionPrices(tenantId);
+        }
         List<ProductionRouteRule> rows = routeRuleMapper.selectList(
                 new LambdaQueryWrapper<ProductionRouteRule>()
                         .eq(ProductionRouteRule::getTenantId, tenantId)

@@ -39,7 +39,7 @@ public class ProductController {
      *
      * GET /api/admin/products?page=1&size=20&keyword=xxx&categoryId=xxx&status=on_sale
      */
-    @RequirePermission("product:list")
+    @RequirePermission(value = "product:view", legacy = {"product:list"})
     @GetMapping
     public ApiResponse<PageResponse<ProductResponse>> getProducts(ProductQueryRequest query) {
         Long tenantId = TenantContext.getTenantId();
@@ -53,7 +53,7 @@ public class ProductController {
      *
      * GET /api/admin/products/{id}
      */
-    @RequirePermission("product:list")
+    @RequirePermission(value = "product:view", legacy = {"product:list"})
     @GetMapping("/{id}")
     public ApiResponse<ProductResponse> getProductById(@PathVariable String id) {
         Long tenantId = TenantContext.getTenantId();
@@ -71,7 +71,7 @@ public class ProductController {
      * {@code (tenantId, 键)} 去重（同一份 {@link com.migao.admin.service.ClientRequestIdService}，
      * 与订单 / 售后 / 发货 / 报工 / 入库同族）。缺头 ⇒ 原路径逐字不变（老客户端不受影响）。</p>
      */
-    @RequirePermission("product:create")
+    @RequirePermission(value = "product:manage", legacy = {"product:create"})
     @AuditLog(action = "create", resourceType = "product")
     @PostMapping
     public ApiResponse<ProductResponse> createProduct(
@@ -89,7 +89,7 @@ public class ProductController {
      *
      * PUT /api/admin/products/{id}
      */
-    @RequirePermission("product:create")
+    @RequirePermission(value = "product:manage", legacy = {"product:create"})
     @TenantOwnedResource("product")
     @AuditLog(action = "update", resourceType = "product")
     @PutMapping("/{id}")
@@ -107,7 +107,7 @@ public class ProductController {
      *
      * DELETE /api/admin/products/{id}
      */
-    @RequirePermission("product:create")
+    @RequirePermission(value = "product:manage", legacy = {"product:create"})
     @AuditLog(action = "delete", resourceType = "product")
     @DeleteMapping("/{id}")
     public ApiResponse<Void> deleteProduct(@PathVariable String id) {
@@ -127,7 +127,7 @@ public class ProductController {
      * 控制器签名只有 {@code Map<String, String>} ⇒ 它不在 T1（issue #6158）的
      * 「写端点 + {@code @Valid} 请求体」面内。本单把归属认定补到这一形态。</p>
      */
-    @RequirePermission("product:create")
+    @RequirePermission(value = "product:manage", legacy = {"product:create"})
     @TenantOwnedResource("product")
     @AuditLog(action = "toggle_status", resourceType = "product")
     @PutMapping("/{id}/status")
@@ -149,7 +149,7 @@ public class ProductController {
      *
      * <p>issue #6167 §二：与 {@code /status} 同族（服务层校验形态）——一并纳入归属认定。</p>
      */
-    @RequirePermission("product:create")
+    @RequirePermission(value = "product:manage", legacy = {"product:create"})
     @TenantOwnedResource("product")
     @AuditLog(action = "update_recommend", resourceType = "product")
     @PutMapping("/{id}/recommend")
@@ -171,7 +171,7 @@ public class ProductController {
      *
      * GET /api/admin/products/low-stock-by-color?threshold=100&limit=50
      */
-    @RequirePermission("product:list")
+    @RequirePermission(value = "product:view", legacy = {"product:list"})
     @GetMapping("/low-stock-by-color")
     public ApiResponse<List<LowStockByColorResponse>> getLowStockByColor(
             @RequestParam(defaultValue = "100") int threshold,
@@ -187,7 +187,7 @@ public class ProductController {
      * POST /api/admin/products/batch/on-shelf
      * Body: { "productIds": ["id1", "id2", ...] }
      */
-    @RequirePermission("product:create")
+    @RequirePermission(value = "product:manage", legacy = {"product:create"})
     @AuditLog(action = "batch_on_shelf", resourceType = "product")
     @PostMapping("/batch/on-shelf")
     public ApiResponse<BatchOperationResult> batchOnShelf(@RequestBody Map<String, List<String>> body) {
@@ -204,7 +204,7 @@ public class ProductController {
      * POST /api/admin/products/batch/off-shelf
      * Body: { "productIds": ["id1", "id2", ...] }
      */
-    @RequirePermission("product:create")
+    @RequirePermission(value = "product:manage", legacy = {"product:create"})
     @AuditLog(action = "batch_off_shelf", resourceType = "product")
     @PostMapping("/batch/off-shelf")
     public ApiResponse<BatchOperationResult> batchOffShelf(@RequestBody Map<String, List<String>> body) {
@@ -221,7 +221,7 @@ public class ProductController {
      * POST /api/admin/products/batch/delete
      * Body: { "productIds": ["id1", "id2", ...] }
      */
-    @RequirePermission("product:create")
+    @RequirePermission(value = "product:manage", legacy = {"product:create"})
     @AuditLog(action = "batch_delete", resourceType = "product")
     @PostMapping("/batch/delete")
     public ApiResponse<BatchOperationResult> batchDelete(@RequestBody Map<String, List<String>> body) {
@@ -237,7 +237,7 @@ public class ProductController {
      *
      * GET /api/admin/products/export?keyword=xxx&categoryId=xxx&status=on_sale
      */
-    @RequirePermission("product:list")
+    @RequirePermission(value = "product:view", legacy = {"product:list"})
     @AuditLog(action = "export", resourceType = "product")
     @GetMapping("/export")
     public void exportProducts(ProductQueryRequest query, HttpServletResponse response) throws IOException {
@@ -260,7 +260,7 @@ public class ProductController {
      *
      * POST /api/admin/products/import （multipart/form-data，字段名 file）
      */
-    @RequirePermission("product:create")
+    @RequirePermission(value = "product:manage", legacy = {"product:create"})
     @AuditLog(action = "import", resourceType = "product")
     @PostMapping("/import")
     public ApiResponse<ProductImportResult> importProducts(@RequestParam("file") MultipartFile file) {
@@ -280,7 +280,7 @@ public class ProductController {
      *
      * GET /api/admin/products/import-template
      */
-    @RequirePermission("product:list")
+    @RequirePermission(value = "product:view", legacy = {"product:list"})
     @GetMapping("/import-template")
     public void downloadImportTemplate(HttpServletResponse response) throws IOException {
         log.info("下载商品导入模板: tenantId={}", TenantContext.getTenantId());

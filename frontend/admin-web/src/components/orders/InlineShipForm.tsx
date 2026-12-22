@@ -53,6 +53,7 @@ import {
 } from '@/lib/logistics'
 import { useAuthStore } from '@/store/auth'
 import type { OrderBrief } from '@/types'
+import { useEmployeeNameOptions } from '@/lib/use-employee-name-options'
 
 export interface InlineShipFormProps {
   /** 要发货的那一单（列表行形态 —— 这里只用到 `id`，不读详情报文） */
@@ -87,6 +88,8 @@ export default function InlineShipForm({ order, onClose, onShipped }: InlineShip
   const [trackingNo, setTrackingNo] = useState('')
   const [shipperName, setShipperName] = useState(defaultShipperName)
   const [shipperTouched, setShipperTouched] = useState(false)
+  const { names: shipperNameOptions, failed: shipperOptionsFailed } = useEmployeeNameOptions()
+  const shipperDatalistId = `ship-inline-shipper-options-${order.id}`
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
@@ -253,6 +256,7 @@ export default function InlineShipForm({ order, onClose, onShipped }: InlineShip
             data-testid="ship-inline-shipper"
             className={fieldControl()}
             value={shipperName}
+            list={shipperDatalistId}
             placeholder="按实际经手人修改"
             disabled={submitting}
             onChange={(e) => {
@@ -260,6 +264,14 @@ export default function InlineShipForm({ order, onClose, onShipped }: InlineShip
               setShipperTouched(true)
             }}
           />
+          <datalist id={shipperDatalistId}>
+            {shipperNameOptions.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+          {shipperOptionsFailed && (
+            <p className="mt-1 text-xs text-neutral-500">员工档案读取失败，可直接填写实际经手人</p>
+          )}
         </Field>
       </FormGrid>
 

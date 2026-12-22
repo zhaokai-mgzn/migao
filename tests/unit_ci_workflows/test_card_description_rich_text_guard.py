@@ -8,7 +8,7 @@
 ⇒ **每一个渲染端都必须自己负责**「富文本 → 可读纯文本」。实践里没人负责：
 
 - issue #6403 缺陷 2 只修了「图片识别结果卡」一个消费方（`frontend/admin-web/src/lib/rich-text-plain.ts`），
-  会话里的商品卡**没接** ⇒ 用户 2026-12-08 在黄金策会话里看到 `<p>奶油风纯色遮光窗帘…` 原样上屏；
+  会话里的商品卡**没接** ⇒ 用户 2026-12-08 在生意管家会话里看到 `<p>奶油风纯色遮光窗帘…` 原样上屏；
 - 商家小程序 `frontend/bmini-app/src/components/cards/ProductCard.tsx` 更是连这把尺子都没有。
 
 ⇒ 修一处 = 没修：只要**新加一张卡**（或在另一端补一张）时把 `description` 直接插进 JSX，同一个缺陷就复发，
@@ -40,7 +40,7 @@ from unit_ci_workflows._source_parsing import java_code  # 判据面唯一一份
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-#: 受管卡面：黄金策会话里商家真正看到的卡片（glob ⇒ 新增卡面自动进射程）
+#: 受管卡面：生意管家会话里商家真正看到的卡片（glob ⇒ 新增卡面自动进射程）
 CARD_GLOBS = (
     "frontend/admin-web/src/components/chat/*.tsx",
     "frontend/bmini-app/src/components/cards/*.tsx",

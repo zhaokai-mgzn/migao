@@ -29,7 +29,7 @@ PR_CHECK = REPO_ROOT / ".github" / "workflows" / "pr-check.yml"
 
 def _l0_run() -> str:
     doc = yaml.safe_load(PR_CHECK.read_text(encoding="utf-8"))
-    for step in doc["jobs"]["case-trust-gate"]["steps"]:
+    for step in doc["jobs"]["case-guards"]["steps"]:
         run = str(step.get("run") or "")
         if "test_case_trust_gate.py" in run:
             # 去注释行：注释里会**讨论** `--dist loadfile`（说明为什么不许用），别把它当成实际命令

@@ -241,7 +241,7 @@ class WorkerPagesTest {
     }
 
     // ════════════════════════════════════════════════════════════════════════════
-    // 岗位 → 默认菜单 + 首屏最多 3 项（issue #8337）
+    // 岗位 → 默认菜单（issue #8337；2026-12-15 用户裁定「不能有3项限制，改掉」⇒ 写侧不再有项数上限）
     // 用户 2026-11-01 逐字「通常每个工序或者每个工人只能操作 1-3 个菜单，根据工人岗位来定菜单的」
     // ════════════════════════════════════════════════════════════════════════════
 
@@ -286,9 +286,7 @@ class WorkerPagesTest {
             assertThat(entry.getValue())
                     .as("岗位 %s 的默认菜单里出现了闭词表以外的键（配了也点不进去）", entry.getKey())
                     .isNotEmpty()
-                    .allSatisfy(key -> assertThat(WorkerPages.ALL).contains(key))
-                    .as("岗位 %s 的默认菜单超过首屏上限（默认值自己就违规）", entry.getKey())
-                    .hasSizeLessThanOrEqualTo(WorkerPages.MAX_PAGES_PER_WORKER);
+                    .allSatisfy(key -> assertThat(WorkerPages.ALL).contains(key));
             // 默认菜单必须能通过写侧校验（默认值 = 合法值，不是「默认就 422」）
             assertThat(WorkerPages.validateRestriction(entry.getValue()).errors())
                     .as("岗位 %s 的默认菜单过不了写侧校验", entry.getKey())
@@ -330,25 +328,26 @@ class WorkerPagesTest {
     }
 
     @Test
-    @DisplayName("⑩ 首屏最多 3 项：3 项通过、4 项**具名**拒错（说清上限 + 你填了几项）（判据 ④ 边界两侧）")
-    void pageCapIsThreeAndTheFourthIsRejectedByName() {
-        assertThat(WorkerPages.MAX_PAGES_PER_WORKER).isEqualTo(3);
-        // 边界内侧：正好 3 项 ⇒ 通过
-        WorkerPages.Validation three = WorkerPages.validateRestriction(
-                List.of("inbound", "reprint", "stock"));
-        assertThat(three.errors()).isEmpty();
-        assertThat(three.pages()).containsExactly("inbound", "reprint", "stock");
-        // 边界外侧：第 4 项 ⇒ 拒且**具名**（上限 3 / 你填了 4 / 列出这 4 项）
+    @DisplayName("⑩ 无每工人菜单项数上限：4 项、全部 11 项都通过校验（2026-12-15 用户裁定去掉 3 项上限）")
+    void moreThanThreePagesAreAcceptedWithoutCap() {
+        // 旧上限外侧：第 4 项照常通过（改回上限 ⇒ 本条红）
         WorkerPages.Validation four = WorkerPages.validateRestriction(
                 List.of("inbound", "reprint", "stock", "report"));
-        assertThat(four.ok()).isFalse();
-        assertThat(four.errors()).hasSize(1);
-        assertThat(four.errors().get(0).getKey()).isEqualTo("workerPages");
-        assertThat(four.errors().get(0).getValue())
-                .contains("最多 3 项")
-                .contains("你填了 4 项");
-        // 超出时**不**返回可落库的集合（调用方不能「部分写入」）
-        assertThat(four.pages()).hasSize(4);
+        assertThat(four.errors()).isEmpty();
+        assertThat(four.pages()).containsExactly("inbound", "reprint", "stock", "report");
+        // 全部 11 项（9 默认 + 2 能力页）也可提交
+        List<String> all = new ArrayList<>(WorkerPages.ALL);
+        WorkerPages.Validation eleven = WorkerPages.validateRestriction(all);
+        assertThat(eleven.errors()).isEmpty();
+        assertThat(eleven.pages()).containsExactlyElementsOf(all);
+    }
+
+    @Test
+    @DisplayName("⑩′ 类级守卫：WorkerPages 不再暴露每工人页数上限常量（3 项上限不得复活）")
+    void exposesNoPerWorkerPageCap() {
+        assertThat(Arrays.stream(WorkerPages.class.getDeclaredFields()).map(f -> f.getName()).toList())
+                .as("2026-12-15 用户裁定去掉每工人菜单上限；重新引入 MAX_PAGES* 常量 ⇒ 本条红")
+                .noneMatch(name -> name.contains("MAX_PAGES"));
     }
 
     @Test

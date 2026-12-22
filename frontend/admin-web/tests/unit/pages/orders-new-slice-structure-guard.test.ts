@@ -1,4 +1,4 @@
-// case_ids: MC-243
+// case_ids: MC-243, OR-081
 /**
  * 类级元守卫（issue #8725 第一档）：下单页切片的**单一真值**与**单一职责**。
  *
@@ -61,6 +61,11 @@ const UNITS: Array<{ file: string; responsibility: string; symbols: string[] }> 
       'FEE_SOURCE_LABELS', 'feePreviewErrorText', 'SPLICE_OVERRIDE_OPTIONS',
       'uniqueColors',
     ],
+  },
+  {
+    file: `${LIB}stock-warning.ts`,
+    responsibility: '下单库存提醒 —— 纯函数：SKU 余量与库存预览读数变可读提醒（不请求、不改状态）',
+    symbols: ['StockWarning', 'StockPreviewItemLike', 'StockPreviewLike', 'ceilStockMeters', 'stockWarningsOf'],
   },
   {
     file: `${CMP}SizeAutoBadges.tsx`,

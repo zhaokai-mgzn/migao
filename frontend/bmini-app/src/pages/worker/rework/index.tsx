@@ -27,7 +27,7 @@
  * 直接打开本页照旧可用，服务端仍按同一套页面集准入（403 由本页呈现）。
  */
 import { useCallback, useEffect, useState } from 'react'
-import Taro from '@tarojs/taro'
+import Taro, { useDidShow } from '@tarojs/taro'
 import { Button, Text, View } from '@tarojs/components'
 import { fetchCurrentWorker } from '../../../services/workerService'
 import {
@@ -36,10 +36,18 @@ import {
   type WorkerReworkOrder,
   type WorkerReworkOrdersPage,
 } from '../../../services/workerReworkService'
-import { WORKER_TAB_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
+import { WORKER_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
+import { businessDateTimeText } from '../../../utils/businessTime'
 import { clearWorkerSession, hasWorkerSession, type CurrentWorker } from '../../../utils/workerSession'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
+
+const useDidShowSafe = typeof useDidShow === 'function' ? useDidShow : (_cb: () => void) => {}
 import './index.scss'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
+import { WorkerScanBar } from '../../../components/WorkerScanBar'
+import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
 
 /** 页面标题（与商家后台「返工记录」同名 —— 工人与商家说同一件事用同一个词）。 */
 export const REWORK_TITLE = '返工记录'
@@ -89,12 +97,11 @@ export function reworkCountText(value: unknown): string {
 /**
  * 最近返工时间：`2026-10-26T17:00:00+08:00` ⇒ `2026-10-26 17:00`。
  *
- * 🔴 **只切不改**（同 H5 `/w/rework.mjs` 口径）：服务端按业务时区给值（带偏移），
- * 再 `new Date()` 转一次就会在浏览器所在时区上漂。短到切不出分钟 ⇒ `''`（整项不渲染）。
+ * 带时区的时间戳按业务时区 Asia/Shanghai 换算（issue #10439，统一走 businessTime）；
+ * 不带时区的老形态只切不改。短到切不出分钟 ⇒ `''`（整项不渲染）。
  */
 export function reworkAtText(value: unknown): string {
-  const raw = value == null ? '' : String(value).trim()
-  return raw.length < 16 ? '' : raw.slice(0, 16).replace('T', ' ')
+  return businessDateTimeText(value)
 }
 
 /** 涉及工序：`工序名 ×数量`，缺数量只出名字，缺名字整项丢掉（工人认不出无名的那一行）。 */
@@ -148,6 +155,8 @@ function ReworkRow({ order, index }: { order: WorkerReworkOrder; index: number }
 }
 
 export default function WorkerReworkPage() {
+  const fontScale = useFontScale()
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [worker, setWorker] = useState<CurrentWorker | null>(null)
   const [phase, setPhase] = useState<ReworkPhase>(workerReady ? 'loading' : 'unauthorized')
@@ -187,6 +196,11 @@ export default function WorkerReworkPage() {
     void load()
   }, [load])
 
+  // 从其它页面发货 / 报工 / 报返工后返回本页时重读（weapp 页面栈不重挂）。
+  useDidShowSafe(useCallback(() => {
+    if (workerReady) void load()
+  }, [workerReady, load]))
+
   useEffect(() => {
     if (!workerReady) return
     // 页头「当前工人」取自服务端（与工作台同源）；读不到不阻塞列表
@@ -196,14 +210,14 @@ export default function WorkerReworkPage() {
   }, [workerReady])
 
   const goWorkerLogin = useCallback(() => {
-    Taro.navigateTo({ url: WORKER_TAB_LOGIN_ROUTE })
+    Taro.navigateTo({ url: WORKER_LOGIN_ROUTE })
   }, [])
 
   const orders = page?.orders ?? []
   const count = orders.length
 
   return (
-    <View className='worker-rework'>
+    <View className={`worker-rework ${fontScaleClass(fontScale)}`}>
       <View className='worker-rework__header'>
         <WorkerBackLink />
         <View className='worker-rework__heading'>
@@ -287,6 +301,10 @@ export default function WorkerReworkPage() {
           )}
         </View>
       ) : null}
+      {/* 全局悬浮「扫一扫」（issue #10063） */}
+      <WorkerScanBar />
+      {/* 本页扫码会触发隐私接口（摄像头）⇒ 弹窗必须挂在本页 */}
+      <PrivacyPopup />
     </View>
   )
 }

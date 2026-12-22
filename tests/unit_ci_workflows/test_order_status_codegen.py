@@ -92,7 +92,7 @@ WIRING_ANCHORS: dict[str, str] = {
 NON_ORDER_STATUS_USAGES: dict[str, tuple[str, ...]] = {
     "frontend/admin-web/src/types/index.ts": (
         # 加工单（processing order）的状态机 —— `cancelled` 是它的终态，与订单状态同名不同域。
-        "status: 'generated' | 'issued' | 'in_processing' | 'completed' | 'cancelled'",
+        "status: 'generated' | 'issued' | 'in_processing' | 'completed' | 'outbound_completed' | 'cancelled'",
         # 入库单（inbound order）的状态 —— 同样同名不同域。
         "export type InboundOrderStatus = 'draft' | 'posted' | 'cancelled'",
     ),

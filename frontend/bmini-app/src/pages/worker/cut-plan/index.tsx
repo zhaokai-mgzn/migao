@@ -42,6 +42,7 @@ import { Button, Text, View } from '@tarojs/components'
 import { scanResolve, type ScanSelection } from '../../../services/productionService'
 import { fetchCurrentWorker } from '../../../services/workerService'
 import { clearWorkerSession, hasWorkerSession } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 import {
   CUT_PLAN_WORKER_LOGIN_REQUIRED,
   REPORT_PAGE_ROUTE,
@@ -51,6 +52,7 @@ import { resolveScanLanding } from '../../../utils/scanInput'
 // 🔴 h5 里没有原生扫码（Taro 侧只在微信内可用）⇒ 本文件必须有**显式平台分支**，
 // 否则「点了没反应」是静默失败（守卫 tests/h5-platform-api-guard.test.ts）。
 import { canUseNativeScan } from '../../../utils/platform'
+import { scanCode } from '../../../utils/nativeScan'
 import {
   CUT_PLAN_EMPTY_HINT,
   READ_ONLY_NOTICE,
@@ -69,7 +71,10 @@ import {
 } from '../../../utils/workerReadFaces'
 import { WorkerReadLegacyPicker, WorkerReadScanEntry } from '../../../components/WorkerReadEntry'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
+import { WorkerScanBar } from '../../../components/WorkerScanBar'
 import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 
 /** 页面标题（与商家端「精裁清单」同一件事，工人这里说的是同一句话）。 */
@@ -79,6 +84,8 @@ export const CUT_PLAN_TITLE = '精裁清单'
 export const CUT_PLAN_READ_FAILED_HINT = '读取精裁清单失败，请重试'
 
 export default function WorkerCutPlanPage() {
+  const fontScale = useFontScale()
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [state, setState] = useState<ReadFaceState>(() => readFaceInitial(null))
   const [manual, setManual] = useState('')
@@ -131,7 +138,7 @@ export default function WorkerCutPlanPage() {
     // （按钮本身也不渲染，见 WorkerReadScanEntry），这里是第二道（fail-closed）。
     if (!canUseNativeScan()) return
     try {
-      const result = await Taro.scanCode({ scanType: ['qrCode', 'barCode'] })
+      const result = await scanCode({ scanType: ['qrCode', 'barCode'] })
       const code = resolveScanLanding({ text: (result as any)?.result }).code
       if (code) await resolve(code)
     } catch {
@@ -144,7 +151,7 @@ export default function WorkerCutPlanPage() {
   const unauthorized = state.mode === 'unauthorized'
 
   return (
-    <View className='worker-cut-plan'>
+    <View className={`worker-cut-plan ${fontScaleClass(fontScale)}`}>
       <View className='worker-cut-plan__header'>
         <WorkerBackLink />
         <Text className='worker-cut-plan__title'>{CUT_PLAN_TITLE}</Text>
@@ -206,6 +213,7 @@ export default function WorkerCutPlanPage() {
           prefix='worker-cut-plan'
           state={state}
           onPickSet={(setId, setNo) => setState((prev) => readPickSet(prev, setId, setNo))}
+          onResetSet={() => setState((prev) => ({ ...prev, selection: { setId: null, orderItemId: null } }))}
           onPickPosition={(orderItemId, positionName) => {
             const next = readPickPosition(state, orderItemId, positionName)
             setState(next)
@@ -266,8 +274,22 @@ export default function WorkerCutPlanPage() {
           >
             去报工
           </Button>
+          <Button
+            className='worker-cut-plan__action'
+            data-testid='worker-cut-plan-rescan'
+            onClick={() => {
+              setState(readFaceInitial(state.worker))
+              setManual('')
+              setToken('')
+              setMessage('')
+            }}
+          >
+            再扫一个
+          </Button>
         </View>
       ) : null}
+      {/* 全局悬浮「扫一扫」（issue #10063） */}
+      <WorkerScanBar />
       {/* 微信隐私授权弹窗：本页会（直接或经工具模块）触发隐私接口，弹窗挂在本页才显示得出来 */}
       <PrivacyPopup />
     </View>

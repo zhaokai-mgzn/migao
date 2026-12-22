@@ -39,6 +39,12 @@ ENDPOINT = "/api/internal/production/craft-calc"
 # 冻结样例（issue #4421 判据）：6.6m 窗 / 2.5m 高 / 双开 / 韩褶 / 标准档。
 # 窗高 2.5m ⇒ 成品高 + 卷边 2.8 ≤ 门幅 3.2 ⇒ 走**褶数法本式**（`0.25×褶数+余量`），
 # 与 issue 里的 `13.3 米` 同口径（高 > 门幅上限时会转定宽买高，另见 TestFixedWidthFallback）。
+#: 本文件的算例锚 = 卷边 **显式 0.3**（issue #9861 起产品默认值是 0.03）。
+#: 这批算例（`3.0 + 0.3 = 3.3 > 3.2` ⇒ 定宽、`2.95 + 0.3 = 3.25` ⇒ 缺口 0.05/0.15、倒幅 `5 × 2.8`）
+#: 的公式与数字都是按 0.3 写的 ⇒ **显式**钉住；产品默认值另由
+#: `tests/test_production/test_hem_margin_config.py` 判据 8 覆盖。
+CONFIG_03 = {"hem_margin": 0.3}
+
 FROZEN = {"width": 6.6, "height": 2.5, "open_count": 2, "mounting": "s_hook", "craft_tier": "standard"}
 
 
@@ -564,7 +570,7 @@ class TestFixedWidthFallback:
     """
 
     def test_tall_window_switches_formula_and_warns(self, client):
-        data = _data(client, {**FROZEN, "height": 3.0})
+        data = _data(client, {**FROZEN, "height": 3.0, "config": CONFIG_03})
         assert data["formula_used"] == "fixed_width_pleats"
         assert data["pleat_count"] == 52          # 褶数不变（褶数只由宽 × 倍数决定）
         assert data["fabric_meters"] == 16.5      # ceil(13.3/3.2)=5 幅 × (3.0+0.3) = 16.5
@@ -572,7 +578,7 @@ class TestFixedWidthFallback:
 
     def test_formula_text_still_carries_real_numbers(self, client):
         """换算式后公式串仍必须与**回传的**米数/褶数一致（不得写死本式的 13.3）。"""
-        data = _data(client, {**FROZEN, "height": 3.0})
+        data = _data(client, {**FROZEN, "height": 3.0, "config": CONFIG_03})
         assert f"= {data['fabric_meters']}米" in data["formula_text"]
         assert f"{data['pleat_count']}折" in data["formula_text"]
 
@@ -615,7 +621,7 @@ class TestAuthAndValidation:
 # ══════════════════════════════════════════════════════════════════════════
 
 #: 门幅 3.2 的算例（FROZEN 的 T = 13.3）：倒幅 P = ceil(13.3 / 3.2) = 5 幅
-PLAN = {**FROZEN, "fabric_width": 3.2}
+PLAN = {**FROZEN, "fabric_width": 3.2, "config": CONFIG_03}
 
 
 class TestPlanRegressionInvariantWhenNoNewKeys:
@@ -741,7 +747,8 @@ class TestPlanAutoDerivation:
     def test_join_height_candidate_is_chosen_when_it_is_the_only_one(self, client):
         # 窗高 3.0 ⇒ need_h = 3.3；门幅 3.25 ⇒ 缺口 0.05 ≤ 0.1 ⇒ 候选 2 可行（T = 13.3）
         # 纯倒幅 = ceil(13.3/3.25) = 5 幅 × 3.3 = 16.5 > 13.3 ⇒ 选优选候选 2
-        data = _data(client, {**FROZEN, "fabric_width": 3.25, "height": 3.0, "join_height_m": 0.05})
+        data = _data(client, {**FROZEN, "fabric_width": 3.25, "height": 3.0, "join_height_m": 0.05,
+                                       "config": CONFIG_03})
         plan = data["plan"]
         assert plan["cutting_mode"] == "定高买宽"
         assert plan["panels"] is None
@@ -859,7 +866,8 @@ class TestPlanSingleSourceOfMeters:
         {**PLAN, "splice_times": 0},
         {**PLAN, "splice_times": 2},
         {**PLAN, "fabric_width": 4.4, "join_width_m": 0.1},
-        {**FROZEN, "fabric_width": 3.25, "height": 3.0, "join_height_m": 0.05},
+        {**FROZEN, "fabric_width": 3.25, "height": 3.0, "join_height_m": 0.05,
+                                       "config": CONFIG_03},
     ]
 
     def test_plan_meters_equals_fabric_meters(self, client):
@@ -876,7 +884,7 @@ class TestPlanSingleSourceOfMeters:
             window_width=payload["width"], window_height=payload["height"],
             mounting="s_hook", open_count=2, craft_tier="standard",
             fabric_width=payload["fabric_width"], cutting_mode=payload.get("cutting_mode"),
-            splice_times=2, derive_plan_config=True,
+            splice_times=2, derive_plan_config=True, config=CONFIG_03,
         )
         assert data["plan"]["meters"] == quote["fabric_meters"]
         assert data["fabric_meters"] == quote["fabric_meters"]

@@ -12,6 +12,7 @@ import {
 import { formatMessageTime } from '../../utils/datetime'
 // 客户端打字机（issue #7235；与 PC #5952 / #7086 同口径）
 import { useTypewriter } from '../../hooks/use-typewriter'
+import AiRobotLogo from './AiRobotLogo'
 import ProductCard from '../cards/ProductCard'
 import ProductFormList from '../cards/ProductFormList'
 import OrderCard from '../cards/OrderCard'
@@ -323,6 +324,7 @@ export default function MessageBubble({ message, onInteract, onContentGrow }: Me
           const isHuman = message.source === 'human'
           return role === 'assistant' && (isHuman || !!content) ? (
             <View className='message-bubble__source'>
+              {!isHuman && <AiRobotLogo className='message-bubble__source-logo' />}
               <Text
                 className={
                   isHuman
@@ -331,7 +333,7 @@ export default function MessageBubble({ message, onInteract, onContentGrow }: Me
                 }
                 data-testid={isHuman ? 'human-agent-label' : 'ai-generated-label'}
               >
-                {isHuman ? '👩‍💼 人工客服' : '🤖 AI 助手 · AI生成'}
+                {isHuman ? '👩‍💼 人工客服' : 'AI 助手 · AI生成'}
               </Text>
             </View>
           ) : null

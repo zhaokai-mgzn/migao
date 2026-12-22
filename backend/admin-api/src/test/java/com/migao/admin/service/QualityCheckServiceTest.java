@@ -266,7 +266,7 @@ class QualityCheckServiceTest {
         service.create(TENANT, ITEM_ID, "pass", null, INSPECTOR_ID, INSPECTOR_NAME,
                 QualityCheckService.INSPECTOR_EMPLOYEE, AT);
 
-        // 观星台员工录 ⇒ actor = null（不计件）；只对「这一件」的质检工序
+        // 生意管家员工录 ⇒ actor = null（不计件）；只对「这一件」的质检工序
         verify(linkage).completeQualityOperation(eq(ORDER_ID), eq(ITEM_ID), isNull(), eq(TENANT));
 
         org.mockito.Mockito.clearInvocations(linkage);

@@ -43,9 +43,11 @@ permissions:
   pull-requests: read
 
 concurrency:
-  # 同一 PR 的重复事件串行（不 cancel）：让「最后一次判定」稳定落在这个 head sha 上。
+  # 同一 PR 的重复事件**只跑最新一轮**（issue #9909 改）：本 gate 只读（permissions 只有 read）
+  # ⇒ 取消在飞旧轮没有副作用；新事件带的才是最新 head/状态，最后一次判定仍稳定落在最新 head 上。
+  # 实测动机：`labeled`/`unlabeled` 也算事件 ⇒ 5 小时 65 轮、每轮都调 PAT 取数 ⇒ 限流突发。
   group: contribution-gate-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   gate:

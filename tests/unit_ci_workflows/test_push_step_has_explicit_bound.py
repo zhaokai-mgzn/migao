@@ -91,6 +91,9 @@ PUSH_BOUND_GUARD_FILES_FROZEN = (
     # issue #8195：终端发布腿把载荷装进 ACR 传输镜像并推送（`timeout "${PUSH_TIMEOUT_SECS}" docker push`
     # + 推完 `docker manifest inspect` 复验）⇒ 它是现取的推送面之一，必须在这条射程里。
     "terminal-publish.yml",
+    # issue #10448：兼容版独立发布腿同样把载荷装进 ACR 传输镜像并推送，且使用同一
+    # `timeout "${PUSH_TIMEOUT_SECS}"` 上界 + `docker manifest inspect` 复验。
+    "terminal-compat-publish.yml",
 )
 # 台账条数上限（只许缩短）。
 LEDGER_MAX_FROZEN = 0

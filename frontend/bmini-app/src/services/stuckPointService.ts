@@ -14,10 +14,10 @@
  *
  * `{mode, threshold_hours, threshold_source, scope, states, stuck_total, stuck[]}`，
  * `stuck[]` 一行 = `{kind, processing_order_id, set_id, set_no, set_index,
- * position{…}, operation{operation_id, logical_name, position, seq, unit, qty, done_qty, state},
- * predecessor{operation_id, logical_name, seq, done_at}, stalled_hours, threshold_hours, threshold_source}`。
+ * position{…}, operation{operation_id, logical_name, position, unit, qty, done_qty, state},
+ * operation_created_at, stalled_hours, threshold_hours, threshold_source}`。
  *
- * 🔴 **前端不重算任何读数**：等待时长（`stalled_hours`，起算点 = 上道 `done_at`）、阈值
+ * 🔴 **前端不重算任何读数**：等待时长（`stalled_hours`，起算点 = 工序实例创建时刻）、阈值
  * （`threshold_hours`）、阈值来源（`threshold_source`）**一律原样渲染** —— 自己算一份就是第二份
  * 会漂的口径（与 web 面 `frontend/admin-web/src/app/(dashboard)/processing-orders/[id]/production/page.tsx`
  * 同纪律）。`threshold_source` 恒为 `default`（S3 全局兜底；`history` = S1 历史中位数，
@@ -48,19 +48,13 @@ export interface StuckPointRow {
     operation_id?: string | null
     logical_name?: string | null
     position?: string | null
-    seq?: number | null
     unit?: string | null
     qty?: number | null
     done_qty?: number | null
     state?: string | null
   } | null
-  /** 立即前道（「上道几点完成」）—— 等待时长的**唯一**起算点 */
-  predecessor?: {
-    operation_id?: string | null
-    logical_name?: string | null
-    seq?: number | null
-    done_at?: string | null
-  } | null
+  /** 工序实例创建时刻（issue #9851 起为等待时长的起算点） */
+  operation_created_at?: string | null
   /** 已经等了多久（小时）—— **服务端算的**，前端不重算 */
   stalled_hours?: number | null
   threshold_hours?: number | null

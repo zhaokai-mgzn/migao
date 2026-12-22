@@ -200,6 +200,12 @@
       "owner": "#5531"
     },
     {
+      "path": "tests/unit_ci_workflows/test_date_decay_guard.py",
+      "guards": "日期衰减：台账里的到期日（`*_expires` / `review_by`）已过期 ⇒ 红，14 天内到期 ⇒ 预警；测试文件声明命名窗口常量（`*WINDOW_DAYS*`）又写绝对日期时，日期距今不得大于该窗口（2026-12-01 一天炸两颗：skip 台账 pending_expires 到期把 main 上所有 PR 拖红、客户价值 fixture 写死 2026-09-01 越过 90 天窗口伪装成业务 bug）",
+      "red_proof": "把 .github/skip-exemption-baseline.json 的 pending_expires 改成昨天 ⇒ test_no_expired_ledger_dates 红并点名文件+字段；把 tests/test_customer_manage.py 的 ORDER_DATE 改回写死 2026-09-01 ⇒ test_fixture_dates_stay_inside_their_window 红并点名该文件与窗口天数",
+      "owner": "#9453"
+    },
+    {
       "path": "tests/unit_ci_workflows/test_dead_capability_meta_guard.py",
       "guards": "能力下线后的「死引用 / 死守卫 / 死绑定」：prompt、工具 schema 描述、校验器、skill 绑定里提到的已下线能力必须零活命中或登记台账；豁免面只许缩短，每个判定都要能变红",
       "red_proof": "在 app/graph/skills/*/prompt 或某工具的 schema description 里写回一个已下线能力的工具名 ⇒ 该能力在 live_hit_counts 里不再为 0 ⇒ test_every_judgement_is_green 红（未登记的引用直接落在 Scan.keys_of 里）",
@@ -488,6 +494,12 @@
       "owner": "#4984"
     },
     {
+      "path": "tests/unit_ci_workflows/test_test_domain_leak_guard.py",
+      "guards": "运行期代码里的**测试域**（migaozn.com）命中必须逐条登记（分类 + 理由 + 逐文件行数上限）：未登记即红、已登记文件长出新命中即红、条目陈旧即红、自造分类即红、`open`（已确认缺口）只许减少。治的是 #9884 那一类「缺省值=测试域、生产靠人记得配」的静默串环境。",
+      "red_proof": "① 往已登记文件 `frontend/bmini-app/report-h5/src/scan-input.mjs` 追加一行 `export const __probe = 'https://api.migaozn.com/x'` ⇒ ::test_registered_files_do_not_grow_new_hits 红并点名该文件（登记上限 1 行 / 实测 2 行）；② 删掉 `deploy/swas/nginx.conf` 的台账条目 ⇒ ::test_every_runtime_hit_is_registered 红；③ 台账里加一条不存在的 `scripts/ghost.sh` ⇒ ::test_ledger_has_no_stale_entries 红；④ 把某条 `category` 改成 `looks-fine` ⇒ ::test_categories_are_from_the_whitelist 红；⑤ 再加一条 `open`（洗白新缺口）⇒ ::test_open_entries_carry_issue_and_only_shrink 红（冻结上限 1 条）。",
+      "owner": "#9894"
+    },
+    {
       "path": "tests/unit_ci_workflows/test_time_flaky_guard.py",
       "guards": "「用墙钟造期望值」形态 A：墙钟读数流进 expect 实参区间即红；夹具输入、停表时长、冻结时钟不算；豁免台账每条带理由且只许缩短；扫描面必须同时覆盖 frontend/*/src 与 frontend/*/tests",
       "red_proof": "在 frontend/*/src 任一 .test.ts 里写 `expect(x).toHaveBeenCalledWith({period: new Date().toISOString().slice(0,7)})` ⇒ 门禁命中未登记 ⇒ test_4713_verbatim_prefix_still_red 同形红；把停表豁免删掉 ⇒ test_stopwatch_duration_is_not_red 红",
@@ -524,16 +536,34 @@
       "owner": "#8698"
     },
     {
-      "path": "tests/unit_ci_workflows/test_worker_h5_module_closure_guard.py",
-      "guards": "工人端发布自检腿必须有 module 闭包加载判据（入口 glob、dynamic import 扫描、空集合分支、样式表四件），坐标必须是活的、豁免必须点名理由",
-      "red_proof": "从该腿的 run 正文删掉 entry glob 那一行 ⇒ test_red_proof_dropping_the_entry_glob_is_reported 同形红（该腿不再能判定闭包）；删掉 dynamic import 扫描 ⇒ 对应 red proof 判据红",
-      "owner": "#6306"
-    },
-    {
       "path": "tests/unit_ci_workflows/time_flaky_guard.py",
       "guards": "「墙钟期望值」守卫的实现体（本文件不是测试，pytest 收集为 0）：墙钟污点传播 + 冻结/停表豁免 + `--check` 三态退出码（0/1/3），由兄弟文件 test_time_flaky_guard.py 驱动",
       "red_proof": "删掉 analyze_taint 里的停表豁免（_has_stopwatch_operand 分支）⇒ 合法的时长断言被误判 ⇒ test_time_flaky_guard.py::test_stopwatch_duration_is_not_red 红；把 main 的不可判定分支返回 0 ⇒ test_time_flaky_guard.py 的 CLI 三态判据红",
       "owner": "#4717"
+    },
+    {
+      "path": "tests/unit_ci_workflows/test_guard_workflow_concurrency.py",
+      "guards": "守卫 workflow 的限流降载（issue #9909）：高发 workflow 必须按 PR 号分组顶层 concurrency —— automerge 取消旧轮（arm 幂等）、contribution-gate 取消旧轮（只读）、close-linked-issues 串行不取消（写操作）",
+      "red_proof": "删掉 automerge.yml 的 concurrency / 把 cancel-in-progress 改成 false / group 去掉 github.event.pull_request.number ⇒ tests/unit_ci_workflows/test_guard_workflow_concurrency.py::test_automerge_dedupes_pr_events 红并具名",
+      "owner": "#9909"
+    },
+    {
+      "path": "tests/unit_ci_workflows/test_operation_definition_price_source_guard.py",
+      "guards": "工序配置读面/写面的定义真值源接线：controller、读面、实例化取价、补价、种子都必须持有/调用 ProductionOperationDefinitionService；定义服务不得重新注入旧部位矩阵 mapper；旧矩阵只能在定义源未注入的单测兼容分支且位于优先分支之后",
+      "red_proof": "把 ProductionRoutingReadService 的 definitionService 分支去掉、或把 ProcessingPositionPayloadBuilder / ProductionInstanceRepricingService 的旧 operationPositions 分支移到定义源之前、或给 ProductionOperationDefinitionService 注入 ProductionOperationPositionMapper ⇒ test_operation_definition_price_source_guard.py 具名红",
+      "owner": "#10181"
+    },
+    {
+      "path": "tests/unit_ci_workflows/test_operation_condition_source_guard.py",
+      "guards": "P2a 条件/特殊选项真值源接线（V252，#10206）：运行面路线/对客价必须优先读 ProductionRouteConditionService；旧 route rules 写面 create/delete/改价必须同事务 sync；删工序级联删规则后必须 sync；旧生产 route rules 只读 expand-only",
+      "red_proof": "把 ProcessingFeeCalculator.optionPrices 的 conditionService 分支删掉或移到旧 routeRuleMapper 之后、或把 ProductionRoutingCommandService.createRouteRule 里 sync 调用删掉 ⇒ test_operation_condition_source_guard.py 具名红",
+      "owner": "#10206"
+    },
+    {
+      "path": "tests/unit_ci_workflows/test_route_template_structure_source_guard.py",
+      "guards": "P2b 路线模板结构化 / craft_id 接线（V253，#10207）：运行面先读子表投影；路线 create/update/delete 与种子必须同事务同步子表；processing_items 写面 craft_hint→craft_id；旧 JSONB/craft_hint 只作镜像",
+      "red_proof": "删掉 ProductionOperationQueryService.routeTemplates 的 structureService 分支、或删掉 ProductionRoutingCommandService 任一路线写面的 sync、或去掉 ProcessingItemService.resolveCraftId ⇒ test_route_template_structure_source_guard.py 具名红",
+      "owner": "#10207"
     }
   ]
 }

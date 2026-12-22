@@ -85,7 +85,7 @@ class MenuControllerTest {
             // 订单/商品（2026-11-06 用户裁定：销售订单 / 商品管理 / 价格本 / 客户列表）
             "销售订单", "商品管理", "价格本", "客户列表",
             // 生产管理（2026-11-06：计件工资移出 → 财务）
-            "作业单", "智能派单",
+            "作业单", "批量派单",
             // 质量管理（2026-11-06 正名）
             "质检记录", "返工单",
             // 仓储/物料（2026-11-06：组名正名 + 入库单移入）
@@ -294,7 +294,7 @@ class MenuControllerTest {
         assertEquals(List.of("在线接待", "售后工单", "知识库"), labels(cs.path("children")));
         // issue #5246（已合入 main）：知识库 = 读码 knowledge:view、售后工单 = 读码 after_sales:view；
         // 客户列表本轮由交易管理组移入本组，码不变（customer:view）。
-        assertEquals(List.of("agent:session", "after_sales:view", "knowledge:view"),
+        assertEquals(List.of("agent:session:view", "after_sales:view", "knowledge:view"),
                 codes(cs.path("children")));
     }
 
@@ -319,7 +319,7 @@ class MenuControllerTest {
         // 两组已合并，财务对账移入「财务」组、供应商移入「供应链」组。
         assertEquals(List.of("销售订单", "商品管理", "价格本", "客户列表", "订单详情"),
                 labels(op.path("children")));
-        assertEquals(List.of("order:list", "product:list", "order:list", "customer:view", "order:detail"),
+        assertEquals(List.of("order:view", "product:view", "order:list", "customer:view", "order:detail"),
                 codes(op.path("children")));
     }
 
@@ -343,25 +343,25 @@ class MenuControllerTest {
     }
 
     @Test
-    @DisplayName("生产管理组（#6580 收拢为 3 项 + #5291/#5699 P4 + #6759 组尾动作码）：作业看板/计件工资 production:view、智能派单 processing:view、加工单操作 processing:update")
+    @DisplayName("生产管理组（#6580 收拢为 3 项 + #5291/#5699 P4 + #6759 组尾动作码）：作业看板/计件工资 production:view、批量派单 processing:view、加工单操作 processing:update")
     void productionCenterGroupMirrorsMenuTs() throws Exception {
         JsonNode production = group(fetchTree(), "production-center");
         assertEquals("生产管理", production.path("label").asText());
         // 🔴 2026-10-09（issue #6580）：本组**由 5 项收拢为 3 项** —— 「加工项管理」「工艺配置」
-        // 两个菜单项按用户裁定移除 ⇒ 只剩「作业看板 → 智能派单 → 计件工资」。
+        // 两个菜单项按用户裁定移除 ⇒ 只剩「作业看板 → 批量派单 → 计件工资」。
         // 🔴 2026-10-12（issue #6759）：**组尾**追加动作码节点「加工单操作」（`processing:update`
         // = 手机端派单的写码）—— 动作节点统一追加在组尾，导航项仍是它之前的连续前缀。
         // 🔴 #8086：质检记录 / 返工单拆到「质量」组
-        // 🔴 2026-11-06（用户裁定）：计件工资移出本组（→「财务」）⇒ 只剩「作业单 → 智能派单」+ 组尾动作码
-        assertEquals(List.of("作业单", "智能派单", "加工单操作"),
+        // 🔴 2026-11-06（用户裁定）：计件工资移出本组（→「财务」）⇒ 只剩「作业单 → 批量派单」+ 组尾动作码
+        assertEquals(List.of("作业单", "批量派单", "加工单操作"),
                 labels(production.path("children")));
-        // issue #5699（P4，子菜单粒度）：每个节点码 ≡ 该页第一屏读码 —— 智能派单 = processing:view
+        // issue #5699（P4，子菜单粒度）：每个节点码 ≡ 该页第一屏读码 —— 批量派单 = processing:view
         //（ProductionPoolController 两个读端点同码）；工艺配置 = production:view（该页第一屏 6 个读端点
         // 本次整页收敛到该码；两码持有岗位集合逐值相同 ⇒ 零 delta）；#5291 的 production:view
         // 仍覆盖作业看板与计件工资。
-        // 🔴 #6580：两项移除后组内码为 [作业看板, 智能派单, 计件工资]；#6759 追加 processing:update。
+        // 🔴 #6580：两项移除后组内码为 [作业看板, 批量派单, 计件工资]；#6759 追加 processing:update。
         // 🔴 2026-10-23（issue #7377）：追加「返工单」= after_sales:view（复用售后读码 ⇒ 零授权 delta）
-        assertEquals(List.of("production:view", "processing:view", "processing:update"),
+        assertEquals(List.of("production:view", "processing:view", "processing:manage"),
                 codes(production.path("children")));
     }
 
@@ -387,7 +387,7 @@ class MenuControllerTest {
         // 用户 2026-10-20：单据类节点（入库单/供应商/采购单）已移到「供应链」组 ⇒ 本组只剩库存与出库。
         // #7373：「盘点单」取**既有** inbound:view（与入库/仓库同域；该页第一屏读端点就是这个码）。
         assertEquals(List.of("inbound:view", "stock:view", "stock:view", "order:list", "product:list",
-                        "processing:manage", "product:list", "inbound:create"),
+                        "processing:manage", "product:list", "inbound:manage"),
                 codes(inventory.path("children")));
     }
 
@@ -403,7 +403,7 @@ class MenuControllerTest {
         assertEquals(List.of("员工管理", "岗位权限", "企业基础设置（经营域）", "新增员工"),
                 labels(org.path("children")));
         // issue #5291：岗位权限节点改挂**读**码 system:view（经营域码节点仍是 system:manage）。
-        assertEquals(List.of("employee:list", "system:view", "system:manage", "employee:create"),
+        assertEquals(List.of("employee:view", "system:view", "system:manage", "employee:manage"),
                 codes(org.path("children")));
     }
 
@@ -430,7 +430,7 @@ class MenuControllerTest {
         assertFalse(labels(children).stream().anyMatch("会话监控"::equals),
                 "旧节点「会话监控」复活了（agent:session 已由「在线接待」承载，"
                         + "页面 /agent-workspace/sessions 从来不在侧边栏里）");
-        assertEquals(1, children.stream().filter(c -> "agent:session".equals(c.path("code").asText())).count(),
+        assertEquals(1, children.stream().filter(c -> "agent:session:view".equals(c.path("code").asText())).count(),
                 "agent:session 在权限树上必须**恰好一处**（重复节点 = 员工权限页上的重复勾选项）");
     }
 
@@ -502,14 +502,14 @@ class MenuControllerTest {
         JsonNode processed = group(tree, "production-center").path("children");
         assertEquals("加工单操作", processed.get(processed.size() - 1).path("label").asText(),
                 "生产管理组组尾必须是动作码节点「加工单操作」（codes.names['processing:update']）");
-        assertEquals("processing:update", processed.get(processed.size() - 1).path("code").asText(),
-                "「加工单操作」的码必须是 processing:update（手机端派单写码）");
+        assertEquals("processing:manage", processed.get(processed.size() - 1).path("code").asText(),
+                "「加工单操作」的码必须是 processing:manage（手机端派单写码）");
 
         JsonNode inventory = group(tree, "inventory-center").path("children");
         assertEquals("入库单操作", inventory.get(inventory.size() - 1).path("label").asText(),
                 "仓储与物料组组尾必须是动作码节点「入库单操作」（codes.names['inbound:create']）");
-        assertEquals("inbound:create", inventory.get(inventory.size() - 1).path("code").asText(),
-                "「入库单操作」的码必须是 inbound:create（手机端过账写码）");
+        assertEquals("inbound:manage", inventory.get(inventory.size() - 1).path("code").asText(),
+                "「入库单操作」的码必须是 inbound:manage（手机端过账写码）");
 
         // ② 它在权限树上是**恰好一次**（重复节点 = 员工权限页上的重复勾选项）
         List<String> all = labels(allChildren(tree));
@@ -520,7 +520,7 @@ class MenuControllerTest {
 
         // ③ 两个**导航项**仍是动作节点之前的连续前缀（动作节点只许在组尾）
         // 🔴 2026-11-06：计件工资移出生产管理组 ⇒ 本组导航项回到 2 项
-        assertEquals(List.of("作业单", "智能派单"),
+        assertEquals(List.of("作业单", "批量派单"),
                 labels(processed).subList(0, processed.size() - 1));
         // 🔴 2026-11-06：入库单移入本组并排第一 ⇒ 导航项 = 进 → 盘 → 出 → 发 → 账 → 台账 → 分析
         assertEquals(List.of("入库单", "盘点单", "出库单", "发货单", "库存明细", "余料台账", "省料分析"),
@@ -556,8 +556,8 @@ class MenuControllerTest {
                         + "（不等即说明有人抄了第二份映射，或派生没接上）");
 
         // 逐点读数（防「两边都是空」这类假绿）：确有标注、且只出现在**手机端有面**的码上
-        assertEquals(List.of("智能派单"), actual.get("processing:view"),
-                "`processing:view` 的手机端面必须是「智能派单」（MobileSurfaces 的 pool）");
+        assertEquals(List.of("批量派单"), actual.get("processing:view"),
+                "`processing:view` 的手机端面必须是「批量派单」（MobileSurfaces 的 pool）");
         assertEquals(List.of("入库过账"), actual.get("inbound:view"),
                 "`inbound:view` 的手机端面必须是「入库过账」（MobileSurfaces 的 inbound）");
         assertFalse(actual.containsKey("order:list"),
@@ -584,7 +584,7 @@ class MenuControllerTest {
                         new MenuNode("inbound:view", "入库单"),
                         new MenuNode("order:list", "发货单"))),
                 new MenuNode("production-center", "生产管理", List.of(
-                        new MenuNode("processing:view", "智能派单"),
+                        new MenuNode("processing:view", "批量派单"),
                         new MenuNode("production:view", "作业单"))));
         MenuController.annotateMobileTitles(scratch, mutated);
 
@@ -594,7 +594,7 @@ class MenuControllerTest {
         Map<String, List<String>> want = new LinkedHashMap<>();
         want.put("inbound:view", List.of());
         want.put("order:list", List.of());
-        want.put("processing:view", List.of("智能派单", "入库过账"));
+        want.put("processing:view", List.of("批量派单", "入库过账"));
         want.put("production:view", List.of("计件工资报表"));
         assertEquals(want, got,
                 "喂一份改过的面清单 ⇒ 标注必须跟着变：`inbound:view` 的标注**消失**、"
@@ -654,7 +654,7 @@ class MenuControllerTest {
         // ③ 真语料读数：真树上被标注的恰好是这 6 处（同码后继节点一个都不许再带标注）
         // 🔴 #8086：`inbound:view` 的树序首个承载节点 = 供应商（「基础资料」组在「供应链」之前）
         // ⇒ 标注点从「入库单」改到「供应商」（拆码见 issue #8087）。
-        assertEquals(List.of("经营报表", "在线接待", "售后工单", "作业单", "智能派单", "入库单"),
+        assertEquals(List.of("经营报表", "在线接待", "售后工单", "作业单", "批量派单", "入库单"),
                 new ArrayList<>(annotated.keySet()),
                 "真树上的标注点必须收敛到这 6 处（实得 = " + annotated + "）");
         // 🔴 2026-10-17（issue #7087）：「每日简报」删除、「经营看板」升为顶层一级项 ⇒ `dashboard:view`
@@ -823,7 +823,7 @@ class MenuControllerTest {
         return switch (label) {
             case "经营报表" -> "dashboard:view";
             case "作业单", "计件工资", "企业基础设置" -> "production:view";
-            case "智能派单" -> "processing:view";
+            case "批量派单" -> "processing:view";
             // 🔴 2026-11-06 起（issue #8087 拆码后）：各单据/档案节点各挂自己的码 ——
             // `inbound:view` 只剩「入库单」（树序首个承载节点仍是它，手机端标注落在它上面）。
             case "入库单" -> "inbound:view";

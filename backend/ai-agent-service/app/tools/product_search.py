@@ -62,7 +62,7 @@ class ProductSearchTool(BaseTool):
     # permissions claim，C 端按角色层放行（与加码前逐字一致，零回归）。
     # 声明了权限码 ⇒ **删除** allowed_roles（它含 C 端角色 `customer`/`agent`；且权限码在场时
     # 角色白名单本就不生效＝第二份会漂的假门禁，#4106 F4）。
-    required_permissions = ["product:list"]
+    required_permissions = ["product:view"]
     c_end_reachable = True
     read_only = True   # 只读（BaseTool 默认值，显式声明以便权限面自检）
     

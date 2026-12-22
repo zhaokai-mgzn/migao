@@ -1,13 +1,13 @@
 /**
  * 水洗唛**位图版式**（issue #6439 建立 → #6656 与系统打印同一份纸面 → **2026-10-28（issue #7979）固定纸型 50×140**
- * → **2026-10-29（issue #8107）专属唛改用短纸 50×100**）。
+ * → **2026-10-29（issue #8107）专属唛改用短纸 → #10437 补字段后 50×110**）。
  *
  * ## 与系统打印的关系（issue #6656 的核心，别改回去）
  *
  * 用户 2026-10-10 逐字：「**直连打印机打印的样式和水洗唛预览打印的样式完全不一样，能不能做成一样的**」
  * ⇒ 本模块与 `frontend/admin-web/src/components/production/TaskCardPrint.tsx` 读**同一份**：
  * 同一份有序行清单（`lib/wash-label-content.ts` 的 `washLabelRows` = 唯一内容真值）、
- * 同一份**介质矩阵**（**按张取**：常规唛 `label-50x140` / 专属唛 `label-50x80-option`，issue #8107 → #8163）、
+ * 同一份**介质矩阵**（**按张取**：常规唛 `label-50x140` / 专属唛 `label-50x110-option`，issue #8107 → #8163 → #10437）、
  * 同一份字号口径（`lib/label-print/wash-label-metrics.ts`）。
  * 本文件只负责**排版**（CSS 与 canvas 是两套排版引擎）。
  *
@@ -35,9 +35,11 @@
  *   余料带回，移除前面的成品定制，余料带回 /绑带字体再加大加粗」⇒ 去前缀 + 12pt → 16pt）；
  *   企业名缺值也照画（标记不能依赖企业名）。
  *   张数 / 张序由 `lib/wash-label-content.ts::washLabelSheets` 派生，本文件只排一张纸。
- * - **2026-10-29（issue #8107，专属唛短纸）**：专属唛只印 5 行 + 二维码（内容面由 `washLabelRows`
+ * - **2026-10-29（issue #8107，专属唛短纸）**：专属唛从 5 行起印（内容面由 `washLabelRows`
  *   的 `variant: 'option'` 决定）⇒ 纸长由 140mm 收到 **80mm**（介质 `label-50x80-option`），
- *   上下留白随之由 15/15 收到 **8/8**（`WASH_LABEL_OPTION_*_MM`）。
+ *   上下留白随之由 15/15 收到 **8/8**（`WASH_LABEL_OPTION_*_MM`）；**2026-12-22（issue #10437）**
+ *   补客户 / 套序 / 安装小区 / 安装位置 / 货号 / 颜色后为 **10 行** ⇒ 纸长回到 **110mm**、
+ *   介质 `label-50x110-option`（留白仍 8/8）。
  *   🔴 **纸型按 `input.media` 取**（不再一律读 `label-50x140` 常量）：同一批出纸里两种纸长并存
  *   —— 本文件按每张自己的纸算版式，画布高由 `render.ts` 逐张按同一份 media 开。
  *   常规唛仍是 50mm × 140mm，一字未改。
@@ -100,7 +102,7 @@ export type { WashLabelInput, WashLabelRow }
  *  ⚠️ 它是**常规唛**那张纸；专属唛读 `WashLabelInput.media`（issue #8107，缺省回落到本常量）。 */
 export const WASH_LABEL_MEDIA: PrintMediaId = 'label-50x140'
 
-/** 该张纸用的介质（issue #8107 / #8163）：专属唛 = `label-50x80-option`、其余 = 常规唛那张 */
+/** 该张纸用的介质（issue #8107 / #8163 / #10437）：专属唛 = `label-50x110-option`、其余 = 常规唛那张 */
 export function washLabelMediaOf(input?: WashLabelInput | null): PrintMediaId {
   return input?.media ?? WASH_LABEL_MEDIA
 }
@@ -157,7 +159,7 @@ const ptToPx = (pt: number, dpmm: number): number => Math.max(1, Math.round((pt 
  *
  * @param printer   机器自报参数（未连上传 null/undefined ⇒ 用矩阵兜底）
  * @param paperWidthMm 纸宽（mm）；取「纸宽 × dpmm」与**打印头宽度**的**较小者**（不越纸、不越头）
- * @param media     纸型（issue #8107 / #8163：常规唛 `label-50x140` / 专属唛 `label-50x80-option`；缺省 = 常规唛）
+ * @param media     纸型（issue #8107 / #8163 / #10437：常规唛 `label-50x140` / 专属唛 `label-50x110-option`；缺省 = 常规唛）
  *
  * 纸长**不由调用方给**（issue #7816）：固定 = 该介质的 `pageBoxMm.heightMm`
  * （常规唛 140mm ⇒ 1120px；专属唛 100mm ⇒ 800px）。
@@ -289,7 +291,7 @@ function placeholderHintLines(
  * 版式（**纯函数**）：抬头在上、正文块居中、底部 = **居中二维码**（issue #7816；
  * 不再有加工单号行 / 扫码报工 / 人可读短码）。
  *
- * 🔴 **纸高按 `input.media` 取**（issue #8107 / #8163）：专属唛 = `label-50x80-option`（80mm ⇒ 640px）、
+ * 🔴 **纸高按 `input.media` 取**（issue #8107 / #8163 / #10437）：专属唛 = `label-50x110-option`（110mm ⇒ 880px）、
  * 常规唛 = `label-50x140`（140mm ⇒ 1120px）—— 不再一律读常量（否则专属唛会被按 140mm 排版，
  * 内容与画布高度对不上，而两条通道都不会报错）。纸宽仍由 `geometry` 给（受打印头钳制）。
  *
@@ -306,7 +308,7 @@ export function layoutWashLabel(
   const heightPx = Math.round(printPageBoxMm(media).heightMm * dpmm)
   const mm = (value: number) => value * dpmm
   const margin = Math.round(mm(LABEL_PADDING_MM))
-  // 🔴 留白**也必须按同一张纸取**（issue #8163）—— 纸高与留白是两个数，任一取错都会让 80mm 纸
+  // 🔴 留白**也必须按同一张纸取**（issue #8163）—— 纸高与留白是两个数，任一取错都会让 50×80 纸
   //    按 15/15 排版（可用只剩 50mm < 内容 58.15mm ⇒ **静默裁行**，两条通道都不报错）。
   //    所以这里只用**一个** `media` 变量决定纸高 / 上留白 / 下净空，别让它们各自判来源。
   //    常规唛（含 `media` 缺省 ⇒ 回落 `WASH_LABEL_MEDIA`）仍走 15/15，一字不动。

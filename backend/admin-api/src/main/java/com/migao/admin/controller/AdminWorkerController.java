@@ -74,7 +74,7 @@ public class AdminWorkerController {
      * <p>GET {@code /api/admin/workers?page=1&size=10&keyword=W-1001&status=active}；权限：{@code employee:list}</p>
      */
     @GetMapping
-    @RequirePermission("employee:list")
+    @RequirePermission(value = "employee:view", legacy = {"employee:list"})
     public ApiResponse<PageResponse<Map<String, Object>>> listWorkers(
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "10") long size,
@@ -95,7 +95,7 @@ public class AdminWorkerController {
      * 一个逻辑名（用户 2026-10-25 选定的粒度）。</p>
      */
     @GetMapping("/operations")
-    @RequirePermission("employee:list")
+    @RequirePermission(value = "employee:view", legacy = {"employee:list"})
     public ApiResponse<Map<String, Object>> listWorkerOperations() {
         return ApiResponse.success(
                 productionOperationQueryService.logicalOperations(TenantContext.getTenantId()));
@@ -116,7 +116,7 @@ public class AdminWorkerController {
      */
     @AuditLog(action = "create", resourceType = "worker")
     @PostMapping
-    @RequirePermission("employee:create")
+    @RequirePermission(value = "employee:manage", legacy = {"employee:create"})
     public ApiResponse<Map<String, Object>> createWorker(@RequestBody Map<String, Object> body) {
         User worker = workerAdminService.createWorker(
                 text(body, "workerNo"), text(body, "name"), text(body, "pin"),
@@ -138,7 +138,7 @@ public class AdminWorkerController {
      */
     @AuditLog(action = "update_position", resourceType = "worker")
     @PutMapping("/{id}/position")
-    @RequirePermission("employee:create")
+    @RequirePermission(value = "employee:manage", legacy = {"employee:create"})
     @TenantOwnedResource("worker")
     public ApiResponse<Map<String, Object>> updateWorkerPosition(@PathVariable String id,
                                                                  @RequestBody(required = false) Map<String, Object> body) {
@@ -159,7 +159,7 @@ public class AdminWorkerController {
      */
     @AuditLog(action = "update_operation", resourceType = "worker")
     @PutMapping("/{id}/operation")
-    @RequirePermission("employee:create")
+    @RequirePermission(value = "employee:manage", legacy = {"employee:create"})
     @TenantOwnedResource("worker")
     public ApiResponse<Map<String, Object>> updateWorkerOperation(@PathVariable String id,
                                                                   @RequestBody(required = false) Map<String, Object> body) {
@@ -177,7 +177,7 @@ public class AdminWorkerController {
      */
     @AuditLog(action = "update_pages", resourceType = "worker")
     @PutMapping("/{id}/pages")
-    @RequirePermission("employee:create")
+    @RequirePermission(value = "employee:manage", legacy = {"employee:create"})
     @TenantOwnedResource("worker")
     public ApiResponse<Map<String, Object>> updateWorkerPages(@PathVariable String id,
                                                               @RequestBody(required = false) Map<String, Object> body) {
@@ -193,7 +193,7 @@ public class AdminWorkerController {
      */
     @AuditLog(action = "reset_pin", resourceType = "worker")
     @PutMapping("/{id}/pin")
-    @RequirePermission("employee:create")
+    @RequirePermission(value = "employee:manage", legacy = {"employee:create"})
     @TenantOwnedResource("worker")
     public ApiResponse<Map<String, Object>> resetPin(@PathVariable String id,
                                                      @RequestBody(required = false) Map<String, Object> body) {
@@ -201,6 +201,22 @@ public class AdminWorkerController {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("pin", newPin);
         return ApiResponse.success(data);
+    }
+
+    /**
+     * 改工人**姓名**（issue #9911）：Body {@code {"name":"张三"}}。
+     *
+     * <p>只改展示名；工号 / 岗位 / 菜单 / 工序 / 状态 / 权限一格不动；历史报工里的姓名快照不回填。
+     * 空名 / 纯空白 / 超长 ⇒ 422；非本租户 / 不是工人档案 ⇒ 404。</p>
+     */
+    @AuditLog(action = "update_name", resourceType = "worker")
+    @PutMapping("/{id}/name")
+    @RequirePermission(value = "employee:manage", legacy = {"employee:create"})
+    @TenantOwnedResource("worker")
+    public ApiResponse<Map<String, Object>> updateWorkerName(@PathVariable String id,
+                                                             @RequestBody(required = false) Map<String, Object> body) {
+        User worker = workerAdminService.updateWorkerName(id, text(body, "name"));
+        return ApiResponse.success(toWorkerView(worker));
     }
 
     /**

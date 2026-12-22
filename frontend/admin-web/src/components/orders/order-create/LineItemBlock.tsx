@@ -69,6 +69,7 @@ import {
   genId,
   handPickableProcessingItems,
   nonNegativeOrNull,
+  positiveOrNull,
   processingDetailsOf,
   recommendedItemNamesOf,
 } from '@/lib/order-create/calc'
@@ -1567,7 +1568,7 @@ export function LineItemBlock({
                   )}
 
                   {/* #4566：手选列表 = 目录**滤掉自动推导特征**后的清单（超高/超宽/倒幅不出控件） */}
-                  <div className="flex flex-wrap gap-2">
+                  <div data-testid="processing-item-list" className="flex flex-wrap gap-2">
                     {visibleProcessingItems.map((pi) => {
                       const cfg = line.selectedProcessing[pi.id] || { selected: false, qty: 1 }
                       return (
@@ -1774,89 +1775,160 @@ export function LineItemBlock({
                       </Link>
                     )}
                   </div>
-                  {/* **本单手工加工费组合行**（issue #9835 第 2 项）—— 名称用户自填 + 单价（元/米），
-                      **叠加**在既有组合费之上、作用域只在当前订单（不写全局「加工费组合」配置）。
-                      读态即输入态：增 / 改 / 删都直接落进行状态，随之重发 `feePreview`（同一份
-                      `buildLineProcessingInfo` ⇒ 页面金额与提交口径一致）；校验由页面提交闸门拦。 */}
+                  {/* **本单手工加工费行**（issue #9835 第 2 项；issue #9985 加单位 / 数量）：
+                      名称 / 单价 / 单位 / 数量均由用户填写，金额 = 单价 × 数量；数量默认取本行
+                      用料米数（加工费米数）且可改。**叠加**在既有组合费之上、作用域只在当前订单
+                      （不写全局「加工费组合」配置）。读态即输入态：增 / 改 / 删都直接落进行状态，
+                      随之重发 `feePreview`（同一份 `buildLineProcessingInfo` ⇒ 页面金额与提交口径一致）；
+                      校验由页面提交闸门拦。 */}
                   {manualFeeRows.length > 0 && (
-                    <div className="mt-2 space-y-1.5" data-testid="manual-fee-rows">
-                      {manualFeeRows.map((row) => {
-                        const nameErr =
-                          errors[`line_${line.id}_manualFee_${row.id}_name`] ?? ''
-                        const priceErr =
-                          errors[`line_${line.id}_manualFee_${row.id}_price`] ?? ''
-                        return (
-                          <div
-                            key={row.id}
-                            data-testid="manual-fee-row"
-                            className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"
-                          >
-                            <input
-                              data-testid="manual-fee-name"
-                              aria-label="加工费组合名称"
-                              placeholder="组合名称"
-                              maxLength={40}
-                              value={row.name}
-                              onChange={(e) =>
-                                onChangeProcessingFeeManualRows(
-                                  manualFeeRows.map((r) =>
-                                    r.id === row.id ? { ...r, name: e.target.value } : r
-                                  )
-                                )
-                              }
-                              className="h-8 w-32 rounded border border-neutral-300 px-2 text-xs focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                            />
-                            <NumberInput
-                              data-testid="manual-fee-price"
-                              aria-label="加工费单价（元/米）"
-                              placeholder="元/米"
-                              value={row.unitPrice}
-                              onChange={(next) =>
-                                onChangeProcessingFeeManualRows(
-                                  manualFeeRows.map((r) =>
-                                    r.id === row.id
-                                      ? { ...r, unitPrice: nonNegativeOrNull(next) }
-                                      : r
-                                  )
-                                )
-                              }
-                              decimals={3}
-                              className="w-24 h-8 px-2 rounded border border-neutral-300 text-xs focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
-                            />
-                            <span className="text-neutral-500">元/米</span>
-                            <button
-                              type="button"
-                              aria-label="删除加工费组合"
-                              data-testid="manual-fee-remove"
-                              title="删除这一条加工费组合"
-                              onClick={() =>
-                                onChangeProcessingFeeManualRows(
-                                  manualFeeRows.filter((r) => r.id !== row.id)
-                                )
-                              }
-                              className="rounded p-1 text-neutral-500 hover:bg-neutral-100 hover:text-red-600"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                            {nameErr !== '' && (
-                              <span
-                                data-testid="manual-fee-name-error"
-                                className="w-full text-amber-600"
-                              >
-                                {nameErr}
-                              </span>
-                            )}
-                            {priceErr !== '' && (
-                              <span
-                                data-testid="manual-fee-price-error"
-                                className="w-full text-amber-600"
-                              >
-                                {priceErr}
-                              </span>
-                            )}
-                          </div>
-                        )
-                      })}
+                    <div className="mt-2" data-testid="manual-fee-rows">
+                      <div
+                        className={`grid grid-cols-[minmax(0,1fr)_84px_56px_80px_84px_24px] items-center gap-2 pb-1 ${FONT_PX_11} text-neutral-400`}
+                      >
+                        <span>加工费名称</span>
+                        <span>单价(元)</span>
+                        <span>单位</span>
+                        <span>数量</span>
+                        <span className="text-right">小计</span>
+                        <span />
+                      </div>
+                      <div className="space-y-1.5">
+                        {manualFeeRows.map((row) => {
+                          const nameErr =
+                            errors[`line_${line.id}_manualFee_${row.id}_name`] ?? ''
+                          const priceErr =
+                            errors[`line_${line.id}_manualFee_${row.id}_price`] ?? ''
+                          const unitErr =
+                            errors[`line_${line.id}_manualFee_${row.id}_unit`] ?? ''
+                          const quantityErr =
+                            errors[`line_${line.id}_manualFee_${row.id}_quantity`] ?? ''
+                          return (
+                            <div key={row.id} data-testid="manual-fee-row" className="space-y-1">
+                              <div className="grid grid-cols-[minmax(0,1fr)_84px_56px_80px_84px_24px] items-center gap-2">
+                                <input
+                                  data-testid="manual-fee-name"
+                                  aria-label="加工费名称"
+                                  placeholder="如 打孔 / 安装费"
+                                  maxLength={40}
+                                  value={row.name}
+                                  onChange={(e) =>
+                                    onChangeProcessingFeeManualRows(
+                                      manualFeeRows.map((r) =>
+                                        r.id === row.id ? { ...r, name: e.target.value } : r
+                                      )
+                                    )
+                                  }
+                                  className="h-8 w-full min-w-0 rounded border border-neutral-300 px-2 text-xs focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                                />
+                                <NumberInput
+                                  data-testid="manual-fee-price"
+                                  aria-label="加工费单价（元/单位）"
+                                  placeholder="单价"
+                                  value={row.unitPrice}
+                                  onChange={(next) =>
+                                    onChangeProcessingFeeManualRows(
+                                      manualFeeRows.map((r) =>
+                                        r.id === row.id
+                                          ? { ...r, unitPrice: nonNegativeOrNull(next) }
+                                          : r
+                                      )
+                                    )
+                                  }
+                                  decimals={3}
+                                  className="h-8 w-full min-w-0 px-2 rounded border border-neutral-300 text-xs focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                                />
+                                <input
+                                  data-testid="manual-fee-unit"
+                                  aria-label="加工费单位"
+                                  placeholder="单位"
+                                  maxLength={8}
+                                  value={row.unit}
+                                  onChange={(e) =>
+                                    onChangeProcessingFeeManualRows(
+                                      manualFeeRows.map((r) =>
+                                        r.id === row.id ? { ...r, unit: e.target.value } : r
+                                      )
+                                    )
+                                  }
+                                  className="h-8 w-full min-w-0 rounded border border-neutral-300 px-2 text-xs focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                                />
+                                <NumberInput
+                                  data-testid="manual-fee-quantity"
+                                  aria-label="加工费数量"
+                                  placeholder="数量"
+                                  value={row.quantity}
+                                  onChange={(next) =>
+                                    onChangeProcessingFeeManualRows(
+                                      manualFeeRows.map((r) =>
+                                        r.id === row.id
+                                          ? { ...r, quantity: positiveOrNull(next) }
+                                          : r
+                                      )
+                                    )
+                                  }
+                                  decimals={3}
+                                  className="h-8 w-full min-w-0 px-2 rounded border border-neutral-300 text-xs focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/15"
+                                />
+                                <span
+                                  data-testid="manual-fee-amount"
+                                  className="text-right text-xs tabular-nums text-neutral-700"
+                                >
+                                  {row.unitPrice != null && row.quantity != null
+                                    ? formatAmount(row.unitPrice * row.quantity)
+                                    : '—'}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label="删除加工费"
+                                  data-testid="manual-fee-remove"
+                                  title="删除这一条加工费"
+                                  onClick={() =>
+                                    onChangeProcessingFeeManualRows(
+                                      manualFeeRows.filter((r) => r.id !== row.id)
+                                    )
+                                  }
+                                  className="rounded p-1 text-neutral-500 hover:bg-neutral-100 hover:text-red-600"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                              {nameErr !== '' && (
+                                <span
+                                  data-testid="manual-fee-name-error"
+                                  className="block text-amber-600"
+                                >
+                                  {nameErr}
+                                </span>
+                              )}
+                              {priceErr !== '' && (
+                                <span
+                                  data-testid="manual-fee-price-error"
+                                  className="block text-amber-600"
+                                >
+                                  {priceErr}
+                                </span>
+                              )}
+                              {unitErr !== '' && (
+                                <span
+                                  data-testid="manual-fee-unit-error"
+                                  className="block text-amber-600"
+                                >
+                                  {unitErr}
+                                </span>
+                              )}
+                              {quantityErr !== '' && (
+                                <span
+                                  data-testid="manual-fee-quantity-error"
+                                  className="block text-amber-600"
+                                >
+                                  {quantityErr}
+                                </span>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
                     </div>
                   )}
                   <button
@@ -1865,12 +1937,21 @@ export function LineItemBlock({
                     onClick={() =>
                       onChangeProcessingFeeManualRows([
                         ...manualFeeRows,
-                        { id: genId(), name: '', unitPrice: null },
+                        {
+                          id: genId(),
+                          name: '',
+                          unitPrice: null,
+                          unit: '米',
+                          quantity:
+                            Number.isFinite(Number(line.quantity)) && Number(line.quantity) > 0
+                              ? Number(line.quantity)
+                              : null,
+                        },
                       ])
                     }
                     className="mt-2 inline-flex items-center rounded border border-dashed border-neutral-300 px-2 py-1 text-xs text-neutral-600 hover:border-primary-500 hover:text-primary-600"
                   >
-                    添加工费组合
+                    添加自定义加工费
                   </button>
                 </div>
               )}

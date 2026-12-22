@@ -828,7 +828,14 @@ CREATE TABLE orders (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     deleted INTEGER DEFAULT 0,
     -- 来自 V233__add_order_external_no.sql（issue #9761）：追加在末位，与 ALTER 的追加位一致
-    external_order_no VARCHAR(64)                   -- 旧系统订单号（迁移导入幂等键）；NULL=非迁移单（存量/正常建单，不回填、不猜）
+    external_order_no VARCHAR(64),                  -- 旧系统订单号（迁移导入幂等键）；NULL=非迁移单（存量/正常建单，不回填、不猜）
+    -- 订单作废标记（V250，issue #10182）：仅管理员可作废；作废数据只展示，不参与计算/衍生/操作
+    voided_at TIMESTAMP WITH TIME ZONE,             -- NULL = 生效
+    voided_by VARCHAR(64),                          -- 作废人 users.id
+    void_reason TEXT,                               -- 作废原因（必填，留痕）
+    -- 收款方式（V254，issue #10357）：复用财务支付方式词表
+    payment_method VARCHAR(32),                     -- 收款方式：wechat 微信 / alipay 支付宝 / bank_transfer 银行转账 / cash 现金 / other 其他；NULL = 未采集
+    payment_method_remark VARCHAR(64)               -- 银行转账（哪家银行）/ 其他（自定义说明）的备注；其余方式为 NULL
 );
 
 -- 订单明细表
@@ -914,6 +921,30 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_payment_qrcode_tenant_type
 COMMENT ON TABLE tenant_payment_qrcodes IS '企业收款二维码（微信/支付宝）：顾客扫码直接付给商家，平台不经手资金（二清规避，issue #3990）';
 
 -- ================================================
+-- 9.4c 单据抬头（V256，issue #10373）：企业信息支持多个「企业名称 / 地址 / 电话」，
+-- 打印单据默认用默认抬头，可在打印预览里切换。
+-- ================================================
+CREATE TABLE IF NOT EXISTS tenant_doc_headers (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    company_name VARCHAR(200) NOT NULL,
+    address VARCHAR(500),
+    phone VARCHAR(100),
+    is_default BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_tenant_doc_headers_tenant
+    ON tenant_doc_headers (tenant_id, id) WHERE deleted = 0;
+CREATE UNIQUE INDEX IF NOT EXISTS uk_tenant_doc_headers_default
+    ON tenant_doc_headers (tenant_id) WHERE is_default AND deleted = 0;
+COMMENT ON TABLE tenant_doc_headers IS
+    '单据抬头（V256，issue #10373）：企业信息里可维护多条（企业名称 / 地址 / 电话），打印单据默认用默认抬头并可切换。';
+COMMENT ON COLUMN tenant_doc_headers.is_default IS
+    '是否默认抬头：一个租户至多一条（uk_tenant_doc_headers_default 兜底）；打印预览默认选中它。';
+
+-- ================================================
 -- 9.5 加工单表（issue #3340，V43 迁移；订单 producing 阶段子进度）
 -- ================================================
 CREATE TABLE IF NOT EXISTS processing_orders (
@@ -923,7 +954,7 @@ CREATE TABLE IF NOT EXISTS processing_orders (
     processing_order_no VARCHAR(32) NOT NULL,
     processor VARCHAR(128),
     expected_delivery_date DATE,
-    status VARCHAR(32) NOT NULL DEFAULT 'generated',  -- generated/issued/in_processing/completed/cancelled
+    status VARCHAR(32) NOT NULL DEFAULT 'generated',  -- generated/issued/in_processing/completed/outbound_completed/cancelled（outbound_completed = 出库完成，V246 / issue #10135）
     items_snapshot JSONB NOT NULL DEFAULT '[]',
     remark TEXT,
     template_version INT DEFAULT 1,
@@ -944,11 +975,16 @@ CREATE TABLE IF NOT EXISTS processing_orders (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     deleted INT DEFAULT 0,
     order_kind VARCHAR(16) NOT NULL DEFAULT 'processing',  -- 单据类型（V159，issue #7079）：processing 加工（成品帘；混合单也在这一档）/ outbound 出库（卖布单：快照每一行 saleForm=布料）；生成时冻结、存量行不回填。列位 = ALTER … ADD COLUMN 的追加位（与存量库列序逐位相同）
-    processor_supplier_id VARCHAR(64)                       -- 外发承接方档案引用（V193，issue #7723）：NULL = 本厂自做 / 存量单；名称快照仍在 processor 列。列位 = ALTER ADD COLUMN 的追加位
+    processor_supplier_id VARCHAR(64),                      -- 外发承接方档案引用（V193，issue #7723）：NULL = 本厂自做 / 存量单；名称快照仍在 processor 列。列位 = ALTER ADD COLUMN 的追加位
+    outbound_completed_at TIMESTAMP WITH TIME ZONE,        -- 出库完成时刻（V246，issue #10135）：与加工完成时刻分开；列位 = ALTER ADD COLUMN 的追加位
+    -- 订单作废联动标记（V250，issue #10182）
+    voided_at TIMESTAMP WITH TIME ZONE,
+    voided_by VARCHAR(64),
+    void_reason TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uk_processing_orders_active
     ON processing_orders (order_id)
-    WHERE deleted = 0 AND status IN ('generated', 'issued', 'in_processing', 'completed');
+    WHERE deleted = 0 AND status IN ('generated', 'issued', 'in_processing', 'completed', 'outbound_completed');
 CREATE INDEX IF NOT EXISTS idx_processing_orders_tenant_status
     ON processing_orders (tenant_id, status);
 CREATE UNIQUE INDEX IF NOT EXISTS uk_processing_orders_no
@@ -1194,6 +1230,15 @@ COMMENT ON COLUMN production_crafts.is_default IS
     '不变式：每租户活跃工艺中**恰好一条**（部分唯一索引 uk_production_crafts_tenant_default 保证 ≤1）。'
     '⚠️ 缺默认工艺时**不得静默取常量**：要么 fail-closed，要么取种子默认值 + 在 route_source 上显式标记。';
 
+-- P2b（V253，issue #10207）：加工项声明工艺从名称串收成 craft_id；craft_hint 过渡期保留为读镜像。
+ALTER TABLE processing_items ADD COLUMN IF NOT EXISTS craft_id VARCHAR(64) REFERENCES production_crafts(id);
+CREATE INDEX IF NOT EXISTS idx_processing_items_craft
+    ON processing_items (tenant_id, craft_id)
+    WHERE craft_id IS NOT NULL;
+
+
+
+
 -- ── 算料公式**租户级配置**（V80，issue #4528 = 包 E；设计 docs/design/craft-calc-and-fabric-routing.md §4.2）──
 -- bootstrap 终态：本文件由 docker-entrypoint-initdb.d 执行，**迁移链不在该栈运行**
 -- ⇒ 只写迁移 = 新建库无该表 ⇒ 配置读写端点 500（同 #3270 形态，不是账面问题）。
@@ -1388,7 +1433,11 @@ CREATE TABLE IF NOT EXISTS processing_position_operations (
     started_at TIMESTAMP WITH TIME ZONE,             -- 开工时刻（C 模式预留）
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted INTEGER NOT NULL DEFAULT 0
+    deleted INTEGER NOT NULL DEFAULT 0,
+    -- 订单作废联动标记（V250，issue #10182）：作废后仅展示，不参与进度/计件/操作
+    voided_at TIMESTAMP WITH TIME ZONE,
+    voided_by VARCHAR(64),
+    void_reason TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_position_operations_po
     ON processing_position_operations (processing_order_id, position_name, seq)
@@ -1413,7 +1462,11 @@ CREATE TABLE IF NOT EXISTS processing_order_sets (
     position_item_ids JSONB NOT NULL DEFAULT '[]',   -- 本套的部位行 order_items.id 数组（有序）
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted INTEGER NOT NULL DEFAULT 0
+    deleted INTEGER NOT NULL DEFAULT 0,
+    -- 订单作废联动标记（V250，issue #10182）
+    voided_at TIMESTAMP WITH TIME ZONE,
+    voided_by VARCHAR(64),
+    void_reason TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uk_processing_order_sets_index
     ON processing_order_sets (tenant_id, processing_order_id, set_index)
@@ -1430,6 +1483,8 @@ CREATE TABLE IF NOT EXISTS processing_set_part_tokens (
     set_id VARCHAR(64) NOT NULL REFERENCES processing_order_sets(id),
     order_item_id VARCHAR(36) NOT NULL,              -- 部位行（一部位一码）
     position_kind VARCHAR(16),
+    piece_kind VARCHAR(16) NOT NULL DEFAULT 'part',  -- V260 / #10438：part 成品帘码 / option 专属件码
+    option_name VARCHAR(64) NOT NULL DEFAULT '',     -- 专属件语义名（余料带回/绑带）；part 行空串
     token VARCHAR(64),                               -- 32 位 UUID 去横线；撤销 = 置 NULL（不换新 token）
     short_code CHAR(8),                              -- 人可读短码（V99，issue #4802）：8 位 Crockford Base32、随机、全局唯一；印刷品写 /s/<短码>
     print_count INTEGER NOT NULL DEFAULT 0,
@@ -1442,7 +1497,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_set_part_tokens_token
     WHERE deleted = 0;
 CREATE UNIQUE INDEX IF NOT EXISTS uk_set_part_tokens_part
     ON processing_set_part_tokens (tenant_id, set_id, order_item_id)
-    WHERE deleted = 0;
+    WHERE deleted = 0 AND piece_kind = 'part';
+-- 专属件码（V260 / #10438）：同套同部位、同一专属选项只有一张
+CREATE UNIQUE INDEX IF NOT EXISTS uk_set_part_tokens_option
+    ON processing_set_part_tokens (tenant_id, set_id, order_item_id, option_name)
+    WHERE deleted = 0 AND piece_kind = 'option';
 -- 短码全局唯一（V99，issue #4802）：`/s/<短码>` 那一跳**没有**租户上下文 ⇒ 跨租户也必须唯一
 CREATE UNIQUE INDEX IF NOT EXISTS uk_set_part_tokens_short_code
     ON processing_set_part_tokens (short_code)
@@ -1511,7 +1570,11 @@ CREATE TABLE IF NOT EXISTS production_work_logs (
     work_type VARCHAR(16) NOT NULL DEFAULT 'normal', -- 报工三态：normal/rework/scrap
     work_date DATE NOT NULL DEFAULT CURRENT_DATE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted INTEGER NOT NULL DEFAULT 0
+    deleted INTEGER NOT NULL DEFAULT 0,
+    -- 订单作废联动标记（V250，issue #10182）：作废后仅供展示，不参与计件/工资/质量成本等任何计算
+    voided_at TIMESTAMP WITH TIME ZONE,
+    voided_by VARCHAR(64),
+    void_reason TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_work_logs_po
     ON production_work_logs (processing_order_id, operation_id)
@@ -1519,6 +1582,9 @@ CREATE INDEX IF NOT EXISTS idx_work_logs_po
 CREATE INDEX IF NOT EXISTS idx_work_logs_worker_date
     ON production_work_logs (tenant_id, worker_name, work_date)
     WHERE deleted = 0;
+-- 裁剪批次审计（V246，issue #10137）：分配批次 vs 实际裁剪批次（bootstrap 终态对齐）。
+ALTER TABLE production_work_logs ADD COLUMN IF NOT EXISTS assigned_batch_no VARCHAR(64);
+ALTER TABLE production_work_logs ADD COLUMN IF NOT EXISTS actual_batch_no VARCHAR(64);
 
 COMMENT ON TABLE production_operations IS '生产工序库：分组（裁剪/车位/后道/其他）+ 按部位分设 + 计件单价（V49，issue #3995）';
 COMMENT ON TABLE production_routings IS '工艺路线模板：部位×工艺 → 基准工序序列（V49，issue #3995）';
@@ -1590,6 +1656,132 @@ CREATE INDEX IF NOT EXISTS idx_op_position_price_versions_row
 COMMENT ON TABLE production_operation_position_price_versions IS '部位价目矩阵格的计件单价版本（V86，issue #4587）：每次**真变价**一行；当前价 = production_operation_positions.unit_price 本身，本表只记变更';
 COMMENT ON COLUMN production_operation_position_price_versions.unit_price IS '本次变更后的**计件**单价（元/单位，付工人）；NULL = 未定价或明确不做（≠ 0 元，0 是定价为 0 元）';
 
+-- 生产配置域重构（V249，issue #10174 / 总单 #10172）的 expand 表：一租户一道逻辑工序一行。
+-- 与 V249__expand_operation_definitions.sql 同口径；本段是 bootstrap 终态（迁移链不在该栈运行）。
+-- 旧 production_operations / production_operation_positions 在 P1b 切换前仍是运行面真值源；
+-- 新表先回填，读面不读它。单价 NULL = 未定价，0 = 明确定价 0 元；不再有部位维。
+CREATE TABLE IF NOT EXISTS production_operation_definitions (
+    id VARCHAR(64) PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    name VARCHAR(64) NOT NULL,
+    group_name VARCHAR(16) NOT NULL DEFAULT '其他',
+    unit VARCHAR(16) NOT NULL DEFAULT '米',
+    scope VARCHAR(16) NOT NULL DEFAULT 'position',
+    unit_price NUMERIC(10,2),
+    is_start_marker BOOLEAN NOT NULL DEFAULT FALSE,
+    sort_order INT NOT NULL DEFAULT 0,
+    status VARCHAR(16) NOT NULL DEFAULT 'active',
+    source VARCHAR(16),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    deleted INTEGER NOT NULL DEFAULT 0,
+    CONSTRAINT ck_production_operation_definitions_unit_price
+        CHECK (unit_price IS NULL OR unit_price >= 0),
+    CONSTRAINT ck_production_operation_definitions_status
+        CHECK (status IN ('active', 'disabled')),
+    CONSTRAINT ck_production_operation_definitions_scope
+        CHECK (scope IN ('position', 'set'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_production_operation_definitions_tenant_name
+    ON production_operation_definitions (tenant_id, name)
+    WHERE deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_production_operation_definitions_tenant_status
+    ON production_operation_definitions (tenant_id, status);
+
+CREATE TABLE IF NOT EXISTS production_operation_definition_versions (
+    id VARCHAR(64) PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    operation_id VARCHAR(64) NOT NULL REFERENCES production_operation_definitions(id),
+    name VARCHAR(64) NOT NULL,
+    group_name VARCHAR(16) NOT NULL DEFAULT '其他',
+    unit VARCHAR(16) NOT NULL DEFAULT '米',
+    scope VARCHAR(16) NOT NULL DEFAULT 'position',
+    unit_price NUMERIC(10,2),
+    is_start_marker BOOLEAN NOT NULL DEFAULT FALSE,
+    sort_order INT NOT NULL DEFAULT 0,
+    status VARCHAR(16) NOT NULL DEFAULT 'active',
+    source VARCHAR(16),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_operation_def_versions_operation
+    ON production_operation_definition_versions (operation_id, created_at DESC)
+    WHERE deleted = 0;
+COMMENT ON TABLE production_operation_definitions IS
+    '工序定义（V249，issue #10174）：一道逻辑工序一行；无部位后缀 / 无变体名；unit_price 为唯一当前价（NULL=未定价，0=明确定价 0 元）';
+COMMENT ON TABLE production_operation_definition_versions IS
+    '工序定义版本账（V249）：每次真变更追加一行；当前值以 production_operation_definitions 为准';
+
+-- 工序配置域重构 P2a（V252，issue #10206）：条件（触发维 ID）+ 特殊选项（对客价）。
+CREATE TABLE IF NOT EXISTS production_special_options (
+    id VARCHAR(64) PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    name VARCHAR(64) NOT NULL,
+    unit VARCHAR(16) NOT NULL DEFAULT '套',
+    customer_unit_price NUMERIC(12,2),
+    status VARCHAR(16) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disabled')),
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    source VARCHAR(32),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    deleted INTEGER NOT NULL DEFAULT 0,
+    order_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    wash_label_print BOOLEAN NOT NULL DEFAULT FALSE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_production_special_options_tenant_name
+    ON production_special_options (tenant_id, name)
+    WHERE deleted = 0;
+
+CREATE TABLE IF NOT EXISTS production_operation_conditions (
+    id VARCHAR(64) PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    operation_id VARCHAR(64) NOT NULL REFERENCES production_operation_definitions(id),
+    trigger_kind VARCHAR(32),
+    craft_id VARCHAR(64) REFERENCES production_crafts(id),
+    processing_item_id VARCHAR(64) REFERENCES processing_items(id),
+    special_option_id VARCHAR(64) REFERENCES production_special_options(id),
+    sales_form VARCHAR(64),
+    position VARCHAR(32),
+    action VARCHAR(16) NOT NULL CHECK (action IN ('insert', 'remove')),
+    status VARCHAR(16) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disabled')),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    deleted INTEGER NOT NULL DEFAULT 0,
+    CONSTRAINT chk_operation_condition_one_trigger CHECK (
+        (trigger_kind IS NULL AND position IS NOT NULL
+            AND craft_id IS NULL AND processing_item_id IS NULL AND special_option_id IS NULL AND sales_form IS NULL)
+        OR (trigger_kind IN ('craft') AND craft_id IS NOT NULL
+            AND processing_item_id IS NULL AND special_option_id IS NULL AND sales_form IS NULL)
+        OR (trigger_kind IN ('processing_item') AND processing_item_id IS NOT NULL
+            AND craft_id IS NULL AND special_option_id IS NULL AND sales_form IS NULL)
+        OR (trigger_kind IN ('special_option') AND special_option_id IS NOT NULL
+            AND craft_id IS NULL AND processing_item_id IS NULL AND sales_form IS NULL)
+        OR (trigger_kind IN ('sales_form') AND sales_form IS NOT NULL
+            AND craft_id IS NULL AND processing_item_id IS NULL AND special_option_id IS NULL)
+    )
+);
+CREATE INDEX IF NOT EXISTS idx_operation_conditions_tenant_operation
+    ON production_operation_conditions (tenant_id, operation_id)
+    WHERE deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_operation_conditions_tenant_trigger
+    ON production_operation_conditions (tenant_id, trigger_kind, position)
+    WHERE deleted = 0;
+
+CREATE TABLE IF NOT EXISTS production_route_template_operations (
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    route_id VARCHAR(64) NOT NULL REFERENCES production_route_templates(id),
+    operation_id VARCHAR(64) NOT NULL REFERENCES production_operation_definitions(id),
+    PRIMARY KEY (route_id, operation_id)
+);
+CREATE INDEX IF NOT EXISTS idx_route_template_operations_operation
+    ON production_route_template_operations (operation_id);
+
+CREATE TABLE IF NOT EXISTS production_route_template_positions (
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    route_id VARCHAR(64) NOT NULL REFERENCES production_route_templates(id),
+    position VARCHAR(32) NOT NULL,
+    PRIMARY KEY (route_id, position)
+);
 -- 未定价实例的**显式补价**动作账（V94，issue #4709 C）
 -- 迁移链同款见 backend/admin-api/src/main/resources/db/migration/V94__create_instance_repricing_logs.sql
 -- 为什么两处都要：本文件是**全新库的一次性 bootstrap**（docker-entrypoint-initdb.d 执行），
@@ -3594,17 +3786,17 @@ INSERT INTO production_route_templates
 VALUES
   ('rt-v70-01', 1, '窗帘工序路线（默认）', TRUE,
    '["布帘", "纱帘", "帘头"]'::jsonb,
-   '["精裁", "三边", "熨烫", "定型", "复烫", "车被", "外帘打卷", "打包", "外帘装袋", "外帘发货"]'::jsonb,
+   '["精裁", "三边", "熨烫", "复烫", "车被", "外帘打卷", "打包", "外帘装袋", "外帘发货"]'::jsonb,
    'active'),
-  -- 第 2 条基础路线（V79，issue #4529 包 F）：布料单专用，`is_default=FALSE`
+  -- 第 2 条基础路线（V79，issue #4529 包 F）：面料单专用，`is_default=FALSE`
   -- （每租户**恰好一条**默认 —— 部分唯一索引 uk_production_route_templates_tenant_default 保证）。
-  -- 🔴 主线是 **V88 ③ 之后的终态** `["裁剪", "打包"]`（V88 在迁移链上把 `配料` 手术式替换成 `裁剪`；
-  -- 用户裁定逐字「布料单该用 **裁剪**」）—— 本文件是终态，必须与迁移链终态**逐项一致**。
+  -- 🔴 主线自 issue #10390（用户 2026-12-22 裁定）起 = `["裁剪"]`（整卷 / 散剪一致；
+  -- 面料单独立路线、不消费条件规则）—— 本文件是终态，必须与迁移链终态（V257）**逐项一致**。
   -- ⚠️ 模板本身**必须保留**（`positions = ["布料"]`）：删它会让 `routeTemplateFor` 返回 null
-  -- ⇒ T2 回落默认路线（窗帘 10 道）⇒ 布料单**多出**一堆窗帘工序（更糟）。
+  -- ⇒ T2 回落默认路线（窗帘 10 道）⇒ 面料单**多出**一堆窗帘工序（更糟）。
   ('rt-v79-01', 1, '布料工序路线', FALSE,
    '["布料"]'::jsonb,
-   '["裁剪", "打包"]'::jsonb,
+   '["裁剪"]'::jsonb,
    'active')
 ON CONFLICT (id) DO NOTHING;
 
@@ -3641,16 +3833,9 @@ VALUES
   ('rr-v70-26', 1, 'option', '防翘扣', NULL, 'insert', '防翘扣', '三边', 260, 'active')
 ON CONFLICT (id) DO NOTHING;
 
--- issue #7523：整卷布料单 = 出库 → 打包（先 insert 出库（锚点 裁剪），再 remove 裁剪）。
--- 🔴 **独立成块**（不并进 rr-v70）：rr-v70 是与 V71 逐行冻结的来源镜像
--- （tests/unit_ci_workflows/test_v93_route_rules_backfill.py 的 `_RULE_BLOCK_SOURCES`）。
-INSERT INTO production_route_rules
-    (id, tenant_id, trigger_kind, trigger_value, position, action,
-     operation, after_operation, priority, status)
-VALUES
-  ('rr-v186-01', 1, 'sales_form', 'full_roll', NULL, 'insert', '出库', '裁剪', 270, 'active'),
-  ('rr-v186-02', 1, 'sales_form', 'full_roll', NULL, 'remove', '裁剪', NULL, 280, 'active')
-ON CONFLICT (id) DO NOTHING;
+-- issue #10390（用户 2026-12-22 裁定）：面料单独立路线、只有「裁剪」一道工序，不消费任何
+-- 条件工序规则 ⇒ issue #7523 的 `full_roll → 出库 / remove 裁剪` 两条售卖方式规则退场
+-- （建库终态不再种；存量由 V257 软删旧规则与条件镜像）。
 
 -- ── 工序路线模型重构 P2 的终态种子（V72，issue #4432 = 母单 #4423 P2/3）──
 -- 与 V72__switch_routing_model_consumers.sql **同口径**：按租户循环（`FROM tenants`）为**每一个**
@@ -3704,7 +3889,7 @@ SELECT 'rt-v72-' || t.id, t.id, '窗帘工序路线（默认）', TRUE,
        '["布帘", "纱帘", "帘头"]'::jsonb,
        COALESCE(
            (SELECT jsonb_agg(s.step ORDER BY s.ord)
-              FROM unnest(ARRAY['精裁', '三边', '熨烫', '定型', '复烫', '车被',
+              FROM unnest(ARRAY['精裁', '三边', '熨烫', '复烫', '车被',
                                 '外帘打卷', '外帘装袋', '外帘发货']) WITH ORDINALITY AS s(step, ord)
              WHERE s.step IN (
                  SELECT CASE
@@ -3719,7 +3904,7 @@ SELECT 'rt-v72-' || t.id, t.id, '窗帘工序路线（默认）', TRUE,
                      ELSE o.name END
                    FROM production_operations o
                   WHERE o.tenant_id = t.id AND o.deleted = 0 AND o.status = 'active')),
-           '["精裁", "三边", "熨烫", "定型", "复烫", "车被", "外帘打卷", "外帘装袋", "外帘发货"]'::jsonb),
+           '["精裁", "三边", "熨烫", "复烫", "车被", "外帘打卷", "外帘装袋", "外帘发货"]'::jsonb),
        'active'
   FROM tenants t
  WHERE t.deleted = 0
@@ -3954,6 +4139,8 @@ ALTER TABLE processing_items ADD COLUMN IF NOT EXISTS craft_hint VARCHAR(16);
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS logo VARCHAR(512);
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS notification_enabled BOOLEAN DEFAULT FALSE;
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS notification_email VARCHAR(128);
+-- 启用批量派单开关（V242，issue #10026）：默认 FALSE（订单创建后直接下发加工）；TRUE 走批量派单流程。
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS batch_dispatch_enabled BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- 入驻申请 AI 甄别字段（V18）
 ALTER TABLE tenant_applications ADD COLUMN IF NOT EXISTS company_name_norm VARCHAR(255);
@@ -4255,7 +4442,11 @@ CREATE TABLE IF NOT EXISTS quality_inspections (
     reason_code VARCHAR(32),
     inspected_at TIMESTAMP WITH TIME ZONE NOT NULL,    -- 检验时刻（业务时钟单点 BusinessClock）
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    deleted INTEGER NOT NULL DEFAULT 0
+    deleted INTEGER NOT NULL DEFAULT 0,
+    -- 订单作废联动标记（V250，issue #10182）
+    voided_at TIMESTAMP WITH TIME ZONE,
+    voided_by VARCHAR(64),
+    void_reason TEXT
 );
 -- 读面主路径 = 「这件成品帘的质检记录」（时间倒序；同件可多条 = 返工后重检，**无**唯一约束是有意的）
 CREATE INDEX IF NOT EXISTS idx_quality_inspections_item
@@ -4612,6 +4803,10 @@ CREATE TABLE IF NOT EXISTS rework_orders (
     set_id VARCHAR(64),
     set_no VARCHAR(64),
     position_name VARCHAR(128),
+    -- 订单作废联动标记（V250，issue #10182）
+    voided_at TIMESTAMP WITH TIME ZONE,
+    voided_by VARCHAR(64),
+    void_reason TEXT,
     CONSTRAINT ck_rework_orders_status CHECK (status IN ('draft', 'in_progress', 'done', 'cancelled')),
     CONSTRAINT ck_rework_orders_source CHECK (source IN ('after_sales', 'worker'))
 );
@@ -4737,6 +4932,8 @@ CREATE TABLE IF NOT EXISTS finished_goods_stock (
     set_index INTEGER,
     part_token_id VARCHAR(64),
     short_code VARCHAR(20),
+    piece_kind VARCHAR(16) NOT NULL DEFAULT 'part',  -- V260 / #10438：part 成品帘 / option 专属件
+    option_name VARCHAR(64) NOT NULL DEFAULT '',     -- 专属件语义名
     product_id VARCHAR(64),
     product_name VARCHAR(255),
     quantity NUMERIC(10,2) NOT NULL CHECK (quantity > 0),
@@ -4756,7 +4953,12 @@ CREATE INDEX IF NOT EXISTS idx_finished_goods_bin_in_stock
     WHERE status = 'in_stock' AND deleted = 0;
 CREATE UNIQUE INDEX IF NOT EXISTS uk_finished_goods_set_part_in_stock
     ON finished_goods_stock (tenant_id, set_id, order_item_id)
-    WHERE status = 'in_stock' AND deleted = 0 AND set_id IS NOT NULL;
+    WHERE status = 'in_stock' AND deleted = 0 AND set_id IS NOT NULL
+      AND piece_kind = 'part';
+CREATE UNIQUE INDEX IF NOT EXISTS uk_finished_goods_option_in_stock
+    ON finished_goods_stock (tenant_id, set_id, order_item_id, option_name)
+    WHERE status = 'in_stock' AND deleted = 0 AND set_id IS NOT NULL
+      AND piece_kind = 'option';
 CREATE UNIQUE INDEX IF NOT EXISTS uk_finished_goods_legacy_item_in_stock
     ON finished_goods_stock (tenant_id, order_id, order_item_id)
     WHERE status = 'in_stock' AND deleted = 0 AND set_id IS NULL;
@@ -4872,6 +5074,13 @@ CREATE TABLE IF NOT EXISTS kf_channels (
     secret_enc TEXT,
     secret_key_id VARCHAR(32),
     status VARCHAR(16) NOT NULL DEFAULT 'active',
+    -- 接入留痕（V236，issue #9577）：接入操作人 = users.id + 接入时姓名快照；均可空
+    -- （NULL = 功能上线前的存量接入，未记录、不伪造）。
+    -- 为什么落在建表体、而不在「bootstrap 对齐」段：kf_* 表在**本文件里晚于那段**定义，
+    -- 而 psql 带 ON_ERROR_STOP=1 ⇒ 前置的 ALTER 会因「表不存在」中止建库（同 V218 把
+    -- claimed_by/claimed_at 直接写进 kf_sync_cursor 建表体的口径）。
+    created_by VARCHAR(64),
+    created_by_name VARCHAR(64),
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     CONSTRAINT ck_kf_channels_auth_mode CHECK (auth_mode IN ('third_party', 'self_built')),
@@ -5170,3 +5379,84 @@ CREATE INDEX IF NOT EXISTS idx_waybill_orders_order
     ON waybill_orders (tenant_id, order_id);
 COMMENT ON TABLE waybill_orders IS
     '运单生命周期（V225，issue #9573 P1a）。取号 ≠ 发货：status=created 时订单仍「待发货」。';
+
+CREATE TABLE IF NOT EXISTS print_stations (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    name VARCHAR(64) NOT NULL,
+    token_hash VARCHAR(128) NOT NULL,
+    platform VARCHAR(32),
+    agent_version VARCHAR(32),
+    printers JSONB NOT NULL DEFAULT '[]'::jsonb,
+    last_seen_at TIMESTAMP WITH TIME ZONE,
+    created_by VARCHAR(64),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    revoked_at TIMESTAMP WITH TIME ZONE,
+    deleted INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_print_stations_token_hash
+    ON print_stations (token_hash) WHERE deleted = 0;
+
+CREATE INDEX IF NOT EXISTS idx_print_stations_tenant
+    ON print_stations (tenant_id) WHERE deleted = 0;
+
+CREATE TABLE IF NOT EXISTS print_station_pair_codes (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    code VARCHAR(12) NOT NULL,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    used_at TIMESTAMP WITH TIME ZONE,
+    created_by VARCHAR(64),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_print_station_pair_codes_code
+    ON print_station_pair_codes (code);
+
+CREATE INDEX IF NOT EXISTS idx_print_station_pair_codes_tenant
+    ON print_station_pair_codes (tenant_id, created_at DESC);
+
+COMMENT ON TABLE print_stations IS
+    '生意管家打印站（V239，issue #9871）：带打印机的电脑上的常驻代理 = 一台设备，不绑 ERP 账号。';
+COMMENT ON TABLE print_station_pair_codes IS
+    '打印站配对码（V239，issue #9871）：一次性、短时效；打印站用码换设备 token（库里只存 token 哈希）。';
+
+CREATE TABLE IF NOT EXISTS print_station_jobs (
+    id BIGSERIAL PRIMARY KEY,
+    tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+    station_id BIGINT NOT NULL REFERENCES print_stations(id),
+    printer_name VARCHAR(200) NOT NULL,
+    doc_target VARCHAR(32) NOT NULL,
+    order_id VARCHAR(64) NOT NULL,
+    media_id VARCHAR(64) NOT NULL,
+    print_token_hash VARCHAR(128) NOT NULL,
+    print_token_expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    print_token_used_at TIMESTAMP WITH TIME ZONE,
+    status VARCHAR(16) NOT NULL DEFAULT 'pending',
+    error_message VARCHAR(500),
+    created_by VARCHAR(64),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    dispatched_at TIMESTAMP WITH TIME ZONE,
+    printing_at TIMESTAMP WITH TIME ZONE,
+    finished_at TIMESTAMP WITH TIME ZONE,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    doc_header_id BIGINT,
+    CONSTRAINT ck_print_station_jobs_status
+        CHECK (status IN ('pending', 'dispatched', 'printing', 'succeeded', 'failed'))
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_print_station_jobs_token_hash
+    ON print_station_jobs (print_token_hash) WHERE deleted = 0;
+
+CREATE INDEX IF NOT EXISTS idx_print_station_jobs_tenant
+    ON print_station_jobs (tenant_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_print_station_jobs_station
+    ON print_station_jobs (station_id, created_at DESC);
+
+COMMENT ON TABLE print_station_jobs IS
+    '生意管家打印站任务（V240，issue #9871）：一次 = 某单据 → 某打印站的某台打印机；打印页 token 只存哈希、一次性、10 分钟。';
+COMMENT ON COLUMN print_station_jobs.doc_header_id IS
+    '本次打印使用的单据抬头 id（tenant_doc_headers.id）；NULL ⇒ 打印页按默认抬头回落';

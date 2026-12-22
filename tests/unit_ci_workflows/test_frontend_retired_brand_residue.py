@@ -5,7 +5,7 @@ r"""退役品牌名「米宝」在 `frontend/**` 的**类级**残余守卫（iss
 
 > 「C 端也不叫米宝了，C 端现在不提供 agent 形态，只提供技术能力，直接叫**智能客服**」
 
-最新命名：**B 端经营侧 = 黄金策**（agent 形态）；**C 端 = 智能客服**（无 agent 形态）。
+最新命名：**B 端经营侧 = 生意管家**（agent 形态）；**C 端 = 智能客服**（无 agent 形态）。
 「米宝」是**退役品牌名**，不应出现在任何用户可见面。
 
 命名散落在前端 ~58 个文件里（官网文案 / 后台设置 / 组件提示 / 商家小程序 / 冻结测试），
@@ -102,7 +102,7 @@ def test_frontend_live_face_has_no_unregistered_retired_brand():
         found.extend(violations(rel_path(path), path.read_text(encoding="utf-8", errors="replace"), entries))
     assert found == [], (
         f"frontend live 面仍有 {len(found)} 处未登记的「{OLD_NAME}」（它是**退役品牌名**："
-        "B 端 = 黄金策，C 端 = 智能客服）：\n  "
+        "B 端 = 生意管家，C 端 = 智能客服）：\n  "
         + "\n  ".join(found)
         + "\n确实是判据锚 / 合规小字的，登记进 tests/unit_ci_workflows/"
         "frontend_retired_brand_residue_ledger.json（只许缩短）。"

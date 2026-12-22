@@ -311,6 +311,8 @@ test.describe('作业看板 /production（作业单唯一入口）', () => {
     // 60s 容忍 Next dev on-demand 编译（冷启动/负载下可达数十秒）
     await expect(page.getByRole('heading', { name: '作业单' })).toBeVisible({ timeout: 60_000 })
     await expect(page.getByText('JG-20260601-0001')).toBeVisible({ timeout: 60_000 })
+    // issue #10229：作业单筛选默认收起；既有功能用例先展开筛选入口。
+    await page.getByTestId('search-panel-toggle').click()
   })
 
   test('列表渲染：加工单号/订单号/客户/商品摘要/状态徽章齐全', async ({ page }) => {

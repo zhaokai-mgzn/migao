@@ -15,3 +15,15 @@ export const deleteOperationPosition = (id: string) =>
   request.delete<ApiResponse<{ id: string; deleted: boolean }>>(
     `/api/admin/production/operation-positions/${id}`,
   )
+
+/**
+ * 补价目行（issue #9845）：给「工序库里在、没有任何价目行」的工序补一行。
+ *
+ * 后端写 `position='通用'`、`unit_price` 缺省 = 未定价（≠ 0 元）；同一 (租户, 逻辑名) 已有未删行 /
+ * 工序库里没这道工序 / 词表外键 ⇒ 422（一行不落库）。放本文件而非 `api.ts`：后者已冻结（见文件头）。
+ */
+export const createOperationPosition = (data: { logical_name: string; unit_price?: number | null }) =>
+  request.post<ApiResponse<Record<string, unknown>>>(
+    '/api/admin/production/operation-positions',
+    data,
+  )

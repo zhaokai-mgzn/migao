@@ -90,7 +90,7 @@ interface ChatState {
   toggleChoiceSelection: (sessionId: string, tool: string, label: string) => void
   clearChoiceSelections: (sessionId: string, tool: string) => void
 
-  // 浮窗「问黄金策」入口（issue #8236）：日报卡片等**外部入口**打开浮窗并预置一个问题。
+  // 浮窗「问生意管家」入口（issue #8236）：日报卡片等**外部入口**打开浮窗并预置一个问题。
   // 为什么提到 store：浮窗开关原先是 FloatingAssistant 的本地 state，外部打不开它。
   assistantOpen: boolean
   assistantDraft: string | null
@@ -640,7 +640,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     // 省流（非判据）：同一次浏览器会话里同一 route 只递一次（服务端另有权威上限）
     if (pendingPageEntry === route) return
     const { currentSessionId, isStreaming, sessions } = get()
-    // 没有会话 ⇒ 没有对话区可推（首次打开黄金策面板时会建会话）；正在回复 ⇒ 不打断本轮。
+    // 没有会话 ⇒ 没有对话区可推（首次打开生意管家面板时会建会话）；正在回复 ⇒ 不打断本轮。
     // 🔴 **此时不记 `pendingPageEntry`**：否则这一页的引导会**永久丢掉**（用户下次再进这一页
     // 就被省流挡掉）。不记 ⇒ 会话建好后 / 本轮结束后的下一次进页会重试。
     if (!currentSessionId || isStreaming) return

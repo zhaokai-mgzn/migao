@@ -27,7 +27,7 @@
 >   请求体、幂等键，以及**全部 DOM id / class / data-testid**（含 `id=wh5-report` —— 判据与前端脚本靠它们）**都没有改**。
 >   本文 §3.1 表里的「与【完成】按钮同屏可见」是 #4716 当时的措辞（【完成】更早、已被 #4967 改成【开工】）——
 >   该处**按仓库惯例保留历史原文**，不回填。
-> - 判据载体：`frontend/worker-h5/tests/` 与 `frontend/bmini-app/tests/worker-scan-report-copy-same-source.test.ts`
+> - 判据载体：`frontend/bmini-app/report-h5/tests/` 与 `frontend/bmini-app/tests/worker-scan-report-copy-same-source.test.ts`
 >   （跨面同源守卫的旧白名单**整体收掉**、BANNED 扩到本刀实际清掉的词 —— **判据强度只增不减**）。
 > 无法判定的进 §8.2，不替业务决定的进 §8.4。
 >
@@ -45,11 +45,11 @@
 
 ### 0.1 今天（**实测**：`frontend/bmini-app/src/pages/production/index/index.tsx`，578 行）
 
-今天的「工人端」= **B 端商家小程序（黄金策商家助手）里的生产页**，报工主体是**商家员工账号**：
+今天的「工人端」= **B 端商家小程序（生意管家商家助手）里的生产页**，报工主体是**商家员工账号**：
 
 | # | 动作 | 谁在做 |
 |---|---|---|
-| 1 | 打开微信 → 进「黄金策商家助手」小程序（或从聊天/我的小程序进） | 人 |
+| 1 | 打开微信 → 进「生意管家商家助手」小程序（或从聊天/我的小程序进） | 人 |
 | 2 | 登录（首次：`wx.login` + 手机号换号**跨租户匹配员工账号**；匹配不到 ⇒ **拒绝**） | 人 + 系统 |
 | 3 | 进「生产」页 → 点【扫码报工】 | 人 |
 | 4 | `Taro.scanCode` 扫加工单二维码（**码只到加工单级**：`processing_orders.qr_token`） | 人 |
@@ -75,7 +75,7 @@
 > ⚠️ **2026-10-10 改判（issue #6635 / #6638，用户逐字「工人无法选取某个工序报工，因为工序不是固定顺序的」）**：
 > 上面那句「不是这道？改」**已撤** —— 改成**正常的工序选择器**（标题「选工序（点哪道就领哪道）」；
 > 候选 = 系统推断那道（**显式选中**）+ 全部备选；点别的候选 = 既有一键改（归属仍由服务端校验），
-> 点已选中那道 = 不发请求）。把正常动作写成「例外」入口是错的。两个工人面（`/w/` 与 B 端 H5）
+> 点已选中那道 = 不发请求）。把正常动作写成「例外」入口是错的。两个工人面（`/b/report/` 与 B 端 H5）
 > **逐字同源**，判据 = 用例 PG-018（改一侧不改另一侧 ⇒ 红）。上面原文只作沿革保留。
 
 ### 0.3 「少掉的 3 步」去哪了（不是"少点一次按钮"）
@@ -131,7 +131,7 @@ https://app.migaozn.com/s/7K3M9QP2  ──302──▶  https://app.migaozn.com/
 |---|---|---|
 | 稳定域名 | **复用 `app.migaozn.com`**（实测已在用：C 端 H5 / 小程序合法域名 / nginx 已分流） | **不引新域名** —— 新域名 = 重新备案 = 已打印的码的额外风险 |
 | 稳定路径段 | `/s/<短码>`（服务端路由，**不是**前端路由） | 「换前端框架」时前端路由会变，服务端路由不会 |
-| 重定向目标 | 当前报工页 = **`/b/report/?t=<token>&tenant_id=&tenant_code=`**（nginx `rewrite ^/b/report/(.*)$ /w/$1 last` ⇒ 页面仍是 `/w/` 那份；**issue #7915 起整站五页**（报工/机台/计件/发货/返工）都挂在 `/b/report/` 下，页内跳转已改**相对** ⇒ 点进任何一页地址栏都留在 `/b`）（`frontend/worker-h5`，静态多页；**issue #7899（2026-10-27 用户裁定）起由 `/b/` 改回 `/w/`** —— `/b/` 那页是 #7812 P2a 的 MVP，且 SPA 落点要靠启动器补救跳转，已出过「第二次扫码渲染成商家首页」的现场（#7889）；能力对齐（#7813）后再切回） | **只改这一跳** ⇒ 已打印的码继续有效 |
+| 重定向目标 | 当前报工页 = **`/b/report/?t=<token>&tenant_id=&tenant_code=`**（nginx `rewrite ^/b/report/(.*)$ /b/report/$1 last` ⇒ 页面仍是 `/b/report/` 那份；**issue #7915 起整站五页**（报工/机台/计件/发货/返工）都挂在 `/b/report/` 下，页内跳转已改**相对** ⇒ 点进任何一页地址栏都留在 `/b`）（`frontend/bmini-app/report-h5`，静态多页；**issue #7899（2026-10-27 用户裁定）起由 `/b/` 改回 `/b/report/`** —— `/b/` 那页是 #7812 P2a 的 MVP，且 SPA 落点要靠启动器补救跳转，已出过「第二次扫码渲染成商家首页」的现场（#7889）；能力对齐（#7813）后再切回） | **只改这一跳** ⇒ 已打印的码继续有效 |
 | 谁实现 | **admin-api 新增端点** `GET /s/{shortCode}`（302）+ SecurityConfig 的 `permitAll` 列表**追加一条路径** | 短码 → token 要查库 ⇒ nginx 做不到；「只加不改」见 §7 |
 | 码的寿命 | **长寿命**（印刷品）+ **可撤销** | 撤销复用既有语义（§1.3.1） |
 
@@ -474,7 +474,7 @@ users (role='worker', permissions=[], worker_no=<工号>, password_hash=<PIN 的
 |---|---|---|---|
 | 1 | HTTPS 域名 | ✅ | 已有 |
 | 2 | **ICP 备案** | ✅ **已备案**（用户裁定） | —（风险解除） |
-| 3 | 稳定短链 + 服务端重定向 | ✅ **已落（issue #4802）** | 已落码：`GET /s/{短码}` ⇒ 服务端 **302** 到 `/b/?t=<token>&tenant_id=<id>`（§1.3；issue #7879 起由 `/w/` 改指 `/b/`，`/w/` 转兼容期） |
+| 3 | 稳定短链 + 服务端重定向 | ✅ **已落（issue #4802）** | 已落码：`GET /s/{短码}` ⇒ 服务端 **302** 到 `/b/?t=<token>&tenant_id=<id>`（§1.3；issue #7879 起由 `/b/report/` 改指 `/b/`，`/b/report/` 转兼容期） |
 | 4 | 人可读短码 + 输码入口 | ✅ **已落**（短码 = issue #4802；输码入口 = issue #4765） | 已落码：**8 位 Crockford Base32**（避开 `0/O`、`1/I/L`），与 `token` 同行两种表示（§1.4） |
 | 5 | 响应式两断点 | ❌ 待建 | 前端 |
 | 6 | 零 `wx.*` | 设计约束 | 前端 |
@@ -509,10 +509,10 @@ users (role='worker', permissions=[], worker_no=<工号>, password_hash=<PIN 的
      ├──────────────────────────────────────┤
      │ 第 14 套 · 本套工序                    │   ← issue #4967 交付物 2（本套 → 部位 → 工序）
      │  布帘                                 │
-     │   定型 · 应做 11.00 米 ¥3.50/米 待领 已报 0.00 米 │
-     │   打卷 · 应做 1.00 套  未定价   待领 已报 0.00 套 │
+     │   定型 · 应做 11.00 米  待报工  已报 0.00 米      │
+     │   打卷 · 应做 1.00 套   待报工  已报 0.00 套      │
      │  纱帘                                 │
-     │   定型 · 应做 4.00 米  ¥2.00/米 已领 已报 4.00 米 │
+     │   定型 · 应做 4.00 米   已报工  已报 4.00 米 报工人：李四 │
      └──────────────────────────────────────┘
 ④ 点【开工】（= 领活）→ 一次事务（§5.2）
 ⑤ 返回：本道完成 + 本套进度 + 本单累计计件 + 下一道是什么 + **本套工序明细**（原样透传）
@@ -523,7 +523,12 @@ users (role='worker', permissions=[], worker_no=<工号>, password_hash=<PIN 的
 页面**不**自己聚合、也不另拉 `GET /api/worker/production/orders/{orderId}/operations` 再按套重排
 （那就是**第二份口径**：部位名怎么取 / 算不算已完成的道 / 按什么排序 —— 两处迟早不同）。
 🔴 **缺值不渲染**：`set_overview` 缺失 / `positions` 为空 / 工序缺 `operation_id` ⇒ 整块（或该行）不出现
-（绝不渲染「undefined 米 / ¥NaN」）；`unit_price` 为 `null` = **未定价**（≠ 0 元，issue #4696）。
+（绝不渲染「undefined 米 / ¥NaN」）。`unit_price` 读面仍保留（`null` = 未定价 ≠ 0 元，issue #4696，供商家/agent），
+但**工人报工页不展示计件单价**（issue #10070：既不渲染 `unit_price`，也不渲染「未定价」占位）；
+每道工序行追加展示服务端 `workers`（报工人：normal 报工去重、首次报工时间序、空名「未署名」，缺值不渲染该行）
+与 `reported_at`（issue #10247：该工序最近一次 normal 报工的 `created_at`，缺值不渲染）；报工人与报工时间占工序行下方的整行
+（可换行、**不折叠 / 不截断**，名字多时完整显示）；部位内工序按 `reported_at` 升序排列（未报工排最后、同时间保持原序），部位之间按各自最早报工时间升序
+（无报工的部位按原序排最后）；排序在服务端 `setOverview` 唯一一份里做。
 
 ### 5.2 **一次事务**（#4687 §4.2 方案 A，**逐条落**）
 
@@ -552,7 +557,7 @@ users (role='worker', permissions=[], worker_no=<工号>, password_hash=<PIN 的
 > ⚠️ **2026-10-10 改判（issue #6635 / #6638，用户逐字「工人无法选取某个工序报工，因为工序不是固定顺序的」）**：
 > 上面那句「不是这道？改」**已撤** —— 改成**正常的工序选择器**（标题「选工序（点哪道就领哪道）」；
 > 候选 = 系统推断那道（**显式选中**）+ 全部备选；点别的候选 = 既有一键改（归属仍由服务端校验），
-> 点已选中那道 = 不发请求）。把正常动作写成「例外」入口是错的。两个工人面（`/w/` 与 B 端 H5）
+> 点已选中那道 = 不发请求）。把正常动作写成「例外」入口是错的。两个工人面（`/b/report/` 与 B 端 H5）
 > **逐字同源**，判据 = 用例 PG-018（改一侧不改另一侧 ⇒ 红）。上面原文只作沿革保留。
 
 | 场景 | 行为 |
@@ -748,11 +753,11 @@ git ls-tree -r --name-only origin/main backend/admin-api/src/main/resources/db/m
 > 调和结果：**`GET /scan` 以 main（切片②）为准，本单删掉自己那份重复实现**；
 > 本单只保留 **CORS 补头** 与页面，并**补该端点的旧码降级契约断言**（见 9.2 ⑦）。
 
-### 9.1 落点决定：`frontend/worker-h5/`（**零依赖 + 零构建步骤**）
+### 9.1 落点决定：`frontend/bmini-app/report-h5/`（**零依赖 + 零构建步骤**）
 
 | 候选 | 取舍 |
 |---|---|
-| ✅ **新建 `frontend/worker-h5/`**（本单采用） | 纯 ES module（`.mjs`）+ HTML + CSS，浏览器 `<script type="module">` **直接加载**；测试用 **Node 内置 `--test`**（零新依赖、零 `npm ci`）⇒ **无新构建腿、无新部署腿**（静态直出） |
+| ✅ **新建 `frontend/bmini-app/report-h5/`**（本单采用） | 纯 ES module（`.mjs`）+ HTML + CSS，浏览器 `<script type="module">` **直接加载**；测试用 **Node 内置 `--test`**（零新依赖、零 `npm ci`）⇒ **无新构建腿、无新部署腿**（静态直出） |
 | ❌ 挂 `frontend/admin-web/` 下 | 商家端域名 + 商家鉴权面，工人 H5 挂进去语义混淆；且 `frontend/admin-web/**` 属 #4746 的改动面 |
 | ❌ 挂 `frontend/bmini-app` / `mini-app`（Taro H5） | **Taro H5 运行时自带 `wx.*` 适配层** ⇒ 与裁定③「页面零 `wx.*`」冲突；且 `frontend/bmini-app/**` 属 #4698 切片② 的改动面 |
 | ❌ 新引 Vite / Next | 新构建腿 + 新依赖，与「最少代码阶梯」冲突；本页面**没有**需要打包的东西 |
@@ -761,7 +766,7 @@ git ls-tree -r --name-only origin/main backend/admin-api/src/main/resources/db/m
 
 | # | 内容 | 落点 |
 |---|---|---|
-| ① | H5 页面骨架（手机 <768px / PAD ≥768px 两断点；PAD 主按钮 **88px**、正文 **20px**；手机触控 ≥44px） | `frontend/worker-h5/index.html` + `src/styles.css` |
+| ① | H5 页面骨架（手机 <768px / PAD ≥768px 两断点；PAD 主按钮 **88px**、正文 **20px**；手机触控 ≥44px） | `frontend/bmini-app/report-h5/index.html` + `src/styles.css` |
 | ② | 扫码落地：URL 取码（`?t=` / `?token=` / `?code=` / `#t=` / `/s/<短码>` 路径段）+ **手输短码兜底**；前端**不判码的形态**（判形态是服务端 `resolveOrder` 的职责） | `src/scan-input.mjs` |
 | ③ | 🔴 旧码降级：`granularity="order"` ⇒ **进「选套 + 选部位」态**，`set_no`/`position`/`operation` 一律 null，**绝不默认取第 1 套**；部位按钮**只在选了套之后**出现 | `src/render.mjs`（`reduce` / `canReport`） |
 | ④ | 工人登录：**工号 + PIN**（复用 #4733 的 `POST /api/worker/login`）+ session 落 `localStorage` + 后续请求带 `X-Worker-Session-Id` | `src/api.mjs` |
@@ -776,10 +781,10 @@ git ls-tree -r --name-only origin/main backend/admin-api/src/main/resources/db/m
 |---|---|---|---|
 | D1 | 🔴 **旧码「选完套+部位」之后的收口** | ✅ **已闭环（issue #4794）** | 契约扩展（**只加不改**）：`ProductionScanService.resolve(token, operationId, setId, orderItemId, tenantId)` 重载 + `GET /api/worker/production/scan?…&set_id=&order_item_id=` + `POST …/scan/complete` body 可选 `set_id`/`order_item_id` ⇒ 服务端按**同一份**推断口径重新解析出部位级视图（工序仍由**系统**推断 = 防呆⑤）。3 参 `resolve` 与「无选择 ⇒ `granularity="order"` + `needs_selection`」**逐字不变**；**新码路径不读**这两个入参。旧码端到端 = 扫码 ⇒ 选套 ⇒ 选部位 ⇒ **报工成功**（一次事务），实测输出见 PR #4794 |
 | D2 | 稳定短链 `GET /s/{shortCode}`（302）+ `processing_set_part_tokens.short_code` 列（§1.3 / §1.4 / §7.1①②） | ✅ **已落码（issue #4802，V99）** | **落点取舍** = **admin-api 控制器**（`WorkerShortLinkController` + `WorkerShortLinkService`）：短码 ⇒ token 要**查库** ⇒ nginx / 静态页做不到；且用户裁定③「任意扫一扫工具都能用」⇒ 必须**服务端 302**（前端 JS 跳转对只认服务端跳转的扫码工具是白屏）。nginx 只承担**转发**（`deploy/swas/nginx.conf` 的 `location /s/` ⇒ admin-api）。<br>**核清结论**（谁生成 / 何时 / 与 `set_no` 的关系）：**谁生成** = `ProductionService.ensurePartTokens`（在**实例化**时与 token **同一次插入**分配，不在打印时）；**何时** = 首次实例化 ⇒ 重复实例化走 `ON CONFLICT … DO NOTHING` ⇒ **复用同一短码**（幂等，已打印的纸不作废）；**与 `set_no` 的关系** = **无关** —— 套号是「第几樘窗」（一单内有业务含义、有序、可读），短码是「哪一张纸」（**随机**、全局唯一、不可枚举）。一套 ≤3~4 部位 ⇒ ≤3~4 个短码。<br>短码 = **8 位 Crockford Base32**（`0-9` + `A-Z` 去掉 `I/L/O/U`）+ 全局唯一（部分唯一索引 `uk_set_part_tokens_short_code`）；手输归一化 = 去空白 + 大写 + 解码别名 `O→0`、`I/L→1`（生成面从不产出 `O/I/L` ⇒ 不造歧义）。未知短码 ⇒ **404**；已撤销（`token` 置 NULL）⇒ **410**（不静默回落、不换新码）。<br>⚠️ **存量行不回填**（V99 只加列，`short_code` 可空）；**打印面落码是跟随单**（要印的行必须有 `short_code`，否则印出来的码打不开）。⚠️ 本单**不扩**切片① 的冻结契约（`token` 解析语义一字未动；`/s/` **只**认短码，喂 token ⇒ 404） |
-| D3 | 切片② 的 `completeByScan` 原子事务（§5.2） | ✅ **已落码（PR #4769，merge `916378c3c`）** | 端点 = `POST /api/worker/production/scan/complete`（**main**）。⚠️ **本单前端仍走既有的 `/orders/{orderId}/operations/{operationId}/report`**（父会话明示「不扩大范围」）⇒ **改用 `scan/complete` 是跟随单**（它才是 §5.2 的一次事务闭环：按 `token` 定位部位 + 幂等 + 审计旁路）<br>✅ **该跟随单已闭环（issue #4792，PR #4801，merge `dcf11898f`）**：工人页写入口已改成 `POST /api/worker/production/scan/complete`（见 `frontend/worker-h5/src/api.mjs`），页面**不再**调用 `/orders/{orderId}/operations/{operationId}/report`；防呆④⑤ 因此**在工人页真实闭环里生效**（改动前后对照见 `frontend/worker-h5/tests/worker-h5-scan-complete.test.mjs` 的注释） |
+| D3 | 切片② 的 `completeByScan` 原子事务（§5.2） | ✅ **已落码（PR #4769，merge `916378c3c`）** | 端点 = `POST /api/worker/production/scan/complete`（**main**）。⚠️ **本单前端仍走既有的 `/orders/{orderId}/operations/{operationId}/report`**（父会话明示「不扩大范围」）⇒ **改用 `scan/complete` 是跟随单**（它才是 §5.2 的一次事务闭环：按 `token` 定位部位 + 幂等 + 审计旁路）<br>✅ **该跟随单已闭环（issue #4792，PR #4801，merge `dcf11898f`）**：工人页写入口已改成 `POST /api/worker/production/scan/complete`（见 `frontend/bmini-app/report-h5/src/api.mjs`），页面**不再**调用 `/orders/{orderId}/operations/{operationId}/report`；防呆④⑤ 因此**在工人页真实闭环里生效**（改动前后对照见 `frontend/bmini-app/report-h5/tests/worker-h5-scan-complete.test.mjs` 的注释） |
 | D4 | 微信网页授权（腿 B，§2.2） | **不做** | 服务层 501 占位 + 无公众号配置 ⇒ 按用户裁定「本单不做」 |
 | D5 | 离线队列（§4.4） | **未落码** | 复用口径（幂等键语义 / 业务拒绝不入队 / 上限 50）**已在 #4733 之外的 bmini-app**；H5 版需换存储后端 + 多标签锁（§8.4 R3）⇒ 跟随单。**本切片：断网 ⇒ 显式报错**（不静默丢单） |
-| D6 | 🔴 **CI 不跑 worker-h5 测试** | ✅ **已闭环（issue #4786，PR #4788，merge `588e1757e`）** | 跟随单已落：新增 `.github/workflows/worker-h5-tests.yml`（job 名逐字 = `worker-h5 unit tests (node --test)`，跑 `node --test frontend/worker-h5/tests/*.test.mjs`，触发面 = `frontend/worker-h5/**` + 本 workflow 自身），防回退锁 = `tests/unit_ci_workflows/test_worker_h5_ci_wiring.py`。<br>⚠️ **该 job 不拦合并**：`python3 scripts/merge_gate.py --required-diff` 把它列在「会判红但不拦合并」的裸判据里（分支保护的 required 集合里**没有**它）⇒ 它是**信息性 check**，判红照旧合并（workflow 头注释自述的同一条口径）。提升为 required 的前置条件（先删 workflow 级 `paths:`、改 job 内 diff 门控）登记在该 workflow 注释里。<br>⚠️ 原措辞的**红线保留**（判红 ≠ 覆盖）：**不得**据此说"CI 已覆盖本页面" —— 它只覆盖 `frontend/worker-h5/tests/` 的 `*.test.mjs`，页面**部署面**（§9.4 P2/P3）仍不在任何 CI 腿里。<br><s>原文（历史留档）：`pr-check.yml` 的前端腿只对 `frontend/admin-web/` 变更触发（`working-directory: frontend/admin-web`）⇒ 本目录的测试**只在本地**跑（`./verify-all.sh frontend` / `full` 已接入）。**接 CI 需要改 `.github/workflows/**`**（本单**禁止**触碰，且本机 token 无 `workflow` scope）⇒ 登记为跟随单（新 job：`node --test frontend/worker-h5/tests/*.test.mjs`）。**不得**因此说"CI 已覆盖本页面"</s> |
+| D6 | 🔴 **CI 不跑 worker-h5 测试** | ✅ **已闭环（issue #4786，PR #4788，merge `588e1757e`）** | 跟随单已落：新增 `.github/workflows/worker-h5-tests.yml`（job 名逐字 = `worker-h5 unit tests (node --test)`，跑 `node --test frontend/bmini-app/report-h5/tests/*.test.mjs`，触发面 = `frontend/bmini-app/report-h5/**` + 本 workflow 自身），防回退锁 = `tests/unit_ci_workflows/test_worker_h5_ci_wiring.py`。<br>⚠️ **该 job 不拦合并**：`python3 scripts/merge_gate.py --required-diff` 把它列在「会判红但不拦合并」的裸判据里（分支保护的 required 集合里**没有**它）⇒ 它是**信息性 check**，判红照旧合并（workflow 头注释自述的同一条口径）。提升为 required 的前置条件（先删 workflow 级 `paths:`、改 job 内 diff 门控）登记在该 workflow 注释里。<br>⚠️ 原措辞的**红线保留**（判红 ≠ 覆盖）：**不得**据此说"CI 已覆盖本页面" —— 它只覆盖 `frontend/bmini-app/report-h5/tests/` 的 `*.test.mjs`，页面**部署面**（§9.4 P2/P3）仍不在任何 CI 腿里。<br><s>原文（历史留档）：`pr-check.yml` 的前端腿只对 `frontend/admin-web/` 变更触发（`working-directory: frontend/admin-web`）⇒ 本目录的测试**只在本地**跑（`./verify-all.sh frontend` / `full` 已接入）。**接 CI 需要改 `.github/workflows/**`**（本单**禁止**触碰，且本机 token 无 `workflow` scope）⇒ 登记为跟随单（新 job：`node --test frontend/bmini-app/report-h5/tests/*.test.mjs`）。**不得**因此说"CI 已覆盖本页面"</s> |
 
 | D7 | 🔴 **工人档案怎么建（首个工人从哪来）** | ✅ **已落码（issue #4869）** | **要治的形态**：工人档案的定义 = `users.worker_no` 非空且 `role='worker'`（租户内唯一靠部分唯一索引 `uk_users_tenant_worker_no`，V98），而改前**全仓零写入方**（无控制台 / 无接口 / 无种子）⇒ 工号 + PIN 登录虽已落码却**没有可登录的对象**。<br>**落点（新增独立端点，不改员工创建语义）**：控制器 `backend/admin-api/src/main/java/com/migao/admin/controller/AdminWorkerController.java` —— `POST /api/admin/workers`（建号：工号 + 姓名 + PIN）+ `GET /api/admin/workers`（列表）；服务层 `backend/admin-api/src/main/java/com/migao/admin/service/WorkerAdminService.java`。不复用 `POST /api/admin/users`：那条路径强制 `phone` 非空、走岗位解析与权限快照、并关联 `user_roles`，是**员工**语义。<br>**权限码复用员工域**（`employee:create` / `employee:list`）—— 新增权限码要迁移 + 全租户回填岗位默认权限，属过度建设；**停用/启用复用** `PUT /api/admin/users/{id}/status`（不另造端点）。<br>**工人零商家权限**：只落 `role='worker'`（与登录侧 `WorkerSessionService.WORKER_ROLE`、门禁 `ADMIN_API_REJECTED_ROLES` **同一字面量**），不写 `user_roles` / `permissions` / `username` / `must_change_password` / `phone`；新入口落在 `/api/admin/**` 面内 ⇒ 与员工管理走**同一道**门禁（不新造第二套判定）。<br>**冲突 fail-closed**：工号重复 ⇒ **409 + 说清是哪个工号 + 给出出口**（不是 500、不静默改号）；并发由唯一索引兜底（`DuplicateKeyException` 同款拒绝）。**PIN** = 4~12 位数字（工人端 PIN 输入框是数字键盘，含字母的 PIN 工人打不出来）+ BCrypt 落 `users.password_hash`。<br>**前端入口**：员工管理页 `frontend/admin-web/src/app/(dashboard)/employees/page.tsx` 分「员工 / 工人档案」两个面（`frontend/admin-web/src/components/employees/WorkerProfilesPanel.tsx`）；工人**不混进员工列表** —— 服务端 `UserService.getUserPage` 也显式排除 `role=worker`（同 `customer` 口径）。<br>**判据**：`backend/admin-api/src/test/java/com/migao/admin/service/WorkerAdminServiceTest.java`（建号 ⇒ 工号+PIN 真登录成功 / 跨租户不可见 / 重复工号 409 / 零商家权限 / PIN 形态）、`backend/admin-api/src/test/java/com/migao/admin/controller/AdminWorkerControllerTest.java`、`backend/admin-api/src/test/java/com/migao/admin/security/AdminApiWorkerRoleGateTest.java`（角色码单一真值源 + 门禁必拒）、`backend/admin-api/src/test/java/com/migao/admin/security/SecurityConfigTest.java`（worker 身份访问新端点 ⇒ 403 且未进服务层）、`frontend/admin-web/tests/unit/components/WorkerProfilesPanel.test.tsx` |
 
@@ -798,7 +803,7 @@ git ls-tree -r --name-only origin/main backend/admin-api/src/main/resources/db/m
 | # | 前提 | 谁负责 |
 |---|---|---|
 | P1 | ✅ **ICP 备案：用户已答「已做过备案」⇒ 该风险解除**（原判「未备案 ⇒ 微信内拦截 ⇒ 裁定④ 失效」不再成立） | **已解除**（用户裁定） |
-| P2 | 静态文件落位：把 `frontend/worker-h5/` 的产物放到 `app.migaozn.com` 的静态根下的 `/w/`（与 C 端 H5 同一台 nginx） | ✅ **已落码**（issue #4837 / PR #4847）：CI 腿 `.github/workflows/worker-h5-publish.yml` 把 `index.html` + `src/**` **逐字**发布到 `<静态根>/w/`（零构建、不引 npm build），发布后由 `deploy/scripts/worker-h5-verify-served.sh` 断言线上 `/w/` 的 body 哈希 == 仓库文件且不含 C 端标识 —— **nginx 零改动**（现有 `location /` 的 `try_files` 已能命中 `w/index.html`） |
+| P2 | 静态文件落位：把 `frontend/bmini-app/report-h5/` 的产物放到 `app.migaozn.com` 的静态根下的 `/b/report/`（与 C 端 H5 同一台 nginx） | ✅ **已落码**（issue #4837 / PR #4847）：CI 腿 `.github/workflows/worker-h5-publish.yml` 把 `index.html` + `src/**` **逐字**发布到 `<静态根>/b/report/`（零构建、不引 npm build），发布后由 `deploy/scripts/worker-h5-verify-served.sh` 断言线上 `/b/report/` 的 body 哈希 == 仓库文件且不含 C 端标识 —— **nginx 零改动**（现有 `location /` 的 `try_files` 已能命中 `w/index.html`） |
 | P3 | 页面与 `/api` **同源** ⇒ 无跨域；若将来改跨域部署，需把 origin 加进 `CORS_ALLOWED_ORIGINS` | 部署 |
 
 ---
@@ -809,12 +814,12 @@ git ls-tree -r --name-only origin/main backend/admin-api/src/main/resources/db/m
 
 | # | 落点 |
 |---|---|
-| 页面骨架 / 两断点 | `frontend/worker-h5/index.html` + `src/styles.css` |
-| 扫码入口解析 | `frontend/worker-h5/src/scan-input.mjs` |
-| 旧码降级 / 一屏渲染 / 报工闸 | `frontend/worker-h5/src/render.mjs` |
-| 登录 / session / 报工 API | `frontend/worker-h5/src/api.mjs` |
-| 装配 / 共用 PAD 三条 | `frontend/worker-h5/src/app.mjs` |
-| 页面测试（Node 内置 runner） | `frontend/worker-h5/tests/*.test.mjs` |
+| 页面骨架 / 两断点 | `frontend/bmini-app/report-h5/index.html` + `src/styles.css` |
+| 扫码入口解析 | `frontend/bmini-app/report-h5/src/scan-input.mjs` |
+| 旧码降级 / 一屏渲染 / 报工闸 | `frontend/bmini-app/report-h5/src/render.mjs` |
+| 登录 / session / 报工 API | `frontend/bmini-app/report-h5/src/api.mjs` |
+| 装配 / 共用 PAD 三条 | `frontend/bmini-app/report-h5/src/app.mjs` |
+| 页面测试（Node 内置 runner） | `frontend/bmini-app/report-h5/tests/*.test.mjs` |
 | 🔴 CORS 补头 | `SecurityConfig.allowedHeaders`（+`X-Worker-Session-Id`） |
 | 旧码降级**契约断言** | `WorkerScanEndpointTest` |
 | CORS 预检断言 | `SecurityConfigTest#cors_PreflightAllowsWorkerSessionHeader` |
@@ -826,17 +831,23 @@ git ls-tree -r --name-only origin/main backend/admin-api/src/main/resources/db/m
 
 > **状态**：**设计单**（docs-only；不改 Java、不改打印组件实现）。issue **#6867**。
 > 承接 §1.3（印刷品红线）/ §1.4（人可读短码）/ §7（迁移·端点·账本）的既有口径，**不新造第二套**。
+>
+> **2026-12-23 更新（issue #10453）**：加工单纸面二维码已恢复为**整单裁剪码**（只成品帘加工单；
+> 路径 `/s/b/{加工单短码}`，微信已配置的 `/s/` 前缀规则下进小程序批量裁剪页）；加工单读面
+> `scan_url` 随之改为 `{base}/s/b/{short_code}`，旧 `/o/{shortCode}` 路由继续保留作浏览器兼容。
+> 以下 §11 保留 issue #6867 当时的设计历程；与本次更新冲突处，以 `docs/design/order-level-qr-cutting.md`
+> 与本更新为准。
 
 ### 11.1 现状（读码 + 可复算读数）
 
 | # | 事实 | 载体（仓库相对全路径） |
 |---|---|---|
-| ① | A4 加工单**左上角** QR 的内容 = 服务端下发的作业单扫码短链 `scan_url`（issue #7891：2026-10-27 从销售单迁入；销售单纸面不再有该码） | `frontend/admin-web/src/app/(dashboard)/orders/[id]/OrderDetail.tsx` 的 `<ProcessingDoc order={order} processingOrder={processingOrder} …>`（两处调用：页面级 + 打印预览层）→ `frontend/admin-web/src/components/orders/ProcessingDoc.tsx` 读 `processingOrder.scan_url` |
-| ② | 组件只负责画，不判内容形态（「缺码不画假码」：无 `scan_url` ⇒ 整块不出现） | `frontend/admin-web/src/components/orders/ProcessingDoc.tsx` 的 `data-testid="processing-doc-qr"`（码值逐字取服务端值，前端**不拼**域名 / 路径段） |
+| ① | A4 加工单纸面**不印**扫码报工码（2026-12-18 用户裁定移除，issue #10087；issue #7891 的「左上角码」已作废） | `frontend/admin-web/src/components/orders/ProcessingDoc.tsx`（不读 `processingOrder.scan_url`；回归判据 = `ProcessingDoc.test.tsx` 的反向用例） |
+| ② | 组件不画码也不画占位框（有 `scan_url` 也无）：二维码 / 「扫码报工」文字 / 短码行都不出现 | `frontend/admin-web/src/components/orders/ProcessingDoc.tsx` 无 `processing-doc-qr*` 节点 |
 | ③ | 一部位一码**已经是** `{base}/s/{短码}` 标准 HTTPS URL | `frontend/admin-web/src/components/production/TaskCardPrint.tsx` 的 `position.scan_url ?? position.part_token`；`scan_url` 由 `backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java` 的 `scanUrlOf` 拼（base 可配 `migao.worker.short-link-base-url`，缺省 `https://app.migaozn.com`） |
 | ④ | `/s/{短码}` 的 302 与撤销语义**已落码** | `backend/admin-api/src/main/java/com/migao/admin/controller/WorkerShortLinkController.java` + `backend/admin-api/src/main/java/com/migao/admin/service/WorkerShortLinkService.java`（未知 404 / 已撤销 410 / `Location: /b/?t=<token>&tenant_id=&tenant_code=`，issue #7879 起） |
 | ⑤ | 加工单级只有**可撤销的裸 `qr_token`**，没有短码 | `backend/admin-api/src/main/java/com/migao/admin/entity/ProcessingOrder.java` + `ProcessingOrderMapper.revokeQrToken`（撤销 = 置 NULL，不换新 token） |
-| ⑥ | H5 已能消费 `?t=<裸 token>`，旧形态走「选套 + 选部位」降级面 | `frontend/worker-h5/src/scan-input.mjs` 的 `parseScanInput` / `frontend/worker-h5/src/render.mjs`（`granularity:"order"` + `needs_selection` ⇒ 强制选，**绝不默认取第 1 套**） |
+| ⑥ | H5 已能消费 `?t=<裸 token>`，旧形态走「选套 + 选部位」降级面 | `frontend/bmini-app/report-h5/src/scan-input.mjs` 的 `parseScanInput` / `frontend/bmini-app/report-h5/src/render.mjs`（`granularity:"order"` + `needs_selection` ⇒ 强制选，**绝不默认取第 1 套**） |
 | ⑦ | 服务端解析是**四形态**（`order_id` / `order_no` / `qr_token` / `processing_order_no`，`processing_order_no` 是后加的兜底） | `backend/admin-api/src/main/java/com/migao/admin/controller/ProcessingOrderController.java` 的读面注释 + `ProductionService.resolveOrder` |
 | ⑧ | **两个公开短码前缀已是「分离的码空间」**，且有类级守卫 | 登记表 `tests/unit_ci_workflows/test_public_code_spaces_are_disjoint.py` 的 `CODE_SPACES`（`/s/` = 报工短链、`/i/` = 入库标签）；放行名单在 `backend/admin-api/src/main/java/com/migao/admin/security/SecurityConfig.java` 的 `permitAll`；边缘转发在 `deploy/swas/nginx.conf` 的 `location /s/` · `location /i/` |
 
@@ -856,13 +867,13 @@ git ls-tree -r --name-only origin/main backend/admin-api/src/main/resources/db/m
 
 | 选项 | 落地 | 工人看到 | 代价 | 判据形态 |
 |---|---|---|---|---|
-| **① 等价于「手输加工单号」的降级面** | `/w/?t=<加工单级 token>` | 「**选套 → 选部位**」两步（`needs_selection` 强制选，绝不默认取第 1 套） | 加工单纸**天然是单级**（一张纸 = 一整单）⇒ 它**指不出部位**，到降级面是**信息量的上限**，不是实现偷懒 | H5 侧**零改动**可断言（现有降级面判据继续红/绿） |
+| **① 等价于「手输加工单号」的降级面** | `/b/report/?t=<加工单级 token>` | 「**选套 → 选部位**」两步（`needs_selection` 强制选，绝不默认取第 1 套） | 加工单纸**天然是单级**（一张纸 = 一整单）⇒ 它**指不出部位**，到降级面是**信息量的上限**，不是实现偷懒 | H5 侧**零改动**可断言（现有降级面判据继续红/绿） |
 | ② 整单**工序清单**页 | 需要**新的**落地页 / **新的**读面 | 一屏看「这一单还有哪几道没做」 | 新后端读端点 + 新前端页面 + 新契约 ⇒ 至少多 2 包；且它**仍不能报工**（报工必须落到 套 × 部位） | 现在**没有**这个页面 ⇒ 判据面不存在，属新功能 |
 | ③ 什么都不跳，只印号 | 保持今天 | 纯文本 | 就是本单要治的病 | —— |
 
 **安全默认动作（不等人裁定也能往前走的那一半）**：选 **①**。理由三条：
 1. 加工单级码**结构上不可能**指到部位（它属于「一单」，不属于「一部位」）⇒ 选项 ② 不是「更好」，是**换一个不同的东西**；
-2. ① 的落地页**已经存在且已判据化**（`frontend/worker-h5/src/render.mjs` 的降级面 + §1.5 表）⇒ 零新增页面、零新增契约；
+2. ① 的落地页**已经存在且已判据化**（`frontend/bmini-app/report-h5/src/render.mjs` 的降级面 + §1.5 表）⇒ 零新增页面、零新增契约；
 3. **手输仍是最后兜底且不退化** ⇒ 纸面上必须同时留人可读的**短码 + 加工单号**（§11.7）。
    ⇒ **选项 ② 若人工要，按新需求开单**（它是「加工单详情页」，不是「修这个码」）。
 
@@ -878,20 +889,20 @@ git ls-tree -r --name-only origin/main backend/admin-api/src/main/resources/db/m
 | **后端 · 读面键** | 加工单读面**追加** `short_code` + `scan_url`（**键恒在、未知 ⇒ null**，与 #4946 的 `part_short_code` / `scan_url` 同款）；`scan_url = {base}/o/{short_code}`，`token` 为空或短码为空 ⇒ **`null`（不编造）**。装配：读活性判据 `selectActiveByOrderId` 已经带回 `po`（**零新增查询**） | `ProductionService.scanUrlOf` 的**同款写法**（base + 路径段不同 ⇒ 各自一份，不许互相拼） |
 | **后端 · 撤销语义** | **逐字复用 §1.3.1**：撤销 = `token` 置 NULL（**不换新 token**、**不碰 `short_code`**）⇒ `/o/{短码}` 410 | `ProcessingOrderMapper.revokeQrToken` **同一条 `UPDATE`**（`short_code` 与 `qr_token` 同表同行 ⇒ 状态**不存在两处**） |
 | **前端 · admin-web** | ① `ProcessingOrder` 类型追加 `short_code?` / `scan_url?`；② 调用方 `qrValue={processingOrder?.scan_url ?? null}`（**不再回落单号**）；③ `ProcessingDoc` 在 QR **下方**加一行**人可读短码**（形态照 `TaskCardPrint` 的 `task-card-label-short-code-*`，缺码印 `—`、**绝不编**）；④ 组件测试把 `qrValue="PO260926-0007"` 换成 URL 形态 + 加「短码行」判据 | `TaskCardPrint` 的「码 + 短码同行」是**同款范式** |
-| **消费面（H5；小程序是它在微信侧的壳）** | 302 落点 = `/b/?t=<token>`（issue #7879 起；改前 `/w/`），`parseScanInput` 的 `CODE_KEYS` 与四形态解析都不动 | §1.4 / §1.5 |
+| **消费面（H5；小程序是它在微信侧的壳）** | 302 落点 = `/b/?t=<token>`（issue #7879 起；改前 `/b/report/`），`parseScanInput` 的 `CODE_KEYS` 与四形态解析都不动 | §1.4 / §1.5 |
 | **契约账本** | `https://github.com/zhaokai-mgzn/migao/wiki/CONTRACT-LEDGER` **追加**（**不改既有行**）：`GET /o/{短码}` 一条 + 加工单读面新增两键 | 与 #4802 / #4946 登记同款 |
 | **边缘 / 放行** | `SecurityConfig` 的 `permitAll` **追加一条** `"/o/**"`（漏了 ⇒ 扫码拿到 401，纸上的码等于没用）；`deploy/swas/nginx.conf` **追加** `location /o/`（照 `/i/` 逐行，`proxy_pass` **不带 URI 后缀**；漏了 ⇒ 静默落到 SPA fallback 出 200，线上只有真机扫码才发现） | `location /i/` 的注释已把这两个坑写死 |
 | **类级守卫** | 登记进 `CODE_SPACES`（`tests/unit_ci_workflows/test_public_code_spaces_are_disjoint.py`）⇒ 未登记即红；同时补 **F1~F3 边缘归属登记** | 该守卫的判据 A/B/C/D + F1~F3 |
 
-#### 选项 ② 过渡形态：直接印 `https://<稳定域名>/w/?t=<qr_token>`
+#### 选项 ② 过渡形态：直接印 `https://<稳定域名>/b/report/?t=<qr_token>`
 
 | 层 | 改动 | 评价 |
 |---|---|---|
 | **迁移** | **零** | 唯一的真实优势 |
 | **后端** | **零** | 同上 |
-| **前端 · admin-web** | 调用方改 `qrValue={\`${base}/w/?t=${processingOrder?.qr_token}\`}` | 「base」从哪来仍要一张配置源 ⇒ 不是「零改动」 |
+| **前端 · admin-web** | 调用方改 `qrValue={\`${base}/b/report/?t=${processingOrder?.qr_token}\`}` | 「base」从哪来仍要一张配置源 ⇒ 不是「零改动」 |
 | **H5** | **零**（`?t=<qr_token>` 是既有形态） | —— |
-| 🔴 **代价 · 失效条件** | **域名 / 路径段被写死在纸上**：换域名、改 `/w/` 路径段、换前端框架 ⇒ **已打印的整批纸作废**（这正是 §1.3 印刷品红线：纸上码一旦打印**不可回收**） | 且它与 ① 的 `scan_url` **共存时会分叉**（同一张纸两种码形态）⇒ 界面 / 纸面各说一套 |
+| 🔴 **代价 · 失效条件** | **域名 / 路径段被写死在纸上**：换域名、改 `/b/report/` 路径段、换前端框架 ⇒ **已打印的整批纸作废**（这正是 §1.3 印刷品红线：纸上码一旦打印**不可回收**） | 且它与 ① 的 `scan_url` **共存时会分叉**（同一张纸两种码形态）⇒ 界面 / 纸面各说一套 |
 | 🔴 **代价 · 人可读性** | `qr_token` 是 **32 位十六进制** ⇒ **印不下、抄不准** | §1.4 明写「人可读短码**不是可选项**」；② 直接放弃这一条 |
 | 🔴 **代价 · 撤销面** | token 既是「码」又是「凭证」⇒ 撤销 + 重新发码后 **旧纸上那个 token 永久作废**（语义上对，但现场 = 打出去的纸全废） | ① 是「短码不变、token 可在服务端换」 |
 | **判据面** | **没有任何机械判据**能挡住上述失效（它不产生新路径前缀、不产生新端点、不产生新读键） | ⇒ 违反红线**不会被任何东西变红** |
@@ -971,9 +982,9 @@ grep -rn "deleted = 1" backend/admin-api/src/main/java/com/migao/admin/service/P
 加工单号是「工人只想在报工页手输」的既有兜底（四形态的第 ④ 个）——
 **两者不是重复信息**（一个是系统入口、一个是业务单号），且 §1.4 已把「手输入口」定义成产品能力。
 
-🔴 **加工单纸面（2026-10-27 起，issue #7891）**：码已从销售单迁到**加工单**表头左上角，码旁只留**竖排**
-「扫码报工」—— 客户可见纸面行为同销售单口径（2026-10-24 用户裁定，issue #7608）：用户逐字
-「不要在产品上体现短码了，工人端还有输入短码的地方」（客户收到的单子上印内部短码属 §31 P3「不摆内部标识」）。
+🔴 **加工单纸面（2026-12-18 起，issue #10087）**：用户裁定「要不直接移除掉加工单上的扫码报工二维码」⇒
+销售单与加工单纸面**都不印**扫码报工码 / 「扫码报工」文字 / 短码（issue #7891 的迁入已作废；
+客户可见纸面不摆内部标识的既有口径不变，issue #7608）。
 兜底三处不变：工人 H5 的「输码（短码 / 加工单号 / 订单号）」输入框、任务卡的 `part_short_code`、
 以及纸面本来就印的「单号」。**不要**据此把短码加回任何客户可见纸面。
 
@@ -985,7 +996,7 @@ grep -rn "deleted = 1" backend/admin-api/src/main/java/com/migao/admin/service/P
 |---|---|---|---|
 | E1 | 稳定域名 `app.migaozn.com` | ✅ **已有**（nginx 已分流、Let's Encrypt 证书已在） | 无 |
 | E2 | ICP 备案 | ✅ **已备案**（用户裁定 2026-09-20；§4.1） | 无 |
-| E3 | 消费面合法域名 / 路径白名单（小程序是 H5 在微信侧的壳，与 H5 同一份域名清单） | ✅ 同域同协议（`/w/` 与 `/s/` 已在用） | **新前缀 `/o/` 与 `/s/` 同域同协议** ⇒ 不新增清单项；是否需要**路径级**登记见 U1 |
+| E3 | 消费面合法域名 / 路径白名单（小程序是 H5 在微信侧的壳，与 H5 同一份域名清单） | ✅ 同域同协议（`/b/report/` 与 `/s/` 已在用） | **新前缀 `/o/` 与 `/s/` 同域同协议** ⇒ 不新增清单项；是否需要**路径级**登记见 U1 |
 | E4 | 印刷批次 | 纸是**商家自己**打的（改完立刻生效，无需回收） | 无 |
 
 **有意不做（边界逐条 + 重启条件）**：
@@ -1027,14 +1038,14 @@ grep -rn "deleted = 1" backend/admin-api/src/main/java/com/migao/admin/service/P
 ### 11.10 落地顺序（与 #6866 的关系）
 
 ```
-#6866（P1，**前置**）：已登录工人扫 /w/?t=<token> 不解析
+#6866（P1，**前置**）：已登录工人扫 /b/report/?t=<token> 不解析
    │   ⇒ 不修它，**任何**能扫开的码（选项 ① 或 ②）都停在「输码」空态
    ├─① 加工单级短码（本单）：B1 → B2 ‖ B3；B4 并行
    └─② 若人工要整单工序清单 ⇒ **按新需求开单**（不塞进本单）
 ```
 
 🔴 **本单（#6867）与 #6866 是两条独立的包，不合并**：前者改**纸上的码**（admin-web + admin-api + 迁移），
-后者改 **H5 的装载路径**（`frontend/worker-h5/src/app.mjs`）—— 文件族零重叠、验收判据不同。
+后者改 **H5 的装载路径**（`frontend/bmini-app/report-h5/src/app.mjs`）—— 文件族零重叠、验收判据不同。
 
 ---
 
@@ -1094,6 +1105,13 @@ grep -rn "deleted = 1" backend/admin-api/src/main/java/com/migao/admin/service/P
 按用户逐字「只有绑定了裁剪工序的工人…才能看到」。恢复办法 = 工人档案上绑一道「裁剪」；
 **重启条件** = 现场反馈未绑定的裁床缺该数据面 ⇒ 改判成「本次要报的那道是裁剪即可见」。
 
+> 🔴 **2026-12-17 改判（issue #10022）**：上表 `set_overview.positions[].operations[]` 那一行**已反转**
+> —— 用户逐字「另外这个报工页面需要把所有工序都展示出来」⇒ 扫码读面**恢复全量工序**（含别人的活），
+> 工人绑定那道改由端侧打「我的报工」标记（`worker_operations` 随响应下发；issue #10258 由「我的工序」改文案）。
+> `cut_plan` 那一行**不变**（精裁输出仍只给裁剪工）；**写路径不变**：`operation` / `alternatives` /
+> `next_*` 仍按绑定工序收窄（展示全量 ≠ 放开别人的活）。判据 =
+> `ProductionScanServiceTest` 的 `#10022` 组（读面全量 + 写面只含绑定那道）。
+
 ### 12.6 多道工序（issue #9822，2026-12-14 用户逐字「工人档案中允许设置多个工序，这个现在落地」）
 
 🔴 **本节反向 §12 的「一个工人对应一个工序」单值口径**（#7749 是 2026-10-25 的当时裁定，
@@ -1126,7 +1144,7 @@ grep -rn "deleted = 1" backend/admin-api/src/main/java/com/migao/admin/service/P
 
 - 质检工序默认完成**不计件**（改前 = 质检员录「合格」按 1.5 元/套计件）；要保留需要给质检员
   一个确认动作，与本轮「不需要按钮」冲突 ⇒ 留待下一轮裁定。
-- 观星台商家侧三态质检录入**零回归**；这类件的质检统计仍显示「未检」（默认合格不等于「已检」）。
+- 生意管家商家侧三态质检录入**零回归**；这类件的质检统计仍显示「未检」（默认合格不等于「已检」）。
 - 不动 `inspect` 页面键的服务端写准入（放宽授权属人工裁定类）。
 - bmini 小程序仍可显式选工序（它传 `operation_id` 时既有的「一键改」优先）—— 本单不改它的交互。
 

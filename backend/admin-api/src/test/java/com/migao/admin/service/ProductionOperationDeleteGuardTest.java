@@ -117,7 +117,7 @@ class ProductionOperationDeleteGuardTest {
 
     private ProductionOperationCommandService service() {
         return new ProductionOperationCommandService(productionOperationMapper, priceVersionMapper,
-                productionOperationPositionMapper,
+                productionOperationPositionMapper, productionRouteRuleMapper,
                 new ProductionOperationQueryService(productionOperationMapper,
                         productionRouteTemplateMapper, productionRouteRuleMapper,
                         productionOperationPositionMapper, productionCraftMapper,
@@ -208,7 +208,7 @@ class ProductionOperationDeleteGuardTest {
                 .satisfies(e -> assertThat(detailFields((BusinessException) e)).contains("routing"));
     }
 
-    // ── 护栏 ②：活跃规则（operation 或 after_operation）──
+    // ── 护栏 ②：活跃规则（operation 命中；issue #9851 起 after_operation 不再参与）──
 
     @Test
     @DisplayName("护栏②：被活跃规则的 operation 命中 ⇒ 422 且理由里给出触发名")
@@ -231,17 +231,19 @@ class ProductionOperationDeleteGuardTest {
     }
 
     @Test
-    @DisplayName("护栏②：被活跃规则的 after_operation（锚点）命中 ⇒ 同样拒（只查 operation 会漏）")
-    void guard2RejectsWhenRuleUsesTheOperationAsAnchor() {
+    @DisplayName("护栏② / issue #9851：规则历史 after_operation 命中不再拦截（锚点已退役）⇒ 照常软删")
+    void guard2IgnoresRetiredRuleAnchor() {
         when(productionOperationMapper.selectById(OP_ID)).thenReturn(operation(0));
         when(productionRouteTemplateMapper.selectList(any())).thenReturn(List.of());
         when(productionRouteRuleMapper.selectList(any())).thenReturn(List.of(
                 rule("rr-2", "上车布", "三边")));
         when(productionOperationPositionMapper.selectList(any())).thenReturn(List.of());
+        when(productionOperationMapper.update(isNull(), any())).thenReturn(1);
 
-        assertThatThrownBy(() -> service().delete(OP_ID, TENANT))
-                .isInstanceOf(BusinessException.class)
-                .satisfies(e -> assertThat(detailFields((BusinessException) e)).contains("route_rule"));
+        Map<String, Object> result = service().delete(OP_ID, TENANT);
+
+        assertThat(result.get("deleted")).as("锚点不再承载工序引用 ⇒ 删除不被历史列拦住").isEqualTo(true);
+        verify(productionOperationMapper).update(isNull(), any());
     }
 
     // ── 护栏 ③：矩阵行（遍历全部命中格）──
@@ -408,19 +410,50 @@ class ProductionOperationDeleteGuardTest {
     }
 
     /**
+     * issue #9847（用户截图：删除「上车布」被活跃规则「韩褶 → 上车布」拦住）：
+     * 一键删除把**引用它的活跃适用条件**在同一事务里一并软删 —— issue #9851 起规则只按目标工序
+     * 引用（历史 after_operation 不再算），无关规则不动；响应如实报数。普通 {@code delete} 仍保持
+     * 严格护栏（见 guard2 用例）。
+     */
+    @Test
+    @DisplayName("#9847 一键删除：引用它的活跃规则一并软删（只按目标工序），无关规则不动")
+    void deleteDetachingSoftDeletesReferencingRules() {
+        when(productionOperationMapper.selectById(OP_ID)).thenReturn(operation(0));
+        stubCatalog();
+        when(productionRouteTemplateMapper.selectList(any())).thenReturn(List.of());
+        when(productionRouteRuleMapper.selectList(any())).thenReturn(List.of(
+                rule("rr-target", "三边", null),
+                rule("rr-legacy-anchor", "上车布", "三边"),
+                rule("rr-other", "上车布", "精裁")));
+        when(productionOperationPositionMapper.selectList(any())).thenReturn(List.of());
+        when(productionOperationMapper.update(isNull(), any())).thenReturn(1);
+        when(productionRouteRuleMapper.markDeletedByIdAndTenant(any(), any())).thenReturn(1);
+
+        Map<String, Object> result = service().deleteDetaching(OP_ID, TENANT);
+
+        verify(productionRouteRuleMapper).markDeletedByIdAndTenant("rr-target", TENANT);
+        verify(productionRouteRuleMapper, never())
+                .markDeletedByIdAndTenant(eq("rr-legacy-anchor"), any());
+        verify(productionRouteRuleMapper, never()).markDeletedByIdAndTenant(eq("rr-other"), any());
+        assertThat(result.get("deleted_rules")).as("如实报数：只删了按目标工序命中的那一条").isEqualTo(1);
+    }
+
+    /**
      * 反向护栏（issue #4665 明确要求）：**主线那一条不得被这个按钮绕过**。
      *
      * <p>主线涉及车间顺序，必须人工确认 —— {@code detachPositions=true} 时护栏①照样拦，
-     * 且**一格都不许被摘**（拦下时不得留下副作用）。</p>
+     * 且**一格都不许被摘**（拦下时不得留下副作用）。issue #9847 起「活跃规则」改为一键满足，
+     * 但主线的拦截与副作用闸门不变。</p>
      */
     @Test
-    @DisplayName("#4665 反向护栏：主线命中 ⇒ detachPositions=true **也被拦**，且一格都不摘")
+    @DisplayName("#4665 反向护栏：主线命中 ⇒ detachPositions=true **也被拦**，且一格都不摘、规则不删")
     void detachPositionsDoesNotBypassMainlineGuard() {
         when(productionOperationMapper.selectById(OP_ID)).thenReturn(operation(0));
         stubCatalog();
         when(productionRouteTemplateMapper.selectList(any())).thenReturn(List.of(
                 routing("窗帘工序路线（默认）", List.of("精裁", "三边"))));
-        when(productionRouteRuleMapper.selectList(any())).thenReturn(List.of());
+        when(productionRouteRuleMapper.selectList(any())).thenReturn(List.of(
+                rule("rr-mainline", "三边", null)));
         when(productionOperationPositionMapper.selectList(any())).thenReturn(List.of(
                 position("三边", "布帘", true)));
 
@@ -431,14 +464,16 @@ class ProductionOperationDeleteGuardTest {
                     assertThat(ex.getHttpStatus()).isEqualTo(422);
                     assertThat(detailFields(ex)).contains("routing");
                     assertThat(detailFields(ex))
-                            .as("矩阵格那一条已被一键满足 ⇒ 只剩主线/规则那几条")
-                            .doesNotContain("operation_position");
+                            .as("矩阵格与规则那两条已被一键处理 ⇒ 只剩主线那一条")
+                            .doesNotContain("operation_position")
+                            .doesNotContain("route_rule");
                 });
-        // 拦下 ⇒ **没有任何副作用**（既不摘格也不删）
+        // 拦下 ⇒ **没有任何副作用**（既不摘格也不删，规则也不能先删）
         verify(productionOperationPositionMapper, never())
                 .updatePriceAndApplicable(any(), any(), any(), any(), any());
         verify(productionOperationPositionMapper, never()).softDelete(any(), any(), any());
         verify(productionOperationMapper, never()).update(any(), any());
+        verify(productionRouteRuleMapper, never()).markDeletedByIdAndTenant(any(), any());
     }
 
     /**

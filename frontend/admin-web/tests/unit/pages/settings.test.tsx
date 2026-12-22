@@ -230,6 +230,13 @@ vi.mock('@/components/production-config/FeeCombinationsPanel', () => ({
     <div data-testid="stub-fee-combinations" data-embedded={String(!!embedded)} />
   ),
 }))
+// 单据抬头管理（issue #10373）：面板自身行为由 DocHeadersPanel.test.tsx 覆盖；
+// 本文件只判「企业信息域里挂上了它、并把当前公司名称作为新增时的默认值传下去」。
+vi.mock('@/components/settings/DocHeadersPanel', () => ({
+  default: ({ defaultCompanyName }: { defaultCompanyName?: string }) => (
+    <div data-testid="stub-doc-headers" data-company={defaultCompanyName ?? ''} />
+  ),
+}))
 // v2（#6585）：生产执行三个域各自挂**独立面板**（不再整块挂自带页签的 board）
 vi.mock('@/components/production-config/OperationPricePanel', () => ({
   OperationPricePanel: ({ embedded }: { embedded?: boolean }) => (
@@ -298,7 +305,7 @@ function mockReadiness(mutate?: (steps: Record<string, ReadinessStepStub>) => vo
 /** 读面全绿（主线应判 7/7；不持 `processing:manage` 时 6/6） */
 function mockApiSuccess() {
   mockGetSettings.mockResolvedValue(
-    ok({ companyName: '测试企业', logo: '', notificationEnabled: true, code: 'migao' }),
+    ok({ companyName: '测试企业', logo: '', notificationEnabled: true, code: 'migao', batchDispatchEnabled: false }),
   )
   mockGetAiConfig.mockResolvedValue(ok({ botName: '智能客服', greetingTemplate: '您好' }))
   mockBriefingGetConfig.mockResolvedValue(ok({ enabled: false, generateTime: '06:00' }))
@@ -785,11 +792,11 @@ describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
     const name = await screen.findByLabelText('公司名称')
     expect(screen.queryByRole('button', { name: '保存' })).not.toBeInTheDocument()
     expect(screen.getByText(/修改后自动保存/)).toBeInTheDocument()
-    fireEvent.change(name, { target: { value: '观星台布艺' } })
+    fireEvent.change(name, { target: { value: '生意管家布艺' } })
     fireEvent.blur(name)
     await waitFor(() =>
       expect(mockUpdateSettings).toHaveBeenCalledWith(
-        expect.objectContaining({ companyName: '观星台布艺' }),
+        expect.objectContaining({ companyName: '生意管家布艺' }),
       ),
     )
     const code = screen.getByPlaceholderText('如 caiyuan')
@@ -802,6 +809,44 @@ describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
     )
   })
 
+  it('企业信息域：挂上「单据抬头」管理面板（issue #10373），并传入当前公司名称作为新增默认值', async () => {
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=enterprise'))
+    render(<SettingsPage />)
+    const panel = await screen.findByTestId('stub-doc-headers')
+    expect(panel).toHaveAttribute('data-company', '测试企业')
+  })
+
+  it('企业信息域：启用批量派单开关默认关闭，点击即保存（issue #10026）', async () => {
+    mockUpdateSettings.mockResolvedValue({ data: {} })
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=enterprise'))
+    render(<SettingsPage />)
+
+    const toggle = await screen.findByRole('switch', { name: '启用批量派单开关' })
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(mockUpdateSettings).toHaveBeenCalledWith({ batchDispatchEnabled: true }),
+    )
+    expect(toast.success).toHaveBeenCalledWith('已开启批量派单')
+  })
+
+  it('企业信息域：批量派单开关已开启时回填为开，点击关闭即保存', async () => {
+    mockGetSettings.mockResolvedValue(
+      ok({ companyName: '测试企业', logo: '', notificationEnabled: true, code: 'migao', batchDispatchEnabled: true }),
+    )
+    mockUpdateSettings.mockResolvedValue({ data: {} })
+    mockSearchParams.mockReturnValue(new URLSearchParams('domain=enterprise'))
+    render(<SettingsPage />)
+
+    const toggle = await screen.findByRole('switch', { name: '启用批量派单开关' })
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'))
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(mockUpdateSettings).toHaveBeenCalledWith({ batchDispatchEnabled: false }),
+    )
+    expect(toast.success).toHaveBeenCalledWith('已关闭批量派单')
+  })
+
   it('AI 客服域：名称 / 欢迎语 失焦即保存，回填服务端值', async () => {
     mockUpdateAiConfig.mockResolvedValue({ data: {} })
     const user = userEvent.setup()
@@ -809,11 +854,11 @@ describe('判据 7：原四个 tab 的能力迁入域后零回归', () => {
     render(<SettingsPage />)
     const input = await screen.findByDisplayValue('智能客服')
     await user.clear(input)
-    await user.type(input, '观星台助手')
+    await user.type(input, '生意管家助手')
     fireEvent.blur(input)
     await waitFor(() =>
       expect(mockUpdateAiConfig).toHaveBeenCalledWith(
-        expect.objectContaining({ botName: '观星台助手' }),
+        expect.objectContaining({ botName: '生意管家助手' }),
       ),
     )
     expect(toast.success).toHaveBeenCalledWith('AI 客服名称已保存')

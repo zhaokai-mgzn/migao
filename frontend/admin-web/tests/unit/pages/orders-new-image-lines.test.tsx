@@ -378,6 +378,10 @@ describe('NewOrderPage — 明细 → 候选 → 选品 → 建订单行（#5345
     fireEvent.change(screen.getByTestId('image-recognize-input'), {
       target: { files: [new File(['x'], 'order.png', { type: 'image/png' })] },
     })
+    // #9856：选图只上传，点「生成」才出结果卡
+    const generate = screen.getByTestId('image-recognize-generate') as HTMLButtonElement
+    await waitFor(() => expect(generate.disabled).toBe(false))
+    fireEvent.click(generate)
 
     const card = await screen.findByTestId('form-interpret-card')
     // 卡片必须落在订单页落点**内部**（改前没有落点 ⇒ 退回内嵌在标题行里）
@@ -596,13 +600,19 @@ describe('NewOrderPage — 明细 → 候选 → 选品 → 建订单行（#5345
     expect(screen.queryByTestId('order-line-picker-no-candidate-0')).toBeNull()
   })
 
-  it('订单侧入口与建品页同形（#6531）：有「补充一句（可选）」，选图走一次性推理（不调 recognize）', async () => {
+  it('订单侧入口与建品页同形（#6531/#9856）：有「补充一句（可选）」，选图只上传、点「生成」才一次性推理（不调 recognize）', async () => {
     render(<NewOrderPage />)
 
     expect(screen.getByTestId('image-recognize-hint')).toBeInTheDocument()
     fireEvent.change(screen.getByTestId('image-recognize-input'), {
       target: { files: [new File(['x'], 'order.png', { type: 'image/png' })] },
     })
+
+    // #9856：选图不自动生成；等上传落定后点「生成」
+    const generate = screen.getByTestId('image-recognize-generate') as HTMLButtonElement
+    await waitFor(() => expect(generate.disabled).toBe(false))
+    expect(mockInterpret).not.toHaveBeenCalled()
+    fireEvent.click(generate)
 
     await waitFor(() => expect(mockInterpret).toHaveBeenCalledTimes(1))
     expect(mockInterpret.mock.calls[0][0]).toBe('order')

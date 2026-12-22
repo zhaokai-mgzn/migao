@@ -66,7 +66,7 @@ def test_e2e_caches_playwright_browsers():
 
 
 def test_gitleaks_binary_is_cached_and_keyed_by_version():
-    steps = _steps("gitleaks-scan")
+    steps = _steps("scan-guards")
     cache = [s for s in steps if "gitleaks" in str((s.get("with") or {}).get("path") or "")]
     assert cache, "gitleaks 腿没有缓存二进制 ⇒ 每 PR 一次 GitHub Release 下载"
     key = str((cache[0].get("with") or {}).get("key") or "")

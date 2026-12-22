@@ -12,6 +12,7 @@ import com.migao.admin.exception.BusinessException;
 import com.migao.admin.mapper.ProductionOperationMapper;
 import com.migao.admin.mapper.ProductionOperationPositionMapper;
 import com.migao.admin.mapper.ProductionOperationPriceVersionMapper;
+import com.migao.admin.mapper.ProductionRouteRuleMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -61,6 +62,16 @@ public class ProductionOperationCommandService {
      */
     private static final Set<String> SCOPES = Set.of("position", "set");
 
+    /**
+     * 计件单位白名单（issue #9849）：必须与算料引擎的数量口径单位同集
+     * （ai-agent `routing.py` 的 `KNOWN_QTY_UNITS` ∪ `FIXED_ONE_UNITS`）。
+     *
+     * <p>为什么必须闭校验而不是「存什么算什么」：单位是应做数量的分支判据（米/折/幅/孔/套/卷/个/件），
+     * 任意文本落库后界面/工人端按它显示「应做 N 单位」「元/单位」，而算料端不认这个单位 ⇒
+     * 应做数量兜底 1，与显示口径脱节、直接算错计件工资。</p>
+     */
+    private static final List<String> SUPPORTED_UNITS = List.of("米", "折", "幅", "孔", "套", "卷", "个", "件");
+
     /** 缺省作用域 = 部位级（与 V67 的列默认值同口径；默认 set 会把新建工序静默去重）。 */
     private static final String DEFAULT_SCOPE = "position";
 
@@ -68,7 +79,13 @@ public class ProductionOperationCommandService {
     private final ProductionOperationPriceVersionMapper priceVersionMapper;
     /** 部位价目 + 适用性矩阵（issue #4614：新增工序要同时建矩阵行，否则新工序在界面上无处可见）。 */
     private final ProductionOperationPositionMapper productionOperationPositionMapper;
+    /** 适用条件规则（issue #9847：一键删除工序时同一事务软删引用它的规则）。 */
+    private final ProductionRouteRuleMapper productionRouteRuleMapper;
     private final ProductionOperationQueryService productionOperationQueryService;
+
+    /** P2a 条件真值源（V252，#10206）：删工序级联软删规则后同步条件（空 = 直接 new 单测）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionRouteConditionService productionRouteConditionService;
 
     /**
      * 更新工序（部分更新：只写 body 里出现的字段；未出现的字段保持原值）。
@@ -131,7 +148,7 @@ public class ProductionOperationCommandService {
                 op.setUnitPrice(newPrice);
             }
             if (body.containsKey("unit")) {
-                String unit = requiredText(body.get("unit"), "unit");
+                String unit = requireUnit(body.get("unit"));
                 partial.setUnit(unit);
                 op.setUnit(unit);
             }
@@ -299,7 +316,7 @@ public class ProductionOperationCommandService {
                         ? requiredText(body.get("group_name"), "group_name") : "其他")
                 .position(optionalText(body.get("position")))
                 .scope(body.containsKey("scope") ? scope(body.get("scope")) : DEFAULT_SCOPE)
-                .unit(body.containsKey("unit") ? requiredText(body.get("unit"), "unit") : "米")
+                .unit(body.containsKey("unit") ? requireUnit(body.get("unit")) : "米")
                 .unitPrice(unitPrice)
                 // 🔴 `is_must_finish` **已退场**（issue #4961）：列保留（历史载体），新工序恒 false，
                 // 写面收到该字段一律 422（见 rejectMustFinishField）—— 不静默落库。
@@ -503,7 +520,7 @@ public class ProductionOperationCommandService {
      * <ol>
      *   <li>{@code routing} —— 被**活跃路线主线**引用（按逻辑名**或**变体名命中；主线存的是逻辑名，
      *       但写面两种写法都收）⇒ 报出路线名，让商家知道「先改哪条主线」；</li>
-     *   <li>{@code route_rule} —— 被**活跃规则**的 {@code operation} 或 {@code after_operation} 命中
+     *   <li>{@code route_rule} —— 被**活跃规则**的 {@code operation} 命中（issue #9851：规则无锚点）
      *       ⇒ 报出触发名（工艺/选项），让商家知道「先删/改哪条规则」；</li>
      *   <li>{@code operation_position} —— 被**矩阵行**引用（该变体对应的 {@code (逻辑名, 部位)} 行里
      *       任一 {@code applicable=true}）⇒ 报出部位，让商家知道「先在哪个部位设为不做」。</li>
@@ -588,13 +605,14 @@ public class ProductionOperationCommandService {
     /**
      * 一键「**设为不做并删除**」（issue #4665 A；用户实测「无法删除，而且没有地方设置做于不做」）。
      *
-     * <p><b>与 {@link #delete(String, Long)} 的唯一差别</b>：护栏③「矩阵格是『做』」**可一键满足** ——
-     * 同一事务里先把命中的格设为 {@code applicable=false}（价强制清空，与 V71 列口径一致），
-     * 再软删工序 + **级联软删矩阵行**（#4665 C：删干净）。前端**只发一次**请求 ⇒ **没有**
+     * <p><b>与 {@link #delete(String, Long)} 的差别</b>：护栏③「矩阵格是『做』」与护栏②「被活跃规则引用」
+     * **可一键满足** —— 同一事务里先把命中的格设为 {@code applicable=false}（价强制清空，与 V71 列口径一致）、
+     * 软删引用它的活跃规则，再软删工序 + **级联软删矩阵行**（#4665 C：删干净）。前端**只发一次**请求 ⇒ **没有**
      * 「第一步成功、第二步失败」的中间态。</p>
      *
-     * <p><b>护栏不放宽</b>（本单硬要求）：护栏①<b>活跃路线主线</b>与②<b>活跃规则</b>**照样拦**
-     * （主线涉及车间顺序，必须人工确认）；且**先判护栏、后摘格** ⇒ 被拦时**一格都不摘**。</p>
+     * <p><b>护栏不放宽</b>：护栏①<b>活跃路线主线</b>**照样拦**（主线是加工单的工序来源，必须人工确认）；且
+     * **先判护栏、后摘格/删规则** ⇒ 被拦时**一格都不摘、一条规则都不删**。规则引用改为自动清理
+     * （issue #9847：用户删除「上车布」被「韩褶 → 上车布」拦住，界面里没有就地改规则的入口）。</p>
      *
      * <p><b>并发闸 = 条件更新（CAS）+ 影响行数判定</b>（issue #6936，与 #6928 / {@code InboundOrderService#cancel}
      * 同族）：{@code active → deleted} 这条迁移走 {@code WHERE id=? AND tenant_id=? AND deleted=0}，
@@ -616,19 +634,22 @@ public class ProductionOperationCommandService {
         result.put("id", op.getId());
         result.put("deleted", true);
         result.put("detached_positions", 0);
+        result.put("deleted_rules", 0);
         if (Integer.valueOf(1).equals(op.getDeleted())) {
             return result;
         }
         String variantName = op.getName();
         String logicalName = productionOperationQueryService.normalizeOperationName(variantName);
-        // ⚠️ 护栏①/② **与两参版本同一份判据**（`operationReferenceGuards`）—— 不许在这里少判一条；
-        // 护栏③（矩阵格是「做」）**不判** = 本按钮要一键满足的那一条。
-        List<ApiResponse.ErrorDetail> details = operationReferenceGuards(tenantId, logicalName, variantName);
+        // ⚠️ 护栏①（主线）与两参版本同一份判据 —— 不许在这里少判；
+        // 护栏②（活跃规则）与护栏③（矩阵格是「做」）不构成拦截：本按钮在同一事务里自动删规则/摘格（#9847）。
+        List<ApiResponse.ErrorDetail> details = mainlineGuards(tenantId, logicalName, variantName);
         if (!details.isEmpty()) {
             throw BusinessException.validationError(
                     "删除工序未通过校验（" + details.size() + " 条问题）", details,
-                    "按每条理由处理：先改主线 / 先删改那条规则 / 先在对应部位设为不做");
+                    "按每条理由处理：先改主线（把它从该路线去掉），再删它");
         }
+        // 引用它的活跃规则（operation 命中，issue #9851 规则无锚点）—— 与两参版本同一份判据；CAS 之后软删
+        List<ProductionRouteRule> rulesToDelete = referencingRules(tenantId, logicalName, variantName);
         // 🔴 **命中格必须在抢删除权之前取**：`matchingCells` 靠 `operationsByName`（只取 `deleted=0`）
         // 把 `(逻辑名, 部位)` 解析回变体名 —— CAS 一落库，本行立刻从该目录里消失 ⇒ 解析全落空 ⇒
         // 摘格与级联软删都删 0 行，矩阵行留在读面里（商家看到「删了之后还在」）。这就是 issue #6936
@@ -650,6 +671,18 @@ public class ProductionOperationCommandService {
             throw BusinessException.conflict(
                     "工序已被其他请求删除（并发操作）",
                     "刷新页面后重试；该工序已由另一个请求删除");
+        }
+        // 一键满足护栏②：引用它的活跃规则一并软删（同一事务；失败整体回滚）。规则已在读面校验时取好，
+        // 谓词带 id + tenant_id + deleted=0 并由 Mapper 判影响行数；0 行 = 并发下已被删过，目标态已满足。
+        int deletedRules = 0;
+        for (ProductionRouteRule rule : rulesToDelete) {
+            deletedRules += productionRouteRuleMapper.markDeletedByIdAndTenant(rule.getId(), tenantId);
+        }
+        result.put("deleted_rules", deletedRules);
+        if (deletedRules > 0) {
+            log.info("删除工序一并软删适用条件: tenantId={}, operationId={}, rules={}",
+                    tenantId, id, deletedRules);
+            if (productionRouteConditionService != null) productionRouteConditionService.sync(tenantId);
         }
         // 一键摘格：**先判护栏、后摘格** ⇒ 被拦时一格都不摘。写形态复用矩阵写面同一份
         // （`updatePriceAndApplicable`：不做 ⇒ 价强制清空，与「明确不做 ⇒ 不报价」同口径）。
@@ -702,16 +735,26 @@ public class ProductionOperationCommandService {
     }
 
     /**
-     * 删除工序的护栏①（活跃路线主线）/②（活跃规则）—— 两参版本与一键版本**共用同一份判据**
-     * （不许在某一处少判一条）。
+     * 删除工序的护栏①（活跃路线主线）/②（活跃规则）—— 两参版本使用；一键版本只用
+     * {@link #mainlineGuards}（护栏②由 {@link #deleteDetaching} 在同一事务里自动清理）。
      *
      * <p>文案一律用**逻辑名**（issue #4642）：它是 web 面唯一显示口径，库口径变体名不得上屏
      * （前端 {@code variant-delete-reasons} 逐条渲染这些 message）。</p>
      */
     private List<ApiResponse.ErrorDetail> operationReferenceGuards(Long tenantId, String logicalName,
                                                                    String variantName) {
+        List<ApiResponse.ErrorDetail> details = new ArrayList<>(mainlineGuards(tenantId, logicalName, variantName));
+        for (ProductionRouteRule rule : referencingRules(tenantId, logicalName, variantName)) {
+            details.add(BusinessException.detail("route_rule", String.format(
+                    "工序「%s」被活跃规则「%s → %s」引用（目标工序）—— 先删或改那条规则，再删它",
+                    logicalName, rule.getTriggerValue(), rule.getOperation())));
+        }
+        return details;
+    }
+
+    /** 护栏①：活跃路线主线（逻辑名或变体名命中；每条路线只报一次）。两参版本与一键版本共用。 */
+    private List<ApiResponse.ErrorDetail> mainlineGuards(Long tenantId, String logicalName, String variantName) {
         List<ApiResponse.ErrorDetail> details = new ArrayList<>();
-        // ① 活跃路线主线（逻辑名或变体名命中；每条路线只报一次）
         for (ProductionRouteTemplate template : productionOperationQueryService.routeTemplates(tenantId)) {
             List<String> mainline = productionOperationQueryService.mainlineOf(template);
             if (!mainline.contains(logicalName) && !mainline.contains(variantName)) {
@@ -721,17 +764,19 @@ public class ProductionOperationCommandService {
                     "工序「%s」还在活跃路线「%s」的主线里 —— 先改主线（把它从该路线去掉），再删它",
                     logicalName, template.getName())));
         }
-        // ② 活跃规则（operation 或 after_operation 命中；报触发名）
+        return details;
+    }
+
+    /** 护栏②的被删规则集：活跃规则里 {@code operation} 命中即算（issue #9851：规则无锚点）。 */
+    private List<ProductionRouteRule> referencingRules(Long tenantId, String logicalName, String variantName) {
+        List<ProductionRouteRule> rules = new ArrayList<>();
         for (ProductionRouteRule rule : productionOperationQueryService.routeRules(tenantId)) {
-            if (!hitsOperation(rule.getOperation(), logicalName, variantName)
-                    && !hitsOperation(rule.getAfterOperation(), logicalName, variantName)) {
+            if (!hitsOperation(rule.getOperation(), logicalName, variantName)) {
                 continue;
             }
-            details.add(BusinessException.detail("route_rule", String.format(
-                    "工序「%s」被活跃规则「%s → %s」引用（目标工序或锚点）—— 先删或改那条规则，再删它",
-                    logicalName, rule.getTriggerValue(), rule.getOperation())));
+            rules.add(rule);
         }
-        return details;
+        return rules;
     }
 
     /** 规则里的工序名是否指向被删工序（逻辑名或变体名任一命中；主线/规则两处同一判据）。 */
@@ -919,6 +964,19 @@ public class ProductionOperationCommandService {
         String text = requiredText(value, "scope");
         if (!SCOPES.contains(text)) {
             throw BusinessException.validationError("scope 仅支持 position/set（position=部位级，set=套级）");
+        }
+        return text;
+    }
+
+    /**
+     * 计件单位校验（issue #9849）：只允许引擎有数量口径的单位（见 {@link #SUPPORTED_UNITS}），
+     * 非法值拒绝并给可读理由（与 status / scope 同口径）。
+     */
+    private static String requireUnit(Object value) {
+        String text = ProductionOperationQueryService.displayUnit(requiredText(value, "unit"));
+        if (!SUPPORTED_UNITS.contains(text)) {
+            throw BusinessException.validationError(
+                    "unit 仅支持 " + String.join("/", SUPPORTED_UNITS) + "（与算料引擎的数量口径一致）");
         }
         return text;
     }

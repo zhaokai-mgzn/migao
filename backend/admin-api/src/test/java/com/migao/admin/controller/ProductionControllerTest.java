@@ -203,7 +203,8 @@ class ProductionControllerTest {
                 processingOrderMapper, orderMapper, orderItemMapper, processingItemMapper,
                 orderService, objectMapper, productionService, queryService, operationQtyClient);
         ProductionOperationCommandService commandService = new ProductionOperationCommandService(
-                productionOperationMapper, priceVersionMapper, productionOperationPositionMapper, queryService);
+                productionOperationMapper, priceVersionMapper, productionOperationPositionMapper,
+                productionRouteRuleMapper, queryService);
         // 路线/信号写面（issue #4308）：真实对象（只 mock Mapper），响应形态 = 路线展示形态（同一份）
         ProductionRoutingCommandService routingCommandService = new ProductionRoutingCommandService(
                 productionRouteTemplateMapper, routingVersionMapper, productionOperationMapper,
@@ -486,7 +487,7 @@ class ProductionControllerTest {
     }
 
     @Test
-    @DisplayName("扫码解析（切片 ①）→ 200：新码带套带部位 + 系统推断下一道，部位不选")
+    @DisplayName("扫码解析（切片 ①）→ 200：新码带套带部位 + 恰好一道待做 ⇒ determined_by=only；部位不选、无 seq")
     void scanResolvesNewTokenToSetPositionAndInferredOperation() throws Exception {
         when(setPartTokenMapper.selectOne(any())).thenReturn(ProcessingSetPartToken.builder()
                 .id("tok-1").tenantId(TENANT).processingOrderId(PO_ID).setId("set-14")
@@ -507,31 +508,38 @@ class ProductionControllerTest {
                 .andExpect(jsonPath("$.data.position.order_item_id").value("oi-cloth"))
                 .andExpect(jsonPath("$.data.position.position_kind").value("布帘"))
                 .andExpect(jsonPath("$.data.operation.operation_id").value("op-2"))
-                .andExpect(jsonPath("$.data.operation.determined_by").value("inferred"))
+                .andExpect(jsonPath("$.data.operation.determined_by").value("only"))
                 .andExpect(jsonPath("$.data.operation.rerouted").value(false))
-                // 卡点键（切片 ③，issue #4776；设计 §3.1 逐字）：op-1 已完成但 **done_at 为 NULL**
-                // （切片 ② 之前的存量行）⇒「上道几点完成」不可知 ⇒ **不判卡**（§6.3 p.done_at IS NOT NULL）；
+                .andExpect(jsonPath("$.data.operation.seq").doesNotExist())
+                // 卡点键（issue #4776 / #9851）：响应键只有 kind/state/stalled_hours/threshold_*/
+                // 无 predecessor_*；本夹具 createdAt 为空 ⇒ stalled_hours 未知、kind 为 null，
                 // 三态照实给（state=not_started），不静默混成「未卡」
                 .andExpect(jsonPath("$.data.stalled.state").value("not_started"))
-                .andExpect(jsonPath("$.data.stalled.predecessor_done").value(true))
-                .andExpect(jsonPath("$.data.stalled.predecessor_done_at").value(nullValue()))
+                .andExpect(jsonPath("$.data.stalled.predecessor_done").doesNotExist())
+                .andExpect(jsonPath("$.data.stalled.predecessor_done_at").doesNotExist())
+                .andExpect(jsonPath("$.data.stalled.stalled_hours").value(nullValue()))
                 .andExpect(jsonPath("$.data.stalled.kind").value(nullValue()))
                 .andExpect(jsonPath("$.data.stalled.threshold_source").value("default"))
                 .andExpect(jsonPath("$.data.needs_selection").isEmpty());
     }
 
     @Test
-    @DisplayName("卡点报表（切片 ③）→ 200：A 模式只列「没开工」，附上道完成时刻/等了多久/阈值来源")
+    @DisplayName("卡点报表（切片 ③）→ 200：A 模式只列「没开工」，按工序 createdAt 算等待，行带 operation_created_at（无 predecessor）")
     void stuckPointsReportsNotStartedOnly() throws Exception {
+        OffsetDateTime now = OffsetDateTime.now();
+        ProcessingPositionOperation waiting = scanOp("op-2", 2, "定型-布", "pending");
+        waiting.setCreatedAt(now.minusHours(6));                 // 实例创建 6 小时前 ⇒ 卡
+        ProcessingPositionOperation recent = scanOp("op-3", 4, "复烫-布", "pending");
+        recent.setCreatedAt(now.minusHours(1));                  // 只等 1 小时 ⇒ 不卡
         when(orderSetMapper.selectList(any())).thenReturn(List.of(ProcessingOrderSet.builder()
                 .id("set-14").tenantId(TENANT).processingOrderId(PO_ID)
                 .setIndex(14).setNo("CSO260915-02615-014").deleted(0).build()));
         when(positionOperationMapper.selectList(any())).thenReturn(List.of(
-                scanOpDoneAt("op-1", 1, "精裁-布", OffsetDateTime.now().minusHours(6)),
-                scanOp("op-2", 2, "定型-布", "pending"),                 // 上道 6 小时前完成 ⇒ 卡
-                // 做了一半：**绝不**进卡点表（红证②的端点侧）；它也是 op-3 的立即前道（未完成）
+                scanOpDoneAt("op-1", 1, "精裁-布", now.minusHours(6)),
+                waiting,
+                // 做了一半：**绝不**进卡点表（红证②的端点侧）
                 halfDoneScanOp("op-half", 3, "三边-布"),
-                scanOp("op-3", 4, "复烫-布", "pending")));
+                recent));
 
         mockMvc.perform(get("/api/admin/production/stuck-points")
                         .param("processing_order_id", PO_ID))
@@ -547,8 +555,9 @@ class ProductionControllerTest {
                 .andExpect(jsonPath("$.data.stuck[0].set_no").value("CSO260915-02615-014"))
                 .andExpect(jsonPath("$.data.stuck[0].operation.operation_id").value("op-2"))
                 .andExpect(jsonPath("$.data.stuck[0].operation.state").value("not_started"))
-                .andExpect(jsonPath("$.data.stuck[0].predecessor.operation_id").value("op-1"))
-                .andExpect(jsonPath("$.data.stuck[0].predecessor.done_at").exists());
+                .andExpect(jsonPath("$.data.stuck[0].operation.seq").doesNotExist())
+                .andExpect(jsonPath("$.data.stuck[0].operation_created_at").exists())
+                .andExpect(jsonPath("$.data.stuck[0].predecessor").doesNotExist());
     }
 
     /** 卡点报表夹具：已完成且**有 done_at** 的实例行（只有切片 ② 之后的新报工才会写它）。 */
@@ -1059,7 +1068,6 @@ class ProductionControllerTest {
             {"韩褶-布", "车位", "折", "0.4", "false", "false"},
             {"上车布-布", "车位", "米", "0.5", "false", "false"},
             {"熨烫-布", "后道", "米", "0.35", "false", "false"},
-            {"定型-布", "后道", "米", "0.4", "false", "false"},
             {"复烫-布", "后道", "米", "0.35", "false", "false"},
             {"布帘车被", "后道", "米", "0.4", "false", "false"},
             {"外帘打卷", "后道", "套", "1.0", "false", "false"},
@@ -1165,25 +1173,31 @@ class ProductionControllerTest {
                         .contentType("application/json").content("{}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.operation_count").value(12))
+                .andExpect(jsonPath("$.data.operation_count").value(11))
                 .andExpect(jsonPath("$.data.qr_token").value(matchesPattern("[0-9a-f]{32}")));
 
         // 效果层：派生的 11 道工序逐字落库（部位/序号/工序名/应做数量/单价/必完标记）
         ArgumentCaptor<ProcessingPositionOperation> captor =
                 ArgumentCaptor.forClass(ProcessingPositionOperation.class);
-        verify(positionOperationMapper, times(12)).insert(captor.capture());
+        verify(positionOperationMapper, times(11)).insert(captor.capture());
         List<ProcessingPositionOperation> inserted = captor.getAllValues();
-        assertThat(inserted.get(0).getPositionName()).isEqualTo("布艺遮光帘A 米白");
-        assertThat(inserted.get(0).getSeq()).isEqualTo(1);
-        assertThat(inserted.get(0).getOperationName()).isEqualTo("精裁-布");
-        assertThat(inserted.get(0).getUnitPrice()).isEqualByComparingTo("0.40");
-        assertThat(inserted.get(0).getQty()).isEqualByComparingTo("2");
-        // 🔴 issue #4937 / O4：`打包` 进路线后位次后移一位
-        assertThat(inserted.get(11).getOperationName()).isEqualTo("外帘发货");
+        assertThat(inserted).extracting(ProcessingPositionOperation::getOperationName)
+                .as("issue #9851：路线是无序工序集合 ⇒ 按集合/成员断言（不钉顺序）")
+                .containsExactlyInAnyOrder("精裁-布", "布三边", "韩褶-布", "上车布-布", "熨烫-布",
+                        "复烫-布", "布帘车被", "外帘打卷", "打包", "外帘装袋", "外帘发货");
+        assertThat(inserted).allSatisfy(instance -> assertThat(instance.getSeq())
+                .as("issue #9851：实例化不再写 seq（DB 列只作历史载体）").isNull());
+        ProcessingPositionOperation first = inserted.stream()
+                .filter(instance -> "精裁-布".equals(instance.getOperationName()))
+                .findFirst().orElseThrow();
+        assertThat(first.getPositionName()).isEqualTo("布艺遮光帘A 米白");
+        assertThat(first.getUnitPrice()).isEqualByComparingTo("0.40");
+        assertThat(first.getQty()).isEqualByComparingTo("2");
+        assertThat(inserted.stream().anyMatch(instance -> "外帘发货".equals(instance.getOperationName())))
+                .as("外帘发货必须落一行").isTrue();
         // 🔴 #4961（必完概念退场）：实例**不再写** `is_must_finish`（列保留为历史载体）
-        // —— 改前这里断言 `.isTrue()`（index 10 = 「外帘装袋」，库里唯一标了必完的工序）。
-        assertThat(inserted.get(10).getIsMustFinish())
-                .as("实例化不再写必完列（#4961）").isNull();
+        assertThat(inserted).extracting(ProcessingPositionOperation::getIsMustFinish)
+                .containsOnlyNulls();
     }
 
     @Test
@@ -1201,9 +1215,9 @@ class ProductionControllerTest {
         mockMvc.perform(post("/api/admin/production/orders/" + ORDER_ID + "/instantiate")
                         .contentType("application/json").content("{\"positions\":[]}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.operation_count").value(12));
+                .andExpect(jsonPath("$.data.operation_count").value(11));
 
-        verify(positionOperationMapper, times(12)).insert(any(ProcessingPositionOperation.class));
+        verify(positionOperationMapper, times(11)).insert(any(ProcessingPositionOperation.class));
     }
 
     @Test
@@ -1221,7 +1235,7 @@ class ProductionControllerTest {
                         .contentType("application/json").content("{}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.qr_token").value(existingToken))
-                .andExpect(jsonPath("$.data.operation_count").value(12));
+                .andExpect(jsonPath("$.data.operation_count").value(11));
 
         // 一行都不碰：不重插、不软删（软删走 update）、不清零报工进度
         verify(positionOperationMapper, never()).insert(any(ProcessingPositionOperation.class));
@@ -1372,11 +1386,11 @@ class ProductionControllerTest {
         mockMvc.perform(post("/api/admin/production/orders/" + ORDER_ID + "/instantiate")
                         .contentType("application/json").content("{}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.operation_count").value(12));
+                .andExpect(jsonPath("$.data.operation_count").value(11));
 
         // 签名不同 ⇒ 软删旧实例（软删走 update）+ 重插 12 道 ⇒ 旧实例上的 done_qty 再也读不到
         verify(positionOperationMapper).update(any(), any());
-        verify(positionOperationMapper, times(12)).insert(any(ProcessingPositionOperation.class));
+        verify(positionOperationMapper, times(11)).insert(any(ProcessingPositionOperation.class));
     }
 
     @Test
@@ -1418,7 +1432,7 @@ class ProductionControllerTest {
                 // `name` 已是**读时归一后的逻辑名**（库行 `韩褶-布` ⇒ `韩褶`）；库口径原名走 `library_name`。
                 .andExpect(jsonPath("$.data.name").value("韩褶"))
                 .andExpect(jsonPath("$.data.library_name").value("韩褶-布"))
-                .andExpect(jsonPath("$.data.unit").value("折"))
+                .andExpect(jsonPath("$.data.unit").value("幅"))
                 .andExpect(jsonPath("$.data.unit_price").value(0.55));
 
         ArgumentCaptor<ProductionOperation> captor = ArgumentCaptor.forClass(ProductionOperation.class);

@@ -30,7 +30,7 @@ public class CustomerImportController {
 
     /** 上传任意表头 Excel，返回表头/样本/AI + 确定性映射建议；不写库。 */
     @PostMapping("/analyze")
-    @RequirePermission("customer:create")
+    @RequirePermission(value = "customer:manage", legacy = {"customer:create"})
     public ApiResponse<MigrationAnalysis> analyze(@RequestParam("file") MultipartFile file) {
         MigrationAnalysis analysis = customerImportService.analyze(file);
         log.info("客户导入分析: headers={}, rows={}, suggestions={}, aiDegraded={}",
@@ -41,7 +41,7 @@ public class CustomerImportController {
 
     /** 试运行：只读校验，绝不写客户档案。 */
     @PostMapping("/preview")
-    @RequirePermission("customer:create")
+    @RequirePermission(value = "customer:manage", legacy = {"customer:create"})
     public ApiResponse<CustomerImportReport> preview(
             @RequestParam("file") MultipartFile file,
             @RequestParam("mapping") String mapping,
@@ -55,7 +55,7 @@ public class CustomerImportController {
 
     /** 正式导入：逐行 create/update/skip，externalId 幂等。 */
     @PostMapping("/commit")
-    @RequirePermission("customer:create")
+    @RequirePermission(value = "customer:manage", legacy = {"customer:create"})
     public ApiResponse<CustomerImportReport> commit(
             @RequestParam("file") MultipartFile file,
             @RequestParam("mapping") String mapping,

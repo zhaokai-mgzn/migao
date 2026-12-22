@@ -25,7 +25,7 @@
 
 ## 2. 现状盘点（两侧不对称，不是「从零开始」）
 
-| 环节 | B 端（黄金策 / mibao） | C 端（智能客服 / xiaobu + 微信客服） |
+| 环节 | B 端（生意管家 / mibao） | C 端（智能客服 / xiaobu + 微信客服） |
 |---|---|---|
 | 信号 | ❌ 只有离线脚本 `scripts/distill_agent_sessions.py`（人工导出 JSON；`--write` 明确拒绝写库） | ✅ 人工会话结束自动蒸馏（`KnowledgeDistillService` + `SessionDistillListener`，#3090） |
 | 候选池 | ⚠️ `playbooks` 表 + `draft` 闸门（#8175），**没有生产调用方** | ✅ `knowledge_candidates` 待确认队列 |

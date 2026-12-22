@@ -85,6 +85,18 @@ final class OptionFamilyNames {
         return name;
     }
 
+    /**
+     * 语义名 ⇒ 落库键清单（族按布/纱展开成两个派生键；非族成员原样一个）。
+     * 新增特殊选项时用同一份展开，避免把语义名当 join key 写进目录。
+     */
+    static List<String> storageNames(String name) {
+        if (name == null) {
+            return List.of();
+        }
+        List<String> derived = FAMILIES.get(name);
+        return derived == null ? List.of(name) : derived;
+    }
+
     /** 该名字是否属于某个布/纱派生族（语义名或任一派生键） */
     static boolean isFamilyName(String name) {
         if (name == null) {
@@ -136,5 +148,24 @@ final class OptionFamilyNames {
         }
         List<String> derived = FAMILIES.get(ruleValue);
         return derived != null && derived.contains(orderValue);
+    }
+
+    /**
+     * 「规则侧取值 vs 订单侧整串选项」的唯一匹配入口（issue #10013）。
+     *
+     * <p>三个消费面共用本方法，**不各写一份**：</p>
+     * <ul>
+     *   <li>裁高条件（{@code CuttingHeightCalculator} 的 {@code option} 条件）；</li>
+     *   <li>工艺路线条件（{@code ProcessingRouteResolver#buildRoute} 的 {@code option} 触发）；</li>
+     *   <li>条件工序编织（{@code ProcessingOperationWeaver#conditionalRuleTriggers}）。</li>
+     * </ul>
+     *
+     * <p>为什么路线条件也必须按族展开（实测缺陷，issue #10013）：下单面按帘种把语义名派生为落库键
+     * （{@code 绑带 ⇒ 布绑带 / 纱绑带}、{@code 余料带回 ⇒ 余料带回-布 / -纱}），而配置面只让商家选语义名；
+     * 路线条件若逐字比对，商家配的 {@code 绑带} 条件**永不命中**（工序静默不插，与「忘了配」不可区分）。</p>
+     */
+    static boolean ruleMatchesAny(String ruleValue, List<String> orderValues) {
+        return orderValues != null && orderValues.stream()
+                .anyMatch(orderValue -> ruleValueMatches(ruleValue, orderValue));
     }
 }

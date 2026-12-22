@@ -16,7 +16,7 @@
  * 现在先取 `/me` 拿坐席 id 再分配；失败原因一路带到页面（服务端文案优先）。
  */
 import Taro from '@tarojs/taro'
-import { get, post } from '../utils/request'
+import { get, post, put } from '../utils/request'
 import { API_BASE_URL, STORAGE_KEYS } from '../utils/constants'
 import type { KfSessionStatus } from '../utils/kfSessionStatus'
 import type { ApiResponse, PageResponse } from '../types'
@@ -164,6 +164,188 @@ export async function getMySeat(): Promise<AgentSeat | null> {
  *
  * 空对象请求会 400（后端 `@NotBlank`）——这正是 #9759 的断点，**不要再退回去**。
  */
+/** AI 接待中的一条微信客服会话（issue #9760；服务端字段与 PC `KfAiSessionRow` 一致）。 */
+export interface KfAiSessionItem {
+  sessionId: string
+  openKfid?: string | null
+  externalUserid?: string | null
+  externalName?: string | null
+  state?: number | null
+  lastMsgAt?: string | null
+}
+
+/** 只读对话的一行（role = user / assistant / system / tool）。 */
+export interface KfAiMessageItem {
+  role: string
+  content: string
+  createdAt?: string | null
+}
+
+/**
+ * AI 接待三档的会话列表（issue #9760）：端点与 PC 工作台**同一个**
+ * `GET /api/admin/kf/sessions/ai`，不另造接口；手机端只做投影。
+ */
+export async function listKfAiSessions(limit = 50): Promise<KfAiSessionItem[]> {
+  try {
+    const res = await get<ApiResponse<KfAiSessionItem[]>>('/api/admin/kf/sessions/ai', {
+      baseURL: API_BASE_URL,
+      params: { limit },
+    })
+    return res?.success && res.data ? res.data : []
+  } catch (e) {
+    console.error('加载 AI 接待会话失败:', e)
+    return []
+  }
+}
+
+/** AI 会话的只读消息（issue #9760），端点与 PC 同一：`GET /api/admin/kf/sessions/{id}/messages`。 */
+export async function getKfAiMessages(sessionId: string, limit = 100): Promise<KfAiMessageItem[]> {
+  try {
+    const res = await get<ApiResponse<KfAiMessageItem[]>>(
+      `/api/admin/kf/sessions/${encodeURIComponent(sessionId)}/messages`,
+      { baseURL: API_BASE_URL, params: { limit } },
+    )
+    return res?.success && res.data ? res.data : []
+  } catch (e) {
+    console.error('加载 AI 会话消息失败:', e)
+    return []
+  }
+}
+
+/**
+ * 切换本人值班状态（issue #9760）：online（在线）/ busy（忙碌）/ offline（离线）。
+ *
+ * <p>PC 在线接待工作台早就有这条能力，手机坐席此前没有入口 ⇒ 客服离开电脑前就把自己
+ * 设成「忙碌」这件事做不到。端点与 PC **同一个**（`PUT /api/admin/agent-sessions/me/status`），
+ * 不另造语义；失败原因按既有口径上屏（服务端文案优先）。</p>
+ */
+export async function updateMySeatStatus(status: 'online' | 'busy' | 'offline'): Promise<SeatActionResult> {
+  const fallback = '切换值班状态失败，请重试'
+  try {
+    const res = await put<ApiResponse<AgentSeat>>(
+      '/api/admin/agent-sessions/me/status',
+      { status },
+      { baseURL: API_BASE_URL },
+    )
+    if (!res?.success) return { ok: false, message: res?.error?.message || fallback }
+    return { ok: true }
+  } catch (e) {
+    console.error('切换值班状态失败:', e)
+    return { ok: false, message: serverMessageOf(e, fallback) }
+  }
+}
+
+/**
+ * 交还智能客服（issue #9760）：参数是 **KF 会话 id**（详情里的 `aiSessionId`），不是本地人工会话 id。
+ *
+ * <p>端点与 PC 工作台同一个：`POST /api/admin/kf/sessions/{id}/return-to-ai`。服务端把失败做成
+ * 200 + `ok=false` + `error`（企微错码原样带回）⇒ 这里必须读 `ok` 而不是只看 HTTP 状态。</p>
+ */
+export async function returnKfSessionToAi(sessionId: string): Promise<SeatActionResult> {
+  const fallback = '交还失败，请稍后重试'
+  try {
+    const res = await post<ApiResponse<{ ok: boolean; error?: string }>>(
+      `/api/admin/kf/sessions/${encodeURIComponent(sessionId)}/return-to-ai`,
+      {},
+      { baseURL: API_BASE_URL },
+    )
+    if (!res?.success) return { ok: false, message: res?.error?.message || fallback }
+    if (res.data && res.data.ok === false) {
+      return { ok: false, message: res.data.error || fallback }
+    }
+    return { ok: true }
+  } catch (e) {
+    console.error('交还智能客服失败:', e)
+    return { ok: false, message: serverMessageOf(e, fallback) }
+  }
+}
+
+/** 工作台「顾客档案」（issue #9760）：stage new（没档案）/ old（已绑定）。 */
+export interface AgentSessionCustomerView {
+  customerId?: string | null
+  name?: string | null
+  phone?: string | null
+  stage?: string | null
+  totalOrders?: number | null
+  ownerName?: string | null
+}
+
+/** 可关联的已有客户候选。 */
+export interface KfCustomerCandidate {
+  customerId?: string | null
+  id?: string | null
+  name?: string | null
+  phone?: string | null
+}
+
+/** 读这条会话的顾客档案（端点与 PC 同一个：`GET /api/admin/agent-sessions/{id}/customer`）。 */
+export async function getSessionCustomer(sessionId: string): Promise<AgentSessionCustomerView | null> {
+  try {
+    const res = await get<ApiResponse<AgentSessionCustomerView>>(
+      `/api/admin/agent-sessions/${encodeURIComponent(sessionId)}/customer`,
+      { baseURL: API_BASE_URL },
+    )
+    return res?.success ? (res.data ?? null) : null
+  } catch (e) {
+    console.error('读取顾客档案失败:', e)
+    return null
+  }
+}
+
+/** 关联已有顾客的候选（手机号精确 / 姓名或手机号模糊；必须人工确认）。 */
+export async function listSessionCustomerCandidates(
+  sessionId: string,
+  keyword: string,
+): Promise<KfCustomerCandidate[]> {
+  try {
+    const res = await get<ApiResponse<KfCustomerCandidate[]>>(
+      `/api/admin/agent-sessions/${encodeURIComponent(sessionId)}/customer/candidates`,
+      { baseURL: API_BASE_URL, params: { keyword } },
+    )
+    return res?.success && res.data ? res.data : []
+  } catch (e) {
+    console.error('搜索顾客候选失败:', e)
+    return []
+  }
+}
+
+/** 关联已有客户档案（写）。 */
+export async function bindSessionCustomer(sessionId: string, customerId: string): Promise<SeatActionResult> {
+  const fallback = '关联顾客失败，请重试'
+  try {
+    const res = await post<ApiResponse<AgentSessionCustomerView>>(
+      `/api/admin/agent-sessions/${encodeURIComponent(sessionId)}/customer/bind`,
+      { customerId },
+      { baseURL: API_BASE_URL },
+    )
+    if (!res?.success) return { ok: false, message: res?.error?.message || fallback }
+    return { ok: true }
+  } catch (e) {
+    console.error('关联顾客失败:', e)
+    return { ok: false, message: serverMessageOf(e, fallback) }
+  }
+}
+
+/** 新建客户档案并绑定（新客户的唯一入口，写）。 */
+export async function createSessionCustomer(
+  sessionId: string,
+  payload: { name: string; phone?: string },
+): Promise<SeatActionResult> {
+  const fallback = '新建顾客档案失败，请重试'
+  try {
+    const res = await post<ApiResponse<AgentSessionCustomerView>>(
+      `/api/admin/agent-sessions/${encodeURIComponent(sessionId)}/customer/create`,
+      payload,
+      { baseURL: API_BASE_URL },
+    )
+    if (!res?.success) return { ok: false, message: res?.error?.message || fallback }
+    return { ok: true }
+  } catch (e) {
+    console.error('新建顾客档案失败:', e)
+    return { ok: false, message: serverMessageOf(e, fallback) }
+  }
+}
+
 export async function assignAgentSession(id: string): Promise<SeatActionResult> {
   const fallback = '接管失败，可能已被其他客服接管'
   try {

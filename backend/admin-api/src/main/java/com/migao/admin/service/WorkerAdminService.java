@@ -54,7 +54,7 @@ import java.util.regex.Pattern;
  * </ol>
  *
  * <p><b>为什么 PIN 限定 4~12 位数字</b>：工人端 PIN 输入框是数字键盘
- * （{@code frontend/worker-h5/src/render.mjs} 的 {@code inputmode="numeric"}）⇒ 建一个含字母的
+ * （{@code frontend/bmini-app/report-h5/src/render.mjs} 的 {@code inputmode="numeric"}）⇒ 建一个含字母的
  * PIN 等于建一个**登不进的账号**，必须在建号时就拒（fail-closed，而不是等工人报障）。</p>
  */
 @Slf4j
@@ -158,8 +158,8 @@ public class WorkerAdminService {
      * <ul>
      *   <li>给了岗位、**没给** {@code workerPages} ⇒ 按 {@link WorkerPages#defaultPagesFor} 带出
      *       该岗位的默认菜单（建号即可用，管理员不必手工勾一遍）；</li>
-     *   <li>给了岗位、**也给了** {@code workerPages} ⇒ <b>显式集合优先</b>（管理员可覆盖默认，
-     *       仍受 {@link WorkerPages#MAX_PAGES_PER_WORKER} 约束）—— 「可再微调」那半句就是这条；</li>
+     *   <li>给了岗位、**也给了** {@code workerPages} ⇒ <b>显式集合优先</b>（管理员可覆盖岗位默认，
+     *       项数不受限制）—— 「可再微调」那半句就是这条；</li>
      *   <li>没给岗位 ⇒ 与今天一字不差（{@code null} = 未收窄 = 全部页面，存量兼容）。</li>
      * </ul>
      *
@@ -298,7 +298,7 @@ public class WorkerAdminService {
     /**
      * 设这位工人的**工人端页面收窄**（issue #6788）—— 用户 2026-10-13 裁定：不同岗位的工人只看见自己有份的功能。
      *
-     * <p><b>为什么不是「权限」</b>：页面集决定「菜单/入口显不显」（{@code frontend/worker-h5} 的
+     * <p><b>为什么不是「权限」</b>：页面集决定「菜单/入口显不显」（{@code frontend/bmini-app/report-h5} 的
      * {@code effectivePages}），<b>不是</b>准入 —— 工人 session 的 {@code permissions} 恒为 {@code []}、
      * 可达面恒为 {@code /api/worker/**}。所以本方法只写 {@code users.worker_pages}，
      * **一字不动** {@code users.permissions}。</p>
@@ -346,7 +346,7 @@ public class WorkerAdminService {
      *
      * <p>用户 2026-11-01 逐字「通常每个工序或者每个工人只能操作 1-3 个菜单，根据工人岗位来定菜单的」
      * ⇒ 岗位是**默认菜单的源**：改了岗位，菜单跟着变（这正是 issue 里「岗位一调整，历史工人菜单
-     * 不会跟着变」的反面）。管理员之后仍可逐人微调（{@link #updateWorkerPages}，受 3 项上限约束）。</p>
+     * 不会跟着变」的反面）。管理员之后仍可逐人微调（{@link #updateWorkerPages}，项数不受限制）。</p>
      *
      * <p>三态：</p>
      * <ul>
@@ -395,6 +395,50 @@ public class WorkerAdminService {
                 normalizedPosition == null ? "未设岗位" : normalizedPosition, derivedPages);
         worker.setPosition(normalizedPosition);
         worker.setWorkerPages(stored);
+        worker.setPasswordHash(null);
+        return worker;
+    }
+
+    /**
+     * 改工人**姓名**（issue #9911）—— 只改展示名 `users.nickname`。
+     *
+     * <p>🔴 刻意**不动**：工号（登录键 + 历史单据外键）、`position`、`workerPages`、
+     * `workerOperations`、`permissions`、`status`。也不**回填**已生成的报工 / 计件单据里的
+     * 姓名快照 —— 那是已发工资凭据，改了等于篡改。</p>
+     *
+     * <p>校验与建档同口径（{@link #MAX_NAME_LENGTH}，空 / 纯空白 ⇒ 422，零写入）；
+     * 目标限定本租户工人档案（{@link #findOwnedWorker}，fail-closed）。</p>
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public User updateWorkerName(String workerId, String name) {
+        Long tenantId = TenantContext.getTenantId();
+        if (tenantId == null) {
+            throw BusinessException.tenantInvalid();
+        }
+        String workerName = name == null ? "" : name.trim();
+        if (workerName.isEmpty()) {
+            throw BusinessException.validationError("工人姓名不能为空");
+        }
+        if (workerName.length() > MAX_NAME_LENGTH) {
+            throw BusinessException.validationError("工人姓名不能超过 " + MAX_NAME_LENGTH + " 个字符");
+        }
+        User worker = findOwnedWorker(workerId);
+        if (worker == null) {
+            throw BusinessException.notFound("工人档案",
+                    "请在「工人档案」列表里按工号找到这位工人，再修改他的姓名");
+        }
+        if (workerName.equals(worker.getNickname())) {
+            // 幂等：值没变就不写库（不算一次变更，也不留下无意义的审计写）
+            worker.setPasswordHash(null);
+            return worker;
+        }
+        // 显式 set 单列：其它列一格不动（与 updateWorkerPosition 同一范式）
+        userMapper.update(null, new LambdaUpdateWrapper<User>()
+                .eq(User::getId, worker.getId())
+                .eq(User::getTenantId, tenantId)
+                .set(User::getNickname, workerName));
+        log.info("[工人档案] 姓名已更新：tenantId={}, workerNo={}", tenantId, worker.getWorkerNo());
+        worker.setNickname(workerName);
         worker.setPasswordHash(null);
         return worker;
     }
@@ -498,7 +542,7 @@ public class WorkerAdminService {
                             "工序列表里有非文本项（第 " + index + " 项）",
                             List.of(BusinessException.detail("workerOperations",
                                     "第 " + index + " 项不是工序名（文本）—— 每项都要是工序库里的逻辑名")),
-                            "按「工序与部位单价」里的工序名逐项填写；不设工序就整项留空");
+                            "按「工序单价」里的工序名逐项填写；不设工序就整项留空");
                 }
                 rawNames.add(name);
                 index++;
@@ -547,7 +591,7 @@ public class WorkerAdminService {
                     "以下工序不能绑定：" + String.join("、", offending),
                     details,
                     "可选项 = 本企业隔离工序库里的活跃工序（与「工人档案」下拉里的工序同一份）："
-                            + "先在「企业基础设置 → 工序与部位单价」里建好/启用这些工序，再回来绑定；"
+                            + "先在「企业基础设置 → 工序单价」里建好/启用这些工序，再回来绑定；"
                             + "出入库 / 仓库等岗位不需要工序，选「不设工序」即可");
         }
         return List.copyOf(normalized);
@@ -568,8 +612,7 @@ public class WorkerAdminService {
             }
             throw BusinessException.validationError(
                     "工人端菜单有 " + details.size() + " 处不合法", details,
-                    "按逐条理由修正后重试；首屏最多 " + WorkerPages.MAX_PAGES_PER_WORKER
-                            + " 项（车间手机屏一屏读完），按这位工人的岗位留常用的几项（建号时选岗位即可带出）；"
+                    "按逐条理由修正后重试；建号时选岗位可带出该岗位的默认菜单（之后仍可逐人微调）；"
                             + "留空 = 不限制（工人端看到全部页面）");
         }
         return check.pages();

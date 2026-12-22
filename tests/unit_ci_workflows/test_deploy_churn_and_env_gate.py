@@ -529,7 +529,7 @@ def test_dependabot_skip_criterion_has_discriminating_power():
 def _env_gate_command() -> str:
     """从 `pr-check.yml` 里抽出**当前**那条判定命令（真值源，不写死副本）。"""
     doc = _doc(PR_CHECK)
-    steps = doc["jobs"]["block-env-files"]["steps"]
+    steps = doc["jobs"]["scan-guards"]["steps"]
     for s in steps:
         if s.get("name") == ENV_STEP:
             body = s.get("run")

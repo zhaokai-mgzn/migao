@@ -54,6 +54,16 @@ const QUANTITY_TOKEN = /(\d+(?:\.\d+)?)\s*(?:米|m|件|套|个|幅)/g
 /** 候选条数上限（给用户挑的清单要短；排序见 `matchLineCandidates`） */
 const CANDIDATE_LIMIT = 3
 
+/**
+ * 图上那一行的原文若与所选商品名**不同**（如带房间前缀「客厅 星空全遮光窗帘」），
+ * 返回要留在行部位备注里的文案（#9688 D-3）；否则 `undefined`（不乱写备注）。
+ */
+export function originalLineRemarkOf(entryName: string, pickedName: string): string | undefined {
+  const a = String(entryName ?? '').trim()
+  const b = String(pickedName ?? '').trim()
+  return a && a !== b ? `图上：${a}` : undefined
+}
+
 /** 取「有值」字段的值（空值 / 缺字段 ⇒ `''`；口径同 `image-recognize.ts`） */
 function valueOf(fields: RecognizedField[], key: string): string {
   const hit = (fields || []).find((f) => f.key === key)
@@ -125,7 +135,7 @@ export function parseDetailEntries(
 
   const raw = valueOf(fields, 'items')
   // 未采纳的「参考」原文（issue #6529）：值**不采纳**（不填表、不进备注），但**照旧查目录** ——
-  // 否则商家听不到「图上写的型号在目录里查不到」（同图黄金策会话说得出、页面却沉默）。
+  // 否则商家听不到「图上写的型号在目录里查不到」（同图生意管家会话说得出、页面却沉默）。
   const referenceOnly = raw === ''
   const text = raw || referenceOf(fields, 'items')
   if (text === '') return []

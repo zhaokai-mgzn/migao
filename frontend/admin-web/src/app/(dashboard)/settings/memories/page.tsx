@@ -28,7 +28,7 @@ import { usePermission } from '@/lib/permission'
 const AGENT_OPTIONS = [
   { value: '', label: '全部维度' },
   { value: 'xiaobu', label: '智能客服（C 端）' },
-  { value: 'mibao', label: '黄金策（B 端）' },
+  { value: 'mibao', label: '生意管家（B 端）' },
 ]
 
 const TYPE_LABELS: Record<string, string> = {
@@ -202,7 +202,7 @@ export default function MemoriesPage() {
           </span>
           {stats.byAgentType.map((row) => (
             <span key={row.agentType}>
-              {row.agentType === 'mibao' ? '黄金策' : '智能客服'} <strong className="text-neutral-900">{row.count}</strong> 条
+              {row.agentType === 'mibao' ? '生意管家' : '智能客服'} <strong className="text-neutral-900">{row.count}</strong> 条
             </span>
           ))}
           <span className="text-xs text-neutral-500">只统计本企业；不含个人记忆内容</span>
@@ -306,7 +306,7 @@ export default function MemoriesPage() {
               {rows.map((row) => (
                 <tr key={row.id} className="border-t border-neutral-100" data-testid={`memory-row-${row.id}`}>
                   <td className="px-4 py-3 text-neutral-600">
-                    {row.agentType === 'mibao' ? '黄金策' : '智能客服'}
+                    {row.agentType === 'mibao' ? '生意管家' : '智能客服'}
                   </td>
                   <td className="px-4 py-3 text-neutral-600">{TYPE_LABELS[row.type] ?? '其他'}</td>
                   <td className="px-4 py-3">

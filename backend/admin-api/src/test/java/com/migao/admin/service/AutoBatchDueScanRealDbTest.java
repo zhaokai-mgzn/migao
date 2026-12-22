@@ -192,8 +192,8 @@ class AutoBatchDueScanRealDbTest {
         lenient().when(operations.defaultCraft(TENANT_ID)).thenReturn("韩褶");
         lenient().when(operations.normalizeOperationName(anyString()))
                 .thenAnswer(inv -> RoutingModelFixture.logicalName(inv.getArgument(0)));
-        lenient().when(operations.variantNameOf(anyString(), any(), any()))
-                .thenAnswer(inv -> RoutingModelFixture.variantNameOf(inv.getArgument(0),
+        lenient().when(operations.compatibleVariantNameOf(anyString(), any(), any()))
+                .thenAnswer(inv -> RoutingModelFixture.compatibleVariantNameOf(inv.getArgument(0),
                         inv.getArgument(1), inv.getArgument(2)));
         lenient().when(operations.routeSignals(TENANT_ID)).thenReturn(List.of());
         lenient().when(operations.routingKeys(TENANT_ID)).thenReturn(List.of());
