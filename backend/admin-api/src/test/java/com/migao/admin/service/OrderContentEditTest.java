@@ -5,6 +5,7 @@ package com.migao.admin.service;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.OrderContentUpdateRequest;
@@ -485,6 +486,42 @@ class OrderContentEditTest {
         assertThat(after).containsEntry("customerName", "李四");
         assertThat((BigDecimal) after.get("totalAmount")).isEqualByComparingTo("150");
         assertThat((List<?>) before.get("items")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("⑤ 审计快照只用 JSON 原生类型：到货日落 ISO 字符串，JacksonTypeHandler 可序列化（issue #10410）")
+    void auditSnapshotSerializesRequiredDeliveryDateAsIsoString() throws Exception {
+        givenSkuStock("999");
+        givenOrderItems(oldItem);
+        order.setRequiredDeliveryDate(LocalDate.of(2026, 12, 20));
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        OrderContentUpdateRequest req = request("3", "50", "150");
+        req.setRequiredDeliveryDate("2026-12-25");
+        when(orderMapper.update(isNull(), any())).thenAnswer(inv -> {
+            order.setRequiredDeliveryDate(LocalDate.of(2026, 12, 25));
+            return 1;
+        });
+
+        orderEntityWriteService.updatePendingOrderContent(ORDER_ID, req, orderService.sharedParts());
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> detailsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(auditLogService).recordLog(eq(TENANT), nullable(String.class), nullable(String.class),
+                eq("update_content"), eq("order"), isNull(), eq(ORDER_ID), eq("ORD-20261001-0001"),
+                detailsCaptor.capture(), isNull(), isNull());
+        Map<String, Object> details = detailsCaptor.getValue();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> before = (Map<String, Object>) details.get("before");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> after = (Map<String, Object>) details.get("after");
+        assertThat(before.get("requiredDeliveryDate")).isEqualTo("2026-12-20");
+        assertThat(after.get("requiredDeliveryDate")).isEqualTo("2026-12-25");
+
+        // action_details 落库走 MyBatis-Plus JacksonTypeHandler（裸 ObjectMapper，无 JavaTimeModule）。
+        // 把 LocalDate 留在快照里 ⇒ 这里直接抛 InvalidDefinitionException ⇒ 端点 500（issue #10410）。
+        String json = JacksonTypeHandler.getObjectMapper().writeValueAsString(details);
+        assertThat(json).contains("\"requiredDeliveryDate\":\"2026-12-20\"",
+                "\"requiredDeliveryDate\":\"2026-12-25\"");
     }
 
     // ──────────────────────────── 判据 ⑥：守卫接线（选项 B） ────────────────────────────

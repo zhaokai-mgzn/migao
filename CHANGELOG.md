@@ -8,6 +8,11 @@
 - 销量/库存台账口径不变；历史已生成加工单/快照不回改。
 - 判据：`OrderShipGuardTest`（full_roll 无需作业/可直接发货、bulk_cut 仍需出库作业单）、`ProductionRouteParityTest`（整卷无工序）、`OutboundOrderServiceTest`（原料出库单不重复扣库存）、`FullRollShipmentHookTest`（发货 hook 只处理 full_roll 行）。
 
+### 修改订单时到货日不再导致保存 500（2026-12-22，issue #10410）
+
+- 修复订单内容编辑审计快照把「要求到货日」以 `LocalDate` 写入 `audit_logs.action_details` 的问题：审计详情改用 ISO 字符串（`yyyy-MM-dd`），不再触发 MyBatis-Plus `JacksonTypeHandler`（无 `JavaTimeModule`）序列化失败。带 `requiredDeliveryDate` 的订单现在可以正常保存修改。
+- 判据：`OrderContentEditTest#auditSnapshotSerializesRequiredDeliveryDateAsIsoString` 用落库用的 `JacksonTypeHandler` ObjectMapper 序列化审计详情，并断言到货日为字符串。
+
 ### 批量派单 390 窄屏：料组明细表保持最小宽度、超时告警摘要可换行（2026-12-22，issue #10399）
 
 - 批量派单料组明细表在窄屏不再被 `w-full` 挤成逐字竖排：表格设 900px 最小宽度、在既有 `overflow-x-auto` 卡片内横向滚动，单号不拆字；页面级横向溢出仍为 0。

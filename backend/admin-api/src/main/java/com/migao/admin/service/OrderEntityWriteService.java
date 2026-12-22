@@ -429,7 +429,10 @@ public class OrderEntityWriteService {
         snapshot.put("logisticsCompany", order.getLogisticsCompany());
         snapshot.put("isUrgent", order.getIsUrgent());
         snapshot.put("isOutsourced", order.getIsOutsourced());
-        snapshot.put("requiredDeliveryDate", order.getRequiredDeliveryDate());
+        // issue #10410：审计详情落 action_details（JacksonTypeHandler = 裸 ObjectMapper，无 JavaTimeModule）
+        // ⇒ 日期只能落 ISO 字符串；放 LocalDate 会在 insert 时抛 InvalidDefinitionException（端点 500）。
+        snapshot.put("requiredDeliveryDate", order.getRequiredDeliveryDate() == null
+                ? null : order.getRequiredDeliveryDate().toString());
         snapshot.put("remark", order.getRemark());
         snapshot.put("paymentMethod", order.getPaymentMethod());
         snapshot.put("paymentMethodRemark", order.getPaymentMethodRemark());
