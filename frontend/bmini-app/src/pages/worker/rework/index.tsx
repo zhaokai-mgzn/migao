@@ -37,6 +37,7 @@ import {
   type WorkerReworkOrdersPage,
 } from '../../../services/workerReworkService'
 import { WORKER_LOGIN_ROUTE } from '../../../utils/inbound/gaps'
+import { businessDateTimeText } from '../../../utils/businessTime'
 import { clearWorkerSession, hasWorkerSession, type CurrentWorker } from '../../../utils/workerSession'
 import { useFontScale } from '../../../hooks/useFontScale'
 import { fontScaleClass } from '../../../utils/fontScale'
@@ -96,12 +97,11 @@ export function reworkCountText(value: unknown): string {
 /**
  * 最近返工时间：`2026-10-26T17:00:00+08:00` ⇒ `2026-10-26 17:00`。
  *
- * 🔴 **只切不改**（同 H5 `/w/rework.mjs` 口径）：服务端按业务时区给值（带偏移），
- * 再 `new Date()` 转一次就会在浏览器所在时区上漂。短到切不出分钟 ⇒ `''`（整项不渲染）。
+ * 带时区的时间戳按业务时区 Asia/Shanghai 换算（issue #10439，统一走 businessTime）；
+ * 不带时区的老形态只切不改。短到切不出分钟 ⇒ `''`（整项不渲染）。
  */
 export function reworkAtText(value: unknown): string {
-  const raw = value == null ? '' : String(value).trim()
-  return raw.length < 16 ? '' : raw.slice(0, 16).replace('T', ' ')
+  return businessDateTimeText(value)
 }
 
 /** 涉及工序：`工序名 ×数量`，缺数量只出名字，缺名字整项丢掉（工人认不出无名的那一行）。 */

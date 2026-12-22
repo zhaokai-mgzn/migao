@@ -1,5 +1,11 @@
 # 变更日志
 
+### 工人端「我的计件」报工时间按业务时区显示，不再是 UTC（2026-12-22，issue #10439）
+
+- 「我的计件」明细行的时间此前直接截取服务端 `created_at`（带 `Z` 的 UTC ISO）⇒ 本地 13:09 的报工显示成 05:09；现带时区时间戳统一换算到业务时区 Asia/Shanghai 再显示（不带时区的老形态仍保持只切不改）。
+- 同一口径收敛：返工记录行时间 / 工人返工记录页「最近返工」/ H5 返工页「最近返工」也统一复用业务时区时间真值，不再各写一份截串。
+- 判据：`frontend/bmini-app/tests/business-time.test.ts`（UTC⇒本地 + 类级守卫）、`worker-piecework-page.test.tsx` 的 ⑧-b、`report-state.test.ts` 与 `worker-rework-page.test.tsx` 的 UTC 用例、`report-h5/tests/worker-h5-business-time.test.mjs`、`worker-h5-rework-page.test.mjs` 的 UTC 用例。
+
 ### 终端首页「裁高计算」恢复进机台页（2026-12-22，issue #10431）
 
 - 车间终端从「首页」点「裁高计算」此前进入小程序只读页（带「返回 / 扫一扫」），扫码枪（HID 键盘楔）在该页没有监听 ⇒ 扫码无反应；现终端壳（Android `MigaoHost` / Windows `chrome.webview`）直接进机台页 `/b/report/machine.html`（扫码枪、裁高机串口下发、扫码自动报工都在这一页），小程序 / 手机浏览器仍进只读页。
