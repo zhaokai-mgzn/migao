@@ -255,10 +255,21 @@ public class ProductionOptionCatalogService {
                         .sortOrder(0).source(SOURCE_MANUAL).orderEnabled(finalOrderEnabled)
                         .washLabelPrint(finalWashLabelPrint).createdAt(softDeleted.getCreatedAt())
                         .updatedAt(now).deleted(0).build();
-                if (optionMapper.revive(revived) == 0) {
+                if (optionMapper.reviveDeleted(revived.getId(), tenantId, now) == 0) {
                     throw BusinessException.conflict("特殊选项「" + name + "」已被其他操作修改",
                             "刷新后重试");
                 }
+                optionMapper.update(null, new LambdaUpdateWrapper<ProductionOption>()
+                        .eq(ProductionOption::getId, revived.getId())
+                        .eq(ProductionOption::getTenantId, tenantId)
+                        .set(ProductionOption::getUnit, UNIT_SET)
+                        .set(ProductionOption::getCustomerUnitPrice, price)
+                        .set(ProductionOption::getStatus, ProductionOperationDefinition.STATUS_ACTIVE)
+                        .set(ProductionOption::getSortOrder, 0)
+                        .set(ProductionOption::getOrderEnabled, finalOrderEnabled)
+                        .set(ProductionOption::getWashLabelPrint, finalWashLabelPrint)
+                        .set(ProductionOption::getSource, SOURCE_MANUAL)
+                        .set(ProductionOption::getUpdatedAt, now));
                 rows.add(revived);
             } else {
                 ProductionOption created = ProductionOption.builder()

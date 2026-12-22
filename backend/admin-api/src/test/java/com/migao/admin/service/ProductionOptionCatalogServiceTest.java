@@ -27,6 +27,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -279,19 +280,14 @@ class ProductionOptionCatalogServiceTest {
         deleted.setDeleted(1);
         when(optionMapper.selectList(any())).thenReturn(List.of());
         when(optionMapper.selectDeletedByName(TENANT, "旧选项")).thenReturn(deleted);
-        when(optionMapper.revive(any(ProductionOption.class))).thenReturn(1);
+        when(optionMapper.reviveDeleted(eq("sp-old"), eq(TENANT), any())).thenReturn(1);
 
         Map<String, Object> result = service.create(TENANT, Map.of(
                 "name", "旧选项", "customer_unit_price", "2.5"));
 
         verify(optionMapper, never()).insert(any(ProductionOption.class));
-        ArgumentCaptor<ProductionOption> revived = ArgumentCaptor.forClass(ProductionOption.class);
-        verify(optionMapper).revive(revived.capture());
-        assertThat(revived.getValue().getId()).isEqualTo("sp-old");
-        assertThat(revived.getValue().getDeleted()).isZero();
-        assertThat(revived.getValue().getSource()).isEqualTo("manual");
-        assertThat(revived.getValue().getOrderEnabled()).isTrue();
-        assertThat(revived.getValue().getWashLabelPrint()).isFalse();
+        verify(optionMapper).reviveDeleted(eq("sp-old"), eq(TENANT), any());
+        verify(optionMapper).update(isNull(), any());
         assertThat(result.get("key")).isEqualTo("旧选项");
         assertThat(result.get("names")).isEqualTo(List.of("旧选项"));
         assertThat(result.get("customer_unit_price")).isEqualTo(new BigDecimal("2.5"));

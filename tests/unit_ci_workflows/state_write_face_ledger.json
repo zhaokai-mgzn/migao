@@ -1465,6 +1465,22 @@
       "form": "builder",
       "params": "Long tenantId",
       "anchor": "ProductionCraft.builder() .id(craftId).tenantId(tenantId).name(rule.getTriggerValue())"
+    },
+    {
+      "table": "production_special_options",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java",
+      "symbol": "create",
+      "params": "Long tenantId, Map<String, Object> body",
+      "form": "builder",
+      "anchor": "ProductionOption.builder() .id(softDeleted.getId()).tenantId(tenantId).name(storageName).unit(UN"
+    },
+    {
+      "table": "production_special_options",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionCatalogService.java",
+      "symbol": "create",
+      "params": "Long tenantId, Map<String, Object> body",
+      "form": "lambda_set",
+      "anchor": ".set(ProductionOption::getStatus, ProductionOperationDefinition.STATUS_ACTIVE) .set(ProductionOp"
     }
   ],
   "bare_literal_baseline": {

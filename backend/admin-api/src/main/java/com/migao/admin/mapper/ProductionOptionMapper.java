@@ -20,12 +20,9 @@ public interface ProductionOptionMapper extends BaseMapper<ProductionOption> {
             + "ORDER BY updated_at DESC LIMIT 1")
     ProductionOption selectDeletedByName(@Param("tenantId") Long tenantId, @Param("name") String name);
 
-    /** 复活一条已软删的选项行（自定义 SQL 才能绕过 logic-delete 自动加的 deleted=0 条件）。 */
-    @Update("UPDATE production_special_options SET unit = #{option.unit}, "
-            + "customer_unit_price = #{option.customerUnitPrice}, status = #{option.status}, "
-            + "sort_order = #{option.sortOrder}, order_enabled = #{option.orderEnabled}, "
-            + "wash_label_print = #{option.washLabelPrint}, source = #{option.source}, "
-            + "deleted = 0, updated_at = #{option.updatedAt} "
-            + "WHERE id = #{option.id} AND tenant_id = #{option.tenantId}")
-    int revive(@Param("option") ProductionOption option);
+    /** 把已软删的选项行恢复为未删除（自定义 SQL 才能绕过 logic-delete 自动加的 deleted=0 条件）。 */
+    @Update("UPDATE production_special_options SET deleted = 0, updated_at = #{updatedAt} "
+            + "WHERE id = #{id} AND tenant_id = #{tenantId} AND deleted = 1")
+    int reviveDeleted(@Param("id") String id, @Param("tenantId") Long tenantId,
+                      @Param("updatedAt") java.time.OffsetDateTime updatedAt);
 }
