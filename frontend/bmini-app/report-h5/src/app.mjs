@@ -454,7 +454,7 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
     const operationId = (state.view == null ? void 0 : state.view.operation == null ? void 0 : state.view.operation.operation_id) || null
     // 工人位置/原因变了 = 新一笔；同输入重试才复用服务端幂等键（issue #10315）。
     const fingerprint = JSON.stringify([token, operationId, reason])
-    const clientRequestId = resumedReworkRequestId(token, fingerprint) ?? newRequestId()
+    const clientRequestId = ((_r) => (_r != null ? _r : newRequestId()))(resumedReworkRequestId(token, fingerprint))
     dispatch({ type: 'reworkSubmitting' })
     writeReworkPending({
       token,
@@ -785,11 +785,13 @@ export function createApp({ doc, api, location = globalThis.location, storage = 
       v.operation.determined_by === 'picked' ? v.operation.operation_id : null,
       batchNo,
       workType,
-      v.__selection ?? null,
+      v.__selection != null ? v.__selection : null,
     ])
     const clientRequestId = v.__requestId != null
       ? v.__requestId
-      : (v.__requestIdDropped === true ? newRequestId() : (resumedRequestId(v.__token, requestFingerprint) ?? newRequestId()))
+      : (v.__requestIdDropped === true
+        ? newRequestId()
+        : ((_r) => (_r != null ? _r : newRequestId()))(resumedRequestId(v.__token, requestFingerprint)))
     const { __requestIdDropped: _requestIdDropped, ...viewWithoutDrop } = v
     state = { ...state, view: { ...viewWithoutDrop, __requestId: clientRequestId } }
     dispatch({ type: 'reportStart' }) // 置 in-flight 闸 + 重绘（按钮变 `disabled` + 「提交中…」）
