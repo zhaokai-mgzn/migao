@@ -1,5 +1,10 @@
 # 变更日志
 
+### 裁剪变体（裁剪-布 / 裁剪-纱）也要求确认实际裁剪批次（2026-12-22，issue #10423）
+
+- 修复 1.0.8 小程序 / 终端 H5 扫码报工「裁剪」工序不显示实际裁剪批次确认区块：路由实例的 `operation_name` 是变体名 `裁剪-布` / `裁剪-纱`，而后端批次判定此前逐字比较「裁剪」⇒ 扫码响应 `batch_required=false`、页面不渲染确认区，提交也不落实际批次审计。现按既有唯一逻辑名归一表判定，逻辑名「裁剪」的变体全部覆盖；`精裁` 仍不要批次。
+- 判据：`ProductionScanServiceDetailFieldsTest#cuttingVariantScanCarriesBatchView`、`ProductionScanCompleteServiceTest#cuttingVariantWithoutBatchIsRejectedBeforeAnyWrite` / `#cuttingVariantWithBatchRecordsAudit`。
+
 ### 打印在途期间不再受理第二次打印：按钮显示「打印中」并禁用，终端拒绝重复本机打印（2026-12-22，issue #10419）
 
 - 本机打印一份水洗唛要几十秒；此前点「打印」后按钮无任何在途反馈，连点会让终端排队多份、连续出纸直到纸卷耗光。现在打印动作**单飞**：单张「打印」/ 联合打印自动开印 / 「打印这一张」重试共用同一在途守卫，在途期间按钮显示「打印中…」并禁用，重复触发不再生成第二份打印页或任务。

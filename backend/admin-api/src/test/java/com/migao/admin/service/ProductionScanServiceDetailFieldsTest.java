@@ -475,6 +475,29 @@ class ProductionScanServiceDetailFieldsTest {
     }
 
     @Test
+    @DisplayName("④ 裁剪变体（裁剪-布 / 裁剪-纱，逻辑名「裁剪」）⇒ 按逻辑名判 batch_required=true")
+    void cuttingVariantScanCarriesBatchView() {
+        for (String variant : List.of("裁剪-布", "裁剪-纱")) {
+            stubScan(CODE_CLOTH, ITEM_CLOTH,
+                    List.of(op("op-cut", ITEM_CLOTH, "布帘", "布艺遮光帘A", 1, variant, "11", "0")));
+            when(orderItemMapper.selectById(ITEM_CLOTH)).thenReturn(OrderItem.builder()
+                    .id(ITEM_CLOTH).tenantId(TENANT).productId("prod-1").skuId(12L).skuCode("SKU-A")
+                    .deleted(0).build());
+            when(stockBatchConsumptionService.tracksBatches(TENANT, "prod-1", 12L)).thenReturn(true);
+            when(stockBatchConsumptionService.assignmentsOf(TENANT, PO_NO)).thenReturn(Map.of(ITEM_CLOTH,
+                    new StockBatchConsumptionService.BatchAssignment("PC-A", new BigDecimal("11"))));
+            when(stockBatchConsumptionService.remaining(eq(TENANT), eq("prod-1"), eq(12L), eq(true)))
+                    .thenReturn(List.of(batchRow(1L, "PC-A", "30", "-11")));
+
+            Map<String, Object> view = service.resolve(CODE_CLOTH, null, TENANT);
+
+            assertThat(view.get("batch_required")).as(variant).isEqualTo(true);
+            assertThat(view.get("batch_no")).as(variant).isEqualTo("PC-A");
+            assertThat((List<?>) view.get("batch_candidates")).as(variant).hasSize(1);
+        }
+    }
+
+    @Test
     @DisplayName("④ 非「裁剪」工序 / 零批次商品 ⇒ batch_required=false（三键恒在，页面按缺键就缺渲染）")
     void nonCuttingScanHasNoBatchRequirement() {
         stubScan(CODE_CLOTH, ITEM_CLOTH, standardOps());

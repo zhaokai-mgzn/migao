@@ -99,11 +99,12 @@ public class ProductionService {
             "POST /api/admin/production/orders/{orderId}/operations/{operationId}/report";
 
     /**
-     * 需要确认批次的工序名（issue #7647，用户 2026-10-24 裁定「**仅工序名恰好是「裁剪」的一道**」）。
+     * 需要确认批次的**逻辑工序名**（issue #7647，用户 2026-10-24 裁定「仅裁剪这道工序」；
+     * issue #10423：真实路由实例的 operation_name 是变体名 `裁剪-布` / `裁剪-纱`，必须按逻辑名判）。
      *
-     * <p>判定点是<b>工序实例的 operation_name 逐字相等</b>（`裁剪-布` / `精裁-布` / `裁剪-纱` 等
-     * 变体**不在**本单范围）—— 用逐字比较而不是 `startsWith`：工艺变体是另一道活，
-     * 把它也算进来等于扩大用户裁定的范围。</p>
+     * <p>判定点是 {@link ProductionOperationQueryService#logicalOperationName(String)} 归一后的名字
+     * 逐字等于本常量——`裁剪-布` / `裁剪-纱` 归一到「裁剪」⇒ 要批次；`精裁` / `精裁-布` 是另一道
+     * 逻辑工序 ⇒ 不要批次。不新增第二份映射（复用唯一归一表）。</p>
      */
     public static final String OPERATION_CUTTING = "裁剪";
 
@@ -1408,7 +1409,8 @@ public class ProductionService {
      *
      * <p>适用面与豁免：</p>
      * <ul>
-     *   <li>只有工序名<b>恰好等于</b> {@link #OPERATION_CUTTING} 的工序要批次（用户裁定，见常量注释）；</li>
+     *   <li>只有<b>逻辑工序名</b>等于 {@link #OPERATION_CUTTING} 的工序要批次（`裁剪-布` / `裁剪-纱`
+     *       等变体归一到「裁剪」；`精裁` 是另一道，不要批次；见常量注释）；</li>
      *   <li>该商品 × SKU **从未按批次入库**（零批次行）⇒ 不强制、也不落账（存量商品不能被卡死生产）；</li>
      *   <li>其余工序：`cuttingBatchNo` 一个字节都不读（与改前逐字相同）。</li>
      * </ul>
@@ -1481,7 +1483,8 @@ public class ProductionService {
      */
     private OrderItem cuttingBatchItem(ProcessingPositionOperation op, Long tenantId) {
         if (stockBatchConsumptionService == null || op == null
-                || !OPERATION_CUTTING.equals(op.getOperationName())
+                || !OPERATION_CUTTING.equals(
+                        ProductionOperationQueryService.logicalOperationName(op.getOperationName()))
                 || !StringUtils.hasText(op.getOrderItemId())) {
             return null;
         }

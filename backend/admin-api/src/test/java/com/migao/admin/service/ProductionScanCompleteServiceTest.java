@@ -977,6 +977,42 @@ class ProductionScanCompleteServiceTest {
     }
 
     @Test
+    @DisplayName("🔴 裁剪变体（裁剪-布）缺批次 ⇒ 422 BATCH_REQUIRED，且零写入")
+    void cuttingVariantWithoutBatchIsRejectedBeforeAnyWrite() {
+        stubPending(op(OP_CLOTH, ITEM_CLOTH, 1, "裁剪-布", "11", "0", new BigDecimal("3.50")));
+        stubCuttingBatch(true);
+
+        assertThatThrownBy(() -> service.complete(body(TOKEN), TENANT, "key-1", WORKER))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("code", "BATCH_REQUIRED");
+        assertNothingWritten();
+        verify(stockBatchConsumptionService, never())
+                .applyCuttingReport(any(), any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("裁剪变体（裁剪-布）+ 批次 ⇒ 落报工行 assigned/actual 审计并核对批次账")
+    void cuttingVariantWithBatchRecordsAudit() {
+        stubPending(op(OP_CLOTH, ITEM_CLOTH, 1, "裁剪-布", "11", "0", new BigDecimal("3.50")));
+        stubCuttingBatch(true);
+        when(stockBatchConsumptionService.assignmentsOf(eq(TENANT), eq(PO_NO)))
+                .thenReturn(Map.of(ITEM_CLOTH, new StockBatchConsumptionService.BatchAssignment(
+                        "PC-ASSIGNED", new BigDecimal("11"))));
+        when(stockBatchConsumptionService.applyCuttingReport(any(), any(), any(), any(), any(), any(), any(),
+                any(), any())).thenReturn(new StockBatchConsumptionService.CuttingReportResult(
+                        "PC-ACTUAL", new BigDecimal("20"), null));
+        Map<String, Object> payload = body(TOKEN);
+        payload.put("batch_no", "PC-ACTUAL");
+
+        Map<String, Object> result = service.complete(payload, TENANT, "key-1", WORKER);
+
+        assertThat(result.get("assigned_batch_no")).isEqualTo("PC-ASSIGNED");
+        assertThat(result.get("actual_batch_no")).isEqualTo("PC-ACTUAL");
+        assertThat(capturedWorkLog().getAssignedBatchNo()).isEqualTo("PC-ASSIGNED");
+        assertThat(capturedWorkLog().getActualBatchNo()).isEqualTo("PC-ACTUAL");
+    }
+
+    @Test
     @DisplayName("裁剪 + 填了批次 ⇒ 同事务核对批次（拿到工人填的值与本次米数），回执带批次/余量/缺口")
     void cuttingWithBatchReconcilesAndReturnsReceipt() {
         stubPending(op(OP_CLOTH, ITEM_CLOTH, 1, "裁剪", "11", "0", new BigDecimal("3.50")));
