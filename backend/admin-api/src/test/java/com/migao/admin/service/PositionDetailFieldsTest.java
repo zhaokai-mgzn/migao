@@ -105,7 +105,7 @@ class PositionDetailFieldsTest {
 
     /** 工序读面（{@code getOperations}）多出来的键：本就不是「部位规格」。 */
     private static final List<String> OPERATIONS_SURFACE_ONLY_KEYS = List.of(
-            "set_no", "operations", "part_token", "part_short_code", "scan_url");
+            "set_no", "operations", "part_token", "part_short_code", "scan_url", "option_codes");
 
     /** 旧 H5 / 机台屏共享标签表（仓根相对）—— 从真源**现取**，不在本文件另抄键名。 */
     private static final Path FRONTEND_SPEC_MODULE =

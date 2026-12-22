@@ -101,7 +101,9 @@ export function curtainTitle(item: ReadyShipmentFinishedCurtain | null | undefin
   const setText = setNo !== ''
     ? `第 ${setNo} 套`
     : (item?.set_index != null && Number.isFinite(setIndex) ? `第 ${setIndex} 套` : '')
-  const product = item?.product_name == null ? '' : String(item.product_name).trim()
+  const productName = item?.product_name == null ? '' : String(item.product_name).trim()
+  const optionName = item?.option_name == null ? '' : String(item.option_name).trim()
+  const product = productName !== '' ? productName : optionName
   const parts = [setText, product].filter((part) => part !== '')
   return parts.length > 0 ? parts.join(' · ') : '成品帘'
 }
@@ -194,7 +196,7 @@ function LabelPreview({
           </View>
           {order.finished_curtains && order.finished_curtains.length > 0 ? (
             <View className='shipment-orders__curtains' data-testid='shipment-orders-label-curtains'>
-              <Text className='shipment-orders__curtains-title'>成品帘详情</Text>
+              <Text className='shipment-orders__curtains-title'>成品帘详情（含余料带回 / 绑带）</Text>
               {order.finished_curtains.map((item, index) => (
                 <View
                   key={`curtain-${index}`}

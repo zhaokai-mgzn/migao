@@ -101,6 +101,30 @@ test('出库单预览详情：展示本单全部成品帘的入库标签号与�
   assert.match(html, /仓位号：B-02-01/)
 })
 
+test('🔴 #10438 详情把余料带回 / 绑带与成品帘一起列出来（统一打包不落件）', () => {
+  const html = renderFinishedCurtains({
+    ...READY_ROW,
+    finished_curtains: [
+      {
+        set_no: '1', set_index: 1, piece_kind: 'part', product_name: '布帘',
+        inbound_no: 'RK-1', bin_code: 'A-01',
+      },
+      {
+        set_no: '1', set_index: 1, piece_kind: 'option', option_name: '余料带回', product_name: null,
+        inbound_no: 'RK-2', bin_code: 'A-02',
+      },
+      {
+        set_no: '1', set_index: 1, piece_kind: 'option', option_name: '绑带', product_name: null,
+        inbound_no: 'RK-3', bin_code: 'A-03',
+      },
+    ],
+  })
+  assert.match(html, /第 1 套 · 余料带回/)
+  assert.match(html, /第 1 套 · 绑带/)
+  assert.match(html, /入库标签号：RK-2/)
+  assert.match(html, /仓位号：A-03/)
+})
+
 test('打印纸面仍只有订单粒度：不印成品帘入库标签号 / 仓位号明细', () => {
   const label = renderShipLabel(READY_ROW)
   assert.ok(!label.includes('RK-20261218-0001'))

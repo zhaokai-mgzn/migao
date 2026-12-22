@@ -73,6 +73,43 @@ public interface FinishedGoodsStockMapper extends BaseMapper<FinishedGoodsStock>
                 productId, productName, quantity, inboundOrderId, null, null, null, null, null);
     }
 
+    /**
+     * **按件占位**（V260 / issue #10438）：成品帘（part）与余料带回/绑带等专属件（option）
+     * 同一套同部位各占一行；在库唯一性由 piece_kind + option_name 两个部分唯一索引兜住。
+     */
+    @InterceptorIgnore(tenantLine = "true")
+    @Select("WITH ins AS ("
+            + "INSERT INTO finished_goods_stock "
+            + "(tenant_id, warehouse_id, location_id, bin_code, order_id, order_no, order_item_id, "
+            + " product_id, product_name, quantity, unit, status, inbound_order_id, "
+            + " set_id, set_no, set_index, part_token_id, short_code, "
+            + " piece_kind, option_name, deleted) "
+            + "VALUES (#{tenantId}, #{warehouseId}, #{locationId}, #{binCode}, #{orderId}, #{orderNo}, "
+            + "        #{orderItemId}, #{productId}, #{productName}, #{quantity,jdbcType=NUMERIC}, 'set', "
+            + "        'in_stock', #{inboundOrderId}, "
+            + "        #{setId,jdbcType=VARCHAR}, #{setNo,jdbcType=VARCHAR}, #{setIndex,jdbcType=INTEGER}, "
+            + "        #{partTokenId,jdbcType=VARCHAR}, #{shortCode,jdbcType=VARCHAR}, "
+            + "        #{pieceKind,jdbcType=VARCHAR}, #{optionName,jdbcType=VARCHAR}, 0) "
+            + "ON CONFLICT DO NOTHING RETURNING id) SELECT id FROM ins")
+    Long claimPieceInStock(@Param("tenantId") Long tenantId,
+                           @Param("warehouseId") Long warehouseId,
+                           @Param("locationId") Long locationId,
+                           @Param("binCode") String binCode,
+                           @Param("orderId") String orderId,
+                           @Param("orderNo") String orderNo,
+                           @Param("orderItemId") String orderItemId,
+                           @Param("productId") String productId,
+                           @Param("productName") String productName,
+                           @Param("quantity") BigDecimal quantity,
+                           @Param("inboundOrderId") String inboundOrderId,
+                           @Param("setId") String setId,
+                           @Param("setNo") String setNo,
+                           @Param("setIndex") Integer setIndex,
+                           @Param("partTokenId") String partTokenId,
+                           @Param("shortCode") String shortCode,
+                           @Param("pieceKind") String pieceKind,
+                           @Param("optionName") String optionName);
+
     /** 本单当前在库的成品行（按仓位号排序，界面直接可读）。 */
     @InterceptorIgnore(tenantLine = "true")
     @Select("SELECT * FROM finished_goods_stock "

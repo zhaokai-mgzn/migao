@@ -196,6 +196,14 @@ public class ProductionService {
     private ProcessingSetPartTokenMapper setPartTokenMapper;
 
     /**
+     * 特殊选项目录（V258 / issue #10393）：专属件码是否生成取决于本租户的
+     * {@code wash_label_print} 开关（issue #10438）。字段注入（构造签名已被 27 处测试直接装配）；
+     * 未装配时回落内置两类（余料带回 / 绑带），保持默认行为。
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionOptionCatalogService optionCatalogService;
+
+    /**
      * 商品表（**只读**，issue #7636）：工人屏「货号」= 商品货号 {@code products.sku_code}，
      * 而 {@code order_items.sku_code} 是 SKU 码（颜色 × 门幅）—— 两者不是一件事。
      *
@@ -440,6 +448,14 @@ public class ProductionService {
                         UUID.randomUUID().toString().replace("-", ""), OffsetDateTime.now());
             }
         }
+        Map<String, String> positionKindByItem = new LinkedHashMap<>();
+        for (OpSpec spec : specs) {
+            if (spec.orderItemId() != null) {
+                positionKindByItem.putIfAbsent(spec.orderItemId(), spec.positionKind());
+            }
+        }
+        ProductionOptionTokens.ensure(po, setPartTokenMapper, optionCatalogService,
+                setByGroup, itemGroupKey, positionKindByItem, tenantId);
     }
 
     /** 复用已有 token（已打印的码不失效）；缺失时生成 32 位 token 并落库。 */
@@ -594,8 +610,7 @@ public class ProductionService {
             if (!StringUtils.hasText(row.getSetId()) || !StringUtils.hasText(row.getOrderItemId())) {
                 continue;   // 归不到「套 × 部位」⇒ 不猜（同 ensurePartTokens）
             }
-            filled += setPartTokenMapper.fillMissingToken(tenantId, row.getSetId(), row.getOrderItemId(),
-                    UUID.randomUUID().toString().replace("-", ""), now);
+            filled += ProductionOptionTokens.fillRevoked(setPartTokenMapper, row, tenantId, now);
         }
         return filled;
     }
@@ -742,8 +757,12 @@ public class ProductionService {
         result.put("qr_token", po == null ? null : po.getQrToken());
         // 樘窗组键（issue #4784）：**复用 #4725 的既有实现**（`windowGroupKeyByItemId` + `setKey`）
         // —— 套维口径只有一份；本参数只用于给每个部位**追加** `set_no`（不改分组）。
+        List<ProcessingSetPartToken> pieceTokenRows =
+                ProductionOptionTokens.pieceTokenRows(setPartTokenMapper, po, tenantId);
         result.put("positions", buildPositions(operations, workers, reportTimes, specByItemId,
-                windowGroupKeyByItemId(order, tenantId), partTokensByItemId(po, tenantId), qtyByOp));
+                windowGroupKeyByItemId(order, tenantId),
+                ProductionOptionTokens.partTokensByItemId(pieceTokenRows),
+                ProductionOptionTokens.optionTokensByItemId(pieceTokenRows), qtyByOp));
         result.put("progress", progressOf(operations));
         // 操作记录（issue #4347 §3.2）：**服务端**报工流水，不是本机缓存。
         // 工人端原来只显示本机 storage 里的报工（换设备就没了，也看不到别人做的工序）；
@@ -2705,6 +2724,7 @@ public class ProductionService {
                                                      Map<String, Map<String, Object>> specByItemId,
                                                      Map<String, String> windowGroupKeyByItemId,
                                                      Map<String, ProcessingSetPartToken> partTokensByItemId,
+                                                     Map<String, List<ProcessingSetPartToken>> optionTokensByItemId,
                                                      Map<String, QtyByType> qtyByOp) {
         Map<String, List<ProcessingPositionOperation>> grouped = new LinkedHashMap<>();
         Map<String, ProcessingPositionOperation> headByKey = new LinkedHashMap<>();
@@ -2755,34 +2775,14 @@ public class ProductionService {
             position.put("part_token", partToken == null ? null : partToken.getToken());
             position.put("part_short_code", partToken == null ? null : partToken.getShortCode());
             position.put("scan_url", scanUrlOf(partToken));
+            // 专属件码（V260 / issue #10438）：键恒在；无专属件 = 空数组，码被撤销时 scan_url 为 null。
+            List<ProcessingSetPartToken> optionTokens = optionTokensByItemId == null
+                    || head.getOrderItemId() == null ? null : optionTokensByItemId.get(head.getOrderItemId());
+            position.put("option_codes",
+                    ProductionOptionTokens.optionCodeViews(optionTokens, this::scanUrlOf));
             positions.add(position);
         }
         return positions;
-    }
-
-    /**
-     * 本加工单的**活**部位码行，按 {@code order_item_id} 索引（issue #4946）。
-     *
-     * <p><b>一次查询</b>（按部位逐个查 = N+1，#4304 同族：本读面既有的报工人/报工流水就是这条纪律）。
-     * 无加工单 / 未接线（既有 10 处 {@code new ProductionService(...)} 不过 Spring）⇒ 空索引
-     * ⇒ 读面三键齐在且为 {@code null}（**不编造**，也不崩）。</p>
-     */
-    private Map<String, ProcessingSetPartToken> partTokensByItemId(ProcessingOrder po, Long tenantId) {
-        if (po == null || setPartTokenMapper == null) {
-            return Map.of();
-        }
-        List<ProcessingSetPartToken> rows = setPartTokenMapper.selectList(
-                new LambdaQueryWrapper<ProcessingSetPartToken>()
-                        .eq(ProcessingSetPartToken::getProcessingOrderId, po.getId())
-                        .eq(ProcessingSetPartToken::getTenantId, tenantId)
-                        .eq(ProcessingSetPartToken::getDeleted, 0));
-        Map<String, ProcessingSetPartToken> byItemId = new LinkedHashMap<>();
-        for (ProcessingSetPartToken row : rows == null ? List.<ProcessingSetPartToken>of() : rows) {
-            if (StringUtils.hasText(row.getOrderItemId())) {
-                byItemId.putIfAbsent(row.getOrderItemId(), row);
-            }
-        }
-        return byItemId;
     }
 
     /**

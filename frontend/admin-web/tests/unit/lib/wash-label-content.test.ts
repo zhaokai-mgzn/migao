@@ -595,6 +595,43 @@ describe('专属唛 —— 余料带回 / 绑带 每套一张（issue #8002）',
     expect(plain.every((sheet) => sheet.optionLabel === null)).toBe(true)
   })
 
+  it('🔴 专属唛用自己那一行的码（V260 / #10438）：余料带回 / 绑带与成品唛三码互不相同', () => {
+    const withOptionCodes = {
+      ...POSITION,
+      option_codes: [
+        {
+          label: '余料带回',
+          part_token: 'opt-tok-leftover',
+          part_short_code: 'LEFT1043',
+          scan_url: 'https://app.migaozn.com/s/LEFT1043',
+        },
+        {
+          label: '绑带',
+          part_token: 'opt-tok-band',
+          part_short_code: 'BAND1043',
+          scan_url: 'https://app.migaozn.com/s/BAND1043',
+        },
+      ],
+    } as unknown as ProductionPosition
+    const sheets = washLabelSheets({
+      positions: [withOptionCodes],
+      items: [optionItem(['余料带回-布', '布绑带'])],
+    })
+    expect(sheets.map((sheet) => sheet.optionLabel)).toEqual([null, null, '余料带回', '绑带'])
+    expect(sheets[0].qrValue).toBe(POSITION.scan_url)
+    expect(sheets[2].qrValue).toBe('https://app.migaozn.com/s/LEFT1043')
+    expect(sheets[3].qrValue).toBe('https://app.migaozn.com/s/BAND1043')
+    expect(new Set([sheets[0].qrValue, sheets[2].qrValue, sheets[3].qrValue]).size).toBe(3)
+    // 后端明确了「这单没有可用专属码」（空数组）⇒ 专属唛缺码 = null（出占位），绝不共用成品唛码
+    const noCodes = { ...POSITION, option_codes: [] } as unknown as ProductionPosition
+    const optionOnly = washLabelSheets({
+      positions: [noCodes],
+      items: [optionItem(['余料带回-布'])],
+    })
+    expect(optionOnly[2].optionLabel).toBe('余料带回')
+    expect(optionOnly[2].qrValue).toBeNull()
+  })
+
   it('一套一张：两套各自出自己那一张（套序 / 类别各自独立，且**每套连续**——issue #8074）', () => {
     const sheets = washLabelSheets({
       positions: twoPositions,
