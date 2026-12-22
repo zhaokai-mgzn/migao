@@ -3886,3 +3886,34 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+  - id: PG-101
+    legacy_id: ""
+    title: "加工单整单批量裁剪码（/s/b）：只读裁剪清单、默认全选依据、一次事务批量落账、批次/幂等/权限"
+    domains:
+      - processing-order
+      - production
+      - backend
+      - backend-contract
+    tier: normal
+    tags: [processing-order, production, cut-batch, backend-contract, no-llm]
+    truths_ref: []
+    precondition: "Mockito：加工单短码 + 成品帘 + 两套（待裁 / 已完）+ 裁剪/车位工序；ProductionService 的 applyScanComplete / cuttingBatchView / replay 为替身；事务在本地单测只验调用与分支。"
+    user_inputs:
+      - "用户 2026-12-23：微信后台自动跳转路径是 /s/，不是 /o/；单码扫码报工还要支持批量；只报裁剪工序"
+      - "扫码后列出订单全部成品套帘，默认全选，可逐套调整后批量提交"
+    expectations: []
+    data_checks:
+      - "判据 1·读面只列裁剪、仍列全部套（会红）：同一套同时有裁剪与车位工序时只返回裁剪项；无可报项的套仍出现但 selectable=false；summary 计数与逐项 eligible 同源。执行点 = backend/admin-api/src/test/java/com/migao/admin/service/ProductionCutBatchServiceTest.java。"
+      - "判据 2·裁剪批次必填（会红）：裁剪项需要批次且提交未给实际批次 ⇒ 422 BATCH_REQUIRED，`applyScanComplete` 一次都没调。执行点 = 同上。"
+      - "判据 3·一次事务批量落账 + 幂等（会红）：每道选中裁剪项走既有 applyScanComplete（数量=剩余、批次=实际确认值），结果快照一次写回；同 X-Client-Request-Id 重放不再落账。执行点 = 同上。"
+      - "判据 4·身份/租户/入口（会红）：无 worker session ⇒ 401；码只在当前租户可解析，撤销/面料单/取消单拒绝；批量码路径 `/s/b/<短码>` 与 `/o/` 同一加工单解析，302/410 语义一致。执行点 = WorkerCutBatchControllerTest.java + ProcessingOrderShortLinkControllerTest.java。"
+    skip_reason: "[backend-contract] Java 服务层/控制器单测（零 LLM 行为），不进 agent-eval 冒烟"
+    merge_log: "2026-12-23 新增（issue #10453）：整单批量裁剪码 `/s/b/<加工单短码>`；服务端读面列套/裁剪项/批次，一次事务批量报工，保留既有计件、批次必填、CAS 与幂等。"
+    traces:
+      tests:
+        - "backend/admin-api/src/test/java/com/migao/admin/service/ProductionCutBatchServiceTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/WorkerCutBatchControllerTest.java"
+        - "backend/admin-api/src/test/java/com/migao/admin/controller/ProcessingOrderShortLinkControllerTest.java"
+      ci:
+        - pr-check.yml
+      verifies: []

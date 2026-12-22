@@ -1,4 +1,4 @@
-// case_ids: BM-078
+// case_ids: BM-078, BM-089
 /**
  * 工人端**全局悬浮「扫一扫」**（issue #10022 → #10063；用户 2026-12-18 逐字
  * 「这个按钮就改名叫扫一扫，最好是在任何页面都能看到……要所有工人页面都显示，只有裁高计算页面不展示」）。
@@ -44,7 +44,7 @@ import React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import Taro from '@tarojs/taro'
 import { WorkerScanBar, SCAN_BAR_TEXT } from '../src/components/WorkerScanBar'
-import { REPORT_PAGE_ROUTE, REPRINT_PAGE_ROUTE } from '../src/utils/inbound/gaps'
+import { CUT_BATCH_PAGE_ROUTE, REPORT_PAGE_ROUTE, REPRINT_PAGE_ROUTE } from '../src/utils/inbound/gaps'
 
 const mockScan = Taro.scanCode as jest.Mock
 const mockNavigate = Taro.navigateTo as jest.Mock
@@ -102,6 +102,15 @@ describe('工人端全局悬浮「扫一扫」（issue #10022 → #10063）', ()
     const button = screen.getByTestId('worker-scanbar-button')
     expect(button.textContent).toBe('扫一扫')
     expect(mockScan).not.toHaveBeenCalled()
+  })
+
+  it('②-b 扫 /s/b/<加工单短码> ⇒ 端内本单批量裁剪页（整单码不当部位码）', async () => {
+    await scan({ result: 'https://app.cytda.com/s/b/ab12cd34' })
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledTimes(1))
+    expect(mockNavigate).toHaveBeenCalledWith({
+      url: `${CUT_BATCH_PAGE_ROUTE}?t=ab12cd34`,
+    })
   })
 
   it('② 扫 /s/<短码> ⇒ 端内报工页（码原样进 ?t=，归一在服务端）', async () => {

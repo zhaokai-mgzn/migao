@@ -2672,7 +2672,7 @@ cases:
       - "判据 1·完整协议与隐私政策独立页面：登录页《用户服务协议》《隐私政策》链接打开独立全文页（`/pages/legal/user-agreement/index`、`/pages/legal/privacy-policy/index`），不再用一句话弹窗；协议含运营主体（杭州词元通达科技有限公司）、服务范围、账号、使用规范、个人信息保护、争议解决、联系方式；隐私政策含收集的信息类型与目的/方式/范围（账号信息、业务数据、照片/摄像头/麦克风、日志）、授权与同意、存储与保护、共享/转让/披露、用户权利、未成年人保护、联系方式，并明确「仅在您主动勾选同意后，才收集和使用您的个人信息」。执行点 = frontend/bmini-app/tests/legal-pages.test.tsx"
       - "判据 2·登录页显式同意：默认不勾选复选框（`role=checkbox` / `aria-checked=false`），文案「我已阅读并同意《用户服务协议》和《隐私政策》」，不存在「登录即表示同意」；未勾选时员工/管理员（含获取验证码）/工人登录均被本地拦截、不发请求、提示先同意；勾选后可正常登录；协议链接不触发 showModal。执行点 = frontend/bmini-app/tests/login-page.test.tsx"
       - "判据 3·「我的」页入口统一到全文页：点击「用户服务协议」「隐私政策」走 `Taro.navigateTo` 全文页、不弹一句话弹窗。执行点 = frontend/bmini-app/tests/profile-page.test.tsx"
-      - "判据 4·页面在册且可达：两个路由登记在 `src/app.config.ts`（页面清单现取 27 条）、各自 `index.config.ts` / 页面文件存在、登录页有真导航形态并登记进 `src/utils/pageEntries.ts`（入口台账双向守卫）。执行点 = frontend/bmini-app/tests/legal-pages.test.tsx + frontend/bmini-app/tests/app-config-pages.test.ts + frontend/bmini-app/tests/page-entry-reachability.test.ts"
+      - "判据 4·页面在册且可达：两个路由登记在 `src/app.config.ts`（页面清单现取 28 条）、各自 `index.config.ts` / 页面文件存在、登录页有真导航形态并登记进 `src/utils/pageEntries.ts`（入口台账双向守卫）。执行点 = frontend/bmini-app/tests/legal-pages.test.tsx + frontend/bmini-app/tests/app-config-pages.test.ts + frontend/bmini-app/tests/page-entry-reachability.test.ts"
       - "判据 5·微信隐私授权弹窗保留：相机/相册/麦克风的 `PrivacyPopup`（`openType=agreePrivacyAuthorization`）仍按原判据工作，不因本次整改回退。执行点 = frontend/bmini-app/tests/privacy-authorization.test.tsx"
     skip_reason: "[frontend-contract] jest 渲染 / 导航断言 + 静态源码与路由清单判据（零 LLM / 零真机）；微信平台侧审核结果属用户侧提审读数，不在本用例内"
     merge_log: "2026-12-18 新增（issue #10097）：用户反馈微信小程序审核被驳回（协议/隐私政策空白或描述不清 + 默认强制同意）⇒ 新增完整协议与隐私政策页面、登录前默认不勾选的主动同意闸门、协议入口改为全文页。"
@@ -2963,5 +2963,37 @@ cases:
         - "tests/e2e/specs/bmini/bmini-worker-font-scale.spec.ts"
       ci:
         - bmini-app.yml
+        - pr-check.yml
+      verifies: []
+  - id: BM-089
+    legacy_id: ""
+    title: "整单批量裁剪码（/s/b）：微信 /s/ 规则落地、默认全选、可逐套调整、一次批量报工（只报裁剪）"
+    domains:
+      - bmini
+      - worker
+      - production
+    tier: normal
+    tags: [bmini, worker, qr, cut-batch, no-llm]
+    truths_ref: []
+    precondition: "本用例是 [backend-contract] 小程序入口/批量页判据（jest 渲染与入口解析）：前置 = 有效的整单码、已登录工人 session、本单存在可报待裁的裁剪项；不依赖真实微信 A 档配置。前置不成立时对应测试文件会直接红。"
+    user_inputs:
+      - "用户 2026-12-23：微信后台自动跳转路径是 /s/，不是 /o/；单码扫码报工要支持批量，扫码后列全部套、默认全选、可逐套调整、最后批量提交；只报裁剪工序"
+      - "加工单纸面左上角的整单二维码要扫了进我们的小程序页面，不进 H5"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "判据 1·入口分流（会红）：`/s/b/<加工单短码>` 识别为整单批量码并进 `pages/worker/cut-batch/index`；既有 `/s/<部位短码>` 仍进原报工页。执行点 = frontend/bmini-app/tests/cut-batch-page.test.tsx、worker-report-wechat-qr.test.tsx、worker-scanbar.test.tsx。"
+      - "判据 2·批量页默认全选且不自动记账（会红）：已登录进入批量页时只勾选可报待裁项；`reportCutBatch` 在点击提交前调用次数 = 0；逐套取消后选中数与提交按钮同步变化。执行点 = frontend/bmini-app/tests/cut-batch-page.test.tsx。"
+      - "判据 3·一次批量提交（会红）：点击一次提交只发一次 `POST /api/worker/production/cut-batch/report`，payload 只带 set_ids + 必填实际批次；带幂等键；成功后展示服务端回执并刷新。执行点 = 同上 + frontend/bmini-app/src/services/cutBatchService.ts。"
+      - "判据 4·只报裁剪 + 批次必填（会红）：服务端读面只列裁剪组；待做好、当前工人可报的项才 eligible；裁剪批次必填项缺实际批次时提交被拒绝且前后端都不允许绕过（issue #10219 的口径不倒退）。"
+      - "判据 5·码空间（会红）：加工单 `scan_url` 改为 `/s/b/<短码>`；加工单短码在 `/s/` 路径下不撞部位码；前端不得自拼 URL。"
+    skip_reason: "[backend-contract] 小程序 jest 渲染/解析 + Java 服务端判据（零 LLM 行为），不进 agent-eval 冒烟"
+    merge_log: "2026-12-23 新增（issue #10453）：加工单整单批量裁剪码 `/s/b/<短码>`；微信 `/s/` 规则直接进小程序；批量页默认全选、逐套调整、批次确认后一次提交；只报裁剪组工序。"
+    traces:
+      tests:
+        - "frontend/bmini-app/tests/cut-batch-page.test.tsx"
+        - "frontend/bmini-app/tests/worker-report-wechat-qr.test.tsx"
+        - "frontend/bmini-app/tests/worker-scanbar.test.tsx"
+      ci:
         - pr-check.yml
       verifies: []

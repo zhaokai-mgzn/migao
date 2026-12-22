@@ -36,6 +36,7 @@
  *    可达性由系统（微信 / Taro h5 的 tabbar）提供，不是谁"跳"过去的。
  */
 import {
+  CUT_BATCH_PAGE_ROUTE,
   CUT_CALC_PAGE_ROUTE,
   CUT_PLAN_PAGE_ROUTE,
   INBOUND_PAGE_ROUTE,
@@ -95,6 +96,14 @@ export const TABBAR_REACHABLE =
  * 要么补入口，要么在 `docs/` 里论证它为什么不需要（本单没有这样的页面）。
  */
 export const PAGE_ENTRY_LEDGER: PageEntry[] = [
+  {
+    route: CUT_BATCH_PAGE_ROUTE,
+    from: 'src/pages/worker/report/index.tsx',
+    nav: 'redirectTo',
+    via: 'cutBatchLandingUrl',
+    viaBinding: 'src/utils/inbound/deepLink.ts',
+    audience: '工人（微信扫加工单整单码 / 小程序内扫一扫；未登录时页内就地登录）',
+  },
   {
     route: '/pages/sessions/detail/index',
     from: 'src/pages/sessions/index/index.tsx',

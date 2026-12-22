@@ -153,6 +153,9 @@ export const WORKER_HOME_PAGE_FILE = 'src/pages/worker/home/index.tsx'
  * 且**两个**发射方都要登记进入口台账（工人首页的行卡 + h5 启动器的 `?t=` 深链）。
  */
 export const REPORT_PAGE_ROUTE = '/pages/worker/report/index'
+/** 整单批量裁剪页（issue #10453）：`/s/b/<加工单短码>` 微信扫码落地。 */
+export const CUT_BATCH_PAGE_ROUTE = '/pages/worker/cut-batch/index'
+
 
 /** 报工页文件（入口台账 `from` 要对账的落点） */
 export const REPORT_PAGE_FILE = 'src/pages/worker/report/index.tsx'

@@ -2154,6 +2154,15 @@
         "imperative": []
       }
     ],
+    "GET /api/worker/production/cut-batch": [
+      {
+        "controller": "com/migao/admin/controller/WorkerCutBatchController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
     "GET /api/worker/production/cutting-height": [
       {
         "controller": "com/migao/admin/controller/WorkerProductionController.java",
@@ -2245,6 +2254,15 @@
       }
     ],
     "GET /o/{}": [
+      {
+        "controller": "com/migao/admin/controller/ProcessingOrderShortLinkController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "GET /s/b/{}": [
       {
         "controller": "com/migao/admin/controller/ProcessingOrderShortLinkController.java",
         "class": null,
@@ -3896,6 +3914,15 @@
     "POST /api/worker/login": [
       {
         "controller": "com/migao/admin/controller/WorkerAuthController.java",
+        "class": null,
+        "method": null,
+        "effective": null,
+        "imperative": []
+      }
+    ],
+    "POST /api/worker/production/cut-batch/report": [
+      {
+        "controller": "com/migao/admin/controller/WorkerCutBatchController.java",
         "class": null,
         "method": null,
         "effective": null,

@@ -1537,6 +1537,10 @@ class SecurityConfigTest {
     void processingOrderShortLinkIsPublic() throws Exception {
         mockMvc.perform(get("/o/ZZZZZZZZ"))
                 .andExpect(status().isNotFound());
+        // issue #10453：同一张纸的整单批量码路径 /s/b/... 也必须落在 permitAll 的 /s/** 下；
+        // 未知短码得 404（到达控制器）而不是 401（码等于没用）。
+        mockMvc.perform(get("/s/b/ZZZZZZZZ"))
+                .andExpect(status().isNotFound());
     }
 
     /**
@@ -1559,6 +1563,11 @@ class SecurityConfigTest {
                         .qrToken(partCode).shortCode(shortCode).deleted(0).build());
 
         mockMvc.perform(get("/o/" + shortCode))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", "/b/report/?t=" + partCode + "&tenant_id=7"))
+                .andExpect(content().string(""));
+        // issue #10453：微信 /s/ 规则下的整单批量裁剪码走 /s/b/{短码}；同一份解析、同一份 302。
+        mockMvc.perform(get("/s/b/" + shortCode))
                 .andExpect(status().isFound())
                 .andExpect(header().string("Location", "/b/report/?t=" + partCode + "&tenant_id=7"))
                 .andExpect(content().string(""));

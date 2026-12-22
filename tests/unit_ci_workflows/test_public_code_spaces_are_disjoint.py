@@ -69,10 +69,14 @@ class CodeSpace:
 CODE_SPACES: dict[str, CodeSpace] = {
     "/s/": CodeSpace(
         prefix="/s/",
-        semantics="工人报工短链（302 → /b/?t=<token>；承载表 processing_set_part_tokens）",
+        semantics="工人报工短链（/s/{部位短码} ⇒ 302 → /b/?t=<token>；承载表 processing_set_part_tokens）"
+                  " + 整单批量裁剪码（/s/b/{加工单短码} ⇒ 同一 302 落地面；承载表 processing_orders.short_code，"
+                  "issue #10453；两条子路径解析入口不同，不共用 /s/<短码> 单段解释）",
         resolver_files=(
             "service/WorkerShortLinkService.java",
             "controller/WorkerShortLinkController.java",
+            "service/ProcessingOrderShortLinkService.java",
+            "controller/ProcessingOrderShortLinkController.java",
         ),
         forbidden_tokens=("InboundLabel", "inbound_labels"),
     ),

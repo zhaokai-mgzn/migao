@@ -88,6 +88,7 @@ import {
   rememberReportReturn,
   takeReportReturn,
 } from '../../../utils/reportEntry'
+import { cutBatchLandingUrl } from '../../../utils/inbound/deepLink'
 // 🔴 未登录**就地**登录（issue #8194）：表单 = 与终端 `/w/` 逐字一致的共享组件
 // （判据 tests/worker-login-parity.test.ts）。本页不再跳三角色登录页。
 import WorkerLoginForm, {
@@ -301,6 +302,13 @@ export default function WorkerReportPage() {
     if (entryResolvedRef.current) return
     entryResolvedRef.current = true
     const landing = currentEntryLanding()
+    // 🔴 整单批量裁剪码（issue #10453）：`/s/b/<加工单短码>` 与部位码共用 `/s/` 微信规则，
+    // 但落地面是小程序“本单批量裁剪”页。这里只做入口分流——扫码后不自动报工，也不把
+    // 加工单短码当报工 token 交给报工接口（那会把整单错当一件）。
+    if (landing.kind === 'cut_batch' && landing.code !== '') {
+      Taro.redirectTo({ url: cutBatchLandingUrl(landing.code) })
+      return
+    }
     if (landing.kind !== 'report' || landing.code === '') return
     if (landing.from !== 'link-qr-short') {
       setEntryCode(landing.code)
