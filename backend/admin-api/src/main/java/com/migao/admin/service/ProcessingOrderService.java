@@ -1827,13 +1827,16 @@ public class ProcessingOrderService {
     }
 
     private ProcessingOrder resolveProcessingOrder(String rawId, Long tenantId) {
+        // issue #10412：同一订单可以有多个加工单（改单自动作废旧单后，自动派单又生成新单）。
+        // 按订单 id 解析时必须优先返回活跃（非 cancelled）单，其次最新；仅 LIMIT 1 会返回数据库
+        // 物理顺序的任意旧单，导致订单详情/改单入口读到已取消的历史单。
         return processingOrderMapper.selectOne(new LambdaQueryWrapper<ProcessingOrder>()
                 .eq(ProcessingOrder::getTenantId, tenantId)
                 .eq(ProcessingOrder::getDeleted, 0)
                 .and(w -> w.eq(ProcessingOrder::getId, rawId)
                         .or().eq(ProcessingOrder::getProcessingOrderNo, rawId)
                         .or().eq(ProcessingOrder::getOrderId, rawId))
-                .last("LIMIT 1"));
+                .last("ORDER BY (status <> 'cancelled') DESC, created_at DESC LIMIT 1"));
     }
 
     // ============================================================ 查询
