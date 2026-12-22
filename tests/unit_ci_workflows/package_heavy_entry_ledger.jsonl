@@ -360,4 +360,5 @@
 {"id":"1797957886.35739.21186","ts":"2026-12-22T16:44:46Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10453-cut-batch-qr","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797958037.65376.20879","ts":"2026-12-22T16:47:17Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10453-cut-batch-qr","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797958056.65823.3210","ts":"2026-12-22T16:47:36Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10453-cut-batch-qr","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797958656.12873.9841","ts":"2026-12-22T16:57:36Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10453-cut-batch-qr","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797959300.94624.4972","ts":"2026-12-22T17:08:20Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10438-piece-label-flow","why":"--allow-package-heavy（命令行显式）"}

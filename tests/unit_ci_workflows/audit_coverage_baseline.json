@@ -179,6 +179,7 @@
     "WorkerAuthController#switchWorker",
     "WorkerBatchStockController#correction",
     "WorkerBatchStockController#recognize",
+    "WorkerCutBatchController#report",
     "WorkerFinishedStockController#finishedOutbound",
     "WorkerInboundController#createDraft",
     "WorkerInboundController#post",

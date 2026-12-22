@@ -301,7 +301,7 @@ public class ProductionCutBatchService {
                     "这张整单码已作废，请让商家重新打印后再扫", 410,
                     "已撤销的码不会再解析到别的单；请用最新打印的加工单");
         }
-        if (po.getVoidedAt() != null || "cancelled".equals(po.getStatus())) {
+        if (po.getVoidedAt() != null || OrderStatusTransitions.CANCELLED.equals(po.getStatus())) {
             throw new BusinessException("CUT_BATCH_ORDER_UNAVAILABLE",
                     "这张加工单已作废/取消，不能继续裁剪报工", 409,
                     "请刷新订单状态；如仍需加工，请让商家重新生成加工单并打印");

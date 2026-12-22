@@ -90,14 +90,14 @@
   &__success {
     @include font-size-scaled(26);
     line-height: 1.45;
-    color: #1b7f4b;
+    color: $success-color;
     font-weight: 600;
   }
 
   &__error {
     @include font-size-scaled(26);
     line-height: 1.45;
-    color: #b42318;
+    color: $error-color;
     font-weight: 600;
   }
 
@@ -160,7 +160,7 @@
 
   &__op-missing {
     @include font-size-scaled(24);
-    color: #b42318;
+    color: $error-color;
   }
 
   &__batch {
