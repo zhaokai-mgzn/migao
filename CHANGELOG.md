@@ -6,6 +6,11 @@
 - 删除为整组软删，并同步软删引用它的路线规则与适用条件（否则下一次同步会按残留规则把选项复活）；历史订单一字不变；面板手工新增（source=manual）的选项不会因删除规则被同步带走。
 - 新增后端端点 `POST /api/admin/production/special-options`、`DELETE /api/admin/production/special-options/{key}`（均需 `processing:manage`；同名已存在 409，校验失败 422）。
 - 判据：`frontend/admin-web/tests/unit/components/OptionCatalogPanel.test.tsx`（新增 / 删除 / 二次确认 / 取消不删）、`frontend/admin-web/tests/unit/lib/api-option-catalog.test.ts`（POST/DELETE 路径与编码）、`ProductionOptionCatalogServiceTest`（新增 / 族展开 / 校验 / 复活 / 删除整组与引用）、`ProductionSpecialOptionControllerTest`（端点权限码）、`ProductionRouteConditionServiceTest#syncKeepsManualOptionSource`。
+### 成品帘水洗唛保持原 15 行（货号行仍印颜色内容）；仅保留余料带回 / 绑带专属唛字段补充（2026-12-22，issue #10446）
+
+- 撤销 #10440 对成品帘水洗唛的误改：常规唛恢复 15 行、`货号: <colorName>`、50×140 / 上下各 15mm；不印商品货号、不出现独立「颜色」行（用户裁定成品帘水洗唛已是最优解，不要动）。
+- 保留余料带回 / 绑带专属唛的补充：10 行（客户 / 安装小区 / 安装位置 / 套序 / 货号 / 颜色 / 门幅 / 宽高 / 工艺 / 特殊选项）、纸型 50×110；专属唛的货号取商品货号（订单明细 `skuCode`），颜色取 `colorName`。
+- 判据：`frontend/admin-web/tests/unit/lib/wash-label-content.test.ts`、`TaskCardPrint.test.tsx` 的常规 15 行 / 专属 10 行对照；本机定点测试与 CI 为准。
 
 ### 工人端「我的计件」报工时间按业务时区显示，不再是 UTC（2026-12-22，issue #10439）
 
