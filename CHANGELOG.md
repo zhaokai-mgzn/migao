@@ -1,5 +1,11 @@
 # 变更日志
 
+### 裁剪换批再补两处：候选批次按 SKU 过滤 + 小程序下一屏候选用最新回执（2026-12-22，issue #10427）
+
+- 后端扫码解析的 `batch_candidates` 在订单行没有 `skuId`（历史行 / 只带 `skuCode`）时会列出同商品其他 SKU 的批次，工人点选后被写面以 422 `BATCH_SKU_MISMATCH` 拒绝；现候选过滤复用唯一 `StockSatisfiability.sameSku(item.skuCode, row.skuCode)` 口径，与写面校验同源。
+- 小程序（Taro）报工回执此前只更新下一屏的 `batch_required` / `batch_no`，没有更新 `batch_candidates`，下一屏仍要求批次时会显示上一道的旧候选；现与终端 H5 一样取回执 `next_batch_candidates`（缺省空数组）。
+- 判据：`ProductionScanServiceDetailFieldsTest#cuttingCandidatesFilteredBySkuCodeWhenSkuIdMissing`、`report-state.test.ts` 的「报工回执的下一屏裁剪候选来自 next_batch_candidates」。
+
 ### 裁剪变体（裁剪-布 / 裁剪-纱）也要求确认实际裁剪批次（2026-12-22，issue #10423）
 
 - 修复 1.0.8 小程序 / 终端 H5 扫码报工「裁剪」工序不显示实际裁剪批次确认区块：路由实例的 `operation_name` 是变体名 `裁剪-布` / `裁剪-纱`，而后端批次判定此前逐字比较「裁剪」⇒ 扫码响应 `batch_required=false`、页面不渲染确认区，提交也不落实际批次审计。现按既有唯一逻辑名归一表判定，逻辑名「裁剪」的变体全部覆盖；`精裁` 仍不要批次。

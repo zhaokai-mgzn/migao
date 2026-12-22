@@ -664,6 +664,9 @@ export function applyReceipt(
     worker_operation_state: workerOperationStateAfterComplete(base, { nextOperation: next }),
     batch_required: receipt?.nextBatchRequired === true,
     batch_no: typeof receipt?.nextBatchNo === 'string' ? receipt.nextBatchNo : null,
+    batch_candidates: Array.isArray(receipt?.nextBatchCandidates)
+      ? (receipt.nextBatchCandidates as ReportBatchCandidate[])
+      : [],
   }
   const lastSuccess: ReportSuccessInfo | null = submitted
     ? {

@@ -1481,8 +1481,7 @@ public class ProductionService {
      */
     private OrderItem cuttingBatchItem(ProcessingPositionOperation op, Long tenantId) {
         if (stockBatchConsumptionService == null || op == null
-                || !OPERATION_CUTTING.equals(
-                        ProductionOperationQueryService.logicalOperationName(op.getOperationName()))
+                || !OPERATION_CUTTING.equals(ProductionOperationQueryService.logicalOperationName(op.getOperationName()))
                 || !StringUtils.hasText(op.getOrderItemId())) {
             return null;
         }
@@ -1532,6 +1531,7 @@ public class ProductionService {
             if (candidates.size() >= 8) {
                 break;
             }
+            if (!StockSatisfiability.sameSku(item.getSkuCode(), row.skuCode())) { continue; }
             Map<String, Object> c = new LinkedHashMap<>();
             c.put("batch_no", row.batchNo());
             c.put("remaining_meters", row.remainingMeters());
