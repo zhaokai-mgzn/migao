@@ -802,6 +802,48 @@ describe('OrderDetailPage', () => {
     }
   })
 
+  it('打印在途期间不再受理第二次打印：按钮显示打印中并禁用，只生成一份打印页（issue #10419）', async () => {
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {})
+    try {
+      let resolveLocal: (value: { ok: boolean }) => void = () => {}
+      vi.mocked(fetchLocalPrinters).mockResolvedValue([{ name: 'TSC TTP-244 Pro', isDefault: true }])
+      vi.mocked(printStationApi.createLocalPage).mockResolvedValue({
+        data: { data: { url: 'https://merchant.migaozn.com/print/tok-1' } },
+      } as never)
+      vi.mocked(sendLocalPrint).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveLocal = resolve
+          }),
+      )
+      render(<OrderDetailPage />)
+      const user = userEvent.setup()
+      await screen.findAllByText(mockOrder.orderNo)
+      await user.click(screen.getByTestId('order-print-entry'))
+
+      await user.click(await screen.findByTestId('print-preview-print'))
+      // 在途：按钮禁用 + 文案给出反馈（不再是「点了没反应」）
+      await waitFor(() => expect(screen.getByTestId('print-preview-print')).toBeDisabled())
+      expect(screen.getByTestId('print-preview-print')).toHaveTextContent('打印中')
+      // 在途期间再点（含绕过 disabled 的直接点击）与启动联合打印 ⇒ 都不得新建第二份打印页/任务
+      fireEvent.click(screen.getByTestId('print-preview-print'))
+      fireEvent.click(screen.getByTestId('print-preview-print'))
+      await user.click(screen.getByTestId('print-batch-entry'))
+      await user.click(screen.getByTestId('print-batch-start'))
+      expect(vi.mocked(printStationApi.createLocalPage)).toHaveBeenCalledTimes(1)
+      expect(vi.mocked(sendLocalPrint)).toHaveBeenCalledTimes(1)
+
+      // 在途那一次完成后才恢复可点
+      resolveLocal({ ok: true })
+      await waitFor(() => expect(screen.getByTestId('print-preview-print')).not.toBeDisabled())
+      expect(vi.mocked(printStationApi.createLocalPage)).toHaveBeenCalledTimes(1)
+      expect(vi.mocked(sendLocalPrint)).toHaveBeenCalledTimes(1)
+      expect(printSpy).not.toHaveBeenCalled()
+    } finally {
+      printSpy.mockRestore()
+    }
+  })
+
   it('本机/远程打印机都没有时给出可行动的本机网络提示（issue #10369）', async () => {
     render(<OrderDetailPage />)
     const user = userEvent.setup()

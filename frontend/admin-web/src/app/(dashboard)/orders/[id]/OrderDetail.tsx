@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback, useMemo, type ReactNode } from 'react'
+import { useEffect, useState, useCallback, useMemo, useRef, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChevronRight, Printer, Zap, AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
@@ -415,6 +415,10 @@ export default function OrderDetailPage() {
     }
   }
 
+  // 打印在途单飞（issue #10419）：ref 同步置位，state 只用于按钮反馈
+  const printInFlight = useRef(false)
+  const [printing, setPrinting] = useState(false)
+
   /**
    * 纸面自检 / 打印目标：**页面上同时挂着四份纸**（报价单 / 销售单 / 加工单 / 水洗唛），
    * 由 `printTarget` 决定这次只让哪一份上纸（issue #4965 的同页多单据纪律）。
@@ -422,93 +426,116 @@ export default function OrderDetailPage() {
    * 🔴 销售单自 issue #9864 起不走 `requestPrint`（`window.print()` 通道），改走 PDF 通道；
    * 其它 target 仍逐字走 `requestPrint` + `window.print()`。
    */
+
+  /**
+   * 打印动作**单飞**（issue #10419）—— 在途期间不再发起第二份。
+   *
+   * 0.114 现场实证：本机打印一份水洗唛要 30s+，按钮当时没有任何在途反馈 ⇒ 用户连点 7 下 ⇒
+   * 终端把 7 份请求排队依次出纸，纸卷被连续打光。这里用同步 ref 卡住**所有**入口
+   * （单张「打印」/ 联合打印自动开印 / 「打印这一张」重试），并发的那一次直接返回 false
+   * （不推进联合打印；在途那次的回调仍会正常推进）。
+   */
   const printDoc = async (target: PrintTarget): Promise<boolean> => {
-    const media = printMediaOf(target)
-    const stored = readStoredDestination(target, media)
-    let stations = printStations.stations
-    if (stations === null) {
-      // 列表还没回来：等它（别把「还没读」误判成「没有打印站」而改走系统对话框）
-      stations = await printStations.ensureStations()
-    }
-    // 本机打印服务可能刚被打开（预览打开时探测为空）⇒ 为空时再探一次
-    const localPrinters =
-      localPrint.printers.length > 0 ? localPrint.printers : await localPrint.ensurePrinters()
-    const { dest, fallback } = resolvePrintDestination(stored, stations, localPrinters)
-    // 「上次打印的配置」= 这次真正用的出纸位置（首次默认 / 回退后也记下，下次直接沿用）
-    savePrintDestination(target, media, dest)
-    // 全局上一次默认：只有真能静默出纸的目标才记（回退到系统对话框不覆盖掉可用的默认打印机）
-    if (dest.kind !== 'system') saveLastPrintDestination(dest)
-    if (dest.kind === 'local') {
-      if (!order) return false
-      if (fallback) toast.info(`上次选的打印机不可用，已改用本机 ${dest.printerName}`)
-      try {
-        const page = await printStationApi.createLocalPage({
-          printerName: dest.printerName,
-          docTarget: target,
-          orderId: order.id,
-          mediaId: media,
-          ...(docHeaders.selectedId != null ? { docHeaderId: docHeaders.selectedId } : {}),
-        })
-        const url = page.data?.data?.url
-        if (!url) {
-          toast.error('生成本机打印页失败，请重试')
+    if (printInFlight.current) return false
+    printInFlight.current = true
+    setPrinting(true)
+    try {
+      const media = printMediaOf(target)
+      const stored = readStoredDestination(target, media)
+      let stations = printStations.stations
+      if (stations === null) {
+        // 列表还没回来：等它（别把「还没读」误判成「没有打印站」而改走系统对话框）
+        stations = await printStations.ensureStations()
+      }
+      // 本机打印服务可能刚被打开（预览打开时探测为空）⇒ 为空时再探一次
+      const localPrinters =
+        localPrint.printers.length > 0 ? localPrint.printers : await localPrint.ensurePrinters()
+      const { dest, fallback } = resolvePrintDestination(stored, stations, localPrinters)
+      // 「上次打印的配置」= 这次真正用的出纸位置（首次默认 / 回退后也记下，下次直接沿用）
+      savePrintDestination(target, media, dest)
+      // 全局上一次默认：只有真能静默出纸的目标才记（回退到系统对话框不覆盖掉可用的默认打印机）
+      if (dest.kind !== 'system') saveLastPrintDestination(dest)
+      if (dest.kind === 'local') {
+        if (!order) return false
+        if (fallback) toast.info(`上次选的打印机不可用，已改用本机 ${dest.printerName}`)
+        try {
+          const page = await printStationApi.createLocalPage({
+            printerName: dest.printerName,
+            docTarget: target,
+            orderId: order.id,
+            mediaId: media,
+            ...(docHeaders.selectedId != null ? { docHeaderId: docHeaders.selectedId } : {}),
+          })
+          const url = page.data?.data?.url
+          if (!url) {
+            toast.error('生成本机打印页失败，请重试')
+            return false
+          }
+          const result = await sendLocalPrint(url, dest.printerName)
+          if (result.ok) {
+            // issue #10368：本机打印也是「真的开印」⇒ 必须写订单打印流水（否则列表一直显示未打印）
+            recordPrintLogs([target])
+            toast.success(`已发送到本机打印机：${dest.printerName}`)
+            return true
+          }
+          // issue #10419：终端正忙（已有一份在打）不是「本机服务不可用」—— 只提示稍候，
+          // 不要回退到系统打印对话框（那会变成第二份打印）。
+          if (result.busy) {
+            toast.info(result.error || '打印机正在打印，请稍候')
+            return false
+          }
+          toast.warning(`${result.error}，已改用系统打印`)
+        } catch (error) {
+          toast.error(extractApiErrorMessage(error, '生成本机打印页失败'))
           return false
         }
-        const result = await sendLocalPrint(url, dest.printerName)
-        if (result.ok) {
-          // issue #10368：本机打印也是「真的开印」⇒ 必须写订单打印流水（否则列表一直显示未打印）
-          recordPrintLogs([target])
-          toast.success(`已发送到本机打印机：${dest.printerName}`)
-          return true
-        }
-        toast.warning(`${result.error}，已改用系统打印`)
-      } catch (error) {
-        toast.error(extractApiErrorMessage(error, '生成本机打印页失败'))
-        return false
-      }
-      // 本机服务不可用 ⇒ 落到下面的系统打印链路（不卡住）
-    } else if (dest.kind === 'station') {
-      if (!order) return false
-      if (fallback) {
-        toast.info(
-          `上次选的打印机不可用，已改用「${dest.stationName ?? '打印站'}」的 ${dest.printerName}`,
-        )
-      }
-      try {
-        const res = await printStationApi.createJob({
-          stationId: dest.stationId,
-          printerName: dest.printerName,
-          docTarget: target,
-          orderId: order.id,
-          mediaId: media,
-          ...(docHeaders.selectedId != null ? { docHeaderId: docHeaders.selectedId } : {}),
-        })
-        const job = res.data?.data
-        if (job?.status === 'dispatched') {
-          // issue #10368：打印站下发成功同样记一条订单打印流水
-          recordPrintLogs([target])
-          toast.success(
-            `已发送到「${dest.stationName ?? '打印站'}」的 ${dest.printerName}，请到那台打印机取纸`,
+        // 本机服务不可用 ⇒ 落到下面的系统打印链路（不卡住）
+      } else if (dest.kind === 'station') {
+        if (!order) return false
+        if (fallback) {
+          toast.info(
+            `上次选的打印机不可用，已改用「${dest.stationName ?? '打印站'}」的 ${dest.printerName}`,
           )
-          return true
         }
-        toast.error(job?.errorMessage || '打印任务未下发')
-        return false
-      } catch (error) {
-        toast.error(extractApiErrorMessage(error, '发送到打印站失败'))
-        return false
+        try {
+          const res = await printStationApi.createJob({
+            stationId: dest.stationId,
+            printerName: dest.printerName,
+            docTarget: target,
+            orderId: order.id,
+            mediaId: media,
+            ...(docHeaders.selectedId != null ? { docHeaderId: docHeaders.selectedId } : {}),
+          })
+          const job = res.data?.data
+          if (job?.status === 'dispatched') {
+            // issue #10368：打印站下发成功同样记一条订单打印流水
+            recordPrintLogs([target])
+            toast.success(
+              `已发送到「${dest.stationName ?? '打印站'}」的 ${dest.printerName}，请到那台打印机取纸`,
+            )
+            return true
+          }
+          toast.error(job?.errorMessage || '打印任务未下发')
+          return false
+        } catch (error) {
+          toast.error(extractApiErrorMessage(error, '发送到打印站失败'))
+          return false
+        }
       }
-    }
-    if (fallback) toast.info('上次选的打印机不可用，已改用系统打印')
-    recordPrintLogs([target])
-    if (target === 'sales') {
-      // 等 PDF 抓取完成再返回：联合打印自动进下一张会切换预览纸面（issue #10239）
-      await printSalesPdf()
+      if (fallback) toast.info('上次选的打印机不可用，已改用系统打印')
+      recordPrintLogs([target])
+      if (target === 'sales') {
+        // 等 PDF 抓取完成再返回：联合打印自动进下一张会切换预览纸面（issue #10239）
+        await printSalesPdf()
+        return true
+      }
+      // 等 window.print() 真正调用后才算这一张出完（联合打印自动连打靠它按顺序排下一张）
+      await requestPrint(target)
       return true
+    } finally {
+      printInFlight.current = false
+      setPrinting(false)
     }
-    // 等 window.print() 真正调用后才算这一张出完（联合打印自动连打靠它按顺序排下一张）
-    await requestPrint(target)
-    return true
   }
 
   /**
@@ -1025,6 +1052,8 @@ export default function OrderDetailPage() {
         onPrint={() => {
           if (previewTarget) void printDoc(previewTarget)
         }}
+        // 在途反馈（issue #10419）：本机打印一份要几十秒，不显示「打印中」用户会以为没点到、反复点
+        printing={printing}
         onClose={() => {
           // 关层 = 连带结束联合打印（否则下一次打开还在「第 2/3 张」里，商家会以为要接着打）
           batch.stop()
