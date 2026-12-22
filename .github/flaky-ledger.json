@@ -78408,6 +78408,52 @@
       "requires_follow_up": null,
       "failing_tests": [],
       "unknown_reason": "两次尝试都红、且落在同一个步骤，但**只有步骤级事实**（GitHub 的 jobs API 只给步骤名，不给断言文本）⇒ 不足以判断是否同一断言（同一 SHA 两跑都红也可能是宽窗口竞态），**不归因**。要归因：取证（#5088 口径）：`gh api repos/<owner>/<repo>/actions/runs/<run_id>/attempts/<n>/jobs` 取失败 job 的 id，再 `gh api repos/<owner>/<repo>/actions/jobs/<job_id>/logs` 拉**两次尝试**的日志，比对是否**同一断言同一错误**；然后回填（**字段级**，不新增/删除/重排条目）：`python3 .github/scripts/flaky_ledger.py attest --ledger .github/flaky-ledger.json --run-id <run_id> --job '<job>' --attempt1-assertion '<断言+错误>' --attempt2-assertion '<断言+错误>' --evidence '<凭据：run/attempt 与日志取法>'`；两次同一 ⇒ `deterministic`；不同 ⇒ 仍 `unknown`（**不许**凭 `kind` 归因）。"
+    },
+    {
+      "workflow": "PR Check",
+      "job": "ci workflow helper unit tests（中前段）",
+      "run_id": 51083181223,
+      "run_attempt": 2,
+      "run_url": "https://github.com/zhaokai-mgzn/migao/actions/runs/51083181223",
+      "pr": 10440,
+      "head_sha": "ddc9156b054ac3e90e4214f810a1774b86b1678c",
+      "head_branch": "feat/10437-option-label-info",
+      "first_failure_step": "Run ci workflow helper tests",
+      "rerun_result": "success",
+      "kind": "flaky",
+      "attempts": [
+        {
+          "attempt": 1,
+          "job": "ci workflow helper unit tests（中前段）",
+          "step": "Run ci workflow helper tests",
+          "assertion": null,
+          "timestamp": "2026-12-22T14:40:12Z"
+        }
+      ],
+      "failed_at": "2026-12-22T14:40:12Z",
+      "rerun_at": "2026-12-22T14:49:23Z",
+      "failed_bucket": {
+        "utc": "2026-12-22T14:40:12Z",
+        "utc_date": "2026-12-22",
+        "biz_date": "2026-12-22",
+        "utc_hour": "14"
+      },
+      "rerun_bucket": {
+        "utc": "2026-12-22T14:49:23Z",
+        "utc_date": "2026-12-22",
+        "biz_date": "2026-12-22",
+        "utc_hour": "14"
+      },
+      "rerun_bucket_verdict": true,
+      "observed_at": "2026-12-22T14:49:36Z",
+      "reason": "失败（2026-12-22T14:40:12Z）与重跑通过（2026-12-22T14:49:23Z）落在**同一时间桶**⇒ 「重跑通过」仍是 flaky 的合法证据",
+      "remedy": "按 `migao-acceptance`「随机红 = 归因层失效」**定位机制**（不许只加 waitFor/sleep）：时间相关 ⇒ 冻结时钟（`jest.setSystemTime` / 注入时钟）；并行或共享状态 ⇒ 显式隔离或独立 fixture；修后**必须给红证**（把机制注回 ⇒ 必红）",
+      "status": "open",
+      "follow_up": 10444,
+      "requires_follow_up": true,
+      "failing_tests": [
+        "tests/unit_ci_workflows/test_swas_deploy_no_downgrade.py::test_exec_only_one_api_call_per_distinct_running_tag"
+      ]
     }
   ]
 }
