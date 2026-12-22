@@ -1,5 +1,12 @@
 # 变更日志
 
+### 余料带回 / 绑带专属水洗唛独立码：扫码入库 + 成品出库三件统一打包；绑定多工序可选全量绑定工序（2026-12-22，issue #10438）
+
+- 余料带回 / 绑带水洗唛不再与本套成品帘共用二维码：每个「套 × 选项」按租户专属唛开关生成独立 token / 短码，打印取 `positions[].option_codes` 对应码，缺码时留空占位、不共用成品码；旧单重新实例化即补码，已打印的旧纸不失效。
+- 扫专属唛：有同名待做工序（如绑带-布）按该工序报工并计件；余料带回 / 工序已报完走件级报工，只登记这件成品入库（不写计件流水）。成功即生成成品入库单 + 仓位 + 入库标签，已入库重扫回显既有单，不重复入库。
+- 成品出库就绪改为「本单成品帘 + 全部命中专属件都在库」；缺余料带回 / 绑带不出库。出库详情按件列出三类的入库标签号与仓位，整单出库时一次性全部出库并打印同一张出库单。
+- 修复绑定多道工序的报工漏洞：选择器列出本套**全部**自己绑定的待做工序（含跨部位 / 套级），可选自己的任一道；多道都有活不自动猜，唯一一道或专属件本身唯一确定时才自动提交；选到非自己绑定的工序仍 422 拒绝。
+- 判据：`ProductionSetAllocationWiringTest#instantiateCreatesOptionTokensForSpecialOptions`、`ProductionScanServiceTest`（专属码虚拟 / 绑带工序 / 多绑定跨部位 / 已入库回显）、`ProductionScanCompleteServiceTest#optionPieceVirtualReportCreatesFinishedInboundOnly`、`FinishedGoodsReadinessServiceTest#optionPieceInStockIsRequiredForOutbound`、`FinishedGoodsServiceTest#finishedLabelForOptionPieceCarriesOptionName`、`WorkerShipmentReadyServiceTest#orderDetailIncludesOptionPiecesForUnifiedPacking`、`wash-label-content.test.ts`（三码不同 / 缺码不回落）、`report-state.test.ts` + `worker-report-auto-parity.test.ts`（`determined_by=piece` 自动报）、`worker-h5-shipment-ready.test.mjs`（专属件随详情列出）。
 ### Android 终端拆分为标准版 / 兼容版两条发行线（2026-12-22，issue #10448）
 
 - 标准版（H5 / WebView 完整版）与兼容版（原生裁高，老安卓一体机）分仓维护：兼容版独立私有仓 `migao-terminal-compat`，applicationId `com.migao.terminal.compat`，应用名「生意管家终端·兼容版」，从 v1.0.0 起；更新清单 `/terminal/compat/android/latest.json`，不再与标准版共用包名和更新通道。

@@ -473,6 +473,70 @@ class WorkerShipmentReadyServiceTest {
 
 
     @Test
+    @DisplayName("#10438 待出库详情把余料带回 / 绑带也列进成品帘清单：统一打包时一起带走")
+    void orderDetailIncludesOptionPiecesForUnifiedPacking() {
+        givenCandidates(order("o-1", "SO-1"));
+        givenCompletion(Map.of("o-1", sets("PO-1", 1, 1, "completed")));
+        when(finishedGoodsStockMapper.selectInStockByOrderIds(any(), anyList())).thenReturn(List.of(
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").setNo("1").setIndex(1)
+                        .productName("布帘").pieceKind(FinishedGoodsStock.PIECE_PART)
+                        .inboundNo("RK-1").binCode("A-01").status("in_stock").deleted(0).build(),
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").setNo("1").setIndex(1)
+                        .productName("余料带回").pieceKind(FinishedGoodsStock.PIECE_OPTION).optionName("余料带回")
+                        .inboundNo("RK-2").binCode("A-02").status("in_stock").deleted(0).build()));
+
+        List<Map<String, Object>> rows = items(service.listReadyOrders(TENANT));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> pieces = (List<Map<String, Object>>) rows.get(0).get("finished_curtains");
+        assertThat(pieces).hasSize(2);
+        assertThat(pieces).anySatisfy(piece -> assertThat(piece)
+                .containsEntry("piece_kind", FinishedGoodsStock.PIECE_OPTION)
+                .containsEntry("option_name", "余料带回")
+                .containsEntry("product_name", "余料带回")
+                .containsEntry("inbound_no", "RK-2")
+                .containsEntry("bin_code", "A-02"));
+    }
+
+    @Test
+    @DisplayName("#10438 套商品摘要：只有专属件在库、成品帘未入库 ⇒ 不能标已入库，且两类都列出")
+    void outboundViewSetSummaryIsNotCompleteWhenOnlyOptionPieceInStock() {
+        Order order = order("o-1", "SO-1");
+        when(orderMapper.selectOne(any())).thenReturn(order);
+        givenCompletion(Map.of("o-1", sets("PO-1", 1, 0, "in_processing")));
+        givenOrderItems(OrderItem.builder().id("i1").tenantId(TENANT).orderId("o-1")
+                .productName("蜂巢帘").curtainType("布帘").deleted(0).build());
+        when(processingOrderSetMapper.selectList(any())).thenReturn(List.of(
+                ProcessingOrderSet.builder().id("s1").tenantId(TENANT).processingOrderId("po-PO-1")
+                        .setNo("1").setIndex(1).positionItemIds(List.of("i1")).build()));
+        when(finishedGoodsStockMapper.selectInStockByOrderIds(any(), anyList())).thenReturn(List.of(
+                FinishedGoodsStock.builder().tenantId(TENANT).orderId("o-1").orderItemId("i1")
+                        .setNo("1").setIndex(1).productName("余料带回")
+                        .pieceKind(FinishedGoodsStock.PIECE_OPTION).optionName("余料带回")
+                        .inboundNo("RK-2").binCode("A-02").status("in_stock").deleted(0).build()));
+        when(finishedGoodsReadinessService.allPiecesInStock(any(Order.class), any(), anyList()))
+                .thenReturn(false);
+
+        Map<String, Object> view = service.orderOutboundView(TENANT, "o-1");
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> orderSets = (List<Map<String, Object>>) view.get("order_sets");
+        assertThat(orderSets).singleElement().satisfies(set -> {
+            assertThat(set).containsEntry("all_in_stock", false);
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> products = (List<Map<String, Object>>) set.get("products");
+            assertThat(products).hasSize(2);
+            assertThat(products).anySatisfy(p -> assertThat(p)
+                    .containsEntry("piece_kind", FinishedGoodsStock.PIECE_PART)
+                    .containsEntry("in_stock", false));
+            assertThat(products).anySatisfy(p -> assertThat(p)
+                    .containsEntry("piece_kind", FinishedGoodsStock.PIECE_OPTION)
+                    .containsEntry("option_name", "余料带回")
+                    .containsEntry("in_stock", true));
+        });
+    }
+
+    @Test
     @DisplayName("🔴 #10270/#10299 出库页面可出库状态与待出库列表同一判据：全部成品在库才 true")
     void outboundViewReportsReadyWhenAllPiecesInStock() {
         Order order = order("o-1", "SO-1");

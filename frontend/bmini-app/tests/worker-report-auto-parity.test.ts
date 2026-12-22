@@ -50,6 +50,7 @@ type Case = {
 
 const CASES: Case[] = [
   { name: '绑定工序', view: BOUND_VIEW },
+  { name: '专属件码（piece）', view: { ...BASE_VIEW, operation: { ...OP, determined_by: 'piece' } } },
   { name: '未绑定工序', view: BASE_VIEW },
   { name: '手动一键改（picked）', view: { ...BASE_VIEW, operation: { ...OP, determined_by: 'picked' } } },
   { name: '已完成', view: { ...BOUND_VIEW, completed: true } },

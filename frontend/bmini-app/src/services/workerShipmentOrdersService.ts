@@ -72,6 +72,10 @@ export interface ReadyShipmentFinishedCurtain {
   set_no?: string | null
   set_index?: number | null
   product_name?: string | null
+  /** 件类型（V260 / #10438）：part = 成品帘 / option = 余料带回、绑带等专属件 */
+  piece_kind?: string | null
+  /** 专属件语义名（余料带回 / 绑带；成品帘为 null） */
+  option_name?: string | null
   /** 入库标签号（服务端 inbound_orders.inbound_no） */
   inbound_no?: string | null
   /** 仓位号 */

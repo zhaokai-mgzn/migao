@@ -517,6 +517,16 @@ describe('扫码即自动报工判据（issue #10197，对齐终端 H5 #7845）'
     expect(autoReportable(applyScan(loggedIn(), bound()))).toBe(true)
   })
 
+  test('专属件码（determined_by=piece）+ 可报工 ⇒ 自动报（标签本身唯一确定这一件，#10438）', () => {
+    expect(
+      autoReportable(
+        applyScan(loggedIn(), bound({
+          operation: { ...MAIN_VIEW.operation!, determined_by: 'piece' },
+        })),
+      ),
+    ).toBe(true)
+  })
+
   test('未绑定（determined_by≠worker）⇒ 不自动报（推断出的下一道未必是本次做的活）', () => {
     expect(autoReportable(applyScan(loggedIn(), MAIN_VIEW))).toBe(false)
     expect(

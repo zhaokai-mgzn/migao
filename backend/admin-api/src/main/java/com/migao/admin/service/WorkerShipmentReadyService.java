@@ -211,11 +211,13 @@ public class WorkerShipmentReadyService {
                 }
             }
         }
-        Map<String, FinishedGoodsStock> stockByItem = new LinkedHashMap<>();
+        // 一个商品行下可有多件成品：成品帘 + 余料带回/绑带等专属件（V260 / issue #10438）
+        // ⇒ 不能 putIfAbsent 只留第一件（那会把专属件从出库详情里藏掉）。
+        Map<String, List<FinishedGoodsStock>> stocksByItem = new LinkedHashMap<>();
         if (stockRows != null) {
             for (FinishedGoodsStock stock : stockRows) {
                 if (stock != null && stock.getOrderItemId() != null) {
-                    stockByItem.putIfAbsent(stock.getOrderItemId(), stock);
+                    stocksByItem.computeIfAbsent(stock.getOrderItemId(), key -> new ArrayList<>()).add(stock);
                 }
             }
         }
@@ -239,13 +241,22 @@ public class WorkerShipmentReadyService {
                 if (itemIds != null) {
                     for (String itemId : itemIds) {
                         OrderItem item = itemById.get(itemId);
-                        FinishedGoodsStock stock = stockByItem.get(itemId);
-                        if (item == null && stock == null) {
+                        List<FinishedGoodsStock> stocks = stocksByItem.get(itemId);
+                        if (item == null && (stocks == null || stocks.isEmpty())) {
                             continue;
                         }
-                        products.add(productSummary(itemId, item, stock));
-                        if (stock == null) {
+                        if (stocks == null || stocks.isEmpty()) {
                             allInStock = false;
+                            products.add(productSummary(itemId, item, null));
+                            continue;
+                        }
+                        if (!hasPartStock(stocks)) {
+                            // 只有专属件在库、成品帘还没入库 ⇒ 这一套不能标「已入库」
+                            allInStock = false;
+                            products.add(productSummary(itemId, item, null));
+                        }
+                        for (FinishedGoodsStock stock : stocks) {
+                            products.add(productSummary(itemId, item, stock));
                         }
                     }
                 }
@@ -264,24 +275,47 @@ public class WorkerShipmentReadyService {
                 if (item == null) {
                     continue;
                 }
-                FinishedGoodsStock stock = stockByItem.get(item.getId());
+                List<FinishedGoodsStock> stocks = stocksByItem.get(item.getId());
                 Map<String, Object> one = new LinkedHashMap<>();
                 one.put("set_no", null);
                 one.put("set_index", index++);
-                one.put("products", List.of(productSummary(item.getId(), item, stock)));
-                one.put("all_in_stock", stock != null);
+                if (stocks == null || stocks.isEmpty()) {
+                    one.put("products", List.of(productSummary(item.getId(), item, null)));
+                    one.put("all_in_stock", false);
+                } else {
+                    boolean complete = hasPartStock(stocks);
+                    one.put("products", complete
+                            ? stocks.stream().map(stock -> productSummary(item.getId(), item, stock)).toList()
+                            : java.util.stream.Stream.concat(
+                                    java.util.stream.Stream.of(productSummary(item.getId(), item, null)),
+                                    stocks.stream().map(stock -> productSummary(item.getId(), item, stock)))
+                            .toList());
+                    one.put("all_in_stock", complete);
+                }
                 out.add(one);
             }
         }
         return out;
     }
 
+    private static boolean hasPartStock(List<FinishedGoodsStock> stocks) {
+        return stocks != null && stocks.stream()
+                .anyMatch(stock -> stock != null
+                        && !FinishedGoodsStock.PIECE_OPTION.equals(stock.getPieceKind()));
+    }
+
     private static Map<String, Object> productSummary(String itemId, OrderItem item, FinishedGoodsStock stock) {
         Map<String, Object> product = new LinkedHashMap<>();
         product.put("order_item_id", itemId);
-        product.put("product_name", item != null && item.getProductName() != null
-                ? item.getProductName() : (stock == null ? null : stock.getProductName()));
-        product.put("curtain_type", item == null ? null : item.getCurtainType());
+        boolean optionPiece = stock != null
+                && FinishedGoodsStock.PIECE_OPTION.equals(stock.getPieceKind());
+        product.put("product_name", optionPiece
+                ? stock.getProductName()
+                : (item != null && item.getProductName() != null
+                        ? item.getProductName() : (stock == null ? null : stock.getProductName())));
+        product.put("curtain_type", optionPiece || item == null ? null : item.getCurtainType());
+        product.put("piece_kind", optionPiece ? FinishedGoodsStock.PIECE_OPTION : FinishedGoodsStock.PIECE_PART);
+        product.put("option_name", optionPiece ? stock.getOptionName() : null);
         product.put("in_stock", stock != null);
         product.put("inbound_no", stock == null ? null : stock.getInboundNo());
         product.put("bin_code", stock == null ? null : stock.getBinCode());
@@ -388,6 +422,10 @@ public class WorkerShipmentReadyService {
             one.put("set_no", stock.getSetNo());
             one.put("set_index", stock.getSetIndex());
             one.put("product_name", stock.getProductName());
+            one.put("piece_kind", FinishedGoodsStock.PIECE_OPTION.equals(stock.getPieceKind())
+                    ? FinishedGoodsStock.PIECE_OPTION : FinishedGoodsStock.PIECE_PART);
+            one.put("option_name", FinishedGoodsStock.PIECE_OPTION.equals(stock.getPieceKind())
+                    ? stock.getOptionName() : null);
             one.put("inbound_no", stock.getInboundNo());
             one.put("bin_code", stock.getBinCode());
             rows.add(one);

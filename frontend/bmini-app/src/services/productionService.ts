@@ -235,8 +235,8 @@ export interface ScanOperationView {
   /** null = **未定价**（≠ 0 元，issue #4696）：可照常完工，但不产生计件金额 */
   unit_price: number | null
   status?: string | null
-  /** only = 只剩唯一一道待做；worker = 按工人绑定自动选中；picked = 工人显式选 */
-  determined_by?: 'only' | 'worker' | 'picked' | null
+  /** only = 只剩唯一一道待做；worker = 按工人绑定自动选中；picked = 工人显式选；piece = 专属件码确定 */
+  determined_by?: 'only' | 'worker' | 'picked' | 'piece' | null
   /** true = 本部位已做完，系统换到了**套级**工序（打卷/装袋/发货） */
   rerouted?: boolean
   /** 套级回落时的承载部位（工人知道去哪做） */

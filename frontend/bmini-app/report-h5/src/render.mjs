@@ -726,8 +726,9 @@ export function canReport(state, view) {
  * <p>用户 2026-10-26 逐字：「现在还是不能扫码直接报工…」「扫码后除了自动报工，还需要生成成品入库单」。
  * 本函数与 {@link canReport} 的关系是**加严**：能报工 ≠ 能自动报。额外两条：</p>
  * <ol>
- *   <li><b>工序必须由工人档案唯一确定</b>（{@code determined_by === 'worker'}，issue #7749）——
- *       未绑定时服务端按顺序推断出的那一道未必是本次真正做的活，自动提交会把下一道记成这一道（计件错）；</li>
+ *   <li><b>工序必须由服务端唯一确定</b>（{@code determined_by === 'worker'} 绑定唯一，或
+ *       {@code 'piece'} = 扫的是专属件独立码、标签本身确定了这一件，V260 / #10438）——
+ *       未绑定且按顺序推断出的那一道未必是本次真正做的活，自动提交会把下一道记成这一道（计件错）；</li>
  *   <li><b>裁剪批次必须已经可用</b>（派工预填的就是它）—— 要批次却空着 ⇒ 服务端必 422，
  *       自动提交只会让工人盯着一句报错；这时停在屏上，等他填完手点【报工】。</li>
  * </ol>
@@ -736,7 +737,7 @@ export function canReport(state, view) {
  */
 export function autoReportable(state, view) {
   if (!canReport(state, view)) return false
-  if (view.operation.determined_by !== 'worker') return false
+  if (view.operation.determined_by !== 'worker' && view.operation.determined_by !== 'piece') return false
   // issue #10219：裁剪（batch_required）必须让工人核对/修改实际批次后再点【报工】确认，
   // 即使派工已预填分配批次也不自动写。
   if (isBatchRequired(view)) return false

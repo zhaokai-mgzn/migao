@@ -411,7 +411,9 @@ export function renderFinishedCurtains(order) {
     const setText = setNo !== ''
       ? `第 ${setNo} 套`
       : ((item == null ? void 0 : item.set_index) != null && Number.isFinite(setIndex) ? `第 ${setIndex} 套` : '')
-    const product = (item == null ? void 0 : item.product_name) == null ? '' : String(item.product_name).trim()
+    const productName = (item == null ? void 0 : item.product_name) == null ? '' : String(item.product_name).trim()
+    const optionName = (item == null ? void 0 : item.option_name) == null ? '' : String(item.option_name).trim()
+    const product = productName !== '' ? productName : optionName
     const title = [setText, product].filter((part) => part !== '').join(' · ') || '成品帘'
     return `<div class="wh5-curtain-row" id="wh5-curtain-${index}">
       <p class="wh5-curtain-title">${esc(title)}</p>
@@ -420,7 +422,7 @@ export function renderFinishedCurtains(order) {
     </div>`
   }).join('')
   return `<section class="wh5-curtains" id="wh5-curtains">
-    <p class="wh5-curtains-title">成品帘详情</p>
+    <p class="wh5-curtains-title">成品帘详情（含余料带回 / 绑带）</p>
     ${rows}
   </section>`
 }

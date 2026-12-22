@@ -300,14 +300,21 @@ public class InboundOrderService {
                     orderId -> warehouseLocationService.binForOrder(tenantId, warehouseId, orderId));
             // 套 × 部位（V197）：标签要「第 N 套 / 共 M 套」与短码 ⇒ 从部位码行回读，
             // 不信任调用方传进来的重复字段（单一来源 = processing_set_part_tokens）。
-            ProcessingSetPartToken tokenRow = line.getSetId() == null
-                    ? null
-                    : setPartTokenMapper.selectOne(new LambdaQueryWrapper<ProcessingSetPartToken>()
-                    .eq(ProcessingSetPartToken::getTenantId, tenantId)
-                    .eq(ProcessingSetPartToken::getSetId, line.getSetId())
-                    .eq(ProcessingSetPartToken::getOrderItemId, line.getOrderItemId())
-                    .eq(ProcessingSetPartToken::getDeleted, 0)
-                    .last("LIMIT 1"));
+            ProcessingSetPartToken tokenRow = null;
+            if (line.getSetId() != null) {
+                // 短码全局唯一 ⇒ 优先以「这张纸」定位件码（成品帘 / 专属件都是同一张表的行）；
+                // 只为兼容没有 short_code 的旧行才回落到「套 × 部位」——且只取成品帘行，
+                // 否则同套同部位多出专属件码后回落会随机拿到另一件。
+                tokenRow = StringUtils.hasText(line.getShortCode())
+                        ? setPartTokenMapper.selectByTokenOrShortCode(tenantId, line.getShortCode())
+                        : setPartTokenMapper.selectOne(new LambdaQueryWrapper<ProcessingSetPartToken>()
+                        .eq(ProcessingSetPartToken::getTenantId, tenantId)
+                        .eq(ProcessingSetPartToken::getSetId, line.getSetId())
+                        .eq(ProcessingSetPartToken::getOrderItemId, line.getOrderItemId())
+                        .eq(ProcessingSetPartToken::getPieceKind, ProcessingSetPartToken.KIND_PART)
+                        .eq(ProcessingSetPartToken::getDeleted, 0)
+                        .last("LIMIT 1"));
+            }
             Integer setIndex = null;
             if (line.getSetId() != null) {
                 ProcessingOrderSet setRow = processingOrderSetMapper.selectById(line.getSetId());
@@ -320,13 +327,16 @@ public class InboundOrderService {
                     tenantId, warehouseId, bin.getId(), bin.getBinCode(),
                     line.getOrderId(), line.getOrderNo(), line.getOrderItemId(),
                     line.getProductId(), line.getProductName(), qty, order.getId())
-                    : finishedGoodsStockMapper.claimInStock(
+                    : finishedGoodsStockMapper.claimPieceInStock(
                     tenantId, warehouseId, bin.getId(), bin.getBinCode(),
                     line.getOrderId(), line.getOrderNo(), line.getOrderItemId(),
                     line.getProductId(), line.getProductName(), qty, order.getId(),
                     line.getSetId(), line.getSetNo(), setIndex,
                     tokenRow == null ? null : tokenRow.getId(),
-                    tokenRow == null ? null : tokenRow.getShortCode());
+                    tokenRow == null ? null : tokenRow.getShortCode(),
+                    tokenRow != null && tokenRow.isOptionPiece()
+                            ? FinishedGoodsStock.PIECE_OPTION : FinishedGoodsStock.PIECE_PART,
+                    tokenRow != null && tokenRow.isOptionPiece() ? tokenRow.getOptionName() : "");
             if (stockId == null) {
                 // 同一件成品已在库：重复入库会把库存与标签对不上（#7845 已按 token 跳过重复行，
                 // 走到这里说明是并发重复提交）⇒ 显式冲突、整笔回滚，不静默漏一件
