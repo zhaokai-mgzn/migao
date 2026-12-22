@@ -3038,6 +3038,15 @@
         "imperative": []
       }
     ],
+    "POST /api/admin/orders/stock-preview": [
+      {
+        "controller": "com/migao/admin/controller/OrderStockPreviewController.java",
+        "class": null,
+        "method": "order:list",
+        "effective": "order:list",
+        "imperative": []
+      }
+    ],
     "POST /api/admin/orders/{}/print-logs": [
       {
         "controller": "com/migao/admin/controller/PrintLogController.java",
