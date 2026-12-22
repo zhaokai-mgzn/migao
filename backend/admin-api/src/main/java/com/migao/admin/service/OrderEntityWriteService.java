@@ -184,9 +184,10 @@ public class OrderEntityWriteService {
         assertNotVoided(order);
         Long tenantId = order.getTenantId();
         String previousStatus = order.getStatus();
-        // ① 活跃加工单门禁：非初始化态 ⇒ 内容已固化进快照，拒绝（发货侧另有漂移守卫兜底）
+        // ① 活跃加工单门禁：初始化态与生产中的加工单允许改单（issue #10418：改单后由操作员
+        // 确认截停/继续；生产中的旧单在确认截停前保持活跃）；已完成/出库完成的仍拒绝。
         ProcessingOrder active = processingOrderMapper.selectActiveByOrderId(order.getId(), tenantId);
-        if (active != null && !ProcessingOrderService.STATUS_GENERATED.equals(active.getStatus())) {
+        if (active != null && !OrderStatusTransitions.isActiveProcessingOrderEditable(active.getStatus())) {
             throw BusinessException.validationError(String.format(
                     "订单已生成加工单（%s），内容不能再修改；如需改内容请先作废该加工单",
                     active.getProcessingOrderNo()));

@@ -1,4 +1,4 @@
-// case_ids: OR-055, OR-079, OR-080
+// case_ids: OR-055, OR-079, OR-080, OR-081
 
 package com.migao.admin.service;
 
@@ -351,12 +351,36 @@ class OrderContentEditTest {
     // ──────────────────────────── 判据 ②：已有加工单 ────────────────────────────
 
     @Test
-    @DisplayName("② 活跃加工单已发加工/加工中 ⇒ 422（内容已固化进快照，改订单会造成漂移）")
-    void editRejectedWhenProcessingOrderExists() {
+    @DisplayName("② 活跃加工单已发加工/加工中 ⇒ 允许改单（改单后由操作员确认截停/继续，issue #10418）")
+    void processingOrderInProgressAllowsEditWithoutAutoCancel() {
+        order.setStatus("producing");
         when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
         when(processingOrderMapper.selectActiveByOrderId(ORDER_ID, TENANT)).thenReturn(
                 ProcessingOrder.builder().id("po-1").orderId(ORDER_ID).tenantId(TENANT)
-                        .processingOrderNo("JG-20261001-0001").status("issued").build());
+                        .processingOrderNo("JG-20261001-0001").status("in_processing").build());
+        givenOrderItems(oldItem);
+        OrderContentUpdateRequest req = request("3", "50", "150");
+        req.getItems().get(0).setProcessingInfo(null);
+        when(orderMapper.update(isNull(), any())).thenReturn(1);
+
+        OrderDetailResponse detail = orderEntityWriteService.updatePendingOrderContent(
+                ORDER_ID, req, orderService.sharedParts());
+
+        assertThat(detail).isNotNull();
+        verify(processingOrderMapper, never()).markStatusIfFrom(any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any(), any(), any());
+        verify(stockBatchConsumptionService, never()).reverse(
+                eq(TENANT), eq("JG-20261001-0001"), eq("ORD-20261001-0001"), anyString());
+    }
+
+    @Test
+    @DisplayName("② 活跃加工单已完成/出库完成 ⇒ 仍 422（内容已固化进快照）")
+    void completedProcessingOrderStillRejectsEdit() {
+        order.setStatus("producing");
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        when(processingOrderMapper.selectActiveByOrderId(ORDER_ID, TENANT)).thenReturn(
+                ProcessingOrder.builder().id("po-1").orderId(ORDER_ID).tenantId(TENANT)
+                        .processingOrderNo("JG-20261001-0001").status("completed").build());
 
         assertThatThrownBy(() -> orderEntityWriteService.updatePendingOrderContent(ORDER_ID, request("3", "50", "150"), orderService.sharedParts()))
                 .isInstanceOf(BusinessException.class)

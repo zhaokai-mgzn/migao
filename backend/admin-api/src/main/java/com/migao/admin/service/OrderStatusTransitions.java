@@ -109,6 +109,24 @@ public final class OrderStatusTransitions {
     private static final Set<String> EDITABLE_WITH_INITIAL_WORK_ORDER_STATUSES =
             Set.of(PENDING, CONFIRMED, PRODUCING, PACKED);
 
+    /**
+     * 活跃加工单已进入生产（{@code issued} / {@code in_processing}）时可改内容的订单状态集合
+     * （issue #10418：改单后由操作员确认截停/继续，必须先允许生产中改单）。
+     *
+     * <p>{@code packed} 不放开：截停后旧单取消只能回退 producing→confirmed，
+     * packed 不是可重新生成加工单的状态，放进来会造出“改了但无法截停重排”的死路。</p>
+     */
+    private static final Set<String> EDITABLE_WITH_ACTIVE_WORK_ORDER_STATUSES =
+            Set.of(CONFIRMED, PRODUCING);
+
+    /** 活跃加工单的状态是否允许进入改单通道（不做订单状态判断；订单状态另由本类判定）。 */
+    public static boolean isActiveProcessingOrderEditable(String activeProcessingOrderStatus) {
+        return activeProcessingOrderStatus == null
+                || ProcessingOrderService.STATUS_GENERATED.equals(activeProcessingOrderStatus)
+                || "issued".equals(activeProcessingOrderStatus)
+                || ProcessingOrderService.STATUS_IN_PROCESSING.equals(activeProcessingOrderStatus);
+    }
+
     /** 该状态下订单内容是否可编辑（未知名一律返回 false —— 不放过）。 */
     public static boolean isContentEditable(String status) {
         return status != null && CONTENT_EDITABLE_STATUSES.contains(status);
@@ -124,8 +142,15 @@ public final class OrderStatusTransitions {
      */
     public static boolean isContentEditable(String status, String activeProcessingOrderStatus) {
         if (activeProcessingOrderStatus != null) {
-            return ProcessingOrderService.STATUS_GENERATED.equals(activeProcessingOrderStatus)
-                    && EDITABLE_WITH_INITIAL_WORK_ORDER_STATUSES.contains(status);
+            if (ProcessingOrderService.STATUS_GENERATED.equals(activeProcessingOrderStatus)) {
+                return EDITABLE_WITH_INITIAL_WORK_ORDER_STATUSES.contains(status);
+            }
+            // issue #10418：生产中（已发加工/加工中）也允许改单；保存后由操作员确认是否截停。
+            if ("issued".equals(activeProcessingOrderStatus)
+                    || ProcessingOrderService.STATUS_IN_PROCESSING.equals(activeProcessingOrderStatus)) {
+                return EDITABLE_WITH_ACTIVE_WORK_ORDER_STATUSES.contains(status);
+            }
+            return false;
         }
         return isContentEditable(status);
     }
@@ -153,7 +178,7 @@ public final class OrderStatusTransitions {
         }
         throw BusinessException.validationError(String.format(
                 "订单当前状态为「%s」，只有「%s」的订单可以修改内容；"
-                        + "关联加工单尚未开始（已生成）的订单也允许修改。"
+                        + "关联加工单未开始（已生成）或仍在生产中的订单也允许修改。"
                         + "已发货及之后的状态如需更正，请先取消订单后重新下单",
                 label(status), label(PENDING)));
     }

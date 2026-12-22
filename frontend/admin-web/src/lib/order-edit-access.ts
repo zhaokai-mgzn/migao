@@ -20,6 +20,9 @@ const EDITABLE_WITH_INITIAL_WORK_ORDER = new Set([
   'packed',
 ])
 
+/** 活跃加工单已进入生产（issued / in_processing）时可改的订单状态（issue #10418） */
+const EDITABLE_WITH_ACTIVE_WORK_ORDER = new Set(['confirmed', 'pending_shipment', 'producing'])
+
 /** 活跃作业单状态（与后端 `selectActiveByOrderId` 的活跃集同口径；cancelled 不算活跃） */
 const ACTIVE_WORK_ORDER_STATUSES = new Set([
   'generated',
@@ -43,5 +46,12 @@ export function canEditOrderContent(
     // 已取消的加工单不算活跃 ⇒ 待付款单无活跃作业单时可改（既有口径）
     return activeWorkOrder === null || activeWorkOrder === 'generated'
   }
-  return activeWorkOrder === 'generated' && EDITABLE_WITH_INITIAL_WORK_ORDER.has(status)
+  if (activeWorkOrder === 'generated') {
+    return EDITABLE_WITH_INITIAL_WORK_ORDER.has(status)
+  }
+  // issue #10418：生产中（已发加工/加工中）也允许改单，保存后由操作员确认是否截停
+  return (
+    (activeWorkOrder === 'issued' || activeWorkOrder === 'in_processing') &&
+    EDITABLE_WITH_ACTIVE_WORK_ORDER.has(status)
+  )
 }

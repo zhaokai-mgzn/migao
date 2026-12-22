@@ -63,6 +63,7 @@ import type {
   RefreshTokenResponse,
   UserInfoResponse,
   Order,
+  OrderStopProductionResult,
   OrderListParams,
   OrderFormData,
   OrderStatusUpdateParams,
@@ -861,6 +862,16 @@ export const orderApi = {
    */
   updateOrderContent: (id: string, data: OrderContentEditParams) =>
     request.put<ApiResponse<Order>>(`/api/admin/orders/${id}/content`, data),
+
+  /**
+   * 改单后截停生产流程并重新生成加工单（issue #10418）。
+   * `revokeOperationIds` = 操作员勾选要撤销已报工、重新报工的工序实例 id；不传 = 全部继承进度。
+   */
+  stopProduction: (id: string, revokeOperationIds: string[]) =>
+    request.post<ApiResponse<OrderStopProductionResult>>(
+      `/api/admin/orders/${id}/stop-production`,
+      { revokeOperationIds },
+    ),
 
   addRemark: (id: string, content: string) =>
     request.post<ApiResponse<void>>(`/api/admin/orders/${id}/remark`, { content }),

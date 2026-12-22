@@ -98,6 +98,10 @@ public class OrderController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.migao.admin.service.OrderPaymentService orderPaymentService;
 
+    /** 改单截停并续产（issue #10418）：字段注入，理由同上（不扩构造签名）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.migao.admin.service.OrderStopProductionService orderStopProductionService;
+
     // ==================== 字面路径（无路径变量） ====================
 
     /**
@@ -213,6 +217,29 @@ public class OrderController {
         log.info("修改订单内容: id={}, customerName={}, items={}",
                 id, request.getCustomerName(), request.getItems() != null ? request.getItems().size() : 0);
         return ApiResponse.success(orderEntityWriteService.updatePendingOrderContent(id, request, orderSharedParts));
+    }
+
+    /**
+     * 改单后截停生产流程并重新生成加工单（issue #10418）。
+     *
+     * <pre>POST /api/admin/orders/{id}/stop-production</pre>
+     *
+     * <p>body：{@code {"revokeOperationIds":["工序实例 id"...]}}（可选）。
+     * 勾选的已报工工序会被撤销（旧报工作废、可重新报工），未勾选的已报工进度继承到新加工单；
+     * 旧加工单作废（旧码明确失效），新加工单自动生成（新水洗唛）。</p>
+     */
+    @RequirePermission(value = "order:manage", legacy = {"order:update"})
+    @TenantOwnedResource("order")
+    @AuditLog(action = "stop_production", resourceType = "order")
+    @PostMapping("/{id:[0-9a-fA-F-]+}/stop-production")
+    public ApiResponse<Map<String, Object>> stopProduction(
+            @PathVariable String id,
+            @RequestBody(required = false) OrderStopProductionRequest request) {
+        if (orderStopProductionService == null) {
+            throw BusinessException.validationError("截停生产流程服务暂不可用，请稍后重试");
+        }
+        return ApiResponse.success(orderStopProductionService.stopProduction(
+                id, request, TenantContext.getTenantId(), currentUserId()));
     }
 
     /**
