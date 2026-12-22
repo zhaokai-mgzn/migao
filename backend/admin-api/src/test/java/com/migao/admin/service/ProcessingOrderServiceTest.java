@@ -1,7 +1,8 @@
 package com.migao.admin.service;
-// case_ids: PG-001, PG-002, PG-003, PG-004, PG-005, PG-006, PG-007, PG-008, PG-011, PG-018, PG-019, PG-022, PG-023, PG-025, PG-060, PG-069, PG-090, PG-094, PG-095, PG-100, UI-030, PR-068, PR-069, PR-070, PR-077, PR-081
+// case_ids: PG-001, PG-002, PG-003, PG-004, PG-005, PG-006, PG-007, PG-008, PG-011, PG-018, PG-019, PG-022, PG-023, PG-025, PG-060, PG-069, PG-090, PG-094, PG-095, PG-100, UI-030, PR-068, PR-069, PR-070, PR-077, PR-081, OR-080
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migao.admin.config.TenantContext;
@@ -4269,6 +4270,26 @@ class ProcessingOrderServiceTest {
         assertThat(resp.getItems().get(0).getProductName()).isEqualTo("布艺遮光帘A");
         assertThat(resp.getItems().get(0).getColorName()).isEqualTo("米白");
         assertThat(resp.getItems().get(0).getProcessingItems()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("订单有多个加工单时：按 orderId 解析详情优先活跃单，不返回任意旧 cancelled 单")
+    @SuppressWarnings("unchecked")
+    void detailResolvesOrderIdToActiveProcessingOrder() {
+        ProcessingOrder active = po("po-active", "generated");
+        active.setProcessingOrderNo("JG-20261222-0012");
+        ProcessingOrder cancelled = po("po-old", "cancelled");
+        cancelled.setProcessingOrderNo("JG-20261222-0002");
+        when(orderMapper.selectById("order-001")).thenReturn(confirmedOrder);
+        when(processingOrderMapper.selectOne(any())).thenAnswer(inv -> {
+            LambdaQueryWrapper<ProcessingOrder> wrapper = inv.getArgument(0);
+            return wrapper.getSqlSegment().contains("ORDER BY (status <> 'cancelled') DESC")
+                    ? active : cancelled;
+        });
+
+        ProcessingOrderResponse resp = processingOrderService.getDetail("order-001", TENANT);
+
+        assertThat(resp.getProcessingOrderNo()).isEqualTo("JG-20261222-0012");
     }
 
     @Test
