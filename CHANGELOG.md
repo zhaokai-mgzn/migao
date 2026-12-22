@@ -1,5 +1,11 @@
 # 变更日志
 
+### 工人端 H5 页面恢复 Android 6 一体机（Chrome 78）可用：去掉 `??` 语法（2026-12-22，issue #10429）
+
+- 车间 Android 6.0.1 一体机（WebView Chrome 78）打开终端一直停在「正在读取…」：`/b/report/src/app.mjs` 重新引入了 `??`（Chrome 80+），Chrome 78 解析模块即 SyntaxError，整页不执行。现 3 处 `??` 改回 Chrome 78 可解析的写法（语义不变，调用只求值一次）。
+- 类级守卫：`h5-chrome78-guard.test.ts` 新增扫描 `report-h5/src/**/*.mjs`（无构建步骤，源码即产物），出现 `?.` / `??` / 逻辑赋值即判红。
+- 判据：`node --test frontend/bmini-app/report-h5/tests/*.test.mjs`（478 pass）、`h5-chrome78-guard.test.ts` 新用例（当前 main 3 处 `??` 红、修复后绿）。
+
 ### 裁剪换批再补两处：候选批次按 SKU 过滤 + 小程序下一屏候选用最新回执（2026-12-22，issue #10427）
 
 - 后端扫码解析的 `batch_candidates` 在订单行没有 `skuId`（历史行 / 只带 `skuCode`）时会列出同商品其他 SKU 的批次，工人点选后被写面以 422 `BATCH_SKU_MISMATCH` 拒绝；现候选过滤复用唯一 `StockSatisfiability.sameSku(item.skuCode, row.skuCode)` 口径，与写面校验同源。
