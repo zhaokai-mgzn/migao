@@ -4,10 +4,12 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.migao.admin.config.TenantContext;
 import com.migao.admin.dto.ApiResponse;
+import com.migao.admin.entity.ProductionOperationCondition;
 import com.migao.admin.entity.ProductionOperationDefinition;
 import com.migao.admin.entity.ProductionOption;
 import com.migao.admin.entity.ProductionRouteRule;
 import com.migao.admin.exception.BusinessException;
+import com.migao.admin.mapper.ProductionOperationConditionMapper;
 import com.migao.admin.mapper.ProductionOptionMapper;
 import com.migao.admin.mapper.ProductionRouteRuleMapper;
 import lombok.RequiredArgsConstructor;
@@ -53,11 +55,16 @@ public class ProductionOptionCatalogService {
 
     private static final String UNIT_SET = "套";
     private static final String SOURCE_BUILTIN = "builtin";
+    /** 商家在「特殊选项」面板里新增的选项：与路线规则同步互不覆盖（sync 只清理 source=route_rules 的行）。 */
+    public static final String SOURCE_MANUAL = "manual";
     private static final Set<String> UPDATABLE_KEYS = Set.of(
             "order_enabled", "wash_label_print", "customer_unit_price");
+    private static final Set<String> CREATABLE_KEYS = Set.of(
+            "name", "order_enabled", "wash_label_print", "customer_unit_price");
 
     private final ProductionOptionMapper optionMapper;
     private final ProductionRouteRuleMapper routeRuleMapper;
+    private final ProductionOperationConditionMapper conditionMapper;
 
     /** 默认「专属水洗唛」开关：保留 2026-10-28 / 10-29 的既有口径（余料带回、绑带）。 */
     static boolean defaultWashLabelPrint(String name) {
@@ -164,6 +171,170 @@ public class ProductionOptionCatalogService {
         log.info("更新特殊选项配置: tenantId={}, key={}, names={}, orderEnabled={}, washLabelPrint={}, price={}",
                 tenantId, displayKey, names, orderEnabled, washLabelPrint, price);
         return groupView(displayKey, rows);
+    }
+
+    /**
+     * 新增特殊选项（POST /special-options）。名称 = 语义名；布/纱派生族按既定展开写入派生键两行，
+     * 改一次整组生效。source=manual（路线规则同步只清理 source=route_rules 的行，不会把它删掉）。
+     * 同名有效选项已存在 ⇒ 409；同名软删行 ⇒ 复活（沿用原行 id，不新增行）。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> create(Long tenantId, Map<String, Object> body) {
+        List<ApiResponse.ErrorDetail> details = new ArrayList<>();
+        if (body == null || body.isEmpty()) {
+            throw BusinessException.validationError("特殊选项没有可保存的字段",
+                    List.of(BusinessException.detail("name", "至少传 name（选项名称）")),
+                    "传选项名称后重试");
+        }
+        for (String field : body.keySet()) {
+            if (!CREATABLE_KEYS.contains(field)) {
+                details.add(BusinessException.detail(field,
+                        "特殊选项不接收字段「" + field + "」（可写：name / order_enabled / wash_label_print / customer_unit_price）"));
+            }
+        }
+        Object rawName = body.get("name");
+        String name;
+        if (rawName instanceof String text) {
+            name = text.trim();
+        } else {
+            name = "";
+            if (rawName != null) {
+                details.add(BusinessException.detail("name", "选项名称必须是文本"));
+            }
+        }
+        if (name.isEmpty()) {
+            details.add(BusinessException.detail("name", "选项名称不能为空"));
+        } else if (name.length() > 64) {
+            details.add(BusinessException.detail("name", "选项名称最多 64 个字"));
+        } else if (!name.equals(OptionFamilyNames.displayName(name))) {
+            details.add(BusinessException.detail("name",
+                    "「" + name + "」自动归到「" + OptionFamilyNames.displayName(name) + "」，请直接填「"
+                            + OptionFamilyNames.displayName(name) + "」"));
+        }
+        Boolean orderEnabled = null;
+        if (body.containsKey("order_enabled")) {
+            orderEnabled = optionalBoolean(body.get("order_enabled"), "order_enabled", details);
+        }
+        Boolean washLabelPrint = null;
+        if (body.containsKey("wash_label_print")) {
+            washLabelPrint = optionalBoolean(body.get("wash_label_print"), "wash_label_print", details);
+        }
+        BigDecimal price = null;
+        if (body.containsKey("customer_unit_price")) {
+            price = optionalPrice(body.get("customer_unit_price"), details);
+        }
+        if (!details.isEmpty()) {
+            throw BusinessException.validationError("特殊选项校验未通过", details,
+                    "按上面每一条改：名称非空、开关传布尔值、单价传 ≥ 0 且最多两位小数（空 = 未定价）");
+        }
+
+        List<ProductionOption> allRows = optionMapper.selectList(
+                new LambdaQueryWrapper<ProductionOption>().eq(ProductionOption::getTenantId, tenantId));
+        if (allRows == null) {
+            allRows = List.of();
+        }
+        boolean exists = allRows.stream()
+                .filter(row -> Integer.valueOf(0).equals(row.getDeleted()))
+                .anyMatch(row -> name.equals(OptionFamilyNames.displayName(row.getName())));
+        if (exists) {
+            throw BusinessException.conflict("特殊选项「" + name + "」已存在",
+                    "换个名称，或直接编辑列表里已有的选项");
+        }
+
+        boolean finalOrderEnabled = orderEnabled == null || orderEnabled;
+        boolean finalWashLabelPrint = Boolean.TRUE.equals(washLabelPrint);
+        OffsetDateTime now = OffsetDateTime.now();
+        List<ProductionOption> rows = new ArrayList<>();
+        for (String storageName : OptionFamilyNames.storageNames(name)) {
+            // 全局 logic-delete 会把普通 select 自动过滤 deleted=1 ⇒ 软删行走自定义查询（issue #10435）。
+            ProductionOption softDeleted = optionMapper.selectDeletedByName(tenantId, storageName);
+            if (softDeleted != null) {
+                ProductionOption revived = ProductionOption.builder()
+                        .id(softDeleted.getId()).tenantId(tenantId).name(storageName).unit(UNIT_SET)
+                        .customerUnitPrice(price).status(ProductionOperationDefinition.STATUS_ACTIVE)
+                        .sortOrder(0).source(SOURCE_MANUAL).orderEnabled(finalOrderEnabled)
+                        .washLabelPrint(finalWashLabelPrint).createdAt(softDeleted.getCreatedAt())
+                        .updatedAt(now).deleted(0).build();
+                if (optionMapper.revive(revived) == 0) {
+                    throw BusinessException.conflict("特殊选项「" + name + "」已被其他操作修改",
+                            "刷新后重试");
+                }
+                rows.add(revived);
+            } else {
+                ProductionOption created = ProductionOption.builder()
+                        .id(ProductionRouteConditionService.specialOptionId(tenantId, storageName))
+                        .tenantId(tenantId).name(storageName).unit(UNIT_SET)
+                        .customerUnitPrice(price).status(ProductionOperationDefinition.STATUS_ACTIVE)
+                        .sortOrder(0).source(SOURCE_MANUAL)
+                        .orderEnabled(finalOrderEnabled).washLabelPrint(finalWashLabelPrint)
+                        .createdAt(now).updatedAt(now).deleted(0).build();
+                try {
+                    optionMapper.insert(created);
+                } catch (DuplicateKeyException e) {
+                    throw BusinessException.conflict("特殊选项「" + name + "」已存在",
+                            "换个名称，或直接编辑列表里已有的选项");
+                }
+                rows.add(created);
+            }
+        }
+        log.info("新增特殊选项: tenantId={}, key={}, names={}, orderEnabled={}, washLabelPrint={}, price={}",
+                tenantId, name, rows.stream().map(ProductionOption::getName).toList(),
+                finalOrderEnabled, finalWashLabelPrint, price);
+        return groupView(name, rows);
+    }
+
+    /**
+     * 删除特殊选项（DELETE /special-options/{key}）：整组软删，并同时软删引用它的路线规则与适用条件
+     * （否则下一次 sync 会按残留规则把选项复活）。订单一字不改（历史单按落库快照结算）。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> delete(Long tenantId, String key) {
+        String displayKey = key == null ? "" : key.trim();
+        if (displayKey.isEmpty()) {
+            throw BusinessException.notFound("特殊选项");
+        }
+        List<ProductionOption> rows = activeRows(tenantId).stream()
+                .filter(row -> displayKey.equals(OptionFamilyNames.displayName(row.getName())))
+                .toList();
+        if (rows.isEmpty()) {
+            throw BusinessException.notFound("特殊选项");
+        }
+        OffsetDateTime now = OffsetDateTime.now();
+        List<String> names = new ArrayList<>();
+        List<String> ids = new ArrayList<>();
+        for (ProductionOption row : rows) {
+            if (row.getName() != null && !names.contains(row.getName())) {
+                names.add(row.getName());
+            }
+            ids.add(row.getId());
+            optionMapper.update(null, new LambdaUpdateWrapper<ProductionOption>()
+                    .eq(ProductionOption::getId, row.getId())
+                    .eq(ProductionOption::getTenantId, tenantId)
+                    .set(ProductionOption::getDeleted, 1)
+                    .set(ProductionOption::getUpdatedAt, now));
+        }
+        // 族语义名（绑带 / 余料带回）也可能直接写在规则 trigger_value 上 ⇒ 与落库键一起匹配。
+        Set<String> triggerValues = new LinkedHashSet<>(names);
+        triggerValues.add(displayKey);
+        routeRuleMapper.update(null, new LambdaUpdateWrapper<ProductionRouteRule>()
+                .eq(ProductionRouteRule::getTenantId, tenantId)
+                .eq(ProductionRouteRule::getDeleted, 0)
+                .eq(ProductionRouteRule::getTriggerKind, "option")
+                .in(ProductionRouteRule::getTriggerValue, triggerValues)
+                .set(ProductionRouteRule::getDeleted, 1)
+                .set(ProductionRouteRule::getUpdatedAt, now));
+        conditionMapper.update(null, new LambdaUpdateWrapper<ProductionOperationCondition>()
+                .eq(ProductionOperationCondition::getTenantId, tenantId)
+                .eq(ProductionOperationCondition::getDeleted, 0)
+                .in(ProductionOperationCondition::getSpecialOptionId, ids)
+                .set(ProductionOperationCondition::getDeleted, 1)
+                .set(ProductionOperationCondition::getUpdatedAt, now));
+        log.info("删除特殊选项: tenantId={}, key={}, names={}, conditionRows={}",
+                tenantId, displayKey, names, ids.size());
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("key", displayKey);
+        result.put("deleted", true);
+        return result;
     }
 
     /** 当前租户是否存在该语义名的有效特殊选项；供写端点归属认定前置复用同一份查询。 */

@@ -29,12 +29,32 @@ export interface SpecialOptionUpdateParams {
   customer_unit_price?: number | null
 }
 
+export interface SpecialOptionCreateParams {
+  /** 语义名；布/纱族（余料带回 / 绑带）填语义名，后端按帘种展开成派生键两行 */
+  name: string
+  /** 缺省 / null = 未定价（≠ 0 元） */
+  customer_unit_price?: number | null
+  order_enabled?: boolean
+  wash_label_print?: boolean
+}
+
+export interface SpecialOptionDeleteResult {
+  key: string
+  deleted: boolean
+}
+
 export const optionCatalogApi = {
   list: () =>
     request.get<ApiResponse<SpecialOptionGroup[]>>('/api/admin/production/special-options'),
+  create: (data: SpecialOptionCreateParams) =>
+    request.post<ApiResponse<SpecialOptionGroup>>('/api/admin/production/special-options', data),
   update: (key: string, data: SpecialOptionUpdateParams) =>
     request.put<ApiResponse<SpecialOptionGroup>>(
       `/api/admin/production/special-options/${encodeURIComponent(key)}`,
       data,
+    ),
+  remove: (key: string) =>
+    request.delete<ApiResponse<SpecialOptionDeleteResult>>(
+      `/api/admin/production/special-options/${encodeURIComponent(key)}`,
     ),
 }

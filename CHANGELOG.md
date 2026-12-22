@@ -1,5 +1,12 @@
 # 变更日志
 
+### 特殊选项支持新增与删除（2026-12-22，issue #10435）
+
+- 企业基础设置 →「特殊选项」此前只能改对客价 / 下单可选 / 专属水洗唛，缺少新增与删除。现面板提供「新增特殊选项」（选项名称 + 对客单价，空 = 未定价；下单可选默认开、专属水洗唛默认关）和每行「删除」（二次确认，说明关联条件会一并移除）；布 / 纱派生族直接填语义名（余料带回 / 绑带），按帘种自动展开成两行。
+- 删除为整组软删，并同步软删引用它的路线规则与适用条件（否则下一次同步会按残留规则把选项复活）；历史订单一字不变；面板手工新增（source=manual）的选项不会因删除规则被同步带走。
+- 新增后端端点 `POST /api/admin/production/special-options`、`DELETE /api/admin/production/special-options/{key}`（均需 `processing:manage`；同名已存在 409，校验失败 422）。
+- 判据：`frontend/admin-web/tests/unit/components/OptionCatalogPanel.test.tsx`（新增 / 删除 / 二次确认 / 取消不删）、`frontend/admin-web/tests/unit/lib/api-option-catalog.test.ts`（POST/DELETE 路径与编码）、`ProductionOptionCatalogServiceTest`（新增 / 族展开 / 校验 / 复活 / 删除整组与引用）、`ProductionSpecialOptionControllerTest`（端点权限码）、`ProductionRouteConditionServiceTest#syncKeepsManualOptionSource`。
+
 ### 终端首页「裁高计算」恢复进机台页（2026-12-22，issue #10431）
 
 - 车间终端从「首页」点「裁高计算」此前进入小程序只读页（带「返回 / 扫一扫」），扫码枪（HID 键盘楔）在该页没有监听 ⇒ 扫码无反应；现终端壳（Android `MigaoHost` / Windows `chrome.webview`）直接进机台页 `/b/report/machine.html`（扫码枪、裁高机串口下发、扫码自动报工都在这一页），小程序 / 手机浏览器仍进只读页。
