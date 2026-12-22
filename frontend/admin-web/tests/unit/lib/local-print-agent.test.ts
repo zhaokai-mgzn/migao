@@ -47,6 +47,18 @@ describe('本机打印服务客户端（issue #10157）', () => {
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: false, error: '打印机不在' }) })
     expect(await sendLocalPrint('u', 'p')).toEqual({ ok: false, error: '打印机不在' })
 
+    // issue #10419：终端正忙（409）⇒ 明确标记 busy（调用方只提示稍候，不回退系统打印）
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      json: async () => ({ ok: false, error: '正在打印，请稍候' }),
+    })
+    expect(await sendLocalPrint('u', 'p')).toEqual({
+      ok: false,
+      error: '正在打印，请稍候',
+      busy: true,
+    })
+
     fetchMock.mockRejectedValueOnce(new Error('connection refused'))
     expect(await sendLocalPrint('u', 'p')).toMatchObject({ ok: false })
   })

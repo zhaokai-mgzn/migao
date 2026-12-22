@@ -22,6 +22,7 @@
 | G4 | 打印站打印页的 `SalesDoc` 收任务纸型 `media={media}` | 去掉 `media={media}` ⇒ 红 |
 | G5 | 联合打印按单据各自绑定：`readStoredDestination(stationTarget, stationMedia)`（不带整批覆盖）+ `printDoc(autoPrintTarget)` + 选择时 `savePrintDestination(stationTarget, stationMedia, dest)`（#10291） | 注入 `preferLastUsed` / 按 running 覆盖成全局默认 / 去掉单据绑定落盘 ⇒ 红 |
 | G6 | 联合打印界面不再有手点「下一张」按钮（`print-batch-next` / `batch.next`）（#10239） | 把 `print-batch-next` 摆回去 ⇒ 红 |
+| G7 | 打印动作**单飞**（issue #10419）：`printDoc` 在途守卫 + 按钮 `printing` 在途态（连点不再排队多份） | 去掉 `printInFlight` 守卫 / 去掉 `printing={printing}` ⇒ 红 |
 
 ⚠️ 判据按**去注释后的代码**判定（注释里会写出反例，不能按原文判）。
 """
@@ -87,6 +88,11 @@ def _order_problems(code: str) -> list[str]:
     change_block = re.search(r"const changePrintDest = useCallback\([\s\S]*?\n  \)", code)
     if not change_block or "savePrintDestination(stationTarget, stationMedia, dest)" not in change_block.group(0):
         problems.append("选中的出纸位置没有记为该单据+纸型的绑定（issue #10157 / #10291）")
+    # issue #10419：0.114 实证连点 7 下 ⇒ 终端排队 7 份、纸卷打光 ⇒ 打印动作必须单飞 + 按钮有在途态
+    if "if (printInFlight.current) return false" not in code:
+        problems.append("打印动作缺少在途单飞守卫（issue #10419：连点会排队多份、纸卷被连续打光）")
+    if "printing={printing}" not in code:
+        problems.append("打印按钮没有接在途态（issue #10419：用户看不到「打印中」会继续点）")
     return problems
 
 
@@ -104,9 +110,12 @@ def _picker_problems(code: str) -> list[str]:
 
 
 def _preview_problems(code: str) -> list[str]:
+    problems: list[str] = []
     if "print-batch-next" in code or "batch.next" in code:
-        return ["联合打印界面还存在需要手点的「下一张」（issue #10239 已改为自动连续出纸）"]
-    return []
+        problems.append("联合打印界面还存在需要手点的「下一张」（issue #10239 已改为自动连续出纸）")
+    if "loading={printing}" not in code:
+        problems.append("打印按钮在途期间没有 loading/禁用态（issue #10419）")
+    return problems
 
 
 def _print_page_problems(code: str) -> list[str]:
@@ -206,3 +215,14 @@ def test_discriminating_power():
     no_media = page.replace(" shipments={shipments} media={media}", " shipments={shipments}", 1)
     assert no_media != page, "G4 注入未生效（锚点漂移）"
     assert _print_page_problems(no_media), "打印页 SalesDoc 不传纸型却没判红 ⇒ G4 是空判据"
+
+    # G7 红证（issue #10419）：去掉在途单飞守卫 / 去掉按钮在途态 ⇒ 红
+    no_flight_guard = order.replace("if (printInFlight.current) return false", "if (false) return false", 1)
+    assert no_flight_guard != order, "G7 注入未生效（printInFlight 守卫锚点漂移）"
+    assert _order_problems(no_flight_guard), "去掉在途单飞守卫却没判红 ⇒ G7 是空判据"
+    no_printing_prop = order.replace("printing={printing}", "", 1)
+    assert no_printing_prop != order, "G7 注入未生效（printing={printing} 锚点漂移）"
+    assert _order_problems(no_printing_prop), "打印按钮没有在途态却没判红 ⇒ G7 是空判据"
+    no_loading = preview.replace("loading={printing}", "")
+    assert no_loading != preview, "G7 注入未生效（loading={printing} 锚点漂移）"
+    assert _preview_problems(no_loading), "预览主按钮没有 loading 空态却没判红 ⇒ G7 是空判据"

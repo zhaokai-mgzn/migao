@@ -163,6 +163,11 @@ export interface PrintDocPreviewProps {
   children: ReactNode
   /** 点「打印」（由调用方经 `usePrintDoc().requestPrint` 走唯一入口） */
   onPrint: () => void
+  /**
+   * 打印在途（issue #10419）：本机/打印站出纸是异步的（一份水洗唛可 30s+）⇒ 在途期间
+   * 主按钮显示「打印中…」并禁用，避免用户以为没点到而连点（连点会排队多份、打光纸卷）。
+   */
+  printing?: boolean
   onClose: () => void
   /**
    * 单据级的**打印前提示槽**（issue #6867 / B5）：纸面自检答不了的问题放这里 —— 例如
@@ -258,6 +263,7 @@ export default function PrintDocPreview({
   headerError,
   children,
   onPrint,
+  printing,
   onClose,
   notice,
   actions,
@@ -834,14 +840,18 @@ export default function PrintDocPreview({
                   {/* 自动连续出纸（issue #10239）：成功后直接进下一张、不再有「下一张」按钮；
                       只有当前这张出纸失败（fired 仍为 false）才留在「打印这一张」重试 */}
                   {!batch.fired && (
-                    <Button onClick={() => onBatchPrintCurrent?.()} data-testid="print-preview-print">
-                      打印这一张
+                    <Button
+                      onClick={() => onBatchPrintCurrent?.()}
+                      loading={printing}
+                      data-testid="print-preview-print"
+                    >
+                      {printing ? '打印中…' : '打印这一张'}
                     </Button>
                   )}
                 </>
               ) : (
-                <Button onClick={onPrint} data-testid="print-preview-print">
-                  打印
+                <Button onClick={onPrint} loading={printing} data-testid="print-preview-print">
+                  {printing ? '打印中…' : '打印'}
                 </Button>
               )}
             </div>

@@ -47,18 +47,37 @@ export async function fetchLocalPrinters(timeoutMs = PROBE_TIMEOUT_MS): Promise<
   }
 }
 
-/** 把一次性打印页交给本机打印服务静默出纸；失败返回原因（调用方提示并回退） */
+/**
+ * 把一次性打印页交给本机打印服务静默出纸；失败返回原因（调用方提示并回退）。
+ *
+ * `busy: true`（HTTP 409，issue #10419）= 终端正在打印别的一份 —— 这不是「服务不可用」，
+ * 调用方**不得**因此回退到系统打印（否则会在浏览器里弹出一个重复的打印对话框），
+ * 只需提示「正在打印，请稍候」。
+ */
 export async function sendLocalPrint(
   url: string,
   printerName: string,
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; busy?: boolean }> {
   try {
     const res = await fetch(`${LOCAL_PRINT_AGENT_ORIGIN}/print`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url, printerName }),
     })
-    if (!res.ok) return { ok: false, error: `本机打印服务返回 ${res.status}` }
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { error?: string }
+      const busy = res.status === 409
+      return {
+        ok: false,
+        error:
+          typeof body?.error === 'string'
+            ? body.error
+            : busy
+              ? '打印机正在打印，请稍候'
+              : `本机打印服务返回 ${res.status}`,
+        ...(busy ? { busy: true } : {}),
+      }
+    }
     const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
     if (data?.ok === false) {
       return { ok: false, error: typeof data.error === 'string' ? data.error : '本机打印失败' }
