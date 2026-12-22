@@ -96,6 +96,15 @@ jobs:
     # 下载 + 打包 + 推镜像 + 发布 + served 断言（含容器拉取与 curl 重试）
     timeout-minutes: 30
     steps:
+      # ── 机器闸门：非部署机不允许发布生产（2026-12-22 用户裁定）──────────────────
+      # GitHub runner 不是部署机 ⇒ prod 目标一律拒绝；test 目标不受影响。
+      - name: 机器闸门（非部署机不允许发布生产）
+        if: ${{ inputs.target == 'prod' }}
+        run: |
+          echo "::error::非部署机 ⇒ 拒绝发布生产：本 workflow 运行在 GitHub runner，不是部署机。"
+          echo "::error::terminal 的 prod 发布只能在部署机上执行（GitHub prod 档已关闭）。"
+          exit 1
+
       - uses: actions/checkout@v7
 
       - name: Download release assets from terminal repo

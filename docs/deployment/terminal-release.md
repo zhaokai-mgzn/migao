@@ -58,6 +58,9 @@ gh secret set TERMINAL_REPO_TOKEN --repo zhaokai-mgzn/migao --body '<PAT>'
 
 ## 4. 发布步骤（人工闸，必须点名 tag）
 
+> 🔴 **非部署机不允许发布生产**（2026-12-22 用户裁定）：GitHub 上 `target=prod` 已关闭（机器闸门步骤直接 `exit 1`）；
+> `target=test` 仍走 GitHub workflow 不受影响。terminal 的 prod 发布只能在部署机上执行（本地入口待补，见 issue #10433）。
+
 ```bash
 # 1) 确认终端的 versionCode 大于**目标环境**线上（生产看 cytda，测试看 migaozn —— 别比错域）
 curl -fsS https://app.cytda.com/terminal/android/latest.json | python3 -m json.tool

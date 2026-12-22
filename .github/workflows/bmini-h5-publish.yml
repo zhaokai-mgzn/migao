@@ -122,6 +122,15 @@ jobs:
     # 「等 nginx 配置随 deploy 生效」窗口（默认 900s，见 verify 脚本 §为什么会有等待）
     timeout-minutes: 30
     steps:
+      # ── 机器闸门：非部署机不允许发布生产（2026-12-22 用户裁定）──────────────────
+      # GitHub runner 不是部署机 ⇒ prod 目标一律拒绝；push/schedule 与 test 档不受影响。
+      - name: 机器闸门（非部署机不允许发布生产）
+        if: ${{ inputs.target == 'prod' }}
+        run: |
+          echo "::error::非部署机 ⇒ 拒绝发布生产：本 workflow 运行在 GitHub runner，不是部署机。"
+          echo "::error::bmini H5 的 prod 发布只能在部署机上执行（GitHub prod 档已关闭）。"
+          exit 1
+
       - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7

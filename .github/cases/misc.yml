@@ -11908,3 +11908,36 @@ cases:
       ci:
         - pr-check.yml
       verifies: []
+
+  - id: MC-406
+    legacy_id: ""
+    title: "非部署机不允许发布生产（cut-release / bmini prod 上传 / 三条 prod workflow 全部收口，issue #10433）"
+    domains:
+      - misc
+      - ci
+      - deploy
+    tier: normal
+    tags:
+      - deploy
+      - release
+      - machine-gate
+      - prod
+    truths_ref: []
+    precondition:
+      - "2026-12-22 用户裁定「非部署机不允许发布生产」：研发 Agent 在非部署机自行 cut-release + deploy-prod 事故后，生产发布入口一律要求部署机（Host migao-deploy 的 HostName，禁写死 IP）。"
+    user_inputs:
+      - "加一个限制，非部署机不允许发布生产。"
+    expectations:
+      - tool: direct_reply
+    data_checks:
+      - "类级：cut-release / bmini-experience / prod-release / bmini-release 四个本地入口都有部署机闸门；deploy-prod / terminal-publish / bmini-h5-publish 的 prod 发布前都有机器闸门且无 continue-on-error。执行点 = tests/unit_ci_workflows/test_prod_publish_machine_gate.py::test_all_local_prod_publish_entrypoints_have_machine_gate / ::test_all_prod_workflows_have_gate_before_publish"
+      - "cut-release 行为：非部署机退 1 且远端 release ref 不动；部署机成功；--check 任意机器可跑；读数不可得退 3。执行点 = 同文件 ::test_cut_release_refuses_off_the_deploy_box / ::test_cut_release_passes_on_the_deploy_box / ::test_cut_release_check_is_readonly_anywhere / ::test_cut_release_undecidable_exits_3"
+      - "bmini prod 上传行为：非部署机退 1；不可判定退 3；--env test 与 build 不受闸门影响。执行点 = 同文件 ::test_bmini_upload_prod_refuses_off_the_deploy_box / ::test_bmini_upload_prod_undecidable_exits_3 / ::test_bmini_test_env_and_build_are_not_gated"
+    skip_reason: "[backend-contract] shell / workflow 静态判据（tests/unit_ci_workflows/test_prod_publish_machine_gate.py）：零网络、零真发布、零 LLM，不进入 agent-eval 冒烟"
+    merge_log: "2026-12-22 新增（issue #10433）：取号 = scripts/next_case_id.py MC ⇒ MC-406。同批落地：scripts/lib/deploy-machine-gate.sh、cut-release.sh / bmini-experience.sh 闸门、三条 prod workflow 机器闸门、docs/deployment/release-branch.md 等。"
+    traces:
+      tests:
+        - "tests/unit_ci_workflows/test_prod_publish_machine_gate.py"
+      ci:
+        - pr-check.yml
+      verifies: []
