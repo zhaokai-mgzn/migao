@@ -22,6 +22,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EXPERIENCE_SCRIPT = REPO_ROOT / "scripts" / "bmini-experience.sh"
+DEPLOY_HOST = "bmini-deploy-box"
 
 STUB_UNAME = "#!/bin/bash\necho Darwin\n"
 
@@ -46,6 +47,11 @@ def _make_sandbox(tmp_path: Path):
     (root / "deploy" / "scripts").mkdir(parents=True)
     (root / "frontend" / "bmini-app" / "dist").mkdir(parents=True)
     shutil.copy2(EXPERIENCE_SCRIPT, root / "scripts" / "bmini-experience.sh")
+    (root / "scripts" / "lib").mkdir(parents=True)
+    shutil.copy2(
+        REPO_ROOT / "scripts" / "lib" / "deploy-machine-gate.sh",
+        root / "scripts" / "lib" / "deploy-machine-gate.sh",
+    )
     (root / "deploy" / "scripts" / "bmini-assert-dist.sh").write_text(STUB_ASSERT, encoding="utf-8")
     (root / "frontend" / "bmini-app" / "project.config.json").write_text(
         json.dumps({"miniprogramRoot": "./dist", "appid": "touristappid", "compileType": "miniprogram"}),
@@ -72,6 +78,13 @@ def _upload(tmp_path: Path, mode: str):
     env["MIGAO_BMINI_DEVTOOLS_CLI"] = str(cli)
     env["STUB_CLI_MODE"] = mode
     env["STUB_CLI_ARGS"] = str(tmp_path / "cli-args.txt")
+    # 2026-12-22「非部署机不允许发布生产」：upload --env prod 需要部署机身份（注入读数）。
+    ssh_config = tmp_path / "ssh_config"
+    ssh_config.write_text(
+        f"Host migao-deploy\n  HostName {DEPLOY_HOST}.local\n  User deployer\n", encoding="utf-8"
+    )
+    env["MIGAO_BMINI_HOST_ID"] = DEPLOY_HOST
+    env["MIGAO_BMINI_SSH_CONFIG"] = str(ssh_config)
     proc = subprocess.run(
         ["bash", str(root / "scripts" / "bmini-experience.sh"), "upload", "--version", "1.0.6", "--env", "prod"],
         cwd=root,

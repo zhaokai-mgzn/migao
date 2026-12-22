@@ -132,13 +132,12 @@ bash scripts/prod-release.sh --apply
 
 ## GitHub 那条腿现在是什么地位
 
-`.github/workflows/deploy-prod.yml` **降级为备用**，不是主路径（**本包不改它**）：
+**非部署机不允许发布生产（2026-12-22 用户裁定）** ⇒ `.github/workflows/deploy-prod.yml` 的**真发布已禁用**：
 
-- 它拿不到现场（22 只开办公出口 / 凭证在部署机），出问题时的可诊断性远低于「在部署机上跑一条命令」；
-- 但它仍是「有人在 GitHub 上按一下」的合法备用入口 —— 前提是**发完必须复算本仓的三条判据**
-  （`prod-inspect.sh` 的 `READONLY-INSPECT` + 应用层三服务同源 + `PROD-RELEASE` 记录行）；
-- 建议（写在这里、不在本包实施）：① 把 `deploy-prod.yml` 的注释与 workflow 名标注「备用」；
-  ② 它跑完后调用 `prod-inspect.sh` 做只读复探；③ 长期把生产发布从 workflow 面移走，只在仓库侧留**判据**。
+- GitHub 托管 runner 不是部署机 ⇒ workflow 里**机器闸门步骤**在真发布（`!inputs.dry_run`）前直接 `exit 1`；
+  `dry_run=true` 的前置校验仍保留（只读、不部署）；
+- 生产发布的**唯一入口** = 部署机上的 `bash scripts/prod-release.sh --apply`；
+- 这条口径与 `scripts/cut-release.sh`（快进 `release` 也只在部署机）、terminal / bmini H5 的 prod 档同源。
 
 ## 判据
 

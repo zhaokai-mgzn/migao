@@ -15,6 +15,9 @@
 scripts/bmini-release.sh --upload --version 1.0.3 --desc "这次发了什么"
 ```
 
+> 🔴 2026-12-22 起（issue #10433）：`cut-release.sh` 快进与 `bmini-experience.sh upload/all --env prod` **各自**带部署机闸门，
+> 非部署机直接退 **1**（`cut-release.sh --check` 与 `bmini-experience.sh build --env prod` 是只读 / 只构建，不受影响）。
+
 它按**顺序即安全顺序**走六道关，任一道不成立就当场拒绝（不猜、不自动放行）：
 
 | # | 关 | 判据 | 不满足时 |
