@@ -28,6 +28,8 @@ from unit_ci_workflows import pg_cluster
 REPO = Path(__file__).resolve().parents[2]
 MIGRATION = (REPO / "backend/admin-api/src/main/resources/db/migration"
              / "V249__expand_operation_definitions.sql")
+ROLL_UNIT_MIGRATION = (REPO / "backend/admin-api/src/main/resources/db/migration"
+                        / "V259__restore_fabric_outbound_roll_unit.sql")
 JAVA = (REPO / "backend/admin-api/src/main/java/com/migao/admin/service"
         / "ProductionOperationQueryService.java")
 SCHEMA = REPO / "backend/admin-api/src/main/resources/db/init/schema.sql"
@@ -195,3 +197,42 @@ def test_real_db_backfill_merges_variants_preserves_prices_and_is_idempotent(psq
     # 元数据取代表行（布帘优先 → 分组/单位来自布帘变体）
     assert psql("SELECT group_name || '|' || unit || '|' || status FROM production_operation_definitions "
                 "WHERE tenant_id = 1 AND name = '精裁';") == "裁剪|米|active"
+
+
+def test_v259_restores_only_outbound_roll_unit_and_is_idempotent(psql):
+    """#10402：面料单「出库」的卷 ≠ 成品帘的幅；只修当前配置，不碰折/孔/其他/软删行。"""
+    psql("""
+CREATE TABLE production_operation_definitions (
+    id VARCHAR(64) PRIMARY KEY, tenant_id BIGINT NOT NULL, name VARCHAR(64) NOT NULL,
+    unit VARCHAR(16) NOT NULL, updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    deleted INT NOT NULL DEFAULT 0
+);
+CREATE TABLE production_operations (
+    id VARCHAR(64) PRIMARY KEY, tenant_id BIGINT NOT NULL, name VARCHAR(64) NOT NULL,
+    unit VARCHAR(16) NOT NULL, updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    deleted INT NOT NULL DEFAULT 0
+);
+INSERT INTO production_operation_definitions (id, tenant_id, name, unit, deleted) VALUES
+  ('d-out-width', 1, '出库', '幅', 0),
+  ('d-out-roll',  1, '出库', '卷', 0),
+  ('d-fold',      1, '折',   '幅', 0),
+  ('d-hole',      1, '孔',   '幅', 0),
+  ('d-other',     1, '其他', '幅', 0),
+  ('d-deleted',   1, '出库', '幅', 1);
+INSERT INTO production_operations (id, tenant_id, name, unit, deleted) VALUES
+  ('l-out-width', 1, '出库', '幅', 0),
+  ('l-out-roll',  1, '出库', '卷', 0),
+  ('l-fold',      1, '折',   '幅', 0),
+  ('l-other',     1, '其他', '幅', 0),
+  ('l-deleted',   1, '出库', '幅', 1);
+""")
+    migration = ROLL_UNIT_MIGRATION.read_text(encoding="utf-8")
+    psql(migration)
+    psql(migration)
+
+    defs = psql("SELECT string_agg(id || '=' || unit, ',' ORDER BY id) "
+                "FROM production_operation_definitions;")
+    assert defs == "d-deleted=幅,d-fold=幅,d-hole=幅,d-other=幅,d-out-roll=卷,d-out-width=卷", defs
+    legacy = psql("SELECT string_agg(id || '=' || unit, ',' ORDER BY id) "
+                  "FROM production_operations;")
+    assert legacy == "l-deleted=幅,l-fold=幅,l-other=幅,l-out-roll=卷,l-out-width=卷", legacy

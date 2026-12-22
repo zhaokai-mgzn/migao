@@ -264,13 +264,13 @@ class TestUnitRegistrationCensus:
         for unit in KNOWN_QTY_UNITS:
             assert _qty_keys_for_unit(unit) != (), f"{unit} 缺候选键"
 
-    def test_legacy_units_alias_to_set_keys(self):
-        """存量 折/孔/卷 归一到幅（#10351）：候选键 = 幅的 SET_KEYS。"""
-        from app.production.routing import SET_KEYS
+    def test_legacy_units_alias_to_set_keys_but_roll_is_not_width(self):
+        """折/孔 归一为幅（#10351）；卷是面料单卷数（#10402），候选键为 ROLL_KEYS。"""
+        from app.production.routing import ROLL_KEYS, SET_KEYS
 
         assert _qty_keys_for_unit("孔") == SET_KEYS
         assert _qty_keys_for_unit("折") == SET_KEYS
-        assert _qty_keys_for_unit("卷") == SET_KEYS
+        assert _qty_keys_for_unit("卷") == ROLL_KEYS
         assert _qty_keys_for_unit("幅") == SET_KEYS
 
     def test_unregistered_unit_also_falls_back_to_one(self, monkeypatch):

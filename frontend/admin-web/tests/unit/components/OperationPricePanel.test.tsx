@@ -100,11 +100,11 @@ describe('OperationPricePanel（工序单价域，issue #6585）', () => {
     expect(btn.className).not.toContain('bg-white')
   })
 
-  it('③-2 新增工序：单位默认只提供「米 / 幅」，默认选中米（issue #10347）', async () => {
+  it('③-2 新增工序：单位提供「米 / 幅 / 卷」，默认选中米（issue #10347 / #10402）', async () => {
     render(<OperationPricePanel />)
     await userEvent.click(await screen.findByTestId('routings-new-operation'))
     const unit = (await screen.findByTestId('routings-create-op-unit')) as HTMLSelectElement
-    expect(Array.from(unit.options).map((o) => o.value)).toEqual(['米', '幅'])
+    expect(Array.from(unit.options).map((o) => o.value)).toEqual(['米', '幅', '卷'])
     expect(unit.value).toBe('米')
   })
 

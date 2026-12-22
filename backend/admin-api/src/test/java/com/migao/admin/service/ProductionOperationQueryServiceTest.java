@@ -790,4 +790,13 @@ class ProductionOperationQueryServiceTest {
             default -> "布帘";
         };
     }
+
+    @Test
+    @DisplayName("#10402 单位归一：折/孔→幅；卷保持卷（面料单整卷，卷≠幅）")
+    void displayUnitKeepsRollAndNormalizesLegacyCurtainUnits() {
+        assertThat(ProductionOperationQueryService.displayUnit("折")).isEqualTo("幅");
+        assertThat(ProductionOperationQueryService.displayUnit("孔")).isEqualTo("幅");
+        assertThat(ProductionOperationQueryService.displayUnit("卷")).isEqualTo("卷");
+        assertThat(ProductionOperationQueryService.displayUnit("幅")).isEqualTo("幅");
+    }
 }

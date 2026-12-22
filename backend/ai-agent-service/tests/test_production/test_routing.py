@@ -216,8 +216,10 @@ def test_qty_keys_are_declared():
 
     body = inspect.getsource(routing._qty_for)
     assert "METER_KEYS" in body and "SET_KEYS" in body
-    for legacy in ("FOLD_KEYS", "HOLE_KEYS", "PANEL_KEYS", "ROLL_KEYS"):
-        assert legacy not in body, f"存量单位归一为幅（#10351）⇒ _qty_for 不得再读 {legacy}"
+    # 卷是面料单卷数（#10402），必须读 ROLL_KEYS；折/孔/幅仍按套（不读 FOLD/HOLE/PANEL）
+    assert "ROLL_KEYS" in body, "_qty_for 必须按卷数计件（#10402）"
+    for retired in ("FOLD_KEYS", "HOLE_KEYS", "PANEL_KEYS"):
+        assert retired not in body, f"存量单位归一为幅（#10351）⇒ _qty_for 不得再读 {retired}"
     # 引擎侧已知待补键（引擎暂未产出，属**显式登记**的缺口，不是静默兜底）
     for keys in (HOLE_KEYS, PANEL_KEYS, SET_KEYS):
         assert isinstance(keys, tuple) and keys, "待补键清单不得为空"

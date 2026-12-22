@@ -63,7 +63,7 @@ import static org.mockito.Mockito.when;
  *
  * <p>golden 录制于**切片前**的代码（{@code -Dpos.slice.golden.update=true} 生成），
  * 切片后**不带**该开关复跑必须逐字节相同。</p>
- * <p>2026-12-21 issue #10351 重新录制：仅存量 `折 / 孔 / 卷` 归一为 `幅` 的 `unit` 值更新
+ * <p>2026-12-21 issue #10351 重新录制：仅存量 `折 / 孔` 归一为 `幅` 的 `unit` 值更新
  * （用户意图变更，不是切片行为漂移）；其余键与值逐字节不变。</p>
  *
  * <h2>红证（注入式，逐条见 PR body）</h2>

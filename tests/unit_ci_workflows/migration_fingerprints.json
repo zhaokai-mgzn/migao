@@ -253,6 +253,7 @@
     "V255__move_dingxing_to_processing_item_rule.sql": "sha256:b0329717cd2f6060f9a21dca1b9c03500e6fdaf0f7bc6d078cb9edba8b24612e",
     "V256__create_tenant_doc_headers.sql": "sha256:44fecbe537a8764dcd7f6bb900995f3a93f11de04611bca419b21ded0f4c0f69",
     "V257__fabric_cut_only.sql": "sha256:a893c666fcc954c2662f1d6ca77aaa36f9b1bda4ad5be2f010944186423fcf87",
-    "V258__manage_special_options.sql": "sha256:06556566fb87b7722f765c76150094aceda0c331b21293f946d644310b11687b"
+    "V258__manage_special_options.sql": "sha256:06556566fb87b7722f765c76150094aceda0c331b21293f946d644310b11687b",
+    "V259__restore_fabric_outbound_roll_unit.sql": "sha256:c552a7e940adbe3df6b01b8f5712f7339eca599c7be7b07a4875dc7af5305384"
   }
 }
