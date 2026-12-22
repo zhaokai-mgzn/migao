@@ -81,6 +81,11 @@
       "table": "production_operations",
       "handling": "none"
     },
+    "backend/admin-api/src/main/java/com/migao/admin/service/ProductionOptionTokens.java::mapper": {
+      "table": "processing_set_part_tokens",
+      "handling": "backend/admin-api/src/main/java/com/migao/admin/mapper/ProcessingSetPartTokenMapper.java",
+      "note": "issue #10438：专属件码读写助手；插入走 insertOptionIgnoreConflict（ON CONFLICT DO NOTHING），与 ProductionService 部位码同口径"
+    },
     "backend/admin-api/src/main/java/com/migao/admin/service/ProductionService.java::setPartTokenMapper": {
       "table": "processing_set_part_tokens",
       "handling": "backend/admin-api/src/main/java/com/migao/admin/mapper/ProcessingSetPartTokenMapper.java"
