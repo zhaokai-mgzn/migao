@@ -3056,6 +3056,15 @@
         "imperative": []
       }
     ],
+    "POST /api/admin/orders/{}/stop-production": [
+      {
+        "controller": "com/migao/admin/controller/OrderController.java",
+        "class": null,
+        "method": "order:manage",
+        "effective": "order:manage",
+        "imperative": []
+      }
+    ],
     "POST /api/admin/orders/{}/void": [
       {
         "controller": "com/migao/admin/controller/OrderController.java",
