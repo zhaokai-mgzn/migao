@@ -15,6 +15,10 @@ import { formatBytes, type TerminalRelease } from '@/lib/terminal-manifest'
 //
 // 读不到 / 格式坏 / 网络失败 ⇒ 显示「暂未发布」，**不编造版本号**。
 // 这一条是本页最容易犯的假绿：页面看着正常、下载按钮点下去 404，或者看到一个不存在的版本。
+//
+// 2026-12-22：Android 拆成两条发行线 —— 标准版（H5 / WebView，Chrome 75+，功能完整）与
+// 兼容版（原生裁高，仅老安卓一体机）。两张卡片各自读自己的清单，互不牵连；兼容版未发布时
+// 只显示它自己的「暂未发布」，不影响标准版。
 
 // 版本说明的**用户向**口径（issue #8868）。
 //
@@ -22,6 +26,8 @@ import { formatBytes, type TerminalRelease } from '@/lib/terminal-manifest'
 // 直接上屏就是把研发过程摆给商家看（`migao-dev-flow` §31 P3「不摆内部标识」）。
 // ⇒ 卡片常驻面只写**商家真正需要知道的那一句**：怎么更新、更新后配置丢不丢。
 const RELEASE_NOTE = '正式发布版。终端内「检查更新」可获取新版本，更新后企业号与工号保持不变。'
+const COMPAT_RELEASE_NOTE =
+  '兼容版独立更新，只替换兼容版自身；可与标准版共存，企业号、工号与后台数据不变。'
 
 /**
  * 扫码用的**绝对**地址（issue #10015）。
@@ -39,12 +45,18 @@ function ReleaseCard({
   release,
   linkLabel,
   versionText,
+  note = RELEASE_NOTE,
+  qrTestId = 'android-download-qr',
+  qrHint = '用手持机扫这个码，直接在手持机上下载安装包，不用手输网址。',
 }: {
   title: string
   subtitle: string
   release: TerminalRelease | null
   linkLabel: string
   versionText: (release: TerminalRelease) => string
+  note?: string
+  qrTestId?: string
+  qrHint?: string
 }) {
   // 扫码入口只给 Android（issue #10015）：手持机上打官网地址极难，过去只能「电脑下载 + 数据线拷进去」。
   // 码**画在服务端**（`QRCodeSVG` 只依赖 `useMemo`，RSC 支持）⇒ 与按钮同口径进初始 HTML，
@@ -82,7 +94,7 @@ function ReleaseCard({
             </div>
           </dl>
 
-          <p className="mt-5 text-sm leading-relaxed text-neutral-600">{RELEASE_NOTE}</p>
+          <p className="mt-5 text-sm leading-relaxed text-neutral-600">{note}</p>
 
           <details className="mt-5">
             <summary className="cursor-pointer text-sm text-neutral-500 transition-colors hover:text-neutral-700">
@@ -108,14 +120,12 @@ function ReleaseCard({
                 level="M"
                 marginSize={4}
                 title={scanUrl}
-                data-testid="android-download-qr"
+                data-testid={qrTestId}
                 className="shrink-0 rounded bg-white"
               />
               <div>
                 <p className="text-sm font-semibold text-neutral-900">扫码下载</p>
-                <p className="mt-1 text-sm leading-relaxed text-neutral-600">
-                  用手持机扫这个码，直接在手持机上下载安装包，不用手输网址。
-                </p>
+                <p className="mt-1 text-sm leading-relaxed text-neutral-600">{qrHint}</p>
               </div>
             </div>
           )}
@@ -125,32 +135,80 @@ function ReleaseCard({
   )
 }
 
+/**
+ * 「我该下哪个」——把两条 Android 发行线的选择依据摆在下载按钮旁边。
+ * 用户不用理解 WebView / 原生这些技术词，只需要看到「页面内核版本」在哪、高于/低于 75 选哪个。
+ */
+function VersionGuide() {
+  return (
+    <div className="flex h-full flex-col rounded-2xl border border-amber-200 bg-amber-50 p-8">
+      <h2 className="text-xl font-bold tracking-tight text-neutral-900">我该下哪个？</h2>
+      <p className="mt-2 text-sm leading-relaxed text-neutral-600">
+        两个 Android 版本共用同一账号和后台数据，区别只在适用设备与功能范围。
+      </p>
+      <ol className="mt-6 list-decimal space-y-4 pl-5 text-sm leading-relaxed text-neutral-700">
+        <li>
+          打开终端 → 菜单 → 关于 → 找到「页面内核」。
+        </li>
+        <li>
+          Chrome 75 及以上 → 下载 <strong>Android 标准版</strong>；低于 Chrome 75 → 下载{' '}
+          <strong>Android 兼容版</strong>。
+        </li>
+        <li>Windows 10 / 11 一体机 → 下载 <strong>Windows 安装包</strong>。</li>
+      </ol>
+      <p className="mt-6 text-sm leading-relaxed text-neutral-600">
+        兼容版是给老设备准备的独立发行线，只保留登录、扫码、裁高计算、串口下发、完成报工；不含打印、入库、发货等完整功能。
+      </p>
+    </div>
+  )
+}
+
 export default function TerminalDownloadPanel({
   windows,
   android,
+  compat,
 }: {
   /** 服务端读到的发布清单；`null` = 没发布 / 读不到 / 格式坏（三种同口径） */
   windows: TerminalRelease | null
   android: TerminalRelease | null
+  compat: TerminalRelease | null
 }) {
   return (
-    <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-      <ReleaseCard
-        title="Windows 一体机"
-        subtitle="Windows 10 / 11 一体机（裁高终端）。下载后双击安装，无需管理员权限。"
-        release={windows}
-        linkLabel="下载 Windows 安装包"
-        versionText={(release) => release.version}
-      />
-      <ReleaseCard
-        title="Android 手持机"
-        subtitle="车间工人手持终端。下载后用系统安装器安装，不上架应用市场。"
-        release={android}
-        linkLabel="下载 Android 安装包"
-        versionText={(release) =>
-          release.versionCode ? `${release.version}（versionCode ${release.versionCode}）` : release.version
-        }
-      />
+    <div className="space-y-8">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+        <ReleaseCard
+          title="Windows 一体机（标准版）"
+          subtitle="Windows 10 / 11 一体机（裁高终端）。下载后双击安装，无需管理员权限。"
+          release={windows}
+          linkLabel="下载 Windows 安装包"
+          versionText={(release) => release.version}
+        />
+        <ReleaseCard
+          title="Android 标准版"
+          subtitle="安卓手持标签机、新安卓一体机（系统 WebView Chrome 75 及以上）。功能完整：报工、入库、补打、发货、打印、裁高。"
+          release={android}
+          linkLabel="下载 Android 安装包"
+          versionText={(release) =>
+            release.versionCode ? `${release.version}（versionCode ${release.versionCode}）` : release.version
+          }
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+        <ReleaseCard
+          title="Android 兼容版（老设备专用）"
+          subtitle="仅限系统 WebView 低于 Chrome 75 的老安卓一体机（如 Android 6）。原生裁高，不依赖 WebView，不包含打印 / 入库 / 发货。"
+          release={compat}
+          linkLabel="下载 Android 兼容版"
+          note={COMPAT_RELEASE_NOTE}
+          qrTestId="android-compat-download-qr"
+          qrHint="用另一台设备扫这个码，可以直接下载兼容版安装包，再传到老设备上安装。"
+          versionText={(release) =>
+            release.versionCode ? `${release.version}（versionCode ${release.versionCode}）` : release.version
+          }
+        />
+        <VersionGuide />
+      </div>
     </div>
   )
 }

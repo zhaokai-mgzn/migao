@@ -975,6 +975,96 @@ def test_remote_publish_fails_closed_on_bad_payload(tmp_path):
     assert not (tmp_path / "does-not-exist").exists(), "缺静态根时居然新建了目录"
 
 
+def test_compat_publish_workflow_is_guarded():
+    """兼容版发布腿：人工闸 + 独立仓/独立落位 + 生产闸门 + 独立校验（不能悄悄混进标准版）。"""
+    workflow = REPO_ROOT / ".github" / "workflows" / "terminal-compat-publish.yml"
+    raw = _read(workflow)
+    assert raw, "缺兼容版发布 workflow"
+    wf = yaml.safe_load(raw)
+    triggers = _triggers(wf)
+    assert list(triggers.keys()) == ["workflow_dispatch"], "兼容版发布也只允许人工触发（不能随 push 自动发）"
+    inputs = triggers["workflow_dispatch"]["inputs"]
+    assert inputs["release_tag"]["required"] is True
+    assert inputs["target"]["options"] == ["test", "prod"]
+
+    env = wf.get("env") or {}
+    assert env["TERMINAL_REPO"] == "zhaokai-mgzn/migao-terminal-compat"
+    assert env["TERMINAL_STATIC_ROOT"] == "/opt/migao-deploy/h5/terminal"
+    assert env["TERMINAL_SUBDIR"] == "compat"
+    assert env["IMAGE_NAME"] == "terminal-compat-dist"
+
+    job = (wf.get("jobs") or {}).get("publish") or {}
+    assert job.get("environment") == "production"
+    steps = job.get("steps") or []
+    runs = "\n".join(f"{step.get('name', '')}\n{_run_text(step)}" for step in steps)
+    assert "TERMINAL_COMPAT_REPO_TOKEN" in runs, "缺兼容版仓只读 token 的显式判红"
+    assert "terminal-publish-ci.sh prepare" in runs and "--android-only" in runs
+    assert "terminal-publish-ci.sh publish" in runs and "--android-only" in runs
+    assert "scripts/acr_login.sh" in runs and "--fatal" in runs
+    assert "机器闸门" in runs and "exit 1" in runs, "缺机器闸门：GitHub runner 不得发布生产"
+    assert "/terminal/compat/" in runs and "/__absent__.apk" in runs, "缺兼容版 served 断言或 404 判据"
+    for step in steps:
+        assert "continue-on-error" not in step, "发布/断言步骤不得带 continue-on-error"
+
+
+def test_prepare_and_remote_publish_android_only_compat(tmp_path):
+    """兼容版：只有 APK + latest-android.json，不生成/不接受 Windows latest.json。"""
+    release = tmp_path / "release-compat"
+    release.mkdir()
+    apk = release / "CytdaTerminalCompat.apk"
+    apk.write_bytes(b"PK\x03\x04" + bytes(range(256)) * 10)
+    (release / "latest-android.json").write_text('{"versionCode": 10000}\n', encoding="utf-8")
+    out = tmp_path / "dist-compat"
+    args = [
+        "bash", str(CI_SCRIPT), "prepare",
+        "--release-dir", str(release), "--out", str(out),
+        "--tag", "v1.0.0", "--version", "1.0.0", "--android-version-code", "10000",
+        "--base-url", "https://app.cytda.com/terminal/compat",
+        "--android-only", "--published-at", "2026-12-22",
+    ]
+    result = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    assert result.returncode == 0, f"兼容版 prepare 失败：\n{result.stdout}\n{result.stderr}"
+    assert not (out / "latest.json").exists(), "兼容版不应生成 Windows latest.json"
+    assert (out / "CytdaTerminalCompat.apk").is_file()
+    manifest = json.loads((out / "latest-android.json").read_text(encoding="utf-8"))
+    assert manifest["versionCode"] == 10000
+    assert manifest["download_url"] == "https://app.cytda.com/terminal/compat/CytdaTerminalCompat.apk"
+    assert manifest["sha256"] == _sha(apk.read_bytes())
+
+    # 兼容版落 `terminal/compat/` 子树：父目录是标准版的 terminal/；标准版自己的文件不被触碰。
+    root = _make_static_root(tmp_path)
+    terminal_root = root / "terminal"
+    standard_manifest = terminal_root / "android" / "latest.json"
+    standard_manifest.write_text('{"standard": true}\n', encoding="utf-8")
+    standard_sha = _file_sha(standard_manifest)
+    remote = subprocess.run([
+        "bash", str(REMOTE_SCRIPT), "--from-dir", str(out),
+        "--static-root", str(terminal_root), "--subdir", "compat",
+        "--release-tag", "v1.0.0", "--android-only",
+    ], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
+    assert remote.returncode == 0, f"兼容版远端发布失败：\n{remote.stdout}\n{remote.stderr}"
+    assert f"TARGET={terminal_root / 'compat'}" in remote.stdout
+    assert "PAYLOAD_MANIFEST_OK=1" in remote.stdout
+    assert _file_sha(terminal_root / "compat" / "android" / "latest.json") == _file_sha(out / "latest-android.json")
+    assert _file_sha(terminal_root / "compat" / "CytdaTerminalCompat.apk") == _sha(apk.read_bytes())
+    assert not (terminal_root / "compat" / "latest.json").exists()
+    assert _file_sha(standard_manifest) == standard_sha, "兼容版发布不得触碰标准版的 android/latest.json"
+
+    # 兼容版载荷里多出 latest.json（Windows 清单）⇒ 必须拒绝，且不动目标子树
+    with_latest = tmp_path / "dist-compat-with-latest"
+    shutil.copytree(out, with_latest)
+    (with_latest / "latest.json").write_text('{"version": "1.0.0"}\n', encoding="utf-8")
+    sentinel = terminal_root / "compat" / "KEEP-ME.txt"
+    sentinel.write_text("失败时一个字节都不许动", encoding="utf-8")
+    bad = subprocess.run([
+        "bash", str(REMOTE_SCRIPT), "--from-dir", str(with_latest),
+        "--static-root", str(terminal_root), "--subdir", "compat",
+        "--release-tag", "v1.0.0", "--android-only",
+    ], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
+    assert bad.returncode != 0, "android-only 载荷含 latest.json 时**没有被拒绝**"
+    assert sentinel.exists(), "拒绝后仍然修改了兼容版目标子树"
+
+
 def test_publish_command_content_stays_small_and_never_inlines_the_remote_body(tmp_path):
     """命令内容契约（`swas_command_content_legs_ledger.json` 的读数层）：只做「按 sha 取回执行体」。"""
     _, payload = _prepare(tmp_path)

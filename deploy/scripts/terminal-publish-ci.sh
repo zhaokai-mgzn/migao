@@ -158,6 +158,7 @@ case "$MODE" in
 prepare)
   RELEASE_DIR=""; OUT=""; TAG=""; VERSION=""; VERSION_CODE=""
   NOTES=""; PUBLISHED_AT=""; BASE_URL="$DEFAULT_BASE_URL"; WIN_ASSET=""; APK_ASSET=""
+  ANDROID_ONLY=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --release-dir)          RELEASE_DIR=${2:-}; shift 2 ;;
@@ -170,6 +171,7 @@ prepare)
       --base-url)             BASE_URL=${2:-}; shift 2 ;;
       --windows-asset)        WIN_ASSET=${2:-}; shift 2 ;;
       --android-asset)        APK_ASSET=${2:-}; shift 2 ;;
+      --android-only)         ANDROID_ONLY=1; shift ;;
       -h|--help)              usage; exit 0 ;;
       *)                      die "prepare：未知参数 $1" ;;
     esac
@@ -212,11 +214,17 @@ $(printf '%s\n' "$found" | sed 's/^/  /')"
     fi
     printf '%s\n' "$found" | head -1
   }
-  [ -n "$WIN_ASSET" ] || WIN_ASSET=$(discover_asset '*.exe' 'Windows 安装包')
-  [ -n "$APK_ASSET" ] || APK_ASSET=$(discover_asset '*.apk' 'Android 安装包')
+  if [ "$ANDROID_ONLY" = "1" ]; then
+    # 兼容版只有 APK 与 latest-android.json，没有 Windows 安装包 / latest.json。
+    [ -z "$WIN_ASSET" ] || die "--android-only 不接受 --windows-asset"
+    [ -n "$APK_ASSET" ] || APK_ASSET=$(discover_asset '*.apk' 'Android 安装包')
+  else
+    [ -n "$WIN_ASSET" ] || WIN_ASSET=$(discover_asset '*.exe' 'Windows 安装包')
+    [ -n "$APK_ASSET" ] || APK_ASSET=$(discover_asset '*.apk' 'Android 安装包')
+  fi
 
   mkdir -p "$OUT"
-  python3 - "$RELEASE_DIR" "$OUT" "$TAG" "$VERSION" "$VERSION_CODE" "$NOTES" "$PUBLISHED_AT" "$BASE_URL" "$WIN_ASSET" "$APK_ASSET" <<'PY'
+  python3 - "$RELEASE_DIR" "$OUT" "$TAG" "$VERSION" "$VERSION_CODE" "$NOTES" "$PUBLISHED_AT" "$BASE_URL" "$WIN_ASSET" "$APK_ASSET" "$ANDROID_ONLY" <<'PY'
 import hashlib
 import json
 import re
@@ -227,6 +235,7 @@ from pathlib import Path
 release = Path(sys.argv[1])
 out = Path(sys.argv[2])
 tag, version, version_code, notes, published_at, base_url, win_name, apk_name = sys.argv[3:11]
+android_only = sys.argv[11] == "1"
 
 
 def fail(message):
@@ -257,7 +266,8 @@ for stale in list(out.iterdir()):
         stale.unlink()
 
 payload = {}
-for name in (win_name, apk_name):
+names = (apk_name,) if android_only else (win_name, apk_name)
+for name in names:
     src = release / name
     if src.is_symlink():
         fail(f"载荷不许是符号链接：{src}")
@@ -267,14 +277,16 @@ for name in (win_name, apk_name):
     shutil.copyfile(src, dst)
     payload[name] = dst
 
-windows = {
-    "version": version,
-    "download_url": f"{base_url}/{win_name}",
-    "sha256": sha256_of(payload[win_name]),
-    "size": payload[win_name].stat().st_size,
-    "notes": notes,
-    "published_at": published_at,
-}
+windows = None
+if not android_only:
+    windows = {
+        "version": version,
+        "download_url": f"{base_url}/{win_name}",
+        "sha256": sha256_of(payload[win_name]),
+        "size": payload[win_name].stat().st_size,
+        "notes": notes,
+        "published_at": published_at,
+    }
 android = {
     "versionCode": int(version_code),
     "versionName": version_name,
@@ -287,7 +299,8 @@ android = {
 
 latest_path = out / "latest.json"
 android_path = out / "latest-android.json"
-latest_path.write_text(json.dumps(windows, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+if not android_only:
+    latest_path.write_text(json.dumps(windows, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 android_path.write_text(json.dumps(android, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
@@ -298,7 +311,8 @@ def need(obj, key, kind, label):
 
 # 逐条回读 —— 口径就是**终端客户端的读法**（`Program.cs` / `Updater.java`）：
 # Windows 读 version / notes / download_url（字符串比较）；Android 读 versionCode(int) + versionName + download_url。
-for label, path in (("Windows", latest_path), ("Android", android_path)):
+manifests = (("Android", android_path),) if android_only else (("Windows", latest_path), ("Android", android_path))
+for label, path in manifests:
     data = json.loads(path.read_text(encoding="utf-8"))
     for key in ("download_url", "sha256", "size", "notes", "published_at"):
         need(data, key, str if key != "size" else int, label)
@@ -312,7 +326,8 @@ for label, path in (("Windows", latest_path), ("Android", android_path)):
     if sha256_of(asset) != data["sha256"] or asset.stat().st_size != data["size"]:
         fail(f"{label} 清单与载荷不一致（sha256 / size）—— 生成器写坏了？")
 
-need(json.loads(latest_path.read_text(encoding="utf-8")), "version", str, "Windows")
+if not android_only:
+    need(json.loads(latest_path.read_text(encoding="utf-8")), "version", str, "Windows")
 need(json.loads(android_path.read_text(encoding="utf-8")), "versionCode", int, "Android")
 
 print("PREPARE_OK")
@@ -323,7 +338,8 @@ print(f"ANDROID_ASSET={apk_name}")
 print(f"VERSION={version}")
 print(f"ANDROID_VERSION_CODE={int(version_code)}")
 print(f"ANDROID_VERSION_NAME={version_name}")
-print(f"LATEST_SHA256={sha256_of(latest_path)}")
+if not android_only:
+    print(f"LATEST_SHA256={sha256_of(latest_path)}")
 print(f"ANDROID_LATEST_SHA256={sha256_of(android_path)}")
 PY
   ;;
@@ -335,11 +351,12 @@ publish)
   REGION=$2
   IMAGE_TAG=$3
   shift 3
-  DIST_DIR=""; RELEASE_TAG=""
+  DIST_DIR=""; RELEASE_TAG=""; ANDROID_ONLY=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --dist-dir)    DIST_DIR=${2:-}; shift 2 ;;
       --release-tag) RELEASE_TAG=${2:-}; shift 2 ;;
+      --android-only) ANDROID_ONLY=1; shift ;;
       -h|--help)     usage; exit 0 ;;
       *)             die "publish：未知参数 $1" ;;
     esac
@@ -354,7 +371,11 @@ publish)
   [ -d "$DIST_DIR" ] || die "载荷目录不存在：'$DIST_DIR'"
   LOCAL_LATEST="$DIST_DIR/latest.json"
   LOCAL_ANDROID="$DIST_DIR/latest-android.json"
-  [ -f "$LOCAL_LATEST" ] || die "载荷里没有 latest.json —— 先跑 prepare（发布内容单一源）：$LOCAL_LATEST"
+  if [ "$ANDROID_ONLY" = "1" ]; then
+    [ ! -f "$LOCAL_LATEST" ] || die "--android-only 载荷不应包含 latest.json（兼容版只有 Android 清单）"
+  else
+    [ -f "$LOCAL_LATEST" ] || die "载荷里没有 latest.json —— 先跑 prepare（发布内容单一源）：$LOCAL_LATEST"
+  fi
   [ -f "$LOCAL_ANDROID" ] || die "载荷里没有 latest-android.json —— 先跑 prepare：$LOCAL_ANDROID"
   [ -n "$RELEASE_TAG" ] || die "publish 需要 --release-tag（发布自证要写清发的是哪一版）"
   [ -n "$INSTANCE_ID" ] || die "缺少 SWAS 实例 ID"
@@ -384,20 +405,22 @@ publish)
 
   EXPECTED_TARGET="$STATIC_ROOT/$SUBDIR"
   IMAGE="$ACR_REGISTRY/$ACR_NAMESPACE/$IMAGE_NAME:$IMAGE_TAG"
-  LOCAL_LATEST_SHA="$(file_sha256 "$LOCAL_LATEST")"
+  LOCAL_LATEST_SHA=""; if [ "$ANDROID_ONLY" != "1" ]; then LOCAL_LATEST_SHA="$(file_sha256 "$LOCAL_LATEST")"; fi
   LOCAL_ANDROID_SHA="$(file_sha256 "$LOCAL_ANDROID")"
 
   # 「清单 ⇄ 载荷」自检（与远端 `assert_payload_complete` 同口径、同一组判据）：
   # 不一致在**发起云调用之前**就红，而不是发到线上再等终端报「校验失败」。
-  python3 - "$DIST_DIR" <<'PY' || exit 1
+  python3 - "$DIST_DIR" "$ANDROID_ONLY" <<'PY' || exit 1
 import hashlib
 import json
 import sys
 from pathlib import Path
 
 dist = Path(sys.argv[1])
+android_only = sys.argv[2] == "1"
 problems = []
-for label, name in (("Windows", "latest.json"), ("Android", "latest-android.json")):
+checks = [("Android", "latest-android.json")] if android_only else [("Windows", "latest.json"), ("Android", "latest-android.json")]
+for label, name in checks:
     path = dist / name
     if not path.is_file():
         problems.append(f"{label} 清单缺失：{path}")
@@ -430,7 +453,11 @@ PY
   say "- 目标：\`$EXPECTED_TARGET\`（静态根 = nginx 的 \`root\`，**同时承载 C 端米宝 ⇒ 只收敛 $SUBDIR/ 子树**）"
   say "- 版本：\`$RELEASE_TAG\`"
   say "- 传输：ACR 镜像 \`$IMAGE\`（实例 \`docker cp\` 取出 /dist ⇒ 线上字节 == Release 里的字节）"
-  say "- 本地 \`latest.json\` 哈希：\`$LOCAL_LATEST_SHA\`；\`latest-android.json\` 哈希：\`$LOCAL_ANDROID_SHA\`"
+  if [ "$ANDROID_ONLY" = "1" ]; then
+    say "- 本地 \`latest-android.json\` 哈希：\`$LOCAL_ANDROID_SHA\`"
+  else
+    say "- 本地 \`latest.json\` 哈希：\`$LOCAL_LATEST_SHA\`；\`latest-android.json\` 哈希：\`$LOCAL_ANDROID_SHA\`"
+  fi
 
   # ── 组装远端命令 = **极小的引导**（远端执行体**不进**命令内容；issue #6124）──────
   REMOTE_FETCH='WORK=$(mktemp -d) && T=$(mktemp) && die() { echo "❌ 引导失败：$1 —— 未做任何发布动作" >&2; exit 1; } && trap '"'"'rc=$?; rm -rf "$WORK"; rm -f "$T"; exit $rc'"'"' EXIT && curl -fsSL --retry 3 --retry-delay 5 --connect-timeout 15 --max-time 180 -o "$T" "https://codeload.github.com/zhaokai-mgzn/migao/tar.gz/'"$SCRIPT_SHA"'" || die "取不到远端执行体（codeload tar.gz/'"$SCRIPT_SHA"'）" && tar xzf "$T" -C "$WORK" --strip-components=1 || die "解不开远端执行体（$T）" && bash "$WORK/deploy/swas/terminal-publish-remote.sh"'
@@ -450,6 +477,7 @@ export TERMINAL_ACR_B64=$ACR_B64"
 export TERMINAL_SUBDIR=$SUBDIR
 export TERMINAL_PUBLISH_IMAGE=$IMAGE
 export TERMINAL_RELEASE_TAG=$RELEASE_TAG
+export TERMINAL_ANDROID_ONLY=$ANDROID_ONLY
 $ACR_LOGIN_EXPORTS
 $REMOTE_FETCH"
 
@@ -532,9 +560,12 @@ $REMOTE_FETCH"
   grep -q "^RELEASE_TAG=$RELEASE_TAG$" <<<"$REMOTE_LOG" \
     || die "远端发布的版本不是本次指定的：期望 '$RELEASE_TAG'（输出里：$(grep -m1 '^RELEASE_TAG=' <<<"$REMOTE_LOG" || echo '(缺 RELEASE_TAG 行)')）"
 
-  REMOTE_LATEST_SHA=$(sed -n 's/^PUBLISHED_LATEST_SHA256=//p' <<<"$REMOTE_LOG" | head -1)
-  [ "$REMOTE_LATEST_SHA" = "$LOCAL_LATEST_SHA" ] \
-    || die "发布的 latest.json 与本地载荷不一致：远端 '$REMOTE_LATEST_SHA' ≠ 本地 '$LOCAL_LATEST_SHA'"
+  REMOTE_LATEST_SHA=""
+  if [ "$ANDROID_ONLY" != "1" ]; then
+    REMOTE_LATEST_SHA=$(sed -n 's/^PUBLISHED_LATEST_SHA256=//p' <<<"$REMOTE_LOG" | head -1)
+    [ "$REMOTE_LATEST_SHA" = "$LOCAL_LATEST_SHA" ] \
+      || die "发布的 latest.json 与本地载荷不一致：远端 '$REMOTE_LATEST_SHA' ≠ 本地 '$LOCAL_LATEST_SHA'"
+  fi
 
   REMOTE_ANDROID_SHA=$(sed -n 's/^PUBLISHED_ANDROID_SHA256=//p' <<<"$REMOTE_LOG" | head -1)
   [ "$REMOTE_ANDROID_SHA" = "$LOCAL_ANDROID_SHA" ] \
@@ -546,7 +577,11 @@ $REMOTE_FETCH"
     || die "静态根 index.html 被触碰（$PARENT_BEFORE → ${PARENT_AFTER}）—— 红线"
 
   say ""
-  say "✅ 发布完成：\`$EXPECTED_TARGET/latest.json\` 哈希 \`$REMOTE_LATEST_SHA\`、\`$EXPECTED_TARGET/android/latest.json\` 哈希 \`$REMOTE_ANDROID_SHA\`（= 本地载荷），静态根未触碰（\`$PARENT_AFTER\`）"
+  if [ "$ANDROID_ONLY" = "1" ]; then
+    say "✅ 发布完成：\`$EXPECTED_TARGET/android/latest.json\` 哈希 \`$REMOTE_ANDROID_SHA\`（= 本地载荷），静态根未触碰（\`$PARENT_AFTER\`）"
+  else
+    say "✅ 发布完成：\`$EXPECTED_TARGET/latest.json\` 哈希 \`$REMOTE_LATEST_SHA\`、\`$EXPECTED_TARGET/android/latest.json\` 哈希 \`$REMOTE_ANDROID_SHA\`（= 本地载荷），静态根未触碰（\`$PARENT_AFTER\`）"
+  fi
   ;;
 
 -h|--help)

@@ -36,6 +36,8 @@ export interface TerminalRelease {
 /** 清单地址（**同源**：由 `next.config.mjs` 的 rewrites 转发到 `app.migaozn.com/terminal/`）。 */
 export const WINDOWS_MANIFEST_URL = '/terminal/latest.json'
 export const ANDROID_MANIFEST_URL = '/terminal/android/latest.json'
+/** 兼容版（原生裁高，老安卓一体机）独立更新通道；与标准版 Android 清单互不混用。 */
+export const COMPAT_ANDROID_MANIFEST_URL = '/terminal/compat/android/latest.json'
 
 /**
  * 清单的**服务端 origin** —— 与 `next.config.mjs` 的 rewrite 目标同址（`app.<站点域>`）。
@@ -67,6 +69,18 @@ export function terminalManifestOrigin(): string {
 export async function loadTerminalRelease(platform: TerminalPlatform): Promise<TerminalRelease | null> {
   const path = platform === 'android' ? ANDROID_MANIFEST_URL : WINDOWS_MANIFEST_URL
   const parse = platform === 'android' ? parseAndroidManifest : parseWindowsManifest
+  return loadReleaseFrom(path, parse)
+}
+
+/** 兼容版清单与标准版同形（Android 字段），但走独立 URL；读法与兜底口径完全复用。 */
+export async function loadTerminalCompatRelease(): Promise<TerminalRelease | null> {
+  return loadReleaseFrom(COMPAT_ANDROID_MANIFEST_URL, parseAndroidManifest)
+}
+
+async function loadReleaseFrom(
+  path: string,
+  parse: (raw: unknown) => TerminalRelease | null,
+): Promise<TerminalRelease | null> {
   for (const origin of [siteOrigin(), terminalManifestOrigin()]) {
     const release = await fetchRelease(`${origin}${path}`, parse)
     if (release) return release

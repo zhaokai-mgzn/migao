@@ -57,6 +57,16 @@ const ANDROID_MANIFEST = {
   published_at: '2026-10-31',
 }
 
+const COMPAT_MANIFEST = {
+  versionCode: 10000,
+  versionName: '1.0.0',
+  download_url: 'https://app.migaozn.com/terminal/compat/CytdaTerminalCompat.apk',
+  sha256: 'c'.repeat(64),
+  size: 2063896,
+  notes: '兼容版：原生裁高，老 Android 设备专用',
+  published_at: '2026-12-22',
+}
+
 type Responder = (url: string) => Response | Promise<Response>
 
 function jsonResponse(url: string, body: unknown, ok = true, status = 200): Response {
@@ -76,6 +86,7 @@ function stubFetch(responder: Responder) {
 
 function bothManifests() {
   return stubFetch((url) => {
+    if (url.includes('/terminal/compat/')) return jsonResponse(url, COMPAT_MANIFEST)
     if (url.includes('android')) return jsonResponse(url, ANDROID_MANIFEST)
     return jsonResponse(url, WINDOWS_MANIFEST)
   })
@@ -101,7 +112,7 @@ describe('官网下载页：清单正常时逐项展示（issue #8195）', () =>
     expect(screen.getAllByText('2026-10-31').length).toBeGreaterThan(0)
     // 版本说明走**用户向**固定口径（issue #8868：清单 notes 是终端仓开发日志，不上屏）
     expect(screen.getAllByText(/正式发布版/).length).toBe(2)
-    expect(screen.getAllByText('查看 SHA-256 校验值').length).toBe(2)
+    expect(screen.getAllByText('查看 SHA-256 校验值').length).toBe(3)
 
     const link = screen.getByRole('link', { name: /下载 Windows 安装包/ })
     expect(link).toHaveAttribute('href', WINDOWS_MANIFEST.download_url)
@@ -117,7 +128,7 @@ describe('官网下载页：清单正常时逐项展示（issue #8195）', () =>
     expect(link).toHaveAttribute('href', ANDROID_MANIFEST.download_url)
   })
 
-  it('两个清单各自取各自地址（Windows 走 /terminal/latest.json，Android 走 /terminal/android/latest.json）', async () => {
+  it('三份清单各自取各自地址（Windows / Android 标准版 / Android 兼容版）', async () => {
     const fetchMock = bothManifests()
     render(await DownloadPage())
     expect(screen.getByText('1.0.1.0')).toBeInTheDocument()
@@ -126,7 +137,18 @@ describe('官网下载页：清单正常时逐项展示（issue #8195）', () =>
     // 服务端 fetch 必须给**绝对地址**（Node 侧相对 URL 直接抛错），且落在同一条转发目标上
     expect(urls.some((u) => u.endsWith('/terminal/latest.json'))).toBe(true)
     expect(urls.some((u) => u.endsWith('/terminal/android/latest.json'))).toBe(true)
+    expect(urls.some((u) => u.endsWith('/terminal/compat/android/latest.json'))).toBe(true)
     expect(urls.every((u) => u.startsWith('https://'))).toBe(true)
+  })
+
+  it('Android 兼容版：独立版本号 / 独立安装包 / 独立下载按钮', async () => {
+    bothManifests()
+    render(await DownloadPage())
+
+    expect(screen.getByText(/1\.0\.0（versionCode 10000）/)).toBeInTheDocument()
+    expect(screen.getByText('c'.repeat(64))).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: /下载 Android 兼容版/ })
+    expect(link).toHaveAttribute('href', COMPAT_MANIFEST.download_url)
   })
 
   it('先按**本站**读清单（否则生产清单里的下载地址会被写成测试域，同族 #8941）', async () => {
@@ -143,9 +165,11 @@ describe('官网下载页：清单正常时逐项展示（issue #8195）', () =>
     const fetchMock = stubFetch((url) =>
       url.startsWith('https://cytda.com/')
         ? Promise.reject(new TypeError('Failed to fetch')) as unknown as Response
-        : url.includes('android')
-          ? jsonResponse(url, ANDROID_MANIFEST)
-          : jsonResponse(url, WINDOWS_MANIFEST),
+        : url.includes('/terminal/compat/')
+          ? jsonResponse(url, COMPAT_MANIFEST)
+          : url.includes('android')
+            ? jsonResponse(url, ANDROID_MANIFEST)
+            : jsonResponse(url, WINDOWS_MANIFEST),
     )
     render(await DownloadPage())
 
@@ -161,7 +185,7 @@ describe('官网下载页：清单正常时逐项展示（issue #8195）', () =>
 // 「正在读取发布信息…」，「下载 Android 安装包」与两个 `href` 全部消失 ⇒ 本 describe 立刻红。
 // 与真机上 Chrome 56 看到的形态**逐字相同**（现场截图：卡片停在骨架态、按钮不存在）。
 describe('🔴 无 JS 也看得见下载按钮（服务端直出，issue #9805）', () => {
-  it('服务端静态标记（不跑 effect）里含两个下载按钮及 href', async () => {
+  it('服务端静态标记（不跑 effect）里含三个下载按钮及 href', async () => {
     bothManifests()
     // renderToStaticMarkup 不执行 effect ⇒ 只有真正进初始 HTML 的东西才会出现
     const html = renderToStaticMarkup(await DownloadPage())
@@ -171,8 +195,10 @@ describe('🔴 无 JS 也看得见下载按钮（服务端直出，issue #9805�
       '下载按钮没进初始 HTML：老浏览器（Chrome 56 解析不了 Next 16 产物）与无 JS 环境会永远看不到按钮',
     ).toContain('下载 Windows 安装包')
     expect(html).toContain('下载 Android 安装包')
+    expect(html).toContain('下载 Android 兼容版')
     expect(html).toContain(WINDOWS_MANIFEST.download_url)
     expect(html).toContain(ANDROID_MANIFEST.download_url)
+    expect(html).toContain(COMPAT_MANIFEST.download_url)
 
     // 且不许再留「读完清单才有内容」的骨架：服务端已把结论定死
     expect(html).not.toContain('正在读取发布信息')
@@ -200,9 +226,11 @@ describe('对外面口径：不摆内部标识、不带品牌名（issue #8868�
 
   it('🔴 清单 notes（终端仓开发改动日志）一个字都不上屏', async () => {
     stubFetch((url) =>
-      url.includes('android')
-        ? jsonResponse(url, { ...ANDROID_MANIFEST, notes: ENGINEERING_NOTES })
-        : jsonResponse(url, { ...WINDOWS_MANIFEST, notes: ENGINEERING_NOTES }),
+      url.includes('/terminal/compat/')
+        ? jsonResponse(url, COMPAT_MANIFEST)
+        : url.includes('android')
+          ? jsonResponse(url, { ...ANDROID_MANIFEST, notes: ENGINEERING_NOTES })
+          : jsonResponse(url, { ...WINDOWS_MANIFEST, notes: ENGINEERING_NOTES }),
     )
     render(await DownloadPage())
     expect(screen.getByText('1.0.1.0')).toBeInTheDocument()
@@ -220,19 +248,22 @@ describe('对外面口径：不摆内部标识、不带品牌名（issue #8868�
     render(await DownloadPage())
 
     expect(screen.queryByText(/商米/)).toBeNull()
-    // 去的是**品牌**，不是端名：两处「Android 手持机」（页头 chip + 卡片标题）都还在
-    expect(screen.getAllByText('Android 手持机').length).toBeGreaterThanOrEqual(2)
+    // 去的是**品牌**，不是端名：标准版与兼容版两套 Android 名称都还在（页头 chip + 卡片标题）
+    expect(screen.getAllByText('Android 标准版').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('Android 兼容版（老设备专用）')).toBeInTheDocument()
+    expect(screen.getByText('Android 兼容版（老设备）')).toBeInTheDocument()
   })
 })
 
 describe('清单缺失 / 坏 / 网络失败 ⇒ 明确「暂未发布」，不编造版本号', () => {
-  it('两个清单都 404 ⇒ 两处「暂未发布」，且没有任何下载按钮与版本号', async () => {
+  it('三份清单都 404 ⇒ 三处「暂未发布」，且没有任何下载按钮与版本号', async () => {
     stubFetch((url) => jsonResponse(url, { detail: 'Not Found' }, false, 404))
     render(await DownloadPage())
 
-    expect(screen.getAllByText(/暂未发布/).length).toBe(2)
+    expect(screen.getAllByText(/暂未发布/).length).toBe(3)
     expect(screen.queryByRole('link', { name: /下载 Windows 安装包/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /下载 Android 安装包/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /下载 Android 兼容版/ })).not.toBeInTheDocument()
     expect(screen.queryByText(/\d+\.\d+\.\d+/)).not.toBeInTheDocument()
   })
 
@@ -245,14 +276,16 @@ describe('清单缺失 / 坏 / 网络失败 ⇒ 明确「暂未发布」，不�
       return res
     })
     render(await DownloadPage())
-    expect(screen.getAllByText(/暂未发布/).length).toBe(2)
+    expect(screen.getAllByText(/暂未发布/).length).toBe(3)
   })
 
   it('清单字段缺失 / 类型不对 ⇒ 「暂未发布」（不渲染半份数据）', async () => {
     stubFetch((url) =>
-      url.includes('android')
-        ? jsonResponse(url, { ...ANDROID_MANIFEST, versionCode: 'seven' })
-        : jsonResponse(url, { ...WINDOWS_MANIFEST, sha256: 'not-a-hash' }),
+      url.includes('/terminal/compat/')
+        ? jsonResponse(url, COMPAT_MANIFEST)
+        : url.includes('android')
+          ? jsonResponse(url, { ...ANDROID_MANIFEST, versionCode: 'seven' })
+          : jsonResponse(url, { ...WINDOWS_MANIFEST, sha256: 'not-a-hash' }),
     )
     render(await DownloadPage())
     expect(screen.getAllByText(/暂未发布/).length).toBe(2)
@@ -261,32 +294,38 @@ describe('清单缺失 / 坏 / 网络失败 ⇒ 明确「暂未发布」，不�
   it('网络失败（fetch reject）⇒ 「暂未发布」而不是抛错', async () => {
     stubFetch(() => Promise.reject(new TypeError('Failed to fetch')))
     render(await DownloadPage())
-    expect(screen.getAllByText(/暂未发布/).length).toBe(2)
+    expect(screen.getAllByText(/暂未发布/).length).toBe(3)
   })
 
-  it('只有 Android 已发布 ⇒ Windows 暂未发布、Android 正常（互不牵连）', async () => {
-    stubFetch((url) =>
-      url.includes('android') ? jsonResponse(url, ANDROID_MANIFEST) : jsonResponse(url, {}, false, 404),
-    )
+  it('只有 Android 标准版已发布 ⇒ Windows 与兼容版暂未发布（互不牵连）', async () => {
+    stubFetch((url) => {
+      if (url.includes('/terminal/compat/')) return jsonResponse(url, {}, false, 404)
+      if (url.includes('android')) return jsonResponse(url, ANDROID_MANIFEST)
+      return jsonResponse(url, {}, false, 404)
+    })
     render(await DownloadPage())
 
     expect(screen.getByRole('link', { name: /下载 Android 安装包/ })).toBeInTheDocument()
-    expect(screen.getAllByText(/暂未发布/).length).toBe(1)
+    expect(screen.getAllByText(/暂未发布/).length).toBe(2)
     expect(screen.queryByRole('link', { name: /下载 Windows 安装包/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /下载 Android 兼容版/ })).not.toBeInTheDocument()
   })
 })
 
 describe('安全：清单是外部输入，伪协议不许变成链接', () => {
   it('download_url 是 javascript: ⇒ 该端按「暂未发布」处理，不渲染 href', async () => {
     stubFetch((url) =>
-      url.includes('android')
-        ? jsonResponse(url, { ...ANDROID_MANIFEST, download_url: 'javascript:alert(1)' })
-        : jsonResponse(url, WINDOWS_MANIFEST),
+      url.includes('/terminal/compat/')
+        ? jsonResponse(url, COMPAT_MANIFEST)
+        : url.includes('android')
+          ? jsonResponse(url, { ...ANDROID_MANIFEST, download_url: 'javascript:alert(1)' })
+          : jsonResponse(url, WINDOWS_MANIFEST),
     )
     render(await DownloadPage())
 
     expect(screen.getByRole('link', { name: /下载 Windows 安装包/ })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /下载 Android 安装包/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /下载 Android 兼容版/ })).toBeInTheDocument()
     expect(screen.getAllByText(/暂未发布/).length).toBe(1)
   })
 })
@@ -372,8 +411,22 @@ describe('扫码下载 Android 安装包（issue #10015）', () => {
     // 尺寸下限：太小的码手持机扫不出来（卡片里是给**另一台设备**扫的，不是图标）
     expect(Number(qr.getAttribute('width'))).toBeGreaterThanOrEqual(120)
 
-    // 只画一个码：Windows 一体机不需要扫码装，不重复摆码
-    expect(screen.queryAllByTestId(/download-qr/)).toHaveLength(1)
+    // Windows 一体机不画码；两个 Android 版本各画一个（标准版 + 兼容版），共 2 个
+    expect(screen.queryAllByTestId(/download-qr/)).toHaveLength(2)
+  })
+
+  it('兼容版二维码：码值逐字 = 兼容版安装包地址（与兼容版按钮同一个 href）', async () => {
+    bothManifests()
+    render(await DownloadPage())
+
+    const qr = screen.getByTestId('android-compat-download-qr')
+    expect(qr.tagName.toLowerCase()).toBe('svg')
+    expect(qr.querySelector('title')?.textContent).toBe(COMPAT_MANIFEST.download_url)
+    expect(screen.getByRole('link', { name: /下载 Android 兼容版/ })).toHaveAttribute(
+      'href',
+      COMPAT_MANIFEST.download_url,
+    )
+    expect(Number(qr.getAttribute('width'))).toBeGreaterThanOrEqual(120)
   })
 
   it('🔴 二维码进初始 HTML（服务端直出，不依赖水合 —— 同 #9805 口径）', async () => {
@@ -384,15 +437,19 @@ describe('扫码下载 Android 安装包（issue #10015）', () => {
       html,
       '二维码没进初始 HTML：老浏览器 / 无 JS 环境上页面只剩空白，而「谁来看这一页」不受控',
     ).toContain('android-download-qr')
+    expect(html).toContain('android-compat-download-qr')
     expect(html).toContain(`<title>${ANDROID_MANIFEST.download_url}</title>`)
+    expect(html).toContain(`<title>${COMPAT_MANIFEST.download_url}</title>`)
   })
 
   it('清单给站内相对路径 ⇒ 码值补成本站绝对地址（手持机上相对地址没有意义）', async () => {
     vi.stubEnv('NEXT_PUBLIC_SITE_DOMAIN', 'cytda.com')
     stubFetch((url) =>
-      url.includes('android')
-        ? jsonResponse(url, { ...ANDROID_MANIFEST, download_url: '/terminal/android/GuanxingtaiTerminal-1.0.1.apk' })
-        : jsonResponse(url, WINDOWS_MANIFEST),
+      url.includes('/terminal/compat/')
+        ? jsonResponse(url, COMPAT_MANIFEST)
+        : url.includes('android')
+          ? jsonResponse(url, { ...ANDROID_MANIFEST, download_url: '/terminal/android/GuanxingtaiTerminal-1.0.1.apk' })
+          : jsonResponse(url, WINDOWS_MANIFEST),
     )
     render(await DownloadPage())
 
@@ -403,7 +460,7 @@ describe('扫码下载 Android 安装包（issue #10015）', () => {
     stubFetch(() => Promise.reject(new TypeError('Failed to fetch')))
     render(await DownloadPage())
 
-    expect(screen.getAllByText(/暂未发布/).length).toBe(2)
+    expect(screen.getAllByText(/暂未发布/).length).toBe(3)
     expect(screen.queryAllByTestId(/download-qr/)).toHaveLength(0)
   })
 
