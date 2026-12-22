@@ -336,3 +336,5 @@
 {"id":"1797892273.54329.6690","ts":"2026-12-21T22:31:14Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10388-inbound-supplier-picker","why":"--allow-package-heavy（命令行显式）"}
 {"id":"1797891939.27917.12741","ts":"2026-12-21T22:25:40Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10387-order-edit-reuse","why":"子包 worktree 直跑全量（无批次标记）"}
 {"id":"1797891942.28011.7656","ts":"2026-12-21T22:25:42Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10387-order-edit-reuse","why":"--allow-package-heavy（命令行显式）"}
+{"id":"1797898771.57002.27982","ts":"2026-12-22T00:19:32Z","role":"package","decision":"refused","at":"/Users/guangzhen.zk/ai native/migao-wt/10387-audit-date-json","why":"子包 worktree 直跑全量（无批次标记）"}
+{"id":"1797898778.57245.10486","ts":"2026-12-22T00:19:38Z","role":"package","decision":"override","at":"/Users/guangzhen.zk/ai native/migao-wt/10387-audit-date-json","why":"--allow-package-heavy（命令行显式）"}
