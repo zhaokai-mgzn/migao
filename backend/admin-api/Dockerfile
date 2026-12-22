@@ -2,6 +2,10 @@ FROM maven:3-eclipse-temurin-21-alpine AS builder
 
 WORKDIR /app
 COPY pom.xml .
+# ── 依赖层与源码层分离（issue #10363；此前 #3426 / #3448 因缓存本身不生效而回滚）──
+# pom 未变时这一层命中缓存，.m2 下的 Maven 依赖直接复用；只改源码时不再重下全部依赖。
+# `|| true`：个别插件解析失败不阻塞构建，缺失依赖由下面的 package 层补齐（沿用 #3426 的兜底）。
+RUN mvn -B -q dependency:go-offline -DskipTests || true
 COPY src ./src
 
 # 构建身份（issue #6951）：**只有构建期能知道**「这个产物是按哪个 commit 造的」——

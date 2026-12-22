@@ -192,25 +192,30 @@ def frontend_kind_members(code: str) -> set[str]:
 
 
 def java_method_body(code: str, name: str) -> str:
-    """按**花括号配平**取 `name(...)` 的方法体（含签名行）。
+    """按**花括号配平**取 `name(...)` 的方法声明体（含签名行，跳过调用点）。
 
     取不到 ⇒ 返回 `""`（由调用方判红；不静默当成「已满足」）。
+
+    <p>同名重载（issue #10071）会让「首次命中」落在调用点或另一个重载上：调用点
+    `name(...)` 之后到 `{` 之前先遇到 `;` ⇒ 跳过；方法声明则 `(...)` 后直接是 `{`。
+    </p>
     """
-    head = re.search(rf"\b{re.escape(name)}\s*\(", code)
-    if not head:
-        return ""
-    open_brace = code.find("{", head.end())
-    if open_brace < 0:
-        return ""
-    depth = 0
-    for idx in range(open_brace, len(code)):
-        ch = code[idx]
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                return code[head.start() : idx + 1]
+    for head in re.finditer(rf"\b{re.escape(name)}\s*\(", code):
+        open_brace = code.find("{", head.end())
+        if open_brace < 0:
+            continue
+        semi = code.find(";", head.end())
+        if 0 <= semi < open_brace:
+            continue  # 调用点（没有紧跟的 `{`）
+        depth = 0
+        for idx in range(open_brace, len(code)):
+            ch = code[idx]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return code[head.start() : idx + 1]
     return ""
 
 

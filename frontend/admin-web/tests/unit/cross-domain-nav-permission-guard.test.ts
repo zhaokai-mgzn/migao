@@ -106,21 +106,21 @@ describe('跨权限域跳转入口守卫（issue #5913）', () => {
   it('普查面非空且守卫码表解析成功（改名/搬走 ⇒ 本判据先红，而不是静默空跑）', () => {
     expect(files.length, '扫不到源文件 ⇒ 判据在扫空气').toBeGreaterThan(30)
     expect(guards.length, 'layout.tsx 的 ROUTE_PERMISSION_MAP 解析为空 ⇒ 判据已退化').toBeGreaterThanOrEqual(10)
-    expect(guards.map((g) => g.code)).toContain('order:list')
+    expect(guards.map((g) => g.code)).toContain('order:view')
     expect(files.map((f) => f.file)).toContain('(dashboard)/production/page.tsx')
   })
 
   it('判别力自证：合成样本上，未 gating 的跨域跳转必须被抓出（双向对照）', () => {
     const g: Guard[] = [
       { prefix: '/production', code: 'production:view' },
-      { prefix: '/orders', code: 'order:list' },
+      { prefix: '/orders', code: 'order:view' },
     ]
     const sample = (source: string, route: string) => ({ file: 'sample.tsx', route, source })
 
     // 跨域 + 未 gating ⇒ 抓出（这正是 issue #5913 的形态）
     expect(offenders([sample("router.push('/orders/1')", '/production')], g)).toHaveLength(1)
     // 跨域 + gating ⇒ 放行
-    expect(offenders([sample("has('order:list') && router.push('/orders/1')", '/production')], g)).toEqual([])
+    expect(offenders([sample("has('order:view') && router.push('/orders/1')", '/production')], g)).toEqual([])
     // 同域（源 = 目标守卫码）⇒ 不在射程
     expect(offenders([sample("router.push('/orders/1')", '/orders/[id]')], g)).toEqual([])
     // 源文件不在受守卫路由组内 ⇒ 不在射程

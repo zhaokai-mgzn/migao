@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "issue": "#9662",
+  "_note": "核心链路清单（人工定，不是生成物）：这里列出的写端点**必须**带 @AuditLog；其余写端点属「非核心（报表/通知/agent 内部/导入导出辅助）」，按需再收，不受本判据约束。",
+  "why": "按用户口径（2026-12-05）：「不需要审计全部写端点，优先把核心链路的写纳入审计」。核心链路 = 订单履约 / 商品价格 / 客户授信 / 员工权限 / 财务 / 生产执行 / 发货取号 / 知识库 / 系统设置 / 文件上传。",
+  "flows": {
+    "发货与取号": [
+      "WaybillController#authorize",
+      "WaybillController#batchCreate",
+      "WaybillController#create",
+      "WaybillController#deleteAccount",
+      "WaybillController#revokeAuthorization",
+      "WaybillController#updateCarrierConfig",
+      "WaybillController#upsertAccount",
+      "WaybillController#verifyAccount"
+    ],
+    "员工与权限": [
+      "AdminRoleController#createRole",
+      "AdminRoleController#deleteRole",
+      "AdminRoleController#updateRole",
+      "AdminUserController#createUser",
+      "AdminUserController#deleteUser",
+      "AdminUserController#resetPassword",
+      "AdminUserController#toggleUserStatus",
+      "AdminUserController#updateUser",
+      "AdminWorkerController#createWorker",
+      "AdminWorkerController#resetPin",
+      "AdminWorkerController#updateWorkerOperation",
+      "AdminWorkerController#updateWorkerPages",
+      "AdminWorkerController#updateWorkerPosition"
+    ],
+    "商品与价格": [
+      "PricingController#removeBook",
+      "PricingController#upsertProtocol",
+      "PricingController#upsertTier",
+      "PricingController#upsertVipLevel",
+      "ProductController#batchDelete",
+      "ProductController#batchOffShelf",
+      "ProductController#batchOnShelf",
+      "ProductController#createProduct",
+      "ProductController#deleteProduct",
+      "ProductController#importProducts",
+      "ProductController#updateProduct",
+      "ProductController#updateProductRecommended",
+      "ProductController#updateProductStatus"
+    ],
+    "客户与授信": [
+      "CustomerController#addTagToCustomer",
+      "CustomerController#assignOwner",
+      "CustomerController#createCustomerTag",
+      "CustomerController#deleteCustomer",
+      "CustomerController#deleteCustomerTag",
+      "CustomerController#removeTagFromCustomer",
+      "CustomerController#updateCredit",
+      "CustomerController#updateCustomer",
+      "CustomerController#updateCustomerTag"
+    ],
+    "文件上传": [
+      "UploadController#deleteFile",
+      "UploadController#deleteImage",
+      "UploadController#uploadFile",
+      "UploadController#uploadFiles",
+      "UploadController#uploadImage",
+      "UploadController#uploadImages"
+    ],
+    "生产执行": [
+      "ProductionController#instantiate",
+      "ProductionController#printOrder",
+      "ProductionController#regenerateQrToken",
+      "ProductionController#report",
+      "ProductionController#repriceUnpricedInstances",
+      "ProductionController#revokeQrToken",
+      "ProductionController#rollbackRepricing",
+      "ProductionController#ship"
+    ],
+    "知识库": [
+      "KnowledgeCardController#archive",
+      "KnowledgeCardController#create",
+      "KnowledgeCardController#delete",
+      "KnowledgeCardController#publish",
+      "KnowledgeCardController#update"
+    ],
+    "系统设置": [
+      "SettingsController#changePassword",
+      "SettingsController#updateAiConfig",
+      "SettingsController#updateSettings",
+      "SettingsController#upsertPaymentQrcode"
+    ],
+    "订单履约": [
+      "OrderController#addRemark",
+      "OrderController#cancelOrder",
+      "OrderController#confirmPayment",
+      "OrderController#createOrder",
+      "OrderController#deleteOrder",
+      "OrderController#refundOrder",
+      "OrderController#updateFollowStatus",
+      "OrderController#updateLogistics",
+      "OrderController#updateOrderContent",
+      "OrderController#updateOrderStatus",
+      "OrderController#updateUrgency"
+    ],
+    "财务": [
+      "FinanceController#allocateReceipt",
+      "FinanceController#createTransaction",
+      "PieceworkSettlementController#generate",
+      "PieceworkSettlementController#voidSettlement",
+      "SupplierPaymentController#create",
+      "SupplierPaymentController#voidPayment"
+    ],
+    "客服接待": [
+      "KfMediaController#sendImage"
+    ]
+  }
+}

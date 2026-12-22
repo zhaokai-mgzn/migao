@@ -208,8 +208,8 @@ class ProductionServicePartCodeTest {
                 .as("既有键名与顺序一字不动；新增三键只在末尾追加")
                 .containsExactly("position_name", "order_item_id", "position_kind", "set_no", "operations");
         assertThat(cloth.keySet())
-                .as("三键确实**追加**在同一张 map 上（不是在断言里被过滤掉的幻觉）")
-                .endsWith("part_token", "part_short_code", "scan_url");
+                .as("三键确实**追加**在同一张 map 上（不是在断言里被过滤掉的幻觉）；专属件码键在其后")
+                .endsWith("part_token", "part_short_code", "scan_url", "option_codes");
     }
 
     // ────────────────────────────────────────────── ⑤ 单查询（不许 N+1）
@@ -363,7 +363,7 @@ class ProductionServicePartCodeTest {
     /** 既有键（去掉新增三键）——用于「只加不改」的前后对照。 */
     private static Map<String, Object> existingKeysOf(Map<String, Object> position) {
         Map<String, Object> copy = new LinkedHashMap<>(position);
-        copy.keySet().removeAll(List.of("part_token", "part_short_code", "scan_url"));
+        copy.keySet().removeAll(List.of("part_token", "part_short_code", "scan_url", "option_codes"));
         return copy;
     }
 

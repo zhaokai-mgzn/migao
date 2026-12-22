@@ -22,6 +22,7 @@ const mockGetOrder = vi.fn()
 const mockShipOrder = vi.fn()
 const mockGetCustomers = vi.fn()
 const mockProcessingOrderDetail = vi.fn()
+const mockGetEmployees = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   orderApi: {
@@ -41,6 +42,9 @@ vi.mock('@/lib/api', () => ({
   // （否则会被守卫拦在阻断页 —— 那样「加工项表不存在」的断言就成了空跑）。
   processingOrderApi: {
     detail: (...args: any[]) => mockProcessingOrderDetail(...args),
+  },
+  employeeApi: {
+    getEmployees: (...args: any[]) => mockGetEmployees(...args),
   },
 }))
 
@@ -84,7 +88,7 @@ vi.mock('sonner', () => ({
 }))
 
 // 当前登录人（发货人默认值来源）：姓名经 name → nickname → username 兜底链解析
-let mockUser: any = { id: 'u-1', name: '王五', nickname: 'wangwu', username: '13700137000' }
+let mockUser: any = { id: 'u-1', name: '王五', nickname: 'wangwu', username: '13700137000', permissions: ['*'], roles: [] }
 vi.mock('@/store/auth', () => ({
   useAuthStore: (selector: any) => selector({ user: mockUser }),
 }))
@@ -133,13 +137,14 @@ describe('ShipOrder', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    mockUser = { id: 'u-1', name: '王五', nickname: 'wangwu', username: '13700137000' }
+    mockUser = { id: 'u-1', name: '王五', nickname: 'wangwu', username: '13700137000', permissions: ['*'], roles: [] }
     mockGetOrder.mockResolvedValue({
       data: { data: mockOrder },
     })
     mockShipOrder.mockResolvedValue({ data: { data: { status: 'shipped' } } })
     // 默认：查不到客户档案（不覆盖发货页既有默认值「德邦快递」）
     mockGetCustomers.mockResolvedValue({ data: { data: { items: [], total: 0 } } })
+    mockGetEmployees.mockResolvedValue({ data: { data: { items: [] } } })
   })
 
 
@@ -193,6 +198,23 @@ describe('ShipOrder', () => {
       cells.filter((c) => /\btext-(left|right)\b/.test(c.className)).map(label),
       '这些单元格同时带了 text-left / text-right ⇒ 会覆盖居中'
     ).toEqual([])
+  })
+
+  it('发货人提供员工档案候选（仍可改成实际经手人）', async () => {
+    mockGetEmployees.mockResolvedValue({
+      data: { data: { items: [{ name: '李四' }] } },
+    })
+    render(<ShipOrder />)
+
+    const input = (await screen.findByPlaceholderText('请输入实际发货人姓名')) as HTMLInputElement
+    expect(input.getAttribute('list')).toBe('ship-shipper-options')
+    await waitFor(() =>
+      expect(
+        Array.from(document.querySelectorAll('#ship-shipper-options option')).map(
+          (o) => o.getAttribute('value'),
+        ),
+      ).toContain('李四'),
+    )
   })
 
   it('should render confirm shipping info section', async () => {
@@ -412,7 +434,7 @@ describe('ShipOrder', () => {
       )
     })
     await waitFor(() => {
-      expect(screen.getAllByRole('combobox')[0]).toHaveValue('四季安物流')
+      expect(screen.getByRole('combobox', { name: '物流公司' })).toHaveValue('四季安物流')
     })
     expect(screen.getByRole('radio', { name: '物流/专线' })).toBeChecked()
   })
@@ -438,8 +460,7 @@ describe('ShipOrder', () => {
       )
     })
     await waitFor(() => {
-      const selects = screen.getAllByRole('combobox')
-      expect(selects[0]).toHaveValue('四季安物流')
+      expect(screen.getByRole('combobox', { name: '物流公司' })).toHaveValue('四季安物流')
     })
     // 物流方式带出为「物流/专线」（express 是后端列默认，不是客户档案里的值）
     expect(screen.getByRole('radio', { name: '物流/专线' })).toBeChecked()
@@ -457,7 +478,7 @@ describe('ShipOrder', () => {
     render(<ShipOrder />)
 
     await waitFor(() => {
-      expect(screen.getAllByRole('combobox')[0]).toHaveValue('本地专线·老王')
+      expect(screen.getByRole('combobox', { name: '物流公司' })).toHaveValue('本地专线·老王')
     })
     expect(screen.getByRole('option', { name: '本地专线·老王' })).toBeInTheDocument()
   })
@@ -474,7 +495,7 @@ describe('ShipOrder', () => {
     })
     render(<ShipOrder />)
 
-    const companySelect = (await screen.findAllByRole('combobox'))[0]
+    const companySelect = await screen.findByRole('combobox', { name: '物流公司' })
     await user.selectOptions(companySelect, '顺丰速运')
     // 等档案请求的 then 落地（若实现会覆盖，这里就会被打回四季安物流）
     await waitFor(() => expect(mockGetCustomers).toHaveBeenCalled())
@@ -535,7 +556,7 @@ describe('ShipOrder', () => {
     render(<ShipOrder />)
 
     await waitFor(() => {
-      expect(screen.getAllByRole('combobox')[0]).toHaveValue('四季安物流')
+      expect(screen.getByRole('combobox', { name: '物流公司' })).toHaveValue('四季安物流')
     })
     expect(screen.getByRole('radio', { name: '物流/专线' })).toBeChecked()
     expect(screen.getByRole('radio', { name: '快递' })).not.toBeChecked()
@@ -552,7 +573,7 @@ describe('ShipOrder', () => {
   //
   // 与行内发货（`orders-inline-ship.test.tsx` 的 ⑧ 组）**同一组断言**（同一份词表函数）。
   // ══════════════════════════════════════════════════════════════════════════
-  const companySelect = () => screen.getAllByRole('combobox')[0] as HTMLSelectElement
+  const companySelect = () => screen.getByRole('combobox', { name: '物流公司' }) as HTMLSelectElement
   const companyOptionValues = () => Array.from(companySelect().options).map((o) => o.value)
   const carrierTypeRadio = (label: string) => screen.getByRole('radio', { name: label })
 
@@ -645,7 +666,7 @@ describe('ShipOrder', () => {
     render(<ShipOrder />)
 
     await waitFor(() => {
-      expect(screen.getAllByRole('combobox')[0]).toHaveValue('四季安物流')
+      expect(screen.getByRole('combobox', { name: '物流公司' })).toHaveValue('四季安物流')
     })
     expect(screen.getByRole('radio', { name: '物流/专线' })).toBeChecked()
   })

@@ -4,6 +4,7 @@ import { ShoppingBag } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { resolveImageUrl } from '@/lib/utils'
+import { htmlToPlainText } from '@/lib/rich-text-plain'
 
 interface ProductCardProps {
   data: Record<string, unknown>
@@ -16,7 +17,9 @@ export default function ProductCard({ data }: ProductCardProps) {
   const unit = (product.unit as string) || '件'
   const images = (product.images as string[]) || []
   const specs = (product.specifications as Record<string, string>) || {}
-  const description = (product.description as string) || ''
+  // 商品描述落值是 HTML（建品页富文本区）⇒ 展示层转可读纯文本，不裸显示 <p> 标签
+  // （issue #9780；口径与 #6403 缺陷 2 一致：只改展示、不改落值）
+  const descriptionHtml = (product.description as string) || ''
   // 商品不可变标识（agent 侧只下发 id，路由由**本端**生成，见 #4016 P14 第四节）
   const productId = product.id ? String(product.id) : ''
 
@@ -57,8 +60,10 @@ export default function ProductCard({ data }: ProductCardProps) {
             </div>
           )}
 
-          {description && (
-            <p className="text-[11px] text-neutral-400 mt-1 line-clamp-1">{description}</p>
+          {descriptionHtml && (
+            <p className="text-[11px] text-neutral-400 mt-1 line-clamp-1">
+              {htmlToPlainText(descriptionHtml)}
+            </p>
           )}
 
           {/* 价格 */}

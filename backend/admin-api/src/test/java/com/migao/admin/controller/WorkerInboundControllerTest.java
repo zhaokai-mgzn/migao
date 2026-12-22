@@ -20,6 +20,7 @@ import com.migao.admin.service.ClientRequestIdService;
 import com.migao.admin.service.ImageRecognitionClient;
 import com.migao.admin.service.InboundOrderService;
 import com.migao.admin.service.StockLedgerService;
+import com.migao.admin.service.SupplierService;
 import com.migao.admin.service.WorkerInboundService;
 import com.migao.admin.worker.WorkerIdentity;
 import com.migao.admin.worker.WorkerSessionService;
@@ -46,6 +47,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -79,6 +81,7 @@ class WorkerInboundControllerTest {
     @Mock private com.migao.admin.service.InboundLabelService inboundLabelService;
     @Mock private ClientRequestIdService clientRequestIdService;
     @Mock private WorkerSessionService workerSessionService;
+    @Mock private SupplierService supplierService;
 
     private MockMvc mockMvc;
 
@@ -109,7 +112,7 @@ class WorkerInboundControllerTest {
                 stockBatchMapper, productSkuMapper, productMapper, stockLedgerService, null, null);
         WorkerInboundService service = new WorkerInboundService(inboundOrderService, imageRecognitionClient,
                 clientRequestIdService, productMapper, productSkuMapper, inboundLabelService);
-        WorkerInboundController controller = new WorkerInboundController(service, workerSessionService);
+        WorkerInboundController controller = new WorkerInboundController(service, workerSessionService, supplierService);
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
@@ -145,12 +148,32 @@ class WorkerInboundControllerTest {
         mockMvc.perform(post("/api/worker/inbound/drafts/draft-1/post")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"confirmed\":true}"))
                 .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/worker/inbound/suppliers"))
+                .andExpect(status().isUnauthorized());
 
+        verify(supplierService, never()).activeMaterialOptions(anyLong());
         verify(imageRecognitionClient, never()).recognize(any(), any());
         verify(inboundOrderMapper, never()).insertIgnoreInboundNoConflict(any(InboundOrder.class));
     }
 
     // ============================================================ ② 状态码契约
+
+    @Test
+    @DisplayName("供应商下拉：有效工人 session ⇒ 只回 id + 名称（不暴露联系人/账期）")
+    void supplierOptionsAreReadableByAWorkerSession() throws Exception {
+        loginAsZhang();
+        when(supplierService.activeMaterialOptions(TENANT)).thenReturn(List.of(
+                new SupplierService.SupplierOption("sup-1", "柯桥××布行"),
+                new SupplierService.SupplierOption("sup-2", "杭州染整一厂")));
+
+        mockMvc.perform(get("/api/worker/inbound/suppliers")
+                        .header(WorkerSessionService.SESSION_HEADER, SESSION))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].id").value("sup-1"))
+                .andExpect(jsonPath("$.data[0].name").value("柯桥××布行"));
+    }
 
     @Test
     @DisplayName("🔴 负数数量 ⇒ 400（设计 §5.2 的工人面窄契约；口径本体仍是 #5063 那一处）")

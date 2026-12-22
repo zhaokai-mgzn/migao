@@ -26,9 +26,9 @@
 |---|---|---|---|---|---|---|
 | `a4` | 激光 / 喷墨（浏览器 `window.print()`） | `size: A4; margin: 0`（版面内缩 12mm 走容器 padding，issue #7309） | 否 | 1 | 9pt（= 既有 12px 口径） | 已实测（既有单据在用） |
 | `label-50x140` | 热敏 / 热转印（BLE 直打，通道归 #5052） | `size: 50mm 140mm; margin: 0`（整幅出图，纸边即版心）；🔴 **纸型固定**（issue #7979，2026-10-28 用户逐字「这样尺寸就能缩小到50*140」）—— 作废 #7816 的 150mm、#7960 的 119mm 与 #7776 的「纸长按内容撑开」；**上下各留白 15mm**（顶部 = 抬头首行距纸边；底部 = 码下沿距底部虚线；系统打印 `padding: 15mm 1.2mm 15mm` / 位图 `WASH_LABEL_TOP_BLANK_MM` + `WASH_LABEL_BOTTOM_CLEARANCE_MM`）；**二维码紧挨正文**（只隔 0.5mm 块距） | 否 | 1 | **11pt**（2026-10-27 客户要求 <120mm + 用户「字体小一号」；抬头 14pt） | **已实测（纸宽侧）**（#5646：容器 49.998mm 宽、正文右边界 48.799mm；点阵 140mm × 8 dots/mm = 1120px。140mm 扣掉上下各 15mm ⇒ 可用 110mm，满字段 15 行 = 102.18mm（余 7.82mm ≈ 1.6 行），17 行起裁 ⇒ 文字块被裁、码永不被裁，见 §2 下方） |
-| `label-50x80-option` | 热敏 / 热转印（BLE 直打，通道归 #5052） | `size: 50mm 80mm; margin: 0`（整幅出图，纸边即版心）；🔴 **水洗唛「专属唛」专用短纸**（issue #8107 立 50×100 → **issue #8163 改 50×80**，2026-10-30 用户逐字「1，那就再缩小到80mm」）；与 `label-50x140` **同一台机、同一条 50mm 卷**，只有纸长不同 ⇒ 同一份出纸里靠 CSS **命名页** `@page wash-label-option` 并存。⛔ **不复用 `label-50x80`**（入库标签、`measurement = pending-field-measurement`：把水洗唛挂到待实测介质上会削弱几何证据）；旧 id `label-50x100` 已**退场** | 否 | 1 | **11pt**（同 `label-50x140`；抬头 14pt / 专属唛副标题 **16pt 加粗**、只印语义名 `余料带回` / `绑带`） | **已实测（纸宽侧同 `label-50x140`）**（点阵 80mm × 8 dots/mm = 640px；**留白随纸长收窄到 8/8**：原来的上下各 15mm 是 140mm 纸的口径，80mm 纸仍按 15/15 就装不下内容 ⇒ 必然静默裁行；可用 80 − 8 − 8 = 64mm，抬头块 12.7mm（14pt + 16pt），满字段 **5 行** + 二维码 = 58.15mm ≤ 64mm（余 5.85mm），整张 ≈ 74.15mm ≤ 80mm，工艺折 1 行 = 62.81mm 仍装得下。预算真值两处：`wash-label-metrics.ts` 文件头 + `TaskCardPrint.tsx` 的【专属唛预算】段） |
-| `label-50x70` | 热敏 / 热转印（**工人端发货标签**，通道归 #7761/#7786） | `size: 50mm 70mm; margin: 0`（整幅出图）；🔴 **纸长按内容撑开**：宽度固定 50mm、长度由 `frontend/worker-h5/src/shipment.mjs` 的 `shipLabelLengthMm()` 按纸面内容算（70mm = **最短**，上限 150mm，issue #7776 仍对发货标签有效） | 否 | 1 | 9pt | **已实测**（#5646 纸宽侧；2026-10-25 纸长 60→70mm；点阵 560px = 最短 70mm） |
-| `continuous-241x140` | **针式点阵 + 连续纸 + 压感复写** | `size: 241mm 140mm; margin: 0`（版面内缩 6mm 12mm 走容器 padding，2026-10-25） | **是** | **3**（纸承担） | 9pt（**通用下限**，待实测） | 🚧 **待现场实测**（见 §5；含「边距 0 + 容器内缩」的真机对齐） |
+| `label-50x110-option` | 热敏 / 热转印（BLE 直打，通道归 #5052） | `size: 50mm 110mm; margin: 0`（整幅出图，纸边即版心）；🔴 **水洗唛「专属唛」专用短纸**（issue #8107 立 50×100 → **#8163 改 50×80** → **#10437 补字段后回到 50×110**）；与 `label-50x140` **同一台机、同一条 50mm 卷**，只有纸长不同 ⇒ 同一份出纸里靠 CSS **命名页** `@page wash-label-option` 并存。⛔ **不复用 `label-50x80`**（入库标签、`measurement = pending-field-measurement`：把水洗唛挂到待实测介质上会削弱几何证据）；旧 id `label-50x100` / `label-50x80-option` 已**退场** | 否 | 1 | **11pt**（同 `label-50x140`；抬头 14pt / 专属唛副标题 **16pt 加粗**、只印语义名 `余料带回` / `绑带`） | **已实测（纸宽侧同 `label-50x140`）**（点阵 110mm × 8 dots/mm = 880px；**留白仍取 8/8**：原来的上下各 15mm 是 140mm 纸的口径，50×80 时若仍按 15/15 就装不下内容 ⇒ 必然静默裁行；#10437 纸长回到 110mm 后沿用 8/8；可用 110 − 8 − 8 = 94mm，抬头块 12.7mm（14pt + 16pt），满字段 **10 行** + 二维码 = 81.44mm ≤ 94mm（余 12.56mm），整张 ≈ 97.44mm ≤ 110mm，工艺折 1 行 = 86.10mm 仍装得下。预算真值两处：`wash-label-metrics.ts` 文件头 + `TaskCardPrint.tsx` 的【专属唛预算】段） |
+| `label-50x70` | 热敏 / 热转印（**工人端发货标签**，通道归 #7761/#7786） | `size: 50mm 70mm; margin: 0`（整幅出图）；🔴 **纸长按内容撑开**：宽度固定 50mm、长度由 `frontend/bmini-app/report-h5/src/shipment.mjs` 的 `shipLabelLengthMm()` 按纸面内容算（70mm = **最短**，上限 150mm，issue #7776 仍对发货标签有效） | 否 | 1 | 9pt | **已实测**（#5646 纸宽侧；2026-10-25 纸长 60→70mm；点阵 560px = 最短 70mm） |
+| `continuous-241x140` | **针式点阵 + 连续纸 + 压感复写**（销售单系统打印自 issue #9864 起走 **PDF 通道**；纸型自 issue #9868 起**可选**，默认本介质 / 可切 A4，见 §2.4） | `size: 241mm 140mm; margin: 0`（版面内缩 6mm 12mm 走容器 padding，2026-10-25）；PDF 通道的 `MediaBox` 由本行 `pageBoxMm` 换算（241×140mm → 683.15×396.85pt，图像铺满整页） | **是** | **3**（纸承担） | 9pt（**通用下限**，待实测） | 🚧 **待现场实测**（见 §5；含「边距 0 + 容器内缩」与 PDF 打印的真机对齐） |
 
 
 🔴 **整张矩阵的 `@page` 上下边距都必须是 0**（issue #7309 立口径 → **2026-10-25 收口到全矩阵**；
@@ -49,12 +49,12 @@ Chrome 把自己的页眉页脚（版式日期 / 文档标题 / 页面 URL / 页
 🔴 **工人端发货标签（issue #7761，2026-10-25）是第 6 份可打印单据**，介质 = DP235S 的 50mm 卷纸
 `label-50x70`：内容 = 订单号 / 收货人 / 电话 / 地址 / 物流方式 / 物流公司 / 套数 / 备注。
 🔴 **水洗唛自 issue #8107 起一张纸两种纸型（两种纸长 = 两种标签纸）**：
-**常规唛** = `label-50x140`（50mm × 140mm / 15 行，一字未改）；**专属唛**（余料带回 / 绑带）
-= `label-50x80-option`（50mm × 80mm / **只印 5 行**：货号 / 门幅 / 宽高 / 工艺 / 特殊选项 + 二维码；
+**常规唛** = `label-50x140`（50mm × 140mm / 15 行，货号行仍印 `colorName`；2026-12-22 用户裁定保持原样）；**专属唛**（余料带回 / 绑带）
+= `label-50x110-option`（50mm × 110mm / **10 行**：客户 / 安装小区 / 安装位置 / 套序 / 货号 / 颜色 / 门幅 / 宽高 / 工艺 / 特殊选项 + 二维码；
 副标题 = 语义名 `余料带回` / `绑带`（16pt 加粗，2026-10-29 去 `成品定制` 前缀））。
 两者**同一次出纸**：文档级 `@page`（`printPageRule('label-50x140')`）管常规唛，
-**命名页** `@page wash-label-option`（`printNamedPageRule('wash-label-option', 'label-50x80-option')`）
-管专属唛，容器 `.task-card-label--option { height: 80mm; padding: 8mm 1.2mm 8mm; page: wash-label-option; }`
+**命名页** `@page wash-label-option`（`printNamedPageRule('wash-label-option', 'label-50x110-option')`）
+管专属唛，容器 `.task-card-label--option { height: 110mm; padding: 8mm 1.2mm 8mm; page: wash-label-option; }`
 （宽度 / 字号 / 二维码与基类同值；纸高、留白与命名页专属 —— 常规唛仍是 `140mm` + `15mm 1.2mm 15mm`，
 **一个字都不动**）。实测（Chromium，`page.pdf({preferCSSPageSize:true})`）：
 同一次出纸接受混合页高，逐页 MediaBox 与两份纸型一致 —— 读数见
@@ -69,18 +69,18 @@ Chrome 把自己的页眉页脚（版式日期 / 文档标题 / 页面 URL / 页
   系统打印 = `.task-card-label` 的 `padding-top: 15mm`、位图 = `WASH_LABEL_TOP_BLANK_MM`；
   底部 = 码下沿距底部虚线，`padding-bottom: 15mm` / `WASH_LABEL_BOTTOM_CLEARANCE_MM`，两条通道同一组常量）；
   「二维码紧挨文字排版，当前留白太多」⇒ 码**紧挨正文**（正文末行之下只隔 0.5mm 块距，不再空两行）。
-  可用高度 = 119 − 1.2（上）− 6（下）= **111.8mm**；满字段 15 行 = 110.99mm（余 0.81mm）刚好装下、有折行即裁 ⇒ **文字块被裁、
+  可用高度 = 140 − 15（上）− 15（下）= **110mm**；满字段 15 行 = 102.18mm（余 7.82mm）刚好装下、有折行即裁 ⇒ **文字块被裁、
   二维码永不被裁**（溢出由打印预览的纸面自检逐张报出，不静默）。
   纸面内容 = `frontend/admin-web/src/lib/wash-label-content.ts`（单一真值；两条通道同读）：
-  `单号(加工单号) / 客户 / 第N套共M套 / 帘种 / 货号(值=颜色内容) / 安装小区 / 安装位置 / 门幅 / 用料 / 宽高 /
+  `单号(加工单号) / 客户 / 安装小区 / 安装位置 / 第N套共M套 / 货号(值=颜色内容) / 帘种 / 门幅 / 用料 / 宽高 /
   加工方式(含加工费组合项，无前缀) / 褶法 / 特殊选项 / 备注 / 布料批次`
   —— issue #7833（2026-10-26）：行格式 `A: B`、褶法 `韩褶公式 52折`、**折行印全文**（无省略号）、
   底部一条虚线；issue #7839（同批后续）：单号去 `JG-` 前缀（只改纸面显示，系统编号不变）、顶部虚线移除；
   issue #7856：`安装小区` / `安装位置` 进纸面；**issue #7872（2026-10-26）**：「颜色」行的**文案改「货号」**
   （值仍是 `colorName`，一字不动）、**末行新增「布料批次」**（值 = 快照 `batchNo`，未指派印 `—`）。
 - **发货标签** = `label-50x70`（50mm 宽**连续卷**，纸长按内容撑开 70~150mm，正文 9pt）——
-  由 `frontend/worker-h5/src/shipment.mjs` 的 `shipLabelLengthMm()` / `shipLabelPageRule()` 现算，
-  守卫 `frontend/worker-h5/tests/worker-h5-shipment-ready.test.mjs` 逐值比对 `pageSize` 与 `lengthMm`。
+  由 `frontend/bmini-app/report-h5/src/shipment.mjs` 的 `shipLabelLengthMm()` / `shipLabelPageRule()` 现算，
+  守卫 `frontend/bmini-app/report-h5/tests/worker-h5-shipment-ready.test.mjs` 逐值比对 `pageSize` 与 `lengthMm`。
 ⇒ 改任一边都要看另一边；把水洗唛改回 `label-50x70` = 把「长度不足」带回来（旧的 `label-50x110` 已退场）（守卫
 `tests/unit_ci_workflows/test_wash_label_geometry_guard.py` 会红）。
 
@@ -140,6 +140,95 @@ Chrome 把自己的页眉页脚（版式日期 / 文档标题 / 页面 URL / 页
 🔴 判据（会红）：`frontend/admin-web/tests/unit/lib/print-printer.test.ts`（类型映射 / 按纸型隔离 / 空名清除 / localStorage 抛错不崩）
 + `frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx` 的「打印机引导与本机登记」五条。
 
+## 2.3 销售单改走 PDF 通道（issue #9864，2026-12-15）
+
+**用户裁定（2026-12-15 10:53 +08，逐字）**：「选选择B，另外，格式不对指的是销售单不是打印A4，
+而是那种两联针式打印机」。
+
+**为什么改（本机实测证据）**：
+
+- 2026-10-25 起介质矩阵把 `@page { margin: 0 }` 写进全部浏览器打印介质来压掉 Chrome 页眉页脚
+  （#7309 / #7753）。**新版 Chrome（158）已失效**：CDP `Page.printToPDF`
+  （`displayHeaderFooter: true` = 打印对话框「页眉和页脚」勾着，`preferCSSPageSize: true`）实测
+  `@page { size: 241mm 140mm; margin: 0 }` 仍画出页眉页脚，且盖在内容上层（CSS margin-box
+  `content: ""` 压不住；白色遮罩也盖不住 —— 浏览器画在最上层）。Chrome 158 打印网页时
+  `headerFooter` 默认 = **true**（`chrome://print` 读到）。
+- **打印 PDF 时不一样**：Chrome 打印 PDF 的预览里 `headerFooter = false`
+  （`getSettingValue('headerFooter')` 读到 false），不会加 URL / 日期 / 页码；且 PDF 自带纸张尺寸
+  （241×140mm），不会再退回 A4。
+
+**实现（最小完整链路）**：
+
+1. `frontend/admin-web/src/lib/pdf-print.ts`：零新依赖，手写极简单页 PDF
+   （Catalog / Pages / Page / XObject 图片 / 内容流 / xref）。预览纸框截图 PNG 经 canvas 转 JPEG
+   走 `/DCTDecode`，图片铺满整页；`buildPdfFromPngBlob(png, media)` 内部调 `printPageBoxMm(media)`
+   ⇒ **`MediaBox` 只从介质矩阵取**（`241mm → 683.15pt`、`140mm → 396.85pt`，72/25.4；本文件不写纸型字面量）。
+2. `frontend/admin-web/src/app/(dashboard)/orders/[id]/OrderDetail.tsx`：`printDoc(target)` 里
+   `target === 'sales'` 走 `printSalesPdf()`（**不再调 `requestPrint` / `window.print()`**）：
+   - **点击同步阶段**先 `window.open('', '_blank')` 拿窗口（避开弹窗拦截），再异步
+     `captureNodeToPngBlob([data-print-paper], { scale: 3 })`（同一份预览 `SalesDoc`，241×140mm ⇒
+     约 2733×1587）→ `buildPdfFromPngBlob` → `pdfWindow.location.href = blobURL`；
+   - 弹窗被拦 / 空白窗被关 ⇒ `downloadBlob` 降级下载 PDF + toast 指引（**不静默失败**）；
+   - objectURL **不立刻 revoke**（60s 后释放，避免用户的新标签页还在加载就被释放）；
+   - 仍走 `recordPrintLogs([target])` 记打印流水（PDF 路径也留痕）；toast 文案是
+     「已在新标签页打开销售单 PDF，点右上角打印即可（不会带网址/日期页眉页脚）」—— **不是**「打印成功」。
+3. `SalesDoc` 的 HTML 打印死代码清理（issue #9864）：不再 portal、不再 `@page` / `@media print` /
+   `data-print-target` / `print-doc`；**预览 inline 实例与 `[data-print-paper]` 保留**。
+   其它单据（报价单 / 加工单 / 水洗唛）**本次不动**，仍在既有 HTML 打印通道。
+4. 守卫同步（不是放宽）：
+   - 新增 `tests/unit_ci_workflows/test_sales_print_pdf_channel.py`（R1~R5：sales 路由提前 return 不落
+     `requestPrint` / 同步 `window.open` + 降级下载 / SalesDoc 无 HTML 打印死代码 / PDF 生成器纸型来自矩阵 /
+     其它 target 仍走唯一 `window.print()` 入口，含注入式红证）；
+   - `test_print_single_doc_on_paper.py`、`test_print_media_matrix_guard.py`（C1/C3 下限 4→3 + C14）、
+     `test_print_doc_convention_guard.py`（门户式 4→3，销售单仍由 C6/C7 的 `PAYMENT_QR_SCOPE` 覆盖）
+     同步登记；`declaration_gate_registry.json` 的 `PORTALED_PRINT_DOCS` 冻结成员/下界同步 4→3。
+   - 单测：`frontend/admin-web/tests/unit/lib/pdf-print.test.ts`（MediaBox / 页数 1 / 图片对象 / xref 自洽）、
+     `frontend/admin-web/tests/unit/pages/order-detail.test.tsx`（sales 不调 `window.print`、
+     开新窗 / 拦截降级下载 / 生成失败关闭空白窗 / 其它 target 仍调 `window.print`）。
+
+**未核实 / 真机待确认（本单不声称已验证）**：
+
+- 针式机 180dpi 的实际打印效果（PDF 位图在点阵机上的清晰度）与用户实际「按哪半张打」；
+- 驱动里是否需登记自定义纸型 241×140（PDF 自带纸张尺寸，但驱动仍可能按自己的纸型缩放/切纸）；
+- PDF 打印时的上下/左右偏移（预览纸框的 6mm 12mm 内缩已烘进截图图像，MediaBox 无边距）；
+- Chrome PDF 预览的「实际大小 / 适合页面」默认值与两联 140mm 撕线对齐。
+
+## 2.4 销售单纸型可选：针式连续纸 241×140（默认）/ A4（issue #9868，2026-12-15）
+
+**用户裁定（2026-12-15，逐字）**：「现在销售单不是走A4纸打印了吧，这种应该让用户可以选择打印格式比较好，
+万一其他客户想打印A4纸张呢」；同日补充：「搞个默认格式，然后可以切换就行了」「切换后就变成了默认格式」。
+
+**形态**：
+
+- 销售单预览层（`PrintDocPreview`）出现「纸型」选择器（radiogroup，两个中文人话选项：
+  **针式连续纸 241×140** / **A4**；不露介质 id），随时可来回切；其它单据（报价单 / 加工单 / 水洗唛）
+  **不出现**选择器、行为逐字不变。
+- **默认 = 介质矩阵登记的销售单介质**（`PRINT_TARGET_SPECS.sales.media` = `continuous-241x140`）。
+- **切换后即成为新的默认**：本机 `localStorage` 记住（键 `migao.print.sales-media`，沿用
+  `print-printer.ts` 的 `migao.print.` 前缀；**不落服务端** —— 纸型是这台机器的外设事实）；
+  没有记录 / 坏值 / localStorage 不可用 ⇒ 回落 241×140，不崩。
+- **三处 media 同源**（`OrderDetail` 的 `salesMedia` 一处持有）：① 预览纸框 + 单据标签行读数
+  ② 预览里的 `SalesDoc`（`media={salesMedia}`）③ `printSalesPdf()` 的 PDF `MediaBox`
+  （`buildPdfFromPngBlob(png, salesMedia)`）；打印流水 `mediaId` 也跟当前选择。
+- **A4 仍走 PDF 通道**（不退回 HTML `window.print()`）：`MediaBox [0 0 595.28 841.89]` 由介质矩阵
+  `printPageBoxMm('a4')` 换算；`SalesDoc` 在非连续纸下**不再固定高度 / `overflow:hidden`**，
+  预览不裁内容，超出由既有纸面自检如实报（`measureSheets`）。
+- 联合打印（`batch`）里的销售单也遵守当前选择的 `salesMedia`。
+- 通用预览层只提供槽（`mediaOptions` / `onMediaChange` / `mediaOf`），**不写死销售单业务**。
+
+**判据**：
+
+- 单测：`frontend/admin-web/tests/unit/components/PrintDocPreview.test.tsx`（选择器可访问性 / 只渲染调用方给的选项 /
+  A4 纸框 210×297mm / `mediaOf` 标签读数）、`frontend/admin-web/tests/unit/pages/order-detail.test.tsx`
+  （默认 241×140；切 A4 后预览纸框 / `SalesDoc` / 单据标签 / PDF `mediaId` / 流水五处同步；重挂载后
+  A4 成为默认；坏值回落；其它 target 无选择器；联合打印遵守选择）、
+  `frontend/admin-web/tests/unit/lib/sales-print-media.test.ts`（本机偏好读写 / 坏值 / 抛错不崩）、
+  `frontend/admin-web/tests/unit/lib/pdf-print.test.ts`（A4 `MediaBox [0 0 595.28 841.89]`）。
+- 真实 Chrome e2e：`tests/e2e/specs/orders/print-preview.spec.ts` 的「①-4」（切 A4 ⇒ 纸框 210×297mm +
+  PDF `MediaBox 595.28×841.89`；刷新后 A4 仍是默认；切回 241×140 ⇒ `MediaBox 683.15×396.85`）。
+- 类级守卫：`tests/unit_ci_workflows/test_sales_print_media_choice.py`（M1~M7 含注入式红证：
+  PDF 不跟选择走 / 预览 SalesDoc 不传 media / A4 MediaBox 写成 241×140 / A4 仍被连续纸定高裁剪 ⇒ 红）。
+
 ## 3. 分层（三层，别混）
 
 | 层 | 是什么 | 落在哪 | 判据 |
@@ -162,8 +251,14 @@ Chrome 把自己的页眉页脚（版式日期 / 文档标题 / 页面 URL / 页
 
 | 单据 | 列清单（有序） | 说明 |
 |---|---|---|
-| 加工单 / 面料单 | `货号 / 颜色 / 门幅 / 数量 / 批号 / 备注` | 每套一张 **6 列表**（`frontend/admin-web/src/components/orders/ProcessingDoc.tsx`；两型同版式，纸面标题按作业单两型给名）；🔴 纸面**不印**工序清单（issue #7274）；「品名 / 帘种 / 尺寸」三列与「工艺」行自 issue #7901 / #7909（用户 2026-10-27「面料单移除红框的行列」+「加工单也要移除」）退场 |
-| 销售单 | `序号 / 货号 / 颜色 / 门幅 / 帘种 / 数量 / 单位 / 单价 / 金额` | 三联纸单联 9 列表（`frontend/admin-web/src/components/orders/SalesDoc.tsx`）；「品名」列自 issue #7530 退场、「帘种」自 issue #7625 加入 |
+| 加工单 / 面料单 | `帘种 / 货号 / 颜色 / 门幅 / 尺寸 / 加工项 / 褶法 / 用料 / 批号 / 备注` | 每套一张 **10 列表**（`frontend/admin-web/src/components/orders/ProcessingDoc.tsx`；两型同版式，纸面标题按作业单两型给名）；🔴 纸面**不印**工序清单（issue #7274）；「品名」列与「工艺」行自 issue #7901 / #7909（用户 2026-10-27「面料单移除红框的行列」+「加工单也要移除」）退场；「尺寸」「褶法」自 issue #10166（用户 2026-12-19「水洗唛上面展示的信息，在单据上也需要展示出来」）随水洗唛同源取值口补回；「加工项」自 issue #9986 由每套块内补位行改为独立列（门幅之后、整格加粗，缺值该格为空）、issue #9988 列名由「加工费组合」改「加工项」；「帘种」自 issue #9989 加回并置首列；列头「数量」自 issue #10024 改「用料」（单位随行规则不变） |
+| 销售单 | `帘种 / 货号 / 颜色 / 门幅 / 尺寸 / 褶法 / 数量 / 单位 / 单价 / 金额` | 三联纸单联 10 列表（`frontend/admin-web/src/components/orders/SalesDoc.tsx`）；「品名」列自 issue #7530 退场、「帘种」自 issue #7625 加入并自 issue #9979 置首列、「序号」列自 issue #9979 退场、「尺寸」「褶法」自 issue #10166 补齐 |
+
+🔴 **费用展示口径统一（issue #10000，2026-12-16）**：报价单与销售单统一为「主加工费（数量 / 单位 / 单价 / 金额）+ 自定义加工费逐行明细」，主加工费 = `processingFee − 手工合计`，不双算；数量 / 单价取 `processingFeeDetail`，缺 detail 时数量回落商品数量、单价显式 `—`；加工单 / 面料单按用户同日确认**完全不印金额**，只保留加工项与数量。
+
+🔴 **信息规整（issue #10006，2026-12-17）**：报价单自定义加工费并入主 9 列表的整行子行（`colSpan=9`，不再有独立 4 列表 / 独立标题）；销售单自定义行仍为主表内子行。三份单据表头的「安装小区 / 货运」并排同一行（缺安装小区时货运独占整行）；报价单备注收进表头表，汇总压成 1 行（优惠缺值不印）；销售单汇总压成 2 行（金额三栏一行 + 未采集缺口三栏一行）。字段、列清单、金额口径均不变。
+
+🔴 **安装信息上纸（issue #10005，2026-12-16）**：三份正文单据（报价单 / 销售单 / 加工单含面料单）统一展示「安装小区」（订单级，表头地址之后，缺值不印空行）与「安装位置」（件级，商品行 / 套内明细行，缺值不印空行）；取值统一走 `frontend/admin-web/src/lib/install-info.ts` 的 `installCommunityText()` / `installRoomText()`。安装小区与收货地址是两个事实，不合并；加工单优先取加工单快照 `installRoom`，缺快照回落订单行。水洗唛等标签已由 issue #7856 覆盖，此次补的是正文单据。
 
 🔴 **2026-10-24（issue #7625）「组件」退场 + 四张单据统一加「帘种」**：用户逐字
 「不要组件这一列，另外给所有打印预览表格都加一列用来区分是布帘还是纱帘」⇒ 报价单 / 加工单删掉
@@ -178,18 +273,26 @@ Chrome 把自己的页眉页脚（版式日期 / 文档标题 / 页面 URL / 页
 1. **加工项绑商品**（用户逐字「发货单的加工项需要和商品绑定，比如如果是成品帘，一览展示商品，
    商品下面是加工项，展示内容参考水洗唛的那种格式，还有特殊选项也要放上去，都放在加工项那一栏里面」；
    同一条还点了「销售单和报价单都缺了加工项」）：
-   - 销售单 / 报价单 / 发货单三份纸都在**商品行下方**印一行子行，形态 = 水洗唛式 `标签 值`：
-     `加工项：定型、韩褶 各 6.3 · 特殊选项：拼2次-布`（特殊选项与加工项**同栏**）；
+   - 销售单（以及已退场的发货单）在**商品行下方**印一行子行；报价单自 issue #9981（用户 2026-12-16
+     逐字「把帘种放到第一列,加工项作为一列展示，放置到尺寸后面」）起改为**独立「加工项」列**放在
+     「尺寸」之后，列清单 = `帘种 / 货号 / 颜色 / 门幅 / 尺寸 / 加工项 / 用料(米) / 单价(元/米) / 小计`
+     （issue #10024 起「数量(米)」改「用料(米)」）
+     （9 列），加工项子行退场。报价单「加工项」列用 `processingPaperColumn()`：**只留加工项名称**
+     （`定型、韩褶`，不带「各 6.3」这类数量），特殊选项同格但另起一行（`特殊选项：拼2次-布`，
+     issue #10004），整格加粗（用户 2026-12-16 补充裁定）；销售单子行仍是水洗唛式 `标签 值`：
+     `加工项：定型、韩褶 各 6.3` / `特殊选项：拼2次-布` 两行（特殊选项与加工项**同栏但另起一行**）；
    - 发货单原来表外那条独立「加工项（数量：米）」区**退场**（不绑商品 = 与商品行对不上）；
      加工费合计仍印（口径不变 = 行级落库 `processingFee` 求和）；
    - 文案**单一构建器** = `frontend/admin-web/src/lib/processing-item-text.ts`（`processingItemsText` 从
      `frontend/admin-web/src/lib/processing-item-text.ts`（原在已退场的 ShipmentDoc）里）；特殊选项取
      `frontend/admin-web/src/lib/craft-display.ts::craftSpecRows()` 的同一份格式化。
-     布料行没有 `processingInfo` ⇒ 不出子行。
+     布料行没有 `processingInfo` ⇒ 销售单不出子行、报价单该格为空（不印占位）。
 2. **扫码报工码从销售单迁到加工单**（用户逐字「把销售单左上角的扫码报工二维码迁移到加工单打印上，
    这样设计才是合理的」）：加工单表头左上角印 `processingOrder.scan_url` 的二维码（= `{base}/o/{短码}`，
-   服务端 302 到工人报工页 `/w/`），码旁只留**竖排**「扫码报工」（短码不上纸，issue #7608 口径不变）；
+   服务端 302 到工人报工页 `/b/report/`），码旁只留**竖排**「扫码报工」（短码不上纸，issue #7608 口径不变）；
    **缺码不画假码**（无 `scan_url` ⇒ 整块不出现，不回落作业单号）。销售单纸面**不再有**该块。
+   🔴 **2026-12-18（issue #10087）用户裁定「要不直接移除掉加工单上的扫码报工二维码」**：上面这条「迁到加工单」作废 —— 加工单与销售单纸面**都不印**扫码报工码（有 `scan_url` 也不出现）；判据改为反向（`frontend/admin-web/tests/unit/components/ProcessingDoc.test.tsx` + `tests/e2e/specs/orders/print-preview.spec.ts` ⑤）。
+   🔴 **2026-12-23（issue #10453）用户要求恢复为「整单裁剪码」**：只成品帘加工单表头左上角印 `processingOrder.scan_url`（路径 `/s/b/{加工单短码}`，微信 `/s/` 规则进小程序批量裁剪页），码旁竖排标签改为「扫码裁剪」；面料单仍不印、无 `scan_url` 不画假码、短码不上纸；判据见 `docs/design/order-level-qr-cutting.md`。
 3. **作业单纸面标题按两型**（用户 2026-10-27 裁定「入口统一叫作业单；面料单就叫面料单，不要叫裁剪单」）：
    成品帘（`processing`）⇒「加工单」；面料单（`outbound`）⇒「面料单」；
    真值 = `frontend/admin-web/src/lib/processing-order.ts` 的 `WORK_ORDER_DOC_TITLES` /
@@ -208,8 +311,11 @@ UI-140（加工单工艺按水洗唛形态）。
 
 🔴 **2026-10-14（issue #6901）「数量(米)」→「数量」**：列名不能写死单位 —— `quantity` 的单位随行
 （快照行 `unit` 可能是米 / 件 / 套）。同一行的**列名与值**都出自
-`frontend/admin-web/src/lib/order-item-sku.ts::orderItemQuantity()`：有单位 ⇒ 印 `数量(米)`，
-**没采集到单位 ⇒ 只印 `数量`**（不编「米」）。
+`frontend/admin-web/src/lib/order-item-sku.ts::orderItemQuantity()`：有单位 ⇒ 印 `用料(米)`，
+**没采集到单位 ⇒ 只印 `用料`**（不编「米」）。
+🔴 **2026-12-17（issue #10024）列名「数量」→「用料」**（用户逐字「报价单和加工单上的数量改成用料」）：
+加工单 / 面料单的 `PROCESSING_DOC_COLUMNS` 与 C5 元组同步为 `用料`，报价单第 7 列表头改 `用料(米)`；
+只改列头文案，取值 / 单位随行 / 列宽 / 金额口径均不变，销售单 / 发货单不改。
 
 🔴 **2026-10-18（issue #7274）工序块从纸面移除**：用户逐字「工序细节不用在打印单上，移除掉工序相关的
 表格信息」⇒ `ProcessingDoc` 的 `operations` prop 与 `工序 / 名称 / 应做 / 状态` 子表**整块退场**
@@ -238,7 +344,7 @@ UI-140（加工单工艺按水洗唛形态）。
 | 加工单 | **制单人** | `Order` DTO 无该列（`OrderRemark.operator` 是备注操作人，不是制单人） | 「未采集」+ 脚注 |
 | 加工单 | **批号** | ✅ **已落地，不再是缺口**（issue #5914）：`ProcessingOrderItem.batchNo` 存在且由 `stampAssignedBatches` 派工指派时写入；A4 加工单「批号」列与洗水唛「布料批次」末行（issue #7872）读**同一份**快照键 | 有值印真值；未指派 ⇒ `—`（`undefined` = 未指派 ≠「本系统没有这个字段」） |
 | 销售单 | **上期余额 / 预存抵扣 / 账户余额** | `Order` 只有 `totalAmount` / `discountAmount` / `actualAmount`；`SystemSettings` 只有 `companyName` / `logo` / `notificationEnabled` / `code` —— **无余额面** | 「未采集」+ 脚注（含数字即判红） |
-| 加工单 | **数量单位** | `OrderItem`（订单详情 DTO）**无** `unit` 键 ⇒ 纸面的单位只可能来自加工单**快照行** `unit`（issue #6901 起按行印） | 快照有 `unit` ⇒ 列名印 `数量(米)`；**没有 ⇒ 只印 `数量`**（不编「米」） |
+| 加工单 | **用料单位** | `OrderItem`（订单详情 DTO）**无** `unit` 键 ⇒ 纸面的单位只可能来自加工单**快照行** `unit`（issue #6901 起按行印） | 快照有 `unit` ⇒ 列名印 `用料(米)`；**没有 ⇒ 只印 `用料`**（不编「米」） |
 | 销售单 | 单位 | `OrderItem` 无 `unit`；但 `quantity` 在本系统**恒为米**（发货单表头「数量(米)」、报价单「元/米」）⇒ 取**同一口径**，不算缺口 | 印「米」 |
 
 ## 5. 未核实项 / 待现场实测（**升级条件写死在这里**）
@@ -265,9 +371,10 @@ UI-140（加工单工艺按水洗唛形态）。
 
 ### 5.3 未核实（**取值口径存疑，已登记、未定论**）
 
-- **销售单「订货电话」**：客户实证 #4 的栏位位置取的是**下单电话**（= `order.customerPhone`）。
-  若现场口径实际是「商户订货热线」，则该栏应改读企业设置（而 `SystemSettings` 今天**无电话字段**
-  ⇒ 会变成一个**新缺口**）。**不猜**：现场确认后再改取值，并同步本表。
+- ~~**销售单「订货电话」**~~（**已关闭**，issue #9977，2026-12-16）：用户截图 + 逐字裁定该行改为
+  **「货运」**，取 `freightText(order.logisticsType, order.logisticsCompany)`（与加工单 / 报价单
+  **同一实现**，见 `frontend/admin-web/src/lib/logistics.ts`）；两项都缺 ⇒ 显式占位 `—`。
+  销售单纸面不再出现「订货电话」，原「商户订货热线」未核实项随之关闭。
 
 ## 6. 与发货链的关系（**已接线**，2026-09-27 收口）
 

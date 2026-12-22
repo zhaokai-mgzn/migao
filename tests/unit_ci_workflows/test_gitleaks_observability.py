@@ -42,8 +42,8 @@ WORKFLOW = REPO_ROOT / ".github" / "workflows" / "pr-check.yml"
 def job() -> dict:
     data = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     jobs = data.get("jobs", {})
-    assert "gitleaks-scan" in jobs, f"{WORKFLOW} 里没有 gitleaks-scan job（被判据引用的对象没了）"
-    return jobs["gitleaks-scan"]
+    assert "scan-guards" in jobs, f"{WORKFLOW} 里没有 scan-guards job（gitleaks 合流后的载体；被判据引用的对象没了）"
+    return jobs["scan-guards"]
 
 
 def _step(job: dict, name_prefix: str) -> dict:

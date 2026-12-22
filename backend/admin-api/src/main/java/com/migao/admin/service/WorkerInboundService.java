@@ -683,10 +683,12 @@ public class WorkerInboundService {
             return matches;
         }
         Map<String, String> nameById = new LinkedHashMap<>();
+        Map<String, String> codeById = new LinkedHashMap<>();
         List<String> productIds = new ArrayList<>();
         for (ProductSku sku : skus) {
             if (sku.getProductId() != null && !nameById.containsKey(sku.getProductId())) {
                 nameById.put(sku.getProductId(), null);
+                codeById.put(sku.getProductId(), null);
                 productIds.add(sku.getProductId());
             }
         }
@@ -695,6 +697,7 @@ public class WorkerInboundService {
                     .eq(Product::getTenantId, tenantId)
                     .in(Product::getId, productIds))) {
                 nameById.put(product.getId(), product.getName());
+                codeById.put(product.getId(), product.getSkuCode());
             }
         }
         for (ProductSku sku : skus) {
@@ -702,6 +705,7 @@ public class WorkerInboundService {
             match.setSkuId(sku.getId());
             match.setProductId(sku.getProductId());
             match.setProductName(nameById.get(sku.getProductId()));
+            match.setProductCode(codeById.get(sku.getProductId()));
             match.setSkuCode(sku.getSkuCode());
             match.setColorName(sku.getColorName());
             match.setDoorWidth(sku.getDoorWidth());
@@ -715,6 +719,8 @@ public class WorkerInboundService {
     private static InboundOrderCreateRequest toCreateRequest(WorkerInboundDraftRequest req) {
         InboundOrderCreateRequest create = new InboundOrderCreateRequest();
         create.setSupplier(trimToNull(req.getSupplier()));
+        // issue #10388：工人端选档案时带 id；只给文本的旧请求仍走精确匹配兜底
+        create.setSupplierId(trimToNull(req.getSupplierId()));
         create.setSupplierDocNo(trimToNull(req.getSupplierDocNo()));
         create.setWarehouse(trimToNull(req.getWarehouse()));
         create.setRemark(trimToNull(req.getRemark()));

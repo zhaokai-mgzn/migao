@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { View, Text, Image } from '@tarojs/components'
+import { htmlToPlainText } from '../../utils/htmlPlainText'
 import './ProductCard.scss'
 
 interface ProductCardProps {
@@ -106,9 +107,11 @@ export default function ProductCard({ data, onView }: ProductCardProps) {
         </View>
       </View>
 
+      {/* 商品描述落值是 HTML（建品页富文本区）⇒ 展示层转可读纯文本，不裸显示 <p> 标签
+          （issue #9780；与桌面端商品卡同口径，只改展示、不改落值） */}
       {data.description && (
         <View className='product-card__desc'>
-          <Text className='product-card__desc-text'>{data.description}</Text>
+          <Text className='product-card__desc-text'>{htmlToPlainText(data.description)}</Text>
         </View>
       )}
 

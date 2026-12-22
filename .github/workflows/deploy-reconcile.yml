@@ -119,7 +119,7 @@ on:
   # `test_publish_leg_fallback_surface.py` 会具名报出，本 PR 已按它改正）。
   workflow_run:
     workflows: ["Build and Deploy admin-api", "Build and Deploy ai-agent-service",
-                "Build and Deploy frontend (admin-web)", "Publish worker-h5 (app.migaozn.com/w/)",
+                "Build and Deploy frontend (admin-web)",
                 "Publish bmini h5 (app.migaozn.com/b/)"]
     types: [completed]
     branches: [main]
@@ -361,14 +361,10 @@ jobs:
           reconcile_one admin-api deploy-admin-api.yml backend/admin-api "deploy/swas" || watchdog_abort admin-api aborted "对账中止（未预期失败，具名）"
           reconcile_one ai-agent-service deploy-ai-agent-service.yml backend/ai-agent-service ":(exclude)backend/ai-agent-service/tests" || watchdog_abort ai-agent-service aborted "对账中止（未预期失败，具名）"
           reconcile_one admin-web deploy-frontend.yml frontend/admin-web "" || watchdog_abort admin-web aborted "对账中止（未预期失败，具名）"
-          # worker-h5（issue #5001）—— **静态落地面腿**：发布到 `app.migaozn.com` 静态根的 `w/`，**没有镜像**
-          # ⇒ 判据 ① 对它恒不成立，判定只来自漂移判据 ②。必有的理由：该 workflow 的 `push: main` 触发会被
-          # auto-merge 的 `GITHUB_TOKEN` 抑制（#3113）⇒ 改了 `frontend/worker-h5/**` 合并后**静默不发布**
-          # （实测 #4973）。本对账走 `schedule` ⇒ 免疫该抑制。该腿的构建输入逐条见
-          # `.github/scripts/reconcile_build_inputs.py`。
-          reconcile_one worker-h5 worker-h5-publish.yml frontend/worker-h5 "" || watchdog_abort worker-h5 aborted "对账中止（未预期失败，具名）"
+          # 工人端 `/b/report/` 发布腿已于 2026-12-17 退役（issue #10043）：页面迁入 bmini 的 `b/report/`，
+          # 由下面的 bmini-h5-hosting 腿一并发布 —— 不再有第二条写静态根的腿。
           # bmini-h5-hosting（issue #5668）—— 第二条静态落地面腿（`frontend/bmini-app/**` → 静态根下的 `b/`），
-          # 与 worker-h5 同形：同一条 `GITHUB_TOKEN` 抑制 ⇒ 不补发布就**静默停在旧产物**。
+          # 与已退役的 worker-h5 同形：同一条 `GITHUB_TOKEN` 抑制 ⇒ 不补发布就**静默停在旧产物**。
           # ⚠️ 腿名**有意**不叫 `bmini-h5`：同名会让判据 ① 在「镜像已推、`b/` 未更新」时命中 ⇒ 静默不补发布。
           reconcile_one bmini-h5-hosting bmini-h5-publish.yml frontend/bmini-app "" || watchdog_abort bmini-h5-hosting aborted "对账中止（未预期失败，具名）"
           # C 端小程序已下线（issue #9233，2026-11-26）：原第三条静态落地面腿 `c-end-h5`
@@ -444,7 +440,7 @@ jobs:
           # 参与值守的腿 ⇄ 具名豁免腿。**双向登记**（三处必须逐项相等）=
           # `reconcile_one` 调用 / 本行两个列表 / tests/unit_ci_workflows/deploy_watchdog_ledger.json
           # —— 新加一条 deploy 腿却忘了接值守 ⇒ 判据当场红（铁律 8 的类级元守卫）。
-          WATCHED_LEGS="admin-api ai-agent-service admin-web worker-h5 bmini-h5-hosting"
+          WATCHED_LEGS="admin-api ai-agent-service admin-web bmini-h5-hosting"
           EXEMPT_LEGS=""
 
           if [ "${EVENT_NAME:-}" = "pull_request" ]; then

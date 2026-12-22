@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Button, Input, Modal } from '@/components/ui'
 import type { LogisticsFormData } from '@/types'
+import { useEmployeeNameOptions } from '@/lib/use-employee-name-options'
 
 interface LogisticsFormProps {
   open: boolean
@@ -18,6 +19,8 @@ export default function LogisticsForm({ open, onClose, onSubmit, initialData }: 
   // 后端保留原发货人（不会被本次编辑人顶替）—— 存量订单为空时也可在此手工补齐
   const [shipperName, setShipperName] = useState(initialData?.shipperName || '')
   const [loading, setLoading] = useState(false)
+  const { names: shipperNameOptions, failed: shipperOptionsFailed } = useEmployeeNameOptions(open)
+  const shipperDatalistId = 'logistics-shipper-options'
   const [errors, setErrors] = useState<{ company?: string; trackingNo?: string }>({})
 
   const validate = (): boolean => {
@@ -84,12 +87,23 @@ export default function LogisticsForm({ open, onClose, onSubmit, initialData }: 
           error={errors.trackingNo}
           required
         />
-        <Input
-          label="发货人"
-          placeholder="发货单「经手人」；留空则保留原发货人"
-          value={shipperName}
-          onChange={(e) => setShipperName(e.target.value)}
-        />
+        <div>
+          <Input
+            label="发货人"
+            list={shipperDatalistId}
+            placeholder="发货单「经手人」；留空则保留原发货人"
+            value={shipperName}
+            onChange={(e) => setShipperName(e.target.value)}
+          />
+          <datalist id={shipperDatalistId}>
+            {shipperNameOptions.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+          {shipperOptionsFailed && (
+            <p className="mt-1 text-xs text-neutral-500">员工档案读取失败，可直接填写实际经手人</p>
+          )}
+        </div>
       </div>
     </Modal>
   )

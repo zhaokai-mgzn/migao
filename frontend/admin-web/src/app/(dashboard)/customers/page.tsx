@@ -404,12 +404,24 @@ export default function CustomersPage() {
     },
   ]
 
+  // 收起摘要只读已提交的 searchParams（草稿 keyword/channel/vipLevel 不参与）。
+  const searchSummary = [
+    searchParams.keyword ? `关键词：${searchParams.keyword}` : '',
+    searchParams.channel
+      ? `来源渠道：${CustomerChannelLabels[searchParams.channel as CustomerChannel] || searchParams.channel}`
+      : '',
+    searchParams.vipLevel
+      ? `VIP 等级：${searchParams.vipLevel === 'normal' ? '普通' : searchParams.vipLevel.replace(/^vip/, 'VIP ')}`
+      : '',
+  ].filter(Boolean).join(' · ')
+
   return (
-    <div className="p-6 space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
       {/* 页面标题 */}
       <PageHeader
         title="客户管理"
         subtitle="管理客户信息、标签和互动记录"
+        className="shrink-0"
         actions={
           <>
             {/* 客户主数据迁移（issue #8295）：旧系统客户档案批量导入的独立工作台 */}
@@ -430,13 +442,21 @@ export default function CustomersPage() {
       />
 
       {/* 搜索栏 */}
-      <SearchPanel fields={searchPanelFields} onSearch={handleSearch} onReset={handleReset} loading={loading} />
+      <SearchPanel
+        fields={searchPanelFields}
+        onSearch={handleSearch}
+        onReset={handleReset}
+        loading={loading}
+        collapsible
+        summary={searchSummary}
+        className="shrink-0"
+      />
 
       {/* 数据表格 */}
-      <PageCard testId="customers-empty">
+      <PageCard testId="customers-empty" className="flex min-h-0 flex-1 flex-col">
         {loadError && (
           // 失败态 ≠ 空态（issue #6703）：说清「不是没有客户，是没读到」+ 真重发出口
-          <div className="p-4 pb-0">
+          <div className="shrink-0 p-4 pb-0">
             <ListLoadError
               testId="customers-load-error"
               message="客户列表加载失败 —— 没读到数据，下面的条数不可信。请检查网络后重试。"
@@ -450,13 +470,18 @@ export default function CustomersPage() {
             🔴 只在**首次加载**（列表为空）出骨架：标签增删 / 查询会触发刷新，刷新时已有读数 ⇒
             表格照旧在场（同 `quality-inspections` 的 `recordsLoading && pagedRecords.length === 0` 口径）。 */}
         {loading && customers.length === 0 ? (
-          <TableSkeleton rows={pageSize} columns={7} />
+          <div className="min-h-0 flex-1 overflow-auto">
+            <TableSkeleton rows={pageSize} columns={7} />
+          </div>
         ) : (
         <Table
           columns={columns}
           dataSource={customers}
           loading={loading}
           rowKey="id"
+          fill
+          stickyHeader
+          testId="customers-table-scroll"
           onRowClick={(record) => router.push(`/customers/${record.id}`)}
           /* 🔴 issue #6728：读失败 ⇒ 表体**不得**印空态文案（那是「没有客户」的事实性断言，
              而真相是**没读到** —— 失败面已在上面，且条数已标不可信）。共享 `ui/Table` 的默认

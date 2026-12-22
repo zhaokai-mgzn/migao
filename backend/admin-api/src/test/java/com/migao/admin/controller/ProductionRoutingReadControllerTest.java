@@ -75,7 +75,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <ul>
  *   <li>{@code GET /api/admin/production/operation-positions} —— 部位价目矩阵（84 格，按 {@code (operation, position)}）</li>
- *   <li>{@code GET /api/admin/production/route-rules} —— 规则区（26 条，按 {@code (priority, id)}）</li>
+ *   <li>{@code GET /api/admin/production/route-rules} —— 规则区（按 {@code id} 稳定输出；issue #9851 无优先级）</li>
  * </ul>
  *
  * <p><b>判据口径</b>：走 standalone MockMvc + **真实** {@link ProductionRoutingReadService}（只 mock DB 层
@@ -163,7 +163,8 @@ class ProductionRoutingReadControllerTest {
                 processingOrderMapper, orderMapper, orderItemMapper, processingItemMapper,
                 orderService, objectMapper, service, queryService, operationQtyClient);
         ProductionOperationCommandService commandService = new ProductionOperationCommandService(
-                productionOperationMapper, priceVersionMapper, productionOperationPositionMapper, queryService);
+                productionOperationMapper, priceVersionMapper, productionOperationPositionMapper,
+                productionRouteRuleMapper, queryService);
         ProductionRoutingCommandService routingCommandService = new ProductionRoutingCommandService(
                 productionRouteTemplateMapper, routingVersionMapper, productionOperationMapper,
                 queryService, productionRouteRuleMapper, processingItemMapper);
@@ -178,7 +179,7 @@ class ProductionRoutingReadControllerTest {
         ReflectionTestUtils.setField(controller, "productionRoutingReadService", routingReadService);
         ReflectionTestUtils.setField(controller, "productionOperationPositionCommandService",
                 new ProductionOperationPositionCommandService(productionOperationPositionMapper,
-                        positionPriceVersionMapper, routingReadService));
+                        positionPriceVersionMapper, routingReadService, queryService));
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
@@ -290,33 +291,33 @@ class ProductionRoutingReadControllerTest {
     }
 
     @Test
-    @DisplayName("GET /route-rules ⇒ 10 键逐字，乱序入库也按 (priority, id) 返回（同 priority 按 id）")
+    @DisplayName("GET /route-rules ⇒ 8 键逐字，乱序入库也按 id 返回（issue #9851：无 after_operation / priority）")
     void routeRulesReturnsRulesInPriorityThenIdOrder() throws Exception {
+        // 旧 priority 与 id 刻意相反：若读面仍按 priority 排，下面的期望立刻红。
         when(productionRouteRuleMapper.selectList(any())).thenReturn(List.of(
-                rule("rr-v70-26", "option", "防翘扣", null, "insert", "防翘扣", "三边", 260, "15.00"),
-                rule("rr-v70-03", "craft", "打孔", null, "insert", "打孔", "三边", 30),
-                rule("rr-v70-02", "craft", "韩褶", "布帘", "insert", "上车布", "韩褶", 20),
+                rule("rr-v70-26", "option", "防翘扣", null, "insert", "防翘扣", "三边", 1, "15.00"),
+                rule("rr-v70-03", "craft", "打孔", null, "insert", "打孔", "三边", 999),
+                rule("rr-v70-02", "craft", "韩褶", "布帘", "insert", "上车布", "韩褶", 400),
                 rule("rr-v70-01", "craft", "韩褶", null, "insert", "韩褶", "三边", 20)));
 
         mockMvc.perform(get("/api/admin/production/route-rules"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.length()").value(4))
-                // (priority, id)：20 档两条按 id 升序（rr-v70-01 先于 rr-v70-02），再 30、260
+                // 只按 id 稳定排序（issue #9851）
                 .andExpect(jsonPath("$.data[0].id").value("rr-v70-01"))
                 .andExpect(jsonPath("$.data[1].id").value("rr-v70-02"))
                 .andExpect(jsonPath("$.data[2].id").value("rr-v70-03"))
                 .andExpect(jsonPath("$.data[3].id").value("rr-v70-26"))
-                // 键集逐字（issue #4500 冻结 + #4567 追加 customer_unit_price）：不多不少（10 个）；
-                // issue #4643 的读时归一**不新增也不删键**（`operation` / `after_operation` 只换值）
-                .andExpect(jsonPath("$.data[0].length()").value(10))
+                // 键集逐字（issue #9851 冻结 8 个：不再有 after_operation / priority）
+                .andExpect(jsonPath("$.data[0].length()").value(8))
                 .andExpect(jsonPath("$.data[0].trigger_kind").value("craft"))
                 .andExpect(jsonPath("$.data[0].trigger_value").value("韩褶"))
                 .andExpect(jsonPath("$.data[0].position").isEmpty())
                 .andExpect(jsonPath("$.data[0].action").value("insert"))
                 .andExpect(jsonPath("$.data[0].operation").value("韩褶"))
-                .andExpect(jsonPath("$.data[0].after_operation").value("三边"))
-                .andExpect(jsonPath("$.data[0].priority").value(20))
+                .andExpect(jsonPath("$.data[0].after_operation").doesNotExist())
+                .andExpect(jsonPath("$.data[0].priority").doesNotExist())
                 .andExpect(jsonPath("$.data[0].status").value("active"))
                 // 未定价的工艺行 ⇒ **null**（不是 0 —— 未定价 ≠ 0 元）
                 .andExpect(jsonPath("$.data[0].customer_unit_price").isEmpty())
@@ -325,8 +326,7 @@ class ProductionRoutingReadControllerTest {
     }
 
     @Test
-    @DisplayName("规则读面的 operation / after_operation 必须是**逻辑名**（存量变体名行 ⇒ 读时归一；"
-            + "服务面同断言见 #4643 的 ProductionRoutingReadServiceTest，本条是 **HTTP 面**的兜底）")
+    @DisplayName("规则读面的 operation 必须是**逻辑名**（存量变体名行 ⇒ 读时归一；无锚点/优先级键）")
     void routeRulesNormalizeLegacyVariantNamesOnRead() throws Exception {
         // 存量形态：规则表里存的是**库口径变体名**（写面过去只做「归一后存在性校验」、**落库存原文**）
         // ⇒ `routings/page.tsx` 的规则表与规则删除确认文案会把它直接渲染上屏
@@ -338,11 +338,13 @@ class ProductionRoutingReadControllerTest {
 
         mockMvc.perform(get("/api/admin/production/route-rules"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].operation").value("三边"))
-                .andExpect(jsonPath("$.data[0].after_operation").value("精裁"))
-                .andExpect(jsonPath("$.data[1].operation").value("测试22"))
-                // `after_operation` 为 null（追加末尾）⇒ 保持 null（不发明锚点）
-                .andExpect(jsonPath("$.data[1].after_operation").isEmpty());
+                // 按 id 排序：rr-custom-1 在 rr-legacy-1 前（issue #9851 无 priority）
+                .andExpect(jsonPath("$.data[0].operation").value("测试22"))
+                .andExpect(jsonPath("$.data[0].after_operation").doesNotExist())
+                .andExpect(jsonPath("$.data[0].priority").doesNotExist())
+                .andExpect(jsonPath("$.data[1].operation").value("三边"))
+                .andExpect(jsonPath("$.data[1].after_operation").doesNotExist())
+                .andExpect(jsonPath("$.data[1].priority").doesNotExist());
     }
 
     @Test

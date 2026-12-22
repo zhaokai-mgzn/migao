@@ -76,6 +76,9 @@ from pathlib import Path
 #: ⚠️ **其余一切都是阻塞桶** —— 由 `blocking_buckets()` 动态枚举，**故意不写桶名清单**。
 NON_BLOCKING_VERDICT_KEYS = frozenset({
     "ok", "reason", "flake_released", "total", "passed", "failure_reasons", "env_missing",
+    # 整轮超时 + 零工具（issue #9755）：基础设施，agent 行为未被观测 ⇒ 不计阻塞，
+    # 但结论档必须单列一行（与 `env_missing` 同口径：非阻塞 ≠ 静默）。
+    "infra_timeouts",
 })
 
 #: 环境前置缺失的**逐条状态名**（`_case_states` 产出、`closeout` 判定、`render` 呈现同源）。

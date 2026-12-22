@@ -28,7 +28,7 @@ class ProcessingOrderMapperTest {
         assertThat(select).isNotNull();
         String sql = String.join(" ", select.value());
         assertThat(sql).contains("tenant_id = #{tenantId}");
-        assertThat(sql).contains("status IN ('generated','issued','in_processing','completed')");
+        assertThat(sql).contains("status IN ('generated','issued','in_processing','completed','outbound_completed')");
         assertThat(sql).contains("deleted = 0");
         assertThat(sql).contains("LIMIT 1");
     }
@@ -75,6 +75,21 @@ class ProcessingOrderMapperTest {
         assertThat(sql).contains("status IN ('generated','issued','in_processing','completed')");
         assertThat(sql).contains("tenant_id = #{tenantId}");
         assertThat(sql).contains("deleted = 0");
+    }
+
+    @Test
+    @DisplayName("markOutboundCompletedByOrderId — 出库完成终态（按订单、CAS 谓词、写时刻、不复活取消单）")
+    void markOutboundCompletedByOrderId_sqlShape() throws Exception {
+        Method method = ProcessingOrderMapper.class.getMethod(
+                "markOutboundCompletedByOrderId", String.class, Long.class, OffsetDateTime.class);
+        Update update = method.getAnnotation(Update.class);
+        assertThat(update).isNotNull();
+        String sql = String.join(" ", update.value());
+        assertThat(sql).startsWith("UPDATE processing_orders");
+        assertThat(sql).contains("SET status = 'outbound_completed'");
+        assertThat(sql).contains("outbound_completed_at = COALESCE(outbound_completed_at, #{now})");
+        assertThat(sql).contains("WHERE tenant_id = #{tenantId} AND order_id = #{orderId} AND deleted = 0");
+        assertThat(sql).contains("status IN ('generated','issued','in_processing','completed')");
     }
 
     @Test

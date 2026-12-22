@@ -97,6 +97,9 @@ name: Auto Merge
 #   ③ 该令牌无 `read:user` ⇒ actor 读数会打成 `actor=<查询失败>` ⇒ 「PAT 被误配成内置等价物」那条自检
 #      **退化为不可用**（≠「没被误配」）。自检判据仍在，换细粒度 PAT 后自动生效。
 on:
+  # 🔴 2026-12-02 起 GitHub 对公开仓库默认拦截 pull_request_target（startup_failure / 零 job）。
+  # 本仓以仓库级 Actions 事件策略放行本文件（policy id 23937）；策略被删/改名 ⇒ 本触发面再次全黑。
+  # 证据、重建命令与安全边界：docs/deployment/github-actions-event-policy.md
   pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
   schedule:
@@ -116,6 +119,17 @@ on:
 permissions:
   pull-requests: write
   contents: write
+
+# ── 限流降载（issue #9909）：同一 PR 的连发事件只跑**最新**一轮 ──────────────
+# 病：本文件触发面含 `labeled`/`unlabeled`（label 一改就一轮）⇒ 实测 5 小时 64 轮，
+#     每轮都调 GitHub API（共用 `AUTOMERGE_PAT` 用户配额）⇒ 并发一高就撞 403 假红
+#     （#9909：守卫腿集体假红、PR 被拖 30–90 min）。
+# 修法：group 按 PR 号（schedule/workflow_dispatch 按 ref），新事件取消旧轮 ——
+#     本文件的 arm 是**幂等**且 `if:` 只读「当前」PR 状态，重跑不会丢动作
+#     （bot-safe 同理）；schedule 面按 ref 分组，不与 PR 事件抢同一组。
+concurrency:
+  group: automerge-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   enable-auto-merge:

@@ -32,7 +32,7 @@
   curl -s -o /dev/null -w '%{http_code}\n' https://ai-api.migaozn.com/version   # issue #8203 新增（{app,sha,builtAt}）
   # ③ 两条 H5 落地（商家扫码 / 工人报工）
   curl -s -o /dev/null -w '%{http_code}\n' https://app.migaozn.com/b/
-  curl -s -o /dev/null -w '%{http_code}\n' https://app.migaozn.com/w/
+  curl -s -o /dev/null -w '%{http_code}\n' https://app.migaozn.com/b/report/
   ```
   > 🔴 **改前这里是 `curl api.migaozn.com/actuator/health`（线上恒 404）** —— 审计 P1-05：
   > nginx 把 actuator 面整段屏蔽（`deploy/swas/nginx.conf` 的
@@ -42,7 +42,7 @@
   > ⇒ 现取 **200**（本节所有地址都以此为准；加新判据地址前先跑一遍确认它真是 200）。
   >
   > **一条命令复算全部**：`python3 scripts/synthetic_probe.py`（issue #8203 的只读合成探针；
-  > 覆盖 `/api/version` + `/b/` + `/w/`，退出码 0 全通过 / 1 至少一条失败 / 3 无法判定）。
+  > 覆盖 `/api/version` + `/b/` + `/b/report/`，退出码 0 全通过 / 1 至少一条失败 / 3 无法判定）。
   > 它也接在 `.github/workflows/post-merge-verify.yml` 上：失败 ⇒ 该腿红 ⇒ 既有 P1 值班 issue。
 - 用户投诉 / 关键指标异常（订单、登录、AI 对话）
 

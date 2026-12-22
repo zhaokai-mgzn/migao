@@ -122,12 +122,12 @@ class TestTenantConfigWins:
     """判据 3：`hem_margin` 来自**该租户配置**（不是模块常量）。"""
 
     def test_hem_margin_from_config_flips_feasibility(self, client):
-        # 成品高 2.6 + 卷边 0.3 = 2.9 > 2.8 ⇒ 单幅不可行
-        base = {"width": 1.5, "height": 2.6, "door_widths": [2.8], "cutting_mode": FIXED_HEIGHT}
+        # 成品高 2.79 + **默认**卷边 0.03 = 2.82 > 2.8 ⇒ 单幅不可行（issue #9861 起默认 0.03）
+        base = {"width": 1.5, "height": 2.79, "door_widths": [2.8], "cutting_mode": FIXED_HEIGHT}
         assert _data(client, base)["state"] == "needs_splice"
-        # 卷边调到 0.1 ⇒ 2.7 ≤ 2.8 ⇒ 单幅可做
-        tuned = _data(client, {**base, "config": {"hem_margin": 0.1}})
-        # 注入：读模块常量 0.3 ⇒ 这里仍会报 needs_splice ⇒ 红
+        # 卷边调到 0（= 上下不留边，issue #7548）⇒ 2.79 ≤ 2.8 ⇒ 单幅可做
+        tuned = _data(client, {**base, "config": {"hem_margin": 0}})
+        # 注入：读模块常量/默认值 ⇒ 这里仍会报 needs_splice ⇒ 红
         assert tuned["state"] == "single_panel"
 
 
@@ -150,10 +150,11 @@ class TestVerdict:
         assert data["suggestion"]
 
     def test_infeasible_when_selected_cannot_be_single_panel(self, client):
-        # 成品高 3.0 + 0.3 = 3.3 > 3.2（最宽）⇒ 没有任何门幅能单幅做 ⇒ needs_splice
+        # 成品高 3.0 + 卷边 0.3 = 3.3 > 3.2（最宽）⇒ 没有任何门幅能单幅做 ⇒ needs_splice
         # **显式**定高买宽 + 高度超限 ⇒ 走接高（`resolve_fabric_plan` 的 `_splice()` 分支）
         data = _data(client, {"width": 1.5, "height": 3.0, "door_widths": [2.8, 3.2],
-                              "cutting_mode": FIXED_HEIGHT, "selected_door_width": 2.8})
+                              "cutting_mode": FIXED_HEIGHT, "selected_door_width": 2.8,
+                              "config": {"hem_margin": 0.3}})
         assert data["state"] == "needs_splice"
         assert data["verdict"] == "infeasible"
         assert data["suggestion"]

@@ -114,7 +114,12 @@ const PERMISSION_CATALOG = [
   { id: 'p-order-refund', name: '订单退款', code: 'order:refund', resource: 'order', action: 'refund', description: '处理退款/售后工单' },
   { id: 'p-customer', name: '客户管理', code: 'customer:view', resource: 'customer', action: 'view', description: '查看客户' },
   { id: 'p-finance', name: '财务对账', code: 'finance:view', resource: 'finance', action: 'view', description: '查看财务流水/对账' },
-  { id: 'p-agent-session', name: '会话监控', code: 'agent:session', resource: 'agent', action: 'session', description: '黄金策对话/会话监控/在线接待' },
+  { id: 'p-agent-session', name: '会话监控', code: 'agent:session', resource: 'agent', action: 'session', description: '生意管家对话/会话监控/在线接待' },
+  { id: 'p-agent-session-view', name: '会话监控', code: 'agent:session:view', resource: 'agent', action: 'view', description: '查看会话列表与详情' },
+  { id: 'p-product-view', name: '商品查看', code: 'product:view', resource: 'product', action: 'view', description: '查看商品' },
+  { id: 'p-product-manage', name: '商品管理', code: 'product:manage', resource: 'product', action: 'manage', description: '商品写操作' },
+  { id: 'p-employee-view', name: '员工列表', code: 'employee:view', resource: 'employee', action: 'view', description: '员工只读' },
+  { id: 'p-employee-manage', name: '员工维护', code: 'employee:manage', resource: 'employee', action: 'manage', description: '员工写操作' },
   { id: 'p-employee-list', name: '员工列表', code: 'employee:list', resource: 'employee', action: 'list', description: '查看员工列表' },
   { id: 'p-employee-create', name: '新增员工', code: 'employee:create', resource: 'employee', action: 'create', description: '新增/编辑/删除员工' },
   { id: 'p-system', name: '系统管理', code: 'system:manage', resource: 'system', action: 'manage', description: '企业信息/角色管理/系统设置' },
@@ -275,8 +280,8 @@ describe('RolesPage', () => {
     expect(tree.queryByText('订单管理')).not.toBeInTheDocument()
     expect(tree.queryByText('客户管理')).not.toBeInTheDocument()
     // 菜单项 = 侧边栏菜单项名
-    // #3094: 黄金策 · 在线对话 菜单入口已移除，权限树不再渲染该菜单项
-    expect(tree.queryByText('黄金策 · 在线对话')).not.toBeInTheDocument()
+    // #3094: 生意管家 · 在线对话 菜单入口已移除，权限树不再渲染该菜单项
+    expect(tree.queryByText('生意管家 · 在线对话')).not.toBeInTheDocument()
     expect(tree.getByText('在线接待')).toBeInTheDocument()
     expect(tree.getByText('知识库')).toBeInTheDocument()
     // 🔴 issue #7087：「经营看板」升为**最前席位**一级项 ⇒ 渲染在 `perm-standalone-head` 块里，
@@ -300,7 +305,7 @@ describe('RolesPage', () => {
     // 生产管理 2 项 + 仓储/物料 7 项 + 财务 2 项 + 供应链 2 项都要在权限树里
     //（否则「勾得动/看不到」漂移）
     expect(tree.getByText('作业单')).toBeInTheDocument()
-    expect(tree.getByText('智能派单')).toBeInTheDocument()
+    expect(tree.getByText('批量派单')).toBeInTheDocument()
     expect(tree.getByText('计件工资')).toBeInTheDocument()
     expect(tree.getByText('入库单')).toBeInTheDocument()
     expect(tree.getByText('余料台账')).toBeInTheDocument()
@@ -311,13 +316,14 @@ describe('RolesPage', () => {
     // ⇒ 渲染在 `perm-standalone-top` 块里（与「商品管理」同口径），不在分组树里重复出现。
     expect(within(tree.getByTestId('perm-standalone-top')).getByText('企业基础设置')).toBeInTheDocument()
     // 旧口径不出现：旧权限名 + 英文 resourceType 组头
-    expect(tree.queryByText('会话监控')).not.toBeInTheDocument()
     expect(tree.queryByText('快捷回复')).not.toBeInTheDocument()
     expect(tree.queryByText('AI 客服配置')).not.toBeInTheDocument()
     // issue #5246 契约翻转：`order:refund` 不再是「售后工单」节点的码（节点改用读码
     // `after_sales:view`）⇒ 它成了**没有菜单节点的写码**，按既有规则落进「操作权限」节
     // （该节位于本容器内）。「不出现在菜单树」这半条仍成立 —— 见下一行的计数断言。
     expect(within(screen.getByTestId('perm-extra-section')).getByText('订单退款')).toBeInTheDocument()
+    // RBAC v2：旧码 agent:session 不再是菜单节点码 ⇒ 落进「操作权限」节（新码 agent:session:view 是节点）
+    expect(within(screen.getByTestId('perm-extra-section')).getByText('会话监控')).toBeInTheDocument()
     expect(tree.queryAllByText('订单退款')).toHaveLength(1)
     // 🔴 #6580（2026-10-09）：`system:manage`（权限目录里的显示名「系统管理」）**不再是任何
     // 菜单节点的码** —— 合并后 `/settings` 的节点码 = `production:view`，该码改为在那个节点下的
@@ -344,7 +350,7 @@ describe('RolesPage', () => {
     expect(extras.queryByText('加工项管理')).not.toBeInTheDocument()
   })
 
-  it('勾选菜单项「在线接待」→ 创建岗位时 permissionIds 含 agent:session 权限ID（代码映射，#3094 黄金策菜单已移除）', async () => {
+  it('勾选菜单项「在线接待」→ 创建岗位时 permissionIds 含 agent:session:view 权限ID（代码映射，#3094 生意管家菜单已移除）', async () => {
     mockGetRoles.mockResolvedValue({ data: { data: { items: [], total: 0 } } })
     render(<RolesPage />)
     fireEvent.click(await screen.findByText('新增岗位'))
@@ -356,7 +362,7 @@ describe('RolesPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '创建' }))
     await waitFor(() => {
       expect(mockCreateRole).toHaveBeenCalledWith(expect.objectContaining({
-        permissionIds: expect.arrayContaining(['p-agent-session']),
+        permissionIds: expect.arrayContaining(['p-agent-session-view']),
       }))
     })
   })
@@ -396,7 +402,7 @@ describe('RolesPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '创建' }))
     await waitFor(() => {
       expect(mockCreateRole).toHaveBeenCalledWith(expect.objectContaining({
-        permissionIds: expect.arrayContaining(['p-agent-session', 'p-knowledge-view']),
+        permissionIds: expect.arrayContaining(['p-agent-session-view', 'p-knowledge-view']),
       }))
     })
     // #3081: agent:quickreply 权限已随快捷回复功能下线，不再授予
@@ -490,9 +496,10 @@ describe('RolesPage', () => {
   const MOBILE_SURFACES_FIXTURE: Record<string, string[]> = {
     'dashboard:view': ['数据'],
     'agent:session': ['坐席'],
+    'agent:session:view': ['坐席'],
     'after_sales:view': ['售后处理'],
     'production:view': ['计件工资报表', '生产待办'],
-    'processing:view': ['智能派单'],
+    'processing:view': ['批量派单'],
     'inbound:view': ['入库过账'],
   }
 
@@ -618,7 +625,7 @@ describe('RolesPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '创建' }))
     await waitFor(() => {
       expect(mockCreateRole).toHaveBeenCalledWith(expect.objectContaining({
-        permissionIds: expect.arrayContaining(['p-product-list']),
+        permissionIds: expect.arrayContaining(['p-product-view']),
       }))
     })
   })

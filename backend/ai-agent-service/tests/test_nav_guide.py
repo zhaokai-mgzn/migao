@@ -172,4 +172,4 @@ class TestExecuteSemantics:
         step_words = ("第一步", "第二步", "步骤如下", "点击", "按钮", "输入框", "下拉框", "依次")
         assert [w for w in step_words if w in blob] == [], "导航答案里出现步骤词"
         assert "没有步骤级指引" in blob
-        assert "employee:list" in blob
+        assert "employee:view" in blob

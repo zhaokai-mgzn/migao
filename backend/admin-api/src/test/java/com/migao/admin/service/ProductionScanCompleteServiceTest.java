@@ -46,7 +46,9 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -61,7 +63,8 @@ import static org.mockito.Mockito.when;
  *
  * <p><b>红证（改前 / 注入实测，逐条输出见 PR body）</b>：</p>
  * <ol>
- *   <li><b>未确定工序却记账</b>：{@code OPERATION_AMBIGUOUS}（seq 重复）/ {@code SET_ALREADY_COMPLETED}
+ *   <li><b>未确定工序却记账</b>：{@code OPERATION_SELECTION_REQUIRED}（多道待做未绑定，issue #9851）
+ *       / {@code SET_ALREADY_COMPLETED}
  *       / {@code SCAN_NEEDS_SELECTION}（旧码）/ {@code SET_HAS_NO_OPERATIONS}（存量单零关联工序行，
  *       issue #4871）四条路径**零写入** —— 删掉守卫 ⇒ 本文件红；</li>
  *   <li><b>中途失败留残留</b>：CAS 冲突（{@code rows=0}）⇒ 抛 + 释放幂等占位 + 不落结果快照，
@@ -154,6 +157,9 @@ class ProductionScanCompleteServiceTest {
         ReflectionTestUtils.setField(productionService, "stockBatchConsumptionService", stockBatchConsumptionService);
         // 成品入库是**字段注入**（构造签名被既有测试直接装配）⇒ 测试里同样按字段装（issue #7845）
         ReflectionTestUtils.setField(service, "finishedGoodsService", finishedGoodsService);
+        ReflectionTestUtils.setField(service, "setPartTokenMapper", setPartTokenMapper);
+        // issue #10365：免选路径从 scan 套号反查 setId 的 Mapper 也按字段装
+        ReflectionTestUtils.setField(service, "orderSetMapper", orderSetMapper);
 
         // 幂等占位：默认「首次」（claim=true）。重复提交的用例单独把它改成 false。
         when(clientRequestIdService.claim(any(), any(), any())).thenReturn(true);
@@ -268,15 +274,18 @@ class ProductionScanCompleteServiceTest {
     // ============================================================ ② 未确定工序 ⇒ 拒绝记账
 
     @Test
-    @DisplayName("🔴 未确定①：seq 重复（脏数据）⇒ 422 OPERATION_AMBIGUOUS，且零写入")
-    void ambiguousOperationIsRejectedWithoutWriting() {
+    @DisplayName("🔴 未确定①（issue #9851）：未绑定且多道待做 ⇒ 422 OPERATION_SELECTION_REQUIRED，且零写入")
+    void multiplePendingOperationsRequireSelectionAndDoNotWrite() {
         stubPending(List.of(
-                op(OP_CLOTH, ITEM_CLOTH, 6, "定型-布", "11", "0", new BigDecimal("3.50")),
-                op(OP_GAUZE, ITEM_CLOTH, 6, "打卷-布", "11", "0", new BigDecimal("1.00"))));
+                op(OP_CLOTH, ITEM_CLOTH, 1, "定型-布", "11", "0", new BigDecimal("3.50")),
+                op(OP_GAUZE, ITEM_CLOTH, 2, "打卷-布", "11", "0", new BigDecimal("1.00"))));
 
         assertThatThrownBy(() -> service.complete(body(TOKEN), TENANT, "key-1", WORKER))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("无法确定本次报哪一道");
+                .hasFieldOrPropertyWithValue("code", "OPERATION_SELECTION_REQUIRED")
+                .hasFieldOrPropertyWithValue("httpStatus", 422)
+                .hasMessageContaining("先选一道")
+                .hasMessageContaining("本次未记账");
 
         assertNothingWritten();
     }
@@ -773,6 +782,8 @@ class ProductionScanCompleteServiceTest {
         assertThat(result.get("done_qty")).isEqualTo(new BigDecimal("11"));
         assertThat(result).containsKey("next_operation");
         assertThat(result.get("next_operation")).isNull();
+        assertThat(result).containsKey("next_alternatives");
+        assertThat(result.get("next_alternatives")).isEqualTo(List.of());
         verify(clientRequestIdService).complete(eq(TENANT), eq("key-1"), any());
     }
 
@@ -785,6 +796,40 @@ class ProductionScanCompleteServiceTest {
      * 滤掉 {@code done_qty ≥ qty} 的工序（{@code ProductionService.isDone}）⇒ 本套已无待做工序 ⇒
      * 409 {@code SET_ALREADY_COMPLETED}，一个字节都不写（<b>零写入</b>由断言钉死）。</p>
      */
+    @Test
+    @DisplayName("回执剩余候选（issue #9851）：报完一道后仍有多道待做 ⇒ next_operation=null + next_alternatives 全列")
+    void nextAlternativesListsAllRemainingWhenMultiplePending() {
+        ProcessingPositionOperation first =
+                op(OP_CLOTH, ITEM_CLOTH, 1, "精裁-布", "11", "0", new BigDecimal("3.50"));
+        ProcessingPositionOperation second =
+                op("op-cloth-2", ITEM_CLOTH, 2, "定型-布", "11", "0", new BigDecimal("3.50"));
+        ProcessingPositionOperation third =
+                op("op-cloth-3", ITEM_CLOTH, 3, "复烫-布", "11", "0", new BigDecimal("3.50"));
+        stubPending(List.of(first, second, third));
+        when(positionOperationMapper.selectById("op-cloth-2")).thenReturn(second);
+        when(positionOperationMapper.selectById("op-cloth-3")).thenReturn(third);
+        // CAS 推进后把首道置为完成（回执重解析看到的是真实提交结果）
+        when(positionOperationMapper.advanceDoneQtyIfUnchanged(any(), any(), any(), any(), any(), any()))
+                .thenAnswer(inv -> {
+                    first.setDoneQty(new BigDecimal("11"));
+                    first.setStatus("done");
+                    return 1;
+                });
+
+        Map<String, Object> result =
+                service.complete(picked(TOKEN, OP_CLOTH), TENANT, "key-1", WORKER);
+
+        assertThat(result.get("operation_id")).isEqualTo(OP_CLOTH);
+        assertThat(result).containsKey("next_operation");
+        assertThat(result.get("next_operation")).as("仍有 2 道待做 ⇒ 没有唯一下一道").isNull();
+        assertThat(result).containsKey("next_alternatives");
+        List<?> remaining = (List<?>) result.get("next_alternatives");
+        assertThat(remaining.stream()
+                .map(row -> String.valueOf(((Map<?, ?>) row).get("operation_id"))).toList())
+                .as("剩余候选 = 全部待做（op-cloth-2 + op-cloth-3）")
+                .containsExactlyInAnyOrder("op-cloth-2", "op-cloth-3");
+    }
+
     @Test
     @DisplayName("🔴 换键重扫（刷新后）同一道工序**不会**二次记账：推断已无待做工序 ⇒ 409 + 零写入")
     void differentKeyAfterFullReportDoesNotWriteSecondRowForSameOperation() {
@@ -826,11 +871,12 @@ class ProductionScanCompleteServiceTest {
         stubPending(List.of(op1, op2));
         when(positionOperationMapper.selectById("op-cloth-2")).thenReturn(op2);
 
-        service.complete(body(TOKEN), TENANT, "key-first", WORKER);
+        // issue #9851：未绑定且多道待做 ⇒ 首笔必须显式选一道（不再按顺序猜「下一道」）
+        service.complete(picked(TOKEN, OP_CLOTH), TENANT, "key-first", WORKER);
         op1.setDoneQty(new BigDecimal("11"));
         op1.setStatus("done");
 
-        // 换键（= 刷新后重扫）：服务端**没有**把它当成重复请求，而是推进到下一道并满额记账
+        // 换键（= 刷新后重扫）：此时只剩 op-cloth-2 一道待做 ⇒ 选中它并满额记账
         service.complete(body(TOKEN), TENANT, "key-second", WORKER);
 
         ArgumentCaptor<ProductionWorkLog> captor = ArgumentCaptor.forClass(ProductionWorkLog.class);
@@ -931,10 +977,49 @@ class ProductionScanCompleteServiceTest {
     }
 
     @Test
+    @DisplayName("🔴 裁剪变体（裁剪-布）缺批次 ⇒ 422 BATCH_REQUIRED，且零写入")
+    void cuttingVariantWithoutBatchIsRejectedBeforeAnyWrite() {
+        stubPending(op(OP_CLOTH, ITEM_CLOTH, 1, "裁剪-布", "11", "0", new BigDecimal("3.50")));
+        stubCuttingBatch(true);
+
+        assertThatThrownBy(() -> service.complete(body(TOKEN), TENANT, "key-1", WORKER))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("code", "BATCH_REQUIRED");
+        assertNothingWritten();
+        verify(stockBatchConsumptionService, never())
+                .applyCuttingReport(any(), any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("裁剪变体（裁剪-布）+ 批次 ⇒ 落报工行 assigned/actual 审计并核对批次账")
+    void cuttingVariantWithBatchRecordsAudit() {
+        stubPending(op(OP_CLOTH, ITEM_CLOTH, 1, "裁剪-布", "11", "0", new BigDecimal("3.50")));
+        stubCuttingBatch(true);
+        when(stockBatchConsumptionService.assignmentsOf(eq(TENANT), eq(PO_NO)))
+                .thenReturn(Map.of(ITEM_CLOTH, new StockBatchConsumptionService.BatchAssignment(
+                        "PC-ASSIGNED", new BigDecimal("11"))));
+        when(stockBatchConsumptionService.applyCuttingReport(any(), any(), any(), any(), any(), any(), any(),
+                any(), any())).thenReturn(new StockBatchConsumptionService.CuttingReportResult(
+                        "PC-ACTUAL", new BigDecimal("20"), null));
+        Map<String, Object> payload = body(TOKEN);
+        payload.put("batch_no", "PC-ACTUAL");
+
+        Map<String, Object> result = service.complete(payload, TENANT, "key-1", WORKER);
+
+        assertThat(result.get("assigned_batch_no")).isEqualTo("PC-ASSIGNED");
+        assertThat(result.get("actual_batch_no")).isEqualTo("PC-ACTUAL");
+        assertThat(capturedWorkLog().getAssignedBatchNo()).isEqualTo("PC-ASSIGNED");
+        assertThat(capturedWorkLog().getActualBatchNo()).isEqualTo("PC-ACTUAL");
+    }
+
+    @Test
     @DisplayName("裁剪 + 填了批次 ⇒ 同事务核对批次（拿到工人填的值与本次米数），回执带批次/余量/缺口")
     void cuttingWithBatchReconcilesAndReturnsReceipt() {
         stubPending(op(OP_CLOTH, ITEM_CLOTH, 1, "裁剪", "11", "0", new BigDecimal("3.50")));
         stubCuttingBatch(true);
+        when(stockBatchConsumptionService.assignmentsOf(eq(TENANT), eq(PO_NO)))
+                .thenReturn(Map.of(ITEM_CLOTH, new StockBatchConsumptionService.BatchAssignment(
+                        "PC-ASSIGNED", new BigDecimal("11"))));
         when(stockBatchConsumptionService.applyCuttingReport(any(), any(), any(), any(), any(), any(), any(),
                 any(), any())).thenReturn(new StockBatchConsumptionService.CuttingReportResult(
                         "PC-20261020-0007", new BigDecimal("32.5"), new BigDecimal("3.5")));
@@ -950,6 +1035,11 @@ class ProductionScanCompleteServiceTest {
         assertThat(batchNo.getValue()).isEqualTo("PC-20261020-0007");
         assertThat(meters.getValue()).isEqualByComparingTo("11");
         assertThat(result.get("batch_no")).isEqualTo("PC-20261020-0007");
+        assertThat(result.get("assigned_batch_no")).isEqualTo("PC-ASSIGNED");
+        assertThat(result.get("actual_batch_no")).isEqualTo("PC-20261020-0007");
+        // issue #10137：分配批次与实际裁剪批次都写进报工行（不一致 = 允许，但留结构化审计）
+        assertThat(capturedWorkLog().getAssignedBatchNo()).isEqualTo("PC-ASSIGNED");
+        assertThat(capturedWorkLog().getActualBatchNo()).isEqualTo("PC-20261020-0007");
         assertThat((BigDecimal) result.get("batch_remaining")).isEqualByComparingTo("32.5");
         assertThat((BigDecimal) result.get("batch_shortage_meters")).isEqualByComparingTo("3.5");
         // 下一屏的批次判据由**同一次重解析**给出（issue #7647）：这里重解析仍是「裁剪」⇒ true；
@@ -957,8 +1047,30 @@ class ProductionScanCompleteServiceTest {
         assertThat(result).containsEntry("next_batch_required", true);
         assertThat(result).containsKey("next_batch_no");
         assertThat(result.get("next_batch_candidates")).isInstanceOf(List.class);
+        // issue #9851：回执恒带「剩余待报候选」键（单道完成 ⇒ 空数组）
+        assertThat(result).containsKey("next_alternatives");
+        assertThat(result.get("next_alternatives")).isEqualTo(List.of());
         // 报工照常落库（批次核对不改变记账判据）
         assertThat(capturedWorkLog().getOperationId()).isEqualTo(OP_CLOTH);
+    }
+
+    @Test
+    @DisplayName("🔴 无分配批次（直接开单未分配）⇒ 审计 assigned=null、actual=工人确认值")
+    void cuttingWithoutAssignedBatchRecordsActualOnly() {
+        stubPending(op(OP_CLOTH, ITEM_CLOTH, 1, "裁剪", "11", "0", new BigDecimal("3.50")));
+        stubCuttingBatch(true);
+        when(stockBatchConsumptionService.applyCuttingReport(any(), any(), any(), any(), any(), any(), any(),
+                any(), any())).thenReturn(new StockBatchConsumptionService.CuttingReportResult(
+                        "PC-ACTUAL", new BigDecimal("20"), null));
+        Map<String, Object> payload = body(TOKEN);
+        payload.put("batch_no", "PC-ACTUAL");
+
+        Map<String, Object> result = service.complete(payload, TENANT, "key-2", WORKER);
+
+        assertThat(result.get("assigned_batch_no")).isNull();
+        assertThat(result.get("actual_batch_no")).isEqualTo("PC-ACTUAL");
+        assertThat(capturedWorkLog().getAssignedBatchNo()).isNull();
+        assertThat(capturedWorkLog().getActualBatchNo()).isEqualTo("PC-ACTUAL");
     }
 
     @Test
@@ -999,6 +1111,53 @@ class ProductionScanCompleteServiceTest {
                 .deleted(0).build());
         when(stockBatchConsumptionService.tracksBatches(eq(TENANT), eq("prod-1"), eq(12L)))
                 .thenReturn(tracks);
+    }
+
+    // ============================================================ ⑩ 多道工序（issue #9822）
+
+    @Test
+    @DisplayName("#9822 绑多道且多道都有活 ⇒ 422 WORKER_OPERATION_AMBIGUOUS（不猜、零写入、释放幂等占位）")
+    void multiBoundWithSeveralPendingRefusesToGuess() {
+        ProcessingPositionOperation first = op(OP_CLOTH, ITEM_CLOTH, 1, "精裁-布", "11", "0",
+                new BigDecimal("3.50"));
+        ProcessingPositionOperation second = op("op-cloth-2", ITEM_CLOTH, 2, "定型-布", "11", "0",
+                new BigDecimal("3.50"));
+        stubPending(List.of(first, second));
+        com.migao.admin.entity.User worker = new com.migao.admin.entity.User();
+        worker.setId(WORKER.workerId());
+        worker.setWorkerOperations("[\"精裁\",\"定型\"]");
+        when(workerAdminService.findOwnedWorker(WORKER.workerId())).thenReturn(worker);
+
+        assertThatThrownBy(() -> service.complete(body(TOKEN), TENANT, "key-1", WORKER))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("code", "WORKER_OPERATION_AMBIGUOUS")
+                .hasMessageContaining("精裁")
+                .hasMessageContaining("定型")
+                .hasMessageContaining("请先在屏上选一道");
+
+        assertNothingWritten();
+    }
+
+    @Test
+    @DisplayName("#9822 绑多道 + 工人显式选了集合内的一道 ⇒ 照常记账（记的就是他选的那道）")
+    void multiBoundWithExplicitPickInsideTheSetIsBooked() {
+        ProcessingPositionOperation first = op(OP_CLOTH, ITEM_CLOTH, 1, "精裁-布", "11", "0",
+                new BigDecimal("3.50"));
+        ProcessingPositionOperation second = op("op-cloth-2", ITEM_CLOTH, 2, "定型-布", "11", "0",
+                new BigDecimal("3.50"));
+        stubPending(List.of(first, second));
+        when(positionOperationMapper.selectById("op-cloth-2")).thenReturn(second);
+        com.migao.admin.entity.User worker = new com.migao.admin.entity.User();
+        worker.setId(WORKER.workerId());
+        worker.setWorkerOperations("[\"精裁\",\"定型\"]");
+        when(workerAdminService.findOwnedWorker(WORKER.workerId())).thenReturn(worker);
+
+        Map<String, Object> result = service.complete(picked(TOKEN, "op-cloth-2"), TENANT, "key-1", WORKER);
+
+        assertThat(capturedWorkLog().getOperationId())
+                .as("计件记的是工人屏上选中的那道")
+                .isEqualTo("op-cloth-2");
+        assertThat(result.get("done_qty")).isEqualTo(new BigDecimal("11"));
     }
 
     private void assertNoWrites() {
@@ -1117,5 +1276,117 @@ class ProductionScanCompleteServiceTest {
         assertThat(result.get("finished_inbound")).isNull();
         assertThat((String) result.get("finished_inbound_error")).contains("入库");
         verify(clientRequestIdService).complete(eq(TENANT), eq("key-1"), any());
+    }
+
+    @Test
+    @DisplayName("🔴 报工回执里的 set_overview 是报工后的最新总览（issue #10337 F-05）")
+    void completeReceiptCarriesPostCompletionSetOverview() {
+        stubPending(Set_OP_CLOTH_DONE_0);
+        ProductionScanService spied = spy(scanService);
+        // 同一 6 参 resolve 被调两次（报工前扫描 / 报工后重解析）⇒ 第 1 次走真实结果（pending），
+        // 第 2 次在真实结果上把总览换成带标记的「报工后最新一份」
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        doAnswer(inv -> {
+            Map<String, Object> real = (Map<String, Object>) inv.callRealMethod();
+            if (calls.getAndIncrement() == 0) return real;
+            Map<String, Object> copy = new java.util.LinkedHashMap<>(real);
+            copy.put("set_overview", Map.of("marker", "post-completion"));
+            return copy;
+        }).when(spied).resolve(any(), any(), any(), any(), any(), any());
+        ProductionScanCompleteService svc = new ProductionScanCompleteService(spied, productionService,
+                clientRequestIdService, workerAdminService);
+        ReflectionTestUtils.setField(svc, "finishedGoodsService", finishedGoodsService);
+        Map<String, Object> result = svc.complete(body(TOKEN), TENANT, "key-ov", WORKER);
+        Object overview = result.get("set_overview");
+        assertThat(overview).isInstanceOf(Map.class);
+        assertThat(((Map<?, ?>) overview).get("marker")).isEqualTo("post-completion");
+    }
+
+    @Test
+    @DisplayName("🔴 旧码（加工单级 /o/）+ 选套选部位 打包报工 ⇒ 按「套 × 部位」解析部位码入库（issue #10352）")
+    void legacyPackReportResolvesPartTokenForFinishedInbound() {
+        ProcessingPositionOperation packOp = op("op-pack", ITEM_CLOTH, 3, "打包", "1", "0", new BigDecimal("1.00"));
+        // 旧码路径：新码 token 查不到 ⇒ 四形态降级 + 工人选套/选部位
+        when(setPartTokenMapper.selectOne(any())).thenReturn(null);
+        when(orderMapper.selectById(OLD_CODE)).thenReturn(order());
+        when(processingOrderMapper.selectActiveByOrderId(ORDER_ID, TENANT)).thenReturn(processingOrder());
+        when(orderSetMapper.selectById(SET_ID)).thenReturn(orderSet());
+        stubPending(packOp);
+        when(positionOperationMapper.selectById("op-pack")).thenReturn(packOp);
+        // 选中的这一件有自己的部位码（入库要用的就是它，而不是加工单级 OLD_CODE）
+        when(setPartTokenMapper.selectBySetPart(TENANT, SET_ID, ITEM_CLOTH)).thenReturn(partToken(TOKEN));
+        Map<String, Object> inbound = new java.util.LinkedHashMap<>();
+        inbound.put("inbound_no", "RK-20261221-0001");
+        when(finishedGoodsService.receiveByScanReport(eq(TENANT), any(Order.class), eq(TOKEN), eq("张三")))
+                .thenReturn(inbound);
+
+        Map<String, Object> payload = body(OLD_CODE);
+        payload.put("set_id", SET_ID);
+        payload.put("order_item_id", ITEM_CLOTH);
+        Map<String, Object> result = service.complete(payload, TENANT, "key-10352", WORKER);
+
+        assertThat(result.get("status")).isEqualTo("done");
+        assertThat(result.get("finished_inbound")).isEqualTo(inbound);
+        verify(finishedGoodsService).receiveByScanReport(eq(TENANT), any(Order.class), eq(TOKEN), eq("张三"));
+        verify(finishedGoodsService, never()).receiveByScanReport(eq(TENANT), any(Order.class), eq(OLD_CODE), any());
+    }
+
+    @Test
+    @DisplayName("🔴 扫余料带回专属唛 ⇒ 件级虚拟工序报工只送件入库（不落计件流水）+ 回执带入库标签")
+    void optionPieceVirtualReportCreatesFinishedInboundOnly() {
+        ProcessingSetPartToken optionToken = ProcessingSetPartToken.builder()
+                .id("token-option").tenantId(TENANT).processingOrderId(PO_ID).setId(SET_ID)
+                .orderItemId(ITEM_CLOTH).positionKind("布帘")
+                .pieceKind(ProcessingSetPartToken.KIND_OPTION).optionName("余料带回")
+                .token(TOKEN).deleted(0).build();
+        when(setPartTokenMapper.selectOne(any())).thenReturn(optionToken);
+        when(positionOperationMapper.selectList(any())).thenReturn(List.of());
+        Map<String, Object> inbound = new LinkedHashMap<>();
+        inbound.put("inbound_no", "RK-20261222-0001");
+        inbound.put("bin_code", "A-01");
+        when(finishedGoodsService.completedInboundView(TENANT, TOKEN))
+                .thenReturn(null).thenReturn(inbound);
+        when(finishedGoodsService.receiveByScanReport(eq(TENANT), any(Order.class), eq(TOKEN), eq("张三")))
+                .thenReturn(inbound);
+
+        Map<String, Object> result = service.complete(body(TOKEN), TENANT, "key-opt-10438", WORKER);
+
+        assertThat(result.get("status")).isEqualTo("done");
+        assertThat(result.get("operation_id")).isEqualTo("piece:余料带回");
+        assertThat(result.get("finished_inbound")).isSameAs(inbound);
+        assertThat(result.get("set_no")).isEqualTo(SET_NO);
+        verify(finishedGoodsService).receiveByScanReport(eq(TENANT), any(Order.class), eq(TOKEN), eq("张三"));
+        verify(workLogMapper, never()).insert(any(ProductionWorkLog.class));
+        verify(positionOperationMapper, never()).advanceDoneQtyIfUnchanged(
+                any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("🔴 旧码（加工单级 /o/）+ 单套单部位免选 打包报工 ⇒ 用 scan 的套号换部位码入库（issue #10365）")
+    void legacyPackReportWithSinglePositionAutoSelectionResolvesPartToken() {
+        ProcessingPositionOperation packOp = op("op-pack", ITEM_CLOTH, 3, "打包", "1", "0", new BigDecimal("1.00"));
+        // 加工单级 token 不是部位码 ⇒ 新码未命中；整单只有一套×一个部位 ⇒ 免选直接给部位级视图
+        when(setPartTokenMapper.selectOne(any())).thenReturn(null);
+        when(orderMapper.selectById(OLD_CODE)).thenReturn(order());
+        when(processingOrderMapper.selectActiveByOrderId(ORDER_ID, TENANT)).thenReturn(processingOrder());
+        when(orderSetMapper.selectById(SET_ID)).thenReturn(orderSet());
+        when(orderSetMapper.selectList(any())).thenReturn(List.of(orderSet()));
+        // 免选视图不带 set_id ⇒ 修复侧按套号反查 setId
+        when(orderSetMapper.selectOne(any())).thenReturn(orderSet());
+        stubPending(packOp);
+        when(positionOperationMapper.selectById("op-pack")).thenReturn(packOp);
+        when(setPartTokenMapper.selectBySetPart(TENANT, SET_ID, ITEM_CLOTH)).thenReturn(partToken(TOKEN));
+        Map<String, Object> inbound = new java.util.LinkedHashMap<>();
+        inbound.put("inbound_no", "RK-20261221-0002");
+        when(finishedGoodsService.receiveByScanReport(eq(TENANT), any(Order.class), eq(TOKEN), eq("张三")))
+                .thenReturn(inbound);
+
+        // 请求体只有加工单级 token（H5 免选路径的真实形状，没有 set_id / order_item_id）
+        Map<String, Object> result = service.complete(body(OLD_CODE), TENANT, "key-10365", WORKER);
+
+        assertThat(result.get("status")).isEqualTo("done");
+        assertThat(result.get("finished_inbound")).isEqualTo(inbound);
+        verify(finishedGoodsService).receiveByScanReport(eq(TENANT), any(Order.class), eq(TOKEN), eq("张三"));
+        verify(finishedGoodsService, never()).receiveByScanReport(eq(TENANT), any(Order.class), eq(OLD_CODE), any());
     }
 }

@@ -1,7 +1,7 @@
 # case_ids: MC-012
 """`post-deploy-eval` 的 persona 收窄面（#7340）。
 
-用户 2026-10-19 明确「当前只需要处理 B 端黄金策 agent，不要连带跑 C 端评测」。
+用户 2026-10-19 明确「当前只需要处理 B 端生意管家 agent，不要连带跑 C 端评测」。
 本文件把这条需求锁在 workflow 形态上：
 
 ① dispatch 必须有 `persona` 选择（both / mibao / xiaobu），默认 both；

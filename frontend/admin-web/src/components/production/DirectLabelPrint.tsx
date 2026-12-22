@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import {
   DIRECT_PRINT_READY_HINT,
   directPrintHint,
+  isDirectPrintEnabled,
   probeDirectPrint,
   readLabelPrintEnv,
   type LabelPrintEnv,
@@ -115,6 +116,8 @@ export default function DirectLabelPrint({
 
   const capability = useMemo(() => probeDirectPrint(env ?? readLabelPrintEnv()), [env])
   const hasLabels = labels.length > 0
+  // 只在测试环境暴露（用户 2026-12-16 裁定）：生产域不渲染入口 / 说明 / 隐藏二维码画布。
+  const directPrintEnabled = isDirectPrintEnabled()
 
   /** 与 `labels` **同序**取二维码位图源：无码的位置给 `null`（不画假码） */
   const collectQrSources = (): Array<CanvasImageSource | null> => {
@@ -191,6 +194,8 @@ export default function DirectLabelPrint({
       ? { kind: 'hint' as const, testId: 'direct-print-hint', text: capability.hint }
       : { kind: 'ready' as const, testId: 'direct-print-ready', text: DIRECT_PRINT_READY_HINT }
   const noteIsAlert = note.kind === 'status' && status.kind === 'error'
+
+  if (!directPrintEnabled) return null
 
   return (
     <div className={cn('flex flex-wrap items-center gap-2', className)}>

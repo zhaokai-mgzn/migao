@@ -41,9 +41,9 @@ import static org.mockito.Mockito.when;
  * <p>判据三条，各自**注入式可红**：</p>
  * <ol>
  *   <li><b>顺序确定性</b>：mocked mapper 返回**乱序**行 ⇒ 输出必须是 {@code (operation, position)} /
- *       {@code (priority, id)} 序。去掉比较器 ⇒ 红（返回乱序）。</li>
- *   <li><b>逐字取库（不写死、不换算）</b>：单价 / applicable / 锚点 / 触发键都跟着库行变
- *       （写死常量或做换算 ⇒ 断言不跟着变 ⇒ 红）。</li>
+ *       {@code id} 序（issue #9851：规则无优先级，按 id 稳定只为响应可复现）。去掉比较器 ⇒ 红。</li>
+ *   <li><b>逐字取库（不写死、不换算）</b>：单价 / applicable / 触发键都跟着库行变
+ *       （写死常量或做换算 ⇒ 断言不跟着变 ⇒ 红）。规则无锚点 / 无优先级，历史列不上读面。</li>
  *   <li><b>行过滤只有 租户/软删/停用（+ 规则表 action）</b>：断言落在 SQL 条件上
  *       —— 加一条值过滤（如 {@code applicable=true}）会让矩阵少格。</li>
  * </ol>
@@ -150,13 +150,14 @@ class ProductionRoutingReadServiceTest {
     }
 
     @Test
-    @DisplayName("规则：乱序入库 ⇒ 按 (priority, id) 输出（同 priority 按 id —— priority 撞档时顺序必须可预测）")
-    void routeRulesSortsByPriorityThenId() {
+    @DisplayName("规则：乱序入库 ⇒ 按 id 稳定输出（issue #9851：priority 无业务语义，旧值再小也不先出）")
+    void routeRulesSortsByIdStablyIgnoringLegacyPriority() {
+        // 旧 priority 与 id 刻意相反：若读面仍按 priority 排，下面的期望立刻红。
         when(productionRouteRuleMapper.selectList(any())).thenReturn(List.of(
-                rule("rr-v70-26", "option", "防翘扣", null, "insert", "防翘扣", "三边", 260),
-                rule("rr-v70-02", "craft", "韩褶", "布帘", "insert", "上车布", "韩褶", 20),
-                rule("rr-v70-01", "craft", "韩褶", null, "insert", "韩褶", "三边", 20),
-                rule("rr-v70-11", "option", "拼1次", null, "insert", "拼1次", "三边", 110)));
+                rule("rr-v70-26", "option", "防翘扣", null, "insert", "防翘扣", "三边", 10),
+                rule("rr-v70-02", "craft", "韩褶", "布帘", "insert", "上车布", "韩褶", 40),
+                rule("rr-v70-01", "craft", "韩褶", null, "insert", "韩褶", "三边", 999),
+                rule("rr-v70-11", "option", "拼1次", null, "insert", "拼1次", "三边", 1)));
 
         List<Map<String, Object>> rows = service().routeRules(TENANT);
 
@@ -330,14 +331,11 @@ class ProductionRoutingReadServiceTest {
     }
 
     @Test
-    @DisplayName("规则：10 键逐字（含 null 的 position/after_operation 保留为 null，不省略键）")
-    void routeRulesCarriesTenKeysVerbatim() {
-        // 第二行 = 一条**普通 remove 规则**的夹具：本判据是「10 键逐字 + null 的 position/after_operation
-        // 保留为 null（不省略键）」，与「四爪钩是否合法工艺」无关。
-        // ⚠️ 原夹具是 `rr-v70-05 craft=四爪钩 remove 定型`（priority 50）—— 该规则随 issue #4365 退场
-        //    （四爪钩是加工项/配件、不是工艺；存量库由 V135__retire_craft_sig_hook.sql 软删）
-        //    ⇒ 换成**终态仍在**的同形态规则 `rr-v70-07 穿杆`（同为 remove + position/after 皆 null），
-        //    断言一字未动（判据强度不变）。
+    @DisplayName("规则：8 键逐字（无 after_operation / priority；null 的 position 保留为 null，不省略键）")
+    void routeRulesCarriesEightKeysWithoutLegacyAnchorOrPriority() {
+        // 夹具**故意**在历史列 after_operation / priority 里放值（存量库仍有这些列）：
+        // issue #9851 起规则无锚点、无优先级 ⇒ 读面既不得回显这两个键，也不得让它们影响排序。
+        // 第二行 = 一条**普通 remove 规则**（`穿杆`，终态仍在）：断言 null 的 position 保留为 null。
         when(productionRouteRuleMapper.selectList(any())).thenReturn(List.of(
                 rule("rr-v70-02", "craft", "韩褶", "布帘", "insert", "上车布", "韩褶", 20),
                 rule("rr-v70-07", "craft", "穿杆", null, "remove", "定型", null, 70)));
@@ -347,17 +345,15 @@ class ProductionRoutingReadServiceTest {
         assertThat(rows).hasSize(2);
         Map<String, Object> insert = rows.get(0);
         assertThat(insert.keySet()).containsExactly("id", "trigger_kind", "trigger_value", "position",
-                "action", "operation", "after_operation", "priority", "status", "customer_unit_price");
+                "action", "operation", "status", "customer_unit_price");
+        assertThat(insert).doesNotContainKeys("after_operation", "priority");
         assertThat(insert.get("trigger_value")).isEqualTo("韩褶");
         assertThat(insert.get("position")).isEqualTo("布帘");
-        assertThat(insert.get("after_operation")).isEqualTo("韩褶");
-        assertThat(insert.get("priority")).isEqualTo(20);
         Map<String, Object> remove = rows.get(1);
         assertThat(remove.get("action")).isEqualTo("remove");
         assertThat(remove).containsKey("position");
         assertThat(remove.get("position")).isNull();
-        assertThat(remove).containsKey("after_operation");
-        assertThat(remove.get("after_operation")).isNull();
+        assertThat(remove).doesNotContainKeys("after_operation", "priority");
     }
 
     @Test
@@ -372,15 +368,14 @@ class ProductionRoutingReadServiceTest {
         // ① 变体名 ⇒ 逻辑名（写面管不住存量行；读面兜住 ⇒ 规则表 / 删除确认文案不再上屏「精裁-布」）
         Map<String, Object> legacy = rowOf(rows, "韩褶");
         assertThat(legacy.get("operation")).isEqualTo("精裁");
-        assertThat(legacy.get("after_operation")).isEqualTo("精裁");
-        // ② 未登记的自定义名 / null 锚点：归一后等于自身 / 仍是 null（不凭空造名、不省略键）
+        // ② 未登记的自定义名：归一后等于自身（不凭空造名、不省略键）
         Map<String, Object> custom = rowOf(rows, "防翘扣");
         assertThat(custom.get("operation")).isEqualTo("测试22");
-        assertThat(custom).containsKey("after_operation");
-        assertThat(custom.get("after_operation")).isNull();
-        // ③ 键集一字不动（10 键：归一不新增也不删键）—— 前端口径不受影响
+        // ③ 键集一字不动（8 键：归一不新增也不删键；历史 after_operation/priority 不上读面）
         assertThat(legacy.keySet()).containsExactly("id", "trigger_kind", "trigger_value", "position",
-                "action", "operation", "after_operation", "priority", "status", "customer_unit_price");
+                "action", "operation", "status", "customer_unit_price");
+        assertThat(legacy).doesNotContainKeys("after_operation", "priority");
+        assertThat(custom).doesNotContainKeys("after_operation", "priority");
     }
 
     @Test
@@ -393,7 +388,7 @@ class ProductionRoutingReadServiceTest {
 
         List<Map<String, Object>> rows = service().routeRules(TENANT);
 
-        // ⚠️ 输出顺序 = (priority, id) ⇒ 按 trigger_value 取行，**不**按入库序取下标
+        // ⚠️ 输出顺序 = id ⇒ 按 trigger_value 取行，**不**按入库序取下标
         Map<String, Object> priced = rowOf(rows, "拼2次");
         Map<String, Object> unpriced = rowOf(rows, "防翘扣");
         Map<String, Object> craft = rowOf(rows, "韩褶");

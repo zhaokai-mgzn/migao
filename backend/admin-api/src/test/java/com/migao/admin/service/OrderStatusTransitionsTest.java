@@ -1,4 +1,4 @@
-// case_ids: OR-045, OR-046
+// case_ids: OR-045, OR-046, OR-080
 package com.migao.admin.service;
 
 import com.migao.admin.exception.BusinessException;
@@ -80,5 +80,30 @@ class OrderStatusTransitionsTest {
         java.lang.reflect.Field l = OrderService.class.getDeclaredField("ORDER_STATUS_LABELS");
         l.setAccessible(true);
         assertThat(l.get(null)).isSameAs(OrderStatusTransitions.ORDER_STATUS_LABELS);
+    }
+
+    @Test
+    @DisplayName("🔴 内容可编辑闸门（issue #10387）：无加工单只放待付款；有初始化态加工单再放已确认/生产中/已打包")
+    void contentEditabilityGate() {
+        // 没有活跃加工单：只有待付款可改（既有口径）
+        assertThat(OrderStatusTransitions.isContentEditable("pending", null)).isTrue();
+        for (String status : Set.of("confirmed", "producing", "packed", "shipped", "completed", "cancelled")) {
+            assertThat(OrderStatusTransitions.isContentEditable(status, null))
+                    .as("无加工单时 %s 不可改", status).isFalse();
+        }
+        // 活跃加工单 = 初始化态：待付款/已确认/生产中/已打包可改；已发货/已完成/已取消仍拒绝
+        for (String status : Set.of("pending", "confirmed", "producing", "packed")) {
+            assertThat(OrderStatusTransitions.isContentEditable(status, "generated"))
+                    .as("%s + 初始化态加工单可改", status).isTrue();
+        }
+        for (String status : Set.of("shipped", "completed", "cancelled")) {
+            assertThat(OrderStatusTransitions.isContentEditable(status, "generated"))
+                    .as("%s 即使加工单是初始化态也不可改", status).isFalse();
+        }
+        // 活跃加工单已发加工/加工中/完成/出库完成：即使待付款也拒绝（内容已固化）
+        for (String poStatus : Set.of("issued", "in_processing", "completed", "outbound_completed")) {
+            assertThat(OrderStatusTransitions.isContentEditable("pending", poStatus))
+                    .as("加工单 %s ⇒ 不可改", poStatus).isFalse();
+        }
     }
 }

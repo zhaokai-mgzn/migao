@@ -652,7 +652,7 @@ ON CONFLICT (id) DO NOTHING;
 --   → `GET /api/admin/finance/transactions`）⇒ **这条断言要求夹具里有流水行**。
 --   本文件此前**一行都没有**（15 张表的 INSERT 里没有它）⇒ 上轮评测的假红逐字：
 --   `❌ output_verify[finance_api]: items 期望非空，实际 []` · `data=finance_api(items=0 total=0)`
---   —— 读起来像「黄金策查不到流水」，真因是**夹具没给数据**（本仓反复踩的归因盲区）。
+--   —— 读起来像「生意管家查不到流水」，真因是**夹具没给数据**（本仓反复踩的归因盲区）。
 --
 -- 口径（三条，改这里要一起改）：
 --   ① `occurred_at` 取 `NOW()`：工具在缺时间参数时自动补「本月 1 号 ~ 今天」
@@ -827,7 +827,10 @@ END $$;
 --
 -- 幂等：行已存在则不动（`WHERE NOT EXISTS`），随后把**声明值**归一回（`hem_margin = 0.3`）——
 -- 后者是给「上一跑 restore 失败 / 中途崩」兜底的：同一输入连跑两次终态逐值一致。
--- 数值口径 = `schema.sql` 的列默认值（`hem_margin 0.3`），不另编一套。
+-- 数值口径 = **刻意钉死**的 0.3：PP-023 的「改前」基准要确定，且与本用例的 `pre_clean` / `post_clean`
+-- （`craft_calc_config_restore keys: hem_margin: 0.3`）逐值一致。⚠️ 它与**产品列默认值**已解耦
+-- （issue #9861 起默认值是 0.03，见 `V237__set_craft_calc_hem_margin_default_003.sql`）——
+-- 本种子**不跟随默认值**，否则 PP-023 的期望值要一起改，而它验的是写路径、不是默认值。
 INSERT INTO craft_calc_configs (id, tenant_id)
 SELECT 'ccc_eval_tenant1', 1
 WHERE NOT EXISTS (

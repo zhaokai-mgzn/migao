@@ -7,7 +7,7 @@
 - 降级：模型异常 / 超时 / 工厂失败 / 非 JSON ⇒ HTTP 200 + `degraded=true` + 空映射 + 中文说明
 - 入参非法（headers / fields 为空、超出提示词预算）⇒ 400 且**不调用**模型
 """
-# case_ids: MIG-001, MIG-002, MIG-003
+# case_ids: MIG-001, MIG-002, MIG-003, MIG-011, MIG-013
 
 import asyncio
 import json
@@ -18,7 +18,7 @@ import pytest
 from app.api.migration import (
     MAX_FIELDS,
     MAX_HEADERS,
-    CustomerMappingRequest,
+    MigrationMappingRequest,
     _build_messages,
     _mask_value,
 )
@@ -155,7 +155,7 @@ class TestPromptPiiMasking:
     def test_messages_are_single_system_and_human(self):
         from langchain_core.messages import HumanMessage, SystemMessage
 
-        messages = _build_messages(CustomerMappingRequest(**_payload()))
+        messages = _build_messages(MigrationMappingRequest(**_payload()), "客户")
         assert isinstance(messages[0], SystemMessage)
         assert isinstance(messages[1], HumanMessage)
         assert "target_field" in messages[0].content
@@ -353,3 +353,87 @@ class TestEndpointContract:
         data = client.post(ENDPOINT, json=_payload()).json()["data"]
         assert set(data) == {"mappings", "degraded", "message"}
         assert "samples" not in json.dumps(data, ensure_ascii=False)
+
+
+# ============ 6. 库存 / 订单映射端点（issue #9761） ============
+
+INVENTORY_ENDPOINT = "/api/internal/migration/inventory-mapping"
+ORDER_ENDPOINT = "/api/internal/migration/order-mapping"
+
+INVENTORY_FIELDS = [
+    {"key": "skuCode", "label": "货号", "required": True, "type": "string", "aliases": ["货品编码"]},
+    {"key": "quantity", "label": "剩余米数", "required": True, "type": "decimal", "aliases": ["库存数量"]},
+]
+
+ORDER_FIELDS = [
+    {"key": "externalOrderNo", "label": "旧订单号", "required": True, "type": "string", "aliases": ["单据编号"]},
+    {"key": "customerPhone", "label": "客户电话", "required": False, "type": "string", "aliases": ["手机号"]},
+    {"key": "skuCode", "label": "货号", "required": True, "type": "string", "aliases": ["货品编码"]},
+    {"key": "quantity", "label": "数量", "required": True, "type": "decimal", "aliases": ["米数"]},
+    {"key": "unitPrice", "label": "单价", "required": True, "type": "decimal", "aliases": ["成交价"]},
+]
+
+
+class TestInventoryAndOrderMapping:
+    def test_inventory_mapping_uses_inventory_prompt(self, client, monkeypatch):
+        fake = _fake_llm(
+            monkeypatch,
+            content=json.dumps({"mappings": [
+                {"source_index": 0, "target_field": "skuCode", "confidence": 0.95, "reason": "货号"},
+                {"source_index": 1, "target_field": "quantity", "confidence": 0.9, "reason": "数量"},
+            ]}),
+        )
+        payload = {
+            "headers": ["货品编码", "库存数量"],
+            "samples": [["SKU-1", "12.5"]],
+            "fields": INVENTORY_FIELDS,
+        }
+
+        resp = client.post(INVENTORY_ENDPOINT, json=payload)
+
+        assert resp.status_code == 200
+        body = resp.json()["data"]
+        assert [m["target_field"] for m in body["mappings"]] == ["skuCode", "quantity"]
+        assert "期初库存" in _prompt_text(fake)
+        assert "客户" not in _prompt_text(fake)
+
+    def test_order_mapping_masks_phone_before_prompt(self, client, monkeypatch):
+        fake = _fake_llm(
+            monkeypatch,
+            content=json.dumps({"mappings": [
+                {"source_index": 0, "target_field": "externalOrderNo", "confidence": 0.95},
+            ]}),
+        )
+        payload = {
+            "headers": ["单据编号", "手机号", "货品编码", "米数", "成交价"],
+            "samples": [["SO-1", "13800138000", "SKU-1", "10", "12.50"]],
+            "fields": ORDER_FIELDS,
+        }
+
+        resp = client.post(ORDER_ENDPOINT, json=payload)
+
+        assert resp.status_code == 200
+        prompt = _prompt_text(fake)
+        assert "13800138000" not in prompt
+        assert "138******00" in prompt
+        assert "历史订单" in prompt
+
+    def test_inventory_invalid_input_has_its_own_code(self, client, monkeypatch):
+        calls = []
+        monkeypatch.setattr(LLMFactory, "create_mapping_llm", lambda: calls.append(1) or _FakeLLM())
+
+        resp = client.post(INVENTORY_ENDPOINT, json={"headers": [], "samples": [], "fields": INVENTORY_FIELDS})
+
+        assert resp.status_code == 400
+        assert resp.json()["detail"]["error"]["code"] == "MIGRATION_INVENTORY_MAPPING_INVALID_INPUT"
+        assert calls == []
+
+    def test_order_invalid_input_has_its_own_code(self, client, monkeypatch):
+        calls = []
+        monkeypatch.setattr(LLMFactory, "create_mapping_llm", lambda: calls.append(1) or _FakeLLM())
+
+        resp = client.post(ORDER_ENDPOINT, json={"headers": [], "samples": [], "fields": ORDER_FIELDS})
+
+        assert resp.status_code == 400
+        assert resp.json()["detail"]["error"]["code"] == "MIGRATION_ORDER_MAPPING_INVALID_INPUT"
+        assert calls == []

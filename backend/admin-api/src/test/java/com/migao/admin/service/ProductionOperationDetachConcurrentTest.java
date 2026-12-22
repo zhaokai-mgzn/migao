@@ -279,6 +279,7 @@ class ProductionOperationDetachConcurrentTest {
         // 读面用**真实对象**（只 mock Mapper）：命中格/归一/护栏与生产同源
         return new ProductionOperationCommandService(
                 productionOperationMapper, priceVersionMapper, productionOperationPositionMapper,
+                productionRouteRuleMapper,
                 new ProductionOperationQueryService(productionOperationMapper, productionRouteTemplateMapper,
                         productionRouteRuleMapper, productionOperationPositionMapper,
                         productionCraftMapper, productionRouteSignalMapper));

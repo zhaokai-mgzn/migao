@@ -85,6 +85,12 @@ export default function OrderLinePicker({
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-sm font-medium text-neutral-900">{item.entry.name}</span>
               <span className="shrink-0 text-xs text-neutral-500">
+                {/* #9688 D-6：行级宽高要在选品时就看得见（否则只能建行后再核对） */}
+                {(item.entry.width !== null || item.entry.height !== null) && (
+                  <span data-testid={`order-line-picker-size-${index}`} className="mr-2">
+                    帘宽 {item.entry.width ?? '—'} / 帘高 {item.entry.height ?? '—'}
+                  </span>
+                )}
                 {item.entry.quantity !== null ? `数量 ${item.entry.quantity}` : '数量未逐条对应'}
               </span>
             </div>

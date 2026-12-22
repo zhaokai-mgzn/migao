@@ -13,10 +13,12 @@
 `chat.py` 保留同名 re-export ⇒ 既有调用点与外部 import 面零改动。
 """
 
+import json
 import re
 from typing import (
     Any,
     Dict,
+    List,
     Optional,
 )
 from loguru import logger
@@ -182,13 +184,36 @@ def _normalize_order_card_data(data: Dict[str, Any]) -> Optional[Dict[str, Any]]
     if not isinstance(order_list, list) or len(order_list) == 0:
         return None
 
+    # issue #10117：同一订单可能在上游列表里出现多次（模型重复调用 / 上游重复记录）
+    # ⇒ 按订单身份去重（保序）；无 id / 订单号的记录无法判定同一性，原样保留（不误删）。
+    unique_orders: List[Any] = []
+    seen_orders: set[str] = set()
+    for order in order_list:
+        ident = ""
+        if isinstance(order, dict):
+            ident = str(order.get("id") or order.get("order_no") or order.get("orderNo") or "")
+        if ident:
+            if ident in seen_orders:
+                continue
+            seen_orders.add(ident)
+        unique_orders.append(order)
+    order_list = unique_orders
+
     if len(order_list) == 1:
         return {"order": order_list[0]}
     return {"orders": order_list}
 
 
-def _card_payload(tool_name: str, result: Dict[str, Any]) -> tuple[Optional[str], Optional[Dict[str, Any]]]:
+def _card_payload(
+    tool_name: str,
+    result: Dict[str, Any],
+    seen: Optional[set] = None,
+) -> tuple[Optional[str], Optional[Dict[str, Any]]]:
     """统一计算要下发的卡片类型与载荷。
+
+    Args:
+        seen: 本轮已发卡载荷签名集合（同卡型 + 同载荷只发一次，issue #10117）。
+              chat.py 的每个调用点必须传入同一个集合；不传则不去重（纯函数兼容）。
 
     Returns:
         (card_type, data)：不需要下发时返回 (None, None)。
@@ -203,6 +228,11 @@ def _card_payload(tool_name: str, result: Dict[str, Any]) -> tuple[Optional[str]
         data = _normalize_order_card_data(data)
         if data is None:
             return None, None
+    if seen is not None:
+        signature = f"{card_type}:{json.dumps(data, ensure_ascii=False, sort_keys=True, default=str)}"
+        if signature in seen:
+            return None, None
+        seen.add(signature)
     return card_type, data
 
 def _mask_for_customer(text: str, context) -> str:
@@ -229,7 +259,7 @@ def _sanitize_outbound_text(text: str, context) -> str:
     """**出站文本单一收口**：C 端脱敏 + 双端内部路由清洗（issue #7236）。
 
     与 `_mask_for_customer` 的分工：脱敏只对 C 端（B 端客服要照实号码联系顾客），
-    内部路由清洗**双端都要**——商家同样看不懂技术路径原文（2026-10-18 实测：黄金策回复
+    内部路由清洗**双端都要**——商家同样看不懂技术路径原文（2026-10-18 实测：生意管家回复
     『发货需要在后台「销售订单」页…找到该订单』把前端路由当成了展示文案；
     页面 2026-10-20 由「订单列表」正名为「销售订单」，issue #7354）。追加这一层
     **不改变**脱敏语义（先脱敏、后清洗；清洗只动前端路由 token，不动手机号掩码）。
@@ -287,7 +317,7 @@ def _mask_card_for_customer(data: dict, context) -> dict:
 
 
 # 收尾守卫（issue #3929 → #3967 → #4013 A7）：模型文本把顾客**指向一个控件**，但本轮
-# 既没发交互载荷、也没调 interact 工具 ⇒ 顾客侧无卡可点（生产实证：黄金策 flash 频繁
+# 既没发交互载荷、也没调 interact 工具 ⇒ 顾客侧无卡可点（生产实证：生意管家 flash 频繁
 # 只说「请点下方确认卡片」而不发卡）。命中时把声称片段改写为「回复『确认』」纯文本指引，
 # 只影响落库/后续上下文文本（assistant_content），full_response 原值不动。
 #

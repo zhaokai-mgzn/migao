@@ -276,7 +276,6 @@ export default function MessageInput({
                 placeholder={voiceSupported ? `发消息或${HOLD_LABEL}` : PLACEHOLDER_TEXT}
                 placeholderClass='message-input__placeholder'
                 maxlength={500}
-                autoHeight
                 adjustPosition
                 confirmType='send'
                 showConfirmBar={false}

@@ -3,10 +3,10 @@
  *
  * ## 它解决什么
  *
- * 黄金策是**浮动面板**（`components/ai-assistant/FloatingAssistant.tsx` 挂载
+ * 生意管家是**浮动面板**（`components/ai-assistant/FloatingAssistant.tsx` 挂载
  * `components/business/MibaoChatPanel.tsx`，挂在 `(dashboard)/layout.tsx`）⇒
- * 商家可以站在建品页 / 建单页上直接跟黄金策说话，**表单就在屏幕下方**。
- * 黄金策识别完要把字段推给当前页面表单 —— 本模块就是那条通道。
+ * 商家可以站在建品页 / 建单页上直接跟生意管家说话，**表单就在屏幕下方**。
+ * 生意管家识别完要把字段推给当前页面表单 —— 本模块就是那条通道。
  *
  * ## 🔴 为什么是内存事件（硬约束 1：零 PII 落盘）
  *
@@ -28,13 +28,16 @@
  * （判据 5：防止后人把纯技术能力变成「必须有 Agent 才能用」）。
  */
 import type { RecognizedField } from './api'
+import type { PageFillLineItem } from './image-recognize'
 import { RECOGNIZE_SOURCE_TAG } from './image-recognize'
+
+export type { PageFillLineItem }
 
 /** SSE 事件名 / 计划组件名（与后端 `app/api/sse.py::SSEEvent.page_fill` 同源） */
 export const PAGE_FILL_COMPONENT = 'page_fill'
 
 /** **Agent 解读/推荐**的来源标记（与 `[图片识别]` 必须不同：否则商家无从判断该信哪一格） */
-export const PAGE_FILL_SOURCE_INTERPRETED = '[黄金策解读]'
+export const PAGE_FILL_SOURCE_INTERPRETED = '[生意管家解读]'
 
 /**
  * **商家在文字框里明说的字面事实**的来源标记（issue #7528）。
@@ -76,6 +79,8 @@ export interface PageFillPlan {
   component: typeof PAGE_FILL_COMPONENT
   target_type: PageFillTarget
   fields: PageFillField[]
+  /** 多行单的行级清单（恒在数组；空数组 = 没有多行信息） */
+  line_items?: PageFillLineItem[]
 }
 
 function isTarget(value: unknown): value is PageFillTarget {

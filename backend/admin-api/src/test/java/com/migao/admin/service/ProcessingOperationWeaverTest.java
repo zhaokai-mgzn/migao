@@ -7,6 +7,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -68,20 +70,6 @@ class ProcessingOperationWeaverTest {
 
         assertThat(ProcessingOperationWeaver.processingItemNames(entry))
                 .containsExactly("韩褶");
-    }
-
-    @Test
-    @DisplayName("seq 重排：从 1 起逐条连续（条件工序插入后序号必须对齐，否则页面按 seq 排会错位）")
-    void renumberSeqRewritesSequenceFromOne() {
-        List<Map<String, Object>> operations = new ArrayList<>();
-        operations.add(new LinkedHashMap<>(Map.of("operation", "精裁", "seq", 9)));
-        operations.add(new LinkedHashMap<>(Map.of("operation", "三边", "seq", 3)));
-        operations.add(new LinkedHashMap<>(Map.of("operation", "打包")));
-
-        ProcessingOperationWeaver.renumberSeq(operations);
-
-        assertThat(operations).extracting(op -> op.get("seq")).containsExactly(1, 2, 3);
-        assertThat(operations).extracting(op -> op.get("operation")).containsExactly("精裁", "三边", "打包");
     }
 
     @Test
@@ -151,5 +139,26 @@ class ProcessingOperationWeaverTest {
                 ProductionRouteRule.builder().id("r3").position("纱帘").build(), "纱帘")).isTrue();
         assertThat(ProcessingOperationWeaver.rulePositionMatches(
                 ProductionRouteRule.builder().id("r4").position("纱帘").build(), "布帘")).isFalse();
+    }
+
+    @Test
+    @DisplayName("类级守卫：生产代码不得再调用 insertConditionalOperations（条件工序只由 buildRoute 一处计算）")
+    void noProductionCallerOfSecondConditionWeavingPath() throws Exception {
+        List<String> offenders = new ArrayList<>();
+        Path sourceRoot = Path.of("src/main/java");
+        try (var walk = Files.walk(sourceRoot)) {
+            for (Path file : (Iterable<Path>) walk::iterator) {
+                if (!file.toString().endsWith(".java")
+                        || file.getFileName().toString().equals("ProcessingOperationWeaver.java")) {
+                    continue;
+                }
+                if (Files.readString(file).contains("insertConditionalOperations(")) {
+                    offenders.add(file.toString());
+                }
+            }
+        }
+        assertThat(offenders)
+                .as("条件工序若被第二处再次编织，会把被「部位条件」排除的主线工序重新插回（issue #10342）")
+                .isEmpty();
     }
 }

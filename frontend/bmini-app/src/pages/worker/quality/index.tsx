@@ -38,6 +38,7 @@ import { scanResolve, type ScanSelection } from '../../../services/productionSer
 import { fetchQualityLatest } from '../../../services/workerQualityService'
 import { fetchCurrentWorker } from '../../../services/workerService'
 import { clearWorkerSession, hasWorkerSession } from '../../../utils/workerSession'
+import { useWorkerReadyOnShow } from '../../../utils/useWorkerReadyOnShow'
 import {
   QUALITY_WORKER_LOGIN_REQUIRED,
   REPORT_PAGE_ROUTE,
@@ -47,6 +48,7 @@ import { resolveScanLanding } from '../../../utils/scanInput'
 // 🔴 h5 里没有原生扫码（Taro 侧只在微信内可用）⇒ 本文件必须有**显式平台分支**，
 // 否则「点了没反应」是静默失败（守卫 tests/h5-platform-api-guard.test.ts）。
 import { canUseNativeScan } from '../../../utils/platform'
+import { scanCode } from '../../../utils/nativeScan'
 import {
   QUALITY_EMPTY_HINT,
   QUALITY_NOT_ENABLED_HINT,
@@ -68,7 +70,10 @@ import {
 } from '../../../utils/workerReadFaces'
 import { WorkerReadLegacyPicker, WorkerReadScanEntry } from '../../../components/WorkerReadEntry'
 import { WorkerBackLink } from '../../../components/WorkerBackLink'
+import { WorkerScanBar } from '../../../components/WorkerScanBar'
 import PrivacyPopup from '../../../components/privacy/PrivacyPopup'
+import { useFontScale } from '../../../hooks/useFontScale'
+import { fontScaleClass } from '../../../utils/fontScale'
 import './index.scss'
 
 /** 页面标题（工人这里说的是「质检记录」：这一件做过什么，不是「质量判定」这个研发词）。 */
@@ -81,6 +86,8 @@ export const QUALITY_READ_FAILED_HINT = '读取质检记录失败，请重试'
 export type QualityNotice = { kind: 'notEnabled' | 'failed'; text: string } | null
 
 export default function WorkerQualityPage() {
+  const fontScale = useFontScale()
+  useWorkerReadyOnShow()
   const workerReady = hasWorkerSession()
   const [state, setState] = useState<ReadFaceState>(() => readFaceInitial(null))
   const [manual, setManual] = useState('')
@@ -174,7 +181,7 @@ export default function WorkerQualityPage() {
     // （按钮本身也不渲染，见 WorkerReadScanEntry），这里是第二道（fail-closed）。
     if (!canUseNativeScan()) return
     try {
-      const result = await Taro.scanCode({ scanType: ['qrCode', 'barCode'] })
+      const result = await scanCode({ scanType: ['qrCode', 'barCode'] })
       const code = resolveScanLanding({ text: (result as any)?.result }).code
       if (code) await resolve(code)
     } catch {
@@ -186,9 +193,15 @@ export default function WorkerQualityPage() {
   const records = qualityRecordRows(quality?.records)
   const stateText = qualityStateText(quality)
   const operationHint = operationNotReadyHint(state.view)
+  // 状态词的颜色档（issue #10139 视觉重做）：颜色 + 字两重表达，车间弱光也分得清。
+  const stateTone =
+    stateText === '正常' ? 'ok'
+      : stateText === '待复检' ? 'warn'
+        : stateText === '已判报废' ? 'danger'
+          : 'muted'
 
   return (
-    <View className='worker-quality'>
+    <View className={`worker-quality ${fontScaleClass(fontScale)}`}>
       <View className='worker-quality__header'>
         <WorkerBackLink />
         <Text className='worker-quality__title'>{QUALITY_TITLE}</Text>
@@ -252,6 +265,7 @@ export default function WorkerQualityPage() {
           prefix='worker-quality'
           state={state}
           onPickSet={(setId, setNo) => setState((prev) => readPickSet(prev, setId, setNo))}
+          onResetSet={() => setState((prev) => ({ ...prev, selection: { setId: null, orderItemId: null } }))}
           onPickPosition={(orderItemId, positionName) => {
             const next = readPickPosition(state, orderItemId, positionName)
             setState(next)
@@ -268,7 +282,10 @@ export default function WorkerQualityPage() {
             <Text className='worker-quality__piece' data-testid='worker-quality-piece'>
               {pieceText(state.view)}
             </Text>
-            <Text className='worker-quality__state' data-testid='worker-quality-state'>
+            <Text
+              className={`worker-quality__state worker-quality__state--${stateTone}`}
+              data-testid='worker-quality-state'
+            >
               {stateText}
             </Text>
           </View>
@@ -280,6 +297,11 @@ export default function WorkerQualityPage() {
               {operationHint}
             </Text>
           ) : null}
+
+          <View className='worker-quality__section'>
+            <Text className='worker-quality__section-title'>检查记录</Text>
+            <Text className='worker-quality__section-sub'>最近在前，按检查时间排列</Text>
+          </View>
 
           {records.length > 0 ? (
             <View className='worker-quality__records' data-testid='worker-quality-records'>
@@ -305,27 +327,48 @@ export default function WorkerQualityPage() {
               ))}
             </View>
           ) : quality?.error ? null : quality?.loading ? (
-            <Text className='worker-quality__hint' data-testid='worker-quality-loading'>
-              质检记录读取中…
-            </Text>
+            <View className='worker-quality__placeholder'>
+              <Text className='worker-quality__hint' data-testid='worker-quality-loading'>
+                质检记录读取中…
+              </Text>
+            </View>
           ) : (
-            <Text className='worker-quality__hint' data-testid='worker-quality-empty'>
-              {QUALITY_EMPTY_HINT}
-            </Text>
+            <View className='worker-quality__placeholder'>
+              <Text className='worker-quality__hint' data-testid='worker-quality-empty'>
+                {QUALITY_EMPTY_HINT}
+              </Text>
+            </View>
           )}
 
-          <Text className='worker-quality__hint'>{READ_ONLY_NOTICE}</Text>
-          <Button
-            className='worker-quality__action'
-            data-testid='worker-quality-report'
-            onClick={() => {
-              void Taro.navigateTo({ url: reportHandoffUrl(REPORT_PAGE_ROUTE, token) })
-            }}
-          >
-            去报工
-          </Button>
+          <View className='worker-quality__footer'>
+            <Text className='worker-quality__hint'>{READ_ONLY_NOTICE}</Text>
+            <Button
+              className='worker-quality__action'
+              data-testid='worker-quality-report'
+              onClick={() => {
+                void Taro.navigateTo({ url: reportHandoffUrl(REPORT_PAGE_ROUTE, token) })
+              }}
+            >
+              去报工
+            </Button>
+            <Button
+              className='worker-quality__action'
+              data-testid='worker-quality-rescan'
+              onClick={() => {
+                setState(readFaceInitial(state.worker))
+                setManual('')
+                setToken('')
+                setNotice(null)
+                setQuality(null)
+              }}
+            >
+              再查一个
+            </Button>
+          </View>
         </View>
       ) : null}
+      {/* 全局悬浮「扫一扫」（issue #10063） */}
+      <WorkerScanBar />
       {/* 微信隐私授权弹窗：本页会（直接或经工具模块）触发隐私接口，弹窗挂在本页才显示得出来 */}
       <PrivacyPopup />
     </View>

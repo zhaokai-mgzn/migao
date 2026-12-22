@@ -224,8 +224,14 @@ def check_bootstrap(text: str) -> str:
     assert re.search(r"\bmktemp\s+-d\b", cmd), "bootstrap 未用 `mktemp -d` 建 per-run 唯一源码目录"
     assert re.search(r"\bmktemp\b", cmd), "bootstrap 未用 `mktemp` 建 per-run 唯一临时包"
 
-    # ③ 装 deploy.sh 必须「先写临时名再 mv -f」（原子替换，读者永不见半成品）
-    assert re.search(r"\bmv\s+-f\b", cmd), "bootstrap 装 deploy.sh 未走 `mv -f` 原子替换"
+    # ③ 装 deploy.sh 必须「先写临时名再 mv -f」（原子替换，读者永不见半成品）。
+    # ⚠️ issue #10363 之后 bootstrap 里还有一条缓存 mv（`$TAR` → `.src-cache/...`）⇒ 不能只判
+    #    「出现任意 mv -f」，必须判**deploy.sh 安装那一句**本身是 cp→临时名 + mv -f。
+    assert re.search(
+        r'cp\s+"\$SRC"/deploy/swas/deploy\.sh\s+\S*\.deploy\.sh\.new\s*&&\s*'
+        r'mv\s+-f\s+\S*\.deploy\.sh\.new\s+/opt/migao-deploy/deploy\.sh',
+        cmd,
+    ), "bootstrap 装 deploy.sh 未走「临时名 + mv -f」原子替换（判据：必须 mv -f 到 deploy.sh）"
     assert not re.search(r"\bcp\b[^&;|]*?\s/opt/migao-deploy/deploy\.sh\b", cmd), (
         "bootstrap 仍用 `cp` 直接写 /opt/migao-deploy/deploy.sh（截断+写入，非原子）"
     )
@@ -703,3 +709,21 @@ def test_cp_install_tears_and_mv_install_does_not(tmp_path):
         "（要么文件太小、要么读者循环没跑起来），不得据此宣称 `mv` 更安全"
     )
     assert _torn_trials(tmp_path, "mv") == 0, "`mv -f` 形态出现撕裂 ⇒ 原子性不成立"
+
+
+def test_bootstrap_reuses_cached_source_tarball_for_same_ref(tmp_path):
+    """issue #10363：同一 ref 的两个 bootstrap 只下载一次整仓 tar（缓存命中）。"""
+    cmd = check_bootstrap(read_script())
+    shared_tmp = tmp_path / "shared"
+    shared_tmp.mkdir()
+    run = _mkrun(tmp_path, "cache-same-ref", slow_cp=False)
+    for i in (1, 2):
+        p = _spawn(run, cmd, shared_tmp)
+        out, _ = p.communicate(timeout=60)
+        assert p.returncode == 0, f"第 {i} 次 bootstrap 失败：{out[-400:]}"
+        assert "stub-deploy sha-testtag" in out, f"第 {i} 次没执行 deploy.sh：{out[-400:]}"
+    calls = run["log"].read_text().splitlines()
+    assert len(calls) == 1, f"同一 ref 的两个 bootstrap 应只下载一次，实际 {len(calls)}：{calls}"
+    cache = list((run["dir"] / "opt-migao-deploy" / ".src-cache").glob("*.tar.gz"))
+    assert len(cache) == 1, f"缓存 tar 数量不对：{cache}"
+    assert not list(shared_tmp.iterdir()), "bootstrap 临时产物未清理"

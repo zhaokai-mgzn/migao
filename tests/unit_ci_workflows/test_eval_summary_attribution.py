@@ -366,6 +366,11 @@ class TestCompletionCarriesReasons:
              本夹具该桶为空 —— 新增的只是"多出来的失败形态不再归因错人"。
         本夹具四者皆空 —— 也就是说：**既有桶/文案一字未动**。
 
+        ⚠️ **本包（#9755）再追加一个非阻塞桶**（不放宽阻塞，只把"没观测到"单列）：
+          ⑦ `infra_timeouts`：整轮超时 + **零工具调用** ⇒ agent 行为一次都没被观测到
+             （基础设施），与 `env_missing` 同为非阻塞且必须写进 `reason`。
+             本夹具该桶为空。
+
         ⚠️ **本包（#4207）改了 `reason` 的**读法**，键集一字未增**（显式留痕）：
         判红时 `reason` 先给两组（`必须处理的失败（score<1）` / `通过但被 fail-closed
         阻塞（跨 run 复发，score=1）`），再给「桶分解：…」。两组由 `blocking_groups`
@@ -395,6 +400,8 @@ class TestCompletionCarriesReasons:
             "case_asset_failures": [],
             "write_not_persisted_failures": [],
             "env_missing": [],   # 非阻塞桶（issue #9280）：本夹具没有声明 requires_env 的用例
+            # 非阻塞桶（issue #9755）：整轮超时 + 零工具 = 基础设施，本夹具没有该形态
+            "infra_timeouts": [],
             "total": 4, "passed": 1,
         }
         # ② 口径锚点：同样是"两次皆败"，`unstable` 必须进阻塞桶（旧口径会放行）
@@ -413,6 +420,7 @@ class TestCompletionCarriesReasons:
             "case_asset_failures": [],
             "write_not_persisted_failures": [],
             "env_missing": [],   # 非阻塞桶（issue #9280）：本夹具没有声明 requires_env 的用例
+            "infra_timeouts": [],  # 非阻塞桶（issue #9755）
             "total": 1, "passed": 0,
         }
         # ③ #4207 反向锚点：`score==1.0` 的阻塞条目（跨 run 复发）⇒ 落**第二组**，

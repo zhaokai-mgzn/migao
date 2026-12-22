@@ -326,8 +326,9 @@ export default function OutboundOrdersPage() {
   )
 
   return (
-    <div data-testid="outbound-orders-page" className="p-6 space-y-4">
+    <div data-testid="outbound-orders-page" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
       <PageHeader
+        className="shrink-0"
         title={
           <span className="flex items-center gap-2">
             <PackageMinus className="w-5 h-5 text-primary-600" />
@@ -363,7 +364,7 @@ export default function OutboundOrdersPage() {
       />
 
       {/* 视图切换：出库单 × 成品库存 × 仓位管理（药丸态 = 本仓既有口径，见库存明细页） */}
-      <div className="flex gap-2" role="tablist" aria-label="出库单视图">
+      <div className="flex shrink-0 gap-2" role="tablist" aria-label="出库单视图">
         {(
           [
             ['documents', '出库单'],
@@ -392,7 +393,7 @@ export default function OutboundOrdersPage() {
 
       {tab === 'documents' && (
         <>
-          <PageCard className="flex items-center gap-3">
+          <PageCard className="flex shrink-0 items-center gap-3">
             <Input
               placeholder="搜索出库单号 / 仓库 / 订单号"
               value={keyword}
@@ -417,7 +418,7 @@ export default function OutboundOrdersPage() {
               重置
             </Button>
           </PageCard>
-          <PageCard padded={false} className="overflow-hidden">
+          <PageCard padded={false} className="flex min-h-0 flex-1 flex-col overflow-hidden">
 
           {ordersError ? (
             <ListLoadError
@@ -439,6 +440,9 @@ export default function OutboundOrdersPage() {
               rowKey={(row) => row.id}
               onRowClick={(row) => void openDetail(row)}
               emptyText="还没有出库单：布料出库点右上角「新建出库单」；成品出库在发货时自动生成"
+              fill
+              stickyHeader
+              testId="outbound-table-scroll"
             />
           )}
           </PageCard>
@@ -446,7 +450,7 @@ export default function OutboundOrdersPage() {
       )}
 
       {tab === 'finished' && (
-        <PageCard padded={false} className="overflow-hidden">
+        <PageCard padded={false} className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {finishedError ? (
             <ListLoadError
               testId="finished-goods-load-error"
@@ -480,6 +484,9 @@ export default function OutboundOrdersPage() {
               /* issue #8040：与同页「还没有出库单」同一口径 —— 说清为什么空、去哪看/建，
                  不再用一句裸描述（同页两套口径统一成详说）。 */
               emptyText="成品仓暂时是空的 —— 工人在手机端完成打包后，会自动分配成品仓仓位号"
+              fill
+              stickyHeader
+              testId="outbound-finished-table-scroll"
             />
           )}
         </PageCard>

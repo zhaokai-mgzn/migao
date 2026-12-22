@@ -12,7 +12,7 @@
  *    `resolved` ⇒ 一个按钮都不出 + 「已是终态，不能再流转」；
  * ④ 二次确认：取消 ⇒ 一次都不调 PUT；确认 ⇒ `PUT {status:'processing'}` 逐字；
  * ⑤ **无权限有文案**：403 ⇒ 「无「售后处理」查看权限（需要权限码 after_sales:view）」；
- *    写权限不足（只有读码）⇒ 「无「售后处理」处理权限（需要权限码 order:refund）」且不发请求；
+ *    写权限不足（只有读码）⇒ 「无「售后处理」处理权限（需要权限码 after_sales:manage）」且不发请求；
  * ⑥ 服务端状态机拒绝 ⇒ 原样透出中文文案（不吞）。
  */
 import React from 'react'
@@ -168,7 +168,7 @@ describe('管理面③售后处理（issue #5654）', () => {
     fireEvent.click(await screen.findByTestId('as-status-btn-t1-processing'))
     await waitFor(() =>
       expect(screen.getByTestId('as-notice').textContent).toBe(
-        '无「售后处理」处理权限（需要权限码 order:refund）',
+        '无「售后处理」处理权限（需要权限码 after_sales:manage）',
       ),
     )
     expect(mockUpdate).not.toHaveBeenCalled()

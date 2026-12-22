@@ -2,7 +2,7 @@
 
 /**
  * 余料台账 /production/remnants（V122，issue #5146）—— 「企业参数中心 → 余料回收」域的**下钻页**，
- * 且自 issue #5191 起**同时是侧边栏入口**（生产管理组「余料台账」；同批新页口径对齐 —— 智能派单 /
+ * 且自 issue #5191 起**同时是侧边栏入口**（生产管理组「余料台账」；同批新页口径对齐 —— 批量派单 /
  * 省料看板都有菜单项；权限码 processing:manage，与类级 `@RequirePermission` 同码）。
  *
  * ## 它是什么 / 不是什么
@@ -282,8 +282,9 @@ export default function RemnantLedgerPage() {
   const rows = data?.page?.items ?? []
 
   return (
-    <div data-testid="remnant-ledger-page" className="p-6 space-y-4">
+    <div data-testid="remnant-ledger-page" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
       <PageHeader
+        className="shrink-0"
         title="余料台账"
         subtitle="管理裁剪剩下的余料：尺寸、来源订单与批次、缸号、状态"
         actions={
@@ -298,7 +299,7 @@ export default function RemnantLedgerPage() {
         <div
           data-testid="remnant-ledger-load-failed"
           role="alert"
-          className="flex items-start gap-2 text-xs text-red-700 bg-red-50 border border-red-200 rounded p-2"
+          className="flex shrink-0 items-start gap-2 rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700"
         >
           <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
           <span className="flex-1">{error}</span>
@@ -318,20 +319,20 @@ export default function RemnantLedgerPage() {
 
       {/* ── 度量（分子分母都由服务端给；分母为零 ⇒ 比率是「—」而不是 0）── */}
       {summary && (
-        <div data-testid="remnant-summary" className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div data-testid="remnant-summary" className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4">
           {[
             { label: '可用', value: `${summary.availableCount}`, sub: `${num(summary.availableMeters)} 米` },
             { label: '已用', value: `${summary.usedCount}`, sub: `${num(summary.recoveredMetersTotal)} 米` },
             { label: '已报废', value: `${summary.scrappedCount}`, sub: `${num(summary.scrappedMetersTotal)} 米` },
             { label: '客户带走', value: `${summary.customerTakenCount}`, sub: '不计入可用余料' },
           ].map((cell) => (
-            <div key={cell.label} className="bg-white border border-neutral-200 rounded-lg p-3">
+            <div key={cell.label} className="rounded-lg border border-neutral-200 bg-white p-2">
               <div className="text-xs text-neutral-500">{cell.label}</div>
               <div className="text-base font-semibold text-neutral-900">{cell.value}</div>
               <div className="text-[11px] text-neutral-400">{cell.sub}</div>
             </div>
           ))}
-          <div className="col-span-2 sm:col-span-4 text-xs text-neutral-600 bg-white border border-neutral-200 rounded-lg p-3">
+          <div className="col-span-2 rounded-lg border border-neutral-200 bg-white p-2 text-xs text-neutral-600 sm:col-span-4">
             余料回收额合计 {money(summary.recoveredAmountTotal)}（
             <InlineMarkdown text="冲减**用它的那些单**的面料成本，只进内部成本口径 —— 对客售价与加工费一字不动" />
             ）；领料成本合计 {money(summary.issuedCostTotal)}；
@@ -346,8 +347,9 @@ export default function RemnantLedgerPage() {
       )}
 
       {/* ── 小件优先匹配（只读查询 + 一键回收）── */}
-      <div className="bg-white border border-neutral-200 rounded-lg p-4 space-y-3">
-        <div className="text-sm font-medium text-neutral-900">小件优先匹配</div>
+      <details data-testid="remnant-match-panel" className="shrink-0 rounded-lg border border-neutral-200 bg-white p-3">
+        <summary className="cursor-pointer text-sm font-medium text-neutral-900">小件优先匹配</summary>
+        <div className="mt-2 space-y-3">
         <p className="text-xs text-neutral-500">
           按订单号或客户搜出订单，再点一行明细：系统按该行勾选的特殊选项（余料做绑带 / 余料做帘头 / 抱枕 …）
           算出小件需求，再从<InlineMarkdown text="**可用余料**" />里挑装得下的余料（同缸号优先、其次同色）；
@@ -498,15 +500,16 @@ export default function RemnantLedgerPage() {
             ))}
           </div>
         )}
-      </div>
+        </div>
+      </details>
 
       {actionMsg && (
-        <div data-testid="remnant-action-msg" className="text-xs text-neutral-700 bg-neutral-50 border border-neutral-200 rounded p-2">
+        <div data-testid="remnant-action-msg" className="shrink-0 rounded border border-neutral-200 bg-neutral-50 p-2 text-xs text-neutral-700">
           {actionMsg}
         </div>
       )}
 
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         <select
           value={status}
           aria-label="按状态筛选"
@@ -529,13 +532,13 @@ export default function RemnantLedgerPage() {
         <span className="text-xs text-neutral-500">共 {error ? '—' : (data?.page?.total ?? 0)} 块</span>
       </div>
 
-      <div className="bg-white border border-neutral-200 rounded-lg overflow-x-auto">
+      <div data-testid="remnant-table-scroll" className="min-h-0 flex-1 overflow-auto rounded-lg border border-neutral-200 bg-white">
         <table className="w-full text-xs">
-          <thead className="bg-neutral-50 text-neutral-500">
+          <thead className="sticky top-0 z-10 bg-neutral-50 text-neutral-500">
             <tr>
               {['尺寸（长×宽）', '面积', '形态', '来源订单', '来源批次', '缸号', '状态', '回收 / 报废', '操作'].map(
                 (h) => (
-                  <th key={h} className="text-left font-medium px-3 py-2 whitespace-nowrap">
+                  <th key={h} className="whitespace-nowrap px-3 py-1.5 text-left font-medium">
                     {h}
                   </th>
                 )
@@ -562,15 +565,15 @@ export default function RemnantLedgerPage() {
             {!loading &&
               rows.map((row) => (
                 <tr key={row.id} data-testid={`remnant-row-${row.id}`} className="border-t border-neutral-100">
-                  <td className="px-3 py-2 whitespace-nowrap">
+                  <td className="whitespace-nowrap px-3 py-1.5">
                     {num(row.lengthM)} × {num(row.widthM)} 米
                   </td>
-                  <td className="px-3 py-2 whitespace-nowrap">{num(row.areaM2)} ㎡</td>
-                  <td className="px-3 py-2 whitespace-nowrap">{KIND_LABEL[row.pieceKind] ?? row.pieceKind}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">{row.sourceOrderNo}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">{row.sourceBatchNo}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">{row.dyeLot || '—'}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">
+                  <td className="whitespace-nowrap px-3 py-1.5">{num(row.areaM2)} ㎡</td>
+                  <td className="whitespace-nowrap px-3 py-1.5">{KIND_LABEL[row.pieceKind] ?? row.pieceKind}</td>
+                  <td className="whitespace-nowrap px-3 py-1.5">{row.sourceOrderNo}</td>
+                  <td className="whitespace-nowrap px-3 py-1.5">{row.sourceBatchNo}</td>
+                  <td className="whitespace-nowrap px-3 py-1.5">{row.dyeLot || '—'}</td>
+                  <td className="whitespace-nowrap px-3 py-1.5">
                     <span
                       data-testid={`remnant-status-${row.id}`}
                       className={`px-1.5 py-0.5 rounded border ${STATUS_CLASS[row.status] ?? ''}`}
@@ -578,7 +581,7 @@ export default function RemnantLedgerPage() {
                       {STATUS_LABEL[row.status] ?? row.status}
                     </span>
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-1.5">
                     {row.status === 'used' && (
                       <span data-testid={`remnant-recovered-${row.id}`} className="text-neutral-600">
                         {money(row.recoveredAmount)}（{num(row.recoveredMeters)} 米 × {num(row.recoveredUnitCost, 4)}）
@@ -598,7 +601,7 @@ export default function RemnantLedgerPage() {
                     )}
                     {(row.status === 'available' || row.status === 'customer_taken') && '—'}
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-1.5">
                     {row.status === 'available' && (
                       <button
                         type="button"
@@ -623,7 +626,7 @@ export default function RemnantLedgerPage() {
       {/* ── 分页（issue #6697）：复用共享 `Pagination` —— 上面那行「共 N 块」= 服务端 total，
           这里给它的可达出口（第 X-Y 条 / 共 N 条 + 页码 + 每页条数）。total 为 0 时不显示。── */}
       {!loading && !error && (data?.page?.total ?? 0) > 0 && (
-        <div data-testid="remnant-pagination" className="rounded-lg border border-neutral-200 bg-white">
+        <div data-testid="remnant-pagination" className="shrink-0 rounded-lg border border-neutral-200 bg-white">
           <Pagination
             current={page}
             pageSize={pageSize}

@@ -18,7 +18,7 @@
 //    `tests/unit_ci_workflows/test_print_single_doc_on_paper.py`）；
 // ⑥ **页脚形态**：按钮文案 = 「蓝牙无线打印」，说明是一行（与按钮并排，不摊开成一段）——
 //    页脚动作行只有一行高，长段落会把「打印」挤出视野（#7288 的搬家前提）。
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import DirectLabelPrint from '@/components/production/DirectLabelPrint'
@@ -223,5 +223,31 @@ describe('DirectLabelPrint — 与浏览器打印并存（issue #6439 判据 ⑤
     await waitFor(() => expect(provider.print).toHaveBeenCalled())
     expect(printSpy).not.toHaveBeenCalled()
     printSpy.mockRestore()
+  })
+})
+
+describe('蓝牙无线打印只在测试环境暴露（2026-12-16 用户裁定）', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('测试环境（migaozn.com）⇒ 入口仍渲染', () => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_DOMAIN', 'migaozn.com')
+    renderIt({ loadProvider: vi.fn() })
+    expect(screen.getByTestId('production-direct-print-button')).toBeInTheDocument()
+  })
+
+  it('生产环境（cytda.com）⇒ 按钮 / 说明 / 隐藏二维码画布都不渲染', () => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_DOMAIN', 'cytda.com')
+    const { container } = renderIt({ loadProvider: vi.fn() })
+    expect(container).toBeEmptyDOMElement()
+    expect(screen.queryByTestId('production-direct-print-button')).toBeNull()
+    expect(screen.queryByTestId('direct-print-ready')).toBeNull()
+  })
+
+  it('未知域名 ⇒ fail-closed 不渲染', () => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_DOMAIN', 'example.com')
+    const { container } = renderIt({ loadProvider: vi.fn() })
+    expect(container).toBeEmptyDOMElement()
   })
 })

@@ -70,7 +70,7 @@ class ProductionRouteRuleWriteSurfaceMetaGuardTest {
     private static final String GUARD_CALL = "unresolvedOperationReason(";
 
     /** 判据 3 核的**唯一**解析实现（写面不得另造第二份「理论变体名」）。 */
-    private static final String SINGLE_RESOLVER = "variantNameOf(";
+    private static final String SINGLE_RESOLVER = "compatibleVariantNameOf(";
 
     /** 写面台账（**冻结**：新增写面必须登记并写理由；空转条目由判据 2 抓）。 */
     private static final Map<String, String> REGISTRY = registry();
@@ -83,6 +83,9 @@ class ProductionRouteRuleWriteSurfaceMetaGuardTest {
         map.put("com/migao/admin/service/ProductionSeedTemplateService.java",
                 "POSITION_PINNED · 开租播种：规则行带显式部位常量（OPTION_OPERATION_POSITION / "
                         + "PROCESSING_ITEM_POSITION = 布帘，#6114/#6123），工序来源 = 租户工序库 ∩ 规范词表");
+        map.put("com/migao/admin/service/ProductionRouteConditionService.java",
+                "READ_PROJECTION · P2a（#10206）legacyRules 把新条件投影为旧 ProductionRouteRule 供既有解析器消费，"
+                        + "不写 production_route_rules；旧写面仍是镜像源到 P3");
         return Collections.unmodifiableMap(map);
     }
 

@@ -349,7 +349,7 @@ class ProcessingOrderSnapshotReadFaceCharacterizationTest {
         pi.put("craftTier", "standard");
         pi.put("saleForm", "成品帘");
         pi.put("remark", "公式：48 个折");
-        pi.put("installCommunity", "观星台花园");
+        pi.put("installCommunity", "生意管家花园");
         pi.put("installRoom", "主卧飘窗");
         pi.put("fabric_meters", new BigDecimal("6.40"));
         pi.put("pleat_count", 48);

@@ -89,7 +89,7 @@ public class InboundOrderController {
      * GET /api/admin/inbound-orders/opening-template
      */
     @GetMapping("/opening-template")
-    @RequirePermission("inbound:create")
+    @RequirePermission(value = "inbound:manage", legacy = {"inbound:create"})
     public ResponseEntity<byte[]> openingTemplate() {
         byte[] body = openingRegisterImportService.template();
         return ResponseEntity.ok()
@@ -111,7 +111,7 @@ public class InboundOrderController {
      * POST /api/admin/inbound-orders/opening-import  (multipart/form-data: file, importRunId)
      */
     @PostMapping("/opening-import")
-    @RequirePermission("inbound:create")
+    @RequirePermission(value = "inbound:manage", legacy = {"inbound:create"})
     public ApiResponse<OpeningImportReport> openingImport(@RequestParam("file") MultipartFile file,
                                                          @RequestParam("importRunId") String importRunId) {
         return ApiResponse.success(openingRegisterImportService.importOpening(
@@ -132,7 +132,7 @@ public class InboundOrderController {
      * **识别结果**而不是待办，与本端点的「建单即过账」不是同一条流程。</p>
      */
     @PostMapping
-    @RequirePermission("inbound:create")
+    @RequirePermission(value = "inbound:manage", legacy = {"inbound:create"})
     public ApiResponse<InboundOrderResponse> create(@RequestBody InboundOrderCreateRequest request) {
         return ApiResponse.success(
                 inboundOrderService.createAndPost(request, TenantContext.getTenantId(), currentOperator()));
@@ -153,7 +153,7 @@ public class InboundOrderController {
      * PATCH /api/admin/inbound-orders/{id}   action: post | cancel
      */
     @PatchMapping("/{id}")
-    @RequirePermission("inbound:create")
+    @RequirePermission(value = "inbound:manage", legacy = {"inbound:create"})
     public ApiResponse<InboundOrderResponse> act(@PathVariable String id,
                                                  @RequestBody InboundOrderActionRequest request) {
         Long tenantId = TenantContext.getTenantId();

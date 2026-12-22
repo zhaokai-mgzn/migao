@@ -1,6 +1,6 @@
 // case_ids: UI-098
 /**
- * 黄金策对话正文的强调渲染（issue #6910，用户 2026-10-14 实测截图）—— **真 markdown 管线面**。
+ * 生意管家对话正文的强调渲染（issue #6910，用户 2026-10-14 实测截图）—— **真 markdown 管线面**。
  *
  * ## 为什么这一层不能用替身
  *
@@ -55,7 +55,7 @@ import MessageList from '@/components/chat/MessageList'
 const SCREENSHOT_REPLY = [
   '你是新同事呀，欢迎！这条给你说清楚 👇',
   '',
-  '**下单（新建订单）不在我这边办理——黄金策在订单域只做查询和分析，代下单、改单、发货这些我都不做。**',
+  '**下单（新建订单）不在我这边办理——生意管家在订单域只做查询和分析，代下单、改单、发货这些我都不做。**',
   '',
   '下单入口：后台的**「订单列表」页**，页面里的「新建订单」入口。订单在那里创建、也都是在那边推进状态（发货、确认收货等）。',
   '',
@@ -122,7 +122,7 @@ describe('MessageList — UI-098 中文标点旁的强调必须真的渲染成 <
     const { md, visible, strongs } = renderReply(SCREENSHOT_REPLY)
 
     expect(strongs).toHaveLength(3)
-    expect(strongs[0]).toContain('黄金策在订单域只做查询和分析')
+    expect(strongs[0]).toContain('生意管家在订单域只做查询和分析')
     expect(strongs[1]).toBe('「订单列表」页')
     expect(strongs[2]).toBe('我能帮上忙的部分')
 

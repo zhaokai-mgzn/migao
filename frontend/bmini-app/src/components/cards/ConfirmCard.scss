@@ -24,8 +24,9 @@
 .confirm-card__field {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  height: 56rpx;
+  align-items: flex-start;
+  min-height: 56rpx;
+  padding: 8rpx 0;
   border-bottom: 1px solid #f2ede5;
 }
 
@@ -34,6 +35,8 @@
 }
 
 .confirm-card__field-label {
+  flex-shrink: 0;
+  margin-right: 12rpx;
   font-size: 26rpx;
   color: #7e6f57;
 }
@@ -49,7 +52,10 @@
 
 .confirm-card__actions {
   display: flex;
-  gap: 16rpx;
+}
+
+.confirm-card__btn + .confirm-card__btn {
+  margin-left: 16rpx;
 }
 
 // ── 订单确认附加交互（瑞幸式：自提/外送 + 支付方式）──
