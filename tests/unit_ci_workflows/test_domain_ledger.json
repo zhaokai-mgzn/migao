@@ -158,6 +158,12 @@
       "lines": 3
     },
     {
+      "path": ".github/workflows/terminal-compat-publish.yml",
+      "category": "test-env",
+      "why": "兼容版双档发布腿（issue #10448）：target=prod 用 app.cytda.com；测试域只出现在 name/description 与 test 档",
+      "lines": 3
+    },
+    {
       "path": ".github/workflows/deploy-reconcile.yml",
       "category": "test-env",
       "why": "只出现在 job 显示名字符串（对账清单），不参与任何请求",

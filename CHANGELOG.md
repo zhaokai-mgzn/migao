@@ -7,6 +7,13 @@
 - 成品出库就绪改为「本单成品帘 + 全部命中专属件都在库」；缺余料带回 / 绑带不出库。出库详情按件列出三类的入库标签号与仓位，整单出库时一次性全部出库并打印同一张出库单。
 - 修复绑定多道工序的报工漏洞：选择器列出本套**全部**自己绑定的待做工序（含跨部位 / 套级），可选自己的任一道；多道都有活不自动猜，唯一一道或专属件本身唯一确定时才自动提交；选到非自己绑定的工序仍 422 拒绝。
 - 判据：`ProductionSetAllocationWiringTest#instantiateCreatesOptionTokensForSpecialOptions`、`ProductionScanServiceTest`（专属码虚拟 / 绑带工序 / 多绑定跨部位 / 已入库回显）、`ProductionScanCompleteServiceTest#optionPieceVirtualReportCreatesFinishedInboundOnly`、`FinishedGoodsReadinessServiceTest#optionPieceInStockIsRequiredForOutbound`、`FinishedGoodsServiceTest#finishedLabelForOptionPieceCarriesOptionName`、`WorkerShipmentReadyServiceTest#orderDetailIncludesOptionPiecesForUnifiedPacking`、`wash-label-content.test.ts`（三码不同 / 缺码不回落）、`report-state.test.ts` + `worker-report-auto-parity.test.ts`（`determined_by=piece` 自动报）、`worker-h5-shipment-ready.test.mjs`（专属件随详情列出）。
+### Android 终端拆分为标准版 / 兼容版两条发行线（2026-12-22，issue #10448）
+
+- 标准版（H5 / WebView 完整版）与兼容版（原生裁高，老安卓一体机）分仓维护：兼容版独立私有仓 `migao-terminal-compat`，applicationId `com.migao.terminal.compat`，应用名「生意管家终端·兼容版」，从 v1.0.0 起；更新清单 `/terminal/compat/android/latest.json`，不再与标准版共用包名和更新通道。
+- 官网下载中心将 Android 拆成「Android 标准版（H5 页面，Chrome 75 及以上）」与「Android 兼容版（原生裁高，低于 Chrome 75 的老设备）」两张卡片，并新增「我该下哪个」判断（终端 菜单 → 关于 → Chrome 版本）；兼容版未发布只显示自己的「暂未发布」，不影响标准版；两个 Android 版本共用同一账号与后台数据。
+- 标准版仓已移除 v1.0.46 的原生代码并撤回该版发布；生产标准版保持 v1.0.47（v1.0.45 行为）。
+- 判据：`frontend/admin-web/tests/unit/pages/corporate-download.test.tsx`、`frontend/admin-web/tests/unit/lib/terminal-manifest.test.ts`、`tests/unit_ci_workflows/test_terminal_release_leg.py`（含 Android-only 发布与兼容版 workflow 守卫）；兼容版仓 `scripts/check_compat.py` 与 Android 单测。
+
 ### 特殊选项支持新增与删除（2026-12-22，issue #10435）
 
 - 企业基础设置 →「特殊选项」此前只能改对客价 / 下单可选 / 专属水洗唛，缺少新增与删除。现面板提供「新增特殊选项」（选项名称 + 对客单价，空 = 未定价；下单可选默认开、专属水洗唛默认关）和每行「删除」（二次确认，说明关联条件会一并移除）；布 / 纱派生族直接填语义名（余料带回 / 绑带），按帘种自动展开成两行。
