@@ -760,6 +760,9 @@ public class ProcessingOrderService {
      * <p>它是加工单状态机的入口态，也是 {@code OrderEntityWriteService} 判定「订单内容可编辑」
      * 的唯一加工单状态（单点常量，避免两处各写一个字面量）。</p>
      */
+    /** 改单后操作员确认「截停生产流程」：加工单作废原因（扫描面据此给出明确拒绝文案，issue #10418）。 */
+    public static final String CANCEL_REASON_ORDER_MODIFIED_STOPPED = "订单修改后确认截停生产流程";
+
     static final String STATUS_GENERATED = "generated";
 
     /**

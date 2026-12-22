@@ -34,6 +34,7 @@ import {
   feePreviewApi,
   orderApi,
   processingItemApi,
+  processingOrderApi,
   productApi,
   productionApi,
   type AutoFeaturesParams,
@@ -153,6 +154,13 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
   /** 修改订单（issue #10387）：与新增订单共用本页；有 `initialOrder` = 编辑模式 */
   const isEdit = Boolean(initialOrder)
   const [submitting, setSubmitting] = useState(false)
+  /** 改单保存成功后的确认：是否截停当前生产流程（issue #10418；不截停则旧码继续有效）。 */
+  const [stopPrompt, setStopPrompt] = useState<{
+    orderId: string
+    processingOrderId: string
+    processingOrderNo: string
+  } | null>(null)
+  const [stopping, setStopping] = useState(false)
   /** 编辑回填中（拉商品详情 + 翻译订单行）；新增模式恒 false */
   const [editHydrating, setEditHydrating] = useState(isEdit)
   /** 编辑模式的金额只回填一次（等行项与算料到达后再写，避免被 useOrderAmounts 的初始联动冲掉） */
@@ -2091,6 +2099,28 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
           })),
         })
         toast.success('订单已修改')
+        // 改单保存后让操作员确认是否截停生产流程（issue #10418）：
+        // 有活跃加工单才需要确认；不截停 ⇒ 旧加工单/已打印二维码继续有效。
+        let activePo: { id: string; processingOrderNo: string; status: string } | null = null
+        try {
+          const poRes = await processingOrderApi.detail(initialOrder.id)
+          activePo = poRes.data?.data ?? null
+        } catch {
+          activePo = null
+        }
+        if (
+          activePo &&
+          activePo.status !== 'cancelled' &&
+          activePo.status !== 'completed' &&
+          activePo.status !== 'outbound_completed'
+        ) {
+          setStopPrompt({
+            orderId: initialOrder.id,
+            processingOrderId: activePo.id,
+            processingOrderNo: activePo.processingOrderNo,
+          })
+          return
+        }
         router.push(`/orders/${initialOrder.id}`)
         return
       }
@@ -3217,6 +3247,59 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
               </div>
             )}
           </div>
+        </div>
+      </Modal>
+      <Modal
+        open={stopPrompt !== null}
+        onClose={() => undefined}
+        title="订单已修改，是否截停生产流程？"
+        width={520}
+        maskClosable={false}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={stopping}
+              data-testid="order-edit-keep-production"
+              onClick={() => {
+                const orderId = stopPrompt?.orderId
+                setStopPrompt(null)
+                if (orderId) router.push(`/orders/${orderId}`)
+              }}
+            >
+              不截停，继续生产
+            </Button>
+            <Button
+              variant="danger"
+              loading={stopping}
+              data-testid="order-edit-stop-production"
+              onClick={async () => {
+                if (!stopPrompt) return
+                setStopping(true)
+                try {
+                  await processingOrderApi.update(stopPrompt.processingOrderId, {
+                    action: 'cancel',
+                    reason: '订单修改后确认截停生产流程',
+                  })
+                  toast.success('已截停生产流程，旧二维码将不能再报工')
+                  const orderId = stopPrompt.orderId
+                  setStopPrompt(null)
+                  router.push(`/orders/${orderId}`)
+                } catch (e) {
+                  toastRequestError(e, '截停生产流程失败')
+                } finally {
+                  setStopping(false)
+                }
+              }}
+            >
+              截停生产流程
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-2 text-sm text-neutral-600" data-testid="order-edit-stop-explainer">
+          <p>不截停：当前加工单（{stopPrompt?.processingOrderNo}）和已打印的二维码继续有效，生产按原内容继续。</p>
+          <p>截停：当前加工单作废，已打印二维码扫码时会明确提示「生产已截停」并无法继续报工；需要重新派单并打印新码。</p>
         </div>
       </Modal>
     </div>

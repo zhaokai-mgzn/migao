@@ -1365,13 +1365,15 @@ class ProductionScanCompleteServiceTest {
     void oldPartTokenAfterOrderEditReportsOnActiveProcessingOrder() {
         ProcessingOrder oldPo = processingOrder();
         oldPo.setStatus("cancelled");
+        oldPo.setItemsSnapshot(List.of(Map.of("itemId", ITEM_CLOTH)));
         ProcessingOrder activePo = processingOrder();
         activePo.setId("po-new");
         activePo.setProcessingOrderNo("JG-NEW");
         activePo.setStatus("generated");
+        activePo.setItemsSnapshot(List.of(Map.of("itemId", "oi-new-cloth")));
         ProcessingOrderSet newSet = ProcessingOrderSet.builder()
                 .id("set-new").tenantId(TENANT).processingOrderId("po-new")
-                .setIndex(14).setNo("JG-NEW-014").deleted(0).build();
+                .setIndex(14).setNo("JG-NEW-014").positionItemIds(List.of("oi-new-cloth")).deleted(0).build();
         ProcessingPositionOperation newOp = ProcessingPositionOperation.builder()
                 .id(OP_CLOTH).tenantId(TENANT).processingOrderId("po-new").setId("set-new")
                 .orderItemId("oi-new-cloth").positionKind("布帘").positionName("布艺遮光帘A")

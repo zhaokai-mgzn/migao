@@ -57,12 +57,14 @@
 - 本机打印一份水洗唛要几十秒；此前点「打印」后按钮无任何在途反馈，连点会让终端排队多份、连续出纸直到纸卷耗光。现在打印动作**单飞**：单张「打印」/ 联合打印自动开印 / 「打印这一张」重试共用同一在途守卫，在途期间按钮显示「打印中…」并禁用，重复触发不再生成第二份打印页或任务。
 - 本机打印服务（Windows 终端）在已有一份打印在途时对重复请求回 409「正在打印，请稍候」，不再排队；前端识别为「正忙」只提示稍候，不回退到系统打印对话框（避免变成第二份打印）。
 - 判据：`order-detail.test.tsx` 的「打印在途期间不再受理第二次打印」（在途连点 + 启动联合打印仍只生成 1 份）、`local-print-agent.test.ts` 的 409 busy 用例；终端 `tests/test_local_print_server.py` 的并发拒绝判据。
-### 改单作废旧加工单后，已打印旧部位码仍可报工并提示订单被修改过（2026-12-22，issue #10418）
+### 改单后由操作员确认是否截停生产流程：不截停旧码照常，截停后扫码给明确提示并拒绝报工（2026-12-22，issue #10418）
 
-- 修改订单自动作废原初始化态加工单并重新生成新加工单后，旧水洗唛/部位码扫码仍按「樘窗序号 set_index × 部位」映射到新活跃加工单对应的一件：解析/报工都落到新加工单，不再在提交时报 404「工序不存在」。
-- 旧码扫码后页面显示「订单已被修改过」提示（服务端下发 `order_modified` / `order_modified_notice`，小程序报工页与 `/b/report/` H5 都渲染）；新加工单里该套/部位已不存在时给明确文案指引重新打印任务卡。
-- 小程序 `completeByScan` / `scanResolve` 透出服务端 `error.message`（不再只显示 `Request failed with status 404`）。
-- 判据：`ProductionScanServiceTest#oldPartTokenAfterOrderEditMapsToActiveProcessingOrder`、`ProductionScanCompleteServiceTest#oldPartTokenAfterOrderEditReportsOnActiveProcessingOrder`、`production-report-idempotency.test.ts`、`worker-report-page.test.tsx`、`worker-h5-legacy-code.test.mjs`。
+- 修改订单保存时不再自动作废旧加工单 / 已打印二维码；保存后管理员端弹确认「订单已修改，是否截停生产流程？」：
+  - **不截停**：当前加工单保持有效，已打印任务卡/水洗唛二维码照常扫码报工；
+  - **截停**：作废当前加工单（原因「订单修改后确认截停生产流程」），旧码扫码/报工一律返回明确文案（HTTP 409「订单已修改并已截停生产流程，这张二维码不能继续报工；请联系管理员重新安排生产或重新打印新任务卡」），不再出现 404 或 `Request failed with status 404`。
+- 对历史已由改单自动作废的旧加工单：旧部位码按「订单套数（商品行）」次序对齐到新活跃加工单的同一套，仍可报工并提示订单被修改过。
+- 小程序 `completeByScan` / `scanResolve` 透出服务端 `error.message`；小程序与 `/b/report/` H5 渲染订单被修改提示。
+- 判据：`OrderContentEditTest#generatedProcessingOrderAllowsEditWithoutAutoCancel`、`ProductionScanServiceTest#oldPartTokenAfterOrderEditMapsToActiveProcessingOrder`、`ProductionScanServiceTest#stoppedProductionGivesExplicitMessage`、`ProductionScanCompleteServiceTest#oldPartTokenAfterOrderEditReportsOnActiveProcessingOrder`、`orders-new-edit.test.tsx`、`production-report-idempotency.test.ts`、`worker-report-page.test.tsx`、`worker-h5-legacy-code.test.mjs`。
 
 ### 直接开单（批量派单关闭）订单自动分配布料批次号（2026-12-22，issue #10416）
 

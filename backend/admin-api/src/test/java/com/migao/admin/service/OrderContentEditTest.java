@@ -367,8 +367,8 @@ class OrderContentEditTest {
     }
 
     @Test
-    @DisplayName("② 关联加工单仍是初始化态（generated）⇒ 允许改单；自动作废加工单并回补批次库存（issue #10387）")
-    void generatedProcessingOrderAllowsEditAndIsAutoCancelled() {
+    @DisplayName("② 关联加工单仍是初始化态（generated）⇒ 允许改单；不自动作废加工单（截停由操作员改单后确认，issue #10418）")
+    void generatedProcessingOrderAllowsEditWithoutAutoCancel() {
         order.setStatus("confirmed");
         when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
         when(processingOrderMapper.selectActiveByOrderId(ORDER_ID, TENANT)).thenReturn(
@@ -386,9 +386,10 @@ class OrderContentEditTest {
                 ORDER_ID, req, orderService.sharedParts());
 
         assertThat(detail).isNotNull();
-        verify(processingOrderMapper).markStatusIfFrom(any(), any(), eq("generated"), eq("cancelled"),
+        // 保存订单内容本身不再作废加工单：操作员改单后再确认是否截停。
+        verify(processingOrderMapper, never()).markStatusIfFrom(any(), any(), eq("generated"), eq("cancelled"),
                 any(), any(), any(), any(), any(), any(), any(), any());
-        verify(stockBatchConsumptionService).reverse(
+        verify(stockBatchConsumptionService, never()).reverse(
                 eq(TENANT), eq("JG-20261001-0001"), eq("ORD-20261001-0001"), anyString());
         // 已确认订单已扣过库存/销量 ⇒ 先回补旧明细、再按新明细重扣
         verify(productMapper).decreaseSales(eq("prod-1"), any(), any());

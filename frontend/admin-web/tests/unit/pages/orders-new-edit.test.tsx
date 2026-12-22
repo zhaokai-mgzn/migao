@@ -31,11 +31,17 @@ const mockGetProcessingItems = vi.fn()
 const mockFeePreview = vi.fn()
 const mockAutoFeaturesPreview = vi.fn()
 const mockGetCraftCalcConfig = vi.fn()
+const mockPoDetail = vi.fn()
+const mockPoUpdate = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   orderApi: {
     createOrder: (...a: unknown[]) => mockCreateOrder(...a),
     updateOrderContent: (...a: unknown[]) => mockUpdateOrderContent(...a),
+  },
+  processingOrderApi: {
+    detail: (...a: unknown[]) => mockPoDetail(...a),
+    update: (...a: unknown[]) => mockPoUpdate(...a),
   },
   productApi: {
     getProducts: () => Promise.resolve({ data: { data: { items: [], total: 0 } } }),
@@ -124,6 +130,8 @@ describe('修改订单复用创建订单界面（issue #10387）', () => {
       },
     })
     mockUpdateOrderContent.mockResolvedValue({ data: { data: { id: 'order-1' } } })
+    mockPoDetail.mockResolvedValue({ data: { data: null } })
+    mockPoUpdate.mockResolvedValue({ data: { data: { id: 'po-1', status: 'cancelled' } } })
   })
 
   it('进入编辑模式：标题为「修改订单」、字段回填、保存走 updateOrderContent 且明细不带 subtotal', async () => {
@@ -169,6 +177,47 @@ describe('修改订单复用创建订单界面（issue #10387）', () => {
     })
     // 金额由服务端重算：改单请求里的明细不带 subtotal
     expect(payload.items[0]).not.toHaveProperty('subtotal')
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/orders/order-1'))
+  })
+
+  it('改单保存后有活跃加工单 ⇒ 先让操作员确认是否截停生产流程；不截停时旧码/旧单保持有效（issue #10418）', async () => {
+    mockPoDetail.mockResolvedValue({
+      data: { data: { id: 'po-1', processingOrderNo: 'JG-20261001-0001', status: 'generated' } },
+    })
+    render(<NewOrderPage initialOrder={INITIAL_ORDER as any} />)
+    await screen.findByText('修改订单')
+    await waitFor(() => expect(mockGetProduct).toHaveBeenCalledWith('p1'))
+    await waitFor(() => expect(mockFeePreview).toHaveBeenCalled(), { timeout: 3000 })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    fireEvent.click(screen.getByText('保存修改'))
+    await waitFor(() => expect(mockUpdateOrderContent).toHaveBeenCalledTimes(1))
+    expect(await screen.findByText('订单已修改，是否截停生产流程？')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('order-edit-keep-production'))
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/orders/order-1'))
+    expect(mockPoUpdate).not.toHaveBeenCalled()
+  })
+
+  it('操作员确认截停 ⇒ 作废当前加工单（带截停原因），旧二维码将被明确拦截（issue #10418）', async () => {
+    mockPoDetail.mockResolvedValue({
+      data: { data: { id: 'po-1', processingOrderNo: 'JG-20261001-0001', status: 'generated' } },
+    })
+    render(<NewOrderPage initialOrder={INITIAL_ORDER as any} />)
+    await screen.findByText('修改订单')
+    await waitFor(() => expect(mockGetProduct).toHaveBeenCalledWith('p1'))
+    await waitFor(() => expect(mockFeePreview).toHaveBeenCalled(), { timeout: 3000 })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    fireEvent.click(screen.getByText('保存修改'))
+    await waitFor(() => expect(mockUpdateOrderContent).toHaveBeenCalledTimes(1))
+    expect(await screen.findByText('订单已修改，是否截停生产流程？')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('order-edit-stop-production'))
+    await waitFor(() => expect(mockPoUpdate).toHaveBeenCalledWith('po-1', {
+      action: 'cancel',
+      reason: '订单修改后确认截停生产流程',
+    }))
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/orders/order-1'))
   })
 })
