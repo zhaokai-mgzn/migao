@@ -43,9 +43,9 @@ import {
   type DoorWidthPlanParams,
   type DoorWidthPlanResult,
   type FeePreviewResult,
-  type OrderStockPreviewResult,
   type RecognizedField,
 } from '@/lib/api'
+import type { OrderStockPreviewResult } from '@/lib/order-stock-preview-api'
 import { cn, resolveImageUrl } from '@/lib/utils'
 import { useOrderAmounts } from '@/hooks/useOrderAmounts'
 import { Button, Card, Input, Loading, Modal, PageHeader, SELECT_CONTROL } from '@/components/ui'
@@ -2835,7 +2835,7 @@ export default function NewOrderPage({ initialOrder }: { initialOrder?: Order } 
             )}
             {stockPreviewError && (
               <p data-testid="order-stock-preview-error" className="mt-1 text-xs text-neutral-500">
-                库存预览暂不可用，提交时以服务端校验为准
+                暂时查不到库存情况，提交时系统会先核对库存
               </p>
             )}
             {/* **「哪儿缺了」汇总**（issue #5840）：常显在吸底条上（不在任何折叠区里 ——

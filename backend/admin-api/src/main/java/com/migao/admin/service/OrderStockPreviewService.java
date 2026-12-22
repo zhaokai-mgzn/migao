@@ -135,9 +135,8 @@ public class OrderStockPreviewService {
         item.setHeight(request.getHeight());
         item.setProcessingInfo(request.getProcessingInfo());
         item.setSellingMethod(request.getSellingMethod());
-        if (request.getRollCount() != null) {
-            item.setRollCount(request.getRollCount().intValue());
-        }
+        // 不写 rollCount / rollLengthM：整卷两列的唯一写面是 OrderSharedParts（类级守卫
+        // OrderRollAllocationAuthorityTest）。预览的布料判定由 sellingMethod / saleForm 承担，不落库。
         return item;
     }
 

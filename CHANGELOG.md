@@ -5,7 +5,7 @@
 - 新增订单 / 修改订单页：逐行提前检查库存，**下单前**在界面吸底条给出「库存不足提醒」——SKU 总库存按库存口径（向上进位 0.1 米）比较；批次余量通过新只读端点 `POST /api/admin/orders/stock-preview` 预览（与自动派单同一个加工单快照构建器 / 行级可满足性判据：整卷面料、无加工项的非卖布行不提示）。不再等到订单创建成功、加工单/水洗唛出现「布料批次 —」才发现。
 - 存在库存不足提醒时点提交先弹确认（「返回修改」不建单；「仍然提交订单」才提交），不静默建单；库存预览仍在路上时提交会被提示稍候。
 - 只做提醒 + 提交确认，不改变自动派单的三级降级（无可用批次仍可派单）与批次扣账语义。
-- 判据：`OrderStockPreviewServiceTest` / `OrderStockPreviewControllerTest`（后端逐行读数、整卷/非生产行不需要批次、按物料去重一次取）；`frontend/admin-web/tests/unit/lib/order-stock-warning.test.ts` / `tests/unit/pages/orders-new-stock-warning.test.tsx`（SKU 与批次提醒、提交确认、充足时无提醒）。
+- 判据：`OrderStockPreviewServiceTest` / `OrderStockPreviewControllerTest`（后端逐行读数、整卷/非生产行不需要批次、按物料去重一次取）；`frontend/admin-web/tests/unit/lib/order-create/stock-warning.test.ts` / `tests/unit/pages/orders-new-stock-warning.test.tsx`（SKU 与批次提醒、提交确认、充足时无提醒）。
 
 ### Android 终端拆分为标准版 / 兼容版两条发行线（2026-12-22，issue #10448）
 

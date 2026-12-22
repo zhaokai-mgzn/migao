@@ -9,6 +9,8 @@
  *
  * 目的：下单界面就看见库存不足，不要等订单创建成功后（水洗唛「布料批次 —」）才发现。
  * 提交时的拦截 / 确认由页面负责；这里只产出提醒清单。
+ *
+ * **单一职责**：把库存读数翻译成可读提醒（纯函数，不发请求、不改状态）。
  */
 import { formatStockQuantity } from '@/lib/stock-quantity'
 import type { OrderLineItem } from './types'

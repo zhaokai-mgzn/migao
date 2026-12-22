@@ -110,6 +110,7 @@
     "NotificationTemplateController#createTemplate",
     "NotificationTemplateController#deleteTemplate",
     "NotificationTemplateController#updateTemplate",
+    "OrderStockPreviewController#preview",
     "OutboundOrderController#create",
     "PlaybookController#activate",
     "PlaybookController#create",

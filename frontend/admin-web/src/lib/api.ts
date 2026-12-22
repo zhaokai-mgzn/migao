@@ -1,4 +1,5 @@
 import request from './request'
+import { orderStockPreviewApi } from './order-stock-preview-api'
 import type { KfSessionStatus } from './kf-session-status'
 import {
   buildProductPayload,
@@ -656,37 +657,6 @@ export const feePreviewApi = {
     request.post<ApiResponse<FeePreviewResult>>('/api/admin/orders/fee-preview', payload),
 }
 
-/**
- * 下单时的**批次库存预览**（issue #10422）—— 入参是「即将提交的那一份」明细
- * （与创建订单同一形状），服务端用与派单同一个快照构建器 / 可满足性判据逐行回读数。
- * 不落库；只用于下单界面提前提醒「这一行有没有能裁出它的批次」。
- */
-export interface OrderStockPreviewItemPayload {
-  productId?: string
-  productName?: string
-  quantity?: number
-  width?: number
-  height?: number
-  sellingMethod?: string
-  rollCount?: number
-  rollLengthM?: number
-  processingInfo?: unknown
-}
-
-export interface OrderStockPreviewLine {
-  index: number
-  productName?: string | null
-  needsBatch: boolean
-  requiredMeters?: number | null
-  maxBatchRemaining?: number | null
-  batchSufficient: boolean
-  message?: string | null
-}
-
-export interface OrderStockPreviewResult {
-  items: OrderStockPreviewLine[]
-}
-
 // 加工分类 API
 export const processingCategoryApi = {
   getProcessingCategories: () => 
@@ -855,10 +825,7 @@ export const orderApi = {
   // 创建订单
   createOrder: (data: OrderFormData) => 
     request.post<ApiResponse<Order>>('/api/admin/orders', data),
-
-  /** 下单库存预览（**不落库**；issue #10422）—— 批次能否满足这一行 */
-  stockPreview: (data: { items: OrderStockPreviewItemPayload[] }) =>
-    request.post<ApiResponse<OrderStockPreviewResult>>('/api/admin/orders/stock-preview', data),
+  stockPreview: orderStockPreviewApi.preview,
   
   // 更新订单状态（可选携带物流信息）
   // 后端只接收 { status }，且 status 为后端枚举。这里自动将前端枚举映射为后端枚举。
@@ -2281,7 +2248,6 @@ const api = {
 
 export default api
 
-
 // ── 裁高（定高）配置（母单 #5161）──
 // 读面（GET / preview）挂生产域读码 production:view；写面（PUT）是 processing:manage（类级）。
 // 🔴 命中口径**由服务端判**（POST …/preview）：前端不自己按名字比一遍（第二份口径）。
@@ -2296,7 +2262,6 @@ export const cuttingHeightApi = {
       data,
     ),
 }
-
 
 // ── 工人端页面目录（issue #6828）──
 // 逐人配菜单时的**选项来源**：页键 + 人话名都由服务端给（读挂生产域读码 production:view）。
