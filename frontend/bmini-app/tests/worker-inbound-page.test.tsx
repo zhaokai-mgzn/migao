@@ -44,6 +44,8 @@
  *        （顶掉 = 工人选到别的货号 = 错库存） | 去掉乱序守卫 ⇒ 慢响应把候选换成 `26` 那批（红） |
  * | C19 | **唯一命中也能手动换货号（issue #10096）**：预选只是默认值，点「换一个货号」可搜索并改选；
  *        提交用的是改选后的 skuId | 只有零命中才给搜索入口 ⇒ `inbound-sku-change` 取不到/改选不生效（红） |
+ * | C22 | **供应商下拉打开即入视口（issue #10405，手持机 H5）**：点开时调用 `Taro.pageScrollTo` 指向列表 id；
+ *        列表在首屏下方滚不到 ⇒ 箭头已变但看不到选项（工人以为按钮坏了） | 删 id 或去掉滚动 ⇒ 红 |
  */
 import React from 'react'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
@@ -120,6 +122,7 @@ const mockHasWorkerSession = hasWorkerSession as jest.Mock
 const mockChooseImage = Taro.chooseImage as jest.Mock
 const mockShowModal = Taro.showModal as jest.Mock
 const mockNavigateTo = Taro.navigateTo as jest.Mock
+const mockPageScrollTo = Taro.pageScrollTo as jest.Mock
 const mockCreateDraft = createInboundDraft as jest.Mock
 const mockPostDraft = postInboundDraft as jest.Mock
 const mockGetLabel = getInboundLabel as jest.Mock
@@ -742,6 +745,30 @@ describe('工人拍照入库页', () => {
       supplier: '柯桥××布行',
       supplierId: 'sup-1',
     })
+  })
+
+  it('C22 供应商下拉打开即入视口（issue #10405，手持机 H5）', async () => {
+    mockListSuppliers.mockResolvedValue({
+      success: true,
+      message: '',
+      data: [{ id: 'sup-1', name: '柯桥××布行' }],
+    })
+    render(<WorkerInboundPage />)
+    mockChooseImage.mockResolvedValueOnce({ tempFilePaths: ['blob:photo-a'], tempFiles: [{ originalFileObj: null }] })
+    fireEvent.click(screen.getByTestId('inbound-pick'))
+    await waitFor(() => expect(screen.getByTestId('inbound-recognize')).toBeTruthy())
+    fireEvent.click(screen.getByTestId('inbound-recognize'))
+    await waitFor(() => expect(screen.getByTestId('inbound-step-confirm')).toBeTruthy())
+
+    fireEvent.click(screen.getByTestId('inbound-supplier'))
+    const options = await screen.findByTestId('inbound-supplier-options')
+    expect(options.getAttribute('id')).toBe('inbound-supplier-options')
+    await waitFor(() =>
+      expect(mockPageScrollTo).toHaveBeenCalledWith(expect.objectContaining({
+        selector: '#inbound-supplier-options',
+        duration: 200,
+      })),
+    )
   })
 
   it('C21 供应商清单读取失败 ⇒ 显式失败态可重试，不冒充「没有供应商」', async () => {

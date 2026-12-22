@@ -43,6 +43,7 @@ export const INBOUND_PAGE_TARO_APIS: string[] = [
   'createOffscreenCanvas', // weapp 侧取像素解码（h5 = temporarilyNotSupport 的 stub ⇒ 见下面的缺口文案）
   'getCurrentInstance', // 读**页面参数**（`router.params.code`）：h5 路由 query 与小程序深链共用这一侧
   'navigateTo', // 未登录工人 ⇒ 跳工人登录页
+  'pageScrollTo', // 供应商下拉展开时滚入视口（issue #10405；h5 / weapp 均有实现）
   'showModal', // 过账前二次确认（复用 utils/adminConfirm）
   'uploadFile', // 照片上传（multipart；h5 有真实 XHR 实现）
 ]
