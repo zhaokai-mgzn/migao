@@ -1,5 +1,11 @@
 # 变更日志
 
+### 直接开单（批量派单关闭）订单自动分配布料批次号（2026-12-22，issue #10416）
+
+- 批量派单关闭（默认）时，订单创建后直派生成的加工单按自动批次规则（默认 fifo / best_fit）为每一行补位批次：直派腿此前只传了规则、逐行指派（assignments）为空，`buildDesignations` 早返回把规则静默丢掉，导致加工单/水洗唛恒显示「批号 — / 布料批次 —」；现与成批 / 兜底腿一样传逐行占位（`batchNo` 留空、由规则补位）。
+- 无可用批次时沿用既有三级降级（逐单带规则 → 逐单不带规则），仍能正常派单，不卡单。
+- 判据：`AutoBatchDispatchTest#tenantSwitchDefaultOffDispatchesDirectlyOnOrderCreated`（直派调用的 assignments 覆盖该单每行）、`AutoBatchDispatchTest#allAutoDispatchLegsPassPolicyRule`（三条腿都传规则 + 逐行 assignments）。
+
 ### 订单详情优先显示活跃加工单（2026-12-22，issue #10412）
 
 - 同一订单存在多张加工单时（例如改单自动作废旧单后，自动派单按新内容又生成一张），按订单 id 解析加工单详情优先返回非取消的活跃单、其次最新单；不再随机返回旧的已取消单。

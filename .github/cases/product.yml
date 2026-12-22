@@ -5862,12 +5862,12 @@ cases:
     expectations: []
     data_checks:
       - "企业设置读/写面暴露 `batchDispatchEnabled`（默认 false，持久化到 tenants.batch_dispatch_enabled）；开关变更即时落库。"
-      - "开关关闭（默认）：订单创建成功后触发直接下发加工（逐单、pooled=false、不带批次规则、不做成批条件判定）；建单主流程不受影响。"
+      - "开关关闭（默认）：订单创建成功后触发直接下发加工（逐单、pooled=false、按自动批次规则为每行补位批次（逐行 assignments 占位）；无可用批次时降级不带规则仍派单；不做成批条件判定）；建单主流程不受影响。"
       - "开关开启：订单创建只入池，不自动成批；后续事件仍按既有自动成批条件执行；批量派单页可手动合并派单。"
       - "开关关闭时到期扫描不做批量兜底（不替商家批量成批）；既有自动成批单测（PR-086/PR-087）保持通过。"
       - "用户可见文案「智能派单」统一改名为「批量派单」（菜单三源同构、面包屑、页面标题、手机端、管家指引）；路由 / menu key / 权限码 / 接口路径字段不变。"
     skip_reason: "[backend-contract] 企业设置开关与订单创建后直派/批量路由（无生意管家工具面）⇒ 由 Java 单测与页面单测覆盖，不进入 agent-eval 冒烟"
-    merge_log: "2026-12-17 新增（issue #10026）：企业设置新增「启用批量派单」开关（默认关）；关闭时订单创建后直接下发加工，开启时走批量派单；智能派单改名批量派单。取号 PR-136。"
+    merge_log: "2026-12-17 新增（issue #10026）：企业设置新增「启用批量派单」开关（默认关）；关闭时订单创建后直接下发加工，开启时走批量派单；智能派单改名批量派单。取号 PR-136。 ｜ 2026-12-22（issue #10416）：直派腿传了规则但逐行 assignments 为空，buildDesignations 早返回 ⇒ 批次恒空（生产 20261222-0002 布料批次 —）；修复为传逐行占位，判据 = AutoBatchDispatchTest 的直派 assignments 断言 + 三条腿类级守卫。"
     traces:
       tests:
         - "backend/admin-api/src/test/java/com/migao/admin/service/AutoBatchDispatchTest.java"

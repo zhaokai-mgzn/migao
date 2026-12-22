@@ -142,8 +142,12 @@ class ProcessingOrderAutoBatch {
     /**
      * 「启用批量派单」关闭时的**直接下发**主体（issue #10026）。
      *
-     * <p>与成批路径的区别：逐单派、{@code pooled=false}、不带批次规则 / 指派（不碰批次账），
-     * 也**不判**成批条件 ①②③ / 到期兜底 —— 订单创建后直接生成加工单，跳过批量派单动作。</p>
+     * <p>与成批路径的区别：逐单派、{@code pooled=false}、**不判**成批条件 ①②③ / 到期兜底
+     * —— 订单创建后直接生成加工单，跳过批量派单动作；但批次分配与成批路径同口径：
+     * 按自动批次规则（默认 fifo）为每行补位（#10136/#10416）。</p>
+     *
+     * <p>批次指派必须**逐行传占位**（{@code batchNo} 留空）—— {@code buildDesignations} 在
+     * assignments 为空时直接返回，光传 rule 不会补位。与成批 / 兜底腿共用 {@link #assignmentsOf}。</p>
      *
      * <p>仍复用池读面做「哪些单该派」的唯一口径：无加工项的单不进池；加急单在插队区照派；
      * 外发单（需选承接方）不在 {@code linesByOrderOf} 里 ⇒ 留给批量派单页选承接方。</p>
@@ -164,7 +168,8 @@ class ProcessingOrderAutoBatch {
         for (Map.Entry<String, List<ProductionPoolViews.PoolLine>> entry : linesByOrder.entrySet()) {
             String orderId = entry.getKey();
             reasons.add("order=" + entry.getValue().get(0).orderNo() + ":direct_dispatch");
-            collect(dispatchAuto(List.of(orderId), List.of(), tenantId, operator, rule, false),
+            collect(dispatchAuto(List.of(orderId), assignmentsOf(entry.getValue()), tenantId, operator,
+                            rule, false),
                     trigger, dispatched, failedIds, failures);
         }
         return new AutoBatchOutcome(true, trigger, rule, List.copyOf(reasons),
