@@ -98,8 +98,26 @@ public final class OrderShipGuard {
      * 本方法不含任何解析逻辑。</p>
      */
     public static boolean needsWork(OrderItemMapper orderItemMapper, ObjectMapper objectMapper, Order order) {
-        return hasProcessingItems(orderItemMapper, objectMapper, order)
-                || hasFabricSaleLine(orderItemMapper, objectMapper, order);
+        for (OrderItem item : loadOrderItems(orderItemMapper, order.getId(), order.getTenantId())) {
+            // 整卷面料单不进入生产（issue #10408）：不算需要报工的作业（无加工单可直接发货）。
+            if (isFullRollFabricItem(objectMapper, item)) {
+                continue;
+            }
+            // 仍经由 hasProcessingItems / hasFabricSaleLine 两个单源判据（元守卫 C6 要求）。
+            if (hasProcessingItems(java.util.List.of(item), objectMapper)
+                    || hasFabricSaleLine(java.util.List.of(item), objectMapper)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasProcessingItems(List<OrderItem> items, ObjectMapper objectMapper) {
+        return items.stream().anyMatch(item -> !extractProcessingItems(objectMapper, item.getProcessingInfo()).isEmpty());
+    }
+
+    private static boolean hasFabricSaleLine(List<OrderItem> items, ObjectMapper objectMapper) {
+        return items.stream().anyMatch(item -> isFabricSaleLine(objectMapper, item));
     }
 
     /**
@@ -123,21 +141,27 @@ public final class OrderShipGuard {
      */
     public static String requiredOrderKind(OrderItemMapper orderItemMapper, ObjectMapper objectMapper, Order order) {
         List<OrderItem> items = loadOrderItems(orderItemMapper, order.getId(), order.getTenantId());
-        boolean fabric = items.stream()
-                .anyMatch(item -> isFabricSaleLine(objectMapper, item));
-        if (!fabric) {
-            boolean anyProcessing = items.stream()
-                    .anyMatch(item -> !extractProcessingItems(objectMapper, item.getProcessingInfo()).isEmpty());
-            return anyProcessing ? ProcessingOrderService.ORDER_KIND_PROCESSING : null;
-        }
+        boolean anyFabricWork = false;
+        boolean anyNonFabricWork = false;
         for (OrderItem item : items) {
-            // 任一行不是卖布行（含**无加工项**的配件 / 赠品行）⇒ 加工单：与生成侧 `deriveOrderKind`
-            // 的「混合单 = 有加工 ⇒ 加工」同源，不另写一份判定。
-            if (!isFabricSaleLine(objectMapper, item)) {
-                return ProcessingOrderService.ORDER_KIND_PROCESSING;
+            // 整卷面料单不进入生产（issue #10408）：既不算作业，也不产生作业单类型。
+            if (isFullRollFabricItem(objectMapper, item)) {
+                continue;
+            }
+            if (isFabricSaleLine(objectMapper, item)) {
+                anyFabricWork = true;
+                continue;
+            }
+            if (!extractProcessingItems(objectMapper, item.getProcessingInfo()).isEmpty()) {
+                anyNonFabricWork = true;
             }
         }
-        return ProcessingOrderService.ORDER_KIND_OUTBOUND;
+        if (!anyFabricWork && !anyNonFabricWork) {
+            return null;
+        }
+        // 与生成侧 `deriveOrderKind` 同源：有非面料加工行 ⇒ 加工单；纯面料工作行 ⇒ 出库作业单。
+        return anyNonFabricWork ? ProcessingOrderService.ORDER_KIND_PROCESSING
+                : ProcessingOrderService.ORDER_KIND_OUTBOUND;
     }
 
     /**
@@ -226,14 +250,27 @@ public final class OrderShipGuard {
      * 而常量表 / 测试夹具可能是不可变 Map（{@code Map.of}）⇒ 就地 {@code put} 会抛异常。</p>
      */
     private static boolean isFabricSaleLine(ObjectMapper objectMapper, OrderItem item) {
+        return ProcessingOrderService.isFabricSaleLine(fabricEvidence(objectMapper, item));
+    }
+
+    /**
+     * 整卷面料行判据（issue #10408）—— 只把**订单行已落库的布料事实**补进 processing_info 副本。
+     * 供发货留痕（原料出库单）与生产/发货读面共用，避免调用方各拼一份。
+     */
+    public static boolean isFullRollFabricItem(ObjectMapper objectMapper, OrderItem item) {
+        return ProcessingOrderService.isFullRollFabricLine(fabricEvidence(objectMapper, item));
+    }
+
+    private static Map<String, Object> fabricEvidence(ObjectMapper objectMapper, OrderItem item) {
         Map<String, Object> evidence = new LinkedHashMap<>(processingInfoAsMap(objectMapper, item.getProcessingInfo()));
+        // 列 = 服务端落库事实，优先于 processing_info 的同名键（与 ProcessingOrderSnapshotBuilder 同源）。
         if (item.getSellingMethod() != null) {
-            evidence.putIfAbsent("sellingMethod", item.getSellingMethod());
+            evidence.put("sellingMethod", item.getSellingMethod());
         }
         if (item.getRollCount() != null) {
-            evidence.putIfAbsent("rollCount", item.getRollCount());
+            evidence.put("rollCount", item.getRollCount());
         }
-        return ProcessingOrderService.isFabricSaleLine(evidence);
+        return evidence;
     }
 
     /**

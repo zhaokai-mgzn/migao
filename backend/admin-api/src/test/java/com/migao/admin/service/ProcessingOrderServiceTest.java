@@ -1919,12 +1919,12 @@ class ProcessingOrderServiceTest {
     }
 
     @Test
-    @DisplayName("#4299 整卷（full_roll）也命中：实测 4 条整卷单全部带 per_meter 加工项且订单数量是米量级")
-    void perMeterProcessingItemMapsForFullRollToo() {
+    @DisplayName("#4299 散剪（bulk_cut）也命中：订单数量是米量级（整卷单已不进入生产，见 #10408）")
+    void perMeterProcessingItemMapsForBulkCutToo() {
         OrderItem item = orderItemHanzhe("米白");
         @SuppressWarnings("unchecked")
         Map<String, Object> info = (Map<String, Object>) item.getProcessingInfo();
-        info.put("sellingMethod", "full_roll");
+        info.put("sellingMethod", "bulk_cut");
         setProcessingItemPricingMethod(item, "per_meter");
 
         Map<String, Object> calcInfo = generateAndCaptureCalcInfo(item);
@@ -1941,7 +1941,7 @@ class ProcessingOrderServiceTest {
         item.setQuantity(new BigDecimal("112.00"));   // 实测订单行 7e6f2a1c… 的订单数量
         @SuppressWarnings("unchecked")
         Map<String, Object> info = (Map<String, Object>) item.getProcessingInfo();
-        info.put("sellingMethod", "full_roll");
+        info.put("sellingMethod", "bulk_cut");
         Map<String, Object> proc = new LinkedHashMap<>();
         proc.put("id", "p1");
         proc.put("name", "韩褶-布");

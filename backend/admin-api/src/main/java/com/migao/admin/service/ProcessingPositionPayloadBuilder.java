@@ -107,6 +107,10 @@ class ProcessingPositionPayloadBuilder {
         // 套级工序的承载体（issue #4384 A2）：每个樘窗组只挑一行（主布行）—— 见 setLevelKeeperItemIds
         Set<String> setLevelKeepers = setLevelKeeperItemIds(snapshot, groupsWithMainRow);
         for (Map<String, Object> entry : snapshot) {
+            // 整卷面料单不进入生产（issue #10408）：不生成部位/工序；直接跳过。
+            if (ProcessingOrderService.isFullRollFabricLine(entry)) {
+                continue;
+            }
             if (!(entry.get("processingItems") instanceof List<?>)) {
                 continue;
             }

@@ -549,6 +549,14 @@
     {
       "table": "outbound_orders",
       "file": "backend/admin-api/src/main/java/com/migao/admin/service/OutboundOrderService.java",
+      "symbol": "recordFullRollShipment",
+      "form": "builder",
+      "params": "Order order, List<OrderItem> items, String operator",
+      "anchor": "OutboundOrder.builder() .tenantId(tenantId) .bizCategory(OutboundOrder.BIZ_FABRIC) .source(OutboundOrder.SOURCE_SHIP)"
+    },
+    {
+      "table": "outbound_orders",
+      "file": "backend/admin-api/src/main/java/com/migao/admin/service/OutboundOrderService.java",
       "symbol": "createFinishedOutbound",
       "form": "builder",
       "params": "Order order, List<FinishedGoodsStock> rows, Warehouse warehouse, Long tenantId, String operator",

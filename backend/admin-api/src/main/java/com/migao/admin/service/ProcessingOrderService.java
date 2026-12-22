@@ -510,11 +510,28 @@ public class ProcessingOrderService {
             return false;
         }
         Object rawSellingMethod = processingInfo.get("sellingMethod");
-        String sellingMethod = rawSellingMethod == null ? null : String.valueOf(rawSellingMethod).trim();
+        String sellingMethod = rawSellingMethod == null ? null
+                : SkuNotation.normalizeSellingMethod(String.valueOf(rawSellingMethod).trim());
         if ("bulk_cut".equals(sellingMethod) || "full_roll".equals(sellingMethod)) {
             return true;
         }
         return processingInfo.get("rollCount") != null;
+    }
+
+    /**
+     * **整卷面料单判据**（issue #10408）：面料行 + 售卖方式 = full_roll（含存量中文「整卷」）。
+     *
+     * <p>整卷面料单**不进入生产**：不生成加工单、不生成裁剪/出库/打包工序；发货只留原料出库单。
+     * 散剪（bulk_cut）仍走加工单「裁剪」一道（#10390）。</p>
+     */
+    public static boolean isFullRollFabricLine(Map<String, Object> processingInfo) {
+        if (!isFabricSaleLine(processingInfo)) {
+            return false;
+        }
+        Object raw = processingInfo.get("sellingMethod");
+        String sellingMethod = raw == null ? null
+                : SkuNotation.normalizeSellingMethod(String.valueOf(raw).trim());
+        return "full_roll".equals(sellingMethod);
     }
 
     /**
